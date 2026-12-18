@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// 样本全是虚构作品，章节名按各站常见的命名习惯造。
+// All sample works are fictional; chapter names follow conventions used by real sources.
 
-// source 造一个来源：作品号 1、2、3… 在结果里写作 A、B、C…；章节 ID 为 作品号*1000+序号；
-// 名字里「|」之后是扫描组。
+// source builds a source: work IDs 1, 2, 3, ... render as A, B, C, ...; chapter IDs are work ID*1000 + one-based position.
+// Text after "|" in a name is the scanlator group.
 func source(manga int, title string, names ...string) Source {
 	s := Source{Manga: manga, Title: title}
 	for i, n := range names {
@@ -20,7 +20,7 @@ func source(manga int, title string, names ...string) Source {
 	return s
 }
 
-// numbered 造 from…to 的章节名。
+// numbered formats chapter names for the inclusive range [from, to].
 func numbered(format string, from, to int) []string {
 	var out []string
 	for i := from; i <= to; i++ {
@@ -31,7 +31,7 @@ func numbered(format string, from, to int) []string {
 
 func concat(parts ...[]string) []string { return slices.Concat(parts...) }
 
-// render 把一条序列写成一行一条：「=」是 Same，「?n」是第 n 个冲突区，版本写成「来源字母:章节名」。
+// render writes one string per row: "=" marks Same, "?n" marks conflict group n, and versions use "source letter:chapter name".
 func render(s Sequence, srcs ...Source) []string {
 	names := map[Ref]string{}
 	for _, src := range srcs {
@@ -93,7 +93,7 @@ func show(seqs [][]string) string {
 	return b.String()
 }
 
-// matches 数一条序列里各种合并结果的行数。
+// matches counts sequence rows by match state.
 func matches(s Sequence) (single, same, ambiguous int) {
 	for _, e := range s.Entries {
 		switch e.Match {
@@ -108,7 +108,7 @@ func matches(s Sequence) (single, same, ambiguous int) {
 	return
 }
 
-// 1. 连续编号、更新快慢不同：并成一条，慢的那边有的都并上。
+// 1. With continuous numbering and different update rates, match every chapter the slower source has.
 func TestDifferentSpeedsMerge(t *testing.T) {
 	a := source(1, "白饭喵喵", numbered("第%d话", 1, 10)...)
 	b := source(2, "白饭喵喵", numbered("Ch.%d", 1, 30)...)
@@ -133,13 +133,13 @@ func TestDifferentSpeedsMerge(t *testing.T) {
 			t.Errorf("preferred member %d: members %v; preferred member should come first", primary, s.Members)
 		}
 	}
-	// 同一行里首选来源的版本在前
+	// The preferred source's version comes first within a row.
 	if got := render(Unify(2, []Source{a, b}, nil).Sequences[0], a, b)[0]; got != "= B:Ch.1 A:第1话" {
 		t.Errorf("unexpected first row with B preferred: %q", got)
 	}
 }
 
-// 2. 中间缺话：另一来源补上，次序不乱。
+// 2. Fill an internal gap from another source without reordering chapters.
 func TestMidGapIsFilled(t *testing.T) {
 	a := source(1, "白饭喵喵", concat(numbered("第%d话", 13, 14), numbered("第%d话", 17, 18))...)
 	b := source(2, "白饭喵喵", numbered("第%d話", 13, 18)...)
@@ -153,7 +153,7 @@ func TestMidGapIsFilled(t *testing.T) {
 	}})
 }
 
-// 3. 写法不同的同一话：都认成第 10 话并上。
+// 3. Recognize different spellings of Chapter 10 as the same chapter.
 func TestFormatVariantsMerge(t *testing.T) {
 	for _, v := range []string{
 		"第010话", "第10話", "Chapter 10", "Ch.10", "#10", "10话", "第十話", "第１０话",
@@ -168,7 +168,7 @@ func TestFormatVariantsMerge(t *testing.T) {
 			"= A:第11话 B:Ch.11",
 		}})
 	}
-	// 汉字数字过百
+	// Chinese numerals greater than 100.
 	a := source(1, "灯塔之歌", "第101话", "第102话", "第103话")
 	b := source(2, "灯塔之歌", "第一百零一话", "第一百零二话", "第一百零三话")
 	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
@@ -178,7 +178,7 @@ func TestFormatVariantsMerge(t *testing.T) {
 	}})
 }
 
-// 4. 同号不同扫描组：同一来源里（MangaDex 式）与跨来源都是同一话的不同版本。章节没有页数字段，页数不作证据。
+// 4. Different scanlators can supply versions of one chapter within a source (as on MangaDex) or across sources. There is no page count to compare.
 func TestScanlatorVersions(t *testing.T) {
 	a := source(1, "白饭喵喵",
 		"Ch.1 - 出门|灯塔汉化", "Ch.1 - 出发|夜航组",
@@ -193,7 +193,7 @@ func TestScanlatorVersions(t *testing.T) {
 	}})
 }
 
-// MangaDex 上同一话常是一组写了卷、一组没写；没写卷的排在卷边界上，也仍是连续编号，不当成按卷重编。
+// On MangaDex, one group can omit the volume that another group names. Even at a volume boundary, this is not evidence of a numbering reset.
 func TestUnmarkedVolumeAtBoundaryIsContinuous(t *testing.T) {
 	a := source(1, "白饭喵喵", "Vol.1 Ch.9 - 雨天|灯塔汉化", "Ch.10|夜航组", "Vol.2 Ch.10 - 晴天|灯塔汉化", "Vol.2 Ch.11|灯塔汉化")
 	b := source(2, "白饭喵喵", "第9话", "第10话", "第11话")
@@ -204,7 +204,7 @@ func TestUnmarkedVolumeAtBoundaryIsContinuous(t *testing.T) {
 	}})
 }
 
-// 12. 同一来源里同号、扫描组相同或都没写：可能是重传也可能是拆分，拿不准，不悄悄并掉。
+// 12. When a source repeats a chapter number and the scanlator matches or is missing from both entries, the entries may be reuploads or parts. Keep the ambiguous entries separate.
 func TestSameScanlatorDuplicatesAreAmbiguous(t *testing.T) {
 	a := source(1, "白饭喵喵", "第1话|灯塔汉化", "第2话|灯塔汉化", "第2话 修正版|灯塔汉化", "第3话", "第3话", "第4话|灯塔汉化")
 	b := source(2, "白饭喵喵", "第1话", "第2话", "第3话", "第4话")
@@ -216,7 +216,7 @@ func TestSameScanlatorDuplicatesAreAmbiguous(t *testing.T) {
 		"?2 A:第3话",
 		"A:第4话",
 	}})
-	// 另一来源的同号章节也进冲突区，不知道它对的是哪一个
+	// The other source's matching number joins the conflict group because its counterpart is unknown.
 	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
 		"= A:第1话 B:第1话",
 		"?1 A:第2话",
@@ -229,7 +229,7 @@ func TestSameScanlatorDuplicatesAreAmbiguous(t *testing.T) {
 	}})
 }
 
-// 5a. 小数话：号相同且副标题一致才并；副标题不同、或都没写，各自一行。
+// 5a. Fractional chapters merge only when both number and subtitle match. Different subtitles, or no subtitles on either side, leave separate rows.
 func TestDecimalsNeedEqualSubtitle(t *testing.T) {
 	a := source(1, "灯塔之歌", "第10话", "第10.5话 海边的约定", "第11话", "第11.5话", "第12话")
 	b := source(2, "灯塔之歌", "Ch.10", "Ch.10.5 - 海边的约定", "Ch.11", "Ch.11.5", "Ch.12")
@@ -245,8 +245,8 @@ func TestDecimalsNeedEqualSubtitle(t *testing.T) {
 	}})
 }
 
-// 5b. 序章、番外、公告从不跨来源合并，按各自来源里的位置插入；「最终话」没写号，认不出第几话，同样只按位置排。
-// 「第0话」写了号，是第 0 话，两边都写就并上。
+// 5b. Prologues, extras and notices never merge across sources. Keep source order, including unnumbered "最终话", whose chapter number is unknown.
+// "第0话" is explicitly Chapter 0; two sources that number it can merge it.
 func TestProloguesAndSpecialsNeverMerge(t *testing.T) {
 	a := source(1, "白饭喵喵", "序章", "第1话", "第2话", "番外 夏日祭", "第3话", "新年特别篇", "第4话", "最终话")
 	b := source(2, "白饭喵喵", "Prologue", "Ch.1", "Ch.2", "Extra", "Ch.3", "Omake", "Ch.4", "休刊公告", "单行本附录")
@@ -286,8 +286,8 @@ func TestProloguesAndSpecialsNeverMerge(t *testing.T) {
 	}})
 }
 
-// 6. 整话对上拆开的上 / 下：不合并，三者进同一冲突区。两边拆法一样（上下、前后篇、10-1 / 10-2、(1) / (2)
-// 都是拆成两部分）就逐部分并上；上 / 下对上 上 / 中 / 下 拆法不同，也进冲突区。
+// 6. A whole chapter and its upper/lower halves are separate rows in one conflict group. Equivalent two-part labels (上 / 下, 前后篇,
+// 10-1 / 10-2, (1) / (2)) match part by part; a two-part split conflicts with a three-part split.
 func TestWholeVersusParts(t *testing.T) {
 	whole := source(1, "灯塔之歌", "第9话", "第10话", "第11话")
 	halves := source(2, "灯塔之歌", "第9话", "第10话上", "第10话下", "第11话")
@@ -331,7 +331,7 @@ func TestWholeVersusParts(t *testing.T) {
 	}})
 }
 
-// 只出了「下」、前面的部分没出现的，不知道是第几部分：不与写明的「上」合并，两边拆法不同进冲突区。
+// A lone "下" means the last part without giving its number. Put it and an explicit "上" in the same conflict group, not the same row.
 func TestLoneFinalPartStaysApart(t *testing.T) {
 	upper := source(1, "灯塔之歌", "第9话", "第10话上", "第11话")
 	lower := source(2, "灯塔之歌", "第9话", "第10话下", "第11话")
@@ -341,7 +341,7 @@ func TestLoneFinalPartStaysApart(t *testing.T) {
 		"?1 B:第10话下",
 		"= A:第11话 B:第11话",
 	}})
-	// 两边都只有「下」：同是最后一部分，照常合并
+	// A lone "下" can match a lone "后篇": both mark the final part.
 	other := source(3, "灯塔之歌", "第9话", "第10话 后篇", "第11话")
 	check(t, renderAll(Unify(2, []Source{lower, other}, nil), lower, other), [][]string{{
 		"= B:第9话 C:第9话",
@@ -350,7 +350,7 @@ func TestLoneFinalPartStaysApart(t *testing.T) {
 	}})
 }
 
-// 不带「第」「话」的「10-1」「10-2」也是拆分：与另一来源的整话拆法不同，进冲突区。
+// "10-1" and "10-2" are split parts even without "第" or "话"; they conflict with another source's whole chapter.
 func TestBareHyphenatedParts(t *testing.T) {
 	whole := source(1, "灯塔之歌", "第9话", "第10话", "第11话")
 	bare := source(2, "灯塔之歌", "9", "10-1|甲组", "10-2|乙组", "11")
@@ -363,7 +363,7 @@ func TestBareHyphenatedParts(t *testing.T) {
 	}})
 }
 
-// 每季重新编号、而且每话都拆开的来源：也认得出重新编号，两季的同号部分不当成同一话的两个版本。
+// Detect season numbering resets even when every chapter is split; same-numbered parts in different seasons are not versions of each other.
 func TestSplitOnlySeasonResetIsPerVolume(t *testing.T) {
 	split := source(1, "灯塔之歌", "S1 E1 Part 1|甲组", "S1 E1 Part 2|甲组", "S2 E1 Part 1|乙组", "S2 E1 Part 2|乙组")
 	u := Unify(1, []Source{split}, nil)
@@ -380,7 +380,7 @@ func TestSplitOnlySeasonResetIsPerVolume(t *testing.T) {
 	}
 }
 
-// 两个来源里同一话的几部分先后相反：算交叉，不合并，免得把其中一个来源的部分顺序读反。
+// Reversed part order across two sources is a crossing. Keep sources separate rather than reverse either source's reading order.
 func TestReversedPartsCross(t *testing.T) {
 	forward := source(1, "灯塔之歌", "Ch.9", "Ch.10 Part 1", "Ch.10 Part 2", "Ch.11")
 	reversed := source(2, "灯塔之歌", "Ch.9", "Ch.10 Part 2", "Ch.10 Part 1", "Ch.11")
@@ -390,7 +390,7 @@ func TestReversedPartsCross(t *testing.T) {
 	}
 }
 
-// 副标题证据按整话数：一话拆成三部分、各有副标题，也只算一处，不够让只收第二季的来源并进来。
+// Subtitle evidence counts whole chapters. Three subtitles on one split chapter still give only one match, not enough to merge a season-2-only source.
 func TestSplitSubtitlesCountOnce(t *testing.T) {
 	parts := []string{"第1话 上 归来", "第1话 中 旧灯塔", "第1话 下 潮声", "第2话", "第3话"}
 	whole := source(1, "灯塔之歌", parts...)
@@ -401,7 +401,7 @@ func TestSplitSubtitlesCountOnce(t *testing.T) {
 	}
 }
 
-// 每季里又按卷重新编号：季与卷都记下，不同卷的同号话不当成同一话的两个版本。
+// Detect both season and volume resets. Same-numbered chapters from different volumes are not treated as versions.
 func TestVolumeResetWithinSeasons(t *testing.T) {
 	src := source(1, "灯塔之歌", "S1 Vol.1 Ch.1|甲组", "S1 Vol.2 Ch.1|乙组", "S2 Vol.1 Ch.1|丙组", "S2 Vol.2 Ch.1|丁组")
 	u := Unify(1, []Source{src}, nil)
@@ -418,7 +418,7 @@ func TestVolumeResetWithinSeasons(t *testing.T) {
 	}
 }
 
-// 单行本每季从第 1 卷起：不同季的同号卷不当成同一卷的两个版本。
+// Collected editions can restart at Volume 1 each season; equal volume numbers in different seasons are not versions.
 func TestVolumesResetBySeason(t *testing.T) {
 	src := source(1, "灯塔之歌", "S1 Vol.1|甲组", "S1 Vol.2|甲组", "S2 Vol.1|乙组", "S2 Vol.2|乙组")
 	u := Unify(1, []Source{src}, nil)
@@ -430,7 +430,7 @@ func TestVolumesResetBySeason(t *testing.T) {
 	}
 }
 
-// 挂进冲突区的两部分之间夹着番外：番外仍在两部分之间，不被挪到后一部分之后。
+// Keep an extra between two parts even after the parts enter a conflict group.
 func TestAttachedPartsKeepInterveningChapter(t *testing.T) {
 	whole := source(1, "灯塔之歌", "Ch.9", "Ch.10", "Ch.11")
 	split := source(2, "灯塔之歌", "Ch.9", "Ch.10 Part 1", "番外 灯塔守", "Ch.10 Part 2", "Ch.11")
@@ -444,7 +444,7 @@ func TestAttachedPartsKeepInterveningChapter(t *testing.T) {
 	}})
 }
 
-// 副标题一致、会并上的小数话在两边位置相反：算交叉，不合并。
+// Matching fractional chapters with opposite relative order would cross; do not merge the sources.
 func TestReversedDecimalCrosses(t *testing.T) {
 	a := source(1, "灯塔之歌", "Ch.1", "Ch.1.5 - 灯塔守", "Ch.2", "Ch.3")
 	b := source(2, "灯塔之歌", "Ch.1", "Ch.2", "Ch.1.5 - 灯塔守", "Ch.3")
@@ -454,7 +454,7 @@ func TestReversedDecimalCrosses(t *testing.T) {
 	}
 }
 
-// 整话对上下篇进冲突区、另一边的小数话排在上下篇前面：并完会把这个来源的先后读反，不合并。
+// If a matching fractional chapter lies before the split parts in one source and after the whole chapter in the other, merging would reverse source order.
 func TestDecimalBeforeConflictedPartsCrosses(t *testing.T) {
 	a := source(1, "灯塔之歌", "Ch.9", "Ch.10", "Ch.10.5 灯塔守", "Ch.11")
 	b := source(2, "灯塔之歌", "Ch.9", "Ch.10.5 灯塔守", "Ch.10 Part 1", "Ch.10 Part 2", "Ch.11")
@@ -464,7 +464,7 @@ func TestDecimalBeforeConflictedPartsCrosses(t *testing.T) {
 	}
 }
 
-// 两季拆法不同（第一季拆开、第二季整话）也认得出重新编号。
+// Detect numbering resets when one season splits its chapters and another keeps them whole.
 func TestSeasonResetAcrossSplitLayouts(t *testing.T) {
 	src := source(1, "灯塔之歌", "S1 E1 Part 1", "S1 E1 Part 2", "S2 E1")
 	u := Unify(1, []Source{src}, nil)
@@ -473,7 +473,7 @@ func TestSeasonResetAcrossSplitLayouts(t *testing.T) {
 	}
 }
 
-// 整体偏移只加在话号上：连载来源里零星的卷照原号合并。
+// Apply the inferred offset to chapter numbers only; occasional volumes in a serial still match by their original numbers.
 func TestOffsetLeavesVolumesAlone(t *testing.T) {
 	a := source(1, "灯塔之歌", "Vol.1", "Ch.101 - 出航", "Ch.102 - 雾中信号", "Ch.103 - 旧灯塔")
 	b := source(2, "灯塔之歌 第二季", "Vol.1", "Ch.1 - 出航", "Ch.2 - 雾中信号", "Ch.3 - 旧灯塔")
@@ -485,7 +485,7 @@ func TestOffsetLeavesVolumesAlone(t *testing.T) {
 	}})
 }
 
-// 副标题里提到别的话（「第1话的后续」）不当话号：取名字里最靠前的那个。
+// Use the first chapter marker, not a later chapter reference in the subtitle such as "第1话的后续".
 func TestLeadingChapterMarkerWins(t *testing.T) {
 	src := source(1, "灯塔之歌", "Ch.1|甲组", "Ch.2 - 第1话的后续|乙组", "Ch.3|甲组")
 	u := Unify(1, []Source{src}, nil)
@@ -494,7 +494,7 @@ func TestLeadingChapterMarkerWins(t *testing.T) {
 	}
 }
 
-// 括号里的上 / 下后面直接接副标题也认作拆分，两半不当同一话的两个版本。
+// Recognize parenthesized 上 / 下 followed directly by a subtitle as split markers, not two versions of a whole chapter.
 func TestBracketedPartBeforeSubtitle(t *testing.T) {
 	src := source(1, "灯塔之歌", "第9话", "第10话（上）出航|甲组", "第10话（下）返航|乙组", "第11话")
 	u := Unify(1, []Source{src}, nil)
@@ -508,7 +508,7 @@ func TestBracketedPartBeforeSubtitle(t *testing.T) {
 	}
 }
 
-// 每季里又按卷重编、新一季开头没写卷：不沿用上一季最后的卷。
+// When both season and volume reset, do not carry the last volume into an unmarked chapter at the start of the new season.
 func TestVolumeInheritanceResetsEachSeason(t *testing.T) {
 	src := source(1, "灯塔之歌", "S1 Vol.1 Ch.1|甲组", "S1 Vol.2 Ch.1|甲组", "S2 Ch.1|甲组", "S2 Vol.2 Ch.1|乙组")
 	u := Unify(1, []Source{src}, nil)
@@ -517,7 +517,7 @@ func TestVolumeInheritanceResetsEachSeason(t *testing.T) {
 	}
 }
 
-// 认不出的名字过半的来源：自己里面写明不同季的同号话仍分得开。
+// Even if most names in a source are unrecognized, explicit season labels still distinguish equal chapter numbers.
 func TestOpaqueKeepsSeasons(t *testing.T) {
 	src := source(1, "灯塔之歌", "S1 E1|甲组", "海边", "灯塔", "S2 E1|乙组", "归来")
 	u := Unify(1, []Source{src}, nil)
@@ -528,7 +528,7 @@ func TestOpaqueKeepsSeasons(t *testing.T) {
 	}
 }
 
-// 同一来源里同号的几话中间隔着别的话：不当同一话的几个译本，标成拿不准。相邻的照常算译本。
+// Treat nonadjacent, same-numbered entries as ambiguous rather than alternate translations. Adjacent versions still group normally.
 func TestScatteredDuplicatesAreAmbiguous(t *testing.T) {
 	src := source(1, "灯塔之歌", "第1话|甲组", "第2话|甲组", "第1话|乙组", "第3话|甲组", "第3话|乙组")
 	u := Unify(1, []Source{src}, nil)
@@ -541,7 +541,7 @@ func TestScatteredDuplicatesAreAmbiguous(t *testing.T) {
 	}
 }
 
-// 同一来源里两个扫描组拆法不同（甲组两部分、乙组三部分）：同号的部分不当可互换的译本。
+// When two scanlators in one source split a chapter differently, their same-numbered parts are not interchangeable versions.
 func TestMixedSplitLayoutsInOneSource(t *testing.T) {
 	src := source(1, "灯塔之歌", "Ch.9|甲组", "Ch.10 Part 1|甲组", "Ch.10 Part 1|乙组", "Ch.10 Part 2|甲组", "Ch.10 Part 2|乙组", "Ch.10 Part 3|乙组", "Ch.11|甲组")
 	u := Unify(1, []Source{src}, nil)
@@ -550,7 +550,7 @@ func TestMixedSplitLayoutsInOneSource(t *testing.T) {
 			t.Fatalf("parts split differently were treated as versions of the same chapter\n%s", show(renderAll(u, src)))
 		}
 	}
-	// 拆法相同的照常算译本
+	// Equivalent splits still match as versions.
 	same := source(2, "灯塔之歌", "Ch.10 Part 1|甲组", "Ch.10 Part 1|乙组", "Ch.10 Part 2|甲组", "Ch.10 Part 2|乙组")
 	for _, e := range Unify(2, []Source{same}, nil).Sequences[0].Entries {
 		if e.Match != Same {
@@ -559,7 +559,7 @@ func TestMixedSplitLayoutsInOneSource(t *testing.T) {
 	}
 }
 
-// 只有小数话在两季里重复：同样认出按季重编，两季的 1.5 话不当同一话的译本。
+// Detect a season reset even when only fractional numbers repeat; Chapter 1.5 in two seasons is not the same chapter.
 func TestDecimalRepeatsMarkSeasonReset(t *testing.T) {
 	src := source(1, "灯塔之歌", "S1 E1|甲组", "S1 E1.5 出航|甲组", "S2 E1.5 返航|乙组", "S2 E2|乙组")
 	u := Unify(1, []Source{src}, nil)
@@ -570,7 +570,7 @@ func TestDecimalRepeatsMarkSeasonReset(t *testing.T) {
 	}
 }
 
-// 7. 按季重新编号的来源与整部连续编号的来源不合并，各成一列；按季编号的几个来源之间照常合并。
+// 7. Per-season numbering and work-wide numbering stay in separate sequences. Sources using the same season numbering can still merge.
 func TestPerSeasonNumberingStaysApart(t *testing.T) {
 	continuous := source(1, "灯塔之歌", numbered("第%d话", 1, 16)...)
 	perSeason := source(2, "灯塔之歌", concat(numbered("第%d话", 1, 12), numbered("第二季 第%d话", 1, 4))...)
@@ -591,14 +591,14 @@ func TestPerSeasonNumberingStaysApart(t *testing.T) {
 		t.Errorf("per-season sequence counts %d chapters; want 16", units)
 	}
 
-	// 只收了第二季、从 S2 E1 起的来源：与连续编号的第 1 话不是同一话，没有副标题作证就不并
+	// A source starting at S2 E1 does not share Chapter 1 with the continuous source unless subtitles establish a match.
 	s2 := source(5, "灯塔之歌", numbered("S2 E%d", 1, 4)...)
 	if got := members(Unify(1, []Source{continuous, s2}, nil)); !slices.EqualFunc(got, [][]int{{1}, {5}}, slices.Equal) {
 		t.Errorf("source has only season 2: members %v; want [[1] [5]]", got)
 	}
 }
 
-// 8. 整体偏移：B 连续编号，第二季从 101 话起；A 只收第二季、从第 1 话起。
+// 8. Infer one offset: B numbers continuously into Season 2 at 101, while A starts that season at Chapter 1.
 func TestWholeSeriesOffset(t *testing.T) {
 	subtitles := []string{"归来", "旧灯塔", "雾中信号", "潮汐表", "最后的守夜人"}
 	withTitles := func(format string, from int) []string {
@@ -610,7 +610,7 @@ func TestWholeSeriesOffset(t *testing.T) {
 	}
 	b := source(2, "灯塔之歌", concat([]string{"第99话 告别", "第100话 第一季完"}, withTitles("第%d话 %s", 101))...)
 
-	// 副标题有 3 处以上按 +100 对上、零偏移一处都对不上：认定偏移并上
+	// At least three subtitles match at +100 and none at zero, so infer the offset and merge.
 	a := source(1, "灯塔之歌 第二季", withTitles("第%d话 %s", 1)...)
 	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
 		"B:第99话 告别",
@@ -621,31 +621,31 @@ func TestWholeSeriesOffset(t *testing.T) {
 		"= A:第4话 潮汐表 B:第104话 潮汐表",
 		"= A:第5话 最后的守夜人 B:第105话 最后的守夜人",
 	}})
-	// 偏移与首选是谁无关
+	// The inferred offset does not depend on which source is preferred.
 	if got := members(Unify(2, []Source{a, b}, nil)); !slices.EqualFunc(got, [][]int{{2, 1}}, slices.Equal) {
 		t.Errorf("B preferred: members %v; want [[2 1]]", got)
 	}
 
-	// 只有 2 处副标题一致：不认偏移，A 写着第二季，不并
+	// Two matching subtitles are insufficient. A explicitly says Season 2, so keep the sources separate.
 	two := source(1, "灯塔之歌 第二季", "第1话 归来", "第2话 旧灯塔", "第3话", "第4话", "第5话")
 	if got := members(Unify(1, []Source{two, b}, nil)); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
 		t.Errorf("two subtitle clues: members %v; want [[1] [2]]", got)
 	}
 
-	// 都没有副标题
+	// Neither source has subtitles to establish an offset.
 	bare := source(2, "灯塔之歌", numbered("第%d话", 99, 105)...)
 	noTitles := source(1, "灯塔之歌 第二季", numbered("第%d话", 1, 5)...)
 	if got := members(Unify(1, []Source{noTitles, bare}, nil)); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
 		t.Errorf("no subtitles, A indicates season 2: members %v; want [[1] [2]]", got)
 	}
-	// 作品名没写季，B 只收了 101 话以后：话号一处也不重叠，不并
+	// Without season labels, B starting at 101 still leaves no overlapping numbers, so do not merge.
 	onlyS2 := source(2, "灯塔之歌", numbered("第%d话", 101, 105)...)
 	plain := source(1, "灯塔之歌", numbered("第%d话", 1, 5)...)
 	if got := members(Unify(1, []Source{plain, onlyS2}, nil)); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
 		t.Errorf("no subtitles and no overlapping chapter numbers: members %v; want [[1] [2]]", got)
 	}
-	// 已知做不到：作品名与章节名都没写季、也没有副标题，B 又从第 1 话收起，这和「更新快慢不同」的数据一模一样，
-	// 按零偏移并上（A 的第 1 话对 B 的第 1 话）。改了这条行为要看得见。
+	// Known limitation: no season or subtitle evidence and B starts at Chapter 1. This is indistinguishable from different update rates,
+	// so merge at zero offset (A Chapter 1 matches B Chapter 1). Keep this limitation visible in the test.
 	full := source(2, "灯塔之歌", numbered("第%d话", 1, 105)...)
 	u := Unify(1, []Source{plain, full}, nil)
 	if got := members(u); !slices.EqualFunc(got, [][]int{{1, 2}}, slices.Equal) || u.Sequences[0].Entries[0].Match != Same {
@@ -653,7 +653,7 @@ func TestWholeSeriesOffset(t *testing.T) {
 	}
 }
 
-// 9. 单行本按卷与连载按话不合并，各成一列；几个单行本来源之间按卷合并，计数数卷。
+// 9. Collected volumes and serial chapters are separate sequences. Collected editions match and count by volume.
 func TestVolumesStayApartFromSerial(t *testing.T) {
 	serial := source(1, "白饭喵喵", numbered("第%d话", 1, 20)...)
 	tankobon := source(2, "白饭喵喵", numbered("第%d卷", 1, 4)...)
@@ -674,7 +674,7 @@ func TestVolumesStayApartFromSerial(t *testing.T) {
 	}
 }
 
-// 10. 重制版：号相同、副标题全不同。没有内容就分不出，按零偏移并上（副标题不同不算反证）。改了这条行为要看得见。
+// 10. Without chapter content, same-numbered remakes still merge at zero offset; different subtitles alone do not prevent it.
 func TestRemakeMergesByNumber(t *testing.T) {
 	original := source(1, "灯塔之歌", "第1话 灯塔", "第2话 少年", "第3话 风暴")
 	remake := source(2, "灯塔之歌（重制版）", "第1话 新的开始", "第2话 重逢", "第3话 风暴前夜")
@@ -684,7 +684,7 @@ func TestRemakeMergesByNumber(t *testing.T) {
 	}
 }
 
-// 11. 认不出的名字一个不丢，按来源顺序排；认不出的占多数时整个来源自成一列。
+// 11. Keep unrecognized names in source order. Give a source its own sequence if most names are unrecognized.
 func TestUnparseableNamesKeepOrder(t *testing.T) {
 	opaque := source(1, "雨夜书店", "勇者归来", "第?话", "雨夜", "★★★", "终章之后")
 	mixed := source(2, "雨夜书店", "第1话", "雨夜", "第2话", "第??话", "第3话")
@@ -699,7 +699,7 @@ func TestUnparseableNamesKeepOrder(t *testing.T) {
 	}
 }
 
-// 13. 作品名里有数字：剥掉作品名后再认，书名里的数字不当话号。
+// 13. Strip the work title before parsing so its digits cannot become a chapter number.
 func TestTitleDigitsAreNotChapterNumbers(t *testing.T) {
 	a := source(1, "2001夜物语", "2001夜物语 1", "2001夜物语 2", "2001夜物语 3")
 	b := source(2, "2001夜物语", "2001 夜物语 第1话", "2001 夜物语 第2话", "2001 夜物语 第3话")
@@ -710,7 +710,7 @@ func TestTitleDigitsAreNotChapterNumbers(t *testing.T) {
 	}})
 }
 
-// 重叠的话在两边先后不一致：不并。
+// Opposite ordering of the overlapping chapters prevents the merge.
 func TestCrossingOrderStaysApart(t *testing.T) {
 	a := source(1, "灯塔之歌", numbered("第%d话", 1, 5)...)
 	b := source(2, "灯塔之歌", "第1话", "第2话", "第4话", "第3话", "第5话")
@@ -719,17 +719,17 @@ func TestCrossingOrderStaysApart(t *testing.T) {
 	}
 }
 
-// 重叠的整话少于 min(3, 较短一方的整话数) 不并；够了就并。
+// Merge only with at least min(3, the shorter source's whole-chapter count) overlapping whole chapters.
 func TestOverlapThreshold(t *testing.T) {
 	a := source(1, "灯塔之歌", numbered("第%d话", 1, 10)...)
 	for _, c := range []struct {
 		from, to int
 		merged   bool
 	}{
-		{11, 20, false}, // 不重叠
-		{10, 20, false}, // 重叠 1 话
-		{8, 20, true},   // 重叠 3 话
-		{1, 2, true},    // 较短一方只有 2 话，全重叠
+		{11, 20, false}, // No overlap.
+		{10, 20, false}, // One overlapping chapter.
+		{8, 20, true},   // Three overlapping chapters.
+		{1, 2, true},    // Both chapters in the shorter source overlap.
 	} {
 		b := source(2, "灯塔之歌", numbered("Ch.%d", c.from, c.to)...)
 		if got := len(Unify(1, []Source{a, b}, nil).Sequences) == 1; got != c.merged {
@@ -738,20 +738,20 @@ func TestOverlapThreshold(t *testing.T) {
 	}
 }
 
-// 合并不传递：每个来源按并入顺序只和已成形的序列比，并进第一条兼容的，之后不回头重比。
+// Merging is not transitive: in insertion order, add each source to the first compatible sequence without revisiting earlier merges.
 func TestMergeIsNotTransitive(t *testing.T) {
 	a := source(1, "灯塔之歌", numbered("第%d话", 1, 10)...)
 	b := source(2, "灯塔之歌", numbered("第%d话", 15, 30)...)
 	c := source(3, "灯塔之歌", numbered("第%d话", 8, 20)...)
-	// 并入顺序：A（首选），再 B（16 话）、C（13 话）。B 与 A 不重叠，自成一列；C 与 A 重叠 8–10 话，
-	// 并进 A 的序列。C 与 B 也对得上，但 A、B 不因此并成一条
+	// Start with preferred A, then B (16 chapters), then C (13). B does not overlap A, so it starts a new sequence.
+	// C overlaps A at Chapters 8–10 and joins A. C also matches B, but that does not merge the two existing sequences.
 	u := Unify(1, []Source{a, b, c}, nil)
 	if got := members(u); !slices.EqualFunc(got, [][]int{{1, 3}, {2}}, slices.Equal) {
 		t.Errorf("members %v; want [[1 3] [2]]", got)
 	}
 }
 
-// 14. 成员顺序打乱，结果不变。
+// 14. Reordering the source inputs must not change the result.
 func TestMemberOrderDoesNotMatter(t *testing.T) {
 	srcs := []Source{
 		source(1, "灯塔之歌", concat([]string{"序章"}, numbered("第%d话", 1, 12), []string{"番外"})...),
@@ -804,7 +804,7 @@ func equalUnified(a, b Unified) bool {
 	})
 }
 
-// 15. 有成员没载入：标出 Partial，别的来源照常合并。
+// 15. Mark the result Partial when members are unavailable, but still merge the loaded sources.
 func TestMissingMemberOnlySetsPartial(t *testing.T) {
 	a := source(1, "白饭喵喵", numbered("第%d话", 1, 10)...)
 	b := source(2, "白饭喵喵", numbered("Ch.%d", 1, 30)...)
@@ -818,7 +818,7 @@ func TestMissingMemberOnlySetsPartial(t *testing.T) {
 	if !equalUnified(full, partial) {
 		t.Errorf("missing member changed the merge:\n%s\nwant\n%s", show(renderAll(partial, a, b, c)), show(renderAll(full, a, b, c)))
 	}
-	// 首选没载入：第一条序列换成并入顺序里的第一个来源
+	// If the preferred source is unavailable, start with the first loaded source in merge order.
 	if got := members(Unify(2, []Source{a, c}, []int{2})); !slices.EqualFunc(got, [][]int{{1}, {3}}, slices.Equal) {
 		t.Errorf("preferred member did not load: members %v", got)
 	}

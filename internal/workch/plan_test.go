@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// world 是一组虚构来源统一后的样子；章节按「来源字母:章节名」称呼，写了扫描组的带「|组名」。
+// world is the unified result of fictional sources. References use "source letter:chapter name", plus "|group" when a scanlator is named.
 type world struct {
 	t     *testing.T
 	u     Unified
@@ -22,7 +22,7 @@ func newWorld(t *testing.T, primary int, srcs ...Source) *world {
 	return w
 }
 
-// update 重新统一：模拟章节更新、成员没载入。旧名字仍认得，好拿旧路径上的章节问。
+// update re-unifies after a chapter refresh or when a member is unavailable. Keep old names addressable to test earlier route references.
 func (w *world) update(primary int, missing []int, srcs ...Source) {
 	w.u = Unify(primary, srcs, missing)
 	for _, s := range srcs {
@@ -60,7 +60,7 @@ func (w *world) steps(ss []Step) string {
 	return strings.Join(out, " / ")
 }
 
-// show 把一个结果写成一行：Go 写章节，GoNotice 前加「→」，Ask 写原因与候选，End 写「完」；有提示的番外接「＋」。
+// show renders Go as a chapter, GoNotice with "→", Ask with reason and choices, and End as "完"; "＋" marks an extra offered to the reader.
 func (w *world) show(n Next) string {
 	var s string
 	switch n.Kind {
@@ -82,7 +82,7 @@ func (w *world) show(n Next) string {
 	return s
 }
 
-// walk 从路径最后一步起照 Go、GoNotice 一直走，记下每个结果，停在 Ask 或 End。
+// walk follows Go and GoNotice from the last route step, recording results until Ask or End.
 func (w *world) walk(p Path) ([]string, Path, Next) {
 	w.t.Helper()
 	var out []string
@@ -123,14 +123,14 @@ func want(t *testing.T, got []string, want ...string) {
 	}
 }
 
-// 单来源：就是来源里的下一话，番外、序章、小数话、认不出的、同组重复都照来源顺序读，从不提示、不问。
+// For one source, continue in source order through extras, prologues, fractional and unrecognized names, and same-group duplicates without prompting.
 func TestPlanSingleSourceIsSourceOrder(t *testing.T) {
 	names := []string{"序章", "第1话", "第2话", "第2话", "番外 夏日祭", "第2.5话", "第3话上", "第3话下", "雨夜", "第4话", "最终话"}
 	w := newWorld(t, 1, source(1, "白饭喵喵", names...))
 	got, _, _ := w.walk(w.start("A:序章"))
 	want(t, got, "A:第1话", "A:第2话", "A:第2话", "A:番外 夏日祭", "A:第2.5话", "A:第3话上", "A:第3话下", "A:雨夜", "A:第4话", "A:最终话", "完")
 
-	// 按章节号逐个核对，名字重复的「第2话」也分得清；往前同样按来源顺序
+	// Compare by source chapter ID to distinguish entries both named "第2话". Going backward also follows source order.
 	for i := range names {
 		at := Ref{1, 1001 + i}
 		p := Start(w.u, at)
@@ -145,7 +145,7 @@ func TestPlanSingleSourceIsSourceOrder(t *testing.T) {
 	}
 }
 
-// 同一来源里同一话的几个译本（MangaDex 式）是可靠的同一话：只读一个，不重复读。
+// Reliable versions from different scanlators within a source (as on MangaDex) represent one chapter. Read it only once.
 func TestPlanSameVersionsVisitedOnce(t *testing.T) {
 	w := newWorld(t, 1,
 		source(1, "白饭喵喵", "Ch.1|甲组", "Ch.1|乙组", "Ch.2|甲组", "Ch.2|乙组", "Ch.3|乙组", "Ch.3|甲组"),
@@ -154,7 +154,7 @@ func TestPlanSameVersionsVisitedOnce(t *testing.T) {
 	want(t, got, "A:Ch.2|甲组", "A:Ch.3|乙组", "→B:第4话（换）", "完")
 }
 
-// 当前来源中间缺话：边界可靠就从别的来源补，补完回到原来的来源。
+// Fill a missing chapter from another source only when both boundaries match reliably, then return to the original source.
 func TestPlanFillsMidGapThenReturns(t *testing.T) {
 	w := newWorld(t, 1,
 		source(1, "白饭喵喵", concat(numbered("第%d话", 13, 14), numbered("第%d话", 17, 18))...),
@@ -165,14 +165,14 @@ func TestPlanFillsMidGapThenReturns(t *testing.T) {
 		t.Errorf("Stable source after filling the gap = %d, want 1", p.Stable())
 	}
 
-	// B 是首选也一样：稳定来源是正在读的 A，不因首选切过去
+	// Even if B is preferred, A is the stable source because it is the one being read.
 	w.update(2, nil, source(1, "白饭喵喵", concat(numbered("第%d话", 13, 14), numbered("第%d话", 17, 18))...),
 		source(2, "白饭喵喵", numbered("第%d話", 13, 18)...))
 	got, _, _ = w.walk(w.start("A:第13话"))
 	want(t, got, "A:第14话", "→B:第15話（补）", "B:第16話（补）", "→A:第17话", "A:第18话", "完")
 }
 
-// 当前来源先完结：A 只到 10，换到 B 的 11 并留在 B；A 后来更新了也不切回去。
+// A ends at Chapter 10. Continue at B's Chapter 11 and stay with B even if A later updates.
 func TestPlanSwitchesWhenSourceEnds(t *testing.T) {
 	a := source(1, "白饭喵喵", numbered("第%d话", 1, 10)...)
 	b := source(2, "白饭喵喵", numbered("Ch.%d", 1, 14)...)
@@ -196,7 +196,7 @@ func TestPlanSwitchesWhenSourceEnds(t *testing.T) {
 	}
 }
 
-// 整体偏移：A 是第二季从第 1 话编，B 连续编到 101 话以后。读 B 的不会进 A 的同一话，A 读完从 B 接着。
+// A restarts Season 2 at Chapter 1 while B continues beyond 101. Reading B never repeats the equivalent chapter in A; reading A continues in B at the end.
 func TestPlanFollowsWholeSeriesOffset(t *testing.T) {
 	subtitles := []string{"归来", "旧灯塔", "雾中信号", "潮汐表", "最后的守夜人"}
 	var as, bs []string
@@ -216,7 +216,7 @@ func TestPlanFollowsWholeSeriesOffset(t *testing.T) {
 	want(t, got, "A:第5话 最后的守夜人", "→B:第106话 新航线（换）", "完")
 }
 
-// 整话对上上 / 下篇：进冲突区不跳，离开时问；选了哪一边就沿那一边读完这一话。
+// When the whole chapter comes first, read it on entry and ask before advancing past the conflicting 上 / 下 parts. Once chosen, follow that split to the end of the chapter.
 func TestPlanSplitConflictAsks(t *testing.T) {
 	whole := source(1, "灯塔之歌", "第9话", "第10话", "第11话")
 	halves := source(2, "灯塔之歌", "第9话", "第10话上", "第10话下", "第11话")
@@ -226,20 +226,20 @@ func TestPlanSplitConflictAsks(t *testing.T) {
 	got, _, _ = w.walk(w.pick(p, n, "B:第10话上"))
 	want(t, got, "B:第10话下（补）", "→A:第11话", "完")
 
-	// 首选是拆开的那边，冲突区里它的两行在前：一进冲突区就问；读了上下篇，A 的整话不再自动进
+	// With split B preferred, its rows come first: ask immediately, and do not enter A's whole chapter automatically after reading both parts.
 	w.update(2, nil, whole, halves)
 	got, p, n = w.walk(w.start("A:第9话"))
 	want(t, got, "问冲突：B:第10话上（补） / B:第10话下（补） / A:第10话 / A:第11话")
 	got, _, _ = w.walk(w.pick(p, n, "B:第10话上"))
 	want(t, got, "B:第10话下（补）", "问冲突：A:第10话 / A:第11话")
-	// 选了 A 的整话，排在它前面的上下篇不再问
+	// After choosing A's whole chapter, do not prompt again about the earlier split rows.
 	got, _, _ = w.walk(w.pick(p, n, "A:第10话"))
 	want(t, got, "A:第11话", "完")
-	// 读拆开那边的，同样不跳过 A 的整话
+	// Starting from B directly also asks before passing A's whole chapter.
 	got, _, _ = w.walk(w.start("B:第9话"))
 	want(t, got, "B:第10话上", "B:第10话下", "问冲突：A:第10话（补） / B:第11话")
 
-	// 同一来源里拿不准的重复（重传或修正版）照来源顺序都读，碰到别的来源的同号再问
+	// Follow ambiguous duplicates in the same source (reuploads or revisions) in source order. Ask at the matching number in another source.
 	w = newWorld(t, 1,
 		source(1, "白饭喵喵", "第1话|灯塔汉化", "第2话|灯塔汉化", "第2话 修正版|灯塔汉化", "第3话|灯塔汉化"),
 		source(2, "白饭喵喵", "第1话", "第2话", "第3话"))
@@ -247,7 +247,7 @@ func TestPlanSplitConflictAsks(t *testing.T) {
 	want(t, got, "A:第2话|灯塔汉化", "A:第2话 修正版|灯塔汉化", "问冲突：B:第2话（补） / A:第3话|灯塔汉化")
 }
 
-// 别的来源独有的番外只提示、不自动进入；点了进入，读完回到原来的来源。
+// Offer extras unique to another source but never enter them automatically. If chosen, return to the original source after the extra.
 func TestPlanSpecialElsewhereIsOnlyAHint(t *testing.T) {
 	w := newWorld(t, 1,
 		source(1, "白饭喵喵", "第1话", "第2话", "第3话"),
@@ -260,12 +260,12 @@ func TestPlanSpecialElsewhereIsOnlyAHint(t *testing.T) {
 	got, _, _ = w.walk(p.Enter(w.u, n.Extras[0]))
 	want(t, got, "→A:第3话", "完 ＋B:番外 新年（换）")
 
-	// 稳定来源自己的番外照读
+	// Extras in the stable source are read normally.
 	got, _, _ = w.walk(w.start("B:第1话"))
 	want(t, got, "B:第2话", "B:番外 夏日祭", "B:第3话", "B:番外 新年", "完")
 }
 
-// 补章的边界不可靠就问：中间夹着番外，要补的是小数话或认不出的，或稳定来源自己有认不出的一话（可能就是缺的那话）。
+// Ask when fill boundaries are unreliable: an extra intervenes, the missing entry is fractional or unrecognized, or an unrecognized stable-source entry might already fill the gap.
 func TestPlanUnreliableBoundaryAsks(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -298,7 +298,7 @@ func TestPlanUnreliableBoundaryAsks(t *testing.T) {
 	}
 }
 
-// 缺的这一话几个来源都有：优先上次补章用的、再首选；其余不止一个就问，不替用户挑。
+// If several sources can fill the gap, favor the previous fill source, then the preferred source. Ask when multiple choices still tie.
 func TestPlanAsksBetweenEqualSources(t *testing.T) {
 	a := source(1, "灯塔之歌", concat(numbered("第%d话", 1, 5), numbered("第%d话", 7, 8), []string{"第10话"})...)
 	b := source(2, "灯塔之歌", numbered("Ch.%d", 1, 12)...)
@@ -308,17 +308,17 @@ func TestPlanAsksBetweenEqualSources(t *testing.T) {
 	want(t, got, "问多选：B:Ch.6（补） / C:第6話（补）")
 	got, _, _ = w.walk(w.pick(p, n, "C:第6話"))
 	want(t, got, "→A:第7话", "A:第8话", "→C:第9話（补）", "→A:第10话", "→C:第11話（换）", "C:第12話", "完")
-	// 没补过章就到了 A 的末尾：B、C 一样合适
+	// With no prior fill source at the end of A, B and C are equally suitable.
 	got, _, _ = w.walk(w.start("A:第10话"))
 	want(t, got, "问多选：B:Ch.11（换） / C:第11話（换）")
 
-	// 首选有就用首选
+	// If the preferred source can fill it, use that source.
 	w.update(2, nil, a, b, c)
 	got, _, _ = w.walk(w.start("A:第5话"))
 	want(t, got, "→B:Ch.6（补）", "→A:第7话", "A:第8话", "→B:Ch.9（补）", "→A:第10话", "→B:Ch.11（换）", "B:Ch.12", "完")
 }
 
-// 结构不兼容的序列（单行本对连载）永远不自动进入。
+// Never enter a structurally incompatible sequence automatically, such as collected volumes from a serial.
 func TestPlanNeverEntersIncompatibleSequence(t *testing.T) {
 	w := newWorld(t, 1, source(1, "白饭喵喵", numbered("第%d话", 1, 3)...), source(2, "白饭喵喵", numbered("第%d卷", 1, 4)...))
 	if len(w.u.Sequences) != 2 {
@@ -330,7 +330,7 @@ func TestPlanNeverEntersIncompatibleSequence(t *testing.T) {
 	want(t, got, "B:第4卷", "完")
 }
 
-// 有成员没载入：不拿没载入的来源补；正在读的来源没载入时不知道它后面还有什么，问，而不是自动换源。
+// Do not fill from an unloaded member. If the current source is unloaded, ask rather than switch without knowing what it contains next.
 func TestPlanPartialUnify(t *testing.T) {
 	a := source(1, "白饭喵喵", numbered("第%d话", 1, 12)...)
 	b := source(2, "白饭喵喵", numbered("Ch.%d", 1, 20)...)
@@ -351,7 +351,7 @@ func TestPlanPartialUnify(t *testing.T) {
 	}
 }
 
-// 重新统一后已经过的不再进：章节换了 ID、番外挪了位置、补过的那话稳定来源后来也有了。
+// Re-unifying must not revisit entries already passed, even after chapter IDs change, extras move, or a filled chapter appears in the stable source.
 func TestPlanNoReentryAfterReunify(t *testing.T) {
 	t.Run("番外挪了位置", func(t *testing.T) {
 		a := source(1, "白饭喵喵", numbered("第%d话", 1, 6)...)
@@ -362,7 +362,7 @@ func TestPlanNoReentryAfterReunify(t *testing.T) {
 			p = p.Enter(w.u, PlanNext(w.u, p, p.Steps()[len(p.Steps())-1].Ref).Step)
 		}
 		p = p.Enter(w.u, PlanNext(w.u, p, w.ref("A:第5话")).Extras[0])
-		// 来源把番外挪到了第 2 话后面，章节 ID 不变
+		// The source moves its extra after Chapter 2 without changing the extra's ID.
 		moved := slices.Concat(b.Chapters[:2], b.Chapters[5:6], b.Chapters[2:5], b.Chapters[6:])
 		w.update(1, nil, a, Source{Manga: 2, Title: b.Title, Chapters: moved})
 		if n := PlanNext(w.u, p, w.ref("B:番外")); w.show(n) != "→A:第6话" {
@@ -385,7 +385,7 @@ func TestPlanNoReentryAfterReunify(t *testing.T) {
 		w := newWorld(t, 1, source(1, "白饭喵喵", "第9话", "第11话", "第12话"), b)
 		p := w.start("A:第9话")
 		p = p.Enter(w.u, PlanNext(w.u, p, w.ref("A:第9话")).Step)
-		// 已有的章节 ID 不变，新的第 10 话插在来源顺序里
+		// Existing chapter IDs stay the same; Chapter 10 is inserted into source order.
 		w.update(1, nil, Source{Manga: 1, Title: "白饭喵喵", Chapters: []Chapter{{ID: 1001, Name: "第9话"}, {ID: 1099, Name: "第10话"}, {ID: 1002, Name: "第11话"}, {ID: 1003, Name: "第12话"}}}, b)
 		if n := PlanNext(w.u, p, w.ref("B:Ch.10")); w.show(n) != "→A:第11话" {
 			t.Errorf("After A adds Chapter 10, advancing from B:Ch.10 gives %s, want forward to Chapter 11 on A", w.show(n))
@@ -393,7 +393,7 @@ func TestPlanNoReentryAfterReunify(t *testing.T) {
 	})
 }
 
-// 纠错：换版本、内容重复时跳过、回到切源前、选其他章节。都只改路径，不碰已读与历史。
+// Correcting the route (switch version, skip a duplicate, undo a source switch, or choose a chapter) must not change read status or history.
 func TestPlanCorrections(t *testing.T) {
 	a := source(1, "白饭喵喵", "第9话", "第11话", "第12话", "第13话")
 	b := source(2, "白饭喵喵", numbered("Ch.%d", 9, 13)...)
@@ -437,7 +437,7 @@ func TestPlanCorrections(t *testing.T) {
 		}
 		got, _, _ := w.walk(skipped)
 		want(t, got, "A:第11话", "A:第12话", "A:第13话", "完")
-		// 跳过的在重新选章节之后仍算经过
+		// Skipped entries still count as passed after selecting another chapter.
 		got, _, _ = w.walk(skipped.Restart(w.u, w.ref("A:第9话")))
 		want(t, got, "A:第11话", "A:第12话", "A:第13话", "完")
 	})
@@ -472,7 +472,7 @@ func TestPlanCorrections(t *testing.T) {
 	})
 }
 
-// 上一话：走过的照原样往回（补过的那话也在），会话开头再往前按开头那话的来源顺序，不往回补别的来源。
+// Walk back through the recorded route, including fills. Before the first step, follow that step's own source without backfilling from other sources.
 func TestPlanPrev(t *testing.T) {
 	w := newWorld(t, 1,
 		source(1, "白饭喵喵", concat(numbered("第%d话", 1, 5), numbered("第%d话", 7, 9))...),
@@ -494,17 +494,17 @@ func TestPlanPrev(t *testing.T) {
 	if _, ok := PlanPrev(w.u, p, w.ref("A:第1话")); ok {
 		t.Error("There is a previous step before Chapter 1")
 	}
-	// 往前接上的照原路再往后读，不重新规划
+	// Continue forward along the recorded steps after going back; do not plan them again.
 	if n := PlanNext(w.u, p, w.ref("A:第4话")); w.show(n) != "A:第5话（选）" {
 		t.Errorf("Advancing from the prepended Chapter 4: %s", w.show(n))
 	}
-	// 从缺话之后开始读，往前是来源自己的上一话
+	// Starting just after a gap, go back to the source's own previous chapter.
 	if s, _ := PlanPrev(w.u, w.start("A:第7话"), w.ref("A:第7话")); w.names[s.Ref] != "A:第5话" {
 		t.Errorf("Going back from Chapter 7: %s", w.names[s.Ref])
 	}
 }
 
-// 不在路径上的章节没有前后。
+// Chapters that are not on the route have no previous or next step.
 func TestPlanOffPath(t *testing.T) {
 	w := newWorld(t, 1, source(1, "白饭喵喵", numbered("第%d话", 1, 3)...))
 	p := w.start("A:第1话")
@@ -516,10 +516,10 @@ func TestPlanOffPath(t *testing.T) {
 	}
 }
 
-// 随机样本上照 Go、GoNotice 一直走：在当前序列里从不跳过一行（略过的只有提示过的别的来源的番外、序章），
-// 从不两次进同一行，GoNotice 恰好在换来源时，自动进的冲突区行只来自稳定来源；停下问时候选从紧接着的那行起。
-// 走的途中随机把前面几行当重复内容跳过，走到一半重新统一一次（去掉一个别的来源，行的位置跟着变）：
-// 进过的、跳过的行的任何版本都不再进。
+// In random walks, Go and GoNotice never skip a row in the current sequence except for offered extras or prologues from other sources.
+// Never enter a row twice. GoNotice is exactly a source switch, and only stable-source conflict rows are entered automatically. Ask starts at the next row.
+// While walking, mark some upcoming rows as duplicate skips, then refresh with another source removed so row positions can change.
+// Do not re-enter any version of a visited or skipped row.
 func TestRandomWalksNeverSkipOrRepeat(t *testing.T) {
 	for seed := range uint64(200) {
 		r := rand.New(rand.NewPCG(seed, 1))
@@ -539,7 +539,7 @@ func TestRandomWalksNeverSkipOrRepeat(t *testing.T) {
 				vs := s.Entries[start].Versions
 				cur := vs[r.IntN(len(vs))]
 				p := Start(u, cur)
-				seen := map[Ref]bool{} // 进过的行在进入时的每个版本
+				seen := map[Ref]bool{} // Record every version in the row at the time it was entered.
 				enter := func(at Ref) {
 					for _, v := range s.Entries[s.IndexOf(at)].Versions {
 						seen[v] = true
@@ -615,8 +615,8 @@ func TestRandomWalksNeverSkipOrRepeat(t *testing.T) {
 	}
 }
 
-// 随机的单来源：从第一行一直 Go 到 End，依次是每一行的第一个版本；每行一个版本时就是来源里的顺序
-// （同号同拆分、拿不准的几话聚在第一次出现处，各占一行）。
+// A random single-source walk visits the first version of each row in order and ends. If every row has one version, this is source order:
+// ambiguous entries with equal chapter number and split pattern stay on separate rows grouped at the first occurrence.
 func TestRandomSingleSourceIsSourceOrder(t *testing.T) {
 	for seed := range uint64(300) {
 		r := rand.New(rand.NewPCG(seed, 2))
@@ -669,7 +669,7 @@ func uniqueSteps(p Path) bool {
 	return true
 }
 
-// 重新取章节后路径上某一话换了 ID：往回、往前重放给的是新 ID，拿旧 ID 问也认得。
+// After a refresh changes a routed chapter's ID, replay both ways with the new ID and still recognize queries using the old one.
 func TestPlanReplayFollowsNewIDs(t *testing.T) {
 	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话")
 	w := newWorld(t, 1, a)
@@ -689,7 +689,7 @@ func TestPlanReplayFollowsNewIDs(t *testing.T) {
 	}
 }
 
-// 几个来源一样合适而问的时候，前面别的来源独有的番外照样提示，选了候选也不会悄悄越过它。
+// Offer another source's preceding extra even when several continuation choices tie. Choosing a candidate must not silently skip that extra.
 func TestPlanChoiceKeepsExtras(t *testing.T) {
 	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话", "第6话")
 	b := source(2, "白饭喵喵", "第1话", "第2话", "番外 雨夜", "第3话", "第4话", "第5话", "第6话")
@@ -702,7 +702,7 @@ func TestPlanChoiceKeepsExtras(t *testing.T) {
 	}
 }
 
-// 在冲突区里临时补章时稳定来源没载入：不沿补章来源自动读下去，免得它成了新的稳定来源。
+// If the stable source is still unloaded during a temporary conflict fill, do not keep reading from the fill source and promote it to stable.
 func TestPlanConflictAsksWhenStableMissing(t *testing.T) {
 	a := source(1, "白饭喵喵", "第1话", "第2话", "第4话", "第5话")
 	b := source(2, "白饭喵喵", "第1话", "第2话", "第3话上", "第3话下", "第4话", "第5话")
@@ -716,7 +716,7 @@ func TestPlanConflictAsksWhenStableMissing(t *testing.T) {
 	}
 }
 
-// 冲突区里换成更早的一版后，在路径开头往回不会回到路径上已有的那一版，能退到上一话。
+// After switching to an earlier version in a conflict, walking back from the route start must reach the previous chapter, not the version already on the route.
 func TestPlanPrevSkipsStepsOnPath(t *testing.T) {
 	a := source(1, "白饭喵喵", "第1话", "第2话", "第2话", "第2话", "第3话")
 	w := newWorld(t, 1, a)
@@ -748,7 +748,7 @@ func TestPlanPrevSkipsStepsOnPath(t *testing.T) {
 	}
 }
 
-// 重新取章节后当前这一话换了 ID：拿旧 ID、新 ID 都能换版本。
+// When a refresh changes the current chapter's ID, both the old and the new ID can be used to switch versions.
 func TestPlanSwitchVersionAfterNewID(t *testing.T) {
 	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话")
 	b := source(2, "白饭喵喵", "第1话", "第2话", "第3话")
@@ -764,7 +764,7 @@ func TestPlanSwitchVersionAfterNewID(t *testing.T) {
 	}
 }
 
-// 连着两次重新取章节、中间读者进了换过 ID 的那一话：拿中间那个 ID 问也认得。
+// After two refreshes with a read of the changed chapter between them, queries with the intermediate ID still resolve.
 func TestPlanKeepsEveryOldID(t *testing.T) {
 	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话")
 	w := newWorld(t, 1, a)
@@ -787,7 +787,7 @@ func TestPlanKeepsEveryOldID(t *testing.T) {
 	}
 }
 
-// 换过 ID 的一话：之后首选来源没载入、序列的第一个来源变了，仍能按现在的 ID 接着往下。
+// When the preferred source later becomes unavailable and the sequence gets a new first source, continue using the updated chapter ID.
 func TestPlanNewIDSurvivesPrimaryLoss(t *testing.T) {
 	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话")
 	b := source(2, "白饭喵喵", "第1话", "第2话", "第3话")
@@ -802,8 +802,8 @@ func TestPlanNewIDSurvivesPrimaryLoss(t *testing.T) {
 	}
 }
 
-// 随机地重新取章节（一些章节换 ID、换扫描组让行重新分合）：路径上不会有两步是同一话，
-// 阅读器拿着的 ID 一直认得，往回走到头不绕圈。
+// Randomly change IDs and scanlators during refreshes to make rows split or merge. A route must never contain two steps for one chapter.
+// The ID held by the reader must keep resolving, and walking back must terminate without cycling.
 func TestRandomRefreshKeepsPathConsistent(t *testing.T) {
 	for seed := range uint64(300) {
 		r := rand.New(rand.NewPCG(seed, 3))
@@ -850,7 +850,7 @@ func TestRandomRefreshKeepsPathConsistent(t *testing.T) {
 							c.Scanlator = []string{"", "甲组", "乙组"}[r.IntN(3)]
 						}
 						if r.IntN(8) == 0 && j > 0 {
-							c.Name = srcs[i].Chapters[j-1].Name // 改成前一话的名字：重新统一后两行可能并成一行
+							c.Name = srcs[i].Chapters[j-1].Name // Use the preceding chapter's name so the refreshed rows may coalesce.
 						}
 					}
 				}
@@ -885,8 +885,8 @@ func TestRandomRefreshKeepsPathConsistent(t *testing.T) {
 	}
 }
 
-// 重新取章节后两行并成一行（B 的第 3 话改名成乙组的第 2 话、ID 不变，A 的第 2 话换了 ID、第 3 话没了）：
-// 路径上原来的第 2、3 话都找回到同一行，并成一步，往下读到 B 的第 4 话，不在同一话上打转。
+// After refresh B's Chapter 3 becomes group 乙组's Chapter 2 with the same ID; A's Chapter 2 gets a new ID and its Chapter 3 disappears.
+// Both previous route steps then resolve to one row. Coalesce them and continue to B's Chapter 4 without getting stuck on Chapter 2.
 func TestPlanRefreshMergesSteps(t *testing.T) {
 	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话")
 	b := source(2, "白饭喵喵", "第1话|甲组", "第2话|甲组", "第3话|甲组", "第4话|甲组")
@@ -905,8 +905,8 @@ func TestPlanRefreshMergesSteps(t *testing.T) {
 	}
 }
 
-// 刚进 A 的第 3 话时提示了排在它前面的 B 番外：回头看番外，第 3 话从路径上拿掉，看完番外接着读 A 的第 3 话，
-// 稳定来源仍是 A。番外排在后面（从路径末尾往后）时同 Enter。
+// If A's Chapter 3 offers a preceding extra from B, a backward detour replaces Chapter 3 until the extra is read and then resumes at Chapter 3.
+// A stays stable. An extra ahead of the route's end behaves like Enter.
 func TestPlanDetourToEarlierExtra(t *testing.T) {
 	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话", "第4话")
 	b := source(2, "白饭喵喵", "第1话", "第2话", "番外 夏日祭", "第3话")

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// 覆盖情况按主序列算：A 有 1–10 话、B 有 1–30 话时 A 缺 20 话、B 齐全。
+// Measure coverage against the main sequence: if A has Chapters 1–10 and B has 1–30, A is missing 20 and B is complete.
 func TestCoverageMissingAgainstMainSequence(t *testing.T) {
 	a := source(1, "潮汐", numbered("第%d话", 1, 10)...)
 	b := source(2, "潮汐 重制", numbered("第 %d 话", 1, 30)...)
@@ -25,7 +25,7 @@ func TestCoverageMissingAgainstMainSequence(t *testing.T) {
 	}
 }
 
-// 番外、小数话不是主序列数的单位，不算缺；中间缺的几话照常算。
+// Extras and fractional chapters are not counted against main-sequence coverage. Gaps in whole chapters still count.
 func TestCoverageCountsUnitsOnly(t *testing.T) {
 	a := source(1, "潮汐", concat(numbered("第%d话", 1, 5), []string{"番外 夏日祭", "第5.5话 温泉"})...)
 	b := source(2, "潮汐 连载", concat(numbered("第%d话", 1, 3), numbered("第%d话", 6, 8))...)
@@ -39,7 +39,7 @@ func TestCoverageCountsUnitsOnly(t *testing.T) {
 	}
 }
 
-// 冲突区里的话两边都不数，只让 Unsure 为真：界面据此不给「缺几话」。
+// Exclude conflicting chapters from both sides' counts and set Unsure so the UI does not report a missing-chapter count.
 func TestCoverageUnsureOnConflict(t *testing.T) {
 	whole := numbered("第%d话", 1, 6)
 	split := concat(numbered("第%d话", 1, 4), []string{"第5话上", "第5话下"}, numbered("第%d话", 6, 6))
@@ -57,7 +57,7 @@ func TestCoverageUnsureOnConflict(t *testing.T) {
 	}
 }
 
-// 结构不兼容的来源另成一列，不按主序列说它缺几话；单行本主序列数的是卷。
+// Structurally incompatible sources form a separate sequence, not a gap in main-sequence coverage. A collected-volume main sequence counts volumes.
 func TestCoverageSeparateSequenceAndVolumes(t *testing.T) {
 	a := source(1, "潮汐", numbered("第%d话", 1, 12)...)
 	b := source(2, "潮汐 单行本", numbered("第%d卷", 1, 6)...)
