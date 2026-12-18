@@ -6803,6 +6803,30 @@ func (msgs Messages) HomeFinishWidget() string {
 	return Catalog.Format(msgs.locale, "homeFinishWidget", nil)
 }
 
+// HomePeekLayout says "按住查看首页"
+// in the language the app shows.
+func HomePeekLayout() string {
+	return Catalog.Say("homePeekLayout", nil)
+}
+
+// HomePeekLayout says "按住查看首页"
+// in the language of msgs.
+func (msgs Messages) HomePeekLayout() string {
+	return Catalog.Format(msgs.locale, "homePeekLayout", nil)
+}
+
+// HomePeekLayoutHint says "松开继续编辑"
+// in the language the app shows.
+func HomePeekLayoutHint() string {
+	return Catalog.Say("homePeekLayoutHint", nil)
+}
+
+// HomePeekLayoutHint says "松开继续编辑"
+// in the language of msgs.
+func (msgs Messages) HomePeekLayoutHint() string {
+	return Catalog.Format(msgs.locale, "homePeekLayoutHint", nil)
+}
+
 // HomeFinishedReading says "已读完"
 // in the language the app shows.
 func HomeFinishedReading() string {

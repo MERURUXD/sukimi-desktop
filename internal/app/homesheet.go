@@ -69,12 +69,17 @@ func (a *app) homeSheet(p *homePage) {
 				a.setHomeLayout(home.SetStyle(a.cfg.Home, def, m.id, m.styles[i].id))
 			}
 		})
+		ui.OnCleanup(func() { p.peek = false })
 		ui.Overlay(func() {
-			dim := mygostyle.RGBA(0, 0, 0, 0.14)
+			// Holding Peek fades the dim and panel together so the live Home layout shows; the selection and layout stay untouched.
+			// The animated value jumps straight to its target when the system asks for less motion.
+			shown := ui.AnimateTo(live(func() float32 { return pickAlpha(p.peek, 0, 1) }), popPeekTransition.Animation)
+			dim := float32(0.14)
 			if t.Dark {
-				dim = mygostyle.RGBA(0, 0, 0, 0.32)
+				dim = 0.32
 			}
-			ui.Box().Key("homeSheetDim").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0), mygostyle.Background(dim)).OnClick(close)
+			ui.Box().Key("homeSheetDim").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0),
+				mygostyle.Background(func() mygostyle.Color { return mygostyle.RGBA(0, 0, 0, dim*shown.Get()) })).OnClick(close)
 
 			win := ui.Untrack(winSize.Get)
 			pw := float32(homeSheetW)
@@ -97,7 +102,8 @@ func (a *app) homeSheet(p *homePage) {
 				return mygostyle.Of(mygostyle.Width(cw), mygostyle.Left((w.Width-cw)/2), mygostyle.Top(top))
 			}))
 			panelGlass(panel).AutoFocus()
-			popIn(panel, menuEnterScale, 0, menuExit)
+			enter := popIn(panel, menuEnterScale, 0, menuExit)
+			panel.Style(mygostyle.Opacity(func() float32 { return enter.Get() * shown.Get() }))
 			// Bind arrows to the window because the arrow becomes disabled and loses focus at the end of the style list.
 			ui.Shortcut(0, ui.KeyEscape, close)
 			ui.Shortcut(0, ui.KeyLeft, func() { pick(curStyleIdx() - 1) })
@@ -107,6 +113,10 @@ func (a *app) homeSheet(p *homePage) {
 					ui.Row().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(10), mygostyle.Align(mygostyle.Baseline)).Children(func() {
 						ui.Text(homeModuleTitle(msgs, m.id)).Style(mygostyle.FontSize(fontHead), mygostyle.FontWeight(600), mygostyle.SingleLine(true), mygostyle.NoShrink(true))
 					})
+					// Space only holds a button that takes clicks, so give it a click that does nothing.
+					peek := msgs.HomePeekLayout()
+					kitIconButton(peek, iconEye, kitButtonOpts{Variant: btnGhost, Tooltip: joinDot(peek, msgs.HomePeekLayoutHint())}).
+						Key("homeSheetPeek").OnPress(act1(func(down bool) { p.peek = down })).OnClick(func() {})
 					solidFace(ui.ButtonBase().Key("homeSheetDone").Label(msgs.HomeFinishWidget()).Style(mygostyle.Height(ctrlH), mygostyle.Padding(0, 18), mygostyle.Radius(ctrlR), mygostyle.NoShrink(true)), mygostyle.Palette.Accent, ctrlR).
 						Children(func() {
 							ui.Text(msgs.CommonDone()).Style(mygostyle.FontSize(fontBody), mygostyle.FontWeight(600), mygostyle.TextColor(mygostyle.Palette.AccentText), mygostyle.SingleLine(true))

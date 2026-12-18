@@ -700,6 +700,8 @@
   "homeExpanded": "Shown",
   "homeFinishEditing": "Finish editing home",
   "homeFinishWidget": "Finish editing widget",
+  "homePeekLayout": "Hold to view Home",
+  "homePeekLayoutHint": "Release to keep editing",
   "homeFinishedReading": "Finished",
   "homeGoDownloads": "Go to downloads",
   "homeGoFavorites": "Go to favorites in the library",

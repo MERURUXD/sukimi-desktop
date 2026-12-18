@@ -1,7 +1,10 @@
 package app
 
 import (
+	"image"
+	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
@@ -285,5 +288,130 @@ func TestHomeSheetDoneHoverKeepsAccent(t *testing.T) {
 		}
 		h.tt.Hover(zh.HomeModuleContinue())
 		h.settle()
+	}
+}
+
+// Holding Peek in the widget editor fades the editor out over the live Home layout. Releasing, even over the dim, returns to the same widget
+// without writing or undoing the layout; Space holds it too.
+func TestHomeSheetPeekShowsLayoutWithoutClosing(t *testing.T) {
+	heavyTest(t)
+	h := homeEditHarness(t)
+	h.connect()
+	h.enterHomeEdit()
+	x, y := h.cardCenter(zh.HomeModuleContinue())
+	h.tt.ClickAt(ui.Point{X: x, Y: y})
+	h.settle()
+	if !h.sheetOpen() {
+		t.Fatalf("widget editor did not open; visible text: %q", h.tt.Texts())
+	}
+	h.click(zh.HomeNextStyle())
+	h.settle()
+	if got := h.a.homeStyleOf("continue", contStyles); got != "ticket" {
+		t.Fatalf("unexpected style after advancing: %q", got)
+	}
+	saved := loadConfig(filepath.Dir(h.a.cfg.path)).Home
+	area, ok := h.tt.Find(zh.HomeEditWidgetDialog(zh.HomeModuleContinue()))
+	if !ok {
+		t.Fatal("editor panel missing")
+	}
+	opened := h.tt.Image()
+
+	btn, ok := h.tt.Find(zh.HomePeekLayout())
+	if !ok {
+		t.Fatalf("peek button missing; visible text: %q", h.tt.Texts())
+	}
+	at := ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2}
+	h.tt.Press(at, 0)
+	h.settle()
+	if !h.a.homePage.peek || h.a.homePage.sheet != "continue" {
+		t.Fatalf("holding peek should keep the editor on the same widget: peek=%v sheet=%q", h.a.homePage.peek, h.a.homePage.sheet)
+	}
+	peeking := h.tt.Image()
+	// Let go over the dim, which closes the editor when clicked; the press belongs to the button, so it must not.
+	h.tt.Release(ui.Point{X: 8, Y: 8})
+	h.settle()
+	if h.a.homePage.peek || !h.sheetOpen() || h.a.homePage.sheet != "continue" {
+		t.Fatalf("releasing should return to the same editor: peek=%v open=%v sheet=%q", h.a.homePage.peek, h.sheetOpen(), h.a.homePage.sheet)
+	}
+	if got := h.a.homeStyleOf("continue", contStyles); got != "ticket" {
+		t.Errorf("peeking changed the style to %q", got)
+	}
+	if b := loadConfig(filepath.Dir(h.a.cfg.path)).Home; !reflect.DeepEqual(b, saved) {
+		t.Errorf("peeking wrote the layout: %+v, want %+v", b, saved)
+	}
+	restored := h.tt.Image()
+
+	if err := h.tt.Focus(zh.HomePeekLayout()); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.KeyPress(0, ui.KeySpace)
+	h.tt.Frame()
+	if !h.a.homePage.peek {
+		t.Fatal("holding Space on the peek button should peek")
+	}
+	h.tt.KeyRelease(0, ui.KeySpace)
+	h.tt.Frame()
+	if h.a.homePage.peek || !h.sheetOpen() {
+		t.Fatal("releasing Space should end the peek in place")
+	}
+
+	h.tt.Key(0, ui.KeyEscape)
+	h.settle()
+	if h.sheetOpen() {
+		t.Fatal("Esc did not close the editor")
+	}
+	closed := h.tt.Image()
+
+	// Mean channel difference over the editor's area: large when it covers Home, near zero when two frames show the same thing.
+	s := h.a.scale
+	diff := func(a, b *image.RGBA) float64 {
+		sum, n := 0, 0
+		for y := int(area.Y * s); y < int((area.Y+area.H)*s); y += 2 {
+			for x := int(area.X * s); x < int((area.X+area.W)*s); x += 2 {
+				p, q := a.RGBAAt(x, y), b.RGBAAt(x, y)
+				sum += max(int(p.R), int(q.R)) - min(int(p.R), int(q.R)) + max(int(p.G), int(q.G)) - min(int(p.G), int(q.G)) + max(int(p.B), int(q.B)) - min(int(p.B), int(q.B))
+				n += 3
+			}
+		}
+		return float64(sum) / float64(max(n, 1))
+	}
+	if d := diff(opened, closed); d < 4 {
+		t.Fatalf("the editor should cover Home where it shows (mean difference %.2f)", d)
+	}
+	if d := diff(peeking, closed); d > 0.5 {
+		t.Errorf("while peeking the editor's area should show Home (mean difference %.2f)", d)
+	}
+	if d := diff(restored, opened); d > 0.5 {
+		t.Errorf("after release the editor should look as before (mean difference %.2f)", d)
+	}
+}
+
+// SUKIMI_PEEK_VIDEO names a directory to record holding the widget editor's peek button and letting go, light and dark.
+func TestHomeSheetPeekVideo(t *testing.T) {
+	dir := os.Getenv("SUKIMI_PEEK_VIDEO")
+	if dir == "" {
+		t.Skip("set SUKIMI_PEEK_VIDEO to record the widget editor peek video")
+	}
+	for _, dark := range []bool{false, true} {
+		name := map[bool]string{false: "light", true: "dark"}[dark]
+		t.Run(name, func(t *testing.T) {
+			h := homeEditHarness(t)
+			h.tt.SetDark(dark)
+			h.connect()
+			h.enterHomeEdit()
+			x, y := h.cardCenter(zh.HomeModuleContinue())
+			h.tt.ClickAt(ui.Point{X: x, Y: y})
+			h.settle()
+			h.click(zh.HomeNextStyle())
+			h.settle()
+			btn, ok := h.tt.Find(zh.HomePeekLayout())
+			if !ok {
+				t.Fatal("peek button missing")
+			}
+			at := ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2}
+			h.tt.MoveTo(at)
+			h.settle()
+			recordPeek(t, h, at, filepath.Join(dir, "home-peek-"+name+".mp4"))
+		})
 	}
 }

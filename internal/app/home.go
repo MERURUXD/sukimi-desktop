@@ -35,6 +35,7 @@ type homePage struct {
 	editing     bool     // Edit mode lasts only until leaving Home.
 	adding      bool     // Whether the Add Widget panel is open.
 	sheet       string   // Widget being edited; empty means its panel is closed.
+	peek        bool     // Held from the widget editor: fade the editor out to check the live Home layout.
 	full        float32  // Full-width card width, used to lay out the edit preview.
 	shown       []string // Cards rendered this frame; use them to choose neighbors when moving a widget.
 	week        homeWeek

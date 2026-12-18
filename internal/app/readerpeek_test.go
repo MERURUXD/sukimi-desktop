@@ -111,6 +111,7 @@ func TestReaderSettingsPeekRevealsPageWithoutClosing(t *testing.T) {
 }
 
 // SUKIMI_PEEK_VIDEO names a directory to record holding the settings panel's peek button and letting go, single and double page.
+// TestHomeSheetPeekVideo records the widget editor's into the same directory.
 func TestReaderSettingsPeekVideo(t *testing.T) {
 	dir := os.Getenv("SUKIMI_PEEK_VIDEO")
 	if dir == "" {
@@ -138,40 +139,45 @@ func TestReaderSettingsPeekVideo(t *testing.T) {
 			at := ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2}
 			h.tt.MoveTo(at)
 			h.settle()
-			frames := filepath.Join(t.TempDir(), "frames")
-			if err := os.MkdirAll(frames, 0o755); err != nil {
+			recordPeek(t, h, at, filepath.Join(dir, "reader-peek-"+name+".mp4"))
+		})
+	}
+}
+
+// recordPeek records holding and releasing the peek button at twice at 60 fps and encodes the frames to out with ffmpeg.
+func recordPeek(t *testing.T, h *harness, at ui.Point, out string) {
+	t.Helper()
+	frames := filepath.Join(t.TempDir(), "frames")
+	if err := os.MkdirAll(frames, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const fps = 60
+	n := 0
+	record := func(d time.Duration) {
+		for range int(d * fps / time.Second) {
+			f, err := os.Create(filepath.Join(frames, fmt.Sprintf("%04d.png", n)))
+			if err != nil {
 				t.Fatal(err)
 			}
-			const fps = 60
-			n := 0
-			record := func(d time.Duration) {
-				for range int(d * fps / time.Second) {
-					f, err := os.Create(filepath.Join(frames, fmt.Sprintf("%04d.png", n)))
-					if err != nil {
-						t.Fatal(err)
-					}
-					if err := png.Encode(f, h.tt.Image()); err != nil {
-						t.Fatal(err)
-					}
-					f.Close()
-					n++
-					h.drain("frame", func() bool { return true })
-					h.tt.Advance(time.Second / fps)
-				}
+			if err := png.Encode(f, h.tt.Image()); err != nil {
+				t.Fatal(err)
 			}
-			record(700 * time.Millisecond)
-			for range 2 {
-				h.tt.Press(at, 0)
-				record(1200 * time.Millisecond)
-				h.tt.Release(at)
-				record(900 * time.Millisecond)
-			}
-			out := filepath.Join(dir, "reader-peek-"+name+".mp4")
-			cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", fmt.Sprint(fps),
-				"-i", filepath.Join(frames, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", out)
-			if b, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("ffmpeg: %v: %s", err, b)
-			}
-		})
+			f.Close()
+			n++
+			h.drain("frame", func() bool { return true })
+			h.tt.Advance(time.Second / fps)
+		}
+	}
+	record(700 * time.Millisecond)
+	for range 2 {
+		h.tt.Press(at, 0)
+		record(1200 * time.Millisecond)
+		h.tt.Release(at)
+		record(900 * time.Millisecond)
+	}
+	cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", fmt.Sprint(fps),
+		"-i", filepath.Join(frames, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", out)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v: %s", err, b)
 	}
 }
