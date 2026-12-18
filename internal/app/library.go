@@ -21,40 +21,40 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// manga 的时间戳单位为秒，0 表示无。
+// manga timestamps are in seconds; zero means absent.
 type manga struct {
 	id                  int
-	work                *shelfWork // 仅书库上的作品卡使用
+	work                *shelfWork // only set on grouped library cards
 	title, author, path string
 	search              string
-	categories          []int // 不含搁置分类
+	categories          []int // excludes the shelved category
 	shelved             bool
 	genre               []string
 	filterTags          []string
 	unread, downloaded  int
 	added, read         int64
-	updated             int64 // 最新一话抓到或发布时间，取较晚者
-	fetched             int64 // 最新一话抓取时间；特别关心的离开提示只看此字段
+	updated             int64 // later of the latest chapter fetch and upload timestamps
+	fetched             int64 // latest chapter fetch time; the favorite-update check after an absence does not use upload time
 	total               int
 	status              backend.MangaStatus
 	source, sourceName  string
-	// readName/readHiddenAt/everRead 供首页「好久没看」「还没开始读」区分未开始与被隐藏/仅标已读作品
+	// The home page uses these fields to distinguish unread works from hidden history and works only marked as read.
 	readName     string
 	readHiddenAt int64
 	everRead     bool
 
 	image     *ui.Bitmap
 	requested bool
-	// coverFailed 表示这次会话取不到封面（服务端报错或图解不开），占位不再显示载入动画。
+	// Stop animating the placeholder if this session could not fetch or decode the cover.
 	coverFailed bool
-	// 渐显进度记在作品上：格子随数据刷新重建，记在元素上会被打断。coverWaited 表示界面见过它没图的样子
+	// Keep the fade state on the manga so rebuilding the tile cannot interrupt it. coverWaited means a tile saw it without a cover.
 	coverWaited  bool
 	coverShownAt time.Time
-	// coverDisk 只对书库作品为真：封面按 coverStamp（服务端的 thumbnailUrlLastFetched）存到本机。
-	// imageStamp、imagePath 是 image 实际取自的版本与地址：书库重载会把新的 coverStamp、path 盖到同一对象上，不能拿它判断手里的图新不新
+	// Enable disk caching only for library covers, using the server's cover version (coverStamp).
+	// imageStamp and imagePath identify the bitmap on hand; a library refresh can update coverStamp and path in place before the bitmap changes.
 	coverDisk                         bool
 	coverStamp, imageStamp, imagePath string
-	// tinted 为 false 表示未取到主色
+	// tinted is false until a dominant color is available.
 	hue, sat float32
 	tinted   bool
 	palette  flowPalette
@@ -79,10 +79,10 @@ const allCategories = -1
 type librarySort struct {
 	key  string
 	desc bool
-	of   func(m *manga) int64 // nil 表示按书名
+	of   func(m *manga) int64 // nil sorts by title
 }
 
-// 没有数据（值为 0）的作品不论正序倒序都排在最后，和网页版一样。
+// Keep zero-valued sort keys last in both directions, as in the web app.
 var librarySorts = []librarySort{
 	{"updated", true, func(m *manga) int64 { return m.updated }},
 	{"read", true, func(m *manga) int64 { return m.read }},
@@ -129,7 +129,7 @@ func formatSort(key string, desc bool) string {
 	return key + ":asc"
 }
 
-// 没分类的作品归在默认分类，和网页版一样。
+// As in the web app, uncategorized manga appear in the default category.
 func (m *manga) inCategory(id, defaultID int) bool {
 	if id == allCategories {
 		return true
@@ -142,7 +142,7 @@ func (m *manga) inCategory(id, defaultID int) bool {
 
 func (s shelf) apply(all []*manga, defaultID int) []*manga { return s.applyBy(all, defaultID, nil) }
 
-// matcher 判断作品是否通过分类、搜索词与筛选（NSFW 三态除外）；稍后再看/特别关心由调用方预筛选，此处跳过分类过滤。
+// matcher applies search, non-NSFW filters, and ordinary category filtering. Read Later and Favorites use caller-provided pools and skip category filtering.
 func (s shelf) matcher(defaultID int) func(*manga) bool {
 	q := strings.ToLower(strings.TrimSpace(s.query))
 	category := s.category
@@ -154,7 +154,7 @@ func (s shelf) matcher(defaultID int) func(*manga) bool {
 	}
 }
 
-// shelfPool 是当前标签页的候选作品：稍后再看与特别关心各取自己的名单（稍后再看含书库外作品）。
+// Read Later and Favorites have their own candidate lists. Read Later can include manga outside the library.
 func (a *app) shelfPool() []*manga {
 	switch a.shelf.category {
 	case laterCategory:
@@ -165,7 +165,7 @@ func (a *app) shelfPool() []*manga {
 	return a.libraryShelfManga()
 }
 
-// added 非空时覆盖「加入时间」排序键。
+// added overrides the date-added sort key when non-nil.
 func (s shelf) applyBy(all []*manga, defaultID int, added func(*manga) int64) []*manga {
 	match := s.matcher(defaultID)
 	var out []*manga
@@ -201,7 +201,7 @@ func (s shelf) applyBy(all []*manga, defaultID int, added func(*manga) int64) []
 	return out
 }
 
-// 汉字按 Unicode 码点排（不按拼音）；零堆分配以适应排序热路径。
+// Order Han characters by Unicode code point, not pinyin. Avoid heap allocations on this hot path.
 func naturalCompare(a, b string) int {
 	i, j := 0, 0
 	for i < len(a) && j < len(b) {
@@ -241,7 +241,7 @@ const (
 	coverQueue   = 64
 )
 
-// seconds 换算 Suwayomi 的数字字符串时间（秒或毫秒），只给还直接用 GraphQL 结果的页面。
+// seconds normalizes Suwayomi's numeric timestamps for pages that still read GraphQL results directly.
 func seconds(s string, ms bool) int64 {
 	n, _ := strconv.ParseInt(s, 10, 64)
 	if ms {
@@ -252,7 +252,7 @@ func seconds(s string, ms bool) int64 {
 
 func (a *app) loadLibrary() {
 	if a.libraryWriting {
-		// 写完补跑，否则这次重载（含回到窗口后的 checkAway）就此丢掉
+		// Replay the reload after the write so the return-to-window check is not lost.
 		a.libraryPending = true
 		return
 	}
@@ -272,7 +272,7 @@ func (a *app) loadLibrary() {
 				if query == a.libraryQuery {
 					a.busy = false
 					a.libraryErr = func(m locales.Messages) string { return m.LibraryLibraryLoadFailed(errorDetail(m, err)) }
-					// 书库页标题下就地显示；在别的页面触发的（加入书库、同步、恢复等）那里看不到，补一条提示
+					// The library page shows the error inline. Surface it separately when that notice is not visible.
 					if a.section != sectionLib || a.shownDetail() != nil {
 						a.fail(a.libraryErr(a.messages()))
 					}
@@ -297,19 +297,19 @@ func (a *app) loadLibrary() {
 			a.startCoverWorkers()
 			a.loadLibraryMarks(wasStale)
 			if wasStale && a.marksReady(marks.Later) {
-				// 快照期间同步的稍后再看挂的是快照里的作品对象，已移出书库的不会被上面就地换新：
-				// 整份重新同步，按最新数据挂上对象并判断自动移出（快照期间 sweepLater 不动）
+				// Read Later entries synced against a local snapshot can still hold snapshot objects for manga no longer in the library.
+				// Resync those references and recheck automatic removal, which sweepLater skips while the library is stale.
 				a.syncLater(true)
 			}
-			// 标记没变时 marksChanged 不触发，离开期间的更新要在这里比较
+			// Compare updates here as well: unchanged marks do not trigger marksChanged.
 			a.checkAway()
 			a.flushNotices()
 		}
 	})
 }
 
-// acceptLibrarySnapshot 保留同一作品的对象身份，封面下载回调和详情、阅读器都继续引用当前数据。
-// 收的是服务端刚给的整份书库，本机快照（showLibrarySnap）用完它再标回 stale。
+// acceptLibrarySnapshot updates matching manga objects in place so cover jobs, details, and the reader keep their references.
+// The input is normally a full server snapshot. showLibrarySnap reuses this path and then marks the result stale.
 func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, adult map[string]bool, downloadRevision, progressRevision uint64) {
 	if adult != nil {
 		a.marks.adult = adult
@@ -379,7 +379,7 @@ func (a *app) validateLibraryCategory() {
 	}
 }
 
-// 移出书库、改分类或迁移把当前自建分类搬空后，该标签会被 tabs() 隐藏，此时退回「全部」避免界面高亮全部却仍按旧分类筛。
+// Fall back to All if the active category becomes empty and its tab disappears, so selection and filtering still agree.
 func (a *app) leaveEmptyLibraryCategory() {
 	cat := a.shelf.category
 	if cat == allCategories || cat == laterCategory || cat == favoriteCategory {
@@ -397,7 +397,7 @@ func libraryManga(n backend.Manga) *manga {
 		unread: n.Unread, downloaded: n.Downloaded,
 		added: n.AddedAt, total: n.Chapters, status: n.Status,
 		source: n.SourceID, sourceName: n.SourceName, path: n.Cover,
-		// 稍后再看、阅读统计按 id 查到的作品也走这里，其中不在书库的不落盘
+		// Read Later and statistics also use this conversion for one-off lookups; do not persist their covers unless the manga is in the library.
 		coverDisk: n.InLibrary, coverStamp: n.CoverVersion,
 		everRead: n.EverRead, fetched: n.LatestFetchedAt,
 		updated: max(n.LatestFetchedAt, n.LatestUploadedAt),
@@ -413,10 +413,10 @@ func libraryManga(n backend.Manga) *manga {
 	return m
 }
 
-// keepCovers 让重新载入的作品沿用已经下好的封面。还在下载的不沿用：
-// 下载完会填到旧的那份上，新的标成已请求就再也等不到了。
-// 书库作品的封面版本号变了，说明服务端刷新过元数据、封面可能换了：先显示旧的，同时重新取，取到再换上。
-// 浏览、历史里来的那份没有版本号，是本次会话现取的，不用重取。
+// keepCovers carries decoded covers across reloads, but not requests still waiting for a bitmap:
+// an in-flight callback still targets the old object, so marking the new object requested could leave it waiting indefinitely.
+// Keep showing the old bitmap while a changed cover path or disk-backed version is fetched again.
+// If the new cover is not disk-backed, a matching path is enough to reuse the bitmap without fetching again.
 func keepCovers(old, fresh []*manga) {
 	byID := make(map[int]*manga, len(old))
 	for _, m := range old {
@@ -451,7 +451,7 @@ type coverJob struct {
 	maxW int
 }
 
-// coverSrc 是一张封面从哪取：书库作品（disk）先读本机缓存，按 stamp 判断新旧。
+// coverSrc identifies the cover path and, for disk-backed entries, the version used to validate the cached copy.
 type coverSrc struct {
 	path, stamp string
 	disk        bool
@@ -469,7 +469,7 @@ func (a *app) coverCache() *diskcache.Cache {
 	})
 }
 
-// 所有服务端合计的默认封面缓存上限。
+// Default on-disk cover budget shared across server instances.
 const coverDiskLimit = 512 << 20
 
 type decodedCover struct {
@@ -480,7 +480,7 @@ type decodedCover struct {
 	palette  flowPalette
 }
 
-// 会话内复用已有 worker，换会话时由 resetSession 通过 ctx 取消停止。
+// Reuse workers for the session; resetSession cancels their context when the session changes.
 func (a *app) startCoverWorkers() {
 	if a.coverJobs != nil {
 		return
@@ -525,8 +525,8 @@ func (a *app) startCoverWorkers() {
 	}
 }
 
-// readCover 取封面原图交给 use。书库作品先读本机，本机那份 use 不了（解不开）就删掉改从服务端取；
-// 从服务端取到且 use 成功才存到本机。磁盘出错不影响从服务端取。
+// readCover tries the disk cache for library covers, drops a copy rejected by use, and falls back to the server.
+// Only cache server bytes that use accepts. Disk errors are not fatal to the fetch.
 func readCover[T any](ctx context.Context, s backend.Conn, disk *diskcache.Cache, src coverSrc, use func([]byte) (T, error)) (T, error) {
 	epoch := disk.Epoch()
 	if src.disk {
@@ -565,7 +565,7 @@ func (a *app) wantCover(m *manga) {
 	}
 }
 
-// 默认分类 ID 因用户权限而异（管理员 0，其他用户从 1 起），需以 default 标记识别。
+// Identify the default category by its flag, not its ID, which can vary by account.
 func (a *app) defaultCategory() int {
 	for _, c := range a.categories {
 		if c.isDefault {
@@ -610,7 +610,7 @@ func (t tab) label(m locales.Messages) string {
 	}
 }
 
-// 缓存每帧复用的筛选排序结果；修改作品数据后必须递增 libraryRev 触发重算。
+// Reuse shelf results across frames. Increment libraryRev when changing manga data that affects those results.
 type shelfCache struct {
 	shelf   shelf
 	rev     int
@@ -636,7 +636,7 @@ func (a *app) refreshShelf() {
 		visible = slices.DeleteFunc(visible, func(m *manga) bool { return !f.passNSFW(a, m) })
 	}
 	if a.shelf.category != favoriteCategory && a.cfg.favoriteFirst() {
-		// 仅书库内作品生效
+		// Only library manga are eligible for the Favorites-first sort.
 		visible = favoritesFirst(visible, a.markTimes(marks.Favorite))
 	}
 	a.cache = shelfCache{shelf: a.shelf, rev: a.libraryRev, marks: a.marks.rev, picking: a.picking, visible: visible, tabs: a.tabs(def, len(favorites), len(later))}
@@ -669,7 +669,7 @@ func (a *app) tabs(def, favorites, later int) []tab {
 	showLater := later > 0 || a.shelf.category == laterCategory
 	if showFavorite || showLater {
 		if onlyDefault {
-			tabs = tabs[:1] // 只有默认分类时它和「全部」一样，不另列
+			tabs = tabs[:1] // The default-only tab duplicates All.
 		}
 		if showFavorite {
 			tabs = append(tabs, tab{id: favoriteCategory, count: favorites, kind: tabFavorite})
@@ -685,7 +685,7 @@ func (a *app) tabs(def, favorites, later int) []tab {
 	return tabs
 }
 
-// 最小格宽随内容区宽度线性插值，兼顾窄窗口与宽屏密度。
+// Interpolate the minimum tile width with content width to balance density in narrow and wide windows.
 const (
 	tileMinW   = 150
 	tileMaxW   = 200
@@ -712,7 +712,7 @@ func (a *app) hasShelfItems() bool {
 	return len(a.mangas) > 0 || len(a.laterItems()) > 0
 }
 
-// 用 List 自排网格而非 GridView，以便追踪第 0 行滚出状态来驱动吸顶控件条。
+// Use a List-backed grid so the toolbar can track when row zero scrolls out of view.
 func (a *app) libraryView() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -801,7 +801,7 @@ func (a *app) libraryView() {
 						})
 						var sortW func() float32
 						tools := a.shelfBar.inFlow(&a.shelfList, "shelf-ctrl", shelfToolsFixedW, a.libraryTabs, func() { sortW = a.libraryTools() })
-						// 排序按钮随文案变宽，最小宽按它实际的宽度补上
+						// Reserve the sort button's measured width because it changes with the label.
 						tools.Style(style.MinWidth(func() float32 { return shelfToolsFixedW + sortW() }))
 					})
 				case 1:
@@ -866,7 +866,7 @@ func (a *app) libraryView() {
 	})
 }
 
-// 在 mainView 中绘制于飞行封面之后，使封面飞回底排时从浮条下方穿过。
+// Draw this after the flying cover in mainView so a cover returning to the bottom row passes behind it.
 func (a *app) libraryFloat(w float32) {
 	c := ui.Current()
 	winSize := c.Size()
@@ -894,16 +894,16 @@ func (a *app) shelfScrollTo(i int, align style.Alignment) {
 	a.shelfList.ScrollTo(1+i/max(a.shelfCols, 1), align)
 }
 
-// tileFace 是格子建立时读进去的内容，仅在它变化时重建：重建会丢掉悬停抬起与焦点。
+// Rebuild a tile only when its tileFace key changes; rebuilding loses the hover lift and focus.
 type tileFace struct {
 	m             *manga
 	title, locale string
 	unread, total int
 	read          int64
-	// 多来源作品卡：来源数与卡上的数怎么算的
+	// Member count and the origin of the displayed unread count for a grouped card.
 	sources int
 	from    unreadFrom
-	// 最近一次飞回书库的飞行，落地后仍保留，不为清掉它再建一次
+	// Retain the last return flight after landing so clearing it does not rebuild the tile again.
 	back  *flight
 	since time.Time
 }
@@ -1046,14 +1046,14 @@ func coverBadge(label string, icon *ui.SVG) {
 	).Children(func() { ui.Icon(icon).Style(style.Width(12), style.Height(12)) })
 }
 
-// sourcesBadge 是多来源作品卡封面右下的叠层图标加来源数。带字，底色同浏览页封面上的「已在书库」，浅色封面上也看得清。
+// Match the browse page's in-library badge background so the count remains legible on light covers.
 func sourcesBadge(label string, count int) {
 	ui.Row().Label(label).Tooltip(label).Style(
 		style.Position(style.Absolute), style.Right(8), style.Bottom(8), style.Height(22), style.Padding(0, 8), style.Gap(4), style.Radius(11), style.Align(style.Center),
 		style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(style.Hex("#ffffff")),
 	).Children(func() {
 		ui.Icon(iconVersions).Style(style.Width(12), style.Height(12))
-		// 读屏读上面的整句，数字不再单读一遍
+		// The row label already includes the count; do not announce the number a second time.
 		ui.Text(strconv.Itoa(count)).AccessHidden(true).Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(style.Hex("#ffffff")))
 	})
 }
@@ -1099,7 +1099,7 @@ func pageTitle(title, note string) ui.Element {
 	})
 }
 
-// unreadLine 返回其中的文字：悬停说明挂在它上面，读屏读作同一句。
+// Return the text element so the tooltip and its accessible label can be attached to the same node.
 func unreadLine(unread int) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -1197,7 +1197,7 @@ func topEdgeScrimLive(key string, show func() bool) {
 	)
 }
 
-// floatIsland 在页首工具栏滚出视口后于左上浮出轻量玻璃小岛，带弹簧滑入与淡入淡出。
+// Show the glass island when the page toolbar scrolls out of view.
 func floatIsland(key string, show bool, body func()) {
 	if !show {
 		return
@@ -1238,13 +1238,13 @@ func floatIslandLive(key string, show func() bool, body func()) {
 	})
 }
 
-// pageBar 管理页首工具栏的滚动测量、淡出隐退与轻量吸顶判定。
+// pageBar tracks the in-flow toolbar position for fading, pinning, and search focus.
 type pageBar struct {
-	y    *ui.Signal[float32] // 控件行在窗口里的纵坐标
-	want *ui.Signal[bool]    // 页头搜索框能接输入时聚焦它
+	y    *ui.Signal[float32] // toolbar row's vertical position in window coordinates
+	want *ui.Signal[bool]    // pending focus request for when the in-flow search field can receive input
 }
 
-// unmeasured 表示控件行还没量到：既不算吸顶，也不淡出。
+// Until measured, do not fade or pin the toolbar based on position alone.
 const unmeasured = float32(math.MaxFloat32)
 
 func (b *pageBar) pos() *ui.Signal[float32] {
@@ -1260,7 +1260,7 @@ func (b *pageBar) stuck(list *legacyListState) bool {
 	return first > 0 || y <= edge
 }
 
-// fade 是控件行接近窗口顶时的不透明度，跟着滚动位置走。
+// Derive opacity from the distance to the top edge unless Reduce Motion is enabled.
 func (b *pageBar) fade() float32 {
 	y := b.pos().Get()
 	if kitPrefs().ReduceMotion {
@@ -1269,8 +1269,8 @@ func (b *pageBar) fade() float32 {
 	return clamp01((y - edge) / 26)
 }
 
-// follow 让 pageBar 跟着控件行的位置走。Bounds 不是信号，而页内位置只随滚动和内容高度变，
-// 所以跟着滚动状态读。
+// Bounds is not reactive, so read it in response to scroll position
+// or scroll extent changes.
 func (b *pageBar) follow(ctrl ui.Element, s *ui.ScrollState) {
 	ui.Watch(func() float32 {
 		s.Y()
@@ -1298,14 +1298,13 @@ func (b *pageBar) wanted() *ui.Signal[bool] {
 	return b.want
 }
 
-// toSearch 回顶并聚焦页头的搜索框。吸顶时那一行忽略输入、滚远了还会撤掉，所以只记下请求，
-// 由 claimSearch 在它回到页面里时聚焦。
+// Scroll to the top and defer focus: the pinned toolbar ignores input and the in-flow field may be unmounted.
+// claimSearch picks up the request once the in-flow field is available.
 func (b *pageBar) toSearch(list *legacyListState) {
 	b.scrollTop(list)
 	b.wanted().Set(true)
 }
 
-// claimSearch 随页头搜索框一起建。
 func (b *pageBar) claimSearch(list *legacyListState, in *ui.TextInputElement) {
 	ui.Watch(func() bool { return b.wanted().Get() && !b.stuck(list) }, func(ready, _ bool) {
 		if ready {
@@ -1315,8 +1314,8 @@ func (b *pageBar) claimSearch(list *legacyListState, in *ui.TextInputElement) {
 	})
 }
 
-// applyInFlowLeftClip 为左侧选项卡留出弹性拉伸与抬起镜片的左右溢出余量；
-// 仅在窗口缩窄、右侧 spacer 消失时收紧右裁切，防止与右侧搜索栏重叠。
+// Leave room for the left tabs' stretch and raised lens to overflow.
+// As the spacer shrinks, tighten the right clip to avoid overlapping search.
 func applyInFlowLeftClip(leftRow, spacer ui.Element) {
 	spSize := spacer.Size()
 	leftRow.Style(style.ClipInset(func() style.Inset {
@@ -1328,7 +1327,7 @@ func applyInFlowLeftClip(leftRow, spacer ui.Element) {
 	}))
 }
 
-// inFlow 返回右侧控件组。rightMin 大于 0 时它可收缩到这么宽，否则不缩。
+// Passing zero for rightMin leaves the right-hand controls at their natural width.
 func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, left, right func()) (tools ui.Element) {
 	stuck := func() bool { return b.stuck(list) }
 	ctrl := ui.Row().Key(key).IgnoreInput(stuck).Style(
@@ -1468,11 +1467,11 @@ func (a *app) libraryIsland() {
 
 const stickyGap = 8
 
-// 窄窗口收缩顺序：先搜索框缩至 searchMinW，再由分类栏让位（横向滚动）。
+// In narrow windows, shrink search to searchMinW before the category tabs give way to horizontal scrolling.
 const (
 	searchW    = 180
 	searchMinW = 98
-	// 书库控件组里除排序按钮外最少要占的宽：搜索框、三个图标按钮、四处间距
+	// Minimum width excluding the sort button: search, three icon buttons, and four gaps.
 	shelfToolsFixedW = searchMinW + 3*ctrlH + 4*8
 )
 
@@ -1490,7 +1489,7 @@ func (a *app) selectShelfCategory(id int) {
 func (a *app) libraryTabs() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	// 标签上带着数目，名字变了才重建。
+	// The rebuild key uses the displayed labels, including their counts.
 	tabsKey := live(func() string {
 		a.refreshShelf()
 		var names strings.Builder
@@ -1531,13 +1530,12 @@ func (a *app) libraryTabs() {
 	})
 }
 
-// libraryTools 返回排序按钮此刻的宽度。
 func (a *app) libraryTools() (sortW func() float32) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	row, in := kitTextInput(&a.shelf.query, kitInputOpts{Search: true, Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder(), Width: searchW})
-	row.Style(style.MinWidth(searchMinW), style.NoShrink(false), style.Shrink(100)) // 定宽的输入框默认不缩
+	row.Style(style.MinWidth(searchMinW), style.NoShrink(false), style.Shrink(100)) // Override the fixed-width input's default no-shrink behavior.
 	in.Ref(&a.shelfSearch)
 	a.shelfBar.claimSearch(&a.shelfList, in)
 
@@ -1627,7 +1625,7 @@ func (a *app) librarySortChoices(m locales.Messages) []menuChoice {
 	return items
 }
 
-// 仅持久化排序，分类与筛选不保存。
+// Persist sorting only; category selection and filters remain transient.
 func (a *app) saveSort() {
 	a.cfg.LibrarySort = formatSort(a.shelf.sort, a.shelf.desc)
 	a.saveConfig()
