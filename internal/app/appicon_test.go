@@ -60,7 +60,7 @@ func TestTrayIcons(t *testing.T) {
 			if !mac {
 				continue
 			}
-			// 中部扫描线应当穿过三片分离的书页，不能退化为整块底板。
+			// The center scan line should cross three distinct pages, not a single solid base.
 			runs := 0
 			inside := false
 			for y := range n {
@@ -140,7 +140,7 @@ func TestSettingsAppIconSwitch(t *testing.T) {
 		t.Fatalf("Incorrect persisted configuration: %q, %v", raw, err)
 	}
 
-	// 重复点击当前已选图标不重复触发切换回调
+	// Clicking the selected icon again must not fire another change callback.
 	h.click(zh.SettingsAppIconDev())
 	if !slices.Equal(calls, []string{appIconDev}) {
 		t.Fatalf("Clicking the current icon again triggered a switch: calls=%v", calls)
@@ -151,7 +151,7 @@ func TestSettingsAppIconSwitch(t *testing.T) {
 		t.Fatalf("Unexpected state after restoring the default: calls=%v cfg=%q", calls, h.a.cfg.AppIcon)
 	}
 
-	// 切换语言后选项标签跟随更新
+	// Option labels update when the language changes.
 	en := locales.In("en")
 	h.a.shell.locale = func() string { return "en" }
 	h.tt.SetLocale("en")
@@ -162,7 +162,7 @@ func TestSettingsAppIconSwitch(t *testing.T) {
 		}
 	}
 
-	// 运行时设置失败时弹出提示，且不改动配置
+	// If applying an icon fails at runtime, show a message and leave the configuration unchanged.
 	nextErr = errors.New("图标失败")
 	h.click(en.SettingsAppIconDev())
 	wantErr := en.SettingsAppIconFailed("图标失败")

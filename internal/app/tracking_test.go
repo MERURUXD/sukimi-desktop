@@ -272,7 +272,7 @@ func TestTrackingAutomaticHooksFilterBindingsAndIgnoreUnreadOrFailure(t *testing
 	states := h.fake.Requests("LibraryChapterStates")
 	h.a.markLibrary([]int{1, 2}, true)
 	h.until("Bulk marking and automatic sync", func() bool { return !h.a.libraryWriting && !h.a.trackingPending() })
-	// 批量标记读一次章节，只给绑了追踪的作品 1 推送时再读一次
+	// Batch marking fetches chapters once. Fetch them again only when pushing progress for tracked work 1.
 	if h.fake.Requests("TrackedMangaIds") != 1 || h.fake.Requests("LibraryChapterStates") != states+2 || readServerTrack(t, h, 1, 11).LastChapterRead != 2 {
 		t.Fatal("Bulk marking did not filter linked records first or did not push")
 	}
@@ -355,7 +355,7 @@ func TestTrackingExpiredLoginPreservesReadableBindings(t *testing.T) {
 	if trackerNotice(h.a.conn, h.a.tracking.trackers[0]) == nil || trackerNotice(h.a.conn, h.a.tracking.trackers[1]) == nil {
 		t.Fatal("Missing prompt to sign in through the web client")
 	}
-	// 能在这台登录追踪网站的（Shiki），指到设置而不是网页版
+	// When tracker sign-in is available on this server (Shiki), point to Settings instead of the web UI.
 	here := &fakeTrackerLogins{Conn: h.a.conn}
 	for _, k := range h.a.tracking.trackers[:2] {
 		got := errorDetail(zh, trackerNotice(here, k))

@@ -47,7 +47,7 @@ func finishMigration(t *testing.T, h *harness, m *migrationState, options migrat
 	if m.phase != migrationRunning {
 		t.Fatal("migration did not start:", m.message)
 	}
-	// 迁移收尾会顺带同步追踪进度，等它走完；不然紧接着再迁移会被「正在同步追踪」挡下
+	// Migration also syncs tracking progress at the end. Wait for that to finish so the next migration is not blocked by active tracking sync.
 	h.until("migration to finish", func() bool { return !h.a.migrationActive() && !h.a.trackingPending() })
 }
 
@@ -104,7 +104,7 @@ func TestMigrationPreviewAndMove(t *testing.T) {
 	migrationChapter(h, 1001, 1.5, true, true)
 	migrationChapter(h, 4001, 1.5001, false, false)
 	migrationChapter(h, 4002, 99, true, true)
-	// 目标留一话没读：读完的作品会被自动移出稍后再看，那就核对不了迁来的标记
+	// Leave one destination chapter unread. Finished works are automatically removed from Read Later, which would prevent checking the migrated mark.
 	h.fake.Chapters = 3
 	migrationChapter(h, 4003, 100, false, false)
 	h.fake.SetDownloaded(1001, true)
@@ -441,9 +441,9 @@ func TestMigrationTracksPreserveExistingAndReportSkippedBinding(t *testing.T) {
 	}
 }
 
-// 读不到追踪网站列表时不能只报含糊的「关联失败」：要如实写「旧关联保留」，
-// 且不能带着读不到的网站去发绑定。预览阶段要能正常读到网站，所以只让执行阶段的
-// Trackers 查询失败。
+// If tracker sites cannot be fetched, say the old link was retained rather than reporting an ambiguous link failure.
+// Do not send a link request for an unavailable site. Let preview fetch sites normally and fail only the Trackers query
+// during execution.
 func TestMigrationUnreadableTrackerListKeepsOldTracks(t *testing.T) {
 	h := migrationHarness(t)
 	h.fake.SetCategories([]apitest.Category{{ID: 0, Default: true}, {ID: 1, Name: "旧分类"}, {ID: 2, Name: "目标分类"}})
@@ -483,7 +483,7 @@ func TestMigrationUnreadableTrackerListKeepsOldTracks(t *testing.T) {
 	}
 }
 
-// 目标作品上还没有的追踪网站要算进可复制的关联。
+// Include links for tracker sites not already on the destination among the links eligible to copy.
 func TestMigrationPreviewCountsTracksForNewTargetSites(t *testing.T) {
 	h := migrationHarness(t)
 	two, three := fakeTracker(2), fakeTracker(3)

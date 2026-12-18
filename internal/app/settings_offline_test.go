@@ -18,8 +18,8 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// 移动本身成功、只是新位置的清单打不开时：位置照样换成新目录，并提示「已移过去、打不开」，
-// 不能报成「移动失败」，也不能继续悄悄用已经搬空的旧位置。
+// If the move succeeds but the manifest at the destination cannot be opened, switch to the new path and report that it moved but could not be opened.
+// Do not report a failed move or silently keep using the now-empty old location.
 func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 	from, to := t.TempDir(), t.TempDir()
 	dir := filepath.Join(from, "offline")
@@ -33,7 +33,7 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 	t.Cleanup(func() { openOffline = offline.Open })
 
 	post := make(chan func(), 1)
-	// 连着服务端、本机副本属于这次会话的账号（还没发过请求，假地址不会连）
+	// Use a connected session whose account owns the offline store. No requests have been sent, and the fake address is not reachable.
 	a := &app{
 		offlineRoot: from,
 		cfg:         &config{Server: "https://offline.example", OfflineDir: from},
@@ -67,7 +67,7 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 		t.Error("if the new location cannot be opened, treat it as having no local copy so Save Locally does not use a nil store")
 	}
 
-	// 照提示改回原位置、这次打得开：本机副本要接回来，不等重连
+	// Move back as prompted. Since it opens successfully this time, reattach the offline store without a reconnect.
 	openOffline = offline.Open
 	a.shell.openFile = func(mygo.OpenDialogOptions) ([]string, error) { return []string{from}, nil }
 	if err := a.pickOfflineDir(); err != nil {
@@ -76,8 +76,8 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 	runPosts(t, post, "改回原位置后接回本机副本", func() bool { return a.off != nil && a.off.store != nil })
 }
 
-// 跨卷搬完、配置却没存上时：下次启动还按旧位置找离线副本，旧目录不能删，
-// 否则离线副本和没回传的进度在下次启动时都找不到了。
+// If a cross-volume move completes but config saving fails, the next launch looks for the old path, so preserve the old directory.
+// Otherwise offline copies and unsent progress are unavailable on the next launch.
 func TestOfflineMoveKeepsOldDirWhenConfigNotSaved(t *testing.T) {
 	from, to := t.TempDir(), t.TempDir()
 	cleaned := make(chan struct{}, 1)
@@ -85,7 +85,7 @@ func TestOfflineMoveKeepsOldDirWhenConfigNotSaved(t *testing.T) {
 		return func() error { cleaned <- struct{}{}; return nil }, nil
 	}
 	t.Cleanup(func() { moveOfflineRoot = offline.MoveRoot })
-	// 配置所在的「目录」是个文件：存配置必然失败
+	// Use a file as the config directory to force saving to fail.
 	blocker := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestOfflineMoveKeepsOldDirWhenConfigNotSaved(t *testing.T) {
 	}
 }
 
-// runPosts 依次执行后台投递回界面线程的回调，直到 done。
+// runPosts executes callbacks posted to the UI thread in order until done.
 func runPosts(t *testing.T, post chan func(), what string, done func() bool) {
 	t.Helper()
 	for !done() {
@@ -136,8 +136,8 @@ func (c countDetails) MangaDetail(context.Context, int, bool) (backend.MangaDeta
 	return backend.MangaDetail{}, errors.New("测试里不取详情")
 }
 
-// 迁移途中开始的登录拿的是空位置，打不开本机副本；它晚于迁移结束回来时要按新位置重开，
-// 不能把迁完接回的副本冲掉后就不管了；重开后补发待回传的进度。
+// A sign-in started mid-move sees an empty path and cannot open the offline store. If it returns after migration, reopen the store at its new location.
+// Do not discard the reattached store and leave it closed. Send pending progress after reopening it.
 func TestLoginOverlappingOfflineMoveReopensStore(t *testing.T) {
 	root := t.TempDir()
 	acct := suwayomiAccount("https://offline.example")
@@ -161,7 +161,7 @@ func TestLoginOverlappingOfflineMoveReopensStore(t *testing.T) {
 	}
 	a.offlineMoving = true
 	stale := a.activeOfflineRoot()
-	a.offlineMoving = false // 迁移先结束，登录后回来
+	a.offlineMoving = false // The migration finishes before sign-in returns.
 	a.useAccount(acct, nil, stale, nil)
 	runPosts(t, post, "登录后按新位置重开本机副本", func() bool { return a.off != nil && a.off.store != nil && details.Load() > 0 })
 	if got := a.off.store.Owner(); got != acct {
@@ -169,7 +169,7 @@ func TestLoginOverlappingOfflineMoveReopensStore(t *testing.T) {
 	}
 }
 
-// 离线副本打不开时不能只记日志：要提示一次、把原因留给设置页，重试打开后清掉。
+// If the offline store cannot open, show a notice once and keep the reason for Settings instead of only logging it. Clear it after a successful retry.
 func TestOfflineOpenFailureIsReported(t *testing.T) {
 	root := t.TempDir()
 	openOffline = func(string, backend.Account, string) (*offline.Store, error) { return nil, offline.ErrNoLocation }

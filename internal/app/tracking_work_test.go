@@ -12,7 +12,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 )
 
-// workTrackFake 是支持作品级追踪的服务端：作品 7 由 1（首选）和 2 组成，只前进的推送同 Shiki。
+// workTrackFake supports tracking at the work level. Work 7 contains 1 (preferred) and 2, and pushes only forward progress like Shiki.
 var _ backend.WorkTracking = (*workTrackFake)(nil)
 
 type workTrackFake struct {
@@ -141,7 +141,7 @@ func runWorkTrack(f *workTrackFake, manga int, kind trackCommandKind) trackComma
 	return runTrackCommand(context.Background(), f, manga, trackCommand{kind: kind}, nil, false, []backend.Tracker{workTrackTracker}, true)
 }
 
-// 读备用来源也推进作品的进度：A 读完 1–10 话，B 接着读到 15 话，推的是 15 而不是首选来源自己的 10。
+// Reading the fallback source advances work progress. If A is read through chapter 10 and B through 15, push 15 rather than the preferred source's 10.
 func TestWorkTrackPushUsesUnifiedChapters(t *testing.T) {
 	f := newWorkTrackFake(chapterNames(1, 10), chapterNames(1, 30))
 	f.read(1, chapterNames(1, 10)...)
@@ -154,17 +154,17 @@ func TestWorkTrackPushUsesUnifiedChapters(t *testing.T) {
 	if len(out.records) != 1 || out.records[0].MangaID != 2 || out.records[0].LastChapterRead != 15 {
 		t.Fatalf("Tracking record: %+v", out.records)
 	}
-	// 网站已经不低于本地时不推。
+	// Do not push if the tracker is already at or ahead of local progress.
 	f.advanced = nil
 	if out := runWorkTrack(f, 1, trackPush); out.err != nil || len(f.advanced) != 0 {
 		t.Fatalf("Repeated push result %v, error %v", f.advanced, out.err)
 	}
 }
 
-// 面板载入后这一部被移出作品：界面上的投影记录是别的成员的，不能拿它按条目写。
+// If this entry leaves the work after the panel loads, the displayed projected record belongs to another member and cannot be used for an entry-level write.
 func TestWorkTrackDetachedMemberDoesNotWriteProjection(t *testing.T) {
 	f := &detachedTrackFake{newWorkTrackFake(nil, nil)}
-	projected := backend.Track{ID: 1, MangaID: 3, TrackerID: 5, RemoteID: "77"} // 1 是成员 2 的记录
+	projected := backend.Track{ID: 1, MangaID: 3, TrackerID: 5, RemoteID: "77"} // Record 1 belongs to member 2.
 	status := 1
 	out := runTrackCommand(context.Background(), f, 3, trackCommand{kind: trackUpdate, recordID: 1, patch: trackPatch{status: &status}},
 		[]backend.Track{projected}, true, []backend.Tracker{workTrackTracker}, true)
@@ -177,7 +177,7 @@ type detachedTrackFake struct{ *workTrackFake }
 
 func (f *detachedTrackFake) Tracks(context.Context, int) ([]backend.Track, error) { return nil, nil }
 
-// 成员绑了不同条目时不推，说出冲突，由用户解除多余的。
+// If members link to different tracker entries, do not push. Explain the conflict so the user can unlink the extras.
 func TestWorkTrackConflictBlocksSync(t *testing.T) {
 	f := newWorkTrackFake(chapterNames(1, 10), chapterNames(1, 10))
 	f.read(1, chapterNames(1, 5)...)
@@ -193,7 +193,7 @@ func TestWorkTrackConflictBlocksSync(t *testing.T) {
 	}
 }
 
-// 拉回网站进度时各来源同一话的未读版本都标已读，只标可靠认号的整话。
+// When pulling tracker progress, mark unread versions of the same chapter across all sources as read. Only include whole chapters with reliably identified numbers.
 func TestWorkTrackPullMarksEveryVersion(t *testing.T) {
 	f := newWorkTrackFake(append(chapterNames(1, 10), "番外"), chapterNames(1, 20))
 	f.read(1, chapterNames(1, 10)...)
@@ -213,7 +213,7 @@ func TestWorkTrackPullMarksEveryVersion(t *testing.T) {
 	}
 }
 
-// 绑定时带上按统一章节算的进度，服务端不比不同来源的话号。
+// Link with progress calculated from unified chapters; the server does not compare chapter numbers across sources.
 func TestWorkTrackBindSendsUnifiedProgress(t *testing.T) {
 	f := newWorkTrackFake(chapterNames(1, 10), chapterNames(1, 30))
 	f.read(2, chapterNames(1, 8)...)

@@ -10,10 +10,10 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// 连 A 途中改连 B：A 那次连接晚到的会话与书库不能落到界面上。
+// When switching from A to B mid-connect, late session and library results from A must not reach the UI.
 func TestConnectDiscardsAbandonedServer(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	// 第一台服务端的探测卡住不返回，第一次连接就停在探测上
+	// Block the first server probe so the first connection stalls during detection.
 	started, release := make(chan struct{}), make(chan struct{})
 	var once atomic.Bool
 	slow := apitest.New("NONE")
@@ -35,7 +35,7 @@ func TestConnectDiscardsAbandonedServer(t *testing.T) {
 		t.Fatal("Probe for the first connection did not start")
 	}
 
-	// 换一台服务端（h.url，另一份假服务端状态），再点一次连接
+	// Connect again using h.url, a different server with independent fake state.
 	h.fake = apitest.New("NONE")
 	second := h.url
 	h.a.server, h.a.busy = second, false
@@ -43,7 +43,7 @@ func TestConnectDiscardsAbandonedServer(t *testing.T) {
 
 	h.until("second connection completes", func() bool { return h.a.conn != nil && !h.a.busy && h.a.screen == screenMain })
 	secondSession := h.a.gql()
-	// 严格化：等第二次彻底落定之后才放行第一次，旧连接的结果才可能晚到并覆盖
+	// Release the first attempt only after the second is established, so late results could otherwise overwrite the new connection.
 	close(release)
 	time.Sleep(200 * time.Millisecond)
 	h.drain("late result from the old connection", func() bool { return true })
@@ -59,7 +59,7 @@ func TestConnectDiscardsAbandonedServer(t *testing.T) {
 	}
 }
 
-// 换服务端、登录过期时，旧服务端设置页的输入草稿与分类面板一并作废，不会写到新服务端。
+// Changing servers or losing the session discards old-server settings drafts and the category panel, so they cannot write to the new server.
 func TestResetSessionDropsSettingsDrafts(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()

@@ -22,7 +22,7 @@ func shikiSettings(t *testing.T, c *client.Client) api.UserSettings {
 	return v
 }
 
-// 连着 Shiki 时个人设置在书库、下载两栏：改一项写一项；超出上限的不发；别的设备改了这边跟着变。
+// Shiki personal settings live in Library and Downloads. Editing one writes only that setting; values above the limit are not sent, and remote changes update this client.
 func TestShikiAccountSettings(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -75,7 +75,7 @@ func TestShikiAccountSettings(t *testing.T) {
 	h.until("Settings updated after a change on another device", func() bool { return !h.a.accountSettings.v.UpdateSkipUnread })
 }
 
-// 变更到时个人设置正在读：途中那份作废，再读一次。
+// If a change arrives during a personal settings read, discard the in-flight result and read again.
 func TestAccountSettingsChangeDuringLoad(t *testing.T) {
 	s := shikitest.Start(t)
 	h := newHarness(t, "NONE", nil, "")
@@ -95,7 +95,7 @@ func TestAccountSettingsChangeDuringLoad(t *testing.T) {
 	}
 	h.until("reload completion", func() bool { return !as.loading })
 
-	// 保存途中收到变更：不和保存重叠着读，保存完再读
+	// If a change arrives during a save, wait for the save to finish before reading.
 	no := false
 	h.a.saveAccountSettings(settingsGroupCheck, backend.SettingsPatch{UpdateSkipUnread: &no})
 	reads = as.reads

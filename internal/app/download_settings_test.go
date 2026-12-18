@@ -287,7 +287,7 @@ func TestDownloadSettingsDiscardsReplyFromEndedSession(t *testing.T) {
 	}
 }
 
-// 读取失败后点重试：载入会换一份新状态，设置页要跟上它，报错换成读到的设置，不等离开再回来。
+// Retry replaces the failed load state. Settings must follow it and show the fetched values instead of the error without reopening the page.
 func TestDownloadSettingsRetryAfterLoadFailureShowsResult(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()

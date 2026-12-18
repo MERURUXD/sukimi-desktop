@@ -17,7 +17,7 @@ func homeSnapSaved(h *harness) bool {
 		h.a.snaps.Load(homeStatsSnapName, h.owner(), v, &s) && len(s.Reads) > 0
 }
 
-// homeSnapHarness 连上一次进首页，等首页三份快照都存好。
+// homeSnapHarness connects, opens Home, and waits for all three Home snapshots to save.
 func homeSnapHarness(t *testing.T) *harness {
 	t.Helper()
 	h := homeHarness(t)
@@ -28,7 +28,7 @@ func homeSnapHarness(t *testing.T) *harness {
 	return h
 }
 
-// 重新连上时继续阅读、本周更新、阅读统计都先按上次的显示，最新的到了替换。
+// On reconnect, Continue Reading, This Week's Updates, and Reading Statistics show cached results until live data arrives.
 func TestHomeSnapShownUntilFreshArrives(t *testing.T) {
 	h := homeSnapHarness(t)
 	var releases []func()
@@ -65,7 +65,7 @@ func TestHomeSnapShownUntilFreshArrives(t *testing.T) {
 	})
 }
 
-// 查询还在等时不说「标记没读到」：首页快照让 p.loaded 立刻成立，标记和书库可能都还没到。
+// Do not claim marks failed while requests are pending. The Home snapshot sets p.loaded immediately, before marks or Library may have arrived.
 func TestHomeSnapNoFalseMarksNotice(t *testing.T) {
 	h := homeSnapHarness(t)
 	h.a.snaps.Remove(h.a.snaps.Ticket(), marksSnapName)
@@ -95,7 +95,7 @@ func TestHomeSnapDroppedOnSignOut(t *testing.T) {
 	}
 }
 
-// 最新的先到了，晚到的快照不盖它；本周更新的起点对不上的快照不用。
+// A late snapshot cannot overwrite live data. Ignore a weekly updates snapshot with a mismatched start date.
 func TestHomeSnapNeverReplacesFresh(t *testing.T) {
 	a := &app{}
 	fresh := []backend.Read{{Manga: backend.Manga{ID: 1}}}

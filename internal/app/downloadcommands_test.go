@@ -36,7 +36,7 @@ func downloadMenu(t *testing.T, h *harness, d apitest.Download, action string) {
 	t.Helper()
 	label := downloadRowLabel(d)
 	if _, ok := h.tt.Find(label); !ok {
-		// 同作品多话时这话收在作品格里：先展开
+		// When a work has multiple chapters, expand the work card to find this chapter.
 		k := dlCell{section: downloadSectionOf(backend.DownloadState(strings.ToLower(d.State))), manga: d.Manga}
 		h.click(zh.DownloadsGroupAccessible(apitest.FakeManga(d.Manga).Title, len(h.a.downloads.chapters(k))))
 		h.settle()
@@ -196,7 +196,7 @@ func TestDownloadDetailAndLibraryEntrypoints(t *testing.T) {
 	}
 }
 
-// gateDownloadResponse 在响应已生成后再延迟返回，能稳定重现旧快照晚到。
+// gateDownloadResponse holds a generated response before returning it, reliably reproducing a late stale snapshot.
 func gateDownloadResponse(t *testing.T, h *harness, op string) (<-chan struct{}, chan struct{}) {
 	t.Helper()
 	ready, release := make(chan struct{}), make(chan struct{})
@@ -315,8 +315,8 @@ func TestDownloadMutationFailuresAreVisibleAndRetryable(t *testing.T) {
 
 func TestDownloadPollingResumesAfterReturning(t *testing.T) {
 	h := downloadHarness(t)
-	// 不在下载页时轮询不会再整条停掉：定时器到点照常取一次（只是换成空闲间隔）。
-	// 这里等的是「真的又取了一次」，不是「轮询停了」。
+	// Polling remains active outside Downloads: the timer still fetches on schedule, using the idle interval.
+	// Wait for an actual additional fetch, not for polling to stop.
 	before := h.fake.Requests("Downloads")
 	h.click(zh.NavLibrary())
 	h.until("polling continues after leaving Downloads", func() bool { return h.fake.Requests("Downloads") > before })
@@ -390,7 +390,7 @@ func TestDownloadCancelledCommandDoesNotWrite(t *testing.T) {
 	}
 }
 
-// 提示条上的重试经 act：请求还在路上时进度提示当场出现，不等结果回来才刷新。
+// Retry from the banner runs through act. Show pending feedback while the request is in flight, not only when it finishes.
 func TestDownloadToastRetryShowsProgressAtOnce(t *testing.T) {
 	h := downloadHarness(t)
 	h.fake.FailDownload("EnqueueDownloads", 1)
@@ -399,7 +399,7 @@ func TestDownloadToastRetryShowsProgressAtOnce(t *testing.T) {
 	release := h.fake.Hold("EnqueueDownloads")
 	defer release()
 	h.click(zh.DownloadsRetryAction())
-	// 只出帧不跑后台回调：别的结果回来时的 touch 会掩盖没刷新
+	// Draw without running background callbacks; touch from other results could otherwise mask the missing refresh.
 	h.tt.Frame()
 	h.tt.Frame()
 	if !h.a.downloadBusy() {

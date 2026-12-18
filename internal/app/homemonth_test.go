@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 独立拼接日期字符串以校验格式化输出，不复用 internal/home
+// Build the date string independently to check formatting without reusing internal/home.
 func dayName(t time.Time) string {
 	return strconv.Itoa(int(t.Month())) + " 月 " + strconv.Itoa(t.Day()) + " 日"
 }
@@ -26,10 +26,10 @@ func monthMetaAt(now time.Time, n int) string {
 	return strconv.Itoa(int(now.Month())) + " 月 · 新章节 " + strconv.Itoa(n) + " 话"
 }
 
-// 月初数日内周起点可能早于月历首格，此时切换月视图无需额外拉取
+// Early in the month, the week's start may precede the first month cell. In this case, switching to month view needs no extra fetch.
 func needsMonthFetch(now time.Time) bool { return home.Since(now, true) < home.WeekStart(now) }
 
-// 将 month 置于首位以确保其留在视口内
+// Put month first so it stays in the viewport.
 func (h *harness) showMonth() {
 	h.post(func() { h.a.setHomeLayout(home.Layout{Order: []string{"month", "week"}}) })
 }
@@ -250,7 +250,7 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 	before := h.fake.Requests("WeekUpdates")
 	h.showMonth()
 	if !needsMonthFetch(time.Now()) {
-		// 月初启用月视图本无需重取，手动标旧以触发一次失败请求
+		// Enabling month view at the start of the month needs no refresh; mark it stale manually to trigger a failing request.
 		h.until("monthly calendar", func() bool { return h.tt.HasText(todayCell()) })
 		act(h.a.homeStale)()
 	}
@@ -266,7 +266,7 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 	}
 }
 
-// 仅支持向后拨动测试与假服务端时钟
+// The test and fake-server clocks support advancing only.
 func pinDay(h *harness, day time.Time) time.Time {
 	h.t.Helper()
 	at := time.Date(day.Year(), day.Month(), day.Day(), 10, 0, 0, 0, time.Local)
@@ -274,7 +274,7 @@ func pinDay(h *harness, day time.Time) time.Time {
 	if d <= 0 {
 		h.t.Fatalf("Could not set the date back to %v", at)
 	}
-	// 服务端先到那天：途中过零点时应用就会按新的一天重取（dayTurn），取到的应是那天的数据
+	// Advance the server first. At midnight the app refreshes for the new day (dayTurn), and the result should contain that day's data.
 	h.fake.Now = at
 	h.tt.Advance(d)
 	touch()
@@ -334,7 +334,7 @@ func (h *harness) monthCovered() bool {
 	return true
 }
 
-// 设 SUKIMI_HOME_PERF=1 go test ./internal/app -run HomeMonthFetchSize -v 可运行性能基准。
+// Run the performance benchmark with SUKIMI_HOME_PERF=1 go test ./internal/app -run HomeMonthFetchSize -v.
 func TestHomeMonthFetchSize(t *testing.T) {
 	if os.Getenv("SUKIMI_HOME_PERF") == "" {
 		t.Skip("Run only when measuring fetch duration")
@@ -400,8 +400,8 @@ func TestHomeWeekEmptyShowsMessage(t *testing.T) {
 	})
 }
 
-// 月历在窗口靠下处点开一天：下方放不下就朝上开，整个浮层留在窗口里。
-// 格子的位置是相对正文的，要加上正文在窗口里的位置再和可见区比。
+// Open a day near the bottom of the window. If there is not enough room below, open upward and keep the entire popover in the window.
+// Cell coordinates are relative to the content. Add its window offset before comparing with the visible area.
 func TestHomeMonthPopupFlipsUpNearWindowBottom(t *testing.T) {
 	const winH = 700
 	h := weekHarness(t, 1280, winH)
@@ -433,7 +433,7 @@ func TestHomeMonthPopupFlipsUpNearWindowBottom(t *testing.T) {
 	}
 }
 
-// 月历浮层开着时窗口变矮：排版后按新的可见区重定朝向，下方放不下就改朝上，不留着点开时的结果。
+// If the window shrinks with the calendar popover open, recalculate direction after layout. Flip it upward if it no longer fits below.
 func TestHomeMonthPopupRefitsAfterResize(t *testing.T) {
 	h := weekHarness(t, 1280, 2400)
 	h.connect()

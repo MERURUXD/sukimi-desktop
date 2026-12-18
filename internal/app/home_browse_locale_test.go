@@ -30,7 +30,7 @@ func TestHomeWeekTitlesAndLabelsFollowLocale(t *testing.T) {
 			a.homeTileView("grid", homeTile{m: a.weekManga(&p, 2), week: true, done: true, sub: entries[1].Chapter})
 		})
 	})
-	// 只展示两个书名，数字是总数，不是另有几部。
+	// Only two titles are displayed. The number is the total, not the number of additional works.
 	t.Cleanup(tt.Close)
 	tt.SetLocale("en")
 	assertHomeResidualLabels(t, tt, "雨, Snow (3 total)", "雨, Extra, Read", "Snow, Spring, Read")
@@ -95,7 +95,7 @@ func TestCategoryChangeFailureLocaleRoundTrip(t *testing.T) {
 	h.until("category list", func() bool { return h.tt.HasText("在追") })
 	h.fake.SetFailWrites(true)
 	h.click(zh.SettingsCheckCategoryUpdates("在追"))
-	// GraphQL 返回的错误详情是服务端数据，只翻译应用自己的提示。
+	// GraphQL error details come from the server; translate only the app's own message.
 	const detail = "input: 分类管理写入失败（测试）"
 	checkLocaleRoundTrip(h,
 		"修改更新规则分类未确认完成："+detail+"；请核对后重试",

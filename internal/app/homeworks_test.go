@@ -8,8 +8,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
-// 多来源作品在首页按整部算：一个来源读过，就不算「还没开始读」；
-// 「好久没看」也按最近读过的来源算，不因另一个来源读得早就列进去。
+// Home treats multiple sources as one work: reading any source removes the work from Not started.
+// For Haven't read in a while, use the most recently read source; an older read on another source does not qualify the work.
 func TestLibraryWorksJudgesMultiSourceWorkAsWhole(t *testing.T) {
 	a := nsfwWorkFixture()
 	now := int64(1_800_000_000)
@@ -40,7 +40,7 @@ func TestLibraryWorksJudgesMultiSourceWorkAsWhole(t *testing.T) {
 	}
 }
 
-// 多来源作品都没读过时，排在前面的来源没有章节，也要按另一个有未读章节的来源算「还没开始读」。
+// If neither source has been read and the first has no chapters, another source's unread chapters still qualify the work for Not started.
 func TestLibraryWorksNotStartedSkipsEmptySource(t *testing.T) {
 	a := nsfwWorkFixture()
 	empty := &manga{id: 1}
@@ -58,8 +58,8 @@ func TestLibraryWorksNotStartedSkipsEmptySource(t *testing.T) {
 	}
 }
 
-// 多来源作品最近读的来源已经读完、读得早的来源还有未读时，整部仍算「好久没看」：
-// 阅读时间按最近读的来源算，有没有未读按整部算。
+// A multi-source work can still qualify for Haven't read in a while if its most recently read source is finished but an older source has unread chapters.
+// Use the latest reading time across sources and unread status across the whole work.
 func TestLibraryWorksStaleCountsUnreadAcrossSources(t *testing.T) {
 	a := nsfwWorkFixture()
 	now := int64(1_800_000_000)
@@ -87,8 +87,8 @@ func mangaIDs(ms []*manga) []int {
 	return ids
 }
 
-// 服务端没有个人分组、只有书库作品卡时，首页也按作品卡把几个来源算成一部：
-// 一个来源已经开始读，另一个没读的来源不再进「还没开始读」。
+// Even without personal groups, treat sources grouped by a server library work card as one work on Home.
+// Once one source has been started, the unread source no longer qualifies for Not started.
 func TestLibraryWorksGroupByShelfWithoutWorkMarks(t *testing.T) {
 	a := nsfwWorkFixture()
 	now := int64(1_800_000_000)
@@ -108,7 +108,7 @@ func TestLibraryWorksGroupByShelfWithoutWorkMarks(t *testing.T) {
 	}
 }
 
-// 搁置了唯一读过的来源、另一个没读的来源还留着时，作品已经开始读了，不进「还没开始读」。
+// Shelving the only source that was read does not return the work to Not started when an unread source remains.
 func TestLibraryWorksShelvedSourceKeepsStarted(t *testing.T) {
 	a := nsfwWorkFixture()
 	read := &manga{id: 1, read: 1_700_000_000, everRead: true, shelved: true}
@@ -130,7 +130,7 @@ func TestLibraryWorksShelvedSourceKeepsStarted(t *testing.T) {
 	}
 }
 
-// 最近在搁置的来源上读完、没搁置的来源读得早还有未读时，作品不算「好久没看」。
+// If the recently finished source was shelved, older unread chapters on a non-shelved source do not make the work qualify for Haven't read in a while.
 func TestLibraryWorksShelvedRecentReadNotStale(t *testing.T) {
 	a := nsfwWorkFixture()
 	now := int64(1_800_000_000)

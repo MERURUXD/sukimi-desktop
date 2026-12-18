@@ -25,7 +25,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// shikiBook 是导进真 Shiki 的虚构作品：三话，从新到旧排，都没读。
+// shikiBook is a fictional work imported into real Shiki with three unread chapters ordered newest first.
 func shikiBook() shikitest.Backup {
 	var chapters []shikitest.Chapter
 	for k := 3; k >= 1; k-- {
@@ -40,7 +40,7 @@ func shikiBook() shikitest.Backup {
 	}
 }
 
-// shikiChapters 是 c 这个账号书库里「星海」的作品号与各话（从旧到新）。
+// shikiChapters returns the manga ID and chapters (oldest first) for 「星海」 in account c's library.
 func shikiChapters(t *testing.T, c *client.Client) (manga int, chapters []int) {
 	t.Helper()
 	lib, err := c.Library(context.Background())
@@ -57,7 +57,7 @@ func shikiChapters(t *testing.T, c *client.Client) (manga int, chapters []int) {
 	return int(d.Manga.ID), chapters
 }
 
-// shikiRead 是 c 这个账号在服务端上把第 chapter 话标成已读没有。
+// shikiRead reports whether account c has marked chapter as read on the server.
 func shikiRead(t *testing.T, c *client.Client, manga, chapter int) bool {
 	t.Helper()
 	d, err := c.Manga(context.Background(), int64(manga))
@@ -73,7 +73,7 @@ func shikiRead(t *testing.T, c *client.Client, manga, chapter int) bool {
 	return false
 }
 
-// onShiki 把 harness 连的地址换成真 Shiki 前面的一层，h.down 照样能断网。
+// onShiki points the harness at a wrapper in front of real Shiki. h.down can still simulate a disconnect.
 func (h *harness) onShiki(s *shikitest.Server) {
 	h.t.Helper()
 	front := httptest.NewServer(h.downable(s.Shiki.Handler()))
@@ -97,7 +97,7 @@ func (h *harness) shikiAccount(s *shikitest.Server, user int64) backend.Account 
 	return backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: s.InstanceID}, int(user))
 }
 
-// 连上真的 Shiki、登录：会话按 Shiki 开，账号按 Shiki 实例与用户认，令牌存下，书库照常显示。
+// Signing in to real Shiki creates a Shiki session, identifies the account by instance and user, saves the token, and displays Library.
 func TestConnectsToShikiAndSignsIn(t *testing.T) {
 	s := shikitest.Start(t)
 	s.Import(s.Admin(), shikiBook())
@@ -114,7 +114,7 @@ func TestConnectsToShikiAndSignsIn(t *testing.T) {
 	h.until("library", func() bool { return h.tt.HasText("星海") })
 }
 
-// 连着 Shiki 打开详情、标已读、标到这一话为止：章节从旧到新排，写到服务端，未读数跟着变。
+// On Shiki, open details, mark a chapter read, and mark read through a chapter. Chapters display oldest first, writes reach the server, and unread counts update.
 func TestShikiDetailMarksChapters(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -151,7 +151,7 @@ func TestShikiDetailMarksChapters(t *testing.T) {
 	}
 }
 
-// 连着 Shiki 管分类：默认分类在、可见分类不含它；新建写到服务端。
+// With Shiki, category management retains the default category without listing it as visible, and new categories are written to the server.
 func TestShikiCategoryManager(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -180,7 +180,7 @@ func TestShikiCategoryManager(t *testing.T) {
 	}
 }
 
-// 连着 Shiki 看首页的继续阅读与历史页：最近读的是第 2 话，接着读第 3 话。
+// On Shiki, Continue Reading on Home and the History page reflect chapter 2 as the last read and chapter 3 as next.
 func TestShikiHomeAndHistory(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -204,7 +204,7 @@ func TestShikiHomeAndHistory(t *testing.T) {
 	}
 }
 
-// withPages 在真 Shiki 前面接上每话 n 页的页列表与页图（这两样要图源插件），别的请求照常交给 Shiki。
+// withPages supplies an n-page list and images per chapter in front of real Shiki, bypassing the need for a source plugin. Forward other requests to Shiki.
 func withPages(t *testing.T, next http.Handler, n int) http.Handler {
 	img := marginPNG(t, 60, 90, image.Rect(5, 5, 55, 85))
 	list := regexp.MustCompile(`^/api/v1/chapters/(\d+)/pages$`)
@@ -228,7 +228,7 @@ func withPages(t *testing.T, next http.Handler, n int) http.Handler {
 	})
 }
 
-// 连着 Shiki 读一话：页从服务端取，翻页写进度，读到下一话把这一话标成已读。
+// When reading on Shiki, fetch pages from the server, record progress on page turns, and mark the chapter read on advancing to the next.
 func TestShikiReaderWritesProgress(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -308,8 +308,8 @@ func TestShikiIncompleteChapterPageNotice(t *testing.T) {
 	}
 }
 
-// 连着 Shiki 时，服务端没有的设置分栏（同步）不列；记着的那一栏没了就回到第一栏。
-// 其余每一栏都能打开，不报错。
+// When connected to Shiki, omit unsupported settings panes such as Sync. If the remembered pane is unavailable, open the first pane.
+// All remaining panes open without errors.
 func TestShikiSettingsListsWhatItHas(t *testing.T) {
 	s := shikitest.Start(t)
 	s.Import(s.Admin(), shikiBook())
@@ -348,8 +348,8 @@ func TestShikiSettingsListsWhatItHas(t *testing.T) {
 	}
 }
 
-// 连着 Shiki 换源：服务端总是全带，面板不让选已读、书签这些，也不给删下载；点迁移只发一次服务端迁移。
-// 迁移要从图源刷新目标（要插件），这里在真 Shiki 前面录好迁移接口的回答。
+// Shiki source migration always includes all supported data, so omit read and bookmark choices and download deletion. Submit just one migration request.
+// Migration refreshes the target from its source, which requires a plugin. Stub the migration response in front of real Shiki.
 func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
 	s := shikitest.Start(t)
 	book := shikiBook()
@@ -382,7 +382,7 @@ func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(api.MigrateResult{})
 		case r.Method == http.MethodGet && detail.MatchString(r.URL.Path), refresh.MatchString(r.URL.Path):
-			// 只能迁到装着插件的图源上；从图源刷新就是原样再读一遍
+			// Only migrate to sources with installed plugins. Refreshing from the source rereads the same data.
 			get := r.Clone(r.Context())
 			get.Method, get.URL.Path, get.Body = http.MethodGet, strings.TrimSuffix(r.URL.Path, "/refresh"), http.NoBody
 			rec := httptest.NewRecorder()
@@ -433,15 +433,15 @@ func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
 	}
 }
 
-// shikiRepos 是录好回答的 Shiki 仓库接口。真 Shiki 加仓库要经 HTTPS 去取签过名的索引，
-// 这里在它前面接管 /api/v1/repos 与插件安装。
+// shikiRepos provides stub responses for Shiki repositories. Real Shiki adds repositories by fetching a signed index over HTTPS,
+// so intercept /api/v1/repos and extension installs in front of it.
 type shikiRepos struct {
 	mu      sync.Mutex
-	level   int // 0 用真服务端的
+	level   int // Zero uses the real server's value.
 	sent    []string
 	repos   []api.Repo
-	noKey   bool           // 不给公钥时报取不到
-	changed *api.KeyChange // 刷新与安装报换钥
+	noKey   bool           // Without a public key, report that the key could not be fetched.
+	changed *api.KeyChange // Refresh and install both report key rotation.
 }
 
 func (f *shikiRepos) requests() []string {
@@ -461,7 +461,7 @@ func shikiRepoHarness(t *testing.T, f *shikiRepos) *harness {
 	s := shikitest.Start(t)
 	h := newHarness(t, "NONE", nil, "")
 	front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// 只有接管的路径上锁：转给真服务端的里有长连接的事件流
+		// Lock only intercepted routes. Forwarded routes include the long-lived event stream.
 		if p := r.URL.Path; p == "/api/v1/info" || strings.HasPrefix(p, "/api/v1/repos") || p == "/api/v1/plugins" {
 			f.mu.Lock()
 			defer f.mu.Unlock()
@@ -538,7 +538,7 @@ func shikiRepoHarness(t *testing.T, f *shikiRepos) *harness {
 
 const shikiIndexURL = "https://plugins.example.test/index.json"
 
-// 默认只填地址，公钥由服务端从仓库取；取不到时展开公钥框，手动填的随请求发出。
+// By default, enter only the URL; the server fetches the public key. If fetching fails, show the public key field and send any manually entered key.
 func TestShikiAddsRepositoryByURL(t *testing.T) {
 	f := &shikiRepos{noKey: true}
 	h := shikiRepoHarness(t, f)
@@ -566,7 +566,7 @@ func TestShikiAddsRepositoryByURL(t *testing.T) {
 	}
 }
 
-// 仓库换了公钥：刷新后在仓库行里列出新旧指纹，确认了才换；安装时发现的也一样。
+// If a repository rotates its public key, show both fingerprints in the repository row after refresh and replace the key only on confirmation. The same applies during install.
 func TestShikiRepositoryKeyChange(t *testing.T) {
 	f := &shikiRepos{}
 	h := shikiRepoHarness(t, f)
@@ -613,7 +613,7 @@ func TestShikiRepositoryKeyChange(t *testing.T) {
 	h.until("confirmation request in Settings", func() bool { return h.tt.HasText(zh.SettingsExtensionKeyPublished("SHA256:虚构更新指纹")) })
 }
 
-// 旧服务端自己取不了公钥：两项都填，没填公钥不发请求。
+// Older servers cannot fetch the public key themselves. Require both fields and do not send without a key.
 func TestShikiOlderServerRequiresRepositoryKey(t *testing.T) {
 	f := &shikiRepos{level: 9}
 	h := shikiRepoHarness(t, f)
@@ -631,7 +631,7 @@ func TestShikiOlderServerRequiresRepositoryKey(t *testing.T) {
 	h.until("added", func() bool { return h.tt.HasText("虚构插件仓库") })
 }
 
-// 普通用户连 Shiki：扩展、图源设置这些只有管理员能用的不列出来，也不去取扩展列表；管理员照常。
+// Hide admin-only features like extensions and source settings for regular Shiki users, and do not fetch extensions for them. Admins retain access.
 func TestShikiHidesAdminOnlyActionsForUsers(t *testing.T) {
 	s := shikitest.Start(t)
 	s.Import(s.Admin(), shikiBook())
@@ -670,8 +670,8 @@ func TestShikiAdminKeepsAdminActions(t *testing.T) {
 	}
 }
 
-// 在 Shiki 上读一话：报上去的阅读会话只算窗口在前台的时间，记下看过的页，读到最后一页算读完；
-// 关阅读器时带上结束时刻，同一次阅读的几次上报在服务端并成一条。
+// Shiki reading sessions count only foreground time, record viewed pages, and mark completion at the last page.
+// Closing the reader includes an end time, and the server merges multiple reports for one reading session into one record.
 func TestShikiReaderReportsSession(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -697,7 +697,7 @@ func TestShikiReaderReportsSession(t *testing.T) {
 	h.tt.Advance(time.Minute)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("Page 2 after turning", func() bool { return h.readerAt(1) })
-	// 窗口切走的两分钟不算（测试钟跟着真实时间走，拨快的总量不能超过服务端容许的五分钟）
+	// Exclude the two minutes out of focus. The test clock follows real time, and total clock advancement must stay within the server's five-minute allowance.
 	h.tt.SetWindowActive(false)
 	h.tt.Frame()
 	h.tt.Advance(2 * time.Minute)
@@ -732,7 +732,7 @@ func (h *harness) readerAt(num int) bool {
 	return r != nil && r.index < len(r.pages) && r.pages[r.index].num == num
 }
 
-// 登录过期时没发出去的阅读会话存在账号的离线目录里，重新登录同一个账号后照样发出去（不随本机快照删掉）。
+// On session expiry, keep unsent reading sessions in the account's offline directory, independent of local snapshot deletion. Resend after signing back in to the same account.
 func TestShikiPendingReadingSentAfterRelogin(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -749,7 +749,7 @@ func TestShikiPendingReadingSentAfterRelogin(t *testing.T) {
 	}
 	act(func() {
 		h.a.expired(h.a.conn)
-		h.a.username, h.a.password = "", "" // 登录页记着上次的用户名，重新输入
+		h.a.username, h.a.password = "", "" // The sign-in form remembers the last username; reenter credentials.
 	})()
 	if err := st.KeepReading(backend.ReadingSession{ID: "pending-1", Chapter: chapters[0], Started: time.Now().Add(-time.Hour).Truncate(time.Millisecond),
 		Active: time.Minute, Pages: []backend.PageRange{{Start: 0, End: 2}}}); err != nil {
@@ -762,7 +762,7 @@ func TestShikiPendingReadingSentAfterRelogin(t *testing.T) {
 	})
 }
 
-// 登录赶在离线目录接回来之前进了主界面：那时没有目录可读，接上时把里面没发完的阅读会话补发出去。
+// If sign-in reaches the main UI before the offline directory is attached, resend its unsent reading sessions when the directory is attached.
 func TestShikiPendingReadingSentWhenOfflineReopens(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -782,7 +782,7 @@ func TestShikiPendingReadingSentWhenOfflineReopens(t *testing.T) {
 		t.Fatal(err)
 	}
 	act(func() {
-		// 进主界面时离线目录还没接上
+		// The offline directory is not yet attached when the main UI opens.
 		h.a.off, h.a.reading = nil, readingState{}
 		h.a.loadReading()
 		if h.a.reading.synced != nil {

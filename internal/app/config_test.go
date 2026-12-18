@@ -12,11 +12,11 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 读不出的配置改名留底、按默认值跑，之后的保存不能盖掉它。
+// Rename an unreadable config to preserve it and start with defaults. Later saves must not overwrite the preserved file.
 func TestBrokenConfigKeptAside(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")
-	const broken = `{"reading":"strip",` // 截断的 JSON
+	const broken = `{"reading":"strip",` // Truncated JSON.
 	if err := os.WriteFile(path, []byte(broken), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestBrokenConfigKeptAside(t *testing.T) {
 	}
 	a := newApp(c, &backend.MemoryTokens{}, func(func()) {})
 	a.cfg.Server = "https://other.example.test"
-	a.saveConfig() // 用户只改了一个设置
+	a.saveConfig() // The user changes only one setting.
 	if b, err := os.ReadFile(c.problem); err != nil || string(b) != broken {
 		t.Fatalf("Saving settings changed the preserved broken config: %q, %v", b, err)
 	}
@@ -50,11 +50,11 @@ func TestBrokenConfigKeptAside(t *testing.T) {
 	}
 }
 
-// 打不开（不只是解不出）的配置同样改名留底，不能当没有配置、等下一次保存把它盖掉。
+// Even if the config cannot be opened rather than decoded, rename it for safekeeping. Do not treat it as absent and let the next save overwrite it.
 func TestUnopenableConfigKeptAside(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")
-	// 同名的是个目录：读它报错但不是「不存在」
+	// A directory with the same name causes a read error other than not-exist.
 	if err := os.MkdirAll(filepath.Join(path, "inner"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestUnopenableConfigKeptAside(t *testing.T) {
 	}
 }
 
-// 读不出又改不了名时，这次只用内存里的设置，原文件不能被保存盖掉。
+// If the config cannot be read or renamed, use in-memory settings for this run only and do not overwrite the original.
 func TestBrokenConfigNotOverwrittenWhenRenameFails(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")
@@ -97,7 +97,7 @@ func TestBrokenConfigNotOverwrittenWhenRenameFails(t *testing.T) {
 	}
 }
 
-// 保存走临时文件再改名：成功后目录里不留临时文件，上次没改名完的残留在下次启动清掉。
+// Save by writing a temporary file then renaming it. Success leaves no temp file, and startup removes leftovers from interrupted renames.
 func TestConfigSaveReplacesAtomically(t *testing.T) {
 	dir := t.TempDir()
 	left := filepath.Join(dir, "config.json"+configTmp+"123")
@@ -125,12 +125,12 @@ func TestConfigSaveReplacesAtomically(t *testing.T) {
 	}
 }
 
-// 写盘失败时原配置不受影响，并在界面上提示这次没存上。
+// A disk write failure leaves the original config intact and tells the user the save failed.
 func TestConfigSaveFailureKeepsFileAndTellsUser(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) > 0 })
-	// 让改名的目标是个目录：改名必然失败
+	// Use a directory as the rename target to force failure.
 	h.a.cfg.path = t.TempDir()
 	h.a.cfg.Reading = "strip"
 	h.a.saveConfig()

@@ -12,7 +12,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// 隐藏其余模块以避免同名封面干扰点击
+// Hide other modules so identically titled covers cannot intercept the click.
 func dlHarness(t *testing.T, q []apitest.Download) *harness {
 	t.Helper()
 	h := homeHarness(t)
@@ -23,7 +23,7 @@ func dlHarness(t *testing.T, q []apitest.Download) *harness {
 	return h
 }
 
-// 下载队列轮询使用真实时钟而非 Tester 虚拟时钟，故等待真实流逝 d 时长
+// Download polling uses real time, not the Tester's virtual clock, so wait for d to elapse in real time.
 func (h *harness) runFor(d time.Duration) {
 	start := time.Now()
 	h.until("brief wait", func() bool { return time.Since(start) >= d })
@@ -230,13 +230,13 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 		return h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "80%")) &&
 			h.tt.HasText("第 1 话"+zh.HomeDownloadProgress(4, 5))
 	})
-	// 队列里还有在排的任务：仍按活跃间隔取
+	// While queued work remains, keep polling at the active interval.
 	h.fake.SetQueue([]apitest.Download{{Manga: 1, Chapter: apitest.ChapterID(1, 1), State: "FINISHED", Progress: 1}})
 	h.until("all downloads completed", func() bool {
 		return h.queueLoaded() && !h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads()))
 	})
 
-	// 队列没有在排的任务时降频：把空闲间隔拉到一小时之外，确认这期间不再按活跃间隔取
+	// With nothing queued, slow down. Set the idle interval beyond an hour and verify polling does not recur at the active interval.
 	oldIdle := downloadsIdlePoll
 	downloadsIdlePoll = time.Hour
 	t.Cleanup(func() { downloadsIdlePoll = oldIdle })
@@ -254,7 +254,7 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 	h.until("immediate poll on Downloads page", func() bool {
 		return h.fake.Requests("Downloads") > before && h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupQueue()))
 	})
-	// 队列里没有在排的任务、又不在下载页时按空闲间隔取；模块藏起来后不能退回活跃间隔
+	// When nothing is queued and Downloads is not open, poll at the idle interval. Hiding the module must not restore the active interval.
 	h.fake.SetQueue([]apitest.Download{})
 	act(func() { h.a.section = sectionHome })()
 	h.a.cfg.Home.Hidden = append(h.a.cfg.Home.Hidden, "downloads")
@@ -274,7 +274,7 @@ func TestHomeDownloadsRecoverAfterFailure(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.fake.FailDownload("Downloads", 1)
 	h.connect()
-	// 不等 NSFW 标记：标记读到前队列可能已经自己重取好了
+	// Do not wait for NSFW marks: the queue may already have refreshed by the time they arrive.
 	h.until("fetch failure", func() bool {
 		return h.a.homePage != nil && h.a.homePage.loaded && h.a.downloads != nil && h.a.downloads.err != nil
 	})
@@ -290,8 +290,8 @@ func TestHomeDownloadsPauseWhileAway(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.connect()
 	h.until("download", func() bool { return h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "40%")) })
-	// 队列还在下也要放慢：藏起来没人看。downloadsPoll 在测试里是 20ms、空闲间隔仍是 30 秒，
-	// 一旦按活跃间隔取，0.3 秒能取十几次。先等在途的那一轮落地并按离窗重排。
+	// Slow polling even when downloads are active if the window is hidden. downloadsPoll is 20 ms in this test, but idle is still 30 seconds.
+	// Active polling would fetch more than ten times in 0.3 seconds. First let the in-flight cycle finish and reschedule for an inactive window.
 	h.a.leaveWindow()
 	h.until("reordered while window is inactive", func() bool { return h.a.downloads.slow && !h.a.downloads.loading })
 	before := h.fake.Requests("Downloads")
@@ -299,7 +299,7 @@ func TestHomeDownloadsPauseWhileAway(t *testing.T) {
 	if n := h.fake.Requests("Downloads") - before; n > 0 {
 		t.Errorf("Window was hidden to the tray but polled %d times in 80 ms", n)
 	}
-	// 回到窗口不等那一整轮空闲间隔，马上取到新进度
+	// Returning to the window refreshes progress immediately instead of waiting for a full idle interval.
 	q := apitest.FakeQueue(3)
 	q[0].Progress = 0.8
 	h.fake.SetQueue(q)
@@ -331,7 +331,7 @@ func TestHomeDownloadsHideNSFW(t *testing.T) {
 
 func TestHomeDownloadsHideNSFWSourceOutsideLibrary(t *testing.T) {
 	h := dlHarness(t, nil)
-	// 假作品 2 属于图源 3；拿出书库后只能靠队列带回的图源判断
+	// Fake work 2 belongs to source 3. Outside Library, identify its source only from queue data.
 	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("3")), "1")
 	h.connect()
 	h.until("downloads widget", func() bool {

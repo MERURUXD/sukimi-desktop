@@ -13,7 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 同一窗口里的状态不重建、不重新提交；窗口语言和后台回调使用的语言一起切换。
+// Keep the existing window state and do not resubmit. The window and background callbacks switch languages together.
 func checkLocaleRoundTrip(h *harness, chinese, english string) {
 	h.t.Helper()
 	h.until(chinese, func() bool { return h.tt.HasExactText(chinese) })
@@ -63,7 +63,7 @@ func TestUpscaleInstallErrorLocaleRoundTrip(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	h := libraryUIHarness(t)
 	h.useCacheRoot(t.TempDir())
-	// 校验和故意不匹配，走实际的异步安装失败回调，不安装模型。
+	// Intentionally mismatch the checksum to exercise the real asynchronous install failure callback without installing a model.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("test"))
 	}))

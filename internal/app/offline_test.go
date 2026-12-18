@@ -12,7 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// offlineHarness 连上后打开第 2 部的详情；setup 在连接前跑。
+// offlineHarness connects and opens details for work 2. setup runs before connecting.
 func offlineHarness(t *testing.T, setup ...func(*harness)) (*harness, int) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -256,7 +256,7 @@ func TestSavingStopsAtLimitAndDropsEarliestFinished(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 触发上限清理，验证优先删除最早读完的第 1 话。
+	// Trigger quota cleanup and verify it removes the earliest finished chapter, chapter 1, first.
 	if err := storeChapter(ctx, s, nil, st, second, st.Usage()+1, step); err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestSavingStopsAtLimitAndDropsEarliestFinished(t *testing.T) {
 	}
 }
 
-// 阅读器里开着的离线话是翻到哪页才读盘的：后台存新的一话腾地方时，不能把它删了让后面的页读不出。
+// The reader loads offline pages from disk as they are reached. Do not evict the open chapter to save another, or later pages will fail to load.
 func TestSavingDoesNotTrimChapterOpenInReader(t *testing.T) {
 	h, third := offlineHarness(t, func(h *harness) { h.fake.Pages = 12 })
 	first := apitest.ChapterID(2, 1)
@@ -275,7 +275,7 @@ func TestSavingDoesNotTrimChapterOpenInReader(t *testing.T) {
 	r := h.a.reader
 	h.until("first page", func() bool { return r.pages[0].image != nil })
 
-	// 空间只够再存一点：存第 3 话就得删读完的话，唯一读完的正开在阅读器里
+	// Space is tight enough that saving chapter 3 requires evicting a finished chapter, and the only finished chapter is open in the reader.
 	st, ctx, s := h.a.offStore(), h.a.sessionCtx, h.a.gql()
 	job := offlineJob{manga: 2, chapter: third}
 	if err := storeChapter(ctx, s, nil, st, job, st.Usage()+1, func(int, int) {}); err != errOfflineFull {
@@ -291,7 +291,7 @@ func TestSavingDoesNotTrimChapterOpenInReader(t *testing.T) {
 		t.Fatalf("later pages of the open chapter could not be read: %s", err(zh))
 	}
 
-	// 关掉阅读器后照常可以删
+	// After the reader closes, the chapter can be removed.
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("return to details", func() bool { return h.a.screen == screenMain })
 	if err := storeChapter(ctx, s, nil, st, job, st.Usage()+1, func(int, int) {}); err != nil || st.Has(first) || !st.Has(third) {
@@ -344,12 +344,12 @@ func TestOfflineReportsReaderPageErrorsInCurrentLanguage(t *testing.T) {
 	}
 }
 
-// 推送断开、探测也不通时提示一次掉线；有本机副本就可以从提示改看副本；推送连回来提示收起。
+// When push and probing both fail, show one disconnect notice. Offer a switch to an available local copy, and dismiss the notice when push reconnects.
 func TestServerLostOffersOfflineShelf(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
 	h.until("save to this device", func() bool { return h.a.offlineHas(id) })
-	// 推送断了但服务端还通：不算掉线（假服务端不开推送，直接当作连上过）
+	// A lost push stream is not a disconnect if the server still responds. The fake server has no push stream, so treat it as previously connected.
 	h.post(func() { h.a.wasLive, h.a.live = true, false; h.a.liveChanged(false) })
 	h.until("probe completed", func() bool { return !h.a.probingOutage })
 	if h.a.outage {
@@ -379,8 +379,8 @@ func TestServerLostOffersOfflineShelf(t *testing.T) {
 	h.until("open the offline shelf", func() bool { return h.a.screen == screenOffline })
 }
 
-// 从掉线提示改看副本时人还在主界面上：探测期间首页会按新会话重新取下载队列并轮询，
-// 进了离线书架这条轮询必须停掉，否则到点拿空连接发请求，整个应用崩掉。
+// Switching to a local copy from the disconnect notice starts on the main UI. During the probe, Home can reload the download queue and start polling under the new session.
+// Entering the offline shelf must stop that poll. Otherwise it sends a request on a nil connection at the next tick and crashes the app.
 func TestOfflineShelfStopsDownloadPoll(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
@@ -399,7 +399,7 @@ func TestOfflineShelfStopsDownloadPoll(t *testing.T) {
 	h.until("one polling interval to elapse", func() bool { return time.Now().After(later) })
 }
 
-// 点「读本机副本」时服务端已经回来了：重连换了会话，仍停在首页，页面要跟着换成新会话的内容。
+// If the server is back when Read Local Copy is clicked, reconnect in a new session, stay on Home, and show the new session's content.
 func TestReconnectFromOutageToastRefreshesHome(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.a.landing = sectionHome
@@ -417,8 +417,8 @@ func TestReconnectFromOutageToastRefreshesHome(t *testing.T) {
 	h.click(zh.ServerLostReadOffline())
 	h.until("Home after reconnecting", func() bool { return h.a.gen != gen && h.a.screen == screenMain && h.homeLoaded() })
 
-	// 页面上的按钮改的得是现在这一页
-	h.tt.Resize(1280, 3200) // 编辑入口在首页末尾
+	// On-page buttons must act on the current page state.
+	h.tt.Resize(1280, 3200) // The edit entry is at the bottom of Home.
 	h.tt.Frame()
 	h.click(zh.HomeEdit())
 	h.until("enter edit mode", func() bool { return h.a.homePage.editing })
@@ -443,8 +443,8 @@ func TestBulkDeleteOfflineRequiresConfirm(t *testing.T) {
 	h.until("local copies removed after the second click", func() bool { return !h.a.offlineHas(id) })
 }
 
-// 本机副本到了上限时存另一部作品的头一话：先清掉读完的旧话腾地方，
-// 不能把刚记进清单、还没存好任何一话的这部作品一起当成没用的清单收掉，害得这一话存不上。
+// At the local-copy quota, saving the first chapter of another work must evict old finished chapters for space,
+// without treating the newly registered work as empty and deleting its entry before the chapter can be saved.
 func TestSavingFirstChapterOfNewMangaAtLimit(t *testing.T) {
 	h, _ := offlineHarness(t)
 	st, ctx, s := h.a.offStore(), h.a.sessionCtx, h.a.gql()

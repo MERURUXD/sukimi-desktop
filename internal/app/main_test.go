@@ -632,7 +632,7 @@ func TestSavedLoginRestoresOnStart(t *testing.T) {
 	if err := s.Login(context.Background(), apitest.Username, apitest.Password); err != nil {
 		t.Fatal(err)
 	}
-	// 复用同一服务端与令牌模拟重启
+	// Reuse the server and token to simulate a restart.
 	h := &harness{t: t, fake: first.fake, url: first.url, store: first.store, wake: make(chan struct{}, 1)}
 	cfg := loadConfig(t.TempDir())
 	cfg.Server = h.url
@@ -689,7 +689,7 @@ func TestReaderPaging(t *testing.T) {
 	h.until("return to details", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.DetailBackToLibrary()) })
 }
 
-// 令牌按服务端分槽：换去 B 时 A 的令牌不发给 B，切回 A 时不用重新登录。
+// Tokens are scoped to servers: switching to B does not send A's token to B, and returning to A does not require sign-in.
 func TestSwitchingServerKeepsEachToken(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	ring := &backend.MemoryKeyring{}
@@ -802,7 +802,7 @@ func TestSettingsBackKeys(t *testing.T) {
 		mods ui.Modifiers
 		key  ui.Key
 	}{{"Esc", 0, ui.KeyEscape}, {"鼠标侧键", 0, ui.KeyBack}, {backKeyName, backMods, backKey}} {
-		// 已在更新页时先找到的「更新」是大标题，压在拖动条下面点不到
+		// On Updates, the first match is its large heading, which is under the drag area and cannot be clicked.
 		if h.a.section != sectionUpdate {
 			h.click(zh.NavUpdates())
 		}
@@ -864,7 +864,7 @@ func TestReaderReturnsToSection(t *testing.T) {
 	if h.a.section != sectionLib {
 		t.Errorf("unexpected section after returning: %q", h.a.section)
 	}
-	// 从阅读器回来的第一帧还点不到「返回书库」（详情页整页是列表，可能是行位置下一帧才定），多走一帧
+	// Advance one more frame after returning from the reader. Back to Library can be unclickable on the first frame because the detail list row may not have been positioned.
 	h.tt.Frame()
 	h.click(zh.DetailBackToLibrary())
 	h.until("return to the library", func() bool { return h.a.detail == nil && h.tt.HasText("虚构作品 3") })
@@ -875,14 +875,14 @@ func TestDetailContinuesWhereLeftOff(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 3
 	h.connect()
-	// 假书库第 1 部：第 1 话读完，第 2 话读到第 3 页，第 3 话没读
+	// Fake library work 1: chapter 1 finished, chapter 2 at page 3, and chapter 3 unread.
 	h.openReader("虚构作品 1", zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话"))
 	h.until("reading to resume at page 3", func() bool { return h.a.screen == screenReader && h.tt.HasText("3 / 5") })
 	if !h.tt.HasText("虚构作品 1 · 第 2 话") {
 		t.Errorf("chapter 2 did not open: %q", h.tt.Texts())
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	// 简介三行放不下才有「更多」，要排过一次版才知道
+	// More appears only when the synopsis exceeds three lines, which requires an initial layout.
 	h.until("return to details", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.DetailDescriptionMore()) })
 	for _, want := range []string{
 		"第 3 话",
@@ -899,7 +899,7 @@ func TestDetailContinuesWhereLeftOff(t *testing.T) {
 			t.Errorf("details page is missing %q; visible text: %q", want, h.tt.Texts())
 		}
 	}
-	h.tt.Frame() // 「更多」在正文排版后的下一帧才排好
+	h.tt.Frame() // More is laid out one frame after the body layout.
 	h.click(zh.DetailDescriptionMore())
 	h.until("summary panel", func() bool { return h.tt.HasText(zh.DetailCloseDescription()) })
 	h.tt.Key(0, ui.KeyEscape)
@@ -964,7 +964,7 @@ func TestReadingRule(t *testing.T) {
 		mode, paged string
 	}{
 		{config{Reading: "bogus"}, "", "rtl", "rtl"},
-		{config{Reading: "ltr"}, "", "ltr", "ltr"}, // 只存过方向，没存过 PagedDir
+		{config{Reading: "ltr"}, "", "ltr", "ltr"}, // Only the direction was saved; PagedDir was not.
 		{config{Reading: "strip"}, "", "strip", "rtl"},
 		{config{Reading: "ltr"}, "strip", "strip", "ltr"},
 		{config{Reading: "strip", PagedDir: "ltr"}, "rtl", "rtl", "rtl"},
@@ -1000,7 +1000,7 @@ func TestLibraryCategoriesAndSearch(t *testing.T) {
 	h.fake.Mangas = 12
 	h.connect()
 	h.until("library", func() bool { return len(h.a.visible) == 12 })
-	// 假书库：编号 %3 是分类（0 没分类归默认），%4 是未读数
+	// Fake library IDs modulo 3 determine category (zero goes to the default), and modulo 4 determines unread count.
 	following := zh.LibraryCategoryTab(4, "在追")
 	completed := zh.LibraryCategoryTab(4, "完结")
 	for _, tab := range []string{zh.LibraryAllTab(12), zh.LibraryCategoryTab(4, zh.LibraryDefaultCategory()), following, completed} {
@@ -1024,7 +1024,7 @@ func TestLibraryCategoriesAndSearch(t *testing.T) {
 	h.until("search by author", func() bool { return len(h.a.visible) == 4 })
 	h.search("没有这部")
 	h.until("no results", func() bool { return h.tt.HasText(zh.LibraryNoMatch()) })
-	// 没结果时切分类会把列表滚回顶，不能因为上一帧是空的就崩
+	// Changing category resets the list scroll position. An empty previous frame must not cause a crash.
 	h.search("虚构")
 	h.click(following)
 	h.until("switch to Following", func() bool { return len(h.a.visible) == 4 })
@@ -1053,7 +1053,7 @@ func TestLibrarySortIsRemembered(t *testing.T) {
 	h.fake.Mangas = 12
 	h.connect()
 	h.until("library", func() bool { return len(h.a.visible) == 12 })
-	// 默认最近更新、降序：假书库编号越小越近更新
+	// The default order is most recently updated first. Lower fake work IDs have more recent updates.
 	if got := shownTitles(h)[:3]; !slices.Equal(got, []string{"虚构作品 1", "虚构作品 2", "虚构作品 3"}) {
 		t.Errorf("unexpected first title in default sort: %q", got)
 	}
@@ -1108,7 +1108,7 @@ func TestCoversLoadOnlyWhenShown(t *testing.T) {
 	}
 }
 
-// 密码错了以后焦点还在密码框：忙时输入框禁用过，回来后不用再点就能重输、回车
+// A wrong password keeps focus in the password field. Even though it was disabled while busy, the user can immediately retype and press Enter.
 func TestRetypeAfterWrongPassword(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
@@ -1123,7 +1123,7 @@ func TestRetypeAfterWrongPassword(t *testing.T) {
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 }
 
-// 在登录页填了用户名和密码却没提交就换服务端：表单要清空，旧凭据不能带到新服务端的登录里。
+// Switching servers with an unsubmitted username and password clears the form so old credentials cannot carry into the new server's sign-in.
 func TestChangeServerClearsLoginForm(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
@@ -1137,8 +1137,8 @@ func TestChangeServerClearsLoginForm(t *testing.T) {
 	}
 }
 
-// 书库里打的搜索词和选的分类属于上一个会话：退出登录后再登录（可能是另一个人）不能还留在搜索框里、
-// 还按旧服务端的分类号筛书库。
+// Library search text and category selection belong to the old session. Signing out and back in, possibly as another user, must not keep the search text
+// or filter the library by a category ID from the old session.
 func TestSignOutClearsShelfQueryAndCategory(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
@@ -1162,18 +1162,18 @@ func TestSignOutClearsShelfQueryAndCategory(t *testing.T) {
 	}
 }
 
-// gql 是测试里直接发 Suwayomi 请求用的会话；连的不是 Suwayomi 时为 nil。
+// gql is the test session for direct Suwayomi requests. It is nil for other backends.
 func (a *app) gql() *suwayomi.Session {
 	s, _ := a.conn.(*suwayomi.Session)
 	return s
 }
 
-// suwayomiAccount 是假服务端在 addr 上的那个账号。
+// suwayomiAccount is the fake server account at addr.
 func suwayomiAccount(addr string) backend.Account {
 	return backend.AccountOf(backend.SuwayomiAt(addr), apitest.UserID)
 }
 
-// owner 是连着假服务端时本机数据所属的账号。
+// owner identifies the account that owns local data while connected to the fake server.
 func (h *harness) owner() backend.Account { return suwayomiAccount(h.url) }
 
 type signOutKeepsToken struct{ backend.Conn }
@@ -1183,7 +1183,7 @@ func (c signOutKeepsToken) SignOut() error {
 	return errors.New("拒绝访问")
 }
 
-// 本机令牌删不掉时照样退出，但登录页要说清下次启动可能又自动登录上。
+// Sign out even if local token deletion fails, but warn on the sign-in page that the next startup may sign in automatically.
 func TestSignOutReportsTokenKept(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
@@ -1204,7 +1204,7 @@ func TestOfflineRootDefault(t *testing.T) {
 	userData := t.TempDir()
 	got := offlineRoot(&config{}, false, userData)
 	if runtime.GOOS == "darwin" {
-		// ~/Library/Caches 会被系统清掉，待回传的进度不能放那里
+		// The system may clear ~/Library/Caches, so do not store pending progress uploads there.
 		if got != userData {
 			t.Errorf("default offline path is %q; should be in app data directory %q", got, userData)
 		}

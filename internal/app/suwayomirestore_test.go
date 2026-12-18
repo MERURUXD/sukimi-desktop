@@ -75,7 +75,7 @@ func TestMoveSuwayomiMarksToShikiWork(t *testing.T) {
 		},
 		refs: []backend.MangaRef{{ID: 102, Mihon: "4242", URL: "/m/star-alt"}},
 	}
-	// 用另一会话在读取快照后明确清除标记，事务必须保住这次清除。
+	// Use a separate session to explicitly clear the mark after snapshot read. The transaction must preserve that clear.
 	racing := &interleavedWorkMarkRestore{Session: to, beforeSet: func(ctx context.Context) error {
 		return other.SetWorkMarks(ctx, []backend.WorkMarkEdit{
 			{MangaID: alternate, WorkID: work.ID, Feature: marks.Later, Value: ""},
@@ -127,13 +127,13 @@ func (c *interleavedWorkMarkRestore) SetWorkMarks(ctx context.Context, edits []b
 	return c.Session.SetWorkMarks(ctx, edits)
 }
 
-// 连着 Shiki 从一台要登录的 Suwayomi 恢复：那边生成的备份经同一个确认面板恢复到 Shiki，
-// 随后标记按图源与地址对上、换成 Shiki 的作品号、分类号与图源号写过去；Shiki 书库里没有的作品
-// 在 Shiki 上找或建（不加入书库）再写。备份里原样带着的 Suwayomi 线上键不会被当成 Shiki 的标记。
-// 再恢复一次什么也不写。Suwayomi 那边只读，密码用完就清，Shiki 的登录不受影响。
+// While connected to Shiki, restore a backup from a Suwayomi server that requires sign-in using the same confirmation panel.
+// Match marks by source and address, then write them using Shiki work, category, and source IDs. For works outside Shiki's library,
+// find or create the work in Shiki without adding it to the library before writing. Original Suwayomi remote keys from the backup are not interpreted as Shiki marks.
+// Repeating restore writes nothing. Keep Suwayomi read-only, clear the password after use, and leave Shiki sign-in unaffected.
 func TestShikiRestoresFromSuwayomi(t *testing.T) {
 	heavyTest(t)
-	const account = 3 // Suwayomi 的标记按账号存，键里带账号号
+	const account = 3 // Suwayomi stores marks per account, with the account ID in each key.
 	wire := map[string]string{
 		"sukimi.later.1":     "1700000000",
 		"sukimi.favorite.1":  "1700000001",
@@ -141,17 +141,17 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 		"sukimi.nsfw.m.1":    "0",
 		"sukimi.nsfw.c.3":    "1",
 		"sukimi.nsfw.s.4242": "1",
-		"sukimi.later.2":     "1700000002", // 书库外的作品，Shiki 上要找或建
-		"sukimi.nsfw.s.3":    "1",          // 作品 2 的图源，Shiki 上要等找作品时才建
+		"sukimi.later.2":     "1700000002", // A work outside the library must be found or created in Shiki.
+		"sukimi.nsfw.s.3":    "1",          // Shiki creates work 2's source only when looking up the work.
 	}
-	// 那边的备份：Suwayomi 的备份带着全局元数据与分类元数据
+	// The Suwayomi backup includes global and category metadata.
 	book := shikiBook()
 	book.Categories = []shikitest.Category{
 		{Name: "完结", Order: 1},
 		{Name: "搁置箱", Order: 2, Meta: map[string]string{marks.ShelfKey: "1"}},
 	}
 	book.Manga[0].Categories = []int64{1}
-	// 第 1 话上记着两个账号的页书签：Shiki 只能按取备份时登录的账号认，不能按备份猜
+	// Chapter 1 has page bookmarks for two accounts. Shiki must use the account authenticated to fetch the backup, not guess from the backup.
 	first := &book.Manga[0].Chapters[len(book.Manga[0].Chapters)-1]
 	first.Meta = map[string]string{
 		backend.PageBookmarksKey + "." + itoa(account): "1,4",
@@ -196,14 +196,14 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 	h.click(zh.NavSettings())
 	h.until("Backup tab", func() bool { return h.tt.HasText(zh.SettingsSuwayomiImport()) })
 
-	act(func() { h.a.suwayomiImport.addr = h.url })() // Shiki 自己
+	act(func() { h.a.suwayomiImport.addr = h.url })() // Shiki's own data.
 	h.click(zh.SettingsSuwayomiImportStart())
 	h.until("non-Suwayomi server to be detected", func() bool { return h.tt.HasText(zh.SettingsSuwayomiImportNotSuwayomi()) })
 	act(func() { h.a.suwayomiImport.addr = "" })()
 	h.typeInto(zh.SettingsSuwayomiImportAddress(), oldSrv.URL)
 	h.typeInto(zh.AuthUsername(), apitest.Username)
 
-	// 密码错了：报错，不弹确认框
+	// A wrong password shows an error without opening confirmation.
 	h.typeInto(zh.AuthPassword(), "wrong")
 	h.click(zh.SettingsSuwayomiImportStart())
 	h.until("error for an incorrect password", func() bool { return h.a.suwayomiImport.err != nil && !h.a.backupView.fetching })
@@ -211,7 +211,7 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 		t.Fatal("confirmation dialog opened despite failed sign-in")
 	}
 
-	// 取来后在确认框里取消：丢掉备份与标记，什么也不恢复
+	// Cancel in confirmation after fetching to discard the backup and marks without restoring anything.
 	h.typeInto(zh.AuthPassword(), apitest.Password)
 	h.click(zh.SettingsSuwayomiImportStart())
 	h.until("confirmation dialog", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
@@ -239,7 +239,7 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 			return h.tt.HasText(zh.SettingsRestoreComplete()) && h.tt.HasText(zh.SettingsSuwayomiImportMarksDone(moved, kept, 0, 0))
 		})
 	}
-	restore("第一次", 8, 1) // 搁置随分类元数据恢复过来，标记时已在
+	restore("第一次", 8, 1) // Shelved state is restored with the category metadata and is present when marks are applied.
 
 	ctx := t.Context()
 	origins, err := h.a.conn.Origins(ctx)
@@ -265,7 +265,7 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 		}
 		maps.Copy(got, meta)
 	}
-	// 备份原样带来的线上键还在（再恢复回 Suwayomi 时用得上），但不是这边认的标记
+	// Remote keys brought over unchanged are retained for a future Suwayomi restore, but are not treated as marks here.
 	for key := range book.Meta {
 		if _, ok := got[key]; !ok {
 			t.Fatalf("restore lost global metadata %s from the backup", key)

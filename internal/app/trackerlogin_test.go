@@ -16,13 +16,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// fakeTrackerLogins 在真连接外面套一层假的追踪网站登录：测试不碰真的 AniList、Bangumi。
+// fakeTrackerLogins wraps a real connection with fake tracker sign-in. Tests do not contact real AniList or Bangumi.
 type fakeTrackerLogins struct {
 	backend.Conn
 	mu       sync.Mutex
 	trackers []backend.Tracker
-	got      []string      // 收到的回调地址或令牌
-	hold     chan struct{} // 非空时登录请求等它关上才回（模拟慢）
+	got      []string      // The received callback URL or token.
+	hold     chan struct{} // When non-nil, the sign-in request waits for the channel to close before returning.
 }
 
 func (f *fakeTrackerLogins) Trackers(context.Context) ([]backend.Tracker, error) {
@@ -40,14 +40,14 @@ func (f *fakeTrackerLogins) set(id int, in bool) {
 }
 
 func (f *fakeTrackerLogins) LoginTracker(_ context.Context, id int, callbackURL, token string) error {
-	// 服务端收到就办，不管客户端是否已放弃
+	// The server processes the received request even after the client abandons it.
 	if f.hold != nil {
 		<-f.hold
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.got = append(f.got, callbackURL+token)
-	// 有的网站会把收到的令牌、授权码写进报错
+	// Some sites echo tokens or authorization codes in error responses.
 	if token == "wrong-secret" {
 		return fmt.Errorf("token %s rejected", token)
 	}
@@ -81,7 +81,7 @@ func freePort(t *testing.T) string {
 	return fmt.Sprint(ln.Addr().(*net.TCPAddr).Port)
 }
 
-// 在设置里登录、退出追踪网站：贴令牌、本机收回调、只能贴令牌的，退出登录。
+// Sign in and out of trackers in Settings, covering pasted tokens, local callbacks, and token-only sites.
 func TestTrackerLogin(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -100,7 +100,7 @@ func TestTrackerLogin(t *testing.T) {
 		t.Fatal("The UI should not direct the user to the web client when desktop sign-in is available")
 	}
 
-	// AniList：打开登录页，贴网页给出的令牌
+	// AniList: open the sign-in page and paste the token provided by the site.
 	h.click(zh.TrackingLoginTo("AniList"))
 	h.until("Sign-in page handed to the browser", func() bool { return slices.Contains(h.tt.OpenedURLs(), f.trackers[0].AuthURL) })
 	h.until("paste token", func() bool { return h.tt.HasText(zh.TrackingLoginPasteHint("AniList")) })
@@ -123,7 +123,7 @@ func TestTrackerLogin(t *testing.T) {
 		return h.a.trackerLogin == nil && h.tt.HasText(zh.SettingsTrackingStatus("AniList", zh.SettingsTrackingLoggedIn()))
 	})
 
-	// Bangumi：在本机等网站送回来。交给浏览器的登录页带随机 state，只认带回它的回调
+	// Bangumi: listen locally for the site's callback. The login URL sent to the browser has random state; accept only a callback carrying that state.
 	login := func() string {
 		t.Helper()
 		h.click(zh.TrackingLoginTo("Bangumi"))
@@ -145,7 +145,7 @@ func TestTrackerLogin(t *testing.T) {
 		return resp.StatusCode
 	}
 	state := login()
-	// 别的网页抢先送来的授权码不带这次的 state：不算数，接着等
+	// A code sent early by another page without this attempt's state is ignored; keep waiting.
 	if code := hit("?code=evil-code"); code != http.StatusBadRequest {
 		t.Fatalf("Callback without state should be rejected: %d", code)
 	}
@@ -162,7 +162,7 @@ func TestTrackerLogin(t *testing.T) {
 	}
 	h.click(zh.CommonCancel())
 
-	// 等着时取消再登录：端口当场让出来，不说被占用
+	// Cancel and retry while waiting. Release the port immediately so the next attempt does not report it in use.
 	login()
 	h.click(zh.CommonCancel())
 	state = login()
@@ -180,7 +180,7 @@ func TestTrackerLogin(t *testing.T) {
 		t.Fatal("The local listener should close after receiving the callback")
 	}
 
-	// 网站拒绝授权
+	// The site denied authorization.
 	h.click(zh.TrackingLogoutOf("Bangumi"))
 	h.until("Bangumi signed out", func() bool {
 		return h.tt.HasText(zh.SettingsTrackingStatus("Bangumi", zh.TrackingLoggedOut()))
@@ -191,7 +191,7 @@ func TestTrackerLogin(t *testing.T) {
 	h.click(zh.CommonCancel())
 	h.until("collapse", func() bool { return h.a.trackerLogin == nil })
 
-	// 服务端没注册应用的，只能贴令牌，不开浏览器
+	// If the server has no registered app, only allow token paste and do not open the browser.
 	opened := len(h.tt.OpenedURLs())
 	h.click(zh.TrackingLoginTo("MangaUpdates"))
 	h.until("only token input available", func() bool { return h.tt.HasText(zh.TrackingLoginNoApp("MangaUpdates")) })
@@ -206,7 +206,7 @@ func TestTrackerLogin(t *testing.T) {
 	})
 }
 
-// 本机端口被占用：说清楚，仍能贴令牌。
+// If the local port is in use, explain it and still allow token paste.
 func TestTrackerLoginPortBusy(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -232,7 +232,7 @@ func TestTrackerLoginPortBusy(t *testing.T) {
 	}
 }
 
-// 贴了令牌、请求还没回就收起：服务端可能已登上，回来后重读列表，不显示成未登录。
+// If the panel closes before pasted-token sign-in returns, the server may have succeeded. Refresh the list on return instead of showing signed out.
 func TestTrackerLoginCancelledWhileSubmitting(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -257,7 +257,7 @@ func TestTrackerLoginCancelledWhileSubmitting(t *testing.T) {
 	})
 }
 
-// 等回调时改贴令牌：本机监听当场关，送回来的不再交给服务端，两种登录不同时进行。
+// Switching from callback sign-in to a pasted token immediately closes the listener and does not forward late callbacks. The two routes are mutually exclusive.
 func TestTrackerLoginTokenWhileWaiting(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()

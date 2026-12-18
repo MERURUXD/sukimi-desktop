@@ -17,7 +17,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// freshShiki 起一台还没有账号的 Shiki，返回地址与数据目录里的初始化令牌。
+// freshShiki starts a Shiki instance with no accounts and returns its address and the setup token from its data directory.
 func freshShiki(t *testing.T) (*httptest.Server, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -38,7 +38,7 @@ func freshShiki(t *testing.T) (*httptest.Server, string) {
 	return ts, strings.TrimSpace(string(tok))
 }
 
-// 连上还没有账号的 Shiki：去初始化页建第一个管理员；令牌不对、两遍密码不同时说明，输入发出即清。
+// Connecting to a fresh Shiki opens setup for the first admin. Report invalid tokens or mismatched passwords, and clear inputs as soon as they are submitted.
 func TestShikiFirstRunSetup(t *testing.T) {
 	ts, token := freshShiki(t)
 	h := newHarness(t, "NONE", nil, "")
@@ -72,7 +72,7 @@ func TestShikiFirstRunSetup(t *testing.T) {
 	}
 }
 
-// 改自己的密码：当前密码不对时就地说；改成了回登录页说明要重新登录，新密码登得上。
+// An incorrect current password is reported in place. Success returns to sign-in with a prompt to sign in again; the new password works.
 func TestShikiChangePassword(t *testing.T) {
 	s := shikitest.Start(t)
 	s.AddUser("读者乙", "reader-pass-1")
@@ -108,7 +108,7 @@ func TestShikiChangePassword(t *testing.T) {
 	h.shikiLogin("读者乙", "reader-pass-2")
 }
 
-// 管理员管账号：新建、重置别人的密码、确认后删除；自己那行不给删。
+// Admins can create accounts, reset other users' passwords, and confirm deletion. They cannot delete their own account.
 func TestShikiUserManagement(t *testing.T) {
 	s := shikitest.Start(t)
 	h := newHarness(t, "NONE", nil, "")
@@ -148,7 +148,7 @@ func TestShikiUserManagement(t *testing.T) {
 	}
 }
 
-// 已登录上、只是本机没存下令牌（初始化后）：照常进主界面，提示条说下次要重新登录。
+// If the setup session is authenticated but the token could not be saved locally, open the main UI and warn that the next launch requires sign-in.
 func TestSignedInWithWarningEntersMain(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()

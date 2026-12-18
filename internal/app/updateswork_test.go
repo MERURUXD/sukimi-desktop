@@ -13,7 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// workUpdates 打开更新页，换上虚构的更新：同一天里 B 出了第 11、12 话，A 出了第 11 话，另有一部单来源的作品。
+// workUpdates opens Updates with fictional data: on the same day B releases chapters 11 and 12, A releases chapter 11, and a separate work has a single source.
 func workUpdates(t *testing.T) (*unifiedHarness, []update) {
 	t.Helper()
 	u := routeHarness(t, bamboo(numbered("第%d话", 1, 11)...), paper(numbered("第 %d 话", 1, 12)...))
@@ -47,8 +47,8 @@ func workUpdates(t *testing.T) (*unifiedHarness, []update) {
 	return u, rows
 }
 
-// 同一天里多来源作品各来源的更新合成一组：书名用首选来源的，来源都写出来，展开后每一话写明来源；
-// 单来源的作品照旧单列。
+// Group same-day updates from all sources of one work. Use the preferred source's title, list all sources, and label each chapter's source when expanded.
+// Keep single-source works as separate rows.
 func TestUpdatesMergeWorkSources(t *testing.T) {
 	u, _ := workUpdates(t)
 	days := u.a.updates.build(testerNow(u.tt), u.a.updateFavorites(), u.a.updateWorks())
@@ -111,7 +111,7 @@ func TestUpdatesWorkFavoriteFollowsWork(t *testing.T) {
 	})
 }
 
-// 合成一组的更新页按真实窗口出图。设了 SUKIMI_UPDATES_SHOTS（输出目录）才跑；数据全是虚构的。
+// Capture the grouped Updates page at real window sizes. Run only when SUKIMI_UPDATES_SHOTS is set to an output directory; all data is fictional.
 func TestUpdatesWorkShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UPDATES_SHOTS")
 	if dir == "" {

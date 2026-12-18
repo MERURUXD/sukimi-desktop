@@ -18,7 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 模拟真实服务端整份读取与补丁合并回写语义（all/merge 假定已持有 s.mu）。
+// Model the server's full reads and merge-on-patch writes. all and merge assume s.mu is already held.
 type fakeServerSettings struct {
 	mu     sync.Mutex
 	values map[string]any
@@ -123,7 +123,7 @@ func pickMenu(h *harness, label, item string) {
 	h.t.Helper()
 	h.click(label)
 	h.until("menu", func() bool { return len(h.a.menus) > 0 })
-	// 菜单浮在最上层、最后建出；页面里有同名文字（如「跟随系统」）时点菜单里那一项
+	// The menu is topmost and built last. If the page has identical text, such as Follow System, click the item in the menu.
 	var hit *ui.AccessInfo
 	for _, n := range h.tt.AccessAll() {
 		if n.Name == item {
@@ -227,7 +227,7 @@ func TestAutoBackupSettingsSave(t *testing.T) {
 	}
 }
 
-// 恢复选项是这次恢复的表单回答：勾上只记下，点「开始恢复」才用上。
+// Restore options are form answers for this restore. Checking a box only records it until Start Restore is clicked.
 func TestRestoreSheetOptionsAreCheckboxes(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	openSettingsTab(h, "backup")
@@ -252,7 +252,7 @@ func TestRestoreSheetOptionsAreCheckboxes(t *testing.T) {
 	}
 }
 
-// accountsBackup 是带着好几个 Suwayomi 账号页书签的校验结果。
+// accountsBackup is a validation result with page bookmarks for multiple Suwayomi accounts.
 type accountsBackup struct {
 	suwayomi.ValidatedBackup
 	accounts []int
@@ -263,8 +263,8 @@ func (b accountsBackup) MetaAccounts() []int { return b.accounts }
 
 func (b accountsBackup) MissingSources() []backend.MissingBackupSource { return b.missing }
 
-// 备份里有好几个 Suwayomi 账号的页书签：确认框让选认领哪个账号，默认都不认领；
-// 选了就记进这次恢复的选项。只有一个账号时不问。恢复完再说没认领的页书签。
+// When the backup has page bookmarks for multiple Suwayomi accounts, confirmation lets the user claim one, with none selected by default.
+// Store the selection in this restore's options. Do not ask with only one account. Report unclaimed page bookmarks after restore.
 func TestRestoreSheetAsksWhichAccountsBookmarks(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	openSettingsTab(h, "backup")
@@ -303,7 +303,7 @@ func TestRestoreSheetAsksWhichAccountsBookmarks(t *testing.T) {
 	h.until("restore completion notice", func() bool { return h.tt.HasText(zh.SettingsRestoreBookmarksUnclaimed(2)) })
 }
 
-// 缺的源很多、窗口矮到最小高度时，认领账号的下拉和「开始恢复」仍在窗口里点得到。
+// Even with many missing sources and minimum window height, the account selector and Start Restore stay inside the window and clickable.
 func TestRestoreSheetAccountPickerFitsShortWindow(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	h.tt.Resize(float32(testerW), 480)
@@ -338,7 +338,7 @@ func TestRestoreSheetAccountPickerFitsShortWindow(t *testing.T) {
 	}
 }
 
-// 离开备份这一栏后恢复才完成：页书签没认领的说明用提示条说，不只留在看不到的栏里。
+// If restore finishes after leaving Backup, report unclaimed page bookmarks in a banner instead of only in the hidden pane.
 func TestRestoreBookmarkNoteSaidOffPage(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	openSettingsTab(h, "backup")
@@ -347,7 +347,7 @@ func TestRestoreBookmarkNoteSaidOffPage(t *testing.T) {
 	b.ctrl.client = restoredBackups{b.ctrl.client, backend.RestoreStatus{State: backend.RestoreSuccess, UnclaimedMetaAccounts: []int{0, 7}}}
 	note := zh.SettingsRestoreBookmarksUnclaimed(2)
 
-	// 提示条交给窗口后也是界面文字：栏开着时只有栏里那一行
+	// The delivered banner is also UI text. With the pane open, only the in-pane line should appear.
 	shown := func() int {
 		n := 0
 		for _, x := range h.tt.Texts() {
@@ -379,7 +379,7 @@ func TestRestoreBookmarkNoteSaidOffPage(t *testing.T) {
 	}
 }
 
-// 离开备份这一栏后恢复才完成：有作品没恢复成、恢复失败也用提示条说，不只说页书签。
+// If restore finishes after leaving Backup, report missing works and restore failures in banners as well as bookmark issues.
 func TestRestoreResultSaidOffPage(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	openSettingsTab(h, "backup")
@@ -409,8 +409,8 @@ func TestRestoreResultSaidOffPage(t *testing.T) {
 	}
 }
 
-// 阅读器开着时恢复写了页书签：阅读器里那份是恢复前的，重取到之前不能改，
-// 否则整份写回会冲掉恢复来的页书签；重取后照服务端的改。
+// When restore writes page bookmarks while the reader is open, the reader has pre-restore data. Block edits until a refresh,
+// or a whole-list write would overwrite restored bookmarks. After refreshing, edit the server's list.
 func TestRestoreDistrustsOpenReaderPageMarks(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -422,7 +422,7 @@ func TestRestoreDistrustsOpenReaderPageMarks(t *testing.T) {
 	key := apitest.PageBookmarkKey(apitest.UserID)
 	restored := h.fake.ChapterState(id)
 	restored.PageBookmarks = map[string]string{key: "2"}
-	h.fake.SetChapter(id, restored) // 恢复在服务端写进的
+	h.fake.SetChapter(id, restored) // Written by the server during restore.
 
 	h.a.backupView = &backupView{ctrl: &backupController{client: restoredBackups{st: backend.RestoreStatus{State: backend.RestoreSuccess}}}, restoring: true}
 	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
@@ -436,8 +436,8 @@ func TestRestoreDistrustsOpenReaderPageMarks(t *testing.T) {
 	h.until("page bookmark written", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
 }
 
-// 恢复进行中服务端随时会写进页书签：开着的阅读器里那份是恢复前的，这时改会整份写回、冲掉恢复来的，
-// 恢复完重取后才照服务端的改。
+// While restore is running, the server can write page bookmarks at any time. Editing the reader's pre-restore list would overwrite them.
+// Wait until restore completes and fresh server bookmarks are loaded before editing.
 func TestRestoreRunningBlocksPageBookmarkEdits(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -450,7 +450,7 @@ func TestRestoreRunningBlocksPageBookmarkEdits(t *testing.T) {
 	key := apitest.PageBookmarkKey(apitest.UserID)
 	restored := h.fake.ChapterState(id)
 	restored.PageBookmarks = map[string]string{key: "2"}
-	h.fake.SetChapter(id, restored) // 恢复已经写进、桌面端还没轮询到结束
+	h.fake.SetChapter(id, restored) // Restore has written bookmarks, but the desktop client has not yet polled completion.
 
 	if st := h.a.pageBookmarkState(zh, r, r.pages[r.index]); st.label != zh.DetailBookmarkSyncing() {
 		t.Fatalf("Page bookmark button still indicated edits were allowed during restore: %q", st.label)
@@ -468,8 +468,8 @@ func TestRestoreRunningBlocksPageBookmarkEdits(t *testing.T) {
 	h.until("page bookmark written", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
 }
 
-// 从更新直接开一话：详情取到了、还在等页面列表时恢复完。那份详情还没装进阅读器、不算开着的，
-// 装进阅读器后也要当恢复前的，重取前不能照着改。
+// Open a chapter from Updates. Restore completes after details arrive but while the page list is still loading. The pending details are not in the reader yet,
+// but must still be treated as pre-restore once loaded. Block edits until a refresh.
 func TestRestoreDuringReaderOpenDistrustsPageMarks(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -485,7 +485,7 @@ func TestRestoreDuringReaderOpenDistrustsPageMarks(t *testing.T) {
 	key := apitest.PageBookmarkKey(apitest.UserID)
 	restored := h.fake.ChapterState(id)
 	restored.PageBookmarks = map[string]string{key: "2"}
-	h.fake.SetChapter(id, restored) // 恢复在服务端写进的
+	h.fake.SetChapter(id, restored) // Written by the server during restore.
 	h.a.backupView = &backupView{ctrl: &backupController{client: restoredBackups{st: backend.RestoreStatus{State: backend.RestoreSuccess}}}, restoring: true}
 	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
 	h.until("restore completion", func() bool { return !h.a.backupView.restoring })
@@ -562,10 +562,10 @@ type fakeSyncBackend struct {
 	last     *backend.SyncStatus
 	keys     []string
 	connects []backend.KoSyncCredentials
-	next     *backend.SyncStatus // 延迟数次读取后才切换为新状态，模拟服务端落库延迟
+	next     *backend.SyncStatus // Delay the new state for several reads to simulate persistence lag on the server.
 	lag      int
-	saveErr  error         // 非 nil 时保存失败
-	gate     chan struct{} // 非 nil 时保存等它关上才返回
+	saveErr  error         // Fail saving when non-nil.
+	gate     chan struct{} // When non-nil, saving waits for the channel to close before returning.
 }
 
 func (b *fakeSyncBackend) ReadDownloadSettingsAccess(context.Context) (backend.DownloadSettingsAccess, error) {
@@ -763,7 +763,7 @@ func TestSettingsRestVisual(t *testing.T) {
 	}
 }
 
-// 保存失败后点「重试」：保存中的状态当场显示，不等结果回来；报错行随即撤下。
+// Retry after a failed save shows the pending state immediately and removes the error row before the result returns.
 func TestSyncSettingsSaveRetryShowsBusyAtOnce(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	b := newFakeSyncBackend()
@@ -795,7 +795,7 @@ func TestSyncSettingsSaveRetryShowsBusyAtOnce(t *testing.T) {
 	})
 }
 
-// scriptedBackups 记下恢复什么时候发出，读进度按 status 答。
+// scriptedBackups records when restore starts and reports progress using status.
 type scriptedBackups struct {
 	backend.Backups
 	submitted chan struct{}
@@ -840,10 +840,10 @@ func TestRestoreSubmissionFailedOffPage(t *testing.T) {
 	}
 }
 
-// 一时读不到恢复进度：导入可能还在写页书签，仍算在恢复、页书签不让改，过一阵再问到结束为止；
-// 再也问不到这个任务时才不等，且开着的页书签当恢复前的重取。
+// A temporary status read failure does not mean restore stopped writing bookmarks. Keep edits blocked and retry status until it finishes.
+// If the restore job becomes unavailable, stop polling and refetch any open reader's potentially pre-restore bookmarks.
 func TestRestoreStatusErrorKeepsPageMarksLocked(t *testing.T) {
-	heavyTest(t) // 要等 1 秒后再问
+	heavyTest(t) // Wait one second before polling again.
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
@@ -889,7 +889,7 @@ func TestRestoreStatusErrorKeepsPageMarksLocked(t *testing.T) {
 	}
 }
 
-// 恢复前已经发出的页书签写入等它落了再发恢复：晚于导入写到服务端会冲掉恢复来的页书签。
+// Wait for page-bookmark writes already in flight before starting restore. If they reach the server afterward, they can overwrite restored bookmarks.
 func TestRestoreWaitsForPendingPageBookmarkWrite(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -931,15 +931,15 @@ func TestRestoreWaitsForPendingPageBookmarkWrite(t *testing.T) {
 	h.until("restore completion", func() bool { return !b.restoring })
 }
 
-// originsFail 让读图源失败，搬标记因此失败。
+// originsFail causes source lookup to fail, which also makes mark migration fail.
 type originsFail struct{ backend.Conn }
 
 func (originsFail) Origins(context.Context) (backend.OriginIndex, error) {
 	return backend.OriginIndex{}, errors.New("connection reset")
 }
 
-// 离开备份这一栏后从 Suwayomi 恢复完：提示条已说备份恢复了，搬标记的结果也要用提示条说，
-// 不只留在看不到的栏里。
+// If Suwayomi restore finishes after leaving Backup, report the mark migration result in a banner too, alongside restore completion,
+// rather than leaving it only in the hidden pane.
 func TestCarryMarksResultSaidOffPage(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	openSettingsTab(h, "library")

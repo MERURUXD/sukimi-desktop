@@ -15,7 +15,7 @@ func (h *harness) sheetOpen() bool {
 	return ok
 }
 
-// 编辑模式里点一下继续阅读打开面板：左右翻样式、选大小都直接存进布局，Esc 关面板但不退出编辑。
+// In edit mode, click Continue Reading to open its panel. Style arrows and size selection save directly to the layout; Esc closes the panel without leaving edit mode.
 func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
@@ -74,7 +74,7 @@ func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
 	}
 }
 
-// 平时右键也能打开；没有样式可选的模块菜单里没有这一项。完成和点外面都能关。
+// Outside edit mode, right-click to open it. Modules with no style choices omit that menu item. Done and outside clicks both close it.
 func TestHomeSheetFromMenuAndClosing(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
@@ -112,7 +112,7 @@ func TestHomeSheetFromMenuAndClosing(t *testing.T) {
 	}
 }
 
-// 拖卡片换位不算点一下，不打开面板。
+// Dragging a card to reorder is not a click and must not open the panel.
 func TestHomeSheetNotOpenedByDrag(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
@@ -127,7 +127,7 @@ func TestHomeSheetNotOpenedByDrag(t *testing.T) {
 	}
 }
 
-// 最小窗口里面板缩小预览，不伸出窗口，完成按钮点得到。
+// At minimum window size, shrink the preview to fit and keep Done clickable.
 func TestHomeSheetFitsSmallWindow(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
@@ -145,7 +145,7 @@ func TestHomeSheetFitsSmallWindow(t *testing.T) {
 	}
 }
 
-// 配置里存了不认识的样式（旧版本或手改的）就按默认画。
+// Use the default rendering for an unknown configured style, such as from an old version or a hand-edited config.
 func TestHomeStyleUnknownFallsBack(t *testing.T) {
 	h := homeEditHarness(t)
 	h.a.cfg.Home.Style = map[string]string{"continue": "bogus"}
@@ -154,8 +154,8 @@ func TestHomeStyleUnknownFallsBack(t *testing.T) {
 	}
 }
 
-// #160：选中的大小格要和面板一样可读。mygo 的 Selected 自带强调色底，会盖掉应用给的底色，
-// 格子里的图和字（同为正文色）就糊成一块。
+// #160: The selected size tile must stay as readable as the panel. MyGO's Selected can paint its own accent fill over the app's fill,
+// making illustration and text, both in the body color, blend into the tile.
 func TestHomeSheetPickedSizeReadable(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
@@ -207,8 +207,8 @@ func TestHomeSheetPickedSizeReadable(t *testing.T) {
 	}
 }
 
-// 预览是首页上那张卡片整张等比缩小、居中放在两个箭头之间：卡片上的字在预览里的位置和大小
-// 按同一比例换算。缩放原点曾被 Pose 复位成中心，卡片往右下偏、右边和底边被裁掉。
+// The preview is the whole Home card scaled uniformly and centered between the arrows. Its text position and size use the same scale.
+// Pose previously reset the scale origin to the center, shifting the card down and right and clipping its right and bottom edges.
 func TestHomeSheetPreviewShowsWholeCard(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
@@ -255,8 +255,8 @@ func TestHomeSheetPreviewShowsWholeCard(t *testing.T) {
 	check("半宽窄矮窗口", ui.Size{Width: 860, Height: 480})
 }
 
-// 「完成」用主题的强调色作底，悬停时要往画布色淡一点，不能变成一块黑：
-// 主题令牌没解析就拿去混色，会被当成黑色。
+// Done uses the theme accent as its fill. On hover, lighten it toward the canvas color instead of turning it black.
+// An unresolved theme token is treated as black when used for blending.
 func TestHomeSheetDoneHoverKeepsAccent(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
@@ -276,7 +276,7 @@ func TestHomeSheetDoneHoverKeepsAccent(t *testing.T) {
 		}
 		h.settle()
 		r, _ := h.tt.Find(zh.HomeFinishWidget())
-		// 左侧留白处，避开文字和顶沿高光
+		// Sample the left padding away from text and the top highlight.
 		cr, cg, cb, _ := h.tt.Image().At(int(r.X+10), int(r.Y+r.H/2)).RGBA()
 		want := primaryStateColor(theme.t.Resolve(mygostyle.Palette.Accent), kitTokensFor(theme.t, false).Canvas, 1, 0)
 		got := [3]int{int(cr >> 8), int(cg >> 8), int(cb >> 8)}
