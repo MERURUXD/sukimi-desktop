@@ -10,7 +10,7 @@ const (
 	Adult ContentRating = "adult"
 )
 
-// Source 是一个可浏览的图源。Icon 是服务端路径，经 Conn.Fetch 取。
+// Source is a browsable manga source. Icon is a server-relative path retrieved with Conn.Fetch.
 type Source struct {
 	Unavailable bool          `json:"unavailable,omitempty"`
 	ID          string        `json:"id"`
@@ -18,13 +18,13 @@ type Source struct {
 	Lang        string        `json:"lang,omitempty"`
 	Icon        string        `json:"icon,omitempty"`
 	Rating      ContentRating `json:"rating,omitempty"`
-	Latest      bool          `json:"latest,omitempty"` // 有「最新」列表
-	// Extension、Version 是提供它的扩展名与版本。
+	Latest      bool          `json:"latest,omitempty"` // Has a latest-updates listing.
+	// Extension and Version describe the provider; Version may be unavailable.
 	Extension string `json:"extension,omitempty"`
 	Version   string `json:"version,omitempty"`
 }
 
-// Extension 是装上的或可装的扩展（Shiki 叫插件）。ID 由实现定，界面只拿它当不透明的键。
+// Extension is installed or available to install (Shiki calls it a plugin). The backend defines ID; the UI treats it as an opaque key.
 type Extension struct {
 	ID        string        `json:"id"`
 	Name      string        `json:"name"`
@@ -32,7 +32,7 @@ type Extension struct {
 	Version   string        `json:"version,omitempty"`
 	Icon      string        `json:"icon,omitempty"`
 	Installed bool          `json:"installed,omitempty"`
-	Update    bool          `json:"update,omitempty"` // 装上的有新版本
+	Update    bool          `json:"update,omitempty"` // The backend reports an update for this installed extension.
 	Rating    ContentRating `json:"rating,omitempty"`
 }
 
@@ -44,33 +44,33 @@ const (
 	UninstallExtension ExtensionAction = "uninstall"
 )
 
-// Store 是扩展仓库。ID 由实现定，删仓库时用。
+// Store is an extension repository. Its backend-defined ID is used when removing it.
 type Store struct {
 	ID, URL, Name string
 	Badge         string
 	Legacy        bool
-	// Fingerprint 是固定下来的签名公钥指纹（Shiki），别的服务端为空。
+	// Fingerprint identifies Shiki's pinned signing public key. Other backends leave it empty.
 	Fingerprint string
 }
 
-// SignedStores 是按固定公钥验签的扩展仓库（Shiki）。Conn 不一定实现，界面用类型断言取。
+// SignedStores is an optional Conn interface for Shiki extension repositories verified against pinned public keys. The UI checks for it with a type assertion.
 type SignedStores interface {
-	// StoreKeyOptional 报告加仓库时能否不给公钥、由服务端从仓库取来固定。
+	// StoreKeyOptional reports whether the server can fetch and pin the repository key when adding a store without an explicit key.
 	StoreKeyOptional(ctx context.Context) (bool, error)
-	// RefreshExtensionStore 重取仓库列表；公钥变了报 StoreKeyChangedError，固定的公钥不动。
+	// RefreshExtensionStore reloads the repository listing. A key change returns StoreKeyChangedError and leaves the pinned key unchanged.
 	RefreshExtensionStore(ctx context.Context, id string) error
-	// TrustStoreKey 把固定的公钥换成 change 里的新公钥，只在管理员确认后调用。
+	// TrustStoreKey requests a key rotation from change.PublicKey to change.NewPublicKey. Call it only after administrator confirmation.
 	TrustStoreKey(ctx context.Context, change StoreKeyChange) error
 }
 
-// StoreKeyChange 是一个仓库改用了别的密钥签名。
+// StoreKeyChange describes a repository that now advertises a different signing key.
 type StoreKeyChange struct {
-	Store                        string // 仓库 ID
-	PublicKey, Fingerprint       string // 固定着的
-	NewPublicKey, NewFingerprint string // 仓库现在公布的
+	Store                        string // Repository ID.
+	PublicKey, Fingerprint       string // Currently pinned.
+	NewPublicKey, NewFingerprint string // Currently advertised by the repository.
 }
 
-// StoreKeyChangedError：刷新、安装或更新时发现仓库公钥变了。
+// StoreKeyChangedError reports a repository key change detected during refresh, installation, or update.
 type StoreKeyChangedError struct {
 	Change StoreKeyChange
 	Err    error
@@ -79,26 +79,26 @@ type StoreKeyChangedError struct {
 func (e *StoreKeyChangedError) Error() string { return e.Err.Error() }
 func (e *StoreKeyChangedError) Unwrap() error { return e.Err }
 
-// Setting 是图源的一项设置与它的当前值（没设过时是默认值）。值一律是字符串：
+// Setting describes a source setting and its current value, or its default if unset. Values are always strings:
 //
-//   - toggle："true" 或 "false"
-//   - text：任意文字
-//   - select：一个 Option.Value；可能是图源更新后已经不在 Options 里的旧值
-//   - multi：Option.Value 的 JSON 数组，如 ["zh","en"]
-//   - secret：凭据（API key 等），服务端不回传，Value 总是空，Set 说服务端是否存着
+//   - toggle: "true" or "false"
+//   - text: arbitrary text
+//   - select: one Option.Value, possibly an old value no longer in Options after a source update
+//   - multi: a JSON array of Option.Value strings, such as ["zh","en"]
+//   - secret: a credential (such as an API key) that the server does not return. Value is always empty; Set reports whether the server has stored it.
 //
-// 别的类型原样给出，界面只显示不让改。值可能是凭据：不进快照、日志与错误信息。
+// Preserve unknown types for read-only display. Keep all setting values out of snapshots, logs, and error messages; they may contain credentials.
 type Setting struct {
-	ID      string // 写回时用的不透明句柄
-	Key     string // 服务端给的设置键，可能为空
+	ID      string // Opaque handle used when writing this setting.
+	Key     string // Server-supplied setting key; may be empty.
 	Type    string
 	Name    string
 	Summary string
 	Options []Option
 	Value   string
-	Set     bool // 只对 secret 有意义
+	Set     bool // Meaningful only for secret settings.
 	Hidden  bool
-	// Disabled 的设置只读。
+	// Disabled settings are read-only.
 	Disabled                   bool
 	DialogTitle, DialogMessage string
 }
@@ -111,54 +111,54 @@ const (
 	SettingSecret = "secret"
 )
 
-// SourceSettings 是一个图源的全部设置，按服务端的顺序。
+// SourceSettings contains all settings for a source, in server order.
 type SourceSettings struct {
-	Name     string // 图源名
+	Name     string // Source name.
 	Settings []Setting
-	// Login 是登录图源网站账号的表单（只有 text 与 secret，Value 是默认值），图源不能登录时为空。
-	// 登录换回的凭据存成这个图源的 secret 设置。
+	// Login is the form for signing in to the source's website. It has only text and secret fields; Value holds the default. An empty form indicates that sign-in is unavailable.
+	// Credentials obtained from sign-in are stored as secret settings for this source.
 	Login []Setting
 }
 
-// SourceLogins 让图源登录它网站的账号（Shiki）。Conn 不一定实现，界面用类型断言取。
-// 表单的值（含密码）只随这一次请求发出，实现不保存、不写进错误信息。
+// SourceLogins is an optional Conn interface for signing in to a source's website (Shiki). The UI checks for it with a type assertion.
+// Submit form values, including passwords, only with that request. The implementation must not retain them or include them in errors.
 type SourceLogins interface {
-	// LoginSource 用填好的表单登录，按字段键给值，返回登录后的全部设置。
+	// LoginSource signs in with the submitted form values keyed by field and returns all settings after sign-in.
 	LoginSource(ctx context.Context, source string, values map[string]string) ([]Setting, error)
-	// ClearSourceSecret 清掉一项 secret 设置（id 同 SetSourceSetting），返回清后的全部设置。
-	// 登录换回的凭据存在 secret 设置里，清掉那一项即退出登录；服务端不说是哪一项，由用户选。
+	// ClearSourceSecret clears one secret setting by ID, as in SetSourceSetting, and returns all settings afterward.
+	// Clearing the secret that holds the sign-in credential removes the stored login. The server does not identify that setting; the user selects it.
 	ClearSourceSecret(ctx context.Context, source, id string) ([]Setting, error)
 }
 
-// ExtensionUploads 用本地的插件文件安装或更新扩展（Shiki）。Conn 不一定实现，界面用类型断言取。
-// 文件不经仓库，没有仓库签名可验；从仓库装的插件不能被它替换。
+// ExtensionUploads is an optional Conn interface for installing or updating extensions from local plugin files (Shiki). The UI checks for it with a type assertion.
+// Local files have no repository signature to verify and cannot replace plugins installed from a repository.
 type ExtensionUploads interface {
-	// UploadExtension 返回装上的扩展 ID 与版本。
+	// UploadExtension returns the ID and version of the installed extension.
 	UploadExtension(ctx context.Context, module []byte) (id, version string, err error)
 }
 
-// Roles 说当前账号是不是管理员（Shiki）。Conn 不一定实现，没实现的服务端不分角色，界面按管理员给。
-// 只有管理员能管扩展与仓库、改图源设置、删下载；会话恢复或登录后即可用。
+// Roles is an optional Conn interface that reports whether the current account is an administrator (Shiki). If it is absent, the UI treats the account as an administrator.
+// Only administrators can manage extensions and repositories, change source settings, or delete downloads. The role is available after session restoration or sign-in.
 type Roles interface {
 	Admin() bool
 }
 
-// Extensions 是图源列表、扩展、扩展仓库与图源设置。
-// 结果对不上请求（列表缺失、写入没有确认）时返回 ErrIncomplete。
+// Extensions covers source listings, extensions, extension repositories, and source settings.
+// An incomplete result, such as a missing list or an unconfirmed write, returns ErrIncomplete.
 type Extensions interface {
 	Sources(ctx context.Context) ([]Source, error)
-	// Extensions 列出装上的与可装的扩展；已经失效又没装的不列。
+	// Extensions lists installed and available extensions, excluding obsolete entries that are not installed.
 	Extensions(ctx context.Context) ([]Extension, error)
 	ChangeExtension(ctx context.Context, id string, action ExtensionAction) error
-	// UpdateExtensions 一次更新几个扩展；也可能只更新了一部分就报错，之后要重读列表。
+	// UpdateExtensions updates several extensions. An error may follow a partial update, so reload the listing afterward.
 	UpdateExtensions(ctx context.Context, ids []string) error
 
 	ExtensionStores(ctx context.Context) ([]Store, error)
-	// AddExtensionStore 返回加上的仓库。publicKey 是 Shiki 校验插件签名用的，Suwayomi 不用。
+	// AddExtensionStore returns the added repository. Shiki uses publicKey to verify plugin signatures; Suwayomi does not use it.
 	AddExtensionStore(ctx context.Context, url, publicKey string) (Store, error)
 	RemoveExtensionStore(ctx context.Context, id string) error
 
 	SourceSettings(ctx context.Context, source string) (SourceSettings, error)
-	// SetSourceSetting 写一项设置，返回写后的全部设置（别的设置的可见性、选项可能随之变）。
+	// SetSourceSetting writes one value and returns the resulting settings; visibility and options can change. A failed reread does not mean the write failed.
 	SetSourceSetting(ctx context.Context, source, id, value string) ([]Setting, error)
 }

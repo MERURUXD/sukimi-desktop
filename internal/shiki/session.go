@@ -1,4 +1,4 @@
-// Package shiki 是连 Shiki 服务端的 backend.Conn 实现，建在 Shiki 仓库的 client 包上。
+// Package shiki implements backend.Conn for Shiki servers using the Shiki repository's client package.
 package shiki
 
 import (
@@ -19,20 +19,20 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Name 是 Shiki 在 /info 里报的名字，Probe 只认它。
+// Name is the server name that Probe accepts from /info.
 const Name = "Shiki"
 
-// ErrNotShiki：服务端答了 /info 却不是 Shiki（多半是 Suwayomi），该按别的后端试。
+// ErrNotShiki indicates that /info did not identify a Shiki instance; the caller can try another backend, typically Suwayomi.
 var ErrNotShiki = errors.New("不是 Shiki 服务端")
 
 const probeTimeout = 15 * time.Second
 
-// requestTimeout 是普通请求从发出到读完响应的上限：睡眠唤醒、NAT 半开后连接不会自己断，
-// 不设上限界面就一直转圈。事件流与备份上传下载（最大 256 MiB）不受它管。
+// requestTimeout bounds ordinary requests through response body reads, so a half-open connection after sleep or NAT expiry cannot leave the UI waiting indefinitely.
+// Event streams and backup requests skip this deadline. Backup uploads have a separate 256 MiB limit; exports are streamed.
 var requestTimeout = 60 * time.Second
 
-// newHTTP 不设 http.Client 的整体超时（它连事件流一起掐），由 deadlines 按请求定。
-// 等响应头有上限；跳转只跟同一来源，令牌不发给别的主机。
+// newHTTP leaves the client-wide timeout unset so it does not cut off event streams. deadlines sets the timeout per request.
+// Response headers have their own timeout. Only same-origin redirects are followed, so tokens are not sent to a different origin.
 func newHTTP() *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.ResponseHeaderTimeout = 30 * time.Second
@@ -44,11 +44,11 @@ func newHTTP() *http.Client {
 	}}
 }
 
-// deadlines 给普通请求套上 requestTimeout，读完或关掉响应体才放开；响应体限在 backend.MaxResponseBytes。
+// deadlines applies requestTimeout and the backend.MaxResponseBytes body limit to ordinary requests. The body wrapper cancels the timeout context on Close.
 type deadlines struct{ next http.RoundTripper }
 
 func (d deadlines) RoundTrip(req *http.Request) (*http.Response, error) {
-	// 跳转过来的请求按最初那一个定：普通请求跳到备份或事件流的路径，调用方照样当 JSON 解码，不能放开上限
+	// Classify a redirect by the original path. A caller expecting JSON still does so if the request redirects to a backup or event endpoint, so keep its limits.
 	first := req
 	for first.Response != nil && first.Response.Request != nil {
 		first = first.Response.Request
@@ -67,18 +67,18 @@ func (d deadlines) RoundTrip(req *http.Request) (*http.Response, error) {
 		cancel()
 		return nil, err
 	}
-	// client 包把 JSON 回复整个解码进内存：普通响应限在 backend.MaxResponseBytes，异常或恶意的服务端回几个 GB 也读不进来
+	// The client decodes JSON into memory. Limit ordinary response bodies to backend.MaxResponseBytes.
 	resp.Body = &cancelBody{backend.LimitBody(resp.Body), cancel}
 	return resp, nil
 }
 
-// untimed 是不套 requestTimeout 的请求：事件流一直开着，备份上传下载可能很久。
+// untimed identifies requests exempt from requestTimeout: persistent event streams and potentially long backup operations.
 func untimed(path string) bool {
 	return strings.HasSuffix(path, "/events") || strings.Contains(path, "/backup/")
 }
 
-// streamed 是响应体不解码进内存、不受大小上限管的请求：事件流和导出的备份文件。
-// 备份的校验、导入、预览回的是 JSON，照样限。
+// streamed identifies responses exempt from the body-size limit: event streams and exported backup files.
+// Backup validation, import, and preview still return JSON and retain the limit.
 func streamed(path string) bool {
 	return strings.HasSuffix(path, "/events") || strings.HasSuffix(path, "/backup/export")
 }
@@ -97,19 +97,19 @@ func sameOrigin(a, b *url.URL) bool {
 	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host) && a.User == nil && b.User == nil
 }
 
-// minAPILevel 是本客户端要的 Shiki 接口级别：1 起摘要带最先没读的一话，2 起导入能指定 Suwayomi 账号。
-// 更旧的 Shiki 当作过旧不连，不为它留退路；它的版本号（开发版是 dev）比不出新旧，所以按级别认。
+// minAPILevel is the oldest Shiki API this client supports. Level 1 adds the first unread chapter to summaries; level 2 lets imports specify a Suwayomi account.
+// Use the API level instead of version strings (development builds report dev). Older servers are marked unsupported, with no compatibility fallback.
 const minAPILevel = 2
 
-// Probe 认服务端：答了 /info、名字是 Shiki、带着实例 ID 才算。答了别的报 ErrNotShiki；
-// 连不上原样报错，不用再按别的后端试。
+// Probe recognizes Shiki by its /info name and a nonempty instance ID. An unrecognized response returns ErrNotShiki.
+// Transport, context, and oversized-response failures are returned as-is. HTTP 429 and 5xx errors do not fall back.
 func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	return probe(ctx, remote(base)())
 }
 
-// ProbeLocal 认进程内的 Shiki（h 是内置模式的 handler）。
+// ProbeLocal identifies an embedded Shiki instance through its in-process HTTP handler.
 func ProbeLocal(ctx context.Context, h http.Handler) (backend.ServerInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
@@ -123,11 +123,11 @@ func probe(ctx context.Context, c *client.Client) (backend.ServerInfo, error) {
 	var ce *client.Error
 	switch {
 	case errors.As(err, &ue) || errors.As(err, &ne) || ctx.Err() != nil || errors.Is(err, backend.ErrResponseTooLarge):
-		// 回了超大响应的也照实报，不当成「不是 Shiki」再按 Suwayomi 试一遍
+		// Report oversized responses as-is rather than trying Suwayomi as a fallback.
 		return backend.ServerInfo{}, err
 	case errors.As(err, &ce) && (ce.Status >= 500 || ce.Status == http.StatusTooManyRequests):
-		// 服务端（或它前面的反代）这会儿答不上来，换 Suwayomi 再问只会把原因盖成认证错误。
-		// 401、403 仍往下按 Suwayomi 认：BASIC_AUTH 的 Suwayomi 连 /info 都要鉴权
+		// A server or reverse proxy may be temporarily unable to answer. Retrying as Suwayomi could mask this as an authentication error.
+		// Still allow fallback on 401 or 403: Suwayomi with BASIC_AUTH can require credentials even for /info.
 		return backend.ServerInfo{}, serverError(err)
 	case err != nil || info.Name != Name || info.InstanceID == "":
 		return backend.ServerInfo{}, ErrNotShiki
@@ -149,7 +149,7 @@ func probe(ctx context.Context, c *client.Client) (backend.ServerInfo, error) {
 	return out, nil
 }
 
-// dial 每轮登录开一个新 client：远程的走网络，内置的直接调 handler。
+// dial creates a fresh client for each sign-in epoch, using either the network or an in-process handler.
 type dial func() *client.Client
 
 func remote(base string) dial {
@@ -161,8 +161,8 @@ func inProcess(h http.Handler) dial {
 	return func() *client.Client { return client.NewInProcess(h) }
 }
 
-// Session 是一次到 Shiki 的连接。续期令牌一次一换，每次换了都存进 store；
-// 退出登录后换一个 client，旧 client 晚到的续期结果不再存。
+// Session connects to Shiki and attempts to persist each rotated refresh token.
+// Sign-out replaces the client; a late rotation from the old client is ignored.
 type Session struct {
 	dial   dial
 	auth   backend.AuthKind
@@ -173,22 +173,22 @@ type Session struct {
 	epoch int
 	c     *client.Client
 	user  int64
-	lost  bool // 这一轮登录已经失效、通知过了
-	// saveErr 是这一轮最近一次没存上的续期令牌，登录、恢复时报给界面
+	lost  bool // The current sign-in epoch has already been marked invalid.
+	// saveErr is the pending token-store write failure consumed by Login or Restore.
 	saveErr error
-	admin   bool // 当前账号是管理员，随账号号一起记
-	// names 是上次取到的图源名，图源列表一时取不到时先用它（只整份替换，不就地改）
+	admin   bool // The current account's administrator status, tracked with its user ID.
+	// names keeps the last fetched source names as a fallback when the directory is unavailable. Replace the whole map, never mutate it in place.
 	names map[int64]string
 
 	capability *apiCapability
 }
 
-// onSignedOut 在登录失效（续期令牌被拒）时于后台 goroutine 调用一次，可为 nil。
+// NewSession connects to remote Shiki. A non-nil onSignedOut runs in a background goroutine when an authenticated session first becomes invalid, not on explicit SignOut.
 func NewSession(base string, auth backend.AuthKind, store backend.TokenStore, onSignedOut func()) *Session {
 	return newSession(remote(base), auth, store, onSignedOut)
 }
 
-// NewLocal 连进程内的 Shiki：内置模式不登录，所有请求都是本机用户。
+// NewLocal connects to embedded Shiki. There is no login; all requests run as the local user.
 func NewLocal(h http.Handler) *Session {
 	return newSession(inProcess(h), backend.AuthNone, &backend.MemoryTokens{}, nil)
 }
@@ -207,8 +207,8 @@ func (s *Session) newClient(epoch int) *client.Client {
 
 func (s *Session) Kind() backend.Kind { return backend.Shiki }
 
-// saved 记下新的一轮会话：账号与续期令牌。存不上只能记日志——续期已经换掉了旧令牌，
-// 下次启动要重新登录。
+// saved records the account and refresh token for the current epoch. A failed write is recorded for Login or Restore to report.
+// Rotation has already replaced the old token, so a later restart may require signing in again.
 func (s *Session) saved(epoch int, se api.Session) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -221,14 +221,14 @@ func (s *Session) saved(epoch int, se api.Session) {
 	}
 }
 
-// conn 返回这一轮的 client 与它的轮次。
+// conn returns the current client and its epoch together.
 func (s *Session) conn() (*client.Client, int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.c, s.epoch
 }
 
-// fail 把 client 的错误换成界面认得的：会话被拒说明续期也失败了，这一轮登录作废、通知一次。
+// fail maps unauthorized results to ErrNoToken. Only the first such result for the current AuthLogin epoch clears the stored token and can notify the UI.
 func (s *Session) fail(epoch int, err error) error {
 	if !client.IsCode(err, api.CodeUnauthorized) {
 		return serverError(err)
@@ -259,7 +259,7 @@ var serverErrors = map[string]error{
 	api.CodeNoPublicKey:     backend.ErrNoStoreKey,
 }
 
-// serverError 给服务端回的错误标上领域里的种类，原错误留在链上。
+// serverError classifies a server response error while preserving the original error in the chain.
 func serverError(err error) error {
 	var ce *client.Error
 	if !errors.As(err, &ce) {
@@ -276,7 +276,7 @@ func serverError(err error) error {
 	return &backend.ServerError{Kind: kind, Detail: ce.Message, Err: err}
 }
 
-// call 用这一轮的 client 调 fn，错误经 fail 换过。
+// call runs fn with the current client and maps failures through fail. A successful result from a superseded epoch is discarded with ErrNoToken.
 func call[T any](ctx context.Context, s *Session, fn func(*client.Client) (T, error)) (T, error) {
 	c, epoch := s.conn()
 	return callOn(s, c, epoch, fn)
@@ -295,7 +295,7 @@ func callOn[T any](s *Session, c *client.Client, epoch int, fn func(*client.Clie
 	return v, nil
 }
 
-// do 是不带结果的 call。
+// do is call for operations that return only an error.
 func do(ctx context.Context, s *Session, fn func(*client.Client) error) error {
 	_, err := call(ctx, s, func(c *client.Client) (struct{}, error) { return struct{}{}, fn(c) })
 	return err
@@ -307,7 +307,7 @@ func (s *Session) current() int {
 	return s.epoch
 }
 
-// Login 不保存密码。
+// Login does not retain the password.
 func (s *Session) Login(ctx context.Context, username, password string) error {
 	c, epoch := s.conn()
 	_, err := c.Login(ctx, username, password)
@@ -333,7 +333,7 @@ func (s *Session) takeSaveErr(epoch int) error {
 	return err
 }
 
-// Restore 用存着的续期令牌接上会话，没有或被拒时返回 ErrNoToken。
+// Restore reads the current user without a token in no-auth mode. Otherwise it uses the stored refresh token and returns ErrNoToken if the token cannot be loaded or is rejected.
 func (s *Session) Restore(ctx context.Context) error {
 	if s.auth == backend.AuthNone {
 		_, err := s.Me(ctx)
@@ -351,7 +351,7 @@ func (s *Session) Restore(ctx context.Context) error {
 	return s.takeSaveErr(epoch)
 }
 
-// Me 查当前账号，顺带记下账号号。
+// Me fetches the current account and caches its user ID and administrator status.
 func (s *Session) Me(ctx context.Context) (api.User, error) {
 	u, err := call(ctx, s, func(c *client.Client) (api.User, error) { return c.Me(ctx) })
 	if err == nil {
@@ -364,14 +364,14 @@ func (s *Session) Me(ctx context.Context) (api.User, error) {
 
 const roleAdmin = "admin"
 
-// Admin 是会话恢复或登录时查到的角色。
+// Admin returns the administrator status last recorded for this session.
 func (s *Session) Admin() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.admin
 }
 
-// SignOut 作废服务端上的这一轮会话（尽力而为，在后台发），删掉本机令牌；删不掉时报错。
+// SignOut clears the local token and returns any clearing error. Revoking the old server session runs in the background on a best-effort basis.
 func (s *Session) SignOut() error {
 	s.mu.Lock()
 	old := s.c
