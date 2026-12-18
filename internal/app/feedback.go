@@ -99,15 +99,12 @@ func animateCapsule(box ui.Element, radius float32, stacked bool) {
 		box.Style(s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)), ui.Animate(tr))
 		return
 	}
-	tr.Position, tr.Pose, tr.ClipInset = stacked, true, !stacked
+	tr.Position, tr.Pose = stacked, true
 	tr.Animation.Duration, tr.Animation.Ease = 480*time.Millisecond, kitEaseOut
 	tr.ExitDuration = 320 * time.Millisecond
 	pill := s.ClipInset(s.Inset{Left: 50, Right: 50, Percent: true, Radius: radius})
 	enter := s.Of(s.Opacity(0), s.Scale(0.8), s.TranslatePercent(0, fromY))
-	if !stacked {
-		box.Style(s.ClipInset(s.Inset{Percent: true, Radius: radius}))
-		enter = s.Of(enter, pill)
-	}
+
 	box.Style(
 		s.Enter(enter),
 		s.Exit(s.Opacity(0), s.Scale(0.8), pill),
@@ -121,7 +118,7 @@ const (
 )
 
 // 提示始终按最终内容排版。先只露出居中的图标，再让图标沿着左边缘滑开，文字和按钮跟着显现。
-func toastReveal(box ui.Element) (icon, content s.Attr) {
+func capsuleReveal(box ui.Element, height, iconLeft float32) (icon, content s.Attr) {
 	if kitPrefs().ReduceMotion {
 		return s.Of(), s.Of()
 	}
@@ -131,12 +128,12 @@ func toastReveal(box ui.Element) (icon, content s.Attr) {
 	box.Style(s.ClipInset(func() s.Inset {
 		b := size.Get()
 		closed := 1 - open.Get()
-		x := 50 * max(0, 1-barH/max(b.Width, 1)) * closed
-		y := 50 * max(0, 1-barH/max(b.Height, 1)) * closed
-		return s.Inset{Percent: true, Left: x, Right: x, Top: y, Bottom: y, Radius: barH / 2}
+		x := 50 * max(0, 1-height/max(b.Width, 1)) * closed
+		y := 50 * max(0, 1-height/max(b.Height, 1)) * closed
+		return s.Inset{Percent: true, Left: x, Right: x, Top: y, Bottom: y, Radius: height / 2}
 	}))
 	shift := s.X(func() float32 {
-		return (size.Get().Width/2 - toastLeft - toastIconSize/2) * (1 - open.Get())
+		return (size.Get().Width/2 - iconLeft - toastIconSize/2) * (1 - open.Get())
 	})
 	return shift, s.Of(shift, s.Opacity(func() float32 { return clamp01((open.Get() - 0.2) / 0.7) }))
 }
@@ -206,7 +203,7 @@ func (a *app) toastView() {
 		)
 		panelGlass(box)
 		animateCapsule(box, barH/2, true)
-		iconStyle, contentStyle := toastReveal(box)
+		iconStyle, contentStyle := capsuleReveal(box, barH, toastLeft)
 		failed := p.Type == toastError
 		box.Children(func() {
 			icon, ink := iconUpdates, s.Color{}
