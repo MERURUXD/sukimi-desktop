@@ -16,23 +16,23 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// 整源迁移：书名对得上且只有一个的自动选上，有几个同名的由用户选；迁的时候已读按话号对得上的
-// 移出旧条目，有已读对不上的那一部保留旧条目。
+// A unique title match is selected automatically; multiple matches require the user to choose.
+// Keep the old library entry if a read chapter has no matching number at the destination.
 func TestBatchMigrationMatchesAndMoves(t *testing.T) {
 	h := isolatedLibraryHarness(t)
-	// 书库里 1、3 两部都在图源 2
+	// Both library titles (IDs 1 and 3) come from source 2.
 	three := apitest.FakeManga(3)
 	three.Source = 2
 	h.fake.SetManga(3, three)
 	h.a.loadLibrary()
 	h.until("library reload", func() bool { m := h.a.mangaByID(3); return !h.a.busy && m != nil && m.source == "2" })
-	// 目标图源 3：「虚构作品 1」只有一个同名，「虚构作品 3」有两个
+	// Destination source 3 has one match for 「虚构作品 1」 and two for 「虚构作品 3」.
 	for id, title := range map[int]string{801: "虚构作品 1", 802: "虚构作品 3", 803: "虚构作品 3"} {
 		m := apitest.FakeManga(id)
 		m.Title, m.Source, m.InLibraryAt = title, 3, 0
 		h.fake.SetManga(id, m)
 	}
-	// 1 读过的第 1 话在 801 上有；3 读过的第 99 话在 803 上没有
+	// Chapter 1 read in title 1 exists on 801; chapter 99 read in title 3 is absent from 803.
 	for _, id := range []int{1, 801, 3, 803} {
 		for k := 1; k <= 2; k++ {
 			migrationChapter(h, apitest.ChapterID(id, k), float64(k), false, false)
@@ -70,7 +70,7 @@ func TestBatchMigrationMatchesAndMoves(t *testing.T) {
 	if b.chosen() != 1 {
 		t.Fatalf("Selected %d titles", b.chosen())
 	}
-	// 待选的排在前面，选好后回到其余里
+	// Titles that still need a choice appear first, then return to the other group when selected.
 	if pick, rest := b.grouped(); !slices.Equal(pick, []*batchItem{other}) || !slices.Equal(rest, []*batchItem{one}) {
 		t.Fatalf("Pending selection groups: %v / %v", pick, rest)
 	}
@@ -98,7 +98,7 @@ func TestBatchMigrationMatchesAndMoves(t *testing.T) {
 	}
 }
 
-// 一部迁失败不挡下一部；失败的留在面板上，可以再迁。
+// A failure does not stop the next title; the failed title remains available for retry.
 func TestBatchMigrationContinuesAfterFailure(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	three := apitest.FakeManga(3)
@@ -106,7 +106,7 @@ func TestBatchMigrationContinuesAfterFailure(t *testing.T) {
 	h.fake.SetManga(3, three)
 	h.a.loadLibrary()
 	h.until("library reload", func() bool { m := h.a.mangaByID(3); return !h.a.busy && m != nil && m.source == "2" })
-	// 801 实际是本地漫画：迁过去会被拒绝
+	// Title 801 is local-only, so it is rejected as a migration destination.
 	for id, src := range map[int]int{801: 0, 802: 3} {
 		m := apitest.FakeManga(id)
 		m.Title, m.Source, m.InLibraryAt = map[int]string{801: "虚构作品 1", 802: "虚构作品 3"}[id], src, 0
@@ -134,8 +134,8 @@ func TestBatchMigrationContinuesAfterFailure(t *testing.T) {
 	}
 }
 
-// readyBatch 让书库里图源 2 有「虚构作品 1」「虚构作品 3」两部，目标图源 3 上各有唯一同名的 801、803，
-// 话号都对得上；返回搜完、两部都选好了的整源迁移。
+// readyBatch sets up 「虚构作品 1」 and 「虚构作品 3」 in source 2, with unique matches 801 and 803 in source 3.
+// Every chapter number matches. The function returns the batch after search has selected both destinations.
 func readyBatch(t *testing.T, h *harness) *batchMigration {
 	t.Helper()
 	three := apitest.FakeManga(3)
@@ -229,7 +229,7 @@ func TestBatchMigrationLinkedMangaNotice(t *testing.T) {
 	}
 }
 
-// 排着队的也锁住；迁移中关掉面板，迁完结果还在，从设置里能再打开。
+// Queued titles are locked too. A dismissed batch keeps the results and can be reopened from Settings.
 func TestBatchMigrationHoldsQueuedAndReopens(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.a.screen = screenMain
@@ -251,7 +251,7 @@ func TestBatchMigrationHoldsQueuedAndReopens(t *testing.T) {
 	}
 }
 
-// 开始退出时整批迁完当前这部就停。
+// Quitting stops the batch between titles.
 func TestBatchMigrationStopsOnQuit(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	b := readyBatch(t, h)
@@ -263,7 +263,7 @@ func TestBatchMigrationStopsOnQuit(t *testing.T) {
 	}
 }
 
-// 旧条目移出后清理标记失败：再迁只做清理，不重发迁移。
+// If mark cleanup fails after removal, retry cleanup without repeating the migration writes.
 func TestBatchMigrationRetriesCleanupOnly(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.fake.SetGlobalMeta("sukimi.later.1.1", "1000")
@@ -290,7 +290,7 @@ func TestBatchMigrationRetriesCleanupOnly(t *testing.T) {
 	if it.state != batchFailed || !it.mig.sourceRemoved || h.a.mangaByID(1) != nil {
 		t.Fatalf("After cleanup failed: %d removed=%v", it.state, it.mig.sourceRemoved)
 	}
-	// 没收尾的这一部目标定死：换不了目标，换目标图源重搜也不动它
+	// Unfinished cleanup pins this destination; neither picking nor re-searching may change it.
 	pinned := it.to
 	h.a.pickBatchTarget(it, nil)
 	h.a.matchBatch("3")
@@ -300,7 +300,7 @@ func TestBatchMigrationRetriesCleanupOnly(t *testing.T) {
 	}
 	b.items[1].to, b.items[1].state = nil, batchSkipped
 	before := migrationWrites(h)
-	// 只做清理的重试读标记就失败了：不该丢掉还要删的键
+	// A reread failure during cleanup must preserve the keys that still need deleting.
 	mu.Lock()
 	failRead = true
 	mu.Unlock()
@@ -322,7 +322,7 @@ func TestBatchMigrationRetriesCleanupOnly(t *testing.T) {
 	}
 }
 
-// 搜索结果还有下一页时唯一同名的不自动选：后面几页可能还有同名的。
+// Do not auto-select a unique title match if another results page might contain more matches.
 func TestBatchMigrationLeavesPagedMatchToUser(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	trackingResponses(t, h, func(op string, body []byte) []byte {
@@ -345,7 +345,7 @@ func TestBatchMigrationLeavesPagedMatchToUser(t *testing.T) {
 	}
 }
 
-// 移出旧条目的回包丢了、随后的重读也失败：再迁先读一次，确认已移出后只做清理，不重发迁移。
+// After a lost removal response and failed reread, retry reconciles removal first and performs only cleanup if removal is confirmed.
 func TestBatchMigrationReconcilesUnconfirmedRemoval(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	const oldKey = "sukimi.later.1.1"
@@ -383,7 +383,7 @@ func TestBatchMigrationReconcilesUnconfirmedRemoval(t *testing.T) {
 		t.Fatalf("After retrying migration: %d %+v (%v)", it.state, it.mig.migrationRecovery, it.err)
 	}
 	after := migrationWrites(h)
-	// 各种写入的次数：只有最后一项（删标记）多了一次
+	// Only the final write count, for deleting marks, should increase.
 	last := len(before) - 1
 	if !slices.Equal(after[:last], before[:last]) || after[last] != before[last]+1 {
 		t.Fatalf("Retrying migration should only clear marks on the old entry: %v -> %v", before, after)
@@ -393,7 +393,7 @@ func TestBatchMigrationReconcilesUnconfirmedRemoval(t *testing.T) {
 	}
 }
 
-// 迁移写完了但结果没读全：这一部算没读全、可以再迁；再迁只重读，不重发迁移。
+// Completed writes with an incomplete result can be retried as a reread, without replaying the writes.
 func TestBatchMigrationRereadsUnconfirmedResult(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.fake.SetGlobalMeta("sukimi.later.1.1", "1000")
@@ -432,7 +432,7 @@ func TestBatchMigrationRereadsUnconfirmedResult(t *testing.T) {
 	}
 }
 
-// 迁好一部就重读作品标记：整批还在迁后面的时，这一部的新条目已经按搬过去的 NSFW 标记判断。
+// Reread the first title's migrated marks before the batch ends, so its new entry already reflects its copied NSFW mark while the next title is still migrating.
 func TestBatchMigrationMarksEachTargetBeforeTheNext(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.fake.SetGlobalMeta("sukimi.nsfw.1.m.1", "1")
@@ -442,7 +442,7 @@ func TestBatchMigrationMarksEachTargetBeforeTheNext(t *testing.T) {
 	release := make(chan struct{})
 	trackingResponses(t, h, func(op string, body []byte) []byte {
 		if op == "AddLibraryManga" && adds.Add(1) == 2 {
-			<-release // 卡住第二部
+			<-release // Hold the second title's add request.
 		}
 		return body
 	})
@@ -466,7 +466,7 @@ func TestBatchMigrationMarksEachTargetBeforeTheNext(t *testing.T) {
 	h.until("migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 }
 
-// 迁失败了、随后重读也失败：再迁要整部重做失败的那一步并移出旧条目，不能读全了就算迁好。
+// If a write and the result reread both fail, retry the failed write and remove the old entry. A successful reread alone cannot complete the migration.
 func TestBatchMigrationRedoesFailedMigrationAfterRereadFailure(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	var failed, offline atomic.Bool
@@ -501,7 +501,7 @@ func TestBatchMigrationRedoesFailedMigrationAfterRereadFailure(t *testing.T) {
 	}
 }
 
-// 两部选了同一个目标：不开始，提示改选。
+// Two titles sharing one destination must not start; ask the user to choose again.
 func TestBatchMigrationRefusesSharedTarget(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	b := readyBatch(t, h)
@@ -516,7 +516,7 @@ func TestBatchMigrationRefusesSharedTarget(t *testing.T) {
 	}
 }
 
-// throttledConn 让前 limit 次搜索回图源限流。
+// throttledConn returns a source throttle response on the first limit search calls.
 type throttledConn struct {
 	backend.Conn
 	calls atomic.Int32
@@ -531,7 +531,7 @@ func (c *throttledConn) Browse(ctx context.Context, q backend.BrowseQuery) (back
 	return c.Conn.Browse(ctx, q)
 }
 
-// throttledBatch 让图源 2 的两部在目标图源 3 上各有唯一同名，搜索前 limit 次被限流，开始搜索。
+// throttledBatch starts search for two titles from source 2 with unique matches in source 3, throttling the first limit search calls.
 func throttledBatch(t *testing.T, h *harness, limit int32) (*batchMigration, *throttledConn) {
 	t.Helper()
 	three := apitest.FakeManga(3)
@@ -553,7 +553,7 @@ func throttledBatch(t *testing.T, h *harness, limit int32) (*batchMigration, *th
 	return b, conn
 }
 
-// 被限流的那部等一阵自动重搜，整批跟着等；搜索中关掉面板在后台搜完，搜完提示。
+// A throttled title retries after a delay and the batch waits. Dismissing the panel leaves search running and a completion notice appears when it finishes.
 func TestBatchMigrationWaitsOutThrottle(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	defer func(w time.Duration) { batchThrottleWait = w }(batchThrottleWait)
@@ -580,7 +580,7 @@ func TestBatchMigrationWaitsOutThrottle(t *testing.T) {
 	}
 }
 
-// 限流等待中可停止搜索，没搜完的留作失败，可逐部重试。
+// Search can be stopped during the rate-limit wait; unfinished titles stay failed and can be retried individually.
 func TestBatchMigrationStopsThrottledSearch(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	b, conn := throttledBatch(t, h, 1)
@@ -624,7 +624,7 @@ func TestCarryNSFWSourceRespectsOverrides(t *testing.T) {
 	}
 }
 
-// 旧图源整个标了 NSFW：迁完新图源也标上，迁过去的作品照样按图源模糊；旧图源的标记留着。
+// Copy the old source's explicit NSFW override so migrated titles are still blurred. Leave the old override intact.
 func TestBatchMigrationCarriesSourceNSFW(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.2", "1")
@@ -645,8 +645,8 @@ func TestBatchMigrationCarriesSourceNSFW(t *testing.T) {
 	}
 }
 
-// 没收尾的一部目标定死：整批改选了别的图源后重试，NSFW 只标到它实际迁去的图源。
-// 收尾失败时新作品已入库，那次就标上。
+// An unfinished title keeps its destination; after changing the batch's selection, carry NSFW only to the source that received it.
+// If cleanup fails after the destination enters the library, carry NSFW in that attempt.
 func TestBatchMigrationCarriesNSFWToPinnedTarget(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.2", "1")
@@ -673,7 +673,7 @@ func TestBatchMigrationCarriesNSFWToPinnedTarget(t *testing.T) {
 	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.3"); v != "1" {
 		t.Fatalf("The new title is in the library, so the target source should be marked: %q", v)
 	}
-	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.3", "") // 恢复默认，看重试会不会补上
+	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.3", "") // Clear the override to check whether retry restores it.
 	h.a.matchBatch("4")
 	h.until("repeat search completion", func() bool { return !b.searching() })
 	b.items[1].to, b.items[1].state = nil, batchSkipped
@@ -690,7 +690,7 @@ func TestBatchMigrationCarriesNSFWToPinnedTarget(t *testing.T) {
 	}
 }
 
-// 入库在服务端做成了、回包丢了：迁移后的重读确认目标在书库，目标图源照样标上。
+// If the add response is lost but rereading confirms the destination is in the library, carry the source's NSFW mark anyway.
 func TestBatchMigrationCarriesNSFWWhenAddResponseLost(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.2", "1")
@@ -728,7 +728,7 @@ func TestBatchMigrationSingleRowRetryLeavesOthersUntouched(t *testing.T) {
 		return body
 	})
 	b := readyBatch(t, h)
-	// 先只试迁第一部让其失败，再保留第二部为待迁，点第一部行内「重试」只重迁第一部。
+	// Let only the first title fail, then make the second eligible and use the first row's retry to confirm it runs alone.
 	b.items[1].state = batchSkipped
 	act(func() { h.a.startBatch() })()
 	h.until("first item failure", func() bool { return b.phase == batchDone && !h.a.migrationActive() })

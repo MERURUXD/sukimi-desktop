@@ -23,10 +23,10 @@ const (
 	libraryAddConfirm
 	libraryAddSaving
 	libraryAddFailed
-	libraryAddLinkFailed // 已加入书库，关联没成
+	libraryAddLinkFailed // The library add succeeded, but linking failed.
 )
 
-// 迁移为独立操作，不会在同名检查后自动触发。
+// Same-title checks never trigger migration; migration is a separate action.
 type libraryAddition struct {
 	target     *manga
 	membership backend.WorkLibraryTarget
@@ -34,14 +34,14 @@ type libraryAddition struct {
 	matches    []*manga
 	err        catalogError
 	sheet      bool
-	// works 说服务端能合并作品：同名面板以「关联到这部作品」为主操作
+	// When works is true, the server supports grouping entries into works, so the same-title dialog offers linking as its primary action.
 	works   bool
-	pick    int  // 要关联到的书库条目
-	linking bool // 正在写的是关联，不只是加入书库
+	pick    int  // The library entry selected for linking.
+	linking bool // The pending write is linking, not just a library add.
 }
 
-// titleKey 是同名比较用的书名：NFKC、转小写，去掉标点、符号和空白，再把繁体字转成简体；
-// 空标题不参与同名比较。除了繁简转换，与网页版一致。
+// titleKey normalizes titles for duplicate matching: NFKC, lowercasing, Traditional-to-Simplified conversion, then removal of punctuation, symbols, and web-style whitespace.
+// Empty keys never match. Other than Traditional-to-Simplified conversion, matching follows the web client.
 func titleKey(title string) string {
 	return titleKeyWith(title, true)
 }
@@ -130,7 +130,7 @@ func (a *app) prepareLibraryAdd(target *manga) {
 				}
 				op.matches = sameTitleMangas(library, target)
 			} else {
-				// 同名检查失败不拦入库，和网页版一样；已知的本机书库仍可提醒同名。
+				// Like the web client, allow adding despite a failed same-title lookup; cached library entries can still flag a possible duplicate.
 				op.matches = sameTitleMangas(a.mangas, target)
 			}
 			op.phase = libraryAddConfirm
@@ -159,7 +159,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 	if op == nil || a.libraryAdd != op || op.phase != libraryAddConfirm && op.phase != libraryAddFailed {
 		return
 	}
-	// 重试先重新取得归属和版本，避免一直提交过期的作品。
+	// Before retrying, read work membership and revision again instead of repeatedly submitting a stale revision.
 	if a.workEditor != nil && op.phase == libraryAddFailed && !op.sheet {
 		a.cancelLibraryAdd()
 		a.prepareLibraryAdd(op.target)
@@ -191,7 +191,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 					op.sheet = false
 				}
 				op.phase, op.err = libraryAddFailed, func(m locales.Messages) string { return m.LibraryAddFailed(strings.TrimSpace(errorDetail(m, err))) }
-				// 详情页这一部的按钮旁边、同名面板里会自己说，不再在页顶重复一遍
+				// The title's detail action and the same-title dialog surface errors inline; do not also raise a page-level error there.
 				if d := a.shownDetail(); !op.sheet && (d == nil || d.m.id != op.target.id) {
 					a.fail(op.err(m))
 				}
@@ -310,7 +310,7 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 			}
 			if err != nil {
 				a.categoryWrite.failed = true
-				// 改分类面板开着时在面板里说
+				// Show the error in the category dialog when it is open.
 				if a.catSheet == nil {
 					a.fail(m.LibraryCategoryChangeFailedDetail(strings.TrimSpace(errorDetail(a.messages(), err))))
 				}
@@ -332,7 +332,7 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 	})
 }
 
-// sameTitleChoices 是同名面板里可以关联的作品：已合并的几个来源只列一行，首选在前。
+// sameTitleChoices lists one candidate per grouped work and uses its primary entry when that entry is among the matches.
 func (a *app) sameTitleChoices(matches []*manga) []*manga {
 	var out []*manga
 	seen := map[int64]int{}
@@ -354,7 +354,7 @@ func (a *app) sameTitleChoices(matches []*manga) []*manga {
 	return out
 }
 
-// sameTitleSources 是这一行所在作品已有几个来源；不在多来源作品里为 0。
+// sameTitleSources counts all sources in the candidate's grouped work, or returns zero for a standalone entry.
 func (a *app) sameTitleSources(m *manga) int {
 	if card := a.shelfWorks[m.id]; card != nil && card.work.multi() {
 		return len(card.work.MangaIDs)
@@ -362,12 +362,12 @@ func (a *app) sameTitleSources(m *manga) int {
 	return 0
 }
 
-// 同名目标已在书库，新来源只需关联。旧服务端保留先收藏再关联的流程。
+// On servers with work-level library support, link the new entry directly with linkWork; older servers add it to the library first.
 func (a *app) linkLibraryAdd(op *libraryAddition) {
 	if op == nil || a.libraryAdd != op || !op.works {
 		return
 	}
-	// 同名的几部来自打开面板时重新取的书库，不一定已在本地书库列表里
+	// The candidates come from the library read when the dialog opened; some may not be in the local library list yet.
 	i := slices.IndexFunc(op.matches, func(m *manga) bool { return m.id == op.pick })
 	works, ok := a.conn.(backend.Works)
 	if i < 0 || !ok {
@@ -429,7 +429,7 @@ func (a *app) linkLibraryAdd(op *libraryAddition) {
 				}
 				op.phase, op.linking = libraryAddLinkFailed, false
 				op.err = func(m locales.Messages) string { return m.LibrarySameTitleLinkFailed(target.title, reason(m)) }
-				// 关联进行中关掉了面板：重新打开，留在这里重试或放弃，不让这次添加卡住后面的添加
+				// If the dialog was dismissed during linking, reopen it for this operation so the user can retry or dismiss the failure and unblock later adds.
 				if a.libraryAdd == op {
 					op.sheet = true
 				}

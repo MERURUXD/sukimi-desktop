@@ -11,13 +11,13 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// markState 维护与网页版共用的服务端全局元数据标记（键格式见 internal/marks）；
-// rev 递增驱动派生缓存重算。
+// markState tracks server metadata marks shared with the web client; internal/marks defines the keys.
+// Increasing rev invalidates derived caches.
 type markState struct {
 	personal personalMarkState
 
-	// 旧服务端没有账号查询时和网页版一样用 0（单用户）；
-	// 别的原因查不到时标记功能禁用：回落成 0 会误写到其他账号的键下
+	// The legacy adapter falls back to account 0 only when the server has no account query; preserve the actual account returned otherwise.
+	// Other lookup errors disable marks rather than falling back to a key that might belong to another account.
 	user    *int
 	noUser  bool
 	asking  bool
@@ -25,11 +25,11 @@ type markState struct {
 
 	values map[string]string
 	loads  map[string]*markLoad
-	cached map[string]bool // 值来自本机快照的功能（marksnap.go），只用来显示
+	cached map[string]bool // Features populated from a local snapshot (marksnap.go) for display only.
 
-	pending map[string]bool // 正在写入或删除的键，防止重复提交
-	// 键 → 本机最近一次写成的序号。读取带着发出时的序号，回来时比它新写过的键以本机为准，
-	// 不然写之前发出的读取会把刚写的盖回去
+	pending map[string]bool // Keys with a write or delete in progress, to prevent duplicate submissions.
+	// wrote records the latest local write sequence for each key. A read keeps the sequence from when it was sent;
+	// keys written after that sequence keep the local value so an older response cannot overwrite them.
 	wrote map[string]int
 	seq   int
 	rev   int
@@ -39,7 +39,7 @@ type markState struct {
 	nsfw     marks.NSFWMarks
 	nsfwRev  int
 	adult    map[string]bool
-	// 键 → 排着队或正在发的标签写入数（tags.go 先改本机再发）。不为 0 时重读不盖它，写完再记 wrote
+	// inflight counts queued or active tag writes per key. Rereads leave the optimistic tag value alone until tags.go records the completed attempt in wrote.
 	inflight map[string]int
 	tags     map[int]marks.TagEdit
 	tagsRev  int
@@ -47,7 +47,7 @@ type markState struct {
 
 type markLoad struct {
 	busy, ok bool
-	again    bool // 并发请求读取时标记，本次完成后再重读
+	again    bool // Another load was requested in flight; reread when this one finishes.
 	err      catalogError
 }
 
@@ -107,7 +107,6 @@ func (a *app) loadMarks(feature string) {
 			l.ok, l.err = true, nil
 			m.rev++
 			a.marksChanged(feature, true)
-			// 内容没变时 marksChanged 不触发 checkAway，这里补上
 			if feature == marks.Favorite {
 				a.checkAway()
 			}
@@ -142,7 +141,7 @@ func (a *app) askMarkUser(then func()) {
 	})
 }
 
-// 服务端回的不完整时同以前一样说标记没读到。
+// marksError reports an incomplete server response as missing marks instead of accepting partial data.
 func marksError(err error) error {
 	if errors.Is(err, backend.ErrIncomplete) {
 		return catalogError(locales.Messages.LibraryErrorMissingMarks)
@@ -150,7 +149,7 @@ func marksError(err error) error {
 	return err
 }
 
-// 包括还在查当前账号的阶段：那时读取尚未真正发出。
+// marksLoading is also true during account lookup, before a mark read has been issued.
 func (a *app) marksLoading(feature string) bool {
 	l := a.marks.loads[feature]
 	return a.marks.asking || l != nil && l.busy
@@ -189,12 +188,12 @@ func (a *app) setMarks(feature string, ids []int, value string, done func(error)
 	a.writeMarks(feature, ids, &value, done)
 }
 
-// 服务端对不存在的键也视为删除成功。
+// Deleting an already absent key is a success.
 func (a *app) deleteMarks(feature string, ids []int, done func(error)) {
 	a.writeMarks(feature, ids, nil, done)
 }
 
-// value 为 nil 表示删除；不抢先改本机状态，写入成功后再更新本地缓存。
+// A nil value deletes the mark. Do not update the local cache optimistically.
 func (a *app) writeMarks(feature string, ids []int, value *string, done func(error)) {
 	m := &a.marks
 	if m.user == nil {
@@ -219,7 +218,7 @@ func (a *app) writeMarks(feature string, ids []int, value *string, done func(err
 	a.writeMarkKeys(feature, keys, value, done)
 }
 
-// 直接按键名批量写删（NSFW 等非标准键格式用）；若所有键均在 pending 中则直接返回且不调用 done。
+// writeMarkKeys applies a bulk write or delete to explicit keys, such as source NSFW overrides. If no key remains after skipping pending entries, return without calling done.
 func (a *app) writeMarkKeys(feature string, all []string, value *string, done func(error)) {
 	m := &a.marks
 	if m.user == nil {
@@ -281,8 +280,8 @@ func (a *app) writeMarkKeys(feature string, all []string, value *string, done fu
 	})
 }
 
-// rereadMarkKeys 只重读给定键（不整段重读）：写入部分失败时用它纠正失败的那一批，
-// 已经落地的键不会因为重读被服务端的旧值盖回去。读成功就按它在本地覆盖。
+// rereadMarkKeys reconciles only the keys from an unconfirmed part of a write, rather than reloading the entire prefix.
+// Apply the remote result on success, except for keys superseded by a newer or outstanding local write.
 func (a *app) rereadMarkKeys(feature string, keys []string) {
 	m := &a.marks
 	if m.user == nil || len(keys) == 0 {
@@ -304,7 +303,7 @@ func (a *app) rereadMarkKeys(feature string, keys []string) {
 			}
 			changed := false
 			for _, key := range keys {
-				// 读发出之后又写过、或还有在途写入的键不下结论
+				// Skip keys written after this read was sent or still involved in a queued or active tag write.
 				if m.wrote[key] > sent || m.inflight[key] > 0 {
 					continue
 				}
@@ -329,7 +328,7 @@ func (a *app) rereadMarkKeys(feature string, keys []string) {
 	})
 }
 
-// fetched 表示来自远端重读而非本地写入。
+// fetched distinguishes a server reread from a local write.
 func (a *app) marksChanged(feature string, fetched bool) {
 	a.persistMarks()
 	switch feature {
