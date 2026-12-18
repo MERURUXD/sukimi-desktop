@@ -8,50 +8,50 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 书库筛选和图源筛选共用的紧凑面板：选项固定的条件直接铺在一级，选项多、随数据变的条件
-// 只占一行、写着当前值，点进去在同一块面板里换成二级菜单，返回时反向退回。
-// 两层交接时离开的一层走 Exit（不占位、不接输入，点不到正在离开的行），进来的一层走 Enter，
-// 内容区的高度跟着过渡；中途再点，各自从当前位置接着走。
+// The library and source filters share this compact panel. Short, fixed options are shown at the root;
+// large or changing sets use a summary row that opens a child menu in place. Returning reverses the transition.
+// The exiting layer leaves layout and stops accepting input; the new layer enters separately.
+// The content height animates too. An interruption starts the next motion from the current positions.
 
 const (
 	filterPanelW      float32 = 300
 	filterBodyMaxH    float32 = 380
-	filterBodyMaxHLow float32 = 320 // 窄或矮的窗口
-	filterNarrowW     float32 = 560 // 窗口窄于此按窄窗口算
-	filterPanelTop    float32 = 160 // 面板上方的顶栏与下方底栏、留白合计，内容区不高过窗口减去它
-	filterCapH        float32 = 28  // 小标题与说明行
+	filterBodyMaxHLow float32 = 320 // Height cap for a narrow window before applying the available-height limit.
+	filterNarrowW     float32 = 560 // Width below which the panel uses the lower height cap.
+	filterPanelTop    float32 = 160 // Vertical space reserved for the window bars and panel margins.
+	filterCapH        float32 = 28  // Height of captions and hint lines.
 	filterGapH        float32 = 8
-	filterHeadH       float32 = 44 // 二级的返回标题行
+	filterHeadH       float32 = 44 // Height of a child level's back and title row.
 
-	filterDrillIn  float32 = 40 // 进来的一层从这么远滑入（进入时在右，退回时在左取 filterDrillOut）
+	filterDrillIn  float32 = 40 // Incoming offset from the right when drilling in; on return, use -filterDrillOut instead.
 	filterDrillOut float32 = 28
 )
 
 var (
 	filterDrillMotion = ui.Animation{Duration: kitSpringFluid.Duration, Ease: kitEaseOut}
-	// 离开的一层淡得比滑得快：滑到一半已看不见，不和进来的一层叠成两层字。
+	// Fade the outgoing layer faster than it slides, so the two levels' text does not overlap visibly.
 	filterDrillExit   = 110 * time.Millisecond
 	filterDrillReduce = ui.Animation{Duration: 90 * time.Millisecond, Ease: ui.Linear, NonMotion: true}
-	// 单选点完停一下让勾出来再自动回一级。
+	// Briefly show the new check mark before returning from a single-choice level.
 	filterAutoBack = 170 * time.Millisecond
 )
 
-// filterLevel 是点进去的一层。
+// filterLevel is a child level opened from a summary row.
 type filterLevel struct {
-	key   string // 进入它的那一行，退回后焦点回到这一行
+	key   string // The row that opens this level and receives focus again on return.
 	title string
-	dirty func() bool // 这一组有改动时标题行右边给「清除」；nil 表示不给
+	dirty func() bool // Show Clear when this group is dirty; nil omits the action.
 	clear func()
 	body  func()
 }
 
-// filterDrill 记着面板当前点进了哪几层。每次打开面板新建一个，从一级开始。
+// filterDrill tracks the active level stack. Each panel opening starts at the root.
 type filterDrill struct {
 	stack   []filterLevel
-	dir     float32 // 1 进入，-1 退回：决定离开的一层往哪边走、进来的一层从哪边来
+	dir     float32 // +1 drills in and -1 returns; the direction determines entry and exit offsets.
 	depth   *ui.Signal[int]
-	refocus string // 退回后要接回焦点的行
-	cancel  func() // 等着的自动退回
+	refocus string // Row that should regain focus after returning.
+	cancel  func() // Cancels any scheduled automatic return.
 }
 
 func newFilterDrill() *filterDrill {
@@ -82,7 +82,7 @@ func (d *filterDrill) pop() {
 	d.depth.Set(len(d.stack))
 }
 
-// reset 不带动画地回到一级。
+// reset cancels auto-return and drops the entire level stack rather than popping one level.
 func (d *filterDrill) reset() {
 	d.stopAutoBack()
 	if len(d.stack) == 0 {
@@ -92,7 +92,7 @@ func (d *filterDrill) reset() {
 	d.depth.Set(0)
 }
 
-// popSoon 在单选点完后稍停再退回；这期间又点了别处（进出了别的层）就作罢。
+// popSoon briefly shows a new selection before returning. Pushing or popping another level cancels the scheduled return.
 func (d *filterDrill) popSoon() {
 	d.stopAutoBack()
 	n := len(d.stack)
@@ -104,7 +104,7 @@ func (d *filterDrill) popSoon() {
 	}))
 }
 
-// filterBodyMaxHeight 是内容区的最高高度，超出的在各层里滚动，标题行和底栏不动。
+// filterBodyMaxHeight limits the content area. Each level scrolls independently; the header and footer stay put.
 func filterBodyMaxHeight(win ui.Size) float32 {
 	top := filterBodyMaxH
 	if win.Width > 0 && win.Width < filterNarrowW {
@@ -116,7 +116,7 @@ func filterBodyMaxHeight(win ui.Size) float32 {
 	return top
 }
 
-// filterPanelWidth 在窄窗口里收到窗口宽减去两边留白。
+// filterPanelWidth shrinks with the window while allowing side margins and enforcing a minimum width.
 func filterPanelWidth(win ui.Size) float32 {
 	if win.Width > 0 {
 		return min(filterPanelW, max(win.Width-24, 200))
@@ -124,13 +124,13 @@ func filterPanelWidth(win ui.Size) float32 {
 	return filterPanelW
 }
 
-// filterPanelBox 给 popMorph 的面板定宽，随窗口缩放跟着变。
+// filterPanelBox sets a responsive width on the popMorph panel.
 func filterPanelBox(p ui.Element, label string) {
 	win := ui.Current().Size()
 	p.Label(label).Style(style.Width(func() float32 { return filterPanelWidth(win.Get()) }))
 }
 
-// view 画内容区：当前一层，连同正在离开的一层。root 是一级的内容。
+// view draws the current level and any exiting layer; root supplies the top-level content.
 func (d *filterDrill) view(root func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -145,7 +145,7 @@ func (d *filterDrill) view(root func()) {
 		style.MaxHeight(func() float32 { return filterBodyMaxHeight(win.Get()) }),
 		ui.Animate(&ui.Transition{Animation: filterDrillMotion, Height: true}),
 	)
-	// 离开时才知道往哪边走：进入时一级往左让，退回时二级往右退。
+	// Choose the exit direction at departure: the current layer moves left on drill-in and right on return.
 	box.ChildExit(style.Dynamic(func() style.Attr {
 		if reduce {
 			return style.Opacity(0)
@@ -180,8 +180,8 @@ func (d *filterDrill) view(root func()) {
 				if n > 1 {
 					parent = d.stack[n-2].title
 				}
-				// 浮层快捷键排在面板自己的 Esc 后面登记，先拿到键：在二级按 Esc 或 ← 退一层，在一级按 Esc 关面板。
-				// 输入框拿着焦点时先收到 ←，照常移光标。
+				// Register child shortcuts after the panel's Escape binding so Escape or Left returns one level. At the root, Escape closes the panel.
+				// A focused text input can handle Left first to move its caret.
 				layer.OverlayShortcut(0, ui.KeyEscape, act(d.pop))
 				layer.OverlayShortcut(0, ui.KeyLeft, act(d.pop))
 				filterLevelHead(m, lv, parent, act(d.pop))
@@ -197,7 +197,7 @@ func filterScroll(body func()) {
 	})
 }
 
-// filterLevelHead 是二级顶上的一行：返回、标题，这一组改过时右边给「清除」，只清这一组。
+// filterLevelHead draws the child level's back button, title, and a Clear action that resets only this group when it has changes.
 func filterLevelHead(m locales.Messages, lv filterLevel, parent string, back func()) {
 	ui.Row().Style(style.Height(filterHeadH), style.NoShrink(true), style.Padding(8, 10, 0, 8), style.Gap(2), style.Align(style.Center)).Children(func() {
 		label := m.FilterBackTo(parent)
@@ -214,7 +214,7 @@ func filterLevelHead(m locales.Messages, lv filterLevel, parent string, back fun
 	})
 }
 
-// filterCaption 是一级里一组控件上的小标题，也用作说明行。
+// filterCaption labels a group of controls at the root and doubles as a hint.
 func filterCaption(text string) ui.Element {
 	return glassText(text).Style(style.Height(filterCapH), style.Padding(0, menuRowX), style.FontSize(fontSmall),
 		style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.SingleLine(true), style.Align(style.Center))
@@ -222,12 +222,12 @@ func filterCaption(text string) ui.Element {
 
 func filterGap() { ui.Box().Style(style.Height(filterGapH), style.NoShrink(true)) }
 
-// filterInset 包住分段控件、输入框和胶囊组，和行的文字左边对齐。
+// filterInset aligns segmented controls, inputs, and chip groups with row text.
 func filterInset(body func()) {
 	ui.Column().Style(style.Padding(4, 4, filterGapH-4), style.Gap(6)).Children(body)
 }
 
-// filterRowBase 是菜单项同款的 36 高行，悬停淡底。
+// filterRowBase shares the menu row height and uses a subtle background on hover.
 func filterRowBase(key any, label func() string) (ui.Element, *ui.Signal[bool]) {
 	hov := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(label).Style(
@@ -244,8 +244,8 @@ func filterRowBase(key any, label func() string) (ui.Element, *ui.Signal[bool]) 
 	return b, hov
 }
 
-// filterNavRow 是点进二级的一行：左边名字，右边当前值，最右小箭头。改过的值墨色加粗，没改的灰色。
-// value 返回要显示的值和它是否改过。Enter 或 → 打开。
+// navRow shows the filter name, current value, and chevron. A modified value is bold; the default value is muted.
+// The value binding returns text and whether it differs from the default. Enter or Right opens the child level.
 func (d *filterDrill) navRow(key, name string, read func() (string, bool), lv func() filterLevel) {
 	m := locales.In(ui.Current().Locale())
 	value := func() (string, bool) { epoch.Get(); return read() }
@@ -291,7 +291,7 @@ func (d *filterDrill) navRow(key, name string, read func() (string, bool), lv fu
 	})
 }
 
-// filterRadioRow 是单选的一行：选中的加粗带勾。
+// filterRadioRow marks a selected option with bold text and a check.
 func filterRadioRow(key any, label string, on func() bool, pick func()) ui.Element {
 	b, _ := filterRowBase(key, func() string { return label })
 	b.Checked(on).OnClick(act(pick))
@@ -310,7 +310,7 @@ func filterRadioRow(key any, label string, on func() bool, pick func()) ui.Eleme
 	return b
 }
 
-// filterTriRow 是多选或三态的一行：左边勾选框，选中墨色实底带勾，排除警示色带减号；右边弱化的数量。
+// filterTriRow supports both selection and exclusion: the box shows a check when selected or a warning-colored minus when excluded, with an optional muted count.
 func filterTriRow(key any, label, count string, state func() chipState, spoken func() string, cycle func()) ui.Element {
 	t := ui.Untrack(ui.Current().Theme)
 	tk := kitTokens()
@@ -363,12 +363,12 @@ func filterTriRow(key any, label, count string, state func() chipState, spoken f
 	return b
 }
 
-// filterHint 是二级底下的弱化说明。
+// filterHint is the muted, wrapping explanatory text.
 func filterHint(text string) {
 	filterCaption(text).Style(style.Wrap(true), style.SingleLine(false), style.Height(style.Auto), style.MinHeight(filterCapH))
 }
 
-// filterSearch 是二级顶上的查找框；选项超过 tagFold 个才给。
+// filterSearch draws a child-level search input; callers decide whether the option list is long enough to show it.
 func filterSearch(query *string, label string) {
 	ui.Column().Style(style.Padding(4, 4, 4)).Children(func() {
 		kitTextInput(query, kitInputOpts{Search: true, Size: sizeSM, Label: label, Placeholder: label})

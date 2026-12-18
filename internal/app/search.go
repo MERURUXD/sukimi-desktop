@@ -15,8 +15,8 @@ import (
 
 const sectionSearch = "search"
 
-// 限制并发搜索的图源数，避免服务端同时抓取过多外部站点。每个图源同一时刻只搜一次；
-// 整源迁移全打同一个图源，所以串行。
+// Limit concurrency per search round so the server does not fetch too many sites at once. Start with one search per source;
+// whole-source migration sends requests to one destination, so it runs those searches serially.
 const searchParallel = 3
 
 var searchWaitFor = 10 * time.Second
@@ -44,7 +44,7 @@ type search struct {
 	back    string
 	gen     int
 	pending bool
-	// 这一轮的取消与并发名额：新一轮搜索取消上一轮（排着队的不再发），重试也占同一份名额
+	// A new round cancels the previous context so queued requests do not start. Retries share the current round's slots.
 	ctx    context.Context
 	cancel context.CancelFunc
 	slots  chan struct{}
@@ -53,10 +53,10 @@ type search struct {
 	lang   langFilter
 	list   legacyListState
 	bar    pageBar
-	lib    stripState // 书库那一行的横滚位置
+	lib    stripState // Horizontal scroll position of the library hits row.
 }
 
-// 书库命中一行最多放这么多；再多缩小关键词。
+// Cap library results in a single row; refine the query to see more specific matches.
 const searchLibraryMax = 40
 
 func (a *app) startSearch() {
@@ -85,12 +85,12 @@ func (a *app) startSearch() {
 	s.slots = make(chan struct{}, searchParallel)
 	s.list.ScrollTo(0, style.Start)
 	if b := a.openBrowse(); !b.srcState.loaded {
-		a.loadSources() // 上次载入失败时重新提交即重试
+		a.loadSources() // Resubmitting retries a previously failed source-directory load.
 	}
 	a.searchSources(s)
 }
 
-// sourcesFailed 表示本次搜索在等图源列表，而图源列表载入失败了。
+// sourcesFailed reports when a search is waiting for a source directory whose load failed.
 func (a *app) sourcesFailed(s *search) bool {
 	b := a.browse
 	return s.pending && b != nil && b.srcState.err != nil && !b.srcState.loading
@@ -119,7 +119,7 @@ func (a *app) searchSources(s *search) {
 	}
 }
 
-// searchOne 占这一轮的一个名额搜一个图源；轮次被取消时排队的直接放弃。
+// searchOne takes a slot in this round and abandons queued work on cancellation. Apply results only to their own search round and active app session.
 func (a *app) searchOne(s *search, h *searchHit) {
 	gen, q, src, slots, round := s.gen, s.q, h.src, s.slots, s.ctx
 	sess := a.conn
@@ -130,7 +130,7 @@ func (a *app) searchOne(s *search, h *searchHit) {
 			return nil
 		}
 		defer func() { <-slots }()
-		// 新一轮取消旧一轮时，让出的空位和 round 结束同时就绪，select 随机选，可能先拿到空位
+		// Cancellation and a freed slot can become ready together. Recheck the context after acquiring a slot.
 		if round.Err() != nil {
 			return nil
 		}
@@ -171,7 +171,7 @@ func ctxTimedOut(err error) bool {
 	return errors.Is(err, context.DeadlineExceeded)
 }
 
-// retrySearch 让这一源重新排到等待中：重试按钮在页尾，骨架和结果就出在它上面。
+// retrySearch moves a failed source back to the waiting list. Its placeholder and results appear above the footer's failure rows.
 func (a *app) retrySearch(s *search, h *searchHit) {
 	h.state, h.err, h.items, h.stripState = searchWait, nil, nil, stripState{}
 	s.order = slices.DeleteFunc(s.order, func(o *searchHit) bool { return o == h })
@@ -230,13 +230,13 @@ func (a *app) libraryHits(q string, n int) []*manga {
 	return out
 }
 
-// searchListRow 只放认行的东西：行值一变 MyGo 就整行重建，组里的内容由各自的绑定跟着变。
+// searchListRow holds stable row identity and placement data. MyGo remounts a row when its value changes; its content has separate bindings.
 type searchListRow struct {
-	key   string // 图源组按图源 ID 认，结果先后到达、组的顺序变了也不重建
-	kind  uint8  // 0=header, 1=library, 2=source group, 3=footer, 4=失败的图源
+	key   string // Key source groups by source ID so changing result order does not remount them.
+	kind  uint8  // 0=header, 1=library, 2=source group, 3=footer, 4=failed source.
 	hit   *searchHit
-	first bool // 失败行里的第一条，和上面的结果隔开
-	gen   int  // 书库行换了一轮要重建：横滚位置从头开始
+	first bool // First failed row, separated from the results above.
+	gen   int  // Start the library row's horizontal scroll from the beginning for a new search round.
 }
 
 func (a *app) searchView() {
@@ -322,15 +322,15 @@ func (a *app) searchView() {
 	})
 }
 
-// searchGroup 画一组结果，h 为 nil 时是书库里的命中：组头留在内容区，下面是横向滚动的作品。
-// 组头、结果区和每张卡各按自己的数据重建：别的图源回来或后台提示不动这一组，键盘焦点留在原处。
+// searchGroup shows a result strip, with h == nil for library hits. The header stays in place above the horizontal list.
+// The header, strip, and cards bind their own data. Other sources returning or unrelated notifications need not disturb this group's focus.
 func (a *app) searchGroup(s *search, h *searchHit) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	strip, slot, name := &s.lib, "search:lib", m.BrowseLibrary()
 	items := func() []*manga { return nil }
 	if h == nil {
-		// 多取一部用来认「还有」。每张卡都要读，整个书库只过一遍。
+		// Collect one extra hit to detect truncation; share one library scan across all cards in this strip.
 		hits := ui.NewMemoFunc(func() []*manga {
 			epoch.Get()
 			return a.libraryHits(s.q, searchLibraryMax+1)
@@ -446,7 +446,7 @@ func (a *app) searchGroup(s *search, h *searchHit) {
 	})
 }
 
-// searchFailedRow 是页尾的一行失败图源：不让出错的源在结果中间占一整段。
+// searchFailedRow puts a source failure in the footer rather than consuming a result strip.
 func (a *app) searchFailedRow(s *search, h *searchHit, first bool) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -489,7 +489,7 @@ func (a *app) searchStatus(s *search) {
 }
 
 func (a *app) searchLang(s *search, island bool) {
-	// 直接从书库搜索时图源可能还没取到，选项要跟着载入后的列表变
+	// Options follow the live source directory. This filters the source groups shown, not requests or library hits.
 	langs := func() []langCount {
 		if b := a.browse; b != nil {
 			return b.sourceLangs()

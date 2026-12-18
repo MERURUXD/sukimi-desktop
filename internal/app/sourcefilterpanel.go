@@ -159,7 +159,7 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 	})
 	ui.Show(live(func() bool { return st.loaded }), func() {
 		nav := newFilterDrill()
-		// 仅在条件换了一批或重置时重建。跟着每次 touch 重建会让输入框丢焦点，分段的选择也写不进草稿。
+		// Rebuild on model replacement or draft reset, not each touch: a rebuild drops text focus and can interrupt segment writeback.
 		type form struct {
 			first *sourceFilter
 			n     int
@@ -172,7 +172,7 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 			}
 			return k
 		})
-		// 换了一批条件，点进去的那几层已经对不上了，回到一级。
+		// Reset to the root when the model changes; nested rows refer to the previous model.
 		ui.Watch(live(func() *sourceFilter { return formKey().first }), func(_, _ *sourceFilter) { nav.reset() })
 		nav.view(func() {
 			ui.Show(live(func() bool { return len(st.model) == 0 }), func() {
@@ -183,7 +183,7 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 			})
 		})
 		ui.Show(live(func() bool { return st.err != nil }), func() {
-			// 重载失败时条件可能已过期，提示重试且禁用应用按钮。
+			// If reloading fails, the retained filters may be stale. Offer retry and disable Apply.
 			ui.Row().Style(style.Padding(10, 20, 0), style.Gap(10), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 				ui.Text(live(func() string { return st.err(m) })).Style(style.FontSize(fontSmall), style.TextColor(errText(t)), style.Grow(1), style.MinWidth(0), style.Wrap(true))
 				ui.Show(live(func() bool { return !st.loading }), func() {
@@ -191,7 +191,7 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 				})
 			})
 		})
-		// 按钮只建一次：按下时输入框失焦会 touch，重建的话松手时按钮已经换了，点击丢失
+		// Keep the buttons mounted: pressing one can blur the input and trigger touch, so remounting before release loses the click.
 		blank := live(func() bool {
 			changes, err := sourceFilterChanges(st.model, st.draft)
 			return err == nil && len(changes) == 0
@@ -208,7 +208,7 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 				p.filterGen++
 			}))
 			ui.Spacer()
-			// 分页结果总数未知，应用按钮不显示数量。
+			// The server does not give a total across pages, so Apply has no result count.
 			label := m.BrowseFilterShowResults()
 			apply := ui.ButtonBase().Key("apply").Label(label).Disabled(off).Style(style.Height(32), style.Padding(0, 18), style.Radius(16)).
 				Children(func() {
@@ -229,8 +229,8 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 	})
 }
 
-// sourceFilterItems 按设计铺开一层条件：文本框、开关和三态、短下拉直接改；长下拉、排序和分组各占一行，点进二级。
-// 一级里连续的开关和三态合成自动换行的胶囊组；二级里一项一行，带勾选框。
+// sourceFilterItems lays out one filter level. Edit text and short selects in place; use child levels for long selects, sorting, and groups.
+// At the root, combine consecutive checkboxes and tri-state filters into wrapping chips. Inside a group, give each its own checkbox row.
 func (a *app) sourceFilterItems(p *sourcePage, nav *filterDrill, list []sourceFilter, parent string, path []int) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -290,7 +290,7 @@ func (a *app) sourceFilterItems(p *sourcePage, nav *filterDrill, list []sourceFi
 	flush()
 }
 
-// sourceFilterChanged 说的是这一项的草稿和图源给的默认值是否不同。
+// sourceFilterChanged compares the draft value with the source-provided default.
 func sourceFilterChanged(f sourceFilter, v sourceFilterValue) bool {
 	switch f.kind {
 	case sourceFilterText:
@@ -307,7 +307,7 @@ func sourceFilterChanged(f sourceFilter, v sourceFilterValue) bool {
 	return false
 }
 
-// sourceFilterSummary 是一行右边写的当前值：分组列出组里改过的项，没改过写「不限」。
+// sourceFilterSummary shows the current value at the right of a row; a group lists changed values or shows Any if unchanged.
 func sourceFilterSummary(p *sourcePage, m locales.Messages, f sourceFilter, key string) (string, bool) {
 	var parts []string
 	var visit func(sourceFilter, string)
@@ -338,7 +338,7 @@ func sourceFilterSummary(p *sourcePage, m locales.Messages, f sourceFilter, key 
 			case backend.TriInclude:
 				parts = append(parts, f.name)
 			default:
-				// 图源默认包含或排除、改回不限也算改过，一级要看得出、二级也要能清除
+				// Neutral still differs from a source default of include or exclude. Show it in the summary and let the nested view clear the override.
 				parts = append(parts, m.FilterValueNeutral(f.name))
 			}
 		case sourceFilterSelect:
@@ -364,7 +364,7 @@ func sourceSortText(f sourceFilter, v sourceFilterValue) string {
 	return f.options[v.sort.Index] + " ↓"
 }
 
-// clearSourceFilterGroup 把分组里的草稿都退回默认，连同组里文本框的文字。
+// clearSourceFilterGroup restores the group's defaults, dropping both draft changes and any cached text input values.
 func (p *sourcePage) clearSourceFilterGroup(key string) {
 	prefix := key + "."
 	for k := range p.filters.draft {
@@ -380,8 +380,8 @@ func (p *sourcePage) clearSourceFilterGroup(key string) {
 	p.filterGen++
 }
 
-// sourceFilterGroupLevel 是分组的二级。全是开关和三态的分组超过 tagFold 项时顶上给查找框，
-// 进来时已选的排在最前，只在进来那一刻排一次。分组里还有分组就再往里推一层。
+// sourceFilterGroupLevel opens a group's child level. Offer search when a group of only checkboxes and tri-state filters exceeds tagFold.
+// Sort nondefault values first when building that level, not after each selection. Nested groups open another level.
 func (a *app) sourceFilterGroupLevel(p *sourcePage, nav *filterDrill, f sourceFilter, key string, path []int) filterLevel {
 	m := locales.In(ui.Current().Locale())
 	return filterLevel{
@@ -443,7 +443,7 @@ func (a *app) setSourceFilterDraft(p *sourcePage, path []int, v sourceFilterValu
 	}
 }
 
-// sourceFilterToggle 给开关和三态一个胶囊状态、读屏文字和点一下换下一态。
+// sourceFilterToggle provides display state, accessible wording, and cycling for checkboxes and tri-state filters.
 func (a *app) sourceFilterToggle(p *sourcePage, f sourceFilter, key string, path []int) (state func() chipState, label func() string, cycle func()) {
 	m := locales.In(ui.Current().Locale())
 	v := live(func() sourceFilterValue { return sourceFilterValueAt(p, f, key) })
@@ -490,7 +490,7 @@ func (a *app) sourceFilterChip(p *sourcePage, f sourceFilter, key string, path [
 	filterChip(f.name, state, chipOpts{Label: label}).Key("c" + key).OnClick(act(cycle))
 }
 
-// sourceFilterRow 是二级里的开关或三态，一项一行。
+// sourceFilterRow gives a checkbox or tri-state filter its own row within a group.
 func (a *app) sourceFilterRow(p *sourcePage, f sourceFilter, key string, path []int) {
 	state, label, cycle := a.sourceFilterToggle(p, f, key, path)
 	filterTriRow("c"+key, f.name, "", state, label, cycle)
@@ -503,7 +503,7 @@ func excludeColor(t *ui.Theme) style.Color {
 	return style.Hex("#9A3A31")
 }
 
-// 短下拉（不超过 4 项、每项不超过 6 个字）在一级直接是分段控件；长的占一行，点进二级单选，点完稍停自动退回。
+// Show selects with one to four options of at most six runes inline. Longer lists open a single-choice level that returns after a short pause.
 func (a *app) sourceFilterSelect(p *sourcePage, nav *filterDrill, f sourceFilter, key string, path []int) {
 	m := locales.In(ui.Current().Locale())
 	v := sourceFilterValueAt(p, f, key)
@@ -552,7 +552,7 @@ func (a *app) sourceFilterSelect(p *sourcePage, nav *filterDrill, f sourceFilter
 	})
 }
 
-// 排序占一行，点进二级：点别的项换字段，再点已选的项切升降序。
+// Sorting opens a child level: pick a different field to switch fields, or pick the active one again to reverse the direction.
 func (a *app) sourceFilterSort(p *sourcePage, nav *filterDrill, f sourceFilter, key string, path []int) {
 	m := locales.In(ui.Current().Locale())
 	nav.navRow(key, f.name, func() (string, bool) {
@@ -575,7 +575,7 @@ func (a *app) sourceFilterSort(p *sourcePage, nav *filterDrill, f sourceFilter, 
 						case v.sort != nil && v.sort.Index == i:
 							sel.Ascending = !v.sort.Ascending
 						case v.sort != nil:
-							sel.Ascending = v.sort.Ascending // 图源不提供各排序字段的默认方向，切换字段时沿用当前方向
+							sel.Ascending = v.sort.Ascending // Sources do not define a default direction per field. Keep the current direction when changing fields.
 						}
 						a.setSourceFilterDraft(p, path, sourceFilterValue{kind: f.kind, sort: &sel})
 					})
@@ -608,7 +608,7 @@ func (a *app) sourceFilterSort(p *sourcePage, nav *filterDrill, f sourceFilter, 
 	})
 }
 
-// TextInput 需要跨帧稳定的字符串指针，因此绑定到 p.filterInputs 再同步草稿。
+// TextInput needs a stable string pointer across frames, so bind to p.filterInputs and synchronize its value back to the draft.
 func (a *app) sourceFilterText(p *sourcePage, f sourceFilter, key string, path []int) {
 	v := sourceFilterValueAt(p, f, key)
 	if p.filterInputs == nil {
@@ -626,7 +626,7 @@ func (a *app) sourceFilterText(p *sourcePage, f sourceFilter, key string, path [
 	ui.Watch(live(func() string { return *s }), func(text, _ string) {
 		if text != sourceFilterValueAt(p, f, key).text {
 			a.setSourceFilterDraft(p, path, sourceFilterValue{kind: f.kind, text: text})
-			touch() // 底部按钮的禁用态跟着草稿走
+			touch() // Reevaluate footer-button state after editing the draft.
 		}
 	})
 }
