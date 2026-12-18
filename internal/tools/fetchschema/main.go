@@ -1,7 +1,7 @@
-// fetchschema 从 Suwayomi 服务端内省 GraphQL schema，写成 SDL 供 genqlient 使用。
-// 内省不需要登录；升级服务端后重新运行：
+// fetchschema introspects a Suwayomi server's GraphQL schema and writes the SDL used by genqlient.
+// Suwayomi's introspection query does not require login. Rerun this after upgrading the server:
 //
-//	go run ./internal/tools/fetchschema -url https://服务端地址
+//	go run ./internal/tools/fetchschema -url https://your-server.example
 package main
 
 import (
@@ -22,8 +22,8 @@ import (
 	"github.com/vektah/gqlparser/v2/parser"
 )
 
-// 废弃的输入字段和参数也要取：服务端有输入类型只剩废弃字段（maxUpdates），
-// 默认内省会省掉它们，留下空类型，schema 就建不起来。
+// Include deprecated input fields and arguments. Some server input types only have deprecated fields (for example, maxUpdates).
+// Default introspection drops those fields, leaving empty input types that cannot form a valid schema.
 const introspectionQuery = `query {
   __schema {
     queryType { name }
@@ -130,7 +130,7 @@ func main() {
 		log.Fatal(err)
 	}
 	sdl := printSDL(s)
-	// 与 genqlient 共用 gqlparser 校验并格式化输出
+	// Use the same gqlparser as genqlient to validate and format the output.
 	if _, err := gqlparser.LoadSchema(&ast.Source{Name: *out, Input: sdl}); err != nil {
 		log.Fatalf("generated schema is invalid: %v", err)
 	}

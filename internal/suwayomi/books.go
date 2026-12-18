@@ -20,7 +20,7 @@ func (s *Session) Library(ctx context.Context) (backend.Library, error) {
 	return s.LibraryOf(ctx, r), nil
 }
 
-// LibraryOf 把查询结果换成领域类型。
+// LibraryOf converts query results into backend types.
 func (s *Session) LibraryOf(ctx context.Context, r *LibraryResponse) backend.Library {
 	acct := s.account(ctx)
 	lib := backend.Library{
@@ -42,7 +42,7 @@ func (s *Session) LibraryOf(ctx context.Context, r *LibraryResponse) backend.Lib
 	return lib
 }
 
-// MangaOf 换算书库条目；按 ID 查作品摘要（稍后再看、阅读统计）的也走这里。
+// MangaOf converts library entries and summaries by ID, including those used by Read Later and statistics.
 func (s *Session) MangaOf(ctx context.Context, n LibraryMangaFields) backend.Manga {
 	return mangaOf(n, s.account(ctx))
 }
@@ -124,7 +124,7 @@ func (s *Session) ChapterPages(ctx context.Context, chapter int) ([]string, erro
 	return r.FetchChapterPages.Pages, nil
 }
 
-// SaveProgress 不发阅读时间：Suwayomi 写进度时自己记。
+// SaveProgress omits a reading timestamp because Suwayomi records its own time when applying the write.
 func (s *Session) SaveProgress(ctx context.Context, p backend.Progress) (backend.Unread, error) {
 	var read *bool
 	if p.Read {
@@ -165,7 +165,7 @@ func (s *Session) MarkChapters(ctx context.Context, ids []int, read bool) ([]bac
 	return out, nil
 }
 
-// markedAll：服务端带回的正好是要标的那几话，而且都标上了。
+// markedAll requires confirmation for exactly the requested chapters, all in the requested state.
 func markedAll(r *MarkChaptersUpdateChaptersUpdateChaptersPayload, ids []int, read bool) bool {
 	if r == nil {
 		return false
@@ -271,7 +271,7 @@ func deref(s *string) string {
 	return *s
 }
 
-// Suwayomi 的时间是数字字符串：fetchedAt、lastReadAt、inLibraryAt、thumbnailUrlLastFetched 为秒，uploadDate 为毫秒。
+// Suwayomi returns numeric strings for timestamps: fetchedAt, lastReadAt, inLibraryAt, and thumbnailUrlLastFetched are seconds; uploadDate is milliseconds.
 func seconds(s string) int64 {
 	n, _ := strconv.ParseInt(s, 10, 64)
 	return n

@@ -11,11 +11,11 @@ import (
 
 var _ backend.Meta = (*Session)(nil)
 
-// 作品标记在 Suwayomi 的全局元数据里各账号共用一张表，网页版在功能后面拼账号号：
-// 领域的 sukimi.<功能>.<对象> 在线上是 sukimi.<功能>.<账号>.<对象>。别的键原样。
+// Work marks share one global metadata table. The website inserts the account ID immediately after the feature.
+// sukimi.<feature>.<object> becomes sukimi.<feature>.<account>.<object>. Other keys are unchanged.
 var accountFeatures = []string{marks.Later, marks.Favorite, marks.NSFW, marks.Tags}
 
-// WireMarkKey 是领域键在线上的样子；前缀也一样换。
+// WireMarkKey converts a domain key to its wire form; prefixes use the same mapping.
 func WireMarkKey(user int, key string) string {
 	for _, f := range accountFeatures {
 		if rest, ok := strings.CutPrefix(key, marks.Prefix(f)); ok {
@@ -25,7 +25,7 @@ func WireMarkKey(user int, key string) string {
 	return key
 }
 
-// MarkKeyOf 把线上的键换回领域键；别的账号的标记不认。
+// MarkKeyOf converts wire keys back and drops marks belonging to other accounts.
 func MarkKeyOf(user int, wire string) (string, bool) {
 	for _, f := range accountFeatures {
 		if rest, ok := strings.CutPrefix(wire, marks.Prefix(f)); ok {
@@ -87,7 +87,7 @@ func (s *Session) GlobalMetaKeys(ctx context.Context, keys []string) (map[string
 	return out, nil
 }
 
-// SetGlobalMeta 要服务端带回写下的每个键与值，不然报 ErrMetaUnconfirmed。
+// SetGlobalMeta requires the response to echo every written key and value or returns ErrMetaUnconfirmed.
 func (s *Session) SetGlobalMeta(ctx context.Context, entries []backend.MetaEntry) error {
 	user, err := s.CurrentUser(ctx)
 	if err != nil {
@@ -125,7 +125,7 @@ func (s *Session) SetGlobalMeta(ctx context.Context, entries []backend.MetaEntry
 	return nil
 }
 
-// DeleteGlobalMeta：Suwayomi 只带回真删掉的键，没带回的再读一次，确认已经不在了。
+// DeleteGlobalMeta rereads keys missing from Suwayomi's deletion response to confirm that they are now absent.
 func (s *Session) DeleteGlobalMeta(ctx context.Context, keys []string) error {
 	user, err := s.CurrentUser(ctx)
 	if err != nil {
@@ -161,7 +161,7 @@ func (s *Session) DeleteGlobalMeta(ctx context.Context, keys []string) error {
 	return nil
 }
 
-// 作品元数据（阅读设置）在 Suwayomi 上不分账号，键原样。
+// Per-title reading metadata is not account-scoped on Suwayomi. Use the keys as-is.
 
 func (s *Session) MangaMeta(ctx context.Context, manga int) (map[string]string, error) {
 	r, err := ReaderMangaMeta(ctx, s, manga)
@@ -200,7 +200,7 @@ func (s *Session) SetMangaMeta(ctx context.Context, manga int, entries []backend
 	return nil
 }
 
-// 服务端不能按元数据筛，只好全取回来本地数（同网页版）。
+// The server does not filter by metadata, so fetch and count locally as the website does.
 func (s *Session) MangasWithMeta(ctx context.Context, prefix string) ([]int, error) {
 	r, err := ReaderMetaIndex(ctx, s)
 	if err != nil {

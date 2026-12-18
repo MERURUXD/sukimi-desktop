@@ -10,9 +10,9 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Suwayomi 的章节元数据所有账号共用，网页版把账号号拼在键尾：「从历史移除」是
-// suwayomi-web.historyHiddenAt.<账号>，页书签是 sukimi.pageBookmarks.<账号>。
-// 领域类型里只有当前账号的值；键名与网页版逐字一致由这里管。
+// Suwayomi chapter metadata is shared across accounts. Scope the web client's history-removal key and Sukimi's
+// page-bookmark key by account: suwayomi-web.historyHiddenAt.<account> and sukimi.pageBookmarks.<account>.
+// Backend types expose only the current account's values; the adapter keeps key names identical to the website.
 const (
 	hiddenKey       = "suwayomi-web.historyHiddenAt"
 	pageBookmarkKey = backend.PageBookmarksKey
@@ -20,8 +20,8 @@ const (
 
 func accountKey(key string, user int) string { return key + "." + strconv.Itoa(user) }
 
-// CurrentUser 查当前账号，查到的记到这次登录结束；查不到的不记，下次再查。
-// 旧版服务端没有账号查询，同网页版当作单用户 0。
+// CurrentUser caches a successful lookup until this session ends. A failed lookup is retried next time.
+// A server without the account query uses single-user ID 0, matching the website.
 func (s *Session) CurrentUser(ctx context.Context) (int, error) {
 	s.mu.Lock()
 	epoch, id, known := s.epoch, s.user, s.userKnown && s.userEpoch == s.epoch
@@ -48,14 +48,14 @@ func (s *Session) CurrentUser(ctx context.Context) (int, error) {
 	return id, nil
 }
 
-// 对齐网页版 auth.ts 的 isMissingField，识别没有 user 查询的旧版服务端。
+// Follow auth.ts isMissingField to recognize older servers without the user query.
 func legacyServer(err error) bool {
 	return missingField.MatchString(err.Error())
 }
 
 var missingField = regexp.MustCompile(`(?i)FieldUndefined|Cannot query field|is undefined`)
 
-// account 在一次响应里按需查当前账号：没有按账号分的键就不查，查也只查一次。
+// account resolves the account at most once per response, and only if account-scoped keys need it.
 type account struct {
 	s      *Session
 	ctx    context.Context
@@ -83,8 +83,8 @@ func hasAccountKey(meta map[string]string, key string) bool {
 	return false
 }
 
-// hiddenAt 是当前账号的移除时刻。查不到账号时不藏：不能按别人的记录藏。
-// 单用户（账号 0）还认网页版早先不带账号号的键，两个都在时取晚的。
+// hiddenAt uses the current account's removal timestamp. If lookup fails, do not hide content based on another account's data.
+// For legacy account 0, also accept the website's unsuffixed key and use the later timestamp if both exist.
 func (a *account) hiddenAt(meta map[string]string) int64 {
 	if !hasAccountKey(meta, hiddenKey) {
 		return 0
@@ -102,8 +102,8 @@ func (a *account) hiddenAt(meta map[string]string) int64 {
 	return at
 }
 
-// pageBookmarks 是当前账号的页书签。有人记过却查不到当前账号时报错，详情照常给，
-// 只标上页书签不可信：页书签整份覆盖写回，按空列表改会把已有的冲掉。
+// pageBookmarks returns the current account's bookmarks. If bookmark metadata exists and account lookup fails, return an error.
+// Keep the detail visible but mark the list untrusted: a full-list replacement from an empty fallback would erase existing bookmarks.
 func (a *account) pageBookmarks(meta map[string]string) ([]int, error) {
 	if !hasAccountKey(meta, pageBookmarkKey) {
 		return nil, nil

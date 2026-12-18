@@ -13,8 +13,8 @@ import (
 
 var _ backend.Tracking = (*Session)(nil)
 
-// strict 把追踪请求里服务端回 null 的地方当没确认：genqlient 会把 null 解成零值，
-// 零值的记录看着像成功。写操作还得带回记录（解绑可以是 null）。
+// strict treats null tracking responses as unconfirmed because genqlient would otherwise produce zero values
+// that can look successful. Mutations must return their record, except unbind may return null.
 type strict struct{ s *Session }
 
 var trackMutations = map[string]string{"BindTrack": "bindTrack", "UpdateTrack": "updateTrack", "FetchTrack": "fetchTrack", "UnbindTrack": "unbindTrack"}
@@ -162,7 +162,7 @@ func trackOf(r TrackRecordFields) backend.Track {
 		StartDate: trackDate(r.StartDate, time.Local), FinishDate: trackDate(r.FinishDate, time.Local), Private: r.Private}
 }
 
-// Suwayomi 的阅读日期是毫秒时刻（同 Mihon，记的是设备本地的零点），0 为没有；按本机时区取那一天。
+// Suwayomi and Mihon encode dates as device-local midnight in milliseconds. Zero means unset; format the day in the local zone.
 func trackDate(ms string, loc *time.Location) string {
 	n, err := strconv.ParseInt(ms, 10, 64)
 	if err != nil || n <= 0 {

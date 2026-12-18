@@ -1,8 +1,8 @@
-// Package hanzi 在简体与繁体汉字之间逐字转换，用来让繁简两种写法的书名对得上。
+// Package hanzi maps individual Simplified and Traditional characters for title comparison.
 //
-// 数据是 OpenCC 的单字表（opencc/ 下，Apache-2.0）。只做逐字转换，不分词：
-// 一字对多字时取 OpenCC 排在第一位的写法，所以转出来的书名不一定是规范用字，
-// 但同一个字两边总是转成同一个结果，用来比较书名和生成搜索词足够。
+// The Apache-2.0 OpenCC tables in opencc/ are used character by character, without segmentation.
+// A character with multiple candidates uses OpenCC's first choice, which may not produce standard spelling.
+// It still produces a consistent title comparison and is sufficient for alternative search terms.
 package hanzi
 
 import (
@@ -30,7 +30,7 @@ func tables() {
 	})
 }
 
-// parse 读 OpenCC 词典：每行「字<Tab>候选 候选…」，# 开头为注释。
+// parse reads OpenCC dictionary lines formatted as 「字<Tab>候选 候选…」. Lines starting with # are comments.
 func parse(data string) map[rune]rune {
 	table := make(map[rune]rune, 5000)
 	for line := range strings.Lines(data) {
@@ -59,19 +59,19 @@ func convert(s string, table map[rune]rune) string {
 	}, s)
 }
 
-// Simplified 把 s 里的繁体字逐字换成简体，其余字符不变。
+// Simplified converts Traditional characters one at a time, leaving other characters unchanged.
 func Simplified(s string) string {
 	tables()
 	return convert(s, toSimplified)
 }
 
-// Traditional 把 s 里的简体字逐字换成繁体，其余字符不变。
+// Traditional converts Simplified characters one at a time, leaving other characters unchanged.
 func Traditional(s string) string {
 	tables()
 	return convert(s, toTraditional)
 }
 
-// Spellings 是 s 本身、它的简体和繁体写法，去掉重复，原文在前。
+// Spellings returns the original, Simplified, and Traditional forms, deduplicated with the original first.
 func Spellings(s string) []string {
 	out := []string{s}
 	for _, v := range []string{Simplified(s), Traditional(s)} {

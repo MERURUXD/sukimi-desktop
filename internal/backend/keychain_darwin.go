@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// macOS 上令牌仍按槽存文件，用 AES-GCM 加密，密钥放登录钥匙串。不把各槽令牌逐条存进钥匙串：
-// 应用重新构建后系统按条目询问是否允许读取，只有一条就只问一次。
+// macOS encrypts per-slot token files with AES-GCM and stores a single key in the login Keychain.
+// After a rebuild, macOS can prompt per item; storing one key avoids a prompt for each token slot.
 const (
 	keychainService = "io.github.meruruxd.sukimi"
 	keychainAccount = "token-key"
@@ -23,7 +23,7 @@ type secretStore interface {
 	Set(key string, value []byte) error
 }
 
-// 任何包的测试进程都不碰用户的钥匙串。
+// Tests use in-memory key storage by default. The opt-in smoke test uses a separate Keychain service.
 var tokenSecrets = func() secretStore {
 	if testing.Testing() {
 		return memorySecrets{}
@@ -59,8 +59,8 @@ var tokenCipherCache struct {
 	aead cipher.AEAD
 }
 
-// tokenCipher 用钥匙串里的密钥建加密器，create 时没有密钥就生成一把。读现有密钥失败（用户拒绝、
-// 钥匙串锁着）不另生成，否则已存的令牌全部解不开；失败也不缓存，下次再试。
+// tokenCipher uses the Keychain key. Only a definite not-found result permits generation, and only when create is true.
+// A denied or locked read neither replaces the key nor caches the failure; a later call can retry without invalidating stored tokens.
 func tokenCipher(create bool) (cipher.AEAD, error) {
 	c := &tokenCipherCache
 	c.Lock()

@@ -2,8 +2,8 @@ package widgetsnap
 
 const Updates Kind = "updates"
 
-// UpdatesData 是「追更新」小组件的快照：书库新章节按天计数，外加本周（最近 7 天，同首页「这一周」）有未读新章节的作品。
-// 范围（全部 / 只看特别关心）在小组件里挑，这里两种都备好。
+// UpdatesData counts newly fetched library chapters by day and includes titles with unread updates in the last seven days, matching Home's weekly view.
+// Supply both all updates and favorites-only; the widget selects the scope.
 type UpdatesData struct {
 	// Days has one entry per local date from From (2006-01-02) through the snapshot date. It starts at the earlier of the Monday on or before day 1 of the month and the start of the last 7 days.
 	From string       `json:"from"`

@@ -14,7 +14,7 @@ import (
 
 var errDefaultCategory = errors.New("默认分类不能改名、删除、移动或记元数据")
 
-// categoriesOf 排好顺序，默认分类在最前。
+// categoriesOf sorts categories with the synthetic default first.
 func categoriesOf(cats []api.Category, meta map[int64]map[string]string) []backend.CategoryDetail {
 	out := []backend.CategoryDetail{{Category: backend.Category{ID: defaultCategory, Default: true}, Order: -1}}
 	for _, c := range cats {
@@ -28,7 +28,7 @@ func categoriesOf(cats []api.Category, meta map[int64]map[string]string) []backe
 	return out
 }
 
-// Categories 的作品数按书库数，默认分类参不参与更新在个人设置里。
+// Categories gets counts from library membership. Whether the default category is updated comes from personal settings.
 func (s *Session) Categories(ctx context.Context) ([]backend.CategoryDetail, error) {
 	lib, err := call(ctx, s, func(c *client.Client) (api.Library, error) { return c.Library(ctx) })
 	if err != nil {
@@ -61,7 +61,7 @@ func (s *Session) Categories(ctx context.Context) ([]backend.CategoryDetail, err
 	return out, nil
 }
 
-// CreateCategory 建不参与更新的分类要两步：先建再改；改不成就删掉刚建的，不留一个参与更新的搁置分类。
+// Creating a category excluded from updates takes two calls. If the second fails, delete the new category rather than leaving a shelved category eligible for updates.
 func (s *Session) CreateCategory(ctx context.Context, name string, excluded bool) (int, error) {
 	cat, err := call(ctx, s, func(c *client.Client) (api.Category, error) { return c.CreateCategory(ctx, name) })
 	if err != nil {
@@ -132,8 +132,8 @@ func (s *Session) DeleteCategory(ctx context.Context, id int) error {
 	return do(ctx, s, func(c *client.Client) error { return c.DeleteCategory(ctx, int64(id)) })
 }
 
-// MoveCategory 把分类挪到 Order 为 order 的那个分类的位置。Shiki 要整份顺序，
-// 按服务端这会儿的列表排（界面藏起来的搁置分类也在里面），不靠 Order 算位置。
+// MoveCategory puts the category in the position of the one with the given Order. Shiki expects the full ordering.
+// Derive positions from the current server list, including hidden shelved categories, rather than treating Order as an index.
 func (s *Session) MoveCategory(ctx context.Context, id, order int) error {
 	if id == defaultCategory {
 		return errDefaultCategory
@@ -168,7 +168,7 @@ func (s *Session) SetCategoryMeta(ctx context.Context, id int, key, value string
 	})
 }
 
-// categoryMeta 是各分类的元数据：书库与分类列表都不带。
+// categoryMeta supplies metadata omitted by both the library and category lists.
 func (s *Session) categoryMeta(ctx context.Context) (map[int64]map[string]string, error) {
 	entries, err := call(ctx, s, func(c *client.Client) ([]api.MetaEntry, error) {
 		return c.Meta(ctx, client.MetaQuery{Scope: scopeCategory})

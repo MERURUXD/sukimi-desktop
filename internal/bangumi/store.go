@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	// 评分变化慢，bgm.tv 接口又时常出错：一周才刷新一次，刷新失败照旧给旧分。
+	// Ratings change slowly and bgm.tv can be unreliable. Refresh weekly and retain the old rating if refresh fails.
 	SubjectTTL = 7 * 24 * time.Hour
-	// 自动猜测没找到条目时隔一天再搜，新作品可能刚建条目。
+	// Retry an automatic miss after one day; a newer title may have gained a listing.
 	MissRetry   = 24 * time.Hour
 	MaxSubjects = 300
 )
@@ -27,8 +27,8 @@ const (
 	StateError   State = "error"
 )
 
-// MatchKey 必须使用稳定的服务端、账户标识，不能填令牌、密码或带凭据的 URL。
-// 公开条目可共用缓存，漫画号的含义则取决于这两个标识。
+// Use stable server and account IDs in MatchKey, never tokens, passwords, or a URL carrying credentials.
+// Public subjects can share a cache; manga IDs are meaningful only within the server and account.
 type MatchKey struct {
 	ServerID  string
 	AccountID string
@@ -58,7 +58,7 @@ type MatchView struct {
 }
 
 type StoreOptions struct {
-	// Path 为空时仅存内存；非空时父目录必须已由调用方创建。
+	// An empty Path is memory-only. Otherwise, the caller must create its parent directory first.
 	Path string
 	Now  func() time.Time
 }
@@ -83,8 +83,8 @@ type flight struct {
 	err     error
 }
 
-// Store 在单个实例内串行保存快照；同一文件应由一个 Store 管理。
-// 返回的视图是副本，调用方可以在后台请求期间读取 loading 和旧评分。
+// Store serializes persistence within one instance; use only one Store for each file.
+// Returned views are copies, so callers can observe loading and the old rating while a request runs.
 type Store struct {
 	mu            sync.Mutex
 	client        *Client
@@ -115,7 +115,7 @@ func NewStore(client *Client, options StoreOptions) (*Store, error) {
 	return s, nil
 }
 
-// IsFresh 将时钟倒退及恰好满 ttl 都视为过期。
+// IsFresh treats clock rollback and exactly reaching ttl as expiration.
 func IsFresh(at, now time.Time, ttl time.Duration) bool {
 	return !at.IsZero() && at.UnixMilli() > 0 && !now.Before(at) && now.Sub(at) < ttl
 }
@@ -164,7 +164,7 @@ func (s *Store) View(key MatchKey) MatchView {
 	return view
 }
 
-// Search 的结果会暖缓存，但不会给任何漫画建立匹配。
+// Search warms the subject cache but does not associate results with a manga.
 func (s *Store) Search(ctx context.Context, keyword string) (SearchResult, error) {
 	results, err := s.client.Search(ctx, keyword)
 	if err != nil {
@@ -186,7 +186,7 @@ func (s *Store) Search(ctx context.Context, keyword string) (SearchResult, error
 	return results, s.saveLocked()
 }
 
-// GetSubject 对同一 ID 合并在途请求。刷新失败保留旧数据，并显式返回错误状态。
+// GetSubject coalesces in-flight lookups per ID. A failed refresh retains old data and reports the error explicitly.
 func (s *Store) GetSubject(ctx context.Context, id int64, force bool) (SubjectView, error) {
 	if id <= 0 {
 		return SubjectView{}, ErrInvalidInput
@@ -195,7 +195,7 @@ func (s *Store) GetSubject(ctx context.Context, id int64, force bool) (SubjectVi
 		if hit, ok := s.subjects[id]; !force && ok && IsFresh(hit.FetchedAt, s.now(), SubjectTTL) {
 			return false
 		}
-		// 404 的条目本次运行内不再问，免得每次打开详情都打一次 bgm.tv
+		// Do not retry a 404 during this run; reopening a detail should not keep fetching the same missing subject.
 		if !force && s.subjectStates[id].state == StateMissing {
 			return false
 		}
@@ -226,8 +226,8 @@ func (s *Store) GetSubject(ctx context.Context, id int64, force bool) (SubjectVi
 	return s.Subject(id), err
 }
 
-// Guess 有已选条目时只刷新该条目；ClearMatch 后才会重新搜索标题。
-// 手动否定永不自动重试，自动未命中则在一天后重试，force 可提前重试。
+// Guess refreshes an existing match without searching. ClearMatch allows a fresh title search.
+// Manual rejection never retries automatically. An automatic miss retries after a day, or sooner when forced.
 func (s *Store) Guess(ctx context.Context, key MatchKey, title string, force bool) (MatchView, error) {
 	if !key.valid() {
 		return MatchView{}, ErrInvalidInput
@@ -264,7 +264,7 @@ func (s *Store) Guess(ctx context.Context, key MatchKey, title string, force boo
 	return view, err
 }
 
-// SetMatch 的 0 表示用户明确否定；保存失败不会改变现有匹配。
+// A zero SetMatch ID records an explicit rejection. Failure to save leaves the existing match intact.
 func (s *Store) SetMatch(key MatchKey, subjectID int64) error {
 	if !key.valid() || subjectID < 0 {
 		return ErrInvalidInput

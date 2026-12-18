@@ -5,14 +5,14 @@ import (
 	"net/url"
 )
 
-// maxQueryBytes 是放进查询串的一批参数编码后的字节上限。Shiki 自己收的请求头连请求行
-// 最多 64 KiB（cmd/shiki 的 MaxHeaderBytes），常见反代给请求行的缓冲只有 8 KiB
-// （nginx 的 large_client_header_buffers），超了回 414 或 431，整个请求失败；
-// 这里留在后者之内，路径与其余参数另有余量。
+// maxQueryBytes limits the encoded query parameters in a batch. Shiki's server caps request headers and the request line together
+// at 64 KiB (cmd/shiki MaxHeaderBytes); common reverse proxies set an 8 KiB request-line buffer
+// (nginx large_client_header_buffers). Exceeding a limit can reject the whole request with 414 or 431.
+// Keep the batch below the smaller limit, reserving space for the path and other parameters.
 const maxQueryBytes = 6 << 10
 
-// queryBatches 把同名参数的取值按编码后的长度分批（每个取值算上 "name=" 与分隔的 "&"）。
-// 单个取值就超的自成一批，由服务端去拒。
+// queryBatches groups values for one parameter name by encoded length, including "name=" and "&" separators.
+// Send an oversized value alone so the server can reject it.
 func queryBatches[T any](name string, values []T, format func(T) string) iter.Seq[[]T] {
 	return func(yield func([]T) bool) {
 		start, size := 0, 0

@@ -1,10 +1,10 @@
-// touchbar 构建并运行 Touch Bar Lab（macOS，需要带 Touch Bar 的机型才能看到结果）。
+// touchbar builds and runs Touch Bar Lab on macOS. The experiments require a Mac with a Touch Bar.
 //
-//	go run ./labs/touchbar                        # 交互模式：左侧选实验，手指在 Touch Bar 上操作
-//	go run ./labs/touchbar -capture <目录>         # 自动轮播全部实验，逐个截取 Touch Bar 并记录读数
-//	go run ./labs/touchbar -only I,C3             # 只跑 id 以这些前缀开头的实验
-//	go run ./labs/touchbar -mygo [-capture <目录>] # MyGo 集成实验（mygo/）
-//	go run ./labs/touchbar -app-controls on|off   # 只为 Lab 打开 / 撤销「App 控制」显示方式（改系统偏好，重启控制条）
+//	go run ./labs/touchbar                        # interactive: select an experiment and use the Touch Bar
+//	go run ./labs/touchbar -capture path          # run all experiments, capturing the Touch Bar and measurements
+//	go run ./labs/touchbar -only I,C3             # run experiment IDs starting with these prefixes
+//	go run ./labs/touchbar -mygo [-capture path]  # MyGo integration experiment in mygo/
+//	go run ./labs/touchbar -app-controls on|off   # change the Lab's per-app system preference and restart Control Strip
 package main
 
 import (
@@ -135,8 +135,8 @@ func build(root string) (string, error) {
 	return binary, passthrough("codesign", "--force", "--sign", "-", app)
 }
 
-// buildMyGo 走正式的 mygo build，顺带验证原生模块能随应用打包签名。
-// 标识与 Lab 相同，共用那一条显示方式设置。
+// buildMyGo uses the regular mygo build path to check that the native module is packaged and signed with the app.
+// Use the same bundle identifier as the Lab so both builds share its display-mode preference.
 func buildMyGo(root string) (string, error) {
 	cmd := exec.Command("go", "tool", "mygo", "build", "-skip-dmg")
 	cmd.Dir = filepath.Join(root, "labs", "touchbar", "mygo")
@@ -169,8 +169,8 @@ func passthrough(name string, args ...string) error {
 	return nil
 }
 
-// autoRun 驱动自动模式：应用每到一个状态打印 @capture，这里截屏、采系统进程占用，再放它走下一步。
-// 截屏由本进程做，借用终端已有的屏幕录制授权。
+// autoRun drives capture mode. At each @capture marker, take a screenshot and sample system processes, then resume the app.
+// Capture from this process using the Terminal's existing Screen Recording permission.
 func autoRun(binary, dir, only string) error {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -198,7 +198,7 @@ func autoRun(binary, dir, only string) error {
 		return err
 	}
 	defer host.Close()
-	// 闲置约一分钟 Touch Bar 会熄屏，截到的是全黑且各项报告不可见
+	// The Touch Bar dims after roughly a minute of inactivity, leaving black captures and missing reports.
 	awake := exec.Command("caffeinate", "-u", "-d", "-t", "1800")
 	if err := awake.Start(); err != nil {
 		return fmt.Errorf("caffeinate: %w", err)
@@ -207,7 +207,7 @@ func autoRun(binary, dir, only string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	// 中途出错返回时应用还停在截屏点，标准输入关闭也不会让它退出
+	// On error, kill the app if it is still paused at a capture marker. Closing stdin does not make it exit.
 	defer func() {
 		if cmd.ProcessState == nil {
 			_ = cmd.Process.Kill()
@@ -232,11 +232,11 @@ func autoRun(binary, dir, only string) error {
 			}
 			continue
 		}
-		// 系统进程的占用按累计 CPU 时间差算，从装上实验或上一次截屏起
+		// Calculate CPU usage from cumulative process time since the experiment began or the previous capture.
 		now := systemCPU()
 		sample := map[string]any{"capture": name, "cpuPercent": now.since(mark)}
 		shot := filepath.Join(dir, name+".png")
-		// 先删掉上一轮的同名图，截屏失败时旧图不会混进这一轮的对照图
+		// Remove the previous shot of the same name so a failed capture cannot leave an old image in this run's sheet.
 		if err := os.Remove(shot); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -274,7 +274,7 @@ func autoRun(binary, dir, only string) error {
 	return nil
 }
 
-// cpuMark 是某一刻几个系统进程的累计 CPU 时间。
+// cpuMark records cumulative CPU times for the relevant system processes at one instant.
 type cpuMark struct {
 	at   time.Time
 	used map[string]time.Duration
@@ -293,7 +293,7 @@ func systemCPU() cpuMark {
 		}
 		switch name := filepath.Base(strings.TrimSpace(path)); name {
 		case "TouchBarServer", "WindowServer", "ControlStrip":
-			// ps 的累计时间形如 分:秒.百分秒
+			// ps reports cumulative CPU time as minutes:seconds.hundredths.
 			var minutes int
 			var seconds float64
 			if _, err := fmt.Sscanf(spent, "%d:%f", &minutes, &seconds); err == nil {
@@ -316,7 +316,7 @@ func (now cpuMark) since(start cpuMark) map[string]float64 {
 	return result
 }
 
-// setAppControls 只增删 Lab 自己的那一条，不碰全局显示方式和其他应用的设置。
+// setAppControls changes only the Lab's own entry, leaving global display mode and other apps intact.
 func setAppControls(on bool) error {
 	modes := map[string]string{}
 	exported, err := exec.Command("defaults", "export", agent, "-").Output()
@@ -336,7 +336,7 @@ func setAppControls(on bool) error {
 		delete(modes, bundleID)
 	}
 	if len(modes) == 0 {
-		// 原本就没有这个键时删除会报错，忽略
+		// Ignore deletion errors when the key did not exist.
 		_ = exec.Command("defaults", "delete", agent, perAppKey).Run()
 	} else {
 		args := []string{"write", agent, perAppKey, "-dict"}

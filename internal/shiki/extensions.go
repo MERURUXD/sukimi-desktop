@@ -13,21 +13,21 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 插件、仓库与图源设置在 Shiki 上只有管理员能看能改，别的用户这几处报服务端的「没有权限」。
+// Shiki limits plugin, repository, and source-setting management to administrators. Other users get a permission error.
 
-// Sources 只列能浏览的图源（装着插件的）；备份里带来、没有插件的不列。
+// Sources lists browsable sources backed by installed plugins, not pluginless sources retained from backups.
 func (s *Session) Sources(ctx context.Context) ([]backend.Source, error) {
 	sources, err := s.SourceDirectory(ctx)
 	return slices.DeleteFunc(sources, func(src backend.Source) bool { return src.Unavailable }), err
 }
 
-// 隐私设置也要能调整从备份导入和已卸载插件的来源。
+// Privacy settings must include sources imported from backups and sources whose plugins were removed.
 func (s *Session) SourceDirectory(ctx context.Context) ([]backend.Source, error) {
 	sources, err := call(ctx, s, func(c *client.Client) ([]api.Source, error) { return c.Sources(ctx) })
 	if err != nil {
 		return nil, err
 	}
-	// 插件版本只有管理员看得到；看不到就不填
+	// Only administrators can see plugin versions. Leave the version unset when unavailable.
 	versions := map[string]string{}
 	if plugins, err := call(ctx, s, func(c *client.Client) ([]api.Plugin, error) { return c.Plugins(ctx) }); err == nil {
 		for _, p := range plugins {
@@ -44,8 +44,8 @@ func (s *Session) SourceDirectory(ctx context.Context) ([]backend.Source, error)
 	return out, nil
 }
 
-// Extensions 列装上的插件，再列各仓库里还没装的。扩展 ID 就是插件 ID，装上前后不变；
-// 同一个插件列在几个仓库里时只列一次，装时用列出它的第一个仓库。
+// Extensions lists installed plugins and uninstalled repository entries. Its ID is the plugin ID and does not change after installation.
+// Deduplicate plugins across repositories and install from the first repository that lists the plugin.
 func (s *Session) Extensions(ctx context.Context) ([]backend.Extension, error) {
 	plugins, err := call(ctx, s, func(c *client.Client) ([]api.Plugin, error) { return c.Plugins(ctx) })
 	if err != nil {
@@ -75,7 +75,7 @@ func (s *Session) Extensions(ctx context.Context) ([]backend.Extension, error) {
 	return out, nil
 }
 
-// extensionOf 用插件的图源起名：只有一个图源的用图源名，几个的用插件 ID；语言不止一种的记作 all。
+// extensionOf uses the source name for a single-source plugin and the plugin ID otherwise. Multiple languages are represented as all.
 func extensionOf(id, version, icon string, sources []api.PluginSource) backend.Extension {
 	e := backend.Extension{ID: id, Name: id, Version: version, Icon: icon}
 	if len(sources) == 1 {
@@ -98,7 +98,7 @@ func extensionOf(id, version, icon string, sources []api.PluginSource) backend.E
 	return e
 }
 
-// errNoRepoListsPlugin：要装的插件已不在任何仓库的列表里（仓库刚删或刚刷新）。界面按「没有」说。
+// errNoRepoListsPlugin means no repository lists the requested plugin, possibly after removing or refreshing a repository. The UI treats it as not found.
 var errNoRepoListsPlugin = &backend.ServerError{Kind: backend.ErrNotFound, Err: errors.New("没有哪个仓库列着这个插件")}
 
 func (s *Session) ChangeExtension(ctx context.Context, id string, action backend.ExtensionAction) error {
@@ -126,7 +126,7 @@ func (s *Session) ChangeExtension(ctx context.Context, id string, action backend
 	})
 }
 
-// UpdateExtensions 逐个更新，第一个失败就停；已经更新了的不回滚。
+// UpdateExtensions stops at the first failed update without rolling back successful updates.
 func (s *Session) UpdateExtensions(ctx context.Context, ids []string) error {
 	for _, id := range ids {
 		if err := s.ChangeExtension(ctx, id, backend.UpdateExtension); err != nil {
@@ -154,7 +154,7 @@ func storeOf(r api.Repo) backend.Store {
 
 var _ backend.SignedStores = (*Session)(nil)
 
-// repoKeysAPILevel 起服务端能自己取仓库公钥，也认得出公钥变化。
+// Starting at repoKeysAPILevel, the server can discover repository public keys and detect key changes.
 const repoKeysAPILevel = 10
 
 func (s *Session) StoreKeyOptional(ctx context.Context) (bool, error) {
@@ -236,7 +236,7 @@ func (s *Session) settings(ctx context.Context, src int64) ([]backend.Setting, e
 	return out, nil
 }
 
-// SetSourceSetting 的 id 就是设置键；写完重读全部设置。
+// SetSourceSetting uses the setting key as id and reloads all source settings after writing.
 func (s *Session) SetSourceSetting(ctx context.Context, source, id, value string) ([]backend.Setting, error) {
 	src, err := sourceID(source)
 	if err != nil {
@@ -262,7 +262,7 @@ func (s *Session) UploadExtension(ctx context.Context, module []byte) (string, s
 
 var _ backend.SourceLogins = (*Session)(nil)
 
-// LoginSource 只把表单交给服务端。网站回显的密码由较新的 Shiki 抹掉，界面展示前也会再抹一遍。
+// LoginSource submits the form only to the server. Newer Shiki versions redact passwords echoed by the provider; the UI redacts again before display.
 func (s *Session) LoginSource(ctx context.Context, source string, values map[string]string) ([]backend.Setting, error) {
 	src, err := sourceID(source)
 	if err != nil {
@@ -274,7 +274,7 @@ func (s *Session) LoginSource(ctx context.Context, source string, values map[str
 	return s.settings(ctx, src)
 }
 
-// ClearSourceSecret 把一项 secret 设置重置（Shiki 的 secret 没有默认值，重置即清空）。
+// ClearSourceSecret resets one secret field. Secrets have no defaults in Shiki, so resetting clears the value.
 func (s *Session) ClearSourceSecret(ctx context.Context, source, id string) ([]backend.Setting, error) {
 	src, err := sourceID(source)
 	if err != nil {

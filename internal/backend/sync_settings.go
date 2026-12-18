@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-// Sync 是 Suwayomi 的 SyncYomi 与 KOReader 同步。Conn 不一定实现，界面用类型断言取。
-// 每个调用都带读设置时的 access，服务端账号或权限变了就拒绝。
+// Sync is an optional Conn capability for Suwayomi SyncYomi and KOReader synchronization.
+// Each call carries the access observed when reading settings. Reject if the server account or permission changed.
 type Sync interface {
 	ReadDownloadSettingsAccess(ctx context.Context) (DownloadSettingsAccess, error)
 	ReadSyncSettings(ctx context.Context, access DownloadSettingsAccess) (SyncSettings, error)
-	// SaveSyncSettings 的 newAPIKey 非 nil 时一并写入新的 SyncYomi API key；key 读不回来。
+	// SaveSyncSettings also writes a new SyncYomi API key if newAPIKey is nonnil. The key is write-only.
 	SaveSyncSettings(ctx context.Context, access DownloadSettingsAccess, patch SyncSettingsPatch, newAPIKey *string) (SyncSettings, error)
 	ReadKoSyncStatus(ctx context.Context, access DownloadSettingsAccess) (KoSyncStatus, error)
 	ConnectKoSync(ctx context.Context, access DownloadSettingsAccess, credentials KoSyncCredentials) (KoSyncConnectResult, error)
@@ -87,7 +87,7 @@ type SyncSettings struct {
 	KOReader KoreaderSettings
 }
 
-// SyncSettingsPatch 只包含可读取的设置。API key 通过保存函数的独立参数显式写入。
+// SyncSettingsPatch contains readable settings only. The save method takes the API key as a separate explicit argument.
 type SyncSettingsPatch struct {
 	SyncYomiEnabled                 *bool
 	SyncYomiHost                    *string
@@ -223,7 +223,7 @@ func (strategy KoreaderSyncConflictStrategy) Valid() bool {
 
 var syncIntervalPattern = regexp.MustCompile(`^P(?:[0-9]+(?:\.[0-9]+)?D)?(?:T(?:[0-9]+(?:\.[0-9]+)?H)?(?:[0-9]+(?:\.[0-9]+)?M)?(?:[0-9]+(?:\.[0-9]+)?S)?)?$`)
 
-// ValidSyncInterval 判断同步间隔是不是 ISO 8601 时长（如 PT30M）。
+// ValidSyncInterval checks for an ISO 8601 duration, such as PT30M.
 func ValidSyncInterval(value string) bool {
 	return value != "P" && value != "PT" && syncIntervalPattern.MatchString(value)
 }

@@ -1,4 +1,4 @@
-// Package bangumi 只读取 Bangumi 公开条目，不依赖 Suwayomi 会话。
+// Package bangumi reads public Bangumi subjects without a Suwayomi session.
 package bangumi
 
 import (
@@ -18,14 +18,14 @@ var (
 
 type Rating struct {
 	Score float64
-	// Rank 为 0 时尚无排名，不能据此判断是否有评分。
+	// Rank zero means not ranked; it does not tell whether a rating exists.
 	Rank  int
 	Total int
-	// Counts 的下标 0 对应 1 分，与网页版的评分分布一致。
+	// Counts starts at a score of 1, matching the site's distribution.
 	Counts [10]int
 }
 
-// HasScore 沿用网页版以正分数判断有无评分的规则。
+// HasScore follows the website by treating a positive score as rated.
 func (r Rating) HasScore() bool { return r.Score > 0 }
 
 type Subject struct {
@@ -45,7 +45,7 @@ type Tag struct {
 	Count int
 }
 
-// DisplayName 保留原始简繁不做转换。
+// DisplayName preserves the original Simplified or Traditional spelling.
 func (s Subject) DisplayName() string {
 	if s.NameCN != "" {
 		return s.NameCN
@@ -53,10 +53,10 @@ func (s Subject) DisplayName() string {
 	return s.Name
 }
 
-// SearchResult 保留接口顺序及书籍类结果，包含小说、画集和漫画单行本。
+// SearchResult preserves response order and includes all book subjects, including novels, art books, and manga volumes.
 type SearchResult []Subject
 
-// BestMatch 沿用网页版优先级（漫画系列 > 漫画 > 系列），不自动匹配普通书籍。
+// BestMatch follows the website's priority: manga series, then manga, then series. Do not automatically match ordinary books.
 func (r SearchResult) BestMatch() (Subject, bool) {
 	for _, matches := range []func(Subject) bool{
 		func(s Subject) bool { return s.Platform == "漫画" && s.Series },

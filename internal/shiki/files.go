@@ -13,7 +13,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Fetch 取服务端给的文件路径（封面、页图、图标）。只认本服务端的路径，令牌不会发到别的主机。
+// Fetch reads server-local cover, page, or icon paths. Never send the session token to another host.
 func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
 		return nil, backend.ErrInvalidFilePath

@@ -36,7 +36,7 @@ type BackupSettings interface {
 	SaveAutoBackupSettings(ctx context.Context, access BackupSettingsAccess, patch AutoBackupSettingsPatch) (AutoBackupSettings, error)
 }
 
-// ValidatedBackup 是一次成功校验的结果。
+// ValidatedBackup is the result of successful validation.
 type ValidatedBackup interface {
 	Name() string
 	Size() int64

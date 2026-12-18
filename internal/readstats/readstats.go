@@ -206,8 +206,8 @@ func (s Summary) PerPage() time.Duration {
 	return s.Timed.Duration / time.Duration(s.Timed.Pages)
 }
 
-// Compare 是拿来比较的前一段：这段还没过完时只取前一段的同样天数（「比上月同期」），过完了取整段。
-// 全部时间没有可比的，ok 为假。
+// Compare returns the preceding interval, aligning elapsed calendar days when the current one is in progress and taking the full preceding interval otherwise.
+// The all-time range has no comparison and returns ok=false.
 func (p Period) Compare(now time.Time) (from, to time.Time, ok bool) {
 	if p.Range == All {
 		return time.Time{}, time.Time{}, false

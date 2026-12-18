@@ -20,7 +20,7 @@ const (
 	userAgent        = "Sukimi-Desktop/0.1 (Bangumi public ratings)"
 )
 
-// HTTPError 不包含响应正文，以免把上游返回的敏感内容带入日志。
+// HTTPError omits the response body so upstream content does not leak into logs.
 type HTTPError struct {
 	StatusCode int
 }
@@ -49,8 +49,8 @@ type Client struct {
 	http    http.Client
 }
 
-// NewClient 禁用 CookieJar 与重定向以防跨服务泄露会话，且不修改传入的 client；
-// 自定义 Transport 须由调用方保证不会注入凭据。
+// NewClient copies the supplied client, disables the CookieJar, and stops redirects to avoid leaking sessions between services.
+// The caller must ensure that a custom Transport does not inject credentials.
 func NewClient(baseURL string, client *http.Client) (*Client, error) {
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
@@ -72,7 +72,7 @@ func NewClient(baseURL string, client *http.Client) (*Client, error) {
 	return &Client{baseURL: strings.TrimRight(u.String(), "/"), http: h}, nil
 }
 
-// Search 只读搜索书籍类条目；type 1 并不等同于平台字段的“漫画”。
+// Search is read-only and limited to book subjects. Type 1 includes more than the "manga" platform.
 func (c *Client) Search(ctx context.Context, keyword string) (SearchResult, error) {
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
@@ -112,7 +112,7 @@ func (c *Client) Search(ctx context.Context, keyword string) (SearchResult, erro
 	return results, nil
 }
 
-// GetSubject 无评分时返回零值 Rating 和 nil；404 为 ErrMissing，也可能是公开接口无权查看。
+// GetSubject returns a zero Rating and nil when a subject has no rating. A 404 yields ErrMissing and can also mean the public API cannot see it.
 func (c *Client) GetSubject(ctx context.Context, id int64) (Subject, error) {
 	if id <= 0 {
 		return Subject{}, ErrInvalidInput
@@ -203,7 +203,7 @@ func (r rawSubject) subject() (Subject, error) {
 	}
 	subject := Subject{ID: r.ID, Name: r.Name, NameCN: r.NameCN, Platform: r.Platform, Series: r.Series, Rating: rating,
 		Collection: Collection{Wish: r.Collection.Wish, Doing: r.Collection.Doing, Collect: r.Collection.Collect, OnHold: r.Collection.OnHold, Dropped: r.Collection.Dropped}}
-	// 网页先截取前八项再过滤空名，不能让后面的标签挤进来改变显示顺序。
+	// Match the website: take the first eight tags before dropping blank names so later tags cannot change the displayed order.
 	for i, tag := range r.Tags {
 		if i == 8 {
 			break

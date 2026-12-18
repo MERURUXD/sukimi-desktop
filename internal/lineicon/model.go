@@ -207,7 +207,7 @@ type TargetSpec struct {
 	Groups [][]string
 }
 
-// UnmarshalJSON 解析 "all"、["a","b"] 或 [["a"],["b"]]。
+// UnmarshalJSON accepts "all", ["a","b"], or [["a"],["b"]].
 func (t *TargetSpec) UnmarshalJSON(data []byte) error {
 	s := strings.TrimSpace(string(data))
 	if s == "" || s == "null" {

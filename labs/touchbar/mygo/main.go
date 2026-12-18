@@ -1,6 +1,6 @@
-// mygo 是 Touch Bar 与 MyGo 的集成实验：一个原生 MyGo 窗口加 Swift 原生模块。
+// mygo combines a native MyGo window with a Swift Touch Bar module for an integration experiment.
 //
-// 由 go run ./labs/touchbar -mygo 打包并启动；-capture 时按与 Lab 相同的约定逐步停下等截屏。
+// Build and launch with go run ./labs/touchbar -mygo. With -capture, pause at each state for the Lab's capture driver.
 package main
 
 import (
@@ -65,7 +65,7 @@ func (s *spike) onEvent(e bridge.Event) {
 	}
 	s.record("touchbar", map[string]any{"kind": e.Kind, "page": e.Page, "delayMs": s.bar.Uptime() - e.At})
 	s.last.Set(fmt.Sprintf("%s %d", e.Kind, e.Page))
-	// 抬手才翻页；页码经 Go 状态推回 Touch Bar
+	// Turn the page on release only; send the page number back through Go state.
 	if e.Kind == "commit" {
 		s.page.Set(e.Page)
 		s.bar.SetPage(e.Page)
@@ -112,7 +112,7 @@ func (s *spike) main(fn func()) { mygo.RunOnMain(fn) }
 
 func (s *spike) update(fn func()) { s.main(func() { s.win.Update(fn) }) }
 
-// capture 记下系统侧状态，等驱动方截完屏。
+// capture reports system-side state and waits for the driver to finish capturing it.
 func (s *spike) capture(stdin *bufio.Reader, name string, extra map[string]any) {
 	time.Sleep(900 * time.Millisecond)
 	var st bridge.State
@@ -161,10 +161,10 @@ func (s *spike) drive() {
 	mygo.App.Quit()
 }
 
-// latency 量两个方向：Swift 回调到 Go 处理器，Go 到 Swift 的同步调用。
+// latency measures Swift callback delivery to Go and synchronous calls from Go to Swift.
 func (s *spike) latency() {
 	const n = 200
-	// 逐个发并留出间隔，量的是单个事件的往返而不是一串事件的排队时间
+	// Space simulated events apart to measure individual Swift-to-Go callback delivery rather than queueing delay in a burst.
 	s.main(func() { s.latencies = nil })
 	for range n {
 		s.main(func() { s.bar.Simulate(1) })
@@ -190,7 +190,7 @@ func (s *spike) latency() {
 		"callbackMaxms": got[len(got)-1], "goToSwiftUs": float64(call.Nanoseconds()) / 1000})
 }
 
-// pixels 由 Go 按 60Hz 画整条像素推过去，量每帧开销。
+// pixels pushes a full-bar frame from Go at 60 Hz to measure the per-frame cost.
 func (s *spike) pixels(in *bufio.Reader) {
 	const w, h, frames = 1370, 60, 300
 	buf := make([]byte, w*h*4)

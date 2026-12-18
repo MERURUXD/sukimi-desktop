@@ -46,7 +46,7 @@ func (k FileKeyring) For(addr string, inst Instance) TokenStore {
 // ErrTokenSlotTaken means a newer handle now owns the token slot.
 var ErrTokenSlotTaken = errors.New("这一槽的登录令牌已归后来的会话")
 
-// slotTokens 是 FileKeyring 发出的一份，owner 是取到时这一槽的轮次。
+// slotTokens is a handle issued by FileKeyring. owner is the slot generation when the handle was issued.
 type slotTokens struct {
 	f     FileTokens
 	l     *tokenLock
@@ -98,19 +98,19 @@ func tokenLockFor(path string) *tokenLock {
 	return l
 }
 
-// Path 是这一槽的文件。
+// Path returns this slot's file path.
 func (k FileKeyring) Path(addr string, inst Instance) string {
 	sum := sha256.Sum256([]byte(slotKey(addr, inst)))
 	return filepath.Join(k.Dir, hex.EncodeToString(sum[:16]))
 }
 
-// slotKey 用地址里不会出现的 NUL 分隔各段。
+// slotKey separates components with NUL, which cannot appear in the address.
 func slotKey(addr string, inst Instance) string {
 	nul := string(rune(0))
 	return addr + nul + string(inst.Kind) + nul + inst.ID
 }
 
-// MemoryKeyring 是只在内存里的 Keyring，演示与测试用。
+// MemoryKeyring is a memory-only keyring for demos and tests.
 type MemoryKeyring struct {
 	mu    sync.Mutex
 	slots map[string]*MemoryTokens
@@ -129,8 +129,8 @@ func (k *MemoryKeyring) For(addr string, inst Instance) TokenStore {
 	return k.slots[key]
 }
 
-// FileTokens 加密后存文件，加密随系统：Windows 用 DPAPI（不用凭据管理器，它在凭据较多时会受登录会话
-// 上限限制而写入失败），macOS 见 keychain_darwin.go。
+// FileTokens encrypts tokens before writing. Windows uses DPAPI rather than Credential Manager, whose per-session limit can cause writes to fail.
+// See keychain_darwin.go for macOS encryption.
 type FileTokens struct{ Path string }
 
 func (f FileTokens) Load() (string, error) {
@@ -146,7 +146,7 @@ func (f FileTokens) Load() (string, error) {
 	}
 	plain, err := unprotect(sealed)
 	if err != nil {
-		// 从别的电脑或账号拷来的、或文件损坏：解不开就当没登录
+		// If a file is corrupt or belongs to a different computer or account and cannot be decrypted, treat it as signed out.
 		return "", ErrNoToken
 	}
 	return string(plain), nil
@@ -209,7 +209,7 @@ func (f FileTokens) clearLocked() error {
 	return nil
 }
 
-// MemoryTokens 仅在内存中保存令牌，用于测试及找不到数据目录时的兜底。
+// MemoryTokens stores tokens in memory for tests and when no data directory is available.
 type MemoryTokens struct {
 	mu    sync.Mutex
 	token string
@@ -233,5 +233,5 @@ func (m *MemoryTokens) Save(token string) error {
 
 func (m *MemoryTokens) Clear() error { return m.Save("") }
 
-// For 让 MemoryTokens 当只有一槽的 Keyring 用：不分服务端，只给只连一台的测试用。
+// For makes MemoryTokens a single-slot keyring for tests that connect to only one server; it does not separate servers.
 func (m *MemoryTokens) For(string, Instance) TokenStore { return m }

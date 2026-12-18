@@ -13,7 +13,7 @@ const (
 	InclusionExclude Inclusion = "exclude"
 )
 
-// CategoryDetail 是分类管理用的分类：带排序位置、参不参与更新与作品数。
+// CategoryDetail is a category-management entry with order, update participation, and entry count.
 type CategoryDetail struct {
 	Category
 	Order           int
@@ -24,7 +24,7 @@ type CategoryDetail struct {
 // Categories manages the current account's categories. Unconfirmed writes
 // return ErrIncomplete.
 type Categories interface {
-	// Categories 按 Order 排好，含默认分类。
+	// Categories is sorted by Order and includes the default category.
 	Categories(ctx context.Context) ([]CategoryDetail, error)
 	// CreateCategory returns the new ID. Set excluded for categories such
 	// as Shelved that should skip library updates and automatic downloads.

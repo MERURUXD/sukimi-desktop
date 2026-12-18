@@ -7,7 +7,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Origins：Suwayomi 的图源 ID 就是 Mihon 的图源 ID。图源列已装的，再补上书库作品所在、扩展已卸的。
+// Origins uses Suwayomi source IDs as Mihon IDs. Include installed sources and uninstalled sources retained by library entries.
 func (s *Session) Origins(ctx context.Context) (backend.OriginIndex, error) {
 	r, err := LibraryOrigins(ctx, s)
 	if err != nil {
@@ -27,10 +27,10 @@ func (s *Session) Origins(ctx context.Context) (backend.OriginIndex, error) {
 	return out, nil
 }
 
-// originChunk 限一次查的作品数，免得一个请求带上几千个 ID。
+// originChunk limits IDs per lookup to avoid sending thousands in one request.
 const originChunk = 500
 
-// MangaOrigins：书库外的作品同样有图源与地址；图源扩展已卸时没有图源名。
+// MangaOrigins also resolves entries outside the library. Removed extensions leave the source name unavailable.
 func (s *Session) MangaOrigins(ctx context.Context, ids []int) ([]backend.MangaRef, error) {
 	var out []backend.MangaRef
 	for chunk := range slices.Chunk(ids, originChunk) {

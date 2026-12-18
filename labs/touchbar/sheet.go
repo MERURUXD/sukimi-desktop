@@ -14,7 +14,7 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
-// writeSheets 按实验组（id 首字母）各拼一张对照图 sheet-<组>.png，方便复核。
+// writeSheets creates one comparison image per experiment group (the first character of its ID).
 func writeSheets(dir string, names []string) error {
 	groups := map[byte][]string{}
 	for _, n := range names {
@@ -28,7 +28,7 @@ func writeSheets(dir string, names []string) error {
 	return nil
 }
 
-// writeSheet 把若干截屏竖着拼成一张图，左侧标实验名。
+// writeSheet stacks captures vertically with experiment names on the left.
 func writeSheet(out, dir string, names []string) error {
 	const label, gap = 260, 6
 	var shots []image.Image
@@ -49,7 +49,7 @@ func writeSheet(out, dir string, names []string) error {
 		height += img.Bounds().Dy() + gap
 	}
 	if len(shots) == 0 {
-		// 整组都没截到时，上一轮的对照图也一并去掉
+		// If the group has no captures, remove its comparison sheet from the previous run.
 		if err := os.Remove(out); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

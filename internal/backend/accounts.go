@@ -6,18 +6,18 @@ import (
 	"time"
 )
 
-// Accounts 是服务端上的账号（Shiki）：首次初始化、改自己的密码，管理员管别的账号。
-// Conn 不一定实现，界面用类型断言取。密码只在这次请求里用，不保存、不进日志与错误信息。
+// Accounts covers Shiki account setup, changing your own password, and administrator operations on other accounts.
+// This is an optional Conn capability. Use passwords only for the current request; do not persist them or include them in logs or errors.
 type Accounts interface {
-	// Setup 在还没有账号的服务端上建第一个管理员并登录。token 是服务端数据目录里 setup-token 文件的内容，
-	// 不对时报 ErrForbidden（见 ServerError）。
+	// Setup creates and signs in the first administrator on an uninitialized server. token is the content of setup-token in the server's data directory;
+	// a mismatch returns ErrForbidden (see ServerError).
 	Setup(ctx context.Context, token, name, password string) error
-	// ChangePassword 改当前账号的密码，当前密码不对报 ErrBadLogin。成功后这个账号在所有设备上的登录
-	// 都作废，这台也要重新登录（本机令牌已删）。
+	// ChangePassword changes the current account's password. A wrong current password yields ErrBadLogin. On success, all sessions for that account
+	// are invalidated, including this device, whose local token is cleared.
 	ChangePassword(ctx context.Context, current, next string) error
-	// 以下仅管理员。重置密码与删账号都会让那个账号的登录作废；不能删自己。
+	// The remaining methods require an administrator. Resetting a password or deleting an account invalidates its sessions. Administrators cannot delete themselves.
 	Users(ctx context.Context) ([]User, error)
-	// CreateUser 的名字已被占用时报 ErrNameTaken。
+	// CreateUser returns ErrNameTaken if the username is already in use.
 	CreateUser(ctx context.Context, name, password string, admin bool) (User, error)
 	DeleteUser(ctx context.Context, id int) error
 	ResetPassword(ctx context.Context, id int, password string) error
@@ -30,7 +30,7 @@ type User struct {
 	Created time.Time
 }
 
-// MinPasswordLen 是 Shiki 认的最短密码（按字节数）。
+// MinPasswordLen is Shiki's minimum password length in bytes.
 const MinPasswordLen = 8
 
 var ErrNameTaken = errors.New("这个名字已有账号")

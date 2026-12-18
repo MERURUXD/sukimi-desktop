@@ -107,7 +107,7 @@ func (s *Session) MoveCategory(ctx context.Context, id, order int) error {
 	return nil
 }
 
-// Suwayomi 的分类元数据不分用户；目前只用来标搁置分类，值固定为 "1"。
+// Category metadata is shared among users. The shelved-category marker currently uses the fixed value "1".
 func (s *Session) SetCategoryMeta(ctx context.Context, id int, key, value string) error {
 	if value != "1" {
 		return fmt.Errorf("分类元数据 %q 只能设为 1", key)

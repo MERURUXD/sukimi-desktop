@@ -61,8 +61,8 @@ func (s *Session) MigrationBook(ctx context.Context, id int, fromSource bool) (b
 
 func (s *Session) MigratesAll() bool { return false }
 
-// Migrate 在 Suwayomi 上一步步做：服务端没有迁移接口。哪一步失败就停在哪一步，
-// 已做的不回滚，旧作品只在别的都确认了之后才移出。
+// Migrate performs the move as separate steps because Suwayomi has no migration endpoint. Stop on a required step's failure,
+// keeping previous writes. Remove the original only after the required steps are confirmed.
 func (s *Session) Migrate(ctx context.Context, from, to int, opts backend.MigrateOptions, step func(backend.MigrateStep)) (out backend.MigrateResult, err error) {
 	old, err := s.MigrationBook(ctx, from, false)
 	if err != nil {
@@ -200,9 +200,9 @@ func (s *Session) addCategories(ctx context.Context, manga int, categories []int
 	return backend.ErrIncomplete
 }
 
-// copyTracks 把旧作品上的追踪绑到目标作品上：目标已绑同一网站的不动，网站没登录的、
-// 绑不上的记在 TrackFailures 里，读不到追踪就整步跳过。Suwayomi 只认这次会话里搜到过的条目，
-// 所以先按标题搜一次。
+// copyTracks copies bindings without replacing a destination binding on the same tracker.
+// Record unavailable or failed bindings in TrackFailures and skip the step if tracking data cannot be read. Suwayomi only accepts entries searched in this session,
+// so search by title before binding.
 func (s *Session) copyTracks(ctx context.Context, from, to int, out *backend.MigrateResult) {
 	trackers, err := s.Trackers(ctx)
 	var old, existing []backend.Track
@@ -255,7 +255,7 @@ func (s *Session) bindCopiedTrack(ctx context.Context, to int, tracker backend.T
 	return err == nil && bound.ID > 0 && bound.MangaID == to && bound.TrackerID == tracker.ID && bound.RemoteID == record.RemoteID
 }
 
-// checkNotDownloading：旧作品有章节正在下（或下载器开着时排着队）就不删，免得删完又下回来。
+// checkNotDownloading refuses deletion while a chapter is downloading, or queued with the downloader running, so the files are not immediately downloaded again.
 func (s *Session) checkNotDownloading(ctx context.Context, manga int) error {
 	r, err := Downloads(ctx, s)
 	if err != nil {

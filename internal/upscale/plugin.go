@@ -39,7 +39,7 @@ type installManifest struct {
 	SHA256  string   `json:"sha256"`
 }
 
-// EngineInstall 描述本机已验证可用的引擎安装信息。
+// EngineInstall describes a verified local engine installation.
 type EngineInstall struct {
 	Spec      EngineSpec
 	Dir       string
@@ -47,7 +47,7 @@ type EngineInstall struct {
 	SizeBytes int64
 }
 
-// Manager 负责可选 AI 超分引擎的下载、校验、原子安装、卸载与残留清理。
+// Manager downloads, verifies, atomically installs, uninstalls, and cleans up optional upscaling engines.
 type Manager struct {
 	root       string
 	httpClient *http.Client
@@ -58,12 +58,12 @@ type Manager struct {
 	busy map[EngineID]bool
 }
 
-// NewManager 创建插件管理器；root 为空时仅可只读查询（返回未安装）。
+// An empty root makes NewManager read-only and engines report as not installed.
 func NewManager(root string) *Manager {
 	return NewManagerWith(root, nil, nil)
 }
 
-// NewManagerWith 创建带自定义 HTTP 客户端与引擎目录的插件管理器（主要供测试使用）。
+// NewManagerWith takes a custom HTTP client and engine directory, primarily for tests.
 func NewManagerWith(root string, client *http.Client, engines []EngineSpec) *Manager {
 	if client == nil {
 		client = &http.Client{}
@@ -86,7 +86,7 @@ func NewManagerWith(root string, client *http.Client, engines []EngineSpec) *Man
 	}
 }
 
-// Engines 返回当前管理器目录中的所有引擎定义（保持固定顺序）。
+// Engines lists the manager's engine definitions in fixed order.
 func (m *Manager) Engines() []EngineSpec {
 	out := make([]EngineSpec, 0, len(m.order))
 	for _, id := range m.order {
@@ -97,7 +97,7 @@ func (m *Manager) Engines() []EngineSpec {
 	return out
 }
 
-// Lookup 查询当前管理器目录中的单个引擎定义。
+// Lookup returns one engine definition from the manager.
 func (m *Manager) Lookup(id EngineID) (EngineSpec, bool) {
 	return m.spec(id)
 }
@@ -118,7 +118,7 @@ func readManifest(dir string, id EngineID) (installManifest, bool) {
 	return mf, ok
 }
 
-// v2 安装原地使用。只认可原清单和对应的首版组件，后续升级落到独立目录。
+// Use a v2 installation in place only with its original manifest and initial component set. Later upgrades use a separate directory.
 func (m *Manager) legacyDir(spec EngineSpec) (string, bool) {
 	if _, known := legacyComponents[spec.ID]; !known {
 		return "", false
@@ -147,7 +147,7 @@ func (m *Manager) Present(id EngineID) bool {
 	return ok && len(spec.RequiredFiles) > 0 && validPluginFile(filepath.Join(dir, spec.RequiredFiles[0]))
 }
 
-// Installed 检查指定引擎是否完整可用，并返回路径与占用字节。
+// Installed verifies an engine and reports its path and on-disk size.
 func (m *Manager) Installed(id EngineID) (EngineInstall, bool) {
 	if m.root == "" {
 		return EngineInstall{}, false
@@ -206,7 +206,7 @@ func (m *Manager) Installed(id EngineID) (EngineInstall, bool) {
 	}, true
 }
 
-// InstalledMap 返回全部支持引擎的就绪映射，供内容路由器直接读取。
+// InstalledMap exposes ready engines to the content router.
 func (m *Manager) InstalledMap() map[EngineID]bool {
 	out := make(map[EngineID]bool, len(m.catalog))
 	for id := range m.catalog {
@@ -238,7 +238,7 @@ func (m *Manager) release(id EngineID) {
 	delete(m.busy, m.catalog[id].RequiresEngine)
 }
 
-// Install 下载、校验并原子安装指定的超分引擎。
+// Install downloads, verifies, and publishes the selected engine atomically.
 func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done, total int64)) (err error) {
 	if m.root == "" {
 		return ErrNoDirectory
@@ -281,7 +281,7 @@ func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done
 			}
 		}
 	}()
-	// 同一批次中的运行时、模型和编译缓存均已提交后才可丢弃旧目录。
+	// Keep previous directories until the runtime, model, and compile cache for the same installation batch have all committed.
 	var finishes []func(bool) error
 	defer func() {
 		keep := err == nil
@@ -311,7 +311,7 @@ func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done
 			return err
 		}
 		if part.ID == EngineCoreMLWaifu && part.zipModel != nil {
-			// Core ML 必须在最终路径编译。升级时先保留旧缓存，失败时随模型一起回滚。
+			// Core ML must compile at its final path. Preserve the old cache during upgrades and restore it along with the model on failure.
 			if _, ready := m.Installed(part.ID); !ready {
 				empty, makeErr := os.MkdirTemp(m.root, ".stage-coreml-cache-*")
 				if makeErr != nil {
@@ -400,7 +400,7 @@ func (m *Manager) prepare(ctx context.Context, spec EngineSpec, stageDir string,
 	return validateAndStamp(stageDir, spec)
 }
 
-// Uninstall 安全移除已安装的引擎目录。
+// Uninstall removes the installed engine directory.
 func (m *Manager) Uninstall(id EngineID) error {
 	if m.root == "" {
 		return ErrNoDirectory
@@ -468,7 +468,7 @@ func (m *Manager) removeComponent(spec EngineSpec) error {
 	return os.RemoveAll(trash)
 }
 
-// SweepStale 清理超过一小时的下载、暂存和卸载残留目录。
+// SweepStale removes download, staging, and uninstall leftovers older than one hour.
 func (m *Manager) SweepStale() {
 	if m.root == "" {
 		return
@@ -664,7 +664,7 @@ func commonTopPrefix(files []*zip.File) (string, error) {
 		}
 		head, _, hasSlash := strings.Cut(rel, "/")
 		if !hasSlash && !f.FileInfo().IsDir() {
-			return "", nil // 根目录存在直接文件，不剥离
+			return "", nil // Do not strip a wrapper directory when files already exist at the root.
 		}
 		if prefix == "" {
 			prefix = head
@@ -759,7 +759,7 @@ func validateAndStamp(stageDir string, spec EngineSpec) error {
 	return os.WriteFile(filepath.Join(stageDir, manifestName), mf, 0o644)
 }
 
-// swapDir 用临时改名在 Windows 上实现原子替换目录；失败时尽可能恢复旧目录。
+// swapDir replaces a Windows directory via temporary renames and restores the previous directory on failure when possible.
 func swapDir(stageDir, targetDir, root, id string) (func(bool) error, error) {
 	var backupDir string
 	if _, err := os.Stat(targetDir); err == nil {

@@ -1,11 +1,11 @@
-// Package resources 是嵌进可执行文件的资源。go:embed 不能引用上级目录，所以嵌入声明放在资源旁边；
-// mygo 打包复制本目录时不带 Go 文件。
+// Package resources holds assets embedded in the executable. go:embed cannot refer to parent directories,
+// so put the declarations next to their assets. MyGo excludes Go sources when it copies this directory.
 package resources
 
 import _ "embed"
 
-// 字体随可执行文件嵌入（mygo.json 的 resourcesExclude 不再把 ttf 复制到旁边）。
-// Noto Sans SC 是 scripts/subset_fonts.py 裁出的常用字子集，缺的字回退到系统字体。
+// Embed the font in the executable; mygo.json excludes the TTF from the copied resources.
+// scripts/subset_fonts.py extracts common Noto Sans SC characters. Glyphs not included fall back to the system fonts.
 var (
 	//go:embed fonts/spacegrotesk/SpaceGrotesk.ttf
 	SpaceGrotesk []byte
@@ -13,7 +13,7 @@ var (
 	NotoSansSC []byte
 )
 
-// 应用图标的几种配色。
+// Application icon colour variants.
 var (
 	//go:embed icon.png
 	Icon []byte

@@ -11,7 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 阅读会话与按天的阅读明细从这一级起才有。
+// Session recording and per-day reading detail start at this API level.
 const readingStatsAPILevel = 5
 
 var _ backend.ReadingStats = (*Session)(nil)
@@ -25,7 +25,7 @@ func (s *Session) ReadingStats(ctx context.Context, q backend.StatsQuery) (backe
 	if level < readingStatsAPILevel {
 		return backend.StatsReport{}, backend.ErrNotSupported
 	}
-	// 按作品合并来源要等作品阅读那一级
+	// Grouping source entries in rankings requires the work-reading API level.
 	byWork := level >= workReadingAPILevel
 	if q.WorkID != 0 && !byWork {
 		return backend.StatsReport{}, backend.ErrNotSupported

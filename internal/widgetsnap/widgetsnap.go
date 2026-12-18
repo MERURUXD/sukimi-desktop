@@ -205,14 +205,14 @@ func writeAtomic(path string, data []byte) error {
 	return nil
 }
 
-// thumbnail 把封面缩到 Thumb 高；blur 时先缩成十几像素再放大，细节不可辨认。
+// thumbnail scales a cover to Thumb height. For blur, downscale to roughly a dozen pixels before enlarging so details are obscured.
 func thumbnail(img image.Image, blur bool) image.Image {
 	b := img.Bounds()
 	h := min(Thumb, b.Dy())
 	w := max(1, b.Dx()*h/b.Dy())
 	if blur {
 		tiny := image.NewRGBA(image.Rect(0, 0, 12, max(1, 12*b.Dy()/b.Dx())))
-		xdraw.CatmullRom.Scale(tiny, tiny.Bounds(), img, b, xdraw.Src, nil) // 按区域平均，不是取样：格子不会混叠出来
+		xdraw.CatmullRom.Scale(tiny, tiny.Bounds(), img, b, xdraw.Src, nil) // Average pixels by area rather than sampling, to avoid aliasing.
 		img, b = tiny, tiny.Bounds()
 	}
 	out := image.NewRGBA(image.Rect(0, 0, w, h))

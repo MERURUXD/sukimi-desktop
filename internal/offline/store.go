@@ -55,7 +55,7 @@ type IndexDecodeError struct{ cause error }
 func (e *IndexDecodeError) Error() string { return "离线清单读不出：" + e.cause.Error() }
 func (e *IndexDecodeError) Unwrap() error { return e.cause }
 
-// 作品需保存完整章节列表（含未离线章节），以便离线时判断换话及末话。
+// Keep the complete chapter list, including chapters not stored offline, for offline navigation and end-of-title detection.
 type Chapter struct {
 	ID         int    `json:"id"`
 	Order      int    `json:"order"`
@@ -65,18 +65,18 @@ type Chapter struct {
 	Read       bool   `json:"read,omitempty"`
 	LastReadAt int64  `json:"lastReadAt,omitempty"`
 
-	Pages   int   `json:"pages,omitempty"` // > 0 表示本机有整话
+	Pages   int   `json:"pages,omitempty"` // A positive value means the complete chapter is stored locally.
 	Bytes   int64 `json:"bytes,omitempty"`
 	SavedAt int64 `json:"savedAt,omitempty"`
-	DoneAt  int64 `json:"doneAt,omitempty"` // 本机时钟的读完时间，Trim 时优先清理最早读完的
+	DoneAt  int64 `json:"doneAt,omitempty"` // Local completion time. Trim removes the earliest completed chapters first.
 }
 
 func (c Chapter) Saved() bool { return c.Pages > 0 }
 
-// Chapters 按来源顺序从旧到新。
+// Chapters follows the source order, oldest to newest.
 type Manga struct {
 	ID       int       `json:"id"`
-	Seq      int       `json:"seq"` // 进清单的先后，离线书架按它排
+	Seq      int       `json:"seq"` // Insertion order in the manifest, used to sort the offline shelf.
 	Title    string    `json:"title"`
 	Author   string    `json:"author,omitempty"`
 	LastRead int       `json:"lastRead,omitempty"`
@@ -88,12 +88,12 @@ type Progress struct {
 	Chapter int   `json:"chapter"`
 	Page    int   `json:"page"`
 	Read    bool  `json:"read,omitempty"`
-	At      int64 `json:"at"` // 本机时间（秒）
+	At      int64 `json:"at"` // Local timestamp in seconds.
 }
 
 type index struct {
 	Mangas  []*Manga   `json:"mangas"`
-	Pending []Progress `json:"pending,omitempty"` // 待回传进度，每话一条
+	Pending []Progress `json:"pending,omitempty"` // Progress pending upload, one entry per chapter.
 }
 
 // Store manages one account's offline data. Its methods are safe for concurrent use.
@@ -102,15 +102,15 @@ type Store struct {
 	owner backend.Account
 	addr  string
 	dir   string
-	owned bool // 目录里已记下 owner.json
+	owned bool // owner.json has been recorded in the directory.
 	idx   index
-	saved map[int]int // chapterID → mangaID，仅包含已落盘章节
+	saved map[int]int // Maps chapter ID to manga ID for stored chapters only.
 	// writing counts active Writers per title. A first download may not have a
 	// saved chapter yet, but cleanup must still keep its manifest and directory.
 	writing map[int]int
 	// open tracks chapters currently in the reader; Trim and Expire must not delete their files.
 	open map[int]bool
-	// reading 是没报到服务端的阅读会话（reading.go）
+	// reading holds unreported reading sessions (see reading.go).
 	reading []backend.ReadingSession
 }
 
@@ -249,7 +249,7 @@ func (s *Store) load() error {
 		m := &Manga{}
 		switch err := readJSON(filepath.Join(s.dir, e.Name(), mangaFile), m); {
 		case errors.Is(err, os.ErrNotExist):
-			continue // 只剩没存完的 c<id>.tmp，不算在清单里
+			continue // An incomplete c<id>.tmp alone does not count as a manifest entry.
 		case err != nil:
 			return err
 		}
@@ -447,7 +447,7 @@ func (s *Store) PutManga(in Manga, now int64) error {
 	}
 	for i := range next.Chapters {
 		if c := &next.Chapters[i]; c.Saved() && c.Read && c.DoneAt == 0 {
-			c.DoneAt = now // 在别处读完的，从知道的这一刻算
+			c.DoneAt = now // A chapter completed elsewhere gets the local timestamp when that completion is learned.
 		}
 	}
 	if old != nil {
@@ -480,7 +480,7 @@ func (s *Store) SaveCover(manga int, data []byte) error {
 	if err := os.MkdirAll(s.mangaDir(manga), 0o755); err != nil {
 		return err
 	}
-	// 先写临时文件再改名：死在写封面的中途不会留下半个文件，HasCover 与 Cover 也就不会读到解不出的图
+	// Write and rename a temporary cover so a process exit cannot leave an undecodable partial file for HasCover or Cover.
 	if err := writeFileAtomic(filepath.Join(s.mangaDir(manga), coverFile), data); err != nil {
 		return err
 	}
@@ -492,8 +492,8 @@ func (s *Store) Cover(manga int) ([]byte, error) {
 	return os.ReadFile(filepath.Join(s.mangaDir(manga), coverFile))
 }
 
-// SetOpen 换上阅读器里正开着的各话，nil 表示阅读器关了。这些话在 Trim、Expire 里留着，
-// 免得读到一半后面的页从盘上没了；用户亲手删除（Delete）不受影响。
+// SetOpen records chapters held by the reader, or nil after it closes. Trim and Expire keep them
+// so following pages do not disappear mid-read. Explicit Delete is unaffected.
 func (s *Store) SetOpen(chapters []int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -522,7 +522,7 @@ func (s *Store) Pages(chapter int) int {
 	return 0
 }
 
-// n 从 0 起。
+// n is zero-based.
 func (s *Store) Page(chapter, n int) ([]byte, error) {
 	s.mu.Lock()
 	manga, ok := s.saved[chapter]
@@ -545,7 +545,7 @@ func (s *Store) Mangas() []Manga {
 	return out
 }
 
-// Tracks 判断该作品是否在离线清单中，用于决定是否同步更新其章节与进度。
+// Tracks reports whether the title is in the offline manifest so callers can decide whether to sync its chapters and progress.
 func (s *Store) Tracks(manga int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -948,13 +948,13 @@ func (s *Store) Settle(p Progress) error {
 	return errors.Join(err, removeTrash(trash))
 }
 
-// Trim 仅清理已读离线话且不删 keep 与阅读器开着的话（SetOpen）；删尽后仍超 limit 时返回 false。
+// Trim removes only completed offline chapters not in keep or open in the reader. Return false if still above limit after trimming.
 func (s *Store) Trim(limit int64, keep int) bool {
 	var trash []string
 	s.mu.Lock()
 	ok := s.trim(limit, keep, &trash)
 	s.mu.Unlock()
-	// 文件没删掉就没腾出空间，不能当作够了
+	// A failed deletion reclaims no space; do not count it toward the target.
 	return removeTrash(trash) == nil && ok
 }
 
@@ -963,7 +963,7 @@ func (s *Store) trim(limit int64, keep int, trash *[]string) bool {
 	if used <= limit {
 		return true
 	}
-	// 只扫一遍：读完的按读完时间从早到晚删，删到不超上限为止
+	// Walk the candidates once, from earliest completion, until usage fits the limit.
 	var old []Chapter
 	for _, m := range s.idx.Mangas {
 		for _, c := range m.Chapters {
@@ -985,7 +985,7 @@ func (s *Store) trim(limit int64, keep int, trash *[]string) bool {
 	return used <= limit
 }
 
-// before 为时间戳（秒），返回删除的章节数与删除时的错误：没删掉不能当作「没有过期章节」。
+// before is a timestamp in seconds. Return the deletion count and any deletion error; an error is not the same as finding no expired chapters.
 func (s *Store) Expire(before int64) (int, error) {
 	var trash []string
 	s.mu.Lock()

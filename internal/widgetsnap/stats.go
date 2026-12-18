@@ -2,8 +2,8 @@ package widgetsnap
 
 const Stats Kind = "stats"
 
-// StatsData 是「阅读统计」：热力图从 From（周一）起逐日到快照当天，只算读完的话，口径同首页阅读统计。
-// 周、月两种范围与本月、上月同期的话数由小组件按 Heat 自己算（过了零点、月初也对）；连续天数要更早的记录，由主程序算好。
+// StatsData is the reading stats snapshot. Heat counts completed chapters per day from From (Monday) through the snapshot date, matching Home.
+// The widget derives week/month views and month-to-date comparisons from Heat, even after midnight or month rollover. The app computes the streak because it may require older records.
 type StatsData struct {
 	From      string    `json:"from"`
 	Heat      []int     `json:"heat"`
