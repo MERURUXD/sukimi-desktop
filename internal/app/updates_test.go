@@ -26,7 +26,7 @@ import (
 
 func init() { pollEvery = 20 * time.Millisecond }
 
-// 假数据：第 1 话为入库时抓取，第 4、5 话为今天，第 2、3 话为昨天。
+// Fixture: chapter 1 is fetched at library addition, chapters 4 and 5 today, and chapters 2 and 3 yesterday.
 func updatesHarness(t *testing.T, mangas int) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -72,7 +72,7 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 	if h.tt.HasText("第 1 话") {
 		t.Error("Chapter 1 was listed even though it was fetched with the initial library addition")
 	}
-	// 话名短时直接列出；全部未读不再补「N 话未读」，读过一部分才补
+	// List short chapter names directly. Add an unread count only when some, not all, chapters are unread.
 	if !h.tt.HasText("第 5 话、第 4 话") || !h.tt.HasText(joinDot("第 3 话、第 2 话", zh.UpdatesGroupUnread(1))) {
 		t.Errorf("No group summary; visible text: %q", h.tt.Texts())
 	}
@@ -102,7 +102,7 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 	}
 }
 
-// 特别关心排在同级（未读 / 已读）最前，未读优先于已读，标题前带星标
+// Unread groups sort first. Within each tier, favorites sort first and have a star before the title.
 func TestUpdatesFavoritesFirstWithMark(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
@@ -125,7 +125,7 @@ func TestUpdatesFavoritesFirstWithMark(t *testing.T) {
 		t.Errorf("No Favorites star; visible text: %q", h.tt.Texts())
 	}
 
-	// 今天把特别关心（作品 1）也全部标为已读后，未读的普通作品（作品 2）应排在它前面，它仍排在已读普通作品（作品 3）前面
+	// After reading all of work 1's chapters for today, unread non-favorite work 2 precedes it, but read non-favorite work 3 still follows it.
 	for _, k := range []int{4, 5} {
 		c := h.fake.ChapterState(apitest.ChapterID(1, k))
 		c.Read = true
@@ -144,7 +144,7 @@ func TestUpdatesFavoritesFirstWithMark(t *testing.T) {
 }
 
 func TestUpdatesLoadMoreWithoutDuplicates(t *testing.T) {
-	h := updatesHarness(t, 40) // 共 200 条，剔除入库时抓取的 40 条后余 160 条
+	h := updatesHarness(t, 40) // The server returns 200 rows; filtering the 40 initial library fetches leaves 160.
 	u := h.a.updates
 	h.until("fetch completion", func() bool {
 		u.list.ScrollToEnd()
@@ -210,8 +210,8 @@ func TestReadFromUpdatesReturnsToUpdates(t *testing.T) {
 	}
 }
 
-// 推送载荷解不开时只记日志（载荷截断到 200 字节），不能当成「没在检查」把轮次结束掉；
-// 同一连接上随后能解开的推送照常算数。
+// An undecodable push must log at most 200 bytes of payload without ending the running check.
+// A subsequent valid push on the same connection must still be handled.
 func TestUpdatesMalformedPushLoggedAndKeptRunning(t *testing.T) {
 	var logged syncBuffer
 	log.SetOutput(&logged)
@@ -240,8 +240,8 @@ func TestUpdatesMalformedPushLoggedAndKeptRunning(t *testing.T) {
 		}
 		return h.a.job != nil && h.a.job.running
 	})
-	// 订阅一连上就推了畸形的第一条：日志要记下原因（类型对不上），载荷只留前 200 字节；
-	// 检查还在进行说明它没被当成轮次结束
+	// The first push after subscribing has a type mismatch. Log the reason and only the first 200 bytes of payload.
+	// The check should still be running: the bad push was not treated as completion.
 	h.until("malformed push event logged", func() bool { return strings.Contains(logged.String(), "更新状态推送解不开") })
 	s := logged.String()
 	for _, line := range strings.Split(s, "\n") {
@@ -272,12 +272,12 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
-// pushMarker 填进畸形推送的 isRunning 字段，让载荷长过日志截断的 200 字节：帧仍是合法 JSON，
-// 只是 isRunning 是字符串，解到结构体时才报类型不匹配。
+// pushMarker makes the malformed event's isRunning field long enough to test the 200-byte log cap.
+// The frame is valid JSON, but isRunning is a string, so decoding the struct fails.
 var pushMarker = strings.Repeat("MARK", 100)
 
-// serveMalformedPush 按 graphql-transport-ws 完成握手，收到订阅请求后连推两条：
-// 第一条 data 比 200 字节还长且解不开，第二条能解开（3 部检查完）。出错只记下让断言在主 goroutine 里做。
+// serveMalformedPush completes a graphql-transport-ws handshake and sends two events after subscribing.
+// The first has over 200 bytes of data and fails decoding; the second is valid and completes three checks. Report errors without stopping the main test goroutine.
 func serveMalformedPush(t *testing.T, w http.ResponseWriter, r *http.Request) {
 	conn, rw, err := w.(http.Hijacker).Hijack()
 	if err != nil {
@@ -303,7 +303,7 @@ func serveMalformedPush(t *testing.T, w http.ResponseWriter, r *http.Request) {
 	if send(`{"type":"connection_ack"}`) != nil {
 		return
 	}
-	// 客户端发 subscribe 的那一帧带掩码：两字节头 + 四字节掩码
+	// The client's subscribe frame is masked: a two-byte header followed by a four-byte mask.
 	var head [2]byte
 	if _, err := io.ReadFull(rw, head[:]); err != nil {
 		return
@@ -334,7 +334,7 @@ func TestCheckUpdatesRefreshesWithoutRefetchingCovers(t *testing.T) {
 	revision := h.a.libraryRev
 	h.click(zh.UpdatesCheck())
 	h.until("check started", func() bool { return h.tt.HasText(zh.UpdatesCheckProgress(0, 3)) })
-	// 假服务端没有推送，靠轮询知道检查完了
+	// The fake server does not push updates, so the client learns completion by polling.
 	h.until("checks completed", func() bool {
 		return h.a.job != nil && !h.a.job.running && h.fake.Requests("UpdatesFeed") > feeds &&
 			h.fake.Requests("Library") > libs && h.a.libraryRev > revision && !h.a.updates.loading
@@ -400,7 +400,7 @@ func TestUpdatesContextMenuOpensDetail(t *testing.T) {
 func TestUpdatesLoadMoreFailureShownAtBottom(t *testing.T) {
 	h := updatesHarness(t, 40)
 	u := h.a.updates
-	u.err = func(locales.Messages) string { return "更新载入失败：虚构的错误" } // 假服务端不支持仅让翻页失败，直接注入错误状态
+	u.err = func(locales.Messages) string { return "更新载入失败：虚构的错误" } // Inject the error because the fake server cannot fail only pagination.
 	h.until("scroll to bottom", func() bool {
 		u.list.ScrollToEnd()
 		r, ok := h.tt.Find(zh.CommonRetry())
@@ -411,7 +411,7 @@ func TestUpdatesLoadMoreFailureShownAtBottom(t *testing.T) {
 	}
 }
 
-// 假服务端固定每部每天两话，此处直接替换列表以构造多话场景。
+// The fake server has two chapters per work per day. Replace the list directly to exercise a longer group.
 func (h *harness) setUpdates(rows ...update) {
 	u := h.a.updates
 	act(func() {
@@ -471,7 +471,7 @@ func TestUpdatesSingleChapterReadsDirectly(t *testing.T) {
 func TestUpdatesCoverOpensDetailAndFliesBack(t *testing.T) {
 	heavyTest(t)
 	h := updatesHarness(t, 3)
-	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
+	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // Disable reduced motion, the test default, to verify the cover flight.
 	h.click(zh.FeedDetailsFor("虚构作品 2"))
 	h.tt.Frame()
 	if f := h.a.flight; f == nil || !f.toDetail || f.m.id != 2 || f.from.W != feedCoverW {
@@ -530,7 +530,7 @@ func TestFeedCols(t *testing.T) {
 	}
 }
 
-// 行尾照网页版：点标已读、下载都不进阅读器；下载排队时显示进度，下完（离开队列）后变成已下载
+// Match the web client: neither marking nor downloading opens the reader. A queued download shows progress and becomes downloaded after it leaves the queue.
 func TestUpdatesRowMarkAndDownload(t *testing.T) {
 	h := updatesHarness(t, 1)
 	h.fake.Queue = []apitest.Download{}
@@ -572,10 +572,10 @@ func TestUpdatesRowMarkAndDownload(t *testing.T) {
 	})
 }
 
-// 下完后还留在队列里（FINISHED）或离开队列都算下完
+// A download counts as complete whether it stays in the queue as FINISHED or leaves it.
 func TestUpdatesDownloadFinished(t *testing.T) {
 	heavyTest(t)
-	// 队列里没有在下的时候按空闲间隔轮询
+	// Use the idle polling interval when the queue has no active downloads.
 	was := downloadsIdlePoll
 	downloadsIdlePoll = 20 * time.Millisecond
 	t.Cleanup(func() { downloadsIdlePoll = was })
@@ -603,7 +603,7 @@ func TestUpdatesDownloadFinished(t *testing.T) {
 	}
 }
 
-// 入队后还没看到队列就下完离开了，也要查到已下载
+// Detect a completed download even if it entered and left the queue before the client observed it.
 func TestUpdatesDownloadFinishedBeforeQueueSeen(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
@@ -682,7 +682,7 @@ func TestUpdatesLanguageChangeKeepsExpandedGroup(t *testing.T) {
 	}
 }
 
-// 断线重连会让任务先当结束、再当开始，每次都起一条轮询；旧链要让位，请求量不随重连次数涨。
+// Reconnects can first report completion and then restart the check. Each restart must replace the old polling chain rather than add another.
 func TestUpdatePollingDoesNotMultiplyPerReconnect(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.CheckTime = 2, time.Hour
@@ -696,10 +696,10 @@ func TestUpdatePollingDoesNotMultiplyPerReconnect(t *testing.T) {
 			h.a.jobChanged(updateJob{running: true, total: 2})
 		})
 	}
-	// 重连前派出的请求回来、旧链各自的下一步到点，都要先过去，旧链才停得下
+	// Allow outstanding requests and the next timer tick of each superseded chain to pass before measuring.
 	h.runFor(5 * pollEvery)
-	// 一条轮询链同一时刻最多一个 UpdateStatus 在路上：扣住服务端的回答，扣住的请求数就是还在跑的链数。
-	// 不按真实时间窗口比次数：每次轮询都走一趟请求，机器忙闲能让同样时长里的次数差好几倍
+	// A chain has at most one UpdateStatus request in flight. Hold server replies to count active chains.
+	// Counting requests in a real-time window is unreliable: each poll makes a round trip, so machine load changes the count.
 	release := h.fake.Hold("UpdateStatus")
 	t.Cleanup(release)
 	h.until("poll request reached the server", func() bool { waiting, _ := h.fake.Held("UpdateStatus"); return waiting > 0 })
@@ -709,7 +709,7 @@ func TestUpdatePollingDoesNotMultiplyPerReconnect(t *testing.T) {
 	}
 }
 
-// 更新页开着时别处改了书库：标记陈旧后当场重取，不等离开再回来。
+// A library change while Updates is open should reload the stale feed without leaving and reopening it.
 func TestUpdatesReloadsWhileShownAfterChange(t *testing.T) {
 	h := updatesHarness(t, 3)
 	reqs := h.fake.Requests("UpdatesFeed")
@@ -720,7 +720,7 @@ func TestUpdatesReloadsWhileShownAfterChange(t *testing.T) {
 	h.until("updates refetched", func() bool { return h.fake.Requests("UpdatesFeed") > reqs && !h.a.updates.loading })
 }
 
-// 更新页开着过零点：「今天」的分组改称「昨天」，不等重开页面。
+// If Updates stays open past midnight, the 「今天」 group should become 「昨天」 without reopening the page.
 func TestUpdatesDayLabelsTurnAtMidnight(t *testing.T) {
 	heavyTest(t)
 	h := updatesHarness(t, 3)
@@ -750,7 +750,7 @@ func TestUpdatesTitleAlignedWithOrWithoutDot(t *testing.T) {
 	h.click(zh.NavUpdates())
 	h.until("updates list", func() bool { return h.a.updates != nil && len(h.a.updates.rows) > 0 })
 	h.settle()
-	// 今天：虚构作品 2 有未读（带圆点），虚构作品 3 全读过（无圆点）
+	// Today, 「虚构作品 2」 has unread chapters and a dot, while 「虚构作品 3」 is fully read and has no dot.
 	for _, title := range []string{"虚构作品 2", "虚构作品 3"} {
 		name, ok := h.tt.Find(title)
 		cover, ok2 := h.tt.Find(zh.FeedDetailsFor(title))
@@ -785,7 +785,7 @@ func TestGroupSummaryListsShortNamesOnly(t *testing.T) {
 	}
 }
 
-// 多来源作品的组里，两个来源都只写了「第 N 话」的同一话在摘要里只写一次；带副标题、同一来源、号不同的都照列。
+// The summary collapses plain matching numbers across sources (for example 「第 N 话」), but keeps subtitles, same-source entries, and different numbers separate.
 func TestGroupSummaryMergesSameChapterAcrossSources(t *testing.T) {
 	u := &updates{rows: []update{
 		{manga: 2, name: "第 12 话", title: "潮汐 重制"},
@@ -799,8 +799,8 @@ func TestGroupSummaryMergesSameChapterAcrossSources(t *testing.T) {
 		want string
 	}{
 		{[]int{0, 1, 2}, "第 12 话、第11话"},
-		{[]int{1, 3}, "第11话、第 11 话 归港"}, // 带副标题不认
-		{[]int{1, 4}, "第11话、第11话"},      // 同一来源的两话不合
+		{[]int{1, 3}, "第11话、第 11 话 归港"}, // A subtitle prevents deduplication.
+		{[]int{1, 4}, "第11话、第11话"},      // Two chapters from the same source stay separate.
 	}
 	for _, c := range cases {
 		if got := groupSummary(zh, u, c.g, 0); got != c.want {
