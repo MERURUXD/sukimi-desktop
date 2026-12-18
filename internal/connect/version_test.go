@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// 没用 ldflags 设版本号时取依赖的模块版本，设了的照用。
+// Use the dependency module version unless an explicit version was set through ldflags.
 func TestEmbeddedShikiVersion(t *testing.T) {
 	if got := embeddedShikiVersion("dev"); got == "dev" || !strings.HasPrefix(got, "v") {
 		t.Fatalf("Version without an override = %q", got)

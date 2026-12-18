@@ -90,7 +90,7 @@ func TestManagerInstallStripPrefixUpgradeAndUninstall(t *testing.T) {
 		t.Fatalf("Top-level directory was not stripped correctly or file contents were wrong: got=%q err=%v", got, err)
 	}
 
-	// 覆盖升级到 v2
+	// Cover upgrading to v2.
 	zipV2, sumV2 := buildTestZip(t, map[string]string{
 		"onnxruntime.dll":                     "ort-v2",
 		"DirectML.dll":                        "dml-v2",
@@ -291,7 +291,7 @@ func TestManagerRequiredFilesForDLLPlugin(t *testing.T) {
 	if !ok || inst.ExePath != "" || inst.SizeBytes == 0 {
 		t.Fatalf("DLL plugin readiness status is incorrect: ok=%v inst=%+v", ok, inst)
 	}
-	// 删除模型文件后 Installed 应立刻感知失效。
+	// Removing a model file must immediately make Installed report it unavailable.
 	if err := os.Remove(filepath.Join(inst.Dir, "models", "ijanai_v3detail_span_2x.onnx")); err != nil {
 		t.Fatal(err)
 	}

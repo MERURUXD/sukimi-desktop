@@ -39,7 +39,7 @@ func TestCacheRoundTripIsolationAndTrim(t *testing.T) {
 		t.Fatal("The cache was not isolated between servers")
 	}
 
-	// 破坏文件魔数头应视作未命中
+	// A corrupt magic header must produce a cache miss.
 	if err := os.WriteFile(c1.file("bad"), []byte("corrupt"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestCacheRoundTripIsolationAndTrim(t *testing.T) {
 	}
 	_ = os.Remove(c1.file("bad"))
 
-	// LRU Trim：写 3 份，刷旧其中 1 份，裁剪后最旧的先被清理
+	// Write three entries, age one of them, and confirm LRU trimming removes the oldest first.
 	kOld := CacheKey(1, 0, ModelWaifu2xV3Art, hash1)
 	kMid := CacheKey(2, 0, ModelWaifu2xV3Art, hash1)
 	kNew := CacheKey(3, 0, ModelWaifu2xV3Art, hash1)
@@ -62,10 +62,10 @@ func TestCacheRoundTripIsolationAndTrim(t *testing.T) {
 	_ = os.Chtimes(c1.file(kOld), now.Add(-3*time.Hour), now.Add(-3*time.Hour))
 	_ = os.Chtimes(c1.file(kMid), now.Add(-2*time.Hour), now.Add(-2*time.Hour))
 	_ = os.Chtimes(c1.file(kNew), now.Add(-1*time.Hour), now.Add(-1*time.Hour))
-	// 对 k1 也设成最新避免干扰
+	// Mark k1 recent too so it does not interfere.
 	_ = os.Chtimes(c1.file(k1), now, now)
 
-	// 此时共有 k1(196B) + kOld/kMid/kNew(各216B) = 844B；上限 600B -> 目标 450B，应删掉 kOld 与 kMid，保留 kNew(216B)+k1(196B)=412B。
+	// Total size is 844 B: k1 at 196 B and kOld, kMid, kNew at 216 B each. A 600 B cap targets 450 B, so remove kOld and kMid and keep 412 B.
 	Trim(root, 600)
 	if _, ok := c1.Get(kOld); ok {
 		t.Fatal("Trim did not remove the oldest cache entry")
@@ -98,7 +98,7 @@ func TestCacheNilSafe(t *testing.T) {
 	}
 }
 
-// PutImage 存的是与原来一样的 BestSpeed PNG，读出来能还原同样的像素；旧版写下的条目照样能读。
+// PutImage uses the same BestSpeed PNG encoding and round-trips identical pixels. Older entries still decode.
 func TestCachePutImageStoresPNG(t *testing.T) {
 	c := OpenCache(t.TempDir(), backend.SuwayomiAt("https://a.example.com/"))
 	img := image.NewRGBA(image.Rect(0, 0, 31, 17))
@@ -137,7 +137,7 @@ func TestCachePutImageStoresPNG(t *testing.T) {
 	}
 }
 
-// blockingImage 在第一次取像素时停住，模拟正在编码 PNG 的写入。
+// blockingImage stalls at the first pixel access to simulate an in-flight PNG encode.
 type blockingImage struct {
 	image.Image
 	started chan struct{}
@@ -153,7 +153,7 @@ func (b *blockingImage) At(x, y int) color.Color {
 	return b.Image.At(x, y)
 }
 
-// 清空等进行中的写入做完再删：Windows 上删不掉开着的临时文件，写完晚到的条目也不能在清空后冒出来。
+// Clear waits for writes before deletion: Windows cannot remove an open temporary file, and a late publication must not repopulate the cache.
 func TestCacheClearWaitsForInFlightPut(t *testing.T) {
 	c := OpenCache(t.TempDir(), backend.SuwayomiAt("https://a.example.com"))
 	img := &blockingImage{Image: image.NewNRGBA(image.Rect(0, 0, 4, 4)), started: make(chan struct{}), release: make(chan struct{})}

@@ -22,7 +22,7 @@ func TestConvert(t *testing.T) {
 	}
 }
 
-// 一字对多字时两边必须收敛到同一个写法，比较书名才不会因为原文用了哪个繁体字而对不上。
+// Multiple Traditional candidates must converge on the same form, or title matching would depend on the spelling chosen.
 func TestSimplifiedFoldsVariants(t *testing.T) {
 	for _, pair := range [][2]string{{"頭髮", "頭發"}, {"後宮", "后宫"}, {"乾杯", "干杯"}} {
 		if Simplified(pair[0]) != Simplified(pair[1]) {

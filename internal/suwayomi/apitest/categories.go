@@ -8,14 +8,14 @@ import (
 	"strings"
 )
 
-// Meta 用来模拟其他客户端创建的隐藏分类。
+// Meta simulates hidden categories created by other clients.
 type Category struct {
 	ID              int
 	Name            string
 	Order           int
 	Default         bool
 	IncludeInUpdate string
-	// IncludeInDownload 只记搁置分类建出来时的值，书库查询不返回
+	// IncludeInDownload records only the value used to create a shelved category; library queries do not return it.
 	IncludeInDownload string
 	Meta              map[string]string
 }

@@ -9,7 +9,7 @@ import (
 func TestParseTagsFollowsWeb(t *testing.T) {
 	got := ParseTags(map[string]string{
 		"sukimi.tags.1":  `{"add":["  热血   少年 ","热血 少年",3,"Romance"],"hide":["连载中"]}`,
-		"sukimi.tags.2":  `{"add":[],"hide":[]}`, // 空的不算
+		"sukimi.tags.2":  `{"add":[],"hide":[]}`, // Ignore empty entries.
 		"sukimi.tags.3":  `坏值`,
 		"sukimi.tags.4":  `[1,2]`,
 		"sukimi.tags.0":  `{"add":["零"]}`,
@@ -30,11 +30,11 @@ func TestTagEditsLikeWeb(t *testing.T) {
 	genre := []string{"Romance", "连载中", "romance", "校园"}
 	e := HideSource(TagEdit{}, "连载中", true)
 	e = AddTag(e, "治愈")
-	e = AddTag(e, "治愈 ") // 重复
+	e = AddTag(e, "治愈 ") // Duplicate.
 	if got := TagsOf(genre, e); !slices.Equal(got, []string{"Romance", "校园", "治愈"}) {
 		t.Fatalf("TagsOf %v", got)
 	}
-	e = AddTag(e, "连载中") // 和隐藏的来源标签同名：取消隐藏
+	e = AddTag(e, "连载中") // Matching a hidden source tag makes it visible again.
 	if len(e.Hide) != 0 || slices.Contains(e.Add, "连载中") {
 		t.Fatalf("Unexpected hidden value from AddTag: %+v", e)
 	}

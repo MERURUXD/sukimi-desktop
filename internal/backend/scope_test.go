@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// 账号各是各的键；Suwayomi 单用户 0（旧版没有账号查询）的键就是地址，与升级前按地址存的本机数据对得上。
-// 没查到账号的没有键。
+// Accounts have separate keys. Legacy single-user Suwayomi uses account zero and the address-only key for local data compatibility.
+// An unidentified account gets no key.
 func TestScopeKeys(t *testing.T) {
 	suwa := SuwayomiAt("https://example.invalid/")
 	if got := suwa.Unclaimed().Key(); got != "https://example.invalid" || suwa.Key() != got {
@@ -28,7 +28,7 @@ func TestScopeKeys(t *testing.T) {
 	}
 }
 
-// 存进配置再读回来，单用户 0 仍算查到；只有服务端那一半的仍算没查到。
+// After a config round trip, account zero remains known; a server-only record still has no known account.
 func TestAccountJSONRoundTrip(t *testing.T) {
 	suwa := SuwayomiAt("https://example.invalid")
 	for _, want := range []Account{AccountOf(suwa, 0), AccountOf(suwa, 3), {Instance: suwa}} {

@@ -19,8 +19,8 @@ import (
 
 const day = int64(86400_000)
 
-// 虚构书库：「星海」在「追更」分类里，读过第 1 话（有阅读时间）；「雾港」在默认分类里，
-// 只有第 1 话的已读标记、没有阅读时间。章节按 Mihon 的习惯从新到旧排。
+// Fixture library: 「星海」 is in 「追更」 and has a recorded chapter 1 read. 「雾港」 is uncategorized,
+// with chapter 1 marked read but no read timestamp. Chapters arrive newest first in Mihon order.
 func library() shikitest.Backup {
 	chapters := func(prefix string, read int) []shikitest.Chapter {
 		var out []shikitest.Chapter
@@ -87,7 +87,7 @@ func TestLibraryHasDefaultCategoryAndSummaries(t *testing.T) {
 	}
 }
 
-// 界面按从旧到新排、Order 从 1 起（同 Suwayomi）；排反了下一话、标前面已读都会反着来。
+// The UI needs oldest-first order starting at 1, as in Suwayomi. Reversing it would break Next Chapter and Mark Earlier Read.
 func TestDetailListsChaptersOldestFirst(t *testing.T) {
 	_, se := seeded(t)
 	lib, _ := se.Library(ctx)
@@ -137,8 +137,8 @@ func TestProgressAnswersUnread(t *testing.T) {
 	}
 }
 
-// 书库整个标已读时章节常常过万，Shiki 一次只收 api.MaxBatch 话：要分批发，
-// 跨批的作品回最后一批的未读数。
+// A whole-library read marking can exceed api.MaxBatch and must be split into requests.
+// Use a title's last unread count if the title spans batches.
 func TestMarkChaptersSplitsPastServerBatch(t *testing.T) {
 	chapters := func(prefix string, n int) []shikitest.Chapter {
 		out := make([]shikitest.Chapter, n)
@@ -176,7 +176,7 @@ func TestMarkChaptersSplitsPastServerBatch(t *testing.T) {
 	if len(longIDs) != api.MaxBatch || len(shortIDs) != 3 {
 		t.Fatalf("Chapter counts: %d and %d", len(longIDs), len(shortIDs))
 	}
-	// 两部作品都跨两批
+	// Both titles appear in both batches.
 	ids := slices.Concat(longIDs[:api.MaxBatch-1], shortIDs, longIDs[api.MaxBatch-1:])
 	got, err := se.MarkChapters(ctx, ids, true)
 	if err != nil {
@@ -249,7 +249,7 @@ func TestLibraryMembership(t *testing.T) {
 	if err != nil || !m.InLibrary || m.SourceName != "虚构图源" || m.Title != "雾港" {
 		t.Fatalf("Adding to the library again: %+v, %v", m, err)
 	}
-	// 移出书库不丢阅读记录
+	// Removing an entry from the library keeps its reading history.
 	if m.Unread != 2 {
 		t.Fatalf("Unread count after adding again = %d", m.Unread)
 	}
@@ -290,7 +290,7 @@ func TestCategoryManagement(t *testing.T) {
 	if cats[1].Count != 1 || cats[3].IncludeInUpdate != backend.InclusionExclude || cats[2].IncludeInUpdate != backend.InclusionUnset {
 		t.Fatalf("Category details = %+v", cats)
 	}
-	// 把「本季」挪到「追更」的位置
+	// Move 「本季」 into the slot occupied by 「追更」.
 	if err := se.MoveCategory(ctx, id, cats[1].Order); err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func TestCategoryManagement(t *testing.T) {
 	}
 }
 
-// 元数据按用户分：键里不带账号号，别的用户看不到。
+// Metadata is account-scoped. Its key needs no account suffix and other users cannot read it.
 func TestMetaIsPerUser(t *testing.T) {
 	s, se := seeded(t)
 	lib, _ := se.Library(ctx)
@@ -363,7 +363,7 @@ func TestMetaIsPerUser(t *testing.T) {
 	}
 }
 
-// 页图要插件才有，真 Shiki 测不到：用录好的响应。页按 Index 排，缺页报不完整。
+// Use a recorded page response because a live Shiki server needs a plugin here. Sort by Index and reject missing pages as incomplete.
 func TestChapterPagesFollowIndex(t *testing.T) {
 	var answer atomic.Value
 	answer.Store(`[{"index":1,"url":"/api/v1/chapters/7/pages/1"},{"index":0,"url":"/api/v1/chapters/7/pages/0"}]`)
@@ -387,7 +387,7 @@ func TestChapterPagesFollowIndex(t *testing.T) {
 	}
 }
 
-// 图源列表一时取不到：书库照样读出来，图源名用上次取到的。
+// A temporary source-list failure does not fail the library load; reuse the last known source names.
 func TestLibrarySurvivesSourcesFailure(t *testing.T) {
 	s := shikitest.Start(t)
 	s.Import(s.Admin(), library())

@@ -17,13 +17,13 @@ func TestStatsSince(t *testing.T) {
 		now  time.Time
 		want time.Time
 	}{
-		// 2026-11-15 是周日，这一周的周一是 11-09，往前 52 周是 2025-11-10
+		// November 15, 2026 is Sunday. This week starts November 9; 52 weeks earlier is November 10, 2025.
 		{"周日", time.Date(2026, 11, 15, 22, 0, 0, 0, shanghai), time.Date(2025, 11, 10, 0, 0, 0, 0, shanghai)},
 		{"周一零点", time.Date(2026, 11, 9, 0, 0, 0, 0, shanghai), time.Date(2025, 11, 10, 0, 0, 0, 0, shanghai)},
-		// 中间隔着进、退夏令时，按日历往前数，起点还是周一零点
+		// Both DST transitions occur between these dates. Calendar-day stepping still starts at Monday midnight.
 		{"跨夏令时", time.Date(2026, 3, 10, 8, 0, 0, 0, ny), time.Date(2025, 3, 10, 0, 0, 0, 0, ny)},
 		{"跨年", time.Date(2027, 1, 2, 12, 0, 0, 0, shanghai), time.Date(2025, 12, 29, 0, 0, 0, 0, shanghai)},
-		// 2012 是闰年，12-31 是周一：热力图从 01-02 起，今年读完要从元旦算
+		// In leap year 2012, December 31 is Monday. The heatmap begins January 2, but year totals begin January 1.
 		{"闰年年底的周一", time.Date(2012, 12, 31, 9, 0, 0, 0, shanghai), time.Date(2012, 1, 1, 0, 0, 0, 0, shanghai)},
 	}
 	for _, c := range cases {
@@ -48,20 +48,20 @@ func TestSummarizeHeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := func(m time.Month, d, h, min int) int64 { return time.Date(2026, m, d, h, min, 0, 0, ny).Unix() }
-	// 2026-11-04 是周三：最后一列是 11-02（周一，退夏令时次日）到 11-08，周四起还没到；第一格是 2025-11-03
+	// November 4, 2026 is Wednesday. The final column runs Monday November 2 to Sunday November 8, with Thursday onward still in the future; the first cell is November 3, 2025.
 	now := time.Date(2026, 11, 4, 20, 0, 0, 0, ny)
 	last := (HeatWeeks - 1) * 7
 	reads := []StatRead{
-		{1, at(11, 4, 0, 5), true},                                // 今天
-		{1, at(11, 4, 23, 59), true},                              // 今天
-		{2, at(11, 5, 1, 0), true},                                // 时钟快了的未来算今天
-		{2, at(11, 1, 23, 30), true},                              // 退夏令时那天（25 小时）的末尾，还是上周日
-		{3, at(11, 1, 0, 30), true},                               // 同一天开头
-		{3, at(3, 8, 3, 0), true},                                 // 进夏令时那天（23 小时）
-		{3, at(3, 8, 23, 30), true},                               // 同一天末尾
-		{4, at(11, 3, 12, 0), false},                              // 读了没读完：不进热力图
-		{5, 0, true},                                              // 没有时间
-		{6, time.Date(2025, 11, 2, 12, 0, 0, 0, ny).Unix(), true}, // 窗口前一天
+		{1, at(11, 4, 0, 5), true},                                // Today.
+		{1, at(11, 4, 23, 59), true},                              // Today.
+		{2, at(11, 5, 1, 0), true},                                // A future timestamp due to clock skew counts today.
+		{2, at(11, 1, 23, 30), true},                              // The end of the 25-hour fall-back day is still the previous Sunday.
+		{3, at(11, 1, 0, 30), true},                               // Start of that same day.
+		{3, at(3, 8, 3, 0), true},                                 // The 23-hour spring-forward day.
+		{3, at(3, 8, 23, 30), true},                               // End of that same day.
+		{4, at(11, 3, 12, 0), false},                              // An unfinished chapter is not counted by the heatmap.
+		{5, 0, true},                                              // No timestamp.
+		{6, time.Date(2025, 11, 2, 12, 0, 0, 0, ny).Unix(), true}, // The day before the window.
 	}
 	s := Summarize(reads, now)
 	if got := s.Day(0); got.Year() != 2025 || got.Month() != 11 || got.Day() != 3 || got.Weekday() != time.Monday {
@@ -104,7 +104,7 @@ func TestSummarizeDayWorks(t *testing.T) {
 		{2, at(17, 10), true},
 		{2, at(17, 11), true},
 		{3, at(17, 12), true},
-		{4, at(17, 13), false}, // 没读完不算这天读的作品
+		{4, at(17, 13), false}, // An unfinished chapter does not count toward the works completed that day.
 	}, now)
 	want := []WorkCount{{Manga: 2, N: 2}, {Manga: 3, N: 1}, {Manga: 1, N: 1}}
 	got := s.Works[s.Today-1]
@@ -119,14 +119,14 @@ func TestSummarizeDayWorks(t *testing.T) {
 func TestSummarizeWeekCounts(t *testing.T) {
 	loc, _ := time.LoadLocation("Asia/Shanghai")
 	at := func(d, h int) int64 { return time.Date(2026, 11, d, h, 0, 0, 0, loc).Unix() }
-	// 2026-11-15 是周日：本周是 11-09 到 11-15
+	// November 15, 2026 is Sunday; this week spans November 9–15.
 	now := time.Date(2026, 11, 15, 21, 0, 0, 0, loc)
 	s := Summarize([]StatRead{
 		{1, at(15, 9), true},
 		{1, at(14, 9), true},
-		{2, at(9, 0), true},   // 周一零点算本周
-		{3, at(12, 9), false}, // 读了没读完：算读过，不算读完
-		{4, at(8, 23), true},  // 上周日
+		{2, at(9, 0), true},   // Monday at midnight belongs to the current week.
+		{3, at(12, 9), false}, // An unfinished chapter counts as reading, not completion.
+		{4, at(8, 23), true},  // Previous Sunday.
 		{1, at(10, 9), true},
 	}, now)
 	if s.WeekDone != 4 || !slices.Equal(s.WeekWorks, []int{1, 3, 2}) {
@@ -149,16 +149,16 @@ func TestSummarizeMonthAndLastMonth(t *testing.T) {
 		reads           []StatRead
 		month, prevSame int
 	}{
-		// 12-02 是周三：上个月最后两天在同一列，不算本月
+		// December 2 is Wednesday. The preceding month's last two days are in the same column but do not count toward December.
 		{"月初", time.Date(2026, 12, 2, 23, 0, 0, 0, loc), []StatRead{
 			{1, day(2026, 12, 1), true}, {1, day(2026, 11, 30), true}, {2, day(2026, 12, 2), false},
 			{1, day(2026, 11, 1), true}, {1, day(2026, 11, 2), true}, {1, day(2026, 11, 3), true},
 		}, 1, 2},
-		// 1 月比去年 12 月
+		// Compare January with December of the previous year.
 		{"跨年", time.Date(2027, 1, 10, 9, 0, 0, 0, loc), []StatRead{
 			{1, day(2027, 1, 3), true}, {1, day(2026, 12, 10), true}, {1, day(2026, 12, 11), true},
 		}, 1, 1},
-		// 3-31 比 2 月：2 月没有 31 日，整个 2 月都算同期，3 月的不算
+		// When comparing March 31 with February, use all of February since it has no 31st, and exclude March from the previous-period total.
 		{"上月没有这一天", time.Date(2026, 3, 31, 9, 0, 0, 0, loc), []StatRead{
 			{1, day(2026, 2, 28), true}, {1, day(2026, 2, 1), true}, {1, day(2026, 3, 1), true}, {1, day(2026, 1, 31), true},
 		}, 1, 2},
@@ -184,7 +184,7 @@ func TestSummarizeYear(t *testing.T) {
 	if s.YearDone != 3 || s.YearMonths != [12]int{2, 0, 0, 0, 0, 1} {
 		t.Errorf("Unexpected chapter count for this year: %d, by month %v", s.YearDone, s.YearMonths)
 	}
-	// 热力图从 2012-01-02 起，元旦读的只进今年
+	// The heatmap starts January 2, 2012. A read on New Year's Day counts only toward the year.
 	s = Summarize([]StatRead{{1, day(2012, 1, 1), true}, {1, day(2012, 1, 2), true}}, time.Date(2012, 12, 31, 9, 0, 0, 0, loc))
 	if s.YearDone != 2 || s.Done(0) != 1 {
 		t.Errorf("Leap-year end: yearly count %d, heatmap count %d; want 2 and 1", s.YearDone, s.Done(0))
@@ -232,7 +232,7 @@ func TestSummarizeLongest(t *testing.T) {
 	for d := 1; d <= 5; d++ {
 		reads = append(reads, StatRead{1, day(3, d), true}, StatRead{1, day(8, 10+d), true})
 	}
-	reads = append(reads, StatRead{1, day(8, 16), false}) // 没读完接不上
+	reads = append(reads, StatRead{1, day(8, 16), false}) // An unfinished chapter does not extend the streak.
 	s := Summarize(reads, time.Date(2026, 11, 15, 9, 0, 0, 0, loc))
 	if end := s.Day(s.LongestEnd); s.Longest != 5 || end.Month() != 8 || end.Day() != 15 {
 		t.Errorf("Longest streak is %d days, ending %v; want 5 days, with the tie broken by the later end date of August 15", s.Longest, end)
@@ -244,8 +244,8 @@ func TestSummarizeTop(t *testing.T) {
 	now := time.Date(2026, 11, 15, 9, 0, 0, 0, loc)
 	ago := func(d int) int64 { return now.AddDate(0, 0, -d).Unix() }
 	s := Summarize([]StatRead{
-		{1, ago(0), true}, {1, ago(29), true}, // 第 30 天（含今天）还算
-		{2, ago(30), true}, {2, ago(30), true}, {2, ago(31), true}, // 30 天前的不算
+		{1, ago(0), true}, {1, ago(29), true}, // The 30th day still counts when today is included.
+		{2, ago(30), true}, {2, ago(30), true}, {2, ago(31), true}, // A date 30 days ago is outside the window.
 		{3, ago(3), true}, {3, ago(4), true},
 		{4, ago(1), true},
 		{5, ago(2), true},
@@ -268,12 +268,12 @@ func TestHeatLevel(t *testing.T) {
 	}
 }
 
-// 按代表成员汇总时，各段时间只记这段里真读过的来源：一年里别处读过的来源不算进这一天、这一周。
+// When grouping by representative member, count only sources read in each period. A read elsewhere in the year must not count toward the current day or week.
 func TestSummarizeSourcesPerPeriod(t *testing.T) {
 	loc := time.UTC
 	now := time.Date(2026, 11, 15, 12, 0, 0, 0, loc)
 	at := func(m time.Month, d int) int64 { return time.Date(2026, m, d, 10, 0, 0, 0, loc).Unix() }
-	// 作品以 1 代表：今天在来源 2 上读完，几个月前在来源 1 上读完
+	// Entry 1 represents the work: a chapter finished on source 2 today and another on source 1 months ago.
 	reads := []StatRead{{1, at(11, 15), true}, {1, at(8, 1), true}}
 	s := SummarizeSources(reads, []int{2, 1}, now)
 	if got := s.Works[s.Today]; len(got) != 1 || !slices.Equal(got[0].Sources, []int{2}) {

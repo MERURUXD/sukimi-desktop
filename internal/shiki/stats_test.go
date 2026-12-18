@@ -15,7 +15,7 @@ import (
 	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
-// 按天的时长、页和读完都按调用方的时差分天；排行带作品，书名和封面齐全。
+// Day totals for time, pages, and completions use the caller's UTC offset. Ranking entries include work identity, title, and cover.
 func TestReadingStatsByDay(t *testing.T) {
 	srv := shikitest.Start(t)
 	srv.Import(srv.Admin(), library())
@@ -30,7 +30,7 @@ func TestReadingStatsByDay(t *testing.T) {
 	if err != nil || len(detail.Chapters) < 2 {
 		t.Fatalf("Unexpected details: %+v, %v", detail, err)
 	}
-	// UTC 20 点开读：东八区已是第二天
+	// A session starting at 20:00 UTC is already on the next day in UTC+08:00.
 	base := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -3).Add(20 * time.Hour)
 	first := backend.ReadingSession{ID: "a", Chapter: detail.Chapters[0].ID, Started: base, Active: 4 * time.Minute,
 		PageCount: 5, Pages: []backend.PageRange{{Start: 0, End: 5}}, Completed: base.Add(5 * time.Minute), Ended: base.Add(5 * time.Minute)}
@@ -47,7 +47,7 @@ func TestReadingStatsByDay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 样例书库早先读过一话，那天没有会话：读完退回按最后阅读时间数，没有时长
+	// On the fixture's older day with no session, count the read from its last-read timestamp without duration.
 	if got.Duration != 10*time.Minute || got.Pages != 8 || got.UniquePages != 8 || len(got.Days) != 3 {
 		t.Fatalf("Unexpected summary: %+v", got)
 	}
@@ -60,7 +60,7 @@ func TestReadingStatsByDay(t *testing.T) {
 	if !d0.Date.Equal(want) || d0.Duration != 4*time.Minute || d0.Chapters != 1 || d0.Pages != 5 {
 		t.Fatalf("Day 1 = %+v, want %v", d0, want)
 	}
-	// 第二天有会话上报但没读完：读完按会话记，是 0
+	// The second day has a session but no completion, so report zero completions instead of using history.
 	if !d1.Date.Equal(want.AddDate(0, 0, 1)) || d1.Duration != 6*time.Minute || d1.Chapters != 0 || d1.Pages != 3 {
 		t.Fatalf("Unexpected day 2 stats: %+v", d1)
 	}
@@ -68,14 +68,14 @@ func TestReadingStatsByDay(t *testing.T) {
 		t.Fatalf("Rankings: %+v", got.Top)
 	}
 
-	// 只取一段：Since 含、Until 不含
+	// A bounded interval includes Since and excludes Until.
 	part, err := se.ReadingStats(ctx, backend.StatsQuery{Since: want.AddDate(0, 0, 1), Until: want.AddDate(0, 0, 2), Offset: east})
 	if err != nil || len(part.Days) != 1 || part.Duration != 6*time.Minute {
 		t.Fatalf("Unexpected stats for the range: %+v, %v", part, err)
 	}
 }
 
-// 级别 5 以前的 Shiki 没有阅读会话：不发统计请求，报 ErrNotSupported。
+// Before API level 5, return ErrNotSupported without requesting reading statistics.
 func TestReadingStatsRequiresLevelFive(t *testing.T) {
 	var unexpected atomic.Int32
 	se := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

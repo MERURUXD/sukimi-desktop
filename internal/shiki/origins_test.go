@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// 备份导进来的作品落在认不出的图源上，那个图源答应备份里的 Mihon 图源 ID；作品地址原样保留。
+// Imported entries can have an unrecognized source. The source keeps the backup's declared Mihon ID, and the entry keeps its original URL.
 func TestOriginsCarryMihonSourceIDs(t *testing.T) {
 	_, se := seeded(t)
 	got, err := se.Origins(ctx)

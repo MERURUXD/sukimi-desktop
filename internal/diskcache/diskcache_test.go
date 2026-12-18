@@ -98,7 +98,7 @@ func TestTrimDropsOldestFirst(t *testing.T) {
 		t.Fatal("Expired temporary files were not removed")
 	}
 
-	// 刚才的 Get 把 /old 刷成了最近用过，这时最旧的是 /mid
+	// The Get above made /old recent, so /mid is now the oldest.
 	Trim(root, Covers, 300)
 	for _, k := range []struct {
 		c    *Cache

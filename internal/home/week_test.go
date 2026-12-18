@@ -10,7 +10,7 @@ import (
 
 func TestDayIndex(t *testing.T) {
 	shanghai, _ := time.LoadLocation("Asia/Shanghai")
-	// 美东 2026-03-08 凌晨 2 点进夏令时，那天只有 23 小时；11-01 退回，那天 25 小时
+	// US Eastern time springs forward at 02:00 on March 8, 2026, giving a 23-hour day, and falls back November 1, giving a 25-hour day.
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func TestDayIndex(t *testing.T) {
 }
 
 func TestDays(t *testing.T) {
-	// 2026-11-14 是周六
+	// November 14, 2026 is a Saturday.
 	got := Days(time.Date(2026, 11, 14, 22, 0, 0, 0, time.Local))
 	day := func(n int) time.Time { return time.Date(2026, 11, n, 12, 0, 0, 0, time.Local) }
 	want := [WeekDays]Day{
@@ -71,9 +71,9 @@ func TestByDay(t *testing.T) {
 		at    int64
 	}
 	recs := []rec{
-		{1, hour(0, 9)}, {2, hour(0, 18)}, {1, hour(0, 12)}, // 今天：2 最新，1 有两条
+		{1, hour(0, 9)}, {2, hour(0, 18)}, {1, hour(0, 12)}, // Today: title 2 is most recent, and title 1 has two rows.
 		{3, hour(1, 8)},
-		{4, hour(9, 8)}, // 超出这一周
+		{4, hour(9, 8)}, // Outside this week.
 	}
 	days := ByDay(recs, func(r rec) int64 { return r.at }, func(r rec) int { return r.manga }, now)
 	got := map[int][]Group[rec]{}
@@ -122,8 +122,8 @@ func TestProgress(t *testing.T) {
 		{Chapter{Pages: 20, LastPage: 7}, 40},
 		{Chapter{Pages: 3, LastPage: 0}, 33},
 		{Chapter{LastPage: 9}, -1},
-		{Chapter{Pages: 5, LastPage: 9}, 99},     // 没标读完，翻到头也不算读完
-		{Chapter{Pages: 200, LastPage: 198}, 99}, // 99.5% 不能四舍五入成读完
+		{Chapter{Pages: 5, LastPage: 9}, 99},     // Reaching the end without a completion flag does not count as complete.
+		{Chapter{Pages: 200, LastPage: 198}, 99}, // Do not round 99.5% up to completion.
 	}
 	for _, c := range cases {
 		if got := Progress(c.c); got != c.want {
@@ -136,11 +136,11 @@ func TestWeekLanes(t *testing.T) {
 	now := time.Date(2026, 11, 14, 20, 0, 0, 0, time.Local)
 	at := func(daysAgo, h int) int64 { return time.Date(2026, 11, 14-daysAgo, h, 0, 0, 0, time.Local).Unix() }
 	ups := []Update{
-		{1, "第 5 话", at(0, 9), false, 0}, {1, "第 6 话", at(0, 10), true, 0}, // 特别关心，两话一话没读
-		{2, "第 3 话", at(0, 11), true, 0}, // 读完了，排到没读完的后面
+		{1, "第 5 话", at(0, 9), false, 0}, {1, "第 6 话", at(0, 10), true, 0}, // A favorite with two chapters, neither read.
+		{2, "第 3 话", at(0, 11), true, 0}, // Completed: rank it after unfinished reads.
 		{3, "第 9 话", at(0, 8), false, 0},
 		{3, "第 8 话", at(2, 8), false, 0},
-		{4, "第 1 话", at(10, 8), false, 0}, // 超出这一周
+		{4, "第 1 话", at(10, 8), false, 0}, // Outside this week.
 	}
 	favorite := func(id int) bool { return id == 1 }
 	lanes := Week(ups, favorite, nil, now)
@@ -263,18 +263,18 @@ func TestWeekSlotsAndEntries(t *testing.T) {
 	t.Run("全部视图八档优先级与阅读筛选排序", func(t *testing.T) {
 		now := time.Date(2026, 11, 14, 20, 0, 0, 0, time.Local)
 		at := func(h int) int64 { return time.Date(2026, 11, 14, h, 0, 0, 0, time.Local).Unix() }
-		// 故意让已读更新和已读完的时间更晚，验证优先级压过时间顺序
+		// Make read updates and completed reads newer on purpose, so the test proves priority takes precedence over time.
 		ups := []Update{
-			{1, "第 1 话", at(18), true, 0},  // 特别关心更新已读
-			{2, "第 2 话", at(10), false, 0}, // 特别关心更新未读
-			{3, "第 3 话", at(19), true, 0},  // 普通更新已读
-			{4, "第 4 话", at(11), false, 0}, // 普通更新未读
+			{1, "第 1 话", at(18), true, 0},  // Favorite update, already read.
+			{2, "第 2 话", at(10), false, 0}, // Favorite update, unread.
+			{3, "第 3 话", at(19), true, 0},  // Ordinary update, already read.
+			{4, "第 4 话", at(11), false, 0}, // Ordinary update, unread.
 		}
 		reads := []WeekRead{
-			{5, "第 5 话", at(20), 100}, // 普通阅读已读完
-			{6, "第 6 话", at(12), 40},  // 普通阅读进行中
-			{7, "第 7 话", at(19), 100}, // 特别关心阅读已读完
-			{8, "第 8 话", at(9), 30},   // 特别关心阅读进行中
+			{5, "第 5 话", at(20), 100}, // Ordinary read, complete.
+			{6, "第 6 话", at(12), 40},  // Ordinary read, in progress.
+			{7, "第 7 话", at(19), 100}, // Favorite read, complete.
+			{8, "第 8 话", at(9), 30},   // Favorite read, in progress.
 		}
 		fav := func(id int) bool { return id == 1 || id == 2 || id == 7 || id == 8 }
 		lanes := Week(ups, fav, reads, now)
@@ -284,7 +284,7 @@ func TestWeekSlotsAndEntries(t *testing.T) {
 		for _, e := range all {
 			got = append(got, e.Manga)
 		}
-		// 2(特更未读) -> 8(特阅进行) -> 4(普更未读) -> 6(普阅进行) -> 1(特更已读) -> 7(特阅已读) -> 3(普更已读) -> 5(普阅已读)
+		// Expected order: 2 (favorite unread update), 8 (favorite in progress), 4 (ordinary unread update), 6 (ordinary in progress), then 1, 7, 3, and 5 in the same priority order for read or completed items.
 		want := []int{2, 8, 4, 6, 1, 7, 3, 5}
 		if !slices.Equal(got, want) {
 			t.Fatalf("Unexpected All view priority: got=%v want=%v entries=%+v", got, want, all)

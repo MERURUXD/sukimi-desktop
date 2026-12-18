@@ -44,13 +44,13 @@ func TestContinue(t *testing.T) {
 	}
 	reads := []Read{
 		read(1, 102, now-3600, false, true),
-		read(1, 101, now-7200, true, true),  // 同一部更早的一话
-		read(2, 201, now-day, false, false), // 历史里删掉了
+		read(1, 101, now-7200, true, true),  // An older chapter of the same title.
+		read(2, 201, now-day, false, false), // This read was hidden from history.
 		read(2, 200, now-2*day, false, true),
-		read(3, 301, now-3*day, true, true), // 读完了也没有下一话
+		read(3, 301, now-3*day, true, true), // Completed, with no following chapter.
 		read(4, 401, now-4*day, false, true),
 		read(5, 501, now-5*day, false, true),
-		read(6, 601, now-6*day, false, true), // 第五部，超出四部
+		read(6, 601, now-6*day, false, true), // The fifth title exceeds the four-title limit.
 	}
 	var got []int
 	for _, r := range Continue(reads, now, 4) {
@@ -108,7 +108,7 @@ func TestStaleAndNotStarted(t *testing.T) {
 	}
 }
 
-// 期望值是用网页版 picks.ts 原样在 node 里跑出来的。
+// Expected values were produced by running the web client's picks.ts unchanged in Node.
 func TestPicksMatchWeb(t *testing.T) {
 	for s, want := range map[string]uint32{"": 2872998923, "a": 444641715, "abc": 482950588, "random:s1:7": 1045170150, "随机": 3367258166} {
 		if got := hash(s); got != want {
@@ -155,7 +155,7 @@ func TestNormalize(t *testing.T) {
 		}
 	}
 
-	// 上一版存下的顺序里没有后加的模块：放回默认位置，不补到最后
+	// A module not present in an older saved order returns to its default slot instead of being appended.
 	ids = []string{"week", "stats", "stale", "later", "random", "downloads"}
 	added := []struct {
 		name string
@@ -173,7 +173,7 @@ func TestNormalize(t *testing.T) {
 			t.Errorf("%s: got %v; want %v", c.name, got.Order, c.want)
 		}
 	}
-	// 默认藏起的：存下的顺序里没有它（没存过、上一版没有、恢复默认）就藏起；加回过的在顺序里，不再藏
+	// A module hidden by default stays hidden if absent from the saved order. An explicitly restored module is present in the order and stays visible.
 	def := Default{Order: []string{"week", "month", "stats"}, Hidden: []string{"month"}}
 	off := []struct {
 		name string

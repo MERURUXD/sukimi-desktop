@@ -20,7 +20,7 @@ import (
 	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
-// 本客户端钉的 Shiki 带作品级追踪；没绑过的作品不算追踪中，也不为此报错。
+// The pinned Shiki supports work-level tracking. A work without a binding is not tracked and is not an error.
 func TestWorkTrackingSupported(t *testing.T) {
 	s := shikitest.Start(t)
 	se := login(t, s, &backend.MemoryTokens{}, nil)
@@ -32,16 +32,16 @@ func TestWorkTrackingSupported(t *testing.T) {
 	}
 }
 
-// counted 把会话的请求经由一层转发记下来，好数一次调用发了几个请求。
+// counted proxies and records requests so a test can count calls.
 type counted struct {
 	mu    sync.Mutex
 	paths []string
-	// tracked 是每次问追踪列表时带的条目号
+	// tracked stores the entry IDs submitted with each tracking-list request.
 	tracked [][]string
-	// stall 不为 nil 时，转发到这个路径的请求先等它关上（或请求被取消）
+	// When stall is nonnil, requests on the selected path wait for it to close or for cancellation.
 	stall     chan struct{}
 	stallPath string
-	// gateway 不为 0 时，stallPath 不转发，直接以这个状态码作答（像反代超时）
+	// A nonzero gateway status short-circuits stallPath with that response, simulating a proxy error.
 	gateway int
 }
 
@@ -93,14 +93,14 @@ func countedLogin(t *testing.T, s *shikitest.Server) (*counted, *sk.Session) {
 	return c, se
 }
 
-// anilistEntry 是 Mihon 备份里条目的一条 AniList 追踪（字段 18），导入后成为追踪记录。
+// anilistEntry encodes an AniList tracking record in Mihon backup manga field 18, which imports as a tracking binding.
 func anilistEntry(media uint64) []byte {
 	inner := []byte{0x08, 0x02, 0xa0, 0x06}
 	inner = binary.AppendUvarint(inner, media)
 	return append(binary.AppendUvarint([]byte{0x92, 0x01}, uint64(len(inner))), inner...)
 }
 
-// trackedMangasPerWork 是逐部问作品的老做法，用来对照结果和请求数。
+// trackedMangasPerWork is the old per-entry lookup, retained as the reference for results and request counts.
 func trackedMangasPerWork(t *testing.T, se *sk.Session, manga []int) []int {
 	t.Helper()
 	tracks, err := se.SelfTracked(ctx, manga)
@@ -135,8 +135,8 @@ func trackedMangasPerWork(t *testing.T, se *sk.Session, manga []int) []int {
 	return out
 }
 
-// 整库同步追踪进度时，没自己绑过的条目不再逐部问作品：请求数不随书库大小增长，
-// 结果与逐部问作品一样。书库外的条目仍逐部问。
+// During full-library sync, unbound entries do not each require a work lookup. Request count does not grow by one per library entry,
+// and results match the per-entry reference. Entries outside the library still need individual lookup.
 func TestTrackedMangasBatchesWorkLookups(t *testing.T) {
 	const favorites = 30
 	backup := shikitest.Backup{Sources: []shikitest.Source{{Name: "虚构图源", SourceID: 4242}}}
@@ -148,7 +148,7 @@ func TestTrackedMangasBatchesWorkLookups(t *testing.T) {
 		}
 		return m
 	}
-	// 绑过的：作品 0、2、4 的首个成员，单独的 20；书库外的 x0（与 10、11 同一作品）和 x2（与书库外的 x1 同一作品）
+	// Bindings belong to the first members of works 0, 2, and 4; standalone 20; and out-of-library x0 (grouped with 10 and 11) and x2 (grouped with out-of-library x1).
 	selfBound := map[int]uint64{0: 100, 4: 104, 8: 108, 20: 120}
 	for i := range favorites {
 		backup.Manga = append(backup.Manga, entry(strconv.Itoa(i), true, selfBound[i]))
@@ -201,13 +201,13 @@ func TestTrackedMangasBatchesWorkLookups(t *testing.T) {
 	if exp := []int{id(0), id(4), id(8), id(20), id(1), id(5), id(9), id(10), id(11), x(1)}; !slices.Equal(want, exp) {
 		t.Fatalf("Comparison result = %v, want %v", want, exp)
 	}
-	// 自己的追踪一批、书库作品表一次、书库外的 x1 和 x3 各问一次作品、作品里没问过的成员一批
+	// Expect a batch for direct bindings, the library work list, a work lookup each for x1 and x3, and a batch for additional members.
 	if len(after) != 5 {
 		t.Fatalf("Full library sync sent %d requests: %v", len(after), after)
 	}
 	t.Logf("%d entries: %d requests with individual work lookups, %d now", len(all), len(before), len(after))
 
-	// 只问几部时逐部问作品，结果仍一样
+	// A small selection uses individual work lookups and returns the same result.
 	few := []int{id(1), id(3), id(11)}
 	c.take()
 	want = trackedMangasPerWork(t, se, few)
@@ -221,8 +221,8 @@ func TestTrackedMangasBatchesWorkLookups(t *testing.T) {
 	}
 }
 
-// 只问书库里的一部分：作品表虽然整库拿回来，问追踪的只有这一批所在作品的成员，
-// 不把书库别的作品的成员也拿去问。
+// For a subset of the library, load the full work list but query tracking only for members of the selected works.
+// Do not query unrelated work members from the library.
 func TestTrackedMangasAsksOnlyBatchWorks(t *testing.T) {
 	const favorites = 40
 	backup := shikitest.Backup{Sources: []shikitest.Source{{Name: "虚构图源", SourceID: 4242}}}
@@ -248,7 +248,7 @@ func TestTrackedMangasAsksOnlyBatchWorks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 作品 0–4 各取前一个成员，后一个没在这一批里，要一并问
+	// Pick the first member from works 0–4 and include each unselected second member when querying bindings.
 	var batch []int
 	for k := range 10 {
 		batch = append(batch, id(2*k))
@@ -274,10 +274,10 @@ func TestTrackedMangasAsksOnlyBatchWorks(t *testing.T) {
 	}
 }
 
-// 整库的作品表在单个请求的时限内没回来：退回逐部问，结果与逐部问作品一样，不整批报错。
+// If fetching the full work list times out, fall back to individual lookups with equivalent results instead of failing the batch.
 func TestTrackedMangasFallsBackWhenLibraryWorksTimesOut(t *testing.T) {
 	t.Run("请求超时", func(t *testing.T) { trackedFallsBack(t, 0) })
-	// 反代先超时，答 504；逐部问的小请求照样答得上来
+	// Simulate a proxy's 504; the individual lookups still respond.
 	t.Run("网关超时", func(t *testing.T) { trackedFallsBack(t, http.StatusGatewayTimeout) })
 }
 
@@ -305,7 +305,7 @@ func trackedFallsBack(t *testing.T, gateway int) {
 	}
 	id := func(i int) int { return int(ids64[i]) }
 	c, se := countedLogin(t, s)
-	// 0 绑过，和 1 同一作品：1 自己没绑，靠作品算追踪中
+	// Entry 0 has a binding and shares a work with 1, so 1 counts as tracked despite having no direct binding.
 	if _, err := se.CreateWork(ctx, backend.WorkEdit{PrimaryMangaID: id(0), MangaIDs: []int{id(0), id(1)}}); err != nil {
 		t.Fatal(err)
 	}

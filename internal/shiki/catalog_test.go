@@ -17,16 +17,16 @@ import (
 	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
-// pluginServer 是装了插件的 Shiki 的录制响应：真 Shiki 测这些要编插件。只认这里用到的路径，
-// 记下写请求供断言。
+// pluginServer replays responses from Shiki with a plugin installed; exercising these on a real server requires building a plugin.
+// It handles only the fixture paths and records writes for assertions.
 type pluginServer struct {
 	mu       sync.Mutex
 	writes   []string
 	settings map[string]string
 	admin    bool
-	fetched  bool // 星海（42）从图源取过详情
-	offline  bool // 图源取不到
-	revoked  bool // 去图源取时登录已失效
+	fetched  bool // 星海 (42) already fetched details from its source.
+	offline  bool // The source fetch fails.
+	revoked  bool // Sign-in expires during the source fetch.
 }
 
 func (f *pluginServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -108,11 +108,11 @@ func (f *pluginServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "DELETE /api/v1/plugins/fiction.star", "DELETE /api/v1/repos/1":
 		w.WriteHeader(http.StatusNoContent)
 	case "GET /api/v1/manga/43":
-		// 备份恢复的、图源没装：没取过详情，但存着章节与阅读记录
+		// The restored entry has no installed source and has not fetched details, but still has stored chapters and reading history.
 		reply(api.MangaDetail{Manga: api.Manga{ID: 43, SourceID: 8, Title: "雾港"}, Source: api.Source{ID: 8, Name: "旧图源"},
 			Chapters: []api.Chapter{{ID: 430, Name: "第 1 话", State: api.ChapterState{Read: true}}}})
 	case "GET /api/v1/manga/44":
-		// 图源装着，但取不到；存着章节
+		// The installed source cannot be reached, but chapters are already stored.
 		reply(api.MangaDetail{Manga: api.Manga{ID: 44, SourceID: 7, Title: "沙城"}, Source: api.Source{ID: 7, Available: true},
 			Chapters: []api.Chapter{{ID: 440, Name: "第 1 话"}}})
 	case "POST /api/v1/manga/44/refresh":
@@ -211,7 +211,7 @@ func TestSourcesAndFilters(t *testing.T) {
 	if _, err := se.SourceFilters(ctx, "8"); !errors.Is(err, backend.ErrIncomplete) {
 		t.Fatalf("unexpected result for a source with no plugin: %v", err)
 	}
-	// 不是管理员看不到插件版本，图源照列
+	// Non-administrators cannot see plugin versions, but still see the sources.
 	_, user := pluginSession(t, false)
 	if got, err := user.Sources(ctx); err != nil || len(got) != 1 || got[0].Version != "" {
 		t.Fatalf("unexpected sources for a regular user: %+v, %v", got, err)
@@ -286,8 +286,8 @@ func TestSourceSettingsRoundTrip(t *testing.T) {
 	}
 }
 
-// 图源登录：表单随设置一起给出；清一项凭据只把那一项置空，别的设置不动；
-// 登录只发一次表单，失败的错误里没有密码。
+// Source login fields arrive with settings. Clearing one credential blanks only that field.
+// Login submits the form once and must not expose the password in a failure.
 func TestSourceLoginAndClearSecret(t *testing.T) {
 	f, se := pluginSession(t, true)
 	st, err := se.SourceSettings(ctx, "7")
@@ -334,7 +334,7 @@ func TestUploadExtension(t *testing.T) {
 	}
 }
 
-// 浏览里新出现的漫画只有标题和封面：打开时去图源取一次详情，取过的不再取；取不到就报错，不给空壳。
+// A new browse result has only a title and cover. Load details from the source once on open; report failure rather than returning an empty placeholder.
 func TestDetailFetchesMangaNeverFetched(t *testing.T) {
 	f, se := pluginSession(t, false)
 	f.offline = true
@@ -360,7 +360,7 @@ func TestDetailFetchesMangaNeverFetched(t *testing.T) {
 	}
 }
 
-// 存着章节的漫画取不到详情时照旧给存着的：图源没装的不去取，装着但取不到的退回存着的。
+// Preserve stored chapters if details are unavailable. Do not fetch an uninstalled source, and use stored data if an installed source fails.
 func TestDetailKeepsStoredChaptersWhenFetchIsImpossible(t *testing.T) {
 	f, se := pluginSession(t, false)
 	d, err := se.MangaDetail(ctx, 43, false)
@@ -375,7 +375,7 @@ func TestDetailKeepsStoredChaptersWhenFetchIsImpossible(t *testing.T) {
 	if d, err := se.MangaDetail(ctx, 44, false); err != nil || len(d.Chapters) != 1 {
 		t.Fatalf("unexpected result when fetch was impossible: %+v, %v", d, err)
 	}
-	// 取的时候登录失效了：照常报出去，不退回存着的
+	// Expired sign-in still produces an error; do not fall back to stored data.
 	f.mu.Lock()
 	f.revoked = true
 	f.mu.Unlock()

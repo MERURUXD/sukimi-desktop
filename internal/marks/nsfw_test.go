@@ -2,7 +2,7 @@ package marks
 
 import "testing"
 
-// 键名、取值照网页版 nsfw.ts，去掉账号号。
+// Keys and values match the web client's nsfw.ts, without the account suffix.
 func TestNSFWKeysMatchWeb(t *testing.T) {
 	for got, want := range map[string]string{
 		NSFWMangaKey(5):        "sukimi.nsfw.m.5",
@@ -19,13 +19,13 @@ func TestParseNSFWKeepsOnlyValidEntries(t *testing.T) {
 	k := ParseNSFW(map[string]string{
 		"sukimi.nsfw.m.5":     "1",
 		"sukimi.nsfw.m.6":     "0",
-		"sukimi.nsfw.m.7":     "2", // 只认 1 和 0
-		"sukimi.nsfw.m.08":    "1", // 前导零不认
-		"sukimi.nsfw.m.9.1":   "1", // 多一段
+		"sukimi.nsfw.m.7":     "2", // Accept only 1 and 0.
+		"sukimi.nsfw.m.08":    "1", // Reject leading zeros.
+		"sukimi.nsfw.m.9.1":   "1", // Unexpected extra component.
 		"sukimi.nsfw.c.3":     "1",
-		"sukimi.nsfw.c.4":     "0", // 分类只认 1
+		"sukimi.nsfw.c.4":     "0", // Categories accept only 1.
 		"sukimi.nsfw.s.12345": "1",
-		"sukimi.nsfw.s.0":     "1", // 来源 id 不能是 0 开头
+		"sukimi.nsfw.s.0":     "1", // Source IDs cannot start with 0.
 		"sukimi.nsfw.s.abc":   "1",
 		"sukimi.nsfw.x.1":     "1",
 	})
@@ -44,7 +44,7 @@ func TestNSFWReasonManualWinsAndWriteDropsRedundantKeys(t *testing.T) {
 		want   NSFWReason
 	}{
 		{1, nil, "", NSFWManual},
-		{2, []int{3}, "9", NotNSFW}, // 手动放行压过分类和来源
+		{2, []int{3}, "9", NotNSFW}, // An explicit allow overrides category and source marks.
 		{4, []int{3}, "9", NSFWCategory},
 		{4, nil, "9", NSFWSource},
 		{4, nil, "8", NotNSFW},

@@ -42,7 +42,7 @@ func TestProbe(t *testing.T) {
 	}
 }
 
-// 异常或恶意的服务端回一个超大的 JSON：genqlient 会把它整个解码进内存，响应体得在上限处截住。
+// genqlient can buffer an oversized JSON body during decode, so apply the response-size limit before decoding.
 func TestProbeStopsAtResponseLimit(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -177,7 +177,7 @@ func TestRevokedRefreshSignsOut(t *testing.T) {
 	srv := httptest.NewServer(f)
 	defer srv.Close()
 	store := &backend.MemoryTokens{}
-	// onSignedOut 在后台 goroutine 调用（session.go 注明），这里只能原子读写
+	// onSignedOut runs in the background (see session.go); access shared test state atomically.
 	var signedOut atomic.Bool
 	s := NewSession(srv.URL, backend.AuthLogin, store, func() { signedOut.Store(true) })
 	s.Login(context.Background(), apitest.Username, apitest.Password)
@@ -209,7 +209,7 @@ func TestServerDownKeepsLogin(t *testing.T) {
 
 func TestRestore(t *testing.T) {
 	_, store, url := loggedIn(t, apitest.New("UI_LOGIN"))
-	s := NewSession(url, backend.AuthLogin, store, nil) // 模拟重启：内存里没有 access token
+	s := NewSession(url, backend.AuthLogin, store, nil) // Simulate a restart with no access token in memory.
 	if err := s.Restore(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +411,7 @@ type clearFails struct{ backend.MemoryTokens }
 
 func (*clearFails) Clear() error { return errors.New("拒绝访问") }
 
-// 本机令牌删不掉要报出来：会话照样作废，但下次启动还会用这枚令牌登录。
+// Report local token-deletion failure without retaining the active session; the next launch will still try the persisted token.
 func TestSignOutReportsTokenClearFailure(t *testing.T) {
 	s := NewSession("https://example.invalid", backend.AuthLogin, &clearFails{}, nil)
 	if err := s.SignOut(); err == nil {
@@ -419,7 +419,7 @@ func TestSignOutReportsTokenClearFailure(t *testing.T) {
 	}
 }
 
-// 出错的回复过大：错误要同时认作 ErrResponseTooLarge（界面按消息目录显示）并留着状态码（鉴权失效靠它认）。
+// An oversized error response must classify as ErrResponseTooLarge while retaining the status for authentication handling.
 func TestOversizeErrorResponseKeepsStatusAndCause(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
@@ -441,7 +441,7 @@ func TestOversizeErrorResponseKeepsStatusAndCause(t *testing.T) {
 	}
 }
 
-// 取文件拿到 401 的响应头就去续期，不等出错回复的正文：正文卡住或超大时，续期也不该被拖住或被“过大”截掉。
+// When file headers show 401, refresh promptly without waiting on an error body that could stall or exceed the size cap.
 func TestFetchRefreshesOnUnauthorizedHeadersWithStalledBody(t *testing.T) {
 	f := apitest.New("UI_LOGIN")
 	stall := make(chan struct{})
@@ -472,8 +472,8 @@ func TestFetchRefreshesOnUnauthorizedHeadersWithStalledBody(t *testing.T) {
 	}
 }
 
-// 出错回复读完就在 Do 里报成 *graphql.HTTPError，不把读好的正文交回 genqlient 再整个读一份。
-// 报出来的错误要和 genqlient 自己报的一样：GraphQL 回复解出错误，别的正文整段当消息。
+// Do returns a *graphql.HTTPError after reading the error body instead of handing that body to genqlient to read again.
+// Match genqlient's error shape: decode GraphQL errors and otherwise use the body as the message.
 func TestGraphQLErrorResponseNotReplayed(t *testing.T) {
 	for _, tc := range []struct{ body, msg string }{
 		{`{"errors":[{"message":"synthetic failure"}]}`, "synthetic failure"},
@@ -506,7 +506,7 @@ func TestGraphQLErrorResponseNotReplayed(t *testing.T) {
 	}
 }
 
-// 登录时出错的回复过大：不包成鉴权回复错误（界面会只显示状态码），留着“过大”与状态码。
+// Preserve both an oversized login reply and its status, rather than wrapping it in an authentication error that hides the size failure.
 func TestLoginOversizeErrorResponseNotWrappedAsAuthError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)

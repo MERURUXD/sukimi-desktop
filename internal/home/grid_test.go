@@ -9,7 +9,7 @@ func TestDropAt(t *testing.T) {
 		}
 		return Half
 	}
-	// 816 宽：半宽 398，右格从 418 起，第二行从 364 起
+	// At width 816, half-width cards are 398 wide, the right slot starts at 418, and the second row starts at 364.
 	cases := []struct {
 		name   string
 		ids    []string
@@ -21,7 +21,7 @@ func TestDropAt(t *testing.T) {
 		{"原地不动", []string{"F", "a", "b"}, "a", 199, 536, 1},
 		{"拖到右格", []string{"F", "a", "b"}, "a", 617, 536, 2},
 		{"补进整宽前留空的右格", []string{"a", "F", "b"}, "b", 617, 172, 1},
-		// F 插在 a、b 之间和插到最后都落在第二行，取靠前的
+		// Inserting F between a and b or at the end lands in the second row. Choose the earlier position.
 		{"整宽拖到第二行", []string{"F", "a", "b"}, "F", 408, 900, 1},
 		{"一样近取靠前的", []string{"a", "b"}, "a", 408, 172, 0},
 		{"不在列表里", []string{"a", "b"}, "x", 0, 0, -1},
@@ -31,13 +31,13 @@ func TestDropAt(t *testing.T) {
 			t.Errorf("%s: got %d, want %d", c.name, got, c.want)
 		}
 	}
-	// 窄得半宽不能并排时一张一行，按纵向排
+	// When two half-width cards cannot fit side by side, stack one card per row.
 	if got := DropAt([]string{"a", "b", "c"}, "a", of, 600, 300, 2*(CardH+CardGap)+CardH/2); got != 2 {
 		t.Errorf("Drop on row 3 in a narrow window: got %d", got)
 	}
 }
 
-// 两个半宽后跟整宽：插在这对中间和插在它们后面，整宽卡的中心一样，按原位放回不能拆开这一对。
+// With two half-width cards followed by a full-width card, the two insertion choices give the same full-width center. Returning it to its original spot must not split the pair.
 func TestDropAtTieKeepsHalfPair(t *testing.T) {
 	span := func(id string) Span {
 		if id == "F" {
@@ -63,7 +63,7 @@ func TestSnapSpan(t *testing.T) {
 		{610, 816, Half, Full},
 		{816, 816, Half, Full},
 		{398, 816, Full, Half},
-		// 半宽并排不下，两档一样宽：拖了也不变
+		// If half-width cards cannot sit side by side, both sizes render at the same width and dragging does not change it.
 		{700, 700, Full, Full},
 		{700, 700, Half, Half},
 	}

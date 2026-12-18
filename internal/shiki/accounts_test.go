@@ -16,7 +16,7 @@ import (
 	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
-// brokenTokens 存不上也删不掉。
+// brokenTokens fails both persistence and deletion.
 type brokenTokens struct{ backend.MemoryTokens }
 
 var errDisk = errors.New("凭据管理器不可用")
@@ -24,7 +24,7 @@ var errDisk = errors.New("凭据管理器不可用")
 func (*brokenTokens) Save(string) error { return errDisk }
 func (*brokenTokens) Clear() error      { return errDisk }
 
-// 初始化建好管理员后令牌存不上：报 TokenSaveError，但这一轮已登录，能照常用。
+// A failed token save after setup returns TokenSaveError but leaves the current session signed in.
 func TestSetupTokenNotSavedStillSignedIn(t *testing.T) {
 	dir := t.TempDir()
 	srv, err := shiki.New(context.Background(), shiki.Options{DataDir: dir})
@@ -52,7 +52,7 @@ func TestSetupTokenNotSavedStillSignedIn(t *testing.T) {
 	}
 }
 
-// 改密码成功后本机令牌删不掉：照样算成功（令牌已被服务端吊销）。
+// Local token deletion failure does not turn a successful password change into an error; the server already revoked it.
 func TestChangePasswordIgnoresTokenClearFailure(t *testing.T) {
 	s := shikitest.Start(t)
 	se := sk.NewSession(s.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)

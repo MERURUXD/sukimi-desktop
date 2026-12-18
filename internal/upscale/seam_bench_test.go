@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// benchPage 造一张经 JPEG 编解码的彩色页，解出来是 *image.YCbCr，与读者实际送来的页一样。
+// benchPage builds a color manga page and round-trips it through JPEG to produce the reader's usual *image.YCbCr.
 func benchPage(tb testing.TB, w, h int) image.Image {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := range h {
@@ -29,10 +29,10 @@ func benchPage(tb testing.TB, w, h int) image.Image {
 	return out
 }
 
-// noTile 不跑模型，只留分块与融合本身的开销。
+// noTile skips model inference to isolate tiling and blending overhead.
 func noTile(context.Context, int, int, []float32, []float32) error { return nil }
 
-// BenchmarkSeamHost 量推理以外的主机侧开销：取像素平面，以及不跑模型的整页分块与融合。
+// BenchmarkSeamHost measures host-side work without inference: pixel planes, full-page tiling, and blending.
 func BenchmarkSeamHost(b *testing.B) {
 	src := benchPage(b, 1200, 1800)
 	tp := defaultWaifu2xV3TileParams()

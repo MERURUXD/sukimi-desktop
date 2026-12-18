@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// identityTile2x 按模型输出几何（480 带 16px 内置裁剪，或 512 无内置裁剪）对 256x256 CHW 输入做最近邻 2x 放大。
+// identityTile2x applies nearest-neighbor 2x scaling to a 256×256 CHW input, matching model output of 480 with a built-in 16 px crop or 512 without a crop.
 func identityTile2x(_ context.Context, inSide, outSide int, in, out []float32) error {
 	inPlane := inSide * inSide
 	outPlane := outSide * outSide
@@ -140,12 +140,12 @@ func absDiff(a, b uint8) int {
 	return int(b - a)
 }
 
-// 每块用不同的常量，确保丢掉重叠带、重复累加或提前量化都会改变接缝。
+// Distinct constants per tile make omitted overlaps, duplicate accumulation, or early quantization visible at seams.
 func TestSeamBlendingRetainsCornersAndLastRows(t *testing.T) {
 	for _, crop := range []int{0, 2} {
 		for _, alpha := range []uint8{255, 128} {
 			tp := tileParams{TileSize: 8, Scale: 2, ModelOutCrop: crop, InPad: 1, OutBlend: 2}
-			// 每块有效边长 12，步长 10。末行恰好用满，最下面两行没有下一块。
+			// Each tile's effective side is 12 and its stride is 10. The last row fits exactly; the bottom two lines have no following tile.
 			src := image.NewNRGBA(image.Rect(0, 0, 11, 16))
 			for i := 3; i < len(src.Pix); i += 4 {
 				src.Pix[i] = alpha
@@ -163,7 +163,7 @@ func TestSeamBlendingRetainsCornersAndLastRows(t *testing.T) {
 			}
 			for y := range 32 {
 				for x := range 22 {
-					// 逐像素枚举覆盖的块，沿用原版 float32 归一化的舍入顺序。
+					// Enumerate the tiles covering each pixel, preserving the original float32 normalization rounding order.
 					var sum, weight float32
 					for k := range 6 {
 						dx, dy := x-k%2*10, y-k/2*10

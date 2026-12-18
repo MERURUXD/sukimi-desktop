@@ -12,8 +12,8 @@ import (
 	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
-// limitedSession 连一个照 cmd/shiki 设了请求头上限（MaxHeaderBytes 64 KiB）的真 Shiki：
-// shikitest 用的 httptest 不设，测不到放进查询串的参数太多时的 431。
+// limitedSession uses a real Shiki configured with cmd/shiki's 64 KiB MaxHeaderBytes.
+// shikitest's ordinary httptest setup would not test the 431 returned when a query exceeds that limit.
 func limitedSession(t *testing.T) (*shikitest.Server, *sk.Session) {
 	t.Helper()
 	s := shikitest.Start(t)
@@ -29,7 +29,7 @@ func limitedSession(t *testing.T) (*shikitest.Server, *sk.Session) {
 	return s, se
 }
 
-// 整库同步追踪进度时把所有作品号放进查询串一次问，几千部就超过服务端收的请求头。
+// Full-library tracking sync can have thousands of IDs; do not put them all into one query.
 func TestTrackedMangasSplitsLongQuery(t *testing.T) {
 	_, se := limitedSession(t)
 	lib, err := se.Library(ctx)
@@ -38,7 +38,7 @@ func TestTrackedMangasSplitsLongQuery(t *testing.T) {
 	}
 	ids := []int{byTitle(t, lib, "星海").ID}
 	for i := range 6000 {
-		ids = append(ids, 1_000_000+i) // 不存在的作品，服务端当没绑定
+		ids = append(ids, 1_000_000+i) // The server treats an unknown title as untracked.
 	}
 	got, err := se.TrackedMangas(ctx, ids)
 	if err != nil || len(got) != 0 {
@@ -46,7 +46,7 @@ func TestTrackedMangasSplitsLongQuery(t *testing.T) {
 	}
 }
 
-// 按键读元数据：键长、键多时也要分批，不能撞上请求头上限。
+// Batch metadata lookups too when many keys or long keys would exceed request limits.
 func TestGlobalMetaKeysSplitsLongQuery(t *testing.T) {
 	_, se := limitedSession(t)
 	var entries []backend.MetaEntry

@@ -18,7 +18,7 @@ func TestRedirectOnlyLoopbackHTTP(t *testing.T) {
 	for redirect, ok := range map[string]bool{
 		"http://127.0.0.1:4581/tracker/bangumi": true,
 		"http://[::1]:4581/cb":                  true,
-		"http://localhost:4581/cb":              false, // 只认地址，不解析名字
+		"http://localhost:4581/cb":              false, // Accept literal addresses only; do not resolve names.
 		"https://127.0.0.1:4581/cb":             false,
 		"http://example.com:4581/cb":            false,
 		"http://127.0.0.1/cb":                   false,
@@ -37,7 +37,7 @@ func authURL(redirect string) string {
 	return "https://site.example/oauth/authorize?client_id=1&redirect_uri=" + url.QueryEscape(redirect)
 }
 
-// listen 在随便一个空端口上等，返回回调地址和这次的 state。
+// listen waits on an available port and returns the callback URL and the attempt's state.
 func listen(t *testing.T) (w *Waiter, cb, state string) {
 	t.Helper()
 	w, open, err := Listen(authURL("http://127.0.0.1:0/tracker/x"), "可以关闭这个页面")
@@ -76,7 +76,7 @@ func TestWaitReturnsCallbackOnce(t *testing.T) {
 	if code, _ := get(t, strings.TrimSuffix(cb, "/tracker/x")+"/favicon.ico"); code != http.StatusNotFound {
 		t.Fatalf("Other paths should return 404; got %d", code)
 	}
-	// 别的网页送来的授权码不带这次的 state，不算数，接着等
+	// A callback without this attempt's state is ignored; keep waiting.
 	for _, q := range []string{"?code=evil", "?code=evil&state=0123", "?error=access_denied"} {
 		if code, _ := get(t, cb+q); code != http.StatusBadRequest {
 			t.Fatalf("%s should return 400; got %d", q, code)
@@ -88,7 +88,7 @@ func TestWaitReturnsCallbackOnce(t *testing.T) {
 	}
 	select {
 	case u := <-got:
-		// 交给服务端的是登录地址里登记的回调地址（端口 0 是测试里随便取的）
+		// Pass the server the callback registered in the login URL; port zero lets the test choose an available port.
 		if u != "http://127.0.0.1:0/tracker/x?code=abc&state="+state {
 			t.Errorf("Callback URL: %q", u)
 		}

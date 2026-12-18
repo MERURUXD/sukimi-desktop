@@ -15,7 +15,7 @@ func TestMonthGridStart(t *testing.T) {
 	cases := []struct {
 		name  string
 		now   time.Time
-		first time.Time // 第一格那天本地零点
+		first time.Time // Local midnight for the first cell.
 	}{
 		{"1 号是周日，往前退 6 天", time.Date(2026, 11, 14, 9, 0, 0, 0, shanghai), time.Date(2026, 10, 26, 0, 0, 0, 0, shanghai)},
 		{"1 号是周一，就从 1 号起", time.Date(2026, 6, 30, 23, 59, 0, 0, shanghai), time.Date(2026, 6, 1, 0, 0, 0, 0, shanghai)},
@@ -62,7 +62,7 @@ func TestMonthGridStart(t *testing.T) {
 
 func TestMonthSinceCoversWeek(t *testing.T) {
 	loc, _ := time.LoadLocation("Asia/Shanghai")
-	// 2026-07-01 是周三：月历从 6/29 起，这一周从 6/25 起，比月历还早
+	// July 1, 2026 is Wednesday. The calendar starts June 29, later than this range's June 25 start.
 	now := time.Date(2026, 7, 1, 10, 0, 0, 0, loc)
 	if got, want := Since(now, true), time.Date(2026, 6, 25, 0, 0, 0, 0, loc).Unix(); got != want {
 		t.Errorf("Fetch start at the beginning of the month = %v, want %v", time.Unix(got, 0).In(loc), time.Unix(want, 0).In(loc))
@@ -82,16 +82,16 @@ func TestMonthBuckets(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := func(m time.Month, d, h, min int) int64 { return time.Date(2026, m, d, h, min, 0, 0, ny).Unix() }
-	// 2026-11-01 是周日、美东退夏令时（那天 25 小时）；月历从 10/26 起
+	// November 1, 2026 is Sunday and clocks fall back in US Eastern time, giving it 25 hours. The calendar starts October 26.
 	now := time.Date(2026, 11, 4, 9, 0, 0, 0, ny)
 	ups := []Update{
-		{1, "第 3 话", at(11, 1, 23, 30), false, 0}, // 退夏令时那天的末尾仍是 11/1
+		{1, "第 3 话", at(11, 1, 23, 30), false, 0}, // The end of the fall-back day is still November 1.
 		{1, "第 2 话", at(11, 1, 0, 30), true, 0},
 		{2, "第 7 话", at(11, 1, 12, 0), true, 0},
-		{3, "第 1 话", at(11, 2, 0, 0), false, 0},    // 第二天零点
-		{4, "第 9 话", at(10, 31, 23, 59), false, 0}, // 上个月补的格子
-		{5, "第 4 话", at(11, 5, 10, 0), false, 0},   // 时钟快了，算今天
-		{6, "第 1 话", at(10, 25, 23, 59), false, 0}, // 月历第一格之前
+		{3, "第 1 话", at(11, 2, 0, 0), false, 0},    // Midnight of the following day.
+		{4, "第 9 话", at(10, 31, 23, 59), false, 0}, // A leading cell from the previous month.
+		{5, "第 4 话", at(11, 5, 10, 0), false, 0},   // A clock-skewed future read is counted as today.
+		{6, "第 1 话", at(10, 25, 23, 59), false, 0}, // Before the first calendar cell.
 	}
 	m := MonthOf(ups, now)
 	byDay := map[string][]Entry{}
@@ -157,7 +157,7 @@ func TestMonthTop(t *testing.T) {
 		{2, "第 1 话", at(11, 4), true, 0}, {2, "第 2 话", at(11, 4), true, 0},
 		{1, "第 1 话", at(11, 2), false, 0}, {1, "第 2 话", at(11, 3), false, 0},
 		{3, "第 1 话", at(11, 5), false, 0},
-		// 上个月补在月历里的格子不算
+		// A leading cell from the previous month is not counted.
 		{4, "第 1 话", at(10, 27), false, 0}, {4, "第 2 话", at(10, 28), false, 0}, {4, "第 3 话", at(10, 29), false, 0},
 	}
 	got := MonthOf(ups, now).Top(2)
