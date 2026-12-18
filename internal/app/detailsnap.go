@@ -142,7 +142,7 @@ func (a *app) persistOpenDetails() {
 			continue
 		}
 		if err := a.snaps.Save(a.snaps.Ticket(), detailSnapName(d.m.id), a.account, detailSnapVersion(a.kind()), snapOfDetail(d)); err != nil {
-			log.Printf("详情快照存不了：%v", err)
+			log.Printf("Could not save the details snapshot: %v", err)
 		}
 	}
 }

@@ -103,7 +103,7 @@ func (c *pageCache) put(root string, disk *diskcache.Cache, key, version string,
 		return
 	}
 	if err := disk.Put(key, version, data); err != nil {
-		log.Printf("图片存不到本机：%v", err)
+		log.Printf("Could not cache the image on disk: %v", err)
 		return
 	}
 	limit := c.limit.Load()

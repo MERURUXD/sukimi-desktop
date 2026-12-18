@@ -442,7 +442,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				// If settings were cleared during opening, discard the fetched metadata and keep only writes since clearing began.
 				d.readerMeta = w.since(d.m.id, w.clearedAt)
 			} else if metaErr != nil {
-				log.Printf("作品的阅读设置没取到，沿用记着的：%v", metaErr)
+				log.Printf("Could not fetch this title's reading settings; using the last known settings: %v", metaErr)
 			} else if meta != nil {
 				maps.Copy(meta, inFlight)
 				maps.Copy(meta, a.metaWrites.since(d.m.id, stamp))
@@ -839,7 +839,7 @@ func (a *app) loadPage(i int, look pageLook) {
 		processing := err != nil && data != nil // Bytes arrived but image processing failed.
 		// Do not report failures from canceled page loads.
 		if err != nil && ctx.Err() == nil {
-			log.Printf("页面载入失败：%v", err)
+			log.Printf("Could not load the page: %v", err)
 		}
 		return func() {
 			if r.loads[key] == l {

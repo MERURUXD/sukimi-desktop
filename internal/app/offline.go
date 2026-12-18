@@ -346,7 +346,7 @@ func (a *app) offlineExpire() {
 	a.later(func() func() {
 		// Log background expiration failures without showing a notification.
 		if _, err := st.Expire(before); err != nil {
-			log.Printf("离线副本清理过期章节失败：%v", err)
+			log.Printf("Could not remove expired offline chapters: %v", err)
 		}
 		return nil
 	})

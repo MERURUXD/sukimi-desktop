@@ -27,7 +27,7 @@ func Run() {
 	if demo {
 		dir, err := os.MkdirTemp("", "sukimi-demo-profile-")
 		if err != nil {
-			log.Fatalf("演示数据目录建不起来：%v", err)
+			log.Fatalf("Could not create the demo data directory: %v", err)
 		}
 		defer os.RemoveAll(dir)
 		mygo.App.SetPath(mygo.PathUserData, dir)
@@ -42,7 +42,7 @@ func Run() {
 		select {
 		case links <- u:
 		default:
-			log.Printf("链接排不上，丢掉一条")
+			log.Printf("Could not queue a link; dropping it")
 		}
 	})
 	launch := func(dir string, cfg *config, keys backend.Keyring) {
@@ -82,7 +82,7 @@ func Run() {
 		go func() {
 			for n := range notices {
 				if err := n.Show(); err != nil {
-					log.Printf("通知发不出：%v", err)
+					log.Printf("Could not send the notification: %v", err)
 				}
 			}
 		}()
@@ -121,7 +121,7 @@ func Run() {
 				select {
 				case notices <- mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body, Image: image}):
 				default:
-					log.Printf("通知排不上，丢掉一条")
+					log.Printf("Could not queue a notification; dropping it")
 				}
 			},
 			focused: func() bool { return win.IsVisible() && win.IsFocused() },
@@ -152,7 +152,7 @@ func Run() {
 		followMaximize(win)
 		if iconID := a.cfg.appIcon(); iconID != buildIcon {
 			if err := setWindowIcon(win, iconID); err != nil {
-				log.Printf("窗口图标设不上：%v", err)
+				log.Printf("Could not set the window icon: %v", err)
 			}
 		}
 		if macUI {
@@ -182,7 +182,7 @@ func Run() {
 	mygo.App.WhenReady(func() {
 		dir, err := mygo.App.Path(mygo.PathUserData)
 		if err != nil {
-			log.Printf("找不到数据目录，设置不会保存：%v", err)
+			log.Printf("Could not locate the data directory; settings will not be saved: %v", err)
 		}
 		cfg := &config{}
 		var keys backend.Keyring = &backend.MemoryKeyring{}
@@ -195,7 +195,7 @@ func Run() {
 		if demo {
 			url, err := startDemo()
 			if err != nil {
-				log.Fatalf("演示服务端起不来：%v", err)
+				log.Fatalf("Could not start the demo server: %v", err)
 			}
 			cfg, keys = &config{Server: url}, &backend.MemoryKeyring{}
 		}
@@ -232,11 +232,11 @@ func adoptLegacyToken(legacy string, ring backend.FileKeyring, cfg *config) {
 		return
 	}
 	if err := os.MkdirAll(ring.Dir, 0o700); err != nil {
-		log.Printf("令牌目录建不了：%v", err)
+		log.Printf("Could not create the token directory: %v", err)
 		return
 	}
 	if err := os.Rename(legacy, dst); err != nil {
-		log.Printf("旧令牌搬不过去：%v", err)
+		log.Printf("Could not migrate the old tokens: %v", err)
 	}
 }
 
@@ -248,7 +248,7 @@ func localShikiDir(userData string) string {
 		if err == nil {
 			return filepath.Join(dir, "Sukimi", "Shiki")
 		}
-		log.Printf("找不到本机缓存目录，内置 Shiki 的数据改放在用户数据目录：%v", err)
+		log.Printf("Could not locate the local cache directory; using the user data directory for embedded Shiki: %v", err)
 	}
 	if userData == "" {
 		return ""
@@ -271,7 +271,7 @@ func offlineRoot(cfg *config, demo bool, userData string) string {
 	}
 	dir, err := os.UserCacheDir()
 	if err != nil {
-		log.Printf("找不到本机缓存目录，离线阅读用不了：%v", err)
+		log.Printf("Could not locate the local cache directory; offline reading is unavailable: %v", err)
 		return ""
 	}
 	return filepath.Join(dir, "Sukimi")
@@ -281,7 +281,7 @@ func offlineRoot(cfg *config, demo bool, userData string) string {
 func cacheRoot() string {
 	dir, err := os.UserCacheDir()
 	if err != nil {
-		log.Printf("找不到本机缓存目录，封面不存到本机：%v", err)
+		log.Printf("Could not locate the local cache directory; covers will not be cached on disk: %v", err)
 		return ""
 	}
 	return filepath.Join(dir, "Sukimi")
@@ -291,7 +291,7 @@ func cacheRoot() string {
 func addTray(a *app, win *mygo.Window, show func(), iconID string, shortcuts func() []shortcut) *mygo.Tray {
 	tray, err := mygo.NewTray(trayOptions(iconID))
 	if err != nil {
-		log.Printf("托盘图标加不上：%v", err)
+		log.Printf("Could not add the system tray icon: %v", err)
 		return nil
 	}
 	menu := func() *mygo.Menu {
@@ -315,7 +315,7 @@ func addTray(a *app, win *mygo.Window, show func(), iconID string, shortcuts fun
 		a.shell.showMenuBar = tray.SetVisible
 		a.shell.menuBarBusy = func(busy bool) {
 			if err := tray.SetIcon(menuBarIcon(busy), true); err != nil {
-				log.Printf("菜单栏图标换不了：%v", err)
+				log.Printf("Could not change the menu bar icon: %v", err)
 			}
 		}
 		tray.SetVisible(a.cfg.menuBarIcon())

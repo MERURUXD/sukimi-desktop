@@ -294,7 +294,7 @@ func (a *app) rereadMarkKeys(feature string, keys []string) {
 		err = marksError(err)
 		return func() {
 			if err != nil {
-				log.Printf("标签重读失败，本机先留着当前值：%v", err)
+				log.Printf("Could not reload tags; keeping the current local values: %v", err)
 				a.flushNotices()
 				return
 			}

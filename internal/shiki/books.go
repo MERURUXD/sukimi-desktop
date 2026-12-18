@@ -85,7 +85,7 @@ func (s *Session) sourceNames(ctx context.Context) (map[int64]string, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		log.Printf("取不到图源名，先用上次的：%v", err)
+		log.Printf("Could not fetch source names; using the previous names: %v", err)
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.names, nil

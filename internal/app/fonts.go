@@ -43,7 +43,7 @@ func init() {
 		family string
 	}{{resources.SpaceGrotesk, "Space Grotesk"}, {resources.NotoSansSC, "Noto Sans SC"}} {
 		if err := ui.RegisterFont(f.data, f.family); err != nil {
-			log.Printf("字体 %s 注册失败，改用系统字体：%v", f.family, err)
+			log.Printf("Could not register the %s font; using the system font: %v", f.family, err)
 		}
 	}
 }

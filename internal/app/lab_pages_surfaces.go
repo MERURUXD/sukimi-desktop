@@ -254,9 +254,9 @@ func (l *labState) cardsPage() {
 					tile.OnClick(act(func() {
 						if l.cardsPicking {
 							l.cardsPicked[idx] = !l.cardsPicked[idx]
-							l.logEvent(fmt.Sprintf("多选《%s》→ %v", name, l.cardsPicked[idx]))
+							l.logEvent(fmt.Sprintf("Multi-select \"%s\" → %v", name, l.cardsPicked[idx]))
 						} else {
-							l.logEvent("打开作品卡片 → " + name)
+							l.logEvent("Open title card → " + name)
 						}
 					}))
 				}
@@ -286,7 +286,7 @@ func (l *labState) cardsPage() {
 						kitBadge(r.badge, r.tone)
 						animIcon(iconChevron, 14, iconAnimOpts{Hovered: rowHov.Get, Opacity: 0.5})
 					}).OnClick(act(func() {
-						l.logEvent(fmt.Sprintf("列表行 #%d → %s", idx+1, title))
+						l.logEvent(fmt.Sprintf("List row #%d → %s", idx+1, title))
 					}))
 					row.OnHover(rowHov.Set)
 				}

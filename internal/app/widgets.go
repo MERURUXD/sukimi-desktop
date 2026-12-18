@@ -45,7 +45,7 @@ func (a *app) clearWidgets() {
 	a.widgetLast, a.updatesLast, a.statsLast, a.randomLast, a.randomData = widgetWritten{}, "", "", "", ""
 	a.randomFor = widgetInputs{}
 	if err := a.widgets.Clear(); err != nil {
-		log.Printf("小组件快照删不掉：%v", err)
+		log.Printf("Could not remove the widget snapshot: %v", err)
 	}
 	a.reloadWidgets(widgetKinds...)
 }
@@ -62,7 +62,7 @@ func (a *app) syncWidgetStatus() {
 	}
 	changed, err := a.widgets.SetStatus(status)
 	if err != nil {
-		log.Printf("小组件快照改不了状态：%v", err)
+		log.Printf("Could not update the widget snapshot state: %v", err)
 	}
 	if changed {
 		a.reloadWidgets(widgetKinds...)
@@ -257,7 +257,7 @@ func (a *app) writeWidget(kind widgetsnap.Kind, covers []widgetCover, fill func(
 		}
 		written, err := store.Write(kind, stamp, head, fill(got), pics)
 		if err != nil {
-			log.Printf("小组件快照（%s）写不了：%v", kind, err)
+			log.Printf("Could not write the %s widget snapshot: %v", kind, err)
 		}
 		if written && reload != nil {
 			reload(string(kind))

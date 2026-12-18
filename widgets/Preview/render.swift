@@ -338,13 +338,13 @@ struct Shoot {
         lang = code
         for (prefix, list) in [("", cases()), ("updates-", updateCases()), ("stats-", statsCases()), ("random-", randomCases())] {
         let probe = Strings(lang: "zh-Hans")("continue.title")
-        print("本地化取到：\(probe)")
+        print("Localization probe: \(probe)")
         for family in [WidgetFamily.systemSmall, .systemMedium, .systemLarge] {
             for dark in (code == "en" ? [false] : [false, true]) {
                 let name = prefix + "\(family == .systemSmall ? "small" : family == .systemLarge ? "large" : "medium")-\(dark ? "dark" : "light")\(code == "en" ? "-en" : "").png"
                 let renderer = ImageRenderer(content: Sheet(family: family, dark: dark, cases: list))
                 renderer.scale = 2
-                guard let image = renderer.cgImage else { print("渲染不出 \(name)"); continue }
+                guard let image = renderer.cgImage else { print("Could not render \(name)"); continue }
                 let rep = NSBitmapImageRep(cgImage: image)
                 try? rep.representation(using: .png, properties: [:])!
                     .write(to: root.appendingPathComponent(name))

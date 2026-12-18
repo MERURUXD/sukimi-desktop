@@ -63,7 +63,7 @@ func (a *app) saveSnap(name, version string, v any) {
 	snaps, t, server := a.snaps, a.snaps.Ticket(), a.account
 	snaps.Go(func() {
 		if err := snaps.Save(t, name, server, version, v); err != nil {
-			log.Printf("本机快照 %s 存不了：%v", name, err)
+			log.Printf("Could not save the local %s snapshot: %v", name, err)
 		}
 	})
 }
@@ -71,7 +71,7 @@ func (a *app) saveSnap(name, version string, v any) {
 // dropSnaps clears local snapshots on sign-in, sign-out, and server changes so the next account does not see the old data.
 func (a *app) dropSnaps() {
 	if err := a.snaps.Drop(); err != nil {
-		log.Printf("本机快照删不掉：%v", err)
+		log.Printf("Could not remove the local snapshot: %v", err)
 	}
 	a.clearWidgets()
 }

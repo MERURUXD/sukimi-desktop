@@ -545,7 +545,7 @@ func readCover[T any](ctx context.Context, s backend.Conn, disk *diskcache.Cache
 	v, err := use(data)
 	if err == nil && src.disk {
 		if err := disk.PutAt(epoch, src.path, src.stamp, data); err != nil {
-			log.Printf("封面存不到本机：%v", err)
+			log.Printf("Could not cache the cover on disk: %v", err)
 		}
 	}
 	return v, err

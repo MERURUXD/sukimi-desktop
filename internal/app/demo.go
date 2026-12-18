@@ -29,7 +29,7 @@ func startDemo() (string, error) {
 		dir = demoDataDir
 	}
 	if err := useDemoData(fake, dir); err != nil {
-		log.Printf("演示素材读不到，改用生成的色块图：%v", err)
+		log.Printf("Could not read the demo assets; using generated color placeholders: %v", err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
