@@ -34,7 +34,7 @@ func TestHead(t *testing.T) {
 	}
 }
 
-// Head 认出的号与统一时用的一致：列表的号栏与合并的依据不会对不上。
+// Head and unification agree on chapter numbers so the number column cannot diverge from the matching logic.
 func TestHeadAgreesWithParse(t *testing.T) {
 	for _, name := range []string{"第12话 潮汐", "Vol.2 Ch.3", "10.5", "第4话(上)", "番外", "第3卷", "Chapter 7 Part 2: x"} {
 		l := parse("", name)
@@ -45,7 +45,7 @@ func TestHeadAgreesWithParse(t *testing.T) {
 	}
 }
 
-// 整列认号：「下」接在同一话写明的部分之后，只有「下」时仍是最后。
+// Parse the full sequence: "下" follows the named parts of its chapter and still means final part when it appears alone.
 func TestHeadsResolveLastPart(t *testing.T) {
 	check := func(s Source, want []int8) {
 		t.Helper()
@@ -57,7 +57,7 @@ func TestHeadsResolveLastPart(t *testing.T) {
 	}
 	check(source(1, "灯塔之歌", "第9话", "第10话上", "第10话下", "第11话 下", "第12话 上", "第12话 中", "第12话 下"),
 		[]int8{0, 1, 2, loneLast, 1, 2, 3})
-	// 每季重新编号：第一季的第 10 话下只看第一季的第 10 话，不被第二季拆成三部分的第 10 话带成第 3 部分
+	// Only Season 1's explicit parts determine its Chapter 10 "下"; Season 2 splitting Chapter 10 into three parts cannot make it part 3.
 	check(source(1, "灯塔之歌", "第1季 第9话", "第1季 第10话 上", "第1季 第10话 下",
 		"第2季 第9话", "第2季 第10话 上", "第2季 第10话 中", "第2季 第10话 下"),
 		[]int8{0, 1, 2, 0, 1, 2, 3})

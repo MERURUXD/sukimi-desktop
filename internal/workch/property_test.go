@@ -9,8 +9,8 @@ import (
 
 var subtitlePool = []string{"出航", "雾中信号", "旧灯塔", "潮汐表", "守夜人", "归来", "雨夜", "白饭", "猫的早晨", "远方来信", "风暴", "海图"}
 
-// randomSource 造一个随机的虚构来源：混着各种写法、缺话、番外、序章、小数话、拆分、重复与认不出的名字。
-// 章节大体按话号先后排，同一话号的副标题按号取，好让不同来源之间有一致的副标题。
+// randomSource generates fictional chapters with varied number spellings, gaps, extras, prologues, fractions, splits, duplicates and unrecognized names.
+// Numbers are mostly ascending. Generating subtitles from chapter numbers gives different sources matching subtitles.
 func randomSource(r *rand.Rand, manga int) Source {
 	styles := []func(n int) string{
 		func(n int) string { return fmt.Sprintf("第%d话", n) },
@@ -23,11 +23,11 @@ func randomSource(r *rand.Rand, manga int) Source {
 	style := styles[r.IntN(len(styles))]
 	var names []string
 	switch r.IntN(10) {
-	case 0: // 单行本
+	case 0: // Collected volumes.
 		for v := 1; v <= 1+r.IntN(8); v++ {
 			names = append(names, fmt.Sprintf("第%d卷", v))
 		}
-	case 1: // 按季重新编号
+	case 1: // Restart chapter numbering each season.
 		for s := 1; s <= 2; s++ {
 			for n := 1; n <= 3+r.IntN(8); n++ {
 				names = append(names, fmt.Sprintf("S%d E%d", s, n))
@@ -40,7 +40,7 @@ func randomSource(r *rand.Rand, manga int) Source {
 		from := 1 + r.IntN(15)
 		for n := from; n <= from+r.IntN(40); n++ {
 			switch k := r.IntN(100); {
-			case k < 8: // 缺话
+			case k < 8: // Omit this chapter.
 			case k < 12:
 				names = append(names, style(n)+" 上", style(n)+" 下")
 			case k < 16:
@@ -62,7 +62,7 @@ func randomSource(r *rand.Rand, manga int) Source {
 			}
 		}
 	}
-	// 偶尔有来源把相邻两话排反（上传顺序错乱）：合并后这个来源自己的先后仍不能变
+	// Simulate an upload-order mix-up. A merged sequence must still respect this source's ordering.
 	if len(names) > 2 && r.IntN(4) == 0 {
 		i := r.IntN(len(names) - 1)
 		names[i], names[i+1] = names[i+1], names[i]
@@ -70,8 +70,8 @@ func randomSource(r *rand.Rand, manga int) Source {
 	return source(manga, "灯塔之歌", names...)
 }
 
-// 随机样本上的不变量：每个实际章节恰好出现一次，三态与版本数一致，冲突区只在 Ambiguous 上，
-// 键在序列里唯一，IndexOf 与行一致，按号排的来源在序列里先后不变，成员顺序不影响结果。
+// Every real chapter appears once; match state agrees with version count; only Ambiguous rows carry a conflict group.
+// Row keys are unique and agree with IndexOf, ordered inputs keep their order, and permuting sources does not change the result.
 func TestRandomSourcesKeepInvariants(t *testing.T) {
 	for seed := range uint64(300) {
 		r := rand.New(rand.NewPCG(seed, 0))
@@ -120,7 +120,7 @@ func TestRandomSourcesKeepInvariants(t *testing.T) {
 			fail("result has %d versions, but input has %d", len(seen), total)
 		}
 
-		// 同一来源里同号同拆分的几话聚在第一次出现处，只看每个逻辑章节第一次出现的那一话
+		// Same-numbered rows with the same split pattern cluster at the first occurrence. Compare only the first entry for each logical chapter.
 		for _, src := range srcs {
 			for _, s := range u.Sequences {
 				if !slices.Contains(s.Members, src.Manga) {
@@ -145,7 +145,7 @@ func TestRandomSourcesKeepInvariants(t *testing.T) {
 	}
 }
 
-// 3 个来源各 1000 话：带副标题的连续编号、英文写法、MangaDex 式两组各一份，夹着番外与小数话。
+// Three sources provide 1,000 chapters each: continuous numbering with subtitles, English labels, and MangaDex-style versions, with extras and fractions.
 func BenchmarkUnify3x1000(b *testing.B) {
 	var a, en, md []string
 	for n := 1; n <= 1000; n++ {
@@ -159,7 +159,7 @@ func BenchmarkUnify3x1000(b *testing.B) {
 		}
 	}
 	srcs := []Source{source(1, "灯塔之歌", a...), source(2, "灯塔之歌", en...), source(3, "灯塔之歌", md...)}
-	// 先确认量的是真合并：一条序列，1000 行三个版本，另有 A 的 20 个番外与 B 的 20 个小数话
+	// Check that the benchmark measures a real merge: one sequence with 1,000 three-version rows, 20 extras from A and 20 fractional chapters from B.
 	u := Unify(1, srcs, nil)
 	if _, same, _ := matches(u.Sequences[0]); len(u.Sequences) != 1 || same != 1000 || len(u.Sequences[0].Entries) != 1040 {
 		b.Fatalf("%d sequences; first sequence has %d rows and %d Same results", len(u.Sequences), len(u.Sequences[0].Entries), same)

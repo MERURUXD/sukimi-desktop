@@ -22,8 +22,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 完成界面的标题按作品状态说；已完结但中间有没读的，说还有几话、去第一话没读的。刚读完的这一话算读过，
-// 图源上已经没有的不算没读。
+// The completion title follows the work's status. For a finished work with gaps, count unread chapters and target the first one.
+// Count the chapter just finished as read; exclude chapters no longer available from their source.
 func TestEndTitleByStatus(t *testing.T) {
 	d := func(status backend.MangaStatus, read ...bool) *detail {
 		d := &detail{status: status}
@@ -60,7 +60,7 @@ func TestEndTitleByStatus(t *testing.T) {
 	}
 }
 
-// 第一话没读的那一话，首选来源的版本在图源上已经没有了：「读第 N 话」去别的来源还在的版本。
+// If the preferred version of the first unread chapter is gone, "Read Chapter N" (「读第 N 话」) opens an available version from another source.
 func TestEndFirstUnreadReadable(t *testing.T) {
 	a := &detail{m: labManga(9301, "虚构作品"), status: backend.StatusCompleted, chapters: labChapters(9301, labNumbered("第%d话", 1, 3), 0, func(n int, c *chapter) {
 		c.read, c.missing = n != 2, n == 2
@@ -74,12 +74,12 @@ func TestEndFirstUnreadReadable(t *testing.T) {
 	}
 }
 
-// 多来源作品按统一结果数：别的来源读过的那几话算读过，没读的只剩两边都没读的那一话。
+// Use unified rows for a multi-source work: a chapter read in either source counts as read, leaving only the chapter unread in both.
 func TestFinishCountsUnifiedWork(t *testing.T) {
 	a := bamboo(numbered("第%d话", 1, 10)...)
 	a.read = a.chapters
 	book := unifiedBook(a, paper(numbered("第 %d 话", 1, 12)...))
-	book.Manga[1].Status = 2 // Mihon 的「已完结」
+	book.Manga[1].Status = 2 // Mihon's "已完结" status.
 	u := newUnifiedHarness(t, book)
 	u.pages.Store(true)
 	u.a.cfg.Reading = "ltr"
@@ -92,7 +92,7 @@ func TestFinishCountsUnifiedWork(t *testing.T) {
 	u.until("11 chapters read", func() bool { return e.timed && u.tt.HasText(zh.ReaderEndStats(11, rsDuration(zh, e.spent))) })
 }
 
-// 在 Shiki 上读完最后一话：完成界面的阅读时长算上刚读的这一次，不是只有以前报过的。
+// Include the current Shiki reading session in the completion screen's total, not just the time already reported.
 func TestFinishCountsThisVisit(t *testing.T) {
 	s := shikitest.Start(t)
 	s.Import(s.Admin(), shikiBook())
@@ -117,7 +117,7 @@ func TestFinishCountsThisVisit(t *testing.T) {
 	}
 }
 
-// 完成界面不是页：进去不写进度、不动页表与当前页；往回翻回到最后一页。
+// Completion is not a page. Entering it neither writes progress nor changes the page list or position. Turning back returns to the last page.
 func TestFinishIsNotAPage(t *testing.T) {
 	h := progressHarness(t, 2)
 	h.read("第 3 话")
@@ -138,7 +138,7 @@ func TestFinishIsNotAPage(t *testing.T) {
 	h.until("Left arrow to return to the last page", func() bool { return r.end == nil && h.reading("第 3 话", 3) })
 }
 
-// 完成界面里 Enter 是主按钮：从详情页打开的回到详情；Esc 关掉阅读器。
+// Enter activates the primary action from completion and returns to Details if that is where the reader opened. Esc closes the reader.
 func TestFinishKeys(t *testing.T) {
 	for _, key := range []ui.Key{ui.KeyEnter, ui.KeyEscape} {
 		h := readerHarness(t, "ltr", 2, "第 3 话")
@@ -152,7 +152,7 @@ func TestFinishKeys(t *testing.T) {
 	}
 }
 
-// 完成界面开着时底下的页面不接键：[ 不换话、B 不加页书签、M 不换阅读方式；往回翻照样回到最后一页。
+// Completion owns its keyboard input: no chapter switch on [, bookmark on B, or mode change on M. Turning back still returns to the last page.
 func TestFinishOwnsKeys(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 3 话")
 	r := h.a.reader
@@ -173,7 +173,7 @@ func TestFinishOwnsKeys(t *testing.T) {
 	h.until("Return to the last page by turning back", func() bool { return r.end == nil && h.reading("第 3 话", 3) })
 }
 
-// 完成界面与顶栏共用一份窗口按钮和拖动条：顶栏收起时它们留着，进出完成界面时不会同一个键建出两份。
+// Completion and the top bar share window buttons and the drag region. Keep them when bars hide, without duplicate keys on entry or exit.
 func TestFinishSharesWindowChrome(t *testing.T) {
 	var logged syncBuffer
 	log.SetOutput(&logged)
@@ -194,7 +194,7 @@ func TestFinishSharesWindowChrome(t *testing.T) {
 	}
 }
 
-// 前一话的已读还在写时读完最后一话：完成界面先按手上的数，写成了跟着变，不一直把那一话算成没读。
+// If the previous chapter's read write is in flight, first show the known unread count, then update it once the write succeeds.
 func TestFinishFollowsProgressWrites(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -220,7 +220,7 @@ func TestFinishFollowsProgressWrites(t *testing.T) {
 	})
 }
 
-// readLastChapter 打开虚构作品 2 没读的第 3 话：共 3 话、每话 3 页，前两话读过。
+// readLastChapter opens Chapter 3 of fictional Work 2. All three chapters have three pages, and Chapters 1 and 2 are already read.
 func readLastChapter(t *testing.T) (*harness, int) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -236,8 +236,8 @@ func readLastChapter(t *testing.T) (*harness, int) {
 	return h, ch3
 }
 
-// 读完最后一话进了完成界面，那一话的进度没写成（服务端回错、本机也没存）：顶栏收着，完成界面上说进度保存失败、
-// 给重试，没写成的那一话不算读过；重试写成了就不再说，算上它。
+// When the final progress write fails both remotely and locally, completion reports the failure even with the top bar hidden.
+// Offer a retry and leave the chapter unread until the retry saves it. Clear the warning after success.
 func TestFinishSaysProgressNotSaved(t *testing.T) {
 	h, ch3 := readLastChapter(t)
 	r := h.a.reader
@@ -254,8 +254,8 @@ func TestFinishSaysProgressNotSaved(t *testing.T) {
 	})
 }
 
-// 第 2 页的进度没写成，接着读到末页进了完成界面：末页的进度还在写，它才是这一话最新的。完成界面不拿第 2 页那次
-// 说没保存、给重试（重试会把页码写回第 2 页，或盖掉在等的末页连同已读），第 3 话算读过；写成后服务端记在末页、已读。
+// If a page 2 write fails but the last-page write is already pending, completion uses the newest result.
+// Do not offer a stale retry that could restore page 2 or overwrite the pending read mark. Count Chapter 3 as read while pending; once saved, the server records the last page and the read mark.
 func TestFinishDropsProgressSupersededByLastPage(t *testing.T) {
 	h, ch3 := readLastChapter(t)
 	r := h.a.reader
@@ -282,8 +282,8 @@ func TestFinishDropsProgressSupersededByLastPage(t *testing.T) {
 	}
 }
 
-// 第 2 页的进度还在写时读到末页进了完成界面，第 2 页的随后没写成：末页的排在它后面，才是这一话最新的，完成界面不拿
-// 第 2 页那次说事；末页的写成了，服务端记在末页、已读。
+// If page 2 fails only after completion opens, ignore that failure while the later last-page save is pending.
+// When the last-page save succeeds, the server records the last page and marks the chapter read.
 func TestFinishIgnoresStaleProgressFailingLate(t *testing.T) {
 	h, ch3 := readLastChapter(t)
 	r := h.a.reader
@@ -298,7 +298,7 @@ func TestFinishIgnoresStaleProgressFailingLate(t *testing.T) {
 	last := h.fake.Hold("SaveProgress")
 	defer last()
 	first()
-	// 计数在放行后先减再记请求：记到 1 次时第 2 页那次已经回了错，再扣着 1 个就是末页的
+	// The hold count drops before the request count rises. One completed failed request is page 2; the remaining held request is for the final page.
 	h.until("page 2 write failed while the last-page write is pending", func() bool {
 		waiting, _ := h.fake.Held("SaveProgress")
 		return h.fake.Requests("SaveProgress") == 1 && waiting == 1
@@ -312,7 +312,7 @@ func TestFinishIgnoresStaleProgressFailingLate(t *testing.T) {
 	h.until("progress saved on the last page", func() bool { c := h.fake.ChapterState(ch3); return c.Read && c.LastPage == 2 })
 }
 
-// 已完结但中间有没读的：说还有几话没读，「读第 N 话」去第一话没读的。
+// For a finished work with unread gaps, state the count and link "Read Chapter N" (「读第 N 话」) to the first unread chapter.
 func TestFinishReadsFirstUnread(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -330,8 +330,8 @@ func TestFinishReadsFirstUnread(t *testing.T) {
 	h.until("chapter 1 to open", func() bool { return h.a.reader.end == nil && h.reading("第 1 话", 1) })
 }
 
-// 在最后一话的末页换去别的一话、还在取时又往后翻进了完成界面：换上那一话时完成界面收起，看到的是换去的那一话，
-// 不盖在它上面。
+// If a chapter switch is fetching when completion opens on the old chapter, the new chapter must dismiss and replace the completion screen,
+// not load underneath it.
 func TestFinishClosesWhenSwitchLands(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 3 话")
 	r := h.a.reader
@@ -351,8 +351,8 @@ func TestFinishClosesWhenSwitchLands(t *testing.T) {
 	}
 }
 
-// 从更新、历史直接打开多来源作品里一个来源的最后一话，作品有几个来源还没查清就读过了末页：先等，不说读到了最后一话；
-// 没查成说无法确认、给重试，查清了照规划接着读另一个来源的下一话。
+// Opening a member's last chapter from Updates or History may leave the membership unknown when turning past the page.
+// Wait instead of declaring completion. On failure offer a retry; once members are known, follow the planned next chapter in another source.
 func TestFinishWaitsForWorkMembership(t *testing.T) {
 	u := routeHarness(t, bamboo(numbered("第%d话", 1, 3)...), paper(numbered("第 %d 话", 1, 5)...))
 	act(func() { u.a.closeDetail() })()
@@ -396,8 +396,8 @@ func TestFinishWaitsForWorkMembership(t *testing.T) {
 	u.until("reading to continue at chapter 4 from source B after the check", func() bool { return u.reading(1, "第 4 话", 1) && u.a.reader.end == nil })
 }
 
-// endHarness 打开最后一话（第 3 话）的第 1 页，每话 crossPages 页、只预载一屏：读到末页附近才向服务端核对章节列表，
-// 打开后再改服务端，碰到的就是读到最后时的那一次核对。
+// endHarness opens page 1 of Chapter 3, with crossPages pages and one viewport of prefetch. The chapter list is verified only near the end,
+// so changing the fake server after opening affects that final verification.
 func endHarness(t *testing.T, mode string) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -409,7 +409,7 @@ func endHarness(t *testing.T, mode string) *harness {
 	return h
 }
 
-// 读到最后时向服务端核对章节列表没成：不进完成界面，只说无法确认；重试取到了就照翻过末页进完成界面。
+// A failed chapter-list check keeps completion closed and reports that the end could not be confirmed. After a successful retry, turn past the last page.
 func TestFinishWaitsForListCheck(t *testing.T) {
 	h := endHarness(t, "ltr")
 	r := h.a.reader
@@ -430,8 +430,8 @@ func TestFinishWaitsForListCheck(t *testing.T) {
 	h.until("completion screen after a successful reload", func() bool { return r.end != nil && !h.tt.HasText(zh.ReaderEndUnsure()) })
 }
 
-// 多来源作品里另一个来源的章节来自快照、读到最后时核对又没成：重试照样重取它，取到了进完成界面，
-// 不因它已有章节就跳过、一直停在无法确认。
+// If another source's chapter list came from a snapshot and final verification fails, retry must fetch it again.
+// Having cached chapters must not suppress the fetch and leave completion stuck.
 func TestFinishRetryRechecksMember(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(bamboo(numbered("第%d话", 1, 12)...), paper(numbered("第 %d 话", 1, 10)...)))
 	u.pages.Store(true)
@@ -449,8 +449,8 @@ func TestFinishRetryRechecksMember(t *testing.T) {
 	u.until("completion screen after fetching the other source", func() bool { return u.a.reader.end != nil })
 }
 
-// 多来源作品读到最后时向各来源核对章节列表：同时在取的成员同样不超过 memberLoads，排着的也算在核对；
-// 翻过末页时等它们，都核对完了才进完成界面。
+// End-of-work verification checks each source's chapter list. Concurrent member loads stay within memberLoads; queued members still count toward verification.
+// Turning past the last page waits for all verification to complete.
 func TestFinishChecksMembersWithinLimit(t *testing.T) {
 	n := memberLoads + 2
 	names, titles := numbered("书源 %d", 1, n), numbered("潮汐 %d", 1, n)
@@ -470,10 +470,10 @@ func TestFinishChecksMembersWithinLimit(t *testing.T) {
 	u.mu.Unlock()
 	before := u.fetches.Load()
 	u.readAt(0, "第3话")
-	// 读着的这部自己一份，其余成员在上限内
+	// The current work gets its own request; other members share the limit.
 	most := int64(1 + memberLoads)
 	u.until("chapter list check after reading to the last chapter", func() bool { return u.fetches.Load()-before >= most })
-	time.Sleep(100 * time.Millisecond) // 超出上限的那几份要是一起发了，这时也到了
+	time.Sleep(100 * time.Millisecond) // Allow time for any requests that would have exceeded the concurrency limit to arrive.
 	if got := u.fetches.Load() - before; got > most {
 		t.Fatalf("fetched %d chapter lists concurrently; limit is %d", got, most)
 	}
@@ -487,8 +487,8 @@ func TestFinishChecksMembersWithinLimit(t *testing.T) {
 	}
 }
 
-// 读的途中服务端多出了新话：阅读器开着时变更通知压着不处理、章节列表也不换，读到最后核对时才知道，
-// 不说读到了最后一话。重取也换不了阅读器手上的列表，所以不给重试，给「返回作品详情」，回去就看到新的那一话。
+// While the reader is open, it defers change notifications and keeps its chapter list. Final verification detects a newly published chapter,
+// so do not claim completion or offer a retry that cannot replace the in-reader list. Offer "返回作品详情" so the reader can find the new chapter there.
 func TestFinishNotWhenServerHasMore(t *testing.T) {
 	for _, mode := range []string{"ltr", "strip"} {
 		t.Run(mode, func(t *testing.T) {
@@ -502,7 +502,7 @@ func TestFinishNotWhenServerHasMore(t *testing.T) {
 			}
 			h.until("unconfirmed result notice", func() bool { return h.tt.HasText(zh.ReaderEndUnsure()) })
 			if mode == "strip" {
-				h.stripToEnd() // 核对完末尾块换了样子、变高了
+				h.stripToEnd() // Verification changed the footer and increased its height.
 			}
 			if r.end != nil || h.tt.HasText(zh.CommonRetry()) {
 				t.Fatalf("new chapter appeared on the server: completion screen %v, visible text %q", r.end != nil, h.tt.Texts())
@@ -513,7 +513,7 @@ func TestFinishNotWhenServerHasMore(t *testing.T) {
 	}
 }
 
-// 长条到了最后一话的底上，按住缩放键滚动照样调宽窄，不当成往下拉打开完成界面。
+// At the bottom of strip mode, scrolling with the zoom modifier adjusts width; it must not open completion.
 func TestStripZoomAtEndNotPull(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 3 话")
 	r := h.a.reader
@@ -531,14 +531,14 @@ func TestStripZoomAtEndNotPull(t *testing.T) {
 	}
 }
 
-// 长条用滚轮滚到了底，最上面一行还在上一话，短短的最后一话整个露在它下面：不往下拉、直接关掉阅读器，末尾露在屏上的
-// 两话都照读到末页记成读过。最后一格滚到底时可见的行没变，到底这一下也要算；最上面一行是上一话的末页时它本来就记了，
-// 窗口高些、上一话的末页也整个露在下面时同样要记。
+// In strip mode, a short final chapter can be fully visible below the previous chapter at the bottom. Closing without pulling further
+// still marks both chapters read if their last pages were visible. Reaching the bottom matters even when the visible rows did not change.
+// This also applies when a taller window shows the previous chapter's last page beneath the top visible row.
 func TestStripCloseRecordsShortLastChapter(t *testing.T) {
 	for _, c := range []struct {
 		what string
 		high float32
-		top  int // 到了底，最上面一行是第 2 话的第几页（从 0 起）
+		top  int // Zero-based page index of Chapter 2 in the top visible row at the bottom.
 	}{
 		{"最上面一行是第 2 话的末页", 700, 2},
 		{"第 2 话的末页也露在下面", 800, 1},
@@ -579,8 +579,8 @@ func TestStripCloseRecordsShortLastChapter(t *testing.T) {
 	}
 }
 
-// 长条最后一话的图还在载、按占位的比例排：它整个露在下面、到了底也不算看到了它的末尾，不记读过；图载完、末尾真的
-// 露在屏上了才记。
+// A strip-mode chapter still using image placeholder dimensions does not count as read just because the placeholder is visible at the bottom.
+// Mark it read once the actual bottom is visible after the image loads.
 func TestStripPlaceholderEndWaitsForImages(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 3, 400, 100
@@ -622,13 +622,13 @@ func TestStripPlaceholderEndWaitsForImages(t *testing.T) {
 	h.until("chapter 3 recorded as read after its images load", func() bool { return !h.a.progress().Pending() && h.fake.ChapterState(ch3).Read })
 }
 
-// 长条到底后往下拉：拉够约三分之一屏打开完成界面，没拉够就回弹；往上滚回到最后一页。
+// In strip mode, pulling about one-third of the viewport past the bottom opens completion. A short pull snaps back; scrolling up returns to the last page.
 func TestStripPullOpensFinish(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 3 话")
 	r := h.a.reader
 	h.stripToEnd()
 	h.until("pull-down hint at the end", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
-	h.stripToEnd() // 核对完末尾块换了样子、变高了
+	h.stripToEnd() // Verification changed the footer and increased its height.
 	at := ui.Point{X: 500, Y: 400}
 	h.tt.Scroll(at, 0, 40)
 	h.tt.Frame()
@@ -637,7 +637,7 @@ func TestStripPullOpensFinish(t *testing.T) {
 	}
 	h.tt.Advance(swipeQuiet + 100*time.Millisecond)
 	h.until("snapback after releasing below the pull threshold", func() bool { return r.pull.Peek() == 0 })
-	// 第二次拉也跟着转、照样回弹：圆圈按帧重画，回弹也是它做的
+	// The second pull also responds and snaps back; the frame-driven indicator updates both effects.
 	h.tt.Scroll(at, 0, 40)
 	h.tt.Frame()
 	if r.pull.Peek() <= 0 {
@@ -656,8 +656,8 @@ func TestStripPullOpensFinish(t *testing.T) {
 	h.until("scroll back to the last page", func() bool { return r.end == nil && !h.tt.HasText(zh.ReaderEndSeries()) })
 }
 
-// 双页的最后一屏里末页还在载：宽窄未定，这一屏不一定是最后一屏，翻过去不算读到了头；载完是跨页大图就独占一屏，
-// 翻到它再往后才进完成界面。宽页拆两半时同样：末页还在载时翻过去不算，载完先看前一半、后一半。
+// If the last image has not loaded in a two-page spread, its width may change pagination. Turning past the provisional spread does not finish the work.
+// A loaded spread-width image gets its own spread. With split-wide-pages enabled, read both halves before completion.
 func TestFinishWaitsForLastPageSize(t *testing.T) {
 	for _, layout := range []string{"double", "split"} {
 		t.Run(layout, func(t *testing.T) {
@@ -708,8 +708,8 @@ func TestFinishWaitsForLastPageSize(t *testing.T) {
 	}
 }
 
-// 长条到了最后一话的底上、章节列表还在核对时按了翻页键，又在比一屏高的末页里往上滚了一点：那一下作废，
-// 核对完不把人拽回底上、也不进完成界面；滚回底上再核对完也一样，要再往后翻一次。
+// At the bottom of the final strip chapter, turning past the end queues an action during verification. Scrolling up within the last tall page cancels it.
+// Finishing the check must neither pull the reader back down nor open completion. Even after returning to the bottom, another turn is required.
 func TestStripPendingTurnDropsWhenLeavingBottom(t *testing.T) {
 	for _, back := range []bool{false, true} {
 		name := "stay"
@@ -733,7 +733,7 @@ func TestStripPendingTurnDropsWhenLeavingBottom(t *testing.T) {
 			release()
 			h.until("verification completed", func() bool { return !r.d.refreshing && h.a.inflight.Load() == 0 })
 			h.settle()
-			// 核对完末尾块换了样子、变高了：滚回底上的那一次之后也不在底上，只看没被拽回去
+			// Verification changes the footer height, so even returning to the old bottom may leave the reader above the new one. Check for unwanted scrolling only in the stay case.
 			if r.end != nil || !back && r.atBottom() {
 				t.Fatalf("leaving the bottom did not clear the pending turn: completion screen %v, at bottom %v", r.end != nil, r.atBottom())
 			}
@@ -741,7 +741,7 @@ func TestStripPendingTurnDropsWhenLeavingBottom(t *testing.T) {
 	}
 }
 
-// 在 Shiki 上读完最后一话、在完成界面停了两分钟又回到最后一页：完成界面不是页，那两分钟不算阅读时长，回到页上接着记。
+// Time spent on the completion screen is not time spent reading a page. For Shiki sessions, resume counting when the reader returns to the final page.
 func TestFinishPausesReading(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -763,7 +763,7 @@ func TestFinishPausesReading(t *testing.T) {
 	h.tt.Advance(time.Minute)
 	h.pageDown(3)
 	h.until("completion screen", func() bool { return h.a.reader.end != nil })
-	// 测试钟跟着真实时间走，拨快的总量不能超过服务端容许的五分钟
+	// The fake clock advances with real time, so keep the simulated offset below the server's five-minute tolerance.
 	h.tt.Advance(2 * time.Minute)
 	h.tt.Frame()
 	h.tt.Key(0, ui.KeyPageUp)
@@ -786,7 +786,7 @@ func TestFinishPausesReading(t *testing.T) {
 	}
 }
 
-// pagePNG 是 w×h 的一张页图。
+// pagePNG makes a w-by-h PNG page fixture.
 func pagePNG(t *testing.T, w, h int) []byte {
 	t.Helper()
 	var buf bytes.Buffer
@@ -796,7 +796,7 @@ func pagePNG(t *testing.T, w, h int) []byte {
 	return buf.Bytes()
 }
 
-// pullDown 在长条上往下拉，拉够了（完成界面打开）就停。
+// pullDown pulls past the strip bottom until the completion screen opens.
 func (h *harness) pullDown() {
 	r := h.a.reader
 	at := ui.Point{X: 500, Y: 400}
@@ -809,8 +809,8 @@ func (h *harness) pullDown() {
 	}
 }
 
-// 长条最后一话的末页还在载：按占位的比例排，到了占位的底不算看到了末尾，往下拉、按翻页键都不进完成界面；
-// 载完比占位高，底挪到了下面，滚到真的底再拉才打开。
+// An unloaded last strip image uses placeholder dimensions. Reaching that temporary bottom must not open completion on pull or a page-turn key.
+// Once the taller real image loads, scroll to its actual bottom before pulling to open completion.
 func TestStripFinishWaitsForLastImage(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 3, 400, 600
@@ -852,9 +852,9 @@ func TestStripFinishWaitsForLastImage(t *testing.T) {
 	h.until("completion screen after pulling at the actual bottom", func() bool { return r.end != nil })
 }
 
-// 多来源作品用长条读，窗口高、长条窄：最上面一行还在第 1 话，预取接上的第 2 话整个露在下面、到了底。第 2 话还没
-// 进路径，也照规划接着取第 3 话，不说到头、不拉开完成界面；拉到第 3 话的底进完成界面，往回的「上一话」是第 2 话，
-// 路径里没漏掉它。
+// With a tall window and narrow strip, the tail of Chapter 1 can stay at the top while all of prefetched Chapter 2 is visible below.
+// Even before Chapter 2 joins the route, prefetch Chapter 3 rather than treat the current bottom as completion.
+// At Chapter 3's true completion, the previous routed chapter must be Chapter 2.
 func TestStripRouteTailNotEnd(t *testing.T) {
 	u := routeHarness(t, bamboo(numbered("第%d话", 1, 3)...), paper(numbered("第 %d 话", 1, 3)...))
 	u.a.cfg.Reading = "strip"
@@ -873,7 +873,7 @@ func TestStripRouteTailNotEnd(t *testing.T) {
 	u.until("completion screen referring to chapter 3", func() bool { return r.end != nil && u.tt.HasText("潮汐 · 第3话") })
 	u.tt.Key(0, ui.KeyPageUp)
 	u.until("back to the last page", func() bool { return r.end == nil })
-	// 窗口改矮、滚到底，最上面一行才进第 3 话
+	// Shorten the window and scroll to the bottom so the top visible row enters Chapter 3.
 	u.tt.Resize(float32(testerW), 700)
 	u.stripToEnd()
 	u.until("top row in chapter 3", func() bool { return r.here().chapter().name == "第3话" })
@@ -884,7 +884,7 @@ func TestStripRouteTailNotEnd(t *testing.T) {
 	})
 }
 
-// 长条往下拉进了完成界面，又把窗口拉高：底下的长条跟着重排，最上面一行往前挪了，可完成界面盖着页面，不记进度。
+// Making the window taller while completion is open reflows the strip beneath it. Do not record the newly exposed earlier row as progress.
 func TestStripFinishKeepsProgressOnResize(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 3 话")
 	r := h.a.reader
