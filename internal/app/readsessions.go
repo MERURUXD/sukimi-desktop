@@ -63,6 +63,9 @@ func (a *app) readingOwner() backend.Account { return a.offlineOwner() }
 // or extending the idle cutoff. Do not create a visit after the user goes idle, or record pages under the completion screen.
 func (a *app) readingSeen(input bool) {
 	r := a.reader
+	if r != nil && input && r.mode == "strip" {
+		r.scrolled = true
+	}
 	if r == nil || r.end != nil || len(r.pages) == 0 || r.index < 0 || r.index >= len(r.pages) || !a.readingTarget() {
 		return
 	}

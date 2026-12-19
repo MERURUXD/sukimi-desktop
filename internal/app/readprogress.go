@@ -269,15 +269,18 @@ func (a *app) trackProgress(input bool) {
 		return
 	}
 	p := r.pages[r.index]
+	changed := false
 	if s := r.stepOf(p); s != r.cur {
 		if r.cur.d != nil {
 			a.leaveChapter(r.cur, s)
 		}
 		r.unfinished = step{}
 		r.back = r.cur.d != nil && r.ahead(s, r.cur)
+		changed = r.cur.d != nil
 		r.cur, r.openedPage, r.turned = s, p.num, false
 		r.tracked = spot{num: -1}
 	}
+	a.rewindMoved(input, changed)
 	// A chapter being appended can call this without changing the position.
 	// Do not enqueue it again against chapter state that an in-flight write
 	// has not updated yet.
@@ -292,7 +295,8 @@ func (a *app) trackProgress(input bool) {
 	}
 	ch := r.cur.chapter()
 	sync := a.progress()
-	if r.justLooking(ch) || r.duplicate(ch.id) {
+	// A look-back leaves the followed place where it was.
+	if r.justLooking(ch) || r.duplicate(ch.id) || r.rewind != nil {
 		sync.Clear(ch.id)
 		return
 	}
@@ -349,7 +353,8 @@ func (r *reader) atEnd() bool {
 // Leave already-read chapters and skipped duplicates alone. Report whether any new completion was recorded.
 func (a *app) stripEnds() bool {
 	r := a.reader
-	if r.mode != "strip" || a.libraryWriting || r.end != nil {
+	// A look-back marks nothing read.
+	if r.mode != "strip" || a.libraryWriting || r.end != nil || r.rewind != nil {
 		return false
 	}
 	top, added := r.pages[r.index].step, false
@@ -380,7 +385,7 @@ func (a *app) leaveChapter(from, to step) {
 	}
 	r, sync := a.reader, a.progress()
 	c := from.chapter()
-	if r.justLooking(c) || r.duplicate(from.id) {
+	if r.justLooking(c) || r.duplicate(from.id) || r.rewind != nil {
 		sync.Flush()
 		return
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/MERURUXD/sukimi-desktop/internal/readerprefs"
+	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
@@ -63,7 +64,8 @@ type app struct {
 	// gen advances on session reset, including sign-out. Background results
 	// apply only to the generation that launched them.
 	gen        int
-	pace       paceState // reading-pace samples for the open reader
+	rewinds    *rewind.Store // look-back places, opened on first use
+	pace       paceState     // reading-pace samples for the open reader
 	sessionCtx context.Context
 	stop       context.CancelFunc
 

@@ -3333,5 +3333,88 @@
         "type": "String"
       }
     }
-  }
+  },
+  "@readerResumeAway": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      },
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "readerResumeAway": "Last read {ago} · Stopped at {chapter}, page {page}",
+  "readerResumeLookBack": "Look back",
+  "readerResumePrev": "Previous chapter",
+  "readerResumePrev3": "Last 3 chapters",
+  "readerResumePrev5": "Last 5 chapters",
+  "@readerResumeFrom": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerResumeFrom": "From {chapter}",
+  "readerResumeStart": "From the beginning",
+  "readerResumePick": "Choose chapter…",
+  "readerResumeDismiss": "Dismiss",
+  "@readerRewinding": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "origin": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewinding": "Looking back at {chapter} · Your place: {origin}, page {page}",
+  "readerRewindContinue": "Keep looking back",
+  "readerRewindReturn": "Back to your place",
+  "@readerRewindStarted": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewindStarted": "Looking back at {chapter} · Your place is saved",
+  "@readerRewindReturned": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewindReturned": "Back at your place: {chapter}, page {page}",
+  "@readerRewindBackTo": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewindBackTo": "Back to {chapter}",
+  "@readerRewindBackToPage": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewindBackToPage": "Back to {chapter}, page {page}"
 }
