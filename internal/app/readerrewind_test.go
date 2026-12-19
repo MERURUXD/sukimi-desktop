@@ -138,9 +138,99 @@ func TestLookBackFromChapterList(t *testing.T) {
 	if h.a.reader.pop != popChapters {
 		t.Fatal("The chapter list should open")
 	}
-	act(func() { h.a.pickChapter(step{h.a.reader.d, apitest.ChapterID(2, 1)}) })()
+	act(func() { h.a.reader.pop = popNone; h.a.pickListed(step{h.a.reader.d, apitest.ChapterID(2, 1)}) })()
 	h.until("looking back at chapter 1", func() bool { return h.chapterNow() == "第 1 话" && h.a.reader.rewind != nil })
 	if o := h.a.reader.rewind.Origin; o.Chapter != apitest.ChapterID(2, 5) || o.Page != 3 {
 		t.Errorf("Original place %+v", o)
+	}
+}
+
+// unread marks a fictional chapter of 「虚构作品 2」 unread in the open reader.
+func unread(h *harness, k int) {
+	act(func() {
+		d := h.a.reader.d
+		i := d.indexOf(apitest.ChapterID(2, k))
+		d.chapters[i].read, d.chapters[i].lastPage = false, 0
+	})()
+}
+
+func touched(h *harness, id int) bool {
+	for _, w := range h.fake.Writes() {
+		if slices.Contains(w.IDs, id) {
+			return true
+		}
+	}
+	return false
+}
+
+// Returning lands on the saved page even where the chapter would open elsewhere.
+func TestLookBackReturnsToSavedPage(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+	act(func() { h.a.rewindTargets(zh)[0].do() })()
+	h.until("chapter 4", func() bool { return h.chapterNow() == "第 4 话" })
+	act(func() { h.a.reader.rewind.Origin.Page = 1 })()
+	act(h.a.returnFromRewind)()
+	h.until("back at page 2 of chapter 5", func() bool { return h.chapterNow() == "第 5 话" && h.tt.HasText("2 / 5") })
+	if h.a.reader.rewind != nil {
+		t.Error("Landing should end the look-back")
+	}
+}
+
+// Leaving the looked-back chapter on the way back writes nothing for it.
+func TestLookBackReturnWritesNothingBehind(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+	unread(h, 4)
+	act(func() { h.a.rewindTargets(zh)[0].do() })()
+	h.until("chapter 4", func() bool { return h.chapterNow() == "第 4 话" })
+	h.pageDown(1)
+	h.settle()
+	act(h.a.returnFromRewind)()
+	h.until("returned", func() bool { return h.chapterNow() == "第 5 话" && h.a.reader.rewind == nil })
+	h.settle()
+	if touched(h, apitest.ChapterID(2, 4)) {
+		t.Fatalf("Returning wrote progress for the looked-back chapter: %+v", h.fake.Writes())
+	}
+}
+
+// A cancelled 「选择章节…」 does not turn a later chapter change into a look-back.
+func TestLookBackPickCancelled(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+	act(h.a.pickRewind)()
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("chapter list closed", func() bool { return h.a.reader.pop == popNone })
+	act(func() { h.a.pickChapter(step{h.a.reader.d, apitest.ChapterID(2, 1)}) })()
+	h.until("chapter 1", func() bool { return h.chapterNow() == "第 1 话" })
+	if h.a.reader.rewind != nil {
+		t.Fatal("A cancelled pick started a look-back")
+	}
+}
+
+// In continuous mode, an unread chapter scrolled past during a look-back is not marked read.
+func TestLookBackStripMarksNothingRead(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+	unread(h, 3)
+	act(func() { h.a.startRewind(step{h.a.reader.d, apitest.ChapterID(2, 2)}) })()
+	h.until("chapter 2", func() bool { return h.chapterNow() == "第 2 话" })
+	var added bool
+	act(func() {
+		// Chapter 3, short and unread, shown in full below the top of chapter 2.
+		r := h.a.reader
+		r.mode = "strip"
+		r.path = []step{{r.d, apitest.ChapterID(2, 2)}, {r.d, apitest.ChapterID(2, 3)}}
+		paths := pageList{paths: []string{"a", "b"}}
+		r.pages = append(pagesOf(0, paths), pagesOf(1, paths)...)
+		for i := range r.pages {
+			r.pages[i].aspect = 1
+		}
+		r.index, r.lastVisible = 0, len(r.pages)
+		added = h.a.stripEnds()
+	})()
+	h.settle()
+	if added || touched(h, apitest.ChapterID(2, 3)) {
+		t.Fatalf("A look-back marked a chapter read: %+v", h.fake.Writes())
 	}
 }

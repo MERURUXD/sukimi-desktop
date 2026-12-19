@@ -353,7 +353,8 @@ func (r *reader) atEnd() bool {
 // Leave already-read chapters and skipped duplicates alone. Report whether any new completion was recorded.
 func (a *app) stripEnds() bool {
 	r := a.reader
-	if r.mode != "strip" || a.libraryWriting || r.end != nil {
+	// A look-back marks nothing read.
+	if r.mode != "strip" || a.libraryWriting || r.end != nil || r.rewind != nil {
 		return false
 	}
 	top, added := r.pages[r.index].step, false

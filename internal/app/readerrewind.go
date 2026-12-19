@@ -60,7 +60,8 @@ func (a *app) rewindStore() *rewind.Store {
 	return a.rewinds
 }
 
-func (a *app) rewindKey() string { return a.account.Key() }
+// rewindKey names the account look-backs are kept under; offline, the shelf's owner.
+func (a *app) rewindKey() string { return a.offlineOwner().Key() }
 
 func (a *app) note(kind resumeKind) {
 	r := a.reader
@@ -113,7 +114,7 @@ func (a *app) saveRewind() {
 
 func (a *app) endRewind() {
 	r := a.reader
-	r.rewind, r.rewindPick = nil, nil
+	r.rewind, r.rewindPick, r.returning = nil, nil, nil
 	if err := a.rewindStore().Drop(a.rewindKey(), r.d.m.id); err != nil {
 		log.Printf("could not clear the look-back place: %v", err)
 	}
@@ -132,26 +133,80 @@ func (a *app) startRewind(to step) {
 // pickRewind opens the chapter list; a chapter chosen before this one starts a look-back.
 func (a *app) pickRewind() {
 	r := a.reader
-	r.rewindPick = &rewind.Entry{Origin: r.rewindSpot()}
 	r.resume = resumeNote{}
 	if r.pop != popChapters {
 		r.openChapterMenu()
 	}
+	r.rewindPick = &rewind.Entry{Origin: r.rewindSpot()}
 }
 
-// returnFromRewind goes back to the original place and ends the look-back.
+// pickListed opens a chapter chosen in the chapter list. After 「选择章节…」,
+// an earlier chapter starts a look-back from the place saved then.
+func (a *app) pickListed(s step) {
+	r := a.reader
+	pick := r.rewindPick
+	r.rewindPick = nil
+	if pick == nil || s.d != r.d || !r.ahead(s, step{r.d, pick.Origin.Chapter}) {
+		a.pickChapter(s)
+		return
+	}
+	r.rewind = &rewind.Entry{Origin: pick.Origin, At: rewind.Spot{Chapter: s.id, Name: s.chapter().name}}
+	a.saveRewind()
+	a.note(resumeStarted)
+	a.pickChapter(s)
+}
+
+// returnFromRewind goes back to the original place. The look-back lasts
+// until that chapter has loaded, so leaving the earlier chapter writes
+// nothing and a failed load keeps the way back.
 func (a *app) returnFromRewind() {
 	r := a.reader
 	e := r.rewind
 	if e == nil {
 		return
 	}
-	a.endRewind()
-	a.note(resumeReturned)
-	r.returned = e.Origin
-	if to := (step{r.d, e.Origin.Chapter}); r.d.indexOf(to.id) >= 0 {
-		a.pickChapter(to)
+	origin := e.Origin
+	if r.here().id == origin.Chapter {
+		a.landRewind(origin)
+		for i, p := range r.pages {
+			if r.stepOf(p).id == origin.Chapter && p.num == origin.Page {
+				r.index, r.pin, r.half = i, nil, 0
+				if r.mode == "strip" {
+					r.list.ScrollTo(i, style.Start)
+				}
+				a.readerShift(true)
+				break
+			}
+		}
+		return
 	}
+	if r.d.indexOf(origin.Chapter) < 0 {
+		return
+	}
+	r.returning = &origin
+	a.pickChapter(step{r.d, origin.Chapter})
+}
+
+// returnPage is the page a chapter opened by replacement starts at while
+// returning from a look-back, or -1.
+func (r *reader) returnPage(s step) int {
+	ret := r.returning
+	if ret == nil {
+		return -1
+	}
+	if s.id != ret.Chapter {
+		r.returning = nil // Gone elsewhere instead.
+		return -1
+	}
+	return ret.Page
+}
+
+// landRewind ends a look-back at its original place.
+func (a *app) landRewind(origin rewind.Spot) {
+	r := a.reader
+	a.endRewind()
+	r.returned = origin
+	a.note(resumeReturned)
 }
 
 // continueRewind resumes a saved look-back after reopening.
@@ -204,14 +259,10 @@ func (a *app) rewindMoved(input, changed bool) {
 	r := a.reader
 	p := r.pages[r.index]
 	cur := r.cur
-	if pick := r.rewindPick; pick != nil && changed {
-		r.rewindPick = nil
-		if origin := (step{r.d, pick.Origin.Chapter}); cur.d == r.d && r.d.indexOf(origin.id) >= 0 && r.ahead(cur, origin) {
-			r.rewind = &rewind.Entry{Origin: pick.Origin, At: rewind.Spot{Chapter: cur.id, Name: cur.chapter().name}}
-			a.saveRewind()
-			a.note(resumeStarted)
-			return
-		}
+	// Runs after the earlier chapter's departure was handled with the look-back still on.
+	if ret := r.returning; ret != nil && changed && cur.id == ret.Chapter {
+		a.landRewind(*ret)
+		return
 	}
 	switch n := &r.resume; n.kind {
 	case resumeAsk, resumeBack:
@@ -234,10 +285,8 @@ func (a *app) rewindMoved(input, changed bool) {
 	if e == nil || r.resume.kind == resumeBack {
 		return
 	}
-	if cur.id == e.Origin.Chapter && p.num >= e.Origin.Page && input {
-		r.returned = e.Origin
-		a.endRewind()
-		a.note(resumeReturned)
+	if cur.id == e.Origin.Chapter && p.num >= e.Origin.Page && input && r.returning == nil {
+		a.landRewind(e.Origin)
 		return
 	}
 	if changed && cur.id != e.At.Chapter {

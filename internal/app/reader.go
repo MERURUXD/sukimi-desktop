@@ -229,6 +229,7 @@ type reader struct {
 	rewind      *rewind.Entry
 	rewindPick  *rewind.Entry
 	returned    rewind.Spot
+	returning   *rewind.Spot // the original place being returned to, until its chapter loads
 	resume      resumeNote
 	resumeSeq   uint64
 	peek        bool // Held from the settings panel: fade the panel out to check the page underneath without closing it.
@@ -266,6 +267,7 @@ func (r *reader) chapterRow() int {
 
 // Toggling the chapter menu resets the search and centers the current chapter.
 func (r *reader) openChapterMenu() {
+	r.rewindPick = nil // A pick armed by an earlier, cancelled 「选择章节…」.
 	r.toggle(popChapters)
 	r.chQuery, r.chMatched, r.chShown = "", "", nil
 	r.chList.ScrollTo(r.chapterRow(), style.Center)
@@ -633,6 +635,9 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				r.path, r.pages, r.index = []step{s}, pagesOf(0, paths), 0
 				if c := s.chapter(); c.inProgress() && c.lastPage < len(r.pages) {
 					r.index = c.lastPage
+				}
+				if p := r.returnPage(s); p >= 0 && p < len(r.pages) {
+					r.index = p
 				}
 				if rerouting && r.rt != nil {
 					r.rt.path = re.path
@@ -2493,7 +2498,7 @@ func (a *app) chapterMenuBody() {
 		menuSearch(&r.chQuery, act(func() {
 			if len(r.chShown) > 0 {
 				r.pop = popNone
-				a.pickChapter(step{d, chs[r.chShown[0]].id})
+				a.pickListed(step{d, chs[r.chShown[0]].id})
 			}
 		}))
 	}
@@ -2557,7 +2562,7 @@ func (a *app) chapterMenuBody() {
 			item.OnHover(func(in bool) { hovered.Set(in) })
 			item.OnClick(act(func() {
 				r.pop = popNone
-				a.pickChapter(s)
+				a.pickListed(s)
 			})).Children(func() {
 				dot := ui.Box().Style(style.Width(6), style.Height(6), style.NoShrink(true), style.Radius(3))
 				if !ch.read {
