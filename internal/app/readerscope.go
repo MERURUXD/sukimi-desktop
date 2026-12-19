@@ -1,0 +1,240 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// The reader panel's scope switch, per-row override marks and footer. The
+// Reading and Image tabs edit this work or the global defaults; Controls is
+// always global.
+
+// canPerWork reports whether this session can keep per-work settings: it needs a resolved account.
+func (a *app) canPerWork() bool { return a.prefs != nil && a.account.Key() != "" }
+
+func (a *app) readerTitle() string {
+	r := a.reader
+	if r.home != nil && r.home.title != "" {
+		return r.home.title
+	}
+	return r.d.title
+}
+
+func (a *app) readerScopeBar() {
+	if !a.canPerWork() {
+		return
+	}
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.DynamicOn(live(func() int { return len(a.overrideNames()) }), func(n int) {
+		work := m.ReaderScopeWork()
+		if n > 0 {
+			work = m.ReaderScopeWorkCount(n)
+		}
+		capsuleTabsWith(&a.readerScope, capsuleTabsOpts{Size: sizeSM, Fill: true, TrailingCount: true}, work, m.ReaderScopeGlobal()).
+			Label(m.ReaderScope())
+	})
+	ui.DynamicOn(live(func() string {
+		if a.readerScope == scopeWork {
+			return m.ReaderScopeWorkHint(a.readerTitle())
+		}
+		return m.ReaderScopeGlobalHint()
+	}), panelHint)
+}
+
+func (a *app) prefSwitch(name, label string, on func() bool, set func(bool)) {
+	a.prefLine([]string{name}, label, func() { toggle(on, set).Label(label) })
+}
+
+func (a *app) prefPick(names []string, key, label string, getOpts func() []option, value func() string, set func(string)) {
+	a.prefLine(names, label, func() {
+		a.pickButtonAtLive(key, label, func() string {
+			opts := getOpts()
+			return opts[pick(opts, value())].label
+		}, nil, style.AnchorTopEnd, func() []menuChoice {
+			opts := getOpts()
+			cur := pick(opts, value())
+			items := make([]menuChoice, len(opts))
+			for i, o := range opts {
+				o := o
+				items[i] = menuChoice{label: o.label, on: i == cur, do: func() { set(o.value) }}
+			}
+			return items
+		})
+	})
+}
+
+// prefLine draws an overridable row. In the work scope an overridden row
+// gets a dot and a button that restores the global value; in the global
+// scope it notes that this work keeps its own value. Rows with an empty
+// label put the control first.
+func (a *app) prefLine(names []string, label string, control func()) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	type mark struct{ work, over bool }
+	state := live(func() mark {
+		return mark{a.readerScope == scopeWork, a.canPerWork() && a.prefsOverridden(names...)}
+	})
+	ui.Column().Key("pref-" + names[0]).Style(style.Gap(2)).Children(func() {
+		ui.Row().Style(style.MinHeight(36), style.Gap(12), style.Align(style.Center)).Children(func() {
+			ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.Show(live(func() bool { s := state(); return s.work && s.over }), func() {
+					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.NoShrink(true),
+						style.Background(func() style.Color { return kitTokens().Accent }))
+				})
+				if label != "" {
+					glassText(label).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0))
+				} else {
+					control()
+				}
+			})
+			if label != "" {
+				control()
+			}
+			ui.Show(live(func() bool { s := state(); return s.work && s.over }), func() {
+				tip := m.ReaderPrefRestore(prefValueText(m, a.cfg, names))
+				kitIconButton(tip, iconHistory, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM, Tooltip: tip}).
+					Key("restore").OnClick(act(func() { a.restorePrefs(names...) }))
+			})
+		})
+		ui.Show(live(func() bool { s := state(); return !s.work && s.over }), func() {
+			ui.DynamicOn(live(func() string { return m.ReaderPrefKept(prefValueText(m, a.rc(), names)) }), panelHint)
+		})
+	})
+}
+
+// readerScopeFoot summarizes this work's overrides and offers the bulk actions.
+func (a *app) readerScopeFoot() {
+	if !a.canPerWork() {
+		return
+	}
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	type foot struct {
+		work, confirm bool
+		n             int
+		done          string
+	}
+	ui.DynamicOn(live(func() foot {
+		return foot{a.readerScope == scopeWork, a.prefsConfirm, len(a.overrideNames()), a.prefsDone}
+	}), func(f foot) {
+		ui.Column().Style(style.Gap(6), style.Padding(4, 0, 0)).Children(func() {
+			switch {
+			case f.work && f.confirm && f.n > 0:
+				panelHint(m.ReaderApplyGlobalConfirm(a.overrideList(m), f.n))
+				ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+					softButton(m.ReaderCancel()).Key("apply-cancel").OnClick(act(func() { a.prefsConfirm = false }))
+					kitButton(m.ReaderApplyGlobal(), kitButtonOpts{Variant: btnPrimary, Size: sizeSM}).Key("apply-confirm").OnClick(act(a.applyPrefsGlobally))
+				})
+			case f.work:
+				text := m.ReaderWorkFollowsGlobal()
+				switch {
+				case f.done != "":
+					text = prefsDoneText(m, f.done)
+				case f.n > 0:
+					text = m.ReaderWorkOverrides(f.n)
+				}
+				panelHint(text)
+				if f.n > 0 {
+					ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+						softButton(m.ReaderRestoreAll()).Key("restore-all").OnClick(act(a.restoreAllPrefs))
+						softButton(m.ReaderApplyGlobal()).Key("apply-global").OnClick(act(func() { a.prefsConfirm = true }))
+					})
+				}
+			default:
+				text := m.ReaderGlobalSettingsHint()
+				switch {
+				case f.done != "":
+					text = prefsDoneText(m, f.done)
+				case f.n > 0:
+					text = m.ReaderGlobalKeepsWork(a.readerTitle(), f.n)
+				}
+				panelHint(text)
+			}
+		})
+	})
+}
+
+func prefsDoneText(m locales.Messages, done string) string {
+	if done == prefsApplied {
+		return m.ReaderPrefsApplied()
+	}
+	return m.ReaderPrefsRestored()
+}
+
+// overrideList names this work's overrides with their values, for the confirmation.
+func (a *app) overrideList(m locales.Messages) string {
+	var parts []string
+	for _, n := range a.overrideNames() {
+		parts = append(parts, m.ReaderPrefItem(prefName(m, n), prefValueText(m, a.rc(), []string{n})))
+	}
+	return strings.Join(parts, m.ReaderPrefSeparator())
+}
+
+func prefName(m locales.Messages, name string) string {
+	switch name {
+	case "dir":
+		return m.ReaderPageDirection()
+	case "strip":
+		return m.SettingsReadingMode()
+	case "double":
+		return m.ReaderDoublePage()
+	case "gap":
+		return m.ReaderGap()
+	case "offset":
+		return m.ReaderOffsetFirst()
+	case "fit":
+		return m.ReaderFitGroup()
+	case "enhance":
+		return m.ReaderEnhance()
+	case "sharpen":
+		return m.ReaderEnhanceSharpen()
+	case "crop":
+		return m.ReaderAutoCrop()
+	case "split":
+		return m.ReaderSplitWidePages()
+	case "bright":
+		return m.ReaderBrightness()
+	case "warm":
+		return m.ReaderWarmth()
+	case "gray":
+		return m.ReaderGrayscale()
+	case "invert":
+		return m.ReaderInvert()
+	case "bg":
+		return m.ReaderBackground()
+	}
+	return name
+}
+
+// prefValueText shows the value of the first named field under c.
+func prefValueText(m locales.Messages, c *config, names []string) string {
+	name := names[0]
+	v := prefFieldNamed(name).get(c)
+	label := func(opts []option) string { return opts[pick(opts, v)].label }
+	switch name {
+	case "dir":
+		return label(readerDirectionOptions(m))
+	case "strip":
+		if v == prefOn {
+			return m.ReaderStrip()
+		}
+		return m.ReaderPaged()
+	case "fit":
+		return label(readerFitOptions(m))
+	case "enhance":
+		return readerEnhanceOption(m, v).label
+	case "bg":
+		return label(readerBgOptions(m))
+	case "bright", "warm":
+		return fmt.Sprintf("%s%%", v)
+	}
+	if v == prefOn {
+		return m.ReaderOn()
+	}
+	return m.ReaderOff()
+}

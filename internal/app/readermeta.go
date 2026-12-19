@@ -10,9 +10,9 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Store mode, direction, and scaling mode (fit) in manga metadata. Keys and
-// values must match features/reader/remote.ts in the web client so both apps
-// can read each other's changes. Other reader preferences remain global.
+// Mode, direction, and scaling mode (fit) are also kept in manga metadata
+// (see readerwork.go). Keys and values must match features/reader/remote.ts
+// in the web client so both apps can read each other's changes.
 
 const readerMetaPrefix = "sukimi.reader."
 
@@ -85,22 +85,8 @@ func (l *layout) apply(field, value string) {
 	}
 }
 
-// withMeta overlays work metadata on defaults. When perDevice is enabled, prefer a device-specific key and fall back to the shared key.
-func (l layout) withMeta(meta map[string]string, perDevice bool) layout {
-	for _, f := range readerMetaFields {
-		for _, key := range []string{readerMetaKey(f, true), readerMetaKey(f, false)} {
-			if key == readerMetaKey(f, true) && !perDevice {
-				continue
-			}
-			if v := meta[key]; slices.Contains(readerMetaValid[f], v) {
-				l.apply(f, v)
-				break
-			}
-		}
-	}
-	return l
-}
-
+// rememberLayout reports whether per-work settings were on before this device kept its own.
+// It only decides whether a work opened for the first time takes over the server's remembered values.
 func (c *config) rememberLayout() bool { return c.ReaderRemember != "off" }
 
 // metaWriter serializes writes per manga. Queued changes keep only the latest
@@ -119,6 +105,10 @@ type metaWriter struct {
 	// the latest one. Discard metadata fetched across a clear and keep only
 	// edits after that sequence.
 	clears, clearedAt int
+	// Count acknowledged writes and keep each key's last confirmed value, so a
+	// metadata fetch that began before an acknowledgement does not undo it.
+	acks  int
+	acked map[int]map[string]metaChange
 }
 
 type metaChange struct {
@@ -137,6 +127,17 @@ func (w *metaWriter) since(id, seq int) map[string]string {
 	return out
 }
 
+// ackedSince returns keys the server confirmed after acknowledgement count n.
+func (w *metaWriter) ackedSince(id, n int) map[string]string {
+	out := map[string]string{}
+	for k, c := range w.acked[id] {
+		if c.seq > n {
+			out[k] = c.value
+		}
+	}
+	return out
+}
+
 // pending returns the edits that override server metadata while writes
 // are unconfirmed. Queued values take precedence over in-flight values.
 func (w *metaWriter) pending(id int) map[string]string {
@@ -149,49 +150,6 @@ func (w *metaWriter) pending(id int) map[string]string {
 }
 
 func (w *metaWriter) busy() bool { return w.clearing || len(w.queued) > 0 || len(w.flying) > 0 }
-
-// keepLayout persists layout edits made in the reader. With per-work settings enabled and a connection, write only edited fields for that work;
-// leave global defaults alone, matching the web app. Otherwise change the defaults.
-func (a *app) keepLayout(before layout) {
-	r := a.reader
-	if !a.cfg.rememberLayout() || a.conn == nil {
-		a.cfg.setLayout(r.layout)
-		a.saveConfig()
-		return
-	}
-	old, now := before.fields(), r.layout.fields()
-	set := map[string]string{}
-	for _, f := range readerMetaFields {
-		if old[f] != now[f] {
-			set[readerMetaKey(f, a.cfg.ReaderPerDevice)] = now[f]
-		}
-	}
-	if len(set) == 0 {
-		return
-	}
-	id := r.d.m.id
-	a.layoutIndex = nil // Invalidate the Settings count so the next open recalculates it.
-	if r.d.readerMeta == nil {
-		r.d.readerMeta = map[string]string{}
-	}
-	maps.Copy(r.d.readerMeta, set)
-	w := &a.metaWrites
-	if w.queued == nil {
-		w.queued, w.flying, w.changed = map[int]map[string]string{}, map[int]map[string]string{}, map[int]map[string]metaChange{}
-	}
-	if w.queued[id] == nil {
-		w.queued[id] = map[string]string{}
-	}
-	if w.changed[id] == nil {
-		w.changed[id] = map[string]metaChange{}
-	}
-	w.seq++
-	for k, v := range set {
-		w.queued[id][k] = v
-		w.changed[id][k] = metaChange{v, w.seq}
-	}
-	a.sendLayout(id)
-}
 
 func (a *app) sendLayout(id int) {
 	w := &a.metaWrites
@@ -216,9 +174,20 @@ func (a *app) sendLayout(id int) {
 				return // Ignore writes completed for a previous session.
 			}
 			delete(w.flying, id)
-			a.layoutIndex = nil // Settings may have counted before the write landed; recalculate after completion.
-			if err != nil {
-				// Do not revert the active reader on failure. On the next open, use the values stored by the server.
+			if err == nil {
+				w.acks++
+				if w.acked == nil {
+					w.acked = map[int]map[string]metaChange{}
+				}
+				if w.acked[id] == nil {
+					w.acked[id] = map[string]metaChange{}
+				}
+				for k, v := range sent {
+					w.acked[id][k] = metaChange{value: v, seq: w.acks}
+				}
+				a.prefsAgreed(id, sent)
+			} else {
+				// Keep the local value on failure; the next open finds it still differs from the server and writes it again.
 				if r := a.reader; r != nil && r.d.m.id == id {
 					r.notice = a.messages().ReaderLayoutSaveFailed(errorDetail(a.messages(), err))
 				}
@@ -231,26 +200,11 @@ func (a *app) sendLayout(id int) {
 	})
 }
 
-// readerLayout starts with global defaults. When remembering this manga,
-// overlay its metadata and pending changes.
-func (a *app) readerLayout(d *detail) layout {
-	l := a.cfg.layout()
-	if !a.cfg.rememberLayout() || a.conn == nil {
-		return l
-	}
-	meta := maps.Clone(d.readerMeta)
-	if meta == nil {
-		meta = map[string]string{}
-	}
-	maps.Copy(meta, a.metaWrites.pending(d.m.id))
-	return l.withMeta(meta, a.cfg.ReaderPerDevice)
-}
-
 // metaLoader supplies a background fetch for manga metadata, or a no-op
-// when remembering layouts is disabled or no server is connected. A fetch
-// failure does not block opening the reader; use the session's cached values.
+// without a server. A fetch failure does not block opening the reader; the
+// settings kept on this device apply and nothing is written back.
 func (a *app) metaLoader(d *detail) func(context.Context) (map[string]string, error) {
-	if !a.cfg.rememberLayout() || a.conn == nil {
+	if a.conn == nil {
 		return func(context.Context) (map[string]string, error) { return nil, nil }
 	}
 	s, id := a.conn, d.m.id

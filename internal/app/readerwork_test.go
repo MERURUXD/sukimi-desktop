@@ -1,0 +1,525 @@
+package app
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/readerprefs"
+	"github.com/egoist/mygo/ui"
+)
+
+// reopen leaves the reader and the details, then opens another work's first chapter.
+func (h *harness) reopen(title, row string) {
+	h.t.Helper()
+	act(h.a.leaveReader)()
+	h.settle()
+	act(h.a.closeDetail)()
+	h.settle()
+	h.openReader(title, row)
+	h.until("reader for "+title, func() bool { return h.a.screen == screenReader && h.a.reader.d.m.title == title })
+}
+
+var (
+	row2 = zh.DetailChapterRowProgress("第 1 话", zh.DetailRead())
+	row3 = zh.DetailChapterRowProgress("第 1 话", zh.DetailPageProgressUnknownTotal(3))
+)
+
+// A work's own setting stays with it, while a global change reaches every item it does not override.
+func TestWorkOverrideAndGlobalChange(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setDouble(true) })()
+	if !h.a.reader.twoUp || h.a.cfg.ReaderDouble {
+		t.Fatal("Two-page mode should apply to this work only")
+	}
+	h.reopen("虚构作品 3", row3)
+	if h.a.reader.twoUp {
+		t.Fatal("Another work should keep the global single-page layout")
+	}
+	act(func() { h.a.readerScope = scopeGlobal })()
+	act(func() { h.a.setSharpen(true) })()
+	if !savedConfig(h).readerSharpen() || len(h.a.overrideNames()) != 0 {
+		t.Fatal("A change in global scope should save the default, not an override")
+	}
+	h.reopen("虚构作品 2", row2)
+	if !h.a.reader.twoUp || !h.a.rc().readerSharpen() {
+		t.Errorf("Work 2 should keep two-page mode and follow the new global sharpening: twoUp=%v sharpen=%v", h.a.reader.twoUp, h.a.rc().readerSharpen())
+	}
+	if h.a.readerScope != scopeWork {
+		t.Error("Opening a work should return the panel to this-work scope")
+	}
+}
+
+// Restoring an item makes it follow the global default again, here and on the server.
+func TestRestoreFollowsGlobal(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setDouble(true) })()
+	h.until("override written", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.mode"] == "double" })
+	act(func() { h.a.restorePrefs("double") })()
+	if h.a.reader.twoUp || len(h.a.overrideNames()) != 0 {
+		t.Fatal("Restoring should drop the override and return to single page")
+	}
+	h.until("restored value written", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.mode"] == "single" })
+	act(func() { h.a.cfg.ReaderDouble = true; h.a.saveConfig() })()
+	if !h.a.reader.twoUp {
+		t.Error("A restored item should follow a later global change")
+	}
+}
+
+// Making this work's overrides the default keeps its look and passes them to other works.
+func TestApplyOverridesGlobally(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setReaderBg("black") })()
+	act(h.a.applyPrefsGlobally)()
+	if len(h.a.overrideNames()) != 0 || savedConfig(h).ReaderBg != "black" || h.a.rc().readerBg() != "black" {
+		t.Fatal("Applying globally should move the override into the config")
+	}
+	h.reopen("虚构作品 3", row3)
+	if h.a.rc().readerBg() != "black" {
+		t.Error("Another work should follow the new default")
+	}
+}
+
+// Other sources of the same work share one record, and it survives a restart.
+func TestWorkRecordSharedAcrossSourcesAndRestart(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+	act(func() {
+		acct := h.a.prefAccount(true)
+		acct.Link(2, 9)
+		acct.Link(3, 9)
+	})()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	act(func() { h.a.setGap(true) })()
+	act(func() { h.a.setMode("strip") })()
+	h.reopen("虚构作品 3", row3)
+	if h.a.reader.mode != "strip" || !h.a.reader.gap {
+		t.Fatalf("Another source of the work should share its settings: %+v", h.a.reader.layout)
+	}
+	st := readerprefs.Open(filepath.Dir(h.a.cfg.path))
+	acct := st.Account(h.a.account.Key(), false)
+	if acct == nil || acct.Record(acct.Key(3, 9), false) == nil || acct.Record(acct.Key(3, 9), false).Set["strip"] != prefOn {
+		t.Fatal("The work's settings were not saved to disk")
+	}
+	if st.Account("another-account", false) != nil {
+		t.Error("Another account should have no records")
+	}
+}
+
+// A change saved in the web app since the last agreement is taken over on the next open.
+func TestRemoteChangeAdoptedOnOpen(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setFit("width") })()
+	h.until("written", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	h.fake.SetMangaMeta(2, "sukimi.reader.fit", "height")
+	h.reopen("虚构作品 3", row3)
+	h.reopen("虚构作品 2", row2)
+	if h.a.reader.fit != "height" {
+		t.Errorf("The value changed elsewhere should be taken over: %q", h.a.reader.fit)
+	}
+	h.settle()
+	if got := h.fake.MangaMeta(2)["sukimi.reader.fit"]; got != "height" {
+		t.Errorf("Taking over a remote value should not write it back differently: %q", got)
+	}
+}
+
+// The panel shows the scope, a count of this work's overrides, and the global-scope text.
+func TestReaderScopePanelText(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setDouble(true) })()
+	h.click(zh.ReaderSettings())
+	h.until("panel with the override count", func() bool {
+		return h.tt.HasText(zh.ReaderWorkOverrides(1)) && h.tt.HasText(zh.ReaderRestoreAll())
+	})
+	h.click(zh.ReaderScopeGlobal())
+	h.until("global scope", func() bool { return h.tt.HasText(zh.ReaderGlobalKeepsWork("虚构作品 2", 1)) })
+	h.click(zh.ReaderScopeWorkCount(1))
+	h.until("back in this-work scope", func() bool { return h.tt.HasText(zh.ReaderRestoreAll()) })
+	h.click(zh.ReaderRestoreAll())
+	h.until("restored", func() bool { return h.tt.HasText(zh.ReaderPrefsRestored()) && !h.a.reader.twoUp })
+}
+
+// Going back to the last agreed value while another write is in flight must still write it.
+func TestReturnToAgreedValueDuringWrite(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	act(func() { h.a.setFit("width") })()
+	h.until("first value agreed", func() bool { return !h.a.metaWrites.busy() && h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" })
+	g.arm("SetReaderMeta")
+	act(func() { h.a.setFit("height") })()
+	g.wait(t, "SetReaderMeta")
+	act(func() { h.a.setFit("width") })()
+	g.release("SetReaderMeta")
+	h.until("writes done", func() bool { return !h.a.metaWrites.busy() })
+	if got := h.fake.MangaMeta(2)["sukimi.reader.fit"]; got != "width" {
+		t.Errorf("The server kept the in-flight value instead of the newest one: %q", got)
+	}
+}
+
+// In global scope the controls show and edit the global value, even where this work overrides it.
+func TestGlobalScopeEditsGlobalValue(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setDouble(true) })()
+	h.click(zh.ReaderSettings())
+	h.until("panel", func() bool { return h.tt.HasText(zh.ReaderDoublePage()) })
+	h.click(zh.ReaderScopeGlobal())
+	h.tt.Frame()
+	if h.a.pc().ReaderDouble {
+		t.Fatal("Global scope should show the global value, not this work's override")
+	}
+	panelClick(h, zh.ReaderDoublePage())
+	h.until("global default turned on", func() bool { return savedConfig(h).ReaderDouble })
+	if !h.a.reader.twoUp || h.a.readerOverrides()["double"] != prefOn {
+		t.Error("The work's own setting should stay as it was")
+	}
+}
+
+// A restore whose write failed is written again on the next open.
+func TestFailedRestoreRetriedOnReopen(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setDouble(true) })()
+	h.until("override written", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.mode"] == "double" && !h.a.metaWrites.busy() })
+	h.fake.SetFailWrites(true)
+	act(func() { h.a.restorePrefs("double") })()
+	h.until("failed write settled", func() bool { return !h.a.metaWrites.busy() })
+	h.fake.SetFailWrites(false)
+	h.reopen("虚构作品 3", row3)
+	h.reopen("虚构作品 2", row2)
+	h.until("restore written again", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.mode"] == "single" })
+	if h.a.reader.twoUp {
+		t.Error("The work should follow the global single page")
+	}
+}
+
+// When the open source turns out to belong to a work with its own settings, the reader applies them.
+func TestLearnedWorkAppliesItsSettings(t *testing.T) {
+	h := readerHarness(t, "rtl", 3, row3)
+	act(func() {
+		h.a.prefAccount(true).Record(readerprefs.WorkKey(9), true).Put("double", prefOn)
+		d := h.a.reader.home
+		if d == nil {
+			d = h.a.reader.d
+		}
+		prev := d.work
+		d.work = &workDetail{work: backend.Work{ID: 9, MangaIDs: []int{2, 3}}}
+		h.a.learnWork(d)
+		d.work = prev
+	})()
+	if !h.a.reader.twoUp {
+		t.Error("The work's two-page setting should apply once its membership is known")
+	}
+}
+
+// A shared value picked again while a bulk clear runs is written after the clear, not dropped.
+func TestEditDuringClearMatchingOldValue(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	act(func() { h.a.setFit("width") })()
+	h.until("agreed", func() bool { return !h.a.metaWrites.busy() && h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" })
+	g.arm("ClearReaderMeta")
+	act(h.a.clearLayouts)()
+	g.wait(t, "ClearReaderMeta")
+	act(func() { h.a.setFit("width") })()
+	g.release("ClearReaderMeta")
+	h.until("clear and write done", func() bool { return h.fake.MetaClears() == 1 && !h.a.metaWrites.busy() })
+	if got := h.fake.MangaMeta(2)["sukimi.reader.fit"]; got != "width" {
+		t.Fatalf("The value picked during the clear was not written: %q", got)
+	}
+	h.reopen("虚构作品 3", row3)
+	h.reopen("虚构作品 2", row2)
+	if h.a.reader.fit != "width" {
+		t.Errorf("The next open dropped the override: %q", h.a.reader.fit)
+	}
+}
+
+// Acknowledging an older write keeps a restore made while it was in flight owed to the server.
+func TestRestoreDuringWriteSurvivesOlderAck(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	global := h.a.cfg.readerFit()
+	if global == "height" {
+		t.Fatal("The test needs a global fit other than height")
+	}
+	g.arm("SetReaderMeta")
+	act(func() { h.a.setFit("height") })()
+	g.wait(t, "SetReaderMeta")
+	act(func() { h.a.restorePrefs("fit") })()
+	g.release("SetReaderMeta")
+	g.arm("SetReaderMeta")
+	// The restore is sent once the height write is acknowledged on the UI thread.
+	h.until("restore sent", func() bool { return len(g.entered) > 0 })
+	g.wait(t, "SetReaderMeta")
+	h.fake.SetFailWrites(true)
+	g.release("SetReaderMeta")
+	h.until("writes done", func() bool { return !h.a.metaWrites.busy() })
+	h.fake.SetFailWrites(false)
+	h.reopen("虚构作品 3", row3)
+	h.reopen("虚构作品 2", row2)
+	h.until("restore written again", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == global && !h.a.metaWrites.busy() })
+	if h.a.reader.fit != global {
+		t.Errorf("The work should follow the global fit %q, got %q", global, h.a.reader.fit)
+	}
+}
+
+// Reopening while a write is in flight does not take the unconfirmed value as the server's.
+func TestReopenDuringWriteKeepsServerBaseline(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	g.arm("SetReaderMeta")
+	act(func() { h.a.setFit("width") })()
+	g.wait(t, "SetReaderMeta")
+	h.reopen("虚构作品 2", row2)
+	h.fake.SetFailWrites(true)
+	g.release("SetReaderMeta")
+	h.until("failed write settled", func() bool { return !h.a.metaWrites.busy() })
+	h.fake.SetFailWrites(false)
+	h.reopen("虚构作品 3", row3)
+	h.reopen("虚构作品 2", row2)
+	h.until("override written again", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	if h.a.reader.fit != "width" {
+		t.Errorf("The local override was dropped: %q", h.a.reader.fit)
+	}
+}
+
+// A write confirmed while the reader opens is not undone by the older metadata fetched for it.
+func TestAckDuringOpenNotTakenAsRemoteChange(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	act(func() { h.a.setFit("height") })()
+	h.until("height agreed", func() bool { return !h.a.metaWrites.busy() && h.fake.MangaMeta(2)["sukimi.reader.fit"] == "height" })
+	g.arm("SetReaderMeta")
+	act(func() { h.a.setFit("width") })()
+	g.wait(t, "SetReaderMeta")
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("return to details", func() bool { return h.a.screen == screenMain })
+	h.settle()
+	g.arm("ChapterPages")
+	g.arm("ReaderMangaMeta")
+	h.click(row2)
+	for range 2 { // The page list and the metadata are requested together, in either order.
+		select {
+		case <-g.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("Opening did not request the page list and metadata")
+		}
+	}
+	g.release("ReaderMangaMeta")
+	time.Sleep(100 * time.Millisecond) // Let the metadata read finish with height before the write lands.
+	g.release("SetReaderMeta")
+	h.until("write confirmed", func() bool { return !h.a.metaWrites.busy() })
+	g.release("ChapterPages")
+	h.until("reader reopened", func() bool { return h.a.screen == screenReader })
+	h.settle()
+	if h.a.reader.fit != "width" || h.a.readerOverrides()["fit"] == "" {
+		t.Errorf("The older fetched value replaced the confirmed override: fit %q", h.a.reader.fit)
+	}
+}
+
+// When the global defaults cannot be saved, the work keeps its overrides.
+func TestApplyGloballyKeepsOverridesWhenConfigSaveFails(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setReaderBg("black") })()
+	h.a.cfg.path = t.TempDir() // A directory: the config cannot be replaced.
+	act(h.a.applyPrefsGlobally)()
+	if h.a.readerOverrides()["bg"] == "" && len(h.a.overrideNames()) == 0 {
+		t.Fatal("The overrides were dropped although the defaults were not saved")
+	}
+	if h.a.cfg.readerBg() == "black" {
+		t.Error("The unsaved default stayed in memory")
+	}
+}
+
+// Restoring a shared setting while reading one source still reaches the work's other sources.
+func TestRestoreReachesOtherSources(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+	act(func() {
+		acct := h.a.prefAccount(true)
+		acct.Link(2, 9)
+		acct.Link(3, 9)
+	})()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	act(func() { h.a.setFit("width") })()
+	h.until("written to 2", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	h.reopen("虚构作品 3", row3)
+	h.until("written to 3", func() bool { return h.fake.MangaMeta(3)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	global := h.a.cfg.readerFit()
+	act(func() { h.a.restorePrefs("fit") })()
+	h.until("restore written to 3", func() bool { return h.fake.MangaMeta(3)["sukimi.reader.fit"] == global && !h.a.metaWrites.busy() })
+	h.reopen("虚构作品 2", row2)
+	h.until("restore written to 2", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == global && !h.a.metaWrites.busy() })
+}
+
+// A work's membership learned before this account has any record is kept.
+func TestLearnWorkCreatesAccount(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+	if h.a.prefAccount(false) != nil {
+		t.Fatal("The test needs an account without records")
+	}
+	act(func() {
+		h.a.learnWork(&detail{m: &manga{id: 2}, work: &workDetail{work: backend.Work{ID: 9, MangaIDs: []int{2, 3}}}})
+	})()
+	acct := h.a.prefAccount(false)
+	if acct == nil || acct.Links[2] != 9 || acct.Links[3] != 9 {
+		t.Fatal("The work's membership was dropped")
+	}
+}
+
+// A record made by a local-only setting before any server agreement still takes over the saved layout.
+func TestFirstAgreementAdoptsAfterLocalOnlyEdit(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+	h.fake.SetMangaMeta(2, "sukimi.reader.fit", "width")
+	act(func() { h.a.prefAccount(true).Record(readerprefs.MangaKey(2), true).Put("bg", "black") })()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	if h.a.reader.fit != "width" {
+		t.Errorf("The layout saved on the server was not taken over: %q", h.a.reader.fit)
+	}
+}
+
+// offlineClear clears every work's settings as if the server were unreachable.
+func offlineClear(h *harness) {
+	act(func() {
+		conn := h.a.conn
+		h.a.conn = nil
+		h.a.clearLayouts()
+		h.a.conn = conn
+	})()
+}
+
+// A clear made offline deletes the server values in the next session, including
+// for works never agreed with the server, whose values would otherwise be taken over.
+func TestOfflineClearRunsInNextSession(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.cfg.ReaderPerDevice = true })()
+	act(func() { h.a.setFit("width") })()
+	h.until("written", func() bool {
+		return h.fake.MangaMeta(2)["sukimi.reader.desktop.fit"] == "width" && !h.a.metaWrites.busy()
+	})
+	h.fake.SetMangaMeta(2, "sukimi.reader.fit", "height") // The shared key another client left behind.
+	h.fake.SetMangaMeta(3, "sukimi.reader.fit", "width")
+	act(func() { h.a.prefAccount(true).Record(readerprefs.MangaKey(3), true).Put("bg", "black") })() // No server baseline yet.
+	offlineClear(h)
+	if !h.a.clearPending() {
+		t.Fatal("An offline clear should stay pending")
+	}
+	act(h.a.resumeLayoutClear)()
+	h.until("server cleared", func() bool { return h.fake.MetaClears() == 1 && !h.a.metaWrites.busy() })
+	for _, id := range []int{2, 3} {
+		for k := range h.fake.MangaMeta(id) {
+			if strings.HasPrefix(k, readerMetaPrefix) {
+				t.Errorf("Title %d still has %s", id, k)
+			}
+		}
+	}
+	if h.a.clearPending() {
+		t.Error("The clear should no longer be pending")
+	}
+	h.reopen("虚构作品 3", row3)
+	if h.a.reader.fit == "width" || len(h.a.overrideNames()) != 0 {
+		t.Errorf("A cleared setting came back: fit %q, overrides %v", h.a.reader.fit, h.a.overrideNames())
+	}
+}
+
+// While a clear is pending, opening a work neither takes over the server's values nor writes them.
+func TestPendingClearHoldsSync(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setFit("width") })()
+	h.until("written", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	h.fake.SetFailWrites(true)
+	act(h.a.clearLayouts)()
+	h.until("clear failed", func() bool { return !h.a.metaWrites.busy() })
+	if !h.a.clearPending() {
+		t.Fatal("A failed clear should stay pending")
+	}
+	h.fake.SetMangaMeta(2, "sukimi.reader.fit", "height")
+	writes := len(h.fake.Writes())
+	h.reopen("虚构作品 3", row3)
+	h.reopen("虚构作品 2", row2)
+	act(func() { h.a.setMode("ltr") })()
+	h.settle()
+	if h.a.reader.fit == "height" || h.a.readerOverrides()["fit"] != "" {
+		t.Errorf("A value about to be cleared was taken over: %q", h.a.reader.fit)
+	}
+	if len(h.fake.Writes()) != writes || h.a.metaWrites.busy() {
+		t.Fatalf("Nothing should be written while the clear is pending: %+v", h.fake.Writes()[writes:])
+	}
+	h.fake.SetFailWrites(false)
+	act(h.a.resumeLayoutClear)()
+	h.until("cleared, then the later edit written", func() bool {
+		return !h.a.clearPending() && h.fake.MangaMeta(2)["sukimi.reader.dir"] == "ltr" && h.fake.MangaMeta(2)["sukimi.reader.fit"] == "" && !h.a.metaWrites.busy()
+	})
+}
+
+// A value changed elsewhere on one source reaches the work's other sources, even when it is the global default.
+func TestRemoteChangeReachesOtherSources(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+	act(func() {
+		acct := h.a.prefAccount(true)
+		acct.Link(2, 9)
+		acct.Link(3, 9)
+	})()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	act(func() { h.a.setFit("width") })()
+	h.until("written to 2", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	h.reopen("虚构作品 3", row3)
+	h.until("written to 3", func() bool { return h.fake.MangaMeta(3)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	global := h.a.cfg.readerFit()
+	h.fake.SetMangaMeta(2, "sukimi.reader.fit", global)
+	h.reopen("虚构作品 2", row2)
+	if h.a.readerOverrides()["fit"] != "" {
+		t.Fatal("The change back to the default should be taken over")
+	}
+	var owed []string
+	act(func() { owed = h.a.readerRecord(false).DirtyFor(3) })()
+	if !slices.Contains(owed, "fit") {
+		t.Errorf("The other source should still owe the change; owed %v", owed)
+	}
+}

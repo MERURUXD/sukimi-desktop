@@ -49,6 +49,35 @@ func readingReport(r backend.ReadingSession) api.ReadingSession {
 	return out
 }
 
+// Batched reading samples are available starting at this API level.
+const readingSamplesAPILevel = 13
+
+var _ backend.ReadingSamples = (*Session)(nil)
+
+func (s *Session) ReadingSamples(ctx context.Context, manga []int) ([]backend.ReadingSample, error) {
+	ids := make([]int64, len(manga))
+	for i, id := range manga {
+		ids[i] = int64(id)
+	}
+	got, err := callAtAPILevel(ctx, s, readingSamplesAPILevel, func(c *client.Client) ([]api.ReadingSample, error) {
+		return c.ReadingSamples(ctx, ids...)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]backend.ReadingSample, len(got))
+	for i, g := range got {
+		out[i] = backend.ReadingSample{
+			Manga: int(g.MangaID), Chapter: int(g.ChapterID), Session: g.SessionID, Started: g.StartedAt,
+			Active: time.Duration(g.DurationMs) * time.Millisecond, Pages: g.ObservedPages,
+		}
+		if g.PageCount != nil {
+			out[i].PageCount = *g.PageCount
+		}
+	}
+	return out, nil
+}
+
 var _ backend.ReadingLog = (*Session)(nil)
 
 // ReadingLog lists recorded sessions and requires the same API level as session details.

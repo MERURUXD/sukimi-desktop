@@ -12,6 +12,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
+	"github.com/MERURUXD/sukimi-desktop/internal/readerprefs"
 	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 	"github.com/egoist/mygo"
@@ -64,6 +65,7 @@ type app struct {
 	// apply only to the generation that launched them.
 	gen        int
 	rewinds    *rewind.Store // look-back places, opened on first use
+	pace       paceState     // reading-pace samples for the open reader
 	sessionCtx context.Context
 	stop       context.CancelFunc
 
@@ -206,18 +208,23 @@ type app struct {
 	awakeRelease  func() // Releases the keep-awake request made by the reader.
 	readerFull    bool   // The reader entered fullscreen and must restore the previous window state on exit.
 	readerTab     int    // Last open reader settings tab, restored when the panel reopens.
-	windowAway    bool   // The window is minimized or hidden to the tray.
-	touchBar      *touchBarLink
-	barHomeID     int
-	barChapterID  int
-	barBlocked    bool
-	barPreview    *ui.Signal[string]
-	barSearch     *ui.Signal[bool]
-	entry         string // Entry point used to open the reader.
-	doors         map[string]readerDoor
-	motion        *readerMotion
-	reduceMotion  bool         // Cache the preference each frame because click handlers cannot read Context.
-	afterClick    func(func()) // Tests hold page turns pending double-click detection; nil uses the normal double-click timer.
+	// Per-work reader settings on this device; readerScope selects what reader edits change (scopeWork or scopeGlobal).
+	prefs        *readerprefs.Store
+	readerScope  int
+	prefsConfirm bool   // Asking to make this work's settings the global defaults.
+	prefsDone    string // The last bulk action's result, shown in the panel footer until the next edit.
+	windowAway   bool   // The window is minimized or hidden to the tray.
+	touchBar     *touchBarLink
+	barHomeID    int
+	barChapterID int
+	barBlocked   bool
+	barPreview   *ui.Signal[string]
+	barSearch    *ui.Signal[bool]
+	entry        string // Entry point used to open the reader.
+	doors        map[string]readerDoor
+	motion       *readerMotion
+	reduceMotion bool         // Cache the preference each frame because click handlers cannot read Context.
+	afterClick   func(func()) // Tests hold page turns pending double-click detection; nil uses the normal double-click timer.
 	// inflight counts tasks started by later whose result has not yet returned to the UI thread.
 	// Tests cannot advance the virtual clock faster than real time while waiting for those results, or toolbar and toast timers can fire first.
 	inflight        atomic.Int32
@@ -277,6 +284,7 @@ func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
 	a := &app{post: post, keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
+	a.prefs = openPrefs(cfg)
 	applyGlassConfig(cfg)
 	a.resetSession()
 	return a
@@ -390,6 +398,7 @@ func (a *app) resetSession() {
 // If saving fails, the UI keeps the in-memory configuration and warns that the change was not saved.
 // Callers that require a committed setting must check the result, for example before removing a relocated offline directory.
 func (a *app) saveConfig() bool {
+	a.syncReaderPrefs() // Global changes reach the reader unless this work overrides them.
 	if err := a.cfg.save(); err != nil {
 		log.Printf("Could not save settings: %v", err)
 		m := a.messages()
@@ -409,6 +418,7 @@ func (a *app) enterMain(resumed bool) {
 		a.saveConfig()
 	}
 	a.syncOffline()
+	a.resumeLayoutClear()
 	a.loadReading()
 	a.offlineExpire()
 	a.startAway()

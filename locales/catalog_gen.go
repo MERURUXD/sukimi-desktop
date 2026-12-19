@@ -17099,13 +17099,13 @@ func (msgs Messages) ReaderRouteVersionsNote() string {
 	return Catalog.Format(msgs.locale, "readerRouteVersionsNote", nil)
 }
 
-// ReaderLayoutSaveFailed says "此作品的阅读方式未能保存到服务端：{detail}"
+// ReaderLayoutSaveFailed says "阅读方式已在这台电脑保存，但未能同步到服务端，下次打开此作品时会重试：{detail}"
 // in the language the app shows.
 func ReaderLayoutSaveFailed(detail string) string {
 	return Catalog.Say("readerLayoutSaveFailed", map[string]any{"detail": detail})
 }
 
-// ReaderLayoutSaveFailed says "此作品的阅读方式未能保存到服务端：{detail}"
+// ReaderLayoutSaveFailed says "阅读方式已在这台电脑保存，但未能同步到服务端，下次打开此作品时会重试：{detail}"
 // in the language of msgs.
 func (msgs Messages) ReaderLayoutSaveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "readerLayoutSaveFailed", map[string]any{"detail": detail})
@@ -17183,73 +17183,49 @@ func (msgs Messages) ReaderMetaClearing() string {
 	return Catalog.Format(msgs.locale, "readerMetaClearing", nil)
 }
 
-// ReaderMetaConfirm says "{count, plural, other {将从服务端删除 # …"
+// ReaderMetaConfirm says "{count, plural, other {将清除 # …"
 // in the language the app shows.
 func ReaderMetaConfirm(count int) string {
 	return Catalog.Say("readerMetaConfirm", map[string]any{"count": count})
 }
 
-// ReaderMetaConfirm says "{count, plural, other {将从服务端删除 # …"
+// ReaderMetaConfirm says "{count, plural, other {将清除 # …"
 // in the language of msgs.
 func (msgs Messages) ReaderMetaConfirm(count int) string {
 	return Catalog.Format(msgs.locale, "readerMetaConfirm", map[string]any{"count": count})
 }
 
-// ReaderMetaCountFailed says "无法统计：{detail}"
-// in the language the app shows.
-func ReaderMetaCountFailed(detail string) string {
-	return Catalog.Say("readerMetaCountFailed", map[string]any{"detail": detail})
-}
-
-// ReaderMetaCountFailed says "无法统计：{detail}"
-// in the language of msgs.
-func (msgs Messages) ReaderMetaCountFailed(detail string) string {
-	return Catalog.Format(msgs.locale, "readerMetaCountFailed", map[string]any{"detail": detail})
-}
-
-// ReaderMetaCounting says "正在统计…"
-// in the language the app shows.
-func ReaderMetaCounting() string {
-	return Catalog.Say("readerMetaCounting", nil)
-}
-
-// ReaderMetaCounting says "正在统计…"
-// in the language of msgs.
-func (msgs Messages) ReaderMetaCounting() string {
-	return Catalog.Format(msgs.locale, "readerMetaCounting", nil)
-}
-
-// ReaderMetaHint says "暂无"
+// ReaderMetaHint says "在阅读器里调整时，默认只改当前作品"
 // in the language the app shows.
 func ReaderMetaHint() string {
 	return Catalog.Say("readerMetaHint", nil)
 }
 
-// ReaderMetaHint says "暂无"
+// ReaderMetaHint says "在阅读器里调整时，默认只改当前作品"
 // in the language of msgs.
 func (msgs Messages) ReaderMetaHint() string {
 	return Catalog.Format(msgs.locale, "readerMetaHint", nil)
 }
 
-// ReaderMetaRemembered says "{count, plural, other {已记住 # 部作品的单独设置}}"
+// ReaderMetaRemembered says "{count, plural, other {# 部作品有单独设置}}"
 // in the language the app shows.
 func ReaderMetaRemembered(count int) string {
 	return Catalog.Say("readerMetaRemembered", map[string]any{"count": count})
 }
 
-// ReaderMetaRemembered says "{count, plural, other {已记住 # 部作品的单独设置}}"
+// ReaderMetaRemembered says "{count, plural, other {# 部作品有单独设置}}"
 // in the language of msgs.
 func (msgs Messages) ReaderMetaRemembered(count int) string {
 	return Catalog.Format(msgs.locale, "readerMetaRemembered", map[string]any{"count": count})
 }
 
-// ReaderMetaRememberedManga says "单独记住的作品"
+// ReaderMetaRememberedManga says "单独设置的作品"
 // in the language the app shows.
 func ReaderMetaRememberedManga() string {
 	return Catalog.Say("readerMetaRememberedManga", nil)
 }
 
-// ReaderMetaRememberedManga says "单独记住的作品"
+// ReaderMetaRememberedManga says "单独设置的作品"
 // in the language of msgs.
 func (msgs Messages) ReaderMetaRememberedManga() string {
 	return Catalog.Format(msgs.locale, "readerMetaRememberedManga", nil)
@@ -17601,66 +17577,6 @@ func ReaderReloading() string {
 // in the language of msgs.
 func (msgs Messages) ReaderReloading() string {
 	return Catalog.Format(msgs.locale, "readerReloading", nil)
-}
-
-// ReaderRememberLayout says "按作品记住阅读方式"
-// in the language the app shows.
-func ReaderRememberLayout() string {
-	return Catalog.Say("readerRememberLayout", nil)
-}
-
-// ReaderRememberLayout says "按作品记住阅读方式"
-// in the language of msgs.
-func (msgs Messages) ReaderRememberLayout() string {
-	return Catalog.Format(msgs.locale, "readerRememberLayout", nil)
-}
-
-// ReaderRememberLayoutGroup says "记住设置"
-// in the language the app shows.
-func ReaderRememberLayoutGroup() string {
-	return Catalog.Say("readerRememberLayoutGroup", nil)
-}
-
-// ReaderRememberLayoutGroup says "记住设置"
-// in the language of msgs.
-func (msgs Messages) ReaderRememberLayoutGroup() string {
-	return Catalog.Format(msgs.locale, "readerRememberLayoutGroup", nil)
-}
-
-// ReaderRememberLayoutHint says "阅读方式、方向、拼版和缩放按作品记住，网页版和其他设备通用"
-// in the language the app shows.
-func ReaderRememberLayoutHint() string {
-	return Catalog.Say("readerRememberLayoutHint", nil)
-}
-
-// ReaderRememberLayoutHint says "阅读方式、方向、拼版和缩放按作品记住，网页版和其他设备通用"
-// in the language of msgs.
-func (msgs Messages) ReaderRememberLayoutHint() string {
-	return Catalog.Format(msgs.locale, "readerRememberLayoutHint", nil)
-}
-
-// ReaderRememberLayoutOffHint says "关闭时，此处的修改适用于所有作品"
-// in the language the app shows.
-func ReaderRememberLayoutOffHint() string {
-	return Catalog.Say("readerRememberLayoutOffHint", nil)
-}
-
-// ReaderRememberLayoutOffHint says "关闭时，此处的修改适用于所有作品"
-// in the language of msgs.
-func (msgs Messages) ReaderRememberLayoutOffHint() string {
-	return Catalog.Format(msgs.locale, "readerRememberLayoutOffHint", nil)
-}
-
-// ReaderRememberLayoutPerDeviceHint says "阅读方式、方向、拼版和缩放按作品记住，仅作用于这台电脑"
-// in the language the app shows.
-func ReaderRememberLayoutPerDeviceHint() string {
-	return Catalog.Say("readerRememberLayoutPerDeviceHint", nil)
-}
-
-// ReaderRememberLayoutPerDeviceHint says "阅读方式、方向、拼版和缩放按作品记住，仅作用于这台电脑"
-// in the language of msgs.
-func (msgs Messages) ReaderRememberLayoutPerDeviceHint() string {
-	return Catalog.Format(msgs.locale, "readerRememberLayoutPerDeviceHint", nil)
 }
 
 // ReaderResetFilters says "滤镜恢复默认"
@@ -18069,18 +17985,6 @@ func ReaderTapZones() string {
 // in the language of msgs.
 func (msgs Messages) ReaderTapZones() string {
 	return Catalog.Format(msgs.locale, "readerTapZones", nil)
-}
-
-// ReaderThisDeviceOnly says "仅限这台电脑"
-// in the language the app shows.
-func ReaderThisDeviceOnly() string {
-	return Catalog.Say("readerThisDeviceOnly", nil)
-}
-
-// ReaderThisDeviceOnly says "仅限这台电脑"
-// in the language of msgs.
-func (msgs Messages) ReaderThisDeviceOnly() string {
-	return Catalog.Format(msgs.locale, "readerThisDeviceOnly", nil)
 }
 
 // ReaderTwoPageSplitHint says "双页模式下跨页大图已独占一屏，不再拆分"
@@ -23015,18 +22919,6 @@ func (msgs Messages) SettingsPageGap() string {
 	return Catalog.Format(msgs.locale, "settingsPageGap", nil)
 }
 
-// SettingsPerDevice says "仅限这台电脑"
-// in the language the app shows.
-func SettingsPerDevice() string {
-	return Catalog.Say("settingsPerDevice", nil)
-}
-
-// SettingsPerDevice says "仅限这台电脑"
-// in the language of msgs.
-func (msgs Messages) SettingsPerDevice() string {
-	return Catalog.Format(msgs.locale, "settingsPerDevice", nil)
-}
-
 // SettingsPickerAria says "{label}：{shown}"
 // in the language the app shows.
 func SettingsPickerAria(label string, shown string) string {
@@ -23325,30 +23217,6 @@ func SettingsRefreshMangaInfoHint() string {
 // in the language of msgs.
 func (msgs Messages) SettingsRefreshMangaInfoHint() string {
 	return Catalog.Format(msgs.locale, "settingsRefreshMangaInfoHint", nil)
-}
-
-// SettingsRememberLayout says "按作品记住阅读方式"
-// in the language the app shows.
-func SettingsRememberLayout() string {
-	return Catalog.Say("settingsRememberLayout", nil)
-}
-
-// SettingsRememberLayout says "按作品记住阅读方式"
-// in the language of msgs.
-func (msgs Messages) SettingsRememberLayout() string {
-	return Catalog.Format(msgs.locale, "settingsRememberLayout", nil)
-}
-
-// SettingsRememberLayoutHint says "在阅读器中调整的阅读方式、方向、拼版和缩放按作品记住，网页版和其他设备通用"
-// in the language the app shows.
-func SettingsRememberLayoutHint() string {
-	return Catalog.Say("settingsRememberLayoutHint", nil)
-}
-
-// SettingsRememberLayoutHint says "在阅读器中调整的阅读方式、方向、拼版和缩放按作品记住，网页版和其他设备通用"
-// in the language of msgs.
-func (msgs Messages) SettingsRememberLayoutHint() string {
-	return Catalog.Format(msgs.locale, "settingsRememberLayoutHint", nil)
 }
 
 // SettingsRemove says "移除"
@@ -36369,6 +36237,390 @@ func SettingsUpdateErrorUnpublished() string {
 // in the language of msgs.
 func (msgs Messages) SettingsUpdateErrorUnpublished() string {
 	return Catalog.Format(msgs.locale, "settingsUpdateErrorUnpublished", nil)
+}
+
+// ReaderRemainUnderMinute says "不到 1 分钟"
+// in the language the app shows.
+func ReaderRemainUnderMinute() string {
+	return Catalog.Say("readerRemainUnderMinute", nil)
+}
+
+// ReaderRemainUnderMinute says "不到 1 分钟"
+// in the language of msgs.
+func (msgs Messages) ReaderRemainUnderMinute() string {
+	return Catalog.Format(msgs.locale, "readerRemainUnderMinute", nil)
+}
+
+// ReaderRemainAbout says "约 {time}"
+// in the language the app shows.
+func ReaderRemainAbout(time_ string) string {
+	return Catalog.Say("readerRemainAbout", map[string]any{"time": time_})
+}
+
+// ReaderRemainAbout says "约 {time}"
+// in the language of msgs.
+func (msgs Messages) ReaderRemainAbout(time_ string) string {
+	return Catalog.Format(msgs.locale, "readerRemainAbout", map[string]any{"time": time_})
+}
+
+// ReaderRemainChapter says "读完本话{time}"
+// in the language the app shows.
+func ReaderRemainChapter(time_ string) string {
+	return Catalog.Say("readerRemainChapter", map[string]any{"time": time_})
+}
+
+// ReaderRemainChapter says "读完本话{time}"
+// in the language of msgs.
+func (msgs Messages) ReaderRemainChapter(time_ string) string {
+	return Catalog.Format(msgs.locale, "readerRemainChapter", map[string]any{"time": time_})
+}
+
+// ReaderRemainCatchUp says "追平还要{time}"
+// in the language the app shows.
+func ReaderRemainCatchUp(time_ string) string {
+	return Catalog.Say("readerRemainCatchUp", map[string]any{"time": time_})
+}
+
+// ReaderRemainCatchUp says "追平还要{time}"
+// in the language of msgs.
+func (msgs Messages) ReaderRemainCatchUp(time_ string) string {
+	return Catalog.Format(msgs.locale, "readerRemainCatchUp", map[string]any{"time": time_})
+}
+
+// ReaderRemainBoth says "{chapter} · {catchUp}"
+// in the language the app shows.
+func ReaderRemainBoth(chapter string, catchUp string) string {
+	return Catalog.Say("readerRemainBoth", map[string]any{"chapter": chapter, "catchUp": catchUp})
+}
+
+// ReaderRemainBoth says "{chapter} · {catchUp}"
+// in the language of msgs.
+func (msgs Messages) ReaderRemainBoth(chapter string, catchUp string) string {
+	return Catalog.Format(msgs.locale, "readerRemainBoth", map[string]any{"chapter": chapter, "catchUp": catchUp})
+}
+
+// ReaderPaceWork says "按你读这部作品的速度估算"
+// in the language the app shows.
+func ReaderPaceWork() string {
+	return Catalog.Say("readerPaceWork", nil)
+}
+
+// ReaderPaceWork says "按你读这部作品的速度估算"
+// in the language of msgs.
+func (msgs Messages) ReaderPaceWork() string {
+	return Catalog.Format(msgs.locale, "readerPaceWork", nil)
+}
+
+// ReaderPacePaged says "按你分页阅读的速度估算"
+// in the language the app shows.
+func ReaderPacePaged() string {
+	return Catalog.Say("readerPacePaged", nil)
+}
+
+// ReaderPacePaged says "按你分页阅读的速度估算"
+// in the language of msgs.
+func (msgs Messages) ReaderPacePaged() string {
+	return Catalog.Format(msgs.locale, "readerPacePaged", nil)
+}
+
+// ReaderPaceStrip says "按你长条阅读的速度估算"
+// in the language the app shows.
+func ReaderPaceStrip() string {
+	return Catalog.Say("readerPaceStrip", nil)
+}
+
+// ReaderPaceStrip says "按你长条阅读的速度估算"
+// in the language of msgs.
+func (msgs Messages) ReaderPaceStrip() string {
+	return Catalog.Format(msgs.locale, "readerPaceStrip", nil)
+}
+
+// ReaderPaceAll says "按你的整体阅读速度估算"
+// in the language the app shows.
+func ReaderPaceAll() string {
+	return Catalog.Say("readerPaceAll", nil)
+}
+
+// ReaderPaceAll says "按你的整体阅读速度估算"
+// in the language of msgs.
+func (msgs Messages) ReaderPaceAll() string {
+	return Catalog.Format(msgs.locale, "readerPaceAll", nil)
+}
+
+// ReaderScope says "设置范围"
+// in the language the app shows.
+func ReaderScope() string {
+	return Catalog.Say("readerScope", nil)
+}
+
+// ReaderScope says "设置范围"
+// in the language of msgs.
+func (msgs Messages) ReaderScope() string {
+	return Catalog.Format(msgs.locale, "readerScope", nil)
+}
+
+// ReaderScopeWork says "此作品"
+// in the language the app shows.
+func ReaderScopeWork() string {
+	return Catalog.Say("readerScopeWork", nil)
+}
+
+// ReaderScopeWork says "此作品"
+// in the language of msgs.
+func (msgs Messages) ReaderScopeWork() string {
+	return Catalog.Format(msgs.locale, "readerScopeWork", nil)
+}
+
+// ReaderScopeWorkCount says "{count, plural, other {此作品 #}}"
+// in the language the app shows.
+func ReaderScopeWorkCount(count int) string {
+	return Catalog.Say("readerScopeWorkCount", map[string]any{"count": count})
+}
+
+// ReaderScopeWorkCount says "{count, plural, other {此作品 #}}"
+// in the language of msgs.
+func (msgs Messages) ReaderScopeWorkCount(count int) string {
+	return Catalog.Format(msgs.locale, "readerScopeWorkCount", map[string]any{"count": count})
+}
+
+// ReaderScopeGlobal says "全局"
+// in the language the app shows.
+func ReaderScopeGlobal() string {
+	return Catalog.Say("readerScopeGlobal", nil)
+}
+
+// ReaderScopeGlobal says "全局"
+// in the language of msgs.
+func (msgs Messages) ReaderScopeGlobal() string {
+	return Catalog.Format(msgs.locale, "readerScopeGlobal", nil)
+}
+
+// ReaderScopeWorkHint says "只改《{title}》，没单独设置的项跟随全局"
+// in the language the app shows.
+func ReaderScopeWorkHint(title string) string {
+	return Catalog.Say("readerScopeWorkHint", map[string]any{"title": title})
+}
+
+// ReaderScopeWorkHint says "只改《{title}》，没单独设置的项跟随全局"
+// in the language of msgs.
+func (msgs Messages) ReaderScopeWorkHint(title string) string {
+	return Catalog.Format(msgs.locale, "readerScopeWorkHint", map[string]any{"title": title})
+}
+
+// ReaderScopeGlobalHint says "改动影响所有作品"
+// in the language the app shows.
+func ReaderScopeGlobalHint() string {
+	return Catalog.Say("readerScopeGlobalHint", nil)
+}
+
+// ReaderScopeGlobalHint says "改动影响所有作品"
+// in the language of msgs.
+func (msgs Messages) ReaderScopeGlobalHint() string {
+	return Catalog.Format(msgs.locale, "readerScopeGlobalHint", nil)
+}
+
+// ReaderControlsGlobal says "这一栏的设置对所有作品生效"
+// in the language the app shows.
+func ReaderControlsGlobal() string {
+	return Catalog.Say("readerControlsGlobal", nil)
+}
+
+// ReaderControlsGlobal says "这一栏的设置对所有作品生效"
+// in the language of msgs.
+func (msgs Messages) ReaderControlsGlobal() string {
+	return Catalog.Format(msgs.locale, "readerControlsGlobal", nil)
+}
+
+// ReaderPrefRestore says "恢复跟随全局（{value}）"
+// in the language the app shows.
+func ReaderPrefRestore(value string) string {
+	return Catalog.Say("readerPrefRestore", map[string]any{"value": value})
+}
+
+// ReaderPrefRestore says "恢复跟随全局（{value}）"
+// in the language of msgs.
+func (msgs Messages) ReaderPrefRestore(value string) string {
+	return Catalog.Format(msgs.locale, "readerPrefRestore", map[string]any{"value": value})
+}
+
+// ReaderPrefKept says "此作品单独设为「{value}」，不受这里影响"
+// in the language the app shows.
+func ReaderPrefKept(value string) string {
+	return Catalog.Say("readerPrefKept", map[string]any{"value": value})
+}
+
+// ReaderPrefKept says "此作品单独设为「{value}」，不受这里影响"
+// in the language of msgs.
+func (msgs Messages) ReaderPrefKept(value string) string {
+	return Catalog.Format(msgs.locale, "readerPrefKept", map[string]any{"value": value})
+}
+
+// ReaderWorkOverrides says "{count, plural, other {# 项单独设置}}"
+// in the language the app shows.
+func ReaderWorkOverrides(count int) string {
+	return Catalog.Say("readerWorkOverrides", map[string]any{"count": count})
+}
+
+// ReaderWorkOverrides says "{count, plural, other {# 项单独设置}}"
+// in the language of msgs.
+func (msgs Messages) ReaderWorkOverrides(count int) string {
+	return Catalog.Format(msgs.locale, "readerWorkOverrides", map[string]any{"count": count})
+}
+
+// ReaderWorkFollowsGlobal says "此作品全部跟随全局"
+// in the language the app shows.
+func ReaderWorkFollowsGlobal() string {
+	return Catalog.Say("readerWorkFollowsGlobal", nil)
+}
+
+// ReaderWorkFollowsGlobal says "此作品全部跟随全局"
+// in the language of msgs.
+func (msgs Messages) ReaderWorkFollowsGlobal() string {
+	return Catalog.Format(msgs.locale, "readerWorkFollowsGlobal", nil)
+}
+
+// ReaderRestoreAll says "全部恢复"
+// in the language the app shows.
+func ReaderRestoreAll() string {
+	return Catalog.Say("readerRestoreAll", nil)
+}
+
+// ReaderRestoreAll says "全部恢复"
+// in the language of msgs.
+func (msgs Messages) ReaderRestoreAll() string {
+	return Catalog.Format(msgs.locale, "readerRestoreAll", nil)
+}
+
+// ReaderApplyGlobal says "设为全局默认"
+// in the language the app shows.
+func ReaderApplyGlobal() string {
+	return Catalog.Say("readerApplyGlobal", nil)
+}
+
+// ReaderApplyGlobal says "设为全局默认"
+// in the language of msgs.
+func (msgs Messages) ReaderApplyGlobal() string {
+	return Catalog.Format(msgs.locale, "readerApplyGlobal", nil)
+}
+
+// ReaderApplyGlobalConfirm says "{count, plural, other {把这 # 项设为全局默认？}}没有单独设置的作品都会改用：{list}。"
+// in the language the app shows.
+func ReaderApplyGlobalConfirm(list string, count int) string {
+	return Catalog.Say("readerApplyGlobalConfirm", map[string]any{"list": list, "count": count})
+}
+
+// ReaderApplyGlobalConfirm says "{count, plural, other {把这 # 项设为全局默认？}}没有单独设置的作品都会改用：{list}。"
+// in the language of msgs.
+func (msgs Messages) ReaderApplyGlobalConfirm(list string, count int) string {
+	return Catalog.Format(msgs.locale, "readerApplyGlobalConfirm", map[string]any{"list": list, "count": count})
+}
+
+// ReaderGlobalKeepsWork says "《{title}》单独设的{count, plural, other { # 项}}不变"
+// in the language the app shows.
+func ReaderGlobalKeepsWork(title string, count int) string {
+	return Catalog.Say("readerGlobalKeepsWork", map[string]any{"title": title, "count": count})
+}
+
+// ReaderGlobalKeepsWork says "《{title}》单独设的{count, plural, other { # 项}}不变"
+// in the language of msgs.
+func (msgs Messages) ReaderGlobalKeepsWork(title string, count int) string {
+	return Catalog.Format(msgs.locale, "readerGlobalKeepsWork", map[string]any{"title": title, "count": count})
+}
+
+// ReaderGlobalSettingsHint says "应用设置里也能改全局默认"
+// in the language the app shows.
+func ReaderGlobalSettingsHint() string {
+	return Catalog.Say("readerGlobalSettingsHint", nil)
+}
+
+// ReaderGlobalSettingsHint says "应用设置里也能改全局默认"
+// in the language of msgs.
+func (msgs Messages) ReaderGlobalSettingsHint() string {
+	return Catalog.Format(msgs.locale, "readerGlobalSettingsHint", nil)
+}
+
+// ReaderPrefsRestored says "已全部恢复跟随全局"
+// in the language the app shows.
+func ReaderPrefsRestored() string {
+	return Catalog.Say("readerPrefsRestored", nil)
+}
+
+// ReaderPrefsRestored says "已全部恢复跟随全局"
+// in the language of msgs.
+func (msgs Messages) ReaderPrefsRestored() string {
+	return Catalog.Format(msgs.locale, "readerPrefsRestored", nil)
+}
+
+// ReaderPrefsApplied says "已设为全局默认"
+// in the language the app shows.
+func ReaderPrefsApplied() string {
+	return Catalog.Say("readerPrefsApplied", nil)
+}
+
+// ReaderPrefsApplied says "已设为全局默认"
+// in the language of msgs.
+func (msgs Messages) ReaderPrefsApplied() string {
+	return Catalog.Format(msgs.locale, "readerPrefsApplied", nil)
+}
+
+// ReaderPrefItem says "{name}「{value}」"
+// in the language the app shows.
+func ReaderPrefItem(name string, value string) string {
+	return Catalog.Say("readerPrefItem", map[string]any{"name": name, "value": value})
+}
+
+// ReaderPrefItem says "{name}「{value}」"
+// in the language of msgs.
+func (msgs Messages) ReaderPrefItem(name string, value string) string {
+	return Catalog.Format(msgs.locale, "readerPrefItem", map[string]any{"name": name, "value": value})
+}
+
+// ReaderPrefSeparator says "、"
+// in the language the app shows.
+func ReaderPrefSeparator() string {
+	return Catalog.Say("readerPrefSeparator", nil)
+}
+
+// ReaderPrefSeparator says "、"
+// in the language of msgs.
+func (msgs Messages) ReaderPrefSeparator() string {
+	return Catalog.Format(msgs.locale, "readerPrefSeparator", nil)
+}
+
+// ReaderOn says "开"
+// in the language the app shows.
+func ReaderOn() string {
+	return Catalog.Say("readerOn", nil)
+}
+
+// ReaderOn says "开"
+// in the language of msgs.
+func (msgs Messages) ReaderOn() string {
+	return Catalog.Format(msgs.locale, "readerOn", nil)
+}
+
+// ReaderOff says "关"
+// in the language the app shows.
+func ReaderOff() string {
+	return Catalog.Say("readerOff", nil)
+}
+
+// ReaderOff says "关"
+// in the language of msgs.
+func (msgs Messages) ReaderOff() string {
+	return Catalog.Format(msgs.locale, "readerOff", nil)
+}
+
+// ReaderWorkSaveFailed says "此作品的阅读设置未能保存：{detail}"
+// in the language the app shows.
+func ReaderWorkSaveFailed(detail string) string {
+	return Catalog.Say("readerWorkSaveFailed", map[string]any{"detail": detail})
+}
+
+// ReaderWorkSaveFailed says "此作品的阅读设置未能保存：{detail}"
+// in the language of msgs.
+func (msgs Messages) ReaderWorkSaveFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "readerWorkSaveFailed", map[string]any{"detail": detail})
 }
 
 // ReaderResumeAway says "上次读是 {ago} · 停在{chapter} 第 {page} 页"
