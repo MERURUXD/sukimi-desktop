@@ -65,7 +65,8 @@ type app struct {
 	// apply only to the generation that launched them.
 	gen        int
 	rewinds    *rewind.Store // look-back places, opened on first use
-	pace       paceState     // reading-pace samples for the open reader
+	pace       paceState     // reading-pace handle for the open reader
+	readTime   readTimeStore // account-scoped reading-speed index and sample state
 	sessionCtx context.Context
 	stop       context.CancelFunc
 
@@ -324,6 +325,7 @@ func (a *app) resetSession() {
 	a.toasts, a.toastsReset = nil, true
 	touch()
 	a.resetReading()
+	a.resetReadTime()
 	if a.stop != nil {
 		a.stop()
 	}
