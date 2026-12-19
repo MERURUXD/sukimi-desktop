@@ -634,7 +634,7 @@ func (a *app) contButtons(p *homePage, r homeRead, m *manga, tight bool) {
 		}
 		ui.Text(msgs.CommonContinueReading()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(ink), style.SingleLine(true))
 	}).OnClick(act(func() { a.homeContinue(p, r) }))
-	a.entryAt(entryHome, goOn, ctrlR)
+	a.entryAt(entryKey(entryHome, m.id), goOn, ctrlR)
 	glassButton(ui.ButtonBase().Key("detail").Label(msgs.HomeMangaDetails(m.title)).Style(style.Height(ctrlH), style.Padding(0, 14), style.Radius(ctrlR), style.NoShrink(true)), t, false).
 		Children(func() { glassText(msgs.HomeDetails()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
 		OnClick(act(func() { a.openDetailFrom(m, sectionHome) }))

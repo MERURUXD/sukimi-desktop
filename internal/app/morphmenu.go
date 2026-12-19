@@ -189,10 +189,11 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 		}
 		slide := tall <= menuMaxH
 		search := !slide
-		if m.keyboard && m.hi < 0 && len(items) > 0 {
+		if !search && m.keyboard && m.hi < 0 && len(items) > 0 {
 			m.hi = 0
 		}
 		hi := ui.NewSignal(m.hi)
+		hiRing := ui.NewSignal(false)
 		var itemEls []ui.Element
 		var searchIn ui.Element
 		shownOf := func() []int {
@@ -225,7 +226,9 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 			cur = ((cur+d)%len(shown) + len(shown)) % len(shown)
 			m.hi = cur
 			hi.Set(cur)
-			if !search {
+			if search {
+				hiRing.Set(true)
+			} else {
 				focusItem(cur, ui.FocusOptions{FocusVisible: true})
 			}
 		}
@@ -283,10 +286,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 		} else {
 			ui.Watch(live(func() bool { return m.open }), func(open, was bool) {
 				if open && !was {
-					if m.keyboard && len(shownOf()) > 0 {
-						m.hi = 0
-						hi.Set(0)
-					}
+					hiRing.Set(false)
 					if searchIn.Valid() {
 						searchIn.Focus(ui.FocusOptions{PreventScroll: true})
 					}
@@ -304,11 +304,12 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 				if q != m.matched {
 					m.matched = q
 					next := -1
-					if (q != "" || m.keyboard) && len(shownOf()) > 0 {
+					if q != "" && len(shownOf()) > 0 {
 						next = 0
 					}
 					m.hi = next
 					hi.Set(next)
+					hiRing.Set(next >= 0)
 				}
 			})
 			ui.ScrollView().Style(s.Shrink(1)).Children(func() {
@@ -366,7 +367,9 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 								if in {
 									m.hi = k
 									hi.Set(k)
-									if !search {
+									if search {
+										hiRing.Set(false)
+									} else {
 										item.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
 									}
 								}
@@ -389,7 +392,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 									})
 								}
 								if search {
-									ui.Show(func() bool { return hi.Get() == k }, func() {
+									ui.Show(func() bool { return hi.Get() == k && hiRing.Get() }, func() {
 										ui.Box().IgnoreInput(true).Style(
 											s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0),
 										).Draw(func(p *ui.Painter, r ui.Rect) {

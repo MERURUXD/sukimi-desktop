@@ -316,15 +316,25 @@ func TestMorphMenuModalTrapRovingAndSearchableFocus(t *testing.T) {
 		if m == nil || !m.open {
 			t.Fatal("searchable morphmenu did not open")
 		}
-		if m.hi != 0 {
-			t.Fatalf("searchable morphmenu opened by keyboard should default hi to 0; got %d", m.hi)
+		if m.hi != -1 {
+			t.Fatalf("searchable morphmenu opened by keyboard should not pre-highlight an item before arrow/search; got hi=%d", m.hi)
 		}
 		if !tt.Focused(zh.CommonSearch()) {
 			t.Fatal("searchable morphmenu should keep keyboard focus on menuSearch")
 		}
+
+		// Down arrow highlights item 0 with a high-contrast focus ring while keeping focus on menuSearch.
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		if m.hi != 0 {
+			t.Fatalf("first Down arrow in searchable morphmenu set hi=%d; want 0", m.hi)
+		}
+		if !tt.Focused(zh.CommonSearch()) {
+			t.Fatal("Down arrow in searchable morphmenu moved focus off menuSearch")
+		}
 		saveFocusShot(t, tt.Image(), "morphmenu-searchable-regular.png")
 
-		// Verify high-contrast focus ring is painted around the highlighted item 0.
+		// Verify high-contrast focus ring is painted around the keyboard-highlighted item 0.
 		img := tt.Image()
 		firstItem, ok := tt.Find("虚构分类 A（长名称用于验证搜索下拉菜单项焦点环与截断）")
 		if !ok {
@@ -336,14 +346,29 @@ func TestMorphMenuModalTrapRovingAndSearchableFocus(t *testing.T) {
 		}
 		itemBG := img.RGBAAt(int(secondItem.X+secondItem.W-10), int(secondItem.Y+secondItem.H/2))
 		if !hasFocusRingAround(img, firstItem, itemBG) {
-			t.Fatal("searchable morphmenu did not draw a high-contrast active-item focus ring on hi == 0")
+			t.Fatal("searchable morphmenu did not draw a high-contrast active-item focus ring on keyboard hi == 0")
 		}
 
-		// Down arrow advances hi while keeping focus on menuSearch.
+		// Hovering another row moves highlight without drawing a focus ring.
+		thirdItem, ok := tt.Find("虚构分类 C")
+		if !ok {
+			t.Fatal("could not find third searchable item")
+		}
+		tt.MoveTo(ui.Point{X: thirdItem.X + thirdItem.W/2, Y: thirdItem.Y + thirdItem.H/2})
+		tt.Frame()
+		if m.hi != 2 {
+			t.Fatalf("hovering third item set hi=%d; want 2", m.hi)
+		}
+		hoverImg := tt.Image()
+		if hasFocusRingAround(hoverImg, thirdItem, itemBG) {
+			t.Fatal("hovering a searchable morphmenu item unexpectedly drew a focus ring")
+		}
+
+		// Down arrow advances hi from hovered row with keyboard focus ring again.
 		tt.Key(0, ui.KeyDown)
 		tt.Frame()
-		if m.hi != 1 {
-			t.Fatalf("Down arrow in searchable morphmenu set hi=%d; want 1", m.hi)
+		if m.hi != 3 {
+			t.Fatalf("Down arrow after hover set hi=%d; want 3", m.hi)
 		}
 		if !tt.Focused(zh.CommonSearch()) {
 			t.Fatal("Down arrow in searchable morphmenu moved focus off menuSearch")
@@ -498,5 +523,149 @@ func TestFocusRestoreFallbackToNearestSiblingAndHeading(t *testing.T) {
 
 	if !h.tt.Focused(zh.LibraryTitle()) {
 		t.Fatalf("closeDetail fallback with empty library did not focus section heading %q", zh.LibraryTitle())
+	}
+}
+
+func TestPopMenuOutsideClickPassesThroughAndPointerSubmenu(t *testing.T) {
+	a := &app{}
+	bgClicks := 0
+	var trigger ui.Element
+	tt := newTester(func() {
+		themeScope(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")), style.Padding(40), style.Gap(16)).Children(func() {
+				trigger = ui.Button("打开菜单").OnClick(act(func() {
+					a.openMenuAt(trigger, "k-pass", "穿透测试菜单", []menuItem{
+						{label: "普通项"},
+						{label: "子菜单入口", sub: []menuItem{
+							{label: "子项一"},
+							{label: "子项二"},
+						}},
+					}, true)
+				}))
+				ui.Box().Style(style.Height(220))
+				ui.Button("底层按钮").OnClick(act(func() { bgClicks++ }))
+			})
+			a.menuView(1000, 700)
+		})
+	})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+
+	// 1. Open menu via keyboard, move keyboard focus to submenu item, then click it with the mouse:
+	// submenu should open in pointer mode (not immediately focus its first child item).
+	if err := tt.Focus("打开菜单"); err != nil {
+		t.Fatalf("focus trigger: %v", err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if !tt.Focused("子菜单入口") {
+		t.Fatal("Down arrow did not focus submenu entry")
+	}
+	subEntry, ok := tt.Find("子菜单入口")
+	if !ok {
+		t.Fatal("submenu entry not found")
+	}
+	tt.ClickAt(ui.Point{X: subEntry.X + subEntry.W/2, Y: subEntry.Y + subEntry.H/2})
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	if a.menu == nil || a.menu.child == nil {
+		t.Fatal("clicking submenu entry did not open submenu")
+	}
+	if a.menu.child.keyboard || tt.Focused("子项一") {
+		t.Fatal("pointer click on keyboard-focused submenu entry unexpectedly opened submenu in keyboard mode")
+	}
+
+	// 2. Clicking an outside control closes the menu AND invokes the underlying button in a single click.
+	bgRect, ok := tt.Find("底层按钮")
+	if !ok {
+		t.Fatal("underlying button not found")
+	}
+	tt.ClickAt(ui.Point{X: bgRect.X + bgRect.W/2, Y: bgRect.Y + bgRect.H/2})
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	if a.menu != nil {
+		t.Fatal("outside click did not dismiss popPanel")
+	}
+	if bgClicks != 1 {
+		t.Fatalf("outside click was swallowed: underlying button clicks=%d, want 1", bgClicks)
+	}
+}
+
+func TestFocusLoopStopsOffMainScreenAndSessionReset(t *testing.T) {
+	for _, sc := range []screen{screenOffline, screenLogin, screenConnect, screenSetup, screenReader} {
+		a := &app{
+			screen:       sc,
+			pendingFocus: &focusRequest{key: "reader:home:1"},
+		}
+		if more := a.applyPendingFocus(); more {
+			t.Fatalf("applyPendingFocus on screen %v returned true; want false to stop frame loop", sc)
+		}
+		if a.pendingFocus != nil {
+			t.Fatalf("applyPendingFocus on screen %v did not clear pendingFocus", sc)
+		}
+	}
+
+	// During an active reader exit animation, applyPendingFocus should keep waiting for screenMain.
+	exiting := &app{
+		screen:       screenReader,
+		motion:       &readerMotion{exit: true},
+		pendingFocus: &focusRequest{key: "reader:home:1"},
+	}
+	if more := exiting.applyPendingFocus(); !more || exiting.pendingFocus == nil {
+		t.Fatal("applyPendingFocus should wait while reader exit motion is active")
+	}
+
+	// requestReaderFocusRestore should not schedule work when already off screenMain (e.g. offline shelf).
+	off := &app{screen: screenOffline, entry: entryKey(entryHome, 1)}
+	off.requestReaderFocusRestore()
+	if off.pendingFocus != nil {
+		t.Fatal("requestReaderFocusRestore scheduled pendingFocus while on screenOffline")
+	}
+
+	// resetSession must discard pendingFocus and focusTargets.
+	a := &app{
+		screen:       screenMain,
+		pendingFocus: &focusRequest{key: "detail:lib:1"},
+		focusTargets: map[string]focusEntry{"detail:lib:1": {}},
+		focusSeq:     map[string]int{"detail:lib": 3},
+	}
+	a.resetSession()
+	if a.pendingFocus != nil || a.focusTargets != nil || a.focusSeq != nil {
+		t.Fatal("resetSession did not clear focus restoration state")
+	}
+}
+
+func TestHomeContinueReaderRestoresFocus(t *testing.T) {
+	h := homeHarness(t)
+	h.onlyShelves()
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.connect()
+	h.until("Home", h.homeLoaded)
+
+	r, ok := h.a.homePage.current()
+	if !ok {
+		t.Fatal("Home Continue Reading has no current work")
+	}
+	m := h.a.homeManga(r)
+	next := "other"
+	if r.Target.Next {
+		next = "next"
+	}
+	label := zh.HomeContinueAction(next, m.title, r.Target.Chapter.Name)
+	h.click(label)
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.a.reader != nil && len(h.a.reader.pages) > 0 })
+
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("back-to-home", func() bool { return h.a.screen == screenMain && h.a.section == sectionHome && h.a.motion == nil })
+	h.settle()
+	h.tt.Frame()
+
+	if !h.tt.Focused(label) {
+		t.Fatalf("closing reader opened from Home Continue Reading did not restore focus to %q", label)
+	}
+	if h.a.pendingFocus != nil {
+		t.Fatal("pendingFocus was not cleared after restoring Home Continue Reading focus")
 	}
 }

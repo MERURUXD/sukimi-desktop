@@ -72,6 +72,8 @@ type detail struct {
 	opened         time.Time
 	heroEl         ui.Element // the return flight starts at the large cover's current position
 	focusOrder     int        // order of the triggering control in its section for nearest-sibling fallback
+	focusPos       ui.Point   // visual center of the triggering control at open time
+	focusHasPos    bool
 	sheet          bool
 	tags           tagEditor
 	filter         int

@@ -48,7 +48,7 @@ func (a *app) homeTitle() {
 	m := locales.In(c.Locale())
 	row := ui.Row().Style(style.Height(ctrlH), style.Margin(0, 0, homeTitleGap, 0), style.Align(style.Center))
 	row.Children(func() {
-		ui.Text(m.HomeHome()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
+		a.sectionHeading(sectionHome, ui.Text(m.HomeHome()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true)))
 	})
 }
 

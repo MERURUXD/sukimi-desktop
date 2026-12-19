@@ -24,9 +24,10 @@ type popMenu struct {
 	alignRight bool
 	// Highlight the first item immediately for keyboard opening; pointer opening starts without a highlight to avoid an unsolicited icon animation.
 	keyboard bool
-	child    *popMenu // Open child submenu.
-	childOf  int      // Parent item that opened child.
-	leave    uint64   // Delay submenu dismissal when crossing another item. Invalidate stale timers by sequence number.
+	trigger  ui.Element // Trigger control to restore focus to when dismissed via Escape.
+	child    *popMenu   // Open child submenu.
+	childOf  int        // Parent item that opened child.
+	leave    uint64     // Delay submenu dismissal when crossing another item. Invalidate stale timers by sequence number.
 	// highlight updates item i including its presentation after mount. Restore the parent highlight when the pointer enters the child.
 	highlight func(i int)
 }
@@ -83,13 +84,13 @@ func (a *app) openMenuAtPoint(at ui.Point, key any, label string, items []menuIt
 func (a *app) openMenuAt(e ui.Element, key any, label string, items []menuItem, byKey bool) {
 	b := e.Bounds()
 	x, y := b.X+60, b.Y+b.H-8
-	a.setMenu(&popMenu{key: key, x: x, y: y, label: label, items: items, ox: x, oy: y, keyboard: byKey})
+	a.setMenu(&popMenu{key: key, x: x, y: y, label: label, items: items, ox: x, oy: y, keyboard: byKey, trigger: e})
 }
 
 func (a *app) openMenuBelow(e ui.Element, key any, label string, items []menuItem) {
 	b := e.Bounds()
 	a.setMenu(&popMenu{key: key, x: b.X + b.W, y: b.Y + b.H + 4, alignRight: true, label: label, items: items,
-		ox: b.X + b.W, oy: b.Y + b.H})
+		ox: b.X + b.W, oy: b.Y + b.H, trigger: e})
 }
 
 // anyMenuOpen reports whether a context or dropdown menu is open.
@@ -113,6 +114,9 @@ func (a *app) rowMenu(e ui.Element, key any, label string, items func() []menuIt
 	e.OnPointer(func(ev ui.PointerEvent) {
 		if ev.Kind == ui.PointerPress && ev.Button == 1 {
 			a.openMenuAtPoint(ev.Window, key, label, items())
+			if a.menu != nil {
+				a.menu.trigger = e
+			}
 			touch()
 		}
 	})
@@ -137,11 +141,7 @@ func (a *app) menuView(w, h float32) {
 			return
 		}
 		ui.Overlay(func() {
-			ui.Box().Key("popmenuBackdrop").Modal().Style(
-				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-			).Children(func() {
-				a.popPanel(m, nil, bounds)
-			})
+			a.popPanel(m, nil, bounds)
 		})
 	})
 }
@@ -151,7 +151,12 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	closeAll := act(func() { a.menu = nil })
-	closeSelf := closeAll
+	closeSelf := act(func() {
+		a.menu = nil
+		if m.trigger.Valid() {
+			m.trigger.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+	})
 	if parent != nil {
 		closeSelf = act(func() {
 			if parent.child == m {
@@ -249,6 +254,19 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 	panelGlass(panel)
 	popIn(panel, menuEnterScale, 0, menuExit)
 	panel.OverlayShortcut(0, ui.KeyEscape, closeSelf)
+	stayInMenu := func(back bool) {
+		if cur := hi.Peek(); choosable(cur) && items[cur].Valid() {
+			items[cur].Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+			return
+		}
+		if back {
+			step(-1)
+		} else {
+			step(1)
+		}
+	}
+	panel.OverlayShortcut(0, ui.KeyTab, func() { stayInMenu(false) })
+	panel.OverlayShortcut(ui.Shift, ui.KeyTab, func() { stayInMenu(true) })
 	// FocusGroup handles Up/Down once an item has focus; OverlayShortcut catches the first arrow press from a pointer-opened panel.
 	panel.OverlayShortcut(0, ui.KeyDown, func() { step(1) })
 	panel.OverlayShortcut(0, ui.KeyUp, func() { step(-1) })
@@ -333,9 +351,19 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 					}))
 				}
 			})
+			var byPtr bool
+			item.OnPointer(func(e ui.PointerEvent) {
+				if e.Kind == ui.PointerPress && e.Button == 0 {
+					byPtr = true
+				} else if e.Kind == ui.PointerCancel {
+					byPtr = false
+				}
+			})
 			item.OnClick(act(func() {
 				setHi(i)
-				enter(item.FocusVisible())
+				ptr := byPtr
+				byPtr = false
+				enter(!ptr)
 			}))
 			item.Children(func() {
 				ui.Show(func() bool { return hi.Get() == i }, func() {

@@ -17,6 +17,8 @@ type focusRequest struct {
 	key          string
 	group        string
 	lastOrder    int
+	lastPos      ui.Point
+	hasPos       bool
 	fallbacks    []string
 	expectDetail bool
 	attempts     int
@@ -72,11 +74,11 @@ func (a *app) registerFocusTarget(key, group string, el ui.Element) {
 		if existing, ok := a.focusTargets[key]; ok && existing.group == group {
 			order = existing.order
 		} else {
-			for k, cur := range a.focusTargets {
-				if k != key && cur.group == group && cur.el.Valid() && cur.order >= order {
-					order = cur.order + 1
-				}
+			if a.focusSeq == nil {
+				a.focusSeq = map[string]int{}
 			}
+			order = a.focusSeq[group]
+			a.focusSeq[group] = order + 1
 		}
 	}
 	a.focusTargets[key] = focusEntry{el: el, group: group, order: order}
@@ -87,22 +89,35 @@ func (a *app) registerFocusTarget(key, group string, el ui.Element) {
 	})
 }
 
-// sectionHeading registers a non-tab-stop heading as the deterministic fallback focus target when a section's items are gone.
+// sectionHeading registers a non-tab-stop heading without a visible focus ring as the deterministic fallback focus target when a section's items are gone.
 func (a *app) sectionHeading(section string, el ui.Element) ui.Element {
 	if !el.Valid() {
 		return el
 	}
-	el.Focusable().TabStop(false)
+	el.TabStop(false).FocusRing(false)
 	a.registerFocusTarget(sectionHeadingKey(section), "", el)
 	return el
 }
 
+func focusCenter(el ui.Element) (ui.Point, bool) {
+	if !el.Valid() {
+		return ui.Point{}, false
+	}
+	b := el.Bounds()
+	if b.W <= 0 || b.H <= 0 {
+		return ui.Point{}, false
+	}
+	return ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}, true
+}
+
 func (a *app) recordReaderFocus(key string) {
+	a.entryOrder, a.entryPos, a.entryHasPos = 0, ui.Point{}, false
 	if key == "" {
 		return
 	}
 	if cur, ok := a.focusTargets[readerFocusKey(key)]; ok {
 		a.entryOrder = cur.order
+		a.entryPos, a.entryHasPos = focusCenter(cur.el)
 	}
 }
 
@@ -110,15 +125,17 @@ func (a *app) recordDetailFocus(d *detail) {
 	if d == nil {
 		return
 	}
+	d.focusOrder, d.focusPos, d.focusHasPos = 0, ui.Point{}, false
 	if key := detailFocusKeyFor(d); key != "" {
 		if cur, ok := a.focusTargets[key]; ok {
 			d.focusOrder = cur.order
+			d.focusPos, d.focusHasPos = focusCenter(cur.el)
 		}
 	}
 }
 
 func (a *app) requestReaderFocusRestore() {
-	if a.entry == "" {
+	if a.entry == "" || a.screen != screenMain {
 		return
 	}
 	expectDetail := a.shownDetail() != nil
@@ -132,13 +149,15 @@ func (a *app) requestReaderFocusRestore() {
 		key:          readerFocusKey(a.entry),
 		group:        readerFocusGroup(a.entry),
 		lastOrder:    a.entryOrder,
+		lastPos:      a.entryPos,
+		hasPos:       a.entryHasPos,
 		fallbacks:    fallbacks,
 		expectDetail: expectDetail,
 	}
 }
 
 func (a *app) requestDetailFocusRestore(d *detail) {
-	if d == nil {
+	if d == nil || a.screen != screenMain {
 		return
 	}
 	key := detailFocusKeyFor(d)
@@ -150,9 +169,25 @@ func (a *app) requestDetailFocusRestore(d *detail) {
 		key:          key,
 		group:        detailFocusGroup(section),
 		lastOrder:    d.focusOrder,
+		lastPos:      d.focusPos,
+		hasPos:       d.focusHasPos,
 		fallbacks:    []string{sectionHeadingKey(section)},
 		expectDetail: false,
 	}
+}
+
+func absFloat32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func afterInReadingOrder(p, ref ui.Point) bool {
+	if absFloat32(p.Y-ref.Y) > 4 {
+		return p.Y > ref.Y
+	}
+	return p.X >= ref.X
 }
 
 func (a *app) applyPendingFocus() bool {
@@ -161,11 +196,11 @@ func (a *app) applyPendingFocus() bool {
 		return false
 	}
 	if a.screen != screenMain {
-		if a.screen == screenReader && (a.motion == nil || !a.motion.exit) {
-			a.pendingFocus = nil
-			return false
+		if a.screen == screenReader && a.motion != nil && a.motion.exit {
+			return true
 		}
-		return true
+		a.pendingFocus = nil
+		return false
 	}
 	if req.expectDetail != (a.shownDetail() != nil) {
 		a.pendingFocus = nil
@@ -182,23 +217,49 @@ func (a *app) applyPendingFocus() bool {
 	}
 	if req.group != "" {
 		var best focusEntry
+		haveBest := false
+		bestVisual := false
+		var bestDistF float32
+		var bestPos ui.Point
 		bestDist := -1
 		for _, cur := range a.focusTargets {
 			if cur.group != req.group || !cur.el.Valid() {
+				continue
+			}
+			if req.hasPos {
+				if pos, ok := focusCenter(cur.el); ok {
+					dist := absFloat32(pos.Y-req.lastPos.Y) + absFloat32(pos.X-req.lastPos.X)
+					better := !haveBest || !bestVisual || dist+0.5 < bestDistF
+					if !better && bestVisual && absFloat32(dist-bestDistF) <= 0.5 {
+						curAfter, bestAfter := afterInReadingOrder(pos, req.lastPos), afterInReadingOrder(bestPos, req.lastPos)
+						if curAfter != bestAfter {
+							better = curAfter
+						} else if pos.Y != bestPos.Y {
+							better = pos.Y < bestPos.Y
+						} else {
+							better = pos.X < bestPos.X
+						}
+					}
+					if better {
+						best, haveBest, bestVisual, bestDistF, bestPos = cur, true, true, dist, pos
+					}
+					continue
+				}
+			}
+			if bestVisual {
 				continue
 			}
 			d := cur.order - req.lastOrder
 			if d < 0 {
 				d = -d
 			}
-			if bestDist < 0 || d < bestDist ||
+			if !haveBest || d < bestDist ||
 				(d == bestDist && (cur.order >= req.lastOrder) != (best.order >= req.lastOrder) && cur.order >= req.lastOrder) ||
 				(d == bestDist && cur.order < best.order) {
-				best = cur
-				bestDist = d
+				best, haveBest, bestDist = cur, true, d
 			}
 		}
-		if bestDist >= 0 {
+		if haveBest {
 			best.el.Focus(ui.FocusOptions{PreventScroll: true})
 			a.pendingFocus = nil
 			return false
@@ -206,7 +267,7 @@ func (a *app) applyPendingFocus() bool {
 	}
 	for _, fb := range req.fallbacks {
 		if cur, ok := a.focusTargets[fb]; ok && cur.el.Valid() {
-			cur.el.Focus(ui.FocusOptions{PreventScroll: true})
+			cur.el.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
 			a.pendingFocus = nil
 			return false
 		}
