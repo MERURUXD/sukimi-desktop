@@ -146,6 +146,7 @@ type app struct {
 	outage, probingOutage, outageShown bool
 	job                                *updateJob
 	updates                            *updates
+	updateForecasts                    *updateForecastsState
 	history                            *history
 	stats                              *readStatsPage
 	homePage                           *homePage
@@ -342,6 +343,7 @@ func (a *app) resetSession() {
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
+	a.resetUpdateForecasts()
 	// Release the reader's chapter holds when the session closes the reader.
 	a.holdOpenChapters()
 	a.resuming = nil // The pending detail belongs to the old session: drop it from liveDetails. Session cancellation already stops its requests.
