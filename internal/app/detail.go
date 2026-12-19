@@ -424,6 +424,8 @@ func (a *app) detailView() {
 
 func (a *app) detailList(d *detail) {
 	c := ui.Current()
+	winSize := c.Size()
+	compact := ui.NewMemo(func() bool { return winSize.Get().Width < chCompactAt })
 	scroll := d.list.state()
 	rowsMemo := ui.NewMemoFunc(func() []detailListRow {
 		epoch.Get()
@@ -450,7 +452,7 @@ func (a *app) detailList(d *detail) {
 			head := ui.Column().Style(style.Padding(36, 32, 0, pageLeft)).Children(func() { a.chapterHead(d) })
 			rise(head, d.opened, 2*riseStep, 10)
 		case 2:
-			ui.Row().Style(style.Padding(0, 32, 0, pageLeft)).Children(func() { a.chapterLineRow(d, r.line, c.Now) })
+			ui.Row().Style(style.Padding(0, 32, 0, pageLeft)).Children(func() { a.chapterLineRow(d, r.line, c.Now, compact.Get) })
 		default:
 			a.detailFooter(d, c.Now())
 		}

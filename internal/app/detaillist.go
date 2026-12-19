@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // A single-source detail shows one row per chapter. By default, a grouped work combines its members into logical chapters using internal/workch.
@@ -92,6 +93,11 @@ type chapterView struct {
 	// Waiting for the selected source, or for any pending member when the combined view has no chapter rows yet.
 	loading bool
 	waiting *detail // selected member without chapter data; nil if there is no detail for it yet
+	// Cached compact column widths for narrow unified views (< chCompactAt), computed once per view/locale/year.
+	compactReady               bool
+	compactMessages            locales.Messages
+	compactYear                int
+	compactProgW, compactDateW float32
 }
 
 // chapterBase caches headings and alignment by loaded chapter lists, missing members, preferred member, and whether unification was requested.

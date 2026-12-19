@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -14,18 +15,98 @@ import (
 
 // Chapter-row column widths. Offline shelf rows share the first four.
 const (
-	chMarkW = 14
-	chIconW = 18
-	chProgW = 130
-	chDateW = 84
-	chNumW  = 52 // Chapter-number column.
-	chVerW  = 68 // Trailing version control in a unified row.
-	chGap   = 10
-	chPadX  = 12
-	verH    = 28
+	chMarkW     = 14
+	chIconW     = 18
+	chProgW     = 130
+	chDateW     = 84
+	chNumW      = 52 // Chapter-number column.
+	chVerW      = 68 // Trailing version control in a unified row.
+	chCompactAt = 960
+	chGap       = 10
+	chPadX      = 12
+	verH        = 28
 	// Align version rows and conflict captions with the title column, after the left padding, marker, number, and gaps.
 	chNameX = chPadX + chMarkW + chGap + chNumW + chGap
 )
+
+func chapterProgressText(m locales.Messages, inProgress, next, read bool, lastPage, pages int) string {
+	switch {
+	case inProgress && pages > 0:
+		return m.DetailPageProgress(lastPage+1, pages)
+	case inProgress:
+		return m.DetailPageProgressUnknownTotal(lastPage + 1)
+	case next:
+		return m.DetailNextChapter()
+	case read:
+		return m.DetailRead()
+	}
+	return ""
+}
+
+// unifiedCompactWidths measures the widest progress and date labels in a unified chapter view so narrow windows (< chCompactAt)
+// reclaim unused column width for titles without truncating actual labels or breaking vertical alignment across rows.
+func (a *app) unifiedCompactWidths(v *chapterView, m locales.Messages, now time.Time) (progW, dateW float32) {
+	year := now.Year()
+	if v.compactReady && v.compactMessages == m && v.compactYear == year {
+		return v.compactProgW, v.compactDateW
+	}
+	small := style.FontSize(fontSmall)
+	smallBold := style.Of(style.FontSize(fontSmall), style.FontWeight(600))
+	seenProg := map[string]bool{}
+	seenDate := map[string]bool{}
+	for i := range v.lines {
+		l := &v.lines[i]
+		if l.key.kind != lineChapter && l.key.kind != lineVersion {
+			continue
+		}
+		st := a.lineState(v, l)
+		if progW < chProgW {
+			next := l.key.kind == lineChapter && l.key.id == v.next
+			if s := chapterProgressText(m, st.inProgress(), next, st.read, st.lastPage, st.pages); s != "" {
+				bold := next && !st.inProgress()
+				k := s
+				if bold {
+					k = "!" + s
+				}
+				if !seenProg[k] {
+					seenProg[k] = true
+					attr := small
+					if bold {
+						attr = smallBold
+					}
+					w := float32(math.Ceil(float64(shapeText(s, attr, 0).Width))) + 2
+					if w > progW {
+						progW = min(w, chProgW)
+					}
+				}
+			}
+		}
+		if dateW < chDateW {
+			var s string
+			if st.missing && l.key.kind == lineChapter {
+				s = m.DetailChapterMissing()
+			} else if st.uploaded > 0 {
+				s = chapterDate(m, st.uploaded, now)
+			}
+			if s != "" && !seenDate[s] {
+				seenDate[s] = true
+				w := float32(math.Ceil(float64(shapeText(s, small, 0).Width))) + 2
+				if w > dateW {
+					dateW = min(w, chDateW)
+				}
+			}
+		}
+		if progW >= chProgW && dateW >= chDateW {
+			break
+		}
+	}
+	v.compactReady = true
+	v.compactMessages = m
+	v.compactYear = year
+	v.compactProgW = progW
+	v.compactDateW = dateW
+	return progW, dateW
+}
 
 func detailChapterFilterLabel(m locales.Messages, filter, count int) string {
 	switch filter {
@@ -119,6 +200,9 @@ func (a *app) chapterHead(d *detail) {
 		}
 		need := 12 + shapeText(m.DetailChaptersHeading(), style.Of(style.FontSize(fontHead), style.FontWeight(600)), 0).Width +
 			capsuleTabsWidth(sizeMD, filterNames(f.counts)) + 2*ctrlH + 4*10
+		if f.summary != "" {
+			need += 10
+		}
 		if f.multi {
 			f.source = m.DetailAllSources()
 			f.sources = len(d.work.work.MangaIDs)
@@ -127,17 +211,11 @@ func (a *app) chapterHead(d *detail) {
 			}
 			need += sourcePillWidth(f.source, f.sources) + 10
 		}
-		// If the title, tabs, and buttons will not fit on one line, omit the summary and use smaller tabs.
+		// If the title, tabs, and buttons will not fit on one line, wrap the filter tabs onto a second row.
 		f.tight = need > winSize.Get().Width-pageLeft-32
 		return f
 	}), func(f face) {
-		summary, size := f.summary, sizeMD
-		if f.tight {
-			summary, size = "", sizeSM
-		}
-		sectionHead(m.DetailChaptersHeading(), summary, func() {
-			capsuleTabsWith(&d.filter, capsuleTabsOpts{TrailingCount: true, Size: size}, filterNames(f.counts)...).Label(m.DetailFilterChapters()).
-				Style(style.NoShrink(false), style.Shrink(1), style.MinWidth(0))
+		actions := func() {
 			if f.multi {
 				a.sourcePill(d, f.source, f.sources)
 			}
@@ -151,6 +229,21 @@ func (a *app) chapterHead(d *detail) {
 			multi := iconPill(m.DetailSelect(), iconMulti).Checked(f.picking)
 			glassButton(multi, t, f.picking)
 			multi.OnClick(act(func() { d.togglePicking() }))
+		}
+		if f.tight {
+			ui.Column().Style(style.Gap(8), style.Padding(0, 0, 12, 12)).Children(func() {
+				sectionHead(m.DetailChaptersHeading(), f.summary, actions)
+				ui.Row().Style(style.Align(style.Center)).Children(func() {
+					capsuleTabsWith(&d.filter, capsuleTabsOpts{TrailingCount: true, Size: sizeSM}, filterNames(f.counts)...).Label(m.DetailFilterChapters()).
+						Style(style.NoShrink(true))
+				})
+			})
+			return
+		}
+		sectionHead(m.DetailChaptersHeading(), f.summary, func() {
+			capsuleTabsWith(&d.filter, capsuleTabsOpts{TrailingCount: true, Size: sizeMD}, filterNames(f.counts)...).Label(m.DetailFilterChapters()).
+				Style(style.NoShrink(true))
+			actions()
 		}).Style(style.Padding(0, 0, 12, 12))
 	})
 	ui.Dynamic(func() {
@@ -330,6 +423,7 @@ type lineFace struct {
 	missing, next, offline, offlineWait      bool
 	versions                                 int
 	expanded, tail, unified                  bool
+	progW, dateW                             float32
 	above, below                             int // Adjacent chapter row IDs for contiguous multi-selection highlighting; zero means no neighbor.
 	repID                                    int
 	text, note                               string // Conflict caption and section-heading text.
@@ -415,10 +509,18 @@ func sectionNote(m locales.Messages, scheme workch.Scheme, counts [2]int) string
 }
 
 // chapterLineRow dispatches the row by kind. Its parent supplies the outer horizontal margins.
-func (a *app) chapterLineRow(d *detail, key lineKey, now func() time.Time) {
+func (a *app) chapterLineRow(d *detail, key lineKey, now func() time.Time, compact func() bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.DynamicOn(live(func() lineFace { return a.lineFace(d, key, m, ui.Untrack(c.Theme)) }), func(f lineFace) {
+	ui.DynamicOn(live(func() lineFace {
+		f := a.lineFace(d, key, m, ui.Untrack(c.Theme))
+		if f.unified && compact != nil && compact() {
+			f.progW, f.dateW = a.unifiedCompactWidths(a.chapterView(d), m, now())
+		} else {
+			f.progW, f.dateW = chProgW, chDateW
+		}
+		return f
+	}), func(f lineFace) {
 		if !f.ok {
 			return
 		}
@@ -451,17 +553,7 @@ func groupFill(t *ui.Theme) style.Color {
 func (a *app) chapterRow(d *detail, key lineKey, f lineFace, m locales.Messages, now time.Time) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	var prog string
-	switch {
-	case f.inProgress && f.pages > 0:
-		prog = m.DetailPageProgress(f.lastPage+1, f.pages)
-	case f.inProgress:
-		prog = m.DetailPageProgressUnknownTotal(f.lastPage + 1)
-	case f.next:
-		prog = m.DetailNextChapter()
-	case f.read:
-		prog = m.DetailRead()
-	}
+	prog := chapterProgressText(m, f.inProgress, f.next, f.read, f.lastPage, f.pages)
 	label := m.DetailChapterRowUnread(f.full)
 	if f.read || f.inProgress {
 		label = m.DetailChapterRowProgress(f.full, prog)
@@ -527,11 +619,11 @@ func (a *app) chapterRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 					name.Style(style.FontWeight(500))
 				}
 				if f.aside != "" {
-					ui.Text(f.aside).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+					ui.Text(f.aside).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Shrink(4), style.MinWidth(0))
 				}
 			})
 			chapterMarks(m, f)
-			p := ui.Column().Style(style.Width(chProgW), style.Gap(4), style.NoShrink(true))
+			p := ui.Column().Style(style.Width(f.progW), style.Gap(4), style.NoShrink(true))
 			p.Children(func() {
 				text := ui.Text(prog).Style(style.FontSize(fontSmall), style.SingleLine(true))
 				if f.next && !f.inProgress {
@@ -541,17 +633,18 @@ func (a *app) chapterRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 				}
 				if f.inProgress && f.pages > 0 {
 					share := min(float32(f.lastPage+1)/float32(f.pages), 1)
-					ui.Box().Style(style.Width(96), style.Height(4), style.Radius(2), style.Background(trackColor(t))).Children(func() {
-						ui.Box().Style(style.Width(96*share), style.Height(4), style.Radius(2), style.Background(t.Text))
+					barW := min(float32(96), f.progW)
+					ui.Box().Style(style.Width(barW), style.Height(4), style.Radius(2), style.Background(trackColor(t))).Children(func() {
+						ui.Box().Style(style.Width(barW*share), style.Height(4), style.Radius(2), style.Background(t.Text))
 					})
 				}
 			})
 			if f.missing {
 				ui.Text(m.DetailChapterMissing()).Label(m.DetailChapterMissingHint()).Tooltip(m.DetailChapterMissingHint()).Style(
-					style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End), style.NoShrink(true),
+					style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(f.dateW), style.TextAlign(style.End), style.SingleLine(true), style.NoShrink(true),
 				)
 			} else {
-				ui.Text(chapterDate(m, f.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End), style.NoShrink(true))
+				ui.Text(chapterDate(m, f.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(f.dateW), style.TextAlign(style.End), style.SingleLine(true), style.NoShrink(true))
 			}
 			if f.unified {
 				ui.Box().Style(style.Width(chVerW), style.NoShrink(true), style.Align(style.End)).Children(func() {
@@ -637,15 +730,7 @@ func (a *app) versionsButton(d *detail, key lineKey, f lineFace, m locales.Messa
 func (a *app) versionRow(d *detail, key lineKey, f lineFace, m locales.Messages, now time.Time) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	var state string
-	switch {
-	case f.inProgress && f.pages > 0:
-		state = m.DetailPageProgress(f.lastPage+1, f.pages)
-	case f.inProgress:
-		state = m.DetailPageProgressUnknownTotal(f.lastPage + 1)
-	case f.read:
-		state = m.DetailRead()
-	}
+	state := chapterProgressText(m, f.inProgress, false, f.read, f.lastPage, f.pages)
 	label := joinNonEmpty(" · ", f.name, f.aside, state)
 	menuKey := "version" + strconv.Itoa(key.id)
 	menuOpen := a.rowMenuOpen(menuKey)
@@ -676,8 +761,8 @@ func (a *app) versionRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 					pages = m.DetailVersionPages(f.pages)
 				}
 				ui.Text(pages).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(3*chIconW+2*chGap), style.SingleLine(true), style.NoShrink(true))
-				ui.Text(state).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chProgW), style.SingleLine(true), style.NoShrink(true))
-				ui.Text(chapterDate(m, f.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End), style.NoShrink(true))
+				ui.Text(state).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(f.progW), style.SingleLine(true), style.NoShrink(true))
+				ui.Text(chapterDate(m, f.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(f.dateW), style.TextAlign(style.End), style.SingleLine(true), style.NoShrink(true))
 				ui.Row().Style(style.Width(chVerW), style.Justify(style.End), style.NoShrink(true)).Children(func() { chapterMarks(m, f) })
 			})
 			r.OnClick(act(func() {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // unifiedSource models a fictional work's source name, entry title, and chapter names from oldest to newest. Names in read are marked read.
@@ -509,4 +510,307 @@ func TestDetailUnifiedOpenedMemberFails(t *testing.T) {
 		v := u.view()
 		return v.mode == listUnified && len(v.chapterLines()) == 30 && v.partial && u.tt.HasText(zh.DetailSourcesLoaded(1, 2))
 	})
+}
+
+// Narrow multi-source detail windows (860x720) wrap filter tabs onto a second row without collapsing labels,
+// compact trailing columns below 960px, and let source tags shrink so chapter titles stay readable without overlapping chapterMarks.
+// Standard desktop widths (1100x760+) keep the single-row header and standard column alignment.
+func TestDetailUnifiedNarrowLayoutProtectsTitlesAndWrapsTabs(t *testing.T) {
+	const (
+		longSrc      = "青空漫画社团典藏分站"
+		longSingle   = "跨越风暴与暗礁驶向远方灯塔的漫长航行记录"
+		longMulti    = "在无尽潮汐与星光之间寻找失落航标的秘密"
+		extraTitle   = "夏日祭典与海风之夜"
+		bookmarkName = "第5话 " + longMulti
+	)
+	book := unifiedBook(
+		unifiedSource{
+			source:   "竹林书屋",
+			title:    "潮汐之间",
+			chapters: []string{"第1话 出航", "第2话 潮声", "第3话 灯塔", "第4话 雨夜", bookmarkName},
+			read:     []string{"第1话 出航", "第2话 潮声"},
+		},
+		unifiedSource{
+			source: longSrc,
+			title:  "潮汐之间 连载版",
+			chapters: []string{
+				"第1話 出航", "第2話 潮声", "第3話 灯塔", "第4話 雨夜",
+				"第5話 " + longMulti,
+				"第6話 " + longSingle,
+				"番外 " + extraTitle,
+			},
+			read: []string{"第1話 出航"},
+		},
+	)
+	// Bookmark the multi-version long-title row so chapterMarks renders a concrete icon we can measure.
+	for i := range book.Manga[0].Chapters {
+		if book.Manga[0].Chapters[i].Name == bookmarkName {
+			book.Manga[0].Chapters[i].Bookmark = true
+		}
+	}
+	u := newUnifiedHarness(t, book)
+
+	tabTextWidth := func(sz kitSize, lbl string) float32 {
+		tm := tabsMetricsFor(sz)
+		fs := float32(fontBody)
+		if sz == sizeSM {
+			fs = fontSmall
+		}
+		return shapeText(lbl, style.Of(style.FontSize(fs), style.FontWeight(style.Weight(tm.fontWeight))), 0).Width - 1
+	}
+
+	for _, locale := range []string{"zh-Hans", "en"} {
+		m := locales.In(locale)
+		for _, dark := range []bool{false, true} {
+			u.tt.SetLocale(locale)
+			u.tt.SetDark(dark)
+
+			// 1. Narrow window (860x720): tabs wrap cleanly, titles stay >= 80px, no overlap with chapterMarks.
+			u.tt.Resize(narrowestWindow, 720)
+			act(func() { u.a.detail.list.jump(1, style.Start) })()
+			u.settle()
+
+			maxRight := float32(narrowestWindow) - 32 + 1
+			head, ok := u.tt.Find(m.CommonSectionGroup(m.DetailChaptersHeading()))
+			if !ok {
+				t.Fatalf("%s dark=%v narrow: missing chapters heading", locale, dark)
+			}
+			srcBtn, ok := u.tt.Find(m.DetailSourcePicker(m.DetailAllSources()))
+			if !ok || srcBtn.X+srcBtn.W > maxRight {
+				t.Fatalf("%s dark=%v narrow: source picker missing or overflows: %v %v", locale, dark, srcBtn, ok)
+			}
+			sortBtn, ok := u.tt.Find(m.DetailSortNewest())
+			if !ok || sortBtn.X+sortBtn.W > maxRight {
+				t.Fatalf("%s dark=%v narrow: sort button missing or overflows: %v %v", locale, dark, sortBtn, ok)
+			}
+			multiBtn, ok := u.tt.Find(m.DetailSelect())
+			if !ok || multiBtn.X+multiBtn.W > maxRight {
+				t.Fatalf("%s dark=%v narrow: multi-select button missing or overflows: %v %v", locale, dark, multiBtn, ok)
+			}
+			// Heading and action buttons stay on the top row.
+			if diff := head.Y + head.H/2 - (sortBtn.Y + sortBtn.H/2); diff < -4 || diff > 4 {
+				t.Fatalf("%s dark=%v narrow: heading %v and sort button %v not on same top row", locale, dark, head, sortBtn)
+			}
+			// Filter tabs either fit completely on the top row (e.g., compact zh-Hans labels) or wrap onto a dedicated second row (e.g., en).
+			// In both cases, tabs must stay inside the content area and never collapse/truncate their labels.
+			track, ok := u.tt.Find(m.DetailFilterChapters())
+			if !ok || track.X+track.W > maxRight {
+				t.Fatalf("%s dark=%v narrow: filter tabs missing or overflow: %v %v", locale, dark, track, ok)
+			}
+			wrapped := track.Y >= sortBtn.Y+sortBtn.H-1
+			tabSize := sizeMD
+			if wrapped {
+				tabSize = sizeSM
+			} else {
+				if locale == "en" {
+					t.Fatalf("%s dark=%v narrow: English filter tabs %v should wrap below top row %v", locale, dark, track, sortBtn)
+				}
+				if track.X+track.W > srcBtn.X+1 {
+					t.Fatalf("%s dark=%v narrow: unwrapped filter tabs %v overlap source picker %v", locale, dark, track, srcBtn)
+				}
+			}
+			v := u.view()
+			if wrapped {
+				sumR, ok := u.tt.Find(unifiedSummary(m, v))
+				if !ok {
+					t.Fatalf("%s dark=%v narrow: wrapped header missing summary %q", locale, dark, unifiedSummary(m, v))
+				}
+				if diff := sumR.Y + sumR.H/2 - (head.Y + head.H/2); diff < -4 || diff > 4 {
+					t.Fatalf("%s dark=%v narrow: summary %v not on top row with heading %v", locale, dark, sumR, head)
+				}
+				if sumR.X+sumR.W > srcBtn.X+1 {
+					t.Fatalf("%s dark=%v narrow: summary %v overlaps source picker %v", locale, dark, sumR, srcBtn)
+				}
+			}
+			for k, count := range v.counts {
+				lbl := detailChapterFilterLabel(m, k, count)
+				seg, ok := u.tt.Find(lbl)
+				if !ok {
+					t.Fatalf("%s dark=%v narrow: missing filter tab %q", locale, dark, lbl)
+				}
+				if seg.X+seg.W > track.X+track.W+1 {
+					t.Fatalf("%s dark=%v narrow: filter tab %q (%v) extends past track %v", locale, dark, lbl, seg, track)
+				}
+				if wantW := tabTextWidth(tabSize, lbl); seg.W < wantW {
+					t.Fatalf("%s dark=%v narrow: filter tab %q collapsed to %.1fpx (need >= %.1fpx)", locale, dark, lbl, seg.W, wantW)
+				}
+			}
+
+			// Single-source rows with long aside tags keep readable chapter titles (>= 80px) without overlapping the aside tag.
+			for _, title := range []string{extraTitle, longSingle} {
+				tr, ok := u.tt.Find(title)
+				if !ok {
+					t.Fatalf("%s dark=%v narrow: missing chapter title %q", locale, dark, title)
+				}
+				if tr.W < 80 {
+					t.Fatalf("%s dark=%v narrow: chapter title %q collapsed to %.1fpx (want >= 80px)", locale, dark, title, tr.W)
+				}
+			}
+			asideR, ok := u.tt.Find(m.DetailOnlyIn(longSrc))
+			if !ok {
+				t.Fatalf("%s dark=%v narrow: missing source aside %q", locale, dark, m.DetailOnlyIn(longSrc))
+			}
+			extraR, _ := u.tt.Find(extraTitle)
+			if extraR.X+extraR.W > asideR.X+1 {
+				t.Fatalf("%s dark=%v narrow: title %v overlaps aside %v", locale, dark, extraR, asideR)
+			}
+
+			// Multi-version row with very long title stays readable (>= 80px) and does not overlap chapterMarks or versions button.
+			multiR, ok := u.tt.Find(longMulti)
+			if !ok {
+				t.Fatalf("%s dark=%v narrow: missing multi-version title %q", locale, dark, longMulti)
+			}
+			if multiR.W < 80 {
+				t.Fatalf("%s dark=%v narrow: multi-version title collapsed to %.1fpx (want >= 80px)", locale, dark, multiR.W)
+			}
+			bmR, ok := u.tt.Find(m.DetailChapterBookmarked())
+			if !ok {
+				t.Fatalf("%s dark=%v narrow: missing bookmark icon on multi-version row", locale, dark)
+			}
+			if multiR.X+multiR.W > bmR.X+1 {
+				t.Fatalf("%s dark=%v narrow: long title %v overlaps chapterMarks bookmark %v", locale, dark, multiR, bmR)
+			}
+			verR, ok := u.tt.Find(m.DetailVersionsShow(m.DetailChapterNumbered("5"), 2))
+			if !ok || verR.X+verR.W > maxRight {
+				t.Fatalf("%s dark=%v narrow: versions button missing or overflows: %v %v", locale, dark, verR, ok)
+			}
+			// Narrow unified rows keep the trailing chVerW placeholder on single-version rows so dates align across single- and multi-version rows.
+			singleDate := chapterDate(m, u.line("6").versions[0].ch().uploaded, time.Now())
+			multiDate := chapterDate(m, u.line("5").versions[0].ch().uploaded, time.Now())
+			singleDateR, ok := u.tt.Find(singleDate)
+			if !ok {
+				t.Fatalf("%s dark=%v narrow: missing single-version date %q", locale, dark, singleDate)
+			}
+			multiDateR, ok := u.tt.Find(multiDate)
+			if !ok {
+				t.Fatalf("%s dark=%v narrow: missing multi-version date %q", locale, dark, multiDate)
+			}
+			if diff := (singleDateR.X + singleDateR.W) - (multiDateR.X + multiDateR.W); diff < -1 || diff > 1 {
+				t.Fatalf("%s dark=%v narrow: date column misaligned between single-version (%v) and multi-version (%v) rows", locale, dark, singleDateR, multiDateR)
+			}
+
+			// 2. Regular desktop window (1100x760): single-row header and standard column alignment preserved.
+			u.tt.Resize(1100, 760)
+			act(func() { u.a.detail.list.jump(1, style.Start) })()
+			u.settle()
+
+			sortWide, ok := u.tt.Find(m.DetailSortNewest())
+			if !ok {
+				t.Fatalf("%s dark=%v wide: missing sort button", locale, dark)
+			}
+			trackWide, ok := u.tt.Find(m.DetailFilterChapters())
+			if !ok {
+				t.Fatalf("%s dark=%v wide: missing filter tabs", locale, dark)
+			}
+			if diff := trackWide.Y + trackWide.H/2 - (sortWide.Y + sortWide.H/2); diff < -4 || diff > 4 {
+				t.Fatalf("%s dark=%v wide: filter tabs %v should stay on single row with sort button %v", locale, dark, trackWide, sortWide)
+			}
+			// Standard width keeps the trailing chVerW column aligned even for single-version rows.
+			verWide, ok := u.tt.Find(m.DetailVersionsShow(m.DetailChapterNumbered("5"), 2))
+			if !ok {
+				t.Fatalf("%s dark=%v wide: missing versions button", locale, dark)
+			}
+			bmWide, ok := u.tt.Find(m.DetailChapterBookmarked())
+			if !ok {
+				t.Fatalf("%s dark=%v wide: missing bookmark icon", locale, dark)
+			}
+			// Distance from bookmark icon right edge to versions button left edge includes chProgW (130) + chDateW (84) + gaps.
+			if span := verWide.X - (bmWide.X + bmWide.W); span < chProgW+chDateW {
+				t.Fatalf("%s dark=%v wide: trailing columns compacted unexpectedly at 1100px (span=%.1f, want >= %d)", locale, dark, span, chProgW+chDateW)
+			}
+		}
+	}
+}
+
+// Single-source detail pages keep standard column widths below 960px, while narrow unified pages size their progress and date
+// columns to the actual labels in the view so English/Chinese in-progress strings and cross-year dates neither truncate nor wrap
+// and all rows stay vertically aligned.
+func TestDetailNarrowColumnAlignmentAndNoTruncation(t *testing.T) {
+	crossYear := time.Date(2025, 12, 30, 12, 0, 0, 0, time.UTC).Unix()
+	applyStates := func(chs []chapter) {
+		for i := range chs {
+			switch chs[i].name {
+			case "第3话 灯塔":
+				chs[i].lastPage, chs[i].pages = 11, 40
+				chs[i].uploaded = crossYear
+			case "第2话 潮声":
+				chs[i].lastPage, chs[i].pages = 122, 0
+				chs[i].uploaded = crossYear
+			case "第1话 出航":
+				chs[i].lastPage, chs[i].pages = 122, 456
+				chs[i].uploaded = crossYear
+			}
+		}
+	}
+	checkLabels := func(t *testing.T, u *unifiedHarness, mode string, unified bool) {
+		t.Helper()
+		small := style.FontSize(fontSmall)
+		for _, locale := range []string{"en", "zh-Hans"} {
+			m := locales.In(locale)
+			u.tt.SetLocale(locale)
+			u.tt.Resize(narrowestWindow, 720)
+			act(func() { u.a.detail.list.jump(1, style.Start) })()
+			u.settle()
+
+			progLabels := []string{
+				m.DetailPageProgress(12, 40),
+				m.DetailPageProgressUnknownTotal(123),
+				m.DetailPageProgress(123, 456),
+			}
+			for _, lbl := range progLabels {
+				r, ok := u.tt.Find(lbl)
+				if !ok {
+					t.Fatalf("%s %s: missing progress label %q", mode, locale, lbl)
+				}
+				wantW := min(shapeText(lbl, small, 0).Width, chProgW) - 1
+				if r.W < wantW {
+					t.Fatalf("%s %s: progress label %q truncated to %.1fpx (need >= %.1fpx)", mode, locale, lbl, r.W, wantW)
+				}
+			}
+
+			crossDate := chapterDate(m, crossYear, time.Now())
+			dateR, ok := u.tt.Find(crossDate)
+			if !ok {
+				t.Fatalf("%s %s: missing cross-year date %q", mode, locale, crossDate)
+			}
+			wantDateW := shapeText(crossDate, small, 0).Width - 1
+			if dateR.W < wantDateW {
+				t.Fatalf("%s %s: cross-year date %q truncated to %.1fpx (need >= %.1fpx)", mode, locale, crossDate, dateR.W, wantDateW)
+			}
+			if dateR.H >= 24 {
+				t.Fatalf("%s %s: cross-year date %q wrapped onto multiple lines (H=%.1f)", mode, locale, crossDate, dateR.H)
+			}
+			if !unified {
+				if dateR.W < chDateW-1 {
+					t.Fatalf("%s %s: single-source date column compacted at 860px (W=%.1f, want %d)", mode, locale, dateR.W, chDateW)
+				}
+			} else {
+				sameYearDate := chapterDate(m, u.line("4").versions[0].ch().uploaded, time.Now())
+				singleR, ok := u.tt.Find(sameYearDate)
+				if !ok {
+					t.Fatalf("%s %s: missing single-version date %q", mode, locale, sameYearDate)
+				}
+				if diff := (singleR.X + singleR.W) - (dateR.X + dateR.W); diff < -1 || diff > 1 {
+					t.Fatalf("%s %s: unified date column misaligned between single-version (%v) and multi-version (%v) rows", mode, locale, singleR, dateR)
+				}
+			}
+		}
+	}
+
+	// 1. Single-source detail page at 860x720.
+	single := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{source: "竹林书屋", title: "潮汐之间", chapters: []string{"第1话 出航", "第2话 潮声", "第3话 灯塔", "第4话 雨夜"}},
+	))
+	act(func() { applyStates(single.a.detail.chapters) })()
+	single.settle()
+	checkLabels(t, single, "single", false)
+
+	// 2. Unified multi-source detail page at 860x720.
+	unified := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{source: "竹林书屋", title: "潮汐之间", chapters: []string{"第1话 出航", "第2话 潮声", "第3话 灯塔"}},
+		unifiedSource{source: "青空漫画", title: "潮汐之间 连载版", chapters: []string{"第1話 出航", "第2話 潮声", "第3話 灯塔", "第4話 雨夜"}},
+	))
+	act(func() { applyStates(unified.a.detail.chapters) })()
+	unified.settle()
+	checkLabels(t, unified, "unified", true)
 }

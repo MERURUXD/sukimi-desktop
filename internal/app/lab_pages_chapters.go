@@ -51,6 +51,8 @@ func (l *labState) chapterSpecimens() {
 func (l *labState) chapterSample(name string, window func(*chapterView) (int, int)) {
 	a, d := l.host, l.chapterDetail(name)
 	c := ui.Current()
+	winSize := c.Size()
+	compact := ui.NewMemo(func() bool { return winSize.Get().Width < chCompactAt })
 	ui.Column().Style(s.Gap(0)).Children(func() {
 		a.chapterHead(d)
 		ui.Dynamic(func() {
@@ -59,7 +61,7 @@ func (l *labState) chapterSample(name string, window func(*chapterView) (int, in
 			from, to := window(v)
 			for k := max(from, 0); k < min(to, len(v.lines)); k++ {
 				key := v.lines[k].key
-				ui.Row().Key(fmt.Sprint(key)).Children(func() { a.chapterLineRow(d, key, c.Now) })
+				ui.Row().Key(fmt.Sprint(key)).Children(func() { a.chapterLineRow(d, key, c.Now, compact.Get) })
 			}
 		})
 	})
