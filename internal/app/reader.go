@@ -439,12 +439,14 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				return
 			}
 			fetched := false
+			var server map[string]string // What the server confirmed, without unconfirmed writes.
 			if w := &a.metaWrites; w.clears != clears {
 				// If settings were cleared during opening, discard the fetched metadata and keep only writes since clearing began.
 				d.readerMeta = w.since(d.m.id, w.clearedAt)
 			} else if metaErr != nil {
 				log.Printf("Could not fetch this title's reading settings; using the settings kept on this device: %v", metaErr)
 			} else if meta != nil {
+				server = maps.Clone(meta)
 				maps.Copy(meta, inFlight)
 				maps.Copy(meta, a.metaWrites.since(d.m.id, stamp))
 				d.readerMeta, fetched = meta, true
@@ -462,7 +464,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			}
 			// The record is keyed by the work home, known only now.
 			if fetched {
-				a.mergeServerPrefs(r, d.readerMeta)
+				a.mergeServerPrefs(r, server)
 			}
 			r.useCfg(a.readerCfgFor(r))
 			a.readerScope, a.prefsConfirm, a.prefsDone = scopeWork, false, ""

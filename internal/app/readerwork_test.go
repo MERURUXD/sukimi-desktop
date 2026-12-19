@@ -244,3 +244,62 @@ func TestEditDuringClearMatchingOldValue(t *testing.T) {
 		t.Errorf("The next open dropped the override: %q", h.a.reader.fit)
 	}
 }
+
+// Acknowledging an older write keeps a restore made while it was in flight owed to the server.
+func TestRestoreDuringWriteSurvivesOlderAck(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	global := h.a.cfg.readerFit()
+	if global == "height" {
+		t.Fatal("The test needs a global fit other than height")
+	}
+	g.arm("SetReaderMeta")
+	act(func() { h.a.setFit("height") })()
+	g.wait(t, "SetReaderMeta")
+	act(func() { h.a.restorePrefs("fit") })()
+	g.release("SetReaderMeta")
+	g.arm("SetReaderMeta")
+	// The restore is sent once the height write is acknowledged on the UI thread.
+	h.until("restore sent", func() bool { return len(g.entered) > 0 })
+	g.wait(t, "SetReaderMeta")
+	h.fake.SetFailWrites(true)
+	g.release("SetReaderMeta")
+	h.until("writes done", func() bool { return !h.a.metaWrites.busy() })
+	h.fake.SetFailWrites(false)
+	h.reopen("虚构作品 3", row3)
+	h.reopen("虚构作品 2", row2)
+	h.until("restore written again", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == global && !h.a.metaWrites.busy() })
+	if h.a.reader.fit != global {
+		t.Errorf("The work should follow the global fit %q, got %q", global, h.a.reader.fit)
+	}
+}
+
+// Reopening while a write is in flight does not take the unconfirmed value as the server's.
+func TestReopenDuringWriteKeepsServerBaseline(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	g.arm("SetReaderMeta")
+	act(func() { h.a.setFit("width") })()
+	g.wait(t, "SetReaderMeta")
+	h.reopen("虚构作品 2", row2)
+	h.fake.SetFailWrites(true)
+	g.release("SetReaderMeta")
+	h.until("failed write settled", func() bool { return !h.a.metaWrites.busy() })
+	h.fake.SetFailWrites(false)
+	h.reopen("虚构作品 3", row3)
+	h.reopen("虚构作品 2", row2)
+	h.until("override written again", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	if h.a.reader.fit != "width" {
+		t.Errorf("The local override was dropped: %q", h.a.reader.fit)
+	}
+}

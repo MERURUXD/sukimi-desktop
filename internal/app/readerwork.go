@@ -595,7 +595,17 @@ func (a *app) prefsAgreed(manga int, sent map[string]string) {
 		}
 	}
 	rec.Agreed(manga, values)
-	rec.Settle(webNames(values)...)
+	// Settle only fields whose intended value is the one acknowledged: an edit
+	// made while this write was in flight is still owed to the server.
+	local := webValues(withPrefs(a.cfg, rec.Set), rec.Set, rec.Dirty)
+	var settled []string
+	for _, n := range rec.Dirty {
+		f := webField(n)
+		if v, ok := values[f]; ok && local[f] == v {
+			settled = append(settled, n)
+		}
+	}
+	rec.Settle(settled...)
 	a.savePrefs()
 }
 
