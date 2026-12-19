@@ -732,7 +732,7 @@ func TestLocalScanFailureRetryCancelAndSessionChanged(t *testing.T) {
 		d.waitChan("poll exit on total failure", pollDone)
 
 		scan := st.scan("r1")
-		if scan.phase != localScanFailed || scan.serverErr != "unreadable root" || scan.partialFailure || !scan.retryable || scan.done != 2 {
+		if scan.phase != localScanFailed || scan.serverErr == nil || scan.serverErr.Error() != "unreadable root" || scan.partialFailure || !scan.retryable || scan.done != 2 {
 			t.Fatalf("total failure state = %+v", scan)
 		}
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 const defaultLocalScanPollInterval = 750 * time.Millisecond
@@ -105,12 +106,12 @@ type localScanState struct {
 	phase          localScanPhase
 	job            backend.LocalScanJob
 	jobID          string
-	done           int    // Processed entries (books + failed); total is indeterminate.
-	books          int    // Indexed books reported on completion.
-	failed         int    // Failed entries reported on completion.
-	partialFailure bool   // True when phase == localScanSucceeded && failed > 0. Never infer deletions.
-	serverErr      string // Server error message when LocalScanStatus reports LocalScanFailed.
-	pollErr        error  // Start/poll transport, protocol, or session error.
+	done           int          // Processed entries (books + failed); total is indeterminate.
+	books          int          // Indexed books reported on completion.
+	failed         int          // Failed entries reported on completion.
+	partialFailure bool         // True when phase == localScanSucceeded && failed > 0. Never infer deletions.
+	serverErr      catalogError // Server error message when LocalScanStatus reports LocalScanFailed; nil otherwise.
+	pollErr        error        // Start/poll transport, protocol, or session error.
 	retryable      bool
 	seq            int
 	pollCancel     context.CancelFunc
@@ -697,7 +698,7 @@ func (a *app) applyLocalScanStatus(st *localComicsState, scan *localScanState, s
 		// deleted books or chapters.
 		scan.done = status.Books + status.Failed
 		scan.partialFailure = status.Failed > 0
-		scan.serverErr = ""
+		scan.serverErr = nil
 		scan.pollErr = nil
 		scan.retryable = true
 		a.reloadLocalRoots()
@@ -708,7 +709,7 @@ func (a *app) applyLocalScanStatus(st *localComicsState, scan *localScanState, s
 		scan.job = nil
 		scan.phase = localScanFailed
 		scan.done = status.Done
-		scan.serverErr = status.Error
+		scan.serverErr = serverScanError(status.Error)
 		scan.pollErr = nil
 		scan.partialFailure = false
 		scan.retryable = true
@@ -781,4 +782,14 @@ func sameEmbeddedLocalRoot(a, b string) bool {
 	ia, errA := os.Stat(ca)
 	ib, errB := os.Stat(cb)
 	return errA == nil && errB == nil && os.SameFile(ia, ib)
+}
+
+// serverScanError keeps the server's failure text as reported. The server does
+// not localize it, so the same text is shown in every UI language; storing it as
+// a catalogError keeps it on the same display path as the app's own messages.
+func serverScanError(msg string) catalogError {
+	if msg == "" {
+		return nil
+	}
+	return func(locales.Messages) string { return msg }
 }
