@@ -149,8 +149,9 @@ func (s shelf) matcher(defaultID int) func(*manga) bool {
 	if category == laterCategory || category == favoriteCategory {
 		category = allCategories
 	}
+	filter := s.filter.compile()
 	return func(m *manga) bool {
-		return m.inCategory(category, defaultID) && (q == "" || strings.Contains(m.search, q)) && s.filter.pass(m)
+		return m.inCategory(category, defaultID) && (q == "" || strings.Contains(m.search, q)) && filter.pass(m)
 	}
 }
 

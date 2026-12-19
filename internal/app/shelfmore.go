@@ -61,7 +61,61 @@ func (f shelfFilter) active() int {
 	return n
 }
 
-func (f shelfFilter) pass(m *manga) bool {
+// compiledShelfFilter pre-parses tag and source predicates once per evaluation while keeping shelfFilter a plain comparable value struct.
+type compiledShelfFilter struct {
+	filter      shelfFilter
+	hasTags     bool
+	includeTags map[string]struct{}
+	excludeTags map[string]struct{}
+	hasSources  bool
+	sources     map[string]struct{}
+}
+
+func (f shelfFilter) compile() compiledShelfFilter {
+	c := compiledShelfFilter{filter: f}
+	if f.tags != "" {
+		var includeTags, excludeTags map[string]struct{}
+		for line := range strings.SplitSeq(f.tags, "\n") {
+			pick, name, ok := strings.Cut(line, " ")
+			if !ok {
+				continue
+			}
+			switch pick {
+			case "1":
+				if includeTags == nil {
+					includeTags = map[string]struct{}{}
+				}
+				includeTags[strings.ToLower(name)] = struct{}{}
+			case "2":
+				if excludeTags == nil {
+					excludeTags = map[string]struct{}{}
+				}
+				excludeTags[strings.ToLower(name)] = struct{}{}
+			}
+		}
+		if len(includeTags) > 0 || len(excludeTags) > 0 {
+			c.hasTags = true
+			c.includeTags = includeTags
+			c.excludeTags = excludeTags
+		}
+	}
+	if f.sources != "" {
+		c.hasSources = true
+		c.sources = parseSourceSet(f.sources)
+	}
+	return c
+}
+
+func parseSourceSet(raw string) map[string]struct{} {
+	out := map[string]struct{}{}
+	for id := range strings.SplitSeq(raw, ",") {
+		out[id] = struct{}{}
+	}
+	return out
+}
+
+func (c compiledShelfFilter) pass(m *manga) bool {
+	f := c.filter
 	switch f.read {
 	case 1:
 		if m.read > 0 {
@@ -80,10 +134,32 @@ func (f shelfFilter) pass(m *manga) bool {
 		!f.done.admits(m.status == backend.StatusCompleted || m.status == backend.StatusPublishingFinished) {
 		return false
 	}
-	if f.tags != "" && !marks.MatchTags(m.filterTags, f.tagPicks()) {
-		return false
+	if c.hasTags {
+		hit := len(c.includeTags) == 0
+		for _, name := range m.filterTags {
+			k := strings.ToLower(name)
+			if _, bad := c.excludeTags[k]; bad {
+				return false
+			}
+			if !hit {
+				if _, ok := c.includeTags[k]; ok {
+					hit = true
+				}
+			}
+		}
+		if !hit {
+			return false
+		}
 	}
-	return f.sources == "" || slices.Contains(strings.Split(f.sources, ","), m.source)
+	if c.hasSources {
+		_, ok := c.sources[m.source]
+		return ok
+	}
+	return true
+}
+
+func (f shelfFilter) pass(m *manga) bool {
+	return f.compile().pass(m)
 }
 
 func (f shelfFilter) passNSFW(a *app, m *manga) bool {
@@ -144,27 +220,138 @@ func (f shelfFilter) hasSource(id string) bool {
 	return f.sources != "" && slices.Contains(strings.Split(f.sources, ","), id)
 }
 
-func (a *app) shelfTags() []marks.TagCount {
-	var out []marks.TagCount
-	at := map[string]int{}
-	for _, m := range a.shelfPool() {
+type shelfFilterMetaKey struct {
+	libraryRev   int
+	marksRev     int
+	category     int
+	picking      bool
+	noWorkEditor bool
+	nsfwReady    bool
+}
+
+type shelfFilterMeta struct {
+	key          shelfFilterMetaKey
+	pool         []*manga
+	hasShelved   bool
+	hasNSFW      bool
+	tags         []marks.TagCount
+	tagNames     map[string]bool
+	sources      [][2]string
+	sourceCounts map[string]int
+	sourceNames  map[string]string
+}
+
+type shelfFilterValueKey struct {
+	pool   shelfFilterMetaKey
+	raw    string
+	locale locales.Messages
+}
+
+type shelfFilterValueCache struct {
+	valid bool
+	key   shelfFilterValueKey
+	text  string
+	on    bool
+}
+
+type shelfFilterCache struct {
+	valid             bool
+	meta              shelfFilterMeta
+	tagsValue         shelfFilterValueCache
+	sourcesValue      shelfFilterValueCache
+	rebuilds          int
+	sourceRowRebuilds int
+}
+
+func (a *app) shelfFilterMetaKey() shelfFilterMetaKey {
+	return shelfFilterMetaKey{
+		libraryRev:   a.libraryRev,
+		marksRev:     a.marks.rev,
+		category:     a.shelf.category,
+		picking:      a.picking,
+		noWorkEditor: a.workEditor == nil,
+		nsfwReady:    a.marksReady(marks.NSFW),
+	}
+}
+
+// shelfFilterMeta computes derived shelf pool metadata once per revision key.
+// Un-versioned fixtures (libraryRev == 0) bypass caching so direct mutations remain visible.
+func (a *app) shelfFilterMeta() *shelfFilterMeta {
+	key := a.shelfFilterMetaKey()
+	if key.libraryRev != 0 && a.filterMeta.valid && a.filterMeta.meta.key == key {
+		return &a.filterMeta.meta
+	}
+	a.filterMeta.rebuilds++
+	pool := a.shelfPool()
+	var (
+		hasShelved   bool
+		hasNSFW      bool
+		tags         []marks.TagCount
+		tagAt        = map[string]int{}
+		sources      [][2]string
+		sourceCounts = map[string]int{}
+		sourceNames  = map[string]string{}
+	)
+	for _, m := range pool {
+		if m.shelved {
+			hasShelved = true
+		}
+		if key.nsfwReady && !hasNSFW && a.isNSFW(m) {
+			hasNSFW = true
+		}
 		for _, name := range m.filterTags {
 			k := strings.ToLower(name)
-			if i, ok := at[k]; ok {
-				out[i].Count++
+			if i, ok := tagAt[k]; ok {
+				tags[i].Count++
 				continue
 			}
-			at[k] = len(out)
-			out = append(out, marks.TagCount{Name: name, Count: 1})
+			tagAt[k] = len(tags)
+			tags = append(tags, marks.TagCount{Name: name, Count: 1})
+		}
+		sourceCounts[m.source]++
+		if m.source != "" {
+			if sourceCounts[m.source] == 1 {
+				sources = append(sources, [2]string{m.source, m.sourceName})
+			}
+			if m.sourceName != "" && sourceNames[m.source] == "" {
+				sourceNames[m.source] = m.sourceName
+			}
 		}
 	}
-	slices.SortFunc(out, func(x, y marks.TagCount) int {
+	slices.SortFunc(tags, func(x, y marks.TagCount) int {
 		if x.Count != y.Count {
 			return y.Count - x.Count
 		}
 		return naturalCompare(x.Name, y.Name)
 	})
-	return out
+	tagNames := make(map[string]bool, len(tags))
+	for _, tg := range tags {
+		tagNames[tg.Name] = true
+	}
+	slices.SortFunc(sources, func(x, y [2]string) int { return naturalCompare(x[1], y[1]) })
+	meta := shelfFilterMeta{
+		key:          key,
+		pool:         pool,
+		hasShelved:   hasShelved,
+		hasNSFW:      hasNSFW,
+		tags:         tags,
+		tagNames:     tagNames,
+		sources:      sources,
+		sourceCounts: sourceCounts,
+		sourceNames:  sourceNames,
+	}
+	if key.libraryRev == 0 {
+		return &meta
+	}
+	a.filterMeta.valid = true
+	a.filterMeta.meta = meta
+	a.filterMeta.tagsValue = shelfFilterValueCache{}
+	a.filterMeta.sourcesValue = shelfFilterValueCache{}
+	return &a.filterMeta.meta
+}
+
+func (a *app) shelfTags() []marks.TagCount {
+	return slices.Clone(a.shelfFilterMeta().tags)
 }
 
 func (a *app) sourceLabel(id string) string {
@@ -189,16 +376,7 @@ func (a *app) sourceLabel(id string) string {
 }
 
 func (a *app) shelfSources() [][2]string {
-	seen := map[string]bool{}
-	var out [][2]string
-	for _, m := range a.shelfPool() {
-		if m.source != "" && !seen[m.source] {
-			seen[m.source] = true
-			out = append(out, [2]string{m.source, m.sourceName})
-		}
-	}
-	slices.SortFunc(out, func(x, y [2]string) int { return naturalCompare(x[1], y[1]) })
-	return out
+	return slices.Clone(a.shelfFilterMeta().sources)
 }
 
 // The panel edits filterDraft. Only Apply commits it; closing discards it.
@@ -339,33 +517,60 @@ func (a *app) filterPanel() {
 				triChip(m.LibraryFilterDownloaded(), &d.dl)
 				// Shelved titles remain visible by default, matching the web app. This filter can exclude them or show them alone.
 				ui.Show(live(func() bool {
-					return d.shelved != triAny || slices.ContainsFunc(a.shelfPool(), func(mg *manga) bool { return mg.shelved })
+					return d.shelved != triAny || a.shelfFilterMeta().hasShelved
 				}), func() { triChip(m.LibraryFilterShelved(), &d.shelved) })
 				ui.Show(live(func() bool {
-					return d.nsfw != triAny || a.marksReady(marks.NSFW) && slices.ContainsFunc(a.shelfPool(), a.isNSFW)
+					return d.nsfw != triAny || a.shelfFilterMeta().hasNSFW
 				}), func() { triChip(m.LibraryFilterNSFW(), &d.nsfw) })
 			})
 		})
-		ui.Show(live(func() bool { return d.tags != "" || len(a.shelfTags()) > 0 }), func() {
+		ui.Show(live(func() bool { return d.tags != "" || len(a.shelfFilterMeta().tags) > 0 }), func() {
 			nav.navRow("tags", m.LibraryTags(), func() (string, bool) { return a.filterTagsValue(m, d) }, func() filterLevel {
 				return a.filterTagsLevel(m, d)
 			})
 		})
-		ui.Show(live(func() bool { return len(a.filterSourceList(d)) > 1 || d.sources != "" }), func() {
+		ui.Show(live(func() bool { return d.sources != "" || len(a.shelfFilterMeta().sources) > 1 }), func() {
 			nav.navRow("sources", m.LibrarySource(), func() (string, bool) { return a.filterSourcesValue(m, d) }, func() filterLevel {
 				return a.filterSourcesLevel(m, d)
 			})
 		})
 	})
 
+	type countKey struct {
+		pool       shelfFilterMetaKey
+		filter     shelfFilter
+		query      string
+		defaultCat int
+		nsfwKnown  bool
+	}
+	var (
+		countValid bool
+		lastKey    countKey
+		lastCount  int
+	)
 	countMatch := live(func() int {
+		meta := a.shelfFilterMeta()
+		def := a.defaultCategory()
+		ck := countKey{
+			pool:       meta.key,
+			filter:     *d,
+			query:      a.shelf.query,
+			defaultCat: def,
+			nsfwKnown:  a.nsfwKnown(),
+		}
+		if meta.key.libraryRev != 0 && countValid && lastKey == ck {
+			return lastCount
+		}
 		draft := a.shelf
 		draft.filter = *d
-		match, n := draft.matcher(a.defaultCategory()), 0
-		for _, mg := range a.shelfPool() {
+		match, n := draft.matcher(def), 0
+		for _, mg := range meta.pool {
 			if match(mg) && d.passNSFW(a, mg) {
 				n++
 			}
+		}
+		if meta.key.libraryRev != 0 {
+			countValid, lastKey, lastCount = true, ck, n
 		}
 		return n
 	})
@@ -402,15 +607,15 @@ const tagFold = 9
 
 // filterTagList includes shelf tags and missing tags that are still selected. The latter go last and can be cleared by clicking them.
 func (a *app) filterTagList(d *shelfFilter) []marks.TagCount {
-	tags := slices.Clone(a.shelfTags())
-	picks := d.tagPicks()
-	seen := make(map[string]bool, len(tags))
-	for _, tg := range tags {
-		seen[tg.Name] = true
+	meta := a.shelfFilterMeta()
+	tags := slices.Clone(meta.tags)
+	if d.tags == "" {
+		return tags
 	}
+	picks := d.tagPicks()
 	var extra []marks.TagCount
 	for name := range picks {
-		if !seen[name] {
+		if !meta.tagNames[name] {
 			extra = append(extra, marks.TagCount{Name: name})
 		}
 	}
@@ -423,9 +628,14 @@ func (a *app) filterTagsValue(m locales.Messages, d *shelfFilter) (string, bool)
 	if d.tags == "" {
 		return m.BrowseFilterAny(), false
 	}
+	meta := a.shelfFilterMeta()
+	vk := shelfFilterValueKey{pool: meta.key, raw: d.tags, locale: m}
+	if meta.key.libraryRev != 0 && a.filterMeta.tagsValue.valid && a.filterMeta.tagsValue.key == vk {
+		return a.filterMeta.tagsValue.text, a.filterMeta.tagsValue.on
+	}
 	picks := d.tagPicks()
 	var out []string
-	for _, tg := range a.filterTagList(d) {
+	for _, tg := range meta.tags {
 		switch picks[tg.Name] {
 		case 1:
 			out = append(out, a.shelfTagLabel(m, tg.Name))
@@ -433,24 +643,62 @@ func (a *app) filterTagsValue(m locales.Messages, d *shelfFilter) (string, bool)
 			out = append(out, "−"+a.shelfTagLabel(m, tg.Name))
 		}
 	}
-	return strings.Join(out, m.FilterValueSeparator()), true
+	var extra []string
+	for name, pick := range picks {
+		if !meta.tagNames[name] && (pick == 1 || pick == 2) {
+			extra = append(extra, name)
+		}
+	}
+	slices.SortFunc(extra, naturalCompare)
+	for _, name := range extra {
+		switch picks[name] {
+		case 1:
+			out = append(out, a.shelfTagLabel(m, name))
+		case 2:
+			out = append(out, "−"+a.shelfTagLabel(m, name))
+		}
+	}
+	text := strings.Join(out, m.FilterValueSeparator())
+	if meta.key.libraryRev != 0 {
+		a.filterMeta.tagsValue = shelfFilterValueCache{valid: true, key: vk, text: text, on: true}
+	}
+	return text, true
 }
 
 // filterTagsLevel sorts selected tags first when it opens. Do not reorder while the user clicks.
 func (a *app) filterTagsLevel(m locales.Messages, d *shelfFilter) filterLevel {
 	first := d.tagPicks()
 	query := ""
+	var (
+		picksRaw string
+		picksMap map[string]int
+	)
+	readPicks := func() map[string]int {
+		if picksMap == nil || picksRaw != d.tags {
+			picksRaw = d.tags
+			if d.tags == "" {
+				picksMap = map[string]int{}
+			} else {
+				picksMap = d.tagPicks()
+			}
+		}
+		return picksMap
+	}
 	return filterLevel{
 		title: m.LibraryTags(),
 		dirty: func() bool { return d.tags != "" },
 		clear: func() { d.tags = "" },
 		body: func() {
-			ui.Show(live(func() bool { return len(a.shelfTags()) > tagFold }), func() { filterSearch(&query, m.LibraryTagFind()) })
+			ui.Show(live(func() bool { return len(a.shelfFilterMeta().tags) > tagFold }), func() { filterSearch(&query, m.LibraryTagFind()) })
 			type key struct {
-				q string
-				n int
+				q    string
+				n    int
+				meta shelfFilterMetaKey
 			}
-			ui.DynamicOn(live(func() key { return key{strings.ToLower(strings.TrimSpace(query)), len(a.shelfTags())} }), func(k key) {
+			ui.DynamicOn(live(func() key {
+				meta := a.shelfFilterMeta()
+				return key{strings.ToLower(strings.TrimSpace(query)), len(meta.tags), meta.key}
+			}), func(k key) {
 				tags := a.filterTagList(d)
 				slices.SortStableFunc(tags, func(x, y marks.TagCount) int { return b2i(first[y.Name] != 0) - b2i(first[x.Name] != 0) })
 				shown := 0
@@ -461,7 +709,7 @@ func (a *app) filterTagsLevel(m locales.Messages, d *shelfFilter) filterLevel {
 					}
 					shown++
 					tg := tg
-					pick := live(func() int { return d.tagPicks()[tg.Name] })
+					pick := live(func() int { return readPicks()[tg.Name] })
 					count := ""
 					if tg.Count > 0 {
 						count = strconv.Itoa(tg.Count)
@@ -489,17 +737,14 @@ func (a *app) filterTagsLevel(m locales.Messages, d *shelfFilter) filterLevel {
 
 // filterSourceList includes shelf sources and selections no longer represented in the shelf, so the user can still clear them.
 func (a *app) filterSourceList(d *shelfFilter) [][2]string {
-	srcs := a.shelfSources()
+	meta := a.shelfFilterMeta()
+	srcs := slices.Clone(meta.sources)
 	if d.sources == "" {
 		return srcs
 	}
-	seen := make(map[string]bool, len(srcs))
-	for _, s := range srcs {
-		seen[s[0]] = true
-	}
 	var extra [][2]string
-	for _, id := range strings.Split(d.sources, ",") {
-		if id != "" && !seen[id] {
+	for id := range strings.SplitSeq(d.sources, ",") {
+		if id != "" && meta.sourceCounts[id] == 0 {
 			extra = append(extra, [2]string{id, a.sourceLabel(id)})
 		}
 	}
@@ -511,34 +756,85 @@ func (a *app) filterSourcesValue(m locales.Messages, d *shelfFilter) (string, bo
 	if d.sources == "" {
 		return m.CommonAll(), false
 	}
-	ids := strings.Split(d.sources, ",")
-	if len(ids) == 1 {
-		return a.sourceLabel(ids[0]), true
+	meta := a.shelfFilterMeta()
+	vk := shelfFilterValueKey{pool: meta.key, raw: d.sources, locale: m}
+	if meta.key.libraryRev != 0 && a.filterMeta.sourcesValue.valid && a.filterMeta.sourcesValue.key == vk {
+		return a.filterMeta.sourcesValue.text, a.filterMeta.sourcesValue.on
 	}
-	return m.LibraryFilterSourceCount(len(ids)), true
+	var text string
+	if n := strings.Count(d.sources, ",") + 1; n == 1 {
+		if name := meta.sourceNames[d.sources]; name != "" {
+			text = name
+		} else {
+			text = a.sourceLabel(d.sources)
+		}
+	} else {
+		text = m.LibraryFilterSourceCount(n)
+	}
+	if meta.key.libraryRev != 0 {
+		a.filterMeta.sourcesValue = shelfFilterValueCache{valid: true, key: vk, text: text, on: true}
+	}
+	return text, true
+}
+
+func missingSources(sources string, present map[string]int) string {
+	if sources == "" {
+		return ""
+	}
+	var missing []string
+	for id := range strings.SplitSeq(sources, ",") {
+		if id != "" && present[id] == 0 {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) == 0 {
+		return ""
+	}
+	return strings.Join(missing, ",")
 }
 
 // filterSourcesLevel starts with All Sources, then offers multi-select source rows with library counts on the right.
 func (a *app) filterSourcesLevel(m locales.Messages, d *shelfFilter) filterLevel {
+	var (
+		srcRaw string
+		srcSet map[string]struct{}
+	)
+	hasSrc := func(id string) bool {
+		if d.sources == "" {
+			return false
+		}
+		if srcSet == nil || srcRaw != d.sources {
+			srcRaw = d.sources
+			srcSet = parseSourceSet(d.sources)
+		}
+		_, ok := srcSet[id]
+		return ok
+	}
 	return filterLevel{
 		title: m.LibrarySource(),
 		dirty: func() bool { return d.sources != "" },
 		clear: func() { d.sources = "" },
 		body: func() {
 			filterRadioRow("all", m.LibraryFilterAllSources(), live(func() bool { return d.sources == "" }), func() { d.sources = "" })
-			ui.Dynamic(func() {
-				epoch.Get()
-				counts := map[string]int{}
-				for _, mg := range a.shelfPool() {
-					counts[mg.source]++
-				}
+			type key struct {
+				meta    shelfFilterMetaKey
+				n       int
+				missing string
+			}
+			ui.DynamicOn(live(func() key {
+				meta := a.shelfFilterMeta()
+				return key{meta.key, len(meta.sources), missingSources(d.sources, meta.sourceCounts)}
+			}), func(key) {
+				a.filterMeta.sourceRowRebuilds++
+				meta := a.shelfFilterMeta()
+				counts := meta.sourceCounts
 				for _, sr := range a.filterSourceList(d) {
 					sr := sr
 					count := ""
 					if n := counts[sr[0]]; n > 0 {
 						count = strconv.Itoa(n)
 					}
-					on := live(func() bool { return d.hasSource(sr[0]) })
+					on := live(func() bool { return hasSrc(sr[0]) })
 					filterTriRow("src"+sr[0], sr[1], count, func() chipState { return chipIs(on())() },
 						func() string { return sr[1] }, func() { d.toggleSource(sr[0]) })
 				}

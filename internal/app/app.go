@@ -126,6 +126,7 @@ type app struct {
 	offlineDeleteConfirm []int
 	offlineDeleteUntil   time.Time
 	cache                shelfCache
+	filterMeta           shelfFilterCache
 	visible              []*manga
 	shelfList            legacyListState
 	shelfCols            int
@@ -345,6 +346,7 @@ func (a *app) resetSession() {
 	}
 	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
+	a.filterMeta = shelfFilterCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
 	a.resetUpdateForecasts()

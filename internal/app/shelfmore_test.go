@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -280,5 +281,464 @@ func TestShelfFilterDrillInterrupted(t *testing.T) {
 	back, _ := h.tt.Find(zh.LibraryFilterLibrary())
 	if back.H != root.H || !hasLabel(h, open) {
 		t.Fatalf("Panel height after returning to the first level is %v, previously %v", back, root)
+	}
+}
+
+type shelfBenchTier struct {
+	name            string
+	works           int
+	tags            int
+	sources         int
+	includeTags     int
+	excludeTags     int
+	selectedSources int
+}
+
+var shelfBenchTiers = []shelfBenchTier{
+	{name: "Empty", works: 0, tags: 0, sources: 0},
+	{name: "Typical", works: 150, tags: 25, sources: 8, includeTags: 2, excludeTags: 1, selectedSources: 2},
+	{name: "Stress", works: 1000, tags: 100, sources: 20, includeTags: 3, excludeTags: 2, selectedSources: 4},
+}
+
+func makeShelfBenchApp(tier shelfBenchTier) *app {
+	mangas := make([]*manga, tier.works)
+	for i := 0; i < tier.works; i++ {
+		var genre []string
+		if tier.tags > 0 {
+			genre = make([]string, 0, 5)
+			for k := 0; k < 5; k++ {
+				genre = append(genre, fmt.Sprintf("标签%03d", (i*7+k*13)%tier.tags+1))
+			}
+		}
+		var srcID, srcName string
+		if tier.sources > 0 {
+			s := i%tier.sources + 1
+			srcID = fmt.Sprintf("src-%02d", s)
+			srcName = fmt.Sprintf("虚构图源 %02d", s)
+		}
+		status := backend.StatusOngoing
+		if i%4 == 0 {
+			status = backend.StatusCompleted
+		}
+		mangas[i] = &manga{
+			id:         i + 1,
+			title:      fmt.Sprintf("虚构作品 %04d", i+1),
+			search:     fmt.Sprintf("虚构作品 %04d", i+1),
+			genre:      genre,
+			source:     srcID,
+			sourceName: srcName,
+			status:     status,
+			total:      20,
+			read:       int64((i % 3) * 10),
+			unread:     (i % 5),
+			downloaded: i % 3,
+			shelved:    i%20 == 0,
+			updated:    int64(10000 - i),
+		}
+	}
+	var f shelfFilter
+	for i := 0; i < tier.includeTags && i < tier.tags; i++ {
+		f.cycleTag(fmt.Sprintf("标签%03d", i+1))
+	}
+	for i := 0; i < tier.excludeTags && tier.includeTags+i < tier.tags; i++ {
+		name := fmt.Sprintf("标签%03d", tier.includeTags+i+1)
+		f.cycleTag(name)
+		f.cycleTag(name)
+	}
+	for i := 0; i < tier.selectedSources && i < tier.sources; i++ {
+		f.toggleSource(fmt.Sprintf("src-%02d", i+1))
+	}
+	a := &app{
+		cfg:         &config{},
+		shelf:       shelf{category: allCategories, sort: "updated", desc: true, filter: f},
+		filterDraft: f,
+		mangas:      mangas,
+		libraryRev:  1,
+	}
+	a.indexTags()
+	return a
+}
+
+func BenchmarkShelfFilterPanelEpochTick(b *testing.B) {
+	for _, tier := range shelfBenchTiers {
+		b.Run(tier.name, func(b *testing.B) {
+			a := makeShelfBenchApp(tier)
+			tt := newTester(a.filterPanel)
+			defer tt.Close()
+			tt.Frame()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				touch()
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func BenchmarkShelfFilterTagsLevelEpochTick(b *testing.B) {
+	for _, tier := range shelfBenchTiers {
+		b.Run(tier.name, func(b *testing.B) {
+			a := makeShelfBenchApp(tier)
+			tt := newTester(a.filterPanel)
+			defer tt.Close()
+			tt.Frame()
+			if tier.tags > 0 {
+				val, _ := a.filterTagsValue(zh, &a.filterDraft)
+				if err := tt.Click(zh.FilterOpenRow(zh.LibraryTags(), val)); err != nil {
+					b.Fatal(err)
+				}
+				tt.Advance(time.Second)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				touch()
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func BenchmarkShelfFilterSourcesLevelEpochTick(b *testing.B) {
+	for _, tier := range shelfBenchTiers {
+		b.Run(tier.name, func(b *testing.B) {
+			a := makeShelfBenchApp(tier)
+			tt := newTester(a.filterPanel)
+			defer tt.Close()
+			tt.Frame()
+			if tier.sources > 1 {
+				val, _ := a.filterSourcesValue(zh, &a.filterDraft)
+				if err := tt.Click(zh.FilterOpenRow(zh.LibrarySource(), val)); err != nil {
+					b.Fatal(err)
+				}
+				tt.Advance(time.Second)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				touch()
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func BenchmarkShelfFilterApply(b *testing.B) {
+	for _, tier := range shelfBenchTiers {
+		b.Run(tier.name, func(b *testing.B) {
+			a := makeShelfBenchApp(tier)
+			b.ReportAllocs()
+			b.ResetTimer()
+			var got []*manga
+			for i := 0; i < b.N; i++ {
+				got = a.shelf.apply(a.mangas, 0)
+			}
+			_ = got
+		})
+	}
+}
+
+func TestShelfFilterMetaCacheSkipsRebuildOnEpochTicks(t *testing.T) {
+	a := makeShelfBenchApp(shelfBenchTiers[1]) // Typical tier with libraryRev == 1
+	tt := newTester(a.filterPanel)
+	defer tt.Close()
+	tt.Frame()
+
+	initialRebuilds := a.filterMeta.rebuilds
+	if initialRebuilds != 1 {
+		t.Fatalf("Initial filter panel render rebuilt metadata %d times, want 1", initialRebuilds)
+	}
+	for i := 0; i < 10; i++ {
+		touch()
+		tt.Frame()
+	}
+	if a.filterMeta.rebuilds != initialRebuilds {
+		t.Fatalf("10 unrelated epoch ticks caused %d extra shelfFilterMeta rebuilds, want 0", a.filterMeta.rebuilds-initialRebuilds)
+	}
+
+	// Defensive clones from shelfTags and shelfSources must not mutate cached slices.
+	tags := a.shelfTags()
+	origTag := tags[0].Name
+	tags[0].Name = "MUTATED"
+	if got := a.shelfTags()[0].Name; got != origTag {
+		t.Fatalf("Mutating shelfTags() return value corrupted cache: got %q, want %q", got, origTag)
+	}
+	srcs := a.shelfSources()
+	origSrc := srcs[0][1]
+	srcs[0][1] = "MUTATED"
+	if got := a.shelfSources()[0][1]; got != origSrc {
+		t.Fatalf("Mutating shelfSources() return value corrupted cache: got %q, want %q", got, origSrc)
+	}
+
+	// Each cache key component must invalidate the cache.
+	checkInvalidates := func(name string, mutate func()) {
+		before := a.filterMeta.rebuilds
+		mutate()
+		_ = a.shelfFilterMeta()
+		if a.filterMeta.rebuilds != before+1 {
+			t.Errorf("%s: expected cache invalidation (rebuilds %d -> %d), got %d", name, before, before+1, a.filterMeta.rebuilds)
+		}
+	}
+	checkInvalidates("libraryRev", func() { a.libraryRev++ })
+	checkInvalidates("marks.rev", func() { a.marks.rev++ })
+	checkInvalidates("shelf.category", func() { a.shelf.category = 42 })
+	checkInvalidates("picking", func() { a.picking = true })
+	checkInvalidates("workEditor", func() { a.workEditor = nopWorkEditor{} })
+
+	// Un-versioned fixture (libraryRev == 0) must bypass caching.
+	u := &app{
+		cfg:    &config{},
+		shelf:  shelf{category: allCategories},
+		mangas: []*manga{{id: 1, title: "A", genre: []string{"标签A"}, source: "s1", sourceName: "图源1"}},
+	}
+	u.indexTags()
+	if got := u.shelfTags(); len(got) != 1 || got[0].Name != "标签A" {
+		t.Fatalf("Un-versioned fixture initial tags: %v", got)
+	}
+	u.mangas = append(u.mangas, &manga{id: 2, title: "B", genre: []string{"标签B"}, source: "s2", sourceName: "图源2"})
+	u.indexTags()
+	if got := u.shelfTags(); len(got) != 2 {
+		t.Fatalf("Un-versioned fixture (libraryRev == 0) should bypass cache; got %d tags, want 2", len(got))
+	}
+}
+
+func TestCompiledShelfFilterParityAndAllocs(t *testing.T) {
+	items := []*manga{
+		{id: 1, title: "M1", filterTags: []string{"Action", "Comedy"}, source: "s1", status: backend.StatusOngoing, read: 0, unread: 5, downloaded: 0, shelved: false},
+		{id: 2, title: "M2", filterTags: []string{"action", "Horror"}, source: "s2", status: backend.StatusCompleted, read: 10, unread: 0, downloaded: 2, shelved: true},
+		{id: 3, title: "M3", filterTags: []string{"Sci-Fi", "Drama"}, source: "s1", status: backend.StatusPublishingFinished, read: 10, unread: 2, downloaded: 1, shelved: false},
+		{id: 4, title: "M4", filterTags: []string{"奇幻", "冒险"}, source: "s3", status: backend.StatusOnHiatus, read: 5, unread: 3, downloaded: 0, shelved: true},
+		{id: 5, title: "M5", filterTags: nil, source: "", status: backend.StatusOngoing, read: 0, unread: 1, downloaded: 0, shelved: false},
+	}
+
+	var fInc, fExc, fBoth, fSrc shelfFilter
+	fInc.cycleTag("action") // lowercase vs "Action"
+	fExc.cycleTag("HORROR")
+	fExc.cycleTag("HORROR")
+	fBoth.cycleTag("ACTION")
+	fBoth.cycleTag("horror")
+	fBoth.cycleTag("horror")
+	fBoth.toggleSource("s1")
+	fBoth.toggleSource("s2")
+	fSrc.toggleSource("s1")
+	fSrc.toggleSource("s3")
+
+	filters := []shelfFilter{
+		{},
+		{read: 1},
+		{read: 2},
+		{read: 3},
+		{done: triOnly},
+		{done: triExclude},
+		{dl: triOnly},
+		{dl: triExclude},
+		{shelved: triOnly},
+		{shelved: triExclude},
+		fInc,
+		fExc,
+		fBoth,
+		fSrc,
+	}
+
+	for _, f := range filters {
+		compiled := f.compile()
+		picks := f.tagPicks()
+		for _, m := range items {
+			got := compiled.pass(m)
+			// Reference check using marks.MatchTags and source membership directly.
+			want := true
+			switch f.read {
+			case 1:
+				want = m.read == 0
+			case 2:
+				want = m.read > 0 && m.unread > 0
+			case 3:
+				want = m.read > 0 && m.unread == 0
+			}
+			want = want && f.dl.admits(m.downloaded > 0) && f.shelved.admits(m.shelved) &&
+				f.done.admits(m.status == backend.StatusCompleted || m.status == backend.StatusPublishingFinished)
+			if want && f.tags != "" {
+				want = marks.MatchTags(m.filterTags, picks)
+			}
+			if want && f.sources != "" {
+				want = f.hasSource(m.source)
+			}
+			if got != want {
+				t.Errorf("filter %+v on %s: compiled.pass=%v, want %v", f, m.title, got, want)
+			}
+		}
+	}
+
+	// Verify zero per-manga allocations when evaluating compiled matcher with active tags and sources.
+	benchApp := makeShelfBenchApp(shelfBenchTiers[1])
+	match := benchApp.shelf.matcher(0)
+	pool := benchApp.mangas
+	allocs := testing.AllocsPerRun(20, func() {
+		hits := 0
+		for _, m := range pool {
+			if match(m) {
+				hits++
+			}
+		}
+		if hits == 0 {
+			t.Fatal("expected at least one matching manga")
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("compiled matcher allocated %.1f times across %d mangas, want 0", allocs, len(pool))
+	}
+}
+
+func TestShelfFilterSourcesLevelNoRebuildOnToggle(t *testing.T) {
+	a := &app{
+		cfg:        &config{},
+		shelf:      shelf{category: allCategories},
+		libraryRev: 1,
+		mangas: []*manga{
+			{id: 1, title: "作品1", source: "s1", sourceName: "图源 1"},
+			{id: 2, title: "作品2", source: "s2", sourceName: "图源 2"},
+			{id: 3, title: "作品3", source: "s3", sourceName: "图源 3"},
+		},
+	}
+	a.filterDraft.toggleSource("s-orphan")
+	tt := newTester(a.filterPanel)
+	defer tt.Close()
+	tt.Frame()
+
+	val, _ := a.filterSourcesValue(zh, &a.filterDraft)
+	if err := tt.Click(zh.FilterOpenRow(zh.LibrarySource(), val)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+
+	if !tt.HasText("s-orphan") {
+		t.Fatalf("Orphaned selected source should be visible so the user can clear it; texts: %q", tt.Texts())
+	}
+	metaBefore := a.filterMeta.rebuilds
+	rowsBefore := a.filterMeta.sourceRowRebuilds
+	if rowsBefore != 1 {
+		t.Fatalf("Expected 1 initial source row build, got %d", rowsBefore)
+	}
+
+	// Toggling a present source updates selection without rebuilding rows or metadata.
+	if err := tt.Click("图源 1"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.filterDraft.hasSource("s1") {
+		t.Fatalf("Expected s1 to be selected after click; sources=%q", a.filterDraft.sources)
+	}
+	if err := tt.Click("图源 1"); err != nil {
+		t.Fatal(err)
+	}
+	if a.filterDraft.hasSource("s1") {
+		t.Fatalf("Expected s1 to be deselected after second click; sources=%q", a.filterDraft.sources)
+	}
+	for i := 0; i < 5; i++ {
+		touch()
+		tt.Frame()
+	}
+	if a.filterMeta.rebuilds != metaBefore {
+		t.Fatalf("Toggling present source and ticking epoch rebuilt metadata %d times, want 0", a.filterMeta.rebuilds-metaBefore)
+	}
+	if a.filterMeta.sourceRowRebuilds != rowsBefore {
+		t.Fatalf("Toggling present source rebuilt source rows %d times, want 0", a.filterMeta.sourceRowRebuilds-rowsBefore)
+	}
+
+	// Clearing the orphaned source removes its row cleanly.
+	if err := tt.Click("s-orphan"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.filterDraft.hasSource("s-orphan") || tt.HasText("s-orphan") {
+		t.Fatalf("Clearing orphaned source should remove it from selection and UI; sources=%q texts=%q", a.filterDraft.sources, tt.Texts())
+	}
+}
+
+func TestShelfFilterSemanticsAcrossShelves(t *testing.T) {
+	m1 := &manga{id: 1, title: "作品1", search: "作品1", genre: []string{"标签2", "标签10"}, source: "s2", sourceName: "图源 10", shelved: true}
+	m2 := &manga{id: 2, title: "作品2", search: "作品2", genre: []string{"标签2", "标签1"}, source: "s1", sourceName: "图源 2"}
+	m3 := &manga{id: 3, title: "作品3", search: "作品3", genre: []string{"标签1"}, source: "s1", sourceName: "图源 2"}
+	stray := &manga{id: 99, title: "稍后作品", search: "稍后作品", genre: []string{"稍后标签"}, source: "s9", sourceName: "图源 9"}
+
+	a := &app{
+		cfg:        &config{},
+		shelf:      shelf{category: allCategories},
+		mangas:     []*manga{m1, m2, m3},
+		strays:     map[int]*manga{99: stray},
+		libraryRev: 1,
+	}
+	a.marks.user = new(1)
+	a.marks.loads = map[string]*markLoad{
+		marks.Favorite: {ok: true},
+		marks.Later:    {ok: true},
+	}
+	a.marks.values = map[string]string{
+		marks.Key(marks.Favorite, 1): "1",
+		marks.Key(marks.Later, 99):   "1",
+	}
+	a.marks.rev = 1
+	a.laterList.items = []*manga{stray}
+	a.indexTags()
+	stray.filterTags = marks.FilterTags(stray.genre, marks.TagEdit{})
+
+	// Library shelf: check naturalCompare ordering on tags and sources, plus missing selected tag/source.
+	wantTags := []marks.TagCount{{Name: "标签1", Count: 2}, {Name: "标签2", Count: 2}, {Name: "标签10", Count: 1}}
+	if got := a.shelfTags(); !slices.Equal(got, wantTags) {
+		t.Fatalf("Library shelfTags = %+v, want %+v", got, wantTags)
+	}
+	wantSources := [][2]string{{"s1", "图源 2"}, {"s2", "图源 10"}}
+	if got := a.shelfSources(); !slices.Equal(got, wantSources) {
+		t.Fatalf("Library shelfSources = %+v, want %+v", got, wantSources)
+	}
+
+	var f shelfFilter
+	f.cycleTag("标签2")
+	f.cycleTag("已删标签")
+	f.toggleSource("s1")
+	f.toggleSource("s-missing")
+	tagList := a.filterTagList(&f)
+	if len(tagList) != 4 || tagList[3].Name != "已删标签" || tagList[3].Count != 0 {
+		t.Fatalf("filterTagList should append missing selected tag at end; got %+v", tagList)
+	}
+	if val, on := a.filterTagsValue(zh, &f); !on || val != "标签2"+zh.FilterValueSeparator()+"已删标签" {
+		t.Fatalf("filterTagsValue = (%q, %v)", val, on)
+	}
+	srcList := a.filterSourceList(&f)
+	if len(srcList) != 3 || srcList[2][0] != "s-missing" {
+		t.Fatalf("filterSourceList should append missing selected source at end; got %+v", srcList)
+	}
+
+	// Favorites shelf.
+	a.shelf.category = favoriteCategory
+	if got := a.shelfTags(); len(got) != 2 || got[0].Name != "标签2" || got[1].Name != "标签10" {
+		t.Fatalf("Favorites shelfTags = %+v", got)
+	}
+
+	// Read Later shelf (includes stray outside library).
+	a.shelf.category = laterCategory
+	if got := a.shelfTags(); len(got) != 1 || got[0].Name != "稍后标签" {
+		t.Fatalf("Read Later shelfTags = %+v", got)
+	}
+
+	// Grouped work shelf.
+	a.shelf.category = allCategories
+	a.acceptShelfWorks(backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{
+		Work:  backend.Work{ID: 7, PrimaryMangaID: 10, MangaIDs: []int{1, 2, 10}},
+		Manga: backend.Manga{ID: 10, Title: "合并作品", SourceID: "s10", SourceName: "首选图源", Genre: []string{"合并标签"}},
+	}}})
+	a.indexTags()
+	a.libraryRev++
+	if got := a.shelfSources(); len(got) != 2 || got[0][0] != "s1" || got[1][0] != "s10" {
+		t.Fatalf("Grouped work shelfSources = %+v", got)
+	}
+	// Verify Apply count matches shelf.apply count on grouped work shelf.
+	a.filterDraft = shelfFilter{}
+	a.filterDraft.cycleTag("合并标签")
+	tt := newTester(a.filterPanel)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText(zh.LibraryFilterApply(1)) {
+		t.Fatalf("Expected Apply(1) on grouped work shelf; texts: %q", tt.Texts())
 	}
 }
