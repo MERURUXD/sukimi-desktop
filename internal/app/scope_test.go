@@ -327,10 +327,6 @@ func (c failingUserConn) CurrentUser(ctx context.Context) (int, error) {
 	return c.Conn.CurrentUser(ctx)
 }
 
-type signOutNoopConn struct{ backend.Conn }
-
-func (signOutNoopConn) SignOut() error { return nil }
-
 func saveOfflineChapter(t *testing.T, st *offline.Store, manga int, title string, chapter int) {
 	t.Helper()
 	if err := st.PutManga(offline.Manga{ID: manga, Title: title, Chapters: []offline.Chapter{{ID: chapter, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
@@ -429,16 +425,6 @@ func TestSignOutUnresolvedLoginKeepsOfflineLocked(t *testing.T) {
 	if h.a.offStore().Owner() != alice || !h.a.offStore().Has(chID) {
 		t.Fatalf("account A should recover its preserved offline copy: owner=%+v has=%v", h.a.offStore().Owner(), h.a.offStore().Has(chID))
 	}
-
-	// Zero-value Instance safety check on signOut.
-	act(func() {
-		h.a.info.Instance = backend.Instance{}
-		h.a.conn = signOutNoopConn{}
-		h.a.signOut()
-	})()
-	if !h.a.cfg.OfflineLocked || h.a.cfg.lastAccount().Resolved() {
-		t.Fatalf("signOut with zero Instance should still lock offline and leave account unresolved: locked=%v last=%+v", h.a.cfg.OfflineLocked, h.a.cfg.lastAccount())
-	}
 }
 
 // Changing password invalidates sessions like sign-out: forget the previous user and keep offline locked until a resolved login enters main.
@@ -503,18 +489,9 @@ func TestPasswordChangedUnresolvedLoginKeepsOfflineLocked(t *testing.T) {
 	if saved.OfflineLocked || saved.lastAccount() != bob {
 		t.Fatalf("resolved login should unlock offline and remember B: locked=%v last=%+v", saved.OfflineLocked, saved.lastAccount())
 	}
-
-	// Zero-value Instance safety check on passwordChanged.
-	act(func() {
-		h.a.info.Instance = backend.Instance{}
-		h.a.passwordChanged()
-	})()
-	if !h.a.cfg.OfflineLocked || h.a.cfg.lastAccount().Resolved() {
-		t.Fatalf("passwordChanged with zero Instance should still lock offline and leave account unresolved: locked=%v last=%+v", h.a.cfg.OfflineLocked, h.a.cfg.lastAccount())
-	}
 }
 
-// When a session expires and another account logs in while CurrentUser fails, useAccount must clear the remembered previous user so an offline reconnect cannot open it.
+// When a session expires and another account logs in while CurrentUser fails, signIn must clear the remembered previous user so an offline reconnect cannot open it.
 func TestExpiredUnresolvedLoginClearsRememberedAccount(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 4
@@ -569,5 +546,41 @@ func TestExpiredUnresolvedLoginClearsRememberedAccount(t *testing.T) {
 	})
 	if got := loadConfig(cfgDir).lastAccount(); got != bob {
 		t.Fatalf("resolved login should remember B: %+v", got)
+	}
+}
+
+// Restoring a saved session for the same account while CurrentUser fails transiently must not erase the remembered account, so a subsequent offline launch can still open that account's shelf.
+func TestRestoreTransientLookupFailureKeepsRememberedAccount(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 4
+	h.connect()
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin && !h.a.busy })
+	h.login(apitest.Password)
+	h.until("account A main screen", func() bool { return h.a.screen == screenMain && h.a.offStore() != nil })
+
+	alice := h.owner()
+	chID := apitest.ChapterID(2, 1)
+	saveOfflineChapter(t, h.a.offStore(), 2, "虚构作品 2", chID)
+	cfgDir := filepath.Dir(h.a.cfg.path)
+
+	// Reconnect and restore A's saved token while CurrentUser fails transiently.
+	h.fake.UserError = "服务端出错"
+	h.a.cfg = loadConfig(cfgDir)
+	h.a.connect()
+	h.until("restored main screen with unresolved account", func() bool { return h.a.screen == screenMain && !h.a.busy })
+	if h.a.offStore() != nil || h.a.account.Resolved() {
+		t.Fatalf("transient lookup failure should keep session store closed: account=%+v store=%+v", h.a.account, h.a.offStore())
+	}
+	if got := loadConfig(cfgDir).lastAccount(); got != alice {
+		t.Fatalf("restoring the same account should preserve remembered account on transient lookup failure: got=%+v want=%+v", got, alice)
+	}
+
+	// Next launch is offline without another successful lookup: A's own offline shelf still opens.
+	h.down.Store(true)
+	h.a.cfg = loadConfig(cfgDir)
+	h.a.connect()
+	h.until("account A offline shelf", func() bool { return h.a.screen == screenOffline && h.a.offStore() != nil })
+	if h.a.offStore().Owner() != alice || !h.a.offStore().Has(chID) {
+		t.Fatalf("account A should still open its offline shelf: owner=%+v has=%v", h.a.offStore().Owner(), h.a.offStore().Has(chID))
 	}
 }

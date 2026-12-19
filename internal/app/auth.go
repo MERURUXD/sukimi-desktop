@@ -201,12 +201,8 @@ func (a *app) useAccount(acct backend.Account, st *offline.Store, root string, o
 	if st != nil {
 		a.offlineOpenErr = nil
 	}
-	switch {
-	case acct.Resolved() && a.cfg.lastAccount() != acct:
+	if acct.Resolved() && a.cfg.lastAccount() != acct {
 		a.cfg.Account = &acct
-		a.saveConfig()
-	case !acct.Resolved() && a.cfg.lastAccount().Resolved():
-		a.cfg.Account = &backend.Account{Instance: a.info.Instance}
 		a.saveConfig()
 	}
 }
@@ -340,6 +336,11 @@ func (a *app) signIn(do func(context.Context, backend.Conn) error, problem func(
 			switch {
 			case err == nil:
 				a.dropSnaps()
+				if !acct.Resolved() && a.cfg.lastAccount().Resolved() {
+					// A fresh sign-in may belong to a different user; forget the remembered user until identity lookup succeeds.
+					a.cfg.Account = &backend.Account{Instance: server}
+					a.saveConfig()
+				}
 				a.useAccount(acct, local, root, openErr)
 				a.enterMain(false)
 				if warn.err != nil {
