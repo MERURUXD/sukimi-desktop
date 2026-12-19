@@ -233,6 +233,7 @@ type reader struct {
 	returned      rewind.Spot
 	returning     *rewind.Spot // the original place being returned to, until its chapter loads
 	continuing    *rewind.Spot // the look-back place being continued, until its chapter loads
+	landing       *rewind.Spot // a read-only timeline landing, until its chapter replaces the pages; trackProgress applies it after the chapter change
 	scrolled      bool         // user input moved the strip since the position was last tracked
 	resume        resumeNote
 	resumeSeq     uint64
@@ -642,6 +643,9 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 					if r.continuing != nil && r.continuing.Chapter == s.id {
 						r.continuing = nil
 					}
+				}
+				if r.landing != nil && r.landing.Chapter == s.id {
+					r.landing = nil
 				}
 				a.crossFail(s, how, re, rerouting, err)
 				return

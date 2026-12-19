@@ -281,6 +281,13 @@ func (a *app) trackProgress(input bool) {
 		if changed {
 			r.landingOnly = false
 		}
+		// A jump replacing the chapter lands read-only on the requested page; anything else entered first cancels it.
+		if l := r.landing; l != nil {
+			r.landing = nil
+			if s.d.m.id == l.Manga && s.id == l.Chapter && p.num == l.Page {
+				r.landingOnly = true
+			}
+		}
 		r.tracked = spot{num: -1}
 	}
 	a.rewindMoved(input, changed)

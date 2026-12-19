@@ -823,6 +823,62 @@ func TestOpenTimelineVisitLandingOnlyProtectsProgress(t *testing.T) {
 	h.until("turned off landing page", func() bool { return h.a.reader.index == 10 && !h.a.reader.landingOnly })
 }
 
+// A jump from an open reader to a later, unread chapter gets no look-back, so the
+// read-only landing must survive the chapter replacement: landing on the last
+// page neither moves the saved page nor marks the chapter read.
+func TestOpenTimelineVisitLaterChapterKeepsLandingProtection(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 5, 12
+	ch3, ch5 := apitest.ChapterID(2, 3), apitest.ChapterID(2, 5)
+	h.fake.SetChapter(ch3, apitest.Chapter{Order: 3, Name: "第 3 话", LastPage: 2})
+	h.fake.SetChapter(ch5, apitest.Chapter{Order: 5, Name: "第 5 话", LastPage: 4})
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.until("library loaded", func() bool { return h.a.libraryLoaded && h.a.mangaByID(2) != nil })
+
+	done := false
+	act(func() {
+		h.a.openTimelineVisit(timeline.Target{MangaID: 2, SourceID: "1", ChapterID: ch3, Page: 2, HasPage: true}, "", func() { done = true })
+	})()
+	h.until("opened chapter 3 at page 3", func() bool {
+		return done && h.a.screen == screenReader && h.a.reader != nil && h.a.reader.here().id == ch3 && h.a.reader.index == 2
+	})
+	h.settle()
+
+	ch5Writes := func() int {
+		n := 0
+		for _, w := range h.fake.Writes() {
+			if w.Op == "SaveProgress" && slices.Contains(w.IDs, ch5) {
+				n++
+			}
+		}
+		return n
+	}
+	done2 := false
+	act(func() {
+		h.a.openTimelineVisit(timeline.Target{MangaID: 2, SourceID: "1", ChapterID: ch5, Page: 11, HasPage: true}, "", func() { done2 = true })
+	})()
+	h.until("jumped to the last page of chapter 5", func() bool {
+		r := h.a.reader
+		return done2 && r != nil && r.here().id == ch5 && r.index == 11 && len(r.fetching) == 0
+	})
+	h.settle()
+	if r := h.a.reader; !r.landingOnly || r.rewind != nil {
+		t.Fatalf("later-chapter jump lost its read-only landing: landingOnly=%v rewind=%+v", r.landingOnly, r.rewind)
+	}
+	if st := h.fake.ChapterState(ch5); st.Read || st.LastPage != 4 {
+		t.Fatalf("later-chapter jump changed the saved place: %+v", st)
+	}
+	if n := ch5Writes(); n != 0 {
+		t.Fatalf("later-chapter jump wrote progress %d times: %+v", n, h.fake.Writes())
+	}
+
+	// Turning a page is reading again, so progress follows from there.
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("turned off the landing page", func() bool { return h.a.reader.index == 10 && !h.a.reader.landingOnly })
+	h.until("progress written after the turn", func() bool { return ch5Writes() > 0 })
+}
+
 func TestOpenTimelineVisitMultiSourceOriginAndCrossMangaLeave(t *testing.T) {
 	// Multi-source sibling edition origin lookup.
 	dMain := &detail{

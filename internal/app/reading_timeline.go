@@ -527,6 +527,11 @@ func (a *app) openTimelineVisit(target timeline.Target, from string, done func()
 				r.rewindPending = true
 			}
 			if target.HasPage && target.Page >= 0 {
+				// Carry the read-only landing through the replacement: the chapter
+				// change clears landingOnly, and a later chapter gets no look-back
+				// to keep its saved place.
+				landing := sp
+				r.landing = &landing
 				a.goSpot(sp, &r.continuing)
 			} else {
 				a.pickChapter(to)
