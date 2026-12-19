@@ -116,6 +116,7 @@ func (a *app) applyChanges() {
 	if ch.Settings {
 		a.loadAccountSettings()
 	}
+	a.invalidateUpdateForecasts(ch)
 	if tr := a.trackingData(); ch.Trackers && (tr.loaded || tr.loading) {
 		a.loadTrackers()
 	}
