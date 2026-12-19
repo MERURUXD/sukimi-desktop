@@ -544,6 +544,51 @@ func TestReadTimeDetailUnifiedAndContinue(t *testing.T) {
 	}
 }
 
+func TestReadTimeGroupedCardPreferredOverRawPrimary(t *testing.T) {
+	a, posted := newReadTimeTestApp()
+	defer a.stop()
+
+	// The primary source is fully read in the library; the alternate source holds
+	// the unread chapters and the only reading samples.
+	a.mangas = []*manga{
+		{id: 10, unread: 0, total: 5},
+		{id: 20, unread: 3, total: 8},
+	}
+	card := &manga{id: 10, unread: 3, total: 8}
+	card.work = &shelfWork{Work: backend.Work{ID: 1, MangaIDs: []int{10, 20}}}
+	a.shelfWorks = map[int]*manga{10: card, 20: card}
+	a.conn = &fakeReadTimeConn{
+		samplesFn: func(_ context.Context, _ []int) ([]backend.ReadingSample, error) {
+			return sampleBatch(20, readspeed.Paged, 30*time.Second, 20), nil
+		},
+	}
+	a.ensureReadTime(10, 20)
+	waitPosted(t, posted)()
+
+	want := time.Duration(3*20) * 30 * time.Second
+	if d, ok := a.workEstimatedDuration(10); !ok || d != want {
+		t.Fatalf("workEstimatedDuration(grouped primary) = (%v, %v), want (%v, true)", d, ok, want)
+	}
+
+	// Continue Reading on the primary source picks pace from the alternate member.
+	hr := homeRead{
+		Reading: home.Reading{
+			Read:   home.Read{Manga: 10},
+			Target: home.Target{Chapter: home.Chapter{ID: 105, Pages: 20, LastPage: 10}},
+		},
+	}
+	cont, ok := a.continueReadingEstimate(hr)
+	if !ok || cont.Chapter.Duration != 5*time.Minute {
+		t.Fatalf("continueReadingEstimate = (%+v, %v), want chapter=5m", cont, ok)
+	}
+
+	// Without a work projection the raw library entry is still used.
+	a.shelfWorks = nil
+	if d, ok := a.workEstimatedDuration(20); !ok || d != want {
+		t.Fatalf("workEstimatedDuration(raw entry) = (%v, %v), want (%v, true)", d, ok, want)
+	}
+}
+
 func TestReadTimeDetailUnavailableAndNonPrimaryPartial(t *testing.T) {
 	a, posted := newReadTimeTestApp()
 	defer a.stop()

@@ -581,14 +581,17 @@ func (a *app) workEstimatedDuration(primaryMangaID int) (time.Duration, bool) {
 	return time.Duration(m.unread*snap.Typical) * snap.Pace.PerPage, true
 }
 
+// workMangaForEstimate prefers the grouped work card over the raw library entry:
+// only the card carries the work's member IDs and work-level unread counts, so a
+// raw primary entry would undercount and limit pace to one source.
 func (a *app) workMangaForEstimate(primaryMangaID int) *manga {
 	if primaryMangaID <= 0 {
 		return nil
 	}
-	if m := a.mangaByID(primaryMangaID); m != nil {
-		return m
+	if card := a.shelfWorks[primaryMangaID]; card != nil && card.work != nil {
+		return card
 	}
-	return a.shelfWorks[primaryMangaID]
+	return a.mangaByID(primaryMangaID)
 }
 
 func idSet(ids []int) map[int]struct{} {
