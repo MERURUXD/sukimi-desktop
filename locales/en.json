@@ -3219,6 +3219,46 @@
   },
   "updateRolledBack": "{version} did not start correctly, so the previous version was restored",
   "settingsUpdateErrorUnpublished": "No Dev build is available yet.",
+  "readerRemainUnderMinute": "Under 1 min",
+  "@readerRemainAbout": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRemainAbout": "About {time}",
+  "@readerRemainChapter": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRemainChapter": "{time} to finish this chapter",
+  "@readerRemainCatchUp": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRemainCatchUp": "{time} to catch up",
+  "@readerRemainBoth": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "catchUp": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRemainBoth": "{chapter} · {catchUp}",
+  "readerPaceWork": "Based on your pace with this title",
+  "readerPacePaged": "Based on your pace in paged mode",
+  "readerPaceStrip": "Based on your pace in continuous mode",
+  "readerPaceAll": "Based on your overall pace",
   "readerScope": "Settings scope",
   "readerScopeWork": "This title",
   "readerScopeWorkCount": "{count, plural, one {This title #} other {This title #}}",

@@ -4414,6 +4414,46 @@
   },
   "updateRolledBack": "{version} 未能正常启动，已恢复到之前的版本",
   "settingsUpdateErrorUnpublished": "Dev 版暂无可用版本",
+  "readerRemainUnderMinute": "不到 1 分钟",
+  "@readerRemainAbout": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRemainAbout": "约 {time}",
+  "@readerRemainChapter": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRemainChapter": "读完本话{time}",
+  "@readerRemainCatchUp": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRemainCatchUp": "追平还要{time}",
+  "@readerRemainBoth": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "catchUp": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRemainBoth": "{chapter} · {catchUp}",
+  "readerPaceWork": "按你读这部作品的速度估算",
+  "readerPacePaged": "按你分页阅读的速度估算",
+  "readerPaceStrip": "按你长条阅读的速度估算",
+  "readerPaceAll": "按你的整体阅读速度估算",
   "readerScope": "设置范围",
   "readerScopeWork": "此作品",
   "readerScopeWorkCount": "{count, plural, other {此作品 #}}",
