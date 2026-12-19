@@ -60,15 +60,17 @@ func pageProblem(msg string, retry func()) ui.Element {
 }
 
 // problemLine omits the Retry link when retry is nil.
-func problemLine(s string, retry func()) {
+func problemLine(s string, retry func()) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	var errEl ui.Element
 	ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Margin(8, 0, 0, 0)).Label(s).Children(func() {
-		ui.Text(s).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Shrink(1), style.MinWidth(0))
+		errEl = ui.Text(s).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Shrink(1), style.MinWidth(0))
 		if retry != nil {
 			linkButton(m.CommonRetry(), retry)
 		}
 	})
+	return errEl
 }
 
 // cardProblem shows only Retry on the button. Its label identifies the card being retried.

@@ -230,9 +230,19 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 		i, r := i, r
 		rk := key + "-" + r.MIMEType
 		src := settingsConversionFormatLabel(m, r.MIMEType)
+		var (
+			qDraft *textDraft
+			qInput *ui.TextInputElement
+		)
 		settingRow(src, "", func() {
-			ui.Row().Key(rk).Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-				ui.Text(m.SettingsConversionTo()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+			align := style.Center
+			if r.Target != "image/png" {
+				align = style.End
+			}
+			ui.Row().Key(rk).Style(style.Gap(8), style.Align(align), style.NoShrink(true)).Children(func() {
+				ui.Row().Style(style.Height(sizeSM.height()), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					ui.Text(m.SettingsConversionTo()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+				})
 				items := make([]menuChoice, 0, len(convTargets))
 				for _, o := range convTargets {
 					o := o
@@ -250,6 +260,7 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 						q = strconv.Itoa(int(*r.Quality*100 + 0.5))
 					}
 					d := a.draftText(rk+"-q", q)
+					qDraft = d
 					commit := act(func() {
 						if off || d.text == d.base {
 							return
@@ -269,12 +280,15 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 						d.clearErr()
 						save(with(i, func(x *backend.DownloadConversion) { x.Quality = qv }))
 					})
-					_, in := kitTextInput(&d.text, kitInputOpts{
-						Size: sizeSM, Width: 84, Label: m.SettingsConversionQuality(src),
-						Placeholder: m.SettingsConversionQualityDefault(), Unit: "%", Disabled: off,
-						InvalidFn: live(func() bool { return d.err != nil }),
+					_, in := kitFormField(m.SettingsConversionQuality(src), &d.text, kitFieldOpts{
+						Input: kitInputOpts{
+							Size: sizeSM, Width: 84,
+							Placeholder: m.SettingsConversionQualityDefault(), Unit: "%", Disabled: off,
+							InvalidFn: live(func() bool { return d.err != nil }),
+						},
 					})
 					in.OnSubmit(commit)
+					qInput = in
 					ui.Show(live(func() bool { return d.text != d.base && !off }), func() {
 						softButton(m.SettingsActionUndo()).OnClick(act(func() {
 							d.text = d.base
@@ -282,20 +296,19 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 						}))
 						settingsSolidButton("settings-conversion-quality-save-"+rk, m.SettingsActionSave(), false, commit)
 					})
-					ui.DynamicOn(live(func() string {
-						if d.err == nil {
-							return ""
-						}
-						return d.err(m)
-					}), func(msg string) {
-						if msg != "" {
-							ui.Text(msg).Style(style.FontSize(fontSmall), style.TextColor(errText(t)), style.MaxWidth(200))
-						}
-					})
 				}
 				toolButton("del", m.SettingsConversionDelete(src), iconTrash, off, func() { save(with(i, nil)) })
 			})
 		})
+		if qDraft != nil {
+			d, in := qDraft, qInput
+			settingsShow(live(func() bool { return d.err != nil }), func() {
+				errEl := settingsProblem(d.err(m), nil)
+				if in != nil {
+					in.ErrorMessage(errEl)
+				}
+			})
+		}
 	}
 	if off {
 		return

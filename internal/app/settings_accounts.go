@@ -115,27 +115,36 @@ func (a *app) changePasswordRow() {
 				settingName(m.SettingsChangePassword())
 				settingHint(m.SettingsChangePasswordHint())
 			})
-			field := func(key, label string, value *string, first bool) {
-				row, in := kitTextInput(value, kitInputOpts{Size: sizeSM, Label: label, Placeholder: label, Password: true, DisabledFn: busyFn})
-				row.Key(key)
-				in.OnSubmit(submit).OnShortcut(0, ui.KeyEscape, cancel)
-				if first {
-					in.AutoFocus()
-				}
-			}
-			field("pw-current", m.SettingsCurrentPassword(), &v.current, true)
-			field("pw-next", m.SettingsNewPassword(), &v.next, false)
-			field("pw-again", m.AuthPasswordAgain(), &v.again, false)
-			ui.DynamicOn(live(func() string {
+			errInvalid := live(func() bool { return v.changeErr != nil })
+			errMsg := live(func() string {
 				if v.changeErr == nil {
 					return ""
 				}
 				return v.changeErr(m)
-			}), func(msg string) {
-				if msg != "" {
-					ui.Text(msg).Style(s.FontSize(fontBody), s.TextColor(errText(ui.Untrack(c.Theme))))
-				}
 			})
+			var ins []*ui.TextInputElement
+			field := func(key, label string, value *string, autofill ui.AutofillKind, first bool) {
+				f, in := kitFormField(label, value, kitFieldOpts{
+					Input: kitInputOpts{
+						Size: sizeSM, Password: true, Autofill: autofill,
+						DisabledFn: busyFn, InvalidFn: errInvalid,
+					},
+				})
+				f.Key(key)
+				in.OnSubmit(submit).OnShortcut(0, ui.KeyEscape, cancel)
+				if first {
+					in.AutoFocus()
+				}
+				ins = append(ins, in)
+			}
+			field("pw-current", m.SettingsCurrentPassword(), &v.current, ui.AutofillPassword, true)
+			field("pw-next", m.SettingsNewPassword(), &v.next, ui.AutofillNewPassword, false)
+			field("pw-again", m.AuthPasswordAgain(), &v.again, ui.AutofillNewPassword, false)
+			errEl := ui.Text(errMsg).Hidden(func() bool { return errMsg() == "" }).
+				Style(s.FontSize(fontBody), s.TextColor(errText(ui.Untrack(c.Theme))))
+			for _, in := range ins {
+				in.ErrorMessage(errEl)
+			}
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				ui.Box().Style(s.Grow(1))
 				softButton(m.CommonCancel()).Disabled(busyFn).OnClick(cancel)
@@ -296,13 +305,19 @@ func (a *app) usersSection() {
 			busyFn := live(func() bool { return v.busy })
 			settingsTile().Style(s.Gap(10)).Children(func() {
 				settingName(m.SettingsNewUser())
-				ui.Row().Style(s.Wrap(true), s.Gap(8), s.Align(s.Center)).Children(func() {
-					row, in := kitTextInput(&v.newName, kitInputOpts{Size: sizeSM, Label: m.AuthUsername(), Placeholder: m.AuthUsername(), DisabledFn: busyFn})
-					row.Style(s.Grow(1), s.Basis(160))
+				ui.Row().Style(s.Wrap(true), s.Gap(8), s.Align(s.End)).Children(func() {
+					f, in := kitFormField(m.AuthUsername(), &v.newName, kitFieldOpts{
+						Input: kitInputOpts{Size: sizeSM, Autofill: ui.AutofillUsername, DisabledFn: busyFn},
+					})
+					f.Style(s.Grow(1), s.Basis(160))
 					in.OnSubmit(create)
-					row, in = kitTextInput(&v.newPassword, kitInputOpts{Size: sizeSM, Label: m.AuthPassword(),
-						Placeholder: m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), Password: true, DisabledFn: busyFn})
-					row.Style(s.Grow(1), s.Basis(160))
+					f, in = kitFormField(m.AuthPassword(), &v.newPassword, kitFieldOpts{
+						Input: kitInputOpts{
+							Size: sizeSM, Placeholder: m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)),
+							Password: true, Autofill: ui.AutofillNewPassword, DisabledFn: busyFn,
+						},
+					})
+					f.Style(s.Grow(1), s.Basis(160))
 					in.OnSubmit(create)
 				})
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -335,7 +350,11 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 		meta = m.SettingsUserSelf() + " · " + meta
 	}
 	tile.Children(func() {
-		ui.Row().Style(s.MinHeight(settingsRowMinH-2*settingsRowPadY), s.Gap(8), s.Align(s.Center)).Children(func() {
+		align := s.Center
+		if v.resetFor == u.ID {
+			align = s.End
+		}
+		ui.Row().Style(s.MinHeight(settingsRowMinH-2*settingsRowPadY), s.Gap(8), s.Align(align)).Children(func() {
 			switch {
 			case v.deleteFor == u.ID:
 				rowText(m.SettingsDeleteUserPrompt(u.Name), m.SettingsDeleteUserHint(), s.Palette.TextMuted)
@@ -344,9 +363,15 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 					OnClick(act(remove))
 			case v.resetFor == u.ID:
 				cancel := act(func() { v.resetFor, v.resetPassword = 0, "" })
-				ui.Text(u.Name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true), s.NoShrink(true))
-				field, in := kitTextInput(&v.resetPassword, kitInputOpts{Size: sizeSM, Label: m.SettingsNewPasswordFor(u.Name),
-					Placeholder: m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), Password: true, Disabled: v.busy})
+				ui.Row().Style(s.Height(sizeSM.height()), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+					ui.Text(u.Name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true))
+				})
+				field, in := kitFormField(m.SettingsNewPasswordFor(u.Name), &v.resetPassword, kitFieldOpts{
+					Input: kitInputOpts{
+						Size: sizeSM, Placeholder: m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)),
+						Password: true, Autofill: ui.AutofillNewPassword, Disabled: v.busy,
+					},
+				})
 				field.Style(s.Grow(1))
 				in.OnSubmit(act(reset)).AutoFocus().OnShortcut(0, ui.KeyEscape, cancel)
 				softButton(m.CommonCancel()).OnClick(cancel)

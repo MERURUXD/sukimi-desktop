@@ -538,12 +538,12 @@ func (a *app) formLanguagePicker() {
 	a.choiceMenu("display-language", b, style.AnchorBottomEnd, label, popSource{hovered: &hovBool, glyph: glyph}, items)
 }
 
-func (a *app) formInput(label, hint string, input func() ui.Element) {
+func (a *app) formInput(label, hint string, input func() ui.Element) *ui.FieldElement {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	f := ui.Field(label, func() {
 		// Reserve a transparent 1.5 DIP border to avoid a layout shift on focus. Use red on failure until the user edits the input.
-		input().Label(label).OnChange(act(func() { a.authEdited = true })).Style(
+		input().OnChange(act(func() { a.authEdited = true })).Style(
 			style.Height(48), style.Padding(0, 20), style.Radius(24), style.FontSize(fontBody),
 			style.Background(fillColor(t)), style.BorderWidth(1.5),
 			style.BorderColor(live(func() style.Color {
@@ -554,18 +554,20 @@ func (a *app) formInput(label, hint string, input func() ui.Element) {
 			})),
 		)
 	})
+	f.Invalid(live(func() bool { return a.authFailing() }))
 	if hint != "" {
 		f.Description(hint)
 	}
 	f.Style(style.FontSize(fontBody), style.Gap(8), style.Margin(26, 0, 0, 0))
+	return f
 }
 
-func (a *app) formSubmit(label, busyLabel string, submit func()) {
+func (a *app) formSubmit(label, busyLabel string, submit func(), fields ...*ui.FieldElement) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	// Reserve one line for status text so the button does not shift when an error appears.
-	ui.Text(live(func() string {
+	statusEl := ui.Text(live(func() string {
 		msg, _ := a.authMessage(m)
 		return msg
 	})).Style(
@@ -577,6 +579,11 @@ func (a *app) formSubmit(label, busyLabel string, submit func()) {
 			return t.TextMuted
 		})),
 	)
+	for _, f := range fields {
+		if f != nil {
+			f.ErrorMessage(statusEl)
+		}
+	}
 	btnText := live(func() string {
 		if a.busy {
 			return busyLabel
@@ -631,11 +638,11 @@ func (a *app) connectView() {
 	a.formFrame(m.AuthConnectTitle(), func() {
 		ui.Text(m.AuthConnectHint()).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
 	}, func() {
-		a.formInput(m.AuthServerAddress(), m.AuthServerAddressHint(), func() ui.Element {
+		serverField := a.formInput(m.AuthServerAddress(), m.AuthServerAddressHint(), func() ui.Element {
 			in := ui.TextInput(serverSig).Placeholder("https://suwayomi.example.com").OnSubmit(act(a.submitConnect))
 			return in.Key("server").Disabled(busy)
 		})
-		a.formSubmit(m.AuthConnect(), m.AuthConnecting(), a.submitConnect)
+		a.formSubmit(m.AuthConnect(), m.AuthConnecting(), a.submitConnect, serverField)
 		// Hide embedded Shiki if no local data directory is available (for example, in demo mode or when the user directory cannot be found).
 		ui.Show(live(func() bool { return a.dial.LocalDir() != "" }), func() {
 			formLink("run-local", m.AuthRunLocal(), busy, func() {
@@ -685,13 +692,13 @@ func (a *app) loginView() {
 			})).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 		})
 	}, func() {
-		a.formInput(m.AuthUsername(), "", func() ui.Element {
-			return ui.TextInput(userSig).Key("username").Disabled(busy)
+		userField := a.formInput(m.AuthUsername(), "", func() ui.Element {
+			return ui.TextInput(userSig).Autofill(ui.AutofillUsername).Key("username").Disabled(busy)
 		})
-		a.formInput(m.AuthPassword(), m.AuthPasswordHint(), func() ui.Element {
+		passField := a.formInput(m.AuthPassword(), m.AuthPasswordHint(), func() ui.Element {
 			// Disabling the field drops focus. After a failed Enter submission, return focus so the user can retype without clicking.
 			refocus := false
-			in := ui.TextInput(passSig).Password(true).OnSubmit(act(func() {
+			in := ui.TextInput(passSig).Password(true).Autofill(ui.AutofillPassword).OnSubmit(act(func() {
 				refocus = true
 				a.submitLogin()
 			})).Key("password").Disabled(busy)
@@ -703,7 +710,7 @@ func (a *app) loginView() {
 			})
 			return in
 		})
-		a.formSubmit(m.AuthLogin(), m.AuthLoggingIn(), a.submitLogin)
+		a.formSubmit(m.AuthLogin(), m.AuthLoggingIn(), a.submitLogin, userField, passField)
 		formLink("change-server", m.AuthChangeServer(), nil, a.changeServer)
 	})
 }
@@ -728,19 +735,19 @@ func (a *app) setupView() {
 			ui.Text(m.AuthSetupHint()).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
 		})
 	}, func() {
-		a.formInput(m.AuthSetupToken(), m.AuthSetupTokenHint(), func() ui.Element {
+		tokenField := a.formInput(m.AuthSetupToken(), m.AuthSetupTokenHint(), func() ui.Element {
 			return ui.TextInput(tokenSig).Password(true).Key("setup-token").Disabled(busy)
 		})
-		a.formInput(m.AuthAdminName(), "", func() ui.Element {
-			return ui.TextInput(userSig).Key("username").Disabled(busy)
+		userField := a.formInput(m.AuthAdminName(), "", func() ui.Element {
+			return ui.TextInput(userSig).Autofill(ui.AutofillUsername).Key("username").Disabled(busy)
 		})
-		a.formInput(m.AuthPassword(), m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), func() ui.Element {
-			return ui.TextInput(passSig).Password(true).Key("password").Disabled(busy)
+		passField := a.formInput(m.AuthPassword(), m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), func() ui.Element {
+			return ui.TextInput(passSig).Password(true).Autofill(ui.AutofillNewPassword).Key("password").Disabled(busy)
 		})
-		a.formInput(m.AuthPasswordAgain(), "", func() ui.Element {
-			return ui.TextInput(pass2Sig).Password(true).OnSubmit(act(a.submitSetup)).Key("password-again").Disabled(busy)
+		pass2Field := a.formInput(m.AuthPasswordAgain(), "", func() ui.Element {
+			return ui.TextInput(pass2Sig).Password(true).Autofill(ui.AutofillNewPassword).OnSubmit(act(a.submitSetup)).Key("password-again").Disabled(busy)
 		})
-		a.formSubmit(m.AuthSetupSubmit(), m.AuthSetupBusy(), a.submitSetup)
+		a.formSubmit(m.AuthSetupSubmit(), m.AuthSetupBusy(), a.submitSetup, tokenField, userField, passField, pass2Field)
 		formLink("change-server", m.AuthChangeServer(), nil, a.changeServer)
 	})
 }

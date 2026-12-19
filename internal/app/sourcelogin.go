@@ -128,11 +128,21 @@ func (a *app) sourceLoginForm(p *sourcePreferences) {
 				ui.Text(m.BrowseSourceAccount()).Style(style.FontSize(fontBody), style.FontWeight(500))
 				ui.Text(m.BrowseSourceAccountHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
 			})
+			assignedUser := false
 			for i := range p.login {
 				f := &p.login[i]
-				_, in := kitTextInput(&f.draft, kitInputOpts{
-					Size: sizeSM, Label: f.title, Placeholder: f.summary, Password: f.secret,
-					DisabledFn: live(func() bool { return p.writing }),
+				var autofill ui.AutofillKind
+				if f.secret {
+					autofill = ui.AutofillPassword
+				} else if !assignedUser {
+					autofill = ui.AutofillUsername
+					assignedUser = true
+				}
+				_, in := kitFormField(f.title, &f.draft, kitFieldOpts{
+					Input: kitInputOpts{
+						Size: sizeSM, Placeholder: f.summary, Password: f.secret, Autofill: autofill,
+						DisabledFn: live(func() bool { return p.writing }),
+					},
 				})
 				in.Key("login-" + f.key)
 				in.OnSubmit(act(a.loginSource))

@@ -224,6 +224,10 @@ func (a *app) trackerLoginPanel(l *trackerLogin) {
 				return m.TrackingLoginPasteHint(l.name)
 			})).Style(s.FontSize(fontSmall), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0))
 		})
+		var (
+			errEl ui.Element
+			in    *ui.TextInputElement
+		)
 		ui.DynamicOn(live(func() string {
 			if l.problem == nil {
 				return ""
@@ -231,16 +235,23 @@ func (a *app) trackerLoginPanel(l *trackerLogin) {
 			return l.problem(m)
 		}), func(msg string) {
 			if msg != "" {
-				problemLine(msg, nil)
+				errEl = problemLine(msg, nil)
+				if in != nil {
+					in.ErrorMessage(errEl)
+				}
 			}
 		})
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			row, in := kitTextInput(&l.token, kitInputOpts{
-				Size: sizeSM, Label: m.TrackingLoginToken(l.name),
-				Placeholder: m.TrackingLoginTokenPlaceholder(), Password: true,
-				DisabledFn: live(func() bool { return l.busy }),
+		ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+			field, input := kitFormField(m.TrackingLoginToken(l.name), &l.token, kitFieldOpts{
+				Input: kitInputOpts{
+					Size: sizeSM, Placeholder: m.TrackingLoginTokenPlaceholder(), Password: true,
+					DisabledFn: live(func() bool { return l.busy }),
+					InvalidFn:  live(func() bool { return l.problem != nil }),
+					ErrorEl:    errEl,
+				},
 			})
-			row.Style(s.Grow(1))
+			field.Style(s.Grow(1))
+			in = input
 			in.OnSubmit(act(a.submitTrackerToken)).OnShortcut(0, ui.KeyEscape, act(a.closeTrackerLogin))
 			softButton(m.CommonCancel()).OnClick(act(a.closeTrackerLogin))
 			settingsSolidButtonLive("tracker-login-submit", func() string { return m.TrackingLoginSubmit() },

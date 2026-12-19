@@ -214,16 +214,18 @@ func settingsLinkLive(key, label, hint string, value func() string, open func())
 
 // settingsProblem shows an inline section error. Omit the Retry button when retry is nil.
 // Wrap retry in act so retries that set state and start background work show their loading and disabled states before completion.
-func settingsProblem(msg string, retry func()) {
+func settingsProblem(msg string, retry func()) ui.Element {
 	c := ui.Current()
+	var errEl ui.Element
 	settingsTile().Children(func() {
 		ui.Row().Style(style.Gap(12), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Label(msg).Children(func() {
-			ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+			errEl = ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 			if retry != nil {
 				softButton(locales.In(c.Locale()).CommonRetry()).Style(style.NoShrink(true)).OnClick(act(retry))
 			}
 		})
 	})
+	return errEl
 }
 
 // settingsLoading reserves one row while fetching data, keeping the layout steady when a row replaces it.

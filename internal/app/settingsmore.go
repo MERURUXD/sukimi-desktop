@@ -154,10 +154,12 @@ func (a *app) categorySettings() {
 		settingsShow(live(func() bool { return m.state.loaded }), func() {
 			busyFn := live(func() bool { return m.action != categoryIdle || m.state.loading || a.libraryWriting })
 			settingsForm(func() {
-				row, in := kitTextInput(&d.newCat, kitInputOpts{Size: sizeSM, Label: msgs.SettingsNewCategoryName(), Placeholder: msgs.SettingsNewCategoryName(), DisabledFn: busyFn})
-				row.Style(style.Grow(1))
+				f, in := kitFormField(msgs.SettingsNewCategoryName(), &d.newCat, kitFieldOpts{
+					Input: kitInputOpts{Size: sizeSM, DisabledFn: busyFn},
+				})
+				f.Style(style.Grow(1))
 				in.OnSubmit(act(a.submitNewCategory))
-				softButton(msgs.SettingsCategoryCreate()).Disabled(live(func() bool {
+				softButton(msgs.SettingsCategoryCreate()).Style(style.AlignSelf(style.End)).Disabled(live(func() bool {
 					return m.action != categoryIdle || m.state.loading || a.libraryWriting || strings.TrimSpace(d.newCat) == ""
 				})).OnClick(act(a.submitNewCategory))
 			})
@@ -215,7 +217,11 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 	}
 	deleting := m.remove != nil && m.remove.id == id
 	tile.Children(func() {
-		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
+		align := style.Center
+		if pos >= 0 && d.renameID == id {
+			align = style.End
+		}
+		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(align)).Children(func() {
 			switch {
 			case deleting:
 				rowText(msgs.SettingsCategoryDeletePrompt(k.name), msgs.SettingsCategoryDeleteHint(), style.Palette.TextMuted)
@@ -227,8 +233,10 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 					d.renameSent = true
 					a.renameCategory(id, d.rename)
 				})
-				row, in := kitTextInput(&d.rename, kitInputOpts{Size: sizeSM, Label: msgs.SettingsCategoryName(), Disabled: busy})
-				row.Style(style.Grow(1))
+				f, in := kitFormField(msgs.SettingsCategoryName(), &d.rename, kitFieldOpts{
+					Input: kitInputOpts{Size: sizeSM, Disabled: busy},
+				})
+				f.Style(style.Grow(1))
 				in.OnSubmit(save).AutoFocus().OnShortcut(0, ui.KeyEscape, cancel)
 				softButton(msgs.CommonCancel()).OnClick(cancel)
 				settingsSolidButtonLive("settings-category-rename-save", func() string { return msgs.SettingsActionSave() },
@@ -389,9 +397,11 @@ func (a *app) storeForm(e *extensionStores) {
 			a.addExtensionStore(d.repo, key)
 		})
 		input := func(key string, value *string, name, hint string) ui.Element {
-			row, in := kitTextInput(value, kitInputOpts{Size: sizeSM, Label: name, Placeholder: hint, DisabledFn: busyFn})
+			f, in := kitFormField(name, value, kitFieldOpts{
+				Input: kitInputOpts{Size: sizeSM, Placeholder: hint, DisabledFn: busyFn},
+			})
 			in.OnSubmit(add)
-			return row.Key(key).Style(style.Grow(1))
+			return f.Key(key).Style(style.Grow(1))
 		}
 		repo := func() {
 			placeholder := m.SettingsExtensionStorePlaceholder()
@@ -405,7 +415,7 @@ func (a *app) storeForm(e *extensionStores) {
 				if keyed {
 					repo()
 				}
-				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Row().Style(style.Gap(8), style.Align(style.End)).Children(func() {
 					if keyed {
 						input("repo-key", &d.repoKey, m.SettingsExtensionStoreKey(), m.SettingsExtensionStoreKeyPlaceholder())
 					} else {

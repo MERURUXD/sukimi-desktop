@@ -354,9 +354,12 @@ type kitInputOpts struct {
 	FillFn      func() s.Color
 	Invalid     bool
 	InvalidFn   func() bool
+	ErrorFn     func() string
+	ErrorEl     ui.Element
 	Disabled    bool
 	DisabledFn  func() bool
 	Password    bool
+	Autofill    ui.AutofillKind
 }
 
 // kitTextInput is the shared borderless capsule input: darken the fill on hover and brighten and outline it on focus.
@@ -380,8 +383,11 @@ func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.T
 		return opts.Disabled
 	}
 	isInvalid := func() bool {
-		if opts.InvalidFn != nil {
-			return opts.InvalidFn()
+		if opts.InvalidFn != nil && opts.InvalidFn() {
+			return true
+		}
+		if opts.ErrorFn != nil && opts.ErrorFn() != "" {
+			return true
 		}
 		return opts.Invalid
 	}
@@ -479,8 +485,19 @@ func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.T
 			in.Label(opts.Label)
 		}
 		in.Disabled(isDisabled)
+		in.Invalid(isInvalid)
+		if opts.ErrorFn != nil {
+			in.Error(opts.ErrorFn)
+		}
+		if opts.ErrorEl.Valid() {
+			in.ErrorMessage(opts.ErrorEl)
+		}
+		if opts.Autofill != ui.AutofillNone {
+			in.Autofill(opts.Autofill)
+		}
 		in.Style(s.FontSize(fontBody), s.Grow(1), s.MinWidth(0), s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent))
 		if opts.Search {
+			in.Search()
 			in.OnKey(func(e ui.KeyEvent) bool {
 				if e.Mods == 0 && e.Key == ui.KeyEscape && sig.Peek() != "" {
 					clear()
@@ -511,6 +528,44 @@ func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.T
 		})
 	})
 	return row, input
+}
+
+// kitFieldOpts configures a labeled form field built on ui.Field and kitTextInput.
+type kitFieldOpts struct {
+	Input       kitInputOpts
+	Description string
+	ErrorFn     func() string
+}
+
+// kitFormField wraps kitTextInput in ui.Field so the input keeps a persistent visible label,
+// click-to-focus label behavior, optional description text, and linked field-level errors.
+func kitFormField(label string, value *string, opts kitFieldOpts) (*ui.FieldElement, *ui.TextInputElement) {
+	inOpts := opts.Input
+	// Let ui.Field name the underlying TextInput directly rather than wrapping it in a RoleGroup.
+	inOpts.Label = ""
+	if opts.ErrorFn != nil {
+		prevInvalid := inOpts.InvalidFn
+		inOpts.InvalidFn = func() bool {
+			if prevInvalid != nil && prevInvalid() {
+				return true
+			}
+			return opts.ErrorFn() != ""
+		}
+		// Field.Error renders the message and attaches ErrorMessage; avoid duplicating it in in.Error.
+		inOpts.ErrorFn = nil
+	}
+	var input *ui.TextInputElement
+	f := ui.Field(label, func() {
+		_, input = kitTextInput(value, inOpts)
+	})
+	if opts.Description != "" {
+		f.Description(opts.Description)
+	}
+	if opts.ErrorFn != nil {
+		f.Error(opts.ErrorFn)
+	}
+	f.Style(s.FontSize(fontSmall), s.Gap(4), s.MinWidth(0))
+	return f, input
 }
 
 // kitRadioRow uses the shared rowSlide selection fill and a spring-animated dot.

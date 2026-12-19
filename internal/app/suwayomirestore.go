@@ -326,18 +326,23 @@ func (a *app) suwayomiImportSettings(s *backupView) {
 	off := live(func() bool { return s.busy() || f.carrying })
 	settingsBusySection(m.SettingsSuwayomiImport(), m.SettingsSuwayomiImportIntro(), live(func() bool { return s.fetching || f.carrying }), func() {
 		settingsTile().Style(style.Gap(8)).Children(func() {
-			field := func(key, label, ph string, v *string, password bool) {
-				row, in := kitTextInput(v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, DisabledFn: off})
-				row.Key(key)
+			field := func(key, label, ph string, v *string, password bool, autofill ui.AutofillKind) {
+				fld, in := kitFormField(label, v, kitFieldOpts{
+					Input: kitInputOpts{
+						Size: sizeSM, Placeholder: ph, Password: password, Autofill: autofill,
+						DisabledFn: off,
+					},
+				})
+				fld.Key(key)
 				in.OnSubmit(act(a.restoreFromSuwayomi))
 			}
-			field("suwayomi-addr", m.SettingsSuwayomiImportAddress(), m.SettingsSuwayomiImportAddressPlaceholder(), &f.addr, false)
-			ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
+			field("suwayomi-addr", m.SettingsSuwayomiImportAddress(), m.SettingsSuwayomiImportAddressPlaceholder(), &f.addr, false, ui.AutofillNone)
+			ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.End)).Children(func() {
 				ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
-					field("suwayomi-user", m.AuthUsername(), m.SettingsSuwayomiImportUserPlaceholder(), &f.user, false)
+					field("suwayomi-user", m.AuthUsername(), m.SettingsSuwayomiImportUserPlaceholder(), &f.user, false, ui.AutofillUsername)
 				})
 				ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
-					field("suwayomi-pass", m.AuthPassword(), m.SettingsSuwayomiImportPassPlaceholder(), &f.pass, true)
+					field("suwayomi-pass", m.AuthPassword(), m.SettingsSuwayomiImportPassPlaceholder(), &f.pass, true, ui.AutofillPassword)
 				})
 				settingsSolidButtonLive("settings-suwayomi-import", live(func() string {
 					if s.fetching {

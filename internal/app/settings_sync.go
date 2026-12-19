@@ -416,6 +416,7 @@ func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, fu
 	}
 	connFn := live(func() bool { return s.connecting })
 	section(title, note, func() {
+		var ins []*ui.TextInputElement
 		if ko.IsLoggedIn {
 			who, addr := m.SettingsKOConnected(), ""
 			if ko.Username != nil {
@@ -428,16 +429,27 @@ func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, fu
 				softButton(m.SettingsDisconnect()).Disabled(connFn).OnClick(act(a.disconnectKoSync))
 			})
 		} else {
+			errInvalid := live(func() bool { return s.koErr != nil })
 			settingsTile().Style(style.Gap(8)).Children(func() {
-				field := func(key, label, ph string, v *string, password bool) {
-					row, in := kitTextInput(v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, DisabledFn: connFn})
-					row.Key(key)
+				field := func(key, label, ph string, v *string, password bool, autofill ui.AutofillKind) {
+					f, in := kitFormField(label, v, kitFieldOpts{
+						Input: kitInputOpts{
+							Size: sizeSM, Placeholder: ph, Password: password, Autofill: autofill,
+							DisabledFn: connFn, InvalidFn: errInvalid,
+						},
+					})
+					f.Key(key)
 					in.OnSubmit(act(a.connectKoSync))
+					ins = append(ins, in)
 				}
-				field("ko-addr", m.SettingsKOAddress(), m.SettingsKOAddressPlaceholder(), &s.koAddr, false)
-				ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
-					ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() { field("ko-user", m.SettingsKOUsername(), m.SettingsKOUsernamePlaceholder(), &s.koUser, false) })
-					ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() { field("ko-pass", m.SettingsKOPassword(), m.SettingsKOPasswordPlaceholder(), &s.koPass, true) })
+				field("ko-addr", m.SettingsKOAddress(), m.SettingsKOAddressPlaceholder(), &s.koAddr, false, ui.AutofillNone)
+				ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.End)).Children(func() {
+					ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
+						field("ko-user", m.SettingsKOUsername(), m.SettingsKOUsernamePlaceholder(), &s.koUser, false, ui.AutofillUsername)
+					})
+					ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
+						field("ko-pass", m.SettingsKOPassword(), m.SettingsKOPasswordPlaceholder(), &s.koPass, true, ui.AutofillPassword)
+					})
 					settingsSolidButtonLive("settings-ko-connect", live(func() string {
 						if s.connecting {
 							return m.SettingsConnecting()
@@ -454,7 +466,10 @@ func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, fu
 			return s.koErr(m)
 		}), func(msg string) {
 			if msg != "" {
-				settingsProblem(msg, nil)
+				errEl := settingsProblem(msg, nil)
+				for _, in := range ins {
+					in.ErrorMessage(errEl)
+				}
 			}
 		})
 	})

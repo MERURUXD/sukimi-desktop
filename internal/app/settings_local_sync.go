@@ -252,20 +252,31 @@ func (a *app) localSyncSettings() {
 
 func (a *app) localSyncForm(s *localSyncView, phase localSyncPhase) {
 	m := locales.In(ui.Current().Locale())
+	var errEl ui.Element
 	switch phase {
 	case syncInvalid:
-		settingsProblem(m.SettingsSyncYomiInvalid(), nil)
+		errEl = settingsProblem(m.SettingsSyncYomiInvalid(), nil)
 	case syncNoKey:
-		settingsProblem(m.SettingsSyncYomiNoKey(), nil)
+		errEl = settingsProblem(m.SettingsSyncYomiNoKey(), nil)
 	case syncSaveFailed:
-		settingsProblem(m.SettingsSyncYomiStorage(), nil)
+		errEl = settingsProblem(m.SettingsSyncYomiStorage(), nil)
 	}
 	settingsTile().Style(style.Gap(8)).Children(func() {
 		save := func() { a.storeLocalSync(s, false) }
-		row, _ := kitTextInput(&s.connection.URL, kitInputOpts{Size: sizeSM, Label: m.SettingsSyncServerAddress(), Placeholder: "https://"})
-		row.Key("local-sync-url")
-		row, in := kitTextInput(&s.connection.Token, kitInputOpts{Size: sizeSM, Label: "API Key", Placeholder: "API Key", Password: true})
-		row.Key("local-sync-token")
+		urlOpts := kitInputOpts{Size: sizeSM, Placeholder: "https://"}
+		if phase == syncInvalid || phase == syncSaveFailed {
+			urlOpts.Invalid = true
+			urlOpts.ErrorEl = errEl
+		}
+		f, _ := kitFormField(m.SettingsSyncServerAddress(), &s.connection.URL, kitFieldOpts{Input: urlOpts})
+		f.Key("local-sync-url")
+		tokenOpts := kitInputOpts{Size: sizeSM, Password: true}
+		if phase == syncNoKey || phase == syncSaveFailed {
+			tokenOpts.Invalid = true
+			tokenOpts.ErrorEl = errEl
+		}
+		f, in := kitFormField("API Key", &s.connection.Token, kitFieldOpts{Input: tokenOpts})
+		f.Key("local-sync-token")
 		in.OnSubmit(act(save))
 		ui.Row().Style(style.Justify(style.End)).Children(func() {
 			settingsSolidButton("local-sync-save", m.SettingsSyncYomiSave(), false, save)

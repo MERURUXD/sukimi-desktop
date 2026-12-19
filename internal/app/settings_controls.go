@@ -127,6 +127,7 @@ func (a *app) settingTextLive(key, label, hint string, value func() string, o te
 	if o.why != "" {
 		whyFn = func() string { return o.why }
 	}
+	var input *ui.TextInputElement
 	settingRowWith(label, hint, settingOpts{off: offFn, why: whyFn}, func() {
 		ui.Row().Key("txt-"+key).Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 			dirty := live(func() bool {
@@ -146,10 +147,14 @@ func (a *app) settingTextLive(key, label, hint string, value func() string, o te
 				InvalidFn: live(func() bool { return d.err != nil }),
 			})
 			in.OnSubmit(commit)
+			input = in
 		})
 	})
 	settingsShow(live(func() bool { return d.err != nil }), func() {
-		settingsProblem(d.err(m), nil)
+		errEl := settingsProblem(d.err(m), nil)
+		if input != nil {
+			input.ErrorMessage(errEl)
+		}
 	})
 }
 
