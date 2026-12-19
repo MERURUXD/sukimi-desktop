@@ -170,10 +170,10 @@ func TestClearAllKeepsSyncState(t *testing.T) {
 func TestDirtyAndServerCleared(t *testing.T) {
 	a := &Account{}
 	r := a.Record(WorkKey(1), true)
-	if !r.Touch("fit", "dir") || r.Touch("fit") {
+	if !r.Touch([]int{4}, "fit", "dir") || r.Touch([]int{4}, "fit") {
 		t.Fatal("Touch should report only new fields")
 	}
-	if !r.Settle("fit") || !reflect.DeepEqual(r.Dirty, []string{"dir"}) {
+	if !r.Settle(4, "fit") || !reflect.DeepEqual(r.DirtyFor(4), []string{"dir"}) {
 		t.Fatalf("Settle left %v", r.Dirty)
 	}
 	r.Remote(4, map[string]string{"fit": "width"}, shared, false)
@@ -202,5 +202,15 @@ func TestClearSettledPerSource(t *testing.T) {
 	r.Remote(5, map[string]string{"fit": "width"}, shared, false)
 	if got := r.Pending(5, map[string]string{}, shared); got["fit"] != "" || len(got) != 1 {
 		t.Fatalf("The second source should still be cleared, got %v", got)
+	}
+}
+
+// A write confirmed for one source leaves the change owed to the others.
+func TestDirtySettledPerSource(t *testing.T) {
+	r := &Record{}
+	r.Touch([]int{4, 5}, "fit")
+	r.Settle(4, "fit")
+	if r.DirtyFor(4) != nil || !reflect.DeepEqual(r.DirtyFor(5), []string{"fit"}) {
+		t.Fatalf("Settling one source changed the other: %v", r.Dirty)
 	}
 }

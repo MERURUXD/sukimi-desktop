@@ -499,7 +499,7 @@ func (a *app) mergeServerPrefs(r *reader, meta map[string]string) {
 	}
 	changed := rec.Remote(r.d.m.id, serverWebValues(meta, a.cfg.ReaderPerDevice), webShared, fresh && a.cfg.rememberLayout())
 	adoptWeb(rec, changed, a.cfg)
-	rec.Settle(webNames(changed)...) // Taken over from elsewhere: nothing of ours to retry.
+	rec.Settle(r.d.m.id, webNames(changed)...) // Taken over from elsewhere: nothing of ours to retry here.
 	a.savePrefs()
 }
 
@@ -518,14 +518,19 @@ func (a *app) pushPrefs(touched ...string) {
 			web = append(web, n)
 		}
 	}
-	if rec.Touch(web...) {
+	// Every source of the work owes the change, not just the one being read.
+	owed := slices.Sorted(maps.Keys(rec.Synced))
+	if !slices.Contains(owed, r.d.m.id) {
+		owed = append(owed, r.d.m.id)
+	}
+	if rec.Touch(owed, web...) {
 		a.savePrefs()
 	}
 	if a.conn == nil {
 		return // Dirty fields are written on the next online open.
 	}
 	eff := withPrefs(a.cfg, rec.Set)
-	local := webValues(eff, rec.Set, rec.Dirty)
+	local := webValues(eff, rec.Set, rec.DirtyFor(r.d.m.id))
 	push := rec.Pending(r.d.m.id, local, webShared)
 	if a.metaWrites.clearing {
 		// The baseline is about to be deleted on the server: write every value
@@ -550,7 +555,7 @@ func (a *app) pushPrefs(touched ...string) {
 	}
 	// A dirty field the server already holds needs no write.
 	var settled []string
-	for _, n := range rec.Dirty {
+	for _, n := range rec.DirtyFor(r.d.m.id) {
 		f := webField(n)
 		if _, ok := push[f]; !ok {
 			if _, ok := transit[f]; !ok {
@@ -558,7 +563,7 @@ func (a *app) pushPrefs(touched ...string) {
 			}
 		}
 	}
-	if rec.Settle(settled...) {
+	if rec.Settle(r.d.m.id, settled...) {
 		a.savePrefs()
 	}
 	if len(push) == 0 {
@@ -607,15 +612,15 @@ func (a *app) prefsAgreed(manga int, sent map[string]string) {
 	rec.Agreed(manga, values)
 	// Settle only fields whose intended value is the one acknowledged: an edit
 	// made while this write was in flight is still owed to the server.
-	local := webValues(withPrefs(a.cfg, rec.Set), rec.Set, rec.Dirty)
+	local := webValues(withPrefs(a.cfg, rec.Set), rec.Set, rec.DirtyFor(manga))
 	var settled []string
-	for _, n := range rec.Dirty {
+	for _, n := range rec.DirtyFor(manga) {
 		f := webField(n)
 		if v, ok := values[f]; ok && local[f] == v {
 			settled = append(settled, n)
 		}
 	}
-	rec.Settle(settled...)
+	rec.Settle(manga, settled...)
 	a.savePrefs()
 }
 
@@ -623,8 +628,13 @@ func (a *app) prefsAgreed(manga int, sent map[string]string) {
 // shared, and unlinks a manga that left its work. If the open reader's
 // record changes as a result, apply it.
 func (a *app) learnWork(d *detail) {
-	acct := a.prefAccount(false)
-	if acct == nil || d.work == nil {
+	if d.work == nil {
+		return
+	}
+	// A known membership is kept even before this account has any record,
+	// so the work's record is found later through any of its sources.
+	acct := a.prefAccount(d.work.work.ID != 0)
+	if acct == nil {
 		return
 	}
 	changed := false

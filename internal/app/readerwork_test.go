@@ -358,3 +358,45 @@ func TestApplyGloballyKeepsOverridesWhenConfigSaveFails(t *testing.T) {
 		t.Error("The unsaved default stayed in memory")
 	}
 }
+
+// Restoring a shared setting while reading one source still reaches the work's other sources.
+func TestRestoreReachesOtherSources(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+	act(func() {
+		acct := h.a.prefAccount(true)
+		acct.Link(2, 9)
+		acct.Link(3, 9)
+	})()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	act(func() { h.a.setFit("width") })()
+	h.until("written to 2", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	h.reopen("虚构作品 3", row3)
+	h.until("written to 3", func() bool { return h.fake.MangaMeta(3)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	global := h.a.cfg.readerFit()
+	act(func() { h.a.restorePrefs("fit") })()
+	h.until("restore written to 3", func() bool { return h.fake.MangaMeta(3)["sukimi.reader.fit"] == global && !h.a.metaWrites.busy() })
+	h.reopen("虚构作品 2", row2)
+	h.until("restore written to 2", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == global && !h.a.metaWrites.busy() })
+}
+
+// A work's membership learned before this account has any record is kept.
+func TestLearnWorkCreatesAccount(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+	if h.a.prefAccount(false) != nil {
+		t.Fatal("The test needs an account without records")
+	}
+	act(func() {
+		h.a.learnWork(&detail{m: &manga{id: 2}, work: &workDetail{work: backend.Work{ID: 9, MangaIDs: []int{2, 3}}}})
+	})()
+	acct := h.a.prefAccount(false)
+	if acct == nil || acct.Links[2] != 9 || acct.Links[3] != 9 {
+		t.Fatal("The work's membership was dropped")
+	}
+}

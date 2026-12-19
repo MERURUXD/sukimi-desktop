@@ -60,32 +60,47 @@ type Record struct {
 	// cleared while the server was unreachable. Each source is settled on its
 	// own: clearing one does not clear the others.
 	Clearing []int `json:"clearing,omitempty"`
-	// Dirty lists fields changed here whose new value the server has not
-	// confirmed yet, so a failed write is retried even after the field went
-	// back to following the global default.
-	Dirty []string `json:"dirty,omitempty"`
+	// Dirty maps each source (manga) to the fields changed here whose new
+	// value that source's server metadata has not confirmed yet, so a failed
+	// write is retried even after the field went back to following the global
+	// default, and a write confirmed for one source leaves the others owed.
+	Dirty map[int][]string `json:"unsent,omitempty"`
 }
 
-// Touch marks fields as changed here and not yet confirmed by the server.
-func (r *Record) Touch(names ...string) bool {
+// Touch marks fields as changed here and not yet confirmed by the server,
+// for every source in manga.
+func (r *Record) Touch(manga []int, names ...string) bool {
 	changed := false
-	for _, n := range names {
-		if !slices.Contains(r.Dirty, n) {
-			r.Dirty = append(r.Dirty, n)
-			changed = true
+	for _, m := range manga {
+		for _, n := range names {
+			if !slices.Contains(r.Dirty[m], n) {
+				if r.Dirty == nil {
+					r.Dirty = map[int][]string{}
+				}
+				r.Dirty[m] = append(r.Dirty[m], n)
+				changed = true
+			}
 		}
 	}
 	return changed
 }
 
-// Settle drops fields from Dirty once the server holds their value.
-func (r *Record) Settle(names ...string) bool {
-	n := len(r.Dirty)
-	r.Dirty = slices.DeleteFunc(r.Dirty, func(f string) bool { return slices.Contains(names, f) })
+// DirtyFor lists the fields still owed to manga's server metadata.
+func (r *Record) DirtyFor(manga int) []string { return r.Dirty[manga] }
+
+// Settle drops fields owed to manga once its server holds their value.
+func (r *Record) Settle(manga int, names ...string) bool {
+	n := len(r.Dirty[manga])
+	left := slices.DeleteFunc(r.Dirty[manga], func(f string) bool { return slices.Contains(names, f) })
+	if len(left) == 0 {
+		delete(r.Dirty, manga)
+	} else {
+		r.Dirty[manga] = left
+	}
 	if len(r.Dirty) == 0 {
 		r.Dirty = nil
 	}
-	return len(r.Dirty) != n
+	return len(left) != n
 }
 
 // Open loads the store at dir/FileName. An empty dir keeps everything in
