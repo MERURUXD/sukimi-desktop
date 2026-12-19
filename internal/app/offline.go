@@ -22,6 +22,7 @@ import (
 type offlineState struct {
 	store   *offline.Store
 	jobs    []offlineJob
+	queued  map[int]struct{} // Chapter-ID membership index mirroring jobs for O(1) queue checks.
 	running bool
 	done    int
 	total   int
@@ -29,6 +30,45 @@ type offlineState struct {
 	shelf []offlineWork
 	open  *detail
 	note  catalogError
+}
+
+func (o *offlineState) hasQueued(chapter int) bool {
+	if o == nil {
+		return false
+	}
+	_, ok := o.queued[chapter]
+	return ok
+}
+
+func (o *offlineState) enqueue(jobs []offlineJob) {
+	if len(jobs) == 0 {
+		return
+	}
+	if o.queued == nil {
+		o.queued = make(map[int]struct{}, len(jobs))
+	}
+	o.jobs = append(o.jobs, jobs...)
+	for _, j := range jobs {
+		o.queued[j.chapter] = struct{}{}
+	}
+}
+
+func (o *offlineState) finishHead() {
+	if len(o.jobs) == 0 {
+		return
+	}
+	delete(o.queued, o.jobs[0].chapter)
+	o.jobs[0] = offlineJob{}
+	o.jobs = o.jobs[1:]
+	if len(o.jobs) == 0 {
+		o.jobs = nil
+		o.queued = nil
+	}
+}
+
+func (o *offlineState) clearJobs() {
+	o.jobs = nil
+	o.queued = nil
 }
 
 type offlineJob struct {
@@ -147,7 +187,7 @@ func (a *app) offlineHas(chapter int) bool {
 }
 
 func (a *app) offlineQueued(chapter int) bool {
-	return a.off != nil && slices.ContainsFunc(a.off.jobs, func(j offlineJob) bool { return j.chapter == chapter })
+	return a.off.hasQueued(chapter)
 }
 
 func offlineManga(d *detail) offline.Manga {
@@ -181,12 +221,20 @@ func (a *app) saveOfflineLocs(locs []chapterLoc) {
 		return
 	}
 	var add []offlineJob
+	var seen map[int]struct{}
 	var snapped []*detail
 	for _, l := range locs {
 		d, ch := l.d, l.ch()
-		if o.store.Has(ch.id) || a.offlineQueued(ch.id) || slices.ContainsFunc(add, func(j offlineJob) bool { return j.chapter == ch.id }) {
+		if o.store.Has(ch.id) || o.hasQueued(ch.id) {
 			continue
 		}
+		if _, dup := seen[ch.id]; dup {
+			continue
+		}
+		if seen == nil {
+			seen = make(map[int]struct{}, len(locs))
+		}
+		seen[ch.id] = struct{}{}
 		job := offlineJob{manga: d.m.id, chapter: ch.id, title: d.m.title, name: ch.name, cover: d.m.coverSrc()}
 		if !slices.Contains(snapped, d) {
 			snapped = append(snapped, d)
@@ -199,7 +247,7 @@ func (a *app) saveOfflineLocs(locs []chapterLoc) {
 		a.say(a.messages().OfflineAlreadySaved())
 		return
 	}
-	o.jobs = append(o.jobs, add...)
+	o.enqueue(add)
 	a.pumpOffline()
 }
 
@@ -224,12 +272,13 @@ func (a *app) pumpOffline() {
 			if a.off != o {
 				return
 			}
-			o.running, o.jobs = false, o.jobs[1:]
+			o.running = false
+			o.finishHead()
 			if err != nil {
 				m := a.messages()
 				a.fail(m.OfflineSaveFailed(job.title, job.name, offlineErrorText(m, err)))
 				if errors.Is(err, errOfflineFull) {
-					o.jobs = nil // Drop the rest of the queue on a full store to avoid one error per chapter.
+					o.clearJobs() // Drop the rest of the queue on a full store to avoid one error per chapter.
 				} else if len(o.jobs) > 0 && o.jobs[0].snapshot == nil {
 					o.jobs[0].snapshot = job.snapshot // Pass the snapshot to the next job if it has none; this job may have failed before updating the manifest.
 				}
