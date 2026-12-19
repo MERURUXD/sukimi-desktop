@@ -70,6 +70,9 @@ func (a *app) applyChanges() {
 		// Library rows include unread counts, categories and their defaults, and category marks.
 		a.loadLibrary()
 		a.homeStale()
+		if ch.Library || manga {
+			a.markReadTimeStale()
+		}
 		if a.categoryManager != nil {
 			a.loadCategoryManager()
 		}

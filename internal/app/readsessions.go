@@ -291,6 +291,8 @@ func (a *app) readingSent(e readingEntry, err error) {
 		// Settle accepted and permanently rejected reports. Keep newer revisions in memory and remove a stored report only if its contents still match.
 		if err != nil {
 			log.Printf("The server rejected the reading session; dropping the report: %v", err)
+		} else {
+			a.markReadTimeStale()
 		}
 		if i := slices.IndexFunc(st.outbox, func(o readingEntry) bool { return o.s.ID == e.s.ID }); i >= 0 && st.outbox[i].rev == e.rev {
 			st.outbox = slices.Delete(st.outbox, i, i+1)
