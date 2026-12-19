@@ -1139,3 +1139,254 @@ func TestPass2S13MetaDoesNotReloadAndLibraryOnlyWhenReady(t *testing.T) {
 	e.a.invalidateDownloadPolicy(backend.Change{Library: true})
 	e.waitUntil("reloaded after Library when ready", func() bool { return conn.getScopeCalls() == 1 })
 }
+
+// serverWindowConn records the window the server holds after each
+// SetDownloadAhead, since the server replaces the whole window per request.
+type serverWindowConn struct {
+	*fakeDownloadPolicyConn
+	mu     sync.Mutex
+	window aheadCall
+}
+
+func (c *serverWindowConn) held() aheadCall {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return aheadCall{anchor: c.window.anchor, chapters: slices.Clone(c.window.chapters)}
+}
+
+func (c *serverWindowConn) hold(anchor int, chapters []int) {
+	c.mu.Lock()
+	c.window = aheadCall{anchor: anchor, chapters: slices.Clone(chapters)}
+	c.mu.Unlock()
+}
+
+// A window requested while an earlier one is still running must not overtake
+// it: the server keeps whichever replacement it processes last.
+func TestReadAheadSerializesWindowReplacements(t *testing.T) {
+	firstStarted := make(chan struct{})
+	secondArrived := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	conn := &serverWindowConn{fakeDownloadPolicyConn: &fakeDownloadPolicyConn{}}
+	var calls int
+	conn.aheadFn = func(_ context.Context, anchor int, chs []int) (backend.DownloadWindow, error) {
+		conn.mu.Lock()
+		calls++
+		n := calls
+		conn.mu.Unlock()
+		switch n {
+		case 1:
+			// Finish after an overlapping second request, if one is sent.
+			close(firstStarted)
+			select {
+			case <-secondArrived:
+			case <-releaseFirst:
+			}
+		case 2:
+			conn.hold(anchor, chs)
+			close(secondArrived)
+			return backend.DownloadWindow{Queued: len(chs), Chapters: slices.Clone(chs)}, nil
+		}
+		conn.hold(anchor, chs)
+		return backend.DownloadWindow{Queued: len(chs), Chapters: slices.Clone(chs)}, nil
+	}
+	e := newPolicyTestEnv(t, conn)
+	e.a.setReadAheadCount(2)
+	r := e.newSingleReader(1, []int{10, 11, 12, 13, 14}, 0)
+
+	e.a.scheduleReadAhead()
+	e.fireLatestTimer()
+	e.drain()
+	<-firstStarted
+	r.cur = step{d: r.d, id: 11}
+	e.a.scheduleReadAhead()
+	e.fireLatestTimer()
+	e.drain()
+	// Give an overlapping request the chance to reach the server first.
+	select {
+	case <-secondArrived:
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(releaseFirst)
+
+	ra := &e.a.dlPolicy.readAhead
+	want := aheadCall{anchor: 11, chapters: []int{12, 13}}
+	e.waitUntil("server holds the latest window", func() bool {
+		got := conn.held()
+		return got.anchor == want.anchor && slices.Equal(got.chapters, want.chapters) && ra.status == raActive
+	})
+	if ra.active.Anchor != 11 || !slices.Equal(ra.active.Chapters, []int{12, 13}) {
+		t.Fatalf("active = %+v; want the server's window %+v", ra.active, want)
+	}
+	if calls := conn.getAheadCalls(); len(calls) != 2 {
+		t.Fatalf("expected 2 ahead calls, got %+v", calls)
+	}
+}
+
+// Disabling read-ahead while its first window is still being sent clears what
+// that request installs, although no window had been confirmed yet.
+func TestReadAheadDisableClearsUnconfirmedWindow(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	conn := &serverWindowConn{fakeDownloadPolicyConn: &fakeDownloadPolicyConn{}}
+	conn.aheadFn = func(_ context.Context, anchor int, chs []int) (backend.DownloadWindow, error) {
+		if len(chs) > 0 {
+			close(started)
+			<-release
+		}
+		conn.hold(anchor, chs)
+		return backend.DownloadWindow{Queued: len(chs), Chapters: slices.Clone(chs)}, nil
+	}
+	e := newPolicyTestEnv(t, conn)
+	e.a.setReadAheadCount(2)
+	e.newSingleReader(1, []int{10, 11, 12, 13}, 0)
+
+	e.a.scheduleReadAhead()
+	e.fireLatestTimer()
+	e.drain()
+	<-started
+	e.a.setReadAheadCount(0)
+	close(release)
+
+	ra := &e.a.dlPolicy.readAhead
+	e.waitUntil("installed window cleared", func() bool {
+		return len(conn.getAheadCalls()) == 2 && ra.status == raIdle
+	})
+	if got := conn.held(); len(got.chapters) != 0 {
+		t.Fatalf("server still holds %+v after disabling", got)
+	}
+	if ra.holdsWindow() || ra.dirty {
+		t.Fatalf("read-ahead state after clearing: %+v", ra)
+	}
+}
+
+// A failed clear is retried on reconnect even while the reader stays in a
+// state that suppresses read-ahead.
+func TestReadAheadRetriesFailedClearWhileReaderSuppressed(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		suppress func(r *reader)
+	}{
+		{"rewind", func(r *reader) { r.rewind = &rewind.Entry{Origin: rewind.Spot{Chapter: 15}} }},
+		{"end", func(r *reader) { r.end = &readerEnd{} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			failClear := true
+			conn := &fakeDownloadPolicyConn{}
+			conn.aheadFn = func(_ context.Context, _ int, chs []int) (backend.DownloadWindow, error) {
+				conn.mu.Lock()
+				fail := len(chs) == 0 && failClear
+				if fail {
+					failClear = false
+				}
+				conn.mu.Unlock()
+				if fail {
+					return backend.DownloadWindow{}, errors.New("offline")
+				}
+				return backend.DownloadWindow{Queued: len(chs), Chapters: slices.Clone(chs)}, nil
+			}
+			e := newPolicyTestEnv(t, conn)
+			e.a.setReadAheadCount(2)
+			r := e.newSingleReader(1, []int{10, 11, 12, 13}, 0)
+			e.a.scheduleReadAhead()
+			e.fireLatestTimer()
+			e.waitUntil("active window", func() bool { return e.a.dlPolicy.readAhead.status == raActive })
+
+			tc.suppress(r)
+			e.a.setReadAheadCount(0)
+			ra := &e.a.dlPolicy.readAhead
+			e.waitUntil("failed clear", func() bool { return ra.status == raFailed && ra.dirty })
+
+			e.a.liveChanged(true)
+			e.waitUntil("clear retried on reconnect", func() bool { return len(conn.getAheadCalls()) == 3 && !ra.dirty })
+			if calls := conn.getAheadCalls(); calls[2].anchor != 0 || len(calls[2].chapters) != 0 {
+				t.Fatalf("retry = %+v; want an empty window", calls[2])
+			}
+			if ra.holdsWindow() {
+				t.Fatalf("window still held after retry: %+v", ra.active)
+			}
+		})
+	}
+}
+
+// Another client lifting an exclusion during reading reaches the read-ahead
+// gate without waiting for the reader to close.
+func TestReadAheadSettingsChangeWhileReading(t *testing.T) {
+	orig := changeDelay
+	changeDelay = time.Millisecond
+	t.Cleanup(func() { changeDelay = orig })
+
+	var mu sync.Mutex
+	excluded := true
+	conn := &fakeDownloadPolicyConn{
+		scopeFn: func(context.Context) (backend.DownloadScope, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			cats := map[int]backend.Inclusion{}
+			if excluded {
+				cats[9] = backend.InclusionExclude
+			}
+			return backend.DownloadScope{Categories: cats}, nil
+		},
+	}
+	e := newPolicyTestEnv(t, conn)
+	e.a.libraryLoaded = true
+	e.a.mangas = []*manga{{id: 1, categories: []int{9}}}
+	e.a.loadDownloadPolicy()
+	e.waitUntil("policy ready", func() bool { return e.a.dlPolicy.status == dlPolicyReady })
+	e.a.setReadAheadCount(2)
+	e.newSingleReader(1, []int{10, 11, 12}, 0)
+	e.a.scheduleReadAhead()
+	ra := &e.a.dlPolicy.readAhead
+	if ra.status != raSuppressed || ra.reason != "excluded" {
+		t.Fatalf("excluded gate: got %+v", ra)
+	}
+
+	mu.Lock()
+	excluded = false
+	mu.Unlock()
+	loads := conn.getScopeCalls()
+	e.a.changed(backend.Change{Settings: true})
+	e.waitUntil("scope reloaded and read-ahead scheduled", func() bool {
+		return conn.getScopeCalls() > loads && ra.status == raScheduled
+	})
+	e.fireLatestTimer()
+	e.waitUntil("window sent", func() bool { return len(conn.getAheadCalls()) == 1 })
+
+	// Progress echoes while reading do not reload the scope again.
+	loads = conn.getScopeCalls()
+	e.a.changed(backend.Change{Manga: []int{1}})
+	e.waitUntil("change applied", func() bool { return !e.a.changes.armed })
+	e.drain()
+	if got := conn.getScopeCalls(); got != loads {
+		t.Fatalf("scope reloaded %d more times on a progress change", got-loads)
+	}
+}
+
+// Returning from a look-back to its original chapter resumes read-ahead there.
+func TestReadAheadResumesAfterReturningFromLookBack(t *testing.T) {
+	conn := &fakeDownloadPolicyConn{}
+	e := newPolicyTestEnv(t, conn)
+	e.a.setReadAheadCount(2)
+	r := e.newSingleReader(1, []int{10, 11, 12, 13}, 0)
+	// Looking back at chapter 10 from chapter 11, on the way back.
+	origin := rewind.Spot{Manga: 1, Chapter: 11}
+	r.rewind = &rewind.Entry{Origin: origin}
+	r.returning = &origin
+	r.path = append(r.path, step{d: r.d, id: 11})
+	r.pages = append(r.pages, page{step: 1, num: 0, total: 2})
+	r.index = 2
+
+	e.a.trackProgress(false)
+	if r.rewind != nil {
+		t.Fatal("returning to the original chapter should end the look-back")
+	}
+	ra := &e.a.dlPolicy.readAhead
+	if !ra.armed || ra.status != raScheduled {
+		t.Fatalf("expected read-ahead scheduled after returning, got %+v", ra)
+	}
+	e.fireLatestTimer()
+	e.waitUntil("window sent", func() bool { return len(conn.getAheadCalls()) == 1 })
+	if c := conn.getAheadCalls()[0]; c.anchor != 11 || !slices.Equal(c.chapters, []int{12, 13}) {
+		t.Fatalf("call = %+v; want anchor=11 chapters=[12 13]", c)
+	}
+}

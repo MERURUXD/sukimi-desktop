@@ -93,6 +93,23 @@ type readAheadState struct {
 
 	dirty bool // Failed window retained for retry on reconnect.
 	err   error
+
+	// The server replaces the account's whole window on each SetDownloadAhead,
+	// so requests run one at a time: overlapping ones could finish out of
+	// order and leave an older window installed. pending records that a newer
+	// window was wanted while one was running; it is reconciled from the
+	// latest reader state once that request completes.
+	inflight bool
+	pending  bool
+	// unconfirmed is true from sending a nonempty window until a request
+	// succeeds, while the server may hold chapters that active does not show.
+	unconfirmed bool
+}
+
+// holdsWindow reports whether the server may hold a nonempty read-ahead window
+// that disabling read-ahead has to clear.
+func (ra *readAheadState) holdsWindow() bool {
+	return ra.unconfirmed || (ra.hasActive && len(ra.active.Chapters) > 0)
 }
 
 // downloadPolicyState coordinates server-executed DownloadScope policy,
@@ -566,7 +583,7 @@ func (a *app) setReadAheadCount(n int) {
 	clamped := readahead.Clamp(n)
 	st.readAhead.count = clamped
 	if clamped == 0 {
-		if st.readAhead.hasActive && len(st.readAhead.active.Chapters) > 0 {
+		if st.readAhead.holdsWindow() {
 			a.clearReadAheadWindow()
 			return
 		}
@@ -631,39 +648,149 @@ func (a *app) clearReadAheadWindow() {
 	ra.status = raRunning
 	ra.err = nil
 	ra.reason = ""
-	gen, seq, ctx := a.gen, ra.seq, a.sessionCtx
+	if ra.inflight {
+		ra.pending = true
+		return
+	}
+	a.sendReadAhead(st, server, readahead.Plan{}, true, ra.seq)
+}
+
+// sendReadAhead issues one SetDownloadAhead for plan's window, or an empty
+// window when clear is set, after probing support if it is still unknown.
+// Only one request runs at a time; see readAheadState.inflight.
+func (a *app) sendReadAhead(st *downloadPolicyState, server backend.DownloadPolicy, plan readahead.Plan, clear bool, seq uint64) {
+	ra := &st.readAhead
+	anchor := plan.Window.Anchor
+	chapters := slices.Clone(plan.Window.Chapters)
+	if clear || len(chapters) == 0 {
+		anchor, chapters = 0, nil
+	}
+	ra.inflight = true
+	if len(chapters) > 0 {
+		ra.unconfirmed = true
+	}
+	needProbe := !clear && st.supported == nil
+	gen, ctx := a.gen, a.sessionCtx
 	a.later(func() func() {
-		win, err := server.SetDownloadAhead(ctx, 0, nil)
+		var (
+			win         backend.DownloadWindow
+			unsupported bool
+			err         error
+		)
+		if needProbe {
+			var sup bool
+			sup, err = server.DownloadPolicySupported(ctx)
+			unsupported = err == nil && !sup
+		}
+		if err == nil && !unsupported {
+			win, err = server.SetDownloadAhead(ctx, anchor, chapters)
+		}
 		return func() {
-			if gen != a.gen || a.dlPolicy != st || seq != st.readAhead.seq {
+			if gen != a.gen || a.dlPolicy != st {
 				return
 			}
-			if err != nil {
-				if errors.Is(err, backend.ErrNotSupported) {
-					f := false
-					st.supported = &f
-					st.status = dlPolicyUnsupported
-					ra.status = raSuppressed
-					ra.reason = "unsupported"
-					ra.dirty = false
-					ra.err = err
-					return
-				}
-				ra.status = raFailed
-				ra.err = err
-				ra.dirty = true
-				return
+			ra.inflight = false
+			a.readAheadDone(st, plan, chapters, clear, seq == ra.seq, win, unsupported, err)
+			if ra.pending {
+				ra.pending = false
+				a.reconcileReadAhead()
 			}
-			ra.active = readahead.Window{}
-			ra.hasActive = true
-			ra.lastWindow = win
-			ra.unavailable = nil
-			ra.excluded = false
-			ra.dirty = false
-			ra.err = nil
-			ra.status = raIdle
 		}
 	})
+}
+
+// readAheadDone records a completed SetDownloadAhead. Requests are serialized,
+// so a successful one tells which window the server now holds even when a
+// newer state superseded it; current is false then, and the reader-facing
+// status and reason are left to that newer state.
+func (a *app) readAheadDone(st *downloadPolicyState, plan readahead.Plan, chapters []int, clear, current bool, win backend.DownloadWindow, unsupported bool, err error) {
+	ra := &st.readAhead
+	if unsupported || errors.Is(err, backend.ErrNotSupported) {
+		f := false
+		st.supported = &f
+		st.status = dlPolicyUnsupported
+		ra.status = raSuppressed
+		ra.reason = "unsupported"
+		ra.dirty = false
+		ra.err = err
+		return
+	}
+	if err != nil {
+		// The server may or may not have replaced its window.
+		ra.dirty = true
+		if current {
+			ra.status = raFailed
+			ra.err = err
+		}
+		return
+	}
+	if !clear {
+		tr := true
+		st.supported = &tr
+	}
+	ra.active = plan.Window.Clone()
+	ra.hasActive = true
+	ra.lastWindow = win
+	ra.unconfirmed = false
+	ra.dirty = false
+	ra.unavailable = nil
+	ra.excluded = false
+	if len(chapters) > 0 {
+		if len(win.Chapters) == 0 {
+			ra.excluded = true
+		} else {
+			for i, chID := range chapters {
+				if i >= len(win.Chapters) || win.Chapters[i] == 0 {
+					ra.unavailable = append(ra.unavailable, chID)
+				}
+			}
+		}
+	}
+	if win.Queued > 0 {
+		a.quickenDownloads()
+	}
+	if !current {
+		return
+	}
+	ra.err = nil
+	switch {
+	case clear:
+		ra.status = raIdle
+		ra.reason = ""
+		return
+	case ra.excluded:
+		ra.reason = "excluded"
+	case len(ra.unavailable) > 0:
+		ra.reason = "partial_unavailable"
+	case len(chapters) > 0:
+		ra.reason = ""
+	default:
+		ra.reason = plan.Stop.String()
+	}
+	ra.status = raActive
+}
+
+// reconcileReadAhead applies the latest desired window after a request that
+// ran while a newer one was wanted. A pending debounced trigger dispatches on
+// its own, so it is left to fire.
+func (a *app) reconcileReadAhead() {
+	st := a.dlPolicy
+	ra := &st.readAhead
+	if ra.count == 0 {
+		if ra.holdsWindow() || ra.dirty {
+			a.clearReadAheadWindow()
+		}
+		return
+	}
+	if ra.armed {
+		return
+	}
+	r := a.reader
+	if r == nil || len(r.pages) == 0 || r.cur.d == nil {
+		return
+	}
+	ra.seq++
+	a.dispatchReadAhead(r, r.cur, ra.seq)
 }
 
 // readAheadGate checks all Pass 1 suppression gates for the active reader.
@@ -750,7 +877,7 @@ func (a *app) scheduleReadAhead() {
 		return
 	}
 	ra.waitingSources = false
-	if ra.count == 0 && (!ra.hasActive || len(ra.active.Chapters) == 0) {
+	if ra.count == 0 && !ra.holdsWindow() {
 		ra.status = raIdle
 		ra.reason = "disabled"
 		return
@@ -809,6 +936,13 @@ func (a *app) dispatchReadAhead(r *reader, cur step, seq uint64) {
 		return
 	}
 	ra.waitingSources = false
+	if ra.inflight {
+		// The running request's result decides what still has to change.
+		ra.pending = true
+		ra.status = raRunning
+		ra.reason = ""
+		return
+	}
 
 	plan := a.planReadAhead(r, cur, ra.count)
 	ra.lastPlan = plan
@@ -823,123 +957,21 @@ func (a *app) dispatchReadAhead(r *reader, cur step, seq uint64) {
 		if len(ra.active.Chapters) == 0 && len(plan.Window.Chapters) == 0 {
 			delta.Unchanged = true
 		}
-		if delta.Unchanged && !ra.dirty && !ra.excluded && len(ra.unavailable) == 0 {
+		if delta.Unchanged && !ra.dirty && !ra.unconfirmed && !ra.excluded && len(ra.unavailable) == 0 {
 			ra.status = raActive
 			ra.reason = "unchanged"
 			return
 		}
-	} else if len(plan.Window.Chapters) == 0 && !ra.dirty {
+	} else if len(plan.Window.Chapters) == 0 && !ra.dirty && !ra.unconfirmed {
 		ra.status = raIdle
 		ra.reason = plan.Stop.String()
 		return
 	}
 
-	server := a.conn.(backend.DownloadPolicy)
-	anchor := plan.Window.Anchor
-	chapters := slices.Clone(plan.Window.Chapters)
-	if len(chapters) == 0 {
-		anchor = 0
-		chapters = nil
-	}
-
 	ra.status = raRunning
 	ra.err = nil
 	ra.reason = ""
-	needProbe := st.supported == nil
-	gen, ctx := a.gen, a.sessionCtx
-	a.later(func() func() {
-		if needProbe {
-			sup, err := server.DownloadPolicySupported(ctx)
-			if err != nil {
-				return func() {
-					if gen != a.gen || a.dlPolicy != st || seq != st.readAhead.seq {
-						return
-					}
-					if errors.Is(err, backend.ErrNotSupported) {
-						f := false
-						st.supported = &f
-						st.status = dlPolicyUnsupported
-						ra.status = raSuppressed
-						ra.reason = "unsupported"
-						ra.dirty = false
-						ra.err = err
-						return
-					}
-					ra.status = raFailed
-					ra.err = err
-					ra.dirty = true
-				}
-			}
-			if !sup {
-				return func() {
-					if gen != a.gen || a.dlPolicy != st || seq != st.readAhead.seq {
-						return
-					}
-					f := false
-					st.supported = &f
-					st.status = dlPolicyUnsupported
-					ra.status = raSuppressed
-					ra.reason = "unsupported"
-					ra.dirty = false
-					ra.err = nil
-				}
-			}
-		}
-		win, err := server.SetDownloadAhead(ctx, anchor, chapters)
-		return func() {
-			if gen != a.gen || a.dlPolicy != st || seq != st.readAhead.seq {
-				return
-			}
-			if err != nil {
-				if errors.Is(err, backend.ErrNotSupported) {
-					f := false
-					st.supported = &f
-					st.status = dlPolicyUnsupported
-					ra.status = raSuppressed
-					ra.reason = "unsupported"
-					ra.dirty = false
-					ra.err = err
-					return
-				}
-				ra.status = raFailed
-				ra.err = err
-				ra.dirty = true
-				return
-			}
-			tr := true
-			st.supported = &tr
-			ra.active = plan.Window.Clone()
-			ra.hasActive = true
-			ra.lastWindow = win
-			ra.dirty = false
-			ra.err = nil
-			ra.status = raActive
-			ra.unavailable = nil
-			ra.excluded = false
-			if len(chapters) > 0 {
-				if len(win.Chapters) == 0 {
-					ra.excluded = true
-					ra.reason = "excluded"
-				} else {
-					for i, chID := range chapters {
-						if i >= len(win.Chapters) || win.Chapters[i] == 0 {
-							ra.unavailable = append(ra.unavailable, chID)
-						}
-					}
-					if len(ra.unavailable) > 0 {
-						ra.reason = "partial_unavailable"
-					} else {
-						ra.reason = ""
-					}
-				}
-			} else {
-				ra.reason = plan.Stop.String()
-			}
-			if win.Queued > 0 {
-				a.quickenDownloads()
-			}
-		}
-	})
+	a.sendReadAhead(st, a.conn.(backend.DownloadPolicy), plan, false, seq)
 }
 
 // retryReadAhead re-dispatches a previously failed read-ahead window (for
@@ -950,11 +982,13 @@ func (a *app) retryReadAhead() {
 	if st == nil || !st.readAhead.dirty {
 		return
 	}
+	if st.readAhead.count == 0 {
+		// Like disabling, retrying the clear bypasses reader suppression.
+		a.clearReadAheadWindow()
+		return
+	}
 	r := a.reader
 	if r == nil || len(r.pages) == 0 || r.cur.d == nil {
-		if st.readAhead.count == 0 {
-			a.clearReadAheadWindow()
-		}
 		return
 	}
 	a.cancelReadAheadTimer()
