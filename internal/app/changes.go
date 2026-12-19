@@ -77,6 +77,9 @@ func (a *app) applyChanges() {
 			a.loadCategoryManager()
 		}
 	}
+	if ch.Library || manga || ch.Meta {
+		a.smartShelvesChanged()
+	}
 	if ch.Meta {
 		a.loadLibraryMarks(false)
 	}
