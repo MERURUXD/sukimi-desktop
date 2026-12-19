@@ -1286,3 +1286,161 @@ func TestBookmarkGalleryOutOfOrderCancelRetryAndInvalidation(t *testing.T) {
 		t.Fatal("stale session response repopulated bookmarkGallery after resetSession()")
 	}
 }
+
+func TestBookmarkGalleryRemovalAfterEarlierWriteNotBusy(t *testing.T) {
+	conn := newFakeBookmarkConn()
+	conn.detailFn = func(_ context.Context, id int, _ bool) (backend.MangaDetail, error) {
+		switch id {
+		case 10:
+			return backend.MangaDetail{Title: "Manga 10", Chapters: []backend.Chapter{{ID: 101, PageBookmarks: []int{1, 3}}}}, nil
+		case 20:
+			return backend.MangaDetail{Title: "Manga 20", Chapters: []backend.Chapter{{ID: 201, PageBookmarks: []int{2, 4}}}}, nil
+		}
+		return backend.MangaDetail{}, errors.New("unexpected detail")
+	}
+	rig := newGalleryTestRig(t, conn)
+
+	remove := func(target bookmarkRemovalTarget) bookmarkRemovalResult {
+		t.Helper()
+		var got bookmarkRemovalResult
+		done := false
+		rig.a.removeBookmarkPages([]bookmarkRemovalTarget{target}, func(res bookmarkRemovalResult) {
+			got = res
+			done = true
+		})
+		rig.waitUntil("removal settled", func() bool { return done })
+		return got
+	}
+
+	// The first write advances the bookmark revision without any restore.
+	if got := remove(bookmarkRemovalTarget{MangaID: 10, ChapterID: 101, Pages: []int{1}}); len(got.Succeeded) != 1 {
+		t.Fatalf("first removal = %+v, want success", got)
+	}
+	if rig.a.bookmarks.revision == 0 || rig.a.restoreMark() != 0 {
+		t.Fatalf("precondition: revision=%d restoreMark=%d", rig.a.bookmarks.revision, rig.a.restoreMark())
+	}
+	// A later removal that needs a detail fetch must not mistake that for a finished restore.
+	got := remove(bookmarkRemovalTarget{MangaID: 20, ChapterID: 201, Pages: []int{2}})
+	if len(got.Succeeded) != 1 || len(got.Busy) != 0 {
+		t.Fatalf("second removal = %+v, want success without Busy", got)
+	}
+	last := conn.setMarksCalls[len(conn.setMarksCalls)-1]
+	if last.chapter != 201 || !slices.Equal(last.pages, []int{4}) {
+		t.Fatalf("second removal write = %+v, want chapter 201 -> [4]", last)
+	}
+
+	// A restore that finishes while the detail fetch is in flight still reports Busy.
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	conn.detailFn = func(_ context.Context, _ int, _ bool) (backend.MangaDetail, error) {
+		close(entered)
+		<-release
+		return backend.MangaDetail{Title: "Manga 10", Chapters: []backend.Chapter{{ID: 101, PageBookmarks: []int{3}}}}, nil
+	}
+	var busy bookmarkRemovalResult
+	done := false
+	rig.a.removeBookmarkPages([]bookmarkRemovalTarget{{MangaID: 10, ChapterID: 101, Pages: []int{3}}}, func(res bookmarkRemovalResult) {
+		busy = res
+		done = true
+	})
+	<-entered
+	rig.a.distrustAllPageMarks()
+	writes := len(conn.setMarksCalls)
+	close(release)
+	rig.waitUntil("removal across restore settled", func() bool { return done })
+	if len(busy.Busy) != 1 || !errors.Is(busy.Busy[0].Err, errBookmarkRestoreRunning) {
+		t.Fatalf("removal across a finished restore = %+v, want Busy", busy)
+	}
+	if len(conn.setMarksCalls) != writes {
+		t.Fatalf("removal across a finished restore wrote %+v", conn.setMarksCalls[writes:])
+	}
+}
+
+func TestBookmarkGalleryRemovalFencesPendingLoad(t *testing.T) {
+	removedKey := backend.PageBookmark{MangaID: 10, ChapterID: 101, Title: "Manga 10", SourceID: "s1", Page: 2}
+	kept := backend.PageBookmark{MangaID: 10, ChapterID: 101, Title: "Manga 10", SourceID: "s1", Page: 5}
+	summaryEntered := make(chan struct{})
+	summaryRelease := make(chan struct{})
+	conn := newFakeBookmarkConn()
+	conn.pageFn = func(context.Context, backend.PageBookmarkQuery) (backend.Page[backend.PageBookmark], error) {
+		return backend.Page[backend.PageBookmark]{Items: []backend.PageBookmark{removedKey, kept}}, nil
+	}
+	conn.summaryFn = func(_ context.Context, ids []int) ([]backend.Manga, error) {
+		close(summaryEntered)
+		<-summaryRelease
+		out := make([]backend.Manga, 0, len(ids))
+		for _, id := range ids {
+			out = append(out, backend.Manga{ID: id, Title: "Manga", SourceID: "s1"})
+		}
+		return out, nil
+	}
+	conn.detailFn = func(context.Context, int, bool) (backend.MangaDetail, error) {
+		return backend.MangaDetail{Title: "Manga 10", Chapters: []backend.Chapter{{ID: 101, PageBookmarks: []int{2, 5}}}}, nil
+	}
+	rig := newGalleryTestRig(t, conn)
+
+	// The refresh has read the bookmark list and is still fetching summaries.
+	rig.a.loadBookmarkGallery(bookmarkGalleryFilter{}, false)
+	<-summaryEntered
+
+	var got bookmarkRemovalResult
+	done := false
+	rig.a.removeBookmarkPages([]bookmarkRemovalTarget{{MangaID: 10, ChapterID: 101, Pages: []int{2}}}, func(res bookmarkRemovalResult) {
+		got = res
+		done = true
+	})
+	rig.waitUntil("removal settled", func() bool { return done })
+	if len(got.Succeeded) != 1 {
+		t.Fatalf("removal = %+v, want success", got)
+	}
+
+	close(summaryRelease)
+	rig.waitUntil("pending refresh drained", func() bool { return rig.a.inflight.Load() == 0 })
+	g := rig.a.bookmarkGallery
+	for _, it := range g.raw {
+		if bookmarkKeyOf(it) == bookmarkKeyOf(removedKey) {
+			t.Fatalf("refresh started before the removal brought the removed bookmark back: %+v", g.raw)
+		}
+	}
+	if !g.stale {
+		t.Fatal("gallery should stay stale so the next open refetches the list")
+	}
+}
+
+func TestBookmarkGalleryOriginalDeleteDuringSaveCommit(t *testing.T) {
+	conn := newFakeBookmarkConn()
+	rig := newGalleryTestRig(t, conn)
+	item := BookmarkGalleryItem{
+		Key:     bookmarkmedia.Key{MangaID: 5, ChapterID: 51, Page: 1},
+		MangaID: 5, ChapterID: 51, Page: 1, SourceID: "src-1", SourceAvailable: true,
+	}
+
+	reached := make(chan struct{})
+	proceed := make(chan struct{})
+	g := rig.a.ensureBookmarkGallery()
+	g.beforeOriginalCommit = func() {
+		close(reached)
+		<-proceed
+	}
+	finished := false
+	rig.a.saveBookmarkOriginal(context.Background(), item, func(bookmarkOriginalResult) { finished = true })
+
+	// The worker has fetched the image and is about to commit when the original is deleted.
+	<-reached
+	if _, err := rig.a.deleteBookmarkOriginals(item.Key); err != nil {
+		t.Fatalf("deleteBookmarkOriginals: %v", err)
+	}
+	close(proceed)
+	rig.waitUntil("save worker drained", func() bool { return rig.a.inflight.Load() == 0 })
+
+	if _, hasFile, ok := rig.a.lookupBookmarkOriginal(item.Key); ok || hasFile {
+		t.Fatal("a save that was committing when the original was deleted recreated it")
+	}
+	if finished {
+		t.Fatal("superseded save must not report a result")
+	}
+	st, err := rig.a.bookmarkMediaStats()
+	if err != nil || st.Count != 0 {
+		t.Fatalf("stats after delete = %+v err=%v, want empty", st, err)
+	}
+}

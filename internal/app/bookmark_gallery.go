@@ -227,6 +227,10 @@ type bookmarkGallery struct {
 	mediaRoot   string
 	mediaSeq    uint64
 	mediaStates map[bookmarkmedia.Key]bookmarkMediaItemState
+
+	// beforeOriginalCommit is a test hook run on the save worker just before
+	// the store commit; nil in production.
+	beforeOriginalCommit func()
 }
 
 type bookmarkGallerySnapshot struct {
@@ -1157,6 +1161,7 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 			a.markChapterPending(ch.chapterID)
 		}
 		since := a.bookmarkSnapshot()
+		restore := a.restoreMark()
 		a.later(func() func() {
 			detailResp, err := conn.MangaDetail(ctx, fg.mangaID, false)
 			return func() {
@@ -1187,7 +1192,7 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 					stepDone()
 					return
 				}
-				if a.restoreRunning() || a.restoredSince(since) {
+				if a.restoreRunning() || a.restoredSince(restore) {
 					for _, ch := range fg.chapters {
 						a.releaseChapterPending(ch.chapterID)
 						res.Busy = append(res.Busy, bookmarkChapterRemovalResult{
@@ -1244,6 +1249,11 @@ func (a *app) pruneRemovedBookmarks(mangaID, chapterID int, pages []int) {
 	g := a.bookmarkGallery
 	if g == nil || len(pages) == 0 {
 		return
+	}
+	// A load still in flight may have read the list before this removal reached
+	// the server; applying it later would bring the pruned pages back.
+	if g.state == bookmarkGalleryLoading || g.state == bookmarkGalleryLoadingMore {
+		a.markBookmarkGalleryStale()
 	}
 	drop := make(map[bookmarkmedia.Key]struct{}, len(pages))
 	for _, p := range pages {
@@ -1500,6 +1510,7 @@ func (a *app) saveBookmarkOriginal(ctx context.Context, item BookmarkGalleryItem
 	owner := g.mediaOwner
 	gen := a.gen
 	conn := a.conn
+	commitHook := g.beforeOriginalCommit
 
 	a.later(func() func() {
 		defer cancel()
@@ -1522,10 +1533,13 @@ func (a *app) saveBookmarkOriginal(ctx context.Context, item BookmarkGalleryItem
 				res.State, res.Err = bookmarkOriginalFailed, err
 			} else if len(data) == 0 {
 				res.State, res.Err = bookmarkOriginalFailed, errBookmarkOriginalEmpty
-			} else if err := reqCtx.Err(); err != nil {
-				res.State, res.Err = bookmarkOriginalFailed, err
 			} else {
-				entry, created, err := st.Save(key, bookmarkmedia.Meta{
+				if commitHook != nil {
+					commitHook()
+				}
+				// The store rechecks reqCtx under its lock, so deleteBookmarkOriginals
+				// (cancel, then Delete) cannot be undone by this save committing late.
+				entry, created, err := st.SaveContext(reqCtx, key, bookmarkmedia.Meta{
 					WorkID:   item.WorkID,
 					SourceID: item.SourceID,
 					Ext:      pageExtFromPath(pages[key.Page]),
