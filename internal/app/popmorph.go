@@ -27,6 +27,9 @@ type popSource struct {
 	// peek, when set and true, fades the whole open panel out without closing it so the content underneath can be checked.
 	// Input, scroll position and the open state stay as they are; the control that holds peek keeps the pointer captured.
 	peek func() bool
+	// modal traps Tab traversal inside the open popover and restores focus to anchor when *open becomes false.
+	modal bool
+	onTab func(back bool)
 }
 
 // popView holds the inputs for one morph frame.
@@ -93,8 +96,27 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			p.OnPressOutside(act(func() { *open = false }))
 			// Popover shortcuts handle Escape before an underlying dialog. Unregister them while closing so the next Escape is not swallowed.
 			ui.Show(live(func() bool { return *open }), func() {
-				ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).OverlayShortcut(0, ui.KeyEscape, act(func() { *open = false }))
+				guard := ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).OverlayShortcut(0, ui.KeyEscape, act(func() { *open = false }))
+				if src.modal {
+					guard.OverlayShortcut(0, ui.KeyTab, func() {
+						if src.onTab != nil {
+							src.onTab(false)
+						}
+					})
+					guard.OverlayShortcut(ui.Shift, ui.KeyTab, func() {
+						if src.onTab != nil {
+							src.onTab(true)
+						}
+					})
+				}
 			})
+			if src.modal {
+				ui.Watch(live(func() bool { return *open }), func(now, was bool) {
+					if was && !now && p.FocusWithin() && anchor.Valid() {
+						anchor.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				})
+			}
 
 			view := ui.NewSignalFunc(popView{}, nil)
 			ui.Dynamic(func() { popLayers(view.Get(), src, radius) })

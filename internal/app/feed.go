@@ -83,6 +83,7 @@ func (a *app) feedCover(m *manga, section, slot string) {
 	show := func() bool { return hov.Get() || cover.Focused() }
 	cover.Children(func() { a.coverArtLive(cover, m, show, "") })
 	a.flyingTo(m, false, slot, cover, nil)
+	a.registerFocusTarget(detailFocusKey(section, slot), detailFocusGroup(section), cover)
 	cover.OnClick(act(func() {
 		a.openDetailFromCover(m, section, feedFlight{slot: slot, from: cover.Bounds(), r: feedCoverR})
 	}))

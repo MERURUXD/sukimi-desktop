@@ -25,6 +25,7 @@ type choiceMenu struct {
 	pressX, pressY float32
 	lastPtr        ui.Point
 	hasPtr         bool
+	keyboard       bool
 }
 
 // System default double-click limits for time and movement; MyGo's DefaultDoubleClick is not exported.
@@ -123,6 +124,7 @@ func (a *app) bindMenuButton(key string, b ui.Element, onOpen func(*choiceMenu))
 				a.menus = map[string]*choiceMenu{}
 			}
 			a.menus[key] = m
+			m.keyboard = !m.hasPtr
 			if m.hasPtr {
 				m.pressAt, m.pressX, m.pressY = c.Now(), m.lastPtr.X, m.lastPtr.Y
 				m.hasPtr = false
@@ -158,6 +160,13 @@ func (a *app) menuPanel(m *choiceMenu, key string, b ui.Element, at s.Anchor, la
 func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor, label string, src popSource, width func() float32, getItems func() []menuChoice) {
 	c := ui.Current()
 	src.reopen = m.press
+	src.modal = true
+	var onTab func(back bool)
+	src.onTab = func(back bool) {
+		if onTab != nil {
+			onTab(back)
+		}
+	}
 	popMorph(b, &m.open, &m.motion, src, menuR, func() ui.Placement { return morphPlacement(b, at) }, func(p ui.Element) {
 		p.Label(label).Style(
 			s.Width(func() s.Length { return s.Px(max(width(), b.Bounds().W)) }),
@@ -180,7 +189,13 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 		}
 		slide := tall <= menuMaxH
 		search := !slide
+		if !search && m.keyboard && m.hi < 0 && len(items) > 0 {
+			m.hi = 0
+		}
 		hi := ui.NewSignal(m.hi)
+		hiRing := ui.NewSignal(false)
+		var itemEls []ui.Element
+		var searchIn ui.Element
 		shownOf := func() []int {
 			cur := getItems()
 			return menuMatches(len(cur), func(i int) string { return cur[i].label }, m.query)
@@ -191,6 +206,11 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 				it.do()
 			}
 		})
+		focusItem := func(idx int, opts ui.FocusOptions) {
+			if idx >= 0 && idx < len(itemEls) && itemEls[idx].Valid() {
+				itemEls[idx].Focus(opts)
+			}
+		}
 		step := func(d int) {
 			shown := shownOf()
 			if len(shown) == 0 {
@@ -206,6 +226,11 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 			cur = ((cur+d)%len(shown) + len(shown)) % len(shown)
 			m.hi = cur
 			hi.Set(cur)
+			if search {
+				hiRing.Set(true)
+			} else {
+				focusItem(cur, ui.FocusOptions{FocusVisible: true})
+			}
 		}
 		enter := func() {
 			shown := shownOf()
@@ -215,23 +240,65 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 				choose(list[shown[cur]])
 			}
 		}
-		// Focus receives keyboard input; draw focus rings on items, not around the whole content.
-		host := ui.Column().FocusRing(false).Style(s.Shrink(1), s.MinHeight(0))
+		onTab = func(back bool) {
+			if search {
+				if searchIn.Valid() {
+					searchIn.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+				}
+				return
+			}
+			if cur := hi.Peek(); cur >= 0 && cur < len(itemEls) && itemEls[cur].Valid() {
+				itemEls[cur].Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+				return
+			}
+			if len(itemEls) > 0 {
+				idx := 0
+				if back {
+					idx = len(itemEls) - 1
+				}
+				m.hi = idx
+				hi.Set(idx)
+				focusItem(idx, ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+			}
+		}
+		// Keep FocusRing off the host container so rings draw on individual menu items.
+		host := ui.Column().FocusRing(false).TabStop(false).Style(s.Shrink(1), s.MinHeight(0))
 		if !search {
-			host.AutoFocus()
+			if !m.keyboard {
+				host.AutoFocus()
+			}
 			// On reopening during collapse, the existing panel will not run AutoFocus again.
 			ui.Watch(live(func() bool { return m.open }), func(open, was bool) {
 				if open && !was {
-					host.Focus()
+					if m.keyboard && len(itemEls) > 0 && itemEls[0].Valid() {
+						m.hi = 0
+						hi.Set(0)
+						itemEls[0].Focus(ui.FocusOptions{FocusVisible: true})
+					} else {
+						host.Focus()
+					}
 				}
 			})
+			// FocusGroup handles Up/Down once an item has focus; OverlayShortcut catches the first arrow press from a pointer-opened menu.
+			host.OverlayShortcut(0, ui.KeyDown, func() { step(1) })
+			host.OverlayShortcut(0, ui.KeyUp, func() { step(-1) })
+			host.OverlayShortcut(0, ui.KeyEnter, enter)
+		} else {
+			ui.Watch(live(func() bool { return m.open }), func(open, was bool) {
+				if open && !was {
+					hiRing.Set(false)
+					if searchIn.Valid() {
+						searchIn.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				}
+			})
+			host.OnShortcut(0, ui.KeyDown, func() { step(1) })
+			host.OnShortcut(0, ui.KeyUp, func() { step(-1) })
+			host.OnShortcut(0, ui.KeyEnter, enter)
 		}
-		host.OnShortcut(0, ui.KeyDown, func() { step(1) })
-		host.OnShortcut(0, ui.KeyUp, func() { step(-1) })
-		host.OnShortcut(0, ui.KeyEnter, enter)
 		host.Children(func() {
 			if search {
-				menuSearch(&m.query, enter)
+				searchIn = menuSearch(&m.query, enter)
 			}
 			ui.Watch(live(func() string { return m.query }), func(q, _ string) {
 				if q != m.matched {
@@ -242,18 +309,25 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 					}
 					m.hi = next
 					hi.Set(next)
+					hiRing.Set(next >= 0)
 				}
 			})
 			ui.ScrollView().Style(s.Shrink(1)).Children(func() {
-				ui.Column().Style(s.Padding(menuPad - 1)).Children(func() {
+				list := ui.Column().Role(ui.RoleMenu).Label(label).Style(s.Padding(menuPad - 1))
+				if !search {
+					list.FocusGroup(ui.Vertical)
+				}
+				list.Children(func() {
 					ui.Dynamic(func() {
 						epoch.Get()
 						curItems := getItems()
 						shown := menuMatches(len(curItems), func(i int) string { return curItems[i].label }, m.query)
+						itemEls = nil
 						if len(shown) == 0 {
 							menuNoMatch(m.query)
 							return
 						}
+						itemEls = make([]ui.Element, len(shown))
 						iconed := slices.ContainsFunc(curItems, func(it menuChoice) bool { return it.icon != nil })
 						for k, i := range shown {
 							k, it := k, curItems[i]
@@ -267,6 +341,12 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 								s.Height(menuItemH), s.Padding(0, menuRowX), s.Gap(menuRowX),
 								s.Radius(menuItemR), s.Align(s.Center),
 							)
+							if search {
+								item.TabStop(false)
+							} else if m.keyboard && k == m.hi {
+								item.AutoFocus(ui.FocusOptions{FocusVisible: true})
+							}
+							itemEls[k] = item
 							fill := s.RGBA(128, 128, 128, 0.16)
 							if !slide {
 								item.Style(s.Background(func() s.Color {
@@ -276,11 +356,22 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 									return s.Transparent
 								}))
 							}
+							item.OnFocus(func(in bool) {
+								if in {
+									m.hi = k
+									hi.Set(k)
+								}
+							})
 							item.OnHover(func(in bool) {
 								hov.Set(in)
 								if in {
 									m.hi = k
 									hi.Set(k)
+									if search {
+										hiRing.Set(false)
+									} else {
+										item.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+									}
 								}
 							})
 							item.OnPointer(func(e ui.PointerEvent) {
@@ -298,6 +389,15 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 								if slide {
 									ui.Show(func() bool { return hi.Get() == k }, func() {
 										rowSlide(m, fill, menuItemR)
+									})
+								}
+								if search {
+									ui.Show(func() bool { return hi.Get() == k && hiRing.Get() }, func() {
+										ui.Box().IgnoreInput(true).Style(
+											s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0),
+										).Draw(func(p *ui.Painter, r ui.Rect) {
+											p.FocusRing(r, menuItemR)
+										})
 									})
 								}
 								fg := s.Palette.Text

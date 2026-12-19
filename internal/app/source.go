@@ -370,6 +370,7 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 		})
 		getSh = liftCover(cover, hover)
 		a.flyingTo(m, false, slot, cover, getSh)
+		a.registerFocusTarget(detailFocusKey(a.section, slot), detailFocusGroup(a.section), card)
 		title := ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(500), style.LineHeight(1.35))
 		if lines > 1 {
 			title.Style(style.Wrap(true), style.MaxLines(lines))

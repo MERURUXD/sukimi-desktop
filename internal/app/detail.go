@@ -71,6 +71,9 @@ type detail struct {
 	viewAt         int
 	opened         time.Time
 	heroEl         ui.Element // the return flight starts at the large cover's current position
+	focusOrder     int        // order of the triggering control in its section for nearest-sibling fallback
+	focusPos       ui.Point   // visual center of the triggering control at open time
+	focusHasPos    bool
 	sheet          bool
 	tags           tagEditor
 	filter         int
@@ -206,6 +209,7 @@ func detailStatusLabel(m locales.Messages, status backend.MangaStatus) string {
 func (a *app) openDetail(m *manga) *detail {
 	d := a.showDetail(m)
 	if d != nil {
+		a.recordDetailFocus(d)
 		a.showDetailSnap(d)
 		a.refreshDetail(d)
 	}
@@ -295,6 +299,7 @@ func (a *app) shownDetail() *detail {
 func (a *app) openDetailFrom(m *manga, from string) {
 	if d := a.openDetail(m); d != nil {
 		d.from = from
+		a.recordDetailFocus(d)
 		a.section = d.host()
 	}
 }
@@ -302,6 +307,7 @@ func (a *app) openDetailFrom(m *manga, from string) {
 func (a *app) openDetailFromCover(m *manga, from string, ff feedFlight) {
 	if d := a.openDetail(m); d != nil {
 		d.from, d.slot, d.slotR = from, ff.slot, ff.r
+		a.recordDetailFocus(d)
 		a.section = d.host()
 		a.flight = &flight{m: m, from: ff.from, toDetail: true, section: from, slot: ff.slot, cellR: ff.r, cellShadow: ff.sh}
 	}
@@ -332,6 +338,7 @@ func (a *app) closeDetail() {
 	if d == nil {
 		return
 	}
+	a.requestDetailFocusRestore(d)
 	hero := d.heroEl.Bounds()
 	if d.from != "" {
 		a.section = d.from
@@ -507,6 +514,7 @@ func (a *app) detailBarPill(d *detail, t *ui.Theme, stuck bool) {
 		back.Children(func() {
 			animIcon(iconBack, 18, iconAnimOpts{Hovered: backHov.Get})
 		}).OnClick(act(a.closeDetail))
+		a.registerFocusTarget(detailBackFocusKey, "", back)
 		if !stuck {
 			return
 		}

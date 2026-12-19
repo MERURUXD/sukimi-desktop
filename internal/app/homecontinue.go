@@ -408,6 +408,7 @@ func (a *app) contCover(m *manga, f coverFrame) {
 		art(cover.Style(style.Radius(f.r)))
 	}
 	a.flyingTo(m, false, slot, pic, nil)
+	a.registerFocusTarget(detailFocusKey(sectionHome, slot), detailFocusGroup(sectionHome), cover)
 	cover.OnClick(act(func() {
 		a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: pic.Bounds(), r: f.r})
 	}))
@@ -634,6 +635,7 @@ func (a *app) contButtons(p *homePage, r homeRead, m *manga, tight bool) {
 		ui.Text(msgs.CommonContinueReading()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(ink), style.SingleLine(true))
 	}).OnClick(act(func() { a.homeContinue(p, r) }))
 	a.entryAt(entryHome, goOn, ctrlR)
+	a.registerFocusTarget(readerFocusKey(entryKey(entryHome, m.id)), readerFocusGroup(entryKey(entryHome, m.id)), goOn)
 	glassButton(ui.ButtonBase().Key("detail").Label(msgs.HomeMangaDetails(m.title)).Style(style.Height(ctrlH), style.Padding(0, 14), style.Radius(ctrlR), style.NoShrink(true)), t, false).
 		Children(func() { glassText(msgs.HomeDetails()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
 		OnClick(act(func() { a.openDetailFrom(m, sectionHome) }))
@@ -838,13 +840,14 @@ func (a *app) contDeck(p *homePage, g plainGeo) {
 		item.Children(func() {
 			a.coverArt(item, m, false)
 			ui.Show(hero, func() {
-				ui.ButtonBase().Key("heroBtn").FocusRingOffset(-focusRingW).Style(
+				btn := ui.ButtonBase().Key("heroBtn").FocusRingOffset(-focusRingW).Style(
 					style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(coverR),
 				).Label(msgs.HomeMangaDetails(m.title)).OnClick(act(func() {
 					if p.cur%len(ids) == i {
 						a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: item.Bounds(), r: coverR})
 					}
 				}))
+				a.registerFocusTarget(detailFocusKey(sectionHome, slot), detailFocusGroup(sectionHome), btn)
 			})
 			ui.Show(func() bool { return !hero() }, func() {
 				cap := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).IgnoreInput(true)

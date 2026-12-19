@@ -996,6 +996,12 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 		})
 		getSh = liftCover(cover, func() bool { return !live(func() bool { return a.picking })() && (hov.Get() || menuOpen()) })
 		a.flyingTo(m, false, "", cover, getSh)
+		a.registerFocusTarget(detailFocusKey(sectionLib, strconv.Itoa(m.id)), detailFocusGroup(sectionLib), tile)
+		if m.work != nil {
+			if src := a.shelfWorkSource(m); src != nil && src.id != m.id {
+				a.registerFocusTarget(detailFocusKey(sectionLib, strconv.Itoa(src.id)), detailFocusGroup(sectionLib), tile)
+			}
+		}
 		ui.Text(m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))
 		var status ui.Element
 		switch {

@@ -228,7 +228,13 @@ type app struct {
 	barPreview   *ui.Signal[string]
 	barSearch    *ui.Signal[bool]
 	entry        string // Entry point used to open the reader.
+	entryOrder   int
+	entryPos     ui.Point
+	entryHasPos  bool
 	doors        map[string]readerDoor
+	focusTargets map[string]focusEntry
+	focusSeq     map[string]int
+	pendingFocus *focusRequest
 	motion       *readerMotion
 	reduceMotion bool         // Cache the preference each frame because click handlers cannot read Context.
 	afterClick   func(func()) // Tests hold page turns pending double-click detection; nil uses the normal double-click timer.
@@ -358,6 +364,8 @@ func (a *app) resetSession() {
 	a.libraryStale = false
 	a.dropMotion()
 	a.entry, a.doors = "", nil
+	a.entryOrder, a.entryPos, a.entryHasPos = 0, ui.Point{}, false
+	a.focusTargets, a.focusSeq, a.pendingFocus = nil, nil, nil
 	// Session expiry and sign-out can exit the reader directly. Release its keep-awake request and undo reader-owned fullscreen here too.
 	a.syncAwake()
 	a.leaveFullScreen()
@@ -574,6 +582,14 @@ func (a *app) view() {
 	ui.Watch(live(func() *readerMotion { return a.motion }), func(m, _ *readerMotion) {
 		if m != nil {
 			motionLoop.Start()
+		}
+	})
+	focusLoop := ui.OnFrame(func(_ ui.Frame) bool {
+		return a.applyPendingFocus()
+	})
+	ui.Watch(live(func() *focusRequest { return a.pendingFocus }), func(req, _ *focusRequest) {
+		if req != nil {
+			focusLoop.Start()
 		}
 	})
 
