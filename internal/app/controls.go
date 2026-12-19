@@ -772,16 +772,35 @@ func iconPill(label string, icon *ui.SVG) ui.Element {
 	return kitIconButton(label, icon, kitButtonOpts{Variant: btnGlass, Size: sizeMD})
 }
 
-func pickBarNeedsCompact(width, widest float32, status, selectAll string, actions []string) bool {
-	if width < widest-60 {
-		return true
+const (
+	pickBarGap          = float32(6)
+	pickBarStatusMargin = float32(18)
+	pickBarToggleChrome = float32(30)
+	pickBarExitW        = float32(barBtn + 4)
+	pickBarSafety       = float32(4)
+)
+
+func pickBarStatusWidth(status string) float32 {
+	return float32(math.Ceil(float64(shapeText(status, style.Of(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum")), 0).Width)))
+}
+
+func pickBarToggleWidth(toggle string) float32 {
+	return float32(math.Ceil(float64(shapeText(toggle, style.Of(style.FontSize(fontBody)), 0).Width))) + pickBarToggleChrome
+}
+
+func pickBarFullActionWidth(label string, armed bool) float32 {
+	attrs := []style.Attr{style.FontSize(fontBody)}
+	if armed {
+		attrs = append(attrs, style.FontWeight(600))
 	}
-	statusW := shapeText(status, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width
-	bodyAttr := style.Of(style.FontSize(fontBody))
-	selectW := shapeText(selectAll, bodyAttr, 0).Width
-	required := statusW + selectW + float32(2*(barPad-1)+18+32+barBtn+4+3*6)
+	w := float32(math.Ceil(float64(shapeText(label, style.Of(attrs...), 0).Width)))
+	return w + 2*14 + 6 + 15
+}
+
+func pickBarNeedsCompact(width float32, status, selectAll string, actions []string) bool {
+	required := float32(2*barPad) + pickBarStatusWidth(status) + pickBarStatusMargin + pickBarToggleWidth(selectAll) + pickBarExitW + 3*pickBarGap + pickBarSafety
 	for _, label := range actions {
-		required += shapeText(label, bodyAttr, 0).Width + 2*14 + 6 + 15 + 6
+		required += pickBarFullActionWidth(label, false) + pickBarGap
 	}
 	return width < required
 }

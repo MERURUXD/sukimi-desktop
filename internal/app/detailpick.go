@@ -258,12 +258,44 @@ func (a *app) chapterPickBar(d *detail, w float32) {
 	if unreadArmed {
 		unreadLabel = m.DetailConfirmMarkUnread()
 	}
-	actionLabels := []string{m.DetailMarkRead(), unreadLabel, m.DetailDownload(), bookmarkLabel}
-	if a.off != nil {
-		actionLabels = append(actionLabels, localLabel)
+	actions := []shelfPickAction{
+		{key: "mark-read", label: m.DetailMarkRead(), icon: iconCheckAll, primary: true, run: func() {
+			a.markIDs(d, s.read, true)
+			d.togglePicking()
+		}},
+		{key: "mark-unread", label: unreadLabel, icon: iconCircle, danger: unreadArmed, armed: unreadArmed, primary: true, run: func() {
+			a.markUnread(d, s, d.togglePicking)
+		}},
+		{key: "download", label: m.DetailDownload(), icon: iconDownloaded, primary: true, disabled: a.downloadBusy(), run: func() {
+			a.downloadLocs(a.locsOf(d, s.download))
+		}},
 	}
+	if a.off != nil {
+		if deleteLocal {
+			actions = append(actions, shelfPickAction{
+				key: "delete-local", label: localLabel, icon: iconOffline, danger: deleteLocalConfirmed, armed: deleteLocalConfirmed,
+				run: func() { a.askDeleteOffline(s.stored) },
+			})
+		} else {
+			actions = append(actions, shelfPickAction{
+				key: "save-local", label: localLabel, icon: iconOffline,
+				run: func() { a.saveOfflineLocs(a.locsOf(d, s.save)) },
+			})
+		}
+	}
+	pending := a.bookmarkIDsPending(append(slices.Clone(s.bookmark), s.unbookmark...))
+	actions = append(actions, shelfPickAction{
+		key: "bookmark", label: bookmarkLabel, icon: iconBookmark, disabled: pending,
+		run: func() {
+			if s.allBookmarked {
+				a.setChapterBookmarks(d, a.locsOf(d, s.unbookmark), false)
+			} else {
+				a.setChapterBookmarks(d, a.locsOf(d, s.bookmark), true)
+			}
+		},
+	})
 	a.raiseFloor(20 + barH)
-	detailPickBar(w, 760, len(picked), status, allPicked, func() {
+	a.detailPickBar(w, 760, len(picked), status, allPicked, func() {
 		d.picked = map[int]bool{}
 		if !allPicked {
 			for _, l := range lines {
@@ -273,35 +305,5 @@ func (a *app) chapterPickBar(d *detail, w float32) {
 	}, func() {
 		a.offlineDeleteConfirm = nil
 		d.togglePicking()
-	}, func(none, compact bool) {
-		barAction("mark-read", m.DetailMarkRead(), iconCheckAll, false, none, compact).OnClick(act(func() {
-			a.markIDs(d, s.read, true)
-			d.togglePicking()
-		}))
-		barAction("mark-unread", unreadLabel, iconCircle, unreadArmed, none, compact).OnClick(act(func() {
-			a.markUnread(d, s, d.togglePicking)
-		}))
-		barAction("download", m.DetailDownload(), iconDownloaded, false, none || a.downloadBusy(), compact).OnClick(act(func() {
-			a.downloadLocs(a.locsOf(d, s.download))
-		}))
-		if a.off != nil {
-			if deleteLocal {
-				barAction("delete-local", localLabel, iconOffline, deleteLocalConfirmed, none, compact).OnClick(act(func() {
-					a.askDeleteOffline(s.stored)
-				}))
-			} else {
-				barAction("save-local", localLabel, iconOffline, false, none, compact).OnClick(act(func() {
-					a.saveOfflineLocs(a.locsOf(d, s.save))
-				}))
-			}
-		}
-		pending := a.bookmarkIDsPending(append(slices.Clone(s.bookmark), s.unbookmark...))
-		barAction("bookmark", bookmarkLabel, iconBookmark, false, none || pending, compact).OnClick(act(func() {
-			if s.allBookmarked {
-				a.setChapterBookmarks(d, a.locsOf(d, s.unbookmark), false)
-			} else {
-				a.setChapterBookmarks(d, a.locsOf(d, s.bookmark), true)
-			}
-		}))
-	}, actionLabels...)
+	}, actions)
 }

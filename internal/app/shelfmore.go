@@ -553,16 +553,18 @@ func (a *app) togglePicking() {
 	a.removeConfirm = nil
 }
 
-// widest is the width needed to show all action labels. Use icons only below that width.
+// shelfPickAction describes one action in the Library or Work Details multi-select toolbar.
 type shelfPickAction struct {
 	key, label string
 	icon       *ui.SVG
 	danger     bool
+	armed      bool
+	primary    bool
 	disabled   bool
 	run        func()
 }
 
-func pickBar(w, widest float32, count int, allPicked bool, all, exit func(), actions []shelfPickAction) {
+func (a *app) pickBar(w, widest float32, count int, allPicked bool, all, exit func(), actions []shelfPickAction) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	unit := m.LibraryUnitTitles()
@@ -574,43 +576,259 @@ func pickBar(w, widest float32, count int, allPicked bool, all, exit func(), act
 	if allPicked {
 		selectLabel = m.LibraryDeselectAll()
 	}
-	labels := make([]string, 0, len(actions))
-	for _, action := range actions {
-		labels = append(labels, action.label)
-	}
 	text := selectionBarText{status, selectLabel, m.LibrarySelectionActions(), m.LibraryExitSelection(), m.LibraryExitSelectionShortcut()}
-	selectionBar(w, widest, text, all, exit, labels, func(compact bool) {
-		for _, action := range actions {
-			action := action
-			barAction(action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact).OnClick(act(func() {
-				action.run()
-			}))
-		}
-	})
+	a.selectionBar(w, widest, text, all, exit, actions, count == 0)
 }
 
 type selectionBarText struct {
 	status, toggle, label, exit, exitTip string
 }
 
-// selectionBar is the bottom glass toolbar for library and detail multi-select. It shows status, Select All, actions, and Exit, with icons-only actions if space is tight.
-func selectionBar(w, widest float32, text selectionBarText, all, exit func(), labels []string, actions func(compact bool)) {
+type selectionBarPlan struct {
+	compact    bool
+	statusMaxW float32
+	toggleMaxW float32
+	armedMaxW  float32
+	keep       []bool
+	overflow   []shelfPickAction
+}
+
+func planSelectionBar(barW float32, status, toggle string, actions []shelfPickAction) selectionBarPlan {
+	plan := selectionBarPlan{keep: make([]bool, len(actions))}
+	statusW := pickBarStatusWidth(status)
+	toggleW := pickBarToggleWidth(toggle)
+	innerW := barW - float32(2*barPad) - pickBarSafety
+	afterExit := max(innerW-pickBarExitW-3*pickBarGap, 0)
+
+	minActionSlot := float32(0)
+	if len(actions) > 0 {
+		minActionSlot = float32(barBtn) + pickBarGap
+	}
+
+	// Reserve toggle width first; only cap it if an unusually long label would starve the bar.
+	usedToggleW := toggleW
+	maxToggleLimit := max(afterExit-minActionSlot-60, 48)
+	if toggleW > maxToggleLimit && afterExit > 0 {
+		plan.toggleMaxW = maxToggleLimit
+		usedToggleW = plan.toggleMaxW
+	}
+
+	// Reserve status width; only truncate with ellipsis if long status text would push actions or Exit out of barW.
+	usedStatusW := statusW + pickBarStatusMargin
+	maxStatusTotal := max(afterExit-usedToggleW-minActionSlot, 0)
+	if usedStatusW > maxStatusTotal {
+		plan.statusMaxW = max(maxStatusTotal-pickBarStatusMargin, 0)
+		usedStatusW = plan.statusMaxW + pickBarStatusMargin
+	}
+
+	availW := max(afterExit-usedStatusW-usedToggleW, 0)
+	if len(actions) == 0 {
+		return plan
+	}
+
+	labels := make([]string, len(actions))
+	fullW := float32(0)
+	for i, action := range actions {
+		labels[i] = action.label
+		fullW += pickBarFullActionWidth(action.label, action.armed) + pickBarGap
+	}
+
+	plan.compact = pickBarNeedsCompact(barW, status, toggle, labels) || fullW > availW
+	if !plan.compact {
+		for i := range actions {
+			plan.keep[i] = true
+		}
+		return plan
+	}
+
+	// In compact mode, armed actions stay expanded so the confirmation label matches the toast.
+	compactTotal := float32(0)
+	armedCount := 0
+	for _, action := range actions {
+		if action.armed {
+			armedCount++
+			compactTotal += pickBarFullActionWidth(action.label, true) + pickBarGap
+		} else {
+			compactTotal += float32(barBtn) + pickBarGap
+		}
+	}
+	if compactTotal <= availW {
+		for i := range actions {
+			plan.keep[i] = true
+		}
+		return plan
+	}
+
+	// Actions overflow availW: keep armed actions, reserve room for the overflow button if any non-armed actions exist,
+	// then keep danger, primary, and remaining actions in priority order.
+	usedW := float32(0)
+	for i, action := range actions {
+		if action.armed {
+			plan.keep[i] = true
+			usedW += pickBarFullActionWidth(action.label, true) + pickBarGap
+		}
+	}
+	hasOverflowCandidates := armedCount < len(actions)
+	moreSlot := float32(0)
+	if hasOverflowCandidates {
+		moreSlot = float32(barBtn) + pickBarGap
+		usedW += moreSlot
+	}
+	if armedCount > 0 && usedW > availW {
+		budget := max(availW-moreSlot, float32(barBtn)+pickBarGap)
+		plan.armedMaxW = max(budget/float32(armedCount)-pickBarGap, float32(barBtn))
+		usedW = availW
+	}
+
+	iconSlot := float32(barBtn) + pickBarGap
+	pickPass := func(match func(shelfPickAction) bool) {
+		for i, action := range actions {
+			if plan.keep[i] || !match(action) {
+				continue
+			}
+			if usedW+iconSlot <= availW {
+				plan.keep[i] = true
+				usedW += iconSlot
+			}
+		}
+	}
+	pickPass(func(a shelfPickAction) bool { return a.danger })
+	pickPass(func(a shelfPickAction) bool { return a.primary })
+	pickPass(func(a shelfPickAction) bool { return true })
+
+	for i, action := range actions {
+		if !plan.keep[i] {
+			plan.overflow = append(plan.overflow, action)
+		}
+	}
+	return plan
+}
+
+// selectionBar is the bottom glass toolbar for library and detail multi-select. It shows status, Select All, actions, and Exit,
+// switching to compact icons and an overflow menu when space is tight while keeping Exit strictly inside barW.
+func (a *app) selectionBar(w, widest float32, text selectionBarText, all, exit func(), actions []shelfPickAction, none bool) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
 	barW := min(widest, max(w-sideRoom-2*edge, 240))
-	compact := pickBarNeedsCompact(barW, widest, text.status, text.toggle, labels)
+	plan := planSelectionBar(barW, text.status, text.toggle, actions)
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
 	bar := ui.Row().Key("pickbar").Label(text.label).Style(
 		style.Position(style.Absolute), style.Left(left), style.Bottom(20), style.Width(barW),
-		style.Height(barH), style.Padding(barPad-1), style.Gap(6), style.Align(style.Center), style.Radius(barH/2),
+		style.Height(barH), style.Padding(barPad-1), style.Gap(pickBarGap), style.Align(style.Center), style.Radius(barH/2),
 	)
 	navGlass(bar).Children(func() {
-		glassText(text.status).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true), style.Margin(0, 6, 0, 12))
-		softButton(text.toggle).OnClick(act(all))
+		st := glassText(text.status).Style(
+			style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"),
+			style.SingleLine(true), style.Margin(0, 6, 0, 12),
+		)
+		if plan.statusMaxW > 0 {
+			st.Style(style.MaxWidth(plan.statusMaxW), style.Ellipsis("…"), style.MinWidth(0))
+		} else {
+			st.Style(style.NoShrink(true))
+		}
+		var toggleBtn ui.Element
+		if plan.toggleMaxW > 0 {
+			toggleBtn = kitButton(text.toggle, kitButtonOpts{Variant: btnGlass, Size: sizeSM, Shrink: true}).Style(style.MaxWidth(plan.toggleMaxW))
+		} else {
+			toggleBtn = softButton(text.toggle)
+		}
+		toggleBtn.OnClick(act(all))
 		ui.Spacer()
-		actions(compact)
+
+		renderAction := func(action shelfPickAction) {
+			maxW := float32(0)
+			if action.armed {
+				maxW = plan.armedMaxW
+			}
+			barAction(action.key, action.label, action.icon, action.danger, action.armed, none || action.disabled, plan.compact, maxW).OnClick(act(func() {
+				action.run()
+			}))
+		}
+
+		// Place the overflow trigger before trailing danger actions so Remove stays anchored next to Exit.
+		trailingDanger := -1
+		for i := len(actions) - 1; i >= 0; i-- {
+			if plan.keep[i] {
+				if actions[i].danger {
+					trailingDanger = i
+				}
+				break
+			}
+		}
+
+		renderOverflow := func() {
+			if len(plan.overflow) == 0 {
+				return
+			}
+			allDisabled := none
+			if !allDisabled {
+				allDisabled = true
+				for _, action := range plan.overflow {
+					if !action.disabled {
+						allDisabled = false
+						break
+					}
+				}
+			}
+			moreLabel := m.DetailMoreActions()
+			moreHov := ui.NewSignal(false)
+			moreHovFlag := false
+			moreBtn := ui.ButtonBase().Key("pickbar-more").Label(moreLabel).Tooltip(moreLabel).Disabled(allDisabled).Style(
+				style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
+				style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+			)
+			if allDisabled {
+				moreBtn.Style(style.Opacity(0.4))
+			} else {
+				moreBtn.Style(style.Hover(style.Background(rowHover)))
+			}
+			moreBtn.OnHover(func(h bool) {
+				moreHovFlag = h
+				moreHov.Set(h)
+			})
+			moreBtn.Children(func() {
+				controlGlyph(true, iconMore, 15, iconAnimOpts{Hovered: moreHov.Get, Disabled: allDisabled})
+			})
+			if a != nil && !allDisabled {
+				overflow := plan.overflow
+				src := popSource{glass: true, hovered: &moreHovFlag, glyph: func() { ui.Icon(iconMore).Style(style.Width(15), style.Height(15)) }}
+				a.actionMenu("pickbar-more", moreBtn, style.AnchorBottomEnd, moreLabel, src, func() []menuItem {
+					items := make([]menuItem, 0, len(overflow))
+					for _, action := range overflow {
+						action := action
+						var do func()
+						if !none && !action.disabled {
+							do = action.run
+						}
+						items = append(items, menuItem{
+							label:  action.label,
+							icon:   action.icon,
+							danger: action.danger,
+							do:     do,
+						})
+					}
+					return items
+				})
+			}
+		}
+
+		for i, action := range actions {
+			if !plan.keep[i] {
+				continue
+			}
+			if i == trailingDanger {
+				renderOverflow()
+			}
+			renderAction(action)
+		}
+		if trailingDanger < 0 {
+			renderOverflow()
+		}
+
 		exitHov := ui.NewSignal(false)
 		exitB := ui.ButtonBase().Key("exit").Label(text.exit).Tooltip(text.exitTip).Style(
 			style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
-			style.Align(style.Center), style.Justify(style.Center), style.Margin(0, 0, 0, 4),
+			style.Align(style.Center), style.Justify(style.Center), style.Margin(0, 0, 0, 4), style.NoShrink(true),
 			style.Hover(style.Background(rowHover)),
 		)
 		exitB.OnHover(exitHov.Set)
@@ -621,41 +839,68 @@ func selectionBar(w, widest float32, text selectionBarText, all, exit func(), la
 	})
 }
 
-func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.Element {
+func armedDangerFill(t *ui.Theme) (bg, hover, press, fg style.Color) {
+	if t.Dark {
+		bg = style.Hex("#c6362d")
+		hover = style.Hex("#d44239")
+		press = style.Hex("#a82c24")
+	} else {
+		bg = style.Hex("#b3261e")
+		hover = style.Hex("#9c2019")
+		press = style.Hex("#851a14")
+	}
+	return bg, hover, press, style.Hex("#ffffff")
+}
+
+func barAction(key, label string, icon *ui.SVG, danger, armed, none, compact bool, maxW float32) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
+	showLabel := !compact || armed
 	fg := t.Text
-	if danger {
+	if armed && !none {
+		_, _, _, fg = armedDangerFill(t)
+	} else if danger {
 		fg = dangerText(t)
-	}
-	padX := float32(14)
-	if compact {
-		padX = 13
 	}
 	hov := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(label).Disabled(none).Style(
-		style.Height(barBtn), style.Padding(0, padX), style.Gap(6), style.Radius(barBtn/2),
-		style.Align(style.Center), style.TextColor(fg),
+		style.Height(barBtn), style.Radius(barBtn/2),
+		style.Align(style.Center), style.TextColor(fg), style.NoShrink(true),
 	)
-	if compact {
+	if showLabel {
+		b.Style(style.Padding(0, 14), style.Gap(6))
+		if maxW > 0 {
+			b.Style(style.MaxWidth(maxW))
+		}
+	} else {
+		b.Style(style.Width(barBtn), style.Justify(style.Center))
 		b.Tooltip(label)
 	}
 	if none {
 		b.Style(style.Opacity(0.4))
+	} else if armed {
+		bg, hover, press, _ := armedDangerFill(t)
+		stateFill(b, bg, hover, press)
 	} else {
 		b.Style(style.Hover(style.Background(rowHover)))
 	}
 	b.OnHover(hov.Set)
 	b.Children(func() {
-		controlGlyph(!danger, icon, 15, iconAnimOpts{Hovered: hov.Get, Color: fg, Disabled: none})
-		if !compact {
+		controlGlyph(!danger && !armed, icon, 15, iconAnimOpts{Hovered: hov.Get, Color: fg, Disabled: none})
+		if showLabel {
 			var text ui.Element
-			if danger {
+			if danger || armed {
 				text = ui.Text(label)
 			} else {
 				text = glassText(label)
 			}
 			text.Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true))
+			if armed {
+				text.Style(style.FontWeight(600))
+			}
+			if maxW > 0 {
+				text.Style(style.Ellipsis("…"), style.MinWidth(0))
+			}
 		}
 	})
 	return b
@@ -676,7 +921,7 @@ func (a *app) shelfPickBar(w float32) {
 	}
 	actions := a.shelfPickActions(messages, ids)
 	a.raiseFloor(20 + barH)
-	pickBar(w, 1240, n, allPicked, func() {
+	a.pickBar(w, 1240, n, allPicked, func() {
 		a.picked = map[int]bool{}
 		if !allPicked {
 			for _, m := range a.visible {
@@ -730,17 +975,18 @@ func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction 
 		}
 		actions = append(actions, shelfPickAction{key: "nsfw", label: label, icon: icon, run: func() { a.setNSFW(picked, !allNSFW) }})
 	}
+	removeArmed := a.removalConfirmed(ids)
 	removeLabel := m.LibraryRemoveFromLibrary()
-	if a.removalConfirmed(ids) {
+	if removeArmed {
 		removeLabel = m.LibraryConfirmRemoveFromLibrary()
 	}
 	writePending := a.libraryWriting
 	return append(actions,
-		shelfPickAction{key: "mark-read", label: m.LibraryBulkMarkRead(), icon: iconCheckAll, disabled: writePending, run: func() { a.markLibrary(a.markTargets(ids), true) }},
+		shelfPickAction{key: "mark-read", label: m.LibraryBulkMarkRead(), icon: iconCheckAll, primary: true, disabled: writePending, run: func() { a.markLibrary(a.markTargets(ids), true) }},
 		shelfPickAction{key: "mark-unread", label: m.LibraryBulkMarkUnread(), icon: iconCircle, disabled: writePending, run: func() { a.markLibrary(a.markTargets(ids), false) }},
-		shelfPickAction{key: "categories", label: m.LibraryBulkEditCategories(), icon: iconFolders, disabled: writePending, run: func() { a.openCategorySheet(ids) }},
-		shelfPickAction{key: "download", label: m.LibraryBulkDownloadUnread(), icon: iconDownloaded, disabled: writePending || a.downloadBusy(),
+		shelfPickAction{key: "categories", label: m.LibraryBulkEditCategories(), icon: iconFolders, primary: true, disabled: writePending, run: func() { a.openCategorySheet(ids) }},
+		shelfPickAction{key: "download", label: m.LibraryBulkDownloadUnread(), icon: iconDownloaded, primary: true, disabled: writePending || a.downloadBusy(),
 			run: func() { a.downloadUnread(ids) }},
-		shelfPickAction{key: "remove", label: removeLabel, icon: iconTrash, disabled: writePending, danger: true, run: func() { a.askRemoveLibrary(ids) }},
+		shelfPickAction{key: "remove", label: removeLabel, icon: iconTrash, disabled: writePending, danger: true, armed: removeArmed, run: func() { a.askRemoveLibrary(ids) }},
 	)
 }

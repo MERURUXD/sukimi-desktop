@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -280,5 +282,245 @@ func TestShelfFilterDrillInterrupted(t *testing.T) {
 	back, _ := h.tt.Find(zh.LibraryFilterLibrary())
 	if back.H != root.H || !hasLabel(h, open) {
 		t.Fatalf("Panel height after returning to the first level is %v, previously %v", back, root)
+	}
+}
+
+func assertBoundsInside(t *testing.T, name string, inner, outer ui.Rect) {
+	t.Helper()
+	if inner.W <= 0 || inner.H <= 0 {
+		t.Fatalf("%s has empty bounds: %+v", name, inner)
+	}
+	if inner.X < outer.X-0.5 || inner.X+inner.W > outer.X+outer.W+0.5 {
+		t.Fatalf("%s (%+v) clipped outside pickbar (%+v)", name, inner, outer)
+	}
+	if inner.Y < outer.Y-0.5 || inner.Y+inner.H > outer.Y+outer.H+0.5 {
+		t.Fatalf("%s (%+v) vertically outside pickbar (%+v)", name, inner, outer)
+	}
+}
+
+func TestPickBarNeedsCompactMeasuresActualWidths(t *testing.T) {
+	// A 1100px window gives barW = 848px, well below 1240-60 = 1180px.
+	// With fewer or shorter actions that genuinely fit, pickBarNeedsCompact must not short-circuit to compact mode.
+	var fitsOne, fitsDetailZh, overflowsEightEn bool
+	tt := newTester(func() {
+		en := locales.In("en")
+		zhMsg := locales.In("zh-Hans")
+		fitsOne = !pickBarNeedsCompact(848, en.LibrarySelectedCount(1, en.LibraryUnitTitle()), en.LibrarySelectAll(), []string{en.LibraryRemoveFromLater()})
+		fitsDetailZh = !pickBarNeedsCompact(760, zhMsg.DetailPickSelected(2), zhMsg.DetailSelectAll(), []string{
+			zhMsg.DetailMarkRead(), zhMsg.DetailMarkUnread(), zhMsg.DetailDownload(), zhMsg.DetailAddBookmarks(),
+		})
+		overflowsEightEn = pickBarNeedsCompact(608, en.LibrarySelectedCount(1, en.LibraryUnitTitle()), en.LibrarySelectAll(), []string{
+			en.LibraryFavorite(), en.LibraryShelve(), en.LibraryMarkNSFW(),
+			en.LibraryBulkMarkRead(), en.LibraryBulkMarkUnread(), en.LibraryBulkEditCategories(),
+			en.LibraryBulkDownloadUnread(), en.LibraryRemoveFromLibrary(),
+		})
+	})
+	tt.Frame()
+	if !fitsOne {
+		t.Fatal("pickBarNeedsCompact prematurely collapsed a single-action bar at 848px")
+	}
+	if !fitsDetailZh {
+		t.Fatal("pickBarNeedsCompact prematurely collapsed a 4-action zh-Hans detail bar at 760px")
+	}
+	if !overflowsEightEn {
+		t.Fatal("pickBarNeedsCompact should enable compact mode for 8 English actions at 608px")
+	}
+}
+
+func TestShelfPickBarNarrowExitAndArmedRemove(t *testing.T) {
+	h := shelfHarness(t)
+	h.until("marks", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.NSFW) })
+	h.tt.Resize(860, 700)
+
+	cases := []struct {
+		locale string
+		name   string
+		dark   bool
+	}{
+		{"en", "light", false},
+		{"en", "dark", true},
+		{"zh-Hans", "light", false},
+		{"zh-Hans", "dark", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.locale+"/"+tc.name, func(t *testing.T) {
+			h.tt.SetLocale(tc.locale)
+			h.tt.SetDark(tc.dark)
+			act(func() {
+				h.a.removeConfirm = nil
+				if h.a.picking {
+					h.a.togglePicking()
+				}
+			})()
+			h.tt.Frame()
+
+			m := locales.In(tc.locale)
+			h.click(m.LibraryMultiSelect())
+			h.click("虚构作品 1")
+			h.tt.Frame()
+
+			bar, ok := h.tt.AccessNamed(m.LibrarySelectionActions())
+			if !ok {
+				t.Fatalf("pickbar not found for %s/%s", tc.locale, tc.name)
+			}
+			exit, ok := h.tt.AccessNamed(m.LibraryExitSelection())
+			if !ok {
+				t.Fatalf("exit button not found for %s/%s", tc.locale, tc.name)
+			}
+			assertBoundsInside(t, "exit (normal)", exit.Bounds, bar.Bounds)
+
+			// Arm two-step removal and verify both the confirmation pill and exit stay inside the bar.
+			h.click(m.LibraryRemoveFromLibrary())
+			h.tt.Frame()
+			if !h.a.removalConfirmed([]int{1}) {
+				t.Fatalf("expected removal to be armed after first click")
+			}
+			if !h.tt.HasText(m.LibraryConfirmRemoveFromLibrary()) {
+				t.Fatalf("armed confirmation label %q not visible; texts=%q", m.LibraryConfirmRemoveFromLibrary(), h.tt.Texts())
+			}
+			bar, _ = h.tt.AccessNamed(m.LibrarySelectionActions())
+			removeBtn, ok := h.tt.AccessNamed(m.LibraryConfirmRemoveFromLibrary())
+			if !ok {
+				t.Fatalf("armed remove button not found")
+			}
+			if removeBtn.Bounds.W <= barBtn+16 {
+				t.Fatalf("armed remove button did not expand to show confirmation label: bounds=%+v", removeBtn.Bounds)
+			}
+			assertBoundsInside(t, "armed remove", removeBtn.Bounds, bar.Bounds)
+			exit, ok = h.tt.AccessNamed(m.LibraryExitSelection())
+			if !ok {
+				t.Fatalf("exit button not found when removal is armed")
+			}
+			assertBoundsInside(t, "exit (armed)", exit.Bounds, bar.Bounds)
+
+			// Clicking Exit must work cleanly and leave selection mode.
+			h.click(m.LibraryExitSelection())
+			h.until("exit selection", func() bool { return !h.a.picking })
+		})
+	}
+}
+
+func TestShelfPickBarRegularArmedRemove(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			h := shelfHarness(t)
+			h.until("marks", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.NSFW) })
+			h.tt.Resize(1100, 720)
+			h.tt.SetLocale(locale)
+			h.tt.Frame()
+
+			m := locales.In(locale)
+			h.click(m.LibraryMultiSelect())
+			h.click("虚构作品 1")
+			h.tt.Frame()
+
+			bar, ok := h.tt.AccessNamed(m.LibrarySelectionActions())
+			if !ok {
+				t.Fatal("pickbar not found")
+			}
+			exit, ok := h.tt.AccessNamed(m.LibraryExitSelection())
+			if !ok {
+				t.Fatal("exit button not found")
+			}
+			assertBoundsInside(t, "exit", exit.Bounds, bar.Bounds)
+
+			// First click arms removal and expands the filled danger confirmation pill.
+			h.click(m.LibraryRemoveFromLibrary())
+			h.tt.Frame()
+			if !h.a.removalConfirmed([]int{1}) {
+				t.Fatal("removal should be armed after first click")
+			}
+			if !h.tt.HasText(m.LibraryConfirmRemoveFromLibrary()) {
+				t.Fatalf("confirmation label %q not visible; texts=%q", m.LibraryConfirmRemoveFromLibrary(), h.tt.Texts())
+			}
+			removeBtn, ok := h.tt.AccessNamed(m.LibraryConfirmRemoveFromLibrary())
+			if !ok {
+				t.Fatal("armed remove button not found")
+			}
+			if removeBtn.Bounds.W <= barBtn+16 {
+				t.Fatalf("armed remove button should render label pill; bounds=%+v", removeBtn.Bounds)
+			}
+			bar, _ = h.tt.AccessNamed(m.LibrarySelectionActions())
+			assertBoundsInside(t, "armed remove", removeBtn.Bounds, bar.Bounds)
+
+			// Sample the filled pill interior pixel to confirm danger fill is rendered.
+			img := h.tt.Image()
+			sx := float32(img.Bounds().Dx()) / 1100
+			sy := float32(img.Bounds().Dy()) / 720
+			px := int((removeBtn.Bounds.X + 8) * sx)
+			py := int((removeBtn.Bounds.Y + removeBtn.Bounds.H/2) * sy)
+			r, g, b, _ := img.At(px, py).RGBA()
+			if r>>8 <= (g>>8)+40 || r>>8 <= (b>>8)+40 {
+				t.Fatalf("expected filled danger red pill at (%d,%d), got rgb(%d,%d,%d)", px, py, r>>8, g>>8, b>>8)
+			}
+
+			// Second click confirms and removes the selected title.
+			h.click(m.LibraryConfirmRemoveFromLibrary())
+			h.until("removed", func() bool { return len(h.a.mangas) == 7 && !h.a.libraryWriting })
+		})
+	}
+}
+
+func TestSelectionBarLongTextAndOverflow(t *testing.T) {
+	a := &app{cfg: &config{}}
+	exited := false
+	overflowRan := false
+	tt := newTester(func() {
+		a.selectionBar(860, 1240, selectionBarText{
+			status:  "999 titles selected across multiple library categories with a very long localized status text",
+			toggle:  "Select every visible title in this filtered library",
+			label:   "Selection actions",
+			exit:    "Exit selection",
+			exitTip: "Exit selection (Esc)",
+		}, func() {}, func() { exited = true }, []shelfPickAction{
+			{key: "favorite", label: "Add selected titles to favorites", icon: iconStar, run: func() { overflowRan = true }},
+			{key: "shelve", label: "Move selected titles to archive shelf", icon: iconArchive, run: func() {}},
+			{key: "nsfw", label: "Mark selected titles as 18+ content", icon: iconEyeOff, run: func() {}},
+			{key: "mark-read", label: "Mark all chapters as read", icon: iconCheckAll, primary: true, run: func() {}},
+			{key: "mark-unread", label: "Mark all chapters as unread", icon: iconCircle, run: func() {}},
+			{key: "categories", label: "Edit categories for selected titles", icon: iconFolders, primary: true, run: func() {}},
+			{key: "download", label: "Download all unread chapters", icon: iconDownloaded, primary: true, run: func() {}},
+			{key: "remove", label: "Confirm permanent removal of all selected titles from library", icon: iconTrash, danger: true, armed: true, run: func() {}},
+		}, false)
+	})
+	tt.Resize(860, 700)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	bar, ok := tt.AccessNamed("Selection actions")
+	if !ok {
+		t.Fatal("pickbar not found")
+	}
+	exit, ok := tt.AccessNamed("Exit selection")
+	if !ok {
+		t.Fatal("exit button not found")
+	}
+	assertBoundsInside(t, "exit (long text)", exit.Bounds, bar.Bounds)
+
+	moreLabel := locales.In("en").DetailMoreActions()
+	more, ok := tt.AccessNamed(moreLabel)
+	if !ok {
+		t.Fatal("overflow menu trigger not found")
+	}
+	assertBoundsInside(t, "overflow trigger", more.Bounds, bar.Bounds)
+
+	// Open the overflow menu and execute an overflowed action.
+	if err := tt.Click(moreLabel); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Add selected titles to favorites"); err != nil {
+		t.Fatalf("failed to click overflowed action: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !overflowRan {
+		t.Fatal("overflowed action did not execute")
+	}
+
+	if err := tt.Click("Exit selection"); err != nil {
+		t.Fatal(err)
+	}
+	if !exited {
+		t.Fatal("exit callback did not fire")
 	}
 }
