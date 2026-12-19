@@ -55,8 +55,9 @@ var ErrNotLoopback = errors.New("sign-in URL does not redirect to this device ov
 
 // Listen opens the loopback listener for authURL and returns the sign-in URL with a random state value.
 // Only accept a callback whose state matches this sign-in attempt; the server does not perform this check.
-// Return listener errors as received, such as an occupied port. page is the message shown in the browser.
-func Listen(authURL, page string) (w *Waiter, open string, err error) {
+// Return listener errors as received, such as an occupied port. page is the message shown in the browser,
+// and lang is the BCP 47 language tag placed on the HTML root element (defaulting to zh-Hans when empty or invalid).
+func Listen(authURL, page, lang string) (w *Waiter, open string, err error) {
 	redirect := Redirect(authURL)
 	if redirect == nil {
 		return nil, "", ErrNotLoopback
@@ -79,6 +80,7 @@ func Listen(authURL, page string) (w *Waiter, open string, err error) {
 	if path == "" {
 		path = "/"
 	}
+	body := []byte(callbackHTML(page, lang))
 	w.srv = &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.EscapedPath() != path {
 			http.NotFound(rw, r)
@@ -104,8 +106,7 @@ func Listen(authURL, page string) (w *Waiter, open string, err error) {
 		}
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 		rw.Header().Set("Cache-Control", "no-store")
-		rw.Write([]byte("<!doctype html><meta charset=utf-8><title>Sukimi</title><p style=\"font:16px system-ui;margin:3em;text-align:center\">" +
-			htmlEscape(page) + "</p>"))
+		rw.Write(body)
 		// Send the browser response before closing the listener.
 		if f, ok := rw.(http.Flusher); ok {
 			f.Flush()
@@ -117,6 +118,57 @@ func Listen(authURL, page string) (w *Waiter, open string, err error) {
 	})}
 	go w.srv.Serve(ln)
 	return w, u.String(), nil
+}
+
+const defaultLang = "zh-Hans"
+
+func callbackHTML(page, lang string) string {
+	return "<!doctype html><html lang=\"" + htmlEscape(normalizeLang(lang)) + "\">" +
+		"<head><meta charset=\"utf-8\">" +
+		"<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+		"<meta name=\"color-scheme\" content=\"light dark\">" +
+		"<title>Sukimi</title>" +
+		"<style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:2rem;box-sizing:border-box;font:1rem/1.6 system-ui,-apple-system,sans-serif}main{max-width:36rem;text-align:center}p{margin:0;overflow-wrap:anywhere}</style>" +
+		"</head><body><main><p>" + htmlEscape(page) + "</p></main></body></html>"
+}
+
+// normalizeLang returns a valid BCP 47 tag or falls back to zh-Hans.
+func normalizeLang(lang string) string {
+	lang = strings.TrimSpace(lang)
+	if lang == "" {
+		return defaultLang
+	}
+	parts := strings.Split(lang, "-")
+	for i, part := range parts {
+		if i == 0 {
+			if len(part) < 2 || len(part) > 3 {
+				return defaultLang
+			}
+			for j := 0; j < len(part); j++ {
+				if !isASCIIAlpha(part[j]) {
+					return defaultLang
+				}
+			}
+			continue
+		}
+		if len(part) < 1 || len(part) > 8 {
+			return defaultLang
+		}
+		for j := 0; j < len(part); j++ {
+			if !isASCIIAlpha(part[j]) && !isASCIIDigit(part[j]) {
+				return defaultLang
+			}
+		}
+	}
+	return lang
+}
+
+func isASCIIAlpha(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+func isASCIIDigit(b byte) bool {
+	return b >= '0' && b <= '9'
 }
 
 func htmlEscape(s string) string {

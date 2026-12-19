@@ -175,6 +175,7 @@ struct ContinueBody: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(small ? 14 : 16)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .environment(\.locale, t.locale) // Text(_:style:.relative) 跟小组件的语言走，不跟系统
         .containerBackground(for: .widget) { ink.background }
     }
@@ -193,7 +194,7 @@ struct ContinueBody: View {
             }
             .frame(height: 64)
             Text(it.title)
-                .font(.system(size: 14, weight: .semibold)).foregroundStyle(ink.fg)
+                .widgetFont(14, weight: .semibold).foregroundStyle(ink.fg)
                 .lineLimit(2).padding(.top, 10)
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -202,7 +203,7 @@ struct ContinueBody: View {
                 numbers(continueWhere(it, t, long: false), size: 11, weight: .regular).foregroundStyle(ink.fg2)
             }
             .frame(height: 16)
-            progressBar(it, height: 4).padding(.top, 6)
+            progressBar(it, height: 4, t).padding(.top, 6)
         }
         .swap(it.manga, seconds: 0.4, reduceMotion: reduceMotion)
         .widgetURL(continueURL(it, acct))
@@ -221,10 +222,10 @@ struct ContinueBody: View {
                     VStack(alignment: .leading, spacing: 0) {
                         statusRow(status, t, long: true)
                         Text(main.title)
-                            .font(.system(size: 17, weight: .bold)).foregroundStyle(ink.fg)
+                            .widgetFont(17, weight: .bold).foregroundStyle(ink.fg)
                             .lineLimit(large ? 2 : 1).padding(.top, 6)
                         if large, let meta = main.meta, !meta.isEmpty {
-                            Text(meta).font(.system(size: 12)).foregroundStyle(ink.fg2).lineLimit(1).padding(.top, 3)
+                            Text(meta).widgetFont(12).foregroundStyle(ink.fg2).lineLimit(1).padding(.top, 3)
                         }
                         if !large {
                             numbers(t("unreadLong", main.unread), size: 12, weight: .regular)
@@ -239,7 +240,7 @@ struct ContinueBody: View {
                                     size: 11, weight: .medium).foregroundStyle(ink.fg2)
                         }
                         .frame(height: 17)
-                        progressBar(main, height: 5).padding(.top, 6)
+                        progressBar(main, height: 5, t).padding(.top, 6)
                         if large {
                             numbers(continueWhere(main, t, long: true), size: 11, weight: .regular)
                                 .foregroundStyle(ink.fg2).frame(height: 14).padding(.top, 5)
@@ -265,10 +266,12 @@ struct ContinueBody: View {
     private func minisRow(_ others: [ContinueItem], _ acct: String, _ t: Strings) -> some View {
         let minis = Array(others.prefix(3))
         return HStack(spacing: 6) {
-            Text(t("also")).font(.system(size: 11)).foregroundStyle(ink.fg2)
+            Text(t("also")).widgetFont(11).foregroundStyle(ink.fg2)
             Spacer(minLength: 0)
             ForEach(minis) { it in
-                widgetLink(continueURL(it, acct)) { cover(it, 24, 32, 4, glow: false) }
+                widgetLink(continueURL(it, acct), label: t("a11y.continueItem", it.title, it.chapterName)) {
+                    cover(it, 24, 32, 4, glow: false)
+                }
             }
         }
         .frame(height: 32)
@@ -279,7 +282,7 @@ struct ContinueBody: View {
     private func rowsSection(_ others: [ContinueItem], _ acct: String, _ t: Strings) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Rectangle().fill(ink.line).frame(height: 1).padding(.vertical, 12)
-            Text(t("also")).font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.fg2)
+            Text(t("also")).widgetFont(11, weight: .semibold).foregroundStyle(ink.fg2)
                 .frame(height: 16).padding(.bottom, 6)
             GeometryReader { geo in
                 let fit = rowsThatFit(geo.size.height)
@@ -305,7 +308,7 @@ struct ContinueBody: View {
             HStack(spacing: 10) {
                 cover(it, 27, 36, 4, glow: false)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(it.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(ink.fg).lineLimit(1)
+                    Text(it.title).widgetFont(13, weight: .semibold).foregroundStyle(ink.fg).lineLimit(1)
                     numbers("\(it.chapterName) · \(continueWhere(it, t, long: false))", size: 11, weight: .regular)
                         .foregroundStyle(ink.fg2).lineLimit(1)
                 }
@@ -313,7 +316,7 @@ struct ContinueBody: View {
                 VStack(alignment: .trailing, spacing: 0) {
                     numbers(t("unread", it.unread), size: 11, weight: .semibold).foregroundStyle(ink.fg)
                         .contentTransition(.numericText(countsDown: true))
-                    Text(ageText(t, from: it.at, to: entry.date)).font(.system(size: 11)).foregroundStyle(ink.fg2)
+                    Text(ageText(t, from: it.at, to: entry.date)).widgetFont(11).foregroundStyle(ink.fg2)
                 }
             }
             .frame(height: rowHeight)
@@ -329,13 +332,13 @@ struct ContinueBody: View {
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(blank.title)
-                            .font(.system(size: small ? 14 : 17, weight: .bold)).foregroundStyle(ink.fg).lineLimit(2)
+                            .widgetFont(small ? 14 : 17, weight: .bold).foregroundStyle(ink.fg).lineLimit(2)
                         if let hint = small ? blank.shortHint : blank.hint {
-                            Text(hint).font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(2)
+                            Text(hint).widgetFont(11).foregroundStyle(ink.fg2).lineLimit(2)
                         }
                         HStack(spacing: 3) {
-                            Text(blank.cta).font(.system(size: 12, weight: .semibold))
-                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                            Text(blank.cta).widgetFont(12, weight: .semibold)
+                            Image(systemName: "chevron.right").widgetFont(9, weight: .bold).accessibilityHidden(true)
                         }
                         .foregroundStyle(ink.link).padding(.top, 4)
                     }
@@ -361,17 +364,19 @@ struct ContinueBody: View {
             RoundedRectangle(cornerRadius: 6, style: .continuous).fill(ink.ghost2)
         }
         .frame(width: w, height: h)
+        .accessibilityHidden(true)
     }
 
     private func ghostRows(_ t: Strings) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Rectangle().fill(ink.line).frame(height: 1).padding(.vertical, 12)
-            Text(t("also")).font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.fg2)
+            Text(t("also")).widgetFont(11, weight: .semibold).foregroundStyle(ink.fg2)
                 .frame(height: 16).padding(.bottom, 6)
             GeometryReader { box in
                 ghostRowList(rowsThatFit(box.size.height))
             }
         }
+        .accessibilityHidden(true)
     }
 
     private func ghostRowList(_ count: Int) -> some View {
@@ -395,9 +400,9 @@ struct ContinueBody: View {
     // 小号右栏窄，用短一点的名字。
     private func brandRow(_ t: Strings, spacing: CGFloat, key: String = "continue.title") -> some View {
         HStack(spacing: spacing) {
-            Image(systemName: "book").font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.brand)
-                .widgetAccentable()
-            Text(t(key)).font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.fg2)
+            Image(systemName: "book").widgetFont(11, weight: .semibold).foregroundStyle(ink.brand)
+                .widgetAccentable().accessibilityHidden(true)
+            Text(t(key)).widgetFont(11, weight: .semibold).foregroundStyle(ink.fg2)
         }
         .frame(height: 14)
     }
@@ -407,16 +412,18 @@ struct ContinueBody: View {
             switch status {
             case .read:
                 if long {
-                    Image(systemName: "book").font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.brand)
-                        .widgetAccentable()
+                    Image(systemName: "book").widgetFont(11, weight: .semibold).foregroundStyle(ink.brand)
+                        .widgetAccentable().accessibilityHidden(true)
                 }
             case .offline:
-                Image(systemName: "wifi.slash").font(.system(size: 10, weight: .semibold)).foregroundStyle(ink.fg2)
+                Image(systemName: "wifi.slash").widgetFont(10, weight: .semibold).foregroundStyle(ink.fg2)
+                    .accessibilityHidden(true)
             case .stale:
-                Image(systemName: "clock").font(.system(size: 10, weight: .semibold)).foregroundStyle(ink.fg2)
+                Image(systemName: "clock").widgetFont(10, weight: .semibold).foregroundStyle(ink.fg2)
+                    .accessibilityHidden(true)
             }
             statusText(status, t, long: long)
-                .font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.fg2).lineLimit(1)
+                .widgetFont(11, weight: .semibold).foregroundStyle(ink.fg2).lineLimit(1)
         }
         .frame(height: 14)
         .swap(status.key, seconds: 0.35, reduceMotion: reduceMotion)
@@ -436,7 +443,7 @@ struct ContinueBody: View {
 
     private func chapterText(_ it: ContinueItem, size: CGFloat) -> some View {
         Text(it.chapterName)
-            .font(.system(size: size, weight: .medium)).foregroundStyle(ink.fg).lineLimit(1)
+            .widgetFont(size, weight: .medium).foregroundStyle(ink.fg).lineLimit(1)
             .swap(it.chapter, seconds: 0.35, reduceMotion: reduceMotion)
     }
 
@@ -450,13 +457,13 @@ struct ContinueBody: View {
     }
 
     // 页码、还剩几话这类数字用圆体等宽数字。
-    private func numbers(_ s: String, size: CGFloat, weight: Font.Weight) -> Text {
-        Text(s).font(.system(size: size, weight: weight, design: .rounded).monospacedDigit())
+    private func numbers(_ s: String, size: CGFloat, weight: Font.Weight) -> some View {
+        Text(s).widgetFont(size, weight: weight, design: .rounded, monospacedDigit: true)
     }
 
-    private func progressBar(_ it: ContinueItem, height: CGFloat) -> some View {
+    private func progressBar(_ it: ContinueItem, height: CGFloat, _ t: Strings) -> some View {
         ProgressBar(value: it.progress, height: height, track: ink.track,
-                    fill: tint(it) ?? ink.fg, reduceMotion: reduceMotion)
+                    fill: tint(it) ?? ink.fg, reduceMotion: reduceMotion, label: t("a11y.progress"))
             .widgetAccentable()
     }
 

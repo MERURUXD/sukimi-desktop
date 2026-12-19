@@ -64,17 +64,18 @@ struct CoverArt: View {
                 Image(nsImage: image).resizable().coverFullColor().scaledToFill()
             } else {
                 ink.ghost2
-                Text(initial).font(.system(size: height * 0.34, weight: .semibold)).foregroundStyle(ink.fg2)
+                Text(initial).widgetFont(height * 0.34, weight: .semibold).foregroundStyle(ink.fg2)
             }
             if sensitive {
                 Color.black.opacity(0.18)
-                Image(systemName: "eye.slash").font(.system(size: min(width, height) * 0.28, weight: .semibold))
+                Image(systemName: "eye.slash").widgetFont(min(width, height) * 0.28, weight: .semibold)
                     .foregroundStyle(.white.opacity(0.9))
             }
         }
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .shadow(color: glow ?? .clear, radius: glow == nil ? 0 : 8, x: 0, y: glow == nil ? 0 : 6)
+        .accessibilityHidden(true)
     }
 }
 
@@ -84,16 +85,22 @@ struct ProgressBar: View {
     let track: Color
     let fill: Color
     let reduceMotion: Bool
+    var label: String? = nil
 
     var body: some View {
+        let clamped = min(max(value, 0), 1)
+        let pct = Int((clamped * 100).rounded())
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(track)
-                Capsule().fill(fill).frame(width: value * geo.size.width)
+                Capsule().fill(fill).frame(width: clamped * geo.size.width)
             }
         }
         .frame(height: height)
         .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: value)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label ?? "")
+        .accessibilityValue("\(pct)%")
     }
 }
 
@@ -118,11 +125,48 @@ func timeText(_ format: String, _ date: Date) -> Text {
 // 其余时候一律是真链接。
 let widgetShot = ProcessInfo.processInfo.environment["SUKIMI_WIDGET_SHOT"] != nil
 
-@ViewBuilder func widgetLink(_ url: URL, @ViewBuilder content: () -> some View) -> some View {
+@ViewBuilder func widgetLink(_ url: URL, label: String? = nil, @ViewBuilder content: () -> some View) -> some View {
     if widgetShot {
         content()
+    } else if let label {
+        Link(destination: url, label: content)
+            .accessibilityLabel(label)
     } else {
         Link(destination: url, label: content)
+    }
+}
+
+// 统一按系统动态字体缩放，同时把放大倍数收在固定尺寸小组件能装下的上限内，避免字号放大后裁切。
+struct WidgetFontModifier: ViewModifier {
+    @ScaledMetric private var scaledSize: CGFloat
+    private let baseSize: CGFloat
+    private let weight: Font.Weight
+    private let design: Font.Design
+    private let monospacedDigit: Bool
+
+    init(size: CGFloat, weight: Font.Weight, design: Font.Design, relativeTo textStyle: Font.TextStyle, monospacedDigit: Bool) {
+        _scaledSize = ScaledMetric(wrappedValue: size, relativeTo: textStyle)
+        baseSize = size
+        self.weight = weight
+        self.design = design
+        self.monospacedDigit = monospacedDigit
+    }
+
+    static func defaultTextStyle(for size: CGFloat) -> Font.TextStyle {
+        switch size {
+        case ..<11: .caption2
+        case ..<13: .caption
+        case ..<15: .footnote
+        case ..<17: .subheadline
+        case ..<22: .headline
+        default: .largeTitle
+        }
+    }
+
+    func body(content: Content) -> some View {
+        let size = min(scaledSize, baseSize * 1.35)
+        let font = Font.system(size: size, weight: weight, design: design)
+        content.font(monospacedDigit ? font.monospacedDigit() : font)
     }
 }
 
@@ -138,6 +182,14 @@ extension Image {
 }
 
 extension View {
+    func widgetFont(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default,
+                    relativeTo textStyle: Font.TextStyle? = nil, monospacedDigit: Bool = false) -> some View
+    {
+        modifier(WidgetFontModifier(size: size, weight: weight, design: design,
+                                    relativeTo: textStyle ?? WidgetFontModifier.defaultTextStyle(for: size),
+                                    monospacedDigit: monospacedDigit))
+    }
+
     // 换一份内容时的过渡：从下方推入，减少动态效果时只淡入淡出。
     func swap(_ id: some Hashable, seconds: Double, reduceMotion: Bool) -> some View {
         transition(reduceMotion

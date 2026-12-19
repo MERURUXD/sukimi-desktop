@@ -134,3 +134,16 @@
 "random.bgm.votes" = "Votes: %@";
 "random.bgm.votesLong" = "Ratings: %@";
 "random.bgm.dist" = "Ratings";
+
+"a11y.progress" = "Reading progress";
+"a11y.continueItem" = "Continue reading %1$@, %2$@";
+"a11y.random.match" = "Match %@ on Bangumi";
+"a11y.random.bgm" = "View Bangumi ratings for %@";
+"a11y.random.score" = "Bangumi rating %@";
+"a11y.stats.weekChart" = "Weekly reading chart, %d chapters finished";
+"a11y.stats.monthChart" = "Five-week reading chart, %d chapters finished this month";
+"a11y.stats.heatChart" = "20-week reading heatmap, %1$d chapters this month, longest streak %2$d days";
+"a11y.updates.weekChart" = "7-day updates chart, %d new chapters this week";
+"a11y.updates.day" = "%1$@, %2$d new chapters";
+"a11y.updates.dayUnknown" = "%@, updates unavailable";
+"a11y.updates.dayFuture" = "%@, upcoming";

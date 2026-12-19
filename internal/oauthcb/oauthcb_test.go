@@ -40,7 +40,12 @@ func authURL(redirect string) string {
 // listen waits on an available port and returns the callback URL and the attempt's state.
 func listen(t *testing.T) (w *Waiter, cb, state string) {
 	t.Helper()
-	w, open, err := Listen(authURL("http://127.0.0.1:0/tracker/x"), "可以关闭这个页面")
+	return listenWith(t, "可以关闭这个页面", "zh-Hans")
+}
+
+func listenWith(t *testing.T, page, lang string) (w *Waiter, cb, state string) {
+	t.Helper()
+	w, open, err := Listen(authURL("http://127.0.0.1:0/tracker/x"), page, lang)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,6 +91,18 @@ func TestWaitReturnsCallbackOnce(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(body, "可以关闭这个页面") {
 		t.Errorf("Browser response: %d %q", code, body)
 	}
+	for _, want := range []string{
+		`<html lang="zh-Hans">`,
+		`<meta name="viewport"`,
+		`<meta name="color-scheme" content="light dark">`,
+		`color-scheme:light dark`,
+		`1rem`,
+		`<main><p>可以关闭这个页面</p></main>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Callback HTML missing %q: %q", want, body)
+		}
+	}
 	select {
 	case u := <-got:
 		// Pass the server the callback registered in the login URL; port zero lets the test choose an available port.
@@ -97,6 +114,53 @@ func TestWaitReturnsCallbackOnce(t *testing.T) {
 	}
 	if _, err := http.Get(cb + "?code=again&state=" + state); err == nil {
 		t.Error("Listener should close after accepting the callback once")
+	}
+}
+
+func TestCallbackHTMLAccessibilityAndLocaleFallback(t *testing.T) {
+	cases := []struct {
+		name     string
+		lang     string
+		page     string
+		wantLang string
+		wantText string
+	}{
+		{
+			name:     "english locale",
+			lang:     "en",
+			page:     "You can close this page.",
+			wantLang: `<html lang="en">`,
+			wantText: `<main><p>You can close this page.</p></main>`,
+		},
+		{
+			name:     "empty locale falls back to zh-Hans",
+			lang:     "",
+			page:     "可以关闭这个页面",
+			wantLang: `<html lang="zh-Hans">`,
+			wantText: `<main><p>可以关闭这个页面</p></main>`,
+		},
+		{
+			name:     "invalid locale falls back to zh-Hans and escapes page",
+			lang:     `en" onload="alert(1)`,
+			page:     `Done & <close> "tab"`,
+			wantLang: `<html lang="zh-Hans">`,
+			wantText: `<main><p>Done &amp; &lt;close&gt; &quot;tab&quot;</p></main>`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w, cb, state := listenWith(t, tc.page, tc.lang)
+			defer w.Close()
+			code, body := get(t, cb+"?code=ok&state="+state)
+			if code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", code)
+			}
+			for _, want := range []string{tc.wantLang, tc.wantText, `1rem`, `color-scheme:light dark`} {
+				if !strings.Contains(body, want) {
+					t.Errorf("HTML missing %q: %q", want, body)
+				}
+			}
+		})
 	}
 }
 
@@ -116,16 +180,16 @@ func TestWaitDeniedAndCancelled(t *testing.T) {
 
 func TestListenPortTakenOrNotLoopback(t *testing.T) {
 	w, cb, _ := listen(t)
-	if _, _, err := Listen(authURL(cb), ""); err == nil {
+	if _, _, err := Listen(authURL(cb), "", ""); err == nil {
 		t.Fatal("Binding an occupied port should return an error")
 	}
 	w.Close()
-	w2, _, err := Listen(authURL(cb), "")
+	w2, _, err := Listen(authURL(cb), "", "")
 	if err != nil {
 		t.Fatalf("Port should be available immediately after Close: %v", err)
 	}
 	w2.Close()
-	if _, _, err := Listen("https://site.example/oauth/authorize?response_type=token", ""); !errors.Is(err, ErrNotLoopback) {
+	if _, _, err := Listen("https://site.example/oauth/authorize?response_type=token", "", ""); !errors.Is(err, ErrNotLoopback) {
 		t.Fatalf("A non-loopback address should return ErrNotLoopback; got %v", err)
 	}
 }

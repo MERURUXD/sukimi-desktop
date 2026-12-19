@@ -213,12 +213,12 @@ struct RandomView: View {
 
 // Bangumi 粉只用在评分标签和分布里本作所在那档；深色提亮一档。
 struct BgmInk {
-    let pink, chip, badge, bar, starOff: Color
+    let pink, chip, badge, badgeOff, bar, starOff: Color
 
-    static let light = BgmInk(pink: rgb(0xc2457a), chip: rgb(0xc2457a, 0.12), badge: rgb(0xa73f73),
-                              bar: rgb(0x3c3c43, 0.18), starOff: rgb(0x3c3c43, 0.18))
+    static let light = BgmInk(pink: rgb(0xa62b60), chip: rgb(0xa62b60, 0.12), badge: rgb(0xa73f73),
+                              badgeOff: rgb(0x636366), bar: rgb(0x3c3c43, 0.18), starOff: rgb(0x3c3c43, 0.18))
     static let dark = BgmInk(pink: rgb(0xf28cb5), chip: rgb(0xf28cb5, 0.18), badge: rgb(0xa73f73),
-                             bar: rgb(0xebebf5, 0.2), starOff: rgb(0xebebf5, 0.2))
+                             badgeOff: rgb(0x636366), bar: rgb(0xebebf5, 0.2), starOff: rgb(0xebebf5, 0.2))
 }
 
 struct RandomBody: View {
@@ -252,6 +252,7 @@ struct RandomBody: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(small ? 14 : 16)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .environment(\.locale, t.locale)
         .containerBackground(for: .widget) { ink.background }
         .widgetURL(item.map { workLink($0, matchOnMiss: !large) } ?? link(entry.snap == nil ? "connect" : "library"))
@@ -278,13 +279,14 @@ struct RandomBody: View {
             if pool.count > 1 {
                 Button(intent: ShuffleIntent(family: family, ratedOnly: entry.ratedOnly, current: item.manga)) {
                     if small {
-                        Image(systemName: "shuffle").font(.system(size: 11, weight: .bold)).foregroundStyle(ink.link)
+                        Image(systemName: "shuffle").widgetFont(11, weight: .bold).foregroundStyle(ink.link)
+                            .accessibilityHidden(true)
                             .frame(width: 22, height: 22)
                             .background(Circle().fill(ink.brand.opacity(scheme == .dark ? 0.22 : 0.14)))
                     } else {
                         HStack(spacing: 4) {
-                            Image(systemName: "shuffle").font(.system(size: 10, weight: .bold))
-                            Text(t("random.shuffle")).font(.system(size: large ? 12 : 11, weight: .semibold))
+                            Image(systemName: "shuffle").widgetFont(10, weight: .bold).accessibilityHidden(true)
+                            Text(t("random.shuffle")).widgetFont(large ? 12 : 11, weight: .semibold)
                         }
                         .foregroundStyle(ink.link).padding(.horizontal, 10).frame(height: h)
                         .background(Capsule().fill(ink.brand.opacity(scheme == .dark ? 0.22 : 0.14)))
@@ -293,7 +295,7 @@ struct RandomBody: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(t("random.shuffle"))
             } else if !small {
-                Text(t("random.single")).font(.system(size: 11)).foregroundStyle(ink.fg2).fixedSize()
+                Text(t("random.single")).widgetFont(11).foregroundStyle(ink.fg2).fixedSize()
             }
         }
         .frame(height: h)
@@ -314,9 +316,10 @@ struct RandomBody: View {
             label = t("random.name")
         }
         return HStack(spacing: 5) {
-            Image(systemName: icon).font(.system(size: 11, weight: .semibold))
+            Image(systemName: icon).widgetFont(11, weight: .semibold)
                 .foregroundStyle(icon == "die.face.3" ? ink.brand : ink.fg2).widgetAccentable()
-            Text(label).font(.system(size: large ? 12 : 11, weight: .semibold)).foregroundStyle(ink.fg2).lineLimit(1)
+                .accessibilityHidden(true)
+            Text(label).widgetFont(large ? 12 : 11, weight: .semibold).foregroundStyle(ink.fg2).lineLimit(1)
         }
         .id(icon)
         .transition(.opacity.animation(.linear(duration: 0.3)))
@@ -331,15 +334,15 @@ struct RandomBody: View {
                 HStack(alignment: .top, spacing: 8) {
                     cover(item, width: 60, height: 80, radius: 6, glow: false)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(item.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(ink.fg).lineLimit(2)
-                        chip(item.bgm).padding(.top, 5)
-                        Text(ratingLine(item.bgm, t, size: .small)).font(.system(size: 11))
+                        Text(item.title).widgetFont(13, weight: .semibold).foregroundStyle(ink.fg).lineLimit(2)
+                        chip(item.bgm, t).padding(.top, 5)
+                        Text(ratingLine(item.bgm, t, size: .small)).widgetFont(11)
                             .foregroundStyle(item.bgm?.missing == true ? ink.link : ink.fg2).lineLimit(1).padding(.top, 3)
                     }
                 }
                 .frame(height: 80, alignment: .top)
                 Spacer(minLength: 0)
-                Text(joined(item.author, t("random.chapters", item.chapters))).font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(1)
+                Text(joined(item.author, t("random.chapters", item.chapters))).widgetFont(11).foregroundStyle(ink.fg2).lineLimit(1)
             }
             .padding(.top, 8)
             .swapWork(item.manga, reduceMotion: reduceMotion)
@@ -356,17 +359,17 @@ struct RandomBody: View {
             VStack(alignment: .leading, spacing: 0) {
                 header(snap, item, pool, t)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(item.title).font(.system(size: 15, weight: .bold)).foregroundStyle(ink.fg).lineLimit(2)
+                    Text(item.title).widgetFont(15, weight: .bold).foregroundStyle(ink.fg).lineLimit(2)
                     HStack(spacing: 6) {
-                        chip(item.bgm)
-                        Text(ratingLine(item.bgm, t, size: .medium)).font(.system(size: 11))
+                        chip(item.bgm, t)
+                        Text(ratingLine(item.bgm, t, size: .medium)).widgetFont(11)
                             .foregroundStyle(item.bgm?.missing == true ? ink.link : ink.fg2).lineLimit(1)
                     }
                     .padding(.top, 6)
-                    Text(joined(item.author, t("random.chapters", item.chapters))).font(.system(size: 11)).foregroundStyle(ink.fg2)
+                    Text(joined(item.author, t("random.chapters", item.chapters))).widgetFont(11).foregroundStyle(ink.fg2)
                         .lineLimit(1).padding(.top, 6)
                     Spacer(minLength: 0)
-                    Text(joined(item.source, item.status)).font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(1)
+                    Text(joined(item.source, item.status)).widgetFont(11).foregroundStyle(ink.fg2).lineLimit(1)
                 }
                 .padding(.top, 6)
                 .swapWork(item.manga, reduceMotion: reduceMotion)
@@ -386,21 +389,21 @@ struct RandomBody: View {
             HStack(alignment: .top, spacing: 14) {
                 cover(item, width: 117, height: 156, radius: 8, glow: true)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(item.title).font(.system(size: 17, weight: .bold)).foregroundStyle(ink.fg).lineLimit(2)
+                    Text(item.title).widgetFont(17, weight: .bold).foregroundStyle(ink.fg).lineLimit(2)
                     HStack(spacing: 6) {
-                        chip(item.bgm)
-                        Text(ratingLine(item.bgm, t, size: .large)).font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(1)
+                        chip(item.bgm, t)
+                        Text(ratingLine(item.bgm, t, size: .large)).widgetFont(11).foregroundStyle(ink.fg2).lineLimit(1)
                     }
                     .padding(.top, 6)
                     if let author = item.author, !author.isEmpty {
-                        Text(author).font(.system(size: 12)).foregroundStyle(ink.fg2).lineLimit(1).padding(.top, 6)
+                        Text(author).widgetFont(12).foregroundStyle(ink.fg2).lineLimit(1).padding(.top, 6)
                     }
-                    Text(joined(item.source, t("random.chapters", item.chapters), item.status)).font(.system(size: 11))
+                    Text(joined(item.source, t("random.chapters", item.chapters), item.status)).widgetFont(11)
                         .foregroundStyle(ink.fg2).lineLimit(1).padding(.top, 2)
                     Spacer(minLength: 0)
                     HStack(spacing: 4) {
                         ForEach(item.genres ?? [], id: \.self) { g in
-                            Text(g).font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(1)
+                            Text(g).widgetFont(11).foregroundStyle(ink.fg2).lineLimit(1)
                                 .padding(.horizontal, 7).frame(height: 20)
                                 .background(Capsule().fill(ink.ghost2))
                         }
@@ -414,11 +417,17 @@ struct RandomBody: View {
             Rectangle().fill(ink.line).frame(height: 1).padding(.top, gap)
             Group {
                 if item.bgm?.missing == true {
-                    widgetLink(workLink(item, sheet: "bangumi-match")) { missBox(t, height: bars + 38) }
+                    widgetLink(workLink(item, sheet: "bangumi-match"), label: t("a11y.random.match", item.title)) {
+                        missBox(t, height: bars + 38)
+                    }
                 } else {
                     // 链接叠在上面而不包住柱子，柱子的视图不随链接地址变
                     distribution(item.bgm, t, height: bars)
-                        .overlay { widgetLink(workLink(item, sheet: "bangumi")) { Color.white.opacity(0.001) } }
+                        .overlay {
+                            widgetLink(workLink(item, sheet: "bangumi"), label: t("a11y.random.bgm", item.title)) {
+                                Color.white.opacity(0.001)
+                            }
+                        }
                 }
             }
             .padding(.top, gap)
@@ -433,9 +442,9 @@ struct RandomBody: View {
         let hi = rated ? Int((b!.score ?? 0).rounded()) : 0
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text(t("random.bgm.dist")).font(.system(size: 11, weight: .semibold)).fixedSize()
+                Text(t("random.bgm.dist")).widgetFont(11, weight: .semibold).fixedSize()
                 Spacer(minLength: 0)
-                Text(distMeta(b, t)).font(.system(size: 11)).lineLimit(1)
+                Text(distMeta(b, t)).widgetFont(11).lineLimit(1)
             }
             .foregroundStyle(ink.fg2)
             // 换一部时每根柱子从原来的高度长到新高度，本作那档的粉色跟着换。同一组柱子不换 id，靠按值的动画；
@@ -453,25 +462,27 @@ struct RandomBody: View {
             .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: counts)
             .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: hi)
             .padding(.top, 8)
+            .accessibilityHidden(true)
             HStack(spacing: 4) {
                 ForEach(1 ... 10, id: \.self) { i in
-                    Text("\(i)").font(.system(size: 10, design: .rounded).monospacedDigit()).foregroundStyle(ink.fg2)
+                    Text("\(i)").widgetFont(10, design: .rounded, monospacedDigit: true).foregroundStyle(ink.fg2)
                         .frame(maxWidth: .infinity)
                 }
             }
             .frame(height: 12)
             .padding(.top, 4)
+            .accessibilityHidden(true)
         }
     }
 
     private func missBox(_ t: Strings, height: CGFloat) -> some View {
         VStack(spacing: 4) {
-            Text(t("random.bgm.missTitle")).font(.system(size: 12, weight: .semibold)).foregroundStyle(ink.fg)
+            Text(t("random.bgm.missTitle")).widgetFont(12, weight: .semibold).foregroundStyle(ink.fg)
             HStack(spacing: 3) {
                 Text(t("random.bgm.missCta"))
-                Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold))
+                Image(systemName: "chevron.right").widgetFont(8, weight: .bold).accessibilityHidden(true)
             }
-            .font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.link)
+            .widgetFont(11, weight: .semibold).foregroundStyle(ink.link)
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity)
@@ -482,23 +493,27 @@ struct RandomBody: View {
 
     // MARK: 评分标签
 
-    private func chip(_ b: RandomBgm?) -> some View {
+    private func chip(_ b: RandomBgm?, _ t: Strings) -> some View {
         let rated = b?.rated == true
         let z = large ? (h: 20.0, pr: 7.0, b: 14.0, bf: 9.0, f: 13.0, s: 10.0) : (h: 18.0, pr: 6.0, b: 12.0, bf: 8.0, f: 12.0, s: 9.0)
         let fg = rated ? bgmInk.pink : ink.fg2
         let score = b?.missing == true ? "?" : rated ? String(format: "%.1f", b!.score ?? 0) : "—"
+        let a11yLabel = rated ? t("a11y.random.score", score)
+            : b?.missing == true ? t("random.bgm.missLarge") : t("random.bgm.noScore")
         return HStack(spacing: 3) {
-            Text("B").font(.system(size: z.bf, weight: .heavy)).foregroundStyle(.white)
-                .frame(width: z.b, height: z.b).background(Circle().fill(rated ? bgmInk.badge : bgmInk.starOff))
-            Text(score).font(.system(size: z.f, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(fg)
+            Text("B").widgetFont(z.bf, weight: .heavy).foregroundStyle(.white)
+                .frame(width: z.b, height: z.b).background(Circle().fill(rated ? bgmInk.badge : bgmInk.badgeOff))
+            Text(score).widgetFont(z.f, weight: .bold, design: .rounded, monospacedDigit: true).foregroundStyle(fg)
             if rated {
-                Image(systemName: "star.fill").font(.system(size: z.s)).foregroundStyle(fg)
+                Image(systemName: "star.fill").widgetFont(z.s).foregroundStyle(fg)
             }
         }
         .padding(.leading, 3).padding(.trailing, z.pr)
         .frame(height: z.h)
         .background(Capsule().fill(rated ? bgmInk.chip : ink.ghost2))
         .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(a11yLabel)
     }
 
     private enum LineSize { case small, medium, large }
@@ -528,8 +543,9 @@ struct RandomBody: View {
         let coverH: CGFloat = large ? 156 : min(110, height - 22 - 6)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
-                Image(systemName: "die.face.3").font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.brand).widgetAccentable()
-                Text(t("random.name")).font(.system(size: large ? 12 : 11, weight: .semibold)).foregroundStyle(ink.fg2)
+                Image(systemName: "die.face.3").widgetFont(11, weight: .semibold).foregroundStyle(ink.brand).widgetAccentable()
+                    .accessibilityHidden(true)
+                Text(t("random.name")).widgetFont(large ? 12 : 11, weight: .semibold).foregroundStyle(ink.fg2)
             }
             .frame(height: large ? 26 : 22)
             HStack(alignment: .bottom, spacing: 14) {
@@ -538,17 +554,18 @@ struct RandomBody: View {
                         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .strokeBorder(ink.line, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
                         .frame(width: large ? 117 : 82, height: coverH)
+                        .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Spacer(minLength: 0)
-                    Text(title).font(.system(size: small ? 14 : 17, weight: .bold)).foregroundStyle(ink.fg).lineLimit(2)
+                    Text(title).widgetFont(small ? 14 : 17, weight: .bold).foregroundStyle(ink.fg).lineLimit(2)
                     if signedOut {
                         Text(t(small ? "random.signedOut.hintShort" : "random.signedOut.hint"))
-                            .font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(2)
+                            .widgetFont(11).foregroundStyle(ink.fg2).lineLimit(2)
                     }
                     HStack(spacing: 3) {
-                        Text(cta).font(.system(size: 12, weight: .semibold))
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                        Text(cta).widgetFont(12, weight: .semibold)
+                        Image(systemName: "chevron.right").widgetFont(9, weight: .bold).accessibilityHidden(true)
                     }
                     .foregroundStyle(ink.link).padding(.top, 4)
                 }
@@ -564,6 +581,7 @@ struct RandomBody: View {
                     }
                 }
                 .frame(height: 72, alignment: .bottom)
+                .accessibilityHidden(true)
             }
         }
     }

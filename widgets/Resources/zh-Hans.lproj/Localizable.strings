@@ -134,3 +134,16 @@
 "random.bgm.votes" = "%@ 人";
 "random.bgm.votesLong" = "%@ 人评分";
 "random.bgm.dist" = "站内评分分布";
+
+"a11y.progress" = "阅读进度";
+"a11y.continueItem" = "继续阅读 %1$@，%2$@";
+"a11y.random.match" = "在 Bangumi 手动匹配 %@";
+"a11y.random.bgm" = "查看 %@ 的 Bangumi 评分详情";
+"a11y.random.score" = "Bangumi 评分 %@";
+"a11y.stats.weekChart" = "本周阅读趋势图，共读完 %d 话";
+"a11y.stats.monthChart" = "近 5 周阅读趋势图，本月共读完 %d 话";
+"a11y.stats.heatChart" = "近 20 周阅读热力图，本月读完 %1$d 话，最长连续 %2$d 天";
+"a11y.updates.weekChart" = "近 7 天更新柱状图，本周共更新 %d 话";
+"a11y.updates.day" = "%1$@，更新 %2$d 话";
+"a11y.updates.dayUnknown" = "%@，暂无更新数据";
+"a11y.updates.dayFuture" = "%@，尚未到来";

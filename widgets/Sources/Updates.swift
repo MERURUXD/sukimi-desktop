@@ -261,6 +261,7 @@ struct UpdatesBody: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(small ? 14 : 16)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .environment(\.locale, t.locale)
         .containerBackground(for: .widget) { ink.background }
     }
@@ -273,11 +274,11 @@ struct UpdatesBody: View {
         return VStack(alignment: .leading, spacing: 0) {
             scopeRow(m, t)
             if quiet {
-                Text(t("updates.quiet")).font(.system(size: 14, weight: .semibold)).foregroundStyle(ink.fg)
+                Text(t("updates.quiet")).widgetFont(14, weight: .semibold).foregroundStyle(ink.fg)
                     .lineLimit(2).padding(.top, 10)
                 if let last = m.last {
                     Text(t("updates.quiet.last", updatesWhen(t, last, today: m.today, long: true)))
-                        .font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(1).padding(.top, 4)
+                        .widgetFont(11).foregroundStyle(ink.fg2).lineLimit(1).padding(.top, 4)
                 }
             } else {
                 bigCount(today?.n, size: 40, unit: 13, t).frame(height: 44).padding(.top, 8)
@@ -310,6 +311,7 @@ struct UpdatesBody: View {
         }
         .frame(width: works.isEmpty ? 0 : 30 + CGFloat(works.count - 1) * 18, height: 40, alignment: .topLeading)
         .animation(reduceMotion ? nil : .spring(duration: 0.45), value: works.map(\.id))
+        .accessibilityHidden(true)
     }
 
     // MARK: 中号
@@ -351,13 +353,15 @@ struct UpdatesBody: View {
                 ForEach(Array(days.enumerated()), id: \.offset) { i, d in
                     if i > 0 { Spacer(minLength: 0) }
                     Text(i == days.count - 1 ? t("updates.todayShort") : weekdayShort(d, t))
-                        .font(.system(size: 10, weight: i == days.count - 1 ? .bold : .regular))
+                        .widgetFont(10, weight: i == days.count - 1 ? .bold : .regular)
                         .foregroundStyle(i == days.count - 1 ? ink.fg : ink.fg2)
                         .frame(width: 12)
                 }
             }
             .frame(height: 12)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(t("a11y.updates.weekChart", m.weekChapters))
     }
 
     // 一天一根：特别关心的话数垫在下面（琥珀色），其余在上；没有新章节画一道浅底，不知道的画虚线。
@@ -385,20 +389,20 @@ struct UpdatesBody: View {
             widgetLink(link("updates")) {
                 HStack(spacing: 5) {
                     scopeIcon(m)
-                    Text(scopeLabel(m, t)).font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.fg2)
+                    Text(scopeLabel(m, t)).widgetFont(11, weight: .semibold).foregroundStyle(ink.fg2)
                     Spacer(minLength: 8)
                     statusIcon(m)
-                    headRight(m, t).font(.system(size: 11, weight: .medium, design: .rounded).monospacedDigit())
+                    headRight(m, t).widgetFont(11, weight: .medium, design: .rounded, monospacedDigit: true)
                         .foregroundStyle(ink.fg2).lineLimit(1)
                 }
                 .frame(height: 16)
             }
             HStack(spacing: 4) {
-                Text(monthTitle(m, t)).font(.system(size: 12, weight: .bold)).foregroundStyle(ink.fg).lineLimit(1)
+                Text(monthTitle(m, t)).widgetFont(12, weight: .bold).foregroundStyle(ink.fg).lineLimit(1)
                 Spacer(minLength: 8)
                 if !m.favOnly {
-                    Circle().fill(favInk).frame(width: 5, height: 5).widgetAccentable()
-                    Text(t("updates.fav")).font(.system(size: 10)).foregroundStyle(ink.fg2)
+                    Circle().fill(favInk).frame(width: 5, height: 5).widgetAccentable().accessibilityHidden(true)
+                    Text(t("updates.fav")).widgetFont(10).foregroundStyle(ink.fg2)
                 }
             }
             .frame(height: 14).padding(.top, 10)
@@ -416,15 +420,16 @@ struct UpdatesBody: View {
         return VStack(spacing: 4) {
             HStack(spacing: 3) {
                 ForEach(Array(symbols.enumerated()), id: \.offset) { _, s in
-                    Text(s).font(.system(size: 10)).foregroundStyle(ink.fg2).frame(maxWidth: .infinity)
+                    Text(s).widgetFont(10).foregroundStyle(ink.fg2).frame(maxWidth: .infinity)
                 }
             }
             .frame(height: 12)
+            .accessibilityHidden(true)
             VStack(spacing: 3) {
                 ForEach(0 ..< cells.count / 7, id: \.self) { row in
                     HStack(spacing: 3) {
                         ForEach(0 ..< 7, id: \.self) { col in
-                            dayCell(cells[row * 7 + col], m)
+                            dayCell(cells[row * 7 + col], m, t)
                         }
                     }
                 }
@@ -432,11 +437,13 @@ struct UpdatesBody: View {
         }
     }
 
-    @ViewBuilder private func dayCell(_ date: Date, _ m: UpdatesModel) -> some View {
+    @ViewBuilder private func dayCell(_ date: Date, _ m: UpdatesModel, _ t: Strings) -> some View {
         let day = Calendar.current.component(.day, from: date)
         if !m.inMonth(date) {
-            numbers(String(day), size: 10, weight: .regular).foregroundStyle(ink.fg2).opacity(0.4)
+            // 非本月日期不降字透明度（保证对比度），改用无底色、无边框与本月格子区分。
+            numbers(String(day), size: 10, weight: .regular).foregroundStyle(ink.fg2)
                 .padding(.horizontal, 5).frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
+                .accessibilityHidden(true)
         } else {
             let future = m.future(date), today = m.isToday(date)
             let c = future ? nil : m.count(date)
@@ -444,9 +451,10 @@ struct UpdatesBody: View {
             let n = c?.n ?? 0
             let level = n == 0 ? 0 : n <= 2 ? 1 : n <= 4 ? 2 : 3
             let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+            let dateLabel = dayAccessibilityDate(date, t)
             let cell = ZStack(alignment: .topTrailing) {
                 HStack(spacing: 0) {
-                    numbers(String(day), size: 10, weight: .regular).foregroundStyle(level >= 2 || today ? ink.fg : ink.fg2)
+                    numbers(String(day), size: 10, weight: .regular).foregroundStyle(level >= 1 || today ? ink.fg : ink.fg2)
                     Spacer(minLength: 0)
                     if n > 0 { numbers(String(n), size: 11, weight: .bold).foregroundStyle(ink.fg) }
                 }
@@ -454,6 +462,7 @@ struct UpdatesBody: View {
                 .frame(maxHeight: .infinity)
                 if !m.favOnly, let c, c.fav > 0 {
                     Circle().fill(favInk).frame(width: 4, height: 4).padding(3).widgetAccentable()
+                        .accessibilityHidden(true)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22)
@@ -464,17 +473,26 @@ struct UpdatesBody: View {
                 } else if unknown {
                     shape.strokeBorder(ink.line, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
                 } else if future {
-                    shape.strokeBorder(ink.ghost2, lineWidth: 1)
+                    shape.strokeBorder(ink.line, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
                 }
             }
-            .opacity(future ? 0.55 : 1)
             .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: level)
             if future {
                 cell
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(t("a11y.updates.dayFuture", dateLabel))
             } else {
-                widgetLink(updatesDayURL(date, m.acct)) { cell }
+                let a11yLabel = unknown ? t("a11y.updates.dayUnknown", dateLabel) : t("a11y.updates.day", dateLabel, n)
+                widgetLink(updatesDayURL(date, m.acct), label: a11yLabel) { cell }
             }
         }
+    }
+
+    private func dayAccessibilityDate(_ date: Date, _ t: Strings) -> String {
+        let f = DateFormatter()
+        f.locale = t.locale
+        f.setLocalizedDateFormatFromTemplate("MMMd")
+        return f.string(from: date)
     }
 
     // MARK: 作品列表（中号、大号）
@@ -495,9 +513,9 @@ struct UpdatesBody: View {
                     widgetLink(link("updates")) {
                         HStack(spacing: 4) {
                             Text(t("updates.others", m.othersUnread)).lineLimit(1)
-                            Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold))
+                            Image(systemName: "chevron.right").widgetFont(8, weight: .bold).accessibilityHidden(true)
                         }
-                        .font(.system(size: 11)).foregroundStyle(ink.fg2)
+                        .widgetFont(11).foregroundStyle(ink.fg2)
                         .frame(height: rowHeight)
                     }
                 }
@@ -516,9 +534,10 @@ struct UpdatesBody: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 3) {
                         if w.favorite {
-                            Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(favInk).widgetAccentable()
+                            Image(systemName: "star.fill").widgetFont(9).foregroundStyle(favInk).widgetAccentable()
+                                .accessibilityLabel(t("updates.fav"))
                         }
-                        Text(w.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(ink.fg).lineLimit(1)
+                        Text(w.title).widgetFont(13, weight: .semibold).foregroundStyle(ink.fg).lineLimit(1)
                     }
                     .frame(height: 17)
                     // 放不下时间就只留话名（中号在 344 宽时常这样）
@@ -550,19 +569,20 @@ struct UpdatesBody: View {
         return widgetLink(link("updates")) {
             VStack(spacing: none ? 4 : 6) {
                 if none {
-                    Text(t("updates.none")).font(.system(size: 13, weight: .semibold)).foregroundStyle(ink.fg)
+                    Text(t("updates.none")).widgetFont(13, weight: .semibold).foregroundStyle(ink.fg)
                     if let checked = m.checked {
                         Text(t("updates.none.checked", ageText(t, from: checked, to: entry.date)))
-                            .font(.system(size: 11)).foregroundStyle(ink.fg2)
+                            .widgetFont(11).foregroundStyle(ink.fg2)
                     }
                     HStack(spacing: 3) {
-                        Text(t("updates.none.cta")).font(.system(size: 12, weight: .semibold))
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                        Text(t("updates.none.cta")).widgetFont(12, weight: .semibold)
+                        Image(systemName: "chevron.right").widgetFont(9, weight: .bold).accessibilityHidden(true)
                     }
                     .foregroundStyle(ink.link).padding(.top, 2)
                 } else {
-                    Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(ink.fg2)
-                    Text(t("updates.allRead", m.weekChapters)).font(.system(size: 13, weight: .semibold)).foregroundStyle(ink.fg)
+                    Image(systemName: "checkmark").widgetFont(16, weight: .semibold).foregroundStyle(ink.fg2)
+                        .accessibilityHidden(true)
+                    Text(t("updates.allRead", m.weekChapters)).widgetFont(13, weight: .semibold).foregroundStyle(ink.fg)
                 }
             }
             .multilineTextAlignment(.center).lineLimit(2).padding(.horizontal, 16)
@@ -584,18 +604,19 @@ struct UpdatesBody: View {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 5) {
-                        Image(systemName: "bell").font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.brand).widgetAccentable()
-                        Text(t("updates.title")).font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.fg2)
+                        Image(systemName: "bell").widgetFont(11, weight: .semibold).foregroundStyle(ink.brand).widgetAccentable()
+                            .accessibilityHidden(true)
+                        Text(t("updates.title")).widgetFont(11, weight: .semibold).foregroundStyle(ink.fg2)
                     }
                     .frame(height: 14)
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(t("signedOut")).font(.system(size: small ? 14 : 17, weight: .bold)).foregroundStyle(ink.fg).lineLimit(2)
+                        Text(t("signedOut")).widgetFont(small ? 14 : 17, weight: .bold).foregroundStyle(ink.fg).lineLimit(2)
                         Text(t(small ? "updates.signedOut.hintShort" : "updates.signedOut.hint"))
-                            .font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(2)
+                            .widgetFont(11).foregroundStyle(ink.fg2).lineLimit(2)
                         HStack(spacing: 3) {
-                            Text(t("signedOut.cta")).font(.system(size: 12, weight: .semibold))
-                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                            Text(t("signedOut.cta")).widgetFont(12, weight: .semibold)
+                            Image(systemName: "chevron.right").widgetFont(9, weight: .bold).accessibilityHidden(true)
                         }
                         .foregroundStyle(ink.link).padding(.top, 4)
                     }
@@ -609,6 +630,7 @@ struct UpdatesBody: View {
                         }
                     }
                     .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 6)
+                    .accessibilityHidden(true)
                 }
             }
             .frame(height: large ? 124 : box)
@@ -625,6 +647,7 @@ struct UpdatesBody: View {
                     }
                 }
                 .padding(.top, 16)
+                .accessibilityHidden(true)
                 Spacer(minLength: 0)
             }
         }
@@ -637,24 +660,27 @@ struct UpdatesBody: View {
 
     private func scopeIcon(_ m: UpdatesModel) -> some View {
         Image(systemName: m.favOnly ? "star.fill" : "bell")
-            .font(.system(size: 11, weight: .semibold))
+            .widgetFont(11, weight: .semibold)
             .foregroundStyle(m.favOnly ? favInk : ink.brand)
             .widgetAccentable()
+            .accessibilityHidden(true)
     }
 
     private func scopeRow(_ m: UpdatesModel, _ t: Strings) -> some View {
         HStack(spacing: 5) {
             scopeIcon(m)
-            Text(scopeLabel(m, t)).font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.fg2).lineLimit(1)
+            Text(scopeLabel(m, t)).widgetFont(11, weight: .semibold).foregroundStyle(ink.fg2).lineLimit(1)
         }
         .frame(height: 14)
     }
 
     @ViewBuilder private func statusIcon(_ m: UpdatesModel) -> some View {
         if m.offline {
-            Image(systemName: "wifi.slash").font(.system(size: 10, weight: .semibold)).foregroundStyle(ink.fg2)
+            Image(systemName: "wifi.slash").widgetFont(10, weight: .semibold).foregroundStyle(ink.fg2)
+                .accessibilityHidden(true)
         } else if m.stale {
-            Image(systemName: "clock").font(.system(size: 10, weight: .semibold)).foregroundStyle(ink.fg2)
+            Image(systemName: "clock").widgetFont(10, weight: .semibold).foregroundStyle(ink.fg2)
+                .accessibilityHidden(true)
         }
     }
 
@@ -671,7 +697,7 @@ struct UpdatesBody: View {
                     Text(t(short ? "updates.todayWorksShort" : "updates.todayWorks", today?.works ?? 0))
                 }
             }
-            .font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(1)
+            .widgetFont(11).foregroundStyle(ink.fg2).lineLimit(1)
         }
         .frame(height: 14)
         .swap(m.offline ? "offline" : m.stale ? "stale" : "ok", seconds: 0.3, reduceMotion: reduceMotion)
@@ -712,15 +738,15 @@ struct UpdatesBody: View {
     private func bigCount(_ n: Int?, size: CGFloat, unit: CGFloat, _ t: Strings) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(n.map(String.init) ?? "–") // 快照过期、今天还不知道
-                .font(.system(size: size, weight: .bold, design: .rounded).monospacedDigit())
+                .widgetFont(size, weight: .bold, design: .rounded, monospacedDigit: true)
                 .foregroundStyle(n == nil ? ink.fg2 : ink.fg)
                 .contentTransition(.numericText())
-            Text(t("updates.unit")).font(.system(size: unit, weight: .semibold)).foregroundStyle(ink.fg)
+            Text(t("updates.unit")).widgetFont(unit, weight: .semibold).foregroundStyle(ink.fg)
         }
     }
 
-    private func numbers(_ s: String, size: CGFloat, weight: Font.Weight) -> Text {
-        Text(s).font(.system(size: size, weight: weight, design: .rounded).monospacedDigit())
+    private func numbers(_ s: String, size: CGFloat, weight: Font.Weight) -> some View {
+        Text(s).widgetFont(size, weight: weight, design: .rounded, monospacedDigit: true)
     }
 
     private func cover(_ w: UpdatesWork, _ width: CGFloat, _ height: CGFloat, _ r: CGFloat) -> some View {

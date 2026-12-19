@@ -62,7 +62,15 @@ func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
 	}
 	open := k.AuthURL
 	if redirect := oauthcb.Redirect(k.AuthURL); redirect != nil {
-		w, withState, err := oauthcb.Listen(k.AuthURL, a.messages().TrackingLoginReturnPage())
+		m := a.messages()
+		lang := ""
+		if a.shell.locale != nil {
+			lang = a.shell.locale()
+		}
+		if lang == "" {
+			lang = m.CatalogLanguage()
+		}
+		w, withState, err := oauthcb.Listen(k.AuthURL, m.TrackingLoginReturnPage(), lang)
 		if err != nil {
 			port := redirect.Port()
 			l.problem = func(m locales.Messages) string { return m.TrackingLoginPortBusy(port) }
