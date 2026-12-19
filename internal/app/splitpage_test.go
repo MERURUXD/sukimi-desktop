@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/timeline"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -262,7 +263,7 @@ func TestSplitShots(t *testing.T) {
 	saveShot(t, h, "split-strip.png")
 }
 
-func TestReaderPanelPerDeviceHintAndSplitCopy(t *testing.T) {
+func TestReaderPanelScopeHintAndSplitCopy(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 2, 2
 	act(func() { h.a.cfg.Reading = "strip" })()
@@ -273,20 +274,39 @@ func TestReaderPanelPerDeviceHintAndSplitCopy(t *testing.T) {
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("reader opens", func() bool { return h.a.screen == screenReader })
 	h.click(zh.ReaderSettings())
-	h.until("layout hint in the reader settings panel", func() bool { return h.tt.HasText(zh.ReaderRememberLayoutHint()) })
+	h.until("scope hint in the reader settings panel", func() bool { return h.tt.HasText(zh.ReaderScopeWorkHint("虚构作品 2")) })
 	if h.tt.HasText(zh.ReaderSeamlessHint()) {
 		t.Fatal("seamless strip mode should not show a hint when crop and split are disabled")
 	}
-	act(func() {
-		act(func() { h.a.cfg.ReaderPerDevice = true })()
-		act(func() { h.a.cfg.ReaderSplit = true })()
-	})()
+	act(func() { h.a.setSplit(true) })()
 	h.tt.Frame()
-	if !h.tt.HasText(zh.ReaderRememberLayoutPerDeviceHint()) || h.tt.HasText(zh.ReaderRememberLayoutHint()) {
-		t.Fatalf("per-device layout still shows the shared-device hint: %q", h.tt.Texts())
-	}
 	panelTab(h, zh.ReaderTabPicture())
 	if !h.tt.HasText(zh.ReaderSeamlessHint()) {
 		t.Fatal("split pages should show a hint in seamless strip mode")
 	}
+}
+
+// A timeline jump landing read-only on a split last page keeps the chapter
+// unread on its first half; turning to the second half is reading on, so it
+// marks the chapter read.
+func TestSplitTimelineLandingReadOnSecondHalf(t *testing.T) {
+	h := progressHarness(t, 2)
+	wideAt(t, h, 2)
+	h.a.cfg.ReaderSplit = true
+	ch3 := apitest.ChapterID(2, 3)
+	done := false
+	act(func() {
+		h.a.openTimelineVisit(timeline.Target{MangaID: 2, SourceID: "1", ChapterID: ch3, Page: 2, HasPage: true}, "", func() { done = true })
+	})()
+	h.until("landed on the first half of the last page", func() bool {
+		_, ok := h.tt.Find(zh.ReaderPageFirstHalf(3))
+		return done && ok
+	})
+	h.settle()
+	if st := h.fake.ChapterState(ch3); st.Read || !h.a.reader.landingOnly {
+		t.Fatalf("the landing wrote progress: %+v, landingOnly=%v", st, h.a.reader.landingOnly)
+	}
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("second half of the last page", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(3)); return ok })
+	h.until("last page marked read on its second half", func() bool { return h.fake.ChapterState(ch3).Read })
 }

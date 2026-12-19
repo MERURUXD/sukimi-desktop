@@ -118,6 +118,7 @@ func (a *app) refreshWorkDetail(d *detail) {
 			if !a.hosts(d) || query != w.query || w.writing {
 				return
 			}
+			defer a.settleTimelineLookBack()
 			defer a.resumeCheck()
 			defer a.resumeDetail(d)
 			// At a source's last chapter, onward can be waiting for membership. Recheck it after this lookup succeeds or fails.
@@ -135,6 +136,7 @@ func (a *app) refreshWorkDetail(d *detail) {
 			w.checked, w.supported, w.activitySupported = true, supported, activitySupported
 			w.work, w.members = group, members
 			w.linked = nil // The server's membership now replaces the optimistic overlay.
+			a.learnWork(d)
 			if w.view != 0 && !slices.Contains(group.MangaIDs, w.view) {
 				w.view = 0
 			}

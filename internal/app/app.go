@@ -12,6 +12,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
+	"github.com/MERURUXD/sukimi-desktop/internal/readerprefs"
+	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
@@ -62,6 +64,9 @@ type app struct {
 	// gen advances on session reset, including sign-out. Background results
 	// apply only to the generation that launched them.
 	gen        int
+	rewinds    *rewind.Store // look-back places, opened on first use
+	pace       paceState     // reading-pace handle for the open reader
+	readTime   readTimeStore // account-scoped reading-speed index and sample state
 	sessionCtx context.Context
 	stop       context.CancelFunc
 
@@ -121,6 +126,7 @@ type app struct {
 	offlineDeleteConfirm []int
 	offlineDeleteUntil   time.Time
 	cache                shelfCache
+	filterMeta           shelfFilterCache
 	visible              []*manga
 	shelfList            legacyListState
 	shelfCols            int
@@ -141,12 +147,15 @@ type app struct {
 	outage, probingOutage, outageShown bool
 	job                                *updateJob
 	updates                            *updates
+	updateForecasts                    *updateForecastsState
 	history                            *history
+	timeline                           *readingTimelineState
 	stats                              *readStatsPage
 	homePage                           *homePage
 	browse                             *browse
 	search                             *search
 	downloads                          *downloads
+	dlPolicy                           *downloadPolicyState
 	searchInput                        string
 	icons                              map[string]*manga // Source and extension icons shared by URL.
 	strays                             map[int]*manga    // Non-library entries share cached covers by manga ID.
@@ -165,6 +174,7 @@ type app struct {
 	sourcePrefs     *sourcePreferences
 	prefsOpen       bool
 	categoryManager *categoryManager
+	smartShelves    *smartShelvesState
 	migration       *migrationState
 	migrationSearch *migrationSearch
 	migSheet        *migrationSheet
@@ -179,6 +189,7 @@ type app struct {
 	relaunchOnQuit   bool // Restart to Update asked for a relaunch once the quit flush ends.
 	syncView         *syncView
 	localSync        *localSyncView
+	localComics      *localComicsState
 	syncAuto         *autoSync
 	backupView       *backupView
 	suwayomiImport   *suwayomiImport
@@ -204,18 +215,23 @@ type app struct {
 	awakeRelease  func() // Releases the keep-awake request made by the reader.
 	readerFull    bool   // The reader entered fullscreen and must restore the previous window state on exit.
 	readerTab     int    // Last open reader settings tab, restored when the panel reopens.
-	windowAway    bool   // The window is minimized or hidden to the tray.
-	touchBar      *touchBarLink
-	barHomeID     int
-	barChapterID  int
-	barBlocked    bool
-	barPreview    *ui.Signal[string]
-	barSearch     *ui.Signal[bool]
-	entry         string // Entry point used to open the reader.
-	doors         map[string]readerDoor
-	motion        *readerMotion
-	reduceMotion  bool         // Cache the preference each frame because click handlers cannot read Context.
-	afterClick    func(func()) // Tests hold page turns pending double-click detection; nil uses the normal double-click timer.
+	// Per-work reader settings on this device; readerScope selects what reader edits change (scopeWork or scopeGlobal).
+	prefs        *readerprefs.Store
+	readerScope  int
+	prefsConfirm bool   // Asking to make this work's settings the global defaults.
+	prefsDone    string // The last bulk action's result, shown in the panel footer until the next edit.
+	windowAway   bool   // The window is minimized or hidden to the tray.
+	touchBar     *touchBarLink
+	barHomeID    int
+	barChapterID int
+	barBlocked   bool
+	barPreview   *ui.Signal[string]
+	barSearch    *ui.Signal[bool]
+	entry        string // Entry point used to open the reader.
+	doors        map[string]readerDoor
+	motion       *readerMotion
+	reduceMotion bool         // Cache the preference each frame because click handlers cannot read Context.
+	afterClick   func(func()) // Tests hold page turns pending double-click detection; nil uses the normal double-click timer.
 	// inflight counts tasks started by later whose result has not yet returned to the UI thread.
 	// Tests cannot advance the virtual clock faster than real time while waiting for those results, or toolbar and toast timers can fire first.
 	inflight        atomic.Int32
@@ -224,6 +240,7 @@ type app struct {
 	metaWrites      metaWriter // Queued writes for per-work reading settings.
 	layoutIndex     *layoutIndex
 	bookmarks       bookmarkState
+	bookmarkGallery *bookmarkGallery
 	marks           markState
 	laterList       laterList
 	awayState       awayState
@@ -275,6 +292,7 @@ func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
 	a := &app{post: post, keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
+	a.prefs = openPrefs(cfg)
 	applyGlassConfig(cfg)
 	a.resetSession()
 	return a
@@ -314,6 +332,7 @@ func (a *app) resetSession() {
 	a.toasts, a.toastsReset = nil, true
 	touch()
 	a.resetReading()
+	a.resetReadTime()
 	if a.stop != nil {
 		a.stop()
 	}
@@ -327,8 +346,10 @@ func (a *app) resetSession() {
 	}
 	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
+	a.filterMeta = shelfFilterCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
+	a.resetUpdateForecasts()
 	// Release the reader's chapter holds when the session closes the reader.
 	a.holdOpenChapters()
 	a.resuming = nil // The pending detail belongs to the old session: drop it from liveDetails. Session cancellation already stops its requests.
@@ -341,10 +362,15 @@ func (a *app) resetSession() {
 	a.syncAwake()
 	a.leaveFullScreen()
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
+	if a.timeline != nil {
+		a.timeline.cancelInFlight()
+		a.timeline = nil
+	}
 	a.stats = nil
 	a.homePage = nil
 	a.barHomeID, a.barChapterID = 0, 0
 	a.search, a.searchInput, a.downloads = nil, "", nil
+	a.resetDownloadPolicy()
 	a.covers, a.coverBytes = nil, 0
 	// Clear private search text and category IDs before showing the next library.
 	a.shelf.query, a.shelf.category = "", allCategories
@@ -353,11 +379,13 @@ func (a *app) resetSession() {
 	a.libraryWriting, a.libraryPending = false, false
 	a.libraryAdd = nil
 	a.categoryManager = nil
+	a.smartShelves = nil
 	// Settings drafts and category editors belong to the old server. Do not
 	// let a later save submit those values to the new server.
 	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
 	a.migration, a.migrationSearch, a.migSheet, a.batchMig = nil, nil, nil, nil
 	a.localSync = nil
+	a.resetLocalComics()
 	a.stopSyncRunner()
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
 	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts = nil, nil, nil, nil
@@ -370,6 +398,7 @@ func (a *app) resetSession() {
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}
 	a.marks, a.laterList, a.awayState, a.nsfwRevealed = markState{}, laterList{}, awayState{}, false
+	a.resetBookmarkGallery()
 	a.tagQueue, a.tagBusy, a.tagManage = nil, false, tagManage{}
 	a.tagOriginals = nil
 	a.progressChanges = progressChanges{}
@@ -388,6 +417,7 @@ func (a *app) resetSession() {
 // If saving fails, the UI keeps the in-memory configuration and warns that the change was not saved.
 // Callers that require a committed setting must check the result, for example before removing a relocated offline directory.
 func (a *app) saveConfig() bool {
+	a.syncReaderPrefs() // Global changes reach the reader unless this work overrides them.
 	if err := a.cfg.save(); err != nil {
 		log.Printf("Could not save settings: %v", err)
 		m := a.messages()
@@ -407,6 +437,7 @@ func (a *app) enterMain(resumed bool) {
 		a.saveConfig()
 	}
 	a.syncOffline()
+	a.resumeLayoutClear()
 	a.loadReading()
 	a.offlineExpire()
 	a.startAway()

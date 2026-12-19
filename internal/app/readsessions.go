@@ -9,6 +9,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/readsession"
+	"github.com/MERURUXD/sukimi-desktop/internal/readspeed"
 )
 
 // Record time spent, pages shown, and whether the end was reached for each reader visit. Shiki uses these reports
@@ -62,6 +63,9 @@ func (a *app) readingOwner() backend.Account { return a.offlineOwner() }
 // or extending the idle cutoff. Do not create a visit after the user goes idle, or record pages under the completion screen.
 func (a *app) readingSeen(input bool) {
 	r := a.reader
+	if r != nil && input && r.mode == "strip" {
+		r.scrolled = true
+	}
 	if r == nil || r.end != nil || len(r.pages) == 0 || r.index < 0 || r.index >= len(r.pages) || !a.readingTarget() {
 		return
 	}
@@ -74,7 +78,7 @@ func (a *app) readingSeen(input bool) {
 	}
 	st := &a.reading
 	var prev *readsession.Visit
-	if v := st.visit; v != nil && (v.Chapter() != id || v.PageCount() != readingPageCount(p.total) || v.Stale(now)) {
+	if v := st.visit; v != nil && (v.Chapter() != id || v.PageCount() != readingPageCount(p.total) || readspeed.ModeOf(v.ID()) != readerMode(r) || v.Stale(now)) {
 		if !v.Stale(now) {
 			prev = v
 		}
@@ -87,7 +91,8 @@ func (a *app) readingSeen(input bool) {
 			return
 		}
 		a.loadReading()
-		v = readsession.Start(readsession.NewID(), id, p.total, now, a.front)
+		// The ID records the mode so pace estimates can tell paged from strip reading.
+		v = readsession.Start(readspeed.SessionID(readerMode(r)), id, p.total, now, a.front)
 		if !input {
 			v.Continue(prev)
 		}
@@ -286,6 +291,8 @@ func (a *app) readingSent(e readingEntry, err error) {
 		// Settle accepted and permanently rejected reports. Keep newer revisions in memory and remove a stored report only if its contents still match.
 		if err != nil {
 			log.Printf("The server rejected the reading session; dropping the report: %v", err)
+		} else {
+			a.markReadTimeStale()
 		}
 		if i := slices.IndexFunc(st.outbox, func(o readingEntry) bool { return o.s.ID == e.s.ID }); i >= 0 && st.outbox[i].rev == e.rev {
 			st.outbox = slices.Delete(st.outbox, i, i+1)
@@ -294,6 +301,9 @@ func (a *app) readingSent(e readingEntry, err error) {
 			if err := store.SettleReading(e.s); err != nil {
 				log.Printf("Could not remove the saved reading session: %v", err)
 			}
+		}
+		if err == nil {
+			a.markTimelineStale()
 		}
 		a.sendReading()
 	default:
@@ -321,4 +331,5 @@ func (a *app) resetReading() {
 		a.endVisit(a.now)
 	}
 	a.reading = readingState{}
+	a.pace = paceState{}
 }

@@ -691,7 +691,7 @@ func (a *app) syncReaderUpscale() {
 	for i := range r.pages {
 		r.pages[i].clearUpscale()
 	}
-	if isAIEnhance(a.cfg.readerEnhance()) {
+	if isAIEnhance(a.rc().readerEnhance()) {
 		a.scheduleReaderUpscale()
 	}
 }
@@ -763,7 +763,7 @@ func (u *upscaleState) dropUnsaved(cache *upscale.Cache, ckey string) {
 
 func (a *app) scheduleReaderUpscale() {
 	r := a.reader
-	if r == nil || !isAIEnhance(a.cfg.readerEnhance()) {
+	if r == nil || !isAIEnhance(a.rc().readerEnhance()) {
 		return
 	}
 	if r.upscaleRev == 0 {
@@ -791,7 +791,7 @@ func (a *app) scheduleReaderUpscale() {
 		a.upscale.sched.SetWindow(priorities)
 	}
 
-	mode := upscale.RouteMode(a.cfg.readerEnhance())
+	mode := upscale.RouteMode(a.rc().readerEnhance())
 	installed := maps.Clone(a.upscaleInstalled())
 	if len(a.upscale.removing) > 0 {
 		// Do not restart inference and take new plugin file handles while uninstall is stopping the worker and removing files.
@@ -972,7 +972,7 @@ func (a *app) finishPageUpscaleDecision(r *reader, key pageKey, reload int, rev 
 	p.upscalePending = false
 	p.upscaleDone = true
 	if dec.Kind == upscale.DecisionShader && dec.Reason == upscale.ReasonHighRes &&
-		isAIEnhance(a.cfg.readerEnhance()) && pageTargetPxH(r, k, a.scale) > p.upscaleTargetH {
+		isAIEnhance(a.rc().readerEnhance()) && pageTargetPxH(r, k, a.scale) > p.upscaleTargetH {
 		a.scheduleReaderUpscale()
 	}
 }

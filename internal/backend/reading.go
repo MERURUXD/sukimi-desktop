@@ -41,6 +41,24 @@ type PageRange struct {
 	End   int `json:"end"`
 }
 
+// ReadingSamples lists recent visits with observed pages for the given
+// manga, up to 20 per manga, for reading-speed estimates. Older servers
+// return ErrNotSupported.
+type ReadingSamples interface {
+	ReadingSamples(ctx context.Context, manga []int) ([]ReadingSample, error)
+}
+
+// ReadingSample pairs one visit's active time with the number of distinct
+// pages it showed. PageCount is zero when the chapter size was unknown.
+type ReadingSample struct {
+	Manga, Chapter int
+	Session        string
+	Started        time.Time
+	Active         time.Duration
+	Pages          int
+	PageCount      int
+}
+
 // ReadingLog lists recorded visits newest first, with pagination.
 // Older servers return ErrNotSupported.
 type ReadingLog interface {
@@ -63,4 +81,36 @@ type ReadingEntry struct {
 	Started   time.Time
 	Active    time.Duration
 	Completed time.Time // zero if the visit did not reach the last page.
+}
+
+// ReadingTimeline lists individual visits to one manga or one work, newest first.
+// Single-manga queries require API level 5; work queries require API level 7.
+type ReadingTimeline interface {
+	ReadingTimelineSupported(ctx context.Context) (bool, error)
+	ReadingTimeline(ctx context.Context, q ReadingTimelineQuery) (Page[ReadingVisit], error)
+}
+
+// ReadingTimelineQuery selects visits for a single manga or a whole work.
+// Set exactly one positive WorkID or MangaID (otherwise ErrRejected is returned).
+// Since is inclusive and Until is exclusive ([Since, Until)) on visit start time;
+// a zero bound is open. Keep the same IDs and [Since, Until) bounds when advancing
+// Cursor with the previous page's Next. Use local midnight boundaries via AddDate
+// for calendar days. Limit 0 uses the server default (50); the maximum is 500,
+// and negative values return ErrRejected.
+type ReadingTimelineQuery struct {
+	WorkID       int64
+	MangaID      int
+	Since, Until time.Time
+	Cursor       string
+	Limit        int
+}
+
+// ReadingVisit is the full-detail record for one recorded visit, unlike the
+// lighter ReadingEntry returned by ReadingLog. Embedded ReadingSession.Pages
+// uses nil to mean unknown and a non-nil empty slice to mean explicitly zero
+// pages viewed. SourceID (decimal string) and Chapter identify the original edition.
+type ReadingVisit struct {
+	ReadingSession
+	MangaID  int
+	SourceID string
 }

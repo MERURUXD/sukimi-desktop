@@ -1,8 +1,10 @@
 package localsnap
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -144,4 +146,217 @@ func TestTrimKeepsRecentWithinLimit(t *testing.T) {
 			t.Errorf("%s retained=%t; want %t", name, kept, want)
 		}
 	}
+}
+
+func TestTicketDoesNotBlockDuringTrim(t *testing.T) {
+	s := Open(t.TempDir())
+	if err := s.Save(s.Ticket(), "d/1", at("srv"), "v", payload{1}); err != nil {
+		t.Fatal(err)
+	}
+	inKeep := make(chan struct{})
+	release := make(chan struct{})
+	trimDone := make(chan struct{})
+	var closeOnce sync.Once
+	unlockTrim := func() { closeOnce.Do(func() { close(release) }) }
+	defer func() {
+		unlockTrim()
+		<-trimDone
+	}()
+
+	go func() {
+		defer close(trimDone)
+		s.Trim("d", 1<<20, func(string) bool {
+			close(inKeep)
+			<-release
+			return true
+		})
+	}()
+
+	<-inKeep
+
+	got := make(chan Ticket, 1)
+	go func() {
+		got <- s.Ticket()
+	}()
+
+	select {
+	case tk := <-got:
+		if tk.seq == 0 {
+			t.Fatalf("expected non-zero ticket sequence, got %+v", tk)
+		}
+	case <-time.After(time.Second):
+		unlockTrim()
+		t.Fatal("Ticket blocked while Trim held the I/O lock")
+	}
+}
+
+func TestStoreConcurrentOperations(t *testing.T) {
+	s := Open(t.TempDir())
+	acct := at("srv")
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+
+	// Ticket issuer verifying monotonic sequence numbers and non-decreasing epochs.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		var prev Ticket
+		for {
+			select {
+			case <-done:
+				return
+			default:
+				tk := s.Ticket()
+				if tk.seq <= prev.seq || tk.epoch < prev.epoch {
+					t.Errorf("non-monotonic ticket: prev=%+v cur=%+v", prev, tk)
+					return
+				}
+				prev = tk
+			}
+		}
+	}()
+
+	// Concurrent Save, Remove, Trim, and Drop workers.
+	for worker := range 4 {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for i := 0; ; i++ {
+				select {
+				case <-done:
+					return
+				default:
+				}
+				name := fmt.Sprintf("d/%d", (id+i)%8)
+				switch (id + i) % 5 {
+				case 0, 1:
+					_ = s.Save(s.Ticket(), name, acct, "v", payload{N: i})
+				case 2:
+					s.Remove(s.Ticket(), name)
+				case 3:
+					s.Trim("d", 4096, func(string) bool { return true })
+				case 4:
+					_ = s.Drop()
+				}
+			}
+		}(worker)
+	}
+
+	time.Sleep(100 * time.Millisecond)
+	close(done)
+	wg.Wait()
+}
+
+func BenchmarkTicket(b *testing.B) {
+	acct := at("srv")
+
+	b.Run("Idle", func(b *testing.B) {
+		s := Open(b.TempDir())
+		b.ResetTimer()
+		for range b.N {
+			_ = s.Ticket()
+		}
+	})
+
+	b.Run("DuringTrim", func(b *testing.B) {
+		s := Open(b.TempDir())
+		data := make([]int, 512)
+		for i := range data {
+			data[i] = i
+		}
+		for i := range 20 {
+			if err := s.Save(s.Ticket(), fmt.Sprintf("d/%d", i), acct, "v", data); err != nil {
+				b.Fatal(err)
+			}
+		}
+
+		started := make(chan struct{})
+		done := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var once sync.Once
+			for {
+				select {
+				case <-done:
+					return
+				default:
+					s.Trim("d", 1<<20, func(string) bool {
+						once.Do(func() { close(started) })
+						return true
+					})
+				}
+			}
+		}()
+		<-started
+
+		b.ResetTimer()
+		for range b.N {
+			_ = s.Ticket()
+		}
+		b.StopTimer()
+
+		close(done)
+		wg.Wait()
+	})
+
+	b.Run("Stress", func(b *testing.B) {
+		s := Open(b.TempDir())
+		data := make([]int, 2048)
+		for i := range data {
+			data[i] = i * 31
+		}
+		for i := range 100 {
+			if err := s.Save(s.Ticket(), fmt.Sprintf("d/%d", i), acct, "v", data); err != nil {
+				b.Fatal(err)
+			}
+		}
+
+		started := make(chan struct{})
+		done := make(chan struct{})
+		var once sync.Once
+		var wg sync.WaitGroup
+
+		// Background Trim, Save, and load workers contending on the I/O lock.
+		for w := range 3 {
+			wg.Add(1)
+			go func(id int) {
+				defer wg.Done()
+				for i := 0; ; i++ {
+					select {
+					case <-done:
+						return
+					default:
+					}
+					switch (id + i) % 3 {
+					case 0:
+						s.Trim("d", 1<<20, func(string) bool {
+							once.Do(func() { close(started) })
+							return true
+						})
+					case 1:
+						_ = s.Save(s.Ticket(), fmt.Sprintf("d/%d", i%100), acct, "v", data)
+						once.Do(func() { close(started) })
+					case 2:
+						var got []int
+						_ = s.load(fmt.Sprintf("d/%d", i%100), acct, "v", &got)
+						once.Do(func() { close(started) })
+					}
+				}
+			}(w)
+		}
+		<-started
+
+		b.ResetTimer()
+		b.RunParallel(func(pb *testing.PB) {
+			for pb.Next() {
+				_ = s.Ticket()
+			}
+		})
+		b.StopTimer()
+
+		close(done)
+		wg.Wait()
+	})
 }

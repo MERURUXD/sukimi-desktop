@@ -47,7 +47,7 @@ func TestReaderEnglishPluralsAndErrors(t *testing.T) {
 	if got := m.ReaderPagesSaved(2); got != "Saved 2 pages" {
 		t.Fatalf("plural saved-page count: %q", got)
 	}
-	if got := m.ReaderMetaRemembered(2); got != "Remembered settings for 2 manga" {
+	if got := m.ReaderMetaRemembered(2); got != "2 titles have their own settings" {
 		t.Fatalf("remembered manga count: %q", got)
 	}
 	if got := m.ReaderProgressSaveFailed("timeout"); got != "Could not save progress: timeout" {

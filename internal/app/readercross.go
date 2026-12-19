@@ -223,7 +223,9 @@ func (a *app) crossCapsule(showBar func() bool) {
 	ui.OnCleanup(stop)
 	shown := func() bool {
 		epoch.Get()
-		return r.mode != "strip" && r.end == nil && r.cross.kind != crossNone && !a.motion.entering()
+		// A look-back note outranks transition notices that only report; hold O hides the top capsule.
+		return r.mode != "strip" && r.end == nil && r.cross.kind != crossNone && !a.motion.entering() && !r.compareOrig &&
+			(r.cross.kind.lasting() || r.resume.kind == resumeNone)
 	}
 
 	reduce := kitPrefs().ReduceMotion

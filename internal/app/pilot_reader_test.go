@@ -217,8 +217,8 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	tt.Frame()
 	tt.Click(m.ReaderBackgroundSwatch(m.ReaderBackgroundBlack()))
 	tt.Frame()
-	if a.cfg.readerBg() != "black" {
-		t.Fatalf("Could not change the background swatch: got %q", a.cfg.readerBg())
+	if a.rc().readerBg() != "black" {
+		t.Fatalf("Could not change the background swatch: got %q", a.rc().readerBg())
 	}
 	tt.Click(m.ReaderTabControls())
 	tt.Frame()

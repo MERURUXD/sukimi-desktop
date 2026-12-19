@@ -1,6 +1,7 @@
 package shiki_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -130,5 +131,120 @@ func TestReadingLogPages(t *testing.T) {
 	only, err := se.ReadingLog(ctx, backend.ReadingLogQuery{Since: start.Add(30 * time.Minute)})
 	if err != nil || len(only.Items) != 1 || only.Next != "" || only.Items[0].Chapter != detail.Chapters[1].ID {
 		t.Fatalf("Unexpected time-bounded result: %+v, %v", only, err)
+	}
+}
+
+func TestReadingSamplesEmptyAndPrevalidation(t *testing.T) {
+	var requests atomic.Int32
+	se := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.NotFound(w, r)
+	}))
+	ctx := t.Context()
+
+	if got, err := se.ReadingSamples(ctx, nil); err != nil || got != nil || requests.Load() != 0 {
+		t.Fatalf("nil input: got %+v, err %v, requests %d", got, err, requests.Load())
+	}
+	if got, err := se.ReadingSamples(ctx, []int{}); err != nil || got != nil || requests.Load() != 0 {
+		t.Fatalf("empty input: got %+v, err %v, requests %d", got, err, requests.Load())
+	}
+
+	// Build a slice exceeding api.MaxSampleManga (100) with an invalid ID in batch 2.
+	for _, bad := range []int{0, -5} {
+		ids := make([]int, api.MaxSampleManga+10)
+		for i := range ids {
+			ids[i] = i + 1
+		}
+		ids[api.MaxSampleManga+5] = bad
+		if _, err := se.ReadingSamples(ctx, ids); !errors.Is(err, backend.ErrRejected) || requests.Load() != 0 {
+			t.Fatalf("invalid ID %d at index 105: err %v, requests %d", bad, err, requests.Load())
+		}
+	}
+}
+
+func TestReadingSamplesRequiresLevelThirteen(t *testing.T) {
+	var posts atomic.Int32
+	se12 := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/info" {
+			json.NewEncoder(w).Encode(api.ServerInfo{APILevel: 12})
+			return
+		}
+		posts.Add(1)
+		http.NotFound(w, r)
+	}))
+	if _, err := se12.ReadingSamples(t.Context(), []int{1}); !errors.Is(err, backend.ErrNotSupported) || posts.Load() != 0 {
+		t.Fatalf("API level 12: err %v, %d unexpected requests", err, posts.Load())
+	}
+
+	started := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	pageCount := 24
+	se13 := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/info":
+			json.NewEncoder(w).Encode(api.ServerInfo{APILevel: 13})
+		case "/api/v1/reading/samples":
+			posts.Add(1)
+			json.NewEncoder(w).Encode([]api.ReadingSample{{
+				MangaID: 7, ChapterID: 11, SessionID: "p-abc", StartedAt: started,
+				DurationMs: 45_000, ObservedPages: 15, PageCount: &pageCount,
+			}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	got, err := se13.ReadingSamples(t.Context(), []int{7})
+	if err != nil || posts.Load() != 1 || len(got) != 1 {
+		t.Fatalf("API level 13: got %+v, err %v, posts %d", got, err, posts.Load())
+	}
+	want := backend.ReadingSample{
+		Manga: 7, Chapter: 11, Session: "p-abc", Started: started,
+		Active: 45 * time.Second, Pages: 15, PageCount: 24,
+	}
+	if got[0] != want {
+		t.Fatalf("sample = %+v, want %+v", got[0], want)
+	}
+}
+
+func TestReadingSamplesContextCancelAndSignOut(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var requests atomic.Int32
+	seCanceled := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.NotFound(w, r)
+	}))
+	if _, err := seCanceled.ReadingSamples(ctx, []int{1}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled context: got %v, want context.Canceled", err)
+	}
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	se := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/info":
+			json.NewEncoder(w).Encode(api.ServerInfo{APILevel: 13})
+		case "/api/v1/reading/samples":
+			close(entered)
+			<-release
+			json.NewEncoder(w).Encode([]api.ReadingSample{{MangaID: 1, ChapterID: 2, SessionID: "p-stale", DurationMs: 1000, ObservedPages: 5}})
+		case "/api/v1/auth/logout":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := se.ReadingSamples(t.Context(), []int{1})
+		errCh <- err
+	}()
+	<-entered
+	if err := se.SignOut(); err != nil {
+		close(release)
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-errCh; !errors.Is(err, backend.ErrNoToken) {
+		t.Fatalf("in-flight ReadingSamples after SignOut: got %v, want ErrNoToken", err)
 	}
 }

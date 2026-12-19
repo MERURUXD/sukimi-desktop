@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -170,17 +171,19 @@ type reader struct {
 	// endAsked records each list's generation when confirmEnd starts checking it. An unchanged list, pending check, or newer chapter cannot verify the end.
 	endAsked map[*detail]uint64
 
-	// cur is the chapter receiving progress; a nil detail means tracking has not started. readprogress uses openedPage, turned, and back to interpret navigation.
-	cur        step
-	curTotal   int
-	openedPage int
-	turned     bool
-	back       bool
-	tracked    spot
-	tapX, tapY float32 // Strip pointer-down position; only a nearby release counts as a tap.
-	tapDown    bool
-	reloading  bool
-	reloads    int
+	// cur is the chapter receiving progress; a nil detail means tracking has not started. readprogress uses openedPage, openedHalf, turned, and back to interpret navigation.
+	cur         step
+	curTotal    int
+	openedPage  int
+	openedHalf  int
+	turned      bool
+	back        bool
+	landingOnly bool // Read-only landing page (e.g. timeline jump); skip progress writes until the user turns a page or switches chapters.
+	tracked     spot
+	tapX, tapY  float32 // Strip pointer-down position; only a nearby release counts as a tap.
+	tapDown     bool
+	reloading   bool
+	reloads     int
 
 	preload     int
 	look        pageLook // Current page processing settings.
@@ -224,10 +227,22 @@ type reader struct {
 	// Update seek during reader shifts, not on every frame; a frame update could replace a drag value before OnChange sees it.
 	seek        float64
 	compareOrig bool // Hold O to show the original while image enhancement is enabled.
-	peek        bool // Held from the settings panel: fade the panel out to check the page underneath without closing it.
-	scrub       int  // One-based page under the finger on the Touch Bar scrubber, or zero when not scrubbing.
-	upscaleRev  uint64
-	upscaleView upscaleViewKey
+	// A look-back at earlier chapters (readerrewind.go): the saved original place, a chapter pick that may start one, and the top-centre note.
+	rewind        *rewind.Entry
+	rewindPending *rewind.Entry // a timeline look-back held apart, so reading on meanwhile neither moves nor saves it, until its chapter replaces the pages
+	rewindPick    *rewind.Entry
+	returned      rewind.Spot
+	returning     *rewind.Spot // the original place being returned to, until its chapter loads
+	continuing    *rewind.Spot // the look-back place being continued, until its chapter loads
+	landing       *rewind.Spot // a read-only timeline landing, until its chapter replaces the pages; trackProgress applies it after the chapter change
+	lookBackAt    *rewind.Spot // a timeline landing still choosing its look-back, until sibling editions load
+	scrolled      bool         // user input moved the strip since the position was last tracked
+	resume        resumeNote
+	resumeSeq     uint64
+	peek          bool // Held from the settings panel: fade the panel out to check the page underneath without closing it.
+	scrub         int  // One-based page under the finger on the Touch Bar scrubber, or zero when not scrubbing.
+	upscaleRev    uint64
+	upscaleView   upscaleViewKey
 	// Increment for each committed crop or filter change, independently of the super-resolution revision.
 	lookRev uint64
 }
@@ -259,6 +274,7 @@ func (r *reader) chapterRow() int {
 
 // Toggling the chapter menu resets the search and centers the current chapter.
 func (r *reader) openChapterMenu() {
+	r.rewindPick = nil // A pick armed by an earlier, cancelled 「选择章节…」.
 	r.toggle(popChapters)
 	r.chQuery, r.chMatched, r.chShown = "", "", nil
 	r.chList.ScrollTo(r.chapterRow(), style.Center)
@@ -293,10 +309,9 @@ const (
 )
 
 func (a *app) newReader(d *detail) *reader {
-	l := a.readerLayout(d)
-	r := &reader{cfg: a.cfg, d: d, layout: l, preload: a.cfg.readerPreload(), look: a.cfg.look(l.mode == "strip" && !l.gap),
+	r := &reader{d: d, preload: a.cfg.readerPreload(),
 		fetching: map[step]int{}, zoom: 1, stripWidth: stripDefault, pull: ui.NewSignal(float32(0))}
-	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
+	r.useCfg(a.readerCfgFor(r))
 	r.list.Key = func(i int) any { return r.key(r.pages[i]) }
 	r.chList.Key = func(row int) any { return r.listed().chapters[r.chapterAt(row)].id }
 	return r
@@ -337,6 +352,17 @@ type readerStart struct {
 	home *detail
 	path workch.Path
 	hint routeHint
+	// landingPage, when hasLandingPage is true, opens directly on that zero-based page
+	// without mutating chapter lastPage or abusing rewind state.
+	landingPage    int
+	hasLandingPage bool
+	// lookBack, when non-nil, installs a look-back entry on entry so jumping back
+	// to an earlier chapter preserves the saved reading place via rewind protection.
+	lookBack *rewind.Entry
+	// lookBackLater asks the reader to choose the look-back once the work's
+	// sibling editions load (settleTimelineLookBack), for a timeline jump that
+	// found no saved place in its own edition.
+	lookBackLater bool
 }
 
 func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
@@ -362,7 +388,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	request := a.readerRequest
 	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
 	// Record pending metadata writes and the current sequence. Writes that complete during opening may be absent from both the fetched result and the pending set.
-	inFlight, stamp, clears := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears
+	inFlight, stamp, clears, acks := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears, a.metaWrites.acks
 	// A restore during opening cannot mark this detail for bookmark refresh yet: it is not installed in the reader.
 	restores := a.restoreMark()
 	origin := a.readerOrigin()
@@ -439,15 +465,20 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				}
 				return
 			}
+			fetched := false
+			var server map[string]string // What the server confirmed, without unconfirmed writes.
 			if w := &a.metaWrites; w.clears != clears {
 				// If settings were cleared during opening, discard the fetched metadata and keep only writes since clearing began.
 				d.readerMeta = w.since(d.m.id, w.clearedAt)
 			} else if metaErr != nil {
-				log.Printf("Could not fetch this title's reading settings; using the last known settings: %v", metaErr)
+				log.Printf("Could not fetch this title's reading settings; using the settings kept on this device: %v", metaErr)
 			} else if meta != nil {
+				// Writes confirmed while opening are the server's too, though the fetch may predate them.
+				server = maps.Clone(meta)
+				maps.Copy(server, a.metaWrites.ackedSince(d.m.id, acks))
 				maps.Copy(meta, inFlight)
 				maps.Copy(meta, a.metaWrites.since(d.m.id, stamp))
-				d.readerMeta = meta
+				d.readerMeta, fetched = meta, true
 			}
 			ch := d.chapters[i]
 			r := a.newReader(d)
@@ -460,14 +491,26 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			if own {
 				r.home = d
 			}
+			// The record is keyed by the work home, known only now.
+			if fetched {
+				a.mergeServerPrefs(r, server)
+			}
+			r.useCfg(a.readerCfgFor(r))
+			a.readerScope, a.prefsConfirm, a.prefsDone = scopeWork, false, ""
 			r.path, r.pages = []step{{d, ch.id}}, pagesOf(0, paths)
-			if ch.inProgress() && ch.lastPage < len(r.pages) {
+			if st.hasLandingPage && st.landingPage >= 0 && st.landingPage < len(r.pages) {
+				r.index = st.landingPage
+				r.landingOnly = true
+			} else if ch.inProgress() && ch.lastPage < len(r.pages) {
 				r.index = ch.lastPage
 			}
 			if opening == nil {
 				a.enterReader(r)
 			} else {
 				a.reader = r
+			}
+			if fetched {
+				a.pushPrefs()
 			}
 			if own {
 				// After the reader hosts the detail, load membership and any member chapter lists.
@@ -481,7 +524,21 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				r.rt = &route{home: st.home, path: st.path, dupes: map[int]bool{}}
 				a.setHint(st.hint)
 			}
+			a.loadReaderPace()
+			// Restore a saved look-back first, so tracking the opening page already leaves progress alone.
+			if st.lookBack != nil {
+				r.rewind = st.lookBack
+				a.saveRewind()
+				a.note(resumeStarted)
+			} else {
+				a.offerResume()
+				if st.lookBackLater && r.rewind == nil && r.home != nil && r.home.work != nil {
+					at := rewind.Spot{Manga: d.m.id, Chapter: ch.id, Page: r.pages[r.index].num, Name: ch.name}
+					r.lookBackAt = &at
+				}
+			}
 			a.readerMoved()
+			a.settleTimelineLookBack()
 			if r.mode == "strip" {
 				r.list.ScrollTo(r.index, style.Start)
 			}
@@ -592,6 +649,15 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				if gone {
 					how = joinAppend
 				}
+				if r.rewindPending != nil && r.rewindPending.At.Chapter == s.id {
+					r.rewindPending = nil
+					if r.continuing != nil && r.continuing.Chapter == s.id {
+						r.continuing = nil
+					}
+				}
+				if r.landing != nil && r.landing.Chapter == s.id {
+					r.landing = nil
+				}
 				a.crossFail(s, how, re, rerouting, err)
 				return
 			}
@@ -622,9 +688,24 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				r.pages = append(add, r.pages...)
 				r.index = len(add) - 1
 			case joinReplace:
+				from := r.rewindSpot()
 				r.path, r.pages, r.index = []step{s}, pagesOf(0, paths), 0
 				if c := s.chapter(); c.inProgress() && c.lastPage < len(r.pages) {
 					r.index = c.lastPage
+				}
+				if p := r.returnPage(s); p >= 0 && p < len(r.pages) {
+					r.index = p
+				}
+				if e := r.rewindPending; e != nil {
+					r.rewindPending = nil
+					if e.At.Chapter == s.id {
+						if from.Manga == e.Origin.Manga && from.Chapter == e.Origin.Chapter {
+							e.Origin = from // Pages turned there while this loaded move the way back with them.
+						}
+						r.rewind = e
+						a.saveRewind()
+						a.note(resumeStarted)
+					}
 				}
 				if rerouting && r.rt != nil {
 					r.rt.path = re.path
@@ -715,6 +796,7 @@ func (a *app) readerShift(input bool) {
 		}
 	}
 	a.followRoute()
+	a.recheckReadAheadSources()
 	a.holdOpenChapters()
 	a.loadPages()
 	a.scheduleReaderUpscale()
@@ -1103,17 +1185,10 @@ func (a *app) goChapter(s step) {
 }
 
 func (a *app) setMode(mode string) {
-	r := a.reader
-	if mode == r.mode {
+	if mode == a.pc().layout().mode {
 		return
 	}
-	before := r.layout
-	r.mode = mode
-	if mode != "strip" {
-		r.dir = mode
-	}
-	a.keepLayout(before)
-	a.reflow()
+	a.editPrefs(func(c *config) { c.setReading(mode) }, "dir", "strip")
 }
 
 // reflow rebuilds the layout for the new mode while keeping the current page.
@@ -1318,7 +1393,7 @@ func (a *app) readerView() {
 		}
 		bg := func() style.Color {
 			epoch.Get()
-			return readerBackground(c.Theme(), a.cfg.readerBg())
+			return readerBackground(c.Theme(), a.rc().readerBg())
 		}
 		// Reserve the reader stage and keep Back available while the page list loads.
 		ui.Show(live(func() bool { return len(r.pages) > 0 }), func() {
@@ -1434,7 +1509,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		touch()
 	})
 	ui.Watch(epoch.Get, func(_, _ int) {
-		if !a.motion.entering() && isAIEnhance(a.cfg.readerEnhance()) && r.viewW > 0 && r.viewH > 0 {
+		if !a.motion.entering() && isAIEnhance(a.rc().readerEnhance()) && r.viewW > 0 && r.viewH > 0 {
 			vk := upscaleViewKey{
 				viewW:      r.viewW,
 				viewH:      r.viewH,
@@ -1590,6 +1665,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			}
 		})
 		a.crossCapsule(showBar)
+		a.resumeCapsule(showBar)
 		ui.DynamicOn(live(func() *readerEnd { return r.end }), func(e *readerEnd) {
 			if e != nil {
 				a.endKeys()
@@ -1695,12 +1771,12 @@ func (a *app) pageBody(i int) {
 		// Rebuild the page slot on image or error changes; background and theme styling update independently.
 		ink := func() style.Color {
 			epoch.Get()
-			ink, _ := readerInk(ui.Untrack(c.Theme), a.cfg.readerBg())
+			ink, _ := readerInk(ui.Untrack(c.Theme), a.rc().readerBg())
 			return ink
 		}
 		muted := func() style.Color {
 			epoch.Get()
-			_, muted := readerInk(ui.Untrack(c.Theme), a.cfg.readerBg())
+			_, muted := readerInk(ui.Untrack(c.Theme), a.rc().readerBg())
 			return muted
 		}
 		m := locales.In(c.Locale())
@@ -1745,7 +1821,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	zoomInput := ui.NewSignal(false)
 	var cancelZoom func()
 	noteZoom := func(before float32) {
-		if r.zoom == before || a.cfg.readerEnhance() == enhanceOff {
+		if r.zoom == before || a.rc().readerEnhance() == enhanceOff {
 			return
 		}
 		if cancelZoom != nil {
@@ -2305,6 +2381,7 @@ func (a *app) readerTopBar() (ui.Element, ui.Element) {
 				})).
 				OnClick(act(r.openChapterMenu))
 			ui.Show(live(func() bool { return r.rt != nil }), func() { a.routeButton(r) })
+			a.rewindButton(m)
 			noticeText := live(func() string {
 				if r.bookmarkError != "" {
 					return r.bookmarkError
@@ -2483,7 +2560,7 @@ func (a *app) chapterMenuBody() {
 		menuSearch(&r.chQuery, act(func() {
 			if len(r.chShown) > 0 {
 				r.pop = popNone
-				a.pickChapter(step{d, chs[r.chShown[0]].id})
+				a.pickListed(step{d, chs[r.chShown[0]].id})
 			}
 		}))
 	}
@@ -2547,7 +2624,7 @@ func (a *app) chapterMenuBody() {
 			item.OnHover(func(in bool) { hovered.Set(in) })
 			item.OnClick(act(func() {
 				r.pop = popNone
-				a.pickChapter(s)
+				a.pickListed(s)
 			})).Children(func() {
 				dot := ui.Box().Style(style.Width(6), style.Height(6), style.NoShrink(true), style.Radius(3))
 				if !ch.read {
@@ -2694,14 +2771,35 @@ func (a *app) readerBottomBar(seeking *ui.Signal[bool]) (ui.Element, func() ui.E
 			} else {
 				firstBtn, firstOn = prev(), prevOn
 			}
-			glassText(live(func() string {
-				p := r.pages[r.index]
-				counter := strconv.Itoa(p.num + 1)
-				if sp := r.spread(); len(sp) > 1 {
-					counter = fmt.Sprintf("%d-%d", r.pages[sp[0]].num+1, r.pages[sp[len(sp)-1]].num+1)
-				}
-				return fmt.Sprintf("%s / %d", counter, p.total)
-			})).Style(style.MinWidth(72), style.NoShrink(true), style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
+			// The estimated time left sits under the counter, within the bar's height, and only when there is enough data.
+			ui.Column().Style(style.MinWidth(72), style.NoShrink(true), style.Height(barBtn), style.Align(style.Center), style.Justify(style.Center)).
+				Tooltip(live(func() string {
+					pace, ch, up, ok := a.readerRemaining()
+					if !ok {
+						return ""
+					}
+					return readerRemainTip(m, pace, readerMode(r), ch, up)
+				})).
+				Children(func() {
+					glassText(live(func() string {
+						p := r.pages[r.index]
+						counter := strconv.Itoa(p.num + 1)
+						if sp := r.spread(); len(sp) > 1 {
+							counter = fmt.Sprintf("%d-%d", r.pages[sp[0]].num+1, r.pages[sp[len(sp)-1]].num+1)
+						}
+						return fmt.Sprintf("%s / %d", counter, p.total)
+					})).Style(style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
+					ui.DynamicOn(live(func() string {
+						if _, ch, _, ok := a.readerRemaining(); ok {
+							return remainText(m, ch)
+						}
+						return ""
+					}), func(left string) {
+						if left != "" {
+							glassText(left).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.FontFeatures("tnum"))
+						}
+					})
+				})
 			progressLast = a.pageProgress(rtl, seeking)
 			glassText(live(func() string {
 				if r.double() {

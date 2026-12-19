@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -461,5 +462,262 @@ func TestSavingFirstChapterOfNewMangaAtLimit(t *testing.T) {
 	}
 	if !st.Has(job.chapter) || st.Has(apitest.ChapterID(2, 1)) {
 		t.Fatalf("the newly saved chapter should remain and the finished chapter should be removed: new=%v old=%v", st.Has(job.chapter), st.Has(apitest.ChapterID(2, 1)))
+	}
+}
+
+func TestOfflineQueueDeduplicatesPreservesOrderAndSnapshots(t *testing.T) {
+	st, err := offline.Open(t.TempDir(), suwayomiAccount("https://queue.example"), "https://queue.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d1 := &detail{
+		m: &manga{id: 1, title: "虚构作品 1"},
+		chapters: []chapter{
+			{id: 101, order: 1, name: "第 1 话"},
+			{id: 102, order: 2, name: "第 2 话"},
+			{id: 103, order: 3, name: "第 3 话"},
+		},
+	}
+	d2 := &detail{
+		m: &manga{id: 2, title: "虚构作品 2"},
+		chapters: []chapter{
+			{id: 201, order: 1, name: "第 1 话"},
+			{id: 202, order: 2, name: "第 2 话"},
+		},
+	}
+	// Mark chapter 101 as already stored locally so it must be skipped and chapter 102 must carry d1's snapshot.
+	if err := st.PutManga(offlineManga(d1), 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := st.Begin(d1.m.id, 101)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("page")); err != nil {
+		w.Abort()
+		t.Fatal(err)
+	}
+	if err := w.Commit(2); err != nil {
+		t.Fatal(err)
+	}
+
+	a := &app{
+		cfg:   &config{},
+		conn:  benchConn{},
+		off:   &offlineState{store: st, running: true},
+		shell: shell{locale: func() string { return "en" }},
+	}
+	// First batch: includes already-stored (101), duplicates within the same batch (102, 201), and two sources.
+	a.saveOfflineLocs([]chapterLoc{
+		{d1, 0}, // 101: already saved
+		{d1, 1}, // 102: first queued for d1 -> snapshot
+		{d2, 0}, // 201: first queued for d2 -> snapshot
+		{d1, 1}, // 102: duplicate in batch
+		{d1, 2}, // 103: second queued for d1 -> no snapshot
+		{d2, 0}, // 201: duplicate in batch
+	})
+	// Second batch: duplicates against already-queued (102, 201) plus one new chapter (202 -> snapshot for d2 in new batch).
+	a.saveOfflineLocs([]chapterLoc{
+		{d1, 1}, // 102: already queued
+		{d2, 0}, // 201: already queued
+		{d2, 1}, // 202: new in second batch
+	})
+
+	wantOrder := []struct {
+		manga, chapter int
+		snapshot       bool
+	}{
+		{1, 102, true},
+		{2, 201, true},
+		{1, 103, false},
+		{2, 202, true},
+	}
+	if len(a.off.jobs) != len(wantOrder) || len(a.off.queued) != len(wantOrder) {
+		t.Fatalf("queue size mismatch: jobs=%d queued=%d want=%d", len(a.off.jobs), len(a.off.queued), len(wantOrder))
+	}
+	for i, want := range wantOrder {
+		got := a.off.jobs[i]
+		if got.manga != want.manga || got.chapter != want.chapter || (got.snapshot != nil) != want.snapshot {
+			t.Fatalf("job[%d] = {manga:%d chapter:%d snap:%v}; want %+v", i, got.manga, got.chapter, got.snapshot != nil, want)
+		}
+		if !a.offlineQueued(want.chapter) {
+			t.Fatalf("chapter %d should be indexed as queued", want.chapter)
+		}
+	}
+	if a.offlineQueued(101) {
+		t.Fatal("already-saved chapter 101 should not be queued")
+	}
+}
+
+func TestOfflineQueueIndexInvalidatesAfterCompletionFailureAndFull(t *testing.T) {
+	h, id3 := offlineHarness(t)
+	id1, id2 := apitest.ChapterID(2, 1), apitest.ChapterID(2, 2)
+
+	// 1. Completion removes each finished chapter from the membership index.
+	act(func() { h.a.saveOffline(h.a.detail, []int{0, 1}) })()
+	h.until("two chapters saved", func() bool {
+		return h.a.offlineHas(id1) && h.a.offlineHas(id2) && !h.a.offlineQueued(id1) && !h.a.offlineQueued(id2)
+	})
+	if len(h.a.off.jobs) != 0 || len(h.a.off.queued) != 0 {
+		t.Fatalf("completed queue should be empty: jobs=%d queued=%d", len(h.a.off.jobs), len(h.a.off.queued))
+	}
+
+	// 2. Single-job failure removes the failed head from the index, preserves snapshot handoff, and lets the chapter be re-queued.
+	h.down.Store(true)
+	act(func() { h.a.saveOffline(h.a.detail, []int{2}) })()
+	h.until("failed save cleared from queue", func() bool {
+		return !h.a.off.running && !h.a.offlineQueued(id3)
+	})
+	if len(h.a.off.jobs) != 0 || len(h.a.off.queued) != 0 {
+		t.Fatalf("failed single job should leave queue empty: jobs=%d queued=%d", len(h.a.off.jobs), len(h.a.off.queued))
+	}
+
+	// 3. Head failure with snapshot handoff and full-store clear drop only head vs entire queue and keep the membership index in sync.
+	snap1 := offlineManga(h.a.detail)
+	o := &offlineState{store: h.a.off.store}
+	o.enqueue([]offlineJob{
+		{manga: 2, chapter: id1, snapshot: &snap1},
+		{manga: 2, chapter: id2},
+		{manga: 2, chapter: id3},
+	})
+	// Simulate head failure with snapshot handoff to next job.
+	head := o.jobs[0]
+	o.finishHead()
+	if o.hasQueued(id1) || !o.hasQueued(id2) || !o.hasQueued(id3) {
+		t.Fatalf("finishHead should remove only id1: 1=%v 2=%v 3=%v", o.hasQueued(id1), o.hasQueued(id2), o.hasQueued(id3))
+	}
+	if o.jobs[0].snapshot == nil {
+		o.jobs[0].snapshot = head.snapshot
+	}
+	if o.jobs[0].chapter != id2 || o.jobs[0].snapshot != &snap1 {
+		t.Fatalf("snapshot handoff failed: head=%+v", o.jobs[0])
+	}
+	// Simulate errOfflineFull clearing all remaining jobs.
+	o.clearJobs()
+	if o.hasQueued(id2) || o.hasQueued(id3) || len(o.jobs) != 0 || len(o.queued) != 0 {
+		t.Fatalf("clearJobs should empty both jobs and index: jobs=%d queued=%d", len(o.jobs), len(o.queued))
+	}
+}
+
+func TestOfflineQueueIndexInvalidatesOnAccountSwitch(t *testing.T) {
+	root := t.TempDir()
+	acctA := suwayomiAccount("https://account-a.example")
+	acctB := suwayomiAccount("https://account-b.example")
+	stA, err := offline.Open(root, acctA, "https://account-a.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stB, err := offline.Open(root, acctB, "https://account-b.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &detail{
+		m:        &manga{id: 1, title: "虚构作品 1"},
+		chapters: []chapter{{id: 501, order: 1, name: "第 1 话"}, {id: 502, order: 2, name: "第 2 话"}},
+	}
+	a := &app{
+		cfg:         &config{},
+		conn:        benchConn{},
+		account:     acctA,
+		offlineRoot: root,
+		off:         &offlineState{store: stA, running: true},
+		shell:       shell{locale: func() string { return "en" }},
+	}
+	a.saveOffline(d, []int{0, 1})
+	if !a.offlineQueued(501) || !a.offlineQueued(502) {
+		t.Fatal("chapters should be queued before account switch")
+	}
+
+	// Switching accounts replaces a.off with the new store's fresh offlineState, invalidating the old queue index.
+	a.useAccount(acctB, stB, root, nil)
+	if a.offlineQueued(501) || a.offlineQueued(502) {
+		t.Fatal("account switch must invalidate prior offline queue membership")
+	}
+	if a.off == nil || len(a.off.jobs) != 0 || len(a.off.queued) != 0 {
+		t.Fatalf("new account should start with empty offline queue: off=%+v", a.off)
+	}
+
+	// Re-queuing under account B and then resetting the session must also clear the index.
+	a.off.running = true
+	a.saveOffline(d, []int{0})
+	if !a.offlineQueued(501) {
+		t.Fatal("chapter 501 should be queued under account B")
+	}
+	a.resetSession()
+	if a.offlineQueued(501) || len(a.off.jobs) != 0 || len(a.off.queued) != 0 {
+		t.Fatalf("resetSession must clear offline queue membership: jobs=%d queued=%d", len(a.off.jobs), len(a.off.queued))
+	}
+}
+
+func TestChapterViewReflectsOfflineQueueState(t *testing.T) {
+	st, err := offline.Open(t.TempDir(), suwayomiAccount("https://view.example"), "https://view.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d1 := &detail{
+		m: &manga{id: 1, title: "虚构作品 1"},
+		chapters: []chapter{
+			{id: 11, order: 1, name: "第 1 话", read: true, lastReadAt: 100},
+			{id: 12, order: 2, name: "第 2 话", downloaded: true},
+			{id: 13, order: 3, name: "第 3 话", bookmarked: true},
+		},
+		fresh: true,
+	}
+	d2 := &detail{
+		m: &manga{id: 2, title: "虚构作品 2"},
+		chapters: []chapter{
+			{id: 21, order: 1, name: "第 1 话"},
+			{id: 22, order: 2, name: "第 2 话"},
+			{id: 23, order: 3, name: "第 3 话"},
+		},
+		fresh: true,
+	}
+	a := &app{
+		cfg:   &config{},
+		conn:  benchConn{},
+		off:   &offlineState{store: st, running: true},
+		shell: shell{locale: func() string { return "zh-Hans" }},
+	}
+	a.saveOfflineLocs([]chapterLoc{{d1, 1}}) // queue chapter 12
+
+	// Single-source mode.
+	vSingle := a.buildChapterView(d1)
+	if vSingle.counts != [4]int{3, 2, 1, 1} || vSingle.next != 12 {
+		t.Fatalf("single-source view counts/next = %v/%d; want [3 2 1 1]/12", vSingle.counts, vSingle.next)
+	}
+	for i := range vSingle.lines {
+		l := &vSingle.lines[i]
+		wantWait := l.key.id == 12
+		if got := a.lineState(vSingle, l).offlineWait; got != wantWait {
+			t.Fatalf("single-source chapter %d offlineWait = %v; want %v", l.key.id, got, wantWait)
+		}
+	}
+
+	// Unified mode.
+	d1.work = &workDetail{
+		work:    backend.Work{ID: 1, PrimaryMangaID: 1, MangaIDs: []int{1, 2}},
+		members: []backend.Manga{{ID: 1, SourceName: "甲社"}, {ID: 2, SourceName: "乙社"}},
+		others:  map[int]*detail{2: d2},
+	}
+	vUnified := a.buildChapterView(d1)
+	if vUnified.counts != [4]int{3, 2, 1, 1} || vUnified.next != 12 {
+		t.Fatalf("unified view counts/next = %v/%d; want [3 2 1 1]/12", vUnified.counts, vUnified.next)
+	}
+	for i := range vUnified.lines {
+		l := &vUnified.lines[i]
+		if l.key.kind != lineChapter {
+			continue
+		}
+		wantWait := l.key.id == 12
+		if got := a.lineState(vUnified, l).offlineWait; got != wantWait {
+			t.Fatalf("unified chapter %d offlineWait = %v; want %v", l.key.id, got, wantWait)
+		}
+	}
+
+	// Clearing the queue and rebuilding on a new view reflects the updated state.
+	a.off.clearJobs()
+	vAfter := a.buildChapterView(d1)
+	if l, ok := vAfter.line(lineKey{kind: lineChapter, id: 12}); !ok || a.lineState(vAfter, l).offlineWait {
+		t.Fatalf("after queue clear, rebuilt view should report offlineWait=false")
 	}
 }

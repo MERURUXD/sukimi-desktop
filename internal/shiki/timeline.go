@@ -1,0 +1,108 @@
+package shiki
+
+import (
+	"context"
+	"strconv"
+	"time"
+
+	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/shiki/client"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+)
+
+var _ backend.ReadingTimeline = (*Session)(nil)
+
+// ReadingTimelineSupported reports whether the server supports single-manga
+// reading timelines (API level 5). Work-scoped queries require API level 7.
+func (s *Session) ReadingTimelineSupported(ctx context.Context) (bool, error) {
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	return err == nil && level >= readingSessionAPILevel, err
+}
+
+// readingCall binds the capability probe and request to one sign-in epoch.
+// SignOut cancels readingCtx to stop in-flight calls; the epoch check also
+// discards any response arriving after the session changed.
+func readingCall[T any](ctx context.Context, s *Session, minLevel int, fn func(context.Context, *client.Client) (T, error)) (T, error) {
+	s.mu.Lock()
+	c, epoch, lifetime := s.c, s.epoch, s.readingCtx
+	s.mu.Unlock()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(lifetime, cancel)
+	defer stop()
+	var zero T
+	level, err := s.apiLevel(ctx, c, epoch)
+	if err == nil && level < minLevel {
+		err = backend.ErrNotSupported
+	}
+	var result T
+	if err == nil {
+		result, err = callOn(s, c, epoch, func(c *client.Client) (T, error) { return fn(ctx, c) })
+	}
+	if s.current() != epoch {
+		return zero, backend.ErrNoToken
+	}
+	if ctx.Err() != nil {
+		return zero, ctx.Err()
+	}
+	return result, err
+}
+
+// ReadingTimeline lists full-detail visits for one manga or one work, newest first.
+func (s *Session) ReadingTimeline(ctx context.Context, q backend.ReadingTimelineQuery) (backend.Page[backend.ReadingVisit], error) {
+	var out backend.Page[backend.ReadingVisit]
+	if q.WorkID < 0 || q.MangaID < 0 || (q.WorkID > 0) == (q.MangaID > 0) || q.Limit < 0 {
+		return out, backend.ErrRejected
+	}
+	minLevel := readingSessionAPILevel
+	if q.WorkID > 0 {
+		minLevel = workReadingAPILevel
+	}
+	page, err := readingCall(ctx, s, minLevel, func(ctx context.Context, c *client.Client) (api.ReadingPage, error) {
+		return c.ReadingSessions(ctx, client.ReadingQuery{
+			WorkID:  q.WorkID,
+			MangaID: int64(q.MangaID),
+			Since:   q.Since,
+			Until:   q.Until,
+			Cursor:  q.Cursor,
+			Limit:   q.Limit,
+		})
+	})
+	if err != nil {
+		return out, err
+	}
+	out.Items = make([]backend.ReadingVisit, len(page.Entries))
+	out.Next = page.Next
+	out.Total = -1
+	for i, e := range page.Entries {
+		r := backend.ReadingSession{
+			ID:      e.SessionID,
+			Chapter: int(e.ChapterID),
+			Started: e.StartedAt,
+			Active:  time.Duration(e.DurationMs) * time.Millisecond,
+		}
+		if e.EndedAt != nil {
+			r.Ended = *e.EndedAt
+		}
+		if e.CompletedAt != nil {
+			r.Completed = *e.CompletedAt
+		}
+		if e.PageCount != nil {
+			r.PageCount = *e.PageCount
+		}
+		if e.Pages != nil {
+			r.Pages = make([]backend.PageRange, len(*e.Pages))
+			for j, p := range *e.Pages {
+				r.Pages[j] = backend.PageRange{Start: p.Start, End: p.End}
+			}
+		}
+		out.Items[i] = backend.ReadingVisit{
+			ReadingSession: r,
+			MangaID:        int(e.MangaID),
+			SourceID:       strconv.FormatInt(e.SourceID, 10),
+		}
+	}
+	return out, nil
+}

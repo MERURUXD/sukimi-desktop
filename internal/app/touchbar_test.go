@@ -84,7 +84,7 @@ func TestTouchBarSettingsUseReaderActions(t *testing.T) {
 	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetDirection, Text: "ltr"})
 	h.until("switch to left to right", func() bool { return h.a.reader.mode == "ltr" && !f.last().RTL })
 	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetBright, Value: 70})
-	h.until("brightness matches reader settings", func() bool { return h.a.cfg.ReaderBright == 70 && f.last().Bright == 70 })
+	h.until("brightness matches reader settings", func() bool { return h.a.rc().ReaderBright == 70 && f.last().Bright == 70 })
 	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetMode, Text: "strip"})
 	h.until("switch to long strip", func() bool { return h.a.reader.mode == "strip" && f.last().Strip })
 	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetStripWidth, Value: 999})
@@ -160,7 +160,8 @@ func TestTouchBarLabelsMarkedPage(t *testing.T) {
 func TestTouchBarRulerPreviewDoesNotSave(t *testing.T) {
 	h, f := touchBarHarness(t, "rtl")
 	dir := t.TempDir()
-	h.post(func() { h.a.cfg.path = filepath.Join(dir, "config.json") })
+	// Global scope, so the release lands in the config file rather than this work's record.
+	h.post(func() { h.a.cfg.path, h.a.readerScope = filepath.Join(dir, "config.json"), scopeGlobal })
 	f.send(touchbar.Intent{Kind: touchbar.Preview, Setting: touchbar.SetBright, Value: 60})
 	h.until("brightness updates during drag", func() bool { return h.a.reader != nil && h.a.reader.bright == 60 })
 	if loadConfig(dir).ReaderBright == 60 {
@@ -192,13 +193,13 @@ func TestTouchBarFilterDragOnlyProcessesVisiblePages(t *testing.T) {
 		f.send(touchbar.Intent{Kind: touchbar.Preview, Setting: touchbar.SetWarm, Value: v})
 	}
 	h.until("preview reaches the final step", func() bool { return r.pages[0].look.warm == 25 })
-	if r.upscaleRev != rev || r.lookRev != looks || r.pages[1].loading || r.pages[1].image != next || h.a.cfg.ReaderWarm != 0 {
+	if r.upscaleRev != rev || r.lookRev != looks || r.pages[1].loading || r.pages[1].image != next || h.a.rc().ReaderWarm != 0 {
 		t.Fatal("Dragging reset upscaling, reprocessed neighboring pages, or wrote the config")
 	}
 	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetWarm, Value: 25})
 	h.until("neighboring pages receive the filter after release", func() bool { return r.pages[1].look.warm == 25 })
 	// Appearance changes do not reset upscaling (output does not depend on filters; see relookReaderUpscale). Committing updates only settings and look, once.
-	if r.lookRev != looks+1 || r.upscaleRev != rev || r.look.warm != 25 || h.a.cfg.ReaderWarm != 25 {
+	if r.lookRev != looks+1 || r.upscaleRev != rev || r.look.warm != 25 || h.a.rc().ReaderWarm != 25 {
 		t.Fatal("Release should commit exactly once")
 	}
 	f.send(touchbar.Intent{Kind: touchbar.Preview, Setting: touchbar.SetBright, Value: 60})
