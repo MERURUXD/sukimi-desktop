@@ -323,4 +323,5 @@ func (a *app) resetReading() {
 		a.endVisit(a.now)
 	}
 	a.reading = readingState{}
+	a.pace = paceState{}
 }

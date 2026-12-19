@@ -151,3 +151,29 @@ func TestReaderRemainingShot(t *testing.T) {
 	h.until("estimate", func() bool { return h.tt.HasText(zh.ReaderRemainAbout(zh.StatsDurationM(5))) })
 	saveShot(t, h, "reader-remaining.png")
 }
+
+// A later chapter started before counts only the pages left from its saved page.
+func TestReaderCatchUpSkipsSavedPages(t *testing.T) {
+	h, _ := paceShiki(t, pagedVisits(t))
+	h.until("estimate", func() bool { return h.tt.HasText(zh.ReaderRemainAbout(zh.StatsDurationM(5))) })
+	act(func() {
+		d := h.a.reader.here().d
+		i := d.indexOf(h.a.reader.here().id)
+		d.chapters[i+1].lastPage = 6
+	})()
+	_, _, up, ok := h.a.readerRemaining()
+	// Nine pages here, four left in chapter 2 and ten in chapter 3, at 30 seconds a page.
+	if want := 23 * 30 * time.Second; !ok || up != want {
+		t.Errorf("Catch-up %v, want %v", up, want)
+	}
+}
+
+// Leaving the reader lets go of it, so its pages can be freed.
+func TestLeavingReaderDropsPace(t *testing.T) {
+	h, _ := paceShiki(t, pagedVisits(t))
+	h.until("estimate", func() bool { return h.tt.HasText(zh.ReaderRemainAbout(zh.StatsDurationM(5))) })
+	act(h.a.leaveReader)()
+	if h.a.pace.reader != nil || h.a.pace.samples != nil {
+		t.Error("The closed reader is still held by the pace state")
+	}
+}

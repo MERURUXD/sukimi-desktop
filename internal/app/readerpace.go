@@ -50,11 +50,12 @@ func paceMembers(r *reader) []int {
 
 func (a *app) loadReaderPace() {
 	r := a.reader
-	a.pace = paceState{reader: r}
+	a.pace = paceState{}
 	s, ok := a.conn.(backend.ReadingSamples)
 	if r == nil || !ok {
 		return
 	}
+	a.pace.reader = r
 	rl, _ := a.conn.(backend.ReadingLog)
 	ctx, members := a.sessionCtx, slices.Clone(paceMembers(r))
 	a.later(func() func() {
@@ -109,8 +110,16 @@ func (a *app) readerRemaining() (pace readspeed.Pace, chapter, catchUp time.Dura
 	chapter = time.Duration(left) * pace.PerPage
 	typical := readspeed.TypicalPages(a.pace.samples)
 	pages, later := left, false
-	for s, more := r.here().beside(1); more; s, more = s.beside(1) {
-		c := s.chapter()
+	// Walk the later chapters once by index: the estimate is recomputed on
+	// every page turn, and a long series can have thousands of chapters.
+	here := r.here()
+	chs := here.d.chapters
+	if i := here.d.indexOf(here.id); i >= 0 {
+		chs = chs[i+1:]
+	} else {
+		chs = nil
+	}
+	for _, c := range chs {
 		if c.read {
 			continue
 		}
@@ -122,7 +131,8 @@ func (a *app) readerRemaining() (pace readspeed.Pace, chapter, catchUp time.Dura
 			// A chapter of unknown size: no total rather than an undercount.
 			return pace, chapter, 0, true
 		}
-		pages, later = pages+n, true
+		// A chapter started before resumes at its saved page.
+		pages, later = pages+max(0, n-c.lastPage), true
 	}
 	if later {
 		catchUp = time.Duration(pages) * pace.PerPage
