@@ -81,6 +81,14 @@ type Pace struct {
 	Samples int
 }
 
+// ChapterRemaining describes a chapter's size and progress for
+// EstimateRemaining.
+type ChapterRemaining struct {
+	Pages    int
+	LastPage int
+	Read     bool
+}
+
 // Estimate finds the pace for mode, with inWork telling which manga belong
 // to the work being read. It reports false without enough usable samples.
 func Estimate(samples []Sample, inWork func(manga int) bool, mode string) (Pace, bool) {
@@ -98,11 +106,8 @@ func Estimate(samples []Sample, inWork func(manga int) bool, mode string) (Pace,
 			}
 			seen[s.Session] = true
 		}
-		if s.Pages < MinPages || s.Active <= 0 {
-			continue
-		}
-		per := s.Active / time.Duration(s.Pages)
-		if per < fastest || per > slowest {
+		per, ok := usableRate(s)
+		if !ok {
 			continue
 		}
 		rates = append(rates, rate{s.Manga, ModeOf(s.Session), per})
@@ -139,6 +144,222 @@ func TypicalPages(samples []Sample) int {
 			n = append(n, s.PageCount)
 		}
 	}
+	return medianInt(n)
+}
+
+// TypicalPagesFor returns the median positive PageCount among samples in the
+// work (when inWork is non-nil), falling back to the global median across all
+// samples, or 0 if none exist. Repeated non-empty Session IDs are counted once.
+func TypicalPagesFor(samples []Sample, inWork func(manga int) bool) int {
+	seen := map[string]bool{}
+	var work, all []int
+	for _, s := range samples {
+		if s.PageCount <= 0 {
+			continue
+		}
+		if s.Session != "" {
+			if seen[s.Session] {
+				continue
+			}
+			seen[s.Session] = true
+		}
+		all = append(all, s.PageCount)
+		if inWork != nil && inWork(s.Manga) {
+			work = append(work, s.PageCount)
+		}
+	}
+	if len(work) > 0 {
+		return medianInt(work)
+	}
+	return medianInt(all)
+}
+
+// EstimateRemaining estimates the active time needed to finish all unread
+// chapters at pace.PerPage. Chapters without a positive page count fall back
+// to typicalPages. It reports false when pace.PerPage <= 0 or any unread
+// chapter still has an unknown page count.
+func EstimateRemaining(pace Pace, chapters []ChapterRemaining, typicalPages int) (time.Duration, bool) {
+	if pace.PerPage <= 0 {
+		return 0, false
+	}
+	pages := 0
+	for _, c := range chapters {
+		if c.Read {
+			continue
+		}
+		n := c.Pages
+		if n <= 0 {
+			n = typicalPages
+		}
+		if n <= 0 {
+			return 0, false
+		}
+		pages += max(0, n-max(0, c.LastPage))
+	}
+	return time.Duration(pages) * pace.PerPage, true
+}
+
+type mangaModeKey struct {
+	manga int
+	mode  string
+}
+
+// Index pre-indexes deduplicated samples once so pace and typical-page
+// lookups across many works avoid rescanning the full sample slice.
+// An Index is immutable after NewIndex returns and safe for concurrent reads.
+type Index struct {
+	allRates     []time.Duration
+	byMode       map[string][]time.Duration
+	byMangaMode  map[mangaModeKey][]time.Duration
+	allPages     []int
+	pagesByManga map[int][]int
+}
+
+// NewIndex builds a reusable lookup index over samples in a single pass plus
+// per-bucket sorting. Rate deduplication matches Estimate; page-count
+// deduplication matches TypicalPagesFor.
+func NewIndex(samples []Sample) *Index {
+	idx := &Index{
+		byMode:       map[string][]time.Duration{},
+		byMangaMode:  map[mangaModeKey][]time.Duration{},
+		pagesByManga: map[int][]int{},
+	}
+	seenRate := map[string]bool{}
+	seenPages := map[string]bool{}
+	for _, s := range samples {
+		if s.PageCount > 0 {
+			dup := false
+			if s.Session != "" {
+				if seenPages[s.Session] {
+					dup = true
+				} else {
+					seenPages[s.Session] = true
+				}
+			}
+			if !dup {
+				idx.allPages = append(idx.allPages, s.PageCount)
+				idx.pagesByManga[s.Manga] = append(idx.pagesByManga[s.Manga], s.PageCount)
+			}
+		}
+		if s.Session != "" {
+			if seenRate[s.Session] {
+				continue
+			}
+			seenRate[s.Session] = true
+		}
+		per, ok := usableRate(s)
+		if !ok {
+			continue
+		}
+		mode := ModeOf(s.Session)
+		key := mangaModeKey{manga: s.Manga, mode: mode}
+		idx.allRates = append(idx.allRates, per)
+		idx.byMode[mode] = append(idx.byMode[mode], per)
+		idx.byMangaMode[key] = append(idx.byMangaMode[key], per)
+	}
+	slices.Sort(idx.allRates)
+	for _, v := range idx.byMode {
+		slices.Sort(v)
+	}
+	for _, v := range idx.byMangaMode {
+		slices.Sort(v)
+	}
+	slices.Sort(idx.allPages)
+	for _, v := range idx.pagesByManga {
+		slices.Sort(v)
+	}
+	return idx
+}
+
+// Estimate returns the pace for a work identified by mangaIDs using the same
+// three-level fallback (BasisWork, BasisMode, BasisAll) as Estimate. Duplicate
+// IDs in mangaIDs are ignored.
+func (idx *Index) Estimate(mangaIDs []int, mode string) (Pace, bool) {
+	if idx == nil {
+		return Pace{}, false
+	}
+	if len(mangaIDs) == 1 {
+		if pers := idx.byMangaMode[mangaModeKey{manga: mangaIDs[0], mode: mode}]; len(pers) >= MinSamples {
+			return Pace{PerPage: sortedMedian(pers), Basis: BasisWork, Samples: len(pers)}, true
+		}
+	} else if len(mangaIDs) > 1 {
+		var pers []time.Duration
+		for _, id := range uniqueIDs(mangaIDs) {
+			pers = append(pers, idx.byMangaMode[mangaModeKey{manga: id, mode: mode}]...)
+		}
+		if len(pers) >= MinSamples {
+			return Pace{PerPage: median(pers), Basis: BasisWork, Samples: len(pers)}, true
+		}
+	}
+	if pers := idx.byMode[mode]; len(pers) >= MinSamples {
+		return Pace{PerPage: sortedMedian(pers), Basis: BasisMode, Samples: len(pers)}, true
+	}
+	if len(idx.allRates) >= MinSamples {
+		return Pace{PerPage: sortedMedian(idx.allRates), Basis: BasisAll, Samples: len(idx.allRates)}, true
+	}
+	return Pace{}, false
+}
+
+// TypicalPages returns the median positive PageCount for mangaIDs, falling
+// back to the global median across all indexed samples, or 0 if none exist.
+// Duplicate IDs in mangaIDs are ignored.
+func (idx *Index) TypicalPages(mangaIDs []int) int {
+	if idx == nil {
+		return 0
+	}
+	if len(mangaIDs) == 1 {
+		if n := idx.pagesByManga[mangaIDs[0]]; len(n) > 0 {
+			return n[len(n)/2]
+		}
+	} else if len(mangaIDs) > 1 {
+		var n []int
+		for _, id := range uniqueIDs(mangaIDs) {
+			n = append(n, idx.pagesByManga[id]...)
+		}
+		if len(n) > 0 {
+			return medianInt(n)
+		}
+	}
+	if len(idx.allPages) == 0 {
+		return 0
+	}
+	return idx.allPages[len(idx.allPages)/2]
+}
+
+func uniqueIDs(ids []int) []int {
+	if len(ids) <= 16 {
+		out := make([]int, 0, len(ids))
+		for _, id := range ids {
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	seen := make(map[int]struct{}, len(ids))
+	out := make([]int, 0, len(ids))
+	for _, id := range ids {
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
+}
+
+func usableRate(s Sample) (time.Duration, bool) {
+	if s.Pages < MinPages || s.Active <= 0 {
+		return 0, false
+	}
+	per := s.Active / time.Duration(s.Pages)
+	if per < fastest || per > slowest {
+		return 0, false
+	}
+	return per, true
+}
+
+func medianInt(n []int) int {
 	if len(n) == 0 {
 		return 0
 	}
@@ -148,6 +369,10 @@ func TypicalPages(samples []Sample) int {
 
 func median(d []time.Duration) time.Duration {
 	slices.Sort(d)
+	return sortedMedian(d)
+}
+
+func sortedMedian(d []time.Duration) time.Duration {
 	if len(d)%2 == 1 {
 		return d[len(d)/2]
 	}
