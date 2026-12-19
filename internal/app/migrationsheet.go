@@ -91,6 +91,7 @@ func (a *app) migrationSheetView() {
 			}
 		})
 		openDialog(&s.open, func(backdrop, panel ui.Element) {
+			ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 			sheetEnter(backdrop, panel, sheetDim(t))
 			panelGlass(panel.Style(style.Width(600), style.MaxHeight(760), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(locales.In(c.Locale()).MigrationUiTitle())
 			ui.DynamicOn(live(func() bool {
@@ -267,7 +268,7 @@ func (a *app) migrationHitRow(s *migrationSheet, h *searchHit, m *manga) {
 	)
 	row.OnHover(hov.Set)
 	row.Children(func() {
-		miniCover(m, 36, 48)
+		a.workMiniCover(m, 36, 48)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
@@ -280,16 +281,8 @@ func (a *app) migrationHitRow(s *migrationSheet, h *searchHit, m *manga) {
 	}).OnClick(act(func() { a.pickMigrationTarget(s, m) }))
 }
 
-func miniCover(m *manga, w, h float32) {
-	miniCoverWith(m, w, h, nil)
-}
-
-// workMiniCover draws a thumbnail for source selection and linking. Like Browse, it follows NSFW settings for results from any source.
+// workMiniCover draws a thumbnail for source selection, linking, and migration. Like Browse, it follows NSFW settings for results from any source.
 func (a *app) workMiniCover(m *manga, w, h float32) {
-	miniCoverWith(m, w, h, func(img ui.Element) ui.Element { return a.nsfwImage(img, m, false) })
-}
-
-func miniCoverWith(m *manga, w, h float32, wrap func(ui.Element) ui.Element) {
 	ui.Box().Style(style.Width(w), style.Height(h), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true)).Children(func() {
 		ui.Show(live(func() bool { return m != nil && m.image != nil }), func() {
 			img := ui.Image(live(func() ui.ImageSource {
@@ -298,10 +291,7 @@ func miniCoverWith(m *manga, w, h float32, wrap func(ui.Element) ui.Element) {
 				}
 				return m.image
 			})).Fit(ui.Cover).Element
-			if wrap != nil {
-				img = wrap(img)
-			}
-			img.Style(style.Width(style.Fill), style.Height(style.Fill))
+			a.nsfwImage(img, m, false).Style(style.Width(style.Fill), style.Height(style.Fill))
 		})
 	})
 }
@@ -330,7 +320,7 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 	}
 	ui.Row().Style(style.Gap(14), style.Align(style.Center), style.Padding(16, 8, 4, 8)).Children(func() {
 		book := func(b *manga, meta string) {
-			miniCover(b, 36, 48)
+			a.workMiniCover(b, 36, 48)
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Text(b.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))

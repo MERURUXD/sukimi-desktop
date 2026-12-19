@@ -89,6 +89,7 @@ func (a *app) batchMigrationView() {
 			}
 		})
 		openDialog(&b.open, func(backdrop, panel ui.Element) {
+			ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 			sheetEnter(backdrop, panel, sheetDim(t))
 			panelGlass(panel.Style(style.Width(640), style.MaxHeight(780), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(m.MigrationBatchSheetTitle(b.fromName))
 			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
@@ -200,7 +201,7 @@ func (a *app) batchRow(b *batchMigration, it *batchItem) {
 	a.wantCover(it.from)
 	ui.Column().Key("batch-" + strconv.Itoa(it.from.id)).Style(style.Padding(0, 8)).Children(func() {
 		ui.Row().Style(style.MinHeight(60), style.Gap(12), style.Align(style.Center)).Label(it.from.title).Children(func() {
-			miniCover(it.from, 36, 48)
+			a.workMiniCover(it.from, 36, 48)
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Text(it.from.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 				ui.Text(live(func() string {
@@ -293,7 +294,7 @@ func (a *app) batchHitRow(it *batchItem, h *manga) {
 	)
 	row.OnHover(hov.Set)
 	row.Children(func() {
-		miniCover(h, 30, 40)
+		a.workMiniCover(h, 30, 40)
 		ui.Text(h.title).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 		ui.Show(live(func() bool { return it.inLib[h.id] }), func() {
 			ui.Text(m.MigrationUiInLibrary()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
