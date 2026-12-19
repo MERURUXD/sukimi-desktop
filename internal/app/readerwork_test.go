@@ -400,3 +400,34 @@ func TestLearnWorkCreatesAccount(t *testing.T) {
 		t.Fatal("The work's membership was dropped")
 	}
 }
+
+// A clear still owed to the server deletes what it holds now instead of taking over a value changed elsewhere.
+func TestPendingClearNotUndoneByRemoteChange(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setFit("width") })()
+	h.until("written", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	h.fake.SetMangaMeta(2, "sukimi.reader.fit", "height")
+	act(func() { h.a.prefAccount(false).ClearAll() })() // As a clear made while offline leaves it.
+	h.reopen("虚构作品 3", row3)
+	h.reopen("虚构作品 2", row2)
+	h.until("server value deleted", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "" && !h.a.metaWrites.busy() })
+	if h.a.readerOverrides()["fit"] != "" {
+		t.Error("The cleared setting came back")
+	}
+}
+
+// A record made by a local-only setting before any server agreement still takes over the saved layout.
+func TestFirstAgreementAdoptsAfterLocalOnlyEdit(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+	h.fake.SetMangaMeta(2, "sukimi.reader.fit", "width")
+	act(func() { h.a.prefAccount(true).Record(readerprefs.MangaKey(2), true).Put("bg", "black") })()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	if h.a.reader.fit != "width" {
+		t.Errorf("The layout saved on the server was not taken over: %q", h.a.reader.fit)
+	}
+}

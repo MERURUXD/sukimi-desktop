@@ -491,15 +491,26 @@ func (a *app) mergeServerPrefs(r *reader, meta map[string]string) {
 		// During a bulk clear the fetched values are about to be deleted.
 		return
 	}
-	key := a.prefKey(r)
-	rec := acct.Record(key, false)
-	fresh := rec == nil
-	if fresh {
-		rec = acct.Record(key, true)
+	id := r.d.m.id
+	rec := acct.Record(a.prefKey(r), true)
+	// Take over remembered values until a first agreement with the server,
+	// even if a local-only setting created the record while it was offline.
+	fresh := len(rec.Synced) == 0
+	clearing := slices.Contains(rec.Clearing, id)
+	changed := rec.Remote(id, serverWebValues(meta, a.cfg.ReaderPerDevice), webShared, fresh && a.cfg.rememberLayout())
+	switch {
+	case clearing:
+		// The values are still to be deleted: keep the new baseline only, so
+		// the next push deletes what the server holds now.
+		changed = nil
+	case fresh:
+		// A shared field already set or changed here stays as it is.
+		for _, n := range append(slices.Collect(maps.Keys(rec.Set)), rec.DirtyFor(id)...) {
+			delete(changed, webField(n))
+		}
 	}
-	changed := rec.Remote(r.d.m.id, serverWebValues(meta, a.cfg.ReaderPerDevice), webShared, fresh && a.cfg.rememberLayout())
 	adoptWeb(rec, changed, a.cfg)
-	rec.Settle(r.d.m.id, webNames(changed)...) // Taken over from elsewhere: nothing of ours to retry here.
+	rec.Settle(id, webNames(changed)...) // Taken over from elsewhere: nothing of ours to retry here.
 	a.savePrefs()
 }
 
