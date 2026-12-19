@@ -228,7 +228,7 @@ type reader struct {
 	compareOrig bool // Hold O to show the original while image enhancement is enabled.
 	// A look-back at earlier chapters (readerrewind.go): the saved original place, a chapter pick that may start one, and the top-centre note.
 	rewind        *rewind.Entry
-	rewindPending bool // True while a tentative rewind awaits joinReplace confirmation before saving.
+	rewindPending *rewind.Entry // a timeline look-back held apart, so reading on meanwhile neither moves nor saves it, until its chapter replaces the pages
 	rewindPick    *rewind.Entry
 	returned      rewind.Spot
 	returning     *rewind.Spot // the original place being returned to, until its chapter loads
@@ -648,8 +648,8 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				if gone {
 					how = joinAppend
 				}
-				if r.rewindPending && r.rewind != nil && r.rewind.At.Chapter == s.id {
-					r.rewind, r.rewindPending = nil, false
+				if r.rewindPending != nil && r.rewindPending.At.Chapter == s.id {
+					r.rewindPending = nil
 					if r.continuing != nil && r.continuing.Chapter == s.id {
 						r.continuing = nil
 					}
@@ -687,6 +687,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				r.pages = append(add, r.pages...)
 				r.index = len(add) - 1
 			case joinReplace:
+				from := r.rewindSpot()
 				r.path, r.pages, r.index = []step{s}, pagesOf(0, paths), 0
 				if c := s.chapter(); c.inProgress() && c.lastPage < len(r.pages) {
 					r.index = c.lastPage
@@ -694,13 +695,15 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				if p := r.returnPage(s); p >= 0 && p < len(r.pages) {
 					r.index = p
 				}
-				if r.rewindPending && r.rewind != nil {
-					if r.rewind.At.Chapter == s.id {
-						r.rewindPending = false
+				if e := r.rewindPending; e != nil {
+					r.rewindPending = nil
+					if e.At.Chapter == s.id {
+						if from.Manga == e.Origin.Manga && from.Chapter == e.Origin.Chapter {
+							e.Origin = from // Pages turned there while this loaded move the way back with them.
+						}
+						r.rewind = e
 						a.saveRewind()
 						a.note(resumeStarted)
-					} else {
-						r.rewind, r.rewindPending = nil, false
 					}
 				}
 				if rerouting && r.rt != nil {

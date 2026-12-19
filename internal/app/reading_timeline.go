@@ -523,15 +523,16 @@ func (a *app) openTimelineVisit(target timeline.Target, from string, done func()
 				finish()
 				return
 			}
-			// Defer persisting the tentative look-back until chapter replacement succeeds
-			// so a failed load never leaves a stale entry in rewindStore.
+			// Hold the look-back apart until chapter replacement succeeds, so a
+			// failed load never leaves a stale entry in rewindStore and reading on
+			// in this chapter meanwhile is not taken for looking back.
+			r.rewindPending = nil
 			if r.rewind == nil && r.ahead(to, r.here()) {
 				at := rewind.Spot{Manga: to.d.m.id, Chapter: to.id, Name: to.chapter().name}
 				if target.HasPage && target.Page >= 0 {
 					at.Page = target.Page
 				}
-				r.rewind = &rewind.Entry{Origin: r.rewindSpot(), At: at}
-				r.rewindPending = true
+				r.rewindPending = &rewind.Entry{Origin: r.rewindSpot(), At: at}
 			}
 			if target.HasPage && target.Page >= 0 {
 				// Carry the read-only landing through the replacement: the chapter

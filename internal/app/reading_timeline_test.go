@@ -1024,9 +1024,69 @@ func TestOpenTimelineVisitRevertsTentativeRewindOnFailure(t *testing.T) {
 		h.a.openTimelineVisit(timeline.Target{MangaID: 2, SourceID: "1", ChapterID: apitest.ChapterID(2, 1), Page: 2, HasPage: true}, "", func() { done = true })
 	})()
 	h.until("failed jump reverted tentative rewind", func() bool {
-		return done && h.a.reader != nil && !h.a.reader.rewindPending && h.a.reader.rewind == nil
+		return done && h.a.reader != nil && h.a.reader.rewindPending == nil && h.a.reader.rewind == nil
 	})
 	if _, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); ok {
 		t.Fatal("failed chapter replacement must not persist rewind entry")
+	}
+}
+
+// Turning a page in the original chapter while a timeline jump back loads is
+// still reading there: it must neither move nor save the look-back that only
+// starts once the earlier chapter replaces the pages.
+func TestOpenTimelineVisitPageTurnWhileLoadingKeepsTentativeRewind(t *testing.T) {
+	for _, fail := range []bool{true, false} {
+		t.Run(map[bool]string{true: "failed", false: "loaded"}[fail], func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Chapters, h.fake.Pages = 4, 5
+			ch1, ch3 := apitest.ChapterID(2, 1), apitest.ChapterID(2, 3)
+			h.fake.SetChapter(ch3, apitest.Chapter{Order: 3, Name: "第 3 话", LastPage: 2, LastReadAt: time.Now().Add(-time.Hour).Unix()})
+			h.a.cfg.Reading = "ltr"
+			h.connect()
+			h.until("library loaded", func() bool { return h.a.libraryLoaded && h.a.mangaByID(2) != nil })
+			h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 3 话", zh.DetailPageProgressUnknownTotal(3)))
+			h.until("opened chapter 3 at page 3", func() bool { return h.reading("第 3 话", 3) })
+			h.settle()
+
+			release := h.fake.Hold("ChapterPages")
+			defer release()
+			h.fake.SetFailOperation("ChapterPages", fail)
+			done := false
+			act(func() {
+				h.a.openTimelineVisit(timeline.Target{MangaID: 2, SourceID: "1", ChapterID: ch1, Page: 2, HasPage: true}, "", func() { done = true })
+			})()
+			h.until("chapter 1 loading", func() bool { n, _ := h.fake.Held("ChapterPages"); return done && n > 0 })
+			h.tt.Key(0, ui.KeyPageUp)
+			h.until("turned back to page 2 while loading", func() bool { return h.reading("第 3 话", 2) })
+			h.settle()
+			if _, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); ok {
+				t.Fatal("a page turn during the jump saved the tentative look-back")
+			}
+			release()
+
+			if fail {
+				h.until("jump failed", func() bool { return len(h.a.reader.fetching) == 0 && h.reading("第 3 话", 2) })
+				h.settle()
+				if r := h.a.reader; r.rewind != nil {
+					t.Fatalf("failed jump left a look-back: %+v", r.rewind)
+				}
+				if _, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); ok {
+					t.Fatal("failed jump left a saved look-back")
+				}
+				// Reading on in chapter 3 is followed again.
+				h.pageDown(2)
+				h.until("progress follows chapter 3", func() bool { return h.fake.ChapterState(ch3).LastPage == 3 })
+				return
+			}
+			h.until("chapter 1 opened at page 3", func() bool { return h.reading("第 1 话", 3) && len(h.a.reader.fetching) == 0 })
+			h.settle()
+			e := h.a.reader.rewind
+			if e == nil || e.At.Chapter != ch1 || e.Origin.Chapter != ch3 || e.Origin.Page != 1 {
+				t.Fatalf("look-back = %+v, want chapter 1 back to chapter 3 page 2", e)
+			}
+			if got, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); !ok || got != *e {
+				t.Fatalf("saved look-back = %+v %v, want %+v", got, ok, *e)
+			}
+		})
 	}
 }
