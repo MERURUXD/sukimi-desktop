@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -177,14 +178,29 @@ func TestDirtyAndServerCleared(t *testing.T) {
 	}
 	r.Remote(4, map[string]string{"fit": "width"}, shared, false)
 	a.ClearAll()
-	if r.Dirty != nil || !r.Clear {
+	if r.Dirty != nil || !slices.Equal(r.Clearing, []int{4}) {
 		t.Fatalf("ClearAll should drop dirty fields and ask for a server clear: %+v", r)
 	}
 	a.ServerCleared()
-	if r.Clear || len(r.Synced[4]) != 0 {
+	if r.Clearing != nil || len(r.Synced[4]) != 0 {
 		t.Fatalf("after the server clear the baseline should be empty: %+v", r)
 	}
 	if push := r.Pending(4, map[string]string{"fit": "width"}, shared); push["fit"] != "width" {
 		t.Fatalf("a value picked again after the clear should be written: %v", push)
+	}
+}
+
+// Clearing one source of a work does not settle the clear for its other sources.
+func TestClearSettledPerSource(t *testing.T) {
+	a := &Account{}
+	r := a.Record(WorkKey(1), true)
+	r.Remote(4, map[string]string{"fit": "width"}, shared, false)
+	r.Remote(5, map[string]string{"fit": "width"}, shared, false)
+	a.ClearAll()
+	push := r.Pending(4, map[string]string{}, shared)
+	r.Agreed(4, push)
+	r.Remote(5, map[string]string{"fit": "width"}, shared, false)
+	if got := r.Pending(5, map[string]string{}, shared); got["fit"] != "" || len(got) != 1 {
+		t.Fatalf("The second source should still be cleared, got %v", got)
 	}
 }

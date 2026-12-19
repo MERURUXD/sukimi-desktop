@@ -55,9 +55,11 @@ type Record struct {
 	// Synced maps a manga ID to the web-shared field values last read from or
 	// written to that manga's server metadata. An empty value means absent.
 	Synced map[int]map[string]string `json:"synced,omitempty"`
-	// Clear asks the next push to delete shared values this record no longer
-	// sets, after the overrides were cleared while the server was unreachable.
-	Clear bool `json:"clear,omitempty"`
+	// Clearing lists the manga whose shared values the next push must delete
+	// because this record no longer sets them, after the overrides were
+	// cleared while the server was unreachable. Each source is settled on its
+	// own: clearing one does not clear the others.
+	Clearing []int `json:"clearing,omitempty"`
 	// Dirty lists fields changed here whose new value the server has not
 	// confirmed yet, so a failed write is retried even after the field went
 	// back to following the global default.
@@ -251,7 +253,7 @@ func (a *Account) ClearAll() {
 		return
 	}
 	for _, r := range a.Works {
-		r.Set, r.Dirty, r.Clear = nil, nil, len(r.Synced) > 0
+		r.Set, r.Dirty, r.Clearing = nil, nil, slices.Sorted(maps.Keys(r.Synced))
 	}
 }
 
@@ -265,7 +267,7 @@ func (a *Account) ServerCleared() {
 		for m := range r.Synced {
 			r.Synced[m] = map[string]string{}
 		}
-		r.Clear = false
+		r.Clearing = nil
 	}
 }
 
@@ -310,14 +312,14 @@ func (r *Record) Remote(manga int, server map[string]string, fields []string, ad
 	}
 	r.Synced[manga] = base
 	if len(base) == 0 {
-		r.Clear = false
+		r.cleared(manga)
 	}
 	return out
 }
 
 // Pending returns the shared fields whose local value differs from what the
 // server last agreed for manga, mapped to the value to write. Fields missing
-// from local are left alone on the server unless Clear is set, when they are
+// from local are left alone on the server unless manga is in Clearing, when they are
 // mapped to empty to delete them.
 // A manga never seen has no baseline and gets nothing until Remote runs.
 func (r *Record) Pending(manga int, local map[string]string, fields []string) map[string]string {
@@ -328,7 +330,7 @@ func (r *Record) Pending(manga int, local map[string]string, fields []string) ma
 	out := map[string]string{}
 	for _, f := range fields {
 		v, ok := local[f]
-		if !ok && !r.Clear {
+		if !ok && !slices.Contains(r.Clearing, manga) {
 			continue
 		}
 		if v != seen[f] {
@@ -344,7 +346,7 @@ func (r *Record) Agreed(manga int, values map[string]string) {
 	if !ok {
 		return // Cleared or never seen: the next open sets a fresh baseline.
 	}
-	r.Clear = false
+	r.cleared(manga)
 	seen = maps.Clone(seen)
 	for f, v := range values {
 		if v == "" {
@@ -354,4 +356,12 @@ func (r *Record) Agreed(manga int, values map[string]string) {
 		}
 	}
 	r.Synced[manga] = seen
+}
+
+// cleared drops manga from Clearing once its server values are gone.
+func (r *Record) cleared(manga int) {
+	r.Clearing = slices.DeleteFunc(r.Clearing, func(m int) bool { return m == manga })
+	if len(r.Clearing) == 0 {
+		r.Clearing = nil
+	}
 }

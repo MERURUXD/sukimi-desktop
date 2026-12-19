@@ -105,6 +105,10 @@ type metaWriter struct {
 	// the latest one. Discard metadata fetched across a clear and keep only
 	// edits after that sequence.
 	clears, clearedAt int
+	// Count acknowledged writes and keep each key's last confirmed value, so a
+	// metadata fetch that began before an acknowledgement does not undo it.
+	acks  int
+	acked map[int]map[string]metaChange
 }
 
 type metaChange struct {
@@ -117,6 +121,17 @@ func (w *metaWriter) since(id, seq int) map[string]string {
 	out := map[string]string{}
 	for k, c := range w.changed[id] {
 		if c.seq > seq {
+			out[k] = c.value
+		}
+	}
+	return out
+}
+
+// ackedSince returns keys the server confirmed after acknowledgement count n.
+func (w *metaWriter) ackedSince(id, n int) map[string]string {
+	out := map[string]string{}
+	for k, c := range w.acked[id] {
+		if c.seq > n {
 			out[k] = c.value
 		}
 	}
@@ -160,6 +175,16 @@ func (a *app) sendLayout(id int) {
 			}
 			delete(w.flying, id)
 			if err == nil {
+				w.acks++
+				if w.acked == nil {
+					w.acked = map[int]map[string]metaChange{}
+				}
+				if w.acked[id] == nil {
+					w.acked[id] = map[string]metaChange{}
+				}
+				for k, v := range sent {
+					w.acked[id][k] = metaChange{value: v, seq: w.acks}
+				}
 				a.prefsAgreed(id, sent)
 			} else {
 				// Keep the local value on failure; the next open finds it still differs from the server and writes it again.

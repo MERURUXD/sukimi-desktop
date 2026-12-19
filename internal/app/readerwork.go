@@ -451,15 +451,25 @@ func (a *app) applyPrefsGlobally() {
 	if rec == nil || len(rec.Set) == 0 {
 		return
 	}
-	set := rec.Set
+	set, old := rec.Set, map[string]string{}
 	for _, f := range prefFields {
 		if v, ok := set[f.name]; ok {
+			old[f.name] = f.get(a.cfg)
 			f.set(a.cfg, v)
 		}
 	}
+	if !a.saveConfig() {
+		// Keep the overrides, the only saved copy of these values, and the defaults on disk.
+		for _, f := range prefFields {
+			if v, ok := old[f.name]; ok {
+				f.set(a.cfg, v)
+			}
+		}
+		a.syncReaderPrefs()
+		return
+	}
 	rec.Set = nil
 	a.prefsConfirm, a.prefsDone = false, prefsApplied
-	a.saveConfig()
 	a.savePrefs()
 	a.syncReaderPrefs()
 	a.pushPrefs(slices.Collect(maps.Keys(set))...)

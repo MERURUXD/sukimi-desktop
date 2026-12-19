@@ -3,9 +3,11 @@ package app
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/readerprefs"
+	"github.com/egoist/mygo/ui"
 )
 
 // reopen leaves the reader and the details, then opens another work's first chapter.
@@ -301,5 +303,58 @@ func TestReopenDuringWriteKeepsServerBaseline(t *testing.T) {
 	h.until("override written again", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
 	if h.a.reader.fit != "width" {
 		t.Errorf("The local override was dropped: %q", h.a.reader.fit)
+	}
+}
+
+// A write confirmed while the reader opens is not undone by the older metadata fetched for it.
+func TestAckDuringOpenNotTakenAsRemoteChange(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	act(func() { h.a.setFit("height") })()
+	h.until("height agreed", func() bool { return !h.a.metaWrites.busy() && h.fake.MangaMeta(2)["sukimi.reader.fit"] == "height" })
+	g.arm("SetReaderMeta")
+	act(func() { h.a.setFit("width") })()
+	g.wait(t, "SetReaderMeta")
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("return to details", func() bool { return h.a.screen == screenMain })
+	h.settle()
+	g.arm("ChapterPages")
+	g.arm("ReaderMangaMeta")
+	h.click(row2)
+	for range 2 { // The page list and the metadata are requested together, in either order.
+		select {
+		case <-g.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("Opening did not request the page list and metadata")
+		}
+	}
+	g.release("ReaderMangaMeta")
+	time.Sleep(100 * time.Millisecond) // Let the metadata read finish with height before the write lands.
+	g.release("SetReaderMeta")
+	h.until("write confirmed", func() bool { return !h.a.metaWrites.busy() })
+	g.release("ChapterPages")
+	h.until("reader reopened", func() bool { return h.a.screen == screenReader })
+	h.settle()
+	if h.a.reader.fit != "width" || h.a.readerOverrides()["fit"] == "" {
+		t.Errorf("The older fetched value replaced the confirmed override: fit %q", h.a.reader.fit)
+	}
+}
+
+// When the global defaults cannot be saved, the work keeps its overrides.
+func TestApplyGloballyKeepsOverridesWhenConfigSaveFails(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setReaderBg("black") })()
+	h.a.cfg.path = t.TempDir() // A directory: the config cannot be replaced.
+	act(h.a.applyPrefsGlobally)()
+	if h.a.readerOverrides()["bg"] == "" && len(h.a.overrideNames()) == 0 {
+		t.Fatal("The overrides were dropped although the defaults were not saved")
+	}
+	if h.a.cfg.readerBg() == "black" {
+		t.Error("The unsaved default stayed in memory")
 	}
 }

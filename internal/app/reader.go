@@ -361,7 +361,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	request := a.readerRequest
 	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
 	// Record pending metadata writes and the current sequence. Writes that complete during opening may be absent from both the fetched result and the pending set.
-	inFlight, stamp, clears := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears
+	inFlight, stamp, clears, acks := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears, a.metaWrites.acks
 	// A restore during opening cannot mark this detail for bookmark refresh yet: it is not installed in the reader.
 	restores := a.restoreMark()
 	origin := a.readerOrigin()
@@ -446,7 +446,9 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			} else if metaErr != nil {
 				log.Printf("Could not fetch this title's reading settings; using the settings kept on this device: %v", metaErr)
 			} else if meta != nil {
+				// Writes confirmed while opening are the server's too, though the fetch may predate them.
 				server = maps.Clone(meta)
+				maps.Copy(server, a.metaWrites.ackedSince(d.m.id, acks))
 				maps.Copy(meta, inFlight)
 				maps.Copy(meta, a.metaWrites.since(d.m.id, stamp))
 				d.readerMeta, fetched = meta, true
