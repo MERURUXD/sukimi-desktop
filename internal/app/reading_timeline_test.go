@@ -321,8 +321,9 @@ func TestReadingTimelinePaginationEmptyRetryAndDateRange(t *testing.T) {
 	mu.Unlock()
 	env.a.retryTimeline()
 	env.runOne()
-	// Identical cursor returned by server must be cleared to prevent infinite loops.
-	if st := env.a.timeline; st.status != timelineReady || st.next != "" || len(st.visits) != 2 {
+	// An identical cursor returned by the server stops paging to prevent an infinite
+	// loop, but the history may continue, so it surfaces as a retryable failure.
+	if st := env.a.timeline; st.status != timelineFailed || st.err == nil || st.next != "" || len(st.visits) != 2 || st.timeline.Complete {
 		t.Fatalf("retried page 2 state = %+v", st)
 	}
 
@@ -701,8 +702,30 @@ func TestReadingTimelineCursorCycleAndStaleReload(t *testing.T) {
 	env.runOne() // c1 -> c2
 	env.a.loadMoreTimeline()
 	env.runOne() // c2 -> c1 (cycle detected!)
-	if st := env.a.timeline; st.next != "" || len(st.visits) != 3 || st.status != timelineReady {
+	if st := env.a.timeline; st.next != "" || len(st.visits) != 3 {
 		t.Fatalf("cycle c1->c2->c1 was not stopped: status=%s next=%q visits=%d", st.status, st.next, len(st.visits))
+	}
+	// A cycle is not exhaustion: older records may be missing, so the unbounded
+	// aggregate stays incomplete and the stop surfaces as a retryable failure.
+	if st := env.a.timeline; st.status != timelineFailed || st.err == nil {
+		t.Fatalf("cycle should surface a pagination failure: status=%s err=%v", st.status, st.err != nil)
+	}
+	if tl := env.a.timeline.timeline; tl.Complete || tl.FirstReadKnown {
+		t.Fatalf("cycle marked the timeline complete: complete=%v firstReadKnown=%v", tl.Complete, tl.FirstReadKnown)
+	}
+	for _, d := range env.a.timeline.timeline.Days {
+		for _, e := range d.Visits {
+			if !e.Reread && !e.RereadUnknown {
+				t.Fatalf("cycle cleared the unknown-reread flag on %+v", e)
+			}
+		}
+	}
+	_, beforeRetry := conn.recorded()
+	env.a.retryTimeline()
+	env.runOne()
+	_, afterRetry := conn.recorded()
+	if got := afterRetry[len(afterRetry)-1].Cursor; got != "" || len(afterRetry) != len(beforeRetry)+1 {
+		t.Fatalf("retry after a cursor cycle should reload from the first page, got cursor %q", got)
 	}
 
 	// loadMoreTimeline when stale reloads from page 1 (Cursor == "").

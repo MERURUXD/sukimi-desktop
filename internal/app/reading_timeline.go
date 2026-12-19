@@ -386,16 +386,22 @@ func (a *app) loadMoreTimeline() {
 			t.visits = timeline.MergeVisits(t.visits, page.Items)
 			next := page.Next
 			if next != "" {
-				if next == cursor {
-					next = ""
-				} else if _, seen := t.seenCursors[next]; seen {
-					next = ""
-				} else {
-					if t.seenCursors == nil {
-						t.seenCursors = map[string]struct{}{}
-					}
-					t.seenCursors[next] = struct{}{}
+				_, seen := t.seenCursors[next]
+				if next == cursor || seen {
+					// A repeated cursor would page forever, but it is not exhaustion:
+					// older records may never have been fetched. Stop paging, keep the
+					// aggregate incomplete, and report a failure so a retry reloads
+					// from the first page.
+					t.next = ""
+					t.status = timelineFailed
+					t.err = detailOf(backend.ErrIncomplete)
+					t.rebuild(loc, false)
+					return
 				}
+				if t.seenCursors == nil {
+					t.seenCursors = map[string]struct{}{}
+				}
+				t.seenCursors[next] = struct{}{}
 			}
 			t.next = next
 			complete := r.unbounded() && t.next == ""
