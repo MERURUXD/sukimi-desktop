@@ -23,7 +23,10 @@ const FileName = "rewind.json"
 const version = 1
 
 // Spot is a chapter and zero-based page, with the chapter's name for display.
+// Manga names the source the chapter belongs to, which for a work with
+// several sources may differ from the manga the entry is kept under.
 type Spot struct {
+	Manga   int    `json:"manga,omitempty"`
 	Chapter int    `json:"chapter"`
 	Page    int    `json:"page"`
 	Name    string `json:"name"`

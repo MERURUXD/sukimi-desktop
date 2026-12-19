@@ -230,6 +230,7 @@ type reader struct {
 	rewindPick  *rewind.Entry
 	returned    rewind.Spot
 	returning   *rewind.Spot // the original place being returned to, until its chapter loads
+	continuing  *rewind.Spot // the look-back place being continued, until its chapter loads
 	resume      resumeNote
 	resumeSeq   uint64
 	peek        bool // Held from the settings panel: fade the panel out to check the page underneath without closing it.
@@ -490,8 +491,9 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				r.rt = &route{home: st.home, path: st.path, dupes: map[int]bool{}}
 				a.setHint(st.hint)
 			}
-			a.readerMoved()
+			// Restore a saved look-back first, so tracking the opening page already leaves progress alone.
 			a.offerResume()
+			a.readerMoved()
 			if r.mode == "strip" {
 				r.list.ScrollTo(r.index, style.Start)
 			}

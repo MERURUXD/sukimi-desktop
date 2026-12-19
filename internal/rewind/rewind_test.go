@@ -10,7 +10,7 @@ import (
 func TestPutGetDropAcrossReopen(t *testing.T) {
 	dir := t.TempDir()
 	s := Open(dir)
-	e := Entry{Origin: Spot{86, 11, "第86话"}, At: Spot{83, 0, "第83话"}}
+	e := Entry{Origin: Spot{Chapter: 86, Page: 11, Name: "第86话"}, At: Spot{Manga: 3, Chapter: 83, Name: "第83话"}}
 	if err := s.Put("acct-a", 7, e); err != nil {
 		t.Fatal(err)
 	}

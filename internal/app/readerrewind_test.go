@@ -234,3 +234,20 @@ func TestLookBackStripMarksNothingRead(t *testing.T) {
 		t.Fatalf("A look-back marked a chapter read: %+v", h.fake.Writes())
 	}
 }
+
+// Continuing a look-back after reopening starts at the page it reached.
+func TestLookBackContinuesAtPageReached(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+	act(func() { h.a.startRewind(step{h.a.reader.d, apitest.ChapterID(2, 2)}) })()
+	h.until("chapter 2", func() bool { return h.chapterNow() == "第 2 话" })
+	h.pageDown(2)
+	h.until("page 3", func() bool { return h.tt.HasText("3 / 5") })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("details", func() bool { return h.a.screen == screenMain })
+	h.settle()
+	h.click(rewindRow)
+	h.until("offer to continue", func() bool { return h.tt.HasText(zh.ReaderRewindContinue()) })
+	h.click(zh.ReaderRewindContinue())
+	h.until("back at page 3 of chapter 2", func() bool { return h.chapterNow() == "第 2 话" && h.tt.HasText("3 / 5") })
+}

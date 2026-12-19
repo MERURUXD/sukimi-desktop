@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
+	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -99,7 +100,54 @@ func (a *app) offerResume() {
 // rewindSpot names where the reader is now.
 func (r *reader) rewindSpot() rewind.Spot {
 	s, p := r.here(), r.pages[r.index]
-	return rewind.Spot{Chapter: s.id, Page: p.num, Name: s.chapter().name}
+	return rewind.Spot{Manga: s.d.m.id, Chapter: s.id, Page: p.num, Name: s.chapter().name}
+}
+
+// spotOf names the start of chapter s.
+func spotOf(s step) rewind.Spot {
+	return rewind.Spot{Manga: s.d.m.id, Chapter: s.id, Name: s.chapter().name}
+}
+
+// rewindStep finds a saved chapter in the reader: in its own source, or in
+// another member of the work it reads through.
+func (r *reader) rewindStep(sp rewind.Spot) (step, bool) {
+	if sp.Manga == 0 || sp.Manga == r.d.m.id {
+		if r.d.indexOf(sp.Chapter) >= 0 {
+			return step{r.d, sp.Chapter}, true
+		}
+		return step{}, false
+	}
+	if r.rt == nil {
+		return step{}, false
+	}
+	return r.rt.at(workch.Ref{Manga: sp.Manga, Chapter: sp.Chapter})
+}
+
+// goSpot opens a saved place: within the current chapter it turns to the
+// page at once; otherwise it opens the chapter and land names the page to
+// start at once it loads. It reports whether the place could be found.
+func (a *app) goSpot(sp rewind.Spot, land **rewind.Spot) bool {
+	r := a.reader
+	if r.here().id == sp.Chapter {
+		for i, p := range r.pages {
+			if r.stepOf(p).id == sp.Chapter && p.num == sp.Page {
+				r.index, r.pin, r.half = i, nil, 0
+				if r.mode == "strip" {
+					r.list.ScrollTo(i, style.Start)
+				}
+				a.readerShift(true)
+				break
+			}
+		}
+		return true
+	}
+	s, ok := r.rewindStep(sp)
+	if !ok {
+		return false
+	}
+	*land = &sp
+	a.pickChapter(s)
+	return true
 }
 
 func (a *app) saveRewind() {
@@ -124,7 +172,7 @@ func (a *app) endRewind() {
 func (a *app) startRewind(to step) {
 	r := a.reader
 	origin := r.rewindSpot()
-	r.rewind = &rewind.Entry{Origin: origin, At: rewind.Spot{Chapter: to.id, Name: to.chapter().name}}
+	r.rewind = &rewind.Entry{Origin: origin, At: spotOf(to)}
 	a.saveRewind()
 	a.note(resumeStarted)
 	a.pickChapter(to)
@@ -146,11 +194,16 @@ func (a *app) pickListed(s step) {
 	r := a.reader
 	pick := r.rewindPick
 	r.rewindPick = nil
-	if pick == nil || s.d != r.d || !r.ahead(s, step{r.d, pick.Origin.Chapter}) {
+	if pick == nil {
 		a.pickChapter(s)
 		return
 	}
-	r.rewind = &rewind.Entry{Origin: pick.Origin, At: rewind.Spot{Chapter: s.id, Name: s.chapter().name}}
+	origin, ok := r.rewindStep(pick.Origin)
+	if !ok || !r.ahead(s, origin) {
+		a.pickChapter(s)
+		return
+	}
+	r.rewind = &rewind.Entry{Origin: pick.Origin, At: spotOf(s)}
 	a.saveRewind()
 	a.note(resumeStarted)
 	a.pickChapter(s)
@@ -168,37 +221,30 @@ func (a *app) returnFromRewind() {
 	origin := e.Origin
 	if r.here().id == origin.Chapter {
 		a.landRewind(origin)
-		for i, p := range r.pages {
-			if r.stepOf(p).id == origin.Chapter && p.num == origin.Page {
-				r.index, r.pin, r.half = i, nil, 0
-				if r.mode == "strip" {
-					r.list.ScrollTo(i, style.Start)
-				}
-				a.readerShift(true)
-				break
-			}
-		}
+		var none *rewind.Spot
+		a.goSpot(origin, &none)
 		return
 	}
-	if r.d.indexOf(origin.Chapter) < 0 {
-		return
-	}
-	r.returning = &origin
-	a.pickChapter(step{r.d, origin.Chapter})
+	a.goSpot(origin, &r.returning)
 }
 
 // returnPage is the page a chapter opened by replacement starts at while
 // returning from a look-back, or -1.
 func (r *reader) returnPage(s step) int {
-	ret := r.returning
-	if ret == nil {
-		return -1
+	page := -1
+	for _, land := range []**rewind.Spot{&r.returning, &r.continuing} {
+		switch sp := *land; {
+		case sp == nil:
+		case s.id != sp.Chapter:
+			*land = nil // Gone elsewhere instead.
+		default:
+			page = sp.Page
+			if land == &r.continuing {
+				*land = nil
+			}
+		}
 	}
-	if s.id != ret.Chapter {
-		r.returning = nil // Gone elsewhere instead.
-		return -1
-	}
-	return ret.Page
+	return page
 }
 
 // landRewind ends a look-back at its original place.
@@ -209,14 +255,12 @@ func (a *app) landRewind(origin rewind.Spot) {
 	a.note(resumeReturned)
 }
 
-// continueRewind resumes a saved look-back after reopening.
+// continueRewind resumes a saved look-back after reopening, at the page it reached.
 func (a *app) continueRewind() {
 	r := a.reader
 	r.resume = resumeNote{}
 	if e := r.rewind; e != nil {
-		if to := (step{r.d, e.At.Chapter}); r.d.indexOf(to.id) >= 0 {
-			a.pickChapter(to)
-		}
+		a.goSpot(e.At, &r.continuing)
 	}
 }
 
@@ -289,8 +333,9 @@ func (a *app) rewindMoved(input, changed bool) {
 		a.landRewind(e.Origin)
 		return
 	}
-	if changed && cur.id != e.At.Chapter {
-		e.At = rewind.Spot{Chapter: cur.id, Name: cur.chapter().name}
+	// Keep the page reached, so continuing after reopening starts there.
+	if at := (rewind.Spot{Manga: cur.d.m.id, Chapter: cur.id, Page: p.num, Name: cur.chapter().name}); at != e.At && (changed || input) {
+		e.At = at
 		a.saveRewind()
 	}
 }
