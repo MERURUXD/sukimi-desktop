@@ -183,6 +183,7 @@ type app struct {
 	relaunchOnQuit   bool // Restart to Update asked for a relaunch once the quit flush ends.
 	syncView         *syncView
 	localSync        *localSyncView
+	localComics      *localComicsState
 	syncAuto         *autoSync
 	backupView       *backupView
 	suwayomiImport   *suwayomiImport
@@ -368,6 +369,7 @@ func (a *app) resetSession() {
 	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
 	a.migration, a.migrationSearch, a.migSheet, a.batchMig = nil, nil, nil, nil
 	a.localSync = nil
+	a.resetLocalComics()
 	a.stopSyncRunner()
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
 	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts = nil, nil, nil, nil
