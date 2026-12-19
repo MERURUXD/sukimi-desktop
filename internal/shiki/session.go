@@ -181,6 +181,10 @@ type Session struct {
 	names map[int64]string
 
 	capability *apiCapability
+	// readingCtx bounds in-flight ReadingTimeline calls (probe and request)
+	// to the current sign-in epoch. SignOut and ChangePassword cancel and replace it.
+	readingCtx    context.Context
+	cancelReading context.CancelFunc
 }
 
 // NewSession connects to remote Shiki. A non-nil onSignedOut runs in a background goroutine when an authenticated session first becomes invalid, not on explicit SignOut.
@@ -195,6 +199,7 @@ func NewLocal(h http.Handler) *Session {
 
 func newSession(d dial, auth backend.AuthKind, store backend.TokenStore, onSignedOut func()) *Session {
 	s := &Session{dial: d, auth: auth, store: store, signal: onSignedOut}
+	s.readingCtx, s.cancelReading = context.WithCancel(context.Background())
 	s.c = s.newClient(0)
 	return s
 }
@@ -286,7 +291,11 @@ func callOn[T any](s *Session, c *client.Client, epoch int, fn func(*client.Clie
 	v, err := fn(c)
 	if err != nil {
 		var zero T
-		return zero, s.fail(epoch, err)
+		mapped := s.fail(epoch, err)
+		if s.current() != epoch {
+			return zero, backend.ErrNoToken
+		}
+		return zero, mapped
 	}
 	if s.current() != epoch {
 		var zero T
@@ -371,14 +380,22 @@ func (s *Session) Admin() bool {
 	return s.admin
 }
 
+func (s *Session) resetReadingCtxLocked() context.CancelFunc {
+	cancel := s.cancelReading
+	s.readingCtx, s.cancelReading = context.WithCancel(context.Background())
+	return cancel
+}
+
 // SignOut clears the local token and returns any clearing error. Revoking the old server session runs in the background on a best-effort basis.
 func (s *Session) SignOut() error {
 	s.mu.Lock()
 	old := s.c
+	cancelReading := s.resetReadingCtxLocked()
 	s.epoch++
 	s.c, s.user, s.admin, s.lost = s.newClient(s.epoch), 0, false, false
 	err := s.store.Clear()
 	s.mu.Unlock()
+	cancelReading()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()

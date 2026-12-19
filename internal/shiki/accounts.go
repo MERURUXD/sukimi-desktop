@@ -35,10 +35,12 @@ func (s *Session) ChangePassword(ctx context.Context, current, next string) erro
 		return err
 	}
 	s.mu.Lock()
+	cancelReading := s.resetReadingCtxLocked()
 	s.epoch++
 	s.c, s.user, s.admin, s.lost = s.newClient(s.epoch), 0, false, false
 	s.store.Clear()
 	s.mu.Unlock()
+	cancelReading()
 	return nil
 }
 
