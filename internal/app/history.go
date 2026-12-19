@@ -414,7 +414,8 @@ func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time
 	slot := "his" + day.Format(time.DateOnly) + "#" + strconv.Itoa(r.manga)
 	feedCell(slot).Children(func() {
 		hov := ui.NewSignal(false)
-		row := feedHead(ui.Row())
+		// Use RoleListItem rather than RoleButton because RoleButton is presentational in MyGo and hides nested cover/action buttons from assistive technology.
+		row := feedHead(ui.Row()).Focusable().Role(ui.RoleListItem)
 		row.Label(msg.HistoryEntryLabel(r.title, r.name, stat, feedDayLabel(msg, day, now, true), at))
 		menuOpen := a.rowMenuOpen(slot)
 		a.rowMenu(row, slot, msg.CommonItemActions(r.title), func() []menuItem {

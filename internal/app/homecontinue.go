@@ -376,7 +376,7 @@ func (a *app) contCover(m *manga, f coverFrame) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	slot := "continue:" + strconv.Itoa(m.id)
-	cover := ui.Box().Key("contCover").Style(
+	cover := ui.Box().Key("contCover").Focusable().Role(ui.RoleButton).Label(locales.In(c.Locale()).HomeMangaDetails(m.title)).Style(
 		style.Position(style.Absolute), style.Left(f.x), style.Top(f.y), style.Width(f.w), style.Height(f.h),
 		style.Hover(style.Y(-4)), ui.Animate(&ui.Transition{Animation: contHoverSpring, Pose: true}),
 	)
@@ -823,12 +823,7 @@ func (a *app) contDeck(p *homePage, g plainGeo) {
 				return pickAlpha(t.Dark, 0.90, 0.94)
 			}),
 			style.Hover(style.Y(-4)),
-		).Label(func() string {
-			if hero() {
-				return msgs.HomeMangaDetails(m.title)
-			}
-			return ""
-		})
+		)
 		if motion {
 			item.Style(ui.Animate(&ui.Transition{Animation: contDeckSpring, Position: true, Size: true, Pose: true, Opacity: true}))
 		}
@@ -840,13 +835,17 @@ func (a *app) contDeck(p *homePage, g plainGeo) {
 				hover.Set(0)
 			}
 		})
-		item.OnClick(act(func() {
-			if p.cur%len(ids) == i {
-				a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: item.Bounds(), r: coverR})
-			}
-		}))
 		item.Children(func() {
 			a.coverArt(item, m, false)
+			ui.Show(hero, func() {
+				ui.ButtonBase().Key("heroBtn").FocusRingOffset(-focusRingW).Style(
+					style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(coverR),
+				).Label(msgs.HomeMangaDetails(m.title)).OnClick(act(func() {
+					if p.cur%len(ids) == i {
+						a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: item.Bounds(), r: coverR})
+					}
+				}))
+			})
 			ui.Show(func() bool { return !hero() }, func() {
 				cap := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).IgnoreInput(true)
 				if motion {

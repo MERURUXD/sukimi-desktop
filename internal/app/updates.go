@@ -983,7 +983,8 @@ func (a *app) updateSingle(u *updates, day string, ch update, m *manga, title, s
 		state = msg.UpdatesUnread()
 	}
 	hov := ui.NewSignal(false)
-	row := feedHead(ui.Row())
+	// Use RoleListItem rather than RoleButton because RoleButton is presentational in MyGo and hides nested cover/action buttons from assistive technology.
+	row := feedHead(ui.Row()).Focusable().Role(ui.RoleListItem)
 	row.Label(msg.UpdatesEntryLabel(title, ch.name, state, day, at))
 	menuOpen := a.rowMenuOpen(slot)
 	a.updateMenu(row, slot, title, m)

@@ -920,3 +920,123 @@ func TestUpdatesRowsKeptOnUnrelatedTouch(t *testing.T) {
 		t.Errorf("A touch with nothing changed made %d nodes and shaped %d texts on the updates page, want none", made, shaped)
 	}
 }
+
+func TestUpdatesSingleRowKeyboardAndNestedActions(t *testing.T) {
+	// Two chapters per work: chapter 1 is filtered as the initial library fetch, leaving a single update row (chapter 2) per work.
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 2, 2, 3
+	h.fake.Now = testerNow(h.tt)
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) == 2 })
+	h.click(zh.NavUpdates())
+	h.until("updates list", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
+
+	u := h.a.updates
+	singleRowLabel := func() (string, update) {
+		t.Helper()
+		now := testerNow(h.tt)
+		_, days := h.a.updateDays(u)
+		for _, d := range days {
+			for _, g := range d.groups {
+				if len(g) == 1 && u.rows[g[0]].manga == 1 {
+					ch := u.rows[g[0]]
+					state := zh.UpdatesUnread()
+					if ch.read {
+						state = zh.UpdatesRead()
+					}
+					day := feedDayLabel(zh, d.date, now, false)
+					at := time.Unix(ch.fetched, 0).In(now.Location()).Format("15:04")
+					return zh.UpdatesEntryLabel(ch.title, ch.name, state, day, at), ch
+				}
+			}
+		}
+		t.Fatalf("missing single update row for work 1: %+v", u.rows)
+		return "", update{}
+	}
+	rowLabel, ch := singleRowLabel()
+
+	info, ok := h.tt.AccessByRole(ui.RoleListItem, rowLabel)
+	if !ok {
+		t.Fatalf("single update row missing RoleListItem with label %q", rowLabel)
+	}
+
+	tabTo := func(role ui.AccessRole, label string) ui.AccessInfo {
+		t.Helper()
+		var seen []string
+		for range 80 {
+			h.tt.Key(0, ui.KeyTab)
+			for _, a := range h.tt.AccessAll() {
+				if a.Focused {
+					seen = append(seen, fmt.Sprintf("%d:%q", a.Role, a.Name))
+					if a.Role == role && a.Name == label {
+						return a
+					}
+				}
+			}
+		}
+		t.Fatalf("Tab never reached %v %q; focused=%v", role, label, seen)
+		return ui.AccessInfo{}
+	}
+
+	// Tab reaches the row and Enter opens the chapter once without double activation.
+	info = tabTo(ui.RoleListItem, rowLabel)
+	if info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+		t.Fatalf("focused update row has empty bounds: %+v", info.Bounds)
+	}
+	pagesBefore := h.fake.Requests("ChapterPages")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("reader opened via Enter", func() bool {
+		return h.a.screen == screenReader && h.tt.HasText(joinDot(ch.title, ch.name))
+	})
+	if got := h.fake.Requests("ChapterPages") - pagesBefore; got != 1 {
+		t.Errorf("Enter on update row triggered %d ChapterPages requests, want 1", got)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("returned to Updates", func() bool { return h.a.screen == screenMain && h.a.section == sectionUpdate && !h.a.updates.loading })
+
+	// Space activates on key release (not key press) and opens the chapter once without double activation.
+	rowLabel, ch = singleRowLabel()
+	tabTo(ui.RoleListItem, rowLabel)
+	pagesBefore = h.fake.Requests("ChapterPages")
+	h.tt.KeyPress(0, ui.KeySpace)
+	h.tt.Frame()
+	if h.a.screen == screenReader {
+		t.Fatal("Space keydown opened the reader before key release")
+	}
+	h.tt.KeyRelease(0, ui.KeySpace)
+	h.tt.Frame()
+	h.until("reader opened via Space", func() bool {
+		return h.a.screen == screenReader && h.tt.HasText(joinDot(ch.title, ch.name))
+	})
+	if got := h.fake.Requests("ChapterPages") - pagesBefore; got != 1 {
+		t.Errorf("Space on update row triggered %d ChapterPages requests, want 1", got)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("returned to Updates", func() bool { return h.a.screen == screenMain && h.a.section == sectionUpdate && !h.a.updates.loading })
+
+	// Nested secondary action (mark read/unread) must not trigger the row's primary reader action.
+	rowLabel, ch = singleRowLabel()
+	wantRead := !ch.read
+	tip := zh.UpdatesMarkRead()
+	if ch.read {
+		tip = zh.UpdatesMarkUnread()
+	}
+	markLabel := zh.UpdatesMarkLabel(ch.title, ch.name, tip)
+	tabTo(ui.RoleButton, markLabel)
+	pagesBefore = h.fake.Requests("ChapterPages")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("chapter mark toggled", func() bool { return h.fake.ChapterState(ch.id).Read == wantRead })
+	if h.a.screen != screenMain || h.a.reader != nil || h.fake.Requests("ChapterPages") != pagesBefore {
+		t.Errorf("activating nested mark button also triggered primary row action: screen=%v reader=%v pages=%d", h.a.screen, h.a.reader, h.fake.Requests("ChapterPages")-pagesBefore)
+	}
+
+	// Nested cover button opens details without triggering the row's primary reader action.
+	coverLabel := zh.FeedDetailsFor(ch.title)
+	tabTo(ui.RoleButton, coverLabel)
+	h.tt.Key(0, ui.KeySpace)
+	h.until("detail opened from nested cover", func() bool { return h.a.detail != nil && h.a.detail.m.id == ch.manga })
+	if h.a.screen != screenMain || h.a.reader != nil {
+		t.Errorf("activating nested cover button also opened the reader: screen=%v reader=%v", h.a.screen, h.a.reader)
+	}
+}

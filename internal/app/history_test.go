@@ -204,3 +204,102 @@ func TestHistoryDayLabelsTurnAtMidnight(t *testing.T) {
 		t.Fatalf("The date did not change after midnight; UI text: %q", h.tt.Texts())
 	}
 }
+
+func TestHistoryRowKeyboardAndNestedActions(t *testing.T) {
+	// Make work 1's latest history entry its final chapter (chapter 3) so opening it does not prefetch a next chapter.
+	h := historyHarness(t, func(f *apitest.Server) {
+		c := f.ChapterState(apitest.ChapterID(1, 3))
+		c.LastReadAt = time.Now().Add(-time.Minute).Unix()
+		c.LastPage = 0
+		f.SetChapter(c.ID, c)
+	})
+	firstRowLabel := func() (string, *read) {
+		t.Helper()
+		now := testerNow(h.tt)
+		b := h.a.history.build(now)
+		if len(b.days) == 0 || len(b.days[0].entries) == 0 {
+			t.Fatalf("missing history entries: %+v", b.days)
+		}
+		day := b.days[0].date
+		r := b.days[0].entries[0].r
+		at := time.Unix(r.at, 0).In(now.Location()).Format("15:04")
+		return zh.HistoryEntryLabel(r.title, r.name, readStat(zh, r), feedDayLabel(zh, day, now, true), at), r
+	}
+	rowLabel, r := firstRowLabel()
+
+	if _, ok := h.tt.AccessByRole(ui.RoleListItem, rowLabel); !ok {
+		t.Fatalf("history row missing RoleListItem with label %q", rowLabel)
+	}
+
+	tabTo := func(role ui.AccessRole, label string) ui.AccessInfo {
+		t.Helper()
+		for range 80 {
+			h.tt.Key(0, ui.KeyTab)
+			for _, a := range h.tt.AccessAll() {
+				if a.Focused && a.Role == role && a.Name == label {
+					return a
+				}
+			}
+		}
+		t.Fatalf("Tab never reached %v %q", role, label)
+		return ui.AccessInfo{}
+	}
+
+	// Tab reaches the row and Enter opens the chapter once without double activation.
+	info := tabTo(ui.RoleListItem, rowLabel)
+	if info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+		t.Fatalf("focused history row has empty bounds: %+v", info.Bounds)
+	}
+	pagesBefore := h.fake.Requests("ChapterPages")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("reader opened via Enter", func() bool {
+		return h.a.screen == screenReader && h.tt.HasText(joinDot(r.title, r.name))
+	})
+	if got := h.fake.Requests("ChapterPages") - pagesBefore; got != 1 {
+		t.Errorf("Enter on history row triggered %d ChapterPages requests, want 1", got)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("returned to History", func() bool { return h.a.screen == screenMain && h.a.section == sectionHistory && !h.a.history.loading })
+
+	// Space activates on key release and opens the chapter once without double activation.
+	rowLabel, r = firstRowLabel()
+	tabTo(ui.RoleListItem, rowLabel)
+	pagesBefore = h.fake.Requests("ChapterPages")
+	h.tt.KeyPress(0, ui.KeySpace)
+	h.tt.Frame()
+	if h.a.screen == screenReader {
+		t.Fatal("Space keydown opened the reader before key release")
+	}
+	h.tt.KeyRelease(0, ui.KeySpace)
+	h.tt.Frame()
+	h.until("reader opened via Space", func() bool {
+		return h.a.screen == screenReader && h.tt.HasText(joinDot(r.title, r.name))
+	})
+	if got := h.fake.Requests("ChapterPages") - pagesBefore; got != 1 {
+		t.Errorf("Space on history row triggered %d ChapterPages requests, want 1", got)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("returned to History", func() bool { return h.a.screen == screenMain && h.a.section == sectionHistory && !h.a.history.loading })
+
+	// Nested cover button opens details without triggering the row's primary reader action.
+	tabTo(ui.RoleButton, zh.FeedDetailsFor(r.title))
+	pagesBefore = h.fake.Requests("ChapterPages")
+	h.tt.Key(0, ui.KeySpace)
+	h.until("detail opened from nested cover", func() bool { return h.a.detail != nil && h.a.detail.m.id == r.manga })
+	if h.a.screen != screenMain || h.a.reader != nil || h.fake.Requests("ChapterPages") != pagesBefore {
+		t.Errorf("activating nested cover button also opened the reader: screen=%v reader=%v pages=%d", h.a.screen, h.a.reader, h.fake.Requests("ChapterPages")-pagesBefore)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("returned to History from detail", func() bool { return h.a.detail == nil && h.a.section == sectionHistory })
+
+	// Nested secondary action (hide history entry) must not trigger the row's primary reader action.
+	hideLabel := zh.HistoryHideTitle(r.title)
+	hideEntry := "m" + itoa(r.manga) + ":" + itoa(r.id)
+	tabTo(ui.RoleButton, hideLabel)
+	pagesBefore = h.fake.Requests("ChapterPages")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("history entry hidden", func() bool { return !slices.Contains(historyShown(h), hideEntry) })
+	if h.a.screen != screenMain || h.a.reader != nil || h.fake.Requests("ChapterPages") != pagesBefore {
+		t.Errorf("activating nested hide button also triggered primary row action: screen=%v reader=%v pages=%d", h.a.screen, h.a.reader, h.fake.Requests("ChapterPages")-pagesBefore)
+	}
+}
