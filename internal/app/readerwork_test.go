@@ -2,6 +2,8 @@ package app
 
 import (
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -401,21 +403,6 @@ func TestLearnWorkCreatesAccount(t *testing.T) {
 	}
 }
 
-// A clear still owed to the server deletes what it holds now instead of taking over a value changed elsewhere.
-func TestPendingClearNotUndoneByRemoteChange(t *testing.T) {
-	h := readerHarness(t, "rtl", 2, row2)
-	act(func() { h.a.setFit("width") })()
-	h.until("written", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
-	h.fake.SetMangaMeta(2, "sukimi.reader.fit", "height")
-	act(func() { h.a.prefAccount(false).ClearAll() })() // As a clear made while offline leaves it.
-	h.reopen("虚构作品 3", row3)
-	h.reopen("虚构作品 2", row2)
-	h.until("server value deleted", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "" && !h.a.metaWrites.busy() })
-	if h.a.readerOverrides()["fit"] != "" {
-		t.Error("The cleared setting came back")
-	}
-}
-
 // A record made by a local-only setting before any server agreement still takes over the saved layout.
 func TestFirstAgreementAdoptsAfterLocalOnlyEdit(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
@@ -432,25 +419,107 @@ func TestFirstAgreementAdoptsAfterLocalOnlyEdit(t *testing.T) {
 	}
 }
 
-// Replaying a clear with per-device settings also deletes the shared value, which would otherwise show through.
-func TestPendingClearDeletesSharedFallback(t *testing.T) {
+// offlineClear clears every work's settings as if the server were unreachable.
+func offlineClear(h *harness) {
+	act(func() {
+		conn := h.a.conn
+		h.a.conn = nil
+		h.a.clearLayouts()
+		h.a.conn = conn
+	})()
+}
+
+// A clear made offline deletes the server values in the next session, including
+// for works never agreed with the server, whose values would otherwise be taken over.
+func TestOfflineClearRunsInNextSession(t *testing.T) {
 	h := readerHarness(t, "rtl", 2, row2)
 	act(func() { h.a.cfg.ReaderPerDevice = true })()
 	act(func() { h.a.setFit("width") })()
 	h.until("written", func() bool {
 		return h.fake.MangaMeta(2)["sukimi.reader.desktop.fit"] == "width" && !h.a.metaWrites.busy()
 	})
+	h.fake.SetMangaMeta(2, "sukimi.reader.fit", "height") // The shared key another client left behind.
+	h.fake.SetMangaMeta(3, "sukimi.reader.fit", "width")
+	act(func() { h.a.prefAccount(true).Record(readerprefs.MangaKey(3), true).Put("bg", "black") })() // No server baseline yet.
+	offlineClear(h)
+	if !h.a.clearPending() {
+		t.Fatal("An offline clear should stay pending")
+	}
+	act(h.a.resumeLayoutClear)()
+	h.until("server cleared", func() bool { return h.fake.MetaClears() == 1 && !h.a.metaWrites.busy() })
+	for _, id := range []int{2, 3} {
+		for k := range h.fake.MangaMeta(id) {
+			if strings.HasPrefix(k, readerMetaPrefix) {
+				t.Errorf("Title %d still has %s", id, k)
+			}
+		}
+	}
+	if h.a.clearPending() {
+		t.Error("The clear should no longer be pending")
+	}
+	h.reopen("虚构作品 3", row3)
+	if h.a.reader.fit == "width" || len(h.a.overrideNames()) != 0 {
+		t.Errorf("A cleared setting came back: fit %q, overrides %v", h.a.reader.fit, h.a.overrideNames())
+	}
+}
+
+// While a clear is pending, opening a work neither takes over the server's values nor writes them.
+func TestPendingClearHoldsSync(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setFit("width") })()
+	h.until("written", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	h.fake.SetFailWrites(true)
+	act(h.a.clearLayouts)()
+	h.until("clear failed", func() bool { return !h.a.metaWrites.busy() })
+	if !h.a.clearPending() {
+		t.Fatal("A failed clear should stay pending")
+	}
 	h.fake.SetMangaMeta(2, "sukimi.reader.fit", "height")
-	act(func() { h.a.prefAccount(false).ClearAll() })() // As a clear made while offline leaves it.
+	writes := len(h.fake.Writes())
 	h.reopen("虚构作品 3", row3)
 	h.reopen("虚构作品 2", row2)
-	h.until("clear written", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.desktop.fit"] == "" && !h.a.metaWrites.busy() })
-	h.reopen("虚构作品 2", row2)
+	act(func() { h.a.setMode("ltr") })()
 	h.settle()
-	if got := h.fake.MangaMeta(2)["sukimi.reader.fit"]; got != "" {
-		t.Errorf("The shared value survived the clear: %q", got)
+	if h.a.reader.fit == "height" || h.a.readerOverrides()["fit"] != "" {
+		t.Errorf("A value about to be cleared was taken over: %q", h.a.reader.fit)
 	}
-	if h.a.readerOverrides()["fit"] != "" || h.a.reader.fit == "height" {
-		t.Errorf("The cleared setting came back: %q", h.a.reader.fit)
+	if len(h.fake.Writes()) != writes || h.a.metaWrites.busy() {
+		t.Fatalf("Nothing should be written while the clear is pending: %+v", h.fake.Writes()[writes:])
+	}
+	h.fake.SetFailWrites(false)
+	act(h.a.resumeLayoutClear)()
+	h.until("cleared, then the later edit written", func() bool {
+		return !h.a.clearPending() && h.fake.MangaMeta(2)["sukimi.reader.dir"] == "ltr" && h.fake.MangaMeta(2)["sukimi.reader.fit"] == "" && !h.a.metaWrites.busy()
+	})
+}
+
+// A value changed elsewhere on one source reaches the work's other sources, even when it is the global default.
+func TestRemoteChangeReachesOtherSources(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+	act(func() {
+		acct := h.a.prefAccount(true)
+		acct.Link(2, 9)
+		acct.Link(3, 9)
+	})()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	act(func() { h.a.setFit("width") })()
+	h.until("written to 2", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	h.reopen("虚构作品 3", row3)
+	h.until("written to 3", func() bool { return h.fake.MangaMeta(3)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	global := h.a.cfg.readerFit()
+	h.fake.SetMangaMeta(2, "sukimi.reader.fit", global)
+	h.reopen("虚构作品 2", row2)
+	if h.a.readerOverrides()["fit"] != "" {
+		t.Fatal("The change back to the default should be taken over")
+	}
+	var owed []string
+	act(func() { owed = h.a.readerRecord(false).DirtyFor(3) })()
+	if !slices.Contains(owed, "fit") {
+		t.Errorf("The other source should still owe the change; owed %v", owed)
 	}
 }

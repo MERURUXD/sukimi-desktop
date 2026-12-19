@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -148,22 +147,22 @@ func TestPendingAndAgreed(t *testing.T) {
 	}
 }
 
-func TestClearAllKeepsSyncState(t *testing.T) {
+func TestClearAllMarksPending(t *testing.T) {
 	a := &Account{}
 	r := a.Record(WorkKey(1), true)
 	r.Put("dir", "ltr")
+	r.Touch([]int{4}, "fit")
 	r.Remote(4, map[string]string{"dir": "ltr"}, shared, false)
 	a.ClearAll()
-	if a.Count() != 0 {
-		t.Fatal("overrides remain")
+	if a.Count() != 0 || r.Dirty != nil || !a.ClearPending {
+		t.Fatalf("ClearAll should drop overrides and pending writes and ask for a server clear: %+v %v", r, a.ClearPending)
 	}
-	push := r.Pending(4, map[string]string{}, shared)
-	if v, ok := push["dir"]; !ok || v != "" || len(push) != 1 {
-		t.Fatalf("server value should be cleared on next open, got %v", push)
-	}
-	r.Agreed(4, push)
 	if got := r.Pending(4, map[string]string{}, shared); len(got) != 0 {
-		t.Fatalf("after the clear lands nothing should be pending, got %v", got)
+		t.Fatalf("Nothing is written per source: the server clear deletes it all, got %v", got)
+	}
+	a.ServerCleared()
+	if a.ClearPending || len(r.Synced[4]) != 0 {
+		t.Fatalf("After the server clear the baseline is empty and nothing is pending: %+v", r)
 	}
 }
 
@@ -178,30 +177,12 @@ func TestDirtyAndServerCleared(t *testing.T) {
 	}
 	r.Remote(4, map[string]string{"fit": "width"}, shared, false)
 	a.ClearAll()
-	if r.Dirty != nil || !slices.Equal(r.Clearing, []int{4}) {
-		t.Fatalf("ClearAll should drop dirty fields and ask for a server clear: %+v", r)
-	}
 	a.ServerCleared()
-	if r.Clearing != nil || len(r.Synced[4]) != 0 {
+	if len(r.Synced[4]) != 0 {
 		t.Fatalf("after the server clear the baseline should be empty: %+v", r)
 	}
 	if push := r.Pending(4, map[string]string{"fit": "width"}, shared); push["fit"] != "width" {
 		t.Fatalf("a value picked again after the clear should be written: %v", push)
-	}
-}
-
-// Clearing one source of a work does not settle the clear for its other sources.
-func TestClearSettledPerSource(t *testing.T) {
-	a := &Account{}
-	r := a.Record(WorkKey(1), true)
-	r.Remote(4, map[string]string{"fit": "width"}, shared, false)
-	r.Remote(5, map[string]string{"fit": "width"}, shared, false)
-	a.ClearAll()
-	push := r.Pending(4, map[string]string{}, shared)
-	r.Agreed(4, push)
-	r.Remote(5, map[string]string{"fit": "width"}, shared, false)
-	if got := r.Pending(5, map[string]string{}, shared); got["fit"] != "" || len(got) != 1 {
-		t.Fatalf("The second source should still be cleared, got %v", got)
 	}
 }
 
@@ -212,5 +193,23 @@ func TestDirtySettledPerSource(t *testing.T) {
 	r.Settle(4, "fit")
 	if r.DirtyFor(4) != nil || !reflect.DeepEqual(r.DirtyFor(5), []string{"fit"}) {
 		t.Fatalf("Settling one source changed the other: %v", r.Dirty)
+	}
+}
+
+// Linking a source whose work already has a record keeps that source's sync state.
+func TestLinkMergesSyncState(t *testing.T) {
+	a := &Account{}
+	w := a.Record(WorkKey(9), true)
+	w.Put("fit", "width")
+	m := a.Record(MangaKey(4), true)
+	m.Put("fit", "height")
+	m.Remote(4, map[string]string{"fit": "height"}, shared, false)
+	m.Touch([]int{4}, "dir")
+	a.Link(4, 9)
+	if a.Record(MangaKey(4), false) != nil {
+		t.Fatal("The source's own record should be folded into the work")
+	}
+	if w.Set["fit"] != "width" || w.Synced[4]["fit"] != "height" || !reflect.DeepEqual(w.DirtyFor(4), []string{"dir"}) {
+		t.Fatalf("The work keeps its overrides and gains the source's sync state: %+v", w)
 	}
 }

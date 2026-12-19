@@ -487,8 +487,8 @@ const (
 // the last agreement are taken. Then local values the server lacks are written.
 func (a *app) mergeServerPrefs(r *reader, meta map[string]string) {
 	acct := a.prefAccount(true)
-	if acct == nil || a.conn == nil || a.metaWrites.clearing {
-		// During a bulk clear the fetched values are about to be deleted.
+	if acct == nil || a.conn == nil || a.metaWrites.clearing || acct.ClearPending {
+		// The fetched values are about to be deleted by a bulk clear.
 		return
 	}
 	id := r.d.m.id
@@ -496,21 +496,21 @@ func (a *app) mergeServerPrefs(r *reader, meta map[string]string) {
 	// Take over remembered values until a first agreement with the server,
 	// even if a local-only setting created the record while it was offline.
 	fresh := len(rec.Synced) == 0
-	clearing := slices.Contains(rec.Clearing, id)
+	others := slices.DeleteFunc(slices.Sorted(maps.Keys(rec.Synced)), func(m int) bool { return m == id })
 	changed := rec.Remote(id, serverWebValues(meta, a.cfg.ReaderPerDevice), webShared, fresh && a.cfg.rememberLayout())
-	switch {
-	case clearing:
-		// The values are still to be deleted: keep the new baseline only, so
-		// the next push deletes what the server holds now.
-		changed = nil
-	case fresh:
+	if fresh {
 		// A shared field already set or changed here stays as it is.
 		for _, n := range append(slices.Collect(maps.Keys(rec.Set)), rec.DirtyFor(id)...) {
 			delete(changed, webField(n))
 		}
 	}
 	adoptWeb(rec, changed, a.cfg)
-	rec.Settle(id, webNames(changed)...) // Taken over from elsewhere: nothing of ours to retry here.
+	names := webNames(changed)
+	rec.Settle(id, names...) // Taken over from elsewhere: nothing of ours to retry here.
+	// The work's other sources still hold the old values; they owe the new
+	// ones, even when the value taken over matches the global default and
+	// leaves no override behind.
+	rec.Touch(others, names...)
 	a.savePrefs()
 }
 
@@ -537,8 +537,8 @@ func (a *app) pushPrefs(touched ...string) {
 	if rec.Touch(owed, web...) {
 		a.savePrefs()
 	}
-	if a.conn == nil {
-		return // Dirty fields are written on the next online open.
+	if a.conn == nil || a.clearPending() && !a.metaWrites.clearing {
+		return // Dirty fields are written on the next online open, after any pending clear.
 	}
 	eff := withPrefs(a.cfg, rec.Set)
 	local := webValues(eff, rec.Set, rec.DirtyFor(r.d.m.id))
@@ -583,11 +583,6 @@ func (a *app) pushPrefs(touched ...string) {
 	set := map[string]string{}
 	for f, v := range push {
 		set[readerMetaKey(f, a.cfg.ReaderPerDevice)] = v
-		if v == "" && a.cfg.ReaderPerDevice {
-			// A clear deletes both scopes, as the online bulk clear does;
-			// otherwise the shared value would show through on the next open.
-			set[readerMetaKey(f, false)] = ""
-		}
 	}
 	a.queueMeta(r.d, set)
 }

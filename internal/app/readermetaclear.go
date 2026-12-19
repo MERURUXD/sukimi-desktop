@@ -22,8 +22,11 @@ func (a *app) openLayoutIndex() *layoutIndex {
 	return a.layoutIndex
 }
 
-// clearLayouts removes all per-work overrides. Reader edits made while the
-// server clear runs are queued and written afterward.
+// clearLayouts removes all per-work overrides, then deletes the shared values
+// on the server. Offline, or if the deletion fails, the account keeps a
+// pending clear that the next session runs again (resumeLayoutClear); until
+// then nothing is taken from or written to the server's shared values.
+// Reader edits made while the server clear runs are queued and written afterward.
 func (a *app) clearLayouts() {
 	w := &a.metaWrites
 	if w.busy() {
@@ -35,10 +38,28 @@ func (a *app) clearLayouts() {
 	a.savePrefs()
 	a.syncReaderPrefs()
 	if a.conn == nil {
-		// Each work's sync state is kept, so its next online open clears the server values too.
 		x.cleared = true
 		return
 	}
+	a.runLayoutClear()
+}
+
+// clearPending reports whether this account's server values still await a bulk clear.
+func (a *app) clearPending() bool {
+	acct := a.prefAccount(false)
+	return acct != nil && acct.ClearPending
+}
+
+// resumeLayoutClear runs a clear left pending by an earlier session.
+func (a *app) resumeLayoutClear() {
+	if a.conn != nil && a.clearPending() && !a.metaWrites.busy() {
+		a.runLayoutClear()
+	}
+}
+
+// runLayoutClear deletes every manga's shared reader values on the server.
+func (a *app) runLayoutClear() {
+	w := &a.metaWrites
 	w.clearing = true
 	s, ctx, gen, start := a.conn, a.sessionCtx, a.gen, w.seq
 	a.later(func() func() {
@@ -75,6 +96,10 @@ func (a *app) clearLayouts() {
 			}
 			for id := range w.queued {
 				a.sendLayout(id)
+			}
+			if err == nil && a.reader != nil {
+				// Edits made while the clear was pending are owed to the server now.
+				a.pushPrefs()
 			}
 			if a.quitting == quitFlushing {
 				a.finishTrackingQuit()

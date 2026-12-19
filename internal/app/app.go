@@ -415,6 +415,7 @@ func (a *app) enterMain(resumed bool) {
 		a.saveConfig()
 	}
 	a.syncOffline()
+	a.resumeLayoutClear()
 	a.loadReading()
 	a.offlineExpire()
 	a.startAway()

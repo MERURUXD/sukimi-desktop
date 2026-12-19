@@ -47,6 +47,11 @@ type Account struct {
 	// Links remembers which work a manga belonged to, so a reader opened
 	// before membership loads still finds the work's record.
 	Links map[int]int64 `json:"links,omitempty"`
+	// ClearPending records that every override was cleared here but the
+	// shared values on the server are not deleted yet (offline, or the
+	// deletion failed). Until a bulk deletion succeeds, server values are
+	// neither taken over nor written.
+	ClearPending bool `json:"clearPending,omitempty"`
 }
 
 // Record is one work's overrides.
@@ -55,11 +60,6 @@ type Record struct {
 	// Synced maps a manga ID to the web-shared field values last read from or
 	// written to that manga's server metadata. An empty value means absent.
 	Synced map[int]map[string]string `json:"synced,omitempty"`
-	// Clearing lists the manga whose shared values the next push must delete
-	// because this record no longer sets them, after the overrides were
-	// cleared while the server was unreachable. Each source is settled on its
-	// own: clearing one does not clear the others.
-	Clearing []int `json:"clearing,omitempty"`
 	// Dirty maps each source (manga) to the fields changed here whose new
 	// value that source's server metadata has not confirmed yet, so a failed
 	// write is retried even after the field went back to following the global
@@ -223,8 +223,9 @@ func (a *Account) Record(key string, create bool) *Record {
 }
 
 // Link records that manga belongs to work and moves a record kept under the
-// manga's own key to the work, unless the work already has one. It reports
-// whether anything changed.
+// manga's own key to the work. If the work already has a record, its
+// overrides win, but the manga's sync state (baselines and pending writes,
+// facts about that source) is merged in. It reports whether anything changed.
 func (a *Account) Link(manga int, work int64) bool {
 	if work <= 0 {
 		return false
@@ -239,8 +240,10 @@ func (a *Account) Link(manga int, work int64) bool {
 	}
 	mk, wk := MangaKey(manga), WorkKey(work)
 	if r, ok := a.Works[mk]; ok {
-		if _, taken := a.Works[wk]; !taken {
+		if w, taken := a.Works[wk]; !taken {
 			a.Works[wk] = r
+		} else {
+			w.mergeSync(r)
 		}
 		delete(a.Works, mk)
 		changed = true
@@ -261,15 +264,16 @@ func (a *Account) Count() int {
 	return n
 }
 
-// ClearAll drops every override but keeps the sync state, so the next open
-// of each work clears the shared fields on the server as well.
+// ClearAll drops every override and pending write, and marks the server's
+// shared values as still to be deleted (see ClearPending).
 func (a *Account) ClearAll() {
 	if a == nil {
 		return
 	}
 	for _, r := range a.Works {
-		r.Set, r.Dirty, r.Clearing = nil, nil, slices.Sorted(maps.Keys(r.Synced))
+		r.Set, r.Dirty = nil, nil
 	}
+	a.ClearPending = true
 }
 
 // ServerCleared records that every shared value of this account was deleted
@@ -282,8 +286,8 @@ func (a *Account) ServerCleared() {
 		for m := range r.Synced {
 			r.Synced[m] = map[string]string{}
 		}
-		r.Clearing = nil
 	}
+	a.ClearPending = false
 }
 
 // Put sets or, for an empty value, removes an override.
@@ -326,16 +330,12 @@ func (r *Record) Remote(manga int, server map[string]string, fields []string, ad
 		}
 	}
 	r.Synced[manga] = base
-	if len(base) == 0 {
-		r.cleared(manga)
-	}
 	return out
 }
 
 // Pending returns the shared fields whose local value differs from what the
 // server last agreed for manga, mapped to the value to write. Fields missing
-// from local are left alone on the server unless manga is in Clearing, when they are
-// mapped to empty to delete them.
+// from local are left alone on the server.
 // A manga never seen has no baseline and gets nothing until Remote runs.
 func (r *Record) Pending(manga int, local map[string]string, fields []string) map[string]string {
 	seen, ok := r.Synced[manga]
@@ -345,7 +345,7 @@ func (r *Record) Pending(manga int, local map[string]string, fields []string) ma
 	out := map[string]string{}
 	for _, f := range fields {
 		v, ok := local[f]
-		if !ok && !slices.Contains(r.Clearing, manga) {
+		if !ok {
 			continue
 		}
 		if v != seen[f] {
@@ -361,7 +361,6 @@ func (r *Record) Agreed(manga int, values map[string]string) {
 	if !ok {
 		return // Cleared or never seen: the next open sets a fresh baseline.
 	}
-	r.cleared(manga)
 	seen = maps.Clone(seen)
 	for f, v := range values {
 		if v == "" {
@@ -373,10 +372,17 @@ func (r *Record) Agreed(manga int, values map[string]string) {
 	r.Synced[manga] = seen
 }
 
-// cleared drops manga from Clearing once its server values are gone.
-func (r *Record) cleared(manga int) {
-	r.Clearing = slices.DeleteFunc(r.Clearing, func(m int) bool { return m == manga })
-	if len(r.Clearing) == 0 {
-		r.Clearing = nil
+// mergeSync adds the per-source sync state of from that r lacks.
+func (r *Record) mergeSync(from *Record) {
+	for m, base := range from.Synced {
+		if _, ok := r.Synced[m]; !ok {
+			if r.Synced == nil {
+				r.Synced = map[int]map[string]string{}
+			}
+			r.Synced[m] = base
+		}
+	}
+	for m, names := range from.Dirty {
+		r.Touch([]int{m}, names...)
 	}
 }
