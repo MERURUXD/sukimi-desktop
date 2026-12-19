@@ -369,3 +369,37 @@ func TestMergeVisitsAcrossCursorPages(t *testing.T) {
 		t.Fatalf("MergeVisits mutated input: %+v", page1[1])
 	}
 }
+
+// An undated visit sorts first for display but may have happened at any time,
+// so it is no evidence that a dated visit to the same chapter was a reread.
+func TestRereadIgnoresUndatedVisitOrder(t *testing.T) {
+	base := time.Date(2026, 7, 1, 8, 0, 0, 0, time.UTC)
+	dated := backend.ReadingVisit{ReadingSession: backend.ReadingSession{ID: "d1", Chapter: 10, Started: base, Active: time.Minute}, MangaID: 1, SourceID: "1"}
+	later := backend.ReadingVisit{ReadingSession: backend.ReadingSession{ID: "d2", Chapter: 10, Started: base.Add(time.Hour), Active: time.Minute}, MangaID: 1, SourceID: "1"}
+	undated := backend.ReadingVisit{ReadingSession: backend.ReadingSession{ID: "u1", Chapter: 10, Active: time.Minute}, MangaID: 1, SourceID: "1"}
+	alone := backend.ReadingVisit{ReadingSession: backend.ReadingSession{ID: "u2", Chapter: 20, Active: time.Minute}, MangaID: 1, SourceID: "1"}
+
+	for _, complete := range []bool{false, true} {
+		tl := Build([]backend.ReadingVisit{later, undated, dated, alone}, Options{Location: time.UTC, Complete: complete})
+		byID := map[string]Visit{}
+		for _, d := range tl.Days {
+			for _, v := range d.Visits {
+				byID[v.ID] = v
+			}
+		}
+		for _, v := range tl.Undated {
+			byID[v.ID] = v
+		}
+		want := map[string][2]bool{ // Reread, RereadUnknown
+			"d1": {false, true},      // the undated visit may have come first
+			"d2": {true, false},      // d1 started before it
+			"u1": {false, true},      // either dated visit may have come first
+			"u2": {false, !complete}, // the only visit to its chapter
+		}
+		for id, w := range want {
+			if v := byID[id]; v.Reread != w[0] || v.RereadUnknown != w[1] {
+				t.Errorf("complete=%v %s: Reread=%v RereadUnknown=%v, want %v %v", complete, id, v.Reread, v.RereadUnknown, w[0], w[1])
+			}
+		}
+	}
+}

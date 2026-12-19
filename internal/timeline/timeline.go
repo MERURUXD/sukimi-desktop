@@ -27,10 +27,12 @@ type Visit struct {
 	backend.ReadingVisit
 	Target Target
 	// Reread is true only when concrete evidence of an earlier prior visit to
-	// the same chapter edition exists in the loaded history.
+	// the same chapter edition exists in the loaded history: a dated visit
+	// that started before this one.
 	Reread bool
-	// RereadUnknown is true when Reread is false and Complete is false, so an
-	// unloaded earlier visit cannot be ruled out.
+	// RereadUnknown is true when Reread is false and an earlier visit cannot be
+	// ruled out: the history is not Complete, or an undated visit to the same
+	// chapter edition may have come first.
 	RereadUnknown bool
 }
 
@@ -144,7 +146,19 @@ func Build(visits []backend.ReadingVisit, opts Options) Timeline {
 		mangaID   int
 		chapterID int
 	}
+	// Only a dated visit can prove that a later one is a reread. Undated visits
+	// sort first for display but may have happened at any time, so a chapter
+	// that has one leaves its other visits' order unknown.
 	seenChapter := make(map[chapterKey]bool, len(deduped))
+	visitsOf := make(map[chapterKey]int, len(deduped))
+	undatedOf := make(map[chapterKey]int)
+	for _, raw := range deduped {
+		ck := chapterKey{mangaID: raw.MangaID, chapterID: raw.Chapter}
+		visitsOf[ck]++
+		if raw.Started.IsZero() {
+			undatedOf[ck]++
+		}
+	}
 
 	enriched := make([]Visit, len(deduped))
 	var firstRead time.Time
@@ -157,13 +171,20 @@ func Build(visits []backend.ReadingVisit, opts Options) Timeline {
 			firstRead = raw.Started
 		}
 		ck := chapterKey{mangaID: raw.MangaID, chapterID: raw.Chapter}
-		reread := seenChapter[ck]
-		seenChapter[ck] = true
+		reread := false
+		unordered := false
+		if raw.Started.IsZero() {
+			unordered = visitsOf[ck] > 1
+		} else {
+			reread = seenChapter[ck]
+			seenChapter[ck] = true
+			unordered = undatedOf[ck] > 0
+		}
 		enriched[i] = Visit{
 			ReadingVisit:  raw,
 			Target:        targetOf(raw),
 			Reread:        reread,
-			RereadUnknown: !reread && !opts.Complete,
+			RereadUnknown: !reread && (!opts.Complete || unordered),
 		}
 	}
 
