@@ -149,6 +149,7 @@ func (a *app) homeDownloadRow(q *downloads, d download) {
 		})
 	})
 	row.OnClick(act(func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: cover.Bounds(), r: miniR}) }))
+	a.registerFocusTarget(detailFocusKey(sectionHome, slot), detailFocusGroup(sectionHome), row)
 }
 
 // Used for the Home downloads widget and Updates row progress. Unlike openDownloads, revisit after failure triggers a fresh fetch:

@@ -430,15 +430,24 @@ func TestHomeContinueColorsFadeOnSwap(t *testing.T) {
 func TestHomeContinueCoverKeyboardAccess(t *testing.T) {
 	tabToCover := func(t *testing.T, h *harness, label string, near ui.Rect) ui.AccessInfo {
 		t.Helper()
-		for range 120 {
-			h.tt.Key(0, ui.KeyTab)
+		focused := func() (ui.AccessInfo, bool) {
 			for _, a := range h.tt.AccessAll() {
 				if a.Focused && a.Role == ui.RoleButton && a.Name == label &&
 					math.Abs(float64(a.Bounds.X-near.X)) <= 4 &&
 					math.Abs(float64(a.Bounds.Y-near.Y)) <= 4 &&
 					math.Abs(float64(a.Bounds.W-near.W)) <= 4 {
-					return a
+					return a, true
 				}
+			}
+			return ui.AccessInfo{}, false
+		}
+		if a, ok := focused(); ok {
+			return a
+		}
+		for range 120 {
+			h.tt.Key(0, ui.KeyTab)
+			if a, ok := focused(); ok {
+				return a
 			}
 		}
 		t.Fatalf("Tab never reached cover button %q near %+v", label, near)

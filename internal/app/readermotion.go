@@ -59,13 +59,17 @@ func entryKey(kind string, id int) string { return kind + ":" + strconv.Itoa(id)
 
 const entryChapter = "ch"
 
-func (a *app) enterFrom(key string) { a.entry = key }
+func (a *app) enterFrom(key string) {
+	a.entry = key
+	a.recordReaderFocus(key)
+}
 
 func (a *app) entryAt(key string, e ui.Element, radius float32) {
 	if a.doors == nil {
 		a.doors = map[string]readerDoor{}
 	}
 	a.doors[key] = readerDoor{e, radius}
+	a.registerFocusTarget(readerFocusKey(key), readerFocusGroup(key), e)
 }
 
 // If the entry has no usable bounds yet, paint it normally rather than hiding it before a replacement can be shown.
@@ -402,6 +406,7 @@ func (a *app) leaveReader() {
 	a.applyChanges()
 	a.syncWidgets()
 	a.readerClosedSync()
+	a.requestReaderFocusRestore()
 }
 
 func (a *app) closeReader() {
@@ -410,15 +415,15 @@ func (a *app) closeReader() {
 	if m != nil && m.exit {
 		return // Ignore repeated close requests while waiting for the exit snapshot.
 	}
+	// For a chapter-row entry, aim exit animation and focus restoration at the current chapter's row instead of the row used to open the reader.
+	if r := a.reader; r != nil && r.index >= 0 && r.index < len(r.pages) && strings.HasPrefix(a.entry, entryChapter+":") {
+		a.entry = entryKey(entryChapter, r.here().id)
+	}
 	// Skip the exit animation during entry (the snapshot would mix both views) or from the offline shelf (no main view underneath).
 	if a.reduceMotion || m != nil || a.conn == nil || len(a.reader.pages) == 0 {
 		a.dropMotion()
 		a.leaveReader()
 		return
-	}
-	// For a chapter-row entry, aim the exit animation at the current chapter's row instead of the row used to open the reader.
-	if r := a.reader; strings.HasPrefix(a.entry, entryChapter+":") {
-		a.entry = entryKey(entryChapter, r.here().id)
 	}
 	a.motion = &readerMotion{exit: true}
 }

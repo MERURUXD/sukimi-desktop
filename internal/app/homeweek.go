@@ -921,6 +921,7 @@ func (a *app) weekRailTile(p *homePage, wk *homeWeek, e home.WeekEntry, idx int,
 	slot := "week:" + strconv.Itoa(wk.day) + ":" + e.Kind + ":" + strconv.Itoa(m.id)
 	hov := ui.NewSignal(false)
 	tile := ui.Column().Key(slot).Label(label).Style(style.Gap(8), style.Width(tileW), style.NoShrink(true)).Focusable()
+	a.registerFocusTarget(detailFocusKey(sectionHome, slot), detailFocusGroup(sectionHome), tile)
 	tile.OnHover(hov.Set)
 	var cover ui.Element
 	var sh func() coverShadow

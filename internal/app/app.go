@@ -212,7 +212,10 @@ type app struct {
 	barPreview    *ui.Signal[string]
 	barSearch     *ui.Signal[bool]
 	entry         string // Entry point used to open the reader.
+	entryOrder    int
 	doors         map[string]readerDoor
+	focusTargets  map[string]focusEntry
+	pendingFocus  *focusRequest
 	motion        *readerMotion
 	reduceMotion  bool         // Cache the preference each frame because click handlers cannot read Context.
 	afterClick    func(func()) // Tests hold page turns pending double-click detection; nil uses the normal double-click timer.
@@ -543,6 +546,14 @@ func (a *app) view() {
 	ui.Watch(live(func() *readerMotion { return a.motion }), func(m, _ *readerMotion) {
 		if m != nil {
 			motionLoop.Start()
+		}
+	})
+	focusLoop := ui.OnFrame(func(_ ui.Frame) bool {
+		return a.applyPendingFocus()
+	})
+	ui.Watch(live(func() *focusRequest { return a.pendingFocus }), func(req, _ *focusRequest) {
+		if req != nil {
+			focusLoop.Start()
 		}
 	})
 

@@ -720,7 +720,7 @@ func (a *app) libraryView() {
 	hasAny := live(a.hasShelfItems)
 	ui.Show(func() bool { return !hasAny() }, func() {
 		ui.Column().Style(style.Grow(1), style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(16)).Children(func() {
-			pageTitle(m.LibraryTitle(), "")
+			a.sectionHeading(sectionLib, pageTitle(m.LibraryTitle(), ""))
 			ui.DynamicOn(live(func() int {
 				switch {
 				case a.busy:
@@ -793,7 +793,7 @@ func (a *app) libraryView() {
 					})
 					ui.Column().Style(style.Padding(shelfTop, shelfRight, 20, pageLeft), style.Gap(14)).Children(func() {
 						ui.Row().Style(style.Gap(10), style.Align(style.Baseline)).Children(func() {
-							ui.Text(m.LibraryTitle()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold))
+							a.sectionHeading(sectionLib, ui.Text(m.LibraryTitle()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold)))
 							ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
 						})
 						ui.Show(live(func() bool { return a.libraryErr != nil && !a.busy }), func() {
@@ -995,6 +995,12 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 		})
 		getSh = liftCover(cover, func() bool { return !live(func() bool { return a.picking })() && (hov.Get() || menuOpen()) })
 		a.flyingTo(m, false, "", cover, getSh)
+		a.registerFocusTarget(detailFocusKey(sectionLib, strconv.Itoa(m.id)), detailFocusGroup(sectionLib), tile)
+		if m.work != nil {
+			if src := a.shelfWorkSource(m); src != nil && src.id != m.id {
+				a.registerFocusTarget(detailFocusKey(sectionLib, strconv.Itoa(src.id)), detailFocusGroup(sectionLib), tile)
+			}
+		}
 		ui.Text(m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))
 		var status ui.Element
 		switch {

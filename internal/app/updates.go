@@ -650,7 +650,7 @@ func (a *app) updatesView() {
 			switch r.kind {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
-					pageTitle(m.NavUpdates(), "")
+					a.sectionHeading(sectionUpdate, pageTitle(m.NavUpdates(), ""))
 					// The status and the check button bind what they show; remaking them on
 					// every touch would rebuild the glass button each time.
 					u.bar.inFlow(&u.list, "updates-ctrl", 0, func() { a.updatesStatus(u) }, func() { a.updatesCheck() })

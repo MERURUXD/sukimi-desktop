@@ -136,7 +136,13 @@ func (a *app) menuView(w, h float32) {
 		if m == nil {
 			return
 		}
-		ui.Overlay(func() { a.popPanel(m, nil, bounds) })
+		ui.Overlay(func() {
+			ui.Box().Key("popmenuBackdrop").Modal().Style(
+				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+			).Children(func() {
+				a.popPanel(m, nil, bounds)
+			})
+		})
 	})
 }
 
@@ -160,6 +166,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 		hi.Set(i)
 	}
 	m.highlight = setHi
+	items := make([]ui.Element, len(m.items))
 	step := func(d int) {
 		n := len(m.items)
 		cur := hi.Peek()
@@ -170,6 +177,9 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 			i := ((cur+d*k)%n + n) % n
 			if choosable(i) {
 				setHi(i)
+				if items[i].Valid() {
+					items[i].Focus(ui.FocusOptions{FocusVisible: true})
+				}
 				return
 			}
 		}
@@ -226,7 +236,10 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 	if parent != nil {
 		key = "popmenu-sub"
 	}
-	panel := ui.Column().Key(key).Label(m.label).AutoFocus().Style(style.Padding(menuPad-1), style.Radius(menuR))
+	panel := ui.Column().Key(key).Role(ui.RoleMenu).Label(m.label).TabStop(false).FocusGroup(ui.Vertical).Style(style.Padding(menuPad-1), style.Radius(menuR))
+	if !m.keyboard {
+		panel.AutoFocus()
+	}
 	if parent == nil {
 		panel.Style(style.Position(style.Absolute), style.Dynamic(place))
 	} else {
@@ -235,9 +248,10 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 	}
 	panelGlass(panel)
 	popIn(panel, menuEnterScale, 0, menuExit)
-	panel.OnShortcut(0, ui.KeyEscape, closeSelf)
-	panel.OnShortcut(0, ui.KeyDown, func() { step(1) })
-	panel.OnShortcut(0, ui.KeyUp, func() { step(-1) })
+	panel.OverlayShortcut(0, ui.KeyEscape, closeSelf)
+	// FocusGroup handles Up/Down once an item has focus; OverlayShortcut catches the first arrow press from a pointer-opened panel.
+	panel.OverlayShortcut(0, ui.KeyDown, func() { step(1) })
+	panel.OverlayShortcut(0, ui.KeyUp, func() { step(-1) })
 	if parent != nil {
 		panel.OnShortcut(0, ui.KeyLeft, closeSelf)
 		// On child entry, cancel dismissal and keep highlighting the parent trigger.
@@ -252,7 +266,6 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 	} else {
 		panel.OnPressOutside(closeAll)
 	}
-	items := make([]ui.Element, len(m.items))
 	enter := func(byKey bool) {
 		idx := hi.Peek()
 		switch {
@@ -263,7 +276,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 			runItem(m.items[idx])
 		}
 	}
-	panel.OnShortcut(0, ui.KeyEnter, act(func() { enter(true) }))
+	panel.OverlayShortcut(0, ui.KeyEnter, act(func() { enter(true) }))
 	panel.OnShortcut(0, ui.KeyRight, act(func() {
 		if idx := hi.Peek(); choosable(idx) && m.items[idx].sub != nil {
 			openSub(idx, true)
@@ -285,13 +298,24 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 				style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
 				style.Radius(menuItemR), style.Align(style.Center), style.Justify(style.Start),
 			)
+			if m.keyboard && i == m.hi {
+				item.AutoFocus(ui.FocusOptions{FocusVisible: true})
+			}
 			items[i] = item
+			item.OnFocus(func(in bool) {
+				if in {
+					setHi(i)
+				}
+			})
 			item.OnHover(func(in bool) {
 				hov.Set(in)
 				if !in {
 					return
 				}
 				setHi(i)
+				if it.sub == nil && m.child == nil {
+					item.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+				}
 				switch {
 				case it.sub != nil:
 					openSub(i, false)
@@ -301,6 +325,9 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 					seq := m.leave
 					c.After(subLeave, act(func() {
 						if m.leave == seq && m.child != nil && m.hi != m.childOf {
+							if choosable(m.hi) && items[m.hi].Valid() {
+								items[m.hi].Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+							}
 							m.child, m.childOf = nil, -1
 						}
 					}))
@@ -308,7 +335,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 			})
 			item.OnClick(act(func() {
 				setHi(i)
-				enter(false)
+				enter(item.FocusVisible())
 			}))
 			item.Children(func() {
 				ui.Show(func() bool { return hi.Get() == i }, func() {
@@ -418,15 +445,18 @@ func dangerText(t *ui.Theme) style.Color {
 }
 
 // menuSearch focuses a scrollable menu's search input on open. Enter selects the highlighted item; match the row corner radius.
-func menuSearch(query *string, submit func()) {
+func menuSearch(query *string, submit func()) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	var input ui.Element
 	ui.Column().Style(style.Padding(menuPad-1, menuPad-1, 0, menuPad-1), style.NoShrink(true)).Children(func() {
 		row, in := kitTextInput(query, kitInputOpts{Search: true, Label: m.CommonSearch(), Placeholder: m.CommonSearch()})
 		row.Style(style.Radius(menuItemR))
 		in.AutoFocus()
 		in.OnSubmit(act(submit))
+		input = in.Element
 	})
+	return input
 }
 
 func menuNoMatch(query string) {

@@ -408,6 +408,7 @@ func (a *app) contCover(m *manga, f coverFrame) {
 		art(cover.Style(style.Radius(f.r)))
 	}
 	a.flyingTo(m, false, slot, pic, nil)
+	a.registerFocusTarget(detailFocusKey(sectionHome, slot), detailFocusGroup(sectionHome), cover)
 	cover.OnClick(act(func() {
 		a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: pic.Bounds(), r: f.r})
 	}))
@@ -838,13 +839,14 @@ func (a *app) contDeck(p *homePage, g plainGeo) {
 		item.Children(func() {
 			a.coverArt(item, m, false)
 			ui.Show(hero, func() {
-				ui.ButtonBase().Key("heroBtn").FocusRingOffset(-focusRingW).Style(
+				btn := ui.ButtonBase().Key("heroBtn").FocusRingOffset(-focusRingW).Style(
 					style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(coverR),
 				).Label(msgs.HomeMangaDetails(m.title)).OnClick(act(func() {
 					if p.cur%len(ids) == i {
 						a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: item.Bounds(), r: coverR})
 					}
 				}))
+				a.registerFocusTarget(detailFocusKey(sectionHome, slot), detailFocusGroup(sectionHome), btn)
 			})
 			ui.Show(func() bool { return !hero() }, func() {
 				cap := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).IgnoreInput(true)
