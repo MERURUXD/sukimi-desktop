@@ -745,6 +745,7 @@ func (a *app) readerShift(input bool) {
 		}
 	}
 	a.followRoute()
+	a.recheckReadAheadSources()
 	a.holdOpenChapters()
 	a.loadPages()
 	a.scheduleReaderUpscale()

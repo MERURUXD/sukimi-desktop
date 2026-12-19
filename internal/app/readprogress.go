@@ -279,6 +279,7 @@ func (a *app) trackProgress(input bool) {
 		changed = r.cur.d != nil
 		r.cur, r.openedPage, r.turned = s, p.num, false
 		r.tracked = spot{num: -1}
+		a.scheduleReadAhead()
 	}
 	a.rewindMoved(input, changed)
 	// A chapter being appended can call this without changing the position.

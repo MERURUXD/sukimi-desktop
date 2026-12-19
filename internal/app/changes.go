@@ -116,6 +116,9 @@ func (a *app) applyChanges() {
 	if ch.Settings {
 		a.loadAccountSettings()
 	}
+	if ch.Settings || ch.Library {
+		a.invalidateDownloadPolicy(ch)
+	}
 	if tr := a.trackingData(); ch.Trackers && (tr.loaded || tr.loading) {
 		a.loadTrackers()
 	}
