@@ -693,12 +693,12 @@ func (a *app) loginView() {
 		})
 	}, func() {
 		userField := a.formInput(m.AuthUsername(), "", func() ui.Element {
-			return ui.TextInput(userSig).Autofill(ui.AutofillUsername).Key("username").Disabled(busy)
+			return ui.TextInput(userSig).Key("username").Disabled(busy)
 		})
 		passField := a.formInput(m.AuthPassword(), m.AuthPasswordHint(), func() ui.Element {
 			// Disabling the field drops focus. After a failed Enter submission, return focus so the user can retype without clicking.
 			refocus := false
-			in := ui.TextInput(passSig).Password(true).Autofill(ui.AutofillPassword).OnSubmit(act(func() {
+			in := ui.TextInput(passSig).Password(true).OnSubmit(act(func() {
 				refocus = true
 				a.submitLogin()
 			})).Key("password").Disabled(busy)
@@ -739,13 +739,13 @@ func (a *app) setupView() {
 			return ui.TextInput(tokenSig).Password(true).Key("setup-token").Disabled(busy)
 		})
 		userField := a.formInput(m.AuthAdminName(), "", func() ui.Element {
-			return ui.TextInput(userSig).Autofill(ui.AutofillUsername).Key("username").Disabled(busy)
+			return ui.TextInput(userSig).Key("username").Disabled(busy)
 		})
 		passField := a.formInput(m.AuthPassword(), m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), func() ui.Element {
-			return ui.TextInput(passSig).Password(true).Autofill(ui.AutofillNewPassword).Key("password").Disabled(busy)
+			return ui.TextInput(passSig).Password(true).Key("password").Disabled(busy)
 		})
 		pass2Field := a.formInput(m.AuthPasswordAgain(), "", func() ui.Element {
-			return ui.TextInput(pass2Sig).Password(true).Autofill(ui.AutofillNewPassword).OnSubmit(act(a.submitSetup)).Key("password-again").Disabled(busy)
+			return ui.TextInput(pass2Sig).Password(true).OnSubmit(act(a.submitSetup)).Key("password-again").Disabled(busy)
 		})
 		a.formSubmit(m.AuthSetupSubmit(), m.AuthSetupBusy(), a.submitSetup, tokenField, userField, passField, pass2Field)
 		formLink("change-server", m.AuthChangeServer(), nil, a.changeServer)

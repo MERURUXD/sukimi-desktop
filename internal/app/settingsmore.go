@@ -217,11 +217,7 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 	}
 	deleting := m.remove != nil && m.remove.id == id
 	tile.Children(func() {
-		align := style.Center
-		if pos >= 0 && d.renameID == id {
-			align = style.End
-		}
-		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(align)).Children(func() {
+		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 			switch {
 			case deleting:
 				rowText(msgs.SettingsCategoryDeletePrompt(k.name), msgs.SettingsCategoryDeleteHint(), style.Palette.TextMuted)
@@ -233,10 +229,8 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 					d.renameSent = true
 					a.renameCategory(id, d.rename)
 				})
-				f, in := kitFormField(msgs.SettingsCategoryName(), &d.rename, kitFieldOpts{
-					Input: kitInputOpts{Size: sizeSM, Disabled: busy},
-				})
-				f.Style(style.Grow(1))
+				row, in := kitTextInput(&d.rename, kitInputOpts{Size: sizeSM, Label: msgs.SettingsCategoryName(), Disabled: busy})
+				row.Style(style.Grow(1))
 				in.OnSubmit(save).AutoFocus().OnShortcut(0, ui.KeyEscape, cancel)
 				softButton(msgs.CommonCancel()).OnClick(cancel)
 				settingsSolidButtonLive("settings-category-rename-save", func() string { return msgs.SettingsActionSave() },

@@ -197,7 +197,7 @@ func clickTextField(t *testing.T, tt *ui.Tester, label string) ui.AccessInfo {
 }
 
 func TestFormFieldsAccessibilityAndErrors(t *testing.T) {
-	// 1. auth.go: loginView & setupView autofill + linked error message.
+	// 1. auth.go: loginView & setupView linked error message and no OS autofill prompts.
 	t.Run("auth", func(t *testing.T) {
 		a := &app{
 			screen: screenLogin,
@@ -217,13 +217,11 @@ func TestFormFieldsAccessibilityAndErrors(t *testing.T) {
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 
-		clickTextField(t, tt, zh.AuthUsername())
-		if got := tt.TextInputState().Traits.Autofill; got != ui.AutofillUsername {
-			t.Fatalf("login username autofill = %v, want %v", got, ui.AutofillUsername)
-		}
-		clickTextField(t, tt, zh.AuthPassword())
-		if got := tt.TextInputState().Traits.Autofill; got != ui.AutofillPassword {
-			t.Fatalf("login password autofill = %v, want %v", got, ui.AutofillPassword)
+		for _, label := range []string{zh.AuthUsername(), zh.AuthPassword()} {
+			clickTextField(t, tt, label)
+			if got := tt.TextInputState().Traits.Autofill; got != ui.AutofillNone {
+				t.Fatalf("login %q autofill = %v, want AutofillNone", label, got)
+			}
 		}
 
 		// Trigger validation error by submitting empty credentials.
@@ -235,21 +233,14 @@ func TestFormFieldsAccessibilityAndErrors(t *testing.T) {
 			t.Fatalf("login username invalid=%v msgs=%v want %q", userInfo.Invalid, userInfo.ErrorMessage, zh.AuthCredentialsRequired())
 		}
 
-		// Switch to setupView and check AutofillNewPassword.
+		// Switch to setupView and verify no OS autofill prompts.
 		a.screen, a.authProblem = screenSetup, nil
 		touch()
 		tt.Frame()
-		for _, tc := range []struct {
-			label string
-			want  ui.AutofillKind
-		}{
-			{zh.AuthAdminName(), ui.AutofillUsername},
-			{zh.AuthPassword(), ui.AutofillNewPassword},
-			{zh.AuthPasswordAgain(), ui.AutofillNewPassword},
-		} {
-			clickTextField(t, tt, tc.label)
-			if got := tt.TextInputState().Traits.Autofill; got != tc.want {
-				t.Fatalf("setup %q autofill = %v, want %v", tc.label, got, tc.want)
+		for _, label := range []string{zh.AuthAdminName(), zh.AuthPassword(), zh.AuthPasswordAgain()} {
+			clickTextField(t, tt, label)
+			if got := tt.TextInputState().Traits.Autofill; got != ui.AutofillNone {
+				t.Fatalf("setup %q autofill = %v, want AutofillNone", label, got)
 			}
 		}
 	})
@@ -279,7 +270,39 @@ func TestFormFieldsAccessibilityAndErrors(t *testing.T) {
 		}
 	})
 
-	// 3. settings_accounts.go: password change persistent labels, autofill, and linked error.
+	// 3. settings_downloads.go: conversionRules keeps inline input and inline error while linking ErrorMessage.
+	t.Run("settings_downloads", func(t *testing.T) {
+		a := &app{}
+		q := 0.85
+		list := backend.DownloadConversionList{
+			Rules: []backend.DownloadConversion{{MIMEType: "image/jpeg", Target: "image/webp", Quality: &q}},
+		}
+		tt := ui.NewTester(pilotPage(func() {
+			settingsSection("转换", "", func() {
+				a.conversionRules("dl-conv", list, false, func([]backend.DownloadConversion) {})
+			})
+		}), 960, 500)
+		defer tt.Close()
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+
+		label := zh.SettingsConversionQuality("JPEG")
+		clickTextField(t, tt, label)
+		typeKeys(tt, "999")
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		info, ok := tt.AccessByRole(ui.RoleTextField, label)
+		wantErr := zh.SettingsConversionQualityError()
+		if !ok || !info.Invalid || !slices.Contains(info.ErrorMessage, wantErr) {
+			t.Fatalf("conversion quality invalid=%v msgs=%v want %q", info.Invalid, info.ErrorMessage, wantErr)
+		}
+		errRect, ok := tt.Find(wantErr)
+		if !ok || errRect.X < info.Bounds.X+info.Bounds.W-1 {
+			t.Fatalf("expected inline error to the right of quality input, input=%+v err=%+v ok=%v", info.Bounds, errRect, ok)
+		}
+	})
+
+	// 4. settings_accounts.go: per-field invalid attribution and no OS autofill.
 	t.Run("settings_accounts", func(t *testing.T) {
 		a := &app{
 			conn:     fakeAccountsConn{},
@@ -295,37 +318,62 @@ func TestFormFieldsAccessibilityAndErrors(t *testing.T) {
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 
-		for _, tc := range []struct {
-			label string
-			want  ui.AutofillKind
-		}{
-			{zh.SettingsCurrentPassword(), ui.AutofillPassword},
-			{zh.SettingsNewPassword(), ui.AutofillNewPassword},
-			{zh.AuthPasswordAgain(), ui.AutofillNewPassword},
-		} {
-			if !tt.HasExactText(tc.label) {
-				t.Fatalf("expected persistent label %q in changePasswordRow", tc.label)
+		for _, label := range []string{zh.SettingsCurrentPassword(), zh.SettingsNewPassword(), zh.AuthPasswordAgain()} {
+			if !tt.HasExactText(label) {
+				t.Fatalf("expected persistent label %q in changePasswordRow", label)
 			}
-			clickTextField(t, tt, tc.label)
-			if got := tt.TextInputState().Traits.Autofill; got != tc.want {
-				t.Fatalf("changePassword %q autofill = %v, want %v", tc.label, got, tc.want)
+			clickTextField(t, tt, label)
+			if got := tt.TextInputState().Traits.Autofill; got != ui.AutofillNone {
+				t.Fatalf("changePassword %q autofill = %v, want AutofillNone", label, got)
 			}
 		}
 
-		// Submitting with empty current password sets Invalid and links SettingsCurrentPasswordRequired.
+		// Empty current password marks only current password invalid.
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
-		info, ok := tt.AccessByRole(ui.RoleTextField, zh.SettingsCurrentPassword())
+		curInfo, ok := tt.AccessByRole(ui.RoleTextField, zh.SettingsCurrentPassword())
+		nextInfo, _ := tt.AccessByRole(ui.RoleTextField, zh.SettingsNewPassword())
+		againInfo, _ := tt.AccessByRole(ui.RoleTextField, zh.AuthPasswordAgain())
 		wantErr := zh.SettingsCurrentPasswordRequired()
-		if !ok || !info.Invalid || !slices.Contains(info.ErrorMessage, wantErr) {
-			t.Fatalf("changePassword invalid=%v msgs=%v want %q", info.Invalid, info.ErrorMessage, wantErr)
+		if !ok || !curInfo.Invalid || !slices.Contains(curInfo.ErrorMessage, wantErr) {
+			t.Fatalf("current password invalid=%v msgs=%v want %q", curInfo.Invalid, curInfo.ErrorMessage, wantErr)
+		}
+		if nextInfo.Invalid || againInfo.Invalid {
+			t.Fatalf("expected new/again valid when only current is empty, got next=%v again=%v", nextInfo.Invalid, againInfo.Invalid)
+		}
+
+		// Password mismatch marks new and confirm password invalid, not current password.
+		a.accounts.current = "fictional-current"
+		a.accounts.next = "fictional-new-1"
+		a.accounts.again = "fictional-new-2"
+		touch()
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		curInfo, _ = tt.AccessByRole(ui.RoleTextField, zh.SettingsCurrentPassword())
+		nextInfo, _ = tt.AccessByRole(ui.RoleTextField, zh.SettingsNewPassword())
+		againInfo, _ = tt.AccessByRole(ui.RoleTextField, zh.AuthPasswordAgain())
+		if curInfo.Invalid || !nextInfo.Invalid || !againInfo.Invalid {
+			t.Fatalf("mismatch invalid states: cur=%v next=%v again=%v, want false/true/true", curInfo.Invalid, nextInfo.Invalid, againInfo.Invalid)
+		}
+
+		// Rate limit / server error marks none of the three password inputs invalid.
+		a.accounts.changeErr = locales.Messages.ErrorTooManyLogins
+		a.accounts.changeErrFields = changeErrNone
+		touch()
+		tt.Frame()
+		for _, label := range []string{zh.SettingsCurrentPassword(), zh.SettingsNewPassword(), zh.AuthPasswordAgain()} {
+			info, _ := tt.AccessByRole(ui.RoleTextField, label)
+			if info.Invalid {
+				t.Fatalf("expected %q valid on non-field error", label)
+			}
 		}
 	})
 
-	// 4. settings_sync.go: KOReader sync persistent labels, autofill, and linked error.
+	// 5. settings_sync.go: per-field invalid attribution on missing fields, none on server error.
 	t.Run("settings_sync", func(t *testing.T) {
-		sv := &syncView{}
-		a := &app{}
+		sv := &syncView{koAddr: "https://sync.example.invalid", koUser: "demo"}
+		a := &app{syncView: sv}
 		tt := ui.NewTester(pilotPage(func() {
 			a.koSyncSettings(sv, func(_ settingsGroup, note string, body func()) {
 				settingsSection("KOReader", note, body)
@@ -335,32 +383,41 @@ func TestFormFieldsAccessibilityAndErrors(t *testing.T) {
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 
-		for _, tc := range []struct {
-			label string
-			want  ui.AutofillKind
-		}{
-			{zh.SettingsKOUsername(), ui.AutofillUsername},
-			{zh.SettingsKOPassword(), ui.AutofillPassword},
-		} {
-			if !tt.HasExactText(tc.label) {
-				t.Fatalf("expected persistent label %q in koreaderSyncSettings", tc.label)
+		for _, label := range []string{zh.SettingsKOUsername(), zh.SettingsKOPassword()} {
+			if !tt.HasExactText(label) {
+				t.Fatalf("expected persistent label %q in koSyncSettings", label)
 			}
-			clickTextField(t, tt, tc.label)
-			if got := tt.TextInputState().Traits.Autofill; got != tc.want {
-				t.Fatalf("koreader %q autofill = %v, want %v", tc.label, got, tc.want)
+			clickTextField(t, tt, label)
+			if got := tt.TextInputState().Traits.Autofill; got != ui.AutofillNone {
+				t.Fatalf("koreader %q autofill = %v, want AutofillNone", label, got)
 			}
 		}
 
+		// Missing only password marks only password invalid.
+		a.connectKoSync()
+		touch()
+		tt.Frame()
+		addrInfo, _ := tt.AccessByRole(ui.RoleTextField, zh.SettingsKOAddress())
+		userInfo, _ := tt.AccessByRole(ui.RoleTextField, zh.SettingsKOUsername())
+		passInfo, ok := tt.AccessByRole(ui.RoleTextField, zh.SettingsKOPassword())
+		if addrInfo.Invalid || userInfo.Invalid || !ok || !passInfo.Invalid || !slices.Contains(passInfo.ErrorMessage, zh.SettingsKOFieldsRequired()) {
+			t.Fatalf("koreader missing-pass invalid: addr=%v user=%v pass=%v msgs=%v", addrInfo.Invalid, userInfo.Invalid, passInfo.Invalid, passInfo.ErrorMessage)
+		}
+
+		// Server connection error marks none of the three inputs invalid.
+		sv.koBadAddr, sv.koBadUser, sv.koBadPass = false, false, false
 		sv.koErr = func(m locales.Messages) string { return "连接 KOReader 同步服务失败" }
 		touch()
 		tt.Frame()
-		info, ok := tt.AccessByRole(ui.RoleTextField, zh.SettingsKOAddress())
-		if !ok || !info.Invalid || !slices.Contains(info.ErrorMessage, "连接 KOReader 同步服务失败") {
-			t.Fatalf("koreader invalid=%v msgs=%v", info.Invalid, info.ErrorMessage)
+		for _, label := range []string{zh.SettingsKOAddress(), zh.SettingsKOUsername(), zh.SettingsKOPassword()} {
+			info, _ := tt.AccessByRole(ui.RoleTextField, label)
+			if info.Invalid {
+				t.Fatalf("expected %q valid on server connection error", label)
+			}
 		}
 	})
 
-	// 3. settings_local_sync.go: persistent labels + linked URL/token errors.
+	// 6. settings_local_sync.go: localized API key label, per-field errors, and no invalid inputs on syncSaveFailed.
 	t.Run("settings_local_sync", func(t *testing.T) {
 		a := &app{}
 		sv := &localSyncView{phase: syncInvalid}
@@ -373,28 +430,38 @@ func TestFormFieldsAccessibilityAndErrors(t *testing.T) {
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 
-		if !tt.HasExactText(zh.SettingsSyncServerAddress()) || !tt.HasExactText("API Key") {
-			t.Fatal("expected persistent visible labels in localSyncForm")
+		if !tt.HasExactText(zh.SettingsSyncServerAddress()) || !tt.HasExactText(zh.SettingsSyncAPIKey()) {
+			t.Fatal("expected localized persistent visible labels in localSyncForm")
 		}
 		urlInfo, ok := tt.AccessByRole(ui.RoleTextField, zh.SettingsSyncServerAddress())
 		if !ok || !urlInfo.Invalid || !slices.Contains(urlInfo.ErrorMessage, zh.SettingsSyncYomiInvalid()) {
 			t.Fatalf("localSync URL invalid=%v msgs=%v want %q", urlInfo.Invalid, urlInfo.ErrorMessage, zh.SettingsSyncYomiInvalid())
 		}
-		tokInfo, _ := tt.AccessByRole(ui.RoleTextField, "API Key")
+		tokInfo, _ := tt.AccessByRole(ui.RoleTextField, zh.SettingsSyncAPIKey())
 		if tokInfo.Invalid {
-			t.Fatal("expected API Key valid during syncInvalid phase")
+			t.Fatal("expected API key valid during syncInvalid phase")
 		}
 
 		sv.phase = syncNoKey
 		touch()
 		tt.Frame()
-		tokInfo, ok = tt.AccessByRole(ui.RoleTextField, "API Key")
+		tokInfo, ok = tt.AccessByRole(ui.RoleTextField, zh.SettingsSyncAPIKey())
 		if !ok || !tokInfo.Invalid || !slices.Contains(tokInfo.ErrorMessage, zh.SettingsSyncYomiNoKey()) {
 			t.Fatalf("localSync token invalid=%v msgs=%v want %q", tokInfo.Invalid, tokInfo.ErrorMessage, zh.SettingsSyncYomiNoKey())
 		}
+
+		// System keychain failure must not mark URL or API key invalid.
+		sv.phase = syncSaveFailed
+		touch()
+		tt.Frame()
+		urlInfo, _ = tt.AccessByRole(ui.RoleTextField, zh.SettingsSyncServerAddress())
+		tokInfo, _ = tt.AccessByRole(ui.RoleTextField, zh.SettingsSyncAPIKey())
+		if urlInfo.Invalid || tokInfo.Invalid {
+			t.Fatalf("expected both inputs valid on syncSaveFailed, got url=%v token=%v", urlInfo.Invalid, tokInfo.Invalid)
+		}
 	})
 
-	// 4. trackerlogin.go: persistent label + linked problemLine error.
+	// 7. trackerlogin.go: non-token problems (port busy, OAuth denied) stay valid; token exchange failure marks invalid.
 	t.Run("trackerlogin", func(t *testing.T) {
 		a := &app{}
 		l := &trackerLogin{name: "Bangumi"}
@@ -409,22 +476,34 @@ func TestFormFieldsAccessibilityAndErrors(t *testing.T) {
 		if !tt.HasExactText(lbl) {
 			t.Fatalf("expected persistent label %q", lbl)
 		}
-		l.problem = func(m locales.Messages) string { return "授权码无效" }
+		// Port busy or OAuth denial is not a token input error.
+		l.problem = func(m locales.Messages) string { return m.TrackingLoginPortBusy("8080") }
+		l.tokenProblem = false
 		touch()
 		tt.Frame()
 		info, ok := tt.AccessByRole(ui.RoleTextField, lbl)
+		if !ok || info.Invalid {
+			t.Fatalf("expected token input valid on port-busy problem, got ok=%v invalid=%v", ok, info.Invalid)
+		}
+
+		// Pasted token submission error marks token input invalid and links ErrorMessage.
+		l.problem = func(m locales.Messages) string { return "授权码无效" }
+		l.tokenProblem = true
+		touch()
+		tt.Frame()
+		info, ok = tt.AccessByRole(ui.RoleTextField, lbl)
 		if !ok || !info.Invalid || !slices.Contains(info.ErrorMessage, "授权码无效") {
-			t.Fatalf("trackerLogin invalid=%v msgs=%v", info.Invalid, info.ErrorMessage)
+			t.Fatalf("trackerLogin token error invalid=%v msgs=%v", info.Invalid, info.ErrorMessage)
 		}
 	})
 
-	// 5. sourcelogin.go: persistent labels + AutofillUsername / AutofillPassword.
+	// 8. sourcelogin.go: persistent labels without OS autofill heuristics.
 	t.Run("sourcelogin", func(t *testing.T) {
 		a := &app{conn: fakeSourceLoginConn{}}
 		p := &sourcePreferences{
 			state: loadState{loaded: true},
 			login: []sourceLoginField{
-				{key: "user", title: "账号", summary: "输入虚构账号"},
+				{key: "region", title: "地区", summary: "输入地区"},
 				{key: "pass", title: "密码", summary: "输入虚构密码", secret: true},
 			},
 		}
@@ -435,21 +514,21 @@ func TestFormFieldsAccessibilityAndErrors(t *testing.T) {
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 
-		if !tt.HasExactText("账号") || !tt.HasExactText("密码") {
+		if !tt.HasExactText("地区") || !tt.HasExactText("密码") {
 			t.Fatal("expected persistent visible labels in sourceLoginForm")
 		}
-		clickTextField(t, tt, "账号")
-		typeKeys(tt, "demo-user")
+		clickTextField(t, tt, "地区")
+		typeKeys(tt, "demo-region")
 		tt.Frame()
-		if !tt.HasExactText("账号") {
-			t.Fatal("source username label disappeared after typing")
+		if !tt.HasExactText("地区") {
+			t.Fatal("source field label disappeared after typing")
 		}
-		if got := tt.TextInputState().Traits.Autofill; got != ui.AutofillUsername {
-			t.Fatalf("source username autofill = %v, want %v", got, ui.AutofillUsername)
+		if got := tt.TextInputState().Traits.Autofill; got != ui.AutofillNone {
+			t.Fatalf("source non-secret field autofill = %v, want AutofillNone", got)
 		}
 		clickTextField(t, tt, "密码")
-		if got := tt.TextInputState().Traits.Autofill; got != ui.AutofillPassword {
-			t.Fatalf("source password autofill = %v, want %v", got, ui.AutofillPassword)
+		if got := tt.TextInputState().Traits.Autofill; got != ui.AutofillNone {
+			t.Fatalf("source password autofill = %v, want AutofillNone", got)
 		}
 	})
 }
@@ -468,79 +547,53 @@ type fakeAccountsConn struct {
 
 func TestFormFieldsLayoutNarrowStandardLongText(t *testing.T) {
 	cases := []struct {
-		name      string
-		width     float32
-		locale    string
-		addrLabel string
-		userLabel string
-		passLabel string
-		btnLabel  string
-		errText   string
+		name    string
+		width   float32
+		locale  string
+		errText string
 	}{
 		{
-			name:      "narrow-zh",
-			width:     860,
-			locale:    "zh-Hans",
-			addrLabel: "服务器地址",
-			userLabel: "用户名",
-			passLabel: "密码",
-			btnLabel:  "连接",
+			name:   "narrow-zh",
+			width:  860,
+			locale: "zh-Hans",
 		},
 		{
-			name:      "standard-zh",
-			width:     1280,
-			locale:    "zh-Hans",
-			addrLabel: "服务器地址",
-			userLabel: "用户名",
-			passLabel: "密码",
-			btnLabel:  "连接",
+			name:   "standard-zh",
+			width:  1280,
+			locale: "zh-Hans",
 		},
 		{
-			name:      "long-text-en-narrow",
-			width:     860,
-			locale:    "en",
-			addrLabel: "Custom KOReader Synchronization Server Endpoint Address",
-			userLabel: "Synchronization Account Username",
-			passLabel: "Synchronization Account Password",
-			btnLabel:  "Connect",
-			errText:   "Unable to verify credentials against the synchronization server. Check the server address and account credentials and try again.",
+			name:    "long-text-en-narrow",
+			width:   860,
+			locale:  "en",
+			errText: "Unable to verify credentials against the synchronization server. Check the server address and account credentials and try again.",
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var addr, user, pass string
-			errMsg := tc.errText
+			sv := &syncView{}
+			if tc.errText != "" {
+				msg := tc.errText
+				sv.koErr = func(locales.Messages) string { return msg }
+			}
+			a := &app{syncView: sv}
 			tt := ui.NewTester(pilotPage(func() {
-				settingsSection("Sync", "", func() {
-					settingsTile().Style(style.Gap(8)).Children(func() {
-						kitFormField(tc.addrLabel, &addr, kitFieldOpts{
-							Input: kitInputOpts{Size: sizeSM, Placeholder: "https://sync.example.invalid"},
-						})
-						ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.End)).Children(func() {
-							ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
-								kitFormField(tc.userLabel, &user, kitFieldOpts{
-									Input: kitInputOpts{Size: sizeSM, Autofill: ui.AutofillUsername},
-								})
-							})
-							ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
-								kitFormField(tc.passLabel, &pass, kitFieldOpts{
-									Input: kitInputOpts{Size: sizeSM, Password: true, Autofill: ui.AutofillPassword},
-								})
-							})
-							settingsSolidButton("connect", tc.btnLabel, false, func() {})
-						})
-					})
-					if errMsg != "" {
-						settingsProblem(errMsg, nil)
-					}
-				})
+				a.koSyncSettings(sv, func(g settingsGroup, note string, body func()) {
+					settingsSection(string(g), note, body)
+				}, false)
 			}), tc.width, 720)
 			defer tt.Close()
 			tt.SetLocale(tc.locale)
 			tt.Frame()
 
-			for _, lbl := range []string{tc.addrLabel, tc.userLabel, tc.passLabel} {
+			m := locales.In(tc.locale)
+			addrLabel := m.SettingsKOAddress()
+			userLabel := m.SettingsKOUsername()
+			passLabel := m.SettingsKOPassword()
+			btnLabel := m.SettingsConnect()
+
+			for _, lbl := range []string{addrLabel, userLabel, passLabel} {
 				lblRect, ok := tt.Find(lbl)
 				if !ok || lblRect.W <= 0 || lblRect.H <= 0 {
 					t.Fatalf("%s: label %q has invalid bounds %+v", tc.name, lbl, lblRect)
@@ -558,12 +611,11 @@ func TestFormFieldsLayoutNarrowStandardLongText(t *testing.T) {
 			}
 
 			// Verify bottom alignment of adjacent Connect button with the password input on the same row.
-			passInfo, _ := tt.AccessByRole(ui.RoleTextField, tc.passLabel)
-			btnInfo, ok := tt.AccessByRole(ui.RoleButton, tc.btnLabel)
+			passInfo, _ := tt.AccessByRole(ui.RoleTextField, passLabel)
+			btnInfo, ok := tt.AccessByRole(ui.RoleButton, btnLabel)
 			if !ok || btnInfo.Bounds.W <= 0 || btnInfo.Bounds.H <= 0 {
-				t.Fatalf("%s: button %q invalid bounds %+v", tc.name, tc.btnLabel, btnInfo.Bounds)
+				t.Fatalf("%s: button %q invalid bounds %+v", tc.name, btnLabel, btnInfo.Bounds)
 			}
-			// If button did not wrap to a new line, its bottom should align with the password input's bottom.
 			if math.Abs(float64(btnInfo.Bounds.Y-passInfo.Bounds.Y)) < 20 {
 				passBottom := passInfo.Bounds.Y + passInfo.Bounds.H
 				btnBottom := btnInfo.Bounds.Y + btnInfo.Bounds.H

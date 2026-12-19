@@ -326,23 +326,23 @@ func (a *app) suwayomiImportSettings(s *backupView) {
 	off := live(func() bool { return s.busy() || f.carrying })
 	settingsBusySection(m.SettingsSuwayomiImport(), m.SettingsSuwayomiImportIntro(), live(func() bool { return s.fetching || f.carrying }), func() {
 		settingsTile().Style(style.Gap(8)).Children(func() {
-			field := func(key, label, ph string, v *string, password bool, autofill ui.AutofillKind) {
+			field := func(key, label, ph string, v *string, password bool) {
 				fld, in := kitFormField(label, v, kitFieldOpts{
 					Input: kitInputOpts{
-						Size: sizeSM, Placeholder: ph, Password: password, Autofill: autofill,
+						Size: sizeSM, Placeholder: ph, Password: password,
 						DisabledFn: off,
 					},
 				})
 				fld.Key(key)
 				in.OnSubmit(act(a.restoreFromSuwayomi))
 			}
-			field("suwayomi-addr", m.SettingsSuwayomiImportAddress(), m.SettingsSuwayomiImportAddressPlaceholder(), &f.addr, false, ui.AutofillNone)
+			field("suwayomi-addr", m.SettingsSuwayomiImportAddress(), m.SettingsSuwayomiImportAddressPlaceholder(), &f.addr, false)
 			ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.End)).Children(func() {
 				ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
-					field("suwayomi-user", m.AuthUsername(), m.SettingsSuwayomiImportUserPlaceholder(), &f.user, false, ui.AutofillUsername)
+					field("suwayomi-user", m.AuthUsername(), m.SettingsSuwayomiImportUserPlaceholder(), &f.user, false)
 				})
 				ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
-					field("suwayomi-pass", m.AuthPassword(), m.SettingsSuwayomiImportPassPlaceholder(), &f.pass, true, ui.AutofillPassword)
+					field("suwayomi-pass", m.AuthPassword(), m.SettingsSuwayomiImportPassPlaceholder(), &f.pass, true)
 				})
 				settingsSolidButtonLive("settings-suwayomi-import", live(func() string {
 					if s.fetching {

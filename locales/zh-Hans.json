@@ -3169,6 +3169,7 @@
   "settingsMenuBarIcon": "在菜单栏显示图标",
   "settingsMenuBarIconHint": "按住 Command 键把图标拖出菜单栏也会关闭此项",
   "settingsStartRestore": "开始恢复",
+  "settingsSyncAPIKey": "API 密钥",
   "settingsSyncAPIKeyHint": "留空则保持不变",
   "settingsSyncAutoInterval": "自动同步间隔",
   "settingsSyncAutoIntervalHint": "0 表示仅手动同步",

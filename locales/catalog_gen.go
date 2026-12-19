@@ -24827,6 +24827,18 @@ func (msgs Messages) SettingsStartRestore() string {
 	return Catalog.Format(msgs.locale, "settingsStartRestore", nil)
 }
 
+// SettingsSyncAPIKey says "API 密钥"
+// in the language the app shows.
+func SettingsSyncAPIKey() string {
+	return Catalog.Say("settingsSyncAPIKey", nil)
+}
+
+// SettingsSyncAPIKey says "API 密钥"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncAPIKey() string {
+	return Catalog.Format(msgs.locale, "settingsSyncAPIKey", nil)
+}
+
 // SettingsSyncAPIKeyHint says "留空则保持不变"
 // in the language the app shows.
 func SettingsSyncAPIKeyHint() string {

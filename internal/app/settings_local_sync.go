@@ -264,18 +264,18 @@ func (a *app) localSyncForm(s *localSyncView, phase localSyncPhase) {
 	settingsTile().Style(style.Gap(8)).Children(func() {
 		save := func() { a.storeLocalSync(s, false) }
 		urlOpts := kitInputOpts{Size: sizeSM, Placeholder: "https://"}
-		if phase == syncInvalid || phase == syncSaveFailed {
+		if phase == syncInvalid {
 			urlOpts.Invalid = true
 			urlOpts.ErrorEl = errEl
 		}
 		f, _ := kitFormField(m.SettingsSyncServerAddress(), &s.connection.URL, kitFieldOpts{Input: urlOpts})
 		f.Key("local-sync-url")
 		tokenOpts := kitInputOpts{Size: sizeSM, Password: true}
-		if phase == syncNoKey || phase == syncSaveFailed {
+		if phase == syncNoKey {
 			tokenOpts.Invalid = true
 			tokenOpts.ErrorEl = errEl
 		}
-		f, in := kitFormField("API Key", &s.connection.Token, kitFieldOpts{Input: tokenOpts})
+		f, in := kitFormField(m.SettingsSyncAPIKey(), &s.connection.Token, kitFieldOpts{Input: tokenOpts})
 		f.Key("local-sync-token")
 		in.OnSubmit(act(save))
 		ui.Row().Style(style.Justify(style.End)).Children(func() {

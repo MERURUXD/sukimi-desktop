@@ -19,13 +19,14 @@ const trackerLoginWait = 10 * time.Minute
 // trackerLogin holds one sign-in attempt. It offers pasted-token sign-in and listens locally when callbacks are possible.
 // Clear the token on submission or dismissal. Send the callback URL (which contains a code) in the background.
 type trackerLogin struct {
-	tracker   int
-	name      string
-	listening bool // Waiting for the tracker to redirect the browser to this device.
-	noApp     bool // The server has no app registered with this tracker; use a pasted token.
-	token     string
-	busy      bool
-	problem   catalogError
+	tracker      int
+	name         string
+	listening    bool // Waiting for the tracker to redirect the browser to this device.
+	noApp        bool // The server has no app registered with this tracker; use a pasted token.
+	token        string
+	busy         bool
+	problem      catalogError
+	tokenProblem bool
 	// ctx covers this attempt's callback wait and sign-in requests and is canceled on dismissal.
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -80,7 +81,7 @@ func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
 				}
 				l.listening = false
 				if err != nil {
-					a.trackerLoginDone(l, err, trackerLoginFailure(err))
+					a.trackerLoginDone(l, err, trackerLoginFailure(err), false)
 					return
 				}
 				a.exchangeTrackerLogin(l, cb, "")
@@ -120,7 +121,8 @@ func (a *app) exchangeTrackerLogin(l *trackerLogin, callbackURL, token string) {
 	if !ok || l.busy {
 		return
 	}
-	l.busy, l.problem = true, nil
+	l.busy, l.problem, l.tokenProblem = true, nil, false
+	fromToken := token != ""
 	ctx := l.ctx
 	a.later(func() func() {
 		err := logins.LoginTracker(ctx, l.tracker, callbackURL, token)
@@ -129,7 +131,7 @@ func (a *app) exchangeTrackerLogin(l *trackerLogin, callbackURL, token string) {
 		return func() {
 			l.busy = false
 			if a.trackerLogin == l {
-				a.trackerLoginDone(l, err, failed)
+				a.trackerLoginDone(l, err, failed, fromToken)
 			} else {
 				a.abandonedLogin(err)
 			}
@@ -167,7 +169,7 @@ func (a *app) abandonedLogin(err error) {
 	}
 }
 
-func (a *app) trackerLoginDone(l *trackerLogin, err error, failed catalogError) {
+func (a *app) trackerLoginDone(l *trackerLogin, err error, failed catalogError, fromToken bool) {
 	switch {
 	case err == nil:
 		a.closeTrackerLogin()
@@ -175,11 +177,11 @@ func (a *app) trackerLoginDone(l *trackerLogin, err error, failed catalogError) 
 		a.say(a.messages().TrackingLoginDone(l.name))
 	case errors.Is(err, context.Canceled):
 	case errors.Is(err, context.DeadlineExceeded):
-		l.problem = locales.Messages.TrackingLoginTimedOut
+		l.problem, l.tokenProblem = locales.Messages.TrackingLoginTimedOut, false
 	case errors.Is(err, oauthcb.ErrDenied):
-		l.problem = locales.Messages.TrackingLoginDenied
+		l.problem, l.tokenProblem = locales.Messages.TrackingLoginDenied, false
 	default:
-		l.problem = failed
+		l.problem, l.tokenProblem = failed, fromToken
 	}
 }
 
@@ -246,12 +248,13 @@ func (a *app) trackerLoginPanel(l *trackerLogin) {
 				Input: kitInputOpts{
 					Size: sizeSM, Placeholder: m.TrackingLoginTokenPlaceholder(), Password: true,
 					DisabledFn: live(func() bool { return l.busy }),
-					InvalidFn:  live(func() bool { return l.problem != nil }),
+					InvalidFn:  live(func() bool { return l.problem != nil && l.tokenProblem }),
 					ErrorEl:    errEl,
 				},
 			})
 			field.Style(s.Grow(1))
 			in = input
+			in.OnChange(act(func() { l.tokenProblem = false }))
 			in.OnSubmit(act(a.submitTrackerToken)).OnShortcut(0, ui.KeyEscape, act(a.closeTrackerLogin))
 			softButton(m.CommonCancel()).OnClick(act(a.closeTrackerLogin))
 			settingsSolidButtonLive("tracker-login-submit", func() string { return m.TrackingLoginSubmit() },

@@ -564,7 +564,8 @@ func kitFormField(label string, value *string, opts kitFieldOpts) (*ui.FieldElem
 	if opts.ErrorFn != nil {
 		f.Error(opts.ErrorFn)
 	}
-	f.Style(s.FontSize(fontSmall), s.Gap(4), s.MinWidth(0))
+	tk := kitTokens()
+	f.Style(s.FontSize(fontSmall), s.TextColor(tk.Ink), s.Gap(space1), s.MinWidth(0))
 	return f, input
 }
 

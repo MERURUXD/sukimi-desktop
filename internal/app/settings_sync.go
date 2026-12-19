@@ -29,9 +29,10 @@ type syncView struct {
 	prev     time.Time // Start time observed before Sync. A matching response still describes the old run, not the new one.
 
 	// Keep the password only in memory until connected successfully, then clear it. Never persist or log it.
-	koAddr, koUser, koPass string
-	connecting             bool
-	koErr                  catalogError
+	koAddr, koUser, koPass          string
+	koBadAddr, koBadUser, koBadPass bool
+	connecting                      bool
+	koErr                           catalogError
 }
 
 func (a *app) openSyncView() *syncView {
@@ -162,9 +163,13 @@ func (a *app) connectKoSync() {
 	cred := backend.KoSyncCredentials{ServerAddress: strings.TrimSpace(s.koAddr), Username: strings.TrimSpace(s.koUser), Password: s.koPass}
 	if cred.ServerAddress == "" || cred.Username == "" || cred.Password == "" {
 		s.koErr = locales.Messages.SettingsKOFieldsRequired
+		s.koBadAddr = cred.ServerAddress == ""
+		s.koBadUser = cred.Username == ""
+		s.koBadPass = cred.Password == ""
 		return
 	}
 	s.connecting, s.koErr = true, nil
+	s.koBadAddr, s.koBadUser, s.koBadPass = false, false, false
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
 	a.later(func() func() {
 		r, err := ctrl.ConnectKoSync(ctx, access, cred)
@@ -429,26 +434,27 @@ func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, fu
 				softButton(m.SettingsDisconnect()).Disabled(connFn).OnClick(act(a.disconnectKoSync))
 			})
 		} else {
-			errInvalid := live(func() bool { return s.koErr != nil })
 			settingsTile().Style(style.Gap(8)).Children(func() {
-				field := func(key, label, ph string, v *string, password bool, autofill ui.AutofillKind) {
+				field := func(key, label, ph string, v *string, password bool, bad *bool) {
 					f, in := kitFormField(label, v, kitFieldOpts{
 						Input: kitInputOpts{
-							Size: sizeSM, Placeholder: ph, Password: password, Autofill: autofill,
-							DisabledFn: connFn, InvalidFn: errInvalid,
+							Size: sizeSM, Placeholder: ph, Password: password,
+							DisabledFn: connFn,
+							InvalidFn:  live(func() bool { return s.koErr != nil && *bad }),
 						},
 					})
 					f.Key(key)
+					in.OnChange(act(func() { *bad = false }))
 					in.OnSubmit(act(a.connectKoSync))
 					ins = append(ins, in)
 				}
-				field("ko-addr", m.SettingsKOAddress(), m.SettingsKOAddressPlaceholder(), &s.koAddr, false, ui.AutofillNone)
+				field("ko-addr", m.SettingsKOAddress(), m.SettingsKOAddressPlaceholder(), &s.koAddr, false, &s.koBadAddr)
 				ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.End)).Children(func() {
 					ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
-						field("ko-user", m.SettingsKOUsername(), m.SettingsKOUsernamePlaceholder(), &s.koUser, false, ui.AutofillUsername)
+						field("ko-user", m.SettingsKOUsername(), m.SettingsKOUsernamePlaceholder(), &s.koUser, false, &s.koBadUser)
 					})
 					ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
-						field("ko-pass", m.SettingsKOPassword(), m.SettingsKOPasswordPlaceholder(), &s.koPass, true, ui.AutofillPassword)
+						field("ko-pass", m.SettingsKOPassword(), m.SettingsKOPasswordPlaceholder(), &s.koPass, true, &s.koBadPass)
 					})
 					settingsSolidButtonLive("settings-ko-connect", live(func() string {
 						if s.connecting {
