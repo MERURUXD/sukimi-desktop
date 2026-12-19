@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/readerprefs"
 )
 
@@ -160,5 +161,86 @@ func TestReturnToAgreedValueDuringWrite(t *testing.T) {
 	h.until("writes done", func() bool { return !h.a.metaWrites.busy() })
 	if got := h.fake.MangaMeta(2)["sukimi.reader.fit"]; got != "width" {
 		t.Errorf("The server kept the in-flight value instead of the newest one: %q", got)
+	}
+}
+
+// In global scope the controls show and edit the global value, even where this work overrides it.
+func TestGlobalScopeEditsGlobalValue(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setDouble(true) })()
+	h.click(zh.ReaderSettings())
+	h.until("panel", func() bool { return h.tt.HasText(zh.ReaderDoublePage()) })
+	h.click(zh.ReaderScopeGlobal())
+	h.tt.Frame()
+	if h.a.pc().ReaderDouble {
+		t.Fatal("Global scope should show the global value, not this work's override")
+	}
+	panelClick(h, zh.ReaderDoublePage())
+	h.until("global default turned on", func() bool { return savedConfig(h).ReaderDouble })
+	if !h.a.reader.twoUp || h.a.readerOverrides()["double"] != prefOn {
+		t.Error("The work's own setting should stay as it was")
+	}
+}
+
+// A restore whose write failed is written again on the next open.
+func TestFailedRestoreRetriedOnReopen(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setDouble(true) })()
+	h.until("override written", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.mode"] == "double" && !h.a.metaWrites.busy() })
+	h.fake.SetFailWrites(true)
+	act(func() { h.a.restorePrefs("double") })()
+	h.until("failed write settled", func() bool { return !h.a.metaWrites.busy() })
+	h.fake.SetFailWrites(false)
+	h.reopen("虚构作品 3", row3)
+	h.reopen("虚构作品 2", row2)
+	h.until("restore written again", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.mode"] == "single" })
+	if h.a.reader.twoUp {
+		t.Error("The work should follow the global single page")
+	}
+}
+
+// When the open source turns out to belong to a work with its own settings, the reader applies them.
+func TestLearnedWorkAppliesItsSettings(t *testing.T) {
+	h := readerHarness(t, "rtl", 3, row3)
+	act(func() {
+		h.a.prefAccount(true).Record(readerprefs.WorkKey(9), true).Put("double", prefOn)
+		d := h.a.reader.home
+		if d == nil {
+			d = h.a.reader.d
+		}
+		prev := d.work
+		d.work = &workDetail{work: backend.Work{ID: 9, MangaIDs: []int{2, 3}}}
+		h.a.learnWork(d)
+		d.work = prev
+	})()
+	if !h.a.reader.twoUp {
+		t.Error("The work's two-page setting should apply once its membership is known")
+	}
+}
+
+// A shared value picked again while a bulk clear runs is written after the clear, not dropped.
+func TestEditDuringClearMatchingOldValue(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", row2)
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	act(func() { h.a.setFit("width") })()
+	h.until("agreed", func() bool { return !h.a.metaWrites.busy() && h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" })
+	g.arm("ClearReaderMeta")
+	act(h.a.clearLayouts)()
+	g.wait(t, "ClearReaderMeta")
+	act(func() { h.a.setFit("width") })()
+	g.release("ClearReaderMeta")
+	h.until("clear and write done", func() bool { return h.fake.MetaClears() == 1 && !h.a.metaWrites.busy() })
+	if got := h.fake.MangaMeta(2)["sukimi.reader.fit"]; got != "width" {
+		t.Fatalf("The value picked during the clear was not written: %q", got)
+	}
+	h.reopen("虚构作品 3", row3)
+	h.reopen("虚构作品 2", row2)
+	if h.a.reader.fit != "width" {
+		t.Errorf("The next open dropped the override: %q", h.a.reader.fit)
 	}
 }

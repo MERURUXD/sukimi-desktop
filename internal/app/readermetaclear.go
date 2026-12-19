@@ -54,6 +54,8 @@ func (a *app) clearLayouts() {
 			if err == nil {
 				// Invalidate old cached metadata, but preserve new edits queued during the clear so they can be written next.
 				w.clears, w.clearedAt = w.clears+1, start
+				a.prefAccount(false).ServerCleared()
+				a.savePrefs()
 				ds := []*detail{a.detail}
 				if r := a.reader; r != nil {
 					ds = append(ds, r.d)

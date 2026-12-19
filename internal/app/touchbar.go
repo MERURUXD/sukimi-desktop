@@ -259,10 +259,10 @@ var touchBarSetters = map[touchbar.Setting]func(a *app, in touchbar.Intent){
 		a.touchBarFilters(in, a.rc().bright(), min(60, max(0, in.Value)))
 	},
 	touchbar.SetGray: func(a *app, in touchbar.Intent) {
-		a.setFilters(a.rc().bright(), a.rc().ReaderWarm, in.On, a.rc().ReaderInvert)
+		a.setFilters(a.pc().bright(), a.pc().ReaderWarm, in.On, a.pc().ReaderInvert)
 	},
 	touchbar.SetInvert: func(a *app, in touchbar.Intent) {
-		a.setFilters(a.rc().bright(), a.rc().ReaderWarm, a.rc().ReaderGray, in.On)
+		a.setFilters(a.pc().bright(), a.pc().ReaderWarm, a.pc().ReaderGray, in.On)
 	},
 	touchbar.SetEnhance:    func(a *app, in touchbar.Intent) { a.setEnhance(in.Text) },
 	touchbar.SetBackground: func(a *app, in touchbar.Intent) { a.setReaderBg(in.Text) },
@@ -326,7 +326,7 @@ func barScrubOverlay(show func() bool, label func() string) {
 
 func (a *app) touchBarFilters(in touchbar.Intent, bright, warm int) {
 	if in.Kind == touchbar.Set {
-		a.setFilters(bright, warm, a.rc().ReaderGray, a.rc().ReaderInvert)
+		a.setFilters(bright, warm, a.pc().ReaderGray, a.pc().ReaderInvert)
 		return
 	}
 	a.previewFilters(bright, warm)

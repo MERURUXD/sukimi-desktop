@@ -165,3 +165,26 @@ func TestClearAllKeepsSyncState(t *testing.T) {
 		t.Fatalf("after the clear lands nothing should be pending, got %v", got)
 	}
 }
+
+func TestDirtyAndServerCleared(t *testing.T) {
+	a := &Account{}
+	r := a.Record(WorkKey(1), true)
+	if !r.Touch("fit", "dir") || r.Touch("fit") {
+		t.Fatal("Touch should report only new fields")
+	}
+	if !r.Settle("fit") || !reflect.DeepEqual(r.Dirty, []string{"dir"}) {
+		t.Fatalf("Settle left %v", r.Dirty)
+	}
+	r.Remote(4, map[string]string{"fit": "width"}, shared, false)
+	a.ClearAll()
+	if r.Dirty != nil || !r.Clear {
+		t.Fatalf("ClearAll should drop dirty fields and ask for a server clear: %+v", r)
+	}
+	a.ServerCleared()
+	if r.Clear || len(r.Synced[4]) != 0 {
+		t.Fatalf("after the server clear the baseline should be empty: %+v", r)
+	}
+	if push := r.Pending(4, map[string]string{"fit": "width"}, shared); push["fit"] != "width" {
+		t.Fatalf("a value picked again after the clear should be written: %v", push)
+	}
+}

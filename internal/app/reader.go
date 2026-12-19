@@ -1112,8 +1112,7 @@ func (a *app) goChapter(s step) {
 }
 
 func (a *app) setMode(mode string) {
-	r := a.reader
-	if mode == r.mode {
+	if mode == a.pc().layout().mode {
 		return
 	}
 	a.editPrefs(func(c *config) { c.setReading(mode) }, "dir", "strip")

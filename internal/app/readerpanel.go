@@ -87,11 +87,13 @@ func (a *app) readerPanelHead() {
 func (a *app) readerReadingTab() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
+	// Values and the controls they reveal follow the scope being edited.
+	shown := func() layout { return a.pc().layout() }
 	ui.Show(live(func() bool { return r.topNarrow }), func() {
 		// Put the hidden top-bar toggles here when the top bar is collapsed.
 		modes := []option{{"paged", m.ReaderPaged()}, {"strip", m.ReaderStrip()}}
 		a.prefPick([]string{"strip"}, "reader-mode", m.SettingsReadingMode(), func() []option { return modes }, live(func() string {
-			if r.mode == "strip" {
+			if shown().mode == "strip" {
 				return "strip"
 			}
 			return "paged"
@@ -99,15 +101,15 @@ func (a *app) readerReadingTab() {
 			if v == "strip" {
 				a.setMode("strip")
 			} else {
-				a.setMode(r.dir)
+				a.setMode(shown().dir)
 			}
 		})
-		ui.Show(live(func() bool { return r.mode != "strip" }), func() {
+		ui.Show(live(func() bool { return shown().mode != "strip" }), func() {
 			dirs := readerDirectionOptions(m)
-			a.prefPick([]string{"dir"}, "reader-direction", m.ReaderPageDirection(), func() []option { return dirs }, live(func() string { return r.dir }), a.setMode)
+			a.prefPick([]string{"dir"}, "reader-direction", m.ReaderPageDirection(), func() []option { return dirs }, live(func() string { return shown().dir }), a.setMode)
 		})
 	})
-	ui.Show(live(func() bool { return r.mode == "strip" }), func() {
+	ui.Show(live(func() bool { return shown().mode == "strip" }), func() {
 		label := m.ReaderStripWidth()
 		panelLine(label, func() {
 			ui.Row().Style(style.Gap(12), style.Align(style.Center), style.NoShrink(true)).Children(func() {
@@ -117,14 +119,14 @@ func (a *app) readerReadingTab() {
 						style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.FontFeatures("tnum"))
 			})
 		})
-		a.prefSwitch("gap", m.ReaderGap(), live(func() bool { return r.gap }), a.setGap)
+		a.prefSwitch("gap", m.ReaderGap(), live(func() bool { return shown().gap }), a.setGap)
 	}, func() {
-		a.prefSwitch("double", m.ReaderDoublePage(), live(func() bool { return r.twoUp }), a.setDouble)
-		ui.Show(live(func() bool { return r.twoUp }), func() {
-			a.prefSwitch("offset", m.ReaderOffsetFirst(), live(func() bool { return a.rc().offsetFirst() }), a.setOffsetFirst)
+		a.prefSwitch("double", m.ReaderDoublePage(), live(func() bool { return shown().twoUp }), a.setDouble)
+		ui.Show(live(func() bool { return shown().twoUp }), func() {
+			a.prefSwitch("offset", m.ReaderOffsetFirst(), live(func() bool { return a.pc().offsetFirst() }), a.setOffsetFirst)
 		})
 		fits := readerFitOptions(m)
-		a.prefPick([]string{"fit"}, "reader-fit", m.ReaderFitGroup(), func() []option { return fits }, live(func() string { return r.fit }), a.setFit)
+		a.prefPick([]string{"fit"}, "reader-fit", m.ReaderFitGroup(), func() []option { return fits }, live(func() string { return shown().fit }), a.setFit)
 		panelHint(m.ReaderFitHint(zoomKeyName()))
 	})
 	a.bookmarkChips()
@@ -133,14 +135,14 @@ func (a *app) readerReadingTab() {
 // Image adjusts rendering only: enhancement, crop and split, filters, and background.
 func (a *app) readerPictureTab() {
 	c := ui.Current()
-	r, m := a.reader, locales.In(c.Locale())
+	m := locales.In(c.Locale())
 	a.prefPick([]string{"enhance"}, "reader-enhance", m.ReaderEnhance(), func() []option {
-		return readerEnhanceOptionsFor(m, a.upscaleInstalled(), a.rc().readerEnhance())
-	}, live(func() string { return a.rc().readerEnhance() }), a.setEnhance)
-	ui.Show(live(func() bool { return a.rc().readerEnhance() != enhanceOff }), func() {
-		a.prefSwitch("sharpen", m.ReaderEnhanceSharpen(), live(func() bool { return a.rc().readerSharpen() }), a.setSharpen)
+		return readerEnhanceOptionsFor(m, a.upscaleInstalled(), a.pc().readerEnhance())
+	}, live(func() string { return a.pc().readerEnhance() }), a.setEnhance)
+	ui.Show(live(func() bool { return a.pc().readerEnhance() != enhanceOff }), func() {
+		a.prefSwitch("sharpen", m.ReaderEnhanceSharpen(), live(func() bool { return a.pc().readerSharpen() }), a.setSharpen)
 		ui.DynamicOn(live(func() string {
-			if !isAIEnhance(a.rc().readerEnhance()) {
+			if !isAIEnhance(a.pc().readerEnhance()) {
 				return ""
 			}
 			return a.readerUpscaleStatus(m)
@@ -151,13 +153,13 @@ func (a *app) readerPictureTab() {
 		})
 		panelHint(m.ReaderEnhanceHint())
 	})
-	a.prefSwitch("crop", m.ReaderAutoCrop(), live(func() bool { return a.rc().ReaderCrop }), a.setCrop)
-	a.prefSwitch("split", m.ReaderSplitWidePages(), live(func() bool { return a.rc().ReaderSplit }), a.setSplit)
+	a.prefSwitch("crop", m.ReaderAutoCrop(), live(func() bool { return a.pc().ReaderCrop }), a.setCrop)
+	a.prefSwitch("split", m.ReaderSplitWidePages(), live(func() bool { return a.pc().ReaderSplit }), a.setSplit)
 	ui.DynamicOn(live(func() int {
 		switch {
-		case r.mode == "strip" && !r.gap && (a.rc().ReaderCrop || a.rc().ReaderSplit):
+		case a.pc().layout().mode == "strip" && !a.pc().layout().gap && (a.pc().ReaderCrop || a.pc().ReaderSplit):
 			return 1
-		case r.mode != "strip" && r.twoUp && a.rc().ReaderSplit:
+		case a.pc().layout().mode != "strip" && a.pc().layout().twoUp && a.pc().ReaderSplit:
 			return 2
 		}
 		return 0
@@ -252,7 +254,7 @@ func (a *app) bgSwatches() {
 	ui.Row().Style(style.Gap(10)).Children(func() {
 		for _, o := range readerBgOptions(m) {
 			o := o
-			on := live(func() bool { return a.rc().readerBg() == o.value })
+			on := live(func() bool { return a.pc().readerBg() == o.value })
 			ui.ButtonBase().Key("背景-"+o.value).Label(m.ReaderBackgroundSwatch(o.label)).Tooltip(o.label).Checked(on).
 				Style(
 					style.Width(swatchD), style.Height(swatchD), style.Radius(swatchD/2),
@@ -406,7 +408,7 @@ func (a *app) filterControls() {
 	preview := func() { a.previewFilters(int(r.bright), int(r.warm)) }
 	set := func() {
 		if a.reader == r {
-			cf := a.rc()
+			cf := a.pc()
 			a.setFilters(int(r.bright), int(r.warm), cf.ReaderGray, cf.ReaderInvert)
 		}
 	}
@@ -415,15 +417,15 @@ func (a *app) filterControls() {
 	}
 	row("bright", m.ReaderBrightness(), &r.bright, 30, 100)
 	row("warm", m.ReaderWarmth(), &r.warm, 0, 60)
-	a.prefSwitch("gray", m.ReaderGrayscale(), live(func() bool { return a.rc().ReaderGray }), func(v bool) {
-		cf := a.rc()
+	a.prefSwitch("gray", m.ReaderGrayscale(), live(func() bool { return a.pc().ReaderGray }), func(v bool) {
+		cf := a.pc()
 		a.setFilters(cf.bright(), cf.ReaderWarm, v, cf.ReaderInvert)
 	})
-	a.prefSwitch("invert", m.ReaderInvert(), live(func() bool { return a.rc().ReaderInvert }), func(v bool) {
-		cf := a.rc()
+	a.prefSwitch("invert", m.ReaderInvert(), live(func() bool { return a.pc().ReaderInvert }), func(v bool) {
+		cf := a.pc()
 		a.setFilters(cf.bright(), cf.ReaderWarm, cf.ReaderGray, v)
 	})
-	ui.Show(live(func() bool { return a.rc().look(false).filtered() }), func() {
+	ui.Show(live(func() bool { return a.pc().look(false).filtered() }), func() {
 		softButton(m.ReaderResetFilters()).OnClick(act(func() {
 			r.bright, r.warm = 100, 0
 			a.setFilters(100, 0, false, false)

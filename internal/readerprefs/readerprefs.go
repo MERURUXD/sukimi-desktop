@@ -15,6 +15,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 
@@ -57,6 +58,32 @@ type Record struct {
 	// Clear asks the next push to delete shared values this record no longer
 	// sets, after the overrides were cleared while the server was unreachable.
 	Clear bool `json:"clear,omitempty"`
+	// Dirty lists fields changed here whose new value the server has not
+	// confirmed yet, so a failed write is retried even after the field went
+	// back to following the global default.
+	Dirty []string `json:"dirty,omitempty"`
+}
+
+// Touch marks fields as changed here and not yet confirmed by the server.
+func (r *Record) Touch(names ...string) bool {
+	changed := false
+	for _, n := range names {
+		if !slices.Contains(r.Dirty, n) {
+			r.Dirty = append(r.Dirty, n)
+			changed = true
+		}
+	}
+	return changed
+}
+
+// Settle drops fields from Dirty once the server holds their value.
+func (r *Record) Settle(names ...string) bool {
+	n := len(r.Dirty)
+	r.Dirty = slices.DeleteFunc(r.Dirty, func(f string) bool { return slices.Contains(names, f) })
+	if len(r.Dirty) == 0 {
+		r.Dirty = nil
+	}
+	return len(r.Dirty) != n
 }
 
 // Open loads the store at dir/FileName. An empty dir keeps everything in
@@ -224,7 +251,21 @@ func (a *Account) ClearAll() {
 		return
 	}
 	for _, r := range a.Works {
-		r.Set, r.Clear = nil, len(r.Synced) > 0
+		r.Set, r.Dirty, r.Clear = nil, nil, len(r.Synced) > 0
+	}
+}
+
+// ServerCleared records that every shared value of this account was deleted
+// on the server: each manga's baseline becomes empty.
+func (a *Account) ServerCleared() {
+	if a == nil {
+		return
+	}
+	for _, r := range a.Works {
+		for m := range r.Synced {
+			r.Synced[m] = map[string]string{}
+		}
+		r.Clear = false
 	}
 }
 

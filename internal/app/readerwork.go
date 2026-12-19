@@ -172,6 +172,28 @@ func webValues(eff *config, set map[string]string, touched []string) map[string]
 	return out
 }
 
+// webField names the shared server field a setting is written under, or "".
+func webField(name string) string {
+	switch name {
+	case "dir", "fit":
+		return name
+	case "strip", "double", "gap":
+		return "mode"
+	}
+	return ""
+}
+
+// webNames lists the settings stored under the given shared fields.
+func webNames(fields map[string]string) []string {
+	var out []string
+	for _, f := range prefFields {
+		if _, ok := fields[webField(f.name)]; ok {
+			out = append(out, f.name)
+		}
+	}
+	return out
+}
+
 // adoptWeb applies shared values changed elsewhere to a record. An empty
 // value means the other client cleared that field.
 func adoptWeb(rec *readerprefs.Record, changed map[string]string, global *config) {
@@ -267,6 +289,15 @@ func (a *app) recordFor(r *reader, create bool) *readerprefs.Record {
 		return nil
 	}
 	return acct.Record(a.prefKey(r), create)
+}
+
+// pc is the configuration the reader's controls show and edit: this work's
+// effective settings in this-work scope, else the global defaults.
+func (a *app) pc() *config {
+	if a.perWork() {
+		return a.rc()
+	}
+	return a.cfg
 }
 
 func (a *app) readerRecord(create bool) *readerprefs.Record { return a.recordFor(a.reader, create) }
@@ -446,7 +477,8 @@ const (
 // the last agreement are taken. Then local values the server lacks are written.
 func (a *app) mergeServerPrefs(r *reader, meta map[string]string) {
 	acct := a.prefAccount(true)
-	if acct == nil || a.conn == nil {
+	if acct == nil || a.conn == nil || a.metaWrites.clearing {
+		// During a bulk clear the fetched values are about to be deleted.
 		return
 	}
 	key := a.prefKey(r)
@@ -457,6 +489,7 @@ func (a *app) mergeServerPrefs(r *reader, meta map[string]string) {
 	}
 	changed := rec.Remote(r.d.m.id, serverWebValues(meta, a.cfg.ReaderPerDevice), webShared, fresh && a.cfg.rememberLayout())
 	adoptWeb(rec, changed, a.cfg)
+	rec.Settle(webNames(changed)...) // Taken over from elsewhere: nothing of ours to retry.
 	a.savePrefs()
 }
 
@@ -466,19 +499,37 @@ func (a *app) mergeServerPrefs(r *reader, meta map[string]string) {
 func (a *app) pushPrefs(touched ...string) {
 	r := a.reader
 	rec := a.readerRecord(false)
-	if r == nil || rec == nil || a.conn == nil {
+	if r == nil || rec == nil {
 		return
 	}
+	var web []string
+	for _, n := range touched {
+		if webField(n) != "" {
+			web = append(web, n)
+		}
+	}
+	if rec.Touch(web...) {
+		a.savePrefs()
+	}
+	if a.conn == nil {
+		return // Dirty fields are written on the next online open.
+	}
 	eff := withPrefs(a.cfg, rec.Set)
-	local := webValues(eff, rec.Set, touched)
+	local := webValues(eff, rec.Set, rec.Dirty)
 	push := rec.Pending(r.d.m.id, local, webShared)
+	if a.metaWrites.clearing {
+		// The baseline is about to be deleted on the server: write every value
+		// again after the clear rather than trusting it.
+		push = maps.Clone(local)
+	}
 	if push == nil {
 		return
 	}
 	// A value still being written counts as the server's: compare against it,
 	// so returning to the last agreed value while a write is in flight still
 	// writes it again.
-	for f, sent := range a.metaInTransit(r.d.m.id) {
+	transit := a.metaInTransit(r.d.m.id)
+	for f, sent := range transit {
 		if v, ok := local[f]; ok {
 			if v == sent {
 				delete(push, f)
@@ -486,6 +537,19 @@ func (a *app) pushPrefs(touched ...string) {
 				push[f] = v
 			}
 		}
+	}
+	// A dirty field the server already holds needs no write.
+	var settled []string
+	for _, n := range rec.Dirty {
+		f := webField(n)
+		if _, ok := push[f]; !ok {
+			if _, ok := transit[f]; !ok {
+				settled = append(settled, n)
+			}
+		}
+	}
+	if rec.Settle(settled...) {
+		a.savePrefs()
 	}
 	if len(push) == 0 {
 		return
@@ -531,6 +595,7 @@ func (a *app) prefsAgreed(manga int, sent map[string]string) {
 		}
 	}
 	rec.Agreed(manga, values)
+	rec.Settle(webNames(values)...)
 	a.savePrefs()
 }
 
@@ -541,10 +606,6 @@ func (a *app) learnWork(d *detail) {
 	acct := a.prefAccount(false)
 	if acct == nil || d.work == nil {
 		return
-	}
-	before := ""
-	if r := a.reader; r != nil {
-		before = a.prefKey(r)
 	}
 	changed := false
 	w := d.work.work
@@ -557,13 +618,24 @@ func (a *app) learnWork(d *detail) {
 	for _, id := range w.MangaIDs {
 		changed = acct.Link(id, w.ID) || changed
 	}
-	if !changed {
-		return
+	if changed {
+		a.savePrefs()
 	}
-	a.savePrefs()
-	if r := a.reader; r != nil && a.prefKey(r) != before {
+	// The work was just assigned to d, so the reader's key may have moved even
+	// without a new link; compare what the reader shows with what applies now.
+	if r := a.reader; r != nil && r.cfg != nil && !samePrefs(r.cfg, a.readerCfgFor(r)) {
 		a.syncReaderPrefs()
 	}
+}
+
+// samePrefs reports whether two configs agree on every per-work setting.
+func samePrefs(x, y *config) bool {
+	for _, f := range prefFields {
+		if f.get(x) != f.get(y) {
+			return false
+		}
+	}
+	return true
 }
 
 // prefsOverridden reports which of the named fields this work overrides.
