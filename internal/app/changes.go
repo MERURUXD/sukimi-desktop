@@ -152,4 +152,7 @@ func (a *app) applyChanges() {
 			a.loadExtensions()
 		}
 	}
+	if ch.Sources {
+		a.invalidateLocalRoots()
+	}
 }
