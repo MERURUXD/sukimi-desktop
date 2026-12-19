@@ -278,6 +278,9 @@ func (a *app) trackProgress(input bool) {
 		r.back = r.cur.d != nil && r.ahead(s, r.cur)
 		changed = r.cur.d != nil
 		r.cur, r.openedPage, r.turned = s, p.num, false
+		if changed {
+			r.landingOnly = false
+		}
 		r.tracked = spot{num: -1}
 	}
 	a.rewindMoved(input, changed)
@@ -292,11 +295,12 @@ func (a *app) trackProgress(input bool) {
 	r.curTotal = p.total
 	if p.num != r.openedPage {
 		r.turned = true
+		r.landingOnly = false
 	}
 	ch := r.cur.chapter()
 	sync := a.progress()
-	// A look-back leaves the followed place where it was.
-	if r.justLooking(ch) || r.duplicate(ch.id) || r.rewind != nil {
+	// A look-back or read-only timeline landing leaves the followed place where it was.
+	if r.justLooking(ch) || r.duplicate(ch.id) || r.rewind != nil || r.landingOnly {
 		sync.Clear(ch.id)
 		return
 	}
@@ -353,8 +357,8 @@ func (r *reader) atEnd() bool {
 // Leave already-read chapters and skipped duplicates alone. Report whether any new completion was recorded.
 func (a *app) stripEnds() bool {
 	r := a.reader
-	// A look-back marks nothing read.
-	if r.mode != "strip" || a.libraryWriting || r.end != nil || r.rewind != nil {
+	// A look-back or read-only landing marks nothing read.
+	if r.mode != "strip" || a.libraryWriting || r.end != nil || r.rewind != nil || r.landingOnly {
 		return false
 	}
 	top, added := r.pages[r.index].step, false
@@ -385,7 +389,7 @@ func (a *app) leaveChapter(from, to step) {
 	}
 	r, sync := a.reader, a.progress()
 	c := from.chapter()
-	if r.justLooking(c) || r.duplicate(from.id) || r.rewind != nil {
+	if r.justLooking(c) || r.duplicate(from.id) || r.rewind != nil || r.landingOnly {
 		sync.Flush()
 		return
 	}

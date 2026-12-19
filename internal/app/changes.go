@@ -78,6 +78,7 @@ func (a *app) applyChanges() {
 		a.loadLibraryMarks(false)
 	}
 	if manga || ch.Meta {
+		a.markTimelineStale()
 		// History visibility depends on chapter marks, and Updates shows chapter read state.
 		if h := a.history; h != nil {
 			h.stale = true
