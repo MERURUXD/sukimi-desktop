@@ -4431,5 +4431,88 @@
     }
   },
   "updateRolledBack": "{version} 未能正常启动，已恢复到之前的版本",
-  "settingsUpdateErrorUnpublished": "Dev 版暂无可用版本"
+  "settingsUpdateErrorUnpublished": "Dev 版暂无可用版本",
+  "@readerResumeAway": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      },
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "readerResumeAway": "上次读是 {ago} · 停在{chapter} 第 {page} 页",
+  "readerResumeLookBack": "回看前文",
+  "readerResumePrev": "上一话",
+  "readerResumePrev3": "前 3 话",
+  "readerResumePrev5": "前 5 话",
+  "@readerResumeFrom": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerResumeFrom": "从{chapter}",
+  "readerResumeStart": "从头读",
+  "readerResumePick": "选择章节…",
+  "readerResumeDismiss": "关闭提示",
+  "@readerRewinding": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "origin": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewinding": "正在回看 {chapter} · 原进度 {origin} 第 {page} 页",
+  "readerRewindContinue": "继续回看",
+  "readerRewindReturn": "回到原进度",
+  "@readerRewindStarted": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewindStarted": "回看 {chapter} · 原进度已记下",
+  "@readerRewindReturned": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewindReturned": "已回到原进度 {chapter} 第 {page} 页",
+  "@readerRewindBackTo": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewindBackTo": "回到{chapter}",
+  "@readerRewindBackToPage": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewindBackToPage": "回到{chapter} 第 {page} 页"
 }

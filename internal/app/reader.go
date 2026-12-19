@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -224,6 +225,12 @@ type reader struct {
 	// Update seek during reader shifts, not on every frame; a frame update could replace a drag value before OnChange sees it.
 	seek        float64
 	compareOrig bool // Hold O to show the original while image enhancement is enabled.
+	// A look-back at earlier chapters (readerrewind.go): the saved original place, a chapter pick that may start one, and the top-centre note.
+	rewind      *rewind.Entry
+	rewindPick  *rewind.Entry
+	returned    rewind.Spot
+	resume      resumeNote
+	resumeSeq   uint64
 	peek        bool // Held from the settings panel: fade the panel out to check the page underneath without closing it.
 	scrub       int  // One-based page under the finger on the Touch Bar scrubber, or zero when not scrubbing.
 	upscaleRev  uint64
@@ -482,6 +489,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				a.setHint(st.hint)
 			}
 			a.readerMoved()
+			a.offerResume()
 			if r.mode == "strip" {
 				r.list.ScrollTo(r.index, style.Start)
 			}
@@ -1590,6 +1598,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			}
 		})
 		a.crossCapsule(showBar)
+		a.resumeCapsule(showBar)
 		ui.DynamicOn(live(func() *readerEnd { return r.end }), func(e *readerEnd) {
 			if e != nil {
 				a.endKeys()
@@ -2305,6 +2314,7 @@ func (a *app) readerTopBar() (ui.Element, ui.Element) {
 				})).
 				OnClick(act(r.openChapterMenu))
 			ui.Show(live(func() bool { return r.rt != nil }), func() { a.routeButton(r) })
+			a.rewindButton(m)
 			noticeText := live(func() string {
 				if r.bookmarkError != "" {
 					return r.bookmarkError

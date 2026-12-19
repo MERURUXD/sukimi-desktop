@@ -12,6 +12,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
+	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
@@ -62,6 +63,7 @@ type app struct {
 	// gen advances on session reset, including sign-out. Background results
 	// apply only to the generation that launched them.
 	gen        int
+	rewinds    *rewind.Store // look-back places, opened on first use
 	sessionCtx context.Context
 	stop       context.CancelFunc
 

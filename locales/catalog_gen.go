@@ -36370,3 +36370,195 @@ func SettingsUpdateErrorUnpublished() string {
 func (msgs Messages) SettingsUpdateErrorUnpublished() string {
 	return Catalog.Format(msgs.locale, "settingsUpdateErrorUnpublished", nil)
 }
+
+// ReaderResumeAway says "上次读是 {ago} · 停在{chapter} 第 {page} 页"
+// in the language the app shows.
+func ReaderResumeAway(ago string, chapter string, page string) string {
+	return Catalog.Say("readerResumeAway", map[string]any{"ago": ago, "chapter": chapter, "page": page})
+}
+
+// ReaderResumeAway says "上次读是 {ago} · 停在{chapter} 第 {page} 页"
+// in the language of msgs.
+func (msgs Messages) ReaderResumeAway(ago string, chapter string, page string) string {
+	return Catalog.Format(msgs.locale, "readerResumeAway", map[string]any{"ago": ago, "chapter": chapter, "page": page})
+}
+
+// ReaderResumeLookBack says "回看前文"
+// in the language the app shows.
+func ReaderResumeLookBack() string {
+	return Catalog.Say("readerResumeLookBack", nil)
+}
+
+// ReaderResumeLookBack says "回看前文"
+// in the language of msgs.
+func (msgs Messages) ReaderResumeLookBack() string {
+	return Catalog.Format(msgs.locale, "readerResumeLookBack", nil)
+}
+
+// ReaderResumePrev says "上一话"
+// in the language the app shows.
+func ReaderResumePrev() string {
+	return Catalog.Say("readerResumePrev", nil)
+}
+
+// ReaderResumePrev says "上一话"
+// in the language of msgs.
+func (msgs Messages) ReaderResumePrev() string {
+	return Catalog.Format(msgs.locale, "readerResumePrev", nil)
+}
+
+// ReaderResumePrev3 says "前 3 话"
+// in the language the app shows.
+func ReaderResumePrev3() string {
+	return Catalog.Say("readerResumePrev3", nil)
+}
+
+// ReaderResumePrev3 says "前 3 话"
+// in the language of msgs.
+func (msgs Messages) ReaderResumePrev3() string {
+	return Catalog.Format(msgs.locale, "readerResumePrev3", nil)
+}
+
+// ReaderResumePrev5 says "前 5 话"
+// in the language the app shows.
+func ReaderResumePrev5() string {
+	return Catalog.Say("readerResumePrev5", nil)
+}
+
+// ReaderResumePrev5 says "前 5 话"
+// in the language of msgs.
+func (msgs Messages) ReaderResumePrev5() string {
+	return Catalog.Format(msgs.locale, "readerResumePrev5", nil)
+}
+
+// ReaderResumeFrom says "从{chapter}"
+// in the language the app shows.
+func ReaderResumeFrom(chapter string) string {
+	return Catalog.Say("readerResumeFrom", map[string]any{"chapter": chapter})
+}
+
+// ReaderResumeFrom says "从{chapter}"
+// in the language of msgs.
+func (msgs Messages) ReaderResumeFrom(chapter string) string {
+	return Catalog.Format(msgs.locale, "readerResumeFrom", map[string]any{"chapter": chapter})
+}
+
+// ReaderResumeStart says "从头读"
+// in the language the app shows.
+func ReaderResumeStart() string {
+	return Catalog.Say("readerResumeStart", nil)
+}
+
+// ReaderResumeStart says "从头读"
+// in the language of msgs.
+func (msgs Messages) ReaderResumeStart() string {
+	return Catalog.Format(msgs.locale, "readerResumeStart", nil)
+}
+
+// ReaderResumePick says "选择章节…"
+// in the language the app shows.
+func ReaderResumePick() string {
+	return Catalog.Say("readerResumePick", nil)
+}
+
+// ReaderResumePick says "选择章节…"
+// in the language of msgs.
+func (msgs Messages) ReaderResumePick() string {
+	return Catalog.Format(msgs.locale, "readerResumePick", nil)
+}
+
+// ReaderResumeDismiss says "关闭提示"
+// in the language the app shows.
+func ReaderResumeDismiss() string {
+	return Catalog.Say("readerResumeDismiss", nil)
+}
+
+// ReaderResumeDismiss says "关闭提示"
+// in the language of msgs.
+func (msgs Messages) ReaderResumeDismiss() string {
+	return Catalog.Format(msgs.locale, "readerResumeDismiss", nil)
+}
+
+// ReaderRewinding says "正在回看 {chapter} · 原进度 {origin} 第 {page} 页"
+// in the language the app shows.
+func ReaderRewinding(chapter string, origin string, page string) string {
+	return Catalog.Say("readerRewinding", map[string]any{"chapter": chapter, "origin": origin, "page": page})
+}
+
+// ReaderRewinding says "正在回看 {chapter} · 原进度 {origin} 第 {page} 页"
+// in the language of msgs.
+func (msgs Messages) ReaderRewinding(chapter string, origin string, page string) string {
+	return Catalog.Format(msgs.locale, "readerRewinding", map[string]any{"chapter": chapter, "origin": origin, "page": page})
+}
+
+// ReaderRewindContinue says "继续回看"
+// in the language the app shows.
+func ReaderRewindContinue() string {
+	return Catalog.Say("readerRewindContinue", nil)
+}
+
+// ReaderRewindContinue says "继续回看"
+// in the language of msgs.
+func (msgs Messages) ReaderRewindContinue() string {
+	return Catalog.Format(msgs.locale, "readerRewindContinue", nil)
+}
+
+// ReaderRewindReturn says "回到原进度"
+// in the language the app shows.
+func ReaderRewindReturn() string {
+	return Catalog.Say("readerRewindReturn", nil)
+}
+
+// ReaderRewindReturn says "回到原进度"
+// in the language of msgs.
+func (msgs Messages) ReaderRewindReturn() string {
+	return Catalog.Format(msgs.locale, "readerRewindReturn", nil)
+}
+
+// ReaderRewindStarted says "回看 {chapter} · 原进度已记下"
+// in the language the app shows.
+func ReaderRewindStarted(chapter string) string {
+	return Catalog.Say("readerRewindStarted", map[string]any{"chapter": chapter})
+}
+
+// ReaderRewindStarted says "回看 {chapter} · 原进度已记下"
+// in the language of msgs.
+func (msgs Messages) ReaderRewindStarted(chapter string) string {
+	return Catalog.Format(msgs.locale, "readerRewindStarted", map[string]any{"chapter": chapter})
+}
+
+// ReaderRewindReturned says "已回到原进度 {chapter} 第 {page} 页"
+// in the language the app shows.
+func ReaderRewindReturned(chapter string, page string) string {
+	return Catalog.Say("readerRewindReturned", map[string]any{"chapter": chapter, "page": page})
+}
+
+// ReaderRewindReturned says "已回到原进度 {chapter} 第 {page} 页"
+// in the language of msgs.
+func (msgs Messages) ReaderRewindReturned(chapter string, page string) string {
+	return Catalog.Format(msgs.locale, "readerRewindReturned", map[string]any{"chapter": chapter, "page": page})
+}
+
+// ReaderRewindBackTo says "回到{chapter}"
+// in the language the app shows.
+func ReaderRewindBackTo(chapter string) string {
+	return Catalog.Say("readerRewindBackTo", map[string]any{"chapter": chapter})
+}
+
+// ReaderRewindBackTo says "回到{chapter}"
+// in the language of msgs.
+func (msgs Messages) ReaderRewindBackTo(chapter string) string {
+	return Catalog.Format(msgs.locale, "readerRewindBackTo", map[string]any{"chapter": chapter})
+}
+
+// ReaderRewindBackToPage says "回到{chapter} 第 {page} 页"
+// in the language the app shows.
+func ReaderRewindBackToPage(chapter string, page string) string {
+	return Catalog.Say("readerRewindBackToPage", map[string]any{"chapter": chapter, "page": page})
+}
+
+// ReaderRewindBackToPage says "回到{chapter} 第 {page} 页"
+// in the language of msgs.
+func (msgs Messages) ReaderRewindBackToPage(chapter string, page string) string {
+	return Catalog.Format(msgs.locale, "readerRewindBackToPage", map[string]any{"chapter": chapter, "page": page})
+}
