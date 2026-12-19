@@ -1178,3 +1178,52 @@ func TestUpdateForecastInvalidationChecksLiveDetails(t *testing.T) {
 		t.Fatal("expected liveDetails() member match to invalidate work 42 forecast")
 	}
 }
+
+func TestUpdateForecastInitialWorkLoadChecksLiveDetails(t *testing.T) {
+	var calls atomic.Int32
+	firstEntered := make(chan struct{})
+	firstRelease := make(chan struct{})
+	conn := &stubForecastConn{
+		forecastsFn: func(context.Context, backend.UpdateForecastQuery) ([]backend.UpdateForecast, error) {
+			chapter := 2
+			if calls.Add(1) == 1 {
+				// Pre-change response, held until after the invalidation.
+				close(firstEntered)
+				<-firstRelease
+				chapter = 1
+			}
+			return []backend.UpdateForecast{{
+				WorkID:         42,
+				PrimaryMangaID: 420,
+				History:        []backend.ChapterRelease{{MangaID: 420, SourceID: "s1", ChapterID: chapter, At: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)}},
+			}}, nil
+		},
+	}
+	h := newForecastHarness(t, conn)
+	h.a.ensureUpdateForecasts().support = forecastSupportYes
+	key := forecasts.WorkKey{WorkID: 42}
+
+	// Work 42 is known only through a live detail, not the library projection.
+	h.a.detail = nil
+	h.a.resuming = &resume{
+		home: &detail{
+			m:    &manga{id: 420},
+			work: &workDetail{work: backend.Work{ID: 42, PrimaryMangaID: 420, MangaIDs: []int{420, 421}}},
+		},
+	}
+	h.a.loadWorkForecast(key)
+	<-firstEntered
+
+	h.a.changes.Change = backend.Change{Manga: []int{421}}
+	h.a.applyChanges()
+	close(firstRelease)
+	h.waitIdle("initial work load refetch")
+
+	if got := conn.forecastCalls.Load(); got != 2 {
+		t.Fatalf("UpdateForecasts calls = %d, want 2 (initial load refetched)", got)
+	}
+	d := h.a.workForecast(key)
+	if d.status != forecastsReady || d.stale || len(d.summary.History) != 1 || d.summary.History[0].ChapterID != 2 {
+		t.Fatalf("detail = status:%v stale:%v history:%+v, want refetched chapter 2", d.status, d.stale, d.summary.History)
+	}
+}

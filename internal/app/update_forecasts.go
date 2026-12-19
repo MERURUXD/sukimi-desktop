@@ -984,13 +984,19 @@ func (a *app) forecastDetailAffected(d *forecastDetailState, changedIDs []int) b
 		return true
 	}
 	live := a.liveDetails()
+	// A work-keyed request knows its work before any response arrives; a
+	// manga-keyed one only learns it from the returned summary.
+	workID := d.key.WorkID
+	if workID <= 0 {
+		workID = d.summary.WorkID
+	}
 	for _, id := range changedIDs {
 		if d.key.WorkID > 0 && a.forecastKeyForManga(id).WorkID == d.key.WorkID {
 			return true
 		}
-		if d.summary.WorkID > 0 {
+		if workID > 0 {
 			for _, ld := range live {
-				if ld.work != nil && ld.work.work.ID == d.summary.WorkID && slices.Contains(ld.work.work.MangaIDs, id) {
+				if ld.work != nil && ld.work.work.ID == workID && slices.Contains(ld.work.work.MangaIDs, id) {
 					return true
 				}
 			}
