@@ -513,7 +513,7 @@ func (a *app) openTimelineVisit(target timeline.Target, from string, done func()
 				if target.HasPage && target.Page >= 0 {
 					if slices.ContainsFunc(r.pages, func(p page) bool { return r.stepOf(p).id == to.id && p.num == target.Page }) {
 						r.landingOnly = true
-						r.openedPage = target.Page
+						r.openedPage, r.openedHalf = target.Page, 0
 						r.turned = false
 						r.tracked = spot{num: -1}
 						var none *rewind.Spot

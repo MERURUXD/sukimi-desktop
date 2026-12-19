@@ -171,10 +171,11 @@ type reader struct {
 	// endAsked records each list's generation when confirmEnd starts checking it. An unchanged list, pending check, or newer chapter cannot verify the end.
 	endAsked map[*detail]uint64
 
-	// cur is the chapter receiving progress; a nil detail means tracking has not started. readprogress uses openedPage, turned, and back to interpret navigation.
+	// cur is the chapter receiving progress; a nil detail means tracking has not started. readprogress uses openedPage, openedHalf, turned, and back to interpret navigation.
 	cur         step
 	curTotal    int
 	openedPage  int
+	openedHalf  int
 	turned      bool
 	back        bool
 	landingOnly bool // Read-only landing page (e.g. timeline jump); skip progress writes until the user turns a page or switches chapters.

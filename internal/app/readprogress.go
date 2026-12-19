@@ -277,7 +277,7 @@ func (a *app) trackProgress(input bool) {
 		r.unfinished = step{}
 		r.back = r.cur.d != nil && r.ahead(s, r.cur)
 		changed = r.cur.d != nil
-		r.cur, r.openedPage, r.turned = s, p.num, false
+		r.cur, r.openedPage, r.openedHalf, r.turned = s, p.num, r.half, false
 		if changed {
 			r.landingOnly = false
 			r.lookBackAt = nil
@@ -292,6 +292,13 @@ func (a *app) trackProgress(input bool) {
 		r.tracked = spot{num: -1}
 	}
 	a.rewindMoved(input, changed)
+	// Turning to the other half of a split page is a turn too: on a split last
+	// page it is what reaches the end.
+	if p.num != r.openedPage || r.halved() && r.half != r.openedHalf {
+		r.turned = true
+		r.landingOnly = false
+		r.lookBackAt = nil
+	}
 	// A chapter being appended can call this without changing the position.
 	// Do not enqueue it again against chapter state that an in-flight write
 	// has not updated yet.
@@ -301,11 +308,6 @@ func (a *app) trackProgress(input bool) {
 	}
 	r.tracked = at
 	r.curTotal = p.total
-	if p.num != r.openedPage {
-		r.turned = true
-		r.landingOnly = false
-		r.lookBackAt = nil
-	}
 	ch := r.cur.chapter()
 	sync := a.progress()
 	// A look-back or read-only timeline landing leaves the followed place where it was.

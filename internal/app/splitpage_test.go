@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/timeline"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -283,4 +284,29 @@ func TestReaderPanelScopeHintAndSplitCopy(t *testing.T) {
 	if !h.tt.HasText(zh.ReaderSeamlessHint()) {
 		t.Fatal("split pages should show a hint in seamless strip mode")
 	}
+}
+
+// A timeline jump landing read-only on a split last page keeps the chapter
+// unread on its first half; turning to the second half is reading on, so it
+// marks the chapter read.
+func TestSplitTimelineLandingReadOnSecondHalf(t *testing.T) {
+	h := progressHarness(t, 2)
+	wideAt(t, h, 2)
+	h.a.cfg.ReaderSplit = true
+	ch3 := apitest.ChapterID(2, 3)
+	done := false
+	act(func() {
+		h.a.openTimelineVisit(timeline.Target{MangaID: 2, SourceID: "1", ChapterID: ch3, Page: 2, HasPage: true}, "", func() { done = true })
+	})()
+	h.until("landed on the first half of the last page", func() bool {
+		_, ok := h.tt.Find(zh.ReaderPageFirstHalf(3))
+		return done && ok
+	})
+	h.settle()
+	if st := h.fake.ChapterState(ch3); st.Read || !h.a.reader.landingOnly {
+		t.Fatalf("the landing wrote progress: %+v, landingOnly=%v", st, h.a.reader.landingOnly)
+	}
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("second half of the last page", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(3)); return ok })
+	h.until("last page marked read on its second half", func() bool { return h.fake.ChapterState(ch3).Read })
 }
