@@ -1,9 +1,7 @@
 github.com/Khan/genqlient v0.8.1 h1:wtOCc8N9rNynRLXN3k3CnfzheCUNKBcvXmVv5zt6WCs=
 github.com/Khan/genqlient v0.8.1/go.mod h1:R2G6DzjBvCbhjsEajfRjbWdVglSH/73kSivC9TLWVjU=
-github.com/MERURUXD/shiki v0.0.0-20261218104418-92e07b02e1fb h1:f1EYHttOMZXqm8txkeBMqt5AW8gvW8qGDyEBj4wfnF8=
-github.com/MERURUXD/shiki v0.0.0-20261218104418-92e07b02e1fb/go.mod h1:bvOhaSZqybPrPXWuu3O74rIpX3Xiq5XD4Do8NVshZH8=
-github.com/MERURUXD/shiki v0.0.0-20261219065454-11954acd833d h1:CmgtDcAMaYC/Y2IvFpdFZVTIlfqe99QU7FnwqoBVVf8=
-github.com/MERURUXD/shiki v0.0.0-20261219065454-11954acd833d/go.mod h1:bvOhaSZqybPrPXWuu3O74rIpX3Xiq5XD4Do8NVshZH8=
+github.com/MERURUXD/shiki v0.0.0-20261219073159-d6fac76274bf h1:sa9ta0FY6qXUql5K7D9y/W0Tu3V1u99bjcYVLqj/kS4=
+github.com/MERURUXD/shiki v0.0.0-20261219073159-d6fac76274bf/go.mod h1:bvOhaSZqybPrPXWuu3O74rIpX3Xiq5XD4Do8NVshZH8=
 github.com/ProtonMail/go-crypto v1.4.1 h1:9RfcZHqEQUvP8RzecWEUafnZVtEvrBVL9BiF67IQOfM=
 github.com/ProtonMail/go-crypto v1.4.1/go.mod h1:e1OaTyu5SYVrO9gKOEhTc+5UcXtTUa+P3uLudwcgPqo=
 github.com/agnivade/levenshtein v1.1.1 h1:QY8M92nrzkmr798gCo3kmMyqXFzdQVpxLlGPRBij0P8=
