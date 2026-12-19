@@ -208,7 +208,7 @@ type reader struct {
 	lastVisible int
 
 	barSince time.Time
-	barHeld  bool // Hold the bars while hovered, seeking, or using a toolbar popover or non-page menu. Restart the idle timeout afterward.
+	barHeld  bool // Hold the bars while hovered, keyboard-focused, seeking, or using a toolbar popover or non-page menu. Restart the idle timeout afterward.
 	px, py   float32
 
 	pop       readerPop
@@ -1452,7 +1452,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 	})
 
-	// Opening or moving near either edge wakes the bars. Hover, seeking, and open non-page menus or popovers hold them until the idle timeout can restart.
+	// Opening, moving near either edge, or pressing Tab while hidden wakes the bars. Hover, keyboard focus, seeking, and open non-page menus or popovers hold them until the idle timeout can restart.
 	now := c.Now()
 	if r.barSince.IsZero() || a.motion.entering() {
 		r.barSince = now
@@ -1461,6 +1461,9 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 	topHover := ui.NewSignal(false)
 	bottomHover := ui.NewSignal(false)
 	capsHover := ui.NewSignal(false)
+	topFocus := ui.NewSignal(false)
+	bottomFocus := ui.NewSignal(false)
+	capsFocus := ui.NewSignal(false)
 	seeking := ui.NewSignal(false)
 
 	var cancelHide func()
@@ -1492,7 +1495,9 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 
 	barBusy := func() bool {
 		epoch.Get()
-		return topHover.Get() || bottomHover.Get() || capsHover.Get() || seeking.Get() || r.pop != popNone || a.anyMenuOpen() && !a.pageMenuOpen()
+		return topHover.Get() || bottomHover.Get() || capsHover.Get() ||
+			topFocus.Get() || bottomFocus.Get() || capsFocus.Get() ||
+			seeking.Get() || r.pop != popNone || a.anyMenuOpen() && !a.pageMenuOpen()
 	}
 	ui.Watch(barBusy, func(busy, wasBusy bool) {
 		r.barHeld = busy
@@ -1532,6 +1537,33 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 		return barWakeSig.Get() || barBusy()
 	}
+
+	type barFocusTarget uint8
+	const (
+		barFocusNone barFocusTarget = iota
+		barFocusStart
+		barFocusEnd
+	)
+	var pendingBarFocus barFocusTarget
+	// Only intercept Tab/Shift+Tab while the bars are hidden and no overlay, menu, dialog, or transition owns keyboard navigation.
+	canTabRevealBar := func() bool {
+		epoch.Get()
+		return !showBar() && a.readerTakesKeys(r) && !a.motion.entering() && a.closeAsk == nil
+	}
+	revealBarForKey := func(target barFocusTarget) {
+		if !canTabRevealBar() || c.FocusTakesText() || c.FocusInOverlay() {
+			return
+		}
+		pendingBarFocus = target
+		r.barSince = c.Now()
+		barWakeSig.Set(true)
+		scheduleHide(barIdle)
+		a.readingSeen(true)
+	}
+	ui.Show(canTabRevealBar, func() {
+		ui.Shortcut(0, ui.KeyTab, act(func() { revealBarForKey(barFocusStart) }))
+		ui.Shortcut(ui.Shift, ui.KeyTab, act(func() { revealBarForKey(barFocusEnd) }))
+	})
 
 	compareOrig := func() bool {
 		epoch.Get()
@@ -1593,19 +1625,46 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			})
 			a.dragStrip()
 			ui.Show(showBar, func() {
-				top := a.readerTop()
+				top, topFirst := a.readerTopBar()
+				top.KeepFocus()
 				top.OnHover(topHover.Set)
-				bottom := a.readerBottom(seeking)
+				ui.Watch(top.FocusWithin, func(in, _ bool) { topFocus.Set(in) })
+				bottom, bottomLast := a.readerBottomBar(seeking)
+				bottom.KeepFocus()
 				bottom.OnHover(bottomHover.Set)
+				ui.Watch(bottom.FocusWithin, func(in, _ bool) { bottomFocus.Set(in) })
+				switch pendingBarFocus {
+				case barFocusStart:
+					pendingBarFocus = barFocusNone
+					if topFirst.Valid() {
+						topFirst.AutoFocus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
+					}
+				case barFocusEnd:
+					pendingBarFocus = barFocusNone
+					if target := bottomLast(); target.Valid() {
+						target.AutoFocus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
+					} else if topFirst.Valid() {
+						topFirst.AutoFocus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
+					}
+				}
 				ui.OnCleanup(func() {
 					topHover.Set(false)
 					bottomHover.Set(false)
+					topFocus.Set(false)
+					bottomFocus.Set(false)
 					seeking.Set(false)
 				})
 			})
 			caps := a.windowButtons()
 			caps.OnHover(capsHover.Set)
-			ui.OnCleanup(func() { capsHover.Set(false) })
+			if caps.Valid() {
+				caps.KeepFocus()
+				ui.Watch(caps.FocusWithin, func(in, _ bool) { capsFocus.Set(in) })
+			}
+			ui.OnCleanup(func() {
+				capsHover.Set(false)
+				capsFocus.Set(false)
+			})
 		})
 		// Keep the chapter-choice panel independent of toolbar auto-hide.
 		a.routeSheet(r)
@@ -2202,9 +2261,14 @@ func barDivider() {
 }
 
 func (a *app) readerTop() ui.Element {
+	row, _ := a.readerTopBar()
+	return row
+}
+
+func (a *app) readerTopBar() (ui.Element, ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	var left, chapters, tools, settings ui.Element
+	var left, back, chapters, tools, settings ui.Element
 	const gap = 12
 	right := float32(14 + capsW + sideGap)
 	if macUI {
@@ -2216,7 +2280,7 @@ func (a *app) readerTop() ui.Element {
 		// Reduce the padding by one to account for the glass border.
 		left = ui.Row().Style(style.MaxWidth(readerLeftMaxW), style.MinWidth(0), style.Shrink(1), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
 		navGlass(left).Children(func() {
-			barIcon(m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(act(a.closeReader))
+			back = barIcon(m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(act(a.closeReader))
 			ui.Box().Style(style.Width(27), style.Height(36), style.NoShrink(true), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
 				ui.DynamicOn(live(func() *ui.Bitmap { return a.cover(r.d.m) }), func(img *ui.Bitmap) {
 					if img != nil {
@@ -2326,7 +2390,7 @@ func (a *app) readerTop() ui.Element {
 
 	a.chapterMenu(left, chapters)
 	a.readerSettings(tools, settings)
-	return row
+	return row, back
 }
 
 const readerLeftMaxW = 520
@@ -2584,6 +2648,11 @@ func segColor(s segState, t *ui.Theme, accent style.Color) style.Color {
 
 // Keep the bottom bar visible during a seek drag even after the pointer leaves its hover area.
 func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
+	bar, _ := a.readerBottomBar(seeking)
+	return bar
+}
+
+func (a *app) readerBottomBar(seeking *ui.Signal[bool]) (ui.Element, func() ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	a.raiseFloor(18 + barBtn + 16)
@@ -2599,26 +2668,31 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 			return style.Of(style.Left((r.viewW-w)/2), style.Width(w))
 		}),
 	)
+	var firstBtn, lastBtn ui.Element
+	var firstOn, lastOn func() bool
+	var progressLast func() ui.Element
 	navGlass(bar).Children(func() {
 		ui.DynamicOn(live(func() bool { return r.mode == "rtl" }), func(rtl bool) {
-			prev := func() {
-				chapterButton(m.ReaderPreviousChapter(), live(func() bool { _, ok := r.before(r.here()); return ok }), rtl, func() {
+			prevOn := live(func() bool { _, ok := r.before(r.here()); return ok })
+			nextOn := live(func() bool {
+				k := r.onward(r.here()).kind
+				return k == onGo || r.rt != nil && k != onEnd
+			})
+			prev := func() ui.Element {
+				return chapterButton(m.ReaderPreviousChapter(), prevOn, rtl, func() {
 					a.stepChapter(-1)
 				})
 			}
-			next := func() {
+			next := func() ui.Element {
 				// Multi-source navigation stays actionable while pending, uncertain, or awaiting a choice so the reader can see why it cannot continue.
-				chapterButton(m.ReaderNextChapter(), live(func() bool {
-					k := r.onward(r.here()).kind
-					return k == onGo || r.rt != nil && k != onEnd
-				}), !rtl, func() {
+				return chapterButton(m.ReaderNextChapter(), nextOn, !rtl, func() {
 					a.stepChapter(1)
 				})
 			}
 			if rtl {
-				next()
+				firstBtn, firstOn = next(), nextOn
 			} else {
-				prev()
+				firstBtn, firstOn = prev(), prevOn
 			}
 			glassText(live(func() string {
 				p := r.pages[r.index]
@@ -2628,7 +2702,7 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 				}
 				return fmt.Sprintf("%s / %d", counter, p.total)
 			})).Style(style.MinWidth(72), style.NoShrink(true), style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
-			a.pageProgress(rtl, seeking)
+			progressLast = a.pageProgress(rtl, seeking)
 			glassText(live(func() string {
 				if r.double() {
 					return m.ReaderPreloadScreens(r.preload)
@@ -2636,16 +2710,30 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 				return m.ReaderPreload(r.preload)
 			})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 			if rtl {
-				prev()
+				lastBtn, lastOn = prev(), prevOn
 			} else {
-				next()
+				lastBtn, lastOn = next(), nextOn
 			}
 		})
 	})
-	return bar
+	bottomLast := func() ui.Element {
+		if lastBtn.Valid() && lastOn != nil && ui.Untrack(lastOn) {
+			return lastBtn
+		}
+		if progressLast != nil {
+			if p := progressLast(); p.Valid() {
+				return p
+			}
+		}
+		if firstBtn.Valid() && firstOn != nil && ui.Untrack(firstOn) {
+			return firstBtn
+		}
+		return ui.Element{}
+	}
+	return bar, bottomLast
 }
 
-func chapterButton(label string, enabled func() bool, after bool, do func()) {
+func chapterButton(label string, enabled func() bool, after bool, do func()) ui.Element {
 	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(label).Label(label).Disabled(func() bool { return !enabled() }).Style(
 		style.Height(barBtn), style.Padding(0, 14), style.Radius(barBtn/2),
@@ -2668,9 +2756,10 @@ func chapterButton(label string, enabled func() bool, after bool, do func()) {
 			})
 		})
 	})
+	return b
 }
 
-func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) {
+func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) func() ui.Element {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	dir := ui.LeftToRight
@@ -2681,6 +2770,7 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) {
 		ch        step
 		lo, total int
 	}
+	var last ui.Element
 	// Set direction on the parent before creating the slider; otherwise its hit testing still assumes left-to-right.
 	ui.Row().Direction(dir).Style(style.Grow(1), style.MinWidth(0), style.Height(barBtn), style.Gap(3), style.Align(style.Center)).Children(func() {
 		ui.DynamicOn(live(func() chSpan {
@@ -2688,6 +2778,7 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) {
 			lo := slices.IndexFunc(r.pages, func(q page) bool { return q.step == p.step })
 			return chSpan{ch: r.stepOf(p), lo: lo, total: p.total}
 		}), func(sp chSpan) {
+			last = ui.Element{}
 			if sp.lo < 0 || sp.total <= 0 {
 				return
 			}
@@ -2704,6 +2795,7 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) {
 						seeking.Set(false)
 					}
 				})
+				last = sl
 				return
 			}
 			for k := sp.lo; k < sp.lo+sp.total; k++ {
@@ -2733,9 +2825,11 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) {
 						return style.Of(style.Height(h), style.Background(segColor(s, t, accent)))
 					}))
 				})
+				last = seg
 			}
 		})
 	})
+	return func() ui.Element { return last }
 }
 
 // halfImage shows one half of a wide page. Ordinary images use Cover and edge alignment; enhanced images draw the matching source rectangle.
