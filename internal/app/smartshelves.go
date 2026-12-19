@@ -538,7 +538,9 @@ func (a *app) handleSmartShelfMutationError(s *smartShelvesState, err error, aga
 		a.loadSmartShelves()
 	default:
 		s.retryable = s.partial || isRetryableShelfError(err)
-		if alwaysReload || again {
+		// A mutation started mid-load bumps readSeq, so that read never settles;
+		// still loading here means it was superseded and needs a replacement.
+		if alwaysReload || again || s.state == smartShelvesLoading {
 			s.stale = true
 			a.loadSmartShelves()
 		}

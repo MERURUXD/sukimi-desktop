@@ -589,6 +589,83 @@ func TestSmartShelvesOutOfOrderAndChangeInvalidation(t *testing.T) {
 	}
 }
 
+func TestSmartShelvesFailedMutationDuringLoadSettles(t *testing.T) {
+	forbidden := &backend.ServerError{Kind: backend.ErrForbidden, Err: backend.ErrForbidden}
+	def := backend.SmartShelfDefinition{
+		Name: "收藏", Match: shelves.MatchAll,
+		Rules: []backend.SmartShelfRule{{Field: shelves.FieldFavorite, Op: shelves.OpIs}},
+	}
+	cases := []struct {
+		name   string
+		mutate func(a *app, done func(error)) error
+	}{
+		{"create", func(a *app, done func(error)) error {
+			return a.createSmartShelf(def, func(_ backend.SmartShelf, err error) { done(err) })
+		}},
+		{"update", func(a *app, done func(error)) error {
+			return a.updateSmartShelf(9, 1, def, func(_ backend.SmartShelf, err error) { done(err) })
+		}},
+		{"delete", func(a *app, done func(error)) error {
+			return a.deleteSmartShelf(9, 1, done)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			firstEntered := make(chan struct{})
+			releaseFirst := make(chan struct{})
+			fake := &smartShelfFakeConn{
+				supported: true,
+				loadFn: func(_ context.Context, call int) ([]backend.SmartShelfResult, error) {
+					if call == 1 {
+						close(firstEntered)
+						<-releaseFirst
+					}
+					return []backend.SmartShelfResult{{
+						SmartShelf: backend.SmartShelf{ID: 9, Revision: 1, SmartShelfDefinition: def},
+					}}, nil
+				},
+				createFn: func(context.Context, backend.SmartShelfDefinition) (backend.SmartShelf, error) {
+					return backend.SmartShelf{}, forbidden
+				},
+				updateFn: func(context.Context, int64, int64, backend.SmartShelfDefinition) (backend.SmartShelf, error) {
+					return backend.SmartShelf{}, forbidden
+				},
+				deleteFn: func(context.Context, int64, int64) error { return forbidden },
+			}
+			a, q := newSmartShelfTestApp(t, fake)
+			a.loadSmartShelves()
+			<-firstEntered
+
+			var gotErr error
+			if err := tc.mutate(a, func(err error) { gotErr = err }); err != nil {
+				t.Fatalf("sync err: %v", err)
+			}
+			close(releaseFirst)
+			q.drainAll(t, a)
+
+			if !errors.Is(gotErr, backend.ErrForbidden) {
+				t.Fatalf("gotErr = %v; want ErrForbidden", gotErr)
+			}
+			s := a.smartShelves
+			if s.state != smartShelvesReady {
+				t.Fatalf("state = %v; want smartShelvesReady after the superseded load is replaced", s.state)
+			}
+			if v := a.smartShelfViews(); len(v) != 1 || v[0].ID != 9 {
+				t.Fatalf("views = %+v", v)
+			}
+			if !errors.Is(s.opErr, backend.ErrForbidden) || s.retryable {
+				t.Fatalf("opErr = %v retryable = %v; want ErrForbidden, not retryable", s.opErr, s.retryable)
+			}
+			fake.mu.Lock()
+			loads := fake.loadCalls
+			fake.mu.Unlock()
+			if loads != 2 {
+				t.Fatalf("SmartShelves calls = %d; want 2", loads)
+			}
+		})
+	}
+}
+
 func TestSmartShelvesAccountSwitchResetsAndDiscardsInFlight(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
