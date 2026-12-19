@@ -236,6 +236,7 @@ type app struct {
 	metaWrites      metaWriter // Queued writes for per-work reading settings.
 	layoutIndex     *layoutIndex
 	bookmarks       bookmarkState
+	bookmarkGallery *bookmarkGallery
 	marks           markState
 	laterList       laterList
 	awayState       awayState
@@ -386,6 +387,7 @@ func (a *app) resetSession() {
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}
 	a.marks, a.laterList, a.awayState, a.nsfwRevealed = markState{}, laterList{}, awayState{}, false
+	a.resetBookmarkGallery()
 	a.tagQueue, a.tagBusy, a.tagManage = nil, false, tagManage{}
 	a.tagOriginals = nil
 	a.progressChanges = progressChanges{}

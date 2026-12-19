@@ -99,6 +99,7 @@ func (a *app) applyChanges() {
 				u.loading = false
 			}
 		}
+		a.markBookmarkGalleryStale()
 	}
 	// Retained details do not reload just because the user returns to their section, so refresh them even when not visible.
 	if d := a.detail; d != nil && (ch.AllManga || ch.Meta || slices.Contains(ch.Manga, d.m.id)) {
