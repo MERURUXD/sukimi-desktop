@@ -225,26 +225,7 @@ func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 	first := true
 	for ctx.Err() == nil {
 		c, epoch := s.conn()
-		events, err := c.Events(ctx)
-		if err == nil {
-			// A connection that closes immediately (for example, during shutdown or when a proxy cuts the stream) is not a recovery.
-			// Reset the backoff only after it survives retryMax, so repeated short connections do not reload the library once a second.
-			since := time.Now()
-			if !first {
-				// Reconnects can follow a server restart or upgrade. Drop the cached API capabilities on reconnect,
-				// so subsequent calls re-probe instead of assuming features from the previous server version.
-				s.mu.Lock()
-				s.capability = nil
-				s.mu.Unlock()
-			}
-			w.Live(true)
-			err = s.follow(ctx, events, w, !first)
-			first = false
-			w.Live(false)
-			if time.Since(since) >= retryMax {
-				wait = retryFirst
-			}
-		}
+		err := s.watchOnce(ctx, c, w, &first, &wait)
 		if errors.Is(s.fail(epoch, err), backend.ErrNoToken) {
 			return
 		}
@@ -255,6 +236,40 @@ func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 		}
 		wait = min(wait*2, retryMax)
 	}
+}
+
+// watchOnce runs a single SSE subscription attempt under a dedicated cancellable context,
+// ensuring the underlying stream and scanner goroutine exit before Watch backs off or reconnects.
+func (s *Session) watchOnce(ctx context.Context, c *client.Client, w backend.Watcher, first *bool, wait *time.Duration) error {
+	attemptCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	events, err := c.Events(attemptCtx)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		cancel()
+		for range events {
+		}
+	}()
+	// A connection that closes immediately (for example, during shutdown or when a proxy cuts the stream) is not a recovery.
+	// Reset the backoff only after it survives retryMax, so repeated short connections do not reload the library once a second.
+	since := time.Now()
+	if !*first {
+		// Reconnects can follow a server restart or upgrade. Drop the cached API capabilities on reconnect,
+		// so subsequent calls re-probe instead of assuming features from the previous server version.
+		s.mu.Lock()
+		s.capability = nil
+		s.mu.Unlock()
+	}
+	w.Live(true)
+	err = s.follow(attemptCtx, events, w, !*first)
+	*first = false
+	w.Live(false)
+	if time.Since(since) >= retryMax {
+		*wait = retryFirst
+	}
+	return err
 }
 
 // follow handles events on one connection until it closes. The stream is already subscribed, so events can queue while status is fetched.

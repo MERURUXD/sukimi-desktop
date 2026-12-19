@@ -2,9 +2,12 @@ package shiki_test
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -246,4 +249,85 @@ func TestSourcesEventIsAChange(t *testing.T) {
 	if !backend.ChangedAll.Sources {
 		t.Fatal("The all-changed event after reconnect did not include sources")
 	}
+}
+
+// When status fetching fails after subscribing to /api/v1/events, Watch must cancel and release the old SSE stream
+// before reconnecting so neither server-side connections nor client scanner goroutines accumulate.
+func TestWatchClosesOldSSEStreamOnStatusFailure(t *testing.T) {
+	var sseActive, sseTotal, statusCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/events":
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(": connected\n\n"))
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+			sseTotal.Add(1)
+			sseActive.Add(1)
+			defer sseActive.Add(-1)
+			<-r.Context().Done()
+		case "/api/v1/library/update":
+			w.Header().Set("Content-Type", "application/json")
+			if statusCalls.Add(1) <= 3 {
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(`{"code":"internal","message":"temporary failure"}`))
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"running":[]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	se := sk.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
+	baseGoroutines := runtime.NumGoroutine()
+
+	var jobCount atomic.Int32
+	watch, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		se.Watch(watch, backend.Watcher{
+			Live: func(bool) {},
+			Job:  func(backend.UpdateJob) { jobCount.Add(1) },
+		})
+	}()
+	t.Cleanup(func() {
+		stop()
+		<-done
+	})
+
+	// Backoff for 3 consecutive failures is 1s + 2s + 4s = 7s before the 4th attempt succeeds.
+	deadline := time.Now().Add(15 * time.Second)
+	for jobCount.Load() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for Watch to recover after status failures (statusCalls=%d, sseTotal=%d, sseActive=%d)",
+				statusCalls.Load(), sseTotal.Load(), sseActive.Load())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	time.Sleep(500 * time.Millisecond)
+	if got := sseActive.Load(); got != 1 {
+		t.Fatalf("active SSE connections after recovery = %d, want 1 (total=%d, statusCalls=%d, goroutines=%d vs base=%d)",
+			got, sseTotal.Load(), statusCalls.Load(), runtime.NumGoroutine(), baseGoroutines)
+	}
+	if got := runtime.NumGoroutine(); got > baseGoroutines+10 {
+		t.Fatalf("goroutines after recovery = %d, base = %d (delta=%d, want <= 10)", got, baseGoroutines, got-baseGoroutines)
+	}
+
+	stop()
+	<-done
+
+	waitFor(t, "all SSE connections closed after context cancel", func() bool {
+		return sseActive.Load() == 0
+	})
+	srv.Close()
+	waitFor(t, "goroutines return to baseline after shutdown", func() bool {
+		return runtime.NumGoroutine() <= baseGoroutines+2
+	})
 }
