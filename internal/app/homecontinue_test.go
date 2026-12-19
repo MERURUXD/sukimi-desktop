@@ -426,3 +426,123 @@ func TestHomeContinueColorsFadeOnSwap(t *testing.T) {
 		t.Errorf("Switching to the first title with reduced motion left the primary button %v; expected %v in one frame", got, before)
 	}
 }
+
+func TestHomeContinueCoverKeyboardAccess(t *testing.T) {
+	tabToCover := func(t *testing.T, h *harness, label string, near ui.Rect) ui.AccessInfo {
+		t.Helper()
+		for range 120 {
+			h.tt.Key(0, ui.KeyTab)
+			for _, a := range h.tt.AccessAll() {
+				if a.Focused && a.Role == ui.RoleButton && a.Name == label &&
+					math.Abs(float64(a.Bounds.X-near.X)) <= 4 &&
+					math.Abs(float64(a.Bounds.Y-near.Y)) <= 4 &&
+					math.Abs(float64(a.Bounds.W-near.W)) <= 4 {
+					return a
+				}
+			}
+		}
+		t.Fatalf("Tab never reached cover button %q near %+v", label, near)
+		return ui.AccessInfo{}
+	}
+
+	verifyCoverKeys := func(t *testing.T, h *harness, label string, coverRect ui.Rect, wantID int) {
+		t.Helper()
+		wantSlot := "continue:" + strconv.Itoa(wantID)
+
+		// Enter opens details from the cover once without double activation.
+		tabToCover(t, h, label, coverRect)
+		mangaReqs := h.fake.Requests("MangaDetail")
+		h.tt.Key(0, ui.KeyEnter)
+		h.until("detail opened via Enter", func() bool { return h.a.detail != nil && h.a.detail.m.id == wantID })
+		if d := h.a.detail; d.slot != wantSlot {
+			t.Errorf("Enter opened detail with slot %q, want %q (proving cover activated rather than Details button)", d.slot, wantSlot)
+		}
+		if got := h.fake.Requests("MangaDetail") - mangaReqs; got > 1 {
+			t.Errorf("Enter on Continue Reading cover triggered %d MangaDetail requests, want <= 1", got)
+		}
+		h.tt.Key(0, ui.KeyEscape)
+		h.until("returned to Home", func() bool { return h.a.detail == nil && h.a.section == sectionHome })
+
+		// Space activates on key release and opens details from the cover once.
+		tabToCover(t, h, label, coverRect)
+		mangaReqs = h.fake.Requests("MangaDetail")
+		h.tt.KeyPress(0, ui.KeySpace)
+		h.tt.Frame()
+		if h.a.detail != nil {
+			t.Fatal("Space keydown opened details before key release")
+		}
+		h.tt.KeyRelease(0, ui.KeySpace)
+		h.tt.Frame()
+		h.until("detail opened via Space", func() bool { return h.a.detail != nil && h.a.detail.m.id == wantID })
+		if d := h.a.detail; d.slot != wantSlot {
+			t.Errorf("Space opened detail with slot %q, want %q", d.slot, wantSlot)
+		}
+		if got := h.fake.Requests("MangaDetail") - mangaReqs; got > 1 {
+			t.Errorf("Space on Continue Reading cover triggered %d MangaDetail requests, want <= 1", got)
+		}
+		h.tt.Key(0, ui.KeyEscape)
+		h.until("returned to Home", func() bool { return h.a.detail == nil && h.a.section == sectionHome })
+	}
+
+	t.Run("plain two-column contCover", func(t *testing.T) {
+		h := homeHarness(t)
+		h.onlyShelves()
+		h.tt.Resize(float32(1100), float32(900))
+		h.connect()
+		h.until("Home", h.homeLoaded)
+		card, _ := h.tt.Find(zh.HomeModuleContinue())
+		cov := plainGeoFor(card.W, contTierFor(card.W), max(len(h.a.homePage.reads)-1, 0)).cover
+		rect := ui.Rect{X: card.X + cov.x, Y: card.Y + cov.y, W: cov.w, H: cov.h}
+		verifyCoverKeys(t, h, zh.HomeMangaDetails("虚构作品 1"), rect, 1)
+	})
+
+	t.Run("ticket stamp contCover", func(t *testing.T) {
+		h := ticketHarness(t, 816, home.Full)
+		h.connect()
+		h.until("Home", h.homeLoaded)
+		h.tt.Frame()
+		card, _ := h.tt.Find(zh.HomeModuleContinue())
+		rect := ui.Rect{X: card.X + card.W - ticketStampRight, Y: card.Y + ticketStampTop, W: ticketStampW, H: ticketStampH}
+		verifyCoverKeys(t, h, zh.HomeMangaDetails("虚构作品 1"), rect, 1)
+	})
+
+	t.Run("plain three-column contDeck hero and spine", func(t *testing.T) {
+		h := homeHarness(t)
+		h.fake.Mangas, h.fake.Chapters = 5, 4
+		h.tt.Resize(float32(1440), float32(900))
+		h.connect()
+		h.until("Home", h.homeLoaded)
+		card, _ := h.tt.Find(zh.HomeModuleContinue())
+		g := plainGeoFor(card.W, contTierFor(card.W), max(len(h.a.homePage.reads)-1, 0))
+		rect := ui.Rect{X: card.X + g.cover.x, Y: card.Y + g.cover.y, W: g.cover.w, H: g.cover.h}
+		first := h.a.homeManga(h.a.homePage.reads[0])
+		verifyCoverKeys(t, h, zh.HomeMangaDetails(first.title), rect, first.id)
+
+		// Non-hero spines must not expose dead empty-label RoleButton stops.
+		for _, a := range h.tt.AccessAll() {
+			if a.Role == ui.RoleButton && a.Name == "" {
+				t.Errorf("found unnamed RoleButton in Continue Reading deck at %+v", a.Bounds)
+			}
+		}
+
+		// Activating a spine via keyboard switches the active work without opening details.
+		second := h.a.homeManga(h.a.homePage.reads[1])
+		switchLabel := zh.HomeSwitchManga(second.title)
+		reached := false
+		for range 120 {
+			h.tt.Key(0, ui.KeyTab)
+			if got, ok := h.tt.AccessByRole(ui.RoleButton, switchLabel); ok && got.Focused {
+				reached = true
+				break
+			}
+		}
+		if !reached {
+			t.Fatalf("Tab never reached spine button %q", switchLabel)
+		}
+		h.tt.Key(0, ui.KeyEnter)
+		h.until("switched to second work", func() bool { return h.a.homePage.cur == 1 })
+		if h.a.detail != nil {
+			t.Errorf("activating spine button also opened detail page: %+v", h.a.detail.m)
+		}
+	})
+}
