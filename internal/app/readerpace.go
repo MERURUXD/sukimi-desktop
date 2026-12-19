@@ -1,26 +1,24 @@
 package app
 
 import (
-	"slices"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/readspeed"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // Estimate the time left in the open chapter, and to catch up on the work,
-// from the account's own recent visits (see readspeed). The samples are
-// loaded once per reader open: this work's members plus the manga of recent
-// visits, in two requests. Without enough data, or on servers that cannot
-// list samples, nothing is shown.
+// from the account's own recent visits (see readspeed). Samples are cached on
+// the account-scoped readTimeStore and shared across reader, detail, home, and
+// smart shelves. Without enough data, or on servers that cannot list samples,
+// nothing is shown.
 
 // paceRecent caps how many recently read manga are sampled for the overall pace.
 const paceRecent = 40
 
 type paceState struct {
 	reader  *reader
-	samples []readspeed.Sample
+	samples []readspeed.Sample // unused; retained nil so reader close clears all state
 }
 
 // readerMode names the reader's current mode the way samples record it.
@@ -51,38 +49,16 @@ func paceMembers(r *reader) []int {
 func (a *app) loadReaderPace() {
 	r := a.reader
 	a.pace = paceState{}
-	s, ok := a.conn.(backend.ReadingSamples)
-	if r == nil || !ok {
+	if r == nil {
 		return
 	}
 	a.pace.reader = r
-	rl, _ := a.conn.(backend.ReadingLog)
-	ctx, members := a.sessionCtx, slices.Clone(paceMembers(r))
-	a.later(func() func() {
-		ids := members
-		if rl != nil {
-			if page, err := rl.ReadingLog(ctx, backend.ReadingLogQuery{Limit: 100}); err == nil {
-				recent := 0
-				for _, e := range page.Items {
-					if recent < paceRecent && !slices.Contains(ids, e.Manga) {
-						ids = append(ids, e.Manga)
-						recent++
-					}
-				}
-			}
-		}
-		got, err := s.ReadingSamples(ctx, ids)
-		return func() {
-			if err != nil || a.reader != r || a.pace.reader != r {
-				return
-			}
-			out := make([]readspeed.Sample, len(got))
-			for i, g := range got {
-				out[i] = readspeed.Sample{Manga: g.Manga, Session: g.Session, Active: g.Active, Pages: g.Pages, PageCount: g.PageCount}
-			}
-			a.pace.samples = out
-		}
-	})
+	members := paceMembers(r)
+	if a.readTime.state == readTimeFailed {
+		a.loadReadTime(members...)
+		return
+	}
+	a.ensureReadTime(members...)
 }
 
 // readerRemaining estimates the active time left in the open chapter and,
@@ -92,10 +68,13 @@ func (a *app) readerRemaining() (pace readspeed.Pace, chapter, catchUp time.Dura
 	if r == nil || a.pace.reader != r || len(r.pages) == 0 || r.index < 0 || r.index >= len(r.pages) {
 		return
 	}
-	members := paceMembers(r)
-	pace, ok = readspeed.Estimate(a.pace.samples, func(m int) bool { return slices.Contains(members, m) }, readerMode(r))
+	snap, ready := a.readTimeSnapshot(paceMembers(r), readerMode(r))
+	if !ready || !snap.HasPace {
+		return
+	}
+	pace = snap.Pace
 	p := r.pages[r.index]
-	if !ok || p.total <= 0 {
+	if p.total <= 0 {
 		return pace, 0, 0, false
 	}
 	last := p.num
@@ -106,10 +85,11 @@ func (a *app) readerRemaining() (pace readspeed.Pace, chapter, catchUp time.Dura
 			}
 		}
 	}
-	left := max(0, p.total-last-1)
-	chapter = time.Duration(left) * pace.PerPage
-	typical := readspeed.TypicalPages(a.pace.samples)
-	pages, later := left, false
+	chEst, chOK := snap.EstimateChapterRemaining(readspeed.ChapterInput{Pages: p.total}, last)
+	if !chOK {
+		return pace, 0, 0, false
+	}
+	chapter = chEst.Duration
 	// Walk the later chapters once by index: the estimate is recomputed on
 	// every page turn, and a long series can have thousands of chapters.
 	here := r.here()
@@ -119,23 +99,17 @@ func (a *app) readerRemaining() (pace readspeed.Pace, chapter, catchUp time.Dura
 	} else {
 		chs = nil
 	}
+	var later []readspeed.ChapterRemaining
 	for _, c := range chs {
 		if c.read {
 			continue
 		}
-		n := c.pages
-		if n <= 0 {
-			n = typical
-		}
-		if n <= 0 {
-			// A chapter of unknown size: no total rather than an undercount.
-			return pace, chapter, 0, true
-		}
-		// A chapter started before resumes at its saved page.
-		pages, later = pages+max(0, n-c.lastPage), true
+		later = append(later, readspeed.ChapterRemaining{Pages: c.pages, LastPage: c.lastPage, Read: c.read})
 	}
-	if later {
-		catchUp = time.Duration(pages) * pace.PerPage
+	if len(later) > 0 {
+		if rest, restOK := readspeed.EstimateRemaining(pace, later, snap.Typical); restOK {
+			catchUp = chapter + rest
+		}
 	}
 	return pace, chapter, catchUp, true
 }

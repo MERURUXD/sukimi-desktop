@@ -84,9 +84,15 @@ func (a *app) applyChanges() {
 		// Library rows include unread counts, categories and their defaults, and category marks.
 		a.loadLibrary()
 		a.homeStale()
+		if ch.Library || manga {
+			a.markReadTimeStale()
+		}
 		if a.categoryManager != nil {
 			a.loadCategoryManager()
 		}
+	}
+	if ch.Library || manga || ch.Meta {
+		a.smartShelvesChanged()
 	}
 	if ch.Meta {
 		a.loadLibraryMarks(false)
@@ -133,6 +139,7 @@ func (a *app) applyChanges() {
 	if ch.Settings || ch.Library {
 		a.invalidateDownloadPolicy(ch)
 	}
+	a.invalidateUpdateForecasts(ch)
 	if tr := a.trackingData(); ch.Trackers && (tr.loaded || tr.loading) {
 		a.loadTrackers()
 	}

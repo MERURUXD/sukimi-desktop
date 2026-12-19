@@ -65,7 +65,8 @@ type app struct {
 	// apply only to the generation that launched them.
 	gen        int
 	rewinds    *rewind.Store // look-back places, opened on first use
-	pace       paceState     // reading-pace samples for the open reader
+	pace       paceState     // reading-pace handle for the open reader
+	readTime   readTimeStore // account-scoped reading-speed index and sample state
 	sessionCtx context.Context
 	stop       context.CancelFunc
 
@@ -145,6 +146,7 @@ type app struct {
 	outage, probingOutage, outageShown bool
 	job                                *updateJob
 	updates                            *updates
+	updateForecasts                    *updateForecastsState
 	history                            *history
 	stats                              *readStatsPage
 	homePage                           *homePage
@@ -170,6 +172,7 @@ type app struct {
 	sourcePrefs     *sourcePreferences
 	prefsOpen       bool
 	categoryManager *categoryManager
+	smartShelves    *smartShelvesState
 	migration       *migrationState
 	migrationSearch *migrationSearch
 	migSheet        *migrationSheet
@@ -325,6 +328,7 @@ func (a *app) resetSession() {
 	a.toasts, a.toastsReset = nil, true
 	touch()
 	a.resetReading()
+	a.resetReadTime()
 	if a.stop != nil {
 		a.stop()
 	}
@@ -340,6 +344,7 @@ func (a *app) resetSession() {
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
+	a.resetUpdateForecasts()
 	// Release the reader's chapter holds when the session closes the reader.
 	a.holdOpenChapters()
 	a.resuming = nil // The pending detail belongs to the old session: drop it from liveDetails. Session cancellation already stops its requests.
@@ -365,6 +370,7 @@ func (a *app) resetSession() {
 	a.libraryWriting, a.libraryPending = false, false
 	a.libraryAdd = nil
 	a.categoryManager = nil
+	a.smartShelves = nil
 	// Settings drafts and category editors belong to the old server. Do not
 	// let a later save submit those values to the new server.
 	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
