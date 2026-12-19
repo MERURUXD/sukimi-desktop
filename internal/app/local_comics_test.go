@@ -463,10 +463,10 @@ func TestLocalComicsRootLifecyclePreservesDiskFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Create a symlink alias to verify embedded duplicate normalization.
+	// Windows needs Developer Mode or a privilege for this, so only the alias
+	// check depends on it.
 	aliasDir := filepath.Join(t.TempDir(), "saga-alias")
-	if err := os.Symlink(dir, aliasDir); err != nil {
-		t.Fatalf("symlink: %v", err)
-	}
+	symlinkErr := os.Symlink(dir, aliasDir)
 
 	fc := newFakeLocalComicsConn(true)
 	d := newLocalComicsDriver(t, fc)
@@ -499,11 +499,17 @@ func TestLocalComicsRootLifecyclePreservesDiskFiles(t *testing.T) {
 	rootID := st.roots[0].ID
 
 	// Duplicate normalized embedded paths rejected (trailing slash and symlink alias).
-	for _, dup := range []string{dir + string(filepath.Separator), aliasDir} {
-		if err := d.a.addLocalRoot(dup); !errors.Is(err, errLocalRootDuplicate) {
-			t.Fatalf("duplicate addLocalRoot(%q) = %v, want errLocalRootDuplicate", dup, err)
-		}
+	if err := d.a.addLocalRoot(dir + string(filepath.Separator)); !errors.Is(err, errLocalRootDuplicate) {
+		t.Fatalf("duplicate addLocalRoot(trailing slash) = %v, want errLocalRootDuplicate", err)
 	}
+	t.Run("symlink alias", func(t *testing.T) {
+		if symlinkErr != nil {
+			t.Skip(symlinkErr)
+		}
+		if err := d.a.addLocalRoot(aliasDir); !errors.Is(err, errLocalRootDuplicate) {
+			t.Fatalf("duplicate addLocalRoot(%q) = %v, want errLocalRootDuplicate", aliasDir, err)
+		}
+	})
 
 	// Unknown root remove rejected.
 	if err := d.a.removeLocalRoot("does-not-exist"); !errors.Is(err, backend.ErrNotFound) {
