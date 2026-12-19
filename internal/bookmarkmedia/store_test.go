@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
 
 var (
@@ -553,6 +555,85 @@ func TestExportSanitizationAndCollisions(t *testing.T) {
 		if strings.Contains(e.Name(), ".tmp-") {
 			t.Fatalf("leftover export temp file: %s", e.Name())
 		}
+	}
+}
+
+func TestExportWithoutHardLinksPublishesOnlyCompleteFiles(t *testing.T) {
+	s := openTestStore(t, t.TempDir(), "acct-a")
+	key := Key{MangaID: 5, ChapterID: 9, Page: 2}
+	if _, _, err := s.Save(key, Meta{Ext: ".png"}, fakePNG); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(t.TempDir(), "exfat")
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unrelated := []byte("keep-this-unrelated-file")
+	if err := os.WriteFile(filepath.Join(dest, "scene.png"), unrelated, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Model a filesystem without hard links, such as exFAT or FAT32.
+	s.linkExportFn = func(oldPath, newPath string) error {
+		return &os.LinkError{Op: "link", Old: oldPath, New: newPath, Err: errors.ErrUnsupported}
+	}
+	var published []string
+	interrupted := false
+	s.publishExport = func(oldPath, newPath string) error {
+		if interrupted {
+			// The process dies before the final name is published.
+			return errors.New("simulated interruption")
+		}
+		if got, err := os.ReadFile(oldPath); err != nil || !bytes.Equal(got, fakePNG) {
+			t.Errorf("publishing incomplete temp file %q: err=%v", oldPath, err)
+		}
+		published = append(published, filepath.Base(newPath))
+		return storage.RenameNoReplace(oldPath, newPath)
+	}
+
+	out1, err := s.Export(key, dest, "scene.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(out1) != "scene (1).png" {
+		t.Fatalf("export name = %q, want scene (1).png", filepath.Base(out1))
+	}
+	if !slices.Equal(published, []string{"scene.png", "scene (1).png"}) {
+		t.Fatalf("published names = %q, want the no-replace move to try scene.png then scene (1).png", published)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dest, "scene.png")); !bytes.Equal(got, unrelated) {
+		t.Fatalf("existing unrelated file was modified")
+	}
+	if got, err := os.ReadFile(out1); err != nil || !bytes.Equal(got, fakePNG) {
+		t.Fatalf("exported content mismatch: err=%v", err)
+	}
+
+	interrupted = true
+	if out, err := s.Export(key, dest, "scene.png"); err == nil {
+		t.Fatalf("interrupted export returned %q, want error", out)
+	}
+	interrupted = false
+	entries, err := os.ReadDir(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if !slices.Equal(names, []string{"scene (1).png", "scene.png"}) {
+		t.Fatalf("after interrupted export dir = %q, want no partial or temp file", names)
+	}
+
+	out2, err := s.Export(key, dest, "scene.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(out2) != "scene (2).png" {
+		t.Fatalf("export after interruption = %q, want scene (2).png", filepath.Base(out2))
+	}
+	if got, err := os.ReadFile(out2); err != nil || !bytes.Equal(got, fakePNG) {
+		t.Fatalf("exported content mismatch after interruption: err=%v", err)
 	}
 }
 

@@ -36,6 +36,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
 
 const (
@@ -179,6 +180,8 @@ type Store struct {
 	writeStageFn  func(path string, data []byte) error
 	renameFileFn  func(oldPath, newPath string) error
 	writeManifest func(path string, data []byte) error
+	linkExportFn  func(oldPath, newPath string) error
+	publishExport func(oldPath, newPath string) error
 }
 
 // Dir returns the isolated storage directory for ownerKey under root, or "" if
@@ -771,7 +774,7 @@ func (s *Store) Export(key Key, destDir, suggestedName string) (string, error) {
 	}
 
 	stem := sanitizeExportStem(suggestedName, key, entry.Ext)
-	return writeUniqueFileAtomic(absDest, stem, entry.Ext, data)
+	return s.writeUniqueFileAtomic(absDest, stem, entry.Ext, data)
 }
 
 func (s *Store) recordPath(rec record) (string, error) {
@@ -938,7 +941,7 @@ func createLiveTmp(dir, prefix string) (*os.File, string, error) {
 	}
 }
 
-func writeUniqueFileAtomic(destDir, stem, ext string, data []byte) (string, error) {
+func (s *Store) writeUniqueFileAtomic(destDir, stem, ext string, data []byte) (string, error) {
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return "", err
 	}
@@ -961,6 +964,14 @@ func writeUniqueFileAtomic(destDir, stem, ext string, data []byte) (string, erro
 		return "", err
 	}
 
+	link := os.Link
+	if s.linkExportFn != nil {
+		link = s.linkExportFn
+	}
+	publish := storage.RenameNoReplace
+	if s.publishExport != nil {
+		publish = s.publishExport
+	}
 	linkFallback := false
 	for i := 0; i <= maxExportCollisions; i++ {
 		name := collisionName(stem, ext, i)
@@ -969,39 +980,26 @@ func writeUniqueFileAtomic(destDir, stem, ext string, data []byte) (string, erro
 			return "", err
 		}
 		if !linkFallback {
-			err = os.Link(tmp, candidate)
+			err = link(tmp, candidate)
 			if err == nil {
 				return candidate, nil
 			}
 			if errors.Is(err, os.ErrExist) {
 				continue
 			}
-			// Some filesystems (e.g. exFAT/FAT32) do not support hard links;
-			// fall back to atomic exclusive creation without overwriting.
+			// Some filesystems (e.g. exFAT/FAT32) do not support hard links.
+			// Move the synced temp file into place instead: the final name must
+			// only ever appear with complete content, or an interrupted export
+			// would leave a truncated image that later exports then skip.
 			linkFallback = true
 		}
-		out, err := os.OpenFile(candidate, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if errors.Is(err, os.ErrExist) {
-			continue
+		err = publish(tmp, candidate)
+		if err == nil {
+			return candidate, nil
 		}
-		if err != nil {
+		if !errors.Is(err, os.ErrExist) {
 			return "", err
 		}
-		if _, err := out.Write(data); err != nil {
-			_ = out.Close()
-			_ = os.Remove(candidate)
-			return "", err
-		}
-		if err := out.Sync(); err != nil {
-			_ = out.Close()
-			_ = os.Remove(candidate)
-			return "", err
-		}
-		if err := out.Close(); err != nil {
-			_ = os.Remove(candidate)
-			return "", err
-		}
-		return candidate, nil
 	}
 	return "", fmt.Errorf("%w: too many filename collisions", ErrInvalidExport)
 }
