@@ -336,6 +336,11 @@ func (a *app) signIn(do func(context.Context, backend.Conn) error, problem func(
 			switch {
 			case err == nil:
 				a.dropSnaps()
+				if !acct.Resolved() && a.cfg.lastAccount().Resolved() {
+					// A fresh sign-in may belong to a different user; forget the remembered user until identity lookup succeeds.
+					a.cfg.Account = &backend.Account{Instance: server}
+					a.saveConfig()
+				}
 				a.useAccount(acct, local, root, openErr)
 				a.enterMain(false)
 				if warn.err != nil {
@@ -375,7 +380,8 @@ func (a *app) signOut() {
 		log.Printf("Could not remove the local token at sign-out: %v", err)
 		a.authProblem = func(m locales.Messages) string { return m.AuthSignOutTokenKept(errorDetail(m, err)) }
 	}
-	// Disable offline fallback after sign-out until enterMain unlocks it.
+	// Forget the signed-out user and disable offline fallback until a resolved session enters main again.
+	a.cfg.Account = &backend.Account{Instance: a.info.Instance}
 	a.cfg.OfflineLocked = true
 	a.saveConfig()
 }
