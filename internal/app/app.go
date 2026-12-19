@@ -153,6 +153,7 @@ type app struct {
 	browse                             *browse
 	search                             *search
 	downloads                          *downloads
+	dlPolicy                           *downloadPolicyState
 	searchInput                        string
 	icons                              map[string]*manga // Source and extension icons shared by URL.
 	strays                             map[int]*manga    // Non-library entries share cached covers by manga ID.
@@ -361,6 +362,7 @@ func (a *app) resetSession() {
 	a.homePage = nil
 	a.barHomeID, a.barChapterID = 0, 0
 	a.search, a.searchInput, a.downloads = nil, "", nil
+	a.resetDownloadPolicy()
 	a.covers, a.coverBytes = nil, 0
 	// Clear private search text and category IDs before showing the next library.
 	a.shelf.query, a.shelf.category = "", allCategories

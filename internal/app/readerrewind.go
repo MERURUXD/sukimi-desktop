@@ -254,6 +254,8 @@ func (a *app) landRewind(origin rewind.Spot) {
 	a.endRewind()
 	r.returned = origin
 	a.note(resumeReturned)
+	// Entering the original chapter was suppressed while the look-back was on.
+	a.scheduleReadAhead()
 }
 
 // continueRewind resumes a saved look-back after reopening, at the page it reached.
