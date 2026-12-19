@@ -610,6 +610,18 @@ func TestDetailUnifiedNarrowLayoutProtectsTitlesAndWrapsTabs(t *testing.T) {
 				}
 			}
 			v := u.view()
+			if wrapped {
+				sumR, ok := u.tt.Find(unifiedSummary(m, v))
+				if !ok {
+					t.Fatalf("%s dark=%v narrow: wrapped header missing summary %q", locale, dark, unifiedSummary(m, v))
+				}
+				if diff := sumR.Y + sumR.H/2 - (head.Y + head.H/2); diff < -4 || diff > 4 {
+					t.Fatalf("%s dark=%v narrow: summary %v not on top row with heading %v", locale, dark, sumR, head)
+				}
+				if sumR.X+sumR.W > srcBtn.X+1 {
+					t.Fatalf("%s dark=%v narrow: summary %v overlaps source picker %v", locale, dark, sumR, srcBtn)
+				}
+			}
 			for k, count := range v.counts {
 				lbl := detailChapterFilterLabel(m, k, count)
 				seg, ok := u.tt.Find(lbl)
@@ -662,6 +674,20 @@ func TestDetailUnifiedNarrowLayoutProtectsTitlesAndWrapsTabs(t *testing.T) {
 			if !ok || verR.X+verR.W > maxRight {
 				t.Fatalf("%s dark=%v narrow: versions button missing or overflows: %v %v", locale, dark, verR, ok)
 			}
+			// Narrow unified rows keep the trailing chVerW placeholder on single-version rows so dates align across single- and multi-version rows.
+			singleDate := chapterDate(m, u.line("6").versions[0].ch().uploaded, time.Now())
+			multiDate := chapterDate(m, u.line("5").versions[0].ch().uploaded, time.Now())
+			singleDateR, ok := u.tt.Find(singleDate)
+			if !ok {
+				t.Fatalf("%s dark=%v narrow: missing single-version date %q", locale, dark, singleDate)
+			}
+			multiDateR, ok := u.tt.Find(multiDate)
+			if !ok {
+				t.Fatalf("%s dark=%v narrow: missing multi-version date %q", locale, dark, multiDate)
+			}
+			if diff := (singleDateR.X + singleDateR.W) - (multiDateR.X + multiDateR.W); diff < -1 || diff > 1 {
+				t.Fatalf("%s dark=%v narrow: date column misaligned between single-version (%v) and multi-version (%v) rows", locale, dark, singleDateR, multiDateR)
+			}
 
 			// 2. Regular desktop window (1100x760): single-row header and standard column alignment preserved.
 			u.tt.Resize(1100, 760)
@@ -694,4 +720,97 @@ func TestDetailUnifiedNarrowLayoutProtectsTitlesAndWrapsTabs(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Single-source detail pages keep standard column widths below 960px, while narrow unified pages size their progress and date
+// columns to the actual labels in the view so English/Chinese in-progress strings and cross-year dates neither truncate nor wrap
+// and all rows stay vertically aligned.
+func TestDetailNarrowColumnAlignmentAndNoTruncation(t *testing.T) {
+	crossYear := time.Date(2025, 12, 30, 12, 0, 0, 0, time.UTC).Unix()
+	applyStates := func(chs []chapter) {
+		for i := range chs {
+			switch chs[i].name {
+			case "第3话 灯塔":
+				chs[i].lastPage, chs[i].pages = 11, 40
+				chs[i].uploaded = crossYear
+			case "第2话 潮声":
+				chs[i].lastPage, chs[i].pages = 122, 0
+				chs[i].uploaded = crossYear
+			case "第1话 出航":
+				chs[i].lastPage, chs[i].pages = 122, 456
+				chs[i].uploaded = crossYear
+			}
+		}
+	}
+	checkLabels := func(t *testing.T, u *unifiedHarness, mode string, unified bool) {
+		t.Helper()
+		small := style.FontSize(fontSmall)
+		for _, locale := range []string{"en", "zh-Hans"} {
+			m := locales.In(locale)
+			u.tt.SetLocale(locale)
+			u.tt.Resize(narrowestWindow, 720)
+			act(func() { u.a.detail.list.jump(1, style.Start) })()
+			u.settle()
+
+			progLabels := []string{
+				m.DetailPageProgress(12, 40),
+				m.DetailPageProgressUnknownTotal(123),
+				m.DetailPageProgress(123, 456),
+			}
+			for _, lbl := range progLabels {
+				r, ok := u.tt.Find(lbl)
+				if !ok {
+					t.Fatalf("%s %s: missing progress label %q", mode, locale, lbl)
+				}
+				wantW := min(shapeText(lbl, small, 0).Width, chProgW) - 1
+				if r.W < wantW {
+					t.Fatalf("%s %s: progress label %q truncated to %.1fpx (need >= %.1fpx)", mode, locale, lbl, r.W, wantW)
+				}
+			}
+
+			crossDate := chapterDate(m, crossYear, time.Now())
+			dateR, ok := u.tt.Find(crossDate)
+			if !ok {
+				t.Fatalf("%s %s: missing cross-year date %q", mode, locale, crossDate)
+			}
+			wantDateW := shapeText(crossDate, small, 0).Width - 1
+			if dateR.W < wantDateW {
+				t.Fatalf("%s %s: cross-year date %q truncated to %.1fpx (need >= %.1fpx)", mode, locale, crossDate, dateR.W, wantDateW)
+			}
+			if dateR.H >= 24 {
+				t.Fatalf("%s %s: cross-year date %q wrapped onto multiple lines (H=%.1f)", mode, locale, crossDate, dateR.H)
+			}
+			if !unified {
+				if dateR.W < chDateW-1 {
+					t.Fatalf("%s %s: single-source date column compacted at 860px (W=%.1f, want %d)", mode, locale, dateR.W, chDateW)
+				}
+			} else {
+				sameYearDate := chapterDate(m, u.line("4").versions[0].ch().uploaded, time.Now())
+				singleR, ok := u.tt.Find(sameYearDate)
+				if !ok {
+					t.Fatalf("%s %s: missing single-version date %q", mode, locale, sameYearDate)
+				}
+				if diff := (singleR.X + singleR.W) - (dateR.X + dateR.W); diff < -1 || diff > 1 {
+					t.Fatalf("%s %s: unified date column misaligned between single-version (%v) and multi-version (%v) rows", mode, locale, singleR, dateR)
+				}
+			}
+		}
+	}
+
+	// 1. Single-source detail page at 860x720.
+	single := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{source: "竹林书屋", title: "潮汐之间", chapters: []string{"第1话 出航", "第2话 潮声", "第3话 灯塔", "第4话 雨夜"}},
+	))
+	act(func() { applyStates(single.a.detail.chapters) })()
+	single.settle()
+	checkLabels(t, single, "single", false)
+
+	// 2. Unified multi-source detail page at 860x720.
+	unified := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{source: "竹林书屋", title: "潮汐之间", chapters: []string{"第1话 出航", "第2话 潮声", "第3话 灯塔"}},
+		unifiedSource{source: "青空漫画", title: "潮汐之间 连载版", chapters: []string{"第1話 出航", "第2話 潮声", "第3話 灯塔", "第4話 雨夜"}},
+	))
+	act(func() { applyStates(unified.a.detail.chapters) })()
+	unified.settle()
+	checkLabels(t, unified, "unified", true)
 }
