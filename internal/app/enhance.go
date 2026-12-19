@@ -168,11 +168,11 @@ func (a *app) activeEnhance() string {
 	if a.reader != nil && a.reader.compareOrig {
 		return enhanceOff
 	}
-	return a.cfg.readerEnhance()
+	return a.rc().readerEnhance()
 }
 
 func (a *app) activeSharpen() bool {
-	return a.activeEnhance() != enhanceOff && a.cfg.readerSharpen()
+	return a.activeEnhance() != enhanceOff && a.rc().readerSharpen()
 }
 
 // containRect centers the source region in dst while preserving its aspect ratio.
@@ -232,7 +232,7 @@ func (a *app) displayPageBitmap(p page, mode string) *ui.Bitmap {
 // Key input does not go through epoch; c.KeyDown supplies its own reactive binding.
 func (a *app) holdingOriginal(c *ui.Context) bool {
 	r := a.reader
-	if r == nil || a.motion != nil || r.pop != popNone || a.cfg.readerEnhance() == enhanceOff {
+	if r == nil || a.motion != nil || r.pop != popNone || a.rc().readerEnhance() == enhanceOff {
 		return false
 	}
 	return c.KeyDown(ui.KeyO) && c.Modifiers() == 0
@@ -261,7 +261,7 @@ func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw fun
 		if i := r.find(at); i >= 0 && r.pages[i].image != nil {
 			cur = r.pages[i]
 		}
-		mode := a.cfg.readerEnhance()
+		mode := a.rc().readerEnhance()
 		if a.holdingOriginal(c) {
 			mode = enhanceOff
 		}
@@ -276,7 +276,7 @@ func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw fun
 			k.enhanced = true
 		} else if !r.previewing && mode != enhanceOff && (interacting == nil || !interacting.Get()) {
 			// Skip per-frame Lanczos sampling and CAS sharpening during gesture-following and preview.
-			k.enhanced, k.sharp = true, a.cfg.readerSharpen()
+			k.enhanced, k.sharp = true, a.rc().readerSharpen()
 		}
 		if half >= 0 {
 			k.left = (half == 0) == r.firstHalfLeft()

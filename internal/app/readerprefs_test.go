@@ -210,8 +210,8 @@ func TestBackgroundChoiceColorsReader(t *testing.T) {
 	if got := h.tt.Image().RGBAAt(4, 350); !sameColor(got, s.Hex("#000000")) {
 		t.Errorf("Reader background did not turn black: %v", got)
 	}
-	if savedConfig(h).ReaderBg != "black" {
-		t.Error("Background setting was not persisted")
+	if h.a.readerOverrides()["bg"] != "black" || savedConfig(h).ReaderBg == "black" {
+		t.Error("The background should be kept for this work only")
 	}
 }
 

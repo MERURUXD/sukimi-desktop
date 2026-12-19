@@ -56,9 +56,9 @@ func checkEnhanceFollows(t *testing.T, h *harness, label string, orig color.RGBA
 	want("按住 O", orig)
 	h.tt.KeyUp(0, ui.KeyO)
 	want("松开 O", retainedUpscaled)
-	act(func() { h.a.cfg.ReaderEnhance = enhanceOff })()
+	act(func() { h.a.reader.cfg.ReaderEnhance = enhanceOff })() // Bypass syncReaderUpscale: drawing alone must follow.
 	want("关掉增强", orig)
-	act(func() { h.a.cfg.ReaderEnhance = enhanceAI })()
+	act(func() { h.a.reader.cfg.ReaderEnhance = enhanceAI })()
 	want("重新打开", retainedUpscaled)
 }
 

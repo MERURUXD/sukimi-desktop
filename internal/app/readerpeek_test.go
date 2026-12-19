@@ -25,7 +25,7 @@ func TestReaderSettingsPeekRevealsPageWithoutClosing(t *testing.T) {
 	h.until("settings panel open", func() bool { return r.pop == popSettings && r.setMotion.phase == popOpen })
 	panelTab(h, zh.ReaderTabPicture())
 	panelClick(h, zh.ReaderAutoCrop())
-	h.until("auto crop on", func() bool { return h.a.cfg.ReaderCrop })
+	h.until("auto crop on", func() bool { return h.a.rc().ReaderCrop })
 	h.settle()
 	index, tab := r.index, h.a.readerTab
 
@@ -51,9 +51,9 @@ func TestReaderSettingsPeekRevealsPageWithoutClosing(t *testing.T) {
 	// Release over the page's turn area: the press stays with the button, so the page must not turn.
 	h.tt.Release(ui.Point{X: 40, Y: probe.Y})
 	h.settle()
-	if r.peek || r.pop != popSettings || h.a.readerTab != tab || r.index != index || !h.a.cfg.ReaderCrop {
+	if r.peek || r.pop != popSettings || h.a.readerTab != tab || r.index != index || !h.a.rc().ReaderCrop {
 		t.Fatalf("Releasing should restore the same panel: peek=%v pop=%v tab=%d/%d index=%d/%d crop=%v",
-			r.peek, r.pop, h.a.readerTab, tab, r.index, index, h.a.cfg.ReaderCrop)
+			r.peek, r.pop, h.a.readerTab, tab, r.index, index, h.a.rc().ReaderCrop)
 	}
 	restored := h.tt.Image()
 
