@@ -3,6 +3,7 @@ package forecasts
 import (
 	"testing"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
@@ -156,6 +157,67 @@ func TestBuildCalendarDSTAndCrossDayLocalMidnight(t *testing.T) {
 			t.Fatalf("date = %v, want 2026-05-02 JST", cal.Days[0].Date)
 		}
 	})
+}
+
+func TestBuildCalendarAdvancesAcrossNonexistentMidnight(t *testing.T) {
+	// America/Havana jumps 00:00 CST -> 01:00 CDT on 2026-03-08, so that
+	// day's midnight does not exist and starts at 01:00 CDT (05:00 UTC).
+	havana := mustLoadLocation(t, "America/Havana")
+	since := time.Date(2026, 3, 6, 0, 0, 0, 0, havana)
+	until := time.Date(2026, 3, 11, 0, 0, 0, 0, havana)
+	mar8Start := time.Date(2026, 3, 8, 5, 0, 0, 0, time.UTC)
+
+	if got := nextLocalDay(time.Date(2026, 3, 7, 0, 0, 0, 0, havana), havana); !got.Equal(mar8Start) {
+		t.Fatalf("nextLocalDay(Mar 7) = %v, want %v", got, mar8Start.In(havana))
+	}
+	if got := localMidnight(time.Date(2026, 3, 8, 12, 0, 0, 0, havana), havana); !got.Equal(mar8Start) {
+		t.Fatalf("localMidnight(Mar 8 noon) = %v, want %v", got, mar8Start.In(havana))
+	}
+
+	items := []backend.UpdateForecast{{
+		WorkID:         1,
+		PrimaryMangaID: 10,
+		History: []backend.ChapterRelease{
+			// 01:30 CDT on March 8, just after the skipped midnight.
+			{MangaID: 10, SourceID: "s1", ChapterID: 1, At: time.Date(2026, 3, 8, 5, 30, 0, 0, time.UTC)},
+		},
+		Predictions: []backend.UpdatePrediction{{
+			MangaID:  10,
+			SourceID: "s1",
+			Start:    time.Date(2026, 3, 6, 12, 0, 0, 0, havana),
+			End:      time.Date(2026, 3, 9, 12, 0, 0, 0, havana),
+			Samples:  3,
+		}},
+	}}
+
+	done := make(chan Calendar, 1)
+	go func() { done <- BuildCalendar(items, since, until, havana) }()
+	var cal Calendar
+	select {
+	case cal = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("BuildCalendar did not return: day iteration stalled at the skipped midnight")
+	}
+
+	if len(cal.Days) != 4 {
+		t.Fatalf("len(cal.Days) = %d, want 4 (Mar 6-9): %+v", len(cal.Days), cal.Days)
+	}
+	for i, want := range []int{6, 7, 8, 9} {
+		day := cal.Days[i]
+		if y, m, d := day.Date.Date(); y != 2026 || m != 3 || d != want {
+			t.Fatalf("day %d date = %v, want 2026-03-%02d", i, day.Date, want)
+		}
+		if len(day.Predicted) != 1 {
+			t.Fatalf("Mar %d predicted = %+v, want one window", want, day.Predicted)
+		}
+	}
+	d8, ok := cal.Day(time.Date(2026, 3, 8, 12, 0, 0, 0, havana))
+	if !ok || !d8.Date.Equal(mar8Start) || len(d8.Actual) != 1 || d8.Actual[0].ChapterID != 1 {
+		t.Fatalf("Mar 8 = %+v, want start %v with ch 1", d8, mar8Start.In(havana))
+	}
+	if d7, _ := cal.Day(time.Date(2026, 3, 7, 12, 0, 0, 0, havana)); len(d7.Actual) != 0 {
+		t.Fatalf("Mar 7 actual = %+v, want none", d7.Actual)
+	}
 }
 
 func TestBuildCalendarMultiDayWindowClippingAndEdgeCases(t *testing.T) {

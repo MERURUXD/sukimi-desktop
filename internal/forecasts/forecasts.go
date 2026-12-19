@@ -254,7 +254,7 @@ func (s WorkSummary) HasReason(r Reason) bool {
 
 // BuildCalendar buckets actual chapter releases and valid predicted release
 // windows into local calendar days within [since, until) using local-timezone
-// midnight boundaries (AddDate, DST-safe).
+// midnight boundaries (DST-safe, including zones that skip midnight).
 //
 // NextCheck timestamps are never placed into release calendar day buckets; they
 // are returned separately in Calendar.ScheduledChecks.
@@ -656,13 +656,52 @@ func isMultiDay(start, end time.Time, loc *time.Location) bool {
 	return !startDay.Equal(localMidnight(lastInstant, loc))
 }
 
+// localMidnight returns the first instant of t's local date in loc.
 func localMidnight(t time.Time, loc *time.Location) time.Time {
 	y, m, d := t.In(loc).Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, loc)
+	return startOfLocalDay(y, m, d, loc)
 }
 
+// startOfLocalDay returns the first instant whose local date in loc is the
+// given date. Some zones (e.g. America/Havana) move clocks forward at midnight,
+// so 00:00 does not exist and time.Date normalizes it back into the previous
+// date; the day then begins at the zone transition instead.
+func startOfLocalDay(y int, m time.Month, d int, loc *time.Location) time.Time {
+	// Normalize out-of-range days (e.g. March 32) before comparing dates.
+	y, m, d = time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Date()
+	t := time.Date(y, m, d, 0, 0, 0, 0, loc)
+	if !localDateBefore(t, y, m, d) {
+		return t
+	}
+	if _, end := t.ZoneBounds(); !end.IsZero() && !localDateBefore(end, y, m, d) {
+		return end
+	}
+	return t
+}
+
+// localDateBefore reports whether t's own local date precedes y-m-d.
+func localDateBefore(t time.Time, y int, m time.Month, d int) bool {
+	ty, tm, td := t.Date()
+	if ty != y {
+		return ty < y
+	}
+	if tm != m {
+		return tm < m
+	}
+	return td < d
+}
+
+// nextLocalDay returns the start of the local date after day's. The result is
+// always strictly after day so calendar iteration cannot stall on a zone
+// transition that time.Date fails to resolve.
 func nextLocalDay(day time.Time, loc *time.Location) time.Time {
-	return localMidnight(day.In(loc).AddDate(0, 0, 1), loc)
+	y, m, d := day.In(loc).Date()
+	for i := 1; i <= 3; i++ {
+		if next := startOfLocalDay(y, m, d+i, loc); next.After(day) {
+			return next
+		}
+	}
+	return day.Add(24 * time.Hour)
 }
 
 func maxTime(a, b time.Time) time.Time {
