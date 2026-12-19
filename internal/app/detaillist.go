@@ -59,8 +59,6 @@ type chapterLine struct {
 	conflict int
 	expanded bool // chapter row with its versions expanded
 	tail     bool // last row in the expanded versions
-	state    lineState
-	hasState bool
 	// Conflict and section metadata.
 	region    region
 	seqInfo   workch.Sequence
@@ -412,9 +410,6 @@ type lineState struct {
 func (s lineState) inProgress() bool { return !s.read && s.lastPage > 0 }
 
 func (a *app) lineState(v *chapterView, l *chapterLine) lineState {
-	if l.hasState {
-		return l.state
-	}
 	rep := v.rep(l.versions)
 	r := rep.ch()
 	st := lineState{rep: rep, missing: r.missing, uploaded: r.uploaded, pages: r.pages}
@@ -432,7 +427,6 @@ func (a *app) lineState(v *chapterView, l *chapterLine) lineState {
 	if !st.read {
 		st.lastPage = r.lastPage
 	}
-	l.state, l.hasState = st, true
 	return st
 }
 

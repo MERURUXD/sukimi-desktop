@@ -53,49 +53,50 @@ func benchOfflineApp(b *testing.B, d *detail, queued int) *app {
 	return a
 }
 
-// BenchmarkDetailChapterViewOfflineQueue measures rebuilding chapterView and reading visible row states while a long offline queue is active.
+// BenchmarkDetailChapterViewOfflineQueue measures rebuilding chapterView and reading visible row states with empty and long offline queues.
 func BenchmarkDetailChapterViewOfflineQueue(b *testing.B) {
 	const chapters = 1000
-	const queued = 500
 	const visibleRows = 40
 
-	b.Run("SingleSource_1000ch_500queued", func(b *testing.B) {
-		d := benchDetailChapters(1, 10000, chapters)
-		a := benchOfflineApp(b, d, queued)
-		// Warm chapterBase headings cache as in normal scrolling/downloading frames.
-		_ = a.buildChapterView(d)
+	for _, queued := range []int{0, 500} {
+		b.Run(fmt.Sprintf("SingleSource_1000ch_%dqueued", queued), func(b *testing.B) {
+			d := benchDetailChapters(1, 10000, chapters)
+			a := benchOfflineApp(b, d, queued)
+			// Warm chapterBase headings cache as in normal scrolling/downloading frames.
+			_ = a.buildChapterView(d)
 
-		b.ReportAllocs()
-		b.ResetTimer()
-		for b.Loop() {
-			v := a.buildChapterView(d)
-			for i := range min(visibleRows, len(v.lines)) {
-				_ = a.lineState(v, &v.lines[i])
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				v := a.buildChapterView(d)
+				for i := range min(visibleRows, len(v.lines)) {
+					_ = a.lineState(v, &v.lines[i])
+				}
 			}
-		}
-	})
+		})
 
-	b.Run("Unified2Sources_1000ch_500queued", func(b *testing.B) {
-		d1 := benchDetailChapters(1, 10000, chapters)
-		d2 := benchDetailChapters(2, 20000, chapters)
-		d1.work = &workDetail{
-			work:    backend.Work{ID: 1, PrimaryMangaID: 1, MangaIDs: []int{1, 2}},
-			members: []backend.Manga{{ID: 1, SourceName: "甲社"}, {ID: 2, SourceName: "乙社"}},
-			others:  map[int]*detail{2: d2},
-		}
-		a := benchOfflineApp(b, d1, queued)
-		// Warm unified alignment cache as in normal downloading frames.
-		_ = a.buildChapterView(d1)
-
-		b.ReportAllocs()
-		b.ResetTimer()
-		for b.Loop() {
-			v := a.buildChapterView(d1)
-			for i := range min(visibleRows, len(v.lines)) {
-				_ = a.lineState(v, &v.lines[i])
+		b.Run(fmt.Sprintf("Unified2Sources_1000ch_%dqueued", queued), func(b *testing.B) {
+			d1 := benchDetailChapters(1, 10000, chapters)
+			d2 := benchDetailChapters(2, 20000, chapters)
+			d1.work = &workDetail{
+				work:    backend.Work{ID: 1, PrimaryMangaID: 1, MangaIDs: []int{1, 2}},
+				members: []backend.Manga{{ID: 1, SourceName: "甲社"}, {ID: 2, SourceName: "乙社"}},
+				others:  map[int]*detail{2: d2},
 			}
-		}
-	})
+			a := benchOfflineApp(b, d1, queued)
+			// Warm unified alignment cache as in normal downloading frames.
+			_ = a.buildChapterView(d1)
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				v := a.buildChapterView(d1)
+				for i := range min(visibleRows, len(v.lines)) {
+					_ = a.lineState(v, &v.lines[i])
+				}
+			}
+		})
+	}
 }
 
 // BenchmarkSaveOfflineLocs measures deduplicating and enqueuing a large batch against an existing queue.

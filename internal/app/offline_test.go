@@ -649,7 +649,7 @@ func TestOfflineQueueIndexInvalidatesOnAccountSwitch(t *testing.T) {
 	}
 }
 
-func TestChapterViewReusesComputedLineState(t *testing.T) {
+func TestChapterViewReflectsOfflineQueueState(t *testing.T) {
 	st, err := offline.Open(t.TempDir(), suwayomiAccount("https://view.example"), "https://view.example")
 	if err != nil {
 		t.Fatal(err)
@@ -687,11 +687,9 @@ func TestChapterViewReusesComputedLineState(t *testing.T) {
 	}
 	for i := range vSingle.lines {
 		l := &vSingle.lines[i]
-		if !l.hasState {
-			t.Fatalf("single-source line %d should carry cached lineState", i)
-		}
-		if st := a.lineState(vSingle, l); l.key.id == 12 && !st.offlineWait {
-			t.Fatalf("chapter 12 should report offlineWait=true")
+		wantWait := l.key.id == 12
+		if got := a.lineState(vSingle, l).offlineWait; got != wantWait {
+			t.Fatalf("single-source chapter %d offlineWait = %v; want %v", l.key.id, got, wantWait)
 		}
 	}
 
@@ -707,11 +705,12 @@ func TestChapterViewReusesComputedLineState(t *testing.T) {
 	}
 	for i := range vUnified.lines {
 		l := &vUnified.lines[i]
-		if l.key.kind == lineChapter && !l.hasState {
-			t.Fatalf("unified chapter line %d should carry cached lineState", i)
+		if l.key.kind != lineChapter {
+			continue
 		}
-		if l.key.id == 12 && !a.lineState(vUnified, l).offlineWait {
-			t.Fatalf("unified chapter 12 should report offlineWait=true")
+		wantWait := l.key.id == 12
+		if got := a.lineState(vUnified, l).offlineWait; got != wantWait {
+			t.Fatalf("unified chapter %d offlineWait = %v; want %v", l.key.id, got, wantWait)
 		}
 	}
 
