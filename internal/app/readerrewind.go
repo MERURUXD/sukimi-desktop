@@ -3,6 +3,7 @@ package app
 import (
 	"log"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 
@@ -264,26 +265,48 @@ func (a *app) continueRewind() {
 	}
 }
 
+// earlier lists the chapters before the current one, nearest first. Across
+// the sources of a work it plans on a copy of the reading route, entering
+// each step found, since the route can only plan back from chapters it
+// holds; the live route is left as it is.
+func (r *reader) earlier() []step {
+	var out []step
+	s := r.here()
+	if rt := r.rt; rt != nil {
+		u, path := rt.unified(), rt.path
+		for {
+			st, ok := workch.PlanPrev(u, path, ref(s))
+			if !ok {
+				return out
+			}
+			to, ok := rt.at(st.Ref)
+			if !ok || slices.Contains(out, to) {
+				return out
+			}
+			out = append(out, to)
+			path, s = path.Enter(u, st), to
+		}
+	}
+	if i := s.d.indexOf(s.id); i > 0 {
+		for j := i - 1; j >= 0; j-- {
+			out = append(out, step{s.d, s.d.chapters[j].id})
+		}
+	}
+	return out
+}
+
 // rewindTargets lists the look-back choices from the current chapter.
 func (a *app) rewindTargets(m locales.Messages) []menuItem {
 	r := a.reader
-	back := func(n int) (step, bool) {
-		s, ok := r.here(), false
-		for i := 0; i < n; i++ {
-			prev, more := r.before(s)
-			if !more {
-				return s, ok
-			}
-			s, ok = prev, true
-		}
-		return s, ok
-	}
+	earlier := r.earlier()
 	var out []menuItem
-	if s, ok := back(1); ok {
+	if len(earlier) >= 1 {
+		s := earlier[0]
 		out = append(out, menuItem{label: m.ReaderResumePrev(), hint: s.chapter().name, do: func() { a.startRewind(s) }})
 	}
 	for _, n := range []int{3, 5} {
-		if s, ok := back(n); ok && r.d.indexOf(r.here().id)-r.d.indexOf(s.id) >= n {
+		if len(earlier) >= n {
+			s := earlier[n-1]
 			label := m.ReaderResumePrev3()
 			if n == 5 {
 				label = m.ReaderResumePrev5()
@@ -291,7 +314,8 @@ func (a *app) rewindTargets(m locales.Messages) []menuItem {
 			out = append(out, menuItem{label: label, hint: m.ReaderResumeFrom(s.chapter().name), do: func() { a.startRewind(s) }})
 		}
 	}
-	if s, ok := back(1 << 20); ok {
+	if len(earlier) >= 1 {
+		s := earlier[len(earlier)-1]
 		out = append(out, menuItem{label: m.ReaderResumeStart(), hint: s.chapter().name, do: func() { a.startRewind(s) }})
 	}
 	out = append(out, menuItem{separator: true}, menuItem{label: m.ReaderResumePick(), icon: iconChapters, do: a.pickRewind})
@@ -329,7 +353,11 @@ func (a *app) rewindMoved(input, changed bool) {
 	if e == nil || r.resume.kind == resumeBack {
 		return
 	}
-	if cur.id == e.Origin.Chapter && p.num >= e.Origin.Page && input && r.returning == nil {
+	// Strip scrolling reaches here passively once the rows settle; the input
+	// that moved them was recorded by readingSeen.
+	user := input || r.scrolled
+	r.scrolled = false
+	if cur.id == e.Origin.Chapter && p.num >= e.Origin.Page && user && r.returning == nil {
 		a.landRewind(e.Origin)
 		return
 	}

@@ -251,3 +251,43 @@ func TestLookBackContinuesAtPageReached(t *testing.T) {
 	h.click(zh.ReaderRewindContinue())
 	h.until("back at page 3 of chapter 2", func() bool { return h.chapterNow() == "第 2 话" && h.tt.HasText("3 / 5") })
 }
+
+// Opened at a later chapter of a work with several sources, the look-back choices reach back past the first step.
+func TestLookBackTargetsAcrossRoute(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
+	u.readAt(0, "第10话")
+	var labels []string
+	act(func() {
+		for _, it := range u.a.rewindTargets(zh) {
+			labels = append(labels, it.label+"|"+it.hint)
+		}
+	})()
+	if !slices.Contains(labels, zh.ReaderResumePrev5()+"|"+zh.ReaderResumeFrom("第5话")) || !slices.Contains(labels, zh.ReaderResumeStart()+"|第1话") {
+		t.Fatalf("Look-back choices %q", labels)
+	}
+	if n := len(u.a.reader.rt.path.Steps()); n != 1 {
+		t.Errorf("Listing the choices changed the reading route: %d steps", n)
+	}
+}
+
+// Scrolling a continuous look-back down to the original page ends it.
+func TestLookBackStripEndsAtOriginalPage(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+	act(func() { h.a.rewindTargets(zh)[0].do() })()
+	h.until("chapter 4", func() bool { return h.chapterNow() == "第 4 话" })
+	act(func() {
+		// Chapter 5 joined below chapter 4, scrolled by the reader to its original page.
+		r := h.a.reader
+		r.mode = "strip"
+		r.path = []step{{r.d, apitest.ChapterID(2, 4)}, {r.d, apitest.ChapterID(2, 5)}}
+		paths := pageList{paths: []string{"a", "b", "c", "d", "e"}}
+		r.pages = append(pagesOf(0, paths), pagesOf(1, paths)...)
+		h.a.readingSeen(true)
+		r.index = 5 + 3
+		h.a.trackProgress(false) // As the settled visible rows report it.
+	})()
+	if h.a.reader.rewind != nil {
+		t.Fatal("Scrolling to the original page should end the look-back")
+	}
+}

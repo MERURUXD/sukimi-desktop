@@ -231,6 +231,7 @@ type reader struct {
 	returned    rewind.Spot
 	returning   *rewind.Spot // the original place being returned to, until its chapter loads
 	continuing  *rewind.Spot // the look-back place being continued, until its chapter loads
+	scrolled    bool         // user input moved the strip since the position was last tracked
 	resume      resumeNote
 	resumeSeq   uint64
 	peek        bool // Held from the settings panel: fade the panel out to check the page underneath without closing it.
