@@ -61,6 +61,14 @@ focus restoration, and text scaling separately from simple window resizing.
 Use [Settings layout checks and screenshots](settings.md#布局与验收) for
 offscreen evidence, and report separately what you verified in a native window.
 
+For every UI PR, attach **Before / After** screenshots of the base and latest
+revision or link to accessible images outside Git. Match fictional data, window
+size, scale, theme, language and steps. Label revisions and capture environment.
+For new screens, show the previous entry point or workflow. Include the affected
+state and typical layout. Check other uses of shared controls. Identify existing
+components and tokens, explain design exceptions and document interaction or
+screen reader results separately.
+
 For changes to visible animation, include a preview video using fictional
 data. Show the trigger, transition, and settled state at normal speed, in
 both directions for reversible transitions. State whether it is offscreen
