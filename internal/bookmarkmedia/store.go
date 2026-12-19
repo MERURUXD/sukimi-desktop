@@ -18,6 +18,7 @@ package bookmarkmedia
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -403,11 +404,22 @@ func validateRecord(rec record) error {
 // a distinct content-stamped name and committed via atomic manifest replacement
 // before removing the previous file.
 func (s *Store) Save(key Key, meta Meta, data []byte) (Entry, bool, error) {
+	return s.SaveContext(context.Background(), key, meta, data)
+}
+
+// SaveContext is Save, but abandons the write when ctx is done. ctx is checked
+// again after acquiring the store lock, so a caller that cancels ctx and then
+// calls Delete for the same key cannot have that delete undone by a save that
+// was already hashing its data.
+func (s *Store) SaveContext(ctx context.Context, key Key, meta Meta, data []byte) (Entry, bool, error) {
 	if !key.Valid() {
 		return Entry{}, false, ErrInvalidKey
 	}
 	if len(data) == 0 {
 		return Entry{}, false, ErrEmptyImage
+	}
+	if err := ctx.Err(); err != nil {
+		return Entry{}, false, err
 	}
 
 	sum := sha256Hex(data)
@@ -423,6 +435,9 @@ func (s *Store) Save(key Key, meta Meta, data []byte) (Entry, bool, error) {
 
 	if s.manifestErr != nil {
 		return Entry{}, false, s.manifestErr
+	}
+	if err := ctx.Err(); err != nil {
+		return Entry{}, false, err
 	}
 
 	oldRec, hadOld := s.entries[key]

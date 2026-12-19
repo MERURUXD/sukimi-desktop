@@ -2,6 +2,7 @@ package bookmarkmedia
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -720,6 +722,45 @@ func TestUnsupportedVersionCheckedBeforeEntrySchema(t *testing.T) {
 		if strings.Contains(de.Name(), ".corrupt-") {
 			t.Fatalf("unsupported manifest was quarantined to %s", de.Name())
 		}
+	}
+}
+
+// cancelAfterFirstCheck reports no error on its first Err call and Canceled
+// afterwards, modelling a cancel that lands while Save waits for the lock.
+type cancelAfterFirstCheck struct {
+	context.Context
+	calls atomic.Int32
+}
+
+func (c *cancelAfterFirstCheck) Err() error {
+	if c.calls.Add(1) == 1 {
+		return nil
+	}
+	return context.Canceled
+}
+
+func TestSaveContextRechecksCancellationUnderLock(t *testing.T) {
+	s := openTestStore(t, t.TempDir(), "acct-save-cancel")
+	k := Key{MangaID: 8, ChapterID: 9, Page: 2}
+
+	ctx := &cancelAfterFirstCheck{Context: context.Background()}
+	if _, _, err := s.SaveContext(ctx, k, Meta{}, fakePNG); !errors.Is(err, context.Canceled) {
+		t.Fatalf("SaveContext err = %v, want context.Canceled", err)
+	}
+	if s.Has(k) || len(s.List(Filter{})) != 0 {
+		t.Fatal("canceled save committed an entry")
+	}
+	if des, _ := os.ReadDir(s.filesDir()); len(des) != 0 {
+		t.Fatalf("canceled save left files behind: %v", des)
+	}
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := s.SaveContext(canceled, k, Meta{}, fakePNG); !errors.Is(err, context.Canceled) {
+		t.Fatalf("SaveContext(canceled) err = %v, want context.Canceled", err)
+	}
+	if _, created, err := s.SaveContext(context.Background(), k, Meta{}, fakePNG); err != nil || !created {
+		t.Fatalf("SaveContext(live) = (%v, %v), want created", created, err)
 	}
 }
 
