@@ -222,7 +222,6 @@ struct StatsBody: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(small ? 14 : 16)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .environment(\.locale, t.locale)
         .containerBackground(for: .widget) { ink.background }
         .widgetURL(link("home"))
@@ -245,13 +244,13 @@ struct StatsBody: View {
             .frame(height: 34)
             .invalidatableContent()
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(t("a11y.stats.weekChart", m.weekDone))
+            .accessibilityLabel(t(m.weekDone == 1 ? "a11y.stats.weekChartOne" : "a11y.stats.weekChart", m.weekDone))
             HStack(spacing: 4) {
                 if m.stale || m.offline { statusIcon(m) }
                 Text(m.offline ? t("status.offline") : m.stale ? updatedText(m, t)
                     : m.weekEmpty ? t("stats.weekEmpty") : t("stats.streakShort", m.streak))
             }
-            .widgetFont(11).foregroundStyle(ink.fg2).lineLimit(1).frame(height: 14).padding(.top, 8)
+            .font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(1).frame(height: 14).padding(.top, 8)
         }
     }
 
@@ -278,7 +277,7 @@ struct StatsBody: View {
                         if m.stale || m.offline { statusIcon(m) }
                         Text(caption(m, t)).lineLimit(1).minimumScaleFactor(0.7)
                     }
-                    .widgetFont(11).foregroundStyle(ink.fg2)
+                    .font(.system(size: 11)).foregroundStyle(ink.fg2)
                     .swap(month ? "m" : "w", seconds: 0.35, reduceMotion: reduceMotion)
                 }
                 .frame(height: 18)
@@ -300,7 +299,7 @@ struct StatsBody: View {
                     bar(values[i], top: top, today: current, future: !month && m.future(d),
                         width: month ? 24 : 16, height: max(height - 18, 8), radius: 5)
                     Text(month ? weekLabel(d, t) : weekday(d, t))
-                        .widgetFont(10, weight: current ? .bold : .medium)
+                        .font(.system(size: 10, weight: current ? .bold : .medium))
                         .foregroundStyle(current ? ink.fg : ink.fg2).frame(height: 12).fixedSize()
                 }
                 .frame(minWidth: 20)
@@ -312,7 +311,9 @@ struct StatsBody: View {
         .animation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.25), value: values.map { $0 ?? -1 })
         .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: month)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(month ? t("a11y.stats.monthChart", m.monthDone) : t("a11y.stats.weekChart", m.weekDone))
+        .accessibilityLabel(month
+            ? t(m.monthDone == 1 ? "a11y.stats.monthChartOne" : "a11y.stats.monthChart", m.monthDone)
+            : t(m.weekDone == 1 ? "a11y.stats.weekChartOne" : "a11y.stats.weekChart", m.weekDone))
     }
 
     // 选中块用半透明的前景色而不是实底：着色外观下文字与底都染白，实底白块会把字吃掉。
@@ -322,7 +323,7 @@ struct StatsBody: View {
                 let on = entry.range == r
                 Button(intent: SetStatsRangeIntent(r)) {
                     Text(t(r == .week ? "stats.range.week" : "stats.range.month"))
-                        .widgetFont(11, weight: .semibold).foregroundStyle(on ? ink.fg : ink.fg2)
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(on ? ink.fg : ink.fg2)
                         .padding(.horizontal, 8).frame(height: 18)
                         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(on ? ink.fg.opacity(0.14) : .clear))
                 }
@@ -347,7 +348,7 @@ struct StatsBody: View {
             top(m, t).frame(height: topH)
             divider
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(t("stats.weeks20")).widgetFont(11, weight: .semibold).foregroundStyle(ink.fg2)
+                Text(t("stats.weeks20")).font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.fg2)
                 Spacer(minLength: 0)
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(monthName(m.today, t, short: true))
@@ -363,7 +364,7 @@ struct StatsBody: View {
                 }
                 .padding(.leading, 6)
             }
-            .widgetFont(11).foregroundStyle(ink.fg2).lineLimit(1).frame(height: 16).padding(.bottom, 8)
+            .font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(1).frame(height: 16).padding(.bottom, 8)
             heatGrid(m, t, cell: cell)
             divider
             topWork(m, t)
@@ -387,7 +388,9 @@ struct StatsBody: View {
         .invalidatableContent()
         .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: cells.map { m.done($0) ?? -1 })
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(t("a11y.stats.heatChart", m.monthDone, m.data.longest))
+        .accessibilityLabel(t("a11y.stats.heatChart",
+                              t(m.monthDone == 1 ? "a11y.chapters.one" : "a11y.chapters", m.monthDone),
+                              t(m.data.longest == 1 ? "stats.day" : "stats.days", m.data.longest)))
     }
 
     @ViewBuilder private func heatCell(_ m: StatsModel, _ d: Date) -> some View {
@@ -410,8 +413,8 @@ struct StatsBody: View {
                     CoverArt(image: Snapshots.cover(StatsProvider.kind, w.cover), initial: String(w.title.prefix(1)),
                              width: 27, height: 36, radius: 4, ink: ink, glow: nil, sensitive: w.sensitive == true)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(t("stats.top")).widgetFont(10).foregroundStyle(ink.fg2)
-                        Text(w.title).widgetFont(13, weight: .semibold).foregroundStyle(ink.fg).lineLimit(1)
+                        Text(t("stats.top")).font(.system(size: 10)).foregroundStyle(ink.fg2)
+                        Text(w.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(ink.fg).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     numbers(t("stats.topN", w.n), 13, .semibold).foregroundStyle(ink.link)
@@ -419,7 +422,7 @@ struct StatsBody: View {
                 .frame(height: 36)
             }
         } else {
-            Text(t("stats.topNone")).widgetFont(11).foregroundStyle(ink.fg2).frame(height: 36)
+            Text(t("stats.topNone")).font(.system(size: 11)).foregroundStyle(ink.fg2).frame(height: 36)
         }
     }
 
@@ -427,10 +430,10 @@ struct StatsBody: View {
 
     private func title(_ m: StatsModel, _ t: Strings) -> some View {
         HStack(spacing: 5) {
-            Image(systemName: "book").widgetFont(11, weight: .semibold).foregroundStyle(ink.brand).widgetAccentable()
+            Image(systemName: "book").font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.brand).widgetAccentable()
                 .accessibilityHidden(true)
             Text(month ? t("stats.monthDone", monthName(m.today, t)) : t("stats.weekDone"))
-                .widgetFont(12, weight: .semibold).foregroundStyle(ink.fg2).lineLimit(1)
+                .font(.system(size: 12, weight: .semibold)).foregroundStyle(ink.fg2).lineLimit(1)
                 .swap(month ? "m" : "w", seconds: 0.35, reduceMotion: reduceMotion)
         }
         .frame(height: 16)
@@ -439,12 +442,12 @@ struct StatsBody: View {
     private func bigNumber(_ n: Int, empty: Bool, _ t: Strings) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text("\(n)")
-                .widgetFont(40, weight: .bold, design: .rounded, monospacedDigit: true)
+                .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
                 .foregroundStyle(empty ? ink.fg2 : ink.fg)
                 .contentTransition(.numericText(value: Double(n)))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.6), value: n)
                 .invalidatableContent()
-            Text(t("stats.unit")).widgetFont(14, weight: .semibold).foregroundStyle(ink.fg2)
+            Text(t("stats.unit")).font(.system(size: 14, weight: .semibold)).foregroundStyle(ink.fg2)
         }
         .frame(height: 46)
     }
@@ -455,7 +458,7 @@ struct StatsBody: View {
             Spacer(minLength: 4)
             numbers(value, 12, .semibold).foregroundStyle(ink.fg)
         }
-        .widgetFont(12).lineLimit(1)
+        .font(.system(size: 12)).lineLimit(1)
     }
 
     private func barTop(_ values: [Int]) -> Int { max(8, values.max() ?? 0) }
@@ -473,7 +476,7 @@ struct StatsBody: View {
     }
 
     @ViewBuilder private func statusIcon(_ m: StatsModel) -> some View {
-        Image(systemName: m.offline ? "wifi.slash" : "clock").widgetFont(10, weight: .semibold).foregroundStyle(ink.fg2)
+        Image(systemName: m.offline ? "wifi.slash" : "clock").font(.system(size: 10, weight: .semibold)).foregroundStyle(ink.fg2)
             .accessibilityHidden(true)
     }
 
@@ -510,23 +513,23 @@ struct StatsBody: View {
         return f.string(from: d)
     }
 
-    private func numbers(_ s: String, _ size: CGFloat, _ weight: Font.Weight) -> some View {
-        Text(s).widgetFont(size, weight: weight, design: .rounded, monospacedDigit: true)
+    private func numbers(_ s: String, _ size: CGFloat, _ weight: Font.Weight) -> Text {
+        Text(s).font(.system(size: size, weight: weight, design: .rounded).monospacedDigit())
     }
 
     private func signedOut(_ t: Strings) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
-                Image(systemName: "book").widgetFont(11, weight: .semibold).foregroundStyle(ink.brand).widgetAccentable()
+                Image(systemName: "book").font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.brand).widgetAccentable()
                     .accessibilityHidden(true)
-                Text(t("stats.name")).widgetFont(12, weight: .semibold).foregroundStyle(ink.fg2)
+                Text(t("stats.name")).font(.system(size: 12, weight: .semibold)).foregroundStyle(ink.fg2)
             }
             Spacer(minLength: 0)
-            Text(t("signedOut")).widgetFont(small ? 14 : 17, weight: .bold).foregroundStyle(ink.fg).lineLimit(2)
-            Text(t(small ? "stats.signedOut.hintShort" : "stats.signedOut.hint")).widgetFont(11).foregroundStyle(ink.fg2).lineLimit(2)
+            Text(t("signedOut")).font(.system(size: small ? 14 : 17, weight: .bold)).foregroundStyle(ink.fg).lineLimit(2)
+            Text(t(small ? "stats.signedOut.hintShort" : "stats.signedOut.hint")).font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(2)
             HStack(spacing: 3) {
-                Text(t("signedOut.cta")).widgetFont(12, weight: .semibold)
-                Image(systemName: "chevron.right").widgetFont(9, weight: .bold).accessibilityHidden(true)
+                Text(t("signedOut.cta")).font(.system(size: 12, weight: .semibold))
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).accessibilityHidden(true)
             }
             .foregroundStyle(ink.link).padding(.top, 4)
         }

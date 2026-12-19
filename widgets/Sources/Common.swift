@@ -64,11 +64,11 @@ struct CoverArt: View {
                 Image(nsImage: image).resizable().coverFullColor().scaledToFill()
             } else {
                 ink.ghost2
-                Text(initial).widgetFont(height * 0.34, weight: .semibold).foregroundStyle(ink.fg2)
+                Text(initial).font(.system(size: height * 0.34, weight: .semibold)).foregroundStyle(ink.fg2)
             }
             if sensitive {
                 Color.black.opacity(0.18)
-                Image(systemName: "eye.slash").widgetFont(min(width, height) * 0.28, weight: .semibold)
+                Image(systemName: "eye.slash").font(.system(size: min(width, height) * 0.28, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.9))
             }
         }
@@ -86,10 +86,10 @@ struct ProgressBar: View {
     let fill: Color
     let reduceMotion: Bool
     var label: String? = nil
+    var valueText: String? = nil
 
     var body: some View {
         let clamped = min(max(value, 0), 1)
-        let pct = Int((clamped * 100).rounded())
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(track)
@@ -100,7 +100,7 @@ struct ProgressBar: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: value)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label ?? "")
-        .accessibilityValue("\(pct)%")
+        .accessibilityValue(valueText ?? "")
     }
 }
 
@@ -136,40 +136,6 @@ let widgetShot = ProcessInfo.processInfo.environment["SUKIMI_WIDGET_SHOT"] != ni
     }
 }
 
-// 统一按系统动态字体缩放，同时把放大倍数收在固定尺寸小组件能装下的上限内，避免字号放大后裁切。
-struct WidgetFontModifier: ViewModifier {
-    @ScaledMetric private var scaledSize: CGFloat
-    private let baseSize: CGFloat
-    private let weight: Font.Weight
-    private let design: Font.Design
-    private let monospacedDigit: Bool
-
-    init(size: CGFloat, weight: Font.Weight, design: Font.Design, relativeTo textStyle: Font.TextStyle, monospacedDigit: Bool) {
-        _scaledSize = ScaledMetric(wrappedValue: size, relativeTo: textStyle)
-        baseSize = size
-        self.weight = weight
-        self.design = design
-        self.monospacedDigit = monospacedDigit
-    }
-
-    static func defaultTextStyle(for size: CGFloat) -> Font.TextStyle {
-        switch size {
-        case ..<11: .caption2
-        case ..<13: .caption
-        case ..<15: .footnote
-        case ..<17: .subheadline
-        case ..<22: .headline
-        default: .largeTitle
-        }
-    }
-
-    func body(content: Content) -> some View {
-        let size = min(scaledSize, baseSize * 1.35)
-        let font = Font.system(size: size, weight: weight, design: design)
-        content.font(monospacedDigit ? font.monospacedDigit() : font)
-    }
-}
-
 extension Image {
     // 着色 / 透明外观下封面保留全彩（macOS 15 起有这个修饰符，14 上系统不做 accented 渲染）。
     @ViewBuilder func coverFullColor() -> some View {
@@ -182,14 +148,6 @@ extension Image {
 }
 
 extension View {
-    func widgetFont(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default,
-                    relativeTo textStyle: Font.TextStyle? = nil, monospacedDigit: Bool = false) -> some View
-    {
-        modifier(WidgetFontModifier(size: size, weight: weight, design: design,
-                                    relativeTo: textStyle ?? WidgetFontModifier.defaultTextStyle(for: size),
-                                    monospacedDigit: monospacedDigit))
-    }
-
     // 换一份内容时的过渡：从下方推入，减少动态效果时只淡入淡出。
     func swap(_ id: some Hashable, seconds: Double, reduceMotion: Bool) -> some View {
         transition(reduceMotion

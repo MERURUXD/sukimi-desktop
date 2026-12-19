@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -312,4 +313,42 @@ func TestTrackerLoginTokenWhileWaiting(t *testing.T) {
 	if got := f.received(); !slices.Equal(got, []string{"bgm-token"}) {
 		t.Fatalf("Unexpected value sent to the server: %q", got)
 	}
+}
+
+// Callback HTML <html lang> must match the catalog language of the page text, even when the OS locale is unsupported (e.g. ja-JP).
+func TestTrackerLoginCallbackLangMatchesCatalog(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.shell.locale = func() string { return "ja-JP" }
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	callback := "http://127.0.0.1:" + freePort(t) + "/cb"
+	f := &fakeTrackerLogins{Conn: h.a.conn, trackers: []backend.Tracker{{ID: 2, Name: "Bangumi",
+		AuthURL: "https://bangumi.example/oauth/authorize?redirect_uri=" + url.QueryEscape(callback)}}}
+	h.a.conn, h.a.tracking = f, nil
+	h.openSettings(zh.SettingsTabTracking())
+	h.until("Tracking services loaded", func() bool { return h.tt.HasText(zh.TrackingLoginTo("Bangumi")) })
+	h.click(zh.TrackingLoginTo("Bangumi"))
+	h.until("callback waiting", func() bool { return h.tt.HasText(zh.TrackingLoginWaiting("Bangumi")) })
+	urls := h.tt.OpenedURLs()
+	u, err := url.Parse(urls[len(urls)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Get(callback + "?code=ok&state=" + u.Query().Get("state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(body)
+	if !strings.Contains(html, `<html lang="zh-Hans">`) {
+		t.Fatalf("expected callback HTML lang to match fallback catalog zh-Hans, got: %s", html)
+	}
+	if !strings.Contains(html, zh.TrackingLoginReturnPage()) {
+		t.Fatalf("expected callback HTML body to contain zh-Hans return page text, got: %s", html)
+	}
+	h.until("signed in", func() bool { return h.a.trackerLogin == nil })
 }
