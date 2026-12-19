@@ -54,9 +54,18 @@ const readingSamplesAPILevel = 13
 
 var _ backend.ReadingSamples = (*Session)(nil)
 
+// ReadingSamples returns recent visits with observed pages for the given manga.
+// Empty input returns immediately without contacting the server; any non-positive
+// ID is rejected with backend.ErrRejected before any batch is sent.
 func (s *Session) ReadingSamples(ctx context.Context, manga []int) ([]backend.ReadingSample, error) {
+	if len(manga) == 0 {
+		return nil, nil
+	}
 	ids := make([]int64, len(manga))
 	for i, id := range manga {
+		if id <= 0 {
+			return nil, backend.ErrRejected
+		}
 		ids[i] = int64(id)
 	}
 	got, err := callAtAPILevel(ctx, s, readingSamplesAPILevel, func(c *client.Client) ([]api.ReadingSample, error) {
