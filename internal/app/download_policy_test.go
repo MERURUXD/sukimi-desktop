@@ -1362,6 +1362,47 @@ func TestReadAheadSettingsChangeWhileReading(t *testing.T) {
 	}
 }
 
+// Another client moving the open manga out of an excluded category lifts the
+// local exclusion although the library reload waits until the reader closes.
+func TestReadAheadLibraryChangeWhileReading(t *testing.T) {
+	orig := changeDelay
+	changeDelay = time.Millisecond
+	t.Cleanup(func() { changeDelay = orig })
+
+	conn := &fakeDownloadPolicyConn{
+		scopeFn: func(context.Context) (backend.DownloadScope, error) {
+			return backend.DownloadScope{Categories: map[int]backend.Inclusion{9: backend.InclusionExclude}}, nil
+		},
+	}
+	e := newPolicyTestEnv(t, conn)
+	e.a.libraryLoaded = true
+	e.a.mangas = []*manga{{id: 1, categories: []int{9}}}
+	e.a.loadDownloadPolicy()
+	e.waitUntil("policy ready", func() bool { return e.a.dlPolicy.status == dlPolicyReady })
+	e.a.setReadAheadCount(2)
+	e.newSingleReader(1, []int{10, 11, 12}, 0)
+	e.a.scheduleReadAhead()
+	ra := &e.a.dlPolicy.readAhead
+	if ra.status != raSuppressed || ra.reason != "excluded" {
+		t.Fatalf("excluded gate: got %+v", ra)
+	}
+
+	loads := conn.getScopeCalls()
+	e.a.changed(backend.Change{Library: true})
+	e.waitUntil("scope reloaded and read-ahead scheduled", func() bool {
+		return conn.getScopeCalls() > loads && ra.status == raScheduled
+	})
+	if got := e.a.mangaByID(1).categories; !slices.Equal(got, []int{9}) {
+		t.Fatalf("library reloaded while reading: categories = %v", got)
+	}
+	e.fireLatestTimer()
+	e.waitUntil("window sent", func() bool { return len(conn.getAheadCalls()) == 1 })
+	if c := conn.getAheadCalls()[0]; c.anchor != 10 || !slices.Equal(c.chapters, []int{11, 12}) {
+		t.Fatalf("call = %+v; want anchor=10 chapters=[11 12]", c)
+	}
+	e.waitUntil("window active", func() bool { return ra.status == raActive && !ra.excluded })
+}
+
 // Returning from a look-back to its original chapter resumes read-ahead there.
 func TestReadAheadResumesAfterReturningFromLookBack(t *testing.T) {
 	conn := &fakeDownloadPolicyConn{}

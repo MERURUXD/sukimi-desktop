@@ -821,7 +821,10 @@ func (a *app) readAheadGate(r *reader, cur step) (reason string, waiting bool) {
 	if r.rt != nil && r.rt.loading() {
 		return "members_pending", true
 	}
-	if st != nil && st.status == dlPolicyReady && a.libraryLoaded && cur.d.m != nil {
+	// Library changes stay in the backlog while reading, so the local
+	// categories may predate a move by another client. Until the library
+	// reloads, send the window and let the server apply its exclusions.
+	if st != nil && st.status == dlPolicyReady && a.libraryLoaded && !a.changes.Library && cur.d.m != nil {
 		if m := a.mangaByID(cur.d.m.id); m != nil && !(m.shelved && len(m.categories) == 0) && readAheadExcluded(st.scope, m.categories) {
 			return "excluded", false
 		}
