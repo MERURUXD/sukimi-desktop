@@ -140,8 +140,8 @@ func (a *app) readerToDetail() {
 
 // stripTone follows the effective reading background, using dark text on light pages and light text on dark pages.
 func (a *app) stripTone(t *ui.Theme) (ink, muted, fill, hair style.Color) {
-	ink, muted = readerInk(t, a.cfg.readerBg())
-	if readerDark(t, a.cfg.readerBg()) {
+	ink, muted = readerInk(t, a.rc().readerBg())
+	if readerDark(t, a.rc().readerBg()) {
 		return ink, muted, style.RGBA(255, 255, 255, 0.08), style.RGBA(255, 255, 255, 0.14)
 	}
 	return ink, muted, style.RGBA(0, 0, 0, 0.06), style.RGBA(0, 0, 0, 0.12)
@@ -158,7 +158,7 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 	r := a.reader
 	ui.DynamicOn(live(func() stripEdge {
 		e := a.edgeAfter(r.find(at))
-		e.dark = e.kind != edgeNone && readerDark(c.Theme(), a.cfg.readerBg())
+		e.dark = e.kind != edgeNone && readerDark(c.Theme(), a.rc().readerBg())
 		return e
 	}), func(e stripEdge) {
 		if e.kind == edgeNone {

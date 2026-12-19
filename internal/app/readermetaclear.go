@@ -6,60 +6,38 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Count and clear per-work reader settings, as in the web app's remember-per-title setting.
+// Count and clear per-work reader settings from Settings. The count comes
+// from this device's store; clearing also deletes the shared fields on the
+// server so a work opened later does not take them back.
 
-// The count is for display: refresh when entering Reader Settings and after reader writes finish. Clearing lives
-// on metaWriter as clearing and shares the write queue, so count invalidation does not reset it.
 type layoutIndex struct {
-	loading, confirm bool
-	loaded           bool
-	ids              []int // Works with individually remembered reading settings.
-	cleared          bool
-	// Track count and clear failures separately. Retrying a count must never delete anything.
-	countErr, clearErr catalogError
+	confirm, cleared bool
+	clearErr         catalogError
 }
 
-// openLayoutIndex starts the count on the first display of the Settings pane.
 func (a *app) openLayoutIndex() *layoutIndex {
-	if a.layoutIndex == nil && a.conn != nil {
+	if a.layoutIndex == nil {
 		a.layoutIndex = &layoutIndex{}
-		a.loadLayoutIndex()
 	}
 	return a.layoutIndex
 }
 
-func (a *app) loadLayoutIndex() {
-	x := a.layoutIndex
-	if x == nil || x.loading || a.metaWrites.clearing {
-		return
-	}
-	x.loading, x.countErr, x.clearErr, x.confirm = true, nil, nil, false
-	s, ctx := a.conn, a.sessionCtx
-	a.later(func() func() {
-		ids, err := s.MangasWithMeta(ctx, readerMetaPrefix)
-		return func() {
-			if a.layoutIndex != x {
-				return
-			}
-			x.loading = false
-			if err != nil {
-				x.countErr = func(m locales.Messages) string { return m.ReaderMetaCountFailed(errorDetail(m, err)) }
-				return
-			}
-			x.ids, x.loaded = ids, true
-		}
-	})
-}
-
-// clearLayouts removes all per-work overrides. Reread the list first to include recently added records;
-// reader edits made during clear are queued and written afterward.
+// clearLayouts removes all per-work overrides. Reader edits made while the
+// server clear runs are queued and written afterward.
 func (a *app) clearLayouts() {
 	w := &a.metaWrites
-	if a.conn == nil || w.busy() {
+	if w.busy() {
 		return
 	}
-	if x := a.layoutIndex; x != nil {
-		x.confirm, x.clearErr, x.cleared = false, nil, false
+	x := a.openLayoutIndex()
+	x.confirm, x.clearErr, x.cleared = false, nil, false
+	a.prefAccount(false).ClearAll()
+	a.savePrefs()
+	a.syncReaderPrefs()
+	if a.conn == nil {
+		// Each work's sync state is kept, so its next online open clears the server values too.
+		x.cleared = true
+		return
 	}
 	w.clearing = true
 	s, ctx, gen, start := a.conn, a.sessionCtx, a.gen, w.seq
@@ -74,7 +52,7 @@ func (a *app) clearLayouts() {
 			}
 			w.clearing = false
 			if err == nil {
-				// Invalidate old cached overrides, but preserve new edits queued during the clear so they can be written next.
+				// Invalidate old cached metadata, but preserve new edits queued during the clear so they can be written next.
 				w.clears, w.clearedAt = w.clears+1, start
 				ds := []*detail{a.detail}
 				if r := a.reader; r != nil {
@@ -90,7 +68,7 @@ func (a *app) clearLayouts() {
 				if err != nil {
 					x.clearErr = func(m locales.Messages) string { return m.ReaderMetaClearFailed(errorDetail(m, err)) }
 				} else {
-					x.ids, x.cleared = nil, true
+					x.cleared = true
 				}
 			}
 			for id := range w.queued {
@@ -104,8 +82,8 @@ func (a *app) clearLayouts() {
 }
 
 func (a *app) layoutIndexRow() {
-	if a.settingsFresh && a.layoutIndex != nil {
-		a.loadLayoutIndex() // Recount on entering this pane; another device or the web app may have added settings.
+	if !a.canPerWork() {
+		return
 	}
 	ui.Dynamic(func() {
 		epoch.Get()
@@ -117,23 +95,16 @@ func (a *app) layoutIndexState() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	x := a.openLayoutIndex()
-	if x == nil {
-		return
-	}
-	n := len(x.ids)
+	n := a.prefAccount(false).Count()
 	hint := m.ReaderMetaHint()
 	switch {
-	case x.loading:
-		hint = m.ReaderMetaCounting()
 	case a.metaWrites.clearing:
 		hint = m.ReaderMetaClearing()
-	case x.countErr != nil:
-		hint = x.countErr(m)
 	case x.clearErr != nil:
 		hint = x.clearErr(m)
 	case x.confirm:
 		hint = m.ReaderMetaConfirm(n)
-	case x.cleared:
+	case x.cleared && n == 0:
 		hint = m.ReaderMetaCleared()
 	case n > 0:
 		hint = m.ReaderMetaRemembered(n)
@@ -141,9 +112,7 @@ func (a *app) layoutIndexState() {
 	settingRow(m.ReaderMetaRememberedManga(), hint, func() {
 		ui.Row().Style(style.Gap(8), style.NoShrink(true)).Children(func() {
 			switch {
-			case a.metaWrites.clearing || x.loading:
-			case x.countErr != nil:
-				softButton(m.ReaderRetry()).OnClick(act(a.loadLayoutIndex))
+			case a.metaWrites.clearing:
 			case x.clearErr != nil:
 				// A failed clear needs a new confirmation before retrying the deletion.
 				softButton(m.ReaderClearAgain()).OnClick(act(func() { x.confirm, x.clearErr = true, nil }))

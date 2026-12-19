@@ -439,17 +439,9 @@ func (a *app) readSettings() {
 			func() [][2]string { return pairs(readerTapOptions(m)) },
 			live(func() string { return a.cfg.readerTap() }), nil, a.setTapZones)
 	})
-	settingsSection("", "", func() {
-		settingSwitchKey("settings-remember-layout", m.SettingsRememberLayout(), m.SettingsRememberLayoutHint(),
-			live(func() bool { return a.cfg.rememberLayout() }), nil, a.setRemember)
-		settingsSub(func() {
-			settingSwitchWhy("settings-reader-per-device", m.SettingsPerDevice(), "",
-				live(func() bool { return a.cfg.ReaderPerDevice }), nil,
-				live(func() string { return needsOn(m, a.cfg.rememberLayout(), m.SettingsRememberLayout()) }),
-				a.setPerDevice)
-		})
-		a.layoutIndexRow()
-	})
+	if a.canPerWork() {
+		settingsSection("", "", a.layoutIndexRow)
+	}
 	settingsSection("", "", func() {
 		// With two pages per spread, count screens instead of pages (see reader.perScreen). The unit follows the default reading mode.
 		double := live(func() bool { return a.cfg.ReaderDouble && a.cfg.reading() != "strip" })

@@ -444,7 +444,7 @@ func (a *app) endView(e *readerEnd) {
 		style.Align(style.Center), style.Justify(style.Center), style.Padding(barH, 24),
 		style.Background(func() style.Color {
 			epoch.Get()
-			return readerBackground(c.Theme(), a.cfg.readerBg())
+			return readerBackground(c.Theme(), a.rc().readerBg())
 		}),
 	)
 	stage.IgnoreInput(live(func() bool { return r.end != e }))

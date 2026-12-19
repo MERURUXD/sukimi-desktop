@@ -1,28 +1,35 @@
 package app
 
 import (
-	"bytes"
-	"encoding/json"
-	"github.com/egoist/mygo/ui"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"strings"
-	"sync/atomic"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
+// layoutSettings opens works 2 and 3 once so each takes over its remembered layout, then opens Settings > Reading.
 func layoutSettings(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
-	h.fake.SetMangaMeta(3, "sukimi.reader.desktop.fit", "width")
+	h.fake.SetMangaMeta(3, "sukimi.reader.fit", "width")
 	h.fake.SetMangaMeta(3, "别的客户端.键", "留着")
 	h.fake.SetMangaMeta(4, "别的客户端.键", "留着")
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+	for n, row := range map[string]string{
+		"2": zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()),
+		"3": zh.DetailChapterRowProgress("第 1 话", zh.DetailPageProgressUnknownTotal(3)),
+	} {
+		h.openReader("虚构作品 "+n, row)
+		h.until("reader "+n, func() bool { return h.a.screen == screenReader })
+		act(h.a.leaveReader)()
+		h.settle()
+		act(h.a.closeDetail)()
+		h.settle()
+	}
 	h.openSettings(zh.SettingsTabRead())
 	return h
 }
@@ -88,15 +95,6 @@ func TestLayoutIndexCancelAndFailure(t *testing.T) {
 	h.until("clear succeeds on retry", func() bool { return h.tt.HasText(zh.ReaderMetaCleared()) })
 }
 
-func TestLayoutIndexRecountsAfterReaderChange(t *testing.T) {
-	h := readerHarness(t, "rtl", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.a.layoutIndex = &layoutIndex{loaded: true}
-	act(func() { h.a.setFit("width") })()
-	if h.a.layoutIndex != nil {
-		t.Error("Saving another title's layout in the reader should invalidate and recount the settings total")
-	}
-}
-
 func TestLayoutIndexShot(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("run only when exporting UI screenshots")
@@ -105,26 +103,6 @@ func TestLayoutIndexShot(t *testing.T) {
 	h.until("count of two manga", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(2)) })
 	clickRowButton(h, zh.ReaderClear())
 	saveShot(t, h, "layout-clear.png")
-}
-
-// When opening Settings before the reader's write completes, discard an early count and recount after that write.
-func TestLayoutIndexRecountsAfterWriteLands(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.fake.Chapters, h.fake.Pages = 3, 3
-	g := gateOps(t, h)
-	act(func() { h.a.cfg.Reading = "rtl" })()
-	h.connect()
-	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("reader", func() bool { return h.a.screen == screenReader })
-	g.arm("SetReaderMeta")
-	act(func() { h.a.setFit("width") })()
-	g.wait(t, "SetReaderMeta")
-	act(h.a.leaveReader)()
-	h.settle()
-	h.openSettings(zh.SettingsTabRead())
-	h.until("initial count of zero", func() bool { return h.a.layoutIndex != nil && h.a.layoutIndex.loaded })
-	g.release("SetReaderMeta")
-	h.until("recount after write", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 }
 
 // A reader edit made during clearing must queue after the clear so it is saved, not wiped.
@@ -137,7 +115,6 @@ func TestLayoutWriteDuringClearLandsAfter(t *testing.T) {
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
 	h.openSettings(zh.SettingsTabRead())
-	h.until("count of one manga", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 	g.arm("ClearReaderMeta")
 	act(func() { h.a.clearLayouts() })()
 	g.wait(t, "ClearReaderMeta")
@@ -157,60 +134,8 @@ func TestLayoutWriteDuringClearLandsAfter(t *testing.T) {
 	if _, ok := h.fake.MangaMeta(2)["sukimi.reader.mode"]; ok {
 		t.Error("Layouts saved before clearing should be removed")
 	}
-	// After disabling and re-enabling Remember Per Work, restore the post-clear edit rather than the global default.
-	act(func() { h.a.setRemember(false) })()
-	act(func() { h.a.setRemember(true) })()
 	if got := h.a.reader.layout.fit; got != "width" {
-		t.Errorf("Layout settings changed during clear were lost from cache; zoom is %q", got)
-	}
-}
-
-// A later save in the web app or on another device must be recounted on re-entering Settings > Reading.
-func TestLayoutIndexRecountsOnReentry(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.fake.Chapters, h.fake.Pages = 3, 3
-	h.connect()
-	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
-	h.openSettings(zh.SettingsTabRead())
-	h.until("count of zero", func() bool { return h.a.layoutIndex != nil && h.a.layoutIndex.loaded })
-	h.fake.SetMangaMeta(3, "sukimi.reader.dir", "ltr")
-	h.openSettings(zh.SettingsTabGeneral())
-	h.openSettings(zh.SettingsTabRead())
-	h.until("recount", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
-}
-
-// After a previous count succeeded, re-entry can fail to count. Retry must recount without deleting anything.
-func TestLayoutCountRetryNeverClears(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.fake.Chapters, h.fake.Pages = 3, 3
-	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
-	var failCount atomic.Bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		var req struct{ OperationName string }
-		json.Unmarshal(body, &req)
-		if req.OperationName == "ReaderMetaIndex" && failCount.Load() {
-			w.Write([]byte(`{"errors":[{"message":"数不了（测试）"}],"data":null}`))
-			return
-		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		h.fake.ServeHTTP(w, r)
-	}))
-	t.Cleanup(srv.Close)
-	h.url = srv.URL
-	h.connect()
-	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
-	h.openSettings(zh.SettingsTabRead())
-	h.until("count of one manga", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
-	failCount.Store(true)
-	h.openSettings(zh.SettingsTabGeneral())
-	h.openSettings(zh.SettingsTabRead())
-	h.until("count unavailable", func() bool { return h.tt.HasText(zh.ReaderMetaCountFailed("")) })
-	failCount.Store(false)
-	clickRowButton(h, zh.ReaderRetry())
-	h.until("recount", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
-	if h.fake.MetaClears() != 0 || h.fake.MangaMeta(2)["sukimi.reader.mode"] != "webtoon" {
-		t.Fatal("Retrying the count deleted settings")
+		t.Errorf("The edit made during the clear was lost; fit is %q", got)
 	}
 }
 
@@ -224,7 +149,6 @@ func TestLayoutOpenSpanningClearDropsOldMeta(t *testing.T) {
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
 	h.openSettings(zh.SettingsTabRead())
-	h.until("count of one manga", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 	g.arm("ClearReaderMeta")
 	act(func() { h.a.clearLayouts() })()
 	g.wait(t, "ClearReaderMeta")

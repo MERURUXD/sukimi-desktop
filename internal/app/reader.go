@@ -293,10 +293,9 @@ const (
 )
 
 func (a *app) newReader(d *detail) *reader {
-	l := a.readerLayout(d)
-	r := &reader{cfg: a.cfg, d: d, layout: l, preload: a.cfg.readerPreload(), look: a.cfg.look(l.mode == "strip" && !l.gap),
+	r := &reader{d: d, preload: a.cfg.readerPreload(),
 		fetching: map[step]int{}, zoom: 1, stripWidth: stripDefault, pull: ui.NewSignal(float32(0))}
-	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
+	r.useCfg(a.readerCfgFor(r))
 	r.list.Key = func(i int) any { return r.key(r.pages[i]) }
 	r.chList.Key = func(row int) any { return r.listed().chapters[r.chapterAt(row)].id }
 	return r
@@ -439,15 +438,16 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				}
 				return
 			}
+			fetched := false
 			if w := &a.metaWrites; w.clears != clears {
 				// If settings were cleared during opening, discard the fetched metadata and keep only writes since clearing began.
 				d.readerMeta = w.since(d.m.id, w.clearedAt)
 			} else if metaErr != nil {
-				log.Printf("Could not fetch this title's reading settings; using the last known settings: %v", metaErr)
+				log.Printf("Could not fetch this title's reading settings; using the settings kept on this device: %v", metaErr)
 			} else if meta != nil {
 				maps.Copy(meta, inFlight)
 				maps.Copy(meta, a.metaWrites.since(d.m.id, stamp))
-				d.readerMeta = meta
+				d.readerMeta, fetched = meta, true
 			}
 			ch := d.chapters[i]
 			r := a.newReader(d)
@@ -460,6 +460,12 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			if own {
 				r.home = d
 			}
+			// The record is keyed by the work home, known only now.
+			if fetched {
+				a.mergeServerPrefs(r, d.readerMeta)
+			}
+			r.useCfg(a.readerCfgFor(r))
+			a.readerScope, a.prefsConfirm, a.prefsDone = scopeWork, false, ""
 			r.path, r.pages = []step{{d, ch.id}}, pagesOf(0, paths)
 			if ch.inProgress() && ch.lastPage < len(r.pages) {
 				r.index = ch.lastPage
@@ -468,6 +474,9 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				a.enterReader(r)
 			} else {
 				a.reader = r
+			}
+			if fetched {
+				a.pushPrefs()
 			}
 			if own {
 				// After the reader hosts the detail, load membership and any member chapter lists.
@@ -1107,13 +1116,7 @@ func (a *app) setMode(mode string) {
 	if mode == r.mode {
 		return
 	}
-	before := r.layout
-	r.mode = mode
-	if mode != "strip" {
-		r.dir = mode
-	}
-	a.keepLayout(before)
-	a.reflow()
+	a.editPrefs(func(c *config) { c.setReading(mode) }, "dir", "strip")
 }
 
 // reflow rebuilds the layout for the new mode while keeping the current page.
@@ -1318,7 +1321,7 @@ func (a *app) readerView() {
 		}
 		bg := func() style.Color {
 			epoch.Get()
-			return readerBackground(c.Theme(), a.cfg.readerBg())
+			return readerBackground(c.Theme(), a.rc().readerBg())
 		}
 		// Reserve the reader stage and keep Back available while the page list loads.
 		ui.Show(live(func() bool { return len(r.pages) > 0 }), func() {
@@ -1434,7 +1437,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		touch()
 	})
 	ui.Watch(epoch.Get, func(_, _ int) {
-		if !a.motion.entering() && isAIEnhance(a.cfg.readerEnhance()) && r.viewW > 0 && r.viewH > 0 {
+		if !a.motion.entering() && isAIEnhance(a.rc().readerEnhance()) && r.viewW > 0 && r.viewH > 0 {
 			vk := upscaleViewKey{
 				viewW:      r.viewW,
 				viewH:      r.viewH,
@@ -1695,12 +1698,12 @@ func (a *app) pageBody(i int) {
 		// Rebuild the page slot on image or error changes; background and theme styling update independently.
 		ink := func() style.Color {
 			epoch.Get()
-			ink, _ := readerInk(ui.Untrack(c.Theme), a.cfg.readerBg())
+			ink, _ := readerInk(ui.Untrack(c.Theme), a.rc().readerBg())
 			return ink
 		}
 		muted := func() style.Color {
 			epoch.Get()
-			_, muted := readerInk(ui.Untrack(c.Theme), a.cfg.readerBg())
+			_, muted := readerInk(ui.Untrack(c.Theme), a.rc().readerBg())
 			return muted
 		}
 		m := locales.In(c.Locale())
@@ -1745,7 +1748,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	zoomInput := ui.NewSignal(false)
 	var cancelZoom func()
 	noteZoom := func(before float32) {
-		if r.zoom == before || a.cfg.readerEnhance() == enhanceOff {
+		if r.zoom == before || a.rc().readerEnhance() == enhanceOff {
 			return
 		}
 		if cancelZoom != nil {

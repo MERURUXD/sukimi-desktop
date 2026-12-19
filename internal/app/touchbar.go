@@ -253,16 +253,16 @@ var touchBarSetters = map[touchbar.Setting]func(a *app, in touchbar.Intent){
 		a.reader.stripWidth = float64(min(stripMax, max(stripMin, in.Value)))
 	},
 	touchbar.SetBright: func(a *app, in touchbar.Intent) {
-		a.touchBarFilters(in, min(100, max(30, in.Value)), a.cfg.ReaderWarm)
+		a.touchBarFilters(in, min(100, max(30, in.Value)), a.rc().ReaderWarm)
 	},
 	touchbar.SetWarm: func(a *app, in touchbar.Intent) {
-		a.touchBarFilters(in, a.cfg.bright(), min(60, max(0, in.Value)))
+		a.touchBarFilters(in, a.rc().bright(), min(60, max(0, in.Value)))
 	},
 	touchbar.SetGray: func(a *app, in touchbar.Intent) {
-		a.setFilters(a.cfg.bright(), a.cfg.ReaderWarm, in.On, a.cfg.ReaderInvert)
+		a.setFilters(a.rc().bright(), a.rc().ReaderWarm, in.On, a.rc().ReaderInvert)
 	},
 	touchbar.SetInvert: func(a *app, in touchbar.Intent) {
-		a.setFilters(a.cfg.bright(), a.cfg.ReaderWarm, a.cfg.ReaderGray, in.On)
+		a.setFilters(a.rc().bright(), a.rc().ReaderWarm, a.rc().ReaderGray, in.On)
 	},
 	touchbar.SetEnhance:    func(a *app, in touchbar.Intent) { a.setEnhance(in.Text) },
 	touchbar.SetBackground: func(a *app, in touchbar.Intent) { a.setReaderBg(in.Text) },
@@ -326,7 +326,7 @@ func barScrubOverlay(show func() bool, label func() string) {
 
 func (a *app) touchBarFilters(in touchbar.Intent, bright, warm int) {
 	if in.Kind == touchbar.Set {
-		a.setFilters(bright, warm, a.cfg.ReaderGray, a.cfg.ReaderInvert)
+		a.setFilters(bright, warm, a.rc().ReaderGray, a.rc().ReaderInvert)
 		return
 	}
 	a.previewFilters(bright, warm)
