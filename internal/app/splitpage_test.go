@@ -262,7 +262,7 @@ func TestSplitShots(t *testing.T) {
 	saveShot(t, h, "split-strip.png")
 }
 
-func TestReaderPanelPerDeviceHintAndSplitCopy(t *testing.T) {
+func TestReaderPanelScopeHintAndSplitCopy(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 2, 2
 	act(func() { h.a.cfg.Reading = "strip" })()
@@ -273,18 +273,12 @@ func TestReaderPanelPerDeviceHintAndSplitCopy(t *testing.T) {
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("reader opens", func() bool { return h.a.screen == screenReader })
 	h.click(zh.ReaderSettings())
-	h.until("layout hint in the reader settings panel", func() bool { return h.tt.HasText(zh.ReaderRememberLayoutHint()) })
+	h.until("scope hint in the reader settings panel", func() bool { return h.tt.HasText(zh.ReaderScopeWorkHint("虚构作品 2")) })
 	if h.tt.HasText(zh.ReaderSeamlessHint()) {
 		t.Fatal("seamless strip mode should not show a hint when crop and split are disabled")
 	}
-	act(func() {
-		act(func() { h.a.cfg.ReaderPerDevice = true })()
-		act(func() { h.a.cfg.ReaderSplit = true })()
-	})()
+	act(func() { h.a.setSplit(true) })()
 	h.tt.Frame()
-	if !h.tt.HasText(zh.ReaderRememberLayoutPerDeviceHint()) || h.tt.HasText(zh.ReaderRememberLayoutHint()) {
-		t.Fatalf("per-device layout still shows the shared-device hint: %q", h.tt.Texts())
-	}
 	panelTab(h, zh.ReaderTabPicture())
 	if !h.tt.HasText(zh.ReaderSeamlessHint()) {
 		t.Fatal("split pages should show a hint in seamless strip mode")

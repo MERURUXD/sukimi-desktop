@@ -221,12 +221,12 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	picker := zh.SettingsPickerAria(zh.ReaderEnhance(), zh.ReaderEnhanceOff())
 	h.until("settings panel", func() bool { return h.tt.HasText(picker) })
 	pickMenu(h, picker, zh.ReaderEnhanceLanczos())
-	h.until("toggle takes effect", func() bool { return h.a.cfg.readerEnhance() == enhanceLanczos })
+	h.until("toggle takes effect", func() bool { return h.a.rc().readerEnhance() == enhanceLanczos })
 	if !h.tt.HasText(zh.ReaderEnhanceHint()) {
 		t.Fatalf("The panel should show the shortcut hint when enhancement is enabled; visible text: %q", h.tt.Texts())
 	}
 	panelClick(h, zh.ReaderEnhanceSharpen())
-	h.until("independent sharpening option applied", func() bool { return h.a.cfg.readerSharpen() && h.a.activeSharpen() })
+	h.until("independent sharpening option applied", func() bool { return h.a.rc().readerSharpen() && h.a.activeSharpen() })
 
 	// O must not trigger original-image comparison while the popover is open.
 	h.tt.KeyPress(0, ui.KeyO)

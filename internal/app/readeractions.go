@@ -13,50 +13,15 @@ import (
 
 // Persist reader preference changes immediately and apply them to the reader if it is open.
 
-// Layout, direction, spread, and zoom changes from the reader apply to this title when enabled (see keepLayout); Settings sets global defaults.
+// Page and image settings changed in the reader apply to this work unless the panel is set to the global defaults;
+// Settings always changes the global defaults. editPrefs applies the effects through syncReaderPrefs.
 
 func (a *app) setFit(fit string) {
-	r := a.reader
-	if r == nil {
-		a.cfg.ReaderFit = fit
-		a.saveConfig()
-		return
-	}
-	before := r.layout
-	r.fit = fit
-	a.keepLayout(before)
-	a.resetZoom()
-}
-
-// On changes to title or per-device persistence, recompute the open reader's layout under the new rule.
-// Otherwise, the first edit after disabling remembered settings could save the title's entire layout as the global default.
-// Enabling remembered settings mid-read uses the work settings held in this session. Check the server next time the reader opens.
-func (a *app) setRemember(on bool) {
-	a.cfg.ReaderRemember = onOff(on)
-	a.saveConfig()
-	a.relayout()
-}
-
-func (a *app) setPerDevice(on bool) {
-	a.cfg.ReaderPerDevice = on
-	a.saveConfig()
-	a.relayout()
-}
-
-func (a *app) relayout() {
-	r := a.reader
-	if r == nil {
-		return
-	}
-	if l := a.readerLayout(r.d); l != r.layout {
-		r.layout = l
-		a.reflow()
-	}
+	a.editPrefs(func(c *config) { c.ReaderFit = fit }, "fit")
 }
 
 func (a *app) setReaderBg(bg string) {
-	a.cfg.ReaderBg = bg
-	a.saveConfig()
+	a.editPrefs(func(c *config) { c.ReaderBg = bg }, "bg")
 }
 
 func (a *app) setTapZones(z string) {
@@ -313,81 +278,48 @@ func imageExt(data []byte) string {
 // Spread and processing settings. While reprocessing loaded pages in the background, keep the old image visible and do not download again.
 
 func (a *app) setDouble(on bool) {
-	r := a.reader
-	if r == nil {
-		a.cfg.ReaderDouble = on
-		a.saveConfig()
-		return
-	}
-	before := r.layout
-	r.twoUp = on
-	a.keepLayout(before)
-	a.syncLook()
-	a.show(r.index)
+	a.editPrefs(func(c *config) { c.ReaderDouble = on }, "double")
 }
 
 func (a *app) setOffsetFirst(on bool) {
-	a.cfg.ReaderOffset = onOff(on)
-	a.saveConfig()
-	if a.reader != nil {
-		a.show(a.reader.index)
-	}
+	a.editPrefs(func(c *config) { c.ReaderOffset = onOff(on) }, "offset")
 }
 
 func (a *app) setSplit(on bool) {
-	a.cfg.ReaderSplit = on
-	a.saveConfig()
-	if r := a.reader; r != nil {
-		a.showSpread(r.index, r.pin, 0) // Recompute dimensions and progress for the new spread.
-	}
+	a.editPrefs(func(c *config) { c.ReaderSplit = on }, "split")
 }
 
 func (a *app) setGap(on bool) {
-	r := a.reader
-	if r == nil {
-		a.cfg.ReaderGap = on
-		a.saveConfig()
-		return
-	}
-	before := r.layout
-	r.gap = on
-	a.keepLayout(before)
-	a.syncLook()
+	a.editPrefs(func(c *config) { c.ReaderGap = on }, "gap")
 }
 
 func (a *app) setCrop(on bool) {
-	a.cfg.ReaderCrop = on
-	a.saveConfig()
-	a.syncLook()
+	a.editPrefs(func(c *config) { c.ReaderCrop = on }, "crop")
 }
 
 func (a *app) setEnhance(mode string) {
-	if a.cfg.ReaderEnhance == enhanceSharpen {
-		a.cfg.ReaderSharpen = true
-	}
 	switch mode {
 	case enhanceSharpen:
-		mode = enhanceLanczos
-		a.cfg.ReaderSharpen = true
+		a.editPrefs(func(c *config) {
+			c.ReaderEnhance, c.ReaderSharpen = enhanceLanczos, true
+		}, "enhance", "sharpen")
+		return
 	case "ai_bw", "ai_color":
 		mode = enhanceAI
 	}
 	mode = readerEnhances[pick(readerEnhances, mode)].value
-	if mode == enhanceOff {
-		a.cfg.ReaderEnhance = ""
-	} else {
-		a.cfg.ReaderEnhance = mode
-	}
-	a.saveConfig()
-	a.syncReaderUpscale()
+	a.editPrefs(func(c *config) { prefFieldNamed("enhance").set(c, mode) }, "enhance")
 }
 
 func (a *app) setSharpen(on bool) {
-	if a.cfg.ReaderEnhance == enhanceSharpen {
-		a.cfg.ReaderEnhance = enhanceLanczos
+	a.editPrefs(func(c *config) { prefFieldNamed("sharpen").set(c, on2pref(on)) }, "sharpen")
+}
+
+func on2pref(on bool) string {
+	if on {
+		return prefOn
 	}
-	a.cfg.ReaderSharpen = on
-	a.saveConfig()
+	return prefOff
 }
 
 func (a *app) setUpscaleModel(v string) {
@@ -417,23 +349,24 @@ func (a *app) previewFilters(bright, warm int) {
 }
 
 func (a *app) setFilters(bright, warm int, gray, invert bool) {
-	a.cfg.ReaderBright, a.cfg.ReaderWarm, a.cfg.ReaderGray, a.cfg.ReaderInvert = bright, warm, gray, invert
-	if bright >= 100 {
-		a.cfg.ReaderBright = 0
-	}
-	a.syncLook()
-	a.saveConfig()
+	a.editPrefs(func(c *config) {
+		c.ReaderBright, c.ReaderWarm, c.ReaderGray, c.ReaderInvert = bright, warm, gray, invert
+		if bright >= 100 {
+			c.ReaderBright = 0
+		}
+	}, "bright", "warm", "gray", "invert")
+	a.syncLook() // A preview that ended on the saved value still needs the original image back.
 }
 
 func (a *app) syncLook() {
 	r := a.reader
-	if r == nil {
+	if r == nil || r.cfg == nil {
 		return
 	}
-	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
+	r.bright, r.warm = float64(r.cfg.bright()), float64(r.cfg.ReaderWarm)
 	wasPreview := r.previewing
 	r.previewing = false
-	if look := a.cfg.look(r.mode == "strip" && !r.gap); look != r.look {
+	if look := r.cfg.look(r.mode == "strip" && !r.gap); look != r.look {
 		r.look = look
 		r.lookRev++
 		a.relookReaderUpscale()

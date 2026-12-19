@@ -801,13 +801,6 @@
       }
     }
   },
-  "@readerMetaCountFailed": {
-    "placeholders": {
-      "detail": {
-        "type": "String"
-      }
-    }
-  },
   "@readerMetaRemembered": {
     "placeholders": {
       "count": {
@@ -2525,19 +2518,17 @@
   "readerRouteAskChoice": "{source} 缺下一话，以下来源都有。",
   "readerRouteAskPartial": "部分来源的章节未能载入，无法确认下一话。",
   "readerRouteVersionsNote": "从所选版本自己的进度开始，仅对本次阅读有效。",
-  "readerLayoutSaveFailed": "此作品的阅读方式未能保存到服务端：{detail}",
+  "readerLayoutSaveFailed": "阅读方式已在这台电脑保存，但未能同步到服务端，下次打开此作品时会重试：{detail}",
   "readerLibraryUpdating": "正在更新书库，请稍后再试",
   "readerMarkFailed": "标记失败：{detail}",
   "readerMediaBrand": "ISO 媒体，品牌 {brand}",
   "readerMetaClearFailed": "清除失败：{detail}",
   "readerMetaCleared": "已清除，所有作品将使用上方的默认设置",
   "readerMetaClearing": "正在清除…",
-  "readerMetaConfirm": "{count, plural, other {将从服务端删除 # 部作品的阅读方式、方向和缩放，所有设备（含网页版）将改用此处的默认设置}}",
-  "readerMetaCountFailed": "无法统计：{detail}",
-  "readerMetaCounting": "正在统计…",
-  "readerMetaHint": "暂无",
-  "readerMetaRemembered": "{count, plural, other {已记住 # 部作品的单独设置}}",
-  "readerMetaRememberedManga": "单独记住的作品",
+  "readerMetaConfirm": "{count, plural, other {将清除 # 部作品在这台电脑上的单独设置，并删除服务端为网页版保存的阅读方式、方向和缩放}}",
+  "readerMetaHint": "在阅读器里调整时，默认只改当前作品",
+  "readerMetaRemembered": "{count, plural, other {# 部作品有单独设置}}",
+  "readerMetaRememberedManga": "单独设置的作品",
   "readerNextChapter": "下一话",
   "readerNoPages": "此话没有页面",
   "readerNotConnected": "未连接服务端",
@@ -2567,11 +2558,6 @@
   "readerReloadChapterHint": "重新获取页面，保留当前位置",
   "readerReloadFailed": "重新载入失败：{detail}",
   "readerReloading": "正在重新载入…",
-  "readerRememberLayout": "按作品记住阅读方式",
-  "readerRememberLayoutGroup": "记住设置",
-  "readerRememberLayoutHint": "阅读方式、方向、拼版和缩放按作品记住，网页版和其他设备通用",
-  "readerRememberLayoutOffHint": "关闭时，此处的修改适用于所有作品",
-  "readerRememberLayoutPerDeviceHint": "阅读方式、方向、拼版和缩放按作品记住，仅作用于这台电脑",
   "readerResetFilters": "滤镜恢复默认",
   "readerRetry": "重试",
   "readerSave": "保存",
@@ -2606,7 +2592,6 @@
   "readerTapOff": "关闭",
   "readerTapVertical": "上下",
   "readerTapZones": "点击分区",
-  "readerThisDeviceOnly": "仅限这台电脑",
   "readerTwoPageSplitHint": "双页模式下跨页大图已独占一屏，不再拆分",
   "readerUpscaleStatusDone": "当前页：{model}",
   "readerUpscaleStatusError": "增强失败，已退回清晰缩放：{detail}",
@@ -3018,7 +3003,6 @@
   "settingsPageDirection": "翻页方向",
   "settingsPageDirectionHintStrip": "长条模式没有翻页方向",
   "settingsPageGap": "长条页间留缝",
-  "settingsPerDevice": "仅限这台电脑",
   "settingsPickerAria": "{label}：{shown}",
   "settingsPreload": "预加载页数",
   "settingsPreloadScreenCount": "预加载屏数",
@@ -3044,8 +3028,6 @@
   "settingsReduceMotionHintMac": "在「系统设置 › 辅助功能 › 动态效果」中更改",
   "settingsRefreshMangaInfo": "同时刷新漫画信息",
   "settingsRefreshMangaInfoHint": "包括简介、作者和封面，检查会变慢",
-  "settingsRememberLayout": "按作品记住阅读方式",
-  "settingsRememberLayoutHint": "在阅读器中调整的阅读方式、方向、拼版和缩放按作品记住，网页版和其他设备通用",
   "settingsRemove": "移除",
   "settingsRemoveExtensionHint": "已安装的扩展不会被卸载",
   "settingsRemoveExtensionPrompt": "移除「{name}」？",
@@ -4471,5 +4453,80 @@
   "readerPaceWork": "按你读这部作品的速度估算",
   "readerPacePaged": "按你分页阅读的速度估算",
   "readerPaceStrip": "按你长条阅读的速度估算",
-  "readerPaceAll": "按你的整体阅读速度估算"
+  "readerPaceAll": "按你的整体阅读速度估算",
+  "readerScope": "设置范围",
+  "readerScopeWork": "此作品",
+  "readerScopeWorkCount": "{count, plural, other {此作品 #}}",
+  "readerScopeGlobal": "全局",
+  "readerScopeWorkHint": "只改《{title}》，没单独设置的项跟随全局",
+  "readerScopeGlobalHint": "改动影响所有作品",
+  "readerControlsGlobal": "这一栏的设置对所有作品生效",
+  "readerPrefRestore": "恢复跟随全局（{value}）",
+  "readerPrefKept": "此作品单独设为「{value}」，不受这里影响",
+  "readerWorkOverrides": "{count, plural, other {# 项单独设置}}",
+  "readerWorkFollowsGlobal": "此作品全部跟随全局",
+  "readerRestoreAll": "全部恢复",
+  "readerApplyGlobal": "设为全局默认",
+  "readerApplyGlobalConfirm": "{count, plural, other {把这 # 项设为全局默认？}}没有单独设置的作品都会改用：{list}。",
+  "readerGlobalKeepsWork": "《{title}》单独设的{count, plural, other { # 项}}不变",
+  "readerGlobalSettingsHint": "应用设置里也能改全局默认",
+  "readerPrefsRestored": "已全部恢复跟随全局",
+  "readerPrefsApplied": "已设为全局默认",
+  "readerPrefItem": "{name}「{value}」",
+  "readerPrefSeparator": "、",
+  "readerOn": "开",
+  "readerOff": "关",
+  "readerWorkSaveFailed": "此作品的阅读设置未能保存：{detail}",
+  "@readerScopeWorkHint": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerPrefRestore": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerPrefKept": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerApplyGlobalConfirm": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerGlobalKeepsWork": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerPrefItem": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerWorkSaveFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  }
 }

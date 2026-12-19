@@ -135,6 +135,7 @@ func (a *app) refreshWorkDetail(d *detail) {
 			w.checked, w.supported, w.activitySupported = true, supported, activitySupported
 			w.work, w.members = group, members
 			w.linked = nil // The server's membership now replaces the optimistic overlay.
+			a.learnWork(d)
 			if w.view != 0 && !slices.Contains(group.MangaIDs, w.view) {
 				w.view = 0
 			}
