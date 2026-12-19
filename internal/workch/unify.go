@@ -84,6 +84,27 @@ func Unify(primary int, sources []Source, missing []int) Unified {
 			ps = append(ps, profileOf(s))
 		}
 	}
+	return unifyProfiles(primary, ps, missing)
+}
+
+// UnifyWithHeads runs Unify and computes per-source chapter headings in a single parse pass per source.
+// The returned headings slice parallels sources, with headings[i] matching Heads(sources[i]).
+func UnifyWithHeads(primary int, sources []Source, missing []int) (Unified, [][]Heading) {
+	ps := make([]*profile, 0, len(sources))
+	heads := make([][]Heading, len(sources))
+	for i, s := range sources {
+		if len(s.Chapters) == 0 {
+			heads[i] = []Heading{}
+			continue
+		}
+		chs, scheme, hs, foldedTitle := parseSource(s, true)
+		heads[i] = hs
+		ps = append(ps, profileFromParsed(s.Manga, foldedTitle, chs, scheme))
+	}
+	return unifyProfiles(primary, ps, missing), heads
+}
+
+func unifyProfiles(primary int, ps []*profile, missing []int) Unified {
 	slices.SortFunc(ps, func(a, b *profile) int {
 		if (a.manga == primary) != (b.manga == primary) {
 			if a.manga == primary {
@@ -399,11 +420,18 @@ func refs(chs []chapter) []Ref {
 
 // sequence finalizes the rows and renumbers conflict regions by first appearance.
 func (q *seq) sequence() Sequence {
-	s := Sequence{Members: q.members, Scheme: q.scheme, Entries: make([]Entry, len(q.rows)), index: map[Ref]int{}}
-	ids := map[int]int{}
+	refsCount := 0
+	for _, r := range q.rows {
+		refsCount += len(r.versions)
+	}
+	s := Sequence{Members: q.members, Scheme: q.scheme, Entries: make([]Entry, len(q.rows)), index: make(map[Ref]int, refsCount)}
+	var ids map[int]int
 	for i, r := range q.rows {
 		e := Entry{Key: r.key(), Match: r.match, Versions: r.versions}
 		if r.region != 0 {
+			if ids == nil {
+				ids = map[int]int{}
+			}
 			if _, ok := ids[r.region]; !ok {
 				ids[r.region] = len(ids) + 1
 			}

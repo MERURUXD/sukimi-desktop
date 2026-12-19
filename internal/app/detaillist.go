@@ -128,23 +128,35 @@ func (b *chapterBase) update(lists []*detail, primary int, missing []int, unify 
 	if b.heads != nil && slices.Equal(b.stamp, stamp) && (b.unified.Sequences != nil) == unify {
 		return
 	}
-	b.stamp, b.heads, b.unified = stamp, map[int]workch.Heading{}, workch.Unified{}
-	var sources []workch.Source
+	total := 0
 	for _, d := range lists {
-		title := d.name()
-		src := workch.Source{Manga: d.m.id, Title: title, Chapters: make([]workch.Chapter, len(d.chapters))}
-		for i, c := range d.chapters {
-			src.Chapters[i] = workch.Chapter{ID: c.id, Name: c.name, Scanlator: c.scanlator}
+		total += len(d.chapters)
+	}
+	b.stamp, b.heads, b.unified = stamp, make(map[int]workch.Heading, total), workch.Unified{}
+	sources := make([]workch.Source, len(lists))
+	for i, d := range lists {
+		src := workch.Source{Manga: d.m.id, Title: d.name(), Chapters: make([]workch.Chapter, len(d.chapters))}
+		for j, c := range d.chapters {
+			src.Chapters[j] = workch.Chapter{ID: c.id, Name: c.name, Scanlator: c.scanlator}
 		}
-		for i, h := range workch.Heads(src) {
-			b.heads[d.chapters[i].id] = h
-		}
-		sources = append(sources, src)
+		sources[i] = src
 	}
 	if unify {
-		b.unified = workch.Unify(primary, sources, missing)
+		var heads [][]workch.Heading
+		b.unified, heads = workch.UnifyWithHeads(primary, sources, missing)
 		if b.unified.Sequences == nil {
 			b.unified.Sequences = []workch.Sequence{}
+		}
+		for i, d := range lists {
+			for j, h := range heads[i] {
+				b.heads[d.chapters[j].id] = h
+			}
+		}
+	} else {
+		for i, d := range lists {
+			for j, h := range workch.Heads(sources[i]) {
+				b.heads[d.chapters[j].id] = h
+			}
 		}
 	}
 }

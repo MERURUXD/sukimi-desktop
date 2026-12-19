@@ -1,6 +1,10 @@
 package workch
 
-import "testing"
+import (
+	"math/rand/v2"
+	"slices"
+	"testing"
+)
 
 func TestHead(t *testing.T) {
 	cases := []struct {
@@ -61,4 +65,85 @@ func TestHeadsResolveLastPart(t *testing.T) {
 	check(source(1, "灯塔之歌", "第1季 第9话", "第1季 第10话 上", "第1季 第10话 下",
 		"第2季 第9话", "第2季 第10话 上", "第2季 第10话 中", "第2季 第10话 下"),
 		[]int8{0, 1, 2, 0, 1, 2, 3})
+}
+
+func TestHeadMixedByteLengthFolding(t *testing.T) {
+	// 'Ⱥ' (2 bytes -> 'ⱥ' 3 bytes) twice (+2) and '！' (3 bytes -> '!' 1 byte) (-2) keep total byte length equal while shifting intermediate offsets.
+	name := "ȺȺ第12话！潮汐"
+	got := Head("", name)
+	want := Heading{Kind: Regular, Num: 12 * whole, Part: 0, Rest: "ȺȺ ！潮汐"}
+	if got != want {
+		t.Errorf("Head(%q) = %+v, want %+v", name, got, want)
+	}
+	hs := Heads(source(1, "", name, "Ｃｈａｐｔｅｒ　１２：Ｔｉｔｌｅ"))
+	if len(hs) != 2 || hs[0] != want || hs[1] != (Heading{Regular, 12 * whole, 0, "Ｔｉｔｌｅ"}) {
+		t.Errorf("Heads returned %+v", hs)
+	}
+}
+
+func TestUnifyWithHeadsMatchesSeparateCalls(t *testing.T) {
+	verify := func(label string, primary int, srcs []Source, missing []int) {
+		t.Helper()
+		wantU := Unify(primary, srcs, missing)
+		gotU, gotH := UnifyWithHeads(primary, srcs, missing)
+		if !equalUnified(gotU, wantU) {
+			t.Fatalf("%s: UnifyWithHeads Unified differs from Unify", label)
+		}
+		if len(gotH) != len(srcs) {
+			t.Fatalf("%s: got %d heading slices, want %d", label, len(gotH), len(srcs))
+		}
+		for i, s := range srcs {
+			wantH := Heads(s)
+			if !slices.Equal(gotH[i], wantH) {
+				t.Fatalf("%s: source %d headings = %+v, want %+v", label, i, gotH[i], wantH)
+			}
+		}
+	}
+
+	verify("empty", 1, []Source{{Manga: 1, Title: "灯塔之歌"}, {Manga: 2, Title: "灯塔之歌"}}, []int{3})
+	verify("multi-source-parts-and-conflicts", 1, []Source{
+		source(1, "灯塔之歌", "序章 起点", "第1话 出航", "第2话 上", "第2话 下", "第3话 下", "Ｃｈａｐｔｅｒ　４：Ｔｉｔｌｅ", "番外 夏日祭"),
+		source(2, "灯塔之歌", "Ch.1 - 出航", "Ch.2 (1)|甲组", "Ch.2 (2)|甲组", "Ch.2 (1)|乙组", "Ch.2 (2)|乙组", "Ch.2 (3)|乙组", "Ch.4 Title"),
+		{Manga: 3, Title: "灯塔之歌"},
+	}, nil)
+
+	for seed := range uint64(100) {
+		r := rand.New(rand.NewPCG(seed+1000, 0))
+		srcs := make([]Source, 1+r.IntN(4))
+		for i := range srcs {
+			srcs[i] = randomSource(r, i+1)
+		}
+		verify("random", 1+r.IntN(len(srcs)), srcs, nil)
+	}
+}
+
+func TestMixedLayoutsFastPath(t *testing.T) {
+	// Single-entry and single-scanlator groups must return nil without allocating.
+	single := localsOf(func() []chapter {
+		chs, _ := chaptersOf(source(1, "灯塔之歌", "第1话", "第2话 上", "第2话 中", "第2话 下", "第3话|甲组", "第4话 上|甲组", "第4话 下|乙组"))
+		return chs
+	}())
+	if got := mixedLayouts(single); len(got) != 0 {
+		t.Fatalf("mixedLayouts(single) = %v, want empty", got)
+	}
+	if allocs := testing.AllocsPerRun(100, func() { _ = mixedLayouts(single) }); allocs != 0 {
+		t.Errorf("mixedLayouts(single) allocated %.1f times, want 0", allocs)
+	}
+
+	// Overlapping unequal split layouts across distinct scanlators must still be flagged.
+	overlapping, _ := chaptersOf(source(1, "灯塔之歌",
+		"第10话 上|甲组", "第10话 下|甲组",
+		"第10话 上|乙组", "第10话 中|乙组", "第10话 下|乙组",
+		"第11话 上|甲组", "第11话 下|甲组",
+		"第11话 上|乙组", "第11话 下|乙组",
+	))
+	got := mixedLayouts(localsOf(overlapping))
+	g10 := group{class: Regular, num: 10 * whole}
+	g11 := group{class: Regular, num: 11 * whole}
+	if !got[g10] {
+		t.Errorf("expected chapter 10 to be flagged as mixed layout, got %v", got)
+	}
+	if got[g11] {
+		t.Errorf("expected chapter 11 (equal layouts) not to be flagged, got %v", got)
+	}
 }

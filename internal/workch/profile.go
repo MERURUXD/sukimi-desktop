@@ -95,10 +95,14 @@ type profile struct {
 }
 
 func profileOf(s Source) *profile {
-	chs, scheme := chaptersOf(s)
-	p := &profile{manga: s.Manga, scheme: scheme, season: firstSeason(s.Title, chs)}
+	chs, scheme, _, foldedTitle := parseSource(s, false)
+	return profileFromParsed(s.Manga, foldedTitle, chs, scheme)
+}
+
+func profileFromParsed(manga int, foldedTitle string, chs []chapter, scheme Scheme) *profile {
+	p := &profile{manga: manga, scheme: scheme, season: firstSeason(foldedTitle, chs)}
 	p.locals = localsOf(chs)
-	p.unitAt = map[group]int{}
+	p.unitAt = make(map[group]int, len(p.locals))
 	unit := unitClass(p.scheme)
 	for i, l := range p.locals {
 		if _, seen := p.unitAt[l.group]; l.class == unit && !seen {
@@ -110,13 +114,51 @@ func profileOf(s Source) *profile {
 
 // chaptersOf parses chapter names, derives numbering scopes and the scheme, and resolves final-part markers such as "下 / 后篇".
 func chaptersOf(s Source) ([]chapter, Scheme) {
+	chs, scheme, _, _ := parseSource(s, false)
+	return chs, scheme
+}
+
+// parseSource folds s.Title once and runs scan once per chapter, deriving the numbering scheme and resolving final-part markers.
+// When withHeads is true, it also builds display headings from the same scan pass without re-scanning.
+func parseSource(s Source, withHeads bool) ([]chapter, Scheme, []Heading, string) {
+	if len(s.Chapters) == 0 {
+		var hs []Heading
+		if withHeads {
+			hs = []Heading{}
+		}
+		return nil, Continuous, hs, ""
+	}
+	foldedTitle := fold(s.Title)
 	chs := make([]chapter, len(s.Chapters))
+	var hs []Heading
+	var at []int
+	var b strings.Builder
+	if withHeads {
+		hs = make([]Heading, len(s.Chapters))
+	}
 	for i, c := range s.Chapters {
-		chs[i] = chapter{ref: Ref{Manga: s.Manga, Chapter: c.ID}, scan: strings.TrimSpace(c.Scanlator), label: parse(s.Title, c.Name)}
+		folded, same := foldMapped(c.Name)
+		l, used := scan(folded, foldedTitle)
+		chs[i] = chapter{ref: Ref{Manga: s.Manga, Chapter: c.ID}, scan: strings.TrimSpace(c.Scanlator), label: l}
+		if withHeads {
+			hs[i] = Heading{
+				Kind: l.kind,
+				Num:  l.num,
+				Part: l.part,
+				Rest: headingRest(c.Name, folded, same, used, &at, &b),
+			}
+		}
 	}
 	scheme := schemeOf(chs)
 	resolveParts(chs)
-	return chs, scheme
+	if withHeads {
+		for i := range hs {
+			if hs[i].Kind == Part {
+				hs[i].Part = chs[i].part
+			}
+		}
+	}
+	return chs, scheme, hs, foldedTitle
 }
 
 // schemeOf detects numbering and records season and volume scope in ctx.
@@ -201,6 +243,22 @@ func ctxOf(chs []chapter, marker func(*chapter) int16, inherit bool, within []in
 // repeats detects the same numbered class and number within one outer scope and across different nonzero inner scopes.
 // Whole chapters and their parts count together: "S1 E1 Part 1" and "S2 E1" are evidence of a reset.
 func repeats(chs []chapter, outer, inner []int16) bool {
+	var seen int16
+	distinct := false
+	for _, v := range inner {
+		if v == 0 {
+			continue
+		}
+		if seen == 0 {
+			seen = v
+		} else if v != seen {
+			distinct = true
+			break
+		}
+	}
+	if !distinct {
+		return false
+	}
 	type key struct {
 		outer int16
 		class Kind
@@ -221,8 +279,8 @@ func repeats(chs []chapter, outer, inner []int16) bool {
 	return false
 }
 
-func firstSeason(title string, chs []chapter) int16 {
-	if h, ok := find(seasonRes, fold(title)); ok {
+func firstSeason(foldedTitle string, chs []chapter) int16 {
+	if h, ok := find(seasonRes, foldedTitle); ok {
 		if n := small(h.num); n > 0 {
 			return n
 		}
@@ -246,12 +304,24 @@ func resolveParts(chs []chapter) {
 		ctx scope
 		num Num
 	}
-	top := map[key]int8{}
+	var top map[key]int8
+	hasLast := false
 	for _, c := range chs {
-		if c.kind == Part && !c.last {
-			k := key{c.ctx, c.num}
-			top[k] = max(top[k], c.part)
+		if c.kind != Part {
+			continue
 		}
+		if c.last {
+			hasLast = true
+			continue
+		}
+		if top == nil {
+			top = map[key]int8{}
+		}
+		k := key{c.ctx, c.num}
+		top[k] = max(top[k], c.part)
+	}
+	if !hasLast {
+		return
 	}
 	for i := range chs {
 		if c := &chs[i]; c.kind == Part && c.last {
@@ -296,11 +366,17 @@ func localsOf(chs []chapter) []local {
 	}
 
 	// A subtitle shared by different numbered locals is not evidence; for example, every chapter may repeat the work title.
-	owner := make(map[string]int, len(ls))
+	var owner map[string]int
 	for i, l := range ls {
+		if l.class == Unknown {
+			continue
+		}
 		for _, c := range l.chs {
-			if c.title == "" || l.class == Unknown {
+			if c.title == "" {
 				continue
+			}
+			if owner == nil {
+				owner = make(map[string]int, len(ls))
 			}
 			if o, ok := owner[c.title]; !ok {
 				owner[c.title] = i
@@ -329,16 +405,39 @@ func localsOf(chs []chapter) []local {
 // The overlapping indices are not interchangeable versions; every part in the group stays ambiguous, as with conflicting splits across sources.
 // Disjoint part lists do not trigger this rule because their parts could not be treated as alternate versions.
 func mixedLayouts(ls []local) map[group]bool {
-	layouts := map[group]map[string][]int8{}
+	// Two scanlators can share a common part index only if both appear in the same (group, part) local.
+	// Skip all nested allocations for groups without such a multi-scanlator overlap.
+	var cand map[group]bool
 	for _, l := range ls {
-		if l.class == Unknown {
+		if l.class == Unknown || len(l.chs) < 2 {
 			continue
 		}
-		if layouts[l.group] == nil {
-			layouts[l.group] = map[string][]int8{}
+		first := l.chs[0].scan
+		for _, c := range l.chs[1:] {
+			if c.scan != first {
+				if cand == nil {
+					cand = map[group]bool{}
+				}
+				cand[l.group] = true
+				break
+			}
+		}
+	}
+	if len(cand) == 0 {
+		return nil
+	}
+	layouts := make(map[group]map[string][]int8, len(cand))
+	for _, l := range ls {
+		if !cand[l.group] {
+			continue
+		}
+		byScan := layouts[l.group]
+		if byScan == nil {
+			byScan = map[string][]int8{}
+			layouts[l.group] = byScan
 		}
 		for _, c := range l.chs {
-			layouts[l.group][c.scan] = append(layouts[l.group][c.scan], l.part)
+			byScan[c.scan] = append(byScan[c.scan], l.part)
 		}
 	}
 	var mixed map[group]bool

@@ -195,17 +195,19 @@ func (a *app) routeSheet(r *reader) {
 
 // routeSheetPanel builds the candidate sheet's frame.
 func routeSheetPanel(panel ui.Element, title string) {
-	panelGlass(panel.Style(style.Width(440), style.Padding(20, 12, 20, 12), style.Gap(0), style.Radius(sheetR))).Label(title)
+	panelGlass(panel.Style(style.Width(440), style.MaxHeight(style.Percent(84)), style.Padding(20, 12, 20, 12), style.Gap(0), style.Radius(sheetR))).Label(title)
 }
 
 // routeSheetBody draws the contents of the candidate sheet.
 func routeSheetBody(v routeSheetView, pick func(routeChoice), close func()) {
 	sheetHead(v.title, act(close))
 	glassText(v.note).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(8, 8, 14, 8))
-	ui.Column().Style(style.Gap(2)).Children(func() {
-		for _, row := range v.rows {
-			routeChoiceRow(row, pick)
-		}
+	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+		ui.Column().Style(style.Gap(2)).Children(func() {
+			for _, row := range v.rows {
+				routeChoiceRow(row, pick)
+			}
+		})
 	})
 }
 

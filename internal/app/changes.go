@@ -15,6 +15,9 @@ var changeDelay = time.Second
 type pendingChanges struct {
 	backend.Change
 	armed bool
+	// policy holds the Settings and Library changes not yet passed to the
+	// download policy, which applies them while reading as well.
+	policy backend.Change
 }
 
 // changed queues server change notifications, including echoes of writes from this client.
@@ -27,6 +30,8 @@ func (a *app) changed(ch backend.Change) {
 	p.Settings = p.Settings || ch.Settings
 	p.Trackers = p.Trackers || ch.Trackers
 	p.Sources = p.Sources || ch.Sources
+	p.policy.Settings = p.policy.Settings || ch.Settings
+	p.policy.Library = p.policy.Library || ch.Library
 	for _, id := range ch.Manga {
 		if !slices.Contains(p.Manga, id) {
 			p.Manga = append(p.Manga, id)
@@ -51,11 +56,20 @@ func (a *app) changed(ch backend.Change) {
 // In-flight reads may predate the change: invalidate or repeat them using the view's generation or retry flag.
 // Defer while reading, when each page turn can produce its own echoed progress event. leaveReader applies the backlog.
 func (a *app) applyChanges() {
-	if a.screen == screenReader || a.changes.Change.IsZero() {
+	if a.screen == screenReader {
+		// Read-ahead decisions follow the download scope, so refresh it now
+		// rather than with the backlog.
+		if pc := a.changes.policy; pc.Settings || pc.Library {
+			a.changes.policy = backend.Change{}
+			a.invalidateDownloadPolicy(pc)
+		}
+		return
+	}
+	if a.changes.Change.IsZero() {
 		return
 	}
 	ch := a.changes.Change
-	a.changes.Change = backend.Change{}
+	a.changes.Change, a.changes.policy = backend.Change{}, backend.Change{}
 	manga := ch.AllManga || len(ch.Manga) > 0
 	if manga {
 		changed := func(id int) bool { return ch.AllManga || slices.Contains(ch.Manga, id) }
@@ -70,14 +84,21 @@ func (a *app) applyChanges() {
 		// Library rows include unread counts, categories and their defaults, and category marks.
 		a.loadLibrary()
 		a.homeStale()
+		if ch.Library || manga {
+			a.markReadTimeStale()
+		}
 		if a.categoryManager != nil {
 			a.loadCategoryManager()
 		}
+	}
+	if ch.Library || manga || ch.Meta {
+		a.smartShelvesChanged()
 	}
 	if ch.Meta {
 		a.loadLibraryMarks(false)
 	}
 	if manga || ch.Meta {
+		a.markTimelineStale()
 		// History visibility depends on chapter marks, and Updates shows chapter read state.
 		if h := a.history; h != nil {
 			h.stale = true
@@ -93,6 +114,7 @@ func (a *app) applyChanges() {
 				u.loading = false
 			}
 		}
+		a.markBookmarkGalleryStale()
 	}
 	// Retained details do not reload just because the user returns to their section, so refresh them even when not visible.
 	if d := a.detail; d != nil && (ch.AllManga || ch.Meta || slices.Contains(ch.Manga, d.m.id)) {
@@ -116,6 +138,10 @@ func (a *app) applyChanges() {
 	if ch.Settings {
 		a.loadAccountSettings()
 	}
+	if ch.Settings || ch.Library {
+		a.invalidateDownloadPolicy(ch)
+	}
+	a.invalidateUpdateForecasts(ch)
 	if tr := a.trackingData(); ch.Trackers && (tr.loaded || tr.loading) {
 		a.loadTrackers()
 	}
@@ -125,5 +151,8 @@ func (a *app) applyChanges() {
 		if a.admin() {
 			a.loadExtensions()
 		}
+	}
+	if ch.Sources {
+		a.invalidateLocalRoots()
 	}
 }

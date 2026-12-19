@@ -375,6 +375,7 @@ func (a *app) leaveReader() {
 		a.endVisit(a.now)
 	}
 	a.resetReaderUpscale()
+	a.clearReadAhead()
 	var d *detail
 	if r := a.reader; r != nil {
 		d = r.d
@@ -385,6 +386,7 @@ func (a *app) leaveReader() {
 		}
 	}
 	a.reader, a.screen = nil, a.home()
+	a.pace = paceState{} // Release the closed reader and its pages.
 	a.holdOpenChapters()
 	a.syncAwake()
 	a.leaveFullScreen()

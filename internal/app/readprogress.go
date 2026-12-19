@@ -269,14 +269,36 @@ func (a *app) trackProgress(input bool) {
 		return
 	}
 	p := r.pages[r.index]
+	changed := false
 	if s := r.stepOf(p); s != r.cur {
 		if r.cur.d != nil {
 			a.leaveChapter(r.cur, s)
 		}
 		r.unfinished = step{}
 		r.back = r.cur.d != nil && r.ahead(s, r.cur)
-		r.cur, r.openedPage, r.turned = s, p.num, false
+		changed = r.cur.d != nil
+		r.cur, r.openedPage, r.openedHalf, r.turned = s, p.num, r.half, false
+		if changed {
+			r.landingOnly = false
+			r.lookBackAt = nil
+		}
+		// A jump replacing the chapter lands read-only on the requested page; anything else entered first cancels it.
+		if l := r.landing; l != nil {
+			r.landing = nil
+			if s.d.m.id == l.Manga && s.id == l.Chapter && p.num == l.Page {
+				r.landingOnly = true
+			}
+		}
 		r.tracked = spot{num: -1}
+		a.scheduleReadAhead()
+	}
+	a.rewindMoved(input, changed)
+	// Turning to the other half of a split page is a turn too: on a split last
+	// page it is what reaches the end.
+	if p.num != r.openedPage || r.halved() && r.half != r.openedHalf {
+		r.turned = true
+		r.landingOnly = false
+		r.lookBackAt = nil
 	}
 	// A chapter being appended can call this without changing the position.
 	// Do not enqueue it again against chapter state that an in-flight write
@@ -287,12 +309,10 @@ func (a *app) trackProgress(input bool) {
 	}
 	r.tracked = at
 	r.curTotal = p.total
-	if p.num != r.openedPage {
-		r.turned = true
-	}
 	ch := r.cur.chapter()
 	sync := a.progress()
-	if r.justLooking(ch) || r.duplicate(ch.id) {
+	// A look-back or read-only timeline landing leaves the followed place where it was.
+	if r.justLooking(ch) || r.duplicate(ch.id) || r.rewind != nil || r.landingOnly {
 		sync.Clear(ch.id)
 		return
 	}
@@ -349,7 +369,8 @@ func (r *reader) atEnd() bool {
 // Leave already-read chapters and skipped duplicates alone. Report whether any new completion was recorded.
 func (a *app) stripEnds() bool {
 	r := a.reader
-	if r.mode != "strip" || a.libraryWriting || r.end != nil {
+	// A look-back or read-only landing marks nothing read.
+	if r.mode != "strip" || a.libraryWriting || r.end != nil || r.rewind != nil || r.landingOnly {
 		return false
 	}
 	top, added := r.pages[r.index].step, false
@@ -380,7 +401,7 @@ func (a *app) leaveChapter(from, to step) {
 	}
 	r, sync := a.reader, a.progress()
 	c := from.chapter()
-	if r.justLooking(c) || r.duplicate(from.id) {
+	if r.justLooking(c) || r.duplicate(from.id) || r.rewind != nil || r.landingOnly {
 		sync.Flush()
 		return
 	}

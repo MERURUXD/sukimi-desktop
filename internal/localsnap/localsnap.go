@@ -39,10 +39,13 @@ const (
 // Store manages a snapshot directory. Its methods accept a nil receiver,
 // which disables disk persistence in tests and demo mode.
 type Store struct {
-	root    string
-	mu      sync.Mutex
-	epoch   int
-	seq     uint64
+	root string
+
+	ticketMu sync.Mutex
+	epoch    int
+	seq      uint64
+
+	mu      sync.Mutex        // guards written and disk I/O; acquire before ticketMu
 	written map[string]uint64 // last applied ticket sequence for each snapshot
 
 	qmu     sync.Mutex
@@ -105,8 +108,8 @@ func (s *Store) Ticket() Ticket {
 	if s == nil {
 		return Ticket{}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.ticketMu.Lock()
+	defer s.ticketMu.Unlock()
 	s.seq++
 	return Ticket{epoch: s.epoch, seq: s.seq}
 }
@@ -225,7 +228,10 @@ func (s *Store) Remove(t Ticket, name string) {
 }
 
 func (s *Store) current(t Ticket, name string) bool {
-	return t.epoch == s.epoch && t.seq > s.written[name]
+	s.ticketMu.Lock()
+	epoch := s.epoch
+	s.ticketMu.Unlock()
+	return t.epoch == epoch && t.seq > s.written[name]
 }
 
 // Drop invalidates all previously issued tickets and removes the snapshot directory.
@@ -235,7 +241,9 @@ func (s *Store) Drop() error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.ticketMu.Lock()
 	s.epoch++
+	s.ticketMu.Unlock()
 	clear(s.written)
 	if err := os.RemoveAll(s.root); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

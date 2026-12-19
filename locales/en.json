@@ -1558,19 +1558,17 @@
   "readerRouteAskChoice": "{source} is missing the next chapter. These sources have it.",
   "readerRouteAskPartial": "Chapters from some sources didn't load, so the next chapter can't be confirmed.",
   "readerRouteVersionsNote": "Starts from that version's own progress, for this reading session only.",
-  "readerLayoutSaveFailed": "Could not save this manga's reading layout to the server: {detail}",
+  "readerLayoutSaveFailed": "Saved on this computer, but could not sync the reading layout to the server. It will retry the next time you open this title: {detail}",
   "readerLibraryUpdating": "The library is updating. Try again shortly.",
   "readerMarkFailed": "Could not update the read status: {detail}",
   "readerMediaBrand": "ISO media, brand {brand}",
   "readerMetaClearFailed": "Could not clear remembered settings: {detail}",
   "readerMetaCleared": "Cleared. All manga now use the defaults above.",
   "readerMetaClearing": "Clearing…",
-  "readerMetaConfirm": "{count, plural, one {The reading layout for # manga will be deleted from the server. All devices, including the web app, will use the defaults here.} other {The reading layouts for # manga will be deleted from the server. All devices, including the web app, will use the defaults here.}}",
-  "readerMetaCountFailed": "Could not count remembered settings: {detail}",
-  "readerMetaCounting": "Counting…",
-  "readerMetaHint": "None",
-  "readerMetaRemembered": "{count, plural, one {Remembered settings for # manga} other {Remembered settings for # manga}}",
-  "readerMetaRememberedManga": "Manga with remembered settings",
+  "readerMetaConfirm": "{count, plural, one {Clears the settings of # title on this computer and the reading layouts saved on the server for the web app.} other {Clears the settings of # titles on this computer and the reading layouts saved on the server for the web app.}}",
+  "readerMetaHint": "Changes in the reader apply only to the current title by default",
+  "readerMetaRemembered": "{count, plural, one {# title has its own settings} other {# titles have their own settings}}",
+  "readerMetaRememberedManga": "Titles with their own settings",
   "readerNextChapter": "Next chapter",
   "readerNoPages": "This chapter has no pages.",
   "readerNotConnected": "Not connected to the server.",
@@ -1600,11 +1598,6 @@
   "readerReloadChapterHint": "Fetch the pages again and keep your place.",
   "readerReloadFailed": "Reload failed: {detail}",
   "readerReloading": "Reloading…",
-  "readerRememberLayout": "Remember reading layout per manga",
-  "readerRememberLayoutGroup": "Remember settings",
-  "readerRememberLayoutHint": "Reading mode, direction, layout, and fit are remembered per manga and shared with the web app and other devices.",
-  "readerRememberLayoutOffHint": "When off, changes here apply to all manga.",
-  "readerRememberLayoutPerDeviceHint": "Reading mode, direction, layout, and fit are remembered per manga for this computer only.",
   "readerResetFilters": "Reset filters",
   "readerRetry": "Retry",
   "readerSave": "Save",
@@ -1639,7 +1632,6 @@
   "readerTapOff": "Off",
   "readerTapVertical": "Top and bottom",
   "readerTapZones": "Tap zones",
-  "readerThisDeviceOnly": "This computer only",
   "readerTwoPageSplitHint": "In two-page view, spreads already fill the screen and aren’t split.",
   "readerUpscaleStatusDone": "Current page: {model}",
   "readerUpscaleStatusError": "Enhancement failed; using crisp scaling: {detail}",
@@ -2051,7 +2043,6 @@
   "settingsPageDirection": "Reading direction",
   "settingsPageDirectionHintStrip": "Continuous mode has no page direction.",
   "settingsPageGap": "Gap between webtoon pages",
-  "settingsPerDevice": "This computer only",
   "settingsPickerAria": "{label}: {shown}",
   "settingsPreload": "Pages to preload",
   "settingsPreloadScreenCount": "Screens to preload",
@@ -2077,8 +2068,6 @@
   "settingsReduceMotionHintMac": "Change it in System Settings > Accessibility > Motion.",
   "settingsRefreshMangaInfo": "Refresh manga details",
   "settingsRefreshMangaInfoHint": "Update descriptions, authors, and covers. Update checks take longer.",
-  "settingsRememberLayout": "Remember reading layout per manga",
-  "settingsRememberLayoutHint": "Reading mode, direction, layout, and fit changed in the reader are remembered per manga and shared with the web app and other devices.",
   "settingsRemove": "Remove",
   "settingsRemoveExtensionHint": "Installed extensions will not be uninstalled.",
   "settingsRemoveExtensionPrompt": "Remove “{name}”?",
@@ -3229,5 +3218,203 @@
     }
   },
   "updateRolledBack": "{version} did not start correctly, so the previous version was restored",
-  "settingsUpdateErrorUnpublished": "No Dev build is available yet."
+  "settingsUpdateErrorUnpublished": "No Dev build is available yet.",
+  "readerRemainUnderMinute": "Under 1 min",
+  "@readerRemainAbout": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRemainAbout": "About {time}",
+  "@readerRemainChapter": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRemainChapter": "{time} to finish this chapter",
+  "@readerRemainCatchUp": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRemainCatchUp": "{time} to catch up",
+  "@readerRemainBoth": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "catchUp": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRemainBoth": "{chapter} · {catchUp}",
+  "readerPaceWork": "Based on your pace with this title",
+  "readerPacePaged": "Based on your pace in paged mode",
+  "readerPaceStrip": "Based on your pace in continuous mode",
+  "readerPaceAll": "Based on your overall pace",
+  "readerScope": "Settings scope",
+  "readerScopeWork": "This title",
+  "readerScopeWorkCount": "{count, plural, one {This title #} other {This title #}}",
+  "readerScopeGlobal": "Global",
+  "readerScopeWorkHint": "Changes apply only to {title}. Other settings follow the global defaults.",
+  "readerScopeGlobalHint": "Changes apply to all titles",
+  "readerControlsGlobal": "These settings apply to all titles",
+  "readerPrefRestore": "Follow global default ({value})",
+  "readerPrefKept": "This title uses {value} and isn't affected",
+  "readerWorkOverrides": "{count, plural, one {# setting of its own} other {# settings of its own}}",
+  "readerWorkFollowsGlobal": "This title follows the global defaults",
+  "readerRestoreAll": "Reset all",
+  "readerApplyGlobal": "Make global default",
+  "readerApplyGlobalConfirm": "{count, plural, one {Make this setting the global default?} other {Make these # settings the global defaults?}} Titles without their own settings will use {list}.",
+  "readerGlobalKeepsWork": "{title} keeps {count, plural, one {# setting} other {# settings}} of its own",
+  "readerGlobalSettingsHint": "You can also change the global defaults in Settings",
+  "readerPrefsRestored": "All settings now follow the global defaults",
+  "readerPrefsApplied": "Made the global defaults",
+  "readerPrefItem": "{name}: {value}",
+  "readerPrefSeparator": ", ",
+  "readerOn": "On",
+  "readerOff": "Off",
+  "readerWorkSaveFailed": "Could not save this title's reading settings: {detail}",
+  "@readerScopeWorkHint": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerPrefRestore": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerPrefKept": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerApplyGlobalConfirm": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerGlobalKeepsWork": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerPrefItem": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerWorkSaveFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerResumeAway": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      },
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "readerResumeAway": "Last read {ago} · Stopped at {chapter}, page {page}",
+  "readerResumeLookBack": "Look back",
+  "readerResumePrev": "Previous chapter",
+  "readerResumePrev3": "Last 3 chapters",
+  "readerResumePrev5": "Last 5 chapters",
+  "@readerResumeFrom": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerResumeFrom": "From {chapter}",
+  "readerResumeStart": "From the beginning",
+  "readerResumePick": "Choose chapter…",
+  "readerResumeDismiss": "Dismiss",
+  "@readerRewinding": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "origin": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewinding": "Looking back at {chapter} · Your place: {origin}, page {page}",
+  "readerRewindContinue": "Keep looking back",
+  "readerRewindReturn": "Back to your place",
+  "@readerRewindStarted": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewindStarted": "Looking back at {chapter} · Your place is saved",
+  "@readerRewindReturned": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewindReturned": "Back at your place: {chapter}, page {page}",
+  "@readerRewindBackTo": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewindBackTo": "Back to {chapter}",
+  "@readerRewindBackToPage": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "readerRewindBackToPage": "Back to {chapter}, page {page}"
 }

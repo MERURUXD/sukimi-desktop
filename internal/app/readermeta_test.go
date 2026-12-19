@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/readerprefs"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,24 +33,31 @@ func TestLayoutMetaMatchesWeb(t *testing.T) {
 			t.Errorf("%+v was translated to the wrong web layout representation: %v", tc.l, f)
 		}
 		meta := map[string]string{"sukimi.reader.mode": f["mode"], "sukimi.reader.dir": f["dir"], "sukimi.reader.fit": f["fit"]}
-		if got := (layout{mode: "rtl", dir: "rtl", fit: "screen"}).withMeta(meta, false); got != tc.l {
+		if got := metaLayout(&config{Reading: "rtl", ReaderFit: "screen"}, meta, false); got != tc.l {
 			t.Errorf("decoding metadata %v: got %+v, want %+v", meta, got, tc.l)
 		}
 	}
-	def := layout{mode: "rtl", dir: "rtl", fit: "screen"}
-	if got := def.withMeta(map[string]string{"sukimi.reader.mode": "manga", "sukimi.reader.fit": ""}, false); got != def {
+	def := &config{Reading: "rtl", ReaderFit: "screen"}
+	if got := metaLayout(def, map[string]string{"sukimi.reader.mode": "manga", "sukimi.reader.fit": ""}, false); got != def.layout() {
 		t.Errorf("Unrecognized values should be ignored: %+v", got)
 	}
 	both := map[string]string{"sukimi.reader.mode": "webtoon", "sukimi.reader.desktop.mode": "double"}
-	if got := def.withMeta(both, true); got.mode != "rtl" || !got.twoUp {
+	if got := metaLayout(def, both, true); got.mode != "rtl" || !got.twoUp {
 		t.Errorf("With This computer only enabled, computer-specific keys should take priority: %+v", got)
 	}
-	if got := def.withMeta(both, false); got.mode != "strip" {
+	if got := metaLayout(def, both, false); got.mode != "strip" {
 		t.Errorf("With This computer only disabled, computer-specific keys should be ignored: %+v", got)
 	}
-	if got := def.withMeta(map[string]string{"sukimi.reader.dir": "ltr"}, true); got.mode != "ltr" {
+	if got := metaLayout(def, map[string]string{"sukimi.reader.dir": "ltr"}, true); got.mode != "ltr" {
 		t.Errorf("Computer-specific keys that have not been written should fall back to shared keys: %+v", got)
 	}
+}
+
+// metaLayout decodes web metadata the way a work opened for the first time takes it over.
+func metaLayout(base *config, meta map[string]string, perDevice bool) layout {
+	rec := &readerprefs.Record{}
+	adoptWeb(rec, rec.Remote(1, serverWebValues(meta, perDevice), webShared, true), nil)
+	return withPrefs(base, rec.Set).layout()
 }
 
 func TestRememberedLayoutOpensPerManga(t *testing.T) {
@@ -90,21 +98,25 @@ func TestReaderChangeWritesOnlyThatField(t *testing.T) {
 	}
 }
 
-func TestRememberOffChangesDefaults(t *testing.T) {
+// Remembering per work was off before this device kept its own settings: a work opened for the
+// first time must not take over the server's old values, but reader edits still apply to this work only.
+func TestRememberOffSkipsMigration(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
 	h.a.cfg.Reading, h.a.cfg.ReaderRemember = "rtl", "off"
 	h.connect()
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("reader", func() bool { return h.a.screen == screenReader })
+	if h.a.reader.mode != "rtl" {
+		t.Fatalf("A value remembered while remembering was off was taken over: %q", h.a.reader.mode)
+	}
 	act(func() { h.a.setDouble(true) })()
 	h.until("two-page display", func() bool { return h.a.reader.twoUp })
-	if !savedConfig(h).ReaderDouble {
-		t.Error("With per-title settings off, the change should affect the global default")
+	if savedConfig(h).ReaderDouble {
+		t.Error("A reader edit should apply to this work, not the global default")
 	}
-	if n := h.fake.Requests("SetReaderMeta") + h.fake.Requests("ReaderMangaMeta"); n != 0 {
-		t.Errorf("With per-title settings off, expected no metadata reads or writes; got %d", n)
-	}
+	h.until("the work's layout is shared with the web app", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.mode"] == "double" })
 }
 
 func TestPerDeviceWritesDesktopKey(t *testing.T) {
@@ -167,6 +179,9 @@ func TestReopenWhileWriteInFlightKeepsNewValue(t *testing.T) {
 	if h.a.reader.mode != "strip" {
 		t.Errorf("The pending change should still apply before it is written: %q", h.a.reader.mode)
 	}
+	if got := h.a.overrideNames(); len(got) != 1 || got[0] != "strip" {
+		t.Errorf("Our own pending write was taken over as an edit from elsewhere: %v", got)
+	}
 	release()
 	h.until("write completion", func() bool { return !h.a.metaWrites.busy() })
 }
@@ -179,6 +194,14 @@ func TestLayoutWriteFailureKeepsReading(t *testing.T) {
 	if !h.a.reader.twoUp || h.a.metaWrites.busy() {
 		t.Error("After a failed write, the new layout should remain visible and the queue should clear")
 	}
+	// The next open finds the value still differs from the server and writes it again.
+	h.fake.SetFailWrites(false)
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("return to details", func() bool { return h.a.screen == screenMain })
+	h.settle()
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader reopened", func() bool { return h.a.screen == screenReader && h.a.reader.twoUp })
+	h.until("retried write", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.mode"] == "double" })
 }
 
 func TestLayoutReadFailureStillOpens(t *testing.T) {
@@ -223,14 +246,6 @@ func TestSessionResetDropsQueuedLayout(t *testing.T) {
 	h.settle()
 	if n := h.fake.Requests("SetReaderMeta"); n != 1 || h.a.metaWrites.busy() {
 		t.Errorf("Queued writes should not be sent after changing accounts; got %d writes", n)
-	}
-}
-
-func TestOfflineLayoutStaysLocal(t *testing.T) {
-	a := &app{cfg: &config{Reading: "rtl"}}
-	d := &detail{m: &manga{id: 2}}
-	if l := a.readerLayout(d); l.mode != "rtl" {
-		t.Fatalf("Without a server connection, use the default layout: %+v", l)
 	}
 }
 
@@ -295,24 +310,6 @@ func (g *opGate) wait(t *testing.T, op string) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatalf("Timed out waiting for %s", op)
-	}
-}
-
-func TestRememberOffMidReadKeepsDefaults(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.fake.Chapters, h.fake.Pages = 3, 3
-	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
-	h.a.cfg.Reading = "rtl"
-	h.connect()
-	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("title opened in its remembered webtoon mode", func() bool { return h.a.screen == screenReader && h.a.reader.mode == "strip" })
-	act(func() { h.a.setRemember(false) })()
-	if h.a.reader.mode != "rtl" {
-		t.Errorf("Turning off remembered settings should restore the default: %q", h.a.reader.mode)
-	}
-	act(func() { h.a.setFit("width") })()
-	if got := savedConfig(h); got.Reading != "rtl" || got.ReaderFit != "width" {
-		t.Errorf("Only the default scaling should change, not the reading mode inherited from this title: %q %q", got.Reading, got.ReaderFit)
 	}
 }
 

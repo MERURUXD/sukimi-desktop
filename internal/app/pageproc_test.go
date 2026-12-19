@@ -239,8 +239,8 @@ func TestFilterChangeReprocessesWithoutRefetch(t *testing.T) {
 	if got := h.fake.ImageRequests(); got != before {
 		t.Errorf("Changing the filter downloaded %d more images", got-before)
 	}
-	if !savedConfig(h).ReaderGray {
-		t.Error("Grayscale setting was not saved")
+	if h.a.readerOverrides()["gray"] != prefOn || savedConfig(h).ReaderGray {
+		t.Error("Grayscale should be kept for this work only")
 	}
 }
 
@@ -584,6 +584,8 @@ func TestPageControlsThroughUI(t *testing.T) {
 	h.until("page 2", func() bool { return h.tt.HasText("2 / 5") })
 	h.click(zh.ReaderSettings())
 	h.until("panel", func() bool { return h.tt.HasText(zh.ReaderDoublePage()) })
+	h.click(zh.ReaderScopeGlobal()) // These controls are checked against the global config.
+	h.tt.Frame()
 	panelClick(h, zh.ReaderDoublePage())
 	h.until("two-page display", func() bool { return h.a.reader.twoUp && h.tt.HasText("2-3 / 5") })
 	panelTab(h, zh.ReaderTabPicture())
