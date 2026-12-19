@@ -432,7 +432,7 @@ func (a *app) saveConfig() bool {
 func (a *app) enterMain(resumed bool) {
 	a.screen, a.section = screenMain, a.landing
 	defer a.followPendingLink()
-	if a.cfg.OfflineLocked {
+	if a.cfg.OfflineLocked && a.account.Resolved() {
 		a.cfg.OfflineLocked = false
 		a.saveConfig()
 	}

@@ -150,7 +150,8 @@ func (a *app) passwordChanged() {
 	a.resetSession()
 	a.dropSnaps()
 	a.screen, a.authNotice = screenLogin, locales.Messages.AuthPasswordChanged
-	// As with sign-out, hide local saved content when disconnected until the user signs in again.
+	// As with sign-out, forget the previous user and hide local saved content when disconnected until a resolved session enters main again.
+	a.cfg.Account = &backend.Account{Instance: a.info.Instance}
 	a.cfg.OfflineLocked = true
 	a.saveConfig()
 }

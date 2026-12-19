@@ -201,8 +201,12 @@ func (a *app) useAccount(acct backend.Account, st *offline.Store, root string, o
 	if st != nil {
 		a.offlineOpenErr = nil
 	}
-	if acct.Resolved() && a.cfg.lastAccount() != acct {
+	switch {
+	case acct.Resolved() && a.cfg.lastAccount() != acct:
 		a.cfg.Account = &acct
+		a.saveConfig()
+	case !acct.Resolved() && a.cfg.lastAccount().Resolved():
+		a.cfg.Account = &backend.Account{Instance: a.info.Instance}
 		a.saveConfig()
 	}
 }
@@ -375,7 +379,8 @@ func (a *app) signOut() {
 		log.Printf("Could not remove the local token at sign-out: %v", err)
 		a.authProblem = func(m locales.Messages) string { return m.AuthSignOutTokenKept(errorDetail(m, err)) }
 	}
-	// Disable offline fallback after sign-out until enterMain unlocks it.
+	// Forget the signed-out user and disable offline fallback until a resolved session enters main again.
+	a.cfg.Account = &backend.Account{Instance: a.info.Instance}
 	a.cfg.OfflineLocked = true
 	a.saveConfig()
 }

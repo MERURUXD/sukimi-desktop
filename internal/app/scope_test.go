@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"errors"
 	"image"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MERURUXD/shiki/client"
@@ -311,4 +313,261 @@ func TestOfflineOrphanCountSurvivesSessionReset(t *testing.T) {
 		t.Fatal("directories for the old server address remained listed after the session changed")
 	}
 	h.until("unblock after counting", func() bool { return !h.a.offlineOrphans.busy })
+}
+
+type failingUserConn struct {
+	backend.Conn
+	fail *atomic.Bool
+}
+
+func (c failingUserConn) CurrentUser(ctx context.Context) (int, error) {
+	if c.fail.Load() {
+		return 0, errors.New("account lookup failed")
+	}
+	return c.Conn.CurrentUser(ctx)
+}
+
+type signOutNoopConn struct{ backend.Conn }
+
+func (signOutNoopConn) SignOut() error { return nil }
+
+func saveOfflineChapter(t *testing.T, st *offline.Store, manga int, title string, chapter int) {
+	t.Helper()
+	if err := st.PutManga(offline.Manga{ID: manga, Title: title, Chapters: []offline.Chapter{{ID: chapter, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := st.Begin(manga, chapter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add(marginPNG(t, 60, 90, image.Rect(5, 5, 55, 85))); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Commit(1); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Signing out forgets the previous user and keeps offline fallback locked until a resolved account enters main.
+// If account B signs in while CurrentUser fails and then goes offline, A's offline copy must stay inaccessible and untouched on disk.
+func TestSignOutUnresolvedLoginKeepsOfflineLocked(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 4
+	h.connect()
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin && !h.a.busy })
+	h.login(apitest.Password)
+	h.until("account A main screen", func() bool { return h.a.screen == screenMain && h.a.offStore() != nil })
+
+	alice := h.owner()
+	if h.a.account != alice || h.a.offStore().Owner() != alice {
+		t.Fatalf("expected account A %+v, got account=%+v store=%+v", alice, h.a.account, h.a.offStore())
+	}
+	chID := apitest.ChapterID(2, 1)
+	saveOfflineChapter(t, h.a.offStore(), 2, "虚构作品 2", chID)
+	aliceDir := offline.Dir(h.a.offlineRoot, alice)
+
+	act(func() { h.a.signOut() })()
+	cfgDir := filepath.Dir(h.a.cfg.path)
+	saved := loadConfig(cfgDir)
+	if !saved.OfflineLocked || saved.lastAccount().Resolved() || saved.lastAccount().Instance != alice.Instance {
+		t.Fatalf("signOut should lock offline and forget user while preserving instance: locked=%v last=%+v", saved.OfflineLocked, saved.lastAccount())
+	}
+
+	// Account B signs in on the same server while CurrentUser fails transiently.
+	h.fake.SetUser(apitest.UserID + 1)
+	h.fake.UserError = "服务端出错"
+	h.until("sign-in screen after sign-out", func() bool { return h.a.screen == screenLogin && !h.a.busy })
+	act(func() { h.a.username = "" })()
+	h.login(apitest.Password)
+	h.until("account B unresolved main screen", func() bool { return h.a.screen == screenMain && !h.a.busy })
+
+	saved = loadConfig(cfgDir)
+	if !saved.OfflineLocked || saved.lastAccount().Resolved() {
+		t.Fatalf("unresolved login after sign-out must keep offline locked and user unresolved: locked=%v last=%+v", saved.OfflineLocked, saved.lastAccount())
+	}
+
+	// Simulate an offline restart. Account A's offline copy must not open, and its files must remain on disk.
+	h.down.Store(true)
+	h.a.cfg = loadConfig(cfgDir)
+	h.a.connect()
+	h.until("offline reconnect failure", func() bool { return !h.a.busy })
+	if h.a.screen == screenOffline || h.a.offStore() != nil {
+		t.Fatalf("offline reconnect exposed previous account copy: screen=%v store=%+v", h.a.screen, h.a.offStore())
+	}
+	if _, err := os.Stat(aliceDir); err != nil {
+		t.Fatalf("account A's offline copy should remain preserved on disk: %v", err)
+	}
+
+	// Recovery as account B: once CurrentUser succeeds, B's identity is saved and OfflineLocked is cleared.
+	h.fake.UserError = ""
+	h.down.Store(false)
+	h.a.connect()
+	bob := backend.AccountOf(backend.SuwayomiAt(h.url), apitest.UserID+1)
+	h.until("account B resolved", func() bool {
+		st := h.a.offStore()
+		return h.a.screen == screenMain && st != nil && st.Owner() == bob
+	})
+	saved = loadConfig(cfgDir)
+	if saved.OfflineLocked || saved.lastAccount() != bob {
+		t.Fatalf("resolved login should unlock offline and remember B: locked=%v last=%+v", saved.OfflineLocked, saved.lastAccount())
+	}
+
+	// Same-account recovery: account A signs out and signs back in with CurrentUser succeeding; A's preserved offline copy works again.
+	act(func() { h.a.signOut() })()
+	h.fake.SetUser(apitest.UserID)
+	h.until("sign-in screen before A recovery", func() bool { return h.a.screen == screenLogin && !h.a.busy })
+	act(func() { h.a.username = "" })()
+	h.login(apitest.Password)
+	h.until("account A recovered", func() bool {
+		st := h.a.offStore()
+		return h.a.screen == screenMain && st != nil && st.Owner() == alice
+	})
+	h.down.Store(true)
+	h.a.cfg = loadConfig(cfgDir)
+	h.a.connect()
+	h.until("account A offline shelf", func() bool { return h.a.screen == screenOffline && h.a.offStore() != nil })
+	if h.a.offStore().Owner() != alice || !h.a.offStore().Has(chID) {
+		t.Fatalf("account A should recover its preserved offline copy: owner=%+v has=%v", h.a.offStore().Owner(), h.a.offStore().Has(chID))
+	}
+
+	// Zero-value Instance safety check on signOut.
+	act(func() {
+		h.a.info.Instance = backend.Instance{}
+		h.a.conn = signOutNoopConn{}
+		h.a.signOut()
+	})()
+	if !h.a.cfg.OfflineLocked || h.a.cfg.lastAccount().Resolved() {
+		t.Fatalf("signOut with zero Instance should still lock offline and leave account unresolved: locked=%v last=%+v", h.a.cfg.OfflineLocked, h.a.cfg.lastAccount())
+	}
+}
+
+// Changing password invalidates sessions like sign-out: forget the previous user and keep offline locked until a resolved login enters main.
+func TestPasswordChangedUnresolvedLoginKeepsOfflineLocked(t *testing.T) {
+	s := shikitest.Start(t)
+	aliceID, bobID := s.AddUser("alice", "alice-pass"), s.AddUser("bob", "bob-pass")
+	aliceClient := s.Login("alice", "alice-pass")
+	s.Import(aliceClient, shikiBook())
+	manga, chapters := shikiChapters(t, aliceClient)
+
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin("alice", "alice-pass")
+
+	alice := h.shikiAccount(s, aliceID)
+	bob := h.shikiAccount(s, bobID)
+	saveOfflineChapter(t, h.a.offStore(), manga, "星海", chapters[0])
+	aliceDir := offline.Dir(h.a.offlineRoot, alice)
+
+	act(func() { h.a.passwordChanged() })()
+	cfgDir := filepath.Dir(h.a.cfg.path)
+	saved := loadConfig(cfgDir)
+	if !saved.OfflineLocked || saved.lastAccount().Resolved() || saved.lastAccount().Instance != alice.Instance {
+		t.Fatalf("passwordChanged should lock offline and forget user while preserving instance: locked=%v last=%+v", saved.OfflineLocked, saved.lastAccount())
+	}
+
+	// Account B signs in while CurrentUser fails transiently.
+	var failUser atomic.Bool
+	failUser.Store(true)
+	act(func() {
+		h.a.conn = failingUserConn{Conn: h.a.conn, fail: &failUser}
+		h.a.username = ""
+	})()
+	h.shikiLogin("bob", "bob-pass")
+	saved = loadConfig(cfgDir)
+	if !saved.OfflineLocked || saved.lastAccount().Resolved() {
+		t.Fatalf("unresolved login after passwordChanged must keep offline locked and user unresolved: locked=%v last=%+v", saved.OfflineLocked, saved.lastAccount())
+	}
+
+	// Offline restart must not open A's offline copy and must keep A's files on disk.
+	h.down.Store(true)
+	h.a.cfg = loadConfig(cfgDir)
+	h.a.connect()
+	h.until("offline reconnect failure", func() bool { return !h.a.busy })
+	if h.a.screen == screenOffline || h.a.offStore() != nil {
+		t.Fatalf("offline reconnect after passwordChanged exposed previous account copy: screen=%v store=%+v", h.a.screen, h.a.offStore())
+	}
+	if _, err := os.Stat(aliceDir); err != nil {
+		t.Fatalf("account A's offline copy should remain preserved on disk: %v", err)
+	}
+
+	// Recovery: once online and CurrentUser succeeds, B's account is saved and OfflineLocked is cleared.
+	failUser.Store(false)
+	h.down.Store(false)
+	h.a.connect()
+	h.until("account B resolved after recovery", func() bool {
+		st := h.a.offStore()
+		return h.a.screen == screenMain && st != nil && st.Owner() == bob
+	})
+	saved = loadConfig(cfgDir)
+	if saved.OfflineLocked || saved.lastAccount() != bob {
+		t.Fatalf("resolved login should unlock offline and remember B: locked=%v last=%+v", saved.OfflineLocked, saved.lastAccount())
+	}
+
+	// Zero-value Instance safety check on passwordChanged.
+	act(func() {
+		h.a.info.Instance = backend.Instance{}
+		h.a.passwordChanged()
+	})()
+	if !h.a.cfg.OfflineLocked || h.a.cfg.lastAccount().Resolved() {
+		t.Fatalf("passwordChanged with zero Instance should still lock offline and leave account unresolved: locked=%v last=%+v", h.a.cfg.OfflineLocked, h.a.cfg.lastAccount())
+	}
+}
+
+// When a session expires and another account logs in while CurrentUser fails, useAccount must clear the remembered previous user so an offline reconnect cannot open it.
+func TestExpiredUnresolvedLoginClearsRememberedAccount(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 4
+	h.connect()
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin && !h.a.busy })
+	h.login(apitest.Password)
+	h.until("account A main screen", func() bool { return h.a.screen == screenMain && h.a.offStore() != nil })
+
+	alice := h.owner()
+	saveOfflineChapter(t, h.a.offStore(), 2, "虚构作品 2", apitest.ChapterID(2, 1))
+	aliceDir := offline.Dir(h.a.offlineRoot, alice)
+
+	// Expire A's session to return to login without setting OfflineLocked.
+	h.fake.RevokeRefresh()
+	h.fake.ExpireAll()
+	h.a.loadLibrary()
+	h.until("return to sign-in after expiry", func() bool { return h.a.screen == screenLogin })
+
+	// Account B logs in while CurrentUser fails.
+	h.fake.SetUser(apitest.UserID + 1)
+	h.fake.UserError = "服务端出错"
+	act(func() { h.a.username = "" })()
+	h.login(apitest.Password)
+	h.until("account B unresolved main screen", func() bool { return h.a.screen == screenMain && !h.a.busy })
+
+	cfgDir := filepath.Dir(h.a.cfg.path)
+	saved := loadConfig(cfgDir)
+	if saved.lastAccount().Resolved() {
+		t.Fatalf("unresolved login after session expiry must clear remembered account: %+v", saved.lastAccount())
+	}
+
+	// Offline restart must not open A's offline copy and must preserve A's files on disk.
+	h.down.Store(true)
+	h.a.cfg = loadConfig(cfgDir)
+	h.a.connect()
+	h.until("offline reconnect failure", func() bool { return !h.a.busy })
+	if h.a.screen == screenOffline || h.a.offStore() != nil {
+		t.Fatalf("offline reconnect after expired unresolved login exposed previous account copy: screen=%v store=%+v", h.a.screen, h.a.offStore())
+	}
+	if _, err := os.Stat(aliceDir); err != nil {
+		t.Fatalf("account A's offline copy should remain preserved on disk: %v", err)
+	}
+
+	// Recovery as B once CurrentUser succeeds.
+	h.fake.UserError = ""
+	h.down.Store(false)
+	h.a.connect()
+	bob := backend.AccountOf(backend.SuwayomiAt(h.url), apitest.UserID+1)
+	h.until("account B resolved", func() bool {
+		st := h.a.offStore()
+		return h.a.screen == screenMain && st != nil && st.Owner() == bob
+	})
+	if got := loadConfig(cfgDir).lastAccount(); got != bob {
+		t.Fatalf("resolved login should remember B: %+v", got)
+	}
 }
