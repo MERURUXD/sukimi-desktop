@@ -18,9 +18,10 @@ import (
 // recorded replays Shiki responses by path for operations that otherwise require a plugin or an external service.
 // The reply function receives the request body and returns nil for HTTP 204. Record writes for assertions.
 type recorded struct {
-	mu     sync.Mutex
-	writes []string
-	routes map[string]func(body string) any
+	mu       sync.Mutex
+	requests []string
+	writes   []string
+	routes   map[string]func(body string) any
 }
 
 func (f *recorded) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -32,6 +33,7 @@ func (f *recorded) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery != "" {
 		key += "?" + r.URL.RawQuery
 	}
+	f.requests = append(f.requests, key)
 	if r.Method != http.MethodGet {
 		f.writes = append(f.writes, strings.TrimSpace(key+" "+string(body)))
 	}
@@ -47,6 +49,12 @@ func (f *recorded) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)
+}
+
+func (f *recorded) requested() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.requests)
 }
 
 func (f *recorded) wrote() []string {
@@ -117,6 +125,45 @@ func TestDownloadQueueAndCommands(t *testing.T) {
 		`POST /api/v1/downloads/delete {"chapterIds":[11,12]}`,
 	}; !slices.Equal(slices.DeleteFunc(got, func(w string) bool { return strings.Contains(w, "summaries") }), want) {
 		t.Fatalf("Unexpected request: %q", got)
+	}
+}
+
+func TestDownloadQueueSkipsSourcesRequest(t *testing.T) {
+	f, se := recordedSession(t, map[string]func(string) any{
+		"GET /api/v1/downloads": answer([]api.Download{
+			{ChapterID: 11, MangaID: 41, SourceID: 7, MangaTitle: "雾港", ChapterName: "第 1 话", State: api.DownloadDownloading, Done: 3, Pages: 12},
+			{ChapterID: 12, MangaID: 41, SourceID: 7, MangaTitle: "雾港", ChapterName: "第 2 话", State: api.DownloadQueued},
+			{ChapterID: 21, MangaID: 42, SourceID: 9, MangaTitle: "星海", ChapterName: "第 5 话", State: api.DownloadFailed, Tries: 2},
+		}),
+		"GET /api/v1/downloader": answer(api.Downloader{Paused: false, Full: true}),
+		"POST /api/v1/manga/summaries": answer([]api.MangaSummary{
+			{Manga: api.Manga{ID: 41, Title: "雾港", Cover: "/api/v1/manga/41/cover?v=2"}},
+			{Manga: api.Manga{ID: 42, Title: "星海", Cover: "/api/v1/manga/42/cover?v=5"}},
+		}),
+		"GET /api/v1/sources": answer([]api.Source{{ID: 7, Name: "虚构图源"}}),
+	})
+	q, err := se.DownloadQueue(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantItems := []backend.Download{
+		{Chapter: 11, Manga: 41, Title: "雾港", Cover: "/api/v1/manga/41/cover?v=2", SourceID: "7", Name: "第 1 话", Pages: 12, Progress: 0.25, State: backend.DownloadDownloading},
+		{Chapter: 12, Manga: 41, Title: "雾港", Cover: "/api/v1/manga/41/cover?v=2", SourceID: "7", Name: "第 2 话", State: backend.DownloadQueued},
+		{Chapter: 21, Manga: 42, Title: "星海", Cover: "/api/v1/manga/42/cover?v=5", SourceID: "9", Name: "第 5 话", State: backend.DownloadFailed, Tries: 2},
+	}
+	if !q.Running || !q.Full || !slices.Equal(q.Items, wantItems) {
+		t.Fatalf("Download queue: %+v", q)
+	}
+	wantReqs := []string{
+		"GET /api/v1/downloads",
+		"GET /api/v1/downloader",
+		"POST /api/v1/manga/summaries",
+	}
+	if got := f.requested(); !slices.Equal(got, wantReqs) {
+		t.Fatalf("Unexpected requests: got %v, want %v", got, wantReqs)
+	}
+	if got, want := f.wrote(), []string{`POST /api/v1/manga/summaries {"ids":[41,42]}`}; !slices.Equal(got, want) {
+		t.Fatalf("Unexpected summary request: got %q, want %q", got, want)
 	}
 }
 
