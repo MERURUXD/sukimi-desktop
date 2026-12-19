@@ -36370,3 +36370,111 @@ func SettingsUpdateErrorUnpublished() string {
 func (msgs Messages) SettingsUpdateErrorUnpublished() string {
 	return Catalog.Format(msgs.locale, "settingsUpdateErrorUnpublished", nil)
 }
+
+// ReaderRemainUnderMinute says "不到 1 分钟"
+// in the language the app shows.
+func ReaderRemainUnderMinute() string {
+	return Catalog.Say("readerRemainUnderMinute", nil)
+}
+
+// ReaderRemainUnderMinute says "不到 1 分钟"
+// in the language of msgs.
+func (msgs Messages) ReaderRemainUnderMinute() string {
+	return Catalog.Format(msgs.locale, "readerRemainUnderMinute", nil)
+}
+
+// ReaderRemainAbout says "约 {time}"
+// in the language the app shows.
+func ReaderRemainAbout(time_ string) string {
+	return Catalog.Say("readerRemainAbout", map[string]any{"time": time_})
+}
+
+// ReaderRemainAbout says "约 {time}"
+// in the language of msgs.
+func (msgs Messages) ReaderRemainAbout(time_ string) string {
+	return Catalog.Format(msgs.locale, "readerRemainAbout", map[string]any{"time": time_})
+}
+
+// ReaderRemainChapter says "读完本话{time}"
+// in the language the app shows.
+func ReaderRemainChapter(time_ string) string {
+	return Catalog.Say("readerRemainChapter", map[string]any{"time": time_})
+}
+
+// ReaderRemainChapter says "读完本话{time}"
+// in the language of msgs.
+func (msgs Messages) ReaderRemainChapter(time_ string) string {
+	return Catalog.Format(msgs.locale, "readerRemainChapter", map[string]any{"time": time_})
+}
+
+// ReaderRemainCatchUp says "追平还要{time}"
+// in the language the app shows.
+func ReaderRemainCatchUp(time_ string) string {
+	return Catalog.Say("readerRemainCatchUp", map[string]any{"time": time_})
+}
+
+// ReaderRemainCatchUp says "追平还要{time}"
+// in the language of msgs.
+func (msgs Messages) ReaderRemainCatchUp(time_ string) string {
+	return Catalog.Format(msgs.locale, "readerRemainCatchUp", map[string]any{"time": time_})
+}
+
+// ReaderRemainBoth says "{chapter} · {catchUp}"
+// in the language the app shows.
+func ReaderRemainBoth(chapter string, catchUp string) string {
+	return Catalog.Say("readerRemainBoth", map[string]any{"chapter": chapter, "catchUp": catchUp})
+}
+
+// ReaderRemainBoth says "{chapter} · {catchUp}"
+// in the language of msgs.
+func (msgs Messages) ReaderRemainBoth(chapter string, catchUp string) string {
+	return Catalog.Format(msgs.locale, "readerRemainBoth", map[string]any{"chapter": chapter, "catchUp": catchUp})
+}
+
+// ReaderPaceWork says "按你读这部作品的速度估算"
+// in the language the app shows.
+func ReaderPaceWork() string {
+	return Catalog.Say("readerPaceWork", nil)
+}
+
+// ReaderPaceWork says "按你读这部作品的速度估算"
+// in the language of msgs.
+func (msgs Messages) ReaderPaceWork() string {
+	return Catalog.Format(msgs.locale, "readerPaceWork", nil)
+}
+
+// ReaderPacePaged says "按你分页阅读的速度估算"
+// in the language the app shows.
+func ReaderPacePaged() string {
+	return Catalog.Say("readerPacePaged", nil)
+}
+
+// ReaderPacePaged says "按你分页阅读的速度估算"
+// in the language of msgs.
+func (msgs Messages) ReaderPacePaged() string {
+	return Catalog.Format(msgs.locale, "readerPacePaged", nil)
+}
+
+// ReaderPaceStrip says "按你长条阅读的速度估算"
+// in the language the app shows.
+func ReaderPaceStrip() string {
+	return Catalog.Say("readerPaceStrip", nil)
+}
+
+// ReaderPaceStrip says "按你长条阅读的速度估算"
+// in the language of msgs.
+func (msgs Messages) ReaderPaceStrip() string {
+	return Catalog.Format(msgs.locale, "readerPaceStrip", nil)
+}
+
+// ReaderPaceAll says "按你的整体阅读速度估算"
+// in the language the app shows.
+func ReaderPaceAll() string {
+	return Catalog.Say("readerPaceAll", nil)
+}
+
+// ReaderPaceAll says "按你的整体阅读速度估算"
+// in the language of msgs.
+func (msgs Messages) ReaderPaceAll() string {
+	return Catalog.Format(msgs.locale, "readerPaceAll", nil)
+}

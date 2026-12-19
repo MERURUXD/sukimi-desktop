@@ -9,6 +9,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/readsession"
+	"github.com/MERURUXD/sukimi-desktop/internal/readspeed"
 )
 
 // Record time spent, pages shown, and whether the end was reached for each reader visit. Shiki uses these reports
@@ -74,7 +75,7 @@ func (a *app) readingSeen(input bool) {
 	}
 	st := &a.reading
 	var prev *readsession.Visit
-	if v := st.visit; v != nil && (v.Chapter() != id || v.PageCount() != readingPageCount(p.total) || v.Stale(now)) {
+	if v := st.visit; v != nil && (v.Chapter() != id || v.PageCount() != readingPageCount(p.total) || readspeed.ModeOf(v.ID()) != readerMode(r) || v.Stale(now)) {
 		if !v.Stale(now) {
 			prev = v
 		}
@@ -87,7 +88,8 @@ func (a *app) readingSeen(input bool) {
 			return
 		}
 		a.loadReading()
-		v = readsession.Start(readsession.NewID(), id, p.total, now, a.front)
+		// The ID records the mode so pace estimates can tell paged from strip reading.
+		v = readsession.Start(readspeed.SessionID(readerMode(r)), id, p.total, now, a.front)
 		if !input {
 			v.Continue(prev)
 		}

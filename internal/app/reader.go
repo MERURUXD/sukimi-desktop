@@ -481,6 +481,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				r.rt = &route{home: st.home, path: st.path, dupes: map[int]bool{}}
 				a.setHint(st.hint)
 			}
+			a.loadReaderPace()
 			a.readerMoved()
 			if r.mode == "strip" {
 				r.list.ScrollTo(r.index, style.Start)
@@ -2694,14 +2695,35 @@ func (a *app) readerBottomBar(seeking *ui.Signal[bool]) (ui.Element, func() ui.E
 			} else {
 				firstBtn, firstOn = prev(), prevOn
 			}
-			glassText(live(func() string {
-				p := r.pages[r.index]
-				counter := strconv.Itoa(p.num + 1)
-				if sp := r.spread(); len(sp) > 1 {
-					counter = fmt.Sprintf("%d-%d", r.pages[sp[0]].num+1, r.pages[sp[len(sp)-1]].num+1)
-				}
-				return fmt.Sprintf("%s / %d", counter, p.total)
-			})).Style(style.MinWidth(72), style.NoShrink(true), style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
+			// The estimated time left sits under the counter, within the bar's height, and only when there is enough data.
+			ui.Column().Style(style.MinWidth(72), style.NoShrink(true), style.Height(barBtn), style.Align(style.Center), style.Justify(style.Center)).
+				Tooltip(live(func() string {
+					pace, ch, up, ok := a.readerRemaining()
+					if !ok {
+						return ""
+					}
+					return readerRemainTip(m, pace, readerMode(r), ch, up)
+				})).
+				Children(func() {
+					glassText(live(func() string {
+						p := r.pages[r.index]
+						counter := strconv.Itoa(p.num + 1)
+						if sp := r.spread(); len(sp) > 1 {
+							counter = fmt.Sprintf("%d-%d", r.pages[sp[0]].num+1, r.pages[sp[len(sp)-1]].num+1)
+						}
+						return fmt.Sprintf("%s / %d", counter, p.total)
+					})).Style(style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
+					ui.DynamicOn(live(func() string {
+						if _, ch, _, ok := a.readerRemaining(); ok {
+							return remainText(m, ch)
+						}
+						return ""
+					}), func(left string) {
+						if left != "" {
+							glassText(left).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.FontFeatures("tnum"))
+						}
+					})
+				})
 			progressLast = a.pageProgress(rtl, seeking)
 			glassText(live(func() string {
 				if r.double() {
