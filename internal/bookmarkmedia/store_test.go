@@ -60,8 +60,17 @@ func TestOpenValidationAndDirectoryIsolation(t *testing.T) {
 	if got := Dir("", "acct-a"); got != "" {
 		t.Fatalf("Dir empty root = %q, want empty", got)
 	}
+	if got := Dir("   ", "acct-a"); got != "" {
+		t.Fatalf("Dir whitespace root = %q, want empty", got)
+	}
 	if got := Dir(root, ""); got != "" {
 		t.Fatalf("Dir empty owner = %q, want empty", got)
+	}
+	if got := Dir(root, "\t\n"); got != "" {
+		t.Fatalf("Dir whitespace owner = %q, want empty", got)
+	}
+	if got, want := Dir("  "+root+"  ", "  acct-a  "), Dir(root, "acct-a"); got != want {
+		t.Fatalf("Dir trimmed = %q, want %q", got, want)
 	}
 
 	dirA := Dir(root, "acct-a")
@@ -709,6 +718,208 @@ func TestTamperedAndUnsupportedManifest(t *testing.T) {
 	}
 	if b2, _ := os.ReadFile(me2.Path); string(b2) != "bad-2" {
 		t.Fatalf("second quarantine backup mismatch: %q", b2)
+	}
+
+	// Non-canonical stored filename (valid basename/ext, but does not match key/hash/ext) must be quarantined.
+	nonCanonRoot := t.TempDir()
+	nonCanonOwner := "acct-noncanon"
+	nonCanonDir := Dir(nonCanonRoot, nonCanonOwner)
+	if err := os.MkdirAll(nonCanonDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sumPNG := sha256Hex(fakePNG)
+	nonCanon, _ := json.Marshal(manifest{
+		Version: manifestVersion,
+		Entries: []record{{
+			Entry: Entry{
+				Key:    Key{MangaID: 1, ChapterID: 1, Page: 0},
+				Bytes:  int64(len(fakePNG)),
+				Ext:    ".png",
+				SHA256: sumPNG,
+			},
+			File: entryFileName(Key{MangaID: 2, ChapterID: 2, Page: 2}, sumPNG, ".png"),
+		}},
+	})
+	if err := os.WriteFile(filepath.Join(nonCanonDir, manifestFile), nonCanon, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(nonCanonRoot, nonCanonOwner); !errors.Is(err, ErrManifestCorrupt) {
+		t.Fatalf("non-canonical filename manifest err = %v, want ErrManifestCorrupt", err)
+	}
+
+	// Duplicate rec.File across two distinct keys must be quarantined.
+	dupFileRoot := t.TempDir()
+	dupFileOwner := "acct-dupfile"
+	dupFileDir := Dir(dupFileRoot, dupFileOwner)
+	if err := os.MkdirAll(dupFileDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	kA := Key{MangaID: 1, ChapterID: 1, Page: 0}
+	kB := Key{MangaID: 1, ChapterID: 1, Page: 1}
+	sharedFile := entryFileName(kA, sumPNG, ".png")
+	dupFile, _ := json.Marshal(manifest{
+		Version: manifestVersion,
+		Entries: []record{
+			{
+				Entry: Entry{Key: kA, Bytes: int64(len(fakePNG)), Ext: ".png", SHA256: sumPNG},
+				File:  sharedFile,
+			},
+			{
+				Entry: Entry{Key: kB, Bytes: int64(len(fakePNG)), Ext: ".png", SHA256: sumPNG},
+				File:  sharedFile,
+			},
+		},
+	})
+	if err := os.WriteFile(filepath.Join(dupFileDir, manifestFile), dupFile, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(dupFileRoot, dupFileOwner); !errors.Is(err, ErrManifestCorrupt) {
+		t.Fatalf("duplicate rec.File manifest err = %v, want ErrManifestCorrupt", err)
+	}
+
+	// Non-ErrNotExist Lstat error during quarantine must return promptly with Quarantined=false.
+	if os.Geteuid() != 0 {
+		permRoot := t.TempDir()
+		permDir := Dir(permRoot, "acct-perm")
+		if err := os.MkdirAll(permDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		mpath := filepath.Join(permDir, manifestFile)
+		if err := os.WriteFile(mpath, []byte("bad"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(permDir, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(permDir, 0o700) })
+
+		sp := &Store{dir: permDir, entries: map[Key]record{}, now: sameClock}
+		me := sp.quarantineManifest(mpath, errors.New("decode boom"))
+		if me == nil || me.Quarantined || me.Path != mpath {
+			t.Fatalf("expected non-quarantined ManifestError on Lstat error, got %+v", me)
+		}
+		if !errors.Is(me, ErrManifestCorrupt) {
+			t.Fatalf("expected ErrManifestCorrupt unwrap, got %v", me)
+		}
+	}
+}
+
+func TestSymlinkInsideFilesRejected(t *testing.T) {
+	root := t.TempDir()
+	owner := "acct-symlink"
+	s := openTestStore(t, root, owner)
+	key := Key{MangaID: 3, ChapterID: 4, Page: 0}
+	if _, _, err := s.Save(key, Meta{WorkID: 12, Ext: ".png"}, fakePNG); err != nil {
+		t.Fatal(err)
+	}
+
+	// Move real bytes outside files/ and replace entry with a symlink pointing to them.
+	outside := filepath.Join(t.TempDir(), "outside.png")
+	if err := os.WriteFile(outside, fakePNG, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	storedPath := filepath.Join(s.filesDir(), s.entries[key].File)
+	if err := os.Remove(storedPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, storedPath); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if s.Has(key) {
+		t.Fatalf("Has must reject symlink inside files/")
+	}
+	if _, _, err := s.OpenImage(key); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("OpenImage on symlink = %v, want ErrCorrupt", err)
+	}
+	st := s.Stats()
+	if st.Count != 1 || st.MissingFiles != 1 || st.TotalBytes != 0 {
+		t.Fatalf("Stats on symlink = %+v, want Count=1 MissingFiles=1 TotalBytes=0", st)
+	}
+	if ws := st.ByWork[12]; ws.MissingFiles != 1 || ws.TotalBytes != 0 {
+		t.Fatalf("ByWork[12] on symlink = %+v", ws)
+	}
+
+	// Rebuild must skip the symlink (never follow or delete it).
+	count, err := s.Rebuild()
+	if err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("Rebuild recovered %d entries from symlink, want 0", count)
+	}
+	if fi, err := os.Lstat(storedPath); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("symlink was unexpectedly removed or altered: fi=%v err=%v", fi, err)
+	}
+}
+
+func TestSweepStagingOnOpenAndRebuild(t *testing.T) {
+	root := t.TempDir()
+	owner := "acct-sweep"
+	dir := Dir(root, owner)
+	staging := filepath.Join(dir, stagingDirName)
+	if err := os.MkdirAll(staging, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	stale := filepath.Join(staging, "manifest.json.tmp-100")
+	live := filepath.Join(staging, "m1-c1-p0-aaaaaaaaaaaa.png.tmp-200")
+	other := filepath.Join(staging, "keep-note")
+	for _, p := range []string{stale, live, other} {
+		if err := os.WriteFile(p, []byte("tmp"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	markTmp(live, true)
+	t.Cleanup(func() { markTmp(live, false) })
+
+	// Open sweeps stale .tmp-* while keeping live activeTmp and unrelated files.
+	s := openTestStore(t, root, owner)
+	if _, err := os.Lstat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale staging file not swept by Open: err=%v", err)
+	}
+	if _, err := os.Lstat(live); err != nil {
+		t.Fatalf("live activeTmp file was swept by Open: err=%v", err)
+	}
+	if _, err := os.Lstat(other); err != nil {
+		t.Fatalf("non-tmp staging file was swept by Open: err=%v", err)
+	}
+
+	// Rebuild also sweeps newly stale .tmp-* files while preserving live ones.
+	stale2 := filepath.Join(staging, "orphan.tmp-300")
+	if err := os.WriteFile(stale2, []byte("tmp2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Rebuild(); err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	if _, err := os.Lstat(stale2); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale staging file not swept by Rebuild: err=%v", err)
+	}
+	if _, err := os.Lstat(live); err != nil {
+		t.Fatalf("live activeTmp file was swept by Rebuild: err=%v", err)
+	}
+
+	// Unsupported newer manifest version must not sweep .staging/.
+	futureRoot := t.TempDir()
+	futureOwner := "acct-future-sweep"
+	futureDir := Dir(futureRoot, futureOwner)
+	futureStaging := filepath.Join(futureDir, stagingDirName)
+	if err := os.MkdirAll(futureStaging, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(futureDir, manifestFile), []byte(`{"version":99,"entries":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	futureTmp := filepath.Join(futureStaging, "future.tmp-1")
+	if err := os.WriteFile(futureTmp, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(futureRoot, futureOwner); !errors.Is(err, ErrManifestCorrupt) {
+		t.Fatalf("expected ErrManifestCorrupt for unsupported version, got %v", err)
+	}
+	if _, err := os.Lstat(futureTmp); err != nil {
+		t.Fatalf("Open swept staging on unsupported manifest version: err=%v", err)
 	}
 }
 

@@ -181,8 +181,10 @@ type Store struct {
 }
 
 // Dir returns the isolated storage directory for ownerKey under root, or "" if
-// either argument is empty.
+// either argument is empty or whitespace.
 func Dir(root, ownerKey string) string {
+	root = strings.TrimSpace(root)
+	ownerKey = strings.TrimSpace(ownerKey)
 	if root == "" || ownerKey == "" {
 		return ""
 	}
@@ -215,10 +217,14 @@ func Open(root, ownerKey string) (*Store, error) {
 		var me *ManifestError
 		if errors.As(err, &me) {
 			s.manifestErr = me
+			if me.Quarantined {
+				s.sweepStaging()
+			}
 			return s, me
 		}
 		return nil, err
 	}
+	s.sweepStaging()
 	return s, nil
 }
 
@@ -272,6 +278,7 @@ func (s *Store) load() error {
 		return s.quarantineManifest(path, fmt.Errorf("invalid manifest version %d", m.Version))
 	}
 	entries := make(map[Key]record, len(m.Entries))
+	seenFiles := make(map[string]struct{}, len(m.Entries))
 	for i, rec := range m.Entries {
 		if err := validateRecord(rec); err != nil {
 			return s.quarantineManifest(path, fmt.Errorf("entry %d invalid: %w", i, err))
@@ -279,6 +286,10 @@ func (s *Store) load() error {
 		if _, dup := entries[rec.Key]; dup {
 			return s.quarantineManifest(path, fmt.Errorf("duplicate key %+v", rec.Key))
 		}
+		if _, dup := seenFiles[rec.File]; dup {
+			return s.quarantineManifest(path, fmt.Errorf("duplicate file %q", rec.File))
+		}
+		seenFiles[rec.File] = struct{}{}
 		rec.SourceID = sanitizeSourceID(rec.SourceID)
 		rec.SavedAt = rec.SavedAt.UTC()
 		entries[rec.Key] = rec
@@ -292,8 +303,16 @@ func (s *Store) quarantineManifest(path string, cause error) *ManifestError {
 	base := fmt.Sprintf("%s.corrupt-%s", path, stamp)
 	target := base
 	for i := 1; ; i++ {
-		if _, err := os.Lstat(target); errors.Is(err, os.ErrNotExist) {
+		_, err := os.Lstat(target)
+		if errors.Is(err, os.ErrNotExist) {
 			break
+		}
+		if err != nil {
+			return &ManifestError{
+				Path:        path,
+				Quarantined: false,
+				Cause:       fmt.Errorf("%w (quarantine failed: %v)", cause, err),
+			}
 		}
 		target = fmt.Sprintf("%s-%d", base, i)
 	}
@@ -326,6 +345,9 @@ func validateRecord(rec record) error {
 	}
 	if !isLowerSHA256(rec.SHA256) {
 		return errors.New("invalid sha256")
+	}
+	if rec.File != entryFileName(rec.Key, rec.SHA256, rec.Ext) {
+		return errors.New("stored filename does not match canonical entry name")
 	}
 	return nil
 }
@@ -424,7 +446,7 @@ func (s *Store) Has(key Key) bool {
 	if err != nil {
 		return false
 	}
-	fi, err := os.Stat(path)
+	fi, err := os.Lstat(path)
 	return err == nil && fi.Mode().IsRegular() && fi.Size() == rec.Bytes
 }
 
@@ -560,7 +582,7 @@ func (s *Store) Stats() Stats {
 		var fi os.FileInfo
 		var statErr error
 		if err == nil {
-			fi, statErr = os.Stat(path)
+			fi, statErr = os.Lstat(path)
 		}
 		if err != nil || statErr != nil || !fi.Mode().IsRegular() || fi.Size() != rec.Bytes {
 			st.MissingFiles++
@@ -598,6 +620,7 @@ func (s *Store) Rebuild() (int, error) {
 	if s.manifestErr != nil && !s.manifestErr.Quarantined {
 		return 0, s.manifestErr
 	}
+	s.sweepStaging()
 
 	dirEntries, err := os.ReadDir(s.filesDir())
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -619,7 +642,7 @@ func (s *Store) Rebuild() (int, error) {
 			continue
 		}
 		path := filepath.Join(s.filesDir(), name)
-		fi, err := os.Stat(path)
+		fi, err := os.Lstat(path)
 		if err != nil || !fi.Mode().IsRegular() || fi.Size() <= 0 {
 			continue
 		}
@@ -710,7 +733,7 @@ func (s *Store) readVerifiedRecord(rec record) ([]byte, error) {
 	if err != nil {
 		return nil, ErrCorrupt
 	}
-	fi, err := os.Stat(path)
+	fi, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNotFound
 	}
@@ -803,12 +826,41 @@ var (
 )
 
 func markTmp(path string, live bool) {
+	path = filepath.Clean(path)
 	activeTmpMu.Lock()
 	defer activeTmpMu.Unlock()
 	if live {
 		activeTmp[path] = true
 	} else {
 		delete(activeTmp, path)
+	}
+}
+
+func liveTmp(path string) bool {
+	path = filepath.Clean(path)
+	activeTmpMu.Lock()
+	defer activeTmpMu.Unlock()
+	return activeTmp[path]
+}
+
+func (s *Store) sweepStaging() {
+	entries, err := os.ReadDir(s.stagingDir())
+	if err != nil {
+		return
+	}
+	for _, de := range entries {
+		if de.IsDir() {
+			continue
+		}
+		name := de.Name()
+		if !strings.Contains(name, ".tmp-") {
+			continue
+		}
+		path := filepath.Join(s.stagingDir(), name)
+		if liveTmp(path) {
+			continue
+		}
+		_ = os.Remove(path)
 	}
 }
 
