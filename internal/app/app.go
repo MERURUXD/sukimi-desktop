@@ -62,6 +62,7 @@ type app struct {
 	// gen advances on session reset, including sign-out. Background results
 	// apply only to the generation that launched them.
 	gen        int
+	pace       paceState // reading-pace samples for the open reader
 	sessionCtx context.Context
 	stop       context.CancelFunc
 

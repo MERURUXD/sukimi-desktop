@@ -41,6 +41,24 @@ type PageRange struct {
 	End   int `json:"end"`
 }
 
+// ReadingSamples lists recent visits with observed pages for the given
+// manga, up to 20 per manga, for reading-speed estimates. Older servers
+// return ErrNotSupported.
+type ReadingSamples interface {
+	ReadingSamples(ctx context.Context, manga []int) ([]ReadingSample, error)
+}
+
+// ReadingSample pairs one visit's active time with the number of distinct
+// pages it showed. PageCount is zero when the chapter size was unknown.
+type ReadingSample struct {
+	Manga, Chapter int
+	Session        string
+	Started        time.Time
+	Active         time.Duration
+	Pages          int
+	PageCount      int
+}
+
 // ReadingLog lists recorded visits newest first, with pagination.
 // Older servers return ErrNotSupported.
 type ReadingLog interface {
