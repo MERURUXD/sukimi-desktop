@@ -64,3 +64,44 @@ type ReadingEntry struct {
 	Active    time.Duration
 	Completed time.Time // zero if the visit did not reach the last page.
 }
+
+// ReadingTimeline lists individual visits to one manga or one work.
+// Work queries require WorkReadingSupported as well.
+type ReadingTimeline interface {
+	ReadingTimelineSupported(ctx context.Context) (bool, error)
+	ReadingTimeline(ctx context.Context, q ReadingTimelineQuery) (Page[ReadingVisit], error)
+}
+
+// Set exactly one ID. Keep the same IDs and [Since, Until) start-time
+// bounds when advancing Cursor. Use AddDate for local calendar days.
+type ReadingTimelineQuery struct {
+	WorkID       int64
+	MangaID      int
+	Since, Until time.Time
+	Cursor       string
+	Limit        int
+}
+
+type ReadingVisit struct {
+	ReadingSession
+	MangaID  int
+	SourceID string
+}
+
+// ReadingSamples fetches recent visits with known page observations.
+// Pass current LibraryWorks member manga IDs, never work IDs.
+type ReadingSamples interface {
+	ReadingSamplesSupported(ctx context.Context) (bool, error)
+	ReadingSamples(ctx context.Context, mangaIDs ...int) ([]ReadingSample, error)
+}
+
+// Ignore nonpositive Active or ObservedPages when estimating. Missing
+// evidence means unknown speed. Reading mode is local to SessionID.
+type ReadingSample struct {
+	MangaID, ChapterID  int
+	SourceID, SessionID string
+	Started             time.Time
+	Active              time.Duration
+	ObservedPages       int
+	PageCount           int // zero if unknown
+}

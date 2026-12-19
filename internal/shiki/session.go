@@ -180,7 +180,9 @@ type Session struct {
 	// names keeps the last fetched source names as a fallback when the directory is unavailable. Replace the whole map, never mutate it in place.
 	names map[int64]string
 
-	capability *apiCapability
+	capability    *apiCapability
+	readingCtx    context.Context
+	cancelReading context.CancelFunc
 }
 
 // NewSession connects to remote Shiki. A non-nil onSignedOut runs in a background goroutine when an authenticated session first becomes invalid, not on explicit SignOut.
@@ -195,6 +197,7 @@ func NewLocal(h http.Handler) *Session {
 
 func newSession(d dial, auth backend.AuthKind, store backend.TokenStore, onSignedOut func()) *Session {
 	s := &Session{dial: d, auth: auth, store: store, signal: onSignedOut}
+	s.readingCtx, s.cancelReading = context.WithCancel(context.Background())
 	s.c = s.newClient(0)
 	return s
 }
@@ -375,6 +378,8 @@ func (s *Session) Admin() bool {
 func (s *Session) SignOut() error {
 	s.mu.Lock()
 	old := s.c
+	s.cancelReading()
+	s.readingCtx, s.cancelReading = context.WithCancel(context.Background())
 	s.epoch++
 	s.c, s.user, s.admin, s.lost = s.newClient(s.epoch), 0, false, false
 	err := s.store.Clear()
