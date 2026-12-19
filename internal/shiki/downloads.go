@@ -45,13 +45,13 @@ func (s *Session) DownloadQueue(ctx context.Context) (backend.DownloadQueue, err
 			manga = append(manga, int(x.MangaID))
 		}
 	}
-	sums, err := s.MangaSummaries(ctx, manga)
+	sums, err := s.summaries(ctx, manga)
 	if err != nil {
 		return backend.DownloadQueue{}, err
 	}
 	covers := map[int]string{}
 	for _, m := range sums {
-		covers[m.ID] = m.Cover
+		covers[int(m.Manga.ID)] = m.Manga.Cover
 	}
 	out := backend.DownloadQueue{Running: !d.Paused, Full: d.Full, Items: make([]backend.Download, len(q))}
 	for i, x := range q {
