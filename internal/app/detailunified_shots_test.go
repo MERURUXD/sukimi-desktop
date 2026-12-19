@@ -124,4 +124,12 @@ func TestDetailUnifiedShots(t *testing.T) {
 	))
 	s.tt.Resize(1280, 1180)
 	shot(s, "single", head(s))
+
+	// Narrow 860x720 captures for zh-Hans and en, showing the wrapped chapter header and multi-source rows.
+	u.tt.Resize(narrowestWindow, 720)
+	for _, locale := range []string{"zh-Hans", "en"} {
+		u.tt.SetLocale(locale)
+		u.settle()
+		shot(u, "narrow-860x720-"+locale, head(u))
+	}
 }
