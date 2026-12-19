@@ -87,12 +87,13 @@ func (a *app) runLayoutClear() {
 					}
 				}
 			}
-			if x := a.layoutIndex; x != nil {
-				if err != nil {
-					x.clearErr = func(m locales.Messages) string { return m.ReaderMetaClearFailed(errorDetail(m, err)) }
-				} else {
-					x.cleared = true
-				}
+			// Kept even before Settings was opened: a clear resumed at startup
+			// leaves the account pending, and Settings is its only retry.
+			x := a.openLayoutIndex()
+			if err != nil {
+				x.clearErr = func(m locales.Messages) string { return m.ReaderMetaClearFailed(errorDetail(m, err)) }
+			} else {
+				x.cleared = true
 			}
 			for id := range w.queued {
 				a.sendLayout(id)
@@ -127,10 +128,10 @@ func (a *app) layoutIndexState() {
 	switch {
 	case a.metaWrites.clearing:
 		hint = m.ReaderMetaClearing()
-	case x.clearErr != nil:
-		hint = x.clearErr(m)
 	case x.confirm:
 		hint = m.ReaderMetaConfirm(n)
+	case x.clearErr != nil:
+		hint = x.clearErr(m)
 	case x.cleared && n == 0:
 		hint = m.ReaderMetaCleared()
 	case n > 0:
@@ -140,12 +141,13 @@ func (a *app) layoutIndexState() {
 		ui.Row().Style(style.Gap(8), style.NoShrink(true)).Children(func() {
 			switch {
 			case a.metaWrites.clearing:
-			case x.clearErr != nil:
-				// A failed clear needs a new confirmation before retrying the deletion.
-				softButton(m.ReaderClearAgain()).OnClick(act(func() { x.confirm, x.clearErr = true, nil }))
 			case x.confirm:
 				softButton(m.ReaderCancel()).OnClick(act(func() { x.confirm = false }))
 				softButton(m.ReaderClearAll()).OnClick(act(a.clearLayouts))
+			case x.clearErr != nil:
+				// A failed clear needs a new confirmation before retrying the deletion.
+				// The error stays until then, so canceling keeps the retry offered.
+				softButton(m.ReaderClearAgain()).OnClick(act(func() { x.confirm = true }))
 			case n > 0:
 				b := softButton(m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(act(func() { x.confirm, x.cleared = true, false }))
 				if a.metaWrites.busy() && !a.metaWrites.clearing {

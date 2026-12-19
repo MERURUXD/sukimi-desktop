@@ -168,3 +168,32 @@ func TestLayoutOpenSpanningClearDropsOldMeta(t *testing.T) {
 		t.Errorf("Cache still contains cleared settings %q", v)
 	}
 }
+
+// A clear resumed at startup that fails is reported in Settings, opened later,
+// with a retry even though no overrides remain to count.
+func TestResumedClearFailureOffersRetry(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setFit("width") })()
+	h.until("written", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" && !h.a.metaWrites.busy() })
+	act(h.a.leaveReader)()
+	h.settle()
+	offlineClear(h)
+	act(func() { h.a.layoutIndex = nil })() // As in a new session.
+	h.fake.SetFailWrites(true)
+	act(h.a.resumeLayoutClear)()
+	h.until("resumed clear failed", func() bool { return !h.a.metaWrites.busy() })
+	h.fake.SetFailWrites(false)
+	act(h.a.closeDetail)()
+	h.settle()
+	h.openSettings(zh.SettingsTabRead())
+	h.until("failure shown", func() bool { return h.tt.HasText(zh.ReaderMetaClearFailed("")) })
+	clickRowButton(h, zh.ReaderClearAgain())
+	clickRowButton(h, zh.ReaderCancel())
+	h.until("retry still offered", func() bool { return h.tt.HasText(zh.ReaderClearAgain()) })
+	clickRowButton(h, zh.ReaderClearAgain())
+	clickRowButton(h, zh.ReaderClearAll())
+	h.until("cleared on retry", func() bool { return h.tt.HasText(zh.ReaderMetaCleared()) && !h.a.clearPending() })
+	if _, ok := h.fake.MangaMeta(2)["sukimi.reader.fit"]; ok {
+		t.Error("The server value should be deleted")
+	}
+}
