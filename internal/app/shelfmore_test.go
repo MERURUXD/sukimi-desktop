@@ -742,3 +742,120 @@ func TestShelfFilterSemanticsAcrossShelves(t *testing.T) {
 		t.Fatalf("Expected Apply(1) on grouped work shelf; texts: %q", tt.Texts())
 	}
 }
+
+func TestShelfFilterMetaInvalidatesOnNSFWKnownChange(t *testing.T) {
+	a := &app{
+		cfg:           &config{},
+		shelf:         shelf{category: allCategories},
+		libraryRev:    1,
+		libraryLoaded: true,
+		libraryStale:  true,
+		mangas: []*manga{
+			{id: 1, title: "作品1", source: "s1", sourceName: "图源 1"},
+		},
+	}
+	a.marks.user = new(1)
+	a.marks.personal.ready = true
+	a.marks.loads = map[string]*markLoad{
+		marks.NSFW: {ok: true},
+	}
+	a.marks.values = map[string]string{
+		marks.PersonalKey(marks.NSFW, 1): "1",
+	}
+	a.marks.rev = 1
+
+	tt := newTester(a.filterPanel)
+	defer tt.Close()
+	tt.Frame()
+
+	if a.nsfwKnown() {
+		t.Fatal("Expected nsfwKnown() == false while libraryStale == true")
+	}
+	if tt.HasText(zh.LibraryFilterNSFW()) {
+		t.Fatalf("18+ chip should be hidden while nsfwKnown() is false; texts: %q", tt.Texts())
+	}
+
+	// Snapshot becomes fresh without changing libraryRev or marks.rev.
+	rebuildsBefore := a.filterMeta.rebuilds
+	a.libraryStale = false
+	touch()
+	tt.Frame()
+
+	if !a.nsfwKnown() {
+		t.Fatal("Expected nsfwKnown() == true after clearing libraryStale")
+	}
+	if a.filterMeta.rebuilds != rebuildsBefore+1 {
+		t.Fatalf("Expected nsfwKnown change to invalidate shelfFilterMeta cache (rebuilds %d -> %d), got %d", rebuildsBefore, rebuildsBefore+1, a.filterMeta.rebuilds)
+	}
+	if !tt.HasText(zh.LibraryFilterNSFW()) {
+		t.Fatalf("18+ chip should appear once nsfwKnown() becomes true; texts: %q", tt.Texts())
+	}
+
+	// Reverting libraryStale back to true should hide the 18+ chip again.
+	a.libraryStale = true
+	touch()
+	tt.Frame()
+	if tt.HasText(zh.LibraryFilterNSFW()) {
+		t.Fatalf("18+ chip should hide again when nsfwKnown() returns to false; texts: %q", tt.Texts())
+	}
+}
+
+func TestShelfFilterOrphanSourceUpdatesWhenAsyncLabelsLoad(t *testing.T) {
+	a := &app{
+		cfg:        &config{},
+		shelf:      shelf{category: allCategories},
+		libraryRev: 1,
+		mangas: []*manga{
+			{id: 1, title: "作品1", source: "s1", sourceName: "图源 1"},
+			{id: 2, title: "作品2", source: "s2", sourceName: "图源 2"},
+		},
+	}
+	a.filterDraft.toggleSource("s-browse")
+
+	tt := newTester(a.filterPanel)
+	defer tt.Close()
+	tt.Frame()
+
+	if val, on := a.filterSourcesValue(zh, &a.filterDraft); !on || val != "s-browse" {
+		t.Fatalf("Initial filterSourcesValue = (%q, %v), want (%q, true)", val, on, "s-browse")
+	}
+	if err := tt.Click(zh.FilterOpenRow(zh.LibrarySource(), "s-browse")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("s-browse") {
+		t.Fatalf("Expected raw source ID before browse sources load; texts: %q", tt.Texts())
+	}
+
+	// Async browse.sources load resolves the label without bumping libraryRev.
+	a.browse = &browse{sources: []source{{id: "s-browse", name: "异步浏览图源"}}}
+	touch()
+	tt.Frame()
+
+	if val, on := a.filterSourcesValue(zh, &a.filterDraft); !on || val != "异步浏览图源" {
+		t.Fatalf("filterSourcesValue after browse.sources load = (%q, %v), want (%q, true)", val, on, "异步浏览图源")
+	}
+	if !tt.HasText("异步浏览图源") || tt.HasText("s-browse") {
+		t.Fatalf("Sources sub-panel should replace raw ID with browse source name; texts: %q", tt.Texts())
+	}
+
+	// Async strays load should likewise update an orphaned selected source without bumping libraryRev.
+	a.filterDraft.sources = ""
+	a.filterDraft.toggleSource("s-stray")
+	touch()
+	tt.Frame()
+	if !tt.HasText("s-stray") {
+		t.Fatalf("Expected raw stray source ID before strays load; texts: %q", tt.Texts())
+	}
+
+	a.strays = map[int]*manga{99: {id: 99, source: "s-stray", sourceName: "异步游离图源"}}
+	touch()
+	tt.Frame()
+
+	if val, on := a.filterSourcesValue(zh, &a.filterDraft); !on || val != "异步游离图源" {
+		t.Fatalf("filterSourcesValue after strays load = (%q, %v), want (%q, true)", val, on, "异步游离图源")
+	}
+	if !tt.HasText("异步游离图源") || tt.HasText("s-stray") {
+		t.Fatalf("Sources sub-panel should replace raw ID with stray source name; texts: %q", tt.Texts())
+	}
+}

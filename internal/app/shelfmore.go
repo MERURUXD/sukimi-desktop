@@ -227,6 +227,7 @@ type shelfFilterMetaKey struct {
 	picking      bool
 	noWorkEditor bool
 	nsfwReady    bool
+	nsfwKnown    bool
 }
 
 type shelfFilterMeta struct {
@@ -271,6 +272,7 @@ func (a *app) shelfFilterMetaKey() shelfFilterMetaKey {
 		picking:      a.picking,
 		noWorkEditor: a.workEditor == nil,
 		nsfwReady:    a.marksReady(marks.NSFW),
+		nsfwKnown:    a.nsfwKnown(),
 	}
 }
 
@@ -541,7 +543,6 @@ func (a *app) filterPanel() {
 		filter     shelfFilter
 		query      string
 		defaultCat int
-		nsfwKnown  bool
 	}
 	var (
 		countValid bool
@@ -556,7 +557,6 @@ func (a *app) filterPanel() {
 			filter:     *d,
 			query:      a.shelf.query,
 			defaultCat: def,
-			nsfwKnown:  a.nsfwKnown(),
 		}
 		if meta.key.libraryRev != 0 && countValid && lastKey == ck {
 			return lastCount
@@ -762,35 +762,40 @@ func (a *app) filterSourcesValue(m locales.Messages, d *shelfFilter) (string, bo
 		return a.filterMeta.sourcesValue.text, a.filterMeta.sourcesValue.on
 	}
 	var text string
+	cacheable := true
 	if n := strings.Count(d.sources, ",") + 1; n == 1 {
 		if name := meta.sourceNames[d.sources]; name != "" {
 			text = name
 		} else {
+			// Fallback reads async-loaded strays/browse sources that do not bump libraryRev.
 			text = a.sourceLabel(d.sources)
+			cacheable = false
 		}
 	} else {
 		text = m.LibraryFilterSourceCount(n)
 	}
-	if meta.key.libraryRev != 0 {
+	if cacheable && meta.key.libraryRev != 0 {
 		a.filterMeta.sourcesValue = shelfFilterValueCache{valid: true, key: vk, text: text, on: true}
 	}
 	return text, true
 }
 
-func missingSources(sources string, present map[string]int) string {
+func (a *app) missingSourcesKey(sources string, present map[string]int) string {
 	if sources == "" {
 		return ""
 	}
-	var missing []string
+	var b strings.Builder
 	for id := range strings.SplitSeq(sources, ",") {
 		if id != "" && present[id] == 0 {
-			missing = append(missing, id)
+			if b.Len() > 0 {
+				b.WriteByte('\x00')
+			}
+			b.WriteString(id)
+			b.WriteByte('\x1f')
+			b.WriteString(a.sourceLabel(id))
 		}
 	}
-	if len(missing) == 0 {
-		return ""
-	}
-	return strings.Join(missing, ",")
+	return b.String()
 }
 
 // filterSourcesLevel starts with All Sources, then offers multi-select source rows with library counts on the right.
@@ -823,7 +828,7 @@ func (a *app) filterSourcesLevel(m locales.Messages, d *shelfFilter) filterLevel
 			}
 			ui.DynamicOn(live(func() key {
 				meta := a.shelfFilterMeta()
-				return key{meta.key, len(meta.sources), missingSources(d.sources, meta.sourceCounts)}
+				return key{meta.key, len(meta.sources), a.missingSourcesKey(d.sources, meta.sourceCounts)}
 			}), func(key) {
 				a.filterMeta.sourceRowRebuilds++
 				meta := a.shelfFilterMeta()
