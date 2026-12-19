@@ -576,24 +576,23 @@ func (a *app) pickBar(w, widest float32, count int, allPicked bool, all, exit fu
 	if allPicked {
 		selectLabel = m.LibraryDeselectAll()
 	}
-	text := selectionBarText{status, selectLabel, m.LibrarySelectionActions(), m.LibraryExitSelection(), m.LibraryExitSelectionShortcut()}
+	text := selectionBarText{status, selectLabel, m.LibrarySelectionActions(), m.LibraryMoreActions(), m.LibraryExitSelection(), m.LibraryExitSelectionShortcut()}
 	a.selectionBar(w, widest, text, all, exit, actions, count == 0)
 }
 
 type selectionBarText struct {
-	status, toggle, label, exit, exitTip string
+	status, toggle, label, more, exit, exitTip string
 }
 
 type selectionBarPlan struct {
 	compact    bool
 	statusMaxW float32
 	toggleMaxW float32
-	armedMaxW  float32
 	keep       []bool
 	overflow   []shelfPickAction
 }
 
-func planSelectionBar(barW float32, status, toggle string, actions []shelfPickAction) selectionBarPlan {
+func planSelectionBar(barW, widest float32, status, toggle string, actions []shelfPickAction) selectionBarPlan {
 	plan := selectionBarPlan{keep: make([]bool, len(actions))}
 	statusW := pickBarStatusWidth(status)
 	toggleW := pickBarToggleWidth(toggle)
@@ -602,7 +601,7 @@ func planSelectionBar(barW float32, status, toggle string, actions []shelfPickAc
 
 	minActionSlot := float32(0)
 	if len(actions) > 0 {
-		minActionSlot = float32(barBtn) + pickBarGap
+		minActionSlot = pickBarCompactIconW + pickBarGap
 	}
 
 	// Reserve toggle width first; only cap it if an unusually long label would starve the bar.
@@ -633,7 +632,7 @@ func planSelectionBar(barW float32, status, toggle string, actions []shelfPickAc
 		fullW += pickBarFullActionWidth(action.label, action.armed) + pickBarGap
 	}
 
-	plan.compact = pickBarNeedsCompact(barW, status, toggle, labels) || fullW > availW
+	plan.compact = pickBarNeedsCompact(barW, widest, status, toggle, labels) || fullW > availW
 	if !plan.compact {
 		for i := range actions {
 			plan.keep[i] = true
@@ -641,46 +640,16 @@ func planSelectionBar(barW float32, status, toggle string, actions []shelfPickAc
 		return plan
 	}
 
-	// In compact mode, armed actions stay expanded so the confirmation label matches the toast.
-	compactTotal := float32(0)
-	armedCount := 0
-	for _, action := range actions {
-		if action.armed {
-			armedCount++
-			compactTotal += pickBarFullActionWidth(action.label, true) + pickBarGap
-		} else {
-			compactTotal += float32(barBtn) + pickBarGap
-		}
-	}
-	if compactTotal <= availW {
+	iconSlot := pickBarCompactIconW + pickBarGap
+	if float32(len(actions))*iconSlot <= availW {
 		for i := range actions {
 			plan.keep[i] = true
 		}
 		return plan
 	}
 
-	// Actions overflow availW: keep armed actions, reserve room for the overflow button if any non-armed actions exist,
-	// then keep danger, primary, and remaining actions in priority order.
-	usedW := float32(0)
-	for i, action := range actions {
-		if action.armed {
-			plan.keep[i] = true
-			usedW += pickBarFullActionWidth(action.label, true) + pickBarGap
-		}
-	}
-	hasOverflowCandidates := armedCount < len(actions)
-	moreSlot := float32(0)
-	if hasOverflowCandidates {
-		moreSlot = float32(barBtn) + pickBarGap
-		usedW += moreSlot
-	}
-	if armedCount > 0 && usedW > availW {
-		budget := max(availW-moreSlot, float32(barBtn)+pickBarGap)
-		plan.armedMaxW = max(budget/float32(armedCount)-pickBarGap, float32(barBtn))
-		usedW = availW
-	}
-
-	iconSlot := float32(barBtn) + pickBarGap
+	// Actions overflow availW: reserve room for the overflow button, then keep armed, danger, primary, and remaining actions in priority order.
+	usedW := float32(barBtn) + pickBarGap
 	pickPass := func(match func(shelfPickAction) bool) {
 		for i, action := range actions {
 			if plan.keep[i] || !match(action) {
@@ -692,6 +661,7 @@ func planSelectionBar(barW float32, status, toggle string, actions []shelfPickAc
 			}
 		}
 	}
+	pickPass(func(a shelfPickAction) bool { return a.armed })
 	pickPass(func(a shelfPickAction) bool { return a.danger })
 	pickPass(func(a shelfPickAction) bool { return a.primary })
 	pickPass(func(a shelfPickAction) bool { return true })
@@ -710,7 +680,7 @@ func (a *app) selectionBar(w, widest float32, text selectionBarText, all, exit f
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	barW := min(widest, max(w-sideRoom-2*edge, 240))
-	plan := planSelectionBar(barW, text.status, text.toggle, actions)
+	plan := planSelectionBar(barW, widest, text.status, text.toggle, actions)
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
 	bar := ui.Row().Key("pickbar").Label(text.label).Style(
 		style.Position(style.Absolute), style.Left(left), style.Bottom(20), style.Width(barW),
@@ -736,11 +706,7 @@ func (a *app) selectionBar(w, widest float32, text selectionBarText, all, exit f
 		ui.Spacer()
 
 		renderAction := func(action shelfPickAction) {
-			maxW := float32(0)
-			if action.armed {
-				maxW = plan.armedMaxW
-			}
-			barAction(action.key, action.label, action.icon, action.danger, action.armed, none || action.disabled, plan.compact, maxW).OnClick(act(func() {
+			barAction(action.key, action.label, action.icon, action.danger, action.armed, none || action.disabled, plan.compact).OnClick(act(func() {
 				action.run()
 			}))
 		}
@@ -770,7 +736,10 @@ func (a *app) selectionBar(w, widest float32, text selectionBarText, all, exit f
 					}
 				}
 			}
-			moreLabel := m.DetailMoreActions()
+			moreLabel := text.more
+			if moreLabel == "" {
+				moreLabel = m.LibraryMoreActions()
+			}
 			moreHov := ui.NewSignal(false)
 			moreHovFlag := false
 			moreBtn := ui.ButtonBase().Key("pickbar-more").Label(moreLabel).Tooltip(moreLabel).Disabled(allDisabled).Style(
@@ -839,55 +808,44 @@ func (a *app) selectionBar(w, widest float32, text selectionBarText, all, exit f
 	})
 }
 
-func armedDangerFill(t *ui.Theme) (bg, hover, press, fg style.Color) {
-	if t.Dark {
-		bg = style.Hex("#c6362d")
-		hover = style.Hex("#d44239")
-		press = style.Hex("#a82c24")
-	} else {
-		bg = style.Hex("#b3261e")
-		hover = style.Hex("#9c2019")
-		press = style.Hex("#851a14")
-	}
-	return bg, hover, press, style.Hex("#ffffff")
-}
-
-func barAction(key, label string, icon *ui.SVG, danger, armed, none, compact bool, maxW float32) ui.Element {
+func barAction(key, label string, icon *ui.SVG, danger, armed, none, compact bool) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	showLabel := !compact || armed
+	tk := kitTokens()
 	fg := t.Text
 	if armed && !none {
-		_, _, _, fg = armedDangerFill(t)
+		fg = tk.Danger
 	} else if danger {
 		fg = dangerText(t)
 	}
+	padX := float32(14)
+	if compact {
+		padX = 13
+	}
+	if armed && !none {
+		padX -= 1
+	}
 	hov := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(label).Disabled(none).Style(
-		style.Height(barBtn), style.Radius(barBtn/2),
+		style.Height(barBtn), style.Padding(0, padX), style.Gap(6), style.Radius(barBtn/2),
 		style.Align(style.Center), style.TextColor(fg), style.NoShrink(true),
 	)
-	if showLabel {
-		b.Style(style.Padding(0, 14), style.Gap(6))
-		if maxW > 0 {
-			b.Style(style.MaxWidth(maxW))
-		}
-	} else {
-		b.Style(style.Width(barBtn), style.Justify(style.Center))
+	if compact {
 		b.Tooltip(label)
 	}
 	if none {
 		b.Style(style.Opacity(0.4))
 	} else if armed {
-		bg, hover, press, _ := armedDangerFill(t)
-		stateFill(b, bg, hover, press)
+		bg := tk.DangerWash
+		stateFill(b, bg, bg.Mix(tk.Danger, 0.14), bg.Mix(tk.Danger, 0.22))
+		b.Style(style.BorderWidth(1), style.BorderColor(tk.DangerBorder))
 	} else {
 		b.Style(style.Hover(style.Background(rowHover)))
 	}
 	b.OnHover(hov.Set)
 	b.Children(func() {
 		controlGlyph(!danger && !armed, icon, 15, iconAnimOpts{Hovered: hov.Get, Color: fg, Disabled: none})
-		if showLabel {
+		if !compact {
 			var text ui.Element
 			if danger || armed {
 				text = ui.Text(label)
@@ -897,9 +855,6 @@ func barAction(key, label string, icon *ui.SVG, danger, armed, none, compact boo
 			text.Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true))
 			if armed {
 				text.Style(style.FontWeight(600))
-			}
-			if maxW > 0 {
-				text.Style(style.Ellipsis("…"), style.MinWidth(0))
 			}
 		}
 	})

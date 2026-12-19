@@ -777,6 +777,7 @@ const (
 	pickBarStatusMargin = float32(18)
 	pickBarToggleChrome = float32(30)
 	pickBarExitW        = float32(barBtn + 4)
+	pickBarCompactIconW = float32(2*13 + 15)
 	pickBarSafety       = float32(4)
 )
 
@@ -797,7 +798,10 @@ func pickBarFullActionWidth(label string, armed bool) float32 {
 	return w + 2*14 + 6 + 15
 }
 
-func pickBarNeedsCompact(width float32, status, selectAll string, actions []string) bool {
+func pickBarNeedsCompact(width, widest float32, status, selectAll string, actions []string) bool {
+	if width < widest-60 {
+		return true
+	}
 	required := float32(2*barPad) + pickBarStatusWidth(status) + pickBarStatusMargin + pickBarToggleWidth(selectAll) + pickBarExitW + 3*pickBarGap + pickBarSafety
 	for _, label := range actions {
 		required += pickBarFullActionWidth(label, false) + pickBarGap

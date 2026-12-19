@@ -10883,6 +10883,18 @@ func (msgs Messages) LibraryMissingCategories() string {
 	return Catalog.Format(msgs.locale, "libraryMissingCategories", nil)
 }
 
+// LibraryMoreActions says "更多操作"
+// in the language the app shows.
+func LibraryMoreActions() string {
+	return Catalog.Say("libraryMoreActions", nil)
+}
+
+// LibraryMoreActions says "更多操作"
+// in the language of msgs.
+func (msgs Messages) LibraryMoreActions() string {
+	return Catalog.Format(msgs.locale, "libraryMoreActions", nil)
+}
+
 // LibraryMoveOutLaterFailed says "无法移出稍后再看：{detail}"
 // in the language the app shows.
 func LibraryMoveOutLaterFailed(detail string) string {

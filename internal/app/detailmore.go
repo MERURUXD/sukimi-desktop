@@ -332,7 +332,7 @@ func (a *app) detailPickBar(w, widest float32, count int, status string, allPick
 	if allPicked {
 		label = m.DetailSelectNone()
 	}
-	text := selectionBarText{status, label, m.DetailPickActions(), m.DetailExitSelect(), m.DetailExitSelectTooltip()}
+	text := selectionBarText{status, label, m.DetailPickActions(), m.DetailMoreActions(), m.DetailExitSelect(), m.DetailExitSelectTooltip()}
 	a.selectionBar(w, widest, text, all, exit, actions, count == 0)
 }
 

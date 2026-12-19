@@ -1040,6 +1040,7 @@
   "libraryNSFWFromSource": "From source",
   "libraryOrganize": "Organize",
   "libraryMissingCategories": "The server did not return the category list.",
+  "libraryMoreActions": "More actions",
   "libraryMoveOutLaterFailed": "Could not remove from Read later: {detail}",
   "libraryMultiSelect": "Select",
   "libraryMyTags": "My tags",
