@@ -762,11 +762,13 @@ func (a *app) setSmartUpdates(enabled bool) {
 	if sm.saving {
 		return
 	}
-	if sm.readCancel != nil {
-		sm.readCancel()
-		sm.readCancel = nil
+	// The write supersedes any in-flight read, whose response is discarded.
+	// Settle the read state now so a failed write cannot leave it loading with
+	// nothing in flight; without a known value, reread once the write ends.
+	if sm.status == forecastsLoading && sm.value == smartUpdatesUnknown {
+		sm.again = true
 	}
-	sm.readSeq++
+	sm.abandonRead()
 	sm.writeSeq++
 	sm.saving = true
 	sm.pending = smartUpdatesValueOf(enabled)
@@ -882,7 +884,12 @@ func (a *app) cancelSmartUpdates() {
 	if s == nil {
 		return
 	}
-	sm := &s.smart
+	s.smart.abandonRead()
+}
+
+// abandonRead cancels any in-flight SmartUpdates read and, if one was loading,
+// falls back to the last known value (marked stale) or to unloaded.
+func (sm *smartUpdatesState) abandonRead() {
 	if sm.readCancel != nil {
 		sm.readCancel()
 		sm.readCancel = nil

@@ -1072,6 +1072,81 @@ func TestSmartUpdatesCanceledWriteWithPendingRereadReloads(t *testing.T) {
 	})
 }
 
+func TestSmartUpdatesWriteSupersedingReadSettlesOnFailure(t *testing.T) {
+	t.Run("refresh superseded by failed write", func(t *testing.T) {
+		var reads atomic.Int32
+		readEntered := make(chan struct{}, 1)
+		conn := &stubForecastConn{
+			smartGetFn: func(ctx context.Context) (bool, error) {
+				if reads.Add(1) == 1 {
+					return true, nil
+				}
+				readEntered <- struct{}{}
+				<-ctx.Done()
+				return false, ctx.Err()
+			},
+			smartSetFn: func(context.Context, bool) (bool, error) {
+				return false, backend.ErrServerBusy
+			},
+		}
+		h := newForecastHarness(t, conn)
+		h.a.loadSmartUpdates()
+		h.waitIdle("initial smart load")
+		sm := &h.a.updateForecasts.smart
+
+		// Change.Settings refreshes the loaded value; the write cancels that read.
+		h.a.changes.Change = backend.Change{Settings: true}
+		h.a.applyChanges()
+		<-readEntered
+		if sm.status != forecastsLoading {
+			t.Fatalf("refresh status = %v, want loading", sm.status)
+		}
+		h.a.setSmartUpdates(false)
+		h.waitIdle("failed write after superseded refresh")
+		if sm.status != forecastsReady || sm.value != smartUpdatesEnabled || !sm.stale || sm.readCancel != nil {
+			t.Fatalf("after failed write: status=%v value=%v stale=%v reading=%v",
+				sm.status, sm.value, sm.stale, sm.readCancel != nil)
+		}
+		if !errors.Is(sm.saveErr, backend.ErrServerBusy) || !sm.saveRetryable {
+			t.Fatalf("saveErr = %v retryable=%v, want ErrServerBusy", sm.saveErr, sm.saveRetryable)
+		}
+	})
+
+	t.Run("initial read superseded by failed write probe", func(t *testing.T) {
+		var probes atomic.Int32
+		probeEntered := make(chan struct{}, 1)
+		conn := &stubForecastConn{
+			supportedFn: func(ctx context.Context) (bool, error) {
+				switch probes.Add(1) {
+				case 1:
+					// Initial read: blocks until the write cancels it.
+					probeEntered <- struct{}{}
+					<-ctx.Done()
+					return false, ctx.Err()
+				case 2:
+					// The write's own probe fails.
+					return false, backend.ErrServerBusy
+				}
+				return true, nil
+			},
+			smartGetFn: func(context.Context) (bool, error) { return true, nil },
+		}
+		h := newForecastHarness(t, conn)
+		h.a.loadSmartUpdates()
+		<-probeEntered
+		h.a.setSmartUpdates(false)
+		h.waitIdle("failed write probe after superseded initial read")
+		sm := &h.a.updateForecasts.smart
+		if sm.status != forecastsReady || sm.value != smartUpdatesEnabled || conn.smartGetCalls.Load() != 1 {
+			t.Fatalf("after failed write probe: status=%v value=%v getCalls=%d",
+				sm.status, sm.value, conn.smartGetCalls.Load())
+		}
+		if !errors.Is(sm.saveErr, backend.ErrServerBusy) {
+			t.Fatalf("saveErr = %v, want ErrServerBusy", sm.saveErr)
+		}
+	})
+}
+
 func TestUpdateForecastInvalidationChecksLiveDetails(t *testing.T) {
 	conn := &stubForecastConn{
 		forecastsFn: func(context.Context, backend.UpdateForecastQuery) ([]backend.UpdateForecast, error) {
