@@ -583,6 +583,11 @@ func (a *app) pushPrefs(touched ...string) {
 	set := map[string]string{}
 	for f, v := range push {
 		set[readerMetaKey(f, a.cfg.ReaderPerDevice)] = v
+		if v == "" && a.cfg.ReaderPerDevice {
+			// A clear deletes both scopes, as the online bulk clear does;
+			// otherwise the shared value would show through on the next open.
+			set[readerMetaKey(f, false)] = ""
+		}
 	}
 	a.queueMeta(r.d, set)
 }

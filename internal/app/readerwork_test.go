@@ -431,3 +431,26 @@ func TestFirstAgreementAdoptsAfterLocalOnlyEdit(t *testing.T) {
 		t.Errorf("The layout saved on the server was not taken over: %q", h.a.reader.fit)
 	}
 }
+
+// Replaying a clear with per-device settings also deletes the shared value, which would otherwise show through.
+func TestPendingClearDeletesSharedFallback(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.cfg.ReaderPerDevice = true })()
+	act(func() { h.a.setFit("width") })()
+	h.until("written", func() bool {
+		return h.fake.MangaMeta(2)["sukimi.reader.desktop.fit"] == "width" && !h.a.metaWrites.busy()
+	})
+	h.fake.SetMangaMeta(2, "sukimi.reader.fit", "height")
+	act(func() { h.a.prefAccount(false).ClearAll() })() // As a clear made while offline leaves it.
+	h.reopen("虚构作品 3", row3)
+	h.reopen("虚构作品 2", row2)
+	h.until("clear written", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.desktop.fit"] == "" && !h.a.metaWrites.busy() })
+	h.reopen("虚构作品 2", row2)
+	h.settle()
+	if got := h.fake.MangaMeta(2)["sukimi.reader.fit"]; got != "" {
+		t.Errorf("The shared value survived the clear: %q", got)
+	}
+	if h.a.readerOverrides()["fit"] != "" || h.a.reader.fit == "height" {
+		t.Errorf("The cleared setting came back: %q", h.a.reader.fit)
+	}
+}
