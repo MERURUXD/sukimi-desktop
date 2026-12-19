@@ -210,6 +210,7 @@ func (a *app) memberLoaded(md *detail) {
 		a.readerSettled()
 	}
 	a.resumeCheck()
+	a.settleTimelineLookBack()
 }
 
 // memberSummary returns a member's summary from the membership lookup, or just its ID if no summary was returned.

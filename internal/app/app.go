@@ -148,6 +148,7 @@ type app struct {
 	updates                            *updates
 	updateForecasts                    *updateForecastsState
 	history                            *history
+	timeline                           *readingTimelineState
 	stats                              *readStatsPage
 	homePage                           *homePage
 	browse                             *browse
@@ -358,6 +359,10 @@ func (a *app) resetSession() {
 	a.syncAwake()
 	a.leaveFullScreen()
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
+	if a.timeline != nil {
+		a.timeline.cancelInFlight()
+		a.timeline = nil
+	}
 	a.stats = nil
 	a.homePage = nil
 	a.barHomeID, a.barChapterID = 0, 0

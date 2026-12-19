@@ -171,17 +171,19 @@ type reader struct {
 	// endAsked records each list's generation when confirmEnd starts checking it. An unchanged list, pending check, or newer chapter cannot verify the end.
 	endAsked map[*detail]uint64
 
-	// cur is the chapter receiving progress; a nil detail means tracking has not started. readprogress uses openedPage, turned, and back to interpret navigation.
-	cur        step
-	curTotal   int
-	openedPage int
-	turned     bool
-	back       bool
-	tracked    spot
-	tapX, tapY float32 // Strip pointer-down position; only a nearby release counts as a tap.
-	tapDown    bool
-	reloading  bool
-	reloads    int
+	// cur is the chapter receiving progress; a nil detail means tracking has not started. readprogress uses openedPage, openedHalf, turned, and back to interpret navigation.
+	cur         step
+	curTotal    int
+	openedPage  int
+	openedHalf  int
+	turned      bool
+	back        bool
+	landingOnly bool // Read-only landing page (e.g. timeline jump); skip progress writes until the user turns a page or switches chapters.
+	tracked     spot
+	tapX, tapY  float32 // Strip pointer-down position; only a nearby release counts as a tap.
+	tapDown     bool
+	reloading   bool
+	reloads     int
 
 	preload     int
 	look        pageLook // Current page processing settings.
@@ -226,18 +228,21 @@ type reader struct {
 	seek        float64
 	compareOrig bool // Hold O to show the original while image enhancement is enabled.
 	// A look-back at earlier chapters (readerrewind.go): the saved original place, a chapter pick that may start one, and the top-centre note.
-	rewind      *rewind.Entry
-	rewindPick  *rewind.Entry
-	returned    rewind.Spot
-	returning   *rewind.Spot // the original place being returned to, until its chapter loads
-	continuing  *rewind.Spot // the look-back place being continued, until its chapter loads
-	scrolled    bool         // user input moved the strip since the position was last tracked
-	resume      resumeNote
-	resumeSeq   uint64
-	peek        bool // Held from the settings panel: fade the panel out to check the page underneath without closing it.
-	scrub       int  // One-based page under the finger on the Touch Bar scrubber, or zero when not scrubbing.
-	upscaleRev  uint64
-	upscaleView upscaleViewKey
+	rewind        *rewind.Entry
+	rewindPending *rewind.Entry // a timeline look-back held apart, so reading on meanwhile neither moves nor saves it, until its chapter replaces the pages
+	rewindPick    *rewind.Entry
+	returned      rewind.Spot
+	returning     *rewind.Spot // the original place being returned to, until its chapter loads
+	continuing    *rewind.Spot // the look-back place being continued, until its chapter loads
+	landing       *rewind.Spot // a read-only timeline landing, until its chapter replaces the pages; trackProgress applies it after the chapter change
+	lookBackAt    *rewind.Spot // a timeline landing still choosing its look-back, until sibling editions load
+	scrolled      bool         // user input moved the strip since the position was last tracked
+	resume        resumeNote
+	resumeSeq     uint64
+	peek          bool // Held from the settings panel: fade the panel out to check the page underneath without closing it.
+	scrub         int  // One-based page under the finger on the Touch Bar scrubber, or zero when not scrubbing.
+	upscaleRev    uint64
+	upscaleView   upscaleViewKey
 	// Increment for each committed crop or filter change, independently of the super-resolution revision.
 	lookRev uint64
 }
@@ -347,6 +352,17 @@ type readerStart struct {
 	home *detail
 	path workch.Path
 	hint routeHint
+	// landingPage, when hasLandingPage is true, opens directly on that zero-based page
+	// without mutating chapter lastPage or abusing rewind state.
+	landingPage    int
+	hasLandingPage bool
+	// lookBack, when non-nil, installs a look-back entry on entry so jumping back
+	// to an earlier chapter preserves the saved reading place via rewind protection.
+	lookBack *rewind.Entry
+	// lookBackLater asks the reader to choose the look-back once the work's
+	// sibling editions load (settleTimelineLookBack), for a timeline jump that
+	// found no saved place in its own edition.
+	lookBackLater bool
 }
 
 func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
@@ -482,7 +498,10 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			r.useCfg(a.readerCfgFor(r))
 			a.readerScope, a.prefsConfirm, a.prefsDone = scopeWork, false, ""
 			r.path, r.pages = []step{{d, ch.id}}, pagesOf(0, paths)
-			if ch.inProgress() && ch.lastPage < len(r.pages) {
+			if st.hasLandingPage && st.landingPage >= 0 && st.landingPage < len(r.pages) {
+				r.index = st.landingPage
+				r.landingOnly = true
+			} else if ch.inProgress() && ch.lastPage < len(r.pages) {
 				r.index = ch.lastPage
 			}
 			if opening == nil {
@@ -507,8 +526,19 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			}
 			a.loadReaderPace()
 			// Restore a saved look-back first, so tracking the opening page already leaves progress alone.
-			a.offerResume()
+			if st.lookBack != nil {
+				r.rewind = st.lookBack
+				a.saveRewind()
+				a.note(resumeStarted)
+			} else {
+				a.offerResume()
+				if st.lookBackLater && r.rewind == nil && r.home != nil && r.home.work != nil {
+					at := rewind.Spot{Manga: d.m.id, Chapter: ch.id, Page: r.pages[r.index].num, Name: ch.name}
+					r.lookBackAt = &at
+				}
+			}
 			a.readerMoved()
+			a.settleTimelineLookBack()
 			if r.mode == "strip" {
 				r.list.ScrollTo(r.index, style.Start)
 			}
@@ -619,6 +649,15 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				if gone {
 					how = joinAppend
 				}
+				if r.rewindPending != nil && r.rewindPending.At.Chapter == s.id {
+					r.rewindPending = nil
+					if r.continuing != nil && r.continuing.Chapter == s.id {
+						r.continuing = nil
+					}
+				}
+				if r.landing != nil && r.landing.Chapter == s.id {
+					r.landing = nil
+				}
 				a.crossFail(s, how, re, rerouting, err)
 				return
 			}
@@ -649,12 +688,24 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				r.pages = append(add, r.pages...)
 				r.index = len(add) - 1
 			case joinReplace:
+				from := r.rewindSpot()
 				r.path, r.pages, r.index = []step{s}, pagesOf(0, paths), 0
 				if c := s.chapter(); c.inProgress() && c.lastPage < len(r.pages) {
 					r.index = c.lastPage
 				}
 				if p := r.returnPage(s); p >= 0 && p < len(r.pages) {
 					r.index = p
+				}
+				if e := r.rewindPending; e != nil {
+					r.rewindPending = nil
+					if e.At.Chapter == s.id {
+						if from.Manga == e.Origin.Manga && from.Chapter == e.Origin.Chapter {
+							e.Origin = from // Pages turned there while this loaded move the way back with them.
+						}
+						r.rewind = e
+						a.saveRewind()
+						a.note(resumeStarted)
+					}
 				}
 				if rerouting && r.rt != nil {
 					r.rt.path = re.path

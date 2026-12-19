@@ -302,6 +302,9 @@ func (a *app) readingSent(e readingEntry, err error) {
 				log.Printf("Could not remove the saved reading session: %v", err)
 			}
 		}
+		if err == nil {
+			a.markTimelineStale()
+		}
 		a.sendReading()
 	default:
 		// Keep the report queued on transient failures. Try again when reporting or reconnecting.
