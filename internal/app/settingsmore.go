@@ -507,6 +507,7 @@ func (a *app) trackingSettings() {
 	type trKey struct {
 		loaded     bool
 		loading    bool
+		version    uint64
 		hasErr     bool
 		loggingOut int
 		loginID    int
@@ -526,7 +527,15 @@ func (a *app) trackingSettings() {
 		}
 		return h
 	}
-	settingsSection(m.SettingsTrackingSites(), note, func() {
+	showProblem := func() {
+		var listErr trackerListError
+		if errors.As(tr.problem, &listErr) {
+			settingsProblem(m.SettingsTrackingLoadError(errorDetail(m, listErr.cause)), a.loadTrackers)
+		} else {
+			settingsProblem(errorDetail(m, tr.problem), a.loadTrackers)
+		}
+	}
+	settingsBusySection(m.SettingsTrackingSites(), note, live(func() bool { return tr.loaded && tr.loading }), func() {
 		ui.DynamicOn(live(func() trKey {
 			lid := 0
 			if a.trackerLogin != nil {
@@ -535,6 +544,7 @@ func (a *app) trackingSettings() {
 			return trKey{
 				loaded:     tr.loaded,
 				loading:    tr.loading,
+				version:    tr.version,
 				hasErr:     tr.problem != nil,
 				loggingOut: tr.loggingOut,
 				loginID:    lid,
@@ -542,18 +552,16 @@ func (a *app) trackingSettings() {
 				hash:       trHash(),
 			}
 		}), func(st trKey) {
-			if tr.problem != nil {
-				var listErr trackerListError
-				if errors.As(tr.problem, &listErr) {
-					settingsProblem(m.SettingsTrackingLoadError(errorDetail(m, listErr.cause)), a.loadTrackers)
-				} else {
-					settingsProblem(errorDetail(m, tr.problem), a.loadTrackers)
-				}
+			if !st.loaded && tr.problem != nil {
+				showProblem()
 				return
 			}
 			if st.loading && !st.loaded {
 				settingsLoading()
 				return
+			}
+			if tr.problem != nil {
+				showProblem()
 			}
 			for _, k := range tr.trackers {
 				k := k

@@ -14,6 +14,7 @@ type libSrcSettings struct {
 	ctrl     *LibrarySourceSettingsController
 	loading  bool
 	loaded   bool
+	reads    int
 	err      catalogError
 	saving   string
 	saveErr  catalogError
@@ -38,12 +39,16 @@ func (a *app) loadLibSrc() {
 		return
 	}
 	s.loading, s.err = true, nil
-	ctx, ctrl := a.sessionCtx, s.ctrl
+	s.reads++
+	ctx, ctrl, reads := a.sessionCtx, s.ctrl, s.reads
 	a.later(func() func() {
 		err := ctrl.Load(ctx)
 		access, _ := ctrl.Access()
 		settings, ok := ctrl.Settings()
 		return func() {
+			if a.libSrc != s || reads != s.reads {
+				return
+			}
 			s.loading = false
 			if err != nil {
 				s.err = func(m locales.Messages) string { return settingsErrorMessage(m, err) }
@@ -96,7 +101,13 @@ func (a *app) libSrcSection(s *libSrcSettings, group settingsGroup, shared bool,
 	if shared {
 		note = sharedNote(m, s.access.Legacy, s.access.CanManageGlobal)
 	}
-	settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool { return s.saving == string(group) }), func() {
+	isTop := group == settingsGroupAutoCheck || group == settingsGroupSources
+	settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool {
+		return s.saving == string(group) || s.loading && isTop
+	}), func() {
+		if isTop && s.err != nil {
+			settingsProblem(s.err(m), a.loadLibSrc)
+		}
 		ui.DynamicOn(live(func() string {
 			if s.failed == string(group) && s.saveErr != nil {
 				return s.saveErr(m)
@@ -115,7 +126,7 @@ func libSrcReady(s *libSrcSettings, title string, reload func()) bool {
 	if s == nil {
 		return false
 	}
-	if s.loaded && s.err == nil {
+	if s.loaded {
 		return true
 	}
 	settingsSection(title, "", func() {
@@ -149,12 +160,14 @@ func (a *app) libraryUpdateSettings() {
 		return
 	}
 	type libState struct {
-		loaded bool
-		hasErr bool
-		saving string
-		hasG   bool
-		hasP   bool
-		freq   float64
+		loaded  bool
+		loading bool
+		reads   int
+		hasErr  bool
+		saving  string
+		hasG    bool
+		hasP    bool
+		freq    float64
 	}
 	ui.DynamicOn(live(func() libState {
 		var freq float64
@@ -162,12 +175,14 @@ func (a *app) libraryUpdateSettings() {
 			freq = s.settings.Global.UpdateInterval
 		}
 		return libState{
-			loaded: s.loaded,
-			hasErr: s.err != nil,
-			saving: s.saving,
-			hasG:   s.settings.Global != nil,
-			hasP:   s.settings.Personal != nil,
-			freq:   freq,
+			loaded:  s.loaded,
+			loading: s.loading,
+			reads:   s.reads,
+			hasErr:  s.err != nil,
+			saving:  s.saving,
+			hasG:    s.settings.Global != nil,
+			hasP:    s.settings.Personal != nil,
+			freq:    freq,
 		}
 	}), func(_ libState) {
 		if !libSrcReady(s, m.SettingsAutoCheckUpdates(), a.loadLibSrc) {
@@ -231,6 +246,8 @@ func (a *app) sourceServerSettings() {
 	}
 	type srcState struct {
 		loaded    bool
+		loading   bool
+		reads     int
 		hasErr    bool
 		saving    string
 		hasG      bool
@@ -244,7 +261,7 @@ func (a *app) sourceServerSettings() {
 		flareTTL  int
 	}
 	ui.DynamicOn(live(func() srcState {
-		st := srcState{loaded: s.loaded, hasErr: s.err != nil, saving: s.saving, restart: s.restart}
+		st := srcState{loaded: s.loaded, loading: s.loading, reads: s.reads, hasErr: s.err != nil, saving: s.saving, restart: s.restart}
 		if g := s.settings.Global; g != nil {
 			st.hasG = true
 			st.maxPar = g.MaxSourcesInParallel

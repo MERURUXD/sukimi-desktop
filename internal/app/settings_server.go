@@ -12,6 +12,7 @@ import (
 // serverConf holds Shiki server settings. Do not snapshot them; read current server state on each visit before editing.
 type serverConf struct {
 	loading, loaded, saving bool
+	reads                   int
 	err                     error // Read error; a permission failure only explains that changes require an admin.
 	saveErr                 catalogError
 	settings                backend.ServerSettings
@@ -23,12 +24,13 @@ func (a *app) loadServerConf() {
 	if f == nil || !ok || f.loading || f.saving {
 		return
 	}
-	f.loading = true
-	ctx := a.sessionCtx
+	f.loading, f.err = true, nil
+	f.reads++
+	ctx, reads := a.sessionCtx, f.reads
 	a.later(func() func() {
 		v, err := server.ServerSettings(ctx)
 		return func() {
-			if a.serverConf != f {
+			if a.serverConf != f || reads != f.reads {
 				return
 			}
 			f.loading, f.err = false, err
@@ -84,6 +86,7 @@ func (a *app) serverConfSettings() {
 		loaded     bool
 		loading    bool
 		saving     bool
+		reads      int
 		hasErr     bool
 		forbidden  bool
 		hasSaveErr bool
@@ -94,13 +97,14 @@ func (a *app) serverConfSettings() {
 			loaded:     f.loaded,
 			loading:    f.loading,
 			saving:     f.saving,
+			reads:      f.reads,
 			hasErr:     f.err != nil,
 			forbidden:  errors.Is(f.err, backend.ErrForbidden),
 			hasSaveErr: f.saveErr != nil,
 			settings:   f.settings,
 		}
 	}), func(_ scKey) {
-		if errors.Is(f.err, backend.ErrForbidden) || f.err != nil || !f.loaded {
+		if errors.Is(f.err, backend.ErrForbidden) || !f.loaded {
 			settingsSection(m.SettingsServerSection(), m.SettingsSharedReadOnly(), func() {
 				switch {
 				case errors.Is(f.err, backend.ErrForbidden):
@@ -145,6 +149,9 @@ func (a *app) serverConfSettings() {
 		}
 
 		settingsBusySection(m.SettingsServerSection(), m.SettingsSharedReadOnly(), offFn, func() {
+			if f.err != nil {
+				settingsProblem(settingsErrorMessage(m, f.err), a.loadServerConf)
+			}
 			if f.saveErr != nil {
 				saveProblem(f.saveErr(m), nil)
 			}

@@ -18,6 +18,7 @@ type syncView struct {
 	ctrl     *syncSettingsController
 	loading  bool
 	loaded   bool
+	reads    int
 	err      error
 	saving   string
 	failed   string
@@ -52,10 +53,14 @@ func (a *app) loadSyncView() {
 		return
 	}
 	s.loading, s.err = true, nil
-	ctx, ctrl := a.sessionCtx, s.ctrl
+	s.reads++
+	ctx, ctrl, reads := a.sessionCtx, s.ctrl, s.reads
 	a.later(func() func() {
 		snap, err := ctrl.Load(ctx)
 		return func() {
+			if a.syncView != s || reads != s.reads {
+				return
+			}
 			s.loading = false
 			if err != nil {
 				s.err = err
@@ -271,6 +276,8 @@ func (a *app) syncSettingsView() {
 	}
 	type syncKey struct {
 		loaded     bool
+		loading    bool
+		reads      int
 		hasErr     bool
 		saving     string
 		failed     string
@@ -288,6 +295,8 @@ func (a *app) syncSettingsView() {
 		k := s.snap.Settings.KOReader
 		return syncKey{
 			loaded:     s.loaded,
+			loading:    s.loading,
+			reads:      s.reads,
 			hasErr:     s.err != nil,
 			saving:     s.saving,
 			failed:     s.failed,
@@ -301,7 +310,7 @@ func (a *app) syncSettingsView() {
 			koTol:      k.PercentageTolerance,
 		}
 	}), func(_ syncKey) {
-		if s.err != nil || !s.loaded {
+		if !s.loaded {
 			settingsSection(m.SettingsSyncYomiTitle(), "", func() {
 				if s.err != nil {
 					settingsProblem(settingsErrorMessage(m, s.err), a.loadSyncView)
@@ -312,7 +321,12 @@ func (a *app) syncSettingsView() {
 			return
 		}
 		section := func(group settingsGroup, note string, body func()) {
-			settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool { return s.saving == string(group) }), func() {
+			settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool {
+				return s.saving == string(group) || s.loading && group == settingsGroupSyncYomi
+			}), func() {
+				if group == settingsGroupSyncYomi && s.err != nil {
+					settingsProblem(settingsErrorMessage(m, s.err), a.loadSyncView)
+				}
 				if s.failed == string(group) && s.saveErr != nil {
 					saveProblem(s.saveErr(m), s.retry)
 				}

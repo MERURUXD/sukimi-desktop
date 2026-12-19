@@ -38,6 +38,7 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 	type dlViewKey struct {
 		loading    bool
 		saving     bool
+		reads      int
 		hasAccErr  bool
 		hasG       bool
 		hasP       bool
@@ -57,6 +58,7 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 		k := dlViewKey{
 			loading:    s.loading,
 			saving:     s.saving,
+			reads:      s.reads,
 			hasAccErr:  s.accountErr != nil,
 			hasG:       s.global != nil,
 			hasP:       s.personal != nil,
@@ -78,14 +80,15 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 		}
 		return k
 	}), func(_ dlViewKey) {
-		if s.loading && s.global == nil && s.personal == nil {
-			settingsSection(m.SettingsServerDownloads(), "", func() { settingsLoading() })
-			return
-		}
-		if s.accountErr != nil {
+		hasData := s.global != nil || s.personal != nil
+		if !hasData && s.accountErr != nil {
 			settingsSection(m.SettingsServerDownloads(), "", func() {
 				settingsProblem(settingsErrorMessage(m, s.accountErr), func() { a.loadDownloadSettings() })
 			})
+			return
+		}
+		if !hasData && s.loading {
+			settingsSection(m.SettingsServerDownloads(), "", func() { settingsLoading() })
 			return
 		}
 		busy := s.loading || s.saving
@@ -95,7 +98,12 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 			if shared {
 				note = sharedNote(m, s.access.Legacy, s.access.CanManageGlobal)
 			}
-			settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool { return s.saving && a.dlSaving == string(group) }), func() {
+			settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool {
+				return s.saving && a.dlSaving == string(group) || s.loading && group == settingsGroupServerDownloads
+			}), func() {
+				if group == settingsGroupServerDownloads && s.accountErr != nil {
+					settingsProblem(settingsErrorMessage(m, s.accountErr), func() { a.loadDownloadSettings() })
+				}
 				if s.saveErr != nil && !s.saving && a.dlSaving == string(group) {
 					saveProblem(m.SettingsSaveFailed(settingsErrorMessage(m, s.saveErr)), func() {
 						if err := a.retryDownloadSettingsSave(); err != nil {
@@ -123,6 +131,9 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 		// The server does not expose global download settings to non-admin accounts.
 		g := s.global
 		section(settingsGroupServerDownloads, true, func() {
+			if g != nil && s.globalErr != nil {
+				settingsProblem(settingsErrorMessage(m, s.globalErr), func() { a.loadDownloadSettings() })
+			}
 			settingsLink("settings-view-download-queue", m.SettingsViewDownloadQueue(), "", "", func() { a.goTo(sectionDownload) })
 			if g == nil {
 				if s.globalErr != nil {
@@ -151,6 +162,9 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 			}
 		} else {
 			section(settingsGroupAutoDownload, false, func() {
+				if s.personalErr != nil {
+					settingsProblem(settingsErrorMessage(m, s.personalErr), func() { a.loadDownloadSettings() })
+				}
 				settingSwitchKey("settings-auto-download", m.SettingsAutoDownloadChapters(), "",
 					live(func() bool { return s.personal != nil && s.personal.Auto }), busyFn, func(v bool) {
 						toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{Auto: &v}))

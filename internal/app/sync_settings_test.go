@@ -240,3 +240,67 @@ func TestSyncSettingsControllerPreservesAccessErrors(t *testing.T) {
 		t.Fatal("State was returned despite failing to read the account")
 	}
 }
+
+func TestSyncSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	ctrl, fake := syncControllerFixture()
+	h.a.syncBackend = ctrl.server
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
+
+	// First load fails -> shows whole-group problem with retry.
+	fake.accessErr = errors.New("demo initial failure")
+	openSettingsTab(h, "sync")
+	h.until("sync initial load failed", func() bool {
+		return h.a.syncView != nil && !h.a.syncView.loading && h.a.syncView.err != nil && h.tt.HasText(zh.CommonRetry())
+	})
+	if h.tt.HasText(zh.SettingsSyncServerAddress()) {
+		t.Fatal("initial failed load should not render sync form controls")
+	}
+
+	// Retry succeeds.
+	fake.accessErr = nil
+	h.click(zh.CommonRetry())
+	h.until("sync loaded", func() bool {
+		return h.a.syncView != nil && h.a.syncView.loaded && h.tt.HasText(zh.SettingsSyncServerAddress())
+	})
+
+	// Edit unsaved draft in SyncYomi host and KOReader address.
+	d := h.a.draftText("sy-host", fake.settings.SyncYomi.Host)
+	act(func() {
+		d.text = "https://draft-sync.example.test"
+		h.a.syncView.koAddr = "https://draft-ko.example.test"
+	})()
+	h.tt.Frame()
+
+	// Refresh fails on revisit: must keep SyncYomi/KOReader controls and drafts, plus non-destructive retry.
+	fake.accessErr = errors.New("demo refresh failure")
+	openSettingsTab(h, tabGeneral)
+	openSettingsTab(h, "sync")
+	h.until("sync refresh failed", func() bool {
+		return h.a.syncView != nil && !h.a.syncView.loading && h.a.syncView.err != nil
+	})
+	h.tt.Frame()
+	if !h.tt.HasText(zh.SettingsSyncServerAddress()) || !h.tt.HasText(zh.CommonRetry()) {
+		t.Fatalf("sync refresh failure wiped loaded settings or missed retry; visible: %q", h.tt.Texts())
+	}
+	if h.a.settingTexts["sy-host"].text != "https://draft-sync.example.test" || h.a.syncView.koAddr != "https://draft-ko.example.test" {
+		t.Fatalf("sync refresh failure lost drafts: sy=%q ko=%q", h.a.settingTexts["sy-host"].text, h.a.syncView.koAddr)
+	}
+
+	// Retry recovers while keeping unsaved draft.
+	fake.accessErr = nil
+	h.click(zh.CommonRetry())
+	h.until("sync retry recovered", func() bool {
+		return h.a.syncView != nil && !h.a.syncView.loading && h.a.syncView.err == nil && !h.tt.HasText(zh.CommonRetry())
+	})
+	if h.a.settingTexts["sy-host"].text != "https://draft-sync.example.test" {
+		t.Fatalf("sync retry lost draft: got %q", h.a.settingTexts["sy-host"].text)
+	}
+
+	// Session reset clears sync state and drafts.
+	h.a.resetSession()
+	if h.a.syncView != nil || h.a.settingTexts != nil {
+		t.Fatal("resetSession did not clear syncView and settingTexts")
+	}
+}

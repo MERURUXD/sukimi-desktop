@@ -1,8 +1,10 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -337,5 +339,127 @@ func TestLibrarySourceSettingsControllerRejectsInvalidBeforeWrite(t *testing.T) 
 	}
 	if fake.writeCount() != 0 {
 		t.Fatal("write was sent with invalid input")
+	}
+}
+
+func TestLibrarySourceSettingsRefreshFailureKeepsSnapshotAndUI(t *testing.T) {
+	ctx := context.Background()
+	fake := newLibrarySourceSettingsControllerFake()
+	var failAccess, failRead bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			OperationName string `json:"operationName"`
+		}
+		var body []byte
+		if r.Body != nil {
+			var buf [4096]byte
+			n, _ := r.Body.Read(buf[:])
+			body = buf[:n]
+			_ = json.Unmarshal(body, &req)
+		}
+		fake.mu.Lock()
+		fa, fr := failAccess, failRead
+		fake.mu.Unlock()
+		if fa && req.OperationName == "LibrarySourceSettingsAccount" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": nil, "errors": []map[string]any{{"message": "Temporary outage"}}})
+			return
+		}
+		if fr && req.OperationName == "GlobalLibrarySourceSettingsRead" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": nil, "errors": []map[string]any{{"message": "Temporary outage"}}})
+			return
+		}
+		r.Body = http.NoBody
+		// Forward using a fresh request with the buffered body.
+		req2 := r.Clone(r.Context())
+		req2.Body = io.NopCloser(bytes.NewReader(body))
+		fake.ServeHTTP(w, req2)
+	}))
+	t.Cleanup(srv.Close)
+
+	ctrl := NewLibrarySourceSettingsController(suwayomi.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil))
+	if err := ctrl.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	beforeSnap, ok := ctrl.Settings()
+	if !ok || beforeSnap.Global == nil {
+		t.Fatal("expected loaded settings snapshot")
+	}
+	beforeAcc, ok := ctrl.Access()
+	if !ok || !beforeAcc.CanManageGlobal {
+		t.Fatal("expected loaded access")
+	}
+
+	// Failing refresh on access keeps previous snapshot & access.
+	fake.mu.Lock()
+	failAccess = true
+	fake.mu.Unlock()
+	if err := ctrl.Load(ctx); err == nil {
+		t.Fatal("expected refresh error")
+	}
+	if afterAcc, ok := ctrl.Access(); !ok || afterAcc != beforeAcc {
+		t.Fatalf("failed access refresh wiped controller access: ok=%v acc=%+v", ok, afterAcc)
+	}
+	if afterSnap, ok := ctrl.Settings(); !ok || afterSnap.Global == nil || afterSnap.Global.LocalSourcePath != beforeSnap.Global.LocalSourcePath {
+		t.Fatalf("failed access refresh wiped controller snapshot: ok=%v snap=%+v", ok, afterSnap)
+	}
+
+	// Failing refresh on settings read also keeps previous snapshot.
+	fake.mu.Lock()
+	failAccess, failRead = false, true
+	fake.mu.Unlock()
+	if err := ctrl.Load(ctx); err == nil {
+		t.Fatal("expected settings read error")
+	}
+	if afterSnap, ok := ctrl.Settings(); !ok || afterSnap.Global == nil || afterSnap.Global.LocalSourcePath != beforeSnap.Global.LocalSourcePath {
+		t.Fatalf("failed settings refresh wiped controller snapshot: ok=%v snap=%+v", ok, afterSnap)
+	}
+
+	// UI-level check on Sources tab: refresh failure keeps controls and unsaved draft alongside retry.
+	fake.mu.Lock()
+	failAccess, failRead = false, false
+	fake.mu.Unlock()
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
+	h.a.libSrc = &libSrcSettings{ctrl: ctrl}
+	h.a.loadLibSrc()
+	openSettingsTab(h, "sources")
+	h.until("source settings loaded", func() bool {
+		return h.a.libSrc != nil && h.a.libSrc.loaded && h.tt.HasText(zh.SettingsLocalMangaPath())
+	})
+	d := h.a.draftText("localpath", "/demo/local")
+	act(func() { d.text = "/demo/unsaved-local" })()
+	h.tt.Frame()
+
+	fake.mu.Lock()
+	failAccess = true
+	fake.mu.Unlock()
+	openSettingsTab(h, tabGeneral)
+	openSettingsTab(h, "sources")
+	h.until("source refresh failed", func() bool {
+		return h.a.libSrc != nil && !h.a.libSrc.loading && h.a.libSrc.err != nil
+	})
+	h.tt.Frame()
+	if !h.tt.HasText(zh.SettingsLocalMangaPath()) || !h.tt.HasText(zh.CommonRetry()) {
+		t.Fatalf("source refresh failure wiped loaded settings or missed retry; visible: %q", h.tt.Texts())
+	}
+	if h.a.settingTexts["localpath"].text != "/demo/unsaved-local" {
+		t.Fatalf("source refresh failure lost draft: got %q", h.a.settingTexts["localpath"].text)
+	}
+
+	// Retry recovers.
+	fake.mu.Lock()
+	failAccess = false
+	fake.mu.Unlock()
+	scrollInto(h, zh.CommonRetry())
+	h.click(zh.CommonRetry())
+	h.until("source retry recovered", func() bool {
+		return h.a.libSrc != nil && !h.a.libSrc.loading && h.a.libSrc.err == nil && !h.tt.HasText(zh.CommonRetry())
+	})
+
+	// Session reset clears state and drafts.
+	h.a.resetSession()
+	if h.a.libSrc != nil || h.a.settingTexts != nil {
+		t.Fatal("resetSession did not clear libSrc and settingTexts")
 	}
 }

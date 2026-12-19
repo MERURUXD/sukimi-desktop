@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MERURUXD/shiki/api"
@@ -127,5 +128,137 @@ func TestShikiServerSettingsForUser(t *testing.T) {
 	if !errors.Is(h.a.serverConf.err, backend.ErrForbidden) || !h.tt.HasText(zh.SettingsSharedReadOnly()) ||
 		h.tt.HasText(zh.SettingsServerDownloadsAtOnce()) || h.tt.HasText(zh.CommonRetry()) {
 		t.Fatalf("Regular user saw %v; visible text: %q", h.a.serverConf.err, h.tt.Texts())
+	}
+}
+
+// When Shiki server settings fail on initial load, show whole-section error and retry.
+// Once loaded, a failed write + failed reread (503) must keep loaded settings, saveErr (without resend retry),
+// unsaved draft, and show a non-destructive refresh error with safe reread retry.
+// Switching accounts/sessions must clear serverConf and unsaved drafts.
+func TestShikiServerSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
+	s := shikitest.Start(t)
+	s.AddUser("reader", "reader-pass-1")
+	h := newHarness(t, "NONE", nil, "")
+
+	var failGet, failPatch atomic.Bool
+	var getCalls, patchCalls atomic.Int32
+	gateGet := make(chan struct{})
+	var gateActive atomic.Bool
+	gateReady := make(chan struct{}, 1)
+
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/server/settings" {
+			if r.Method == http.MethodGet {
+				getCalls.Add(1)
+				if gateActive.CompareAndSwap(true, false) {
+					gateReady <- struct{}{}
+					<-gateGet
+				}
+				if failGet.Load() {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusServiceUnavailable)
+					_ = json.NewEncoder(w).Encode(api.Error{Code: api.CodeInternal, Message: "虚构的重读失败"})
+					return
+				}
+			}
+			if r.Method == http.MethodPatch {
+				patchCalls.Add(1)
+				if failPatch.Load() {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusServiceUnavailable)
+					_ = json.NewEncoder(w).Encode(api.Error{Code: api.CodeInternal, Message: "虚构的写入超时"})
+					return
+				}
+			}
+		}
+		s.Shiki.Handler().ServeHTTP(w, r)
+	})
+	front := httptest.NewServer(h.downable(handler))
+	t.Cleanup(func() {
+		s.Shiki.CloseStreams()
+		front.Close()
+	})
+	h.url = front.URL
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+
+	// 1. Initial load fails -> whole-section error with Retry, no settings rows.
+	failGet.Store(true)
+	openSettingsTab(h, tabServer)
+	h.until("initial server settings load failed", func() bool {
+		f := h.a.serverConf
+		return f != nil && !f.loading && f.err != nil && h.tt.HasText(zh.CommonRetry())
+	})
+	if h.tt.HasText(zh.SettingsServerDownloadsAtOnce()) {
+		t.Fatal("initial load failure should not render server settings controls")
+	}
+
+	// 2. Retry succeeds -> loaded.
+	failGet.Store(false)
+	scrollInto(h, zh.CommonRetry())
+	h.click(zh.CommonRetry())
+	h.until("server settings loaded after retry", func() bool {
+		f := h.a.serverConf
+		return f != nil && f.loaded && !f.loading && f.err == nil && h.tt.HasText(zh.SettingsServerDownloadsAtOnce())
+	})
+
+	// 3. Edit server-image-cache draft and trigger write failure + 503 reread failure.
+	f := h.a.serverConf
+	d := h.a.draftText("server-image-cache", "1024")
+	act(func() { d.text = "2048" })()
+	h.tt.Frame()
+	failPatch.Store(true)
+	failGet.Store(true)
+	scrollInto(h, zh.SettingsActionSave())
+	h.click(zh.SettingsActionSave())
+	h.until("write and reread both failed", func() bool {
+		return !f.saving && !f.loading && f.saveErr != nil && f.err != nil
+	})
+	h.tt.Frame()
+
+	// Must keep loaded settings rows, saveErr notice, unsaved draft, and refresh error with safe reread retry.
+	if !h.tt.HasText(zh.SettingsServerDownloadsAtOnce()) {
+		t.Fatalf("reread failure wiped server settings rows; visible: %q", h.tt.Texts())
+	}
+	if !h.tt.HasText(f.saveErr(zh)) {
+		t.Fatalf("reread failure wiped saveErr notice %q; visible: %q", f.saveErr(zh), h.tt.Texts())
+	}
+	if h.a.settingTexts["server-image-cache"].text != "2048" {
+		t.Fatalf("reread failure lost unsaved draft: got %q", h.a.settingTexts["server-image-cache"].text)
+	}
+	if !h.tt.HasText(zh.CommonRetry()) {
+		t.Fatalf("reread failure did not show refresh retry button; visible: %q", h.tt.Texts())
+	}
+
+	// Clicking Retry must only trigger GET (reread), never resend PATCH with old write value.
+	patchesBefore := patchCalls.Load()
+	getsBefore := getCalls.Load()
+	failGet.Store(false)
+	failPatch.Store(false)
+	scrollInto(h, zh.CommonRetry())
+	h.click(zh.CommonRetry())
+	h.until("reread retry recovered", func() bool {
+		return !f.loading && f.err == nil && !h.tt.HasText(zh.CommonRetry())
+	})
+	if patchCalls.Load() != patchesBefore {
+		t.Fatalf("refresh retry resent PATCH write (%d -> %d)", patchesBefore, patchCalls.Load())
+	}
+	if getCalls.Load() <= getsBefore {
+		t.Fatalf("refresh retry did not trigger GET reread")
+	}
+	if h.a.settingTexts["server-image-cache"].text != "2048" {
+		t.Fatalf("reread retry overwrote unsaved draft: got %q", h.a.settingTexts["server-image-cache"].text)
+	}
+
+	// 4. Late response from previous session must be discarded and account switch must clear drafts.
+	gateActive.Store(true)
+	failGet.Store(true)
+	h.a.loadServerConf()
+	<-gateReady
+	h.a.resetSession()
+	close(gateGet)
+	h.settle()
+	if h.a.serverConf != nil || h.a.settingTexts != nil {
+		t.Fatal("resetSession did not clear serverConf and settingTexts")
 	}
 }
