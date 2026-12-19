@@ -19,6 +19,7 @@ type Source struct {
 	Icon        string        `json:"icon,omitempty"`
 	Rating      ContentRating `json:"rating,omitempty"`
 	Latest      bool          `json:"latest,omitempty"` // Has a latest-updates listing.
+	Local       bool          `json:"local,omitempty"`  // Local comics source indexed from disk.
 	// Extension and Version describe the provider; Version may be unavailable.
 	Extension string `json:"extension,omitempty"`
 	Version   string `json:"version,omitempty"`

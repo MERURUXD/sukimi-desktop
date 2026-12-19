@@ -39,7 +39,7 @@ func (s *Session) SourceDirectory(ctx context.Context) ([]backend.Source, error)
 	var out []backend.Source
 	for _, src := range sources {
 		out = append(out, backend.Source{Unavailable: !src.Available, ID: strconv.FormatInt(src.ID, 10), Name: src.Name, Lang: src.Lang, Icon: src.IconURL,
-			Rating: contentRating(src.ContentRating, src.NSFW), Latest: src.HasLatest, Extension: src.Plugin, Version: versions[src.Plugin]})
+			Rating: contentRating(src.ContentRating, src.NSFW), Latest: src.HasLatest, Local: src.Kind == "local", Extension: src.Plugin, Version: versions[src.Plugin]})
 	}
 	return out, nil
 }
