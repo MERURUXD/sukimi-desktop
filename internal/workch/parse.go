@@ -242,54 +242,104 @@ type Heading struct {
 	Rest string
 }
 
-// Heads applies Head to each chapter of one source and uses chaptersOf to resolve final-part markers such as "下 / 后篇" as in the unified view.
+// Heads extracts headings for each chapter of one source in a single parse pass and resolves final-part markers such as "下 / 后篇" as in the unified view.
 // That resolution uses the other identified parts of the same chapter and season or volume scope.
 func Heads(s Source) []Heading {
-	chs, _ := chaptersOf(s)
-	hs := make([]Heading, len(s.Chapters))
-	for i, c := range s.Chapters {
-		hs[i] = Head(s.Title, c.Name)
-		if hs[i].Kind == Part {
-			hs[i].Part = chs[i].part
-		}
-	}
+	_, _, hs, _ := parseSource(s, true)
 	return hs
 }
 
 // Head parses the number and remaining display text from one name. A final-part marker such as "下" uses 127 until the rest of the source is available.
 func Head(title, name string) Heading {
-	folded := fold(name)
+	folded, same := foldMapped(name)
 	l, used := scan(folded, fold(title))
 	h := Heading{Kind: l.kind, Num: l.num, Part: l.part}
 	if l.kind == Part && l.last {
 		h.Part = loneLast
 	}
-	// fold preserves the rune count, so map its byte offsets back to the original name rune by rune.
-	at := make([]int, len(folded)+1)
-	for i, j := 0, 0; i < len(name); {
-		_, n := utf8.DecodeRuneInString(name[i:])
-		_, m := utf8.DecodeRuneInString(folded[j:])
-		at[j] = i
-		i, j = i+n, j+m
-	}
-	at[len(folded)] = len(name)
-	cut := used.at[:used.n]
-	slices.SortFunc(cut, func(x, y span) int { return x.a - y.a })
 	var b strings.Builder
-	from := used.from
-	for _, c := range cut {
-		b.WriteString(name[at[from]:at[c.a]])
-		b.WriteByte(' ')
-		from = c.b
+	h.Rest = headingRest(name, folded, same, used, nil, &b)
+	return h
+}
+
+// headingRest builds the display subtitle from the original chapter name by removing the stripped prefix and marker spans in used.
+// When sameOffsets is true, folded byte offsets match name byte offsets directly and rune decoding is skipped.
+// When atBuf is non-nil, its backing array is reused across chapters in a source.
+func headingRest(name, folded string, sameOffsets bool, used cuts, atBuf *[]int, b *strings.Builder) string {
+	cut := used.at[:used.n]
+	if len(cut) == 1 && used.from == cut[0].a && cut[0].b == len(folded) {
+		return ""
 	}
-	b.WriteString(name[at[from]:])
-	rest := emptyBrackets.ReplaceAllString(b.String(), " ")
-	rest = strings.Join(strings.Fields(rest), " ")
+	var rest string
+	if len(cut) == 0 && used.from == 0 {
+		rest = name
+	} else if len(cut) == 1 && sameOffsets && len(folded) == len(name) && (used.from == cut[0].a || cut[0].b == len(folded)) {
+		if used.from == cut[0].a {
+			rest = name[cut[0].b:]
+		} else {
+			rest = name[used.from:cut[0].a]
+		}
+	} else {
+		if len(cut) > 1 {
+			slices.SortFunc(cut, func(x, y span) int { return x.a - y.a })
+		}
+		b.Reset()
+		from := used.from
+		if sameOffsets && len(folded) == len(name) {
+			for _, c := range cut {
+				b.WriteString(name[from:c.a])
+				b.WriteByte(' ')
+				from = c.b
+			}
+			b.WriteString(name[from:])
+		} else {
+			// fold preserves the rune count, so map its byte offsets back to the original name rune by rune.
+			need := len(folded) + 1
+			var at []int
+			if atBuf != nil {
+				at = *atBuf
+			}
+			if cap(at) < need {
+				at = make([]int, need)
+			} else {
+				at = at[:need]
+			}
+			for i, j := 0, 0; i < len(name); {
+				_, n := utf8.DecodeRuneInString(name[i:])
+				_, m := utf8.DecodeRuneInString(folded[j:])
+				at[j] = i
+				i, j = i+n, j+m
+			}
+			at[len(folded)] = len(name)
+			if atBuf != nil {
+				*atBuf = at
+			}
+			for _, c := range cut {
+				b.WriteString(name[at[from]:at[c.a]])
+				b.WriteByte(' ')
+				from = c.b
+			}
+			b.WriteString(name[at[from]:])
+		}
+		rest = b.String()
+	}
+	if strings.ContainsAny(rest, "([【（［") {
+		rest = emptyBrackets.ReplaceAllString(rest, " ")
+	}
+	rest = collapseSpaces(rest)
 	rest = strings.TrimFunc(rest, func(r rune) bool { return strings.ContainsRune(restTrim, r) })
 	if strings.ContainsFunc(rest, isWordRune) {
-		h.Rest = rest
+		return rest
 	}
-	return h
+	return ""
+}
+
+func collapseSpaces(s string) string {
+	s = strings.TrimFunc(s, unicode.IsSpace)
+	if !strings.ContainsFunc(s, unicode.IsSpace) {
+		return s
+	}
+	return strings.Join(strings.Fields(s), " ")
 }
 
 var emptyBrackets = regexp.MustCompile(`[(\[【（［]\s*[)\]】）］]`)
@@ -382,15 +432,28 @@ func (l *label) readPart(s string, end int) (string, span) {
 
 // fold maps fullwidth ASCII forms and the ideographic space to ASCII, then applies Unicode lowercase.
 func fold(s string) string {
-	return strings.Map(func(r rune) rune {
+	folded, _ := foldMapped(s)
+	return folded
+}
+
+// foldMapped applies fold and reports whether every rune kept its original UTF-8 byte length.
+func foldMapped(s string) (string, bool) {
+	same := true
+	out := strings.Map(func(r rune) rune {
+		orig := r
 		switch {
 		case r >= '！' && r <= '～':
 			r -= 0xFEE0
 		case r == '\u3000':
 			r = ' '
 		}
-		return unicode.ToLower(r)
+		r = unicode.ToLower(r)
+		if r != orig && utf8.RuneLen(r) != utf8.RuneLen(orig) {
+			same = false
+		}
+		return r
 	}, s)
+	return out, same
 }
 
 // stripTitle skips leading non-word runes while looking for the work-title prefix. It strips a match only if the next rune exists and is neither a letter nor a digit.
