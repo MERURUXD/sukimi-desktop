@@ -164,10 +164,11 @@ func inProcess(h http.Handler) dial {
 // Session connects to Shiki and attempts to persist each rotated refresh token.
 // Sign-out replaces the client; a late rotation from the old client is ignored.
 type Session struct {
-	dial   dial
-	auth   backend.AuthKind
-	store  backend.TokenStore
-	signal func()
+	dial     dial
+	auth     backend.AuthKind
+	embedded bool
+	store    backend.TokenStore
+	signal   func()
 
 	mu    sync.Mutex
 	epoch int
@@ -190,7 +191,9 @@ func NewSession(base string, auth backend.AuthKind, store backend.TokenStore, on
 
 // NewLocal connects to embedded Shiki. There is no login; all requests run as the local user.
 func NewLocal(h http.Handler) *Session {
-	return newSession(inProcess(h), backend.AuthNone, &backend.MemoryTokens{}, nil)
+	s := newSession(inProcess(h), backend.AuthNone, &backend.MemoryTokens{}, nil)
+	s.embedded = true
+	return s
 }
 
 func newSession(d dial, auth backend.AuthKind, store backend.TokenStore, onSignedOut func()) *Session {
