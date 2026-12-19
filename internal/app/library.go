@@ -720,7 +720,7 @@ func (a *app) libraryView() {
 	hasAny := live(a.hasShelfItems)
 	ui.Show(func() bool { return !hasAny() }, func() {
 		ui.Column().Style(style.Grow(1), style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(16)).Children(func() {
-			a.sectionHeading(sectionLib, pageTitle(m.LibraryTitle(), ""))
+			pageTitle(m.LibraryTitle(), "")
 			ui.DynamicOn(live(func() int {
 				switch {
 				case a.busy:
@@ -793,7 +793,7 @@ func (a *app) libraryView() {
 					})
 					ui.Column().Style(style.Padding(shelfTop, shelfRight, 20, pageLeft), style.Gap(14)).Children(func() {
 						ui.Row().Style(style.Gap(10), style.Align(style.Baseline)).Children(func() {
-							a.sectionHeading(sectionLib, ui.Text(m.LibraryTitle()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold)))
+							ui.Text(m.LibraryTitle()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold))
 							ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
 						})
 						ui.Show(live(func() bool { return a.libraryErr != nil && !a.busy }), func() {

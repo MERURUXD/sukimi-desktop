@@ -474,8 +474,8 @@ func TestCloseDetailAndCloseReaderRestoreFocusWithAndWithoutMotion(t *testing.T)
 	}
 }
 
-func TestFocusRestoreFallbackToNearestSiblingAndHeading(t *testing.T) {
-	// Synthetic library with 3 fictional manga to test sibling fallback and heading fallback on closeDetail.
+func TestFocusRestoreFallbackToNearestSiblingAndControl(t *testing.T) {
+	// Synthetic library with 3 fictional manga to test sibling fallback and interactive nav fallback on closeDetail.
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
 	h.fake.Chapters = 2
@@ -507,7 +507,7 @@ func TestFocusRestoreFallbackToNearestSiblingAndHeading(t *testing.T) {
 		t.Fatalf("closeDetail fallback did not focus nearest surviving sibling 虚构漫画丙")
 	}
 
-	// Open detail for id 3, then clear all library manga before closing detail -> fallback to Library heading.
+	// Open detail for id 3, then clear all library manga before closing detail -> fallback to interactive navigation sidebar (not static heading).
 	h.click("虚构漫画丙")
 	h.until("detail-3", func() bool { return h.a.detail != nil && h.a.detail.m.id == 3 })
 	h.settle()
@@ -521,8 +521,8 @@ func TestFocusRestoreFallbackToNearestSiblingAndHeading(t *testing.T) {
 	h.settle()
 	h.tt.Frame()
 
-	if !h.tt.Focused(zh.LibraryTitle()) {
-		t.Fatalf("closeDetail fallback with empty library did not focus section heading %q", zh.LibraryTitle())
+	if !h.tt.Focused(zh.NavNavigation()) || !h.a.mainNav.Focused() {
+		t.Fatalf("closeDetail fallback with empty library did not focus interactive navigation control %q", zh.NavNavigation())
 	}
 }
 
@@ -590,6 +590,46 @@ func TestPopMenuOutsideClickPassesThroughAndPointerSubmenu(t *testing.T) {
 	}
 	if bgClicks != 1 {
 		t.Fatalf("outside click was swallowed: underlying button clicks=%d, want 1", bgClicks)
+	}
+
+	// 3. Pressing on a submenu item, moving out and releasing (without PointerCancel) must clear byPtr
+	// so a subsequent Enter opens the submenu in keyboard mode.
+	if err := tt.Focus("打开菜单"); err != nil {
+		t.Fatalf("refocus trigger: %v", err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if !tt.Focused("子菜单入口") {
+		t.Fatal("Down arrow did not focus submenu entry on reopen")
+	}
+	subEntry, ok = tt.Find("子菜单入口")
+	if !ok {
+		t.Fatal("submenu entry not found on reopen")
+	}
+	tt.Press(ui.Point{X: subEntry.X + subEntry.W/2, Y: subEntry.Y + subEntry.H/2}, 0)
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: subEntry.X + subEntry.W/2, Y: subEntry.Y - 12})
+	tt.Release(ui.Point{X: subEntry.X + subEntry.W/2, Y: subEntry.Y - 12})
+	tt.Frame()
+	tt.Advance(subLeave + 50*time.Millisecond)
+	tt.Frame()
+	if a.menu.child != nil {
+		t.Fatal("hover-opened submenu did not close after moving to sibling item")
+	}
+	if err := tt.Focus("子菜单入口"); err != nil {
+		t.Fatalf("refocus submenu entry: %v", err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	if a.menu == nil || a.menu.child == nil {
+		t.Fatal("Enter after drag-out release did not open submenu")
+	}
+	if !a.menu.child.keyboard || !tt.Focused("子项一") {
+		t.Fatal("Enter after drag-out release opened submenu in pointer mode instead of keyboard mode")
 	}
 }
 
@@ -662,6 +702,9 @@ func TestHomeContinueReaderRestoresFocus(t *testing.T) {
 	h.settle()
 	h.tt.Frame()
 
+	if _, hasDoor := h.a.doors[entryKey(entryHome, m.id)]; hasDoor {
+		t.Fatalf("Home Continue Reading unexpectedly registered a per-manga door key %q, which would alter reader motion", entryKey(entryHome, m.id))
+	}
 	if !h.tt.Focused(label) {
 		t.Fatalf("closing reader opened from Home Continue Reading did not restore focus to %q", label)
 	}

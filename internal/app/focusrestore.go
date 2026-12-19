@@ -55,12 +55,7 @@ func detailFocusKeyFor(d *detail) string {
 	return ""
 }
 
-func sectionHeadingKey(section string) string {
-	if section == "" {
-		section = sectionLib
-	}
-	return "heading:" + section
-}
+const detailBackFocusKey = "detail:back"
 
 func (a *app) registerFocusTarget(key, group string, el ui.Element) {
 	if key == "" || !el.Valid() {
@@ -87,16 +82,6 @@ func (a *app) registerFocusTarget(key, group string, el ui.Element) {
 			delete(a.focusTargets, key)
 		}
 	})
-}
-
-// sectionHeading registers a non-tab-stop heading without a visible focus ring as the deterministic fallback focus target when a section's items are gone.
-func (a *app) sectionHeading(section string, el ui.Element) ui.Element {
-	if !el.Valid() {
-		return el
-	}
-	el.TabStop(false).FocusRing(false)
-	a.registerFocusTarget(sectionHeadingKey(section), "", el)
-	return el
 }
 
 func focusCenter(el ui.Element) (ui.Point, bool) {
@@ -141,9 +126,7 @@ func (a *app) requestReaderFocusRestore() {
 	expectDetail := a.shownDetail() != nil
 	var fallbacks []string
 	if expectDetail {
-		fallbacks = []string{readerFocusKey(entryHero), readerFocusKey(entryBar), sectionHeadingKey("detail")}
-	} else {
-		fallbacks = []string{sectionHeadingKey(a.section)}
+		fallbacks = []string{readerFocusKey(entryHero), readerFocusKey(entryBar), detailBackFocusKey}
 	}
 	a.pendingFocus = &focusRequest{
 		key:          readerFocusKey(a.entry),
@@ -171,7 +154,6 @@ func (a *app) requestDetailFocusRestore(d *detail) {
 		lastOrder:    d.focusOrder,
 		lastPos:      d.focusPos,
 		hasPos:       d.focusHasPos,
-		fallbacks:    []string{sectionHeadingKey(section)},
 		expectDetail: false,
 	}
 }
@@ -267,10 +249,15 @@ func (a *app) applyPendingFocus() bool {
 	}
 	for _, fb := range req.fallbacks {
 		if cur, ok := a.focusTargets[fb]; ok && cur.el.Valid() {
-			cur.el.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+			cur.el.Focus(ui.FocusOptions{PreventScroll: true})
 			a.pendingFocus = nil
 			return false
 		}
+	}
+	if !req.expectDetail && a.mainNav.Valid() {
+		a.mainNav.Focus(ui.FocusOptions{PreventScroll: true})
+		a.pendingFocus = nil
+		return false
 	}
 	if req.attempts >= 6 {
 		a.pendingFocus = nil

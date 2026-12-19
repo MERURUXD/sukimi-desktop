@@ -368,7 +368,7 @@ func (a *app) browseView() {
 				switch r.kind {
 				case 0:
 					ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
-						a.sectionHeading(sectionBrowse, pageTitle(m.BrowseTitle(), ""))
+						pageTitle(m.BrowseTitle(), "")
 						ui.Show(live(func() bool { return b.actionStatus != nil }), func() {
 							ui.Text(live(func() string { return b.actionStatus.text(m) })).Style(style.FontSize(fontBody), style.Wrap(true))
 						})

@@ -353,11 +353,23 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 			})
 			var byPtr bool
 			item.OnPointer(func(e ui.PointerEvent) {
-				if e.Kind == ui.PointerPress && e.Button == 0 {
-					byPtr = true
-				} else if e.Kind == ui.PointerCancel {
+				switch e.Kind {
+				case ui.PointerPress:
+					if e.Button == 0 {
+						byPtr = true
+					}
+				case ui.PointerCancel:
 					byPtr = false
+				case ui.PointerRelease:
+					b := item.Bounds()
+					if e.X < 0 || e.Y < 0 || e.X > b.W || e.Y > b.H {
+						byPtr = false
+					}
 				}
+			})
+			item.OnKey(func(ui.KeyEvent) bool {
+				byPtr = false
+				return false
 			})
 			item.OnClick(act(func() {
 				setHi(i)

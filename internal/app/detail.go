@@ -512,6 +512,7 @@ func (a *app) detailBarPill(d *detail, t *ui.Theme, stuck bool) {
 		back.Children(func() {
 			animIcon(iconBack, 18, iconAnimOpts{Hovered: backHov.Get})
 		}).OnClick(act(a.closeDetail))
+		a.registerFocusTarget(detailBackFocusKey, "", back)
 		if !stuck {
 			return
 		}
@@ -718,7 +719,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 		return m.DetailManga()
 	})).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	name := live(func() string { return d.name() })
-	a.sectionHeading("detail", ui.Text(name).TooltipTruncated().Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true)))
+	ui.Text(name).TooltipTruncated().Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
 	ui.Show(live(func() bool { return d.author != "" }), func() {
 		accent, _ := coverAccent(d.m, t)
 		ui.Text(live(func() string { return d.author })).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(accent), style.SingleLine(true))

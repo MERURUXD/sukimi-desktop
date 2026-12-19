@@ -306,7 +306,7 @@ func (a *app) historyView() {
 			switch r.kind {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
-					a.sectionHeading(sectionHistory, pageTitle(m.NavHistory(), ""))
+					pageTitle(m.NavHistory(), "")
 					ui.Dynamic(func() {
 						// Do not subscribe this effect to epoch. The tabs write back inside it; rebuilding on each touch would tear down the selection just made.
 						sel := h.seg

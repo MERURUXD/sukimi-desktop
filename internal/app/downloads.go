@@ -341,7 +341,7 @@ func (a *app) downloadsView() {
 			switch r.kind {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
-					a.sectionHeading(sectionDownload, pageTitle(m.DownloadsTitle(), ""))
+					pageTitle(m.DownloadsTitle(), "")
 					ui.Show(live(func() bool { return q.err != nil }), func() {
 						ui.Dynamic(func() {
 							epoch.Get()
