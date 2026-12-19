@@ -171,6 +171,14 @@ func sameDirectory(path string, owned os.FileInfo) bool {
 	return err == nil && !linked(info) && os.SameFile(info, owned)
 }
 
+// RenameNoReplace atomically renames from to the absolute path to, failing
+// with an error matching fs.ErrExist instead of replacing an existing target.
+// It needs no hard-link support, so it also serves filesystems such as exFAT
+// and FAT32.
+func RenameNoReplace(from, to string) error {
+	return publish(from, to)
+}
+
 func absent(path string) error {
 	_, err := os.Lstat(path)
 	if err == nil {
