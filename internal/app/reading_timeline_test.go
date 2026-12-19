@@ -922,7 +922,7 @@ func TestOpenTimelineVisitMultiSourceOriginAndCrossMangaLeave(t *testing.T) {
 			},
 		},
 	}
-	got := timelineLookBackOrigin(dMain, 1, 1, true)
+	got := timelineLookBackOrigin(dMain, dMain, 1, 1, true)
 	if got == nil || got.Origin.Manga != 20 || got.Origin.Chapter != 205 || got.Origin.Page != 3 {
 		t.Fatalf("expected sibling Ch 5 (manga 20) as origin, got %+v", got)
 	}
@@ -953,6 +953,54 @@ func TestOpenTimelineVisitMultiSourceOriginAndCrossMangaLeave(t *testing.T) {
 		t.Fatal("jumping from Manga A to Manga B must call leaveReader() before opening Manga B")
 	}
 	h.until("opened manga 3", func() bool { return doneB && h.a.reader != nil && h.a.reader.d.m.id == 3 && h.a.reader.index == 2 })
+}
+
+// A cold timeline jump opens on a fresh detail that knows only its own edition.
+// When the saved place is in a sibling edition, the look-back is chosen once that
+// edition's chapters load, and the landing writes nothing in the meantime.
+func TestOpenTimelineVisitColdFindsSiblingOrigin(t *testing.T) {
+	book := unifiedBook(bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
+	for k := range book.Manga {
+		chs := book.Manga[k].Chapters
+		for j := range chs {
+			chs[j].ChapterNumber = float32(int64(len(chs)) - chs[j].SourceOrder)
+		}
+	}
+	u := newUnifiedHarness(t, book)
+	u.pages.Store(true)
+	u.a.cfg.Reading = "ltr"
+	chapterID := func(k int, name string) int {
+		md := u.a.detail.member(u.ids[k])
+		i := slices.IndexFunc(md.chapters, func(c chapter) bool { return c.name == name })
+		if i < 0 {
+			t.Fatalf("source %d has no %s", k, name)
+		}
+		return md.chapters[i].id
+	}
+	saved, target := chapterID(1, "第 12 话"), chapterID(0, "第5话")
+	if _, err := u.a.conn.SaveProgress(t.Context(), backend.Progress{Chapter: saved, Page: 1, At: time.Now().Unix()}); err != nil {
+		t.Fatal(err)
+	}
+
+	done := false
+	act(func() {
+		u.a.openTimelineVisit(timeline.Target{MangaID: u.ids[0], ChapterID: target, Page: 1, HasPage: true}, "", func() { done = true })
+	})()
+	u.until("opened the earlier edition's chapter 5 at page 2", func() bool { return done && u.reading(0, "第5话", 2) })
+	u.until("look-back to the sibling edition's saved place", func() bool {
+		r := u.a.reader
+		return r != nil && r.rewind != nil && r.lookBackAt == nil
+	})
+	if o := u.a.reader.rewind.Origin; o.Manga != u.ids[1] || o.Chapter != saved || o.Page != 1 {
+		t.Fatalf("look-back origin = %+v, want manga %d chapter %d page 1", o, u.ids[1], saved)
+	}
+	if e, ok := u.a.rewindStore().Get(u.a.rewindKey(), u.ids[0]); !ok || e.Origin.Chapter != saved {
+		t.Fatalf("look-back was not saved: %+v %v", e, ok)
+	}
+	u.settle()
+	if read, last, at := u.state(0, "第5话"); read || last != 0 || at {
+		t.Fatalf("timeline landing wrote progress: read=%v page %d, has reading time=%v", read, last, at)
+	}
 }
 
 func TestOpenTimelineVisitRevertsTentativeRewindOnFailure(t *testing.T) {

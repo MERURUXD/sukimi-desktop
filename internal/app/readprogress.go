@@ -280,6 +280,7 @@ func (a *app) trackProgress(input bool) {
 		r.cur, r.openedPage, r.turned = s, p.num, false
 		if changed {
 			r.landingOnly = false
+			r.lookBackAt = nil
 		}
 		// A jump replacing the chapter lands read-only on the requested page; anything else entered first cancels it.
 		if l := r.landing; l != nil {
@@ -303,6 +304,7 @@ func (a *app) trackProgress(input bool) {
 	if p.num != r.openedPage {
 		r.turned = true
 		r.landingOnly = false
+		r.lookBackAt = nil
 	}
 	ch := r.cur.chapter()
 	sync := a.progress()

@@ -118,6 +118,7 @@ func (a *app) refreshWorkDetail(d *detail) {
 			if !a.hosts(d) || query != w.query || w.writing {
 				return
 			}
+			defer a.settleTimelineLookBack()
 			defer a.resumeCheck()
 			defer a.resumeDetail(d)
 			// At a source's last chapter, onward can be waiting for membership. Recheck it after this lookup succeeds or fails.

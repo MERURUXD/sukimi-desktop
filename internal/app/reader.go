@@ -234,6 +234,7 @@ type reader struct {
 	returning     *rewind.Spot // the original place being returned to, until its chapter loads
 	continuing    *rewind.Spot // the look-back place being continued, until its chapter loads
 	landing       *rewind.Spot // a read-only timeline landing, until its chapter replaces the pages; trackProgress applies it after the chapter change
+	lookBackAt    *rewind.Spot // a timeline landing still choosing its look-back, until sibling editions load
 	scrolled      bool         // user input moved the strip since the position was last tracked
 	resume        resumeNote
 	resumeSeq     uint64
@@ -357,6 +358,10 @@ type readerStart struct {
 	// lookBack, when non-nil, installs a look-back entry on entry so jumping back
 	// to an earlier chapter preserves the saved reading place via rewind protection.
 	lookBack *rewind.Entry
+	// lookBackLater asks the reader to choose the look-back once the work's
+	// sibling editions load (settleTimelineLookBack), for a timeline jump that
+	// found no saved place in its own edition.
+	lookBackLater bool
 }
 
 func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
@@ -526,8 +531,13 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				a.note(resumeStarted)
 			} else {
 				a.offerResume()
+				if st.lookBackLater && r.rewind == nil && r.home != nil && r.home.work != nil {
+					at := rewind.Spot{Manga: d.m.id, Chapter: ch.id, Page: r.pages[r.index].num, Name: ch.name}
+					r.lookBackAt = &at
+				}
 			}
 			a.readerMoved()
+			a.settleTimelineLookBack()
 			if r.mode == "strip" {
 				r.list.ScrollTo(r.index, style.Start)
 			}

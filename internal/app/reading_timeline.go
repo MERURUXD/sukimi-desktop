@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -571,7 +572,10 @@ func (a *app) openTimelineVisit(target timeline.Target, from string, done func()
 			hasLandingPage: target.HasPage && target.Page >= 0,
 		}
 		if _, exists := a.rewindStore().Get(a.rewindKey(), d.m.id); !exists {
-			st.lookBack = timelineLookBackOrigin(d, idx, target.Page, target.HasPage)
+			st.lookBack = timelineLookBackOrigin(d, d, idx, target.Page, target.HasPage)
+			// The fresh detail holds only this edition; the saved place may be in a
+			// sibling edition whose chapters load after the reader opens.
+			st.lookBackLater = st.lookBack == nil
 		}
 		a.openReaderAt(d, idx, from, st)
 		finish()
@@ -580,8 +584,8 @@ func (a *app) openTimelineVisit(target timeline.Target, from string, done func()
 
 // timelineLookBackOrigin builds a #394 look-back entry when jumping to a chapter
 // earlier than the most recently read or furthest progressed chapter across the
-// target edition and any loaded multi-source sibling editions.
-func timelineLookBackOrigin(d *detail, targetIdx, targetPage int, hasPage bool) *rewind.Entry {
+// target edition d and the other loaded editions of home's work.
+func timelineLookBackOrigin(d, home *detail, targetIdx, targetPage int, hasPage bool) *rewind.Entry {
 	if d == nil || targetIdx < 0 || targetIdx >= len(d.chapters) {
 		return nil
 	}
@@ -614,20 +618,9 @@ func timelineLookBackOrigin(d *detail, targetIdx, targetPage int, hasPage bool) 
 	for i := len(d.chapters) - 1; i > targetIdx; i-- {
 		consider(d.m.id, d.chapters[i], false)
 	}
-	if d.work != nil && len(d.work.others) > 0 {
-		ids := make([]int, 0, len(d.work.others))
-		for id := range d.work.others {
-			ids = append(ids, id)
-		}
-		slices.Sort(ids)
-		for _, id := range ids {
-			sib := d.work.others[id]
-			if sib == nil || sib == d || sib.m == nil {
-				continue
-			}
-			for i := len(sib.chapters) - 1; i >= 0; i-- {
-				consider(sib.m.id, sib.chapters[i], true)
-			}
+	for _, sib := range timelineSiblings(d, home) {
+		for i := len(sib.chapters) - 1; i >= 0; i-- {
+			consider(sib.m.id, sib.chapters[i], true)
 		}
 	}
 	if bestManga == 0 {
@@ -645,4 +638,66 @@ func timelineLookBackOrigin(d *detail, targetIdx, targetPage int, hasPage bool) 
 		Origin: rewind.Spot{Manga: bestManga, Chapter: bestCh.id, Page: origPage, Name: bestCh.name},
 		At:     rewind.Spot{Manga: d.m.id, Chapter: atCh.id, Page: atPage, Name: atCh.name},
 	}
+}
+
+// timelineSiblings lists the loaded editions of home's work other than d, in
+// manga ID order so the chosen origin does not depend on map iteration.
+func timelineSiblings(d, home *detail) []*detail {
+	if home == nil {
+		return nil
+	}
+	var out []*detail
+	if home != d && home.m != nil {
+		out = append(out, home)
+	}
+	if home.work != nil {
+		for _, sib := range home.work.others {
+			if sib != nil && sib != d && sib.m != nil {
+				out = append(out, sib)
+			}
+		}
+	}
+	slices.SortFunc(out, func(x, y *detail) int { return cmp.Compare(x.m.id, y.m.id) })
+	return out
+}
+
+// settleTimelineLookBack finishes a timeline jump that opened before its work's
+// sibling editions were known: once their chapter lists settle, it installs the
+// look-back to a saved place found there. It gives up as soon as the reader has
+// moved on from the landing, since the user is then reading rather than looking.
+func (a *app) settleTimelineLookBack() {
+	r := a.reader
+	if r == nil || r.lookBackAt == nil || len(r.pages) == 0 {
+		return
+	}
+	at, h, here := *r.lookBackAt, r.home, r.here()
+	if r.rewind != nil || r.turned || here.d.m.id != at.Manga || here.id != at.Chapter || h == nil || h.work == nil {
+		r.lookBackAt = nil
+		return
+	}
+	switch h.work.sources() {
+	case sourcesPending:
+		return
+	case sourcesOne, sourcesUnknown:
+		r.lookBackAt = nil
+		return
+	}
+	for _, id := range h.work.work.MangaIDs {
+		md := h.member(id)
+		if md == here.d {
+			continue
+		}
+		// A failed member counts as settled, so one broken source cannot hold the look-back forever.
+		if md == nil || md.refreshing || !md.fresh && md.err == nil {
+			return
+		}
+	}
+	r.lookBackAt = nil
+	e := timelineLookBackOrigin(here.d, h, here.d.indexOf(here.id), r.pages[r.index].num, true)
+	if e == nil {
+		return
+	}
+	r.rewind = e
+	a.saveRewind()
+	a.note(resumeStarted)
 }
