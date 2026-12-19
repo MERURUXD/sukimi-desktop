@@ -18,6 +18,7 @@ package bookmarkmedia
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -200,6 +201,10 @@ func Dir(root, ownerKey string) string {
 // wrapping ErrManifestCorrupt. Call Rebuild to reconstruct the manifest from
 // verified files on disk.
 //
+// A quarantine stays pending across restarts: while manifest.json is missing
+// and a quarantined backup exists, Open reports the same recoverable
+// *ManifestError so writes stay blocked until Rebuild runs.
+//
 // If manifest.json declares a newer unsupported version, or cannot be
 // quarantined, Open leaves it untouched and returns a read-only Store alongside
 // a *ManifestError.
@@ -258,24 +263,32 @@ func (s *Store) load() error {
 	path := s.manifestPath()
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return s.pendingRecovery(path)
 	}
 	if err != nil {
 		return err
 	}
-	var m manifest
-	if err := json.Unmarshal(b, &m); err != nil {
+	// Decode only the version first so a newer format whose entries no longer
+	// match the v1 schema is left untouched instead of being quarantined.
+	var head struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal(b, &head); err != nil {
 		return s.quarantineManifest(path, err)
 	}
-	if m.Version > manifestVersion {
+	if head.Version > manifestVersion {
 		return &ManifestError{
 			Path:           path,
 			UnsupportedVer: true,
-			Version:        m.Version,
+			Version:        head.Version,
 		}
 	}
-	if m.Version != manifestVersion {
-		return s.quarantineManifest(path, fmt.Errorf("invalid manifest version %d", m.Version))
+	if head.Version != manifestVersion {
+		return s.quarantineManifest(path, fmt.Errorf("invalid manifest version %d", head.Version))
+	}
+	var m manifest
+	if err := json.Unmarshal(b, &m); err != nil {
+		return s.quarantineManifest(path, err)
 	}
 	entries := make(map[Key]record, len(m.Entries))
 	seenFiles := make(map[string]struct{}, len(m.Entries))
@@ -295,6 +308,37 @@ func (s *Store) load() error {
 		entries[rec.Key] = rec
 	}
 	s.entries = entries
+	return nil
+}
+
+// pendingRecovery reports whether a missing manifest.json follows an earlier
+// quarantine that was never rebuilt. Rebuild always writes manifest.json, so a
+// quarantined backup without a live manifest means saved originals on disk are
+// still unindexed; treating the store as fresh would let Save write a manifest
+// that hides them.
+func (s *Store) pendingRecovery(path string) error {
+	des, err := os.ReadDir(filepath.Dir(path))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	prefix := filepath.Base(path) + ".corrupt-"
+	var backups []string
+	for _, de := range des {
+		if de.Type().IsRegular() && strings.HasPrefix(de.Name(), prefix) {
+			backups = append(backups, de.Name())
+		}
+	}
+	if len(backups) > 0 {
+		slices.Sort(backups)
+		return &ManifestError{
+			Path:        filepath.Join(filepath.Dir(path), backups[len(backups)-1]),
+			Quarantined: true,
+			Cause:       errors.New("manifest missing after quarantine; rebuild required"),
+		}
+	}
 	return nil
 }
 
@@ -360,11 +404,22 @@ func validateRecord(rec record) error {
 // a distinct content-stamped name and committed via atomic manifest replacement
 // before removing the previous file.
 func (s *Store) Save(key Key, meta Meta, data []byte) (Entry, bool, error) {
+	return s.SaveContext(context.Background(), key, meta, data)
+}
+
+// SaveContext is Save, but abandons the write when ctx is done. ctx is checked
+// again after acquiring the store lock, so a caller that cancels ctx and then
+// calls Delete for the same key cannot have that delete undone by a save that
+// was already hashing its data.
+func (s *Store) SaveContext(ctx context.Context, key Key, meta Meta, data []byte) (Entry, bool, error) {
 	if !key.Valid() {
 		return Entry{}, false, ErrInvalidKey
 	}
 	if len(data) == 0 {
 		return Entry{}, false, ErrEmptyImage
+	}
+	if err := ctx.Err(); err != nil {
+		return Entry{}, false, err
 	}
 
 	sum := sha256Hex(data)
@@ -380,6 +435,9 @@ func (s *Store) Save(key Key, meta Meta, data []byte) (Entry, bool, error) {
 
 	if s.manifestErr != nil {
 		return Entry{}, false, s.manifestErr
+	}
+	if err := ctx.Err(); err != nil {
+		return Entry{}, false, err
 	}
 
 	oldRec, hadOld := s.entries[key]

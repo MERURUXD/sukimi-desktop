@@ -2,6 +2,7 @@ package bookmarkmedia
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -638,6 +640,127 @@ func TestCorruptManifestQuarantineAndRebuild(t *testing.T) {
 	reopened := openTestStore(t, root, owner)
 	if len(reopened.List(Filter{})) != 2 {
 		t.Fatalf("expected 2 entries after clean reopen")
+	}
+}
+
+func TestQuarantinePendingAcrossReopen(t *testing.T) {
+	root := t.TempDir()
+	owner := "acct-reopen-quarantine"
+	s := openTestStore(t, root, owner)
+	k1 := Key{MangaID: 3, ChapterID: 4, Page: 0}
+	k2 := Key{MangaID: 3, ChapterID: 4, Page: 1}
+	if _, _, err := s.Save(k1, Meta{}, fakeJPEG); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.manifestPath(), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(root, owner); !errors.Is(err, ErrManifestCorrupt) {
+		t.Fatalf("first Open err = %v, want ErrManifestCorrupt", err)
+	}
+
+	// Restart before Rebuild: the missing manifest must not look like a fresh store.
+	reopened, err := Open(root, owner)
+	var me *ManifestError
+	if !errors.As(err, &me) || !me.Quarantined || reopened == nil {
+		t.Fatalf("reopen before Rebuild err = %v, want quarantined *ManifestError", err)
+	}
+	if !strings.Contains(filepath.Base(me.Path), "manifest.json.corrupt-") {
+		t.Fatalf("pending recovery should point at the quarantined backup, got %q", me.Path)
+	}
+	if _, _, err := reopened.Save(k2, Meta{}, fakePNG); !errors.Is(err, ErrManifestCorrupt) {
+		t.Fatalf("Save after reopen err = %v, want ErrManifestCorrupt", err)
+	}
+	if _, err := os.Stat(reopened.manifestPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("blocked Save must not create a manifest: %v", err)
+	}
+
+	if n, err := reopened.Rebuild(); err != nil || n != 1 {
+		t.Fatalf("Rebuild = (%d, %v), want (1, nil)", n, err)
+	}
+	clean := openTestStore(t, root, owner)
+	if !clean.Has(k1) {
+		t.Fatal("original saved before quarantine is missing after Rebuild")
+	}
+	if _, _, err := clean.Save(k2, Meta{}, fakePNG); err != nil {
+		t.Fatalf("Save after Rebuild: %v", err)
+	}
+	if got := len(openTestStore(t, root, owner).List(Filter{})); got != 2 {
+		t.Fatalf("entries after Rebuild and Save = %d, want 2", got)
+	}
+}
+
+func TestUnsupportedVersionCheckedBeforeEntrySchema(t *testing.T) {
+	root := t.TempDir()
+	owner := "acct-future-schema"
+	dir := Dir(root, owner)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// A newer format may reshape entries; v1 decoding of it must not run first.
+	future := []byte(`{"version":2,"entries":{"m1-c1-p0":{"file":"x"}}}`)
+	mpath := filepath.Join(dir, manifestFile)
+	if err := os.WriteFile(mpath, future, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(root, owner)
+	var me *ManifestError
+	if !errors.As(err, &me) || !me.UnsupportedVer || me.Quarantined || me.Version != 2 {
+		t.Fatalf("Open err = %+v, want unsupported version 2 left in place", err)
+	}
+	if _, err := s.Rebuild(); !errors.Is(err, ErrManifestCorrupt) {
+		t.Fatalf("Rebuild on unsupported version should refuse: %v", err)
+	}
+	if got, _ := os.ReadFile(mpath); !bytes.Equal(got, future) {
+		t.Fatal("unsupported manifest was modified")
+	}
+	des, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, de := range des {
+		if strings.Contains(de.Name(), ".corrupt-") {
+			t.Fatalf("unsupported manifest was quarantined to %s", de.Name())
+		}
+	}
+}
+
+// cancelAfterFirstCheck reports no error on its first Err call and Canceled
+// afterwards, modelling a cancel that lands while Save waits for the lock.
+type cancelAfterFirstCheck struct {
+	context.Context
+	calls atomic.Int32
+}
+
+func (c *cancelAfterFirstCheck) Err() error {
+	if c.calls.Add(1) == 1 {
+		return nil
+	}
+	return context.Canceled
+}
+
+func TestSaveContextRechecksCancellationUnderLock(t *testing.T) {
+	s := openTestStore(t, t.TempDir(), "acct-save-cancel")
+	k := Key{MangaID: 8, ChapterID: 9, Page: 2}
+
+	ctx := &cancelAfterFirstCheck{Context: context.Background()}
+	if _, _, err := s.SaveContext(ctx, k, Meta{}, fakePNG); !errors.Is(err, context.Canceled) {
+		t.Fatalf("SaveContext err = %v, want context.Canceled", err)
+	}
+	if s.Has(k) || len(s.List(Filter{})) != 0 {
+		t.Fatal("canceled save committed an entry")
+	}
+	if des, _ := os.ReadDir(s.filesDir()); len(des) != 0 {
+		t.Fatalf("canceled save left files behind: %v", des)
+	}
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := s.SaveContext(canceled, k, Meta{}, fakePNG); !errors.Is(err, context.Canceled) {
+		t.Fatalf("SaveContext(canceled) err = %v, want context.Canceled", err)
+	}
+	if _, created, err := s.SaveContext(context.Background(), k, Meta{}, fakePNG); err != nil || !created {
+		t.Fatalf("SaveContext(live) = (%v, %v), want created", created, err)
 	}
 }
 
