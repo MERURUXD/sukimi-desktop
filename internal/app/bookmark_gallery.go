@@ -1,0 +1,1621 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+)
+
+const (
+	bookmarkGalleryPageSize = 40
+	// bookmarkGalleryMaxHops caps consecutive cursor hops in a single batch load
+	// when server-side privacy/hidden-source filters strip entire pages.
+	bookmarkGalleryMaxHops = 64
+)
+
+var (
+	errBookmarkRestoreRunning = errors.New("bookmark gallery: backup restore is running")
+	errBookmarkChapterPending = errors.New("bookmark gallery: chapter bookmark write already pending")
+	errBookmarkChapterMissing = errors.New("bookmark gallery: chapter not found in fresh manga detail")
+	errBookmarkAccountUnknown = errors.New("bookmark gallery: page bookmarks account unknown")
+	errBookmarkInvalidTarget  = errors.New("bookmark gallery: invalid removal target")
+	errBookmarkNoSession      = errors.New("bookmark gallery: no active session")
+	errBookmarkCursorLoop     = errors.New("bookmark gallery: repeated pagination cursor")
+	errBookmarkMaxHops        = errors.New("bookmark gallery: pagination exceeded empty-page limit")
+	errBookmarkPageOutOfRange = errors.New("bookmark gallery: page index out of range")
+	errBookmarkOriginalEmpty  = errors.New("bookmark gallery: fetched page image is empty")
+)
+
+type bookmarkGalleryState int
+
+const (
+	bookmarkGalleryUnloaded bookmarkGalleryState = iota
+	bookmarkGalleryLoading
+	bookmarkGalleryLoadingMore
+	bookmarkGalleryReady
+	bookmarkGalleryEmpty
+	bookmarkGalleryUnsupported
+	bookmarkGalleryFailed
+)
+
+func (s bookmarkGalleryState) String() string {
+	switch s {
+	case bookmarkGalleryUnloaded:
+		return "unloaded"
+	case bookmarkGalleryLoading:
+		return "loading"
+	case bookmarkGalleryLoadingMore:
+		return "loading_more"
+	case bookmarkGalleryReady:
+		return "ready"
+	case bookmarkGalleryEmpty:
+		return "empty"
+	case bookmarkGalleryUnsupported:
+		return "unsupported"
+	case bookmarkGalleryFailed:
+		return "failed"
+	default:
+		return fmt.Sprintf("bookmarkGalleryState(%d)", int(s))
+	}
+}
+
+type bookmarkGalleryGroupBy int
+
+const (
+	groupByNone bookmarkGalleryGroupBy = iota
+	groupByWork
+	groupBySource
+)
+
+type bookmarkGallerySort int
+
+const (
+	sortNewest bookmarkGallerySort = iota
+	sortOldest
+	sortWork
+	sortPage
+)
+
+// BookmarkOriginalState describes the optional local original-image save state
+// for one bookmark key.
+type BookmarkOriginalState int
+
+const (
+	bookmarkOriginalNone BookmarkOriginalState = iota
+	bookmarkOriginalSaving
+	bookmarkOriginalSaved
+	bookmarkOriginalDuplicate
+	bookmarkOriginalFailed
+)
+
+// BookmarkJumpTarget identifies the exact bookmarked page on its original
+// edition so opening it always lands on the saved 0-based page index.
+type BookmarkJumpTarget struct {
+	WorkID          int64
+	MangaID         int
+	SourceID        string
+	ChapterID       int
+	Page            int
+	ChapterName     string
+	ChapterMissing  bool
+	SourceName      string
+	SourceAvailable bool
+	CreatedAt       time.Time
+}
+
+// BookmarkGalleryItem is a privacy-checked gallery entry prepared for UI use.
+// It deliberately excludes server keys, tokens, cookies, auth headers, local
+// filesystem paths, and raw image URLs.
+type BookmarkGalleryItem struct {
+	Key             bookmarkmedia.Key
+	WorkID          int64
+	MangaID         int
+	Title           string
+	ChapterID       int
+	ChapterName     string
+	ChapterMissing  bool
+	SourceID        string
+	SourceName      string
+	SourceAvailable bool
+	Page            int // 0-based page index
+	CreatedAt       time.Time
+
+	HasCover   bool
+	NSFWReason marks.NSFWReason
+	Blurred    bool
+
+	HasLocalOriginal bool
+	OriginalState    BookmarkOriginalState
+	OriginalBytes    int64
+	OriginalSavedAt  time.Time
+	OriginalErr      error
+
+	// Unexported sanitized relative server path and shared manga ref for cover caching.
+	cover string
+	manga *manga
+}
+
+// JumpTarget returns the exact localization target for this bookmark.
+func (it BookmarkGalleryItem) JumpTarget() BookmarkJumpTarget {
+	return BookmarkJumpTarget{
+		WorkID:          it.WorkID,
+		MangaID:         it.MangaID,
+		SourceID:        it.SourceID,
+		ChapterID:       it.ChapterID,
+		Page:            it.Page,
+		ChapterName:     it.ChapterName,
+		ChapterMissing:  it.ChapterMissing,
+		SourceName:      it.SourceName,
+		SourceAvailable: it.SourceAvailable,
+		CreatedAt:       it.CreatedAt,
+	}
+}
+
+// BookmarkGalleryGroup holds deterministically ordered items for one group.
+type BookmarkGalleryGroup struct {
+	Key    string
+	WorkID int64
+	Label  string
+	Source string
+	Items  []BookmarkGalleryItem
+}
+
+type bookmarkGalleryFilter struct {
+	WorkID  int64
+	MangaID int
+	Limit   int
+}
+
+func (f bookmarkGalleryFilter) sameScope(other bookmarkGalleryFilter) bool {
+	return f.WorkID == other.WorkID && f.MangaID == other.MangaID
+}
+
+func (f bookmarkGalleryFilter) pageSize() int {
+	if f.Limit > 0 {
+		return f.Limit
+	}
+	return bookmarkGalleryPageSize
+}
+
+type bookmarkMangaMeta struct {
+	title      string
+	cover      string // sanitized opaque server path starting with "/"
+	sourceID   string
+	sourceName string
+}
+
+type bookmarkMediaItemState struct {
+	seq    uint64
+	state  BookmarkOriginalState
+	err    error
+	cancel context.CancelFunc
+}
+
+type bookmarkGallery struct {
+	state      bookmarkGalleryState
+	seq        uint64
+	cancelLoad context.CancelFunc
+
+	filter  bookmarkGalleryFilter
+	groupBy bookmarkGalleryGroupBy
+	sortBy  bookmarkGallerySort
+
+	raw        []backend.PageBookmark
+	seen       map[bookmarkmedia.Key]struct{}
+	meta       map[int]bookmarkMangaMeta
+	metaFailed map[int]bool
+	next       string
+	hasMore    bool
+	stale      bool
+	err        error
+
+	removeOps int
+
+	media       *bookmarkmedia.Store
+	mediaOwner  string
+	mediaRoot   string
+	mediaSeq    uint64
+	mediaStates map[bookmarkmedia.Key]bookmarkMediaItemState
+}
+
+type bookmarkGallerySnapshot struct {
+	State          bookmarkGalleryState
+	Items          []BookmarkGalleryItem
+	Groups         []BookmarkGalleryGroup
+	TotalLoaded    int
+	HiddenCount    int
+	PrivacyPending bool
+	HasMore        bool
+	Stale          bool
+	Removing       bool
+	Err            error
+	MediaErr       error
+	Filter         bookmarkGalleryFilter
+	GroupBy        bookmarkGalleryGroupBy
+	Sort           bookmarkGallerySort
+}
+
+type bookmarkSpreadInfo struct {
+	ActualPage int
+	SpreadPos  int
+	IsSpread   bool
+	Pages      []int
+}
+
+type bookmarkRemovalTarget struct {
+	MangaID   int
+	ChapterID int
+	Pages     []int
+}
+
+type bookmarkChapterRemovalResult struct {
+	MangaID   int
+	ChapterID int
+	Removed   []int
+	Skipped   []int
+	Remaining []int
+	Err       error
+}
+
+type bookmarkRemovalResult struct {
+	Succeeded []bookmarkChapterRemovalResult
+	Failed    []bookmarkChapterRemovalResult
+	Busy      []bookmarkChapterRemovalResult
+}
+
+func (r bookmarkRemovalResult) Partial() bool {
+	return len(r.Succeeded) > 0 && (len(r.Failed) > 0 || len(r.Busy) > 0)
+}
+
+type bookmarkOriginalResult struct {
+	Key     bookmarkmedia.Key
+	State   BookmarkOriginalState
+	Entry   bookmarkmedia.Entry
+	Created bool
+	Err     error
+}
+
+type bookmarkGalleryFetchResult struct {
+	items      []backend.PageBookmark
+	meta       map[int]bookmarkMangaMeta
+	metaFailed map[int]bool
+	next       string
+	err        error
+}
+
+// bookmarkKeyOf maps a backend bookmark entry to the single canonical
+// (MangaID, ChapterID, Page) identity shared with internal/bookmarkmedia.
+func bookmarkKeyOf(item backend.PageBookmark) bookmarkmedia.Key {
+	return bookmarkmedia.Key{
+		MangaID:   item.MangaID,
+		ChapterID: item.ChapterID,
+		Page:      item.Page,
+	}
+}
+
+// resolveSpreadBookmarkPage validates and returns the actual 0-based page index
+// selected inside a single- or dual-page spread (works for both LTR and RTL).
+func resolveSpreadBookmarkPage(spreadPages []int, selectedPage int) (int, bool) {
+	if len(spreadPages) == 0 || selectedPage < 0 {
+		return 0, false
+	}
+	for _, p := range spreadPages {
+		if p < 0 {
+			continue
+		}
+		if p == selectedPage {
+			return selectedPage, true
+		}
+	}
+	return 0, false
+}
+
+// resolveBookmarkSpread returns spread positioning details for selectedPage
+// while preserving its actual 0-based page index.
+func resolveBookmarkSpread(spreadPages []int, selectedPage int) (bookmarkSpreadInfo, bool) {
+	if len(spreadPages) == 0 || selectedPage < 0 {
+		return bookmarkSpreadInfo{}, false
+	}
+	for i, p := range spreadPages {
+		if p < 0 {
+			continue
+		}
+		if p == selectedPage {
+			return bookmarkSpreadInfo{
+				ActualPage: selectedPage,
+				SpreadPos:  i,
+				IsSpread:   len(spreadPages) > 1,
+				Pages:      slices.Clone(spreadPages),
+			}, true
+		}
+	}
+	return bookmarkSpreadInfo{}, false
+}
+
+func (a *app) ensureBookmarkGallery() *bookmarkGallery {
+	if a.bookmarkGallery == nil {
+		a.bookmarkGallery = &bookmarkGallery{
+			state:       bookmarkGalleryUnloaded,
+			seen:        map[bookmarkmedia.Key]struct{}{},
+			meta:        map[int]bookmarkMangaMeta{},
+			metaFailed:  map[int]bool{},
+			mediaStates: map[bookmarkmedia.Key]bookmarkMediaItemState{},
+		}
+	}
+	return a.bookmarkGallery
+}
+
+func (g *bookmarkGallery) cancelInflightLoad() {
+	g.seq++
+	if g.cancelLoad != nil {
+		g.cancelLoad()
+		g.cancelLoad = nil
+	}
+}
+
+func (a *app) resetBookmarkGallery() {
+	if g := a.bookmarkGallery; g != nil {
+		g.cancelInflightLoad()
+		for _, ms := range g.mediaStates {
+			if ms.cancel != nil {
+				ms.cancel()
+			}
+		}
+		g.media = nil
+		g.mediaOwner = ""
+		g.mediaRoot = ""
+		g.mediaStates = nil
+	}
+	a.bookmarkGallery = nil
+}
+
+func (a *app) markBookmarkGalleryStale() {
+	g := a.bookmarkGallery
+	if g == nil {
+		return
+	}
+	g.stale = true
+	if g.state == bookmarkGalleryLoading || g.state == bookmarkGalleryLoadingMore {
+		g.cancelInflightLoad()
+		if len(g.raw) > 0 {
+			g.state = bookmarkGalleryReady
+		} else {
+			g.state = bookmarkGalleryUnloaded
+		}
+	}
+}
+
+func (a *app) setBookmarkGalleryGroupBy(by bookmarkGalleryGroupBy) {
+	g := a.ensureBookmarkGallery()
+	g.groupBy = by
+}
+
+func (a *app) setBookmarkGallerySort(order bookmarkGallerySort) {
+	g := a.ensureBookmarkGallery()
+	g.sortBy = order
+}
+
+func (a *app) cancelBookmarkGalleryLoad() {
+	g := a.bookmarkGallery
+	if g == nil {
+		return
+	}
+	if g.state != bookmarkGalleryLoading && g.state != bookmarkGalleryLoadingMore {
+		return
+	}
+	wasMore := g.state == bookmarkGalleryLoadingMore
+	g.cancelInflightLoad()
+	if wasMore || len(g.raw) > 0 {
+		g.state = bookmarkGalleryReady
+	} else {
+		g.state = bookmarkGalleryUnloaded
+	}
+}
+
+func (a *app) openBookmarkGallery(filter bookmarkGalleryFilter) *bookmarkGallery {
+	g := a.ensureBookmarkGallery()
+	scopeChanged := !g.filter.sameScope(filter)
+	if g.state == bookmarkGalleryUnloaded || g.stale || scopeChanged {
+		if g.state != bookmarkGalleryLoading || scopeChanged {
+			a.loadBookmarkGallery(filter, false)
+		}
+	}
+	return g
+}
+
+func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
+	g := a.ensureBookmarkGallery()
+	if a.conn == nil || a.sessionCtx == nil {
+		g.cancelInflightLoad()
+		g.state = bookmarkGalleryFailed
+		g.err = errBookmarkNoSession
+		return
+	}
+	if more {
+		if !g.hasMore || g.next == "" {
+			return
+		}
+		if g.state == bookmarkGalleryLoading || g.state == bookmarkGalleryLoadingMore || g.state == bookmarkGalleryUnsupported {
+			return
+		}
+		// Preserve active scope filters when passing Next back as Cursor.
+		filter = g.filter
+		g.state = bookmarkGalleryLoadingMore
+		g.err = nil
+	} else {
+		if !g.filter.sameScope(filter) {
+			g.raw = nil
+			g.seen = map[bookmarkmedia.Key]struct{}{}
+			g.meta = map[int]bookmarkMangaMeta{}
+			g.metaFailed = map[int]bool{}
+			g.next = ""
+			g.hasMore = false
+		}
+		g.filter = filter
+		g.stale = false
+		g.err = nil
+		g.state = bookmarkGalleryLoading
+	}
+
+	g.cancelInflightLoad()
+	seq := g.seq
+	gen := a.gen
+	conn := a.conn
+	reqCtx, cancel := context.WithCancel(a.sessionCtx)
+	g.cancelLoad = cancel
+
+	cursor := ""
+	var seenSnapshot map[bookmarkmedia.Key]struct{}
+	knownMeta := map[int]struct{}{}
+	if more {
+		cursor = g.next
+		seenSnapshot = maps.Clone(g.seen)
+		for id := range g.meta {
+			knownMeta[id] = struct{}{}
+		}
+	} else {
+		seenSnapshot = map[bookmarkmedia.Key]struct{}{}
+	}
+
+	a.later(func() func() {
+		defer cancel()
+		res := fetchBookmarkGalleryBatch(reqCtx, conn, filter, cursor, seenSnapshot, knownMeta, !more)
+		return func() {
+			if gen != a.gen || g != a.bookmarkGallery || seq != g.seq {
+				return
+			}
+			g.cancelLoad = nil
+			if res.err != nil {
+				switch {
+				case errors.Is(res.err, context.Canceled):
+					if more || len(g.raw) > 0 {
+						g.state = bookmarkGalleryReady
+					} else {
+						g.state = bookmarkGalleryUnloaded
+					}
+				case errors.Is(res.err, backend.ErrNotSupported):
+					g.state = bookmarkGalleryUnsupported
+					g.err = res.err
+					g.hasMore = false
+					g.next = ""
+				default:
+					g.state = bookmarkGalleryFailed
+					g.err = res.err
+					g.stale = true
+				}
+				return
+			}
+
+			if !more {
+				g.meta = map[int]bookmarkMangaMeta{}
+				g.metaFailed = map[int]bool{}
+				g.raw = nil
+				g.seen = map[bookmarkmedia.Key]struct{}{}
+			} else {
+				if g.meta == nil {
+					g.meta = map[int]bookmarkMangaMeta{}
+				}
+				if g.metaFailed == nil {
+					g.metaFailed = map[int]bool{}
+				}
+			}
+			for id, m := range res.meta {
+				g.meta[id] = m
+				delete(g.metaFailed, id)
+			}
+			for id, failed := range res.metaFailed {
+				if failed {
+					g.metaFailed[id] = true
+				}
+			}
+			for _, it := range res.items {
+				key := bookmarkKeyOf(it)
+				if !key.Valid() {
+					continue
+				}
+				if _, dup := g.seen[key]; dup {
+					continue
+				}
+				g.seen[key] = struct{}{}
+				g.raw = append(g.raw, it)
+			}
+			g.next = res.next
+			g.hasMore = res.next != ""
+			g.err = nil
+			g.stale = false
+			if len(g.raw) == 0 && !g.hasMore {
+				g.state = bookmarkGalleryEmpty
+			} else {
+				g.state = bookmarkGalleryReady
+			}
+		}
+	})
+}
+
+func fetchBookmarkGalleryBatch(
+	ctx context.Context,
+	conn backend.Conn,
+	filter bookmarkGalleryFilter,
+	startCursor string,
+	seen map[bookmarkmedia.Key]struct{},
+	knownMeta map[int]struct{},
+	checkSupport bool,
+) bookmarkGalleryFetchResult {
+	pb, ok := conn.(backend.PageBookmarks)
+	if !ok {
+		return bookmarkGalleryFetchResult{err: backend.ErrNotSupported}
+	}
+	if checkSupport {
+		supported, err := pb.PageBookmarksSupported(ctx)
+		if err != nil {
+			return bookmarkGalleryFetchResult{err: err}
+		}
+		if !supported {
+			return bookmarkGalleryFetchResult{err: backend.ErrNotSupported}
+		}
+	}
+
+	want := filter.pageSize()
+	cursor := startCursor
+	seenCursors := map[string]struct{}{}
+	if cursor != "" {
+		seenCursors[cursor] = struct{}{}
+	}
+
+	var items []backend.PageBookmark
+	var next string
+	for hops := 0; hops < bookmarkGalleryMaxHops; hops++ {
+		if err := ctx.Err(); err != nil {
+			return bookmarkGalleryFetchResult{err: err}
+		}
+		page, err := pb.PageBookmarks(ctx, backend.PageBookmarkQuery{
+			WorkID:  filter.WorkID,
+			MangaID: filter.MangaID,
+			Cursor:  cursor,
+			Limit:   want,
+		})
+		if err != nil {
+			return bookmarkGalleryFetchResult{err: err}
+		}
+		for _, it := range page.Items {
+			key := bookmarkKeyOf(it)
+			if !key.Valid() {
+				continue
+			}
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			seen[key] = struct{}{}
+			items = append(items, it)
+		}
+
+		next = page.Next
+		if next == "" {
+			break
+		}
+		if _, repeated := seenCursors[next]; repeated {
+			return bookmarkGalleryFetchResult{err: errBookmarkCursorLoop}
+		}
+		seenCursors[next] = struct{}{}
+		cursor = next
+		if len(items) >= want {
+			break
+		}
+		if hops == bookmarkGalleryMaxHops-1 && len(items) == 0 {
+			return bookmarkGalleryFetchResult{err: errBookmarkMaxHops}
+		}
+	}
+
+	meta, metaFailed := fetchMissingBookmarkMeta(ctx, conn, items, knownMeta)
+	if err := ctx.Err(); err != nil {
+		return bookmarkGalleryFetchResult{err: err}
+	}
+	return bookmarkGalleryFetchResult{
+		items:      items,
+		meta:       meta,
+		metaFailed: metaFailed,
+		next:       next,
+	}
+}
+
+// fetchMissingBookmarkMeta batch-fetches MangaSummaries once per unique MangaID
+// in the batch to avoid N+1 requests.
+func fetchMissingBookmarkMeta(
+	ctx context.Context,
+	conn backend.Conn,
+	items []backend.PageBookmark,
+	knownMeta map[int]struct{},
+) (map[int]bookmarkMangaMeta, map[int]bool) {
+	if len(items) == 0 {
+		return nil, nil
+	}
+	need := map[int]struct{}{}
+	for _, it := range items {
+		if it.MangaID <= 0 {
+			continue
+		}
+		if _, have := knownMeta[it.MangaID]; have {
+			continue
+		}
+		need[it.MangaID] = struct{}{}
+	}
+	if len(need) == 0 {
+		return nil, nil
+	}
+	ids := make([]int, 0, len(need))
+	for id := range need {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+
+	summaries, err := conn.MangaSummaries(ctx, ids)
+	if err != nil {
+		failed := make(map[int]bool, len(ids))
+		for _, id := range ids {
+			failed[id] = true
+		}
+		return nil, failed
+	}
+	out := make(map[int]bookmarkMangaMeta, len(summaries))
+	for _, s := range summaries {
+		if s.ID <= 0 {
+			continue
+		}
+		out[s.ID] = bookmarkMangaMeta{
+			title:      s.Title,
+			cover:      sanitizeCoverPath(s.Cover),
+			sourceID:   s.SourceID,
+			sourceName: s.SourceName,
+		}
+	}
+	return out, nil
+}
+
+// bookmarkGalleryView projects loaded bookmarks through privacy/NSFW checks,
+// local original-image status, sorting, and grouping. Hidden items are omitted
+// completely so no titles, covers, or group labels leak.
+func (a *app) bookmarkGalleryView() bookmarkGallerySnapshot {
+	g := a.bookmarkGallery
+	if g == nil {
+		return bookmarkGallerySnapshot{
+			State:          bookmarkGalleryUnloaded,
+			PrivacyPending: a.homeHidePending(),
+		}
+	}
+
+	snap := bookmarkGallerySnapshot{
+		State:          g.state,
+		PrivacyPending: a.homeHidePending(),
+		HasMore:        g.hasMore,
+		Stale:          g.stale,
+		Removing:       g.removeOps > 0,
+		Err:            g.err,
+		Filter:         g.filter,
+		GroupBy:        g.groupBy,
+		Sort:           g.sortBy,
+	}
+
+	st, mediaErr := a.bookmarkMediaStore()
+	snap.MediaErr = mediaErr
+
+	hideNSFW := a.cfg.nsfwHide() && !a.nsfwRevealed
+	anyMarkedSource := false
+	if hideNSFW {
+		anyMarkedSource = hasAnyMarkedSource(a.nsfwMarks())
+	}
+
+	items := make([]BookmarkGalleryItem, 0, len(g.raw))
+	for _, raw := range g.raw {
+		meta := g.meta[raw.MangaID]
+		sourceID := raw.SourceID
+		if sourceID == "" {
+			sourceID = meta.sourceID
+		}
+		// Probe privacy via the library entry or a stack-local manga value so
+		// hidden items never pollute a.strays.
+		lib := a.mangaByID(raw.MangaID)
+		var probe *manga
+		if lib != nil {
+			probe = lib
+		} else {
+			if hideNSFW && sourceID == "" && (anyMarkedSource || g.metaFailed[raw.MangaID]) {
+				snap.PrivacyPending = true
+				snap.HiddenCount++
+				continue
+			}
+			probe = &manga{id: raw.MangaID, source: sourceID}
+		}
+		if a.homeHidden(probe) {
+			snap.HiddenCount++
+			continue
+		}
+
+		title := raw.Title
+		if title == "" {
+			title = meta.title
+		}
+		sourceName := raw.SourceName
+		if sourceName == "" {
+			sourceName = meta.sourceName
+		}
+		cover := sanitizeCoverPath(meta.cover)
+		ref := lib
+		if ref == nil {
+			ref = a.strayFrom(a.mangaRef(raw.MangaID, title, cover), sourceID)
+			if ref.title == "" && title != "" {
+				ref.title = title
+				ref.search = strings.ToLower(title)
+			}
+			if ref.path == "" && cover != "" {
+				ref.path = cover
+			}
+		}
+		if cover == "" {
+			cover = sanitizeCoverPath(ref.path)
+		}
+
+		key := bookmarkKeyOf(raw)
+		it := BookmarkGalleryItem{
+			Key:             key,
+			WorkID:          raw.WorkID,
+			MangaID:         raw.MangaID,
+			Title:           title,
+			ChapterID:       raw.ChapterID,
+			ChapterName:     raw.ChapterName,
+			ChapterMissing:  raw.ChapterMissing,
+			SourceID:        sourceID,
+			SourceName:      sourceName,
+			SourceAvailable: raw.SourceAvailable,
+			Page:            raw.Page,
+			CreatedAt:       raw.CreatedAt,
+			HasCover:        cover != "",
+			NSFWReason:      a.nsfwReason(ref),
+			Blurred:         a.nsfwBlurred(ref),
+			cover:           cover,
+			manga:           ref,
+		}
+
+		if st != nil {
+			if entry, ok := st.Lookup(key); ok {
+				it.HasLocalOriginal = true
+				it.OriginalBytes = entry.Bytes
+				it.OriginalSavedAt = entry.SavedAt
+			}
+		}
+		if ms, ok := g.mediaStates[key]; ok && ms.state != bookmarkOriginalNone {
+			it.OriginalState = ms.state
+			it.OriginalErr = ms.err
+		} else if it.HasLocalOriginal {
+			it.OriginalState = bookmarkOriginalSaved
+		}
+		items = append(items, it)
+	}
+
+	sortBookmarkGalleryItems(items, g.sortBy)
+	snap.Items = items
+	snap.TotalLoaded = len(items)
+	snap.Groups = groupBookmarkGalleryItems(items, g.groupBy)
+	return snap
+}
+
+func hasAnyMarkedSource(k marks.NSFWMarks) bool {
+	for _, on := range k.AdultSources {
+		if on {
+			return true
+		}
+	}
+	for _, on := range k.Sources {
+		if on {
+			return true
+		}
+	}
+	return false
+}
+
+func sortBookmarkGalleryItems(items []BookmarkGalleryItem, order bookmarkGallerySort) {
+	slices.SortFunc(items, func(a, b BookmarkGalleryItem) int {
+		switch order {
+		case sortOldest:
+			if c := compareBookmarkTime(a.CreatedAt, b.CreatedAt, false); c != 0 {
+				return c
+			}
+		case sortWork:
+			if (a.WorkID == 0) != (b.WorkID == 0) {
+				if a.WorkID == 0 {
+					return 1
+				}
+				return -1
+			}
+			if c := cmp.Compare(a.WorkID, b.WorkID); c != 0 {
+				return c
+			}
+			if c := cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)); c != 0 {
+				return c
+			}
+		case sortPage:
+			// Falls through to canonical (MangaID, ChapterID, Page) order below.
+		default: // sortNewest
+			if c := compareBookmarkTime(a.CreatedAt, b.CreatedAt, true); c != 0 {
+				return c
+			}
+		}
+		return compareBookmarkIdentity(a, b)
+	})
+}
+
+// compareBookmarkTime keeps undated legacy bookmarks (zero CreatedAt) after
+// dated ones in both newest-first and oldest-first views.
+func compareBookmarkTime(a, b time.Time, desc bool) int {
+	aZero, bZero := a.IsZero(), b.IsZero()
+	if aZero != bZero {
+		if aZero {
+			return 1
+		}
+		return -1
+	}
+	if aZero {
+		return 0
+	}
+	if desc {
+		return b.Compare(a)
+	}
+	return a.Compare(b)
+}
+
+func compareBookmarkIdentity(a, b BookmarkGalleryItem) int {
+	if c := cmp.Compare(a.MangaID, b.MangaID); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.ChapterID, b.ChapterID); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.Page, b.Page)
+}
+
+func groupBookmarkGalleryItems(items []BookmarkGalleryItem, by bookmarkGalleryGroupBy) []BookmarkGalleryGroup {
+	if len(items) == 0 {
+		return nil
+	}
+	if by == groupByNone {
+		return []BookmarkGalleryGroup{{
+			Key:   "all",
+			Items: slices.Clone(items),
+		}}
+	}
+
+	var groups []BookmarkGalleryGroup
+	index := map[string]int{}
+	for _, it := range items {
+		var key, label, source string
+		var workID int64
+		switch by {
+		case groupByWork:
+			if it.WorkID != 0 {
+				key = fmt.Sprintf("work:%d", it.WorkID)
+				workID = it.WorkID
+			} else {
+				key = fmt.Sprintf("manga:%d", it.MangaID)
+			}
+			label = it.Title
+		case groupBySource:
+			key = "source:" + it.SourceID
+			source = it.SourceID
+			label = it.SourceName
+			if label == "" {
+				label = it.SourceID
+			}
+		}
+		idx, ok := index[key]
+		if !ok {
+			idx = len(groups)
+			index[key] = idx
+			groups = append(groups, BookmarkGalleryGroup{
+				Key:    key,
+				WorkID: workID,
+				Label:  label,
+				Source: source,
+			})
+		}
+		groups[idx].Items = append(groups[idx].Items, it)
+	}
+	return groups
+}
+
+// removeBookmarkPages safely removes requested pages across chapters and works.
+//
+// Because SetPageBookmarks is a full-list replacement, it NEVER derives the new
+// list from a partial backend.PageBookmarks gallery page: it uses either a
+// verified writable live detail (pageMarksWritable) or a freshly fetched
+// MangaDetail guarded by bookmarkSnapshot/restoreBookmarks fences.
+func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(bookmarkRemovalResult)) {
+	var res bookmarkRemovalResult
+	finish := func() {
+		sortRemovalResult(&res)
+		if done != nil {
+			done(res)
+		}
+	}
+
+	grouped, invalid := groupRemovalTargets(targets)
+	res.Failed = append(res.Failed, invalid...)
+	if len(grouped) == 0 {
+		finish()
+		return
+	}
+	if a.conn == nil || a.sessionCtx == nil {
+		for _, g := range grouped {
+			for _, ch := range g.chapters {
+				res.Failed = append(res.Failed, bookmarkChapterRemovalResult{
+					MangaID:   g.mangaID,
+					ChapterID: ch.chapterID,
+					Err:       errBookmarkNoSession,
+				})
+			}
+		}
+		finish()
+		return
+	}
+	if a.restoreRunning() {
+		for _, g := range grouped {
+			for _, ch := range g.chapters {
+				res.Busy = append(res.Busy, bookmarkChapterRemovalResult{
+					MangaID:   g.mangaID,
+					ChapterID: ch.chapterID,
+					Err:       errBookmarkRestoreRunning,
+				})
+			}
+		}
+		finish()
+		return
+	}
+
+	a.bookmarkSnapshot()
+	g := a.ensureBookmarkGallery()
+	gen := a.gen
+	conn, ctx := a.conn, a.sessionCtx
+
+	type writeJob struct {
+		mangaID   int
+		chapterID int
+		pages     []int
+		live      *detail
+	}
+	var directJobs []writeJob
+	var fetchGroups []mangaRemovalGroup
+
+	for _, mg := range grouped {
+		var toFetch []chapterRemovalGroup
+		for _, ch := range mg.chapters {
+			if a.bookmarks.pages[ch.chapterID].pending {
+				res.Busy = append(res.Busy, bookmarkChapterRemovalResult{
+					MangaID:   mg.mangaID,
+					ChapterID: ch.chapterID,
+					Err:       errBookmarkChapterPending,
+				})
+				continue
+			}
+			if live := a.findWritableDetailForChapter(mg.mangaID, ch.chapterID); live != nil {
+				directJobs = append(directJobs, writeJob{
+					mangaID:   mg.mangaID,
+					chapterID: ch.chapterID,
+					pages:     ch.pages,
+					live:      live,
+				})
+				continue
+			}
+			toFetch = append(toFetch, ch)
+		}
+		if len(toFetch) > 0 {
+			fetchGroups = append(fetchGroups, mangaRemovalGroup{
+				mangaID:  mg.mangaID,
+				chapters: toFetch,
+			})
+		}
+	}
+
+	remainingOps := len(directJobs) + len(fetchGroups)
+	if remainingOps == 0 {
+		finish()
+		return
+	}
+
+	g.removeOps++
+	settled := false
+	stepDone := func() {
+		remainingOps--
+		if remainingOps == 0 && !settled {
+			settled = true
+			if g == a.bookmarkGallery && g.removeOps > 0 {
+				g.removeOps--
+			}
+			finish()
+		}
+	}
+
+	issueWrite := func(d *detail, mangaID, chapterID int, toRemove []int) {
+		idx := d.indexOf(chapterID)
+		if idx < 0 {
+			a.releaseChapterPending(chapterID)
+			res.Failed = append(res.Failed, bookmarkChapterRemovalResult{
+				MangaID:   mangaID,
+				ChapterID: chapterID,
+				Err:       errBookmarkChapterMissing,
+			})
+			stepDone()
+			return
+		}
+		remaining, removed, skipped := subtractBookmarkPages(d.chapters[idx].pageMarks, toRemove)
+		if len(removed) == 0 {
+			a.releaseChapterPending(chapterID)
+			a.pruneRemovedBookmarks(mangaID, chapterID, skipped)
+			res.Succeeded = append(res.Succeeded, bookmarkChapterRemovalResult{
+				MangaID:   mangaID,
+				ChapterID: chapterID,
+				Skipped:   skipped,
+				Remaining: remaining,
+			})
+			stepDone()
+			return
+		}
+		if remaining == nil {
+			remaining = []int{}
+		}
+		writePages := slices.Clone(remaining)
+		a.later(func() func() {
+			err := conn.SetPageBookmarks(ctx, chapterID, writePages)
+			return func() {
+				if gen != a.gen {
+					return
+				}
+				state := a.bookmarks.pages[chapterID]
+				state.pending = false
+				since := a.bookmarks.revision
+				if err == nil {
+					a.bookmarks.revision++
+					state.pages = slices.Clone(writePages)
+					state.revision = a.bookmarks.revision
+				}
+				a.bookmarks.pages[chapterID] = state
+				defer a.pageWritesSettled()
+
+				if err != nil {
+					if live := a.findLiveDetailForManga(mangaID); live != nil {
+						a.distrustPageMarks(live, errors.Is(err, backend.ErrAccountUnknown))
+					} else {
+						// Fence future fetches without issuing a redundant refetch on a discarded transient detail.
+						a.bookmarkSnapshot()
+						a.bookmarks.revision++
+						a.bookmarks.pagesDistrusted[mangaID] = a.bookmarks.revision
+					}
+					if g == a.bookmarkGallery {
+						g.stale = true
+					}
+					res.Failed = append(res.Failed, bookmarkChapterRemovalResult{
+						MangaID:   mangaID,
+						ChapterID: chapterID,
+						Err:       err,
+					})
+					stepDone()
+					return
+				}
+
+				a.syncBookmarks(d, since)
+				a.pruneRemovedBookmarks(mangaID, chapterID, removed)
+				a.pruneRemovedBookmarks(mangaID, chapterID, skipped)
+				res.Succeeded = append(res.Succeeded, bookmarkChapterRemovalResult{
+					MangaID:   mangaID,
+					ChapterID: chapterID,
+					Removed:   removed,
+					Skipped:   skipped,
+					Remaining: writePages,
+				})
+				stepDone()
+			}
+		})
+	}
+
+	// Mark all chapters pending upfront so concurrent toggles or restores cannot race.
+	for _, job := range directJobs {
+		a.markChapterPending(job.chapterID)
+		issueWrite(job.live, job.mangaID, job.chapterID, job.pages)
+	}
+
+	for _, fg := range fetchGroups {
+		fg := fg
+		for _, ch := range fg.chapters {
+			a.markChapterPending(ch.chapterID)
+		}
+		since := a.bookmarkSnapshot()
+		a.later(func() func() {
+			detailResp, err := conn.MangaDetail(ctx, fg.mangaID, false)
+			return func() {
+				if gen != a.gen {
+					return
+				}
+				if err != nil {
+					for _, ch := range fg.chapters {
+						a.releaseChapterPending(ch.chapterID)
+						res.Failed = append(res.Failed, bookmarkChapterRemovalResult{
+							MangaID:   fg.mangaID,
+							ChapterID: ch.chapterID,
+							Err:       err,
+						})
+					}
+					stepDone()
+					return
+				}
+				if detailResp.PageBookmarksUnknown {
+					for _, ch := range fg.chapters {
+						a.releaseChapterPending(ch.chapterID)
+						res.Failed = append(res.Failed, bookmarkChapterRemovalResult{
+							MangaID:   fg.mangaID,
+							ChapterID: ch.chapterID,
+							Err:       errBookmarkAccountUnknown,
+						})
+					}
+					stepDone()
+					return
+				}
+				if a.restoreRunning() || a.restoredSince(since) {
+					for _, ch := range fg.chapters {
+						a.releaseChapterPending(ch.chapterID)
+						res.Busy = append(res.Busy, bookmarkChapterRemovalResult{
+							MangaID:   fg.mangaID,
+							ChapterID: ch.chapterID,
+							Err:       errBookmarkRestoreRunning,
+						})
+					}
+					stepDone()
+					return
+				}
+
+				transient := &detail{m: a.mangaRef(fg.mangaID, detailResp.Title, "")}
+				transient.fill(detailResp)
+				a.restoreBookmarks(transient, since)
+				if !a.pageMarksWritable(transient) {
+					for _, ch := range fg.chapters {
+						a.releaseChapterPending(ch.chapterID)
+						res.Failed = append(res.Failed, bookmarkChapterRemovalResult{
+							MangaID:   fg.mangaID,
+							ChapterID: ch.chapterID,
+							Err:       errBookmarkChapterPending,
+						})
+					}
+					stepDone()
+					return
+				}
+
+				// Expand this fetch group into per-chapter write steps.
+				remainingOps += len(fg.chapters) - 1
+				for _, ch := range fg.chapters {
+					issueWrite(transient, fg.mangaID, ch.chapterID, ch.pages)
+				}
+			}
+		})
+	}
+}
+
+func (a *app) markChapterPending(chapterID int) {
+	a.bookmarkSnapshot()
+	state := a.bookmarks.pages[chapterID]
+	state.pending = true
+	a.bookmarks.pages[chapterID] = state
+}
+
+func (a *app) releaseChapterPending(chapterID int) {
+	state := a.bookmarks.pages[chapterID]
+	state.pending = false
+	a.bookmarks.pages[chapterID] = state
+	a.pageWritesSettled()
+}
+
+func (a *app) pruneRemovedBookmarks(mangaID, chapterID int, pages []int) {
+	g := a.bookmarkGallery
+	if g == nil || len(pages) == 0 {
+		return
+	}
+	drop := make(map[bookmarkmedia.Key]struct{}, len(pages))
+	for _, p := range pages {
+		k := bookmarkmedia.Key{MangaID: mangaID, ChapterID: chapterID, Page: p}
+		drop[k] = struct{}{}
+		delete(g.seen, k)
+	}
+	g.raw = slices.DeleteFunc(g.raw, func(it backend.PageBookmark) bool {
+		_, rm := drop[bookmarkKeyOf(it)]
+		return rm
+	})
+	if g.state == bookmarkGalleryReady && len(g.raw) == 0 && !g.hasMore {
+		g.state = bookmarkGalleryEmpty
+	}
+}
+
+func (a *app) findWritableDetailForChapter(mangaID, chapterID int) *detail {
+	for _, d := range a.liveDetails() {
+		if d.m == nil || d.m.id != mangaID {
+			continue
+		}
+		if a.pageMarksWritable(d) && d.indexOf(chapterID) >= 0 {
+			return d
+		}
+	}
+	return nil
+}
+
+func (a *app) findLiveDetailForManga(mangaID int) *detail {
+	for _, d := range a.liveDetails() {
+		if d.m != nil && d.m.id == mangaID {
+			return d
+		}
+	}
+	return nil
+}
+
+type chapterRemovalGroup struct {
+	chapterID int
+	pages     []int
+}
+
+type mangaRemovalGroup struct {
+	mangaID  int
+	chapters []chapterRemovalGroup
+}
+
+func groupRemovalTargets(targets []bookmarkRemovalTarget) ([]mangaRemovalGroup, []bookmarkChapterRemovalResult) {
+	type chKey struct {
+		mangaID   int
+		chapterID int
+	}
+	merged := map[chKey][]int{}
+	var invalid []bookmarkChapterRemovalResult
+	for _, t := range targets {
+		if t.MangaID <= 0 || t.ChapterID <= 0 {
+			invalid = append(invalid, bookmarkChapterRemovalResult{
+				MangaID:   t.MangaID,
+				ChapterID: t.ChapterID,
+				Err:       errBookmarkInvalidTarget,
+			})
+			continue
+		}
+		pages := normalizePageList(t.Pages)
+		if len(pages) == 0 || slices.ContainsFunc(t.Pages, func(p int) bool { return p < 0 }) {
+			invalid = append(invalid, bookmarkChapterRemovalResult{
+				MangaID:   t.MangaID,
+				ChapterID: t.ChapterID,
+				Err:       errBookmarkInvalidTarget,
+			})
+			continue
+		}
+		k := chKey{mangaID: t.MangaID, chapterID: t.ChapterID}
+		merged[k] = normalizePageList(append(merged[k], pages...))
+	}
+
+	byManga := map[int][]chapterRemovalGroup{}
+	for k, pages := range merged {
+		byManga[k.mangaID] = append(byManga[k.mangaID], chapterRemovalGroup{
+			chapterID: k.chapterID,
+			pages:     pages,
+		})
+	}
+	out := make([]mangaRemovalGroup, 0, len(byManga))
+	for mangaID, chs := range byManga {
+		slices.SortFunc(chs, func(a, b chapterRemovalGroup) int {
+			return cmp.Compare(a.chapterID, b.chapterID)
+		})
+		out = append(out, mangaRemovalGroup{
+			mangaID:  mangaID,
+			chapters: chs,
+		})
+	}
+	slices.SortFunc(out, func(a, b mangaRemovalGroup) int {
+		return cmp.Compare(a.mangaID, b.mangaID)
+	})
+	return out, invalid
+}
+
+func sortRemovalResult(res *bookmarkRemovalResult) {
+	less := func(a, b bookmarkChapterRemovalResult) int {
+		if c := cmp.Compare(a.MangaID, b.MangaID); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.ChapterID, b.ChapterID)
+	}
+	slices.SortFunc(res.Succeeded, less)
+	slices.SortFunc(res.Failed, less)
+	slices.SortFunc(res.Busy, less)
+}
+
+func subtractBookmarkPages(authoritative, toRemove []int) (remaining, removed, skipped []int) {
+	auth := normalizePageList(authoritative)
+	drop := make(map[int]struct{}, len(toRemove))
+	for _, p := range normalizePageList(toRemove) {
+		drop[p] = struct{}{}
+	}
+	for _, p := range auth {
+		if _, rm := drop[p]; rm {
+			removed = append(removed, p)
+			delete(drop, p)
+		} else {
+			remaining = append(remaining, p)
+		}
+	}
+	for p := range drop {
+		skipped = append(skipped, p)
+	}
+	slices.Sort(skipped)
+	return remaining, removed, skipped
+}
+
+func normalizePageList(pages []int) []int {
+	var out []int
+	for _, p := range pages {
+		if p >= 0 && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// --- Optional local original-image storage (reusing internal/bookmarkmedia) ---
+
+func (a *app) bookmarkMediaRoot() string {
+	if a.cfg == nil || strings.TrimSpace(a.cfg.path) == "" {
+		return ""
+	}
+	return filepath.Dir(a.cfg.path)
+}
+
+// bookmarkMediaStore lazily opens the account-isolated original-image store.
+// It never falls back to another account or an unresolved location.
+func (a *app) bookmarkMediaStore() (*bookmarkmedia.Store, error) {
+	g := a.ensureBookmarkGallery()
+	root := a.bookmarkMediaRoot()
+	owner := a.offlineOwner().Key()
+	if root == "" || owner == "" {
+		if g.media != nil || g.mediaOwner != "" || g.mediaRoot != "" {
+			for _, ms := range g.mediaStates {
+				if ms.cancel != nil {
+					ms.cancel()
+				}
+			}
+			g.mediaStates = map[bookmarkmedia.Key]bookmarkMediaItemState{}
+		}
+		g.media, g.mediaOwner, g.mediaRoot = nil, "", ""
+		return nil, bookmarkmedia.ErrNoLocation
+	}
+	if g.media != nil && g.mediaOwner == owner && g.mediaRoot == root {
+		return g.media, g.media.ManifestError()
+	}
+	for _, ms := range g.mediaStates {
+		if ms.cancel != nil {
+			ms.cancel()
+		}
+	}
+	g.mediaStates = map[bookmarkmedia.Key]bookmarkMediaItemState{}
+	st, err := bookmarkmedia.Open(root, owner)
+	if st == nil {
+		g.media, g.mediaOwner, g.mediaRoot = nil, owner, root
+		return nil, err
+	}
+	g.media, g.mediaOwner, g.mediaRoot = st, owner, root
+	return st, st.ManifestError()
+}
+
+// saveBookmarkOriginal fetches the target page image and persists it in the
+// account-scoped bookmarkmedia store, tracking saving/saved/duplicate/failed state.
+func (a *app) saveBookmarkOriginal(ctx context.Context, item BookmarkGalleryItem, done func(bookmarkOriginalResult)) {
+	key := item.Key
+	if !key.Valid() {
+		key = bookmarkmedia.Key{MangaID: item.MangaID, ChapterID: item.ChapterID, Page: item.Page}
+	}
+	finish := func(res bookmarkOriginalResult) {
+		if done != nil {
+			done(res)
+		}
+	}
+	if !key.Valid() {
+		finish(bookmarkOriginalResult{Key: key, State: bookmarkOriginalFailed, Err: bookmarkmedia.ErrInvalidKey})
+		return
+	}
+
+	g := a.ensureBookmarkGallery()
+	if g.mediaStates == nil {
+		g.mediaStates = map[bookmarkmedia.Key]bookmarkMediaItemState{}
+	}
+	if cur := g.mediaStates[key]; cur.state == bookmarkOriginalSaving {
+		finish(bookmarkOriginalResult{Key: key, State: bookmarkOriginalSaving})
+		return
+	}
+
+	st, storeErr := a.bookmarkMediaStore()
+	if st == nil {
+		finish(bookmarkOriginalResult{Key: key, State: bookmarkOriginalFailed, Err: storeErr})
+		return
+	}
+	// If already saved locally (even offline or when source is unavailable), mark duplicate without hitting the network.
+	if st.Has(key) {
+		if entry, ok := st.Lookup(key); ok {
+			g.mediaSeq++
+			g.mediaStates[key] = bookmarkMediaItemState{seq: g.mediaSeq, state: bookmarkOriginalDuplicate}
+			finish(bookmarkOriginalResult{Key: key, State: bookmarkOriginalDuplicate, Entry: entry, Created: false})
+			return
+		}
+	}
+	if storeErr != nil {
+		finish(bookmarkOriginalResult{Key: key, State: bookmarkOriginalFailed, Err: storeErr})
+		return
+	}
+	if item.ChapterMissing {
+		g.mediaSeq++
+		g.mediaStates[key] = bookmarkMediaItemState{seq: g.mediaSeq, state: bookmarkOriginalFailed, err: errBookmarkChapterMissing}
+		finish(bookmarkOriginalResult{Key: key, State: bookmarkOriginalFailed, Err: errBookmarkChapterMissing})
+		return
+	}
+	if a.conn == nil || a.sessionCtx == nil {
+		g.mediaSeq++
+		g.mediaStates[key] = bookmarkMediaItemState{seq: g.mediaSeq, state: bookmarkOriginalFailed, err: errBookmarkNoSession}
+		finish(bookmarkOriginalResult{Key: key, State: bookmarkOriginalFailed, Err: errBookmarkNoSession})
+		return
+	}
+
+	g.mediaSeq++
+	reqSeq := g.mediaSeq
+	baseCtx := a.sessionCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	reqCtx, cancel := context.WithCancel(baseCtx)
+	g.mediaStates[key] = bookmarkMediaItemState{seq: reqSeq, state: bookmarkOriginalSaving, cancel: cancel}
+	owner := g.mediaOwner
+	gen := a.gen
+	conn := a.conn
+
+	a.later(func() func() {
+		defer cancel()
+		stop := context.AfterFunc(ctx, cancel)
+		defer stop()
+
+		var res bookmarkOriginalResult
+		res.Key = key
+
+		pages, err := conn.ChapterPages(reqCtx, key.ChapterID)
+		if err != nil {
+			res.State, res.Err = bookmarkOriginalFailed, err
+		} else if key.Page < 0 || key.Page >= len(pages) {
+			res.State, res.Err = bookmarkOriginalFailed, errBookmarkPageOutOfRange
+		} else if pages[key.Page] == "" {
+			res.State, res.Err = bookmarkOriginalFailed, backend.ErrInvalidFilePath
+		} else {
+			data, err := conn.Fetch(reqCtx, pages[key.Page])
+			if err != nil {
+				res.State, res.Err = bookmarkOriginalFailed, err
+			} else if len(data) == 0 {
+				res.State, res.Err = bookmarkOriginalFailed, errBookmarkOriginalEmpty
+			} else if err := reqCtx.Err(); err != nil {
+				res.State, res.Err = bookmarkOriginalFailed, err
+			} else {
+				entry, created, err := st.Save(key, bookmarkmedia.Meta{
+					WorkID:   item.WorkID,
+					SourceID: item.SourceID,
+					Ext:      pageExtFromPath(pages[key.Page]),
+				}, data)
+				if err != nil {
+					res.State, res.Err = bookmarkOriginalFailed, err
+				} else if created {
+					res.State, res.Entry, res.Created = bookmarkOriginalSaved, entry, true
+				} else {
+					res.State, res.Entry, res.Created = bookmarkOriginalDuplicate, entry, false
+				}
+			}
+		}
+
+		return func() {
+			if gen != a.gen || g != a.bookmarkGallery || g.mediaOwner != owner {
+				return
+			}
+			if cur := g.mediaStates[key]; cur.seq != reqSeq {
+				return
+			}
+			g.mediaStates[key] = bookmarkMediaItemState{seq: reqSeq, state: res.State, err: res.Err}
+			finish(res)
+		}
+	})
+}
+
+// lookupBookmarkOriginal checks the account-scoped local original-image store
+// without requiring an active connection or available source.
+func (a *app) lookupBookmarkOriginal(key bookmarkmedia.Key) (entry bookmarkmedia.Entry, hasFile bool, ok bool) {
+	st, _ := a.bookmarkMediaStore()
+	if st == nil || !key.Valid() {
+		return bookmarkmedia.Entry{}, false, false
+	}
+	entry, ok = st.Lookup(key)
+	if !ok {
+		return bookmarkmedia.Entry{}, false, false
+	}
+	return entry, st.Has(key), true
+}
+
+func (a *app) bookmarkMediaStats() (bookmarkmedia.Stats, error) {
+	st, err := a.bookmarkMediaStore()
+	if st == nil {
+		return bookmarkmedia.Stats{}, err
+	}
+	return st.Stats(), err
+}
+
+func (a *app) deleteBookmarkOriginals(keys ...bookmarkmedia.Key) (int, error) {
+	st, err := a.bookmarkMediaStore()
+	if st == nil {
+		return 0, err
+	}
+	if g := a.bookmarkGallery; g != nil && g.mediaStates != nil {
+		for _, k := range keys {
+			if cur, tracked := g.mediaStates[k]; tracked {
+				if cur.cancel != nil {
+					cur.cancel()
+				}
+				g.mediaSeq++
+				g.mediaStates[k] = bookmarkMediaItemState{seq: g.mediaSeq, state: bookmarkOriginalNone}
+			}
+		}
+	}
+	removed, delErr := st.Delete(keys...)
+	return removed, delErr
+}
+
+func (a *app) exportBookmarkOriginal(key bookmarkmedia.Key, destDir, suggestedName string) (string, error) {
+	st, err := a.bookmarkMediaStore()
+	if st == nil {
+		return "", err
+	}
+	return st.Export(key, destDir, suggestedName)
+}
+
+func sanitizeCoverPath(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
+		return ""
+	}
+	if strings.ContainsAny(raw, "?#@\\\r\n\x00") || strings.Contains(raw, "://") {
+		return ""
+	}
+	return raw
+}
+
+func pageExtFromPath(p string) string {
+	clean, _, _ := strings.Cut(p, "?")
+	clean, _, _ = strings.Cut(clean, "#")
+	return path.Ext(clean)
+}

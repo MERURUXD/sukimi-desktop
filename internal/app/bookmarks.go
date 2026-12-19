@@ -226,6 +226,7 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 				return
 			}
 			a.syncBookmarks(d, since)
+			a.markBookmarkGalleryStale()
 		}
 	})
 }
@@ -294,6 +295,7 @@ func (a *app) distrustAllPageMarks() {
 	a.bookmarks.revision++
 	a.bookmarks.allPagesDistrusted = a.bookmarks.revision
 	a.refetchLivePageMarks()
+	a.markBookmarkGalleryStale()
 }
 
 // restoredSince reports whether a restore has finished since the marker captured by restoreMark.
