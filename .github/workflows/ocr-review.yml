@@ -34,3 +34,5 @@ jobs:
           language: Chinese
 
 # OCR integration test marker 2
+
+# OCR retry after Actions allowlist
