@@ -351,6 +351,18 @@ func TestDownloadsFinishedRowKeyboardAccessibility(t *testing.T) {
 		t.Fatalf("focusing finished row did not reveal %q button", zh.DownloadsMoreActions())
 	}
 
+	// Pressing Enter on the nested more-actions button opens the menu instead of being swallowed by the row.
+	tabTo(ui.RoleButton, zh.DownloadsMoreActions())
+	h.tt.Key(0, ui.KeyEnter)
+	if h.a.screen == screenReader {
+		t.Fatal("Enter on finished row's more-actions button was swallowed and opened the reader")
+	}
+	if !h.tt.HasText(zh.DownloadsStartReading()) || !h.tt.HasText(zh.CommonViewDetails()) {
+		t.Fatalf("Enter on more-actions button did not open actions menu; texts=%q", h.tt.Texts())
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	tabTo(ui.RoleListItem, finishedLabel)
+
 	// Context menu shortcuts (Menu and Shift+F10) open the finished row menu.
 	h.tt.Key(0, ui.KeyContextMenu)
 	if !h.tt.HasText(zh.DownloadsStartReading()) || !h.tt.HasText(zh.CommonViewDetails()) {

@@ -1457,91 +1457,26 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			}
 		})
 	}
-	glideFrom := func(from zoomPose, now time.Time) {
-		if to := r.pose(); to != from && !a.reduceMotion {
-			r.glide = zoomGlide{at: now, from: from, to: to}
-		} else {
-			r.glide = zoomGlide{}
-		}
-	}
-	panStep := func(view float32) float32 { return max(float32(48), view*0.2) }
-	panBy := func(dx, dy float32) bool {
-		if r.zoom <= 1 && !r.overflows() {
-			return false
-		}
-		now := c.Now()
-		a.yieldSwipe(now)
-		from, _ := r.shownPose(now)
-		if !r.scrollPan(dx, dy) {
-			return false
-		}
-		glideFrom(from, now)
-		return true
-	}
-	zoomPaged := func(fn func()) {
-		now := c.Now()
-		a.yieldSwipe(now)
-		from, _ := r.shownPose(now)
-		fn()
-		glideFrom(from, now)
-	}
-	zoomIn := func() {
-		if r.mode == "strip" {
-			r.stripWidth = min(stripMax, max(stripMin, r.stripWidth+10))
-			return
-		}
-		zoomPaged(func() { r.zoomAt(r.viewW/2, r.viewH/2, 1.25) })
-	}
-	zoomOut := func() {
-		if r.mode == "strip" {
-			r.stripWidth = min(stripMax, max(stripMin, r.stripWidth-10))
-			return
-		}
-		zoomPaged(func() { r.zoomAt(r.viewW/2, r.viewH/2, 0.8) })
-	}
-	zoomReset := func() {
-		if r.mode == "strip" {
-			r.stripWidth = stripDefault
-			return
-		}
-		zoomPaged(func() {
-			r.zoomTo(r.viewW/2, r.viewH/2, 1)
-			r.homePan()
-		})
-	}
 	ui.Shortcut(0, ui.KeyDown, guard(func() {
 		if r.mode == "strip" {
 			a.turn(1)
-			return
 		}
-		panBy(0, panStep(r.viewH))
 	}))
 	ui.Shortcut(0, ui.KeyUp, guard(func() {
 		if r.mode == "strip" {
 			a.turn(-1)
-			return
 		}
-		panBy(0, -panStep(r.viewH))
 	}))
 	ui.Shortcut(0, ui.KeyRight, guard(func() {
-		if r.mode != "strip" && !panBy(panStep(r.viewW), 0) {
+		if r.mode != "strip" {
 			a.turn(r.forward(false))
 		}
 	}))
 	ui.Shortcut(0, ui.KeyLeft, guard(func() {
-		if r.mode != "strip" && !panBy(-panStep(r.viewW), 0) {
+		if r.mode != "strip" {
 			a.turn(r.forward(true))
 		}
 	}))
-	for _, mod := range []ui.Modifiers{ui.Super, ui.Ctrl} {
-		if zoomMods()&mod == 0 {
-			continue
-		}
-		ui.Shortcut(mod, ui.KeyEqual, guard(zoomIn))
-		ui.Shortcut(mod|ui.Shift, ui.KeyEqual, guard(zoomIn))
-		ui.Shortcut(mod, ui.KeyMinus, guard(zoomOut))
-		ui.Shortcut(mod, ui.Key0, guard(zoomReset))
-	}
 	ui.Shortcut(0, ui.KeyPageDown, guard(func() { a.turn(1) }))
 	ui.Shortcut(0, ui.KeySpace, guard(func() { a.turn(1) }))
 	ui.Shortcut(ui.Shift, ui.KeySpace, guard(func() { a.turn(-1) }))

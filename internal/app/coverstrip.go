@@ -45,61 +45,29 @@ func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 		// Hide the horizontal scrollbar so it cannot draw under the sidebar. Mouse users can use the arrows or Shift-wheel.
 		track.TrackScroll(scroll).Scrollbars(false)
 		track.Children(tiles)
-		step := func(dir float32) float32 {
+		step := func(dir float32) {
 			w := wrapSize.Get().Width - pageLeft - shelfRight
 			x := max(0, min(scroll.X()+dir*max(w*0.8, stripTileW), scroll.MaxX()))
 			if a.reduceMotion {
 				scroll.ScrollTo(x, 0)
-				return x
+				return
 			}
 			scroll.ScrollTo(x, 0, ui.Animation{Duration: 320 * time.Millisecond, Ease: ui.EaseOut})
-			return x
 		}
-		var prevBtn, nextBtn ui.Element
-		handoff := ui.NewSignal("")
-		arrow := func(key, otherKey string, self, other *ui.Element, icon *ui.SVG, label string, place style.Attr, show func() bool, dir float32) {
-			ui.Show(func() bool { return (hov.Get() || wrap.FocusWithin() || handoff.Get() == key) && show() }, func() {
+		arrow := func(key string, icon *ui.SVG, label string, place style.Attr, show func() bool, dir float32) {
+			ui.Show(func() bool { return hov.Get() && show() }, func() {
 				btn := glassButton(ui.ButtonBase().Key(key).Label(label).Tooltip(label).Style(
 					style.Position(style.Absolute), place, style.Top(10+stripCoverH/2-ctrlH/2),
 					style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center),
 				), t, false)
-				*self = btn
-				btn.OnFocus(func(focused bool) {
-					if focused && handoff.Peek() == key {
-						handoff.Set("")
-					}
-				})
-				if handoff.Peek() == key {
-					btn.Focus(ui.FocusOptions{PreventScroll: true})
-				}
-				ui.OnCleanup(func() {
-					if *self == btn {
-						*self = ui.Element{}
-					}
-				})
 				arrowHov := ui.NewSignal(false)
 				btn.OnHover(arrowHov.Set)
 				btn.Children(func() { glassGlyph(icon, 16, iconAnimOpts{Hovered: arrowHov.Get}) })
-				btn.OnClick(act(func() {
-					wasFocused := btn.Focused()
-					x := step(dir)
-					if !wasFocused {
-						return
-					}
-					atEdge := dir > 0 && x >= scroll.MaxX()-1 || dir < 0 && x <= 1
-					if !atEdge {
-						return
-					}
-					if o := *other; o.Valid() {
-						o.Focus(ui.FocusOptions{PreventScroll: true})
-					} else {
-						handoff.Set(otherKey)
-					}
-				}))
+				btn.OnClick(act(func() { step(dir) }))
 			})
 		}
-		arrow("prev", "next", &prevBtn, &nextBtn, iconBack, m.BrowsePinRowBack(name), style.Left(pageLeft-ctrlH/2), func() bool { return scroll.X() > 1 }, -1)
-		arrow("next", "prev", &nextBtn, &prevBtn, iconChevronRight, m.BrowsePinRowMore(name), style.Right(20), func() bool { return scroll.X() < scroll.MaxX()-1 }, 1)
+		arrow("prev", iconBack, m.BrowsePinRowBack(name), style.Left(pageLeft-ctrlH/2), func() bool { return scroll.X() > 1 }, -1)
+		arrow("next", iconChevronRight, m.BrowsePinRowMore(name), style.Right(20), func() bool { return scroll.X() < scroll.MaxX()-1 }, 1)
 	})
 }
 
