@@ -944,14 +944,15 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 		sourceID = sum.SourceID
 	}
 	// Ask the reader if the last-read chapter is absent, or withdrawn without a download or local copy. The same number in another edition may identify different content.
+	last := -1
 	if latest.ChapterID != 0 {
-		last := d.indexOf(latest.ChapterID)
+		last = d.indexOf(latest.ChapterID)
 		if last < 0 || d.chapters[last].missing && !d.chapters[last].downloaded && !hasLocal(latest.ChapterID) {
 			return workReadTarget{unavailable: true}, nil
 		}
 	}
 	// After a completed chapter, defer the availability check until the combined route chooses the next chapter; this source can skip one that another source has.
-	if chapterID == 0 && latest.ChapterID != 0 && toRead.id != latest.ChapterID && len(group.MangaIDs) > 1 {
+	if chapterID == 0 && latest.ChapterID != 0 && last >= 0 && d.chapters[last].read && len(group.MangaIDs) > 1 {
 		return workReadTarget{manga: sum, detail: data, chapterID: toRead.id, after: latest.ChapterID}, nil
 	}
 	if ok, err := readable(ctx, conn, toRead, sourceID, hasLocal); err != nil || !ok {

@@ -544,6 +544,35 @@ func TestDetailResumeFillsGap(t *testing.T) {
 	}
 }
 
+// When source A only has Chapter 1 and it is finished, Continue reading crosses to source B's Chapter 2 instead of reopening A's Chapter 1.
+func TestDetailResumeSingleChapterSourceCrossesToNext(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 1)...), paper(numbered("第 %d 话", 1, 3)...))
+	u.readThroughOnly("第1话")
+	u.click(zh.CommonContinueReading())
+	u.until("cross to B's Chapter 2", func() bool {
+		return u.reading(1, "第 2 话", 1)
+	})
+	if u.a.resuming != nil || u.a.detail.work.reading {
+		t.Fatal("Continue Reading should close after crossing to the next chapter")
+	}
+}
+
+// When all sources have reached the last chapter and it is finished, Continue reading falls back to Chapter 1 instead of showing WorkResumeUnsure.
+func TestDetailResumeAllSourcesEndedRestarts(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 3)...), paper(numbered("第 %d 话", 1, 3)...))
+	u.readThroughOnly("第3话")
+	u.click(zh.CommonContinueReading())
+	u.until("fall back to A's Chapter 1", func() bool {
+		return u.reading(0, "第1话", 1)
+	})
+	if u.tt.HasText(zh.WorkResumeUnsure()) {
+		t.Fatal("All-sources-ended fallback should not show WorkResumeUnsure")
+	}
+	if u.a.resuming != nil || u.a.detail.work.reading {
+		t.Fatal("Continue Reading should close after falling back to Chapter 1")
+	}
+}
+
 // Context-menu Continue reading uses the same work route as the main Details button, filling Chapter 10 from B rather than staying on A.
 func TestMenuResumeFollowsWork(t *testing.T) {
 	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
