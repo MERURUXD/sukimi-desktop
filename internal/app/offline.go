@@ -646,6 +646,7 @@ func sizeText(m locales.Messages, n int64) string {
 func (a *app) offlineView() {
 	c := ui.Current()
 	o, t := a.off, ui.Untrack(c.Theme)
+	ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 	ui.Show(live(func() bool { return o != nil && o.open != nil }), func() {
 		ui.Shortcut(0, ui.KeyEscape, act(func() {
 			if a.off != nil {
@@ -796,7 +797,8 @@ func (a *app) offlineWorkView(d *detail) {
 	ui.Row().Style(style.Gap(28), style.Margin(20, 0, 0, 0), style.Align(style.End)).Children(func() {
 		ui.Box().Style(style.Width(150), style.Height(200), style.NoShrink(true), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
 			ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
-				ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Label(m.OfflineCoverLabel(d.m.title)).Style(style.Width(style.Fill), style.Height(style.Fill))
+				img := ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Label(m.OfflineCoverLabel(d.m.title))
+				a.nsfwImage(img, d.m, true).Style(style.Width(style.Fill), style.Height(style.Fill))
 			})
 		})
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
