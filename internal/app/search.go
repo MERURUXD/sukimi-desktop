@@ -399,7 +399,7 @@ func (a *app) searchGroup(s *search, h *searchHit) {
 					src := h.src
 					right = func() {
 						all := ui.ButtonBase().Label(m.BrowseViewAllIn(name)).Style(
-							style.Height(28), style.Padding(0, 4), style.Gap(2), style.Align(style.Center),
+							style.Height(28), style.Padding(0, 4), style.Gap(2), style.Align(style.Center), style.NoShrink(true),
 							style.TextColor(style.Palette.TextMuted),
 						).Children(func() {
 							ui.Text(m.BrowseViewAll()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
@@ -459,9 +459,9 @@ func (a *app) searchFailedRow(s *search, h *searchHit, first bool) {
 	}
 	ui.Column().Style(style.Padding(top, shelfRight, 0, pageLeft)).Children(func() {
 		ui.Row().Style(style.Height(44), style.Gap(12), style.Align(style.Center)).Children(func() {
-			ui.Text(h.src.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
+			ui.Text(h.src.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(220), style.NoShrink(true))
 			if h.err != nil {
-				ui.Text(h.err(m)).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0))
+				ui.Text(h.err(m)).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 			}
 			softButton(m.CommonRetry()).Key("retry-source").Label(m.BrowseRetrySource(h.src.name)).
 				OnClick(act(func() { a.retrySearch(s, h) }))

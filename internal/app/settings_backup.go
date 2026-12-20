@@ -122,7 +122,7 @@ func (a *app) loadWorkBackupPreview(s *backupView) {
 
 func (a *app) saveBackupSettings(group settingsGroup, p backend.AutoBackupSettingsPatch) {
 	s := a.backupView
-	if s == nil || !s.loaded || s.saving != "" {
+	if s == nil || !s.loaded || s.saving != "" || s.err != nil {
 		return
 	}
 	s.saving, s.failed, s.saveErr = string(group), "", nil
@@ -546,7 +546,7 @@ func (a *app) backupSettingsView() {
 			failed:    s.failed,
 		}
 	}), func(_ autoBkKey) {
-		if s.err != nil || !s.loaded {
+		if !s.loaded {
 			settingsSection(m.SettingsAutomaticBackup(), "", func() {
 				if s.err != nil {
 					settingsProblem(s.err(m), a.loadBackupView)
@@ -559,6 +559,9 @@ func (a *app) backupSettingsView() {
 		acc := s.snap.Access
 		section := func(group settingsGroup, body func()) {
 			settingsBusySection(settingsGroupTitle(m, group), sharedNote(m, acc.Legacy, acc.CanManageGlobal), live(func() bool { return s.saving == string(group) }), func() {
+				if group == settingsGroupAutomaticBackup && s.err != nil {
+					settingsProblem(s.err(m), a.loadBackupView)
+				}
 				if s.failed == string(group) && s.saveErr != nil {
 					saveProblem(s.saveErr(m), s.retry)
 				}
@@ -571,8 +574,8 @@ func (a *app) backupSettingsView() {
 			return
 		}
 		g := s.snap.Settings
-		off := s.saving != ""
-		offFn := live(func() bool { return s.saving != "" })
+		off := s.saving != "" || s.err != nil
+		offFn := live(func() bool { return s.saving != "" || s.err != nil })
 		var needsInterval string
 		if g.Interval == 0 {
 			needsInterval = m.SettingsNeedsBackupInterval()
