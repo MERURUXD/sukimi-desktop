@@ -673,7 +673,8 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 	if sub {
 		h = dlSubH
 	}
-	row := ui.Row().Key(key).Label(m.DownloadsItemAccessible(d.title, d.name, state))
+	// Use RoleListItem rather than RoleButton because RoleButton is presentational in MyGo and hides nested action buttons from assistive technology.
+	row := ui.Row().Key(key).Focusable().Role(ui.RoleListItem).Label(m.DownloadsItemAccessible(d.title, d.name, state))
 	row.Style(
 		style.Height(h), style.Padding(0, 8), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {
@@ -784,27 +785,20 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 			})
 		})
 	})
-	row.OnShortcut(0, ui.KeyEnter, act(func() {
-		d := cur()
-		if d == nil {
-			return
-		}
-		switch d.state {
-		case backend.DownloadFailed:
-			a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}})
-		case backend.DownloadFinished:
-			a.readDownload(q, d)
-		}
-	}))
+	if d.state == backend.DownloadFailed {
+		row.OnShortcut(0, ui.KeyEnter, act(func() {
+			if x := cur(); x != nil && x.state == backend.DownloadFailed {
+				a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}})
+			}
+		}))
+	}
 	a.entryAt(entryKey(entryDownload, chapter), row, rowR)
 	if d.state == backend.DownloadFinished {
 		row.OnClick(act(func() {
-			if x := cur(); x != nil {
+			if x := cur(); x != nil && x.state == backend.DownloadFinished {
 				a.readDownload(q, x)
 			}
 		}))
-	} else {
-		row.Focusable()
 	}
 }
 

@@ -613,3 +613,144 @@ func TestSwitchingChapterCancelsOldPageLoads(t *testing.T) {
 		t.Fatalf("First page of chapter 1 reported an error: %q", r.pages[0].err(zh))
 	}
 }
+
+func TestReaderKeyboardZoomAndPan(t *testing.T) {
+	t.Run("paged zoom, pan, edge turn, and reduceMotion", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+
+		// Ctrl+= and Ctrl+Shift+= (Ctrl++) zoom in by 1.25x each.
+		h.tt.Key(ui.Ctrl, ui.KeyEqual)
+		if r.zoom != 1.25 {
+			t.Fatalf("Ctrl+= zoom = %v, want 1.25", r.zoom)
+		}
+		h.tt.Key(ui.Ctrl|ui.Shift, ui.KeyEqual)
+		if r.zoom != 1.25*1.25 {
+			t.Fatalf("Ctrl+Shift+= zoom = %v, want %v", r.zoom, 1.25*1.25)
+		}
+		// Ctrl+- zooms out by 0.8x.
+		h.tt.Key(ui.Ctrl, ui.KeyMinus)
+		if got := r.zoom; got < 1.24 || got > 1.26 {
+			t.Fatalf("Ctrl+- zoom = %v, want ~1.25", got)
+		}
+
+		// Zoom further so both X and Y can pan on the portrait fixture page.
+		h.tt.Key(ui.Ctrl, ui.KeyEqual)
+		h.tt.Key(ui.Ctrl, ui.KeyEqual)
+		h.tt.Key(ui.Ctrl, ui.KeyEqual)
+		if r.zoom <= 2 {
+			t.Fatalf("expected zoom > 2 after zooming in, got %v", r.zoom)
+		}
+		h.settle()
+
+		// Vertical arrow keys pan Y without turning the page.
+		startY := r.panY
+		h.tt.Key(0, ui.KeyDown)
+		if r.panY >= startY || r.index != 0 {
+			t.Fatalf("KeyDown when zoomed did not pan down: panY %v -> %v, index=%d", startY, r.panY, r.index)
+		}
+		downY := r.panY
+		h.tt.Key(0, ui.KeyUp)
+		if r.panY <= downY || r.index != 0 {
+			t.Fatalf("KeyUp when zoomed did not pan up: panY %v -> %v, index=%d", downY, r.panY, r.index)
+		}
+
+		// Horizontal arrow keys pan X first, then turn the page once reaching the edge.
+		startX := r.panX
+		h.tt.Key(0, ui.KeyRight)
+		if r.panX >= startX || r.index != 0 {
+			t.Fatalf("KeyRight when zoomed did not pan right: panX %v -> %v, index=%d", startX, r.panX, r.index)
+		}
+		for range 20 {
+			if r.index != 0 {
+				break
+			}
+			h.tt.Key(0, ui.KeyRight)
+		}
+		if r.index != 1 {
+			t.Fatalf("KeyRight at right pan edge did not turn to page 2; index=%d", r.index)
+		}
+
+		// PageDown / Space still turn pages directly even when zoomed.
+		h.tt.Key(ui.Ctrl, ui.KeyEqual)
+		h.tt.Key(ui.Ctrl, ui.KeyEqual)
+		if r.zoom <= 1 {
+			t.Fatalf("expected zoomed page before PageDown, got %v", r.zoom)
+		}
+		h.tt.Key(0, ui.KeyPageDown)
+		if r.index != 2 {
+			t.Fatalf("PageDown while zoomed did not turn directly to page 3; index=%d", r.index)
+		}
+
+		// Ctrl+0 resets zoom to 1 and restores homePan() (even in width-fit mode where homePan has non-zero Y).
+		h.a.setFit("width")
+		h.tt.Frame()
+		h.tt.Key(ui.Ctrl, ui.KeyEqual)
+		h.tt.Key(0, ui.KeyDown)
+		h.tt.Key(ui.Ctrl, ui.Key0)
+		homeX, homeY := r.homeOf(r.shownSize())
+		if r.zoom != 1 || r.panX != homeX || r.panY != homeY {
+			t.Fatalf("Ctrl+0 did not reset zoom and homePan: zoom=%v pan=(%v,%v) want home=(%v,%v)", r.zoom, r.panX, r.panY, homeX, homeY)
+		}
+
+		// Reduce motion skips zoom glide transition.
+		h.a.reduceMotion = true
+		h.tt.Key(ui.Ctrl, ui.KeyEqual)
+		if _, moving := r.shownPose(testerNow(h.tt)); moving {
+			t.Fatal("keyboard zoom started a glide animation despite reduceMotion")
+		}
+	})
+
+	t.Run("macOS zoomMods accepts both Cmd and Ctrl", func(t *testing.T) {
+		setForTest(t, &macUI, true)
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+		h.tt.Key(ui.Super, ui.KeyEqual)
+		if r.zoom != 1.25 {
+			t.Fatalf("Cmd+= zoom = %v, want 1.25", r.zoom)
+		}
+		h.tt.Key(ui.Ctrl, ui.KeyEqual)
+		if r.zoom != 1.25*1.25 {
+			t.Fatalf("Ctrl+= on macOS zoom = %v, want %v", r.zoom, 1.25*1.25)
+		}
+		h.tt.Key(ui.Super, ui.Key0)
+		if r.zoom != 1 {
+			t.Fatalf("Cmd+0 zoom = %v, want 1", r.zoom)
+		}
+	})
+
+	t.Run("strip mode width adjust and reset", func(t *testing.T) {
+		h := readerHarness(t, "strip", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.tt.Key(ui.Ctrl, ui.KeyEqual)
+		if r.stripWidth != stripDefault+10 {
+			t.Fatalf("Ctrl+= stripWidth = %v, want %v", r.stripWidth, stripDefault+10)
+		}
+		h.tt.Key(ui.Ctrl|ui.Shift, ui.KeyEqual)
+		if r.stripWidth != stripDefault+20 {
+			t.Fatalf("Ctrl+Shift+= stripWidth = %v, want %v", r.stripWidth, stripDefault+20)
+		}
+		h.tt.Key(ui.Ctrl, ui.KeyMinus)
+		if r.stripWidth != stripDefault+10 {
+			t.Fatalf("Ctrl+- stripWidth = %v, want %v", r.stripWidth, stripDefault+10)
+		}
+		for range 20 {
+			h.tt.Key(ui.Ctrl, ui.KeyMinus)
+		}
+		if r.stripWidth != stripMin {
+			t.Fatalf("Ctrl+- did not clamp to stripMin (%v): got %v", stripMin, r.stripWidth)
+		}
+		for range 20 {
+			h.tt.Key(ui.Ctrl, ui.KeyEqual)
+		}
+		if r.stripWidth != stripMax {
+			t.Fatalf("Ctrl+= did not clamp to stripMax (%v): got %v", stripMax, r.stripWidth)
+		}
+		h.tt.Key(ui.Ctrl, ui.Key0)
+		if r.stripWidth != stripDefault {
+			t.Fatalf("Ctrl+0 stripWidth = %v, want %v", r.stripWidth, stripDefault)
+		}
+	})
+}

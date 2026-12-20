@@ -186,3 +186,62 @@ func TestBrowsePinnedRowRefreshesWhenStale(t *testing.T) {
 	}
 	pinnedRow(h, "竹林书屋")
 }
+
+func TestCoverStripFocusRevealsArrowsAndScrolls(t *testing.T) {
+	h := browseHarness(t)
+	h.click(zh.BrowsePinSource("竹林书屋"))
+	r := pinnedRow(h, "竹林书屋")
+
+	// Move pointer away from the strip so hover is inactive.
+	h.tt.MoveTo(ui.Point{X: 2, Y: 2})
+	h.tt.Frame()
+	moreLabel := zh.BrowsePinRowMore("竹林书屋")
+	backLabel := zh.BrowsePinRowBack("竹林书屋")
+	if _, ok := h.tt.AccessNamed(moreLabel); ok {
+		t.Fatalf("next arrow %q should be hidden without hover or focus", moreLabel)
+	}
+
+	tabTo := func(label string) ui.AccessInfo {
+		t.Helper()
+		for range 80 {
+			h.tt.Key(0, ui.KeyTab)
+			for _, a := range h.tt.AccessAll() {
+				if a.Focused && a.Name == label {
+					return a
+				}
+			}
+		}
+		t.Fatalf("Tab never reached %q", label)
+		return ui.AccessInfo{}
+	}
+
+	// Focusing the first card inside the strip mounts the next arrow without mouse hover.
+	firstCard := zh.BrowseCardOpenLabel(r.items[0].title)
+	tabTo(firstCard)
+	if _, ok := h.tt.AccessNamed(moreLabel); !ok {
+		t.Fatalf("focusing %q did not reveal next arrow %q", firstCard, moreLabel)
+	}
+	if _, ok := h.tt.AccessNamed(backLabel); ok {
+		t.Fatalf("prev arrow %q should stay hidden at scroll.X()==0", backLabel)
+	}
+
+	// Tab to the next arrow and activate it via Enter to scroll right.
+	tabTo(moreLabel)
+	h.tt.Key(0, ui.KeyEnter)
+	h.settle()
+	if r.scroll.X() <= 0 {
+		t.Fatalf("activating next arrow did not scroll right; scroll.X()=%v", r.scroll.X())
+	}
+	if _, ok := h.tt.AccessNamed(backLabel); !ok {
+		t.Fatalf("scrolling right did not reveal prev arrow %q", backLabel)
+	}
+
+	// Activate prev arrow via keyboard to scroll back toward the start.
+	scrolled := r.scroll.X()
+	tabTo(backLabel)
+	h.tt.Key(0, ui.KeyEnter)
+	h.settle()
+	if r.scroll.X() >= scrolled {
+		t.Fatalf("activating prev arrow did not scroll left: %v -> %v", scrolled, r.scroll.X())
+	}
+}
