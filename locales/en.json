@@ -3604,6 +3604,85 @@
     }
   },
   "detailForecastSamples": "{count} ch",
+  "detailForecastBadgeOverdue": "Past usual cadence",
+  "detailForecastBadgeIrregular": "No forecast window",
+  "detailForecastMetricCycle": "Cadence",
+  "detailForecastMetricLatest": "Last release",
+  "detailForecastMetricSamples": "Samples",
+  "detailForecastMetricSince": "Since last",
+  "detailForecastMetricRange": "Gap range",
+  "detailForecastMetricRecords": "Recent",
+  "@detailForecastDaysApprox": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastDaysApprox": "~{days}d",
+  "@detailForecastDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastDays": "{days}d",
+  "@detailForecastDaysRange": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastDaysRange": "{min}–{max}d",
+  "@detailForecastCountTimes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastCountTimes": "{count} releases",
+  "@detailForecastRecordsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastRecordsCount": "{count}",
+  "detailForecastChartTitle": "Release rhythm",
+  "detailForecastLegendRelease": "Released",
+  "detailForecastLegendWindow": "Expected",
+  "detailForecastLegendWaiting": "Waiting",
+  "@detailForecastTipGap": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastTipGap": "{days}d gap",
+  "@detailForecastTipExpected": {
+    "placeholders": {
+      "window": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastTipExpected": "Expected {window}",
+  "@detailForecastTipSince": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastTipSince": "{days}d since last",
   "detailForecastSheetKicker": "Next chapter",
   "detailForecastSheetOverdueKicker": "Past expected window",
   "detailForecastSheetClose": "Close forecast details",

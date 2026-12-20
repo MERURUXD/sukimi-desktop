@@ -4799,6 +4799,85 @@
     }
   },
   "detailForecastSamples": "近 {count} 话",
+  "detailForecastBadgeOverdue": "未按往常时间更新",
+  "detailForecastBadgeIrregular": "不输出预测窗口",
+  "detailForecastMetricCycle": "更新周期",
+  "detailForecastMetricLatest": "最近更新",
+  "detailForecastMetricSamples": "统计样本",
+  "detailForecastMetricSince": "距上次更新",
+  "detailForecastMetricRange": "间隔范围",
+  "detailForecastMetricRecords": "近期记录",
+  "@detailForecastDaysApprox": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastDaysApprox": "约 {days} 天",
+  "@detailForecastDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastDays": "{days} 天",
+  "@detailForecastDaysRange": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastDaysRange": "{min}–{max} 天",
+  "@detailForecastCountTimes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastCountTimes": "近 {count} 次",
+  "@detailForecastRecordsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastRecordsCount": "{count} 次",
+  "detailForecastChartTitle": "发布节奏",
+  "detailForecastLegendRelease": "实际发布",
+  "detailForecastLegendWindow": "预计窗口",
+  "detailForecastLegendWaiting": "待更新",
+  "@detailForecastTipGap": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastTipGap": "间隔 {days} 天",
+  "@detailForecastTipExpected": {
+    "placeholders": {
+      "window": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastTipExpected": "预计 {window}",
+  "@detailForecastTipSince": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastTipSince": "距上次 {days} 天",
   "detailForecastSheetKicker": "预计下一话",
   "detailForecastSheetOverdueKicker": "已过预计时间",
   "detailForecastSheetClose": "关闭预测依据",

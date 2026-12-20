@@ -26,6 +26,13 @@ const (
 	catchUpSegMax            = 10
 	forecastDaySpan          = 64
 	forecastLeadDays         = 50
+	forecastEnterDur         = 860 * time.Millisecond
+	forecastHoverDur         = 160 * time.Millisecond
+	forecastTopAxisH float32 = 28
+	forecastLaneH    float32 = 60
+	forecastBotAxisH float32 = 22
+	forecastPadX     float32 = 12
+	forecastPadY     float32 = 8
 	minBarHeightPx   float32 = 6
 )
 
@@ -661,9 +668,6 @@ func (a *app) stripCatchUpCell(d *detail, cu catchUpCellState, m locales.Message
 
 func (a *app) stripForecastCell(d *detail, fc forecastCellState, m locales.Messages, tk uiTokens) {
 	valColor := tk.Ink
-	if fc.overdue {
-		valColor = tk.Warning
-	}
 	content := func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Icon(iconUpdates).Style(style.Width(13), style.Height(13), style.TextColor(tk.InkMuted), style.NoShrink(true))
@@ -824,12 +828,14 @@ func (a *app) forecastBasisSheet(d *detail) {
 		tk := kitTokens()
 		sheetEnter(backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
-			style.Width(sheetWidthFunc(winSize, 440, 300)), style.MaxHeight(sheetMaxHeightFunc(winSize, 560, 280)),
+			style.Width(sheetWidthFunc(winSize, 440, 300)), style.MaxHeight(sheetMaxHeightFunc(winSize, 580, 280)),
 			style.Padding(18, 20, 16, 20), style.Radius(sheetR),
 		)).Label(m.DetailForecastNextLabel())
+		// Capture entrance start once per sheet open so hover/epoch redraws never replay entrance.
+		enterAt := c.Now()
 		ui.Dynamic(func() {
 			epoch.Get()
-			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
+			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
 
 				now := a.detailNow()
 				loc := now.Location()
@@ -847,99 +853,129 @@ func (a *app) forecastBasisSheet(d *detail) {
 				}
 				hasOverdueReason := sum.HasReason(forecasts.ReasonOverdue)
 				overdue := (hasWin && (win.IsOverdue || win.Reason == forecasts.ReasonOverdue)) || (!hasWin && hasOverdueReason)
-				titleColor := tk.Ink
+				isIrregular := !hasWin && !overdue && sum.HasReason(forecasts.ReasonIrregular)
+
 				kicker := m.DetailForecastSheetKicker()
 				title := m.DetailForecastNoPrediction()
+				badge := ""
 				switch {
 				case hasWin && overdue:
-					kicker = m.DetailForecastSheetOverdueKicker()
+					kicker = m.DetailForecastOverdue()
 					title = m.DetailForecastOverdueTitle(formatDateWindow(m, win.Start, win.End, loc))
-					titleColor = tk.Warning
+					badge = m.DetailForecastBadgeOverdue()
 				case hasWin:
 					title = formatDateWindow(m, win.Start, win.End, loc)
 				case hasOverdueReason:
-					kicker = m.DetailForecastSheetOverdueKicker()
-					title = m.DetailForecastOverdue()
-					titleColor = tk.Warning
+					kicker = m.DetailForecastOverdue()
+					title = m.DetailForecastBasisReasonOverdue()
+					badge = m.DetailForecastBadgeOverdue()
 				case len(sum.Editions) > 0:
 					kicker = m.DetailForecastRecentLabel()
 					title = forecastShortReason(m, sum)
+					if isIrregular {
+						badge = m.DetailForecastBadgeIrregular()
+					}
 				}
 
+				// Header (neutral ink, zero yellow warning color)
 				ui.Row().Style(style.Gap(10), style.Align(style.Start)).Children(func() {
-					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-						ui.Text(kicker).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
-						ui.Text(title).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.TextColor(titleColor))
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+						ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
+							ui.Text(kicker).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+							if badge != "" {
+								ui.Box().Style(
+									style.Height(20), style.Padding(0, 8), style.Radius(10),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Align(style.Center),
+								).Children(func() {
+									ui.Text(badge).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary), style.SingleLine(true))
+								})
+							}
+						})
+						ui.Text(title).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.FontFeatures("tnum"))
 					})
 					closeBtn := glassIconButton("forecast-close", m.DetailForecastSheetClose(), iconClose, 30, 12)
 					closeBtn.OnClick(act(func() { d.forecastSheet = false }))
 				})
 
-				// Summary chips
-				var chips []string
-				if hasWin {
-					if !win.Start.IsZero() {
-						chips = append(chips, m.DetailForecastWeekday(formatWeekdayShort(m, win.Start.In(loc).Weekday())))
-					}
-					if overdue && !win.End.IsZero() && now.After(win.End) {
-						days := max(int(now.Sub(win.End).Hours()/24), 1)
-						chips = append(chips, m.DetailForecastOverdueDays(days))
-					}
-					if win.Samples > 0 {
-						chips = append(chips, m.DetailForecastSamples(win.Samples))
-					}
-				} else {
-					if rel, ok := sum.LatestRelease(); ok && !rel.At.IsZero() {
-						chips = append(chips, m.DetailForecastLastUpdated(formatDateMD(rel.At.In(loc))))
-					}
-					maxSamples := 0
-					for _, ed := range sum.Editions {
-						if ed.Samples > maxSamples {
-							maxSamples = ed.Samples
-						}
-					}
-					if maxSamples > 0 {
-						chips = append(chips, m.DetailForecastSamples(maxSamples))
-					}
-				}
-				if len(chips) > 0 {
-					ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
-						for _, ch := range chips {
-							ui.Box().Style(style.Height(22), style.Padding(0, 8), style.Radius(11), style.Background(tk.SurfaceSubtle), style.Align(style.Center)).Children(func() {
-								ui.Text(ch).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary))
-							})
-						}
-					})
-				}
-
-				// Release rhythm chart
-				if len(sum.Editions) > 0 {
-					chartColor := accent
-					if overdue {
-						chartColor = tk.Warning
-					}
-					a.forecastRhythmChart(d, sum, now, loc, chartColor, tk, m)
-				}
-
-				// Per-edition rows
-				if len(sum.Editions) > 0 {
-					ui.Column().Style(style.Gap(0)).Children(func() {
-						for _, ed := range sum.Editions {
-							srcName := a.detailEditionSourceName(d, ed.MangaID, ed.SourceID)
-							why := forecastReasonText(m, ed)
-							at := "—"
-							if ed.HasWindow {
-								at = formatDateWindow(m, ed.Start, ed.End, loc)
+				// Hairline-divided 3-column metrics strip (matches reading timeline sheet)
+				metrics := buildForecastMetrics(sum, hasWin, win, overdue, isIrregular, now, loc, m)
+				if len(metrics) > 0 {
+					ui.Row().Style(
+						style.Radius(radiusMD), style.Padding(10, 4),
+						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+						style.Align(style.Stretch),
+					).Children(func() {
+						for i, mt := range metrics {
+							if i > 0 {
+								ui.Box().Style(style.Width(1), style.Margin(2, 0), style.Background(tk.Hairline), style.NoShrink(true))
 							}
-							ui.Row().Style(style.Gap(10), style.Padding(8, 0), style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Align(style.Center)).Children(func() {
-								ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-									ui.Text(srcName).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
-									ui.Text(why).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
-								})
-								ui.Text(at).Style(style.FontSize(fontSmall), style.FontWeight(600), style.NoShrink(true), style.FontFeatures("tnum"))
+							ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12), style.Gap(2)).Children(func() {
+								ui.Text(mt.k).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+								ui.Text(mt.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
 							})
 						}
 					})
+				}
+
+				// Unified source rhythm visualization + collapsed zero-history rows
+				if len(sum.Editions) > 0 {
+					model := a.buildForecastChartModel(d, sum, now, loc, m)
+					if len(model.lanes) > 0 {
+						ui.Column().Style(style.Gap(8)).Children(func() {
+							// Section header + inline legend
+							ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+								ui.Text(m.DetailForecastChartTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
+								ui.Spacer()
+								ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Wrap(true)).Children(func() {
+									ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+										ui.Box().Style(style.Width(7), style.Height(7), style.Radius(4), style.Background(tk.Ink))
+										ui.Text(m.DetailForecastLegendRelease()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+									})
+									if model.hasAnyWin {
+										ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+											ui.Box().Style(
+												style.Width(9), style.Height(9), style.Radius(5),
+												style.BorderWidth(1.5), style.BorderColor(accent),
+											)
+											ui.Text(m.DetailForecastLegendWindow()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+										})
+									} else if model.hasAnyOverdue {
+										ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+											ui.Box().Style(
+												style.Width(9), style.Height(9), style.Radius(5),
+												style.BorderWidth(1.5), style.BorderColor(accent),
+											)
+											ui.Text(m.DetailForecastLegendWaiting()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+										})
+									}
+									ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+										ui.Box().Style(style.Width(10), style.Height(2), style.Background(tk.InkMuted), style.Opacity(0.55))
+										ui.Text(m.DetailForecastToday()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+									})
+								})
+							})
+
+							a.forecastRhythmChart(d, model, now, loc, accent, tk, m, enterAt)
+						})
+					}
+
+					// Collapsed zero-history sources
+					if len(model.collapsed) > 0 {
+						ui.Column().Style(style.Gap(6)).Children(func() {
+							for _, cr := range model.collapsed {
+								ui.Row().Style(
+									style.Gap(10), style.Padding(8, 12), style.Radius(radiusMD),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Align(style.Center),
+								).Children(func() {
+									ui.Text(cr.srcName).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.Ink), style.SingleLine(true))
+									ui.Spacer()
+									ui.Text(cr.reason).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+								})
+							}
+						})
+					}
 				}
 
 				ui.Text(m.DetailForecastSheetFootnote()).Style(
@@ -949,6 +985,350 @@ func (a *app) forecastBasisSheet(d *detail) {
 			})
 		})
 	})
+}
+
+type forecastMetric struct {
+	k string
+	v string
+}
+
+func dedupLocalReleaseDays(history []forecasts.ReleaseEvent, loc *time.Location) []time.Time {
+	seen := map[time.Time]bool{}
+	var days []time.Time
+	for _, rel := range history {
+		if rel.At.IsZero() {
+			continue
+		}
+		day := localDayStart(rel.At, loc)
+		if !seen[day] {
+			seen[day] = true
+			days = append(days, day)
+		}
+	}
+	slices.SortFunc(days, func(x, y time.Time) int { return x.Compare(y) })
+	return days
+}
+
+func forecastGapsDays(days []time.Time) (minGap, maxGap, medGap int, ok bool) {
+	if len(days) < 2 {
+		return 0, 0, 0, false
+	}
+	gaps := make([]int, len(days)-1)
+	for i := range gaps {
+		g := max(int(math.Round(days[i+1].Sub(days[i]).Hours()/24)), 1)
+		gaps[i] = g
+	}
+	slices.Sort(gaps)
+	minGap = gaps[0]
+	maxGap = gaps[len(gaps)-1]
+	n := len(gaps)
+	if n%2 == 1 {
+		medGap = gaps[n/2]
+	} else {
+		medGap = int(math.Round(float64(gaps[n/2-1]+gaps[n/2]) / 2))
+	}
+	return minGap, maxGap, medGap, true
+}
+
+func buildForecastMetrics(sum forecasts.WorkSummary, hasWin bool, win forecasts.EditionForecast, overdue, isIrregular bool, now time.Time, loc *time.Location, m locales.Messages) []forecastMetric {
+	days := dedupLocalReleaseDays(sum.History, loc)
+	minGap, maxGap, medGap, hasGaps := forecastGapsDays(days)
+	todayDay := localDayStart(now, loc)
+
+	latestStr := ""
+	sinceDays := -1
+	if len(days) > 0 {
+		last := days[len(days)-1]
+		latestStr = formatDateLong(m, last)
+		sinceDays = max(int(math.Round(todayDay.Sub(last).Hours()/24)), 0)
+	}
+
+	maxSamples := 0
+	for _, ed := range sum.Editions {
+		if ed.Samples > maxSamples {
+			maxSamples = ed.Samples
+		}
+	}
+	if hasWin && win.Samples > 0 {
+		maxSamples = win.Samples
+	}
+
+	var out []forecastMetric
+	add := func(k, v string) {
+		if k != "" && v != "" {
+			out = append(out, forecastMetric{k: k, v: v})
+		}
+	}
+
+	switch {
+	case hasWin && !overdue:
+		if hasGaps && medGap > 0 {
+			add(m.DetailForecastMetricCycle(), m.DetailForecastDaysApprox(medGap))
+		} else if !win.Start.IsZero() {
+			add(m.DetailForecastMetricCycle(), m.DetailForecastWeekday(formatWeekdayShort(m, win.Start.In(loc).Weekday())))
+		}
+		add(m.DetailForecastMetricLatest(), latestStr)
+		if maxSamples > 0 {
+			add(m.DetailForecastMetricSamples(), m.DetailForecastCountTimes(maxSamples))
+		}
+	case overdue:
+		add(m.DetailForecastMetricLatest(), latestStr)
+		if hasWin && !win.End.IsZero() && now.After(win.End) {
+			past := max(int(now.Sub(win.End).Hours()/24), 1)
+			add(m.DetailForecastMetricSince(), m.DetailForecastOverdueDays(past))
+		} else if sinceDays >= 0 {
+			add(m.DetailForecastMetricSince(), m.DetailForecastDays(sinceDays))
+		}
+		if maxSamples > 0 {
+			add(m.DetailForecastMetricSamples(), m.DetailForecastCountTimes(maxSamples))
+		}
+	case isIrregular:
+		add(m.DetailForecastMetricLatest(), latestStr)
+		if hasGaps {
+			if minGap < maxGap {
+				add(m.DetailForecastMetricRange(), m.DetailForecastDaysRange(minGap, maxGap))
+			} else {
+				add(m.DetailForecastMetricRange(), m.DetailForecastDaysApprox(medGap))
+			}
+		}
+		if len(days) > 0 {
+			add(m.DetailForecastMetricRecords(), m.DetailForecastRecordsCount(len(days)))
+		}
+	default:
+		add(m.DetailForecastMetricLatest(), latestStr)
+		if maxSamples > 0 {
+			add(m.DetailForecastMetricSamples(), m.DetailForecastCountTimes(maxSamples))
+		} else if len(days) > 0 {
+			add(m.DetailForecastMetricRecords(), m.DetailForecastRecordsCount(len(days)))
+		}
+	}
+	return out
+}
+
+type forecastHitKind uint8
+
+const (
+	forecastHitNone forecastHitKind = iota
+	forecastHitRelease
+	forecastHitWindow
+	forecastHitWaiting
+)
+
+type forecastHit struct {
+	lane int
+	kind forecastHitKind
+	idx  int
+}
+
+type forecastReleasePoint struct {
+	at      time.Time
+	day     time.Time
+	gapDays int
+	chapter string
+}
+
+type forecastChartLane struct {
+	edition   forecasts.EditionForecast
+	srcName   string
+	meta      string
+	primary   bool
+	hasWin    bool
+	overdue   bool
+	behind    bool
+	lastDay   time.Time
+	sinceLast int
+	pts       []forecastReleasePoint
+}
+
+type forecastCollapsedRow struct {
+	srcName string
+	reason  string
+}
+
+type forecastChartModel struct {
+	lanes         []forecastChartLane
+	collapsed     []forecastCollapsedRow
+	hasAnyWin     bool
+	hasAnyOverdue bool
+	startDay      time.Time
+	endDay        time.Time
+	totalDays     float64
+}
+
+func forecastChapterLabel(d *detail, mangaID, chID int, m locales.Messages) string {
+	if d == nil || chID <= 0 {
+		return ""
+	}
+	src := d
+	if d.m != nil && d.m.id != mangaID && d.work != nil {
+		src = d.member(mangaID)
+	}
+	if src == nil {
+		return ""
+	}
+	idx := src.indexOf(chID)
+	if idx < 0 || idx >= len(src.chapters) {
+		return ""
+	}
+	ch := src.chapters[idx]
+	if h, ok := src.base.heads[chID]; ok {
+		if lbl, _ := chapterNumText(m, h); lbl != "" {
+			return lbl
+		}
+	}
+	return ch.name
+}
+
+func (a *app) buildForecastChartModel(d *detail, sum forecasts.WorkSummary, now time.Time, loc *time.Location, m locales.Messages) forecastChartModel {
+	todayDay := localDayStart(now, loc)
+	startDay := todayDay.AddDate(0, 0, -forecastLeadDays)
+	endDay := startDay.AddDate(0, 0, forecastDaySpan)
+
+	// Group release events by mangaID, deduplicating per local day (keep latest event on that day).
+	byMangaDay := map[int]map[time.Time]forecasts.ReleaseEvent{}
+	for _, rel := range sum.History {
+		if rel.At.IsZero() {
+			continue
+		}
+		day := localDayStart(rel.At, loc)
+		dm := byMangaDay[rel.MangaID]
+		if dm == nil {
+			dm = map[time.Time]forecasts.ReleaseEvent{}
+			byMangaDay[rel.MangaID] = dm
+		}
+		if cur, ok := dm[day]; !ok || rel.At.After(cur.At) {
+			dm[day] = rel
+		}
+	}
+
+	var model forecastChartModel
+	earliestIdx := -1
+	var earliestStart time.Time
+
+	for _, ed := range sum.Editions {
+		srcName := a.detailEditionSourceName(d, ed.MangaID, ed.SourceID)
+		dm := byMangaDay[ed.MangaID]
+		var days []time.Time
+		for day := range dm {
+			days = append(days, day)
+		}
+		slices.SortFunc(days, func(x, y time.Time) int { return x.Compare(y) })
+
+		isOverdue := ed.IsOverdue || ed.Reason == forecasts.ReasonOverdue
+		hasWin := ed.HasWindow && !ed.Start.IsZero()
+		if len(days) == 0 && !hasWin && !isOverdue {
+			model.collapsed = append(model.collapsed, forecastCollapsedRow{
+				srcName: srcName,
+				reason:  forecastReasonText(m, ed),
+			})
+			continue
+		}
+
+		// Keep most recent 8 release days per lane to keep the track readable.
+		if len(days) > 8 {
+			days = days[len(days)-8:]
+		}
+		pts := make([]forecastReleasePoint, len(days))
+		for i, day := range days {
+			rel := dm[day]
+			gap := 0
+			if i > 0 {
+				gap = max(int(math.Round(day.Sub(days[i-1]).Hours()/24)), 1)
+			}
+			pts[i] = forecastReleasePoint{
+				at:      rel.At.In(loc),
+				day:     day,
+				gapDays: gap,
+				chapter: forecastChapterLabel(d, ed.MangaID, rel.ChapterID, m),
+			}
+		}
+
+		var lastDay time.Time
+		sinceLast := -1
+		if len(pts) > 0 {
+			lastDay = pts[len(pts)-1].day
+			sinceLast = max(int(math.Round(todayDay.Sub(lastDay).Hours()/24)), 0)
+		}
+
+		meta := forecastReasonText(m, ed)
+		switch {
+		case hasWin:
+			meta = formatDateWindow(m, ed.Start, ed.End, loc)
+			model.hasAnyWin = true
+		case isOverdue && !lastDay.IsZero():
+			meta = joinNonEmpty(" · ", m.DetailForecastBasisReasonOverdue(), m.DetailForecastLastUpdated(formatDateMD(lastDay)))
+			model.hasAnyOverdue = true
+		case isOverdue:
+			model.hasAnyOverdue = true
+		case ed.Reason == forecasts.ReasonBehind && !lastDay.IsZero():
+			meta = joinNonEmpty(" · ", m.DetailForecastBasisReasonBehind(), m.DetailForecastLastUpdated(formatDateMD(lastDay)))
+		}
+
+		laneIdx := len(model.lanes)
+		if hasWin && (earliestIdx < 0 || ed.Start.Before(earliestStart)) {
+			earliestIdx = laneIdx
+			earliestStart = ed.Start
+		}
+		model.lanes = append(model.lanes, forecastChartLane{
+			edition:   ed,
+			srcName:   srcName,
+			meta:      meta,
+			hasWin:    hasWin,
+			overdue:   isOverdue,
+			behind:    ed.Reason == forecasts.ReasonBehind,
+			lastDay:   lastDay,
+			sinceLast: sinceLast,
+			pts:       pts,
+		})
+	}
+
+	if earliestIdx >= 0 {
+		model.lanes[earliestIdx].primary = true
+	} else if len(model.lanes) > 0 {
+		model.lanes[0].primary = true
+	}
+
+	// Widen time window to cover plotted history and forecast windows cleanly.
+	var earliestRel, newestRel time.Time
+	for _, lane := range model.lanes {
+		for _, pt := range lane.pts {
+			if earliestRel.IsZero() || pt.day.Before(earliestRel) {
+				earliestRel = pt.day
+			}
+			if newestRel.IsZero() || pt.day.After(newestRel) {
+				newestRel = pt.day
+			}
+		}
+		if lane.hasWin {
+			winEnd := lane.edition.Start
+			if !lane.edition.End.IsZero() && lane.edition.End.After(winEnd) {
+				winEnd = lane.edition.End
+			}
+			if winEnd.In(loc).After(endDay.AddDate(0, 0, -2)) {
+				endDay = localDayStart(winEnd, loc).AddDate(0, 0, 5)
+			}
+		}
+	}
+	if !earliestRel.IsZero() {
+		padEarliest := earliestRel.AddDate(0, 0, -5)
+		clampFloor := todayDay.AddDate(0, 0, -180)
+		if newestRel.Before(clampFloor) {
+			startDay = newestRel.AddDate(0, 0, -30)
+		} else if padEarliest.Before(startDay) {
+			if padEarliest.Before(clampFloor) {
+				startDay = clampFloor
+			} else {
+				startDay = padEarliest
+			}
+		}
+	}
+	if todayDay.AddDate(0, 0, 5).After(endDay) {
+		endDay = todayDay.AddDate(0, 0, 5)
+	}
+	model.startDay = startDay
+	model.endDay = endDay
+	model.totalDays = max(endDay.Sub(startDay).Hours()/24, 1)
+	return model
 }
 
 func (a *app) detailEditionSourceName(d *detail, mangaID int, sourceID string) string {
@@ -997,136 +1377,464 @@ func forecastReasonText(m locales.Messages, ed forecasts.EditionForecast) string
 	return m.DetailForecastBasisFallback()
 }
 
-func (a *app) forecastRhythmChart(d *detail, sum forecasts.WorkSummary, now time.Time, loc *time.Location, bandColor style.Color, tk uiTokens, m locales.Messages) {
-	todayDay := localDayStart(now, loc)
-	startDay := todayDay.AddDate(0, 0, -forecastLeadDays)
-	endDay := startDay.AddDate(0, 0, forecastDaySpan)
-	// Widen startDay backward when recent releases span monthly or stale cadences so dots aren't clipped out.
-	var recentRel []time.Time
-	for _, rel := range sum.History {
-		if !rel.At.IsZero() {
-			recentRel = append(recentRel, localDayStart(rel.At, loc))
+func forecastWindowGeom(toX func(time.Time) float32, ed forecasts.EditionForecast, loc *time.Location) (bx0, bw, cx float32) {
+	bx0 = toX(ed.Start.In(loc))
+	bx1 := bx0
+	if !ed.End.IsZero() && ed.End.After(ed.Start) {
+		bx1 = toX(ed.End.In(loc))
+	}
+	bw = max(bx1-bx0, 14)
+	if bx1 == bx0 {
+		bx0 -= bw / 2
+	}
+	return bx0, bw, bx0 + bw/2
+}
+
+func forecastChartHitTest(model forecastChartModel, w float32, now time.Time, loc *time.Location, px, py float32) forecastHit {
+	if w <= 0 || len(model.lanes) == 0 {
+		return forecastHit{lane: -1}
+	}
+	trackX := forecastPadX
+	trackW := max(w-forecastPadX*2, 40)
+	toX := func(t time.Time) float32 {
+		frac := t.Sub(model.startDay).Hours() / 24 / model.totalDays
+		return trackX + float32(min(max(frac, 0), 1))*trackW
+	}
+	todayX := toX(now.In(loc))
+
+	laneIdx := int((py - forecastPadY - forecastTopAxisH) / forecastLaneH)
+	if laneIdx < 0 || laneIdx >= len(model.lanes) {
+		return forecastHit{lane: -1}
+	}
+	lane := model.lanes[laneIdx]
+
+	bestDist := float32(18)
+	best := forecastHit{lane: -1}
+	for i, pt := range lane.pts {
+		if pt.day.Before(model.startDay) || pt.day.After(model.endDay) {
+			continue
+		}
+		dist := float32(math.Abs(float64(px - toX(pt.day))))
+		if dist < bestDist {
+			bestDist = dist
+			best = forecastHit{lane: laneIdx, kind: forecastHitRelease, idx: i}
 		}
 	}
-	if len(recentRel) > 0 {
-		slices.SortFunc(recentRel, func(x, y time.Time) int { return x.Compare(y) })
-		if len(recentRel) > 8 {
-			recentRel = recentRel[len(recentRel)-8:]
-		}
-		earliest := recentRel[0].AddDate(0, 0, -4)
-		newest := recentRel[len(recentRel)-1]
-		clampFloor := todayDay.AddDate(0, 0, -180)
-		if newest.Before(clampFloor) {
-			startDay = newest.AddDate(0, 0, -30)
-		} else if earliest.Before(startDay) {
-			if earliest.Before(clampFloor) {
-				startDay = clampFloor
-			} else {
-				startDay = earliest
+	if lane.hasWin {
+		bx0, bw, cx := forecastWindowGeom(toX, lane.edition, loc)
+		if px >= bx0-6 && px <= bx0+bw+6 {
+			dist := float32(math.Abs(float64(px - cx)))
+			if best.lane < 0 || dist < bestDist {
+				return forecastHit{lane: laneIdx, kind: forecastHitWindow}
 			}
 		}
-	}
-	for _, ed := range sum.Editions {
-		if ed.HasWindow && !ed.End.IsZero() && ed.End.In(loc).After(endDay.AddDate(0, 0, -2)) {
-			endDay = localDayStart(ed.End, loc).AddDate(0, 0, 4)
+	} else if lane.overdue {
+		dist := float32(math.Abs(float64(px - todayX)))
+		if dist < 18 && (best.lane < 0 || dist < bestDist) {
+			return forecastHit{lane: laneIdx, kind: forecastHitWaiting}
 		}
 	}
-	totalDays := max(endDay.Sub(startDay).Hours()/24, 1)
+	return best
+}
 
-	laneH := float32(28)
-	axisH := float32(20)
-	padX := float32(12)
-	padY := float32(10)
-	labelW := float32(64)
-	chartH := padY*2 + float32(len(sum.Editions))*laneH + axisH
-
-	// Pre-group history release timestamps by mangaID.
-	histByManga := map[int][]time.Time{}
-	for _, rel := range sum.History {
-		if !rel.At.IsZero() {
-			histByManga[rel.MangaID] = append(histByManga[rel.MangaID], rel.At.In(loc))
+func forecastHoverText(lane forecastChartLane, hit forecastHit, loc *time.Location, m locales.Messages) string {
+	switch hit.kind {
+	case forecastHitRelease:
+		if hit.idx < 0 || hit.idx >= len(lane.pts) {
+			return ""
 		}
+		pt := lane.pts[hit.idx]
+		parts := []string{lane.srcName}
+		if pt.chapter != "" {
+			parts = append(parts, pt.chapter)
+		}
+		parts = append(parts, formatDateLong(m, pt.day))
+		if pt.gapDays > 0 {
+			parts = append(parts, m.DetailForecastTipGap(pt.gapDays))
+		}
+		return joinNonEmpty(" · ", parts...)
+	case forecastHitWindow:
+		parts := []string{lane.srcName, m.DetailForecastTipExpected(formatDateWindow(m, lane.edition.Start, lane.edition.End, loc))}
+		if lane.edition.Samples > 0 {
+			parts = append(parts, m.DetailForecastCountTimes(lane.edition.Samples))
+		}
+		return joinNonEmpty(" · ", parts...)
+	case forecastHitWaiting:
+		parts := []string{lane.srcName, m.DetailForecastBasisReasonOverdue()}
+		if lane.sinceLast >= 0 {
+			parts = append(parts, m.DetailForecastTipSince(lane.sinceLast))
+		}
+		return joinNonEmpty(" · ", parts...)
 	}
+	return ""
+}
 
-	chart := ui.Box().Label(m.DetailForecastChartAria()).Style(
-		style.Width(style.Fill), style.Height(chartH), style.Radius(14), style.Background(tk.SurfaceSubtle),
+func fillCircle(p *ui.Painter, cx, cy, r float32, c style.Color) {
+	if r <= 0 || c.A == 0 {
+		return
+	}
+	var path ui.Path
+	path.Circle(cx, cy, r)
+	p.FillPath(&path, c)
+}
+
+func strokeCircle(p *ui.Painter, cx, cy, r, width float32, c style.Color) {
+	if r <= 0 || width <= 0 || c.A == 0 {
+		return
+	}
+	var path ui.Path
+	path.Circle(cx, cy, r)
+	p.StrokePath(&path, width, c)
+}
+
+func easeOutBack(t float32) float32 {
+	if t <= 0 {
+		return 0
+	}
+	if t >= 1 {
+		return 1
+	}
+	const c1 = 1.70158
+	const c3 = c1 + 1
+	u := t - 1
+	return 1 + c3*u*u*u + c1*u*u
+}
+
+func (a *app) forecastRhythmChart(d *detail, model forecastChartModel, now time.Time, loc *time.Location, accent style.Color, tk uiTokens, m locales.Messages, enterAt time.Time) {
+	c := ui.Current()
+	chartH := forecastPadY*2 + forecastTopAxisH + float32(len(model.lanes))*forecastLaneH + forecastBotAxisH
+
+	// Outer box intentionally omits Overflow(Clip) so floating rsTip is never clipped.
+	chart := ui.Box().Key("forecast-rhythm-chart").Label(m.DetailForecastChartAria()).Style(
+		style.Width(style.Fill), style.Height(chartH), style.Radius(14),
+		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
 	)
+	size := chart.Size()
+	hv := ui.NewSignal(forecastHit{lane: -1})
+	var hoverAt time.Time
+
+	chart.OnPointerMove(func(px, py float32) {
+		w := ui.Untrack(size.Get).Width
+		hit := forecastChartHitTest(model, w, now, loc, px, py)
+		if hit != hv.Peek() {
+			hoverAt = c.Now()
+		}
+		hv.Set(hit)
+	})
+	chart.OnHover(func(in bool) {
+		if !in && hv.Peek().lane >= 0 {
+			hoverAt = c.Now()
+			hv.Set(forecastHit{lane: -1})
+		}
+	})
+	ui.Watch(hv.Get, func(_, _ forecastHit) { chart.Repaint() })
+
+	toXIn := func(w float32, t time.Time) float32 {
+		trackW := max(w-forecastPadX*2, 40)
+		frac := t.Sub(model.startDay).Hours() / 24 / model.totalDays
+		return forecastPadX + float32(min(max(frac, 0), 1))*trackW
+	}
+
 	chart.Draw(func(p *ui.Painter, rect ui.Rect) {
-		trackX := rect.X + padX + labelW
-		trackW := max(rect.W-padX*2-labelW, 40)
-		toX := func(t time.Time) float32 {
-			frac := t.Sub(startDay).Hours() / 24 / totalDays
-			return trackX + float32(min(max(frac, 0), 1))*trackW
+		reduce := p.ReduceMotion()
+		drawNow := p.Now()
+		elapsed := drawNow.Sub(enterAt)
+		prog := func(delay, dur time.Duration) float32 {
+			if reduce {
+				return 1
+			}
+			return kitEaseOut(clamp01(float32(elapsed-delay) / float32(dur)))
 		}
-		todayX := toX(now.In(loc))
-		axisY := rect.Y + padY + float32(len(sum.Editions))*laneH
+		rawProg := func(delay, dur time.Duration) float32 {
+			if reduce {
+				return 1
+			}
+			return clamp01(float32(elapsed-delay) / float32(dur))
+		}
+		// Choreographed after sheetEnter fades in (~120ms):
+		// 1) time-sweep rail & connecting segments (120..480ms)
+		// 2) staggered dot pop-in with subtle overshoot (150ms + j*55ms, 200ms)
+		// 3) gap labels fade & rise (340..560ms)
+		// 4) target bridge + window/waiting reveal (460..720ms) + settle ripple (580..860ms)
+		railP := prog(120*time.Millisecond, 360*time.Millisecond)
+		gapP := prog(340*time.Millisecond, 220*time.Millisecond)
+		todayP := prog(340*time.Millisecond, 260*time.Millisecond)
+		targetP := prog(460*time.Millisecond, 260*time.Millisecond)
+		haloU := float32(0)
+		haloPulse := float32(0)
+		if !reduce && elapsed >= 580*time.Millisecond && elapsed < forecastEnterDur {
+			haloU = float32(elapsed-580*time.Millisecond) / float32(forecastEnterDur-580*time.Millisecond)
+			haloPulse = (1 - haloU) * float32(math.Sin(float64(haloU)*math.Pi))
+		}
+		hoverP := float32(1)
+		if !reduce && !hoverAt.IsZero() && drawNow.Sub(hoverAt) < forecastHoverDur {
+			hoverP = kitEaseOut(clamp01(float32(drawNow.Sub(hoverAt)) / float32(forecastHoverDur)))
+		}
+		hit := hv.Peek()
 
-		for i, ed := range sum.Editions {
-			cy := rect.Y + padY + (float32(i)+0.5)*laneH
-			srcName := a.detailEditionSourceName(d, ed.MangaID, ed.SourceID)
-			lbl := p.ShapeText(truncateShort(srcName, 6), style.Of(style.FontSize(fontSmall), style.FontWeight(600)), labelW-6)
-			p.Text(lbl, rect.X+padX, cy-lbl.Height/2, tk.Ink)
+		p.Clip(rect, 14, func() {
+			trackX := rect.X + forecastPadX
+			trackW := max(rect.W-forecastPadX*2, 40)
+			toX := func(t time.Time) float32 {
+				frac := t.Sub(model.startDay).Hours() / 24 / model.totalDays
+				return trackX + float32(min(max(frac, 0), 1))*trackW
+			}
+			todayX := toX(now.In(loc))
+			topY := rect.Y + forecastPadY + forecastTopAxisH
+			axisBottomY := topY + float32(len(model.lanes))*forecastLaneH
 
-			// Baseline
-			p.Line(trackX, cy, trackX+trackW, cy, 1, tk.Hairline)
-
-			// Predicted window band + hollow circle
-			if ed.HasWindow && !ed.Start.IsZero() {
-				bx0 := toX(ed.Start.In(loc))
-				bx1 := bx0
-				if !ed.End.IsZero() && ed.End.After(ed.Start) {
-					bx1 = toX(ed.End.In(loc))
+			// Subtle vertical month grid lines + bottom localized month ticks (skip lane header bands so text stays unobstructed)
+			todayLbl := p.ShapeText(m.DetailForecastToday(), style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 52)
+			pillW := max(todayLbl.Width+16, 40)
+			pillX := min(max(todayX-pillW/2, trackX), trackX+trackW-pillW)
+			tickDay := time.Date(model.startDay.Year(), model.startDay.Month(), 1, 0, 0, 0, 0, loc)
+			lastTickRight := trackX - 10
+			gridColor := style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.06)
+			for !tickDay.After(model.endDay) {
+				if !tickDay.Before(model.startDay) {
+					tx := toX(tickDay)
+					for li := range model.lanes {
+						ly := topY + float32(li)*forecastLaneH
+						p.Line(tx, ly+22, tx, ly+forecastLaneH-4, 1, gridColor)
+					}
+					ml := m.HomeMonthShort(int(tickDay.Month()))
+					tl := p.ShapeText(ml, style.FontSize(fontSmall), 48)
+					lx := tl.Width / 2
+					labelX := tx - lx
+					collidesToday := float32(math.Abs(float64(tx-todayX))) < 28
+					if labelX >= lastTickRight+10 && !collidesToday && labelX >= trackX && labelX+tl.Width <= trackX+trackW {
+						p.Text(tl, labelX, axisBottomY+4, tk.InkMuted)
+						lastTickRight = labelX + tl.Width
+					}
 				}
-				bw := max(bx1-bx0, 10)
-				if bx1 == bx0 {
-					bx0 -= bw / 2
+				tickDay = tickDay.AddDate(0, 1, 0)
+			}
+
+			// Neutral dashed "today" vertical line (grows downward on entry, skipping lane header text) + top rounded pill
+			if todayP > 0.01 {
+				todayLineColor := style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.30*todayP)
+				lineEndY := topY + (axisBottomY-topY)*todayP
+				for li := range model.lanes {
+					ly := topY + float32(li)*forecastLaneH
+					segStart := ly + 22
+					segEnd := min(ly+forecastLaneH-4, lineEndY)
+					if segEnd > segStart {
+						drawDashedLine(p, todayX, segStart, todayX, segEnd, 1.25, todayLineColor, 3, 3)
+					}
 				}
-				c := bandColor
+				pillBg := style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.09*todayP)
+				pillTop := rect.Y + forecastPadY + 2 - (1-todayP)*4
+				p.Fill(ui.Rect{X: pillX, Y: pillTop, W: pillW, H: 18}, pillBg, 9)
+				p.Text(todayLbl, pillX+(pillW-todayLbl.Width)/2, pillTop+(18-todayLbl.Height)/2, style.RGBA(tk.InkSecondary.R, tk.InkSecondary.G, tk.InkSecondary.B, (float32(tk.InkSecondary.A)/255)*todayP))
+			}
+
+			// Subtle vertical hover alignment hairline
+			if hit.lane >= 0 && hit.lane < len(model.lanes) {
+				var hx float32
+				lane := model.lanes[hit.lane]
+				switch hit.kind {
+				case forecastHitRelease:
+					if hit.idx >= 0 && hit.idx < len(lane.pts) {
+						hx = toX(lane.pts[hit.idx].day)
+					}
+				case forecastHitWindow:
+					_, _, hx = forecastWindowGeom(toX, lane.edition, loc)
+				case forecastHitWaiting:
+					hx = todayX
+				}
+				if hx > 0 {
+					guideColor := style.RGBA(accent.R, accent.G, accent.B, 0.28*hoverP)
+					p.Line(hx, topY, hx, axisBottomY, 1, guideColor)
+				}
+			}
+
+			// Per-source integrated swimlanes
+			for i, lane := range model.lanes {
+				y0 := topY + float32(i)*forecastLaneH
+				headerY := y0 + 11
+				cy := y0 + 40
+
 				if i > 0 {
-					c = tk.InkMuted
+					p.Line(trackX, y0, trackX+trackW, y0, 1, tk.Hairline)
 				}
-				p.Fill(ui.Rect{X: bx0, Y: cy - 7, W: bw, H: 14}, style.RGBA(c.R, c.G, c.B, 0.25), 7)
-				px := (bx0 + bx0 + bw) / 2
-				p.Border(ui.Rect{X: px - 5, Y: cy - 5, W: 10, H: 10}, c, 2, 5)
-			}
 
-			// Past release dots
-			for j, rt := range histByManga[ed.MangaID] {
-				if rt.Before(startDay) || rt.After(endDay) {
-					continue
+				// Integrated lane header: source name left, outcome right
+				metaColor := tk.InkMuted
+				metaWeight := 500
+				if lane.primary && lane.hasWin {
+					metaColor = accent
+					metaWeight = 600
 				}
-				dx := toX(rt)
-				dotColor := tk.Ink
-				if j == 0 {
-					dotColor = style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.4)
+				metaLbl := p.ShapeText(lane.meta, style.Of(style.FontSize(fontSmall), style.FontWeight(metaWeight)), trackW*0.65)
+				maxSrcW := max(trackW-metaLbl.Width-12, 48)
+				srcLbl := p.ShapeText(lane.srcName, style.Of(style.FontSize(fontSmall), style.FontWeight(600)), maxSrcW)
+				p.Text(srcLbl, trackX, headerY-srcLbl.Height/2, tk.Ink)
+				p.Text(metaLbl, trackX+trackW-metaLbl.Width, headerY-metaLbl.Height/2, metaColor)
+
+				// Quiet base rail (swept left-to-right on entry)
+				sweepX := trackX + trackW*railP
+				if railP > 0.001 {
+					p.Line(trackX, cy, sweepX, cy, 1, tk.Hairline)
 				}
-				p.Fill(ui.Rect{X: dx - 3, Y: cy - 3, W: 6, H: 6}, dotColor, 3)
+
+				// Connecting cadence segments + gap day labels (revealed by time sweep)
+				segColor := style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.26)
+				var lastPtX float32
+				hasLast := false
+				for j, pt := range lane.pts {
+					if pt.day.Before(model.startDay) || pt.day.After(model.endDay) {
+						continue
+					}
+					dx := toX(pt.day)
+					if hasLast {
+						if sweepX > lastPtX {
+							endSeg := min(dx, sweepX)
+							p.Line(lastPtX, cy, endSeg, cy, 1.5, segColor)
+						}
+						if pt.gapDays > 0 && dx-lastPtX >= 34 && gapP > 0.01 {
+							gl := p.ShapeText(fmt.Sprintf("%dd", pt.gapDays), style.FontSize(fontSmall), 40)
+							mid := (lastPtX + dx) / 2
+							yOff := (1 - gapP) * 4
+							p.Text(gl, mid-gl.Width/2, cy-gl.Height-6+yOff, style.RGBA(tk.InkMuted.R, tk.InkMuted.G, tk.InkMuted.B, (float32(tk.InkMuted.A)/255)*gapP))
+						}
+					}
+					lastPtX = dx
+					hasLast = j >= 0
+				}
+
+				// Predicted window band OR overdue waiting ring (neutral / cover accent only, exact vector circles)
+				laneColor := tk.InkMuted
+				if lane.primary {
+					laneColor = accent
+				}
+				if lane.hasWin && targetP > 0.01 {
+					bx0, bw, cx := forecastWindowGeom(toX, lane.edition, loc)
+					if hasLast && bx0 > lastPtX+2 {
+						endBridge := lastPtX + (bx0-lastPtX)*targetP
+						drawDashedLine(p, lastPtX, cy, endBridge, cy, 1.5, style.RGBA(laneColor.R, laneColor.G, laneColor.B, 0.75*targetP), 3, 3)
+					}
+					fillAlpha := float32(0.14)
+					if lane.primary {
+						fillAlpha = 0.20
+					}
+					drawW := max(bw*targetP, 2)
+					drawX := cx - drawW/2
+					p.Fill(ui.Rect{X: drawX, Y: cy - 8, W: drawW, H: 16}, style.RGBA(laneColor.R, laneColor.G, laneColor.B, fillAlpha*targetP), 8)
+					p.Border(ui.Rect{X: drawX, Y: cy - 8, W: drawW, H: 16}, style.RGBA(laneColor.R, laneColor.G, laneColor.B, 0.85*targetP), 1, 8)
+					if haloPulse > 0.01 {
+						r := 4.5 + 9.5*haloU
+						strokeCircle(p, cx, cy, r, 1.5, style.RGBA(laneColor.R, laneColor.G, laneColor.B, 0.55*haloPulse))
+					}
+					strokeCircle(p, cx, cy, 4.0*targetP, 2.0, style.RGBA(laneColor.R, laneColor.G, laneColor.B, targetP))
+					if hit.lane == i && hit.kind == forecastHitWindow {
+						hr := 10 + 2*hoverP
+						strokeCircle(p, cx, cy, hr, 1.5, style.RGBA(accent.R, accent.G, accent.B, 0.65*hoverP))
+					}
+				} else if lane.overdue && targetP > 0.01 {
+					if hasLast && todayX > lastPtX+6 {
+						endBridge := lastPtX + (todayX-5-lastPtX)*targetP
+						drawDashedLine(p, lastPtX, cy, endBridge, cy, 1.5, style.RGBA(laneColor.R, laneColor.G, laneColor.B, 0.65*targetP), 3, 3)
+					}
+					haloAlpha := float32(0.14)
+					if lane.primary {
+						haloAlpha = 0.22
+					}
+					fillCircle(p, todayX, cy, 8*targetP, style.RGBA(laneColor.R, laneColor.G, laneColor.B, haloAlpha*targetP))
+					if haloPulse > 0.01 {
+						pr := 4.5 + 9.5*haloU
+						strokeCircle(p, todayX, cy, pr, 1.5, style.RGBA(laneColor.R, laneColor.G, laneColor.B, 0.55*haloPulse))
+					}
+					strokeCircle(p, todayX, cy, 4.2*targetP, 2.0, style.RGBA(laneColor.R, laneColor.G, laneColor.B, targetP))
+					if hit.lane == i && hit.kind == forecastHitWaiting {
+						fr := 10 + 2*hoverP
+						strokeCircle(p, todayX, cy, fr, 1.5, style.RGBA(accent.R, accent.G, accent.B, 0.65*hoverP))
+					}
+				}
+
+				// Progressive-opacity release dots (staggered pop-in with gentle overshoot, exact concentric vector circles)
+				nPts := len(lane.pts)
+				for j, pt := range lane.pts {
+					if pt.day.Before(model.startDay) || pt.day.After(model.endDay) {
+						continue
+					}
+					rawDot := rawProg(150*time.Millisecond+time.Duration(j)*55*time.Millisecond, 200*time.Millisecond)
+					if rawDot <= 0.001 {
+						continue
+					}
+					dotScale := easeOutBack(rawDot)
+					dotAlpha := kitEaseOut(rawDot)
+					dx := toX(pt.day)
+					isLast := j == nPts-1
+					frac := float32(1)
+					if nPts > 1 {
+						frac = float32(j) / float32(nPts-1)
+					}
+					alpha := (0.38 + frac*0.62) * dotAlpha
+					if isLast {
+						fillCircle(p, dx, cy, 6.5*dotScale, style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.14*dotAlpha))
+						fillCircle(p, dx, cy, 3.6*dotScale, style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, alpha))
+					} else {
+						fillCircle(p, dx, cy, 2.8*dotScale, style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, alpha))
+					}
+					if hit.lane == i && hit.kind == forecastHitRelease && hit.idx == j {
+						fr := 6.2 + 2.3*hoverP
+						strokeCircle(p, dx, cy, fr, 1.5, style.RGBA(accent.R, accent.G, accent.B, 0.78*hoverP))
+					}
+				}
 			}
+		})
+
+		// Request next frame strictly while entrance or hover animation is active.
+		if !reduce && (elapsed < forecastEnterDur || (!hoverAt.IsZero() && drawNow.Sub(hoverAt) < forecastHoverDur)) {
+			p.AnimationFrame()
 		}
+	})
 
-		// Dashed "today" vertical line
-		drawDashedLine(p, todayX, rect.Y+padY-2, todayX, axisY+2, 1.5, bandColor, 4, 3)
-
-		// Month ticks + "today" label (skip colliding ticks on wider spans)
-		todayLbl := p.ShapeText(m.DetailForecastToday(), style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 48)
-		todayLblX := min(max(todayX-todayLbl.Width/2, trackX), trackX+trackW-todayLbl.Width)
-		lastTickRight := trackX - 10
-		tickDay := time.Date(startDay.Year(), startDay.Month(), 1, 0, 0, 0, 0, loc)
-		for !tickDay.After(endDay) {
-			if !tickDay.Before(startDay) {
-				tx := toX(tickDay)
-				ml := fmt.Sprintf("%d/%d", int(tickDay.Month()), tickDay.Day())
-				tl := p.ShapeText(ml, style.FontSize(fontSmall), 48)
-				lx := tx - tl.Width/2
-				collidesToday := lx < todayLblX+todayLbl.Width+8 && lx+tl.Width > todayLblX-8
-				if lx >= lastTickRight+10 && !collidesToday && lx+tl.Width <= trackX+trackW {
-					p.Text(tl, lx, axisY+4, tk.InkMuted)
-					lastTickRight = lx + tl.Width
+	// Floating glass tooltip on hover (reuses rsTip with heatTipSlide spring)
+	chart.Children(func() {
+		ui.Show(func() bool { return hv.Get().lane >= 0 }, func() {
+			last := ui.Untrack(hv.Get)
+			at := func() forecastHit {
+				if h := hv.Get(); h.lane >= 0 {
+					last = h
 				}
+				return last
 			}
-			tickDay = tickDay.AddDate(0, 1, 0)
-		}
-		p.Text(todayLbl, todayLblX, axisY+4, bandColor)
+			rsTip(
+				func() string {
+					h := at()
+					if h.lane < 0 || h.lane >= len(model.lanes) {
+						return ""
+					}
+					return forecastHoverText(model.lanes[h.lane], h, loc, m)
+				},
+				func() float32 {
+					h := at()
+					w := size.Get().Width
+					if h.lane < 0 || h.lane >= len(model.lanes) || w <= 0 {
+						return 0
+					}
+					lane := model.lanes[h.lane]
+					switch h.kind {
+					case forecastHitRelease:
+						if h.idx >= 0 && h.idx < len(lane.pts) {
+							return toXIn(w, lane.pts[h.idx].day)
+						}
+					case forecastHitWindow:
+						_, _, cx := forecastWindowGeom(func(t time.Time) float32 { return toXIn(w, t) }, lane.edition, loc)
+						return cx
+					case forecastHitWaiting:
+						return toXIn(w, now.In(loc))
+					}
+					return 0
+				},
+				func() float32 {
+					h := at()
+					return forecastPadY + forecastTopAxisH + float32(max(h.lane, 0))*forecastLaneH + 40 - 10
+				},
+				func() float32 { return size.Get().Width },
+			)
+		})
 	})
 }
 

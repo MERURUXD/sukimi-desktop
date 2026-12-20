@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -447,8 +448,8 @@ func TestDetailForecastOverdueWithoutWindowAndReasons(t *testing.T) {
 	if !d.forecastSheet {
 		t.Fatalf("expected windowless overdue cell to open forecastSheet")
 	}
-	if !h.tt.HasText(m.DetailForecastSheetOverdueKicker()) {
-		t.Errorf("forecastSheet missing overdue kicker; visible text: %q", h.tt.Texts())
+	if !h.tt.HasText(m.DetailForecastBadgeOverdue()) || !h.tt.HasText(m.DetailForecastBasisReasonOverdue()) {
+		t.Errorf("forecastSheet missing overdue badge/title; visible text: %q", h.tt.Texts())
 	}
 	if h.tt.HasText(m.DetailForecastNoPrediction()) {
 		t.Errorf("forecastSheet should not fall back to generic %q for overdue", m.DetailForecastNoPrediction())
@@ -636,7 +637,8 @@ func TestDetailForecastIrregularRespectsServerWithHistory(t *testing.T) {
 	}
 	for _, want := range []string{
 		m.DetailForecastIrregular(),
-		m.DetailForecastBasisReasonIrregular(),
+		m.DetailForecastBadgeIrregular(),
+		m.DetailForecastChartTitle(),
 		m.DetailForecastSheetFootnote(),
 	} {
 		if !h.tt.HasText(want) {
@@ -754,6 +756,117 @@ func TestDetailCatchUpWorkOnlyNoGlobalFallback(t *testing.T) {
 		}
 	}
 	h.click(m.DetailCatchUpClose())
+	h.settle()
+}
+
+func TestDetailForecastChartHoverAndMotion(t *testing.T) {
+	h, d, now := openTestDetail(t, 6)
+	m := locales.In("zh-Hans")
+	loc := now.Location()
+	if loc == nil {
+		loc = time.Local
+	}
+
+	hist := []forecasts.ReleaseEvent{
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[0].id, At: now.AddDate(0, 0, -29)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[1].id, At: now.AddDate(0, 0, -22)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[2].id, At: now.AddDate(0, 0, -15)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[3].id, At: now.AddDate(0, 0, -8)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[4].id, At: now.AddDate(0, 0, -1)},
+	}
+	winStart := localDayStart(now.AddDate(0, 0, 5), loc)
+	winEnd := winStart.AddDate(0, 0, 2)
+	seedForecastForDetail(h.a, d, now, forecasts.EditionForecast{
+		MangaID:   d.m.id,
+		SourceID:  d.sourceID,
+		Start:     winStart,
+		End:       winEnd,
+		HasWindow: true,
+		Samples:   5,
+	}, hist)
+	d.chapters[4].name = "第 5 话"
+	d.base = chapterBase{}
+
+	// 1. With ReduceMotion=false: entrance requests animation frames, then settles to idle.
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+	bumpEpoch()
+	h.settle()
+	act(func() { d.forecastSheet = true })()
+	h.tt.Frame()
+	if !h.tt.FrameRequested() {
+		t.Fatalf("expected entrance animation to request frames on open")
+	}
+	for range 55 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	if h.tt.FrameRequested() {
+		t.Fatalf("expected forecast sheet entrance animation to settle with zero idle frames")
+	}
+
+	// Hover latest release dot -> tooltip shows source, release date, and gap.
+	rect, ok := h.tt.Find(m.DetailForecastChartAria())
+	if !ok {
+		t.Fatalf("forecast rhythm chart not found")
+	}
+	model := h.a.buildForecastChartModel(d, h.a.workForecast(h.a.detailForecastKey(d)).summary, now, loc, m)
+	toScreenX := func(tm time.Time) float32 {
+		trackW := max(rect.W-forecastPadX*2, 40)
+		frac := tm.Sub(model.startDay).Hours() / 24 / model.totalDays
+		return rect.X + forecastPadX + float32(min(max(frac, 0), 1))*trackW
+	}
+	cy := rect.Y + forecastPadY + forecastTopAxisH + 40
+	lastDot := ui.Point{X: toScreenX(model.lanes[0].pts[len(model.lanes[0].pts)-1].day), Y: cy}
+	h.tt.MoveTo(lastDot)
+	for range 12 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	wantRel := formatDateLong(m, model.lanes[0].pts[len(model.lanes[0].pts)-1].day)
+	if !h.tt.HasText(m.DetailForecastTipGap(7)) || !h.tt.HasText(wantRel) {
+		t.Errorf("release hover tooltip missing date/gap (%q, %q); visible text: %q", wantRel, m.DetailForecastTipGap(7), h.tt.Texts())
+	}
+
+	// Hover predicted window -> tooltip switches to expected window.
+	_, _, winCX := forecastWindowGeom(toScreenX, model.lanes[0].edition, loc)
+	h.tt.MoveTo(ui.Point{X: winCX, Y: cy})
+	for range 12 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	wantWin := m.DetailForecastTipExpected(formatDateWindow(m, winStart, winEnd, loc))
+	if !h.tt.HasText(wantWin) {
+		t.Errorf("window hover tooltip missing %q; visible text: %q", wantWin, h.tt.Texts())
+	}
+
+	// Move outside chart -> tooltip exits.
+	h.tt.MoveTo(ui.Point{X: 10, Y: 10})
+	for range 20 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	if h.tt.HasText(wantWin) {
+		t.Errorf("expected hover tooltip to disappear after leaving chart")
+	}
+
+	// Close sheet.
+	h.click(m.DetailForecastSheetClose())
+	h.settle()
+
+	// 2. With ReduceMotion=true: dialog stays crisp and still supports hover tooltips.
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	act(func() { d.forecastSheet = true })()
+	h.tt.Frame()
+	rect, ok = h.tt.Find(m.DetailForecastChartAria())
+	if !ok {
+		t.Fatalf("forecast rhythm chart missing with ReduceMotion=true")
+	}
+	h.tt.MoveTo(ui.Point{X: winCX, Y: rect.Y + forecastPadY + forecastTopAxisH + 40})
+	h.tt.Frame()
+	if !h.tt.HasText(wantWin) {
+		t.Errorf("expected hover tooltip with ReduceMotion=true; missing %q", wantWin)
+	}
+	h.click(m.DetailForecastSheetClose())
 	h.settle()
 }
 
@@ -1119,6 +1232,58 @@ func TestDetailInfoShots(t *testing.T) {
 	save("after-wide-en-light", 1280, 960, false, "en", false, nil)
 	save("after-sheet-forecast-light", 1280, 960, false, "zh-Hans", false, func(d *detail) { d.forecastSheet = true })
 	save("after-sheet-forecast-dark", 1280, 960, true, "zh-Hans", false, func(d *detail) { d.forecastSheet = true })
+	save("after-sheet-forecast-overdue-dark", 1280, 960, true, "zh-Hans", true, func(d *detail) {
+		seedDualOverdueForecast(h.a, d, now)
+		d.forecastSheet = true
+	})
+	save("after-sheet-forecast-hover-dark", 1280, 960, true, "zh-Hans", false, func(d *detail) {
+		d.forecastSheet = true
+	})
+	// Re-open with hover over predicted window to verify floating rsTip isn't clipped.
+	{
+		h.tt.SetDark(true)
+		h.tt.SetLocale("zh-Hans")
+		h.tt.Resize(1280, 960)
+		act(func() {
+			d.closeInfoSheets()
+			seedDetailShotData(h.a, d, now, img, bmp, false)
+			d.list.jump(0, style.Start)
+			d.forecastSheet = true
+		})()
+		for range 8 {
+			h.tt.Advance(80 * time.Millisecond)
+			h.tt.Frame()
+		}
+		m := locales.In("zh-Hans")
+		if rect, ok := h.tt.Find(m.DetailForecastChartAria()); ok {
+			loc := now.Location()
+			if loc == nil {
+				loc = time.Local
+			}
+			sum := h.a.workForecast(h.a.detailForecastKey(d)).summary
+			model := h.a.buildForecastChartModel(d, sum, now, loc, m)
+			toScreenX := func(tm time.Time) float32 {
+				trackW := max(rect.W-forecastPadX*2, 40)
+				frac := tm.Sub(model.startDay).Hours() / 24 / model.totalDays
+				return rect.X + forecastPadX + float32(min(max(frac, 0), 1))*trackW
+			}
+			_, _, cx := forecastWindowGeom(toScreenX, model.lanes[0].edition, loc)
+			cy := rect.Y + forecastPadY + forecastTopAxisH + 40
+			h.tt.MoveTo(ui.Point{X: cx, Y: cy})
+			for range 15 {
+				h.tt.Advance(20 * time.Millisecond)
+				h.tt.Frame()
+			}
+			if f, err := os.Create(filepath.Join(dir, "after-sheet-forecast-hover-dark.png")); err == nil {
+				_ = png.Encode(f, h.tt.Image())
+				_ = f.Close()
+			}
+		}
+	}
+	save("after-sheet-forecast-irregular-light", 1280, 960, false, "zh-Hans", false, func(d *detail) {
+		seedIrregularForecast(h.a, d, now)
+		d.forecastSheet = true
+	})
 	save("after-sheet-catchup-light", 1280, 960, false, "zh-Hans", false, func(d *detail) { d.catchUpSheet = true })
 	save("after-sheet-timeline-light", 1280, 960, false, "zh-Hans", false, func(d *detail) { d.timelineSheet = true })
 	save("after-sheet-timeline-dark", 1280, 960, true, "zh-Hans", false, func(d *detail) { d.timelineSheet = true })
@@ -1163,4 +1328,195 @@ func TestDetailInfoShots(t *testing.T) {
 		d.timelineSheet = true
 	})
 	save("after-sheet-bookmarks-light", 1280, 960, false, "zh-Hans", false, func(d *detail) { d.bookmarksSheet = true })
+}
+
+func seedDualOverdueForecast(a *app, d *detail, now time.Time) {
+	altID := d.m.id + 100
+	alt := &detail{
+		m:        &manga{id: altID, source: "海港漫画"},
+		source:   "海港漫画",
+		sourceID: "src-harbor",
+	}
+	d.m.source = "竹林书屋"
+	d.work = &workDetail{
+		work: backend.Work{
+			ID:       77,
+			MangaIDs: []int{d.m.id, altID},
+		},
+		members: []backend.Manga{
+			{ID: d.m.id, SourceID: d.sourceID, SourceName: "竹林书屋"},
+			{ID: altID, SourceID: "src-harbor", SourceName: "海港漫画"},
+		},
+		others: map[int]*detail{d.m.id: d, altID: alt},
+	}
+	hist := []forecasts.ReleaseEvent{
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[0].id, At: now.AddDate(0, 0, -93)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[1].id, At: now.AddDate(0, 0, -74)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[2].id, At: now.AddDate(0, 0, -55)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[3].id, At: now.AddDate(0, 0, -36)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[4].id, At: now.AddDate(0, 0, -21)},
+		{MangaID: altID, SourceID: "src-harbor", ChapterID: 901, At: now.AddDate(0, 0, -92)},
+		{MangaID: altID, SourceID: "src-harbor", ChapterID: 902, At: now.AddDate(0, 0, -75)},
+		{MangaID: altID, SourceID: "src-harbor", ChapterID: 903, At: now.AddDate(0, 0, -58)},
+		{MangaID: altID, SourceID: "src-harbor", ChapterID: 904, At: now.AddDate(0, 0, -41)},
+		{MangaID: altID, SourceID: "src-harbor", ChapterID: 905, At: now.AddDate(0, 0, -24)},
+	}
+	s := a.ensureUpdateForecasts()
+	key := a.detailForecastKey(d)
+	entry := a.ensureDetailEntry(key)
+	entry.status = forecastsReady
+	entry.summary = forecasts.WorkSummary{
+		WorkID:         key.WorkID,
+		PrimaryMangaID: d.m.id,
+		Key:            key,
+		History:        hist,
+		Editions: []forecasts.EditionForecast{
+			{MangaID: d.m.id, SourceID: d.sourceID, Reason: forecasts.ReasonOverdue, IsOverdue: true, Samples: 8},
+			{MangaID: altID, SourceID: "src-harbor", Reason: forecasts.ReasonOverdue, IsOverdue: true, Samples: 8},
+		},
+		HasOverdue: true,
+	}
+	entry.loadedAt = now
+	s.touchDetail(entry)
+}
+
+func seedIrregularForecast(a *app, d *detail, now time.Time) {
+	d.work = nil
+	hist := []forecasts.ReleaseEvent{
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[0].id, At: now.AddDate(0, 0, -99)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[1].id, At: now.AddDate(0, 0, -61)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[2].id, At: now.AddDate(0, 0, -55)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[3].id, At: now.AddDate(0, 0, -11)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[4].id, At: now.AddDate(0, 0, -5)},
+	}
+	seedForecastForDetail(a, d, now, forecasts.EditionForecast{
+		MangaID:  d.m.id,
+		SourceID: d.sourceID,
+		Reason:   forecasts.ReasonIrregular,
+		Samples:  4,
+	}, hist)
+}
+
+// Export 60fps MP4 motion previews of the redesigned forecast sheet (open -> entrance -> hover sweep -> close).
+// Requires SUKIMI_FORECAST_VIDEO; uses fictional data only.
+func TestDetailForecastMotionVideo(t *testing.T) {
+	dir := os.Getenv("SUKIMI_FORECAST_VIDEO")
+	if dir == "" {
+		t.Skip("run only when exporting forecast sheet motion videos")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setForTest(t, &glassShaderOnCPU, true)
+	setForTest(t, &flowShaderOnCPU, true)
+
+	recordCase := func(name string, overdue bool, seedExtra func(*app, *detail, time.Time)) {
+		t.Helper()
+		h, d, now := openTestDetail(t, 6)
+		h.until("initial covers loaded", h.coversLoaded)
+		img := makeSeaCoverImage()
+		bmp := ui.NewBitmap(img)
+		h.tt.SetDark(true)
+		h.tt.SetLocale("zh-Hans")
+		h.tt.Resize(960, 720)
+		setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+		act(func() {
+			d.closeInfoSheets()
+			seedDetailShotData(h.a, d, now, img, bmp, overdue)
+			if seedExtra != nil {
+				seedExtra(h.a, d, now)
+			}
+			d.list.jump(0, style.Start)
+		})()
+		for range 8 {
+			h.tt.Advance(20 * time.Millisecond)
+			h.tt.Frame()
+		}
+
+		framesDir := filepath.Join(t.TempDir(), "frames-"+name)
+		if err := os.MkdirAll(framesDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		const fps = 30
+		n := 0
+		rec := func(dur time.Duration) {
+			steps := int(dur * fps / time.Second)
+			for range steps {
+				f, err := os.Create(filepath.Join(framesDir, fmt.Sprintf("%04d.png", n)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := png.Encode(f, h.tt.Image()); err != nil {
+					f.Close()
+					t.Fatal(err)
+				}
+				f.Close()
+				n++
+				h.drain("frame", func() bool { return true })
+				h.tt.Advance(time.Second / fps)
+			}
+		}
+
+		m := locales.In("zh-Hans")
+		loc := now.Location()
+		if loc == nil {
+			loc = time.Local
+		}
+
+		// Before trigger
+		rec(300 * time.Millisecond)
+		// Open sheet (full 120..860ms choreographed entrance animation + settle)
+		act(func() { d.openInfoSheet(&d.forecastSheet) })()
+		rec(1100 * time.Millisecond)
+
+		// Hover sweep across chart points
+		rect, ok := h.tt.Find(m.DetailForecastChartAria())
+		if !ok {
+			t.Fatalf("chart missing in video capture %s", name)
+		}
+		sum := h.a.workForecast(h.a.detailForecastKey(d)).summary
+		model := h.a.buildForecastChartModel(d, sum, now, loc, m)
+		toScreenX := func(tm time.Time) float32 {
+			trackW := max(rect.W-forecastPadX*2, 40)
+			frac := tm.Sub(model.startDay).Hours() / 24 / model.totalDays
+			return rect.X + forecastPadX + float32(min(max(frac, 0), 1))*trackW
+		}
+		if len(model.lanes) > 0 {
+			lane := model.lanes[0]
+			cy := rect.Y + forecastPadY + forecastTopAxisH + 40
+			if len(lane.pts) >= 2 {
+				p1 := lane.pts[len(lane.pts)-2].day
+				h.tt.MoveTo(ui.Point{X: toScreenX(p1), Y: cy})
+				rec(450 * time.Millisecond)
+				p2 := lane.pts[len(lane.pts)-1].day
+				h.tt.MoveTo(ui.Point{X: toScreenX(p2), Y: cy})
+				rec(500 * time.Millisecond)
+			}
+			if lane.hasWin {
+				_, _, cx := forecastWindowGeom(toScreenX, lane.edition, loc)
+				h.tt.MoveTo(ui.Point{X: cx, Y: cy})
+				rec(550 * time.Millisecond)
+			} else if lane.overdue {
+				h.tt.MoveTo(ui.Point{X: toScreenX(now.In(loc)), Y: cy})
+				rec(550 * time.Millisecond)
+			}
+			// Move off chart
+			h.tt.MoveTo(ui.Point{X: 120, Y: 500})
+			rec(350 * time.Millisecond)
+		}
+
+		// Close sheet
+		act(func() { d.forecastSheet = false })()
+		rec(400 * time.Millisecond)
+
+		out := filepath.Join(dir, name+".mp4")
+		cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", fmt.Sprint(fps),
+			"-i", filepath.Join(framesDir, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", out)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("ffmpeg %s: %v: %s", name, err, b)
+		}
+	}
+
+	recordCase("forecast-sheet-window-dark", false, nil)
+	recordCase("forecast-sheet-overdue-dark", true, seedDualOverdueForecast)
 }

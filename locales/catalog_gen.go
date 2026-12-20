@@ -37319,6 +37319,246 @@ func (msgs Messages) DetailForecastSamples(count int) string {
 	return Catalog.Format(msgs.locale, "detailForecastSamples", map[string]any{"count": count})
 }
 
+// DetailForecastBadgeOverdue says "未按往常时间更新"
+// in the language the app shows.
+func DetailForecastBadgeOverdue() string {
+	return Catalog.Say("detailForecastBadgeOverdue", nil)
+}
+
+// DetailForecastBadgeOverdue says "未按往常时间更新"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBadgeOverdue() string {
+	return Catalog.Format(msgs.locale, "detailForecastBadgeOverdue", nil)
+}
+
+// DetailForecastBadgeIrregular says "不输出预测窗口"
+// in the language the app shows.
+func DetailForecastBadgeIrregular() string {
+	return Catalog.Say("detailForecastBadgeIrregular", nil)
+}
+
+// DetailForecastBadgeIrregular says "不输出预测窗口"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBadgeIrregular() string {
+	return Catalog.Format(msgs.locale, "detailForecastBadgeIrregular", nil)
+}
+
+// DetailForecastMetricCycle says "更新周期"
+// in the language the app shows.
+func DetailForecastMetricCycle() string {
+	return Catalog.Say("detailForecastMetricCycle", nil)
+}
+
+// DetailForecastMetricCycle says "更新周期"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMetricCycle() string {
+	return Catalog.Format(msgs.locale, "detailForecastMetricCycle", nil)
+}
+
+// DetailForecastMetricLatest says "最近更新"
+// in the language the app shows.
+func DetailForecastMetricLatest() string {
+	return Catalog.Say("detailForecastMetricLatest", nil)
+}
+
+// DetailForecastMetricLatest says "最近更新"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMetricLatest() string {
+	return Catalog.Format(msgs.locale, "detailForecastMetricLatest", nil)
+}
+
+// DetailForecastMetricSamples says "统计样本"
+// in the language the app shows.
+func DetailForecastMetricSamples() string {
+	return Catalog.Say("detailForecastMetricSamples", nil)
+}
+
+// DetailForecastMetricSamples says "统计样本"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMetricSamples() string {
+	return Catalog.Format(msgs.locale, "detailForecastMetricSamples", nil)
+}
+
+// DetailForecastMetricSince says "距上次更新"
+// in the language the app shows.
+func DetailForecastMetricSince() string {
+	return Catalog.Say("detailForecastMetricSince", nil)
+}
+
+// DetailForecastMetricSince says "距上次更新"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMetricSince() string {
+	return Catalog.Format(msgs.locale, "detailForecastMetricSince", nil)
+}
+
+// DetailForecastMetricRange says "间隔范围"
+// in the language the app shows.
+func DetailForecastMetricRange() string {
+	return Catalog.Say("detailForecastMetricRange", nil)
+}
+
+// DetailForecastMetricRange says "间隔范围"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMetricRange() string {
+	return Catalog.Format(msgs.locale, "detailForecastMetricRange", nil)
+}
+
+// DetailForecastMetricRecords says "近期记录"
+// in the language the app shows.
+func DetailForecastMetricRecords() string {
+	return Catalog.Say("detailForecastMetricRecords", nil)
+}
+
+// DetailForecastMetricRecords says "近期记录"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMetricRecords() string {
+	return Catalog.Format(msgs.locale, "detailForecastMetricRecords", nil)
+}
+
+// DetailForecastDaysApprox says "约 {days} 天"
+// in the language the app shows.
+func DetailForecastDaysApprox(days int) string {
+	return Catalog.Say("detailForecastDaysApprox", map[string]any{"days": days})
+}
+
+// DetailForecastDaysApprox says "约 {days} 天"
+// in the language of msgs.
+func (msgs Messages) DetailForecastDaysApprox(days int) string {
+	return Catalog.Format(msgs.locale, "detailForecastDaysApprox", map[string]any{"days": days})
+}
+
+// DetailForecastDays says "{days} 天"
+// in the language the app shows.
+func DetailForecastDays(days int) string {
+	return Catalog.Say("detailForecastDays", map[string]any{"days": days})
+}
+
+// DetailForecastDays says "{days} 天"
+// in the language of msgs.
+func (msgs Messages) DetailForecastDays(days int) string {
+	return Catalog.Format(msgs.locale, "detailForecastDays", map[string]any{"days": days})
+}
+
+// DetailForecastDaysRange says "{min}–{max} 天"
+// in the language the app shows.
+func DetailForecastDaysRange(min int, max int) string {
+	return Catalog.Say("detailForecastDaysRange", map[string]any{"min": min, "max": max})
+}
+
+// DetailForecastDaysRange says "{min}–{max} 天"
+// in the language of msgs.
+func (msgs Messages) DetailForecastDaysRange(min int, max int) string {
+	return Catalog.Format(msgs.locale, "detailForecastDaysRange", map[string]any{"min": min, "max": max})
+}
+
+// DetailForecastCountTimes says "近 {count} 次"
+// in the language the app shows.
+func DetailForecastCountTimes(count int) string {
+	return Catalog.Say("detailForecastCountTimes", map[string]any{"count": count})
+}
+
+// DetailForecastCountTimes says "近 {count} 次"
+// in the language of msgs.
+func (msgs Messages) DetailForecastCountTimes(count int) string {
+	return Catalog.Format(msgs.locale, "detailForecastCountTimes", map[string]any{"count": count})
+}
+
+// DetailForecastRecordsCount says "{count} 次"
+// in the language the app shows.
+func DetailForecastRecordsCount(count int) string {
+	return Catalog.Say("detailForecastRecordsCount", map[string]any{"count": count})
+}
+
+// DetailForecastRecordsCount says "{count} 次"
+// in the language of msgs.
+func (msgs Messages) DetailForecastRecordsCount(count int) string {
+	return Catalog.Format(msgs.locale, "detailForecastRecordsCount", map[string]any{"count": count})
+}
+
+// DetailForecastChartTitle says "发布节奏"
+// in the language the app shows.
+func DetailForecastChartTitle() string {
+	return Catalog.Say("detailForecastChartTitle", nil)
+}
+
+// DetailForecastChartTitle says "发布节奏"
+// in the language of msgs.
+func (msgs Messages) DetailForecastChartTitle() string {
+	return Catalog.Format(msgs.locale, "detailForecastChartTitle", nil)
+}
+
+// DetailForecastLegendRelease says "实际发布"
+// in the language the app shows.
+func DetailForecastLegendRelease() string {
+	return Catalog.Say("detailForecastLegendRelease", nil)
+}
+
+// DetailForecastLegendRelease says "实际发布"
+// in the language of msgs.
+func (msgs Messages) DetailForecastLegendRelease() string {
+	return Catalog.Format(msgs.locale, "detailForecastLegendRelease", nil)
+}
+
+// DetailForecastLegendWindow says "预计窗口"
+// in the language the app shows.
+func DetailForecastLegendWindow() string {
+	return Catalog.Say("detailForecastLegendWindow", nil)
+}
+
+// DetailForecastLegendWindow says "预计窗口"
+// in the language of msgs.
+func (msgs Messages) DetailForecastLegendWindow() string {
+	return Catalog.Format(msgs.locale, "detailForecastLegendWindow", nil)
+}
+
+// DetailForecastLegendWaiting says "待更新"
+// in the language the app shows.
+func DetailForecastLegendWaiting() string {
+	return Catalog.Say("detailForecastLegendWaiting", nil)
+}
+
+// DetailForecastLegendWaiting says "待更新"
+// in the language of msgs.
+func (msgs Messages) DetailForecastLegendWaiting() string {
+	return Catalog.Format(msgs.locale, "detailForecastLegendWaiting", nil)
+}
+
+// DetailForecastTipGap says "间隔 {days} 天"
+// in the language the app shows.
+func DetailForecastTipGap(days int) string {
+	return Catalog.Say("detailForecastTipGap", map[string]any{"days": days})
+}
+
+// DetailForecastTipGap says "间隔 {days} 天"
+// in the language of msgs.
+func (msgs Messages) DetailForecastTipGap(days int) string {
+	return Catalog.Format(msgs.locale, "detailForecastTipGap", map[string]any{"days": days})
+}
+
+// DetailForecastTipExpected says "预计 {window}"
+// in the language the app shows.
+func DetailForecastTipExpected(window string) string {
+	return Catalog.Say("detailForecastTipExpected", map[string]any{"window": window})
+}
+
+// DetailForecastTipExpected says "预计 {window}"
+// in the language of msgs.
+func (msgs Messages) DetailForecastTipExpected(window string) string {
+	return Catalog.Format(msgs.locale, "detailForecastTipExpected", map[string]any{"window": window})
+}
+
+// DetailForecastTipSince says "距上次 {days} 天"
+// in the language the app shows.
+func DetailForecastTipSince(days int) string {
+	return Catalog.Say("detailForecastTipSince", map[string]any{"days": days})
+}
+
+// DetailForecastTipSince says "距上次 {days} 天"
+// in the language of msgs.
+func (msgs Messages) DetailForecastTipSince(days int) string {
+	return Catalog.Format(msgs.locale, "detailForecastTipSince", map[string]any{"days": days})
+}
+
 // DetailForecastSheetKicker says "预计下一话"
 // in the language the app shows.
 func DetailForecastSheetKicker() string {
