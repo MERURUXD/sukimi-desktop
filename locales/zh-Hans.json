@@ -4972,14 +4972,6 @@
     }
   },
   "detailTimelineRereadCount": "重读 {count} 话",
-  "@detailTimelineSheetTitle": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "detailTimelineSheetTitle": "阅读记录 · {title}",
   "detailTimelineClose": "关闭阅读记录",
   "detailTimelineStatTotal": "共读",
   "detailTimelineStatRead": "已读",
@@ -5001,11 +4993,43 @@
     }
   },
   "detailTimelineDaysValue": "{count} 天",
-  "detailTimelineChartTitle": "阅读进度",
-  "detailTimelineLegendNew": "新读",
-  "detailTimelineLegendReread": "重读",
-  "detailTimelineLegendNow": "当前进度",
+  "detailTimelineChartTitle": "阅读节奏",
+  "detailTimelineMetricChapters": "话数",
+  "detailTimelineMetricTime": "时长",
+  "detailTimelineMetricAria": "阅读节奏指标",
+  "detailTimelineProgressLabel": "全作进度",
+  "detailTimelineProgressAria": "全作章节阅读进度轨",
+  "@detailTimelineProgressFrac": {
+    "placeholders": {
+      "read": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineProgressFrac": "{read} / {total} 话",
+  "@detailTimelineProgressTotal": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineProgressTotal": "共 {total} 话",
+  "@detailTimelineGapDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineGapDays": "{days}天",
+  "detailTimelineByWeek": "按周汇总",
+  "detailTimelineByMonth": "按月汇总",
   "detailTimelineTagReread": "重读",
+  "detailTimelineTagMixedReread": "含重读",
   "detailTimelineTagFirst": "首次",
   "@detailTimelineChapterNum": {
     "placeholders": {
@@ -5026,6 +5050,28 @@
     }
   },
   "detailTimelineChapterRange": "第 {from}–{to} 话",
+  "@detailTimelineTitleRange": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineTitleRange": "{from} – {to}",
+  "@detailTimelineDateSpan": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineDateSpan": "{from} – {to}",
   "@detailTimelineChapterPage": {
     "placeholders": {
       "chapter": {
@@ -5044,8 +5090,16 @@
       }
     }
   },
-  "detailTimelineJump": "去第 {chapter} 话",
-  "detailTimelineJumpFallback": "去阅读",
+  "detailTimelineJump": "打开第 {chapter} 话",
+  "@detailTimelineJumpNamed": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineJumpNamed": "打开{chapter}",
+  "detailTimelineJumpFallback": "打开阅读",
   "detailTimelineLoadMore": "加载更多",
   "detailTimelineEmpty": "暂无阅读记录",
   "detailTimelineUnsupported": "当前服务端不支持阅读记录",
@@ -5060,31 +5114,6 @@
   },
   "detailTimelineVisits": "{count} 次阅读",
   "detailTimelineUndated": "早期记录",
-  "@detailTimelineSummary": {
-    "placeholders": {
-      "read": {
-        "type": "int"
-      },
-      "time": {
-        "type": "String"
-      },
-      "days": {
-        "type": "int"
-      }
-    }
-  },
-  "detailTimelineSummary": "已读 {read} 话 · 共读 {time} · {days} 天",
-  "@detailTimelineSummaryNoTime": {
-    "placeholders": {
-      "read": {
-        "type": "int"
-      },
-      "days": {
-        "type": "int"
-      }
-    }
-  },
-  "detailTimelineSummaryNoTime": "已读 {read} 话 · {days} 天",
   "detailBookmarksLabel": "书签",
   "@detailBookmarksCount": {
     "placeholders": {

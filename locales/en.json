@@ -3777,14 +3777,6 @@
     }
   },
   "detailTimelineRereadCount": "{count} reread",
-  "@detailTimelineSheetTitle": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "detailTimelineSheetTitle": "Reading history · {title}",
   "detailTimelineClose": "Close reading history",
   "detailTimelineStatTotal": "Total",
   "detailTimelineStatRead": "Read",
@@ -3806,11 +3798,43 @@
     }
   },
   "detailTimelineDaysValue": "{count} d",
-  "detailTimelineChartTitle": "Reading progress",
-  "detailTimelineLegendNew": "New",
-  "detailTimelineLegendReread": "Reread",
-  "detailTimelineLegendNow": "Current",
+  "detailTimelineChartTitle": "Reading rhythm",
+  "detailTimelineMetricChapters": "Chapters",
+  "detailTimelineMetricTime": "Time",
+  "detailTimelineMetricAria": "Reading rhythm metric",
+  "detailTimelineProgressLabel": "Work progress",
+  "detailTimelineProgressAria": "Overall work reading progress track",
+  "@detailTimelineProgressFrac": {
+    "placeholders": {
+      "read": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineProgressFrac": "{read} / {total} ch",
+  "@detailTimelineProgressTotal": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineProgressTotal": "{total} ch",
+  "@detailTimelineGapDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineGapDays": "{days}d",
+  "detailTimelineByWeek": "Weekly",
+  "detailTimelineByMonth": "Monthly",
   "detailTimelineTagReread": "Reread",
+  "detailTimelineTagMixedReread": "Incl. reread",
   "detailTimelineTagFirst": "First",
   "@detailTimelineChapterNum": {
     "placeholders": {
@@ -3831,6 +3855,28 @@
     }
   },
   "detailTimelineChapterRange": "Ch. {from}–{to}",
+  "@detailTimelineTitleRange": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineTitleRange": "{from} – {to}",
+  "@detailTimelineDateSpan": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineDateSpan": "{from} – {to}",
   "@detailTimelineChapterPage": {
     "placeholders": {
       "chapter": {
@@ -3850,6 +3896,14 @@
     }
   },
   "detailTimelineJump": "Open ch. {chapter}",
+  "@detailTimelineJumpNamed": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineJumpNamed": "Open {chapter}",
   "detailTimelineJumpFallback": "Open",
   "detailTimelineLoadMore": "Load more",
   "detailTimelineEmpty": "No reading history yet",
@@ -3865,31 +3919,6 @@
   },
   "detailTimelineVisits": "{count} sessions",
   "detailTimelineUndated": "Earlier",
-  "@detailTimelineSummary": {
-    "placeholders": {
-      "read": {
-        "type": "int"
-      },
-      "time": {
-        "type": "String"
-      },
-      "days": {
-        "type": "int"
-      }
-    }
-  },
-  "detailTimelineSummary": "{read} read · {time} · {days} days",
-  "@detailTimelineSummaryNoTime": {
-    "placeholders": {
-      "read": {
-        "type": "int"
-      },
-      "days": {
-        "type": "int"
-      }
-    }
-  },
-  "detailTimelineSummaryNoTime": "{read} read · {days} days",
   "detailBookmarksLabel": "Bookmarks",
   "@detailBookmarksCount": {
     "placeholders": {

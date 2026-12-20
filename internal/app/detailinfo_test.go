@@ -550,11 +550,14 @@ func TestDetailTimelineSingleDayAndStats(t *testing.T) {
 	if h.tt.HasText(m.DetailEstUnderMinute()) {
 		t.Errorf("timeline avg stat must not divide timed minutes by total read count (got %q)", m.DetailEstUnderMinute())
 	}
+	if _, ok := h.tt.Find(m.DetailTimelineProgressAria()); !ok {
+		t.Errorf("single-day timeline should display full-work progress track")
+	}
 	if _, ok := h.tt.Find(m.DetailTimelineChartAria()); ok {
-		t.Errorf("single-day timeline should hide trajectory chart")
+		t.Errorf("single-day timeline should hide multi-day rhythm bar chart")
 	}
 
-	// Adding a second reading day should display the trajectory chart and compute avg across 2 timed chapters.
+	// Adding a second reading day should display both progress track and rhythm bar chart, and compute avg across 2 timed chapters.
 	day2 := day1.AddDate(0, 0, -5)
 	twoVisits := append(singleVisits, backend.ReadingVisit{
 		ReadingSession: backend.ReadingSession{
@@ -573,12 +576,414 @@ func TestDetailTimelineSingleDayAndStats(t *testing.T) {
 	bumpEpoch()
 	h.settle()
 
+	if _, ok := h.tt.Find(m.DetailTimelineProgressAria()); !ok {
+		t.Errorf("multi-day timeline should display full-work progress track")
+	}
 	if _, ok := h.tt.Find(m.DetailTimelineChartAria()); !ok {
-		t.Errorf("multi-day timeline should display trajectory chart")
+		t.Errorf("multi-day timeline should display rhythm bar chart")
 	}
 	if !h.tt.HasText(rsDuration(m, 4*time.Minute)) {
 		t.Errorf("two-chapter avg should be %q; visible text: %q", rsDuration(m, 4*time.Minute), h.tt.Texts())
 	}
+}
+
+func seedMixedVolumeTwoDayTimeline(a *app, d *detail, now time.Time) {
+	loc := now.Location()
+	if loc == nil {
+		loc = time.Local
+	}
+	if len(d.chapters) >= 4 {
+		d.chapters[0].name = "第 1 卷"
+		d.chapters[0].order = 1
+		d.chapters[0].read = true
+		d.chapters[1].name = "第 80 话"
+		d.chapters[1].order = 80
+		d.chapters[1].read = true
+		d.chapters[2].name = "第 81 话"
+		d.chapters[2].order = 81
+		d.chapters[2].read = true
+		d.chapters[3].name = "第 82 话"
+		d.chapters[3].order = 82
+		d.chapters[3].read = true
+		for i := 4; i < len(d.chapters); i++ {
+			d.chapters[i].name = fmt.Sprintf("第 %d 话", 82+i-3)
+			d.chapters[i].order = 82 + i - 3
+			d.chapters[i].read = false
+		}
+	}
+	d.base = chapterBase{}
+
+	scope, fallback := a.detailTimelineScope(d)
+	today := time.Date(now.Year(), now.Month(), now.Day(), 20, 0, 0, 0, loc)
+	day1 := today.AddDate(0, 0, -5)
+	visits := []backend.ReadingVisit{
+		{
+			ReadingSession: backend.ReadingSession{
+				ID:      "p-mix-1",
+				Chapter: d.chapters[2].id,
+				Started: day1,
+				Active:  2 * time.Minute,
+				Ended:   day1.Add(2 * time.Minute),
+				Pages:   []backend.PageRange{{Start: 0, End: 20}},
+			},
+			MangaID:  d.m.id,
+			SourceID: d.sourceID,
+		},
+		{
+			ReadingSession: backend.ReadingSession{
+				ID:      "p-mix-2",
+				Chapter: d.chapters[3].id,
+				Started: today,
+				Active:  45 * time.Second,
+				Ended:   today.Add(45 * time.Second),
+				Pages:   []backend.PageRange{{Start: 0, End: 20}},
+			},
+			MangaID:  d.m.id,
+			SourceID: d.sourceID,
+		},
+	}
+	tl := timeline.Build(visits, timeline.Options{Location: loc, Complete: false})
+	for i := range tl.Days {
+		for j := range tl.Days[i].Visits {
+			if tl.Days[i].Visits[j].ID == "p-mix-1" {
+				tl.Days[i].Visits[j].Reread = true
+			}
+		}
+	}
+	a.timeline = &readingTimelineState{
+		status:          timelineReady,
+		supported:       true,
+		supportKnown:    true,
+		requestedScope:  scope,
+		activeScope:     scope,
+		fallbackMangaID: fallback,
+		visits:          visits,
+		timeline:        tl,
+	}
+}
+
+func seedHundredChapterTimeline(a *app, d *detail, now time.Time) {
+	loc := now.Location()
+	if loc == nil {
+		loc = time.Local
+	}
+	chs := make([]chapter, 100)
+	for i := range chs {
+		id := 5000 + i + 1
+		chs[i] = chapter{
+			id:       id,
+			order:    i + 1,
+			name:     fmt.Sprintf("第 %d 话", i+1),
+			pages:    20,
+			uploaded: now.AddDate(0, 0, -(100 - i)).Unix(),
+			read:     i < 98,
+		}
+	}
+	d.chapters = chs
+	d.lastRead = chs[97].id
+	d.base = chapterBase{}
+
+	today := time.Date(now.Year(), now.Month(), now.Day(), 20, 0, 0, 0, loc)
+	var visits []backend.ReadingVisit
+	seq := 0
+	addSpan := func(daysAgo, fromCh, toCh int, totalMin int) {
+		st := today.AddDate(0, 0, -daysAgo)
+		count := toCh - fromCh + 1
+		perSec := max(totalMin*60/max(count, 1), 1)
+		for chNum := fromCh; chNum <= toCh; chNum++ {
+			seq++
+			t0 := st.Add(time.Duration(chNum-fromCh) * time.Minute)
+			visits = append(visits, backend.ReadingVisit{
+				ReadingSession: backend.ReadingSession{
+					ID:      fmt.Sprintf("p-100-%d", seq),
+					Chapter: chs[chNum-1].id,
+					Started: t0,
+					Active:  time.Duration(perSec) * time.Second,
+					Ended:   t0.Add(time.Duration(perSec) * time.Second),
+					Pages:   []backend.PageRange{{Start: 0, End: 20}},
+				},
+				MangaID:  d.m.id,
+				SourceID: d.sourceID,
+			})
+		}
+	}
+	// Realistic 100-chapter reading pattern:
+	// Day 1 binge (1-65, 180m), Day 2 catch-up (66-88, 60m), weekly follows (89-93),
+	// 21-day hiatus, 3-chapter mini-catchup (94-96, 15m), final weekly follows (97-98).
+	addSpan(80, 1, 65, 180)
+	addSpan(79, 66, 88, 60)
+	addSpan(72, 89, 89, 4)
+	addSpan(65, 90, 90, 3)
+	addSpan(58, 91, 91, 5)
+	addSpan(51, 92, 92, 4)
+	addSpan(44, 93, 93, 3)
+	addSpan(23, 94, 96, 15) // 21-day gap before this day
+	addSpan(16, 97, 97, 4)
+	addSpan(9, 98, 98, 5)
+
+	scope, fallback := a.detailTimelineScope(d)
+	a.timeline = &readingTimelineState{
+		status:          timelineReady,
+		supported:       true,
+		supportKnown:    true,
+		requestedScope:  scope,
+		activeScope:     scope,
+		fallbackMangaID: fallback,
+		visits:          visits,
+		timeline:        timeline.Build(visits, timeline.Options{Location: loc, Complete: false}),
+	}
+}
+
+func TestDetailTimelineChartHoverAndMotion(t *testing.T) {
+	h, d, now := openTestDetail(t, 6)
+	m := locales.In("zh-Hans")
+	loc := now.Location()
+	if loc == nil {
+		loc = time.Local
+	}
+
+	// 1. Mixed volume + 2-day timeline: clean labels and volume jump formatting.
+	seedMixedVolumeTwoDayTimeline(h.a, d, now)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+	bumpEpoch()
+	h.settle()
+	act(func() { d.timelineSheet = true })()
+	h.tt.Frame()
+	if !h.tt.FrameRequested() {
+		t.Fatalf("expected timeline entrance animation to request frames on open")
+	}
+	for range 55 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	if h.tt.FrameRequested() {
+		t.Fatalf("expected timeline entrance animation to settle with zero idle frames")
+	}
+	for _, bad := range []string{"第 卷 1 话", "第卷1话", "第 卷 1"} {
+		if h.tt.HasText(bad) {
+			t.Errorf("timeline sheet should not display malformed volume label %q; texts: %q", bad, h.tt.Texts())
+		}
+	}
+	for _, want := range []string{m.DetailTimelineChapterNum("81"), m.DetailTimelineChapterNum("82"), m.DetailTimelineJump("81"), m.DetailTimelineJump("82")} {
+		if !h.tt.HasText(want) {
+			t.Errorf("timeline sheet missing %q; visible text: %q", want, h.tt.Texts())
+		}
+	}
+	chIdx := h.a.chapterOrderMap(d)
+	volPos := chIdx.byID[d.chapters[0].id]
+	if volPos.num != "" {
+		t.Errorf("volume chapter num should be empty to avoid wrapping, got %q", volPos.num)
+	}
+	if got := timelineJumpLabel(m, volPos); got != m.DetailTimelineJumpNamed(volPos.title) {
+		t.Errorf("volume jump label = %q, want %q", got, m.DetailTimelineJumpNamed(volPos.title))
+	}
+	h.click(m.DetailTimelineClose())
+	h.settle()
+
+	// 2. 100-chapter binge + weekly follow-up + 21-day gap:
+	//    non-overlapping bars, sqrt compression, gap badge, metric toggle, linked progress track, continuous hover.
+	seedHundredChapterTimeline(h.a, d, now)
+	act(func() { d.timelineSheet = true })()
+	for range 55 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	if h.tt.FrameRequested() {
+		t.Fatalf("expected 100-chapter timeline entrance to settle with zero idle frames")
+	}
+	chIdx = h.a.chapterOrderMap(d)
+	model := h.a.buildTimelineChartModel(d, h.a.timeline.timeline, chIdx, loc, m)
+	if model.granularity != timelineByDay || len(model.bars) != 10 {
+		t.Fatalf("expected 10 daily bars, got granularity=%d count=%d", model.granularity, len(model.bars))
+	}
+	if model.readCount != 98 || model.totalChapters != 100 {
+		t.Errorf("expected progress 98/100, got %d/%d", model.readCount, model.totalChapters)
+	}
+
+	// Verify gap badge (>= 14 days) computed cleanly.
+	foundGap := false
+	for _, b := range model.bars {
+		if b.gapBeforeDays == 21 {
+			foundGap = true
+		}
+	}
+	if !foundGap {
+		t.Errorf("expected 21-day gap badge in bars: %+v", model.bars)
+	}
+
+	rect, ok := h.tt.Find(m.DetailTimelineChartAria())
+	if !ok {
+		t.Fatalf("timeline rhythm chart not found")
+	}
+	if _, ok := h.tt.Find(m.DetailTimelineProgressAria()); !ok {
+		t.Fatalf("timeline progress track not found")
+	}
+	plotX := rect.X + timelinePadX + timelineAxisL
+	plotW := max(rect.W-timelinePadX*2-timelineAxisL, 40)
+	xs, _, _ := timelineBarLayout(model.bars, plotX, plotW)
+	if xs[1]-xs[0] < 18 {
+		t.Errorf("consecutive binge days should stay cleanly separated: xs[0]=%.1f xs[1]=%.1f", xs[0], xs[1])
+	}
+
+	// Verify sqrt bar heights preserve contrast between 1, 3, 23, and 65 chapters.
+	scaleCh := timelineMetricMax(model, 0)
+	h65 := timelineBarHeight(model.bars[0], scaleCh, 0, timelineBarPlotH)
+	h23 := timelineBarHeight(model.bars[1], scaleCh, 0, timelineBarPlotH)
+	h1 := timelineBarHeight(model.bars[2], scaleCh, 0, timelineBarPlotH)
+	h3 := timelineBarHeight(model.bars[7], scaleCh, 0, timelineBarPlotH)
+	if !(h1 >= 7 && h3 > h1+4 && h23 > h3 && h65 > h23) {
+		t.Errorf("unexpected sqrt heights: h1=%.2f h3=%.2f h23=%.2f h65=%.2f", h1, h3, h23, h65)
+	}
+
+	// Hover Day 1 -> tooltip shows Day 1 binge info.
+	midY := rect.Y + timelineBarTop + timelineBarPlotH/2
+	h.tt.MoveTo(ui.Point{X: xs[0], Y: midY})
+	for range 20 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	want1 := timelineHoverText(model.bars[0], model.granularity, m)
+	tipRect1, ok := h.tt.Find(want1)
+	if !ok {
+		t.Fatalf("day 1 hover tooltip %q missing; visible text: %q", want1, h.tt.Texts())
+	}
+
+	// Hover midpoint gap between bar 0 and bar 1 -> tooltip stays mounted (no dead zone).
+	h.tt.MoveTo(ui.Point{X: (xs[0] + xs[1]) / 2, Y: midY})
+	for range 2 {
+		h.tt.Advance(16 * time.Millisecond)
+		h.tt.Frame()
+	}
+	want2 := timelineHoverText(model.bars[1], model.granularity, m)
+	if !h.tt.HasText(want1) && !h.tt.HasText(want2) {
+		t.Fatalf("expected hover tooltip to remain visible in gap between bars; visible text: %q", h.tt.Texts())
+	}
+
+	// Return to bar 0, settle, then jump to last bar and verify continuous sliding.
+	h.tt.MoveTo(ui.Point{X: xs[0], Y: midY})
+	for range 20 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	if r, ok := h.tt.Find(want1); ok {
+		tipRect1 = r
+	}
+	lastIdx := len(model.bars) - 1
+	wantLast := timelineHoverText(model.bars[lastIdx], model.granularity, m)
+	h.tt.MoveTo(ui.Point{X: xs[lastIdx], Y: midY})
+	h.tt.Advance(16 * time.Millisecond)
+	h.tt.Frame()
+	h.tt.Advance(16 * time.Millisecond)
+	h.tt.Frame()
+	midRect, ok := h.tt.Find(wantLast)
+	if !ok {
+		t.Fatalf("last bar hover tooltip %q missing mid-transition; visible text: %q", wantLast, h.tt.Texts())
+	}
+	for range 25 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	endRect, ok := h.tt.Find(wantLast)
+	if !ok {
+		t.Fatalf("last bar hover tooltip %q missing settled; visible text: %q", wantLast, h.tt.Texts())
+	}
+	if !(endRect.X > tipRect1.X && midRect.X > tipRect1.X && midRect.X < endRect.X) {
+		t.Errorf("expected tooltip X to slide continuously: start=%.2f mid=%.2f end=%.2f", tipRect1.X, midRect.X, endRect.X)
+	}
+
+	// Move outside chart -> tooltip exits.
+	h.tt.MoveTo(ui.Point{X: 10, Y: 10})
+	for range 20 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	if h.tt.HasText(wantLast) {
+		t.Errorf("expected hover tooltip to disappear after leaving chart")
+	}
+
+	// Toggle Chapters -> Time and verify the chart Y-axis gutter AND bar plot actually morph and settle.
+	imgCh := h.tt.Image()
+	h.click(m.DetailTimelineMetricTime())
+	if !h.tt.FrameRequested() {
+		t.Errorf("expected switching to Time metric to request morph animation frames")
+	}
+	for range 20 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	if h.tt.FrameRequested() {
+		t.Errorf("expected Time metric morph animation to settle with zero idle frames")
+	}
+	imgTime := h.tt.Image()
+	countDiff := func(a, b *image.RGBA, r image.Rectangle) int {
+		r = r.Intersect(a.Bounds()).Intersect(b.Bounds())
+		n := 0
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	gutter := image.Rect(int(rect.X+timelinePadX), int(rect.Y+timelineBarTop-10), int(rect.X+timelinePadX+timelineAxisL), int(rect.Y+timelineBarTop+timelineBarPlotH+4))
+	plotArea := image.Rect(int(rect.X+timelinePadX+timelineAxisL), int(rect.Y+timelineBarTop), int(rect.X+rect.W-timelinePadX), int(rect.Y+timelineBarTop+timelineBarPlotH))
+	if diff := countDiff(imgCh, imgTime, gutter); diff < 40 {
+		t.Errorf("expected Y-axis gutter labels to change from Chapters to Time (diff=%d px, rect=%v)", diff, gutter)
+	}
+	if diff := countDiff(imgCh, imgTime, plotArea); diff < 40 {
+		t.Errorf("expected bar plot heights to morph from Chapters to Time (diff=%d px, rect=%v)", diff, plotArea)
+	}
+	h.click(m.DetailTimelineMetricChapters())
+	for range 20 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	if h.tt.FrameRequested() {
+		t.Errorf("expected switching back to Chapters metric to settle with zero idle frames")
+	}
+
+	h.click(m.DetailTimelineClose())
+	h.settle()
+
+	// 3. Auto-aggregation for > 24 reading days -> <= 24 weekly/monthly buckets.
+	var manyVisits []backend.ReadingVisit
+	for i := range 36 {
+		day := now.AddDate(0, 0, -i*3)
+		manyVisits = append(manyVisits, backend.ReadingVisit{
+			ReadingSession: backend.ReadingSession{
+				ID:      fmt.Sprintf("p-many-%d", i),
+				Chapter: d.chapters[i%len(d.chapters)].id,
+				Started: day,
+				Active:  5 * time.Minute,
+				Ended:   day.Add(5 * time.Minute),
+			},
+			MangaID:  d.m.id,
+			SourceID: d.sourceID,
+		})
+	}
+	manyTL := timeline.Build(manyVisits, timeline.Options{Location: loc, Complete: false})
+	aggModel := h.a.buildTimelineChartModel(d, manyTL, chIdx, loc, m)
+	if aggModel.granularity == timelineByDay || len(aggModel.bars) > timelineMaxBars {
+		t.Errorf("expected >24 days to aggregate into <=%d buckets, got granularity=%d count=%d", timelineMaxBars, aggModel.granularity, len(aggModel.bars))
+	}
+
+	// 4. With ReduceMotion=true: dialog stays crisp and still supports hover tooltips.
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	act(func() { d.timelineSheet = true })()
+	h.tt.Frame()
+	rect, ok = h.tt.Find(m.DetailTimelineChartAria())
+	if !ok {
+		t.Fatalf("timeline rhythm chart missing with ReduceMotion=true")
+	}
+	h.tt.MoveTo(ui.Point{X: xs[lastIdx], Y: rect.Y + timelineBarTop + timelineBarPlotH/2})
+	h.tt.Frame()
+	if !h.tt.HasText(wantLast) {
+		t.Errorf("expected hover tooltip with ReduceMotion=true; missing %q", wantLast)
+	}
+	h.click(m.DetailTimelineClose())
+	h.settle()
 }
 
 func TestDetailForecastIrregularRespectsServerWithHistory(t *testing.T) {
@@ -816,27 +1221,63 @@ func TestDetailForecastChartHoverAndMotion(t *testing.T) {
 		return rect.X + forecastPadX + float32(min(max(frac, 0), 1))*trackW
 	}
 	cy := rect.Y + forecastPadY + forecastTopAxisH + 40
-	lastDot := ui.Point{X: toScreenX(model.lanes[0].pts[len(model.lanes[0].pts)-1].day), Y: cy}
-	h.tt.MoveTo(lastDot)
-	for range 12 {
+	// Hover first release dot -> tooltip anchors near the left side.
+	firstDot := ui.Point{X: toScreenX(model.lanes[0].pts[0].day), Y: cy}
+	h.tt.MoveTo(firstDot)
+	for range 20 {
 		h.tt.Advance(20 * time.Millisecond)
 		h.tt.Frame()
 	}
-	wantRel := formatDateLong(m, model.lanes[0].pts[len(model.lanes[0].pts)-1].day)
-	if !h.tt.HasText(m.DetailForecastTipGap(7)) || !h.tt.HasText(wantRel) {
-		t.Errorf("release hover tooltip missing date/gap (%q, %q); visible text: %q", wantRel, m.DetailForecastTipGap(7), h.tt.Texts())
+	wantFirst := forecastHoverText(model.lanes[0], forecastHit{lane: 0, kind: forecastHitRelease, idx: 0}, loc, m)
+	tipRect1, ok := h.tt.Find(wantFirst)
+	if !ok {
+		t.Fatalf("first release hover tooltip %q missing; visible text: %q", wantFirst, h.tt.Texts())
 	}
 
-	// Hover predicted window -> tooltip switches to expected window.
-	_, _, winCX := forecastWindowGeom(toScreenX, model.lanes[0].edition, loc)
-	h.tt.MoveTo(ui.Point{X: winCX, Y: cy})
-	for range 12 {
+	// Hover midpoint empty space between second-to-last and last dot -> tooltip stays mounted (no dead zone).
+	prevX := toScreenX(model.lanes[0].pts[len(model.lanes[0].pts)-2].day)
+	lastX := toScreenX(model.lanes[0].pts[len(model.lanes[0].pts)-1].day)
+	h.tt.MoveTo(ui.Point{X: (prevX + lastX) / 2, Y: cy})
+	for range 2 {
+		h.tt.Advance(16 * time.Millisecond)
+		h.tt.Frame()
+	}
+	wantPrev := forecastHoverText(model.lanes[0], forecastHit{lane: 0, kind: forecastHitRelease, idx: len(model.lanes[0].pts) - 2}, loc, m)
+	wantLast := forecastHoverText(model.lanes[0], forecastHit{lane: 0, kind: forecastHitRelease, idx: len(model.lanes[0].pts) - 1}, loc, m)
+	if !h.tt.HasText(wantPrev) && !h.tt.HasText(wantLast) {
+		t.Fatalf("expected hover tooltip to remain visible in gap between release dots; visible text: %q", h.tt.Texts())
+	}
+
+	// Move back to first dot and settle, then jump to predicted window and verify smooth continuous motion.
+	h.tt.MoveTo(firstDot)
+	for range 20 {
 		h.tt.Advance(20 * time.Millisecond)
 		h.tt.Frame()
 	}
-	wantWin := m.DetailForecastTipExpected(formatDateWindow(m, winStart, winEnd, loc))
-	if !h.tt.HasText(wantWin) {
-		t.Errorf("window hover tooltip missing %q; visible text: %q", wantWin, h.tt.Texts())
+	if r, ok := h.tt.Find(wantFirst); ok {
+		tipRect1 = r
+	}
+	_, _, winCX := forecastWindowGeom(toScreenX, model.lanes[0].edition, loc)
+	h.tt.MoveTo(ui.Point{X: winCX, Y: cy})
+	h.tt.Advance(16 * time.Millisecond)
+	h.tt.Frame()
+	h.tt.Advance(16 * time.Millisecond)
+	h.tt.Frame()
+	wantWin := forecastHoverText(model.lanes[0], forecastHit{lane: 0, kind: forecastHitWindow}, loc, m)
+	midRect, ok := h.tt.Find(wantWin)
+	if !ok {
+		t.Fatalf("window hover tooltip %q missing mid-transition; visible text: %q", wantWin, h.tt.Texts())
+	}
+	for range 25 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	endRect, ok := h.tt.Find(wantWin)
+	if !ok {
+		t.Fatalf("window hover tooltip %q missing settled; visible text: %q", wantWin, h.tt.Texts())
+	}
+	if !(endRect.X > tipRect1.X && midRect.X > tipRect1.X && midRect.X < endRect.X) {
+		t.Errorf("expected tooltip X to slide continuously: start=%.2f mid=%.2f end=%.2f", tipRect1.X, midRect.X, endRect.X)
 	}
 
 	// Move outside chart -> tooltip exits.
@@ -1287,6 +1728,110 @@ func TestDetailInfoShots(t *testing.T) {
 	save("after-sheet-catchup-light", 1280, 960, false, "zh-Hans", false, func(d *detail) { d.catchUpSheet = true })
 	save("after-sheet-timeline-light", 1280, 960, false, "zh-Hans", false, func(d *detail) { d.timelineSheet = true })
 	save("after-sheet-timeline-dark", 1280, 960, true, "zh-Hans", false, func(d *detail) { d.timelineSheet = true })
+	// Capture 6-day timeline with active hover tooltip on the bar chart.
+	{
+		h.tt.SetDark(true)
+		h.tt.SetLocale("zh-Hans")
+		h.tt.Resize(1280, 960)
+		act(func() {
+			d.closeInfoSheets()
+			seedDetailShotData(h.a, d, now, img, bmp, false)
+			d.list.jump(0, style.Start)
+			d.timelineSheet = true
+		})()
+		for range 12 {
+			h.tt.Advance(80 * time.Millisecond)
+			h.tt.Frame()
+		}
+		m := locales.In("zh-Hans")
+		if rect, ok := h.tt.Find(m.DetailTimelineChartAria()); ok {
+			loc := now.Location()
+			if loc == nil {
+				loc = time.Local
+			}
+			chIdx := h.a.chapterOrderMap(d)
+			model := h.a.buildTimelineChartModel(d, h.a.timeline.timeline, chIdx, loc, m)
+			if len(model.bars) >= 3 {
+				plotX := rect.X + timelinePadX + timelineAxisL
+				plotW := max(rect.W-timelinePadX*2-timelineAxisL, 40)
+				xs, _, _ := timelineBarLayout(model.bars, plotX, plotW)
+				hx := xs[len(model.bars)-3]
+				hy := rect.Y + timelineBarTop + timelineBarPlotH/2
+				h.tt.MoveTo(ui.Point{X: hx, Y: hy})
+				for range 15 {
+					h.tt.Advance(20 * time.Millisecond)
+					h.tt.Frame()
+				}
+				if f, err := os.Create(filepath.Join(dir, "after-sheet-timeline-hover-dark.png")); err == nil {
+					_ = png.Encode(f, h.tt.Image())
+					_ = f.Close()
+				}
+			}
+		}
+	}
+	// Restore original chapters after 100ch shot so subsequent shots keep the 6-chapter fixture.
+	origChapters := append([]chapter(nil), d.chapters...)
+	origLastRead := d.lastRead
+	// Capture 100-chapter binge + weekly follow-up + 21-day gap hovering Day 1 (highlights 1-65 on progress track).
+	{
+		h.tt.SetDark(true)
+		h.tt.SetLocale("zh-Hans")
+		h.tt.Resize(1280, 960)
+		act(func() {
+			d.closeInfoSheets()
+			seedDetailShotData(h.a, d, now, img, bmp, false)
+			seedHundredChapterTimeline(h.a, d, now)
+			d.list.jump(0, style.Start)
+			d.timelineSheet = true
+		})()
+		for range 12 {
+			h.tt.Advance(80 * time.Millisecond)
+			h.tt.Frame()
+		}
+		m := locales.In("zh-Hans")
+		if rect, ok := h.tt.Find(m.DetailTimelineChartAria()); ok {
+			loc := now.Location()
+			if loc == nil {
+				loc = time.Local
+			}
+			chIdx := h.a.chapterOrderMap(d)
+			model := h.a.buildTimelineChartModel(d, h.a.timeline.timeline, chIdx, loc, m)
+			if len(model.bars) >= 1 {
+				plotX := rect.X + timelinePadX + timelineAxisL
+				plotW := max(rect.W-timelinePadX*2-timelineAxisL, 40)
+				xs, _, _ := timelineBarLayout(model.bars, plotX, plotW)
+				h.tt.MoveTo(ui.Point{X: xs[0], Y: rect.Y + timelineBarTop + timelineBarPlotH/2})
+				for range 15 {
+					h.tt.Advance(20 * time.Millisecond)
+					h.tt.Frame()
+				}
+				if f, err := os.Create(filepath.Join(dir, "after-sheet-timeline-100ch-dark.png")); err == nil {
+					_ = png.Encode(f, h.tt.Image())
+					_ = f.Close()
+				}
+			}
+			// Move off-chart, toggle to Time mode, settle, and capture.
+			h.tt.MoveTo(ui.Point{X: 120, Y: 600})
+			h.click(m.DetailTimelineMetricTime())
+			for range 15 {
+				h.tt.Advance(20 * time.Millisecond)
+				h.tt.Frame()
+			}
+			if f, err := os.Create(filepath.Join(dir, "after-sheet-timeline-100ch-time-dark.png")); err == nil {
+				_ = png.Encode(f, h.tt.Image())
+				_ = f.Close()
+			}
+		}
+	}
+	act(func() {
+		d.chapters = origChapters
+		d.lastRead = origLastRead
+		d.base = chapterBase{}
+	})()
+	save("after-sheet-timeline-2day-dark", 1280, 960, true, "zh-Hans", false, func(d *detail) {
+		seedMixedVolumeTwoDayTimeline(h.a, d, now)
+		d.timelineSheet = true
+	})
 	save("after-sheet-timeline-single-light", 1280, 960, false, "zh-Hans", false, func(d *detail) {
 		loc := now.Location()
 		if loc == nil {
@@ -1519,4 +2064,107 @@ func TestDetailForecastMotionVideo(t *testing.T) {
 
 	recordCase("forecast-sheet-window-dark", false, nil)
 	recordCase("forecast-sheet-overdue-dark", true, seedDualOverdueForecast)
+}
+
+// Export 30fps MP4 motion preview of the redesigned reading timeline sheet (open -> entrance -> hover sweep -> close).
+// Requires SUKIMI_TIMELINE_VIDEO; uses fictional data only.
+func TestDetailTimelineMotionVideo(t *testing.T) {
+	dir := os.Getenv("SUKIMI_TIMELINE_VIDEO")
+	if dir == "" {
+		t.Skip("run only when exporting timeline sheet motion video")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setForTest(t, &glassShaderOnCPU, true)
+	setForTest(t, &flowShaderOnCPU, true)
+
+	h, d, now := openTestDetail(t, 6)
+	h.until("initial covers loaded", h.coversLoaded)
+	img := makeSeaCoverImage()
+	bmp := ui.NewBitmap(img)
+	h.tt.SetDark(true)
+	h.tt.SetLocale("zh-Hans")
+	h.tt.Resize(960, 720)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+	act(func() {
+		d.closeInfoSheets()
+		seedDetailShotData(h.a, d, now, img, bmp, false)
+		seedHundredChapterTimeline(h.a, d, now)
+		d.list.jump(0, style.Start)
+	})()
+	for range 8 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+
+	framesDir := filepath.Join(t.TempDir(), "frames-timeline-100ch-dark")
+	if err := os.MkdirAll(framesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const fps = 30
+	n := 0
+	rec := func(dur time.Duration) {
+		steps := int(dur * fps / time.Second)
+		for range steps {
+			f, err := os.Create(filepath.Join(framesDir, fmt.Sprintf("%04d.png", n)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := png.Encode(f, h.tt.Image()); err != nil {
+				f.Close()
+				t.Fatal(err)
+			}
+			f.Close()
+			n++
+			h.drain("frame", func() bool { return true })
+			h.tt.Advance(time.Second / fps)
+		}
+	}
+
+	m := locales.In("zh-Hans")
+	loc := now.Location()
+	if loc == nil {
+		loc = time.Local
+	}
+
+	// Before trigger
+	rec(250 * time.Millisecond)
+	// Open sheet (full 860ms choreographed entrance wave + settle)
+	act(func() { d.openInfoSheet(&d.timelineSheet) })()
+	rec(1050 * time.Millisecond)
+
+	// Linked hover sweep across Day 1 (1-65), Day 2 (66-88), mini-catchup (94-96), and latest day (98)
+	rect, ok := h.tt.Find(m.DetailTimelineChartAria())
+	if !ok {
+		t.Fatalf("timeline chart missing in video capture")
+	}
+	chIdx := h.a.chapterOrderMap(d)
+	model := h.a.buildTimelineChartModel(d, h.a.timeline.timeline, chIdx, loc, m)
+	plotX := rect.X + timelinePadX + timelineAxisL
+	plotW := max(rect.W-timelinePadX*2-timelineAxisL, 40)
+	xs, _, _ := timelineBarLayout(model.bars, plotX, plotW)
+	midY := rect.Y + timelineBarTop + timelineBarPlotH/2
+	for _, idx := range []int{0, 1, 7, len(model.bars) - 1} {
+		if idx < len(xs) {
+			h.tt.MoveTo(ui.Point{X: xs[idx], Y: midY})
+			rec(420 * time.Millisecond)
+		}
+	}
+	// Toggle Chapters -> Time to show smooth bar-height morph
+	h.tt.MoveTo(ui.Point{X: 120, Y: 500})
+	rec(200 * time.Millisecond)
+	h.click(m.DetailTimelineMetricTime())
+	rec(550 * time.Millisecond)
+
+	// Close sheet
+	act(func() { d.timelineSheet = false })()
+	rec(350 * time.Millisecond)
+
+	out := filepath.Join(dir, "timeline-sheet-100ch-dark.mp4")
+	cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", fmt.Sprint(fps),
+		"-i", filepath.Join(framesDir, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", out)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg timeline: %v: %s", err, b)
+	}
 }

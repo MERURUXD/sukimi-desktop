@@ -12,28 +12,41 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/forecasts"
 	"github.com/MERURUXD/sukimi-desktop/internal/readspeed"
 	"github.com/MERURUXD/sukimi-desktop/internal/timeline"
+	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 const (
-	stripRadius      float32 = 18
-	stripInlineMinW  float32 = 660 // fits up to 2 meta cells + bookmarks on one row at 1000px window width while still wrapping at 860px
-	stripInline4MinW float32 = 860 // fits forecast + catch-up + timeline + bookmarks on one row without squeezing
-	stripThumbCapW           = 6
-	stripThumbCapN           = 9
-	catchUpSegMax            = 10
-	forecastDaySpan          = 64
-	forecastLeadDays         = 50
-	forecastEnterDur         = 860 * time.Millisecond
-	forecastHoverDur         = 160 * time.Millisecond
-	forecastTopAxisH float32 = 28
-	forecastLaneH    float32 = 60
-	forecastBotAxisH float32 = 22
-	forecastPadX     float32 = 12
-	forecastPadY     float32 = 8
-	minBarHeightPx   float32 = 6
+	stripRadius          float32 = 18
+	stripInlineMinW      float32 = 660 // fits up to 2 meta cells + bookmarks on one row at 1000px window width while still wrapping at 860px
+	stripInline4MinW     float32 = 860 // fits forecast + catch-up + timeline + bookmarks on one row without squeezing
+	stripThumbCapW               = 6
+	stripThumbCapN               = 9
+	catchUpSegMax                = 10
+	forecastDaySpan              = 64
+	forecastLeadDays             = 50
+	forecastEnterDur             = 860 * time.Millisecond
+	forecastHoverDur             = 160 * time.Millisecond
+	forecastTopAxisH     float32 = 28
+	forecastLaneH        float32 = 60
+	forecastBotAxisH     float32 = 22
+	forecastPadX         float32 = 12
+	forecastPadY         float32 = 8
+	timelineEnterDur             = 860 * time.Millisecond
+	timelineHoverDur             = 160 * time.Millisecond
+	timelineMetricDur            = 220 * time.Millisecond
+	timelineMaxBars              = 24
+	timelineGapThreshold         = 14
+	timelinePadX         float32 = 14
+	timelinePadY         float32 = 10
+	timelineProgH        float32 = 54
+	timelineAxisL        float32 = 62
+	timelineBarTop       float32 = 40
+	timelineBarPlotH     float32 = 76
+	timelineBarAxisB     float32 = 24
+	minBarHeightPx       float32 = 6
 )
 
 func (a *app) detailForecastKey(d *detail) forecasts.WorkKey {
@@ -1391,7 +1404,7 @@ func forecastWindowGeom(toX func(time.Time) float32, ed forecasts.EditionForecas
 }
 
 func forecastChartHitTest(model forecastChartModel, w float32, now time.Time, loc *time.Location, px, py float32) forecastHit {
-	if w <= 0 || len(model.lanes) == 0 {
+	if w <= 0 || len(model.lanes) == 0 || px < 0 || px > w {
 		return forecastHit{lane: -1}
 	}
 	trackX := forecastPadX
@@ -1402,13 +1415,19 @@ func forecastChartHitTest(model forecastChartModel, w float32, now time.Time, lo
 	}
 	todayX := toX(now.In(loc))
 
-	laneIdx := int((py - forecastPadY - forecastTopAxisH) / forecastLaneH)
-	if laneIdx < 0 || laneIdx >= len(model.lanes) {
+	relY := py - forecastPadY - forecastTopAxisH
+	if relY < 0 {
+		return forecastHit{lane: -1}
+	}
+	laneIdx := int(relY / forecastLaneH)
+	if laneIdx >= len(model.lanes) {
 		return forecastHit{lane: -1}
 	}
 	lane := model.lanes[laneIdx]
 
-	bestDist := float32(18)
+	// Snap continuously to the nearest target along the lane with no dead zones,
+	// so rsTip stays mounted and slides smoothly across dates like the Stats page.
+	bestDist := float32(math.Inf(1))
 	best := forecastHit{lane: -1}
 	for i, pt := range lane.pts {
 		if pt.day.Before(model.startDay) || pt.day.After(model.endDay) {
@@ -1421,16 +1440,14 @@ func forecastChartHitTest(model forecastChartModel, w float32, now time.Time, lo
 		}
 	}
 	if lane.hasWin {
-		bx0, bw, cx := forecastWindowGeom(toX, lane.edition, loc)
-		if px >= bx0-6 && px <= bx0+bw+6 {
-			dist := float32(math.Abs(float64(px - cx)))
-			if best.lane < 0 || dist < bestDist {
-				return forecastHit{lane: laneIdx, kind: forecastHitWindow}
-			}
+		_, _, cx := forecastWindowGeom(toX, lane.edition, loc)
+		dist := float32(math.Abs(float64(px - cx)))
+		if dist < bestDist {
+			return forecastHit{lane: laneIdx, kind: forecastHitWindow}
 		}
 	} else if lane.overdue {
 		dist := float32(math.Abs(float64(px - todayX)))
-		if dist < 18 && (best.lane < 0 || dist < bestDist) {
+		if dist < bestDist {
 			return forecastHit{lane: laneIdx, kind: forecastHitWaiting}
 		}
 	}
@@ -2117,6 +2134,12 @@ func timelineTimedChapters(tl timeline.Timeline) int {
 	return len(chActive) + untied
 }
 
+type timelineMetricMotion struct {
+	cur  int
+	prev int
+	at   time.Time
+}
+
 func (a *app) readingTimelineSheet(d *detail) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -2129,9 +2152,12 @@ func (a *app) readingTimelineSheet(d *detail) {
 			style.Width(sheetWidthFunc(winSize, 600, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 680, 320)),
 			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
 		)).Label(m.DetailTimelineLabel())
+		// Capture entrance start and metric toggle once per sheet open so redraws never replay entrance or reset tab.
+		enterAt := c.Now()
+		metric := &timelineMetricMotion{}
 		ui.Dynamic(func() {
 			epoch.Get()
-			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
+			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
 
 				tlState := a.matchingTimeline(d)
 				accent, _ := coverAccent(d.m, t)
@@ -2142,21 +2168,46 @@ func (a *app) readingTimelineSheet(d *detail) {
 						readCount++
 					}
 				}
-				var summary string
-				if tlState != nil && (tlState.status == timelineReady || tlState.status == timelineLoadingMore) {
-					tl := tlState.timeline
-					if tl.TotalActive > 0 {
-						summary = m.DetailTimelineSummary(readCount, formatEstShort(m, tl.TotalActive), len(tl.Days))
+				ready := tlState != nil && (tlState.status == timelineReady || tlState.status == timelineLoadingMore)
+				var badge string
+				var dateSpan string
+				if len(d.chapters) > 0 && readCount == len(d.chapters) {
+					badge = m.DetailTimelineFinished()
+				} else if ready {
+					if rr := countRereadVisits(tlState.timeline); rr > 0 {
+						badge = m.DetailTimelineRereadCount(rr)
+					}
+				}
+				if ready && len(tlState.timeline.Days) > 0 {
+					days := tlState.timeline.Days
+					if len(days) == 1 {
+						dateSpan = m.DetailTimelineLast(formatDateLong(m, days[0].Date))
 					} else {
-						summary = m.DetailTimelineSummaryNoTime(readCount, len(tl.Days))
+						dateSpan = m.DetailTimelineDateSpan(
+							formatDateLong(m, days[len(days)-1].Date),
+							formatDateLong(m, days[0].Date),
+						)
 					}
 				}
 
-				ui.Row().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
-					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-						ui.Text(m.DetailTimelineSheetTitle(d.name())).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
-						if summary != "" {
-							ui.Text(summary).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+				// Header matching forecastBasisSheet hierarchy
+				ui.Row().Style(style.Gap(10), style.Align(style.Start)).Children(func() {
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+						ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
+							ui.Text(m.DetailTimelineLabel()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+							if badge != "" {
+								ui.Box().Style(
+									style.Height(20), style.Padding(0, 8), style.Radius(10),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Align(style.Center),
+								).Children(func() {
+									ui.Text(badge).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary), style.SingleLine(true))
+								})
+							}
+						})
+						ui.Text(d.name()).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true))
+						if dateSpan != "" {
+							ui.Text(dateSpan).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"))
 						}
 					})
 					closeBtn := glassIconButton("timeline-close", m.DetailTimelineClose(), iconClose, 30, 12)
@@ -2217,44 +2268,55 @@ func (a *app) readingTimelineSheet(d *detail) {
 						}
 						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12), style.Gap(2)).Children(func() {
 							ui.Text(x.k).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
-							ui.Text(x.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.SingleLine(true), style.FontFeatures("tnum"))
+							ui.Text(x.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
 						})
 					}
 				})
 
-				// Trajectory chart (shown only when at least 2 reading days can be plotted)
+				// Linked full-work progress track + non-linear reading rhythm bar chart.
 				chIdx := a.chapterOrderMap(d)
 				now := a.detailNow()
-				bars, maxRank, minDay := buildTimelineBars(tl, chIdx.byID, now)
-				if len(bars) >= 2 {
-					ui.Column().Style(
-						style.Radius(radiusMD), style.Padding(10, 12, 10, 12),
-						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
-						style.Gap(6),
-					).Children(func() {
-						ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
-							ui.Text(m.DetailTimelineChartTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+				loc := now.Location()
+				if loc == nil {
+					loc = time.Local
+				}
+				model := a.buildTimelineChartModel(d, tl, chIdx, loc, m)
+				if len(model.bars) >= 1 {
+					ui.Column().Style(style.Gap(8)).Children(func() {
+						ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+							titleTxt := m.DetailTimelineProgressLabel()
+							if len(model.bars) >= 2 {
+								titleTxt = m.DetailTimelineChartTitle()
+							}
+							ui.Text(titleTxt).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
+							if len(model.bars) >= 2 && model.granularity != timelineByDay {
+								gLbl := m.DetailTimelineByWeek()
+								if model.granularity == timelineByMonth {
+									gLbl = m.DetailTimelineByMonth()
+								}
+								ui.Box().Style(
+									style.Height(18), style.Padding(0, 7), style.Radius(9),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Align(style.Center),
+								).Children(func() {
+									ui.Text(gLbl).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+								})
+							}
 							ui.Spacer()
-							ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Wrap(true)).Children(func() {
-								ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-									ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(accent))
-									ui.Text(m.DetailTimelineLegendNew()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+							if len(model.bars) >= 2 && model.hasDur {
+								sel := metric.cur
+								capsuleTabsWith(&sel, capsuleTabsOpts{Size: sizeSM}, m.DetailTimelineMetricChapters(), m.DetailTimelineMetricTime()).
+									Label(m.DetailTimelineMetricAria()).OnChange(func() {
+									if sel != metric.cur {
+										metric.prev = metric.cur
+										metric.cur = sel
+										metric.at = c.Now()
+										touch()
+									}
 								})
-								ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-									ui.Box().Style(
-										style.Width(8), style.Height(8), style.Radius(4),
-										style.Background(style.RGBA(tk.InkSecondary.R, tk.InkSecondary.G, tk.InkSecondary.B, 0.15)),
-										style.BorderWidth(1.5), style.BorderColor(tk.InkSecondary),
-									)
-									ui.Text(m.DetailTimelineLegendReread()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
-								})
-								ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-									ui.Box().Style(style.Width(14), style.Height(2), style.Background(accent), style.Opacity(0.55))
-									ui.Text(m.DetailTimelineLegendNow()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
-								})
-							})
+							}
 						})
-						a.timelineTrajectoryChart(bars, maxRank, minDay, chIdx.labelByRank, now, accent, tk, m)
+						a.timelineVisualCard(model, metric, accent, tk, m, enterAt)
 					})
 				}
 
@@ -2265,11 +2327,11 @@ func (a *app) readingTimelineSheet(d *detail) {
 				).Children(func() {
 					ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
 						ui.Column().Style(style.Gap(2)).Children(func() {
-							for _, day := range tl.Days {
-								a.timelineDayRow(d, day, chIdx.byID, m, tk)
+							for i, day := range tl.Days {
+								a.timelineDayRow(d, day, chIdx.byID, m, tk, accent, i > 0)
 							}
 							if len(tl.Undated) > 0 {
-								a.timelineUndatedRow(d, tl.Undated, chIdx.byID, m, tk)
+								a.timelineUndatedRow(d, tl.Undated, chIdx.byID, m, tk, accent, len(tl.Days) > 0)
 							}
 							if tlState.next != "" {
 								ui.Row().Style(style.Padding(10, 0, 4, 0), style.Justify(style.Center)).Children(func() {
@@ -2303,8 +2365,9 @@ func (a *app) readingTimelineSheet(d *detail) {
 }
 
 type chPos struct {
-	rank  int // 1-based ordinal in oldest-first reading order
-	label string
+	rank  int    // 1-based ordinal in oldest-first reading order
+	num   string // bare number for Regular/Decimal/Part chapters; empty for volumes/extras/prologues
+	title string // localized display title, e.g. "第 81 话" or "第 1 卷"
 }
 
 type chapterOrderIndex struct {
@@ -2324,13 +2387,20 @@ func (a *app) chapterOrderMap(d *detail) chapterOrderIndex {
 		}
 		src.base.update([]*detail{src}, 0, nil, false)
 		for i, ch := range src.chapters {
-			lbl, _ := chapterNumText(m, src.base.heads[ch.id])
-			if lbl == "" {
-				lbl = strconv.Itoa(i + 1)
+			h := src.base.heads[ch.id]
+			numTxt, _ := chapterNumText(m, h)
+			title := chapterTitle(m, h, ch.name)
+			if title == "" {
+				title = m.DetailTimelineChapterNum(strconv.Itoa(i + 1))
+			}
+			var num string
+			switch h.Kind {
+			case workch.Regular, workch.Decimal, workch.Part:
+				num = numTxt
 			}
 			rk := i + 1
-			idx.byID[ch.id] = chPos{rank: rk, label: lbl}
-			idx.labelByRank[rk] = lbl
+			idx.byID[ch.id] = chPos{rank: rk, num: num, title: title}
+			idx.labelByRank[rk] = title
 		}
 	}
 	if d.work != nil && d.work.multi() {
@@ -2345,168 +2415,865 @@ func (a *app) chapterOrderMap(d *detail) chapterOrderIndex {
 	return idx
 }
 
-type timelineDayBar struct {
-	date   time.Time
-	lo, hi int
-	dur    time.Duration
-	reread bool
+func timelineRangeText(m locales.Messages, lo, hi chPos, visitCount int) string {
+	if lo.title == "" || hi.title == "" {
+		return m.DetailTimelineVisits(visitCount)
+	}
+	if lo.rank == hi.rank || lo.title == hi.title {
+		return lo.title
+	}
+	if lo.num != "" && hi.num != "" {
+		return m.DetailTimelineChapterRange(lo.num, hi.num)
+	}
+	return m.DetailTimelineTitleRange(lo.title, hi.title)
 }
 
-func buildTimelineBars(tl timeline.Timeline, chOrder map[int]chPos, now time.Time) ([]timelineDayBar, int, time.Time) {
-	loc := now.Location()
-	if loc == nil {
-		loc = time.Local
+func timelineJumpLabel(m locales.Messages, hi chPos) string {
+	if hi.num != "" {
+		return m.DetailTimelineJump(hi.num)
 	}
-	var bars []timelineDayBar
-	maxRank := 1
-	minDay := localDayStart(now, loc)
-	for i := len(tl.Days) - 1; i >= 0; i-- {
-		day := tl.Days[i]
-		lo, hi := 0, 0
-		allReread := len(day.Visits) > 0
-		for _, v := range day.Visits {
-			if !v.Reread {
-				allReread = false
-			}
-			if pos, ok := chOrder[v.Chapter]; ok {
-				if lo == 0 || pos.rank < lo {
-					lo = pos.rank
-				}
-				if pos.rank > hi {
-					hi = pos.rank
-				}
-			}
+	if hi.title != "" {
+		return m.DetailTimelineJumpNamed(hi.title)
+	}
+	return m.DetailTimelineJumpFallback()
+}
+
+type timelineGranularity uint8
+
+const (
+	timelineByDay timelineGranularity = iota
+	timelineByWeek
+	timelineByMonth
+)
+
+type timelineRankRange struct {
+	lo, hi int
+}
+
+type timelineBar struct {
+	startDate     time.Time
+	endDate       time.Time
+	lo, hi        int
+	loPos         chPos
+	hiPos         chPos
+	rangeText     string
+	chapters      int
+	dur           time.Duration
+	visits        int
+	allReread     bool
+	anyReread     bool
+	gapBeforeDays int
+}
+
+type timelineChartModel struct {
+	granularity   timelineGranularity
+	bars          []timelineBar // oldest first, <= timelineMaxBars
+	totalChapters int
+	readCount     int
+	firstTitle    string
+	lastTitle     string
+	readRanges    []timelineRankRange
+	visitedRanges []timelineRankRange
+	maxChapters   int
+	maxDur        time.Duration
+	hasDur        bool
+}
+
+func mergeRankRanges(in []timelineRankRange) []timelineRankRange {
+	if len(in) == 0 {
+		return nil
+	}
+	sorted := slices.Clone(in)
+	slices.SortFunc(sorted, func(a, b timelineRankRange) int {
+		if c := cmp.Compare(a.lo, b.lo); c != 0 {
+			return c
 		}
-		if hi == 0 {
+		return cmp.Compare(a.hi, b.hi)
+	})
+	out := []timelineRankRange{sorted[0]}
+	for _, r := range sorted[1:] {
+		last := &out[len(out)-1]
+		if r.lo <= last.hi+1 {
+			if r.hi > last.hi {
+				last.hi = r.hi
+			}
 			continue
 		}
-		if hi > maxRank {
-			maxRank = hi
-		}
-		if day.Date.Before(minDay) {
-			minDay = day.Date
-		}
-		bars = append(bars, timelineDayBar{date: day.Date, lo: lo, hi: hi, dur: day.TotalActive, reread: allReread})
+		out = append(out, r)
 	}
-	return bars, maxRank, minDay
+	return out
 }
 
-func (a *app) timelineTrajectoryChart(bars []timelineDayBar, maxRank int, minDay time.Time, labelByRank map[int]string, now time.Time, accent style.Color, tk uiTokens, m locales.Messages) {
-	loc := now.Location()
+func isoWeekStartLocal(t time.Time, loc *time.Location) time.Time {
+	d := localDayStart(t, loc)
+	offset := (int(d.Weekday()) + 6) % 7 // Monday = 0
+	return d.AddDate(0, 0, -offset)
+}
+
+func monthStartLocal(t time.Time, loc *time.Location) time.Time {
+	lt := t.In(loc)
+	return time.Date(lt.Year(), lt.Month(), 1, 0, 0, 0, 0, loc)
+}
+
+func (a *app) buildTimelineChartModel(d *detail, tl timeline.Timeline, chIdx chapterOrderIndex, loc *time.Location, m locales.Messages) timelineChartModel {
 	if loc == nil {
 		loc = time.Local
 	}
-	startDay := minDay.AddDate(0, 0, -3)
-	endDay := localDayStart(now, loc)
-	spanDays := max(endDay.Sub(startDay).Hours()/24, 1)
-
-	chart := ui.Box().Label(m.DetailTimelineChartAria()).Style(
-		style.Width(style.Fill), style.Height(136),
-	)
-	chart.Draw(func(p *ui.Painter, rect ui.Rect) {
-		padL, padR, padT, padB := float32(62), float32(14), float32(24), float32(22)
-		plotX := rect.X + padL
-		plotY := rect.Y + padT
-		plotW := max(rect.W-padL-padR, 40)
-		plotH := max(rect.H-padT-padB, 40)
-
-		// Horizontal grid lines + real chapter labels
-		gridTicks := []int{1, maxRank}
-		if maxRank >= 6 {
-			gridTicks = []int{1, maxRank / 2, maxRank}
-		}
-		yOfRank := func(r int) float32 {
-			if maxRank <= 1 {
-				return plotY + plotH
+	model := timelineChartModel{
+		totalChapters: len(d.chapters),
+	}
+	if model.totalChapters > 0 {
+		model.firstTitle = chIdx.labelByRank[1]
+		model.lastTitle = chIdx.labelByRank[model.totalChapters]
+		var curLo int
+		for i, ch := range d.chapters {
+			rk := i + 1
+			if ch.read {
+				model.readCount++
+				if curLo == 0 {
+					curLo = rk
+				}
+			} else if curLo > 0 {
+				model.readRanges = append(model.readRanges, timelineRankRange{lo: curLo, hi: rk - 1})
+				curLo = 0
 			}
-			frac := float32(r-1) / float32(maxRank-1)
-			return plotY + plotH - frac*plotH
 		}
-		for _, rk := range gridTicks {
-			y := yOfRank(rk)
-			p.Line(plotX, y, plotX+plotW, y, 1, tk.Hairline)
-			chLbl := labelByRank[rk]
-			if chLbl == "" {
-				chLbl = strconv.Itoa(rk)
-			}
-			lbl := p.ShapeText(m.DetailTimelineChapterNum(chLbl), style.FontSize(fontSmall), padL-8)
-			p.Text(lbl, rect.X+padL-8-lbl.Width, y-lbl.Height/2, tk.InkMuted)
+		if curLo > 0 {
+			model.readRanges = append(model.readRanges, timelineRankRange{lo: curLo, hi: model.totalChapters})
 		}
+	}
 
-		// Softened dashed "current progress" line at top rank
-		drawDashedLine(p, plotX, yOfRank(maxRank), plotX+plotW, yOfRank(maxRank), 1.2, style.RGBA(accent.R, accent.G, accent.B, 0.45), 5, 4)
-
-		// Bars (solid accent for new-read, hollow capsule for reread)
-		lastLabelRight := plotX - 100
-		for _, b := range bars {
-			frac := b.date.Sub(startDay).Hours() / 24 / spanDays
-			x := plotX + float32(min(max(frac, 0), 1))*plotW
-			yTop := yOfRank(b.hi)
-			yBot := yOfRank(b.lo)
-			bh := max(yBot-yTop, 10)
-			if yBot-yTop < 10 {
-				yTop = min(max(yTop-(10-(yBot-yTop))/2, plotY), plotY+plotH-10)
-			}
-			barRect := ui.Rect{X: x - 5, Y: yTop, W: 10, H: bh}
-			if b.reread {
-				p.Fill(barRect, style.RGBA(tk.InkSecondary.R, tk.InkSecondary.G, tk.InkSecondary.B, 0.14), 5)
-				p.Border(barRect, tk.InkSecondary, 1.8, 5)
+	type rawEntry struct {
+		day       time.Time
+		lo, hi    int
+		loPos     chPos
+		hiPos     chPos
+		chIDs     map[int]struct{}
+		dur       time.Duration
+		visits    int
+		allReread bool
+		anyReread bool
+	}
+	var rawDays []rawEntry
+	for i := len(tl.Days) - 1; i >= 0; i-- {
+		day := tl.Days[i]
+		e := rawEntry{
+			day:       localDayStart(day.Date, loc),
+			chIDs:     map[int]struct{}{},
+			dur:       day.TotalActive,
+			visits:    len(day.Visits),
+			allReread: len(day.Visits) > 0,
+		}
+		for _, v := range day.Visits {
+			if v.Reread {
+				e.anyReread = true
 			} else {
-				p.Fill(barRect, accent, 5)
+				e.allReread = false
 			}
-			if b.dur > 0 {
-				dl := p.ShapeText(formatEstShort(m, b.dur), style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 64)
-				lx := min(max(x-dl.Width/2, plotX), plotX+plotW-dl.Width)
-				if lx >= lastLabelRight+6 {
-					p.Text(dl, lx, max(yTop-dl.Height-6, rect.Y+2), tk.Ink)
-					lastLabelRight = lx + dl.Width
+			if v.Chapter > 0 {
+				e.chIDs[v.Chapter] = struct{}{}
+			}
+			if pos, ok := chIdx.byID[v.Chapter]; ok {
+				if e.lo == 0 || pos.rank < e.lo {
+					e.lo, e.loPos = pos.rank, pos
+				}
+				if pos.rank > e.hi {
+					e.hi, e.hiPos = pos.rank, pos
 				}
 			}
 		}
+		if e.hi == 0 {
+			continue
+		}
+		rawDays = append(rawDays, e)
+	}
+	if len(rawDays) == 0 {
+		return model
+	}
 
-		// Small today tick & axis date labels (no harsh full-height right-edge dashed line)
-		todayX := plotX + plotW
-		p.Line(todayX, plotY+plotH, todayX, plotY+plotH+4, 1, tk.Hairline)
-		startLbl := p.ShapeText(formatDateMD(startDay), style.FontSize(fontSmall), 48)
-		p.Text(startLbl, plotX, plotY+plotH+6, tk.InkMuted)
-		todayLbl := p.ShapeText(m.DetailForecastToday(), style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 48)
-		p.Text(todayLbl, todayX-todayLbl.Width, plotY+plotH+6, accent)
+	aggregate := func(gran timelineGranularity, keyFn func(time.Time) time.Time) []timelineBar {
+		var out []timelineBar
+		var chSets []map[int]struct{}
+		idxByKey := map[time.Time]int{}
+		for _, e := range rawDays {
+			k := keyFn(e.day)
+			idx, ok := idxByKey[k]
+			if !ok {
+				idx = len(out)
+				idxByKey[k] = idx
+				out = append(out, timelineBar{
+					startDate: e.day,
+					endDate:   e.day,
+					lo:        e.lo,
+					hi:        e.hi,
+					loPos:     e.loPos,
+					hiPos:     e.hiPos,
+					dur:       e.dur,
+					visits:    e.visits,
+					allReread: e.allReread,
+					anyReread: e.anyReread,
+				})
+				set := map[int]struct{}{}
+				for id := range e.chIDs {
+					set[id] = struct{}{}
+				}
+				chSets = append(chSets, set)
+				continue
+			}
+			b := &out[idx]
+			if e.day.Before(b.startDate) {
+				b.startDate = e.day
+			}
+			if e.day.After(b.endDate) {
+				b.endDate = e.day
+			}
+			if e.lo > 0 && (b.lo == 0 || e.lo < b.lo) {
+				b.lo, b.loPos = e.lo, e.loPos
+			}
+			if e.hi > b.hi {
+				b.hi, b.hiPos = e.hi, e.hiPos
+			}
+			b.dur += e.dur
+			b.visits += e.visits
+			if e.anyReread {
+				b.anyReread = true
+			}
+			if !e.allReread {
+				b.allReread = false
+			}
+			for id := range e.chIDs {
+				chSets[idx][id] = struct{}{}
+			}
+		}
+		for i := range out {
+			b := &out[i]
+			b.chapters = len(chSets[i])
+			if b.chapters == 0 {
+				b.chapters = max(b.visits, 1)
+			}
+			b.rangeText = timelineRangeText(m, b.loPos, b.hiPos, b.visits)
+		}
+		_ = gran
+		return out
+	}
+
+	switch {
+	case len(rawDays) <= timelineMaxBars:
+		model.granularity = timelineByDay
+		model.bars = aggregate(timelineByDay, func(d time.Time) time.Time { return d })
+	default:
+		weekly := aggregate(timelineByWeek, func(d time.Time) time.Time { return isoWeekStartLocal(d, loc) })
+		if len(weekly) <= timelineMaxBars {
+			model.granularity = timelineByWeek
+			model.bars = weekly
+		} else {
+			monthly := aggregate(timelineByMonth, func(d time.Time) time.Time { return monthStartLocal(d, loc) })
+			if len(monthly) > timelineMaxBars {
+				monthly = monthly[len(monthly)-timelineMaxBars:]
+			}
+			model.granularity = timelineByMonth
+			model.bars = monthly
+		}
+	}
+
+	var visited []timelineRankRange
+	for i := range model.bars {
+		b := &model.bars[i]
+		if i > 0 {
+			prev := model.bars[i-1]
+			b.gapBeforeDays = max(int(math.Round(b.startDate.Sub(prev.endDate).Hours()/24)), 0)
+		}
+		if b.chapters > model.maxChapters {
+			model.maxChapters = b.chapters
+		}
+		if b.dur > model.maxDur {
+			model.maxDur = b.dur
+		}
+		if b.lo > 0 && b.hi >= b.lo {
+			visited = append(visited, timelineRankRange{lo: b.lo, hi: b.hi})
+		}
+	}
+	model.hasDur = model.maxDur > 0
+	model.visitedRanges = mergeRankRanges(visited)
+	return model
+}
+
+func timelineBarLayout(bars []timelineBar, plotX, plotW float32) (xs []float32, barW float32, gapXs []float32) {
+	n := len(bars)
+	if n == 0 {
+		return nil, 0, nil
+	}
+	totalUnits := float32(n)
+	for i := 1; i < n; i++ {
+		if bars[i].gapBeforeDays >= timelineGapThreshold {
+			totalUnits += 0.85
+		}
+	}
+	unitW := plotW / max(totalUnits, 1)
+	xs = make([]float32, n)
+	gapXs = make([]float32, n)
+	cursor := plotX
+	for i := range n {
+		if i > 0 && bars[i].gapBeforeDays >= timelineGapThreshold {
+			gapW := 0.85 * unitW
+			gapXs[i] = cursor + gapW/2
+			cursor += gapW
+		}
+		xs[i] = cursor + unitW/2
+		cursor += unitW
+	}
+	barW = min(max(unitW*0.56, 6), 24)
+	return xs, barW, gapXs
+}
+
+func timelineMetricMax(model timelineChartModel, metric int) float64 {
+	if metric == 1 {
+		return max(model.maxDur.Minutes(), 5)
+	}
+	return max(float64(model.maxChapters), 3)
+}
+
+func timelineBarHeight(b timelineBar, scaleMax float64, metric int, plotH float32) float32 {
+	var v float64
+	if metric == 1 {
+		v = b.dur.Minutes()
+	} else {
+		v = float64(b.chapters)
+	}
+	if v <= 0 || scaleMax <= 0 {
+		return 4
+	}
+	return max(float32(math.Sqrt(min(v/scaleMax, 1)))*plotH, 7)
+}
+
+type timelineYTick struct {
+	frac  float32
+	label string
+}
+
+func timelineYTicks(scaleMax float64, metric int, m locales.Messages) []timelineYTick {
+	if scaleMax <= 0 {
+		return nil
+	}
+	fmtVal := func(v float64) string {
+		if metric == 1 {
+			return formatEstShort(m, time.Duration(math.Round(v))*time.Minute)
+		}
+		return m.DetailTimelineChaptersValue(max(int(math.Round(v)), 1))
+	}
+	top := math.Round(scaleMax)
+	if top < 1 {
+		top = 1
+	}
+	ticks := []timelineYTick{{frac: 1, label: fmtVal(top)}}
+	mid := math.Round(scaleMax / 4)
+	if mid >= 1 && mid < top {
+		ticks = append([]timelineYTick{{frac: float32(math.Sqrt(mid / scaleMax)), label: fmtVal(mid)}}, ticks...)
+	}
+	return ticks
+}
+
+func timelineChartHitTest(bars []timelineBar, w, px, py float32, maxY float32) int {
+	if w <= 0 || len(bars) == 0 || px < 0 || px > w || py < 0 || py > maxY {
+		return -1
+	}
+	plotX := timelinePadX + timelineAxisL
+	plotW := max(w-timelinePadX*2-timelineAxisL, 40)
+	xs, _, _ := timelineBarLayout(bars, plotX, plotW)
+	bestIdx := -1
+	bestDist := float32(math.Inf(1))
+	for i, x := range xs {
+		dist := float32(math.Abs(float64(px - x)))
+		if dist < bestDist {
+			bestDist = dist
+			bestIdx = i
+		}
+	}
+	return bestIdx
+}
+
+func formatTimelineDateRange(m locales.Messages, start, end time.Time, gran timelineGranularity) string {
+	switch gran {
+	case timelineByMonth:
+		if isEnglishLocale(m) {
+			return start.Format("Jan")
+		}
+		return m.HomeMonthShort(int(start.Month()))
+	case timelineByWeek:
+		if start.Year() == end.Year() && start.Month() == end.Month() && start.Day() == end.Day() {
+			return formatDateLong(m, start)
+		}
+		if start.Month() == end.Month() && !isEnglishLocale(m) {
+			return m.DetailForecastDateRange(fmt.Sprintf("%d 月 %d", int(start.Month()), start.Day()), fmt.Sprintf("%d 日", end.Day()))
+		}
+		return m.DetailForecastDateRange(formatDateLong(m, start), formatDateLong(m, end))
+	default:
+		return formatDateLong(m, start)
+	}
+}
+
+func formatTimelineAxisDate(m locales.Messages, b timelineBar, gran timelineGranularity) string {
+	if gran == timelineByMonth {
+		return m.HomeMonthShort(int(b.startDate.Month()))
+	}
+	return formatDateMD(b.startDate)
+}
+
+func timelineHoverText(b timelineBar, gran timelineGranularity, m locales.Messages) string {
+	parts := []string{formatTimelineDateRange(m, b.startDate, b.endDate, gran), b.rangeText}
+	if b.chapters > 1 || b.lo != b.hi {
+		parts = append(parts, m.DetailTimelineChaptersValue(b.chapters))
+	}
+	switch {
+	case b.allReread:
+		parts = append(parts, m.DetailTimelineTagReread())
+	case b.anyReread:
+		parts = append(parts, m.DetailTimelineTagMixedReread())
+	}
+	if b.dur > 0 {
+		parts = append(parts, formatEstShort(m, b.dur))
+	} else if b.visits > 1 && b.chapters <= 1 {
+		parts = append(parts, m.DetailTimelineVisits(b.visits))
+	}
+	return joinNonEmpty(" · ", parts...)
+}
+
+func timelineRankRangeBounds(r timelineRankRange, total int, trackX, trackW float32) (x0, w float32) {
+	if total <= 0 || r.hi < r.lo {
+		return trackX, 0
+	}
+	lo := min(max(r.lo, 1), total)
+	hi := min(max(r.hi, lo), total)
+	f0 := float32(lo-1) / float32(total)
+	f1 := float32(hi) / float32(total)
+	x0 = trackX + f0*trackW
+	x1 := trackX + f1*trackW
+	w = max(x1-x0, 6)
+	if x0+w > trackX+trackW {
+		x0 = max(trackX, trackX+trackW-w)
+	}
+	return x0, min(w, trackW)
+}
+
+func (a *app) timelineVisualCard(model timelineChartModel, metric *timelineMetricMotion, accent style.Color, tk uiTokens, m locales.Messages, enterAt time.Time) {
+	c := ui.Current()
+	single := len(model.bars) == 1
+
+	// Outer container omits Overflow(Clip) so floating rsTip is never clipped.
+	card := ui.Column().Style(
+		style.Width(style.Fill), style.Radius(14),
+		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+	)
+	hv := ui.NewSignal(-1)
+	var hoverAt time.Time
+	prevLo, prevHi := model.bars[len(model.bars)-1].lo, model.bars[len(model.bars)-1].hi
+	curLo, curHi := prevLo, prevHi
+
+	setHover := func(idx int) {
+		if idx == hv.Peek() {
+			return
+		}
+		target := model.bars[len(model.bars)-1]
+		if idx >= 0 && idx < len(model.bars) {
+			target = model.bars[idx]
+		}
+		prevLo, prevHi = curLo, curHi
+		curLo, curHi = target.lo, target.hi
+		hoverAt = c.Now()
+		hv.Set(idx)
+	}
+
+	card.Children(func() {
+		// Top band: Full-work chapter progress track (shown for both single-day and multi-day timelines).
+		progH := timelinePadY + timelineProgH
+		if single {
+			progH = timelinePadY*2 + timelineProgH
+		}
+		progBox := ui.Box().Key("timeline-progress-track").Label(m.DetailTimelineProgressAria()).Style(
+			style.Width(style.Fill), style.Height(progH),
+		)
+		ui.Watch(hv.Get, func(_, _ int) { progBox.Repaint() })
+		progBox.Draw(func(p *ui.Painter, rect ui.Rect) {
+			reduce := p.ReduceMotion()
+			drawNow := p.Now()
+			elapsed := drawNow.Sub(enterAt)
+			prog := func(delay, dur time.Duration) float32 {
+				if reduce {
+					return 1
+				}
+				return kitEaseOut(clamp01(float32(elapsed-delay) / float32(dur)))
+			}
+			sweepP := prog(80*time.Millisecond, 340*time.Millisecond)
+			hoverP := float32(1)
+			if !reduce && !hoverAt.IsZero() && drawNow.Sub(hoverAt) < timelineHoverDur {
+				hoverP = kitEaseOut(clamp01(float32(drawNow.Sub(hoverAt)) / float32(timelineHoverDur)))
+			}
+			haloU := float32(0)
+			haloPulse := float32(0)
+			if !reduce && elapsed >= 580*time.Millisecond && elapsed < timelineEnterDur {
+				haloU = float32(elapsed-580*time.Millisecond) / float32(timelineEnterDur-580*time.Millisecond)
+				haloPulse = (1 - haloU) * float32(math.Sin(float64(haloU)*math.Pi))
+			}
+
+			hiIdx := hv.Peek()
+			activeBar := model.bars[len(model.bars)-1]
+			isHovering := hiIdx >= 0 && hiIdx < len(model.bars)
+			if isHovering {
+				activeBar = model.bars[hiIdx]
+			}
+			// Interpolated highlight bounds for smooth sliding across the full-work track
+			interpLo := float32(prevLo) + (float32(curLo)-float32(prevLo))*hoverP
+			interpHi := float32(prevHi) + (float32(curHi)-float32(prevHi))*hoverP
+
+			trackX := rect.X + timelinePadX
+			trackW := max(rect.W-timelinePadX*2, 40)
+			headY := rect.Y + timelinePadY
+			barY := headY + 22
+			barH := float32(8)
+
+			// Header row: "全作进度 · 第 1–65 话" on left, "88 / 100 话" on right
+			rightTxt := ""
+			if model.totalChapters > 0 {
+				if model.readCount > 0 {
+					rightTxt = m.DetailTimelineProgressFrac(model.readCount, model.totalChapters)
+				} else {
+					rightTxt = m.DetailTimelineProgressTotal(model.totalChapters)
+				}
+			}
+			rightLbl := p.ShapeText(rightTxt, style.Of(style.FontSize(fontSmall), style.FontWeight(600)), trackW*0.45)
+			if rightTxt != "" {
+				p.Text(rightLbl, trackX+trackW-rightLbl.Width, headY, tk.InkSecondary)
+			}
+			leftMaxW := max(trackW-rightLbl.Width-12, 40)
+			leftTxt := m.DetailTimelineProgressLabel()
+			leftLbl := p.ShapeText(leftTxt, style.FontSize(fontSmall), leftMaxW)
+			p.Text(leftLbl, trackX, headY, tk.InkMuted)
+			if activeBar.rangeText != "" && (isHovering || single) {
+				spanLbl := p.ShapeText(" · "+activeBar.rangeText, style.Of(style.FontSize(fontSmall), style.FontWeight(600)), max(leftMaxW-leftLbl.Width, 20))
+				if leftLbl.Width+spanLbl.Width <= leftMaxW {
+					p.Text(spanLbl, trackX+leftLbl.Width, headY, accent)
+				}
+			}
+
+			// Base rail
+			trackBg := style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.08)
+			p.Fill(ui.Rect{X: trackX, Y: barY, W: trackW, H: barH}, trackBg, barH/2)
+
+			if model.totalChapters > 0 && sweepP > 0.001 {
+				clipW := trackW * sweepP
+				p.Clip(ui.Rect{X: trackX, Y: barY - 6, W: clipW, H: barH + 12}, 0, func() {
+					// Subtle read coverage (includes earlier undated reads)
+					readCol := style.RGBA(accent.R, accent.G, accent.B, 0.28)
+					for _, rr := range model.readRanges {
+						rx, rw := timelineRankRangeBounds(rr, model.totalChapters, trackX, trackW)
+						if rw > 0 {
+							p.Fill(ui.Rect{X: rx, Y: barY, W: rw, H: barH}, readCol, barH/2)
+						}
+					}
+					// Recorded-history coverage
+					visCol := style.RGBA(accent.R, accent.G, accent.B, 0.42)
+					for _, vr := range model.visitedRanges {
+						vx, vw := timelineRankRangeBounds(vr, model.totalChapters, trackX, trackW)
+						if vw > 0 {
+							p.Fill(ui.Rect{X: vx, Y: barY, W: vw, H: barH}, visCol, barH/2)
+						}
+					}
+					// Active sliding highlight segment (latest day at rest, hovered day on hover)
+					f0 := min(max((interpLo-1)/float32(model.totalChapters), 0), 1)
+					f1 := min(max(interpHi/float32(model.totalChapters), f0), 1)
+					hx := trackX + f0*trackW
+					hw := max((f1-f0)*trackW, 7)
+					if hx+hw > trackX+trackW {
+						hx = max(trackX, trackX+trackW-hw)
+					}
+					hlCol := accent
+					if activeBar.allReread {
+						hlCol = tk.InkSecondary
+					}
+					if isHovering || haloPulse > 0.01 {
+						glowAlpha := float32(0.24) * hoverP
+						if !isHovering {
+							glowAlpha = 0.28 * haloPulse
+						}
+						p.Fill(ui.Rect{X: hx - 2, Y: barY - 2, W: hw + 4, H: barH + 4}, style.RGBA(hlCol.R, hlCol.G, hlCol.B, glowAlpha), (barH+4)/2)
+					}
+					p.Fill(ui.Rect{X: hx, Y: barY, W: hw, H: barH}, hlCol, barH/2)
+				})
+			}
+
+			// Start / end chapter anchor labels
+			if model.firstTitle != "" {
+				fl := p.ShapeText(model.firstTitle, style.FontSize(fontSmall), trackW*0.45)
+				p.Text(fl, trackX, barY+barH+5, tk.InkMuted)
+			}
+			if model.lastTitle != "" && model.totalChapters > 1 {
+				ll := p.ShapeText(model.lastTitle, style.FontSize(fontSmall), trackW*0.45)
+				p.Text(ll, trackX+trackW-ll.Width, barY+barH+5, tk.InkMuted)
+			}
+
+			if !reduce && (elapsed < timelineEnterDur || (!hoverAt.IsZero() && drawNow.Sub(hoverAt) < timelineHoverDur)) {
+				p.AnimationFrame()
+			}
+		})
+
+		if single {
+			return
+		}
+
+		// Hairline divider between progress track and reading rhythm bar chart
+		ui.Box().Style(style.Height(1), style.Margin(0, timelinePadX), style.Background(tk.Hairline), style.NoShrink(true))
+
+		// Bottom band: Non-linear sqrt bar chart (default Chapters, switchable to Time)
+		barChartH := timelineBarTop + timelineBarPlotH + timelineBarAxisB + timelinePadY
+		chart := ui.Box().Key("timeline-rhythm-chart").Label(m.DetailTimelineChartAria()).Style(
+			style.Width(style.Fill), style.Height(barChartH),
+		)
+		size := chart.Size()
+
+		chart.OnPointerMove(func(px, py float32) {
+			w := ui.Untrack(size.Get).Width
+			setHover(timelineChartHitTest(model.bars, w, px, py, barChartH))
+		})
+		chart.OnHover(func(in bool) {
+			if !in && hv.Peek() >= 0 {
+				setHover(-1)
+			}
+		})
+		ui.Watch(hv.Get, func(_, _ int) { chart.Repaint() })
+
+		chart.Draw(func(p *ui.Painter, rect ui.Rect) {
+			reduce := p.ReduceMotion()
+			drawNow := p.Now()
+			elapsed := drawNow.Sub(enterAt)
+			prog := func(delay, dur time.Duration) float32 {
+				if reduce {
+					return 1
+				}
+				return kitEaseOut(clamp01(float32(elapsed-delay) / float32(dur)))
+			}
+			rawProg := func(delay, dur time.Duration) float32 {
+				if reduce {
+					return 1
+				}
+				return clamp01(float32(elapsed-delay) / float32(dur))
+			}
+
+			gridP := prog(180*time.Millisecond, 260*time.Millisecond)
+			gapP := prog(360*time.Millisecond, 240*time.Millisecond)
+			hoverP := float32(1)
+			if !reduce && !hoverAt.IsZero() && drawNow.Sub(hoverAt) < timelineHoverDur {
+				hoverP = kitEaseOut(clamp01(float32(drawNow.Sub(hoverAt)) / float32(timelineHoverDur)))
+			}
+			metricP := float32(1)
+			if !reduce && !metric.at.IsZero() && drawNow.Sub(metric.at) < timelineMetricDur {
+				metricP = kitEaseOut(clamp01(float32(drawNow.Sub(metric.at)) / float32(timelineMetricDur)))
+			}
+			hiIdx := hv.Peek()
+
+			plotX := rect.X + timelinePadX + timelineAxisL
+			plotW := max(rect.W-timelinePadX*2-timelineAxisL, 40)
+			plotTop := rect.Y + timelineBarTop
+			plotBot := plotTop + timelineBarPlotH
+
+			xs, barW, gapXs := timelineBarLayout(model.bars, plotX, plotW)
+			prevScale := timelineMetricMax(model, metric.prev)
+			curScale := timelineMetricMax(model, metric.cur)
+
+			// Y-axis sqrt gridlines and honest labels
+			if gridP > 0.01 {
+				gridCol := style.RGBA(tk.Hairline.R, tk.Hairline.G, tk.Hairline.B, (float32(tk.Hairline.A)/255)*gridP)
+				lblCol := style.RGBA(tk.InkMuted.R, tk.InkMuted.G, tk.InkMuted.B, (float32(tk.InkMuted.A)/255)*gridP)
+				p.Line(plotX, plotBot, plotX+plotW, plotBot, 1, gridCol)
+				for _, tkTick := range timelineYTicks(curScale, metric.cur, m) {
+					y := plotBot - tkTick.frac*timelineBarPlotH
+					drawDashedLine(p, plotX, y, plotX+plotW, y, 1, gridCol, 3, 4)
+					tl := p.ShapeText(tkTick.label, style.FontSize(fontSmall), timelineAxisL-6)
+					p.Text(tl, rect.X+timelinePadX+timelineAxisL-8-tl.Width, y-tl.Height/2, lblCol)
+				}
+			}
+
+			// Gap badges for long breaks (>= 14 days)
+			if gapP > 0.01 {
+				badgeAlpha := float32(0.08) * gapP
+				txtCol := style.RGBA(tk.InkMuted.R, tk.InkMuted.G, tk.InkMuted.B, (float32(tk.InkMuted.A)/255)*gapP)
+				for i, gx := range gapXs {
+					if gx <= 0 || model.bars[i].gapBeforeDays < timelineGapThreshold {
+						continue
+					}
+					gl := p.ShapeText(m.DetailTimelineGapDays(model.bars[i].gapBeforeDays), style.FontSize(fontSmall), 48)
+					bw := gl.Width + 10
+					bh := float32(16)
+					gy := plotTop + timelineBarPlotH*0.38 - bh/2 + (1-gapP)*4
+					p.Fill(ui.Rect{X: gx - bw/2, Y: gy, W: bw, H: bh}, style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, badgeAlpha), 8)
+					p.Text(gl, gx-gl.Width/2, gy+(bh-gl.Height)/2, txtCol)
+				}
+			}
+
+			// Bars (staggered entrance + smooth metric morph + subtle reread indicator)
+			n := len(model.bars)
+			step := time.Duration(0)
+			if n > 1 {
+				step = min(40*time.Millisecond, 260*time.Millisecond/time.Duration(n-1))
+			}
+			for j, b := range model.bars {
+				rawBar := rawProg(140*time.Millisecond+time.Duration(j)*step, 240*time.Millisecond)
+				if rawBar <= 0.001 {
+					continue
+				}
+				grow := easeOutBack(rawBar)
+				alpha := kitEaseOut(rawBar)
+				hPrev := timelineBarHeight(b, prevScale, metric.prev, timelineBarPlotH)
+				hCur := timelineBarHeight(b, curScale, metric.cur, timelineBarPlotH)
+				fullH := hPrev + (hCur-hPrev)*metricP
+				bh := max(fullH*grow, 2)
+				if bh > timelineBarPlotH+4 {
+					bh = timelineBarPlotH + 4
+				}
+				hovered := hiIdx == j
+				isZeroDur := metric.cur == 1 && b.dur <= 0
+
+				w := barW
+				if hovered {
+					w = min(barW+2, 26)
+				}
+				bx := xs[j] - w/2
+				by := plotBot - bh
+				rad := min(w/2, 5)
+				barRect := ui.Rect{X: bx, Y: by, W: w, H: bh}
+
+				if hovered {
+					p.Fill(ui.Rect{X: xs[j] - w/2 - 3, Y: plotTop, W: w + 6, H: timelineBarPlotH}, style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.045*hoverP), 6)
+				}
+
+				barOp := float32(0.84)
+				if hiIdx >= 0 && !hovered {
+					barOp = 0.48
+				} else if hovered {
+					barOp = 1
+				}
+				switch {
+				case isZeroDur:
+					p.Fill(barRect, style.RGBA(tk.InkMuted.R, tk.InkMuted.G, tk.InkMuted.B, 0.35*alpha*barOp), rad)
+				case b.allReread:
+					p.Fill(barRect, style.RGBA(tk.InkSecondary.R, tk.InkSecondary.G, tk.InkSecondary.B, 0.16*alpha*barOp), rad)
+					p.Border(barRect, style.RGBA(tk.InkSecondary.R, tk.InkSecondary.G, tk.InkSecondary.B, 0.88*alpha*barOp), 1.5, rad)
+				default:
+					p.Fill(barRect, style.RGBA(accent.R, accent.G, accent.B, alpha*barOp), rad)
+					if b.anyReread && by-7 >= plotTop-4 {
+						strokeCircle(p, xs[j], by-6, 3.0, 1.4, style.RGBA(tk.InkSecondary.R, tk.InkSecondary.G, tk.InkSecondary.B, 0.88*alpha*barOp))
+					}
+				}
+			}
+
+			// Bottom X-axis date labels (prioritize first & last, keep >= 10px spacing)
+			if n > 0 {
+				lblY := plotBot + 6
+				firstLbl := p.ShapeText(formatTimelineAxisDate(m, model.bars[0], model.granularity), style.FontSize(fontSmall), 48)
+				lastLbl := p.ShapeText(formatTimelineAxisDate(m, model.bars[n-1], model.granularity), style.FontSize(fontSmall), 48)
+				firstX := min(max(xs[0]-firstLbl.Width/2, plotX), plotX+plotW-firstLbl.Width)
+				lastX := min(max(xs[n-1]-lastLbl.Width/2, plotX), plotX+plotW-lastLbl.Width)
+				p.Text(firstLbl, firstX, lblY, tk.InkMuted)
+				lastRight := firstX + firstLbl.Width
+				if n > 1 && lastX >= lastRight+10 {
+					for i := 1; i < n-1; i++ {
+						ml := p.ShapeText(formatTimelineAxisDate(m, model.bars[i], model.granularity), style.FontSize(fontSmall), 48)
+						mx := xs[i] - ml.Width/2
+						if mx >= lastRight+10 && mx+ml.Width <= lastX-10 {
+							p.Text(ml, mx, lblY, tk.InkMuted)
+							lastRight = mx + ml.Width
+						}
+					}
+					p.Text(lastLbl, lastX, lblY, tk.InkMuted)
+				}
+			}
+
+			if !reduce && (elapsed < timelineEnterDur || (!hoverAt.IsZero() && drawNow.Sub(hoverAt) < timelineHoverDur) || (!metric.at.IsZero() && drawNow.Sub(metric.at) < timelineMetricDur)) {
+				p.AnimationFrame()
+			}
+		})
+
+		// Floating glass tooltip on hover (reuses rsTip with heatTipSlide spring)
+		chart.Children(func() {
+			ui.Show(func() bool { return hv.Get() >= 0 }, func() {
+				last := ui.Untrack(hv.Get)
+				at := func() int {
+					if idx := hv.Get(); idx >= 0 {
+						last = idx
+					}
+					return last
+				}
+				rsTip(
+					func() string {
+						idx := at()
+						if idx < 0 || idx >= len(model.bars) {
+							return ""
+						}
+						return timelineHoverText(model.bars[idx], model.granularity, m)
+					},
+					func() float32 {
+						idx := at()
+						w := size.Get().Width
+						if idx < 0 || idx >= len(model.bars) || w <= 0 {
+							return 0
+						}
+						plotX := timelinePadX + timelineAxisL
+						plotW := max(w-timelinePadX*2-timelineAxisL, 40)
+						xs, _, _ := timelineBarLayout(model.bars, plotX, plotW)
+						return xs[idx]
+					},
+					func() float32 {
+						idx := at()
+						if idx < 0 || idx >= len(model.bars) {
+							return timelineBarTop
+						}
+						met := metric.cur
+						scale := timelineMetricMax(model, met)
+						bh := timelineBarHeight(model.bars[idx], scale, met, timelineBarPlotH)
+						return max(timelineBarTop+timelineBarPlotH-bh, timelineBarTop)
+					},
+					func() float32 { return size.Get().Width },
+				)
+			})
+		})
 	})
 }
 
-func (a *app) timelineDayRow(d *detail, day timeline.Day, chOrder map[int]chPos, m locales.Messages, tk uiTokens) {
+func (a *app) timelineDayRow(d *detail, day timeline.Day, chOrder map[int]chPos, m locales.Messages, tk uiTokens, accent style.Color, divider bool) {
 	dateStr := formatDateLong(m, day.Date)
 	wkStr := formatWeekdayShort(m, day.Date.Weekday())
-	a.timelineVisitRow(d, dateStr, wkStr, day.Visits, day.TotalActive, chOrder, m, tk)
+	a.timelineVisitRow(d, dateStr, wkStr, day.Visits, day.TotalActive, chOrder, m, tk, accent, divider)
 }
 
-func (a *app) timelineUndatedRow(d *detail, visits []timeline.Visit, chOrder map[int]chPos, m locales.Messages, tk uiTokens) {
+func (a *app) timelineUndatedRow(d *detail, visits []timeline.Visit, chOrder map[int]chPos, m locales.Messages, tk uiTokens, accent style.Color, divider bool) {
 	var total time.Duration
 	for _, v := range visits {
 		total += v.Active
 	}
-	a.timelineVisitRow(d, m.DetailTimelineUndated(), "", visits, total, chOrder, m, tk)
+	a.timelineVisitRow(d, m.DetailTimelineUndated(), "", visits, total, chOrder, m, tk, accent, divider)
 }
 
-func (a *app) timelineVisitRow(d *detail, dateStr, wkStr string, visits []timeline.Visit, total time.Duration, chOrder map[int]chPos, m locales.Messages, tk uiTokens) {
+func (a *app) timelineVisitRow(d *detail, dateStr, wkStr string, visits []timeline.Visit, total time.Duration, chOrder map[int]chPos, m locales.Messages, tk uiTokens, accent style.Color, divider bool) {
 	if len(visits) == 0 {
 		return
 	}
+	var loPos, hiPos chPos
 	loRank, hiRank := 0, 0
-	loLbl, hiLbl := "", ""
+	allReread := true
 	anyReread := false
 	srcNames := []string{}
 	seenSrc := map[string]bool{}
 	for _, v := range visits {
 		if v.Reread {
 			anyReread = true
+		} else {
+			allReread = false
 		}
 		if pos, ok := chOrder[v.Chapter]; ok {
 			if loRank == 0 || pos.rank < loRank {
-				loRank, loLbl = pos.rank, pos.label
+				loRank, loPos = pos.rank, pos
 			}
 			if pos.rank > hiRank {
-				hiRank, hiLbl = pos.rank, pos.label
+				hiRank, hiPos = pos.rank, pos
 			}
 		}
 		sn := a.detailEditionSourceName(d, v.MangaID, v.SourceID)
@@ -2515,14 +3282,7 @@ func (a *app) timelineVisitRow(d *detail, dateStr, wkStr string, visits []timeli
 			srcNames = append(srcNames, sn)
 		}
 	}
-	rangeTxt := m.DetailTimelineVisits(len(visits))
-	if loLbl != "" && hiLbl != "" {
-		if loLbl == hiLbl {
-			rangeTxt = m.DetailTimelineChapterNum(loLbl)
-		} else {
-			rangeTxt = m.DetailTimelineChapterRange(loLbl, hiLbl)
-		}
-	}
+	rangeTxt := timelineRangeText(m, loPos, hiPos, len(visits))
 	metaParts := []string{}
 	if total > 0 {
 		metaParts = append(metaParts, formatEstShort(m, total))
@@ -2533,17 +3293,29 @@ func (a *app) timelineVisitRow(d *detail, dateStr, wkStr string, visits []timeli
 	meta := joinNonEmpty(" · ", metaParts...)
 
 	target := visits[0].Target
-	jumpLabel := m.DetailTimelineJumpFallback()
-	if hiLbl != "" {
-		jumpLabel = m.DetailTimelineJump(hiLbl)
-	}
+	jumpLabel := timelineJumpLabel(m, hiPos)
 
-	ui.Row().Style(
-		style.Gap(12), style.Padding(8, 8), style.Radius(radiusMD),
-		style.Align(style.Center), style.Hover(style.Background(tk.SurfaceHover)),
-	).Children(func() {
+	if divider {
+		ui.Box().Style(style.Height(1), style.Margin(0, 8), style.Background(tk.Hairline), style.NoShrink(true))
+	}
+	row := ui.ButtonBase().Label(jumpLabel).Tooltip(jumpLabel).Style(
+		style.Width(style.Fill), style.Gap(12), style.Padding(9, 8), style.Radius(radiusMD),
+		style.Align(style.Center),
+	)
+	stateFill(row, style.Transparent, tk.SurfaceHover, tk.SurfacePressed)
+	row.Children(func() {
+		// Compact 8px status dot matching the chart legend
+		dot := ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.NoShrink(true))
+		switch {
+		case allReread:
+			dot.Style(style.BorderWidth(1.5), style.BorderColor(tk.InkSecondary))
+		case anyReread:
+			dot.Style(style.Background(accent), style.BorderWidth(1.5), style.BorderColor(tk.InkSecondary))
+		default:
+			dot.Style(style.Background(accent))
+		}
 		ui.Column().Style(style.Width(84), style.NoShrink(true), style.Gap(2)).Children(func() {
-			ui.Text(dateStr).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(dateStr).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.FontFeatures("tnum"))
 			if wkStr != "" {
 				ui.Text(wkStr).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
 			}
@@ -2558,20 +3330,13 @@ func (a *app) timelineVisitRow(d *detail, dateStr, wkStr string, visits []timeli
 				}
 			})
 			if meta != "" {
-				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.FontFeatures("tnum"))
 			}
 		})
-		jump := ui.ButtonBase().Label(jumpLabel).Style(
-			style.Height(28), style.Padding(0, 12), style.Radius(14),
-			style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfacePressed)),
-			style.NoShrink(true), style.Align(style.Center),
-		)
-		jump.Children(func() {
-			ui.Text(jumpLabel).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
-		}).OnClick(act(func() {
-			a.openTimelineVisit(target, entryHero, func() { d.timelineSheet = false })
-		}))
-	})
+		ui.Icon(iconChevron).Style(style.Width(14), style.Height(14), style.TextColor(tk.InkMuted), style.NoShrink(true))
+	}).OnClick(act(func() {
+		a.openTimelineVisit(target, entryHero, func() { d.timelineSheet = false })
+	}))
 }
 
 // --- Sheet 4: Detail page bookmarks (#375) ---

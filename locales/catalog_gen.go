@@ -37895,18 +37895,6 @@ func (msgs Messages) DetailTimelineRereadCount(count int) string {
 	return Catalog.Format(msgs.locale, "detailTimelineRereadCount", map[string]any{"count": count})
 }
 
-// DetailTimelineSheetTitle says "阅读记录 · {title}"
-// in the language the app shows.
-func DetailTimelineSheetTitle(title string) string {
-	return Catalog.Say("detailTimelineSheetTitle", map[string]any{"title": title})
-}
-
-// DetailTimelineSheetTitle says "阅读记录 · {title}"
-// in the language of msgs.
-func (msgs Messages) DetailTimelineSheetTitle(title string) string {
-	return Catalog.Format(msgs.locale, "detailTimelineSheetTitle", map[string]any{"title": title})
-}
-
 // DetailTimelineClose says "关闭阅读记录"
 // in the language the app shows.
 func DetailTimelineClose() string {
@@ -37991,52 +37979,136 @@ func (msgs Messages) DetailTimelineDaysValue(count int) string {
 	return Catalog.Format(msgs.locale, "detailTimelineDaysValue", map[string]any{"count": count})
 }
 
-// DetailTimelineChartTitle says "阅读进度"
+// DetailTimelineChartTitle says "阅读节奏"
 // in the language the app shows.
 func DetailTimelineChartTitle() string {
 	return Catalog.Say("detailTimelineChartTitle", nil)
 }
 
-// DetailTimelineChartTitle says "阅读进度"
+// DetailTimelineChartTitle says "阅读节奏"
 // in the language of msgs.
 func (msgs Messages) DetailTimelineChartTitle() string {
 	return Catalog.Format(msgs.locale, "detailTimelineChartTitle", nil)
 }
 
-// DetailTimelineLegendNew says "新读"
+// DetailTimelineMetricChapters says "话数"
 // in the language the app shows.
-func DetailTimelineLegendNew() string {
-	return Catalog.Say("detailTimelineLegendNew", nil)
+func DetailTimelineMetricChapters() string {
+	return Catalog.Say("detailTimelineMetricChapters", nil)
 }
 
-// DetailTimelineLegendNew says "新读"
+// DetailTimelineMetricChapters says "话数"
 // in the language of msgs.
-func (msgs Messages) DetailTimelineLegendNew() string {
-	return Catalog.Format(msgs.locale, "detailTimelineLegendNew", nil)
+func (msgs Messages) DetailTimelineMetricChapters() string {
+	return Catalog.Format(msgs.locale, "detailTimelineMetricChapters", nil)
 }
 
-// DetailTimelineLegendReread says "重读"
+// DetailTimelineMetricTime says "时长"
 // in the language the app shows.
-func DetailTimelineLegendReread() string {
-	return Catalog.Say("detailTimelineLegendReread", nil)
+func DetailTimelineMetricTime() string {
+	return Catalog.Say("detailTimelineMetricTime", nil)
 }
 
-// DetailTimelineLegendReread says "重读"
+// DetailTimelineMetricTime says "时长"
 // in the language of msgs.
-func (msgs Messages) DetailTimelineLegendReread() string {
-	return Catalog.Format(msgs.locale, "detailTimelineLegendReread", nil)
+func (msgs Messages) DetailTimelineMetricTime() string {
+	return Catalog.Format(msgs.locale, "detailTimelineMetricTime", nil)
 }
 
-// DetailTimelineLegendNow says "当前进度"
+// DetailTimelineMetricAria says "阅读节奏指标"
 // in the language the app shows.
-func DetailTimelineLegendNow() string {
-	return Catalog.Say("detailTimelineLegendNow", nil)
+func DetailTimelineMetricAria() string {
+	return Catalog.Say("detailTimelineMetricAria", nil)
 }
 
-// DetailTimelineLegendNow says "当前进度"
+// DetailTimelineMetricAria says "阅读节奏指标"
 // in the language of msgs.
-func (msgs Messages) DetailTimelineLegendNow() string {
-	return Catalog.Format(msgs.locale, "detailTimelineLegendNow", nil)
+func (msgs Messages) DetailTimelineMetricAria() string {
+	return Catalog.Format(msgs.locale, "detailTimelineMetricAria", nil)
+}
+
+// DetailTimelineProgressLabel says "全作进度"
+// in the language the app shows.
+func DetailTimelineProgressLabel() string {
+	return Catalog.Say("detailTimelineProgressLabel", nil)
+}
+
+// DetailTimelineProgressLabel says "全作进度"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineProgressLabel() string {
+	return Catalog.Format(msgs.locale, "detailTimelineProgressLabel", nil)
+}
+
+// DetailTimelineProgressAria says "全作章节阅读进度轨"
+// in the language the app shows.
+func DetailTimelineProgressAria() string {
+	return Catalog.Say("detailTimelineProgressAria", nil)
+}
+
+// DetailTimelineProgressAria says "全作章节阅读进度轨"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineProgressAria() string {
+	return Catalog.Format(msgs.locale, "detailTimelineProgressAria", nil)
+}
+
+// DetailTimelineProgressFrac says "{read} / {total} 话"
+// in the language the app shows.
+func DetailTimelineProgressFrac(read int, total int) string {
+	return Catalog.Say("detailTimelineProgressFrac", map[string]any{"read": read, "total": total})
+}
+
+// DetailTimelineProgressFrac says "{read} / {total} 话"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineProgressFrac(read int, total int) string {
+	return Catalog.Format(msgs.locale, "detailTimelineProgressFrac", map[string]any{"read": read, "total": total})
+}
+
+// DetailTimelineProgressTotal says "共 {total} 话"
+// in the language the app shows.
+func DetailTimelineProgressTotal(total int) string {
+	return Catalog.Say("detailTimelineProgressTotal", map[string]any{"total": total})
+}
+
+// DetailTimelineProgressTotal says "共 {total} 话"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineProgressTotal(total int) string {
+	return Catalog.Format(msgs.locale, "detailTimelineProgressTotal", map[string]any{"total": total})
+}
+
+// DetailTimelineGapDays says "{days}天"
+// in the language the app shows.
+func DetailTimelineGapDays(days int) string {
+	return Catalog.Say("detailTimelineGapDays", map[string]any{"days": days})
+}
+
+// DetailTimelineGapDays says "{days}天"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineGapDays(days int) string {
+	return Catalog.Format(msgs.locale, "detailTimelineGapDays", map[string]any{"days": days})
+}
+
+// DetailTimelineByWeek says "按周汇总"
+// in the language the app shows.
+func DetailTimelineByWeek() string {
+	return Catalog.Say("detailTimelineByWeek", nil)
+}
+
+// DetailTimelineByWeek says "按周汇总"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineByWeek() string {
+	return Catalog.Format(msgs.locale, "detailTimelineByWeek", nil)
+}
+
+// DetailTimelineByMonth says "按月汇总"
+// in the language the app shows.
+func DetailTimelineByMonth() string {
+	return Catalog.Say("detailTimelineByMonth", nil)
+}
+
+// DetailTimelineByMonth says "按月汇总"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineByMonth() string {
+	return Catalog.Format(msgs.locale, "detailTimelineByMonth", nil)
 }
 
 // DetailTimelineTagReread says "重读"
@@ -38049,6 +38121,18 @@ func DetailTimelineTagReread() string {
 // in the language of msgs.
 func (msgs Messages) DetailTimelineTagReread() string {
 	return Catalog.Format(msgs.locale, "detailTimelineTagReread", nil)
+}
+
+// DetailTimelineTagMixedReread says "含重读"
+// in the language the app shows.
+func DetailTimelineTagMixedReread() string {
+	return Catalog.Say("detailTimelineTagMixedReread", nil)
+}
+
+// DetailTimelineTagMixedReread says "含重读"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineTagMixedReread() string {
+	return Catalog.Format(msgs.locale, "detailTimelineTagMixedReread", nil)
 }
 
 // DetailTimelineTagFirst says "首次"
@@ -38087,6 +38171,30 @@ func (msgs Messages) DetailTimelineChapterRange(from string, to string) string {
 	return Catalog.Format(msgs.locale, "detailTimelineChapterRange", map[string]any{"from": from, "to": to})
 }
 
+// DetailTimelineTitleRange says "{from} – {to}"
+// in the language the app shows.
+func DetailTimelineTitleRange(from string, to string) string {
+	return Catalog.Say("detailTimelineTitleRange", map[string]any{"from": from, "to": to})
+}
+
+// DetailTimelineTitleRange says "{from} – {to}"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineTitleRange(from string, to string) string {
+	return Catalog.Format(msgs.locale, "detailTimelineTitleRange", map[string]any{"from": from, "to": to})
+}
+
+// DetailTimelineDateSpan says "{from} – {to}"
+// in the language the app shows.
+func DetailTimelineDateSpan(from string, to string) string {
+	return Catalog.Say("detailTimelineDateSpan", map[string]any{"from": from, "to": to})
+}
+
+// DetailTimelineDateSpan says "{from} – {to}"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineDateSpan(from string, to string) string {
+	return Catalog.Format(msgs.locale, "detailTimelineDateSpan", map[string]any{"from": from, "to": to})
+}
+
 // DetailTimelineChapterPage says "{chapter} · 第 {page} 页"
 // in the language the app shows.
 func DetailTimelineChapterPage(chapter string, page int) string {
@@ -38099,25 +38207,37 @@ func (msgs Messages) DetailTimelineChapterPage(chapter string, page int) string 
 	return Catalog.Format(msgs.locale, "detailTimelineChapterPage", map[string]any{"chapter": chapter, "page": page})
 }
 
-// DetailTimelineJump says "去第 {chapter} 话"
+// DetailTimelineJump says "打开第 {chapter} 话"
 // in the language the app shows.
 func DetailTimelineJump(chapter string) string {
 	return Catalog.Say("detailTimelineJump", map[string]any{"chapter": chapter})
 }
 
-// DetailTimelineJump says "去第 {chapter} 话"
+// DetailTimelineJump says "打开第 {chapter} 话"
 // in the language of msgs.
 func (msgs Messages) DetailTimelineJump(chapter string) string {
 	return Catalog.Format(msgs.locale, "detailTimelineJump", map[string]any{"chapter": chapter})
 }
 
-// DetailTimelineJumpFallback says "去阅读"
+// DetailTimelineJumpNamed says "打开{chapter}"
+// in the language the app shows.
+func DetailTimelineJumpNamed(chapter string) string {
+	return Catalog.Say("detailTimelineJumpNamed", map[string]any{"chapter": chapter})
+}
+
+// DetailTimelineJumpNamed says "打开{chapter}"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineJumpNamed(chapter string) string {
+	return Catalog.Format(msgs.locale, "detailTimelineJumpNamed", map[string]any{"chapter": chapter})
+}
+
+// DetailTimelineJumpFallback says "打开阅读"
 // in the language the app shows.
 func DetailTimelineJumpFallback() string {
 	return Catalog.Say("detailTimelineJumpFallback", nil)
 }
 
-// DetailTimelineJumpFallback says "去阅读"
+// DetailTimelineJumpFallback says "打开阅读"
 // in the language of msgs.
 func (msgs Messages) DetailTimelineJumpFallback() string {
 	return Catalog.Format(msgs.locale, "detailTimelineJumpFallback", nil)
@@ -38205,30 +38325,6 @@ func DetailTimelineUndated() string {
 // in the language of msgs.
 func (msgs Messages) DetailTimelineUndated() string {
 	return Catalog.Format(msgs.locale, "detailTimelineUndated", nil)
-}
-
-// DetailTimelineSummary says "已读 {read} 话 · 共读 {time} · {days} 天"
-// in the language the app shows.
-func DetailTimelineSummary(read int, time_ string, days int) string {
-	return Catalog.Say("detailTimelineSummary", map[string]any{"read": read, "time": time_, "days": days})
-}
-
-// DetailTimelineSummary says "已读 {read} 话 · 共读 {time} · {days} 天"
-// in the language of msgs.
-func (msgs Messages) DetailTimelineSummary(read int, time_ string, days int) string {
-	return Catalog.Format(msgs.locale, "detailTimelineSummary", map[string]any{"read": read, "time": time_, "days": days})
-}
-
-// DetailTimelineSummaryNoTime says "已读 {read} 话 · {days} 天"
-// in the language the app shows.
-func DetailTimelineSummaryNoTime(read int, days int) string {
-	return Catalog.Say("detailTimelineSummaryNoTime", map[string]any{"read": read, "days": days})
-}
-
-// DetailTimelineSummaryNoTime says "已读 {read} 话 · {days} 天"
-// in the language of msgs.
-func (msgs Messages) DetailTimelineSummaryNoTime(read int, days int) string {
-	return Catalog.Format(msgs.locale, "detailTimelineSummaryNoTime", map[string]any{"read": read, "days": days})
 }
 
 // DetailBookmarksLabel says "书签"
