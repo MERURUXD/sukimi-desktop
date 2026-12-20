@@ -24,7 +24,19 @@ const (
 	stripInline4MinW     float32 = 860 // fits forecast + catch-up + timeline + bookmarks on one row without squeezing
 	stripThumbCapW               = 6
 	stripThumbCapN               = 9
-	catchUpSegMax                = 10
+	catchUpSegMax                = 8
+	catchUpEnterDur              = 860 * time.Millisecond
+	catchUpHoverDur              = 160 * time.Millisecond
+	catchUpPlanPadX      float32 = 14
+	catchUpPlanTop       float32 = 40
+	catchUpPlanBarH      float32 = 30
+	catchUpPlanBot       float32 = 30
+	catchUpPacePadX      float32 = 14
+	catchUpPaceAxisL     float32 = 52
+	catchUpPaceTop       float32 = 40
+	catchUpPacePlotH     float32 = 74
+	catchUpPaceAxisB     float32 = 22
+	catchUpPacePadY      float32 = 10
 	forecastDaySpan              = 64
 	forecastLeadDays             = 50
 	forecastEnterDur             = 860 * time.Millisecond
@@ -1875,10 +1887,33 @@ func drawDashedLine(p *ui.Painter, x0, y0, x1, y1, width float32, c style.Color,
 
 // --- Sheet 2: Catch-up estimate (#374) ---
 
-type unreadBarSeg struct {
-	label string
-	mins  int
-	next  bool
+type catchUpSeg struct {
+	label          string
+	title          string
+	dur            time.Duration
+	mins           int
+	pages          int
+	totalPages     int
+	lastPage       int
+	estimatedPages bool
+	chapterCount   int
+	cumDur         time.Duration
+	cumChapters    int
+	next           bool
+	isTail         bool
+}
+
+type catchUpSegRect struct {
+	x, w float32
+}
+
+type catchUpPaceSample struct {
+	seq       int
+	perPage   time.Duration
+	active    time.Duration
+	pages     int
+	pageCount int
+	mode      string
 }
 
 func (a *app) catchUpSheet(d *detail) {
@@ -1890,144 +1925,186 @@ func (a *app) catchUpSheet(d *detail) {
 		tk := kitTokens()
 		sheetEnter(backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
-			style.Width(sheetWidthFunc(winSize, 420, 300)), style.MaxHeight(sheetMaxHeightFunc(winSize, 560, 280)),
-			style.Padding(18, 20, 16, 20), style.Radius(sheetR),
+			style.Width(sheetWidthFunc(winSize, 540, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 660, 300)),
+			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
 		)).Label(m.DetailCatchUpTitle())
+		// Capture entrance start once per sheet open so redraws never replay animations.
+		enterAt := c.Now()
 		ui.Dynamic(func() {
 			epoch.Get()
-			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
-
-				est, hasEst := a.detailWorkReadingEstimate(d, "")
+			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
+				mode := a.defaultReadingMode()
+				ids := a.detailMemberIDs(d)
+				snap, hasSnap := a.readTimeWorkOnlySnapshot(ids, mode)
+				est, hasEst := a.detailWorkReadingEstimate(d, mode)
 				unread := a.unreadCountForCatchUp(d)
 				accent, onAccent := coverAccent(d.m, t)
 
+				var badge string
+				var fallbackNote string
 				title := m.DetailCatchUpTitle()
-				if hasEst && est.Duration > 0 {
-					title = m.DetailCatchUpSheetTitle(formatEstShort(m, est.Duration), unread)
+				hasPace := hasSnap && snap.HasPace && snap.Pace.PerPage > 0
+				allSamples := a.workRecentPaceSamples(d, readspeed.BasisWorkAll, mode, 12)
+
+				switch {
+				case unread <= 0:
+					title = m.DetailCatchUpAllRead()
+				case !hasPace:
+					have := min(len(allSamples), max(readspeed.MinSamples-1, 0))
+					badge = m.DetailCatchUpBadgeInsufficient(have, readspeed.MinSamples)
+					title = m.DetailCatchUpInsufficientTitle()
+				default:
+					if snap.Pace.Basis == readspeed.BasisWorkAll {
+						badge = m.DetailCatchUpBadgeAll(snap.Pace.Samples)
+						if mode == readspeed.Strip {
+							fallbackNote = m.DetailCatchUpFallbackStrip(readspeed.MinSamples)
+						} else {
+							fallbackNote = m.DetailCatchUpFallbackPaged(readspeed.MinSamples)
+						}
+					} else if mode == readspeed.Strip {
+						badge = m.DetailCatchUpBadgeStrip(snap.Pace.Samples)
+					} else {
+						badge = m.DetailCatchUpBadgePaged(snap.Pace.Samples)
+					}
+					if hasEst && est.Duration > 0 {
+						title = m.DetailCatchUpSheetTitle(formatEstShort(m, est.Duration), unread)
+					} else {
+						title = m.DetailCatchUpUnknownPagesTitle(unread)
+					}
 				}
 
+				// Header matching forecastBasisSheet and readingTimelineSheet hierarchy
 				ui.Row().Style(style.Gap(10), style.Align(style.Start)).Children(func() {
-					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-						ui.Text(m.DetailCatchUpTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
-						ui.Text(title).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.FontFeatures("tnum"))
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+						ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
+							ui.Text(m.DetailCatchUpTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+							if badge != "" {
+								ui.Box().Style(
+									style.Height(20), style.Padding(0, 8), style.Radius(10),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Align(style.Center),
+								).Children(func() {
+									ui.Text(badge).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary), style.SingleLine(true))
+								})
+							}
+						})
+						ui.Text(title).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.FontFeatures("tnum"))
+						if fallbackNote != "" {
+							ui.Text(fallbackNote).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+						}
 					})
 					closeBtn := glassIconButton("catchup-close", m.DetailCatchUpClose(), iconClose, 30, 12)
 					closeBtn.OnClick(act(func() { d.catchUpSheet = false }))
 				})
 
-				// Segmented bar of unread chapter remaining minutes
-				segs := a.catchUpSegments(d, m)
-				if len(segs) > 0 {
-					ui.Column().Style(style.Gap(5)).Children(func() {
-						ui.Row().Style(style.Gap(3), style.Height(30)).Children(func() {
-							for i, seg := range segs {
-								w := max(seg.mins, 1)
-								op := float32(0.75)
-								if seg.next {
-									op = 1
-								} else if i%2 == 1 {
-									op = 0.58
+				// State 1: All chapters read
+				if unread <= 0 {
+					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
+						emptyBlock(m.DetailCatchUpAllRead(), m.DetailCatchUpAllReadSub())
+					})
+					return
+				}
+
+				// State 2: Insufficient work-only samples (< MinSamples)
+				if !hasPace {
+					have := min(len(allSamples), max(readspeed.MinSamples-1, 0))
+					remain := max(readspeed.MinSamples-have, 1)
+					ui.Column().Style(
+						style.Gap(10), style.Padding(16, 16), style.Radius(14),
+						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+					).Children(func() {
+						ui.Text(m.DetailCatchUpInsufficientHeading(readspeed.MinSamples)).Style(
+							style.FontSize(fontBody), style.FontWeight(600), style.TextColor(tk.Ink),
+						)
+						ui.Row().Style(style.Gap(6), style.Height(8)).Children(func() {
+							for i := range readspeed.MinSamples {
+								col := style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.10)
+								if i < have {
+									col = accent
 								}
-								ui.Box().Style(
-									style.Grow(float32(w)), style.MinWidth(18), style.Radius(7),
-									style.Background(accent), style.Opacity(op),
-									style.Align(style.Center), style.Justify(style.Center),
-								).Children(func() {
-									ui.Text(strconv.Itoa(seg.mins)).Style(style.FontSize(fontSmall), style.FontWeight(style.Bold), style.TextColor(onAccent), style.FontFeatures("tnum"))
-								})
+								ui.Box().Style(style.Grow(1), style.Height(8), style.Radius(4), style.Background(col))
 							}
 						})
-						ui.Row().Style(style.Gap(3)).Children(func() {
-							for _, seg := range segs {
-								w := max(seg.mins, 1)
-								ui.Box().Style(style.Grow(float32(w)), style.MinWidth(18), style.Align(style.Center)).Children(func() {
-									ui.Text(truncateShort(seg.label, 5)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
-								})
-							}
+						ui.Text(m.DetailCatchUpInsufficientBody(have, remain)).Style(
+							style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
+						)
+					})
+					ui.Text(m.DetailCatchUpFootnote()).Style(
+						style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
+						style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
+					)
+					return
+				}
+
+				// State 3 & 4: Work-only pace available (with or without known unread page counts)
+				segs, anyEstimated := a.catchUpSegments(d, snap.Typical, m)
+				perSec := max(int(math.Round(snap.Pace.PerPage.Seconds())), 1)
+				perChTxt := "—"
+				if snap.Typical > 0 {
+					perChTxt = formatEstShort(m, time.Duration(snap.Typical)*snap.Pace.PerPage)
+				} else if hasEst && est.Duration > 0 && unread > 0 {
+					perChTxt = formatEstShort(m, est.Duration/time.Duration(unread))
+				}
+				pagesTxt := m.DetailCatchUpPagesUnknown()
+				if hasEst && est.Pages > 0 {
+					if anyEstimated {
+						pagesTxt = m.DetailCatchUpPagesApprox(est.Pages)
+					} else {
+						pagesTxt = m.DetailCatchUpPagesExact(est.Pages)
+					}
+				}
+				stats := [3]struct{ k, v string }{
+					{m.DetailCatchUpStatPerChapter(), perChTxt},
+					{m.DetailCatchUpStatPerPage(), m.DetailCatchUpSecPerPage(perSec)},
+					{m.DetailCatchUpStatPages(), pagesTxt},
+				}
+				ui.Row().Style(
+					style.Radius(radiusMD), style.Padding(10, 4),
+					style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+					style.Align(style.Stretch),
+				).Children(func() {
+					for i, x := range stats {
+						if i > 0 {
+							ui.Box().Style(style.Width(1), style.Margin(2, 0), style.Background(tk.Hairline), style.NoShrink(true))
+						}
+						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12), style.Gap(2)).Children(func() {
+							ui.Text(x.k).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+							ui.Text(x.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
 						})
+					}
+				})
+
+				// Card 1: Interactive view-only prefix-cumulative unread plan bar (or unknown-pages note)
+				if hasEst && est.Duration > 0 && len(segs) > 0 {
+					ui.Column().Style(style.Gap(8)).Children(func() {
+						ui.Text(m.DetailCatchUpPlanTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
+						a.catchUpPlanCard(segs, snap.Typical, accent, onAccent, tk, m, enterAt)
+					})
+				} else if !hasEst {
+					ui.Row().Style(
+						style.Padding(12, 14), style.Radius(14),
+						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+					).Children(func() {
+						ui.Text(m.DetailCatchUpUnknownPagesNote()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
 					})
 				}
 
-				// Pace summary card + recent 12 chapter sparkline
-				if hasEst && est.Pace.PerPage > 0 {
-					mode := a.defaultReadingMode()
-					snap, hasSnap := a.readTimeWorkOnlySnapshot(a.detailMemberIDs(d), mode)
-					perSec := max(int(math.Round(est.Pace.PerPage.Seconds())), 1)
-					var perCh time.Duration
-					if hasSnap && snap.Typical > 0 {
-						perCh = time.Duration(snap.Typical) * est.Pace.PerPage
-					} else if unread > 0 {
-						perCh = est.Duration / time.Duration(unread)
-					}
-					perPageTxt := m.DetailCatchUpPerPagePaged(perSec)
-					if est.Pace.Basis == readspeed.BasisWorkAll {
-						perPageTxt = m.DetailCatchUpPerPageAll(perSec)
-					} else if mode == readspeed.Strip {
-						perPageTxt = m.DetailCatchUpPerPageStrip(perSec)
-					}
-					spark := a.workRecentSampleDurations(d, 12)
-					ui.Row().Style(style.Gap(14), style.Padding(10, 12), style.Radius(14), style.Background(tk.SurfaceSubtle), style.Align(style.End)).Children(func() {
-						ui.Column().Style(style.Gap(2), style.NoShrink(true)).Children(func() {
-							ui.Text(m.DetailCatchUpPaceLabel()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
-							ui.Text(m.DetailCatchUpPerChapter(formatEstShort(m, perCh))).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.FontFeatures("tnum"))
-							ui.Text(perPageTxt).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"))
+				// Card 2: Recent single-page reading pace chart with median dashed reference line
+				paceSamples := allSamples
+				if snap.Pace.Basis == readspeed.BasisWork {
+					paceSamples = a.workRecentPaceSamples(d, readspeed.BasisWork, mode, 12)
+				}
+				if len(paceSamples) >= 2 {
+					medianSec := max(int(math.Round(snap.Pace.PerPage.Seconds())), 1)
+					ui.Column().Style(style.Gap(8)).Children(func() {
+						ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+							ui.Text(m.DetailCatchUpPaceTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
+							ui.Spacer()
+							ui.Text(m.DetailCatchUpPaceSummary(len(paceSamples), medianSec)).Style(
+								style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true),
+							)
 						})
-						if len(spark) >= 2 {
-							maxD := time.Duration(1)
-							for _, sd := range spark {
-								if sd > maxD {
-									maxD = sd
-								}
-							}
-							ui.Row().Style(style.Grow(1), style.Height(46), style.Gap(3), style.Align(style.End)).Children(func() {
-								for i, sd := range spark {
-									h := max(float32(sd)/float32(maxD)*46, minBarHeightPx)
-									op := float32(0.45)
-									if i == len(spark)-1 {
-										op = 0.9
-									}
-									ui.Box().Style(style.Grow(1), style.Height(h), style.Radius(3), style.Background(tk.Ink), style.Opacity(op))
-								}
-							})
-						}
-					})
-
-					// 2-tier work-only pace basis list (never falls back to other works)
-					tiers := []struct {
-						basis readspeed.Basis
-						name  string
-					}{
-						{readspeed.BasisWork, m.DetailCatchUpTierWork()},
-						{readspeed.BasisWorkAll, m.DetailCatchUpTierWorkAll()},
-					}
-					ui.Column().Children(func() {
-						for _, tr := range tiers {
-							on := est.Pace.Basis == tr.basis
-							note := m.DetailCatchUpTierFallback()
-							if on {
-								note = m.DetailCatchUpBasisCount(est.Pace.Samples)
-							} else if tr.basis == readspeed.BasisWork {
-								note = m.DetailCatchUpTierInsufficient()
-							}
-							op := float32(0.68)
-							fw := 500
-							ring := tk.InkMuted
-							fill := style.Transparent
-							if on {
-								op = 1
-								fw = 600
-								ring = accent
-								fill = accent
-							}
-							ui.Row().Style(
-								style.Gap(10), style.Padding(7, 0), style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline),
-								style.Align(style.Center), style.Opacity(op),
-							).Children(func() {
-								ui.Box().Style(style.Width(14), style.Height(14), style.Radius(7), style.BorderWidth(1.5), style.BorderColor(ring), style.Background(fill), style.NoShrink(true))
-								ui.Text(tr.name).Style(style.FontSize(fontSmall), style.FontWeight(fw), style.Grow(1))
-								ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.NoShrink(true), style.FontFeatures("tnum"))
-							})
-						}
+						a.catchUpPaceCard(paceSamples, snap.Pace.PerPage, snap.Pace.Basis == readspeed.BasisWorkAll, accent, tk, m, enterAt)
 					})
 				}
 
@@ -2040,9 +2117,10 @@ func (a *app) catchUpSheet(d *detail) {
 	})
 }
 
-func (a *app) catchUpSegments(d *detail, m locales.Messages) []unreadBarSeg {
+func (a *app) catchUpSegments(d *detail, typical int, m locales.Messages) ([]catchUpSeg, bool) {
 	v := a.chapterView(d)
-	var all []unreadBarSeg
+	var all []catchUpSeg
+	anyEstimated := false
 	if v != nil && len(v.lines) > 0 {
 		for i := range v.lines {
 			l := &v.lines[i]
@@ -2053,38 +2131,88 @@ func (a *app) catchUpSegments(d *detail, m locales.Messages) []unreadBarSeg {
 			if st.read {
 				continue
 			}
-			est, ok := a.detailWorkChapterRemaining(d, *st.rep.ch(), "")
+			ch := *st.rep.ch()
+			est, ok := a.detailWorkChapterRemaining(d, ch, "")
 			if !ok || est.Duration <= 0 {
 				continue
 			}
-			mins := max(int(math.Round(est.Duration.Minutes())), 1)
+			estimated := ch.pages <= 0
+			if estimated {
+				anyEstimated = true
+			}
+			totalPages := ch.pages
+			if totalPages <= 0 {
+				totalPages = typical
+			}
 			lbl, _ := chapterNumText(m, l.head)
 			if lbl == "" {
-				lbl = l.name
+				lbl = truncateShort(l.name, 5)
 			}
-			all = append(all, unreadBarSeg{label: lbl, mins: mins, next: l.key.id == v.next})
+			title := chapterTitle(m, l.head, l.name)
+			if title == "" {
+				title = lbl
+			}
+			mins := max(int(math.Round(est.Duration.Minutes())), 1)
+			all = append(all, catchUpSeg{
+				label:          lbl,
+				title:          title,
+				dur:            est.Duration,
+				mins:           mins,
+				pages:          est.Pages,
+				totalPages:     totalPages,
+				lastPage:       ch.lastPage,
+				estimatedPages: estimated,
+				chapterCount:   1,
+				next:           l.key.id == v.next,
+			})
 		}
 	}
 	if len(all) == 0 {
-		return nil
+		return nil, false
 	}
 	// Present oldest unread first for catch-up reading order.
 	if !d.asc {
 		slices.Reverse(all)
 	}
+	var runDur time.Duration
+	runCh := 0
+	for i := range all {
+		runDur += all[i].dur
+		runCh += all[i].chapterCount
+		all[i].cumDur = runDur
+		all[i].cumChapters = runCh
+	}
 	if len(all) <= catchUpSegMax {
-		return all
+		return all, anyEstimated
 	}
 	head := slices.Clone(all[:catchUpSegMax-1])
-	restMins := 0
+	var restDur time.Duration
+	restPages := 0
+	restEstimated := false
 	for _, s := range all[catchUpSegMax-1:] {
-		restMins += s.mins
+		restDur += s.dur
+		restPages += s.pages
+		if s.estimatedPages {
+			restEstimated = true
+		}
 	}
 	restCount := len(all) - (catchUpSegMax - 1)
-	return append(head, unreadBarSeg{label: m.DetailCatchUpMoreChapters(restCount), mins: restMins})
+	tail := catchUpSeg{
+		label:          m.DetailCatchUpMoreChapters(restCount),
+		title:          m.DetailCatchUpTailTitle(restCount),
+		dur:            restDur,
+		mins:           max(int(math.Round(restDur.Minutes())), 1),
+		pages:          restPages,
+		estimatedPages: restEstimated,
+		chapterCount:   restCount,
+		cumDur:         runDur,
+		cumChapters:    runCh,
+		isTail:         true,
+	}
+	return append(head, tail), anyEstimated
 }
 
-func (a *app) workRecentSampleDurations(d *detail, limit int) []time.Duration {
+func (a *app) workRecentPaceSamples(d *detail, basis readspeed.Basis, mode string, limit int) []catchUpPaceSample {
 	if len(a.readTime.samples) == 0 || limit <= 0 {
 		return nil
 	}
@@ -2092,20 +2220,604 @@ func (a *app) workRecentSampleDurations(d *detail, limit int) []time.Duration {
 	if len(ids) == 0 {
 		return nil
 	}
-	var out []time.Duration
+	seen := map[string]bool{}
+	var out []catchUpPaceSample
 	for _, s := range a.readTime.samples {
+		if s.Session != "" {
+			if seen[s.Session] {
+				continue
+			}
+			seen[s.Session] = true
+		}
 		if _, ok := ids[s.Manga]; !ok {
 			continue
 		}
-		if s.Pages < readspeed.MinPages || s.Active <= 0 {
+		per, ok := readspeed.UsableRate(s)
+		if !ok {
 			continue
 		}
-		out = append(out, s.Active)
+		sm := readspeed.ModeOf(s.Session)
+		if basis == readspeed.BasisWork && sm != mode {
+			continue
+		}
+		out = append(out, catchUpPaceSample{
+			perPage:   per,
+			active:    s.Active,
+			pages:     s.Pages,
+			pageCount: s.PageCount,
+			mode:      sm,
+		})
 	}
 	if len(out) > limit {
 		out = out[len(out)-limit:]
 	}
+	for i := range out {
+		out[i].seq = i + 1
+	}
 	return out
+}
+
+func distributeSegWidths(segs []catchUpSeg, availW, minW float32) []float32 {
+	n := len(segs)
+	if n == 0 || availW <= 0 {
+		return nil
+	}
+	weights := make([]float64, n)
+	totalW := 0.0
+	for i, s := range segs {
+		w := max(s.dur.Seconds(), 1)
+		weights[i] = w
+		totalW += w
+	}
+	ws := make([]float32, n)
+	floor := min(minW, availW/float32(n))
+	locked := make([]bool, n)
+	remAvail := availW
+	remWeight := totalW
+	for {
+		changed := false
+		for i := range n {
+			if locked[i] {
+				continue
+			}
+			raw := remAvail * float32(weights[i]/max(remWeight, 1e-6))
+			if raw < floor {
+				ws[i] = floor
+				locked[i] = true
+				remAvail -= floor
+				remWeight -= weights[i]
+				changed = true
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+	for i := range n {
+		if !locked[i] {
+			ws[i] = remAvail * float32(weights[i]/max(remWeight, 1e-6))
+		}
+	}
+	// Correct tiny floating-point drift on the last segment.
+	sum := float32(0)
+	for i := range n {
+		sum += ws[i]
+	}
+	if n > 0 {
+		ws[n-1] = max(ws[n-1]+(availW-sum), 1)
+	}
+	return ws
+}
+
+func catchUpSegLayout(segs []catchUpSeg, trackX, trackW float32) []catchUpSegRect {
+	n := len(segs)
+	if n == 0 || trackW <= 0 {
+		return nil
+	}
+	const gap float32 = 4
+	availW := max(trackW-gap*float32(n-1), float32(n))
+	rects := make([]catchUpSegRect, n)
+
+	var ws []float32
+	if n >= 2 && segs[n-1].isTail {
+		maxTailW := availW * 0.28
+		minTailW := min(max(availW*0.16, 48), maxTailW)
+		totalDur := 0.0
+		for _, s := range segs {
+			totalDur += max(s.dur.Seconds(), 1)
+		}
+		tailShare := max(segs[n-1].dur.Seconds(), 1) / max(totalDur, 1e-6)
+		tailW := min(max(availW*float32(tailShare), minTailW), maxTailW)
+		remW := max(availW-tailW, float32(n-1))
+		leadWs := distributeSegWidths(segs[:n-1], remW, 20)
+		ws = append(leadWs, tailW)
+	} else {
+		ws = distributeSegWidths(segs, availW, 22)
+	}
+
+	x := trackX
+	for i, w := range ws {
+		rects[i] = catchUpSegRect{x: x, w: w}
+		x += w + gap
+	}
+	return rects
+}
+
+func catchUpPlanHitTest(segs []catchUpSeg, w, px, py, maxY float32) int {
+	if w <= 0 || len(segs) == 0 || px < 0 || px > w || py < 0 || py > maxY {
+		return -1
+	}
+	trackX := catchUpPlanPadX
+	trackW := max(w-catchUpPlanPadX*2, 40)
+	rects := catchUpSegLayout(segs, trackX, trackW)
+	bestIdx := -1
+	bestDist := float32(math.Inf(1))
+	for i, r := range rects {
+		if px >= r.x && px <= r.x+r.w {
+			return i
+		}
+		cx := r.x + r.w/2
+		dist := float32(math.Abs(float64(px - cx)))
+		if dist < bestDist {
+			bestDist = dist
+			bestIdx = i
+		}
+	}
+	return bestIdx
+}
+
+func catchUpPlanHoverText(seg catchUpSeg, idx int, typical int, m locales.Messages) string {
+	durTxt := formatEstShort(m, seg.dur)
+	cumTxt := formatEstShort(m, seg.cumDur)
+	if seg.isTail {
+		return m.DetailCatchUpTipTail(seg.title, durTxt, cumTxt)
+	}
+	var pagesTxt string
+	switch {
+	case seg.estimatedPages && typical > 0:
+		pagesTxt = m.DetailCatchUpTipPagesEst(typical)
+	case seg.lastPage > 0 && seg.totalPages > 0:
+		pagesTxt = m.DetailCatchUpTipPagesLeft(seg.pages, seg.totalPages)
+	default:
+		pagesTxt = m.DetailCatchUpTipPages(seg.pages)
+	}
+	if idx <= 0 {
+		return m.DetailCatchUpTipSingle(seg.title, pagesTxt, durTxt)
+	}
+	return m.DetailCatchUpTipCum(seg.title, pagesTxt, durTxt, cumTxt)
+}
+
+func catchUpPaceScaleMax(samples []catchUpPaceSample, median time.Duration) float64 {
+	maxSec := 0.0
+	for _, s := range samples {
+		if sec := s.perPage.Seconds(); sec > maxSec {
+			maxSec = sec
+		}
+	}
+	raw := max(maxSec*1.18, median.Seconds()*1.35, 5.0)
+	switch {
+	case raw >= 60:
+		return math.Ceil(raw/10) * 10
+	case raw >= 15:
+		return math.Ceil(raw/5) * 5
+	default:
+		return math.Ceil(raw)
+	}
+}
+
+func catchUpPaceBarLayout(n int, plotX, plotW float32) (xs []float32, barW float32) {
+	if n <= 0 || plotW <= 0 {
+		return nil, 0
+	}
+	unitW := plotW / float32(n)
+	xs = make([]float32, n)
+	for i := range n {
+		xs[i] = plotX + unitW*(float32(i)+0.5)
+	}
+	barW = min(max(unitW*0.52, 8), 22)
+	return xs, barW
+}
+
+func catchUpPaceHitTest(n int, w, px, py, maxY float32) int {
+	if w <= 0 || n <= 0 || px < 0 || px > w || py < 0 || py > maxY {
+		return -1
+	}
+	plotX := catchUpPacePadX + catchUpPaceAxisL
+	plotW := max(w-catchUpPacePadX*2-catchUpPaceAxisL, 40)
+	xs, _ := catchUpPaceBarLayout(n, plotX, plotW)
+	bestIdx := -1
+	bestDist := float32(math.Inf(1))
+	for i, x := range xs {
+		dist := float32(math.Abs(float64(px - x)))
+		if dist < bestDist {
+			bestDist = dist
+			bestIdx = i
+		}
+	}
+	return bestIdx
+}
+
+func catchUpPaceHoverText(s catchUpPaceSample, idx int, showMode bool, m locales.Messages) string {
+	sec := max(int(math.Round(s.perPage.Seconds())), 1)
+	durTxt := formatEstShort(m, s.active)
+	if showMode && (s.mode == readspeed.Paged || s.mode == readspeed.Strip) {
+		modeLbl := m.DetailCatchUpModePaged()
+		if s.mode == readspeed.Strip {
+			modeLbl = m.DetailCatchUpModeStrip()
+		}
+		return m.DetailCatchUpPaceTipMode(idx+1, modeLbl, sec, s.pages, durTxt)
+	}
+	return m.DetailCatchUpPaceTip(idx+1, sec, s.pages, durTxt)
+}
+
+func (a *app) catchUpPlanCard(segs []catchUpSeg, typical int, accent, onAccent style.Color, tk uiTokens, m locales.Messages, enterAt time.Time) {
+	c := ui.Current()
+	totalH := catchUpPlanTop + catchUpPlanBarH + catchUpPlanBot
+	card := ui.Box().Key("catchup-plan-chart").Label(m.DetailCatchUpPlanAria()).Style(
+		style.Width(style.Fill), style.Height(totalH), style.Radius(14),
+		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+	)
+	size := card.Size()
+	hv := ui.NewSignal(-1)
+	var hoverAt time.Time
+
+	setHover := func(idx int) {
+		if idx == hv.Peek() {
+			return
+		}
+		hoverAt = c.Now()
+		hv.Set(idx)
+	}
+	card.OnPointerMove(func(px, py float32) {
+		w := ui.Untrack(size.Get).Width
+		setHover(catchUpPlanHitTest(segs, w, px, py, totalH))
+	})
+	card.OnHover(func(in bool) {
+		if !in && hv.Peek() >= 0 {
+			setHover(-1)
+		}
+	})
+	ui.Watch(hv.Get, func(_, _ int) { card.Repaint() })
+
+	card.Draw(func(p *ui.Painter, rect ui.Rect) {
+		reduce := p.ReduceMotion()
+		drawNow := p.Now()
+		elapsed := drawNow.Sub(enterAt)
+		prog := func(delay, dur time.Duration) float32 {
+			if reduce {
+				return 1
+			}
+			return kitEaseOut(clamp01(float32(elapsed-delay) / float32(dur)))
+		}
+		rawProg := func(delay, dur time.Duration) float32 {
+			if reduce {
+				return 1
+			}
+			return clamp01(float32(elapsed-delay) / float32(dur))
+		}
+		hoverP := float32(1)
+		if !reduce && !hoverAt.IsZero() && drawNow.Sub(hoverAt) < catchUpHoverDur {
+			hoverP = kitEaseOut(clamp01(float32(drawNow.Sub(hoverAt)) / float32(catchUpHoverDur)))
+		}
+		lblP := prog(200*time.Millisecond, 240*time.Millisecond)
+		haloPulse := float32(0)
+		if !reduce && elapsed >= 580*time.Millisecond && elapsed < catchUpEnterDur {
+			u := float32(elapsed-580*time.Millisecond) / float32(catchUpEnterDur-580*time.Millisecond)
+			haloPulse = (1 - u) * float32(math.Sin(float64(u)*math.Pi))
+		}
+
+		hiIdx := hv.Peek()
+		trackX := rect.X + catchUpPlanPadX
+		trackW := max(rect.W-catchUpPlanPadX*2, 40)
+		barY := rect.Y + catchUpPlanTop
+		rects := catchUpSegLayout(segs, trackX, trackW)
+
+		// Idle hint caption in the top headroom; fades cleanly when tooltip is active.
+		if hiIdx < 0 {
+			hintAlpha := float32(tk.InkMuted.A) / 255 * prog(120*time.Millisecond, 240*time.Millisecond)
+			if hintAlpha > 0.01 {
+				hint := p.ShapeText(m.DetailCatchUpPlanHint(), style.FontSize(fontSmall), trackW)
+				p.Text(hint, trackX, rect.Y+12, style.RGBA(tk.InkMuted.R, tk.InkMuted.G, tk.InkMuted.B, hintAlpha))
+			}
+		}
+
+		n := len(segs)
+		step := time.Duration(0)
+		if n > 1 {
+			step = min(38*time.Millisecond, 220*time.Millisecond/time.Duration(n-1))
+		}
+		for i, seg := range segs {
+			r := rects[i]
+			rawSeg := rawProg(80*time.Millisecond+time.Duration(i)*step, 240*time.Millisecond)
+			if rawSeg <= 0.001 {
+				continue
+			}
+			scale := 0.86 + 0.14*easeOutBack(rawSeg)
+			alpha := kitEaseOut(rawSeg)
+			sh := catchUpPlanBarH * scale
+			sy := barY + (catchUpPlanBarH-sh)/2
+			sr := ui.Rect{X: r.x, Y: sy, W: r.w, H: sh}
+
+			inPrefix := hiIdx >= 0 && i <= hiIdx
+			op := float32(0.78)
+			if hiIdx >= 0 {
+				if inPrefix {
+					if i == hiIdx {
+						op = 1
+					} else {
+						op = 0.84
+					}
+				} else {
+					op = 0.28
+				}
+			} else if seg.next {
+				op = 1
+			} else if seg.isTail {
+				op = 0.56
+			} else if i%2 == 1 {
+				op = 0.64
+			}
+
+			if seg.next && hiIdx < 0 && haloPulse > 0.01 {
+				p.Fill(
+					ui.Rect{X: r.x - 2, Y: barY - 2, W: r.w + 4, H: catchUpPlanBarH + 4},
+					style.RGBA(accent.R, accent.G, accent.B, 0.28*haloPulse), 9,
+				)
+			}
+			if seg.isTail {
+				bgCol := style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.08*alpha*op)
+				bdCol := style.RGBA(tk.InkSecondary.R, tk.InkSecondary.G, tk.InkSecondary.B, 0.50*alpha*op)
+				if inPrefix {
+					bgCol = style.RGBA(accent.R, accent.G, accent.B, 0.82*alpha*op)
+					bdCol = style.RGBA(accent.R, accent.G, accent.B, alpha*op)
+				}
+				p.Fill(sr, bgCol, 7)
+				p.Border(sr, bdCol, 1, 7)
+				txtCol := tk.InkSecondary
+				if inPrefix {
+					txtCol = onAccent
+				}
+				ml := p.ShapeText(strconv.Itoa(seg.mins), style.Of(style.FontSize(fontSmall), style.FontWeight(style.Bold)), max(r.w-6, 10))
+				if r.w >= ml.Width+6 {
+					p.Text(ml, r.x+(r.w-ml.Width)/2, sy+(sh-ml.Height)/2, style.RGBA(txtCol.R, txtCol.G, txtCol.B, alpha))
+				}
+			} else {
+				p.Fill(sr, style.RGBA(accent.R, accent.G, accent.B, alpha*op), 7)
+				ml := p.ShapeText(strconv.Itoa(seg.mins), style.Of(style.FontSize(fontSmall), style.FontWeight(style.Bold)), max(r.w-4, 10))
+				if r.w >= ml.Width+4 {
+					p.Text(ml, r.x+(r.w-ml.Width)/2, sy+(sh-ml.Height)/2, style.RGBA(onAccent.R, onAccent.G, onAccent.B, alpha))
+				}
+			}
+
+			// Bottom chapter label
+			if lblP > 0.01 {
+				lblCol := tk.InkMuted
+				if inPrefix {
+					lblCol = tk.Ink
+				}
+				tl := p.ShapeText(truncateShort(seg.label, 5), style.FontSize(fontSmall), max(r.w+2, 16))
+				if tl.Width <= r.w+4 {
+					p.Text(tl, r.x+(r.w-tl.Width)/2, barY+catchUpPlanBarH+7, style.RGBA(lblCol.R, lblCol.G, lblCol.B, (float32(lblCol.A)/255)*lblP))
+				}
+			}
+		}
+
+		// Crisp 2px cumulative prefix underline when hovering
+		if hiIdx >= 0 && hiIdx < len(rects) {
+			endX := rects[hiIdx].x + rects[hiIdx].w
+			p.Fill(ui.Rect{X: trackX, Y: barY + catchUpPlanBarH + 3, W: max(endX-trackX, 4), H: 2}, style.RGBA(accent.R, accent.G, accent.B, 0.9*hoverP), 1)
+		}
+
+		if !reduce && (elapsed < catchUpEnterDur || (!hoverAt.IsZero() && drawNow.Sub(hoverAt) < catchUpHoverDur)) {
+			p.AnimationFrame()
+		}
+	})
+
+	card.Children(func() {
+		ui.Show(func() bool { return hv.Get() >= 0 }, func() {
+			last := ui.Untrack(hv.Get)
+			at := func() int {
+				if idx := hv.Get(); idx >= 0 {
+					last = idx
+				}
+				return last
+			}
+			rsTip(
+				func() string {
+					idx := at()
+					if idx < 0 || idx >= len(segs) {
+						return ""
+					}
+					return catchUpPlanHoverText(segs[idx], idx, typical, m)
+				},
+				func() float32 {
+					idx := at()
+					w := size.Get().Width
+					if idx < 0 || idx >= len(segs) || w <= 0 {
+						return 0
+					}
+					trackW := max(w-catchUpPlanPadX*2, 40)
+					rects := catchUpSegLayout(segs, catchUpPlanPadX, trackW)
+					return rects[idx].x + rects[idx].w/2
+				},
+				func() float32 { return catchUpPlanTop },
+				func() float32 { return size.Get().Width },
+			)
+		})
+	})
+}
+
+func (a *app) catchUpPaceCard(samples []catchUpPaceSample, median time.Duration, showMode bool, accent style.Color, tk uiTokens, m locales.Messages, enterAt time.Time) {
+	c := ui.Current()
+	totalH := catchUpPaceTop + catchUpPacePlotH + catchUpPaceAxisB + catchUpPacePadY
+	chart := ui.Box().Key("catchup-pace-chart").Label(m.DetailCatchUpPaceAria()).Style(
+		style.Width(style.Fill), style.Height(totalH), style.Radius(14),
+		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+	)
+	size := chart.Size()
+	hv := ui.NewSignal(-1)
+	var hoverAt time.Time
+
+	setHover := func(idx int) {
+		if idx == hv.Peek() {
+			return
+		}
+		hoverAt = c.Now()
+		hv.Set(idx)
+	}
+	chart.OnPointerMove(func(px, py float32) {
+		w := ui.Untrack(size.Get).Width
+		setHover(catchUpPaceHitTest(len(samples), w, px, py, totalH))
+	})
+	chart.OnHover(func(in bool) {
+		if !in && hv.Peek() >= 0 {
+			setHover(-1)
+		}
+	})
+	ui.Watch(hv.Get, func(_, _ int) { chart.Repaint() })
+
+	scaleMax := catchUpPaceScaleMax(samples, median)
+	medianSec := max(int(math.Round(median.Seconds())), 1)
+
+	chart.Draw(func(p *ui.Painter, rect ui.Rect) {
+		reduce := p.ReduceMotion()
+		drawNow := p.Now()
+		elapsed := drawNow.Sub(enterAt)
+		prog := func(delay, dur time.Duration) float32 {
+			if reduce {
+				return 1
+			}
+			return kitEaseOut(clamp01(float32(elapsed-delay) / float32(dur)))
+		}
+		rawProg := func(delay, dur time.Duration) float32 {
+			if reduce {
+				return 1
+			}
+			return clamp01(float32(elapsed-delay) / float32(dur))
+		}
+		gridP := prog(160*time.Millisecond, 240*time.Millisecond)
+		medP := prog(380*time.Millisecond, 360*time.Millisecond)
+		hoverP := float32(1)
+		if !reduce && !hoverAt.IsZero() && drawNow.Sub(hoverAt) < catchUpHoverDur {
+			hoverP = kitEaseOut(clamp01(float32(drawNow.Sub(hoverAt)) / float32(catchUpHoverDur)))
+		}
+
+		hiIdx := hv.Peek()
+		plotX := rect.X + catchUpPacePadX + catchUpPaceAxisL
+		plotW := max(rect.W-catchUpPacePadX*2-catchUpPaceAxisL, 40)
+		plotTop := rect.Y + catchUpPaceTop
+		plotBot := plotTop + catchUpPacePlotH
+
+		xs, barW := catchUpPaceBarLayout(len(samples), plotX, plotW)
+
+		// Gridlines & Y-axis labels (top and baseline)
+		if gridP > 0.01 {
+			gridCol := style.RGBA(tk.Hairline.R, tk.Hairline.G, tk.Hairline.B, (float32(tk.Hairline.A)/255)*gridP)
+			lblCol := style.RGBA(tk.InkMuted.R, tk.InkMuted.G, tk.InkMuted.B, (float32(tk.InkMuted.A)/255)*gridP)
+			p.Line(plotX, plotBot, plotX+plotW, plotBot, 1, gridCol)
+			drawDashedLine(p, plotX, plotTop, plotX+plotW, plotTop, 1, gridCol, 3, 4)
+			topLbl := p.ShapeText(m.DetailCatchUpAxisSec(int(math.Round(scaleMax))), style.FontSize(fontSmall), catchUpPaceAxisL-8)
+			p.Text(topLbl, plotX-8-topLbl.Width, plotTop-topLbl.Height/2, lblCol)
+			botLbl := p.ShapeText(m.DetailCatchUpAxisSec(0), style.FontSize(fontSmall), catchUpPaceAxisL-8)
+			p.Text(botLbl, plotX-8-botLbl.Width, plotBot-botLbl.Height/2, lblCol)
+		}
+
+		// Staggered single-page duration bars
+		n := len(samples)
+		step := time.Duration(0)
+		if n > 1 {
+			step = min(32*time.Millisecond, 220*time.Millisecond/time.Duration(n-1))
+		}
+		for j, s := range samples {
+			rawBar := rawProg(180*time.Millisecond+time.Duration(j)*step, 260*time.Millisecond)
+			if rawBar <= 0.001 {
+				continue
+			}
+			grow := easeOutBack(rawBar)
+			alpha := kitEaseOut(rawBar)
+			frac := min(max(s.perPage.Seconds()/scaleMax, 0.04), 1)
+			bh := max(float32(frac)*catchUpPacePlotH*grow, 2)
+			if bh > catchUpPacePlotH+4 {
+				bh = catchUpPacePlotH + 4
+			}
+			hovered := hiIdx == j
+			w := barW
+			if hovered {
+				w = min(barW+2, 24)
+			}
+			bx := xs[j] - w/2
+			by := plotBot - bh
+			rad := min(w/2, 5)
+			if hovered {
+				p.Fill(ui.Rect{X: xs[j] - w/2 - 3, Y: plotTop, W: w + 6, H: catchUpPacePlotH}, style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.045*hoverP), 6)
+			}
+			barOp := float32(0.76)
+			if hiIdx >= 0 && !hovered {
+				barOp = 0.42
+			} else if hovered || j == n-1 {
+				barOp = 0.96
+			}
+			p.Fill(ui.Rect{X: bx, Y: by, W: w, H: bh}, style.RGBA(accent.R, accent.G, accent.B, alpha*barOp), rad)
+		}
+
+		// Dashed median reference line swept left-to-right
+		if medP > 0.01 {
+			medFrac := min(max(median.Seconds()/scaleMax, 0.08), 0.92)
+			my := plotBot - float32(medFrac)*catchUpPacePlotH
+			p.Clip(ui.Rect{X: plotX, Y: my - 4, W: plotW * medP, H: 8}, 0, func() {
+				drawDashedLine(p, plotX, my, plotX+plotW, my, 1.5, style.RGBA(accent.R, accent.G, accent.B, 0.85), 4, 4)
+			})
+			medLbl := p.ShapeText(m.DetailCatchUpAxisSec(medianSec), style.Of(style.FontSize(fontSmall), style.FontWeight(600)), catchUpPaceAxisL-8)
+			p.Text(medLbl, plotX-8-medLbl.Width, my-medLbl.Height/2, style.RGBA(accent.R, accent.G, accent.B, medP))
+		}
+
+		// Subtle left/right time direction labels
+		if gridP > 0.01 {
+			lblCol := style.RGBA(tk.InkMuted.R, tk.InkMuted.G, tk.InkMuted.B, (float32(tk.InkMuted.A)/255)*gridP)
+			el := p.ShapeText(m.DetailCatchUpAxisEarlier(), style.FontSize(fontSmall), 60)
+			rl := p.ShapeText(m.DetailCatchUpAxisRecent(), style.FontSize(fontSmall), 60)
+			p.Text(el, plotX, plotBot+6, lblCol)
+			p.Text(rl, plotX+plotW-rl.Width, plotBot+6, lblCol)
+		}
+
+		if !reduce && (elapsed < catchUpEnterDur || (!hoverAt.IsZero() && drawNow.Sub(hoverAt) < catchUpHoverDur)) {
+			p.AnimationFrame()
+		}
+	})
+
+	chart.Children(func() {
+		ui.Show(func() bool { return hv.Get() >= 0 }, func() {
+			last := ui.Untrack(hv.Get)
+			at := func() int {
+				if idx := hv.Get(); idx >= 0 {
+					last = idx
+				}
+				return last
+			}
+			rsTip(
+				func() string {
+					idx := at()
+					if idx < 0 || idx >= len(samples) {
+						return ""
+					}
+					return catchUpPaceHoverText(samples[idx], idx, showMode, m)
+				},
+				func() float32 {
+					idx := at()
+					w := size.Get().Width
+					if idx < 0 || idx >= len(samples) || w <= 0 {
+						return 0
+					}
+					plotX := catchUpPacePadX + catchUpPaceAxisL
+					plotW := max(w-catchUpPacePadX*2-catchUpPaceAxisL, 40)
+					xs, _ := catchUpPaceBarLayout(len(samples), plotX, plotW)
+					return xs[idx]
+				},
+				func() float32 { return catchUpPaceTop },
+				func() float32 { return size.Get().Width },
+			)
+		})
+	})
 }
 
 // --- Sheet 3: Reading timeline (#376) ---

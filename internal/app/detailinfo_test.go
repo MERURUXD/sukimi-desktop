@@ -308,8 +308,20 @@ func TestDetailCatchUpButtonAndChapterEstimates(t *testing.T) {
 	if !d.catchUpSheet {
 		t.Fatalf("expected catchUpSheet to open")
 	}
-	if !h.tt.HasText(m.DetailCatchUpTierWork()) || !h.tt.HasText(m.DetailCatchUpFootnote()) {
-		t.Errorf("catch-up sheet missing expected content; visible text: %q", h.tt.Texts())
+	for _, want := range []string{
+		m.DetailCatchUpBadgePaged(4),
+		m.DetailCatchUpStatPerChapter(),
+		m.DetailCatchUpStatPerPage(),
+		m.DetailCatchUpSecPerPage(18),
+		m.DetailCatchUpStatPages(),
+		m.DetailCatchUpPagesExact(50),
+		m.DetailCatchUpPlanTitle(),
+		m.DetailCatchUpPaceTitle(),
+		m.DetailCatchUpFootnote(),
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("catch-up sheet missing %q; visible text: %q", want, h.tt.Texts())
+		}
 	}
 	if h.tt.HasText(m.CommonDone()) {
 		t.Errorf("read-only catch-up sheet should not show a Done button")
@@ -1125,11 +1137,10 @@ func TestDetailCatchUpWorkOnlyNoGlobalFallback(t *testing.T) {
 	h.click(m.DetailCatchUpButtonAria(rsDuration(m, 6*time.Minute), 3))
 	h.settle()
 	for _, want := range []string{
-		m.DetailCatchUpTierWork(),
-		m.DetailCatchUpTierWorkAll(),
-		m.DetailCatchUpTierInsufficient(),
-		m.DetailCatchUpBasisCount(3),
-		m.DetailCatchUpPerPageAll(10),
+		m.DetailCatchUpBadgeAll(3),
+		m.DetailCatchUpFallbackPaged(readspeed.MinSamples),
+		m.DetailCatchUpSecPerPage(10),
+		m.DetailCatchUpPagesExact(36),
 	} {
 		if !h.tt.HasText(want) {
 			t.Errorf("BasisWorkAll catch-up sheet missing %q; texts: %q", want, h.tt.Texts())
@@ -1151,14 +1162,335 @@ func TestDetailCatchUpWorkOnlyNoGlobalFallback(t *testing.T) {
 	h.click(m.DetailCatchUpButtonAria(rsDuration(m, 9*time.Minute), 3))
 	h.settle()
 	for _, want := range []string{
-		m.DetailCatchUpTierWork(),
-		m.DetailCatchUpBasisCount(3),
-		m.DetailCatchUpTierFallback(),
-		m.DetailCatchUpPerPagePaged(15),
+		m.DetailCatchUpBadgePaged(3),
+		m.DetailCatchUpSecPerPage(15),
+		m.DetailCatchUpPagesExact(36),
 	} {
 		if !h.tt.HasText(want) {
 			t.Errorf("BasisWork catch-up sheet missing %q; texts: %q", want, h.tt.Texts())
 		}
+	}
+	if h.tt.HasText(m.DetailCatchUpFallbackPaged(readspeed.MinSamples)) {
+		t.Errorf("BasisWork sheet should not show mode-fallback banner; texts: %q", h.tt.Texts())
+	}
+	h.click(m.DetailCatchUpClose())
+	h.settle()
+}
+
+func TestDetailCatchUpChartHoverAndMotion(t *testing.T) {
+	h, d, _ := openTestDetail(t, 6)
+	m := locales.In("zh-Hans")
+	for i := range d.chapters {
+		d.chapters[i].name = fmt.Sprintf("第 %d 话", i+1)
+		d.chapters[i].pages = 20
+		d.chapters[i].read = false
+		d.chapters[i].lastPage = 0
+		d.chapters[i].lastReadAt = 0
+	}
+	d.chapters[0].lastPage = 9
+	d.lastRead = d.chapters[0].id
+	d.base = chapterBase{}
+
+	setSamples := func(samples []readspeed.Sample) {
+		h.a.readTime = readTimeStore{
+			state:   readTimeReady,
+			samples: samples,
+			index:   readspeed.NewIndex(samples),
+			sampled: map[int]struct{}{d.m.id: {}, 999: {}},
+			rev:     h.a.readTime.rev + 1,
+		}
+		bumpEpoch()
+		h.settle()
+	}
+
+	// Normal paged work with 6 varied samples (seconds/page: 12..24s).
+	pagedSamples := []readspeed.Sample{
+		{Manga: d.m.id, Session: "p-c1", Active: 240 * time.Second, Pages: 20, PageCount: 20},
+		{Manga: d.m.id, Session: "p-c2", Active: 360 * time.Second, Pages: 20, PageCount: 20},
+		{Manga: d.m.id, Session: "p-c3", Active: 300 * time.Second, Pages: 20, PageCount: 20},
+		{Manga: d.m.id, Session: "p-c4", Active: 480 * time.Second, Pages: 20, PageCount: 20},
+		{Manga: d.m.id, Session: "p-c5", Active: 360 * time.Second, Pages: 20, PageCount: 20},
+		{Manga: d.m.id, Session: "p-c6", Active: 420 * time.Second, Pages: 20, PageCount: 20},
+	}
+	setSamples(pagedSamples)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+	act(func() { d.openInfoSheet(&d.catchUpSheet) })()
+	h.tt.Frame()
+	if !h.tt.FrameRequested() {
+		t.Fatalf("expected catch-up entrance animation to request frames on open")
+	}
+	for range 55 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	if h.tt.FrameRequested() {
+		t.Fatalf("expected catch-up entrance animation to settle with zero idle frames")
+	}
+
+	// 1. Prefix-cumulative hover on catchup-plan-chart (zero dead zones, continuous slide, view-only click).
+	snap, ok := h.a.readTimeWorkOnlySnapshot(h.a.detailMemberIDs(d), readspeed.Paged)
+	if !ok {
+		t.Fatalf("expected work-only snapshot")
+	}
+	segs, _ := h.a.catchUpSegments(d, snap.Typical, m)
+	if len(segs) != 6 {
+		t.Fatalf("expected 6 unread segments, got %d", len(segs))
+	}
+	planRect, ok := h.tt.Find(m.DetailCatchUpPlanAria())
+	if !ok {
+		t.Fatalf("catchup-plan-chart not found")
+	}
+	planTrackW := max(planRect.W-catchUpPlanPadX*2, 40)
+	sRects := catchUpSegLayout(segs, planRect.X+catchUpPlanPadX, planTrackW)
+	midY := planRect.Y + catchUpPlanTop + catchUpPlanBarH/2
+
+	h.tt.MoveTo(ui.Point{X: sRects[0].x + sRects[0].w/2, Y: midY})
+	for range 20 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	wantSeg0 := catchUpPlanHoverText(segs[0], 0, snap.Typical, m)
+	tip0, ok := h.tt.Find(wantSeg0)
+	if !ok {
+		t.Fatalf("seg 0 tooltip %q missing; texts: %q", wantSeg0, h.tt.Texts())
+	}
+
+	// Gap midpoint between seg 0 and seg 1 keeps tooltip mounted (no dead zone).
+	gapX := (sRects[0].x + sRects[0].w + sRects[1].x) / 2
+	h.tt.MoveTo(ui.Point{X: gapX, Y: midY})
+	for range 2 {
+		h.tt.Advance(16 * time.Millisecond)
+		h.tt.Frame()
+	}
+	wantSeg1 := catchUpPlanHoverText(segs[1], 1, snap.Typical, m)
+	if !h.tt.HasText(wantSeg0) && !h.tt.HasText(wantSeg1) {
+		t.Fatalf("expected plan tooltip to stay mounted in gap; texts: %q", h.tt.Texts())
+	}
+
+	// Return to seg 0, then jump to last segment -> continuous slide.
+	h.tt.MoveTo(ui.Point{X: sRects[0].x + sRects[0].w/2, Y: midY})
+	for range 20 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	if r, ok := h.tt.Find(wantSeg0); ok {
+		tip0 = r
+	}
+	lastSeg := len(segs) - 1
+	wantLastSeg := catchUpPlanHoverText(segs[lastSeg], lastSeg, snap.Typical, m)
+	h.tt.MoveTo(ui.Point{X: sRects[lastSeg].x + sRects[lastSeg].w/2, Y: midY})
+	h.tt.Advance(16 * time.Millisecond)
+	h.tt.Frame()
+	h.tt.Advance(16 * time.Millisecond)
+	h.tt.Frame()
+	midTip, ok := h.tt.Find(wantLastSeg)
+	if !ok {
+		t.Fatalf("last seg tooltip %q missing mid-transition; texts: %q", wantLastSeg, h.tt.Texts())
+	}
+	for range 25 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	endTip, ok := h.tt.Find(wantLastSeg)
+	if !ok {
+		t.Fatalf("last seg tooltip %q missing settled; texts: %q", wantLastSeg, h.tt.Texts())
+	}
+	if !(endTip.X > tip0.X && midTip.X > tip0.X && midTip.X < endTip.X) {
+		t.Errorf("expected plan tooltip X to slide continuously: start=%.2f mid=%.2f end=%.2f", tip0.X, midTip.X, endTip.X)
+	}
+
+	// View-only verification: clicking a segment does not close the sheet or open the reader.
+	h.tt.ClickAt(ui.Point{X: sRects[1].x + sRects[1].w/2, Y: midY})
+	h.settle()
+	if !d.catchUpSheet {
+		t.Fatalf("clicking catchup-plan-chart must stay view-only and keep sheet open")
+	}
+
+	h.tt.MoveTo(ui.Point{X: 10, Y: 10})
+	for range 20 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	if h.tt.HasText(wantLastSeg) {
+		t.Errorf("expected plan tooltip to exit after leaving chart")
+	}
+
+	// 2. Continuous hover on catchup-pace-chart showing single-page duration (秒/页).
+	paceSamples := h.a.workRecentPaceSamples(d, readspeed.BasisWork, readspeed.Paged, 12)
+	paceRect, ok := h.tt.Find(m.DetailCatchUpPaceAria())
+	if !ok {
+		t.Fatalf("catchup-pace-chart not found")
+	}
+	plotX := paceRect.X + catchUpPacePadX + catchUpPaceAxisL
+	plotW := max(paceRect.W-catchUpPacePadX*2-catchUpPaceAxisL, 40)
+	xs, _ := catchUpPaceBarLayout(len(paceSamples), plotX, plotW)
+	paceMidY := paceRect.Y + catchUpPaceTop + catchUpPacePlotH/2
+
+	h.tt.MoveTo(ui.Point{X: xs[0], Y: paceMidY})
+	for range 20 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	wantP0 := catchUpPaceHoverText(paceSamples[0], 0, false, m)
+	pTip0, ok := h.tt.Find(wantP0)
+	if !ok {
+		t.Fatalf("pace bar 0 tooltip %q missing; texts: %q", wantP0, h.tt.Texts())
+	}
+	lastP := len(paceSamples) - 1
+	wantPLast := catchUpPaceHoverText(paceSamples[lastP], lastP, false, m)
+	h.tt.MoveTo(ui.Point{X: xs[lastP], Y: paceMidY})
+	h.tt.Advance(16 * time.Millisecond)
+	h.tt.Frame()
+	h.tt.Advance(16 * time.Millisecond)
+	h.tt.Frame()
+	pMidTip, ok := h.tt.Find(wantPLast)
+	if !ok {
+		t.Fatalf("pace bar last tooltip %q missing mid-transition; texts: %q", wantPLast, h.tt.Texts())
+	}
+	for range 25 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+	pEndTip, ok := h.tt.Find(wantPLast)
+	if !ok {
+		t.Fatalf("pace bar last tooltip %q missing settled; texts: %q", wantPLast, h.tt.Texts())
+	}
+	if !(pEndTip.X > pTip0.X && pMidTip.X > pTip0.X && pMidTip.X < pEndTip.X) {
+		t.Errorf("expected pace tooltip X to slide continuously: start=%.2f mid=%.2f end=%.2f", pTip0.X, pMidTip.X, pEndTip.X)
+	}
+
+	// 3. ReduceMotion=true: tooltips still work without requesting idle animation frames.
+	h.click(m.DetailCatchUpClose())
+	h.settle()
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	act(func() { d.openInfoSheet(&d.catchUpSheet) })()
+	h.tt.Frame()
+	if h.tt.FrameRequested() {
+		t.Errorf("expected zero animation frames with ReduceMotion=true")
+	}
+	h.tt.MoveTo(ui.Point{X: xs[lastP], Y: paceMidY})
+	h.tt.Frame()
+	if !h.tt.HasText(wantPLast) {
+		t.Errorf("expected pace tooltip with ReduceMotion=true; missing %q", wantPLast)
+	}
+	h.click(m.DetailCatchUpClose())
+	h.settle()
+
+	// 4. Large unread count (20 chapters) + unknown pages using snap.Typical -> capped tail width & approx pages.
+	many := make([]chapter, 20)
+	for i := range many {
+		many[i] = chapter{id: 7000 + i, order: i + 1, name: fmt.Sprintf("第 %d 话", i+1), pages: 0}
+	}
+	many[0].pages = 20
+	d.chapters = many
+	d.base = chapterBase{}
+	mixedFallback := []readspeed.Sample{
+		{Manga: d.m.id, Session: "p-m1", Active: 360 * time.Second, Pages: 20, PageCount: 20},
+		{Manga: d.m.id, Session: "s-m2", Active: 240 * time.Second, Pages: 20, PageCount: 20},
+		{Manga: d.m.id, Session: "legacy-m3", Active: 300 * time.Second, Pages: 20, PageCount: 20},
+	}
+	setSamples(mixedFallback)
+	act(func() { d.openInfoSheet(&d.catchUpSheet) })()
+	h.settle()
+	for _, want := range []string{
+		m.DetailCatchUpBadgeAll(3),
+		m.DetailCatchUpFallbackPaged(readspeed.MinSamples),
+		m.DetailCatchUpPagesApprox(400),
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("fallback many-unread sheet missing %q; texts: %q", want, h.tt.Texts())
+		}
+	}
+	fbSegs, anyEst := h.a.catchUpSegments(d, 20, m)
+	if !anyEst || len(fbSegs) != catchUpSegMax || !fbSegs[len(fbSegs)-1].isTail {
+		t.Fatalf("expected capped %d segs with tail and anyEst=true, got len=%d anyEst=%v", catchUpSegMax, len(fbSegs), anyEst)
+	}
+	fbRects := catchUpSegLayout(fbSegs, 0, 500)
+	if ratio := fbRects[len(fbRects)-1].w / 500; ratio > 0.30 {
+		t.Errorf("tail segment width ratio %.3f exceeds 0.30 cap", ratio)
+	}
+	if planRect, ok := h.tt.Find(m.DetailCatchUpPlanAria()); ok {
+		tw := max(planRect.W-catchUpPlanPadX*2, 40)
+		rs := catchUpSegLayout(fbSegs, planRect.X+catchUpPlanPadX, tw)
+		// Seg 1 has pages==0 -> hover mentions estimated typical page count.
+		h.tt.MoveTo(ui.Point{X: rs[1].x + rs[1].w/2, Y: planRect.Y + catchUpPlanTop + catchUpPlanBarH/2})
+		h.tt.Frame()
+		if !h.tt.HasText(catchUpPlanHoverText(fbSegs[1], 1, 20, m)) {
+			t.Errorf("expected estimated-pages hover tooltip for unknown-page chapter; texts: %q", h.tt.Texts())
+		}
+	}
+	if paceRect, ok := h.tt.Find(m.DetailCatchUpPaceAria()); ok {
+		fbSamples := h.a.workRecentPaceSamples(d, readspeed.BasisWorkAll, readspeed.Paged, 12)
+		px := paceRect.X + catchUpPacePadX + catchUpPaceAxisL
+		pw := max(paceRect.W-catchUpPacePadX*2-catchUpPaceAxisL, 40)
+		fxs, _ := catchUpPaceBarLayout(len(fbSamples), px, pw)
+		h.tt.MoveTo(ui.Point{X: fxs[0], Y: paceRect.Y + catchUpPaceTop + catchUpPacePlotH/2})
+		h.tt.Frame()
+		wantModeTip := catchUpPaceHoverText(fbSamples[0], 0, true, m)
+		if !h.tt.HasText(wantModeTip) {
+			t.Errorf("expected mode tag in BasisWorkAll pace tooltip %q; texts: %q", wantModeTip, h.tt.Texts())
+		}
+	}
+	h.click(m.DetailCatchUpClose())
+	h.settle()
+
+	// 5. Unknown pages with Typical == 0 (pace ready, catch-up duration unknown).
+	noPageSamples := []readspeed.Sample{
+		{Manga: d.m.id, Session: "p-np1", Active: 200 * time.Second, Pages: 10},
+		{Manga: d.m.id, Session: "p-np2", Active: 220 * time.Second, Pages: 10},
+		{Manga: d.m.id, Session: "p-np3", Active: 240 * time.Second, Pages: 10},
+	}
+	for i := range d.chapters {
+		d.chapters[i].pages = 0
+	}
+	setSamples(noPageSamples)
+	act(func() { d.openInfoSheet(&d.catchUpSheet) })()
+	h.settle()
+	for _, want := range []string{
+		m.DetailCatchUpUnknownPagesTitle(20),
+		m.DetailCatchUpPagesUnknown(),
+		m.DetailCatchUpUnknownPagesNote(),
+		m.DetailCatchUpPaceTitle(),
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("unknown-pages sheet missing %q; texts: %q", want, h.tt.Texts())
+		}
+	}
+	h.click(m.DetailCatchUpClose())
+	h.settle()
+
+	// 6. Insufficient samples (1/3) never borrows other works' samples.
+	insuff := []readspeed.Sample{
+		{Manga: 999, Session: "p-o1", Active: 300 * time.Second, Pages: 10, PageCount: 20},
+		{Manga: 999, Session: "p-o2", Active: 300 * time.Second, Pages: 10, PageCount: 20},
+		{Manga: 999, Session: "p-o3", Active: 300 * time.Second, Pages: 10, PageCount: 20},
+		{Manga: d.m.id, Session: "p-only1", Active: 180 * time.Second, Pages: 10, PageCount: 20},
+	}
+	setSamples(insuff)
+	act(func() { d.openInfoSheet(&d.catchUpSheet) })()
+	h.settle()
+	for _, want := range []string{
+		m.DetailCatchUpBadgeInsufficient(1, readspeed.MinSamples),
+		m.DetailCatchUpInsufficientTitle(),
+		m.DetailCatchUpInsufficientHeading(readspeed.MinSamples),
+		m.DetailCatchUpInsufficientBody(1, readspeed.MinSamples-1),
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("insufficient sheet missing %q; texts: %q", want, h.tt.Texts())
+		}
+	}
+	h.click(m.DetailCatchUpClose())
+	h.settle()
+
+	// 7. All chapters read.
+	for i := range d.chapters {
+		d.chapters[i].read = true
+	}
+	bumpEpoch()
+	act(func() { d.openInfoSheet(&d.catchUpSheet) })()
+	h.settle()
+	if !h.tt.HasText(m.DetailCatchUpAllRead()) {
+		t.Errorf("all-read sheet missing %q; texts: %q", m.DetailCatchUpAllRead(), h.tt.Texts())
 	}
 	h.click(m.DetailCatchUpClose())
 	h.settle()
@@ -1726,6 +2058,97 @@ func TestDetailInfoShots(t *testing.T) {
 		d.forecastSheet = true
 	})
 	save("after-sheet-catchup-light", 1280, 960, false, "zh-Hans", false, func(d *detail) { d.catchUpSheet = true })
+	save("after-sheet-catchup-dark", 1280, 960, true, "zh-Hans", false, func(d *detail) { d.catchUpSheet = true })
+	// Capture catch-up sheet with active prefix-cumulative hover tooltip on the plan bar.
+	{
+		h.tt.SetDark(true)
+		h.tt.SetLocale("zh-Hans")
+		h.tt.Resize(1280, 960)
+		act(func() {
+			d.closeInfoSheets()
+			seedDetailShotData(h.a, d, now, img, bmp, false)
+			d.list.jump(0, style.Start)
+			d.catchUpSheet = true
+		})()
+		for range 12 {
+			h.tt.Advance(80 * time.Millisecond)
+			h.tt.Frame()
+		}
+		m := locales.In("zh-Hans")
+		if rect, ok := h.tt.Find(m.DetailCatchUpPlanAria()); ok {
+			snap, _ := h.a.readTimeWorkOnlySnapshot(h.a.detailMemberIDs(d), h.a.defaultReadingMode())
+			segs, _ := h.a.catchUpSegments(d, snap.Typical, m)
+			if len(segs) >= 3 {
+				tw := max(rect.W-catchUpPlanPadX*2, 40)
+				rs := catchUpSegLayout(segs, rect.X+catchUpPlanPadX, tw)
+				hx := rs[2].x + rs[2].w/2
+				hy := rect.Y + catchUpPlanTop + catchUpPlanBarH/2
+				h.tt.MoveTo(ui.Point{X: hx, Y: hy})
+				for range 15 {
+					h.tt.Advance(20 * time.Millisecond)
+					h.tt.Frame()
+				}
+				if f, err := os.Create(filepath.Join(dir, "after-sheet-catchup-hover-dark.png")); err == nil {
+					_ = png.Encode(f, h.tt.Image())
+					_ = f.Close()
+				}
+			}
+		}
+	}
+	// Capture BasisWorkAll fallback with 18 unread chapters and unknown pages using Typical, plus insufficient 1/3 card.
+	{
+		savedCh := append([]chapter(nil), d.chapters...)
+		savedLR := d.lastRead
+		savedRT := h.a.readTime
+		save("after-sheet-catchup-fallback-light", 1280, 960, false, "zh-Hans", false, func(d *detail) {
+			many := make([]chapter, 18)
+			for i := range many {
+				many[i] = chapter{id: 8000 + i, order: 27 + i, name: fmt.Sprintf("第 %d 话", 27+i), pages: 20}
+			}
+			many[0].lastPage = 9
+			many[2].pages = 0
+			many[3].pages = 0
+			d.chapters = many
+			d.lastRead = many[0].id
+			d.base = chapterBase{}
+			fb := []readspeed.Sample{
+				{Manga: d.m.id, Session: "p-fb1", Active: 300 * time.Second, Pages: 20, PageCount: 20},
+				{Manga: d.m.id, Session: "s-fb2", Active: 240 * time.Second, Pages: 20, PageCount: 20},
+				{Manga: d.m.id, Session: "p-fb3", Active: 360 * time.Second, Pages: 20, PageCount: 20},
+				{Manga: d.m.id, Session: "legacy-fb4", Active: 400 * time.Second, Pages: 20, PageCount: 20},
+				{Manga: d.m.id, Session: "s-fb5", Active: 280 * time.Second, Pages: 20, PageCount: 20},
+				{Manga: d.m.id, Session: "legacy-fb6", Active: 340 * time.Second, Pages: 20, PageCount: 20},
+			}
+			h.a.readTime = readTimeStore{
+				state:   readTimeReady,
+				samples: fb,
+				index:   readspeed.NewIndex(fb),
+				sampled: map[int]struct{}{d.m.id: {}},
+				rev:     h.a.readTime.rev + 1,
+			}
+			d.catchUpSheet = true
+		})
+		save("after-sheet-catchup-insufficient-dark", 1280, 960, true, "zh-Hans", false, func(d *detail) {
+			ins := []readspeed.Sample{
+				{Manga: d.m.id, Session: "p-in1", Active: 300 * time.Second, Pages: 20, PageCount: 20},
+			}
+			h.a.readTime = readTimeStore{
+				state:   readTimeReady,
+				samples: ins,
+				index:   readspeed.NewIndex(ins),
+				sampled: map[int]struct{}{d.m.id: {}},
+				rev:     h.a.readTime.rev + 1,
+			}
+			d.catchUpSheet = true
+		})
+		act(func() {
+			d.closeInfoSheets()
+			d.chapters = savedCh
+			d.lastRead = savedLR
+			d.base = chapterBase{}
+			h.a.readTime = savedRT
+		})()
+	}
 	save("after-sheet-timeline-light", 1280, 960, false, "zh-Hans", false, func(d *detail) { d.timelineSheet = true })
 	save("after-sheet-timeline-dark", 1280, 960, true, "zh-Hans", false, func(d *detail) { d.timelineSheet = true })
 	// Capture 6-day timeline with active hover tooltip on the bar chart.
@@ -2166,5 +2589,110 @@ func TestDetailTimelineMotionVideo(t *testing.T) {
 		"-i", filepath.Join(framesDir, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", out)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("ffmpeg timeline: %v: %s", err, b)
+	}
+}
+
+// Export 30fps MP4 motion preview of the redesigned catch-up sheet (open -> entrance -> plan hover sweep -> pace hover sweep -> close).
+// Requires SUKIMI_CATCHUP_VIDEO; uses fictional data only.
+func TestDetailCatchUpMotionVideo(t *testing.T) {
+	dir := os.Getenv("SUKIMI_CATCHUP_VIDEO")
+	if dir == "" {
+		t.Skip("run only when exporting catch-up sheet motion video")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setForTest(t, &glassShaderOnCPU, true)
+	setForTest(t, &flowShaderOnCPU, true)
+
+	h, d, now := openTestDetail(t, 6)
+	h.until("initial covers loaded", h.coversLoaded)
+	img := makeSeaCoverImage()
+	bmp := ui.NewBitmap(img)
+	h.tt.SetDark(true)
+	h.tt.SetLocale("zh-Hans")
+	h.tt.Resize(960, 720)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+	act(func() {
+		d.closeInfoSheets()
+		seedDetailShotData(h.a, d, now, img, bmp, false)
+		d.list.jump(0, style.Start)
+	})()
+	for range 8 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Frame()
+	}
+
+	framesDir := filepath.Join(t.TempDir(), "frames-catchup-dark")
+	if err := os.MkdirAll(framesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const fps = 30
+	n := 0
+	rec := func(dur time.Duration) {
+		steps := int(dur * fps / time.Second)
+		for range steps {
+			f, err := os.Create(filepath.Join(framesDir, fmt.Sprintf("%04d.png", n)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := png.Encode(f, h.tt.Image()); err != nil {
+				f.Close()
+				t.Fatal(err)
+			}
+			f.Close()
+			n++
+			h.drain("frame", func() bool { return true })
+			h.tt.Advance(time.Second / fps)
+		}
+	}
+
+	m := locales.In("zh-Hans")
+	// Before trigger
+	rec(250 * time.Millisecond)
+	// Open sheet (full 860ms choreographed entrance wave + settle)
+	act(func() { d.openInfoSheet(&d.catchUpSheet) })()
+	rec(1050 * time.Millisecond)
+
+	// Sweep across prefix-cumulative plan segments
+	if planRect, ok := h.tt.Find(m.DetailCatchUpPlanAria()); ok {
+		snap, _ := h.a.readTimeWorkOnlySnapshot(h.a.detailMemberIDs(d), h.a.defaultReadingMode())
+		segs, _ := h.a.catchUpSegments(d, snap.Typical, m)
+		tw := max(planRect.W-catchUpPlanPadX*2, 40)
+		rs := catchUpSegLayout(segs, planRect.X+catchUpPlanPadX, tw)
+		midY := planRect.Y + catchUpPlanTop + catchUpPlanBarH/2
+		for _, idx := range []int{0, 2, len(rs) - 1} {
+			if idx >= 0 && idx < len(rs) {
+				h.tt.MoveTo(ui.Point{X: rs[idx].x + rs[idx].w/2, Y: midY})
+				rec(420 * time.Millisecond)
+			}
+		}
+	}
+
+	// Sweep across recent single-page pace bars
+	if paceRect, ok := h.tt.Find(m.DetailCatchUpPaceAria()); ok {
+		paceSamples := h.a.workRecentPaceSamples(d, readspeed.BasisWork, h.a.defaultReadingMode(), 12)
+		px := paceRect.X + catchUpPacePadX + catchUpPaceAxisL
+		pw := max(paceRect.W-catchUpPacePadX*2-catchUpPaceAxisL, 40)
+		xs, _ := catchUpPaceBarLayout(len(paceSamples), px, pw)
+		midY := paceRect.Y + catchUpPaceTop + catchUpPacePlotH/2
+		for _, idx := range []int{1, 5, len(xs) - 1} {
+			if idx >= 0 && idx < len(xs) {
+				h.tt.MoveTo(ui.Point{X: xs[idx], Y: midY})
+				rec(420 * time.Millisecond)
+			}
+		}
+	}
+
+	h.tt.MoveTo(ui.Point{X: 120, Y: 500})
+	rec(200 * time.Millisecond)
+	act(func() { d.catchUpSheet = false })()
+	rec(350 * time.Millisecond)
+
+	out := filepath.Join(dir, "catchup-sheet-dark.mp4")
+	cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", fmt.Sprint(fps),
+		"-i", filepath.Join(framesDir, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", out)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg catchup: %v: %s", err, b)
 	}
 }

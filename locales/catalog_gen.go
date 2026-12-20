@@ -36887,124 +36887,484 @@ func (msgs Messages) DetailCatchUpMoreChapters(count int) string {
 	return Catalog.Format(msgs.locale, "detailCatchUpMoreChapters", map[string]any{"count": count})
 }
 
-// DetailCatchUpPaceLabel says "当前速度"
+// DetailCatchUpBadgePaged says "分页 · {count} 次记录"
 // in the language the app shows.
-func DetailCatchUpPaceLabel() string {
-	return Catalog.Say("detailCatchUpPaceLabel", nil)
+func DetailCatchUpBadgePaged(count int) string {
+	return Catalog.Say("detailCatchUpBadgePaged", map[string]any{"count": count})
 }
 
-// DetailCatchUpPaceLabel says "当前速度"
+// DetailCatchUpBadgePaged says "分页 · {count} 次记录"
 // in the language of msgs.
-func (msgs Messages) DetailCatchUpPaceLabel() string {
-	return Catalog.Format(msgs.locale, "detailCatchUpPaceLabel", nil)
+func (msgs Messages) DetailCatchUpBadgePaged(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpBadgePaged", map[string]any{"count": count})
 }
 
-// DetailCatchUpPerChapter says "每话约 {time}"
+// DetailCatchUpBadgeStrip says "长条 · {count} 次记录"
 // in the language the app shows.
-func DetailCatchUpPerChapter(time_ string) string {
-	return Catalog.Say("detailCatchUpPerChapter", map[string]any{"time": time_})
+func DetailCatchUpBadgeStrip(count int) string {
+	return Catalog.Say("detailCatchUpBadgeStrip", map[string]any{"count": count})
 }
 
-// DetailCatchUpPerChapter says "每话约 {time}"
+// DetailCatchUpBadgeStrip says "长条 · {count} 次记录"
 // in the language of msgs.
-func (msgs Messages) DetailCatchUpPerChapter(time_ string) string {
-	return Catalog.Format(msgs.locale, "detailCatchUpPerChapter", map[string]any{"time": time_})
+func (msgs Messages) DetailCatchUpBadgeStrip(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpBadgeStrip", map[string]any{"count": count})
 }
 
-// DetailCatchUpPerPagePaged says "分页 · 每页约 {sec} 秒"
+// DetailCatchUpBadgeAll says "本作全部记录 · {count} 次"
 // in the language the app shows.
-func DetailCatchUpPerPagePaged(sec int) string {
-	return Catalog.Say("detailCatchUpPerPagePaged", map[string]any{"sec": sec})
+func DetailCatchUpBadgeAll(count int) string {
+	return Catalog.Say("detailCatchUpBadgeAll", map[string]any{"count": count})
 }
 
-// DetailCatchUpPerPagePaged says "分页 · 每页约 {sec} 秒"
+// DetailCatchUpBadgeAll says "本作全部记录 · {count} 次"
 // in the language of msgs.
-func (msgs Messages) DetailCatchUpPerPagePaged(sec int) string {
-	return Catalog.Format(msgs.locale, "detailCatchUpPerPagePaged", map[string]any{"sec": sec})
+func (msgs Messages) DetailCatchUpBadgeAll(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpBadgeAll", map[string]any{"count": count})
 }
 
-// DetailCatchUpPerPageStrip says "长条 · 每页约 {sec} 秒"
+// DetailCatchUpBadgeInsufficient says "样本不足 · {have}/{need}"
 // in the language the app shows.
-func DetailCatchUpPerPageStrip(sec int) string {
-	return Catalog.Say("detailCatchUpPerPageStrip", map[string]any{"sec": sec})
+func DetailCatchUpBadgeInsufficient(have int, need int) string {
+	return Catalog.Say("detailCatchUpBadgeInsufficient", map[string]any{"have": have, "need": need})
 }
 
-// DetailCatchUpPerPageStrip says "长条 · 每页约 {sec} 秒"
+// DetailCatchUpBadgeInsufficient says "样本不足 · {have}/{need}"
 // in the language of msgs.
-func (msgs Messages) DetailCatchUpPerPageStrip(sec int) string {
-	return Catalog.Format(msgs.locale, "detailCatchUpPerPageStrip", map[string]any{"sec": sec})
+func (msgs Messages) DetailCatchUpBadgeInsufficient(have int, need int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpBadgeInsufficient", map[string]any{"have": have, "need": need})
 }
 
-// DetailCatchUpPerPageAll says "每页约 {sec} 秒"
+// DetailCatchUpFallbackPaged says "当前分页记录不足 {need} 次，已合并本作全部记录"
 // in the language the app shows.
-func DetailCatchUpPerPageAll(sec int) string {
-	return Catalog.Say("detailCatchUpPerPageAll", map[string]any{"sec": sec})
+func DetailCatchUpFallbackPaged(need int) string {
+	return Catalog.Say("detailCatchUpFallbackPaged", map[string]any{"need": need})
 }
 
-// DetailCatchUpPerPageAll says "每页约 {sec} 秒"
+// DetailCatchUpFallbackPaged says "当前分页记录不足 {need} 次，已合并本作全部记录"
 // in the language of msgs.
-func (msgs Messages) DetailCatchUpPerPageAll(sec int) string {
-	return Catalog.Format(msgs.locale, "detailCatchUpPerPageAll", map[string]any{"sec": sec})
+func (msgs Messages) DetailCatchUpFallbackPaged(need int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpFallbackPaged", map[string]any{"need": need})
 }
 
-// DetailCatchUpTierWork says "本作品（当前模式）"
+// DetailCatchUpFallbackStrip says "当前长条记录不足 {need} 次，已合并本作全部记录"
 // in the language the app shows.
-func DetailCatchUpTierWork() string {
-	return Catalog.Say("detailCatchUpTierWork", nil)
+func DetailCatchUpFallbackStrip(need int) string {
+	return Catalog.Say("detailCatchUpFallbackStrip", map[string]any{"need": need})
 }
 
-// DetailCatchUpTierWork says "本作品（当前模式）"
+// DetailCatchUpFallbackStrip says "当前长条记录不足 {need} 次，已合并本作全部记录"
 // in the language of msgs.
-func (msgs Messages) DetailCatchUpTierWork() string {
-	return Catalog.Format(msgs.locale, "detailCatchUpTierWork", nil)
+func (msgs Messages) DetailCatchUpFallbackStrip(need int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpFallbackStrip", map[string]any{"need": need})
 }
 
-// DetailCatchUpTierWorkAll says "本作品全部记录"
+// DetailCatchUpStatPerChapter says "每话约"
 // in the language the app shows.
-func DetailCatchUpTierWorkAll() string {
-	return Catalog.Say("detailCatchUpTierWorkAll", nil)
+func DetailCatchUpStatPerChapter() string {
+	return Catalog.Say("detailCatchUpStatPerChapter", nil)
 }
 
-// DetailCatchUpTierWorkAll says "本作品全部记录"
+// DetailCatchUpStatPerChapter says "每话约"
 // in the language of msgs.
-func (msgs Messages) DetailCatchUpTierWorkAll() string {
-	return Catalog.Format(msgs.locale, "detailCatchUpTierWorkAll", nil)
+func (msgs Messages) DetailCatchUpStatPerChapter() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpStatPerChapter", nil)
 }
 
-// DetailCatchUpTierInsufficient says "样本不足"
+// DetailCatchUpStatPerPage says "单页耗时"
 // in the language the app shows.
-func DetailCatchUpTierInsufficient() string {
-	return Catalog.Say("detailCatchUpTierInsufficient", nil)
+func DetailCatchUpStatPerPage() string {
+	return Catalog.Say("detailCatchUpStatPerPage", nil)
 }
 
-// DetailCatchUpTierInsufficient says "样本不足"
+// DetailCatchUpStatPerPage says "单页耗时"
 // in the language of msgs.
-func (msgs Messages) DetailCatchUpTierInsufficient() string {
-	return Catalog.Format(msgs.locale, "detailCatchUpTierInsufficient", nil)
+func (msgs Messages) DetailCatchUpStatPerPage() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpStatPerPage", nil)
 }
 
-// DetailCatchUpBasisCount says "基于 {count} 条记录"
+// DetailCatchUpStatPages says "剩余页数"
 // in the language the app shows.
-func DetailCatchUpBasisCount(count int) string {
-	return Catalog.Say("detailCatchUpBasisCount", map[string]any{"count": count})
+func DetailCatchUpStatPages() string {
+	return Catalog.Say("detailCatchUpStatPages", nil)
 }
 
-// DetailCatchUpBasisCount says "基于 {count} 条记录"
+// DetailCatchUpStatPages says "剩余页数"
 // in the language of msgs.
-func (msgs Messages) DetailCatchUpBasisCount(count int) string {
-	return Catalog.Format(msgs.locale, "detailCatchUpBasisCount", map[string]any{"count": count})
+func (msgs Messages) DetailCatchUpStatPages() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpStatPages", nil)
 }
 
-// DetailCatchUpTierFallback says "备用"
+// DetailCatchUpSecPerPage says "{sec} 秒/页"
 // in the language the app shows.
-func DetailCatchUpTierFallback() string {
-	return Catalog.Say("detailCatchUpTierFallback", nil)
+func DetailCatchUpSecPerPage(sec int) string {
+	return Catalog.Say("detailCatchUpSecPerPage", map[string]any{"sec": sec})
 }
 
-// DetailCatchUpTierFallback says "备用"
+// DetailCatchUpSecPerPage says "{sec} 秒/页"
 // in the language of msgs.
-func (msgs Messages) DetailCatchUpTierFallback() string {
-	return Catalog.Format(msgs.locale, "detailCatchUpTierFallback", nil)
+func (msgs Messages) DetailCatchUpSecPerPage(sec int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpSecPerPage", map[string]any{"sec": sec})
+}
+
+// DetailCatchUpPagesExact says "{count} 页"
+// in the language the app shows.
+func DetailCatchUpPagesExact(count int) string {
+	return Catalog.Say("detailCatchUpPagesExact", map[string]any{"count": count})
+}
+
+// DetailCatchUpPagesExact says "{count} 页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPagesExact(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPagesExact", map[string]any{"count": count})
+}
+
+// DetailCatchUpPagesApprox says "约 {count} 页"
+// in the language the app shows.
+func DetailCatchUpPagesApprox(count int) string {
+	return Catalog.Say("detailCatchUpPagesApprox", map[string]any{"count": count})
+}
+
+// DetailCatchUpPagesApprox says "约 {count} 页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPagesApprox(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPagesApprox", map[string]any{"count": count})
+}
+
+// DetailCatchUpPagesUnknown says "未知"
+// in the language the app shows.
+func DetailCatchUpPagesUnknown() string {
+	return Catalog.Say("detailCatchUpPagesUnknown", nil)
+}
+
+// DetailCatchUpPagesUnknown says "未知"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPagesUnknown() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPagesUnknown", nil)
+}
+
+// DetailCatchUpPlanTitle says "追平分段"
+// in the language the app shows.
+func DetailCatchUpPlanTitle() string {
+	return Catalog.Say("detailCatchUpPlanTitle", nil)
+}
+
+// DetailCatchUpPlanTitle says "追平分段"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPlanTitle() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPlanTitle", nil)
+}
+
+// DetailCatchUpPlanHint says "按阅读顺序 · 悬停预览累计时长"
+// in the language the app shows.
+func DetailCatchUpPlanHint() string {
+	return Catalog.Say("detailCatchUpPlanHint", nil)
+}
+
+// DetailCatchUpPlanHint says "按阅读顺序 · 悬停预览累计时长"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPlanHint() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPlanHint", nil)
+}
+
+// DetailCatchUpPlanAria says "未读章节追平分段图"
+// in the language the app shows.
+func DetailCatchUpPlanAria() string {
+	return Catalog.Say("detailCatchUpPlanAria", nil)
+}
+
+// DetailCatchUpPlanAria says "未读章节追平分段图"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPlanAria() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPlanAria", nil)
+}
+
+// DetailCatchUpTailTitle says "其余 {count} 话"
+// in the language the app shows.
+func DetailCatchUpTailTitle(count int) string {
+	return Catalog.Say("detailCatchUpTailTitle", map[string]any{"count": count})
+}
+
+// DetailCatchUpTailTitle says "其余 {count} 话"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTailTitle(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTailTitle", map[string]any{"count": count})
+}
+
+// DetailCatchUpTipPages says "{count} 页"
+// in the language the app shows.
+func DetailCatchUpTipPages(count int) string {
+	return Catalog.Say("detailCatchUpTipPages", map[string]any{"count": count})
+}
+
+// DetailCatchUpTipPages says "{count} 页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTipPages(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTipPages", map[string]any{"count": count})
+}
+
+// DetailCatchUpTipPagesLeft says "剩 {left}/{total} 页"
+// in the language the app shows.
+func DetailCatchUpTipPagesLeft(left int, total int) string {
+	return Catalog.Say("detailCatchUpTipPagesLeft", map[string]any{"left": left, "total": total})
+}
+
+// DetailCatchUpTipPagesLeft says "剩 {left}/{total} 页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTipPagesLeft(left int, total int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTipPagesLeft", map[string]any{"left": left, "total": total})
+}
+
+// DetailCatchUpTipPagesEst says "按均页 {count} 页"
+// in the language the app shows.
+func DetailCatchUpTipPagesEst(count int) string {
+	return Catalog.Say("detailCatchUpTipPagesEst", map[string]any{"count": count})
+}
+
+// DetailCatchUpTipPagesEst says "按均页 {count} 页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTipPagesEst(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTipPagesEst", map[string]any{"count": count})
+}
+
+// DetailCatchUpTipSingle says "{chapter} · {pages} · 约 {dur}"
+// in the language the app shows.
+func DetailCatchUpTipSingle(chapter string, pages string, dur string) string {
+	return Catalog.Say("detailCatchUpTipSingle", map[string]any{"chapter": chapter, "pages": pages, "dur": dur})
+}
+
+// DetailCatchUpTipSingle says "{chapter} · {pages} · 约 {dur}"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTipSingle(chapter string, pages string, dur string) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTipSingle", map[string]any{"chapter": chapter, "pages": pages, "dur": dur})
+}
+
+// DetailCatchUpTipCum says "{chapter} · {pages} · 约 {dur} · 累计约 {cum}"
+// in the language the app shows.
+func DetailCatchUpTipCum(chapter string, pages string, dur string, cum string) string {
+	return Catalog.Say("detailCatchUpTipCum", map[string]any{"chapter": chapter, "pages": pages, "dur": dur, "cum": cum})
+}
+
+// DetailCatchUpTipCum says "{chapter} · {pages} · 约 {dur} · 累计约 {cum}"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTipCum(chapter string, pages string, dur string, cum string) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTipCum", map[string]any{"chapter": chapter, "pages": pages, "dur": dur, "cum": cum})
+}
+
+// DetailCatchUpTipTail says "{title} · 约 {dur} · 追平共约 {cum}"
+// in the language the app shows.
+func DetailCatchUpTipTail(title string, dur string, cum string) string {
+	return Catalog.Say("detailCatchUpTipTail", map[string]any{"title": title, "dur": dur, "cum": cum})
+}
+
+// DetailCatchUpTipTail says "{title} · 约 {dur} · 追平共约 {cum}"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTipTail(title string, dur string, cum string) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTipTail", map[string]any{"title": title, "dur": dur, "cum": cum})
+}
+
+// DetailCatchUpPaceTitle says "近期单页耗时"
+// in the language the app shows.
+func DetailCatchUpPaceTitle() string {
+	return Catalog.Say("detailCatchUpPaceTitle", nil)
+}
+
+// DetailCatchUpPaceTitle says "近期单页耗时"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPaceTitle() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPaceTitle", nil)
+}
+
+// DetailCatchUpPaceSummary says "近 {count} 次 · 中位 {sec} 秒/页"
+// in the language the app shows.
+func DetailCatchUpPaceSummary(count int, sec int) string {
+	return Catalog.Say("detailCatchUpPaceSummary", map[string]any{"count": count, "sec": sec})
+}
+
+// DetailCatchUpPaceSummary says "近 {count} 次 · 中位 {sec} 秒/页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPaceSummary(count int, sec int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPaceSummary", map[string]any{"count": count, "sec": sec})
+}
+
+// DetailCatchUpPaceAria says "近期单页耗时趋势图"
+// in the language the app shows.
+func DetailCatchUpPaceAria() string {
+	return Catalog.Say("detailCatchUpPaceAria", nil)
+}
+
+// DetailCatchUpPaceAria says "近期单页耗时趋势图"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPaceAria() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPaceAria", nil)
+}
+
+// DetailCatchUpAxisSec says "{sec} 秒"
+// in the language the app shows.
+func DetailCatchUpAxisSec(sec int) string {
+	return Catalog.Say("detailCatchUpAxisSec", map[string]any{"sec": sec})
+}
+
+// DetailCatchUpAxisSec says "{sec} 秒"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpAxisSec(sec int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpAxisSec", map[string]any{"sec": sec})
+}
+
+// DetailCatchUpAxisEarlier says "较早"
+// in the language the app shows.
+func DetailCatchUpAxisEarlier() string {
+	return Catalog.Say("detailCatchUpAxisEarlier", nil)
+}
+
+// DetailCatchUpAxisEarlier says "较早"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpAxisEarlier() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpAxisEarlier", nil)
+}
+
+// DetailCatchUpAxisRecent says "最近"
+// in the language the app shows.
+func DetailCatchUpAxisRecent() string {
+	return Catalog.Say("detailCatchUpAxisRecent", nil)
+}
+
+// DetailCatchUpAxisRecent says "最近"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpAxisRecent() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpAxisRecent", nil)
+}
+
+// DetailCatchUpModePaged says "分页"
+// in the language the app shows.
+func DetailCatchUpModePaged() string {
+	return Catalog.Say("detailCatchUpModePaged", nil)
+}
+
+// DetailCatchUpModePaged says "分页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpModePaged() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpModePaged", nil)
+}
+
+// DetailCatchUpModeStrip says "长条"
+// in the language the app shows.
+func DetailCatchUpModeStrip() string {
+	return Catalog.Say("detailCatchUpModeStrip", nil)
+}
+
+// DetailCatchUpModeStrip says "长条"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpModeStrip() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpModeStrip", nil)
+}
+
+// DetailCatchUpPaceTip says "第 {index} 次 · {sec} 秒/页 · {pages} 页 · {dur}"
+// in the language the app shows.
+func DetailCatchUpPaceTip(index int, sec int, pages int, dur string) string {
+	return Catalog.Say("detailCatchUpPaceTip", map[string]any{"index": index, "sec": sec, "pages": pages, "dur": dur})
+}
+
+// DetailCatchUpPaceTip says "第 {index} 次 · {sec} 秒/页 · {pages} 页 · {dur}"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPaceTip(index int, sec int, pages int, dur string) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPaceTip", map[string]any{"index": index, "sec": sec, "pages": pages, "dur": dur})
+}
+
+// DetailCatchUpPaceTipMode says "第 {index} 次（{mode}）· {sec} 秒/页 · {pages} 页 · {dur}"
+// in the language the app shows.
+func DetailCatchUpPaceTipMode(index int, mode string, sec int, pages int, dur string) string {
+	return Catalog.Say("detailCatchUpPaceTipMode", map[string]any{"index": index, "mode": mode, "sec": sec, "pages": pages, "dur": dur})
+}
+
+// DetailCatchUpPaceTipMode says "第 {index} 次（{mode}）· {sec} 秒/页 · {pages} 页 · {dur}"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPaceTipMode(index int, mode string, sec int, pages int, dur string) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPaceTipMode", map[string]any{"index": index, "mode": mode, "sec": sec, "pages": pages, "dur": dur})
+}
+
+// DetailCatchUpAllRead says "已追平全部章节"
+// in the language the app shows.
+func DetailCatchUpAllRead() string {
+	return Catalog.Say("detailCatchUpAllRead", nil)
+}
+
+// DetailCatchUpAllRead says "已追平全部章节"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpAllRead() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpAllRead", nil)
+}
+
+// DetailCatchUpAllReadSub says "当前没有未读章节。"
+// in the language the app shows.
+func DetailCatchUpAllReadSub() string {
+	return Catalog.Say("detailCatchUpAllReadSub", nil)
+}
+
+// DetailCatchUpAllReadSub says "当前没有未读章节。"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpAllReadSub() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpAllReadSub", nil)
+}
+
+// DetailCatchUpUnknownPagesTitle says "剩 {count} 话 · 页数未知"
+// in the language the app shows.
+func DetailCatchUpUnknownPagesTitle(count int) string {
+	return Catalog.Say("detailCatchUpUnknownPagesTitle", map[string]any{"count": count})
+}
+
+// DetailCatchUpUnknownPagesTitle says "剩 {count} 话 · 页数未知"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpUnknownPagesTitle(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpUnknownPagesTitle", map[string]any{"count": count})
+}
+
+// DetailCatchUpUnknownPagesNote says "部分未读章节暂无页数信息，阅读任一章节后将按本作均页补齐追平估算。"
+// in the language the app shows.
+func DetailCatchUpUnknownPagesNote() string {
+	return Catalog.Say("detailCatchUpUnknownPagesNote", nil)
+}
+
+// DetailCatchUpUnknownPagesNote says "部分未读章节暂无页数信息，阅读任一章节后将按本作均页补齐追平估算。"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpUnknownPagesNote() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpUnknownPagesNote", nil)
+}
+
+// DetailCatchUpInsufficientTitle says "暂无法估算"
+// in the language the app shows.
+func DetailCatchUpInsufficientTitle() string {
+	return Catalog.Say("detailCatchUpInsufficientTitle", nil)
+}
+
+// DetailCatchUpInsufficientTitle says "暂无法估算"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpInsufficientTitle() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpInsufficientTitle", nil)
+}
+
+// DetailCatchUpInsufficientHeading says "本作品有效阅读记录不足 {need} 次"
+// in the language the app shows.
+func DetailCatchUpInsufficientHeading(need int) string {
+	return Catalog.Say("detailCatchUpInsufficientHeading", map[string]any{"need": need})
+}
+
+// DetailCatchUpInsufficientHeading says "本作品有效阅读记录不足 {need} 次"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpInsufficientHeading(need int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpInsufficientHeading", map[string]any{"need": need})
+}
+
+// DetailCatchUpInsufficientBody says "当前已有 {have} 次有效记录，再读 {remain} …"
+// in the language the app shows.
+func DetailCatchUpInsufficientBody(have int, remain int) string {
+	return Catalog.Say("detailCatchUpInsufficientBody", map[string]any{"have": have, "remain": remain})
+}
+
+// DetailCatchUpInsufficientBody says "当前已有 {have} 次有效记录，再读 {remain} …"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpInsufficientBody(have int, remain int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpInsufficientBody", map[string]any{"have": have, "remain": remain})
 }
 
 // DetailCatchUpFootnote says "已排除空闲与快速跳页；未知页数按本作均页估算。"

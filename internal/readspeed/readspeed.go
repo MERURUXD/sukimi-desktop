@@ -410,6 +410,12 @@ func uniqueIDs(ids []int) []int {
 	return out
 }
 
+// UsableRate returns a visit's per-page reading rate when it has enough
+// distinct pages and falls within the plausible reading-speed range.
+func UsableRate(s Sample) (time.Duration, bool) {
+	return usableRate(s)
+}
+
 func usableRate(s Sample) (time.Duration, bool) {
 	if s.Pages < MinPages || s.Active <= 0 {
 		return 0, false

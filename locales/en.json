@@ -3464,51 +3464,261 @@
     }
   },
   "detailCatchUpMoreChapters": "+{count} ch",
-  "detailCatchUpPaceLabel": "Current pace",
-  "@detailCatchUpPerChapter": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "detailCatchUpPerChapter": "~{time} / ch",
-  "@detailCatchUpPerPagePaged": {
-    "placeholders": {
-      "sec": {
-        "type": "int"
-      }
-    }
-  },
-  "detailCatchUpPerPagePaged": "Paged · ~{sec}s / page",
-  "@detailCatchUpPerPageStrip": {
-    "placeholders": {
-      "sec": {
-        "type": "int"
-      }
-    }
-  },
-  "detailCatchUpPerPageStrip": "Strip · ~{sec}s / page",
-  "@detailCatchUpPerPageAll": {
-    "placeholders": {
-      "sec": {
-        "type": "int"
-      }
-    }
-  },
-  "detailCatchUpPerPageAll": "~{sec}s / page",
-  "detailCatchUpTierWork": "This work (current mode)",
-  "detailCatchUpTierWorkAll": "All records for this work",
-  "detailCatchUpTierInsufficient": "Not enough data",
-  "@detailCatchUpBasisCount": {
+  "@detailCatchUpBadgePaged": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "detailCatchUpBasisCount": "{count} sessions",
-  "detailCatchUpTierFallback": "Fallback",
+  "detailCatchUpBadgePaged": "Paged · {count} sessions",
+  "@detailCatchUpBadgeStrip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpBadgeStrip": "Strip · {count} sessions",
+  "@detailCatchUpBadgeAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpBadgeAll": "All work records · {count}",
+  "@detailCatchUpBadgeInsufficient": {
+    "placeholders": {
+      "have": {
+        "type": "int"
+      },
+      "need": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpBadgeInsufficient": "Not enough data · {have}/{need}",
+  "@detailCatchUpFallbackPaged": {
+    "placeholders": {
+      "need": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpFallbackPaged": "Fewer than {need} paged sessions; combined all records for this work",
+  "@detailCatchUpFallbackStrip": {
+    "placeholders": {
+      "need": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpFallbackStrip": "Fewer than {need} strip sessions; combined all records for this work",
+  "detailCatchUpStatPerChapter": "Per chapter",
+  "detailCatchUpStatPerPage": "Per page",
+  "detailCatchUpStatPages": "Pages left",
+  "@detailCatchUpSecPerPage": {
+    "placeholders": {
+      "sec": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpSecPerPage": "{sec}s / page",
+  "@detailCatchUpPagesExact": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpPagesExact": "{count} pp",
+  "@detailCatchUpPagesApprox": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpPagesApprox": "~{count} pp",
+  "detailCatchUpPagesUnknown": "Unknown",
+  "detailCatchUpPlanTitle": "Catch-up segments",
+  "detailCatchUpPlanHint": "Reading order · hover for cumulative time",
+  "detailCatchUpPlanAria": "Unread chapter catch-up bar",
+  "@detailCatchUpTailTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpTailTitle": "Remaining {count} ch",
+  "@detailCatchUpTipPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpTipPages": "{count} pp",
+  "@detailCatchUpTipPagesLeft": {
+    "placeholders": {
+      "left": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpTipPagesLeft": "{left}/{total} pp left",
+  "@detailCatchUpTipPagesEst": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpTipPagesEst": "est. {count} pp",
+  "@detailCatchUpTipSingle": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "pages": {
+        "type": "String"
+      },
+      "dur": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpTipSingle": "{chapter} · {pages} · ~{dur}",
+  "@detailCatchUpTipCum": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "pages": {
+        "type": "String"
+      },
+      "dur": {
+        "type": "String"
+      },
+      "cum": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpTipCum": "{chapter} · {pages} · ~{dur} · {cum} total",
+  "@detailCatchUpTipTail": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "dur": {
+        "type": "String"
+      },
+      "cum": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpTipTail": "{title} · ~{dur} · {cum} to catch up",
+  "detailCatchUpPaceTitle": "Recent per-page pace",
+  "@detailCatchUpPaceSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "sec": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpPaceSummary": "Last {count} · median {sec}s/p",
+  "detailCatchUpPaceAria": "Recent per-page reading pace chart",
+  "@detailCatchUpAxisSec": {
+    "placeholders": {
+      "sec": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpAxisSec": "{sec}s",
+  "detailCatchUpAxisEarlier": "Earlier",
+  "detailCatchUpAxisRecent": "Recent",
+  "detailCatchUpModePaged": "Paged",
+  "detailCatchUpModeStrip": "Strip",
+  "@detailCatchUpPaceTip": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "sec": {
+        "type": "int"
+      },
+      "pages": {
+        "type": "int"
+      },
+      "dur": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpPaceTip": "#{index} · {sec}s/p · {pages} pp · {dur}",
+  "@detailCatchUpPaceTipMode": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "mode": {
+        "type": "String"
+      },
+      "sec": {
+        "type": "int"
+      },
+      "pages": {
+        "type": "int"
+      },
+      "dur": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpPaceTipMode": "#{index} ({mode}) · {sec}s/p · {pages} pp · {dur}",
+  "detailCatchUpAllRead": "All caught up",
+  "detailCatchUpAllReadSub": "No unread chapters left.",
+  "@detailCatchUpUnknownPagesTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpUnknownPagesTitle": "{count} left · pages unknown",
+  "detailCatchUpUnknownPagesNote": "Some unread chapters lack page counts; read any chapter to estimate from this work's median.",
+  "detailCatchUpInsufficientTitle": "Not enough data",
+  "@detailCatchUpInsufficientHeading": {
+    "placeholders": {
+      "need": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpInsufficientHeading": "Fewer than {need} usable sessions for this work",
+  "@detailCatchUpInsufficientBody": {
+    "placeholders": {
+      "have": {
+        "type": "int"
+      },
+      "remain": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpInsufficientBody": "{have} usable session(s) recorded; read {remain} more to build a work-specific estimate (other works are never borrowed).",
   "detailCatchUpFootnote": "Excludes idle gaps and rapid skips; unknown page counts use this work's median.",
   "detailCatchUpClose": "Close catch-up estimate",
   "detailEstUnderMinute": "< 1m",

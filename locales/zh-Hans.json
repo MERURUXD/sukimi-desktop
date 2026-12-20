@@ -4659,51 +4659,261 @@
     }
   },
   "detailCatchUpMoreChapters": "+{count} 话",
-  "detailCatchUpPaceLabel": "当前速度",
-  "@detailCatchUpPerChapter": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "detailCatchUpPerChapter": "每话约 {time}",
-  "@detailCatchUpPerPagePaged": {
-    "placeholders": {
-      "sec": {
-        "type": "int"
-      }
-    }
-  },
-  "detailCatchUpPerPagePaged": "分页 · 每页约 {sec} 秒",
-  "@detailCatchUpPerPageStrip": {
-    "placeholders": {
-      "sec": {
-        "type": "int"
-      }
-    }
-  },
-  "detailCatchUpPerPageStrip": "长条 · 每页约 {sec} 秒",
-  "@detailCatchUpPerPageAll": {
-    "placeholders": {
-      "sec": {
-        "type": "int"
-      }
-    }
-  },
-  "detailCatchUpPerPageAll": "每页约 {sec} 秒",
-  "detailCatchUpTierWork": "本作品（当前模式）",
-  "detailCatchUpTierWorkAll": "本作品全部记录",
-  "detailCatchUpTierInsufficient": "样本不足",
-  "@detailCatchUpBasisCount": {
+  "@detailCatchUpBadgePaged": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "detailCatchUpBasisCount": "基于 {count} 条记录",
-  "detailCatchUpTierFallback": "备用",
+  "detailCatchUpBadgePaged": "分页 · {count} 次记录",
+  "@detailCatchUpBadgeStrip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpBadgeStrip": "长条 · {count} 次记录",
+  "@detailCatchUpBadgeAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpBadgeAll": "本作全部记录 · {count} 次",
+  "@detailCatchUpBadgeInsufficient": {
+    "placeholders": {
+      "have": {
+        "type": "int"
+      },
+      "need": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpBadgeInsufficient": "样本不足 · {have}/{need}",
+  "@detailCatchUpFallbackPaged": {
+    "placeholders": {
+      "need": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpFallbackPaged": "当前分页记录不足 {need} 次，已合并本作全部记录",
+  "@detailCatchUpFallbackStrip": {
+    "placeholders": {
+      "need": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpFallbackStrip": "当前长条记录不足 {need} 次，已合并本作全部记录",
+  "detailCatchUpStatPerChapter": "每话约",
+  "detailCatchUpStatPerPage": "单页耗时",
+  "detailCatchUpStatPages": "剩余页数",
+  "@detailCatchUpSecPerPage": {
+    "placeholders": {
+      "sec": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpSecPerPage": "{sec} 秒/页",
+  "@detailCatchUpPagesExact": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpPagesExact": "{count} 页",
+  "@detailCatchUpPagesApprox": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpPagesApprox": "约 {count} 页",
+  "detailCatchUpPagesUnknown": "未知",
+  "detailCatchUpPlanTitle": "追平分段",
+  "detailCatchUpPlanHint": "按阅读顺序 · 悬停预览累计时长",
+  "detailCatchUpPlanAria": "未读章节追平分段图",
+  "@detailCatchUpTailTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpTailTitle": "其余 {count} 话",
+  "@detailCatchUpTipPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpTipPages": "{count} 页",
+  "@detailCatchUpTipPagesLeft": {
+    "placeholders": {
+      "left": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpTipPagesLeft": "剩 {left}/{total} 页",
+  "@detailCatchUpTipPagesEst": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpTipPagesEst": "按均页 {count} 页",
+  "@detailCatchUpTipSingle": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "pages": {
+        "type": "String"
+      },
+      "dur": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpTipSingle": "{chapter} · {pages} · 约 {dur}",
+  "@detailCatchUpTipCum": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "pages": {
+        "type": "String"
+      },
+      "dur": {
+        "type": "String"
+      },
+      "cum": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpTipCum": "{chapter} · {pages} · 约 {dur} · 累计约 {cum}",
+  "@detailCatchUpTipTail": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "dur": {
+        "type": "String"
+      },
+      "cum": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpTipTail": "{title} · 约 {dur} · 追平共约 {cum}",
+  "detailCatchUpPaceTitle": "近期单页耗时",
+  "@detailCatchUpPaceSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "sec": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpPaceSummary": "近 {count} 次 · 中位 {sec} 秒/页",
+  "detailCatchUpPaceAria": "近期单页耗时趋势图",
+  "@detailCatchUpAxisSec": {
+    "placeholders": {
+      "sec": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpAxisSec": "{sec} 秒",
+  "detailCatchUpAxisEarlier": "较早",
+  "detailCatchUpAxisRecent": "最近",
+  "detailCatchUpModePaged": "分页",
+  "detailCatchUpModeStrip": "长条",
+  "@detailCatchUpPaceTip": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "sec": {
+        "type": "int"
+      },
+      "pages": {
+        "type": "int"
+      },
+      "dur": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpPaceTip": "第 {index} 次 · {sec} 秒/页 · {pages} 页 · {dur}",
+  "@detailCatchUpPaceTipMode": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "mode": {
+        "type": "String"
+      },
+      "sec": {
+        "type": "int"
+      },
+      "pages": {
+        "type": "int"
+      },
+      "dur": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpPaceTipMode": "第 {index} 次（{mode}）· {sec} 秒/页 · {pages} 页 · {dur}",
+  "detailCatchUpAllRead": "已追平全部章节",
+  "detailCatchUpAllReadSub": "当前没有未读章节。",
+  "@detailCatchUpUnknownPagesTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpUnknownPagesTitle": "剩 {count} 话 · 页数未知",
+  "detailCatchUpUnknownPagesNote": "部分未读章节暂无页数信息，阅读任一章节后将按本作均页补齐追平估算。",
+  "detailCatchUpInsufficientTitle": "暂无法估算",
+  "@detailCatchUpInsufficientHeading": {
+    "placeholders": {
+      "need": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpInsufficientHeading": "本作品有效阅读记录不足 {need} 次",
+  "@detailCatchUpInsufficientBody": {
+    "placeholders": {
+      "have": {
+        "type": "int"
+      },
+      "remain": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpInsufficientBody": "当前已有 {have} 次有效记录，再读 {remain} 次后生成专属估算（仅基于本作品数据，不借用其他作品速度）。",
   "detailCatchUpFootnote": "已排除空闲与快速跳页；未知页数按本作均页估算。",
   "detailCatchUpClose": "关闭追平估算",
   "detailEstUnderMinute": "< 1 分",
