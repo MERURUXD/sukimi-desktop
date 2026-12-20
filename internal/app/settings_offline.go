@@ -294,10 +294,11 @@ func (a *app) pickOfflineDir() error {
 		a.post(func() {
 			a.inflight.Add(-1)
 			a.offlinePicking = false
+			if gen != a.gen {
+				return
+			}
 			if dialogErr != nil {
-				if gen == a.gen {
-					a.fail(settingsErrorMessage(a.messages(), dialogErr))
-				}
+				a.fail(settingsErrorMessage(a.messages(), dialogErr))
 				return
 			}
 			if len(picked) == 0 {

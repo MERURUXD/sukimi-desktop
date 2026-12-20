@@ -545,6 +545,46 @@ func TestFileDialogStorageAndOfflineAsyncBusyState(t *testing.T) {
 			t.Fatalf("expected error toast when offline save became active during picker; got %+v", a.toasts)
 		}
 	})
+
+	t.Run("pickOfflineDir_ignores_selection_after_session_change", func(t *testing.T) {
+		from, to := t.TempDir(), t.TempDir()
+		post := make(chan func(), 8)
+		entered := make(chan struct{}, 1)
+		release, closeRelease := newReleaseGate(t)
+		off := &offlineState{}
+
+		a := &app{
+			offlineRoot: from,
+			cfg:         &config{OfflineDir: from},
+			off:         off,
+			post:        func(fn func()) { post <- fn },
+			shell: shell{
+				openFile: func(mygo.OpenDialogOptions) ([]string, error) {
+					select {
+					case entered <- struct{}{}:
+					case <-release:
+					}
+					<-release
+					return []string{to}, nil
+				},
+			},
+		}
+		if err := a.pickOfflineDir(); err != nil {
+			t.Fatal(err)
+		}
+		waitSignal(t, entered, "offline picker before session change")
+
+		// Session resets while the directory picker is open (e.g. token expiry, sign-out, server switch).
+		a.gen++
+		closeRelease()
+		runPosts(t, post, "offline picker post after session change", func() bool { return !a.offlinePicking && a.inflight.Load() == 0 })
+		if a.offlineMoving || a.cfg.OfflineDir != from || a.offlineRoot != from || a.off != off {
+			t.Fatalf("stale session selection should not start move: moving=%v cfg=%q root=%q off=%p", a.offlineMoving, a.cfg.OfflineDir, a.offlineRoot, a.off)
+		}
+		if len(a.toasts) != 0 {
+			t.Fatalf("stale session selection leaked toast: %+v", a.toasts)
+		}
+	})
 }
 
 func TestFileDialogMacOSDefaultSaveDir(t *testing.T) {
