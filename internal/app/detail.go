@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/forecasts"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -75,6 +76,10 @@ type detail struct {
 	focusPos       ui.Point   // visual center of the triggering control at open time
 	focusHasPos    bool
 	sheet          bool
+	forecastSheet  bool
+	catchUpSheet   bool
+	timelineSheet  bool
+	bookmarksSheet bool
 	tags           tagEditor
 	filter         int
 	asc            bool
@@ -227,7 +232,53 @@ func (a *app) showDetail(m *manga) *detail {
 	a.detail = d
 	a.barChapterID = 0
 	a.initWorkDetail(d)
+	a.loadDetailInfoData(d)
 	return d
+}
+
+func (d *detail) closeInfoSheets() {
+	if d == nil {
+		return
+	}
+	d.forecastSheet = false
+	d.catchUpSheet = false
+	d.timelineSheet = false
+	d.bookmarksSheet = false
+}
+
+func (d *detail) openInfoSheet(target *bool) {
+	if d == nil || target == nil {
+		return
+	}
+	was := *target
+	d.closeInfoSheets()
+	*target = !was
+}
+
+func (a *app) loadDetailInfoData(d *detail) {
+	if d == nil || d.m == nil || a.conn == nil || a.sessionCtx == nil {
+		return
+	}
+	a.ensureReadTime(a.detailMemberIDs(d)...)
+	a.clearFailedBookmarkThumbsForManga(d.m.id)
+	key := a.detailForecastKey(d)
+	if !key.IsZero() {
+		a.loadWorkForecast(key)
+	}
+	scope, fallback := a.detailTimelineScope(d)
+	if scope.valid() {
+		a.loadTimeline(scope, timelineRange{}, fallback)
+	}
+}
+
+func (a *app) reloadDetailInfoForWork(d *detail, workID int64) {
+	if d == nil || d.m == nil || a.conn == nil || a.sessionCtx == nil || workID <= 0 {
+		return
+	}
+	a.ensureReadTime(a.detailMemberIDs(d)...)
+	a.clearFailedBookmarkThumbsForManga(d.m.id)
+	a.loadWorkForecast(forecasts.WorkKeyOf(workID, d.m.id))
+	a.loadTimeline(timelineScopeWork(workID), timelineRange{}, d.m.id)
 }
 
 func (d *detail) fill(r backend.MangaDetail) {
@@ -317,6 +368,7 @@ func (a *app) dropDetail() *detail {
 	d := a.detail
 	if d != nil {
 		a.detail = nil
+		d.closeInfoSheets()
 		d.cancelWorkDetail()
 		a.persistDetail(d)
 		a.sweepLater()
@@ -426,6 +478,10 @@ func (a *app) detailView() {
 	a.descSheet(d)
 	a.workDetailSheet(d)
 	a.tagSheet(d)
+	a.forecastBasisSheet(d)
+	a.catchUpSheet(d)
+	a.readingTimelineSheet(d)
+	a.detailBookmarksSheet(d)
 	a.coverZoom(d, boxSize)
 }
 
@@ -454,9 +510,12 @@ func (a *app) detailList(d *detail) {
 	list := ui.List(rowsMemo.Get, func(r detailListRow) detailListRow { return r }, func(r detailListRow, _ ui.ListRow) {
 		switch r.kind {
 		case 0:
-			a.detailHero(d)
+			ui.Column().Children(func() {
+				a.detailHero(d)
+				a.detailOverviewStrip(d)
+			})
 		case 1:
-			head := ui.Column().Style(style.Padding(36, 32, 0, pageLeft)).Children(func() { a.chapterHead(d) })
+			head := ui.Column().Style(style.Padding(24, 32, 0, pageLeft)).Children(func() { a.chapterHead(d) })
 			rise(head, d.opened, 2*riseStep, 10)
 		case 2:
 			ui.Row().Style(style.Padding(0, 32, 0, pageLeft)).Children(func() { a.chapterLineRow(d, r.line, c.Now, compact.Get) })

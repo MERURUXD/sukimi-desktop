@@ -4611,5 +4611,462 @@
       }
     }
   },
-  "readerRewindBackToPage": "回到{chapter} 第 {page} 页"
+  "readerRewindBackToPage": "回到{chapter} 第 {page} 页",
+  "@detailCatchUpCellValue": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpCellValue": "约 {time}",
+  "@detailCatchUpRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpRemaining": "剩 {count} 话",
+  "@detailCatchUpButtonAria": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpButtonAria": "追平约 {time}，剩 {count} 话",
+  "detailCatchUpTitle": "追平",
+  "@detailCatchUpSheetTitle": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpSheetTitle": "约 {time} · 剩 {count} 话",
+  "@detailCatchUpMoreChapters": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpMoreChapters": "+{count} 话",
+  "detailCatchUpPaceLabel": "当前速度",
+  "@detailCatchUpPerChapter": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpPerChapter": "每话约 {time}",
+  "@detailCatchUpPerPagePaged": {
+    "placeholders": {
+      "sec": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpPerPagePaged": "分页 · 每页约 {sec} 秒",
+  "@detailCatchUpPerPageStrip": {
+    "placeholders": {
+      "sec": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpPerPageStrip": "长条 · 每页约 {sec} 秒",
+  "detailCatchUpTierWork": "本作品",
+  "detailCatchUpTierModePaged": "同阅读模式（分页）",
+  "detailCatchUpTierModeStrip": "同阅读模式（长条）",
+  "detailCatchUpTierAll": "整体速度",
+  "@detailCatchUpBasisCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpBasisCount": "基于 {count} 条记录",
+  "detailCatchUpTierFallback": "备用",
+  "detailCatchUpFootnote": "已排除空闲与快速跳页；未知页数按本作均页估算。",
+  "detailCatchUpClose": "关闭追平估算",
+  "detailEstUnderMinute": "< 1 分",
+  "@detailChapterEst": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "detailChapterEst": "约 {time}",
+  "@detailChapterNextEst": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "detailChapterNextEst": "下一话 · 约 {time}",
+  "@detailChapterProgressEst": {
+    "placeholders": {
+      "progress": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "detailChapterProgressEst": "{progress} · 剩约 {time}",
+  "detailForecastNextLabel": "预计下一话",
+  "detailForecastRecentLabel": "最近更新",
+  "@detailForecastDateAround": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastDateAround": "{date}左右",
+  "@detailForecastDateRange": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastDateRange": "{start}–{end}",
+  "detailForecastOverdue": "待更新",
+  "@detailForecastOriginally": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastOriginally": "原预计 {date}",
+  "detailForecastCompleted": "已完结",
+  "detailForecastCancelled": "已腰斩",
+  "detailForecastHiatus": "休刊中",
+  "@detailForecastFinalChapter": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastFinalChapter": "最终话 {date}",
+  "detailForecastInsufficient": "样本不足",
+  "detailForecastStale": "长期未更",
+  "detailForecastIrregular": "间隔不规律",
+  "detailForecastMissingDate": "缺少发布日期",
+  "detailForecastConflict": "章节序号冲突",
+  "detailForecastBehind": "更新滞后",
+  "detailForecastNoPrediction": "暂无预测",
+  "detailForecastToday": "今天",
+  "@detailForecastOverdueDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastOverdueDays": "已过 {days} 天",
+  "@detailForecastSamples": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastSamples": "近 {count} 话",
+  "@detailForecastIntervalDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastIntervalDays": "间隔 {days} 天",
+  "detailForecastSheetKicker": "预计下一话",
+  "detailForecastSheetOverdueKicker": "已过预计时间",
+  "detailForecastSheetClose": "关闭预测依据",
+  "detailForecastSheetFootnote": "按历史发布间隔估算，非检查更新时间；补档旧话不计入。",
+  "detailForecastLocalFallbackFootnote": "按近期发布日节奏本地估算（已忽略番外与单行本卷）；补档旧话不计入。",
+  "detailForecastRegularHigh": "很规律",
+  "detailForecastRegularMid": "较规律",
+  "detailForecastRegularLow": "大致参考",
+  "@detailForecastBasisLocal": {
+    "placeholders": {
+      "samples": {
+        "type": "int"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastBasisLocal": "按近 {samples} 次发布日推算（每 {days} 天）",
+  "detailForecastBasisReasonOverdue": "已过预计窗口",
+  "detailForecastBasisReasonInsufficient": "样本不足，暂无法预测",
+  "detailForecastBasisReasonIrregular": "发布间隔不规律",
+  "detailForecastBasisReasonCompleted": "已完结，不再预测",
+  "detailForecastBasisReasonCancelled": "已停止连载",
+  "detailForecastBasisReasonHiatus": "休刊中",
+  "detailForecastBasisReasonConflict": "章节顺序有冲突",
+  "detailForecastBasisReasonBehind": "更新滞后",
+  "detailForecastBasisReasonMissingDate": "缺少发布日期",
+  "detailForecastBasisReasonStale": "数据较旧",
+  "@detailForecastBasisWindow": {
+    "placeholders": {
+      "samples": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastBasisWindow": "基于近 {samples} 话更新",
+  "detailForecastBasisFallback": "按历史发布间隔推算",
+  "detailForecastBasisInfo": "查看预测依据",
+  "@detailForecastLastUpdated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastLastUpdated": "最近 {date}",
+  "@detailForecastWeekday": {
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastWeekday": "每{weekday}",
+  "detailForecastAccessible": "{label}：{value}",
+  "@detailForecastAccessible": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastChartAria": "各来源更新节奏与预计窗口",
+  "@detailForecastOverdueTitle": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastOverdueTitle": "待更新 · 原预计 {date}",
+  "detailTimelineLabel": "阅读记录",
+  "@detailTimelineTotal": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineTotal": "共读 {time}",
+  "@detailTimelineReadCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineReadCount": "已读 {count} 话",
+  "@detailTimelineLast": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineLast": "上次 {date}",
+  "detailTimelineFinished": "已读完",
+  "@detailTimelineRereadCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineRereadCount": "重读 {count} 话",
+  "@detailTimelineSheetTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineSheetTitle": "阅读记录 · {title}",
+  "detailTimelineClose": "关闭阅读记录",
+  "detailTimelineStatTotal": "共读",
+  "detailTimelineStatRead": "已读",
+  "detailTimelineStatDays": "天数",
+  "detailTimelineStatAvg": "均话",
+  "@detailTimelineChaptersValue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineChaptersValue": "{count} 话",
+  "@detailTimelineDaysValue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineDaysValue": "{count} 天",
+  "detailTimelineChartTitle": "阅读进度",
+  "detailTimelineLegendNew": "新读",
+  "detailTimelineLegendReread": "重读",
+  "detailTimelineLegendNow": "当前进度",
+  "detailTimelineTagReread": "重读",
+  "detailTimelineTagFirst": "首次",
+  "@detailTimelineChapterNum": {
+    "placeholders": {
+      "num": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineChapterNum": "第 {num} 话",
+  "@detailTimelineChapterRange": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineChapterRange": "第 {from}–{to} 话",
+  "@detailTimelineChapterPage": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineChapterPage": "{chapter} · 第 {page} 页",
+  "@detailTimelineJump": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineJump": "去第 {chapter} 话",
+  "detailTimelineJumpFallback": "去阅读",
+  "detailTimelineLoadMore": "加载更多",
+  "detailTimelineEmpty": "暂无阅读记录",
+  "detailTimelineUnsupported": "当前服务端不支持阅读记录",
+  "detailTimelineFootnoteIncomplete": "仅显示有记录的阅读；早期无日期记录不推测首次时间。",
+  "detailTimelineChartAria": "按日期分布的阅读进度轨迹",
+  "@detailTimelineVisits": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineVisits": "{count} 次阅读",
+  "detailTimelineUndated": "早期记录",
+  "@detailTimelineSummary": {
+    "placeholders": {
+      "read": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineSummary": "已读 {read} 话 · 共读 {time} · {days} 天",
+  "@detailTimelineSummaryNoTime": {
+    "placeholders": {
+      "read": {
+        "type": "int"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineSummaryNoTime": "已读 {read} 话 · {days} 天",
+  "detailBookmarksLabel": "书签",
+  "@detailBookmarksCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksCount": "{count} 张",
+  "detailBookmarksAll": "全部",
+  "@detailBookmarksSheetTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksSheetTitle": "页书签 · {count} 张",
+  "detailBookmarksClose": "关闭页书签",
+  "@detailBookmarksPageLabel": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksPageLabel": "第 {page} 页",
+  "@detailBookmarksThumbCaption": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksThumbCaption": "{chapter} · p{page}",
+  "@detailBookmarksMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksMore": "+{count}",
+  "detailBookmarksEmpty": "暂无页书签"
 }

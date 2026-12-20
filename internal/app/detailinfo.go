@@ -1,0 +1,2008 @@
+package app
+
+import (
+	"cmp"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/forecasts"
+	"github.com/MERURUXD/sukimi-desktop/internal/readspeed"
+	"github.com/MERURUXD/sukimi-desktop/internal/timeline"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+const (
+	stripRadius      float32 = 18
+	stripInlineMinW  float32 = 660 // fits up to 2 meta cells + bookmarks on one row at 1000px window width while still wrapping at 860px
+	stripInline4MinW float32 = 860 // fits forecast + catch-up + timeline + bookmarks on one row without squeezing
+	stripThumbCapW           = 6
+	stripThumbCapN           = 9
+	catchUpSegMax            = 10
+	forecastDaySpan          = 64
+	forecastLeadDays         = 50
+	minBarHeightPx   float32 = 6
+)
+
+func (a *app) detailForecastKey(d *detail) forecasts.WorkKey {
+	if d == nil || d.m == nil {
+		return forecasts.WorkKey{}
+	}
+	if d.work != nil && d.work.work.ID > 0 {
+		return forecasts.WorkKeyOf(d.work.work.ID, d.m.id)
+	}
+	return a.forecastKeyForManga(d.m.id)
+}
+
+func (a *app) detailTimelineScope(d *detail) (timelineScope, int) {
+	if d == nil || d.m == nil {
+		return timelineScope{}, 0
+	}
+	if d.work != nil && d.work.work.ID > 0 {
+		return timelineScopeWork(d.work.work.ID), d.m.id
+	}
+	if d.m.work != nil && d.m.work.ID > 0 {
+		return timelineScopeWork(d.m.work.ID), d.m.id
+	}
+	return timelineScopeManga(d.m.id), d.m.id
+}
+
+func (a *app) matchingTimeline(d *detail) *readingTimelineState {
+	t := a.timeline
+	if t == nil || d == nil || d.m == nil {
+		return nil
+	}
+	scope, _ := a.detailTimelineScope(d)
+	if t.requestedScope == scope || t.activeScope == scope {
+		return t
+	}
+	if t.activeScope.MangaID == d.m.id && d.m.id > 0 {
+		return t
+	}
+	return nil
+}
+
+func formatEstShort(m locales.Messages, d time.Duration) string {
+	if d < time.Minute {
+		return m.DetailEstUnderMinute()
+	}
+	return rsDuration(m, d)
+}
+
+func formatDateMD(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format("01-02")
+}
+
+func isEnglishLocale(m locales.Messages) bool { return m == locales.In("en") }
+
+func formatDateLong(m locales.Messages, t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	if isEnglishLocale(m) {
+		return t.Format("Jan 2")
+	}
+	return fmt.Sprintf("%d 月 %d 日", int(t.Month()), t.Day())
+}
+
+func formatDateWindow(m locales.Messages, start, end time.Time, loc *time.Location) string {
+	if start.IsZero() {
+		return ""
+	}
+	s := start.In(loc)
+	e := end.In(loc)
+	if end.IsZero() || !end.After(start) {
+		return m.DetailForecastDateAround(formatDateLong(m, s))
+	}
+	if s.Year() == e.Year() && s.Month() == e.Month() && s.Day() == e.Day() {
+		// Show clock time only when the server window is narrow enough to justify it.
+		if end.Sub(start) <= 2*time.Hour {
+			return s.Format("01-02 15:04")
+		}
+		return m.DetailForecastDateAround(formatDateLong(m, s))
+	}
+	if s.Month() == e.Month() && !isEnglishLocale(m) {
+		return m.DetailForecastDateRange(fmt.Sprintf("%d 月 %d", int(s.Month()), s.Day()), fmt.Sprintf("%d 日", e.Day()))
+	}
+	return m.DetailForecastDateRange(formatDateLong(m, s), formatDateLong(m, e))
+}
+
+func formatWeekdayShort(m locales.Messages, wd time.Weekday) string {
+	if isEnglishLocale(m) {
+		return wd.String()[:3]
+	}
+	names := [7]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
+	return names[int(wd)%7]
+}
+
+// detailNow returns the active clock for forecast/timeline date formatting.
+func (a *app) detailNow() time.Time {
+	if !a.now.IsZero() {
+		return a.now
+	}
+	return time.Now()
+}
+
+// --- Catch-up overview cell (#374) ---
+
+func (a *app) unreadCountForCatchUp(d *detail) int {
+	v := a.chapterView(d)
+	if v != nil {
+		return v.counts[1]
+	}
+	n := 0
+	for _, ch := range d.chapters {
+		if !ch.read {
+			n++
+		}
+	}
+	return n
+}
+
+type catchUpCellState struct {
+	show   bool
+	dur    time.Duration
+	unread int
+	value  string
+	sub    string
+}
+
+func (a *app) buildCatchUpCell(d *detail, m locales.Messages) catchUpCellState {
+	est, ok := a.detailReadingEstimate(d, "")
+	if !ok || est.Duration <= 0 {
+		return catchUpCellState{}
+	}
+	unread := a.unreadCountForCatchUp(d)
+	if unread <= 0 {
+		return catchUpCellState{}
+	}
+	return catchUpCellState{
+		show:   true,
+		dur:    est.Duration,
+		unread: unread,
+		value:  m.DetailCatchUpCellValue(formatEstShort(m, est.Duration)),
+		sub:    m.DetailCatchUpRemaining(unread),
+	}
+}
+
+// --- Page bookmarks collection (#375) ---
+
+type detailPageMark struct {
+	manga     *detail
+	chIndex   int
+	chID      int
+	chLabel   string
+	chTitle   string
+	chPages   int
+	chName    string
+	chMissing bool
+	page      int // zero-based
+	order     int
+	sortKey   int64
+}
+
+func (a *app) detailPageBookmarks(d *detail) []detailPageMark {
+	if d == nil {
+		return nil
+	}
+	sources := []*detail{d}
+	if d.work != nil && d.work.multi() {
+		for _, id := range d.work.work.MangaIDs {
+			if md := d.member(id); md != nil && md != d && !detailUnavailable(md) {
+				sources = append(sources, md)
+			}
+		}
+	}
+	type dedupKey struct {
+		chID int
+		page int
+	}
+	seen := map[dedupKey]bool{}
+	m := a.messages()
+	var out []detailPageMark
+	for _, src := range sources {
+		if src == nil || len(src.chapters) == 0 {
+			continue
+		}
+		src.base.update([]*detail{src}, 0, nil, false)
+		for i, ch := range src.chapters {
+			if len(ch.pageMarks) == 0 {
+				continue
+			}
+			h := src.base.heads[ch.id]
+			numTxt, _ := chapterNumText(m, h)
+			chLabel := numTxt
+			if chLabel == "" {
+				chLabel = ch.name
+			}
+			chTitle := chapterTitle(m, h, ch.name)
+			for _, pg := range ch.pageMarks {
+				k := dedupKey{chID: ch.id, page: pg}
+				if seen[k] {
+					continue
+				}
+				seen[k] = true
+				out = append(out, detailPageMark{
+					manga:     src,
+					chIndex:   i,
+					chID:      ch.id,
+					chLabel:   chLabel,
+					chTitle:   chTitle,
+					chPages:   ch.pages,
+					chName:    ch.name,
+					chMissing: ch.missing,
+					page:      pg,
+					order:     ch.order,
+					sortKey:   ch.uploaded,
+				})
+			}
+		}
+	}
+	slices.SortFunc(out, func(x, y detailPageMark) int {
+		if c := cmp.Compare(y.order, x.order); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(y.sortKey, x.sortKey); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(y.chID, x.chID); c != 0 {
+			return c
+		}
+		return cmp.Compare(y.page, x.page)
+	})
+	return out
+}
+
+// --- Overview strip (#373, #375, #376) ---
+
+type forecastCellState struct {
+	show      bool
+	clickable bool
+	overdue   bool
+	label     string
+	value     string
+	sub       string
+	hasInfo   bool
+}
+
+func forecastShortReason(m locales.Messages, sum forecasts.WorkSummary) string {
+	switch {
+	case sum.HasReason(forecasts.ReasonStale):
+		return m.DetailForecastStale()
+	case sum.HasReason(forecasts.ReasonIrregular):
+		return m.DetailForecastIrregular()
+	case sum.HasReason(forecasts.ReasonInsufficientSamples):
+		return m.DetailForecastInsufficient()
+	case sum.HasReason(forecasts.ReasonMissingDate):
+		return m.DetailForecastMissingDate()
+	case sum.HasReason(forecasts.ReasonConflict):
+		return m.DetailForecastConflict()
+	case sum.HasReason(forecasts.ReasonBehind):
+		return m.DetailForecastBehind()
+	case sum.HasReason(forecasts.ReasonHiatus):
+		return m.DetailForecastHiatus()
+	default:
+		return m.DetailForecastNoPrediction()
+	}
+}
+
+func (a *app) buildForecastCell(d *detail, m locales.Messages) forecastCellState {
+	now := a.detailNow()
+	loc := now.Location()
+	if loc == nil {
+		loc = time.Local
+	}
+	rf := a.resolveDetailForecast(d, now, loc)
+	sum, hasSum := rf.summary, rf.hasSum
+
+	latest := ""
+	if hasSum {
+		if rel, ok := sum.LatestRelease(); ok && !rel.At.IsZero() {
+			latest = formatDateMD(rel.At.In(loc))
+		}
+	}
+	if latest == "" && len(d.chapters) > 0 {
+		var maxUp int64
+		for _, ch := range d.chapters {
+			if ch.uploaded > maxUp {
+				maxUp = ch.uploaded
+			}
+		}
+		if maxUp > 0 {
+			latest = formatDateMD(time.Unix(maxUp, 0).In(loc))
+		}
+	}
+	latestLong := ""
+	if hasSum {
+		if rel, ok := sum.LatestRelease(); ok && !rel.At.IsZero() {
+			latestLong = formatDateLong(m, rel.At.In(loc))
+		}
+	}
+	if latestLong == "" && len(d.chapters) > 0 {
+		var maxUp int64
+		for _, ch := range d.chapters {
+			if ch.uploaded > maxUp {
+				maxUp = ch.uploaded
+			}
+		}
+		if maxUp > 0 {
+			latestLong = formatDateLong(m, time.Unix(maxUp, 0).In(loc))
+		}
+	}
+	latestSub := ""
+	if latest != "" {
+		latestSub = m.DetailForecastLastUpdated(latest)
+	}
+
+	completed := d.status == backend.StatusCompleted || d.status == backend.StatusPublishingFinished || (hasSum && sum.HasReason(forecasts.ReasonCompleted))
+	cancelled := d.status == backend.StatusCancelled || (hasSum && sum.HasReason(forecasts.ReasonCancelled))
+	if completed || cancelled {
+		val := m.DetailForecastCompleted()
+		if cancelled {
+			val = m.DetailForecastCancelled()
+		}
+		sub := ""
+		if latest != "" {
+			sub = m.DetailForecastFinalChapter(latest)
+		}
+		return forecastCellState{
+			show:  true,
+			label: m.DetailForecastRecentLabel(),
+			value: val,
+			sub:   sub,
+		}
+	}
+
+	if hasSum {
+		canOpen := len(sum.History) > 0 || len(sum.Editions) > 0
+		if win, ok := sum.EarliestWindow(); ok {
+			if win.IsOverdue || win.Reason == forecasts.ReasonOverdue {
+				orig := formatDateWindow(m, win.Start, win.End, loc)
+				return forecastCellState{
+					show:      true,
+					clickable: true,
+					overdue:   true,
+					label:     m.DetailForecastNextLabel(),
+					value:     m.DetailForecastOverdue(),
+					sub:       m.DetailForecastOriginally(orig),
+					hasInfo:   true,
+				}
+			}
+			val := formatDateWindow(m, win.Start, win.End, loc)
+			sub := latestSub
+			if win.Samples >= 3 && !win.Start.IsZero() {
+				wd := m.DetailForecastWeekday(formatWeekdayShort(m, win.Start.In(loc).Weekday()))
+				sub = joinNonEmpty(" · ", sub, wd)
+			}
+			return forecastCellState{
+				show:      true,
+				clickable: true,
+				label:     m.DetailForecastNextLabel(),
+				value:     val,
+				sub:       sub,
+				hasInfo:   true,
+			}
+		}
+		if sum.HasReason(forecasts.ReasonOverdue) {
+			sub := m.DetailForecastBasisReasonOverdue()
+			if latestSub != "" {
+				sub = latestSub
+			}
+			return forecastCellState{
+				show:      true,
+				clickable: canOpen,
+				overdue:   true,
+				label:     m.DetailForecastNextLabel(),
+				value:     m.DetailForecastOverdue(),
+				sub:       sub,
+				hasInfo:   canOpen,
+			}
+		}
+		if sum.HasReason(forecasts.ReasonHiatus) || d.status == backend.StatusOnHiatus {
+			return forecastCellState{
+				show:      true,
+				clickable: canOpen,
+				label:     m.DetailForecastRecentLabel(),
+				value:     m.DetailForecastHiatus(),
+				sub:       latestSub,
+				hasInfo:   canOpen,
+			}
+		}
+		reasonShort := forecastShortReason(m, sum)
+		if latestLong != "" {
+			return forecastCellState{
+				show:      true,
+				clickable: canOpen,
+				label:     m.DetailForecastRecentLabel(),
+				value:     latestLong,
+				sub:       reasonShort,
+				hasInfo:   canOpen,
+			}
+		}
+		if canOpen {
+			return forecastCellState{
+				show:      true,
+				clickable: true,
+				label:     m.DetailForecastNextLabel(),
+				value:     reasonShort,
+				hasInfo:   true,
+			}
+		}
+	}
+
+	if d.status == backend.StatusOnHiatus {
+		return forecastCellState{
+			show:  true,
+			label: m.DetailForecastRecentLabel(),
+			value: m.DetailForecastHiatus(),
+			sub:   latestSub,
+		}
+	}
+
+	return forecastCellState{}
+}
+
+type timelineCellState struct {
+	show  bool
+	value string
+	sub   string
+}
+
+func (a *app) buildTimelineCell(d *detail, m locales.Messages) timelineCellState {
+	t := a.matchingTimeline(d)
+	if t == nil || (t.status != timelineReady && t.status != timelineLoadingMore) {
+		return timelineCellState{}
+	}
+	tl := t.timeline
+	if tl.TotalVisits == 0 && tl.TotalActive == 0 {
+		return timelineCellState{}
+	}
+	readCount := 0
+	for _, ch := range d.chapters {
+		if ch.read {
+			readCount++
+		}
+	}
+	allRead := len(d.chapters) > 0 && readCount == len(d.chapters)
+	val := m.DetailTimelineTotal(formatEstShort(m, tl.TotalActive))
+	if tl.TotalActive <= 0 {
+		val = m.DetailTimelineReadCount(max(readCount, tl.TotalVisits))
+	}
+	var lastStr string
+	if len(tl.Days) > 0 {
+		lastStr = formatDateMD(tl.Days[0].Date)
+	}
+	sub := ""
+	switch {
+	case allRead:
+		sub = m.DetailTimelineFinished()
+		if rr := countRereadVisits(tl); rr > 0 {
+			sub = joinNonEmpty(" · ", sub, m.DetailTimelineRereadCount(rr))
+		}
+	case readCount > 0:
+		sub = m.DetailTimelineReadCount(readCount)
+		if lastStr != "" {
+			sub = joinNonEmpty(" · ", sub, m.DetailTimelineLast(lastStr))
+		}
+	case lastStr != "" && tl.TotalVisits > 0:
+		sub = joinNonEmpty(" · ", m.DetailTimelineVisits(tl.TotalVisits), m.DetailTimelineLast(lastStr))
+	default:
+		sub = m.DetailTimelineVisits(tl.TotalVisits)
+	}
+	return timelineCellState{
+		show:  true,
+		value: val,
+		sub:   sub,
+	}
+}
+
+func countRereadVisits(tl timeline.Timeline) int {
+	n := 0
+	for _, day := range tl.Days {
+		for _, v := range day.Visits {
+			if v.Reread {
+				n++
+			}
+		}
+	}
+	for _, v := range tl.Undated {
+		if v.Reread {
+			n++
+		}
+	}
+	return n
+}
+
+func (a *app) detailOverviewStrip(d *detail) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	winSize := c.Size()
+	type stripFace struct {
+		fc       forecastCellState
+		cu       catchUpCellState
+		tc       timelineCellState
+		bmCnt    int
+		thumbRev uint64
+		narrow   bool
+	}
+	ui.DynamicOn(live(func() stripFace {
+		fc := a.buildForecastCell(d, m)
+		cu := a.buildCatchUpCell(d, m)
+		tc := a.buildTimelineCell(d, m)
+		bms := a.detailPageBookmarks(d)
+		metaCount := 0
+		if fc.show {
+			metaCount++
+		}
+		if cu.show {
+			metaCount++
+		}
+		if tc.show {
+			metaCount++
+		}
+		inlineMinW := stripInlineMinW
+		if metaCount >= 3 {
+			inlineMinW = stripInline4MinW
+		}
+		avail := winSize.Get().Width - pageLeft - 32
+		return stripFace{
+			fc:       fc,
+			cu:       cu,
+			tc:       tc,
+			bmCnt:    len(bms),
+			thumbRev: a.bookmarkThumbRev(),
+			narrow:   avail > 0 && avail < inlineMinW,
+		}
+	}), func(f stripFace) {
+		hasPrimary := f.fc.show || f.cu.show || f.tc.show || (f.bmCnt > 0 && !f.narrow)
+		hasBmBelow := f.bmCnt > 0 && f.narrow
+		if !hasPrimary && !hasBmBelow {
+			return
+		}
+		tk := kitTokens()
+		wrap := ui.Column().Style(style.Padding(16, 32, 0, pageLeft), style.Gap(space2))
+		wrap.Children(func() {
+			if hasPrimary {
+				strip := ui.Row().Key("detail-overview-strip").Style(
+					style.Align(style.Stretch),
+					style.Padding(6, 6),
+					style.Radius(stripRadius),
+				)
+				panelGlass(strip)
+				strip.Children(func() {
+					first := true
+					if f.fc.show {
+						first = false
+						a.stripForecastCell(d, f.fc, m, tk)
+					}
+					if f.cu.show {
+						if !first {
+							stripDivider(tk)
+						}
+						first = false
+						a.stripCatchUpCell(d, f.cu, m, tk)
+					}
+					if f.tc.show {
+						if !first {
+							stripDivider(tk)
+						}
+						first = false
+						a.stripTimelineCell(d, f.tc, m, tk)
+					}
+					if f.bmCnt > 0 && !f.narrow {
+						if !first {
+							stripDivider(tk)
+						}
+						bms := a.detailPageBookmarks(d)
+						a.stripBookmarksCell(d, bms, stripThumbCapW, m, tk, false)
+					}
+				})
+				rise(strip, d.opened, riseStep, 10)
+			}
+			if hasBmBelow {
+				bms := a.detailPageBookmarks(d)
+				bmStrip := ui.Row().Key("detail-bookmarks-strip").Style(
+					style.Align(style.Stretch),
+					style.Padding(6, 6),
+					style.Radius(stripRadius),
+				)
+				panelGlass(bmStrip)
+				bmStrip.Children(func() {
+					a.stripBookmarksCell(d, bms, stripThumbCapN, m, tk, true)
+				})
+				rise(bmStrip, d.opened, riseStep+40*time.Millisecond, 10)
+			}
+		})
+	})
+}
+
+func stripDivider(tk uiTokens) {
+	ui.Box().Style(style.Width(1), style.Margin(8, 2), style.Background(tk.Hairline), style.NoShrink(true))
+}
+
+func glassInnerTint(tk uiTokens) style.Color {
+	if tk.Dark {
+		return style.RGBA(255, 255, 255, 0.055)
+	}
+	return style.RGBA(0, 0, 0, 0.03)
+}
+
+func (a *app) stripCatchUpCell(d *detail, cu catchUpCellState, m locales.Messages, tk uiTokens) {
+	full := m.DetailCatchUpButtonAria(formatEstShort(m, cu.dur), cu.unread)
+	btn := ui.ButtonBase().Key("strip-catchup").Label(full).Tooltip(full).Style(
+		style.Grow(1), style.MinWidth(0), style.Padding(6, 12), style.Gap(2), style.Radius(radiusMD),
+		style.Direction(style.Vertical), style.Align(style.Start), style.Justify(style.Center),
+		style.Hover(style.Background(tk.SurfaceHover)),
+	)
+	btn.Children(func() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Icon(iconClockCheck).Style(style.Width(13), style.Height(13), style.TextColor(tk.InkMuted), style.NoShrink(true))
+			ui.Text(m.DetailCatchUpTitle()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+		})
+		ui.Text(cu.value).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
+		ui.Row().Style(style.Gap(3), style.Align(style.Center)).Children(func() {
+			ui.Text(cu.sub).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.FontFeatures("tnum"))
+			ui.Icon(iconChevron).Style(style.Width(12), style.Height(12), style.TextColor(tk.InkMuted), style.NoShrink(true))
+		})
+	}).OnClick(act(func() { d.openInfoSheet(&d.catchUpSheet) }))
+}
+
+func (a *app) stripForecastCell(d *detail, fc forecastCellState, m locales.Messages, tk uiTokens) {
+	valColor := tk.Ink
+	if fc.overdue {
+		valColor = tk.Warning
+	}
+	content := func() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Icon(iconUpdates).Style(style.Width(13), style.Height(13), style.TextColor(tk.InkMuted), style.NoShrink(true))
+			ui.Text(fc.label).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+		})
+		ui.Text(fc.value).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(valColor), style.SingleLine(true), style.FontFeatures("tnum"))
+		if fc.sub != "" || fc.hasInfo {
+			ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+				if fc.sub != "" {
+					ui.Text(fc.sub).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+				}
+				if fc.hasInfo {
+					ui.Icon(iconChevron).Style(style.Width(12), style.Height(12), style.TextColor(tk.InkMuted), style.NoShrink(true))
+				}
+			})
+		}
+	}
+	if fc.clickable {
+		btn := ui.ButtonBase().Key("strip-forecast").Label(m.DetailForecastAccessible(fc.label, fc.value)).Tooltip(m.DetailForecastBasisInfo()).Style(
+			style.Grow(1), style.MinWidth(0), style.Padding(6, 12), style.Gap(2), style.Radius(radiusMD),
+			style.Direction(style.Vertical), style.Align(style.Start), style.Justify(style.Center),
+			style.Hover(style.Background(tk.SurfaceHover)),
+		)
+		btn.Children(content).OnClick(act(func() { d.openInfoSheet(&d.forecastSheet) }))
+		return
+	}
+	ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(6, 12), style.Gap(2), style.Align(style.Start), style.Justify(style.Center)).Children(content)
+}
+
+func (a *app) stripTimelineCell(d *detail, tc timelineCellState, m locales.Messages, tk uiTokens) {
+	btn := ui.ButtonBase().Key("strip-timeline").Label(m.DetailForecastAccessible(m.DetailTimelineLabel(), tc.value)).Style(
+		style.Grow(1), style.MinWidth(0), style.Padding(6, 12), style.Gap(2), style.Radius(radiusMD),
+		style.Direction(style.Vertical), style.Align(style.Start), style.Justify(style.Center),
+		style.Hover(style.Background(tk.SurfaceHover)),
+	)
+	btn.Children(func() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Icon(iconHistory).Style(style.Width(13), style.Height(13), style.TextColor(tk.InkMuted), style.NoShrink(true))
+			ui.Text(m.DetailTimelineLabel()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+		})
+		ui.Text(tc.value).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
+		if tc.sub != "" {
+			ui.Row().Style(style.Gap(3), style.Align(style.Center)).Children(func() {
+				ui.Text(tc.sub).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+				ui.Icon(iconChevron).Style(style.Width(12), style.Height(12), style.TextColor(tk.InkMuted), style.NoShrink(true))
+			})
+		}
+	}).OnClick(act(func() { d.openInfoSheet(&d.timelineSheet) }))
+}
+
+func (a *app) stripBookmarksCell(d *detail, bms []detailPageMark, capCount int, m locales.Messages, tk uiTokens, fullWidth bool) {
+	btn := ui.ButtonBase().Key("strip-bookmarks").Label(m.DetailForecastAccessible(m.DetailBookmarksLabel(), m.DetailBookmarksCount(len(bms)))).Style(
+		style.Padding(6, 12), style.Gap(12), style.Radius(radiusMD),
+		style.Align(style.Center), style.Hover(style.Background(tk.SurfaceHover)),
+	)
+	if fullWidth {
+		btn.Style(style.Grow(1), style.MinWidth(0), style.Justify(style.Start))
+	} else {
+		btn.Style(style.NoShrink(true))
+	}
+	btn.Children(func() {
+		ui.Column().Style(style.Gap(2), style.NoShrink(true)).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.Icon(iconBookmarkOutline).Style(style.Width(13), style.Height(13), style.TextColor(tk.InkMuted), style.NoShrink(true))
+				ui.Text(m.DetailBookmarksLabel()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+			})
+			ui.Text(m.DetailBookmarksCount(len(bms))).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
+			ui.Row().Style(style.Gap(2), style.Align(style.Center)).Children(func() {
+				ui.Text(m.DetailBookmarksAll()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+				ui.Icon(iconChevron).Style(style.Width(12), style.Height(12), style.TextColor(tk.InkMuted), style.NoShrink(true))
+			})
+		})
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+			shown := len(bms)
+			more := 0
+			if shown > capCount {
+				shown = capCount - 1
+				more = len(bms) - shown
+			}
+			for _, bm := range bms[:shown] {
+				a.miniBookmarkTile(d, bm, tk)
+			}
+			if more > 0 {
+				ui.Box().Style(
+					style.Width(38), style.Height(48), style.Radius(radiusSM-2),
+					style.Background(tk.SurfaceSubtle), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+					style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+				).Children(func() {
+					ui.Text(m.DetailBookmarksMore(more)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary), style.FontFeatures("tnum"))
+				})
+			}
+		})
+	}).OnClick(act(func() { d.openInfoSheet(&d.bookmarksSheet) }))
+}
+
+func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, tk uiTokens) {
+	box := ui.Box().Style(
+		style.Width(38), style.Height(48), style.Radius(radiusSM-2), style.Overflow(style.Clip),
+		style.Background(tk.SurfaceElevated), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+		style.NoShrink(true),
+	)
+	bmp, loading := a.bookmarkThumb(bm)
+	box.Children(func() {
+		if bmp != nil {
+			img := ui.Image(bmp).Fit(ui.Cover).Style(
+				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+			)
+			a.nsfwImageLive(img, d.m, func() bool { return false })
+			return
+		}
+		ui.Column().Style(
+			style.Width(style.Fill), style.Height(style.Fill),
+			style.Padding(2), style.Align(style.Center), style.Justify(style.Center), style.Gap(1),
+		).Children(func() {
+			ui.Text(truncateShort(bm.chLabel, 5)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary), style.SingleLine(true), style.FontFeatures("tnum"))
+			ui.Text(fmt.Sprintf("p%d", bm.page+1)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.FontFeatures("tnum"))
+		})
+		if loading {
+			a.coverShimmer(box)
+		}
+	})
+}
+
+func truncateShort(s string, maxRunes int) string {
+	r := []rune(s)
+	if len(r) <= maxRunes {
+		return s
+	}
+	return string(r[:maxRunes])
+}
+
+// --- Sheet 1: Forecast basis (#373) ---
+
+func sheetWidthFunc(winSize ui.Reader[ui.Size], maxW, minW float32) func() float32 {
+	return func() float32 {
+		if w := winSize.Get().Width; w > 0 && w-48 < maxW {
+			return max(w-48, minW)
+		}
+		return maxW
+	}
+}
+
+func sheetMaxHeightFunc(winSize ui.Reader[ui.Size], maxH, minH float32) func() float32 {
+	return func() float32 {
+		if h := winSize.Get().Height; h > 0 && h-96 < maxH {
+			return max(h-96, minH)
+		}
+		return maxH
+	}
+}
+
+func (a *app) forecastBasisSheet(d *detail) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	winSize := c.Size()
+	openDialog(&d.forecastSheet, func(backdrop, panel ui.Element) {
+		tk := kitTokens()
+		sheetEnter(backdrop, panel, sheetDim(t))
+		panelGlass(panel.Style(
+			style.Width(sheetWidthFunc(winSize, 440, 300)), style.MaxHeight(sheetMaxHeightFunc(winSize, 560, 280)),
+			style.Padding(18, 20, 16, 20), style.Radius(sheetR),
+		)).Label(m.DetailForecastNextLabel())
+		ui.Dynamic(func() {
+			epoch.Get()
+			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
+
+				now := a.detailNow()
+				loc := now.Location()
+				if loc == nil {
+					loc = time.Local
+				}
+				accent, _ := coverAccent(d.m, t)
+
+				rf := a.resolveDetailForecast(d, now, loc)
+				var sum forecasts.WorkSummary
+				var hasWin bool
+				var win forecasts.EditionForecast
+				if rf.hasSum {
+					sum = rf.summary
+					win, hasWin = sum.EarliestWindow()
+				}
+				hasOverdueReason := sum.HasReason(forecasts.ReasonOverdue)
+				overdue := (hasWin && (win.IsOverdue || win.Reason == forecasts.ReasonOverdue)) || (!hasWin && hasOverdueReason)
+				titleColor := tk.Ink
+				kicker := m.DetailForecastSheetKicker()
+				title := m.DetailForecastNoPrediction()
+				switch {
+				case hasWin && overdue:
+					kicker = m.DetailForecastSheetOverdueKicker()
+					title = m.DetailForecastOverdueTitle(formatDateWindow(m, win.Start, win.End, loc))
+					titleColor = tk.Warning
+				case hasWin:
+					title = formatDateWindow(m, win.Start, win.End, loc)
+				case hasOverdueReason:
+					kicker = m.DetailForecastSheetOverdueKicker()
+					title = m.DetailForecastOverdue()
+					titleColor = tk.Warning
+				case len(sum.Editions) > 0:
+					kicker = m.DetailForecastRecentLabel()
+					title = forecastShortReason(m, sum)
+				}
+
+				ui.Row().Style(style.Gap(10), style.Align(style.Start)).Children(func() {
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+						ui.Text(kicker).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+						ui.Text(title).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.TextColor(titleColor))
+					})
+					closeBtn := glassIconButton("forecast-close", m.DetailForecastSheetClose(), iconClose, 30, 12)
+					closeBtn.OnClick(act(func() { d.forecastSheet = false }))
+				})
+
+				// Summary chips
+				var chips []string
+				if hasWin {
+					if !win.Start.IsZero() {
+						chips = append(chips, m.DetailForecastWeekday(formatWeekdayShort(m, win.Start.In(loc).Weekday())))
+					}
+					if rf.localFallback {
+						if cad, ok := rf.localByManga[win.MangaID]; ok {
+							chips = append(chips, m.DetailForecastIntervalDays(cad.intervalDays))
+							switch cad.regularity {
+							case localRegHigh:
+								chips = append(chips, m.DetailForecastRegularHigh())
+							case localRegMid:
+								chips = append(chips, m.DetailForecastRegularMid())
+							default:
+								chips = append(chips, m.DetailForecastRegularLow())
+							}
+						}
+					}
+					if overdue && !win.End.IsZero() && now.After(win.End) {
+						days := max(int(now.Sub(win.End).Hours()/24), 1)
+						chips = append(chips, m.DetailForecastOverdueDays(days))
+					}
+					if win.Samples > 0 {
+						chips = append(chips, m.DetailForecastSamples(win.Samples))
+					}
+				} else {
+					if rel, ok := sum.LatestRelease(); ok && !rel.At.IsZero() {
+						chips = append(chips, m.DetailForecastLastUpdated(formatDateMD(rel.At.In(loc))))
+					}
+					if rf.localFallback {
+						for _, ed := range sum.Editions {
+							if cad, ok := rf.localByManga[ed.MangaID]; ok {
+								chips = append(chips, m.DetailForecastIntervalDays(cad.intervalDays))
+								break
+							}
+						}
+					}
+					maxSamples := 0
+					for _, ed := range sum.Editions {
+						if ed.Samples > maxSamples {
+							maxSamples = ed.Samples
+						}
+					}
+					if maxSamples > 0 {
+						chips = append(chips, m.DetailForecastSamples(maxSamples))
+					}
+				}
+				if len(chips) > 0 {
+					ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
+						for _, ch := range chips {
+							ui.Box().Style(style.Height(22), style.Padding(0, 8), style.Radius(11), style.Background(tk.SurfaceSubtle), style.Align(style.Center)).Children(func() {
+								ui.Text(ch).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary))
+							})
+						}
+					})
+				}
+
+				// Release rhythm chart
+				if len(sum.Editions) > 0 {
+					chartColor := accent
+					if overdue {
+						chartColor = tk.Warning
+					}
+					a.forecastRhythmChart(d, sum, now, loc, chartColor, tk, m)
+				}
+
+				// Per-edition rows
+				if len(sum.Editions) > 0 {
+					ui.Column().Style(style.Gap(0)).Children(func() {
+						for _, ed := range sum.Editions {
+							srcName := a.detailEditionSourceName(d, ed.MangaID, ed.SourceID)
+							why := forecastReasonText(m, ed)
+							if rf.localFallback {
+								if cad, ok := rf.localByManga[ed.MangaID]; ok {
+									why = m.DetailForecastBasisLocal(cad.samples, cad.intervalDays)
+								}
+							}
+							at := "—"
+							if ed.HasWindow {
+								at = formatDateWindow(m, ed.Start, ed.End, loc)
+							}
+							ui.Row().Style(style.Gap(10), style.Padding(8, 0), style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Align(style.Center)).Children(func() {
+								ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+									ui.Text(srcName).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
+									ui.Text(why).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+								})
+								ui.Text(at).Style(style.FontSize(fontSmall), style.FontWeight(600), style.NoShrink(true), style.FontFeatures("tnum"))
+							})
+						}
+					})
+				}
+
+				footnote := m.DetailForecastSheetFootnote()
+				if rf.localFallback {
+					footnote = m.DetailForecastLocalFallbackFootnote()
+				}
+				ui.Text(footnote).Style(
+					style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
+					style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
+				)
+			})
+		})
+	})
+}
+
+func (a *app) detailEditionSourceName(d *detail, mangaID int, sourceID string) string {
+	if d != nil && d.work != nil && d.work.multi() {
+		if name := d.sourceName(mangaID); name != "" {
+			return name
+		}
+	}
+	if d != nil && d.source != "" {
+		return d.source
+	}
+	if d != nil {
+		if name := d.sourceName(mangaID); name != "" {
+			return name
+		}
+	}
+	return sourceID
+}
+
+func forecastReasonText(m locales.Messages, ed forecasts.EditionForecast) string {
+	switch ed.Reason {
+	case forecasts.ReasonOverdue:
+		return m.DetailForecastBasisReasonOverdue()
+	case forecasts.ReasonInsufficientSamples:
+		return m.DetailForecastBasisReasonInsufficient()
+	case forecasts.ReasonIrregular:
+		return m.DetailForecastBasisReasonIrregular()
+	case forecasts.ReasonCompleted:
+		return m.DetailForecastBasisReasonCompleted()
+	case forecasts.ReasonCancelled:
+		return m.DetailForecastBasisReasonCancelled()
+	case forecasts.ReasonHiatus:
+		return m.DetailForecastBasisReasonHiatus()
+	case forecasts.ReasonConflict:
+		return m.DetailForecastBasisReasonConflict()
+	case forecasts.ReasonBehind:
+		return m.DetailForecastBasisReasonBehind()
+	case forecasts.ReasonMissingDate:
+		return m.DetailForecastBasisReasonMissingDate()
+	case forecasts.ReasonStale:
+		return m.DetailForecastBasisReasonStale()
+	}
+	if ed.Samples > 0 {
+		return m.DetailForecastBasisWindow(ed.Samples)
+	}
+	return m.DetailForecastBasisFallback()
+}
+
+func (a *app) forecastRhythmChart(d *detail, sum forecasts.WorkSummary, now time.Time, loc *time.Location, bandColor style.Color, tk uiTokens, m locales.Messages) {
+	todayDay := localDayStart(now, loc)
+	startDay := todayDay.AddDate(0, 0, -forecastLeadDays)
+	endDay := startDay.AddDate(0, 0, forecastDaySpan)
+	// Widen startDay backward when recent releases span monthly or stale cadences so dots aren't clipped out.
+	var recentRel []time.Time
+	for _, rel := range sum.History {
+		if !rel.At.IsZero() {
+			recentRel = append(recentRel, localDayStart(rel.At, loc))
+		}
+	}
+	if len(recentRel) > 0 {
+		slices.SortFunc(recentRel, func(x, y time.Time) int { return x.Compare(y) })
+		if len(recentRel) > 8 {
+			recentRel = recentRel[len(recentRel)-8:]
+		}
+		earliest := recentRel[0].AddDate(0, 0, -4)
+		newest := recentRel[len(recentRel)-1]
+		clampFloor := todayDay.AddDate(0, 0, -180)
+		if newest.Before(clampFloor) {
+			startDay = newest.AddDate(0, 0, -30)
+		} else if earliest.Before(startDay) {
+			if earliest.Before(clampFloor) {
+				startDay = clampFloor
+			} else {
+				startDay = earliest
+			}
+		}
+	}
+	for _, ed := range sum.Editions {
+		if ed.HasWindow && !ed.End.IsZero() && ed.End.In(loc).After(endDay.AddDate(0, 0, -2)) {
+			endDay = localDayStart(ed.End, loc).AddDate(0, 0, 4)
+		}
+	}
+	totalDays := max(endDay.Sub(startDay).Hours()/24, 1)
+
+	laneH := float32(28)
+	axisH := float32(20)
+	padX := float32(12)
+	padY := float32(10)
+	labelW := float32(64)
+	chartH := padY*2 + float32(len(sum.Editions))*laneH + axisH
+
+	// Pre-group history release timestamps by mangaID.
+	histByManga := map[int][]time.Time{}
+	for _, rel := range sum.History {
+		if !rel.At.IsZero() {
+			histByManga[rel.MangaID] = append(histByManga[rel.MangaID], rel.At.In(loc))
+		}
+	}
+
+	chart := ui.Box().Label(m.DetailForecastChartAria()).Style(
+		style.Width(style.Fill), style.Height(chartH), style.Radius(14), style.Background(tk.SurfaceSubtle),
+	)
+	chart.Draw(func(p *ui.Painter, rect ui.Rect) {
+		trackX := rect.X + padX + labelW
+		trackW := max(rect.W-padX*2-labelW, 40)
+		toX := func(t time.Time) float32 {
+			frac := t.Sub(startDay).Hours() / 24 / totalDays
+			return trackX + float32(min(max(frac, 0), 1))*trackW
+		}
+		todayX := toX(now.In(loc))
+		axisY := rect.Y + padY + float32(len(sum.Editions))*laneH
+
+		for i, ed := range sum.Editions {
+			cy := rect.Y + padY + (float32(i)+0.5)*laneH
+			srcName := a.detailEditionSourceName(d, ed.MangaID, ed.SourceID)
+			lbl := p.ShapeText(truncateShort(srcName, 6), style.Of(style.FontSize(fontSmall), style.FontWeight(600)), labelW-6)
+			p.Text(lbl, rect.X+padX, cy-lbl.Height/2, tk.Ink)
+
+			// Baseline
+			p.Line(trackX, cy, trackX+trackW, cy, 1, tk.Hairline)
+
+			// Predicted window band + hollow circle
+			if ed.HasWindow && !ed.Start.IsZero() {
+				bx0 := toX(ed.Start.In(loc))
+				bx1 := bx0
+				if !ed.End.IsZero() && ed.End.After(ed.Start) {
+					bx1 = toX(ed.End.In(loc))
+				}
+				bw := max(bx1-bx0, 10)
+				if bx1 == bx0 {
+					bx0 -= bw / 2
+				}
+				c := bandColor
+				if i > 0 {
+					c = tk.InkMuted
+				}
+				p.Fill(ui.Rect{X: bx0, Y: cy - 7, W: bw, H: 14}, style.RGBA(c.R, c.G, c.B, 0.25), 7)
+				px := (bx0 + bx0 + bw) / 2
+				p.Border(ui.Rect{X: px - 5, Y: cy - 5, W: 10, H: 10}, c, 2, 5)
+			}
+
+			// Past release dots
+			for j, rt := range histByManga[ed.MangaID] {
+				if rt.Before(startDay) || rt.After(endDay) {
+					continue
+				}
+				dx := toX(rt)
+				dotColor := tk.Ink
+				if j == 0 {
+					dotColor = style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.4)
+				}
+				p.Fill(ui.Rect{X: dx - 3, Y: cy - 3, W: 6, H: 6}, dotColor, 3)
+			}
+		}
+
+		// Dashed "today" vertical line
+		drawDashedLine(p, todayX, rect.Y+padY-2, todayX, axisY+2, 1.5, bandColor, 4, 3)
+
+		// Month ticks + "today" label (skip colliding ticks on wider spans)
+		todayLbl := p.ShapeText(m.DetailForecastToday(), style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 48)
+		todayLblX := min(max(todayX-todayLbl.Width/2, trackX), trackX+trackW-todayLbl.Width)
+		lastTickRight := trackX - 10
+		tickDay := time.Date(startDay.Year(), startDay.Month(), 1, 0, 0, 0, 0, loc)
+		for !tickDay.After(endDay) {
+			if !tickDay.Before(startDay) {
+				tx := toX(tickDay)
+				ml := fmt.Sprintf("%d/%d", int(tickDay.Month()), tickDay.Day())
+				tl := p.ShapeText(ml, style.FontSize(fontSmall), 48)
+				lx := tx - tl.Width/2
+				collidesToday := lx < todayLblX+todayLbl.Width+8 && lx+tl.Width > todayLblX-8
+				if lx >= lastTickRight+10 && !collidesToday && lx+tl.Width <= trackX+trackW {
+					p.Text(tl, lx, axisY+4, tk.InkMuted)
+					lastTickRight = lx + tl.Width
+				}
+			}
+			tickDay = tickDay.AddDate(0, 1, 0)
+		}
+		p.Text(todayLbl, todayLblX, axisY+4, bandColor)
+	})
+}
+
+func localDayStart(t time.Time, loc *time.Location) time.Time {
+	lt := t.In(loc)
+	return time.Date(lt.Year(), lt.Month(), lt.Day(), 0, 0, 0, 0, loc)
+}
+
+func drawDashedLine(p *ui.Painter, x0, y0, x1, y1, width float32, c style.Color, dash, gap float32) {
+	dx, dy := x1-x0, y1-y0
+	length := float32(math.Hypot(float64(dx), float64(dy)))
+	if length <= 0 || dash <= 0 {
+		return
+	}
+	ux, uy := dx/length, dy/length
+	for pos := float32(0); pos < length; pos += dash + gap {
+		end := min(pos+dash, length)
+		p.Line(x0+ux*pos, y0+uy*pos, x0+ux*end, y0+uy*end, width, c)
+	}
+}
+
+// --- Sheet 2: Catch-up estimate (#374) ---
+
+type unreadBarSeg struct {
+	label string
+	mins  int
+	next  bool
+}
+
+func (a *app) catchUpSheet(d *detail) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	winSize := c.Size()
+	openDialog(&d.catchUpSheet, func(backdrop, panel ui.Element) {
+		tk := kitTokens()
+		sheetEnter(backdrop, panel, sheetDim(t))
+		panelGlass(panel.Style(
+			style.Width(sheetWidthFunc(winSize, 420, 300)), style.MaxHeight(sheetMaxHeightFunc(winSize, 560, 280)),
+			style.Padding(18, 20, 16, 20), style.Radius(sheetR),
+		)).Label(m.DetailCatchUpTitle())
+		ui.Dynamic(func() {
+			epoch.Get()
+			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
+
+				est, hasEst := a.detailReadingEstimate(d, "")
+				unread := a.unreadCountForCatchUp(d)
+				accent, onAccent := coverAccent(d.m, t)
+
+				title := m.DetailCatchUpTitle()
+				if hasEst && est.Duration > 0 {
+					title = m.DetailCatchUpSheetTitle(formatEstShort(m, est.Duration), unread)
+				}
+
+				ui.Row().Style(style.Gap(10), style.Align(style.Start)).Children(func() {
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+						ui.Text(m.DetailCatchUpTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+						ui.Text(title).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.FontFeatures("tnum"))
+					})
+					closeBtn := glassIconButton("catchup-close", m.DetailCatchUpClose(), iconClose, 30, 12)
+					closeBtn.OnClick(act(func() { d.catchUpSheet = false }))
+				})
+
+				// Segmented bar of unread chapter remaining minutes
+				segs := a.catchUpSegments(d, m)
+				if len(segs) > 0 {
+					ui.Column().Style(style.Gap(5)).Children(func() {
+						ui.Row().Style(style.Gap(3), style.Height(30)).Children(func() {
+							for i, seg := range segs {
+								w := max(seg.mins, 1)
+								op := float32(0.75)
+								if seg.next {
+									op = 1
+								} else if i%2 == 1 {
+									op = 0.58
+								}
+								ui.Box().Style(
+									style.Grow(float32(w)), style.MinWidth(18), style.Radius(7),
+									style.Background(accent), style.Opacity(op),
+									style.Align(style.Center), style.Justify(style.Center),
+								).Children(func() {
+									ui.Text(strconv.Itoa(seg.mins)).Style(style.FontSize(fontSmall), style.FontWeight(style.Bold), style.TextColor(onAccent), style.FontFeatures("tnum"))
+								})
+							}
+						})
+						ui.Row().Style(style.Gap(3)).Children(func() {
+							for _, seg := range segs {
+								w := max(seg.mins, 1)
+								ui.Box().Style(style.Grow(float32(w)), style.MinWidth(18), style.Align(style.Center)).Children(func() {
+									ui.Text(truncateShort(seg.label, 5)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+								})
+							}
+						})
+					})
+				}
+
+				// Pace summary card + recent 12 chapter sparkline
+				if hasEst && est.Pace.PerPage > 0 {
+					mode := a.defaultReadingMode()
+					snap, hasSnap := a.readTimeSnapshot(a.detailMemberIDs(d), mode)
+					perSec := max(int(math.Round(est.Pace.PerPage.Seconds())), 1)
+					var perCh time.Duration
+					if hasSnap && snap.Typical > 0 {
+						perCh = time.Duration(snap.Typical) * est.Pace.PerPage
+					} else if unread > 0 {
+						perCh = est.Duration / time.Duration(unread)
+					}
+					perPageTxt := m.DetailCatchUpPerPagePaged(perSec)
+					if mode == readspeed.Strip {
+						perPageTxt = m.DetailCatchUpPerPageStrip(perSec)
+					}
+					spark := a.workRecentSampleDurations(d, 12)
+					ui.Row().Style(style.Gap(14), style.Padding(10, 12), style.Radius(14), style.Background(tk.SurfaceSubtle), style.Align(style.End)).Children(func() {
+						ui.Column().Style(style.Gap(2), style.NoShrink(true)).Children(func() {
+							ui.Text(m.DetailCatchUpPaceLabel()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+							ui.Text(m.DetailCatchUpPerChapter(formatEstShort(m, perCh))).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.FontFeatures("tnum"))
+							ui.Text(perPageTxt).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"))
+						})
+						if len(spark) >= 2 {
+							maxD := time.Duration(1)
+							for _, sd := range spark {
+								if sd > maxD {
+									maxD = sd
+								}
+							}
+							ui.Row().Style(style.Grow(1), style.Height(46), style.Gap(3), style.Align(style.End)).Children(func() {
+								for i, sd := range spark {
+									h := max(float32(sd)/float32(maxD)*46, minBarHeightPx)
+									op := float32(0.45)
+									if i == len(spark)-1 {
+										op = 0.9
+									}
+									ui.Box().Style(style.Grow(1), style.Height(h), style.Radius(3), style.Background(tk.Ink), style.Opacity(op))
+								}
+							})
+						}
+					})
+
+					// 3-tier pace basis list
+					tiers := []struct {
+						basis readspeed.Basis
+						name  string
+					}{
+						{readspeed.BasisWork, m.DetailCatchUpTierWork()},
+						{readspeed.BasisMode, func() string {
+							if mode == readspeed.Strip {
+								return m.DetailCatchUpTierModeStrip()
+							}
+							return m.DetailCatchUpTierModePaged()
+						}()},
+						{readspeed.BasisAll, m.DetailCatchUpTierAll()},
+					}
+					ui.Column().Children(func() {
+						for _, tr := range tiers {
+							on := est.Pace.Basis == tr.basis
+							note := m.DetailCatchUpTierFallback()
+							if on {
+								note = m.DetailCatchUpBasisCount(est.Pace.Samples)
+							}
+							op := float32(0.68)
+							fw := 500
+							ring := tk.InkMuted
+							fill := style.Transparent
+							if on {
+								op = 1
+								fw = 600
+								ring = accent
+								fill = accent
+							}
+							ui.Row().Style(
+								style.Gap(10), style.Padding(7, 0), style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline),
+								style.Align(style.Center), style.Opacity(op),
+							).Children(func() {
+								ui.Box().Style(style.Width(14), style.Height(14), style.Radius(7), style.BorderWidth(1.5), style.BorderColor(ring), style.Background(fill), style.NoShrink(true))
+								ui.Text(tr.name).Style(style.FontSize(fontSmall), style.FontWeight(fw), style.Grow(1))
+								ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.NoShrink(true), style.FontFeatures("tnum"))
+							})
+						}
+					})
+				}
+
+				ui.Text(m.DetailCatchUpFootnote()).Style(
+					style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
+					style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
+				)
+			})
+		})
+	})
+}
+
+func (a *app) catchUpSegments(d *detail, m locales.Messages) []unreadBarSeg {
+	v := a.chapterView(d)
+	var all []unreadBarSeg
+	if v != nil && len(v.lines) > 0 {
+		for i := range v.lines {
+			l := &v.lines[i]
+			if l.key.kind != lineChapter {
+				continue
+			}
+			st := a.lineState(v, l)
+			if st.read {
+				continue
+			}
+			est, ok := a.detailChapterRemaining(d, *st.rep.ch(), "")
+			if !ok || est.Duration <= 0 {
+				continue
+			}
+			mins := max(int(math.Round(est.Duration.Minutes())), 1)
+			lbl, _ := chapterNumText(m, l.head)
+			if lbl == "" {
+				lbl = l.name
+			}
+			all = append(all, unreadBarSeg{label: lbl, mins: mins, next: l.key.id == v.next})
+		}
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	// Present oldest unread first for catch-up reading order.
+	if !d.asc {
+		slices.Reverse(all)
+	}
+	if len(all) <= catchUpSegMax {
+		return all
+	}
+	head := slices.Clone(all[:catchUpSegMax-1])
+	restMins := 0
+	for _, s := range all[catchUpSegMax-1:] {
+		restMins += s.mins
+	}
+	restCount := len(all) - (catchUpSegMax - 1)
+	return append(head, unreadBarSeg{label: m.DetailCatchUpMoreChapters(restCount), mins: restMins})
+}
+
+func (a *app) workRecentSampleDurations(d *detail, limit int) []time.Duration {
+	if len(a.readTime.samples) == 0 || limit <= 0 {
+		return nil
+	}
+	ids := idSet(a.detailMemberIDs(d))
+	if len(ids) == 0 {
+		return nil
+	}
+	var out []time.Duration
+	for _, s := range a.readTime.samples {
+		if _, ok := ids[s.Manga]; !ok {
+			continue
+		}
+		if s.Pages < readspeed.MinPages || s.Active <= 0 {
+			continue
+		}
+		out = append(out, s.Active)
+	}
+	if len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	return out
+}
+
+// --- Sheet 3: Reading timeline (#376) ---
+
+func timelineTimedChapters(tl timeline.Timeline) int {
+	chActive := map[int]time.Duration{}
+	untied := 0
+	countVisit := func(v timeline.Visit) {
+		if v.Active <= 0 {
+			return
+		}
+		if v.Chapter <= 0 {
+			untied++
+			return
+		}
+		chActive[v.Chapter] += v.Active
+	}
+	for _, day := range tl.Days {
+		for _, v := range day.Visits {
+			countVisit(v)
+		}
+	}
+	for _, v := range tl.Undated {
+		countVisit(v)
+	}
+	return len(chActive) + untied
+}
+
+func (a *app) readingTimelineSheet(d *detail) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	winSize := c.Size()
+	openDialog(&d.timelineSheet, func(backdrop, panel ui.Element) {
+		tk := kitTokens()
+		sheetEnter(backdrop, panel, sheetDim(t))
+		panelGlass(panel.Style(
+			style.Width(sheetWidthFunc(winSize, 600, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 680, 320)),
+			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
+		)).Label(m.DetailTimelineLabel())
+		ui.Dynamic(func() {
+			epoch.Get()
+			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
+
+				tlState := a.matchingTimeline(d)
+				accent, _ := coverAccent(d.m, t)
+
+				readCount := 0
+				for _, ch := range d.chapters {
+					if ch.read {
+						readCount++
+					}
+				}
+				var summary string
+				if tlState != nil && (tlState.status == timelineReady || tlState.status == timelineLoadingMore) {
+					tl := tlState.timeline
+					if tl.TotalActive > 0 {
+						summary = m.DetailTimelineSummary(readCount, formatEstShort(m, tl.TotalActive), len(tl.Days))
+					} else {
+						summary = m.DetailTimelineSummaryNoTime(readCount, len(tl.Days))
+					}
+				}
+
+				ui.Row().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+						ui.Text(m.DetailTimelineSheetTitle(d.name())).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
+						if summary != "" {
+							ui.Text(summary).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+						}
+					})
+					closeBtn := glassIconButton("timeline-close", m.DetailTimelineClose(), iconClose, 30, 12)
+					closeBtn.OnClick(act(func() { d.timelineSheet = false }))
+				})
+
+				if tlState == nil || tlState.status == timelineLoading || tlState.status == timelineUnloaded {
+					ui.Box().Style(style.Padding(32, 0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						spinner().Label(m.CommonLoading())
+					})
+					return
+				}
+				switch tlState.status {
+				case timelineFailed:
+					msg := ""
+					if tlState.err != nil {
+						msg = tlState.err(m)
+					}
+					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
+						failBlock(msg, act(a.retryTimeline))
+					})
+					return
+				case timelineUnsupported:
+					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
+						emptyBlock(m.DetailTimelineUnsupported(), "")
+					})
+					return
+				case timelineEmpty:
+					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
+						emptyBlock(m.DetailTimelineEmpty(), "")
+					})
+					return
+				}
+
+				tl := tlState.timeline
+				totalTxt := "—"
+				if tl.TotalActive > 0 {
+					totalTxt = formatEstShort(m, tl.TotalActive)
+				}
+				avgTxt := "—"
+				if timedCh := timelineTimedChapters(tl); timedCh > 0 && tl.TotalActive > 0 {
+					avgTxt = formatEstShort(m, tl.TotalActive/time.Duration(timedCh))
+				}
+				stats := [4]struct{ k, v string }{
+					{m.DetailTimelineStatTotal(), totalTxt},
+					{m.DetailTimelineStatRead(), m.DetailTimelineChaptersValue(readCount)},
+					{m.DetailTimelineStatDays(), m.DetailTimelineDaysValue(len(tl.Days))},
+					{m.DetailTimelineStatAvg(), avgTxt},
+				}
+				ui.Row().Style(
+					style.Radius(radiusMD), style.Padding(10, 4),
+					style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+					style.Align(style.Stretch),
+				).Children(func() {
+					for i, x := range stats {
+						if i > 0 {
+							ui.Box().Style(style.Width(1), style.Margin(2, 0), style.Background(tk.Hairline), style.NoShrink(true))
+						}
+						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12), style.Gap(2)).Children(func() {
+							ui.Text(x.k).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+							ui.Text(x.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.SingleLine(true), style.FontFeatures("tnum"))
+						})
+					}
+				})
+
+				// Trajectory chart (shown only when at least 2 reading days can be plotted)
+				chIdx := a.chapterOrderMap(d)
+				now := a.detailNow()
+				bars, maxRank, minDay := buildTimelineBars(tl, chIdx.byID, now)
+				if len(bars) >= 2 {
+					ui.Column().Style(
+						style.Radius(radiusMD), style.Padding(10, 12, 10, 12),
+						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+						style.Gap(6),
+					).Children(func() {
+						ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+							ui.Text(m.DetailTimelineChartTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+							ui.Spacer()
+							ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Wrap(true)).Children(func() {
+								ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+									ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(accent))
+									ui.Text(m.DetailTimelineLegendNew()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+								})
+								ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+									ui.Box().Style(
+										style.Width(8), style.Height(8), style.Radius(4),
+										style.Background(style.RGBA(tk.InkSecondary.R, tk.InkSecondary.G, tk.InkSecondary.B, 0.15)),
+										style.BorderWidth(1.5), style.BorderColor(tk.InkSecondary),
+									)
+									ui.Text(m.DetailTimelineLegendReread()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+								})
+								ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+									ui.Box().Style(style.Width(14), style.Height(2), style.Background(accent), style.Opacity(0.55))
+									ui.Text(m.DetailTimelineLegendNow()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+								})
+							})
+						})
+						a.timelineTrajectoryChart(bars, maxRank, minDay, chIdx.labelByRank, now, accent, tk, m)
+					})
+				}
+
+				// Scrollable daily visit list (hugs content up to dialog MaxHeight)
+				ui.Column().Style(
+					style.Shrink(1), style.MinHeight(0),
+					style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(8, 0, 0, 0),
+				).Children(func() {
+					ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+						ui.Column().Style(style.Gap(2)).Children(func() {
+							for _, day := range tl.Days {
+								a.timelineDayRow(d, day, chIdx.byID, m, tk)
+							}
+							if len(tl.Undated) > 0 {
+								a.timelineUndatedRow(d, tl.Undated, chIdx.byID, m, tk)
+							}
+							if tlState.next != "" {
+								ui.Row().Style(style.Padding(10, 0, 4, 0), style.Justify(style.Center)).Children(func() {
+									btn := ui.ButtonBase().Key("timeline-load-more").Label(m.DetailTimelineLoadMore()).Style(
+										style.Height(32), style.Padding(0, 14), style.Radius(16),
+										style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)),
+										style.Align(style.Center),
+									)
+									btn.Children(func() {
+										if tlState.status == timelineLoadingMore {
+											spinner().Style(style.Width(13), style.Height(13))
+										} else {
+											ui.Text(m.DetailTimelineLoadMore()).Style(style.FontSize(fontSmall), style.FontWeight(600))
+										}
+									}).OnClick(act(a.loadMoreTimeline))
+								})
+							}
+						})
+					})
+				})
+
+				if !tl.FirstReadKnown || len(tl.Undated) > 0 {
+					ui.Text(m.DetailTimelineFootnoteIncomplete()).Style(
+						style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
+						style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
+					)
+				}
+			})
+		})
+	})
+}
+
+type chPos struct {
+	rank  int // 1-based ordinal in oldest-first reading order
+	label string
+}
+
+type chapterOrderIndex struct {
+	byID        map[int]chPos
+	labelByRank map[int]string
+}
+
+func (a *app) chapterOrderMap(d *detail) chapterOrderIndex {
+	idx := chapterOrderIndex{
+		byID:        map[int]chPos{},
+		labelByRank: map[int]string{},
+	}
+	m := a.messages()
+	addFrom := func(src *detail) {
+		if src == nil || len(src.chapters) == 0 {
+			return
+		}
+		src.base.update([]*detail{src}, 0, nil, false)
+		for i, ch := range src.chapters {
+			lbl, _ := chapterNumText(m, src.base.heads[ch.id])
+			if lbl == "" {
+				lbl = strconv.Itoa(i + 1)
+			}
+			rk := i + 1
+			idx.byID[ch.id] = chPos{rank: rk, label: lbl}
+			idx.labelByRank[rk] = lbl
+		}
+	}
+	if d.work != nil && d.work.multi() {
+		for _, id := range d.work.work.MangaIDs {
+			if md := d.member(id); md != nil && md != d {
+				addFrom(md)
+			}
+		}
+	}
+	// Run primary source last so its parsed chapter labels win for rank ticks.
+	addFrom(d)
+	return idx
+}
+
+type timelineDayBar struct {
+	date   time.Time
+	lo, hi int
+	dur    time.Duration
+	reread bool
+}
+
+func buildTimelineBars(tl timeline.Timeline, chOrder map[int]chPos, now time.Time) ([]timelineDayBar, int, time.Time) {
+	loc := now.Location()
+	if loc == nil {
+		loc = time.Local
+	}
+	var bars []timelineDayBar
+	maxRank := 1
+	minDay := localDayStart(now, loc)
+	for i := len(tl.Days) - 1; i >= 0; i-- {
+		day := tl.Days[i]
+		lo, hi := 0, 0
+		allReread := len(day.Visits) > 0
+		for _, v := range day.Visits {
+			if !v.Reread {
+				allReread = false
+			}
+			if pos, ok := chOrder[v.Chapter]; ok {
+				if lo == 0 || pos.rank < lo {
+					lo = pos.rank
+				}
+				if pos.rank > hi {
+					hi = pos.rank
+				}
+			}
+		}
+		if hi == 0 {
+			continue
+		}
+		if hi > maxRank {
+			maxRank = hi
+		}
+		if day.Date.Before(minDay) {
+			minDay = day.Date
+		}
+		bars = append(bars, timelineDayBar{date: day.Date, lo: lo, hi: hi, dur: day.TotalActive, reread: allReread})
+	}
+	return bars, maxRank, minDay
+}
+
+func (a *app) timelineTrajectoryChart(bars []timelineDayBar, maxRank int, minDay time.Time, labelByRank map[int]string, now time.Time, accent style.Color, tk uiTokens, m locales.Messages) {
+	loc := now.Location()
+	if loc == nil {
+		loc = time.Local
+	}
+	startDay := minDay.AddDate(0, 0, -3)
+	endDay := localDayStart(now, loc)
+	spanDays := max(endDay.Sub(startDay).Hours()/24, 1)
+
+	chart := ui.Box().Label(m.DetailTimelineChartAria()).Style(
+		style.Width(style.Fill), style.Height(136),
+	)
+	chart.Draw(func(p *ui.Painter, rect ui.Rect) {
+		padL, padR, padT, padB := float32(62), float32(14), float32(24), float32(22)
+		plotX := rect.X + padL
+		plotY := rect.Y + padT
+		plotW := max(rect.W-padL-padR, 40)
+		plotH := max(rect.H-padT-padB, 40)
+
+		// Horizontal grid lines + real chapter labels
+		gridTicks := []int{1, maxRank}
+		if maxRank >= 6 {
+			gridTicks = []int{1, maxRank / 2, maxRank}
+		}
+		yOfRank := func(r int) float32 {
+			if maxRank <= 1 {
+				return plotY + plotH
+			}
+			frac := float32(r-1) / float32(maxRank-1)
+			return plotY + plotH - frac*plotH
+		}
+		for _, rk := range gridTicks {
+			y := yOfRank(rk)
+			p.Line(plotX, y, plotX+plotW, y, 1, tk.Hairline)
+			chLbl := labelByRank[rk]
+			if chLbl == "" {
+				chLbl = strconv.Itoa(rk)
+			}
+			lbl := p.ShapeText(m.DetailTimelineChapterNum(chLbl), style.FontSize(fontSmall), padL-8)
+			p.Text(lbl, rect.X+padL-8-lbl.Width, y-lbl.Height/2, tk.InkMuted)
+		}
+
+		// Softened dashed "current progress" line at top rank
+		drawDashedLine(p, plotX, yOfRank(maxRank), plotX+plotW, yOfRank(maxRank), 1.2, style.RGBA(accent.R, accent.G, accent.B, 0.45), 5, 4)
+
+		// Bars (solid accent for new-read, hollow capsule for reread)
+		lastLabelRight := plotX - 100
+		for _, b := range bars {
+			frac := b.date.Sub(startDay).Hours() / 24 / spanDays
+			x := plotX + float32(min(max(frac, 0), 1))*plotW
+			yTop := yOfRank(b.hi)
+			yBot := yOfRank(b.lo)
+			bh := max(yBot-yTop, 10)
+			if yBot-yTop < 10 {
+				yTop = min(max(yTop-(10-(yBot-yTop))/2, plotY), plotY+plotH-10)
+			}
+			barRect := ui.Rect{X: x - 5, Y: yTop, W: 10, H: bh}
+			if b.reread {
+				p.Fill(barRect, style.RGBA(tk.InkSecondary.R, tk.InkSecondary.G, tk.InkSecondary.B, 0.14), 5)
+				p.Border(barRect, tk.InkSecondary, 1.8, 5)
+			} else {
+				p.Fill(barRect, accent, 5)
+			}
+			if b.dur > 0 {
+				dl := p.ShapeText(formatEstShort(m, b.dur), style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 64)
+				lx := min(max(x-dl.Width/2, plotX), plotX+plotW-dl.Width)
+				if lx >= lastLabelRight+6 {
+					p.Text(dl, lx, max(yTop-dl.Height-6, rect.Y+2), tk.Ink)
+					lastLabelRight = lx + dl.Width
+				}
+			}
+		}
+
+		// Small today tick & axis date labels (no harsh full-height right-edge dashed line)
+		todayX := plotX + plotW
+		p.Line(todayX, plotY+plotH, todayX, plotY+plotH+4, 1, tk.Hairline)
+		startLbl := p.ShapeText(formatDateMD(startDay), style.FontSize(fontSmall), 48)
+		p.Text(startLbl, plotX, plotY+plotH+6, tk.InkMuted)
+		todayLbl := p.ShapeText(m.DetailForecastToday(), style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 48)
+		p.Text(todayLbl, todayX-todayLbl.Width, plotY+plotH+6, accent)
+	})
+}
+
+func (a *app) timelineDayRow(d *detail, day timeline.Day, chOrder map[int]chPos, m locales.Messages, tk uiTokens) {
+	dateStr := formatDateLong(m, day.Date)
+	wkStr := formatWeekdayShort(m, day.Date.Weekday())
+	a.timelineVisitRow(d, dateStr, wkStr, day.Visits, day.TotalActive, chOrder, m, tk)
+}
+
+func (a *app) timelineUndatedRow(d *detail, visits []timeline.Visit, chOrder map[int]chPos, m locales.Messages, tk uiTokens) {
+	var total time.Duration
+	for _, v := range visits {
+		total += v.Active
+	}
+	a.timelineVisitRow(d, m.DetailTimelineUndated(), "", visits, total, chOrder, m, tk)
+}
+
+func (a *app) timelineVisitRow(d *detail, dateStr, wkStr string, visits []timeline.Visit, total time.Duration, chOrder map[int]chPos, m locales.Messages, tk uiTokens) {
+	if len(visits) == 0 {
+		return
+	}
+	loRank, hiRank := 0, 0
+	loLbl, hiLbl := "", ""
+	anyReread := false
+	srcNames := []string{}
+	seenSrc := map[string]bool{}
+	for _, v := range visits {
+		if v.Reread {
+			anyReread = true
+		}
+		if pos, ok := chOrder[v.Chapter]; ok {
+			if loRank == 0 || pos.rank < loRank {
+				loRank, loLbl = pos.rank, pos.label
+			}
+			if pos.rank > hiRank {
+				hiRank, hiLbl = pos.rank, pos.label
+			}
+		}
+		sn := a.detailEditionSourceName(d, v.MangaID, v.SourceID)
+		if sn != "" && !seenSrc[sn] {
+			seenSrc[sn] = true
+			srcNames = append(srcNames, sn)
+		}
+	}
+	rangeTxt := m.DetailTimelineVisits(len(visits))
+	if loLbl != "" && hiLbl != "" {
+		if loLbl == hiLbl {
+			rangeTxt = m.DetailTimelineChapterNum(loLbl)
+		} else {
+			rangeTxt = m.DetailTimelineChapterRange(loLbl, hiLbl)
+		}
+	}
+	metaParts := []string{}
+	if total > 0 {
+		metaParts = append(metaParts, formatEstShort(m, total))
+	}
+	if len(srcNames) > 0 {
+		metaParts = append(metaParts, srcNames[0])
+	}
+	meta := joinNonEmpty(" · ", metaParts...)
+
+	target := visits[0].Target
+	jumpLabel := m.DetailTimelineJumpFallback()
+	if hiLbl != "" {
+		jumpLabel = m.DetailTimelineJump(hiLbl)
+	}
+
+	ui.Row().Style(
+		style.Gap(12), style.Padding(8, 8), style.Radius(radiusMD),
+		style.Align(style.Center), style.Hover(style.Background(tk.SurfaceHover)),
+	).Children(func() {
+		ui.Column().Style(style.Width(84), style.NoShrink(true), style.Gap(2)).Children(func() {
+			ui.Text(dateStr).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			if wkStr != "" {
+				ui.Text(wkStr).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+			}
+		})
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(rangeTxt).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+				if anyReread {
+					ui.Box().Style(style.Height(20), style.Padding(0, 7), style.Radius(10), style.Background(tk.SurfaceSubtle), style.Align(style.Center)).Children(func() {
+						ui.Text(m.DetailTimelineTagReread()).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary))
+					})
+				}
+			})
+			if meta != "" {
+				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+			}
+		})
+		jump := ui.ButtonBase().Label(jumpLabel).Style(
+			style.Height(28), style.Padding(0, 12), style.Radius(14),
+			style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfacePressed)),
+			style.NoShrink(true), style.Align(style.Center),
+		)
+		jump.Children(func() {
+			ui.Text(jumpLabel).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
+		}).OnClick(act(func() {
+			a.openTimelineVisit(target, entryHero, func() { d.timelineSheet = false })
+		}))
+	})
+}
+
+// --- Sheet 4: Detail page bookmarks (#375) ---
+
+func (a *app) detailBookmarksSheet(d *detail) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	winSize := c.Size()
+	openDialog(&d.bookmarksSheet, func(backdrop, panel ui.Element) {
+		tk := kitTokens()
+		sheetEnter(backdrop, panel, sheetDim(t))
+		panelGlass(panel.Style(
+			style.Width(sheetWidthFunc(winSize, 620, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 640, 320)),
+			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
+		)).Label(m.DetailBookmarksLabel())
+		ui.Dynamic(func() {
+			epoch.Get()
+			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
+
+				bms := a.detailPageBookmarks(d)
+				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+					ui.Text(m.DetailBookmarksSheetTitle(len(bms))).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
+					closeBtn := glassIconButton("bookmarks-close", m.DetailBookmarksClose(), iconClose, 30, 12)
+					closeBtn.OnClick(act(func() { d.bookmarksSheet = false }))
+				})
+
+				if len(bms) == 0 {
+					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
+						emptyBlock(m.DetailBookmarksEmpty(), "")
+					})
+					return
+				}
+
+				// Group by chapter ID preserving newest-first order.
+				type bmGroup struct {
+					title string
+					items []detailPageMark
+				}
+				var groups []bmGroup
+				byCh := map[int]int{}
+				for _, bm := range bms {
+					if idx, ok := byCh[bm.chID]; ok {
+						groups[idx].items = append(groups[idx].items, bm)
+					} else {
+						byCh[bm.chID] = len(groups)
+						groups = append(groups, bmGroup{title: bm.chTitle, items: []detailPageMark{bm}})
+					}
+				}
+
+				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+					ui.Column().Style(style.Gap(16)).Children(func() {
+						for _, g := range groups {
+							ui.Column().Style(style.Gap(8)).Children(func() {
+								ui.Row().Style(style.Gap(6), style.Align(style.Baseline)).Children(func() {
+									ui.Text(g.title).Style(style.FontSize(fontSmall), style.FontWeight(600))
+									ui.Text(m.DetailBookmarksCount(len(g.items))).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+								})
+								ui.Row().Style(style.Gap(10), style.Wrap(true)).Children(func() {
+									for _, bm := range g.items {
+										bmp, loading := a.bookmarkThumb(bm)
+										bmCard := ui.ButtonBase().Key(fmt.Sprintf("bm-%d-%d", bm.chID, bm.page)).Label(m.DetailBookmarksThumbCaption(bm.chTitle, bm.page+1)).Style(
+											style.Direction(style.Vertical), style.Gap(5), style.Align(style.Center),
+											style.Radius(radiusMD), style.Padding(4),
+											style.Hover(style.Background(tk.SurfaceHover)),
+										)
+										bmCard.Children(func() {
+											frame := ui.Box().Style(
+												style.Width(116), style.Height(156), style.Radius(radiusMD), style.Overflow(style.Clip),
+												style.Background(tk.SurfaceSubtle), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+											)
+											frame.Children(func() {
+												if bmp != nil {
+													img := ui.Image(bmp).Fit(ui.Cover).Style(
+														style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+													)
+													a.nsfwImageLive(img, d.m, func() bool { return false })
+													return
+												}
+												ui.Column().Style(
+													style.Width(style.Fill), style.Height(style.Fill),
+													style.Align(style.Center), style.Justify(style.Center),
+												).Children(func() {
+													ui.Icon(iconBookmarkOutline).Style(style.Width(20), style.Height(20), style.TextColor(tk.InkSecondary))
+												})
+												if loading {
+													a.coverShimmer(frame)
+												}
+											})
+											ui.Text(m.DetailBookmarksPageLabel(bm.page+1)).Style(
+												style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary),
+												style.SingleLine(true), style.FontFeatures("tnum"),
+											)
+										}).OnClick(act(func() {
+											d.bookmarksSheet = false
+											if bm.manga != nil && a.conn != nil {
+												a.openReaderAt(bm.manga, bm.chIndex, entryHero, readerStart{
+													home:           d,
+													landingPage:    bm.page,
+													hasLandingPage: true,
+												})
+											}
+										}))
+									}
+								})
+							})
+						}
+					})
+				})
+			})
+		})
+	})
+}

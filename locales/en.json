@@ -3416,5 +3416,462 @@
       }
     }
   },
-  "readerRewindBackToPage": "Back to {chapter}, page {page}"
+  "readerRewindBackToPage": "Back to {chapter}, page {page}",
+  "@detailCatchUpCellValue": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpCellValue": "~{time}",
+  "@detailCatchUpRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpRemaining": "{count} left",
+  "@detailCatchUpButtonAria": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpButtonAria": "About {time} to catch up, {count} unread",
+  "detailCatchUpTitle": "Catch up",
+  "@detailCatchUpSheetTitle": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpSheetTitle": "~{time} · {count} left",
+  "@detailCatchUpMoreChapters": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpMoreChapters": "+{count} ch",
+  "detailCatchUpPaceLabel": "Current pace",
+  "@detailCatchUpPerChapter": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "detailCatchUpPerChapter": "~{time} / ch",
+  "@detailCatchUpPerPagePaged": {
+    "placeholders": {
+      "sec": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpPerPagePaged": "Paged · ~{sec}s / page",
+  "@detailCatchUpPerPageStrip": {
+    "placeholders": {
+      "sec": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpPerPageStrip": "Strip · ~{sec}s / page",
+  "detailCatchUpTierWork": "This work",
+  "detailCatchUpTierModePaged": "Same mode (paged)",
+  "detailCatchUpTierModeStrip": "Same mode (strip)",
+  "detailCatchUpTierAll": "Overall pace",
+  "@detailCatchUpBasisCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpBasisCount": "{count} sessions",
+  "detailCatchUpTierFallback": "Fallback",
+  "detailCatchUpFootnote": "Excludes idle gaps and rapid skips; unknown page counts use this work's median.",
+  "detailCatchUpClose": "Close catch-up estimate",
+  "detailEstUnderMinute": "< 1m",
+  "@detailChapterEst": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "detailChapterEst": "~{time}",
+  "@detailChapterNextEst": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "detailChapterNextEst": "Next · ~{time}",
+  "@detailChapterProgressEst": {
+    "placeholders": {
+      "progress": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "detailChapterProgressEst": "{progress} · ~{time}",
+  "detailForecastNextLabel": "Next chapter",
+  "detailForecastRecentLabel": "Last updated",
+  "@detailForecastDateAround": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastDateAround": "Around {date}",
+  "@detailForecastDateRange": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastDateRange": "{start}–{end}",
+  "detailForecastOverdue": "Overdue",
+  "@detailForecastOriginally": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastOriginally": "Expected {date}",
+  "detailForecastCompleted": "Completed",
+  "detailForecastCancelled": "Cancelled",
+  "detailForecastHiatus": "On hiatus",
+  "@detailForecastFinalChapter": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastFinalChapter": "Final {date}",
+  "detailForecastInsufficient": "Not enough data",
+  "detailForecastStale": "Long idle",
+  "detailForecastIrregular": "Irregular cadence",
+  "detailForecastMissingDate": "Missing dates",
+  "detailForecastConflict": "Numbering conflict",
+  "detailForecastBehind": "Behind latest",
+  "detailForecastNoPrediction": "No estimate yet",
+  "detailForecastToday": "Today",
+  "@detailForecastOverdueDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastOverdueDays": "{days}d past",
+  "@detailForecastSamples": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastSamples": "{count} ch",
+  "@detailForecastIntervalDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastIntervalDays": "Every {days}d",
+  "detailForecastSheetKicker": "Next chapter",
+  "detailForecastSheetOverdueKicker": "Past expected window",
+  "detailForecastSheetClose": "Close forecast details",
+  "detailForecastSheetFootnote": "Based on past release intervals, not update check times. Backfilled chapters are excluded.",
+  "detailForecastLocalFallbackFootnote": "Estimated locally from recent release days (excluding specials and volume releases).",
+  "detailForecastRegularHigh": "Regular",
+  "detailForecastRegularMid": "Mostly regular",
+  "detailForecastRegularLow": "Approximate",
+  "@detailForecastBasisLocal": {
+    "placeholders": {
+      "samples": {
+        "type": "int"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastBasisLocal": "From last {samples} release days (every {days}d)",
+  "detailForecastBasisReasonOverdue": "Past expected window",
+  "detailForecastBasisReasonInsufficient": "Not enough history",
+  "detailForecastBasisReasonIrregular": "Irregular schedule",
+  "detailForecastBasisReasonCompleted": "Completed",
+  "detailForecastBasisReasonCancelled": "Cancelled",
+  "detailForecastBasisReasonHiatus": "On hiatus",
+  "detailForecastBasisReasonConflict": "Chapter numbering conflict",
+  "detailForecastBasisReasonBehind": "Behind schedule",
+  "detailForecastBasisReasonMissingDate": "Missing release dates",
+  "detailForecastBasisReasonStale": "Data may be stale",
+  "@detailForecastBasisWindow": {
+    "placeholders": {
+      "samples": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastBasisWindow": "Based on last {samples} chapters",
+  "detailForecastBasisFallback": "From release history",
+  "detailForecastBasisInfo": "View forecast details",
+  "@detailForecastLastUpdated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastLastUpdated": "Last {date}",
+  "@detailForecastWeekday": {
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastWeekday": "{weekday}s",
+  "detailForecastAccessible": "{label}: {value}",
+  "@detailForecastAccessible": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastChartAria": "Release rhythm and expected window by source",
+  "@detailForecastOverdueTitle": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "detailForecastOverdueTitle": "Overdue · expected {date}",
+  "detailTimelineLabel": "Reading history",
+  "@detailTimelineTotal": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineTotal": "{time}",
+  "@detailTimelineReadCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineReadCount": "{count} read",
+  "@detailTimelineLast": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineLast": "Last {date}",
+  "detailTimelineFinished": "Finished",
+  "@detailTimelineRereadCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineRereadCount": "{count} reread",
+  "@detailTimelineSheetTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineSheetTitle": "Reading history · {title}",
+  "detailTimelineClose": "Close reading history",
+  "detailTimelineStatTotal": "Total",
+  "detailTimelineStatRead": "Read",
+  "detailTimelineStatDays": "Days",
+  "detailTimelineStatAvg": "Avg / ch",
+  "@detailTimelineChaptersValue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineChaptersValue": "{count} ch",
+  "@detailTimelineDaysValue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineDaysValue": "{count} d",
+  "detailTimelineChartTitle": "Reading progress",
+  "detailTimelineLegendNew": "New",
+  "detailTimelineLegendReread": "Reread",
+  "detailTimelineLegendNow": "Current",
+  "detailTimelineTagReread": "Reread",
+  "detailTimelineTagFirst": "First",
+  "@detailTimelineChapterNum": {
+    "placeholders": {
+      "num": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineChapterNum": "Ch. {num}",
+  "@detailTimelineChapterRange": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineChapterRange": "Ch. {from}–{to}",
+  "@detailTimelineChapterPage": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineChapterPage": "{chapter} · p. {page}",
+  "@detailTimelineJump": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineJump": "Open ch. {chapter}",
+  "detailTimelineJumpFallback": "Open",
+  "detailTimelineLoadMore": "Load more",
+  "detailTimelineEmpty": "No reading history yet",
+  "detailTimelineUnsupported": "Reading history is not supported by this server",
+  "detailTimelineFootnoteIncomplete": "Only recorded sessions are shown; earlier undated reads do not imply a first-read date.",
+  "detailTimelineChartAria": "Reading progress over time",
+  "@detailTimelineVisits": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineVisits": "{count} sessions",
+  "detailTimelineUndated": "Earlier",
+  "@detailTimelineSummary": {
+    "placeholders": {
+      "read": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineSummary": "{read} read · {time} · {days} days",
+  "@detailTimelineSummaryNoTime": {
+    "placeholders": {
+      "read": {
+        "type": "int"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "detailTimelineSummaryNoTime": "{read} read · {days} days",
+  "detailBookmarksLabel": "Bookmarks",
+  "@detailBookmarksCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksCount": "{count}",
+  "detailBookmarksAll": "All",
+  "@detailBookmarksSheetTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksSheetTitle": "Page bookmarks · {count}",
+  "detailBookmarksClose": "Close page bookmarks",
+  "@detailBookmarksPageLabel": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksPageLabel": "Page {page}",
+  "@detailBookmarksThumbCaption": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksThumbCaption": "{chapter} · p{page}",
+  "@detailBookmarksMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksMore": "+{count}",
+  "detailBookmarksEmpty": "No page bookmarks yet"
 }

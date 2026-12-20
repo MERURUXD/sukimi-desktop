@@ -137,6 +137,9 @@ func (a *app) refreshWorkDetail(d *detail) {
 			w.work, w.members = group, members
 			w.linked = nil // The server's membership now replaces the optimistic overlay.
 			a.learnWork(d)
+			if a.detail == d && group.ID != 0 && changed {
+				a.reloadDetailInfoForWork(d, group.ID)
+			}
 			if w.view != 0 && !slices.Contains(group.MangaIDs, w.view) {
 				w.view = 0
 			}

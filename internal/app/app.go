@@ -137,6 +137,8 @@ type app struct {
 	heldFeeds            []func() // When alerts are limited to followed titles, wait for those marks before filtering new chapters.
 	covers               map[*ui.Bitmap]*coverUse
 	coverBytes           int
+	bmThumbs             *bmThumbCache
+	bmMediaWork          sync.WaitGroup
 	now                  time.Time
 	front                bool // The window is active and visible; reading sessions pause or resume on this signal.
 	reading              readingState
@@ -407,6 +409,7 @@ func (a *app) resetSession() {
 	a.downloadChanges = downloadChanges{}
 	a.marks, a.laterList, a.awayState, a.nsfwRevealed = markState{}, laterList{}, awayState{}, false
 	a.resetBookmarkGallery()
+	a.resetBookmarkThumbs()
 	a.tagQueue, a.tagBusy, a.tagManage = nil, false, tagManage{}
 	a.tagOriginals = nil
 	a.progressChanges = progressChanges{}

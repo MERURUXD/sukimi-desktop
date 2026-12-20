@@ -198,9 +198,11 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 		return
 	}
 	pages := slices.Clone(d.chapters[ch].pageMarks)
+	added := false
 	if i := slices.Index(pages, page); i >= 0 {
 		pages = slices.Delete(pages, i, i+1)
 	} else {
+		added = true
 		pages = append(pages, page)
 		slices.Sort(pages)
 	}
@@ -227,6 +229,11 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 			}
 			a.syncBookmarks(d, since)
 			a.markBookmarkGalleryStale()
+			if added {
+				a.ensureBookmarkOriginalSaved(d, id, page)
+			} else if d.m != nil {
+				a.deleteBookmarkMediaForPages(d.m.id, id, page)
+			}
 		}
 	})
 }

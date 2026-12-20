@@ -675,15 +675,30 @@ func TestDetailUnifiedNarrowLayoutProtectsTitlesAndWrapsTabs(t *testing.T) {
 				t.Fatalf("%s dark=%v narrow: versions button missing or overflows: %v %v", locale, dark, verR, ok)
 			}
 			// Narrow unified rows keep the trailing chVerW placeholder on single-version rows so dates align across single- and multi-version rows.
-			singleDate := chapterDate(m, u.line("6").versions[0].ch().uploaded, time.Now())
-			multiDate := chapterDate(m, u.line("5").versions[0].ch().uploaded, time.Now())
+			// Use the extra chapter when ch. 6 matches the overview strip's latest-updated label in English.
+			singleLine := u.line("6")
+			singleDate := chapterDate(m, singleLine.versions[0].ch().uploaded, time.Now())
 			singleDateR, ok := u.tt.Find(singleDate)
 			if !ok {
 				t.Fatalf("%s dark=%v narrow: missing single-version date %q", locale, dark, singleDate)
 			}
+			multiDate := chapterDate(m, u.line("5").versions[0].ch().uploaded, time.Now())
 			multiDateR, ok := u.tt.Find(multiDate)
 			if !ok {
 				t.Fatalf("%s dark=%v narrow: missing multi-version date %q", locale, dark, multiDate)
+			}
+			if singleDateR.Y < head.Y {
+				// Tester.Find matched the overview strip's "Last updated" label above the chapter list; pick the other single-version row.
+				for _, l := range u.view().chapterLines() {
+					if len(l.versions) != 1 || l.key == singleLine.key {
+						continue
+					}
+					d2 := chapterDate(m, l.versions[0].ch().uploaded, time.Now())
+					if r2, ok2 := u.tt.Find(d2); ok2 && r2.Y > head.Y {
+						singleDate, singleDateR = d2, r2
+						break
+					}
+				}
 			}
 			if diff := (singleDateR.X + singleDateR.W) - (multiDateR.X + multiDateR.W); diff < -1 || diff > 1 {
 				t.Fatalf("%s dark=%v narrow: date column misaligned between single-version (%v) and multi-version (%v) rows", locale, dark, singleDateR, multiDateR)
@@ -786,7 +801,13 @@ func TestDetailNarrowColumnAlignmentAndNoTruncation(t *testing.T) {
 				}
 			} else {
 				sameYearDate := chapterDate(m, u.line("4").versions[0].ch().uploaded, time.Now())
+				// Clear forecast state while locating the row date so Tester.Find does not hit the overview strip's "Last updated" label in English.
+				savedForecasts := u.a.updateForecasts
+				act(func() { u.a.updateForecasts = nil })()
+				u.settle()
 				singleR, ok := u.tt.Find(sameYearDate)
+				act(func() { u.a.updateForecasts = savedForecasts })()
+				u.settle()
 				if !ok {
 					t.Fatalf("%s %s: missing single-version date %q", mode, locale, sameYearDate)
 				}
