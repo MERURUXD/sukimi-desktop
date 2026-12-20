@@ -968,15 +968,21 @@ func groupSources(u *updates, g []int) []string {
 	return out
 }
 
-func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) {
-	a.updateMenuTarget(row, row, slot, title, m)
+func (a *app) updateMenuItems(m *manga) func() []menuItem {
+	c := ui.Current()
+	return func() []menuItem {
+		return append([]menuItem{detailItem(locales.In(c.Locale()).UpdatesViewDetails(), func() { a.openDetailFrom(m, sectionUpdate) })}, a.markMenuItems(m.id)...)
+	}
 }
 
-func (a *app) updateMenuTarget(row, focus ui.Element, slot, title string, m *manga) {
+func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) {
 	c := ui.Current()
-	a.rowMenuTarget(row, focus, slot, locales.In(c.Locale()).CommonItemActions(title), func() []menuItem {
-		return append([]menuItem{detailItem(locales.In(c.Locale()).UpdatesViewDetails(), func() { a.openDetailFrom(m, sectionUpdate) })}, a.markMenuItems(m.id)...)
-	})
+	a.rowMenu(row, slot, locales.In(c.Locale()).CommonItemActions(title), a.updateMenuItems(m))
+}
+
+func (a *app) updateMenuKeys(e, focus ui.Element, slot, title string, m *manga) {
+	c := ui.Current()
+	a.rowMenuKeys(e, focus, slot, locales.In(c.Locale()).CommonItemActions(title), a.updateMenuItems(m))
 }
 
 func (a *app) updateSingle(u *updates, day string, ch update, m *manga, title, slot, at string, fav bool) {
@@ -1088,7 +1094,7 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 			})
 		},
 	})
-	a.updateMenuTarget(coverBtn, parts.Trigger, slot, title, m)
+	a.updateMenuKeys(coverBtn, parts.Trigger, slot, title, m)
 	parts.Panel(func(panel ui.Element) {
 		panel.Role(ui.RoleList).Style(
 			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}}),

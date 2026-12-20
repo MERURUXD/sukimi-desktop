@@ -37,7 +37,7 @@ func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 	wrap.OnHover(hov.Set)
 	wrapSize := wrap.Size()
 	wrap.Children(func() {
-		track := ui.Row().Role(ui.RoleList).Label(label).Style(
+		track := ui.Row().Label(label).Style(
 			style.Overflow(style.ScrollX), style.Gap(stripTileGap), style.Align(style.Start),
 			// Leave vertical room for hover lift and shadows so the scroll container does not clip them.
 			style.Padding(10, shelfRight, 12, pageLeft),
@@ -69,6 +69,11 @@ func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 		arrow("prev", iconBack, m.BrowsePinRowBack(name), style.Left(pageLeft-ctrlH/2), func() bool { return scroll.X() > 1 }, -1)
 		arrow("next", iconChevronRight, m.BrowsePinRowMore(name), style.Right(20), func() bool { return scroll.X() < scroll.MaxX()-1 }, 1)
 	})
+}
+
+// stripList wraps rendered cover cards in a RoleList container so loading, error, and empty states inside coverStrip are not exposed under RoleList.
+func stripList(label string, cards func()) {
+	ui.Row().Role(ui.RoleList).Label(label).Style(style.Gap(stripTileGap), style.Align(style.Start), style.NoShrink(true)).Children(cards)
 }
 
 // stripTile holds the position of one work in the horizontal strip.

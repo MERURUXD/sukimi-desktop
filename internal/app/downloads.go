@@ -556,7 +556,7 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 			})
 		},
 	})
-	a.rowMenuTarget(moreBtn, parts.Trigger, key, m.CommonItemActions(title), items)
+	a.rowMenuKeys(moreBtn, parts.Trigger, key, m.CommonItemActions(title), items)
 	parts.Panel(func(panel ui.Element) {
 		panel.Role(ui.RoleList).Style(
 			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}}),

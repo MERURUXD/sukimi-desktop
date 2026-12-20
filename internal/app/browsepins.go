@@ -149,21 +149,23 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 						item *manga
 						mark cardMark
 					}
-					for i := range sh.n {
-						stripTile(func() {
-							ui.DynamicOn(live(func() card {
-								if i >= len(r.items) {
-									return card{}
-								}
-								item := r.items[i]
-								return card{item, a.cardMarkOf(item, r.inLib[item.id])}
-							}), func(cd card) {
-								if cd.item != nil {
-									a.coverCard(cd.item, "pin:"+src.id, cd.mark, "", 1)
-								}
+					stripList(joinDot(src.name, listing), func() {
+						for i := range sh.n {
+							stripTile(func() {
+								ui.DynamicOn(live(func() card {
+									if i >= len(r.items) {
+										return card{}
+									}
+									item := r.items[i]
+									return card{item, a.cardMarkOf(item, r.inLib[item.id])}
+								}), func(cd card) {
+									if cd.item != nil {
+										a.coverCard(cd.item, "pin:"+src.id, cd.mark, "", 1)
+									}
+								})
 							})
-						})
-					}
+						}
+					})
 				}
 			})
 		})

@@ -181,21 +181,37 @@ func TestA11yUpdatesGroupAndNestedActions(t *testing.T) {
 	})
 	h.settle()
 
-	// Right-clicking on the cover or right edge must open the group context menu.
-	for _, pt := range []struct {
-		name string
-		x    float32
-	}{
-		{"cover", coverInfo.Bounds.X + coverInfo.Bounds.W/2},
-		{"right edge", groupTrigger.Bounds.X + groupTrigger.Bounds.W - 2},
-	} {
-		h.tt.RightClickAt(ui.Point{X: pt.x, Y: midY})
+	// Right-clicking the cover button must NOT open a context menu (button swallows right-click, matching main),
+	// while right-clicking the right edge of the trigger must open the group context menu.
+	h.tt.RightClickAt(ui.Point{X: coverInfo.Bounds.X + coverInfo.Bounds.W/2, Y: midY})
+	h.tt.Frame()
+	if h.a.menu != nil {
+		t.Errorf("right-clicking updates group cover unexpectedly opened context menu")
+		h.tt.Key(0, ui.KeyEscape)
 		h.tt.Frame()
-		if h.a.menu == nil {
-			t.Errorf("right-clicking updates group %s did not open context menu", pt.name)
-		} else {
-			h.tt.Key(0, ui.KeyEscape)
-			h.tt.Frame()
+	}
+	h.tt.RightClickAt(ui.Point{X: groupTrigger.Bounds.X + groupTrigger.Bounds.W - 2, Y: midY})
+	h.tt.Frame()
+	if h.a.menu == nil {
+		t.Errorf("right-clicking updates group right edge did not open context menu")
+	} else {
+		h.tt.Key(0, ui.KeyEscape)
+		h.tt.Frame()
+	}
+	// Keyboard context-menu shortcuts on the cover button must open the group menu and restore focus to the trigger on close.
+	if err := h.tt.Focus(coverLabel); err != nil {
+		t.Fatalf("failed to focus updates group cover button %q: %v", coverLabel, err)
+	}
+	h.tt.Frame()
+	h.tt.Key(ui.Shift, ui.KeyF10)
+	h.tt.Frame()
+	if h.a.menu == nil {
+		t.Errorf("Shift+F10 on updates group cover button did not open context menu")
+	} else {
+		h.tt.Key(0, ui.KeyEscape)
+		h.tt.Frame()
+		if focused, ok := findFocusableAccessContaining(h.tt, ui.RoleDisclosure, "虚构作品 4"); !ok || !focused.Focused {
+			t.Errorf("closing updates group menu opened from cover button did not restore focus to group trigger")
 		}
 	}
 
@@ -288,12 +304,19 @@ func TestA11yDownloadsGroupAndRows(t *testing.T) {
 		t.Fatalf("clicking download group chevron did not expand group")
 	}
 
-	// Right-clicking on more button, chevron, and right padding must open the group context menu.
+	// Right-clicking the more button must NOT open a context menu (button swallows right-click, matching main),
+	// while right-clicking the chevron and right padding must open the group context menu.
+	h.tt.RightClickAt(ui.Point{X: moreInfo.Bounds.X + moreInfo.Bounds.W/2, Y: midY})
+	h.tt.Frame()
+	if h.a.menu != nil {
+		t.Errorf("right-clicking download group more button unexpectedly opened context menu")
+		h.tt.Key(0, ui.KeyEscape)
+		h.tt.Frame()
+	}
 	for _, pt := range []struct {
 		name string
 		x    float32
 	}{
-		{"more button", moreInfo.Bounds.X + moreInfo.Bounds.W/2},
 		{"chevron", chevronX},
 		{"right padding", groupInfo.Bounds.X + groupInfo.Bounds.W - 2},
 	} {
@@ -304,6 +327,34 @@ func TestA11yDownloadsGroupAndRows(t *testing.T) {
 		} else {
 			h.tt.Key(0, ui.KeyEscape)
 			h.tt.Frame()
+		}
+	}
+	// Keyboard context-menu shortcuts on the more button must open the group menu and restore focus to the trigger on close.
+	if err := h.tt.Focus(groupName); err != nil {
+		t.Fatalf("failed to focus download group trigger %q: %v", groupName, err)
+	}
+	h.tt.Frame()
+	h.tt.Key(0, ui.KeyTab) // advance focus from group trigger to sibling more-actions button
+	h.tt.Frame()
+	moreFocused := false
+	for _, info := range h.tt.AccessAll() {
+		if info.Focused && info.Role == ui.RoleButton && info.Name == zh.DownloadsMoreActions() && info.Bounds == moreInfo.Bounds {
+			moreFocused = true
+			break
+		}
+	}
+	if !moreFocused {
+		t.Fatalf("Tab from download group trigger did not focus sibling more-actions button")
+	}
+	h.tt.Key(ui.Shift, ui.KeyF10)
+	h.tt.Frame()
+	if h.a.menu == nil {
+		t.Errorf("Shift+F10 on download group more button did not open context menu")
+	} else {
+		h.tt.Key(0, ui.KeyEscape)
+		h.tt.Frame()
+		if focused, ok := findFocusableAccess(h.tt, ui.RoleDisclosure, groupName); !ok || !focused.Focused {
+			t.Errorf("closing download group menu opened from more button did not restore focus to group trigger")
 		}
 	}
 
