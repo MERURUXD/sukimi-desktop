@@ -56,7 +56,7 @@ func (a *app) loadLibSrc() {
 
 func (a *app) saveLibSrc(group settingsGroup, do func(context.Context, *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error)) {
 	s := a.libSrc
-	if s == nil || !s.loaded || s.saving != "" {
+	if s == nil || !s.loaded || s.saving != "" || s.err != nil {
 		return
 	}
 	s.saving, s.saveErr, s.failed = string(group), nil, ""
@@ -177,7 +177,7 @@ func (a *app) libraryUpdateSettings() {
 		if !libSrcReady(s, m.SettingsAutoCheckUpdates(), a.loadLibSrc) {
 			return
 		}
-		busy := live(func() bool { return s.saving != "" })
+		busy := live(func() bool { return s.saving != "" || s.err != nil })
 		autoCheck := settingsGroupAutoCheck
 		a.libSrcSection(s, autoCheck, true, func() {
 			g := s.settings.Global
@@ -189,7 +189,7 @@ func (a *app) libraryUpdateSettings() {
 			if !hasOption(opts, v) {
 				opts = append(opts, [2]string{v, settingsUpdateIntervalLabel(m, v)})
 			}
-			a.settingPick("freq", m.SettingsCheckFrequency(), "", opts, v, s.saving != "" || !s.access.CanManageGlobal, func(k string) {
+			a.settingPick("freq", m.SettingsCheckFrequency(), "", opts, v, s.saving != "" || !s.access.CanManageGlobal || s.err != nil, func(k string) {
 				h, _ := strconv.ParseFloat(k, 64)
 				a.saveLibSrcGlobal(autoCheck, backend.GlobalLibrarySourceSettingsPatch{UpdateInterval: &h})
 			})
@@ -266,8 +266,10 @@ func (a *app) sourceServerSettings() {
 		}
 		source := settingsGroupSources
 		g := s.settings.Global
-		off := s.saving != "" || g == nil || !s.access.CanManageGlobal
-		offFn := live(func() bool { return s.saving != "" || s.settings.Global == nil || !s.access.CanManageGlobal })
+		off := s.saving != "" || g == nil || !s.access.CanManageGlobal || s.err != nil
+		offFn := live(func() bool {
+			return s.saving != "" || s.settings.Global == nil || !s.access.CanManageGlobal || s.err != nil
+		})
 		save := func(group settingsGroup, p backend.GlobalLibrarySourceSettingsPatch) error {
 			a.saveLibSrcGlobal(group, p)
 			return nil

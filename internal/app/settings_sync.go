@@ -68,7 +68,7 @@ func (a *app) loadSyncView() {
 
 func (a *app) saveSync(group settingsGroup, p backend.SyncSettingsPatch, key *string) {
 	s := a.syncView
-	if s == nil || !s.loaded || s.saving != "" {
+	if s == nil || !s.loaded || s.saving != "" || s.err != nil {
 		return
 	}
 	s.saving, s.failed, s.saveErr = string(group), "", nil
@@ -96,7 +96,7 @@ func (a *app) saveSync(group settingsGroup, p backend.SyncSettingsPatch, key *st
 
 func (a *app) startSyncNow() {
 	s := a.syncView
-	if s == nil || s.starting {
+	if s == nil || !s.loaded || s.starting || s.err != nil {
 		return
 	}
 	s.starting, s.failed, s.saveErr = true, "", nil
@@ -156,7 +156,7 @@ func (a *app) pollSync(delay time.Duration) {
 
 func (a *app) connectKoSync() {
 	s := a.syncView
-	if s == nil || s.connecting {
+	if s == nil || !s.loaded || s.connecting || s.err != nil {
 		return
 	}
 	cred := backend.KoSyncCredentials{ServerAddress: strings.TrimSpace(s.koAddr), Username: strings.TrimSpace(s.koUser), Password: s.koPass}
@@ -184,7 +184,7 @@ func (a *app) connectKoSync() {
 
 func (a *app) disconnectKoSync() {
 	s := a.syncView
-	if s == nil || s.connecting {
+	if s == nil || !s.loaded || s.connecting || s.err != nil {
 		return
 	}
 	s.connecting, s.koErr = true, nil
@@ -322,8 +322,8 @@ func (a *app) syncSettingsView() {
 				body()
 			})
 		}
-		busy := s.saving != ""
-		busyFn := live(func() bool { return s.saving != "" })
+		busy := s.saving != "" || s.err != nil
+		busyFn := live(func() bool { return s.saving != "" || s.err != nil })
 
 		sy := s.snap.Settings.SyncYomi
 		syncTitle := settingsGroupSyncYomi
@@ -397,7 +397,7 @@ func (a *app) syncSettingsView() {
 							return m.SettingsSyncSyncing()
 						}
 						return m.SettingsSyncNow()
-					})).Disabled(live(func() bool { return s.saving != "" || !s.snap.Settings.SyncYomi.Enabled || s.starting })).
+					})).Disabled(live(func() bool { return s.saving != "" || !s.snap.Settings.SyncYomi.Enabled || s.starting || s.err != nil })).
 						Style(style.Disabled(style.Opacity(0.45))).
 						OnClick(act(a.startSyncNow))
 				})
@@ -417,7 +417,7 @@ func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, fu
 	if !ko.IsLoggedIn {
 		note = m.SettingsKOIntro()
 	}
-	connFn := live(func() bool { return s.connecting })
+	connFn := live(func() bool { return s.connecting || s.err != nil })
 	section(title, note, func() {
 		if ko.IsLoggedIn {
 			who, addr := m.SettingsKOConnected(), ""

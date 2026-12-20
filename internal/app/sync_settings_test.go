@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -287,8 +288,21 @@ func TestSyncSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
 	if h.a.settingTexts["sy-host"].text != "https://draft-sync.example.test" || h.a.syncView.koAddr != "https://draft-ko.example.test" {
 		t.Fatalf("sync refresh failure lost drafts: sy=%q ko=%q", h.a.settingTexts["sy-host"].text, h.a.syncView.koAddr)
 	}
+	if slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("sync refresh failure should disable editing and hide Save button while snapshot may be stale")
+	}
+	draftHost := "https://draft-sync.example.test"
+	h.a.saveSync(settingsGroupSyncYomi, backend.SyncSettingsPatch{SyncYomiHost: &draftHost}, nil)
+	h.a.startSyncNow()
+	h.a.connectKoSync()
+	h.a.disconnectKoSync()
+	h.settle()
+	if fake.saveCalls != 0 || fake.startSyncCalls != 0 || fake.connectKoSyncCalls != 0 || fake.disconnectKoSyncCalls != 0 {
+		t.Fatalf("sync actions ran while refresh error was active: save=%d start=%d connect=%d disconnect=%d",
+			fake.saveCalls, fake.startSyncCalls, fake.connectKoSyncCalls, fake.disconnectKoSyncCalls)
+	}
 
-	// Retry recovers while keeping unsaved draft.
+	// Retry recovers while keeping unsaved draft and re-enables editing.
 	fake.accessErr = nil
 	h.click(zh.CommonRetry())
 	h.until("sync retry recovered", func() bool {
@@ -296,6 +310,9 @@ func TestSyncSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
 	})
 	if h.a.settingTexts["sy-host"].text != "https://draft-sync.example.test" {
 		t.Fatalf("sync retry lost draft: got %q", h.a.settingTexts["sy-host"].text)
+	}
+	if !slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("sync retry recovery should re-enable editing and show Save button for unsaved draft")
 	}
 
 	// Unchanged refresh must not rebuild the sync settings view or drop focus.

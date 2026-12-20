@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -447,8 +448,20 @@ func TestLibrarySourceSettingsRefreshFailureKeepsSnapshotAndUI(t *testing.T) {
 	if h.a.settingTexts["localpath"].text != "/demo/unsaved-local" {
 		t.Fatalf("source refresh failure lost draft: got %q", h.a.settingTexts["localpath"].text)
 	}
+	if slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("source refresh failure should disable editing and hide Save button while snapshot may be stale")
+	}
+	writesBefore := fake.writeCount()
+	draftLocal := "/demo/unsaved-local"
+	on := true
+	h.a.saveLibSrcGlobal(settingsGroupSources, backend.GlobalLibrarySourceSettingsPatch{LocalSourcePath: &draftLocal})
+	h.a.saveLibSrcPersonal(settingsGroupCheck, backend.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &on})
+	h.settle()
+	if fake.writeCount() != writesBefore {
+		t.Fatalf("saveLibSrc sent writes while refresh error was active: before=%d after=%d", writesBefore, fake.writeCount())
+	}
 
-	// Retry recovers.
+	// Retry recovers and re-enables editing.
 	fake.mu.Lock()
 	failAccess = false
 	fake.mu.Unlock()
@@ -457,6 +470,9 @@ func TestLibrarySourceSettingsRefreshFailureKeepsSnapshotAndUI(t *testing.T) {
 	h.until("source retry recovered", func() bool {
 		return h.a.libSrc != nil && !h.a.libSrc.loading && h.a.libSrc.err == nil && !h.tt.HasText(zh.CommonRetry())
 	})
+	if !slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("source retry recovery should re-enable editing and show Save button for unsaved draft")
+	}
 
 	// Unchanged refresh must not rebuild source settings controls.
 	h.tt.Frame()

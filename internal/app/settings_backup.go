@@ -122,7 +122,7 @@ func (a *app) loadWorkBackupPreview(s *backupView) {
 
 func (a *app) saveBackupSettings(group settingsGroup, p backend.AutoBackupSettingsPatch) {
 	s := a.backupView
-	if s == nil || !s.loaded || s.saving != "" {
+	if s == nil || !s.loaded || s.saving != "" || s.err != nil {
 		return
 	}
 	s.saving, s.failed, s.saveErr = string(group), "", nil
@@ -574,8 +574,8 @@ func (a *app) backupSettingsView() {
 			return
 		}
 		g := s.snap.Settings
-		off := s.saving != ""
-		offFn := live(func() bool { return s.saving != "" })
+		off := s.saving != "" || s.err != nil
+		offFn := live(func() bool { return s.saving != "" || s.err != nil })
 		var needsInterval string
 		if g.Interval == 0 {
 			needsInterval = m.SettingsNeedsBackupInterval()

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -129,8 +130,12 @@ func TestBackupSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	settings := newFakeServerSettings()
 	var failBackupRead atomic.Bool
+	var saveCalls atomic.Int32
 	failBackupRead.Store(true)
 	h.fake.Extra = func(op string, vars map[string]any) (string, bool) {
+		if op == "SaveAutoBackupSettings" {
+			saveCalls.Add(1)
+		}
 		if (op == "BackupSettingsAccess" || op == "AutoBackupSettings" || op == "DownloadSettingsAccount") && failBackupRead.Load() {
 			return "!synthetic backup outage", true
 		}
@@ -175,8 +180,17 @@ func TestBackupSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
 	if h.a.settingTexts["bk-path"].text != "/fiction/draft-backup" {
 		t.Fatalf("backup refresh failure lost draft: got %q", h.a.settingTexts["bk-path"].text)
 	}
+	if slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("backup refresh failure should disable editing and hide Save button while snapshot may be stale")
+	}
+	draftPath := "/fiction/draft-backup"
+	h.a.saveBackupSettings(settingsGroupAutomaticBackup, backend.AutoBackupSettingsPatch{BackupPath: &draftPath})
+	h.settle()
+	if saveCalls.Load() != 0 {
+		t.Fatalf("saveBackupSettings sent mutation while refresh error was active: %d calls", saveCalls.Load())
+	}
 
-	// Retry recovers while keeping draft.
+	// Retry recovers while keeping draft and re-enables editing.
 	failBackupRead.Store(false)
 	scrollInto(h, zh.CommonRetry())
 	h.click(zh.CommonRetry())
@@ -185,6 +199,9 @@ func TestBackupSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
 	})
 	if h.a.settingTexts["bk-path"].text != "/fiction/draft-backup" {
 		t.Fatalf("backup retry lost draft: got %q", h.a.settingTexts["bk-path"].text)
+	}
+	if !slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("backup retry recovery should re-enable editing and show Save button for unsaved draft")
 	}
 
 	// Unchanged refresh must not rebuild automatic backup controls.

@@ -90,7 +90,14 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 			return
 		}
 		busy := s.loading || s.saving
-		busyFn := live(func() bool { return s.loading || s.saving })
+		globalOff := busy || !s.access.CanManageGlobal || s.accountErr != nil || s.globalErr != nil
+		globalOffFn := live(func() bool {
+			return s.loading || s.saving || !s.access.CanManageGlobal || s.accountErr != nil || s.globalErr != nil
+		})
+		personalOff := busy || s.accountErr != nil || s.personalErr != nil
+		personalOffFn := live(func() bool {
+			return s.loading || s.saving || s.accountErr != nil || s.personalErr != nil
+		})
 		section := func(group settingsGroup, shared bool, body func()) {
 			note := ""
 			if shared {
@@ -137,14 +144,12 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 				}
 				return
 			}
-			off := busy || !s.access.CanManageGlobal
-			offFn := live(func() bool { return s.loading || s.saving || !s.access.CanManageGlobal })
 			a.settingText("dl-path", m.SettingsDownloadPath(), m.SettingsDownloadPathHint(), g.Path,
-				textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
+				textOpts{wide: true, placeholder: m.SettingsDefault(), off: globalOff}, func(v string) error {
 					return saveG(settingsGroupServerDownloads, backend.GlobalDownloadSettingsPatch{Path: &v})
 				})
 			settingSwitchKey("settings-download-cbz", m.SettingsSaveCBZ(), "",
-				live(func() bool { return s.global != nil && s.global.CBZ }), offFn, func(v bool) {
+				live(func() bool { return s.global != nil && s.global.CBZ }), globalOffFn, func(v bool) {
 					toast(saveG(settingsGroupServerDownloads, backend.GlobalDownloadSettingsPatch{CBZ: &v}))
 				})
 		})
@@ -162,7 +167,7 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 					settingsProblem(settingsErrorMessage(m, s.personalErr), func() { a.loadDownloadSettings() })
 				}
 				settingSwitchKey("settings-auto-download", m.SettingsAutoDownloadChapters(), "",
-					live(func() bool { return s.personal != nil && s.personal.Auto }), busyFn, func(v bool) {
+					live(func() bool { return s.personal != nil && s.personal.Auto }), personalOffFn, func(v bool) {
 						toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{Auto: &v}))
 					})
 				needsAuto := needsOn(m, p.Auto, m.SettingsAutoDownloadChapters())
@@ -174,7 +179,7 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 				})
 				settingsSub(func() {
 					a.settingText("dl-limit", m.SettingsAutoDownloadLimit(), m.SettingsAutoDownloadLimitHint(), strconv.Itoa(p.Limit),
-						textOpts{number: true, unit: m.SettingsChapterUnit(), off: busy, why: needsAuto}, func(v string) error {
+						textOpts{number: true, unit: m.SettingsChapterUnit(), off: personalOff, why: needsAuto}, func(v string) error {
 							n, err := parseCount(v, locales.Messages.SettingsAutoDownloadLimit)
 							if err != nil {
 								return err
@@ -182,11 +187,11 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 							return saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{Limit: &n})
 						})
 					settingSwitchWhy("settings-download-skip-unread", m.SettingsSkipUnread(), "",
-						live(func() bool { return s.personal != nil && s.personal.SkipUnread }), busyFn, needsAutoFn, func(v bool) {
+						live(func() bool { return s.personal != nil && s.personal.SkipUnread }), personalOffFn, needsAutoFn, func(v bool) {
 							toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{SkipUnread: &v}))
 						})
 					settingSwitchWhy("settings-download-ignore-reuploads", m.SettingsIgnoreReuploads(), "",
-						live(func() bool { return s.personal != nil && s.personal.IgnoreReuploads }), busyFn, needsAutoFn, func(v bool) {
+						live(func() bool { return s.personal != nil && s.personal.IgnoreReuploads }), personalOffFn, needsAutoFn, func(v bool) {
 							toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{IgnoreReuploads: &v}))
 						})
 				})
@@ -195,14 +200,14 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 
 		if g != nil {
 			section(settingsGroupConvertDownload, true, func() {
-				a.conversionRules("dlconv", g.Conversions, busy || !s.access.CanManageGlobal, func(rules []backend.DownloadConversion) {
+				a.conversionRules("dlconv", g.Conversions, globalOff, func(rules []backend.DownloadConversion) {
 					toast(saveG(settingsGroupConvertDownload, backend.GlobalDownloadSettingsPatch{Conversions: &rules}))
 				})
 			})
 		}
 		if p != nil {
 			section(settingsGroupConvertRead, false, func() {
-				a.conversionRules("serveconv", p.Conversions, busy, func(rules []backend.DownloadConversion) {
+				a.conversionRules("serveconv", p.Conversions, personalOff, func(rules []backend.DownloadConversion) {
 					toast(saveP(settingsGroupConvertRead, backend.PersonalDownloadSettingsPatch{Conversions: &rules}))
 				})
 			})

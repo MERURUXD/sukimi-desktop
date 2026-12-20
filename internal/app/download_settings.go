@@ -109,6 +109,12 @@ func (a *app) saveGlobalDownloadSettings(p backend.GlobalDownloadSettingsPatch) 
 	if s.loading || s.saving {
 		return errDownloadSettingsBusy
 	}
+	if s.accountErr != nil {
+		return s.accountErr
+	}
+	if s.globalErr != nil {
+		return s.globalErr
+	}
 	p.Path, p.CBZ = copySetting(p.Path), copySetting(p.CBZ)
 	if p.Path != nil {
 		*p.Path = strings.TrimSpace(*p.Path)
@@ -136,6 +142,12 @@ func (a *app) savePersonalDownloadSettings(p backend.PersonalDownloadSettingsPat
 	if s.loading || s.saving {
 		return errDownloadSettingsBusy
 	}
+	if s.accountErr != nil {
+		return s.accountErr
+	}
+	if s.personalErr != nil {
+		return s.personalErr
+	}
 	p.Auto, p.SkipUnread = copySetting(p.Auto), copySetting(p.SkipUnread)
 	p.IgnoreReuploads, p.Limit = copySetting(p.IgnoreReuploads), copySetting(p.Limit)
 	if p.Limit != nil && (*p.Limit < 0 || *p.Limit > math.MaxInt32) {
@@ -160,6 +172,15 @@ func (a *app) retryDownloadSettingsSave() error {
 	}
 	if s.loading || s.saving {
 		return errDownloadSettingsBusy
+	}
+	if s.accountErr != nil {
+		return s.accountErr
+	}
+	if s.failed.global != nil && s.globalErr != nil {
+		return s.globalErr
+	}
+	if s.failed.personal != nil && s.personalErr != nil {
+		return s.personalErr
 	}
 	a.startDownloadSettingsSave(s, *s.failed)
 	return nil

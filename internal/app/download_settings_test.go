@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -391,8 +392,22 @@ func TestDownloadSettingsRefreshKeepsContentDraftAndSessionIsolation(t *testing.
 	if h.a.settingTexts["dl-path"].text != "/fiction/unsaved-draft" {
 		t.Fatalf("failed refresh lost unsaved draft: got %q", h.a.settingTexts["dl-path"].text)
 	}
+	if slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("download refresh failure should disable editing and hide Save button while snapshot may be stale")
+	}
+	draftPath := "/fiction/unsaved-draft"
+	autoOn := true
+	if err := h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{Path: &draftPath}); err == nil {
+		t.Fatal("saveGlobalDownloadSettings should be blocked while refresh error is active")
+	}
+	if err := h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Auto: &autoOn}); err == nil {
+		t.Fatal("savePersonalDownloadSettings should be blocked while refresh error is active")
+	}
+	if h.a.downloadSettings.saving {
+		t.Fatal("download settings started saving while refresh error was active")
+	}
 
-	// Manual retry recovers and clears the refresh error while keeping the unsaved draft.
+	// Manual retry recovers and clears the refresh error while keeping the unsaved draft and re-enabling editing.
 	failAccess.Store(false)
 	h.click(zh.CommonRetry())
 	h.until("download retry recovered", func() bool {
@@ -401,6 +416,9 @@ func TestDownloadSettingsRefreshKeepsContentDraftAndSessionIsolation(t *testing.
 	})
 	if h.a.settingTexts["dl-path"].text != "/fiction/unsaved-draft" {
 		t.Fatalf("retry overwrote unsaved draft: got %q", h.a.settingTexts["dl-path"].text)
+	}
+	if !slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("download retry recovery should re-enable editing and show Save button for unsaved draft")
 	}
 
 	// A failed save shows a retry banner, and a subsequent successful reload clears stale saveErr/failed.
