@@ -2274,6 +2274,7 @@
   "settingsTabSources": "Sources and extensions",
   "settingsTabSync": "Sync",
   "settingsTabTracking": "Tracking",
+  "settingsTagsLoadFailed": "Could not load tags: {detail}",
   "settingsTapZones": "Tap zones",
   "settingsTapZonesHint": "Tap different areas of the page to turn pages or move the view",
   "settingsTheme": "Theme",

@@ -11,6 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 func tagsKey(id int) string { return apitest.AccountKey(apitest.UserID, marks.Key(marks.Tags, id)) }
@@ -396,5 +397,85 @@ func TestTagSheetTypingKeepsFocus(t *testing.T) {
 	h.tt.Frame()
 	if got := h.a.detail.tags.input; got != "热血" {
 		t.Fatalf("external refresh interrupted tag entry: got %q, want %q", got, "热血")
+	}
+}
+
+func hasProgressNode(tt *ui.Tester) bool {
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleProgress {
+			return true
+		}
+	}
+	return false
+}
+
+// Tag settings must show settingsNote when noUser, settingsLoading while loading, settingsProblem with Retry on failure,
+// and pressing Esc during inline rename must cancel only the inline edit without closing Settings.
+func TestTagRowsStatesAndInlineEsc(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.SetGlobalMeta(tagsKey(1), `{"add":["热血"]}`)
+	h.fake.FailDownload("GlobalMetas", 1000)
+	h.connect()
+	h.until("tags load failed", func() bool {
+		l := h.a.marks.loads[marks.Tags]
+		return len(h.a.mangas) == 3 && l != nil && l.err != nil && !l.busy
+	})
+	openSettingsTab(h, "library")
+	h.until("tags section", func() bool { return h.tt.HasText(zh.LibraryTags()) })
+
+	// 1. No-user state shows settingsNote.
+	act(func() { h.a.marks.noUser = true })()
+	h.tt.Frame()
+	if !h.tt.HasText(zh.LibraryTagsNoUser()) {
+		t.Fatalf("expected no-user note %q, got %v", zh.LibraryTagsNoUser(), h.tt.Texts())
+	}
+
+	// 2. Loading state shows settingsLoading (progress spinner), not the old muted text note.
+	act(func() {
+		h.a.marks.noUser = false
+		h.a.marks.loads[marks.Tags].busy = true
+	})()
+	h.tt.Frame()
+	if h.tt.HasText(zh.LibraryLoadingTags()) {
+		t.Fatalf("tagRows still shows muted loading text %q instead of settingsLoading", zh.LibraryLoadingTags())
+	}
+	if !hasProgressNode(h.tt) {
+		t.Fatal("expected settingsLoading progress indicator while loading tags")
+	}
+
+	// 3. Failure state shows settingsProblem with Retry button; clicking Retry triggers loadMarks(marks.Tags).
+	act(func() { h.a.marks.loads[marks.Tags].busy = false })()
+	h.tt.Frame()
+	if !h.hasTextLike(zh.SettingsTagsLoadFailed(""), "") {
+		t.Fatalf("expected tag load failure problem, got %v", h.tt.Texts())
+	}
+	h.fake.FailDownload("GlobalMetas", 0)
+	// Click the Retry button inside the tags section (last Retry button on the Library tab).
+	var retryBtn *ui.AccessInfo
+	for _, n := range h.tt.AccessAll() {
+		if n.Role == ui.RoleButton && n.Name == zh.CommonRetry() {
+			n := n
+			retryBtn = &n
+		}
+	}
+	if retryBtn == nil {
+		t.Fatalf("expected Retry button for tags load failure, got %v", h.tt.Texts())
+	}
+	h.tt.ClickAt(ui.Point{X: retryBtn.Bounds.X + retryBtn.Bounds.W/2, Y: retryBtn.Bounds.Y + retryBtn.Bounds.H/2})
+	h.until("tags loaded after retry", func() bool {
+		return h.a.marksReady(marks.Tags) && h.tt.HasText("热血")
+	})
+
+	// 4. Inline rename: pressing Esc clears tagManage.editing without leaving Settings.
+	h.click(zh.LibraryRenameTag("热血"))
+	h.until("rename input shown", func() bool { return h.a.tagManage.editing == "热血" })
+	h.tt.Frame()
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	if h.a.tagManage.editing != "" {
+		t.Fatalf("expected Esc to clear inline rename editing state, got %q", h.a.tagManage.editing)
+	}
+	if h.a.section != sectionSettings {
+		t.Fatalf("expected Esc during inline rename to keep Settings open, got section %v", h.a.section)
 	}
 }

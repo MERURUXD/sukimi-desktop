@@ -25691,6 +25691,18 @@ func (msgs Messages) SettingsTabTracking() string {
 	return Catalog.Format(msgs.locale, "settingsTabTracking", nil)
 }
 
+// SettingsTagsLoadFailed says "标签载入失败：{detail}"
+// in the language the app shows.
+func SettingsTagsLoadFailed(detail string) string {
+	return Catalog.Say("settingsTagsLoadFailed", map[string]any{"detail": detail})
+}
+
+// SettingsTagsLoadFailed says "标签载入失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsTagsLoadFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsTagsLoadFailed", map[string]any{"detail": detail})
+}
+
 // SettingsTapZones says "点击分区"
 // in the language the app shows.
 func SettingsTapZones() string {

@@ -158,25 +158,118 @@ func TestBackShortcutsUseOnBack(t *testing.T) {
 // Use settings_kit.go primitives for settings groups, errors, and loading: settingsSection, settingsProblem, and settingsLoading.
 // This keeps the same state looking consistent across settings panes. See design/settings.md.
 func TestSettingsPagesUseKit(t *testing.T) {
-	settingsFile := func(name string) bool {
-		return strings.HasPrefix(name, "settings") || name == "suwayomirestore.go"
+	settingsKitPrimitive := func(name string) bool {
+		switch name {
+		case "settingsSection", "settingsBusySection", "settingsLiveSection",
+			"settingsLoading", "settingsProblem", "settingsListTile",
+			"settingsNote", "settingsLink", "settingsLinkLive",
+			"settingsForm", "settingsTile", "settingRow", "settingRowLive",
+			"settingLine", "settingSwitch", "settingPick", "settingText":
+			return true
+		}
+		return false
 	}
-	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
-		if !settingsFile(filepath.Base(pos.Filename)) {
+	excluded := func(name string) bool {
+		return name == "lab.go" || strings.HasPrefix(name, "lab_") || name == "batchmigrationview.go"
+	}
+
+	settingsFiles := map[string]bool{}
+	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
+		name := filepath.Base(pos.Filename)
+		if excluded(name) {
 			return
 		}
-		if id, ok := call.Fun.(*ast.Ident); ok && (id.Name == "sectionHead" || id.Name == "problemLine") {
-			t.Errorf("%s: use settingsSection or settingsProblem in Settings, not %s", pos, id.Name)
+		if strings.HasPrefix(name, "settings") || name == "suwayomirestore.go" {
+			settingsFiles[name] = true
+			return
 		}
-		// Use a bare spinner only inline, beside a button or group title. Use settingsLoading for a group-sized placeholder.
-		if _, name := selectorCall(call); name == "Margin" {
-			if inner, ok := call.Fun.(*ast.SelectorExpr).X.(*ast.CallExpr); ok {
-				if id, ok := inner.Fun.(*ast.Ident); ok && id.Name == "spinner" {
-					t.Errorf("%s: use settingsLoading as the loading placeholder in Settings", pos)
-				}
-			}
+		if id, ok := call.Fun.(*ast.Ident); ok && settingsKitPrimitive(id.Name) {
+			settingsFiles[name] = true
 		}
 	})
+
+	scanned := make([]string, 0, len(settingsFiles))
+	for name := range settingsFiles {
+		scanned = append(scanned, name)
+	}
+	slices.Sort(scanned)
+	t.Logf("checked settings kit files: %v", scanned)
+
+	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
+		if !settingsFiles[filepath.Base(pos.Filename)] {
+			return
+		}
+		if msg := checkSettingsKitCall(pos, call); msg != "" {
+			t.Error(msg)
+		}
+	})
+
+	t.Run("rejects empty title with busy callback", func(t *testing.T) {
+		const src = `package app
+func bad(busy func() bool, body func()) {
+	settingsBusySection("", "", busy, body)
+	settingsLiveSection("", nil, busy, body)
+}
+func ok(title string, busy func() bool, body func()) {
+	settingsBusySection("", "", nil, body)
+	settingsBusySection(title, "", busy, body)
+	settingsLiveSection(title, nil, busy, body)
+}
+`
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, "synthetic_settings.go", src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var errs []string
+		ast.Inspect(f, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				if msg := checkSettingsKitCall(fset.Position(call.Pos()), call); msg != "" {
+					errs = append(errs, msg)
+				}
+			}
+			return true
+		})
+		if len(errs) != 2 {
+			t.Fatalf("expected 2 empty-title busy errors, got %d: %v", len(errs), errs)
+		}
+	})
+}
+
+func checkSettingsKitCall(pos token.Position, call *ast.CallExpr) string {
+	if id, ok := call.Fun.(*ast.Ident); ok {
+		if id.Name == "sectionHead" || id.Name == "problemLine" {
+			return pos.String() + ": use settingsSection or settingsProblem in Settings, not " + id.Name
+		}
+		if (id.Name == "settingsBusySection" || id.Name == "settingsLiveSection") && len(call.Args) >= 3 {
+			if isEmptyStringLit(call.Args[0]) && !isNilIdent(call.Args[2]) {
+				return pos.String() + ": " + id.Name + " with a non-nil busy callback requires a non-empty title"
+			}
+		}
+	}
+	// Use a bare spinner only inline, beside a button or group title. Use settingsLoading for a group-sized placeholder.
+	if _, name := selectorCall(call); name == "Margin" {
+		if inner, ok := call.Fun.(*ast.SelectorExpr).X.(*ast.CallExpr); ok {
+			if id, ok := inner.Fun.(*ast.Ident); ok && id.Name == "spinner" {
+				return pos.String() + ": use settingsLoading as the loading placeholder in Settings"
+			}
+		}
+	}
+	return ""
+}
+
+func isEmptyStringLit(e ast.Expr) bool {
+	lit, ok := e.(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return false
+	}
+	s, err := strconv.Unquote(lit.Value)
+	return err == nil && s == ""
+}
+
+func isNilIdent(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == "nil"
 }
 
 // Use spinner for consistent loading indicators (Kubai's loader icon); ui.Spinner is MyGO's built-in twelve-spoke spinner.

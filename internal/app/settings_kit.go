@@ -41,7 +41,8 @@ func settingsSection(title, note string, body func()) ui.Element {
 	return settingsBusySection(title, note, nil, body)
 }
 
-// settingsBusySection shows a spinner beside the heading while loading or saving, keeping the rows in place. busy may be nil.
+// settingsBusySection shows a spinner beside the heading while loading or saving, keeping the rows in place.
+// busy may be nil; passing a non-nil busy callback requires a non-empty title because the spinner renders beside the heading.
 func settingsBusySection(title, note string, busy func() bool, body func()) ui.Element {
 	var noted func() string
 	if note != "" {
@@ -51,6 +52,7 @@ func settingsBusySection(title, note string, busy func() bool, body func()) ui.E
 }
 
 // settingsLiveSection allows the scope note to change. note and busy may be nil.
+// Passing a non-nil busy callback requires a non-empty title; otherwise the spinner has no heading to attach to.
 func settingsLiveSection(title string, note func() string, busy func() bool, body func()) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
