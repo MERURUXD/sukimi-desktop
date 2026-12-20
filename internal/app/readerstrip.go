@@ -19,10 +19,11 @@ const (
 	edgeWait              // Waiting for work membership or another source's chapter list before planning the next step.
 	edgeFailed            // The next chapter failed to load.
 	edgeHeld              // Auto-advance is off or the next chapter is unavailable offline; offer Continue reading.
+	edgeAsk               // The next chapter must be chosen from candidates.
 	edgeUnsure            // It is not yet known whether another chapter exists.
 	edgeChecking          // Refreshing the chapter list to check whether there is a next chapter.
 	edgeEnd               // Confirmed end: pull beyond it to open the completion view.
-	edgeDone              // A next chapter must be chosen from candidates; only describe the chapter just read.
+	edgeDone              // Only describe the chapter just read.
 )
 
 // stripEdge is the render state below a chapter's last page. Rebuild that part of the row only when this value changes.
@@ -70,6 +71,8 @@ func (a *app) edgeAfter(i int) stripEdge {
 		default:
 			e.kind = edgeLoading
 		}
+	case onAsk:
+		e.kind = edgeAsk
 	case onWait:
 		e.kind = edgeWait
 	case onUnsure:
@@ -247,6 +250,13 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 		case edgeHeld:
 			block(finished, func() {
 				button(m.ReaderCrossContinue(name(e.to)), btnPrimary, iconArrowRight, func() { a.stripGo(e.to) })
+				button(m.ReaderBackToDetail(), btnSecondary, nil, a.readerToDetail)
+			})
+		case edgeAsk:
+			block(finished, func() {
+				button(m.ReaderRouteAskTitle(), btnPrimary, iconArrowRight, func() {
+					a.stopAt(e.from, r.onward(e.from), true)
+				})
 				button(m.ReaderBackToDetail(), btnSecondary, nil, a.readerToDetail)
 			})
 		case edgeUnsure:

@@ -201,3 +201,129 @@ func TestStripContinueDropsWhenLeavingBottom(t *testing.T) {
 		})
 	}
 }
+
+// With auto-advance off, explicit forward turns via keyboard or tap zones at the bottom of the strip must continue into the next chapter without duplicate requests.
+func TestStripTailHeldKeyAndTapContinue(t *testing.T) {
+	t.Run("keyboard", func(t *testing.T) {
+		h := stripEdgeHarness(t, false)
+		h.stripToEnd()
+		h.until("Continue Reading at the end of the strip", func() bool {
+			return h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
+		})
+		before := h.fake.Requests("ChapterPages")
+		release := h.fake.Hold("ChapterPages")
+		defer release()
+
+		// First turn holds; second turn confirms continuation and starts fetching Chapter 2.
+		h.tt.Key(0, ui.KeyPageDown)
+		h.tt.Frame()
+		if got := h.fake.Requests("ChapterPages"); got != before {
+			t.Fatalf("First PageDown with auto-advance off should hold, got %d requests (was %d)", got, before)
+		}
+		h.tt.Key(0, ui.KeyPageDown)
+		h.until("chapter 2 loading after confirming PageDown", func() bool {
+			return h.tt.HasText(zh.ReaderCrossLoading()) && len(h.a.reader.fetching) == 1
+		})
+		// Pressing PageDown again while Chapter 2 is already fetching must not issue duplicate requests.
+		h.tt.Key(0, ui.KeyPageDown)
+		h.tt.Frame()
+		release()
+		h.until("entered chapter 2 page 1", func() bool { return h.reading("第 2 话", 1) })
+		if got := h.fake.Requests("ChapterPages"); got != before+1 {
+			t.Fatalf("Repeated PageDown while loading issued duplicate ChapterPages requests: got %d, want %d", got, before+1)
+		}
+	})
+
+	t.Run("tap", func(t *testing.T) {
+		h := stripEdgeHarness(t, false)
+		r := h.a.reader
+		h.stripToEnd()
+		h.until("Continue Reading at the end of the strip", func() bool {
+			return h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
+		})
+		// Tap in the bottom forward zone away from the centered edge controls and right scrollbar.
+		pt := ui.Point{X: 40, Y: r.viewH * 0.8}
+		if r.onEdgeControls(pt) {
+			t.Fatalf("tap point %v unexpectedly overlaps edge controls", pt)
+		}
+		h.tt.ClickAt(pt)
+		h.tt.Frame()
+		h.tt.ClickAt(pt)
+		h.until("entered chapter 2 page 1 via tap zone", func() bool { return h.reading("第 2 话", 1) })
+	})
+
+	t.Run("failure_falls_back_to_retry", func(t *testing.T) {
+		h := stripEdgeHarness(t, false)
+		h.stripToEnd()
+		h.until("Continue Reading at the end of the strip", func() bool {
+			return h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
+		})
+		h.fake.SetFailOperation("ChapterPages", true)
+		h.tt.Key(0, ui.KeyPageDown)
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyPageDown)
+		h.until("failed end block with Retry after PageDown failure", func() bool {
+			return h.tt.HasText(zh.ReaderCrossFailed("第 2 话")) && h.tt.HasText(zh.CommonRetry())
+		})
+		h.fake.SetFailOperation("ChapterPages", false)
+		h.stripToEnd()
+		h.tt.Key(0, ui.KeyPageDown)
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyPageDown)
+		h.until("entered chapter 2 after retrying via PageDown", func() bool { return h.reading("第 2 话", 1) })
+	})
+}
+
+// At a multi-source conflict boundary in strip mode, the end block offers candidate selection and Back to Details, and both clicking the button and pressing PageDown open the route picker.
+func TestStripTailRouteAsk(t *testing.T) {
+	conflict := func(t *testing.T, autoNext bool) *unifiedHarness {
+		t.Helper()
+		parts := append(numbered("第%d话", 1, 26), "第27话上", "第27话下")
+		parts = append(parts, numbered("第%d话", 28, 30)...)
+		u := routeHarness(t, bamboo(numbered("第%d话", 1, 30)...), unifiedSource{source: "灯塔文库", title: "潮汐 连载", chapters: parts})
+		u.a.cfg.Reading = "strip"
+		if !autoNext {
+			u.a.cfg.ReaderAutoNext = "off"
+		}
+		u.readAt(0, "第27话")
+		r := u.a.reader
+		u.until("scroll to bottom of chapter 27", func() bool {
+			r.list.ScrollToEnd()
+			u.tt.Frame()
+			s := r.list.state()
+			return s.MaxY() > 0 && r.seesEnd() && r.lastVisible == len(r.pages)-1
+		})
+		return u
+	}
+
+	t.Run("button", func(t *testing.T) {
+		u := conflict(t, true)
+		r := u.a.reader
+		if got := u.a.edgeAfter(len(r.pages) - 1).kind; got != edgeAsk {
+			t.Fatalf("edgeAfter kind = %v, want edgeAsk (%v)", got, edgeAsk)
+		}
+		u.until("route ask button and back to details at strip end", func() bool {
+			return u.tt.HasText(zh.ReaderRouteAskTitle()) && u.tt.HasText(zh.ReaderBackToDetail())
+		})
+		u.click(zh.ReaderRouteAskTitle())
+		u.until("route ask dialog opened", func() bool {
+			return u.a.reader.ask != nil && u.a.reader.ask.open && u.tt.HasText(zh.ReaderRouteAskConflict())
+		})
+		u.click("第28话 · 竹林书屋")
+		u.until("entered chapter 28 page 1", func() bool { return u.reading(0, "第28话", 1) && u.a.reader.ask == nil })
+	})
+
+	t.Run("keyboard_with_autonext_off", func(t *testing.T) {
+		u := conflict(t, false)
+		u.until("route ask button at strip end", func() bool {
+			return u.tt.HasText(zh.ReaderRouteAskTitle())
+		})
+		// Even with auto-advance off, pressing PageDown at an onAsk boundary skips invisible crossHeld and opens the picker directly.
+		u.tt.Key(0, ui.KeyPageDown)
+		u.until("route ask dialog opened by PageDown", func() bool {
+			return u.a.reader.ask != nil && u.a.reader.ask.open && u.tt.HasText(zh.ReaderRouteAskConflict())
+		})
+		u.click("第28话 · 竹林书屋")
+		u.until("entered chapter 28 page 1", func() bool { return u.reading(0, "第28话", 1) && u.a.reader.ask == nil })
+	})
+}
