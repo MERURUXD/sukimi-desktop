@@ -1,12 +1,12 @@
 package app
 
 import (
-	"time"
-
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -339,4 +339,121 @@ func TestGlobalSearchLanguagesArriveAfterSources(t *testing.T) {
 			t.Errorf("Language filter is missing %q; UI text: %q", languageName(zh, lc.lang), h.tt.Texts())
 		}
 	}
+}
+
+func TestSearchLongNamesAndErrorsKeepActionsInViewport(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
+
+	longOKName := "星尘连载虚构超长图源名称测试分组-Archive-Catalog-Mirror-Endpoint-Alpha-Beta-Gamma-Delta-Epsilon"
+	longFailName := "云端虚构超长失败图源名称测试分组-Archive-Catalog-Mirror-Node-Primary-Cluster-North-East-01-Alpha-Beta"
+	shortFailName := "短源名"
+	longErr := func(m locales.Messages) string {
+		return m.BrowseSourceNoResponse("https://mirror.example.invalid/api/v2/catalog/search/very-long-unbroken-endpoint-path-timeout-error-detail-504")
+	}
+
+	okHit := &searchHit{
+		src:   source{id: "1", name: longOKName, lang: "zh"},
+		state: searchOK,
+		items: []*manga{
+			{id: 101, title: "虚构作品一"},
+			{id: 102, title: "虚构作品二"},
+		},
+		inLib: map[int]bool{},
+		more:  true,
+	}
+	longFailHit := &searchHit{
+		src:   source{id: "901", name: longFailName, lang: "zh"},
+		state: searchFail,
+		err:   longErr,
+	}
+	shortFailHit := &searchHit{
+		src:   source{id: "902", name: shortFailName, lang: "zh"},
+		state: searchFail,
+		err:   longErr,
+	}
+
+	act(func() {
+		h.a.browse = &browse{srcState: loadState{loaded: true}}
+		h.a.search = &search{
+			q:     "虚构检索",
+			ctx:   h.a.sessionCtx,
+			slots: make(chan struct{}, searchParallel),
+			order: []*searchHit{okHit, longFailHit, shortFailHit},
+			hits:  []*searchHit{okHit, longFailHit, shortFailHit},
+		}
+		h.a.section = sectionSearch
+	})()
+	h.settle()
+
+	for _, tc := range []struct {
+		w, h   float32
+		locale string
+		dark   bool
+	}{
+		{860, 720, "zh-Hans", false},
+		{860, 720, "zh-Hans", true},
+		{860, 720, "en", false},
+		{1100, 720, "zh-Hans", false},
+		{1100, 720, "en", true},
+	} {
+		h.tt.Resize(tc.w, tc.h)
+		h.tt.SetLocale(tc.locale)
+		h.tt.SetDark(tc.dark)
+		act(func() { h.a.search.list.state().ScrollTo(0, 0) })()
+		h.settle()
+
+		m := locales.In(tc.locale)
+		viewAll, ok := h.tt.AccessNamed(m.BrowseViewAllIn(longOKName))
+		if !ok {
+			t.Fatalf("%gx%g %s dark=%v: missing View All button", tc.w, tc.h, tc.locale, tc.dark)
+		}
+		if viewAll.Bounds.X < 0 || viewAll.Bounds.W <= 0 || viewAll.Bounds.X+viewAll.Bounds.W > tc.w {
+			t.Errorf("%gx%g %s dark=%v: View All overflows viewport: bounds=%+v winW=%v", tc.w, tc.h, tc.locale, tc.dark, viewAll.Bounds, tc.w)
+		}
+
+		act(func() { h.a.search.list.ScrollToEnd() })()
+		h.settle()
+		for _, name := range []string{longFailName, shortFailName} {
+			retry, ok := h.tt.AccessNamed(m.BrowseRetrySource(name))
+			if !ok {
+				t.Fatalf("%gx%g %s dark=%v: missing Retry button for %q", tc.w, tc.h, tc.locale, tc.dark, name)
+			}
+			if retry.Bounds.X < 0 || retry.Bounds.W <= 0 || retry.Bounds.X+retry.Bounds.W > tc.w {
+				t.Errorf("%gx%g %s dark=%v: Retry for %q overflows viewport: bounds=%+v winW=%v", tc.w, tc.h, tc.locale, tc.dark, name, retry.Bounds, tc.w)
+			}
+		}
+	}
+
+	// Verify clicks hit both Retry and View All at 860x720.
+	h.tt.Resize(860, 720)
+	h.tt.SetLocale("zh-Hans")
+	h.tt.SetDark(false)
+	act(func() { h.a.search.list.ScrollToEnd() })()
+	h.settle()
+
+	release := h.fake.Hold("FetchSourceManga")
+	defer release()
+	retry, ok := h.tt.AccessNamed(zh.BrowseRetrySource(longFailName))
+	if !ok {
+		t.Fatal("missing Retry button before click")
+	}
+	h.tt.ClickAt(retry.Bounds.Center())
+	h.settle()
+	if longFailHit.state != searchWait {
+		t.Errorf("clicking Retry did not restart failed search hit; state=%d", longFailHit.state)
+	}
+
+	act(func() { h.a.search.list.state().ScrollTo(0, 0) })()
+	h.settle()
+	viewAll, ok := h.tt.AccessNamed(zh.BrowseViewAllIn(longOKName))
+	if !ok {
+		t.Fatal("missing View All button before click")
+	}
+	h.tt.ClickAt(viewAll.Bounds.Center())
+	h.until("open source from View All", func() bool {
+		return h.a.section == sectionBrowse && h.a.browse != nil && h.a.browse.open != nil
+	})
 }

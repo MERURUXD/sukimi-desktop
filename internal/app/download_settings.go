@@ -35,11 +35,16 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 	if !ok {
 		return nil
 	}
-	if s := a.downloadSettings; s != nil && (s.loading || s.saving) {
+	s := a.downloadSettings
+	if s != nil && (s.loading || s.saving) {
 		return s
 	}
-	s := &downloadSettingsState{loading: true}
-	a.downloadSettings = s
+	if s == nil || s.global == nil && s.personal == nil {
+		s = &downloadSettingsState{}
+		a.downloadSettings = s
+	}
+	s.loading = true
+	s.accountErr, s.globalErr, s.personalErr = nil, nil, nil
 	ctx := a.sessionCtx
 	a.later(func() func() {
 		access, accountErr := client.ReadDownloadSettingsAccess(ctx)
@@ -63,11 +68,34 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 			}
 		}
 		return func() {
+			s.loading = false
 			if accountErr != nil {
 				s.accountErr = newSettingError(settingsErrDownloadAccessLoad)
+				return
 			}
-			s.access, s.global, s.personal = access, global, personal
-			s.globalErr, s.personalErr, s.loading = globalErr, personalErr, false
+			s.accountErr = nil
+			s.access = access
+			s.globalErr, s.personalErr = globalErr, personalErr
+			if global != nil {
+				s.global = global
+				if s.failed != nil && s.failed.global != nil {
+					s.saveErr, s.failed = nil, nil
+				}
+			} else if !access.CanManageGlobal {
+				s.global = nil
+				if s.failed != nil && s.failed.global != nil {
+					s.saveErr, s.failed = nil, nil
+				}
+			}
+			if personal != nil {
+				s.personal = personal
+				if s.failed != nil && s.failed.personal != nil {
+					s.saveErr, s.failed = nil, nil
+				}
+			}
+			if globalErr == nil && personalErr == nil {
+				s.saveErr, s.failed = nil, nil
+			}
 		}
 	})
 	return s
@@ -80,6 +108,12 @@ func (a *app) saveGlobalDownloadSettings(p backend.GlobalDownloadSettingsPatch) 
 	}
 	if s.loading || s.saving {
 		return errDownloadSettingsBusy
+	}
+	if s.accountErr != nil {
+		return s.accountErr
+	}
+	if s.globalErr != nil {
+		return s.globalErr
 	}
 	p.Path, p.CBZ = copySetting(p.Path), copySetting(p.CBZ)
 	if p.Path != nil {
@@ -108,6 +142,12 @@ func (a *app) savePersonalDownloadSettings(p backend.PersonalDownloadSettingsPat
 	if s.loading || s.saving {
 		return errDownloadSettingsBusy
 	}
+	if s.accountErr != nil {
+		return s.accountErr
+	}
+	if s.personalErr != nil {
+		return s.personalErr
+	}
 	p.Auto, p.SkipUnread = copySetting(p.Auto), copySetting(p.SkipUnread)
 	p.IgnoreReuploads, p.Limit = copySetting(p.IgnoreReuploads), copySetting(p.Limit)
 	if p.Limit != nil && (*p.Limit < 0 || *p.Limit > math.MaxInt32) {
@@ -132,6 +172,15 @@ func (a *app) retryDownloadSettingsSave() error {
 	}
 	if s.loading || s.saving {
 		return errDownloadSettingsBusy
+	}
+	if s.accountErr != nil {
+		return s.accountErr
+	}
+	if s.failed.global != nil && s.globalErr != nil {
+		return s.globalErr
+	}
+	if s.failed.personal != nil && s.personalErr != nil {
+		return s.personalErr
 	}
 	a.startDownloadSettingsSave(s, *s.failed)
 	return nil

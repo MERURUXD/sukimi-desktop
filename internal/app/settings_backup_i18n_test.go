@@ -7,7 +7,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Khan/genqlient/graphql"
@@ -121,5 +123,104 @@ func TestBackupSavedNoticeFollowsLanguage(t *testing.T) {
 	h.tt.SetLocale("zh-Hans")
 	if !h.tt.HasText(locales.In("zh-Hans").SettingsBackupSaved("example.tachibk")) || h.tt.HasText(en) {
 		t.Fatal("backup success notice did not update after switching languages")
+	}
+}
+
+func TestBackupSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	settings := newFakeServerSettings()
+	var failBackupRead atomic.Bool
+	var saveCalls atomic.Int32
+	failBackupRead.Store(true)
+	h.fake.Extra = func(op string, vars map[string]any) (string, bool) {
+		if op == "SaveAutoBackupSettings" {
+			saveCalls.Add(1)
+		}
+		if (op == "BackupSettingsAccess" || op == "AutoBackupSettings" || op == "DownloadSettingsAccount") && failBackupRead.Load() {
+			return "!synthetic backup outage", true
+		}
+		return settings.serve(op, vars)
+	}
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+
+	// Initial load fails -> automatic backup section shows error + retry.
+	openSettingsTab(h, "backup")
+	h.until("backup initial load failed", func() bool {
+		return h.a.backupView != nil && !h.a.backupView.loading && h.a.backupView.err != nil && h.tt.HasText(zh.CommonRetry())
+	})
+	if h.tt.HasText(zh.SettingsBackupDirectory()) {
+		t.Fatal("initial failed load should not render automatic backup fields")
+	}
+
+	// Retry succeeds.
+	failBackupRead.Store(false)
+	scrollInto(h, zh.CommonRetry())
+	h.click(zh.CommonRetry())
+	h.until("backup settings loaded", func() bool {
+		return h.a.backupView != nil && h.a.backupView.loaded && h.tt.HasText(zh.SettingsBackupDirectory())
+	})
+
+	// Edit unsaved draft.
+	d := h.a.draftText("bk-path", h.a.backupView.snap.Settings.Path)
+	act(func() { d.text = "/fiction/draft-backup" })()
+	h.tt.Frame()
+
+	// Refresh fails on revisit -> keep form and draft alongside non-destructive retry.
+	failBackupRead.Store(true)
+	openSettingsTab(h, tabGeneral)
+	openSettingsTab(h, "backup")
+	h.until("backup refresh failed", func() bool {
+		return h.a.backupView != nil && !h.a.backupView.loading && h.a.backupView.err != nil
+	})
+	h.tt.Frame()
+	if !h.tt.HasText(zh.SettingsBackupDirectory()) || !h.tt.HasText(zh.CommonRetry()) {
+		t.Fatalf("backup refresh failure wiped loaded fields or missed retry; visible: %q", h.tt.Texts())
+	}
+	if h.a.settingTexts["bk-path"].text != "/fiction/draft-backup" {
+		t.Fatalf("backup refresh failure lost draft: got %q", h.a.settingTexts["bk-path"].text)
+	}
+	if slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("backup refresh failure should disable editing and hide Save button while snapshot may be stale")
+	}
+	draftPath := "/fiction/draft-backup"
+	h.a.saveBackupSettings(settingsGroupAutomaticBackup, backend.AutoBackupSettingsPatch{BackupPath: &draftPath})
+	h.settle()
+	if saveCalls.Load() != 0 {
+		t.Fatalf("saveBackupSettings sent mutation while refresh error was active: %d calls", saveCalls.Load())
+	}
+
+	// Retry recovers while keeping draft and re-enables editing.
+	failBackupRead.Store(false)
+	scrollInto(h, zh.CommonRetry())
+	h.click(zh.CommonRetry())
+	h.until("backup retry recovered", func() bool {
+		return h.a.backupView != nil && !h.a.backupView.loading && h.a.backupView.err == nil && !h.tt.HasText(zh.CommonRetry())
+	})
+	if h.a.settingTexts["bk-path"].text != "/fiction/draft-backup" {
+		t.Fatalf("backup retry lost draft: got %q", h.a.settingTexts["bk-path"].text)
+	}
+	if !slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("backup retry recovery should re-enable editing and show Save button for unsaved draft")
+	}
+
+	// Unchanged refresh must not rebuild automatic backup controls.
+	h.tt.Frame()
+	remakesBefore := len(h.tt.Remakes())
+	h.a.loadBackupView()
+	h.until("backup unchanged refresh settled", func() bool {
+		return h.a.backupView != nil && !h.a.backupView.loading && h.a.backupView.err == nil
+	})
+	h.tt.Frame()
+	for _, r := range h.tt.Remakes()[remakesBefore:] {
+		if r.Remade() && r.Made > 0 {
+			t.Fatalf("unchanged backup refresh rebuilt %d nodes at %s (%s)", r.Made, r.At, r.Cause)
+		}
+	}
+
+	// Session reset clears state and drafts.
+	h.a.resetSession()
+	if h.a.backupView != nil || h.a.settingTexts != nil {
+		t.Fatal("resetSession did not clear backupView and settingTexts")
 	}
 }

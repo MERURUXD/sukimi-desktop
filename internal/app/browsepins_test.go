@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -243,5 +244,95 @@ func TestCoverStripFocusRevealsArrowsAndScrolls(t *testing.T) {
 	h.settle()
 	if r.scroll.X() >= scrolled {
 		t.Fatalf("activating prev arrow did not scroll left: %v -> %v", scrolled, r.scroll.X())
+	}
+}
+
+func TestBrowsePinnedRowFailureKeepsRetryInViewport(t *testing.T) {
+	h := browseHarness(t)
+	longName := "星尘固定虚构超长图源名称测试-Mirror-Cluster-Alpha-Beta-Gamma-Delta-Epsilon"
+	longErr := func(m locales.Messages) string {
+		return m.BrowseSourceNoResponse("https://mirror.example.invalid/api/v2/catalog/latest/very-long-unbroken-endpoint-path-timeout-504-gateway-error")
+	}
+
+	var src source
+	for _, s := range h.a.browse.sources {
+		if s.name == "竹林书屋" {
+			src = s
+			break
+		}
+	}
+	if src.id == "" {
+		t.Fatal("missing fixture source 竹林书屋")
+	}
+
+	act(func() {
+		for i := range h.a.browse.sources {
+			if h.a.browse.sources[i].id == src.id {
+				h.a.browse.sources[i].name = longName
+				src = h.a.browse.sources[i]
+				break
+			}
+		}
+		h.a.cfg.PinnedSources = []string{src.id}
+		if h.a.browse.pins == nil {
+			h.a.browse.pins = map[string]*pinRow{}
+		}
+		h.a.browse.pins[src.id] = &pinRow{
+			err: longErr,
+		}
+	})()
+	h.settle()
+
+	for _, tc := range []struct {
+		w, h   float32
+		locale string
+		dark   bool
+	}{
+		{860, 720, "zh-Hans", false},
+		{860, 720, "zh-Hans", true},
+		{860, 720, "en", false},
+		{1100, 720, "zh-Hans", false},
+		{1100, 720, "en", true},
+	} {
+		h.tt.Resize(tc.w, tc.h)
+		h.tt.SetLocale(tc.locale)
+		h.tt.SetDark(tc.dark)
+		h.settle()
+
+		m := locales.In(tc.locale)
+		viewAll, ok := h.tt.AccessNamed(m.BrowseViewAllIn(longName))
+		if !ok {
+			t.Fatalf("%gx%g %s dark=%v: missing pinned View All button", tc.w, tc.h, tc.locale, tc.dark)
+		}
+		if viewAll.Bounds.X < 0 || viewAll.Bounds.W <= 0 || viewAll.Bounds.X+viewAll.Bounds.W > tc.w {
+			t.Errorf("%gx%g %s dark=%v: pinned View All overflows viewport: bounds=%+v winW=%v", tc.w, tc.h, tc.locale, tc.dark, viewAll.Bounds, tc.w)
+		}
+
+		retry, ok := h.tt.AccessByRole(ui.RoleButton, m.CommonRetry())
+		if !ok {
+			t.Fatalf("%gx%g %s dark=%v: missing pinned Retry button", tc.w, tc.h, tc.locale, tc.dark)
+		}
+		if retry.Bounds.X < 0 || retry.Bounds.W <= 0 || retry.Bounds.X+retry.Bounds.W > tc.w {
+			t.Errorf("%gx%g %s dark=%v: pinned Retry overflows viewport: bounds=%+v winW=%v", tc.w, tc.h, tc.locale, tc.dark, retry.Bounds, tc.w)
+		}
+	}
+
+	// Clicking Retry at 860x720 reloads the pinned row and switches back to the cover strip.
+	h.tt.Resize(860, 720)
+	h.tt.SetLocale("zh-Hans")
+	h.tt.SetDark(false)
+	h.settle()
+
+	retry, ok := h.tt.AccessByRole(ui.RoleButton, zh.CommonRetry())
+	if !ok {
+		t.Fatal("missing pinned Retry button before click")
+	}
+	h.tt.ClickAt(retry.Bounds.Center())
+	r := pinnedRow(h, longName)
+	if len(r.items) == 0 {
+		t.Fatal("pinned row did not load items after clicking Retry")
+	}
+	if _, ok := h.tt.AccessNamed(zh.BrowseCardOpenLabel(r.items[0].title)); !ok {
+		t.Fatal("cover strip card not rendered after pinned row recovered from error")
 	}
 }
