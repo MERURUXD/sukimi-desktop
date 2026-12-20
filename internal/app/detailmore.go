@@ -234,18 +234,11 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 		}
 	})
 	openDialog(&d.zoom, func(backdrop, panel ui.Element) {
-		ink := white
 		theme := ui.Untrack(c.Theme)
-		if glassStyleNow == glassRegular {
-			ink = kitTokens().Ink
-		}
+		ink := kitTokens().Ink
 		coverButton := func(b ui.Element) {
 			b.Style(style.TextColor(ink))
-			if glassStyleNow == glassRegular {
-				glassButton(b, theme, false)
-			} else {
-				b.Style(style.Background(style.RGBA(255, 255, 255, 0.14)))
-			}
+			glassButton(b, theme, false)
 		}
 		sheetEnter(backdrop, panel, 0.72)
 		panel.Label(m.DetailZoomedCover()).Style(style.Gap(18), style.Align(style.Center))
@@ -290,8 +283,8 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 				hov := ui.NewSignal(false)
 				b.OnHover(hov.Set)
 				b.Children(func() {
-					animIcon(x.icon, 14, iconAnimOpts{Hovered: hov.Get, Color: ink})
-					ui.Text(x.label).Style(style.FontSize(fontBody), style.TextColor(ink))
+					glassGlyph(x.icon, 14, iconAnimOpts{Hovered: hov.Get, Color: ink})
+					glassText(x.label).Style(style.FontSize(fontBody), style.TextColor(ink))
 				})
 				b.OnClick(act(func() {
 					s, ctx := a.conn, a.sessionCtx
@@ -316,7 +309,7 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 		coverButton(closeBtn)
 		closeBtn.OnHover(closeHov.Set)
 		closeBtn.Children(func() {
-			animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: ink})
+			glassGlyph(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: ink})
 		})
 		closeBtn.OnClick(act(func() { d.zoom = false }))
 	})
