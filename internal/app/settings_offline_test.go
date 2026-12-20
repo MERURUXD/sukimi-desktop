@@ -48,6 +48,8 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 	if err := a.pickOfflineDir(); err != nil {
 		t.Fatal(err)
 	}
+	// Wait for the picker to return and start the actual migration on the UI thread.
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
 	if a.off != nil || a.activeOfflineRoot() != "" {
 		t.Error("the local copy should be detached during migration; connecting must not reopen it at the old location")
 	}
@@ -102,6 +104,7 @@ func TestOfflineMoveKeepsOldDirWhenConfigNotSaved(t *testing.T) {
 	if err := a.pickOfflineDir(); err != nil {
 		t.Fatal(err)
 	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
 	runPosts(t, post, "离线目录迁移结果", func() bool { return !a.offlineMoving })
 	if len(a.toasts) == 0 {
 		t.Error("failure to save config should be reported")

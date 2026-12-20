@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
@@ -72,6 +73,9 @@ func Run() {
 			Content:   ui.View(a.view),
 			Hidden:    mygo.App.WasOpenedAtLogin(),
 		}))
+		// Track main-window availability on the UI thread so dialogParent can be read safely from background goroutines.
+		var dialogParentVisible atomic.Bool
+		dialogParentVisible.Store(!mygo.App.WasOpenedAtLogin())
 		mygo.App.OnLocaleChanged(func(tag string) {
 			win.SetTitle(windowTitle(locales.In(tag), demo))
 			win.Update(act(a.widgetsFeedback))
@@ -130,7 +134,7 @@ func Run() {
 			},
 			focused: func() bool { return win.IsVisible() && win.IsFocused() },
 			dialogParent: func() *mygo.Window {
-				if win == nil || win.IsDestroyed() || !win.IsVisible() {
+				if win == nil || !dialogParentVisible.Load() {
 					return nil
 				}
 				return win
@@ -157,10 +161,11 @@ func Run() {
 		mygo.App.OnActivate(func(bool) { show() })
 		leave := func() { win.Update(act(a.leaveWindow)) }
 		back := func() { win.Update(act(a.backToWindow)) }
-		win.OnHide(leave)
+		win.OnHide(func() { dialogParentVisible.Store(false); leave() })
 		win.OnMinimize(leave)
-		win.OnShow(back)
-		win.OnRestore(back)
+		win.OnShow(func() { dialogParentVisible.Store(true); back() })
+		win.OnRestore(func() { dialogParentVisible.Store(true); back() })
+		win.OnClosed(func() { dialogParentVisible.Store(false) })
 		followMaximize(win)
 		if iconID := a.cfg.appIcon(); iconID != buildIcon {
 			if err := setWindowIcon(win, iconID); err != nil {

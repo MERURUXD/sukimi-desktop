@@ -280,8 +280,9 @@ type app struct {
 	// account identifies the owner of offline copies and snapshots. useAccount
 	// sets it after session restore or sign-in. Do not open those stores for an
 	// unresolved account.
-	account       backend.Account
-	offlineMoving bool
+	account        backend.Account
+	offlinePicking bool
+	offlineMoving  bool
 	// offlineOpenErr records the last failure to open local copies and is cleared on success.
 	offlineOpenErr error
 	offlineOrphans offlineOrphans

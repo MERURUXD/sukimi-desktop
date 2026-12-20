@@ -1334,6 +1334,7 @@
   "commonClose": "关闭",
   "commonContinueReading": "继续阅读",
   "commonDone": "完成",
+  "commonFileDialogBusy": "已有文件对话框正在打开，请先关闭后再试",
   "commonItemActions": "{name} 的操作",
   "commonLoading": "正在加载…",
   "commonNoMatch": "没有找到「{query}」",

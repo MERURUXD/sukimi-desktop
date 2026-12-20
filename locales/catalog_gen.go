@@ -2891,6 +2891,18 @@ func (msgs Messages) CommonDone() string {
 	return Catalog.Format(msgs.locale, "commonDone", nil)
 }
 
+// CommonFileDialogBusy says "已有文件对话框正在打开，请先关闭后再试"
+// in the language the app shows.
+func CommonFileDialogBusy() string {
+	return Catalog.Say("commonFileDialogBusy", nil)
+}
+
+// CommonFileDialogBusy says "已有文件对话框正在打开，请先关闭后再试"
+// in the language of msgs.
+func (msgs Messages) CommonFileDialogBusy() string {
+	return Catalog.Format(msgs.locale, "commonFileDialogBusy", nil)
+}
+
 // CommonItemActions says "{name} 的操作"
 // in the language the app shows.
 func CommonItemActions(name string) string {

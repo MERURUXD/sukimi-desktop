@@ -155,12 +155,15 @@ func (a *app) createBackup() {
 		return
 	}
 	s.creating, s.notice, s.bookmarkNote, s.problem = true, nil, nil, nil
-	ctx, ctrl, dialog := a.sessionCtx, s.ctrl, a.saveDialog()
+	ctx, ctrl, dialog := a.sessionCtx, s.ctrl, a.saveDialog(saveKindBackup)
 	a.later(func() func() {
 		path, err := dialog(mygo.SaveDialogOptions{
 			Title: m.SettingsBackupSaveDialogTitle(), ButtonLabel: m.SettingsActionSave(), Filters: backupFileFilter(m),
 			DefaultPath: "sukimi_" + time.Now().Format("2006-01-02") + ".tachibk",
 		})
+		if errors.Is(err, errFileDialogBusy) {
+			return func() { s.creating, s.problem = false, locales.Messages.CommonFileDialogBusy }
+		}
 		if err != nil {
 			return func() { s.creating, s.problem = false, locales.Messages.SettingsRestoreSaveDialogFailed }
 		}
@@ -209,6 +212,9 @@ func (a *app) pickRestoreFile() {
 	ctx, ctrl, dialog := a.sessionCtx, s.ctrl, a.openDialog()
 	a.later(func() func() {
 		paths, err := dialog(mygo.OpenDialogOptions{Title: m.SettingsChooseBackup(), ButtonLabel: m.SettingsRestoreSelectButton(), Filters: backupFileFilter(m)})
+		if errors.Is(err, errFileDialogBusy) {
+			return func() { s.checking, s.problem = false, locales.Messages.CommonFileDialogBusy }
+		}
 		if err != nil {
 			return func() { s.checking, s.problem = false, locales.Messages.SettingsRestoreOpenDialogFailed }
 		}

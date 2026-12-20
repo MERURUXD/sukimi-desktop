@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -44,6 +45,8 @@ func (a *app) pickExtensionFile() {
 				return
 			}
 			switch {
+			case errors.Is(err, errFileDialogBusy):
+				b.extAction, b.actionStatus = "", locales.Messages.CommonFileDialogBusy
 			case err != nil:
 				b.extAction, b.actionStatus = "", locales.Messages.SettingsRestoreOpenDialogFailed
 			case len(paths) == 0:

@@ -295,7 +295,7 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 				})
 				b.OnClick(act(func() {
 					s, ctx := a.conn, a.sessionCtx
-					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(text string) { d.coverNotice = text }, saveDialog: a.saveDialog()}
+					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(text string) { d.coverNotice = text }, saveDialog: a.saveDialog(saveKindImage)}
 					if x.action == coverZoomSave {
 						actions.save(d.name(), d.m.path)
 					} else {

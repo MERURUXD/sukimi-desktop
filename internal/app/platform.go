@@ -3,6 +3,8 @@ package app
 import (
 	"io"
 	"log"
+	"os"
+	"path/filepath"
 	"runtime"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/touchbar"
@@ -146,4 +148,40 @@ func (a *app) openSettingsCommand() {
 	case screenMain:
 		a.goTo(sectionSettings)
 	}
+}
+
+// defaultSaveDir returns a writable starting directory for bare-filename save dialogs on macOS.
+// When launched from Finder/Dock, a bare filename makes NSSavePanel resolve "." to read-only "/".
+// Other platforms return "" to keep native dialog defaults.
+func defaultSaveDir(lastDir string, homeDir func() (string, error)) string {
+	if !macUI {
+		return ""
+	}
+	if usableDialogDir(lastDir) && isExistingDir(lastDir) {
+		return lastDir
+	}
+	if homeDir == nil {
+		homeDir = os.UserHomeDir
+	}
+	home, err := homeDir()
+	if err != nil || !usableDialogDir(home) {
+		return ""
+	}
+	downloads := filepath.Join(home, "Downloads")
+	if isExistingDir(downloads) {
+		return downloads
+	}
+	if isExistingDir(home) {
+		return home
+	}
+	return ""
+}
+
+func usableDialogDir(dir string) bool {
+	return dir != "" && dir != "." && dir != ".." && dir != string(filepath.Separator)
+}
+
+func isExistingDir(dir string) bool {
+	st, err := os.Stat(dir)
+	return err == nil && st.IsDir()
 }
