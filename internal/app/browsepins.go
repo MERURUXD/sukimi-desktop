@@ -124,48 +124,74 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 			all.OnClick(act(func() { a.openSource(src, src.pinListing()) }))
 		})
 
-		a.coverStrip(&r.stripState, joinDot(src.name, listing), src.name, func() {
-			type shape struct {
-				n               int
-				loading, failed bool
+		type mode int
+		const (
+			pinStrip mode = iota
+			pinFailed
+			pinEmpty
+		)
+		modeOf := live(func() mode {
+			switch {
+			case r.loading && len(r.items) == 0:
+				return pinStrip
+			case r.err != nil && len(r.items) == 0:
+				return pinFailed
+			case len(r.items) == 0:
+				return pinEmpty
+			default:
+				return pinStrip
 			}
-			ui.DynamicOn(live(func() shape { return shape{len(r.items), r.loading, r.err != nil} }), func(sh shape) {
-				switch {
-				case sh.loading && sh.n == 0:
-					for range 8 {
-						sk := ui.Box().Style(style.Width(stripTileW), style.Height(stripCoverH), style.NoShrink(true), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
-						sk.Children(func() { a.coverShimmer(sk) })
-					}
-				case sh.failed:
-					ui.Box().Style(style.Height(stripCoverH), style.Align(style.Center)).Children(func() {
+		})
+		ui.DynamicOn(modeOf, func(md mode) {
+			switch md {
+			case pinFailed:
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, shelfRight, 12, pageLeft)).Children(func() {
+					ui.Box().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(stripCoverH)).Children(func() {
 						problemLine(r.err(m), func() { a.loadPinRow(b, src, r) })
 					})
-				case sh.n == 0:
-					ui.Box().Style(style.Height(stripCoverH), style.Align(style.Center)).Children(func() {
+				})
+			case pinEmpty:
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, shelfRight, 12, pageLeft)).Children(func() {
+					ui.Box().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(stripCoverH)).Children(func() {
 						emptyBlock(m.BrowseSourceEmpty(), "")
 					})
-				default:
-					type card struct {
-						item *manga
-						mark cardMark
+				})
+			default:
+				a.coverStrip(&r.stripState, joinDot(src.name, listing), src.name, func() {
+					type shape struct {
+						n       int
+						loading bool
 					}
-					for i := range sh.n {
-						stripTile(func() {
-							ui.DynamicOn(live(func() card {
-								if i >= len(r.items) {
-									return card{}
-								}
-								item := r.items[i]
-								return card{item, a.cardMarkOf(item, r.inLib[item.id])}
-							}), func(cd card) {
-								if cd.item != nil {
-									a.coverCard(cd.item, "pin:"+src.id, cd.mark, "", 1)
-								}
+					ui.DynamicOn(live(func() shape { return shape{len(r.items), r.loading} }), func(sh shape) {
+						if sh.loading && sh.n == 0 {
+							for range 8 {
+								sk := ui.Box().Style(style.Width(stripTileW), style.Height(stripCoverH), style.NoShrink(true), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
+								sk.Children(func() { a.coverShimmer(sk) })
+							}
+							return
+						}
+						type card struct {
+							item *manga
+							mark cardMark
+						}
+						for i := range sh.n {
+							stripTile(func() {
+								ui.DynamicOn(live(func() card {
+									if i >= len(r.items) {
+										return card{}
+									}
+									item := r.items[i]
+									return card{item, a.cardMarkOf(item, r.inLib[item.id])}
+								}), func(cd card) {
+									if cd.item != nil {
+										a.coverCard(cd.item, "pin:"+src.id, cd.mark, "", 1)
+									}
+								})
 							})
-						})
-					}
-				}
-			})
+						}
+					})
+				})
+			}
 		})
 	})
 }
