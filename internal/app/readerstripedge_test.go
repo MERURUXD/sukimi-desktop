@@ -273,3 +273,23 @@ func TestStripTailHeldKeyAndTapContinue(t *testing.T) {
 		h.until("entered chapter 2 after retrying via PageDown", func() bool { return h.reading("第 2 话", 1) })
 	})
 }
+
+// With auto-advance on, pressing PageDown at the bottom while the next chapter is still prefetching must stay on chapter 1's last page once chapter 2 appends below.
+func TestStripTailAutoNextPageDownStaysWhileLoading(t *testing.T) {
+	h := stripEdgeHarness(t, true)
+	r := h.a.reader
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+	h.stripToEnd()
+	h.until("chapter 2 prefetch loading", func() bool {
+		return h.tt.HasText(zh.ReaderCrossLoading()) && len(r.fetching) == 1
+	})
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Frame()
+	release()
+	h.until("chapter 2 appended below", func() bool { return len(r.path) == 2 && len(r.fetching) == 0 })
+	h.settle()
+	if !h.reading("第 1 话", crossPages) {
+		t.Fatalf("PageDown while prefetching with auto-advance on should stay on chapter 1 last page, now at %s page %d", r.here().chapter().name, r.pages[r.index].num+1)
+	}
+}
