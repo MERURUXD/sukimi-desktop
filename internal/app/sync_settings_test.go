@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -238,5 +239,99 @@ func TestSyncSettingsControllerPreservesAccessErrors(t *testing.T) {
 	fake.accessErr = errors.New("demo access failure")
 	if _, err := controller.Load(context.Background()); err == nil {
 		t.Fatal("State was returned despite failing to read the account")
+	}
+}
+
+func TestSyncSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	ctrl, fake := syncControllerFixture()
+	h.a.syncBackend = ctrl.server
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
+
+	// First load fails -> shows whole-group problem with retry.
+	fake.accessErr = errors.New("demo initial failure")
+	openSettingsTab(h, "sync")
+	h.until("sync initial load failed", func() bool {
+		return h.a.syncView != nil && !h.a.syncView.loading && h.a.syncView.err != nil && h.tt.HasText(zh.CommonRetry())
+	})
+	if h.tt.HasText(zh.SettingsSyncServerAddress()) {
+		t.Fatal("initial failed load should not render sync form controls")
+	}
+
+	// Retry succeeds.
+	fake.accessErr = nil
+	h.click(zh.CommonRetry())
+	h.until("sync loaded", func() bool {
+		return h.a.syncView != nil && h.a.syncView.loaded && h.tt.HasText(zh.SettingsSyncServerAddress())
+	})
+
+	// Edit unsaved draft in SyncYomi host and KOReader address.
+	d := h.a.draftText("sy-host", fake.settings.SyncYomi.Host)
+	act(func() {
+		d.text = "https://draft-sync.example.test"
+		h.a.syncView.koAddr = "https://draft-ko.example.test"
+	})()
+	h.tt.Frame()
+
+	// Refresh fails on revisit: must keep SyncYomi/KOReader controls and drafts, plus non-destructive retry.
+	fake.accessErr = errors.New("demo refresh failure")
+	openSettingsTab(h, tabGeneral)
+	openSettingsTab(h, "sync")
+	h.until("sync refresh failed", func() bool {
+		return h.a.syncView != nil && !h.a.syncView.loading && h.a.syncView.err != nil
+	})
+	h.tt.Frame()
+	if !h.tt.HasText(zh.SettingsSyncServerAddress()) || !h.tt.HasText(zh.CommonRetry()) {
+		t.Fatalf("sync refresh failure wiped loaded settings or missed retry; visible: %q", h.tt.Texts())
+	}
+	if h.a.settingTexts["sy-host"].text != "https://draft-sync.example.test" || h.a.syncView.koAddr != "https://draft-ko.example.test" {
+		t.Fatalf("sync refresh failure lost drafts: sy=%q ko=%q", h.a.settingTexts["sy-host"].text, h.a.syncView.koAddr)
+	}
+	if slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("sync refresh failure should disable editing and hide Save button while snapshot may be stale")
+	}
+	draftHost := "https://draft-sync.example.test"
+	h.a.saveSync(settingsGroupSyncYomi, backend.SyncSettingsPatch{SyncYomiHost: &draftHost}, nil)
+	h.a.startSyncNow()
+	h.a.connectKoSync()
+	h.a.disconnectKoSync()
+	h.settle()
+	if fake.saveCalls != 0 || fake.startSyncCalls != 0 || fake.connectKoSyncCalls != 0 || fake.disconnectKoSyncCalls != 0 {
+		t.Fatalf("sync actions ran while refresh error was active: save=%d start=%d connect=%d disconnect=%d",
+			fake.saveCalls, fake.startSyncCalls, fake.connectKoSyncCalls, fake.disconnectKoSyncCalls)
+	}
+
+	// Retry recovers while keeping unsaved draft and re-enables editing.
+	fake.accessErr = nil
+	h.click(zh.CommonRetry())
+	h.until("sync retry recovered", func() bool {
+		return h.a.syncView != nil && !h.a.syncView.loading && h.a.syncView.err == nil && !h.tt.HasText(zh.CommonRetry())
+	})
+	if h.a.settingTexts["sy-host"].text != "https://draft-sync.example.test" {
+		t.Fatalf("sync retry lost draft: got %q", h.a.settingTexts["sy-host"].text)
+	}
+	if !slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("sync retry recovery should re-enable editing and show Save button for unsaved draft")
+	}
+
+	// Unchanged refresh must not rebuild the sync settings view or drop focus.
+	h.tt.Frame()
+	remakesBefore := len(h.tt.Remakes())
+	h.a.loadSyncView()
+	h.until("sync unchanged refresh settled", func() bool {
+		return h.a.syncView != nil && !h.a.syncView.loading && h.a.syncView.err == nil
+	})
+	h.tt.Frame()
+	for _, r := range h.tt.Remakes()[remakesBefore:] {
+		if r.Remade() {
+			t.Fatalf("unchanged sync refresh rebuilt %d nodes at %s (%s)", r.Made, r.At, r.Cause)
+		}
+	}
+
+	// Session reset clears sync state and drafts.
+	h.a.resetSession()
+	if h.a.syncView != nil || h.a.settingTexts != nil {
+		t.Fatal("resetSession did not clear syncView and settingTexts")
 	}
 }

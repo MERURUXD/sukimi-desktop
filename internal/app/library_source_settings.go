@@ -37,16 +37,10 @@ func (c *LibrarySourceSettingsController) Load(ctx context.Context) error {
 	}
 	access, err := c.client.ReadLibrarySourceSettingsAccess(ctx)
 	if err != nil {
-		c.mu.Lock()
-		c.loaded = false
-		c.mu.Unlock()
 		return newSettingError(settingsErrLibraryAccess)
 	}
 	settings, err := c.client.ReadLibrarySourceSettings(ctx, access)
 	if err != nil {
-		c.mu.Lock()
-		c.loaded = false
-		c.mu.Unlock()
 		return newSettingError(settingsErrLibraryLoad)
 	}
 	c.mu.Lock()

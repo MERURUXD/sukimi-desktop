@@ -24,6 +24,9 @@ func (a *app) loadServerConf() {
 		return
 	}
 	f.loading = true
+	if !errors.Is(f.err, backend.ErrForbidden) {
+		f.err = nil
+	}
 	ctx := a.sessionCtx
 	a.later(func() func() {
 		v, err := server.ServerSettings(ctx)
@@ -43,7 +46,7 @@ func (a *app) loadServerConf() {
 func (a *app) saveServerConf(p backend.ServerSettingsPatch) {
 	f := a.serverConf
 	server, ok := a.conn.(backend.ServerConfig)
-	if f == nil || !ok || !f.loaded || f.loading || f.saving {
+	if f == nil || !ok || !f.loaded || f.loading || f.saving || f.err != nil {
 		return
 	}
 	f.saving, f.saveErr = true, nil
@@ -100,7 +103,7 @@ func (a *app) serverConfSettings() {
 			settings:   f.settings,
 		}
 	}), func(_ scKey) {
-		if errors.Is(f.err, backend.ErrForbidden) || f.err != nil || !f.loaded {
+		if errors.Is(f.err, backend.ErrForbidden) || !f.loaded {
 			settingsSection(m.SettingsServerSection(), m.SettingsSharedReadOnly(), func() {
 				switch {
 				case errors.Is(f.err, backend.ErrForbidden):
@@ -112,8 +115,9 @@ func (a *app) serverConfSettings() {
 			})
 			return
 		}
-		off := f.saving || f.loading
-		offFn := live(func() bool { return f.saving || f.loading })
+		off := f.saving || f.loading || f.err != nil
+		offFn := live(func() bool { return f.saving || f.loading || f.err != nil })
+		busyFn := live(func() bool { return f.saving || f.loading })
 		v := f.settings
 		pick := func(key, label, hint string, opts [][2]string, value int, set func(*backend.ServerSettingsPatch, *int)) {
 			s := strconv.Itoa(value)
@@ -144,7 +148,10 @@ func (a *app) serverConfSettings() {
 			oneToTen = append(oneToTen, [2]string{strconv.Itoa(n), strconv.Itoa(n)})
 		}
 
-		settingsBusySection(m.SettingsServerSection(), m.SettingsSharedReadOnly(), offFn, func() {
+		settingsBusySection(m.SettingsServerSection(), m.SettingsSharedReadOnly(), busyFn, func() {
+			if f.err != nil {
+				settingsProblem(settingsErrorMessage(m, f.err), a.loadServerConf)
+			}
 			if f.saveErr != nil {
 				saveProblem(f.saveErr(m), nil)
 			}

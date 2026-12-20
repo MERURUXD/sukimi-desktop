@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -313,4 +314,144 @@ func TestDownloadSettingsRetryAfterLoadFailureShowsResult(t *testing.T) {
 		s := h.a.downloadSettings
 		return s != failed && !s.loading && s.accountErr == nil && !h.tt.HasText(zh.CommonRetry()) && h.tt.HasText(group)
 	})
+}
+
+func TestDownloadSettingsRefreshKeepsContentDraftAndSessionIsolation(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
+
+	var failAccess, failGlobal, failSave, gateAccess atomic.Bool
+	ready := make(chan struct{}, 2)
+	release := make(chan struct{}, 2)
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "DownloadSettingsAccount" {
+			if gateAccess.CompareAndSwap(true, false) {
+				select {
+				case ready <- struct{}{}:
+				case <-done:
+					return body
+				}
+				select {
+				case <-release:
+				case <-done:
+					return body
+				}
+			}
+			if failAccess.Load() {
+				return []byte(`{"data":null,"errors":[{"message":"Forbidden"}]}`)
+			}
+		}
+		if op == "GlobalDownloadSettingsRead" && failGlobal.Load() {
+			return []byte(`{"data":null,"errors":[{"message":"Temporary outage"}]}`)
+		}
+		if op == "GlobalDownloadSettingsWrite" && failSave.Load() {
+			return []byte(`{"data":null,"errors":[{"message":"Save failed"}]}`)
+		}
+		return body
+	})
+
+	// Initial load succeeds.
+	openSettingsTab(h, "downloads")
+	h.until("download settings loaded", func() bool {
+		s := h.a.downloadSettings
+		return s != nil && !s.loading && s.global != nil && s.personal != nil && h.tt.HasText(zh.SettingsDownloadPath())
+	})
+
+	// Edit unsaved draft.
+	d := h.a.draftText("dl-path", h.a.downloadSettings.global.Path)
+	act(func() { d.text = "/fiction/unsaved-draft" })()
+	h.tt.Frame()
+
+	// Refresh in-flight: existing settings and draft must remain visible.
+	gateAccess.Store(true)
+	failAccess.Store(true)
+	openSettingsTab(h, tabGeneral)
+	openSettingsTab(h, "downloads")
+	waitGatedResponse(t, ready)
+	h.tt.Frame()
+	if !h.tt.HasText(zh.SettingsDownloadPath()) || h.a.settingTexts["dl-path"].text != "/fiction/unsaved-draft" {
+		t.Fatalf("refreshing download settings cleared loaded content or draft; visible: %q", h.tt.Texts())
+	}
+
+	// Refresh fails: existing global/personal settings and draft stay visible, with non-destructive retry.
+	release <- struct{}{}
+	h.until("download refresh failure", func() bool {
+		s := h.a.downloadSettings
+		return s != nil && !s.loading && s.accountErr != nil
+	})
+	h.tt.Frame()
+	if h.a.downloadSettings.global == nil || h.a.downloadSettings.personal == nil {
+		t.Fatal("failed refresh cleared cached global/personal download settings")
+	}
+	if !h.tt.HasText(zh.SettingsDownloadPath()) || !h.tt.HasText(zh.SettingsAutoDownloadChapters()) || !h.tt.HasText(zh.CommonRetry()) {
+		t.Fatalf("failed refresh did not preserve settings alongside retry; visible: %q", h.tt.Texts())
+	}
+	if h.a.settingTexts["dl-path"].text != "/fiction/unsaved-draft" {
+		t.Fatalf("failed refresh lost unsaved draft: got %q", h.a.settingTexts["dl-path"].text)
+	}
+	if slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("download refresh failure should disable editing and hide Save button while snapshot may be stale")
+	}
+	draftPath := "/fiction/unsaved-draft"
+	autoOn := true
+	if err := h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{Path: &draftPath}); err == nil {
+		t.Fatal("saveGlobalDownloadSettings should be blocked while refresh error is active")
+	}
+	if err := h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Auto: &autoOn}); err == nil {
+		t.Fatal("savePersonalDownloadSettings should be blocked while refresh error is active")
+	}
+	if h.a.downloadSettings.saving {
+		t.Fatal("download settings started saving while refresh error was active")
+	}
+
+	// Manual retry recovers and clears the refresh error while keeping the unsaved draft and re-enabling editing.
+	failAccess.Store(false)
+	h.click(zh.CommonRetry())
+	h.until("download retry recovered", func() bool {
+		s := h.a.downloadSettings
+		return s != nil && !s.loading && s.accountErr == nil && !h.tt.HasText(zh.CommonRetry())
+	})
+	if h.a.settingTexts["dl-path"].text != "/fiction/unsaved-draft" {
+		t.Fatalf("retry overwrote unsaved draft: got %q", h.a.settingTexts["dl-path"].text)
+	}
+	if !slices.Contains(h.tt.Texts(), zh.SettingsActionSave()) {
+		t.Fatal("download retry recovery should re-enable editing and show Save button for unsaved draft")
+	}
+
+	// A failed save shows a retry banner, and a subsequent successful reload clears stale saveErr/failed.
+	failSave.Store(true)
+	h.a.dlSaving = string(settingsGroupServerDownloads)
+	wantPath := "/fiction/failed-save"
+	if err := h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{Path: &wantPath}); err != nil {
+		t.Fatalf("saveGlobalDownloadSettings failed to start: %v", err)
+	}
+	h.until("download save failed", func() bool {
+		s := h.a.downloadSettings
+		return s != nil && !s.saving && s.saveErr != nil && s.failed != nil && h.tt.HasText(zh.CommonRetry())
+	})
+	failSave.Store(false)
+	h.a.loadDownloadSettings()
+	h.until("reload cleared stale saveErr", func() bool {
+		s := h.a.downloadSettings
+		return s != nil && !s.loading && s.saveErr == nil && s.failed == nil && !h.tt.HasText(zh.CommonRetry())
+	})
+
+	// Late response from a previous session must be discarded by session gen and resetSession must clear drafts.
+	prev := h.a.downloadSettings
+	gateAccess.Store(true)
+	failAccess.Store(true)
+	h.a.loadDownloadSettings()
+	waitGatedResponse(t, ready)
+	h.a.resetSession()
+	release <- struct{}{}
+	h.settle()
+	if h.a.downloadSettings != nil || h.a.settingTexts != nil {
+		t.Fatalf("resetSession did not clear download settings state and drafts")
+	}
+	if prev.accountErr != nil {
+		t.Fatalf("stale download settings response from previous session mutated old state: %v", prev.accountErr)
+	}
 }

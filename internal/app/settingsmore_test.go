@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -141,6 +142,80 @@ func TestTrackingSettingsShowsLoginStates(t *testing.T) {
 	h.until("tracking services", func() bool {
 		return h.tt.HasText("Bangumi") && h.tt.HasText("AniList") && h.tt.HasText(zh.SettingsTrackingExpired())
 	})
+}
+
+func TestTrackingSettingsRefreshFailureKeepsTrackersAndSessionIsolation(t *testing.T) {
+	h := libraryUIHarness(t)
+	h.fake.SetTrackers(fakeTrackers)
+
+	var failTrackers atomic.Bool
+	failTrackers.Store(true)
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "Trackers" && failTrackers.Load() {
+			return []byte(`{"data":null,"errors":[{"message":"Temporary tracker outage"}]}`)
+		}
+		return body
+	})
+
+	// Initial load fails -> whole section shows error + retry.
+	openSettingsTab(h, "tracking")
+	h.until("tracking initial load failed", func() bool {
+		tr := h.a.tracking
+		return tr != nil && !tr.loading && tr.problem != nil && h.tt.HasText(zh.CommonRetry())
+	})
+	if h.tt.HasText("AniList") {
+		t.Fatal("initial failed load should not display trackers")
+	}
+
+	// Retry succeeds.
+	failTrackers.Store(false)
+	h.click(zh.CommonRetry())
+	h.until("tracking loaded", func() bool {
+		tr := h.a.tracking
+		return tr != nil && tr.loaded && h.tt.HasText("Bangumi") && h.tt.HasText("AniList")
+	})
+
+	// Refresh fails on revisit -> keeps tracker list alongside non-destructive retry.
+	failTrackers.Store(true)
+	openSettingsTab(h, tabGeneral)
+	openSettingsTab(h, "tracking")
+	h.until("tracking refresh failed", func() bool {
+		tr := h.a.tracking
+		return tr != nil && !tr.loading && tr.problem != nil
+	})
+	h.tt.Frame()
+	if !h.tt.HasText("Bangumi") || !h.tt.HasText("AniList") || !h.tt.HasText(zh.CommonRetry()) {
+		t.Fatalf("tracking refresh failure wiped tracker list or missed retry; visible: %q", h.tt.Texts())
+	}
+
+	// Retry recovers.
+	failTrackers.Store(false)
+	h.click(zh.CommonRetry())
+	h.until("tracking retry recovered", func() bool {
+		tr := h.a.tracking
+		return tr != nil && !tr.loading && tr.problem == nil && !h.tt.HasText(zh.CommonRetry()) && h.tt.HasText("AniList")
+	})
+
+	// Unchanged refresh must not rebuild tracking rows.
+	h.tt.Frame()
+	remakesBefore := len(h.tt.Remakes())
+	h.a.loadTrackers()
+	h.until("tracking unchanged refresh settled", func() bool {
+		tr := h.a.tracking
+		return tr != nil && !tr.loading && tr.problem == nil
+	})
+	h.tt.Frame()
+	for _, r := range h.tt.Remakes()[remakesBefore:] {
+		if r.Remade() {
+			t.Fatalf("unchanged tracking refresh rebuilt %d nodes at %s (%s)", r.Made, r.At, r.Cause)
+		}
+	}
+
+	// Session reset clears tracking state.
+	h.a.resetSession()
+	if h.a.tracking != nil || h.a.trackerLogin != nil {
+		t.Fatal("resetSession did not clear tracking state")
+	}
 }
 
 func TestSettingsMoreVisual(t *testing.T) {
