@@ -580,12 +580,13 @@ func TestDetailTimelineSingleDayAndStats(t *testing.T) {
 	}
 }
 
-func TestDetailForecastLocalFallbackOnVolumeConflict(t *testing.T) {
+func TestDetailForecastIrregularRespectsServerWithHistory(t *testing.T) {
 	h, d, now := openTestDetail(t, 11)
 	m := locales.In("zh-Hans")
 	d.status = backend.StatusOngoing
 
-	// Mix volume entries ("第 1 卷", "第 2 卷"), a special ("番外 1"), and 8 weekly chapters.
+	// Even with local mixed volume/chapter timestamps that would have looked periodic
+	// to the old fallback, the UI must honor Shiki's irregular verdict without inventing a window.
 	d.chapters[0].name = "第 1 卷"
 	d.chapters[0].uploaded = now.AddDate(0, 0, -120).Unix()
 	d.chapters[1].name = "第 2 卷"
@@ -598,60 +599,54 @@ func TestDetailForecastLocalFallbackOnVolumeConflict(t *testing.T) {
 		d.chapters[idx].uploaded = now.AddDate(0, 0, -7*(7-i)-2).Unix()
 	}
 
-	// Shiki reports conflict with no window.
+	hist := []forecasts.ReleaseEvent{
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[3].id, At: now.AddDate(0, 0, -94)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[4].id, At: now.AddDate(0, 0, -46)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[5].id, At: now.AddDate(0, 0, -40)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[6].id, At: now.AddDate(0, 0, -3)},
+	}
 	seedForecastForDetail(h.a, d, now, forecasts.EditionForecast{
-		MangaID:  d.m.id,
-		SourceID: d.sourceID,
-		Reason:   forecasts.ReasonConflict,
-	}, nil)
+		MangaID:   d.m.id,
+		SourceID:  d.sourceID,
+		Reason:    forecasts.ReasonIrregular,
+		Samples:   3,
+		HasWindow: false,
+	}, hist)
 	bumpEpoch()
 	h.settle()
 
-	if h.tt.HasText(m.DetailForecastConflict()) {
-		t.Fatalf("expected local fallback to recover from volume+chapter conflict, still showed %q", m.DetailForecastConflict())
+	if h.tt.HasText(m.DetailForecastNextLabel()) {
+		t.Fatalf("expected irregular server verdict not to fabricate %q; visible text: %q", m.DetailForecastNextLabel(), h.tt.Texts())
 	}
-	if !h.tt.HasText(m.DetailForecastNextLabel()) {
-		t.Fatalf("expected predicted next-chapter cell; visible text: %q", h.tt.Texts())
-	}
-	wantDate := formatDateLong(m, localDayStart(now.AddDate(0, 0, 5), now.Location()))
-	if !h.tt.HasText(m.DetailForecastDateAround(wantDate)) {
-		t.Errorf("expected local weekly forecast around %q; visible text: %q", wantDate, h.tt.Texts())
-	}
-
-	// Open basis sheet and check local fallback chips and footnote.
-	h.click(m.DetailForecastAccessible(m.DetailForecastNextLabel(), m.DetailForecastDateAround(wantDate)))
-	h.settle()
-	if !d.forecastSheet {
-		t.Fatalf("expected forecastSheet to open for local fallback")
-	}
+	wantLatest := formatDateLong(m, hist[len(hist)-1].At.In(now.Location()))
 	for _, want := range []string{
-		m.DetailForecastIntervalDays(7),
-		m.DetailForecastRegularHigh(),
-		m.DetailForecastLocalFallbackFootnote(),
+		m.DetailForecastRecentLabel(),
+		wantLatest,
+		m.DetailForecastIrregular(),
 	} {
 		if !h.tt.HasText(want) {
-			t.Errorf("local fallback sheet missing %q; visible text: %q", want, h.tt.Texts())
+			t.Errorf("overview missing %q; visible text: %q", want, h.tt.Texts())
+		}
+	}
+
+	h.click(m.DetailForecastAccessible(m.DetailForecastRecentLabel(), wantLatest))
+	h.settle()
+	if !d.forecastSheet {
+		t.Fatalf("expected forecastSheet to open for irregular server verdict with history")
+	}
+	for _, want := range []string{
+		m.DetailForecastIrregular(),
+		m.DetailForecastBasisReasonIrregular(),
+		m.DetailForecastSheetFootnote(),
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("irregular forecast sheet missing %q; visible text: %q", want, h.tt.Texts())
 		}
 	}
 	h.click(m.DetailForecastSheetClose())
 	h.settle()
-
-	// Stalled (> max(3*interval, 30d) late) must report stale instead of infinite overdue.
-	for i := 0; i < 8; i++ {
-		d.chapters[3+i].uploaded = now.AddDate(0, 0, -7*(7-i)-60).Unix()
-	}
-	bumpEpoch()
-	h.settle()
-	if !h.tt.HasText(m.DetailForecastStale()) {
-		t.Errorf("stalled local fallback should show %q; visible text: %q", m.DetailForecastStale(), h.tt.Texts())
-	}
-
-	// Completed status must never trigger local fallback.
-	d.status = backend.StatusCompleted
-	bumpEpoch()
-	h.settle()
-	if !h.tt.HasText(m.DetailForecastCompleted()) {
-		t.Errorf("completed manga should show %q; visible text: %q", m.DetailForecastCompleted(), h.tt.Texts())
+	if d.forecastSheet {
+		t.Fatalf("expected forecastSheet to close")
 	}
 }
 

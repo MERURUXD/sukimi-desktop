@@ -37319,18 +37319,6 @@ func (msgs Messages) DetailForecastSamples(count int) string {
 	return Catalog.Format(msgs.locale, "detailForecastSamples", map[string]any{"count": count})
 }
 
-// DetailForecastIntervalDays says "间隔 {days} 天"
-// in the language the app shows.
-func DetailForecastIntervalDays(days int) string {
-	return Catalog.Say("detailForecastIntervalDays", map[string]any{"days": days})
-}
-
-// DetailForecastIntervalDays says "间隔 {days} 天"
-// in the language of msgs.
-func (msgs Messages) DetailForecastIntervalDays(days int) string {
-	return Catalog.Format(msgs.locale, "detailForecastIntervalDays", map[string]any{"days": days})
-}
-
 // DetailForecastSheetKicker says "预计下一话"
 // in the language the app shows.
 func DetailForecastSheetKicker() string {
@@ -37377,66 +37365,6 @@ func DetailForecastSheetFootnote() string {
 // in the language of msgs.
 func (msgs Messages) DetailForecastSheetFootnote() string {
 	return Catalog.Format(msgs.locale, "detailForecastSheetFootnote", nil)
-}
-
-// DetailForecastLocalFallbackFootnote says "按近期发布日节奏本地估算（已忽略番外与单行本卷）；补档旧话不计入。"
-// in the language the app shows.
-func DetailForecastLocalFallbackFootnote() string {
-	return Catalog.Say("detailForecastLocalFallbackFootnote", nil)
-}
-
-// DetailForecastLocalFallbackFootnote says "按近期发布日节奏本地估算（已忽略番外与单行本卷）；补档旧话不计入。"
-// in the language of msgs.
-func (msgs Messages) DetailForecastLocalFallbackFootnote() string {
-	return Catalog.Format(msgs.locale, "detailForecastLocalFallbackFootnote", nil)
-}
-
-// DetailForecastRegularHigh says "很规律"
-// in the language the app shows.
-func DetailForecastRegularHigh() string {
-	return Catalog.Say("detailForecastRegularHigh", nil)
-}
-
-// DetailForecastRegularHigh says "很规律"
-// in the language of msgs.
-func (msgs Messages) DetailForecastRegularHigh() string {
-	return Catalog.Format(msgs.locale, "detailForecastRegularHigh", nil)
-}
-
-// DetailForecastRegularMid says "较规律"
-// in the language the app shows.
-func DetailForecastRegularMid() string {
-	return Catalog.Say("detailForecastRegularMid", nil)
-}
-
-// DetailForecastRegularMid says "较规律"
-// in the language of msgs.
-func (msgs Messages) DetailForecastRegularMid() string {
-	return Catalog.Format(msgs.locale, "detailForecastRegularMid", nil)
-}
-
-// DetailForecastRegularLow says "大致参考"
-// in the language the app shows.
-func DetailForecastRegularLow() string {
-	return Catalog.Say("detailForecastRegularLow", nil)
-}
-
-// DetailForecastRegularLow says "大致参考"
-// in the language of msgs.
-func (msgs Messages) DetailForecastRegularLow() string {
-	return Catalog.Format(msgs.locale, "detailForecastRegularLow", nil)
-}
-
-// DetailForecastBasisLocal says "按近 {samples} 次发布日推算（每 {days} 天）"
-// in the language the app shows.
-func DetailForecastBasisLocal(samples int, days int) string {
-	return Catalog.Say("detailForecastBasisLocal", map[string]any{"samples": samples, "days": days})
-}
-
-// DetailForecastBasisLocal says "按近 {samples} 次发布日推算（每 {days} 天）"
-// in the language of msgs.
-func (msgs Messages) DetailForecastBasisLocal(samples int, days int) string {
-	return Catalog.Format(msgs.locale, "detailForecastBasisLocal", map[string]any{"samples": samples, "days": days})
 }
 
 // DetailForecastBasisReasonOverdue says "已过预计窗口"

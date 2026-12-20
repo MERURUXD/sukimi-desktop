@@ -4792,33 +4792,10 @@
     }
   },
   "detailForecastSamples": "近 {count} 话",
-  "@detailForecastIntervalDays": {
-    "placeholders": {
-      "days": {
-        "type": "int"
-      }
-    }
-  },
-  "detailForecastIntervalDays": "间隔 {days} 天",
   "detailForecastSheetKicker": "预计下一话",
   "detailForecastSheetOverdueKicker": "已过预计时间",
   "detailForecastSheetClose": "关闭预测依据",
   "detailForecastSheetFootnote": "按历史发布间隔估算，非检查更新时间；补档旧话不计入。",
-  "detailForecastLocalFallbackFootnote": "按近期发布日节奏本地估算（已忽略番外与单行本卷）；补档旧话不计入。",
-  "detailForecastRegularHigh": "很规律",
-  "detailForecastRegularMid": "较规律",
-  "detailForecastRegularLow": "大致参考",
-  "@detailForecastBasisLocal": {
-    "placeholders": {
-      "samples": {
-        "type": "int"
-      },
-      "days": {
-        "type": "int"
-      }
-    }
-  },
-  "detailForecastBasisLocal": "按近 {samples} 次发布日推算（每 {days} 天）",
   "detailForecastBasisReasonOverdue": "已过预计窗口",
   "detailForecastBasisReasonInsufficient": "样本不足，暂无法预测",
   "detailForecastBasisReasonIrregular": "发布间隔不规律",

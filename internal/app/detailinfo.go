@@ -300,8 +300,12 @@ func (a *app) buildForecastCell(d *detail, m locales.Messages) forecastCellState
 	if loc == nil {
 		loc = time.Local
 	}
-	rf := a.resolveDetailForecast(d, now, loc)
-	sum, hasSum := rf.summary, rf.hasSum
+	var sum forecasts.WorkSummary
+	var hasSum bool
+	if st := a.workForecast(a.detailForecastKey(d)); st != nil && st.status == forecastsReady {
+		sum = st.summary
+		hasSum = true
+	}
 
 	latest := ""
 	if hasSum {
@@ -834,12 +838,11 @@ func (a *app) forecastBasisSheet(d *detail) {
 				}
 				accent, _ := coverAccent(d.m, t)
 
-				rf := a.resolveDetailForecast(d, now, loc)
 				var sum forecasts.WorkSummary
 				var hasWin bool
 				var win forecasts.EditionForecast
-				if rf.hasSum {
-					sum = rf.summary
+				if st := a.workForecast(a.detailForecastKey(d)); st != nil && st.status == forecastsReady {
+					sum = st.summary
 					win, hasWin = sum.EarliestWindow()
 				}
 				hasOverdueReason := sum.HasReason(forecasts.ReasonOverdue)
@@ -878,19 +881,6 @@ func (a *app) forecastBasisSheet(d *detail) {
 					if !win.Start.IsZero() {
 						chips = append(chips, m.DetailForecastWeekday(formatWeekdayShort(m, win.Start.In(loc).Weekday())))
 					}
-					if rf.localFallback {
-						if cad, ok := rf.localByManga[win.MangaID]; ok {
-							chips = append(chips, m.DetailForecastIntervalDays(cad.intervalDays))
-							switch cad.regularity {
-							case localRegHigh:
-								chips = append(chips, m.DetailForecastRegularHigh())
-							case localRegMid:
-								chips = append(chips, m.DetailForecastRegularMid())
-							default:
-								chips = append(chips, m.DetailForecastRegularLow())
-							}
-						}
-					}
 					if overdue && !win.End.IsZero() && now.After(win.End) {
 						days := max(int(now.Sub(win.End).Hours()/24), 1)
 						chips = append(chips, m.DetailForecastOverdueDays(days))
@@ -901,14 +891,6 @@ func (a *app) forecastBasisSheet(d *detail) {
 				} else {
 					if rel, ok := sum.LatestRelease(); ok && !rel.At.IsZero() {
 						chips = append(chips, m.DetailForecastLastUpdated(formatDateMD(rel.At.In(loc))))
-					}
-					if rf.localFallback {
-						for _, ed := range sum.Editions {
-							if cad, ok := rf.localByManga[ed.MangaID]; ok {
-								chips = append(chips, m.DetailForecastIntervalDays(cad.intervalDays))
-								break
-							}
-						}
 					}
 					maxSamples := 0
 					for _, ed := range sum.Editions {
@@ -945,11 +927,6 @@ func (a *app) forecastBasisSheet(d *detail) {
 						for _, ed := range sum.Editions {
 							srcName := a.detailEditionSourceName(d, ed.MangaID, ed.SourceID)
 							why := forecastReasonText(m, ed)
-							if rf.localFallback {
-								if cad, ok := rf.localByManga[ed.MangaID]; ok {
-									why = m.DetailForecastBasisLocal(cad.samples, cad.intervalDays)
-								}
-							}
 							at := "—"
 							if ed.HasWindow {
 								at = formatDateWindow(m, ed.Start, ed.End, loc)
@@ -965,11 +942,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 					})
 				}
 
-				footnote := m.DetailForecastSheetFootnote()
-				if rf.localFallback {
-					footnote = m.DetailForecastLocalFallbackFootnote()
-				}
-				ui.Text(footnote).Style(
+				ui.Text(m.DetailForecastSheetFootnote()).Style(
 					style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
 					style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
 				)

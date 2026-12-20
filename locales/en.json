@@ -3597,33 +3597,10 @@
     }
   },
   "detailForecastSamples": "{count} ch",
-  "@detailForecastIntervalDays": {
-    "placeholders": {
-      "days": {
-        "type": "int"
-      }
-    }
-  },
-  "detailForecastIntervalDays": "Every {days}d",
   "detailForecastSheetKicker": "Next chapter",
   "detailForecastSheetOverdueKicker": "Past expected window",
   "detailForecastSheetClose": "Close forecast details",
   "detailForecastSheetFootnote": "Based on past release intervals, not update check times. Backfilled chapters are excluded.",
-  "detailForecastLocalFallbackFootnote": "Estimated locally from recent release days (excluding specials and volume releases).",
-  "detailForecastRegularHigh": "Regular",
-  "detailForecastRegularMid": "Mostly regular",
-  "detailForecastRegularLow": "Approximate",
-  "@detailForecastBasisLocal": {
-    "placeholders": {
-      "samples": {
-        "type": "int"
-      },
-      "days": {
-        "type": "int"
-      }
-    }
-  },
-  "detailForecastBasisLocal": "From last {samples} release days (every {days}d)",
   "detailForecastBasisReasonOverdue": "Past expected window",
   "detailForecastBasisReasonInsufficient": "Not enough history",
   "detailForecastBasisReasonIrregular": "Irregular schedule",
