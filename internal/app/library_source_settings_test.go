@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -456,6 +457,20 @@ func TestLibrarySourceSettingsRefreshFailureKeepsSnapshotAndUI(t *testing.T) {
 	h.until("source retry recovered", func() bool {
 		return h.a.libSrc != nil && !h.a.libSrc.loading && h.a.libSrc.err == nil && !h.tt.HasText(zh.CommonRetry())
 	})
+
+	// Unchanged refresh must not rebuild source settings controls.
+	h.tt.Frame()
+	remakesBefore := len(h.tt.Remakes())
+	h.a.loadLibSrc()
+	h.until("source unchanged refresh settled", func() bool {
+		return h.a.libSrc != nil && !h.a.libSrc.loading && h.a.libSrc.err == nil
+	})
+	h.tt.Frame()
+	for _, r := range h.tt.Remakes()[remakesBefore:] {
+		if r.Remade() && strings.Contains(r.At, "settings_libsrc.go") {
+			t.Fatalf("unchanged source refresh rebuilt %d nodes at %s (%s)", r.Made, r.At, r.Cause)
+		}
+	}
 
 	// Session reset clears state and drafts.
 	h.a.resetSession()

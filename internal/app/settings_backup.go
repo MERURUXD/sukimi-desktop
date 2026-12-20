@@ -22,7 +22,6 @@ type backupView struct {
 	ctrl    *backupController
 	loading bool
 	loaded  bool
-	reads   int
 	err     catalogError
 	snap    backupSettingsSnapshot
 	saving  string
@@ -86,14 +85,10 @@ func (a *app) loadBackupView() {
 		return
 	}
 	s.loading, s.err = true, nil
-	s.reads++
-	ctx, ctrl, reads := a.sessionCtx, s.ctrl, s.reads
+	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
 		snap, err := ctrl.loadSettings(ctx)
 		return func() {
-			if a.backupView != s || reads != s.reads {
-				return
-			}
 			s.loading = false
 			if err != nil {
 				s.err = func(m locales.Messages) string {
@@ -529,8 +524,6 @@ func (a *app) backupSettingsView() {
 	}
 	type autoBkKey struct {
 		loaded    bool
-		loading   bool
-		reads     int
 		hasErr    bool
 		saving    string
 		canManage bool
@@ -543,8 +536,6 @@ func (a *app) backupSettingsView() {
 	ui.DynamicOn(live(func() autoBkKey {
 		return autoBkKey{
 			loaded:    s.loaded,
-			loading:   s.loading,
-			reads:     s.reads,
 			hasErr:    s.err != nil,
 			saving:    s.saving,
 			canManage: s.snap.Access.CanManageGlobal,
@@ -567,9 +558,7 @@ func (a *app) backupSettingsView() {
 		}
 		acc := s.snap.Access
 		section := func(group settingsGroup, body func()) {
-			settingsBusySection(settingsGroupTitle(m, group), sharedNote(m, acc.Legacy, acc.CanManageGlobal), live(func() bool {
-				return s.saving == string(group) || s.loading && group == settingsGroupAutomaticBackup
-			}), func() {
+			settingsBusySection(settingsGroupTitle(m, group), sharedNote(m, acc.Legacy, acc.CanManageGlobal), live(func() bool { return s.saving == string(group) }), func() {
 				if group == settingsGroupAutomaticBackup && s.err != nil {
 					settingsProblem(s.err(m), a.loadBackupView)
 				}

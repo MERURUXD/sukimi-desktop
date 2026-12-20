@@ -298,6 +298,20 @@ func TestSyncSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
 		t.Fatalf("sync retry lost draft: got %q", h.a.settingTexts["sy-host"].text)
 	}
 
+	// Unchanged refresh must not rebuild the sync settings view or drop focus.
+	h.tt.Frame()
+	remakesBefore := len(h.tt.Remakes())
+	h.a.loadSyncView()
+	h.until("sync unchanged refresh settled", func() bool {
+		return h.a.syncView != nil && !h.a.syncView.loading && h.a.syncView.err == nil
+	})
+	h.tt.Frame()
+	for _, r := range h.tt.Remakes()[remakesBefore:] {
+		if r.Remade() {
+			t.Fatalf("unchanged sync refresh rebuilt %d nodes at %s (%s)", r.Made, r.At, r.Cause)
+		}
+	}
+
 	// Session reset clears sync state and drafts.
 	h.a.resetSession()
 	if h.a.syncView != nil || h.a.settingTexts != nil {

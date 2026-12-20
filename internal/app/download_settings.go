@@ -15,7 +15,6 @@ type downloadSettingsState struct {
 	personal    *backend.PersonalDownloadSettings
 	loading     bool
 	saving      bool
-	reads       int
 	accountErr  error
 	globalErr   error
 	personalErr error
@@ -46,8 +45,7 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 	}
 	s.loading = true
 	s.accountErr, s.globalErr, s.personalErr = nil, nil, nil
-	s.reads++
-	ctx, reads := a.sessionCtx, s.reads
+	ctx := a.sessionCtx
 	a.later(func() func() {
 		access, accountErr := client.ReadDownloadSettingsAccess(ctx)
 		var global *backend.GlobalDownloadSettings
@@ -70,9 +68,6 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 			}
 		}
 		return func() {
-			if a.downloadSettings != s || reads != s.reads {
-				return
-			}
 			s.loading = false
 			if accountErr != nil {
 				s.accountErr = newSettingError(settingsErrDownloadAccessLoad)
@@ -83,11 +78,23 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 			s.globalErr, s.personalErr = globalErr, personalErr
 			if global != nil {
 				s.global = global
+				if s.failed != nil && s.failed.global != nil {
+					s.saveErr, s.failed = nil, nil
+				}
 			} else if !access.CanManageGlobal {
 				s.global = nil
+				if s.failed != nil && s.failed.global != nil {
+					s.saveErr, s.failed = nil, nil
+				}
 			}
 			if personal != nil {
 				s.personal = personal
+				if s.failed != nil && s.failed.personal != nil {
+					s.saveErr, s.failed = nil, nil
+				}
+			}
+			if globalErr == nil && personalErr == nil {
+				s.saveErr, s.failed = nil, nil
 			}
 		}
 	})
@@ -165,9 +172,6 @@ func (a *app) startDownloadSettingsSave(s *downloadSettingsState, c downloadSett
 	a.later(func() func() {
 		global, personal, err := c.save(ctx, client, access)
 		return func() {
-			if a.downloadSettings != s {
-				return
-			}
 			s.saving = false
 			if err != nil {
 				s.saveErr, s.failed = err, &c

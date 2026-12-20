@@ -196,6 +196,21 @@ func TestTrackingSettingsRefreshFailureKeepsTrackersAndSessionIsolation(t *testi
 		return tr != nil && !tr.loading && tr.problem == nil && !h.tt.HasText(zh.CommonRetry()) && h.tt.HasText("AniList")
 	})
 
+	// Unchanged refresh must not rebuild tracking rows.
+	h.tt.Frame()
+	remakesBefore := len(h.tt.Remakes())
+	h.a.loadTrackers()
+	h.until("tracking unchanged refresh settled", func() bool {
+		tr := h.a.tracking
+		return tr != nil && !tr.loading && tr.problem == nil
+	})
+	h.tt.Frame()
+	for _, r := range h.tt.Remakes()[remakesBefore:] {
+		if r.Remade() {
+			t.Fatalf("unchanged tracking refresh rebuilt %d nodes at %s (%s)", r.Made, r.At, r.Cause)
+		}
+	}
+
 	// Session reset clears tracking state.
 	h.a.resetSession()
 	if h.a.tracking != nil || h.a.trackerLogin != nil {

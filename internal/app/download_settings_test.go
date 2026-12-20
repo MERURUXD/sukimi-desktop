@@ -320,14 +320,24 @@ func TestDownloadSettingsRefreshKeepsContentDraftAndSessionIsolation(t *testing.
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 
-	var failAccess, failGlobal, gateAccess atomic.Bool
-	ready := make(chan struct{}, 1)
-	release := make(chan struct{})
+	var failAccess, failGlobal, failSave, gateAccess atomic.Bool
+	ready := make(chan struct{}, 2)
+	release := make(chan struct{}, 2)
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
 	trackingResponses(t, h, func(op string, body []byte) []byte {
 		if op == "DownloadSettingsAccount" {
 			if gateAccess.CompareAndSwap(true, false) {
-				ready <- struct{}{}
-				<-release
+				select {
+				case ready <- struct{}{}:
+				case <-done:
+					return body
+				}
+				select {
+				case <-release:
+				case <-done:
+					return body
+				}
 			}
 			if failAccess.Load() {
 				return []byte(`{"data":null,"errors":[{"message":"Forbidden"}]}`)
@@ -335,6 +345,9 @@ func TestDownloadSettingsRefreshKeepsContentDraftAndSessionIsolation(t *testing.
 		}
 		if op == "GlobalDownloadSettingsRead" && failGlobal.Load() {
 			return []byte(`{"data":null,"errors":[{"message":"Temporary outage"}]}`)
+		}
+		if op == "GlobalDownloadSettingsWrite" && failSave.Load() {
+			return []byte(`{"data":null,"errors":[{"message":"Save failed"}]}`)
 		}
 		return body
 	})
@@ -363,7 +376,7 @@ func TestDownloadSettingsRefreshKeepsContentDraftAndSessionIsolation(t *testing.
 	}
 
 	// Refresh fails: existing global/personal settings and draft stay visible, with non-destructive retry.
-	close(release)
+	release <- struct{}{}
 	h.until("download refresh failure", func() bool {
 		s := h.a.downloadSettings
 		return s != nil && !s.loading && s.accountErr != nil
@@ -390,24 +403,37 @@ func TestDownloadSettingsRefreshKeepsContentDraftAndSessionIsolation(t *testing.
 		t.Fatalf("retry overwrote unsaved draft: got %q", h.a.settingTexts["dl-path"].text)
 	}
 
-	// Late response with superseded reads version must be discarded and not overwrite current state.
-	release = make(chan struct{})
+	// A failed save shows a retry banner, and a subsequent successful reload clears stale saveErr/failed.
+	failSave.Store(true)
+	h.a.dlSaving = string(settingsGroupServerDownloads)
+	wantPath := "/fiction/failed-save"
+	if err := h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{Path: &wantPath}); err != nil {
+		t.Fatalf("saveGlobalDownloadSettings failed to start: %v", err)
+	}
+	h.until("download save failed", func() bool {
+		s := h.a.downloadSettings
+		return s != nil && !s.saving && s.saveErr != nil && s.failed != nil && h.tt.HasText(zh.CommonRetry())
+	})
+	failSave.Store(false)
+	h.a.loadDownloadSettings()
+	h.until("reload cleared stale saveErr", func() bool {
+		s := h.a.downloadSettings
+		return s != nil && !s.loading && s.saveErr == nil && s.failed == nil && !h.tt.HasText(zh.CommonRetry())
+	})
+
+	// Late response from a previous session must be discarded by session gen and resetSession must clear drafts.
+	prev := h.a.downloadSettings
 	gateAccess.Store(true)
 	failAccess.Store(true)
-	s := h.a.loadDownloadSettings()
+	h.a.loadDownloadSettings()
 	waitGatedResponse(t, ready)
-	s.reads++
-	s.loading = false
-	close(release)
-	h.settle()
-	if s.accountErr != nil {
-		t.Fatalf("stale download settings response overwrote newer state: %v", s.accountErr)
-	}
-
-	// Switching session/account must clear download settings state and unsaved drafts.
-	h.a.dlSaving = string(settingsGroupServerDownloads)
 	h.a.resetSession()
-	if h.a.downloadSettings != nil || h.a.settingTexts != nil || h.a.dlSaving != "" {
+	release <- struct{}{}
+	h.settle()
+	if h.a.downloadSettings != nil || h.a.settingTexts != nil {
 		t.Fatalf("resetSession did not clear download settings state and drafts")
+	}
+	if prev.accountErr != nil {
+		t.Fatalf("stale download settings response from previous session mutated old state: %v", prev.accountErr)
 	}
 }

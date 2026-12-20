@@ -12,7 +12,6 @@ import (
 // serverConf holds Shiki server settings. Do not snapshot them; read current server state on each visit before editing.
 type serverConf struct {
 	loading, loaded, saving bool
-	reads                   int
 	err                     error // Read error; a permission failure only explains that changes require an admin.
 	saveErr                 catalogError
 	settings                backend.ServerSettings
@@ -24,13 +23,15 @@ func (a *app) loadServerConf() {
 	if f == nil || !ok || f.loading || f.saving {
 		return
 	}
-	f.loading, f.err = true, nil
-	f.reads++
-	ctx, reads := a.sessionCtx, f.reads
+	f.loading = true
+	if !errors.Is(f.err, backend.ErrForbidden) {
+		f.err = nil
+	}
+	ctx := a.sessionCtx
 	a.later(func() func() {
 		v, err := server.ServerSettings(ctx)
 		return func() {
-			if a.serverConf != f || reads != f.reads {
+			if a.serverConf != f {
 				return
 			}
 			f.loading, f.err = false, err
@@ -45,7 +46,7 @@ func (a *app) loadServerConf() {
 func (a *app) saveServerConf(p backend.ServerSettingsPatch) {
 	f := a.serverConf
 	server, ok := a.conn.(backend.ServerConfig)
-	if f == nil || !ok || !f.loaded || f.loading || f.saving {
+	if f == nil || !ok || !f.loaded || f.loading || f.saving || f.err != nil {
 		return
 	}
 	f.saving, f.saveErr = true, nil
@@ -86,7 +87,6 @@ func (a *app) serverConfSettings() {
 		loaded     bool
 		loading    bool
 		saving     bool
-		reads      int
 		hasErr     bool
 		forbidden  bool
 		hasSaveErr bool
@@ -97,7 +97,6 @@ func (a *app) serverConfSettings() {
 			loaded:     f.loaded,
 			loading:    f.loading,
 			saving:     f.saving,
-			reads:      f.reads,
 			hasErr:     f.err != nil,
 			forbidden:  errors.Is(f.err, backend.ErrForbidden),
 			hasSaveErr: f.saveErr != nil,
@@ -116,8 +115,9 @@ func (a *app) serverConfSettings() {
 			})
 			return
 		}
-		off := f.saving || f.loading
-		offFn := live(func() bool { return f.saving || f.loading })
+		off := f.saving || f.loading || f.err != nil
+		offFn := live(func() bool { return f.saving || f.loading || f.err != nil })
+		busyFn := live(func() bool { return f.saving || f.loading })
 		v := f.settings
 		pick := func(key, label, hint string, opts [][2]string, value int, set func(*backend.ServerSettingsPatch, *int)) {
 			s := strconv.Itoa(value)
@@ -148,7 +148,7 @@ func (a *app) serverConfSettings() {
 			oneToTen = append(oneToTen, [2]string{strconv.Itoa(n), strconv.Itoa(n)})
 		}
 
-		settingsBusySection(m.SettingsServerSection(), m.SettingsSharedReadOnly(), offFn, func() {
+		settingsBusySection(m.SettingsServerSection(), m.SettingsSharedReadOnly(), busyFn, func() {
 			if f.err != nil {
 				settingsProblem(settingsErrorMessage(m, f.err), a.loadServerConf)
 			}

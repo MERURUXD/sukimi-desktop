@@ -129,7 +129,7 @@ func (a *app) loadTrackers() {
 		trackers, err := s.Trackers(ctx)
 		err = incomplete(err, locales.Messages.TrackingErrorMissingTrackerList)
 		return func() {
-			if a.tracking != t || t.version != v {
+			if t.version != v {
 				return
 			}
 			t.loading = false

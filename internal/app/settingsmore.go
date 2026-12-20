@@ -507,7 +507,6 @@ func (a *app) trackingSettings() {
 	type trKey struct {
 		loaded     bool
 		loading    bool
-		version    uint64
 		hasErr     bool
 		loggingOut int
 		loginID    int
@@ -535,7 +534,7 @@ func (a *app) trackingSettings() {
 			settingsProblem(errorDetail(m, tr.problem), a.loadTrackers)
 		}
 	}
-	settingsBusySection(m.SettingsTrackingSites(), note, live(func() bool { return tr.loaded && tr.loading }), func() {
+	settingsSection(m.SettingsTrackingSites(), note, func() {
 		ui.DynamicOn(live(func() trKey {
 			lid := 0
 			if a.trackerLogin != nil {
@@ -543,8 +542,7 @@ func (a *app) trackingSettings() {
 			}
 			return trKey{
 				loaded:     tr.loaded,
-				loading:    tr.loading,
-				version:    tr.version,
+				loading:    !tr.loaded && tr.loading,
 				hasErr:     tr.problem != nil,
 				loggingOut: tr.loggingOut,
 				loginID:    lid,

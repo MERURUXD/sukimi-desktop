@@ -142,17 +142,26 @@ func TestShikiServerSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
 
 	var failGet, failPatch atomic.Bool
 	var getCalls, patchCalls atomic.Int32
-	gateGet := make(chan struct{})
+	gateGet := make(chan struct{}, 2)
 	var gateActive atomic.Bool
-	gateReady := make(chan struct{}, 1)
+	gateReady := make(chan struct{}, 2)
+	done := make(chan struct{})
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v1/server/settings" {
 			if r.Method == http.MethodGet {
 				getCalls.Add(1)
 				if gateActive.CompareAndSwap(true, false) {
-					gateReady <- struct{}{}
-					<-gateGet
+					select {
+					case gateReady <- struct{}{}:
+					case <-done:
+						return
+					}
+					select {
+					case <-gateGet:
+					case <-done:
+						return
+					}
 				}
 				if failGet.Load() {
 					w.Header().Set("Content-Type", "application/json")
@@ -178,6 +187,7 @@ func TestShikiServerSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
 		s.Shiki.CloseStreams()
 		front.Close()
 	})
+	t.Cleanup(func() { close(done) })
 	h.url = front.URL
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
@@ -230,8 +240,16 @@ func TestShikiServerSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
 		t.Fatalf("reread failure did not show refresh retry button; visible: %q", h.tt.Texts())
 	}
 
-	// Clicking Retry must only trigger GET (reread), never resend PATCH with old write value.
+	// While server state is unknown (f.err != nil), editing/saving must remain disabled until reread succeeds.
 	patchesBefore := patchCalls.Load()
+	wantCache := 2048
+	h.a.saveServerConf(backend.ServerSettingsPatch{ImageCacheMiB: &wantCache})
+	h.settle()
+	if patchCalls.Load() != patchesBefore {
+		t.Fatalf("saveServerConf sent PATCH while server state was unknown (f.err != nil)")
+	}
+
+	// Clicking Retry must only trigger GET (reread), never resend PATCH with old write value.
 	getsBefore := getCalls.Load()
 	failGet.Store(false)
 	failPatch.Store(false)
@@ -254,11 +272,37 @@ func TestShikiServerSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
 	gateActive.Store(true)
 	failGet.Store(true)
 	h.a.loadServerConf()
-	<-gateReady
+	waitGatedResponse(t, gateReady)
 	h.a.resetSession()
-	close(gateGet)
+	gateGet <- struct{}{}
 	h.settle()
 	if h.a.serverConf != nil || h.a.settingTexts != nil {
 		t.Fatal("resetSession did not clear serverConf and settingTexts")
 	}
+
+	// 5. Non-admin revisiting server settings must keep ErrForbidden without flashing a loading placeholder.
+	failGet.Store(false)
+	h2 := newHarness(t, "NONE", nil, "")
+	h2.url = front.URL
+	h2.connect()
+	h2.shikiLogin("reader", "reader-pass-1")
+	openSettingsTab(h2, tabServer)
+	h2.until("regular user denied", func() bool {
+		return h2.a.serverConf != nil && !h2.a.serverConf.loading && errors.Is(h2.a.serverConf.err, backend.ErrForbidden)
+	})
+	gateActive.Store(true)
+	openSettingsTab(h2, tabGeneral)
+	openSettingsTab(h2, tabServer)
+	waitGatedResponse(t, gateReady)
+	h2.tt.Frame()
+	if !errors.Is(h2.a.serverConf.err, backend.ErrForbidden) {
+		t.Fatalf("non-admin revisit cleared ErrForbidden while loading: err=%v", h2.a.serverConf.err)
+	}
+	if h2.tt.HasText(zh.CommonLoading()) {
+		t.Fatalf("non-admin revisit flashed loading placeholder; visible: %q", h2.tt.Texts())
+	}
+	gateGet <- struct{}{}
+	h2.until("non-admin revisit settled", func() bool {
+		return h2.a.serverConf != nil && !h2.a.serverConf.loading && errors.Is(h2.a.serverConf.err, backend.ErrForbidden)
+	})
 }

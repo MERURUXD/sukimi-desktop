@@ -187,6 +187,20 @@ func TestBackupSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
 		t.Fatalf("backup retry lost draft: got %q", h.a.settingTexts["bk-path"].text)
 	}
 
+	// Unchanged refresh must not rebuild automatic backup controls.
+	h.tt.Frame()
+	remakesBefore := len(h.tt.Remakes())
+	h.a.loadBackupView()
+	h.until("backup unchanged refresh settled", func() bool {
+		return h.a.backupView != nil && !h.a.backupView.loading && h.a.backupView.err == nil
+	})
+	h.tt.Frame()
+	for _, r := range h.tt.Remakes()[remakesBefore:] {
+		if r.Remade() && r.Made > 0 {
+			t.Fatalf("unchanged backup refresh rebuilt %d nodes at %s (%s)", r.Made, r.At, r.Cause)
+		}
+	}
+
 	// Session reset clears state and drafts.
 	h.a.resetSession()
 	if h.a.backupView != nil || h.a.settingTexts != nil {

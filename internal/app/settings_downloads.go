@@ -38,7 +38,6 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 	type dlViewKey struct {
 		loading    bool
 		saving     bool
-		reads      int
 		hasAccErr  bool
 		hasG       bool
 		hasP       bool
@@ -58,7 +57,6 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 		k := dlViewKey{
 			loading:    s.loading,
 			saving:     s.saving,
-			reads:      s.reads,
 			hasAccErr:  s.accountErr != nil,
 			hasG:       s.global != nil,
 			hasP:       s.personal != nil,
@@ -98,9 +96,7 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 			if shared {
 				note = sharedNote(m, s.access.Legacy, s.access.CanManageGlobal)
 			}
-			settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool {
-				return s.saving && a.dlSaving == string(group) || s.loading && group == settingsGroupServerDownloads
-			}), func() {
+			settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool { return s.saving && a.dlSaving == string(group) }), func() {
 				if group == settingsGroupServerDownloads && s.accountErr != nil {
 					settingsProblem(settingsErrorMessage(m, s.accountErr), func() { a.loadDownloadSettings() })
 				}

@@ -395,7 +395,7 @@ func (a *app) resetSession() {
 	a.localSync = nil
 	a.resetLocalComics()
 	a.stopSyncRunner()
-	a.downloadSettings, a.dlSaving, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, "", nil, nil, nil, nil
+	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
 	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts = nil, nil, nil, nil
 	a.extensionStores = nil
 	// The rows belong to the old server. Any active count or delete keeps the busy lock until it finishes.
