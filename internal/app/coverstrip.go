@@ -37,7 +37,7 @@ func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 	wrap.OnHover(hov.Set)
 	wrapSize := wrap.Size()
 	wrap.Children(func() {
-		track := ui.Row().Label(label).Style(
+		track := ui.Row().Role(ui.RoleList).Label(label).Style(
 			style.Overflow(style.ScrollX), style.Gap(stripTileGap), style.Align(style.Start),
 			// Leave vertical room for hover lift and shadows so the scroll container does not clip them.
 			style.Padding(10, shelfRight, 12, pageLeft),

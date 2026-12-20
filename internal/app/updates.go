@@ -969,8 +969,12 @@ func groupSources(u *updates, g []int) []string {
 }
 
 func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) {
+	a.updateMenuTarget(row, row, slot, title, m)
+}
+
+func (a *app) updateMenuTarget(row, focus ui.Element, slot, title string, m *manga) {
 	c := ui.Current()
-	a.rowMenu(row, slot, locales.In(c.Locale()).CommonItemActions(title), func() []menuItem {
+	a.rowMenuTarget(row, focus, slot, locales.In(c.Locale()).CommonItemActions(title), func() []menuItem {
 		return append([]menuItem{detailItem(locales.In(c.Locale()).UpdatesViewDetails(), func() { a.openDetailFrom(m, sectionUpdate) })}, a.markMenuItems(m.id)...)
 	})
 }
@@ -1035,25 +1039,27 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 	sources := groupSources(u, g)
 	menuOpen := a.rowMenuOpen(slot)
 	hov := ui.NewSignal(false)
+	var coverBtn ui.Element
 	_, parts := accessibleCollapsibleHead(open, label, collapsibleHeadSpec{
 		rowStyle: func(row ui.Element) {
-			feedHead(row)
 			row.OnHover(hov.Set)
-			row.Style(style.Background(func() style.Color {
-				if hov.Get() || row.FocusWithin() || menuOpen() {
-					return rowHover
-				}
-				return style.Transparent
-			}))
-		},
-		leading: func(ui.Element) {
-			a.feedStack(m, sectionUpdate, slot)
+			row.Style(
+				style.Radius(feedItemR),
+				style.Background(func() style.Color {
+					if hov.Get() || row.FocusWithin() || menuOpen() {
+						return rowHover
+					}
+					return style.Transparent
+				}),
+			)
 		},
 		triggerStyle: func(trigger ui.Element) {
-			trigger.Style(style.Grow(1), style.MinWidth(0), style.Height(feedRowH), style.Gap(feedGutter), style.Align(style.Center), style.Justify(style.Start))
+			feedHead(trigger)
 			a.updateMenu(trigger, slot, title, m)
 		},
 		triggerBody: func(ui.Element) {
+			// Reserve the exact cover-stack slot for the sibling feedStack rendered in overlay.
+			ui.Box().Style(style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true))
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
 				feedTitleRow(unread > 0, fav, title, unread == 0)
 				ui.Show(live(func() bool { return !open.Get() }), func() {
@@ -1076,9 +1082,15 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 				}),
 			)
 		},
+		overlay: func(ui.Element) {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(feedPad), style.Top((feedRowH-feedCoverH)/2)).Children(func() {
+				coverBtn = a.feedStack(m, sectionUpdate, slot)
+			})
+		},
 	})
+	a.updateMenuTarget(coverBtn, parts.Trigger, slot, title, m)
 	parts.Panel(func(panel ui.Element) {
-		panel.Style(
+		panel.Role(ui.RoleList).Style(
 			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}}),
 			style.Enter(style.Collapse(true)),
 			style.Exit(style.Collapse(true)),
@@ -1106,7 +1118,7 @@ func (a *app) updateNested(u *updates, day string, ch update, withSource bool) {
 	row.Style(
 		style.Padding(4, 14, 4, feedPad), style.Gap(feedGutter), style.Radius(feedItemR), style.Align(style.Center), style.Justify(style.Start),
 		style.Background(func() style.Color {
-			if hov.Get() || row.FocusWithin() {
+			if hov.Get() {
 				return rowHover
 			}
 			return style.Transparent

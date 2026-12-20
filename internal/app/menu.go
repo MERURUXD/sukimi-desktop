@@ -111,16 +111,20 @@ func (a *app) rowMenuOpen(key any) func() bool {
 }
 
 func (a *app) rowMenu(e ui.Element, key any, label string, items func() []menuItem) bool {
+	return a.rowMenuTarget(e, e, key, label, items)
+}
+
+func (a *app) rowMenuTarget(e, focus ui.Element, key any, label string, items func() []menuItem) bool {
 	e.OnPointer(func(ev ui.PointerEvent) {
 		if ev.Kind == ui.PointerPress && ev.Button == 1 {
 			a.openMenuAtPoint(ev.Window, key, label, items())
 			if a.menu != nil {
-				a.menu.trigger = e
+				a.menu.trigger = focus
 			}
 			touch()
 		}
 	})
-	openKey := act(func() { a.openMenuAt(e, key, label, items(), true) })
+	openKey := act(func() { a.openMenuAt(focus, key, label, items(), true) })
 	e.OnShortcut(0, ui.KeyContextMenu, openKey)
 	e.OnShortcut(ui.Shift, ui.KeyF10, openKey)
 	return a.menu != nil && a.menu.key == key

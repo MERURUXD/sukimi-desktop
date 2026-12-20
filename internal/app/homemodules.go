@@ -179,7 +179,7 @@ func (a *app) homeTileRow(module string, tiles []homeTile, n int, w float32, bat
 	c := ui.Current()
 	tw := homeTileWidth(w, n)
 	swap := module == "random" && !c.Preferences().ReduceMotion
-	ui.Row().Style(s.Gap(homeTileGap), s.Align(s.Start)).Children(func() {
+	ui.Row().Role(ui.RoleList).Style(s.Gap(homeTileGap), s.Align(s.Start)).Children(func() {
 		for i, x := range tiles {
 			slot := module + ":" + strconv.Itoa(x.m.id)
 			if module == "random" {

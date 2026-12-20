@@ -1,6 +1,9 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // accessibleListItem builds a focusable list-item row with an explicit RoleListItem,
 // accessible label, and optional checked state. Using RoleListItem avoids RoleGroup
@@ -27,16 +30,17 @@ func accessibleWorkCard[S ui.StringValue](label S, checked ...func() bool) ui.El
 type collapsibleHeadSpec struct {
 	rowStyle     func(row ui.Element)
 	triggerStyle func(trigger ui.Element)
-	leading      func(row ui.Element)
 	triggerBody  func(row ui.Element)
-	trailing     func(row ui.Element)
+	overlay      func(row ui.Element)
 }
 
-// accessibleCollapsibleHead builds a collapsible header whose disclosure trigger and
-// sibling action buttons live inside an outer non-presentational row. MyGo's RoleDisclosure
-// is presentational and prunes all descendants from the accessibility tree, so interactive
-// buttons (cover links, more-actions menus) must be placed in leading or trailing rather
-// than inside triggerBody. Callers invoke parts.Panel(...) after this call in the parent column.
+// accessibleCollapsibleHead builds a collapsible header whose disclosure trigger spans the
+// full outer row (preserving full-row pointer hit testing, context menus, rounded keyboard
+// focus ring, and descendant text click targets) while keeping interactive sibling buttons
+// (cover links, more-actions menus) in overlay outside RoleDisclosure so MyGo's presentational
+// disclosure role does not prune them from the accessibility tree. Callers reserve matching
+// space inside triggerBody and position overlay controls over their exact slots. Callers
+// invoke parts.Panel(...) after this call in the parent column.
 func accessibleCollapsibleHead[S ui.StringValue](open *ui.Signal[bool], label S, spec collapsibleHeadSpec) (ui.Element, *ui.CollapsibleParts) {
 	var parts *ui.CollapsibleParts
 	row := ui.Row()
@@ -44,19 +48,16 @@ func accessibleCollapsibleHead[S ui.StringValue](open *ui.Signal[bool], label S,
 		spec.rowStyle(row)
 	}
 	row.Children(func() {
-		if spec.leading != nil {
-			spec.leading(row)
-		}
 		parts = ui.CollapsibleBase(open)
-		parts.Trigger.Label(label)
+		parts.Trigger.Label(label).Style(style.Grow(1), style.MinWidth(0))
 		if spec.triggerStyle != nil {
 			spec.triggerStyle(parts.Trigger)
 		}
 		if spec.triggerBody != nil {
 			parts.Trigger.Children(func() { spec.triggerBody(row) })
 		}
-		if spec.trailing != nil {
-			spec.trailing(row)
+		if spec.overlay != nil {
+			spec.overlay(row)
 		}
 	})
 	return row, parts

@@ -9,6 +9,26 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func assertEveryListItemInList(t *testing.T, tt *ui.Tester, view string) {
+	t.Helper()
+	tree := tt.Access()
+	for i, n := range tree.Nodes {
+		if n.Role != ui.RoleListItem {
+			continue
+		}
+		found := false
+		for p := n.Parent; p >= 0 && p < len(tree.Nodes); p = tree.Nodes[p].Parent {
+			if tree.Nodes[p].Role == ui.RoleList {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("%s: RoleListItem node[%d] (%q) has no RoleList ancestor", view, i, n.Label)
+		}
+	}
+}
+
 func assertNoUnnamedFocusableGroups(t *testing.T, tt *ui.Tester, view string) {
 	t.Helper()
 	var bad []ui.AccessInfo
@@ -66,6 +86,7 @@ func TestA11yLibraryCards(t *testing.T) {
 	h.settle()
 
 	assertNoUnnamedFocusableGroups(t, h.tt, "library")
+	assertEveryListItemInList(t, h.tt, "library")
 
 	// Tab across the library and verify no focusable node degrades to an unnamed RoleGroup
 	// and manga tiles expose non-empty localized names with RoleListItem.
@@ -118,27 +139,68 @@ func TestA11yUpdatesGroupAndNestedActions(t *testing.T) {
 	h.settle()
 
 	assertNoUnnamedFocusableGroups(t, h.tt, "updates collapsed")
+	assertEveryListItemInList(t, h.tt, "updates collapsed")
 
-	// Collapsed update group: cover button must be exposed alongside the disclosure trigger.
+	// Collapsed update group: cover button must be exposed alongside the disclosure trigger,
+	// and the disclosure trigger must span the full outer row (including left padding and cover gutter).
 	coverLabel := zh.FeedDetailsFor("虚构作品 4")
-	if _, ok := findFocusableAccess(h.tt, ui.RoleButton, coverLabel); !ok {
+	coverInfo, ok := findFocusableAccess(h.tt, ui.RoleButton, coverLabel)
+	if !ok {
 		t.Errorf("updates group cover button %q pruned from accessibility tree", coverLabel)
 	}
 	groupTrigger, ok := findFocusableAccessContaining(h.tt, ui.RoleDisclosure, "虚构作品 4")
 	if !ok {
 		t.Fatalf("updates group disclosure trigger for 虚构作品 4 not found")
 	}
+	if groupTrigger.Bounds.X > coverInfo.Bounds.X-feedPad+1 {
+		t.Errorf("updates group trigger left edge %.1f does not include left padding before cover %.1f", groupTrigger.Bounds.X, coverInfo.Bounds.X)
+	}
+	if groupTrigger.Bounds.X+groupTrigger.Bounds.W < coverInfo.Bounds.X+coverInfo.Bounds.W+feedGutter {
+		t.Errorf("updates group trigger bounds %+v do not cover row past cover %+v", groupTrigger.Bounds, coverInfo.Bounds)
+	}
 
-	// Expand the group and verify nested rows are RoleListItem and mark-read buttons are exposed.
-	h.click(groupTrigger.Name)
+	// Clicking left padding, cover-to-text gap, and right edge must all toggle the group.
 	nestedLabel := zh.UpdatesNestedLabel("虚构作品 4", "第 5 话", zh.UpdatesUnread())
+	midY := groupTrigger.Bounds.Y + groupTrigger.Bounds.H/2
+	clickAt := func(x, y float32) {
+		h.tt.ClickAt(ui.Point{X: x, Y: y})
+		h.settle()
+	}
+	clickAt(groupTrigger.Bounds.X+2, midY) // left padding expands
+	if _, ok := h.tt.Find(nestedLabel); !ok {
+		t.Fatalf("clicking updates group left padding did not expand group")
+	}
+	clickAt(coverInfo.Bounds.X+coverInfo.Bounds.W+feedGutter/2, midY) // cover-to-text gap collapses
+	if _, ok := h.tt.Find(nestedLabel); ok {
+		t.Fatalf("clicking updates group cover-to-text gap did not collapse group")
+	}
+	clickAt(groupTrigger.Bounds.X+groupTrigger.Bounds.W-2, midY) // right edge expands
 	h.until("updates group expanded", func() bool {
 		_, ok := h.tt.Find(nestedLabel)
 		return ok
 	})
 	h.settle()
 
+	// Right-clicking on the cover or right edge must open the group context menu.
+	for _, pt := range []struct {
+		name string
+		x    float32
+	}{
+		{"cover", coverInfo.Bounds.X + coverInfo.Bounds.W/2},
+		{"right edge", groupTrigger.Bounds.X + groupTrigger.Bounds.W - 2},
+	} {
+		h.tt.RightClickAt(ui.Point{X: pt.x, Y: midY})
+		h.tt.Frame()
+		if h.a.menu == nil {
+			t.Errorf("right-clicking updates group %s did not open context menu", pt.name)
+		} else {
+			h.tt.Key(0, ui.KeyEscape)
+			h.tt.Frame()
+		}
+	}
+
 	assertNoUnnamedFocusableGroups(t, h.tt, "updates expanded")
+	assertEveryListItemInList(t, h.tt, "updates expanded")
 
 	if _, ok := findFocusableAccess(h.tt, ui.RoleListItem, nestedLabel); !ok {
 		t.Errorf("expanded updateNested row %q missing focusable RoleListItem", nestedLabel)
@@ -166,36 +228,104 @@ func TestA11yDownloadsGroupAndRows(t *testing.T) {
 	h.settle()
 
 	assertNoUnnamedFocusableGroups(t, h.tt, "downloads")
+	assertEveryListItemInList(t, h.tt, "downloads")
 
-	// Download group header: disclosure trigger AND trailing "more actions" button must both be exposed.
+	// Download group header: disclosure trigger AND trailing "more actions" button must both be exposed,
+	// and the trigger must span the full outer row (including left padding, gap before more, chevron, and right padding).
 	groupName := zh.DownloadsGroupAccessible("虚构作品 2", 2)
 	groupInfo, ok := findFocusableAccess(h.tt, ui.RoleDisclosure, groupName)
 	if !ok {
 		t.Fatalf("download group disclosure %q not found", groupName)
 	}
-	moreCount := 0
+	var moreInfo ui.AccessInfo
+	moreFound := false
 	for _, info := range h.tt.AccessAll() {
 		if info.Focusable && info.Role == ui.RoleButton && info.Name == zh.DownloadsMoreActions() {
-			// Check if this button lies on the same horizontal band as the group header.
 			if info.Bounds.Y >= groupInfo.Bounds.Y-2 && info.Bounds.Y <= groupInfo.Bounds.Y+groupInfo.Bounds.H+2 {
-				moreCount++
+				moreInfo = info
+				moreFound = true
+				break
 			}
 		}
 	}
-	if moreCount == 0 {
-		t.Errorf("download group more-actions button %q pruned from accessibility tree", zh.DownloadsMoreActions())
+	if !moreFound {
+		t.Fatalf("download group more-actions button %q pruned from accessibility tree", zh.DownloadsMoreActions())
+	}
+	if groupInfo.Bounds.X+groupInfo.Bounds.W < moreInfo.Bounds.X+moreInfo.Bounds.W+18 {
+		t.Errorf("download group trigger bounds %+v do not cover chevron and right padding past more button %+v", groupInfo.Bounds, moreInfo.Bounds)
 	}
 
-	// Non-finished and finished download rows must expose RoleListItem and not degrade to RoleGroup.
+	// Verify full-row click targets: left padding, gap before more button, and chevron all toggle the group,
+	// while pressing elsewhere and releasing on the chevron must NOT toggle it.
+	midY := groupInfo.Bounds.Y + groupInfo.Bounds.H/2
+	chevronX := moreInfo.Bounds.X + moreInfo.Bounds.W + 12
+	subLabel := downloadRowLabel(apitest.Download{Manga: 2, Chapter: apitest.ChapterID(2, 1), State: "QUEUED"})
+	h.tt.ClickAt(ui.Point{X: groupInfo.Bounds.X + 2, Y: midY}) // left padding expands
+	h.settle()
+	if _, ok := h.tt.Find(subLabel); !ok {
+		t.Fatalf("clicking download group left padding did not expand group")
+	}
+	assertEveryListItemInList(t, h.tt, "downloads expanded")
+
+	h.tt.ClickAt(ui.Point{X: moreInfo.Bounds.X - 10, Y: midY}) // gap between status and more collapses
+	h.settle()
+	if _, ok := h.tt.Find(subLabel); ok {
+		t.Fatalf("clicking gap before download group more button did not collapse group")
+	}
+
+	// Pressing outside and releasing on the chevron must NOT toggle.
+	h.tt.Press(ui.Point{X: 4, Y: 4}, 0)
+	h.tt.Release(ui.Point{X: chevronX, Y: midY})
+	h.settle()
+	if _, ok := h.tt.Find(subLabel); ok {
+		t.Errorf("pressing outside and releasing on download group chevron unexpectedly expanded group")
+	}
+
+	// Clicking directly on the chevron expands.
+	h.tt.ClickAt(ui.Point{X: chevronX, Y: midY})
+	h.settle()
+	if _, ok := h.tt.Find(subLabel); !ok {
+		t.Fatalf("clicking download group chevron did not expand group")
+	}
+
+	// Right-clicking on more button, chevron, and right padding must open the group context menu.
+	for _, pt := range []struct {
+		name string
+		x    float32
+	}{
+		{"more button", moreInfo.Bounds.X + moreInfo.Bounds.W/2},
+		{"chevron", chevronX},
+		{"right padding", groupInfo.Bounds.X + groupInfo.Bounds.W - 2},
+	} {
+		h.tt.RightClickAt(ui.Point{X: pt.x, Y: midY})
+		h.tt.Frame()
+		if h.a.menu == nil {
+			t.Errorf("right-clicking download group %s did not open context menu", pt.name)
+		} else {
+			h.tt.Key(0, ui.KeyEscape)
+			h.tt.Frame()
+		}
+	}
+
+	// Non-finished download rows must expose focusable RoleListItem; finished rows remain non-focusable (matching main).
 	for _, d := range []apitest.Download{
 		{Manga: 1, Chapter: apitest.ChapterID(1, 1), State: "DOWNLOADING"},
 		{Manga: 3, Chapter: apitest.ChapterID(3, 1), State: "ERROR"},
-		{Manga: 4, Chapter: apitest.ChapterID(4, 1), State: "FINISHED"},
 	} {
 		want := downloadRowLabel(d)
 		assertNoFocusableRoleGroupNamed(t, h.tt, "downloads", want)
 		if _, ok := findFocusableAccess(h.tt, ui.RoleListItem, want); !ok {
 			t.Errorf("download row %q missing focusable RoleListItem", want)
+		}
+	}
+	finishedWant := downloadRowLabel(apitest.Download{Manga: 4, Chapter: apitest.ChapterID(4, 1), State: "FINISHED"})
+	for range 30 {
+		h.tt.Key(0, ui.KeyTab)
+		h.tt.Frame()
+		for _, info := range h.tt.AccessAll() {
+			if info.Focused && info.Name == finishedWant {
+				t.Errorf("finished download row %q should not be a keyboard Tab stop (matching main)", finishedWant)
+			}
 		}
 	}
 }
@@ -208,6 +338,7 @@ func TestA11yDetailChapterAndVersionRows(t *testing.T) {
 	u.settle()
 
 	assertNoUnnamedFocusableGroups(t, u.tt, "detail")
+	assertEveryListItemInList(t, u.tt, "detail")
 
 	chLabel := zh.DetailChapterRowUnread("第 2 话")
 	assertNoFocusableRoleGroupNamed(t, u.tt, "detail chapterRow", chLabel)
@@ -253,6 +384,7 @@ func TestA11yBrowseAndSourceCatalog(t *testing.T) {
 	h.settle()
 
 	assertNoUnnamedFocusableGroups(t, h.tt, "browse sources")
+	assertEveryListItemInList(t, h.tt, "browse sources")
 
 	src := h.a.browse.sources[0]
 	srcLabel := zh.BrowseOpenSource(src.name)
@@ -267,6 +399,7 @@ func TestA11yBrowseAndSourceCatalog(t *testing.T) {
 	h.settle()
 
 	assertNoUnnamedFocusableGroups(t, h.tt, "browse extensions")
+	assertEveryListItemInList(t, h.tt, "browse extensions")
 
 	ext := h.a.browse.exts[0]
 	assertNoFocusableRoleGroupNamed(t, h.tt, "browse extRow", ext.name)
@@ -282,6 +415,7 @@ func TestA11yBrowseAndSourceCatalog(t *testing.T) {
 	h.settle()
 
 	assertNoUnnamedFocusableGroups(t, h.tt, "source catalog")
+	assertEveryListItemInList(t, h.tt, "source catalog")
 
 	item := h.a.browse.open.items[0]
 	assertNoFocusableRoleGroupNamed(t, h.tt, "source catalog", item.title)
@@ -299,6 +433,7 @@ func TestA11yHomeWidgets(t *testing.T) {
 	})
 	h.settle()
 	assertNoUnnamedFocusableGroups(t, h.tt, "home downloads")
+	assertEveryListItemInList(t, h.tt, "home downloads")
 	dlLabel := zh.HomeDownloadRowLabel("虚构作品 1", "第 2 话", zh.HomeDownloadFailed())
 	if _, ok := findFocusableAccess(h.tt, ui.RoleListItem, dlLabel); !ok {
 		t.Errorf("homeDownloadRow %q missing focusable RoleListItem", dlLabel)
@@ -313,6 +448,7 @@ func TestA11yHomeWidgets(t *testing.T) {
 	h2.settle()
 
 	assertNoUnnamedFocusableGroups(t, h2.tt, "home")
+	assertEveryListItemInList(t, h2.tt, "home")
 
 	if _, ok := findFocusableAccessContaining(h2.tt, ui.RoleListItem, "虚构作品 "); !ok {
 		t.Errorf("home week/module cards missing focusable RoleListItem")
@@ -329,6 +465,7 @@ func TestA11yOfflineShelf(t *testing.T) {
 	h.settle()
 
 	assertNoUnnamedFocusableGroups(t, h.tt, "offline shelf")
+	assertEveryListItemInList(t, h.tt, "offline shelf")
 
 	want := zh.OfflineWorkLabel("虚构作品 2", 1)
 	if _, ok := findFocusableAccess(h.tt, ui.RoleListItem, want); !ok {

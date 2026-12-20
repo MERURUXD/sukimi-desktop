@@ -470,11 +470,12 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 		}
 		return top
 	}
+	var moreBtn ui.Element
 	_, parts := accessibleCollapsibleHead(open, func() string { return m.DownloadsGroupAccessible(title, count()) }, collapsibleHeadSpec{
 		rowStyle: func(row ui.Element) {
 			row.OnHover(hov.Set)
 			row.Style(
-				style.Height(look.h), style.Padding(0, 8), style.Gap(14), style.Radius(rowR), style.Align(style.Center), style.Justify(style.Start),
+				style.Radius(rowR),
 				style.Background(func() style.Color {
 					if hov.Get() || row.FocusWithin() || menuOpen() {
 						return rowHover
@@ -484,7 +485,9 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 			)
 		},
 		triggerStyle: func(trigger ui.Element) {
-			trigger.Key(key).Style(style.Grow(1), style.MinWidth(0), style.Height(look.h), style.Gap(14), style.Align(style.Center), style.Justify(style.Start))
+			trigger.Key(key).Style(
+				style.Height(look.h), style.Padding(0, 8), style.Gap(14), style.Radius(rowR), style.Align(style.Center), style.Justify(style.Start),
+			)
 			a.rowMenu(trigger, key, m.CommonItemActions(title), items)
 		},
 		triggerBody: func(row ui.Element) {
@@ -528,37 +531,34 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 					})
 				})
 			})
-		},
-		trailing: func(row ui.Element) {
-			show := func() bool { return hov.Get() || row.FocusWithin() || menuOpen() }
 			ui.Row().Style(style.Width(dlActionsW), style.NoShrink(true), style.Gap(4), style.Align(style.Center), style.Justify(style.End)).Children(func() {
-				a.downloadMoreButton("downloads-more-"+key, show, func(more ui.Element) {
+				// Reserve the exact 32x32 slot for the sibling more-actions button rendered in overlay.
+				ui.Box().Style(style.Width(32), style.Height(32), style.NoShrink(true))
+				animIcon(iconChevronDown, 18, iconAnimOpts{
+					Hovered: hov.Get, Active: open.Get, Color: style.Palette.TextMuted,
+				}).Style(
+					style.Width(18), style.Height(18), style.NoShrink(true),
+					style.Rotate(func() float32 {
+						if open.Get() {
+							return 180
+						}
+						return 0
+					}),
+				)
+			})
+		},
+		overlay: func(row ui.Element) {
+			show := func() bool { return hov.Get() || row.FocusWithin() || menuOpen() }
+			ui.Box().Style(style.Position(style.Absolute), style.Right(8+18+4), style.Top((look.h-32)/2)).Children(func() {
+				moreBtn = a.downloadMoreButton("downloads-more-"+key, show, func(more ui.Element) {
 					a.openMenuBelow(more, "downloads-more-"+key, m.CommonItemActions(title), items())
-				})
-				chev := ui.Box().Style(style.Width(18), style.Height(18), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center))
-				chev.OnPointer(func(ev ui.PointerEvent) {
-					if ev.Kind == ui.PointerRelease && ev.Button == 0 {
-						open.Set(!open.Peek())
-					}
-				})
-				chev.Children(func() {
-					animIcon(iconChevronDown, 18, iconAnimOpts{
-						Hovered: hov.Get, Active: open.Get, Color: style.Palette.TextMuted,
-					}).Style(
-						style.Width(18), style.Height(18), style.NoShrink(true),
-						style.Rotate(func() float32 {
-							if open.Get() {
-								return 180
-							}
-							return 0
-						}),
-					)
 				})
 			})
 		},
 	})
+	a.rowMenuTarget(moreBtn, parts.Trigger, key, m.CommonItemActions(title), items)
 	parts.Panel(func(panel ui.Element) {
-		panel.Style(
+		panel.Role(ui.RoleList).Style(
 			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}}),
 			style.Enter(style.Collapse(true)),
 			style.Exit(style.Collapse(true)),
@@ -609,7 +609,7 @@ func dlBar(q *downloads, t *ui.Theme, progress func() float64) {
 }
 
 // downloadMoreButton keeps the trailing slot for DownloadsMoreActions reserved. Show its icon while hovered, focused, or its menu is open.
-func (a *app) downloadMoreButton(key string, show func() bool, open func(more ui.Element)) {
+func (a *app) downloadMoreButton(key string, show func() bool, open func(more ui.Element)) ui.Element {
 	m := locales.In(ui.Current().Locale())
 	hov := ui.NewSignal(false)
 	more := ui.ButtonBase().Key(key).Label(m.DownloadsMoreActions()).Tooltip(m.DownloadsMoreActions()).Style(
@@ -628,6 +628,7 @@ func (a *app) downloadMoreButton(key string, show func() bool, open func(more ui
 		})
 	})
 	more.OnClick(act(func() { open(more) }))
+	return more
 }
 
 func downloadStateLabel(m locales.Messages, state backend.DownloadState) string {
@@ -689,7 +690,12 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 	if sub {
 		h = dlSubH
 	}
-	row := accessibleListItem(m.DownloadsItemAccessible(d.title, d.name, state)).Key(key)
+	var row ui.Element
+	if d.state == backend.DownloadFinished {
+		row = ui.Row().Role(ui.RoleListItem).Label(m.DownloadsItemAccessible(d.title, d.name, state)).Key(key)
+	} else {
+		row = accessibleListItem(m.DownloadsItemAccessible(d.title, d.name, state)).Key(key)
+	}
 	row.Style(
 		style.Height(h), style.Padding(0, 8), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {
