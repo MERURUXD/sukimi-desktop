@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
 )
@@ -735,6 +736,60 @@ func TestFetchChapterStaleJoinReplaceIgnored(t *testing.T) {
 		releaseCh2()
 		h.until("upgraded chapter 2 applied", func() bool { return h.at("第 2 话", "1 / 8") && len(r.fetching) == 0 })
 	})
+
+	t.Run("clearsPendingJumpState", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 3, 8
+		h.a.cfg.Reading = "ltr"
+		h.connect()
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+		h.until("reader", func() bool { return h.a.screen == screenReader })
+		r := h.a.reader
+		h.until("chapter 2 loaded", func() bool { return h.at("第 2 话", "1 / 8") && len(r.fetching) == 0 })
+
+		ch1 := r.chapterStep(0)
+		sp := rewind.Spot{Manga: ch1.d.m.id, Chapter: ch1.id, Name: ch1.chapter().name, Page: 3}
+		r.rewindPending = &rewind.Entry{Origin: r.rewindSpot(), At: sp}
+		landing := sp
+		r.landing = &landing
+		cont := sp
+		r.continuing = &cont
+
+		releaseCh1 := h.fake.Hold("ChapterPages")
+		defer releaseCh1()
+		h.a.goChapter(ch1)
+		h.until("chapter 1 replace held", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.fetching[ch1] == joinReplace && waiting == 1
+		})
+
+		// Re-selecting the current chapter supersedes the in-flight jump to chapter 1.
+		h.a.goChapter(r.here())
+
+		releaseCh1()
+		h.until("stale chapter 1 finished", func() bool { return len(r.fetching) == 0 })
+		h.tt.Frame()
+
+		if r.rewindPending != nil {
+			t.Fatalf("stale joinReplace left rewindPending set: %+v", r.rewindPending)
+		}
+		if r.landing != nil {
+			t.Fatalf("stale joinReplace left landing set: %+v", r.landing)
+		}
+		if r.continuing != nil {
+			t.Fatalf("stale joinReplace left continuing set: %+v", r.continuing)
+		}
+
+		// A later normal jump to chapter 1 must not consume the discarded look-back or landing state.
+		h.a.goChapter(ch1)
+		h.until("chapter 1 loaded normally", func() bool { return h.at("第 1 话", "1 / 8") && len(r.fetching) == 0 })
+		if r.rewind != nil {
+			t.Fatalf("subsequent normal jump activated stale look-back: %+v", r.rewind)
+		}
+		if r.landingOnly {
+			t.Fatal("subsequent normal jump inherited stale landingOnly")
+		}
+	})
 }
 
 // Turning backward at chapter start requests the previous chapter (joinPrepend). If the user turns forward before it returns,
@@ -815,4 +870,25 @@ func TestFetchChapterStaleJoinPrependIgnored(t *testing.T) {
 			t.Fatal("stale joinPrepend failure displayed an error capsule")
 		}
 	})
+}
+
+// Turning back from page 2 to page 1 sets half=1 even on a non-split page; pressing PageUp again must still cross to the previous chapter.
+func TestTurnBackFromSecondPageCrossesToPreviousChapter(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 8
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	r := h.a.reader
+	h.until("chapter 2 loaded", func() bool { return h.at("第 2 话", "1 / 8") && len(r.fetching) == 0 })
+
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("chapter 2 page 2", func() bool { return h.at("第 2 话", "2 / 8") })
+
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("back to chapter 2 page 1", func() bool { return h.at("第 2 话", "1 / 8") })
+
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("crossed to chapter 1 last page", func() bool { return h.at("第 1 话", "8 / 8") && len(r.fetching) == 0 })
 }

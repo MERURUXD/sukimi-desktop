@@ -662,6 +662,19 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				}
 			case joinReplace:
 				if reqSeq != r.replaceSeq {
+					// A superseded jump must not leave its target's pending look-back or landing state for a later jump to consume.
+					if r.rewindPending != nil && r.rewindPending.At.Chapter == s.id {
+						r.rewindPending = nil
+						if r.continuing != nil && r.continuing.Chapter == s.id {
+							r.continuing = nil
+						}
+					}
+					if r.landing != nil && r.landing.Chapter == s.id {
+						r.landing = nil
+						if r.continuing != nil && r.continuing.Chapter == s.id {
+							r.continuing = nil
+						}
+					}
 					return
 				}
 			}

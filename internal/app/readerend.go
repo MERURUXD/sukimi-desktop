@@ -319,9 +319,9 @@ func (r *reader) stillPushed() bool {
 	return r.pushed
 }
 
-// stillPulled invalidates the past-start request once the reader leaves the first page and half. Returning does not restore it.
+// stillPulled invalidates the past-start request once the reader leaves the first page (or first half of a split page). Returning does not restore it.
 func (r *reader) stillPulled() bool {
-	if r.pulled && (r.index != 0 || r.half != 0) {
+	if r.pulled && (r.index != 0 || r.halved() && r.half != 0) {
 		r.pulled = false
 	}
 	return r.pulled
