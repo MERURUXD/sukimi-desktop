@@ -209,7 +209,7 @@ func TestHistoryRowKeyboardAndNestedActions(t *testing.T) {
 	// Make work 1's latest history entry its final chapter (chapter 3) so opening it does not prefetch a next chapter.
 	h := historyHarness(t, func(f *apitest.Server) {
 		c := f.ChapterState(apitest.ChapterID(1, 3))
-		c.LastReadAt = time.Now().Add(-time.Minute).Unix()
+		c.LastReadAt = f.Now.Add(-time.Minute).Unix()
 		c.LastPage = 0
 		f.SetChapter(c.ID, c)
 	})

@@ -49,8 +49,11 @@ func checkTextFields(t *testing.T, h *harness, where string) (seen int) {
 func TestTextFieldsKeepFocusWhileTyping(t *testing.T) {
 	heavyTest(t)
 	setForTest(t, &upscaleSupported, true)
+	// Create the cache dir before newHarness and join workers so RemoveAll runs after writes finish.
+	cacheDir := t.TempDir()
 	h := newHarness(t, "NONE", nil, "")
-	h.useCacheRoot(t.TempDir())
+	h.useCacheRoot(cacheDir)
+	joinCacheWorkers(t, h)
 	total := checkTextFields(t, h, "connect page")
 	act(func() { h.a.server = "" })()
 	h.tt.Frame()
