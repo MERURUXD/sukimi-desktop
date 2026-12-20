@@ -30,6 +30,7 @@ type shell struct {
 	version                  func() string                                // The packaged version; empty under go run and tests.
 	saveCover                func(mygo.SaveDialogOptions) (string, error) // Default to mygo.Dialog.Save when nil.
 	openFile                 func(mygo.OpenDialogOptions) ([]string, error)
+	dialogParent             func() *mygo.Window                        // Returns the active main window when safe to attach a native dialog.
 	notify                   func(id, title, body string, image []byte) // image contains encoded PNG or JPEG data and may be empty.
 	// close uses the window-close path and triggers OnClose.
 	minimize, toggleMaximize, close func()

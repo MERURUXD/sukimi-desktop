@@ -144,20 +144,6 @@ func (a *app) saveBackupSettings(group settingsGroup, p backend.AutoBackupSettin
 	})
 }
 
-func (a *app) saveDialog() func(mygo.SaveDialogOptions) (string, error) {
-	if a.shell.saveCover != nil {
-		return a.shell.saveCover
-	}
-	return mygo.Dialog.Save
-}
-
-func (a *app) openDialog() func(mygo.OpenDialogOptions) ([]string, error) {
-	if a.shell.openFile != nil {
-		return a.shell.openFile
-	}
-	return mygo.Dialog.Open
-}
-
 func backupFileFilter(m locales.Messages) []mygo.FileFilter {
 	return []mygo.FileFilter{{Name: m.SettingsBackupFileFilter(), Extensions: []string{"tachibk"}}}
 }

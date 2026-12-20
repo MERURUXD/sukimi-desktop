@@ -218,9 +218,13 @@ func (a *app) savePages(keys []pageKey) {
 	if len(ps) == 0 {
 		return
 	}
-	dialog := a.saveDialog()
+	dialog, release, ok := a.beginSaveDialogSession()
+	if !ok {
+		return
+	}
 	report := func(text string) func() { return a.readerReport(r, text) }
 	a.later(func() func() {
+		defer release()
 		saved := 0
 		for k, p := range ps {
 			data, err := loads[k]()

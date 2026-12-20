@@ -101,28 +101,32 @@ func (a *app) scheduleStorage(p *storagePlan) {
 }
 
 func (a *app) pickStorage(action storageAction, from string) {
+	if a.storage.checking || a.cfg.StoragePlan != nil || a.offlineMoving {
+		return
+	}
 	m := a.messages()
-	paths, err := a.openDialog()(mygo.OpenDialogOptions{Title: m.SettingsStorageFolder(), Directory: true})
-	if err != nil {
-		a.fail(storageError(m, err))
-		return
-	}
-	if len(paths) == 0 {
-		return
-	}
+	dialog := a.openDialog()
 	protected := protectedStorage(a.dial.LocalDir(), a.offlineRoot, a.cacheRoot, a.imageRoot(), a.upscaleCacheRoot())
-	to := filepath.Join(paths[0], action.folder())
 	a.storage.checking = true
 	gen := a.gen
+	a.inflight.Add(1)
 	go func() {
-		target, err := checkStorageTarget(to, protected)
+		paths, err := dialog(mygo.OpenDialogOptions{Title: m.SettingsStorageFolder(), Directory: true})
+		var target string
+		if err == nil && len(paths) > 0 {
+			target, err = checkStorageTarget(filepath.Join(paths[0], action.folder()), protected)
+		}
 		a.post(func() {
+			a.inflight.Add(-1)
 			a.storage.checking = false
 			if gen != a.gen {
 				return
 			}
 			if err != nil {
 				a.fail(storageError(a.messages(), err))
+				return
+			}
+			if len(paths) == 0 {
 				return
 			}
 			a.scheduleStorage(&storagePlan{Action: action, From: from, To: target})

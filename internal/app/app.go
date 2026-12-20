@@ -192,6 +192,7 @@ type app struct {
 	localComics      *localComicsState
 	syncAuto         *autoSync
 	backupView       *backupView
+	fileDialogs      fileDialogGate
 	suwayomiImport   *suwayomiImport
 	serverConf       *serverConf
 	// dial identifies servers and opens sessions, including embedded Shiki.

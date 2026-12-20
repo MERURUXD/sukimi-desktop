@@ -129,6 +129,14 @@ func Run() {
 				}
 			},
 			focused: func() bool { return win.IsVisible() && win.IsFocused() },
+			dialogParent: func() *mygo.Window {
+				if win == nil || win.IsDestroyed() || !win.IsVisible() {
+					return nil
+				}
+				return win
+			},
+			openFile:  mygo.Dialog.Open,
+			saveCover: mygo.Dialog.Save,
 		}
 		a.shell.touchBar = openTouchBar(win)
 		mygo.App.OnNotificationClick(func(id string) {
