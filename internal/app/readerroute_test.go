@@ -557,9 +557,18 @@ func TestDetailResumeSingleChapterSourceCrossesToNext(t *testing.T) {
 	}
 }
 
-// When all sources have reached the last chapter and it is finished, Continue reading falls back to Chapter 1 instead of showing WorkResumeUnsure.
+// When all sources have reached the last chapter and all chapters are finished, Continue reading falls back to restarting Chapter 1 instead of showing WorkResumeUnsure.
 func TestDetailResumeAllSourcesEndedRestarts(t *testing.T) {
 	u := routeHarness(t, bamboo(numbered("第%d话", 1, 3)...), paper(numbered("第 %d 话", 1, 3)...))
+	var earlier []int
+	for _, c := range u.a.detail.member(u.ids[0]).chapters {
+		if c.name == "第1话" || c.name == "第2话" {
+			earlier = append(earlier, c.id)
+		}
+	}
+	if _, err := u.a.conn.MarkChapters(t.Context(), earlier, true); err != nil {
+		t.Fatal(err)
+	}
 	u.readThroughOnly("第3话")
 	u.click(zh.CommonContinueReading())
 	u.until("fall back to A's Chapter 1", func() bool {
@@ -570,6 +579,21 @@ func TestDetailResumeAllSourcesEndedRestarts(t *testing.T) {
 	}
 	if u.a.resuming != nil || u.a.detail.work.reading {
 		t.Fatal("Continue Reading should close after falling back to Chapter 1")
+	}
+}
+
+// When all sources have reached the end and the fallback chapter is unreadable without an offline copy, prompt to choose a source instead of opening the reader.
+func TestDetailResumeEndFallbackChecksDestination(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 1)...), paper(numbered("第 %d 话", 1, 1)...))
+	u.readThroughOnly("第1话")
+	u.pages.Store(false) // Sources are no longer reported as installed.
+	u.click(zh.CommonContinueReading())
+	u.until("reader selection prompt", func() bool {
+		w := u.a.detail.work
+		return w.open && w.mode == workSheetChooseRead && !w.reading
+	})
+	if u.a.reader != nil || u.a.resuming != nil {
+		t.Fatal("Unreadable fallback chapter should not open the reader")
 	}
 }
 
