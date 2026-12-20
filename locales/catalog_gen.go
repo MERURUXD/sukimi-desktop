@@ -21227,6 +21227,42 @@ func (msgs Messages) SettingsFlowBackdrop() string {
 	return Catalog.Format(msgs.locale, "settingsFlowBackdrop", nil)
 }
 
+// SettingsDetailSection says "作品详情"
+// in the language the app shows.
+func SettingsDetailSection() string {
+	return Catalog.Say("settingsDetailSection", nil)
+}
+
+// SettingsDetailSection says "作品详情"
+// in the language of msgs.
+func (msgs Messages) SettingsDetailSection() string {
+	return Catalog.Format(msgs.locale, "settingsDetailSection", nil)
+}
+
+// SettingsDetailInfoStrip says "显示作品信息面板"
+// in the language the app shows.
+func SettingsDetailInfoStrip() string {
+	return Catalog.Say("settingsDetailInfoStrip", nil)
+}
+
+// SettingsDetailInfoStrip says "显示作品信息面板"
+// in the language of msgs.
+func (msgs Messages) SettingsDetailInfoStrip() string {
+	return Catalog.Format(msgs.locale, "settingsDetailInfoStrip", nil)
+}
+
+// SettingsDetailInfoStripHint says "展示更新预测、追平估算、阅读记录与页书签入口。"
+// in the language the app shows.
+func SettingsDetailInfoStripHint() string {
+	return Catalog.Say("settingsDetailInfoStripHint", nil)
+}
+
+// SettingsDetailInfoStripHint says "展示更新预测、追平估算、阅读记录与页书签入口。"
+// in the language of msgs.
+func (msgs Messages) SettingsDetailInfoStripHint() string {
+	return Catalog.Format(msgs.locale, "settingsDetailInfoStripHint", nil)
+}
+
 // SettingsFollowSystem says "跟随系统"
 // in the language the app shows.
 func SettingsFollowSystem() string {

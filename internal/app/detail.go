@@ -260,6 +260,9 @@ func (a *app) loadDetailInfoData(d *detail) {
 		return
 	}
 	a.ensureReadTime(a.detailMemberIDs(d)...)
+	if !a.cfg.detailInfoStrip() {
+		return
+	}
 	a.clearFailedBookmarkThumbsForManga(d.m.id)
 	key := a.detailForecastKey(d)
 	if !key.IsZero() {
@@ -276,6 +279,9 @@ func (a *app) reloadDetailInfoForWork(d *detail, workID int64) {
 		return
 	}
 	a.ensureReadTime(a.detailMemberIDs(d)...)
+	if !a.cfg.detailInfoStrip() {
+		return
+	}
 	a.clearFailedBookmarkThumbsForManga(d.m.id)
 	a.loadWorkForecast(forecasts.WorkKeyOf(workID, d.m.id))
 	a.loadTimeline(timelineScopeWork(workID), timelineRange{}, d.m.id)

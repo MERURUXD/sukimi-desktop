@@ -570,6 +570,9 @@ func (a *app) detailOverviewStrip(d *detail) {
 		narrow   bool
 	}
 	ui.DynamicOn(live(func() stripFace {
+		if !a.cfg.detailInfoStrip() {
+			return stripFace{}
+		}
 		fc := a.buildForecastCell(d, m)
 		cu := a.buildCatchUpCell(d, m)
 		tc := a.buildTimelineCell(d, m)

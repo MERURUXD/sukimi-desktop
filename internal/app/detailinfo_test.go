@@ -228,6 +228,110 @@ func TestDetailOverviewStripStates(t *testing.T) {
 	}
 }
 
+func TestDetailInfoStripSettingToggle(t *testing.T) {
+	h, d, now := openTestDetail(t, 4)
+	m := locales.In("zh-Hans")
+	if !h.a.cfg.detailInfoStrip() {
+		t.Fatalf("expected detailInfoStrip to default to true")
+	}
+	for i := range d.chapters {
+		d.chapters[i].pages = 20
+		d.chapters[i].read = false
+		d.chapters[i].lastPage = 0
+	}
+	seedForecastForDetail(h.a, d, now, forecasts.EditionForecast{
+		MangaID:   d.m.id,
+		SourceID:  d.sourceID,
+		Start:     time.Date(2026, 12, 25, 0, 0, 0, 0, time.Local),
+		End:       time.Date(2026, 12, 25, 23, 59, 0, 0, time.Local),
+		HasWindow: true,
+		Samples:   6,
+	}, []forecasts.ReleaseEvent{
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[0].id, At: now.AddDate(0, 0, -14)},
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[1].id, At: now.AddDate(0, 0, -7)},
+	})
+	seedReadPaceForDetail(h.a, d.m.id)
+	seedTimelineForDetail(h.a, d, now)
+	d.chapters[1].pageMarks = []int{2, 8}
+	bumpEpoch()
+	h.settle()
+
+	for _, want := range []string{
+		m.DetailForecastNextLabel(),
+		m.DetailCatchUpTitle(),
+		m.DetailTimelineLabel(),
+		m.DetailBookmarksLabel(),
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("detail overview missing %q when enabled; texts: %q", want, h.tt.Texts())
+		}
+	}
+
+	// Open a sheet, switch to Settings -> Appearance ("look"), and toggle the strip OFF.
+	h.tt.Resize(float32(testerW), 1600)
+	act(func() { d.catchUpSheet = true })()
+	h.settle()
+	openSettingsTab(h, "look")
+	for _, want := range []string{
+		m.SettingsDetailSection(),
+		m.SettingsDetailInfoStrip(),
+		m.SettingsDetailInfoStripHint(),
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("look settings missing %q; texts: %q", want, h.tt.Texts())
+		}
+	}
+	h.click(m.SettingsDetailInfoStrip())
+	h.settle()
+	if h.a.cfg.DetailInfoStrip != "off" || h.a.cfg.detailInfoStrip() {
+		t.Fatalf("expected DetailInfoStrip=off, got %q", h.a.cfg.DetailInfoStrip)
+	}
+	if loadConfig(filepath.Dir(h.a.cfg.path)).detailInfoStrip() {
+		t.Fatalf("expected DetailInfoStrip=off to persist to config.json")
+	}
+	if d.catchUpSheet {
+		t.Fatalf("turning detailInfoStrip off should close open info sheets")
+	}
+
+	// Return to detail and verify overview strip is hidden.
+	act(func() { h.a.section = sectionLib })()
+	bumpEpoch()
+	h.settle()
+	for _, hidden := range []string{
+		m.DetailForecastNextLabel(),
+		m.DetailCatchUpTitle(),
+		m.DetailTimelineLabel(),
+	} {
+		if h.tt.HasText(hidden) {
+			t.Errorf("detail overview should hide %q when disabled; texts: %q", hidden, h.tt.Texts())
+		}
+	}
+
+	// Toggle back ON and confirm overview strip returns and persists.
+	openSettingsTab(h, "look")
+	h.click(m.SettingsDetailInfoStrip())
+	h.settle()
+	if h.a.cfg.DetailInfoStrip != "" || !h.a.cfg.detailInfoStrip() {
+		t.Fatalf("expected DetailInfoStrip reset to empty/on, got %q", h.a.cfg.DetailInfoStrip)
+	}
+	if !loadConfig(filepath.Dir(h.a.cfg.path)).detailInfoStrip() {
+		t.Fatalf("expected DetailInfoStrip=on to persist to config.json")
+	}
+	act(func() { h.a.section = sectionLib })()
+	bumpEpoch()
+	h.settle()
+	for _, want := range []string{
+		m.DetailForecastNextLabel(),
+		m.DetailCatchUpTitle(),
+		m.DetailTimelineLabel(),
+		m.DetailBookmarksLabel(),
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("detail overview missing %q after re-enabling; texts: %q", want, h.tt.Texts())
+		}
+	}
+}
+
 func TestDetailOverviewStripWideVsNarrow(t *testing.T) {
 	h, d, now := openTestDetail(t, 6)
 	m := locales.In("zh-Hans")
