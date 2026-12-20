@@ -156,7 +156,7 @@ type catchUpCellState struct {
 }
 
 func (a *app) buildCatchUpCell(d *detail, m locales.Messages) catchUpCellState {
-	est, ok := a.detailReadingEstimate(d, "")
+	est, ok := a.detailWorkReadingEstimate(d, "")
 	if !ok || est.Duration <= 0 {
 		return catchUpCellState{}
 	}
@@ -1172,7 +1172,7 @@ func (a *app) catchUpSheet(d *detail) {
 			epoch.Get()
 			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
 
-				est, hasEst := a.detailReadingEstimate(d, "")
+				est, hasEst := a.detailWorkReadingEstimate(d, "")
 				unread := a.unreadCountForCatchUp(d)
 				accent, onAccent := coverAccent(d.m, t)
 
@@ -1226,7 +1226,7 @@ func (a *app) catchUpSheet(d *detail) {
 				// Pace summary card + recent 12 chapter sparkline
 				if hasEst && est.Pace.PerPage > 0 {
 					mode := a.defaultReadingMode()
-					snap, hasSnap := a.readTimeSnapshot(a.detailMemberIDs(d), mode)
+					snap, hasSnap := a.readTimeWorkOnlySnapshot(a.detailMemberIDs(d), mode)
 					perSec := max(int(math.Round(est.Pace.PerPage.Seconds())), 1)
 					var perCh time.Duration
 					if hasSnap && snap.Typical > 0 {
@@ -1235,7 +1235,9 @@ func (a *app) catchUpSheet(d *detail) {
 						perCh = est.Duration / time.Duration(unread)
 					}
 					perPageTxt := m.DetailCatchUpPerPagePaged(perSec)
-					if mode == readspeed.Strip {
+					if est.Pace.Basis == readspeed.BasisWorkAll {
+						perPageTxt = m.DetailCatchUpPerPageAll(perSec)
+					} else if mode == readspeed.Strip {
 						perPageTxt = m.DetailCatchUpPerPageStrip(perSec)
 					}
 					spark := a.workRecentSampleDurations(d, 12)
@@ -1265,19 +1267,13 @@ func (a *app) catchUpSheet(d *detail) {
 						}
 					})
 
-					// 3-tier pace basis list
+					// 2-tier work-only pace basis list (never falls back to other works)
 					tiers := []struct {
 						basis readspeed.Basis
 						name  string
 					}{
 						{readspeed.BasisWork, m.DetailCatchUpTierWork()},
-						{readspeed.BasisMode, func() string {
-							if mode == readspeed.Strip {
-								return m.DetailCatchUpTierModeStrip()
-							}
-							return m.DetailCatchUpTierModePaged()
-						}()},
-						{readspeed.BasisAll, m.DetailCatchUpTierAll()},
+						{readspeed.BasisWorkAll, m.DetailCatchUpTierWorkAll()},
 					}
 					ui.Column().Children(func() {
 						for _, tr := range tiers {
@@ -1285,6 +1281,8 @@ func (a *app) catchUpSheet(d *detail) {
 							note := m.DetailCatchUpTierFallback()
 							if on {
 								note = m.DetailCatchUpBasisCount(est.Pace.Samples)
+							} else if tr.basis == readspeed.BasisWork {
+								note = m.DetailCatchUpTierInsufficient()
 							}
 							op := float32(0.68)
 							fw := 500
@@ -1330,7 +1328,7 @@ func (a *app) catchUpSegments(d *detail, m locales.Messages) []unreadBarSeg {
 			if st.read {
 				continue
 			}
-			est, ok := a.detailChapterRemaining(d, *st.rep.ch(), "")
+			est, ok := a.detailWorkChapterRemaining(d, *st.rep.ch(), "")
 			if !ok || est.Duration <= 0 {
 				continue
 			}

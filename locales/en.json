@@ -3489,10 +3489,17 @@
     }
   },
   "detailCatchUpPerPageStrip": "Strip · ~{sec}s / page",
-  "detailCatchUpTierWork": "This work",
-  "detailCatchUpTierModePaged": "Same mode (paged)",
-  "detailCatchUpTierModeStrip": "Same mode (strip)",
-  "detailCatchUpTierAll": "Overall pace",
+  "@detailCatchUpPerPageAll": {
+    "placeholders": {
+      "sec": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpPerPageAll": "~{sec}s / page",
+  "detailCatchUpTierWork": "This work (current mode)",
+  "detailCatchUpTierWorkAll": "All records for this work",
+  "detailCatchUpTierInsufficient": "Not enough data",
   "@detailCatchUpBasisCount": {
     "placeholders": {
       "count": {

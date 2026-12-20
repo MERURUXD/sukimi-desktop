@@ -650,6 +650,113 @@ func TestDetailForecastIrregularRespectsServerWithHistory(t *testing.T) {
 	}
 }
 
+func TestDetailCatchUpWorkOnlyNoGlobalFallback(t *testing.T) {
+	h, d, _ := openTestDetail(t, 3)
+	m := locales.In("zh-Hans")
+	for i := range d.chapters {
+		d.chapters[i].read = false
+		d.chapters[i].lastPage = 0
+		d.chapters[i].pages = 12
+	}
+
+	setSamples := func(samples []readspeed.Sample) {
+		h.a.readTime = readTimeStore{
+			state:   readTimeReady,
+			samples: samples,
+			index:   readspeed.NewIndex(samples),
+			sampled: map[int]struct{}{d.m.id: {}, 999: {}},
+			rev:     h.a.readTime.rev + 1,
+		}
+		bumpEpoch()
+		h.settle()
+	}
+
+	other := []readspeed.Sample{
+		{Manga: 999, Session: readspeed.SessionID(readspeed.Paged), Active: 300 * time.Second, Pages: 10, PageCount: 20},
+		{Manga: 999, Session: readspeed.SessionID(readspeed.Paged), Active: 300 * time.Second, Pages: 10, PageCount: 20},
+		{Manga: 999, Session: readspeed.SessionID(readspeed.Paged), Active: 300 * time.Second, Pages: 10, PageCount: 20},
+		{Manga: 999, Session: readspeed.SessionID(readspeed.Paged), Active: 300 * time.Second, Pages: 10, PageCount: 20},
+		{Manga: 999, Session: readspeed.SessionID(readspeed.Paged), Active: 300 * time.Second, Pages: 10, PageCount: 20},
+	}
+
+	// Case 1: Only another manga has samples -> detail catch-up and chapter estimates stay hidden,
+	// while smart-shelf workEstimatedDuration still retains its global fallback.
+	setSamples(other)
+	if h.tt.HasText(m.DetailCatchUpTitle()) {
+		t.Fatalf("detail catch-up must stay hidden when only other manga have samples; texts: %q", h.tt.Texts())
+	}
+	if h.tt.HasText(m.DetailChapterEst(rsDuration(m, 6*time.Minute))) {
+		t.Fatalf("chapter row estimate must stay hidden when only other manga have samples; texts: %q", h.tt.Texts())
+	}
+	if dur, ok := h.a.workEstimatedDuration(d.m.id); !ok || dur != 18*time.Minute {
+		t.Fatalf("smart-shelf workEstimatedDuration = (%v, %v), want (18m, true)", dur, ok)
+	}
+
+	// Case 2: Work has 1 paged + 2 other/legacy samples (10s/page, no PageCount).
+	mixedWork := append(append([]readspeed.Sample{}, other...),
+		readspeed.Sample{Manga: d.m.id, Session: readspeed.SessionID(readspeed.Paged), Active: 100 * time.Second, Pages: 10},
+		readspeed.Sample{Manga: d.m.id, Session: readspeed.SessionID(readspeed.Strip), Active: 100 * time.Second, Pages: 10},
+		readspeed.Sample{Manga: d.m.id, Session: "legacy-1", Active: 100 * time.Second, Pages: 10},
+	)
+	for i := range d.chapters {
+		d.chapters[i].pages = 0
+	}
+	setSamples(mixedWork)
+	if h.tt.HasText(m.DetailCatchUpTitle()) {
+		t.Fatalf("detail catch-up must not borrow another manga's typical page count; texts: %q", h.tt.Texts())
+	}
+
+	// With explicit chapter pages (3 * 12p * 10s = 6m), catch-up uses BasisWorkAll from this work only.
+	for i := range d.chapters {
+		d.chapters[i].pages = 12
+	}
+	bumpEpoch()
+	h.settle()
+	if !h.tt.HasText(m.DetailCatchUpCellValue(rsDuration(m, 6*time.Minute))) {
+		t.Fatalf("expected BasisWorkAll catch-up value 6m; texts: %q", h.tt.Texts())
+	}
+	h.click(m.DetailCatchUpButtonAria(rsDuration(m, 6*time.Minute), 3))
+	h.settle()
+	for _, want := range []string{
+		m.DetailCatchUpTierWork(),
+		m.DetailCatchUpTierWorkAll(),
+		m.DetailCatchUpTierInsufficient(),
+		m.DetailCatchUpBasisCount(3),
+		m.DetailCatchUpPerPageAll(10),
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("BasisWorkAll catch-up sheet missing %q; texts: %q", want, h.tt.Texts())
+		}
+	}
+	h.click(m.DetailCatchUpClose())
+	h.settle()
+
+	// Case 3: Work has 3 paged samples (15s/page, PageCount=20) -> uses BasisWork.
+	sameModeWork := append(append([]readspeed.Sample{}, other...),
+		readspeed.Sample{Manga: d.m.id, Session: readspeed.SessionID(readspeed.Paged), Active: 150 * time.Second, Pages: 10, PageCount: 20},
+		readspeed.Sample{Manga: d.m.id, Session: readspeed.SessionID(readspeed.Paged), Active: 150 * time.Second, Pages: 10, PageCount: 20},
+		readspeed.Sample{Manga: d.m.id, Session: readspeed.SessionID(readspeed.Paged), Active: 150 * time.Second, Pages: 10, PageCount: 20},
+	)
+	setSamples(sameModeWork)
+	if !h.tt.HasText(m.DetailCatchUpCellValue(rsDuration(m, 9*time.Minute))) {
+		t.Fatalf("expected BasisWork catch-up value 9m; texts: %q", h.tt.Texts())
+	}
+	h.click(m.DetailCatchUpButtonAria(rsDuration(m, 9*time.Minute), 3))
+	h.settle()
+	for _, want := range []string{
+		m.DetailCatchUpTierWork(),
+		m.DetailCatchUpBasisCount(3),
+		m.DetailCatchUpTierFallback(),
+		m.DetailCatchUpPerPagePaged(15),
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("BasisWork catch-up sheet missing %q; texts: %q", want, h.tt.Texts())
+		}
+	}
+	h.click(m.DetailCatchUpClose())
+	h.settle()
+}
+
 func makeFakeMangaPagePNG(seed int) []byte {
 	img := image.NewRGBA(image.Rect(0, 0, 120, 160))
 	bg := color.RGBA{R: 244, G: 243, B: 239, A: 255}

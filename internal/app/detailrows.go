@@ -83,7 +83,7 @@ func (a *app) unifiedCompactWidths(d *detail, v *chapterView, m locales.Messages
 			var estDur time.Duration
 			var hasEst bool
 			if !st.read {
-				if est, ok := a.detailChapterRemaining(d, *st.rep.ch(), ""); ok && est.Duration > 0 {
+				if est, ok := a.detailWorkChapterRemaining(d, *st.rep.ch(), ""); ok && est.Duration > 0 {
 					estDur, hasEst = est.Duration, true
 				}
 			}
@@ -487,7 +487,7 @@ func (a *app) lineFace(d *detail, key lineKey, m locales.Messages, t *ui.Theme) 
 	f.uploaded, f.pages, f.lastPage = st.uploaded, st.pages, st.lastPage
 	f.read, f.inProgress, f.downloaded, f.bookmarked = st.read, st.inProgress(), st.downloaded, st.bookmarked
 	if !st.read {
-		if est, ok := a.detailChapterRemaining(d, *ch, ""); ok && est.Duration > 0 {
+		if est, ok := a.detailWorkChapterRemaining(d, *ch, ""); ok && est.Duration > 0 {
 			f.estDur, f.hasEst = est.Duration, true
 		}
 	}

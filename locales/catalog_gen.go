@@ -36935,52 +36935,52 @@ func (msgs Messages) DetailCatchUpPerPageStrip(sec int) string {
 	return Catalog.Format(msgs.locale, "detailCatchUpPerPageStrip", map[string]any{"sec": sec})
 }
 
-// DetailCatchUpTierWork says "本作品"
+// DetailCatchUpPerPageAll says "每页约 {sec} 秒"
+// in the language the app shows.
+func DetailCatchUpPerPageAll(sec int) string {
+	return Catalog.Say("detailCatchUpPerPageAll", map[string]any{"sec": sec})
+}
+
+// DetailCatchUpPerPageAll says "每页约 {sec} 秒"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPerPageAll(sec int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPerPageAll", map[string]any{"sec": sec})
+}
+
+// DetailCatchUpTierWork says "本作品（当前模式）"
 // in the language the app shows.
 func DetailCatchUpTierWork() string {
 	return Catalog.Say("detailCatchUpTierWork", nil)
 }
 
-// DetailCatchUpTierWork says "本作品"
+// DetailCatchUpTierWork says "本作品（当前模式）"
 // in the language of msgs.
 func (msgs Messages) DetailCatchUpTierWork() string {
 	return Catalog.Format(msgs.locale, "detailCatchUpTierWork", nil)
 }
 
-// DetailCatchUpTierModePaged says "同阅读模式（分页）"
+// DetailCatchUpTierWorkAll says "本作品全部记录"
 // in the language the app shows.
-func DetailCatchUpTierModePaged() string {
-	return Catalog.Say("detailCatchUpTierModePaged", nil)
+func DetailCatchUpTierWorkAll() string {
+	return Catalog.Say("detailCatchUpTierWorkAll", nil)
 }
 
-// DetailCatchUpTierModePaged says "同阅读模式（分页）"
+// DetailCatchUpTierWorkAll says "本作品全部记录"
 // in the language of msgs.
-func (msgs Messages) DetailCatchUpTierModePaged() string {
-	return Catalog.Format(msgs.locale, "detailCatchUpTierModePaged", nil)
+func (msgs Messages) DetailCatchUpTierWorkAll() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTierWorkAll", nil)
 }
 
-// DetailCatchUpTierModeStrip says "同阅读模式（长条）"
+// DetailCatchUpTierInsufficient says "样本不足"
 // in the language the app shows.
-func DetailCatchUpTierModeStrip() string {
-	return Catalog.Say("detailCatchUpTierModeStrip", nil)
+func DetailCatchUpTierInsufficient() string {
+	return Catalog.Say("detailCatchUpTierInsufficient", nil)
 }
 
-// DetailCatchUpTierModeStrip says "同阅读模式（长条）"
+// DetailCatchUpTierInsufficient says "样本不足"
 // in the language of msgs.
-func (msgs Messages) DetailCatchUpTierModeStrip() string {
-	return Catalog.Format(msgs.locale, "detailCatchUpTierModeStrip", nil)
-}
-
-// DetailCatchUpTierAll says "整体速度"
-// in the language the app shows.
-func DetailCatchUpTierAll() string {
-	return Catalog.Say("detailCatchUpTierAll", nil)
-}
-
-// DetailCatchUpTierAll says "整体速度"
-// in the language of msgs.
-func (msgs Messages) DetailCatchUpTierAll() string {
-	return Catalog.Format(msgs.locale, "detailCatchUpTierAll", nil)
+func (msgs Messages) DetailCatchUpTierInsufficient() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTierInsufficient", nil)
 }
 
 // DetailCatchUpBasisCount says "基于 {count} 条记录"

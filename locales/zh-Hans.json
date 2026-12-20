@@ -4684,10 +4684,17 @@
     }
   },
   "detailCatchUpPerPageStrip": "长条 · 每页约 {sec} 秒",
-  "detailCatchUpTierWork": "本作品",
-  "detailCatchUpTierModePaged": "同阅读模式（分页）",
-  "detailCatchUpTierModeStrip": "同阅读模式（长条）",
-  "detailCatchUpTierAll": "整体速度",
+  "@detailCatchUpPerPageAll": {
+    "placeholders": {
+      "sec": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCatchUpPerPageAll": "每页约 {sec} 秒",
+  "detailCatchUpTierWork": "本作品（当前模式）",
+  "detailCatchUpTierWorkAll": "本作品全部记录",
+  "detailCatchUpTierInsufficient": "样本不足",
   "@detailCatchUpBasisCount": {
     "placeholders": {
       "count": {

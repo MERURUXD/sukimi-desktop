@@ -79,6 +79,22 @@ func (idx *Index) NewWorkSnapshot(mangaIDs []int, mode string) WorkSnapshot {
 	}
 }
 
+// NewWorkOnlySnapshot resolves pace (BasisWork -> BasisWorkAll) and typical
+// page count strictly from samples belonging to mangaIDs, never falling back
+// to other works.
+func (idx *Index) NewWorkOnlySnapshot(mangaIDs []int, mode string) WorkSnapshot {
+	ids := slices.Clone(mangaIDs)
+	pace, hasPace := idx.EstimateWorkOnly(ids, mode)
+	return WorkSnapshot{
+		Index:    idx,
+		MangaIDs: ids,
+		Mode:     mode,
+		Pace:     pace,
+		HasPace:  hasPace,
+		Typical:  idx.TypicalPagesWorkOnly(ids),
+	}
+}
+
 // EstimateChapter estimates the total active reading time for a single chapter.
 // Non-positive page counts fall back to the snapshot's typical page count.
 func (s WorkSnapshot) EstimateChapter(pages int) (WorkEstimate, bool) {
