@@ -863,13 +863,13 @@ func (msgs Messages) BrowseConfirmRemoveFromLibrary() string {
 	return Catalog.Format(msgs.locale, "browseConfirmRemoveFromLibrary", nil)
 }
 
-// BrowseConnectBeforeBrowse says "请先连接服务端，再浏览图源"
+// BrowseConnectBeforeBrowse says "请先连接服务端，再浏览来源"
 // in the language the app shows.
 func BrowseConnectBeforeBrowse() string {
 	return Catalog.Say("browseConnectBeforeBrowse", nil)
 }
 
-// BrowseConnectBeforeBrowse says "请先连接服务端，再浏览图源"
+// BrowseConnectBeforeBrowse says "请先连接服务端，再浏览来源"
 // in the language of msgs.
 func (msgs Messages) BrowseConnectBeforeBrowse() string {
 	return Catalog.Format(msgs.locale, "browseConnectBeforeBrowse", nil)
@@ -1175,13 +1175,13 @@ func (msgs Messages) BrowseFilterPanel(sources string) string {
 	return Catalog.Format(msgs.locale, "browseFilterPanel", map[string]any{"sources": sources})
 }
 
-// BrowseFilterPathInvalid says "图源筛选路径或选项无效"
+// BrowseFilterPathInvalid says "来源筛选路径或选项无效"
 // in the language the app shows.
 func BrowseFilterPathInvalid() string {
 	return Catalog.Say("browseFilterPathInvalid", nil)
 }
 
-// BrowseFilterPathInvalid says "图源筛选路径或选项无效"
+// BrowseFilterPathInvalid says "来源筛选路径或选项无效"
 // in the language of msgs.
 func (msgs Messages) BrowseFilterPathInvalid() string {
 	return Catalog.Format(msgs.locale, "browseFilterPathInvalid", nil)
@@ -1223,49 +1223,49 @@ func (msgs Messages) BrowseFilterWithCount(count int) string {
 	return Catalog.Format(msgs.locale, "browseFilterWithCount", map[string]any{"count": count})
 }
 
-// BrowseFiltersLoadFirst says "请先完成图源筛选载入"
+// BrowseFiltersLoadFirst says "请先完成来源筛选载入"
 // in the language the app shows.
 func BrowseFiltersLoadFirst() string {
 	return Catalog.Say("browseFiltersLoadFirst", nil)
 }
 
-// BrowseFiltersLoadFirst says "请先完成图源筛选载入"
+// BrowseFiltersLoadFirst says "请先完成来源筛选载入"
 // in the language of msgs.
 func (msgs Messages) BrowseFiltersLoadFirst() string {
 	return Catalog.Format(msgs.locale, "browseFiltersLoadFirst", nil)
 }
 
-// BrowseFiltersLoadIncomplete says "请先打开并载入图源筛选"
+// BrowseFiltersLoadIncomplete says "请先打开并载入来源筛选"
 // in the language the app shows.
 func BrowseFiltersLoadIncomplete() string {
 	return Catalog.Say("browseFiltersLoadIncomplete", nil)
 }
 
-// BrowseFiltersLoadIncomplete says "请先打开并载入图源筛选"
+// BrowseFiltersLoadIncomplete says "请先打开并载入来源筛选"
 // in the language of msgs.
 func (msgs Messages) BrowseFiltersLoadIncomplete() string {
 	return Catalog.Format(msgs.locale, "browseFiltersLoadIncomplete", nil)
 }
 
-// BrowseFiltersLoadMissingType says "图源筛选缺少类型"
+// BrowseFiltersLoadMissingType says "来源筛选缺少类型"
 // in the language the app shows.
 func BrowseFiltersLoadMissingType() string {
 	return Catalog.Say("browseFiltersLoadMissingType", nil)
 }
 
-// BrowseFiltersLoadMissingType says "图源筛选缺少类型"
+// BrowseFiltersLoadMissingType says "来源筛选缺少类型"
 // in the language of msgs.
 func (msgs Messages) BrowseFiltersLoadMissingType() string {
 	return Catalog.Format(msgs.locale, "browseFiltersLoadMissingType", nil)
 }
 
-// BrowseFiltersLoadUnsupportedType says "不支持的图源筛选类型 {kind}"
+// BrowseFiltersLoadUnsupportedType says "不支持的来源筛选类型 {kind}"
 // in the language the app shows.
 func BrowseFiltersLoadUnsupportedType(kind string) string {
 	return Catalog.Say("browseFiltersLoadUnsupportedType", map[string]any{"kind": kind})
 }
 
-// BrowseFiltersLoadUnsupportedType says "不支持的图源筛选类型 {kind}"
+// BrowseFiltersLoadUnsupportedType says "不支持的来源筛选类型 {kind}"
 // in the language of msgs.
 func (msgs Messages) BrowseFiltersLoadUnsupportedType(kind string) string {
 	return Catalog.Format(msgs.locale, "browseFiltersLoadUnsupportedType", map[string]any{"kind": kind})
@@ -1499,13 +1499,13 @@ func (msgs Messages) BrowseLocalSource() string {
 	return Catalog.Format(msgs.locale, "browseLocalSource", nil)
 }
 
-// BrowseNoFilterConditions says "此图源没有筛选条件"
+// BrowseNoFilterConditions says "此来源没有筛选条件"
 // in the language the app shows.
 func BrowseNoFilterConditions() string {
 	return Catalog.Say("browseNoFilterConditions", nil)
 }
 
-// BrowseNoFilterConditions says "此图源没有筛选条件"
+// BrowseNoFilterConditions says "此来源没有筛选条件"
 // in the language of msgs.
 func (msgs Messages) BrowseNoFilterConditions() string {
 	return Catalog.Format(msgs.locale, "browseNoFilterConditions", nil)
@@ -1523,13 +1523,13 @@ func (msgs Messages) BrowseNoMatchingExtensions() string {
 	return Catalog.Format(msgs.locale, "browseNoMatchingExtensions", nil)
 }
 
-// BrowseNoMatchingSources says "没有找到匹配的图源"
+// BrowseNoMatchingSources says "没有找到匹配的来源"
 // in the language the app shows.
 func BrowseNoMatchingSources() string {
 	return Catalog.Say("browseNoMatchingSources", nil)
 }
 
-// BrowseNoMatchingSources says "没有找到匹配的图源"
+// BrowseNoMatchingSources says "没有找到匹配的来源"
 // in the language of msgs.
 func (msgs Messages) BrowseNoMatchingSources() string {
 	return Catalog.Format(msgs.locale, "browseNoMatchingSources", nil)
@@ -1547,13 +1547,13 @@ func (msgs Messages) BrowseNoResults(sources string) string {
 	return Catalog.Format(msgs.locale, "browseNoResults", map[string]any{"sources": sources})
 }
 
-// BrowseSearchNoSources says "暂无可用图源"
+// BrowseSearchNoSources says "暂无可用来源"
 // in the language the app shows.
 func BrowseSearchNoSources() string {
 	return Catalog.Say("browseSearchNoSources", nil)
 }
 
-// BrowseSearchNoSources says "暂无可用图源"
+// BrowseSearchNoSources says "暂无可用来源"
 // in the language of msgs.
 func (msgs Messages) BrowseSearchNoSources() string {
 	return Catalog.Format(msgs.locale, "browseSearchNoSources", nil)
@@ -1571,13 +1571,13 @@ func (msgs Messages) BrowseSearchOpenExtensions() string {
 	return Catalog.Format(msgs.locale, "browseSearchOpenExtensions", nil)
 }
 
-// BrowseNoSourcesBody says "从「扩展」安装图源扩展"
+// BrowseNoSourcesBody says "从「扩展」安装来源扩展"
 // in the language the app shows.
 func BrowseNoSourcesBody() string {
 	return Catalog.Say("browseNoSourcesBody", nil)
 }
 
-// BrowseNoSourcesBody says "从「扩展」安装图源扩展"
+// BrowseNoSourcesBody says "从「扩展」安装来源扩展"
 // in the language of msgs.
 func (msgs Messages) BrowseNoSourcesBody() string {
 	return Catalog.Format(msgs.locale, "browseNoSourcesBody", nil)
@@ -1595,13 +1595,13 @@ func (msgs Messages) BrowseNoSourcesBodyUser() string {
 	return Catalog.Format(msgs.locale, "browseNoSourcesBodyUser", nil)
 }
 
-// BrowseNoSourcesTitle says "暂无图源"
+// BrowseNoSourcesTitle says "暂无来源"
 // in the language the app shows.
 func BrowseNoSourcesTitle() string {
 	return Catalog.Say("browseNoSourcesTitle", nil)
 }
 
-// BrowseNoSourcesTitle says "暂无图源"
+// BrowseNoSourcesTitle says "暂无来源"
 // in the language of msgs.
 func (msgs Messages) BrowseNoSourcesTitle() string {
 	return Catalog.Format(msgs.locale, "browseNoSourcesTitle", nil)
@@ -1631,13 +1631,13 @@ func (msgs Messages) BrowseOpenDetails() string {
 	return Catalog.Format(msgs.locale, "browseOpenDetails", nil)
 }
 
-// BrowseOpenSource says "打开图源 {name}"
+// BrowseOpenSource says "打开来源 {name}"
 // in the language the app shows.
 func BrowseOpenSource(name string) string {
 	return Catalog.Say("browseOpenSource", map[string]any{"name": name})
 }
 
-// BrowseOpenSource says "打开图源 {name}"
+// BrowseOpenSource says "打开来源 {name}"
 // in the language of msgs.
 func (msgs Messages) BrowseOpenSource(name string) string {
 	return Catalog.Format(msgs.locale, "browseOpenSource", map[string]any{"name": name})
@@ -1655,13 +1655,13 @@ func (msgs Messages) BrowseOpenSourceAction(name string, action string) string {
 	return Catalog.Format(msgs.locale, "browseOpenSourceAction", map[string]any{"name": name, "action": action})
 }
 
-// BrowsePageMissing says "图源页面不存在"
+// BrowsePageMissing says "来源页面不存在"
 // in the language the app shows.
 func BrowsePageMissing() string {
 	return Catalog.Say("browsePageMissing", nil)
 }
 
-// BrowsePageMissing says "图源页面不存在"
+// BrowsePageMissing says "来源页面不存在"
 // in the language of msgs.
 func (msgs Messages) BrowsePageMissing() string {
 	return Catalog.Format(msgs.locale, "browsePageMissing", nil)
@@ -1787,25 +1787,25 @@ func (msgs Messages) BrowseRetrySource(name string) string {
 	return Catalog.Format(msgs.locale, "browseRetrySource", map[string]any{"name": name})
 }
 
-// BrowseSavingPreferences says "正在保存图源设置…"
+// BrowseSavingPreferences says "正在保存来源设置…"
 // in the language the app shows.
 func BrowseSavingPreferences() string {
 	return Catalog.Say("browseSavingPreferences", nil)
 }
 
-// BrowseSavingPreferences says "正在保存图源设置…"
+// BrowseSavingPreferences says "正在保存来源设置…"
 // in the language of msgs.
 func (msgs Messages) BrowseSavingPreferences() string {
 	return Catalog.Format(msgs.locale, "browseSavingPreferences", nil)
 }
 
-// BrowseSearchComplete says "{total, plural, other {已搜索 {total} 个图源}}"
+// BrowseSearchComplete says "{total, plural, other {已搜索 {total} 个来源}}"
 // in the language the app shows.
 func BrowseSearchComplete(total int) string {
 	return Catalog.Say("browseSearchComplete", map[string]any{"total": total})
 }
 
-// BrowseSearchComplete says "{total, plural, other {已搜索 {total} 个图源}}"
+// BrowseSearchComplete says "{total, plural, other {已搜索 {total} 个来源}}"
 // in the language of msgs.
 func (msgs Messages) BrowseSearchComplete(total int) string {
 	return Catalog.Format(msgs.locale, "browseSearchComplete", map[string]any{"total": total})
@@ -1847,13 +1847,13 @@ func (msgs Messages) BrowseSearchInSource(name string) string {
 	return Catalog.Format(msgs.locale, "browseSearchInSource", map[string]any{"name": name})
 }
 
-// BrowseSearchProgress says "正在搜索 {total, plural, other {{total} 个图源}} · {waiting, plural, other {{waiting} 个尚未返回}}"
+// BrowseSearchProgress says "正在搜索 {total, plural, other {{total} 个来源}} · {waiting, plural, other {{waiting} 个尚未返回}}"
 // in the language the app shows.
 func BrowseSearchProgress(total int, waiting int) string {
 	return Catalog.Say("browseSearchProgress", map[string]any{"total": total, "waiting": waiting})
 }
 
-// BrowseSearchProgress says "正在搜索 {total, plural, other {{total} 个图源}} · {waiting, plural, other {{waiting} 个尚未返回}}"
+// BrowseSearchProgress says "正在搜索 {total, plural, other {{total} 个来源}} · {waiting, plural, other {{waiting} 个尚未返回}}"
 // in the language of msgs.
 func (msgs Messages) BrowseSearchProgress(total int, waiting int) string {
 	return Catalog.Format(msgs.locale, "browseSearchProgress", map[string]any{"total": total, "waiting": waiting})
@@ -1871,25 +1871,25 @@ func (msgs Messages) BrowseSearchResultsTab() string {
 	return Catalog.Format(msgs.locale, "browseSearchResultsTab", nil)
 }
 
-// BrowseSearchSourcesFailed says "无法搜索图源"
+// BrowseSearchSourcesFailed says "无法搜索来源"
 // in the language the app shows.
 func BrowseSearchSourcesFailed() string {
 	return Catalog.Say("browseSearchSourcesFailed", nil)
 }
 
-// BrowseSearchSourcesFailed says "无法搜索图源"
+// BrowseSearchSourcesFailed says "无法搜索来源"
 // in the language of msgs.
 func (msgs Messages) BrowseSearchSourcesFailed() string {
 	return Catalog.Format(msgs.locale, "browseSearchSourcesFailed", nil)
 }
 
-// BrowseSearchTimeout says "{seconds, plural, other {图源 {seconds} 秒未响应}}"
+// BrowseSearchTimeout says "{seconds, plural, other {来源 {seconds} 秒未响应}}"
 // in the language the app shows.
 func BrowseSearchTimeout(seconds int) string {
 	return Catalog.Say("browseSearchTimeout", map[string]any{"seconds": seconds})
 }
 
-// BrowseSearchTimeout says "{seconds, plural, other {图源 {seconds} 秒未响应}}"
+// BrowseSearchTimeout says "{seconds, plural, other {来源 {seconds} 秒未响应}}"
 // in the language of msgs.
 func (msgs Messages) BrowseSearchTimeout(seconds int) string {
 	return Catalog.Format(msgs.locale, "browseSearchTimeout", map[string]any{"seconds": seconds})
@@ -1919,13 +1919,13 @@ func (msgs Messages) BrowseSearching() string {
 	return Catalog.Format(msgs.locale, "browseSearching", nil)
 }
 
-// BrowseSelectSourceRetry says "请选择图源后重试"
+// BrowseSelectSourceRetry says "请选择来源后重试"
 // in the language the app shows.
 func BrowseSelectSourceRetry() string {
 	return Catalog.Say("browseSelectSourceRetry", nil)
 }
 
-// BrowseSelectSourceRetry says "请选择图源后重试"
+// BrowseSelectSourceRetry says "请选择来源后重试"
 // in the language of msgs.
 func (msgs Messages) BrowseSelectSourceRetry() string {
 	return Catalog.Format(msgs.locale, "browseSelectSourceRetry", nil)
@@ -2027,73 +2027,73 @@ func (msgs Messages) BrowseSourceBackShortcut(keys string) string {
 	return Catalog.Format(msgs.locale, "browseSourceBackShortcut", map[string]any{"keys": keys})
 }
 
-// BrowseSourceEmpty says "此图源没有作品"
+// BrowseSourceEmpty says "此来源没有作品"
 // in the language the app shows.
 func BrowseSourceEmpty() string {
 	return Catalog.Say("browseSourceEmpty", nil)
 }
 
-// BrowseSourceEmpty says "此图源没有作品"
+// BrowseSourceEmpty says "此来源没有作品"
 // in the language of msgs.
 func (msgs Messages) BrowseSourceEmpty() string {
 	return Catalog.Format(msgs.locale, "browseSourceEmpty", nil)
 }
 
-// BrowseSourceFilterConnectFirst says "请先连接服务端，再载入图源筛选"
+// BrowseSourceFilterConnectFirst says "请先连接服务端，再载入来源筛选"
 // in the language the app shows.
 func BrowseSourceFilterConnectFirst() string {
 	return Catalog.Say("browseSourceFilterConnectFirst", nil)
 }
 
-// BrowseSourceFilterConnectFirst says "请先连接服务端，再载入图源筛选"
+// BrowseSourceFilterConnectFirst says "请先连接服务端，再载入来源筛选"
 // in the language of msgs.
 func (msgs Messages) BrowseSourceFilterConnectFirst() string {
 	return Catalog.Format(msgs.locale, "browseSourceFilterConnectFirst", nil)
 }
 
-// BrowseSourceFilterLoadFailed says "图源筛选载入失败：{detail}"
+// BrowseSourceFilterLoadFailed says "来源筛选载入失败：{detail}"
 // in the language the app shows.
 func BrowseSourceFilterLoadFailed(detail string) string {
 	return Catalog.Say("browseSourceFilterLoadFailed", map[string]any{"detail": detail})
 }
 
-// BrowseSourceFilterLoadFailed says "图源筛选载入失败：{detail}"
+// BrowseSourceFilterLoadFailed says "来源筛选载入失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) BrowseSourceFilterLoadFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "browseSourceFilterLoadFailed", map[string]any{"detail": detail})
 }
 
-// BrowseSourceFilterLoadIncomplete says "图源筛选分组过深，部分选项未载入，暂不能应用"
+// BrowseSourceFilterLoadIncomplete says "来源筛选分组过深，部分选项未载入，暂不能应用"
 // in the language the app shows.
 func BrowseSourceFilterLoadIncomplete() string {
 	return Catalog.Say("browseSourceFilterLoadIncomplete", nil)
 }
 
-// BrowseSourceFilterLoadIncomplete says "图源筛选分组过深，部分选项未载入，暂不能应用"
+// BrowseSourceFilterLoadIncomplete says "来源筛选分组过深，部分选项未载入，暂不能应用"
 // in the language of msgs.
 func (msgs Messages) BrowseSourceFilterLoadIncomplete() string {
 	return Catalog.Format(msgs.locale, "browseSourceFilterLoadIncomplete", nil)
 }
 
-// BrowseSourceFilterResponseIncomplete says "图源筛选响应不完整或图源不符"
+// BrowseSourceFilterResponseIncomplete says "来源筛选响应不完整或来源不符"
 // in the language the app shows.
 func BrowseSourceFilterResponseIncomplete() string {
 	return Catalog.Say("browseSourceFilterResponseIncomplete", nil)
 }
 
-// BrowseSourceFilterResponseIncomplete says "图源筛选响应不完整或图源不符"
+// BrowseSourceFilterResponseIncomplete says "来源筛选响应不完整或来源不符"
 // in the language of msgs.
 func (msgs Messages) BrowseSourceFilterResponseIncomplete() string {
 	return Catalog.Format(msgs.locale, "browseSourceFilterResponseIncomplete", nil)
 }
 
-// BrowseSourceFilterTooDeep says "图源筛选载入失败，请重试"
+// BrowseSourceFilterTooDeep says "来源筛选载入失败，请重试"
 // in the language the app shows.
 func BrowseSourceFilterTooDeep() string {
 	return Catalog.Say("browseSourceFilterTooDeep", nil)
 }
 
-// BrowseSourceFilterTooDeep says "图源筛选载入失败，请重试"
+// BrowseSourceFilterTooDeep says "来源筛选载入失败，请重试"
 // in the language of msgs.
 func (msgs Messages) BrowseSourceFilterTooDeep() string {
 	return Catalog.Format(msgs.locale, "browseSourceFilterTooDeep", nil)
@@ -2111,25 +2111,25 @@ func (msgs Messages) BrowseSourceList() string {
 	return Catalog.Format(msgs.locale, "browseSourceList", nil)
 }
 
-// BrowseSourceMissing says "图源不存在"
+// BrowseSourceMissing says "来源不存在"
 // in the language the app shows.
 func BrowseSourceMissing() string {
 	return Catalog.Say("browseSourceMissing", nil)
 }
 
-// BrowseSourceMissing says "图源不存在"
+// BrowseSourceMissing says "来源不存在"
 // in the language of msgs.
 func (msgs Messages) BrowseSourceMissing() string {
 	return Catalog.Format(msgs.locale, "browseSourceMissing", nil)
 }
 
-// BrowseSourceNoResponse says "图源未响应：{detail}"
+// BrowseSourceNoResponse says "来源未响应：{detail}"
 // in the language the app shows.
 func BrowseSourceNoResponse(detail string) string {
 	return Catalog.Say("browseSourceNoResponse", map[string]any{"detail": detail})
 }
 
-// BrowseSourceNoResponse says "图源未响应：{detail}"
+// BrowseSourceNoResponse says "来源未响应：{detail}"
 // in the language of msgs.
 func (msgs Messages) BrowseSourceNoResponse(detail string) string {
 	return Catalog.Format(msgs.locale, "browseSourceNoResponse", map[string]any{"detail": detail})
@@ -2147,61 +2147,61 @@ func (msgs Messages) BrowseSourceNoSearchResults(query string) string {
 	return Catalog.Format(msgs.locale, "browseSourceNoSearchResults", map[string]any{"query": query})
 }
 
-// BrowseSourcePreferenceInvalidOption says "图源设置选项无效"
+// BrowseSourcePreferenceInvalidOption says "来源设置选项无效"
 // in the language the app shows.
 func BrowseSourcePreferenceInvalidOption() string {
 	return Catalog.Say("browseSourcePreferenceInvalidOption", nil)
 }
 
-// BrowseSourcePreferenceInvalidOption says "图源设置选项无效"
+// BrowseSourcePreferenceInvalidOption says "来源设置选项无效"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferenceInvalidOption() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferenceInvalidOption", nil)
 }
 
-// BrowseSourcePreferenceInvalidPosition says "图源设置位置无效"
+// BrowseSourcePreferenceInvalidPosition says "来源设置位置无效"
 // in the language the app shows.
 func BrowseSourcePreferenceInvalidPosition() string {
 	return Catalog.Say("browseSourcePreferenceInvalidPosition", nil)
 }
 
-// BrowseSourcePreferenceInvalidPosition says "图源设置位置无效"
+// BrowseSourcePreferenceInvalidPosition says "来源设置位置无效"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferenceInvalidPosition() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferenceInvalidPosition", nil)
 }
 
-// BrowseSourcePreferenceInvalidValue says "图源设置值类型或选项无效"
+// BrowseSourcePreferenceInvalidValue says "来源设置值类型或选项无效"
 // in the language the app shows.
 func BrowseSourcePreferenceInvalidValue() string {
 	return Catalog.Say("browseSourcePreferenceInvalidValue", nil)
 }
 
-// BrowseSourcePreferenceInvalidValue says "图源设置值类型或选项无效"
+// BrowseSourcePreferenceInvalidValue says "来源设置值类型或选项无效"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferenceInvalidValue() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferenceInvalidValue", nil)
 }
 
-// BrowseSourcePreferenceNotEditable says "此项图源设置不可修改"
+// BrowseSourcePreferenceNotEditable says "此项来源设置不可修改"
 // in the language the app shows.
 func BrowseSourcePreferenceNotEditable() string {
 	return Catalog.Say("browseSourcePreferenceNotEditable", nil)
 }
 
-// BrowseSourcePreferenceNotEditable says "此项图源设置不可修改"
+// BrowseSourcePreferenceNotEditable says "此项来源设置不可修改"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferenceNotEditable() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferenceNotEditable", nil)
 }
 
-// BrowseSourcePreferenceNotText says "此项图源设置不是文本"
+// BrowseSourcePreferenceNotText says "此项来源设置不是文本"
 // in the language the app shows.
 func BrowseSourcePreferenceNotText() string {
 	return Catalog.Say("browseSourcePreferenceNotText", nil)
 }
 
-// BrowseSourcePreferenceNotText says "此项图源设置不是文本"
+// BrowseSourcePreferenceNotText says "此项来源设置不是文本"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferenceNotText() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferenceNotText", nil)
@@ -2231,13 +2231,13 @@ func (msgs Messages) BrowseSourcePreferenceSave() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferenceSave", nil)
 }
 
-// BrowseSourcePreferenceTextExplicit says "文本图源设置须显式确认后保存"
+// BrowseSourcePreferenceTextExplicit says "文本来源设置须显式确认后保存"
 // in the language the app shows.
 func BrowseSourcePreferenceTextExplicit() string {
 	return Catalog.Say("browseSourcePreferenceTextExplicit", nil)
 }
 
-// BrowseSourcePreferenceTextExplicit says "文本图源设置须显式确认后保存"
+// BrowseSourcePreferenceTextExplicit says "文本来源设置须显式确认后保存"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferenceTextExplicit() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferenceTextExplicit", nil)
@@ -2279,61 +2279,61 @@ func (msgs Messages) BrowseSourcePreferenceUnselected() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferenceUnselected", nil)
 }
 
-// BrowseSourcePreferencesBusy says "图源设置正忙或尚未载入，请稍后重试"
+// BrowseSourcePreferencesBusy says "来源设置正忙或尚未载入，请稍后重试"
 // in the language the app shows.
 func BrowseSourcePreferencesBusy() string {
 	return Catalog.Say("browseSourcePreferencesBusy", nil)
 }
 
-// BrowseSourcePreferencesBusy says "图源设置正忙或尚未载入，请稍后重试"
+// BrowseSourcePreferencesBusy says "来源设置正忙或尚未载入，请稍后重试"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferencesBusy() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesBusy", nil)
 }
 
-// BrowseSourcePreferencesEmpty says "此图源没有可修改的设置"
+// BrowseSourcePreferencesEmpty says "此来源没有可修改的设置"
 // in the language the app shows.
 func BrowseSourcePreferencesEmpty() string {
 	return Catalog.Say("browseSourcePreferencesEmpty", nil)
 }
 
-// BrowseSourcePreferencesEmpty says "此图源没有可修改的设置"
+// BrowseSourcePreferencesEmpty says "此来源没有可修改的设置"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferencesEmpty() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesEmpty", nil)
 }
 
-// BrowseSourcePreferencesEmptyItem says "服务端返回了空图源设置项"
+// BrowseSourcePreferencesEmptyItem says "服务端返回了空来源设置项"
 // in the language the app shows.
 func BrowseSourcePreferencesEmptyItem() string {
 	return Catalog.Say("browseSourcePreferencesEmptyItem", nil)
 }
 
-// BrowseSourcePreferencesEmptyItem says "服务端返回了空图源设置项"
+// BrowseSourcePreferencesEmptyItem says "服务端返回了空来源设置项"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferencesEmptyItem() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesEmptyItem", nil)
 }
 
-// BrowseSourcePreferencesInvalidResponse says "服务端未返回对应图源"
+// BrowseSourcePreferencesInvalidResponse says "服务端未返回对应来源"
 // in the language the app shows.
 func BrowseSourcePreferencesInvalidResponse() string {
 	return Catalog.Say("browseSourcePreferencesInvalidResponse", nil)
 }
 
-// BrowseSourcePreferencesInvalidResponse says "服务端未返回对应图源"
+// BrowseSourcePreferencesInvalidResponse says "服务端未返回对应来源"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferencesInvalidResponse() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesInvalidResponse", nil)
 }
 
-// BrowseSourcePreferencesLoadFailed says "图源设置载入失败，请重试"
+// BrowseSourcePreferencesLoadFailed says "来源设置载入失败，请重试"
 // in the language the app shows.
 func BrowseSourcePreferencesLoadFailed() string {
 	return Catalog.Say("browseSourcePreferencesLoadFailed", nil)
 }
 
-// BrowseSourcePreferencesLoadFailed says "图源设置载入失败，请重试"
+// BrowseSourcePreferencesLoadFailed says "来源设置载入失败，请重试"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferencesLoadFailed() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesLoadFailed", nil)
@@ -2351,61 +2351,61 @@ func (msgs Messages) BrowseSourcePreferencesMissingItem() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesMissingItem", nil)
 }
 
-// BrowseSourcePreferencesMissingList says "服务端未返回图源设置列表"
+// BrowseSourcePreferencesMissingList says "服务端未返回来源设置列表"
 // in the language the app shows.
 func BrowseSourcePreferencesMissingList() string {
 	return Catalog.Say("browseSourcePreferencesMissingList", nil)
 }
 
-// BrowseSourcePreferencesMissingList says "服务端未返回图源设置列表"
+// BrowseSourcePreferencesMissingList says "服务端未返回来源设置列表"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferencesMissingList() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesMissingList", nil)
 }
 
-// BrowseSourcePreferencesMissingType says "服务端返回了无效图源设置类型"
+// BrowseSourcePreferencesMissingType says "服务端返回了无效来源设置类型"
 // in the language the app shows.
 func BrowseSourcePreferencesMissingType() string {
 	return Catalog.Say("browseSourcePreferencesMissingType", nil)
 }
 
-// BrowseSourcePreferencesMissingType says "服务端返回了无效图源设置类型"
+// BrowseSourcePreferencesMissingType says "服务端返回了无效来源设置类型"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferencesMissingType() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesMissingType", nil)
 }
 
-// BrowseSourcePreferencesNotConfirmed says "服务端未确认图源设置"
+// BrowseSourcePreferencesNotConfirmed says "服务端未确认来源设置"
 // in the language the app shows.
 func BrowseSourcePreferencesNotConfirmed() string {
 	return Catalog.Say("browseSourcePreferencesNotConfirmed", nil)
 }
 
-// BrowseSourcePreferencesNotConfirmed says "服务端未确认图源设置"
+// BrowseSourcePreferencesNotConfirmed says "服务端未确认来源设置"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferencesNotConfirmed() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesNotConfirmed", nil)
 }
 
-// BrowseSourcePreferencesSaveFailed says "图源设置保存失败，请重试"
+// BrowseSourcePreferencesSaveFailed says "来源设置保存失败，请重试"
 // in the language the app shows.
 func BrowseSourcePreferencesSaveFailed() string {
 	return Catalog.Say("browseSourcePreferencesSaveFailed", nil)
 }
 
-// BrowseSourcePreferencesSaveFailed says "图源设置保存失败，请重试"
+// BrowseSourcePreferencesSaveFailed says "来源设置保存失败，请重试"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferencesSaveFailed() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesSaveFailed", nil)
 }
 
-// BrowseSourcePreferencesSaved says "图源设置已保存"
+// BrowseSourcePreferencesSaved says "来源设置已保存"
 // in the language the app shows.
 func BrowseSourcePreferencesSaved() string {
 	return Catalog.Say("browseSourcePreferencesSaved", nil)
 }
 
-// BrowseSourcePreferencesSaved says "图源设置已保存"
+// BrowseSourcePreferencesSaved says "来源设置已保存"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferencesSaved() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesSaved", nil)
@@ -2483,13 +2483,13 @@ func (msgs Messages) BrowseSourceSigningIn() string {
 	return Catalog.Format(msgs.locale, "browseSourceSigningIn", nil)
 }
 
-// BrowseSourcePreferencesTitle says "图源设置"
+// BrowseSourcePreferencesTitle says "来源设置"
 // in the language the app shows.
 func BrowseSourcePreferencesTitle() string {
 	return Catalog.Say("browseSourcePreferencesTitle", nil)
 }
 
-// BrowseSourcePreferencesTitle says "图源设置"
+// BrowseSourcePreferencesTitle says "来源设置"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferencesTitle() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesTitle", nil)
@@ -2507,25 +2507,25 @@ func (msgs Messages) BrowseSourcePreferencesTitleNamed(name string) string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesTitleNamed", map[string]any{"name": name})
 }
 
-// BrowseSourceResponseIncomplete says "图源作品响应不完整"
+// BrowseSourceResponseIncomplete says "来源作品响应不完整"
 // in the language the app shows.
 func BrowseSourceResponseIncomplete() string {
 	return Catalog.Say("browseSourceResponseIncomplete", nil)
 }
 
-// BrowseSourceResponseIncomplete says "图源作品响应不完整"
+// BrowseSourceResponseIncomplete says "来源作品响应不完整"
 // in the language of msgs.
 func (msgs Messages) BrowseSourceResponseIncomplete() string {
 	return Catalog.Format(msgs.locale, "browseSourceResponseIncomplete", nil)
 }
 
-// BrowseSourceSettings says "图源设置"
+// BrowseSourceSettings says "来源设置"
 // in the language the app shows.
 func BrowseSourceSettings() string {
 	return Catalog.Say("browseSourceSettings", nil)
 }
 
-// BrowseSourceSettings says "图源设置"
+// BrowseSourceSettings says "来源设置"
 // in the language of msgs.
 func (msgs Messages) BrowseSourceSettings() string {
 	return Catalog.Format(msgs.locale, "browseSourceSettings", nil)
@@ -2543,25 +2543,25 @@ func (msgs Messages) BrowseSourceSubtitle(language string, extension string) str
 	return Catalog.Format(msgs.locale, "browseSourceSubtitle", map[string]any{"language": language, "extension": extension})
 }
 
-// BrowseSourcesLoadFailed says "图源载入失败：{detail}"
+// BrowseSourcesLoadFailed says "来源载入失败：{detail}"
 // in the language the app shows.
 func BrowseSourcesLoadFailed(detail string) string {
 	return Catalog.Say("browseSourcesLoadFailed", map[string]any{"detail": detail})
 }
 
-// BrowseSourcesLoadFailed says "图源载入失败：{detail}"
+// BrowseSourcesLoadFailed says "来源载入失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcesLoadFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "browseSourcesLoadFailed", map[string]any{"detail": detail})
 }
 
-// BrowseSourcesTab says "图源"
+// BrowseSourcesTab says "来源"
 // in the language the app shows.
 func BrowseSourcesTab() string {
 	return Catalog.Say("browseSourcesTab", nil)
 }
 
-// BrowseSourcesTab says "图源"
+// BrowseSourcesTab says "来源"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcesTab() string {
 	return Catalog.Format(msgs.locale, "browseSourcesTab", nil)
@@ -3251,25 +3251,25 @@ func (msgs Messages) DetailChapterFilterUnread(count int) string {
 	return Catalog.Format(msgs.locale, "detailChapterFilterUnread", map[string]any{"count": count})
 }
 
-// DetailChapterMissing says "图源已删"
+// DetailChapterMissing says "来源已删"
 // in the language the app shows.
 func DetailChapterMissing() string {
 	return Catalog.Say("detailChapterMissing", nil)
 }
 
-// DetailChapterMissing says "图源已删"
+// DetailChapterMissing says "来源已删"
 // in the language of msgs.
 func (msgs Messages) DetailChapterMissing() string {
 	return Catalog.Format(msgs.locale, "detailChapterMissing", nil)
 }
 
-// DetailChapterMissingHint says "图源上已没有这一话，本机或服务端存着的仍可阅读"
+// DetailChapterMissingHint says "来源上已没有这一话，本机或服务端存着的仍可阅读"
 // in the language the app shows.
 func DetailChapterMissingHint() string {
 	return Catalog.Say("detailChapterMissingHint", nil)
 }
 
-// DetailChapterMissingHint says "图源上已没有这一话，本机或服务端存着的仍可阅读"
+// DetailChapterMissingHint says "来源上已没有这一话，本机或服务端存着的仍可阅读"
 // in the language of msgs.
 func (msgs Messages) DetailChapterMissingHint() string {
 	return Catalog.Format(msgs.locale, "detailChapterMissingHint", nil)
@@ -4043,13 +4043,13 @@ func (msgs Messages) DetailMarkUnread() string {
 	return Catalog.Format(msgs.locale, "detailMarkUnread", nil)
 }
 
-// DetailMigrate says "迁移到其他图源…"
+// DetailMigrate says "迁移到其他来源…"
 // in the language the app shows.
 func DetailMigrate() string {
 	return Catalog.Say("detailMigrate", nil)
 }
 
-// DetailMigrate says "迁移到其他图源…"
+// DetailMigrate says "迁移到其他来源…"
 // in the language of msgs.
 func (msgs Messages) DetailMigrate() string {
 	return Catalog.Format(msgs.locale, "detailMigrate", nil)
@@ -4127,13 +4127,13 @@ func (msgs Messages) DetailOpenInBrowser() string {
 	return Catalog.Format(msgs.locale, "detailOpenInBrowser", nil)
 }
 
-// DetailOpenSource says "在图源中打开 {source}"
+// DetailOpenSource says "在来源中打开 {source}"
 // in the language the app shows.
 func DetailOpenSource(source string) string {
 	return Catalog.Say("detailOpenSource", map[string]any{"source": source})
 }
 
-// DetailOpenSource says "在图源中打开 {source}"
+// DetailOpenSource says "在来源中打开 {source}"
 // in the language of msgs.
 func (msgs Messages) DetailOpenSource(source string) string {
 	return Catalog.Format(msgs.locale, "detailOpenSource", map[string]any{"source": source})
@@ -5519,13 +5519,13 @@ func (msgs Messages) ErrorServerRejectedNoDetail() string {
 	return Catalog.Format(msgs.locale, "errorServerRejectedNoDetail", nil)
 }
 
-// ErrorServerUpstreamNoDetail says "图源或插件仓库出错。"
+// ErrorServerUpstreamNoDetail says "来源或插件仓库出错。"
 // in the language the app shows.
 func ErrorServerUpstreamNoDetail() string {
 	return Catalog.Say("errorServerUpstreamNoDetail", nil)
 }
 
-// ErrorServerUpstreamNoDetail says "图源或插件仓库出错。"
+// ErrorServerUpstreamNoDetail says "来源或插件仓库出错。"
 // in the language of msgs.
 func (msgs Messages) ErrorServerUpstreamNoDetail() string {
 	return Catalog.Format(msgs.locale, "errorServerUpstreamNoDetail", nil)
@@ -5807,25 +5807,25 @@ func (msgs Messages) ErrorServerRejected(detail string) string {
 	return Catalog.Format(msgs.locale, "errorServerRejected", map[string]any{"detail": detail})
 }
 
-// ErrorServerUnavailable says "这个图源没有装好的插件，暂时用不了"
+// ErrorServerUnavailable says "这个来源没有装好的插件，暂时用不了"
 // in the language the app shows.
 func ErrorServerUnavailable() string {
 	return Catalog.Say("errorServerUnavailable", nil)
 }
 
-// ErrorServerUnavailable says "这个图源没有装好的插件，暂时用不了"
+// ErrorServerUnavailable says "这个来源没有装好的插件，暂时用不了"
 // in the language of msgs.
 func (msgs Messages) ErrorServerUnavailable() string {
 	return Catalog.Format(msgs.locale, "errorServerUnavailable", nil)
 }
 
-// ErrorServerUpstream says "图源或插件仓库出错：{detail}"
+// ErrorServerUpstream says "来源或插件仓库出错：{detail}"
 // in the language the app shows.
 func ErrorServerUpstream(detail string) string {
 	return Catalog.Say("errorServerUpstream", map[string]any{"detail": detail})
 }
 
-// ErrorServerUpstream says "图源或插件仓库出错：{detail}"
+// ErrorServerUpstream says "来源或插件仓库出错：{detail}"
 // in the language of msgs.
 func (msgs Messages) ErrorServerUpstream(detail string) string {
 	return Catalog.Format(msgs.locale, "errorServerUpstream", map[string]any{"detail": detail})
@@ -6323,13 +6323,13 @@ func (msgs Messages) HomeAlsoReadingProgress(next string, chapter string, age st
 	return Catalog.Format(msgs.locale, "homeAlsoReadingProgress", map[string]any{"next": next, "chapter": chapter, "age": age})
 }
 
-// HomeBrowseSources says "浏览图源"
+// HomeBrowseSources says "浏览来源"
 // in the language the app shows.
 func HomeBrowseSources() string {
 	return Catalog.Say("homeBrowseSources", nil)
 }
 
-// HomeBrowseSources says "浏览图源"
+// HomeBrowseSources says "浏览来源"
 // in the language of msgs.
 func (msgs Messages) HomeBrowseSources() string {
 	return Catalog.Format(msgs.locale, "homeBrowseSources", nil)
@@ -10187,13 +10187,13 @@ func (msgs Messages) LibraryFilterAll() string {
 	return Catalog.Format(msgs.locale, "libraryFilterAll", nil)
 }
 
-// LibraryFilterAllSources says "全部图源"
+// LibraryFilterAllSources says "全部来源"
 // in the language the app shows.
 func LibraryFilterAllSources() string {
 	return Catalog.Say("libraryFilterAllSources", nil)
 }
 
-// LibraryFilterAllSources says "全部图源"
+// LibraryFilterAllSources says "全部来源"
 // in the language of msgs.
 func (msgs Messages) LibraryFilterAllSources() string {
 	return Catalog.Format(msgs.locale, "libraryFilterAllSources", nil)
@@ -10319,13 +10319,13 @@ func (msgs Messages) LibraryFilterShelved() string {
 	return Catalog.Format(msgs.locale, "libraryFilterShelved", nil)
 }
 
-// LibraryFilterSourceCount says "{count} 个图源"
+// LibraryFilterSourceCount says "{count} 个来源"
 // in the language the app shows.
 func LibraryFilterSourceCount(count int) string {
 	return Catalog.Say("libraryFilterSourceCount", map[string]any{"count": count})
 }
 
-// LibraryFilterSourceCount says "{count} 个图源"
+// LibraryFilterSourceCount says "{count} 个来源"
 // in the language of msgs.
 func (msgs Messages) LibraryFilterSourceCount(count int) string {
 	return Catalog.Format(msgs.locale, "libraryFilterSourceCount", map[string]any{"count": count})
@@ -11807,13 +11807,13 @@ func (msgs Messages) LibrarySortUpdated() string {
 	return Catalog.Format(msgs.locale, "librarySortUpdated", nil)
 }
 
-// LibrarySource says "图源"
+// LibrarySource says "来源"
 // in the language the app shows.
 func LibrarySource() string {
 	return Catalog.Say("librarySource", nil)
 }
 
-// LibrarySource says "图源"
+// LibrarySource says "来源"
 // in the language of msgs.
 func (msgs Messages) LibrarySource() string {
 	return Catalog.Format(msgs.locale, "librarySource", nil)
@@ -12275,13 +12275,13 @@ func (msgs Messages) MigrationBatchCount(count int) string {
 	return Catalog.Format(msgs.locale, "migrationBatchCount", map[string]any{"count": count})
 }
 
-// MigrationBatchCountMissing says "{count, number, ::group-off} 部 · 图源未安装"
+// MigrationBatchCountMissing says "{count, number, ::group-off} 部 · 来源未安装"
 // in the language the app shows.
 func MigrationBatchCountMissing(count int) string {
 	return Catalog.Say("migrationBatchCountMissing", map[string]any{"count": count})
 }
 
-// MigrationBatchCountMissing says "{count, number, ::group-off} 部 · 图源未安装"
+// MigrationBatchCountMissing says "{count, number, ::group-off} 部 · 来源未安装"
 // in the language of msgs.
 func (msgs Messages) MigrationBatchCountMissing(count int) string {
 	return Catalog.Format(msgs.locale, "migrationBatchCountMissing", map[string]any{"count": count})
@@ -12335,13 +12335,13 @@ func (msgs Messages) MigrationBatchMigrated(title string) string {
 	return Catalog.Format(msgs.locale, "migrationBatchMigrated", map[string]any{"title": title})
 }
 
-// MigrationBatchNSFWSourceFailed says "已迁移，但新图源未能标为 NSFW：{detail}"
+// MigrationBatchNSFWSourceFailed says "已迁移，但新来源未能标为 NSFW：{detail}"
 // in the language the app shows.
 func MigrationBatchNSFWSourceFailed(detail string) string {
 	return Catalog.Say("migrationBatchNSFWSourceFailed", map[string]any{"detail": detail})
 }
 
-// MigrationBatchNSFWSourceFailed says "已迁移，但新图源未能标为 NSFW：{detail}"
+// MigrationBatchNSFWSourceFailed says "已迁移，但新来源未能标为 NSFW：{detail}"
 // in the language of msgs.
 func (msgs Messages) MigrationBatchNSFWSourceFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "migrationBatchNSFWSourceFailed", map[string]any{"detail": detail})
@@ -12371,13 +12371,13 @@ func (msgs Messages) MigrationBatchNoHits() string {
 	return Catalog.Format(msgs.locale, "migrationBatchNoHits", nil)
 }
 
-// MigrationBatchNoTargets says "没有可以迁去的图源，先装上目标图源的扩展。"
+// MigrationBatchNoTargets says "没有可以迁去的来源，先装上目标来源的扩展。"
 // in the language the app shows.
 func MigrationBatchNoTargets() string {
 	return Catalog.Say("migrationBatchNoTargets", nil)
 }
 
-// MigrationBatchNoTargets says "没有可以迁去的图源，先装上目标图源的扩展。"
+// MigrationBatchNoTargets says "没有可以迁去的来源，先装上目标来源的扩展。"
 // in the language of msgs.
 func (msgs Messages) MigrationBatchNoTargets() string {
 	return Catalog.Format(msgs.locale, "migrationBatchNoTargets", nil)
@@ -12395,13 +12395,13 @@ func (msgs Messages) MigrationBatchPickGroup(count int) string {
 	return Catalog.Format(msgs.locale, "migrationBatchPickGroup", map[string]any{"count": count})
 }
 
-// MigrationBatchPickTarget says "选择图源"
+// MigrationBatchPickTarget says "选择来源"
 // in the language the app shows.
 func MigrationBatchPickTarget() string {
 	return Catalog.Say("migrationBatchPickTarget", nil)
 }
 
-// MigrationBatchPickTarget says "选择图源"
+// MigrationBatchPickTarget says "选择来源"
 // in the language of msgs.
 func (msgs Messages) MigrationBatchPickTarget() string {
 	return Catalog.Format(msgs.locale, "migrationBatchPickTarget", nil)
@@ -12431,13 +12431,13 @@ func (msgs Messages) MigrationBatchRemoveOld() string {
 	return Catalog.Format(msgs.locale, "migrationBatchRemoveOld", nil)
 }
 
-// MigrationBatchRemoveOldHint says "有已读或书签的话在新图源上按话号对不上时，那一部保留旧条目。"
+// MigrationBatchRemoveOldHint says "有已读或书签的话在新来源上按话号对不上时，那一部保留旧条目。"
 // in the language the app shows.
 func MigrationBatchRemoveOldHint() string {
 	return Catalog.Say("migrationBatchRemoveOldHint", nil)
 }
 
-// MigrationBatchRemoveOldHint says "有已读或书签的话在新图源上按话号对不上时，那一部保留旧条目。"
+// MigrationBatchRemoveOldHint says "有已读或书签的话在新来源上按话号对不上时，那一部保留旧条目。"
 // in the language of msgs.
 func (msgs Messages) MigrationBatchRemoveOldHint() string {
 	return Catalog.Format(msgs.locale, "migrationBatchRemoveOldHint", nil)
@@ -12647,13 +12647,13 @@ func (msgs Messages) MigrationBatchTarget() string {
 	return Catalog.Format(msgs.locale, "migrationBatchTarget", nil)
 }
 
-// MigrationBatchThrottled says "图源限流，将于 {time} 自动重试"
+// MigrationBatchThrottled says "来源限流，将于 {time} 自动重试"
 // in the language the app shows.
 func MigrationBatchThrottled(time_ string) string {
 	return Catalog.Say("migrationBatchThrottled", map[string]any{"time": time_})
 }
 
-// MigrationBatchThrottled says "图源限流，将于 {time} 自动重试"
+// MigrationBatchThrottled says "来源限流，将于 {time} 自动重试"
 // in the language of msgs.
 func (msgs Messages) MigrationBatchThrottled(time_ string) string {
 	return Catalog.Format(msgs.locale, "migrationBatchThrottled", map[string]any{"time": time_})
@@ -12731,13 +12731,13 @@ func (msgs Messages) MigrationCleanupMarkers() string {
 	return Catalog.Format(msgs.locale, "migrationCleanupMarkers", nil)
 }
 
-// MigrationCopied says "已复制到新图源"
+// MigrationCopied says "已复制到新来源"
 // in the language the app shows.
 func MigrationCopied() string {
 	return Catalog.Say("migrationCopied", nil)
 }
 
-// MigrationCopied says "已复制到新图源"
+// MigrationCopied says "已复制到新来源"
 // in the language of msgs.
 func (msgs Messages) MigrationCopied() string {
 	return Catalog.Format(msgs.locale, "migrationCopied", nil)
@@ -12899,13 +12899,13 @@ func (msgs Messages) MigrationErrorCategoriesUnconfirmed() string {
 	return Catalog.Format(msgs.locale, "migrationErrorCategoriesUnconfirmed", nil)
 }
 
-// MigrationErrorChooseOtherSource says "请选择其他非本地图源的作品"
+// MigrationErrorChooseOtherSource says "请选择其他非本地来源的作品"
 // in the language the app shows.
 func MigrationErrorChooseOtherSource() string {
 	return Catalog.Say("migrationErrorChooseOtherSource", nil)
 }
 
-// MigrationErrorChooseOtherSource says "请选择其他非本地图源的作品"
+// MigrationErrorChooseOtherSource says "请选择其他非本地来源的作品"
 // in the language of msgs.
 func (msgs Messages) MigrationErrorChooseOtherSource() string {
 	return Catalog.Format(msgs.locale, "migrationErrorChooseOtherSource", nil)
@@ -13067,13 +13067,13 @@ func (msgs Messages) MigrationErrorRemovalUnconfirmed() string {
 	return Catalog.Format(msgs.locale, "migrationErrorRemovalUnconfirmed", nil)
 }
 
-// MigrationErrorSourceUnknown says "无法确认当前图源"
+// MigrationErrorSourceUnknown says "无法确认当前来源"
 // in the language the app shows.
 func MigrationErrorSourceUnknown() string {
 	return Catalog.Say("migrationErrorSourceUnknown", nil)
 }
 
-// MigrationErrorSourceUnknown says "无法确认当前图源"
+// MigrationErrorSourceUnknown says "无法确认当前来源"
 // in the language of msgs.
 func (msgs Messages) MigrationErrorSourceUnknown() string {
 	return Catalog.Format(msgs.locale, "migrationErrorSourceUnknown", nil)
@@ -13103,13 +13103,13 @@ func (msgs Messages) MigrationErrorTargetRemoved() string {
 	return Catalog.Format(msgs.locale, "migrationErrorTargetRemoved", nil)
 }
 
-// MigrationErrorTargetSourceUnavailable says "目标图源已不可用，请重新选择"
+// MigrationErrorTargetSourceUnavailable says "目标来源已不可用，请重新选择"
 // in the language the app shows.
 func MigrationErrorTargetSourceUnavailable() string {
 	return Catalog.Say("migrationErrorTargetSourceUnavailable", nil)
 }
 
-// MigrationErrorTargetSourceUnavailable says "目标图源已不可用，请重新选择"
+// MigrationErrorTargetSourceUnavailable says "目标来源已不可用，请重新选择"
 // in the language of msgs.
 func (msgs Messages) MigrationErrorTargetSourceUnavailable() string {
 	return Catalog.Format(msgs.locale, "migrationErrorTargetSourceUnavailable", nil)
@@ -13235,25 +13235,25 @@ func (msgs Messages) MigrationSearchFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "migrationSearchFailed", map[string]any{"detail": detail})
 }
 
-// MigrationSearchTimeout says "图源 {seconds, number, ::group-off} 秒未响应"
+// MigrationSearchTimeout says "来源 {seconds, number, ::group-off} 秒未响应"
 // in the language the app shows.
 func MigrationSearchTimeout(seconds int) string {
 	return Catalog.Say("migrationSearchTimeout", map[string]any{"seconds": seconds})
 }
 
-// MigrationSearchTimeout says "图源 {seconds, number, ::group-off} 秒未响应"
+// MigrationSearchTimeout says "来源 {seconds, number, ::group-off} 秒未响应"
 // in the language of msgs.
 func (msgs Messages) MigrationSearchTimeout(seconds int) string {
 	return Catalog.Format(msgs.locale, "migrationSearchTimeout", map[string]any{"seconds": seconds})
 }
 
-// MigrationSourcesLoadFailed says "图源载入失败：{detail}"
+// MigrationSourcesLoadFailed says "来源载入失败：{detail}"
 // in the language the app shows.
 func MigrationSourcesLoadFailed(detail string) string {
 	return Catalog.Say("migrationSourcesLoadFailed", map[string]any{"detail": detail})
 }
 
-// MigrationSourcesLoadFailed says "图源载入失败：{detail}"
+// MigrationSourcesLoadFailed says "来源载入失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) MigrationSourcesLoadFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "migrationSourcesLoadFailed", map[string]any{"detail": detail})
@@ -13415,13 +13415,13 @@ func (msgs Messages) MigrationUiCopied(source string) string {
 	return Catalog.Format(msgs.locale, "migrationUiCopied", map[string]any{"source": source})
 }
 
-// MigrationUiDeleteDownloads says "同时删除旧图源的 {count, number, ::group-off} 话下载"
+// MigrationUiDeleteDownloads says "同时删除旧来源的 {count, number, ::group-off} 话下载"
 // in the language the app shows.
 func MigrationUiDeleteDownloads(count int) string {
 	return Catalog.Say("migrationUiDeleteDownloads", map[string]any{"count": count})
 }
 
-// MigrationUiDeleteDownloads says "同时删除旧图源的 {count, number, ::group-off} 话下载"
+// MigrationUiDeleteDownloads says "同时删除旧来源的 {count, number, ::group-off} 话下载"
 // in the language of msgs.
 func (msgs Messages) MigrationUiDeleteDownloads(count int) string {
 	return Catalog.Format(msgs.locale, "migrationUiDeleteDownloads", map[string]any{"count": count})
@@ -13559,25 +13559,25 @@ func (msgs Messages) MigrationUiNeedConnection() string {
 	return Catalog.Format(msgs.locale, "migrationUiNeedConnection", nil)
 }
 
-// MigrationUiNoMatchCount says "另有 {count, number, ::group-off} 个图源未找到。{next}"
+// MigrationUiNoMatchCount says "另有 {count, number, ::group-off} 个来源未找到。{next}"
 // in the language the app shows.
 func MigrationUiNoMatchCount(count int, next string) string {
 	return Catalog.Say("migrationUiNoMatchCount", map[string]any{"count": count, "next": next})
 }
 
-// MigrationUiNoMatchCount says "另有 {count, number, ::group-off} 个图源未找到。{next}"
+// MigrationUiNoMatchCount says "另有 {count, number, ::group-off} 个来源未找到。{next}"
 // in the language of msgs.
 func (msgs Messages) MigrationUiNoMatchCount(count int, next string) string {
 	return Catalog.Format(msgs.locale, "migrationUiNoMatchCount", map[string]any{"count": count, "next": next})
 }
 
-// MigrationUiNoSources says "没有其他图源可搜索，可勾选「包括其他语言」后重试"
+// MigrationUiNoSources says "没有其他来源可搜索，可勾选「包括其他语言」后重试"
 // in the language the app shows.
 func MigrationUiNoSources() string {
 	return Catalog.Say("migrationUiNoSources", nil)
 }
 
-// MigrationUiNoSources says "没有其他图源可搜索，可勾选「包括其他语言」后重试"
+// MigrationUiNoSources says "没有其他来源可搜索，可勾选「包括其他语言」后重试"
 // in the language of msgs.
 func (msgs Messages) MigrationUiNoSources() string {
 	return Catalog.Format(msgs.locale, "migrationUiNoSources", nil)
@@ -13703,37 +13703,37 @@ func (msgs Messages) MigrationUiResumeHint() string {
 	return Catalog.Format(msgs.locale, "migrationUiResumeHint", nil)
 }
 
-// MigrationUiSearchFrom says "当前图源「{source}」"
+// MigrationUiSearchFrom says "当前来源「{source}」"
 // in the language the app shows.
 func MigrationUiSearchFrom(source string) string {
 	return Catalog.Say("migrationUiSearchFrom", map[string]any{"source": source})
 }
 
-// MigrationUiSearchFrom says "当前图源「{source}」"
+// MigrationUiSearchFrom says "当前来源「{source}」"
 // in the language of msgs.
 func (msgs Messages) MigrationUiSearchFrom(source string) string {
 	return Catalog.Format(msgs.locale, "migrationUiSearchFrom", map[string]any{"source": source})
 }
 
-// MigrationUiSearchFromWithCount says "当前图源「{source}」，共 {count, number, ::group-off} 话"
+// MigrationUiSearchFromWithCount says "当前来源「{source}」，共 {count, number, ::group-off} 话"
 // in the language the app shows.
 func MigrationUiSearchFromWithCount(source string, count int) string {
 	return Catalog.Say("migrationUiSearchFromWithCount", map[string]any{"source": source, "count": count})
 }
 
-// MigrationUiSearchFromWithCount says "当前图源「{source}」，共 {count, number, ::group-off} 话"
+// MigrationUiSearchFromWithCount says "当前来源「{source}」，共 {count, number, ::group-off} 话"
 // in the language of msgs.
 func (msgs Messages) MigrationUiSearchFromWithCount(source string, count int) string {
 	return Catalog.Format(msgs.locale, "migrationUiSearchFromWithCount", map[string]any{"source": source, "count": count})
 }
 
-// MigrationUiSearchOtherSources says "在其他图源中搜索"
+// MigrationUiSearchOtherSources says "在其他来源中搜索"
 // in the language the app shows.
 func MigrationUiSearchOtherSources() string {
 	return Catalog.Say("migrationUiSearchOtherSources", nil)
 }
 
-// MigrationUiSearchOtherSources says "在其他图源中搜索"
+// MigrationUiSearchOtherSources says "在其他来源中搜索"
 // in the language of msgs.
 func (msgs Messages) MigrationUiSearchOtherSources() string {
 	return Catalog.Format(msgs.locale, "migrationUiSearchOtherSources", nil)
@@ -13775,13 +13775,13 @@ func (msgs Messages) MigrationUiStart() string {
 	return Catalog.Format(msgs.locale, "migrationUiStart", nil)
 }
 
-// MigrationUiTitle says "迁移到其他图源"
+// MigrationUiTitle says "迁移到其他来源"
 // in the language the app shows.
 func MigrationUiTitle() string {
 	return Catalog.Say("migrationUiTitle", nil)
 }
 
-// MigrationUiTitle says "迁移到其他图源"
+// MigrationUiTitle says "迁移到其他来源"
 // in the language of msgs.
 func (msgs Messages) MigrationUiTitle() string {
 	return Catalog.Format(msgs.locale, "migrationUiTitle", nil)
@@ -13823,13 +13823,13 @@ func (msgs Messages) MigrationUiTransfer() string {
 	return Catalog.Format(msgs.locale, "migrationUiTransfer", nil)
 }
 
-// MigrationUiUnmatchedHint says "旧版本中部分章节在新图源中找不到，其已读状态和书签无法迁移。"
+// MigrationUiUnmatchedHint says "旧版本中部分章节在新来源中找不到，其已读状态和书签无法迁移。"
 // in the language the app shows.
 func MigrationUiUnmatchedHint() string {
 	return Catalog.Say("migrationUiUnmatchedHint", nil)
 }
 
-// MigrationUiUnmatchedHint says "旧版本中部分章节在新图源中找不到，其已读状态和书签无法迁移。"
+// MigrationUiUnmatchedHint says "旧版本中部分章节在新来源中找不到，其已读状态和书签无法迁移。"
 // in the language of msgs.
 func (msgs Messages) MigrationUiUnmatchedHint() string {
 	return Catalog.Format(msgs.locale, "migrationUiUnmatchedHint", nil)
@@ -14015,13 +14015,13 @@ func (msgs Messages) NavSearch() string {
 	return Catalog.Format(msgs.locale, "navSearch", nil)
 }
 
-// NavSearchAll says "搜索漫画（所有图源）"
+// NavSearchAll says "搜索漫画（所有来源）"
 // in the language the app shows.
 func NavSearchAll() string {
 	return Catalog.Say("navSearchAll", nil)
 }
 
-// NavSearchAll says "搜索漫画（所有图源）"
+// NavSearchAll says "搜索漫画（所有来源）"
 // in the language of msgs.
 func (msgs Messages) NavSearchAll() string {
 	return Catalog.Format(msgs.locale, "navSearchAll", nil)
@@ -19931,13 +19931,13 @@ func (msgs Messages) SettingsDownloadPathHint() string {
 	return Catalog.Format(msgs.locale, "settingsDownloadPathHint", nil)
 }
 
-// SettingsErrorAccessRecheck says "未能复核书库与图源设置权限，未发出保存请求"
+// SettingsErrorAccessRecheck says "未能复核书库与来源设置权限，未发出保存请求"
 // in the language the app shows.
 func SettingsErrorAccessRecheck() string {
 	return Catalog.Say("settingsErrorAccessRecheck", nil)
 }
 
-// SettingsErrorAccessRecheck says "未能复核书库与图源设置权限，未发出保存请求"
+// SettingsErrorAccessRecheck says "未能复核书库与来源设置权限，未发出保存请求"
 // in the language of msgs.
 func (msgs Messages) SettingsErrorAccessRecheck() string {
 	return Catalog.Format(msgs.locale, "settingsErrorAccessRecheck", nil)
@@ -20303,73 +20303,73 @@ func (msgs Messages) SettingsErrorDownloadTarget() string {
 	return Catalog.Format(msgs.locale, "settingsErrorDownloadTarget", nil)
 }
 
-// SettingsErrorLibraryAccess says "未能确认书库与图源设置权限，请重新载入"
+// SettingsErrorLibraryAccess says "未能确认书库与来源设置权限，请重新载入"
 // in the language the app shows.
 func SettingsErrorLibraryAccess() string {
 	return Catalog.Say("settingsErrorLibraryAccess", nil)
 }
 
-// SettingsErrorLibraryAccess says "未能确认书库与图源设置权限，请重新载入"
+// SettingsErrorLibraryAccess says "未能确认书库与来源设置权限，请重新载入"
 // in the language of msgs.
 func (msgs Messages) SettingsErrorLibraryAccess() string {
 	return Catalog.Format(msgs.locale, "settingsErrorLibraryAccess", nil)
 }
 
-// SettingsErrorLibraryGlobalMissing says "全局书库与图源设置未载入或没有修改权限"
+// SettingsErrorLibraryGlobalMissing says "全局书库与来源设置未载入或没有修改权限"
 // in the language the app shows.
 func SettingsErrorLibraryGlobalMissing() string {
 	return Catalog.Say("settingsErrorLibraryGlobalMissing", nil)
 }
 
-// SettingsErrorLibraryGlobalMissing says "全局书库与图源设置未载入或没有修改权限"
+// SettingsErrorLibraryGlobalMissing says "全局书库与来源设置未载入或没有修改权限"
 // in the language of msgs.
 func (msgs Messages) SettingsErrorLibraryGlobalMissing() string {
 	return Catalog.Format(msgs.locale, "settingsErrorLibraryGlobalMissing", nil)
 }
 
-// SettingsErrorLibraryGlobalSave says "服务端未确认全局书库与图源设置已保存"
+// SettingsErrorLibraryGlobalSave says "服务端未确认全局书库与来源设置已保存"
 // in the language the app shows.
 func SettingsErrorLibraryGlobalSave() string {
 	return Catalog.Say("settingsErrorLibraryGlobalSave", nil)
 }
 
-// SettingsErrorLibraryGlobalSave says "服务端未确认全局书库与图源设置已保存"
+// SettingsErrorLibraryGlobalSave says "服务端未确认全局书库与来源设置已保存"
 // in the language of msgs.
 func (msgs Messages) SettingsErrorLibraryGlobalSave() string {
 	return Catalog.Format(msgs.locale, "settingsErrorLibraryGlobalSave", nil)
 }
 
-// SettingsErrorLibraryInvalid says "书库与图源设置值无效"
+// SettingsErrorLibraryInvalid says "书库与来源设置值无效"
 // in the language the app shows.
 func SettingsErrorLibraryInvalid() string {
 	return Catalog.Say("settingsErrorLibraryInvalid", nil)
 }
 
-// SettingsErrorLibraryInvalid says "书库与图源设置值无效"
+// SettingsErrorLibraryInvalid says "书库与来源设置值无效"
 // in the language of msgs.
 func (msgs Messages) SettingsErrorLibraryInvalid() string {
 	return Catalog.Format(msgs.locale, "settingsErrorLibraryInvalid", nil)
 }
 
-// SettingsErrorLibraryLoad says "书库与图源设置未能完整载入，请重试"
+// SettingsErrorLibraryLoad says "书库与来源设置未能完整载入，请重试"
 // in the language the app shows.
 func SettingsErrorLibraryLoad() string {
 	return Catalog.Say("settingsErrorLibraryLoad", nil)
 }
 
-// SettingsErrorLibraryLoad says "书库与图源设置未能完整载入，请重试"
+// SettingsErrorLibraryLoad says "书库与来源设置未能完整载入，请重试"
 // in the language of msgs.
 func (msgs Messages) SettingsErrorLibraryLoad() string {
 	return Catalog.Format(msgs.locale, "settingsErrorLibraryLoad", nil)
 }
 
-// SettingsErrorLibraryMissing says "书库与图源设置控制器不存在"
+// SettingsErrorLibraryMissing says "书库与来源设置控制器不存在"
 // in the language the app shows.
 func SettingsErrorLibraryMissing() string {
 	return Catalog.Say("settingsErrorLibraryMissing", nil)
 }
 
-// SettingsErrorLibraryMissing says "书库与图源设置控制器不存在"
+// SettingsErrorLibraryMissing says "书库与来源设置控制器不存在"
 // in the language of msgs.
 func (msgs Messages) SettingsErrorLibraryMissing() string {
 	return Catalog.Format(msgs.locale, "settingsErrorLibraryMissing", nil)
@@ -20843,13 +20843,13 @@ func (msgs Messages) SettingsExtensionServerNoList() string {
 	return Catalog.Format(msgs.locale, "settingsExtensionServerNoList", nil)
 }
 
-// SettingsExtensionServerNoSources says "服务端未返回图源列表"
+// SettingsExtensionServerNoSources says "服务端未返回来源列表"
 // in the language the app shows.
 func SettingsExtensionServerNoSources() string {
 	return Catalog.Say("settingsExtensionServerNoSources", nil)
 }
 
-// SettingsExtensionServerNoSources says "服务端未返回图源列表"
+// SettingsExtensionServerNoSources says "服务端未返回来源列表"
 // in the language of msgs.
 func (msgs Messages) SettingsExtensionServerNoSources() string {
 	return Catalog.Format(msgs.locale, "settingsExtensionServerNoSources", nil)
@@ -22271,13 +22271,13 @@ func (msgs Messages) SettingsMinutesUnit() string {
 	return Catalog.Format(msgs.locale, "settingsMinutesUnit", nil)
 }
 
-// SettingsMissingSources says "缺少 {count, plural, other {# 个图源的扩展}}，相关漫画可以恢复，安装扩展后才能阅读："
+// SettingsMissingSources says "缺少 {count, plural, other {# 个来源的扩展}}，相关漫画可以恢复，安装扩展后才能阅读："
 // in the language the app shows.
 func SettingsMissingSources(count int) string {
 	return Catalog.Say("settingsMissingSources", map[string]any{"count": count})
 }
 
-// SettingsMissingSources says "缺少 {count, plural, other {# 个图源的扩展}}，相关漫画可以恢复，安装扩展后才能阅读："
+// SettingsMissingSources says "缺少 {count, plural, other {# 个来源的扩展}}，相关漫画可以恢复，安装扩展后才能阅读："
 // in the language of msgs.
 func (msgs Messages) SettingsMissingSources(count int) string {
 	return Catalog.Format(msgs.locale, "settingsMissingSources", map[string]any{"count": count})
@@ -22871,13 +22871,13 @@ func (msgs Messages) SettingsPageCacheClearFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsPageCacheClearFailed", map[string]any{"detail": detail})
 }
 
-// SettingsPageCacheHint says "占用：{used}。超过 {limit} 时删除最久未看的页；图源更换内容后，在阅读器中重新载入本话"
+// SettingsPageCacheHint says "占用：{used}。超过 {limit} 时删除最久未看的页；来源更换内容后，在阅读器中重新载入本话"
 // in the language the app shows.
 func SettingsPageCacheHint(used string, limit string) string {
 	return Catalog.Say("settingsPageCacheHint", map[string]any{"used": used, "limit": limit})
 }
 
-// SettingsPageCacheHint says "占用：{used}。超过 {limit} 时删除最久未看的页；图源更换内容后，在阅读器中重新载入本话"
+// SettingsPageCacheHint says "占用：{used}。超过 {limit} 时删除最久未看的页；来源更换内容后，在阅读器中重新载入本话"
 // in the language of msgs.
 func (msgs Messages) SettingsPageCacheHint(used string, limit string) string {
 	return Catalog.Format(msgs.locale, "settingsPageCacheHint", map[string]any{"used": used, "limit": limit})
@@ -24095,13 +24095,13 @@ func (msgs Messages) SettingsServerFakeIP() string {
 	return Catalog.Format(msgs.locale, "settingsServerFakeIP", nil)
 }
 
-// SettingsServerFakeIPHint says "本机开着 Clash 等代理的 TUN 或 fake-ip 模式、图源报「non-public address 198.18…"
+// SettingsServerFakeIPHint says "本机开着 Clash 等代理的 TUN 或 fake-ip 模式、来源报「non-public address 198.18…"
 // in the language the app shows.
 func SettingsServerFakeIPHint() string {
 	return Catalog.Say("settingsServerFakeIPHint", nil)
 }
 
-// SettingsServerFakeIPHint says "本机开着 Clash 等代理的 TUN 或 fake-ip 模式、图源报「non-public address 198.18…"
+// SettingsServerFakeIPHint says "本机开着 Clash 等代理的 TUN 或 fake-ip 模式、来源报「non-public address 198.18…"
 // in the language of msgs.
 func (msgs Messages) SettingsServerFakeIPHint() string {
 	return Catalog.Format(msgs.locale, "settingsServerFakeIPHint", nil)
@@ -24227,13 +24227,13 @@ func (msgs Messages) SettingsServerDownloadsAtOnce() string {
 	return Catalog.Format(msgs.locale, "settingsServerDownloadsAtOnce", nil)
 }
 
-// SettingsServerDownloadsAtOnceHint says "同一图源一次仅下载一章"
+// SettingsServerDownloadsAtOnceHint says "同一来源一次仅下载一章"
 // in the language the app shows.
 func SettingsServerDownloadsAtOnceHint() string {
 	return Catalog.Say("settingsServerDownloadsAtOnceHint", nil)
 }
 
-// SettingsServerDownloadsAtOnceHint says "同一图源一次仅下载一章"
+// SettingsServerDownloadsAtOnceHint says "同一来源一次仅下载一章"
 // in the language of msgs.
 func (msgs Messages) SettingsServerDownloadsAtOnceHint() string {
 	return Catalog.Format(msgs.locale, "settingsServerDownloadsAtOnceHint", nil)
@@ -24693,6 +24693,18 @@ func SettingsStartRestore() string {
 // in the language of msgs.
 func (msgs Messages) SettingsStartRestore() string {
 	return Catalog.Format(msgs.locale, "settingsStartRestore", nil)
+}
+
+// SettingsSyncAPIKey says "API 密钥"
+// in the language the app shows.
+func SettingsSyncAPIKey() string {
+	return Catalog.Say("settingsSyncAPIKey", nil)
+}
+
+// SettingsSyncAPIKey says "API 密钥"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncAPIKey() string {
+	return Catalog.Format(msgs.locale, "settingsSyncAPIKey", nil)
 }
 
 // SettingsSyncAPIKeyHint says "留空则保持不变"
@@ -28835,13 +28847,13 @@ func (msgs Messages) ServerLostReadOffline() string {
 	return Catalog.Format(msgs.locale, "serverLostReadOffline", nil)
 }
 
-// SettingsBackupSavedPartial says "已存为「{name}」，但有 {count, plural, other {# 部漫画}}的图源没有 Mihon 编号，没写进备份"
+// SettingsBackupSavedPartial says "已存为「{name}」，但有 {count, plural, other {# 部漫画}}的来源没有 Mihon 编号，没写进备份"
 // in the language the app shows.
 func SettingsBackupSavedPartial(name string, count int) string {
 	return Catalog.Say("settingsBackupSavedPartial", map[string]any{"name": name, "count": count})
 }
 
-// SettingsBackupSavedPartial says "已存为「{name}」，但有 {count, plural, other {# 部漫画}}的图源没有 Mihon 编号，没写进备份"
+// SettingsBackupSavedPartial says "已存为「{name}」，但有 {count, plural, other {# 部漫画}}的来源没有 Mihon 编号，没写进备份"
 // in the language of msgs.
 func (msgs Messages) SettingsBackupSavedPartial(name string, count int) string {
 	return Catalog.Format(msgs.locale, "settingsBackupSavedPartial", map[string]any{"name": name, "count": count})
@@ -34619,37 +34631,37 @@ func (msgs Messages) WorkLinking() string {
 	return Catalog.Format(msgs.locale, "workLinking", nil)
 }
 
-// WorkSearchFailedSources says "{count, plural, other {# 个图源没搜成：{names}}}"
+// WorkSearchFailedSources says "{count, plural, other {# 个来源没搜成：{names}}}"
 // in the language the app shows.
 func WorkSearchFailedSources(count int, names string) string {
 	return Catalog.Say("workSearchFailedSources", map[string]any{"count": count, "names": names})
 }
 
-// WorkSearchFailedSources says "{count, plural, other {# 个图源没搜成：{names}}}"
+// WorkSearchFailedSources says "{count, plural, other {# 个来源没搜成：{names}}}"
 // in the language of msgs.
 func (msgs Messages) WorkSearchFailedSources(count int, names string) string {
 	return Catalog.Format(msgs.locale, "workSearchFailedSources", map[string]any{"count": count, "names": names})
 }
 
-// WorkSearchEmpty says "{count, plural, other {# 个图源里没有「{query}」}}"
+// WorkSearchEmpty says "{count, plural, other {# 个来源里没有「{query}」}}"
 // in the language the app shows.
 func WorkSearchEmpty(count int, query string) string {
 	return Catalog.Say("workSearchEmpty", map[string]any{"count": count, "query": query})
 }
 
-// WorkSearchEmpty says "{count, plural, other {# 个图源里没有「{query}」}}"
+// WorkSearchEmpty says "{count, plural, other {# 个来源里没有「{query}」}}"
 // in the language of msgs.
 func (msgs Messages) WorkSearchEmpty(count int, query string) string {
 	return Catalog.Format(msgs.locale, "workSearchEmpty", map[string]any{"count": count, "query": query})
 }
 
-// WorkNoSources says "没有可以搜索的图源"
+// WorkNoSources says "没有可以搜索的来源"
 // in the language the app shows.
 func WorkNoSources() string {
 	return Catalog.Say("workNoSources", nil)
 }
 
-// WorkNoSources says "没有可以搜索的图源"
+// WorkNoSources says "没有可以搜索的来源"
 // in the language of msgs.
 func (msgs Messages) WorkNoSources() string {
 	return Catalog.Format(msgs.locale, "workNoSources", nil)
@@ -34943,13 +34955,13 @@ func (msgs Messages) LabWorkSourcesSingle() string {
 	return Catalog.Format(msgs.locale, "labWorkSourcesSingle", nil)
 }
 
-// LabWorkLinkResults says "关联来源 · 跨图源搜索结果"
+// LabWorkLinkResults says "关联来源 · 跨来源搜索结果"
 // in the language the app shows.
 func LabWorkLinkResults() string {
 	return Catalog.Say("labWorkLinkResults", nil)
 }
 
-// LabWorkLinkResults says "关联来源 · 跨图源搜索结果"
+// LabWorkLinkResults says "关联来源 · 跨来源搜索结果"
 // in the language of msgs.
 func (msgs Messages) LabWorkLinkResults() string {
 	return Catalog.Format(msgs.locale, "labWorkLinkResults", nil)
@@ -35099,13 +35111,13 @@ func (msgs Messages) LabScreenPaused() string {
 	return Catalog.Format(msgs.locale, "labScreenPaused", nil)
 }
 
-// LabScreenBrowse says "浏览 · 图源与扩展"
+// LabScreenBrowse says "浏览 · 来源与扩展"
 // in the language the app shows.
 func LabScreenBrowse() string {
 	return Catalog.Say("labScreenBrowse", nil)
 }
 
-// LabScreenBrowse says "浏览 · 图源与扩展"
+// LabScreenBrowse says "浏览 · 来源与扩展"
 // in the language of msgs.
 func (msgs Messages) LabScreenBrowse() string {
 	return Catalog.Format(msgs.locale, "labScreenBrowse", nil)

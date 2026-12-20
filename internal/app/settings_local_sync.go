@@ -264,7 +264,7 @@ func (a *app) localSyncForm(s *localSyncView, phase localSyncPhase) {
 		save := func() { a.storeLocalSync(s, false) }
 		row, _ := kitTextInput(&s.connection.URL, kitInputOpts{Size: sizeSM, Label: m.SettingsSyncServerAddress(), Placeholder: "https://"})
 		row.Key("local-sync-url")
-		row, in := kitTextInput(&s.connection.Token, kitInputOpts{Size: sizeSM, Label: "API Key", Placeholder: "API Key", Password: true})
+		row, in := kitTextInput(&s.connection.Token, kitInputOpts{Size: sizeSM, Label: m.SettingsSyncAPIKey(), Placeholder: m.SettingsSyncAPIKey(), Password: true})
 		row.Key("local-sync-token")
 		in.OnSubmit(act(save))
 		ui.Row().Style(style.Justify(style.End)).Children(func() {

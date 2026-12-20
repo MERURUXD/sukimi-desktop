@@ -77,3 +77,19 @@ func TestCatalogLanguageFallback(t *testing.T) {
 		}
 	}
 }
+
+// design/foundations.md specifies "来源 / Source" for UI copy. Keep any future
+// protocol or technical exceptions explicit here with a comment.
+var zhSourceTermExceptions = map[string]string{}
+
+func TestSimplifiedChineseTerminology(t *testing.T) {
+	entries := catalogEntries(t, "zh-Hans")
+	for _, key := range slices.Sorted(maps.Keys(entries)) {
+		if _, ok := zhSourceTermExceptions[key]; ok {
+			continue
+		}
+		if strings.Contains(entries[key], "图源") {
+			t.Errorf("zh-Hans %s uses deprecated term \"图源\" instead of \"来源\": %q", key, entries[key])
+		}
+	}
+}
