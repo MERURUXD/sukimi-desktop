@@ -450,23 +450,9 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 	key := "dlg-" + string(k.section) + "-" + strconv.Itoa(k.manga)
 	count := func() int { return len(ids.Get()) }
 	open := q.openOf(k)
-	parts := ui.CollapsibleBase(open)
-	head := parts.Trigger.Key(key).Label(func() string { return m.DownloadsGroupAccessible(title, count()) })
 	hov := ui.NewSignal(false)
 	menuOpen := a.rowMenuOpen(key)
-	show := func() bool { return hov.Get() || head.FocusWithin() || menuOpen() }
-	head.OnHover(hov.Set)
-	head.Style(
-		style.Height(look.h), style.Padding(0, 8), style.Gap(14), style.Radius(rowR), style.Align(style.Center), style.Justify(style.Start),
-		style.Background(func() style.Color {
-			if show() {
-				return rowHover
-			}
-			return style.Transparent
-		}),
-	)
 	items := func() []menuItem { return a.downloadGroupItems(q, k, ref, ids.Get()) }
-	a.rowMenu(head, key, m.CommonItemActions(title), items)
 	// Show the active chapter if present; otherwise use the first chapter in this cell.
 	cur := func() *download {
 		var top *download
@@ -484,62 +470,92 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 		}
 		return top
 	}
-	head.Children(func() {
-		cover := ui.Box().Style(style.Width(look.coverW), style.Height(look.coverH), style.NoShrink(true), style.Radius(miniR), style.Background(style.Palette.Surface), style.Overflow(style.Clip))
-		cover.Children(func() { a.coverArtLive(cover, ref, show, "") })
-		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MaxWidth(dlTitleMax), style.Gap(3)).Children(func() {
-			ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
-			ui.Text(func() string { return m.DownloadsChapterCount(count()) }).
-				Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
-		})
-		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(dlStatusW), style.Gap(7)).Children(func() {
-			if k.section != backend.DownloadQueued {
-				return
-			}
-			ui.Show(live(func() bool { return !open.Get() }), func() {
-				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-					ui.Text(live(func() string {
-						if d := cur(); d != nil {
-							return d.name
-						}
-						return ""
-					})).Style(style.FontSize(fontSmall), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-					ui.Text(live(func() string {
-						if d := cur(); d != nil {
-							return q.note(d, m)
-						}
-						return ""
-					})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
-				})
-				ui.Show(live(func() bool {
-					d := cur()
-					return d != nil && d.state == backend.DownloadDownloading
-				}), func() {
-					dlBar(q, t, live(func() float64 {
-						if d := cur(); d != nil {
-							return d.progress
-						}
-						return 0
-					}))
-				})
-			})
-		})
-		ui.Row().Style(style.Width(dlActionsW), style.NoShrink(true), style.Gap(4), style.Align(style.Center), style.Justify(style.End)).Children(func() {
-			a.downloadMoreButton("downloads-more-"+key, show, func(more ui.Element) {
-				a.openMenuBelow(more, "downloads-more-"+key, m.CommonItemActions(title), items())
-			})
-			animIcon(iconChevronDown, 18, iconAnimOpts{
-				Hovered: hov.Get, Active: open.Get, Color: style.Palette.TextMuted,
-			}).Style(
-				style.Width(18), style.Height(18), style.NoShrink(true),
-				style.Rotate(func() float32 {
-					if open.Get() {
-						return 180
+	_, parts := accessibleCollapsibleHead(open, func() string { return m.DownloadsGroupAccessible(title, count()) }, collapsibleHeadSpec{
+		rowStyle: func(row ui.Element) {
+			row.OnHover(hov.Set)
+			row.Style(
+				style.Height(look.h), style.Padding(0, 8), style.Gap(14), style.Radius(rowR), style.Align(style.Center), style.Justify(style.Start),
+				style.Background(func() style.Color {
+					if hov.Get() || row.FocusWithin() || menuOpen() {
+						return rowHover
 					}
-					return 0
+					return style.Transparent
 				}),
 			)
-		})
+		},
+		triggerStyle: func(trigger ui.Element) {
+			trigger.Key(key).Style(style.Grow(1), style.MinWidth(0), style.Height(look.h), style.Gap(14), style.Align(style.Center), style.Justify(style.Start))
+			a.rowMenu(trigger, key, m.CommonItemActions(title), items)
+		},
+		triggerBody: func(row ui.Element) {
+			show := func() bool { return hov.Get() || row.FocusWithin() || menuOpen() }
+			cover := ui.Box().Style(style.Width(look.coverW), style.Height(look.coverH), style.NoShrink(true), style.Radius(miniR), style.Background(style.Palette.Surface), style.Overflow(style.Clip))
+			cover.Children(func() { a.coverArtLive(cover, ref, show, "") })
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MaxWidth(dlTitleMax), style.Gap(3)).Children(func() {
+				ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+				ui.Text(func() string { return m.DownloadsChapterCount(count()) }).
+					Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+			})
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(dlStatusW), style.Gap(7)).Children(func() {
+				if k.section != backend.DownloadQueued {
+					return
+				}
+				ui.Show(live(func() bool { return !open.Get() }), func() {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Text(live(func() string {
+							if d := cur(); d != nil {
+								return d.name
+							}
+							return ""
+						})).Style(style.FontSize(fontSmall), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+						ui.Text(live(func() string {
+							if d := cur(); d != nil {
+								return q.note(d, m)
+							}
+							return ""
+						})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+					})
+					ui.Show(live(func() bool {
+						d := cur()
+						return d != nil && d.state == backend.DownloadDownloading
+					}), func() {
+						dlBar(q, t, live(func() float64 {
+							if d := cur(); d != nil {
+								return d.progress
+							}
+							return 0
+						}))
+					})
+				})
+			})
+		},
+		trailing: func(row ui.Element) {
+			show := func() bool { return hov.Get() || row.FocusWithin() || menuOpen() }
+			ui.Row().Style(style.Width(dlActionsW), style.NoShrink(true), style.Gap(4), style.Align(style.Center), style.Justify(style.End)).Children(func() {
+				a.downloadMoreButton("downloads-more-"+key, show, func(more ui.Element) {
+					a.openMenuBelow(more, "downloads-more-"+key, m.CommonItemActions(title), items())
+				})
+				chev := ui.Box().Style(style.Width(18), style.Height(18), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center))
+				chev.OnPointer(func(ev ui.PointerEvent) {
+					if ev.Kind == ui.PointerRelease && ev.Button == 0 {
+						open.Set(!open.Peek())
+					}
+				})
+				chev.Children(func() {
+					animIcon(iconChevronDown, 18, iconAnimOpts{
+						Hovered: hov.Get, Active: open.Get, Color: style.Palette.TextMuted,
+					}).Style(
+						style.Width(18), style.Height(18), style.NoShrink(true),
+						style.Rotate(func() float32 {
+							if open.Get() {
+								return 180
+							}
+							return 0
+						}),
+					)
+				})
+			})
+		},
 	})
 	parts.Panel(func(panel ui.Element) {
 		panel.Style(
@@ -673,7 +689,7 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 	if sub {
 		h = dlSubH
 	}
-	row := ui.Row().Key(key).Label(m.DownloadsItemAccessible(d.title, d.name, state))
+	row := accessibleListItem(m.DownloadsItemAccessible(d.title, d.name, state)).Key(key)
 	row.Style(
 		style.Height(h), style.Padding(0, 8), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {
@@ -803,8 +819,6 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 				a.readDownload(q, x)
 			}
 		}))
-	} else {
-		row.Focusable()
 	}
 }
 

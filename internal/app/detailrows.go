@@ -566,7 +566,7 @@ func (a *app) chapterRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 	entry := entryKey(entryChapter, f.repID)
 
 	line := ui.Row().Style(style.Grow(1)).Children(func() {
-		r := ui.Row().Key(key.id).Label(label).Focusable().Checked(picked).Style(
+		r := accessibleListItem(label, picked).Key(key.id).Style(
 			style.Grow(1), style.Height(48), style.Padding(0, chPadX), style.Gap(chGap), style.Radius(rowR), style.Align(style.Center),
 			style.Dynamic(func() style.Attr {
 				if picked() {
@@ -741,7 +741,7 @@ func (a *app) versionRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 	}
 	ui.Row().Style(style.Grow(1)).Children(func() {
 		ui.Row().Style(style.Grow(1), style.Padding(0, 4, 4*b2f(f.tail), 4), style.Radius(0, 0, bottom, bottom), style.Background(groupFill(t))).Children(func() {
-			r := ui.Row().Key(key.id).Label(label).Focusable().Style(
+			r := accessibleListItem(label).Key(key.id).Style(
 				style.Grow(1), style.Height(36), style.Padding(0, chPadX-4, 0, chNameX-4), style.Gap(chGap), style.Radius(rowR-4), style.Align(style.Center),
 				style.Background(func() style.Color {
 					if hov.Get() || menuOpen() {

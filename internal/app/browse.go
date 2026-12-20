@@ -521,7 +521,7 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	hov := ui.NewSignal(false)
-	row := ui.Row().Key("src" + s.id).Focusable().Label(m.BrowseOpenSource(s.name))
+	row := accessibleListItem(m.BrowseOpenSource(s.name)).Key("src" + s.id)
 	row.Style(
 		style.Height(56), style.Padding(0, rowPadX), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {
@@ -578,7 +578,7 @@ func (a *app) togglePin(id string) {
 
 func (a *app) extRow(m locales.Messages, e *extension) {
 	hov := ui.NewSignal(false)
-	row := ui.Row().Key("ext" + e.pkg).Focusable().Label(e.name)
+	row := accessibleListItem(e.name).Key("ext" + e.pkg)
 	row.Style(
 		style.Height(56), style.Padding(0, rowPadX), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {

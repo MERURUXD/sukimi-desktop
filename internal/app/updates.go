@@ -983,9 +983,7 @@ func (a *app) updateSingle(u *updates, day string, ch update, m *manga, title, s
 		state = msg.UpdatesUnread()
 	}
 	hov := ui.NewSignal(false)
-	// Use RoleListItem rather than RoleButton because RoleButton is presentational in MyGo and hides nested cover/action buttons from assistive technology.
-	row := feedHead(ui.Row()).Focusable().Role(ui.RoleListItem)
-	row.Label(msg.UpdatesEntryLabel(title, ch.name, state, day, at))
+	row := feedHead(accessibleListItem(msg.UpdatesEntryLabel(title, ch.name, state, day, at)))
 	menuOpen := a.rowMenuOpen(slot)
 	a.updateMenu(row, slot, title, m)
 	row.OnHover(hov.Set)
@@ -1035,42 +1033,49 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 		label = msg.UpdatesGroupUnreadLabel(title, chapters, unread, day, at)
 	}
 	sources := groupSources(u, g)
-	parts := ui.CollapsibleBase(open)
-	head := feedHead(parts.Trigger)
-	head.Label(label)
 	menuOpen := a.rowMenuOpen(slot)
-	a.updateMenu(head, slot, title, m)
 	hov := ui.NewSignal(false)
-	head.OnHover(hov.Set)
-	head.Style(style.Background(func() style.Color {
-		if hov.Get() || head.FocusWithin() || menuOpen() {
-			return rowHover
-		}
-		return style.Transparent
-	}))
-	head.Children(func() {
-		a.feedStack(m, sectionUpdate, slot)
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-			feedTitleRow(unread > 0, fav, title, unread == 0)
-			ui.Show(live(func() bool { return !open.Get() }), func() {
-				feedLine2(summary, unread > 0)
-			})
-			ui.Show(open.Get, func() {
-				feedLine2(expandedSummary, unread > 0)
-			})
-			feedMeta(joinDot(strings.Join(sources, msg.BrowseListSeparator()), at))
-		})
-		animIcon(iconChevronDown, 22, iconAnimOpts{
-			Hovered: hov.Get, Active: open.Get, Color: style.Palette.TextMuted,
-		}).Style(
-			style.Width(22), style.Height(22), style.NoShrink(true),
-			style.Rotate(func() float32 {
-				if open.Get() {
-					return 180
+	_, parts := accessibleCollapsibleHead(open, label, collapsibleHeadSpec{
+		rowStyle: func(row ui.Element) {
+			feedHead(row)
+			row.OnHover(hov.Set)
+			row.Style(style.Background(func() style.Color {
+				if hov.Get() || row.FocusWithin() || menuOpen() {
+					return rowHover
 				}
-				return 0
-			}),
-		)
+				return style.Transparent
+			}))
+		},
+		leading: func(ui.Element) {
+			a.feedStack(m, sectionUpdate, slot)
+		},
+		triggerStyle: func(trigger ui.Element) {
+			trigger.Style(style.Grow(1), style.MinWidth(0), style.Height(feedRowH), style.Gap(feedGutter), style.Align(style.Center), style.Justify(style.Start))
+			a.updateMenu(trigger, slot, title, m)
+		},
+		triggerBody: func(ui.Element) {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+				feedTitleRow(unread > 0, fav, title, unread == 0)
+				ui.Show(live(func() bool { return !open.Get() }), func() {
+					feedLine2(summary, unread > 0)
+				})
+				ui.Show(open.Get, func() {
+					feedLine2(expandedSummary, unread > 0)
+				})
+				feedMeta(joinDot(strings.Join(sources, msg.BrowseListSeparator()), at))
+			})
+			animIcon(iconChevronDown, 22, iconAnimOpts{
+				Hovered: hov.Get, Active: open.Get, Color: style.Palette.TextMuted,
+			}).Style(
+				style.Width(22), style.Height(22), style.NoShrink(true),
+				style.Rotate(func() float32 {
+					if open.Get() {
+						return 180
+					}
+					return 0
+				}),
+			)
+		},
 	})
 	parts.Panel(func(panel ui.Element) {
 		panel.Style(
@@ -1097,10 +1102,11 @@ func (a *app) updateNested(u *updates, day string, ch update, withSource bool) {
 	at := time.Unix(ch.fetched, 0).Format("15:04")
 	hov := ui.NewSignal(false)
 	// Include the work title in the screen-reader label to distinguish chapters with the same name.
-	row := ui.ButtonBase().Key(ch.id).Label(msg.UpdatesNestedLabel(ch.title, ch.name, state)).Style(
+	row := accessibleListItem(msg.UpdatesNestedLabel(ch.title, ch.name, state)).Key(ch.id)
+	row.Style(
 		style.Padding(4, 14, 4, feedPad), style.Gap(feedGutter), style.Radius(feedItemR), style.Align(style.Center), style.Justify(style.Start),
 		style.Background(func() style.Color {
-			if hov.Get() {
+			if hov.Get() || row.FocusWithin() {
 				return rowHover
 			}
 			return style.Transparent

@@ -120,10 +120,10 @@ func (a *app) homeDownloadRow(q *downloads, d download) {
 	}
 	slot := "dl:" + strconv.Itoa(d.chapter)
 	hov := ui.NewSignal(false)
-	row := ui.Row().Key(slot).Style(
+	row := accessibleListItem(msgs.HomeDownloadRowLabel(d.title, d.name, state)).Key(slot).Style(
 		s.Height(homeDLRowH), s.Padding(6, homeDLPadX), s.Gap(12), s.Radius(rowR), s.Align(s.Center),
 		s.Hover(s.Background(rowHover)), s.FocusWithin(s.Background(rowHover)),
-	).Focusable().Label(msgs.HomeDownloadRowLabel(d.title, d.name, state))
+	)
 	row.OnHover(hov.Set)
 	var cover ui.Element
 	row.Children(func() {

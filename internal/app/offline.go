@@ -760,7 +760,7 @@ func (a *app) offlineTile(w offlineWork) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	hov := ui.NewSignal(false)
-	tile := ui.Column().Key(w.m.id).Focusable().Label(m.OfflineWorkLabel(w.m.title, w.saved)).Style(
+	tile := accessibleWorkCard(m.OfflineWorkLabel(w.m.title, w.saved)).Key(w.m.id).Style(
 		style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0),
 	)
 	tile.OnHover(hov.Set)

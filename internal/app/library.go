@@ -944,12 +944,22 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 	if m.work != nil {
 		key = "work-tile" + strconv.FormatInt(m.work.ID, 10)
 	}
+	statusText := msgs.LibraryFinished()
+	switch {
+	case m.read == 0 && m.total > 0:
+		statusText = msgs.LibraryNotStarted(m.total)
+	case m.unread == 0 && m.total > 0:
+		statusText = msgs.LibraryCaughtUp(m.total)
+	case m.unread > 0:
+		statusText = msgs.LibraryUnreadChapters(m.unread)
+	}
+	label := joinNonEmpty(msgs.LibraryListSeparator(), m.title, statusText)
+	picked := live(func() bool { return a.picking && a.picked[m.id] })
 	hov := ui.NewSignal(false)
-	tile := ui.Column().Focusable().Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
+	tile := accessibleWorkCard(label, picked).Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
 	tile.OnHover(hov.Set)
 	a.rowMenu(tile, key, msgs.LibraryItemActions(m.title), func() []menuItem { return a.tileMenu(m) })
 	menuOpen := a.rowMenuOpen(key)
-	picked := live(func() bool { return a.picking && a.picked[m.id] })
 
 	var coverEl ui.Element
 	var getSh func() coverShadow
