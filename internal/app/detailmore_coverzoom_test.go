@@ -188,7 +188,7 @@ func TestCoverZoomButtonsAcrossMaterialsAndAccessibility(t *testing.T) {
 	}{
 		{name: "regular", material: glassRegular},
 		{name: "frost", material: glassFrost},
-		{name: "solid", material: glassSolid, wantSolid: true},
+		{name: "solid", material: glassSolid},
 		{name: "reduce-transparency", material: glassRegular, prefs: ui.Preferences{ReduceTransparency: true}, wantSolid: true},
 		{name: "high-contrast", material: glassRegular, prefs: ui.Preferences{HighContrast: true}, wantHC: true},
 		{name: "high-contrast-reduce-transparency", material: glassRegular, prefs: ui.Preferences{HighContrast: true, ReduceTransparency: true}, wantSolid: true, wantHC: true},
@@ -240,9 +240,9 @@ func TestCoverZoomButtonsAcrossMaterialsAndAccessibility(t *testing.T) {
 }
 
 func TestCoverZoomNoticeAndInteractions(t *testing.T) {
-	useGlassStyle(t, glassSolid)
+	useGlassStyle(t, glassRegular)
 	const noticeText = "已复制虚构封面"
-	tt, d, _ := newCoverZoomTester(t, false, ui.Preferences{ReduceMotion: true}, noticeText, nil)
+	tt, d, _ := newCoverZoomTester(t, false, ui.Preferences{ReduceMotion: true, ReduceTransparency: true}, noticeText, nil)
 
 	// 1. coverNotice must stay bright white over the 72% dark scrim in light theme.
 	nr, ok := tt.Find(noticeText)
@@ -271,7 +271,7 @@ func TestCoverZoomNoticeAndInteractions(t *testing.T) {
 		t.Errorf("close button hit area = %.1fx%.1f, want %.1fx%.1f", closeRect.W, closeRect.H, float64(barBtn), float64(barBtn))
 	}
 
-	// 3. Hovering a glassButton in solid mode should change its rendered surface via liquidTouch.
+	// 3. Hovering a regular-glass coverZoom button should change its rendered surface via liquidTouch.
 	saveRect := rects[zh.DetailSaveImage()]
 	restCrop := cropDIP(tt, 960, saveRect.X, saveRect.Y, saveRect.W, saveRect.H)
 	restBg, _, _ := buttonPeakContrast(restCrop)

@@ -234,11 +234,18 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 		}
 	})
 	openDialog(&d.zoom, func(backdrop, panel ui.Element) {
+		ink := white
 		theme := ui.Untrack(c.Theme)
-		ink := kitTokens().Ink
+		if glassStyleNow == glassRegular {
+			ink = kitTokens().Ink
+		}
 		coverButton := func(b ui.Element) {
 			b.Style(style.TextColor(ink))
-			glassButton(b, theme, false)
+			if glassStyleNow == glassRegular {
+				glassButton(b, theme, false)
+			} else {
+				b.Style(style.Background(style.RGBA(255, 255, 255, 0.14)))
+			}
 		}
 		sheetEnter(backdrop, panel, 0.72)
 		panel.Label(m.DetailZoomedCover()).Style(style.Gap(18), style.Align(style.Center))
