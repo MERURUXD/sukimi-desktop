@@ -1808,23 +1808,17 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 func (a *app) pageBody(i int) {
 	c := ui.Current()
 	if msg := a.reader.pages[i].err; msg != nil {
-		// Rebuild the page slot on image or error changes; background and theme styling update independently.
-		ink := func() style.Color {
-			epoch.Get()
-			ink, _ := readerInk(ui.Untrack(c.Theme), a.rc().readerBg())
-			return ink
-		}
-		muted := func() style.Color {
-			epoch.Get()
-			_, muted := readerInk(ui.Untrack(c.Theme), a.rc().readerBg())
-			return muted
-		}
 		m := locales.In(c.Locale())
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12), style.Padding(80, 24)).Children(func() {
+		at := a.reader.key(a.reader.pages[i])
+		a.readerThemed([]style.Attr{
+			style.Width(style.Fill), style.Height(style.Fill),
+			style.Align(style.Center), style.Justify(style.Center),
+			style.Gap(12), style.Padding(80, 24),
+		}, func() {
+			ink, muted := readerInk(ui.Untrack(c.Theme), a.rc().readerBg())
 			ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
 			ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
-			at := a.reader.key(a.reader.pages[i])
-			ui.Button(m.ReaderRetry()).OnClick(act(func() { a.retryPage(at) }))
+			kitButton(m.ReaderRetry(), kitButtonOpts{Variant: btnSecondary, Size: sizeMD}).OnClick(act(func() { a.retryPage(at) }))
 		})
 		return
 	}

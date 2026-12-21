@@ -445,8 +445,6 @@ func (a *app) endView(e *readerEnd) {
 	c := ui.Current()
 	r := a.reader
 	m := locales.In(c.Locale())
-	t := ui.Untrack(c.Theme)
-	ink, muted, fill, _ := a.stripTone(t)
 
 	stage := ui.Column().Style(
 		style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
@@ -472,43 +470,46 @@ func (a *app) endView(e *readerEnd) {
 
 	sum := ui.NewMemo(live(func() endSummary { return r.endOf(e.last) }))
 	stage.Children(func() {
-		ui.Box().Style(style.Width(endIconD), style.Height(endIconD), style.Radius(endIconD/2), style.Background(fill),
-			style.Align(style.Center), style.Justify(style.Center), style.Margin(0, 0, 20, 0)).
-			Children(func() { animIcon(iconBookCheck, 44, iconAnimOpts{Color: ink, Disabled: true}) })
-		ui.Text(func() string { return sum.Get().title.text(m) }).
-			Style(style.FontSize(fontPage), style.FontWeight(700), style.TextColor(ink), style.TextAlign(style.Center))
-		ui.Column().Style(style.Align(style.Center), style.Gap(8), style.Margin(8, 0, 0, 0)).Children(func() {
-			ui.Text(r.d.name()+" · "+e.last.chapter().name).Style(style.FontSize(fontBody), style.TextColor(muted), style.TextAlign(style.Center), style.MaxWidth(560))
-			ui.Show(live(func() bool { return e.timed }), func() {
-				ui.Text(live(func() string { return m.ReaderEndStats(sum.Get().read, rsDuration(m, e.spent)) })).
-					Style(style.FontSize(fontSmall), style.TextColor(muted), style.FontFeatures("tnum"))
-			})
-			ui.DynamicOn(sum.Get, func(s endSummary) {
-				if s.title != endFinal {
-					return
-				}
-				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-					ui.Text(m.ReaderEndUnread(s.unread)).Style(style.FontSize(fontSmall), style.TextColor(muted))
-					kitButton(m.ReaderEndRead(s.first.chapter().name), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
-						OnClick(act(func() { a.readEnd(s.first) }))
+		a.readerThemed([]style.Attr{style.Align(style.Center)}, func() {
+			ink, muted, fill, _ := a.stripTone(ui.Untrack(c.Theme))
+			ui.Box().Style(style.Width(endIconD), style.Height(endIconD), style.Radius(endIconD/2), style.Background(fill),
+				style.Align(style.Center), style.Justify(style.Center), style.Margin(0, 0, 20, 0)).
+				Children(func() { animIcon(iconBookCheck, 44, iconAnimOpts{Color: ink, Disabled: true}) })
+			ui.Text(func() string { return sum.Get().title.text(m) }).
+				Style(style.FontSize(fontPage), style.FontWeight(700), style.TextColor(ink), style.TextAlign(style.Center))
+			ui.Column().Style(style.Align(style.Center), style.Gap(8), style.Margin(8, 0, 0, 0)).Children(func() {
+				ui.Text(r.d.name()+" · "+e.last.chapter().name).Style(style.FontSize(fontBody), style.TextColor(muted), style.TextAlign(style.Center), style.MaxWidth(560))
+				ui.Show(live(func() bool { return e.timed }), func() {
+					ui.Text(live(func() string { return m.ReaderEndStats(sum.Get().read, rsDuration(m, e.spent)) })).
+						Style(style.FontSize(fontSmall), style.TextColor(muted), style.FontFeatures("tnum"))
 				})
-			})
-			// The hidden toolbar cannot show a progress write failure, so report it here.
-			ui.DynamicOn(live(func() string {
-				if len(r.unsaved.writes) == 0 {
-					return ""
-				}
-				return m.ReaderProgressSaveFailed(errorDetail(m, r.unsaved.err))
-			}), func(msg string) {
-				if msg != "" {
-					problemLine(msg, act(a.retryProgress))
-				}
-			})
-			ui.Row().Style(style.Gap(12), style.Margin(20, 0, 0, 0)).Children(func() {
-				kitButton(m.ReaderBackToDetail(), kitButtonOpts{Variant: btnPrimary, Size: sizeLG}).OnClick(act(a.endPrimary))
-				if !a.readerFromDetail() {
-					kitButton(a.originLabel(m), kitButtonOpts{Variant: btnSecondary, Size: sizeLG}).OnClick(act(a.closeReader))
-				}
+				ui.DynamicOn(sum.Get, func(s endSummary) {
+					if s.title != endFinal {
+						return
+					}
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Text(m.ReaderEndUnread(s.unread)).Style(style.FontSize(fontSmall), style.TextColor(muted))
+						kitButton(m.ReaderEndRead(s.first.chapter().name), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
+							OnClick(act(func() { a.readEnd(s.first) }))
+					})
+				})
+				// The hidden toolbar cannot show a progress write failure, so report it here.
+				ui.DynamicOn(live(func() string {
+					if len(r.unsaved.writes) == 0 {
+						return ""
+					}
+					return m.ReaderProgressSaveFailed(errorDetail(m, r.unsaved.err))
+				}), func(msg string) {
+					if msg != "" {
+						problemLine(msg, act(a.retryProgress))
+					}
+				})
+				ui.Row().Style(style.Gap(12), style.Margin(20, 0, 0, 0)).Children(func() {
+					kitButton(m.ReaderBackToDetail(), kitButtonOpts{Variant: btnPrimary, Size: sizeLG}).OnClick(act(a.endPrimary))
+					if !a.readerFromDetail() {
+						kitButton(a.originLabel(m), kitButtonOpts{Variant: btnSecondary, Size: sizeLG}).OnClick(act(a.closeReader))
+					}
+				})
 			})
 		})
 	})
