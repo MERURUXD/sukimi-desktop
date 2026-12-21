@@ -211,7 +211,7 @@ func TestReadFromUpdatesReturnsToUpdates(t *testing.T) {
 	}
 }
 
-// An undecodable push logs at most 200 payload characters without ending the running check.
+// An undecodable push logs the decode error and payload byte length (never the raw payload) without ending the running check.
 // A subsequent valid push on the same connection must still be handled.
 func TestUpdatesMalformedPushLoggedAndKeptRunning(t *testing.T) {
 	var logged syncBuffer
@@ -254,26 +254,28 @@ func TestUpdatesMalformedPushLoggedAndKeptRunning(t *testing.T) {
 		}
 		return h.a.job != nil && h.a.job.running
 	})
-	// Send the malformed event only after the check starts. Locate its line by the
-	// synthetic payload, independent of timestamps and the diagnostic wording.
+	// Send the malformed event only after the check starts. Verify the log records
+	// the decode error and payload byte length without leaking raw payload content.
 	close(allowBad)
-	var reason, payload string
+	var line string
 	h.until("malformed push event logged", func() bool {
-		for _, line := range strings.Split(logged.String(), "\n") {
-			if before, after, ok := strings.Cut(line, malformedPushPrefix); ok {
-				reason, payload = before, malformedPushPrefix+after
+		for _, l := range strings.Split(logged.String(), "\n") {
+			if strings.Contains(l, "Could not decode the library update event") {
+				line = l
 				return true
 			}
 		}
 		return false
 	})
-	if !strings.Contains(reason, "cannot unmarshal string") || !strings.Contains(reason, "type bool") {
-		t.Fatalf("Malformed push log did not preserve the JSON type error: %q", reason)
+	if !strings.Contains(line, "cannot unmarshal string") || !strings.Contains(line, "type bool") {
+		t.Fatalf("Malformed push log did not preserve the JSON type error: %q", line)
 	}
-	// fmt's string precision counts Unicode code points, not UTF-8 bytes.
-	want := string([]rune(malformedPushData)[:200])
-	if payload != want {
-		t.Fatalf("Logged payload = %q, want exactly its first 200 Unicode characters: %q", payload, want)
+	wantBytes := fmt.Sprintf("(%d bytes)", len(malformedPushData))
+	if !strings.Contains(line, wantBytes) {
+		t.Fatalf("Malformed push log did not record payload byte length %q: %q", wantBytes, line)
+	}
+	if strings.Contains(line, malformedPushPrefix) || strings.Contains(line, "章") {
+		t.Fatalf("Malformed push log must not include raw payload content: %q", line)
 	}
 	// The client's protocol pong proves it has finished handling the bad event
 	// and is still reading from the original subscription.

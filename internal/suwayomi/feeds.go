@@ -183,7 +183,7 @@ func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 	l.Subscribe(ctx, LibraryUpdateStatus_Operation, nil, func(data json.RawMessage) {
 		var r LibraryUpdateStatusResponse
 		if err := json.Unmarshal(data, &r); err != nil {
-			log.Printf("Could not decode the library update event: %v; payload %.200s", err, data)
+			log.Printf("Could not decode the library update event: %v (%d bytes)", err, len(data))
 			return
 		}
 		j := r.LibraryUpdateStatusChanged.JobsInfo
