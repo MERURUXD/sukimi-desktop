@@ -107,7 +107,9 @@ func settingsTile() ui.Element {
 	return row
 }
 
-// settingsListTile highlights an entire list entry on hover or focus within. Callers can reveal the row's action buttons in the same states.
+// settingsListTile highlights an entire list entry on hover or focus within.
+// Keep row action buttons permanently mounted: because the tile itself is not focusable,
+// gating sole or preceding actions behind ui.Show(hovered || FocusWithin) makes them unreachable by forward Tab.
 func settingsListTile() ui.Element {
 	tile := settingsTile()
 	tk := kitTokens()
