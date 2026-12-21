@@ -73,7 +73,7 @@ func Run() {
 			Content:   ui.View(a.view),
 			Hidden:    mygo.App.WasOpenedAtLogin(),
 		}))
-		if runtime.GOOS == "windows" {
+		if windowsUI {
 			watchWindowsBounds(win)
 		}
 		// Track main-window availability on the UI thread so dialogParent can be read safely from background goroutines.

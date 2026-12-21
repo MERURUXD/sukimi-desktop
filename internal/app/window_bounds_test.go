@@ -220,17 +220,129 @@ func (f *fakeClampWindow) IsMinimized() bool          { return f.minimized }
 func (f *fakeClampWindow) Bounds() mygo.Rectangle     { return f.bounds }
 func (f *fakeClampWindow) SetBounds(r mygo.Rectangle) { f.bounds = r; f.setCalls++ }
 
+func TestWindowChromeReachable(t *testing.T) {
+	leftDisplay := mygo.Display{
+		Primary:  true,
+		WorkArea: mygo.Rectangle{X: 0, Y: 0, Width: 1920, Height: 1040},
+	}
+	rightDisplay := mygo.Display{
+		WorkArea: mygo.Rectangle{X: 1920, Y: 0, Width: 1920, Height: 1040},
+	}
+	topDisplay := mygo.Display{
+		WorkArea: mygo.Rectangle{X: 0, Y: -1080, Width: 1920, Height: 1080},
+	}
+	topTaskbarDisplay := mygo.Display{
+		Primary:  true,
+		WorkArea: mygo.Rectangle{X: 0, Y: 48, Width: 1920, Height: 1032},
+	}
+
+	tests := []struct {
+		name     string
+		bounds   mygo.Rectangle
+		displays []mygo.Display
+		want     bool
+	}{
+		{
+			name:     "normal window on single display",
+			bounds:   mygo.Rectangle{X: 120, Y: 80, Width: 1100, Height: 720},
+			displays: []mygo.Display{leftDisplay},
+			want:     true,
+		},
+		{
+			name:     "left-right dual displays cross-screen placement",
+			bounds:   mygo.Rectangle{X: 1500, Y: 80, Width: 1100, Height: 720},
+			displays: []mygo.Display{leftDisplay, rightDisplay},
+			want:     true,
+		},
+		{
+			name:     "left-right dual displays with buttons straddling monitor seam",
+			bounds:   mygo.Rectangle{X: 890, Y: 80, Width: 1100, Height: 720},
+			displays: []mygo.Display{leftDisplay, rightDisplay},
+			want:     true,
+		},
+		{
+			name:     "top-bottom dual displays cross-screen placement",
+			bounds:   mygo.Rectangle{X: 120, Y: -300, Width: 1100, Height: 720},
+			displays: []mygo.Display{leftDisplay, topDisplay},
+			want:     true,
+		},
+		{
+			name:     "Windows 11 left-half snapped window with 7px invisible borders",
+			bounds:   mygo.Rectangle{X: -7, Y: 0, Width: 974, Height: 1047},
+			displays: []mygo.Display{leftDisplay},
+			want:     true,
+		},
+		{
+			name:     "Windows 11 right-half snapped window with 7px invisible borders",
+			bounds:   mygo.Rectangle{X: 953, Y: 0, Width: 974, Height: 1047},
+			displays: []mygo.Display{leftDisplay},
+			want:     true,
+		},
+		{
+			name:     "Windows 11 vertically stretched window with 7px bottom invisible border",
+			bounds:   mygo.Rectangle{X: 100, Y: 0, Width: 1100, Height: 1047},
+			displays: []mygo.Display{leftDisplay},
+			want:     true,
+		},
+		{
+			name:     "buttons spill off right edge of single display",
+			bounds:   mygo.Rectangle{X: 1200, Y: 80, Width: 1100, Height: 720},
+			displays: []mygo.Display{leftDisplay},
+			want:     false,
+		},
+		{
+			name:     "buttons clipped by top taskbar",
+			bounds:   mygo.Rectangle{X: 120, Y: 12, Width: 1100, Height: 720},
+			displays: []mygo.Display{topTaskbarDisplay},
+			want:     false,
+		},
+		{
+			name:     "top monitor unplugged leaves window above primary display",
+			bounds:   mygo.Rectangle{X: 120, Y: -300, Width: 1100, Height: 720},
+			displays: []mygo.Display{leftDisplay},
+			want:     false,
+		},
+		{
+			name:     "window pushed below bottom clips buttons",
+			bounds:   mygo.Rectangle{X: 120, Y: 1020, Width: 1100, Height: 720},
+			displays: []mygo.Display{leftDisplay},
+			want:     false,
+		},
+		{
+			name:     "drag strip too narrow on left edge even when buttons are visible",
+			bounds:   mygo.Rectangle{X: -920, Y: 80, Width: 1100, Height: 720},
+			displays: []mygo.Display{leftDisplay},
+			want:     false,
+		},
+		{
+			name:     "no valid displays",
+			bounds:   mygo.Rectangle{X: 120, Y: 80, Width: 1100, Height: 720},
+			displays: nil,
+			want:     false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := windowChromeReachable(tc.bounds, tc.displays); got != tc.want {
+				t.Fatalf("windowChromeReachable(%+v) = %v, want %v", tc.bounds, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestClampWindowToWorkAreaWith(t *testing.T) {
 	primary := mygo.Display{
 		Primary:  true,
 		WorkArea: mygo.Rectangle{X: 0, Y: 48, Width: 1280, Height: 680},
 	}
+	allPrimary := func() []mygo.Display { return []mygo.Display{primary} }
 	matching := func(mygo.Rectangle) mygo.Display { return primary }
 	getPrimary := func() mygo.Display { return primary }
 
 	t.Run("clamps out-of-bounds normal window once", func(t *testing.T) {
 		w := &fakeClampWindow{bounds: mygo.Rectangle{X: 500, Y: -20, Width: 1500, Height: 800}}
-		if !clampWindowToWorkAreaWith(w, matching, getPrimary) {
+		if !clampWindowToWorkAreaWith(w, allPrimary, matching, getPrimary) {
 			t.Fatal("expected window to be clamped")
 		}
 		if w.setCalls != 1 {
@@ -239,11 +351,93 @@ func TestClampWindowToWorkAreaWith(t *testing.T) {
 		if w.bounds != primary.WorkArea {
 			t.Fatalf("bounds = %+v, want %+v", w.bounds, primary.WorkArea)
 		}
-		if clampWindowToWorkAreaWith(w, matching, getPrimary) {
+		if clampWindowToWorkAreaWith(w, allPrimary, matching, getPrimary) {
 			t.Fatal("second pass should be a no-op")
 		}
 		if w.setCalls != 1 {
 			t.Fatalf("SetBounds calls after no-op = %d, want 1", w.setCalls)
+		}
+	})
+
+	t.Run("preserves cross-screen left-right placement", func(t *testing.T) {
+		left := mygo.Display{Primary: true, WorkArea: mygo.Rectangle{X: 0, Y: 0, Width: 1920, Height: 1040}}
+		right := mygo.Display{WorkArea: mygo.Rectangle{X: 1920, Y: 0, Width: 1920, Height: 1040}}
+		orig := mygo.Rectangle{X: 1500, Y: 80, Width: 1100, Height: 720}
+		w := &fakeClampWindow{bounds: orig}
+		if clampWindowToWorkAreaWith(w, func() []mygo.Display { return []mygo.Display{left, right} }, func(mygo.Rectangle) mygo.Display { return left }, func() mygo.Display { return left }) {
+			t.Fatal("expected cross-screen left-right placement to remain unchanged")
+		}
+		if w.setCalls != 0 || w.bounds != orig {
+			t.Fatalf("unexpected SetBounds: calls=%d bounds=%+v", w.setCalls, w.bounds)
+		}
+	})
+
+	t.Run("preserves cross-screen top-bottom placement", func(t *testing.T) {
+		bottom := mygo.Display{Primary: true, WorkArea: mygo.Rectangle{X: 0, Y: 0, Width: 1920, Height: 1040}}
+		top := mygo.Display{WorkArea: mygo.Rectangle{X: 0, Y: -1080, Width: 1920, Height: 1080}}
+		orig := mygo.Rectangle{X: 120, Y: -300, Width: 1100, Height: 720}
+		w := &fakeClampWindow{bounds: orig}
+		if clampWindowToWorkAreaWith(w, func() []mygo.Display { return []mygo.Display{bottom, top} }, func(mygo.Rectangle) mygo.Display { return bottom }, func() mygo.Display { return bottom }) {
+			t.Fatal("expected cross-screen top-bottom placement to remain unchanged")
+		}
+		if w.setCalls != 0 || w.bounds != orig {
+			t.Fatalf("unexpected SetBounds: calls=%d bounds=%+v", w.setCalls, w.bounds)
+		}
+	})
+
+	t.Run("preserves Windows 11 snapped and full-height windows with invisible sideBorders", func(t *testing.T) {
+		display := mygo.Display{Primary: true, WorkArea: mygo.Rectangle{X: 0, Y: 0, Width: 1920, Height: 1040}}
+		all := func() []mygo.Display { return []mygo.Display{display} }
+		match := func(mygo.Rectangle) mygo.Display { return display }
+		prim := func() mygo.Display { return display }
+
+		snappedCases := []struct {
+			name   string
+			bounds mygo.Rectangle
+		}{
+			{name: "left-half snap", bounds: mygo.Rectangle{X: -7, Y: 0, Width: 974, Height: 1047}},
+			{name: "right-half snap", bounds: mygo.Rectangle{X: 953, Y: 0, Width: 974, Height: 1047}},
+			{name: "vertically stretched", bounds: mygo.Rectangle{X: 100, Y: 0, Width: 1100, Height: 1047}},
+		}
+		for _, tc := range snappedCases {
+			t.Run(tc.name, func(t *testing.T) {
+				w := &fakeClampWindow{bounds: tc.bounds}
+				if clampWindowToWorkAreaWith(w, all, match, prim) {
+					t.Fatalf("expected snapped window %s to remain unchanged", tc.name)
+				}
+				if w.setCalls != 0 || w.bounds != tc.bounds {
+					t.Fatalf("unexpected SetBounds: calls=%d bounds=%+v", w.setCalls, w.bounds)
+				}
+			})
+		}
+	})
+
+	t.Run("clamps after restore or unmaximize following skipped display change", func(t *testing.T) {
+		for _, mode := range []string{"minimized", "maximized"} {
+			t.Run(mode, func(t *testing.T) {
+				w := &fakeClampWindow{
+					minimized: mode == "minimized",
+					maximized: mode == "maximized",
+					bounds:    mygo.Rectangle{X: 2200, Y: -100, Width: 1100, Height: 600},
+				}
+				if clampWindowToWorkAreaWith(w, allPrimary, matching, getPrimary) {
+					t.Fatalf("expected skip while %s", mode)
+				}
+				if w.setCalls != 0 {
+					t.Fatalf("SetBounds calls while %s = %d, want 0", mode, w.setCalls)
+				}
+				w.minimized = false
+				w.maximized = false
+				if !clampWindowToWorkAreaWith(w, allPrimary, matching, getPrimary) {
+					t.Fatalf("expected clamp after leaving %s", mode)
+				}
+				if w.setCalls != 1 {
+					t.Fatalf("SetBounds calls after restore = %d, want 1", w.setCalls)
+				}
+				if clampWindowToWorkAreaWith(w, allPrimary, matching, getPrimary) {
+					t.Fatal("second pass after restore should be idempotent")
+				}
+			})
 		}
 	})
 
@@ -260,7 +454,7 @@ func TestClampWindowToWorkAreaWith(t *testing.T) {
 	for _, tc := range skipCases {
 		t.Run("skips "+tc.name, func(t *testing.T) {
 			orig := tc.win.bounds
-			if clampWindowToWorkAreaWith(tc.win, matching, getPrimary) {
+			if clampWindowToWorkAreaWith(tc.win, allPrimary, matching, getPrimary) {
 				t.Fatalf("expected skip for %s", tc.name)
 			}
 			if tc.win.setCalls != 0 || tc.win.bounds != orig {
@@ -272,11 +466,16 @@ func TestClampWindowToWorkAreaWith(t *testing.T) {
 	t.Run("skips invalid work area", func(t *testing.T) {
 		w := &fakeClampWindow{bounds: mygo.Rectangle{X: 2000, Y: -50, Width: 1500, Height: 800}}
 		invalid := mygo.Display{}
-		if clampWindowToWorkAreaWith(w, func(mygo.Rectangle) mygo.Display { return invalid }, func() mygo.Display { return invalid }) {
+		if clampWindowToWorkAreaWith(w, func() []mygo.Display { return []mygo.Display{invalid} }, func(mygo.Rectangle) mygo.Display { return invalid }, func() mygo.Display { return invalid }) {
 			t.Fatal("expected skip for invalid work area")
 		}
 		if w.setCalls != 0 {
 			t.Fatalf("SetBounds calls = %d, want 0", w.setCalls)
 		}
+	})
+
+	t.Run("nil window helpers do not panic", func(t *testing.T) {
+		clampWindowToWorkArea(nil)
+		watchWindowsBounds(nil)
 	})
 }
