@@ -348,8 +348,7 @@ func (a *app) downloadsView() {
 							pageProblem(m.DownloadsQueueLoadFailed(q.err(m)), act(a.loadDownloads))
 						})
 					})
-					ui.Dynamic(func() {
-						epoch.Get()
+					ui.Show(live(func() bool { return q.loaded }), func() {
 						q.bar.inFlow(&q.list, "downloads-ctrl", 0, func() { a.downloadsStatus(q) }, func() { a.downloadsTools(q) })
 					})
 				})
@@ -831,7 +830,7 @@ func (a *app) downloadsBar() {
 	if q == nil {
 		return
 	}
-	floatIslandLive("downloads-island", live(func() bool { return q.bar.stuck(&q.list) }), func() { a.downloadsIsland(q) })
+	floatIslandLive("downloads-island", live(func() bool { return q.loaded && q.bar.stuck(&q.list) }), func() { a.downloadsIsland(q) })
 }
 
 func (a *app) downloadsIsland(q *downloads) {
@@ -869,6 +868,9 @@ func (a *app) downloadsStatus(q *downloads) {
 			return style.Palette.TextMuted
 		})))
 		ui.Text(live(func() string {
+			if !q.loaded {
+				return ""
+			}
 			n := q.counts()
 			var parts []string
 			if k := n[backend.DownloadDownloading]; k > 0 {

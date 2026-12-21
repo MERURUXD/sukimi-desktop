@@ -4,12 +4,14 @@ import (
 	"image"
 	"image/color"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -410,4 +412,147 @@ func TestDownloadsFinishedRowKeyboardAccessibility(t *testing.T) {
 	tabTo(ui.RoleListItem, failedLabel)
 	h.tt.Key(0, ui.KeyEnter)
 	waitDownload(h, zh.DownloadsCommandRetrySuccess())
+}
+
+func TestDownloadsHideBarBeforeInitialLoad(t *testing.T) {
+	oldPoll, oldIdle := downloadsPoll, downloadsIdlePoll
+	downloadsPoll, downloadsIdlePoll = time.Hour, time.Hour
+	t.Cleanup(func() { downloadsPoll, downloadsIdlePoll = oldPoll, oldIdle })
+
+	cases := []struct {
+		name   string
+		w, h   float32
+		dark   bool
+		locale string
+	}{
+		{name: "860x720-light-zh", w: 860, h: 720, dark: false, locale: "zh-Hans"},
+		{name: "1100x720-dark-zh", w: 1100, h: 720, dark: true, locale: "zh-Hans"},
+		{name: "860x720-light-en", w: 860, h: 720, dark: false, locale: "en"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Mangas = 3
+			h.fake.SetQueue([]apitest.Download{})
+			h.tt.Resize(tc.w, tc.h)
+			if tc.dark {
+				h.tt.SetDark(true)
+			}
+			h.tt.Frame()
+			m := locales.In(tc.locale)
+
+			var once sync.Once
+			rawRelease := h.fake.Hold("Downloads")
+			release := func() { once.Do(rawRelease) }
+			t.Cleanup(release)
+
+			h.connect()
+			h.until("library", func() bool { return len(h.a.mangas) == 3 })
+			if tc.locale != "zh-Hans" {
+				h.tt.SetLocale(tc.locale)
+				h.a.shell.locale = func() string { return tc.locale }
+				h.tt.Frame()
+			}
+			h.click(m.NavDownloads())
+			h.until("initial loading", func() bool {
+				return h.a.section == sectionDownload && h.a.downloads != nil && !h.a.downloads.loaded && h.a.downloads.err == nil
+			})
+			h.settle()
+
+			// State 1: initial loading (!q.loaded && q.err == nil).
+			if h.tt.HasText(m.DownloadsQueueEmpty()) {
+				t.Errorf("initial loading should not show %q; texts=%q", m.DownloadsQueueEmpty(), h.tt.Texts())
+			}
+			if h.tt.HasText(m.DownloadsResumeAll()) || h.tt.HasText(m.DownloadsPauseAll()) {
+				t.Errorf("initial loading should hide toggle button; texts=%q", h.tt.Texts())
+			}
+			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsMore()); ok {
+				t.Errorf("initial loading should hide %q button", m.DownloadsMore())
+			}
+			if h.tt.HasText(m.DownloadsEmptyTitle()) {
+				t.Errorf("initial loading should not show empty block %q", m.DownloadsEmptyTitle())
+			}
+
+			// State 2: initial load failure (!q.loaded && q.err != nil).
+			h.fake.FailDownload("Downloads", 1)
+			release()
+			h.until("initial load failed", func() bool {
+				return h.a.downloads != nil && !h.a.downloads.loaded && !h.a.downloads.loading && h.a.downloads.err != nil
+			})
+			h.settle()
+
+			if !h.tt.HasText(m.CommonRetry()) {
+				t.Errorf("initial load failure should show retry button %q; texts=%q", m.CommonRetry(), h.tt.Texts())
+			}
+			if h.tt.HasText(m.DownloadsQueueEmpty()) {
+				t.Errorf("initial load failure should not show %q; texts=%q", m.DownloadsQueueEmpty(), h.tt.Texts())
+			}
+			if h.tt.HasText(m.DownloadsResumeAll()) || h.tt.HasText(m.DownloadsPauseAll()) {
+				t.Errorf("initial load failure should hide toggle button; texts=%q", h.tt.Texts())
+			}
+			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsMore()); ok {
+				t.Errorf("initial load failure should hide %q button", m.DownloadsMore())
+			}
+			if h.tt.HasText(m.DownloadsEmptyTitle()) {
+				t.Errorf("initial load failure should not show empty block %q", m.DownloadsEmptyTitle())
+			}
+
+			// State 3: retry succeeds with an empty queue (q.loaded && len(q.queue) == 0).
+			h.click(m.CommonRetry())
+			h.until("retry loaded empty queue", func() bool {
+				return h.a.downloads != nil && h.a.downloads.loaded && !h.a.downloads.loading && h.a.downloads.err == nil
+			})
+			h.settle()
+
+			if !h.tt.HasText(m.DownloadsQueueEmpty()) {
+				t.Errorf("loaded empty queue should show %q; texts=%q", m.DownloadsQueueEmpty(), h.tt.Texts())
+			}
+			if !h.tt.HasText(m.DownloadsEmptyTitle()) {
+				t.Errorf("loaded empty queue should show %q; texts=%q", m.DownloadsEmptyTitle(), h.tt.Texts())
+			}
+			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsMore()); !ok {
+				t.Errorf("loaded empty queue should restore %q button", m.DownloadsMore())
+			}
+			if h.tt.HasText(m.CommonRetry()) {
+				t.Errorf("loaded empty queue should clear error banner; texts=%q", h.tt.Texts())
+			}
+
+			// State 4: subsequent refresh failure after initial load keeps control bar visible.
+			h.fake.FailDownload("Downloads", 1)
+			h.a.loadDownloads()
+			h.until("refresh failed after load", func() bool {
+				return h.a.downloads != nil && h.a.downloads.loaded && !h.a.downloads.loading && h.a.downloads.err != nil
+			})
+			h.settle()
+
+			if !h.tt.HasText(m.CommonRetry()) {
+				t.Errorf("refresh failure should show retry button %q; texts=%q", m.CommonRetry(), h.tt.Texts())
+			}
+			if !h.tt.HasText(m.DownloadsQueueEmpty()) {
+				t.Errorf("refresh failure after initial load should keep %q visible; texts=%q", m.DownloadsQueueEmpty(), h.tt.Texts())
+			}
+			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsMore()); !ok {
+				t.Errorf("refresh failure after initial load should keep %q button visible", m.DownloadsMore())
+			}
+		})
+	}
+
+	t.Run("downloadsStatus-unloaded-empty-string", func(t *testing.T) {
+		a := &app{cfg: &config{}, nsfwRevealed: true}
+		q := &downloads{}
+		tt := ui.NewTester(func() { a.downloadsStatus(q) }, 400, 60)
+		defer tt.Close()
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		if tt.HasText(zh.DownloadsQueueEmpty()) {
+			t.Errorf("unloaded downloadsStatus should not fall back to %q; texts=%q", zh.DownloadsQueueEmpty(), tt.Texts())
+		}
+		q.loaded = true
+		touch()
+		tt.Frame()
+		if !tt.HasText(zh.DownloadsQueueEmpty()) {
+			t.Errorf("loaded empty downloadsStatus should show %q; texts=%q", zh.DownloadsQueueEmpty(), tt.Texts())
+		}
+	})
 }
