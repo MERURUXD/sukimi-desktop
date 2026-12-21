@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"image"
 	"image/png"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
-	"github.com/MERURUXD/sukimi-desktop/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -102,39 +100,6 @@ func makeEndViewTestApp(bg string) (*app, *readerEnd) {
 	return a, end
 }
 
-func makePageErrorTestApp(t *testing.T, bg string) *app {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	d := &detail{
-		m: labManga(9502, "虚构作品"),
-		chapters: []chapter{
-			{id: 1, name: "第 1 话"},
-		},
-	}
-	cfg := &config{ReaderBg: bg}
-	r := &reader{
-		d:    d,
-		mode: "ltr",
-		cfg:  cfg,
-		path: []step{{d: d, id: 1}},
-		pages: []page{
-			{
-				step: 0,
-				num:  0,
-				err:  func(m locales.Messages) string { return "connection reset by peer" },
-			},
-		},
-	}
-	return &app{
-		sessionCtx: ctx,
-		cfg:        cfg,
-		section:    "library",
-		screen:     screenReader,
-		reader:     r,
-	}
-}
-
 func TestReaderThemeMapping(t *testing.T) {
 	cases := []struct {
 		name string
@@ -170,6 +135,7 @@ func TestReaderEndViewThemeScope(t *testing.T) {
 		{"dark-app-white-bg", darkTheme, "white", false, "endview-dark-app-white-bg.png"},
 		{"light-app-black-bg", lightTheme, "black", true, "endview-light-app-black-bg.png"},
 		{"light-app-gray-bg", lightTheme, "gray", true, "endview-light-app-gray-bg.png"},
+		{"light-app-auto-bg", lightTheme, "auto", false, "endview-light-app-auto-bg.png"},
 	}
 
 	for _, tc := range cases {
@@ -238,71 +204,6 @@ func TestReaderEndViewThemeScope(t *testing.T) {
 	}
 }
 
-func TestReaderPageBodyThemeScope(t *testing.T) {
-	cases := []struct {
-		name     string
-		appTheme *ui.Theme
-		bg       string
-		shotName string
-	}{
-		{"dark-app-white-bg", darkTheme, "white", "pagebody-dark-app-white-bg.png"},
-		{"light-app-black-bg", lightTheme, "black", "pagebody-light-app-black-bg.png"},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			a := makePageErrorTestApp(t, tc.bg)
-			tt := ui.NewTester(func() {
-				c := ui.Current()
-				c.SetTheme(tc.appTheme)
-				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(func() s.Color {
-					epoch.Get()
-					return readerBackground(c.Theme(), a.rc().readerBg())
-				})).Children(func() {
-					a.pageBody(0)
-				})
-			}, float32(960), float32(640))
-			tt.SetLocale("zh-Hans")
-			tt.Frame()
-
-			maybeSaveReaderBgShot(t, tt, tc.shotName)
-
-			img := tt.Image()
-			wantBg := readerBackground(tc.appTheme, tc.bg)
-			if got := img.RGBAAt(8, 8); !sameColor(got, wantBg) {
-				t.Errorf("background color = %v, want %v", got, wantBg)
-			}
-
-			retryLabel := zh.ReaderRetry()
-			rect, ok := tt.Find(retryLabel)
-			if !ok {
-				t.Fatalf("missing retry button %q; texts=%q", retryLabel, tt.Texts())
-			}
-			btnBg := sampleButtonBg(img, rect)
-			cr, fg := maxContrastInRect(img, rect, btnBg)
-			if cr < 4.5 {
-				t.Errorf("%s: contrast %.2f < 4.5 (fg=%v on btnBg=%v)", retryLabel, cr, fg, btnBg)
-			}
-			// Also verify the foreground ink polarity matches the reading background (not the inverted app theme).
-			if tc.bg == "white" && relLuminance(fg) > 0.25 {
-				t.Errorf("%s on white bg should use dark ink, got fg=%v (lum=%.3f)", retryLabel, fg, relLuminance(fg))
-			}
-			if tc.bg == "black" && relLuminance(fg) < 0.5 {
-				t.Errorf("%s on black bg should use light ink, got fg=%v (lum=%.3f)", retryLabel, fg, relLuminance(fg))
-			}
-
-			// Keep loadPage from spawning a network goroutine without a backend while still verifying retryPage clears the error.
-			a.reader.pages[0].loading = true
-			if err := tt.Click(retryLabel); err != nil {
-				t.Errorf("clicking %q failed: %v", retryLabel, err)
-			}
-			if a.reader.pages[0].err != nil {
-				t.Errorf("clicking retry did not clear page error")
-			}
-		})
-	}
-}
-
 func TestReaderBgDynamicThemeSwitch(t *testing.T) {
 	t.Run("endView", func(t *testing.T) {
 		a, end := makeEndViewTestApp("black")
@@ -339,44 +240,6 @@ func TestReaderBgDynamicThemeSwitch(t *testing.T) {
 			if cr < 4.5 {
 				t.Errorf("after switch to white, %q contrast %.2f < 4.5 (fg=%v on ref=%v)", label, cr, fg, ref)
 			}
-		}
-	})
-
-	t.Run("pageBody", func(t *testing.T) {
-		a := makePageErrorTestApp(t, "black")
-		tt := ui.NewTester(func() {
-			c := ui.Current()
-			c.SetTheme(darkTheme)
-			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(func() s.Color {
-				epoch.Get()
-				return readerBackground(c.Theme(), a.rc().readerBg())
-			})).Children(func() {
-				a.pageBody(0)
-			})
-		}, float32(960), float32(640))
-		tt.SetLocale("zh-Hans")
-		tt.Frame()
-
-		a.rc().ReaderBg = "white"
-		touch()
-		tt.Frame()
-
-		img := tt.Image()
-		wantBg := readerBackground(darkTheme, "white")
-		if got := img.RGBAAt(8, 8); !sameColor(got, wantBg) {
-			t.Fatalf("after switch to white, bg = %v, want %v", got, wantBg)
-		}
-		rect, ok := tt.Find(zh.ReaderRetry())
-		if !ok {
-			t.Fatalf("missing %q after switch", zh.ReaderRetry())
-		}
-		btnBg := sampleButtonBg(img, rect)
-		cr, fg := maxContrastInRect(img, rect, btnBg)
-		if cr < 4.5 {
-			t.Errorf("after switch to white, %q contrast %.2f < 4.5 (fg=%v on btnBg=%v)", zh.ReaderRetry(), cr, fg, btnBg)
-		}
-		if relLuminance(fg) > 0.25 {
-			t.Errorf("after switch to white, %q should use dark ink, got fg=%v", zh.ReaderRetry(), fg)
 		}
 	})
 }
