@@ -134,6 +134,37 @@ func TestA11yLibraryCards(t *testing.T) {
 	}
 }
 
+func TestA11yLibraryMultiSourceWorkCard(t *testing.T) {
+	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
+	wantSource := joinNonEmpty(zh.LibraryListSeparator(), "潮汐之间", zh.LibraryUnreadChapters(4), zh.LibraryUnreadFromSource("青空漫画"))
+	if _, ok := findFocusableAccess(w.tt, ui.RoleListItem, wantSource); !ok {
+		t.Fatalf("multi-source work card missing focusable RoleListItem %q", wantSource)
+	}
+	wantSingle := joinNonEmpty(zh.LibraryListSeparator(), "群星之歌", zh.LibraryUnreadChapters(5))
+	if _, ok := findFocusableAccess(w.tt, ui.RoleListItem, wantSingle); !ok {
+		t.Fatalf("single-source card missing focusable RoleListItem %q", wantSingle)
+	}
+
+	w.click("潮汐之间")
+	w.until("chapters from all sources loaded in details", func() bool {
+		d := w.a.detail
+		if d == nil || d.loading || d.work == nil || !d.work.multi() {
+			return false
+		}
+		missing, _ := d.membersMissing()
+		return len(missing) == 0
+	})
+	w.settle()
+	w.tt.Key(0, ui.KeyEscape)
+	w.until("return to the library", func() bool { return w.a.detail == nil && w.tt.HasText(zh.LibraryUnreadChapters(3)) })
+	w.settle()
+
+	wantUnified := joinNonEmpty(zh.LibraryListSeparator(), "潮汐之间", zh.LibraryUnreadChapters(3), zh.LibraryUnreadUnified(3))
+	if _, ok := findFocusableAccess(w.tt, ui.RoleListItem, wantUnified); !ok {
+		t.Fatalf("unified multi-source work card missing focusable RoleListItem %q", wantUnified)
+	}
+}
+
 func TestA11yUpdatesGroupAndNestedActions(t *testing.T) {
 	h := updatesHarness(t, 4)
 	h.settle()
