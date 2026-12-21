@@ -102,7 +102,12 @@ func TestMoveSuwayomiMarksToShikiWork(t *testing.T) {
 		marks.Tags: `{"add":["雾","森林"],"hide":["海洋"]}`,
 	})
 	legacy, err := legacyRestoreMarks(ctx, to)
-	wantLegacy := map[string]string{marks.Key(marks.Favorite, standalone): "200"}
+	// API 20 projects preset membership onto the legacy keys of every member.
+	wantLegacy := map[string]string{
+		marks.Key(marks.Favorite, primary):    "100",
+		marks.Key(marks.Favorite, alternate):  "100",
+		marks.Key(marks.Favorite, standalone): "200",
+	}
 	for _, m := range dst.Manga {
 		wantLegacy[marks.NSFWSourceKey(m.Source)] = "1"
 	}
@@ -150,7 +155,7 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 		{Name: "完结", Order: 1},
 		{Name: "搁置箱", Order: 2, Meta: map[string]string{marks.ShelfKey: "1"}},
 	}
-	book.Manga[0].Categories = []int64{1}
+	book.Manga[0].Categories = []int64{1, 2}
 	// Chapter 1 has page bookmarks for two accounts. Shiki must use the account authenticated to fetch the backup, not guess from the backup.
 	first := &book.Manga[0].Chapters[len(book.Manga[0].Chapters)-1]
 	first.Meta = map[string]string{
@@ -239,7 +244,8 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 			return h.tt.HasText(zh.SettingsRestoreComplete()) && h.tt.HasText(zh.SettingsSuwayomiImportMarksDone(moved, kept, 0, 0))
 		})
 	}
-	restore("第一次", 8, 1) // Shelved state is restored with the category metadata and is present when marks are applied.
+	// Shiki imports the legacy shelf into the discarded preset, which already holds the shelved state.
+	restore("第一次", 8, 1)
 
 	ctx := t.Context()
 	origins, err := h.a.conn.Origins(ctx)
@@ -294,7 +300,11 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 	if !maps.Equal(got, want) {
 		t.Fatalf("marks on Shiki are %v; want %v", got, want)
 	}
-	if !shelved["搁置箱"] || shelved["完结"] {
+	lib, err := h.a.conn.Library(ctx)
+	if err != nil || len(lib.Manga) != 1 || !slices.ContainsFunc(lib.Manga[0].Categories, func(c backend.Category) bool { return c.ID == catID["弃置"] }) {
+		t.Fatalf("Missing discarded membership after import: %+v, %v", lib, err)
+	}
+	if !shelved["弃置"] || catID["搁置箱"] != 0 || shelved["完结"] {
 		t.Fatalf("unexpected deferred marks: %v", shelved)
 	}
 	h.until("library to recognize Read Later", func() bool { return h.a.isLater(m.ID) })

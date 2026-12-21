@@ -22,9 +22,14 @@ const (
 // CategoryDetail is a category-management entry with order, update participation, and entry count.
 type CategoryDetail struct {
 	Category
-	Order           int
-	IncludeInUpdate Inclusion
-	Count           int
+	Order               int
+	IncludeInUpdate     Inclusion
+	Count               int
+	Icon                string
+	ShowInBar           bool
+	AllowOutsideLibrary bool
+	Revision            int64
+	Policy              map[string]bool // Includes unknown server keys.
 }
 
 // Categories manages the current account's categories. Unconfirmed writes
@@ -41,4 +46,31 @@ type Categories interface {
 	// MoveCategory uses the destination category's Order, not a row index.
 	MoveCategory(ctx context.Context, id, order int) error
 	SetCategoryMeta(ctx context.Context, id int, key, value string) error
+}
+
+// Preset keys identify deletable manual shelves.
+const (
+	PresetFavorite  = "favorite"
+	PresetLater     = "later"
+	PresetDiscarded = "discarded"
+)
+
+// ShelfPatch changes only supplied fields. A non-nil Policy replaces all
+// policy settings. AllowOutsideLibrary is stored separately and takes
+// precedence over its alias in Policy.
+type ShelfPatch struct {
+	Icon                *string
+	ShowInBar           *bool
+	AllowOutsideLibrary *bool
+	Policy              map[string]bool
+}
+
+// ShelfCategories extends Categories on Shiki API 24+. Use RenameCategory
+// for names. Writes return server definitions without counts or metadata.
+type ShelfCategories interface {
+	ShelfCategoriesSupported(ctx context.Context) (bool, error)
+	CreateShelf(ctx context.Context, name, icon string) (CategoryDetail, error)
+	UpdateShelf(ctx context.Context, id int, revision int64, p ShelfPatch) (CategoryDetail, error)
+	// RestorePresets recreates dismissed presets and lists all stored categories.
+	RestorePresets(ctx context.Context) ([]CategoryDetail, error)
 }

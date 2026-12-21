@@ -62,15 +62,23 @@ func TestShikiWorkMarksFollowWorkAcrossMembers(t *testing.T) {
 	h.until("both members cleared after clearing the other member", func() bool {
 		return !h.a.isFavorite(int(a)) && !h.a.isFavorite(int(b))
 	})
+	cleared, err := admin.WorkMarks(ctx)
+	if err != nil || len(cleared.Works) != 1 || cleared.Works[0].ID != work.ID {
+		t.Fatalf("Reading cleared work marks: %+v, %v", cleared, err)
+	}
+	if value, exists := cleared.Works[0].Values[marks.Favorite]; !exists || value != "" {
+		t.Fatalf("Server did not store the explicitly cleared state: %+v", cleared)
+	}
+	// Since API 20, the incoming member's preset membership applies to the whole work.
 	next, err := admin.ReplaceWork(ctx, work.ID, api.SaveWork{Revision: work.Revision, PrimaryMangaID: b, MangaIDs: []int64{a, b, c}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.a.reloadPersonalMembership()
-	h.until("shared mark still cleared after changing the preferred source and adding a member with an old mark", func() bool {
+	h.until("shared favorite inherited from the newly linked member", func() bool {
 		member := h.a.personalWork(int(c))
 		return h.a.marksReady(marks.Favorite) && member != nil && member.Revision == next.Revision &&
-			!h.a.isFavorite(int(a)) && !h.a.isFavorite(int(b)) && !h.a.isFavorite(int(c))
+			h.a.isFavorite(int(a)) && h.a.isFavorite(int(b)) && h.a.isFavorite(int(c))
 	})
 	fresh, err := admin.WorkMarks(ctx)
 	if err != nil || len(fresh.Works) != 1 || fresh.Works[0].ID != work.ID {
@@ -81,8 +89,8 @@ func TestShikiWorkMarksFollowWorkAcrossMembers(t *testing.T) {
 	}
 	h.a.setNSFW([]*manga{book}, true)
 	h.until("protection restored after applying the mark again", func() bool { return h.a.nsfwBlurred(book) && h.a.homeHidden(h.a.mangaByID(int(c))) })
-	if value, exists := fresh.Works[0].Values[marks.Favorite]; !exists || value != "" {
-		t.Fatalf("Server did not store the explicitly cleared state: %+v", fresh)
+	if value := fresh.Works[0].Values[marks.Favorite]; value != "100" {
+		t.Fatalf("Expected the incoming favorite timestamp: %+v", fresh)
 	}
 }
 

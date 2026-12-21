@@ -99,6 +99,12 @@ func MakeWithGroups(from, to Side, found map[int]int, groups []backend.WorkMarkG
 		}
 		id, ok := cats[strconv.Itoa(c.ID)]
 		if !ok {
+			// Shiki restores a legacy shelf category into its discarded preset,
+			// whose name differs, so an existing shelf already holds the state.
+			if slices.ContainsFunc(to.Categories, func(d backend.Category) bool { return shelvedOn(to.Categories, d.ID) }) {
+				p.Kept++
+				continue
+			}
 			p.Unmatched++
 			continue
 		}

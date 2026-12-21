@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/client"
@@ -11,8 +12,13 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Smart shelves are available starting at this API level.
-const smartShelvesAPILevel = 15
+// Minimum Shiki API levels for each smart shelf feature.
+const (
+	smartShelvesAPILevel   = 15
+	shelfOverridesAPILevel = 21
+	shelfPolicyAPILevel    = 23
+	shelfIconsAPILevel     = 24
+)
 
 var _ backend.SmartShelves = (*Session)(nil)
 
@@ -37,28 +43,60 @@ func (s *Session) SmartShelves(ctx context.Context) ([]backend.SmartShelfResult,
 }
 
 func (s *Session) CreateSmartShelf(ctx context.Context, def backend.SmartShelfDefinition) (backend.SmartShelf, error) {
-	req := saveSmartShelf(def, 0)
-	got, err := callAtAPILevel(ctx, s, smartShelvesAPILevel, func(c *client.Client) (api.Shelf, error) {
-		return c.CreateShelf(ctx, req)
-	})
-	if err != nil {
-		return backend.SmartShelf{}, shelfError(err)
-	}
-	return smartShelfOf(got), nil
+	return s.writeSmartShelf(ctx, 0, 0, def)
 }
 
 func (s *Session) UpdateSmartShelf(ctx context.Context, id, revision int64, def backend.SmartShelfDefinition) (backend.SmartShelf, error) {
 	if id <= 0 || revision <= 0 {
 		return backend.SmartShelf{}, backend.ErrRejected
 	}
+	return s.writeSmartShelf(ctx, id, revision, def)
+}
+
+func (s *Session) writeSmartShelf(ctx context.Context, id, revision int64, def backend.SmartShelfDefinition) (backend.SmartShelf, error) {
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	if err != nil {
+		return backend.SmartShelf{}, err
+	}
+	if level < smartShelvesAPILevel || level < shelfPolicyAPILevel && def.Policy != nil {
+		return backend.SmartShelf{}, backend.ErrNotSupported
+	}
 	req := saveSmartShelf(def, revision)
-	got, err := callAtAPILevel(ctx, s, smartShelvesAPILevel, func(c *client.Client) (api.Shelf, error) {
+	// Older servers reject unknown JSON fields and policy keys.
+	if level < shelfIconsAPILevel {
+		if def.Icon != "" || def.Policy[backend.ShelfPolicyQuickButton] || def.Policy[backend.ShelfPolicyPinFirst] {
+			return backend.SmartShelf{}, backend.ErrNotSupported
+		}
+		req.Icon = nil
+		delete(req.Policy, backend.ShelfPolicyQuickButton)
+		delete(req.Policy, backend.ShelfPolicyPinFirst)
+	}
+	got, err := callOn(s, c, epoch, func(c *client.Client) (api.Shelf, error) {
+		if id == 0 {
+			return c.CreateShelf(ctx, req)
+		}
 		return c.ReplaceShelf(ctx, id, req)
 	})
 	if err != nil {
 		return backend.SmartShelf{}, shelfError(err)
 	}
-	return smartShelfOf(got), nil
+	out := smartShelfOf(got)
+	if out.ID <= 0 || id != 0 && out.ID != id || out.Revision <= revision ||
+		out.Icon != def.Icon || !echoesPolicy(out.Policy, req.Policy) {
+		return backend.SmartShelf{}, backend.ErrIncomplete
+	}
+	return out, nil
+}
+
+func (s *Session) SetSmartShelfOverrides(ctx context.Context, id int64, mangaIDs []int, mode string) error {
+	if id <= 0 {
+		return backend.ErrRejected
+	}
+	_, err := callAtAPILevel(ctx, s, shelfOverridesAPILevel, func(c *client.Client) (struct{}, error) {
+		return struct{}{}, c.SetShelfOverrides(ctx, id, api.ShelfOverrides{MangaIDs: ids64(mangaIDs), Mode: mode})
+	})
+	return shelfError(err)
 }
 
 func (s *Session) DeleteSmartShelf(ctx context.Context, id, revision int64) error {
@@ -124,6 +162,7 @@ func (s *Session) ReorderSmartShelves(ctx context.Context, items []backend.Smart
 			continue
 		}
 		req := cur.SaveShelf
+		req.Policy = nil
 		req.Revision = item.Revision
 		req.Position = item.Position
 		pending = append(pending, pendingUpdate{id: item.ID, req: req})
@@ -175,6 +214,8 @@ func saveSmartShelf(def backend.SmartShelfDefinition, revision int64) api.SaveSh
 		}
 	}
 	return api.SaveShelf{
+		Icon:     &def.Icon,
+		Policy:   replacementPolicy(def.Policy),
 		Revision: revision,
 		Name:     def.Name,
 		Position: def.Position,
@@ -184,6 +225,10 @@ func saveSmartShelf(def backend.SmartShelfDefinition, revision int64) api.SaveSh
 }
 
 func smartShelfOf(s api.Shelf) backend.SmartShelf {
+	var icon string
+	if s.Icon != nil {
+		icon = *s.Icon
+	}
 	rules := make([]backend.SmartShelfRule, len(s.Rules))
 	for i, r := range s.Rules {
 		rules[i] = backend.SmartShelfRule{
@@ -194,10 +239,13 @@ func smartShelfOf(s api.Shelf) backend.SmartShelf {
 		}
 	}
 	return backend.SmartShelf{
+		System:   s.System,
 		ID:       s.ID,
 		Revision: s.Revision,
 		SmartShelfDefinition: backend.SmartShelfDefinition{
 			Name:     s.Name,
+			Icon:     icon,
+			Policy:   s.Policy,
 			Position: s.Position,
 			Match:    s.Match,
 			Rules:    rules,
@@ -210,6 +258,34 @@ func smartShelfResultOf(r api.ShelfResult) backend.SmartShelfResult {
 	return backend.SmartShelfResult{
 		SmartShelf: smartShelfOf(r.Shelf),
 		Matched:    ints(r.Matched),
+		Included:   ints(r.Included),
+		Excluded:   ints(r.Excluded),
 		Unknown:    ints(r.Unknown),
 	}
+}
+
+// Explicit false values keep an empty replacement from disappearing under omitempty.
+func replacementPolicy(policy map[string]bool) map[string]bool {
+	if policy == nil {
+		return nil
+	}
+	out := maps.Clone(policy)
+	for _, key := range []string{
+		backend.ShelfPolicyUpdateNotification, backend.ShelfPolicyShowOnHome,
+		backend.ShelfPolicyShowContinueReading, backend.ShelfPolicyShowUnreadCount,
+		backend.ShelfPolicyBlurCovers, backend.ShelfPolicyHideFromHome,
+		backend.ShelfPolicyQuickButton, backend.ShelfPolicyPinFirst,
+	} {
+		out[key] = policy[key]
+	}
+	return out
+}
+
+func echoesPolicy(got, want map[string]bool) bool {
+	for key, value := range want {
+		if v, ok := got[key]; !ok || v != value {
+			return false
+		}
+	}
+	return true
 }

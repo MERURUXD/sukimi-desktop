@@ -351,7 +351,8 @@ func TestSmartShelvesUnreadLifecycleAndDeleteIsolation(t *testing.T) {
 		t.Fatalf("deleteSmartShelf sync err: %v", syncErr)
 	}
 	h.until("shelf deleted", func() bool {
-		return delDone && h.a.smartShelves.state == smartShelvesEmpty
+		state := h.a.smartShelves
+		return delDone && state.state == smartShelvesReady && len(state.raw) == 1 && state.raw[0].System == "nsfw" && state.raw[0].ID != createRes.ID
 	})
 	if delErr != nil {
 		t.Fatalf("deleteSmartShelf async err: %v", delErr)
@@ -917,4 +918,8 @@ func TestSmartShelvesPass2StateAndWorkGroupFixes(t *testing.T) {
 			t.Fatalf("dismissSmartShelfConflict mishandled failed-load state: %+v", s)
 		}
 	})
+}
+
+func (f *smartShelfFakeConn) SetSmartShelfOverrides(context.Context, int64, []int, string) error {
+	return backend.ErrNotSupported
 }

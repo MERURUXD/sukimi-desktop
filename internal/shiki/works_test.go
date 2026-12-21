@@ -41,7 +41,7 @@ func TestWorkLibraryRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	star, fog := byTitle(t, lib, "星海"), byTitle(t, lib, "雾港")
-	follow, shelf := lib.Categories[1].ID, lib.Categories[2].ID
+	follow, shelf := categoryByName(t, lib, "追更").ID, categoryByName(t, lib, "搁置").ID
 	if err := se.SetCategoryMeta(ctx, follow, "sukimi.test", "1"); err != nil {
 		t.Fatal(err)
 	}
@@ -81,10 +81,10 @@ func TestWorkLibraryRoundTrip(t *testing.T) {
 	projected := func() backend.WorkLibraryEntry {
 		t.Helper()
 		grouped, err := se.LibraryWorks(ctx)
-		if err != nil || len(grouped.Entries) != 1 || len(grouped.Categories) != 3 {
+		if err != nil || len(grouped.Entries) != 1 || len(grouped.Categories) != 6 {
 			t.Fatalf("Unexpected grouped library result: %+v, %v", grouped, err)
 		}
-		if cats := grouped.Categories; !cats[0].Default || cats[1].ID != follow || cats[1].Meta["sukimi.test"] != "1" || cats[2].ID != shelf {
+		if cats := grouped.Categories; !cats[0].Default || cats[4].ID != follow || cats[4].Meta["sukimi.test"] != "1" || cats[5].ID != shelf {
 			t.Fatalf("Unexpected categories: %+v", grouped.Categories)
 		}
 		entry := grouped.Entries[0]
@@ -209,7 +209,7 @@ func TestWorksInEmbeddedShiki(t *testing.T) {
 		t.Fatalf("Unexpected embedded Shiki capabilities: %v, %v", got, err)
 	}
 	if got, err := se.LibraryWorks(ctx); err != nil || len(got.Entries) != 0 ||
-		len(got.Categories) != 1 || !got.Categories[0].Default {
+		len(got.Categories) != 4 || !got.Categories[0].Default {
 		t.Fatalf("Unexpected embedded Shiki library: %+v, %v", got, err)
 	}
 }

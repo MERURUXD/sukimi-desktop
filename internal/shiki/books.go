@@ -35,23 +35,33 @@ func (s *Session) Library(ctx context.Context) (backend.Library, error) {
 		out.Categories = append(out.Categories, c.Category)
 	}
 	for i, e := range lib.Entries {
-		out.Manga[i] = libraryMangaOf(e, names, meta)
+		out.Manga[i] = libraryMangaOf(e, names, meta, presetsOf(lib.Categories))
 	}
 	return out, nil
 }
 
-func libraryMangaOf(e api.LibraryEntry, names map[int64]string, meta map[int64]map[string]string) backend.Manga {
+func libraryMangaOf(e api.LibraryEntry, names map[int64]string, meta map[int64]map[string]string, presets map[int64]string) backend.Manga {
 	m := mangaOf(e.MangaSummary, names)
 	m.AddedAt = e.AddedAt.Unix()
-	m.Categories = memberOf(e.Categories, meta)
+	m.Categories = memberOf(e.Categories, meta, presets)
 	return m
 }
 
-// memberOf returns category IDs and metadata only. Empty membership represents the default category, as in Suwayomi.
-func memberOf(ids []int64, meta map[int64]map[string]string) []backend.Category {
+// memberOf returns category IDs, metadata and preset keys only. Empty membership represents the default category, as in Suwayomi.
+func memberOf(ids []int64, meta map[int64]map[string]string, presets map[int64]string) []backend.Category {
 	var out []backend.Category
 	for _, id := range ids {
-		out = append(out, backend.Category{ID: int(id), Meta: meta[id]})
+		out = append(out, backend.Category{ID: int(id), Meta: meta[id], Preset: presets[id]})
+	}
+	return out
+}
+
+func presetsOf(cats []api.Category) map[int64]string {
+	out := map[int64]string{}
+	for _, c := range cats {
+		if c.Preset != "" {
+			out[c.ID] = c.Preset
+		}
 	}
 	return out
 }
@@ -289,7 +299,7 @@ func (s *Session) ChangeCategories(ctx context.Context, manga, add, remove []int
 	var out []backend.MangaCategories
 	for _, e := range lib.Entries {
 		if slices.Contains(manga, int(e.Manga.ID)) {
-			out = append(out, backend.MangaCategories{Manga: int(e.Manga.ID), Categories: memberOf(e.Categories, meta)})
+			out = append(out, backend.MangaCategories{Manga: int(e.Manga.ID), Categories: memberOf(e.Categories, meta, presetsOf(lib.Categories))})
 		}
 	}
 	if len(out) != len(manga) {

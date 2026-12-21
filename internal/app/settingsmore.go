@@ -142,6 +142,10 @@ func (a *app) categorySettings() {
 			}
 			editable := m.visibleItems()
 			for _, k := range m.items {
+				if k.markPreset {
+					// Favorite and Read Later keep their dedicated settings and entries.
+					continue
+				}
 				pos := -1
 				for i, e := range editable {
 					if e.id == k.id {

@@ -38,6 +38,9 @@ type Category struct {
 	Name    string            `json:"name"`
 	Default bool              `json:"default,omitempty"`
 	Meta    map[string]string `json:"meta,omitempty"`
+	// Preset is the stable key of a deletable Shiki default shelf
+	// (PresetFavorite, PresetLater or PresetDiscarded), independent of Name.
+	Preset string `json:"preset,omitempty"`
 }
 
 // Manga describes a single source entry. Entries outside the library have

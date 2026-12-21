@@ -166,13 +166,14 @@ func TestShikiCategoryManager(t *testing.T) {
 	h.a.openCategoryManager()
 	h.until("categories and library", func() bool { return h.a.categoryManager.state.loaded })
 	m := h.a.categoryManager
-	if len(m.items) != 2 || !m.items[0].isDefault || m.items[0].count != 1 || len(m.visibleItems()) != 1 || m.visibleItems()[0].name != "追更" {
+	// Favorite and Read Later presets keep their dedicated entries, and the discarded preset is the shelf category.
+	if len(m.items) != 5 || !m.items[0].isDefault || m.items[0].count != 1 || len(m.visibleItems()) != 1 || m.visibleItems()[0].name != "追更" {
 		t.Fatalf("Unexpected categories: %+v", m.items)
 	}
 	h.a.writeCategory(categoryChange{action: categoryCreate, name: "新番"})
 	categoryManagerDone(h)
 	cats, err := admin.Categories(context.Background())
-	if err != nil || len(cats) != 2 || cats[1].Name != "新番" {
+	if err != nil || len(cats) != 5 || cats[4].Name != "新番" {
 		t.Fatalf("Unexpected server categories: %+v, %v", cats, err)
 	}
 	if got := m.visibleItems(); len(got) != 2 || got[1].name != "新番" {
@@ -795,4 +796,30 @@ func TestShikiPendingReadingSentWhenOfflineReopens(t *testing.T) {
 		st := h.a.offStore()
 		return err == nil && len(page.Entries) == 1 && page.Entries[0].SessionID == "pending-2" && st != nil && len(st.Reading()) == 0
 	})
+}
+
+// The settings category list hides the Favorite and Read Later presets instead of labelling them as web shelves.
+func TestShikiSettingsHideMarkPresets(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	if _, err := admin.CreateCategory(context.Background(), "追更"); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	openSettingsTab(h, "library")
+	h.until("category rows", func() bool { return h.tt.HasText("追更") && h.tt.HasText("弃置") })
+	// Without the fix both presets are listed as ordinary categories; the discarded preset stays the only web shelf row.
+	shelves := 0
+	for _, s := range h.tt.Texts() {
+		if strings.Contains(s, zh.SettingsWebShelfSuffix()) {
+			shelves++
+		}
+	}
+	if shelves != 1 || h.tt.HasText("特别关心") {
+		t.Fatalf("Favorite and Read Later presets should not be listed as categories: %d web shelf rows", shelves)
+	}
 }
