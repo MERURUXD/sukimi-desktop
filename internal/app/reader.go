@@ -1400,6 +1400,9 @@ func (a *app) stripScroll(ev ui.ScrollEvent) bool {
 	if ev.Mods&zoomMods() == 0 {
 		return false
 	}
+	if !isZoomMods(ev.Mods) || ev.Momentum {
+		return true
+	}
 	switch {
 	case ev.DY < 0:
 		r.stripWidth += 10
@@ -1883,7 +1886,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	stage.OnScroll(func(ev ui.ScrollEvent) bool {
 		before := r.zoom
 		took := a.pagedScroll(ev, c.Now())
-		if ev.Mods&zoomMods() != 0 {
+		if isZoomMods(ev.Mods) && !ev.Momentum {
 			noteZoom(before)
 		}
 		a.readingSeen(true)
@@ -3032,6 +3035,9 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 	}
 	switch {
 	case ev.Mods&zoomMods() != 0:
+		if !isZoomMods(ev.Mods) || ev.Momentum {
+			return true
+		}
 		a.yieldSwipe(now)
 		switch {
 		case ev.DY < 0:

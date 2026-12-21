@@ -91,7 +91,7 @@ func (a *app) batchMigrationView() {
 		openDialog(&b.open, func(backdrop, panel ui.Element) {
 			ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 			sheetEnter(backdrop, panel, sheetDim(t))
-			panelGlass(panel.Style(style.Width(640), style.MaxHeight(780), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(m.MigrationBatchSheetTitle(b.fromName))
+			panelGlass(panel.Style(style.Width(640), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 780, 320)), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(m.MigrationBatchSheetTitle(b.fromName))
 			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
 				ui.Text(m.MigrationBatchSheetTitle(b.fromName)).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 				glassIconButton("batch-close", m.MigrationUiClosePanel(), iconClose, 30, 12).OnClick(act(a.closeBatchMigration))

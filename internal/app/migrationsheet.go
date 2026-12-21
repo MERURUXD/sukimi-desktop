@@ -93,7 +93,7 @@ func (a *app) migrationSheetView() {
 		openDialog(&s.open, func(backdrop, panel ui.Element) {
 			ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 			sheetEnter(backdrop, panel, sheetDim(t))
-			panelGlass(panel.Style(style.Width(600), style.MaxHeight(760), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(locales.In(c.Locale()).MigrationUiTitle())
+			panelGlass(panel.Style(style.Width(600), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 760, 320)), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(locales.In(c.Locale()).MigrationUiTitle())
 			ui.DynamicOn(live(func() bool {
 				return s.to != nil && !s.fixed && (a.migration == nil || a.migration.phase != migrationRunning)
 			}), func(canBack bool) { a.migrationHead(s, canBack) })
