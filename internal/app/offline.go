@@ -737,7 +737,7 @@ func (a *app) offlineShelf(w float32) {
 		})).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(12, 0, 0, 0))
 	})
 	cols := max(tileCols(w), 1)
-	ui.Column().Style(style.Gap(tileGapY), style.Margin(30, 0, 0, 0)).Children(func() {
+	ui.Column().Role(ui.RoleList).Style(style.Gap(tileGapY), style.Margin(30, 0, 0, 0)).Children(func() {
 		ui.Dynamic(func() {
 			epoch.Get()
 			for at := 0; at < len(o.shelf); at += cols {
@@ -760,7 +760,7 @@ func (a *app) offlineTile(w offlineWork) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	hov := ui.NewSignal(false)
-	tile := ui.Column().Key(w.m.id).Focusable().Label(m.OfflineWorkLabel(w.m.title, w.saved)).Style(
+	tile := accessibleWorkCard(m.OfflineWorkLabel(w.m.title, w.saved)).Key(w.m.id).Style(
 		style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0),
 	)
 	tile.OnHover(hov.Set)

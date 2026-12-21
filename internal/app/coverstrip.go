@@ -71,6 +71,11 @@ func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 	})
 }
 
+// stripList wraps rendered cover cards in a RoleList container so loading, error, and empty states inside coverStrip are not exposed under RoleList.
+func stripList(label string, cards func()) {
+	ui.Row().Role(ui.RoleList).Label(label).Style(style.Gap(stripTileGap), style.Align(style.Start), style.NoShrink(true)).Children(cards)
+}
+
 // stripTile holds the position of one work in the horizontal strip.
 func stripTile(card func()) {
 	ui.Row().Style(style.Width(stripTileW), style.NoShrink(true)).Children(card)

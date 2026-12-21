@@ -179,7 +179,7 @@ func (a *app) homeTileRow(module string, tiles []homeTile, n int, w float32, bat
 	c := ui.Current()
 	tw := homeTileWidth(w, n)
 	swap := module == "random" && !c.Preferences().ReduceMotion
-	ui.Row().Style(s.Gap(homeTileGap), s.Align(s.Start)).Children(func() {
+	ui.Row().Role(ui.RoleList).Style(s.Gap(homeTileGap), s.Align(s.Start)).Children(func() {
 		for i, x := range tiles {
 			slot := module + ":" + strconv.Itoa(x.m.id)
 			if module == "random" {
@@ -205,7 +205,7 @@ func (a *app) homeCoverTile(slot string, x homeTile, w float32) ui.Element {
 	m := x.m
 	hov := ui.NewSignal(false)
 	// Label the focusable wrapper so a screen reader can announce it before its cover loads.
-	tile := ui.Column().Key(slot).Label(m.title).Style(s.Gap(8), s.Width(w), s.NoShrink(true)).Focusable()
+	tile := accessibleWorkCard(m.title).Key(slot).Style(s.Gap(8), s.Width(w), s.NoShrink(true))
 	tile.OnHover(hov.Set)
 	var cover ui.Element
 	var sh func() coverShadow
@@ -247,7 +247,7 @@ func (a *app) homeTileView(slot string, x homeTile) {
 		label = homeWeekTileLabel(msgs, m.title, x.sub, x.done)
 	}
 	hov := ui.NewSignal(false)
-	tile := ui.Column().Key(slot).Label(label).Style(s.Gap(8), s.Grow(1), s.Basis(0), s.MinWidth(0)).Focusable()
+	tile := accessibleWorkCard(label).Key(slot).Style(s.Gap(8), s.Grow(1), s.Basis(0), s.MinWidth(0))
 	tile.OnHover(hov.Set)
 	var cover ui.Element
 	var sh func() coverShadow

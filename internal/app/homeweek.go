@@ -813,7 +813,7 @@ func (a *app) weekCoverRail(p *homePage, lanes []home.Lane, days [home.WeekDays]
 		}
 
 		sc := wk.scroll()
-		rail := ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill), style.Height(style.Fill), style.Gap(gap), style.Padding(0, 4), style.Align(style.Center)).
+		rail := ui.ScrollView().Role(ui.RoleList).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill), style.Height(style.Fill), style.Gap(gap), style.Padding(0, 4), style.Align(style.Center)).
 			Key("weekRail").TrackScroll(sc).Scrollbars(false).Label(msgs.HomeWeekWorksScrollLabel())
 		a.handleWeekRailDrag(wk, rail, "rail")
 		mo := wk.railMotion()
@@ -920,7 +920,7 @@ func (a *app) weekRailTile(p *homePage, wk *homeWeek, e home.WeekEntry, idx int,
 
 	slot := "week:" + strconv.Itoa(wk.day) + ":" + e.Kind + ":" + strconv.Itoa(m.id)
 	hov := ui.NewSignal(false)
-	tile := ui.Column().Key(slot).Label(label).Style(style.Gap(8), style.Width(tileW), style.NoShrink(true)).Focusable()
+	tile := accessibleWorkCard(label).Key(slot).Style(style.Gap(8), style.Width(tileW), style.NoShrink(true))
 	a.registerFocusTarget(detailFocusKey(sectionHome, slot), detailFocusGroup(sectionHome), tile)
 	tile.OnHover(hov.Set)
 	var cover ui.Element
@@ -1299,7 +1299,7 @@ func (a *app) weekTiles(p *homePage, kind home.LaneKind, entries []home.Entry) [
 }
 
 func (a *app) weekTileGrid(slot string, tiles []homeTile, cols int, gapX, gapY float32) {
-	ui.Column().Style(style.Gap(gapY)).Children(func() {
+	ui.Column().Role(ui.RoleList).Style(style.Gap(gapY)).Children(func() {
 		for r := 0; r < len(tiles); r += cols {
 			ui.Row().Style(style.Gap(gapX), style.Align(style.Start)).Children(func() {
 				for i := r; i < r+cols; i++ {

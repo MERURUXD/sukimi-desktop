@@ -78,7 +78,7 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 			homeAllButton("dlAll", msgs.HomeGoDownloads(), func() { a.goTo(sectionDownload) })
 		},
 		body: func() {
-			ui.Row().Style(s.Gap(homeDLColGap-2*homeDLPadX), s.Margin(0, -homeDLPadX), s.Align(s.Start)).Children(func() {
+			ui.Row().Role(ui.RoleList).Style(s.Gap(homeDLColGap-2*homeDLPadX), s.Margin(0, -homeDLPadX), s.Align(s.Start)).Children(func() {
 				for k := range cols {
 					ui.Column().Style(s.Width(colW+2*homeDLPadX), s.Gap(homeDLRowGap)).Children(func() {
 						for _, d := range shown[k*homeDLPerCol : min((k+1)*homeDLPerCol, len(shown))] {
@@ -120,10 +120,10 @@ func (a *app) homeDownloadRow(q *downloads, d download) {
 	}
 	slot := "dl:" + strconv.Itoa(d.chapter)
 	hov := ui.NewSignal(false)
-	row := ui.Row().Key(slot).Style(
+	row := accessibleListItem(msgs.HomeDownloadRowLabel(d.title, d.name, state)).Key(slot).Style(
 		s.Height(homeDLRowH), s.Padding(6, homeDLPadX), s.Gap(12), s.Radius(rowR), s.Align(s.Center),
 		s.Hover(s.Background(rowHover)), s.FocusWithin(s.Background(rowHover)),
-	).Focusable().Label(msgs.HomeDownloadRowLabel(d.title, d.name, state))
+	)
 	row.OnHover(hov.Set)
 	var cover ui.Element
 	row.Children(func() {

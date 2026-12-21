@@ -322,7 +322,7 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 		return msgs.BrowseCardOpenLabel(m.title)
 	})
 	hov := ui.NewSignal(false)
-	card := ui.Column().Key(m.id).Focusable().Label(label).Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
+	card := accessibleWorkCard(label).Key(m.id).Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
 	card.OnHover(hov.Set)
 	menuOpen := a.rowMenuOpen("card" + strconv.Itoa(m.id))
 	a.rowMenu(card, "card"+strconv.Itoa(m.id), msgs.CommonItemActions(m.title), func() []menuItem {

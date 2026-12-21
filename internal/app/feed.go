@@ -73,7 +73,7 @@ func feedHead(e ui.Element) ui.Element {
 }
 
 // slot distinguishes separate cells for the same work on different days when animating its cover.
-func (a *app) feedCover(m *manga, section, slot string) {
+func (a *app) feedCover(m *manga, section, slot string) ui.Element {
 	c := ui.Current()
 	hov := ui.NewSignal(false)
 	cover := ui.ButtonBase().Key("cover").Label(locales.In(c.Locale()).FeedDetailsFor(m.title)).Tooltip(locales.In(c.Locale()).CommonViewDetails()).Style(
@@ -87,11 +87,12 @@ func (a *app) feedCover(m *manga, section, slot string) {
 	cover.OnClick(act(func() {
 		a.openDetailFromCover(m, section, feedFlight{slot: slot, from: cover.Bounds(), r: feedCoverR})
 	}))
+	return cover
 }
 
 // feedStack fans two dimmed copies of the cover left around its lower edge for a multi-chapter entry.
 // Rotate left only. The right edge stays inside the cover, away from the unread dot; the left stays within the hover backdrop provided by feedPad.
-func (a *app) feedStack(m *manga, section, slot string) {
+func (a *app) feedStack(m *manga, section, slot string) ui.Element {
 	t := ui.Untrack(ui.Current().Theme)
 	// The layers have no clip: a rotated clip is a mask the renderer cannot
 	// shift as the list scrolls, so it rasterized every layer's mask again
@@ -118,12 +119,14 @@ func (a *app) feedStack(m *manga, section, slot string) {
 			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Radius(feedCoverR), style.Background(t.Background.Alpha(veil)))
 		})
 	}
+	var cover ui.Element
 	ui.Box().Style(style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true)).Children(func() {
 		layer("far", -5, 0.6)
 		layer("near", -2.5, 0.4)
 		// Absolute overlays normally paint above the cover; raise the cover above them.
-		ui.Box().Style(style.ZIndex(1)).Children(func() { a.feedCover(m, section, slot) })
+		ui.Box().Style(style.ZIndex(1)).Children(func() { cover = a.feedCover(m, section, slot) })
 	})
+	return cover
 }
 
 // feedTitleRow centers the unread dot in the cover-to-text gutter so read and unread titles share the same left edge.

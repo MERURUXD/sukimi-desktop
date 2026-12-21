@@ -944,12 +944,14 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 	if m.work != nil {
 		key = "work-tile" + strconv.FormatInt(m.work.ID, 10)
 	}
+	statusText, originTip, useUnreadLine := shelfTileStatus(msgs, m)
+	label := joinNonEmpty(msgs.LibraryListSeparator(), m.title, statusText, originTip)
+	picked := live(func() bool { return a.picking && a.picked[m.id] })
 	hov := ui.NewSignal(false)
-	tile := ui.Column().Focusable().Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
+	tile := accessibleWorkCard(label, picked).Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
 	tile.OnHover(hov.Set)
 	a.rowMenu(tile, key, msgs.LibraryItemActions(m.title), func() []menuItem { return a.tileMenu(m) })
 	menuOpen := a.rowMenuOpen(key)
-	picked := live(func() bool { return a.picking && a.picked[m.id] })
 
 	var coverEl ui.Element
 	var getSh func() coverShadow
@@ -1004,20 +1006,13 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 		}
 		ui.Text(m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))
 		var status ui.Element
-		switch {
-		case m.read == 0 && m.total > 0:
-			status = ui.Text(msgs.LibraryNotStarted(m.total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-		case m.unread == 0 && m.total > 0:
-			status = ui.Text(msgs.LibraryCaughtUp(m.total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-		default:
-			status = unreadLine(m.unread)
+		if useUnreadLine {
+			status = unreadLineText(statusText, m.unread > 0)
+		} else {
+			status = ui.Text(statusText).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		}
-		if w := m.work; w.multi() {
-			tip := msgs.LibraryUnreadFromSource(w.from.source)
-			if w.from.unified {
-				tip = msgs.LibraryUnreadUnified(len(w.MangaIDs))
-			}
-			status.Tooltip(tip)
+		if originTip != "" {
+			status.Tooltip(originTip)
 		}
 	})
 	tile.OnClick(act(func() {
@@ -1106,18 +1101,49 @@ func pageTitle(title, note string) ui.Element {
 	})
 }
 
+// shelfTileStatus computes the shared reading status text, optional multi-source origin hint,
+// and whether the visible status uses the unread-line row layout.
+func shelfTileStatus(msgs locales.Messages, m *manga) (text, origin string, useUnreadLine bool) {
+	switch {
+	case m.read == 0 && m.total > 0:
+		text = msgs.LibraryNotStarted(m.total)
+	case m.unread == 0 && m.total > 0:
+		text = msgs.LibraryCaughtUp(m.total)
+	case m.unread > 0:
+		text = msgs.LibraryUnreadChapters(m.unread)
+		useUnreadLine = true
+	default:
+		text = msgs.LibraryFinished()
+		useUnreadLine = true
+	}
+	if w := m.work; w.multi() {
+		origin = msgs.LibraryUnreadFromSource(w.from.source)
+		if w.from.unified {
+			origin = msgs.LibraryUnreadUnified(len(w.MangaIDs))
+		}
+	}
+	return text, origin, useUnreadLine
+}
+
 // Return the text element so the tooltip and its accessible label can be attached to the same node.
 func unreadLine(unread int) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	if unread == 0 {
+		return unreadLineText(m.LibraryFinished(), false)
+	}
+	return unreadLineText(m.LibraryUnreadChapters(unread), true)
+}
+
+func unreadLineText(label string, hasUnread bool) ui.Element {
 	var text ui.Element
 	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-		if unread == 0 {
-			text = ui.Text(m.LibraryFinished()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+		if !hasUnread {
+			text = ui.Text(label).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 			return
 		}
 		ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(style.Palette.Text))
-		text = ui.Text(m.LibraryUnreadChapters(unread)).Style(style.FontSize(fontSmall))
+		text = ui.Text(label).Style(style.FontSize(fontSmall))
 	})
 	return text
 }

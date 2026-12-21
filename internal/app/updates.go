@@ -968,11 +968,21 @@ func groupSources(u *updates, g []int) []string {
 	return out
 }
 
+func (a *app) updateMenuItems(m *manga) func() []menuItem {
+	c := ui.Current()
+	return func() []menuItem {
+		return append([]menuItem{detailItem(locales.In(c.Locale()).UpdatesViewDetails(), func() { a.openDetailFrom(m, sectionUpdate) })}, a.markMenuItems(m.id)...)
+	}
+}
+
 func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) {
 	c := ui.Current()
-	a.rowMenu(row, slot, locales.In(c.Locale()).CommonItemActions(title), func() []menuItem {
-		return append([]menuItem{detailItem(locales.In(c.Locale()).UpdatesViewDetails(), func() { a.openDetailFrom(m, sectionUpdate) })}, a.markMenuItems(m.id)...)
-	})
+	a.rowMenu(row, slot, locales.In(c.Locale()).CommonItemActions(title), a.updateMenuItems(m))
+}
+
+func (a *app) updateMenuKeys(e, focus ui.Element, slot, title string, m *manga) {
+	c := ui.Current()
+	a.rowMenuKeys(e, focus, slot, locales.In(c.Locale()).CommonItemActions(title), a.updateMenuItems(m))
 }
 
 func (a *app) updateSingle(u *updates, day string, ch update, m *manga, title, slot, at string, fav bool) {
@@ -983,9 +993,7 @@ func (a *app) updateSingle(u *updates, day string, ch update, m *manga, title, s
 		state = msg.UpdatesUnread()
 	}
 	hov := ui.NewSignal(false)
-	// Use RoleListItem rather than RoleButton because RoleButton is presentational in MyGo and hides nested cover/action buttons from assistive technology.
-	row := feedHead(ui.Row()).Focusable().Role(ui.RoleListItem)
-	row.Label(msg.UpdatesEntryLabel(title, ch.name, state, day, at))
+	row := feedHead(accessibleListItem(msg.UpdatesEntryLabel(title, ch.name, state, day, at)))
 	menuOpen := a.rowMenuOpen(slot)
 	a.updateMenu(row, slot, title, m)
 	row.OnHover(hov.Set)
@@ -1035,45 +1043,60 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 		label = msg.UpdatesGroupUnreadLabel(title, chapters, unread, day, at)
 	}
 	sources := groupSources(u, g)
-	parts := ui.CollapsibleBase(open)
-	head := feedHead(parts.Trigger)
-	head.Label(label)
 	menuOpen := a.rowMenuOpen(slot)
-	a.updateMenu(head, slot, title, m)
 	hov := ui.NewSignal(false)
-	head.OnHover(hov.Set)
-	head.Style(style.Background(func() style.Color {
-		if hov.Get() || head.FocusWithin() || menuOpen() {
-			return rowHover
-		}
-		return style.Transparent
-	}))
-	head.Children(func() {
-		a.feedStack(m, sectionUpdate, slot)
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-			feedTitleRow(unread > 0, fav, title, unread == 0)
-			ui.Show(live(func() bool { return !open.Get() }), func() {
-				feedLine2(summary, unread > 0)
+	var coverBtn ui.Element
+	_, parts := accessibleCollapsibleHead(open, label, collapsibleHeadSpec{
+		rowStyle: func(row ui.Element) {
+			row.OnHover(hov.Set)
+			row.Style(
+				style.Radius(feedItemR),
+				style.Background(func() style.Color {
+					if hov.Get() || row.FocusWithin() || menuOpen() {
+						return rowHover
+					}
+					return style.Transparent
+				}),
+			)
+		},
+		triggerStyle: func(trigger ui.Element) {
+			feedHead(trigger)
+			a.updateMenu(trigger, slot, title, m)
+		},
+		triggerBody: func(ui.Element) {
+			// Reserve the exact cover-stack slot for the sibling feedStack rendered in overlay.
+			ui.Box().Style(style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true))
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+				feedTitleRow(unread > 0, fav, title, unread == 0)
+				ui.Show(live(func() bool { return !open.Get() }), func() {
+					feedLine2(summary, unread > 0)
+				})
+				ui.Show(open.Get, func() {
+					feedLine2(expandedSummary, unread > 0)
+				})
+				feedMeta(joinDot(strings.Join(sources, msg.BrowseListSeparator()), at))
 			})
-			ui.Show(open.Get, func() {
-				feedLine2(expandedSummary, unread > 0)
+			animIcon(iconChevronDown, 22, iconAnimOpts{
+				Hovered: hov.Get, Active: open.Get, Color: style.Palette.TextMuted,
+			}).Style(
+				style.Width(22), style.Height(22), style.NoShrink(true),
+				style.Rotate(func() float32 {
+					if open.Get() {
+						return 180
+					}
+					return 0
+				}),
+			)
+		},
+		overlay: func(ui.Element) {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(feedPad), style.Top((feedRowH-feedCoverH)/2)).Children(func() {
+				coverBtn = a.feedStack(m, sectionUpdate, slot)
 			})
-			feedMeta(joinDot(strings.Join(sources, msg.BrowseListSeparator()), at))
-		})
-		animIcon(iconChevronDown, 22, iconAnimOpts{
-			Hovered: hov.Get, Active: open.Get, Color: style.Palette.TextMuted,
-		}).Style(
-			style.Width(22), style.Height(22), style.NoShrink(true),
-			style.Rotate(func() float32 {
-				if open.Get() {
-					return 180
-				}
-				return 0
-			}),
-		)
+		},
 	})
+	a.updateMenuKeys(coverBtn, parts.Trigger, slot, title, m)
 	parts.Panel(func(panel ui.Element) {
-		panel.Style(
+		panel.Role(ui.RoleList).Style(
 			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}}),
 			style.Enter(style.Collapse(true)),
 			style.Exit(style.Collapse(true)),
@@ -1097,7 +1120,8 @@ func (a *app) updateNested(u *updates, day string, ch update, withSource bool) {
 	at := time.Unix(ch.fetched, 0).Format("15:04")
 	hov := ui.NewSignal(false)
 	// Include the work title in the screen-reader label to distinguish chapters with the same name.
-	row := ui.ButtonBase().Key(ch.id).Label(msg.UpdatesNestedLabel(ch.title, ch.name, state)).Style(
+	row := accessibleListItem(msg.UpdatesNestedLabel(ch.title, ch.name, state)).Key(ch.id)
+	row.Style(
 		style.Padding(4, 14, 4, feedPad), style.Gap(feedGutter), style.Radius(feedItemR), style.Align(style.Center), style.Justify(style.Start),
 		style.Background(func() style.Color {
 			if hov.Get() {

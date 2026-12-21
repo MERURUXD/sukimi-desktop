@@ -424,15 +424,17 @@ func (a *app) searchGroup(s *search, h *searchHit) {
 			ui.DynamicOn(bodyOf, func(b body) {
 				switch b.state {
 				case searchOK:
-					for k := range b.n {
-						stripTile(func() {
-							ui.DynamicOn(cardAt(k), func(cd card) {
-								if cd.item != nil {
-									a.coverCard(cd.item, slot, cd.mark, cd.meta, 1)
-								}
+					stripList(name, func() {
+						for k := range b.n {
+							stripTile(func() {
+								ui.DynamicOn(cardAt(k), func(cd card) {
+									if cd.item != nil {
+										a.coverCard(cd.item, slot, cd.mark, cd.meta, 1)
+									}
+								})
 							})
-						})
-					}
+						}
+					})
 				case searchWait:
 					for range 8 {
 						ui.Column().IgnoreInput(true).Style(style.Width(stripTileW), style.NoShrink(true), style.Gap(10)).Children(func() {
