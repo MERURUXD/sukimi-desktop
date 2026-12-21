@@ -1225,10 +1225,22 @@ func (a *app) goChapter(s step) {
 }
 
 func (a *app) setMode(mode string) {
-	if mode == a.pc().layout().mode {
+	a.setModeFor(a.perWork(), mode)
+}
+
+func (a *app) setWorkMode(mode string) {
+	a.setModeFor(a.canPerWork(), mode)
+}
+
+func (a *app) setModeFor(perWork bool, mode string) {
+	cfg := a.cfg
+	if perWork {
+		cfg = a.rc()
+	}
+	if mode == cfg.layout().mode {
 		return
 	}
-	a.editPrefs(func(c *config) { c.setReading(mode) }, "dir", "strip")
+	a.editPrefsFor(perWork, func(c *config) { c.setReading(mode) }, "dir", "strip")
 }
 
 // reflow rebuilds the layout for the new mode while keeping the current page.
@@ -1532,7 +1544,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 	ui.Shortcut(ui.Shift, ui.KeyF10, guard(func() { a.openPageMenuByKey(c) }))
 	ui.Shortcut(0, ui.KeyZ, guard(func() {
 		if r.mode != "strip" {
-			a.setFit(cycleOption(readerFits, r.fit))
+			a.setWorkFit(cycleOption(readerFits, r.fit))
 		}
 	}))
 	ui.Shortcut(0, ui.KeyEscape, guard(a.closeReader))
@@ -2531,8 +2543,8 @@ func (a *app) readerModeButtons(r *reader) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	paged := live(func() bool { return r.mode != "strip" })
-	barIconLive(m.ReaderPaged(), iconPaged, 20, paged).OnClick(act(func() { a.setMode(r.dir) }))
-	barIconLive(m.ReaderStrip(), iconStrip, 20, func() bool { return !paged() }).OnClick(act(func() { a.setMode("strip") }))
+	barIconLive(m.ReaderPaged(), iconPaged, 20, paged).OnClick(act(func() { a.setWorkMode(r.dir) }))
+	barIconLive(m.ReaderStrip(), iconStrip, 20, func() bool { return !paged() }).OnClick(act(func() { a.setWorkMode("strip") }))
 	barDivider()
 	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key("翻页方向").Label(m.ReaderPageDirection()).Tooltip(m.ReaderSwitchPageDirection()).
@@ -2545,9 +2557,9 @@ func (a *app) readerModeButtons(r *reader) {
 	b.OnHover(func(in bool) { hovered.Set(in) })
 	b.OnClick(act(func() {
 		if r.dir == "rtl" {
-			a.setMode("ltr")
+			a.setWorkMode("ltr")
 		} else {
-			a.setMode("rtl")
+			a.setWorkMode("rtl")
 		}
 	})).Children(func() {
 		face := ui.Row().Style(style.Gap(6), style.Align(style.Center))
@@ -2731,6 +2743,14 @@ func (a *app) readerSettings(tools, anchor ui.Element) {
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(readerPanelW)).Label(m.ReaderSettings())
 	}, func() { a.readerSettingsBody() })
+	wasOpen := r.pop == popSettings
+	ui.Watch(epoch.Get, func(_, _ int) {
+		open := r.pop == popSettings
+		if wasOpen && !open {
+			a.readerScope, a.prefsConfirm, a.prefsDone = scopeWork, false, ""
+		}
+		wasOpen = open
+	})
 }
 
 type segState uint8

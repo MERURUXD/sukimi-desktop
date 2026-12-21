@@ -21,6 +21,10 @@ func (a *app) setFit(fit string) {
 	a.editPrefs(func(c *config) { c.ReaderFit = fit }, "fit")
 }
 
+func (a *app) setWorkFit(fit string) {
+	a.editPrefsFor(a.canPerWork(), func(c *config) { c.ReaderFit = fit }, "fit")
+}
+
 func (a *app) setReaderBg(bg string) {
 	a.editPrefs(func(c *config) { c.ReaderBg = bg }, "bg")
 }
@@ -104,18 +108,18 @@ func (a *app) leaveFullScreen() {
 
 func (a *app) toggleMode() {
 	if a.reader.mode == "strip" {
-		a.setMode(a.reader.dir)
+		a.setWorkMode(a.reader.dir)
 	} else {
-		a.setMode("strip")
+		a.setWorkMode("strip")
 	}
 }
 
 func (a *app) flipDir() {
 	switch a.reader.mode {
 	case "rtl":
-		a.setMode("ltr")
+		a.setWorkMode("ltr")
 	case "ltr":
-		a.setMode("rtl")
+		a.setWorkMode("rtl")
 	}
 }
 
