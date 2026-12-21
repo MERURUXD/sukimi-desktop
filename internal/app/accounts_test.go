@@ -15,6 +15,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // freshShiki starts a Shiki instance with no accounts and returns its address and the setup token from its data directory.
@@ -145,6 +146,91 @@ func TestShikiUserManagement(t *testing.T) {
 	hoverRow(h, shikitest.AdminName)
 	if h.tt.HasText(zh.SettingsResetPassword()) {
 		t.Error("The current user's row should not offer reset or delete")
+	}
+}
+
+// Inline password reset on a narrow window must truncate long usernames, keep the password input usable, and keep Cancel/Save within the content right edge.
+func TestShikiResetPasswordRowNarrowLongName(t *testing.T) {
+	const (
+		winW     = 860
+		winH     = 720
+		longName = "very_long_reader_account_name_exceeding_fifty_chars_01"
+	)
+
+	s := shikitest.Start(t)
+	s.AddUser(longName, "reader-pass-1")
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(float32(winW), float32(1800))
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	openSettingsTab(h, tabServer)
+	h.until("account management with long username", func() bool {
+		return h.tt.HasText(shikitest.AdminName) && h.tt.HasText(longName)
+	})
+
+	hoverRow(h, longName)
+	h.click(zh.SettingsResetPassword())
+	h.until("inline reset password row", func() bool {
+		return h.a.accounts != nil && h.a.accounts.resetFor != 0 && h.tt.HasText(zh.SettingsActionSave())
+	})
+
+	cases := []struct {
+		name   string
+		locale string
+		dark   bool
+	}{
+		{name: "zh-Hans/light", locale: "zh-Hans", dark: false},
+		{name: "zh-Hans/dark", locale: "zh-Hans", dark: true},
+		{name: "en/light", locale: "en", dark: false},
+		{name: "en/dark", locale: "en", dark: true},
+	}
+
+	limit := float32(winW - shelfRight)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := locales.In(tc.locale)
+			h.tt.SetLocale(tc.locale)
+			h.tt.SetDark(tc.dark)
+			h.tt.Resize(float32(winW), float32(winH))
+			h.tt.Frame()
+
+			nameRect, ok := h.tt.Find(longName)
+			if !ok {
+				t.Fatalf("long username %q is missing; visible text: %q", longName, h.tt.Texts())
+			}
+			inputRect, ok := h.tt.Find(m.SettingsNewPasswordFor(longName))
+			if !ok {
+				t.Fatalf("password input %q is missing; visible text: %q", m.SettingsNewPasswordFor(longName), h.tt.Texts())
+			}
+			cancelRect, ok := h.tt.Find(m.CommonCancel())
+			if !ok {
+				t.Fatalf("cancel button %q is missing; visible text: %q", m.CommonCancel(), h.tt.Texts())
+			}
+			saveRect, ok := h.tt.Find(m.SettingsActionSave())
+			if !ok {
+				t.Fatalf("save button %q is missing; visible text: %q", m.SettingsActionSave(), h.tt.Texts())
+			}
+
+			if inputRect.W < 140 {
+				t.Errorf("password input width = %.1f, want >= 140 (name=%+v input=%+v cancel=%+v save=%+v)", inputRect.W, nameRect, inputRect, cancelRect, saveRect)
+			}
+			if right := cancelRect.X + cancelRect.W; right > limit+1 {
+				t.Errorf("cancel button right edge = %.1f, exceeds content right limit %.1f", right, limit)
+			}
+			if right := saveRect.X + saveRect.W; right > limit+1 {
+				t.Errorf("save button right edge = %.1f, exceeds content right limit %.1f", right, limit)
+			}
+			if nameRect.X+nameRect.W > inputRect.X+0.5 {
+				t.Errorf("username (right=%.1f) overlaps password input (left=%.1f)", nameRect.X+nameRect.W, inputRect.X)
+			}
+			if inputRect.X+inputRect.W > cancelRect.X+0.5 {
+				t.Errorf("password input (right=%.1f) overlaps cancel button (left=%.1f)", inputRect.X+inputRect.W, cancelRect.X)
+			}
+			if cancelRect.X+cancelRect.W > saveRect.X+0.5 {
+				t.Errorf("cancel button (right=%.1f) overlaps save button (left=%.1f)", cancelRect.X+cancelRect.W, saveRect.X)
+			}
+		})
 	}
 }
 
