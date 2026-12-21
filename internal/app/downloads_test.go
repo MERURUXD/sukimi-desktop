@@ -309,3 +309,105 @@ func TestDownloadGroupExpandedSuppressesSummaryAndAligns(t *testing.T) {
 		t.Errorf("ch 2001 child row should appear below header, got %+v vs header %+v", child2001, header)
 	}
 }
+
+func TestDownloadsFinishedRowKeyboardAccessibility(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters = 3, 4
+	finished := apitest.Download{Manga: 2, Chapter: apitest.ChapterID(2, 1), State: "FINISHED"}
+	failed := apitest.Download{Manga: 1, Chapter: apitest.ChapterID(1, 2), State: "ERROR", Tries: 3}
+	h.fake.SetQueue([]apitest.Download{failed, finished})
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
+	h.click(zh.NavDownloads())
+	h.until("queue", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+
+	finishedLabel := downloadRowLabel(finished)
+	failedLabel := downloadRowLabel(failed)
+
+	if _, ok := h.tt.AccessByRole(ui.RoleListItem, finishedLabel); !ok {
+		t.Fatalf("finished download row missing RoleListItem with label %q", finishedLabel)
+	}
+
+	tabTo := func(role ui.AccessRole, label string) ui.AccessInfo {
+		t.Helper()
+		for range 80 {
+			h.tt.Key(0, ui.KeyTab)
+			for _, a := range h.tt.AccessAll() {
+				if a.Focused && a.Role == role && a.Name == label {
+					return a
+				}
+			}
+		}
+		t.Fatalf("Tab never reached %v %q", role, label)
+		return ui.AccessInfo{}
+	}
+
+	// Tab focuses the finished row and FocusWithin reveals its trailing more-actions button.
+	info := tabTo(ui.RoleListItem, finishedLabel)
+	if info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+		t.Fatalf("focused finished download row has empty bounds: %+v", info.Bounds)
+	}
+	if _, ok := h.tt.AccessByRole(ui.RoleButton, zh.DownloadsMoreActions()); !ok {
+		t.Fatalf("focusing finished row did not reveal %q button", zh.DownloadsMoreActions())
+	}
+
+	// Pressing Enter on the nested more-actions button opens the menu instead of being swallowed by the row.
+	tabTo(ui.RoleButton, zh.DownloadsMoreActions())
+	h.tt.Key(0, ui.KeyEnter)
+	if h.a.screen == screenReader {
+		t.Fatal("Enter on finished row's more-actions button was swallowed and opened the reader")
+	}
+	if !h.tt.HasText(zh.DownloadsStartReading()) || !h.tt.HasText(zh.CommonViewDetails()) {
+		t.Fatalf("Enter on more-actions button did not open actions menu; texts=%q", h.tt.Texts())
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	tabTo(ui.RoleListItem, finishedLabel)
+
+	// Context menu shortcuts (Menu and Shift+F10) open the finished row menu.
+	h.tt.Key(0, ui.KeyContextMenu)
+	if !h.tt.HasText(zh.DownloadsStartReading()) || !h.tt.HasText(zh.CommonViewDetails()) {
+		t.Fatalf("ContextMenu on finished row did not open actions menu; texts=%q", h.tt.Texts())
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Key(ui.Shift, ui.KeyF10)
+	if !h.tt.HasText(zh.DownloadsStartReading()) {
+		t.Fatalf("Shift+F10 on finished row did not open actions menu; texts=%q", h.tt.Texts())
+	}
+	h.tt.Key(0, ui.KeyEscape)
+
+	// Enter opens the finished chapter once without double activation.
+	pagesBefore := h.fake.Requests("ChapterPages")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("reader opened via Enter", func() bool {
+		return h.a.screen == screenReader && h.tt.HasText(joinDot(apitest.FakeManga(2).Title, "第 1 话"))
+	})
+	if got := h.fake.Requests("ChapterPages") - pagesBefore; got != 1 {
+		t.Errorf("Enter on finished download row triggered %d ChapterPages requests, want 1", got)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("returned to Downloads", func() bool { return h.a.screen == screenMain && h.a.section == sectionDownload })
+
+	// Space activates on key release (not press) and opens the chapter once.
+	tabTo(ui.RoleListItem, finishedLabel)
+	pagesBefore = h.fake.Requests("ChapterPages")
+	h.tt.KeyPress(0, ui.KeySpace)
+	h.tt.Frame()
+	if h.a.screen == screenReader {
+		t.Fatal("Space keydown opened the reader before key release")
+	}
+	h.tt.KeyRelease(0, ui.KeySpace)
+	h.tt.Frame()
+	h.until("reader opened via Space", func() bool {
+		return h.a.screen == screenReader && h.tt.HasText(joinDot(apitest.FakeManga(2).Title, "第 1 话"))
+	})
+	if got := h.fake.Requests("ChapterPages") - pagesBefore; got != 1 {
+		t.Errorf("Space on finished download row triggered %d ChapterPages requests, want 1", got)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("returned to Downloads", func() bool { return h.a.screen == screenMain && h.a.section == sectionDownload })
+
+	// Failed row keeps Enter-to-retry behavior.
+	tabTo(ui.RoleListItem, failedLabel)
+	h.tt.Key(0, ui.KeyEnter)
+	waitDownload(h, zh.DownloadsCommandRetrySuccess())
+}
