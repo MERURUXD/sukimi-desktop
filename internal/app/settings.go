@@ -357,6 +357,27 @@ func (a *app) lookSettings() {
 			ui.Text(m.SettingsFollowSystem()).Style(style.FontSize(fontBody), style.TextColor(kitTokens().InkSecondary))
 		})
 	})
+	settingsSection(m.SettingsDetailSection(), "", func() {
+		settingSwitchKey("settings-detail-info-strip", m.SettingsDetailInfoStrip(), m.SettingsDetailInfoStripHint(),
+			live(func() bool { return a.cfg.detailInfoStrip() }), nil, func(v bool) {
+				a.cfg.setDetailInfoStrip(v)
+				a.saveConfig()
+				if !v {
+					a.detail.closeInfoSheets()
+				} else if d := a.detail; d != nil && d.m != nil && a.conn != nil && a.sessionCtx != nil {
+					if key := a.detailForecastKey(d); !key.IsZero() {
+						if st := a.workForecast(key); st == nil || st.status == forecastsUnloaded {
+							a.loadWorkForecast(key)
+						}
+					}
+					if scope, fallback := a.detailTimelineScope(d); scope.valid() {
+						if tl := a.matchingTimeline(d); tl == nil || tl.status == timelineUnloaded {
+							a.loadTimeline(scope, timelineRange{}, fallback)
+						}
+					}
+				}
+			})
+	})
 	a.nsfwSettings()
 }
 

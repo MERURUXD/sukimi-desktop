@@ -97,6 +97,8 @@ type chapterView struct {
 	compactReady               bool
 	compactMessages            locales.Messages
 	compactYear                int
+	compactReadRev             uint64
+	compactReadState           readTimeState
 	compactProgW, compactDateW float32
 }
 

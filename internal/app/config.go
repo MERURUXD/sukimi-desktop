@@ -49,16 +49,18 @@ type config struct {
 	ReaderRemember  string `json:"readerRemember,omitempty"`
 	ReaderPerDevice bool   `json:"readerPerDevice,omitempty"`
 	// For the brightness filter, 0 means 100%.
-	ReaderBright  int    `json:"readerBright,omitempty"`
-	ReaderWarm    int    `json:"readerWarm,omitempty"`
-	ReaderGray    bool   `json:"readerGray,omitempty"`
-	ReaderInvert  bool   `json:"readerInvert,omitempty"`
-	Appearance    string `json:"appearance,omitempty"`
-	AppIcon       string `json:"appIcon,omitempty"`
-	OnClose       string `json:"onClose,omitempty"` // Empty means the user has not yet been asked what closing a window should do.
-	LibrarySort   string `json:"librarySort,omitempty"`
-	FlowBackdrop  string `json:"flowBackdrop,omitempty"`
-	ChapterNotice string `json:"chapterNotice,omitempty"`
+	ReaderBright int    `json:"readerBright,omitempty"`
+	ReaderWarm   int    `json:"readerWarm,omitempty"`
+	ReaderGray   bool   `json:"readerGray,omitempty"`
+	ReaderInvert bool   `json:"readerInvert,omitempty"`
+	Appearance   string `json:"appearance,omitempty"`
+	AppIcon      string `json:"appIcon,omitempty"`
+	OnClose      string `json:"onClose,omitempty"` // Empty means the user has not yet been asked what closing a window should do.
+	LibrarySort  string `json:"librarySort,omitempty"`
+	FlowBackdrop string `json:"flowBackdrop,omitempty"`
+	// Show the detail page overview strip and its four info sheets by default; "off" hides them.
+	DetailInfoStrip string `json:"detailInfoStrip,omitempty"`
+	ChapterNotice   string `json:"chapterNotice,omitempty"`
 	// Show the macOS menu bar icon by default; "off" hides it.
 	MenuBarIcon string `json:"menuBarIcon,omitempty"`
 	// In-app update channel: "dev" or "off". Empty follows the build, so only Dev builds track Dev without asking.
@@ -181,6 +183,12 @@ func (c *config) setFlowBackdrop(on bool) {
 	} else {
 		c.FlowBackdrop = "off"
 	}
+}
+
+func (c *config) detailInfoStrip() bool { return c == nil || c.DetailInfoStrip != "off" }
+
+func (c *config) setDetailInfoStrip(on bool) {
+	c.DetailInfoStrip = onOff(on)
 }
 
 func (c *config) chapterNotice() bool {

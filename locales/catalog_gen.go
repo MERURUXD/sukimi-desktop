@@ -21239,6 +21239,42 @@ func (msgs Messages) SettingsFlowBackdrop() string {
 	return Catalog.Format(msgs.locale, "settingsFlowBackdrop", nil)
 }
 
+// SettingsDetailSection says "作品详情"
+// in the language the app shows.
+func SettingsDetailSection() string {
+	return Catalog.Say("settingsDetailSection", nil)
+}
+
+// SettingsDetailSection says "作品详情"
+// in the language of msgs.
+func (msgs Messages) SettingsDetailSection() string {
+	return Catalog.Format(msgs.locale, "settingsDetailSection", nil)
+}
+
+// SettingsDetailInfoStrip says "显示作品信息面板"
+// in the language the app shows.
+func SettingsDetailInfoStrip() string {
+	return Catalog.Say("settingsDetailInfoStrip", nil)
+}
+
+// SettingsDetailInfoStrip says "显示作品信息面板"
+// in the language of msgs.
+func (msgs Messages) SettingsDetailInfoStrip() string {
+	return Catalog.Format(msgs.locale, "settingsDetailInfoStrip", nil)
+}
+
+// SettingsDetailInfoStripHint says "展示更新预测、追平估算、阅读记录与页书签入口。"
+// in the language the app shows.
+func SettingsDetailInfoStripHint() string {
+	return Catalog.Say("settingsDetailInfoStripHint", nil)
+}
+
+// SettingsDetailInfoStripHint says "展示更新预测、追平估算、阅读记录与页书签入口。"
+// in the language of msgs.
+func (msgs Messages) SettingsDetailInfoStripHint() string {
+	return Catalog.Format(msgs.locale, "settingsDetailInfoStripHint", nil)
+}
+
 // SettingsFollowSystem says "跟随系统"
 // in the language the app shows.
 func SettingsFollowSystem() string {
@@ -36837,4 +36873,2020 @@ func ReaderRewindBackToPage(chapter string, page string) string {
 // in the language of msgs.
 func (msgs Messages) ReaderRewindBackToPage(chapter string, page string) string {
 	return Catalog.Format(msgs.locale, "readerRewindBackToPage", map[string]any{"chapter": chapter, "page": page})
+}
+
+// DetailCatchUpCellValue says "约 {time}"
+// in the language the app shows.
+func DetailCatchUpCellValue(time_ string) string {
+	return Catalog.Say("detailCatchUpCellValue", map[string]any{"time": time_})
+}
+
+// DetailCatchUpCellValue says "约 {time}"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpCellValue(time_ string) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpCellValue", map[string]any{"time": time_})
+}
+
+// DetailCatchUpRemaining says "剩 {count} 话"
+// in the language the app shows.
+func DetailCatchUpRemaining(count int) string {
+	return Catalog.Say("detailCatchUpRemaining", map[string]any{"count": count})
+}
+
+// DetailCatchUpRemaining says "剩 {count} 话"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpRemaining(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpRemaining", map[string]any{"count": count})
+}
+
+// DetailCatchUpButtonAria says "追平约 {time}，剩 {count} 话"
+// in the language the app shows.
+func DetailCatchUpButtonAria(time_ string, count int) string {
+	return Catalog.Say("detailCatchUpButtonAria", map[string]any{"time": time_, "count": count})
+}
+
+// DetailCatchUpButtonAria says "追平约 {time}，剩 {count} 话"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpButtonAria(time_ string, count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpButtonAria", map[string]any{"time": time_, "count": count})
+}
+
+// DetailCatchUpTitle says "追平"
+// in the language the app shows.
+func DetailCatchUpTitle() string {
+	return Catalog.Say("detailCatchUpTitle", nil)
+}
+
+// DetailCatchUpTitle says "追平"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTitle() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTitle", nil)
+}
+
+// DetailCatchUpSheetTitle says "约 {time} · 剩 {count} 话"
+// in the language the app shows.
+func DetailCatchUpSheetTitle(time_ string, count int) string {
+	return Catalog.Say("detailCatchUpSheetTitle", map[string]any{"time": time_, "count": count})
+}
+
+// DetailCatchUpSheetTitle says "约 {time} · 剩 {count} 话"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpSheetTitle(time_ string, count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpSheetTitle", map[string]any{"time": time_, "count": count})
+}
+
+// DetailCatchUpMoreChapters says "+{count} 话"
+// in the language the app shows.
+func DetailCatchUpMoreChapters(count int) string {
+	return Catalog.Say("detailCatchUpMoreChapters", map[string]any{"count": count})
+}
+
+// DetailCatchUpMoreChapters says "+{count} 话"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpMoreChapters(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpMoreChapters", map[string]any{"count": count})
+}
+
+// DetailCatchUpBadgePaged says "分页 · {count} 次记录"
+// in the language the app shows.
+func DetailCatchUpBadgePaged(count int) string {
+	return Catalog.Say("detailCatchUpBadgePaged", map[string]any{"count": count})
+}
+
+// DetailCatchUpBadgePaged says "分页 · {count} 次记录"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpBadgePaged(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpBadgePaged", map[string]any{"count": count})
+}
+
+// DetailCatchUpBadgeStrip says "长条 · {count} 次记录"
+// in the language the app shows.
+func DetailCatchUpBadgeStrip(count int) string {
+	return Catalog.Say("detailCatchUpBadgeStrip", map[string]any{"count": count})
+}
+
+// DetailCatchUpBadgeStrip says "长条 · {count} 次记录"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpBadgeStrip(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpBadgeStrip", map[string]any{"count": count})
+}
+
+// DetailCatchUpBadgeAll says "本作全部记录 · {count} 次"
+// in the language the app shows.
+func DetailCatchUpBadgeAll(count int) string {
+	return Catalog.Say("detailCatchUpBadgeAll", map[string]any{"count": count})
+}
+
+// DetailCatchUpBadgeAll says "本作全部记录 · {count} 次"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpBadgeAll(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpBadgeAll", map[string]any{"count": count})
+}
+
+// DetailCatchUpBadgeInsufficient says "样本不足 · {have}/{need}"
+// in the language the app shows.
+func DetailCatchUpBadgeInsufficient(have int, need int) string {
+	return Catalog.Say("detailCatchUpBadgeInsufficient", map[string]any{"have": have, "need": need})
+}
+
+// DetailCatchUpBadgeInsufficient says "样本不足 · {have}/{need}"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpBadgeInsufficient(have int, need int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpBadgeInsufficient", map[string]any{"have": have, "need": need})
+}
+
+// DetailCatchUpFallbackPaged says "当前分页记录不足 {need} 次，已合并本作全部记录"
+// in the language the app shows.
+func DetailCatchUpFallbackPaged(need int) string {
+	return Catalog.Say("detailCatchUpFallbackPaged", map[string]any{"need": need})
+}
+
+// DetailCatchUpFallbackPaged says "当前分页记录不足 {need} 次，已合并本作全部记录"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpFallbackPaged(need int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpFallbackPaged", map[string]any{"need": need})
+}
+
+// DetailCatchUpFallbackStrip says "当前长条记录不足 {need} 次，已合并本作全部记录"
+// in the language the app shows.
+func DetailCatchUpFallbackStrip(need int) string {
+	return Catalog.Say("detailCatchUpFallbackStrip", map[string]any{"need": need})
+}
+
+// DetailCatchUpFallbackStrip says "当前长条记录不足 {need} 次，已合并本作全部记录"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpFallbackStrip(need int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpFallbackStrip", map[string]any{"need": need})
+}
+
+// DetailCatchUpStatPerChapter says "每话约"
+// in the language the app shows.
+func DetailCatchUpStatPerChapter() string {
+	return Catalog.Say("detailCatchUpStatPerChapter", nil)
+}
+
+// DetailCatchUpStatPerChapter says "每话约"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpStatPerChapter() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpStatPerChapter", nil)
+}
+
+// DetailCatchUpStatPerPage says "单页耗时"
+// in the language the app shows.
+func DetailCatchUpStatPerPage() string {
+	return Catalog.Say("detailCatchUpStatPerPage", nil)
+}
+
+// DetailCatchUpStatPerPage says "单页耗时"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpStatPerPage() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpStatPerPage", nil)
+}
+
+// DetailCatchUpStatPages says "剩余页数"
+// in the language the app shows.
+func DetailCatchUpStatPages() string {
+	return Catalog.Say("detailCatchUpStatPages", nil)
+}
+
+// DetailCatchUpStatPages says "剩余页数"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpStatPages() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpStatPages", nil)
+}
+
+// DetailCatchUpSecPerPage says "{sec} 秒/页"
+// in the language the app shows.
+func DetailCatchUpSecPerPage(sec int) string {
+	return Catalog.Say("detailCatchUpSecPerPage", map[string]any{"sec": sec})
+}
+
+// DetailCatchUpSecPerPage says "{sec} 秒/页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpSecPerPage(sec int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpSecPerPage", map[string]any{"sec": sec})
+}
+
+// DetailCatchUpPagesExact says "{count} 页"
+// in the language the app shows.
+func DetailCatchUpPagesExact(count int) string {
+	return Catalog.Say("detailCatchUpPagesExact", map[string]any{"count": count})
+}
+
+// DetailCatchUpPagesExact says "{count} 页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPagesExact(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPagesExact", map[string]any{"count": count})
+}
+
+// DetailCatchUpPagesApprox says "约 {count} 页"
+// in the language the app shows.
+func DetailCatchUpPagesApprox(count int) string {
+	return Catalog.Say("detailCatchUpPagesApprox", map[string]any{"count": count})
+}
+
+// DetailCatchUpPagesApprox says "约 {count} 页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPagesApprox(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPagesApprox", map[string]any{"count": count})
+}
+
+// DetailCatchUpPagesUnknown says "未知"
+// in the language the app shows.
+func DetailCatchUpPagesUnknown() string {
+	return Catalog.Say("detailCatchUpPagesUnknown", nil)
+}
+
+// DetailCatchUpPagesUnknown says "未知"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPagesUnknown() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPagesUnknown", nil)
+}
+
+// DetailCatchUpPlanTitle says "追平分段"
+// in the language the app shows.
+func DetailCatchUpPlanTitle() string {
+	return Catalog.Say("detailCatchUpPlanTitle", nil)
+}
+
+// DetailCatchUpPlanTitle says "追平分段"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPlanTitle() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPlanTitle", nil)
+}
+
+// DetailCatchUpPlanHint says "按阅读顺序 · 悬停预览累计时长"
+// in the language the app shows.
+func DetailCatchUpPlanHint() string {
+	return Catalog.Say("detailCatchUpPlanHint", nil)
+}
+
+// DetailCatchUpPlanHint says "按阅读顺序 · 悬停预览累计时长"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPlanHint() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPlanHint", nil)
+}
+
+// DetailCatchUpPlanAria says "未读章节追平分段图"
+// in the language the app shows.
+func DetailCatchUpPlanAria() string {
+	return Catalog.Say("detailCatchUpPlanAria", nil)
+}
+
+// DetailCatchUpPlanAria says "未读章节追平分段图"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPlanAria() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPlanAria", nil)
+}
+
+// DetailCatchUpTailTitle says "其余 {count} 话"
+// in the language the app shows.
+func DetailCatchUpTailTitle(count int) string {
+	return Catalog.Say("detailCatchUpTailTitle", map[string]any{"count": count})
+}
+
+// DetailCatchUpTailTitle says "其余 {count} 话"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTailTitle(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTailTitle", map[string]any{"count": count})
+}
+
+// DetailCatchUpTipPages says "{count} 页"
+// in the language the app shows.
+func DetailCatchUpTipPages(count int) string {
+	return Catalog.Say("detailCatchUpTipPages", map[string]any{"count": count})
+}
+
+// DetailCatchUpTipPages says "{count} 页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTipPages(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTipPages", map[string]any{"count": count})
+}
+
+// DetailCatchUpTipPagesLeft says "剩 {left}/{total} 页"
+// in the language the app shows.
+func DetailCatchUpTipPagesLeft(left int, total int) string {
+	return Catalog.Say("detailCatchUpTipPagesLeft", map[string]any{"left": left, "total": total})
+}
+
+// DetailCatchUpTipPagesLeft says "剩 {left}/{total} 页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTipPagesLeft(left int, total int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTipPagesLeft", map[string]any{"left": left, "total": total})
+}
+
+// DetailCatchUpTipPagesEst says "按均页 {count} 页"
+// in the language the app shows.
+func DetailCatchUpTipPagesEst(count int) string {
+	return Catalog.Say("detailCatchUpTipPagesEst", map[string]any{"count": count})
+}
+
+// DetailCatchUpTipPagesEst says "按均页 {count} 页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTipPagesEst(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTipPagesEst", map[string]any{"count": count})
+}
+
+// DetailCatchUpTipSingle says "{chapter} · {pages} · 约 {dur}"
+// in the language the app shows.
+func DetailCatchUpTipSingle(chapter string, pages string, dur string) string {
+	return Catalog.Say("detailCatchUpTipSingle", map[string]any{"chapter": chapter, "pages": pages, "dur": dur})
+}
+
+// DetailCatchUpTipSingle says "{chapter} · {pages} · 约 {dur}"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTipSingle(chapter string, pages string, dur string) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTipSingle", map[string]any{"chapter": chapter, "pages": pages, "dur": dur})
+}
+
+// DetailCatchUpTipCum says "{chapter} · {pages} · 约 {dur} · 累计约 {cum}"
+// in the language the app shows.
+func DetailCatchUpTipCum(chapter string, pages string, dur string, cum string) string {
+	return Catalog.Say("detailCatchUpTipCum", map[string]any{"chapter": chapter, "pages": pages, "dur": dur, "cum": cum})
+}
+
+// DetailCatchUpTipCum says "{chapter} · {pages} · 约 {dur} · 累计约 {cum}"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTipCum(chapter string, pages string, dur string, cum string) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTipCum", map[string]any{"chapter": chapter, "pages": pages, "dur": dur, "cum": cum})
+}
+
+// DetailCatchUpTipTail says "{title} · 约 {dur} · 追平共约 {cum}"
+// in the language the app shows.
+func DetailCatchUpTipTail(title string, dur string, cum string) string {
+	return Catalog.Say("detailCatchUpTipTail", map[string]any{"title": title, "dur": dur, "cum": cum})
+}
+
+// DetailCatchUpTipTail says "{title} · 约 {dur} · 追平共约 {cum}"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpTipTail(title string, dur string, cum string) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpTipTail", map[string]any{"title": title, "dur": dur, "cum": cum})
+}
+
+// DetailCatchUpPaceTitle says "近期单页耗时"
+// in the language the app shows.
+func DetailCatchUpPaceTitle() string {
+	return Catalog.Say("detailCatchUpPaceTitle", nil)
+}
+
+// DetailCatchUpPaceTitle says "近期单页耗时"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPaceTitle() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPaceTitle", nil)
+}
+
+// DetailCatchUpPaceSummary says "近 {count} 次 · 中位 {sec} 秒/页"
+// in the language the app shows.
+func DetailCatchUpPaceSummary(count int, sec int) string {
+	return Catalog.Say("detailCatchUpPaceSummary", map[string]any{"count": count, "sec": sec})
+}
+
+// DetailCatchUpPaceSummary says "近 {count} 次 · 中位 {sec} 秒/页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPaceSummary(count int, sec int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPaceSummary", map[string]any{"count": count, "sec": sec})
+}
+
+// DetailCatchUpPaceAria says "近期单页耗时趋势图"
+// in the language the app shows.
+func DetailCatchUpPaceAria() string {
+	return Catalog.Say("detailCatchUpPaceAria", nil)
+}
+
+// DetailCatchUpPaceAria says "近期单页耗时趋势图"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPaceAria() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPaceAria", nil)
+}
+
+// DetailCatchUpAxisSec says "{sec} 秒"
+// in the language the app shows.
+func DetailCatchUpAxisSec(sec int) string {
+	return Catalog.Say("detailCatchUpAxisSec", map[string]any{"sec": sec})
+}
+
+// DetailCatchUpAxisSec says "{sec} 秒"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpAxisSec(sec int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpAxisSec", map[string]any{"sec": sec})
+}
+
+// DetailCatchUpAxisEarlier says "较早"
+// in the language the app shows.
+func DetailCatchUpAxisEarlier() string {
+	return Catalog.Say("detailCatchUpAxisEarlier", nil)
+}
+
+// DetailCatchUpAxisEarlier says "较早"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpAxisEarlier() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpAxisEarlier", nil)
+}
+
+// DetailCatchUpAxisRecent says "最近"
+// in the language the app shows.
+func DetailCatchUpAxisRecent() string {
+	return Catalog.Say("detailCatchUpAxisRecent", nil)
+}
+
+// DetailCatchUpAxisRecent says "最近"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpAxisRecent() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpAxisRecent", nil)
+}
+
+// DetailCatchUpModePaged says "分页"
+// in the language the app shows.
+func DetailCatchUpModePaged() string {
+	return Catalog.Say("detailCatchUpModePaged", nil)
+}
+
+// DetailCatchUpModePaged says "分页"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpModePaged() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpModePaged", nil)
+}
+
+// DetailCatchUpModeStrip says "长条"
+// in the language the app shows.
+func DetailCatchUpModeStrip() string {
+	return Catalog.Say("detailCatchUpModeStrip", nil)
+}
+
+// DetailCatchUpModeStrip says "长条"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpModeStrip() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpModeStrip", nil)
+}
+
+// DetailCatchUpPaceTip says "第 {index} 次 · {sec} 秒/页 · {pages} 页 · {dur}"
+// in the language the app shows.
+func DetailCatchUpPaceTip(index int, sec int, pages int, dur string) string {
+	return Catalog.Say("detailCatchUpPaceTip", map[string]any{"index": index, "sec": sec, "pages": pages, "dur": dur})
+}
+
+// DetailCatchUpPaceTip says "第 {index} 次 · {sec} 秒/页 · {pages} 页 · {dur}"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPaceTip(index int, sec int, pages int, dur string) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPaceTip", map[string]any{"index": index, "sec": sec, "pages": pages, "dur": dur})
+}
+
+// DetailCatchUpPaceTipMode says "第 {index} 次（{mode}）· {sec} 秒/页 · {pages} 页 · {dur}"
+// in the language the app shows.
+func DetailCatchUpPaceTipMode(index int, mode string, sec int, pages int, dur string) string {
+	return Catalog.Say("detailCatchUpPaceTipMode", map[string]any{"index": index, "mode": mode, "sec": sec, "pages": pages, "dur": dur})
+}
+
+// DetailCatchUpPaceTipMode says "第 {index} 次（{mode}）· {sec} 秒/页 · {pages} 页 · {dur}"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpPaceTipMode(index int, mode string, sec int, pages int, dur string) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpPaceTipMode", map[string]any{"index": index, "mode": mode, "sec": sec, "pages": pages, "dur": dur})
+}
+
+// DetailCatchUpAllRead says "已追平全部章节"
+// in the language the app shows.
+func DetailCatchUpAllRead() string {
+	return Catalog.Say("detailCatchUpAllRead", nil)
+}
+
+// DetailCatchUpAllRead says "已追平全部章节"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpAllRead() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpAllRead", nil)
+}
+
+// DetailCatchUpAllReadSub says "当前没有未读章节。"
+// in the language the app shows.
+func DetailCatchUpAllReadSub() string {
+	return Catalog.Say("detailCatchUpAllReadSub", nil)
+}
+
+// DetailCatchUpAllReadSub says "当前没有未读章节。"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpAllReadSub() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpAllReadSub", nil)
+}
+
+// DetailCatchUpUnknownPagesTitle says "剩 {count} 话 · 页数未知"
+// in the language the app shows.
+func DetailCatchUpUnknownPagesTitle(count int) string {
+	return Catalog.Say("detailCatchUpUnknownPagesTitle", map[string]any{"count": count})
+}
+
+// DetailCatchUpUnknownPagesTitle says "剩 {count} 话 · 页数未知"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpUnknownPagesTitle(count int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpUnknownPagesTitle", map[string]any{"count": count})
+}
+
+// DetailCatchUpUnknownPagesNote says "部分未读章节暂无页数信息，阅读任一章节后将按本作均页补齐追平估算。"
+// in the language the app shows.
+func DetailCatchUpUnknownPagesNote() string {
+	return Catalog.Say("detailCatchUpUnknownPagesNote", nil)
+}
+
+// DetailCatchUpUnknownPagesNote says "部分未读章节暂无页数信息，阅读任一章节后将按本作均页补齐追平估算。"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpUnknownPagesNote() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpUnknownPagesNote", nil)
+}
+
+// DetailCatchUpInsufficientTitle says "暂无法估算"
+// in the language the app shows.
+func DetailCatchUpInsufficientTitle() string {
+	return Catalog.Say("detailCatchUpInsufficientTitle", nil)
+}
+
+// DetailCatchUpInsufficientTitle says "暂无法估算"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpInsufficientTitle() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpInsufficientTitle", nil)
+}
+
+// DetailCatchUpInsufficientHeading says "本作品有效阅读记录不足 {need} 次"
+// in the language the app shows.
+func DetailCatchUpInsufficientHeading(need int) string {
+	return Catalog.Say("detailCatchUpInsufficientHeading", map[string]any{"need": need})
+}
+
+// DetailCatchUpInsufficientHeading says "本作品有效阅读记录不足 {need} 次"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpInsufficientHeading(need int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpInsufficientHeading", map[string]any{"need": need})
+}
+
+// DetailCatchUpInsufficientBody says "当前已有 {have} 次有效记录，再读 {remain} …"
+// in the language the app shows.
+func DetailCatchUpInsufficientBody(have int, remain int) string {
+	return Catalog.Say("detailCatchUpInsufficientBody", map[string]any{"have": have, "remain": remain})
+}
+
+// DetailCatchUpInsufficientBody says "当前已有 {have} 次有效记录，再读 {remain} …"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpInsufficientBody(have int, remain int) string {
+	return Catalog.Format(msgs.locale, "detailCatchUpInsufficientBody", map[string]any{"have": have, "remain": remain})
+}
+
+// DetailCatchUpFootnote says "已排除空闲与快速跳页；未知页数按本作均页估算。"
+// in the language the app shows.
+func DetailCatchUpFootnote() string {
+	return Catalog.Say("detailCatchUpFootnote", nil)
+}
+
+// DetailCatchUpFootnote says "已排除空闲与快速跳页；未知页数按本作均页估算。"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpFootnote() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpFootnote", nil)
+}
+
+// DetailCatchUpClose says "关闭追平估算"
+// in the language the app shows.
+func DetailCatchUpClose() string {
+	return Catalog.Say("detailCatchUpClose", nil)
+}
+
+// DetailCatchUpClose says "关闭追平估算"
+// in the language of msgs.
+func (msgs Messages) DetailCatchUpClose() string {
+	return Catalog.Format(msgs.locale, "detailCatchUpClose", nil)
+}
+
+// DetailEstUnderMinute says "< 1 分"
+// in the language the app shows.
+func DetailEstUnderMinute() string {
+	return Catalog.Say("detailEstUnderMinute", nil)
+}
+
+// DetailEstUnderMinute says "< 1 分"
+// in the language of msgs.
+func (msgs Messages) DetailEstUnderMinute() string {
+	return Catalog.Format(msgs.locale, "detailEstUnderMinute", nil)
+}
+
+// DetailChapterEst says "约 {time}"
+// in the language the app shows.
+func DetailChapterEst(time_ string) string {
+	return Catalog.Say("detailChapterEst", map[string]any{"time": time_})
+}
+
+// DetailChapterEst says "约 {time}"
+// in the language of msgs.
+func (msgs Messages) DetailChapterEst(time_ string) string {
+	return Catalog.Format(msgs.locale, "detailChapterEst", map[string]any{"time": time_})
+}
+
+// DetailChapterNextEst says "下一话 · 约 {time}"
+// in the language the app shows.
+func DetailChapterNextEst(time_ string) string {
+	return Catalog.Say("detailChapterNextEst", map[string]any{"time": time_})
+}
+
+// DetailChapterNextEst says "下一话 · 约 {time}"
+// in the language of msgs.
+func (msgs Messages) DetailChapterNextEst(time_ string) string {
+	return Catalog.Format(msgs.locale, "detailChapterNextEst", map[string]any{"time": time_})
+}
+
+// DetailChapterProgressEst says "{progress} · 剩约 {time}"
+// in the language the app shows.
+func DetailChapterProgressEst(progress string, time_ string) string {
+	return Catalog.Say("detailChapterProgressEst", map[string]any{"progress": progress, "time": time_})
+}
+
+// DetailChapterProgressEst says "{progress} · 剩约 {time}"
+// in the language of msgs.
+func (msgs Messages) DetailChapterProgressEst(progress string, time_ string) string {
+	return Catalog.Format(msgs.locale, "detailChapterProgressEst", map[string]any{"progress": progress, "time": time_})
+}
+
+// DetailForecastNextLabel says "预计下一话"
+// in the language the app shows.
+func DetailForecastNextLabel() string {
+	return Catalog.Say("detailForecastNextLabel", nil)
+}
+
+// DetailForecastNextLabel says "预计下一话"
+// in the language of msgs.
+func (msgs Messages) DetailForecastNextLabel() string {
+	return Catalog.Format(msgs.locale, "detailForecastNextLabel", nil)
+}
+
+// DetailForecastRecentLabel says "最近更新"
+// in the language the app shows.
+func DetailForecastRecentLabel() string {
+	return Catalog.Say("detailForecastRecentLabel", nil)
+}
+
+// DetailForecastRecentLabel says "最近更新"
+// in the language of msgs.
+func (msgs Messages) DetailForecastRecentLabel() string {
+	return Catalog.Format(msgs.locale, "detailForecastRecentLabel", nil)
+}
+
+// DetailForecastDateAround says "{date}左右"
+// in the language the app shows.
+func DetailForecastDateAround(date string) string {
+	return Catalog.Say("detailForecastDateAround", map[string]any{"date": date})
+}
+
+// DetailForecastDateAround says "{date}左右"
+// in the language of msgs.
+func (msgs Messages) DetailForecastDateAround(date string) string {
+	return Catalog.Format(msgs.locale, "detailForecastDateAround", map[string]any{"date": date})
+}
+
+// DetailForecastDateRange says "{start}–{end}"
+// in the language the app shows.
+func DetailForecastDateRange(start string, end string) string {
+	return Catalog.Say("detailForecastDateRange", map[string]any{"start": start, "end": end})
+}
+
+// DetailForecastDateRange says "{start}–{end}"
+// in the language of msgs.
+func (msgs Messages) DetailForecastDateRange(start string, end string) string {
+	return Catalog.Format(msgs.locale, "detailForecastDateRange", map[string]any{"start": start, "end": end})
+}
+
+// DetailDateLong says "{date, date, ::MMMd}"
+// in the language the app shows.
+func DetailDateLong(date time.Time) string {
+	return Catalog.Say("detailDateLong", map[string]any{"date": date})
+}
+
+// DetailDateLong says "{date, date, ::MMMd}"
+// in the language of msgs.
+func (msgs Messages) DetailDateLong(date time.Time) string {
+	return Catalog.Format(msgs.locale, "detailDateLong", map[string]any{"date": date})
+}
+
+// DetailMonthShort says "{date, date, ::M}"
+// in the language the app shows.
+func DetailMonthShort(date time.Time) string {
+	return Catalog.Say("detailMonthShort", map[string]any{"date": date})
+}
+
+// DetailMonthShort says "{date, date, ::M}"
+// in the language of msgs.
+func (msgs Messages) DetailMonthShort(date time.Time) string {
+	return Catalog.Format(msgs.locale, "detailMonthShort", map[string]any{"date": date})
+}
+
+// DetailForecastDateSameMonthRange says "{start, date, ::M}{startDay}–{endDay}日"
+// in the language the app shows.
+func DetailForecastDateSameMonthRange(start time.Time, startDay int, endDay int) string {
+	return Catalog.Say("detailForecastDateSameMonthRange", map[string]any{"start": start, "startDay": startDay, "endDay": endDay})
+}
+
+// DetailForecastDateSameMonthRange says "{start, date, ::M}{startDay}–{endDay}日"
+// in the language of msgs.
+func (msgs Messages) DetailForecastDateSameMonthRange(start time.Time, startDay int, endDay int) string {
+	return Catalog.Format(msgs.locale, "detailForecastDateSameMonthRange", map[string]any{"start": start, "startDay": startDay, "endDay": endDay})
+}
+
+// DetailForecastOverdue says "待更新"
+// in the language the app shows.
+func DetailForecastOverdue() string {
+	return Catalog.Say("detailForecastOverdue", nil)
+}
+
+// DetailForecastOverdue says "待更新"
+// in the language of msgs.
+func (msgs Messages) DetailForecastOverdue() string {
+	return Catalog.Format(msgs.locale, "detailForecastOverdue", nil)
+}
+
+// DetailForecastOriginally says "原预计 {date}"
+// in the language the app shows.
+func DetailForecastOriginally(date string) string {
+	return Catalog.Say("detailForecastOriginally", map[string]any{"date": date})
+}
+
+// DetailForecastOriginally says "原预计 {date}"
+// in the language of msgs.
+func (msgs Messages) DetailForecastOriginally(date string) string {
+	return Catalog.Format(msgs.locale, "detailForecastOriginally", map[string]any{"date": date})
+}
+
+// DetailForecastCompleted says "已完结"
+// in the language the app shows.
+func DetailForecastCompleted() string {
+	return Catalog.Say("detailForecastCompleted", nil)
+}
+
+// DetailForecastCompleted says "已完结"
+// in the language of msgs.
+func (msgs Messages) DetailForecastCompleted() string {
+	return Catalog.Format(msgs.locale, "detailForecastCompleted", nil)
+}
+
+// DetailForecastCancelled says "已腰斩"
+// in the language the app shows.
+func DetailForecastCancelled() string {
+	return Catalog.Say("detailForecastCancelled", nil)
+}
+
+// DetailForecastCancelled says "已腰斩"
+// in the language of msgs.
+func (msgs Messages) DetailForecastCancelled() string {
+	return Catalog.Format(msgs.locale, "detailForecastCancelled", nil)
+}
+
+// DetailForecastHiatus says "休刊中"
+// in the language the app shows.
+func DetailForecastHiatus() string {
+	return Catalog.Say("detailForecastHiatus", nil)
+}
+
+// DetailForecastHiatus says "休刊中"
+// in the language of msgs.
+func (msgs Messages) DetailForecastHiatus() string {
+	return Catalog.Format(msgs.locale, "detailForecastHiatus", nil)
+}
+
+// DetailForecastFinalChapter says "最终话 {date}"
+// in the language the app shows.
+func DetailForecastFinalChapter(date string) string {
+	return Catalog.Say("detailForecastFinalChapter", map[string]any{"date": date})
+}
+
+// DetailForecastFinalChapter says "最终话 {date}"
+// in the language of msgs.
+func (msgs Messages) DetailForecastFinalChapter(date string) string {
+	return Catalog.Format(msgs.locale, "detailForecastFinalChapter", map[string]any{"date": date})
+}
+
+// DetailForecastInsufficient says "样本不足"
+// in the language the app shows.
+func DetailForecastInsufficient() string {
+	return Catalog.Say("detailForecastInsufficient", nil)
+}
+
+// DetailForecastInsufficient says "样本不足"
+// in the language of msgs.
+func (msgs Messages) DetailForecastInsufficient() string {
+	return Catalog.Format(msgs.locale, "detailForecastInsufficient", nil)
+}
+
+// DetailForecastStale says "长期未更"
+// in the language the app shows.
+func DetailForecastStale() string {
+	return Catalog.Say("detailForecastStale", nil)
+}
+
+// DetailForecastStale says "长期未更"
+// in the language of msgs.
+func (msgs Messages) DetailForecastStale() string {
+	return Catalog.Format(msgs.locale, "detailForecastStale", nil)
+}
+
+// DetailForecastIrregular says "间隔不规律"
+// in the language the app shows.
+func DetailForecastIrregular() string {
+	return Catalog.Say("detailForecastIrregular", nil)
+}
+
+// DetailForecastIrregular says "间隔不规律"
+// in the language of msgs.
+func (msgs Messages) DetailForecastIrregular() string {
+	return Catalog.Format(msgs.locale, "detailForecastIrregular", nil)
+}
+
+// DetailForecastMissingDate says "缺少发布日期"
+// in the language the app shows.
+func DetailForecastMissingDate() string {
+	return Catalog.Say("detailForecastMissingDate", nil)
+}
+
+// DetailForecastMissingDate says "缺少发布日期"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMissingDate() string {
+	return Catalog.Format(msgs.locale, "detailForecastMissingDate", nil)
+}
+
+// DetailForecastConflict says "章节序号冲突"
+// in the language the app shows.
+func DetailForecastConflict() string {
+	return Catalog.Say("detailForecastConflict", nil)
+}
+
+// DetailForecastConflict says "章节序号冲突"
+// in the language of msgs.
+func (msgs Messages) DetailForecastConflict() string {
+	return Catalog.Format(msgs.locale, "detailForecastConflict", nil)
+}
+
+// DetailForecastBehind says "更新滞后"
+// in the language the app shows.
+func DetailForecastBehind() string {
+	return Catalog.Say("detailForecastBehind", nil)
+}
+
+// DetailForecastBehind says "更新滞后"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBehind() string {
+	return Catalog.Format(msgs.locale, "detailForecastBehind", nil)
+}
+
+// DetailForecastNoPrediction says "暂无预测"
+// in the language the app shows.
+func DetailForecastNoPrediction() string {
+	return Catalog.Say("detailForecastNoPrediction", nil)
+}
+
+// DetailForecastNoPrediction says "暂无预测"
+// in the language of msgs.
+func (msgs Messages) DetailForecastNoPrediction() string {
+	return Catalog.Format(msgs.locale, "detailForecastNoPrediction", nil)
+}
+
+// DetailForecastToday says "今天"
+// in the language the app shows.
+func DetailForecastToday() string {
+	return Catalog.Say("detailForecastToday", nil)
+}
+
+// DetailForecastToday says "今天"
+// in the language of msgs.
+func (msgs Messages) DetailForecastToday() string {
+	return Catalog.Format(msgs.locale, "detailForecastToday", nil)
+}
+
+// DetailForecastOverdueDays says "已过 {days} 天"
+// in the language the app shows.
+func DetailForecastOverdueDays(days int) string {
+	return Catalog.Say("detailForecastOverdueDays", map[string]any{"days": days})
+}
+
+// DetailForecastOverdueDays says "已过 {days} 天"
+// in the language of msgs.
+func (msgs Messages) DetailForecastOverdueDays(days int) string {
+	return Catalog.Format(msgs.locale, "detailForecastOverdueDays", map[string]any{"days": days})
+}
+
+// DetailForecastSamples says "近 {count} 话"
+// in the language the app shows.
+func DetailForecastSamples(count int) string {
+	return Catalog.Say("detailForecastSamples", map[string]any{"count": count})
+}
+
+// DetailForecastSamples says "近 {count} 话"
+// in the language of msgs.
+func (msgs Messages) DetailForecastSamples(count int) string {
+	return Catalog.Format(msgs.locale, "detailForecastSamples", map[string]any{"count": count})
+}
+
+// DetailForecastBadgeOverdue says "未按往常时间更新"
+// in the language the app shows.
+func DetailForecastBadgeOverdue() string {
+	return Catalog.Say("detailForecastBadgeOverdue", nil)
+}
+
+// DetailForecastBadgeOverdue says "未按往常时间更新"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBadgeOverdue() string {
+	return Catalog.Format(msgs.locale, "detailForecastBadgeOverdue", nil)
+}
+
+// DetailForecastBadgeIrregular says "不输出预测窗口"
+// in the language the app shows.
+func DetailForecastBadgeIrregular() string {
+	return Catalog.Say("detailForecastBadgeIrregular", nil)
+}
+
+// DetailForecastBadgeIrregular says "不输出预测窗口"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBadgeIrregular() string {
+	return Catalog.Format(msgs.locale, "detailForecastBadgeIrregular", nil)
+}
+
+// DetailForecastMetricCycle says "更新周期"
+// in the language the app shows.
+func DetailForecastMetricCycle() string {
+	return Catalog.Say("detailForecastMetricCycle", nil)
+}
+
+// DetailForecastMetricCycle says "更新周期"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMetricCycle() string {
+	return Catalog.Format(msgs.locale, "detailForecastMetricCycle", nil)
+}
+
+// DetailForecastMetricLatest says "最近更新"
+// in the language the app shows.
+func DetailForecastMetricLatest() string {
+	return Catalog.Say("detailForecastMetricLatest", nil)
+}
+
+// DetailForecastMetricLatest says "最近更新"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMetricLatest() string {
+	return Catalog.Format(msgs.locale, "detailForecastMetricLatest", nil)
+}
+
+// DetailForecastMetricSamples says "统计样本"
+// in the language the app shows.
+func DetailForecastMetricSamples() string {
+	return Catalog.Say("detailForecastMetricSamples", nil)
+}
+
+// DetailForecastMetricSamples says "统计样本"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMetricSamples() string {
+	return Catalog.Format(msgs.locale, "detailForecastMetricSamples", nil)
+}
+
+// DetailForecastMetricSince says "距上次更新"
+// in the language the app shows.
+func DetailForecastMetricSince() string {
+	return Catalog.Say("detailForecastMetricSince", nil)
+}
+
+// DetailForecastMetricSince says "距上次更新"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMetricSince() string {
+	return Catalog.Format(msgs.locale, "detailForecastMetricSince", nil)
+}
+
+// DetailForecastMetricRange says "间隔范围"
+// in the language the app shows.
+func DetailForecastMetricRange() string {
+	return Catalog.Say("detailForecastMetricRange", nil)
+}
+
+// DetailForecastMetricRange says "间隔范围"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMetricRange() string {
+	return Catalog.Format(msgs.locale, "detailForecastMetricRange", nil)
+}
+
+// DetailForecastMetricRecords says "近期记录"
+// in the language the app shows.
+func DetailForecastMetricRecords() string {
+	return Catalog.Say("detailForecastMetricRecords", nil)
+}
+
+// DetailForecastMetricRecords says "近期记录"
+// in the language of msgs.
+func (msgs Messages) DetailForecastMetricRecords() string {
+	return Catalog.Format(msgs.locale, "detailForecastMetricRecords", nil)
+}
+
+// DetailForecastDaysApprox says "约 {days} 天"
+// in the language the app shows.
+func DetailForecastDaysApprox(days int) string {
+	return Catalog.Say("detailForecastDaysApprox", map[string]any{"days": days})
+}
+
+// DetailForecastDaysApprox says "约 {days} 天"
+// in the language of msgs.
+func (msgs Messages) DetailForecastDaysApprox(days int) string {
+	return Catalog.Format(msgs.locale, "detailForecastDaysApprox", map[string]any{"days": days})
+}
+
+// DetailForecastDays says "{days} 天"
+// in the language the app shows.
+func DetailForecastDays(days int) string {
+	return Catalog.Say("detailForecastDays", map[string]any{"days": days})
+}
+
+// DetailForecastDays says "{days} 天"
+// in the language of msgs.
+func (msgs Messages) DetailForecastDays(days int) string {
+	return Catalog.Format(msgs.locale, "detailForecastDays", map[string]any{"days": days})
+}
+
+// DetailForecastDaysRange says "{min}–{max} 天"
+// in the language the app shows.
+func DetailForecastDaysRange(min int, max int) string {
+	return Catalog.Say("detailForecastDaysRange", map[string]any{"min": min, "max": max})
+}
+
+// DetailForecastDaysRange says "{min}–{max} 天"
+// in the language of msgs.
+func (msgs Messages) DetailForecastDaysRange(min int, max int) string {
+	return Catalog.Format(msgs.locale, "detailForecastDaysRange", map[string]any{"min": min, "max": max})
+}
+
+// DetailForecastCountTimes says "近 {count} 次"
+// in the language the app shows.
+func DetailForecastCountTimes(count int) string {
+	return Catalog.Say("detailForecastCountTimes", map[string]any{"count": count})
+}
+
+// DetailForecastCountTimes says "近 {count} 次"
+// in the language of msgs.
+func (msgs Messages) DetailForecastCountTimes(count int) string {
+	return Catalog.Format(msgs.locale, "detailForecastCountTimes", map[string]any{"count": count})
+}
+
+// DetailForecastRecordsCount says "{count} 次"
+// in the language the app shows.
+func DetailForecastRecordsCount(count int) string {
+	return Catalog.Say("detailForecastRecordsCount", map[string]any{"count": count})
+}
+
+// DetailForecastRecordsCount says "{count} 次"
+// in the language of msgs.
+func (msgs Messages) DetailForecastRecordsCount(count int) string {
+	return Catalog.Format(msgs.locale, "detailForecastRecordsCount", map[string]any{"count": count})
+}
+
+// DetailForecastChartTitle says "发布节奏"
+// in the language the app shows.
+func DetailForecastChartTitle() string {
+	return Catalog.Say("detailForecastChartTitle", nil)
+}
+
+// DetailForecastChartTitle says "发布节奏"
+// in the language of msgs.
+func (msgs Messages) DetailForecastChartTitle() string {
+	return Catalog.Format(msgs.locale, "detailForecastChartTitle", nil)
+}
+
+// DetailForecastLegendRelease says "实际发布"
+// in the language the app shows.
+func DetailForecastLegendRelease() string {
+	return Catalog.Say("detailForecastLegendRelease", nil)
+}
+
+// DetailForecastLegendRelease says "实际发布"
+// in the language of msgs.
+func (msgs Messages) DetailForecastLegendRelease() string {
+	return Catalog.Format(msgs.locale, "detailForecastLegendRelease", nil)
+}
+
+// DetailForecastLegendWindow says "预计窗口"
+// in the language the app shows.
+func DetailForecastLegendWindow() string {
+	return Catalog.Say("detailForecastLegendWindow", nil)
+}
+
+// DetailForecastLegendWindow says "预计窗口"
+// in the language of msgs.
+func (msgs Messages) DetailForecastLegendWindow() string {
+	return Catalog.Format(msgs.locale, "detailForecastLegendWindow", nil)
+}
+
+// DetailForecastLegendWaiting says "待更新"
+// in the language the app shows.
+func DetailForecastLegendWaiting() string {
+	return Catalog.Say("detailForecastLegendWaiting", nil)
+}
+
+// DetailForecastLegendWaiting says "待更新"
+// in the language of msgs.
+func (msgs Messages) DetailForecastLegendWaiting() string {
+	return Catalog.Format(msgs.locale, "detailForecastLegendWaiting", nil)
+}
+
+// DetailForecastTipGap says "间隔 {days} 天"
+// in the language the app shows.
+func DetailForecastTipGap(days int) string {
+	return Catalog.Say("detailForecastTipGap", map[string]any{"days": days})
+}
+
+// DetailForecastTipGap says "间隔 {days} 天"
+// in the language of msgs.
+func (msgs Messages) DetailForecastTipGap(days int) string {
+	return Catalog.Format(msgs.locale, "detailForecastTipGap", map[string]any{"days": days})
+}
+
+// DetailForecastTipExpected says "预计 {window}"
+// in the language the app shows.
+func DetailForecastTipExpected(window string) string {
+	return Catalog.Say("detailForecastTipExpected", map[string]any{"window": window})
+}
+
+// DetailForecastTipExpected says "预计 {window}"
+// in the language of msgs.
+func (msgs Messages) DetailForecastTipExpected(window string) string {
+	return Catalog.Format(msgs.locale, "detailForecastTipExpected", map[string]any{"window": window})
+}
+
+// DetailForecastTipSince says "距上次 {days} 天"
+// in the language the app shows.
+func DetailForecastTipSince(days int) string {
+	return Catalog.Say("detailForecastTipSince", map[string]any{"days": days})
+}
+
+// DetailForecastTipSince says "距上次 {days} 天"
+// in the language of msgs.
+func (msgs Messages) DetailForecastTipSince(days int) string {
+	return Catalog.Format(msgs.locale, "detailForecastTipSince", map[string]any{"days": days})
+}
+
+// DetailForecastSheetKicker says "预计下一话"
+// in the language the app shows.
+func DetailForecastSheetKicker() string {
+	return Catalog.Say("detailForecastSheetKicker", nil)
+}
+
+// DetailForecastSheetKicker says "预计下一话"
+// in the language of msgs.
+func (msgs Messages) DetailForecastSheetKicker() string {
+	return Catalog.Format(msgs.locale, "detailForecastSheetKicker", nil)
+}
+
+// DetailForecastSheetOverdueKicker says "已过预计时间"
+// in the language the app shows.
+func DetailForecastSheetOverdueKicker() string {
+	return Catalog.Say("detailForecastSheetOverdueKicker", nil)
+}
+
+// DetailForecastSheetOverdueKicker says "已过预计时间"
+// in the language of msgs.
+func (msgs Messages) DetailForecastSheetOverdueKicker() string {
+	return Catalog.Format(msgs.locale, "detailForecastSheetOverdueKicker", nil)
+}
+
+// DetailForecastSheetClose says "关闭预测依据"
+// in the language the app shows.
+func DetailForecastSheetClose() string {
+	return Catalog.Say("detailForecastSheetClose", nil)
+}
+
+// DetailForecastSheetClose says "关闭预测依据"
+// in the language of msgs.
+func (msgs Messages) DetailForecastSheetClose() string {
+	return Catalog.Format(msgs.locale, "detailForecastSheetClose", nil)
+}
+
+// DetailForecastSheetFootnote says "按历史发布间隔估算，非检查更新时间；补档旧话不计入。"
+// in the language the app shows.
+func DetailForecastSheetFootnote() string {
+	return Catalog.Say("detailForecastSheetFootnote", nil)
+}
+
+// DetailForecastSheetFootnote says "按历史发布间隔估算，非检查更新时间；补档旧话不计入。"
+// in the language of msgs.
+func (msgs Messages) DetailForecastSheetFootnote() string {
+	return Catalog.Format(msgs.locale, "detailForecastSheetFootnote", nil)
+}
+
+// DetailForecastBasisReasonOverdue says "已过预计窗口"
+// in the language the app shows.
+func DetailForecastBasisReasonOverdue() string {
+	return Catalog.Say("detailForecastBasisReasonOverdue", nil)
+}
+
+// DetailForecastBasisReasonOverdue says "已过预计窗口"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisReasonOverdue() string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisReasonOverdue", nil)
+}
+
+// DetailForecastBasisReasonInsufficient says "样本不足，暂无法预测"
+// in the language the app shows.
+func DetailForecastBasisReasonInsufficient() string {
+	return Catalog.Say("detailForecastBasisReasonInsufficient", nil)
+}
+
+// DetailForecastBasisReasonInsufficient says "样本不足，暂无法预测"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisReasonInsufficient() string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisReasonInsufficient", nil)
+}
+
+// DetailForecastBasisReasonIrregular says "发布间隔不规律"
+// in the language the app shows.
+func DetailForecastBasisReasonIrregular() string {
+	return Catalog.Say("detailForecastBasisReasonIrregular", nil)
+}
+
+// DetailForecastBasisReasonIrregular says "发布间隔不规律"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisReasonIrregular() string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisReasonIrregular", nil)
+}
+
+// DetailForecastBasisReasonCompleted says "已完结，不再预测"
+// in the language the app shows.
+func DetailForecastBasisReasonCompleted() string {
+	return Catalog.Say("detailForecastBasisReasonCompleted", nil)
+}
+
+// DetailForecastBasisReasonCompleted says "已完结，不再预测"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisReasonCompleted() string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisReasonCompleted", nil)
+}
+
+// DetailForecastBasisReasonCancelled says "已停止连载"
+// in the language the app shows.
+func DetailForecastBasisReasonCancelled() string {
+	return Catalog.Say("detailForecastBasisReasonCancelled", nil)
+}
+
+// DetailForecastBasisReasonCancelled says "已停止连载"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisReasonCancelled() string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisReasonCancelled", nil)
+}
+
+// DetailForecastBasisReasonHiatus says "休刊中"
+// in the language the app shows.
+func DetailForecastBasisReasonHiatus() string {
+	return Catalog.Say("detailForecastBasisReasonHiatus", nil)
+}
+
+// DetailForecastBasisReasonHiatus says "休刊中"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisReasonHiatus() string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisReasonHiatus", nil)
+}
+
+// DetailForecastBasisReasonConflict says "章节顺序有冲突"
+// in the language the app shows.
+func DetailForecastBasisReasonConflict() string {
+	return Catalog.Say("detailForecastBasisReasonConflict", nil)
+}
+
+// DetailForecastBasisReasonConflict says "章节顺序有冲突"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisReasonConflict() string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisReasonConflict", nil)
+}
+
+// DetailForecastBasisReasonBehind says "更新滞后"
+// in the language the app shows.
+func DetailForecastBasisReasonBehind() string {
+	return Catalog.Say("detailForecastBasisReasonBehind", nil)
+}
+
+// DetailForecastBasisReasonBehind says "更新滞后"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisReasonBehind() string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisReasonBehind", nil)
+}
+
+// DetailForecastBasisReasonMissingDate says "缺少发布日期"
+// in the language the app shows.
+func DetailForecastBasisReasonMissingDate() string {
+	return Catalog.Say("detailForecastBasisReasonMissingDate", nil)
+}
+
+// DetailForecastBasisReasonMissingDate says "缺少发布日期"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisReasonMissingDate() string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisReasonMissingDate", nil)
+}
+
+// DetailForecastBasisReasonStale says "数据较旧"
+// in the language the app shows.
+func DetailForecastBasisReasonStale() string {
+	return Catalog.Say("detailForecastBasisReasonStale", nil)
+}
+
+// DetailForecastBasisReasonStale says "数据较旧"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisReasonStale() string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisReasonStale", nil)
+}
+
+// DetailForecastBasisWindow says "基于近 {samples} 话更新"
+// in the language the app shows.
+func DetailForecastBasisWindow(samples int) string {
+	return Catalog.Say("detailForecastBasisWindow", map[string]any{"samples": samples})
+}
+
+// DetailForecastBasisWindow says "基于近 {samples} 话更新"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisWindow(samples int) string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisWindow", map[string]any{"samples": samples})
+}
+
+// DetailForecastBasisFallback says "按历史发布间隔推算"
+// in the language the app shows.
+func DetailForecastBasisFallback() string {
+	return Catalog.Say("detailForecastBasisFallback", nil)
+}
+
+// DetailForecastBasisFallback says "按历史发布间隔推算"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisFallback() string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisFallback", nil)
+}
+
+// DetailForecastBasisInfo says "查看预测依据"
+// in the language the app shows.
+func DetailForecastBasisInfo() string {
+	return Catalog.Say("detailForecastBasisInfo", nil)
+}
+
+// DetailForecastBasisInfo says "查看预测依据"
+// in the language of msgs.
+func (msgs Messages) DetailForecastBasisInfo() string {
+	return Catalog.Format(msgs.locale, "detailForecastBasisInfo", nil)
+}
+
+// DetailForecastLastUpdated says "最近 {date}"
+// in the language the app shows.
+func DetailForecastLastUpdated(date string) string {
+	return Catalog.Say("detailForecastLastUpdated", map[string]any{"date": date})
+}
+
+// DetailForecastLastUpdated says "最近 {date}"
+// in the language of msgs.
+func (msgs Messages) DetailForecastLastUpdated(date string) string {
+	return Catalog.Format(msgs.locale, "detailForecastLastUpdated", map[string]any{"date": date})
+}
+
+// DetailForecastWeekday says "每{weekday}"
+// in the language the app shows.
+func DetailForecastWeekday(weekday string) string {
+	return Catalog.Say("detailForecastWeekday", map[string]any{"weekday": weekday})
+}
+
+// DetailForecastWeekday says "每{weekday}"
+// in the language of msgs.
+func (msgs Messages) DetailForecastWeekday(weekday string) string {
+	return Catalog.Format(msgs.locale, "detailForecastWeekday", map[string]any{"weekday": weekday})
+}
+
+// DetailForecastAccessible says "{label}：{value}"
+// in the language the app shows.
+func DetailForecastAccessible(label string, value string) string {
+	return Catalog.Say("detailForecastAccessible", map[string]any{"label": label, "value": value})
+}
+
+// DetailForecastAccessible says "{label}：{value}"
+// in the language of msgs.
+func (msgs Messages) DetailForecastAccessible(label string, value string) string {
+	return Catalog.Format(msgs.locale, "detailForecastAccessible", map[string]any{"label": label, "value": value})
+}
+
+// DetailForecastChartAria says "各来源更新节奏与预计窗口"
+// in the language the app shows.
+func DetailForecastChartAria() string {
+	return Catalog.Say("detailForecastChartAria", nil)
+}
+
+// DetailForecastChartAria says "各来源更新节奏与预计窗口"
+// in the language of msgs.
+func (msgs Messages) DetailForecastChartAria() string {
+	return Catalog.Format(msgs.locale, "detailForecastChartAria", nil)
+}
+
+// DetailForecastOverdueTitle says "待更新 · 原预计 {date}"
+// in the language the app shows.
+func DetailForecastOverdueTitle(date string) string {
+	return Catalog.Say("detailForecastOverdueTitle", map[string]any{"date": date})
+}
+
+// DetailForecastOverdueTitle says "待更新 · 原预计 {date}"
+// in the language of msgs.
+func (msgs Messages) DetailForecastOverdueTitle(date string) string {
+	return Catalog.Format(msgs.locale, "detailForecastOverdueTitle", map[string]any{"date": date})
+}
+
+// DetailTimelineLabel says "阅读记录"
+// in the language the app shows.
+func DetailTimelineLabel() string {
+	return Catalog.Say("detailTimelineLabel", nil)
+}
+
+// DetailTimelineLabel says "阅读记录"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineLabel() string {
+	return Catalog.Format(msgs.locale, "detailTimelineLabel", nil)
+}
+
+// DetailTimelineTotal says "共读 {time}"
+// in the language the app shows.
+func DetailTimelineTotal(time_ string) string {
+	return Catalog.Say("detailTimelineTotal", map[string]any{"time": time_})
+}
+
+// DetailTimelineTotal says "共读 {time}"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineTotal(time_ string) string {
+	return Catalog.Format(msgs.locale, "detailTimelineTotal", map[string]any{"time": time_})
+}
+
+// DetailTimelineReadCount says "已读 {count} 话"
+// in the language the app shows.
+func DetailTimelineReadCount(count int) string {
+	return Catalog.Say("detailTimelineReadCount", map[string]any{"count": count})
+}
+
+// DetailTimelineReadCount says "已读 {count} 话"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineReadCount(count int) string {
+	return Catalog.Format(msgs.locale, "detailTimelineReadCount", map[string]any{"count": count})
+}
+
+// DetailTimelineLast says "上次 {date}"
+// in the language the app shows.
+func DetailTimelineLast(date string) string {
+	return Catalog.Say("detailTimelineLast", map[string]any{"date": date})
+}
+
+// DetailTimelineLast says "上次 {date}"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineLast(date string) string {
+	return Catalog.Format(msgs.locale, "detailTimelineLast", map[string]any{"date": date})
+}
+
+// DetailTimelineFinished says "已读完"
+// in the language the app shows.
+func DetailTimelineFinished() string {
+	return Catalog.Say("detailTimelineFinished", nil)
+}
+
+// DetailTimelineFinished says "已读完"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineFinished() string {
+	return Catalog.Format(msgs.locale, "detailTimelineFinished", nil)
+}
+
+// DetailTimelineRereadCount says "重读 {count} 话"
+// in the language the app shows.
+func DetailTimelineRereadCount(count int) string {
+	return Catalog.Say("detailTimelineRereadCount", map[string]any{"count": count})
+}
+
+// DetailTimelineRereadCount says "重读 {count} 话"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineRereadCount(count int) string {
+	return Catalog.Format(msgs.locale, "detailTimelineRereadCount", map[string]any{"count": count})
+}
+
+// DetailTimelineClose says "关闭阅读记录"
+// in the language the app shows.
+func DetailTimelineClose() string {
+	return Catalog.Say("detailTimelineClose", nil)
+}
+
+// DetailTimelineClose says "关闭阅读记录"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineClose() string {
+	return Catalog.Format(msgs.locale, "detailTimelineClose", nil)
+}
+
+// DetailTimelineStatTotal says "共读"
+// in the language the app shows.
+func DetailTimelineStatTotal() string {
+	return Catalog.Say("detailTimelineStatTotal", nil)
+}
+
+// DetailTimelineStatTotal says "共读"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineStatTotal() string {
+	return Catalog.Format(msgs.locale, "detailTimelineStatTotal", nil)
+}
+
+// DetailTimelineStatRead says "已读"
+// in the language the app shows.
+func DetailTimelineStatRead() string {
+	return Catalog.Say("detailTimelineStatRead", nil)
+}
+
+// DetailTimelineStatRead says "已读"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineStatRead() string {
+	return Catalog.Format(msgs.locale, "detailTimelineStatRead", nil)
+}
+
+// DetailTimelineStatDays says "天数"
+// in the language the app shows.
+func DetailTimelineStatDays() string {
+	return Catalog.Say("detailTimelineStatDays", nil)
+}
+
+// DetailTimelineStatDays says "天数"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineStatDays() string {
+	return Catalog.Format(msgs.locale, "detailTimelineStatDays", nil)
+}
+
+// DetailTimelineStatAvg says "均话"
+// in the language the app shows.
+func DetailTimelineStatAvg() string {
+	return Catalog.Say("detailTimelineStatAvg", nil)
+}
+
+// DetailTimelineStatAvg says "均话"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineStatAvg() string {
+	return Catalog.Format(msgs.locale, "detailTimelineStatAvg", nil)
+}
+
+// DetailTimelineChaptersValue says "{count} 话"
+// in the language the app shows.
+func DetailTimelineChaptersValue(count int) string {
+	return Catalog.Say("detailTimelineChaptersValue", map[string]any{"count": count})
+}
+
+// DetailTimelineChaptersValue says "{count} 话"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineChaptersValue(count int) string {
+	return Catalog.Format(msgs.locale, "detailTimelineChaptersValue", map[string]any{"count": count})
+}
+
+// DetailTimelineDaysValue says "{count} 天"
+// in the language the app shows.
+func DetailTimelineDaysValue(count int) string {
+	return Catalog.Say("detailTimelineDaysValue", map[string]any{"count": count})
+}
+
+// DetailTimelineDaysValue says "{count} 天"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineDaysValue(count int) string {
+	return Catalog.Format(msgs.locale, "detailTimelineDaysValue", map[string]any{"count": count})
+}
+
+// DetailTimelineChartTitle says "阅读节奏"
+// in the language the app shows.
+func DetailTimelineChartTitle() string {
+	return Catalog.Say("detailTimelineChartTitle", nil)
+}
+
+// DetailTimelineChartTitle says "阅读节奏"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineChartTitle() string {
+	return Catalog.Format(msgs.locale, "detailTimelineChartTitle", nil)
+}
+
+// DetailTimelineMetricChapters says "话数"
+// in the language the app shows.
+func DetailTimelineMetricChapters() string {
+	return Catalog.Say("detailTimelineMetricChapters", nil)
+}
+
+// DetailTimelineMetricChapters says "话数"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineMetricChapters() string {
+	return Catalog.Format(msgs.locale, "detailTimelineMetricChapters", nil)
+}
+
+// DetailTimelineMetricTime says "时长"
+// in the language the app shows.
+func DetailTimelineMetricTime() string {
+	return Catalog.Say("detailTimelineMetricTime", nil)
+}
+
+// DetailTimelineMetricTime says "时长"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineMetricTime() string {
+	return Catalog.Format(msgs.locale, "detailTimelineMetricTime", nil)
+}
+
+// DetailTimelineMetricAria says "阅读节奏指标"
+// in the language the app shows.
+func DetailTimelineMetricAria() string {
+	return Catalog.Say("detailTimelineMetricAria", nil)
+}
+
+// DetailTimelineMetricAria says "阅读节奏指标"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineMetricAria() string {
+	return Catalog.Format(msgs.locale, "detailTimelineMetricAria", nil)
+}
+
+// DetailTimelineProgressLabel says "全作进度"
+// in the language the app shows.
+func DetailTimelineProgressLabel() string {
+	return Catalog.Say("detailTimelineProgressLabel", nil)
+}
+
+// DetailTimelineProgressLabel says "全作进度"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineProgressLabel() string {
+	return Catalog.Format(msgs.locale, "detailTimelineProgressLabel", nil)
+}
+
+// DetailTimelineProgressAria says "全作章节阅读进度轨"
+// in the language the app shows.
+func DetailTimelineProgressAria() string {
+	return Catalog.Say("detailTimelineProgressAria", nil)
+}
+
+// DetailTimelineProgressAria says "全作章节阅读进度轨"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineProgressAria() string {
+	return Catalog.Format(msgs.locale, "detailTimelineProgressAria", nil)
+}
+
+// DetailTimelineProgressFrac says "{read} / {total} 话"
+// in the language the app shows.
+func DetailTimelineProgressFrac(read int, total int) string {
+	return Catalog.Say("detailTimelineProgressFrac", map[string]any{"read": read, "total": total})
+}
+
+// DetailTimelineProgressFrac says "{read} / {total} 话"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineProgressFrac(read int, total int) string {
+	return Catalog.Format(msgs.locale, "detailTimelineProgressFrac", map[string]any{"read": read, "total": total})
+}
+
+// DetailTimelineProgressTotal says "共 {total} 话"
+// in the language the app shows.
+func DetailTimelineProgressTotal(total int) string {
+	return Catalog.Say("detailTimelineProgressTotal", map[string]any{"total": total})
+}
+
+// DetailTimelineProgressTotal says "共 {total} 话"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineProgressTotal(total int) string {
+	return Catalog.Format(msgs.locale, "detailTimelineProgressTotal", map[string]any{"total": total})
+}
+
+// DetailTimelineGapDays says "{days}天"
+// in the language the app shows.
+func DetailTimelineGapDays(days int) string {
+	return Catalog.Say("detailTimelineGapDays", map[string]any{"days": days})
+}
+
+// DetailTimelineGapDays says "{days}天"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineGapDays(days int) string {
+	return Catalog.Format(msgs.locale, "detailTimelineGapDays", map[string]any{"days": days})
+}
+
+// DetailTimelineByWeek says "按周汇总"
+// in the language the app shows.
+func DetailTimelineByWeek() string {
+	return Catalog.Say("detailTimelineByWeek", nil)
+}
+
+// DetailTimelineByWeek says "按周汇总"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineByWeek() string {
+	return Catalog.Format(msgs.locale, "detailTimelineByWeek", nil)
+}
+
+// DetailTimelineByMonth says "按月汇总"
+// in the language the app shows.
+func DetailTimelineByMonth() string {
+	return Catalog.Say("detailTimelineByMonth", nil)
+}
+
+// DetailTimelineByMonth says "按月汇总"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineByMonth() string {
+	return Catalog.Format(msgs.locale, "detailTimelineByMonth", nil)
+}
+
+// DetailTimelineTagReread says "重读"
+// in the language the app shows.
+func DetailTimelineTagReread() string {
+	return Catalog.Say("detailTimelineTagReread", nil)
+}
+
+// DetailTimelineTagReread says "重读"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineTagReread() string {
+	return Catalog.Format(msgs.locale, "detailTimelineTagReread", nil)
+}
+
+// DetailTimelineTagMixedReread says "含重读"
+// in the language the app shows.
+func DetailTimelineTagMixedReread() string {
+	return Catalog.Say("detailTimelineTagMixedReread", nil)
+}
+
+// DetailTimelineTagMixedReread says "含重读"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineTagMixedReread() string {
+	return Catalog.Format(msgs.locale, "detailTimelineTagMixedReread", nil)
+}
+
+// DetailTimelineTagFirst says "首次"
+// in the language the app shows.
+func DetailTimelineTagFirst() string {
+	return Catalog.Say("detailTimelineTagFirst", nil)
+}
+
+// DetailTimelineTagFirst says "首次"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineTagFirst() string {
+	return Catalog.Format(msgs.locale, "detailTimelineTagFirst", nil)
+}
+
+// DetailTimelineChapterNum says "第 {num} 话"
+// in the language the app shows.
+func DetailTimelineChapterNum(num string) string {
+	return Catalog.Say("detailTimelineChapterNum", map[string]any{"num": num})
+}
+
+// DetailTimelineChapterNum says "第 {num} 话"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineChapterNum(num string) string {
+	return Catalog.Format(msgs.locale, "detailTimelineChapterNum", map[string]any{"num": num})
+}
+
+// DetailTimelineChapterRange says "第 {from}–{to} 话"
+// in the language the app shows.
+func DetailTimelineChapterRange(from string, to string) string {
+	return Catalog.Say("detailTimelineChapterRange", map[string]any{"from": from, "to": to})
+}
+
+// DetailTimelineChapterRange says "第 {from}–{to} 话"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineChapterRange(from string, to string) string {
+	return Catalog.Format(msgs.locale, "detailTimelineChapterRange", map[string]any{"from": from, "to": to})
+}
+
+// DetailTimelineTitleRange says "{from} – {to}"
+// in the language the app shows.
+func DetailTimelineTitleRange(from string, to string) string {
+	return Catalog.Say("detailTimelineTitleRange", map[string]any{"from": from, "to": to})
+}
+
+// DetailTimelineTitleRange says "{from} – {to}"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineTitleRange(from string, to string) string {
+	return Catalog.Format(msgs.locale, "detailTimelineTitleRange", map[string]any{"from": from, "to": to})
+}
+
+// DetailTimelineDateSpan says "{from} – {to}"
+// in the language the app shows.
+func DetailTimelineDateSpan(from string, to string) string {
+	return Catalog.Say("detailTimelineDateSpan", map[string]any{"from": from, "to": to})
+}
+
+// DetailTimelineDateSpan says "{from} – {to}"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineDateSpan(from string, to string) string {
+	return Catalog.Format(msgs.locale, "detailTimelineDateSpan", map[string]any{"from": from, "to": to})
+}
+
+// DetailTimelineChapterPage says "{chapter} · 第 {page} 页"
+// in the language the app shows.
+func DetailTimelineChapterPage(chapter string, page int) string {
+	return Catalog.Say("detailTimelineChapterPage", map[string]any{"chapter": chapter, "page": page})
+}
+
+// DetailTimelineChapterPage says "{chapter} · 第 {page} 页"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineChapterPage(chapter string, page int) string {
+	return Catalog.Format(msgs.locale, "detailTimelineChapterPage", map[string]any{"chapter": chapter, "page": page})
+}
+
+// DetailTimelineJump says "打开第 {chapter} 话"
+// in the language the app shows.
+func DetailTimelineJump(chapter string) string {
+	return Catalog.Say("detailTimelineJump", map[string]any{"chapter": chapter})
+}
+
+// DetailTimelineJump says "打开第 {chapter} 话"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineJump(chapter string) string {
+	return Catalog.Format(msgs.locale, "detailTimelineJump", map[string]any{"chapter": chapter})
+}
+
+// DetailTimelineJumpNamed says "打开{chapter}"
+// in the language the app shows.
+func DetailTimelineJumpNamed(chapter string) string {
+	return Catalog.Say("detailTimelineJumpNamed", map[string]any{"chapter": chapter})
+}
+
+// DetailTimelineJumpNamed says "打开{chapter}"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineJumpNamed(chapter string) string {
+	return Catalog.Format(msgs.locale, "detailTimelineJumpNamed", map[string]any{"chapter": chapter})
+}
+
+// DetailTimelineJumpFallback says "打开阅读"
+// in the language the app shows.
+func DetailTimelineJumpFallback() string {
+	return Catalog.Say("detailTimelineJumpFallback", nil)
+}
+
+// DetailTimelineJumpFallback says "打开阅读"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineJumpFallback() string {
+	return Catalog.Format(msgs.locale, "detailTimelineJumpFallback", nil)
+}
+
+// DetailTimelineLoadMore says "加载更多"
+// in the language the app shows.
+func DetailTimelineLoadMore() string {
+	return Catalog.Say("detailTimelineLoadMore", nil)
+}
+
+// DetailTimelineLoadMore says "加载更多"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineLoadMore() string {
+	return Catalog.Format(msgs.locale, "detailTimelineLoadMore", nil)
+}
+
+// DetailTimelineEmpty says "暂无阅读记录"
+// in the language the app shows.
+func DetailTimelineEmpty() string {
+	return Catalog.Say("detailTimelineEmpty", nil)
+}
+
+// DetailTimelineEmpty says "暂无阅读记录"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineEmpty() string {
+	return Catalog.Format(msgs.locale, "detailTimelineEmpty", nil)
+}
+
+// DetailTimelineUnsupported says "当前服务端不支持阅读记录"
+// in the language the app shows.
+func DetailTimelineUnsupported() string {
+	return Catalog.Say("detailTimelineUnsupported", nil)
+}
+
+// DetailTimelineUnsupported says "当前服务端不支持阅读记录"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineUnsupported() string {
+	return Catalog.Format(msgs.locale, "detailTimelineUnsupported", nil)
+}
+
+// DetailTimelineFootnoteIncomplete says "仅显示有记录的阅读；早期无日期记录不推测首次时间。"
+// in the language the app shows.
+func DetailTimelineFootnoteIncomplete() string {
+	return Catalog.Say("detailTimelineFootnoteIncomplete", nil)
+}
+
+// DetailTimelineFootnoteIncomplete says "仅显示有记录的阅读；早期无日期记录不推测首次时间。"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineFootnoteIncomplete() string {
+	return Catalog.Format(msgs.locale, "detailTimelineFootnoteIncomplete", nil)
+}
+
+// DetailTimelineChartAria says "按日期分布的阅读进度轨迹"
+// in the language the app shows.
+func DetailTimelineChartAria() string {
+	return Catalog.Say("detailTimelineChartAria", nil)
+}
+
+// DetailTimelineChartAria says "按日期分布的阅读进度轨迹"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineChartAria() string {
+	return Catalog.Format(msgs.locale, "detailTimelineChartAria", nil)
+}
+
+// DetailTimelineVisits says "{count} 次阅读"
+// in the language the app shows.
+func DetailTimelineVisits(count int) string {
+	return Catalog.Say("detailTimelineVisits", map[string]any{"count": count})
+}
+
+// DetailTimelineVisits says "{count} 次阅读"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineVisits(count int) string {
+	return Catalog.Format(msgs.locale, "detailTimelineVisits", map[string]any{"count": count})
+}
+
+// DetailTimelineUndated says "早期记录"
+// in the language the app shows.
+func DetailTimelineUndated() string {
+	return Catalog.Say("detailTimelineUndated", nil)
+}
+
+// DetailTimelineUndated says "早期记录"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineUndated() string {
+	return Catalog.Format(msgs.locale, "detailTimelineUndated", nil)
+}
+
+// DetailBookmarksLabel says "书签"
+// in the language the app shows.
+func DetailBookmarksLabel() string {
+	return Catalog.Say("detailBookmarksLabel", nil)
+}
+
+// DetailBookmarksLabel says "书签"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarksLabel() string {
+	return Catalog.Format(msgs.locale, "detailBookmarksLabel", nil)
+}
+
+// DetailBookmarksCount says "{count} 张"
+// in the language the app shows.
+func DetailBookmarksCount(count int) string {
+	return Catalog.Say("detailBookmarksCount", map[string]any{"count": count})
+}
+
+// DetailBookmarksCount says "{count} 张"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarksCount(count int) string {
+	return Catalog.Format(msgs.locale, "detailBookmarksCount", map[string]any{"count": count})
+}
+
+// DetailBookmarksAll says "全部"
+// in the language the app shows.
+func DetailBookmarksAll() string {
+	return Catalog.Say("detailBookmarksAll", nil)
+}
+
+// DetailBookmarksAll says "全部"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarksAll() string {
+	return Catalog.Format(msgs.locale, "detailBookmarksAll", nil)
+}
+
+// DetailBookmarksSheetTitle says "页书签 · {count} 张"
+// in the language the app shows.
+func DetailBookmarksSheetTitle(count int) string {
+	return Catalog.Say("detailBookmarksSheetTitle", map[string]any{"count": count})
+}
+
+// DetailBookmarksSheetTitle says "页书签 · {count} 张"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarksSheetTitle(count int) string {
+	return Catalog.Format(msgs.locale, "detailBookmarksSheetTitle", map[string]any{"count": count})
+}
+
+// DetailBookmarksClose says "关闭页书签"
+// in the language the app shows.
+func DetailBookmarksClose() string {
+	return Catalog.Say("detailBookmarksClose", nil)
+}
+
+// DetailBookmarksClose says "关闭页书签"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarksClose() string {
+	return Catalog.Format(msgs.locale, "detailBookmarksClose", nil)
+}
+
+// DetailBookmarksPageLabel says "第 {page} 页"
+// in the language the app shows.
+func DetailBookmarksPageLabel(page int) string {
+	return Catalog.Say("detailBookmarksPageLabel", map[string]any{"page": page})
+}
+
+// DetailBookmarksPageLabel says "第 {page} 页"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarksPageLabel(page int) string {
+	return Catalog.Format(msgs.locale, "detailBookmarksPageLabel", map[string]any{"page": page})
+}
+
+// DetailBookmarksThumbCaption says "{chapter} · 第 {page} 页"
+// in the language the app shows.
+func DetailBookmarksThumbCaption(chapter string, page int) string {
+	return Catalog.Say("detailBookmarksThumbCaption", map[string]any{"chapter": chapter, "page": page})
+}
+
+// DetailBookmarksThumbCaption says "{chapter} · 第 {page} 页"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarksThumbCaption(chapter string, page int) string {
+	return Catalog.Format(msgs.locale, "detailBookmarksThumbCaption", map[string]any{"chapter": chapter, "page": page})
+}
+
+// DetailBookmarksMore says "+{count}"
+// in the language the app shows.
+func DetailBookmarksMore(count int) string {
+	return Catalog.Say("detailBookmarksMore", map[string]any{"count": count})
+}
+
+// DetailBookmarksMore says "+{count}"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarksMore(count int) string {
+	return Catalog.Format(msgs.locale, "detailBookmarksMore", map[string]any{"count": count})
+}
+
+// DetailBookmarksEmpty says "暂无页书签"
+// in the language the app shows.
+func DetailBookmarksEmpty() string {
+	return Catalog.Say("detailBookmarksEmpty", nil)
+}
+
+// DetailBookmarksEmpty says "暂无页书签"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarksEmpty() string {
+	return Catalog.Format(msgs.locale, "detailBookmarksEmpty", nil)
 }

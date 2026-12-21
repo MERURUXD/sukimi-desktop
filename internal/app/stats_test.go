@@ -24,13 +24,21 @@ func (h *harness) readStatsLoaded() bool {
 	return sl != nil && sl.loaded && !sl.loading
 }
 
+// statsMiddayPast returns yesterday at 12:00 local time so subtracting short
+// durations never crosses midnight or a Monday week boundary.
+func statsMiddayPast() time.Time {
+	y, mo, d := time.Now().AddDate(0, 0, -1).Date()
+	return time.Date(y, mo, d, 12, 0, 0, 0, time.Local)
+}
+
 // If Shiki has reading sessions, rank works by time and open work Details from the ranking.
 func TestShikiStatsPage(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
 	s.Import(admin, shikiBook())
 	_, chapters := shikiChapters(t, admin)
-	start := time.Now().Add(-30 * time.Minute)
+	now := statsMiddayPast()
+	start := now.Add(-30 * time.Minute)
 	end := start.Add(25 * time.Minute)
 	if _, err := admin.RecordReading(context.Background(), api.ReadingSession{
 		ChapterID: int64(chapters[0]), StartedAt: start, DurationMs: (20 * time.Minute).Milliseconds(), SessionID: "s1",
@@ -38,7 +46,7 @@ func TestShikiStatsPage(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	h := newHarness(t, "NONE", nil, "")
+	h := newHarnessAt(t, "NONE", nil, "", nil, now)
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
@@ -161,7 +169,7 @@ func TestShikiStatsWorks(t *testing.T) {
 	admin := s.Admin()
 	s.Import(admin, shikiBook())
 	_, chapters := shikiChapters(t, admin)
-	now := time.Now()
+	now := statsMiddayPast()
 	var sessions []api.ReadingSession
 	for i, at := range []struct {
 		ch  int
@@ -177,7 +185,7 @@ func TestShikiStatsWorks(t *testing.T) {
 	if _, err := admin.RecordReading(context.Background(), sessions...); err != nil {
 		t.Fatal(err)
 	}
-	h := newHarness(t, "NONE", nil, "")
+	h := newHarnessAt(t, "NONE", nil, "", nil, now)
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)

@@ -1137,6 +1137,7 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 				a.syncBookmarks(d, since)
 				a.pruneRemovedBookmarks(mangaID, chapterID, removed)
 				a.pruneRemovedBookmarks(mangaID, chapterID, skipped)
+				a.deleteBookmarkMediaForPages(mangaID, chapterID, removed...)
 				res.Succeeded = append(res.Succeeded, bookmarkChapterRemovalResult{
 					MangaID:   mangaID,
 					ChapterID: chapterID,

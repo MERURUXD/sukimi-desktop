@@ -69,9 +69,10 @@ type Sample struct {
 type Basis int
 
 const (
-	BasisWork Basis = iota // this work, same mode
-	BasisMode              // all works, same mode
-	BasisAll               // all works, any mode
+	BasisWork    Basis = iota // this work, same mode
+	BasisMode                 // all works, same mode
+	BasisAll                  // all works, any mode
+	BasisWorkAll              // this work, any/unrecorded mode
 )
 
 // Pace is the estimated active time per page.
@@ -210,6 +211,7 @@ type mangaModeKey struct {
 type Index struct {
 	allRates     []time.Duration
 	byMode       map[string][]time.Duration
+	byManga      map[int][]time.Duration
 	byMangaMode  map[mangaModeKey][]time.Duration
 	allPages     []int
 	pagesByManga map[int][]int
@@ -221,6 +223,7 @@ type Index struct {
 func NewIndex(samples []Sample) *Index {
 	idx := &Index{
 		byMode:       map[string][]time.Duration{},
+		byManga:      map[int][]time.Duration{},
 		byMangaMode:  map[mangaModeKey][]time.Duration{},
 		pagesByManga: map[int][]int{},
 	}
@@ -255,10 +258,14 @@ func NewIndex(samples []Sample) *Index {
 		key := mangaModeKey{manga: s.Manga, mode: mode}
 		idx.allRates = append(idx.allRates, per)
 		idx.byMode[mode] = append(idx.byMode[mode], per)
+		idx.byManga[s.Manga] = append(idx.byManga[s.Manga], per)
 		idx.byMangaMode[key] = append(idx.byMangaMode[key], per)
 	}
 	slices.Sort(idx.allRates)
 	for _, v := range idx.byMode {
+		slices.Sort(v)
+	}
+	for _, v := range idx.byManga {
 		slices.Sort(v)
 	}
 	for _, v := range idx.byMangaMode {
@@ -298,6 +305,61 @@ func (idx *Index) Estimate(mangaIDs []int, mode string) (Pace, bool) {
 		return Pace{PerPage: sortedMedian(idx.allRates), Basis: BasisAll, Samples: len(idx.allRates)}, true
 	}
 	return Pace{}, false
+}
+
+// EstimateWorkOnly returns the pace using only samples belonging to mangaIDs:
+// same-mode records first (BasisWork), then any/unrecorded mode records for the
+// same work (BasisWorkAll). It never falls back to other works. Duplicate IDs
+// in mangaIDs are ignored.
+func (idx *Index) EstimateWorkOnly(mangaIDs []int, mode string) (Pace, bool) {
+	if idx == nil || len(mangaIDs) == 0 {
+		return Pace{}, false
+	}
+	if len(mangaIDs) == 1 {
+		if pers := idx.byMangaMode[mangaModeKey{manga: mangaIDs[0], mode: mode}]; len(pers) >= MinSamples {
+			return Pace{PerPage: sortedMedian(pers), Basis: BasisWork, Samples: len(pers)}, true
+		}
+		if pers := idx.byManga[mangaIDs[0]]; len(pers) >= MinSamples {
+			return Pace{PerPage: sortedMedian(pers), Basis: BasisWorkAll, Samples: len(pers)}, true
+		}
+		return Pace{}, false
+	}
+	ids := uniqueIDs(mangaIDs)
+	var sameMode []time.Duration
+	for _, id := range ids {
+		sameMode = append(sameMode, idx.byMangaMode[mangaModeKey{manga: id, mode: mode}]...)
+	}
+	if len(sameMode) >= MinSamples {
+		return Pace{PerPage: median(sameMode), Basis: BasisWork, Samples: len(sameMode)}, true
+	}
+	var allWork []time.Duration
+	for _, id := range ids {
+		allWork = append(allWork, idx.byManga[id]...)
+	}
+	if len(allWork) >= MinSamples {
+		return Pace{PerPage: median(allWork), Basis: BasisWorkAll, Samples: len(allWork)}, true
+	}
+	return Pace{}, false
+}
+
+// TypicalPagesWorkOnly returns the median positive PageCount for mangaIDs, or
+// 0 when this work has no recorded page counts. It never falls back to other
+// works. Duplicate IDs in mangaIDs are ignored.
+func (idx *Index) TypicalPagesWorkOnly(mangaIDs []int) int {
+	if idx == nil || len(mangaIDs) == 0 {
+		return 0
+	}
+	if len(mangaIDs) == 1 {
+		if n := idx.pagesByManga[mangaIDs[0]]; len(n) > 0 {
+			return n[len(n)/2]
+		}
+		return 0
+	}
+	var n []int
+	for _, id := range uniqueIDs(mangaIDs) {
+		n = append(n, idx.pagesByManga[id]...)
+	}
+	return medianInt(n)
 }
 
 // TypicalPages returns the median positive PageCount for mangaIDs, falling
@@ -346,6 +408,12 @@ func uniqueIDs(ids []int) []int {
 		out = append(out, id)
 	}
 	return out
+}
+
+// UsableRate returns a visit's per-page reading rate when it has enough
+// distinct pages and falls within the plausible reading-speed range.
+func UsableRate(s Sample) (time.Duration, bool) {
+	return usableRate(s)
 }
 
 func usableRate(s Sample) (time.Duration, bool) {

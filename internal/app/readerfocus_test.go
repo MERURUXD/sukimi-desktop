@@ -82,6 +82,8 @@ func TestReaderSliderFocusHoldsBarsAndResumesIdle(t *testing.T) {
 // Tab and Shift+Tab reveal hidden toolbars and move keyboard focus into them, then let normal Tab traversal continue.
 func TestReaderHiddenBarsRevealAndReachByTab(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	// Move the pointer off the row position where clicking opened the reader, which can overlap the bottom bar.
+	h.tt.MoveTo(ui.Point{X: 500, Y: 400})
 	h.tt.Advance(barIdle + time.Second)
 	if h.tt.HasText(zh.ReaderBack()) {
 		t.Fatal("Bars did not auto-hide before Tab reveal test")

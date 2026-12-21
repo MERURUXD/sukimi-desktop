@@ -354,3 +354,31 @@ func TestEstimateContinueAndBatchHelpers(t *testing.T) {
 		t.Fatalf("EstimatedMinutes(unknown) = (%d, %v), want (0, false)", got, ok)
 	}
 }
+
+func TestWorkOnlySnapshotBehavior(t *testing.T) {
+	idx := NewIndex([]Sample{
+		// Global samples on another manga with known pace and PageCount.
+		{Manga: 99, Session: SessionID(Paged), Active: 300 * time.Second, Pages: 10, PageCount: 20},
+		{Manga: 99, Session: SessionID(Paged), Active: 300 * time.Second, Pages: 10, PageCount: 20},
+		{Manga: 99, Session: SessionID(Paged), Active: 300 * time.Second, Pages: 10, PageCount: 20},
+		// Work 1 has enough pace samples across modes, but no PageCount.
+		{Manga: 1, Session: SessionID(Paged), Active: 100 * time.Second, Pages: 10},
+		{Manga: 1, Session: SessionID(Strip), Active: 100 * time.Second, Pages: 10},
+		{Manga: 1, Session: "legacy-1", Active: 100 * time.Second, Pages: 10},
+	})
+
+	snap := idx.NewWorkOnlySnapshot([]int{1}, Paged)
+	if !snap.HasPace || snap.Pace.Basis != BasisWorkAll || snap.Pace.PerPage != 10*time.Second {
+		t.Fatalf("snap = %+v, want BasisWorkAll 10s/p", snap)
+	}
+	if snap.Typical != 0 {
+		t.Fatalf("snap.Typical = %d, want 0", snap.Typical)
+	}
+	if _, ok := snap.EstimateCatchUp([]ChapterInput{{ID: 1, Pages: 0}}); ok {
+		t.Fatal("unknown-page chapter must not borrow global TypicalPages in work-only snapshot")
+	}
+	est, ok := snap.EstimateCatchUp([]ChapterInput{{ID: 1, Pages: 12}})
+	if !ok || est.Duration != 2*time.Minute || est.Pace.Basis != BasisWorkAll {
+		t.Fatalf("known-page catch-up = (%+v, %v), want 2m BasisWorkAll", est, ok)
+	}
+}

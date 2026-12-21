@@ -314,8 +314,67 @@ func TestIndexMatchesEstimateAndTypicalPages(t *testing.T) {
 				idx.Estimate([]int{99}, "")
 				idx.TypicalPages([]int{1, 2})
 				idx.TypicalPages(nil)
+				idx.EstimateWorkOnly([]int{1, 2}, Paged)
+				idx.TypicalPagesWorkOnly([]int{1, 2})
 			}
 		})
 	}
 	wg.Wait()
+}
+
+func TestWorkOnlyEstimateAndTypicalPagesNeverFallbackGlobal(t *testing.T) {
+	otherSamples := []Sample{
+		{Manga: 99, Session: SessionID(Paged), Active: 300 * time.Second, Pages: 10, PageCount: 24},
+		{Manga: 99, Session: SessionID(Paged), Active: 300 * time.Second, Pages: 10, PageCount: 24},
+		{Manga: 99, Session: SessionID(Paged), Active: 300 * time.Second, Pages: 10, PageCount: 24},
+		{Manga: 99, Session: SessionID(Strip), Active: 150 * time.Second, Pages: 10, PageCount: 24},
+		{Manga: 99, Session: SessionID(Strip), Active: 150 * time.Second, Pages: 10, PageCount: 24},
+		{Manga: 99, Session: SessionID(Strip), Active: 150 * time.Second, Pages: 10, PageCount: 24},
+	}
+
+	// Only other works have samples -> work-only returns no pace and 0 typical pages.
+	idx := NewIndex(otherSamples)
+	if _, ok := idx.EstimateWorkOnly([]int{1}, Paged); ok {
+		t.Fatal("EstimateWorkOnly must not fall back to other works")
+	}
+	if got := idx.TypicalPagesWorkOnly([]int{1}); got != 0 {
+		t.Fatalf("TypicalPagesWorkOnly = %d, want 0 when work has no page counts", got)
+	}
+	if _, ok := (*Index)(nil).EstimateWorkOnly([]int{1}, Paged); ok || (*Index)(nil).TypicalPagesWorkOnly([]int{1}) != 0 {
+		t.Fatal("nil Index must return no pace and 0 pages")
+	}
+	if _, ok := idx.EstimateWorkOnly(nil, Paged); ok || idx.TypicalPagesWorkOnly(nil) != 0 {
+		t.Fatal("empty mangaIDs must return no pace and 0 pages")
+	}
+
+	// Same work with mixed/unrecorded modes (>= MinSamples) falls back to BasisWorkAll, never to 99.
+	mixed := append(append([]Sample{}, otherSamples...),
+		Sample{Manga: 1, Session: SessionID(Paged), Active: 100 * time.Second, Pages: 10},
+		Sample{Manga: 1, Session: SessionID(Strip), Active: 80 * time.Second, Pages: 10},
+		Sample{Manga: 1, Session: "legacy-1", Active: 120 * time.Second, Pages: 10},
+	)
+	idxMixed := NewIndex(mixed)
+	p, ok := idxMixed.EstimateWorkOnly([]int{1}, Paged)
+	if !ok || p.Basis != BasisWorkAll || p.PerPage != 10*time.Second || p.Samples != 3 {
+		t.Fatalf("EstimateWorkOnly(mixed same work) = (%+v, %v), want BasisWorkAll 10s/p n=3", p, ok)
+	}
+	if got := idxMixed.TypicalPagesWorkOnly([]int{1}); got != 0 {
+		t.Fatalf("TypicalPagesWorkOnly(work without PageCount) = %d, want 0", got)
+	}
+
+	// Multi-source work aggregates across unique member IDs.
+	multi := append(append([]Sample{}, otherSamples...),
+		Sample{Manga: 10, Session: SessionID(Paged), Active: 150 * time.Second, Pages: 10, PageCount: 16},
+		Sample{Manga: 10, Session: SessionID(Paged), Active: 180 * time.Second, Pages: 10, PageCount: 20},
+		Sample{Manga: 20, Session: SessionID(Paged), Active: 210 * time.Second, Pages: 10, PageCount: 22},
+		Sample{Manga: 20, Session: SessionID(Strip), Active: 50 * time.Second, Pages: 10, PageCount: 40},
+	)
+	idxMulti := NewIndex(multi)
+	p, ok = idxMulti.EstimateWorkOnly([]int{10, 20, 10}, Paged)
+	if !ok || p.Basis != BasisWork || p.PerPage != 18*time.Second || p.Samples != 3 {
+		t.Fatalf("EstimateWorkOnly(multi with dup ID) = (%+v, %v), want BasisWork 18s/p n=3", p, ok)
+	}
+	if got := idxMulti.TypicalPagesWorkOnly([]int{10, 20, 10}); got != 22 {
+		t.Fatalf("TypicalPagesWorkOnly(multi with dup ID) = %d, want 22", got)
+	}
 }
