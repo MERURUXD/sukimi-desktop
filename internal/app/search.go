@@ -81,6 +81,7 @@ func (a *app) startSearch() {
 	if s.cancel != nil {
 		s.cancel()
 	}
+	a.pruneStrays()
 	s.ctx, s.cancel = context.WithCancel(a.sessionCtx)
 	s.slots = make(chan struct{}, searchParallel)
 	s.list.ScrollTo(0, style.Start)
@@ -98,11 +99,20 @@ func (a *app) sourcesFailed(s *search) bool {
 
 func (a *app) clearSearch() {
 	a.searchInput = ""
-	if a.section == sectionSearch && a.search != nil {
-		a.section = a.search.back
-		if a.section == "" {
-			a.section = sectionLib
+	if s := a.search; s != nil {
+		if a.section == sectionSearch {
+			a.section = s.back
+			if a.section == "" {
+				a.section = sectionLib
+			}
 		}
+		s.gen++
+		if s.cancel != nil {
+			s.cancel()
+		}
+		s.q, s.hits, s.order, s.pending, s.lib = "", nil, nil, false, stripState{}
+		s.ctx, s.cancel, s.slots = nil, nil, nil
+		a.pruneStrays()
 	}
 }
 

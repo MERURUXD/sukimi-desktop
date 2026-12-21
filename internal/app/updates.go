@@ -453,6 +453,188 @@ func (a *app) strayFrom(m *manga, source string) *manga {
 	return m
 }
 
+// activeStrayIDs collects manga IDs still referenced by active views or dialogs so pruneStrays never evicts live entries.
+func (a *app) activeStrayIDs() map[int]bool {
+	keep := make(map[int]bool)
+	mark := func(m *manga) {
+		if m != nil {
+			keep[m.id] = true
+		}
+	}
+	markHits := func(hits []*searchHit) {
+		for _, h := range hits {
+			if h == nil {
+				continue
+			}
+			for _, m := range h.items {
+				mark(m)
+			}
+		}
+	}
+	if a.browse != nil {
+		if a.browse.open != nil {
+			for _, m := range a.browse.open.items {
+				mark(m)
+			}
+		}
+		for _, r := range a.browse.pins {
+			if r == nil {
+				continue
+			}
+			for _, m := range r.items {
+				mark(m)
+			}
+		}
+	}
+	if a.search != nil {
+		markHits(a.search.hits)
+		markHits(a.search.order)
+	}
+	if a.detail != nil {
+		mark(a.detail.m)
+		if a.detail.work != nil {
+			for _, o := range a.detail.work.others {
+				if o != nil {
+					mark(o.m)
+				}
+			}
+			if a.detail.work.link != nil {
+				markHits(a.detail.work.link.hits)
+			}
+		}
+	}
+	if a.reader != nil {
+		if a.reader.d != nil {
+			mark(a.reader.d.m)
+		}
+		if a.reader.home != nil {
+			mark(a.reader.home.m)
+		}
+	}
+	if a.flight != nil {
+		mark(a.flight.m)
+	}
+	for _, m := range a.laterList.items {
+		mark(m)
+	}
+	for id, card := range a.shelfWorks {
+		keep[id] = true
+		mark(card)
+	}
+	if a.libraryAdd != nil {
+		mark(a.libraryAdd.target)
+		for _, m := range a.libraryAdd.matches {
+			mark(m)
+		}
+	}
+	if a.history != nil {
+		for _, r := range a.history.rows {
+			keep[r.manga] = true
+		}
+	}
+	if a.updates != nil {
+		for _, r := range a.updates.rows {
+			keep[r.manga] = true
+		}
+	}
+	if a.homePage != nil {
+		for _, r := range a.homePage.reads {
+			keep[r.Manga] = true
+		}
+		for _, r := range a.homePage.recent {
+			keep[r.Manga.ID] = true
+		}
+		for id := range a.homePage.week.works {
+			keep[id] = true
+		}
+		for _, r := range a.homePage.stats.reads {
+			keep[r.Manga] = true
+		}
+	}
+	if a.downloads != nil {
+		for _, d := range a.downloads.queue {
+			keep[d.manga] = true
+		}
+	}
+	if a.stats != nil {
+		for _, r := range a.stats.reads {
+			keep[r.manga] = true
+		}
+		for _, sl := range a.stats.slices {
+			if sl == nil {
+				continue
+			}
+			for _, rk := range sl.top {
+				mark(rk.m)
+			}
+			for _, rk := range sl.all {
+				mark(rk.m)
+			}
+		}
+		for _, w := range a.stats.wrows.rows {
+			mark(w.m)
+			mark(w.lib)
+		}
+		if a.stats.log != nil {
+			for id := range a.stats.log.info {
+				keep[id] = true
+			}
+			for _, r := range a.stats.log.reads {
+				keep[r.manga] = true
+			}
+		}
+	}
+	if a.migration != nil {
+		keep[a.migration.pair.from] = true
+		keep[a.migration.pair.to] = true
+	}
+	if a.migSheet != nil {
+		mark(a.migSheet.from)
+		mark(a.migSheet.to)
+	}
+	if a.migrationSearch != nil {
+		keep[a.migrationSearch.fromID] = true
+		markHits(a.migrationSearch.hits)
+	}
+	if a.batchMig != nil {
+		for _, it := range a.batchMig.items {
+			if it == nil {
+				continue
+			}
+			mark(it.from)
+			mark(it.to)
+			for _, m := range it.hits {
+				mark(m)
+			}
+		}
+	}
+	if a.bookmarkGallery != nil {
+		for _, raw := range a.bookmarkGallery.raw {
+			keep[raw.MangaID] = true
+		}
+	}
+	return keep
+}
+
+// pruneStrays removes non-library cache entries no longer referenced by any active view (or already promoted to a.mangas)
+// and immediately trims unreferenced cover bitmaps from memory.
+func (a *app) pruneStrays() {
+	if len(a.strays) == 0 {
+		return
+	}
+	keep := a.activeStrayIDs()
+	removed := false
+	for id := range a.strays {
+		if a.mangaByID(id) != nil || !keep[id] {
+			delete(a.strays, id)
+			removed = true
+		}
+	}
+	if removed {
+		a.trimCovers()
+	}
+}
+
 // Favorites are used to break ties within the same read-status tier (see updateFavorites).
 // updateDays returns the day-and-work groups with the favorites used to sort them.
 func (a *app) updateDays(u *updates) (map[int]bool, []updateDay) {

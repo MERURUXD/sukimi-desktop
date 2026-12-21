@@ -226,6 +226,7 @@ func (a *app) acceptLibraryManga(fresh, target *manga, downloadRevision uint64) 
 		a.mangas = append(a.mangas, target)
 	}
 	delete(a.removedLibrary, fresh.id)
+	delete(a.strays, fresh.id)
 	a.indexTags()
 }
 
