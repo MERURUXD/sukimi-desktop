@@ -85,21 +85,53 @@ func (a *app) syncAwake() {
 	}
 }
 
+func (a *app) isFullScreen() bool {
+	return a.shell.fullScreen != nil && a.shell.fullScreen()
+}
+
+// onLeaveFullScreen clears reader fullscreen ownership when the window leaves fullscreen natively or via win.Hide.
+func (a *app) onLeaveFullScreen() {
+	a.readerEnteredFull = false
+}
+
 // Track fullscreen entered by the reader itself and restore it on reader exit.
 func (a *app) toggleFullScreen() {
 	if a.shell.setFullScreen == nil {
 		return
 	}
-	on := !a.shell.fullScreen()
-	a.shell.setFullScreen(on)
-	a.readerFull = on
+	wasFull := a.isFullScreen()
+	a.shell.setFullScreen(!wasFull)
+	a.readerEnteredFull = !wasFull
+}
+
+// toggleWindowFullScreen toggles fullscreen as a window-level action, not owned by the reader.
+func (a *app) toggleWindowFullScreen() {
+	if a.shell.setFullScreen == nil {
+		return
+	}
+	a.shell.setFullScreen(!a.isFullScreen())
+	a.readerEnteredFull = false
 }
 
 func (a *app) leaveFullScreen() {
-	if a.readerFull && a.shell.setFullScreen != nil {
+	if a.readerEnteredFull && a.isFullScreen() && a.shell.setFullScreen != nil {
 		a.shell.setFullScreen(false)
 	}
-	a.readerFull = false
+	a.readerEnteredFull = false
+}
+
+func (a *app) handleFullScreenShortcut() {
+	if macUI || a.closeAsk != nil || a.anyMenuOpen() {
+		return
+	}
+	a.toggleWindowFullScreen()
+}
+
+func (a *app) handleSettingsShortcut() {
+	if macUI || a.closeAsk != nil || a.anyMenuOpen() {
+		return
+	}
+	a.openSettingsCommand()
 }
 
 func (a *app) toggleMode() {

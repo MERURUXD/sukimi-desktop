@@ -208,16 +208,16 @@ type app struct {
 	drafts                    settingsDrafts
 	askOut                    bool
 
-	detail        *detail
-	flight        *flight
-	shift         *themeShift
-	themeOverride string // Run-only appearance override when the preference is to follow the system.
-	syncer        *progress.Syncer
-	updatePoll    int // Update-check polling generation; see pollUpdates.
-	reader        *reader
-	awakeRelease  func() // Releases the keep-awake request made by the reader.
-	readerFull    bool   // The reader entered fullscreen and must restore the previous window state on exit.
-	readerTab     int    // Last open reader settings tab, restored when the panel reopens.
+	detail            *detail
+	flight            *flight
+	shift             *themeShift
+	themeOverride     string // Run-only appearance override when the preference is to follow the system.
+	syncer            *progress.Syncer
+	updatePoll        int // Update-check polling generation; see pollUpdates.
+	reader            *reader
+	awakeRelease      func() // Releases the keep-awake request made by the reader.
+	readerEnteredFull bool   // Fullscreen was entered via a reader entry point and should be exited when leaving the reader.
+	readerTab         int    // Last open reader settings tab, restored when the panel reopens.
 	// Per-work reader settings on this device; readerScope selects what reader edits change (scopeWork or scopeGlobal).
 	prefs        *readerprefs.Store
 	readerScope  int
@@ -599,6 +599,11 @@ func (a *app) view() {
 	})
 
 	themeScope(func() {
+		// Register desktop shortcuts outside screen switching on non-macOS platforms; macOS binds Cmd+, and Ctrl+Cmd+F via macMenu.
+		ui.Show(live(func() bool { return !macUI }), func() {
+			ui.Shortcut(0, ui.KeyF11, act(a.handleFullScreenShortcut))
+			ui.Shortcut(ui.Ctrl, ui.KeyComma, act(a.handleSettingsShortcut))
+		})
 		// A theme or preference change rebuilds the view. Read keyboard focus from the old sidebar while it still exists and restore it afterward.
 		a.navFocused = a.mainNav.Valid() && a.mainNav.Focused()
 		// Main pages capture session objects such as Home and the download queue.

@@ -545,7 +545,7 @@ func (a *app) detailBar() {
 	t := ui.Untrack(c.Theme)
 	scroll := d.list.state()
 	stuck := func() bool { return scroll.Y() > 240 }
-	room := ui.Row().PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-10), style.Right(capsRoom()), style.Height(barH))
+	room := ui.Row().PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-10), style.Right(live(a.capsRoom)), style.Height(barH))
 	room.Children(func() {
 		ui.DynamicOn(stuck, func(isStuck bool) {
 			a.detailBarPill(d, t, isStuck)
