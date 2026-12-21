@@ -27,9 +27,10 @@ type popSource struct {
 	// peek, when set and true, fades the whole open panel out without closing it so the content underneath can be checked.
 	// Input, scroll position and the open state stay as they are; the control that holds peek keeps the pointer captured.
 	peek func() bool
-	// modal traps Tab traversal inside the open popover and restores focus to anchor when *open becomes false.
-	modal bool
-	onTab func(back bool)
+	// modal traps Tab traversal inside the open popover and restores focus to focusAnchor (or anchor) when *open becomes false.
+	modal       bool
+	focusAnchor ui.Element
+	onTab       func(back bool)
 }
 
 // popView holds the inputs for one morph frame.
@@ -97,23 +98,28 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			// Popover shortcuts handle Escape before an underlying dialog. Unregister them while closing so the next Escape is not swallowed.
 			ui.Show(live(func() bool { return *open }), func() {
 				guard := ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).OverlayShortcut(0, ui.KeyEscape, act(func() { *open = false }))
-				if src.modal {
+				if src.modal && src.onTab != nil {
 					guard.OverlayShortcut(0, ui.KeyTab, func() {
-						if src.onTab != nil {
-							src.onTab(false)
-						}
+						src.onTab(false)
 					})
 					guard.OverlayShortcut(ui.Shift, ui.KeyTab, func() {
-						if src.onTab != nil {
-							src.onTab(true)
-						}
+						src.onTab(true)
 					})
 				}
 			})
 			if src.modal {
+				if src.onTab == nil {
+					// Gate native Modal() on *open so Tab traversal and assistive-tech isolation stay confined while open
+					// and release immediately when closing begins (preserving close animations and reopen clicks).
+					ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).Hidden(live(func() bool { return !*open })).Modal()
+				}
+				restoreTarget := anchor
+				if src.focusAnchor != (ui.Element{}) {
+					restoreTarget = src.focusAnchor
+				}
 				ui.Watch(live(func() bool { return *open }), func(now, was bool) {
-					if was && !now && p.FocusWithin() && anchor.Valid() {
-						anchor.Focus(ui.FocusOptions{PreventScroll: true})
+					if was && !now && p.FocusWithin() && restoreTarget.Valid() {
+						restoreTarget.Focus(ui.FocusOptions{PreventScroll: true})
 					}
 				})
 			}

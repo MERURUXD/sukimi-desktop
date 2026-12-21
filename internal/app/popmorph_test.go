@@ -476,7 +476,8 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 		t.Fatalf("Reader settings did not settle open: pop=%v phase=%v", r.pop, r.setMotion.phase)
 	}
 
-	h.click(zh.ReaderSettings())
+	h.tt.ClickAt(ui.Point{X: setBtn.X + setBtn.W/2, Y: setBtn.Y + setBtn.H/2})
+	h.tt.Frame()
 	if r.pop != popNone {
 		t.Fatal("Clicking the settings button did not start collapsing the panel")
 	}
@@ -849,6 +850,10 @@ func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 	closedImg := h.tt.Image()
 
 	act(func() { h.a.readerTab = 1 })()
+	setBtn, ok := h.tt.Find(zh.ReaderSettings())
+	if !ok {
+		t.Fatal("Could not find the Reader Settings button")
+	}
 	h.click(zh.ReaderSettings())
 	h.tt.Advance(time.Second)
 	r := h.a.reader
@@ -871,7 +876,7 @@ func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 	}
 
 	// Closing from the Settings trigger must fade and unmount the child menu with its parent's content, never leave it floating.
-	h.click(zh.ReaderSettings())
+	h.tt.ClickAt(ui.Point{X: setBtn.X + setBtn.W/2, Y: setBtn.Y + setBtn.H/2})
 	h.tt.Frame()
 	if r.pop != popNone {
 		t.Fatal("Clicking the settings button did not close the settings panel")
@@ -931,6 +936,10 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 	h.tt.Advance(time.Second)
 
 	act(func() { h.a.readerTab = 1 })()
+	setBtn, ok := h.tt.Find(zh.ReaderSettings())
+	if !ok {
+		t.Fatal("Could not find the reader settings button")
+	}
 	h.click(zh.ReaderSettings())
 	h.tt.Advance(400 * time.Millisecond)
 	r := h.a.reader
@@ -966,7 +975,7 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 		t.Fatalf("The submenu already covered the sample point at 32 ms, so intermediate and full sizes cannot be distinguished")
 	}
 
-	h.click(zh.ReaderSettings())
+	h.tt.ClickAt(ui.Point{X: setBtn.X + setBtn.W/2, Y: setBtn.Y + setBtn.H/2})
 	h.tt.Frame()
 	if r.pop != popNone {
 		t.Fatal("Clicking the settings button did not trigger closing")

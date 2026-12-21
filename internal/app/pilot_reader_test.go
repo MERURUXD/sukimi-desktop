@@ -271,7 +271,8 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	}
 
 	// 6. The toolbar hides when idle and reappears when the pointer reaches the top edge.
-	tt.MoveTo(ui.Point{X: 600, Y: 400})
+	// Clear toolbar focus restored when closing the modal reader popovers so pointer idle can auto-hide the bars.
+	tt.ClickAt(ui.Point{X: 600, Y: 400})
 	tt.Frame()
 	tt.Advance(barIdle + 100*time.Millisecond)
 	tt.Frame()

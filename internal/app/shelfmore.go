@@ -414,6 +414,7 @@ func (a *app) filterButton() {
 	src := popSource{
 		reopen:  press,
 		glass:   true,
+		modal:   true,
 		hovered: &hov,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
@@ -479,6 +480,7 @@ func (a *app) islandFilterButton() {
 	b.OnClick(press)
 	src := popSource{
 		reopen:  press,
+		modal:   true,
 		hovered: &hovBool,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))

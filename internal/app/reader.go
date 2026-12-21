@@ -2562,7 +2562,7 @@ func (a *app) readerModeButtons(r *reader) {
 }
 
 // Sync outside-click and Escape dismissal back to reader state; slide and fade the popover from below the toolbar.
-func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radius float32, peek func() bool,
+func (r *reader) popover(which readerPop, anchor, focusAnchor ui.Element, m *popMotion, radius float32, peek func() bool,
 	place func() ui.Placement, panel func(p ui.Element), body func()) {
 	open := r.pop == which
 	lastPop, lastOpen := r.pop, open
@@ -2577,13 +2577,13 @@ func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radiu
 		}
 		lastPop, lastOpen = r.pop, open
 	})
-	popMorph(anchor, &open, m, popSource{slide: true, reopen: act(func() { r.pop = which }), peek: peek}, radius, place, panel, body)
+	popMorph(anchor, &open, m, popSource{slide: true, modal: true, focusAnchor: focusAnchor, reopen: act(func() { r.pop = which }), peek: peek}, radius, place, panel, body)
 }
 
 func (a *app) chapterMenu(left, anchor ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	r.popover(popChapters, left, &r.chMotion, menuR, nil, func() ui.Placement {
+	r.popover(popChapters, left, anchor, &r.chMotion, menuR, nil, func() ui.Placement {
 		return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(menuW)).Label(m.ReaderChapterMenu())
@@ -2726,7 +2726,7 @@ func (a *app) readerSettings(tools, anchor ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	peek := live(func() bool { return r.peek && r.pop == popSettings })
-	r.popover(popSettings, tools, &r.setMotion, sheetR, peek, func() ui.Placement {
+	r.popover(popSettings, tools, anchor, &r.setMotion, sheetR, peek, func() ui.Placement {
 		return ui.Placement{Side: ui.SideBottom, Align: style.End, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(readerPanelW)).Label(m.ReaderSettings())

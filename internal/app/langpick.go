@@ -144,6 +144,7 @@ func langPicker(f *langFilter, def func() []string, counts func() []langCount, o
 	ui.Show(live(func() bool { return !f.fromIsland }), func() {
 		src := popSource{
 			glass:   true,
+			modal:   true,
 			hovered: &hovBool,
 			glyph: func() {
 				ui.Icon(iconGlobe).Style(s.Width(15), s.Height(15))
@@ -219,6 +220,7 @@ func langPickerIsland(f *langFilter, def func() []string, counts func() []langCo
 		}
 		src := popSource{
 			tint:    tint,
+			modal:   true,
 			hovered: &hovBool,
 			glyph: func() {
 				ui.Icon(iconGlobe).Style(s.Width(15), s.Height(15))

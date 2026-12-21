@@ -248,14 +248,15 @@ func (a *app) panelPick(key, label string, getOpts func() []option, value func()
 	})
 }
 
-func (a *app) bgSwatches() {
+func (a *app) bgSwatches() ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	var first ui.Element
 	ui.Row().Style(style.Gap(10)).Children(func() {
 		for _, o := range readerBgOptions(m) {
 			o := o
 			on := live(func() bool { return a.pc().readerBg() == o.value })
-			ui.ButtonBase().Key("背景-"+o.value).Label(m.ReaderBackgroundSwatch(o.label)).Tooltip(o.label).Checked(on).
+			b := ui.ButtonBase().Key("背景-"+o.value).Label(m.ReaderBackgroundSwatch(o.label)).Tooltip(o.label).Checked(on).
 				Style(
 					style.Width(swatchD), style.Height(swatchD), style.Radius(swatchD/2),
 					style.Background(func() style.Color { return readerBackground(c.Theme(), o.value) }),
@@ -267,8 +268,12 @@ func (a *app) bgSwatches() {
 						return c.Theme().Border
 					}),
 				).OnClick(act(func() { a.setReaderBg(o.value) }))
+			if first == (ui.Element{}) {
+				first = b
+			}
 		}
 	})
+	return first
 }
 
 // Preload uses the same 1–10 stepper in both surfaces. With double pages, count spreads and adjust the accessible labels.
@@ -366,10 +371,11 @@ func panelSwitch(label string, on func() bool, set func(bool)) {
 }
 
 // Filter percentage slider shared by the popup and Settings.
-func percentSlider(label string, v *float64, lo, hi float64, preview, commit func()) {
+func percentSlider(label string, v *float64, lo, hi float64, preview, commit func()) ui.Element {
+	var sl ui.Element
 	ui.Row().Key(label).Style(style.Gap(12), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		dragging, dirty := false, false
-		sl := slider(v, lo, hi, ui.SliderOptions{Step: 5}).Label(label).Style(style.Width(150))
+		sl = slider(v, lo, hi, ui.SliderOptions{Step: 5}).Label(label).Style(style.Width(150))
 		finish := func() {
 			dragging = false
 			if dirty {
@@ -400,6 +406,7 @@ func percentSlider(label string, v *float64, lo, hi float64, preview, commit fun
 			Style(style.Width(40), style.TextAlign(style.End), style.FontSize(fontSmall),
 				style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.FontFeatures("tnum"))
 	})
+	return sl
 }
 
 func (a *app) filterControls() {
@@ -413,7 +420,7 @@ func (a *app) filterControls() {
 		}
 	}
 	row := func(name, label string, v *float64, lo, hi float64) {
-		a.prefLine([]string{name}, label, func() { percentSlider(label, v, lo, hi, preview, set) })
+		a.prefLine([]string{name}, label, func() ui.Element { return percentSlider(label, v, lo, hi, preview, set) })
 	}
 	row("bright", m.ReaderBrightness(), &r.bright, 30, 100)
 	row("warm", m.ReaderWarmth(), &r.warm, 0, 60)
