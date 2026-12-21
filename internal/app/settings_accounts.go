@@ -345,7 +345,7 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 					OnClick(act(remove))
 			case v.resetFor == u.ID:
 				cancel := act(func() { v.resetFor, v.resetPassword = 0, "" })
-				ui.Text(u.Name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1), s.MaxWidth(160))
+				ui.Text(u.Name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 				field, in := kitTextInput(&v.resetPassword, kitInputOpts{Size: sizeSM, Label: m.SettingsNewPasswordFor(u.Name),
 					Placeholder: m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), Password: true, Disabled: v.busy})
 				field.Style(s.Grow(1), s.MinWidth(140))

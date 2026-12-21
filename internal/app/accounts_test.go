@@ -149,24 +149,29 @@ func TestShikiUserManagement(t *testing.T) {
 	}
 }
 
-// Inline password reset on a narrow window must truncate long usernames, keep the password input usable, and keep Cancel/Save within the content right edge.
+// Inline password reset on a narrow window must truncate long usernames, keep the password input usable, and keep Cancel/Save within the content right edge; on a wide window medium-length usernames must not be truncated.
 func TestShikiResetPasswordRowNarrowLongName(t *testing.T) {
 	const (
 		winW     = 860
 		winH     = 720
+		wideW    = 1400
 		longName = "very_long_reader_account_name_exceeding_fifty_chars_01"
+		mediumEN = "reader_account_2024_alpha"
+		mediumZH = "漫画爱好者阅读账号二〇二四"
 	)
 
 	s := shikitest.Start(t)
 	s.AddUser(longName, "reader-pass-1")
+	s.AddUser(mediumEN, "reader-pass-2")
+	s.AddUser(mediumZH, "reader-pass-3")
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Resize(float32(winW), float32(1800))
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	openSettingsTab(h, tabServer)
-	h.until("account management with long username", func() bool {
-		return h.tt.HasText(shikitest.AdminName) && h.tt.HasText(longName)
+	h.until("account management with test usernames", func() bool {
+		return h.tt.HasText(shikitest.AdminName) && h.tt.HasText(longName) && h.tt.HasText(mediumEN) && h.tt.HasText(mediumZH)
 	})
 
 	hoverRow(h, longName)
@@ -212,8 +217,9 @@ func TestShikiResetPasswordRowNarrowLongName(t *testing.T) {
 				t.Fatalf("save button %q is missing; visible text: %q", m.SettingsActionSave(), h.tt.Texts())
 			}
 
-			if inputRect.W < 140 {
-				t.Errorf("password input width = %.1f, want >= 140 (name=%+v input=%+v cancel=%+v save=%+v)", inputRect.W, nameRect, inputRect, cancelRect, saveRect)
+			// h.tt.Find resolves the inner TextInputElement inside kitTextInput (outer MinWidth 140 minus 28 DIP horizontal padding ≈ 112).
+			if inputRect.W < 110 {
+				t.Errorf("password input inner width = %.1f, want >= 110 (name=%+v input=%+v cancel=%+v save=%+v)", inputRect.W, nameRect, inputRect, cancelRect, saveRect)
 			}
 			if right := cancelRect.X + cancelRect.W; right > limit+1 {
 				t.Errorf("cancel button right edge = %.1f, exceeds content right limit %.1f", right, limit)
@@ -230,6 +236,59 @@ func TestShikiResetPasswordRowNarrowLongName(t *testing.T) {
 			if cancelRect.X+cancelRect.W > saveRect.X+0.5 {
 				t.Errorf("cancel button (right=%.1f) overlaps save button (left=%.1f)", cancelRect.X+cancelRect.W, saveRect.X)
 			}
+		})
+	}
+
+	h.tt.SetLocale("zh-Hans")
+	h.tt.SetDark(false)
+	h.tt.Resize(float32(wideW), float32(1800))
+	h.tt.Frame()
+	h.click(zh.CommonCancel())
+	h.until("cancel long username reset", func() bool {
+		return h.a.accounts != nil && h.a.accounts.resetFor == 0
+	})
+
+	for _, medium := range []struct {
+		name     string
+		username string
+	}{
+		{name: "wide/medium-en", username: mediumEN},
+		{name: "wide/medium-zh", username: mediumZH},
+	} {
+		t.Run(medium.name, func(t *testing.T) {
+			h.tt.Resize(float32(wideW), float32(1800))
+			h.tt.Frame()
+
+			hoverRow(h, medium.username)
+			h.click(zh.SettingsResetPassword())
+			h.until("inline reset password row for "+medium.username, func() bool {
+				return h.a.accounts != nil && h.a.accounts.resetFor != 0 && h.tt.HasText(zh.SettingsActionSave())
+			})
+
+			h.tt.Resize(float32(wideW), float32(winH))
+			h.tt.Frame()
+
+			nameRect, ok := h.tt.Find(medium.username)
+			if !ok {
+				t.Fatalf("medium username %q is missing; visible text: %q", medium.username, h.tt.Texts())
+			}
+			inputRect, ok := h.tt.Find(zh.SettingsNewPasswordFor(medium.username))
+			if !ok {
+				t.Fatalf("password input %q is missing; visible text: %q", zh.SettingsNewPasswordFor(medium.username), h.tt.Texts())
+			}
+			if nameRect.W <= 160 {
+				t.Errorf("medium username %q width = %.1f in %dx%d window, want > 160 (must not be artificially truncated)", medium.username, nameRect.W, wideW, winH)
+			}
+			if inputRect.W < 110 {
+				t.Errorf("password input inner width = %.1f, want >= 110", inputRect.W)
+			}
+
+			h.tt.Resize(float32(wideW), float32(1800))
+			h.tt.Frame()
+			h.click(zh.CommonCancel())
+			h.until("cancel "+medium.username+" reset", func() bool {
+				return h.a.accounts != nil && h.a.accounts.resetFor == 0
+			})
 		})
 	}
 }
