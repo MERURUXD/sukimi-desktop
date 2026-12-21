@@ -77,6 +77,9 @@ func (a *app) initWorkDetail(d *detail) {
 func (d *detail) cancelWorkDetail() {
 	if d != nil && d.work != nil {
 		d.work.cancel()
+		for _, md := range d.work.others {
+			md.cancelLoad()
+		}
 	}
 }
 

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -345,11 +347,15 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 	d := &detail{m: m}
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
+	a.cancelReaderRequest()
 	a.readerRequest++
 	request := a.readerRequest
-	s, ctx, id := a.conn, a.sessionCtx, m.id
+	reqCtx, reqCancel := context.WithCancel(a.sessionCtx)
+	a.readerReqCancel = reqCancel
+	s, ctx, id := a.conn, reqCtx, m.id
 	snaps, server, cached := a.snaps, a.account, a.inLibrary(m)
 	a.later(func() func() {
+		defer reqCancel()
 		// Open immediately from a snapshot that has the requested chapter; otherwise it may have appeared since the snapshot.
 		// Navigation uses the chapter list and progress is written per chapter. The later refresh supplies current bookmarks.
 		if !cached {
@@ -362,6 +368,7 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 					failed()
 					return
 				}
+				a.readerReqCancel = nil
 				snap.fill(d)
 				a.restoreBookmarks(d, 0)
 				a.restoreDetailDownloads(d, 0)
@@ -375,9 +382,12 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 				failed()
 				return
 			}
+			a.readerReqCancel = nil
 			if err != nil {
 				failed()
-				a.fail(a.messages().UpdatesOpenFailed(errorDetail(a.messages(), err)))
+				if !errors.Is(err, context.Canceled) {
+					a.fail(a.messages().UpdatesOpenFailed(errorDetail(a.messages(), err)))
+				}
 				return
 			}
 			d.fill(r)

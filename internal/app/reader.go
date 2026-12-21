@@ -390,14 +390,18 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	}
 	a.enterFrom(from)
 	ch := d.chapters[i]
+	a.cancelReaderRequest()
 	a.readerRequest++
 	request := a.readerRequest
-	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
+	origin := a.readerOrigin()
+	reqCtx, reqCancel := context.WithCancel(a.sessionCtx)
+	a.readerReqCancel = reqCancel
+	a.readerReqDetail = origin.detail
+	load, ctx, loadMeta := a.pageLoader(), reqCtx, a.metaLoader(d)
 	// Record pending metadata writes and the current sequence. Writes that complete during opening may be absent from both the fetched result and the pending set.
 	inFlight, stamp, clears, acks := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears, a.metaWrites.acks
 	// A restore during opening cannot mark this detail for bookmark refresh yet: it is not installed in the reader.
 	restores := a.restoreMark()
-	origin := a.readerOrigin()
 	gen, post := a.gen, a.post
 	var opening *reader
 	finished := false
@@ -411,6 +415,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		return a.readerOrigin() == origin
 	}
 	a.later(func() func() {
+		defer reqCancel()
 		// Share the same opening delay between showing a loading reader and waiting for work settings. The page list can take longer; on a settings timeout, keep the saved layout.
 		metaCtx, cancel := context.WithTimeout(ctx, readerOpenWait)
 		defer cancel()
@@ -450,6 +455,10 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		meta, metaErr := mr.meta, mr.err
 		return func() {
 			finished = true
+			if request == a.readerRequest {
+				a.readerReqCancel = nil
+				a.readerReqDetail = nil
+			}
 			if !valid() {
 				abandon()
 				return
@@ -459,7 +468,9 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				if opening != nil {
 					a.closeReader()
 				}
-				a.fail(readerLoadMessage(m, err))
+				if !errors.Is(err, context.Canceled) {
+					a.fail(readerLoadMessage(m, err))
+				}
 				return
 			}
 			// A live refresh may have replaced the snapshot and moved the chapter index. Look it up again by ID.
