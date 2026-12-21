@@ -737,9 +737,9 @@ func TestDetailUnifiedNarrowLayoutProtectsTitlesAndWrapsTabs(t *testing.T) {
 	}
 }
 
-// Single-source detail pages keep standard column widths below 960px, while narrow unified pages size their progress and date
-// columns to the actual labels in the view so English/Chinese in-progress strings and cross-year dates neither truncate nor wrap
-// and all rows stay vertically aligned.
+// Both single-source and unified detail pages compact their progress and date columns below 960px to the actual labels in the view
+// so English/Chinese in-progress strings and cross-year dates neither truncate nor wrap and all rows stay vertically aligned.
+// Wide windows (1100px+) retain standard chDateW column widths.
 func TestDetailNarrowColumnAlignmentAndNoTruncation(t *testing.T) {
 	crossYear := time.Date(2025, 12, 30, 12, 0, 0, 0, time.UTC).Unix()
 	applyStates := func(chs []chapter) {
@@ -795,30 +795,39 @@ func TestDetailNarrowColumnAlignmentAndNoTruncation(t *testing.T) {
 			if dateR.H >= 24 {
 				t.Fatalf("%s %s: cross-year date %q wrapped onto multiple lines (H=%.1f)", mode, locale, crossDate, dateR.H)
 			}
+
+			sameYearDate := chapterDate(m, u.line("4").versions[0].ch().uploaded, time.Now())
+			// Clear forecast state while locating the row date so Tester.Find does not hit the overview strip's "Last updated" label in English.
+			savedForecasts := u.a.updateForecasts
+			act(func() { u.a.updateForecasts = nil })()
+			u.settle()
+			sameR, ok := u.tt.Find(sameYearDate)
+			act(func() { u.a.updateForecasts = savedForecasts })()
+			u.settle()
+			if !ok {
+				t.Fatalf("%s %s: missing same-year date %q", mode, locale, sameYearDate)
+			}
+			if diff := (sameR.X + sameR.W) - (dateR.X + dateR.W); diff < -1 || diff > 1 {
+				t.Fatalf("%s %s: date column misaligned between rows (%v vs %v)", mode, locale, sameR, dateR)
+			}
+
+			// Wide window (1100x720) preserves standard chDateW width.
 			if !unified {
-				if dateR.W < chDateW-1 {
-					t.Fatalf("%s %s: single-source date column compacted at 860px (W=%.1f, want %d)", mode, locale, dateR.W, chDateW)
-				}
-			} else {
-				sameYearDate := chapterDate(m, u.line("4").versions[0].ch().uploaded, time.Now())
-				// Clear forecast state while locating the row date so Tester.Find does not hit the overview strip's "Last updated" label in English.
-				savedForecasts := u.a.updateForecasts
-				act(func() { u.a.updateForecasts = nil })()
+				u.tt.Resize(1100, 720)
+				act(func() { u.a.detail.list.jump(1, style.Start) })()
 				u.settle()
-				singleR, ok := u.tt.Find(sameYearDate)
-				act(func() { u.a.updateForecasts = savedForecasts })()
-				u.settle()
+				wideDateR, ok := u.tt.Find(crossDate)
 				if !ok {
-					t.Fatalf("%s %s: missing single-version date %q", mode, locale, sameYearDate)
+					t.Fatalf("%s %s wide: missing cross-year date %q", mode, locale, crossDate)
 				}
-				if diff := (singleR.X + singleR.W) - (dateR.X + dateR.W); diff < -1 || diff > 1 {
-					t.Fatalf("%s %s: unified date column misaligned between single-version (%v) and multi-version (%v) rows", mode, locale, singleR, dateR)
+				if wideDateR.W < chDateW-1 {
+					t.Fatalf("%s %s wide: single-source date column compacted at 1100px (W=%.1f, want %d)", mode, locale, wideDateR.W, chDateW)
 				}
 			}
 		}
 	}
 
-	// 1. Single-source detail page at 860x720.
+	// 1. Single-source detail page at 860x720 (and 1100x720 check).
 	single := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐之间", chapters: []string{"第1话 出航", "第2话 潮声", "第3话 灯塔", "第4话 雨夜"}},
 	))
@@ -834,4 +843,251 @@ func TestDetailNarrowColumnAlignmentAndNoTruncation(t *testing.T) {
 	act(func() { applyStates(unified.a.detail.chapters) })()
 	unified.settle()
 	checkLabels(t, unified, "unified", true)
+}
+
+// Narrow windows (< chCompactAt) unify compact column-width measurement across single-source and unified views, cap the progress column at chProgW,
+// and drop the trailing remaining-time suffix on in-progress rows visually (while preserving full accessibility labels) so long chapter titles stay readable.
+// Wide windows (1100x720) preserve full progress+estimate copy, standard row heights (48px/36px), and alignment.
+func TestDetailCompactChapterProgressWidthProtectsTitles(t *testing.T) {
+	const (
+		longInProg = "在无尽潮汐与星光之间寻找失落航标的漫长旅程记录"
+		longNext   = "跨越风暴与暗礁驶向远方灯塔的终章序曲"
+		longUnread = "夏日祭典与海风之夜的秘密航线回忆"
+		inProgFull = "第3话 " + longInProg
+	)
+
+	setupPaceAndChapters := func(u *unifiedHarness) {
+		act(func() {
+			d := u.a.detail
+			for i := range d.chapters {
+				d.chapters[i].pages = 24
+			}
+			if d.work != nil {
+				for _, md := range d.work.others {
+					for i := range md.chapters {
+						md.chapters[i].pages = 24
+					}
+				}
+			}
+			d.chapters[2].lastPage = 11
+			d.chapters[2].lastReadAt = 200
+			d.chapters[2].bookmarked = true
+			d.lastRead = d.chapters[2].id
+			seedReadPaceForDetail(u.a, d.m.id)
+		})()
+		u.settle()
+	}
+
+	single := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{
+			source: "竹林书屋",
+			title:  "潮汐之间",
+			chapters: []string{
+				"第1话 出航",
+				"第2话 潮声",
+				inProgFull,
+				"第4话 " + longNext,
+				"第5话 " + longUnread,
+			},
+			read: []string{"第1话 出航", "第2话 潮声"},
+		},
+	))
+	setupPaceAndChapters(single)
+
+	unified := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{
+			source: "竹林书屋",
+			title:  "潮汐之间",
+			chapters: []string{
+				"第1话 出航",
+				"第2话 潮声",
+				inProgFull,
+				"第4话 " + longNext,
+			},
+			read: []string{"第1话 出航", "第2话 潮声"},
+		},
+		unifiedSource{
+			source: "青空漫画",
+			title:  "潮汐之间 连载版",
+			chapters: []string{
+				"第1話 出航",
+				"第2話 潮声",
+				"第3話 " + longInProg,
+				"第4話 " + longNext,
+				"第5話 " + longUnread,
+			},
+			read: []string{"第1話 出航"},
+		},
+	))
+	setupPaceAndChapters(unified)
+
+	cases := []struct {
+		name    string
+		u       *unifiedHarness
+		unified bool
+	}{
+		{name: "single", u: single, unified: false},
+		{name: "unified", u: unified, unified: true},
+	}
+	configs := []struct {
+		locale string
+		dark   bool
+	}{
+		{locale: "zh-Hans", dark: false},
+		{locale: "en", dark: true},
+	}
+
+	for _, tc := range cases {
+		for _, cfg := range configs {
+			m := locales.In(cfg.locale)
+			tc.u.tt.SetLocale(cfg.locale)
+			tc.u.tt.SetDark(cfg.dark)
+
+			// Estimated remaining time for 12 pages left at 18s/page = 216s -> rounded to 4m.
+			estShort := formatEstShort(m, 216*time.Second)
+			compactProg := m.DetailPageProgress(12, 24)
+			fullProg := m.DetailChapterProgressEst(compactProg, estShort)
+			fullRowLabel := m.DetailChapterRowProgress(inProgFull, fullProg)
+			inProgDate := chapterDate(m, tc.u.line("3").versions[0].ch().uploaded, time.Now())
+
+			// 1. Compact window (860x720).
+			tc.u.tt.Resize(narrowestWindow, 720)
+			act(func() { tc.u.a.detail.list.jump(1, style.Start) })()
+			tc.u.settle()
+
+			maxRight := float32(narrowestWindow) - 32 + 1
+			titleR, ok := tc.u.tt.Find(longInProg)
+			if !ok {
+				t.Fatalf("%s %s dark=%v narrow: missing in-progress title", tc.name, cfg.locale, cfg.dark)
+			}
+			// Single-source (zh/en) and unified zh-Hans retain >= 160px; unified en is bounded by the non-truncating
+			// "Read to page 12 of 24" (~126px) + date (~46px) + 3 icon slots + chVerW, yet still improves from ~66px to >= 110px.
+			wantMinTitleW := float32(160)
+			if tc.unified && cfg.locale == "en" {
+				wantMinTitleW = 110
+			}
+			if titleR.W < wantMinTitleW {
+				t.Fatalf("%s %s dark=%v narrow: title width %.1fpx < %.1fpx", tc.name, cfg.locale, cfg.dark, titleR.W, wantMinTitleW)
+			}
+
+			// Visual progress text uses compact copy; full estimate text is omitted visually but preserved in the row's accessible label.
+			progR, ok := tc.u.tt.Find(compactProg)
+			if !ok {
+				t.Fatalf("%s %s dark=%v narrow: missing compact progress %q", tc.name, cfg.locale, cfg.dark, compactProg)
+			}
+			if tc.u.tt.HasExactText(fullProg) {
+				t.Fatalf("%s %s dark=%v narrow: in-progress row should omit trailing estimate suffix %q", tc.name, cfg.locale, cfg.dark, fullProg)
+			}
+			rowR, ok := tc.u.tt.Find(fullRowLabel)
+			if !ok {
+				t.Fatalf("%s %s dark=%v narrow: accessible row label should keep full progress+estimate %q", tc.name, cfg.locale, cfg.dark, fullRowLabel)
+			}
+			if rowR.H < 47 || rowR.H > 49 {
+				t.Fatalf("%s %s dark=%v narrow: chapter row height %.1fpx, want 48px", tc.name, cfg.locale, cfg.dark, rowR.H)
+			}
+
+			bmR, ok := tc.u.tt.Find(m.DetailChapterBookmarked())
+			if !ok {
+				t.Fatalf("%s %s dark=%v narrow: missing bookmark icon", tc.name, cfg.locale, cfg.dark)
+			}
+			dateR, ok := tc.u.tt.Find(inProgDate)
+			if !ok {
+				t.Fatalf("%s %s dark=%v narrow: missing date %q", tc.name, cfg.locale, cfg.dark, inProgDate)
+			}
+			if titleR.X+titleR.W > bmR.X+1 {
+				t.Fatalf("%s %s dark=%v narrow: title %v overlaps bookmark %v", tc.name, cfg.locale, cfg.dark, titleR, bmR)
+			}
+			if bmR.X+bmR.W > progR.X+1 {
+				t.Fatalf("%s %s dark=%v narrow: bookmark %v overlaps progress %v", tc.name, cfg.locale, cfg.dark, bmR, progR)
+			}
+			if progR.X+progR.W > dateR.X+1 {
+				t.Fatalf("%s %s dark=%v narrow: progress %v overlaps date %v", tc.name, cfg.locale, cfg.dark, progR, dateR)
+			}
+			if dateR.X+dateR.W > maxRight {
+				t.Fatalf("%s %s dark=%v narrow: date %v overflows content right %.1f", tc.name, cfg.locale, cfg.dark, dateR, maxRight)
+			}
+
+			if tc.unified {
+				verR, ok := tc.u.tt.Find(m.DetailVersionsShow(m.DetailChapterNumbered("3"), 2))
+				if !ok {
+					t.Fatalf("%s %s dark=%v narrow: missing versions button", tc.name, cfg.locale, cfg.dark)
+				}
+				if dateR.X+dateR.W > verR.X+1 || verR.X+verR.W > maxRight {
+					t.Fatalf("%s %s dark=%v narrow: date %v / versions button %v overlap or overflow %.1f", tc.name, cfg.locale, cfg.dark, dateR, verR, maxRight)
+				}
+				// Expand version rows and verify compact progress, full accessibility label, and 36px height.
+				act(func() { tc.u.a.detail.work.expanded = map[int]bool{tc.u.line("3").key.id: true} })()
+				tc.u.settle()
+				verRowLabel := joinNonEmpty(" · ", "竹林书屋", inProgFull, fullProg)
+				vr, ok := tc.u.tt.Find(verRowLabel)
+				if !ok {
+					t.Fatalf("%s %s dark=%v narrow: version row accessible label missing %q", tc.name, cfg.locale, cfg.dark, verRowLabel)
+				}
+				if vr.H < 35 || vr.H > 37 {
+					t.Fatalf("%s %s dark=%v narrow: version row height %.1fpx, want 36px", tc.name, cfg.locale, cfg.dark, vr.H)
+				}
+				act(func() { tc.u.a.detail.work.expanded = nil })()
+				tc.u.settle()
+			}
+
+			// 2. Wide window (1100x720): full progress+estimate copy and standard heights preserved.
+			tc.u.tt.Resize(1100, 720)
+			act(func() { tc.u.a.detail.list.jump(1, style.Start) })()
+			tc.u.settle()
+
+			if !tc.u.tt.HasExactText(fullProg) {
+				t.Fatalf("%s %s dark=%v wide: missing full progress+estimate %q", tc.name, cfg.locale, cfg.dark, fullProg)
+			}
+			wideRowR, ok := tc.u.tt.Find(fullRowLabel)
+			if !ok || wideRowR.H < 47 || wideRowR.H > 49 {
+				t.Fatalf("%s %s dark=%v wide: chapter row missing or wrong height (%v, ok=%v)", tc.name, cfg.locale, cfg.dark, wideRowR, ok)
+			}
+		}
+	}
+
+	// 3. Edge case: visible rows have no progress, no next marker, and no reading pace (progW == 0),
+	// then pace becomes available and locale switches -> cache invalidates cleanly.
+	empty := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{
+			source:   "竹林书屋",
+			title:    "无进度作品",
+			chapters: []string{"第1话 出航", "第2话 " + longInProg},
+		},
+	))
+	act(func() {
+		for i := range empty.a.detail.chapters {
+			empty.a.detail.chapters[i].pages = 24
+		}
+		empty.a.detail.chapters[1].bookmarked = true
+		empty.a.detail.filter = 3 // Bookmarked only: excludes ch.1 (v.next) so compactProgW is 0 without pace.
+		empty.a.resetReadTime()
+	})()
+	empty.tt.SetLocale("zh-Hans")
+	empty.tt.Resize(narrowestWindow, 720)
+	act(func() { empty.a.detail.list.jump(1, style.Start) })()
+	empty.settle()
+
+	v := empty.view()
+	if !v.compactReady || v.compactProgW != 0 {
+		t.Fatalf("empty progress+pace compact widths: ready=%v progW=%.1f, want ready=true progW=0", v.compactReady, v.compactProgW)
+	}
+	if tr, ok := empty.tt.Find(longInProg); !ok || tr.W < 160 {
+		t.Fatalf("empty progress+pace title should remain wide: %v ok=%v", tr, ok)
+	}
+
+	// Seed pace -> readTime.rev/state changes, cache must invalidate and measure estimate width > 0.
+	act(func() { seedReadPaceForDetail(empty.a, empty.a.detail.m.id) })()
+	empty.settle()
+	v = empty.view()
+	if !v.compactReady || v.compactProgW <= 0 || v.compactProgW > chProgW {
+		t.Fatalf("after seeding pace: ready=%v progW=%.1f, want (0, %d]", v.compactReady, v.compactProgW, chProgW)
+	}
+
+	// Switch locale -> compactMessages changes, cache must invalidate.
+	empty.tt.SetLocale("en")
+	empty.settle()
+	v = empty.view()
+	if !v.compactReady || v.compactMessages != locales.In("en") || v.compactProgW <= 0 || v.compactProgW > chProgW {
+		t.Fatalf("after switching locale: ready=%v progW=%.1f, want en (0, %d]", v.compactReady, v.compactProgW, chProgW)
+	}
 }
