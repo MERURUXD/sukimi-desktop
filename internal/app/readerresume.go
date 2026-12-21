@@ -123,6 +123,14 @@ func (a *app) resumeCheck() {
 	u := rt.unified()
 	p := workch.Start(u, rs.last)
 	o := rt.plan(p, at)
+	if o.kind == onEnd {
+		// All sources have reached the end; fall back to the single-source target and hand off the completion callback.
+		done := rs.done
+		rs.done = func() {}
+		drop()
+		rs.single(done)
+		return
+	}
 	if o.kind != onGo {
 		drop()
 		rs.unsure()

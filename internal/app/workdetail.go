@@ -772,6 +772,8 @@ type workReadTarget struct {
 	manga       backend.Manga
 	detail      backend.MangaDetail
 	chapterID   int
+	chapter     chapter
+	sourceID    string
 	unavailable bool
 	// after is the chapter just finished. For a multi-source resume, resumeWork chooses the next step instead of using this source's chapterID.
 	after int
@@ -830,8 +832,9 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 					open:  func(to step, st readerStart) { a.openWorkStep(d, to, st, entry, valid) },
 					valid: valid,
 					single: func(done func()) {
-						done()
-						a.openWorkTarget(d, target, entry, bookmarkRevision, downloadRevision)
+						a.checkWorkReadable(d, target.chapter, target.sourceID, valid, done, func() {
+							a.openWorkTarget(d, target, entry, bookmarkRevision, downloadRevision)
+						})
 					},
 					unsure: func() { a.say(m.WorkResumeUnsure()) },
 				})
@@ -844,14 +847,21 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 
 // openWorkStep checks the planned chapter before opening it. Offer a source choice if it is unavailable; report check errors instead.
 func (a *app) openWorkStep(d *detail, to step, st readerStart, entry string, valid func() bool) {
-	w, conn, store, ch := d.work, a.conn, a.offStore(), to.chapter()
-	sourceID := to.d.m.source // Capture the requested source before the library refresh can replace manga fields in place.
+	// Capture the requested source before the library refresh can replace manga fields in place.
+	a.checkWorkReadable(d, to.chapter(), to.d.m.source, valid, func() { d.work.reading = false }, func() {
+		a.openReaderAt(to.d, to.d.indexOf(to.id), entry, st)
+	})
+}
+
+// checkWorkReadable verifies ch is readable before calling open. Offer a source choice if it is unavailable; report check errors instead.
+func (a *app) checkWorkReadable(d *detail, ch chapter, sourceID string, valid func() bool, done, open func()) {
+	w, conn, store := d.work, a.conn, a.offStore()
 	hasLocal := func(id int) bool { return store != nil && store.Has(id) }
 	w.reading = true
 	a.later(func() func() {
 		ok, err := readable(w.ctx, conn, ch, sourceID, hasLocal)
 		return func() {
-			w.reading = false
+			done()
 			if !valid() {
 				return
 			}
@@ -863,7 +873,7 @@ func (a *app) openWorkStep(d *detail, to step, st readerStart, entry string, val
 				w.open, w.mode = true, workSheetChooseRead
 				a.refreshWorkDetail(d)
 			default:
-				a.openReaderAt(to.d, to.d.indexOf(to.id), entry, st)
+				open()
 			}
 		}
 	})
@@ -944,15 +954,16 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 		sourceID = sum.SourceID
 	}
 	// Ask the reader if the last-read chapter is absent, or withdrawn without a download or local copy. The same number in another edition may identify different content.
+	last := -1
 	if latest.ChapterID != 0 {
-		last := d.indexOf(latest.ChapterID)
+		last = d.indexOf(latest.ChapterID)
 		if last < 0 || d.chapters[last].missing && !d.chapters[last].downloaded && !hasLocal(latest.ChapterID) {
 			return workReadTarget{unavailable: true}, nil
 		}
 	}
 	// After a completed chapter, defer the availability check until the combined route chooses the next chapter; this source can skip one that another source has.
-	if chapterID == 0 && latest.ChapterID != 0 && toRead.id != latest.ChapterID && len(group.MangaIDs) > 1 {
-		return workReadTarget{manga: sum, detail: data, chapterID: toRead.id, after: latest.ChapterID}, nil
+	if chapterID == 0 && latest.ChapterID != 0 && (toRead.id != latest.ChapterID || last >= 0 && d.chapters[last].read) && len(group.MangaIDs) > 1 {
+		return workReadTarget{manga: sum, detail: data, chapterID: toRead.id, chapter: toRead, sourceID: sourceID, after: latest.ChapterID}, nil
 	}
 	if ok, err := readable(ctx, conn, toRead, sourceID, hasLocal); err != nil || !ok {
 		return workReadTarget{unavailable: err == nil}, err
