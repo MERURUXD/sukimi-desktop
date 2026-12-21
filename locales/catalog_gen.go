@@ -37523,6 +37523,42 @@ func (msgs Messages) DetailForecastDateRange(start string, end string) string {
 	return Catalog.Format(msgs.locale, "detailForecastDateRange", map[string]any{"start": start, "end": end})
 }
 
+// DetailDateLong says "{date, date, ::MMMd}"
+// in the language the app shows.
+func DetailDateLong(date time.Time) string {
+	return Catalog.Say("detailDateLong", map[string]any{"date": date})
+}
+
+// DetailDateLong says "{date, date, ::MMMd}"
+// in the language of msgs.
+func (msgs Messages) DetailDateLong(date time.Time) string {
+	return Catalog.Format(msgs.locale, "detailDateLong", map[string]any{"date": date})
+}
+
+// DetailMonthShort says "{date, date, ::M}"
+// in the language the app shows.
+func DetailMonthShort(date time.Time) string {
+	return Catalog.Say("detailMonthShort", map[string]any{"date": date})
+}
+
+// DetailMonthShort says "{date, date, ::M}"
+// in the language of msgs.
+func (msgs Messages) DetailMonthShort(date time.Time) string {
+	return Catalog.Format(msgs.locale, "detailMonthShort", map[string]any{"date": date})
+}
+
+// DetailForecastDateSameMonthRange says "{start, date, ::M}{startDay}–{endDay}日"
+// in the language the app shows.
+func DetailForecastDateSameMonthRange(start time.Time, startDay int, endDay int) string {
+	return Catalog.Say("detailForecastDateSameMonthRange", map[string]any{"start": start, "startDay": startDay, "endDay": endDay})
+}
+
+// DetailForecastDateSameMonthRange says "{start, date, ::M}{startDay}–{endDay}日"
+// in the language of msgs.
+func (msgs Messages) DetailForecastDateSameMonthRange(start time.Time, startDay int, endDay int) string {
+	return Catalog.Format(msgs.locale, "detailForecastDateSameMonthRange", map[string]any{"start": start, "startDay": startDay, "endDay": endDay})
+}
+
 // DetailForecastOverdue says "待更新"
 // in the language the app shows.
 func DetailForecastOverdue() string {
@@ -38795,13 +38831,13 @@ func (msgs Messages) DetailBookmarksPageLabel(page int) string {
 	return Catalog.Format(msgs.locale, "detailBookmarksPageLabel", map[string]any{"page": page})
 }
 
-// DetailBookmarksThumbCaption says "{chapter} · p{page}"
+// DetailBookmarksThumbCaption says "{chapter} · 第 {page} 页"
 // in the language the app shows.
 func DetailBookmarksThumbCaption(chapter string, page int) string {
 	return Catalog.Say("detailBookmarksThumbCaption", map[string]any{"chapter": chapter, "page": page})
 }
 
-// DetailBookmarksThumbCaption says "{chapter} · p{page}"
+// DetailBookmarksThumbCaption says "{chapter} · 第 {page} 页"
 // in the language of msgs.
 func (msgs Messages) DetailBookmarksThumbCaption(chapter string, page int) string {
 	return Catalog.Format(msgs.locale, "detailBookmarksThumbCaption", map[string]any{"chapter": chapter, "page": page})

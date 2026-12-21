@@ -32,6 +32,16 @@ const (
 // chunked ReadingSamples calls covering requested, active, home, and library
 // manga. When the baseline cache is fresh, requests for newly seen non-library
 // manga fetch only the missing delta IDs and merge them into the index.
+type workOnlySnapCache struct {
+	index *readspeed.Index
+	rev   uint64
+	state readTimeState
+	mode  string
+	ids   []int
+	snap  readspeed.WorkSnapshot
+	valid bool
+}
+
 type readTimeStore struct {
 	state         readTimeState
 	index         *readspeed.Index
@@ -43,6 +53,7 @@ type readTimeStore struct {
 	sampled       map[int]struct{}
 	inFlight      map[int]struct{}
 	deltaInFlight bool
+	workOnlyCache workOnlySnapCache
 }
 
 func (a *app) resetReadTime() {
@@ -393,7 +404,21 @@ func (a *app) readTimeWorkOnlySnapshot(mangaIDs []int, mode string) (readspeed.W
 	if !ok {
 		return readspeed.WorkSnapshot{}, false
 	}
-	return idx.NewWorkOnlySnapshot(mangaIDs, mode), true
+	c := &a.readTime.workOnlyCache
+	if c.valid && c.index == idx && c.rev == a.readTime.rev && c.state == a.readTime.state && c.mode == mode && slices.Equal(c.ids, mangaIDs) {
+		return c.snap, true
+	}
+	snap := idx.NewWorkOnlySnapshot(mangaIDs, mode)
+	*c = workOnlySnapCache{
+		index: idx,
+		rev:   a.readTime.rev,
+		state: a.readTime.state,
+		mode:  mode,
+		ids:   slices.Clone(mangaIDs),
+		snap:  snap,
+		valid: true,
+	}
+	return snap, true
 }
 
 func (a *app) detailMemberIDs(d *detail) []int {

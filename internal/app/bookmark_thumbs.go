@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/egoist/mygo/ui"
@@ -20,7 +19,7 @@ const (
 type bmThumbEntry struct {
 	bmp     *ui.Bitmap
 	bytes   int
-	seen    time.Time
+	seenSeq uint64
 	loading bool
 	failed  bool
 	seq     uint64
@@ -41,10 +40,16 @@ type bmThumbCache struct {
 	entries    map[bookmarkmedia.Key]*bmThumbEntry
 	totalBytes int
 	seq        uint64
+	seenSeq    uint64
 	rev        uint64
 	inFlight   int
 	queue      []bmThumbJob
 	chPages    map[int][]string
+}
+
+func (c *bmThumbCache) touchSeen(e *bmThumbEntry) {
+	c.seenSeq++
+	e.seenSeq = c.seenSeq
 }
 
 func workIDForDetail(d *detail) int64 {
@@ -212,14 +217,16 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 		cachedPages = slices.Clone(c.chPages[chID])
 	}
 	if existing == nil {
-		c.entries[key] = &bmThumbEntry{loading: true, seen: a.detailNow(), seq: seq, cancel: cancel}
+		e := &bmThumbEntry{loading: true, seq: seq, cancel: cancel}
+		c.touchSeen(e)
+		c.entries[key] = e
 	} else {
 		if existing.cancel != nil {
 			existing.cancel()
 		}
 		existing.loading = true
 		existing.failed = false
-		existing.seen = a.detailNow()
+		c.touchSeen(existing)
 		existing.seq = seq
 		existing.cancel = cancel
 	}
@@ -321,7 +328,7 @@ func (a *app) bookmarkThumb(bm detailPageMark) (*ui.Bitmap, bool) {
 	key := bookmarkmedia.Key{MangaID: bm.manga.m.id, ChapterID: bm.chID, Page: bm.page}
 	c := a.ensureBookmarkThumbs()
 	if e := c.entries[key]; e != nil {
-		e.seen = a.detailNow()
+		c.touchSeen(e)
 		return e.bmp, e.loading
 	}
 	if a.sessionCtx == nil {
@@ -329,7 +336,9 @@ func (a *app) bookmarkThumb(bm detailPageMark) (*ui.Bitmap, bool) {
 	}
 	c.seq++
 	seq := c.seq
-	c.entries[key] = &bmThumbEntry{loading: true, seen: a.detailNow(), seq: seq}
+	e := &bmThumbEntry{loading: true, seq: seq}
+	c.touchSeen(e)
+	c.entries[key] = e
 	c.queue = append(c.queue, bmThumbJob{
 		key:       key,
 		workID:    workIDForDetail(bm.manga),
@@ -473,19 +482,26 @@ func (a *app) trimBookmarkThumbs() {
 		return
 	}
 	type victim struct {
-		key  bookmarkmedia.Key
-		seen time.Time
-		sz   int
+		key     bookmarkmedia.Key
+		failed  bool
+		seenSeq uint64
+		sz      int
 	}
 	var candidates []victim
 	for k, e := range c.entries {
-		if e.loading || e.bmp == nil {
+		if e.loading {
 			continue
 		}
-		candidates = append(candidates, victim{key: k, seen: e.seen, sz: e.bytes})
+		candidates = append(candidates, victim{key: k, failed: e.bmp == nil, seenSeq: e.seenSeq, sz: e.bytes})
 	}
 	slices.SortFunc(candidates, func(x, y victim) int {
-		return x.seen.Compare(y.seen)
+		if x.failed != y.failed {
+			if x.failed {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(x.seenSeq, y.seenSeq)
 	})
 	for _, v := range candidates {
 		if len(c.entries) <= bmThumbMaxEntries && c.totalBytes <= bmThumbBudgetBytes {

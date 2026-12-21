@@ -3474,7 +3474,7 @@
       }
     }
   },
-  "detailCatchUpBadgePaged": "Paged · {count} sessions",
+  "detailCatchUpBadgePaged": "{count, plural, one {Paged · # session} other {Paged · # sessions}}",
   "@detailCatchUpBadgeStrip": {
     "placeholders": {
       "count": {
@@ -3482,7 +3482,7 @@
       }
     }
   },
-  "detailCatchUpBadgeStrip": "Strip · {count} sessions",
+  "detailCatchUpBadgeStrip": "{count, plural, one {Strip · # session} other {Strip · # sessions}}",
   "@detailCatchUpBadgeAll": {
     "placeholders": {
       "count": {
@@ -3773,6 +3773,36 @@
     }
   },
   "detailForecastDateRange": "{start}–{end}",
+  "@detailDateLong": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime"
+      }
+    }
+  },
+  "detailDateLong": "{date, date, ::MMMd}",
+  "@detailMonthShort": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime"
+      }
+    }
+  },
+  "detailMonthShort": "{date, date, ::MMM}",
+  "@detailForecastDateSameMonthRange": {
+    "placeholders": {
+      "start": {
+        "type": "DateTime"
+      },
+      "startDay": {
+        "type": "int"
+      },
+      "endDay": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastDateSameMonthRange": "{start, date, ::MMM} {startDay}–{endDay}",
   "detailForecastOverdue": "Overdue",
   "@detailForecastOriginally": {
     "placeholders": {
@@ -3859,7 +3889,7 @@
       }
     }
   },
-  "detailForecastCountTimes": "{count} releases",
+  "detailForecastCountTimes": "{count, plural, one {# release} other {# releases}}",
   "@detailForecastRecordsCount": {
     "placeholders": {
       "count": {
@@ -3917,7 +3947,7 @@
       }
     }
   },
-  "detailForecastBasisWindow": "Based on last {samples} chapters",
+  "detailForecastBasisWindow": "{samples, plural, one {Based on last # chapter} other {Based on last # chapters}}",
   "detailForecastBasisFallback": "From release history",
   "detailForecastBasisInfo": "View forecast details",
   "@detailForecastLastUpdated": {
@@ -3935,7 +3965,7 @@
       }
     }
   },
-  "detailForecastWeekday": "{weekday}s",
+  "detailForecastWeekday": "Every {weekday}",
   "detailForecastAccessible": "{label}: {value}",
   "@detailForecastAccessible": {
     "placeholders": {
@@ -4130,7 +4160,7 @@
       }
     }
   },
-  "detailTimelineVisits": "{count} sessions",
+  "detailTimelineVisits": "{count, plural, one {# session} other {# sessions}}",
   "detailTimelineUndated": "Earlier",
   "detailBookmarksLabel": "Bookmarks",
   "@detailBookmarksCount": {

@@ -4968,6 +4968,36 @@
     }
   },
   "detailForecastDateRange": "{start}–{end}",
+  "@detailDateLong": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime"
+      }
+    }
+  },
+  "detailDateLong": "{date, date, ::MMMd}",
+  "@detailMonthShort": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime"
+      }
+    }
+  },
+  "detailMonthShort": "{date, date, ::M}",
+  "@detailForecastDateSameMonthRange": {
+    "placeholders": {
+      "start": {
+        "type": "DateTime"
+      },
+      "startDay": {
+        "type": "int"
+      },
+      "endDay": {
+        "type": "int"
+      }
+    }
+  },
+  "detailForecastDateSameMonthRange": "{start, date, ::M}{startDay}–{endDay}日",
   "detailForecastOverdue": "待更新",
   "@detailForecastOriginally": {
     "placeholders": {
@@ -5364,7 +5394,7 @@
       }
     }
   },
-  "detailBookmarksThumbCaption": "{chapter} · p{page}",
+  "detailBookmarksThumbCaption": "{chapter} · 第 {page} 页",
   "@detailBookmarksMore": {
     "placeholders": {
       "count": {

@@ -113,16 +113,11 @@ func formatDateMD(t time.Time) string {
 	return t.Format("01-02")
 }
 
-func isEnglishLocale(m locales.Messages) bool { return m == locales.In("en") }
-
 func formatDateLong(m locales.Messages, t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	if isEnglishLocale(m) {
-		return t.Format("Jan 2")
-	}
-	return fmt.Sprintf("%d 月 %d 日", int(t.Month()), t.Day())
+	return m.DetailDateLong(t)
 }
 
 func formatDateWindow(m locales.Messages, start, end time.Time, loc *time.Location) string {
@@ -141,18 +136,15 @@ func formatDateWindow(m locales.Messages, start, end time.Time, loc *time.Locati
 		}
 		return m.DetailForecastDateAround(formatDateLong(m, s))
 	}
-	if s.Month() == e.Month() && !isEnglishLocale(m) {
-		return m.DetailForecastDateRange(fmt.Sprintf("%d 月 %d", int(s.Month()), s.Day()), fmt.Sprintf("%d 日", e.Day()))
+	if s.Year() == e.Year() && s.Month() == e.Month() {
+		return m.DetailForecastDateSameMonthRange(s, s.Day(), e.Day())
 	}
 	return m.DetailForecastDateRange(formatDateLong(m, s), formatDateLong(m, e))
 }
 
 func formatWeekdayShort(m locales.Messages, wd time.Weekday) string {
-	if isEnglishLocale(m) {
-		return wd.String()[:3]
-	}
-	names := [7]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
-	return names[int(wd)%7]
+	// 2024-01-07 is Sunday; reuse the catalog's ICU short weekday formatter.
+	return m.HomeWeekdayShort(time.Date(2024, 1, 7+int(wd)%7, 12, 0, 0, 0, time.UTC))
 }
 
 // detailNow returns the active clock for forecast/timeline date formatting.
@@ -2122,9 +2114,14 @@ func (a *app) catchUpSheet(d *detail) {
 
 func (a *app) catchUpSegments(d *detail, typical int, m locales.Messages) ([]catchUpSeg, bool) {
 	v := a.chapterView(d)
+	var snap readspeed.WorkSnapshot
+	var hasSnap bool
+	if ids := a.detailMemberIDs(d); len(ids) > 0 {
+		snap, hasSnap = a.readTimeWorkOnlySnapshot(ids, "")
+	}
 	var all []catchUpSeg
 	anyEstimated := false
-	if v != nil && len(v.lines) > 0 {
+	if v != nil && len(v.lines) > 0 && hasSnap {
 		for i := range v.lines {
 			l := &v.lines[i]
 			if l.key.kind != lineChapter {
@@ -2135,7 +2132,12 @@ func (a *app) catchUpSegments(d *detail, typical int, m locales.Messages) ([]cat
 				continue
 			}
 			ch := *st.rep.ch()
-			est, ok := a.detailWorkChapterRemaining(d, ch, "")
+			est, ok := snap.EstimateChapterRemaining(readspeed.ChapterInput{
+				ID:       ch.id,
+				Pages:    ch.pages,
+				LastPage: ch.lastPage,
+				Read:     ch.read,
+			}, -1)
 			if !ok || est.Duration <= 0 {
 				continue
 			}
@@ -3086,8 +3088,11 @@ type chPos struct {
 }
 
 type chapterOrderIndex struct {
-	byID        map[int]chPos
-	labelByRank map[int]string
+	byID              map[int]chPos
+	labelByRank       map[int]string
+	unifiedTotal      int
+	unifiedReadCount  int
+	unifiedReadRanges []timelineRankRange
 }
 
 func (a *app) chapterOrderMap(d *detail) chapterOrderIndex {
@@ -3096,6 +3101,47 @@ func (a *app) chapterOrderMap(d *detail) chapterOrderIndex {
 		labelByRank: map[int]string{},
 	}
 	m := a.messages()
+	if d.work != nil && d.work.multi() {
+		if v := a.chapterView(d); v != nil && v.mode == listUnified && len(v.all) > 0 {
+			rk := 0
+			var curLo int
+			for _, seqLines := range v.all {
+				for i := range seqLines {
+					line := &seqLines[i]
+					rk++
+					numTxt, _ := chapterNumText(m, line.head)
+					title := chapterTitle(m, line.head, line.name)
+					if title == "" {
+						title = m.DetailTimelineChapterNum(strconv.Itoa(rk))
+					}
+					var num string
+					switch line.head.Kind {
+					case workch.Regular, workch.Decimal, workch.Part:
+						num = numTxt
+					}
+					pos := chPos{rank: rk, num: num, title: title}
+					idx.labelByRank[rk] = title
+					for _, loc := range line.versions {
+						idx.byID[loc.ch().id] = pos
+					}
+					if a.lineState(v, line).read {
+						idx.unifiedReadCount++
+						if curLo == 0 {
+							curLo = rk
+						}
+					} else if curLo > 0 {
+						idx.unifiedReadRanges = append(idx.unifiedReadRanges, timelineRankRange{lo: curLo, hi: rk - 1})
+						curLo = 0
+					}
+				}
+			}
+			if curLo > 0 {
+				idx.unifiedReadRanges = append(idx.unifiedReadRanges, timelineRankRange{lo: curLo, hi: rk})
+			}
+			idx.unifiedTotal = rk
+			return idx
+		}
+	}
 	addFrom := func(src *detail) {
 		if src == nil || len(src.chapters) == 0 {
 			return
@@ -3234,27 +3280,34 @@ func (a *app) buildTimelineChartModel(d *detail, tl timeline.Timeline, chIdx cha
 	if loc == nil {
 		loc = time.Local
 	}
-	model := timelineChartModel{
-		totalChapters: len(d.chapters),
-	}
-	if model.totalChapters > 0 {
+	model := timelineChartModel{}
+	if chIdx.unifiedTotal > 0 {
+		model.totalChapters = chIdx.unifiedTotal
+		model.readCount = chIdx.unifiedReadCount
+		model.readRanges = chIdx.unifiedReadRanges
 		model.firstTitle = chIdx.labelByRank[1]
 		model.lastTitle = chIdx.labelByRank[model.totalChapters]
-		var curLo int
-		for i, ch := range d.chapters {
-			rk := i + 1
-			if ch.read {
-				model.readCount++
-				if curLo == 0 {
-					curLo = rk
+	} else {
+		model.totalChapters = len(d.chapters)
+		if model.totalChapters > 0 {
+			model.firstTitle = chIdx.labelByRank[1]
+			model.lastTitle = chIdx.labelByRank[model.totalChapters]
+			var curLo int
+			for i, ch := range d.chapters {
+				rk := i + 1
+				if ch.read {
+					model.readCount++
+					if curLo == 0 {
+						curLo = rk
+					}
+				} else if curLo > 0 {
+					model.readRanges = append(model.readRanges, timelineRankRange{lo: curLo, hi: rk - 1})
+					curLo = 0
 				}
-			} else if curLo > 0 {
-				model.readRanges = append(model.readRanges, timelineRankRange{lo: curLo, hi: rk - 1})
-				curLo = 0
 			}
-		}
-		if curLo > 0 {
-			model.readRanges = append(model.readRanges, timelineRankRange{lo: curLo, hi: model.totalChapters})
+			if curLo > 0 {
+				model.readRanges = append(model.readRanges, timelineRankRange{lo: curLo, hi: model.totalChapters})
+			}
 		}
 	}
 
@@ -3510,16 +3563,13 @@ func timelineChartHitTest(bars []timelineBar, w, px, py float32, maxY float32) i
 func formatTimelineDateRange(m locales.Messages, start, end time.Time, gran timelineGranularity) string {
 	switch gran {
 	case timelineByMonth:
-		if isEnglishLocale(m) {
-			return start.Format("Jan")
-		}
-		return m.HomeMonthShort(int(start.Month()))
+		return m.DetailMonthShort(start)
 	case timelineByWeek:
 		if start.Year() == end.Year() && start.Month() == end.Month() && start.Day() == end.Day() {
 			return formatDateLong(m, start)
 		}
-		if start.Month() == end.Month() && !isEnglishLocale(m) {
-			return m.DetailForecastDateRange(fmt.Sprintf("%d 月 %d", int(start.Month()), start.Day()), fmt.Sprintf("%d 日", end.Day()))
+		if start.Year() == end.Year() && start.Month() == end.Month() {
+			return m.DetailForecastDateSameMonthRange(start, start.Day(), end.Day())
 		}
 		return m.DetailForecastDateRange(formatDateLong(m, start), formatDateLong(m, end))
 	default:
@@ -3571,6 +3621,9 @@ func timelineRankRangeBounds(r timelineRankRange, total int, trackX, trackW floa
 }
 
 func (a *app) timelineVisualCard(model timelineChartModel, metric *timelineMetricMotion, accent style.Color, tk uiTokens, m locales.Messages, enterAt time.Time) {
+	if len(model.bars) == 0 {
+		return
+	}
 	c := ui.Current()
 	single := len(model.bars) == 1
 

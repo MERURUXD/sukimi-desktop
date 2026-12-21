@@ -459,7 +459,7 @@ func TestDetailInfoSheetsOpenAndClose(t *testing.T) {
 	h.settle()
 
 	// Forecast basis sheet open + Escape close.
-	h.click(m.DetailForecastAccessible(m.DetailForecastNextLabel(), m.DetailForecastDateAround("12 月 25 日")))
+	h.click(m.DetailForecastAccessible(m.DetailForecastNextLabel(), m.DetailForecastDateAround("12月25日")))
 	h.settle()
 	if !d.forecastSheet {
 		t.Fatalf("expected forecastSheet to open")
@@ -1951,7 +1951,9 @@ func seedDetailShotData(a *app, d *detail, now time.Time, img *image.RGBA, bmp *
 			pngData := makeFakeMangaPagePNG(seedIdx)
 			if bmp, sz, _, _, _, _, err := makeCover(pngData, 220); err == nil && bmp != nil {
 				k := bookmarkmedia.Key{MangaID: d.m.id, ChapterID: ch.id, Page: pg}
-				c.entries[k] = &bmThumbEntry{bmp: bmp, bytes: sz, seen: now}
+				e := &bmThumbEntry{bmp: bmp, bytes: sz}
+				c.touchSeen(e)
+				c.entries[k] = e
 			}
 		}
 	}
@@ -2798,5 +2800,215 @@ func TestDetailCatchUpMotionVideo(t *testing.T) {
 		"-i", filepath.Join(framesDir, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", out)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("ffmpeg catchup: %v: %s", err, b)
+	}
+}
+
+func TestDetailLocaleDateFormattingVariants(t *testing.T) {
+	wed := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	sameEnd := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	crossEnd := time.Date(2027, 1, 5, 12, 0, 0, 0, time.UTC)
+
+	for _, tc := range []struct {
+		tag       string
+		wantLong  string
+		wantCross string
+	}{
+		{"en", "Dec 9", "Dec 9–Jan 5"},
+		{"en-US", "Dec 9", "Dec 9–Jan 5"},
+		{"en-GB", "9 Dec", "9 Dec–5 Jan"},
+	} {
+		tag := tc.tag
+		m := locales.In(tag)
+		if got := formatDateLong(m, wed); got != tc.wantLong {
+			t.Errorf("%s formatDateLong: got %q, want %q", tag, got, tc.wantLong)
+		}
+		if got := m.DetailMonthShort(wed); got != "Dec" {
+			t.Errorf("%s DetailMonthShort: got %q, want %q", tag, got, "Dec")
+		}
+		if got := formatDateWindow(m, wed, sameEnd, time.UTC); got != "Dec 9–15" {
+			t.Errorf("%s formatDateWindow(same month): got %q, want %q", tag, got, "Dec 9–15")
+		}
+		if got := formatDateWindow(m, wed, crossEnd, time.UTC); got != tc.wantCross {
+			t.Errorf("%s formatDateWindow(cross month): got %q, want %q", tag, got, tc.wantCross)
+		}
+		if got := formatWeekdayShort(m, time.Wednesday); got != "Wed" {
+			t.Errorf("%s formatWeekdayShort(Wed): got %q, want %q", tag, got, "Wed")
+		}
+		if got := m.DetailForecastWeekday(formatWeekdayShort(m, time.Wednesday)); got != "Every Wed" {
+			t.Errorf("%s DetailForecastWeekday: got %q, want %q", tag, got, "Every Wed")
+		}
+		if got := m.DetailTimelineVisits(1); got != "1 session" {
+			t.Errorf("%s DetailTimelineVisits(1): got %q, want %q", tag, got, "1 session")
+		}
+		if got := m.DetailTimelineVisits(3); got != "3 sessions" {
+			t.Errorf("%s DetailTimelineVisits(3): got %q, want %q", tag, got, "3 sessions")
+		}
+		if got := m.DetailForecastCountTimes(1); got != "1 release" {
+			t.Errorf("%s DetailForecastCountTimes(1): got %q, want %q", tag, got, "1 release")
+		}
+		if got := m.DetailForecastCountTimes(4); got != "4 releases" {
+			t.Errorf("%s DetailForecastCountTimes(4): got %q, want %q", tag, got, "4 releases")
+		}
+		if got := m.DetailForecastBasisWindow(1); got != "Based on last 1 chapter" {
+			t.Errorf("%s DetailForecastBasisWindow(1): got %q, want %q", tag, got, "Based on last 1 chapter")
+		}
+		if got := m.DetailForecastBasisWindow(10); got != "Based on last 10 chapters" {
+			t.Errorf("%s DetailForecastBasisWindow(10): got %q, want %q", tag, got, "Based on last 10 chapters")
+		}
+		if got := m.DetailCatchUpBadgePaged(1); got != "Paged · 1 session" {
+			t.Errorf("%s DetailCatchUpBadgePaged(1): got %q, want %q", tag, got, "Paged · 1 session")
+		}
+		if got := m.DetailCatchUpBadgePaged(3); got != "Paged · 3 sessions" {
+			t.Errorf("%s DetailCatchUpBadgePaged(3): got %q, want %q", tag, got, "Paged · 3 sessions")
+		}
+		if got := m.DetailCatchUpBadgeStrip(1); got != "Strip · 1 session" {
+			t.Errorf("%s DetailCatchUpBadgeStrip(1): got %q, want %q", tag, got, "Strip · 1 session")
+		}
+		if got := m.DetailCatchUpBadgeStrip(2); got != "Strip · 2 sessions" {
+			t.Errorf("%s DetailCatchUpBadgeStrip(2): got %q, want %q", tag, got, "Strip · 2 sessions")
+		}
+	}
+
+	for _, tag := range []string{"zh-Hans", "zh-CN"} {
+		m := locales.In(tag)
+		if got := formatDateLong(m, wed); got != "12月9日" {
+			t.Errorf("%s formatDateLong: got %q, want %q", tag, got, "12月9日")
+		}
+		if got := m.DetailMonthShort(wed); got != "12月" {
+			t.Errorf("%s DetailMonthShort: got %q, want %q", tag, got, "12月")
+		}
+		if got := formatDateWindow(m, wed, sameEnd, time.UTC); got != "12月9–15日" {
+			t.Errorf("%s formatDateWindow(same month): got %q, want %q", tag, got, "12月9–15日")
+		}
+		if got := formatWeekdayShort(m, time.Wednesday); got != "周三" {
+			t.Errorf("%s formatWeekdayShort(Wed): got %q, want %q", tag, got, "周三")
+		}
+		if got := m.DetailBookmarksThumbCaption("第 12 话", 5); got != "第 12 话 · 第 5 页" {
+			t.Errorf("%s DetailBookmarksThumbCaption: got %q, want %q", tag, got, "第 12 话 · 第 5 页")
+		}
+	}
+}
+
+func TestDetailTimelineUnifiedMultiSourceRanks(t *testing.T) {
+	a := &app{}
+	primary := &detail{
+		m:     &manga{id: 1, title: "虚构双源作品"},
+		fresh: true,
+		chapters: []chapter{
+			{id: 101, order: 1, name: "第 1 话", number: 1, read: true},
+			{id: 102, order: 2, name: "第 2 话", number: 2, read: true},
+			{id: 103, order: 3, name: "第 3 话", number: 3, read: false},
+			{id: 104, order: 4, name: "第 4 话", number: 4, read: false},
+		},
+	}
+	member := &detail{
+		m:     &manga{id: 2, title: "虚构双源作品"},
+		fresh: true,
+		chapters: []chapter{
+			{id: 201, order: 1, name: "第 1 话", number: 1, read: false},
+			{id: 202, order: 2, name: "第 2 话", number: 2, read: false},
+			{id: 203, order: 3, name: "第 3 话", number: 3, read: false},
+			{id: 204, order: 4, name: "第 4 话", number: 4, read: false},
+			{id: 205, order: 5, name: "第 5 话", number: 5, read: false},
+			{id: 206, order: 6, name: "第 6 话", number: 6, read: true},
+		},
+	}
+	primary.work = &workDetail{
+		work: backend.Work{
+			ID:             99,
+			PrimaryMangaID: 1,
+			MangaIDs:       []int{1, 2},
+		},
+		others: map[int]*detail{2: member},
+	}
+
+	chIdx := a.chapterOrderMap(primary)
+	if chIdx.unifiedTotal != 6 {
+		t.Fatalf("expected unifiedTotal=6, got %d", chIdx.unifiedTotal)
+	}
+	if pos := chIdx.byID[206]; pos.rank != 6 {
+		t.Fatalf("expected member ch 206 unified rank 6, got %+v", pos)
+	}
+	if pos := chIdx.byID[101]; pos.rank != 1 {
+		t.Fatalf("expected primary ch 101 unified rank 1, got %+v", pos)
+	}
+	if pos := chIdx.byID[202]; pos.rank != 2 {
+		t.Fatalf("expected member ch 202 unified rank 2, got %+v", pos)
+	}
+
+	day1 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	day2 := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	tl := timeline.Timeline{
+		Days: []timeline.Day{
+			{
+				Date:        day2,
+				TotalActive: 4 * time.Minute,
+				Visits: []timeline.Visit{
+					{ReadingVisit: backend.ReadingVisit{ReadingSession: backend.ReadingSession{Chapter: 206, Started: day2, Active: 4 * time.Minute}, MangaID: 2}},
+				},
+			},
+			{
+				Date:        day1,
+				TotalActive: 5 * time.Minute,
+				Visits: []timeline.Visit{
+					{ReadingVisit: backend.ReadingVisit{ReadingSession: backend.ReadingSession{Chapter: 101, Started: day1, Active: 2 * time.Minute}, MangaID: 1}},
+					{ReadingVisit: backend.ReadingVisit{ReadingSession: backend.ReadingSession{Chapter: 102, Started: day1, Active: 3 * time.Minute}, MangaID: 1}},
+				},
+			},
+		},
+	}
+	model := a.buildTimelineChartModel(primary, tl, chIdx, time.UTC, locales.In("zh-Hans"))
+	if model.totalChapters != 6 {
+		t.Fatalf("expected model.totalChapters=6, got %d", model.totalChapters)
+	}
+	if model.readCount != 3 {
+		t.Fatalf("expected model.readCount=3 across merged versions, got %d", model.readCount)
+	}
+	if len(model.readRanges) != 2 || model.readRanges[0] != (timelineRankRange{lo: 1, hi: 2}) || model.readRanges[1] != (timelineRankRange{lo: 6, hi: 6}) {
+		t.Fatalf("unexpected unified readRanges: %+v", model.readRanges)
+	}
+	if len(model.bars) != 2 || model.bars[1].lo != 6 || model.bars[1].hi != 6 {
+		t.Fatalf("expected latest bar to map member ch 206 to rank 6, got %+v", model.bars)
+	}
+}
+
+func TestBookmarkThumbsTrimEvictsFailedFirst(t *testing.T) {
+	a := &app{}
+	c := a.ensureBookmarkThumbs()
+
+	valid1 := bookmarkmedia.Key{MangaID: 1, ChapterID: 10, Page: 1}
+	valid2 := bookmarkmedia.Key{MangaID: 1, ChapterID: 10, Page: 2}
+	bmp := &ui.Bitmap{}
+	e1 := &bmThumbEntry{bmp: bmp, bytes: 1024}
+	c.touchSeen(e1)
+	c.entries[valid1] = e1
+	c.totalBytes += e1.bytes
+
+	e2 := &bmThumbEntry{bmp: bmp, bytes: 1024}
+	c.touchSeen(e2)
+	c.entries[valid2] = e2
+	c.totalBytes += e2.bytes
+
+	// Add bmThumbMaxEntries newer failed entries; they must be evicted before valid bitmaps.
+	for i := range bmThumbMaxEntries {
+		k := bookmarkmedia.Key{MangaID: 2, ChapterID: 20, Page: i}
+		ef := &bmThumbEntry{failed: true}
+		c.touchSeen(ef)
+		c.entries[k] = ef
+	}
+
+	a.trimBookmarkThumbs()
+
+	if len(c.entries) != bmThumbMaxEntries {
+		t.Fatalf("expected len(entries)=%d after trim, got %d", bmThumbMaxEntries, len(c.entries))
+	}
+	if c.entries[valid1] == nil || c.entries[valid1].bmp == nil {
+		t.Fatalf("valid1 bitmap was evicted by failed entries")
+	}
+	if c.entries[valid2] == nil || c.entries[valid2].bmp == nil {
+		t.Fatalf("valid2 bitmap was evicted by failed entries")
+	}
+	if c.totalBytes != 2048 {
+		t.Fatalf("expected totalBytes=2048, got %d", c.totalBytes)
 	}
 }

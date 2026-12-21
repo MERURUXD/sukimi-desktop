@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/readspeed"
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
@@ -17,7 +18,8 @@ import (
 const (
 	chMarkW     = 14
 	chIconW     = 18
-	chProgW     = 192
+	chProgW     = 130
+	chProgEstW  = 192
 	chDateW     = 84
 	chNumW      = 52 // Chapter-number column.
 	chVerW      = 68 // Trailing version control in a unified row.
@@ -60,6 +62,15 @@ func chapterProgressWithEst(m locales.Messages, inProgress, next, read bool, las
 	}
 }
 
+func (a *app) detailHasWorkPace(d *detail) bool {
+	ids := a.detailMemberIDs(d)
+	if len(ids) == 0 {
+		return false
+	}
+	snap, ok := a.readTimeWorkOnlySnapshot(ids, "")
+	return ok && snap.HasPace && snap.Pace.PerPage > 0
+}
+
 // unifiedCompactWidths measures the widest progress and date labels in a unified chapter view so narrow windows (< chCompactAt)
 // reclaim unused column width for titles without truncating actual labels or breaking vertical alignment across rows.
 func (a *app) unifiedCompactWidths(d *detail, v *chapterView, m locales.Messages, now time.Time) (progW, dateW float32) {
@@ -72,18 +83,33 @@ func (a *app) unifiedCompactWidths(d *detail, v *chapterView, m locales.Messages
 	smallBold := style.Of(style.FontSize(fontSmall), style.FontWeight(600))
 	seenProg := map[string]bool{}
 	seenDate := map[string]bool{}
+	var snap readspeed.WorkSnapshot
+	var hasSnap bool
+	if ids := a.detailMemberIDs(d); len(ids) > 0 {
+		snap, hasSnap = a.readTimeWorkOnlySnapshot(ids, "")
+	}
+	maxProgW := float32(chProgW)
+	if hasSnap && snap.HasPace && snap.Pace.PerPage > 0 {
+		maxProgW = chProgEstW
+	}
 	for i := range v.lines {
 		l := &v.lines[i]
 		if l.key.kind != lineChapter && l.key.kind != lineVersion {
 			continue
 		}
 		st := a.lineState(v, l)
-		if progW < chProgW {
+		if progW < maxProgW {
 			next := l.key.kind == lineChapter && l.key.id == v.next
 			var estDur time.Duration
 			var hasEst bool
-			if !st.read {
-				if est, ok := a.detailWorkChapterRemaining(d, *st.rep.ch(), ""); ok && est.Duration > 0 {
+			if !st.read && hasSnap {
+				ch := *st.rep.ch()
+				if est, ok := snap.EstimateChapterRemaining(readspeed.ChapterInput{
+					ID:       ch.id,
+					Pages:    ch.pages,
+					LastPage: ch.lastPage,
+					Read:     ch.read,
+				}, -1); ok && est.Duration > 0 {
 					estDur, hasEst = est.Duration, true
 				}
 			}
@@ -101,7 +127,7 @@ func (a *app) unifiedCompactWidths(d *detail, v *chapterView, m locales.Messages
 					}
 					w := float32(math.Ceil(float64(shapeText(s, attr, 0).Width))) + 2
 					if w > progW {
-						progW = min(w, chProgW)
+						progW = min(w, maxProgW)
 					}
 				}
 			}
@@ -121,7 +147,7 @@ func (a *app) unifiedCompactWidths(d *detail, v *chapterView, m locales.Messages
 				}
 			}
 		}
-		if progW >= chProgW && dateW >= chDateW {
+		if progW >= maxProgW && dateW >= chDateW {
 			break
 		}
 	}
@@ -552,6 +578,9 @@ func (a *app) chapterLineRow(d *detail, key lineKey, now func() time.Time, compa
 			f.progW, f.dateW = a.unifiedCompactWidths(d, a.chapterView(d), m, now())
 		} else {
 			f.progW, f.dateW = chProgW, chDateW
+			if a.detailHasWorkPace(d) {
+				f.progW = chProgEstW
+			}
 		}
 		return f
 	}), func(f lineFace) {
