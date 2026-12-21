@@ -758,6 +758,10 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				r.half = 0
 				if how == joinPrepend {
 					r.half = 1 // Enter a split last page at its second half when going backward.
+					if r.double() {
+						sp := r.spread()
+						r.index, r.pin = sp[0], slices.Clone(sp)
+					}
 				}
 				r.notice = ""
 				r.pushed = false
@@ -821,6 +825,13 @@ func (a *app) readerSettled() { a.readerShift(false) }
 
 func (a *app) readerShift(input bool) {
 	r := a.reader
+	if r.double() {
+		if len(r.pin) == 0 {
+			r.pin = slices.Clone(r.spread())
+		}
+	} else {
+		r.pin = nil
+	}
 	lo, hi := r.window()
 	dlo, dhi := r.decodeWindow()
 	for i := range r.pages {
@@ -1005,6 +1016,11 @@ func (a *app) loadPage(i int, look pageLook) {
 				return
 			}
 			p.aspect, p.width, p.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
+			if r.double() {
+				if sp := r.spread(); !slices.Equal(r.pin, sp) {
+					r.pin = slices.Clone(sp)
+				}
+			}
 			if keep {
 				p.data = data
 			}
