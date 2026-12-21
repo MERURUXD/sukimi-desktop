@@ -1093,6 +1093,9 @@ func (a *app) turn(delta int) {
 	}
 	if t.held {
 		a.cross(crossing{kind: crossHeld, from: from, to: r.path[slices.Index(r.path, from)+1]})
+		if r.mode == "strip" && r.seesEnd() {
+			return
+		}
 	}
 	a.showSpread(t.index, t.pin, t.half)
 	if to := r.here(); to != from {
@@ -1115,6 +1118,14 @@ func (r *reader) target(delta int, autoNext bool) turnTarget {
 	// Visit both halves of a split page before leaving it.
 	if h := r.half + delta; r.halved() && (delta == 1 || delta == -1) && h >= 0 && h <= 1 {
 		return turnTarget{index: r.index, half: h}
+	}
+	// When the strip is already at the bottom with multiple short pages visible, r.index trails the last page;
+	// treat a forward turn as past-end (or hold at an appended chapter boundary) instead of scrolling in place.
+	if r.mode == "strip" && delta > 0 && len(r.pages) > 0 && r.seesEnd() {
+		if !autoNext && r.pages[r.index].step != r.pages[len(r.pages)-1].step {
+			return turnTarget{index: r.index, half: r.half, held: true}
+		}
+		return turnTarget{index: r.index, pin: r.pin, half: r.half, past: 1}
 	}
 	// Continue from the current spread in two-up mode; do not pair pages again from the start of the chapter.
 	cur := r.spread()
