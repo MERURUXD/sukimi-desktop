@@ -127,7 +127,7 @@ func TestShikiSourceLogin(t *testing.T) {
 		t.Fatalf("After failure: password draft %q, notice %q", p.login[1].draft, p.actionStatus.text(zh))
 	}
 
-	checkLocaleRoundTrip(h, "登录失败：图源或插件仓库出错：星海书屋: 账号 reader 的密码 *** 错误", "Sign-in failed: The source or plugin repository failed: 星海书屋: 账号 reader 的密码 *** 错误")
+	checkLocaleRoundTrip(h, "登录失败：来源或插件仓库出错：星海书屋: 账号 reader 的密码 *** 错误", "Sign-in failed: The source or plugin repository failed: 星海书屋: 账号 reader 的密码 *** 错误")
 
 	h.typeInto("密码", "没发出的密码")
 	h.tt.Key(0, ui.KeyEscape)

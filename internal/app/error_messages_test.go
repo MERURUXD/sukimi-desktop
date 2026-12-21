@@ -181,9 +181,9 @@ func TestWrappedLocalDiagnosticsUseCatalog(t *testing.T) {
 		en, zh string
 	}{
 		{newSettingError(settingsErrClientHTTP, "503"), "The release feed is unavailable (HTTP 503).", "发布渠道暂不可用（HTTP 503）"},
-		{newBrowseError(browseErrSourceFiltersNotLoaded), "Finish loading the source filters first.", "请先完成图源筛选载入"},
+		{newBrowseError(browseErrSourceFiltersNotLoaded), "Finish loading the source filters first.", "请先完成来源筛选载入"},
 		{backend.ErrDefaultCategory, "The default category cannot be renamed, deleted, or moved, and its rules cannot be changed.", "默认分类不能重命名、删除、移动或更改规则。"},
-		{backend.ErrInvalidSourceFilter, "The source filter path or option is invalid.", "图源筛选路径或选项无效"},
+		{backend.ErrInvalidSourceFilter, "The source filter path or option is invalid.", "来源筛选路径或选项无效"},
 	}
 	for _, c := range cases {
 		for locale, want := range map[string]string{"en": c.en, "zh-Hans": c.zh} {

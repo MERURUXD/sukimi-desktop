@@ -2192,6 +2192,7 @@
   "settingsMenuBarIcon": "Show Icon in Menu Bar",
   "settingsMenuBarIconHint": "Dragging the icon out of the menu bar while holding Command also turns this off",
   "settingsStartRestore": "Start restore",
+  "settingsSyncAPIKey": "API Key",
   "settingsSyncAPIKeyHint": "Leave empty to keep the current key.",
   "settingsSyncAutoInterval": "Automatic sync interval",
   "settingsSyncAutoIntervalHint": "Enter 0 to sync only manually",

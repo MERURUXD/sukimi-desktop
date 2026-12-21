@@ -575,18 +575,18 @@ func TestSourcePreferenceSaveLocaleRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 	})()
-	h.until("save succeeded", func() bool { return h.tt.HasExactText("图源设置已保存") })
+	h.until("save succeeded", func() bool { return h.tt.HasExactText("来源设置已保存") })
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("source settings panel to close", func() bool { return !h.a.prefsOpen })
 	h.tt.Frame()
 	h.tt.SetLocale("en")
 	act(func() { h.a.openSourcePreferences("1"); h.a.prefsOpen = true })()
 	h.until("same source", func() bool { return h.tt.HasText("保留彩图") })
-	if h.a.sourcePrefs != p || !h.tt.HasExactText("Source setting saved") || h.tt.HasExactText("图源设置已保存") {
+	if h.a.sourcePrefs != p || !h.tt.HasExactText("Source setting saved") || h.tt.HasExactText("来源设置已保存") {
 		t.Error("reopening source settings should retain the success state in English without translating source-provided option names")
 	}
 	h.tt.SetLocale("zh-Hans")
-	if !h.tt.HasExactText("图源设置已保存") {
+	if !h.tt.HasExactText("来源设置已保存") {
 		t.Error("save status did not return to Chinese")
 	}
 }

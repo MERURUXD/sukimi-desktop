@@ -326,7 +326,7 @@ func TestBrowseEnglishTextAndPlurals(t *testing.T) {
 			t.Errorf("English text: got %q, want %q", test.got, test.want)
 		}
 	}
-	if got := browseErrorText(zh, newBrowseError(browseErrSourceFiltersIncomplete)); got != "图源筛选分组过深，部分选项未载入，暂不能应用" {
+	if got := browseErrorText(zh, newBrowseError(browseErrSourceFiltersIncomplete)); got != "来源筛选分组过深，部分选项未载入，暂不能应用" {
 		t.Fatalf("incorrect source language label in Chinese: %q", got)
 	}
 
