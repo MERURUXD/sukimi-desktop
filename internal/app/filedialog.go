@@ -46,6 +46,12 @@ func (g *fileDialogGate) release() {
 	g.mu.Unlock()
 }
 
+func (g *fileDialogGate) busy() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.inFlight
+}
+
 func (g *fileDialogGate) rememberSavePath(kind saveDialogKind, selected string) {
 	dir := filepath.Dir(selected)
 	if !usableDialogDir(dir) {

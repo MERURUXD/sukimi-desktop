@@ -50,10 +50,35 @@ func popIn(e ui.Element, from, rise float32, exit style.Attr) *ui.Animated {
 	return a
 }
 
+// modalCounters tracks open in-app modal dialogs per window independently of Touch Bar text focus.
+var modalCounters = map[*ui.Context]*ui.Signal[int]{}
+
+func trackModalDialog(when func() bool) {
+	count := modalCounters[ui.Current()]
+	if count == nil {
+		return
+	}
+	active := false
+	set := func(on bool) {
+		if on == active {
+			return
+		}
+		active = on
+		if on {
+			count.Update(func(n int) int { return n + 1 })
+		} else {
+			count.Update(func(n int) int { return n - 1 })
+		}
+	}
+	ui.Watch(when, func(v, _ bool) { set(v) })
+	ui.OnCleanup(func() { set(false) })
+}
+
 // openDialog is the shared entry point for these dialogs.
 func openDialog(open *bool, fn func(backdrop, panel ui.Element)) {
 	sig := bridgeBool(open)
 	blockBrowseBar(sig.Get)
+	trackModalDialog(sig.Get)
 	ui.DialogBase(sig, fn)
 }
 

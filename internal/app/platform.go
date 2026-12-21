@@ -137,12 +137,15 @@ func macMenu(tag string, settings func()) *mygo.Menu {
 	})
 }
 
-// openSettingsCommand opens reader settings from the macOS Settings command when reading and does nothing before the main UI is ready.
+// openSettingsCommand opens reader settings from the macOS Settings command when reading and does nothing while a modal is active or before the main UI is ready.
 func (a *app) openSettingsCommand() {
+	if a.hasActiveModal() {
+		return
+	}
 	switch a.screen {
 	case screenReader:
-		// Keep the reader toolbar visible while the panel is open.
-		if r := a.reader; r != nil {
+		// Keep the reader toolbar visible while the panel is open, and skip states where the toolbar is absent or blocked.
+		if r := a.reader; r != nil && len(r.pages) > 0 && r.end == nil && r.ask == nil && a.motion == nil {
 			r.pop = popSettings
 		}
 	case screenMain:
