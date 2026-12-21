@@ -433,6 +433,18 @@ func (a *app) badLater() {
 		}
 	})
 }
+func (a *app) badHelperReturnLater() {
+	m := a.messages()
+	a.later(func() func() {
+		return helper(m.ReaderPageFetchFailed(1, ""))
+	})
+}
+func (a coverActions) badFieldCaptureLater() {
+	m := a.messages
+	a.later(func() func() {
+		return a.notice(m.LibraryCoverSaved())
+	})
+}
 func (a *app) goodShadowedLater() {
 	m := a.messages()
 	_ = m
@@ -441,6 +453,15 @@ func (a *app) goodShadowedLater() {
 			m := a.messages()
 			a.fail(m.LibraryAddFailed(""))
 		}
+	})
+}
+func (a *app) goodShadowedActionMessageLater() {
+	m := a.messages()
+	_ = m
+	a.later(func() func() {
+		return helper(func(m locales.Messages) string {
+			return m.ReaderPageSaved()
+		})
 	})
 }
 `
@@ -454,8 +475,8 @@ func (a *app) goodShadowedLater() {
 			t.Fatalf("expected 3 stored field violations, got %d: %v", len(fieldViolations), fieldViolations)
 		}
 		laterViolations := laterLocaleCaptureViolations(checkSet, f)
-		if len(laterViolations) != 1 {
-			t.Fatalf("expected 1 a.later locale capture violation, got %d: %v", len(laterViolations), laterViolations)
+		if len(laterViolations) != 3 {
+			t.Fatalf("expected 3 a.later locale capture violations, got %d: %v", len(laterViolations), laterViolations)
 		}
 	})
 }
@@ -522,327 +543,247 @@ func storedLocaleFieldViolations(fset *token.FileSet, f *ast.File, allowed map[s
 	return violations
 }
 
-func isLocaleCatalogCall(expr ast.Expr) bool {
-	call, ok := expr.(*ast.CallExpr)
+func isLocaleCatalogExpr(expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.CallExpr:
+		sel, ok := e.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		if sel.Sel.Name == "messages" && len(e.Args) == 0 {
+			return true
+		}
+		id, ok := sel.X.(*ast.Ident)
+		return ok && id.Name == "locales" && sel.Sel.Name == "In"
+	case *ast.SelectorExpr:
+		return e.Sel.Name == "messages"
+	}
+	return false
+}
+
+func isLocaleCatalogType(expr ast.Expr) bool {
+	sel, ok := expr.(*ast.SelectorExpr)
 	if !ok {
 		return false
 	}
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok {
-		return false
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == "locales" && sel.Sel.Name == "Messages"
+}
+
+func walkScoped(n ast.Node, scopes []map[string]bool, trackCatalog bool, visit func(ast.Node, []map[string]bool) bool) {
+	if n == nil || !visit(n, scopes) {
+		return
 	}
-	if sel.Sel.Name == "messages" && len(call.Args) == 0 {
-		return true
+	bindParams := func(fl *ast.FieldList, sc map[string]bool) {
+		if fl == nil {
+			return
+		}
+		for _, field := range fl.List {
+			isCat := trackCatalog && isLocaleCatalogType(field.Type)
+			for _, name := range field.Names {
+				if name.Name != "_" {
+					sc[name.Name] = isCat
+				}
+			}
+		}
 	}
-	if id, ok := sel.X.(*ast.Ident); ok && id.Name == "locales" && sel.Sel.Name == "In" {
-		return true
+	switch x := n.(type) {
+	case *ast.FuncDecl:
+		if x.Body == nil {
+			return
+		}
+		sc := map[string]bool{}
+		bindParams(x.Recv, sc)
+		bindParams(x.Type.Params, sc)
+		bindParams(x.Type.Results, sc)
+		next := append(scopes, sc)
+		for _, st := range x.Body.List {
+			walkScoped(st, next, trackCatalog, visit)
+		}
+	case *ast.FuncLit:
+		sc := map[string]bool{}
+		bindParams(x.Type.Params, sc)
+		bindParams(x.Type.Results, sc)
+		next := append(scopes, sc)
+		for _, st := range x.Body.List {
+			walkScoped(st, next, trackCatalog, visit)
+		}
+	case *ast.BlockStmt:
+		next := append(scopes, map[string]bool{})
+		for _, st := range x.List {
+			walkScoped(st, next, trackCatalog, visit)
+		}
+	case *ast.IfStmt:
+		next := append(scopes, map[string]bool{})
+		walkScoped(x.Init, next, trackCatalog, visit)
+		walkScoped(x.Cond, next, trackCatalog, visit)
+		walkScoped(x.Body, next, trackCatalog, visit)
+		walkScoped(x.Else, next, trackCatalog, visit)
+	case *ast.ForStmt:
+		next := append(scopes, map[string]bool{})
+		walkScoped(x.Init, next, trackCatalog, visit)
+		walkScoped(x.Cond, next, trackCatalog, visit)
+		walkScoped(x.Post, next, trackCatalog, visit)
+		walkScoped(x.Body, next, trackCatalog, visit)
+	case *ast.RangeStmt:
+		walkScoped(x.X, scopes, trackCatalog, visit)
+		sc := map[string]bool{}
+		if x.Tok == token.DEFINE {
+			for _, lhs := range []ast.Expr{x.Key, x.Value} {
+				if id, ok := lhs.(*ast.Ident); ok && id.Name != "_" {
+					sc[id.Name] = false
+				}
+			}
+		} else {
+			walkScoped(x.Key, scopes, trackCatalog, visit)
+			walkScoped(x.Value, scopes, trackCatalog, visit)
+		}
+		walkScoped(x.Body, append(scopes, sc), trackCatalog, visit)
+	case *ast.SwitchStmt:
+		next := append(scopes, map[string]bool{})
+		walkScoped(x.Init, next, trackCatalog, visit)
+		walkScoped(x.Tag, next, trackCatalog, visit)
+		walkScoped(x.Body, next, trackCatalog, visit)
+	case *ast.TypeSwitchStmt:
+		next := append(scopes, map[string]bool{})
+		walkScoped(x.Init, next, trackCatalog, visit)
+		walkScoped(x.Assign, next, trackCatalog, visit)
+		walkScoped(x.Body, next, trackCatalog, visit)
+	case *ast.CaseClause:
+		for _, e := range x.List {
+			walkScoped(e, scopes, trackCatalog, visit)
+		}
+		next := append(scopes, map[string]bool{})
+		for _, st := range x.Body {
+			walkScoped(st, next, trackCatalog, visit)
+		}
+	case *ast.AssignStmt:
+		for _, rhs := range x.Rhs {
+			walkScoped(rhs, scopes, trackCatalog, visit)
+		}
+		cur := scopes[len(scopes)-1]
+		for i, lhs := range x.Lhs {
+			id, ok := lhs.(*ast.Ident)
+			if !ok {
+				walkScoped(lhs, scopes, trackCatalog, visit)
+				continue
+			}
+			if id.Name == "_" {
+				continue
+			}
+			isCat := trackCatalog && i < len(x.Rhs) && isLocaleCatalogExpr(x.Rhs[i])
+			if x.Tok == token.DEFINE {
+				cur[id.Name] = isCat
+			} else if trackCatalog {
+				updated := false
+				for j := len(scopes) - 1; j >= 0; j-- {
+					if _, exists := scopes[j][id.Name]; exists {
+						scopes[j][id.Name] = isCat
+						updated = true
+						break
+					}
+				}
+				if !updated {
+					cur[id.Name] = isCat
+				}
+			} else {
+				walkScoped(lhs, scopes, trackCatalog, visit)
+			}
+		}
+	case *ast.ValueSpec:
+		for _, v := range x.Values {
+			walkScoped(v, scopes, trackCatalog, visit)
+		}
+		cur := scopes[len(scopes)-1]
+		for i, id := range x.Names {
+			if id.Name != "_" {
+				cur[id.Name] = trackCatalog && i < len(x.Values) && isLocaleCatalogExpr(x.Values[i])
+			}
+		}
+	case *ast.SelectorExpr:
+		walkScoped(x.X, scopes, trackCatalog, visit)
+	case *ast.KeyValueExpr:
+		walkScoped(x.Value, scopes, trackCatalog, visit)
+	default:
+		ast.Inspect(n, func(child ast.Node) bool {
+			if child == n {
+				return true
+			}
+			walkScoped(child, scopes, trackCatalog, visit)
+			return false
+		})
+	}
+}
+
+func activeLocaleVars(scopes []map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for _, sc := range scopes {
+		for k, v := range sc {
+			if v {
+				out[k] = true
+			} else {
+				delete(out, k)
+			}
+		}
+	}
+	return out
+}
+
+func isActiveLocaleVar(scopes []map[string]bool, name string) bool {
+	for i := len(scopes) - 1; i >= 0; i-- {
+		if v, ok := scopes[i][name]; ok {
+			return v
+		}
 	}
 	return false
 }
 
 func laterLocaleCaptureViolations(fset *token.FileSet, f *ast.File) []string {
 	var violations []string
-	var walkBlock func(stmts []ast.Stmt, scopes []map[string]bool)
-
-	activeLocaleVars := func(scopes []map[string]bool) map[string]bool {
-		out := map[string]bool{}
-		for _, sc := range scopes {
-			for k, v := range sc {
-				if v {
-					out[k] = true
-				} else {
-					delete(out, k)
-				}
-			}
-		}
-		return out
-	}
-
-	bindParams := func(fl *ast.FieldList, sc map[string]bool) {
-		if fl == nil {
-			return
-		}
-		for _, field := range fl.List {
-			for _, name := range field.Names {
-				sc[name.Name] = false
-			}
-		}
-	}
-
-	var checkCallback func(n ast.Node, outer map[string]bool, localScopes []map[string]bool)
-	isShadowed := func(name string, localScopes []map[string]bool) bool {
-		for i := len(localScopes) - 1; i >= 0; i-- {
-			if _, ok := localScopes[i][name]; ok {
-				return true
-			}
-		}
-		return false
-	}
-	checkCallback = func(n ast.Node, outer map[string]bool, localScopes []map[string]bool) {
-		if n == nil {
-			return
-		}
-		switch x := n.(type) {
-		case *ast.BlockStmt:
-			next := append(localScopes, map[string]bool{})
-			for _, st := range x.List {
-				checkCallback(st, outer, next)
-			}
-		case *ast.FuncLit:
-			sc := map[string]bool{}
-			bindParams(x.Type.Params, sc)
-			bindParams(x.Type.Results, sc)
-			next := append(localScopes, sc)
-			checkCallback(x.Body, outer, next)
-		case *ast.AssignStmt:
-			for _, rhs := range x.Rhs {
-				checkCallback(rhs, outer, localScopes)
-			}
-			if x.Tok == token.DEFINE {
-				cur := localScopes[len(localScopes)-1]
-				for _, lhs := range x.Lhs {
-					if id, ok := lhs.(*ast.Ident); ok && id.Name != "_" {
-						cur[id.Name] = true
-					}
-				}
-			} else {
-				for _, lhs := range x.Lhs {
-					checkCallback(lhs, outer, localScopes)
-				}
-			}
-		case *ast.ValueSpec:
-			for _, v := range x.Values {
-				checkCallback(v, outer, localScopes)
-			}
-			cur := localScopes[len(localScopes)-1]
-			for _, id := range x.Names {
-				if id.Name != "_" {
-					cur[id.Name] = true
-				}
-			}
-		case *ast.RangeStmt:
-			checkCallback(x.X, outer, localScopes)
-			sc := map[string]bool{}
-			if x.Tok == token.DEFINE {
-				if id, ok := x.Key.(*ast.Ident); ok && id.Name != "_" {
-					sc[id.Name] = true
-				}
-				if id, ok := x.Value.(*ast.Ident); ok && id.Name != "_" {
-					sc[id.Name] = true
-				}
-			} else {
-				checkCallback(x.Key, outer, localScopes)
-				checkCallback(x.Value, outer, localScopes)
-			}
-			checkCallback(x.Body, outer, append(localScopes, sc))
-		case *ast.IfStmt:
-			sc := map[string]bool{}
-			next := append(localScopes, sc)
-			checkCallback(x.Init, outer, next)
-			checkCallback(x.Cond, outer, next)
-			checkCallback(x.Body, outer, next)
-			checkCallback(x.Else, outer, next)
-		case *ast.ForStmt:
-			sc := map[string]bool{}
-			next := append(localScopes, sc)
-			checkCallback(x.Init, outer, next)
-			checkCallback(x.Cond, outer, next)
-			checkCallback(x.Post, outer, next)
-			checkCallback(x.Body, outer, next)
-		case *ast.SwitchStmt:
-			sc := map[string]bool{}
-			next := append(localScopes, sc)
-			checkCallback(x.Init, outer, next)
-			checkCallback(x.Tag, outer, next)
-			checkCallback(x.Body, outer, next)
-		case *ast.TypeSwitchStmt:
-			sc := map[string]bool{}
-			next := append(localScopes, sc)
-			checkCallback(x.Init, outer, next)
-			checkCallback(x.Assign, outer, next)
-			checkCallback(x.Body, outer, next)
-		case *ast.CaseClause:
-			for _, e := range x.List {
-				checkCallback(e, outer, localScopes)
-			}
-			next := append(localScopes, map[string]bool{})
-			for _, st := range x.Body {
-				checkCallback(st, outer, next)
-			}
-		case *ast.SelectorExpr:
-			checkCallback(x.X, outer, localScopes)
-		case *ast.KeyValueExpr:
-			checkCallback(x.Value, outer, localScopes)
-		case *ast.Ident:
-			if outer[x.Name] && !isShadowed(x.Name, localScopes) {
-				violations = append(violations, fmt.Sprintf("%s references locale catalog %q captured before a.later inside UI callback; call a.messages() on the UI thread instead", fset.Position(x.Pos()), x.Name))
-			}
-		default:
-			ast.Inspect(n, func(child ast.Node) bool {
-				if child == n {
-					return true
-				}
-				checkCallback(child, outer, localScopes)
-				return false
-			})
-		}
-	}
-
-	var checkLaterWork func(n ast.Node, outer map[string]bool)
-	checkLaterWork = func(n ast.Node, outer map[string]bool) {
-		if n == nil {
-			return
-		}
-		ast.Inspect(n, func(child ast.Node) bool {
-			if child == n {
-				return true
-			}
-			switch x := child.(type) {
-			case *ast.FuncLit:
-				return false
-			case *ast.ReturnStmt:
-				if len(x.Results) == 1 {
-					if cb, ok := x.Results[0].(*ast.FuncLit); ok {
-						sc := map[string]bool{}
-						bindParams(cb.Type.Params, sc)
-						bindParams(cb.Type.Results, sc)
-						checkCallback(cb.Body, outer, []map[string]bool{sc})
-					}
-				}
-				return false
+	checkReturnExpr := func(expr ast.Expr, scopes []map[string]bool) {
+		walkScoped(expr, scopes, false, func(n ast.Node, sc []map[string]bool) bool {
+			if id, ok := n.(*ast.Ident); ok && isActiveLocaleVar(sc, id.Name) {
+				violations = append(violations, fmt.Sprintf("%s references locale catalog %q captured before a.later in returned UI callback/result; evaluate a.messages() on the UI thread instead", fset.Position(id.Pos()), id.Name))
 			}
 			return true
 		})
 	}
-
-	var walkNode func(n ast.Node, scopes []map[string]bool)
-	walkNode = func(n ast.Node, scopes []map[string]bool) {
-		if n == nil {
-			return
-		}
-		switch x := n.(type) {
-		case *ast.BlockStmt:
-			walkBlock(x.List, append(scopes, map[string]bool{}))
-		case *ast.FuncLit:
-			sc := map[string]bool{}
-			bindParams(x.Type.Params, sc)
-			bindParams(x.Type.Results, sc)
-			walkBlock(x.Body.List, append(scopes, sc))
-		case *ast.CallExpr:
-			if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "later" && len(x.Args) == 1 {
-				if workFn, ok := x.Args[0].(*ast.FuncLit); ok {
-					if outer := activeLocaleVars(scopes); len(outer) > 0 {
-						checkLaterWork(workFn.Body, outer)
-					}
-				}
-			}
-			walkNode(x.Fun, scopes)
-			for _, arg := range x.Args {
-				walkNode(arg, scopes)
-			}
-		case *ast.AssignStmt:
-			for _, rhs := range x.Rhs {
-				walkNode(rhs, scopes)
-			}
-			cur := scopes[len(scopes)-1]
-			for i, lhs := range x.Lhs {
-				id, ok := lhs.(*ast.Ident)
-				if !ok || id.Name == "_" {
-					continue
-				}
-				isCat := i < len(x.Rhs) && isLocaleCatalogCall(x.Rhs[i])
-				if x.Tok == token.DEFINE {
-					cur[id.Name] = isCat
-				} else {
-					updated := false
-					for j := len(scopes) - 1; j >= 0; j-- {
-						if _, exists := scopes[j][id.Name]; exists {
-							scopes[j][id.Name] = isCat
-							updated = true
-							break
-						}
-					}
-					if !updated {
-						cur[id.Name] = isCat
-					}
-				}
-			}
-		case *ast.ValueSpec:
-			for _, v := range x.Values {
-				walkNode(v, scopes)
-			}
-			cur := scopes[len(scopes)-1]
-			for i, id := range x.Names {
-				if id.Name == "_" {
-					continue
-				}
-				cur[id.Name] = i < len(x.Values) && isLocaleCatalogCall(x.Values[i])
-			}
-		case *ast.IfStmt:
-			next := append(scopes, map[string]bool{})
-			walkNode(x.Init, next)
-			walkNode(x.Cond, next)
-			walkNode(x.Body, next)
-			walkNode(x.Else, next)
-		case *ast.ForStmt:
-			next := append(scopes, map[string]bool{})
-			walkNode(x.Init, next)
-			walkNode(x.Cond, next)
-			walkNode(x.Post, next)
-			walkNode(x.Body, next)
-		case *ast.RangeStmt:
-			walkNode(x.X, scopes)
-			sc := map[string]bool{}
-			if x.Tok == token.DEFINE {
-				if id, ok := x.Key.(*ast.Ident); ok && id.Name != "_" {
-					sc[id.Name] = false
-				}
-				if id, ok := x.Value.(*ast.Ident); ok && id.Name != "_" {
-					sc[id.Name] = false
-				}
-			}
-			walkNode(x.Body, append(scopes, sc))
-		case *ast.SwitchStmt:
-			next := append(scopes, map[string]bool{})
-			walkNode(x.Init, next)
-			walkNode(x.Tag, next)
-			walkNode(x.Body, next)
-		case *ast.TypeSwitchStmt:
-			next := append(scopes, map[string]bool{})
-			walkNode(x.Init, next)
-			walkNode(x.Assign, next)
-			walkNode(x.Body, next)
-		case *ast.CaseClause:
-			for _, e := range x.List {
-				walkNode(e, scopes)
-			}
-			walkBlock(x.Body, append(scopes, map[string]bool{}))
-		default:
-			ast.Inspect(n, func(child ast.Node) bool {
-				if child == n {
-					return true
-				}
-				walkNode(child, scopes)
-				return false
-			})
-		}
-	}
-	walkBlock = func(stmts []ast.Stmt, scopes []map[string]bool) {
-		for _, st := range stmts {
-			walkNode(st, scopes)
-		}
-	}
-
 	for _, decl := range f.Decls {
 		fd, ok := decl.(*ast.FuncDecl)
 		if !ok || fd.Body == nil {
 			continue
 		}
-		sc := map[string]bool{}
-		bindParams(fd.Recv, sc)
-		bindParams(fd.Type.Params, sc)
-		bindParams(fd.Type.Results, sc)
-		walkBlock(fd.Body.List, []map[string]bool{sc})
+		walkScoped(fd, nil, true, func(n ast.Node, scopes []map[string]bool) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "later" || len(call.Args) != 1 {
+				return true
+			}
+			workFn, ok := call.Args[0].(*ast.FuncLit)
+			if !ok {
+				return true
+			}
+			outer := activeLocaleVars(scopes)
+			if len(outer) == 0 {
+				return true
+			}
+			walkScoped(workFn.Body, []map[string]bool{outer}, false, func(wn ast.Node, wsc []map[string]bool) bool {
+				switch x := wn.(type) {
+				case *ast.FuncLit:
+					return false
+				case *ast.ReturnStmt:
+					for _, res := range x.Results {
+						checkReturnExpr(res, wsc)
+					}
+					return false
+				}
+				return true
+			})
+			return true
+		})
 	}
 	return violations
 }

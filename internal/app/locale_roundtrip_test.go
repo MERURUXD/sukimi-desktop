@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -342,6 +343,81 @@ func TestAsyncCallbacksFollowLocaleSwitch(t *testing.T) {
 		h.until("page copy failed notice", func() bool { return r.notice != "" })
 		if r.notice != en.ReaderCopyFailed(1) {
 			t.Fatalf("r.notice = %q, want %q", r.notice, en.ReaderCopyFailed(1))
+		}
+	})
+
+	t.Run("savePages_saved", func(t *testing.T) {
+		h := pagedReader(t, false)
+		r := h.a.reader
+		dir := t.TempDir()
+		h.a.shell.saveCover = func(opts mygo.SaveDialogOptions) (string, error) {
+			return filepath.Join(dir, "page"+filepath.Ext(opts.DefaultPath)), nil
+		}
+		h.settle()
+		act(func() { h.a.savePage() })()
+		waitPendingCallback(t, h)
+
+		h.a.shell.locale = func() string { return "en" }
+		h.tt.SetLocale("en")
+		h.until("page saved notice", func() bool { return !r.savingPages && r.notice != "" })
+		if r.notice != en.ReaderPageSaved() {
+			t.Fatalf("r.notice = %q, want %q", r.notice, en.ReaderPageSaved())
+		}
+	})
+
+	t.Run("savePages_fetch_failed", func(t *testing.T) {
+		h := pagedReader(t, false)
+		r := h.a.reader
+		r.pages[0].data = nil
+		h.down.Store(true)
+		h.settle()
+		act(func() { h.a.savePage() })()
+		waitPendingCallback(t, h)
+
+		h.a.shell.locale = func() string { return "en" }
+		h.tt.SetLocale("en")
+		h.until("page save fetch failed notice", func() bool { return !r.savingPages && r.notice != "" })
+		enPrefix := strings.TrimSpace(en.ReaderPageFetchFailed(1, ""))
+		zhPrefix := strings.TrimSpace(zh.ReaderPageFetchFailed(1, ""))
+		if !strings.Contains(r.notice, enPrefix) || strings.Contains(r.notice, zhPrefix) {
+			t.Fatalf("r.notice = %q, want English prefix %q without Chinese %q", r.notice, enPrefix, zhPrefix)
+		}
+	})
+
+	t.Run("savePages_dialog_failed", func(t *testing.T) {
+		h := pagedReader(t, false)
+		r := h.a.reader
+		h.a.shell.saveCover = func(mygo.SaveDialogOptions) (string, error) { return "", errors.New("dialog boom") }
+		h.settle()
+		act(func() { h.a.savePage() })()
+		waitPendingCallback(t, h)
+
+		h.a.shell.locale = func() string { return "en" }
+		h.tt.SetLocale("en")
+		h.until("page save dialog failed notice", func() bool { return !r.savingPages && r.notice != "" })
+		if r.notice != en.ReaderSaveDialogFailed() {
+			t.Fatalf("r.notice = %q, want %q", r.notice, en.ReaderSaveDialogFailed())
+		}
+	})
+
+	t.Run("savePages_bad_extension", func(t *testing.T) {
+		h := pagedReader(t, false)
+		r := h.a.reader
+		dst := filepath.Join(t.TempDir(), "page.txt")
+		var wantExt string
+		h.a.shell.saveCover = func(opts mygo.SaveDialogOptions) (string, error) {
+			wantExt = filepath.Ext(opts.DefaultPath)
+			return dst, nil
+		}
+		h.settle()
+		act(func() { h.a.savePage() })()
+		waitPendingCallback(t, h)
+
+		h.a.shell.locale = func() string { return "en" }
+		h.tt.SetLocale("en")
+		h.until("page save extension notice", func() bool { return !r.savingPages && r.notice != "" })
+		if r.notice != en.ReaderSaveExtension(wantExt) {
+			t.Fatalf("r.notice = %q, want %q", r.notice, en.ReaderSaveExtension(wantExt))
 		}
 	})
 }
