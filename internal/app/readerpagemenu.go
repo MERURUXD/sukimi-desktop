@@ -206,6 +206,14 @@ func (a *app) readerReport(r *reader, text string) func() {
 	}
 }
 
+func (a *app) readerReportMessage(r *reader, msg actionMessage) func() {
+	return func() {
+		if a.reader == r {
+			r.notice, r.barSince = msg.text(a.messages()), a.now
+		}
+	}
+}
+
 // copyPage converts the original image, which may be WebP or another format, to PNG for the clipboard on supported platforms.
 func (a *app) copyPage(c *ui.Context, k pageKey) {
 	r := a.reader
@@ -214,11 +222,13 @@ func (a *app) copyPage(c *ui.Context, k pageKey) {
 		return
 	}
 	p := r.pages[i]
-	load, m := a.pageSource(p), a.messages()
+	load := a.pageSource(p)
 	a.later(func() func() {
 		data, err := load()
 		if err != nil {
-			return a.readerReport(r, m.ReaderPageFetchFailed(p.num+1, errorDetail(m, err)))
+			return a.readerReportMessage(r, func(m locales.Messages) string {
+				return m.ReaderPageFetchFailed(p.num+1, errorDetail(m, err))
+			})
 		}
 		img, err := decodeImage(data)
 		var out bytes.Buffer
@@ -226,13 +236,15 @@ func (a *app) copyPage(c *ui.Context, k pageKey) {
 			err = png.Encode(&out, img)
 		}
 		if err != nil {
-			return a.readerReport(r, m.ReaderCopyFailed(p.num+1))
+			return a.readerReportMessage(r, func(m locales.Messages) string {
+				return m.ReaderCopyFailed(p.num + 1)
+			})
 		}
 		clip := transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, out.Bytes())))
 		return func() {
 			if a.reader == r {
 				c.Clipboard().SetData(clip)
-				a.readerReport(r, m.ReaderPageCopied())()
+				a.readerReportMessage(r, locales.Messages.ReaderPageCopied)()
 			}
 		}
 	})

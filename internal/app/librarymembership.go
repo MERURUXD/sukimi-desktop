@@ -171,7 +171,6 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 	op.phase, op.err, op.linking = libraryAddSaving, nil, false
 	s, ctx, id := a.conn, a.sessionCtx, op.target.id
 	editor, membership := a.workEditor, op.membership
-	m := a.messages()
 	downloadRevision := a.downloadSnapshot()
 	a.later(func() func() {
 		var added backend.Manga
@@ -193,7 +192,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 				op.phase, op.err = libraryAddFailed, func(m locales.Messages) string { return m.LibraryAddFailed(strings.TrimSpace(errorDetail(m, err))) }
 				// The title's detail action and the same-title dialog surface errors inline; do not also raise a page-level error there.
 				if d := a.shownDetail(); !op.sheet && (d == nil || d.m.id != op.target.id) {
-					a.fail(op.err(m))
+					a.fail(op.err(a.messages()))
 				}
 				a.loadLibrary()
 				return
@@ -295,7 +294,6 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 		removals = []int{categoryID}
 	}
 	s, ctx := a.conn, a.sessionCtx
-	m := a.messages()
 	selection := a.librarySelection(ids)
 	a.later(func() func() {
 		changed, err := selection.changeCategories(ctx, s, additions, removals)
@@ -312,7 +310,8 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 				a.categoryWrite.failed = true
 				// Show the error in the category dialog when it is open.
 				if a.catSheet == nil {
-					a.fail(m.LibraryCategoryChangeFailedDetail(strings.TrimSpace(errorDetail(a.messages(), err))))
+					m := a.messages()
+					a.fail(m.LibraryCategoryChangeFailedDetail(strings.TrimSpace(errorDetail(m, err))))
 				}
 				return
 			}

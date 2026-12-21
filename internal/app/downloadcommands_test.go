@@ -384,7 +384,7 @@ func TestDownloadCancelledCommandDoesNotWrite(t *testing.T) {
 	h := downloadHarness(t)
 	ctx, cancel := context.WithCancel(h.a.sessionCtx)
 	cancel()
-	_, _, err := executeDownload(ctx, h.a.gql(), downloadCommand{kind: downloadRetry, ids: []int{1002}}, h.a.messages())
+	_, _, err := executeDownload(ctx, h.a.gql(), downloadCommand{kind: downloadRetry, ids: []int{1002}})
 	if err == nil || h.fake.Requests("DequeueDownloads") != 0 || h.fake.Requests("EnqueueDownloads") != 0 {
 		t.Fatal("Canceled session still wrote to the queue")
 	}
