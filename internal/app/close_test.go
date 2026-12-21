@@ -12,15 +12,15 @@ import (
 )
 
 type fakeShell struct {
-	hidden, quits int
-	atLogin       bool
-	sets          []bool
-	setErr        error
+	shown, hidden, quits int
+	atLogin              bool
+	sets                 []bool
+	setErr               error
 }
 
 func (f *fakeShell) install(a *app) {
 	a.shell = shell{
-		show:        func() {},
+		show:        func() { f.shown++ },
 		hide:        func() { f.hidden++ },
 		quit:        func() { f.quits++ },
 		openAtLogin: func() bool { return f.atLogin },
@@ -81,6 +81,66 @@ func TestCloseQuitsWhenNothingPending(t *testing.T) {
 	}
 	if f.hidden != 0 || f.quits != 0 {
 		t.Errorf("window hidden %d times, app quit explicitly %d times; the window close should handle exit", f.hidden, f.quits)
+	}
+}
+
+func TestClosePromptShowsWindow(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.cfg.OnClose = ""
+	f := &fakeShell{}
+	f.install(h.a)
+
+	if h.a.allowClose() {
+		t.Fatal("window closed before asking the user")
+	}
+	if h.a.closeAsk == nil || h.a.closeAsk.pick != "tray" || !h.a.closeAsk.open {
+		t.Fatalf("unexpected closeAsk state after first close: %+v", h.a.closeAsk)
+	}
+	if f.shown != 1 || f.hidden != 0 || f.quits != 0 {
+		t.Fatalf("after first close: shown=%d hidden=%d quits=%d", f.shown, f.hidden, f.quits)
+	}
+
+	// Repeated close requests while the prompt is open should refocus the window without resetting the user's pick.
+	h.a.closeAsk.pick = "quit"
+	if h.a.allowClose() {
+		t.Fatal("window closed on repeated close request while prompt was open")
+	}
+	if h.a.closeAsk == nil || h.a.closeAsk.pick != "quit" || !h.a.closeAsk.open {
+		t.Fatalf("unexpected closeAsk state after repeated close: %+v", h.a.closeAsk)
+	}
+	if f.shown != 2 || f.hidden != 0 || f.quits != 0 {
+		t.Fatalf("after repeated close: shown=%d hidden=%d quits=%d", f.shown, f.hidden, f.quits)
+	}
+
+	// Saved preferences must not invoke shell.show.
+	h.a.closeAsk = nil
+	f.shown, f.hidden, f.quits = 0, 0, 0
+	h.a.cfg.OnClose = "tray"
+	if h.a.allowClose() {
+		t.Fatal("tray preference allowed window close")
+	}
+	if f.shown != 0 || f.hidden != 1 {
+		t.Fatalf("tray close: shown=%d hidden=%d", f.shown, f.hidden)
+	}
+
+	f.shown, f.hidden, f.quits = 0, 0, 0
+	h.a.cfg.OnClose = "quit"
+	if !h.a.allowClose() {
+		t.Fatal("quit preference blocked window close with nothing pending")
+	}
+	if f.shown != 0 {
+		t.Fatalf("quit close unexpectedly called show %d times", f.shown)
+	}
+
+	// Nil shell.show callback should be handled safely.
+	h2 := newHarness(t, "NONE", nil, "")
+	h2.a.cfg.OnClose = ""
+	h2.a.shell.show = nil
+	if h2.a.allowClose() {
+		t.Fatal("window closed with nil show callback")
+	}
+	if h2.a.closeAsk == nil || h2.a.closeAsk.pick != "tray" || !h2.a.closeAsk.open {
+		t.Fatalf("unexpected closeAsk state with nil show callback: %+v", h2.a.closeAsk)
 	}
 }
 

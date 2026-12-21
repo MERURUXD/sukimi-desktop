@@ -141,6 +141,7 @@ func (a *app) allowClose() bool {
 			a.closeAsk = &closeAsk{pick: "tray", open: true}
 			touch()
 		}
+		run(a.shell.show)
 		return false
 	}
 	if closeActions[pick(closeActions, a.cfg.OnClose)].value == "quit" {

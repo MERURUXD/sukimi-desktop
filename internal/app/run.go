@@ -80,7 +80,13 @@ func Run() {
 			win.SetTitle(windowTitle(locales.In(tag), demo))
 			win.Update(act(a.widgetsFeedback))
 		})
-		show := func() { win.Show(); win.Focus() }
+		show := func() {
+			if win.IsMinimized() {
+				win.Restore()
+			}
+			win.Show()
+			win.Focus()
+		}
 		// Deliver notices in queue order. First delivery can wait for OS permission, so keep it off the UI thread.
 		notices := make(chan *mygo.Notification, 16)
 		go func() {
