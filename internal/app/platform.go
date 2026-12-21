@@ -19,6 +19,9 @@ import (
 // Tests default to the alternate layout and can exercise either platform style (see platform_test.go).
 var macUI = runtime.GOOS == "darwin"
 
+// windowsUI enables Windows-specific workarounds such as main-window work-area clamping.
+var windowsUI = runtime.GOOS == "windows"
+
 // openWidgets opens desktop widget snapshot storage and the system widget center on macOS only.
 func openWidgets(dataDir string) (*widgetsnap.Store, func(kind string)) {
 	if !macUI || dataDir == "" {
