@@ -491,6 +491,7 @@ func tagGroup(title, hint string, body func()) {
 func tagChip(key, text, label string, off, strong bool) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
+	tk := kitTokens()
 	bg := style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
 	if strong {
 		bg = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.18))
@@ -500,6 +501,9 @@ func tagChip(key, text, label string, off, strong bool) ui.Element {
 		style.Height(30), style.Padding(0, 12), style.Gap(5), style.Radius(15), style.Align(style.Center),
 		style.Background(bg), style.Hover(style.Background(hovBg)),
 	)
+	if tk.HighContrast {
+		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+	}
 	hov := ui.NewSignal(false)
 	b.OnHover(hov.Set)
 	b.Children(func() {
@@ -508,7 +512,7 @@ func tagChip(key, text, label string, off, strong bool) ui.Element {
 		}
 		txt := ui.Text(text).Style(style.FontSize(fontBody), style.SingleLine(true))
 		if off {
-			txt.Style(style.TextColor(style.Palette.TextMuted))
+			txt.Style(style.TextColor(tk.InkMuted))
 		}
 		if strong && strings.HasPrefix(key, "mine") {
 			animIcon(iconClose, 9, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})

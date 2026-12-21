@@ -303,6 +303,14 @@ func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 		}
 		stateFill(b, bg, tk.SurfaceHover, tk.SurfacePressed)
 		b.Style(style.TextColor(fg))
+		if tk.HighContrast {
+			edge := []style.Attr{style.BorderWidth(1), style.BorderColor(tk.Border)}
+			if opts.On {
+				b.Style(edge...)
+			} else {
+				b.Style(style.Hover(edge...))
+			}
+		}
 	}
 
 	hovered := ui.NewSignal(false)

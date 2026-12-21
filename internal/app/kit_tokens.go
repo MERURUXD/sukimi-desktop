@@ -201,6 +201,7 @@ func setKitPrefsOverride(o kitPrefsOverride) {
 	}
 	kitPrefsPreview = o
 	glassRev++
+	touch()
 }
 
 func kitPrefs() ui.Preferences {

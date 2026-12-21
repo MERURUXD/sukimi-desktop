@@ -1,10 +1,12 @@
 package app
 
 import (
+	"image/color"
 	"math"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -48,6 +50,18 @@ func TestKitTokenContrast(t *testing.T) {
 		}
 		if r := contrastRatio(tk.InkSecondary, tk.Surface); r < 4.5 {
 			t.Errorf("%s: InkSecondary vs Surface contrast %.2f < 4.5", tc.name, r)
+		}
+		if r := contrastRatio(tk.InkMuted, tk.Surface); r < 4.5 {
+			t.Errorf("%s: InkMuted vs Surface contrast %.2f < 4.5", tc.name, r)
+		}
+		if tc.hc {
+			want := 10.0
+			if tc.th.Dark {
+				want = 10.9
+			}
+			if r := contrastRatio(tk.InkMuted, tk.Surface); r < want {
+				t.Errorf("%s: high-contrast InkMuted vs Surface %.2f < %.1f", tc.name, r, want)
+			}
 		}
 		if r := contrastRatio(tk.InkOnAccent, tk.Accent); r < 7.0 {
 			t.Errorf("%s: InkOnAccent vs Accent contrast %.2f < 7.0", tc.name, r)
@@ -188,4 +202,345 @@ func TestKitProgressAndSkeletonShimmer(t *testing.T) {
 	if tt.Image().Bounds().Empty() {
 		t.Fatal("Expected the frame to render successfully")
 	}
+}
+
+// colorDelta returns the max per-channel difference between two RGB colors.
+func colorDelta(a, b color.RGBA) int {
+	abs := func(v int) int {
+		if v < 0 {
+			return -v
+		}
+		return v
+	}
+	return max(abs(int(a.R)-int(b.R)), max(abs(int(a.G)-int(b.G)), abs(int(a.B)-int(b.B))))
+}
+
+// pixelLuma returns approximate perceived brightness in [0, 255].
+func pixelLuma(c color.RGBA) float64 {
+	return 0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)
+}
+
+// minLumaInRect returns the darkest pixel luma inside r (for measuring ink on light surfaces).
+func minLumaInRect(tt *ui.Tester, r ui.Rect) float64 {
+	img := tt.Image()
+	b := img.Bounds()
+	minX := max(b.Min.X, int(math.Floor(float64(r.X))))
+	maxX := min(b.Max.X-1, int(math.Ceil(float64(r.X+r.W))))
+	minY := max(b.Min.Y, int(math.Floor(float64(r.Y))))
+	maxY := min(b.Max.Y-1, int(math.Ceil(float64(r.Y+r.H))))
+	best := 255.0
+	for y := minY; y <= maxY; y++ {
+		for x := minX; x <= maxX; x++ {
+			if l := pixelLuma(img.RGBAAt(x, y)); l < best {
+				best = l
+			}
+		}
+	}
+	return best
+}
+
+// topEdgeContrast checks whether the top center edge of r has a distinct border pixel compared to the interior 4px below.
+func topEdgeContrast(tt *ui.Tester, r ui.Rect) int {
+	img := tt.Image()
+	b := img.Bounds()
+	cx := int(math.Round(float64(r.X + r.W/2)))
+	innerY := min(b.Max.Y-1, int(math.Round(float64(r.Y)))+5)
+	inner := img.RGBAAt(cx, innerY)
+	best := 0
+	for dy := 0; dy <= 2; dy++ {
+		y := min(b.Max.Y-1, max(b.Min.Y, int(math.Round(float64(r.Y)))+dy))
+		if d := colorDelta(img.RGBAAt(cx, y), inner); d > best {
+			best = d
+		}
+	}
+	return best
+}
+
+func TestHighContrastSettingsAndControls(t *testing.T) {
+	defer setKitPrefsOverride(kitPrefsOverride{})
+
+	// 1. glassInnerBorder elevates from Hairline to Border in high contrast.
+	for _, dark := range []bool{false, true} {
+		th := appTheme(dark, false)
+		normal := kitTokensFor(th, false)
+		hc := kitTokensFor(appTheme(dark, true), true)
+		if glassInnerBorder(normal) != normal.Hairline {
+			t.Fatalf("dark=%v: expected glassInnerBorder to return Hairline in normal mode", dark)
+		}
+		if glassInnerBorder(hc) != hc.Border {
+			t.Fatalf("dark=%v: expected glassInnerBorder to return Border in high-contrast mode", dark)
+		}
+	}
+
+	// 2. Settings section note, settingHint, settingsNote use tk.InkMuted in HC mode,
+	//    and outer section group draws an unclipped rounded border in HC mode (none in normal mode).
+	measureSettings := func(hc bool) (secNoteLuma, hintLuma, noteLuma float64, cornerDelta int) {
+		setKitPrefsOverride(kitPrefsOverride{Active: hc, HighContrast: hc})
+		var groupEl ui.Element
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			c.SetTheme(appTheme(false, hc))
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(24)).Children(func() {
+				settingsColumn(func() {
+					groupEl = settingsLiveSection("常规", func() string { return "组说明文字" }, nil, func() {
+						settingRow("设置项", "行内提示说明", nil)
+						settingsLink("lnk", "链接项", "链接说明", "当前值", func() {})
+						settingsNote("空态说明文字")
+					})
+				})
+			})
+		}, float32(480), float32(420))
+		tt.Frame()
+		_ = groupEl
+
+		for _, item := range []struct {
+			text string
+			out  *float64
+		}{
+			{"组说明文字", &secNoteLuma},
+			{"行内提示说明", &hintLuma},
+			{"空态说明文字", &noteLuma},
+		} {
+			r, ok := tt.Find(item.text)
+			if !ok {
+				t.Fatalf("hc=%v: could not find %q", hc, item.text)
+			}
+			*item.out = minLumaInRect(tt, r)
+		}
+
+		// Sample along the 45-degree arc of the top-left 20 DIP rounded corner of the settings group.
+		// The first row starts right below the section heading/note.
+		rowR, ok := tt.Find("设置项")
+		if !ok {
+			t.Fatalf("hc=%v: could not find settings row", hc)
+		}
+		// Group left edge is at x=24 (padding 24, settingsColumn margin -16, row padX 16 => text x=24, group x=8).
+		groupX := float32(8)
+		groupY := rowR.Y - settingsRowPadY
+		// Point on the 20 DIP top-left rounded corner arc: (groupX + R*(1 - cos45), groupY + R*(1 - sin45)) ~= (+5.86, +5.86).
+		img := tt.Image()
+		bg := img.RGBAAt(int(groupX)+24, int(groupY)+10)
+		for dy := 4; dy <= 7; dy++ {
+			for dx := 4; dx <= 7; dx++ {
+				if d := colorDelta(img.RGBAAt(int(groupX)+dx, int(groupY)+dy), bg); d > cornerDelta {
+					cornerDelta = d
+				}
+			}
+		}
+		return
+	}
+
+	normSec, normHint, normNote, normCorner := measureSettings(false)
+	hcSec, hcHint, hcNote, hcCorner := measureSettings(true)
+	if hcSec >= normSec-10 {
+		t.Errorf("settingsLiveSection note should be darker in HC light mode: norm=%.1f hc=%.1f", normSec, hcSec)
+	}
+	if hcHint >= normHint-10 {
+		t.Errorf("settingHint should be darker in HC light mode: norm=%.1f hc=%.1f", normHint, hcHint)
+	}
+	if hcNote >= normNote-10 {
+		t.Errorf("settingsNote should be darker in HC light mode: norm=%.1f hc=%.1f", normNote, hcNote)
+	}
+	if normCorner > 15 {
+		t.Errorf("normal mode settings group corner should not have a border, got delta=%d", normCorner)
+	}
+	if hcCorner < 40 {
+		t.Errorf("high-contrast settings group corner should have a visible unclipped border, got delta=%d", hcCorner)
+	}
+
+	// 3. Shared controls: kitIconButton (ghost on & hover), filterChip, tagChip (border & off text), formInput (idle & error).
+	type controlMetrics struct {
+		ghostOnEdge   int
+		ghostIdleEdge int
+		ghostHovEdge  int
+		filterEdge    int
+		tagEdge       int
+		tagOffLuma    float64
+		inputIdleEdge int
+		inputErrEdge  int
+		inputHeight   float32
+	}
+	measureControls := func(hc bool) controlMetrics {
+		setKitPrefsOverride(kitPrefsOverride{Active: hc, HighContrast: hc})
+		a := &app{}
+		textVal := ui.NewSignal("")
+		var inpEl ui.Element
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			c.SetTheme(appTheme(false, hc))
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(20), s.Gap(12)).Children(func() {
+				ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+					kitIconButton("幽灵选中", iconRefresh, kitButtonOpts{Variant: btnGhost, Size: sizeSM, On: true})
+					kitIconButton("幽灵未选", iconRefresh, kitButtonOpts{Variant: btnGhost, Size: sizeSM, On: false})
+					filterChip("筛选标签", chipIs(false), chipOpts{})
+					tagChip("tag-off", "隐藏标签", "隐藏标签", true, false)
+				})
+				a.formInput("服务器地址", "", func() ui.Element {
+					inpEl = ui.TextInput(textVal).Key("srv")
+					return inpEl
+				})
+			})
+		}, float32(520), float32(260))
+		tt.Frame()
+
+		var m controlMetrics
+		if r, ok := tt.Find("幽灵选中"); ok {
+			m.ghostOnEdge = topEdgeContrast(tt, r)
+		} else {
+			t.Fatalf("hc=%v: missing 幽灵选中", hc)
+		}
+		idleR, ok := tt.Find("幽灵未选")
+		if !ok {
+			t.Fatalf("hc=%v: missing 幽灵未选", hc)
+		}
+		m.ghostIdleEdge = topEdgeContrast(tt, idleR)
+		tt.MoveTo(ui.Point{X: idleR.X + idleR.W/2, Y: idleR.Y + idleR.H/2})
+		tt.Advance(200 * time.Millisecond)
+		tt.Frame()
+		m.ghostHovEdge = topEdgeContrast(tt, idleR)
+		tt.MoveTo(ui.Point{X: 1, Y: 1})
+		tt.Advance(200 * time.Millisecond)
+		tt.Frame()
+
+		if r, ok := tt.Find("筛选标签"); ok {
+			m.filterEdge = topEdgeContrast(tt, r)
+		} else {
+			t.Fatalf("hc=%v: missing 筛选标签", hc)
+		}
+		if r, ok := tt.Find("隐藏标签"); ok {
+			m.tagEdge = topEdgeContrast(tt, r)
+			m.tagOffLuma = minLumaInRect(tt, r)
+		} else {
+			t.Fatalf("hc=%v: missing 隐藏标签", hc)
+		}
+
+		inpR := inpEl.Bounds()
+		if inpR.W <= 0 || inpR.H <= 0 {
+			t.Fatalf("hc=%v: invalid formInput bounds %+v", hc, inpR)
+		}
+		m.inputHeight = inpR.H
+		m.inputIdleEdge = topEdgeContrast(tt, inpR)
+
+		// Trigger error state and verify red border applies.
+		a.authProblem = locales.Messages.AuthAddressRequired
+		a.authEdited = false
+		touch()
+		tt.Frame()
+		m.inputErrEdge = topEdgeContrast(tt, inpR)
+		return m
+	}
+
+	norm := measureControls(false)
+	hc := measureControls(true)
+
+	if norm.ghostOnEdge > 15 || norm.ghostHovEdge > 15 {
+		t.Errorf("normal mode ghost icon button should have no border: on=%d hov=%d", norm.ghostOnEdge, norm.ghostHovEdge)
+	}
+	if hc.ghostOnEdge < 40 {
+		t.Errorf("HC ghost selected icon button should have a visible border, got delta=%d", hc.ghostOnEdge)
+	}
+	if hc.ghostIdleEdge > 15 {
+		t.Errorf("HC ghost unselected idle icon button should not have a border, got delta=%d", hc.ghostIdleEdge)
+	}
+	if hc.ghostHovEdge < 40 {
+		t.Errorf("HC ghost unselected hovered icon button should show a border, got delta=%d", hc.ghostHovEdge)
+	}
+	if norm.filterEdge > 15 || hc.filterEdge < 40 {
+		t.Errorf("filterChip border mismatch: norm=%d hc=%d", norm.filterEdge, hc.filterEdge)
+	}
+	if norm.tagEdge > 15 || hc.tagEdge < 40 {
+		t.Errorf("tagChip border mismatch: norm=%d hc=%d", norm.tagEdge, hc.tagEdge)
+	}
+	if hc.tagOffLuma >= norm.tagOffLuma-10 {
+		t.Errorf("tagChip off text should be darker in HC light mode: norm=%.1f hc=%.1f", norm.tagOffLuma, hc.tagOffLuma)
+	}
+	if math.Abs(float64(hc.inputHeight-48)) > 0.5 || math.Abs(float64(norm.inputHeight-48)) > 0.5 {
+		t.Errorf("formInput height must stay 48 DIP: norm=%.1f hc=%.1f", norm.inputHeight, hc.inputHeight)
+	}
+	if norm.inputIdleEdge > 15 {
+		t.Errorf("normal mode idle formInput should have transparent border, got delta=%d", norm.inputIdleEdge)
+	}
+	if hc.inputIdleEdge < 40 {
+		t.Errorf("HC mode idle formInput should have visible tk.Border, got delta=%d", hc.inputIdleEdge)
+	}
+	if hc.inputErrEdge < 40 || norm.inputErrEdge < 40 {
+		t.Errorf("formInput error state should show error border: norm=%d hc=%d", norm.inputErrEdge, hc.inputErrEdge)
+	}
+}
+
+func TestKitPrefsPreviewHighContrast(t *testing.T) {
+	defer setKitPrefsOverride(kitPrefsOverride{})
+
+	// Verify main window theme watcher & themeScope react to kitPrefsPreview.HighContrast.
+	var themeNow *ui.Theme
+	var tokenHC bool
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		type palette struct {
+			highContrast bool
+			glass        int
+		}
+		ui.Watch(live(func() palette {
+			_ = c.Preferences()
+			return palette{kitPrefs().HighContrast, glassRev}
+		}), func(p, _ palette) {
+			light, dark := *appTheme(false, p.highContrast), *appTheme(true, p.highContrast)
+			c.SetThemes(&light, &dark)
+		})
+		themeScope(func() {
+			themeNow = ui.Untrack(c.Theme)
+			tokenHC = kitTokens().HighContrast
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+		})
+	}, float32(320), float32(200))
+	tt.Frame()
+
+	if tokenHC || themeNow.Border != appTheme(false, false).Border {
+		t.Fatalf("expected normal theme initially: tokenHC=%v border=%v", tokenHC, themeNow.Border)
+	}
+
+	// Enabling kitPrefsPreview.HighContrast updates both window theme and kitTokens().HighContrast.
+	setKitPrefsOverride(kitPrefsOverride{Active: true, HighContrast: true})
+	tt.Frame()
+	if !tokenHC {
+		t.Fatal("expected kitTokens().HighContrast to become true under kitPrefsPreview")
+	}
+	if themeNow.Border != appTheme(false, true).Border {
+		t.Fatalf("expected main window theme to switch to high-contrast palette: got=%v want=%v", themeNow.Border, appTheme(false, true).Border)
+	}
+
+	// Clearing the override restores normal theme and tokens.
+	setKitPrefsOverride(kitPrefsOverride{})
+	tt.Frame()
+	if tokenHC || themeNow.Border != appTheme(false, false).Border {
+		t.Fatalf("expected normal theme after clearing override: tokenHC=%v border=%v", tokenHC, themeNow.Border)
+	}
+
+	// OS preference changes still work as well.
+	setPrefs(tt, ui.Preferences{HighContrast: true, TextScale: 1})
+	if !tokenHC || themeNow.Border != appTheme(false, true).Border {
+		t.Fatalf("expected OS HighContrast preference to update theme and tokens: tokenHC=%v", tokenHC)
+	}
+
+	// Verify menuBarView theme reacts to kitPrefsPreview.HighContrast.
+	setKitPrefsOverride(kitPrefsOverride{})
+	a := &app{}
+	var mbTheme *ui.Theme
+	mbTT := ui.NewTester(func() {
+		a.menuBarView(func() {})
+		ui.Watch(func() *ui.Theme { return ui.Current().Theme() }, func(th, _ *ui.Theme) {
+			mbTheme = th
+		})
+	}, float32(340), float32(320))
+	mbTT.Frame()
+	if mbTheme == nil || mbTheme.Border != appTheme(false, false).Border {
+		t.Fatalf("expected normal menubar theme initially, got %+v", mbTheme)
+	}
+	setKitPrefsOverride(kitPrefsOverride{Active: true, HighContrast: true})
+	mbTT.Frame()
+	if mbTheme.Border != appTheme(false, true).Border {
+		t.Fatalf("expected menubar theme to update under kitPrefsPreview.HighContrast: got=%v want=%v", mbTheme.Border, appTheme(false, true).Border)
+	}
+	setKitPrefsOverride(kitPrefsOverride{})
+	mbTT.Frame()
 }

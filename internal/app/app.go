@@ -532,7 +532,10 @@ func (a *app) view() {
 		highContrast bool
 		glass        int
 	}
-	ui.Watch(live(func() palette { return palette{c.Preferences().HighContrast, glassRev} }), func(p, _ palette) {
+	ui.Watch(live(func() palette {
+		_ = c.Preferences()
+		return palette{kitPrefs().HighContrast, glassRev}
+	}), func(p, _ palette) {
 		light, dark := *appTheme(false, p.highContrast), *appTheme(true, p.highContrast)
 		c.SetThemes(&light, &dark)
 	})

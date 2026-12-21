@@ -10,7 +10,7 @@ import (
 //
 // A section is a stack of opaque Surface rows separated by settingsTileGap, which exposes the canvas.
 // Clip the section to settingsGroupR; the individual rows use the smaller settingsTileR.
-// No outlines, shadows, or dividers. High-contrast mode alone adds a thin border to each row.
+// No outlines, shadows, or dividers. High-contrast mode alone adds a thin border around each section.
 
 const (
 	settingsGroupGap = 28 // Spacing between sections.
@@ -55,7 +55,7 @@ func settingsBusySection(title, note string, busy func() bool, body func()) ui.E
 // Passing a non-nil busy callback requires a non-empty title; otherwise the spinner has no heading to attach to.
 func settingsLiveSection(title string, note func() string, busy func() bool, body func()) ui.Element {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
+	tk := kitTokens()
 	return ui.Column().Style(style.Margin(settingsGroupGap, 0, 0, 0)).Children(func() {
 		if title != "" || note != nil {
 			ui.Column().Style(style.Gap(2), style.Padding(0, settingsRowPadX, settingsHeadGap, settingsRowPadX)).Children(func() {
@@ -70,11 +70,15 @@ func settingsLiveSection(title string, note func() string, busy func() bool, bod
 					})
 				}
 				if note != nil {
-					ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(t.TextMuted))
+					ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
 				}
 			})
 		}
-		ui.Column().Style(style.Gap(settingsTileGap), style.Radius(settingsGroupR), style.Overflow(style.Clip)).Children(body)
+		group := ui.Column().Style(style.Gap(settingsTileGap), style.Radius(settingsGroupR), style.Overflow(style.Clip))
+		if tk.HighContrast {
+			group.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+		}
+		group.Children(body)
 	})
 }
 
@@ -99,12 +103,8 @@ func settingsTile() ui.Element {
 	if settingsBareDepth > 0 {
 		return ui.Column().Style(style.Padding(settingsRowPadY/2, 0, settingsRowPadY/2, indent))
 	}
-	row := ui.Column().Style(style.Padding(settingsRowPadY, settingsRowPadX, settingsRowPadY, settingsRowPadX+indent),
+	return ui.Column().Style(style.Padding(settingsRowPadY, settingsRowPadX, settingsRowPadY, settingsRowPadX+indent),
 		style.Background(tk.Surface), style.Radius(settingsTileR))
-	if tk.HighContrast {
-		row.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
-	}
-	return row
 }
 
 // settingsListTile highlights an entire list entry on hover or focus within. Callers can reveal the row's action buttons in the same states.
@@ -172,7 +172,7 @@ func settingName[V ui.StringValue](s V) ui.Element {
 }
 
 func settingHint[V ui.StringValue](s V) ui.Element {
-	return ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+	return ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted))
 }
 
 // settingsLink makes the entire row open a subpage, panel, or external destination. The right side shows the current value and a chevron.
@@ -193,9 +193,6 @@ func settingsLinkLive(key, label, hint string, value func() string, open func())
 		style.Hover(style.Background(tk.Surface.Mix(tk.Ink, 0.04))),
 		style.Pressed(style.Background(tk.Surface.Mix(tk.Ink, 0.08))),
 		ui.Animate(&kitColorTransition))
-	if tk.HighContrast {
-		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
-	}
 	return b.Children(func() {
 		ui.Row().Style(style.Grow(1), style.GapX(settingsCtrlGap), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
@@ -241,7 +238,7 @@ func settingsLoading() {
 func settingsNote(s string) {
 	settingsTile().Children(func() {
 		ui.Row().Style(style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
-			ui.Text(s).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0))
+			ui.Text(s).Style(style.FontSize(fontBody), style.TextColor(kitTokens().InkMuted), style.Grow(1), style.MinWidth(0))
 		})
 	})
 }
