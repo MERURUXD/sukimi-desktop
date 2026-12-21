@@ -845,9 +845,9 @@ func TestDetailNarrowColumnAlignmentAndNoTruncation(t *testing.T) {
 	checkLabels(t, unified, "unified", true)
 }
 
-// Narrow windows (< chCompactAt) unify compact column-width measurement across single-source and unified views, cap the progress column at chProgW,
-// and drop the trailing remaining-time suffix on in-progress rows visually (while preserving full accessibility labels) so long chapter titles stay readable.
-// Wide windows (1100x720) preserve full progress+estimate copy, standard row heights (48px/36px), and alignment.
+// Narrow windows (< chCompactAt) apply compact column-width measurement to both single-source and unified views while preserving
+// full progress+estimate copy (without dropping visible remaining-time estimates) and capping progress width at chProgEstW when
+// reading pace is available so long estimate labels are not truncated. Wide windows (1100x720) retain standard widths and heights.
 func TestDetailCompactChapterProgressWidthProtectsTitles(t *testing.T) {
 	const (
 		longInProg = "在无尽潮汐与星光之间寻找失落航标的漫长旅程记录"
@@ -945,8 +945,8 @@ func TestDetailCompactChapterProgressWidthProtectsTitles(t *testing.T) {
 
 			// Estimated remaining time for 12 pages left at 18s/page = 216s -> rounded to 4m.
 			estShort := formatEstShort(m, 216*time.Second)
-			compactProg := m.DetailPageProgress(12, 24)
-			fullProg := m.DetailChapterProgressEst(compactProg, estShort)
+			baseProg := m.DetailPageProgress(12, 24)
+			fullProg := m.DetailChapterProgressEst(baseProg, estShort)
 			fullRowLabel := m.DetailChapterRowProgress(inProgFull, fullProg)
 			inProgDate := chapterDate(m, tc.u.line("3").versions[0].ch().uploaded, time.Now())
 
@@ -960,23 +960,21 @@ func TestDetailCompactChapterProgressWidthProtectsTitles(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s %s dark=%v narrow: missing in-progress title", tc.name, cfg.locale, cfg.dark)
 			}
-			// Single-source (zh/en) and unified zh-Hans retain >= 160px; unified en is bounded by the non-truncating
-			// "Read to page 12 of 24" (~126px) + date (~46px) + 3 icon slots + chVerW, yet still improves from ~66px to >= 110px.
-			wantMinTitleW := float32(160)
-			if tc.unified && cfg.locale == "en" {
-				wantMinTitleW = 110
-			}
-			if titleR.W < wantMinTitleW {
-				t.Fatalf("%s %s dark=%v narrow: title width %.1fpx < %.1fpx", tc.name, cfg.locale, cfg.dark, titleR.W, wantMinTitleW)
+			// Single-source reclaims unused progress/date width (from 86px before to ~174px zh / ~144px en) while keeping full estimate text.
+			if !tc.unified {
+				wantMinTitleW := float32(160)
+				if cfg.locale == "en" {
+					wantMinTitleW = 135
+				}
+				if titleR.W < wantMinTitleW {
+					t.Fatalf("%s %s dark=%v narrow: title width %.1fpx < %.1fpx", tc.name, cfg.locale, cfg.dark, titleR.W, wantMinTitleW)
+				}
 			}
 
-			// Visual progress text uses compact copy; full estimate text is omitted visually but preserved in the row's accessible label.
-			progR, ok := tc.u.tt.Find(compactProg)
+			// Full progress+estimate text stays visible in narrow windows (no visible information dropped).
+			progR, ok := tc.u.tt.Find(fullProg)
 			if !ok {
-				t.Fatalf("%s %s dark=%v narrow: missing compact progress %q", tc.name, cfg.locale, cfg.dark, compactProg)
-			}
-			if tc.u.tt.HasExactText(fullProg) {
-				t.Fatalf("%s %s dark=%v narrow: in-progress row should omit trailing estimate suffix %q", tc.name, cfg.locale, cfg.dark, fullProg)
+				t.Fatalf("%s %s dark=%v narrow: missing full progress+estimate %q", tc.name, cfg.locale, cfg.dark, fullProg)
 			}
 			rowR, ok := tc.u.tt.Find(fullRowLabel)
 			if !ok {
@@ -1015,7 +1013,7 @@ func TestDetailCompactChapterProgressWidthProtectsTitles(t *testing.T) {
 				if dateR.X+dateR.W > verR.X+1 || verR.X+verR.W > maxRight {
 					t.Fatalf("%s %s dark=%v narrow: date %v / versions button %v overlap or overflow %.1f", tc.name, cfg.locale, cfg.dark, dateR, verR, maxRight)
 				}
-				// Expand version rows and verify compact progress, full accessibility label, and 36px height.
+				// Expand version rows and verify full progress+estimate copy, accessibility label, and 36px height.
 				act(func() { tc.u.a.detail.work.expanded = map[int]bool{tc.u.line("3").key.id: true} })()
 				tc.u.settle()
 				verRowLabel := joinNonEmpty(" · ", "竹林书屋", inProgFull, fullProg)
@@ -1045,7 +1043,80 @@ func TestDetailCompactChapterProgressWidthProtectsTitles(t *testing.T) {
 		}
 	}
 
-	// 3. Edge case: visible rows have no progress, no next marker, and no reading pace (progW == 0),
+	// 3. Regression: long next-chapter estimate labels (e.g. "下一话 · 约 10 小时 30 分", > chProgW) must not be truncated
+	// in either single-source or unified narrow views (860x720) when reading pace is available.
+	checkLongNextEst := func(name string, u *unifiedHarness) {
+		t.Helper()
+		act(func() {
+			d := u.a.detail
+			// 2100 pages * 18s/page = 37800s = 10h 30m -> "下一话 · 约 10 小时 30 分" (~135px > chProgW=130).
+			for i := range d.chapters {
+				d.chapters[i].pages = 2100
+			}
+			if d.work != nil {
+				for _, md := range d.work.others {
+					for i := range md.chapters {
+						md.chapters[i].pages = 2100
+					}
+				}
+			}
+			seedReadPaceForDetail(u.a, d.m.id)
+		})()
+		u.tt.SetLocale("zh-Hans")
+		u.tt.SetDark(false)
+		u.tt.Resize(narrowestWindow, 720)
+		act(func() { u.a.detail.list.jump(1, style.Start) })()
+		u.settle()
+
+		m := locales.In("zh-Hans")
+		nextEst := m.DetailChapterNextEst(formatEstShort(m, 37800*time.Second))
+		needW := shapeText(nextEst, style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 0).Width
+		if needW <= chProgW {
+			t.Fatalf("%s: expected long next estimate %q width (%.1fpx) > chProgW (%d)", name, nextEst, needW, chProgW)
+		}
+		v := u.view()
+		if !v.compactReady || v.compactProgW <= chProgW || v.compactProgW > chProgEstW {
+			t.Fatalf("%s: compactProgW=%.1f (ready=%v), want (%d, %d]", name, v.compactProgW, v.compactReady, chProgW, chProgEstW)
+		}
+		if v.compactProgW < needW {
+			t.Fatalf("%s: compactProgW %.1fpx < shaped width %.1fpx for %q (would truncate)", name, v.compactProgW, needW, nextEst)
+		}
+		progR, ok := u.tt.Find(nextEst)
+		if !ok {
+			t.Fatalf("%s: missing long next estimate %q", name, nextEst)
+		}
+		if progR.W < needW-0.5 {
+			t.Fatalf("%s: rendered width %.1fpx < shaped width %.1fpx for %q", name, progR.W, needW, nextEst)
+		}
+	}
+
+	longSingle := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{
+			source:   "竹林书屋",
+			title:    "长估算单来源",
+			chapters: []string{"第1话 出航", "第2话 潮声"},
+			read:     []string{"第1话 出航"},
+		},
+	))
+	checkLongNextEst("single", longSingle)
+
+	longUnified := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{
+			source:   "竹林书屋",
+			title:    "长估算跨源",
+			chapters: []string{"第1话 出航", "第2话 潮声"},
+			read:     []string{"第1话 出航"},
+		},
+		unifiedSource{
+			source:   "青空漫画",
+			title:    "长估算跨源 连载版",
+			chapters: []string{"第1話 出航", "第2話 潮声"},
+			read:     []string{"第1話 出航"},
+		},
+	))
+	checkLongNextEst("unified", longUnified)
+
+	// 4. Edge case: visible rows have no progress, no next marker, and no reading pace (progW == 0),
 	// then pace becomes available and locale switches -> cache invalidates cleanly.
 	empty := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{
@@ -1079,15 +1150,15 @@ func TestDetailCompactChapterProgressWidthProtectsTitles(t *testing.T) {
 	act(func() { seedReadPaceForDetail(empty.a, empty.a.detail.m.id) })()
 	empty.settle()
 	v = empty.view()
-	if !v.compactReady || v.compactProgW <= 0 || v.compactProgW > chProgW {
-		t.Fatalf("after seeding pace: ready=%v progW=%.1f, want (0, %d]", v.compactReady, v.compactProgW, chProgW)
+	if !v.compactReady || v.compactProgW <= 0 || v.compactProgW > chProgEstW {
+		t.Fatalf("after seeding pace: ready=%v progW=%.1f, want (0, %d]", v.compactReady, v.compactProgW, chProgEstW)
 	}
 
 	// Switch locale -> compactMessages changes, cache must invalidate.
 	empty.tt.SetLocale("en")
 	empty.settle()
 	v = empty.view()
-	if !v.compactReady || v.compactMessages != locales.In("en") || v.compactProgW <= 0 || v.compactProgW > chProgW {
-		t.Fatalf("after switching locale: ready=%v progW=%.1f, want en (0, %d]", v.compactReady, v.compactProgW, chProgW)
+	if !v.compactReady || v.compactMessages != locales.In("en") || v.compactProgW <= 0 || v.compactProgW > chProgEstW {
+		t.Fatalf("after switching locale: ready=%v progW=%.1f, want en (0, %d]", v.compactReady, v.compactProgW, chProgEstW)
 	}
 }

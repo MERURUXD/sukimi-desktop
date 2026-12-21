@@ -62,13 +62,6 @@ func chapterProgressWithEst(m locales.Messages, inProgress, next, read bool, las
 	}
 }
 
-func chapterProgressCompact(m locales.Messages, inProgress, next, read bool, lastPage, pages int, estDur time.Duration, hasEst bool) string {
-	if inProgress {
-		return chapterProgressText(m, inProgress, next, read, lastPage, pages)
-	}
-	return chapterProgressWithEst(m, inProgress, next, read, lastPage, pages, estDur, hasEst)
-}
-
 func (a *app) detailHasWorkPace(d *detail) bool {
 	ids := a.detailMemberIDs(d)
 	if len(ids) == 0 {
@@ -78,7 +71,7 @@ func (a *app) detailHasWorkPace(d *detail) bool {
 	return ok && snap.HasPace && snap.Pace.PerPage > 0
 }
 
-// compactChapterWidths measures the widest compact progress and date labels in a chapter view so narrow windows (< chCompactAt)
+// compactChapterWidths measures the widest progress and date labels in a chapter view so narrow windows (< chCompactAt)
 // reclaim unused column width for titles without truncating actual labels or breaking vertical alignment across rows.
 func (a *app) compactChapterWidths(d *detail, v *chapterView, m locales.Messages, now time.Time) (progW, dateW float32) {
 	year := now.Year()
@@ -95,7 +88,10 @@ func (a *app) compactChapterWidths(d *detail, v *chapterView, m locales.Messages
 	if ids := a.detailMemberIDs(d); len(ids) > 0 {
 		snap, hasSnap = a.readTimeWorkOnlySnapshot(ids, "")
 	}
-	const maxProgW = float32(chProgW)
+	maxProgW := float32(chProgW)
+	if hasSnap && snap.HasPace && snap.Pace.PerPage > 0 {
+		maxProgW = chProgEstW
+	}
 	for i := range v.lines {
 		l := &v.lines[i]
 		if l.key.kind != lineChapter && l.key.kind != lineVersion {
@@ -117,7 +113,7 @@ func (a *app) compactChapterWidths(d *detail, v *chapterView, m locales.Messages
 					estDur, hasEst = est.Duration, true
 				}
 			}
-			if s := chapterProgressCompact(m, st.inProgress(), next, st.read, st.lastPage, st.pages, estDur, hasEst); s != "" {
+			if s := chapterProgressWithEst(m, st.inProgress(), next, st.read, st.lastPage, st.pages, estDur, hasEst); s != "" {
 				bold := next && !st.inProgress()
 				k := s
 				if bold {
@@ -481,7 +477,7 @@ type lineFace struct {
 	read, inProgress, downloaded, bookmarked bool
 	missing, next, offline, offlineWait      bool
 	versions                                 int
-	expanded, tail, unified, compact         bool
+	expanded, tail, unified                  bool
 	progW, dateW                             float32
 	above, below                             int // Adjacent chapter row IDs for contiguous multi-selection highlighting; zero means no neighbor.
 	repID                                    int
@@ -579,7 +575,6 @@ func (a *app) chapterLineRow(d *detail, key lineKey, now func() time.Time, compa
 	ui.DynamicOn(live(func() lineFace {
 		f := a.lineFace(d, key, m, ui.Untrack(c.Theme))
 		if compact != nil && compact() {
-			f.compact = true
 			f.progW, f.dateW = a.compactChapterWidths(d, a.chapterView(d), m, now())
 		} else {
 			f.progW, f.dateW = chProgW, chDateW
@@ -621,16 +616,12 @@ func groupFill(t *ui.Theme) style.Color {
 func (a *app) chapterRow(d *detail, key lineKey, f lineFace, m locales.Messages, now time.Time) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	progFull := chapterProgressWithEst(m, f.inProgress, f.next, f.read, f.lastPage, f.pages, f.estDur, f.hasEst)
-	prog := progFull
-	if f.compact {
-		prog = chapterProgressCompact(m, f.inProgress, f.next, f.read, f.lastPage, f.pages, f.estDur, f.hasEst)
-	}
+	prog := chapterProgressWithEst(m, f.inProgress, f.next, f.read, f.lastPage, f.pages, f.estDur, f.hasEst)
 	label := m.DetailChapterRowUnread(f.full)
 	if f.read || f.inProgress {
-		label = m.DetailChapterRowProgress(f.full, progFull)
-	} else if f.hasEst && progFull != "" {
-		label = m.DetailChapterRowProgress(f.full, progFull)
+		label = m.DetailChapterRowProgress(f.full, prog)
+	} else if f.hasEst && prog != "" {
+		label = m.DetailChapterRowProgress(f.full, prog)
 	}
 	menuKey := "chapter" + strconv.Itoa(key.id)
 	menuOpen := a.rowMenuOpen(menuKey)
@@ -804,12 +795,8 @@ func (a *app) versionsButton(d *detail, key lineKey, f lineFace, m locales.Messa
 func (a *app) versionRow(d *detail, key lineKey, f lineFace, m locales.Messages, now time.Time) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	stateFull := chapterProgressWithEst(m, f.inProgress, false, f.read, f.lastPage, f.pages, f.estDur, f.hasEst)
-	state := stateFull
-	if f.compact {
-		state = chapterProgressCompact(m, f.inProgress, false, f.read, f.lastPage, f.pages, f.estDur, f.hasEst)
-	}
-	label := joinNonEmpty(" · ", f.name, f.aside, stateFull)
+	state := chapterProgressWithEst(m, f.inProgress, false, f.read, f.lastPage, f.pages, f.estDur, f.hasEst)
+	label := joinNonEmpty(" · ", f.name, f.aside, state)
 	menuKey := "version" + strconv.Itoa(key.id)
 	menuOpen := a.rowMenuOpen(menuKey)
 	hov := ui.NewSignal(false)
