@@ -306,3 +306,57 @@ func TestNSFWRevealShortcutWithSidebarFocus(t *testing.T) {
 		t.Fatalf("Shift + H should not navigate the sidebar to another page: %v", h.a.section)
 	}
 }
+
+// Main privacy settings must not render a loading row while NSFW marks are loading (avoiding layout shift),
+// while the secondary nsfwMarksPage must cover noUser, loading, and load-failure with Retry.
+func TestNSFWSettingsAndMarksPageStates(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.FailDownload("GlobalMetas", 1000)
+	h.connect()
+	h.until("nsfw marks failed to load", func() bool {
+		l := h.a.marks.loads[marks.NSFW]
+		return len(h.a.mangas) == 3 && l != nil && l.err != nil && !l.busy
+	})
+	openSettingsTab(h, "look")
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 2000, false, 0)
+	h.tt.Frame()
+
+	// 1. Main nsfwSettings section does not insert settingsLoading while loading.
+	act(func() { h.a.marks.loads[marks.NSFW].busy = true })()
+	h.tt.Frame()
+	if hasProgressNode(h.tt) {
+		t.Fatal("unexpected settingsLoading progress indicator in main nsfwSettings while loading")
+	}
+
+	// 2. Secondary nsfwMarksPage: noUser -> settingsNote.
+	act(func() {
+		h.a.openSettingsPage(pageNSFWMarks)
+		h.a.marks.noUser = true
+	})()
+	h.tt.Frame()
+	if !h.tt.HasText(zh.LibraryNSFWNoUser()) {
+		t.Fatalf("expected no-user note on nsfwMarksPage, got %v", h.tt.Texts())
+	}
+
+	// 3. Secondary nsfwMarksPage: loading -> settingsLoading.
+	act(func() {
+		h.a.marks.noUser = false
+		h.a.marks.loads[marks.NSFW].busy = true
+	})()
+	h.tt.Frame()
+	if !hasProgressNode(h.tt) {
+		t.Fatal("expected settingsLoading progress indicator on nsfwMarksPage while loading")
+	}
+
+	// 4. Secondary nsfwMarksPage: load failed -> settingsProblem with Retry; clicking Retry loads marks.
+	act(func() { h.a.marks.loads[marks.NSFW].busy = false })()
+	h.tt.Frame()
+	if !h.hasTextLike(zh.LibraryNSFWLoadFailed(""), "") {
+		t.Fatalf("expected load failure problem on nsfwMarksPage, got %v", h.tt.Texts())
+	}
+	h.fake.FailDownload("GlobalMetas", 0)
+	h.click(zh.CommonRetry())
+	h.until("nsfwMarksPage loaded after retry", func() bool {
+		return h.a.marksReady(marks.NSFW) && h.tt.HasText(zh.LibraryAllSourceNSFW())
+	})
+}

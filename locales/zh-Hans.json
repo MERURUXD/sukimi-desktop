@@ -3239,6 +3239,7 @@
   "settingsTabSources": "来源与扩展",
   "settingsTabSync": "同步",
   "settingsTabTracking": "追踪",
+  "settingsTagsLoadFailed": "标签载入失败：{detail}",
   "settingsTapZones": "点击分区",
   "settingsTapZonesHint": "点击页面不同区域翻页或移动",
   "settingsTheme": "主题",

@@ -245,7 +245,7 @@ func (a *app) storageOverview(m locales.Messages) {
 			return sizeText(m, total)
 		}), func() { a.openSettingsPage(page) })
 	}
-	settingsBusySection("", "", live(func() bool { return st.usage == nil || st.checking }), func() {
+	settingsSection("", "", func() {
 		settingRowLive(m.SettingsStorageTotal(), live(func() string {
 			if st.usage == nil {
 				return m.SettingsStorageBusy()

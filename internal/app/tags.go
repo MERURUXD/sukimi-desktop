@@ -534,6 +534,9 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 			if a.marks.noUser {
 				return "nouser"
 			}
+			if l := a.marks.loads[marks.Tags]; l != nil && l.err != nil && !l.busy {
+				return "err:" + l.err(m)
+			}
 			return "loading"
 		}
 		var sb strings.Builder
@@ -552,11 +555,14 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 	})
 	ui.DynamicOn(rowsKey, func(string) {
 		if !a.marksReady(marks.Tags) {
-			msg := m.LibraryLoadingTags()
-			if a.marks.noUser {
-				msg = m.LibraryTagsNoUser()
+			switch l := a.marks.loads[marks.Tags]; {
+			case a.marks.noUser:
+				settingsNote(m.LibraryTagsNoUser())
+			case l != nil && l.err != nil && !l.busy:
+				settingsProblem(m.SettingsTagsLoadFailed(l.err(m)), func() { a.loadMarks(marks.Tags) })
+			default:
+				settingsLoading()
 			}
-			settingsNote(msg)
 			return
 		}
 		usage := marks.TagUsage(a.managedTagEdits())
@@ -579,12 +585,13 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 							}
 							a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
 						})
+						cancel := act(func() { tm.editing = "" })
 						row, in := kitTextInput(&tm.text, kitInputOpts{Size: sizeSM, Label: m.LibraryRenameTag(name)})
 						row.Style(style.Grow(1))
 						in.AutoFocus()
-						in.OnSubmit(commit)
+						in.OnSubmit(commit).OnShortcut(0, ui.KeyEscape, cancel)
 						softButton(m.LibrarySave()).OnClick(commit)
-						softButton(m.LibraryCancel()).OnClick(act(func() { tm.editing = "" }))
+						softButton(m.LibraryCancel()).OnClick(cancel)
 						return
 					}
 					ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
