@@ -235,7 +235,7 @@ type reader struct {
 	compareOrig bool // Hold O to show the original while image enhancement is enabled.
 	// A look-back at earlier chapters (readerrewind.go): the saved original place, a chapter pick that may start one, and the top-centre note.
 	rewind        *rewind.Entry
-	rewindPending *rewind.Entry // a timeline look-back held apart, so reading on meanwhile neither moves nor saves it, until its chapter replaces the pages
+	rewindPending *rewind.Entry // a look-back held apart, so reading on meanwhile neither moves nor saves it, until its chapter replaces the pages
 	rewindPick    *rewind.Entry
 	returned      rewind.Spot
 	returning     *rewind.Spot // the original place being returned to, until its chapter loads
@@ -676,6 +676,9 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 							r.continuing = nil
 						}
 					}
+					if r.returning != nil && r.returning.Chapter == s.id {
+						r.returning = nil
+					}
 					return
 				}
 			}
@@ -694,6 +697,9 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				}
 				if r.landing != nil && r.landing.Chapter == s.id {
 					r.landing = nil
+				}
+				if r.returning != nil && r.returning.Chapter == s.id {
+					r.returning = nil
 				}
 				a.crossFail(s, how, re, rerouting, err)
 				return
