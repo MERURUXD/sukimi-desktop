@@ -1397,10 +1397,10 @@ func (r *reader) overflows() bool {
 
 func (a *app) stripScroll(ev ui.ScrollEvent) bool {
 	r := a.reader
-	if !isZoomMods(ev.Mods) {
+	if ev.Mods&zoomMods() == 0 {
 		return false
 	}
-	if ev.Momentum {
+	if !isZoomMods(ev.Mods) || ev.Momentum {
 		return true
 	}
 	switch {
@@ -3034,8 +3034,8 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 		}
 	}
 	switch {
-	case isZoomMods(ev.Mods):
-		if ev.Momentum {
+	case ev.Mods&zoomMods() != 0:
+		if !isZoomMods(ev.Mods) || ev.Momentum {
 			return true
 		}
 		a.yieldSwipe(now)
