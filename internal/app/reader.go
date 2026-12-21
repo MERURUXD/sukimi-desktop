@@ -1280,6 +1280,7 @@ func (r *reader) zoomTo(x, y, z float32) {
 	r.panY = cy - (cy-r.panY)*z/r.zoom
 	r.zoom = z
 	r.clampPan()
+	r.glide = zoomGlide{}
 }
 
 func (r *reader) clampPan() {
@@ -1894,7 +1895,9 @@ func (a *app) pagedView(showTurn func() bool) {
 		if r.end != nil {
 			return
 		}
-		a.yieldSwipe(c.Now())
+		now := c.Now()
+		a.yieldSwipe(now)
+		r.settleGlide(now)
 		before := r.zoom
 		r.zoomAt(p.X, p.Y, p.Scale)
 		noteZoom(before)
@@ -3022,6 +3025,7 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 		}
 		return true
 	}
+	r.settleGlide(now)
 	turnBy := func(dy float32) {
 		switch {
 		case dy > 0:
@@ -3060,10 +3064,11 @@ func (a *app) pagedPointer(e ui.PointerEvent, now time.Time) {
 	switch {
 	case e.Kind == ui.PointerPress && e.Button == 0:
 		r.tapDown, r.tapX, r.tapY = true, e.X, e.Y
-		if r.zoom > 1 || r.overflows() {
+		if p, _ := r.shownPose(now); p.zoom > 1 || r.overflows() {
 			r.dragging, r.dragX, r.dragY = true, e.X, e.Y
 		}
 	case e.Kind == ui.PointerMove && r.dragging:
+		r.settleGlide(now)
 		r.panX, r.panY = r.panX+e.X-r.dragX, r.panY+e.Y-r.dragY
 		r.dragX, r.dragY = e.X, e.Y
 		r.clampPan()

@@ -33,6 +33,15 @@ type zoomGlide struct {
 
 func (r *reader) pose() zoomPose { return zoomPose{r.zoom, r.panX, r.panY} }
 
+// settleGlide commits the currently displayed zoom pose to state and clears any pending glide.
+func (r *reader) settleGlide(now time.Time) {
+	if p, moving := r.shownPose(now); moving {
+		r.zoom, r.panX, r.panY = p.zoom, p.x, p.y
+		r.clampPan()
+	}
+	r.glide = zoomGlide{}
+}
+
 // shownPose gives this frame's zoom and offset; moving means the transition is still running.
 // Interpolate zoom and offset together so the point clicked stays fixed.
 func (r *reader) shownPose(now time.Time) (p zoomPose, moving bool) {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -151,4 +152,185 @@ func TestDoubleClickZoomGlides(t *testing.T) {
 	if p, moving := r.shownPose(testerNow(h.tt)); moving || p.zoom != clickZoom {
 		t.Errorf("Zoom transition did not settle at the target: %v %v", p.zoom, moving)
 	}
+}
+
+func TestZoomGlideInterruptSettlesDisplayedPose(t *testing.T) {
+	near := func(got, want float32) bool {
+		return math.Abs(float64(got-want)) < 1e-2
+	}
+
+	t.Run("drag during zoom-in glide", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		h.tt.Frame()
+
+		h.tt.ClickAt(ui.Point{X: 500, Y: 600})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 600})
+		h.tt.Advance(zoomGlideTime / 4)
+
+		h.tt.Press(ui.Point{X: 500, Y: 400}, 0)
+		// Press alone must not settle the glide so consecutive double-clicks still work.
+		before, moving := r.shownPose(testerNow(h.tt))
+		if !moving || before.zoom <= 1 || before.zoom >= clickZoom {
+			t.Fatalf("expected active zoom-in glide after press, got pose=%+v moving=%v", before, moving)
+		}
+
+		h.tt.MoveTo(ui.Point{X: 500, Y: 401})
+		h.tt.Release(ui.Point{X: 500, Y: 401})
+
+		after, stillMoving := r.shownPose(testerNow(h.tt))
+		if stillMoving {
+			t.Errorf("glide remained active after drag interruption")
+		}
+		if !near(r.zoom, before.zoom) || !near(after.zoom, before.zoom) {
+			t.Errorf("drag jumped zoom: before=%v got state=%v shown=%v", before.zoom, r.zoom, after.zoom)
+		}
+		if !near(r.panX, before.x) || !near(r.panY, before.y+1) {
+			t.Errorf("drag did not pan smoothly from displayed pose: before=(%v,%v) got=(%v,%v)", before.x, before.y, r.panX, r.panY)
+		}
+	})
+
+	t.Run("pinch during zoom-in glide and reverse does not resurrect glide", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		h.tt.Frame()
+
+		h.tt.ClickAt(ui.Point{X: 500, Y: 600})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 600})
+		h.tt.Advance(zoomGlideTime / 4)
+
+		before, moving := r.shownPose(testerNow(h.tt))
+		if !moving {
+			t.Fatalf("expected active zoom-in glide, got pose=%+v", before)
+		}
+
+		const scale float32 = 1.05
+		h.tt.Pinch(ui.Point{X: 500, Y: 400}, scale)
+		wantZoom := before.zoom * scale
+		cy := 400 - r.viewH/2
+		wantPanY := cy - (cy-before.y)*wantZoom/before.zoom
+		if !near(r.zoom, wantZoom) || !near(r.panY, wantPanY) {
+			t.Errorf("pinch anchored on stale target instead of shown pose: got zoom=%v panY=%v, want zoom=%v panY=%v", r.zoom, r.panY, wantZoom, wantPanY)
+		}
+		if _, stillMoving := r.shownPose(testerNow(h.tt)); stillMoving || !r.glide.at.IsZero() {
+			t.Errorf("glide was not cleared on pinch: moving=%v glide=%+v", stillMoving, r.glide)
+		}
+
+		// Reverse pinch back to the interrupted zoom must not resurrect the old glide.
+		h.tt.Pinch(ui.Point{X: 500, Y: 400}, 1/scale)
+		after, stillMoving := r.shownPose(testerNow(h.tt))
+		if stillMoving || !near(after.zoom, before.zoom) {
+			t.Errorf("reverse pinch resurrected glide or drifted: pose=%+v moving=%v wantZoom=%v", after, stillMoving, before.zoom)
+		}
+	})
+
+	t.Run("non-precise wheel during zoom-out glide pans instead of turning page", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		h.tt.Frame()
+
+		// Zoom in and let the glide settle.
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.Advance(zoomGlideTime + time.Second)
+		if r.zoom != clickZoom {
+			t.Fatalf("expected settled zoom %v, got %v", clickZoom, r.zoom)
+		}
+
+		// Start zoom-out glide and interrupt at t=50ms while visually still zoomed in.
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.Advance(zoomGlideTime / 4)
+
+		before, moving := r.shownPose(testerNow(h.tt))
+		if !moving || before.zoom <= 1 {
+			t.Fatalf("expected active zoom-out glide with zoom > 1, got pose=%+v moving=%v", before, moving)
+		}
+
+		h.a.pagedScroll(ui.ScrollEvent{X: 500, Y: 400, DY: 10}, testerNow(h.tt))
+		if r.index != 0 {
+			t.Errorf("wheel during zoom-out glide turned page to index=%d instead of panning", r.index)
+		}
+		if !near(r.zoom, before.zoom) {
+			t.Errorf("wheel during zoom-out glide did not settle displayed zoom: got=%v want=%v", r.zoom, before.zoom)
+		}
+		if r.panY >= before.y {
+			t.Errorf("wheel DY=+10 did not pan zoomed page downward: before.y=%v got panY=%v", before.y, r.panY)
+		}
+		if _, stillMoving := r.shownPose(testerNow(h.tt)); stillMoving {
+			t.Errorf("glide remained active after scroll interruption")
+		}
+	})
+
+	t.Run("drag during zoom-out glide starts from displayed pose", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		h.tt.Frame()
+
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.Advance(zoomGlideTime + time.Second)
+
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.Advance(zoomGlideTime / 4)
+
+		h.tt.Press(ui.Point{X: 500, Y: 400}, 0)
+		before, moving := r.shownPose(testerNow(h.tt))
+		if !moving || before.zoom <= 1 {
+			t.Fatalf("expected active zoom-out glide with zoom > 1 after press, got pose=%+v moving=%v", before, moving)
+		}
+
+		h.tt.MoveTo(ui.Point{X: 500, Y: 420})
+		h.tt.Release(ui.Point{X: 500, Y: 420})
+
+		if !near(r.zoom, before.zoom) {
+			t.Errorf("drag during zoom-out glide did not settle zoom: got=%v want=%v", r.zoom, before.zoom)
+		}
+		if !near(r.panY, before.y+20) {
+			t.Errorf("drag during zoom-out glide did not pan: before.y=%v got panY=%v", before.y, r.panY)
+		}
+	})
+
+	t.Run("consecutive double-click during glide toggles direction and reduceMotion stays instant", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		h.tt.Frame()
+
+		// Double-click to zoom in, then immediately double-click again mid-glide to reverse back to 1.
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.Advance(zoomGlideTime / 4)
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		if r.zoom != 1 {
+			t.Errorf("second double-click during zoom-in glide did not reverse target to 1: got zoom=%v", r.zoom)
+		}
+
+		// With reduceMotion=true, double-click zoom and reset remain immediate with no glide.
+		h.tt.Advance(zoomGlideTime + time.Second)
+		setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: true})
+		h.tt.Frame()
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		if p, moving := r.shownPose(testerNow(h.tt)); moving || p.zoom != clickZoom {
+			t.Errorf("reduceMotion zoom-in did not apply immediately: pose=%+v moving=%v", p, moving)
+		}
+		h.tt.Advance(time.Second)
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		if p, moving := r.shownPose(testerNow(h.tt)); moving || p.zoom != 1 {
+			t.Errorf("reduceMotion zoom-out did not apply immediately: pose=%+v moving=%v", p, moving)
+		}
+	})
 }
