@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -8,12 +9,14 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 )
 
 // shiftHarness opens Library with motion enabled and simulates the real window reporting a theme change asynchronously on the next frame.
@@ -277,5 +280,359 @@ func TestThemeShiftArtifacts(t *testing.T) {
 		strip("theme-toggle-morph-to-"+mode, frames)
 		h.tt.Advance(time.Second)
 		save("theme-after-"+mode, h.tt.Image())
+	}
+}
+
+func TestThemeShiftShaderCompilesAndZeroAllocUniforms(t *testing.T) {
+	if shiftShaderErr != nil || shiftShader == nil {
+		t.Fatalf("shiftShader failed to compile: err=%v shader=%v", shiftShaderErr, shiftShader)
+	}
+	v := shiftShader.NewValues()
+	allocs := testing.AllocsPerRun(50, func() {
+		v.Vec2(uShiftOrigin, 42, 680).
+			Float(uShiftRadius, 320).
+			Float(uShiftFeather, 0.25)
+	})
+	if allocs > 0 {
+		t.Errorf("updating theme shift uniforms should allocate 0, got %.1f", allocs)
+	}
+}
+
+func TestThemeShiftShaderRevealAndAntiAlias(t *testing.T) {
+	setForTest(t, &shiftShaderOnCPU, true)
+	oldCol := color.RGBA{R: 245, G: 245, B: 245, A: 255}
+	newCol := style.RGB(20, 22, 28)
+	origin := ui.Point{X: 40, Y: 60}
+	const w, h = 200, 120
+
+	for _, scale := range []float32{1, 1.5, 2} {
+		t.Run(fmt.Sprintf("scale_%.1fx", scale), func(t *testing.T) {
+			pw := int(math.Round(float64(w * scale)))
+			ph := int(math.Round(float64(h * scale)))
+			bmp := solidBitmap(pw, ph, oldCol)
+			vals := shiftShader.NewValues()
+			var k float32
+			var repaint func()
+
+			tt := ui.NewTesterWith(func() {
+				ui.Box().Style(style.Width(w), style.Height(h), style.Background(newCol)).Children(func() {
+					box := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0))
+					repaint = box.Repaint
+					box.Draw(func(p *ui.Painter, r ui.Rect) {
+						if k <= 0 {
+							p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{})
+							return
+						}
+						dx, dy := max(origin.X-r.X, r.X+r.W-origin.X), max(origin.Y-r.Y, r.Y+r.H-origin.Y)
+						far := float32(math.Hypot(float64(dx), float64(dy)))
+						vals.Vec2(uShiftOrigin, origin.X-r.X, origin.Y-r.Y).
+							Float(uShiftRadius, far*k).
+							Float(uShiftFeather, float32(0.5)/max(p.Scale(), 1))
+						shiftShader.Draw(p, r, shader.Options{Values: vals, Images: [4]*ui.Bitmap{bmp}})
+					})
+				})
+			}, w, h, ui.TesterOptions{})
+			t.Cleanup(tt.Close)
+			tt.SetScale(scale)
+
+			pxAt := func(img *image.RGBA, dipX, dipY float32) color.RGBA {
+				x := min(max(int(dipX*scale), 0), img.Bounds().Dx()-1)
+				y := min(max(int(dipY*scale), 0), img.Bounds().Dy()-1)
+				return img.RGBAAt(x, y)
+			}
+
+			// First frame (k == 0): entire surface shows old theme.
+			k = 0
+			repaint()
+			tt.Frame()
+			img0 := tt.Image()
+			if got := pxAt(img0, origin.X, origin.Y); !sameColor(got, style.RGB(oldCol.R, oldCol.G, oldCol.B)) {
+				t.Fatalf("k=0 at origin: got %v, want %v", got, oldCol)
+			}
+			if got := pxAt(img0, 180, 100); !sameColor(got, style.RGB(oldCol.R, oldCol.G, oldCol.B)) {
+				t.Fatalf("k=0 at far corner: got %v, want %v", got, oldCol)
+			}
+
+			// Mid frame: inside circle is new theme, outside is old theme, rim has smooth AA blend.
+			dx, dy := max(origin.X, w-origin.X), max(origin.Y, h-origin.Y)
+			far := float32(math.Hypot(float64(dx), float64(dy)))
+			k = 0.45
+			radius := far * k
+			repaint()
+			tt.Frame()
+			imgMid := tt.Image()
+			if got := pxAt(imgMid, origin.X, origin.Y); !sameColor(got, newCol) {
+				t.Errorf("mid inside circle at origin: got %v, want %v", got, newCol)
+			}
+			if got := pxAt(imgMid, 190, 110); !sameColor(got, style.RGB(oldCol.R, oldCol.G, oldCol.B)) {
+				t.Errorf("mid outside circle at far corner: got %v, want %v", got, oldCol)
+			}
+
+			// Scan horizontally from origin across the circle edge to verify smooth anti-aliased transition.
+			yPx := int(origin.Y * scale)
+			edgePx := int(math.Round(float64((origin.X + radius) * scale)))
+			foundBlend := false
+			for x := max(edgePx-2, 0); x <= min(edgePx+2, imgMid.Bounds().Dx()-1); x++ {
+				c := imgMid.RGBAAt(x, yPx)
+				if c.R > newCol.R+5 && c.R < oldCol.R-5 {
+					foundBlend = true
+				}
+			}
+			if !foundBlend {
+				t.Errorf("mid rim near x=%d (radius=%.1f): expected anti-aliased blended pixel between %v and %v", edgePx, radius, newCol, oldCol)
+			}
+
+			// Final frame (k == 1): full new theme visible everywhere.
+			k = 1
+			repaint()
+			tt.Frame()
+			imgEnd := tt.Image()
+			if got := pxAt(imgEnd, 195, 115); !sameColor(got, newCol) {
+				t.Errorf("end at far corner: got %v, want %v", got, newCol)
+			}
+		})
+	}
+}
+
+func TestThemeShiftReduceMotionImmediateWithShader(t *testing.T) {
+	setForTest(t, &shiftShaderOnCPU, true)
+	h := newHarness(t, "NONE", nil, "")
+	var got []mygo.ThemeSource
+	h.a.setAppearance = func(s mygo.ThemeSource) { got = append(got, s) }
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: true})
+
+	h.click(zh.ThemeSwitchDark())
+	if h.a.shift != nil {
+		t.Fatalf("ReduceMotion=true should skip themeShift animation, got %+v", h.a.shift)
+	}
+	if len(got) != 1 || got[0] != mygo.ThemeDark {
+		t.Fatalf("ReduceMotion=true should apply dark theme immediately, got %v", got)
+	}
+}
+
+func TestThemeShiftShaderEndToEnd(t *testing.T) {
+	heavyTest(t)
+	setForTest(t, &shiftShaderOnCPU, true)
+	h, _, arrive := shiftHarness(t)
+	h.click(zh.ThemeSwitchDark())
+	h.tt.Frame()
+	s := h.a.shift
+	if s == nil || !s.shot || s.stage != shiftReveal {
+		t.Fatalf("Click should capture the old frame for the reveal: %+v", s)
+	}
+	near, far := image.Pt(300, 690), image.Pt(990, 690)
+	dist := func(p image.Point) float64 {
+		return math.Hypot(float64(p.X)-float64(s.origin.X), float64(p.Y)-float64(s.origin.Y))
+	}
+	light, dark := lightTheme.Background, darkTheme.Background
+	at := func(p image.Point) color.RGBA { return h.tt.Image().RGBAAt(p.X, p.Y) }
+
+	arrive()
+	if !sameColor(at(near), light) || !sameColor(at(far), light) {
+		t.Fatalf("Initial frame should show full old theme: near %v, far %v", at(near), at(far))
+	}
+	reach := math.Hypot(1000-float64(s.origin.X), 700-float64(s.origin.Y))
+	var radius float64
+	for elapsed := time.Duration(0); radius < dist(near)+12; elapsed += 16 * time.Millisecond {
+		if elapsed > shiftDuration {
+			t.Fatal("Reveal circle never reached near point")
+		}
+		h.tt.Advance(16 * time.Millisecond)
+		radius = reach * float64(shiftEase(float32(elapsed+16*time.Millisecond)/float32(shiftDuration)))
+	}
+	if !sameColor(at(near), dark) || !sameColor(at(far), light) {
+		t.Errorf("Mid reveal (radius %.0f): inside should be dark (%v), outside should be light (%v)", radius, at(near), at(far))
+	}
+	if s.vals == nil {
+		t.Error("Shader path should initialize and reuse s.vals")
+	}
+	h.tt.Advance(shiftDuration)
+	if h.a.shift != nil {
+		t.Error("Transition should clear a.shift and release snapshot when complete")
+	}
+	if !sameColor(at(near), dark) || !sameColor(at(far), dark) {
+		t.Errorf("Final frame should show full dark theme: near %v, far %v", at(near), at(far))
+	}
+}
+
+func TestThemeShiftResizeCancelsAnimation(t *testing.T) {
+	heavyTest(t)
+	setForTest(t, &shiftShaderOnCPU, true)
+	h, _, arrive := shiftHarness(t)
+	h.click(zh.ThemeSwitchDark())
+	h.tt.Frame()
+	if h.a.shift == nil || h.a.shift.stage != shiftReveal {
+		t.Fatalf("Expected active reveal stage, got %+v", h.a.shift)
+	}
+	arrive()
+	h.tt.Advance(64 * time.Millisecond)
+	if h.a.shift == nil {
+		t.Fatal("Transition ended too early before resize")
+	}
+	h.tt.Resize(1100, 740)
+	h.tt.Frame()
+	if h.a.shift != nil {
+		t.Errorf("Resizing mid-transition should cancel animation and release snapshot, got %+v", h.a.shift)
+	}
+}
+
+func TestThemeShiftFallbackWhenShaderUnavailable(t *testing.T) {
+	heavyTest(t)
+	setForTest(t, &shiftShaderOnCPU, true)
+	setForTest(t, &shiftShader, nil)
+	h, _, arrive := shiftHarness(t)
+	h.click(zh.ThemeSwitchDark())
+	h.tt.Frame()
+	s := h.a.shift
+	if s == nil || s.stage != shiftReveal {
+		t.Fatalf("Expected reveal stage, got %+v", s)
+	}
+	arrive()
+	near, far := image.Pt(300, 690), image.Pt(990, 690)
+	dist := func(p image.Point) float64 {
+		return math.Hypot(float64(p.X)-float64(s.origin.X), float64(p.Y)-float64(s.origin.Y))
+	}
+	reach := math.Hypot(1000-float64(s.origin.X), 700-float64(s.origin.Y))
+	var radius float64
+	for elapsed := time.Duration(0); radius < dist(near)+12; elapsed += 16 * time.Millisecond {
+		h.tt.Advance(16 * time.Millisecond)
+		radius = reach * float64(shiftEase(float32(elapsed+16*time.Millisecond)/float32(shiftDuration)))
+	}
+	img := h.tt.Image()
+	if !sameColor(img.RGBAAt(near.X, near.Y), darkTheme.Background) || !sameColor(img.RGBAAt(far.X, far.Y), lightTheme.Background) {
+		t.Errorf("ClipPath fallback failed when shiftShader==nil: near=%v far=%v", img.RGBAAt(near.X, near.Y), img.RGBAAt(far.X, far.Y))
+	}
+	h.tt.Advance(shiftDuration)
+	if h.a.shift != nil {
+		t.Error("Fallback transition did not clear a.shift on completion")
+	}
+}
+
+// runThemeShift34Frames drives a 34-frame (60Hz) theme shift at 1280x800 with the given scale and shader toggle,
+// returning average bytes allocated per frame and total elapsed duration across the 34 reveal frames.
+func runThemeShift34Frames(tb testing.TB, scale float32, useShader bool) (bytesPerFrame float64, total time.Duration) {
+	tb.Helper()
+	setForTest(tb, &shiftShaderOnCPU, useShader)
+	const w, h = 1280, 800
+	pw := int(math.Round(float64(w * scale)))
+	ph := int(math.Round(float64(h * scale)))
+	snap := ui.NewCanvas(pw, ph)
+	bmp := solidBitmap(pw, ph, color.RGBA{R: 245, G: 245, B: 245, A: 255})
+
+	a := &app{screen: screenMain}
+	var initSnap bool
+	s := &themeShift{
+		screenShot: screenShot{snap: snap, size: ui.Point{X: w, Y: h}, shot: true},
+		stage:      shiftReveal,
+		origin:     ui.Point{X: 36, Y: h - 36},
+		k:          0.01,
+	}
+	a.shift = s
+
+	tt := ui.NewTesterWith(func() {
+		ui.Box().Style(style.Width(w), style.Height(h), style.Background(darkTheme.Background)).Draw(func(p *ui.Painter, r ui.Rect) {
+			if !initSnap {
+				initSnap = true
+				snap.Draw(p, func(cp *ui.Painter) {
+					cp.ImageRegion(bmp, ui.Rect{}, ui.Rect{W: float32(pw), H: float32(ph)}, ui.ImageOptions{})
+				})
+			}
+		}).Children(func() {
+			a.shiftCover()
+		})
+	}, w, h, ui.TesterOptions{})
+	tb.Cleanup(tt.Close)
+	tt.SetScale(scale)
+
+	// Warm up snapshot canvas and initial scene state.
+	tt.Frame()
+
+	const frames = 34
+	runtime.GC()
+	var m0, m1 runtime.MemStats
+	runtime.ReadMemStats(&m0)
+	start := time.Now()
+	for i := 1; i <= frames; i++ {
+		s.k = shiftEase(float32(i) / float32(frames))
+		if s.repaint != nil {
+			s.repaint()
+		}
+		tt.Frame()
+	}
+	total = time.Since(start)
+	runtime.ReadMemStats(&m1)
+	bytesPerFrame = float64(m1.TotalAlloc-m0.TotalAlloc) / float64(frames)
+	return bytesPerFrame, total
+}
+
+func TestThemeShift1280x800x2FrameAllocs(t *testing.T) {
+	heavyTest(t)
+	clipBytes, clipDur := runThemeShift34Frames(t, 2, false)
+	shaderBytes, shaderDur := runThemeShift34Frames(t, 2, true)
+	t.Logf("1280x800@2x 34 frames: ClipPath=%.1f KiB/f (%.2f ms/f), KageShader=%.1f KiB/f (%.2f ms/f)",
+		clipBytes/1024, float64(clipDur.Microseconds())/34000.0,
+		shaderBytes/1024, float64(shaderDur.Microseconds())/34000.0)
+	if shaderBytes > clipBytes*0.05 {
+		t.Errorf("Expected Kage shader per-frame allocs (%.1f KiB/f) to be <5%% of ClipPath (%.1f KiB/f)", shaderBytes/1024, clipBytes/1024)
+	}
+}
+
+func BenchmarkThemeShiftFrames(b *testing.B) {
+	for _, scale := range []float32{1, 1.5, 2} {
+		for _, mode := range []struct {
+			name      string
+			useShader bool
+		}{
+			{"ClipPath", false},
+			{"KageShader", true},
+		} {
+			b.Run(fmt.Sprintf("%s_1280x800@%.1fx", mode.name, scale), func(b *testing.B) {
+				setForTest(b, &shiftShaderOnCPU, mode.useShader)
+				const w, h = 1280, 800
+				pw := int(math.Round(float64(w * scale)))
+				ph := int(math.Round(float64(h * scale)))
+				snap := ui.NewCanvas(pw, ph)
+				bmp := solidBitmap(pw, ph, color.RGBA{R: 245, G: 245, B: 245, A: 255})
+
+				a := &app{screen: screenMain}
+				var initSnap bool
+				s := &themeShift{
+					screenShot: screenShot{snap: snap, size: ui.Point{X: w, Y: h}, shot: true},
+					stage:      shiftReveal,
+					origin:     ui.Point{X: 36, Y: h - 36},
+					k:          0.01,
+				}
+				a.shift = s
+
+				tt := ui.NewTesterWith(func() {
+					ui.Box().Style(style.Width(w), style.Height(h), style.Background(darkTheme.Background)).Draw(func(p *ui.Painter, r ui.Rect) {
+						if !initSnap {
+							initSnap = true
+							snap.Draw(p, func(cp *ui.Painter) {
+								cp.ImageRegion(bmp, ui.Rect{}, ui.Rect{W: float32(pw), H: float32(ph)}, ui.ImageOptions{})
+							})
+						}
+					}).Children(func() {
+						a.shiftCover()
+					})
+				}, w, h, ui.TesterOptions{})
+				b.Cleanup(tt.Close)
+				tt.SetScale(scale)
+				tt.Frame()
+
+				const frames = 34
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; b.Loop(); i++ {
+					s.k = shiftEase(float32((i%frames)+1) / float32(frames))
+					if s.repaint != nil {
+						s.repaint()
+					}
+					tt.Frame()
+				}
+			})
+		}
 	}
 }

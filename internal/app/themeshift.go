@@ -7,6 +7,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 )
 
 // MyGo has no built-in window-wide theme transition, so use two stages:
@@ -24,6 +25,50 @@ const (
 
 // Since area grows quadratically with radius, use an ease-out radius to avoid an accelerating reveal near the end.
 var shiftEase = ui.CubicBezier(0.3, 0, 0.1, 1)
+
+// Test switch: without GPU support, interpret the reveal shader per pixel on the CPU. Normal CPU runs fall back to ClipPath.
+var shiftShaderOnCPU = false
+
+// Radial cutout shader for the old-theme snapshot overlay.
+// Sampling the static snapshot directly avoids rebuilding an EvenOdd ClipPath mask every frame on the CPU.
+const shiftRevealSource = `package main
+
+var Origin vec2
+var Radius float
+var Feather float
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	dist := distance(pos, Origin)
+	f := max(Feather, 0.0001)
+	alpha := smoothstep(Radius-f, Radius+f, dist)
+	if alpha <= 0.001 {
+		return vec4(0.0, 0.0, 0.0, 0.0)
+	}
+	rs := max(rectSize(), vec2(0.00001, 0.00001))
+	sz := image0Size()
+	uv := pos / rs * sz
+	lo := vec2(0.5, 0.5)
+	hi := max(lo, sz-vec2(0.5, 0.5))
+	return image0Sample(clamp(uv, lo, hi)) * alpha
+}
+`
+
+var (
+	shiftShader    *shader.Shader
+	shiftShaderErr error
+	uShiftOrigin   shader.Uniform
+	uShiftRadius   shader.Uniform
+	uShiftFeather  shader.Uniform
+)
+
+func init() {
+	shiftShader, shiftShaderErr = shader.Compile(shiftRevealSource)
+	if shiftShader != nil {
+		uShiftOrigin = shiftShader.Uniform("Origin")
+		uShiftRadius = shiftShader.Uniform("Radius")
+		uShiftFeather = shiftShader.Uniform("Feather")
+	}
+}
 
 type shiftStage int
 
@@ -43,6 +88,8 @@ type themeShift struct {
 	start    time.Time
 	k        float32 // Circular reveal progress.
 	repaint  func()
+	vals     *shader.Values // Reused across reveal frames to avoid per-frame uniform allocations.
+	resized  bool           // Set if the window size diverges from the captured snapshot mid-transition.
 }
 
 // beginShift delays apply until the old frame is captured when animation is possible; otherwise apply immediately.
@@ -87,7 +134,7 @@ func (s *themeShift) applyOnce() {
 
 // shiftTick reports whether to keep the transition running.
 func (a *app) shiftTick(s *themeShift, now time.Time, dark, reduceMotion bool) bool {
-	if reduceMotion || a.screen != screenMain {
+	if reduceMotion || a.screen != screenMain || s.resized {
 		return false
 	}
 	if s.stage == shiftShoot {
@@ -129,19 +176,42 @@ func (a *app) shiftCover() {
 		box := ui.Box().Key("themeShift").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true)
 		s.repaint = box.Repaint
 		box.Draw(func(p *ui.Painter, r ui.Rect) {
-			if r.W != s.size.X || r.H != s.size.Y {
+			if s.snap == nil {
 				return
 			}
-			old := func() { p.ImageRegion(s.snap.Bitmap(), ui.Rect{}, r, ui.ImageOptions{}) }
+			bmp := s.snap.Bitmap()
+			if bmp == nil {
+				return
+			}
+			if r.W != s.size.X || r.H != s.size.Y {
+				s.resized = true
+				return
+			}
+			old := func() { p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{}) }
 			if s.k <= 0 {
 				old()
 				return
 			}
 			dx, dy := max(s.origin.X-r.X, r.X+r.W-s.origin.X), max(s.origin.Y-r.Y, r.Y+r.H-s.origin.Y)
 			far := float32(math.Hypot(float64(dx), float64(dy)))
+			radius := far * s.k
+			if shiftShader != nil && (p.Accelerated() || shiftShaderOnCPU) {
+				if s.vals == nil {
+					s.vals = shiftShader.NewValues()
+				}
+				feather := float32(0.5) / max(p.Scale(), 1)
+				s.vals.Vec2(uShiftOrigin, s.origin.X-r.X, s.origin.Y-r.Y).
+					Float(uShiftRadius, radius).
+					Float(uShiftFeather, feather)
+				shiftShader.Draw(p, r, shader.Options{
+					Values: s.vals,
+					Images: [4]*ui.Bitmap{bmp},
+				})
+				return
+			}
 			var hole ui.Path
 			hole.MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close()
-			hole.Circle(s.origin.X, s.origin.Y, far*s.k).FillRule(ui.EvenOdd)
+			hole.Circle(s.origin.X, s.origin.Y, radius).FillRule(ui.EvenOdd)
 			p.ClipPath(&hole, old)
 		})
 	})
