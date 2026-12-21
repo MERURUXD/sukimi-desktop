@@ -227,7 +227,7 @@ func (a *app) finish(last step) {
 		e = &readerEnd{last: last}
 	}
 	r.stopSlide()
-	r.end, r.cross, r.pushed = e, crossing{}, false
+	r.end, r.cross, r.pushed, r.pulled = e, crossing{}, false, false
 	r.pull.Set(0)
 	// The completion view is not a page. Pause and report the active reading interval now,
 	// rather than waiting for the periodic report, a chapter change, or reader close. Resume on return to the page.
@@ -319,9 +319,18 @@ func (r *reader) stillPushed() bool {
 	return r.pushed
 }
 
-// dropWait clears the past-end request and any persistent capsule after leaving that position.
+// stillPulled invalidates the past-start request once the reader leaves the first page (or first half of a split page). Returning does not restore it.
+func (r *reader) stillPulled() bool {
+	if r.pulled && (r.index != 0 || r.halved() && r.half != 0) {
+		r.pulled = false
+	}
+	return r.pulled
+}
+
+// dropWait clears pending boundary requests and any persistent capsule after leaving that position.
 func (r *reader) dropWait() {
 	r.pushed = false
+	r.pulled = false
 	if r.cross.kind.lasting() {
 		r.cross = crossing{}
 	}
