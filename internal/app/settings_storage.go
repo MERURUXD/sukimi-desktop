@@ -255,12 +255,7 @@ func (a *app) storageOverview(m locales.Messages) {
 			}
 			return sizeText(m, total)
 		}), func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-				ui.Show(live(func() bool { return st.usage == nil || st.checking }), func() {
-					spinner().Style(s.Width(14), s.Height(14), s.Opacity(0.7))
-				})
-				softButton(m.SettingsStorageRefresh()).Disabled(live(func() bool { return st.usage == nil })).OnClick(act(a.scanStorage))
-			})
+			softButton(m.SettingsStorageRefresh()).Disabled(live(func() bool { return st.usage == nil })).OnClick(act(a.scanStorage))
 		})
 	})
 	settingsSection(m.SettingsStorageLocal(), "", func() {

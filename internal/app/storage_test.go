@@ -12,7 +12,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestStorageRestart(t *testing.T) {
@@ -218,49 +217,5 @@ func TestStorageRejectsPluginAndRedirectedTargets(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(plugin, changeAI.folder())); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
-	}
-}
-
-// Storage overview must display a visible busy indicator when st.usage == nil or st.checking == true,
-// and hide it once scanning completes.
-func TestStorageOverviewBusyIndicator(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.connect()
-	h.until("main", func() bool { return len(h.a.mangas) == 3 })
-	openSettingsTab(h, "storage")
-	h.until("storage total", func() bool { return h.tt.HasText(zh.SettingsStorageTotal()) })
-
-	// Busy when st.usage == nil.
-	act(func() {
-		h.a.storage.usage = nil
-		h.a.storage.checking = false
-	})()
-	h.tt.Frame()
-	if !hasProgressNode(h.tt) {
-		t.Fatal("expected visible busy indicator when st.usage == nil")
-	}
-
-	// Busy when st.checking == true.
-	act(func() {
-		h.a.storage.usage = map[string]int64{}
-		h.a.storage.checking = true
-	})()
-	h.tt.Frame()
-	if !hasProgressNode(h.tt) {
-		t.Fatal("expected visible busy indicator when st.checking == true")
-	}
-
-	// Hidden when scanning is done.
-	act(func() {
-		h.a.storage.usage = map[string]int64{}
-		h.a.storage.checking = false
-	})()
-	h.tt.Frame()
-	if hasProgressNode(h.tt) {
-		for _, node := range h.tt.AccessAll() {
-			if node.Role == ui.RoleProgress {
-				t.Fatalf("unexpected busy indicator after storage scan completed: %+v", node)
-			}
-		}
 	}
 }

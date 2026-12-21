@@ -307,8 +307,8 @@ func TestNSFWRevealShortcutWithSidebarFocus(t *testing.T) {
 	}
 }
 
-// Main privacy settings must show settingsLoading while NSFW marks are loading, and the secondary nsfwMarksPage
-// must cover noUser, loading, and load-failure with Retry.
+// Main privacy settings must not render a loading row while NSFW marks are loading (avoiding layout shift),
+// while the secondary nsfwMarksPage must cover noUser, loading, and load-failure with Retry.
 func TestNSFWSettingsAndMarksPageStates(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.FailDownload("GlobalMetas", 1000)
@@ -321,11 +321,11 @@ func TestNSFWSettingsAndMarksPageStates(t *testing.T) {
 	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 2000, false, 0)
 	h.tt.Frame()
 
-	// 1. Main nsfwSettings section shows settingsLoading while loading.
+	// 1. Main nsfwSettings section does not insert settingsLoading while loading.
 	act(func() { h.a.marks.loads[marks.NSFW].busy = true })()
 	h.tt.Frame()
-	if !hasProgressNode(h.tt) {
-		t.Fatal("expected settingsLoading progress indicator in main nsfwSettings while loading")
+	if hasProgressNode(h.tt) {
+		t.Fatal("unexpected settingsLoading progress indicator in main nsfwSettings while loading")
 	}
 
 	// 2. Secondary nsfwMarksPage: noUser -> settingsNote.

@@ -367,7 +367,7 @@ func (a *app) nsfwSettings() {
 		ui.Dynamic(func() {
 			epoch.Get()
 			if !a.marksReady(marks.NSFW) {
-				a.nsfwMarksUnready(m)
+				a.nsfwMarksUnready(m, false)
 				return
 			}
 			cats, sources := a.nsfwTargets()
@@ -412,13 +412,13 @@ func (a *app) nsfwTargets() (cats []category, sources []source) {
 	return cats, sources
 }
 
-func (a *app) nsfwMarksUnready(m locales.Messages) {
+func (a *app) nsfwMarksUnready(m locales.Messages, showLoading bool) {
 	switch l := a.marks.loads[marks.NSFW]; {
 	case a.marks.noUser:
 		settingsNote(m.LibraryNSFWNoUser())
 	case l != nil && l.err != nil && !l.busy:
 		settingsProblem(m.LibraryNSFWLoadFailed(l.err(m)), func() { a.loadMarks(marks.NSFW) })
-	default:
+	case showLoading:
 		settingsLoading()
 	}
 }
@@ -430,7 +430,7 @@ func (a *app) nsfwMarksPage() {
 	ui.Dynamic(func() {
 		epoch.Get()
 		if !a.marksReady(marks.NSFW) {
-			settingsSection("", "", func() { a.nsfwMarksUnready(m) })
+			settingsSection("", "", func() { a.nsfwMarksUnready(m, true) })
 			return
 		}
 		cats, sources := a.nsfwTargets()
