@@ -97,12 +97,17 @@ func forOS(mac, other string) string {
 
 func zoomKeyName() string { return forOS("⌘", "Ctrl") }
 
-// zoomMods returns the modifier for wheel zoom.
+// zoomMods returns the modifier for wheel zoom; macOS reserves Ctrl+scroll for accessibility zoom.
 func zoomMods() ui.Modifiers {
 	if macUI {
-		return ui.Super | ui.Ctrl
+		return ui.Super
 	}
 	return ui.Ctrl
+}
+
+// isZoomMods reports whether mods matches the platform wheel-zoom modifier with no extra modifiers held.
+func isZoomMods(mods ui.Modifiers) bool {
+	return mods == zoomMods()
 }
 
 // moveMods selects the modifier for reordering Home cards with arrow keys; macOS reserves Ctrl+Left/Right for switching Spaces.
