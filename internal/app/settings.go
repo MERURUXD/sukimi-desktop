@@ -587,18 +587,23 @@ func (a *app) serverSettings() {
 			a.changePasswordRow()
 			settingRow(m.SettingsSignedIn(), "", func() {
 				ui.Show(live(func() bool { return !a.askOut }), func() {
-					softButton(m.SettingsServerSignOut()).OnClick(act(func() { a.askOut = true }))
+					softButton(m.SettingsServerSignOut()).OnClick(act(func() {
+						a.askOut = true
+						if v := a.accounts; v != nil && v.changing {
+							v.changing, v.changeErr = false, nil
+							v.forgetPasswords()
+						}
+					}))
 				})
 				ui.Show(live(func() bool { return a.askOut }), func() {
-					ui.Row().Style(style.Gap(8)).Children(func() {
-						softButton(m.CommonCancel()).OnClick(act(func() { a.askOut = false }))
-						kitButton(m.SettingsServerConfirmSignOut(), kitButtonOpts{
-							Variant: btnPrimary,
-							Size:    sizeSM,
-						}).Style(style.Padding(0, 16)).OnClick(act(func() {
+					settingsConfirmActions(settingsConfirmOpts{
+						ConfirmLabel:   m.SettingsServerConfirmSignOut(),
+						ConfirmVariant: btnPrimary,
+						OnCancel:       func() { a.askOut = false },
+						OnConfirm: func() {
 							a.askOut = false
 							a.signOut()
-						}))
+						},
 					})
 				})
 			})

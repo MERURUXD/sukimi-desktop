@@ -325,6 +325,26 @@ func (a *app) suwayomiImportSettings(s *backupView) {
 	}
 	off := live(func() bool { return s.busy() || f.carrying })
 	settingsBusySection(m.SettingsSuwayomiImport(), m.SettingsSuwayomiImportIntro(), live(func() bool { return s.fetching || f.carrying }), func() {
+		type importProblem struct {
+			kind int
+			text string
+		}
+		ui.DynamicOn(live(func() importProblem {
+			switch {
+			case f.err != nil:
+				return importProblem{1, f.err(m)}
+			case f.markErr != nil:
+				return importProblem{2, f.markErr(m)}
+			}
+			return importProblem{}
+		}), func(msg importProblem) {
+			switch msg.kind {
+			case 1:
+				settingsProblem(msg.text, nil)
+			case 2:
+				settingsProblem(msg.text, f.retry)
+			}
+		})
 		settingsTile().Style(style.Gap(8)).Children(func() {
 			field := func(key, label, ph string, v *string, password bool) {
 				row, in := kitTextInput(v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, DisabledFn: off})
@@ -347,29 +367,15 @@ func (a *app) suwayomiImportSettings(s *backupView) {
 				}), off, a.restoreFromSuwayomi)
 			})
 		})
-		type importMsg struct {
-			kind int
-			text string
-		}
-		ui.DynamicOn(live(func() importMsg {
-			switch {
-			case f.err != nil:
-				return importMsg{1, f.err(m)}
-			case f.markErr != nil:
-				return importMsg{2, f.markErr(m)}
-			case f.marks != nil:
-				p := f.marks
-				return importMsg{3, m.SettingsSuwayomiImportMarksDone(p.Moved, p.Kept, p.Unmatched, p.Unknown)}
+		ui.DynamicOn(live(func() string {
+			if f.err != nil || f.markErr != nil || f.marks == nil {
+				return ""
 			}
-			return importMsg{}
-		}), func(msg importMsg) {
-			switch msg.kind {
-			case 1:
-				settingsProblem(msg.text, nil)
-			case 2:
-				settingsProblem(msg.text, f.retry)
-			case 3:
-				settingsNote(msg.text)
+			p := f.marks
+			return m.SettingsSuwayomiImportMarksDone(p.Moved, p.Kept, p.Unmatched, p.Unknown)
+		}), func(msg string) {
+			if msg != "" {
+				settingsNote(msg)
 			}
 		})
 	})

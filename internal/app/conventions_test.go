@@ -164,7 +164,8 @@ func TestSettingsPagesUseKit(t *testing.T) {
 			"settingsLoading", "settingsProblem", "settingsListTile",
 			"settingsNote", "settingsLink", "settingsLinkLive",
 			"settingsForm", "settingsTile", "settingRow", "settingRowLive",
-			"settingLine", "settingSwitch", "settingPick", "settingText":
+			"settingLine", "settingSwitch", "settingPick", "settingText",
+			"settingsConfirmRow", "settingsConfirmActions":
 			return true
 		}
 		return false
@@ -195,14 +196,16 @@ func TestSettingsPagesUseKit(t *testing.T) {
 	slices.Sort(scanned)
 	t.Logf("checked settings kit files: %v", scanned)
 
-	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
-		if !settingsFiles[filepath.Base(pos.Filename)] {
-			return
+	fset := token.NewFileSet()
+	for _, name := range scanned {
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("could not parse %s: %v", name, err)
 		}
-		if msg := checkSettingsKitCall(pos, call); msg != "" {
+		for _, msg := range checkSettingsFile(fset, f) {
 			t.Error(msg)
 		}
-	})
+	}
 
 	t.Run("rejects empty title with busy callback", func(t *testing.T) {
 		const src = `package app
@@ -221,19 +224,227 @@ func ok(title string, busy func() bool, body func()) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var errs []string
-		ast.Inspect(f, func(n ast.Node) bool {
-			if call, ok := n.(*ast.CallExpr); ok {
-				if msg := checkSettingsKitCall(fset.Position(call.Pos()), call); msg != "" {
-					errs = append(errs, msg)
-				}
-			}
-			return true
-		})
+		errs := checkSettingsFile(fset, f)
 		if len(errs) != 2 {
 			t.Fatalf("expected 2 empty-title busy errors, got %d: %v", len(errs), errs)
 		}
 	})
+
+	t.Run("rejects settingsProblem after section form", func(t *testing.T) {
+		const src = `package app
+func bad(msg string, show bool) {
+	settingsBusySection("Title", "", func() bool { return false }, func() {
+		settingsForm(func() {})
+		ui.DynamicOn(func() string { return msg }, func(s string) {
+			if s != "" {
+				settingsProblem(s, nil)
+			}
+		})
+	})
+	settingsSection("Title", "", func() {
+		settingsTile().Children(func() {})
+		settingsProblem(msg, nil)
+	})
+}
+func ok(msg string) {
+	settingsBusySection("Title", "", func() bool { return false }, func() {
+		ui.DynamicOn(func() string { return msg }, func(s string) {
+			if s != "" {
+				settingsProblem(s, nil)
+			}
+		})
+		settingsForm(func() {})
+	})
+}
+`
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, "synthetic_problem_order.go", src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		errs := checkSettingsFile(fset, f)
+		if len(errs) != 2 {
+			t.Fatalf("expected 2 problem-after-form errors, got %d: %v", len(errs), errs)
+		}
+	})
+
+	t.Run("rejects multiple unconditional settingsSolidButton in one section", func(t *testing.T) {
+		const src = `package app
+func bad(do func()) {
+	settingsSection("Title", "", func() {
+		settingsTile().Children(func() {
+			settingsSolidButton("a", "A", false, do)
+		})
+		settingsTile().Children(func() {
+			settingsSolidButtonLive("b", func() string { return "B" }, func() bool { return false }, do)
+		})
+	})
+}
+func ok(cond bool, do func()) {
+	settingsSection("Title", "", func() {
+		settingsTile().Children(func() {
+			if cond {
+				settingsSolidButton("a", "A", false, do)
+			} else {
+				settingsSolidButton("b", "B", false, do)
+			}
+		})
+		ui.Show(func() bool { return cond }, func() {
+			settingsSolidButton("c", "C", false, do)
+		})
+	})
+}
+`
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, "synthetic_solid_buttons.go", src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		errs := checkSettingsFile(fset, f)
+		if len(errs) != 1 {
+			t.Fatalf("expected 1 multiple-solid-button error, got %d: %v", len(errs), errs)
+		}
+	})
+}
+
+func checkSettingsFile(fset *token.FileSet, f *ast.File) []string {
+	var errs []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		pos := fset.Position(call.Pos())
+		if msg := checkSettingsKitCall(pos, call); msg != "" {
+			errs = append(errs, msg)
+		}
+		if body := settingsSectionBody(call); body != nil {
+			errs = append(errs, checkSettingsSectionBody(fset, pos, body)...)
+		}
+		return true
+	})
+	return errs
+}
+
+func settingsSectionBody(call *ast.CallExpr) *ast.BlockStmt {
+	id, ok := call.Fun.(*ast.Ident)
+	if !ok || len(call.Args) == 0 {
+		return nil
+	}
+	switch id.Name {
+	case "settingsSection", "settingsBusySection", "settingsLiveSection", "section":
+	default:
+		return nil
+	}
+	fn, ok := call.Args[len(call.Args)-1].(*ast.FuncLit)
+	if !ok {
+		return nil
+	}
+	return fn.Body
+}
+
+func checkSettingsSectionBody(fset *token.FileSet, sectionPos token.Position, body *ast.BlockStmt) []string {
+	var errs []string
+	seenForm := false
+	for _, stmt := range body.List {
+		if seenForm {
+			if probPos, ok := firstProblemCallPos(stmt); ok {
+				errs = append(errs, fset.Position(probPos).String()+": settingsProblem must appear at the start of the section, not after an inline form")
+			}
+		}
+		if stmtHasSectionForm(stmt) {
+			seenForm = true
+		}
+	}
+	if buttons := unconditionalSolidButtons(body.List); len(buttons) > 1 {
+		errs = append(errs, sectionPos.String()+": section unconditionally declares multiple settingsSolidButton calls (at "+fset.Position(buttons[0]).String()+" and "+fset.Position(buttons[1]).String()+")")
+	}
+	return errs
+}
+
+func stmtHasSectionForm(stmt ast.Stmt) bool {
+	found := false
+	ast.Inspect(stmt, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if id, ok := call.Fun.(*ast.Ident); ok {
+			if id.Name == "settingsForm" || id.Name == "settingsTile" || strings.HasSuffix(id.Name, "Form") {
+				found = true
+				return false
+			}
+		}
+		if _, name := selectorCall(call); strings.HasSuffix(name, "Form") {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func firstProblemCallPos(stmt ast.Stmt) (token.Pos, bool) {
+	var pos token.Pos
+	ast.Inspect(stmt, func(n ast.Node) bool {
+		if pos.IsValid() {
+			return false
+		}
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if id, ok := call.Fun.(*ast.Ident); ok && (id.Name == "settingsProblem" || id.Name == "saveProblem") {
+			pos = call.Pos()
+			return false
+		}
+		return true
+	})
+	return pos, pos.IsValid()
+}
+
+func unconditionalSolidButtons(stmts []ast.Stmt) []token.Pos {
+	var out []token.Pos
+	for _, stmt := range stmts {
+		switch s := stmt.(type) {
+		case *ast.ExprStmt:
+			out = append(out, unconditionalSolidButtonsInExpr(s.X)...)
+		case *ast.BlockStmt:
+			out = append(out, unconditionalSolidButtons(s.List)...)
+		}
+	}
+	return out
+}
+
+func unconditionalSolidButtonsInExpr(expr ast.Expr) []token.Pos {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return nil
+	}
+	if id, ok := call.Fun.(*ast.Ident); ok {
+		switch id.Name {
+		case "settingsSolidButton", "settingsSolidButtonLive":
+			return []token.Pos{call.Pos()}
+		case "settingsShow":
+			return nil
+		}
+	}
+	if pkg, name := selectorCall(call); pkg == "ui" && name == "Show" {
+		return nil
+	}
+	var out []token.Pos
+	if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+		out = append(out, unconditionalSolidButtonsInExpr(sel.X)...)
+	}
+	for _, arg := range call.Args {
+		if fn, ok := arg.(*ast.FuncLit); ok {
+			out = append(out, unconditionalSolidButtons(fn.Body.List)...)
+		}
+	}
+	return out
 }
 
 func checkSettingsKitCall(pos token.Position, call *ast.CallExpr) string {

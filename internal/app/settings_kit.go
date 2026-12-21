@@ -270,3 +270,78 @@ func settingRowLive(label string, hint func() string, control func()) ui.Element
 		})
 	}, control)
 }
+
+// settingsConfirmOpts configures an inline confirmation row or action pair inside a settings section.
+// Cancel is auto-focused and bound to ui.KeyEscape on both the container and action buttons so pressing
+// Esc dismisses only the inline confirmation without leaving Settings.
+type settingsConfirmOpts struct {
+	Title, Hint     string
+	Body            func() // Optional left-side content; when nil, Title and Hint render via rowText.
+	CancelLabel     string // Defaults to CommonCancel().
+	ConfirmLabel    string
+	ConfirmKey      string
+	ConfirmAria     string           // Optional accessibility label override for the confirm button.
+	ConfirmVariant  kitButtonVariant // Defaults to btnDanger; callers may pass btnPrimary or btnGlass.
+	CancelDisabled  bool
+	ConfirmDisabled bool
+	OnCancel        func()
+	OnConfirm       func()
+}
+
+func settingsConfirmCancelAction(o settingsConfirmOpts) func() {
+	return act(func() {
+		if !o.CancelDisabled && o.OnCancel != nil {
+			o.OnCancel()
+		}
+	})
+}
+
+// settingsConfirmActions renders the Cancel + Confirm button pair with Esc cancellation and initial focus on Cancel.
+func settingsConfirmActions(o settingsConfirmOpts) ui.Element {
+	c := ui.Current()
+	cancelLabel := o.CancelLabel
+	if cancelLabel == "" {
+		cancelLabel = locales.In(c.Locale()).CommonCancel()
+	}
+	variant := o.ConfirmVariant
+	if variant == 0 {
+		variant = btnDanger
+	}
+	cancel := settingsConfirmCancelAction(o)
+	confirm := act(func() {
+		if !o.ConfirmDisabled && o.OnConfirm != nil {
+			o.OnConfirm()
+		}
+	})
+	return ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).OnShortcut(0, ui.KeyEscape, cancel).Children(func() {
+		softButton(cancelLabel).Disabled(o.CancelDisabled).AutoFocus().OnShortcut(0, ui.KeyEscape, cancel).OnClick(cancel)
+		btn := kitButton(o.ConfirmLabel, kitButtonOpts{
+			Variant:  variant,
+			Size:     sizeSM,
+			Disabled: o.ConfirmDisabled,
+		}).OnShortcut(0, ui.KeyEscape, cancel).OnClick(confirm)
+		if o.ConfirmKey != "" {
+			btn.Key(o.ConfirmKey)
+		}
+		if o.ConfirmAria != "" {
+			btn.Label(o.ConfirmAria)
+		}
+		if variant == btnPrimary {
+			btn.Style(style.Padding(0, 16))
+		}
+	})
+}
+
+// settingsConfirmRow renders an inline confirmation row inside a settings tile with prompt copy, Cancel, and Confirm buttons.
+func settingsConfirmRow(o settingsConfirmOpts) ui.Element {
+	cancel := settingsConfirmCancelAction(o)
+	return ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).
+		OnShortcut(0, ui.KeyEscape, cancel).Children(func() {
+		if o.Body != nil {
+			o.Body()
+		} else if o.Title != "" || o.Hint != "" {
+			rowText(o.Title, o.Hint, style.Palette.TextMuted)
+		}
+		settingsConfirmActions(o)
+	})
+}

@@ -184,11 +184,12 @@ func (a *app) batchControls(b *batchMigration) {
 					)
 				}
 			})
-			settingSwitchKey("batch-remove-old", m.MigrationBatchRemoveOld(), m.MigrationBatchRemoveOldHint(),
+			checkRow("batch-remove-old", m.MigrationBatchRemoveOld(), m.MigrationBatchRemoveOldHint(),
 				live(func() bool { return b.removeOld }),
 				locked,
-				act1(func(v bool) { b.removeOld = v }),
-			)
+				func() { b.removeOld = !b.removeOld },
+				nil,
+			).Style(style.Margin(0, -rowPadX))
 		})
 	})
 }

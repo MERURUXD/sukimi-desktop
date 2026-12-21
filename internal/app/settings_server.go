@@ -103,8 +103,9 @@ func (a *app) serverConfSettings() {
 			settings:   f.settings,
 		}
 	}), func(_ scKey) {
+		note := sharedNote(m, false, a.admin() && !errors.Is(f.err, backend.ErrForbidden))
 		if errors.Is(f.err, backend.ErrForbidden) || !f.loaded {
-			settingsSection(m.SettingsServerSection(), m.SettingsSharedReadOnly(), func() {
+			settingsSection(m.SettingsServerSection(), note, func() {
 				switch {
 				case errors.Is(f.err, backend.ErrForbidden):
 				case f.err != nil:
@@ -148,7 +149,7 @@ func (a *app) serverConfSettings() {
 			oneToTen = append(oneToTen, [2]string{strconv.Itoa(n), strconv.Itoa(n)})
 		}
 
-		settingsBusySection(m.SettingsServerSection(), m.SettingsSharedReadOnly(), busyFn, func() {
+		settingsBusySection(m.SettingsServerSection(), note, busyFn, func() {
 			if f.err != nil {
 				settingsProblem(settingsErrorMessage(m, f.err), a.loadServerConf)
 			}

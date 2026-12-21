@@ -68,7 +68,7 @@ func (a *app) changePasswordRow() {
 		if !changing {
 			settingRow(m.SettingsChangePassword(), m.SettingsChangePasswordHint(), func() {
 				softButton(m.SettingsChangePasswordAction()).OnClick(act(func() {
-					v.changing, v.changeErr = true, nil
+					v.changing, v.changeErr, a.askOut = true, nil, false
 				}))
 			})
 			return
@@ -307,11 +307,22 @@ func (a *app) usersSection() {
 					in.OnSubmit(create)
 				})
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					toggle(live(func() bool { return v.newAdmin }), func(b bool) { v.newAdmin = b }).Label(m.SettingsUserAdmin()).Disabled(busyFn)
-					ui.Text(m.SettingsUserAdmin()).Style(s.FontSize(fontBody), s.TextColor(s.Palette.Text))
-					ui.Box().Style(s.Grow(1))
-					settingsSolidButtonLive("settings-create-user", func() string { return m.SettingsCreateUser() },
-						live(func() bool { return v.busy || strings.TrimSpace(v.newName) == "" || v.newPassword == "" }), create)
+					checkRow("settings-new-user-admin", m.SettingsUserAdmin(), "",
+						live(func() bool { return v.newAdmin }),
+						busyFn,
+						func() { v.newAdmin = !v.newAdmin },
+						nil,
+					).Style(s.Grow(1), s.Margin(0, 0, 0, -rowPadX))
+					ui.DynamicOn(live(func() bool { return v.resetFor != 0 }), func(inlinePrimary bool) {
+						off := live(func() bool {
+							return v.busy || v.resetFor != 0 || strings.TrimSpace(v.newName) == "" || v.newPassword == ""
+						})
+						if inlinePrimary {
+							softButton(m.SettingsCreateUser()).Key("settings-create-user").Disabled(off).OnClick(create)
+							return
+						}
+						settingsSolidButtonLive("settings-create-user", func() string { return m.SettingsCreateUser() }, off, create)
+					})
 				})
 			})
 		})
@@ -336,13 +347,20 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 		meta = m.SettingsUserSelf() + " · " + meta
 	}
 	tile.Children(func() {
+		if v.deleteFor == u.ID {
+			settingsConfirmRow(settingsConfirmOpts{
+				Title:           m.SettingsDeleteUserPrompt(u.Name),
+				Hint:            m.SettingsDeleteUserHint(),
+				ConfirmLabel:    m.SettingsActionDelete(),
+				ConfirmVariant:  btnDanger,
+				ConfirmDisabled: v.busy,
+				OnCancel:        func() { v.deleteFor = 0 },
+				OnConfirm:       remove,
+			})
+			return
+		}
 		ui.Row().Style(s.MinHeight(settingsRowMinH-2*settingsRowPadY), s.Gap(8), s.Align(s.Center)).Children(func() {
 			switch {
-			case v.deleteFor == u.ID:
-				rowText(m.SettingsDeleteUserPrompt(u.Name), m.SettingsDeleteUserHint(), s.Palette.TextMuted)
-				softButton(m.CommonCancel()).OnClick(act(func() { v.deleteFor = 0 }))
-				kitButton(m.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: v.busy}).
-					OnClick(act(remove))
 			case v.resetFor == u.ID:
 				cancel := act(func() { v.resetFor, v.resetPassword = 0, "" })
 				ui.Text(u.Name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true), s.NoShrink(true))

@@ -115,7 +115,18 @@ func (a *app) categorySettings() {
 		return h
 	}
 
-	settingsSection(msgs.SettingsCategories(), "", func() {
+	catBusy := live(func() bool { return m.action != categoryIdle || m.state.loading || a.libraryWriting })
+	settingsBusySection(msgs.SettingsCategories(), "", catBusy, func() {
+		ui.DynamicOn(live(func() string {
+			if !m.actionProblem {
+				return ""
+			}
+			return m.actionStatus.text(msgs)
+		}), func(msg string) {
+			if msg != "" {
+				settingsProblem(msg, nil)
+			}
+		})
 		ui.DynamicOn(live(func() catViewKey {
 			remID := -1
 			if m.remove != nil {
@@ -156,25 +167,14 @@ func (a *app) categorySettings() {
 			}
 		})
 		settingsShow(live(func() bool { return m.state.loaded }), func() {
-			busyFn := live(func() bool { return m.action != categoryIdle || m.state.loading || a.libraryWriting })
 			settingsForm(func() {
-				row, in := kitTextInput(&d.newCat, kitInputOpts{Size: sizeSM, Label: msgs.SettingsNewCategoryName(), Placeholder: msgs.SettingsNewCategoryName(), DisabledFn: busyFn})
+				row, in := kitTextInput(&d.newCat, kitInputOpts{Size: sizeSM, Label: msgs.SettingsNewCategoryName(), Placeholder: msgs.SettingsNewCategoryName(), DisabledFn: catBusy})
 				row.Style(style.Grow(1))
 				in.OnSubmit(act(a.submitNewCategory))
 				softButton(msgs.SettingsCategoryCreate()).Disabled(live(func() bool {
 					return m.action != categoryIdle || m.state.loading || a.libraryWriting || strings.TrimSpace(d.newCat) == ""
 				})).OnClick(act(a.submitNewCategory))
 			})
-		})
-		ui.DynamicOn(live(func() string {
-			if !m.actionProblem {
-				return ""
-			}
-			return m.actionStatus.text(msgs)
-		}), func(msg string) {
-			if msg != "" {
-				settingsProblem(msg, nil)
-			}
 		})
 	})
 }
@@ -219,12 +219,22 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 	}
 	deleting := m.remove != nil && m.remove.id == id
 	tile.Children(func() {
+		if deleting {
+			settingsConfirmRow(settingsConfirmOpts{
+				Title:           msgs.SettingsCategoryDeletePrompt(k.name),
+				Hint:            msgs.SettingsCategoryDeleteHint(),
+				ConfirmLabel:    msgs.SettingsActionDelete(),
+				ConfirmKey:      "settings-category-delete-confirm",
+				ConfirmVariant:  btnDanger,
+				CancelDisabled:  !m.action.idle(),
+				ConfirmDisabled: busy,
+				OnCancel:        a.cancelCategoryDeletion,
+				OnConfirm:       a.confirmCategoryDeletion,
+			})
+			return
+		}
 		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 			switch {
-			case deleting:
-				rowText(msgs.SettingsCategoryDeletePrompt(k.name), msgs.SettingsCategoryDeleteHint(), style.Palette.TextMuted)
-				softButton(msgs.CommonCancel()).Disabled(!m.action.idle()).OnClick(act(a.cancelCategoryDeletion))
-				kitButton(msgs.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: busy}).Key("settings-category-delete-confirm").OnClick(act(a.confirmCategoryDeletion))
 			case pos >= 0 && d.renameID == id:
 				cancel := act(func() { d.renameID, d.renameSent = 0, false })
 				save := act(func() {
@@ -316,7 +326,18 @@ func (a *app) extensionSettings() {
 		count   int
 		change  backend.StoreKeyChange
 	}
-	settingsSection(m.SettingsExtensionStores(), m.SettingsTrustedRepositories(), func() {
+	extBusy := live(func() bool { return e.action != extensionStoreIdle || e.state.loading || a.extensionBusy() })
+	settingsBusySection(m.SettingsExtensionStores(), m.SettingsTrustedRepositories(), extBusy, func() {
+		ui.DynamicOn(live(func() string {
+			if !e.actionProblem {
+				return ""
+			}
+			return e.actionStatus.text(m)
+		}), func(msg string) {
+			if msg != "" {
+				settingsProblem(msg, nil)
+			}
+		})
 		ui.DynamicOn(live(func() extViewKey {
 			rem := ""
 			if e.remove != nil {
@@ -354,16 +375,6 @@ func (a *app) extensionSettings() {
 		settingsShow(live(func() bool { return e.state.loaded }), func() {
 			a.storeForm(e)
 		})
-		ui.DynamicOn(live(func() string {
-			if !e.actionProblem {
-				return ""
-			}
-			return e.actionStatus.text(m)
-		}), func(msg string) {
-			if msg != "" {
-				settingsProblem(msg, nil)
-			}
-		})
 	})
 }
 
@@ -374,8 +385,8 @@ func (a *app) storeForm(e *extensionStores) {
 	m := locales.In(c.Locale())
 	d := &a.drafts
 	signed := a.conn != nil && a.conn.Kind() == backend.Shiki
-	type formKey struct{ optional, showKey bool }
-	ui.DynamicOn(live(func() formKey { return formKey{e.keyOptional, e.showKey} }), func(st formKey) {
+	type formKey struct{ optional, showKey, hasChange bool }
+	ui.DynamicOn(live(func() formKey { return formKey{e.keyOptional, e.showKey, e.change != nil} }), func(st formKey) {
 		keyed := signed && (!st.optional || st.showKey)
 		busyFn := live(func() bool { return e.action != extensionStoreIdle || e.state.loading || a.extensionBusy() })
 		emptyFn := live(func() bool {
@@ -415,12 +426,18 @@ func (a *app) storeForm(e *extensionStores) {
 					} else {
 						repo()
 					}
-					settingsSolidButtonLive("settings-extension-add", live(func() string {
+					addLabel := live(func() string {
 						if e.action == extensionStoreAdd {
 							return m.SettingsExtensionAdding()
 						}
 						return m.SettingsActionAdd()
-					}), live(func() bool { return busyFn() || emptyFn() }), add)
+					})
+					addOff := live(func() bool { return busyFn() || emptyFn() || e.change != nil })
+					if st.hasChange {
+						softButtonLive(addLabel).Key("settings-extension-add").Disabled(addOff).OnClick(add)
+					} else {
+						settingsSolidButtonLive("settings-extension-add", addLabel, addOff, add)
+					}
 				})
 				if signed && st.optional {
 					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
@@ -455,24 +472,41 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 	}
 	_, signed := a.conn.(backend.SignedStores)
 	settingsListTile().Key("store-" + s.indexURL).Label(name).Children(func() {
+		if removing {
+			settingsConfirmRow(settingsConfirmOpts{
+				Title:           m.SettingsRemoveExtensionPrompt(name),
+				Hint:            m.SettingsRemoveExtensionHint(),
+				ConfirmLabel:    m.SettingsRemove(),
+				ConfirmKey:      "settings-extension-remove-confirm",
+				ConfirmVariant:  btnDanger,
+				CancelDisabled:  e.action != extensionStoreIdle,
+				ConfirmDisabled: busy,
+				OnCancel:        a.cancelExtensionStoreRemoval,
+				OnConfirm:       a.confirmExtensionStoreRemoval,
+			})
+			return
+		}
+		if change != nil {
+			settingsConfirmRow(settingsConfirmOpts{
+				Body: func() {
+					ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
+						settingName(m.SettingsExtensionKeyChangedTitle(name))
+						settingHint(m.SettingsExtensionKeyPinned(change.Fingerprint))
+						settingHint(m.SettingsExtensionKeyPublished(change.NewFingerprint))
+						settingHint(m.SettingsExtensionKeyChangedHint())
+					})
+				},
+				ConfirmLabel:    m.SettingsExtensionKeyTrust(),
+				ConfirmKey:      "settings-extension-key-trust",
+				ConfirmVariant:  btnPrimary,
+				CancelDisabled:  e.action != extensionStoreIdle,
+				ConfirmDisabled: busy,
+				OnCancel:        a.cancelStoreKeyChange,
+				OnConfirm:       a.trustStoreKey,
+			})
+			return
+		}
 		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
-			if removing {
-				rowText(m.SettingsRemoveExtensionPrompt(name), m.SettingsRemoveExtensionHint(), style.Palette.TextMuted)
-				softButton(m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(act(a.cancelExtensionStoreRemoval))
-				kitButton(m.SettingsRemove(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: busy}).Key("settings-extension-remove-confirm").OnClick(act(a.confirmExtensionStoreRemoval))
-				return
-			}
-			if change != nil {
-				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
-					settingName(m.SettingsExtensionKeyChangedTitle(name))
-					settingHint(m.SettingsExtensionKeyPinned(change.Fingerprint))
-					settingHint(m.SettingsExtensionKeyPublished(change.NewFingerprint))
-					settingHint(m.SettingsExtensionKeyChangedHint())
-				})
-				softButton(m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(act(a.cancelStoreKeyChange))
-				settingsSolidButton("settings-extension-key-trust", m.SettingsExtensionKeyTrust(), busy, a.trustStoreKey)
-				return
-			}
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
