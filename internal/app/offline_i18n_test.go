@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -139,12 +138,7 @@ func TestOfflineMoveErrorUsesLanguageAtCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	lang = "en"
-	select {
-	case apply := <-post:
-		apply()
-	case <-time.After(5 * time.Second):
-		t.Fatal("Timed out waiting for the offline directory move result")
-	}
+	runPosts(t, post, "离线目录迁移结果", func() bool { return !a.offlinePicking && !a.offlineMoving && len(a.toasts) > 0 })
 	want := "The local copies could not be moved: The destination folder already contains offline copies."
 	if len(a.toasts) != 1 || a.toasts[0].Title != want || a.toasts[0].Type != toastError {
 		t.Errorf("Move notice = %+v, want %q", a.toasts, want)

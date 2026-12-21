@@ -188,6 +188,7 @@ type reader struct {
 	tapX, tapY  float32 // Strip pointer-down position; only a nearby release counts as a tap.
 	tapDown     bool
 	reloading   bool
+	savingPages bool
 	reloads     int
 
 	preload     int

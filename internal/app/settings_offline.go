@@ -38,7 +38,7 @@ func (a *app) offlineSettings() {
 	})
 	moving := live(func() bool { return a.offlineMoving })
 	locked := live(func() bool {
-		return a.offlineMoving || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil
+		return a.offlineMoving || a.offlinePicking || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil
 	})
 	settingsLiveSection(m.SettingsOfflineReading(), note, moving, func() {
 		settingsShow(live(func() bool { return a.offlineOpenErr != nil && a.offStore() == nil && !a.offlineMoving }), func() {
@@ -276,22 +276,62 @@ func (a *app) activeOfflineRoot() string {
 
 // Block directory changes while offline saves are queued, so they cannot keep writing to the old location.
 func (a *app) pickOfflineDir() error {
+	if a.offlineMoving || a.offlinePicking || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil {
+		return nil
+	}
 	if o := a.off; o != nil && len(o.jobs) > 0 {
 		return newSettingError(settingsErrOfflineSaveActive)
 	}
-	picked, err := a.openDialog()(mygo.OpenDialogOptions{Title: a.messages().SettingsOfflinePickTitle(), DefaultPath: a.offlineRoot, Directory: true})
-	if err != nil {
-		return err
-	}
-	if len(picked) == 0 || filepath.Clean(picked[0]) == filepath.Clean(a.offlineRoot) {
-		return nil
-	}
-	from, to := a.offlineRoot, filepath.Clean(picked[0])
+	from := a.offlineRoot
+	title := a.messages().SettingsOfflinePickTitle()
+	dialog := a.openDialog()
+	gen := a.gen
+	// Track the picker separately from offlineMoving so offline storage stays usable and quitting is not blocked while choosing a folder.
+	a.offlinePicking = true
+	a.inflight.Add(1)
+	go func() {
+		picked, dialogErr := dialog(mygo.OpenDialogOptions{Title: title, DefaultPath: from, Directory: true})
+		a.post(func() {
+			a.inflight.Add(-1)
+			a.offlinePicking = false
+			if gen != a.gen {
+				return
+			}
+			if dialogErr != nil {
+				a.fail(settingsErrorMessage(a.messages(), dialogErr))
+				return
+			}
+			if len(picked) == 0 {
+				return
+			}
+			to := filepath.Clean(picked[0])
+			if to == filepath.Clean(a.offlineRoot) {
+				return
+			}
+			if a.quitting != quitRunning {
+				return
+			}
+			if a.offlineMoving || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil {
+				return
+			}
+			if o := a.off; o != nil && len(o.jobs) > 0 {
+				a.fail(settingsErrorMessage(a.messages(), newSettingError(settingsErrOfflineSaveActive)))
+				return
+			}
+			a.startOfflineMove(to)
+		})
+	}()
+	return nil
+}
+
+func (a *app) startOfflineMove(to string) {
+	from := a.offlineRoot
 	// Detach the store so new operations cannot obtain it during the move. Connection and sign-in must not reopen it (activeOfflineRoot).
 	owner := a.offlineOwner()
 	local, plugins := a.dial.LocalDir(), a.upscalePluginRoot()
 	a.offlineMoving, a.off = true, nil
 	// Use post rather than later: record the move result even if the session changes, or configuration could still point to the old directory.
+	a.inflight.Add(1)
 	go func() {
 		var cleanup func() error
 		var err error
@@ -301,6 +341,7 @@ func (a *app) pickOfflineDir() error {
 			cleanup, err = moveOfflineRoot(from, to)
 		}
 		a.post(func() {
+			a.inflight.Add(-1)
 			a.offlineMoving = false
 			m := a.messages()
 			if err != nil {
@@ -325,5 +366,4 @@ func (a *app) pickOfflineDir() error {
 			a.finishMigrationQuit()
 		})
 	}()
-	return nil
 }

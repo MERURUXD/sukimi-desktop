@@ -55,6 +55,9 @@ func (a coverActions) save(title, path string) {
 		if a.ctx.Err() != nil {
 			return nil
 		}
+		if errors.Is(err, errFileDialogBusy) {
+			return a.notice(m.CommonFileDialogBusy())
+		}
 		if err != nil {
 			return a.notice(m.LibraryCoverDialogFailed())
 		}

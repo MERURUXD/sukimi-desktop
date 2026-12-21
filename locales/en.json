@@ -374,6 +374,7 @@
   "commonClose": "Close",
   "commonContinueReading": "Continue reading",
   "commonDone": "Done",
+  "commonFileDialogBusy": "Another file dialog is already open. Close it and try again.",
   "commonItemActions": "Actions for {name}",
   "commonLoading": "Loading…",
   "commonNoMatch": "No results for “{query}”",
