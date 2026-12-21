@@ -26,9 +26,9 @@ func TestMarkPresetsStayOutOfCategoryLists(t *testing.T) {
 	if !slices.Equal(names, []string{"", "追更"}) {
 		t.Fatalf("library categories = %q", names)
 	}
-	ids, shelved := splitShelf([]backend.Category{lib.Categories[1], lib.Categories[4], lib.Categories[3]})
-	if !slices.Equal(ids, []int{4}) || !shelved {
-		t.Fatalf("splitShelf = %v, %v", ids, shelved)
+	ids, presets, shelved := splitShelf([]backend.Category{lib.Categories[1], lib.Categories[4], lib.Categories[3]})
+	if !slices.Equal(ids, []int{4}) || !slices.Equal(presets, []int{1}) || !shelved {
+		t.Fatalf("splitShelf = %v, %v, %v", ids, presets, shelved)
 	}
 	if c := (managedCategory{category: category{id: 1}, markPreset: isMarkPreset(lib.Categories[1])}); c.editable() {
 		t.Fatal("the Favorite preset must not be editable in the category manager")

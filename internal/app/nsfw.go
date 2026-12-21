@@ -65,7 +65,7 @@ func (a *app) nsfwReason(m *manga) marks.NSFWReason {
 		return a.personalNSFWInherited(m)
 	}
 	m = a.nsfwLibraryManga(m)
-	return a.nsfwMarks().Reason(m.id, m.categories, m.source)
+	return a.nsfwMarks().Reason(m.id, m.nsfwCategories(), m.source)
 }
 
 func (a *app) nsfwLibraryManga(m *manga) *manga {
@@ -81,14 +81,19 @@ func (a *app) personalNSFWInherited(m *manga) marks.NSFWReason {
 		return a.workNSFWInherited(k, work)
 	}
 	m = a.nsfwLibraryManga(m)
-	return k.Inherited(m.categories, m.source)
+	return k.Inherited(m.nsfwCategories(), m.source)
+}
+
+// nsfwCategories includes hidden presets, which can still carry a category-wide NSFW mark.
+func (m *manga) nsfwCategories() []int {
+	return slices.Concat(m.categories, m.presets)
 }
 
 func (a *app) workNSFWInherited(k marks.NSFWMarks, work *backend.Work) marks.NSFWReason {
 	reason := marks.NotNSFW
 	for _, id := range work.MangaIDs {
 		if m := a.mangaByID(id); m != nil {
-			switch k.Inherited(m.categories, m.source) {
+			switch k.Inherited(m.nsfwCategories(), m.source) {
 			case marks.NSFWCategory:
 				return marks.NSFWCategory
 			case marks.NSFWSource:
@@ -254,7 +259,7 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 	groups := map[string][]string{} // Group by value for batch writes; an empty value means delete.
 	for _, m := range ms {
 		m = a.nsfwLibraryManga(m)
-		v := k.Write(m.categories, m.source, want)
+		v := k.Write(m.nsfwCategories(), m.source, want)
 		has := ""
 		if manual, ok := k.Manga[m.id]; ok {
 			has = "0"

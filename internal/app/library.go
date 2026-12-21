@@ -28,6 +28,7 @@ type manga struct {
 	title, author, path string
 	search              string
 	categories          []int // excludes the shelved category
+	presets             []int // hidden Favorite and Read Later preset categories; they still count for category NSFW marks
 	shelved             bool
 	genre               []string
 	filterTags          []string
@@ -406,7 +407,7 @@ func libraryManga(n backend.Manga) *manga {
 	m.author = strings.Join(slices.DeleteFunc([]string{n.Author, n.Artist}, func(s string) bool { return s == "" }), " / ")
 	m.search = strings.ToLower(m.title + "\n" + m.author)
 	m.genre = n.Genre
-	m.categories, m.shelved = splitShelf(n.Categories)
+	m.categories, m.presets, m.shelved = splitShelf(n.Categories)
 	if c := n.LastRead; c != nil {
 		m.read, m.readName = c.ReadAt, c.Name
 		m.readHiddenAt = c.HiddenAt

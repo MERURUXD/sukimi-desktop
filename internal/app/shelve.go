@@ -49,12 +49,17 @@ func isMarkPreset(c backend.Category) bool {
 	return c.Preset == backend.PresetFavorite || c.Preset == backend.PresetLater
 }
 
-// splitShelf separates visible library categories from the shelved flag.
-func splitShelf(cats []backend.Category) (ids []int, shelved bool) {
+// splitShelf separates visible library categories from hidden mark presets and the shelved flag.
+func splitShelf(cats []backend.Category) (ids, presets []int, shelved bool) {
 	ids, shelved = shelfSplit(len(cats), func(i int) int { return cats[i].ID }, func(i int) bool { return isShelf(cats[i]) })
-	return slices.DeleteFunc(ids, func(id int) bool {
-		return slices.ContainsFunc(cats, func(c backend.Category) bool { return c.ID == id && isMarkPreset(c) })
-	}), shelved
+	ids = slices.DeleteFunc(ids, func(id int) bool {
+		if slices.ContainsFunc(cats, func(c backend.Category) bool { return c.ID == id && isMarkPreset(c) }) {
+			presets = append(presets, id)
+			return true
+		}
+		return false
+	})
+	return ids, presets, shelved
 }
 
 func libraryCategories(lib backend.Library) []category {

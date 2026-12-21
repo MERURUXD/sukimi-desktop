@@ -276,6 +276,7 @@ func ValidateOrder(items []backend.SmartShelfOrder) error {
 // CloneDefinition returns a deep copy of def preserving all fields verbatim.
 func CloneDefinition(def backend.SmartShelfDefinition) backend.SmartShelfDefinition {
 	def.Rules = slices.Clone(def.Rules)
+	def.Policy = maps.Clone(def.Policy)
 	return def
 }
 
@@ -290,6 +291,8 @@ func CloneResult(r backend.SmartShelfResult) backend.SmartShelfResult {
 	r.SmartShelf = CloneShelf(r.SmartShelf)
 	r.Matched = slices.Clone(r.Matched)
 	r.Unknown = slices.Clone(r.Unknown)
+	r.Included = slices.Clone(r.Included)
+	r.Excluded = slices.Clone(r.Excluded)
 	return r
 }
 
@@ -587,8 +590,25 @@ func EvaluateResult(r backend.SmartShelfResult, durationFn WorkDurationFunc) She
 		return CombineMatch(shelf.Match, states...)
 	}
 
+	// Manual overrides take precedence over every rule, including client-only ones.
+	included := make(map[int]bool, len(r.Included))
+	for _, id := range r.Included {
+		included[id] = true
+	}
+	excluded := make(map[int]bool, len(r.Excluded))
+	for _, id := range r.Excluded {
+		excluded[id] = true
+	}
 	var matched, unknown []int
+	for _, id := range r.Included {
+		if !excluded[id] {
+			matched = append(matched, id)
+		}
+	}
 	for _, id := range base.Matched {
+		if included[id] || excluded[id] {
+			continue
+		}
 		clientState := evalClient(id)
 		switch CombineMatch(shelf.Match, MatchYes, clientState) {
 		case MatchYes:
@@ -598,6 +618,9 @@ func EvaluateResult(r backend.SmartShelfResult, durationFn WorkDurationFunc) She
 		}
 	}
 	for _, id := range base.Unknown {
+		if included[id] || excluded[id] {
+			continue
+		}
 		clientState := evalClient(id)
 		var final TriState
 		switch shelf.Match {

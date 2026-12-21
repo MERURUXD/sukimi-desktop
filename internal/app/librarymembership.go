@@ -321,9 +321,9 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 				return
 			}
 			for _, n := range changed {
-				categories, shelved := splitShelf(n.Categories)
+				categories, presets, shelved := splitShelf(n.Categories)
 				for _, m := range a.libraryMangaRefs(n.Manga) {
-					m.categories, m.shelved = slices.Clone(categories), shelved
+					m.categories, m.presets, m.shelved = slices.Clone(categories), slices.Clone(presets), shelved
 				}
 			}
 			a.libraryRev++
