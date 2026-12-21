@@ -37139,13 +37139,13 @@ func (msgs Messages) DetailCatchUpPlanHint() string {
 	return Catalog.Format(msgs.locale, "detailCatchUpPlanHint", nil)
 }
 
-// DetailCatchUpPlanAria says "未读章节追平分段图"
+// DetailCatchUpPlanAria says "未读各话追平分段图"
 // in the language the app shows.
 func DetailCatchUpPlanAria() string {
 	return Catalog.Say("detailCatchUpPlanAria", nil)
 }
 
-// DetailCatchUpPlanAria says "未读章节追平分段图"
+// DetailCatchUpPlanAria says "未读各话追平分段图"
 // in the language of msgs.
 func (msgs Messages) DetailCatchUpPlanAria() string {
 	return Catalog.Format(msgs.locale, "detailCatchUpPlanAria", nil)
@@ -37355,25 +37355,25 @@ func (msgs Messages) DetailCatchUpPaceTipMode(index int, mode string, sec int, p
 	return Catalog.Format(msgs.locale, "detailCatchUpPaceTipMode", map[string]any{"index": index, "mode": mode, "sec": sec, "pages": pages, "dur": dur})
 }
 
-// DetailCatchUpAllRead says "已追平全部章节"
+// DetailCatchUpAllRead says "已追平全部话"
 // in the language the app shows.
 func DetailCatchUpAllRead() string {
 	return Catalog.Say("detailCatchUpAllRead", nil)
 }
 
-// DetailCatchUpAllRead says "已追平全部章节"
+// DetailCatchUpAllRead says "已追平全部话"
 // in the language of msgs.
 func (msgs Messages) DetailCatchUpAllRead() string {
 	return Catalog.Format(msgs.locale, "detailCatchUpAllRead", nil)
 }
 
-// DetailCatchUpAllReadSub says "当前没有未读章节。"
+// DetailCatchUpAllReadSub says "当前没有未读话。"
 // in the language the app shows.
 func DetailCatchUpAllReadSub() string {
 	return Catalog.Say("detailCatchUpAllReadSub", nil)
 }
 
-// DetailCatchUpAllReadSub says "当前没有未读章节。"
+// DetailCatchUpAllReadSub says "当前没有未读话。"
 // in the language of msgs.
 func (msgs Messages) DetailCatchUpAllReadSub() string {
 	return Catalog.Format(msgs.locale, "detailCatchUpAllReadSub", nil)
@@ -37391,13 +37391,13 @@ func (msgs Messages) DetailCatchUpUnknownPagesTitle(count int) string {
 	return Catalog.Format(msgs.locale, "detailCatchUpUnknownPagesTitle", map[string]any{"count": count})
 }
 
-// DetailCatchUpUnknownPagesNote says "部分未读章节暂无页数信息，阅读任一章节后将按本作均页补齐追平估算。"
+// DetailCatchUpUnknownPagesNote says "部分未读话暂无页数信息，阅读任一话后将按本作均页补齐追平估算。"
 // in the language the app shows.
 func DetailCatchUpUnknownPagesNote() string {
 	return Catalog.Say("detailCatchUpUnknownPagesNote", nil)
 }
 
-// DetailCatchUpUnknownPagesNote says "部分未读章节暂无页数信息，阅读任一章节后将按本作均页补齐追平估算。"
+// DetailCatchUpUnknownPagesNote says "部分未读话暂无页数信息，阅读任一话后将按本作均页补齐追平估算。"
 // in the language of msgs.
 func (msgs Messages) DetailCatchUpUnknownPagesNote() string {
 	return Catalog.Format(msgs.locale, "detailCatchUpUnknownPagesNote", nil)
@@ -37715,13 +37715,13 @@ func (msgs Messages) DetailForecastMissingDate() string {
 	return Catalog.Format(msgs.locale, "detailForecastMissingDate", nil)
 }
 
-// DetailForecastConflict says "章节序号冲突"
+// DetailForecastConflict says "各话序号冲突"
 // in the language the app shows.
 func DetailForecastConflict() string {
 	return Catalog.Say("detailForecastConflict", nil)
 }
 
-// DetailForecastConflict says "章节序号冲突"
+// DetailForecastConflict says "各话序号冲突"
 // in the language of msgs.
 func (msgs Messages) DetailForecastConflict() string {
 	return Catalog.Format(msgs.locale, "detailForecastConflict", nil)
@@ -38147,13 +38147,13 @@ func (msgs Messages) DetailForecastBasisReasonHiatus() string {
 	return Catalog.Format(msgs.locale, "detailForecastBasisReasonHiatus", nil)
 }
 
-// DetailForecastBasisReasonConflict says "章节顺序有冲突"
+// DetailForecastBasisReasonConflict says "各话顺序有冲突"
 // in the language the app shows.
 func DetailForecastBasisReasonConflict() string {
 	return Catalog.Say("detailForecastBasisReasonConflict", nil)
 }
 
-// DetailForecastBasisReasonConflict says "章节顺序有冲突"
+// DetailForecastBasisReasonConflict says "各话顺序有冲突"
 // in the language of msgs.
 func (msgs Messages) DetailForecastBasisReasonConflict() string {
 	return Catalog.Format(msgs.locale, "detailForecastBasisReasonConflict", nil)
@@ -38507,13 +38507,13 @@ func (msgs Messages) DetailTimelineProgressLabel() string {
 	return Catalog.Format(msgs.locale, "detailTimelineProgressLabel", nil)
 }
 
-// DetailTimelineProgressAria says "全作章节阅读进度轨"
+// DetailTimelineProgressAria says "全作各话阅读进度轨"
 // in the language the app shows.
 func DetailTimelineProgressAria() string {
 	return Catalog.Say("detailTimelineProgressAria", nil)
 }
 
-// DetailTimelineProgressAria says "全作章节阅读进度轨"
+// DetailTimelineProgressAria says "全作各话阅读进度轨"
 // in the language of msgs.
 func (msgs Messages) DetailTimelineProgressAria() string {
 	return Catalog.Format(msgs.locale, "detailTimelineProgressAria", nil)
@@ -38865,6 +38865,18 @@ func DetailBookmarksPageLabel(page int) string {
 // in the language of msgs.
 func (msgs Messages) DetailBookmarksPageLabel(page int) string {
 	return Catalog.Format(msgs.locale, "detailBookmarksPageLabel", map[string]any{"page": page})
+}
+
+// DetailBookmarksPageShort says "{page}页"
+// in the language the app shows.
+func DetailBookmarksPageShort(page int) string {
+	return Catalog.Say("detailBookmarksPageShort", map[string]any{"page": page})
+}
+
+// DetailBookmarksPageShort says "{page}页"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarksPageShort(page int) string {
+	return Catalog.Format(msgs.locale, "detailBookmarksPageShort", map[string]any{"page": page})
 }
 
 // DetailBookmarksThumbCaption says "{chapter} · 第 {page} 页"

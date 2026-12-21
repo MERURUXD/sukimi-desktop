@@ -236,6 +236,10 @@ func (a *app) showDetail(m *manga) *detail {
 	return d
 }
 
+func (d *detail) anyInfoSheet() bool {
+	return d != nil && (d.forecastSheet || d.catchUpSheet || d.timelineSheet || d.bookmarksSheet)
+}
+
 func (d *detail) closeInfoSheets() {
 	if d == nil {
 		return

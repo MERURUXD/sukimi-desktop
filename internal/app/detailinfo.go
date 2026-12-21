@@ -768,7 +768,7 @@ func (a *app) stripBookmarksCell(d *detail, bms []detailPageMark, capCount int, 
 				more = len(bms) - shown
 			}
 			for _, bm := range bms[:shown] {
-				a.miniBookmarkTile(d, bm, tk)
+				a.miniBookmarkTile(d, bm, m, tk)
 			}
 			if more > 0 {
 				ui.Box().Style(
@@ -783,7 +783,7 @@ func (a *app) stripBookmarksCell(d *detail, bms []detailPageMark, capCount int, 
 	}).OnClick(act(func() { d.openInfoSheet(&d.bookmarksSheet) }))
 }
 
-func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, tk uiTokens) {
+func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, m locales.Messages, tk uiTokens) {
 	box := ui.Box().Style(
 		style.Width(38), style.Height(48), style.Radius(radiusSM-2), style.Overflow(style.Clip),
 		style.Background(tk.SurfaceElevated), style.BorderWidth(1), style.BorderColor(tk.Hairline),
@@ -803,7 +803,7 @@ func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, tk uiTokens) {
 			style.Padding(2), style.Align(style.Center), style.Justify(style.Center), style.Gap(1),
 		).Children(func() {
 			ui.Text(truncateShort(bm.chLabel, 5)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary), style.SingleLine(true), style.FontFeatures("tnum"))
-			ui.Text(fmt.Sprintf("p%d", bm.page+1)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.FontFeatures("tnum"))
+			ui.Text(m.DetailBookmarksPageShort(bm.page+1)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.FontFeatures("tnum"))
 		})
 		if loading {
 			a.coverShimmer(box)
@@ -845,6 +845,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	openDialog(&d.forecastSheet, func(backdrop, panel ui.Element) {
+		onBack(func() { d.forecastSheet = false })
 		tk := kitTokens()
 		sheetEnter(backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
@@ -1716,7 +1717,7 @@ func (a *app) forecastRhythmChart(d *detail, model forecastChartModel, now time.
 							p.Line(lastPtX, cy, endSeg, cy, 1.5, segColor)
 						}
 						if pt.gapDays > 0 && dx-lastPtX >= 34 && gapP > 0.01 {
-							gl := p.ShapeText(fmt.Sprintf("%dd", pt.gapDays), style.FontSize(fontSmall), 40)
+							gl := p.ShapeText(m.DetailTimelineGapDays(pt.gapDays), style.FontSize(fontSmall), 48)
 							mid := (lastPtX + dx) / 2
 							yOff := (1 - gapP) * 4
 							p.Text(gl, mid-gl.Width/2, cy-gl.Height-6+yOff, style.RGBA(tk.InkMuted.R, tk.InkMuted.G, tk.InkMuted.B, (float32(tk.InkMuted.A)/255)*gapP))
@@ -1917,6 +1918,7 @@ func (a *app) catchUpSheet(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	openDialog(&d.catchUpSheet, func(backdrop, panel ui.Element) {
+		onBack(func() { d.catchUpSheet = false })
 		tk := kitTokens()
 		sheetEnter(backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
@@ -2455,6 +2457,13 @@ func catchUpPaceHoverText(s catchUpPaceSample, idx int, showMode bool, m locales
 	return m.DetailCatchUpPaceTip(idx+1, sec, s.pages, durTxt)
 }
 
+func catchUpBarTextColor(tk uiTokens, onAccent style.Color, dimmed bool) style.Color {
+	if dimmed {
+		return tk.Ink
+	}
+	return onAccent
+}
+
 func (a *app) catchUpPlanCard(segs []catchUpSeg, typical int, accent, onAccent style.Color, tk uiTokens, m locales.Messages, enterAt time.Time) {
 	c := ui.Current()
 	totalH := catchUpPlanTop + catchUpPlanBarH + catchUpPlanBot
@@ -2588,9 +2597,10 @@ func (a *app) catchUpPlanCard(segs []catchUpSeg, typical int, accent, onAccent s
 				}
 			} else {
 				p.Fill(sr, style.RGBA(accent.R, accent.G, accent.B, alpha*op), 7)
+				txtCol := catchUpBarTextColor(tk, onAccent, hiIdx >= 0 && !inPrefix)
 				ml := p.ShapeText(strconv.Itoa(seg.mins), style.Of(style.FontSize(fontSmall), style.FontWeight(style.Bold)), max(r.w-4, 10))
 				if r.w >= ml.Width+4 {
-					p.Text(ml, r.x+(r.w-ml.Width)/2, sy+(sh-ml.Height)/2, style.RGBA(onAccent.R, onAccent.G, onAccent.B, alpha))
+					p.Text(ml, r.x+(r.w-ml.Width)/2, sy+(sh-ml.Height)/2, style.RGBA(txtCol.R, txtCol.G, txtCol.B, alpha))
 				}
 			}
 
@@ -2863,6 +2873,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	openDialog(&d.timelineSheet, func(backdrop, panel ui.Element) {
+		onBack(func() { d.timelineSheet = false })
 		tk := kitTokens()
 		sheetEnter(backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
@@ -3052,18 +3063,11 @@ func (a *app) readingTimelineSheet(d *detail) {
 							}
 							if tlState.next != "" {
 								ui.Row().Style(style.Padding(10, 0, 4, 0), style.Justify(style.Center)).Children(func() {
-									btn := ui.ButtonBase().Key("timeline-load-more").Label(m.DetailTimelineLoadMore()).Style(
-										style.Height(32), style.Padding(0, 14), style.Radius(16),
-										style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)),
-										style.Align(style.Center),
-									)
-									btn.Children(func() {
-										if tlState.status == timelineLoadingMore {
-											spinner().Style(style.Width(13), style.Height(13))
-										} else {
-											ui.Text(m.DetailTimelineLoadMore()).Style(style.FontSize(fontSmall), style.FontWeight(600))
-										}
-									}).OnClick(act(a.loadMoreTimeline))
+									kitButton(m.DetailTimelineLoadMore(), kitButtonOpts{
+										Variant: btnSecondary,
+										Size:    sizeSM,
+										Loading: tlState.status == timelineLoadingMore,
+									}).Key("timeline-load-more").OnClick(act(a.loadMoreTimeline))
 								})
 							}
 						})
@@ -4115,6 +4119,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	openDialog(&d.bookmarksSheet, func(backdrop, panel ui.Element) {
+		onBack(func() { d.bookmarksSheet = false })
 		tk := kitTokens()
 		sheetEnter(backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
