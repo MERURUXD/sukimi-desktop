@@ -116,8 +116,9 @@ func (s *Session) LibraryWorks(ctx context.Context) (backend.WorkLibrary, error)
 	for _, c := range categoriesOf(lib.Categories, meta) {
 		out.Categories = append(out.Categories, c.Category)
 	}
+	presets := presetsOf(lib.Categories)
 	for i, e := range lib.Entries {
-		out.Entries[i] = backend.WorkLibraryEntry{Work: workOf(e.Work), Manga: libraryMangaOf(e.LibraryEntry, names, meta)}
+		out.Entries[i] = backend.WorkLibraryEntry{Work: workOf(e.Work), Manga: libraryMangaOf(e.LibraryEntry, names, meta, presets)}
 	}
 	return out, nil
 }

@@ -303,7 +303,7 @@ func TestMigrationBookOnShiki(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b.ID != star.ID || !b.InLibrary || b.SourceName != "虚构图源" || b.SourceInstalled || b.Unread != 2 || len(b.Chapters) != 3 ||
-		len(b.Categories) != 1 || b.Categories[0].ID != lib.Categories[1].ID {
+		len(b.Categories) != 1 || b.Categories[0].ID != categoryByName(t, lib, "追更").ID {
 		t.Fatalf("Manga used for migration: %+v", b)
 	}
 	read := slices.IndexFunc(b.Chapters, func(c backend.MigrationChapter) bool { return c.Number == 1 })

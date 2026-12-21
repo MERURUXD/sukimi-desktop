@@ -28,7 +28,7 @@ func (s *Session) MigrationBook(ctx context.Context, id int, fromSource bool) (b
 	}
 	out := backend.MigrationBook{ID: int(d.Manga.ID), Title: d.Manga.Title, InLibrary: d.InLibrary,
 		SourceID: strconv.FormatInt(d.Manga.SourceID, 10), SourceName: d.Source.Name, SourceInstalled: d.Source.Available,
-		Categories: memberOf(d.Categories, meta), Chapters: make([]backend.MigrationChapter, len(d.Chapters))}
+		Categories: memberOf(d.Categories, meta, nil), Chapters: make([]backend.MigrationChapter, len(d.Chapters))}
 	for i, ch := range d.Chapters {
 		out.Chapters[i] = backend.MigrationChapter{ID: int(ch.ID), Number: ch.Number,
 			Read: ch.State.Read, Bookmarked: ch.State.Bookmarked, Downloaded: ch.Downloaded}

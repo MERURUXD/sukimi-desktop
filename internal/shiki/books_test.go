@@ -60,17 +60,28 @@ func byTitle(t *testing.T, lib backend.Library, title string) backend.Manga {
 	return lib.Manga[i]
 }
 
+func categoryByName(t *testing.T, lib backend.Library, name string) backend.Category {
+	t.Helper()
+	for _, c := range lib.Categories {
+		if c.Name == name {
+			return c
+		}
+	}
+	t.Fatalf("Missing category %q in %+v", name, lib.Categories)
+	return backend.Category{}
+}
+
 func TestLibraryHasDefaultCategoryAndSummaries(t *testing.T) {
 	_, se := seeded(t)
 	lib, err := se.Library(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(lib.Categories) != 2 || !lib.Categories[0].Default || lib.Categories[0].ID != 0 || lib.Categories[1].Name != "追更" {
+	if len(lib.Categories) != 5 || !lib.Categories[0].Default || lib.Categories[0].ID != 0 || lib.Categories[4].Name != "追更" {
 		t.Fatalf("categories = %+v", lib.Categories)
 	}
 	star, fog := byTitle(t, lib, "星海"), byTitle(t, lib, "雾港")
-	if len(star.Categories) != 1 || star.Categories[0].ID != lib.Categories[1].ID || len(fog.Categories) != 0 {
+	if len(star.Categories) != 1 || star.Categories[0].ID != categoryByName(t, lib, "追更").ID || len(fog.Categories) != 0 {
 		t.Fatalf("Categories: Xinghai %+v, Wugang %+v", star.Categories, fog.Categories)
 	}
 	if star.SourceName != "虚构图源" || star.Author != "甲" || !star.InLibrary || star.Chapters != 3 || star.Unread != 2 || star.AddedAt == 0 {
@@ -221,7 +232,7 @@ func TestBookmarksRoundTrip(t *testing.T) {
 func TestLibraryMembership(t *testing.T) {
 	_, se := seeded(t)
 	lib, _ := se.Library(ctx)
-	star, fog, follow := byTitle(t, lib, "星海"), byTitle(t, lib, "雾港"), lib.Categories[1].ID
+	star, fog, follow := byTitle(t, lib, "星海"), byTitle(t, lib, "雾港"), categoryByName(t, lib, "追更").ID
 	shelf, err := se.CreateCategory(ctx, "搁置", true)
 	if err != nil {
 		t.Fatal(err)
@@ -281,20 +292,20 @@ func TestCategoryManagement(t *testing.T) {
 		}
 		return out
 	}
-	if !slices.Equal(names(), []string{"", "追更", "本季", "搁置"}) {
+	if !slices.Equal(names(), []string{"", "特别关心", "稍后再看", "弃置", "追更", "本季", "搁置"}) {
 		t.Fatalf("Categories = %v", names())
 	}
 	if def := cats[0]; !def.Default || def.Count != 1 || def.IncludeInUpdate != backend.InclusionExclude {
 		t.Fatalf("Default category = %+v", def)
 	}
-	if cats[1].Count != 1 || cats[3].IncludeInUpdate != backend.InclusionExclude || cats[2].IncludeInUpdate != backend.InclusionUnset {
+	if cats[4].Count != 1 || cats[6].IncludeInUpdate != backend.InclusionExclude || cats[5].IncludeInUpdate != backend.InclusionUnset {
 		t.Fatalf("Category details = %+v", cats)
 	}
 	// Move 「本季」 into the slot occupied by 「追更」.
-	if err := se.MoveCategory(ctx, id, cats[1].Order); err != nil {
+	if err := se.MoveCategory(ctx, id, cats[4].Order); err != nil {
 		t.Fatal(err)
 	}
-	if cats, err = se.Categories(ctx); err != nil || !slices.Equal(names(), []string{"", "本季", "追更", "搁置"}) {
+	if cats, err = se.Categories(ctx); err != nil || !slices.Equal(names(), []string{"", "特别关心", "稍后再看", "弃置", "本季", "追更", "搁置"}) {
 		t.Fatalf("After moving: %v, %v", names(), err)
 	}
 	if err := se.DeleteCategory(ctx, shelf); err != nil {

@@ -22,10 +22,11 @@ type managedCategory struct {
 	includeInUpdate backend.Inclusion
 	meta            []categoryMeta
 	count           int
+	markPreset      bool
 }
 
 func (c managedCategory) editable() bool {
-	return !c.isDefault && !slices.ContainsFunc(c.meta, func(m categoryMeta) bool { return m.key == marks.ShelfKey })
+	return !c.isDefault && !c.markPreset && !slices.ContainsFunc(c.meta, func(m categoryMeta) bool { return m.key == marks.ShelfKey })
 }
 
 type categoryAction string
@@ -148,7 +149,7 @@ func readCategorySnapshot(ctx context.Context, s backend.Conn) categorySnapshot 
 	snapshot.categoryErr = err
 	for _, n := range cats {
 		c := managedCategory{category: category{id: n.ID, name: n.Name, isDefault: n.Default},
-			order: n.Order, includeInUpdate: n.IncludeInUpdate, count: n.Count}
+			order: n.Order, includeInUpdate: n.IncludeInUpdate, count: n.Count, markPreset: isMarkPreset(n.Category)}
 		for _, key := range slices.Sorted(maps.Keys(n.Meta)) {
 			c.meta = append(c.meta, categoryMeta{key: key, value: n.Meta[key]})
 		}

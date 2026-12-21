@@ -5,10 +5,10 @@ import (
 	"errors"
 )
 
-// ErrShelfConflict reports that a smart shelf changed on the server since the
-// caller read its Revision. Reload SmartShelves before retrying. This error is
+// ErrShelfConflict reports that a shelf changed on the server since the
+// caller read its Revision. Reload the shelf before retrying. This error is
 // distinct from ErrRejected, which reports invalid shelf definitions or rules.
-var ErrShelfConflict = errors.New("smart shelf revision conflict")
+var ErrShelfConflict = errors.New("shelf revision conflict")
 
 // SmartShelves manages account-local smart shelves and their evaluated library
 // membership. Call SmartShelvesSupported to check the server version;
@@ -17,6 +17,9 @@ var ErrShelfConflict = errors.New("smart shelf revision conflict")
 // Smart shelves are completely distinct from Categories. Editing or deleting a
 // smart shelf never modifies ordinary categories or library favorites.
 type SmartShelves interface {
+	// SetSmartShelfOverrides (Shiki API 21+) applies a mode to entire works.
+	// On the NSFW system shelf this sets or clears the NSFW mark.
+	SetSmartShelfOverrides(ctx context.Context, id int64, mangaIDs []int, mode string) error
 	SmartShelvesSupported(ctx context.Context) (bool, error)
 	// SmartShelves returns all shelf definitions sorted by Position (with ID as
 	// tiebreaker) along with their evaluated library membership. Refresh after
@@ -48,7 +51,7 @@ type SmartShelves interface {
 // SmartShelfRule defines one condition in a SmartShelfDefinition.
 //
 // Known operators and fields:
-//   - "is" / "isNot" for boolean flags ("started", "favorite", "later"),
+//   - "is" / "isNot" for boolean flags ("started", "favorite", "later", "nsfw"),
 //     positive IDs ("category", "source"), and text ("author", "genre", "tag").
 //     Note that "source" IDs travel as int64 in Number on the Shiki wire format
 //     rather than as string SourceID values.
@@ -67,8 +70,10 @@ type SmartShelfRule struct {
 
 // SmartShelfDefinition describes the complete definition of a smart shelf.
 // Match is "all" or "any". Position sorts ascending with ID as tiebreaker.
-// Updates replace the entire definition rather than patching individual fields.
+// A nil Policy keeps existing settings. A non-nil map replaces them.
 type SmartShelfDefinition struct {
+	Icon     string
+	Policy   map[string]bool
 	Name     string
 	Position int
 	Match    string
@@ -90,6 +95,9 @@ type SmartShelf struct {
 	ID       int64
 	Revision int64
 	SmartShelfDefinition
+	// System is "nsfw" for the built-in shelf. Only name, icon, position
+	// and policy are editable on system shelves.
+	System          string
 	BackgroundBlock string
 }
 
@@ -101,6 +109,8 @@ type SmartShelfResult struct {
 	SmartShelf
 	Matched []int
 	Unknown []int
+	// Included and Excluded are explicit overrides of rule membership.
+	Included, Excluded []int
 }
 
 // SmartShelfOrder identifies a shelf, its observed Revision, and its desired
@@ -110,3 +120,29 @@ type SmartShelfOrder struct {
 	Revision int64
 	Position int
 }
+
+// Modes for SetSmartShelfOverrides. Clear restores rule evaluation.
+const (
+	ShelfOverrideInclude = "include"
+	ShelfOverrideExclude = "exclude"
+	ShelfOverrideClear   = "clear"
+)
+
+// Policy keys accepted by both manual and smart shelves.
+const (
+	ShelfPolicyUpdateNotification  = "updateNotification"
+	ShelfPolicyShowOnHome          = "showOnHome"
+	ShelfPolicyShowContinueReading = "showContinueReading"
+	ShelfPolicyShowUnreadCount     = "showUnreadCount"
+	ShelfPolicyBlurCovers          = "blurCovers"
+	ShelfPolicyHideFromHome        = "hideFromHome"
+	ShelfPolicyQuickButton         = "quickButton"
+	ShelfPolicyPinFirst            = "pinFirst"
+)
+
+// Only manual shelves accept these keys. AllowOutsideLibrary mirrors the
+// category field and is unchanged when omitted from both places.
+const (
+	ShelfPolicyRemoveAfterRead     = "removeAfterRead"
+	ShelfPolicyAllowOutsideLibrary = "allowOutsideLibrary"
+)

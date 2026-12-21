@@ -43,15 +43,24 @@ func isShelf(c backend.Category) bool {
 	return ok
 }
 
+// isMarkPreset reports Shiki's Favorite and Read Later presets. They keep their
+// dedicated entries, so category lists hide them like the shelf category.
+func isMarkPreset(c backend.Category) bool {
+	return c.Preset == backend.PresetFavorite || c.Preset == backend.PresetLater
+}
+
 // splitShelf separates visible library categories from the shelved flag.
 func splitShelf(cats []backend.Category) (ids []int, shelved bool) {
-	return shelfSplit(len(cats), func(i int) int { return cats[i].ID }, func(i int) bool { return isShelf(cats[i]) })
+	ids, shelved = shelfSplit(len(cats), func(i int) int { return cats[i].ID }, func(i int) bool { return isShelf(cats[i]) })
+	return slices.DeleteFunc(ids, func(id int) bool {
+		return slices.ContainsFunc(cats, func(c backend.Category) bool { return c.ID == id && isMarkPreset(c) })
+	}), shelved
 }
 
 func libraryCategories(lib backend.Library) []category {
 	var cats []category
 	for _, c := range lib.Categories {
-		if !isShelf(c) {
+		if !isShelf(c) && !isMarkPreset(c) {
 			cats = append(cats, category{id: c.ID, name: c.Name, isDefault: c.Default})
 		}
 	}

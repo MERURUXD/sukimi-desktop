@@ -453,7 +453,7 @@ func TestDownloadAheadInProcessAndValidation(t *testing.T) {
 	if len(lib.Categories) < 2 {
 		t.Fatalf("expected custom category in library, got %+v", lib.Categories)
 	}
-	catID := lib.Categories[1].ID
+	catID := categoryByName(t, lib, "追更").ID
 	if err := se.SetCategoryDownload(ctx, catID, backend.InclusionExclude); err != nil {
 		t.Fatal(err)
 	}

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/client"
@@ -15,11 +16,9 @@ import (
 func categoriesOf(cats []api.Category, meta map[int64]map[string]string) []backend.CategoryDetail {
 	out := []backend.CategoryDetail{{Category: backend.Category{ID: defaultCategory, Default: true}, Order: -1}}
 	for _, c := range cats {
-		out = append(out, backend.CategoryDetail{
-			Category:        backend.Category{ID: int(c.ID), Name: c.Name, Meta: meta[c.ID]},
-			Order:           c.Sort,
-			IncludeInUpdate: backend.Inclusion(c.IncludeInUpdate),
-		})
+		detail := categoryDetail(c)
+		detail.Meta = meta[c.ID]
+		out = append(out, detail)
 	}
 	slices.SortStableFunc(out, func(a, b backend.CategoryDetail) int { return cmp.Compare(a.Order, b.Order) })
 	return out
@@ -174,4 +173,101 @@ func (s *Session) categoryMeta(ctx context.Context) (map[int64]map[string]string
 		return nil, err
 	}
 	return byTarget(entries), nil
+}
+
+const shelfCategoriesAPILevel = 24
+
+var _ backend.ShelfCategories = (*Session)(nil)
+
+func categoryDetail(c api.Category) backend.CategoryDetail {
+	return backend.CategoryDetail{
+		Category:            backend.Category{ID: int(c.ID), Name: c.Name, Preset: c.Preset},
+		Order:               c.Sort,
+		IncludeInUpdate:     backend.Inclusion(c.IncludeInUpdate),
+		Icon:                c.Icon,
+		ShowInBar:           c.ShowInBar,
+		AllowOutsideLibrary: c.AllowOutsideLibrary,
+		Revision:            c.Revision,
+		Policy:              c.ShelfPolicy,
+	}
+}
+
+func (s *Session) ShelfCategoriesSupported(ctx context.Context) (bool, error) {
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	return err == nil && level >= shelfCategoriesAPILevel, err
+}
+
+func (s *Session) CreateShelf(ctx context.Context, name, icon string) (backend.CategoryDetail, error) {
+	got, err := callAtAPILevel(ctx, s, shelfCategoriesAPILevel, func(c *client.Client) (api.Category, error) {
+		return c.CreateCategoryWithIcon(ctx, name, icon)
+	})
+	if err != nil {
+		return backend.CategoryDetail{}, shelfError(err)
+	}
+	if got.ID <= 0 || got.Revision <= 0 || got.Name != strings.TrimSpace(name) || got.Icon != icon {
+		return backend.CategoryDetail{}, backend.ErrIncomplete
+	}
+	return categoryDetail(got), nil
+}
+
+func (s *Session) UpdateShelf(ctx context.Context, id int, revision int64, p backend.ShelfPatch) (backend.CategoryDetail, error) {
+	if id == defaultCategory {
+		return backend.CategoryDetail{}, backend.ErrDefaultCategory
+	}
+	if id < 0 || revision <= 0 {
+		return backend.CategoryDetail{}, backend.ErrRejected
+	}
+	policy := replacementPolicy(p.Policy)
+	if policy != nil {
+		policy[backend.ShelfPolicyRemoveAfterRead] = p.Policy[backend.ShelfPolicyRemoveAfterRead]
+		// The server lets the policy alias override the dedicated column.
+		// Never reset outside membership as a side effect of a display edit.
+		if p.AllowOutsideLibrary != nil {
+			delete(policy, backend.ShelfPolicyAllowOutsideLibrary)
+		}
+	}
+	req := api.CategoryPatch{
+		Revision:            &revision,
+		Icon:                p.Icon,
+		ShowInBar:           p.ShowInBar,
+		AllowOutsideLibrary: p.AllowOutsideLibrary,
+		ShelfPolicy:         policy,
+	}
+	got, err := callAtAPILevel(ctx, s, shelfCategoriesAPILevel, func(c *client.Client) (api.Category, error) {
+		return c.UpdateCategory(ctx, int64(id), req)
+	})
+	if err != nil {
+		return backend.CategoryDetail{}, shelfError(err)
+	}
+	if got.ID != int64(id) || got.Revision <= revision ||
+		p.Icon != nil && got.Icon != *p.Icon ||
+		p.ShowInBar != nil && got.ShowInBar != *p.ShowInBar ||
+		p.AllowOutsideLibrary != nil && got.AllowOutsideLibrary != *p.AllowOutsideLibrary ||
+		!echoesPolicy(got.ShelfPolicy, policy) {
+		return backend.CategoryDetail{}, backend.ErrIncomplete
+	}
+	return categoryDetail(got), nil
+}
+
+func (s *Session) RestorePresets(ctx context.Context) ([]backend.CategoryDetail, error) {
+	got, err := callAtAPILevel(ctx, s, shelfCategoriesAPILevel, func(c *client.Client) ([]api.Category, error) {
+		return c.RestorePresets(ctx)
+	})
+	if err != nil {
+		return nil, shelfError(err)
+	}
+	out := make([]backend.CategoryDetail, len(got))
+	seen := map[string]bool{}
+	for i, c := range got {
+		if c.ID <= 0 || c.Revision <= 0 {
+			return nil, backend.ErrIncomplete
+		}
+		out[i] = categoryDetail(c)
+		seen[c.Preset] = true
+	}
+	if !seen[backend.PresetFavorite] || !seen[backend.PresetLater] || !seen[backend.PresetDiscarded] {
+		return nil, backend.ErrIncomplete
+	}
+	return out, nil
 }
