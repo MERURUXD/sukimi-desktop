@@ -219,3 +219,84 @@ func TestSyncerAbsorbFoldsReadIntoLaterWrite(t *testing.T) {
 		t.Errorf("server received %+v, want %+v", r.saved, want)
 	}
 }
+
+func TestSyncerSetPreservesPendingRead(t *testing.T) {
+	r := newRig(t)
+	r.s.Set(Write{Chapter: 42, Page: 19, Read: true})
+	r.s.Set(Write{Chapter: 42, Page: 18, Read: false})
+	r.fire()
+	r.settle(1)
+	want := []Write{{Chapter: 42, Page: 18, Read: true}}
+	if !slices.Equal(r.saved, want) {
+		t.Errorf("server received %+v, want %+v", r.saved, want)
+	}
+}
+
+func TestSyncerAbsorbPreservesReadAcrossSetAndClear(t *testing.T) {
+	t.Run("Set after Absorb keeps Read", func(t *testing.T) {
+		r := newRig(t)
+		r.gate = make(chan struct{})
+		r.s.Set(Write{Chapter: 99, Page: 1})
+		r.s.Flush() // Block an in-flight write on the server.
+
+		r.s.Set(Write{Chapter: 42, Page: 18, Read: false})
+		if !r.s.Absorb(Write{Chapter: 42, Page: 19, Read: true}) {
+			t.Fatal("Chapter 42 has a pending write, so Absorb should return true")
+		}
+		r.s.Set(Write{Chapter: 42, Page: 17, Read: false})
+		r.s.Flush()
+
+		for range 2 {
+			r.gate <- struct{}{}
+			r.settle(len(r.done) + 1)
+		}
+		want := []Write{{Chapter: 99, Page: 1}, {Chapter: 42, Page: 17, Read: true}}
+		if !slices.Equal(r.saved, want) {
+			t.Errorf("server received %+v, want %+v", r.saved, want)
+		}
+	})
+
+	t.Run("Clear after Absorb keeps Read and debounce timer", func(t *testing.T) {
+		r := newRig(t)
+		r.s.Set(Write{Chapter: 42, Page: 18, Read: false})
+		if !r.s.Absorb(Write{Chapter: 42, Page: 19, Read: true}) {
+			t.Fatal("Chapter 42 has a pending write, so Absorb should return true")
+		}
+		r.s.Clear(42)
+		if !r.s.Pending() {
+			t.Fatal("Pending() should remain true after Clear on an absorbed Read write")
+		}
+		// Firing the existing debounce timer should flush the preserved Read write.
+		r.fire()
+		r.settle(1)
+		want := []Write{{Chapter: 42, Page: 18, Read: true}}
+		if !slices.Equal(r.saved, want) {
+			t.Errorf("server received %+v, want %+v", r.saved, want)
+		}
+	})
+}
+
+func TestSyncerClearPreservesPendingReadAndCrossChapterFlush(t *testing.T) {
+	r := newRig(t)
+	r.s.Set(Write{Chapter: 42, Page: 19, Read: true})
+	r.s.Clear(42)
+	if !r.s.Pending() {
+		t.Fatal("Clear should not drop a pending write with Read: true")
+	}
+	// Switching to another chapter flushes chapter 42 with Read: true, and does not leak Read: true to chapter 43.
+	r.s.Set(Write{Chapter: 43, Page: 0, Read: false})
+	r.settle(1)
+	if !slices.Equal(r.saved, []Write{{Chapter: 42, Page: 19, Read: true}}) {
+		t.Errorf("Switching chapters should flush chapter 42 with Read: true: %+v", r.saved)
+	}
+	// Unread pending write for chapter 43 can still be cleared normally.
+	r.s.Clear(43)
+	r.fire()
+	r.s.Flush()
+	if r.s.Pending() {
+		t.Error("Unread pending write for chapter 43 should have been cleared")
+	}
+	if len(r.saved) != 1 {
+		t.Errorf("Cleared unread write for chapter 43 was sent anyway: %+v", r.saved)
+	}
+}
