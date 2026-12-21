@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -14,6 +15,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 // A unique title match is selected automatically; multiple matches require the user to choose.
@@ -748,5 +750,140 @@ func TestBatchMigrationSingleRowRetryLeavesOthersUntouched(t *testing.T) {
 	}
 	if b.items[1].state != batchReady {
 		t.Fatalf("Retrying one row started another pending title: %d", b.items[1].state)
+	}
+}
+
+func TestBatchMigrationSheetAdaptiveHeight(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	const titleCount = 12
+	h.fake.Mangas = titleCount
+	for id := 1; id <= titleCount; id++ {
+		m := apitest.FakeManga(id)
+		m.Title = fmt.Sprintf("虚构批量作品 %02d", id)
+		m.Source = 2
+		h.fake.SetManga(id, m)
+	}
+	h.a.loadLibrary()
+	h.until("12-title library loaded", func() bool {
+		return !h.a.busy && h.a.mangaByID(titleCount) != nil && len(h.a.mangas) >= titleCount
+	})
+	h.a.screen = screenMain
+
+	var src librarySource
+	for _, s := range h.a.librarySources() {
+		if s.id == "2" {
+			src = s
+			break
+		}
+	}
+	if src.count < titleCount {
+		t.Fatalf("expected at least %d titles in source 2, got %d", titleCount, src.count)
+	}
+
+	h.a.openBatchMigration(src)
+	b := h.a.batchMig
+	if b == nil {
+		t.Fatal("batch migration sheet did not open")
+	}
+	h.until("target sources loaded", func() bool { return b.srcState.loaded })
+	h.a.matchBatch("3")
+	h.until("batch search completed", func() bool { return !b.searching() && b.phase == batchMatch })
+
+	settle := func() {
+		for range 6 {
+			h.tt.Advance(80 * time.Millisecond)
+			h.tt.Frame()
+		}
+	}
+
+	cases := []struct {
+		name   string
+		w, ht  float32
+		dark   bool
+		locale string
+	}{
+		{"860x720-light-zh", 860, 720, false, "zh-Hans"},
+		{"860x720-dark-en", 860, 720, true, "en"},
+		{"1100x720-light-zh", 1100, 720, false, "zh-Hans"},
+		{"1100x720-dark-en", 1100, 720, true, "en"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h.a.shell.locale = func() string { return tc.locale }
+			h.tt.SetDark(tc.dark)
+			h.tt.SetLocale(tc.locale)
+			h.tt.Resize(tc.w, tc.ht)
+			settle()
+
+			msg := locales.In(tc.locale)
+			panel, ok := h.tt.AccessByRole(ui.RoleDialog, msg.MigrationBatchSheetTitle(b.fromName))
+			if !ok {
+				t.Fatalf("batch migration dialog not found for locale %s", tc.locale)
+			}
+			pr := panel.Bounds
+			if pr.Y < 0 || pr.Y+pr.H > tc.ht {
+				t.Fatalf("panelRect %+v overflows %.0fpx viewport", pr, tc.ht)
+			}
+			if pr.H > tc.ht-96+1 {
+				t.Fatalf("panelRect height %.1f exceeds adaptive cap %.1f", pr.H, tc.ht-96)
+			}
+
+			runLabel := msg.MigrationBatchRun(b.chosen())
+			btn, ok := h.tt.AccessByRole(ui.RoleButton, runLabel)
+			if !ok {
+				t.Fatalf("primary action button %q not found", runLabel)
+			}
+			br := btn.Bounds
+			if br.Y < 0 || br.Y+br.H > tc.ht {
+				t.Fatalf("primary action button %q rect %+v falls outside 0..%.0f viewport", runLabel, br, tc.ht)
+			}
+
+			// Verify middle list scrolls within the constrained sheet.
+			firstRow, ok := h.tt.Find(b.items[0].from.title)
+			if !ok {
+				t.Fatalf("first batch row %q not found", b.items[0].from.title)
+			}
+			scrollAt := ui.Point{X: pr.X + pr.W/2, Y: pr.Y + pr.H/2}
+			h.tt.Scroll(scrollAt, 0, 240)
+			h.tt.Frame()
+			afterRow, ok := h.tt.Find(b.items[0].from.title)
+			if ok && afterRow.Y >= firstRow.Y {
+				t.Fatalf("batch list did not scroll: row Y before=%.1f after=%.1f", firstRow.Y, afterRow.Y)
+			}
+			// Scroll back to top for subsequent subtests.
+			h.tt.Scroll(scrollAt, 0, -240)
+			h.tt.Frame()
+		})
+	}
+
+	// Dynamically resizing window height should update the sheet's maximum height cap.
+	h.a.shell.locale = func() string { return "zh-Hans" }
+	h.tt.SetDark(false)
+	h.tt.SetLocale("zh-Hans")
+	for _, step := range []struct {
+		w, ht   float32
+		wantMax float32
+	}{
+		{860, 540, 444},
+		{860, 720, 624},
+		{1100, 960, 780},
+	} {
+		h.tt.Resize(step.w, step.ht)
+		settle()
+		panel, ok := h.tt.AccessByRole(ui.RoleDialog, zh.MigrationBatchSheetTitle(b.fromName))
+		if !ok {
+			t.Fatalf("dialog missing after resize to %.0fx%.0f", step.w, step.ht)
+		}
+		pr := panel.Bounds
+		if pr.Y < 0 || pr.Y+pr.H > step.ht {
+			t.Fatalf("after resize to %.0fx%.0f: panelRect %+v overflows viewport", step.w, step.ht, pr)
+		}
+		if pr.H > step.wantMax+1 {
+			t.Fatalf("after resize to %.0fx%.0f: panel height %.1f exceeds %.1f", step.w, step.ht, pr.H, step.wantMax)
+		}
+		if step.ht == 960 && pr.H <= 624+1 {
+			t.Fatalf("after resize to 1100x960: panel height %.1f did not expand above 720px cap", pr.H)
+		}
 	}
 }

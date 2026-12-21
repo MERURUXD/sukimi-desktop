@@ -1,12 +1,14 @@
 package app
 
 import (
-	"github.com/MERURUXD/sukimi-desktop/locales"
-	"github.com/egoist/mygo/ui"
+	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 func migrationSheetHarness(t *testing.T) *harness {
@@ -128,5 +130,177 @@ func TestMigrationRunningStepFollowsLanguage(t *testing.T) {
 	tt.SetLocale("en")
 	if !tt.HasText("Copy bookmarks") || tt.HasText(zh.MigrationCopyBookmarks()) {
 		t.Fatalf("migration step did not refresh after switching languages: %q", tt.Texts())
+	}
+}
+
+func TestMigrationSheetAdaptiveHeight(t *testing.T) {
+	h := migrationSheetHarness(t)
+	h.a.openMigration(h.a.mangaByID(1))
+	s := h.a.migSheet
+	if s == nil {
+		t.Fatal("migration sheet did not open")
+	}
+	h.until("initial migration search settled", func() bool {
+		ms := h.a.migrationSearch
+		if ms == nil || ms.srcState.loading {
+			return false
+		}
+		for _, hit := range ms.hits {
+			if hit.state == searchWait {
+				return false
+			}
+		}
+		return true
+	})
+
+	// Populate 4 sources × 3 candidates = 12 candidate rows so the list exceeds a 720px viewport.
+	act(func() {
+		ms := h.a.migrationSearch
+		ms.hits = nil
+		nextID := 900
+		for srcIdx := 1; srcIdx <= 4; srcIdx++ {
+			src := source{id: fmt.Sprintf("cand-%d", srcIdx), name: fmt.Sprintf("虚构候选源 %d", srcIdx), lang: "zh"}
+			hit := &searchHit{src: src, state: searchOK, inLib: map[int]bool{}}
+			for k := 1; k <= 3; k++ {
+				m := h.a.mangaRef(nextID, fmt.Sprintf("虚构作品 1 · 候选 %d-%d", srcIdx, k), "")
+				hit.items = append(hit.items, m)
+				nextID++
+			}
+			ms.hits = append(ms.hits, hit)
+		}
+	})()
+	h.tt.Frame()
+
+	settle := func() {
+		for range 6 {
+			h.tt.Advance(80 * time.Millisecond)
+			h.tt.Frame()
+		}
+	}
+
+	cases := []struct {
+		name   string
+		w, ht  float32
+		dark   bool
+		locale string
+	}{
+		{"860x720-light-zh", 860, 720, false, "zh-Hans"},
+		{"860x720-dark-en", 860, 720, true, "en"},
+		{"1100x720-light-zh", 1100, 720, false, "zh-Hans"},
+		{"1100x720-dark-en", 1100, 720, true, "en"},
+	}
+
+	for _, tc := range cases {
+		t.Run("candidates/"+tc.name, func(t *testing.T) {
+			h.a.shell.locale = func() string { return tc.locale }
+			h.tt.SetDark(tc.dark)
+			h.tt.SetLocale(tc.locale)
+			h.tt.Resize(tc.w, tc.ht)
+			settle()
+
+			msg := locales.In(tc.locale)
+			panel, ok := h.tt.AccessByRole(ui.RoleDialog, msg.MigrationUiTitle())
+			if !ok {
+				t.Fatalf("migration dialog not found for locale %s", tc.locale)
+			}
+			pr := panel.Bounds
+			if pr.Y < 0 || pr.Y+pr.H > tc.ht {
+				t.Fatalf("panelRect %+v overflows %.0fpx viewport", pr, tc.ht)
+			}
+			if pr.H > tc.ht-96+1 {
+				t.Fatalf("panelRect height %.1f exceeds adaptive cap %.1f", pr.H, tc.ht-96)
+			}
+
+			// Footer hint text must remain inside the viewport.
+			hintRect, ok := h.tt.Find(msg.MigrationUiPreviewHint())
+			if !ok {
+				t.Fatalf("preview hint %q not found", msg.MigrationUiPreviewHint())
+			}
+			if hintRect.Y < 0 || hintRect.Y+hintRect.H > tc.ht {
+				t.Fatalf("preview hint rect %+v falls outside 0..%.0f viewport", hintRect, tc.ht)
+			}
+
+			// Verify candidate list scrolls within the constrained sheet.
+			firstTitle := h.a.migrationSearch.hits[0].items[0].title
+			beforeRow, ok := h.tt.Find(firstTitle)
+			if !ok {
+				t.Fatalf("first candidate %q not found", firstTitle)
+			}
+			scrollAt := ui.Point{X: pr.X + pr.W/2, Y: pr.Y + pr.H/2}
+			h.tt.Scroll(scrollAt, 0, 240)
+			h.tt.Frame()
+			afterRow, ok := h.tt.Find(firstTitle)
+			if ok && afterRow.Y >= beforeRow.Y {
+				t.Fatalf("candidate list did not scroll: row Y before=%.1f after=%.1f", beforeRow.Y, afterRow.Y)
+			}
+			h.tt.Scroll(scrollAt, 0, -240)
+			h.tt.Frame()
+		})
+	}
+
+	// Dynamically resizing window height should update the sheet's maximum height cap.
+	h.a.shell.locale = func() string { return "zh-Hans" }
+	h.tt.SetDark(false)
+	h.tt.SetLocale("zh-Hans")
+	for _, step := range []struct {
+		w, ht   float32
+		wantMax float32
+	}{
+		{860, 540, 444},
+		{860, 720, 624},
+		{1100, 960, 760},
+	} {
+		h.tt.Resize(step.w, step.ht)
+		settle()
+		panel, ok := h.tt.AccessByRole(ui.RoleDialog, zh.MigrationUiTitle())
+		if !ok {
+			t.Fatalf("dialog missing after resize to %.0fx%.0f", step.w, step.ht)
+		}
+		pr := panel.Bounds
+		if pr.Y < 0 || pr.Y+pr.H > step.ht {
+			t.Fatalf("after resize to %.0fx%.0f: panelRect %+v overflows viewport", step.w, step.ht, pr)
+		}
+		if pr.H > step.wantMax+1 {
+			t.Fatalf("after resize to %.0fx%.0f: panel height %.1f exceeds %.1f", step.w, step.ht, pr.H, step.wantMax)
+		}
+		if step.ht == 960 && pr.H <= 624+1 {
+			t.Fatalf("after resize to 1100x960: panel height %.1f did not expand above 720px cap", pr.H)
+		}
+	}
+
+	// Also verify preview view with all transfer options + delete downloads fits in 720px viewport.
+	h.fake.SetDownloaded(1001, true)
+	h.fake.SetGlobalMeta("sukimi.later.1.1", "1000")
+	h.fake.SetGlobalMeta("sukimi.favorite.1.1", "1000")
+	h.a.pickMigrationTarget(s, h.a.mangaRef(4, "虚构作品 4", ""))
+	h.until("migration preview ready", func() bool {
+		return h.a.migration != nil && h.a.migration.phase == migrationReady
+	})
+	for _, tc := range cases {
+		t.Run("preview/"+tc.name, func(t *testing.T) {
+			h.a.shell.locale = func() string { return tc.locale }
+			h.tt.SetDark(tc.dark)
+			h.tt.SetLocale(tc.locale)
+			h.tt.Resize(tc.w, tc.ht)
+			settle()
+
+			msg := locales.In(tc.locale)
+			panel, ok := h.tt.AccessByRole(ui.RoleDialog, msg.MigrationUiTitle())
+			if !ok {
+				t.Fatalf("preview dialog not found for locale %s", tc.locale)
+			}
+			pr := panel.Bounds
+			if pr.Y < 0 || pr.Y+pr.H > tc.ht {
+				t.Fatalf("preview panelRect %+v overflows %.0fpx viewport", pr, tc.ht)
+			}
+			btn, ok := h.tt.AccessByRole(ui.RoleButton, msg.MigrationUiStart())
+			if !ok {
+				t.Fatalf("preview start button %q not found", msg.MigrationUiStart())
+			}
+			br := btn.Bounds
+			if br.Y < 0 || br.Y+br.H > tc.ht {
+				t.Fatalf("preview start button %q rect %+v falls outside 0..%.0f viewport", msg.MigrationUiStart(), br, tc.ht)
+			}
+		})
 	}
 }
