@@ -358,25 +358,16 @@ func TestA11yDownloadsGroupAndRows(t *testing.T) {
 		}
 	}
 
-	// Non-finished download rows must expose focusable RoleListItem; finished rows remain non-focusable (matching main).
+	// All download rows (downloading, failed, and finished) must expose focusable RoleListItem.
 	for _, d := range []apitest.Download{
 		{Manga: 1, Chapter: apitest.ChapterID(1, 1), State: "DOWNLOADING"},
 		{Manga: 3, Chapter: apitest.ChapterID(3, 1), State: "ERROR"},
+		{Manga: 4, Chapter: apitest.ChapterID(4, 1), State: "FINISHED"},
 	} {
 		want := downloadRowLabel(d)
 		assertNoFocusableRoleGroupNamed(t, h.tt, "downloads", want)
 		if _, ok := findFocusableAccess(h.tt, ui.RoleListItem, want); !ok {
 			t.Errorf("download row %q missing focusable RoleListItem", want)
-		}
-	}
-	finishedWant := downloadRowLabel(apitest.Download{Manga: 4, Chapter: apitest.ChapterID(4, 1), State: "FINISHED"})
-	for range 30 {
-		h.tt.Key(0, ui.KeyTab)
-		h.tt.Frame()
-		for _, info := range h.tt.AccessAll() {
-			if info.Focused && info.Name == finishedWant {
-				t.Errorf("finished download row %q should not be a keyboard Tab stop (matching main)", finishedWant)
-			}
 		}
 	}
 }

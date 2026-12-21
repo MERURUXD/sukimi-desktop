@@ -339,7 +339,7 @@ func (a *app) syncSettingsView() {
 					a.saveSync(syncTitle, backend.SyncSettingsPatch{SyncYomiHost: &v}, nil)
 					return nil
 				})
-				a.settingText("sy-key", "API Key", m.SettingsSyncAPIKeyHint(), "", textOpts{password: true, placeholder: "••••••••", off: busy, why: needsSync}, func(v string) error {
+				a.settingText("sy-key", m.SettingsSyncAPIKey(), m.SettingsSyncAPIKeyHint(), "", textOpts{password: true, placeholder: "••••••••", off: busy, why: needsSync}, func(v string) error {
 					if v == "" {
 						return nil
 					}

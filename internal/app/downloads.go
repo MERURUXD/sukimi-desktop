@@ -690,12 +690,7 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 	if sub {
 		h = dlSubH
 	}
-	var row ui.Element
-	if d.state == backend.DownloadFinished {
-		row = ui.Row().Role(ui.RoleListItem).Label(m.DownloadsItemAccessible(d.title, d.name, state)).Key(key)
-	} else {
-		row = accessibleListItem(m.DownloadsItemAccessible(d.title, d.name, state)).Key(key)
-	}
+	row := accessibleListItem(m.DownloadsItemAccessible(d.title, d.name, state)).Key(key)
 	row.Style(
 		style.Height(h), style.Padding(0, 8), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {
@@ -806,22 +801,17 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 			})
 		})
 	})
-	row.OnShortcut(0, ui.KeyEnter, act(func() {
-		d := cur()
-		if d == nil {
-			return
-		}
-		switch d.state {
-		case backend.DownloadFailed:
-			a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}})
-		case backend.DownloadFinished:
-			a.readDownload(q, d)
-		}
-	}))
+	if d.state == backend.DownloadFailed {
+		row.OnShortcut(0, ui.KeyEnter, act(func() {
+			if x := cur(); x != nil && x.state == backend.DownloadFailed {
+				a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}})
+			}
+		}))
+	}
 	a.entryAt(entryKey(entryDownload, chapter), row, rowR)
 	if d.state == backend.DownloadFinished {
 		row.OnClick(act(func() {
-			if x := cur(); x != nil {
+			if x := cur(); x != nil && x.state == backend.DownloadFinished {
 				a.readDownload(q, x)
 			}
 		}))

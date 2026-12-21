@@ -290,12 +290,12 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 				hov := ui.NewSignal(false)
 				b.OnHover(hov.Set)
 				b.Children(func() {
-					animIcon(x.icon, 14, iconAnimOpts{Hovered: hov.Get, Color: ink})
-					ui.Text(x.label).Style(style.FontSize(fontBody), style.TextColor(ink))
+					glassGlyph(x.icon, 14, iconAnimOpts{Hovered: hov.Get, Color: ink})
+					glassText(x.label).Style(style.FontSize(fontBody), style.TextColor(ink))
 				})
 				b.OnClick(act(func() {
 					s, ctx := a.conn, a.sessionCtx
-					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(text string) { d.coverNotice = text }, saveDialog: a.shell.saveCover}
+					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(text string) { d.coverNotice = text }, saveDialog: a.saveDialog(saveKindImage)}
 					if x.action == coverZoomSave {
 						actions.save(d.name(), d.m.path)
 					} else {
@@ -316,7 +316,7 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 		coverButton(closeBtn)
 		closeBtn.OnHover(closeHov.Set)
 		closeBtn.Children(func() {
-			animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: ink})
+			glassGlyph(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: ink})
 		})
 		closeBtn.OnClick(act(func() { d.zoom = false }))
 	})

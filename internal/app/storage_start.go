@@ -14,6 +14,8 @@ import (
 
 func storageError(m locales.Messages, err error) string {
 	switch {
+	case errors.Is(err, errFileDialogBusy):
+		return m.CommonFileDialogBusy()
 	case errors.Is(err, storage.ErrNoSpace):
 		return m.SettingsStorageSpace()
 	case errors.Is(err, storage.ErrInUse):

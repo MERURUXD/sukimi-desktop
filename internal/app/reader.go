@@ -131,7 +131,10 @@ type reader struct {
 	// Page elements by key; pageAt uses their bounds to find the page under a context click.
 	pageEls map[pageKey][]ui.Element
 	// In-flight chapter loads by join mode. A higher-priority join request upgrades the existing load instead of starting another.
-	fetching map[step]int
+	// replaceSeq and replaceReq tag joinReplace loads so stale chapter jumps are discarded.
+	fetching   map[step]int
+	replaceSeq uint64
+	replaceReq map[step]uint64
 	// ctx is canceled when leaving the reader or resetting the session. loads
 	// tracks individual image requests so removing or reloading a page can
 	// cancel it without stopping the other requests (see cancelStaleLoads).
@@ -156,11 +159,13 @@ type reader struct {
 	// cross holds the current chapter transition and crossSeq changes on each replacement (readercross.go).
 	// ended records local completion from trackProgress or stripEnds for the completion notice, not server acknowledgment. miss holds a failed next-chapter prefetch.
 	// pushed is a pending advance from chapter end, including Continue Reading in strip mode. Leaving the end invalidates it (stillPushed).
+	// pulled is the symmetric pending turn backward from chapter start. Leaving page 0 half 0 invalidates it (stillPulled).
 	cross    crossing
 	crossSeq uint64
 	ended    map[step]bool
 	miss     missed
 	pushed   bool
+	pulled   bool
 	// Strip-end blocks with buttons. stripTap must not turn a page in these hit areas.
 	edgeEls map[pageKey]ui.Element
 	// end is nil unless the completion view is open (readerend.go). pull measures the extra drag past the strip's end.
@@ -183,6 +188,7 @@ type reader struct {
 	tapX, tapY  float32 // Strip pointer-down position; only a nearby release counts as a tap.
 	tapDown     bool
 	reloading   bool
+	savingPages bool
 	reloads     int
 
 	preload     int
@@ -310,7 +316,7 @@ const (
 
 func (a *app) newReader(d *detail) *reader {
 	r := &reader{d: d, preload: a.cfg.readerPreload(),
-		fetching: map[step]int{}, zoom: 1, stripWidth: stripDefault, pull: ui.NewSignal(float32(0))}
+		fetching: map[step]int{}, replaceReq: map[step]uint64{}, zoom: 1, stripWidth: stripDefault, pull: ui.NewSignal(float32(0))}
 	r.useCfg(a.readerCfgFor(r))
 	r.list.Key = func(i int) any { return r.key(r.pages[i]) }
 	r.chList.Key = func(row int) any { return r.listed().chapters[r.chapterAt(row)].id }
@@ -610,17 +616,31 @@ const (
 )
 
 func (a *app) fetchChapter(r *reader, s step, how int) {
+	markReplace := func() {
+		if how != joinReplace {
+			return
+		}
+		r.replaceSeq++
+		if r.replaceReq == nil {
+			r.replaceReq = map[step]uint64{}
+		}
+		r.replaceReq[s] = r.replaceSeq
+	}
 	if old, ok := r.fetching[s]; ok {
 		r.fetching[s] = max(old, how)
+		markReplace()
 		return
 	}
 	r.fetching[s] = how
+	markReplace()
 	load, ctx := a.pageLoader(), a.readerCtx(r)
 	a.later(func() func() {
 		paths, err := load(ctx, s.id)
 		return func() {
 			how := r.fetching[s]
 			delete(r.fetching, s)
+			reqSeq := r.replaceReq[s]
+			delete(r.replaceReq, s)
 			re, rerouting := r.reroute[s]
 			delete(r.reroute, s)
 			if a.reader != r {
@@ -630,15 +650,32 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			if r.cross.kind == crossLoading && r.cross.to == s {
 				r.cross = crossing{}
 			}
-			// Recheck adjacency before applying success or failure: the path may have changed while the request was in flight.
-			// Otherwise an append can skip intervening chapters, or a failure can show on the wrong chapter.
+			// Recheck adjacency and request freshness before applying success or failure: the path or target may have changed while in flight.
+			// Otherwise an append can skip intervening chapters, a stale jump or prepend can hijack the reader, or a failure can show on the wrong chapter.
 			switch how {
 			case joinAppend, joinAppendGo:
 				if next, _ := r.after(r.path[len(r.path)-1]); next != s {
 					return
 				}
 			case joinPrepend:
-				if prev, _ := r.before(r.path[0]); prev != s {
+				if prev, _ := r.before(r.path[0]); prev != s || !r.stillPulled() {
+					return
+				}
+			case joinReplace:
+				if reqSeq != r.replaceSeq {
+					// A superseded jump must not leave its target's pending look-back or landing state for a later jump to consume.
+					if r.rewindPending != nil && r.rewindPending.At.Chapter == s.id {
+						r.rewindPending = nil
+						if r.continuing != nil && r.continuing.Chapter == s.id {
+							r.continuing = nil
+						}
+					}
+					if r.landing != nil && r.landing.Chapter == s.id {
+						r.landing = nil
+						if r.continuing != nil && r.continuing.Chapter == s.id {
+							r.continuing = nil
+						}
+					}
 					return
 				}
 			}
@@ -724,6 +761,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				}
 				r.notice = ""
 				r.pushed = false
+				r.pulled = false
 				r.end = nil // The completion view belonged to the old end of the page table.
 				a.resetZoom()
 			}
@@ -1035,6 +1073,7 @@ func (a *app) turn(delta int) {
 	switch {
 	case t.past < 0:
 		if prev, ok := r.before(r.path[0]); ok {
+			r.pulled = true
 			a.fetchChapter(r, prev, joinPrepend)
 		}
 	case t.past > 0:
@@ -1179,6 +1218,7 @@ func (r *reader) forward(left bool) int {
 func (a *app) goChapter(s step) {
 	r := a.reader
 	if s == r.here() {
+		r.replaceSeq++
 		return
 	}
 	a.fetchChapter(r, s, joinReplace)
@@ -2251,6 +2291,9 @@ func (a *app) stripView() {
 		// Leaving the bottom invalidates the pending turn, including when the last image grows and moves the bottom below the viewport.
 		if r.pushed && !r.seesEnd() {
 			r.dropWait()
+		}
+		if r.pulled {
+			r.stillPulled()
 		}
 	})
 	// Recheck after layout: resizing, joining chapters, or loading image dimensions can change the visible range without changing the scroll offset.

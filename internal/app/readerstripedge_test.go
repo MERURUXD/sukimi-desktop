@@ -201,3 +201,95 @@ func TestStripContinueDropsWhenLeavingBottom(t *testing.T) {
 		})
 	}
 }
+
+// With auto-advance off, explicit forward turns via keyboard or tap zones at the bottom of the strip must continue into the next chapter without duplicate requests.
+func TestStripTailHeldKeyAndTapContinue(t *testing.T) {
+	t.Run("keyboard", func(t *testing.T) {
+		h := stripEdgeHarness(t, false)
+		h.stripToEnd()
+		h.until("Continue Reading at the end of the strip", func() bool {
+			return h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
+		})
+		before := h.fake.Requests("ChapterPages")
+		release := h.fake.Hold("ChapterPages")
+		defer release()
+
+		// First turn holds; second turn confirms continuation and starts fetching Chapter 2.
+		h.tt.Key(0, ui.KeyPageDown)
+		h.tt.Frame()
+		if got := h.fake.Requests("ChapterPages"); got != before {
+			t.Fatalf("First PageDown with auto-advance off should hold, got %d requests (was %d)", got, before)
+		}
+		h.tt.Key(0, ui.KeyPageDown)
+		h.until("chapter 2 loading after confirming PageDown", func() bool {
+			return h.tt.HasText(zh.ReaderCrossLoading()) && len(h.a.reader.fetching) == 1
+		})
+		// Pressing PageDown again while Chapter 2 is already fetching must not issue duplicate requests.
+		h.tt.Key(0, ui.KeyPageDown)
+		h.tt.Frame()
+		release()
+		h.until("entered chapter 2 page 1", func() bool { return h.reading("第 2 话", 1) })
+		if got := h.fake.Requests("ChapterPages"); got != before+1 {
+			t.Fatalf("Repeated PageDown while loading issued duplicate ChapterPages requests: got %d, want %d", got, before+1)
+		}
+	})
+
+	t.Run("tap", func(t *testing.T) {
+		h := stripEdgeHarness(t, false)
+		r := h.a.reader
+		h.stripToEnd()
+		h.until("Continue Reading at the end of the strip", func() bool {
+			return h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
+		})
+		// Tap in the bottom forward zone away from the centered edge controls and right scrollbar.
+		pt := ui.Point{X: 40, Y: r.viewH * 0.8}
+		if r.onEdgeControls(pt) {
+			t.Fatalf("tap point %v unexpectedly overlaps edge controls", pt)
+		}
+		h.tt.ClickAt(pt)
+		h.tt.Frame()
+		h.tt.ClickAt(pt)
+		h.until("entered chapter 2 page 1 via tap zone", func() bool { return h.reading("第 2 话", 1) })
+	})
+
+	t.Run("failure_falls_back_to_retry", func(t *testing.T) {
+		h := stripEdgeHarness(t, false)
+		h.stripToEnd()
+		h.until("Continue Reading at the end of the strip", func() bool {
+			return h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
+		})
+		h.fake.SetFailOperation("ChapterPages", true)
+		h.tt.Key(0, ui.KeyPageDown)
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyPageDown)
+		h.until("failed end block with Retry after PageDown failure", func() bool {
+			return h.tt.HasText(zh.ReaderCrossFailed("第 2 话")) && h.tt.HasText(zh.CommonRetry())
+		})
+		h.fake.SetFailOperation("ChapterPages", false)
+		h.stripToEnd()
+		h.tt.Key(0, ui.KeyPageDown)
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyPageDown)
+		h.until("entered chapter 2 after retrying via PageDown", func() bool { return h.reading("第 2 话", 1) })
+	})
+}
+
+// With auto-advance on, pressing PageDown at the bottom while the next chapter is still prefetching must stay on chapter 1's last page once chapter 2 appends below.
+func TestStripTailAutoNextPageDownStaysWhileLoading(t *testing.T) {
+	h := stripEdgeHarness(t, true)
+	r := h.a.reader
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+	h.stripToEnd()
+	h.until("chapter 2 prefetch loading", func() bool {
+		return h.tt.HasText(zh.ReaderCrossLoading()) && len(r.fetching) == 1
+	})
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Frame()
+	release()
+	h.until("chapter 2 appended below", func() bool { return len(r.path) == 2 && len(r.fetching) == 0 })
+	h.settle()
+	if !h.reading("第 1 话", crossPages) {
+		t.Fatalf("PageDown while prefetching with auto-advance on should stay on chapter 1 last page, now at %s page %d", r.here().chapter().name, r.pages[r.index].num+1)
+	}
+}

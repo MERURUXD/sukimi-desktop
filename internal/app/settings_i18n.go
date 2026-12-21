@@ -192,6 +192,9 @@ func settingsErrorMessage(m locales.Messages, err error) string {
 	if err == nil {
 		return ""
 	}
+	if errors.Is(err, errFileDialogBusy) {
+		return m.CommonFileDialogBusy()
+	}
 	var e *settingError
 	if !errors.As(err, &e) {
 		return errorDetail(m, err)

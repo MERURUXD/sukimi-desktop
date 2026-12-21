@@ -53,7 +53,7 @@ func TestLocalSyncManualConsentAndCancel(t *testing.T) {
 	s.host, h.a.syncAuto.host = f, f
 	const addr = "https://fictional.invalid/library"
 	h.typeInto(zh.SettingsSyncServerAddress(), addr)
-	h.typeInto("API Key", "fictional")
+	h.typeInto(zh.SettingsSyncAPIKey(), "fictional")
 	h.click(zh.SettingsSyncYomiSave())
 	wait(zh.SettingsSyncNever())
 	clickControl(h, zh.SettingsSyncNow())
