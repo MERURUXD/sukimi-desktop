@@ -300,22 +300,32 @@ func TestLibraryAddDuringInitialLoadKeepsWholeLibrary(t *testing.T) {
 	}
 }
 
-func TestLibraryCategoryLastRemovalReturnsToAll(t *testing.T) {
+// Taking the last work off a shelf leaves the user there, with a way back. The
+// tab goes once they turn to another shelf.
+func TestLibraryLastRemovalStaysOnShelf(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	m := apitest.FakeManga(2)
 	m.Category = 0
 	h.fake.SetManga(2, m)
 	act(func() { h.a.loadLibrary() })()
 	h.until("one custom category remaining", func() bool { return !h.a.busy })
-	act(func() { h.a.screen, h.a.shelf.category = screenMain, 1 })()
+	act(func() { h.a.screen, h.a.shelf.key = screenMain, shelfKey{shelfCategory, 1} })()
 	h.tt.Frame()
 	if !h.tt.HasText("虚构作品 1") || h.tt.HasText("虚构作品 2") {
 		t.Fatal("The test did not enter the custom category")
 	}
 	h.setShelf(shelfKey{shelfCategory, 1}, false, 1)
 	h.shelvesIdle()
-	if h.a.shelf.category != allCategories || !h.tt.HasText("虚构作品 1") || !h.tt.HasText("虚构作品 2") || !h.tt.HasText("虚构作品 3") {
-		t.Fatal("After the empty category was hidden, the view did not return to All and the title became inaccessible")
+	shelf, _ := h.a.bookshelf(shelfKey{shelfCategory, 1})
+	h.tt.Advance(time.Second)
+	if h.a.shelf.key != shelf.key || !h.tt.HasText(zh.ShelfEmpty(shelf.name)) || !h.tt.HasText(zh.LibraryCategoryTab(0, shelf.name)) {
+		t.Fatalf("the emptied shelf is not shown: %q", h.tt.Texts())
+	}
+	h.click(zh.LibraryAllTab(3))
+	h.tt.Advance(time.Second)
+	h.tt.Frame()
+	if h.a.shelf.key != allShelves || !h.tt.HasText("虚构作品 1") || h.tt.HasText(zh.LibraryCategoryTab(0, shelf.name)) {
+		t.Fatalf("the empty tab outlived its selection: %q", h.tt.Texts())
 	}
 }
 
@@ -560,22 +570,24 @@ func TestRemoveLibraryConfirmExpires(t *testing.T) {
 	}
 }
 
-func TestRemoveLibraryEmptyCategoryReturnsToAll(t *testing.T) {
+func TestRemoveLibraryLastWorkStaysOnShelf(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	m := apitest.FakeManga(2)
 	m.Category = 0
 	h.fake.SetManga(2, m)
 	act(func() { h.a.loadLibrary() })()
 	h.until("one custom category remaining", func() bool { return !h.a.busy })
-	act(func() { h.a.screen, h.a.shelf.category = screenMain, 1 })()
+	act(func() { h.a.screen, h.a.shelf.key = screenMain, shelfKey{shelfCategory, 1} })()
 	h.tt.Frame()
 	if !h.tt.HasText("虚构作品 1") || h.tt.HasText("虚构作品 2") {
 		t.Fatal("The test did not enter the custom category")
 	}
 	act(func() { h.a.removeLibrary([]int{1}) })()
 	h.until("last title removed from the category", func() bool { return !h.a.libraryWriting })
-	if h.a.shelf.category != allCategories || !h.tt.HasText("虚构作品 2") || !h.tt.HasText("虚构作品 3") {
-		t.Fatal("Removing the last title from the category did not return to All")
+	shelf, _ := h.a.bookshelf(shelfKey{shelfCategory, 1})
+	h.tt.Frame()
+	if h.a.shelf.key != shelf.key || !h.tt.HasText(zh.ShelfEmpty(shelf.name)) {
+		t.Fatalf("the emptied shelf is not shown: %q", h.tt.Texts())
 	}
 }
 

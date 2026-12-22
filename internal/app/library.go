@@ -69,15 +69,14 @@ type category struct {
 	isDefault bool
 }
 
+// shelf is what the library view shows.
 type shelf struct {
-	category int
-	query    string
-	sort     string
-	desc     bool
-	filter   shelfFilter
+	key    shelfKey
+	query  string
+	sort   string
+	desc   bool
+	filter shelfFilter
 }
-
-const allCategories = -1
 
 type librarySort struct {
 	key  string
@@ -132,52 +131,25 @@ func formatSort(key string, desc bool) string {
 	return key + ":asc"
 }
 
-// As in the web app, uncategorized manga appear in the default category.
+// inCategory counts works without a category as in the default one, as the web app does.
 func (m *manga) inCategory(id, defaultID int) bool {
-	if id == allCategories {
-		return true
-	}
-	if id == defaultID && len(m.categories) == 0 {
-		return true
-	}
-	return slices.Contains(m.categories, id)
+	return id == defaultID && len(m.categories) == 0 || slices.Contains(m.categories, id)
 }
 
-func (s shelf) apply(all []*manga, defaultID int) []*manga { return s.applyBy(all, defaultID, nil) }
+func (s shelf) apply(all []*manga) []*manga { return s.applyBy(all, nil) }
 
-// matcher applies search, non-NSFW filters, and ordinary category filtering. Read Later and Favorites use caller-provided pools and skip category filtering.
-func (s shelf) matcher(defaultID int) func(*manga) bool {
+// matcher applies search and non-NSFW filters. The caller picks the works of the shelf.
+func (s shelf) matcher() func(*manga) bool {
 	q := strings.ToLower(strings.TrimSpace(s.query))
-	category := s.category
-	if category == laterCategory || category == favoriteCategory {
-		category = allCategories
-	}
 	filter := s.filter.compile()
 	return func(m *manga) bool {
-		return m.inCategory(category, defaultID) && (q == "" || strings.Contains(m.search, q)) && filter.pass(m)
+		return (q == "" || strings.Contains(m.search, q)) && filter.pass(m)
 	}
-}
-
-// Read Later and Favorites have their own candidate lists. Read Later can include manga outside the library.
-func (a *app) shelfPool() []*manga {
-	switch a.shelf.category {
-	case laterCategory:
-		return a.laterItems()
-	case favoriteCategory:
-		return a.favoriteItems()
-	}
-	return a.libraryShelfManga()
 }
 
 // added overrides the date-added sort key when non-nil.
-func (s shelf) applyBy(all []*manga, defaultID int, added func(*manga) int64) []*manga {
-	match := s.matcher(defaultID)
-	var out []*manga
-	for _, m := range all {
-		if match(m) {
-			out = append(out, m)
-		}
-	}
+func (s shelf) applyBy(all []*manga, added func(*manga) int64) []*manga {
+	out := keepManga(all, s.matcher())
 	value := librarySorts[sortIndex(s.sort)].of
 	if s.sort == "added" && added != nil {
 		value = added
@@ -294,13 +266,9 @@ func (a *app) loadLibrary() {
 			a.acceptShelfWorks(works)
 			a.acceptLibrarySnapshot(mangas, cats, lib.AdultSources, downloadRevision, progressRevision)
 			a.acceptShelfDefs(lib.Shelves)
-			edited := works.Editor != nil || a.shelfWrites.awaitingLibrary()
 			a.shelfStoreReloaded(shelfStoreLibrary, "")
 			if a.smartShelves == nil {
 				a.loadSmartShelves()
-			}
-			if edited {
-				a.leaveEmptyLibraryCategory()
 			}
 			a.saveLibrarySnap(lib)
 			a.trimDetailSnaps()
@@ -355,7 +323,7 @@ func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, adult map[
 	a.mangas, a.categories = mangas, cats
 	a.indexTags()
 	a.pruneCategoryRefs()
-	a.validateLibraryCategory()
+	a.validateShelfKey()
 }
 
 func (a *app) pruneCategoryRefs() {
@@ -380,24 +348,6 @@ func (a *app) pruneCategoryRefs() {
 	}
 	for _, m := range refs {
 		m.categories = slices.DeleteFunc(slices.Clone(m.categories), func(id int) bool { return !valid[id] })
-	}
-}
-
-func (a *app) validateLibraryCategory() {
-	if a.shelf.category != laterCategory && a.shelf.category != favoriteCategory && !slices.ContainsFunc(a.categories, func(c category) bool { return c.id == a.shelf.category }) {
-		a.shelf.category = allCategories
-	}
-}
-
-// Fall back to All if the active category becomes empty and its tab disappears, so selection and filtering still agree.
-func (a *app) leaveEmptyLibraryCategory() {
-	cat := a.shelf.category
-	if cat == allCategories || cat == laterCategory || cat == favoriteCategory {
-		return
-	}
-	def := a.defaultCategory()
-	if !slices.ContainsFunc(a.libraryShelfManga(), func(m *manga) bool { return m.inCategory(cat, def) }) {
-		a.shelf.category = allCategories
 	}
 }
 
@@ -585,116 +535,6 @@ func (a *app) defaultCategory() int {
 	return 0
 }
 
-type tab struct {
-	id    int
-	name  string
-	count int
-	kind  tabKind
-}
-
-type tabKind uint8
-
-const (
-	tabCategory tabKind = iota
-	tabAll
-	tabFavorite
-	tabLater
-)
-
-func (t tab) label(m locales.Messages) string {
-	switch t.kind {
-	case tabAll:
-		return m.LibraryAllTab(t.count)
-	case tabFavorite:
-		return m.LibraryFavoriteTab(t.count)
-	case tabLater:
-		return m.LibraryLaterTab(t.count)
-	case tabCategory:
-		name := t.name
-		if name == "" {
-			name = m.LibraryDefaultCategory()
-		}
-		return m.LibraryCategoryTab(t.count, name)
-	default:
-		return t.name
-	}
-}
-
-// Reuse shelf results across frames. Increment libraryRev when changing manga data that affects those results.
-type shelfCache struct {
-	shelf   shelf
-	rev     int
-	marks   int
-	picking bool
-	visible []*manga
-	tabs    []tab
-}
-
-func (a *app) refreshShelf() {
-	if a.cache.rev == a.libraryRev && a.cache.marks == a.marks.rev && a.cache.shelf == a.shelf && a.cache.picking == a.picking && a.cache.rev != 0 {
-		return
-	}
-	def := a.defaultCategory()
-	later, favorites := a.laterItems(), a.favoriteItems()
-	var added func(*manga) int64
-	if a.shelf.category == laterCategory {
-		times := a.markTimes(marks.Later)
-		added = func(m *manga) int64 { return times[m.id] }
-	}
-	visible := a.shelf.applyBy(a.shelfPool(), def, added)
-	if f := a.shelf.filter; f.nsfw != triAny {
-		visible = slices.DeleteFunc(visible, func(m *manga) bool { return !f.passNSFW(a, m) })
-	}
-	if a.shelf.category != favoriteCategory && a.cfg.favoriteFirst() {
-		// Only library manga are eligible for the Favorites-first sort.
-		visible = favoritesFirst(visible, a.markTimes(marks.Favorite))
-	}
-	a.cache = shelfCache{shelf: a.shelf, rev: a.libraryRev, marks: a.marks.rev, picking: a.picking, visible: visible, tabs: a.tabs(def, len(favorites), len(later))}
-	a.visible = a.cache.visible
-}
-
-func (a *app) tabs(def, favorites, later int) []tab {
-	books := a.libraryShelfManga()
-	tabs := []tab{{id: allCategories, count: len(books), kind: tabAll}}
-	onlyDefault := true
-	for _, c := range a.categories {
-		n := 0
-		for _, m := range books {
-			if m.inCategory(c.id, def) {
-				n++
-			}
-		}
-		if n == 0 {
-			continue
-		}
-		name := c.name
-		if c.isDefault {
-			name = ""
-		} else {
-			onlyDefault = false
-		}
-		tabs = append(tabs, tab{id: c.id, name: name, count: n, kind: tabCategory})
-	}
-	showFavorite := favorites > 0 || a.shelf.category == favoriteCategory
-	showLater := later > 0 || a.shelf.category == laterCategory
-	if showFavorite || showLater {
-		if onlyDefault {
-			tabs = tabs[:1] // The default-only tab duplicates All.
-		}
-		if showFavorite {
-			tabs = append(tabs, tab{id: favoriteCategory, count: favorites, kind: tabFavorite})
-		}
-		if showLater {
-			tabs = append(tabs, tab{id: laterCategory, count: later, kind: tabLater})
-		}
-		return tabs
-	}
-	if onlyDefault {
-		return nil
-	}
-	return tabs
-}
-
 // Interpolate the minimum tile width with content width to balance density in narrow and wide windows.
 const (
 	tileMinW   = 150
@@ -777,6 +617,7 @@ func (a *app) libraryView() {
 			if w := bw - pageLeft - shelfRight; w > 0 {
 				tileW = max((w-float32(cols-1)*tileGapX)/float32(cols), 0)
 			}
+			a.resizeCovers(tileW)
 			out := make([]shelfListRow, 0, 4+(len(a.visible)+cols-1)/cols)
 			out = append(out, shelfListRow{key: 0, kind: 0})
 			if len(a.visible) == 0 {
@@ -820,13 +661,13 @@ func (a *app) libraryView() {
 						empty := m.LibraryNoMatch()
 						noLibrary := false
 						switch {
-						case a.shelf.category == laterCategory && len(a.laterItems()) == 0:
-							empty = m.LibraryNoReadLater()
-						case a.shelf.category == favoriteCategory && len(a.favoriteItems()) == 0:
-							empty = m.LibraryNoFavorites()
-						case a.shelf.category != laterCategory && len(a.mangas) == 0:
+						case a.shelf.key.kind != shelfLater && len(a.mangas) == 0:
 							empty = m.LibraryNoLibrary()
 							noLibrary = true
+						case a.shelf.key.kind == shelfSmart && len(a.shelfPool()) == 0:
+							empty = m.ShelfSmartEmpty()
+						case a.shelf.key != allShelves && len(a.shelfPool()) == 0:
+							empty = m.ShelfEmpty(a.shelfViewName(m))
 						}
 						if noLibrary {
 							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(60, shelfRight, 0, pageLeft)).Children(func() {
@@ -880,6 +721,7 @@ func (a *app) libraryView() {
 func (a *app) libraryFloat(w float32) {
 	c := ui.Current()
 	winSize := c.Size()
+	a.goneCovers()
 	ui.Show(live(func() bool { return a.picking && a.hasShelfItems() }), func() {
 		width := func() float32 {
 			if ww := winSize.Get().Width; ww > 0 {
@@ -1010,6 +852,7 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 				}
 			})
 		})
+		a.slideCover(tile, cover, m)
 		getSh = liftCover(cover, func() bool { return !live(func() bool { return a.picking })() && (hov.Get() || menuOpen()) })
 		a.flyingTo(m, false, "", cover, getSh)
 		a.registerFocusTarget(detailFocusKey(sectionLib, strconv.Itoa(m.id)), detailFocusGroup(sectionLib), tile)
@@ -1468,12 +1311,12 @@ func (a *app) libraryIsland() {
 	m := locales.In(c.Locale())
 	hasTabs := live(func() bool { return len(a.cache.tabs) > 1 })
 	ui.Show(hasTabs, func() {
-		a.islandChoiceButtonLive("shelf-cat", m.LibraryCategories(), live(func() string {
+		a.islandChoiceButtonLive("shelf-cat", m.ShelfTabs(), live(func() string {
 			tabs := a.cache.tabs
 			if len(tabs) == 0 {
 				return m.LibraryTitle()
 			}
-			i := max(0, slices.IndexFunc(tabs, func(tb tab) bool { return tb.id == a.shelf.category }))
+			i := max(0, slices.IndexFunc(tabs, func(tb tab) bool { return tb.shelf.key == a.shelf.key }))
 			return tabs[i].label(m)
 		}), func() []menuChoice {
 			tabs := a.cache.tabs
@@ -1482,9 +1325,9 @@ func (a *app) libraryIsland() {
 				tb := tb
 				items[k] = menuChoice{
 					label: tb.label(m),
-					on:    tb.id == a.shelf.category,
+					on:    tb.shelf.key == a.shelf.key,
 					do: func() {
-						a.selectShelfCategory(tb.id)
+						a.selectShelf(tb.shelf.key)
 					},
 				}
 			}
@@ -1522,15 +1365,21 @@ const (
 	shelfToolsFixedW = searchMinW + 3*ctrlH + 4*8
 )
 
-func (a *app) selectShelfCategory(id int) {
-	a.shelf.category = id
+func (a *app) selectShelf(key shelfKey) {
+	a.shelf.key = key
 	a.shelfScrollTop()
-	switch a.shelf.category {
-	case laterCategory:
-		a.loadMarks(marks.Later)
-	case favoriteCategory:
-		a.loadMarks(marks.Favorite)
+	if feature := key.kind.markFeature(); feature != "" {
+		a.loadMarks(feature)
 	}
+}
+
+// shelfViewName names the selected shelf.
+func (a *app) shelfViewName(m locales.Messages) string {
+	if a.shelf.key == a.defaultShelf() {
+		return m.LibraryDefaultCategory()
+	}
+	b, _ := a.bookshelf(a.shelf.key)
+	return b.label(m)
 }
 
 func (a *app) libraryTabs() {
@@ -1546,33 +1395,36 @@ func (a *app) libraryTabs() {
 		}
 		return names.String()
 	})
-	ui.DynamicOn(tabsKey, func(string) {
-		tabs := a.cache.tabs
-		if len(tabs) == 0 {
-			return
-		}
-		names := make([]string, len(tabs))
-		for k, tb := range tabs {
-			names[k] = tb.label(m)
-		}
-		sel := max(0, slices.IndexFunc(tabs, func(tb tab) bool { return tb.id == a.shelf.category }))
-		ui.ScrollView().Key("category-scroll").Scrollbars(false).Style(
-			style.Direction(style.Horizontal), style.Overflow(style.ScrollX),
-			style.MinWidth(0), style.Shrink(1), style.Padding(tabsLensRoom), style.Margin(-tabsLensRoom),
-		).Children(func() {
-			capsuleTabsWith(&sel, capsuleTabsOpts{TrailingCount: true}, names...).Label(m.LibraryCategories()).Style(style.NoShrink(true)).OnChange(func() {
-				if sel < 0 || sel >= len(tabs) || tabs[sel].id == a.shelf.category {
+	// Tabs come, go and change their counts with every edit. The thumb and the
+	// scroll position outlive the bar, so it slides on instead of jumping.
+	thumb := newCapsuleMotion()
+	ui.ScrollView().Key("category-scroll").Scrollbars(false).Style(
+		style.Direction(style.Horizontal), style.Overflow(style.ScrollX),
+		style.MinWidth(0), style.Shrink(1), style.Padding(tabsLensRoom), style.Margin(-tabsLensRoom),
+	).Children(func() {
+		ui.DynamicOn(tabsKey, func(string) {
+			tabs := a.cache.tabs
+			if len(tabs) == 0 {
+				return
+			}
+			names := make([]string, len(tabs))
+			for k, tb := range tabs {
+				names[k] = tb.label(m)
+			}
+			sel := max(0, slices.IndexFunc(tabs, func(tb tab) bool { return tb.shelf.key == a.shelf.key }))
+			capsuleTabsWith(&sel, capsuleTabsOpts{TrailingCount: true, Motion: thumb}, names...).Label(m.ShelfTabs()).Style(style.NoShrink(true)).OnChange(func() {
+				if sel < 0 || sel >= len(tabs) || tabs[sel].shelf.key == a.shelf.key {
 					return
 				}
-				a.selectShelfCategory(tabs[sel].id)
+				a.selectShelf(tabs[sel].shelf.key)
 				touch()
 			})
-		})
-		ui.Watch(live(func() int { return a.shelf.category }), func(cat, _ int) {
-			if idx := slices.IndexFunc(tabs, func(tb tab) bool { return tb.id == cat }); idx >= 0 && idx != sel {
-				sel = idx
-				touch()
-			}
+			ui.Watch(live(func() shelfKey { return a.shelf.key }), func(key, _ shelfKey) {
+				if idx := slices.IndexFunc(tabs, func(tb tab) bool { return tb.shelf.key == key }); idx >= 0 && idx != sel {
+					sel = idx
+					touch()
+				}
+			})
 		})
 	})
 }

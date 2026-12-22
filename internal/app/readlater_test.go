@@ -36,7 +36,7 @@ func TestLaterTabListsMarksFromWebIncludingOutsideLibrary(t *testing.T) {
 	h.connect()
 	h.until("Read later tab", func() bool { return h.tt.HasText(zh.LibraryLaterTab(2)) })
 	h.click(zh.LibraryLaterTab(2))
-	h.until("Read later titles", func() bool { return h.a.shelf.category == laterCategory && len(h.a.visible) == 2 })
+	h.until("Read later titles", func() bool { return h.a.shelf.key.kind == shelfLater && len(h.a.visible) == 2 })
 	if got := laterIDs(h); !slices.Equal(got, []int{2, 9}) {
 		t.Fatalf("Unexpected titles in Read later: %v", got)
 	}

@@ -263,15 +263,16 @@ func TestWorkLibraryActionsFromAlternate(t *testing.T) {
 		t.Error("Old removal confirmation remained after the work revision changed")
 	}
 	a.togglePicking()
-	act(func() { a.shelf.category = int(cat.ID) })()
+	act(func() { a.shelf.key = shelfKey{shelfCategory, int64(cat.ID)} })()
 	h.tt.Frame()
 	h.setShelf(shelfKey{shelfCategory, cat.ID}, false, ids...)
 	h.until("work removed from category", func() bool {
 		card := a.libraryCard(int(first))
 		return !a.shelfWrites.unsent() && !a.busy && card != nil && !slices.Contains(card.categories, int(cat.ID))
 	})
-	if a.shelf.category != allCategories || !h.tt.HasExactText(lib.Entries[0].Manga.Title) {
-		t.Fatal("Did not return to All after removing the last work")
+	h.tt.Frame()
+	if shelf, _ := a.bookshelf(a.shelf.key); shelf.key != (shelfKey{shelfCategory, cat.ID}) || !h.tt.HasText(zh.ShelfEmpty(shelf.name)) {
+		t.Fatal("Did not stay on the shelf after removing the last work")
 	}
 	alt := a.mangaByID(int(second))
 	a.removeLibrary([]int{int(second)})

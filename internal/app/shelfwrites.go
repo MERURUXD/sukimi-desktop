@@ -117,6 +117,7 @@ func shelfStoresOf(kind shelfKind, add bool) shelfStores {
 
 type shelfWrites struct {
 	entries map[shelfWriteKey]*shelfWrite
+	rev     uint64 // Moves with every change to what the entries show.
 	seq     uint64
 	busy    [shelfLanes]bool
 	saved   []*shelfBatch // Complete batches whose callbacks are due.
@@ -194,6 +195,7 @@ func (a *app) putOnShelf(key shelfKey, ids []int, on, addToLibrary bool, done fu
 		q.entries = make(map[shelfWriteKey]*shelfWrite)
 	}
 	q.seq++
+	q.rev++
 	batch := &shelfBatch{seq: q.seq, done: done, open: 1} // Held open until every entry is in.
 	for _, id := range ids {
 		inLibrary := a.inLibraryFor(b, id)
@@ -351,6 +353,7 @@ func (a *app) recheckShelfTargets() {
 	if len(moved) == 0 {
 		return
 	}
+	q.rev++
 	failShelves(moved, errShelfWorkChanged)
 	a.finishTrackingQuit()
 }
@@ -427,6 +430,7 @@ func (a *app) sendShelfWrite(lane shelfLane) bool {
 func (a *app) finishShelfWrite(lane shelfLane, keys []shelfWriteKey, on, current bool, err error) {
 	q := &a.shelfWrites
 	q.busy[lane] = false
+	q.rev++
 	var broken []*shelfBatch
 	for _, k := range keys {
 		w := q.entries[k]
@@ -460,6 +464,7 @@ func (a *app) finishShelfWrite(lane shelfLane, keys []shelfWriteKey, on, current
 // cover. feature limits a marks reload to one feature. Callers must have
 // discarded reads older than the last write.
 func (a *app) shelfStoreReloaded(store shelfStores, feature string) {
+	a.shelfWrites.rev++
 	for k, w := range a.shelfWrites.entries {
 		if w.phase == shelfSending || w.unseen&store == 0 || feature != "" && k.shelf.kind.markFeature() != feature {
 			continue

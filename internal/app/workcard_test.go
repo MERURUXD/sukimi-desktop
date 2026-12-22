@@ -22,7 +22,8 @@ type workShelf struct {
 	*harness
 	s        *shikitest.Server
 	ids      []int
-	repaint  func() // Puts the fictional covers back after a reload.
+	paint    func() // Puts the fictional covers back after a reload.
+	repaint  func() // The same, with a frame to show them.
 	mu       sync.Mutex
 	requests []string
 }

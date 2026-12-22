@@ -33,6 +33,7 @@ type smartShelvesState struct {
 	raw   []backend.SmartShelfResult
 	views []shelves.ShelfView
 	byID  map[int64]shelves.ShelfView
+	rev   uint64 // Moves whenever the views are rebuilt.
 
 	saving   bool
 	stale    bool
@@ -84,7 +85,7 @@ func (s *smartShelvesState) rebuildViews() {
 	if fn == nil {
 		fn = shelves.UnknownWorkDuration
 	}
-	s.views, s.byID = shelves.BuildViews(s.raw, fn)
+	s.setViews(shelves.BuildViews(s.raw, fn))
 	if len(s.raw) == 0 {
 		s.state = smartShelvesEmpty
 	} else {
@@ -103,7 +104,7 @@ func (a *app) setSmartShelfDurationFunc(fn shelves.WorkDurationFunc) {
 	s.workDuration = fn
 	if s.state == smartShelvesReady || s.state == smartShelvesEmpty || len(s.raw) > 0 {
 		prev := s.state
-		s.views, s.byID = shelves.BuildViews(s.raw, s.workDuration)
+		s.setViews(shelves.BuildViews(s.raw, s.workDuration))
 		if prev == smartShelvesReady || prev == smartShelvesEmpty {
 			if len(s.raw) == 0 {
 				s.state = smartShelvesEmpty
@@ -125,7 +126,12 @@ func (a *app) refreshSmartShelfViews() {
 	if fn == nil {
 		fn = shelves.UnknownWorkDuration
 	}
-	s.views, s.byID = shelves.BuildViews(s.raw, fn)
+	s.setViews(shelves.BuildViews(s.raw, fn))
+}
+
+func (s *smartShelvesState) setViews(views []shelves.ShelfView, byID map[int64]shelves.ShelfView) {
+	s.views, s.byID = views, byID
+	s.rev++
 }
 
 // smartShelvesChanged handles Library, Manga, AllManga, and Meta change events
@@ -249,8 +255,7 @@ func (a *app) markSmartShelvesUnsupported(s *smartShelvesState) {
 	s.supported = false
 	s.state = smartShelvesUnsupported
 	s.raw = nil
-	s.views = nil
-	s.byID = nil
+	s.setViews(nil, nil)
 	s.err = nil
 	s.stale = false
 	s.again = false
@@ -613,11 +618,15 @@ func (a *app) smartShelfMembership(shelfID int64) (shelves.Membership, bool) {
 // mangaSmartShelfStatus resolves mangaID through its work card primary ID and
 // returns its tri-state membership in shelfID.
 func (a *app) mangaSmartShelfStatus(shelfID int64, mangaID int) shelves.TriState {
-	m, ok := a.smartShelfMembership(shelfID)
+	// Called for every work in the library, so do not clone the membership.
+	if a.smartShelves == nil {
+		return shelves.MatchUnknown
+	}
+	v, ok := a.smartShelves.byID[shelfID]
 	if !ok {
 		return shelves.MatchUnknown
 	}
-	return m.Status(a.smartShelfPrimaryID(mangaID))
+	return v.Membership.Status(a.smartShelfPrimaryID(mangaID))
 }
 
 // smartShelvesForManga returns the smart shelves that definitively match the

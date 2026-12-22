@@ -11,9 +11,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Only collected titles are eligible: the server checks library updates. Removing a title hides it without deleting the favorite mark; adding it back restores it.
-const favoriteCategory = -3
-
 // Away threshold and notice duration, matching AWAY_MIN_SEC and SHOW_MS in the web app.
 const (
 	awayMinSec = 30 * 60
@@ -37,7 +34,7 @@ func (a *app) favoriteInLibrary(id int) bool {
 
 // favoriteItems can display previously saved marks. The away notice waits for fresh marks in checkAway.
 func (a *app) favoriteItems() []*manga {
-	if !a.marksShown(marks.Favorite) {
+	if !a.marksShown(marks.Favorite) && !a.shelfMarksLoaded(marks.Favorite) {
 		return nil
 	}
 	times := a.markTimes(marks.Favorite)
@@ -72,22 +69,6 @@ func (a *app) favoriteItems() []*manga {
 		out = append(out, m)
 	}
 	return out
-}
-
-func favoritesFirst(list []*manga, favorites map[int]int64) []*manga {
-	if len(favorites) == 0 {
-		return list
-	}
-	top := make([]*manga, 0, len(list))
-	var rest []*manga
-	for _, m := range list {
-		if _, ok := favorites[m.id]; ok {
-			top = append(top, m)
-		} else {
-			rest = append(rest, m)
-		}
-	}
-	return append(top, rest...)
 }
 
 // Being away means minimizing, hiding to the tray, or quitting, analogous to leaving the web tab. Merely switching windows does not count.
@@ -222,7 +203,7 @@ func (a *app) openFavorites() {
 		return
 	}
 	a.section, a.detail, a.picking = sectionLib, nil, false
-	a.shelf.category = favoriteCategory
+	a.shelf.key = shelfKey{kind: shelfFavorite}
 	a.shelfList.ScrollTo(0, s.Start)
 }
 

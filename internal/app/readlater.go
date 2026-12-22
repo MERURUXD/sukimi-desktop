@@ -10,8 +10,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-const laterCategory = -2
-
 // Marks store only IDs and add times. Fetch metadata via MangasByIds and keep non-library entries in strays to share their covers.
 type laterList struct {
 	items []*manga
@@ -111,7 +109,7 @@ func (a *app) laterRef(fresh *manga) *manga {
 }
 
 func (a *app) laterItems() []*manga {
-	if !a.marksReady(marks.Later) {
+	if !a.marksReady(marks.Later) && !a.shelfMarksLoaded(marks.Later) {
 		return nil
 	}
 	times := a.markTimes(marks.Later)

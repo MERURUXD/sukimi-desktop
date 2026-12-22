@@ -209,13 +209,13 @@ func TestLibraryIslandSwitchesCategoryAndOpensFilter(t *testing.T) {
 	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 500, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("sticky header", h.a.shelfStuck)
-	h.click(zh.LibraryCategories())
+	h.click(zh.ShelfTabs())
 	following := zh.LibraryCategoryTab(10, "在追")
 	h.until("category menu", func() bool { return h.tt.HasText(following) })
 	h.click(following)
 	h.tt.Advance(time.Second)
-	if h.a.shelf.category != 1 || h.a.shelfStuck() {
-		t.Fatalf("After switching category from the floating bar: category=%d stuck=%v; want category 1 and scroll at the top", h.a.shelf.category, h.a.shelfStuck())
+	if h.a.shelf.key.id != 1 || h.a.shelfStuck() {
+		t.Fatalf("After switching category from the floating bar: category=%d stuck=%v; want category 1 and scroll at the top", h.a.shelf.key, h.a.shelfStuck())
 	}
 	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 500, false, 0)
 	h.tt.Advance(time.Second)

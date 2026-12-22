@@ -36,7 +36,7 @@ func TestShelfFilterPanelConditions(t *testing.T) {
 		{"图源", two, []string{"在读", "追平"}},
 	}
 	for _, tc := range cases {
-		got := titles(shelf{category: allCategories, filter: tc.f}.apply(all, 0))
+		got := titles(shelf{filter: tc.f}.apply(all))
 		slices.SortFunc(got, naturalCompare)
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: filtered to %q, want %q", tc.name, got, tc.want)
@@ -62,7 +62,7 @@ func TestWorkShelfFiltersUseDisplayedSource(t *testing.T) {
 	const primaryTag = "首选版本标签"
 	a := &app{
 		cfg:   &config{},
-		shelf: shelf{category: allCategories},
+		shelf: shelf{},
 		mangas: []*manga{
 			{id: 4, title: "收藏版", source: "41", sourceName: "收藏版本图源", genre: []string{"收藏版本标签"}},
 			{id: 9, title: "独立作品", source: "91", sourceName: "独立作品图源"},
@@ -178,7 +178,7 @@ func TestShelfFilterPanelTriChipsAndTagLevel(t *testing.T) {
 		}
 		all = append(all, &manga{id: i, title: fmt.Sprintf("虚构作品 %d", i), genre: genre})
 	}
-	a := &app{shelf: shelf{category: allCategories}, mangas: all}
+	a := &app{shelf: shelf{}, mangas: all}
 	a.indexTags()
 	a.filterDraft.cycleTag("标签12") // Select the least-used tag before opening the menu.
 	tt := newTester(a.filterPanel)
@@ -350,7 +350,7 @@ func makeShelfBenchApp(tier shelfBenchTier) *app {
 	}
 	a := &app{
 		cfg:         &config{},
-		shelf:       shelf{category: allCategories, sort: "updated", desc: true, filter: f},
+		shelf:       shelf{sort: "updated", desc: true, filter: f},
 		filterDraft: f,
 		mangas:      mangas,
 		libraryRev:  1,
@@ -432,7 +432,7 @@ func BenchmarkShelfFilterApply(b *testing.B) {
 			b.ResetTimer()
 			var got []*manga
 			for i := 0; i < b.N; i++ {
-				got = a.shelf.apply(a.mangas, 0)
+				got = a.shelf.apply(a.mangas)
 			}
 			_ = got
 		})
@@ -482,14 +482,14 @@ func TestShelfFilterMetaCacheSkipsRebuildOnEpochTicks(t *testing.T) {
 	}
 	checkInvalidates("libraryRev", func() { a.libraryRev++ })
 	checkInvalidates("marks.rev", func() { a.marks.rev++ })
-	checkInvalidates("shelf.category", func() { a.shelf.category = 42 })
+	checkInvalidates("shelf.category", func() { a.shelf.key = shelfKey{shelfCategory, 42} })
 	checkInvalidates("picking", func() { a.picking = true })
 	checkInvalidates("workEditor", func() { a.workEditor = nopWorkEditor{} })
 
 	// Un-versioned fixture (libraryRev == 0) must bypass caching.
 	u := &app{
 		cfg:    &config{},
-		shelf:  shelf{category: allCategories},
+		shelf:  shelf{},
 		mangas: []*manga{{id: 1, title: "A", genre: []string{"标签A"}, source: "s1", sourceName: "图源1"}},
 	}
 	u.indexTags()
@@ -572,7 +572,7 @@ func TestCompiledShelfFilterParityAndAllocs(t *testing.T) {
 
 	// Verify zero per-manga allocations when evaluating compiled matcher with active tags and sources.
 	benchApp := makeShelfBenchApp(shelfBenchTiers[1])
-	match := benchApp.shelf.matcher(0)
+	match := benchApp.shelf.matcher()
 	pool := benchApp.mangas
 	allocs := testing.AllocsPerRun(20, func() {
 		hits := 0
@@ -593,7 +593,7 @@ func TestCompiledShelfFilterParityAndAllocs(t *testing.T) {
 func TestShelfFilterSourcesLevelNoRebuildOnToggle(t *testing.T) {
 	a := &app{
 		cfg:        &config{},
-		shelf:      shelf{category: allCategories},
+		shelf:      shelf{},
 		libraryRev: 1,
 		mangas: []*manga{
 			{id: 1, title: "作品1", source: "s1", sourceName: "图源 1"},
@@ -663,7 +663,7 @@ func TestShelfFilterSemanticsAcrossShelves(t *testing.T) {
 
 	a := &app{
 		cfg:        &config{},
-		shelf:      shelf{category: allCategories},
+		shelf:      shelf{},
 		mangas:     []*manga{m1, m2, m3},
 		strays:     map[int]*manga{99: stray},
 		libraryRev: 1,
@@ -710,19 +710,19 @@ func TestShelfFilterSemanticsAcrossShelves(t *testing.T) {
 	}
 
 	// Favorites shelf.
-	a.shelf.category = favoriteCategory
+	a.shelf.key = shelfKey{kind: shelfFavorite}
 	if got := a.shelfTags(); len(got) != 2 || got[0].Name != "标签2" || got[1].Name != "标签10" {
 		t.Fatalf("Favorites shelfTags = %+v", got)
 	}
 
 	// Read Later shelf (includes stray outside library).
-	a.shelf.category = laterCategory
+	a.shelf.key = shelfKey{kind: shelfLater}
 	if got := a.shelfTags(); len(got) != 1 || got[0].Name != "稍后标签" {
 		t.Fatalf("Read Later shelfTags = %+v", got)
 	}
 
 	// Grouped work shelf.
-	a.shelf.category = allCategories
+	a.shelf.key = allShelves
 	a.acceptShelfWorks(backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{
 		Work:  backend.Work{ID: 7, PrimaryMangaID: 10, MangaIDs: []int{1, 2, 10}},
 		Manga: backend.Manga{ID: 10, Title: "合并作品", SourceID: "s10", SourceName: "首选图源", Genre: []string{"合并标签"}},
@@ -746,7 +746,7 @@ func TestShelfFilterSemanticsAcrossShelves(t *testing.T) {
 func TestShelfFilterMetaInvalidatesOnNSFWKnownChange(t *testing.T) {
 	a := &app{
 		cfg:           &config{},
-		shelf:         shelf{category: allCategories},
+		shelf:         shelf{},
 		libraryRev:    1,
 		libraryLoaded: true,
 		libraryStale:  true,
@@ -803,7 +803,7 @@ func TestShelfFilterMetaInvalidatesOnNSFWKnownChange(t *testing.T) {
 func TestShelfFilterOrphanSourceUpdatesWhenAsyncLabelsLoad(t *testing.T) {
 	a := &app{
 		cfg:        &config{},
-		shelf:      shelf{category: allCategories},
+		shelf:      shelf{},
 		libraryRev: 1,
 		mangas: []*manga{
 			{id: 1, title: "作品1", source: "s1", sourceName: "图源 1"},

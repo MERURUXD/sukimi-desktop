@@ -447,7 +447,7 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 		action: func() {
 			homeAllButton("laterAll", msgs.HomeLaterAll(), func() {
 				// Close the retained detail view so it cannot cover the Read Later category after switching sections (as in openFavorites).
-				a.section, a.detail, a.picking, a.shelf.category = sectionLib, nil, false, laterCategory
+				a.section, a.detail, a.picking, a.shelf.key = sectionLib, nil, false, shelfKey{kind: shelfLater}
 				a.shelfList.ScrollTo(0, s.Start)
 			})
 		},

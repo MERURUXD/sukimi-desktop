@@ -417,7 +417,7 @@ func TestHomeLaterAllGoesToLaterTab(t *testing.T) {
 	h.connect()
 	h.until("Read Later", func() bool { return h.homeLoaded() && h.tt.HasText(zh.HomeLaterAll()) })
 	h.click(zh.HomeLaterAll())
-	h.until("Read later tab in the Library", func() bool { return h.a.section == sectionLib && h.a.shelf.category == laterCategory })
+	h.until("Read later tab in the Library", func() bool { return h.a.section == sectionLib && h.a.shelf.key.kind == shelfLater })
 }
 
 func TestHomeStaleDropsWorkRemovedFromHistory(t *testing.T) {
@@ -585,7 +585,7 @@ func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
 	h.until("Home", func() bool { return h.tt.HasText(zh.HomeLaterAll()) })
 	h.click(zh.HomeLaterAll())
 	h.until("Read later tab in the Library", func() bool {
-		return h.a.section == sectionLib && h.a.shelf.category == laterCategory && h.a.detail == nil
+		return h.a.section == sectionLib && h.a.shelf.key.kind == shelfLater && h.a.detail == nil
 	})
 }
 

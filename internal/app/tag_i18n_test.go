@@ -9,7 +9,7 @@ import (
 
 func TestShelfTagLabelsFollowLanguageWithoutChangingFilter(t *testing.T) {
 	a := &app{
-		shelf: shelf{category: allCategories},
+		shelf: shelf{},
 		mangas: []*manga{
 			{id: 1, title: "虚构作品 1", genre: []string{"Romance", "School Life", "sci-fi", "Mystery", "悬疑", "  奇幻　"}},
 			{id: 2, title: "虚构作品 2", genre: []string{"恋爱", "Fantasy"}},
@@ -48,7 +48,7 @@ func TestShelfTagLabelsFollowLanguageWithoutChangingFilter(t *testing.T) {
 	if err := tt.Click("显示 1 部"); err != nil {
 		t.Fatal(err)
 	}
-	if got := titles(a.shelf.apply(a.mangas, a.defaultCategory())); len(got) != 1 || got[0] != "虚构作品 1" {
+	if got := titles(a.shelf.apply(a.mangas)); len(got) != 1 || got[0] != "虚构作品 1" {
 		t.Fatalf("applying the filter after changing languages shows unexpected results: %v", got)
 	}
 	a.mangas = append(a.mangas[:1], a.mangas[2:]...)

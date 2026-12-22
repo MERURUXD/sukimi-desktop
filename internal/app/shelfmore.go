@@ -222,9 +222,8 @@ func (f shelfFilter) hasSource(id string) bool {
 }
 
 type shelfFilterMetaKey struct {
-	libraryRev   int
-	marksRev     int
-	category     int
+	rev          shelfRev
+	shelf        shelfKey
 	picking      bool
 	noWorkEditor bool
 	nsfwReady    bool
@@ -267,9 +266,8 @@ type shelfFilterCache struct {
 
 func (a *app) shelfFilterMetaKey() shelfFilterMetaKey {
 	return shelfFilterMetaKey{
-		libraryRev:   a.libraryRev,
-		marksRev:     a.marks.rev,
-		category:     a.shelf.category,
+		rev:          a.shelfRev(),
+		shelf:        a.shelf.key,
 		picking:      a.picking,
 		noWorkEditor: a.workEditor == nil,
 		nsfwReady:    a.marksReady(marks.NSFW),
@@ -281,7 +279,7 @@ func (a *app) shelfFilterMetaKey() shelfFilterMetaKey {
 // Un-versioned fixtures (libraryRev == 0) bypass caching so direct mutations remain visible.
 func (a *app) shelfFilterMeta() *shelfFilterMeta {
 	key := a.shelfFilterMetaKey()
-	if key.libraryRev != 0 && a.filterMeta.valid && a.filterMeta.meta.key == key {
+	if key.rev.library != 0 && a.filterMeta.valid && a.filterMeta.meta.key == key {
 		return &a.filterMeta.meta
 	}
 	a.filterMeta.rebuilds++
@@ -343,7 +341,7 @@ func (a *app) shelfFilterMeta() *shelfFilterMeta {
 		sourceCounts: sourceCounts,
 		sourceNames:  sourceNames,
 	}
-	if key.libraryRev == 0 {
+	if key.rev.library == 0 {
 		return &meta
 	}
 	a.filterMeta.valid = true
@@ -540,10 +538,9 @@ func (a *app) filterPanel() {
 	})
 
 	type countKey struct {
-		pool       shelfFilterMetaKey
-		filter     shelfFilter
-		query      string
-		defaultCat int
+		pool   shelfFilterMetaKey
+		filter shelfFilter
+		query  string
 	}
 	var (
 		countValid bool
@@ -552,25 +549,23 @@ func (a *app) filterPanel() {
 	)
 	countMatch := live(func() int {
 		meta := a.shelfFilterMeta()
-		def := a.defaultCategory()
 		ck := countKey{
-			pool:       meta.key,
-			filter:     *d,
-			query:      a.shelf.query,
-			defaultCat: def,
+			pool:   meta.key,
+			filter: *d,
+			query:  a.shelf.query,
 		}
-		if meta.key.libraryRev != 0 && countValid && lastKey == ck {
+		if meta.key.rev.library != 0 && countValid && lastKey == ck {
 			return lastCount
 		}
 		draft := a.shelf
 		draft.filter = *d
-		match, n := draft.matcher(def), 0
+		match, n := draft.matcher(), 0
 		for _, mg := range meta.pool {
 			if match(mg) && d.passNSFW(a, mg) {
 				n++
 			}
 		}
-		if meta.key.libraryRev != 0 {
+		if meta.key.rev.library != 0 {
 			countValid, lastKey, lastCount = true, ck, n
 		}
 		return n
@@ -631,7 +626,7 @@ func (a *app) filterTagsValue(m locales.Messages, d *shelfFilter) (string, bool)
 	}
 	meta := a.shelfFilterMeta()
 	vk := shelfFilterValueKey{pool: meta.key, raw: d.tags, locale: m}
-	if meta.key.libraryRev != 0 && a.filterMeta.tagsValue.valid && a.filterMeta.tagsValue.key == vk {
+	if meta.key.rev.library != 0 && a.filterMeta.tagsValue.valid && a.filterMeta.tagsValue.key == vk {
 		return a.filterMeta.tagsValue.text, a.filterMeta.tagsValue.on
 	}
 	picks := d.tagPicks()
@@ -660,7 +655,7 @@ func (a *app) filterTagsValue(m locales.Messages, d *shelfFilter) (string, bool)
 		}
 	}
 	text := strings.Join(out, m.FilterValueSeparator())
-	if meta.key.libraryRev != 0 {
+	if meta.key.rev.library != 0 {
 		a.filterMeta.tagsValue = shelfFilterValueCache{valid: true, key: vk, text: text, on: true}
 	}
 	return text, true
@@ -759,7 +754,7 @@ func (a *app) filterSourcesValue(m locales.Messages, d *shelfFilter) (string, bo
 	}
 	meta := a.shelfFilterMeta()
 	vk := shelfFilterValueKey{pool: meta.key, raw: d.sources, locale: m}
-	if meta.key.libraryRev != 0 && a.filterMeta.sourcesValue.valid && a.filterMeta.sourcesValue.key == vk {
+	if meta.key.rev.library != 0 && a.filterMeta.sourcesValue.valid && a.filterMeta.sourcesValue.key == vk {
 		return a.filterMeta.sourcesValue.text, a.filterMeta.sourcesValue.on
 	}
 	var text string
@@ -775,7 +770,7 @@ func (a *app) filterSourcesValue(m locales.Messages, d *shelfFilter) (string, bo
 	} else {
 		text = m.LibraryFilterSourceCount(n)
 	}
-	if cacheable && meta.key.libraryRev != 0 {
+	if cacheable && meta.key.rev.library != 0 {
 		a.filterMeta.sourcesValue = shelfFilterValueCache{valid: true, key: vk, text: text, on: true}
 	}
 	return text, true
@@ -1020,7 +1015,7 @@ func (a *app) shelfPickBar(w float32) {
 
 func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction {
 	// Read Later can include titles outside the library; their only removal action is to remove the Read Later mark.
-	if a.shelf.category == laterCategory {
+	if a.shelf.key.kind == shelfLater {
 		return []shelfPickAction{{
 			key: "remove-later", label: m.LibraryRemoveFromLater(), icon: iconTrash,
 			run: func() {

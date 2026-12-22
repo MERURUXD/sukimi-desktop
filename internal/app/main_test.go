@@ -1032,7 +1032,7 @@ func TestLibraryCategoriesAndSearch(t *testing.T) {
 	h.search("没有这部")
 	h.until("no results again", func() bool { return len(h.a.visible) == 0 })
 	h.click(completed)
-	h.until("category change with no results", func() bool { return h.a.shelf.category == 2 })
+	h.until("category change with no results", func() bool { return h.a.shelf.key.id == 2 })
 }
 
 func TestReloadKeepsCoverWorkers(t *testing.T) {
@@ -1146,7 +1146,7 @@ func TestSignOutClearsShelfQueryAndCategory(t *testing.T) {
 	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	h.login(apitest.Password)
 	h.until("library", func() bool { return len(h.a.visible) == 3 })
-	act(func() { h.a.shelf.query, h.a.shelf.category = "只属于上一个人的搜索", 2 })()
+	act(func() { h.a.shelf.query, h.a.shelf.key = "只属于上一个人的搜索", shelfKey{shelfCategory, 2} })()
 	h.tt.Frame()
 
 	act(func() { h.a.signOut() })()
@@ -1155,8 +1155,8 @@ func TestSignOutClearsShelfQueryAndCategory(t *testing.T) {
 	h.login(apitest.Password)
 	h.until("main window", func() bool { return h.a.screen == screenMain && h.a.libraryLoaded })
 	h.settle()
-	if h.a.shelf.query != "" || h.a.shelf.category != allCategories {
-		t.Fatalf("library retained the old search %q and category %d after changing sessions", h.a.shelf.query, h.a.shelf.category)
+	if h.a.shelf.query != "" || h.a.shelf.key != allShelves {
+		t.Fatalf("library retained the old search %q and category %d after changing sessions", h.a.shelf.query, h.a.shelf.key)
 	}
 	if got := visibleIDs(h); len(got) != 3 {
 		t.Fatalf("library only shows %v after changing sessions", got)
