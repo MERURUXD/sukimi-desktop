@@ -84,6 +84,9 @@ func Run() {
 			win.Update(act(a.widgetsFeedback))
 		})
 		show := func() {
+			if a.quitting != quitRunning {
+				return
+			}
 			if win.IsMinimized() {
 				win.Restore()
 			}

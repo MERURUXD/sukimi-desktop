@@ -240,3 +240,90 @@ func TestOpenAtLoginSwitch(t *testing.T) {
 		t.Errorf("after disabling again: displayed %v, notice still visible %v", h.a.atLogin, h.tt.HasText(problem))
 	}
 }
+
+func TestQuitFlushingBlocksWakeupAndHidesOnClose(t *testing.T) {
+	setQuitWait(t, time.Hour) // Only write completion may trigger exit.
+	h, f := turnedPage(t, "quit")
+	h.fake.SetWriteDelay(300 * time.Millisecond)
+
+	if h.a.readyToQuit() {
+		t.Fatal("quit was allowed with a progress write in flight")
+	}
+	if h.a.quitting != quitFlushing {
+		t.Fatalf("quitting = %v, want quitFlushing", h.a.quitting)
+	}
+	if f.hidden != 1 || f.shown != 0 || !h.a.windowAway {
+		t.Fatalf("after entering quitFlushing: hidden=%d shown=%d windowAway=%v", f.hidden, f.shown, h.a.windowAway)
+	}
+
+	// Wake-up entry points must not show the window, mutate navigation/pendingLink, or clear windowAway.
+	h.a.openLink(deepLink{kind: deepSettings, back: sectionHome})
+	h.a.noticeClicked(noticeChapters + "-6")
+	h.a.noticeClicked("other-notice")
+	h.a.openSettingsCommand()
+	h.a.backToWindow()
+	h.a.mbOpened()
+
+	if f.shown != 0 {
+		t.Errorf("wake-up callbacks showed the window %d times during quitFlushing", f.shown)
+	}
+	if !h.a.windowAway {
+		t.Error("backToWindow cleared windowAway during quitFlushing")
+	}
+	if h.a.reader == nil || h.a.reader.pop != popNone {
+		t.Errorf("openSettingsCommand or openLink changed reader state during quitFlushing: reader=%v", h.a.reader)
+	}
+	if h.a.section == sectionSettings || h.a.section == sectionUpdate {
+		t.Errorf("wake-up callbacks changed section to %q during quitFlushing", h.a.section)
+	}
+	if h.a.mbOpen {
+		t.Error("mbOpened marked menu bar popover open during quitFlushing")
+	}
+
+	// Disconnected openLink must not queue pendingLink or show the window during quitFlushing.
+	savedConn := h.a.conn
+	h.a.conn = nil
+	h.a.openLink(deepLink{kind: deepLibrary, back: sectionHome})
+	h.a.conn = savedConn
+	if h.a.pendingLink != nil {
+		t.Errorf("openLink queued pendingLink=%+v during quitFlushing", h.a.pendingLink)
+	}
+	if f.shown != 0 {
+		t.Errorf("disconnected openLink showed the window %d times during quitFlushing", f.shown)
+	}
+
+	// Repeated close or quit requests during quitFlushing must defensively hide the window and return false.
+	if h.a.allowClose() {
+		t.Fatal("allowClose returned true during quitFlushing")
+	}
+	if f.hidden != 2 {
+		t.Errorf("allowClose during quitFlushing: hidden=%d, want 2", f.hidden)
+	}
+	if h.a.readyToQuit() {
+		t.Fatal("readyToQuit returned true during quitFlushing")
+	}
+	if f.hidden != 3 {
+		t.Errorf("readyToQuit during quitFlushing: hidden=%d, want 3", f.hidden)
+	}
+
+	// Nil shell.hide during quitFlushing must not panic.
+	savedHide := h.a.shell.hide
+	h.a.shell.hide = nil
+	if h.a.allowClose() {
+		t.Fatal("allowClose with nil hide returned true during quitFlushing")
+	}
+	h.a.shell.hide = savedHide
+
+	// Once the in-flight write finishes, shutdown completes and allowClose permits closing without hiding again.
+	h.until("quit after the write", func() bool { return f.quits > 0 })
+	if f.quits != 1 {
+		t.Errorf("quit called %d times, want 1", f.quits)
+	}
+	hiddenBeforeDone := f.hidden
+	if !h.a.allowClose() {
+		t.Error("allowClose returned false after quitDone")
+	}
+	if f.hidden != hiddenBeforeDone {
+		t.Errorf("allowClose after quitDone called hide: hidden=%d, want %d", f.hidden, hiddenBeforeDone)
+	}
+}

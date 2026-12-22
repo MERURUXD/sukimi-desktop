@@ -25,6 +25,9 @@ const (
 
 // mbOpened refreshes missing or stale Home data and returns queue polling to its active interval.
 func (a *app) mbOpened() {
+	if a.quitting != quitRunning {
+		return
+	}
 	a.mbOpen = true
 	if a.conn == nil {
 		return
@@ -217,7 +220,9 @@ func (a *app) menuBarView(closeBar func()) {
 		ui.Box().Style(style.Height(menuPad))
 		mbAction(m.AppTrayOpen(), func() {
 			closeBar()
-			run(a.shell.show)
+			if a.quitting == quitRunning {
+				run(a.shell.show)
+			}
 		})
 		checking := live(func() bool { return a.job != nil && a.job.running })
 		ui.Show(live(func() bool { return a.conn != nil && a.screen != screenLogin }), func() {

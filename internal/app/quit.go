@@ -66,6 +66,7 @@ func (a *app) readyToQuit() bool {
 	case quitDone:
 		return true
 	case quitFlushing:
+		run(a.shell.hide)
 		return false
 	}
 	if a.syncer != nil {
@@ -133,6 +134,9 @@ func (a *app) writesPending() bool {
 
 func (a *app) allowClose() bool {
 	if a.quitting != quitRunning {
+		if a.quitting == quitFlushing {
+			run(a.shell.hide)
+		}
 		return a.quitting == quitDone
 	}
 	if a.cfg.OnClose == "" {

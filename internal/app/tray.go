@@ -109,6 +109,9 @@ func menuBarToggle(a *app, win *mygo.Window, tray *mygo.Tray) (toggle, hide func
 			panel.Close()
 			return
 		}
+		if a.quitting != quitRunning {
+			return
+		}
 		p := mygo.NewFlyout(mygo.FlyoutOptions{
 			Tray:       tray,
 			Placement:  mygo.PlacementBottom,
