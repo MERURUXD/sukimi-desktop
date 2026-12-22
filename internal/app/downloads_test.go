@@ -464,11 +464,13 @@ func TestDownloadsHideBarBeforeInitialLoad(t *testing.T) {
 			if h.tt.HasText(m.DownloadsQueueEmpty()) {
 				t.Errorf("initial loading should not show %q; texts=%q", m.DownloadsQueueEmpty(), h.tt.Texts())
 			}
-			if h.tt.HasText(m.DownloadsResumeAll()) || h.tt.HasText(m.DownloadsPauseAll()) {
-				t.Errorf("initial loading should hide toggle button; texts=%q", h.tt.Texts())
+			if n, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsResumeAll()); !ok {
+				t.Errorf("initial loading should keep %q button; texts=%q", m.DownloadsResumeAll(), h.tt.Texts())
+			} else if !n.Disabled {
+				t.Errorf("initial loading should keep %q button disabled", m.DownloadsResumeAll())
 			}
-			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsMore()); ok {
-				t.Errorf("initial loading should hide %q button", m.DownloadsMore())
+			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsMore()); !ok {
+				t.Errorf("initial loading should keep %q button", m.DownloadsMore())
 			}
 			if h.tt.HasText(m.DownloadsEmptyTitle()) {
 				t.Errorf("initial loading should not show empty block %q", m.DownloadsEmptyTitle())
@@ -488,11 +490,13 @@ func TestDownloadsHideBarBeforeInitialLoad(t *testing.T) {
 			if h.tt.HasText(m.DownloadsQueueEmpty()) {
 				t.Errorf("initial load failure should not show %q; texts=%q", m.DownloadsQueueEmpty(), h.tt.Texts())
 			}
-			if h.tt.HasText(m.DownloadsResumeAll()) || h.tt.HasText(m.DownloadsPauseAll()) {
-				t.Errorf("initial load failure should hide toggle button; texts=%q", h.tt.Texts())
+			if n, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsResumeAll()); !ok {
+				t.Errorf("initial load failure should keep %q button; texts=%q", m.DownloadsResumeAll(), h.tt.Texts())
+			} else if !n.Disabled {
+				t.Errorf("initial load failure should keep %q button disabled", m.DownloadsResumeAll())
 			}
-			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsMore()); ok {
-				t.Errorf("initial load failure should hide %q button", m.DownloadsMore())
+			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsMore()); !ok {
+				t.Errorf("initial load failure should keep %q button", m.DownloadsMore())
 			}
 			if h.tt.HasText(m.DownloadsEmptyTitle()) {
 				t.Errorf("initial load failure should not show empty block %q", m.DownloadsEmptyTitle())
@@ -512,7 +516,7 @@ func TestDownloadsHideBarBeforeInitialLoad(t *testing.T) {
 				t.Errorf("loaded empty queue should show %q; texts=%q", m.DownloadsEmptyTitle(), h.tt.Texts())
 			}
 			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsMore()); !ok {
-				t.Errorf("loaded empty queue should restore %q button", m.DownloadsMore())
+				t.Errorf("loaded empty queue should keep %q button", m.DownloadsMore())
 			}
 			if h.tt.HasText(m.CommonRetry()) {
 				t.Errorf("loaded empty queue should clear error banner; texts=%q", h.tt.Texts())

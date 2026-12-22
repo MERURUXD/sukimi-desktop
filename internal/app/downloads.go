@@ -348,7 +348,8 @@ func (a *app) downloadsView() {
 							pageProblem(m.DownloadsQueueLoadFailed(q.err(m)), act(a.loadDownloads))
 						})
 					})
-					ui.Show(live(func() bool { return q.loaded }), func() {
+					ui.Dynamic(func() {
+						epoch.Get()
 						q.bar.inFlow(&q.list, "downloads-ctrl", 0, func() { a.downloadsStatus(q) }, func() { a.downloadsTools(q) })
 					})
 				})
@@ -830,7 +831,7 @@ func (a *app) downloadsBar() {
 	if q == nil {
 		return
 	}
-	floatIslandLive("downloads-island", live(func() bool { return q.loaded && q.bar.stuck(&q.list) }), func() { a.downloadsIsland(q) })
+	floatIslandLive("downloads-island", live(func() bool { return q.bar.stuck(&q.list) }), func() { a.downloadsIsland(q) })
 }
 
 func (a *app) downloadsIsland(q *downloads) {
