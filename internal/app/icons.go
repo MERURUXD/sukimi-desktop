@@ -269,6 +269,10 @@ var appIconGroups = []appIconGroup{
 		},
 	},
 	{
+		id:    "shelf",
+		icons: shelfIconNames,
+	},
+	{
 		id: "lab",
 		icons: []string{
 			"palette", "shapes", "sliders-vertical", "layout-grid",

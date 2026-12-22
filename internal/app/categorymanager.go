@@ -65,6 +65,7 @@ type categoryManager struct {
 	actionProblem bool
 	remove        *managedCategory
 	query         int
+	waiting       bool // Load once the shelf write in progress finishes.
 }
 
 func (m *categoryManager) visibleItems() []managedCategory {
@@ -107,6 +108,11 @@ func (a *app) loadCategoryManager() {
 		return
 	}
 	m.query++
+	if a.shelfWrites.busy[shelfLaneLibrary] {
+		m.state, m.waiting = loadState{loading: true}, true
+		return
+	}
+	m.waiting = false
 	query := m.query
 	a.libraryQuery++
 	libraryQuery, downloadRevision := a.libraryQuery, a.downloadSnapshot()
@@ -135,6 +141,7 @@ func (a *app) loadCategoryManager() {
 type categorySnapshot struct {
 	adultSources            map[string]bool
 	items                   []managedCategory
+	details                 []backend.CategoryDetail
 	categories              []category
 	mangas                  []*manga
 	categoryErr, libraryErr error
@@ -146,7 +153,7 @@ func readCategorySnapshot(ctx context.Context, s backend.Conn) categorySnapshot 
 	if errors.Is(err, backend.ErrIncomplete) {
 		err = catalogError(locales.Messages.LibraryCategoryLoadIncomplete)
 	}
-	snapshot.categoryErr = err
+	snapshot.categoryErr, snapshot.details = err, cats
 	for _, n := range cats {
 		c := managedCategory{category: category{id: n.ID, name: n.Name, isDefault: n.Default},
 			order: n.Order, includeInUpdate: n.IncludeInUpdate, count: n.Count, markPreset: isMarkPreset(n.Category)}
@@ -188,7 +195,13 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 		a.acceptLibrarySnapshot(snapshot.mangas, snapshot.categories, snapshot.adultSources, downloadRevision, progressRevision)
 		a.startCoverWorkers()
 	}
+	if a.shelfWrites.awaitingLibrary() {
+		a.loadLibrary() // This load superseded the one that would have settled them.
+	}
 	if snapshot.categoryErr == nil {
+		if a.shelfDefs.list != nil {
+			a.acceptShelfDefs(snapshot.details)
+		}
 		a.categories = nil
 		for _, c := range m.items {
 			if c.editable() || c.isDefault {

@@ -181,6 +181,7 @@ func (a *app) acceptPersonalMarks(snapshot backend.WorkMarkSnapshot) {
 	a.syncLater(true)
 	a.checkAway()
 	a.flushNotices()
+	a.shelfStoreReloaded(shelfInMarks)
 }
 
 func (a *app) personalPendingKey(feature string, id int) string {
@@ -228,6 +229,7 @@ func (a *app) writePersonalMarks(feature string, changes map[int]string, done fu
 			m.seq++
 			a.loadPersonalMarks()
 			done(err)
+			a.kickShelfWrites()
 			a.finishTrackingQuit()
 		}
 	})

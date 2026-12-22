@@ -110,6 +110,7 @@ func (a *app) loadMarks(feature string) {
 			if feature == marks.Favorite {
 				a.checkAway()
 			}
+			a.shelfStoreReloaded(func(k shelfKind) bool { return k.markFeature() == feature })
 		}
 	})
 }
@@ -276,6 +277,7 @@ func (a *app) writeMarkKeys(feature string, all []string, value *string, done fu
 				a.marksChanged(feature, false)
 			}
 			done(err)
+			a.kickShelfWrites()
 		}
 	})
 }
