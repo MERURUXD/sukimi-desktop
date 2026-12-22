@@ -195,6 +195,69 @@ func (a *app) hasCoverOwner(bmp *ui.Bitmap) bool {
 	return false
 }
 
+// hasCoverManga reports whether target is still owned by an active cover holder,
+// preventing late async decode callbacks from re-entering a.covers after a stray is pruned.
+func (a *app) hasCoverManga(target *manga) bool {
+	if target == nil {
+		return false
+	}
+	if a.mangaByID(target.id) == target || a.strays[target.id] == target || a.shelfWorks[target.id] == target {
+		return true
+	}
+	if target.path != "" && a.icons[target.path] == target {
+		return true
+	}
+	if a.detail != nil && a.detail.m == target {
+		return true
+	}
+	if a.reader != nil && a.reader.d != nil && a.reader.d.m == target {
+		return true
+	}
+	if a.browse != nil {
+		if a.browse.open != nil && slices.Contains(a.browse.open.items, target) {
+			return true
+		}
+		for _, r := range a.browse.pins {
+			if r != nil && slices.Contains(r.items, target) {
+				return true
+			}
+		}
+	}
+	if a.search != nil {
+		for _, h := range a.search.hits {
+			if h != nil && slices.Contains(h.items, target) {
+				return true
+			}
+		}
+		for _, h := range a.search.order {
+			if h != nil && slices.Contains(h.items, target) {
+				return true
+			}
+		}
+	}
+	if a.libraryAdd != nil && (a.libraryAdd.target == target || slices.Contains(a.libraryAdd.matches, target)) {
+		return true
+	}
+	if a.migSheet != nil && (a.migSheet.from == target || a.migSheet.to == target) {
+		return true
+	}
+	if a.migrationSearch != nil {
+		for _, h := range a.migrationSearch.hits {
+			if h != nil && slices.Contains(h.items, target) {
+				return true
+			}
+		}
+	}
+	if a.batchMig != nil {
+		for _, it := range a.batchMig.items {
+			if it != nil && (it.from == target || it.to == target || slices.Contains(it.hits, target)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Trim to three quarters of the limit so small subsequent additions do not repeatedly trigger eviction.
 // Remove accounting for unreferenced images first, then evict by least recent display.
 func (a *app) trimCovers() {

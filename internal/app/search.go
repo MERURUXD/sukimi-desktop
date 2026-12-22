@@ -81,6 +81,7 @@ func (a *app) startSearch() {
 	if s.cancel != nil {
 		s.cancel()
 	}
+	a.pruneStrays()
 	s.ctx, s.cancel = context.WithCancel(a.sessionCtx)
 	s.slots = make(chan struct{}, searchParallel)
 	s.list.ScrollTo(0, style.Start)
@@ -112,6 +113,10 @@ func (a *app) clearSearch() {
 			a.section = sectionLib
 		}
 	}
+	if s := a.search; s != nil {
+		s.q, s.hits, s.order, s.pending, s.lib = "", nil, nil, false, stripState{}
+		a.pruneStrays()
+	}
 }
 
 func (a *app) searchSources(s *search) {
@@ -130,6 +135,9 @@ func (a *app) searchSources(s *search) {
 // searchOne takes a slot in this round and abandons queued work on cancellation. Apply results only to their own search round and active app session.
 func (a *app) searchOne(s *search, h *searchHit) {
 	gen, q, src, slots, round := s.gen, s.q, h.src, s.slots, s.ctx
+	if slots == nil || round == nil {
+		return
+	}
 	sess := a.conn
 	a.later(func() func() {
 		select {

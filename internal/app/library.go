@@ -323,6 +323,7 @@ func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, adult map[
 			mangas[i] = refs[0]
 		}
 		delete(a.removedLibrary, fresh.id)
+		delete(a.strays, fresh.id)
 	}
 	a.mangas, a.categories = mangas, cats
 	a.indexTags()
@@ -476,6 +477,10 @@ func (a *app) startCoverWorkers() {
 				}
 				a.post(func() {
 					if gen != a.gen || j.m.path != j.src.path || j.m.coverStamp != j.src.stamp {
+						return
+					}
+					if !a.hasCoverManga(j.m) {
+						j.m.requested = false
 						return
 					}
 					if err != nil {

@@ -124,6 +124,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 		p.requestKey = key
 		p.items, p.inLib, p.page, p.more, p.err = nil, map[int]bool{}, 0, false, nil
 		p.list.ScrollTo(0, style.Start)
+		a.pruneStrays()
 	}
 	if a.conn == nil || a.sessionCtx == nil {
 		p.loading, p.err = false, locales.Messages.BrowseConnectBeforeBrowse
@@ -182,6 +183,7 @@ func (a *app) closeSource() {
 		a.browse.open.cancelRequest()
 		a.browse.open = nil
 	}
+	a.pruneStrays()
 }
 
 type sourceListRow struct {
