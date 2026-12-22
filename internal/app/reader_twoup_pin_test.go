@@ -179,6 +179,101 @@ func TestTwoUpJoinPrependLandingAndAsyncEarlierWidePage(t *testing.T) {
 	})
 }
 
+// TestTwoUpJoinPrependWideLastOrPairedPageKeepsLastPage verifies that when turning
+// backward into a newly prepended chapter whose last page or paired penultimate page
+// turns out to be landscape after decoding, the landing spread moves to include the
+// chapter's last page rather than dropping it.
+func TestTwoUpJoinPrependWideLastOrPairedPageKeepsLastPage(t *testing.T) {
+	cases := []struct {
+		name      string
+		widePage  int
+		readyPage int
+	}{
+		{name: "wide last page P4", widePage: 4, readyPage: 3},
+		{name: "wide paired penultimate page P3", widePage: 3, readyPage: 4},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 2, 2, 5
+			h.a.cfg.Reading, h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = "rtl", true, "on"
+
+			portrait := pagePNG(t, 100, 160)
+			wide := pagePNG(t, 160, 100)
+			ch1 := apitest.ChapterID(2, 1)
+			ch2 := apitest.ChapterID(2, 2)
+
+			releaseWide := make(chan struct{})
+			var releaseOnce sync.Once
+			unlockWide := func() { releaseOnce.Do(func() { close(releaseWide) }) }
+			defer unlockWide()
+
+			h.fake.PageImage = func(ch, n int) []byte {
+				if ch == ch1 && n == tc.widePage {
+					<-releaseWide
+					return wide
+				}
+				return portrait
+			}
+
+			h.connect()
+			zh := locales.In("zh-Hans")
+			h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+			h.until("chapter 2 opened at P0", func() bool {
+				return h.a.screen == screenReader && h.tt.HasText("1 / 5")
+			})
+
+			h.a.turn(-1)
+			h.until("chapter 1 prepended with paired page decoded", func() bool {
+				r := h.a.reader
+				return r != nil && r.here().id == ch1 && len(r.pages) == 10 &&
+					r.pages[tc.readyPage].image != nil
+			})
+
+			r := h.a.reader
+			if got := r.spread(); !slices.Equal(got, []int{3, 4}) {
+				t.Fatalf("provisional spread before wide decode = %v, want [3 4]", got)
+			}
+
+			unlockWide()
+			h.until("wide page decoded", func() bool {
+				return r.pages[tc.widePage].orig > wideAspect
+			})
+			h.tt.Frame()
+
+			if got := r.spread(); !slices.Equal(got, []int{4}) {
+				t.Errorf("spread after wide P%d decode = %v, want [4]", tc.widePage, got)
+			}
+			if !slices.Equal(r.pin, []int{4}) {
+				t.Errorf("r.pin after wide P%d decode = %v, want [4]", tc.widePage, r.pin)
+			}
+			if r.index != 4 {
+				t.Errorf("r.index after wide P%d decode = %d, want 4", tc.widePage, r.index)
+			}
+			if r.seek != 5 {
+				t.Errorf("r.seek after wide P%d decode = %v, want 5", tc.widePage, r.seek)
+			}
+			if !r.atEnd() {
+				t.Errorf("r.atEnd() after wide P%d decode = false, want true", tc.widePage)
+			}
+			if r.turned {
+				t.Errorf("r.turned after wide P%d decode = true, want false", tc.widePage)
+			}
+
+			// Turning forward into chapter 2 and back into chapter 1 must land identically.
+			h.a.turn(1)
+			h.until("returned to chapter 2", func() bool { return r.here().id == ch2 })
+			h.a.turn(-1)
+			h.until("turned back into loaded chapter 1", func() bool { return r.here().id == ch1 })
+			if r.index != 4 || !slices.Equal(r.pin, []int{4}) || r.seek != 5 || !r.atEnd() {
+				t.Errorf("loaded turn(-1) landed on (index=%d, pin=%v, seek=%v, atEnd=%v), want (4, [4], 5, true)",
+					r.index, r.pin, r.seek, r.atEnd())
+			}
+		})
+	}
+}
+
 // TestTwoUpCurrentSpreadWidePageSplitsAndPins verifies that when a page inside the
 // currently pinned two-up spread decodes as wide, the spread still splits to a single
 // page and syncs r.pin so subsequent earlier wide pages cannot drift it.

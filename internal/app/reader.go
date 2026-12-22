@@ -196,6 +196,7 @@ type reader struct {
 	accelerated bool
 	previewing  bool  // Preview only on visible pages, without changing prefetch or super-resolution settings.
 	pin         []int // Pinned two-page spread; see spreads.go.
+	pinEnd      bool  // Keep a provisional joinPrepend spread anchored to the chapter's last page until its dimensions are known.
 	half        int   // Half of a split wide page in reading order, with zero first. Ignored when the page is not split.
 	// Last displayed dimensions of the spread. settlePan corrects the offset after loading, cropping, a pin change, or window resize.
 	layoutKnown    bool // At least one page aspect is known, so the spread has usable dimensions.
@@ -755,12 +756,14 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			// A silent append leaves the current page, zoom, and notices alone.
 			if how != joinAppend {
 				r.pin = nil // Clear the old spread pin on chapter entry; prepending can also shift page indices.
+				r.pinEnd = false
 				r.half = 0
 				if how == joinPrepend {
 					r.half = 1 // Enter a split last page at its second half when going backward.
 					if r.double() {
 						sp := r.spread()
 						r.index, r.pin = sp[0], slices.Clone(sp)
+						r.pinEnd = len(sp) > 1
 					}
 				}
 				r.notice = ""
@@ -831,6 +834,7 @@ func (a *app) readerShift(input bool) {
 		}
 	} else {
 		r.pin = nil
+		r.pinEnd = false
 	}
 	lo, hi := r.window()
 	dlo, dhi := r.decodeWindow()
@@ -1017,8 +1021,23 @@ func (a *app) loadPage(i int, look pageLook) {
 			}
 			p.aspect, p.width, p.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
 			if r.double() {
-				if sp := r.spread(); !slices.Equal(r.pin, sp) {
+				sp := r.spread()
+				if !slices.Equal(r.pin, sp) {
+					if r.pinEnd && len(r.pin) > 1 {
+						if last := r.pin[len(r.pin)-1]; last < len(r.pages) {
+							r.index, r.pin = last, nil
+							sp = r.spread()
+							r.index = sp[0]
+							r.seek = float64(r.pages[r.index].num + 1)
+							if !r.turned {
+								r.openedPage = r.pages[r.index].num
+							}
+						}
+					}
 					r.pin = slices.Clone(sp)
+					r.pinEnd = false
+				} else if r.pinEnd && !slices.ContainsFunc(sp, func(i int) bool { return r.pages[i].orig == 0 }) {
+					r.pinEnd = false
 				}
 			}
 			if keep {
@@ -1211,7 +1230,7 @@ func (a *app) showSpread(i int, pin []int, half int) {
 	if i != r.index || half != r.half {
 		r.dropWait()
 	}
-	r.index, r.pin, r.half = i, pin, half
+	r.index, r.pin, r.pinEnd, r.half = i, pin, false, half
 	// Dismiss the page menu on navigation so it cannot act on a different spread.
 	if a.pageMenuOpen() {
 		a.menu = nil
