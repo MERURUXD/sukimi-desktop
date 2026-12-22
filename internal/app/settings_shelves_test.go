@@ -238,6 +238,12 @@ func (s *shelfServer) UpdateShelf(ctx context.Context, id int, revision int64, p
 			return backend.ErrShelfConflict
 		}
 		return s.editDef(id, func(d *backend.CategoryDetail) {
+			if p.Name != nil {
+				d.Name = *p.Name
+			}
+			if p.IncludeInUpdate != nil {
+				d.IncludeInUpdate = *p.IncludeInUpdate
+			}
 			if p.Icon != nil {
 				d.Icon = *p.Icon
 			}
@@ -245,12 +251,6 @@ func (s *shelfServer) UpdateShelf(ctx context.Context, id int, revision int64, p
 				d.Policy = maps.Clone(p.Policy)
 			}
 		})
-	})
-}
-
-func (s *shelfServer) RenameCategory(ctx context.Context, id int, name string) error {
-	return s.write(ctx, fmt.Sprintf("rename %d %s", id, name), func() error {
-		return s.editDef(id, func(d *backend.CategoryDetail) { d.Name = name })
 	})
 }
 
@@ -313,29 +313,11 @@ func TestShelfEditConflictKeepsBothChanges(t *testing.T) {
 	}
 }
 
-// Part of an edit can be saved before the rest fails. What failed is written again alone.
-func TestShelfEditResumesAfterPartialFailure(t *testing.T) {
-	f, _ := manageFixture(t)
-	f.openEdit(onWeekly, func(d *shelfDraft) { d.icon, d.name = "rocket", "每周" })
-	f.next(fmt.Sprintf("update %d", testWeeklyShelf)).answer <- nil
-	f.next(fmt.Sprintf("rename %d 每周", testWeeklyShelf)).answer <- backend.ErrServerBusy
-	f.idle()
-	if b, _ := f.a.bookshelf(onWeekly); b.icon != "rocket" || b.name != "周更" || f.problem() == "" {
-		t.Fatalf("after the failure: %+v, problem %q", b, f.problem())
-	}
-	f.a.saveShelfEdit()
-	f.next(fmt.Sprintf("rename %d 每周", testWeeklyShelf)).answer <- nil
-	f.idle()
-	if b, _ := f.a.bookshelf(onWeekly); b.icon != "rocket" || b.name != "每周" || f.a.shelfManage.mode != shelfRowPlain {
-		t.Fatalf("after the retry: %+v", b)
-	}
-}
-
 // Without an answer the page shows what the server has and says the save is in doubt.
 func TestShelfEditLostResponse(t *testing.T) {
 	f, _ := manageFixture(t)
 	f.openEdit(onWeekly, func(d *shelfDraft) { d.name = "每周" })
-	r := f.next(fmt.Sprintf("rename %d 每周", testWeeklyShelf))
+	r := f.next(fmt.Sprintf("update %d", testWeeklyShelf))
 	r.lost = true
 	r.answer <- context.DeadlineExceeded
 	f.idle()
@@ -395,7 +377,7 @@ func TestShelfRestoreUnconfirmed(t *testing.T) {
 func TestShelfManageResetsWithSession(t *testing.T) {
 	f, _ := manageFixture(t)
 	f.openEdit(onWeekly, func(d *shelfDraft) { d.name = "每周" })
-	r := f.next(fmt.Sprintf("rename %d 每周", testWeeklyShelf))
+	r := f.next(fmt.Sprintf("update %d", testWeeklyShelf))
 	f.a.resetSession()
 	r.answer <- nil
 	f.run()
@@ -434,7 +416,7 @@ func TestShelfEditConflictAfterRefresh(t *testing.T) {
 func TestShelfEditUnreadResult(t *testing.T) {
 	f, s := manageFixture(t)
 	f.openEdit(onWeekly, func(d *shelfDraft) { d.name = "每周" })
-	r := f.next(fmt.Sprintf("rename %d 每周", testWeeklyShelf))
+	r := f.next(fmt.Sprintf("update %d", testWeeklyShelf))
 	s.mu.Lock()
 	s.failDefs = true
 	s.mu.Unlock()
@@ -490,4 +472,26 @@ func TestShelfPageOffersSmartRetry(t *testing.T) {
 	}
 	w.click(zh.CommonRetry())
 	w.until("smart shelves back", func() bool { return w.tt.HasText("快追平") })
+}
+
+// Renaming and update checks also respect a change the page has not seen, and
+// an edit of several options is one request.
+func TestShelfEditIsOneCheckedWrite(t *testing.T) {
+	f, s := manageFixture(t)
+	s.mu.Lock()
+	_ = s.editDef(testWeeklyShelf, func(d *backend.CategoryDetail) { d.Name = "周末看" })
+	s.mu.Unlock()
+	f.openEdit(onWeekly, func(d *shelfDraft) { d.name, d.check = "每周", false })
+	f.next(fmt.Sprintf("update %d", testWeeklyShelf)).answer <- nil
+	f.idle()
+	b, _ := f.a.bookshelf(onWeekly)
+	if c, _ := f.a.shelfDef(b); c.Name != "周末看" || c.IncludeInUpdate == backend.InclusionExclude || f.problem() == "" {
+		t.Fatalf("overwrote the other change: %+v, problem %q", c, f.problem())
+	}
+	f.a.saveShelfEdit()
+	f.next(fmt.Sprintf("update %d", testWeeklyShelf)).answer <- nil
+	f.idle()
+	if c, _ := f.a.shelfDef(b); c.Name != "每周" || c.IncludeInUpdate != backend.InclusionExclude || f.a.shelfManage.mode != shelfRowPlain {
+		t.Fatalf("after saving again: %+v", c)
+	}
 }

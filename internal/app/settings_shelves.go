@@ -199,6 +199,12 @@ func (a *app) saveShelfEdit() {
 		return
 	}
 	done := func(err error) {
+		if now, ok := a.bookshelf(b.key); err != nil && ok && s.open == b.key && s.mode == shelfRowEdit {
+			// The failure is about to be shown, so the next save is made knowing what the server has.
+			base := a.shelfDraftOf(now)
+			s.draft.rebase(s.base, base)
+			s.base = base
+		}
 		if err == nil && b.key.kind == shelfFavorite && draft.pin != base.pin && a.cfg.FavoriteFirst != "" {
 			// The shelf's own option replaces the preference from before shelves.
 			a.cfg.FavoriteFirst = ""
@@ -216,47 +222,41 @@ func (a *app) saveShelfEdit() {
 		done(backend.ErrNotFound)
 		return
 	}
+	if def.Revision <= 0 {
+		done(errShelfNotReady) // Just created from the menu; the server's definition is on its way.
+		return
+	}
+	// One request, so an edit is saved whole or not at all, and only over the revision it was made on.
 	var patch backend.ShelfPatch
+	if draft.name != base.name {
+		patch.Name = &draft.name
+	}
 	if draft.icon != base.icon {
 		patch.Icon = &draft.icon
 	}
-	policy, changed := shelfPolicyEdit(def.Policy, base, draft)
-	if changed {
+	if draft.check != base.check {
+		include := backend.InclusionUnset
+		if !draft.check {
+			include = backend.InclusionExclude
+		}
+		patch.IncludeInUpdate = &include
+	}
+	if policy, changed := shelfPolicyEdit(def.Policy, base, draft); changed {
 		// Stored separately, and refused for some presets even when unchanged.
 		delete(policy, backend.ShelfPolicyAllowOutsideLibrary)
 		patch.Policy = policy
 	}
-	rename := draft.name != base.name
-	include := def.IncludeInUpdate
-	if draft.check != base.check {
-		include = backend.InclusionUnset
-		if !draft.check {
-			include = backend.InclusionExclude
-		}
-	}
-	if patch.Icon == nil && patch.Policy == nil && !rename && include == def.IncludeInUpdate {
+	if patch.Name == nil && patch.Icon == nil && patch.IncludeInUpdate == nil && patch.Policy == nil {
 		done(nil)
 		return
 	}
 	a.writeShelves(categoryRename, func(ctx context.Context, c backend.Conn) error {
-		if patch.Icon != nil || patch.Policy != nil {
-			server, ok := c.(backend.ShelfCategories)
-			if !ok {
-				return backend.ErrNotSupported
-			}
-			if _, err := server.UpdateShelf(ctx, def.ID, def.Revision, patch); err != nil {
-				return err
-			}
+		server, ok := c.(backend.ShelfCategories)
+		if !ok {
+			return backend.ErrNotSupported
 		}
-		if rename {
-			if err := c.RenameCategory(ctx, def.ID, draft.name); err != nil {
-				return err
-			}
-		}
-		if include != def.IncludeInUpdate {
-			return c.SetCategoryUpdate(ctx, def.ID, include)
-		}
-		return nil
+		_, err := server.UpdateShelf(ctx, def.ID, def.Revision, patch)
+		return err
 	}, func(list []backend.CategoryDetail) bool {
 		i := slices.IndexFunc(list, func(c backend.CategoryDetail) bool { return c.ID == def.ID })
 		if i < 0 {
@@ -268,8 +268,8 @@ func (a *app) saveShelfEdit() {
 				return false
 			}
 		}
-		return (!rename || now.Name == draft.name) && (patch.Icon == nil || now.Icon == *patch.Icon) &&
-			(include == def.IncludeInUpdate || now.IncludeInUpdate == include)
+		return (patch.Name == nil || now.Name == *patch.Name) && (patch.Icon == nil || now.Icon == *patch.Icon) &&
+			(patch.IncludeInUpdate == nil || now.IncludeInUpdate == *patch.IncludeInUpdate)
 	}, done)
 }
 
