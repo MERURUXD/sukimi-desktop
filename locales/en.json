@@ -1030,7 +1030,6 @@
   "libraryNSFWFromSource": "From source",
   "libraryOrganize": "Organize",
   "libraryMissingCategories": "The server did not return the category list.",
-  "libraryMoveOutLaterFailed": "Could not remove from Read later: {detail}",
   "libraryMultiSelect": "Select",
   "libraryMyTags": "My tags",
   "libraryNSFWCategory": "category",
@@ -4348,7 +4347,6 @@
     }
   },
   "shelfPutOn": "Add to shelf",
-  "shelfButton": "Shelves",
   "shelfButtonCount": "{count, plural, =0 {Shelves} one {Shelves, on # shelf} other {Shelves, on # shelves}}",
   "shelfSearch": "Search shelves",
   "shelfRecent": "Recent",
@@ -4464,5 +4462,14 @@
   "shelfPreviewDrop": "Get {count, plural, one {# work} other {# works}} without “{rule}”",
   "shelfPreviewUnknown": "Can’t tell yet for {count, plural, one {# work} other {# works}}",
   "shelfPreviewMore": "+{count, number}",
-  "shelfPreviewMoreAria": "Show {count, number} more"
+  "shelfPreviewMoreAria": "Show {count, number} more",
+  "shelfFilterSave": "Save as smart shelf…",
+  "shelfFilterLeft": "Smart shelves can’t use these conditions yet: {names}",
+  "shelfFilterEither": "{first} or {second}",
+  "shelfFilterCompleted": "{op, select, isNot {Not completed} other {Completed}}",
+  "shelfFilterByHand": "works added to or removed from “{name}” manually",
+  "shelfReasonName": "“{name}”",
+  "shelfReasonHide": "{names}: not on Home",
+  "shelfReasonBlur": "{names}: blurred in lists",
+  "shelfReasonBoth": "{names}: not on Home, blurred in lists"
 }

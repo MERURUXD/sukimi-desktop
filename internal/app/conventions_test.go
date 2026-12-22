@@ -165,7 +165,8 @@ func TestSettingsPagesUseKit(t *testing.T) {
 			"settingsLoading", "settingsProblem", "settingsListTile",
 			"settingsNote", "settingsLink", "settingsLinkLive",
 			"settingsForm", "settingsTile", "settingRow", "settingRowLive",
-			"settingLine", "settingSwitch", "settingPick", "settingText":
+			"settingLine", "settingSwitch", "settingPick", "settingText",
+			"settingsConfirmRow", "settingsConfirmActions":
 			return true
 		}
 		return false

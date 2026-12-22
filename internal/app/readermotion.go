@@ -373,6 +373,7 @@ func (a *app) readerStage(bg func() style.Color, body func()) ui.Element {
 }
 
 func (a *app) leaveReader() {
+	a.cancelReaderRequest()
 	a.progress().Flush()
 	if a.reading.visit != nil {
 		tick()

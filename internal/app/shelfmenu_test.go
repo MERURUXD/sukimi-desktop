@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -457,28 +458,64 @@ func TestRecentShelvesHoldStillInMenu(t *testing.T) {
 	}
 }
 
+// Whether the button has its name must not vary with the window's width or with
+// what else is in the row; the chapter title gives way first.
+func TestQuickShelfButtonKeepsName(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	w.openDetail("长夜行")
+	w.until("the read button", func() bool {
+		_, _, click := w.a.detailReadTarget(w.a.detail, zh, entryHero)
+		return click != nil
+	})
+	for _, shelf := range []string{"周更", "短篇"} {
+		w.setShelf(w.shelf(shelf).key, true, w.ids[2])
+	}
+	w.shelvesIdle()
+	untitled := false
+	for width := float32(860); width <= 1400; width += 10 { // From the narrowest window.
+		w.tt.Resize(width, 860)
+		w.settle()
+		if !w.tt.HasExactText("特别关心") {
+			t.Fatalf("no name at %v: %q", width, w.tt.Texts())
+		}
+		verb, chapter, _ := w.a.detailReadTarget(w.a.detail, zh, entryHero)
+		read, _ := w.tt.Find(detailReadButtonLabel(zh, verb, chapter))
+		untitled = untitled || read.W < heroReadWidth(verb)+1
+	}
+	if !untitled {
+		t.Fatal("the chapter title always fits, so nothing had to give way")
+	}
+	if r, ok := w.tt.Find(zh.ShelfButtonCount(2)); !ok || r.W != 36 || r.H != 36 {
+		t.Fatalf("the shelf button is not just an icon: %+v, %v", r, ok)
+	}
+}
+
 func TestQuickShelfButtonDropsNameWhenNarrow(t *testing.T) {
 	w := newShelfMenuHarness(t)
 	w.openDetail("长夜行")
+	w.until("the read button", func() bool {
+		_, _, click := w.a.detailReadTarget(w.a.detail, zh, entryHero)
+		return click != nil
+	})
+	w.tt.SetLocale("en") // The longer read button leaves too little room for the name.
+	en := locales.In("en")
 	w.tt.Resize(1280, 860)
 	w.settle()
 	if !w.tt.HasExactText("特别关心") {
 		t.Fatalf("the quick button has no name: %q", w.tt.Texts())
 	}
-	width := float32(1280)
-	for ; w.tt.HasExactText("特别关心"); width -= 20 {
-		if width < 400 {
-			t.Fatal("the name stays however narrow the window is")
-		}
-		w.tt.Resize(width, 860)
-		w.settle()
+	w.tt.Resize(860, 860)
+	w.settle()
+	if w.tt.HasExactText("特别关心") {
+		t.Fatal("the name stays however narrow the window is")
 	}
-	chapter, ok := w.tt.Find("第1话")
-	more, more_ := w.tt.Find(zh.DetailMoreActions())
-	if !ok || !more_ || chapter.W < heroChapterMin/2 || more.X+more.W > width+20 {
-		t.Fatalf("the buttons do not fit: chapter %+v, more %+v", chapter, more)
+	verb, chapter, _ := w.a.detailReadTarget(w.a.detail, en, entryHero)
+	read, ok := w.tt.Find(detailReadButtonLabel(en, verb, chapter))
+	more, more_ := w.tt.Find(en.DetailMoreActions())
+	if !ok || !more_ || read.W < heroReadWidth(verb) || more.X+more.W > 860 {
+		t.Fatalf("the buttons do not fit: read %+v, more %+v", read, more)
 	}
-	w.click(zh.ShelfPutIn("特别关心"))
+	w.click(en.ShelfPutIn("特别关心"))
 	w.shelvesIdle()
 	if !w.on("特别关心", w.ids[2]) {
 		t.Fatal("the button without a name does nothing")
@@ -524,7 +561,7 @@ func TestDetailHeroReadButtonNoOverflow(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: read button %q not found in %q", tag, readLabel, w.tt.Texts())
 		}
-		needMin := heroReadMinWidth(verb)
+		needMin := heroReadWidth(verb)
 		if readRect.W+0.5 < needMin {
 			t.Errorf("%s: detail-read squeezed: got width %.1f < min %.1f (verb=%q)", tag, readRect.W, needMin, verb)
 		}
@@ -636,4 +673,48 @@ func TestDetailHeroReadButtonNoOverflow(t *testing.T) {
 	checkLayout("uncollected/quick=3/en/light/860x720", 860, "en")
 	act(func() { w.a.mangas = saved })()
 	w.tt.SetLocale("zh-Hans")
+}
+
+// While the menu shrinks back, a copy of the button stands in for it. A copy
+// without the text makes the text pop in at the end.
+func TestPickBarShelfButtonKeepsTextWhileMenuCloses(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	w.tt.Resize(1640, 900)
+	w.click(zh.LibraryMultiSelect())
+	w.click("长夜行")
+	w.settle()
+	shown := func() (n int) {
+		for _, text := range w.tt.Texts() {
+			if text == zh.ShelfPutOn() {
+				n++
+			}
+		}
+		return n
+	}
+	if !w.tt.HasExactText(zh.ShelfPutOn()) {
+		t.Fatalf("the button has no text: %q", w.tt.Texts())
+	}
+	w.motionOn()
+	w.click(zh.ShelfPutOn())
+	w.tt.Advance(time.Second)
+	open := shown()
+	w.tt.Key(0, ui.KeyEscape)
+	frames := 0
+	for range 90 {
+		w.tt.Advance(16 * time.Millisecond)
+		m := w.a.menus["pick-shelves"]
+		if m == nil || m.motion.closed() {
+			break
+		}
+		if f := m.motion.lastFrame; f.Settled || f.GlyphOpacity < 0.1 || f.GlyphScaleX < 0.1 {
+			continue
+		}
+		frames++
+		if shown() != open+1 {
+			t.Fatalf("the copy of the button has no text: %q", w.tt.Texts())
+		}
+	}
+	if frames == 0 {
+		t.Fatal("no frame showed the copy of the button")
+	}
 }

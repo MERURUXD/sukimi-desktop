@@ -90,8 +90,7 @@ func (a *app) inLibrary(m *manga) bool {
 	return a.mangaByID(m.id) != nil
 }
 
-// heroActions draws the buttons after "continue reading", folding labels and
-// extra quick shelf icons according to layout.
+// heroActions draws the buttons after "continue reading".
 func (a *app) heroActions(d *detail, layout func() heroActionLayout) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -99,7 +98,7 @@ func (a *app) heroActions(d *detail, layout func() heroActionLayout) {
 		a.addPill(d.m, func() bool { return layout().addCompact })
 	})
 	a.quickShelfPills(d, layout)
-	a.shelfPill(d, func() bool { return layout().shelfCompact })
+	a.shelfPill(d)
 	var moreHov bool
 	more := iconPill(m.DetailMoreActions(), iconMore).Style(style.Width(36), style.Height(36), style.Radius(18), style.NoShrink(true))
 	more.OnHover(func(in bool) { moreHov = in })

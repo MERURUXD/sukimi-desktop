@@ -100,6 +100,8 @@ type capsuleTabsOpts struct {
 	Fill bool
 	// With Fill, FitText allocates label widths first, then shares leftover space so longer translations are not unnecessarily truncated.
 	FitText bool
+	// FocusRef, when non-nil, receives a resolver returning the active (or first) tab segment element for keyboard focus entry.
+	FocusRef *func() ui.Element
 	// Motion carries the thumb over to the tabs that replace these, so it slides on from where it was.
 	Motion *capsuleMotion
 }
@@ -582,6 +584,18 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			})
 		}
 	})
+	if opts.FocusRef != nil {
+		*opts.FocusRef = func() ui.Element {
+			idx := sig.Peek()
+			if idx >= 0 && idx < len(segEls) && segEls[idx].Valid() {
+				return segEls[idx]
+			}
+			if len(segEls) > 0 && segEls[0].Valid() {
+				return segEls[0]
+			}
+			return ui.Element{}
+		}
+	}
 
 	trackSize := track.Size()
 	ui.Watch(trackSize.Get, func(sz, _ ui.Size) {

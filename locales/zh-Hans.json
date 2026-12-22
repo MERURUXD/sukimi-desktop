@@ -1969,7 +1969,6 @@
   "libraryNSFWFromSource": "来自来源",
   "libraryOrganize": "整理",
   "libraryMissingCategories": "服务端未返回分类列表",
-  "libraryMoveOutLaterFailed": "无法移出稍后再看：{detail}",
   "libraryMultiSelect": "多选",
   "libraryMyTags": "我的标签",
   "libraryNSFWCategory": "分类",
@@ -5522,7 +5521,6 @@
     }
   },
   "shelfPutOn": "放进书架",
-  "shelfButton": "书架",
   "shelfButtonCount": "{count, plural, =0 {书架} other {书架，已放进 # 个}}",
   "shelfSearch": "搜索书架",
   "shelfRecent": "最近使用",
@@ -5638,5 +5636,14 @@
   "shelfPreviewDrop": "去掉「{rule}」后有 {count, number} 部",
   "shelfPreviewUnknown": "{count, number} 部暂时无法判断",
   "shelfPreviewMore": "+{count, number}",
-  "shelfPreviewMoreAria": "再显示 {count, number} 部"
+  "shelfPreviewMoreAria": "再显示 {count, number} 部",
+  "shelfFilterSave": "存为智能书架…",
+  "shelfFilterLeft": "智能书架还不能用这些条件：{names}",
+  "shelfFilterEither": "{first} 或 {second}",
+  "shelfFilterCompleted": "{op, select, isNot {未完结} other {完结}}",
+  "shelfFilterByHand": "在「{name}」里手动加入或移出的作品",
+  "shelfReasonName": "「{name}」",
+  "shelfReasonHide": "因{names}不在首页显示",
+  "shelfReasonBlur": "因{names}在列表里模糊封面",
+  "shelfReasonBoth": "因{names}不在首页显示，列表里模糊封面"
 }

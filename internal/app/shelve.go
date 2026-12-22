@@ -14,19 +14,6 @@ import (
 // Follow the web shelf behavior: Suwayomi only excludes updates by category, so use a hidden per-account category marked with sukimi.shelf to exclude updates and downloads.
 // Match metadata, not names; if concurrent devices create duplicates, treat all marked categories as shelved. Hide them from the UI and manga.categories, setting only shelved.
 
-// Generated GraphQL metadata types differ. Match keys through the shared generic GetKey constraint.
-func isShelfCategory[M any, P interface {
-	*M
-	GetKey() string
-}](meta []M) bool {
-	for i := range meta {
-		if P(&meta[i]).GetKey() == marks.ShelfKey {
-			return true
-		}
-	}
-	return false
-}
-
 func shelfSplit(n int, id func(int) int, shelf func(int) bool) (ids []int, shelved bool) {
 	for i := range n {
 		if shelf(i) {
@@ -79,11 +66,6 @@ func libraryOf(lib backend.Library) ([]category, []*manga) {
 		mangas[i] = libraryManga(n)
 	}
 	return libraryCategories(lib), mangas
-}
-
-func (a *app) isShelved(id int) bool {
-	m := a.libraryCard(id)
-	return m != nil && m.shelved
 }
 
 // Fetch current categories before creating one to reduce duplicates from concurrent devices.

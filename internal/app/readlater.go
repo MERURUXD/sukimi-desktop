@@ -226,8 +226,3 @@ func (a *app) laterWorkCaughtUp(w *backend.Work, added int64, summaries map[int]
 	}
 	return marks.CaughtUp(len(w.MangaIDs) > 0, 0, lastRead, added)
 }
-
-func (a *app) isLater(id int) bool {
-	_, ok := a.markTimes(marks.Later)[id]
-	return ok
-}

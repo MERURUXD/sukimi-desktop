@@ -122,12 +122,32 @@ func settingsTile() ui.Element {
 		style.Background(tk.Surface), style.Radius(settingsTileR))
 }
 
-// settingsListTile highlights an entire list entry on hover or focus within. Callers can reveal the row's action buttons in the same states.
+// settingsListTile highlights an entire list entry on hover or focus within.
+// Keep row action buttons permanently mounted inside settingsRowActions(show, ...)
+// rather than unmounting them with ui.Show, so forward Tab can reach them without
+// reserving idle layout width.
 func settingsListTile() ui.Element {
 	tile := settingsTile()
 	tk := kitTokens()
 	bg := style.Background(tk.Surface.Mix(tk.Ink, 0.04))
 	return tile.Style(style.Hover(bg), style.FocusWithin(bg))
+}
+
+var (
+	settingsRowActionsShown  = style.Of(style.Position(style.Relative), style.Width(style.Auto), style.Height(style.Auto), style.Overflow(style.Visible), style.Opacity(1))
+	settingsRowActionsHidden = style.Of(style.Position(style.Absolute), style.Width(0), style.Height(0), style.Overflow(style.Clip), style.Opacity(0))
+)
+
+// settingsRowActions keeps inline row actions permanently mounted for forward Tab reachability
+// while taking them out of layout flow and clipping them to 0x0 when idle, so row text matches
+// the unhovered width without premature truncation.
+func settingsRowActions(show func() bool, body func()) {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true), style.Dynamic(func() style.Attr {
+		if show() {
+			return settingsRowActionsShown
+		}
+		return settingsRowActionsHidden
+	})).Children(body)
 }
 
 // settingsForm places an inline entry form at the end of a section, with the input filling the row and the action at the right.
@@ -282,4 +302,70 @@ func settingRowLive(label string, hint func() string, control func()) ui.Element
 			settingHint(hint)
 		})
 	}, control)
+}
+
+// settingsConfirmOpts configures an inline confirmation row or action pair inside a settings section.
+type settingsConfirmOpts struct {
+	Title, Hint       string
+	Body              func() // Optional left-side content; when nil, Title and Hint render via rowText.
+	CancelLabel       string // Defaults to CommonCancel().
+	ConfirmLabel      string
+	ConfirmKey        string
+	ConfirmVariant    kitButtonVariant // Defaults to btnDanger when zero and ConfirmVariantSet is false.
+	ConfirmVariantSet bool             // Set true when explicitly selecting btnGlass (the zero value).
+	CancelDisabled    bool
+	ConfirmDisabled   bool
+	OnCancel          func()
+	OnConfirm         func()
+}
+
+func settingsConfirmVariant(o settingsConfirmOpts) kitButtonVariant {
+	if o.ConfirmVariant == 0 && !o.ConfirmVariantSet {
+		return btnDanger
+	}
+	return o.ConfirmVariant
+}
+
+// settingsConfirmActions renders the Cancel + Confirm button pair directly as children of the caller's row.
+func settingsConfirmActions(o settingsConfirmOpts) {
+	c := ui.Current()
+	cancelLabel := o.CancelLabel
+	if cancelLabel == "" {
+		cancelLabel = locales.In(c.Locale()).CommonCancel()
+	}
+	variant := settingsConfirmVariant(o)
+	cancel := act(func() {
+		if !o.CancelDisabled && o.OnCancel != nil {
+			o.OnCancel()
+		}
+	})
+	confirm := act(func() {
+		if !o.ConfirmDisabled && o.OnConfirm != nil {
+			o.OnConfirm()
+		}
+	})
+	softButton(cancelLabel).Disabled(o.CancelDisabled).OnClick(cancel)
+	btn := kitButton(o.ConfirmLabel, kitButtonOpts{
+		Variant:  variant,
+		Size:     sizeSM,
+		Disabled: o.ConfirmDisabled,
+	}).OnClick(confirm)
+	if o.ConfirmKey != "" {
+		btn.Key(o.ConfirmKey)
+	}
+	if variant == btnPrimary {
+		btn.Style(style.Padding(0, 16))
+	}
+}
+
+// settingsConfirmRow renders an inline confirmation row inside a settings tile with prompt copy, Cancel, and Confirm buttons.
+func settingsConfirmRow(o settingsConfirmOpts) ui.Element {
+	return ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
+		if o.Body != nil {
+			o.Body()
+		} else if o.Title != "" || o.Hint != "" {
+			rowText(o.Title, o.Hint, style.Palette.TextMuted)
+		}
+		settingsConfirmActions(o)
+	})
 }

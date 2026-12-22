@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"image"
 	"slices"
 	"strings"
@@ -38,6 +39,7 @@ type detail struct {
 	readerMeta map[string]string // per-manga reader preferences: last fetched metadata plus edits made here
 	loading    bool              // neither snapshot nor live content has been installed yet
 	refreshing bool
+	loadCancel context.CancelFunc
 	// If the server reports a change during this fetch, discard its result and retry when the detail is still open or active in the reader.
 	again   bool
 	refetch bool // A live response updated the retained list without replacing it. On reader exit, refetch the open detail or refresh its stored snapshot.
@@ -221,6 +223,13 @@ func (a *app) openDetail(m *manga) *detail {
 	return d
 }
 
+func (d *detail) cancelLoad() {
+	if d != nil && d.loadCancel != nil {
+		d.loadCancel()
+		d.loadCancel = nil
+	}
+}
+
 func (a *app) showDetail(m *manga) *detail {
 	if a.libraryWriting {
 		a.say(a.messages().DetailLibraryUpdating())
@@ -228,7 +237,15 @@ func (a *app) showDetail(m *manga) *detail {
 	}
 	d := &detail{m: m, loading: true}
 	a.loadTrackPanel(m.id)
-	a.detail.cancelWorkDetail()
+	if old := a.detail; old != nil {
+		if a.readerReqDetail == old && a.screen != screenReader {
+			a.cancelReaderRequest()
+		}
+		if a.readerDetail() != old {
+			old.cancelLoad()
+		}
+		old.cancelWorkDetail()
+	}
 	a.detail = d
 	a.barChapterID = 0
 	a.initWorkDetail(d)
@@ -378,7 +395,13 @@ func (a *app) dropDetail() *detail {
 	d := a.detail
 	if d != nil {
 		a.detail = nil
+		if a.readerReqDetail == d && a.screen != screenReader {
+			a.cancelReaderRequest()
+		}
 		d.closeInfoSheets()
+		if a.readerDetail() != d {
+			d.cancelLoad()
+		}
 		d.cancelWorkDetail()
 		a.persistDetail(d)
 		a.sweepLater()
@@ -439,7 +462,7 @@ const (
 	infoMinW       = 400
 	heroGap        = 32
 	asideMinW      = 220
-	infoTight      = 300
+	infoTight      = 316 // Fits "continue reading" beside the default shelf buttons with their names in Chinese.
 	gapTight       = 20
 	gapStack       = 24 // gap between cover and information when the three-column layout does not fit
 	trackRowH      = 32
@@ -782,11 +805,12 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	ui.Text(live(func() string {
+		kind := m.DetailManga()
 		if status := detailStatusLabel(m, d.status); status != "" {
-			return m.DetailCategoryWithStatus(status)
+			kind = m.DetailCategoryWithStatus(status)
 		}
-		return m.DetailManga()
-	})).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		return joinNonEmpty(" · ", kind, a.displayReason(m, d.m))
+	})).TooltipTruncated().Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	name := live(func() string { return d.name() })
 	ui.Text(name).TooltipTruncated().Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
 	ui.Show(live(func() bool { return d.author != "" }), func() {
@@ -842,19 +866,18 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 	a.addFailLine(d.m)
 	actions := ui.Row().Style(style.Gap(8), style.Align(style.Center))
 	actionsSize := actions.Size()
-	// Fold side pills progressively so the primary read verb stays readable without overflowing adjacent buttons.
+	// The chapter title goes before the other buttons fold, so whether a quick
+	// shelf button has its name does not vary with the title beside it.
 	layout := live(func() heroActionLayout {
-		var readMinW, readWithChapterW float32
-		hasRead := false
-		if verb, chapter, click := a.detailReadTarget(d, m, entryHero); click != nil {
-			hasRead = true
-			readMinW = heroReadMinWidth(verb)
-			readWithChapterW = readMinW
-			if chapter != "" {
-				readWithChapterW = heroReadWidth(verb) + min(shapeText(chapter, style.FontSize(fontBody), 0).Width, heroChapterMin)
-			}
+		w := actionsSize.Get().Width
+		if w <= 0 {
+			return heroUnfolded
 		}
-		return a.heroLayout(d, m, actionsSize.Get().Width, readMinW, readWithChapterW, hasRead)
+		read := float32(-8) // Without a read button there is no gap after it either.
+		if verb, _, click := a.detailReadTarget(d, m, entryHero); click != nil {
+			read = heroReadWidth(verb)
+		}
+		return a.heroLayout(d, m, w-read)
 	})
 	actions.Children(func() {
 		ui.Dynamic(func() {
@@ -862,7 +885,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 			if verb, chapter, click := a.detailReadTarget(d, m, entryHero); click != nil {
 				accent, on := coverAccent(d.m, t)
 				readHov := ui.NewSignal(false)
-				minW := heroReadMinWidth(verb)
+				minW := heroReadWidth(verb)
 				read := ui.ButtonBase().Key("detail-read").Label(detailReadButtonLabel(m, verb, chapter)).Style(
 					style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Align(style.Center),
 					style.Overflow(style.Clip), style.Shrink(1),
@@ -871,10 +894,8 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 						if w <= 0 {
 							return minW
 						}
-						if room := w - layout().sideW; room < minW {
-							return max(room, 0)
-						}
-						return minW
+						// Past the last fold, clip the verb rather than push "more" out of the row.
+						return min(minW, max(w-a.heroSideWidth(d, m, layout()), 0))
 					}),
 				)
 				read.OnHover(readHov.Set)
@@ -883,17 +904,10 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true), style.NoShrink(true))
 					if chapter != "" {
 						// Hide the visual chapter title when there is too little room to show useful text. Keep it in the button's accessible name.
-						full := shapeText(chapter, style.FontSize(fontBody), 0).Width
+						need := heroReadWidth(verb) + 8 + min(shapeText(chapter, style.FontSize(fontBody), 0).Width, heroChapterMin) + a.heroSideWidth(d, m, heroUnfolded)
 						ui.Show(func() bool {
 							w := actionsSize.Get().Width
-							lay := layout()
-							if w <= 0 || !lay.quickCompact {
-								return true
-							}
-							if lay.shelfCompact || lay.addCompact || lay.quickLimit < lay.quickTotal {
-								return false
-							}
-							return w-(heroReadWidth(verb)+lay.sideW) >= min(full, heroChapterMin)
+							return w <= 0 || w >= need
 						}, func() {
 							ui.Text(chapter).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220), style.MinWidth(0), style.Shrink(1))
 						})
@@ -907,14 +921,9 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 	})
 }
 
-// heroReadMinWidth is the minimum width of the read button to show its icon and verb without clipping.
-func heroReadMinWidth(verb string) float32 {
-	return 16 + 13 + 8 + shapeText(verb, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width + 18
-}
-
-// heroReadWidth is the width of the read button including the gap before its chapter title.
+// heroReadWidth is the width of the read button without its chapter title.
 func heroReadWidth(verb string) float32 {
-	return heroReadMinWidth(verb) + 8
+	return 16 + 13 + 8 + shapeText(verb, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width + 18
 }
 
 func (a *app) descSheet(d *detail) {
