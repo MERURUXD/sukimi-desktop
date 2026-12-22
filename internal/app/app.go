@@ -251,6 +251,8 @@ type app struct {
 	// Tests cannot advance the virtual clock faster than real time while waiting for those results, or toolbar and toast timers can fire first.
 	inflight        atomic.Int32
 	readerRequest   int
+	readerReqCancel context.CancelFunc
+	readerReqDetail *detail
 	resuming        *resume    // Resume waits for each source's chapter list before planning the next chapter.
 	metaWrites      metaWriter // Queued writes for per-work reading settings.
 	layoutIndex     *layoutIndex
@@ -340,9 +342,30 @@ func (a *app) later(fn func() func()) {
 	}()
 }
 
+// cancelReaderRequest cancels any in-flight reader open request and clears its tracked handle.
+func (a *app) cancelReaderRequest() {
+	if a.readerReqCancel != nil {
+		a.readerReqCancel()
+		a.readerReqCancel = nil
+	}
+	a.readerReqDetail = nil
+}
+
 // resetSession cancels the old session context and discards session-owned UI
 // state. The caller handles the connection and the next account.
 func (a *app) resetSession() {
+	a.cancelReaderRequest()
+	if a.browse != nil {
+		a.browse.open.cancelRequest()
+	}
+	if a.search != nil && a.search.cancel != nil {
+		a.search.cancel()
+		a.search.cancel = nil
+	}
+	if a.detail != nil {
+		a.detail.cancelLoad()
+		a.detail.cancelWorkDetail()
+	}
 	a.authProblem, a.authNotice = nil, nil
 	a.atLoginErr = nil
 	// Retry actions in toasts carry work and chapter IDs from the old session.

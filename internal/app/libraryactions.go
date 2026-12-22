@@ -50,6 +50,7 @@ func (a *app) startLibraryWrite() bool {
 		return false
 	}
 	a.libraryQuery++
+	a.cancelReaderRequest()
 	a.readerRequest++
 	a.busy = false
 	return true

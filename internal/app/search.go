@@ -98,6 +98,14 @@ func (a *app) sourcesFailed(s *search) bool {
 
 func (a *app) clearSearch() {
 	a.searchInput = ""
+	if a.search != nil {
+		a.search.gen++
+		a.search.pending = false
+		if a.search.cancel != nil {
+			a.search.cancel()
+			a.search.cancel = nil
+		}
+	}
 	if a.section == sectionSearch && a.search != nil {
 		a.section = a.search.back
 		if a.section == "" {

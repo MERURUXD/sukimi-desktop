@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"image"
 	"slices"
 	"strings"
@@ -38,6 +39,7 @@ type detail struct {
 	readerMeta map[string]string // per-manga reader preferences: last fetched metadata plus edits made here
 	loading    bool              // neither snapshot nor live content has been installed yet
 	refreshing bool
+	loadCancel context.CancelFunc
 	// If the server reports a change during this fetch, discard its result and retry when the detail is still open or active in the reader.
 	again   bool
 	refetch bool // A live response updated the retained list without replacing it. On reader exit, refetch the open detail or refresh its stored snapshot.
@@ -221,6 +223,13 @@ func (a *app) openDetail(m *manga) *detail {
 	return d
 }
 
+func (d *detail) cancelLoad() {
+	if d != nil && d.loadCancel != nil {
+		d.loadCancel()
+		d.loadCancel = nil
+	}
+}
+
 func (a *app) showDetail(m *manga) *detail {
 	if a.libraryWriting {
 		a.say(a.messages().DetailLibraryUpdating())
@@ -228,7 +237,15 @@ func (a *app) showDetail(m *manga) *detail {
 	}
 	d := &detail{m: m, loading: true}
 	a.loadTrackPanel(m.id)
-	a.detail.cancelWorkDetail()
+	if old := a.detail; old != nil {
+		if a.readerReqDetail == old && a.screen != screenReader {
+			a.cancelReaderRequest()
+		}
+		if a.readerDetail() != old {
+			old.cancelLoad()
+		}
+		old.cancelWorkDetail()
+	}
 	a.detail = d
 	a.barChapterID = 0
 	a.initWorkDetail(d)
@@ -378,7 +395,13 @@ func (a *app) dropDetail() *detail {
 	d := a.detail
 	if d != nil {
 		a.detail = nil
+		if a.readerReqDetail == d && a.screen != screenReader {
+			a.cancelReaderRequest()
+		}
 		d.closeInfoSheets()
+		if a.readerDetail() != d {
+			d.cancelLoad()
+		}
 		d.cancelWorkDetail()
 		a.persistDetail(d)
 		a.sweepLater()
