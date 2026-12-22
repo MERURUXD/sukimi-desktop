@@ -58,7 +58,7 @@ func (a *app) homeSheet(p *homePage) {
 		m := homeModuleByID(id)
 		t := ui.Untrack(c.Theme)
 		msgs := locales.In(c.Locale())
-		def := homeDefaults()
+		def := a.homeDefaults()
 		close := act(func() { p.sheet = "" })
 		curStyleIdx := func() int {
 			st := a.homeStyleOf(m.id, m.styles)
@@ -250,7 +250,7 @@ func (a *app) homeSheetSize(m homeModule, span home.Span, label string, on func(
 		mygostyle.Radius(homeSheetSizeR), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
 		mygostyle.Background(ink(0.05)), mygostyle.When(on, mygostyle.Background(selected)),
 	)
-	b.OnClick(act(func() { a.setHomeLayout(home.SetSpan(a.cfg.Home, homeDefaults(), m.id, span)) }))
+	b.OnClick(act(func() { a.setHomeLayout(home.SetSpan(a.cfg.Home, a.homeDefaults(), m.id, span)) }))
 	b.Children(func() {
 		box := func(w float32) {
 			ui.Box().Style(mygostyle.Width(w), mygostyle.Height(18), mygostyle.Radius(4), mygostyle.Background(ink(0.35)), mygostyle.When(on, mygostyle.Background(mygostyle.Palette.Text)))

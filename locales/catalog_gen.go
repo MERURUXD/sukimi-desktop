@@ -6719,6 +6719,18 @@ func (msgs Messages) HomeEmptyStats() string {
 	return Catalog.Format(msgs.locale, "homeEmptyStats", nil)
 }
 
+// HomeEmptyShelf says "书架里有作品时显示"
+// in the language the app shows.
+func HomeEmptyShelf() string {
+	return Catalog.Say("homeEmptyShelf", nil)
+}
+
+// HomeEmptyShelf says "书架里有作品时显示"
+// in the language of msgs.
+func (msgs Messages) HomeEmptyShelf() string {
+	return Catalog.Format(msgs.locale, "homeEmptyShelf", nil)
+}
+
 // HomeEmptyWeek says "近七天有新章节或阅读记录时显示"
 // in the language the app shows.
 func HomeEmptyWeek() string {
@@ -6851,6 +6863,18 @@ func (msgs Messages) HomeGoLibrary() string {
 	return Catalog.Format(msgs.locale, "homeGoLibrary", nil)
 }
 
+// HomeGoShelf says "去书库的「{name}」"
+// in the language the app shows.
+func HomeGoShelf(name string) string {
+	return Catalog.Say("homeGoShelf", map[string]any{"name": name})
+}
+
+// HomeGoShelf says "去书库的「{name}」"
+// in the language of msgs.
+func (msgs Messages) HomeGoShelf(name string) string {
+	return Catalog.Format(msgs.locale, "homeGoShelf", map[string]any{"name": name})
+}
+
 // HomeGoUpdates says "去更新页"
 // in the language the app shows.
 func HomeGoUpdates() string {
@@ -6969,6 +6993,18 @@ func HomeLaterAll() string {
 // in the language of msgs.
 func (msgs Messages) HomeLaterAll() string {
 	return Catalog.Format(msgs.locale, "homeLaterAll", nil)
+}
+
+// HomeShelfAll says "「{name}」的全部"
+// in the language the app shows.
+func HomeShelfAll(name string) string {
+	return Catalog.Say("homeShelfAll", map[string]any{"name": name})
+}
+
+// HomeShelfAll says "「{name}」的全部"
+// in the language of msgs.
+func (msgs Messages) HomeShelfAll(name string) string {
+	return Catalog.Format(msgs.locale, "homeShelfAll", map[string]any{"name": name})
 }
 
 // HomeLibraryFailed says "书库载入失败"
@@ -8579,6 +8615,18 @@ func (msgs Messages) HomeWeekFilterEmptyRecent() string {
 	return Catalog.Format(msgs.locale, "homeWeekFilterEmptyRecent", nil)
 }
 
+// HomeWeekFilterEmptyShelf says "这一天「{name}」没有更新"
+// in the language the app shows.
+func HomeWeekFilterEmptyShelf(name string) string {
+	return Catalog.Say("homeWeekFilterEmptyShelf", map[string]any{"name": name})
+}
+
+// HomeWeekFilterEmptyShelf says "这一天「{name}」没有更新"
+// in the language of msgs.
+func (msgs Messages) HomeWeekFilterEmptyShelf(name string) string {
+	return Catalog.Format(msgs.locale, "homeWeekFilterEmptyShelf", map[string]any{"name": name})
+}
+
 // HomeWeekFilterEmptyUpdates says "这一天没有其余更新"
 // in the language the app shows.
 func HomeWeekFilterEmptyUpdates() string {
@@ -8637,6 +8685,18 @@ func HomeWeekFilterUpdatesShort() string {
 // in the language of msgs.
 func (msgs Messages) HomeWeekFilterUpdatesShort() string {
 	return Catalog.Format(msgs.locale, "homeWeekFilterUpdatesShort", nil)
+}
+
+// HomeWeekPickShelf says "选择书架"
+// in the language the app shows.
+func HomeWeekPickShelf() string {
+	return Catalog.Say("homeWeekPickShelf", nil)
+}
+
+// HomeWeekPickShelf says "选择书架"
+// in the language of msgs.
+func (msgs Messages) HomeWeekPickShelf() string {
+	return Catalog.Format(msgs.locale, "homeWeekPickShelf", nil)
 }
 
 // HomeWeekFinishedGroup says "已读完 · {count, number} 部"
@@ -8865,6 +8925,18 @@ func HomeWorks(count int) string {
 // in the language of msgs.
 func (msgs Messages) HomeWorks(count int) string {
 	return Catalog.Format(msgs.locale, "homeWorks", map[string]any{"count": count})
+}
+
+// HomeWorksUnread says "{count, number} 部有未读"
+// in the language the app shows.
+func HomeWorksUnread(count int) string {
+	return Catalog.Say("homeWorksUnread", map[string]any{"count": count})
+}
+
+// HomeWorksUnread says "{count, number} 部有未读"
+// in the language of msgs.
+func (msgs Messages) HomeWorksUnread(count int) string {
+	return Catalog.Format(msgs.locale, "homeWorksUnread", map[string]any{"count": count})
 }
 
 // HomeWorksAndMore says "{title} 等 {count, number} 部"

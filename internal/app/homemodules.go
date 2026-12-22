@@ -30,6 +30,7 @@ const (
 
 type homeModule struct {
 	id     string
+	title  string    // The name of the shelf it shows, if any.
 	span   home.Span // Default span, which the user can change while editing Home.
 	off    bool
 	bare   bool        // Draw a custom background without the shared solid fill or title row.
@@ -91,13 +92,16 @@ type homeCard struct {
 
 func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
 	l := a.homeLayout()
-	def := homeDefaults()
+	def := a.homeDefaults()
 	span := func(id string) home.Span { return l.SpanOf(def, id) }
 	vis := l.Visible()
 	var ids []string
 	blocks := map[string]homeCard{}
 	for _, id := range vis {
-		m := homeModuleByID(id)
+		m, ok := a.homeModule(id)
+		if !ok {
+			continue
+		}
 		inner := full
 		if span(id) == home.Half {
 			inner = home.HalfW(full)
@@ -445,11 +449,11 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 	return homeBlock{
 		meta: msgs.HomeWorks(len(items)),
 		action: func() {
-			homeAllButton("laterAll", msgs.HomeLaterAll(), func() {
-				// Close the retained detail view so it cannot cover the Read Later category after switching sections (as in openFavorites).
-				a.section, a.detail, a.picking, a.shelf.key = sectionLib, nil, false, shelfKey{kind: shelfLater}
-				a.shelfList.ScrollTo(0, s.Start)
-			})
+			key, label := shelfKey{kind: shelfLater}, msgs.HomeLaterAll()
+			if b, ok := a.bookshelf(key); ok && b.name != "" {
+				label = msgs.HomeShelfAll(b.name)
+			}
+			homeAllButton("laterAll", label, func() { a.openShelf(key) })
 		},
 		body: func() { a.homeTileRow("later", tiles, n, w, 0) },
 	}, true

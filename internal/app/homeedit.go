@@ -14,9 +14,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *app) homeLayout() home.Layout { return home.Normalize(a.cfg.Home, homeDefaults()) }
+func (a *app) homeLayout() home.Layout { return home.Normalize(a.cfg.Home, a.homeDefaults()) }
 
 func (a *app) setHomeLayout(l home.Layout) {
+	// Shelves start hidden, so only those on Home need a place.
+	gone := func(id string) bool {
+		return strings.HasPrefix(id, homeShelfPrefix) && slices.Contains(l.Hidden, id)
+	}
+	l.Order = slices.DeleteFunc(slices.Clone(l.Order), gone)
+	l.Hidden = slices.DeleteFunc(slices.Clone(l.Hidden), func(id string) bool { return strings.HasPrefix(id, homeShelfPrefix) })
 	a.cfg.Home = l
 	a.saveConfig()
 	touch()
@@ -118,7 +124,6 @@ func (a *app) homeAddPanel(p *homePage) {
 	winSize := c.Size()
 	ui.Show(live(func() bool { return p.editing }), func() {
 		m := locales.In(c.Locale())
-		def := homeDefaults()
 		close := act(func() { p.adding = false })
 		bottom := float32(homeBarBottom + barH + 8)
 		openSheet(&p.adding, sheetSpec{
@@ -159,33 +164,32 @@ func (a *app) homeAddPanel(p *homePage) {
 				)
 			},
 			body: func() {
-				ui.DynamicOn(live(func() string {
-					return strings.Join(a.homeLayout().Hidden, "\x00")
-				}), func(string) {
-					hidden := a.homeLayout().Hidden
-					if len(hidden) == 0 {
-						ui.Text(m.HomeAllWidgetsAdded()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(8))
-						return
-					}
+				ui.Show(live(func() bool { return len(a.homeAdds()) == 0 }), func() {
+					ui.Text(m.HomeAllWidgetsAdded()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(8))
+				})
+				ui.Show(live(func() bool { return len(a.homeAdds()) > 0 }), func() {
 					ui.ScrollView().Key("homeAddList").Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
-						for _, id := range hidden {
-							id := id
-							module := homeModuleByID(id)
-							title := homeModuleTitle(m, id)
-							ui.Row().Key("add:"+id).Style(style.Padding(8), style.Gap(12), style.Align(style.Center)).Children(func() {
-								ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-									ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-									ui.Text(homeEmptyHintText(m, module.id)).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true), style.MinWidth(0))
+						ui.DynamicOn(live(func() string { return fmt.Sprint(a.homeAdds()) }), func(string) {
+							list := a.homeAdds()
+							for i, x := range list {
+								if x.shelf && i > 0 && !list[i-1].shelf {
+									ui.Text(m.ShelfTabs()).Key("shelves").Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(kitTokens().InkSecondary), style.Padding(12, 8, 4, 8), style.SingleLine(true))
+								}
+								ui.Row().Key("add:"+x.id).Style(style.Padding(8), style.Gap(12), style.Align(style.Center)).Children(func() {
+									ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+										ui.Text(x.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+										ui.Text(x.hint).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true), style.MinWidth(0))
+									})
+									add := solidFace(ui.ButtonBase().Key("add").Label(m.HomeAddWidgetTitle(x.title)).Style(style.Width(28), style.Height(28), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)), style.Palette.Text, 14)
+									addHov := ui.NewSignal(false)
+									add.OnHover(addHov.Set)
+									add.Children(func() {
+										animIcon(iconPlus, 12, iconAnimOpts{Hovered: addHov.Get, Color: style.Palette.Background})
+									}).
+										OnClick(act(func() { a.setHomeLayout(home.Restore(a.cfg.Home, a.homeDefaults(), x.id)) }))
 								})
-								add := solidFace(ui.ButtonBase().Key("add").Label(m.HomeAddWidgetTitle(title)).Style(style.Width(28), style.Height(28), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)), style.Palette.Text, 14)
-								addHov := ui.NewSignal(false)
-								add.OnHover(addHov.Set)
-								add.Children(func() {
-									animIcon(iconPlus, 12, iconAnimOpts{Hovered: addHov.Get, Color: style.Palette.Background})
-								}).
-									OnClick(act(func() { a.setHomeLayout(home.Restore(a.cfg.Home, def, id)) }))
-							})
-						}
+							}
+						})
 					})
 				})
 			},
@@ -394,7 +398,7 @@ func (a *app) homeLive(d *homeDrag, cards []homeCard, h, full float32) ([]homeCa
 		d.end()
 		return cards, h
 	}
-	l, def := a.homeLayout(), homeDefaults()
+	l, def := a.homeLayout(), a.homeDefaults()
 	span := func(id string) home.Span { return l.SpanOf(def, id) }
 	if d.gesture == homeLifted {
 		d.at = home.DropAt(ids, d.id, span, full, d.px-d.offX+me.cell.W/2, d.py-d.offY+home.CardH/2)
@@ -436,7 +440,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
-	m := homeModuleByID(id)
+	m, _ := a.homeModule(id)
 	// A card animating out is no longer in the current layout; retain its last frame.
 	var last homeCard
 	var at, n int
@@ -457,7 +461,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 		}
 		return cur().cell.W
 	}
-	title := homeModuleTitle(msgs, id)
+	title := m.name(msgs)
 	card := ui.Column().Key("card:"+id).Role(ui.RoleGroup).Label(title).Focusable().Style(
 		style.Position(style.Absolute), style.Height(home.CardH), style.Radius(chromeR),
 		style.Left(func() float32 {
@@ -523,7 +527,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 		style.When(func() bool { return !cur().mod.bare },
 			style.Padding(homeCardPad), style.Gap(homeHeadGap), style.Background(homeCardColor(t))),
 	)
-	a.homeHold(p, d, grid, card, id)
+	a.homeHold(p, d, grid, card, m)
 	a.rowMenu(card, "card:"+id, msgs.HomeModuleActionsQuoted(title), func() []menuItem { cur(); return a.homeCardMenu(p, m, at, n) })
 	card.OnKey(func(k ui.KeyEvent) bool {
 		if k.Mods != moveMods() || k.Key != ui.KeyLeft && k.Key != ui.KeyRight {
@@ -587,7 +591,7 @@ func homeCardFace(m homeModule, b homeBlock, inert bool) {
 	c := ui.Current()
 	if !m.bare {
 		msgs := locales.In(c.Locale())
-		sectionHead(homeModuleTitle(msgs, m.id), b.meta, b.action).Style(style.MinHeight(ctrlH), style.NoShrink(true)).IgnoreInput(inert)
+		sectionHead(m.name(msgs), b.meta, b.action).Style(style.MinHeight(ctrlH), style.NoShrink(true)).IgnoreInput(inert)
 	}
 	ui.Column().Style(style.Grow(1), style.MinHeight(0)).IgnoreInput(inert).Children(func() {
 		if b.body != nil {
@@ -598,7 +602,8 @@ func homeCardFace(m homeModule, b homeBlock, inert bool) {
 
 // homeHold lifts a card after a long press outside edit mode, or after movement past homeSlop in edit mode.
 // Release commits the drop; pointer cancellation or Escape returns the card to its original slot.
-func (a *app) homeHold(p *homePage, d *homeDrag, grid, card ui.Element, id string) {
+func (a *app) homeHold(p *homePage, d *homeDrag, grid, card ui.Element, m homeModule) {
+	id := m.id
 	c := ui.Current()
 	var cancelHold func()
 	clearHold := func() {
@@ -655,10 +660,10 @@ func (a *app) homeHold(p *homePage, d *homeDrag, grid, card ui.Element, id strin
 			}
 			canceled := e.Kind == ui.PointerCancel
 			if d.gesture == homeLifted && !canceled {
-				a.setHomeLayout(home.MoveTo(a.cfg.Home, homeDefaults(), id, d.at))
+				a.moveHome(id, d.at)
 			}
 			// An undragged click in edit mode opens the widget editor when the module offers multiple styles.
-			if d.gesture == homeArmed && p.editing && !canceled && len(homeModuleByID(id).styles) > 1 {
+			if d.gesture == homeArmed && p.editing && !canceled && len(m.styles) > 1 {
 				p.openSheet(id)
 			}
 			if d.gesture == homeLifted || d.gesture == homeSpent {
@@ -677,8 +682,7 @@ func (a *app) homeMove(id string, d int) {
 	if i < 0 || i+d < 0 || i+d >= len(shown) {
 		return
 	}
-	at := slices.Index(a.homeLayout().Visible(), shown[i+d])
-	a.setHomeLayout(home.MoveTo(a.cfg.Home, homeDefaults(), id, at))
+	a.moveHome(id, i+d)
 }
 
 // homeStyleOf falls back to the default if the saved style is no longer in the module's style list.
@@ -690,19 +694,19 @@ func (a *app) homeStyleOf(id string, styles []homeStyle) string {
 	return ""
 }
 
-func (a *app) homeSpan(id string) home.Span { return a.homeLayout().SpanOf(homeDefaults(), id) }
+func (a *app) homeSpan(id string) home.Span { return a.homeLayout().SpanOf(a.homeDefaults(), id) }
 
 func (a *app) toggleHomeSpan(id string) {
 	s := home.Full
 	if a.homeSpan(id) == home.Full {
 		s = home.Half
 	}
-	a.setHomeLayout(home.SetSpan(a.cfg.Home, homeDefaults(), id, s))
+	a.setHomeLayout(home.SetSpan(a.cfg.Home, a.homeDefaults(), id, s))
 }
 
 func (a *app) homeCardMenu(p *homePage, m homeModule, i, n int) []menuItem {
 	msgs := a.messages()
-	def := homeDefaults()
+	def := a.homeDefaults()
 	size := msgs.HomeMakeFull()
 	if a.homeSpan(m.id) == home.Full {
 		size = msgs.HomeMakeHalf()
@@ -736,8 +740,8 @@ func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, frame *
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
-	title := homeModuleTitle(msgs, m.id)
-	def := homeDefaults()
+	title := m.name(msgs)
+	def := a.homeDefaults()
 	rm := ui.ButtonBase().Key("homeRemove").Label(msgs.HomeRemoveModule(title)).Tooltip(msgs.HomeRemoveFromHome()).
 		Style(style.Position(style.Absolute), style.Left(homeRemoveAt), style.Top(homeRemoveAt), style.Width(homeRemoveD), style.Height(homeRemoveD),
 			style.Radius(homeRemoveD/2), style.Align(style.Center), style.Justify(style.Center), style.ZIndex(2))
@@ -839,7 +843,7 @@ func homeEmptyBody(m homeModule) func() {
 		msgs := locales.In(c.Locale())
 		ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
 			ui.Text(msgs.HomeNoContent()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			ui.Text(homeEmptyHintText(msgs, m.id)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+			ui.Text(m.emptyHint(msgs)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 		})
 	}
 }
