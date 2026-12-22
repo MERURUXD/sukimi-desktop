@@ -57,7 +57,9 @@ const (
 // shelfBatch groups the entries of one user action, which share a request.
 type shelfBatch struct {
 	seq    uint64
-	failed func(error)
+	done   func(error) // Runs with nil once all of it is saved, or with the error of each request that failed.
+	open   int         // Entries without a result yet.
+	broken bool        // Part of it failed, or was replaced by a later action.
 }
 
 type shelfWrite struct {
@@ -117,10 +119,22 @@ type shelfWrites struct {
 	entries map[shelfWriteKey]*shelfWrite
 	seq     uint64
 	busy    [shelfLanes]bool
+	saved   []*shelfBatch // Complete batches whose callbacks are due.
+	chores  []shelfChore
+}
+
+// shelfChore is library work that follows the entries of some manga, such as
+// creating a shelf or taking back an addition. It runs in the library lane.
+type shelfChore struct {
+	ids []int
+	run func()
 }
 
 // unsent reports whether quitting now would lose a change.
 func (q *shelfWrites) unsent() bool {
+	if len(q.chores) > 0 || slices.Contains(q.busy[:], true) {
+		return true
+	}
 	for _, w := range q.entries {
 		if w.phase != shelfSettled {
 			return true
@@ -150,12 +164,14 @@ func (w *shelfWrite) lane(kind shelfKind) shelfLane {
 }
 
 // putOnShelf adds ids to a shelf or takes them off it. The change shows at once
-// and is sent when possible; failed, which may be nil, runs if it is undone.
+// and is sent when possible. done, which may be nil, runs with nil once the
+// server has all of it, and with the error for every part that is undone. It does
+// not run for what a later action replaced.
 //
 // Shelves that need library members return errShelfNeedsLibrary for others,
 // changing nothing, unless addToLibrary allows adding them on the way. Servers
 // without work-level edits cannot do both in one request and always refuse.
-func (a *app) putOnShelf(key shelfKey, ids []int, on, addToLibrary bool, failed func(error)) error {
+func (a *app) putOnShelf(key shelfKey, ids []int, on, addToLibrary bool, done func(error)) error {
 	b, ok := a.bookshelf(key)
 	switch {
 	case a.conn == nil:
@@ -178,7 +194,7 @@ func (a *app) putOnShelf(key shelfKey, ids []int, on, addToLibrary bool, failed 
 		q.entries = make(map[shelfWriteKey]*shelfWrite)
 	}
 	q.seq++
-	batch := &shelfBatch{seq: q.seq, failed: failed}
+	batch := &shelfBatch{seq: q.seq, done: done, open: 1} // Held open until every entry is in.
 	for _, id := range ids {
 		inLibrary := a.inLibraryFor(b, id)
 		k := shelfWriteKey{key, a.shelfRef(b, id)}
@@ -193,6 +209,12 @@ func (a *app) putOnShelf(key shelfKey, ids []int, on, addToLibrary bool, failed 
 			}
 			q.entries[k] = w
 		}
+		if w.batch != batch {
+			if w.batch != nil {
+				w.batch.broken = true
+			}
+			batch.open++
+		}
 		w.id, w.want, w.batch = id, on, batch
 		w.add = on && b.needsLibrary() && !inLibrary
 		if w.phase == shelfSending {
@@ -201,8 +223,39 @@ func (a *app) putOnShelf(key shelfKey, ids []int, on, addToLibrary bool, failed 
 		w.phase = shelfQueued
 		a.settleShelfWrite(b, k)
 	}
+	q.close(batch)
 	a.runShelfWrites()
 	return nil
+}
+
+// close counts one entry of b as saved.
+func (q *shelfWrites) close(b *shelfBatch) {
+	if b.open--; b.open == 0 && !b.broken && b.done != nil {
+		q.saved = append(q.saved, b)
+	}
+}
+
+// reportSavedShelves runs the callbacks of complete batches, which may start
+// new writes, so it must not run while entries are being changed.
+func (a *app) reportSavedShelves() {
+	saved := a.shelfWrites.saved
+	a.shelfWrites.saved = nil
+	for _, b := range saved {
+		b.done(nil)
+	}
+}
+
+// failShelves reports an error to each batch it broke, in the order the user acted.
+func failShelves(broken []*shelfBatch, err error) {
+	slices.SortFunc(broken, func(x, y *shelfBatch) int { return cmp.Compare(x.seq, y.seq) })
+	for _, b := range broken {
+		b.broken = true
+	}
+	for _, b := range broken {
+		if b.done != nil {
+			b.done(err)
+		}
+	}
 }
 
 // shelfMarksLoaded is looser than marksReady: grouped edits make marks unready
@@ -222,11 +275,13 @@ func (a *app) settleShelfWrite(b bookshelf, k shelfWriteKey) bool {
 	case w.wrote:
 		if w.sent == w.want && (w.sentAdd || !w.add) {
 			w.phase = shelfSettled
+			a.shelfWrites.close(w.batch)
 			return true
 		}
 		return false
 	case a.shelfConfirmed(b, w.id) == triOf(w.want):
 		delete(a.shelfWrites.entries, k)
+		a.shelfWrites.close(w.batch)
 		return true
 	}
 	return false
@@ -235,7 +290,7 @@ func (a *app) settleShelfWrite(b bookshelf, k shelfWriteKey) bool {
 // kickShelfWrites retries blocked writes once the current callback is done. A
 // caller that just released a lock may be about to take it again.
 func (a *app) kickShelfWrites() {
-	if len(a.shelfWrites.entries) > 0 {
+	if len(a.shelfWrites.entries)+len(a.shelfWrites.chores) > 0 {
 		a.later(func() func() { return a.runShelfWrites })
 	}
 }
@@ -246,6 +301,30 @@ func (a *app) runShelfWrites() {
 		for a.conn != nil && !a.shelfWrites.busy[lane] && a.sendShelfWrite(lane) {
 		}
 	}
+	a.runShelfChore()
+	a.reportSavedShelves()
+}
+
+// addShelfChore runs a chore once the entries of ids have been sent and the
+// library lane is free.
+func (a *app) addShelfChore(ids []int, run func()) {
+	a.shelfWrites.chores = append(a.shelfWrites.chores, shelfChore{ids, run})
+	a.runShelfWrites()
+}
+
+func (a *app) runShelfChore() {
+	q := &a.shelfWrites
+	if len(q.chores) == 0 || a.conn == nil || q.busy[shelfLaneLibrary] || a.libraryWriting || a.libraryStale {
+		return
+	}
+	next := q.chores[0]
+	for _, w := range q.entries {
+		if w.phase != shelfSettled && slices.Contains(next.ids, w.id) {
+			return
+		}
+	}
+	q.chores = slices.Delete(q.chores, 0, 1)
+	next.run()
 }
 
 // recheckShelfTargets compares queued entries with the library and works as
@@ -272,12 +351,7 @@ func (a *app) recheckShelfTargets() {
 	if len(moved) == 0 {
 		return
 	}
-	slices.SortFunc(moved, func(x, y *shelfBatch) int { return cmp.Compare(x.seq, y.seq) })
-	for _, batch := range moved {
-		if batch.failed != nil {
-			batch.failed(errShelfWorkChanged)
-		}
-	}
+	failShelves(moved, errShelfWorkChanged)
 	a.finishTrackingQuit()
 }
 
@@ -353,7 +427,7 @@ func (a *app) sendShelfWrite(lane shelfLane) bool {
 func (a *app) finishShelfWrite(lane shelfLane, keys []shelfWriteKey, on, current bool, err error) {
 	q := &a.shelfWrites
 	q.busy[lane] = false
-	var failed func(error)
+	var broken []*shelfBatch
 	for _, k := range keys {
 		w := q.entries[k]
 		if err == nil {
@@ -365,19 +439,19 @@ func (a *app) finishShelfWrite(lane shelfLane, keys []shelfWriteKey, on, current
 			w.phase = shelfQueued
 			w.unsure = w.unsure || err != nil
 		case err != nil:
-			if w.batch.failed != nil {
-				failed = w.batch.failed
+			if !slices.Contains(broken, w.batch) {
+				broken = append(broken, w.batch)
 			}
 			delete(q.entries, k)
 		case current:
 			delete(q.entries, k)
+			q.close(w.batch)
 		default:
 			w.phase = shelfSettled
+			q.close(w.batch)
 		}
 	}
-	if failed != nil {
-		failed(err)
-	}
+	failShelves(broken, err)
 	a.runShelfWrites()
 	a.finishTrackingQuit()
 }
@@ -507,6 +581,10 @@ func (sel librarySelection) setShelf(ctx context.Context, s backend.Conn, b book
 		_, err := s.ChangeCategories(ctx, sel.ids, edit.Categories, edit.Remove)
 		return err
 	}
+	return sel.edit(ctx, s, edit)
+}
+
+func (sel librarySelection) edit(ctx context.Context, s backend.Conn, edit backend.WorkLibraryEdit) error {
 	err := sel.editor.EditWorkLibrary(ctx, edit)
 	if !errors.Is(err, backend.ErrRejected) {
 		return err

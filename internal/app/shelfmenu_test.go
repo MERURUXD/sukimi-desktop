@@ -1,0 +1,483 @@
+package app
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
+	"github.com/egoist/mygo/ui"
+)
+
+// setShelf changes a shelf the way a tap does, reporting failures as notices.
+func (h *harness) setShelf(key shelfKey, on bool, ids ...int) {
+	h.t.Helper()
+	act(func() {
+		b, _ := h.a.bookshelf(key)
+		tap := shelfTap{key: key, name: b.label(zh), ids: ids, on: on}
+		h.a.sendShelfTap(tap, func(err error) {
+			if err != nil {
+				h.a.failShelfTap(tap, err)
+			}
+		})
+	})()
+}
+
+// shelvesIdle waits until every shelf change is saved and shown by its store.
+func (h *harness) shelvesIdle() {
+	h.t.Helper()
+	h.until("shelf changes to settle", func() bool {
+		q := &h.a.shelfWrites
+		return !q.unsent() && len(q.entries) == 0 && !h.a.busy && !h.a.libraryWriting
+	})
+}
+
+func (h *harness) openSubmenu() {
+	h.t.Helper()
+	if err := h.tt.Hover(zh.ShelfPutOn()); err != nil {
+		h.t.Fatal(err)
+	}
+	h.settle()
+	if h.a.menu == nil || h.a.menu.child == nil || h.a.menu.child.shelves == nil {
+		h.t.Fatalf("the shelf menu did not open: %q", h.tt.Texts())
+	}
+}
+
+func (h *harness) pickFromSubmenu(shelf string) {
+	h.t.Helper()
+	h.openSubmenu()
+	h.click(shelf)
+}
+
+// newShelfMenuHarness signs in to a server with shelves 周更, 通勤时看, 短篇 and
+// the smart shelf 攒着看, which holds 雾港来信.
+func newShelfMenuHarness(t *testing.T) *workShelf {
+	t.Helper()
+	w := newWorkShelf(t, unifiedBook(
+		unifiedSource{source: "竹林书屋", title: "潮汐之间", chapters: numbered("第%d话", 1, 10)},
+		unifiedSource{source: "青空漫画", title: "潮汐之间 连载版", chapters: numbered("第%d話", 1, 12)},
+		unifiedSource{source: "星火书社", title: "长夜行", chapters: numbered("第%d话", 1, 8)},
+		unifiedSource{source: "竹林书屋", title: "雾港来信", chapters: numbered("第%d话", 1, 30)},
+	), []int{0, 1})
+	for _, name := range []string{"周更", "通勤时看", "短篇"} {
+		if _, err := w.s.Admin().CreateCategory(t.Context(), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rule := api.ShelfRule{Field: "unread", Op: "gte", Number: 20}
+	if _, err := w.s.Admin().CreateShelf(t.Context(), api.SaveShelf{Name: "攒着看", Match: "all", Position: 1, Rules: []api.ShelfRule{rule}}); err != nil {
+		t.Fatal(err)
+	}
+	act(w.a.loadLibrary)()
+	act(w.a.loadSmartShelves)()
+	w.until("shelves", func() bool {
+		return !w.a.busy && w.shelf("短篇").key.id != 0 && w.shelf("攒着看").key.id != 0 && w.a.onShelf(w.shelf("攒着看"), w.ids[3]) == shelves.MatchYes
+	})
+	w.settle()
+	return w
+}
+
+func (w *workShelf) shelf(name string) bookshelf {
+	for _, b := range w.a.bookshelves() {
+		if b.label(zh) == name {
+			return b
+		}
+	}
+	return bookshelf{}
+}
+
+func (w *workShelf) on(name string, id int) bool {
+	return w.a.onShelf(w.shelf(name), id) == shelves.MatchYes
+}
+
+// checked reports the tick of a menu row.
+func (w *workShelf) checked(name string) bool {
+	w.t.Helper()
+	for _, n := range w.tt.AccessAll() {
+		if n.Name == name && n.Role == ui.RoleMenuItemCheckBox {
+			return n.Checked
+		}
+	}
+	return w.tt.Checked(name)
+}
+
+func (w *workShelf) openDetail(title string) {
+	w.t.Helper()
+	w.click(title)
+	w.until("details of "+title, func() bool { return w.a.detail != nil && !w.a.detail.loading })
+	w.settle()
+}
+
+// openShelves opens the shelf menu of the detail page from the keyboard's or a pointer's click.
+func (w *workShelf) openShelves() {
+	w.t.Helper()
+	w.click(zh.ShelfButtonCount(w.a.heroShelves(w.a.detail).count))
+	w.settle()
+	if m := w.a.menus["shelves"]; m == nil || !m.open {
+		w.t.Fatalf("the shelf menu did not open: %q", w.tt.Texts())
+	}
+}
+
+func (w *workShelf) menuOpen(key string) bool { return w.a.menus[key] != nil && w.a.menus[key].open }
+
+func TestShelfMenuTogglesWithoutClosing(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	id := w.ids[2]
+	w.openDetail("长夜行")
+	w.openShelves()
+	for _, name := range []string{"周更", "短篇"} {
+		w.click(name)
+		if !w.menuOpen("shelves") || !w.checked(name) {
+			t.Fatalf("%s: open %v, ticked %v", name, w.menuOpen("shelves"), w.checked(name))
+		}
+	}
+	w.shelvesIdle()
+	if !w.on("周更", id) || !w.on("短篇", id) {
+		t.Fatal("the shelves were not changed")
+	}
+	w.click("周更")
+	w.shelvesIdle()
+	if w.on("周更", id) || w.checked("周更") {
+		t.Fatal("a second tap did not take the work off")
+	}
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	if w.menuOpen("shelves") || !w.tt.HasText(zh.ShelfButtonCount(1)) {
+		t.Fatalf("open %v, button not updated: %q", w.menuOpen("shelves"), w.tt.Texts())
+	}
+}
+
+func TestShelfMenuKeyboard(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	id := w.ids[2]
+	w.openDetail("长夜行")
+	w.openShelves()
+	w.tt.Type("短")
+	w.settle()
+	if w.tt.HasText("通勤时看") {
+		t.Fatal("the search did not narrow the list")
+	}
+	w.tt.Key(0, ui.KeyEnter)
+	w.shelvesIdle()
+	if !w.on("短篇", id) {
+		t.Fatal("Enter did not pick the first match")
+	}
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	if !w.menuOpen("shelves") || !w.tt.HasText("通勤时看") {
+		t.Fatal("Escape should clear the search first")
+	}
+	// Moving up from the search field reaches the last entry.
+	p := w.a.menus["shelves"].shelves
+	w.tt.Key(0, ui.KeyDown)
+	if p.hi != 0 {
+		t.Fatalf("Down highlighted %d", p.hi)
+	}
+	w.tt.Key(0, ui.KeyUp)
+	if want := len(w.a.offeredShelves(p.shelfTargets)) + 1; p.hi != want {
+		t.Fatalf("Up from the first entry highlighted %d, want the last, %d", p.hi, want)
+	}
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	if w.menuOpen("shelves") {
+		t.Fatal("Escape did not close the menu")
+	}
+}
+
+func TestShelfMenuCreatesShelf(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	w.openDetail("长夜行")
+	w.openShelves()
+	w.tt.Type("慢慢看")
+	w.settle()
+	w.tt.Key(0, ui.KeyEnter)
+	w.until("the new shelf", func() bool { return w.shelf("慢慢看").key.id != 0 })
+	w.shelvesIdle()
+	w.settle()
+	if !w.on("慢慢看", w.ids[2]) || !w.checked("慢慢看") {
+		t.Fatal("the work is not on the new shelf")
+	}
+	created := func() bool { return w.tt.HasText(zh.ShelfCreated("慢慢看")) }
+	if created() {
+		t.Fatal("a notice covers the open menu")
+	}
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	w.until("the notice", created)
+	w.settle()
+	w.click(zh.SettingsUndo())
+	w.until("the shelf to go", func() bool { return w.shelf("慢慢看").key.id == 0 })
+	w.shelvesIdle()
+}
+
+func TestShelfMenuShowsFailureInPlace(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	w.openDetail("长夜行")
+	w.openShelves()
+	w.down.Store(true)
+	w.click("周更")
+	p := w.a.menus["shelves"].shelves
+	key := w.shelf("周更").key
+	w.until("the failure", func() bool { return p.failed[key] != nil })
+	w.settle()
+	if why := p.failed[key](zh); !w.tt.HasText(why) || w.checked("周更") {
+		t.Fatalf("the row does not show %q: %q", why, w.tt.Texts())
+	}
+	if w.failures() != 0 {
+		t.Fatal("the same failure is announced twice")
+	}
+	w.down.Store(false)
+	w.click("周更")
+	w.shelvesIdle()
+	if p.failed[key] != nil || !w.on("周更", w.ids[2]) {
+		t.Fatal("trying again did not clear the failure")
+	}
+
+	// With the menu closed, the failure needs a notice.
+	w.down.Store(true)
+	w.click("短篇")
+	w.tt.Key(0, ui.KeyEscape)
+	w.until("the notice", func() bool { return w.failures() == 1 })
+	w.down.Store(false)
+}
+
+// The second click of a double click lands on the menu that just opened.
+func TestShelfMenuIgnoresDoubleClick(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	w.openDetail("长夜行")
+	r, ok := w.tt.Find(zh.ShelfButtonCount(0))
+	if !ok {
+		t.Fatalf("no shelf button: %q", w.tt.Texts())
+	}
+	at := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+	w.tt.ClickAt(at)
+	w.tt.Frame()
+	w.tt.ClickAt(at)
+	w.settle()
+	if len(w.a.shelfWrites.entries) != 0 || !w.menuOpen("shelves") {
+		t.Fatalf("a double click changed a shelf or closed the menu: %+v", w.a.shelfWrites.entries)
+	}
+}
+
+func TestShelfSubmenuClosesAlone(t *testing.T) {
+	for name, key := range map[string]ui.Key{"left": ui.KeyLeft, "escape": ui.KeyEscape} {
+		t.Run(name, func(t *testing.T) {
+			w := newShelfMenuHarness(t)
+			if err := w.tt.RightClick("长夜行"); err != nil {
+				t.Fatal(err)
+			}
+			w.settle()
+			w.openSubmenu()
+			w.tt.Type("周")
+			w.settle()
+			if key == ui.KeyEscape {
+				w.tt.Key(0, key)
+				w.settle()
+				if w.a.menu == nil || w.a.menu.child == nil {
+					t.Fatal("Escape closed the menu before clearing the search")
+				}
+			} else {
+				w.tt.Key(0, key) // Moves the caret.
+				w.settle()
+				if w.a.menu == nil || w.a.menu.child == nil {
+					t.Fatal("Left closed the menu while the search has text")
+				}
+				w.tt.Key(0, ui.KeyDelete)
+				w.settle()
+			}
+			w.tt.Key(0, key)
+			w.settle()
+			if w.a.menu == nil || w.a.menu.child != nil {
+				t.Fatalf("want only the submenu closed, got %+v", w.a.menu)
+			}
+			w.tt.Key(0, ui.KeyEscape)
+			w.settle()
+			if w.a.menu != nil {
+				t.Fatal("the parent menu did not close")
+			}
+		})
+	}
+}
+
+func TestShelfSubmenuFromKeyboard(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	if err := w.tt.RightClick("长夜行"); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	i := slices.IndexFunc(w.a.menu.items, func(it menuItem) bool { return it.shelves != nil })
+	for w.a.menu.hi != i {
+		w.tt.Key(0, ui.KeyDown)
+	}
+	w.tt.Key(0, ui.KeyRight)
+	w.settle()
+	if w.a.menu.child == nil || w.a.menu.child.shelves == nil {
+		t.Fatal("Right did not open the shelves")
+	}
+	w.tt.Type("周")
+	w.settle()
+	w.tt.Key(0, ui.KeyEnter)
+	w.shelvesIdle()
+	if !w.on("周更", w.ids[2]) || w.a.menu == nil {
+		t.Fatal("Enter should put the work on the shelf and leave the menu open")
+	}
+}
+
+func TestShelfMenuSmartShelves(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	w.openDetail("雾港来信")
+	w.openShelves()
+	id, saving := w.ids[3], w.shelf("攒着看")
+	for _, step := range []struct {
+		on           bool
+		note, action string
+	}{
+		{true, zh.ShelfSmartMatched(), zh.ShelfSmartRemove()},
+		{false, zh.ShelfSmartExcluded(), zh.ShelfSmartAdd()},
+		{true, zh.ShelfSmartMatched(), zh.ShelfSmartRemove()},
+	} {
+		p := w.a.menus["shelves"].shelves
+		row := w.a.shelfRow(zh, p, saving.key)
+		if row.on != step.on || row.note != step.note || row.action != step.action || w.on("攒着看", id) != step.on {
+			t.Fatalf("the row is %+v, want %+v", row, step)
+		}
+		act(func() { w.a.tapPickedShelf(p, saving.key) })()
+		w.shelvesIdle()
+	}
+
+	// NSFW is about the content, so it says marked instead of matched.
+	i := slices.IndexFunc(w.a.bookshelves(), func(b bookshelf) bool { return b.system })
+	if i < 0 {
+		t.Fatal("no NSFW shelf")
+	}
+	nsfw := w.a.bookshelves()[i]
+	row := w.a.shelfRow(zh, w.a.menus["shelves"].shelves, nsfw.key)
+	if row.on || row.note != zh.ShelfNSFWUnmatched() || row.action != zh.ShelfNSFWAdd() {
+		t.Fatalf("the NSFW row is %+v", row)
+	}
+}
+
+func TestPickBarPutsSelectionOnShelf(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	w.setShelf(w.shelf("周更").key, true, w.ids[2])
+	w.shelvesIdle()
+	w.click(zh.LibraryMultiSelect())
+	w.click("长夜行")
+	w.click("雾港来信")
+	w.settle()
+	w.click(zh.ShelfPutOn())
+	w.settle()
+	if !w.tt.HasText(zh.LibraryAlreadyInCategories(1)) || w.checked("周更") {
+		t.Fatalf("a partly included selection is not shown: %q", w.tt.Texts())
+	}
+	act(func() { w.a.tapPickedShelf(w.a.menus["pick-shelves"].shelves, w.shelf("周更").key) })()
+	w.shelvesIdle()
+	w.settle()
+	if !w.on("周更", w.ids[2]) || !w.on("周更", w.ids[3]) || !w.a.picking || !w.menuOpen("pick-shelves") {
+		t.Fatalf("on %v %v, picking %v, open %v", w.on("周更", w.ids[2]), w.on("周更", w.ids[3]), w.a.picking, w.menuOpen("pick-shelves"))
+	}
+}
+
+// Servers that file each source on its own list the sources in multi-select, so
+// every shelf applies to them, even those of one work.
+func TestPickBarFilesSourcesOnOlderServers(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	act(func() { w.a.workEditor = nil })()
+	w.click(zh.LibraryMultiSelect())
+	w.click("潮汐之间")
+	w.settle()
+	w.click(zh.ShelfPutOn())
+	w.settle()
+	for _, name := range []string{"周更", "短篇"} {
+		if !w.tt.HasExactText(name) {
+			t.Errorf("%s is missing: %q", name, w.tt.Texts())
+		}
+	}
+}
+
+// Taking works off the shelf on screen removes their covers, but the menu that
+// did it stays for the next change.
+func TestPickBarMenuOutlivesCovers(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	weekly := w.shelf("周更").key
+	w.setShelf(weekly, true, w.ids[2], w.ids[3])
+	w.shelvesIdle()
+	act(func() { w.a.selectShelfCategory(int(weekly.id)) })()
+	w.settle()
+	w.click(zh.LibraryMultiSelect())
+	w.click("长夜行")
+	w.settle()
+	w.click(zh.ShelfPutOn())
+	w.settle()
+	act(func() { w.a.tapPickedShelf(w.a.menus["pick-shelves"].shelves, weekly) })()
+	w.shelvesIdle()
+	w.settle()
+	if w.on("周更", w.ids[2]) || !w.menuOpen("pick-shelves") {
+		t.Fatalf("on %v, open %v", w.on("周更", w.ids[2]), w.menuOpen("pick-shelves"))
+	}
+	act(func() { w.a.tapPickedShelf(w.a.menus["pick-shelves"].shelves, w.shelf("短篇").key) })()
+	w.shelvesIdle()
+	if !w.on("短篇", w.ids[2]) || w.on("短篇", w.ids[3]) {
+		t.Fatal("the next change did not reach the same work")
+	}
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	if !w.tt.HasText(zh.ShelfTaken(1, "周更")) {
+		t.Fatalf("no way back for the cover that left: %q", w.tt.Texts())
+	}
+}
+
+// The order of recent shelves holds while the menu is open, so a second tap
+// lands on the same shelf.
+func TestRecentShelvesHoldStillInMenu(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	for _, name := range []string{"周更", "短篇"} {
+		act(func() { w.a.useShelf(w.shelf(name).key) })()
+	}
+	w.openDetail("长夜行")
+	w.openShelves()
+	want := []shelfKey{w.shelf("短篇").key, w.shelf("周更").key}
+	p := w.a.menus["shelves"].shelves
+	if !slices.Equal(p.recent, want) {
+		t.Fatalf("recent shelves are %v, want %v", p.recent, want)
+	}
+	act(func() { w.a.tapPickedShelf(p, want[1]) })()
+	w.shelvesIdle()
+	if !slices.Equal(p.recent, want) {
+		t.Fatalf("recent shelves moved under the pointer: %v", p.recent)
+	}
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	w.openShelves()
+	if got := w.a.menus["shelves"].shelves.recent; got[0] != want[1] {
+		t.Fatalf("the next opening does not start with the shelf used last: %v", got)
+	}
+}
+
+func TestQuickShelfButtonDropsNameWhenNarrow(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	w.openDetail("长夜行")
+	w.tt.Resize(1280, 860)
+	w.settle()
+	if !w.tt.HasExactText("特别关心") {
+		t.Fatalf("the quick button has no name: %q", w.tt.Texts())
+	}
+	width := float32(1280)
+	for ; w.tt.HasExactText("特别关心"); width -= 20 {
+		if width < 400 {
+			t.Fatal("the name stays however narrow the window is")
+		}
+		w.tt.Resize(width, 860)
+		w.settle()
+	}
+	chapter, ok := w.tt.Find("第1话")
+	more, more_ := w.tt.Find(zh.DetailMoreActions())
+	if !ok || !more_ || chapter.W < heroChapterMin/2 || more.X+more.W > width+20 {
+		t.Fatalf("the buttons do not fit: chapter %+v, more %+v", chapter, more)
+	}
+	w.click(zh.ShelfPutIn("特别关心"))
+	w.shelvesIdle()
+	if !w.on("特别关心", w.ids[2]) {
+		t.Fatal("the button without a name does nothing")
+	}
+}

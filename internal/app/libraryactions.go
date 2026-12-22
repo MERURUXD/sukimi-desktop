@@ -165,24 +165,27 @@ func (a *app) removeLibrary(ids []int) {
 				a.fail(a.messages().LibraryRemoveFailed(errorDetail(a.messages(), err)))
 				return
 			}
-			removed := slices.Clone(ids)
-			if selection.editor != nil {
-				for _, target := range selection.targets {
-					if card := a.shelfWorks[target.MangaID]; card != nil {
-						removed = append(removed, card.work.MangaIDs...)
-						for _, id := range card.work.MangaIDs {
-							delete(a.shelfWorks, id)
-						}
-					}
-				}
-			}
-			a.droppedFromLibrary(removed)
+			a.droppedWorks(ids, selection.targets)
 			a.removeConfirm = nil
 			if a.picking {
 				a.togglePicking()
 			}
 		}
 	})
+}
+
+// droppedWorks also covers the other sources of the works targets stand for.
+func (a *app) droppedWorks(ids []int, targets []backend.WorkLibraryTarget) {
+	removed := slices.Clone(ids)
+	for _, target := range targets {
+		if card := a.shelfWorks[target.MangaID]; card != nil {
+			removed = append(removed, card.work.MangaIDs...)
+			for _, id := range card.work.MangaIDs {
+				delete(a.shelfWorks, id)
+			}
+		}
+	}
+	a.droppedFromLibrary(removed)
 }
 
 // droppedFromLibrary records server-confirmed removals, keeping temporary entry objects so the UI need not wait for reload.

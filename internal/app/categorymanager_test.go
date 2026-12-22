@@ -23,6 +23,7 @@ func categoryManagerHarness(t *testing.T, categories []apitest.Category) *harnes
 		h.fake.SetCategories(categories)
 	}
 	h.a.conn = suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil)
+	h.a.shelfDefs.loaded = true // As after connecting, so that the page's load does not start another.
 	h.a.openCategoryManager()
 	h.until("categories and library", func() bool { return h.a.categoryManager.state.loaded })
 	return h
@@ -144,12 +145,10 @@ func TestCategoryManagerMovesAcrossHiddenUsingRealOrderAndTogglesUpdate(t *testi
 func TestCategoryManagerDeleteConfirmationKeepsMangasAndOtherCategories(t *testing.T) {
 	h := categoryManagerHarness(t, nil)
 	a, m := h.a, h.a.categoryManager
-	a.changeLibraryCategory([]int{1}, 2, true)
-	h.until("second category added", func() bool { return !a.libraryWriting })
-	a.changeLibraryCategory([]int{2}, 1, true)
-	h.until("category to delete added", func() bool { return !a.libraryWriting })
-	a.changeLibraryCategory([]int{2}, 2, false)
-	h.until("only the category to delete remains", func() bool { return !a.libraryWriting })
+	h.setShelf(shelfKey{shelfCategory, 2}, true, 1)
+	h.setShelf(shelfKey{shelfCategory, 1}, true, 2)
+	h.setShelf(shelfKey{shelfCategory, 2}, false, 2)
+	h.shelvesIdle()
 	a.shelf.category = 1
 	stray := &manga{id: 601, categories: []int{1, 2}}
 	detailManga := &manga{id: 602, categories: []int{1, 2}}
@@ -361,7 +360,7 @@ func TestCategoryManagerWriteExcludesOtherLibraryActionsThroughRefresh(t *testin
 	reads := h.fake.Requests("CategoriesFull")
 	a.createCategory("不能并发")
 	a.renameCategory(1, "不能并发")
-	a.changeLibraryCategory([]int{1}, 2, true)
+	h.setShelf(shelfKey{shelfCategory, 2}, true, 1) // Waits its turn.
 	a.markLibrary([]int{1}, true)
 	a.removeLibrary([]int{1})
 	a.loadCategoryManager()
@@ -370,13 +369,13 @@ func TestCategoryManagerWriteExcludesOtherLibraryActionsThroughRefresh(t *testin
 		t.Fatal("Refresh after the category write did not keep other writes locked out")
 	}
 	close(release)
-	categoryManagerDone(h)
+	h.shelvesIdle()
 	ready, release = gateDownloadResponse(t, h, "SetLibraryCategories")
-	a.changeLibraryCategory([]int{1}, 2, true)
+	h.setShelf(shelfKey{shelfCategory, 2}, false, 1)
 	waitGatedResponse(t, ready)
 	a.createCategory("不能并发")
 	close(release)
-	h.until("ordinary library write completes", func() bool { return !a.libraryWriting })
+	h.shelvesIdle()
 	if h.fake.Requests("CreateCategory") != 1 {
 		t.Fatal("Category write could run concurrently with an existing library write")
 	}

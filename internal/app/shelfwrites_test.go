@@ -218,6 +218,12 @@ func (s *shelfServer) EditWorkLibrary(ctx context.Context, e backend.WorkLibrary
 			if e.Action == "add" && !slices.Contains(s.library, t.MangaID) {
 				s.library = append(s.library, t.MangaID)
 			}
+			if e.Action == "remove" {
+				s.library = slices.DeleteFunc(slices.Clone(s.library), func(id int) bool { return id == t.MangaID })
+				for _, d := range s.defs {
+					s.setLocked(d.ID, t.MangaID, false)
+				}
+			}
 			for _, c := range e.Categories {
 				s.setLocked(c, t.MangaID, true)
 				if c == testFavoriteShelf {
@@ -233,6 +239,22 @@ func (s *shelfServer) EditWorkLibrary(ctx context.Context, e backend.WorkLibrary
 				s.work = &moved
 			}
 		}
+		return nil
+	})
+}
+
+func (s *shelfServer) CreateCategory(ctx context.Context, name string, _ bool) (int, error) {
+	const id = 31
+	return id, s.write(ctx, "create "+name, func() error {
+		s.defs = append(slices.Clone(s.defs), backend.CategoryDetail{Category: backend.Category{ID: id, Name: name}, Order: 9, Revision: 1})
+		return nil
+	})
+}
+
+func (s *shelfServer) DeleteCategory(ctx context.Context, id int) error {
+	return s.write(ctx, fmt.Sprintf("delete %d", id), func() error {
+		s.defs = slices.DeleteFunc(slices.Clone(s.defs), func(d backend.CategoryDetail) bool { return d.ID == id })
+		delete(s.members, id)
 		return nil
 	})
 }
@@ -412,7 +434,11 @@ func (f *shelfFixture) stored(key shelfKey, id int, want shelves.TriState) {
 }
 
 func noShelfFailure(t *testing.T) func(error) {
-	return func(err error) { t.Errorf("reported a failure the user no longer cares about: %v", err) }
+	return func(err error) {
+		if err != nil {
+			t.Errorf("reported a failure the user no longer cares about: %v", err)
+		}
+	}
 }
 
 func TestShelfWriteShowsAtOnceAndSettlesOnReload(t *testing.T) {
@@ -817,7 +843,11 @@ func TestShelfWritesOnShiki(t *testing.T) {
 	act(func() {
 		for _, b := range a.bookshelves() {
 			want = append(want, b.label(zh))
-			if err := a.putOnShelf(b.key, []int{a.mangas[0].id}, true, false, func(err error) { t.Errorf("%s: %v", b.name, err) }); err != nil {
+			if err := a.putOnShelf(b.key, []int{a.mangas[0].id}, true, false, func(err error) {
+				if err != nil {
+					t.Errorf("%s: %v", b.name, err)
+				}
+			}); err != nil {
 				t.Errorf("%s: %v", b.name, err)
 			}
 		}

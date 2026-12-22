@@ -115,10 +115,8 @@ type app struct {
 	// libraryPending records a refresh deferred by a library write. endLibraryWrite runs it once afterward.
 	libraryPending       bool
 	libraryAdd           *libraryAddition
-	catSheet             *categorySheet
 	closeAsk             *closeAsk
 	trackSheet           *trackSheet
-	categoryWrite        categoryWrite
 	libraryQuery         int
 	removeConfirm        *librarySelection
 	removedLibrary       map[int]bool
@@ -397,7 +395,7 @@ func (a *app) resetSession() {
 	a.shelfDefs, a.shelfWrites = shelfDefs{}, shelfWrites{}
 	// Settings drafts and category editors belong to the old server. Do not
 	// let a later save submit those values to the new server.
-	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
+	a.drafts = settingsDrafts{}
 	a.migration, a.migrationSearch, a.migSheet, a.batchMig = nil, nil, nil, nil
 	a.localSync = nil
 	a.resetLocalComics()
@@ -758,7 +756,6 @@ func (a *app) mainView() {
 			})
 		})
 		a.sameTitleSheet()
-		a.categorySheetView()
 		a.trackSheetsView()
 		a.sourcePrefsSheet()
 		a.migrationSheetView()

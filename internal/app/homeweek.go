@@ -961,7 +961,7 @@ func (a *app) weekRailTile(p *homePage, wk *homeWeek, e home.WeekEntry, idx int,
 			}
 			if isFav {
 				ui.Box().Style(style.Position(style.Absolute), style.Top(8), style.Right(8), style.Width(20), style.Height(20), style.Radius(10), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Text)).Children(func() {
-					ui.Icon(iconStarFill).Style(style.Width(12), style.Height(12), style.TextColor(pal.fav))
+					ui.Icon(iconFavorite).Style(style.Width(12), style.Height(12), style.TextColor(pal.fav))
 				})
 			}
 			if hasBar {

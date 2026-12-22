@@ -250,7 +250,7 @@ func TestWorkLibraryActionsFromAlternate(t *testing.T) {
 	if !a.removalConfirmed(ids) {
 		t.Fatal("First click did not record the removal target")
 	}
-	a.changeLibraryCategory([]int{int(first), int(second)}, int(cat.ID), true)
+	h.setShelf(shelfKey{shelfCategory, cat.ID}, true, int(first), int(second))
 	h.until("category can be changed from the preferred source outside the library", func() bool {
 		card := a.libraryCard(int(first))
 		return card != nil && card.work != nil && card.work.Revision > w.Revision && slices.Contains(card.categories, int(cat.ID))
@@ -265,10 +265,10 @@ func TestWorkLibraryActionsFromAlternate(t *testing.T) {
 	a.togglePicking()
 	act(func() { a.shelf.category = int(cat.ID) })()
 	h.tt.Frame()
-	act(func() { a.changeLibraryCategory(ids, int(cat.ID), false) })()
+	h.setShelf(shelfKey{shelfCategory, cat.ID}, false, ids...)
 	h.until("work removed from category", func() bool {
 		card := a.libraryCard(int(first))
-		return !a.libraryWriting && !a.busy && card != nil && !slices.Contains(card.categories, int(cat.ID))
+		return !a.shelfWrites.unsent() && !a.busy && card != nil && !slices.Contains(card.categories, int(cat.ID))
 	})
 	if a.shelf.category != allCategories || !h.tt.HasExactText(lib.Entries[0].Manga.Title) {
 		t.Fatal("Did not return to All after removing the last work")
@@ -353,8 +353,8 @@ func TestWorkLibraryRemovalFromCardMenu(t *testing.T) {
 			t.Fatal(err)
 		}
 		u.tt.Frame()
-		if !u.tt.HasText(zh.LibraryEditCategories()) {
-			t.Fatal("Work context menu is missing the category action")
+		if !u.tt.HasText(zh.ShelfPutOn()) {
+			t.Fatal("Work context menu is missing the shelf menu")
 		}
 		u.click(label)
 	}
@@ -389,7 +389,7 @@ func TestWorkCardMenuMatchesSingleSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.tt.Frame()
-	for _, label := range []string{zh.LibraryOpenDetails(), zh.WorkSources(), zh.LibraryEditCategories(), zh.LibraryOrganize(), zh.LibraryRemoveFromLibrary()} {
+	for _, label := range []string{zh.LibraryOpenDetails(), zh.WorkSources(), zh.ShelfPutOn(), zh.LibraryOrganize(), zh.LibraryRemoveFromLibrary()} {
 		if !u.tt.HasText(label) {
 			t.Fatalf("Work card menu is missing %q: %q", label, u.tt.Texts())
 		}
@@ -401,7 +401,7 @@ func TestWorkCardMenuMatchesSingleSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.tt.Frame()
-	for _, label := range []string{zh.LibraryMarkAllRead(), zh.LibraryMarkAllUnread(), zh.LibraryDownloadUnread(), zh.LibraryShelve(), zh.LibrarySelect()} {
+	for _, label := range []string{zh.LibraryMarkAllRead(), zh.LibraryMarkAllUnread(), zh.LibraryDownloadUnread(), zh.LibrarySelect()} {
 		if !u.tt.HasText(label) {
 			t.Fatalf("Organize menu is missing %q: %q", label, u.tt.Texts())
 		}
@@ -425,7 +425,7 @@ func TestWorkCardMenuWithoutEditor(t *testing.T) {
 			labels = append(labels, it.label)
 		}
 	})()
-	for _, banned := range []string{zh.LibraryEditCategories(), zh.LibraryOrganize(), zh.LibraryRemoveFromLibrary()} {
+	for _, banned := range []string{zh.LibraryOrganize(), zh.LibraryRemoveFromLibrary()} {
 		if slices.Contains(labels, banned) {
 			t.Fatalf("Without workEditor, the menu should not list %q: %q", banned, labels)
 		}

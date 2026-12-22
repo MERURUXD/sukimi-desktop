@@ -51,14 +51,15 @@ func TestShikiWorkMarksFollowWorkAcrossMembers(t *testing.T) {
 		if !h.a.marksReady(marks.Favorite) || !h.a.isFavorite(int(a)) || !h.a.isFavorite(int(b)) {
 			return false
 		}
-		return len(h.a.favoriteMenuItem(int(b))) == 1
+		fav, ok := h.a.bookshelf(onFavorite)
+		return ok && h.a.offersShelf(fav, shelfTargets{ids: []int{int(b)}})
 	})
 	book := h.a.mangaByID(int(a))
 	h.a.setNSFWSource(book.source, true)
 	h.until("work inherits the source-wide mark", func() bool { return h.a.nsfwBlurred(book) && h.a.nsfwReason(book) == marks.NSFWSource })
 	h.a.nsfwMenuItem(book)[0].do()
 	h.until("work explicitly allowed", func() bool { return h.a.personalMarkValue(marks.NSFW, int(b)) == "0" && !h.a.nsfwBlurred(book) })
-	h.a.setFavorites([]int{int(b)}, false)
+	h.setShelf(onFavorite, false, int(b))
 	h.until("both members cleared after clearing the other member", func() bool {
 		return !h.a.isFavorite(int(a)) && !h.a.isFavorite(int(b))
 	})

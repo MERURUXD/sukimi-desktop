@@ -168,7 +168,7 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 		}
 		return out
 	}
-	if got := labels(); !slices.Equal(got, []string{zh.LibraryReadLater(), zh.DetailMigrate(), zh.LibraryShelve(), zh.LibraryMarkNSFW(), "", zh.DetailRefresh(), zh.DetailOpenInBrowser()}) {
+	if got := labels(); !slices.Equal(got, []string{zh.DetailMigrate(), zh.LibraryMarkNSFW(), "", zh.DetailRefresh(), zh.DetailOpenInBrowser(), "", zh.DetailRemoveLibrary()}) {
 		t.Fatalf("More menu for a work in the library: %q", got)
 	}
 	h.tt.Key(0, ui.KeyEscape)
@@ -180,7 +180,7 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 	h.until("detail page for a work outside the library", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	h.click(zh.DetailMoreActions())
-	if got := labels(); !slices.Equal(got, []string{zh.LibraryReadLater(), zh.LibraryMarkNSFW(), "", zh.DetailRefresh(), zh.DetailOpenInBrowser()}) {
+	if got := labels(); !slices.Equal(got, []string{zh.LibraryMarkNSFW(), "", zh.DetailRefresh(), zh.DetailOpenInBrowser()}) {
 		t.Fatalf("More menu for a work outside the library: %q", got)
 	}
 }
@@ -271,9 +271,9 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 	if menu() == nil || menu().motion.phase != popOpen || h.a.menu != nil {
 		t.Fatalf("More did not open as a droplet menu: %#v", menu())
 	}
-	item, ok := h.tt.Find(zh.LibraryReadLater())
+	item, ok := h.tt.Find(zh.DetailMigrate())
 	if !ok {
-		t.Fatalf("Read Later is missing from the menu; visible text: %q", h.tt.Texts())
+		t.Fatalf("Migrate is missing from the menu; visible text: %q", h.tt.Texts())
 	}
 	// The panel opens down and left over the button with their top-right corners aligned.
 	if right := item.X + item.W + menuPad; right < button.X+button.W-1 || right > button.X+button.W+1 || item.Y > button.Y+button.H {
@@ -296,19 +296,19 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 	// Selection updates immediately, but the closing animation keeps the items as they were when opened.
 	h.click(zh.DetailMoreActions())
 	h.tt.Advance(time.Second)
-	h.click(zh.LibraryReadLater())
-	h.until("mark update completed", func() bool { return h.a.isLater(h.a.detail.m.id) })
+	h.click(zh.LibraryMarkNSFW())
+	h.until("mark update completed", func() bool { return h.a.isNSFW(h.a.detail.m) })
 	h.tt.Advance(120 * time.Millisecond)
 	if menu() == nil || menu().open || menu().motion.closed() {
-		t.Fatal("Choosing Read Later should start the menu's exit animation")
+		t.Fatal("Choosing the NSFW mark should start the menu's exit animation")
 	}
-	if h.tt.Checked(zh.LibraryReadLater()) {
+	if h.tt.Checked(zh.LibraryMarkNSFW()) {
 		t.Errorf("Menu checkmark changed with the state during the exit animation: %q", h.tt.Texts())
 	}
 	h.tt.Advance(time.Second)
 	h.click(zh.DetailMoreActions())
 	h.tt.Advance(time.Second)
-	if !h.tt.Checked(zh.LibraryReadLater()) {
+	if !h.tt.Checked(zh.LibraryMarkNSFW()) {
 		t.Errorf("Reopened menu did not show the checkmark for the new state: %q", h.tt.Texts())
 	}
 	h.tt.Key(0, ui.KeyEscape)
@@ -381,58 +381,5 @@ func TestDetailMoreDoubleClickKeepsMenu(t *testing.T) {
 	h.tt.ClickAt(ui.Point{X: x, Y: y})
 	h.settle()
 	h.tt.ClickAt(ui.Point{X: x, Y: y})
-	h.until("Read Later", func() bool { return h.a.isLater(h.a.detail.m.id) })
-}
-
-func TestDetailLibraryMenuMorphsFromButton(t *testing.T) {
-	heavyTest(t)
-	h := detailHarness(t, 2)
-	// Wait for marks to load and reveal the star button.
-	h.until("mark", func() bool { return h.a.marksReady(marks.Favorite) })
-	setPrefs(h.tt, ui.Preferences{TextScale: 1})
-	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
-	h.tt.Advance(time.Second)
-	save := morphShots(t, h, "library")
-	menu := func() *choiceMenu { return h.a.menus["library-actions"] }
-	h.click(zh.DetailInLibrary())
-	h.tt.Advance(96 * time.Millisecond)
-	save("96ms")
-	h.tt.Advance(time.Second)
-	save("opened")
-	if menu() == nil || menu().motion.phase != popOpen || h.a.menu != nil {
-		t.Fatalf("In Library did not open as a droplet menu: %#v", menu())
-	}
-	if items := menu().items; len(items) != 2 || items[0].label != zh.DetailChangeCategories() ||
-		items[1].label != zh.DetailRemoveLibrary() || !items[1].danger {
-		t.Fatalf("In Library menu items: %#v", items)
-	}
-	h.tt.Key(0, ui.KeyEscape)
-	h.tt.Frame()
-	h.tt.Advance(120 * time.Millisecond)
-	save("closing")
-	if h.a.detail == nil || menu() == nil || menu().open || menu().motion.closed() {
-		t.Fatalf("Esc should only close the menu and play its exit animation: detail=%v menu=%#v", h.a.detail != nil, menu())
-	}
-	h.tt.Advance(time.Second)
-
-	h.click(zh.DetailInLibrary())
-	h.tt.Advance(time.Second)
-	h.click(zh.DetailChangeCategories())
-	h.tt.Advance(time.Second)
-	if h.a.catSheet == nil || !h.a.catSheet.open || menu() != nil {
-		t.Fatalf("Choosing Change Categories should open the category panel and finish closing the menu: menu=%#v", menu())
-	}
-	h.tt.Key(0, ui.KeyEscape)
-	h.tt.Advance(time.Second)
-	if (h.a.catSheet != nil && h.a.catSheet.open) || h.a.detail == nil {
-		t.Fatal("Esc should only close the category panel")
-	}
-
-	h.tt.SetDark(true)
-	h.tt.Advance(time.Second)
-	h.click(zh.DetailInLibrary())
-	h.tt.Advance(96 * time.Millisecond)
-	save("dark-96ms")
-	h.tt.Advance(time.Second)
-	save("dark-opened")
+	h.until("Migrate", func() bool { return h.a.migSheet != nil && h.a.migSheet.open })
 }

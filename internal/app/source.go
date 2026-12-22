@@ -527,15 +527,10 @@ func (a *app) cardMenu(msgs locales.Messages, m *manga, inLib bool) []menuItem {
 		items = append(items, menuItem{label: msgs.BrowseAddToLibrary(), icon: iconPlus, do: func() { a.startLibraryAdd(m) }})
 	}
 	items = append(items, menuItem{separator: true})
-	items = append(items, a.favoriteMenuItem(m.id)...)
-	items = append(items, a.laterMenuItem(m.id)...)
+	items = append(items, a.shelfItems(shelfTargets{ids: []int{m.id}})...)
 	if !inLib {
 		return items
 	}
-	if a.libraryCard(m.id) != nil {
-		items = append(items, a.categoriesItem([]int{m.id}))
-	}
-	items = append(items, a.shelveMenuItem(m.id)...)
 	return append(items, menuItem{separator: true},
 		a.removeItem([]int{m.id}, msgs.BrowseRemoveFromLibrary(), msgs.BrowseConfirmRemoveFromLibrary()))
 }

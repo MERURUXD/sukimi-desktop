@@ -45,25 +45,6 @@ func TestLayoutClearResultFollowsLocaleRoundTrip(t *testing.T) {
 	}
 }
 
-func TestCategorySheetLocaleRoundTrip(t *testing.T) {
-	for _, tc := range []struct {
-		ids              []int
-		zhTitle, enTitle string
-	}{
-		{[]int{1}, "「虚构作品 1」的分类", "Categories for 虚构作品 1"},
-		{[]int{1, 2}, "给 2 部改分类", "Change categories for 2 titles"},
-	} {
-		t.Run(tc.enTitle, func(t *testing.T) {
-			h := libraryUIHarness(t)
-			act(func() { h.a.openCategorySheet(tc.ids) })()
-			checkLocaleRoundTrip(h, tc.zhTitle, tc.enTitle)
-			if h.a.catSheet == nil || !h.tt.HasExactText("在追") {
-				t.Fatal("Changing language should not close the panel or translate user category names")
-			}
-		})
-	}
-}
-
 func TestUpscaleInstallErrorLocaleRoundTrip(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	h := libraryUIHarness(t)
@@ -265,23 +246,18 @@ func TestAsyncCallbacksFollowLocaleSwitch(t *testing.T) {
 		}
 	})
 
-	t.Run("changeLibraryCategory_failed", func(t *testing.T) {
+	t.Run("shelf_failed", func(t *testing.T) {
 		h := libraryUIHarness(t)
 		h.fake.SetFailWrites(true)
-		choices := h.a.libraryCategoryChoices([]int{1})
-		if len(choices) == 0 {
-			t.Fatal("expected at least one library category choice")
-		}
-		catID := choices[0].id
 		h.settle()
-		act(func() { h.a.changeLibraryCategory([]int{1}, catID, true) })()
+		h.setShelf(shelfKey{shelfCategory, 2}, true, 1)
 		waitPendingCallback(t, h)
 
 		h.a.shell.locale = func() string { return "en" }
 		h.tt.SetLocale("en")
-		h.until("category change failed", func() bool { return !h.a.libraryWriting && h.a.categoryWrite.failed })
-		enPrefix := strings.TrimSpace(en.LibraryCategoryChangeFailedDetail(""))
-		zhPrefix := strings.TrimSpace(zh.LibraryCategoryChangeFailedDetail(""))
+		h.until("category change failed", func() bool { return !h.a.shelfWrites.unsent() })
+		enPrefix := strings.TrimSpace(en.ShelfPutFailed("完结", ""))
+		zhPrefix := strings.TrimSpace(zh.ShelfPutFailed("完结", ""))
 		if h.shownText(enPrefix) == "" || h.shownText(zhPrefix) != "" {
 			t.Fatalf("expected English category change failure toast without Chinese mix, got texts: %q", h.tt.Texts())
 		}

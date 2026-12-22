@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -861,6 +862,7 @@ type shelfPickAction struct {
 	danger     bool
 	disabled   bool
 	run        func()
+	bind       func(b ui.Element) // Sets up a button that opens a menu instead of run.
 }
 
 func pickBar(w, widest float32, count int, allPicked bool, all, exit func(), actions []shelfPickAction) {
@@ -883,7 +885,12 @@ func pickBar(w, widest float32, count int, allPicked bool, all, exit func(), act
 	selectionBar(w, widest, text, all, exit, labels, func(compact bool) {
 		for _, action := range actions {
 			action := action
-			barAction(action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact).OnClick(act(func() {
+			b := barAction(action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact)
+			if action.bind != nil {
+				action.bind(b)
+				continue
+			}
+			b.OnClick(act(func() {
 				action.run()
 			}))
 		}
@@ -962,29 +969,53 @@ func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.E
 	return b
 }
 
-func (a *app) shelfPickBar(w float32) {
-	c := ui.Current()
-	messages := locales.In(c.Locale())
-	n, allPicked := 0, len(a.visible) > 0
-	var ids []int
+// shelfPickMenu puts the selected titles on shelves.
+func (a *app) shelfPickMenu(m locales.Messages, ids []int) shelfPickAction {
+	t := shelfTargets{ids: ids} // Older servers list sources here, which are filed one by one.
+	return shelfPickAction{
+		key: "shelves", label: m.ShelfPutOn(), icon: iconShelves, disabled: len(a.offeredShelves(t)) == 0,
+		bind: func(b ui.Element) {
+			var hovered bool
+			b.OnHover(func(in bool) { hovered = in })
+			src := popSource{hovered: &hovered, glyph: func() { ui.Icon(iconShelves).Style(style.Width(15), style.Height(15)) }}
+			a.shelfMenuButton("pick-shelves", b, style.AnchorBottomEnd, src, func() shelfTargets { return t })
+		},
+	}
+}
+
+// shelfPicked returns the selected titles in view, and whether that is all of them.
+func (a *app) shelfPicked() (ids []int, all bool) {
 	for _, m := range a.visible {
 		if a.picked[m.id] {
-			n++
 			ids = append(ids, m.id)
-		} else {
-			allPicked = false
 		}
 	}
-	actions := a.shelfPickActions(messages, ids)
+	return ids, len(ids) > 0 && len(ids) == len(a.visible)
+}
+
+// shelfPickSignature covers everything shelfPickBar shows and acts on.
+func (a *app) shelfPickSignature(m locales.Messages) string {
+	ids, all := a.shelfPicked()
+	var out strings.Builder
+	fmt.Fprint(&out, ids, all)
+	for _, action := range a.shelfPickActions(m, ids) {
+		fmt.Fprintf(&out, " %q %t", action.label, action.disabled)
+	}
+	return out.String()
+}
+
+func (a *app) shelfPickBar(w float32) {
+	c := ui.Current()
+	ids, allPicked := a.shelfPicked()
 	a.raiseFloor(20 + barH)
-	pickBar(w, 1240, n, allPicked, func() {
+	pickBar(w, 1240, len(ids), allPicked, func() {
 		a.picked = map[int]bool{}
 		if !allPicked {
 			for _, m := range a.visible {
 				a.picked[m.id] = true
 			}
 		}
-	}, a.togglePicking, actions)
+	}, a.togglePicking, a.shelfPickActions(locales.In(c.Locale()), ids))
 }
 
 func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction {
@@ -993,30 +1024,12 @@ func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction 
 		return []shelfPickAction{{
 			key: "remove-later", label: m.LibraryRemoveFromLater(), icon: iconTrash,
 			run: func() {
-				a.deleteMarks(marks.Later, ids, func(err error) {
-					if err != nil {
-						a.fail(a.messages().LibraryMoveOutLaterFailed(errorDetail(a.messages(), err)))
-					}
-				})
+				a.tapShelf(shelfKey{kind: shelfLater}, shelfTargets{ids: ids}, nil)
 				a.togglePicking()
 			},
-		}}
+		}, a.shelfPickMenu(m, ids)}
 	}
-	var actions []shelfPickAction
-	if a.marksReady(marks.Favorite) {
-		allFav := a.allFavorite(ids)
-		label, icon := m.LibraryFavorite(), iconStar
-		if allFav {
-			label, icon = m.LibraryUnfavorite(), iconStarFill
-		}
-		actions = append(actions, shelfPickAction{key: "favorite", label: label, icon: icon, run: func() { a.setFavorites(ids, !allFav) }})
-	}
-	allShelf := a.allShelved(ids)
-	label, icon := m.LibraryShelve(), iconArchive
-	if allShelf {
-		label, icon = m.LibraryUnshelve(), iconArchiveRestore
-	}
-	actions = append(actions, shelfPickAction{key: "shelve", label: label, icon: icon, disabled: a.libraryWriting, run: func() { a.setShelved(ids, !allShelf) }})
+	actions := []shelfPickAction{a.shelfPickMenu(m, ids)}
 	if a.marksReady(marks.NSFW) {
 		var picked []*manga
 		for _, id := range ids {
@@ -1039,7 +1052,6 @@ func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction 
 	return append(actions,
 		shelfPickAction{key: "mark-read", label: m.LibraryBulkMarkRead(), icon: iconCheckAll, disabled: writePending, run: func() { a.markLibrary(a.markTargets(ids), true) }},
 		shelfPickAction{key: "mark-unread", label: m.LibraryBulkMarkUnread(), icon: iconCircle, disabled: writePending, run: func() { a.markLibrary(a.markTargets(ids), false) }},
-		shelfPickAction{key: "categories", label: m.LibraryBulkEditCategories(), icon: iconFolders, disabled: writePending, run: func() { a.openCategorySheet(ids) }},
 		shelfPickAction{key: "download", label: m.LibraryBulkDownloadUnread(), icon: iconDownloaded, disabled: writePending || a.downloadBusy(),
 			run: func() { a.downloadUnread(ids) }},
 		shelfPickAction{key: "remove", label: removeLabel, icon: iconTrash, disabled: writePending, danger: true, run: func() { a.askRemoveLibrary(ids) }},

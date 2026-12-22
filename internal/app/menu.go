@@ -30,6 +30,7 @@ type popMenu struct {
 	leave    uint64     // Delay submenu dismissal when crossing another item. Invalidate stale timers by sequence number.
 	// highlight updates item i including its presentation after mount. Restore the parent highlight when the pointer enters the child.
 	highlight func(i int)
+	shelves   *shelfPicker // This submenu is the shelf menu.
 }
 
 // separator adds space only, with no divider line.
@@ -38,11 +39,14 @@ type menuItem struct {
 	hint      string // Muted right-side annotation.
 	danger    bool
 	separator bool
-	on        bool       // A checked toggle displays a tick on the right.
-	icon      *ui.SVG    // Reserve an icon slot for every item if any item has an icon.
-	sub       []menuItem // Use the child submenu instead of do when present.
+	on        bool          // A checked toggle displays a tick on the right.
+	icon      *ui.SVG       // Reserve an icon slot for every item if any item has an icon.
+	sub       []menuItem    // Use the child submenu instead of do when present.
+	shelves   *shelfTargets // Use the shelf menu as the child submenu.
 	do        func()
 }
+
+func (it menuItem) opens() bool { return it.sub != nil || it.shelves != nil }
 
 // Share web .opt geometry across context, choice, and reader menus: outer radius 24, inset 12, and row radius 12.
 // Keep padding close to the outer radius. Too little padding forces tighter corners and a cramped menu.
@@ -154,6 +158,10 @@ func (a *app) menuView(w, h float32) {
 
 // popPanel renders one level. Attach a submenu to the parent panel so clicking it does not count as an outside click.
 func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
+	if m.shelves != nil {
+		a.shelfPanel(m, parent)
+		return
+	}
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	closeAll := act(func() { a.menu = nil })
@@ -234,6 +242,10 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 		if byKey {
 			sub.hi = firstChoosable(sub.items)
 		}
+		if t := m.items[i].shelves; t != nil {
+			sub.shelves = a.newShelfPicker(*t)
+			sub.shelves.isOpen = func() bool { return a.menu != nil && a.menu.child == sub }
+		}
 		m.child, m.childOf = sub, i
 		m.leave++
 	}
@@ -278,15 +290,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 	panel.OverlayShortcut(0, ui.KeyUp, func() { step(-1) })
 	if parent != nil {
 		panel.OnShortcut(0, ui.KeyLeft, closeSelf)
-		// On child entry, cancel dismissal and keep highlighting the parent trigger.
-		panel.OnHover(func(in bool) {
-			if in {
-				parent.leave++
-				if parent.childOf >= 0 && parent.highlight != nil {
-					parent.highlight(parent.childOf)
-				}
-			}
-		})
+		a.keepParentMenu(panel, parent)
 	} else {
 		panel.OnPressOutside(closeAll)
 	}
@@ -294,7 +298,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 		idx := hi.Peek()
 		switch {
 		case !choosable(idx):
-		case m.items[idx].sub != nil:
+		case m.items[idx].opens():
 			openSub(idx, byKey)
 		default:
 			runItem(m.items[idx])
@@ -302,7 +306,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 	}
 	panel.OverlayShortcut(0, ui.KeyEnter, act(func() { enter(true) }))
 	panel.OnShortcut(0, ui.KeyRight, act(func() {
-		if idx := hi.Peek(); choosable(idx) && m.items[idx].sub != nil {
+		if idx := hi.Peek(); choosable(idx) && m.items[idx].opens() {
 			openSub(idx, true)
 		}
 	}))
@@ -337,11 +341,11 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 					return
 				}
 				setHi(i)
-				if it.sub == nil && m.child == nil {
+				if !it.opens() && m.child == nil {
 					item.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
 				}
 				switch {
-				case it.sub != nil:
+				case it.opens():
 					openSub(i, false)
 					touch()
 				case m.child != nil:
@@ -400,7 +404,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 					glassText(it.hint).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				}
 				switch {
-				case it.sub != nil:
+				case it.opens():
 					mark := ui.Icon(iconChevron).Style(style.Width(menuMarkW), style.Height(menuMarkW), style.NoShrink(true), style.TextColor(style.Palette.TextMuted))
 					applyGlassInk(mark)
 				case it.on:
@@ -421,6 +425,18 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 	})
 }
 
+// keepParentMenu cancels dismissal on entry to a submenu and keeps its trigger highlighted.
+func (a *app) keepParentMenu(panel ui.Element, parent *popMenu) {
+	panel.OnHover(func(in bool) {
+		if in {
+			parent.leave++
+			if parent.childOf >= 0 && parent.highlight != nil {
+				parent.highlight(parent.childOf)
+			}
+		}
+	})
+}
+
 // menuWidth fits the longest item plus its trailing note, tick, or arrow, and is at least popMenuW.
 func menuWidth(items []menuItem) float32 {
 	padding := float32(2*menuPad + 2*menuRowX)
@@ -437,7 +453,7 @@ func menuWidth(items []menuItem) float32 {
 		if it.hint != "" {
 			w += menuRowX + shapeText(it.hint, attr, 0).Width
 		}
-		if it.on || it.sub != nil {
+		if it.on || it.opens() {
 			w += menuRowX + menuMarkW
 		}
 		width = max(width, w)

@@ -59,18 +59,15 @@ func TestConnectDiscardsAbandonedServer(t *testing.T) {
 	}
 }
 
-// Changing servers or losing the session discards old-server settings drafts and the category panel, so they cannot write to the new server.
+// Changing servers or losing the session discards old-server settings drafts and shelf changes, so they cannot write to the new server.
 func TestResetSessionDropsSettingsDrafts(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	h.a.drafts = settingsDrafts{newCat: "旧服务端的分类", renameID: 1, rename: "改名草稿", repo: "https://example.invalid/repo"}
-	h.a.openCategorySheet([]int{1})
-	if h.a.catSheet == nil {
-		t.Fatal("Category panel did not open")
-	}
+	h.setShelf(shelfKey{shelfCategory, 2}, true, 1)
 	h.a.changeServer()
-	if h.a.drafts != (settingsDrafts{}) || h.a.catSheet != nil {
-		t.Fatalf("State remained after switching servers: draft %+v, category panel %v", h.a.drafts, h.a.catSheet != nil)
+	if h.a.drafts != (settingsDrafts{}) || len(h.a.shelfWrites.entries) != 0 {
+		t.Fatalf("State remained after switching servers: draft %+v, shelf changes %v", h.a.drafts, h.a.shelfWrites.entries)
 	}
 }

@@ -399,7 +399,6 @@
   "detailBookmarkSavingPage": "Saving page bookmark…",
   "detailBookmarkSyncing": "Page bookmarks are still syncing. Try again in a moment.",
   "detailCategoryWithStatus": "Manga · {status}",
-  "detailChangeCategories": "Change categories…",
   "detailChapterBookmarked": "Chapter bookmarked",
   "detailChapterFilterAll": "All {count}",
   "detailChapterFilterBookmarked": "Bookmarked {count}",
@@ -462,9 +461,6 @@
   "detailFilterChapters": "Filter chapters",
   "detailFooterSelectHint": "Shift-click to select a range",
   "detailFrom": "From",
-  "detailInLibrary": "In library",
-  "detailInLibraryTooltip": "In your library. Select to change categories or remove it.",
-  "detailLibraryActions": "Library actions",
   "detailLibraryUpdating": "The library is updating. Try again shortly.",
   "detailLoadFailed": "Could not load details: {detail}",
   "detailManga": "Manga",
@@ -882,7 +878,6 @@
   "libraryAdd": "Add",
   "libraryAddFailed": "Could not add to library: {detail}",
   "libraryAddIncomplete": "The server did not confirm that the manga was added to the library.",
-  "libraryAddLaterFailed": "Could not add to Read later: {detail}",
   "libraryAddTag": "Add tag",
   "libraryAddTagToMine": "Add “{name}” to my tags",
   "libraryAddToLibrary": "Add to library",
@@ -895,22 +890,17 @@
   "libraryBlurNSFWCovers": "Blur NSFW covers in lists",
   "libraryBlurNSFWHint": "Hover to reveal. Saved on this computer only.",
   "libraryBulkDownloadUnread": "Download unread chapters",
-  "libraryBulkEditCategories": "Edit categories",
   "libraryBulkMarkRead": "Mark as read",
   "libraryBulkMarkUnread": "Mark as unread",
   "libraryCancel": "Cancel",
   "libraryCategories": "Categories",
   "libraryCategoriesChanged": "The library changed. Retry loading the categories.",
-  "libraryCategoriesForTitle": "Categories for {name}",
   "libraryCategoriesLoadFailed": "Could not load categories: {detail}",
   "libraryCategoryActionCreate": "Create",
   "libraryCategoryActionDelete": "Delete",
   "libraryCategoryActionMove": "Move",
   "libraryCategoryActionRename": "Rename",
   "libraryCategoryActionUpdate": "Update rules",
-  "libraryCategoryChangeFailed": "Could not update “{name}”",
-  "libraryCategoryChangeFailedDetail": "Could not change categories: {detail}",
-  "libraryCategoryChangeNotConfirmed": "Could not confirm the category change.",
   "libraryCategoryChangeUnconfirmed": "{action} category change was not confirmed: {detail}. Check the result, then retry.",
   "libraryCategoryDone": "Category {action} complete",
   "libraryCategoryLoadIncomplete": "The server did not return the category list.",
@@ -957,11 +947,8 @@
   "libraryDeleteAgain": "Delete again",
   "libraryDeleteTagEverywhere": "Delete “{name}” from every manga",
   "libraryDeselectAll": "Deselect all",
-  "libraryDone": "Done",
   "libraryDownloadUnread": "Download unread chapters",
   "libraryDownloadedBadge": "Has downloaded chapters",
-  "libraryEditCategories": "Change categories…",
-  "libraryEditCategoriesCount": "Change categories for {count, plural, one {# title} other {# titles}}",
   "libraryEditTags": "Edit tags",
   "libraryEmpty": "Your library is empty",
   "libraryEmptyAction": "Open Browse",
@@ -973,13 +960,10 @@
   "libraryExitSelectionShortcut": "Exit selection (Esc)",
   "libraryFavorite": "Favorite",
   "libraryFavoriteBadge": "Favorite",
-  "libraryFavoriteFailed": "Could not add to favorites: {detail}",
   "libraryFavoriteFirst": "Show favorites first",
   "libraryFavoriteTab": "Favorites {count}",
-  "libraryFavoriteTip": "Add to favorites",
   "libraryFavoriteUpdates": "{count, plural, one {# favorite manga was updated} other {# favorite manga were updated}} while you were away",
   "libraryFavoriteUpdatesOpen": "{count, plural, one {# favorite manga was updated while you were away. View it} other {# favorite manga were updated while you were away. View them}}",
-  "libraryFavoritedTip": "Favorite. Click to remove.",
   "libraryFilter": "Filters",
   "libraryFilterActiveCount": "Filters ({count} set)",
   "libraryFilterAll": "All",
@@ -1031,8 +1015,6 @@
   "libraryListSeparator": ", ",
   "libraryLoadingChapters": "Chapters are still loading. Try again shortly.",
   "libraryLoadingTags": "Loading tags…",
-  "libraryManageCategories": "Manage categories",
-  "libraryManageCategoriesEllipsis": "Manage categories…",
   "libraryMarkAllRead": "Mark all as read",
   "libraryMarkAllUnread": "Mark all as unread",
   "libraryMarkFailed": "Could not mark chapters: {detail}",
@@ -1054,13 +1036,12 @@
   "libraryNSFWSource": "source",
   "libraryNoCategoryName": "Enter a category name.",
   "libraryNoCategoryResponse": "The server did not confirm the category change.",
-  "libraryNoCustomCategories": "No custom categories yet",
   "libraryNoCustomTags": "No custom tags yet",
-  "libraryNoFavorites": "No favorites yet. Select the star on a details page, or right-click a cover.",
+  "libraryNoFavorites": "No favorites yet. Select Favorite on a details page, or right-click a cover.",
   "libraryNoLibrary": "Your library is empty",
   "libraryNoMangaResponse": "The server did not return the manga.",
   "libraryNoMatch": "No manga matches these filters",
-  "libraryNoReadLater": "Nothing is in Read later. Add manga from More on a details page, or right-click a cover.",
+  "libraryNoReadLater": "Nothing is in Read later. Add manga from Shelves on a details page, or right-click a cover.",
   "libraryNotSelected": "Not selected",
   "libraryNotStarted": "Not started · {count, plural, one {# chapter} other {# chapters}}",
   "libraryOnlyAddToLibrary": "Add to library only",
@@ -1105,9 +1086,6 @@
   "libraryShelfCleanupIncomplete": "{detail}. Cleanup of new category {id} did not finish: {why}. The category may still exist. Check it.",
   "libraryShelfTagFailed": "Could not mark the new category on the first attempt: {first}. Retry failed: {retry}",
   "libraryShelve": "Shelve",
-  "libraryShelveFailed": "Could not change shelved status: {detail}",
-  "libraryShelvedCount": "Shelved {count} titles. Automatic updates will skip them.",
-  "libraryShelvedOne": "Shelved. Automatic updates will skip it.",
   "librarySort": "Sort",
   "librarySortAdded": "Date added",
   "librarySortAscending": "Ascending",
@@ -1120,7 +1098,6 @@
   "librarySortUpdated": "Recently updated",
   "librarySource": "Source",
   "librarySourceTags": "Source tags",
-  "libraryStaleCategorySelection": "That category or one of the selected manga is no longer in the library. Choose again.",
   "libraryStartFirstChapter": "Start from chapter 1",
   "libraryTagCount": "{count, plural, one {# title} other {# titles}}",
   "libraryTagExcludeSuffix": ", excluded",
@@ -1136,8 +1113,6 @@
   "libraryThisVersion": "this version",
   "libraryThisVersionFromSource": "the version from “{source}”",
   "libraryTitle": "Library",
-  "libraryUnfavorite": "Remove favorite",
-  "libraryUnfavoriteFailed": "Could not remove from favorites: {detail}",
   "libraryUnitChapter": "chapter",
   "libraryUnitChapters": "chapters",
   "libraryUnitTitle": "title",
@@ -1147,9 +1122,6 @@
   "libraryUnreadFromSource": "From {source}",
   "libraryUnreadUnified": "Combined from {count, plural, one {# source} other {# sources}}",
   "libraryWorkSources": "{count, plural, one {# source} other {# sources}}",
-  "libraryUnshelve": "Remove from shelved",
-  "libraryUnshelvedCount": "Removed the shelved mark from {count} titles.",
-  "libraryUnshelvedOne": "Removed from shelved",
   "libraryUsedTags": "Used tags",
   "linkOtherServer": "This item is from another server. Switch to that server to open it.",
   "migrationAddTarget": "Add the target to your library",
@@ -4240,5 +4212,165 @@
     }
   },
   "detailBookmarksMore": "+{count}",
-  "detailBookmarksEmpty": "No page bookmarks yet"
+  "detailBookmarksEmpty": "No page bookmarks yet",
+  "@shelfButtonCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@shelfNewNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfNewWorking": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfNewFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfPutIn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfTakeOut": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfJoined": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfDiscarded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfRestored": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfTaken": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfPutFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfTakeFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfDeleteFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "shelfPutOn": "Add to shelf",
+  "shelfButton": "Shelves",
+  "shelfButtonCount": "{count, plural, =0 {Shelves} one {Shelves, on # shelf} other {Shelves, on # shelves}}",
+  "shelfSearch": "Search shelves",
+  "shelfRecent": "Recent",
+  "shelfManual": "Manual shelves",
+  "shelfSmart": "Smart shelves",
+  "shelfNoMatch": "No matching shelves",
+  "shelfNew": "New shelf…",
+  "shelfNewNamed": "Create “{name}” and add",
+  "shelfNewNeedsName": "Type a name above first",
+  "shelfNewWorking": "Creating “{name}”…",
+  "shelfNewFailed": "Could not create it: {detail}",
+  "shelfManage": "Manage shelves…",
+  "shelfJoinsLibrary": "Also adds to library",
+  "shelfDiscardedNote": "No updates or auto-downloads",
+  "shelfSmartMatched": "Matches the rules",
+  "shelfSmartUnmatched": "Doesn’t match the rules",
+  "shelfSmartIncluded": "Added manually",
+  "shelfSmartExcluded": "Removed manually",
+  "shelfSmartUnknown": "Can’t tell yet",
+  "shelfSmartAdd": "Add",
+  "shelfSmartRemove": "Remove",
+  "shelfNSFWIncluded": "Marked as NSFW",
+  "shelfNSFWExcluded": "Marked as not NSFW",
+  "shelfNSFWUnmatched": "Not marked",
+  "shelfNSFWAdd": "Mark as NSFW",
+  "shelfNSFWRemove": "Mark as not NSFW",
+  "shelfPutIn": "Add to “{name}”",
+  "shelfTakeOut": "In “{name}”. Click to remove",
+  "shelfJoined": "{count, plural, one {Added to library and “{name}”} other {# titles added to library and “{name}”}}",
+  "shelfDiscarded": "{count, plural, one {Added to “{name}”. Updates are off} other {# titles added to “{name}”. Updates are off}}",
+  "shelfRestored": "{count, plural, one {Removed from “{name}”. Updates are back on} other {# titles removed from “{name}”. Updates are back on}}",
+  "shelfTaken": "{count, plural, one {Removed from “{name}”} other {# titles removed from “{name}”}}",
+  "shelfCreated": "Created “{name}” and added it",
+  "shelfPutFailed": "Could not add to “{name}”: {detail}",
+  "shelfTakeFailed": "Could not remove from “{name}”: {detail}",
+  "shelfDeleteFailed": "Could not delete “{name}”: {detail}",
+  "shelfErrorNotReady": "The library is still loading. Try again in a moment",
+  "shelfErrorNeedsLibrary": "Add it to the library first",
+  "shelfErrorWorkChanged": "Its sources just changed. Try again"
 }

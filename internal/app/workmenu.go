@@ -24,10 +24,6 @@ func detailItem(label string, open func()) menuItem {
 	return menuItem{label: label, icon: iconBookOpen, do: open}
 }
 
-func (a *app) categoriesItem(ids []int) menuItem {
-	return menuItem{label: a.messages().LibraryEditCategories(), icon: iconFolders, do: func() { a.openCategorySheet(ids) }}
-}
-
 // removeItem offers library removal. The first click shows a notice; a second click while it remains performs the removal (askRemoveLibrary).
 func (a *app) removeItem(ids []int, label, confirm string) menuItem {
 	if a.removalConfirmed(ids) {
@@ -55,29 +51,26 @@ func (a *app) tileMenu(m *manga) []menuItem {
 	if !grouped && a.libraryCard(m.id) == nil {
 		// Read Later title outside the library.
 		items := []menuItem{details, {label: msgs.LibraryAddToLibrary(), icon: iconPlus, do: func() { a.startLibraryAdd(m) }}, {separator: true}}
-		return append(append(items, a.laterMenuItem(m.id)...), pick)
+		return append(append(items, a.shelfItems(a.cardShelfTargets(m))...), pick)
 	}
 	items := []menuItem{a.resumeItem(m, open), details}
 	if m.work.multi() {
-		items = append(items, menuItem{label: msgs.WorkSources(), icon: iconVersions, do: func() {
+		items = append(items, menuItem{label: msgs.WorkSources(), icon: iconLink, do: func() {
 			if d := open(); d != nil {
 				a.openWorkSources(d)
 			}
 		}})
 	}
 	items = append(items, menuItem{separator: true})
-	items = append(items, a.favoriteMenuItem(m.id)...)
-	items = append(items, a.laterMenuItem(m.id)...)
+	items = append(items, a.shelfItems(a.cardShelfTargets(m))...)
 	if m.work.multi() && a.workEditor == nil {
 		return append(items, a.nsfwMenuItem(m)...)
 	}
-	items = append(items, a.categoriesItem([]int{m.id}))
 	organize := []menuItem{
 		{label: msgs.LibraryMarkAllRead(), icon: iconCheckAll, do: func() { a.markLibrary(a.markTargets([]int{m.id}), true) }},
 		{label: msgs.LibraryMarkAllUnread(), icon: iconCircle, do: func() { a.markLibrary(a.markTargets([]int{m.id}), false) }},
 		{label: msgs.LibraryDownloadUnread(), icon: iconDownloads, do: func() { a.downloadUnread([]int{m.id}) }},
 	}
-	organize = append(organize, a.shelveMenuItem(m.id)...)
 	organize = append(organize, a.nsfwMenuItem(m)...)
 	organize = append(organize, pick)
 	return append(items,
@@ -89,16 +82,16 @@ func (a *app) tileMenu(m *manga) []menuItem {
 
 func (a *app) homeTileMenu(m *manga, open func()) []menuItem {
 	items := []menuItem{detailItem(a.messages().HomeOpenDetails(), open)}
-	more := append(append(a.favoriteMenuItem(m.id), a.laterMenuItem(m.id)...), a.nsfwMenuItem(m)...)
+	more := append(a.shelfItems(a.cardShelfTargets(m)), a.nsfwMenuItem(m)...)
 	if len(more) > 0 {
 		items = append(append(items, menuItem{separator: true}), more...)
 	}
 	return items
 }
 
-// markMenuItems adds a separator and shared marks to feed-row menus: Favorites for library entries, and Read Later.
-func (a *app) markMenuItems(id int) []menuItem {
-	items := append(a.favoriteMenuItem(id), a.laterMenuItem(id)...)
+// feedShelfItems adds a separator and the shelf entries to feed-row menus.
+func (a *app) feedShelfItems(id int) []menuItem {
+	items := a.shelfItems(shelfTargets{ids: []int{id}})
 	if len(items) == 0 {
 		return nil
 	}

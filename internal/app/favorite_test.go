@@ -1,7 +1,7 @@
 package app
 
 import (
-	"image/color"
+	"errors"
 	"slices"
 	"strconv"
 	"testing"
@@ -56,27 +56,30 @@ func TestFavoriteToggleFromDetail(t *testing.T) {
 	h.click("虚构作品 1")
 	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.click(zh.LibraryFavorite())
+	h.click(zh.ShelfPutIn(zh.LibraryFavorite()))
 	h.until("mark as favorite", func() bool {
 		_, ok := h.fake.GlobalMeta(favoriteKey(1))
-		return ok && h.a.isFavorite(1) && h.tt.HasText(zh.LibraryUnfavorite())
+		return ok && h.a.isFavorite(1) && h.tt.HasText(zh.ShelfTakeOut(zh.LibraryFavorite()))
 	})
 	value, _ := h.fake.GlobalMeta(favoriteKey(1))
 	if at, err := strconv.ParseInt(value, 10, 64); err != nil || at <= 0 {
 		t.Fatalf("Mark timestamp was stored as %q; the web client expects integer seconds", value)
 	}
-	h.click(zh.LibraryUnfavorite())
+	h.click(zh.ShelfTakeOut(zh.LibraryFavorite()))
 	h.until("remove from favorites", func() bool {
 		_, ok := h.fake.GlobalMeta(favoriteKey(1))
 		return !ok && !h.a.isFavorite(1)
 	})
 }
 
-func TestFavoriteBulkSetsInOneRequestAndSkipsOutsideLibrary(t *testing.T) {
+func TestFavoriteBulkSetsInOneRequestAndRefusesOutsideLibrary(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("library", func() bool { return len(h.a.visible) == 3 && h.a.marksReady(marks.Favorite) })
-	h.a.setFavorites([]int{1, 2, 9}, true)
+	if err := h.a.putOnShelf(onFavorite, []int{1, 9}, true, false, nil); !errors.Is(err, errShelfNeedsLibrary) {
+		t.Fatalf("err = %v", err)
+	}
+	h.setShelf(onFavorite, true, 1, 2)
 	h.until("write complete", func() bool { return h.a.isFavorite(1) && h.a.isFavorite(2) })
 	if n := h.fake.Requests("SetGlobalMetas"); n != 1 {
 		t.Fatalf("Bulk selection issued %d writes", n)
@@ -89,10 +92,11 @@ func TestFavoriteBulkSetsInOneRequestAndSkipsOutsideLibrary(t *testing.T) {
 	if v1 == "" || v1 != v2 {
 		t.Fatalf("Mark timestamps differ within one batch: %q %q", v1, v2)
 	}
-	if !h.a.allFavorite([]int{1, 2, 9}) || h.a.allFavorite([]int{1, 3}) {
+	b, _ := h.a.bookshelf(onFavorite)
+	if !h.a.allOnShelf(b, shelfTargets{ids: []int{1, 2}}) || h.a.allOnShelf(b, shelfTargets{ids: []int{1, 3}}) {
 		t.Fatal("The bulk action bar chose the wrong removal state")
 	}
-	h.a.setFavorites([]int{1, 2}, false)
+	h.setShelf(onFavorite, false, 1, 2)
 	h.until("cancellation", func() bool { return !h.a.isFavorite(1) && !h.a.isFavorite(2) })
 }
 
@@ -105,7 +109,9 @@ func TestFavoriteHiddenWithoutAccount(t *testing.T) {
 	if h.tt.HasText(zh.LibraryFavoriteTab(1)) {
 		t.Fatal("Favorites were visible without a known account")
 	}
-	h.a.setFavorites([]int{2}, true)
+	if err := h.a.putOnShelf(onFavorite, []int{2}, true, false, nil); !errors.Is(err, errShelfNotReady) {
+		t.Fatalf("err = %v", err)
+	}
 	h.settle()
 	if h.fake.MetaWrites() != 0 {
 		t.Fatal("A favorite mark was written without a known account")
@@ -217,17 +223,17 @@ func TestFavoriteBadgeAndFirstSwitch(t *testing.T) {
 func TestMarkEntriesInUpdatesAndHistoryMenus(t *testing.T) {
 	h := updatesHarness(t, 1)
 	h.until("marks loaded", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.Later) })
-	pick := func(row, item string) {
+	pick := func(row string, item func()) {
 		t.Helper()
 		if err := h.tt.RightClick(row); err != nil {
 			t.Fatal(err)
 		}
 		h.tt.Frame()
-		h.click(item)
+		item()
 	}
-	pick(zh.UpdatesGroupUnreadLabel("虚构作品 1", zh.UpdatesChapterCount(2), 2, zh.FormatToday(), "00:30"), zh.LibraryFavorite())
+	pick(zh.UpdatesGroupUnreadLabel("虚构作品 1", zh.UpdatesChapterCount(2), 2, zh.FormatToday(), "00:30"), func() { h.click(zh.LibraryFavorite()) })
 	h.until("mark as favorite", func() bool { _, ok := h.fake.GlobalMeta(favoriteKey(1)); return ok })
-	pick(zh.UpdatesGroupUnreadLabel("虚构作品 1", zh.UpdatesChapterCount(2), 2, zh.FormatToday(), "00:30"), zh.LibraryReadLater())
+	pick(zh.UpdatesGroupUnreadLabel("虚构作品 1", zh.UpdatesChapterCount(2), 2, zh.FormatToday(), "00:30"), func() { h.pickFromSubmenu(zh.LibraryReadLater()) })
 	h.until("added to Read Later", func() bool { _, ok := h.fake.GlobalMeta(laterKey(1)); return ok })
 
 	hh := historyHarness(t, nil)
@@ -236,7 +242,7 @@ func TestMarkEntriesInUpdatesAndHistoryMenus(t *testing.T) {
 		t.Fatal(err)
 	}
 	hh.tt.Frame()
-	hh.click(zh.LibraryReadLater())
+	hh.pickFromSubmenu(zh.LibraryReadLater())
 	hh.until("Added to Read Later from History", func() bool { _, ok := hh.fake.GlobalMeta(laterKey(1)); return ok })
 }
 
@@ -286,34 +292,5 @@ func TestFilterCountOnMarkTabs(t *testing.T) {
 		h.tt.Key(0, ui.KeyEscape)
 		h.tt.Advance(time.Second)
 		h.until("filter panel collapsed", func() bool { return !h.a.filterOpen })
-	}
-}
-
-// The two selected circular buttons in the detail header need the same fill. Ordinary selected gray is barely visible on the cover-tinted backdrop.
-func TestDetailFavoriteTintMatchesInLibrary(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.connect()
-	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") && h.a.marksReady(marks.Favorite) })
-	h.click("虚构作品 1")
-	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
-	h.settle()
-	h.click(zh.LibraryFavorite())
-	h.until("mark as favorite", func() bool { return h.a.isFavorite(1) && h.tt.HasText(zh.LibraryUnfavorite()) })
-	h.tt.ClickAt(ui.Point{}) // Move the pointer off the buttons to avoid including the hover color.
-	h.settle()
-
-	// Sample just outside the icon on the left side of each circle button.
-	img := h.tt.Image()
-	k := float32(img.Bounds().Dx()) / testerW
-	face := func(label string) color.RGBA {
-		r, ok := h.tt.Find(label)
-		if !ok {
-			t.Fatalf("Could not find %q; visible text %q", label, h.tt.Texts())
-		}
-		return img.RGBAAt(int((r.X+6)*k), int((r.Y+r.H/2)*k))
-	}
-	lib, fav := face(zh.DetailInLibrary()), face(zh.LibraryUnfavorite())
-	if g := colorGap(lib, fav); g > 4 {
-		t.Errorf("Favorite tint %v and in-library tint %v differ by %d", fav, lib, g)
 	}
 }
