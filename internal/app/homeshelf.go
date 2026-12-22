@@ -172,12 +172,12 @@ func (a *app) shelfBlock(b bookshelf, w float32) (homeBlock, bool) {
 		}
 		tiles = append(tiles, homeTile{m: m, sub: sub})
 	}
+	label := msgs.HomeShelfAll(b.label(msgs))
 	return homeBlock{
-		meta: shelfWorksMeta(msgs, len(works), unread),
-		action: func() {
-			homeAllButton("shelfAll", msgs.HomeShelfAll(b.label(msgs)), func() { a.openShelf(b.key) })
-		},
-		body: func() { a.homeTileRow(a.homeShelfID(b.key), tiles, n, w, 0) },
+		meta:   shelfWorksMeta(msgs, len(works), unread),
+		action: func() { homeAllButton("shelfAll", label, func() { a.openShelf(b.key) }) },
+		body:   func() { a.homeTileRow(a.homeShelfID(b.key), tiles, n, w, 0) },
+		sig:    homeTilesSig(tiles, w, label),
 	}, true
 }
 

@@ -200,7 +200,7 @@ func (a *app) homeSheetPreview(p *homePage, m homeModule, w, sc float32) {
 	}
 	b, ok := m.block(a, p, max(inner, 0))
 	if !ok {
-		b = homeBlock{body: homeEmptyBody(m)}
+		b = homeEmptyBlock(m)
 		m.bare = false
 	}
 	ui.Box().Key("homeSheetPreview").Style(mygostyle.Width(w*sc), mygostyle.Height(home.CardH*sc), mygostyle.Radius(chromeR*sc), mygostyle.Overflow(mygostyle.Clip)).IgnoreInput(true).Children(func() {
