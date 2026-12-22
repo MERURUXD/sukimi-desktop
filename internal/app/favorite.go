@@ -202,9 +202,7 @@ func (a *app) openFavorites() {
 	if a.reader != nil {
 		return
 	}
-	a.section, a.detail, a.picking = sectionLib, nil, false
-	a.shelf.key = shelfKey{kind: shelfFavorite}
-	a.shelfList.ScrollTo(0, s.Start)
+	a.openShelf(shelfKey{kind: shelfFavorite})
 }
 
 // Stack the notice above other bottom bars to avoid overlap.

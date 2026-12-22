@@ -8,7 +8,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
-	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -201,6 +200,8 @@ type weekLanesKey struct {
 	rev, marks int
 	start      int64
 	hide       homeHideKey
+	shelf      shelfKey
+	shelves    shelfRev
 }
 
 func (w *homeWeek) work(id int, title, cover, source string) {
@@ -287,10 +288,10 @@ func (p *homePage) fillWeekReads(nodes []backend.Read, full bool, reads []home.R
 
 func (a *app) weekLanes(p *homePage) []home.Lane {
 	w := &p.week
-	key := weekLanesKey{w.rev, a.marks.rev, home.WeekStart(a.now), a.homeHideKey()}
+	shelf, _ := a.weekShelf()
+	key := weekLanesKey{w.rev, a.marks.rev, home.WeekStart(a.now), a.homeHideKey(), shelf.key, a.shelfRev()}
 	if key != w.lanesKey {
-		fav := a.markTimes(marks.Favorite)
-		w.lanes = home.WeekByWork(a.weekUps(p), func(id int) bool { _, ok := fav[id]; return ok }, w.reads, a.now, a.personalRepresentative)
+		w.lanes = home.WeekByWork(a.weekUps(p), a.weekPicked(), w.reads, a.now, a.personalRepresentative)
 		w.lanesKey = key
 	}
 	return w.lanes
@@ -423,16 +424,17 @@ func (a *app) weekHeaderActions(wk *homeWeek, lanes []home.Lane, stats [home.Wee
 	}
 	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		for _, id := range []string{home.LaneFavorite, home.LaneUpdates, home.LaneRecent} {
-			if !slicesContainsLane(lanes, id) {
+			picker := id == home.LaneFavorite && a.weekShelfOpen()
+			if !slicesContainsLane(lanes, id) && !picker {
 				continue
 			}
-			id := id
+			has := slicesContainsLane(lanes, id)
 			// Show the selected day's count, not the sum of all seven days.
 			count := stats[wk.day].For(id)
 			focused := wk.filter == id
 			dimmed := wk.filter != "" && !focused
-			short := homeWeekFilterShort(msgs, id)
-			full := homeWeekFilterFull(msgs, id)
+			short := a.weekLaneShort(msgs, id)
+			full := a.weekLaneFull(msgs, id)
 			bg := style.Transparent
 			if focused {
 				bg = pal.pill
@@ -441,19 +443,35 @@ func (a *app) weekHeaderActions(wk *homeWeek, lanes []home.Lane, stats [home.Wee
 			if dimmed {
 				op = 0.45
 			}
-			btn := ui.ButtonBase().Key("weekFilter:"+id).Label(msgs.HomeWeekFilterLabel(full, count)).Checked(focused).Style(
-				style.Height(h), style.Padding(0, 10), style.Gap(6), style.Radius(h/2), style.Align(style.Center),
-				style.Background(bg), style.Opacity(op), style.Hover(style.Background(pal.hover)),
-			).Children(func() {
-				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.NoShrink(true), style.Background(pal.forLane(id)))
-				lw, nw := style.Weight(400), style.Weight(600)
-				if focused {
-					lw, nw = 600, style.Bold
+			chip := func() {
+				pad := style.Padding(0, 10)
+				if picker {
+					pad = style.Padding(0, 4, 0, 10)
 				}
-				ui.Text(short).Style(style.FontSize(fontSmall), style.FontWeight(lw), style.SingleLine(true))
-				ui.Text(strconv.Itoa(count)).Style(style.FontSize(fontSmall), style.FontWeight(nw), style.FontFeatures("tnum"), style.SingleLine(true))
+				btn := ui.ButtonBase().Key("weekFilter:"+id).Label(msgs.HomeWeekFilterLabel(full, count)).Checked(focused).Style(
+					style.Height(h), pad, style.Gap(6), style.Radius(h/2), style.Align(style.Center),
+					style.Background(bg), style.Opacity(op), style.Hover(style.Background(pal.hover)),
+				).Children(func() {
+					ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.NoShrink(true), style.Background(pal.forLane(id)))
+					lw, nw := style.Weight(400), style.Weight(600)
+					if focused {
+						lw, nw = 600, style.Bold
+					}
+					ui.Text(short).Style(style.FontSize(fontSmall), style.FontWeight(lw), style.SingleLine(true), style.MaxWidth(weekChipW))
+					ui.Text(strconv.Itoa(count)).Style(style.FontSize(fontSmall), style.FontWeight(nw), style.FontFeatures("tnum"), style.SingleLine(true))
+				})
+				btn.OnClick(act(func() { wk.toggleFilter(id, lanes) }))
+			}
+			if !picker {
+				chip()
+				continue
+			}
+			ui.Row().Key("weekShelfChip").Style(style.Align(style.Center), style.NoShrink(true)).Children(func() {
+				if has {
+					chip()
+				}
+				a.weekShelfPicker(h, !has)
 			})
-			btn.OnClick(act(func() { wk.toggleFilter(id, lanes) }))
 		}
 		target := wk.filter
 		if target == "" {
@@ -464,7 +482,7 @@ func (a *app) weekHeaderActions(wk *homeWeek, lanes []home.Lane, stats [home.Wee
 			}
 		}
 		g := weekGo[target]
-		action := homeLaneAction(msgs, target)
+		action := a.weekLaneAction(msgs, target)
 		btn := weekIconButton("weekAction", action, action, iconArrowUpRight)
 		if compact {
 			btn.Style(style.Width(28), style.Height(28), style.Radius(14))
@@ -743,7 +761,7 @@ func (a *app) weekBarTooltip(p *homePage, lanes []home.Lane, days [home.WeekDays
 			laneID := kind.LaneID()
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.NoShrink(true), style.Background(pal.forCat(kind)))
-				ui.Text(homeWeekFilterFull(msgs, laneID)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+				ui.Text(a.weekLaneFull(msgs, laneID)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 				ui.Text(dayName+" "+date).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 			})
 			metric := weekDayHeroSummary(msgs, cStat, laneID)
@@ -782,7 +800,7 @@ func (a *app) weekBarTooltip(p *homePage, lanes []home.Lane, days [home.WeekDays
 			}
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				ui.Box().Style(style.Width(7), style.Height(7), style.Radius(3.5), style.NoShrink(true), style.Background(pal.forCat(r.cat)))
-				ui.Text(homeWeekFilterFull(msgs, r.cat.LaneID())).Style(style.FontSize(fontSmall), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+				ui.Text(a.weekLaneFull(msgs, r.cat.LaneID())).Style(style.FontSize(fontSmall), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 				ui.Text(r.val).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 			})
 		}
@@ -800,7 +818,7 @@ func (a *app) weekCoverRail(p *homePage, lanes []home.Lane, days [home.WeekDays]
 	ui.Box().Style(style.Width(railW), style.Height(railH), style.Overflow(style.Clip)).Children(func() {
 		if len(entries) == 0 {
 			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				ui.Text(homeWeekEmptyFilter(msgs, wk.filter)).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(a.weekLaneEmpty(msgs, wk.filter)).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			})
 			return
 		}
@@ -961,7 +979,11 @@ func (a *app) weekRailTile(p *homePage, wk *homeWeek, e home.WeekEntry, idx int,
 			}
 			if isFav {
 				ui.Box().Style(style.Position(style.Absolute), style.Top(8), style.Right(8), style.Width(20), style.Height(20), style.Radius(10), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Text)).Children(func() {
-					ui.Icon(iconFavorite).Style(style.Width(12), style.Height(12), style.TextColor(pal.fav))
+					icon := iconFavorite
+					if b, ok := a.weekShelfNamed(home.LaneFavorite); ok {
+						icon = shelfSVG(b.icon, true)
+					}
+					ui.Icon(icon).Style(style.Width(12), style.Height(12), style.TextColor(pal.fav))
 				})
 			}
 			if hasBar {
@@ -1031,7 +1053,7 @@ func boolF(b bool) float32 {
 var weekGo = map[string]struct {
 	do func(a *app)
 }{
-	home.LaneFavorite: {(*app).openFavorites},
+	home.LaneFavorite: {(*app).openWeekShelf},
 	home.LaneUpdates:  {func(a *app) { a.goTo(sectionUpdate) }},
 	home.LaneRecent:   {func(a *app) { a.goTo(sectionHistory) }},
 }
@@ -1219,7 +1241,7 @@ func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, 
 				ui.Text(d.meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			})
 			g := weekGo[d.lane]
-			action := homeLaneAction(msgs, d.lane)
+			action := a.weekLaneAction(msgs, d.lane)
 			weekIconButton("laneAction", action, action, iconArrowUpRight).OnClick(act(func() { g.do(a) }))
 			weekIconButton("close", msgs.HomeCloseTray(), msgs.HomeCloseTrayShortcut(), iconClose).OnClick(act(w.closeTray))
 		})

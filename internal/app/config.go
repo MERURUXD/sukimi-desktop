@@ -108,6 +108,8 @@ type config struct {
 	GlassReflect string       `json:"glassReflect,omitempty"` // Enable Liquid Glass environment reflections by default; "off" disables them.
 	// Normalize the layout on read to handle old and invalid values.
 	Home home.Layout `json:"home,omitzero"`
+	// WeekShelf is the shelf each account's week view sets apart, by homeShelfScope.
+	WeekShelf map[string]string `json:"weekShelf,omitempty"`
 }
 
 // lastAccount returns the last connected account. An unresolved account, including legacy Suwayomi identified only by its server address, remains unknown.
