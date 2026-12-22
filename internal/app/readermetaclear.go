@@ -143,11 +143,12 @@ func (a *app) layoutIndexState() {
 			case a.metaWrites.clearing:
 			case x.confirm:
 				settingsConfirmActions(settingsConfirmOpts{
-					CancelLabel:    m.ReaderCancel(),
-					ConfirmLabel:   m.ReaderClearAll(),
-					ConfirmVariant: btnGlass,
-					OnCancel:       func() { x.confirm = false },
-					OnConfirm:      a.clearLayouts,
+					CancelLabel:       m.ReaderCancel(),
+					ConfirmLabel:      m.ReaderClearAll(),
+					ConfirmVariant:    btnGlass,
+					ConfirmVariantSet: true,
+					OnCancel:          func() { x.confirm = false },
+					OnConfirm:         a.clearLayouts,
 				})
 			case x.clearErr != nil:
 				// A failed clear needs a new confirmation before retrying the deletion.

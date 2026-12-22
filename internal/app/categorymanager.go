@@ -284,7 +284,6 @@ func (a *app) requestCategoryDeletion(id int) {
 	}
 	copy := *a.categoryManager.find(id)
 	m := a.categoryManager
-	a.drafts.renameID, a.drafts.renameSent = 0, false
 	m.remove, m.actionStatus, m.actionProblem = &copy, nil, false
 }
 

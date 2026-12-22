@@ -524,11 +524,7 @@ func (a *app) tagManager() {
 	if a.settingsFresh {
 		a.loadMarks(marks.Tags)
 	}
-	busy := live(func() bool {
-		l := a.marks.loads[marks.Tags]
-		return a.tagBusy || len(a.tagQueue) > 0 || (l != nil && l.busy)
-	})
-	settingsBusySection(m.LibraryTags(), m.LibraryTagsHint(), busy, func() { a.tagRows(t, m) })
+	settingsSection(m.LibraryTags(), m.LibraryTagsHint(), func() { a.tagRows(t, m) })
 }
 
 func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
@@ -579,22 +575,6 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 			u := u
 			name := u.Name
 			settingsListTile().Key("tag-" + name).Children(func() {
-				if tm.confirm == name {
-					settingsConfirmRow(settingsConfirmOpts{
-						Title:          name,
-						Hint:           m.LibraryTagCount(u.Count),
-						CancelLabel:    m.LibraryCancel(),
-						ConfirmLabel:   m.LibraryDeleteAgain(),
-						ConfirmAria:    m.LibraryDeleteTagEverywhere(name),
-						ConfirmVariant: btnDanger,
-						OnCancel:       func() { tm.confirm = "" },
-						OnConfirm: func() {
-							tm.confirm = ""
-							a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
-						},
-					})
-					return
-				}
 				ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 					if tm.editing == name {
 						commit := act(func() {
@@ -621,8 +601,21 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 					iconPill(m.LibraryRenameTag(name), iconPencil).OnClick(act(func() {
 						tm.editing, tm.text, tm.confirm = name, name, ""
 					}))
-					softButton(m.LibraryDelete()).Label(m.LibraryDeleteTagEverywhere(name)).OnClick(act(func() {
-						tm.confirm, tm.editing = name, ""
+					del := m.LibraryDelete()
+					if tm.confirm == name {
+						del = m.LibraryDeleteAgain()
+					}
+					b := softButton(del).Label(m.LibraryDeleteTagEverywhere(name))
+					if tm.confirm == name {
+						b.Style(style.TextColor(dangerText(t)))
+					}
+					b.OnClick(act(func() {
+						if tm.confirm != name {
+							tm.confirm = name
+							return
+						}
+						tm.confirm = ""
+						a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
 					}))
 				})
 			})

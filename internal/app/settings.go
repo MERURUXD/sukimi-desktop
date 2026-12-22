@@ -587,13 +587,7 @@ func (a *app) serverSettings() {
 			a.changePasswordRow()
 			settingRow(m.SettingsSignedIn(), "", func() {
 				ui.Show(live(func() bool { return !a.askOut }), func() {
-					softButton(m.SettingsServerSignOut()).OnClick(act(func() {
-						a.askOut = true
-						if v := a.accounts; v != nil && v.changing {
-							v.changing, v.changeErr = false, nil
-							v.forgetPasswords()
-						}
-					}))
+					softButton(m.SettingsServerSignOut()).OnClick(act(func() { a.askOut = true }))
 				})
 				ui.Show(live(func() bool { return a.askOut }), func() {
 					settingsConfirmActions(settingsConfirmOpts{

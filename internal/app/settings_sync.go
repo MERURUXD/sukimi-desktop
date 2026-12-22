@@ -419,16 +419,6 @@ func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, fu
 	}
 	connFn := live(func() bool { return s.connecting || s.err != nil })
 	section(title, note, func() {
-		ui.DynamicOn(live(func() string {
-			if s.koErr == nil {
-				return ""
-			}
-			return s.koErr(m)
-		}), func(msg string) {
-			if msg != "" {
-				settingsProblem(msg, nil)
-			}
-		})
 		if ko.IsLoggedIn {
 			who, addr := m.SettingsKOConnected(), ""
 			if ko.Username != nil {
@@ -460,6 +450,16 @@ func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, fu
 				})
 			})
 		}
+		ui.DynamicOn(live(func() string {
+			if s.koErr == nil {
+				return ""
+			}
+			return s.koErr(m)
+		}), func(msg string) {
+			if msg != "" {
+				settingsProblem(msg, nil)
+			}
+		})
 	})
 
 	k := s.snap.Settings.KOReader

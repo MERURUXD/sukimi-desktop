@@ -233,8 +233,7 @@ func (a *app) localSyncSettings() {
 	}
 	s := a.localSync
 	m := locales.In(ui.Current().Locale())
-	busy := live(func() bool { return s.phase == syncLoading || s.phase == syncRunning || s.autoWrite })
-	settingsBusySection(m.SettingsSyncYomiTitle(), m.SettingsSyncYomiScope(), busy, func() {
+	settingsSection(m.SettingsSyncYomiTitle(), m.SettingsSyncYomiScope(), func() {
 		ui.DynamicOn(live(func() localSyncPhase { return s.phase }), func(phase localSyncPhase) {
 			switch phase {
 			case syncLoading:

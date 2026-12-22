@@ -115,18 +115,7 @@ func (a *app) categorySettings() {
 		return h
 	}
 
-	catBusy := live(func() bool { return m.action != categoryIdle || m.state.loading || a.libraryWriting })
-	settingsBusySection(msgs.SettingsCategories(), "", catBusy, func() {
-		ui.DynamicOn(live(func() string {
-			if !m.actionProblem {
-				return ""
-			}
-			return m.actionStatus.text(msgs)
-		}), func(msg string) {
-			if msg != "" {
-				settingsProblem(msg, nil)
-			}
-		})
+	settingsSection(msgs.SettingsCategories(), "", func() {
 		ui.DynamicOn(live(func() catViewKey {
 			remID := -1
 			if m.remove != nil {
@@ -167,14 +156,25 @@ func (a *app) categorySettings() {
 			}
 		})
 		settingsShow(live(func() bool { return m.state.loaded }), func() {
+			busyFn := live(func() bool { return m.action != categoryIdle || m.state.loading || a.libraryWriting })
 			settingsForm(func() {
-				row, in := kitTextInput(&d.newCat, kitInputOpts{Size: sizeSM, Label: msgs.SettingsNewCategoryName(), Placeholder: msgs.SettingsNewCategoryName(), DisabledFn: catBusy})
+				row, in := kitTextInput(&d.newCat, kitInputOpts{Size: sizeSM, Label: msgs.SettingsNewCategoryName(), Placeholder: msgs.SettingsNewCategoryName(), DisabledFn: busyFn})
 				row.Style(style.Grow(1))
 				in.OnSubmit(act(a.submitNewCategory))
 				softButton(msgs.SettingsCategoryCreate()).Disabled(live(func() bool {
 					return m.action != categoryIdle || m.state.loading || a.libraryWriting || strings.TrimSpace(d.newCat) == ""
 				})).OnClick(act(a.submitNewCategory))
 			})
+		})
+		ui.DynamicOn(live(func() string {
+			if !m.actionProblem {
+				return ""
+			}
+			return m.actionStatus.text(msgs)
+		}), func(msg string) {
+			if msg != "" {
+				settingsProblem(msg, nil)
+			}
 		})
 	})
 }
@@ -326,18 +326,7 @@ func (a *app) extensionSettings() {
 		count   int
 		change  backend.StoreKeyChange
 	}
-	extBusy := live(func() bool { return e.action != extensionStoreIdle || e.state.loading || a.extensionBusy() })
-	settingsBusySection(m.SettingsExtensionStores(), m.SettingsTrustedRepositories(), extBusy, func() {
-		ui.DynamicOn(live(func() string {
-			if !e.actionProblem {
-				return ""
-			}
-			return e.actionStatus.text(m)
-		}), func(msg string) {
-			if msg != "" {
-				settingsProblem(msg, nil)
-			}
-		})
+	settingsSection(m.SettingsExtensionStores(), m.SettingsTrustedRepositories(), func() {
 		ui.DynamicOn(live(func() extViewKey {
 			rem := ""
 			if e.remove != nil {
@@ -375,6 +364,16 @@ func (a *app) extensionSettings() {
 		settingsShow(live(func() bool { return e.state.loaded }), func() {
 			a.storeForm(e)
 		})
+		ui.DynamicOn(live(func() string {
+			if !e.actionProblem {
+				return ""
+			}
+			return e.actionStatus.text(m)
+		}), func(msg string) {
+			if msg != "" {
+				settingsProblem(msg, nil)
+			}
+		})
 	})
 }
 
@@ -385,8 +384,8 @@ func (a *app) storeForm(e *extensionStores) {
 	m := locales.In(c.Locale())
 	d := &a.drafts
 	signed := a.conn != nil && a.conn.Kind() == backend.Shiki
-	type formKey struct{ optional, showKey, hasChange bool }
-	ui.DynamicOn(live(func() formKey { return formKey{e.keyOptional, e.showKey, e.change != nil} }), func(st formKey) {
+	type formKey struct{ optional, showKey bool }
+	ui.DynamicOn(live(func() formKey { return formKey{e.keyOptional, e.showKey} }), func(st formKey) {
 		keyed := signed && (!st.optional || st.showKey)
 		busyFn := live(func() bool { return e.action != extensionStoreIdle || e.state.loading || a.extensionBusy() })
 		emptyFn := live(func() bool {
@@ -426,18 +425,12 @@ func (a *app) storeForm(e *extensionStores) {
 					} else {
 						repo()
 					}
-					addLabel := live(func() string {
+					settingsSolidButtonLive("settings-extension-add", live(func() string {
 						if e.action == extensionStoreAdd {
 							return m.SettingsExtensionAdding()
 						}
 						return m.SettingsActionAdd()
-					})
-					addOff := live(func() bool { return busyFn() || emptyFn() || e.change != nil })
-					if st.hasChange {
-						softButtonLive(addLabel).Key("settings-extension-add").Disabled(addOff).OnClick(add)
-					} else {
-						settingsSolidButtonLive("settings-extension-add", addLabel, addOff, add)
-					}
+					}), live(func() bool { return busyFn() || emptyFn() }), add)
 				})
 				if signed && st.optional {
 					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
