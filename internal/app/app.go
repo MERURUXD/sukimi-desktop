@@ -119,6 +119,7 @@ type app struct {
 	libraryAdd           *libraryAddition
 	closeAsk             *closeAsk
 	modalCount           int
+	stripsUnder          *ui.Signal[int] // Cover strips scrolled under the sidebar.
 	trackSheet           *trackSheet
 	libraryQuery         int
 	removeConfirm        *librarySelection
@@ -310,7 +311,7 @@ type app struct {
 }
 
 func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
-	a := &app{post: post, postCover: post, keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
+	a := &app{post: post, postCover: post, stripsUnder: ui.NewSignal(0), keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
 	a.prefs = openPrefs(cfg)

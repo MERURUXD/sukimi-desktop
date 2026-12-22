@@ -92,13 +92,11 @@ func (a *app) sidebar() {
 
 // sideBare reports whether nothing but the page background can lie behind the sidebar.
 func (a *app) sideBare() bool {
-	switch a.section {
-	case sectionBrowse, sectionSearch:
-		return false // Cover strips slide under it (see coverStrip).
-	case sectionHome:
-		if a.homePage != nil && a.homePage.editing {
-			return false // Cards can be dragged under it.
-		}
+	if a.stripsUnder.Get() > 0 {
+		return false
+	}
+	if a.section == sectionHome && a.homePage != nil && a.homePage.editing {
+		return false // Cards can be dragged under it.
 	}
 	return a.shownDetail() == nil // A detail page washes it with the cover.
 }
