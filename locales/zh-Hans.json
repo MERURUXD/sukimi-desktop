@@ -5643,5 +5643,9 @@
   "shelfFilterLeft": "智能书架还不能用这些条件：{names}",
   "shelfFilterEither": "{first} 或 {second}",
   "shelfFilterCompleted": "{op, select, isNot {未完结} other {完结}}",
-  "shelfFilterByHand": "在「{name}」里手动加入或移出的作品"
+  "shelfFilterByHand": "在「{name}」里手动加入或移出的作品",
+  "shelfReasonName": "「{name}」",
+  "shelfReasonHide": "因{names}不在首页显示",
+  "shelfReasonBlur": "因{names}在列表里模糊封面",
+  "shelfReasonBoth": "因{names}不在首页显示，列表里模糊封面"
 }
