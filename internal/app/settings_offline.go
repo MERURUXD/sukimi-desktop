@@ -197,13 +197,21 @@ func (a *app) offlineOrphanRows() {
 				}
 				owner := x.Owner
 				settingsTile().Label(title).Children(func() {
+					if o.confirm != nil && *o.confirm == owner {
+						settingsConfirmRow(settingsConfirmOpts{
+							Title:           m.SettingsOfflineOrphanPrompt(),
+							Hint:            m.SettingsOfflineOrphanPromptHint(),
+							ConfirmLabel:    m.SettingsDelete(),
+							ConfirmKey:      "settings-offline-orphan-delete",
+							ConfirmVariant:  btnPrimary,
+							CancelDisabled:  off,
+							ConfirmDisabled: off,
+							OnCancel:        func() { o.confirm = nil },
+							OnConfirm:       func() { a.discardOfflineOrphan(owner) },
+						})
+						return
+					}
 					ui.Row().Style(s.MinHeight(settingsRowMinH-2*settingsRowPadY), s.Gap(8), s.Align(s.Center)).Children(func() {
-						if o.confirm != nil && *o.confirm == owner {
-							rowText(m.SettingsOfflineOrphanPrompt(), m.SettingsOfflineOrphanPromptHint(), s.Palette.TextMuted)
-							softButton(m.CommonCancel()).Disabled(off).OnClick(act(func() { o.confirm = nil }))
-							settingsSolidButton("settings-offline-orphan-delete", m.SettingsDelete(), off, func() { a.discardOfflineOrphan(owner) })
-							return
-						}
 						ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(3)).Children(func() {
 							settingName(title)
 							settingHint(strings.Join(facts, " · "))

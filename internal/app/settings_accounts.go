@@ -336,13 +336,20 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 		meta = m.SettingsUserSelf() + " · " + meta
 	}
 	tile.Children(func() {
+		if v.deleteFor == u.ID {
+			settingsConfirmRow(settingsConfirmOpts{
+				Title:           m.SettingsDeleteUserPrompt(u.Name),
+				Hint:            m.SettingsDeleteUserHint(),
+				ConfirmLabel:    m.SettingsActionDelete(),
+				ConfirmVariant:  btnDanger,
+				ConfirmDisabled: v.busy,
+				OnCancel:        func() { v.deleteFor = 0 },
+				OnConfirm:       remove,
+			})
+			return
+		}
 		ui.Row().Style(s.MinHeight(settingsRowMinH-2*settingsRowPadY), s.Gap(8), s.Align(s.Center)).Children(func() {
 			switch {
-			case v.deleteFor == u.ID:
-				rowText(m.SettingsDeleteUserPrompt(u.Name), m.SettingsDeleteUserHint(), s.Palette.TextMuted)
-				softButton(m.CommonCancel()).OnClick(act(func() { v.deleteFor = 0 }))
-				kitButton(m.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: v.busy}).
-					OnClick(act(remove))
 			case v.resetFor == u.ID:
 				cancel := act(func() { v.resetFor, v.resetPassword = 0, "" })
 				ui.Text(u.Name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))

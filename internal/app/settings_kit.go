@@ -283,3 +283,69 @@ func settingRowLive(label string, hint func() string, control func()) ui.Element
 		})
 	}, control)
 }
+
+// settingsConfirmOpts configures an inline confirmation row or action pair inside a settings section.
+type settingsConfirmOpts struct {
+	Title, Hint       string
+	Body              func() // Optional left-side content; when nil, Title and Hint render via rowText.
+	CancelLabel       string // Defaults to CommonCancel().
+	ConfirmLabel      string
+	ConfirmKey        string
+	ConfirmVariant    kitButtonVariant // Defaults to btnDanger when zero and ConfirmVariantSet is false.
+	ConfirmVariantSet bool             // Set true when explicitly selecting btnGlass (the zero value).
+	CancelDisabled    bool
+	ConfirmDisabled   bool
+	OnCancel          func()
+	OnConfirm         func()
+}
+
+func settingsConfirmVariant(o settingsConfirmOpts) kitButtonVariant {
+	if o.ConfirmVariant == 0 && !o.ConfirmVariantSet {
+		return btnDanger
+	}
+	return o.ConfirmVariant
+}
+
+// settingsConfirmActions renders the Cancel + Confirm button pair directly as children of the caller's row.
+func settingsConfirmActions(o settingsConfirmOpts) {
+	c := ui.Current()
+	cancelLabel := o.CancelLabel
+	if cancelLabel == "" {
+		cancelLabel = locales.In(c.Locale()).CommonCancel()
+	}
+	variant := settingsConfirmVariant(o)
+	cancel := act(func() {
+		if !o.CancelDisabled && o.OnCancel != nil {
+			o.OnCancel()
+		}
+	})
+	confirm := act(func() {
+		if !o.ConfirmDisabled && o.OnConfirm != nil {
+			o.OnConfirm()
+		}
+	})
+	softButton(cancelLabel).Disabled(o.CancelDisabled).OnClick(cancel)
+	btn := kitButton(o.ConfirmLabel, kitButtonOpts{
+		Variant:  variant,
+		Size:     sizeSM,
+		Disabled: o.ConfirmDisabled,
+	}).OnClick(confirm)
+	if o.ConfirmKey != "" {
+		btn.Key(o.ConfirmKey)
+	}
+	if variant == btnPrimary {
+		btn.Style(style.Padding(0, 16))
+	}
+}
+
+// settingsConfirmRow renders an inline confirmation row inside a settings tile with prompt copy, Cancel, and Confirm buttons.
+func settingsConfirmRow(o settingsConfirmOpts) ui.Element {
+	return ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
+		if o.Body != nil {
+			o.Body()
+		} else if o.Title != "" || o.Hint != "" {
+			rowText(o.Title, o.Hint, style.Palette.TextMuted)
+		}
+		settingsConfirmActions(o)
+	})
+}
