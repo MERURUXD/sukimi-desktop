@@ -590,14 +590,16 @@ func (a *app) serverSettings() {
 					softButton(m.SettingsServerSignOut()).OnClick(act(func() { a.askOut = true }))
 				})
 				ui.Show(live(func() bool { return a.askOut }), func() {
-					settingsConfirmActions(settingsConfirmOpts{
-						ConfirmLabel:   m.SettingsServerConfirmSignOut(),
-						ConfirmVariant: btnPrimary,
-						OnCancel:       func() { a.askOut = false },
-						OnConfirm: func() {
-							a.askOut = false
-							a.signOut()
-						},
+					ui.Row().Style(style.Gap(8)).Children(func() {
+						settingsConfirmActions(settingsConfirmOpts{
+							ConfirmLabel:   m.SettingsServerConfirmSignOut(),
+							ConfirmVariant: btnPrimary,
+							OnCancel:       func() { a.askOut = false },
+							OnConfirm: func() {
+								a.askOut = false
+								a.signOut()
+							},
+						})
 					})
 				})
 			})

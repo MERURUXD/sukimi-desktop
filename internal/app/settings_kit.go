@@ -293,8 +293,8 @@ func settingsConfirmVariant(o settingsConfirmOpts) kitButtonVariant {
 	return o.ConfirmVariant
 }
 
-// settingsConfirmActions renders the Cancel + Confirm button pair.
-func settingsConfirmActions(o settingsConfirmOpts) ui.Element {
+// settingsConfirmActions renders the Cancel + Confirm button pair directly as children of the caller's row.
+func settingsConfirmActions(o settingsConfirmOpts) {
 	c := ui.Current()
 	cancelLabel := o.CancelLabel
 	if cancelLabel == "" {
@@ -311,20 +311,18 @@ func settingsConfirmActions(o settingsConfirmOpts) ui.Element {
 			o.OnConfirm()
 		}
 	})
-	return ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-		softButton(cancelLabel).Disabled(o.CancelDisabled).OnClick(cancel)
-		btn := kitButton(o.ConfirmLabel, kitButtonOpts{
-			Variant:  variant,
-			Size:     sizeSM,
-			Disabled: o.ConfirmDisabled,
-		}).OnClick(confirm)
-		if o.ConfirmKey != "" {
-			btn.Key(o.ConfirmKey)
-		}
-		if variant == btnPrimary {
-			btn.Style(style.Padding(0, 16))
-		}
-	})
+	softButton(cancelLabel).Disabled(o.CancelDisabled).OnClick(cancel)
+	btn := kitButton(o.ConfirmLabel, kitButtonOpts{
+		Variant:  variant,
+		Size:     sizeSM,
+		Disabled: o.ConfirmDisabled,
+	}).OnClick(confirm)
+	if o.ConfirmKey != "" {
+		btn.Key(o.ConfirmKey)
+	}
+	if variant == btnPrimary {
+		btn.Style(style.Padding(0, 16))
+	}
 }
 
 // settingsConfirmRow renders an inline confirmation row inside a settings tile with prompt copy, Cancel, and Confirm buttons.
