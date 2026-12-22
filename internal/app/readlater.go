@@ -142,7 +142,7 @@ func (a *app) sweepLater() {
 }
 
 func (a *app) sweepLaterWithSummaries(summaries map[int]shelfCount) {
-	if !a.cfg.laterAutoRemove() || a.libraryStale {
+	if !a.laterRemoves() || a.libraryStale {
 		return
 	}
 	l := &a.laterList

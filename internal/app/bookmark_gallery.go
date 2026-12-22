@@ -733,7 +733,7 @@ func (a *app) bookmarkGalleryView() bookmarkGallerySnapshot {
 	st, mediaErr := a.bookmarkMediaStore()
 	snap.MediaErr = mediaErr
 
-	hideNSFW := a.cfg.nsfwHide() && !a.nsfwRevealed
+	hideNSFW := a.nsfwHides() && !a.nsfwRevealed
 	anyMarkedSource := false
 	if hideNSFW {
 		anyMarkedSource = hasAnyMarkedSource(a.nsfwMarks())

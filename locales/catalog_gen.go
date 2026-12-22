@@ -39551,6 +39551,66 @@ func (msgs Messages) ShelfOptionQuick() string {
 	return Catalog.Format(msgs.locale, "shelfOptionQuick", nil)
 }
 
+// ShelfOptionHide says "从首页隐藏"
+// in the language the app shows.
+func ShelfOptionHide() string {
+	return Catalog.Say("shelfOptionHide", nil)
+}
+
+// ShelfOptionHide says "从首页隐藏"
+// in the language of msgs.
+func (msgs Messages) ShelfOptionHide() string {
+	return Catalog.Format(msgs.locale, "shelfOptionHide", nil)
+}
+
+// ShelfOptionBlur says "模糊封面"
+// in the language the app shows.
+func ShelfOptionBlur() string {
+	return Catalog.Say("shelfOptionBlur", nil)
+}
+
+// ShelfOptionBlur says "模糊封面"
+// in the language of msgs.
+func (msgs Messages) ShelfOptionBlur() string {
+	return Catalog.Format(msgs.locale, "shelfOptionBlur", nil)
+}
+
+// ShelfOptionRemove says "读完后移出"
+// in the language the app shows.
+func ShelfOptionRemove() string {
+	return Catalog.Say("shelfOptionRemove", nil)
+}
+
+// ShelfOptionRemove says "读完后移出"
+// in the language of msgs.
+func (msgs Messages) ShelfOptionRemove() string {
+	return Catalog.Format(msgs.locale, "shelfOptionRemove", nil)
+}
+
+// SettingsNSFWShelf says "NSFW 作品的显示方式"
+// in the language the app shows.
+func SettingsNSFWShelf() string {
+	return Catalog.Say("settingsNSFWShelf", nil)
+}
+
+// SettingsNSFWShelf says "NSFW 作品的显示方式"
+// in the language of msgs.
+func (msgs Messages) SettingsNSFWShelf() string {
+	return Catalog.Format(msgs.locale, "settingsNSFWShelf", nil)
+}
+
+// SettingsNSFWShown says "正常显示"
+// in the language the app shows.
+func SettingsNSFWShown() string {
+	return Catalog.Say("settingsNSFWShown", nil)
+}
+
+// SettingsNSFWShown says "正常显示"
+// in the language of msgs.
+func (msgs Messages) SettingsNSFWShown() string {
+	return Catalog.Format(msgs.locale, "settingsNSFWShown", nil)
+}
+
 // ShelfDeleteHint says "里面的作品会移出，但不会从书库删除"
 // in the language the app shows.
 func ShelfDeleteHint() string {

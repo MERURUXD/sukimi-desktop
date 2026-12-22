@@ -31,7 +31,7 @@ type randomWrite struct {
 
 // randomPool holds the day's candidates in the same order used by the Next recommendation action.
 func (a *app) randomPool(in widgetInputs) []*manga {
-	works := a.libraryWorks(in.hide, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
+	works := a.libraryWorks(a.offHome, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	return home.Pick(works, randomPoolSize, "widget:"+in.day, func(m *manga) int { return m.id })
 }
 
@@ -40,7 +40,7 @@ func (a *app) writeRandomWidget() {
 		return
 	}
 	in := a.widgetInputs()
-	if (in.hide || in.blur) && a.nsfwPending() {
+	if a.widgetsWait(in) {
 		return
 	}
 	a.randomFor = in
@@ -48,7 +48,7 @@ func (a *app) writeRandomWidget() {
 	picked := a.randomPool(in)
 	writes := make([]randomWrite, len(picked))
 	for i, m := range picked {
-		blur := in.blur && a.isNSFW(m)
+		blur := a.coverHidden(m)
 		writes[i] = randomWrite{
 			item: widgetsnap.RandomItem{
 				Manga: m.id, Title: m.title, Author: m.author, Chapters: m.total, Source: m.sourceName,

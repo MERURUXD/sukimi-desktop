@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -34,8 +35,9 @@ const (
 
 // shelfDraft is what the user can change about a shelf.
 type shelfDraft struct {
-	name, icon        string
-	pin, quick, check bool
+	name, icon         string
+	pin, quick, check  bool
+	hide, blur, remove bool
 }
 
 // shelfManage is the state of the shelf settings page. One row is open at a time.
@@ -51,6 +53,8 @@ type shelfManage struct {
 	moved   shelfKey // Drawn above the row it passes.
 	slide   bool     // Rows glide to their places. Off while a row opens, whose growth already moves the others.
 	focus   shelfKey // The row whose edit button takes the focus back.
+	jump    shelfKey // The row to open when the page comes up.
+	reveal  bool     // Scroll to the open row once it is built.
 }
 
 func (s *shelfManage) close() {
@@ -92,7 +96,14 @@ func (a *app) shelfRowOpen() bool {
 
 func (a *app) shelfDraftOf(b bookshelf) shelfDraft {
 	d := shelfDraft{name: b.label(a.messages()), icon: b.icon, check: true,
-		pin: b.policy[backend.ShelfPolicyPinFirst], quick: b.policy[backend.ShelfPolicyQuickButton]}
+		pin: b.policy[backend.ShelfPolicyPinFirst], quick: b.policy[backend.ShelfPolicyQuickButton],
+		hide: b.policy[backend.ShelfPolicyHideFromHome], blur: b.policy[backend.ShelfPolicyBlurCovers]}
+	if b.system {
+		d.hide, d.blur = a.nsfwHides(), a.nsfwBlurs()
+	}
+	if b.key.kind == shelfLater {
+		d.remove = a.laterRemoves()
+	}
 	if b.key.kind == shelfFavorite {
 		d.pin = d.pin && a.cfg.favoriteFirst()
 	}
@@ -131,6 +142,9 @@ func (d *shelfDraft) rebase(base, now shelfDraft) (conflict bool) {
 	conflict = rebaseField(&d.icon, base.icon, now.icon) || conflict
 	conflict = rebaseField(&d.pin, base.pin, now.pin) || conflict
 	conflict = rebaseField(&d.quick, base.quick, now.quick) || conflict
+	conflict = rebaseField(&d.hide, base.hide, now.hide) || conflict
+	conflict = rebaseField(&d.blur, base.blur, now.blur) || conflict
+	conflict = rebaseField(&d.remove, base.remove, now.remove) || conflict
 	return rebaseField(&d.check, base.check, now.check) || conflict
 }
 
@@ -160,12 +174,15 @@ func shelfPolicyEdit(policy map[string]bool, base, draft shelfDraft) (map[string
 		out[k] = v
 	}
 	set := func(key string, was, now bool) {
-		if was != now && out[key] != now {
+		if v, ok := out[key]; was != now && (v != now || !ok) {
 			out[key], changed = now, true
 		}
 	}
 	set(backend.ShelfPolicyPinFirst, base.pin, draft.pin)
 	set(backend.ShelfPolicyQuickButton, base.quick, draft.quick)
+	set(backend.ShelfPolicyHideFromHome, base.hide, draft.hide)
+	set(backend.ShelfPolicyBlurCovers, base.blur, draft.blur)
+	set(backend.ShelfPolicyRemoveAfterRead, base.remove, draft.remove)
 	return out, changed
 }
 
@@ -205,11 +222,8 @@ func (a *app) saveShelfEdit() {
 			s.draft.rebase(s.base, base)
 			s.base = base
 		}
-		if err == nil && b.key.kind == shelfFavorite && draft.pin != base.pin && a.cfg.FavoriteFirst != "" {
-			// The shelf's own option replaces the preference from before shelves.
-			a.cfg.FavoriteFirst = ""
-			a.saveConfig()
-			a.libraryRev++
+		if err == nil {
+			a.dropShelfPreferences(b, base, draft)
 		}
 		a.shelfManaged(b.key, err, func(m locales.Messages, detail string) string { return m.ShelfSaveFailed(base.name, detail) })
 	}
@@ -273,6 +287,28 @@ func (a *app) saveShelfEdit() {
 	}, done)
 }
 
+// dropShelfPreferences forgets the preferences from before shelves that options
+// of b just replaced.
+func (a *app) dropShelfPreferences(b bookshelf, base, draft shelfDraft) {
+	drop := func(changed bool, pref *string) {
+		if changed && *pref != "" {
+			*pref = ""
+			a.saveConfig()
+			a.libraryRev++
+		}
+	}
+	switch {
+	case b.key.kind == shelfFavorite:
+		drop(draft.pin != base.pin, &a.cfg.FavoriteFirst)
+	case b.key.kind == shelfLater:
+		drop(draft.remove != base.remove, &a.cfg.LaterAutoRemove)
+		a.sweepLater()
+	case b.system:
+		drop(draft.hide != base.hide, &a.cfg.NSFWHide)
+		drop(draft.blur != base.blur, &a.cfg.NSFWBlur)
+	}
+}
+
 func (a *app) saveSmartShelfEdit(b bookshelf, base, draft shelfDraft, done func(error)) {
 	i := slices.IndexFunc(a.smartShelves.raw, func(r backend.SmartShelfResult) bool { return r.ID == b.key.id })
 	if i < 0 {
@@ -286,6 +322,12 @@ func (a *app) saveSmartShelfEdit(b bookshelf, base, draft shelfDraft, done func(
 	}
 	if draft.icon != base.icon {
 		def.Icon = draft.icon
+	}
+	if b.system {
+		// Saving replaces the options as a whole, and one left out would turn off.
+		filled := map[string]bool{backend.ShelfPolicyHideFromHome: true, backend.ShelfPolicyBlurCovers: true}
+		maps.Copy(filled, def.Policy)
+		def.Policy = filled
 	}
 	def.Policy, _ = shelfPolicyEdit(def.Policy, base, draft)
 	a.shelfManage.busy = true
@@ -515,13 +557,26 @@ func (a *app) shelfSettings() {
 	})
 }
 
+// openShelfOptions opens the shelf page with the row at key ready to edit.
+func (a *app) openShelfOptions(key shelfKey) {
+	a.settingsTab, a.shelfManage.jump = "library", key
+	a.openSettingsPage(pageShelves)
+}
+
 func (a *app) shelvesPage() {
 	m := locales.In(ui.Current().Locale())
 	s := &a.shelfManage
 	if a.settingsFresh {
 		if !s.busy {
 			s.show(shelfKey{}, shelfRowPlain)
+			if b, ok := a.bookshelf(s.jump); ok {
+				s.show(b.key, shelfRowEdit)
+				s.reveal = true
+				s.base = a.shelfDraftOf(b)
+				s.draft = s.base
+			}
 		}
+		s.jump = shelfKey{}
 		if a.categoryManager != nil {
 			a.loadCategoryManager()
 		}
@@ -766,7 +821,12 @@ func (a *app) shelfEditForm(key shelfKey) {
 	m := locales.In(ui.Current().Locale())
 	s := &a.shelfManage
 	saving := live(a.shelfManageBusy) // Changes made now would not be in the save, which closes the row.
-	ui.Column().Style(style.Gap(14), style.Padding(6, 0)).Children(func() {
+	form := ui.Column().Style(style.Gap(14), style.Padding(6, 0))
+	if s.reveal {
+		s.reveal = false
+		form.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
+	form.Children(func() {
 		_, in := kitTextInput(&s.draft.name, kitInputOpts{Size: sizeSM, Label: m.ShelfName(), DisabledFn: saving})
 		in.OnSubmit(act(a.saveShelfEdit)).AutoFocus()
 		shelfIconPicker(m, &s.draft.icon, saving, nil)
@@ -777,8 +837,10 @@ func (a *app) shelfEditForm(key shelfKey) {
 			if key.kind == shelfCategory {
 				check("shelf-check", m.ShelfOptionCheck(), &s.draft.check)
 			}
-			check("shelf-pin", m.ShelfOptionPin(), &s.draft.pin)
-			check("shelf-quick", m.ShelfOptionQuick(), &s.draft.quick)
+			if key.kind == shelfLater {
+				check("shelf-remove", m.ShelfOptionRemove(), &s.draft.remove)
+			}
+			shelfDisplayOptions(m, &s.draft, check)
 		})
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			softButton(m.CommonCancel()).Key("shelf-edit-cancel").OnClick(act(s.close))
@@ -786,6 +848,14 @@ func (a *app) shelfEditForm(key shelfKey) {
 				live(func() bool { return a.shelfManageOff() || strings.TrimSpace(s.draft.name) == "" }), a.saveShelfEdit)
 		})
 	})
+}
+
+// shelfDisplayOptions lists the options every shelf has.
+func shelfDisplayOptions(m locales.Messages, d *shelfDraft, check func(name, label string, on *bool)) {
+	check("shelf-pin", m.ShelfOptionPin(), &d.pin)
+	check("shelf-quick", m.ShelfOptionQuick(), &d.quick)
+	check("shelf-hide", m.ShelfOptionHide(), &d.hide)
+	check("shelf-blur", m.ShelfOptionBlur(), &d.blur)
 }
 
 // shelfIconPicker offers the shelf icons. picked, which may be nil, runs after a choice.

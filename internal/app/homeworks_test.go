@@ -26,15 +26,15 @@ func TestLibraryWorksJudgesMultiSourceWorkAsWhole(t *testing.T) {
 	}
 	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group, 3: group}}
 
-	notStarted := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
+	notStarted := a.libraryWorks(showAllWorks, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(notStarted) != 1 || notStarted[0] != single {
 		t.Errorf("Not Started = %v, want only single-source work 4", mangaIDs(notStarted))
 	}
-	staleWorks := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.Stale(w, now) })
+	staleWorks := a.libraryWorks(showAllWorks, func(_ *manga, w home.Work) bool { return home.Stale(w, now) })
 	if len(staleWorks) != 0 {
 		t.Errorf("Not Read in a While = %v; the work was just read on source 3", mangaIDs(staleWorks))
 	}
-	all := a.libraryWorks(false, func(*manga, home.Work) bool { return true })
+	all := a.libraryWorks(showAllWorks, func(*manga, home.Work) bool { return true })
 	if len(all) != 2 || all[0] != readRecently || all[1] != single {
 		t.Errorf("Works = %v; the multi-source work should appear once, represented by the last-read source 3", mangaIDs(all))
 	}
@@ -52,7 +52,7 @@ func TestLibraryWorksNotStartedSkipsEmptySource(t *testing.T) {
 	}
 	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
 
-	notStarted := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
+	notStarted := a.libraryWorks(showAllWorks, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(notStarted) != 1 || notStarted[0] != withChapters {
 		t.Errorf("Not Started = %v, want source 2 to represent the work because it has unread chapters", mangaIDs(notStarted))
 	}
@@ -73,7 +73,7 @@ func TestLibraryWorksStaleCountsUnreadAcrossSources(t *testing.T) {
 	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
 
 	var judged home.Work
-	staleWorks := a.libraryWorks(false, func(_ *manga, w home.Work) bool { judged = w; return home.Stale(w, now) })
+	staleWorks := a.libraryWorks(showAllWorks, func(_ *manga, w home.Work) bool { judged = w; return home.Stale(w, now) })
 	if len(staleWorks) != 1 || staleWorks[0] != finished || judged.LastReadAt != finished.read {
 		t.Errorf("Not Read in a While = %v (calculated from %+v), want source 2 to represent the work and unread chapters across the whole work to qualify it", mangaIDs(staleWorks), judged)
 	}
@@ -98,11 +98,11 @@ func TestLibraryWorksGroupByShelfWithoutWorkMarks(t *testing.T) {
 	card := &manga{id: 1, work: &shelfWork{Work: backend.Work{ID: 9, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}}}
 	a.shelfWorks = map[int]*manga{1: card, 2: card}
 
-	notStarted := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
+	notStarted := a.libraryWorks(showAllWorks, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(notStarted) != 0 {
 		t.Errorf("Not Started = %v; the work was started on source 1", mangaIDs(notStarted))
 	}
-	all := a.libraryWorks(false, func(*manga, home.Work) bool { return true })
+	all := a.libraryWorks(showAllWorks, func(*manga, home.Work) bool { return true })
 	if len(all) != 1 || all[0] != started {
 		t.Errorf("Works = %v, want one entry for the library work card", mangaIDs(all))
 	}
@@ -120,11 +120,11 @@ func TestLibraryWorksShelvedSourceKeepsStarted(t *testing.T) {
 	}
 	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
 
-	notStarted := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
+	notStarted := a.libraryWorks(showAllWorks, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(notStarted) != 0 {
 		t.Errorf("Not Started = %v; the work was read on shelved source 1", mangaIDs(notStarted))
 	}
-	all := a.libraryWorks(false, func(*manga, home.Work) bool { return true })
+	all := a.libraryWorks(showAllWorks, func(*manga, home.Work) bool { return true })
 	if len(all) != 1 || all[0] != unread {
 		t.Errorf("Works = %v; the shelved source should not be selected", mangaIDs(all))
 	}
@@ -143,7 +143,7 @@ func TestLibraryWorksShelvedRecentReadNotStale(t *testing.T) {
 	}
 	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
 
-	staleWorks := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.Stale(w, now) })
+	staleWorks := a.libraryWorks(showAllWorks, func(_ *manga, w home.Work) bool { return home.Stale(w, now) })
 	if len(staleWorks) != 0 {
 		t.Errorf("Not Read in a While = %v; the work was just read on shelved source 1", mangaIDs(staleWorks))
 	}

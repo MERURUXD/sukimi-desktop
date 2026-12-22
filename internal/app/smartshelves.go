@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -34,6 +35,8 @@ type smartShelvesState struct {
 	views []shelves.ShelfView
 	byID  map[int64]shelves.ShelfView
 	rev   uint64 // Moves whenever the views are rebuilt.
+	// outdated holds shelves whose conditions changed after their works were read.
+	outdated map[int64]bool
 
 	saving   bool
 	stale    bool
@@ -244,13 +247,14 @@ func (a *app) loadSmartShelves() {
 				copied[i] = shelves.CloneResult(r)
 			}
 			shelves.SortResults(copied)
-			s.raw = copied
+			s.raw, s.outdated = copied, nil
 			s.err = nil
 			s.stale = false
 			if s.opErr == nil {
 				s.retryable = false
 			}
 			s.rebuildViews()
+			a.rememberShelves()
 			a.shelfStoreReloaded(shelfStoreSmart, "")
 		}
 	})
@@ -260,7 +264,7 @@ func (a *app) markSmartShelvesUnsupported(s *smartShelvesState) {
 	s.supportKnown = true
 	s.supported = false
 	s.state = smartShelvesUnsupported
-	s.raw = nil
+	s.raw, s.outdated = nil, nil
 	s.setViews(nil, nil)
 	s.err = nil
 	s.stale = false
@@ -268,6 +272,7 @@ func (a *app) markSmartShelvesUnsupported(s *smartShelvesState) {
 	s.partial = false
 	s.partialUpdated = nil
 	s.retryable = false
+	a.rememberShelves()
 }
 
 func (a *app) smartShelfWriter() (*smartShelvesState, backend.SmartShelves, error) {
@@ -326,6 +331,11 @@ func (a *app) createSmartShelf(def backend.SmartShelfDefinition, done func(backe
 				}
 				return
 			}
+			s.raw = append(s.raw, backend.SmartShelfResult{SmartShelf: shelves.CloneShelf(created)})
+			s.outdate(created.ID)
+			shelves.SortResults(s.raw)
+			s.rebuildViews()
+			a.rememberShelves()
 			s.stale = true
 			a.loadSmartShelves()
 			if done != nil {
@@ -510,6 +520,13 @@ func (a *app) reorderSmartShelves(items []backend.SmartShelfOrder, done func([]b
 	return nil
 }
 
+func (s *smartShelvesState) outdate(id int64) {
+	if s.outdated == nil {
+		s.outdated = map[int64]bool{}
+	}
+	s.outdated[id] = true
+}
+
 func (a *app) applyUpdatedSmartShelves(s *smartShelvesState, updated []backend.SmartShelf) {
 	if len(s.raw) == 0 || len(updated) == 0 {
 		return
@@ -521,6 +538,9 @@ func (a *app) applyUpdatedSmartShelves(s *smartShelvesState, updated []backend.S
 	changed := false
 	for i := range s.raw {
 		if sh, ok := byID[s.raw[i].ID]; ok {
+			if old := s.raw[i]; old.Match != sh.Match || !reflect.DeepEqual(old.Rules, sh.Rules) {
+				s.outdate(sh.ID)
+			}
 			s.raw[i].SmartShelf = sh
 			changed = true
 		}
@@ -532,6 +552,7 @@ func (a *app) applyUpdatedSmartShelves(s *smartShelvesState, updated []backend.S
 		if prev == smartShelvesFailed {
 			s.state = prev
 		}
+		a.rememberShelves()
 	}
 }
 

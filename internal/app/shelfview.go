@@ -202,7 +202,7 @@ func (a *app) tabs() []tab {
 }
 
 // hidesNSFW reports whether the NSFW shelf stays out of the tab bar.
-func (a *app) hidesNSFW() bool { return a.cfg.nsfwHide() && !a.nsfwRevealed }
+func (a *app) hidesNSFW() bool { return a.nsfwHides() && !a.nsfwRevealed }
 
 // validateShelfKey returns to the whole library when the selected shelf is gone.
 func (a *app) validateShelfKey() {
