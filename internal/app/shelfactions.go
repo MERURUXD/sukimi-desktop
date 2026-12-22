@@ -82,6 +82,11 @@ func (a *app) cardShelfTargets(m *manga) shelfTargets {
 	return shelfTargets{ids: []int{m.id}, marksOnly: m.work.multi() && a.workEditor == nil}
 }
 
+// offersNewShelf reports whether t can go on a shelf yet to be created.
+func (a *app) offersNewShelf(t shelfTargets) bool {
+	return a.offersShelf(bookshelf{key: shelfKey{kind: shelfCategory}, categories: []int{0}}, t)
+}
+
 // offersShelf reports whether t can go on b.
 func (a *app) offersShelf(b bookshelf, t shelfTargets) bool {
 	if t.marksOnly && b.key.kind != shelfFavorite && b.key.kind != shelfLater && b.key.kind != shelfSmart {
@@ -212,17 +217,38 @@ func (a *app) undoShelfTap(tap shelfTap) {
 
 // leaveLibrary takes works back out of the library once their shelf changes are
 // saved. One put on another shelf meanwhile stays, or it would leave that too.
+// The queue sends this itself: what holds up a removal the user starts, such as
+// chapters still loading, must not drop an undo. The library shown may be older
+// than the addition, so it does not decide which works are in.
 func (a *app) leaveLibrary(ids []int) {
 	a.addShelfChore(ids, func() {
 		in := slices.DeleteFunc(slices.Clone(ids), func(id int) bool {
-			return a.libraryCard(id) == nil || slices.ContainsFunc(a.shelvesOf(id), func(b bookshelf) bool {
+			return slices.ContainsFunc(a.shelvesOf(id), func(b bookshelf) bool {
 				return b.key.kind != shelfSmart && b.needsLibrary()
 			})
 		})
 		if len(in) == 0 {
 			return
 		}
-		a.removeLibrary(in)
+		q := &a.shelfWrites
+		q.busy[shelfLaneLibrary] = true
+		s, ctx := a.conn, a.sessionCtx
+		selection := a.shelfSelection(in)
+		a.later(func() func() {
+			err := selection.edit(ctx, s, backend.WorkLibraryEdit{Action: "remove", Targets: selection.targets})
+			return func() {
+				q.busy[shelfLaneLibrary] = false
+				if err != nil {
+					m := a.messages()
+					a.fail(m.LibraryRemoveFailed(errorDetail(m, err)))
+				} else {
+					a.droppedWorks(in, selection.targets)
+				}
+				a.runShelfWrites()
+				a.refreshLibraryEdit(selection.targets)
+				a.finishTrackingQuit()
+			}
+		})
 	})
 }
 

@@ -39191,18 +39191,6 @@ func (msgs Messages) ShelfSmartRemove() string {
 	return Catalog.Format(msgs.locale, "shelfSmartRemove", nil)
 }
 
-// ShelfSmartAuto says "恢复自动"
-// in the language the app shows.
-func ShelfSmartAuto() string {
-	return Catalog.Say("shelfSmartAuto", nil)
-}
-
-// ShelfSmartAuto says "恢复自动"
-// in the language of msgs.
-func (msgs Messages) ShelfSmartAuto() string {
-	return Catalog.Format(msgs.locale, "shelfSmartAuto", nil)
-}
-
 // ShelfNSFWIncluded says "已标为 NSFW"
 // in the language the app shows.
 func ShelfNSFWIncluded() string {

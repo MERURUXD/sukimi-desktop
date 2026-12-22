@@ -5529,7 +5529,6 @@
   "shelfSmartUnknown": "暂时无法判断",
   "shelfSmartAdd": "加入",
   "shelfSmartRemove": "移出",
-  "shelfSmartAuto": "恢复自动",
   "shelfNSFWIncluded": "已标为 NSFW",
   "shelfNSFWExcluded": "已标为非 NSFW",
   "shelfNSFWUnmatched": "未标记",

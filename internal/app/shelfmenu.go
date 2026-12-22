@@ -160,9 +160,9 @@ func (a *app) smartShelfNote(m locales.Messages, b bookshelf, id int) (note, act
 	}
 	switch {
 	case included:
-		note, action = m.ShelfSmartIncluded(), m.ShelfSmartAuto()
+		note, action = m.ShelfSmartIncluded(), m.ShelfSmartRemove()
 	case excluded:
-		note, action = m.ShelfSmartExcluded(), m.ShelfSmartAuto()
+		note, action = m.ShelfSmartExcluded(), m.ShelfSmartAdd()
 	case on == shelves.MatchYes:
 		note, action = m.ShelfSmartMatched(), m.ShelfSmartRemove()
 	case on == shelves.MatchUnknown:
@@ -229,7 +229,7 @@ func (a *app) shelfMenuItems(m locales.Messages, p *shelfPicker) []shelfMenuItem
 		out = append(out, shelfMenuItem{kind: shelfMenuEmpty, label: m.ShelfNoMatch()})
 	}
 	out = append(out, shelfMenuItem{kind: shelfMenuGap})
-	if name := strings.TrimSpace(p.query); !p.marksOnly && !slices.ContainsFunc(a.bookshelves(), func(b bookshelf) bool { return b.label(m) == name }) {
+	if name := strings.TrimSpace(p.query); a.offersNewShelf(p.shelfTargets) && !slices.ContainsFunc(a.bookshelves(), func(b bookshelf) bool { return b.label(m) == name }) {
 		label := m.ShelfNew()
 		if name != "" {
 			label = m.ShelfNewNamed(name)

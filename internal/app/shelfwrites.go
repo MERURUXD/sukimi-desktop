@@ -581,6 +581,10 @@ func (sel librarySelection) setShelf(ctx context.Context, s backend.Conn, b book
 		_, err := s.ChangeCategories(ctx, sel.ids, edit.Categories, edit.Remove)
 		return err
 	}
+	return sel.edit(ctx, s, edit)
+}
+
+func (sel librarySelection) edit(ctx context.Context, s backend.Conn, edit backend.WorkLibraryEdit) error {
 	err := sel.editor.EditWorkLibrary(ctx, edit)
 	if !errors.Is(err, backend.ErrRejected) {
 		return err

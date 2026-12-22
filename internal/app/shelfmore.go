@@ -971,10 +971,7 @@ func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.E
 
 // shelfPickMenu puts the selected titles on shelves.
 func (a *app) shelfPickMenu(m locales.Messages, ids []int) shelfPickAction {
-	t := shelfTargets{ids: ids, marksOnly: a.workEditor == nil && slices.ContainsFunc(ids, func(id int) bool {
-		card := a.shelfWorks[id]
-		return card != nil && card.work.multi()
-	})}
+	t := shelfTargets{ids: ids} // Older servers list sources here, which are filed one by one.
 	return shelfPickAction{
 		key: "shelves", label: m.ShelfPutOn(), icon: iconShelves, disabled: len(a.offeredShelves(t)) == 0,
 		bind: func(b ui.Element) {

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
@@ -119,6 +120,123 @@ func TestShelfUndoKeepsWorkOnLaterShelf(t *testing.T) {
 	f.stored(onShort, 9, shelves.MatchYes)
 	if f.a.mangaByID(9) == nil {
 		t.Fatal("undo removed a work that is on another shelf")
+	}
+}
+
+// Every edit moves the revision of a grouped work, and a slow library read may
+// not even list the work yet. Undo has to get through both.
+func TestShelfUndoLeavesLibraryAgainForGroupedWork(t *testing.T) {
+	for _, slow := range []bool{false, true} {
+		s := newShelfServer()
+		s.work = &backend.Work{ID: 40, Revision: 1, PrimaryMangaID: 9, MangaIDs: []int{9, 10}}
+		f := newShelfFixture(t, s)
+		f.a.picking = true
+		f.tap(onWeekly, 9)
+		r := f.next("add [9] +[21] -[]")
+		hold := make(chan struct{})
+		if slow {
+			s.mu.Lock()
+			s.holdLibrary = hold
+			s.mu.Unlock()
+		}
+		r.answer <- nil
+		f.until("the addition to be saved", func() bool { return len(f.a.toasts) == 1 })
+		if !slow {
+			f.idle()
+		}
+		f.undoOf(zh.ShelfJoined(1, "周更"))()
+		// Edits carrying an old revision are refused and sent again, so there may be several.
+		left := func() bool {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return !slices.Contains(s.library, 9)
+		}
+		for deadline := time.After(5 * time.Second); !left(); {
+			select {
+			case r := <-s.writes:
+				r.answer <- nil
+			case <-f.q.ready:
+				f.run()
+			case <-time.After(5 * time.Millisecond):
+			case <-deadline:
+				t.Fatalf("slow %v: undo left the work in the library", slow)
+			}
+		}
+		close(hold)
+		f.idle()
+		if f.a.libraryCard(9) != nil {
+			t.Fatalf("slow %v: the library still shows the work", slow)
+		}
+		if !f.a.picking || len(f.a.toasts) != 0 {
+			t.Fatalf("slow %v: undo touched the selection or complained: %+v", slow, f.a.toasts)
+		}
+	}
+}
+
+// Chapters still loading hold up what the user starts, but must not swallow an undo.
+func TestShelfUndoLeavesLibraryWhileDetailsLoad(t *testing.T) {
+	f := newShelfFixture(t, newShelfServer())
+	f.tap(onWeekly, 9)
+	f.next("add [9] +[21] -[]").answer <- nil
+	f.idle()
+	f.a.detail = &detail{m: f.a.mangaByID(9), loading: true}
+	f.undoOf(zh.ShelfJoined(1, "周更"))()
+	f.next("change [9] +[] -[21]").answer <- nil
+	f.next("remove [9] +[] -[]").answer <- nil
+	f.a.detail = nil
+	f.idle()
+	if f.a.mangaByID(9) != nil {
+		t.Fatal("undo left the work in the library")
+	}
+}
+
+func TestShelfUndoFailureKeepsWorkInLibrary(t *testing.T) {
+	f := newShelfFixture(t, newShelfServer())
+	f.tap(onWeekly, 9)
+	f.next("add [9] +[21] -[]").answer <- nil
+	f.idle()
+	f.undoOf(zh.ShelfJoined(1, "周更"))()
+	f.next("change [9] +[] -[21]").answer <- nil
+	f.next("remove [9] +[] -[]").answer <- backend.ErrServerBusy
+	f.idle()
+	if n := f.notice(); n.Type != toastError || f.a.mangaByID(9) == nil {
+		t.Fatalf("the failed undo says %+v, in library %v", n, f.a.mangaByID(9) != nil)
+	}
+}
+
+// The row says what a tap does even where an override and the rules agree.
+func TestSmartShelfRowMatchesItsTap(t *testing.T) {
+	s := newShelfServer()
+	s.included, s.matched, s.excluded = []int{1}, []int{1}, []int{2}
+	f := newShelfFixture(t, s)
+	for id, want := range map[int]struct{ note, action string }{
+		1: {zh.ShelfSmartIncluded(), zh.ShelfSmartRemove()},
+		2: {zh.ShelfSmartExcluded(), zh.ShelfSmartAdd()},
+	} {
+		if row := f.a.shelfRow(zh, f.a.newShelfPicker(shelfTargets{ids: []int{id}}), onSmart); row.note != want.note || row.action != want.action {
+			t.Errorf("work %d: the row is %+v, want %+v", id, row, want)
+		}
+	}
+	f.tap(onSmart, 1)
+	f.next("clear [1]").answer <- nil
+	f.next("exclude [1]").answer <- nil
+	f.idle()
+	f.stored(onSmart, 1, shelves.MatchNo)
+}
+
+// Servers without work-level edits cannot add a work to the library on the way,
+// so a new shelf would stay empty.
+func TestNewShelfNeedsWorksItCanTake(t *testing.T) {
+	f := newShelfFixture(t, newShelfServer())
+	offered := func(ids ...int) bool {
+		return slices.ContainsFunc(f.a.shelfMenuItems(zh, f.a.newShelfPicker(shelfTargets{ids: ids})), func(it shelfMenuItem) bool { return it.kind == shelfMenuCreate })
+	}
+	if !offered(9) || !offered(1) {
+		t.Fatal("a server that can add works to the library should offer a new shelf")
+	}
+	f.a.workEditor = nil
+	if offered(9) || offered(1, 9) || !offered(1) {
+		t.Fatalf("offered outside %v, mixed %v, in library %v", offered(9), offered(1, 9), offered(1))
 	}
 }
 

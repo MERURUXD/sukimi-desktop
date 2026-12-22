@@ -333,7 +333,7 @@ func TestShelfMenuSmartShelves(t *testing.T) {
 		note, action string
 	}{
 		{true, zh.ShelfSmartMatched(), zh.ShelfSmartRemove()},
-		{false, zh.ShelfSmartExcluded(), zh.ShelfSmartAuto()},
+		{false, zh.ShelfSmartExcluded(), zh.ShelfSmartAdd()},
 		{true, zh.ShelfSmartMatched(), zh.ShelfSmartRemove()},
 	} {
 		p := w.a.menus["shelves"].shelves
@@ -375,6 +375,23 @@ func TestPickBarPutsSelectionOnShelf(t *testing.T) {
 	w.settle()
 	if !w.on("周更", w.ids[2]) || !w.on("周更", w.ids[3]) || !w.a.picking || !w.menuOpen("pick-shelves") {
 		t.Fatalf("on %v %v, picking %v, open %v", w.on("周更", w.ids[2]), w.on("周更", w.ids[3]), w.a.picking, w.menuOpen("pick-shelves"))
+	}
+}
+
+// Servers that file each source on its own list the sources in multi-select, so
+// every shelf applies to them, even those of one work.
+func TestPickBarFilesSourcesOnOlderServers(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	act(func() { w.a.workEditor = nil })()
+	w.click(zh.LibraryMultiSelect())
+	w.click("潮汐之间")
+	w.settle()
+	w.click(zh.ShelfPutOn())
+	w.settle()
+	for _, name := range []string{"周更", "短篇"} {
+		if !w.tt.HasExactText(name) {
+			t.Errorf("%s is missing: %q", name, w.tt.Texts())
+		}
 	}
 }
 
