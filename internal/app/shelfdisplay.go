@@ -2,6 +2,7 @@ package app
 
 import (
 	"reflect"
+	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
@@ -9,17 +10,17 @@ import (
 )
 
 // Shelf options decide what covers and Home show. A work is hidden or blurred
-// when any of its shelves asks for it. While it is unknown whether a work is on
-// a smart shelf it stays visible, except for NSFW, which has its own check that
-// hides works until the marks are known.
+// when any of its shelves asks for it. Until the works on a shelf that blurs
+// covers have been read, every cover is blurred, and what leaves the app waits
+// (see shelfUnread). Home does not wait to hide the works of ordinary shelves,
+// and a work whose conditions the server cannot evaluate counts as not on the
+// shelf. NSFW has its own checks, which hide and blur until the marks are known.
 
 // shelfDisplay caches the shelves with display options, since every cover asks.
 type shelfDisplay struct {
 	rev  shelfDisplayRev
 	hide []bookshelf
 	blur []bookshelf
-	// Smart shelves with these options that have yet to say which works they hold.
-	waitHide, waitBlur bool
 }
 
 type shelfDisplayRev struct {
@@ -53,13 +54,11 @@ func (a *app) shelfDisplay() *shelfDisplay {
 		for _, k := range parseShelfKeys(p.Hide) {
 			if missing(k) {
 				d.hide = append(d.hide, bookshelf{key: k})
-				d.waitHide = d.waitHide || k.kind == shelfSmart
 			}
 		}
 		for _, k := range parseShelfKeys(p.Blur) {
 			if missing(k) {
 				d.blur = append(d.blur, bookshelf{key: k})
-				d.waitBlur = d.waitBlur || k.kind == shelfSmart
 			}
 		}
 	}
@@ -75,11 +74,30 @@ func (a *app) onAnyShelf(list []bookshelf, id int) bool {
 	return false
 }
 
+// shelfUnread reports whether it has not been read which works are on b.
+func (a *app) shelfUnread(b bookshelf) bool {
+	switch b.key.kind {
+	case shelfFavorite, shelfLater:
+		f := b.key.kind.markFeature()
+		return !a.marks.noUser && !a.marksShown(f) && !a.shelfMarksLoaded(f)
+	case shelfSmart:
+		if a.smartShelves == nil {
+			return true
+		}
+		_, ok := a.smartShelves.byID[b.key.id]
+		return !ok
+	}
+	return !a.libraryLoaded
+}
+
+// blurPending reports whether a shelf that blurs covers is unread.
+func (a *app) blurPending() bool { return slices.ContainsFunc(a.shelfDisplay().blur, a.shelfUnread) }
+
 // shelfDisplayPending reports whether the shelves are still on their way. What
 // leaves the app, such as widgets, waits for them.
 func (a *app) shelfDisplayPending() bool {
-	s, d := a.smartShelves, a.shelfDisplay()
-	return !a.shelfDefs.loaded || d.waitHide || d.waitBlur || s != nil && s.state == smartShelvesLoading && len(s.raw) == 0
+	s := a.smartShelves
+	return !a.shelfDefs.loaded || a.blurPending() || slices.ContainsFunc(a.shelfDisplay().hide, a.shelfUnread) || s != nil && s.state == smartShelvesLoading && len(s.raw) == 0
 }
 
 // offHome reports whether m is kept off Home, whatever Shift+H reveals.

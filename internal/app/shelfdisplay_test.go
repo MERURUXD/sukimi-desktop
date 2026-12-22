@@ -8,6 +8,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -212,6 +213,42 @@ func TestShelfMemoryCoversUntilLoaded(t *testing.T) {
 	a.markSmartShelvesUnsupported(a.smartShelves)
 	if a.nsfwCoverState(three) != nsfwCoverClear {
 		t.Fatal("waits for a shelf the server no longer has")
+	}
+}
+
+// Each kind of shelf keeps its works in another place, which can be late or fail on its own.
+func TestCoversWaitForEveryKindOfShelf(t *testing.T) {
+	off := map[string]bool{backend.ShelfPolicyHideFromHome: false, backend.ShelfPolicyBlurCovers: false}
+	for _, tc := range []struct {
+		name     string
+		category int
+		option   string
+		lose     func(a *app)
+	}{
+		{"favorites", testFavoriteShelf, backend.ShelfPolicyBlurCovers, func(a *app) { a.marks.loads[marks.Favorite] = &markLoad{busy: true} }},
+		{"later, failed", testLaterShelf, backend.ShelfPolicyBlurCovers, func(a *app) {
+			a.marks.loads[marks.Later] = &markLoad{err: func(locales.Messages) string { return "" }}
+		}},
+		{"category", testWeeklyShelf, backend.ShelfPolicyBlurCovers, func(a *app) { a.libraryLoaded = false }},
+		{"hidden favorites", testFavoriteShelf, backend.ShelfPolicyHideFromHome, func(a *app) { a.marks.loads[marks.Favorite] = &markLoad{busy: true} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, _ := displayFixture(t, off)
+			f.setPolicy(tc.category, map[string]bool{tc.option: true})
+			m := f.a.mangaByID(3)
+			if f.a.nsfwBlurred(m) || !f.a.noticeCoverShown(m) || f.a.widgetsWait(f.a.widgetInputs()) {
+				t.Fatal("waits although everything was read")
+			}
+			tc.lose(f.a)
+			blurs := tc.option == backend.ShelfPolicyBlurCovers
+			if f.a.nsfwBlurred(m) != blurs || f.a.noticeCoverShown(m) || !f.a.widgetsWait(f.a.widgetInputs()) {
+				t.Fatalf("blurred %v, notice cover %v", f.a.nsfwBlurred(m), f.a.noticeCoverShown(m))
+			}
+			f.a.nsfwRevealed = true
+			if f.a.nsfwBlurred(m) {
+				t.Fatal("Shift+H does not reveal it")
+			}
+		})
 	}
 }
 
