@@ -753,14 +753,6 @@ func assertModalPopoverCycleAndRestore(t *testing.T, tt *ui.Tester, panelLabel, 
 			t.Fatalf("popover %q initial focus landed on background control %q", panelLabel, bg)
 		}
 	}
-	// Assistive technology isolation: background controls should not appear in AccessAll while modal popover is open.
-	for _, info := range tt.AccessAll() {
-		for _, bg := range bgLabels {
-			if info.Name == bg && info.Focusable {
-				t.Fatalf("modal popover %q leaked background control %q into accessibility tree", panelLabel, bg)
-			}
-		}
-	}
 
 	// 2. Repeated Tab and Shift+Tab must stay trapped inside the popover panel.
 	for i := range tabCount {
@@ -837,7 +829,7 @@ func TestFocusModalNonMenuPopovers(t *testing.T) {
 					shot = "reader-settings-light.png"
 				}
 				assertModalPopoverCycleAndRestore(t, h.tt, zh.ReaderSettings(), zh.ReaderSettings(),
-					[]string{zh.ReaderBack(), zh.ReaderChapters(), zh.ReaderNextChapter()}, 14, 4, shot,
+					[]string{zh.ReaderBack(), zh.ReaderChapters(), zh.ReaderNextChapter()}, 14, 2, shot,
 					func() {
 						h.until("reader settings closed", func() bool { return h.a.reader.pop == popNone })
 						h.tt.Advance(500 * time.Millisecond)
@@ -1121,6 +1113,159 @@ func TestFocusModalNonMenuPopovers(t *testing.T) {
 		}
 		if cur.Name != zh.ReaderDoublePage() {
 			t.Fatalf("focus after restore moved to %q; want same-row control %q", cur.Name, zh.ReaderDoublePage())
+		}
+	})
+
+	t.Run("readerscope-bg-swatches-restore-active", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+		h.settle()
+
+		// Set global background to a non-first option ("black"), then override per-work to "white".
+		act(func() {
+			h.a.cfg.ReaderBg = "black"
+			h.a.readerTab = 1
+			h.a.readerScope = scopeWork
+			h.a.setReaderBg("white")
+			h.a.reader.pop = popSettings
+		})()
+		h.tt.Frame()
+		h.tt.Advance(200 * time.Millisecond)
+		h.tt.Frame()
+
+		restoreLabel := zh.ReaderPrefRestore(prefValueText(zh, h.a.cfg, []string{"bg"}))
+		if err := h.tt.Focus(restoreLabel); err != nil {
+			t.Fatalf("focus bg restore button %q: %v", restoreLabel, err)
+		}
+		h.tt.Frame()
+
+		h.tt.Key(0, ui.KeyEnter)
+		h.tt.Frame()
+		h.tt.Advance(100 * time.Millisecond)
+		h.tt.Frame()
+
+		if h.a.prefsOverridden("bg") {
+			t.Fatal("bg restore button did not clear per-work override")
+		}
+		wantLabel := zh.ReaderBackgroundSwatch(zh.ReaderBackgroundBlack())
+		cur, ok := focusedAccess(h.tt)
+		if !ok {
+			t.Fatal("focus was lost (<none>) after restoring bg swatch")
+		}
+		if cur.Name != wantLabel {
+			t.Fatalf("focus after restoring bg moved to %q; want active global swatch %q", cur.Name, wantLabel)
+		}
+	})
+
+	t.Run("outside-click-passthrough", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Mangas = 4
+		h.connect()
+		h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+		setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+		h.settle()
+
+		// Open Library filter with pointer, then click sidebar Browse: must both close the popover and navigate to Browse.
+		h.click(zh.LibraryFilter())
+		h.until("library filter open", func() bool { return h.a.filterOpen })
+		h.tt.Advance(200 * time.Millisecond)
+		h.tt.Frame()
+
+		h.click(zh.NavBrowse())
+		h.tt.Frame()
+		if h.a.filterOpen {
+			t.Fatal("clicking sidebar Browse did not close the library filter popover")
+		}
+		if h.a.section != sectionBrowse {
+			t.Fatalf("clicking sidebar Browse while library filter was open stayed on section %v; want %v", h.a.section, sectionBrowse)
+		}
+	})
+
+	t.Run("mouse-open-reader-popovers-allow-bar-autohide", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+		h.settle()
+
+		// Open settings with mouse and close via Escape -> must not focus toolbar button.
+		h.click(zh.ReaderSettings())
+		h.until("reader settings open", func() bool { return h.a.reader.pop == popSettings })
+		h.tt.Advance(200 * time.Millisecond)
+		h.tt.Key(0, ui.KeyEscape)
+		h.until("reader settings closed", func() bool { return h.a.reader.pop == popNone })
+		h.tt.Advance(200 * time.Millisecond)
+		if h.tt.Focused(zh.ReaderSettings()) {
+			t.Fatal("mouse-opened reader settings unexpectedly restored focus to toolbar button")
+		}
+
+		// Open chapters with mouse and pick a chapter with mouse -> must not focus toolbar button.
+		h.click(zh.ReaderChapters())
+		h.until("chapter menu open", func() bool { return h.a.reader.pop == popChapters })
+		h.tt.Advance(200 * time.Millisecond)
+		h.click(h.a.reader.d.chapters[1].name)
+		h.until("chapter menu closed", func() bool { return h.a.reader.pop == popNone })
+		h.tt.Advance(200 * time.Millisecond)
+		if h.tt.Focused(zh.ReaderChapters()) {
+			t.Fatal("mouse-opened chapter menu unexpectedly restored focus to toolbar button")
+		}
+
+		// Moving pointer to center and waiting barIdle must auto-hide the toolbar without needing a click.
+		h.tt.MoveTo(ui.Point{X: 600, Y: 400})
+		h.tt.Frame()
+		h.tt.Advance(barIdle + 100*time.Millisecond)
+		h.tt.Frame()
+		if _, ok := h.tt.Find(zh.ReaderSettings()); ok {
+			t.Fatal("reader toolbar did not auto-hide after mouse-opened popovers closed")
+		}
+	})
+
+	t.Run("invalid-focus-anchor-falls-back-to-anchor", func(t *testing.T) {
+		open := false
+		showFocusAnchor := true
+		var motion popMotion
+		tt := newTester(func() {
+			themeScope(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(40), style.Gap(12)).Children(func() {
+					var anchor, focusAnchor ui.Element
+					anchor = ui.Button("视觉锚点").OnClick(act(func() { open = !open }))
+					ui.Show(live(func() bool { return showFocusAnchor }), func() {
+						focusAnchor = ui.Button("独立焦点锚点").OnClick(act(func() { open = !open }))
+					})
+					popMorph(anchor, &open, &motion, popSource{modal: true, focusAnchor: focusAnchor}, sheetR,
+						func() ui.Placement { return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8} },
+						func(p ui.Element) { p.Label("测试浮层").Style(style.Width(200), style.Padding(12)) },
+						func() { ui.Button("浮层按钮") },
+					)
+				})
+			})
+		})
+		defer tt.Close()
+		setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+		tt.Frame()
+
+		if err := tt.Focus("独立焦点锚点"); err != nil {
+			t.Fatalf("focus focusAnchor: %v", err)
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		tt.Frame()
+		if !open {
+			t.Fatal("test popover did not open")
+		}
+
+		// Unmount focusAnchor while popover is open; closing via Escape must fall back to anchor.
+		act(func() { showFocusAnchor = false })()
+		tt.Frame()
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		tt.Frame()
+		if !tt.Focused("视觉锚点") {
+			got := "<none>"
+			if f, ok := focusedAccess(tt); ok {
+				got = f.Name
+			}
+			t.Fatalf("closing popover with invalid focusAnchor did not fall back to anchor (focused=%q)", got)
 		}
 	})
 

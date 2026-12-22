@@ -47,12 +47,15 @@ func (a *app) readerScopeBar() {
 }
 
 func (a *app) prefSwitch(name, label string, on func() bool, set func(bool)) {
-	a.prefLine([]string{name}, label, func() ui.Element { return toggle(on, set).Label(label) })
+	a.prefLine([]string{name}, label, func() func() ui.Element {
+		el := toggle(on, set).Label(label)
+		return func() ui.Element { return el }
+	})
 }
 
 func (a *app) prefPick(names []string, key, label string, getOpts func() []option, value func() string, set func(string)) {
-	a.prefLine(names, label, func() ui.Element {
-		return a.pickButtonAtLive(key, label, func() string {
+	a.prefLine(names, label, func() func() ui.Element {
+		el := a.pickButtonAtLive(key, label, func() string {
 			opts := getOpts()
 			return opts[pick(opts, value())].label
 		}, nil, style.AnchorTopEnd, func() []menuChoice {
@@ -65,6 +68,7 @@ func (a *app) prefPick(names []string, key, label string, getOpts func() []optio
 			}
 			return items
 		})
+		return func() ui.Element { return el }
 	})
 }
 
@@ -72,14 +76,14 @@ func (a *app) prefPick(names []string, key, label string, getOpts func() []optio
 // gets a dot and a button that restores the global value; in the global
 // scope it notes that this work keeps its own value. Rows with an empty
 // label put the control first.
-func (a *app) prefLine(names []string, label string, control func() ui.Element) {
+func (a *app) prefLine(names []string, label string, control func() func() ui.Element) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	type mark struct{ work, over bool }
 	state := live(func() mark {
 		return mark{a.readerScope == scopeWork, a.canPerWork() && a.prefsOverridden(names...)}
 	})
-	var target ui.Element
+	var focusTarget func() ui.Element
 	ui.Column().Key("pref-" + names[0]).Style(style.Gap(2)).Children(func() {
 		ui.Row().Style(style.MinHeight(36), style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
@@ -90,11 +94,11 @@ func (a *app) prefLine(names []string, label string, control func() ui.Element) 
 				if label != "" {
 					glassText(label).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0))
 				} else {
-					target = control()
+					focusTarget = control()
 				}
 			})
 			if label != "" {
-				target = control()
+				focusTarget = control()
 			}
 			ui.Show(live(func() bool { s := state(); return s.work && s.over }), func() {
 				tip := m.ReaderPrefRestore(prefValueText(m, a.cfg, names))
@@ -102,8 +106,10 @@ func (a *app) prefLine(names []string, label string, control func() ui.Element) 
 				restore.OnClick(act(func() {
 					hadFocus := restore.Focused()
 					a.restorePrefs(names...)
-					if hadFocus && target.Valid() {
-						target.Focus(ui.FocusOptions{PreventScroll: true})
+					if hadFocus && focusTarget != nil {
+						if target := focusTarget(); target.Valid() {
+							target.Focus(ui.FocusOptions{PreventScroll: true})
+						}
 					}
 				}))
 			})

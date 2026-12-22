@@ -94,10 +94,17 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			} else {
 				p.Style(s.Opacity(fade.Get))
 			}
-			p.OnPressOutside(act(func() { *open = false }))
+			var tabbing bool
+			p.OnPressOutside(act(func() {
+				tabbing = false
+				*open = false
+			}))
 			// Popover shortcuts handle Escape before an underlying dialog. Unregister them while closing so the next Escape is not swallowed.
 			ui.Show(live(func() bool { return *open }), func() {
-				guard := ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).OverlayShortcut(0, ui.KeyEscape, act(func() { *open = false }))
+				guard := ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).OverlayShortcut(0, ui.KeyEscape, act(func() {
+					tabbing = false
+					*open = false
+				}))
 				if src.modal && src.onTab != nil {
 					guard.OverlayShortcut(0, ui.KeyTab, func() {
 						src.onTab(false)
@@ -107,19 +114,65 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 					})
 				}
 			})
+			var focusHost ui.Element
 			if src.modal {
-				if src.onTab == nil {
-					// Gate native Modal() on *open so Tab traversal and assistive-tech isolation stay confined while open
-					// and release immediately when closing begins (preserving close animations and reopen clicks).
-					ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).Hidden(live(func() bool { return !*open })).Modal()
+				restoreTarget := func() ui.Element {
+					if src.focusAnchor.Valid() {
+						return src.focusAnchor
+					}
+					return anchor
 				}
-				restoreTarget := anchor
-				if src.focusAnchor != (ui.Element{}) {
-					restoreTarget = src.focusAnchor
+				keyFocus := false
+				if src.onTab == nil {
+					focusHost = ui.Box().TabStop(false).FocusRing(false).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(1), s.Height(1))
+					enterByKey := func() bool {
+						t := restoreTarget()
+						return t.Valid() && t.FocusVisible()
+					}
+					if *open && enterByKey() {
+						keyFocus = true
+						focusHost.AutoFocus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+					}
+					p.OnKey(func(k ui.KeyEvent) bool {
+						if k.Key == ui.KeyTab && k.Mods&^ui.Shift == 0 {
+							tabbing = true
+							keyFocus = true
+						} else {
+							tabbing = false
+						}
+						return false
+					})
+					p.OnKeyUp(func(k ui.KeyEvent) bool {
+						if k.Key == ui.KeyTab {
+							tabbing = false
+						}
+						return false
+					})
+					p.OnFocusLeave(func() {
+						if *open && tabbing && focusHost.Valid() {
+							tabbing = false
+							focusHost.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+						}
+					})
 				}
 				ui.Watch(live(func() bool { return *open }), func(now, was bool) {
-					if was && !now && p.FocusWithin() && restoreTarget.Valid() {
-						restoreTarget.Focus(ui.FocusOptions{PreventScroll: true})
+					if now && !was && src.onTab == nil {
+						t := restoreTarget()
+						keyFocus = t.Valid() && t.FocusVisible()
+						if keyFocus && !p.FocusWithin() && focusHost.Valid() {
+							focusHost.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+						}
+						return
+					}
+					if was && !now {
+						tabbing = false
+						shouldRestore := src.onTab != nil || keyFocus
+						keyFocus = false
+						if shouldRestore && p.FocusWithin() {
+							if t := restoreTarget(); t.Valid() {
+								t.Focus(ui.FocusOptions{PreventScroll: true})
+							}
+						}
 					}
 				})
 			}

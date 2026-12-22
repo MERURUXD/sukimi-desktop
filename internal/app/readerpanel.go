@@ -248,11 +248,15 @@ func (a *app) panelPick(key, label string, getOpts func() []option, value func()
 	})
 }
 
-func (a *app) bgSwatches() ui.Element {
+func (a *app) bgSwatches() func() ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	var first ui.Element
-	ui.Row().Style(style.Gap(10)).Children(func() {
+	type swatch struct {
+		value string
+		el    ui.Element
+	}
+	var swatches []swatch
+	row := ui.Row().Style(style.Gap(10)).Children(func() {
 		for _, o := range readerBgOptions(m) {
 			o := o
 			on := live(func() bool { return a.pc().readerBg() == o.value })
@@ -268,12 +272,21 @@ func (a *app) bgSwatches() ui.Element {
 						return c.Theme().Border
 					}),
 				).OnClick(act(func() { a.setReaderBg(o.value) }))
-			if first == (ui.Element{}) {
-				first = b
-			}
+			swatches = append(swatches, swatch{value: o.value, el: b})
 		}
 	})
-	return first
+	return func() ui.Element {
+		cur := a.pc().readerBg()
+		for _, sw := range swatches {
+			if sw.value == cur && sw.el.Valid() {
+				return sw.el
+			}
+		}
+		if len(swatches) > 0 && swatches[0].el.Valid() {
+			return swatches[0].el
+		}
+		return row
+	}
 }
 
 // Preload uses the same 1–10 stepper in both surfaces. With double pages, count spreads and adjust the accessible labels.
@@ -420,7 +433,10 @@ func (a *app) filterControls() {
 		}
 	}
 	row := func(name, label string, v *float64, lo, hi float64) {
-		a.prefLine([]string{name}, label, func() ui.Element { return percentSlider(label, v, lo, hi, preview, set) })
+		a.prefLine([]string{name}, label, func() func() ui.Element {
+			el := percentSlider(label, v, lo, hi, preview, set)
+			return func() ui.Element { return el }
+		})
 	}
 	row("bright", m.ReaderBrightness(), &r.bright, 30, 100)
 	row("warm", m.ReaderWarmth(), &r.warm, 0, 60)
