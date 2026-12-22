@@ -159,10 +159,6 @@ func (c compiledShelfFilter) pass(m *manga) bool {
 	return true
 }
 
-func (f shelfFilter) pass(m *manga) bool {
-	return f.compile().pass(m)
-}
-
 func (f shelfFilter) passNSFW(a *app, m *manga) bool {
 	return f.nsfw == triAny || a.nsfwKnown() && f.nsfw.admits(a.isNSFW(m))
 }
@@ -215,10 +211,6 @@ func (f *shelfFilter) clearTag(name string) {
 	}
 	slices.Sort(lines)
 	f.tags = strings.Join(lines, "\n")
-}
-
-func (f shelfFilter) hasSource(id string) bool {
-	return f.sources != "" && slices.Contains(strings.Split(f.sources, ","), id)
 }
 
 type shelfFilterMetaKey struct {
@@ -351,10 +343,6 @@ func (a *app) shelfFilterMeta() *shelfFilterMeta {
 	return &a.filterMeta.meta
 }
 
-func (a *app) shelfTags() []marks.TagCount {
-	return slices.Clone(a.shelfFilterMeta().tags)
-}
-
 func (a *app) sourceLabel(id string) string {
 	for _, m := range a.mangas {
 		if m.source == id && m.sourceName != "" {
@@ -374,10 +362,6 @@ func (a *app) sourceLabel(id string) string {
 		}
 	}
 	return id
-}
-
-func (a *app) shelfSources() [][2]string {
-	return slices.Clone(a.shelfFilterMeta().sources)
 }
 
 // The panel edits filterDraft. Only Apply commits it; closing discards it.

@@ -137,8 +137,6 @@ func (m *manga) inCategory(id, defaultID int) bool {
 	return id == defaultID && len(m.categories) == 0 || slices.Contains(m.categories, id)
 }
 
-func (s shelf) apply(all []*manga) []*manga { return s.applyBy(all, nil) }
-
 // matcher applies search and non-NSFW filters. The caller picks the works of the shelf.
 func (s shelf) matcher() func(*manga) bool {
 	q := strings.ToLower(strings.TrimSpace(s.query))
@@ -754,10 +752,6 @@ func (a *app) shelfScrollTop() {
 
 func (a *app) shelfStuck() bool {
 	return a.shelfBar.stuck(&a.shelfList)
-}
-
-func (a *app) shelfScrollTo(i int, align style.Alignment) {
-	a.shelfList.ScrollTo(1+i/max(a.shelfCols, 1), align)
 }
 
 // Rebuild a tile only when its tileFace key changes; rebuilding loses the hover lift and focus.

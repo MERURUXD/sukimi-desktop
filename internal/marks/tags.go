@@ -279,28 +279,6 @@ func canonicalAll(list []string) []string {
 	return out
 }
 
-// If any tags are marked 1, at least one must match. Any matching tag marked 2 excludes the entry.
-func MatchTags(names []string, picks map[string]int) bool {
-	own := map[string]bool{}
-	for _, n := range names {
-		own[strings.ToLower(n)] = true
-	}
-	include, hit := false, false
-	for name, pick := range picks {
-		k := strings.ToLower(name)
-		switch pick {
-		case 1:
-			include = true
-			hit = hit || own[k]
-		case 2:
-			if own[k] {
-				return false
-			}
-		}
-	}
-	return !include || hit
-}
-
 // Genre normalization follows the web app's features/gallery/taste.ts. Both tables use lowercase keys.
 
 var stopTags = map[string]bool{}
