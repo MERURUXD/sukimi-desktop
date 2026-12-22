@@ -27,16 +27,54 @@ var regularSource string
 //go:embed glassink.kage
 var glassInkSource string
 
+// edgeDeltaSource is what the colors beside a panel's right edge add to it. It is apart from regular.kage so that one shader
+// can read the backdrop here alone.
+const edgeDeltaSource = `
+func edgeDelta(p vec2) vec3 {
+	right := Platter.x + Platter.z
+	v := vec3(0)
+	origin := floor((p.y-Platter.y)/24.0)*24.0 + Platter.y
+	t := p.y - origin
+	// Sample at fixed points along the edge and vary only the weights between fragments, so no bright band follows the content.
+	// The Gaussian weights exp(-(x0+i*24)^2/9522) come from a second-order recurrence instead of 12 exp calls.
+	x0 := t + 120.0
+	w := exp(-x0 * x0 / 9522.0)
+	stepMul := exp((48.0*x0 - 576.0) / 9522.0)
+	for i := 0; i < 12; i++ {
+		offset := float(i-5) * 24.0
+		dx := t - offset
+		if abs(dx) < 144.0 {
+			y := origin + offset
+			far := backdropAt(vec2(right+16.0, y)).rgb*0.49 + backdropAt(vec2(right+54.0, y)).rgb*0.51
+			wi := w
+			if abs(dx) > 108.0 {
+				wi *= 1.0 - smoothstep(108.0, 144.0, abs(dx))
+			}
+			v += (far - backdropAt(vec2(right-30.0, y)).rgb) * wi
+		}
+		w *= stepMul
+		stepMul *= 0.88604905
+	}
+	return v * 0.121
+}
+`
+
 var (
-	regularShader   = shader.MustCompile(regularSource + glassFieldSource)
+	regularShader   = shader.MustCompile(regularSource + edgeDeltaSource + glassFieldSource)
 	regularValues   = sync.Pool{New: func() any { return regularShader.NewValues() }}
 	regularUniforms = newRegularUniforms(regularShader)
 
 	// The flat twins paint what their originals do over a backdrop of one known color, without reading it back.
-	regularFlatShader   = shader.MustCompile(flatGlassSource(regularSource + glassFieldSource))
+	regularFlatShader   = shader.MustCompile(flatGlassSource(regularSource + edgeDeltaSource + glassFieldSource))
 	regularFlatValues   = sync.Pool{New: func() any { return regularFlatShader.NewValues() }}
 	regularFlatUniforms = newRegularUniforms(regularFlatShader)
 	regularFlatBackdrop = regularFlatShader.Uniform("FlatBackdrop")
+
+	// The edge twin is flat except for the reflection of what lies beside the panel.
+	regularEdgeShader   = shader.MustCompile(flatGlassSource(regularSource+glassFieldSource) + edgeDeltaSource)
+	regularEdgeValues   = sync.Pool{New: func() any { return regularEdgeShader.NewValues() }}
+	regularEdgeUniforms = newRegularUniforms(regularEdgeShader)
+	regularEdgeBackdrop = regularEdgeShader.Uniform("FlatBackdrop")
 
 	glassInkShader      = shader.MustCompile(glassInkSource)
 	glassInkFlatShader  = shader.MustCompile(flatGlassSource(glassInkSource))
@@ -191,6 +229,10 @@ func paintRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rec
 	drawRegularGlassClipped(p, area, area, sh, sample, plTint, drTint, alpha)
 }
 
+// edgeReach covers the 142 DIP over which edgeDelta fades out. As a multiple of 8 DIP it keeps the captured area on the
+// downsampling grid that regularPadFor describes.
+const edgeReach = 144
+
 func regularPadFor(sigma float32, mergePad float32) (padL, padR, padY float32) {
 	// Align padding to 4 DIP (left and top to 8 DIP when sigma > 0) to match BackdropOf's pixel downsampling phase at 1×, 1.25×, 1.5×, and 2×.
 	align := func(v float32, step int) float32 {
@@ -250,7 +292,7 @@ func drawRegularGlassClipped(p *ui.Painter, area, clip ui.Rect, sh glassShape, s
 		localBlur, sigma = sigma, 0
 	}
 	// Reflection comes in with the panel's short side; do not wait until the drop is removed to sample.
-	ambient := min(sh.platter.W, sh.platter.H) > 112 && sh.role != glassClear && (sh.role != glassAmbient || glassEnvReflectNow)
+	ambient := min(sh.platter.W, sh.platter.H) > 112 && sh.role != glassClear && !sh.bare && (sh.role != glassAmbient || glassEnvReflectNow)
 	mergePad := sh.merge / 4
 	padL, padR, padY := regularPadFor(sigma, mergePad)
 	padT, padB := padY, padY
@@ -260,6 +302,20 @@ func drawRegularGlassClipped(p *ui.Painter, area, clip ui.Rect, sh glassShape, s
 		padB = 24 + mergePad
 		padR = max(padR, (sh.platter.X+sh.platter.W+56)-(sample.X+sample.W))
 	}
+	flat := sh.ground.A == 255
+	edge := flat && ambient
+	if edge {
+		// Only this strip shows the reflection, so read the backdrop for it alone and paint the rest flat.
+		k := p.Scale()
+		cut := float32(math.Floor(float64((area.X+sh.platter.X+sh.platter.W-edgeReach)*k))) / k
+		if body := intersectClip(clip, ui.Rect{X: clip.X, Y: clip.Y, W: cut - clip.X, H: clip.H}); body.W > 0 {
+			rest := sh
+			rest.bare = true
+			drawRegularGlassClipped(p, area, body, rest, sample, plTint, drTint, alpha)
+		}
+		clip = intersectClip(clip, ui.Rect{X: cut, Y: clip.Y, W: clip.X + clip.W - cut, H: clip.H})
+		padL = area.X + sample.X - cut
+	}
 	draw := ui.Rect{
 		X: area.X + sample.X - padL,
 		Y: area.Y + sample.Y - padT,
@@ -267,8 +323,11 @@ func drawRegularGlassClipped(p *ui.Painter, area, clip ui.Rect, sh glassShape, s
 		H: sample.H + padT + padB,
 	}
 	sd, pool, u := regularShader, &regularValues, &regularUniforms
-	flat := sh.ground.A == 255
-	if flat {
+	backdrop := regularFlatBackdrop
+	switch {
+	case edge:
+		sd, pool, u, backdrop = regularEdgeShader, &regularEdgeValues, &regularEdgeUniforms, regularEdgeBackdrop
+	case flat:
 		sd, pool, u = regularFlatShader, &regularFlatValues, &regularFlatUniforms
 	}
 	v := pool.Get().(*shader.Values)
@@ -276,8 +335,9 @@ func drawRegularGlassClipped(p *ui.Painter, area, clip ui.Rect, sh glassShape, s
 	opts := shader.Options{Values: v}
 	if flat {
 		c, _ := p.EffectColor(sh.ground)
-		v.Vec4(regularFlatBackdrop, c[0], c[1], c[2], 1)
-	} else {
+		v.Vec4(backdrop, c[0], c[1], c[2], 1)
+	}
+	if edge || !flat {
 		opts.BackdropBlur = sigma
 	}
 	if len(glassTestClips) > 0 {

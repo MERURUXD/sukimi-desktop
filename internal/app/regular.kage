@@ -74,33 +74,6 @@ func wideSample(p vec2, wideR float, hasCenter bool, center vec3, phase vec2) ve
 	}
 	return mix(ringSampleNearest(p, wideR, phase), broad, smoothstep(2.5, 3.5, Sigma))
 }
-func edgeDelta(p vec2) vec3 {
-	right := Platter.x + Platter.z
-	v := vec3(0)
-	origin := floor((p.y-Platter.y)/24.0)*24.0 + Platter.y
-	t := p.y - origin
-	// 沿边缘固定采样位置，片元之间仅改变权重，避免形成跟随内容移动的亮带。
-	// 高斯权值 exp(-(x0+i*24)^2/9522) 按二阶差分递推，避免循环内 12 次 exp。
-	x0 := t + 120.0
-	w := exp(-x0 * x0 / 9522.0)
-	stepMul := exp((48.0*x0 - 576.0) / 9522.0)
-	for i := 0; i < 12; i++ {
-		offset := float(i-5) * 24.0
-		dx := t - offset
-		if abs(dx) < 144.0 {
-			y := origin + offset
-			far := backdropAt(vec2(right+16.0, y)).rgb*0.49 + backdropAt(vec2(right+54.0, y)).rgb*0.51
-			wi := w
-			if abs(dx) > 108.0 {
-				wi *= 1.0 - smoothstep(108.0, 144.0, abs(dx))
-			}
-			v += (far - backdropAt(vec2(right-30.0, y)).rgb) * wi
-		}
-		w *= stepMul
-		stepMul *= 0.88604905
-	}
-	return v * 0.121
-}
 func Fragment(dst vec4, pos vec2) vec4 {
 	info := fieldInfo(pos)
 	d := -info.x
