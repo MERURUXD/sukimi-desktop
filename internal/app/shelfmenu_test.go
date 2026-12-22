@@ -402,7 +402,7 @@ func TestPickBarMenuOutlivesCovers(t *testing.T) {
 	weekly := w.shelf("周更").key
 	w.setShelf(weekly, true, w.ids[2], w.ids[3])
 	w.shelvesIdle()
-	act(func() { w.a.selectShelfCategory(int(weekly.id)) })()
+	act(func() { w.a.selectShelf(weekly) })()
 	w.settle()
 	w.click(zh.LibraryMultiSelect())
 	w.click("长夜行")

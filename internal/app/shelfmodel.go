@@ -283,8 +283,8 @@ func (a *app) shelfConfirmed(b bookshelf, id int) shelves.TriState {
 // onShelf returns the membership to show: what the user last asked for while a
 // write is outstanding, and the confirmed state otherwise.
 func (a *app) onShelf(b bookshelf, id int) shelves.TriState {
-	if w := a.shelfWrites.entries[shelfWriteKey{b.key, a.shelfRef(b, id)}]; w != nil {
-		return triOf(w.want)
+	if on, asked := a.shelfAsked(b, id); asked {
+		return triOf(on)
 	}
 	return a.shelfConfirmed(b, id)
 }

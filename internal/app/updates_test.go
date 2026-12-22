@@ -1015,6 +1015,10 @@ func TestUpdatesSingleRowKeyboardAndNestedActions(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("returned to Updates", func() bool { return h.a.screen == screenMain && h.a.section == sectionUpdate && !h.a.updates.loading })
 
+	// The rows reload on return, which would swallow a key pressed before it.
+	h.until("rows reloaded", func() bool { return h.a.inflight.Load() == 0 })
+	h.settle()
+
 	// Nested secondary action (mark read/unread) must not trigger the row's primary reader action.
 	rowLabel, ch = singleRowLabel()
 	wantRead := !ch.read
@@ -1026,7 +1030,11 @@ func TestUpdatesSingleRowKeyboardAndNestedActions(t *testing.T) {
 	tabTo(ui.RoleButton, markLabel)
 	pagesBefore = h.fake.Requests("ChapterPages")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("chapter mark toggled", func() bool { return h.fake.ChapterState(ch.id).Read == wantRead })
+	// The answer rebuilds the row, which would swallow a key pressed before it.
+	h.until("chapter mark toggled", func() bool {
+		return h.fake.ChapterState(ch.id).Read == wantRead && h.a.inflight.Load() == 0
+	})
+	h.settle()
 	if h.a.screen != screenMain || h.a.reader != nil || h.fake.Requests("ChapterPages") != pagesBefore {
 		t.Errorf("activating nested mark button also triggered primary row action: screen=%v reader=%v pages=%d", h.a.screen, h.a.reader, h.fake.Requests("ChapterPages")-pagesBefore)
 	}

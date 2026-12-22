@@ -36,12 +36,16 @@ func TestFavoriteTabListsLibraryMarksAndPinsThem(t *testing.T) {
 		t.Fatalf("Favorites were not pinned in All: %v", got)
 	}
 	h.click(zh.LibraryFavoriteTab(1))
-	h.until("Favorite titles", func() bool { return h.a.shelf.category == favoriteCategory && slices.Equal(visibleIDs(h), []int{3}) })
+	h.until("Favorite titles", func() bool { return h.a.shelf.key.kind == shelfFavorite && slices.Equal(visibleIDs(h), []int{3}) })
 	h.fake.SetGlobalMeta(laterKey(1), "1800000000")
 	h.a.loadMarks(marks.Later)
 	h.until("both badges visible", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
 	tabs := h.a.cache.tabs
-	if len(tabs) < 2 || tabs[len(tabs)-2].id != favoriteCategory || tabs[len(tabs)-1].id != laterCategory {
+	kinds := make([]shelfKind, len(tabs))
+	for i, tb := range tabs {
+		kinds[i] = tb.shelf.key.kind
+	}
+	if fav := slices.Index(kinds, shelfFavorite); fav < 1 || kinds[fav+1] != shelfLater {
 		t.Fatalf("Unexpected tab order: %v", tabs)
 	}
 }
@@ -129,7 +133,7 @@ func TestFavoriteAwayPromptAfterLongAbsence(t *testing.T) {
 	h.a.start() // The server is already remembered, so startup connects directly.
 	h.until("leave notice", func() bool { return h.tt.HasText(zh.LibraryFavoriteUpdates(1)) })
 	h.click(zh.LibraryFavoriteUpdatesOpen(1))
-	h.until("open Favorites", func() bool { return h.a.shelf.category == favoriteCategory && h.a.awayState.shown == 0 })
+	h.until("open Favorites", func() bool { return h.a.shelf.key.kind == shelfFavorite && h.a.awayState.shown == 0 })
 }
 
 func TestFavoriteAwayPromptSkipsShortAbsenceAndOtherAccount(t *testing.T) {
@@ -187,18 +191,6 @@ func TestFavoriteAwayRecordsLeaveAndReloadsOnReturn(t *testing.T) {
 	h.a.cfg.LeftAt = apitest.FakeManga(1).FetchedAt - 10
 	h.a.backToWindow()
 	h.until("Notification after reload", func() bool { return h.fake.Requests("Library") > loads && h.a.awayState.shown == 1 })
-}
-
-func TestFavoritesFirstKeepsOrderWithinGroups(t *testing.T) {
-	list := []*manga{{id: 1}, {id: 2}, {id: 3}, {id: 4}}
-	got := favoritesFirst(list, map[int]int64{4: 1, 2: 1})
-	var ids []int
-	for _, m := range got {
-		ids = append(ids, m.id)
-	}
-	if !slices.Equal(ids, []int{2, 4, 1, 3}) {
-		t.Fatalf("Order after moving favorites to the top: %v", ids)
-	}
 }
 
 // Library covers get a star at the top right, and the sort menu can disable pinning favorite works first.

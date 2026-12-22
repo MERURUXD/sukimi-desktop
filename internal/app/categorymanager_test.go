@@ -98,10 +98,10 @@ func TestCategoryManagerTrimsNamesAndAllowsWebDuplicateNames(t *testing.T) {
 	if m.find(3).name != "完结" || h.a.categories[3].name != "完结" || h.fake.Requests("UpdateCategory") != 1 {
 		t.Fatal("Rename did not sync the cache or rejected a duplicate name allowed by the web app")
 	}
-	h.a.shelf.category = 3
+	h.a.shelf.key = shelfKey{shelfCategory, 3}
 	h.a.loadLibrary()
 	h.until("empty category reloaded", func() bool { return !h.a.busy })
-	if h.a.shelf.category != 3 {
+	if h.a.shelf.key.id != 3 {
 		t.Fatal("Reload switched an existing empty category back to All")
 	}
 }
@@ -149,7 +149,7 @@ func TestCategoryManagerDeleteConfirmationKeepsMangasAndOtherCategories(t *testi
 	h.setShelf(shelfKey{shelfCategory, 1}, true, 2)
 	h.setShelf(shelfKey{shelfCategory, 2}, false, 2)
 	h.shelvesIdle()
-	a.shelf.category = 1
+	a.shelf.key = shelfKey{shelfCategory, 1}
 	stray := &manga{id: 601, categories: []int{1, 2}}
 	detailManga := &manga{id: 602, categories: []int{1, 2}}
 	readerManga := &manga{id: 603, categories: []int{1}}
@@ -175,7 +175,7 @@ func TestCategoryManagerDeleteConfirmationKeepsMangasAndOtherCategories(t *testi
 	if !slices.Equal(stray.categories, []int{2}) || !slices.Equal(detailManga.categories, []int{2}) || len(readerManga.categories) != 0 {
 		t.Fatal("Cache outside the library retained the deleted category or lost valid associations")
 	}
-	if m.find(1) != nil || m.remove != nil || a.shelf.category != allCategories || h.fake.Requests("RemoveLibraryMangas") != 0 {
+	if m.find(1) != nil || m.remove != nil || a.shelf.key != allShelves || h.fake.Requests("RemoveLibraryMangas") != 0 {
 		t.Fatal("Deleting the category did not sync the catalog or filters, or sent an unintended library removal")
 	}
 }

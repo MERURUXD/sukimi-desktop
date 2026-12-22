@@ -124,6 +124,7 @@ type app struct {
 	offlineDeleteConfirm []int
 	offlineDeleteUntil   time.Time
 	cache                shelfCache
+	coverMoves           coverMoves
 	filterMeta           shelfFilterCache
 	visible              []*manga
 	shelfList            legacyListState
@@ -356,6 +357,7 @@ func (a *app) resetSession() {
 	}
 	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
+	a.coverMoves.came, a.coverMoves.gone = nil, nil
 	a.filterMeta = shelfFilterCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
@@ -385,7 +387,7 @@ func (a *app) resetSession() {
 	a.resetDownloadPolicy()
 	a.covers, a.coverBytes = nil, 0
 	// Clear private search text and category IDs before showing the next library.
-	a.shelf.query, a.shelf.category = "", allCategories
+	a.shelf.query, a.shelf.key = "", allShelves
 	a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, false, popMotion{}, false, nil
 	a.shelfBar = pageBar{}
 	a.libraryWriting, a.libraryPending = false, false

@@ -1,0 +1,312 @@
+package app
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/egoist/mygo/ui"
+)
+
+func (f *shelfFixture) tabs() []string {
+	f.a.refreshShelf()
+	var out []string
+	for _, t := range f.a.cache.tabs {
+		out = append(out, t.label(zh))
+	}
+	return out
+}
+
+func (f *shelfFixture) covers() []int {
+	f.a.refreshShelf()
+	var out []int
+	for _, m := range f.a.visible {
+		out = append(out, m.id)
+	}
+	return out
+}
+
+func wantList[T comparable](t *testing.T, what string, got, want []T) {
+	t.Helper()
+	if !slices.Equal(got, want) {
+		t.Fatalf("%s: %v, want %v", what, got, want)
+	}
+}
+
+func TestTabsFollowTapsBeforeTheServer(t *testing.T) {
+	s := newShelfServer()
+	s.matched = []int{2}
+	f := newShelfFixture(t, s)
+	f.a.shelf.sort = "title"
+	wantList(t, "tabs", f.tabs(), []string{"全部 3", "快追平 1"})
+	f.tap(onWeekly, 1, 2)
+	f.tap(onLater, 3)
+	wantList(t, "tabs after taps", f.tabs(), []string{"全部 3", "稍后再看 1", "周更 2", "快追平 1"})
+	// Presets, such as the discarded shelf, leave a work in the default category.
+	f.tap(onDiscarded, 3)
+	if rest := f.a.shelfCards(f.a.defaultShelf()); len(rest) != 1 || rest[0].id != 3 {
+		t.Fatalf("works without a category: %v", rest)
+	}
+	f.tap(onDiscarded, 3)
+
+	f.a.selectShelf(onWeekly)
+	f.tap(onWeekly, 1)
+	wantList(t, "covers", f.covers(), []int{2})
+	f.tap(onWeekly, 2)
+	wantList(t, "covers of the emptied shelf", f.covers(), nil)
+	wantList(t, "tabs with the emptied shelf", f.tabs(), []string{"全部 3", "稍后再看 1", "周更 0", "快追平 1"})
+	f.a.selectShelf(onSmart)
+	wantList(t, "covers of the smart shelf", f.covers(), []int{2})
+	wantList(t, "tabs after leaving", f.tabs(), []string{"全部 3", "稍后再看 1", "快追平 1"})
+}
+
+// Hiding NSFW works also keeps their shelf out of the tab bar until they are revealed.
+func TestNSFWTabFollowsHiding(t *testing.T) {
+	s := newShelfServer()
+	s.matched = []int{2}
+	f := newShelfFixture(t, s)
+	f.a.smartShelves.raw[0].System = "nsfw"
+	f.a.smartShelves.rebuildViews()
+	wantList(t, "hidden", f.tabs(), nil)
+	f.a.nsfwRevealed = true
+	if got := f.tabs(); len(got) != 2 {
+		t.Fatalf("tabs while revealed: %v", got)
+	}
+	f.a.nsfwRevealed, f.a.cfg.NSFWHide = false, "off"
+	if got := f.tabs(); len(got) != 2 {
+		t.Fatalf("tabs without hiding: %v", got)
+	}
+}
+
+// A write that fails puts the cover and the count back.
+func TestTabsReturnAfterFailure(t *testing.T) {
+	s := newShelfServer()
+	s.members[testWeeklyShelf] = []int{1, 2}
+	f := newShelfFixture(t, s)
+	f.a.shelf.sort = "title"
+	f.a.selectShelf(onWeekly)
+	f.tap(onWeekly, 1)
+	wantList(t, "covers", f.covers(), []int{2})
+	f.next("change [1] +[] -[21]").answer <- backend.ErrServerBusy
+	f.idle()
+	wantList(t, "covers after the failure", f.covers(), []int{1, 2})
+}
+
+func TestDeletedShelfReturnsToAll(t *testing.T) {
+	s := newShelfServer()
+	s.members[testWeeklyShelf] = []int{1}
+	s.matched = []int{2}
+	for _, key := range []shelfKey{onWeekly, onSmart, onDiscarded} {
+		f := newShelfFixture(t, s)
+		f.a.selectShelf(key)
+		f.covers()
+		switch key.kind {
+		case shelfCategory:
+			f.a.categories = nil
+		case shelfDiscarded:
+			f.a.shelfDefs.list = []backend.CategoryDetail{}
+		case shelfSmart:
+			f.a.smartShelves.raw = nil
+			f.a.smartShelves.rebuildViews()
+		}
+		f.a.libraryRev++
+		if f.covers(); f.a.shelf.key != allShelves {
+			t.Errorf("still on the deleted shelf %v", key)
+		}
+	}
+}
+
+func TestPinnedShelvesComeFirst(t *testing.T) {
+	s := newShelfServer()
+	s.library = []int{1, 2, 3, 4}
+	pin := map[string]bool{backend.ShelfPolicyPinFirst: true}
+	for i, d := range s.defs {
+		if d.ID == testWeeklyShelf || d.ID == testFavoriteShelf {
+			s.defs[i].Policy = pin
+		}
+	}
+	s.members[testWeeklyShelf] = []int{3}
+	f := newShelfFixture(t, s)
+	f.a.shelf.sort = "title"
+	wantList(t, "pinned", f.covers(), []int{3, 1, 2, 4})
+	f.tap(onFavorite, 2)
+	wantList(t, "two pinned shelves", f.covers(), []int{2, 3, 1, 4})
+	// Those who turned pinning of favorites off on this device keep it off.
+	f.a.cfg.FavoriteFirst = "off"
+	f.a.libraryRev++
+	wantList(t, "favorites not pinned", f.covers(), []int{3, 1, 2, 4})
+}
+
+// Covers stay put while a menu acts on them, and move once it closes.
+func TestCoversHoldStillUnderMenu(t *testing.T) {
+	s := newShelfServer()
+	s.members[testWeeklyShelf] = []int{1, 2, 3}
+	f := newShelfFixture(t, s)
+	f.a.shelf.sort = "title"
+	f.a.selectShelf(onWeekly)
+	wantList(t, "covers", f.covers(), []int{1, 2, 3})
+	f.a.menu = &popMenu{}
+	f.tap(onWeekly, 2)
+	f.next("change [2] +[] -[21]").answer <- nil
+	f.idle()
+	wantList(t, "covers under the menu", f.covers(), []int{1, 2, 3})
+	if !slices.Contains(f.tabs(), "周更 2") {
+		t.Fatalf("the count waits for the menu: %v", f.tabs())
+	}
+	f.a.menu = nil
+	wantList(t, "covers after it closed", f.covers(), []int{1, 3})
+
+	// Another shelf is what the user asked to see, menu or not.
+	f.a.menu = &popMenu{}
+	f.a.selectShelf(allShelves)
+	wantList(t, "all covers", f.covers(), []int{1, 2, 3})
+}
+
+// newCoverHarness opens a library of many works, sorted by title.
+func newCoverHarness(t *testing.T) *workShelf {
+	var srcs []unifiedSource
+	for i := range 14 {
+		srcs = append(srcs, unifiedSource{source: "竹林书屋", title: fmt.Sprintf("虚构作品 %02d", i+1), chapters: numbered("第%d话", 1, 3)})
+	}
+	w := newWorkShelf(t, unifiedBook(srcs...), []int{0, 1})
+	w.tt.Resize(1000, 1400)
+	setPrefs(w.tt, ui.Preferences{TextScale: 1})
+	act(func() { w.a.shelf.sort, w.a.shelf.desc = "title", false })()
+	w.until("shelves", func() bool {
+		return w.a.shelfMarksLoaded("favorite") && w.shelf("特别关心").key.kind == shelfFavorite && !w.a.busy
+	})
+	w.settle()
+	return w
+}
+
+func (w *workShelf) at(title string) ui.Rect {
+	w.t.Helper()
+	i := slices.IndexFunc(w.a.visible, func(m *manga) bool { return m.title == title })
+	if i < 0 {
+		w.t.Fatalf("%s is not in view", title)
+	}
+	cover, ok := w.a.coverMoves.tiles[w.a.visible[i].id]
+	if !ok {
+		w.t.Fatalf("%s has no cover on screen", title)
+	}
+	return cover.Bounds()
+}
+
+// step passes one frame after a change.
+func (w *workShelf) step() {
+	w.tt.Advance(time.Second / 60)
+	w.tt.Frame()
+}
+
+func TestPinnedCoverSlidesAcrossRows(t *testing.T) {
+	w := newCoverHarness(t)
+	from, first := w.at("虚构作品 12"), w.at(w.a.visible[0].title)
+	if from.Y <= first.Y {
+		t.Fatal("the cover does not start on a later row")
+	}
+	w.setShelf(shelfKey{kind: shelfFavorite}, true, w.a.visible[slices.IndexFunc(w.a.visible, func(m *manga) bool { return m.title == "虚构作品 12" })].id)
+	w.step()
+	if y := w.at("虚构作品 12").Y; y < from.Y-(from.Y-first.Y)/2 {
+		t.Fatalf("the cover jumped from %v to %v", from.Y, y)
+	}
+	w.shelvesIdle()
+	w.settle()
+	if got := w.at("虚构作品 12"); got.X != first.X || got.Y != first.Y {
+		t.Fatalf("the cover ended at %+v, want %+v", got, first)
+	}
+
+	// Another order shows its covers in place at once.
+	act(func() { w.a.shelf.desc = true })()
+	w.step()
+	last := w.at("虚构作品 14")
+	w.settle()
+	if got := w.at("虚构作品 14"); got != last {
+		t.Fatalf("sorting moved a cover from %+v to %+v", last, got)
+	}
+	// So does a resize.
+	w.tt.Resize(1200, 1400)
+	w.step()
+	wide := w.at("虚构作品 09")
+	w.settle()
+	if got := w.at("虚构作品 09"); got != wide {
+		t.Fatalf("resizing moved a cover from %+v to %+v", wide, got)
+	}
+}
+
+func TestCoverLeavesShelfWhereItWas(t *testing.T) {
+	w := newCoverHarness(t)
+	later := shelfKey{kind: shelfLater}
+	ids := []int{w.a.visible[2].id, w.a.visible[3].id, w.a.visible[4].id}
+	act(func() { w.a.selectShelf(later) })()
+	w.setShelf(later, true, ids...)
+	w.until("the works to be filed", func() bool {
+		if n := len(w.a.visible); n != 3 {
+			t.Fatalf("%d covers while saving, want 3", n)
+		}
+		q := &w.a.shelfWrites
+		return !q.unsent() && len(q.entries) == 0 && !w.a.busy && !w.a.laterList.busy
+	})
+	w.settle()
+	// Filing a grouped work reloads the marks, which must not empty the shelf meanwhile.
+	grouped := slices.IndexFunc(w.a.mangas, func(m *manga) bool { return w.a.shelfWorks[m.id] != nil && w.a.shelfWorks[m.id].work.multi() })
+	w.setShelf(shelfKey{kind: shelfDiscarded}, true, w.a.mangas[grouped].id)
+	w.until("the grouped work to be filed", func() bool {
+		if n := len(w.a.visible); n != 3 {
+			t.Fatalf("%d covers while the marks reload, want 3", n)
+		}
+		q := &w.a.shelfWrites
+		return !q.unsent() && len(q.entries) == 0 && !w.a.busy && w.a.marksReady("later")
+	})
+	w.settle()
+	was := w.at(w.a.visible[0].title)
+	w.setShelf(later, false, w.a.visible[0].id)
+	w.step()
+	if gone := w.a.coverMoves.gone; len(gone) != 1 || gone[0].rect != was {
+		t.Fatalf("the cover does not fade out at %+v: %+v", was, gone)
+	}
+	w.until("the change to be saved", func() bool {
+		if n := len(w.a.visible); n != 2 {
+			t.Fatalf("%d covers while saving, want 2", n)
+		}
+		q := &w.a.shelfWrites
+		return !q.unsent() && len(q.entries) == 0 && !w.a.busy
+	})
+	w.settle()
+	if len(w.a.coverMoves.gone) != 0 || len(w.a.visible) != 2 {
+		t.Fatalf("left behind %+v, showing %d", w.a.coverMoves.gone, len(w.a.visible))
+	}
+}
+
+// The thumb slides on when a tab appears, vanishes or changes its count.
+func TestTabThumbSurvivesNewTabs(t *testing.T) {
+	var m *capsuleMotion
+	names := ui.NewSignal("a 1|bbbb 2|c 3")
+	sel := 0
+	tt := ui.NewTester(func() {
+		m = newCapsuleMotion()
+		ui.DynamicOn(names.Get, func(v string) {
+			labels := strings.Split(v, "|")
+			capsuleTabsWith(&sel, capsuleTabsOpts{TrailingCount: true, Motion: m}, labels...)
+		})
+	}, 600, 200)
+	setPrefs(tt, ui.Preferences{TextScale: 1})
+	tt.Frame()
+	tt.Frame()
+	from := m.x.Peek()
+	sel = 1
+	names.Set("a 1|bbbb 12|c 3")
+	var way []float32
+	for range 90 {
+		tt.Advance(time.Second / 60)
+		tt.Frame()
+		if x := m.x.Peek(); len(way) == 0 || way[len(way)-1] != x {
+			way = append(way, x)
+		}
+	}
+	if len(way) < 5 || way[0] > from+10 || way[len(way)-1] < from+20 {
+		t.Fatalf("the thumb went from %v through %v; it should slide", from, way)
+	}
+}

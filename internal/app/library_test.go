@@ -32,7 +32,7 @@ func TestShelfSortsMissingValuesLast(t *testing.T) {
 		{title: "也没读过", read: 0},
 	}
 	for _, desc := range []bool{true, false} {
-		got := titles(shelf{category: allCategories, sort: "read", desc: desc}.apply(all, 0))
+		got := titles(shelf{sort: "read", desc: desc}.apply(all))
 		want := []string{"晚", "早", "也没读过", "没读过"}
 		if !desc {
 			want = []string{"早", "晚", "也没读过", "没读过"}
@@ -57,15 +57,13 @@ func TestShelfFilters(t *testing.T) {
 		s    shelf
 		want []string
 	}{
-		{"全部", shelf{category: allCategories}, []string{"A", "B", "C"}},
-		{"默认分类含没分类的", shelf{category: 0}, []string{"B", "C"}},
-		{"其他分类", shelf{category: 5}, []string{"A"}},
-		{"搜作者", shelf{category: allCategories, query: " 张三 "}, []string{"A", "C"}},
-		{"搜书名不分大小写", shelf{category: allCategories, query: "b"}, []string{"B"}},
+		{"全部", shelf{}, []string{"A", "B", "C"}},
+		{"搜作者", shelf{query: " 张三 "}, []string{"A", "C"}},
+		{"搜书名不分大小写", shelf{query: "b"}, []string{"B"}},
 	}
 	for _, tc := range cases {
 		tc.s.sort = "title"
-		if got := titles(tc.s.apply(all, 0)); !slices.Equal(got, tc.want) {
+		if got := titles(tc.s.apply(all)); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -109,13 +107,13 @@ func benchLibrary(n int) []*manga {
 func BenchmarkShelfApply(b *testing.B) {
 	all := benchLibrary(2000)
 	for _, s := range []shelf{
-		{category: allCategories, sort: "title"},
-		{category: allCategories, sort: "updated", desc: true},
-		{category: 1, sort: "title", query: "作者1"},
+		{sort: "title"},
+		{sort: "updated", desc: true},
+		{sort: "title", query: "作者1"},
 	} {
 		b.Run(s.sort+"/"+s.query, func(b *testing.B) {
 			for b.Loop() {
-				s.apply(all, 0)
+				s.apply(all)
 			}
 		})
 	}

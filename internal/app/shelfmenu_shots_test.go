@@ -61,17 +61,18 @@ func shelfShots(t *testing.T) (w *workShelf, save func(name string)) {
 		"雾港来信": shotCover(color.RGBA{200, 210, 214, 255}, color.RGBA{120, 136, 146, 255}, color.RGBA{70, 84, 96, 255}),
 		"白昼航线": shotCover(color.RGBA{250, 196, 120, 255}, color.RGBA{220, 96, 70, 255}, color.RGBA{255, 240, 200, 255}),
 	}
+	w.paint = act(func() {
+		for _, m := range append(slices.Clone(w.a.mangas), w.a.visible...) {
+			if img := covers[m.title]; img != nil {
+				m.image, m.requested, m.coverFailed = img, true, false
+			}
+		}
+		if d := w.a.detail; d != nil && covers[d.m.title] != nil {
+			d.m.image, d.m.requested, d.m.coverFailed = covers[d.m.title], true, false
+		}
+	})
 	w.repaint = func() {
-		act(func() {
-			for _, m := range append(slices.Clone(w.a.mangas), w.a.visible...) {
-				if img := covers[m.title]; img != nil {
-					m.image, m.requested, m.coverFailed = img, true, false
-				}
-			}
-			if d := w.a.detail; d != nil && covers[d.m.title] != nil {
-				d.m.image, d.m.requested, d.m.coverFailed = covers[d.m.title], true, false
-			}
-		})()
+		w.paint()
 		w.tt.Frame()
 	}
 	w.repaint()
@@ -190,14 +191,16 @@ func TestShelfMenuShots(t *testing.T) {
 	each("pick-menu", func() { w.click(zh.ShelfPutOn()) }, func() { w.tt.Key(0, ui.KeyEscape); w.settle() })
 }
 
-// Record the menu's motion frame by frame at 60 fps, for the PR's video.
+// shotFrame is how far a tester frame moves the clock: 62.5 frames a second.
+const shotFrame = 16 * time.Millisecond
+
+// Record the menu's motion frame by frame, for the PR's video.
 func TestShelfMenuMotion(t *testing.T) {
 	w, _ := shelfShots(t)
 	setPrefs(w.tt, ui.Preferences{TextScale: 1})
 	dir, n, rec := os.Getenv("SUKIMI_SHELF_SHOTS"), 0, false
 	run := func(d time.Duration) {
-		for range int(d / (time.Second / 60)) {
-			w.tt.Advance(time.Second / 60)
+		for range int(d / shotFrame) {
 			w.tt.Frame()
 			if !rec {
 				continue

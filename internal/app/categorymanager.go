@@ -210,7 +210,7 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 		}
 		a.libraryRev++
 		a.pruneCategoryRefs()
-		a.validateLibraryCategory()
+		a.validateShelfKey()
 	}
 	m.state = loadState{loaded: len(problems) == 0}
 	if len(problems) > 0 {

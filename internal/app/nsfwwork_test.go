@@ -140,7 +140,7 @@ func TestWorkNSFWSourceOverrideAndPendingFilter(t *testing.T) {
 	a := nsfwWorkFixture()
 	m := &manga{id: 1, source: "11"}
 	a.mangas = []*manga{m}
-	a.shelf.category = allCategories
+	a.shelf.key = allShelves
 	a.shelf.filter.nsfw = triOnly
 	a.marks.adult = map[string]bool{"22": true}
 	group := &backend.WorkMarkGroup{Work: backend.Work{ID: 1, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}, Sources: map[int]string{1: "11", 2: "22"}, Values: map[string]string{}}
@@ -180,7 +180,7 @@ func TestWorkNSFWFailedSnapshotAndRetry(t *testing.T) {
 	a.conn = b
 	a.marks.user = new(1)
 	a.libraryLoaded = true
-	a.shelf.category = allCategories
+	a.shelf.key = allShelves
 	a.shelf.filter.nsfw = triOnly
 	m := &manga{id: 1, source: "11"}
 	a.mangas = []*manga{m}

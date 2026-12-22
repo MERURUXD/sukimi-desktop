@@ -9119,18 +9119,6 @@ func (msgs Messages) LibraryCancel() string {
 	return Catalog.Format(msgs.locale, "libraryCancel", nil)
 }
 
-// LibraryCategories says "分类"
-// in the language the app shows.
-func LibraryCategories() string {
-	return Catalog.Say("libraryCategories", nil)
-}
-
-// LibraryCategories says "分类"
-// in the language of msgs.
-func (msgs Messages) LibraryCategories() string {
-	return Catalog.Format(msgs.locale, "libraryCategories", nil)
-}
-
 // LibraryCategoriesChanged says "书库已发生变更，请重试读取分类"
 // in the language the app shows.
 func LibraryCategoriesChanged() string {
@@ -10847,18 +10835,6 @@ func (msgs Messages) LibraryNoCustomTags() string {
 	return Catalog.Format(msgs.locale, "libraryNoCustomTags", nil)
 }
 
-// LibraryNoFavorites says "暂无特别关心的作品。在作品详情中点击「特别关心」，或右键封面放进来。"
-// in the language the app shows.
-func LibraryNoFavorites() string {
-	return Catalog.Say("libraryNoFavorites", nil)
-}
-
-// LibraryNoFavorites says "暂无特别关心的作品。在作品详情中点击「特别关心」，或右键封面放进来。"
-// in the language of msgs.
-func (msgs Messages) LibraryNoFavorites() string {
-	return Catalog.Format(msgs.locale, "libraryNoFavorites", nil)
-}
-
 // LibraryNoLibrary says "书库中暂无作品"
 // in the language the app shows.
 func LibraryNoLibrary() string {
@@ -10893,18 +10869,6 @@ func LibraryNoMatch() string {
 // in the language of msgs.
 func (msgs Messages) LibraryNoMatch() string {
 	return Catalog.Format(msgs.locale, "libraryNoMatch", nil)
-}
-
-// LibraryNoReadLater says "暂无稍后再看的作品。在作品详情的「书架」中加入，或右键封面放进来。"
-// in the language the app shows.
-func LibraryNoReadLater() string {
-	return Catalog.Say("libraryNoReadLater", nil)
-}
-
-// LibraryNoReadLater says "暂无稍后再看的作品。在作品详情的「书架」中加入，或右键封面放进来。"
-// in the language of msgs.
-func (msgs Messages) LibraryNoReadLater() string {
-	return Catalog.Format(msgs.locale, "libraryNoReadLater", nil)
 }
 
 // LibraryNotSelected says "未选"
@@ -39081,6 +39045,42 @@ func ShelfManage() string {
 // in the language of msgs.
 func (msgs Messages) ShelfManage() string {
 	return Catalog.Format(msgs.locale, "shelfManage", nil)
+}
+
+// ShelfEmpty says "「{name}」里还没有作品。右键封面，选择「放进书架」。"
+// in the language the app shows.
+func ShelfEmpty(name string) string {
+	return Catalog.Say("shelfEmpty", map[string]any{"name": name})
+}
+
+// ShelfEmpty says "「{name}」里还没有作品。右键封面，选择「放进书架」。"
+// in the language of msgs.
+func (msgs Messages) ShelfEmpty(name string) string {
+	return Catalog.Format(msgs.locale, "shelfEmpty", map[string]any{"name": name})
+}
+
+// ShelfSmartEmpty says "没有作品符合这个书架的条件"
+// in the language the app shows.
+func ShelfSmartEmpty() string {
+	return Catalog.Say("shelfSmartEmpty", nil)
+}
+
+// ShelfSmartEmpty says "没有作品符合这个书架的条件"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartEmpty() string {
+	return Catalog.Format(msgs.locale, "shelfSmartEmpty", nil)
+}
+
+// ShelfTabs says "书架"
+// in the language the app shows.
+func ShelfTabs() string {
+	return Catalog.Say("shelfTabs", nil)
+}
+
+// ShelfTabs says "书架"
+// in the language of msgs.
+func (msgs Messages) ShelfTabs() string {
+	return Catalog.Format(msgs.locale, "shelfTabs", nil)
 }
 
 // ShelfJoinsLibrary says "会同时加入书库"

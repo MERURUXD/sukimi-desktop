@@ -208,6 +208,5 @@ func (a *app) droppedFromLibrary(ids []int) {
 	}
 	a.mangas = slices.DeleteFunc(a.mangas, func(m *manga) bool { return removed[m.id] })
 	a.indexTags()
-	a.leaveEmptyLibraryCategory()
 	a.homeStale() // Updates includes only library titles. Mark its feed stale after removal so it can refetch.
 }

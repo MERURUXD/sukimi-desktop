@@ -254,18 +254,7 @@ func (a *app) leaveLibrary(ids []int) {
 
 // viewsShelf reports whether the library page on screen lists just this shelf.
 func (a *app) viewsShelf(key shelfKey) bool {
-	if a.section != sectionLib || a.shownDetail() != nil {
-		return false
-	}
-	switch key.kind {
-	case shelfFavorite:
-		return a.shelf.category == favoriteCategory
-	case shelfLater:
-		return a.shelf.category == laterCategory
-	case shelfCategory:
-		return a.shelf.category == int(key.id)
-	}
-	return false
+	return a.section == sectionLib && a.shownDetail() == nil && a.shelf.key == key
 }
 
 // createShelf creates a manual shelf and puts the targets on it. done runs once
@@ -349,7 +338,7 @@ func (a *app) dropNewShelf(id int, name string, ids []int) {
 					}
 					a.categories = slices.DeleteFunc(slices.Clone(a.categories), func(c category) bool { return c.id == id })
 					a.pruneCategoryRefs()
-					a.validateLibraryCategory()
+					a.validateShelfKey()
 					a.libraryRev++
 				}
 				a.loadLibrary()
