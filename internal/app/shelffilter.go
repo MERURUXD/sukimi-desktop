@@ -67,13 +67,16 @@ func (a *app) filterShelf(f shelfFilter) filterShelf {
 		b, _ := a.bookshelf(key)
 		if key.kind == shelfSmart {
 			stored, _ := a.storedSmartShelf(key.id)
+			if len(stored.Included)+len(stored.Excluded) > 0 {
+				out.left = append(out.left, func(m locales.Messages) string { return m.ShelfFilterByHand(b.label(m)) })
+			}
 			if stored.Match == shelves.MatchAny {
 				anyOf(b.label, stored.Rules)
 			} else {
 				all(b.label, stored.Rules...)
 			}
-		} else if r, ok := shelfRuleOn(b); ok && key != a.defaultShelf() {
-			all(b.label, r)
+		} else if rules := shelfRulesOn(b, shelves.OpIs); len(rules) > 0 && key != a.defaultShelf() {
+			anyOf(b.label, rules)
 		} else {
 			out.left = append(out.left, a.shelfViewName)
 		}
@@ -98,11 +101,10 @@ func (a *app) filterShelf(f shelfFilter) filterShelf {
 	}
 	if f.shelved != triAny {
 		b, _ := a.bookshelf(shelfKey{kind: shelfDiscarded})
-		if r, ok := shelfRuleOn(b); ok && b.key.kind == shelfDiscarded {
-			r.Op = op(f.shelved)
-			all(locales.Messages.LibraryFilterShelved, r)
+		if rules := shelfRulesOn(b, op(f.shelved)); f.shelved == triExclude && len(rules) > 0 {
+			all(locales.Messages.LibraryFilterShelved, rules...)
 		} else {
-			out.left = append(out.left, locales.Messages.LibraryFilterShelved)
+			anyOf(locales.Messages.LibraryFilterShelved, rules)
 		}
 	}
 	if f.nsfw != triAny {
@@ -156,6 +158,24 @@ func (a *app) filterShelf(f shelfFilter) filterShelf {
 	}
 	for _, c := range choices {
 		out.left = append(out.left, c.name)
+	}
+	return out
+}
+
+// shelfRulesOn returns the conditions for being on a manual shelf, or off it.
+// Older clients can leave several categories behind the discarded shelf.
+func shelfRulesOn(b bookshelf, op string) []backend.SmartShelfRule {
+	r, ok := shelfRuleOn(b)
+	if !ok {
+		return nil
+	}
+	r.Op = op
+	out := []backend.SmartShelfRule{r}
+	if r.Field == shelves.FieldCategory {
+		for _, id := range b.categories[1:] {
+			r.Number = int64(id)
+			out = append(out, r)
+		}
 	}
 	return out
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
 )
 
@@ -73,6 +74,44 @@ func TestFilterShelfConditions(t *testing.T) {
 			t.Errorf("%s: the server would not take %+v", name, got)
 		}
 	}
+}
+
+// Older clients can leave several categories behind the discarded shelf, and a
+// smart shelf can hold works added or removed by hand.
+func TestFilterShelfKeepsWholeShelves(t *testing.T) {
+	s := newShelfServer()
+	s.defs = append(s.defs, backend.CategoryDetail{Category: backend.Category{ID: 30, Name: "搁置", Meta: map[string]string{marks.ShelfKey: "1"}}})
+	s.excluded = []int{2}
+	f := newShelfFixtureWith(t, s, len(s.defs))
+	a := f.a
+	on := func(op string, id int64) backend.SmartShelfRule {
+		return backend.SmartShelfRule{Field: shelves.FieldCategory, Op: op, Number: id}
+	}
+	discarded := func(op string) []backend.SmartShelfRule {
+		return []backend.SmartShelfRule{on(op, testDiscardedShelf), on(op, 30)}
+	}
+	check := func(name string, got filterShelf, match string, rules []backend.SmartShelfRule, left ...string) {
+		t.Helper()
+		var names []string
+		for _, l := range got.left {
+			names = append(names, l(zh))
+		}
+		if got.match != match || !slices.Equal(got.rules, rules) || !slices.Equal(names, left) {
+			t.Errorf("%s: %s %+v, left %q", name, got.match, got.rules, names)
+		}
+	}
+	check("not discarded", a.filterShelf(shelfFilter{shelved: triExclude}), shelves.MatchAll, discarded(shelves.OpIsNot))
+	check("only discarded", a.filterShelf(shelfFilter{shelved: triOnly}), shelves.MatchAny, discarded(shelves.OpIs))
+	nsfw := []backend.SmartShelfRule{{Field: shelves.FieldNSFW, Op: shelves.OpIs}}
+	check("discarded and more", a.filterShelf(shelfFilter{shelved: triOnly, nsfw: triOnly}), shelves.MatchAll, nsfw, zh.LibraryFilterShelved())
+	a.shelf.key = shelfKey{kind: shelfDiscarded}
+	check("on the discarded shelf", a.filterShelf(shelfFilter{}), shelves.MatchAny, discarded(shelves.OpIs))
+	if got := a.shelfRuleValue(zh, on(shelves.OpIs, 30)); got != "弃置" {
+		t.Errorf("the older category is worded %q", got)
+	}
+	a.shelf.key = onSmart
+	stored, _ := a.storedSmartShelf(onSmart.id)
+	check("overrides", a.filterShelf(shelfFilter{nsfw: triOnly}), shelves.MatchAll, append(slices.Clone(stored.Rules), nsfw...), zh.ShelfFilterByHand("快追平"))
 }
 
 // The new shelf holds what the filter showed, and takes its place in the library.

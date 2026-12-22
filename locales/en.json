@@ -4468,5 +4468,6 @@
   "shelfFilterSave": "Save as smart shelf…",
   "shelfFilterLeft": "Smart shelves can’t use these conditions yet: {names}",
   "shelfFilterEither": "{first} or {second}",
-  "shelfFilterCompleted": "{op, select, isNot {Not completed} other {Completed}}"
+  "shelfFilterCompleted": "{op, select, isNot {Not completed} other {Completed}}",
+  "shelfFilterByHand": "works added to or removed from “{name}” manually"
 }

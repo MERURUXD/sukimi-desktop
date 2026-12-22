@@ -40474,3 +40474,15 @@ func ShelfFilterCompleted(op string) string {
 func (msgs Messages) ShelfFilterCompleted(op string) string {
 	return Catalog.Format(msgs.locale, "shelfFilterCompleted", map[string]any{"op": op})
 }
+
+// ShelfFilterByHand says "在「{name}」里手动加入或移出的作品"
+// in the language the app shows.
+func ShelfFilterByHand(name string) string {
+	return Catalog.Say("shelfFilterByHand", map[string]any{"name": name})
+}
+
+// ShelfFilterByHand says "在「{name}」里手动加入或移出的作品"
+// in the language of msgs.
+func (msgs Messages) ShelfFilterByHand(name string) string {
+	return Catalog.Format(msgs.locale, "shelfFilterByHand", map[string]any{"name": name})
+}
