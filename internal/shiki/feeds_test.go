@@ -239,6 +239,33 @@ func TestWatchReportsChangesFromOtherDevice(t *testing.T) {
 	}
 }
 
+// Changes made after the data was read but before the first connection were never pushed, so that connection reports them like a reconnect.
+func TestWatchFirstConnectionAfterLoadingReportsAllChanged(t *testing.T) {
+	for _, loaded := range []bool{true, false} {
+		_, se := seeded(t)
+		watch, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		job, changed := make(chan struct{}, 8), make(chan backend.Change, 8)
+		go func() {
+			defer close(done)
+			se.Watch(watch, backend.Watcher{Live: func(bool) {}, Job: func(backend.UpdateJob) { job <- struct{}{} },
+				Changed: func(c backend.Change) { changed <- c }, Loaded: func() bool { return loaded }})
+		}()
+		t.Cleanup(func() { stop(); <-done })
+		<-job // Sent right before the catch-up.
+		select {
+		case c := <-changed:
+			if !loaded || !c.AllManga || !c.Library {
+				t.Errorf("loaded=%v: reported %+v", loaded, c)
+			}
+		case <-time.After(time.Second):
+			if loaded {
+				t.Error("changes made before the first connection went unreported")
+			}
+		}
+	}
+}
+
 // Administrative changes to plugins or source settings emit a sources event for all users and should invalidate source data.
 // Include changes missed during reconnection in the full invalidation.
 func TestSourcesEventIsAChange(t *testing.T) {

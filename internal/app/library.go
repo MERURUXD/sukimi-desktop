@@ -237,10 +237,13 @@ func (a *app) loadLibrary() {
 	query := a.libraryQuery
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	s, ctx := a.conn, a.sessionCtx
+	s, ctx, read := a.conn, a.sessionCtx, a.libraryRead
 	a.busy = true
 	a.later(func() func() {
 		lib, works, err := loadLibraryWithWorks(ctx, s)
+		if read != nil {
+			read.Store(true) // Even on failure: the first push connection then retries, as a reconnect does.
+		}
 		if errors.Is(err, backend.ErrIncomplete) {
 			err = catalogError(locales.Messages.LibraryLibraryLoadIncomplete)
 		}

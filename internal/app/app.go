@@ -145,7 +145,8 @@ type app struct {
 	reading              readingState
 	scale                float32 // Draw-only scale used to size covers.
 	live                 bool
-	wasLive              bool // A second successful push connection in this session means reconnecting after a gap; reconcile missed updates.
+	libraryRead          *atomic.Bool // Whether this session's library request has returned. The push goroutine reads it on connecting.
+	wasLive              bool         // A second successful push connection in this session means reconnecting after a gap; reconcile missed updates.
 	// outage means push is disconnected and a probe also failed; outageShown tracks whether the banner reflects that state.
 	outage, probingOutage, outageShown bool
 	job                                *updateJob
@@ -464,6 +465,7 @@ func (a *app) enterMain(resumed bool) {
 	a.startAway()
 	// Start cover workers with the session so Home, Updates, and History still get images if loading the library fails.
 	a.startCoverWorkers()
+	a.libraryRead = new(atomic.Bool)
 	a.loadLibrary()
 	if resumed {
 		a.showLibrarySnap()
