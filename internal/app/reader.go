@@ -2563,7 +2563,7 @@ func (a *app) readerModeButtons(r *reader) {
 
 // Sync outside-click and Escape dismissal back to reader state; slide and fade the popover from below the toolbar.
 func (r *reader) popover(which readerPop, anchor, focusAnchor ui.Element, m *popMotion, radius float32, peek func() bool,
-	place func() ui.Placement, panel func(p ui.Element), body func()) {
+	place func() ui.Placement, panel func(p ui.Element), body func(focusEnd *func(last bool) ui.Element)) {
 	open := r.pop == which
 	lastPop, lastOpen := r.pop, open
 	ui.Watch(epoch.Get, func(_, _ int) {
@@ -2577,7 +2577,20 @@ func (r *reader) popover(which readerPop, anchor, focusAnchor ui.Element, m *pop
 		}
 		lastPop, lastOpen = r.pop, open
 	})
-	popMorph(anchor, &open, m, popSource{slide: true, modal: true, focusAnchor: focusAnchor, reopen: act(func() { r.pop = which }), peek: peek}, radius, place, panel, body)
+	var focusEnd func(last bool) ui.Element
+	popMorph(anchor, &open, m, popSource{
+		slide:       true,
+		modal:       true,
+		focusAnchor: focusAnchor,
+		reopen:      act(func() { r.pop = which }),
+		peek:        peek,
+		focusEnd: func(last bool) ui.Element {
+			if focusEnd != nil {
+				return focusEnd(last)
+			}
+			return ui.Element{}
+		},
+	}, radius, place, panel, func() { body(&focusEnd) })
 }
 
 func (a *app) chapterMenu(left, anchor ui.Element) {
@@ -2587,20 +2600,23 @@ func (a *app) chapterMenu(left, anchor ui.Element) {
 		return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(menuW)).Label(m.ReaderChapterMenu())
-	}, a.chapterMenuBody)
+	}, a.chapterMenuBodyWithFocus)
 }
 
-// chapterMenuBody adds search when the list would overflow, lists newest first, and initially centers the current chapter in the unfiltered list.
-func (a *app) chapterMenuBody() {
+func (a *app) chapterMenuBody() { a.chapterMenuBodyWithFocus(nil) }
+
+// chapterMenuBodyWithFocus adds search when the list would overflow, lists newest first, and initially centers the current chapter in the unfiltered list.
+func (a *app) chapterMenuBodyWithFocus(focusEnd *func(last bool) ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	d := r.listed()
 	chs := d.chapters
 	listH := float32(menuMaxH - 2*menuPad)
 	search := float32(len(chs)*menuItemH) > listH
+	var searchIn ui.Element
 	if search {
 		listH -= menuItemH + menuPad - 1
-		menuSearch(&r.chQuery, act(func() {
+		searchIn = menuSearch(&r.chQuery, act(func() {
 			if len(r.chShown) > 0 {
 				r.pop = popNone
 				a.pickListed(step{d, chs[r.chShown[0]].id})
@@ -2626,6 +2642,7 @@ func (a *app) chapterMenuBody() {
 		return out
 	}, slices.Equal)
 
+	mounted := map[int]ui.Element{}
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		lst := ui.List(rows, func(i int) int { return chs[i].id }, func(i int, _ ui.ListRow) {
 			ch := chs[i]
@@ -2665,6 +2682,13 @@ func (a *app) chapterMenuBody() {
 				}),
 			)
 			item.OnHover(func(in bool) { hovered.Set(in) })
+			chID := ch.id
+			mounted[chID] = item
+			ui.OnCleanup(func() {
+				if mounted[chID] == item {
+					delete(mounted, chID)
+				}
+			})
 			item.OnClick(act(func() {
 				r.pop = popNone
 				a.pickListed(s)
@@ -2720,6 +2744,31 @@ func (a *app) chapterMenuBody() {
 			})
 		})
 	})
+	if focusEnd != nil {
+		*focusEnd = func(last bool) ui.Element {
+			rs := rows.Peek()
+			if !last {
+				if searchIn.Valid() {
+					return searchIn
+				}
+				for _, idx := range rs {
+					if el, ok := mounted[chs[idx].id]; ok && el.Valid() {
+						return el
+					}
+				}
+				return ui.Element{}
+			}
+			for k := len(rs) - 1; k >= 0; k-- {
+				if el, ok := mounted[chs[rs[k]].id]; ok && el.Valid() {
+					return el
+				}
+			}
+			if searchIn.Valid() {
+				return searchIn
+			}
+			return ui.Element{}
+		}
+	}
 }
 
 func (a *app) readerSettings(tools, anchor ui.Element) {
@@ -2730,7 +2779,7 @@ func (a *app) readerSettings(tools, anchor ui.Element) {
 		return ui.Placement{Side: ui.SideBottom, Align: style.End, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(readerPanelW)).Label(m.ReaderSettings())
-	}, func() { a.readerSettingsBody() })
+	}, a.readerSettingsBodyWithFocus)
 }
 
 type segState uint8

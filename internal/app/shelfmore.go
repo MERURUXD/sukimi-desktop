@@ -427,10 +427,18 @@ func (a *app) filterButton() {
 		src.tint = glassOnTint(t)
 	}
 	ui.Show(live(func() bool { return !a.filterFromIsland }), func() {
-		popMorph(b, &a.filterOpen, &a.filterMotion, src, sheetR,
+		var focusEnd func(last bool) ui.Element
+		popSrc := src
+		popSrc.focusEnd = func(last bool) ui.Element {
+			if focusEnd != nil {
+				return focusEnd(last)
+			}
+			return ui.Element{}
+		}
+		popMorph(b, &a.filterOpen, &a.filterMotion, popSrc, sheetR,
 			func() ui.Placement { return morphPlacement(b, style.AnchorTopEnd) },
 			func(p ui.Element) { filterPanelBox(p, m.LibraryFilterLibrary()) },
-			func() { a.filterPanel() },
+			func() { a.filterPanelWithFocus(&focusEnd) },
 		)
 	})
 }
@@ -490,23 +498,34 @@ func (a *app) islandFilterButton() {
 		},
 	}
 	ui.Show(live(func() bool { return a.filterFromIsland }), func() {
-		popMorph(b, &a.filterOpen, &a.filterMotion, src, sheetR,
+		var focusEnd func(last bool) ui.Element
+		popSrc := src
+		popSrc.focusEnd = func(last bool) ui.Element {
+			if focusEnd != nil {
+				return focusEnd(last)
+			}
+			return ui.Element{}
+		}
+		popMorph(b, &a.filterOpen, &a.filterMotion, popSrc, sheetR,
 			func() ui.Placement { return morphPlacement(b, style.AnchorTopStart) },
 			func(p ui.Element) { filterPanelBox(p, m.LibraryFilterLibrary()) },
-			func() { a.filterPanel() },
+			func() { a.filterPanelWithFocus(&focusEnd) },
 		)
 	})
 }
 
-func (a *app) filterPanel() {
+func (a *app) filterPanel() { a.filterPanelWithFocus(nil) }
+
+func (a *app) filterPanelWithFocus(focusEnd *func(last bool) ui.Element) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	d := &a.filterDraft
 	nav := newFilterDrill()
+	var readTabFocus func() ui.Element
 	nav.view(func() {
 		filterCaption(m.LibraryFilterReadingProgress())
 		filterInset(func() {
-			capsuleTabsWith(&d.read, capsuleTabsOpts{Size: sizeSM, Fill: true, FitText: true}, readFilters(m)...).Label(m.LibraryFilterReadingProgress())
+			capsuleTabsWith(&d.read, capsuleTabsOpts{Size: sizeSM, Fill: true, FitText: true, FocusRef: &readTabFocus}, readFilters(m)...).Label(m.LibraryFilterReadingProgress())
 		})
 		filterCaption(m.LibraryFilterState())
 		filterInset(func() {
@@ -577,6 +596,7 @@ func (a *app) filterPanel() {
 		return n
 	})
 	emptyDraft := live(func() bool { return *d == (shelfFilter{}) })
+	var apply ui.Element
 	ui.Row().Style(style.Padding(6, menuRowX, menuRowX), style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		reset := softButton(m.LibraryReset()).Disabled(emptyDraft).Style(style.Opacity(func() float32 {
 			if emptyDraft() {
@@ -587,7 +607,7 @@ func (a *app) filterPanel() {
 		reset.OnClick(act(func() { *d = shelfFilter{} }))
 		ui.Spacer()
 		applyLabel := func() string { return m.LibraryFilterApply(countMatch()) }
-		apply := ui.ButtonBase().Key("apply").Label(applyLabel).Style(style.Height(32), style.Padding(0, 18), style.Radius(16), style.Align(style.Center), style.Justify(style.Center))
+		apply = ui.ButtonBase().Key("apply").Label(applyLabel).Style(style.Height(32), style.Padding(0, 18), style.Radius(16), style.Align(style.Center), style.Justify(style.Center))
 		apply.Children(func() {
 			ui.Text(applyLabel).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
 		})
@@ -602,6 +622,22 @@ func (a *app) filterPanel() {
 			a.shelfScrollTop()
 		}))
 	})
+	if focusEnd != nil {
+		*focusEnd = func(last bool) ui.Element {
+			if last {
+				return apply
+			}
+			if nav.backEl.Valid() {
+				return nav.backEl
+			}
+			if readTabFocus != nil {
+				if el := readTabFocus(); el.Valid() {
+					return el
+				}
+			}
+			return apply
+		}
+	}
 }
 
 // tagFold is the number of tags beyond which the child level offers a search input.

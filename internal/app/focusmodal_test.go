@@ -731,7 +731,53 @@ func rectContains(outer, inner ui.Rect) bool {
 		inner.X+inner.W <= outer.X+outer.W+eps && inner.Y+inner.H <= outer.Y+outer.H+eps
 }
 
-func assertModalPopoverCycleAndRestore(t *testing.T, tt *ui.Tester, panelLabel, triggerLabel string, bgLabels []string, tabCount, shiftTabCount int, shotName string, closeWait func()) {
+// hasVisibleFocusRing checks that a focus ring is rendered around r inside panel by comparing
+// pixels 1–3 DIP outside each edge of r against adjacent panel pixels further out (6–7 DIP),
+// verifying a high-contrast ring accent is visible on at least one edge.
+func hasVisibleFocusRing(img *image.RGBA, r, panel ui.Rect) bool {
+	b := img.Bounds()
+	inBounds := func(x, y int) bool {
+		return x >= b.Min.X && x < b.Max.X && y >= b.Min.Y && y < b.Max.Y
+	}
+	cx := int(r.X + r.W/2)
+	cy := int(r.Y + r.H/2)
+	// Sample inside-panel backdrop color near the corners of the panel (away from focused edge).
+	bg := img.RGBAAt(int(panel.X+4), int(panel.Y+panel.H-4))
+	type probe struct {
+		rx, ry int // ring pixel (2–3 DIP outside r)
+		bx, by int // reference pixel further out or panel bg
+	}
+	probes := []probe{
+		{cx, int(r.Y) - 2, cx, int(r.Y) - 6},
+		{cx, int(r.Y) - 3, cx, int(r.Y) - 7},
+		{cx, int(r.Y+r.H) + 2, cx, int(r.Y+r.H) + 6},
+		{cx, int(r.Y+r.H) + 3, cx, int(r.Y+r.H) + 7},
+		{int(r.X) - 2, cy, int(r.X) - 6, cy},
+		{int(r.X) - 3, cy, int(r.X) - 7, cy},
+		{int(r.X+r.W) + 2, cy, int(r.X+r.W) + 6, cy},
+		{int(r.X+r.W) + 3, cy, int(r.X+r.W) + 7, cy},
+	}
+	for _, p := range probes {
+		if !inBounds(p.rx, p.ry) {
+			continue
+		}
+		got := img.RGBAAt(p.rx, p.ry)
+		ref := bg
+		if inBounds(p.bx, p.by) && float32(p.bx) >= panel.X && float32(p.bx) <= panel.X+panel.W &&
+			float32(p.by) >= panel.Y && float32(p.by) <= panel.Y+panel.H {
+			ref = img.RGBAAt(p.bx, p.by)
+		}
+		if absDiffU8(got.R, ref.R)+absDiffU8(got.G, ref.G)+absDiffU8(got.B, ref.B) > 40 {
+			return true
+		}
+		if absDiffU8(got.R, bg.R)+absDiffU8(got.G, bg.G)+absDiffU8(got.B, bg.B) > 40 {
+			return true
+		}
+	}
+	return false
+}
+
+func assertModalPopoverCycleAndRestore(t *testing.T, tt *ui.Tester, panelLabel, triggerLabel, lastControlLabel string, bgLabels []string, tabCount, shiftTabCount int, shotName string, closeWait func()) {
 	t.Helper()
 	if shotName != "" {
 		saveFocusShot(t, tt.Image(), shotName)
@@ -740,55 +786,69 @@ func assertModalPopoverCycleAndRestore(t *testing.T, tt *ui.Tester, panelLabel, 
 	if !ok {
 		t.Fatalf("popover panel %q not found", panelLabel)
 	}
-	// 1. Immediately after open, focus must be inside the popover panel (not on background or <none>).
-	cur, ok := focusedAccess(tt)
-	if !ok {
-		t.Fatalf("popover %q opened with no focused node (<none>)", panelLabel)
-	}
-	if !rectContains(panelRect, cur.Bounds) {
-		t.Fatalf("popover %q initial focus %q (%+v) is outside panel %+v", panelLabel, cur.Name, cur.Bounds, panelRect)
-	}
-	for _, bg := range bgLabels {
-		if tt.Focused(bg) {
-			t.Fatalf("popover %q initial focus landed on background control %q", panelLabel, bg)
+	assertValidFocused := func(step string) ui.AccessInfo {
+		t.Helper()
+		cur, ok := focusedAccess(tt)
+		if !ok {
+			t.Fatalf("popover %q %s: no focused node (<none>)", panelLabel, step)
 		}
+		if cur.Name == "" {
+			t.Fatalf("popover %q %s: focus landed on unnamed node (%+v)", panelLabel, step, cur.Bounds)
+		}
+		if !rectContains(panelRect, cur.Bounds) {
+			t.Fatalf("popover %q %s: focus %q (%+v) is outside panel %+v", panelLabel, step, cur.Name, cur.Bounds, panelRect)
+		}
+		for _, bg := range bgLabels {
+			if tt.Focused(bg) {
+				t.Fatalf("popover %q %s: focus escaped to background control %q", panelLabel, step, bg)
+			}
+		}
+		if !hasVisibleFocusRing(tt.Image(), cur.Bounds, panelRect) {
+			t.Fatalf("popover %q %s: focused control %q (%+v) did not render a visible focus ring", panelLabel, step, cur.Name, cur.Bounds)
+		}
+		return cur
 	}
 
-	// 2. Repeated Tab and Shift+Tab must stay trapped inside the popover panel.
+	// 1. Immediately after open, focus must land on a named control inside the panel with a visible focus ring.
+	first := assertValidFocused("initial open")
+
+	// 2. Pressing Shift+Tab from the initial first control must wrap directly to the panel's last focusable control.
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Frame()
+	wrappedLast := assertValidFocused("initial Shift+Tab wrap")
+	if lastControlLabel != "" && wrappedLast.Name != lastControlLabel {
+		t.Fatalf("popover %q Shift+Tab from initial %q landed on %q; want last control %q", panelLabel, first.Name, wrappedLast.Name, lastControlLabel)
+	}
+	// Pressing Tab from the last control must wrap cleanly back to the first control.
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	wrappedFirst := assertValidFocused("Tab wrap back to first")
+	if wrappedFirst.Name != first.Name {
+		t.Fatalf("popover %q Tab from last control %q landed on %q; want first control %q", panelLabel, wrappedLast.Name, wrappedFirst.Name, first.Name)
+	}
+
+	// 3. Repeated Tab and Shift+Tab must stay trapped inside the popover panel on named controls with visible focus rings.
 	for i := range tabCount {
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
-		cur, ok = focusedAccess(tt)
-		if !ok {
-			t.Fatalf("popover %q lost focus (<none>) after Tab %d", panelLabel, i+1)
-		}
-		if !rectContains(panelRect, cur.Bounds) {
-			t.Fatalf("popover %q Tab %d escaped panel %+v to %q (%+v)", panelLabel, i+1, panelRect, cur.Name, cur.Bounds)
-		}
-		for _, bg := range bgLabels {
-			if tt.Focused(bg) {
-				t.Fatalf("popover %q Tab %d escaped to background control %q", panelLabel, i+1, bg)
-			}
-		}
+		assertValidFocused("Tab")
+		_ = i
 	}
+	reachedLastOnShiftTab := false
 	for i := range shiftTabCount {
 		tt.Key(ui.Shift, ui.KeyTab)
 		tt.Frame()
-		cur, ok = focusedAccess(tt)
-		if !ok {
-			t.Fatalf("popover %q lost focus (<none>) after Shift+Tab %d", panelLabel, i+1)
+		cur := assertValidFocused("Shift+Tab")
+		if lastControlLabel != "" && cur.Name == lastControlLabel {
+			reachedLastOnShiftTab = true
 		}
-		if !rectContains(panelRect, cur.Bounds) {
-			t.Fatalf("popover %q Shift+Tab %d escaped panel %+v to %q (%+v)", panelLabel, i+1, panelRect, cur.Name, cur.Bounds)
-		}
-		for _, bg := range bgLabels {
-			if tt.Focused(bg) {
-				t.Fatalf("popover %q Shift+Tab %d escaped to background control %q", panelLabel, i+1, bg)
-			}
-		}
+		_ = i
+	}
+	if lastControlLabel != "" && !reachedLastOnShiftTab {
+		t.Fatalf("popover %q Shift+Tab (%d presses) never reached last control %q", panelLabel, shiftTabCount, lastControlLabel)
 	}
 
-	// 3. Escape closes the popover and restores focus precisely to the triggering button.
+	// 4. Escape closes the popover and restores focus precisely to the triggering button.
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if closeWait != nil {
@@ -828,8 +888,9 @@ func TestFocusModalNonMenuPopovers(t *testing.T) {
 				if reduce {
 					shot = "reader-settings-light.png"
 				}
-				assertModalPopoverCycleAndRestore(t, h.tt, zh.ReaderSettings(), zh.ReaderSettings(),
-					[]string{zh.ReaderBack(), zh.ReaderChapters(), zh.ReaderNextChapter()}, 14, 2, shot,
+				lastLabel := zh.SettingsPickerAria(zh.ReaderFitGroup(), prefValueText(zh, h.a.cfg, []string{"fit"}))
+				assertModalPopoverCycleAndRestore(t, h.tt, zh.ReaderSettings(), zh.ReaderSettings(), lastLabel,
+					[]string{zh.ReaderBack(), zh.ReaderChapters(), zh.ReaderNextChapter()}, 10, 7, shot,
 					func() {
 						h.until("reader settings closed", func() bool { return h.a.reader.pop == popNone })
 						h.tt.Advance(500 * time.Millisecond)
@@ -861,8 +922,9 @@ func TestFocusModalNonMenuPopovers(t *testing.T) {
 				if reduce {
 					shot = "reader-chapters-light.png"
 				}
-				assertModalPopoverCycleAndRestore(t, h.tt, zh.ReaderChapterMenu(), zh.ReaderChapters(),
-					[]string{zh.ReaderBack(), zh.ReaderSettings(), zh.ReaderNextChapter()}, 12, 6, shot,
+				lastChapter := h.a.reader.d.chapters[0].name + " · " + zh.ReaderCurrentReading()
+				assertModalPopoverCycleAndRestore(t, h.tt, zh.ReaderChapterMenu(), zh.ReaderChapters(), lastChapter,
+					[]string{zh.ReaderBack(), zh.ReaderSettings(), zh.ReaderNextChapter()}, 3, 3, shot,
 					func() {
 						h.until("chapter menu closed", func() bool { return h.a.reader.pop == popNone })
 						h.tt.Advance(500 * time.Millisecond)
@@ -897,8 +959,8 @@ func TestFocusModalNonMenuPopovers(t *testing.T) {
 				if reduce {
 					shot = "library-filter-light.png"
 				}
-				assertModalPopoverCycleAndRestore(t, h.tt, zh.LibraryFilterLibrary(), zh.LibraryFilter(),
-					[]string{zh.NavLibrary(), zh.NavBrowse()}, 20, 10, shot,
+				assertModalPopoverCycleAndRestore(t, h.tt, zh.LibraryFilterLibrary(), zh.LibraryFilter(), zh.LibraryFilterApply(4),
+					[]string{zh.NavLibrary(), zh.NavBrowse()}, 7, 7, shot,
 					func() {
 						h.until("library filter closed", func() bool { return !h.a.filterOpen })
 						h.tt.Advance(500 * time.Millisecond)
@@ -912,8 +974,9 @@ func TestFocusModalNonMenuPopovers(t *testing.T) {
 		tt := newTester(func() {
 			themeScope(func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")), style.Padding(40), style.Gap(16)).Children(func() {
+					ui.Button("前置背景按钮")
 					a.islandFilterButton()
-					ui.Button("背景侧栏")
+					ui.Button("后置背景按钮")
 				})
 			})
 		})
@@ -931,8 +994,34 @@ func TestFocusModalNonMenuPopovers(t *testing.T) {
 		if !a.filterOpen {
 			t.Fatal("island library filter did not open")
 		}
-		assertModalPopoverCycleAndRestore(t, tt, zh.LibraryFilterLibrary(), zh.LibraryFilter(),
-			[]string{"背景侧栏"}, 16, 8, "",
+		// Verify exact forward and reverse Tab sequence with no invisible focusHost stop.
+		wantOrder := []string{
+			zh.LibraryFilterAll(),
+			zh.LibraryFilterCompleted(),
+			zh.LibraryFilterDownloaded(),
+			zh.LibraryFilterApply(0),
+		}
+		if cur, ok := focusedAccess(tt); !ok || cur.Name != wantOrder[0] {
+			t.Fatalf("island filter initial focus = %q (ok=%v); want %q", cur.Name, ok, wantOrder[0])
+		}
+		for i := 1; i <= len(wantOrder); i++ {
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			want := wantOrder[i%len(wantOrder)]
+			if cur, ok := focusedAccess(tt); !ok || cur.Name != want {
+				t.Fatalf("island filter forward Tab %d landed on %q (ok=%v); want %q", i, cur.Name, ok, want)
+			}
+		}
+		for i := len(wantOrder) - 1; i >= 0; i-- {
+			tt.Key(ui.Shift, ui.KeyTab)
+			tt.Frame()
+			want := wantOrder[i]
+			if cur, ok := focusedAccess(tt); !ok || cur.Name != want {
+				t.Fatalf("island filter reverse Shift+Tab landed on %q (ok=%v); want %q", cur.Name, ok, want)
+			}
+		}
+		assertModalPopoverCycleAndRestore(t, tt, zh.LibraryFilterLibrary(), zh.LibraryFilter(), zh.LibraryFilterApply(0),
+			[]string{"前置背景按钮", "后置背景按钮"}, 5, 5, "",
 			func() {
 				tt.Advance(200 * time.Millisecond)
 			})
@@ -965,8 +1054,8 @@ func TestFocusModalNonMenuPopovers(t *testing.T) {
 				if reduce {
 					shot = "source-filter-light.png"
 				}
-				assertModalPopoverCycleAndRestore(t, h.tt, zh.BrowseFilterPanel("虚构图源"), zh.BrowseFilter(),
-					[]string{zh.NavLibrary(), zh.NavBrowse()}, 15, 8, shot,
+				assertModalPopoverCycleAndRestore(t, h.tt, zh.BrowseFilterPanel("虚构图源"), zh.BrowseFilter(), zh.BrowseFilterShowResults(),
+					[]string{zh.NavLibrary(), zh.NavBrowse()}, 8, 8, shot,
 					func() {
 						h.until("source filter closed", func() bool { return !p.filters.editing })
 						h.tt.Advance(500 * time.Millisecond)
@@ -1004,8 +1093,8 @@ func TestFocusModalNonMenuPopovers(t *testing.T) {
 		if !p.filters.editing {
 			t.Fatal("island source filter did not open")
 		}
-		assertModalPopoverCycleAndRestore(t, tt, zh.BrowseFilterPanel("虚构图源"), zh.BrowseFilter(),
-			[]string{"背景侧栏"}, 12, 6, "",
+		assertModalPopoverCycleAndRestore(t, tt, zh.BrowseFilterPanel("虚构图源"), zh.BrowseFilter(), zh.BrowseFilterShowResults(),
+			[]string{"背景侧栏"}, 8, 8, "",
 			func() {
 				tt.Advance(200 * time.Millisecond)
 			})
@@ -1058,8 +1147,8 @@ func TestFocusModalNonMenuPopovers(t *testing.T) {
 					if !island && reduce {
 						shot = "lang-picker-light.png"
 					}
-					assertModalPopoverCycleAndRestore(t, tt, zh.BrowseChooseLanguage(), triggerLabel,
-						[]string{"背景侧栏"}, 10, 5, shot,
+					assertModalPopoverCycleAndRestore(t, tt, zh.BrowseChooseLanguage(), triggerLabel, zh.BrowseAllLanguages(),
+						[]string{"背景侧栏"}, 5, 5, shot,
 						func() {
 							tt.Advance(500 * time.Millisecond)
 						})
@@ -1225,15 +1314,19 @@ func TestFocusModalNonMenuPopovers(t *testing.T) {
 		tt := newTester(func() {
 			themeScope(func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(40), style.Gap(12)).Children(func() {
-					var anchor, focusAnchor ui.Element
+					var anchor, focusAnchor, popBtn ui.Element
 					anchor = ui.Button("视觉锚点").OnClick(act(func() { open = !open }))
 					ui.Show(live(func() bool { return showFocusAnchor }), func() {
 						focusAnchor = ui.Button("独立焦点锚点").OnClick(act(func() { open = !open }))
 					})
-					popMorph(anchor, &open, &motion, popSource{modal: true, focusAnchor: focusAnchor}, sheetR,
+					popMorph(anchor, &open, &motion, popSource{
+						modal:       true,
+						focusAnchor: focusAnchor,
+						focusEnd:    func(bool) ui.Element { return popBtn },
+					}, sheetR,
 						func() ui.Placement { return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8} },
 						func(p ui.Element) { p.Label("测试浮层").Style(style.Width(200), style.Padding(12)) },
-						func() { ui.Button("浮层按钮") },
+						func() { popBtn = ui.Button("浮层按钮") },
 					)
 				})
 			})

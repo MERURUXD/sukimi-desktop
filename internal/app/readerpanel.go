@@ -18,11 +18,18 @@ const (
 
 // The reader's settings popup uses the same preferences as Reader Settings. Separate Reading, Image, and Controls into tabs instead of one long scroll.
 // Keep the header and tabs fixed. On short windows, scroll the tab body without pushing the footer out.
-func (a *app) readerSettingsBody() {
+func (a *app) readerSettingsBody() { a.readerSettingsBodyWithFocus(nil) }
+
+func (a *app) readerSettingsBodyWithFocus(focusEnd *func(last bool) ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
+	var (
+		firstEl  ui.Element
+		tabLast  func() ui.Element
+		footLast func() ui.Element
+	)
 	ui.Column().Style(style.Padding(panelPad-1), style.Gap(8)).Children(func() {
-		a.readerPanelHead()
+		firstEl = a.readerPanelHead()
 		a.readerScopeBar()
 		capsuleTabsWith(&a.readerTab, capsuleTabsOpts{Size: sizeSM, Fill: true}, m.ReaderTabReading(), m.ReaderTabPicture(), m.ReaderTabControls()).
 			Label(m.ReaderSettingsTabs()).Style(style.Margin(0, 0, 2, 0))
@@ -31,28 +38,47 @@ func (a *app) readerSettingsBody() {
 				ui.Column().Style(style.Gap(10)).Children(func() {
 					switch tab {
 					case 1:
-						a.readerPictureTab()
+						tabLast = a.readerPictureTab()
 					case 2:
-						a.readerControlsTab()
+						tabLast = a.readerControlsTab()
 					default:
-						a.readerReadingTab()
+						tabLast = a.readerReadingTab()
 					}
 				})
 			})
 		})
-		a.readerScopeFoot()
+		footLast = a.readerScopeFoot()
 	})
+	if focusEnd != nil {
+		*focusEnd = func(last bool) ui.Element {
+			if !last {
+				return firstEl
+			}
+			if footLast != nil {
+				if el := footLast(); el.Valid() {
+					return el
+				}
+			}
+			if tabLast != nil {
+				if el := tabLast(); el.Valid() {
+					return el
+				}
+			}
+			return firstEl
+		}
+	}
 }
 
 // readerPanelHead draws the title and the actions outside the tabs: hold to view the page, reload, save this page, and fullscreen.
-func (a *app) readerPanelHead() {
+func (a *app) readerPanelHead() ui.Element {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
+	var peekBtn ui.Element
 	ui.Row().Style(style.Height(32), style.Gap(2), style.Align(style.Center)).Children(func() {
 		glassText(m.ReaderSettings()).Style(style.FontSize(fontTitle), style.FontWeight(700), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 		// Holding (pointer or Space) only hides the panel. The press stays captured by this button, so releasing over the page never turns it.
 		peek := m.ReaderPeekPage()
-		kitIconButton(peek, iconEye, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM, Tooltip: joinDot(peek, m.ReaderPeekPageHint())}).
+		peekBtn = kitIconButton(peek, iconEye, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM, Tooltip: joinDot(peek, m.ReaderPeekPageHint())}).
 			// Space only holds a button that takes clicks, so give it a click that does nothing.
 			Key("peek").OnPress(act1(func(down bool) { r.peek = down })).OnClick(func() {})
 		ui.OnCleanup(func() { r.peek = false })
@@ -81,14 +107,16 @@ func (a *app) readerPanelHead() {
 			})
 		}
 	})
+	return peekBtn
 }
 
 // Reading controls page layout, plus mode and direction if the top bar is hidden, per-work settings, and chapter bookmarks.
-func (a *app) readerReadingTab() {
+func (a *app) readerReadingTab() func() ui.Element {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	// Values and the controls they reveal follow the scope being edited.
 	shown := func() layout { return a.pc().layout() }
+	var gapLast, fitLast func() ui.Element
 	ui.Show(live(func() bool { return r.topNarrow }), func() {
 		// Put the hidden top-bar toggles here when the top bar is collapsed.
 		modes := []option{{"paged", m.ReaderPaged()}, {"strip", m.ReaderStrip()}}
@@ -119,21 +147,36 @@ func (a *app) readerReadingTab() {
 						style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.FontFeatures("tnum"))
 			})
 		})
-		a.prefSwitch("gap", m.ReaderGap(), live(func() bool { return shown().gap }), a.setGap)
+		gapLast = a.prefSwitch("gap", m.ReaderGap(), live(func() bool { return shown().gap }), a.setGap)
 	}, func() {
 		a.prefSwitch("double", m.ReaderDoublePage(), live(func() bool { return shown().twoUp }), a.setDouble)
 		ui.Show(live(func() bool { return shown().twoUp }), func() {
 			a.prefSwitch("offset", m.ReaderOffsetFirst(), live(func() bool { return a.pc().offsetFirst() }), a.setOffsetFirst)
 		})
 		fits := readerFitOptions(m)
-		a.prefPick([]string{"fit"}, "reader-fit", m.ReaderFitGroup(), func() []option { return fits }, live(func() string { return shown().fit }), a.setFit)
+		fitLast = a.prefPick([]string{"fit"}, "reader-fit", m.ReaderFitGroup(), func() []option { return fits }, live(func() string { return shown().fit }), a.setFit)
 		panelHint(m.ReaderFitHint(zoomKeyName()))
 	})
-	a.bookmarkChips()
+	bookmarkLast := a.bookmarkChips()
+	return func() ui.Element {
+		if bookmarkLast != nil {
+			if el := bookmarkLast(); el.Valid() {
+				return el
+			}
+		}
+		if shown().mode == "strip" {
+			if gapLast != nil {
+				return gapLast()
+			}
+		} else if fitLast != nil {
+			return fitLast()
+		}
+		return ui.Element{}
+	}
 }
 
 // Image adjusts rendering only: enhancement, crop and split, filters, and background.
-func (a *app) readerPictureTab() {
+func (a *app) readerPictureTab() func() ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	a.prefPick([]string{"enhance"}, "reader-enhance", m.ReaderEnhance(), func() []option {
@@ -174,11 +217,32 @@ func (a *app) readerPictureTab() {
 	panelGroup(m.ReaderFilters())
 	a.filterControls()
 	panelGroup(m.ReaderBackground())
-	a.prefLine([]string{"bg"}, "", a.bgSwatches)
+	var lastSwatch ui.Element
+	bgLast := a.prefLine([]string{"bg"}, "", func() func() ui.Element {
+		active, last := a.bgSwatchesWithLast()
+		lastSwatch = last
+		return active
+	})
+	return func() ui.Element {
+		if el := bgLast(); el.Valid() {
+			// If the per-row restore button is mounted, bgLast returns it; otherwise prefer the rightmost swatch.
+			if lastSwatch.Valid() && el != lastSwatch && a.readerScope != scopeWork {
+				return lastSwatch
+			}
+			if a.readerScope == scopeWork && a.canPerWork() && a.prefsOverridden("bg") {
+				return el
+			}
+			if lastSwatch.Valid() {
+				return lastSwatch
+			}
+			return el
+		}
+		return lastSwatch
+	}
 }
 
 // Controls covers click-to-turn areas, preload, auto-advance, keep-awake, and vertical touchpad turns in paged mode.
-func (a *app) readerControlsTab() {
+func (a *app) readerControlsTab() func() ui.Element {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	if a.canPerWork() {
@@ -199,16 +263,26 @@ func (a *app) readerControlsTab() {
 		a.preloadStepper(live(func() bool { return r.double() }))
 	})
 	panelSwitch(m.ReaderAutoNext(), live(func() bool { return a.cfg.autoNext() }), a.setAutoNext)
-	panelSwitch(m.ReaderKeepAwake(), live(func() bool { return a.cfg.keepAwake() }), a.setKeepAwake)
+	keepAwake := panelSwitch(m.ReaderKeepAwake(), live(func() bool { return a.cfg.keepAwake() }), a.setKeepAwake)
+	var swipeEl, touchBarEl ui.Element
 	ui.Show(live(func() bool { return r.mode != "strip" }), func() {
-		panelSwitch(m.ReaderSwipeVertical(), live(func() bool { return a.cfg.swipeVertical() }), a.setSwipeVertical)
+		swipeEl = panelSwitch(m.ReaderSwipeVertical(), live(func() bool { return a.cfg.swipeVertical() }), a.setSwipeVertical)
 	})
 	if a.shell.touchBar != nil {
 		bars := readerTouchBarOptions(m)
-		a.panelPick("reader-touchbar", m.TouchBarSetting(), func() []option { return bars }, live(func() string { return a.cfg.readerTouchBar() }), a.setReaderTouchBar)
+		touchBarEl = a.panelPick("reader-touchbar", m.TouchBarSetting(), func() []option { return bars }, live(func() string { return a.cfg.readerTouchBar() }), a.setReaderTouchBar)
 		ui.Show(live(func() bool { return a.cfg.readerTouchBar() == "shared" }), func() {
 			panelHint(m.TouchBarSharedHint())
 		})
+	}
+	return func() ui.Element {
+		if touchBarEl.Valid() {
+			return touchBarEl
+		}
+		if swipeEl.Valid() {
+			return swipeEl
+		}
+		return keepAwake
 	}
 }
 
@@ -230,9 +304,10 @@ func panelLine(label string, control func()) {
 }
 
 // Follow Settings: use a dropdown for a single choice, with its label aligned with switch rows.
-func (a *app) panelPick(key, label string, getOpts func() []option, value func() string, set func(string)) {
+func (a *app) panelPick(key, label string, getOpts func() []option, value func() string, set func(string)) ui.Element {
+	var el ui.Element
 	panelLine(label, func() {
-		a.pickButtonAtLive(key, label, func() string {
+		el = a.pickButtonAtLive(key, label, func() string {
 			opts := getOpts()
 			return opts[pick(opts, value())].label
 		}, nil, style.AnchorTopEnd, func() []menuChoice {
@@ -246,9 +321,10 @@ func (a *app) panelPick(key, label string, getOpts func() []option, value func()
 			return items
 		})
 	})
+	return el
 }
 
-func (a *app) bgSwatches() func() ui.Element {
+func (a *app) bgSwatchesWithLast() (func() ui.Element, ui.Element) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	type swatch struct {
@@ -275,6 +351,10 @@ func (a *app) bgSwatches() func() ui.Element {
 			swatches = append(swatches, swatch{value: o.value, el: b})
 		}
 	})
+	var last ui.Element
+	if len(swatches) > 0 {
+		last = swatches[len(swatches)-1].el
+	}
 	return func() ui.Element {
 		cur := a.pc().readerBg()
 		for _, sw := range swatches {
@@ -286,7 +366,7 @@ func (a *app) bgSwatches() func() ui.Element {
 			return swatches[0].el
 		}
 		return row
-	}
+	}, last
 }
 
 // Preload uses the same 1–10 stepper in both surfaces. With double pages, count spreads and adjust the accessible labels.
@@ -324,7 +404,7 @@ func (a *app) preloadStepper(double func() bool) {
 	})
 }
 
-func (a *app) bookmarkChips() {
+func (a *app) bookmarkChips() func() ui.Element {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	panelGroup(m.ReaderBookmarks())
@@ -338,6 +418,7 @@ func (a *app) bookmarkChips() {
 		total    int
 		pagesLen int
 	}
+	var lastChip ui.Element
 	ui.DynamicOn(live(func() chipState {
 		p := r.pages[r.index]
 		s := r.stepOf(p)
@@ -352,6 +433,7 @@ func (a *app) bookmarkChips() {
 			pagesLen: len(r.pages),
 		}
 	}), func(st chipState) {
+		lastChip = ui.Element{}
 		marks := st.ch.chapter().pageMarks
 		if len(marks) == 0 {
 			if st.trusted {
@@ -369,18 +451,21 @@ func (a *app) bookmarkChips() {
 				}
 				n := n
 				label := m.ReaderPage(n + 1)
-				glassButton(ui.ButtonBase().Key(label).Label(m.ReaderJumpToBookmark(n+1)).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)), ui.Untrack(c.Theme), n == st.num).
+				lastChip = glassButton(ui.ButtonBase().Key(label).Label(m.ReaderJumpToBookmark(n+1)).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)), ui.Untrack(c.Theme), n == st.num).
 					OnClick(act(func() { a.show(lo + n) })).
 					Children(func() { glassText(label).Style(style.FontSize(fontBody), style.SingleLine(true)) })
 			}
 		})
 	})
+	return func() ui.Element { return lastChip }
 }
 
-func panelSwitch(label string, on func() bool, set func(bool)) {
+func panelSwitch(label string, on func() bool, set func(bool)) ui.Element {
+	var el ui.Element
 	panelLine(label, func() {
-		toggle(on, set).Label(label)
+		el = toggle(on, set).Label(label)
 	})
+	return el
 }
 
 // Filter percentage slider shared by the popup and Settings.

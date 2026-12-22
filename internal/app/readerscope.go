@@ -46,15 +46,15 @@ func (a *app) readerScopeBar() {
 	}), panelHint)
 }
 
-func (a *app) prefSwitch(name, label string, on func() bool, set func(bool)) {
-	a.prefLine([]string{name}, label, func() func() ui.Element {
+func (a *app) prefSwitch(name, label string, on func() bool, set func(bool)) func() ui.Element {
+	return a.prefLine([]string{name}, label, func() func() ui.Element {
 		el := toggle(on, set).Label(label)
 		return func() ui.Element { return el }
 	})
 }
 
-func (a *app) prefPick(names []string, key, label string, getOpts func() []option, value func() string, set func(string)) {
-	a.prefLine(names, label, func() func() ui.Element {
+func (a *app) prefPick(names []string, key, label string, getOpts func() []option, value func() string, set func(string)) func() ui.Element {
+	return a.prefLine(names, label, func() func() ui.Element {
 		el := a.pickButtonAtLive(key, label, func() string {
 			opts := getOpts()
 			return opts[pick(opts, value())].label
@@ -76,7 +76,7 @@ func (a *app) prefPick(names []string, key, label string, getOpts func() []optio
 // gets a dot and a button that restores the global value; in the global
 // scope it notes that this work keeps its own value. Rows with an empty
 // label put the control first.
-func (a *app) prefLine(names []string, label string, control func() func() ui.Element) {
+func (a *app) prefLine(names []string, label string, control func() func() ui.Element) func() ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	type mark struct{ work, over bool }
@@ -84,6 +84,7 @@ func (a *app) prefLine(names []string, label string, control func() func() ui.El
 		return mark{a.readerScope == scopeWork, a.canPerWork() && a.prefsOverridden(names...)}
 	})
 	var focusTarget func() ui.Element
+	var restoreBtn ui.Element
 	ui.Column().Key("pref-" + names[0]).Style(style.Gap(2)).Children(func() {
 		ui.Row().Style(style.MinHeight(36), style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
@@ -103,6 +104,7 @@ func (a *app) prefLine(names []string, label string, control func() func() ui.El
 			ui.Show(live(func() bool { s := state(); return s.work && s.over }), func() {
 				tip := m.ReaderPrefRestore(prefValueText(m, a.cfg, names))
 				restore := kitIconButton(tip, iconHistory, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM, Tooltip: tip}).Key("restore")
+				restoreBtn = restore
 				restore.OnClick(act(func() {
 					hadFocus := restore.Focused()
 					a.restorePrefs(names...)
@@ -118,12 +120,21 @@ func (a *app) prefLine(names []string, label string, control func() func() ui.El
 			ui.DynamicOn(live(func() string { return m.ReaderPrefKept(prefValueText(m, a.rc(), names)) }), panelHint)
 		})
 	})
+	return func() ui.Element {
+		if restoreBtn.Valid() {
+			return restoreBtn
+		}
+		if focusTarget != nil {
+			return focusTarget()
+		}
+		return ui.Element{}
+	}
 }
 
 // readerScopeFoot summarizes this work's overrides and offers the bulk actions.
-func (a *app) readerScopeFoot() {
+func (a *app) readerScopeFoot() func() ui.Element {
 	if !a.canPerWork() {
-		return
+		return nil
 	}
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -132,16 +143,18 @@ func (a *app) readerScopeFoot() {
 		n             int
 		done          string
 	}
+	var lastBtn ui.Element
 	ui.DynamicOn(live(func() foot {
 		return foot{a.readerScope == scopeWork, a.prefsConfirm, len(a.overrideNames()), a.prefsDone}
 	}), func(f foot) {
+		lastBtn = ui.Element{}
 		ui.Column().Style(style.Gap(6), style.Padding(4, 0, 0)).Children(func() {
 			switch {
 			case f.work && f.confirm && f.n > 0:
 				panelHint(m.ReaderApplyGlobalConfirm(a.overrideList(m), f.n))
 				ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 					softButton(m.ReaderCancel()).Key("apply-cancel").OnClick(act(func() { a.prefsConfirm = false }))
-					kitButton(m.ReaderApplyGlobal(), kitButtonOpts{Variant: btnPrimary, Size: sizeSM}).Key("apply-confirm").OnClick(act(a.applyPrefsGlobally))
+					lastBtn = kitButton(m.ReaderApplyGlobal(), kitButtonOpts{Variant: btnPrimary, Size: sizeSM}).Key("apply-confirm").OnClick(act(a.applyPrefsGlobally))
 				})
 			case f.work:
 				text := m.ReaderWorkFollowsGlobal()
@@ -155,7 +168,7 @@ func (a *app) readerScopeFoot() {
 				if f.n > 0 {
 					ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 						softButton(m.ReaderRestoreAll()).Key("restore-all").OnClick(act(a.restoreAllPrefs))
-						softButton(m.ReaderApplyGlobal()).Key("apply-global").OnClick(act(func() { a.prefsConfirm = true }))
+						lastBtn = softButton(m.ReaderApplyGlobal()).Key("apply-global").OnClick(act(func() { a.prefsConfirm = true }))
 					})
 				}
 			default:
@@ -170,6 +183,7 @@ func (a *app) readerScopeFoot() {
 			}
 		})
 	})
+	return func() ui.Element { return lastBtn }
 }
 
 func prefsDoneText(m locales.Messages, done string) string {
