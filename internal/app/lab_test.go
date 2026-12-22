@@ -17,7 +17,7 @@ import (
 func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	heavyTest(t)
 	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
-	epoch = ui.NewSignal(0)
+	resetEpoch()
 	savedStyle := glassStyleNow
 	defer func() {
 		setGlassStyle(savedStyle)
@@ -922,7 +922,7 @@ func TestComponentLabIconsShots(t *testing.T) {
 // The sample chapters in Combinations have no server. Context-click must not open a menu, and a plain click must not enter the reader or start a request.
 func TestComponentLabChapterSamplesInert(t *testing.T) {
 	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
-	epoch = ui.NewSignal(0)
+	resetEpoch()
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(4600))
@@ -977,7 +977,7 @@ func TestComponentLabChapterSamplesInert(t *testing.T) {
 // Work Sources and Linking samples are outside the host library and Details state. Read, switch, and link do nothing; the ellipsis opens a preview menu.
 func TestComponentLabWorkLinkSamplesInert(t *testing.T) {
 	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
-	epoch = ui.NewSignal(0)
+	resetEpoch()
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(9000))
@@ -1028,7 +1028,7 @@ func TestComponentLabWorkLinkSamplesInert(t *testing.T) {
 func TestComponentLabScreenParts(t *testing.T) {
 	heavyTest(t)
 	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
-	epoch = ui.NewSignal(0)
+	resetEpoch()
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(9000))
@@ -1104,7 +1104,7 @@ func TestComponentLabScreenParts(t *testing.T) {
 // Check the previews for choosing a new preferred source and dissolving a group. Confirm does not write to the server; Cancel returns to the source list.
 func TestComponentLabWorkUnlinkPanel(t *testing.T) {
 	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
-	epoch = ui.NewSignal(0)
+	resetEpoch()
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(9000))
