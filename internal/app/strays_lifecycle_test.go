@@ -310,7 +310,9 @@ func TestStraysSearchLifecyclePrunesAndCancels(t *testing.T) {
 	}
 
 	// Late retrySearch after clearSearch (or with nil ctx/slots) must not panic.
-	a.search.cancel()
+	if a.search.cancel != nil {
+		a.search.cancel()
+	}
 	a.retrySearch(a.search, hit2)
 	a.searchOne(&search{}, hit2)
 }
