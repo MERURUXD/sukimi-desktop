@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -35,12 +36,16 @@ func newCoverZoomTester(t *testing.T, dark bool, prefs ui.Preferences, notice st
 	}
 	bmp := syntheticCoverZoomBitmap(300, 400)
 	a := &app{cfg: &config{}, nsfwRevealed: true}
+	var coverNotice actionMessage
+	if notice != "" {
+		coverNotice = func(locales.Messages) string { return notice }
+	}
 	d := &detail{
 		m:           &manga{id: 1, title: "虚构作品 1", image: bmp},
 		title:       "虚构作品 1",
 		zoom:        true,
 		full:        bmp,
-		coverNotice: notice,
+		coverNotice: coverNotice,
 	}
 	bgAttr := style.Background(style.Palette.Background)
 	if pageBg != nil {

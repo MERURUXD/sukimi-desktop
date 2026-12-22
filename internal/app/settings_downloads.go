@@ -245,70 +245,89 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 		i, r := i, r
 		rk := key + "-" + r.MIMEType
 		src := settingsConversionFormatLabel(m, r.MIMEType)
+		var d *textDraft
+		if r.Target != "image/png" { // PNG is lossless and has no quality setting.
+			q := ""
+			if r.Quality != nil {
+				q = strconv.Itoa(int(*r.Quality*100 + 0.5))
+			}
+			d = a.draftText(rk+"-q", q)
+		}
 		settingRow(src, "", func() {
-			ui.Row().Key(rk).Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-				ui.Text(m.SettingsConversionTo()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-				items := make([]menuChoice, 0, len(convTargets))
-				for _, o := range convTargets {
-					o := o
-					label := settingsConversionFormatLabel(m, o)
-					items = append(items, menuChoice{label: label, on: o == r.Target, do: func() {
-						if o != r.Target {
-							save(with(i, func(x *backend.DownloadConversion) { x.Target = o }))
-						}
-					}})
-				}
-				a.settingValueMenu(rk+"-to", m.SettingsConversionTo(), settingsConversionFormatLabel(m, r.Target), off, items)
-				if r.Target != "image/png" { // PNG is lossless and has no quality setting.
-					q := ""
-					if r.Quality != nil {
-						q = strconv.Itoa(int(*r.Quality*100 + 0.5))
+			ui.Column().Style(style.Align(style.End), style.Gap(4), style.NoShrink(true)).Children(func() {
+				ui.Row().Key(rk).Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					ui.Text(m.SettingsConversionTo()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+					items := make([]menuChoice, 0, len(convTargets))
+					for _, o := range convTargets {
+						o := o
+						label := settingsConversionFormatLabel(m, o)
+						items = append(items, menuChoice{label: label, on: o == r.Target, do: func() {
+							if o != r.Target {
+								save(with(i, func(x *backend.DownloadConversion) { x.Target = o }))
+							}
+						}})
 					}
-					d := a.draftText(rk+"-q", q)
-					commit := act(func() {
-						if off || d.text == d.base {
-							return
-						}
-						v := strings.TrimSpace(d.text)
-						var qv *float64
-						if v != "" {
-							n, err := strconv.Atoi(v)
-							if err != nil || n < 1 || n > 100 {
-								d.err = locales.Messages.SettingsConversionQualityError
-								d.errText = d.text
+					a.settingValueMenu(rk+"-to", m.SettingsConversionTo(), settingsConversionFormatLabel(m, r.Target), off, items)
+					if d != nil {
+						commit := act(func() {
+							if off || d.text == d.base {
 								return
 							}
-							f := float64(n) / 100
-							qv = &f
-						}
-						d.clearErr()
-						save(with(i, func(x *backend.DownloadConversion) { x.Quality = qv }))
-					})
-					_, in := kitTextInput(&d.text, kitInputOpts{
-						Size: sizeSM, Width: 84, Label: m.SettingsConversionQuality(src),
-						Placeholder: m.SettingsConversionQualityDefault(), Unit: "%", Disabled: off,
-						InvalidFn: live(func() bool { return d.err != nil }),
-					})
-					in.OnSubmit(commit)
-					ui.Show(live(func() bool { return d.text != d.base && !off }), func() {
-						softButton(m.SettingsActionUndo()).OnClick(act(func() {
-							d.text = d.base
+							v := strings.TrimSpace(d.text)
+							var qv *float64
+							if v != "" {
+								n, err := strconv.Atoi(v)
+								if err != nil || n < 1 || n > 100 {
+									d.err = locales.Messages.SettingsConversionQualityError
+									d.errText = d.text
+									return
+								}
+								f := float64(n) / 100
+								qv = &f
+							}
 							d.clearErr()
-						}))
-						settingsSolidButton("settings-conversion-quality-save-"+rk, m.SettingsActionSave(), false, commit)
-					})
-					ui.DynamicOn(live(func() string {
-						if d.err == nil {
-							return ""
+							save(with(i, func(x *backend.DownloadConversion) { x.Quality = qv }))
+						})
+						_, in := kitTextInput(&d.text, kitInputOpts{
+							Size: sizeSM, Width: 84, Label: m.SettingsConversionQuality(src),
+							Placeholder: m.SettingsConversionQualityDefault(), Unit: "%", Disabled: off,
+							InvalidFn: live(func() bool {
+								if d.err != nil && (d.text != d.errText || d.text == d.base) {
+									d.clearErr()
+								}
+								return d.err != nil && !off
+							}),
+						})
+						in.OnSubmit(commit)
+						ui.Show(live(func() bool { return d.text != d.base && !off }), func() {
+							softButton(m.SettingsActionUndo()).OnClick(act(func() {
+								d.text = d.base
+								d.clearErr()
+							}))
+							settingsSolidButton("settings-conversion-quality-save-"+rk, m.SettingsActionSave(), false, commit)
+						})
+					}
+					toolButton("del", m.SettingsConversionDelete(src), iconTrash, off, func() { save(with(i, nil)) })
+				})
+				if d != nil {
+					ui.Show(live(func() bool {
+						if d.err != nil && (d.text != d.errText || d.text == d.base) {
+							d.clearErr()
 						}
-						return d.err(m)
-					}), func(msg string) {
-						if msg != "" {
-							ui.Text(msg).Style(style.FontSize(fontSmall), style.TextColor(errText(t)), style.MaxWidth(200))
-						}
+						return d.err != nil && !off
+					}), func() {
+						ui.DynamicOn(live(func() string {
+							if d.err == nil {
+								return ""
+							}
+							return d.err(m)
+						}), func(msg string) {
+							if msg != "" {
+								ui.Text(msg).Style(style.FontSize(fontSmall), style.TextColor(errText(t)), style.MaxWidth(280))
+							}
+						})
 					})
 				}
-				toolButton("del", m.SettingsConversionDelete(src), iconTrash, off, func() { save(with(i, nil)) })
 			})
 		})
 	}
