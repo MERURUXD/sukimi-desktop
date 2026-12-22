@@ -78,6 +78,18 @@ func (a *app) shelfManageBusy() bool {
 		a.smartShelves != nil && a.smartShelves.saving
 }
 
+// shelfManageOff reports whether the page must not start another change: one is
+// under way, or the last read failed and what is shown may be out of date.
+func (a *app) shelfManageOff() bool {
+	return a.shelfManageBusy() || !a.categoryManager.state.loaded
+}
+
+// shelfRowOpen reports whether the page shows an open row. Its shelf may have been deleted elsewhere.
+func (a *app) shelfRowOpen() bool {
+	_, ok := a.bookshelf(a.shelfManage.open)
+	return ok && a.shelfManage.mode != shelfRowPlain
+}
+
 func (a *app) shelfDraftOf(b bookshelf) shelfDraft {
 	d := shelfDraft{name: b.label(a.messages()), icon: b.icon, check: true,
 		pin: b.policy[backend.ShelfPolicyPinFirst], quick: b.policy[backend.ShelfPolicyQuickButton]}
@@ -103,13 +115,30 @@ func (a *app) shelfDef(b bookshelf) (backend.CategoryDetail, bool) {
 }
 
 func (a *app) editShelf(b bookshelf) {
-	if a.shelfManageBusy() {
+	if a.shelfManageOff() {
 		return
 	}
 	s := &a.shelfManage
 	s.show(b.key, shelfRowEdit)
 	s.base = a.shelfDraftOf(b)
 	s.draft = s.base
+}
+
+// rebase moves the draft onto the shelf as it is now: options the user left
+// alone follow it. It reports whether one the user changed was also changed elsewhere.
+func (d *shelfDraft) rebase(base, now shelfDraft) (conflict bool) {
+	conflict = rebaseField(&d.name, base.name, now.name)
+	conflict = rebaseField(&d.icon, base.icon, now.icon) || conflict
+	conflict = rebaseField(&d.pin, base.pin, now.pin) || conflict
+	conflict = rebaseField(&d.quick, base.quick, now.quick) || conflict
+	return rebaseField(&d.check, base.check, now.check) || conflict
+}
+
+func rebaseField[T comparable](draft *T, base, now T) (conflict bool) {
+	if *draft == base {
+		*draft = now
+	}
+	return *draft != now && base != now
 }
 
 // sameShelfName reports whether another manual shelf has the name, which the server refuses.
@@ -142,7 +171,7 @@ func shelfPolicyEdit(policy map[string]bool, base, draft shelfDraft) (map[string
 
 func (a *app) saveShelfEdit() {
 	s := &a.shelfManage
-	if s.mode != shelfRowEdit || a.shelfManageBusy() {
+	if s.mode != shelfRowEdit || a.shelfManageOff() {
 		return
 	}
 	b, ok := a.bookshelf(s.open)
@@ -150,10 +179,17 @@ func (a *app) saveShelfEdit() {
 		s.close()
 		return
 	}
-	base, draft := s.base, s.draft
+	draft, base := s.draft, a.shelfDraftOf(b)
 	draft.name = strings.TrimSpace(draft.name)
+	if draft.name == "" {
+		return
+	}
+	conflict := draft.rebase(s.base, base)
+	s.draft, s.base = draft, base
 	switch {
-	case draft.name == "":
+	case conflict:
+		// The next save is made knowing of the other change.
+		s.fail(b.key, func(m locales.Messages) string { return m.ShelfSaveFailed(base.name, m.ShelfErrorChanged()) })
 		return
 	case draft == base:
 		s.close()
@@ -180,9 +216,8 @@ func (a *app) saveShelfEdit() {
 		done(backend.ErrNotFound)
 		return
 	}
-	// Compare with the server too: part of an earlier attempt may have been saved.
 	var patch backend.ShelfPatch
-	if draft.icon != base.icon && b.icon != draft.icon {
+	if draft.icon != base.icon {
 		patch.Icon = &draft.icon
 	}
 	policy, changed := shelfPolicyEdit(def.Policy, base, draft)
@@ -191,9 +226,9 @@ func (a *app) saveShelfEdit() {
 		delete(policy, backend.ShelfPolicyAllowOutsideLibrary)
 		patch.Policy = policy
 	}
-	rename := draft.name != base.name && def.Name != draft.name
+	rename := draft.name != base.name
 	include := def.IncludeInUpdate
-	if draft.check != base.check && draft.check != (include != backend.InclusionExclude) {
+	if draft.check != base.check {
 		include = backend.InclusionUnset
 		if !draft.check {
 			include = backend.InclusionExclude
@@ -269,7 +304,7 @@ func (a *app) saveSmartShelfEdit(b bookshelf, base, draft shelfDraft, done func(
 // confirmed checks the result against what was asked for.
 func (a *app) writeShelves(action categoryAction, save func(context.Context, backend.Conn) error, confirmed func([]backend.CategoryDetail) bool, done func(error)) {
 	started := a.runCategoryWrite(action, save, func(snapshot categorySnapshot, err error) {
-		if err == nil && snapshot.categoryErr == nil && !confirmed(snapshot.details) {
+		if err == nil && (snapshot.categoryErr != nil || !confirmed(snapshot.details)) {
 			err = backend.ErrIncomplete
 		}
 		done(err)
@@ -316,7 +351,7 @@ func shelfManageError(m locales.Messages, err error) string {
 
 func (a *app) deleteShelf() {
 	s := &a.shelfManage
-	if s.mode != shelfRowDelete || a.shelfManageBusy() {
+	if s.mode != shelfRowDelete || a.shelfManageOff() {
 		return
 	}
 	b, ok := a.bookshelf(s.open)
@@ -363,7 +398,7 @@ func (a *app) shelfGroup(smart bool) []bookshelf {
 }
 
 func (a *app) moveShelf(key shelfKey, step int) {
-	if a.shelfManageBusy() {
+	if a.shelfManageOff() {
 		return
 	}
 	group := a.shelfGroup(key.kind == shelfSmart)
@@ -412,7 +447,7 @@ func (a *app) moveShelf(key shelfKey, step int) {
 func (a *app) createManagedShelf() {
 	s := &a.shelfManage
 	name := strings.TrimSpace(s.newName)
-	if name == "" || a.shelfManageBusy() {
+	if name == "" || a.shelfManageOff() {
 		return
 	}
 	s.show(shelfKey{}, shelfRowPlain)
@@ -446,7 +481,7 @@ func (a *app) missingPresets(m locales.Messages) []string {
 }
 
 func (a *app) restorePresetShelves() {
-	if a.shelfManageBusy() {
+	if a.shelfManageOff() {
 		return
 	}
 	a.shelfManage.show(shelfKey{}, shelfRowPlain)
@@ -529,12 +564,34 @@ func (a *app) shelvesPage() {
 				row.Style(style.Grow(1))
 				in.OnSubmit(act(a.createManagedShelf))
 				softButton(m.SettingsCategoryCreate()).Key("shelf-create").Disabled(live(func() bool {
-					return a.shelfManageBusy() || strings.TrimSpace(s.newName) == ""
+					return a.shelfManageOff() || strings.TrimSpace(s.newName) == ""
 				})).OnClick(act(a.createManagedShelf))
 			})
 		})
-		ui.Show(live(func() bool { return len(a.shelfGroup(true)) > 0 }), func() {
-			settingsSection(m.ShelfSmart(), "", func() { a.shelfRows(true) })
+		waiting := live(func() bool {
+			return a.smartShelves != nil && a.smartShelves.state == smartShelvesLoading && len(a.shelfGroup(true)) == 0
+		})
+		failed := live(func() string {
+			if st := a.smartShelves; st != nil && st.state == smartShelvesFailed && st.err != nil {
+				return m.ShelfSmartLoadFailed(shelfManageError(m, st.err))
+			}
+			return ""
+		})
+		some := live(func() bool { return len(a.shelfGroup(true)) > 0 })
+		ui.Show(func() bool { return some() || waiting() || failed() != "" }, func() {
+			settingsSection(m.ShelfSmart(), "", func() {
+				ui.DynamicOn(waiting, func(on bool) {
+					if on {
+						settingsLoading()
+					}
+				})
+				ui.DynamicOn(failed, func(text string) {
+					if text != "" {
+						settingsProblem(text, a.loadSmartShelves)
+					}
+				})
+				a.shelfRows(true)
+			})
 		})
 		ui.DynamicOn(live(func() string {
 			return strings.Join(a.missingPresets(m), m.BrowseListSeparator())
@@ -544,7 +601,7 @@ func (a *app) shelvesPage() {
 			}
 			settingsSection("", "", func() {
 				settingRow(m.ShelfRestore(), m.ShelfRestoreHint(names), func() {
-					softButton(m.ShelfRestoreAction()).Key("shelf-restore").Disabled(live(a.shelfManageBusy)).OnClick(act(a.restorePresetShelves))
+					softButton(m.ShelfRestoreAction()).Key("shelf-restore").Disabled(live(a.shelfManageOff)).OnClick(act(a.restorePresetShelves))
 				})
 			})
 		})
@@ -669,7 +726,7 @@ func (a *app) shelfPlainRow(key shelfKey, reveal func() bool) {
 				}
 				if !l.system {
 					tool("delete", m.SettingsDeleteCategory(l.name), iconTrash, nil, func() {
-						if !a.shelfManageBusy() {
+						if !a.shelfManageOff() {
 							s.show(key, shelfRowDelete)
 						}
 					})
@@ -692,7 +749,7 @@ func (a *app) shelfDeleteRow(key shelfKey) {
 	ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 		rowText(m.SettingsCategoryDeletePrompt(b.label(m)), hint, style.Palette.TextMuted)
 		softButton(m.CommonCancel()).Key("shelf-delete-cancel").OnClick(act(a.shelfManage.close)).AutoFocus()
-		kitButton(m.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, DisabledFn: live(a.shelfManageBusy)}).
+		kitButton(m.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, DisabledFn: live(a.shelfManageOff)}).
 			Key("shelf-delete-confirm").OnClick(act(a.deleteShelf))
 	})
 }
@@ -700,13 +757,14 @@ func (a *app) shelfDeleteRow(key shelfKey) {
 func (a *app) shelfEditForm(key shelfKey) {
 	m := locales.In(ui.Current().Locale())
 	s := &a.shelfManage
+	saving := live(a.shelfManageBusy) // Changes made now would not be in the save, which closes the row.
 	ui.Column().Style(style.Gap(14), style.Padding(6, 0)).Children(func() {
-		_, in := kitTextInput(&s.draft.name, kitInputOpts{Size: sizeSM, Label: m.ShelfName()})
+		_, in := kitTextInput(&s.draft.name, kitInputOpts{Size: sizeSM, Label: m.ShelfName(), DisabledFn: saving})
 		in.OnSubmit(act(a.saveShelfEdit)).AutoFocus()
-		a.shelfIconPicker(m)
+		a.shelfIconPicker(m, saving)
 		ui.Column().Style(style.Margin(0, -rowPadX)).Children(func() {
 			check := func(name, label string, on *bool) {
-				checkRow(name, label, "", live(func() bool { return *on }), nil, func() { *on = !*on }, nil)
+				checkRow(name, label, "", live(func() bool { return *on }), saving, func() { *on = !*on }, nil)
 			}
 			if key.kind == shelfCategory {
 				check("shelf-check", m.ShelfOptionCheck(), &s.draft.check)
@@ -717,12 +775,12 @@ func (a *app) shelfEditForm(key shelfKey) {
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			softButton(m.CommonCancel()).Key("shelf-edit-cancel").OnClick(act(s.close))
 			settingsSolidButtonLive("shelf-edit-save", func() string { return m.SettingsActionSave() },
-				live(func() bool { return a.shelfManageBusy() || strings.TrimSpace(s.draft.name) == "" }), a.saveShelfEdit)
+				live(func() bool { return a.shelfManageOff() || strings.TrimSpace(s.draft.name) == "" }), a.saveShelfEdit)
 		})
 	})
 }
 
-func (a *app) shelfIconPicker(m locales.Messages) {
+func (a *app) shelfIconPicker(m locales.Messages, off func() bool) {
 	s := &a.shelfManage
 	tk := kitTokens()
 	ui.Row().Role(ui.RoleRadioGroup).Label(m.ShelfIcon()).Style(style.Wrap(true), style.Gap(shelfIconGap)).Children(func() {
@@ -733,7 +791,7 @@ func (a *app) shelfIconPicker(m locales.Messages) {
 				style.Width(shelfIconCell), style.Height(shelfIconCell), style.Radius(shelfIconCell/2), style.Align(style.Center), style.Justify(style.Center),
 				style.TextColor(tk.InkSecondary), style.Hover(style.Background(tk.SurfaceHover)),
 				style.When(on, style.Background(tk.Accent), style.TextColor(tk.InkOnAccent)), ui.Animate(&kitColorTransition))
-			b.OnClick(act(func() { s.draft.icon = name }))
+			b.Disabled(off).OnClick(act(func() { s.draft.icon = name }))
 			b.Children(func() { ui.Icon(shelfSVG(name, false)).Style(style.Width(18), style.Height(18)) })
 		}
 	})

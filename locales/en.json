@@ -4391,6 +4391,7 @@
   "shelfRestoreHint": "Creates {names} again, without the works they had",
   "shelfPresetName": "{preset, select, favorite {“Favorite”} later {“Read later”} other {“Discarded”}}",
   "shelfRestoreAction": "Restore",
+  "shelfSmartLoadFailed": "Could not load smart shelves: {detail}",
   "shelfSaveFailed": "Could not save “{name}”: {detail}",
   "shelfMoveFailed": "Could not move “{name}”: {detail}",
   "shelfRestoreFailed": "Could not restore the default shelves: {detail}",

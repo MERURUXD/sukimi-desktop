@@ -5565,6 +5565,7 @@
   "shelfRestoreHint": "重新建立{names}，不会放回原来的作品",
   "shelfPresetName": "{preset, select, favorite {「特别关心」} later {「稍后再看」} other {「弃置」}}",
   "shelfRestoreAction": "恢复",
+  "shelfSmartLoadFailed": "无法读取智能书架：{detail}",
   "shelfSaveFailed": "无法保存「{name}」：{detail}",
   "shelfMoveFailed": "无法移动「{name}」：{detail}",
   "shelfRestoreFailed": "无法恢复默认书架：{detail}",

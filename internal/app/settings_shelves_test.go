@@ -403,3 +403,91 @@ func TestShelfManageResetsWithSession(t *testing.T) {
 		t.Fatalf("state left from the old session: %+v", s)
 	}
 }
+
+// The page may already show what someone else changed while the row was open.
+// The user's change to the same option waits for them to save again.
+func TestShelfEditConflictAfterRefresh(t *testing.T) {
+	f, s := manageFixture(t)
+	b, _ := f.a.bookshelf(onWeekly)
+	f.a.editShelf(b)
+	f.a.shelfManage.draft.icon = "rocket"
+	s.mu.Lock()
+	_ = s.editDef(testWeeklyShelf, func(d *backend.CategoryDetail) { d.Icon, d.Name = "gem", "每周" })
+	s.mu.Unlock()
+	f.a.loadCategoryManager()
+	f.idle()
+	f.a.saveShelfEdit()
+	f.idle() // Nothing was sent.
+	if d := f.a.shelfManage.draft; f.problem() == "" || d.icon != "rocket" || d.name != "每周" {
+		t.Fatalf("problem %q, draft %+v", f.problem(), d)
+	}
+	f.a.saveShelfEdit()
+	f.next(fmt.Sprintf("update %d", testWeeklyShelf)).answer <- nil
+	f.idle()
+	if b, _ := f.a.bookshelf(onWeekly); b.icon != "rocket" || b.name != "每周" || f.a.shelfManage.mode != shelfRowPlain {
+		t.Fatalf("after saving again: %+v", b)
+	}
+}
+
+// A write that cannot be read back is not reported as saved, and nothing else
+// is written until a read succeeds.
+func TestShelfEditUnreadResult(t *testing.T) {
+	f, s := manageFixture(t)
+	f.openEdit(onWeekly, func(d *shelfDraft) { d.name = "每周" })
+	r := f.next(fmt.Sprintf("rename %d 每周", testWeeklyShelf))
+	s.mu.Lock()
+	s.failDefs = true
+	s.mu.Unlock()
+	r.answer <- nil
+	f.idle()
+	if f.problem() == "" || f.a.shelfManage.mode != shelfRowEdit || f.a.categoryManager.state.err == nil {
+		t.Fatalf("problem %q, row %v", f.problem(), f.a.shelfManage.mode)
+	}
+	f.a.saveShelfEdit()
+	f.a.moveShelf(onWeekly, -1)
+	f.idle() // Neither was sent.
+	s.mu.Lock()
+	s.failDefs = false
+	s.mu.Unlock()
+	f.a.loadCategoryManager()
+	f.idle()
+	f.a.saveShelfEdit()
+	f.idle()
+	if b, _ := f.a.bookshelf(onWeekly); b.name != "每周" || f.a.shelfManage.mode != shelfRowPlain {
+		t.Fatalf("after reading again: %+v, problem %q", b, f.problem())
+	}
+}
+
+func TestShelfPageLocksDraftWhileSaving(t *testing.T) {
+	w := manageShelves(t)
+	w.click(zh.ShelfEdit("周更"))
+	w.settle()
+	act(func() { w.a.shelfManage.busy = true })()
+	w.settle()
+	before := w.a.shelfManage.draft
+	for _, name := range []string{zh.ShelfOptionPin(), zh.ShelfIconName("gem")} {
+		_ = w.tt.Click(name) // Refused while disabled.
+		w.tt.Frame()
+	}
+	w.tt.Type("别的")
+	w.tt.Frame()
+	if d := w.a.shelfManage.draft; d != before {
+		t.Fatalf("the draft changed while saving: %+v", d)
+	}
+}
+
+func TestShelfPageOffersSmartRetry(t *testing.T) {
+	w := manageShelves(t)
+	act(func() {
+		st := w.a.smartShelves
+		st.raw = nil
+		st.rebuildViews()
+		st.state, st.err = smartShelvesFailed, backend.ErrServerBusy
+	})()
+	w.settle()
+	if !w.tt.HasText(zh.ShelfSmartLoadFailed(shelfManageError(zh, backend.ErrServerBusy))) {
+		t.Fatalf("the failure is not shown: %q", w.tt.Texts())
+	}
+	w.click(zh.CommonRetry())
+	w.until("smart shelves back", func() bool { return w.tt.HasText("快追平") })
+}

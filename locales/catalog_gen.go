@@ -39623,6 +39623,18 @@ func (msgs Messages) ShelfRestoreAction() string {
 	return Catalog.Format(msgs.locale, "shelfRestoreAction", nil)
 }
 
+// ShelfSmartLoadFailed says "无法读取智能书架：{detail}"
+// in the language the app shows.
+func ShelfSmartLoadFailed(detail string) string {
+	return Catalog.Say("shelfSmartLoadFailed", map[string]any{"detail": detail})
+}
+
+// ShelfSmartLoadFailed says "无法读取智能书架：{detail}"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartLoadFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "shelfSmartLoadFailed", map[string]any{"detail": detail})
+}
+
 // ShelfSaveFailed says "无法保存「{name}」：{detail}"
 // in the language the app shows.
 func ShelfSaveFailed(name string, detail string) string {
