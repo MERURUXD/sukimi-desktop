@@ -127,6 +127,58 @@ func TestShelfEditorAsksBeforeDropping(t *testing.T) {
 	}
 }
 
+func TestShelfEditorBackNavigation(t *testing.T) {
+	w := manageShelves(t)
+
+	// Clean editor closes on KeyBack without leaving pageShelves.
+	w.click(zh.ShelfEdit("快追平"))
+	w.settle()
+	w.tt.Key(0, ui.KeyBack)
+	w.edited("closed on KeyBack without changes")
+	if w.a.settingsPage != pageShelves {
+		t.Fatalf("KeyBack left shelves page: %q", w.a.settingsPage)
+	}
+
+	// Dirty editor asks before dropping on KeyBack, Alt+Left/Cmd+[, and settingsBackStep.
+	w.click(zh.ShelfEdit("快追平"))
+	w.settle()
+	w.click(zh.ShelfOptionPin())
+	w.settle()
+
+	triggers := []struct {
+		name string
+		run  func()
+	}{
+		{"KeyBack", func() { w.tt.Key(0, ui.KeyBack) }},
+		{"BackShortcut", func() { w.tt.Key(backMods, backKey) }},
+		{"settingsBackStep", act(w.a.settingsBackStep)},
+	}
+	for _, tr := range triggers {
+		for _, wantAsk := range []bool{true, false} {
+			tr.run()
+			w.settle()
+			e := w.a.shelfEditor
+			if e == nil || !e.open || e.ask != wantAsk || w.a.settingsPage != pageShelves {
+				t.Fatalf("%s (wantAsk=%v): editor=%+v settingsPage=%q", tr.name, wantAsk, e, w.a.settingsPage)
+			}
+		}
+	}
+
+	// Drop changes, confirm we stay on pageShelves, then settingsBackStep exits pageShelves.
+	w.tt.Key(0, ui.KeyBack)
+	w.settle()
+	w.click(zh.ShelfEditDrop())
+	w.edited("dropped after back")
+	if w.a.settingsPage != pageShelves {
+		t.Fatalf("dropping editor left shelves page: %q", w.a.settingsPage)
+	}
+	act(w.a.settingsBackStep)()
+	w.settle()
+	if w.a.settingsPage != "" {
+		t.Fatalf("settingsBackStep did not exit shelves page after editor closed: %q", w.a.settingsPage)
+	}
+}
+
 // smartServer stores smart shelves; writes wait for the test.
 func smartFixture(t *testing.T) (*shelfFixture, func(func(*backend.SmartShelf)), func() []backend.SmartShelf) {
 	t.Helper()

@@ -495,3 +495,102 @@ func TestShelfEditIsOneCheckedWrite(t *testing.T) {
 		t.Fatalf("after saving again: %+v", c)
 	}
 }
+
+func TestShelfPageSmartErrorBelongsToSmartSection(t *testing.T) {
+	w := manageShelves(t)
+	manualHead, ok := w.tt.Find(zh.ShelfManual())
+	if !ok {
+		t.Fatalf("missing manual heading %q", zh.ShelfManual())
+	}
+	smartHead, ok := w.tt.Find(zh.ShelfSmart())
+	if !ok {
+		t.Fatalf("missing smart heading %q", zh.ShelfSmart())
+	}
+	if smartHead.Y <= manualHead.Y {
+		t.Fatalf("unexpected section order: manualY=%v smartY=%v", manualHead.Y, smartHead.Y)
+	}
+
+	// Force a revision conflict on the smart shelf so moving it fails on the server.
+	act(func() {
+		for i := range w.a.smartShelves.raw {
+			if w.a.smartShelves.raw[i].Name == "快追平" {
+				w.a.smartShelves.raw[i].Revision = 999
+			}
+		}
+		w.a.smartShelves.rebuildViews()
+	})()
+	w.settle()
+
+	w.click(zh.SettingsMoveCategoryUp("快追平"))
+	w.managed("smart move failed")
+
+	smartErr := zh.ShelfMoveFailed("快追平", zh.ShelfErrorChanged())
+	probRect, ok := w.tt.Find(smartErr)
+	if !ok {
+		t.Fatalf("smart move error %q not shown: %q", smartErr, w.tt.Texts())
+	}
+	smartHead, _ = w.tt.Find(zh.ShelfSmart())
+	if probRect.Y <= smartHead.Y {
+		t.Fatalf("smart error rendered above smart section: probY=%v smartY=%v manualY=%v", probRect.Y, smartHead.Y, manualHead.Y)
+	}
+
+	// Manual shelf errors still render in the manual section above the smart section.
+	w.typeInto(zh.ShelfNameNew(), "周更")
+	w.click(zh.SettingsCategoryCreate())
+	w.settle()
+	manualErr := zh.ShelfErrorNameTaken()
+	manualProb, ok := w.tt.Find(manualErr)
+	if !ok {
+		t.Fatalf("manual error %q not shown: %q", manualErr, w.tt.Texts())
+	}
+	manualHead, _ = w.tt.Find(zh.ShelfManual())
+	smartHead, _ = w.tt.Find(zh.ShelfSmart())
+	if manualProb.Y <= manualHead.Y || manualProb.Y >= smartHead.Y {
+		t.Fatalf("manual error rendered outside manual section: probY=%v manualY=%v smartY=%v", manualProb.Y, manualHead.Y, smartHead.Y)
+	}
+}
+
+func TestShelfPageRowButtonsDisabledWhileGroupBusy(t *testing.T) {
+	w := manageShelves(t)
+
+	// Smart shelf busy disables all four inline actions on smart shelf rows,
+	// without disabling manual shelf rows.
+	act(func() { w.a.smartShelves.saving = true })()
+	w.settle()
+	for _, label := range []string{
+		zh.SettingsMoveCategoryUp("快追平"),
+		zh.SettingsMoveCategoryDown("快追平"),
+		zh.ShelfEdit("快追平"),
+		zh.SettingsDeleteCategory("快追平"),
+	} {
+		node, ok := w.tt.AccessNamed(label)
+		if !ok || !node.Disabled {
+			t.Fatalf("smart row action %q should be disabled while smartShelves.saving=true: ok=%v disabled=%v", label, ok, node.Disabled)
+		}
+	}
+	if node, ok := w.tt.AccessNamed(zh.ShelfEdit("周更")); !ok || node.Disabled {
+		t.Fatalf("manual row edit button should stay enabled while only smart shelves are saving: ok=%v disabled=%v", ok, node.Disabled)
+	}
+
+	// Manual shelf busy disables all four inline actions on manual shelf rows,
+	// without disabling smart shelf rows.
+	act(func() {
+		w.a.smartShelves.saving = false
+		w.a.shelfManage.busy = true
+	})()
+	w.settle()
+	for _, label := range []string{
+		zh.SettingsMoveCategoryUp("周更"),
+		zh.SettingsMoveCategoryDown("周更"),
+		zh.ShelfEdit("周更"),
+		zh.SettingsDeleteCategory("周更"),
+	} {
+		node, ok := w.tt.AccessNamed(label)
+		if !ok || !node.Disabled {
+			t.Fatalf("manual row action %q should be disabled while shelfManage.busy=true: ok=%v disabled=%v", label, ok, node.Disabled)
+		}
+	}
+	if node, ok := w.tt.AccessNamed(zh.ShelfEdit("快追平")); !ok || node.Disabled {
+		t.Fatalf("smart row edit button should stay enabled while only manual shelves are busy: ok=%v disabled=%v", ok, node.Disabled)
+	}
+}

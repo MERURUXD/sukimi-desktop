@@ -43,31 +43,35 @@ type shelfDraft struct {
 
 // shelfManage is the state of the shelf settings page. One row is open at a time.
 type shelfManage struct {
-	open    shelfKey
-	mode    shelfRowMode
-	draft   shelfDraft
-	base    shelfDraft // The shelf when editing began. Only what differs from it is written.
-	newName string
-	busy    bool
-	problem catalogError
-	at      shelfKey // The row the problem belongs to, or zero for the page.
-	moved   shelfKey // Drawn above the row it passes.
-	slide   bool     // Rows glide to their places. Off while a row opens, whose growth already moves the others.
-	focus   shelfKey // The row whose edit button takes the focus back.
-	jump    shelfKey // The row to open when the page comes up.
-	reveal  bool     // Scroll to the open row once it is built.
+	open         shelfKey
+	mode         shelfRowMode
+	draft        shelfDraft
+	base         shelfDraft // The shelf when editing began. Only what differs from it is written.
+	newName      string
+	busy         bool // Manual shelf write in progress.
+	smartBusy    bool // Smart shelf write in progress.
+	problem      catalogError
+	problemSmart bool     // Group-level problem belongs to the smart shelves section.
+	at           shelfKey // The row the problem belongs to, or zero for the page.
+	moved        shelfKey // Drawn above the row it passes.
+	slide        bool     // Rows glide to their places. Off while a row opens, whose growth already moves the others.
+	focus        shelfKey // The row whose edit button takes the focus back.
+	jump         shelfKey // The row to open when the page comes up.
+	reveal       bool     // Scroll to the open row once it is built.
 }
 
 func (s *shelfManage) close() {
 	s.focus = s.open
-	s.open, s.mode, s.slide, s.problem = shelfKey{}, shelfRowPlain, false, nil
+	s.open, s.mode, s.slide, s.problem, s.problemSmart = shelfKey{}, shelfRowPlain, false, nil, false
 }
 
 func (s *shelfManage) show(key shelfKey, mode shelfRowMode) {
-	s.open, s.mode, s.slide, s.problem, s.focus = key, mode, false, nil, shelfKey{}
+	s.open, s.mode, s.slide, s.problem, s.problemSmart, s.focus = key, mode, false, nil, false, shelfKey{}
 }
 
-func (s *shelfManage) fail(at shelfKey, problem catalogError) { s.at, s.problem = at, problem }
+func (s *shelfManage) fail(at shelfKey, smart bool, problem catalogError) {
+	s.at, s.problemSmart, s.problem = at, smart, problem
+}
 
 // managesShelves reports whether the server stores shelf definitions. Others
 // keep the category settings.
@@ -77,10 +81,47 @@ func (a *app) shelfPageShown() bool {
 	return a.section == sectionSettings && a.settingsTab == "library" && a.settingsPage == pageShelves
 }
 
-func (a *app) shelfManageBusy() bool {
+func (a *app) manualShelfBusy() bool {
 	m := a.categoryManager
-	return a.shelfManage.busy || a.libraryWriting || m == nil || m.action != categoryIdle || m.state.loading ||
-		a.smartShelves != nil && a.smartShelves.saving
+	return a.shelfManage.busy || a.libraryWriting || m == nil || m.action != categoryIdle || m.state.loading
+}
+
+func (a *app) smartShelfBusy() bool {
+	return a.shelfManage.smartBusy || a.smartShelves != nil && a.smartShelves.saving
+}
+
+func (a *app) shelfManageBusy() bool {
+	return a.manualShelfBusy() || a.smartShelfBusy()
+}
+
+func (a *app) shelfGroupBusy(smart bool) bool {
+	if smart {
+		return a.smartShelfBusy()
+	}
+	return a.manualShelfBusy()
+}
+
+// manualShelfOff reports whether manual shelves must not start another change:
+// one is under way, or the last read failed and what is shown may be out of date.
+func (a *app) manualShelfOff() bool {
+	return a.manualShelfBusy() || !a.categoryManager.state.loaded
+}
+
+// smartShelfOff reports whether smart shelves must not start another change:
+// one is under way, or smart shelves are not loaded yet or failed to load.
+func (a *app) smartShelfOff() bool {
+	s := a.smartShelves
+	if a.smartShelfBusy() || s == nil {
+		return true
+	}
+	return s.state != smartShelvesReady && s.state != smartShelvesEmpty
+}
+
+func (a *app) shelfGroupOff(smart bool) bool {
+	if smart {
+		return a.smartShelfOff()
+	}
+	return a.manualShelfOff()
 }
 
 // shelfManageOff reports whether the page must not start another change: one is
@@ -128,7 +169,7 @@ func (a *app) shelfDef(b bookshelf) (backend.CategoryDetail, bool) {
 }
 
 func (a *app) editShelf(b bookshelf) {
-	if a.shelfManageOff() {
+	if a.shelfGroupOff(b.key.kind == shelfSmart) {
 		return
 	}
 	s := &a.shelfManage
@@ -192,7 +233,7 @@ func shelfPolicyEdit(policy map[string]bool, base, draft shelfDraft) (map[string
 
 func (a *app) saveShelfEdit() {
 	s := &a.shelfManage
-	if s.mode != shelfRowEdit || a.shelfManageOff() {
+	if s.mode != shelfRowEdit || a.shelfGroupOff(s.open.kind == shelfSmart) {
 		return
 	}
 	b, ok := a.bookshelf(s.open)
@@ -210,13 +251,13 @@ func (a *app) saveShelfEdit() {
 	switch {
 	case conflict:
 		// The next save is made knowing of the other change.
-		s.fail(b.key, func(m locales.Messages) string { return m.ShelfSaveFailed(base.name, m.ShelfErrorChanged()) })
+		s.fail(b.key, b.key.kind == shelfSmart, func(m locales.Messages) string { return m.ShelfSaveFailed(base.name, m.ShelfErrorChanged()) })
 		return
 	case draft == base:
 		s.close()
 		return
 	case b.key.kind != shelfSmart && draft.name != base.name && a.sameShelfName(draft.name, b.key):
-		s.fail(b.key, locales.Messages.ShelfErrorNameTaken)
+		s.fail(b.key, false, locales.Messages.ShelfErrorNameTaken)
 		return
 	}
 	done := func(err error) {
@@ -229,7 +270,7 @@ func (a *app) saveShelfEdit() {
 		if err == nil {
 			a.dropShelfPreferences(b, base, draft)
 		}
-		a.shelfManaged(b.key, err, func(m locales.Messages, detail string) string { return m.ShelfSaveFailed(base.name, detail) })
+		a.shelfManaged(b.key, b.key.kind == shelfSmart, err, func(m locales.Messages, detail string) string { return m.ShelfSaveFailed(base.name, detail) })
 	}
 	if b.key.kind == shelfSmart {
 		a.saveSmartShelfEdit(b, base, draft, done)
@@ -334,7 +375,7 @@ func (a *app) saveSmartShelfEdit(b bookshelf, base, draft shelfDraft, done func(
 		def.Policy = filled
 	}
 	def.Policy, _ = shelfPolicyEdit(def.Policy, base, draft)
-	a.shelfManage.busy = true
+	a.shelfManage.smartBusy, a.shelfManage.problem, a.shelfManage.problemSmart = true, nil, false
 	if err := a.updateSmartShelf(stored.ID, stored.Revision, def, func(saved backend.SmartShelf, err error) {
 		if err == nil {
 			// Show it before the reload, which also needs the new revision for the next change.
@@ -356,14 +397,18 @@ func (a *app) writeShelves(action categoryAction, save func(context.Context, bac
 		done(err)
 	})
 	if started {
-		a.shelfManage.busy, a.shelfManage.problem = true, nil
+		a.shelfManage.busy, a.shelfManage.problem, a.shelfManage.problemSmart = true, nil, false
 	}
 }
 
 // shelfManaged ends a change to the shelf at key, or to the page's list when key is zero.
-func (a *app) shelfManaged(key shelfKey, err error, text func(m locales.Messages, detail string) string) {
+func (a *app) shelfManaged(key shelfKey, smart bool, err error, text func(m locales.Messages, detail string) string) {
 	s := &a.shelfManage
-	s.busy = false
+	if smart {
+		s.smartBusy = false
+	} else {
+		s.busy = false
+	}
 	if err == nil {
 		if s.open == key && s.mode != shelfRowPlain {
 			s.close()
@@ -378,7 +423,7 @@ func (a *app) shelfManaged(key shelfKey, err error, text func(m locales.Messages
 	if s.open != key {
 		key = shelfKey{}
 	}
-	s.fail(key, problem)
+	s.fail(key, smart, problem)
 }
 
 func shelfManageError(m locales.Messages, err error) string {
@@ -397,7 +442,7 @@ func shelfManageError(m locales.Messages, err error) string {
 
 func (a *app) deleteShelf() {
 	s := &a.shelfManage
-	if s.mode != shelfRowDelete || a.shelfManageOff() {
+	if s.mode != shelfRowDelete || a.shelfGroupOff(s.open.kind == shelfSmart) {
 		return
 	}
 	b, ok := a.bookshelf(s.open)
@@ -405,12 +450,12 @@ func (a *app) deleteShelf() {
 		s.close()
 		return
 	}
-	name := b.label(a.messages())
+	smart := b.key.kind == shelfSmart
 	done := func(err error) {
 		if errors.Is(err, backend.ErrNotFound) {
 			err = nil // Someone else deleted it first.
 		}
-		a.shelfManaged(b.key, err, func(m locales.Messages, detail string) string { return m.ShelfDeleteFailed(name, detail) })
+		a.shelfManaged(b.key, smart, err, func(m locales.Messages, detail string) string { return m.ShelfDeleteFailed(b.label(m), detail) })
 		if err == nil {
 			s.slide, s.focus = true, shelfKey{}
 		}
@@ -418,8 +463,8 @@ func (a *app) deleteShelf() {
 			a.loadLibraryMarks(false) // Its marks went with it.
 		}
 	}
-	if b.key.kind == shelfSmart {
-		s.busy = true
+	if smart {
+		s.smartBusy = true
 		if err := a.deleteSmartShelf(b.key.id, b.revision, done); err != nil {
 			done(err)
 		}
@@ -444,10 +489,11 @@ func (a *app) shelfGroup(smart bool) []bookshelf {
 }
 
 func (a *app) moveShelf(key shelfKey, step int) {
-	if a.shelfManageOff() {
+	smart := key.kind == shelfSmart
+	if a.shelfGroupOff(smart) {
 		return
 	}
-	group := a.shelfGroup(key.kind == shelfSmart)
+	group := a.shelfGroup(smart)
 	from := slices.IndexFunc(group, func(b bookshelf) bool { return b.key == key })
 	to := from + step
 	if from < 0 || to < 0 || to >= len(group) {
@@ -457,17 +503,16 @@ func (a *app) moveShelf(key shelfKey, step int) {
 	s.show(shelfKey{}, shelfRowPlain)
 	s.slide, s.moved = true, key
 	b, past := group[from], group[to]
-	name := b.label(a.messages())
 	done := func(err error) {
-		a.shelfManaged(shelfKey{}, err, func(m locales.Messages, detail string) string { return m.ShelfMoveFailed(name, detail) })
+		a.shelfManaged(shelfKey{}, smart, err, func(m locales.Messages, detail string) string { return m.ShelfMoveFailed(b.label(m), detail) })
 	}
-	if key.kind == shelfSmart {
+	if smart {
 		group[from], group[to] = past, b
 		order := make([]backend.SmartShelfOrder, len(group))
 		for i, g := range group {
 			order[i] = backend.SmartShelfOrder{ID: g.key.id, Revision: g.revision, Position: i}
 		}
-		s.busy = true
+		s.smartBusy = true
 		if err := a.reorderSmartShelves(order, func(_ []backend.SmartShelf, err error) { done(err) }); err != nil {
 			done(err)
 		}
@@ -493,12 +538,12 @@ func (a *app) moveShelf(key shelfKey, step int) {
 func (a *app) createManagedShelf() {
 	s := &a.shelfManage
 	name := strings.TrimSpace(s.newName)
-	if name == "" || a.shelfManageOff() {
+	if name == "" || a.manualShelfOff() {
 		return
 	}
 	s.show(shelfKey{}, shelfRowPlain)
 	if a.sameShelfName(name, shelfKey{}) {
-		s.fail(shelfKey{}, locales.Messages.ShelfErrorNameTaken)
+		s.fail(shelfKey{}, false, locales.Messages.ShelfErrorNameTaken)
 		return
 	}
 	sent := s.newName
@@ -511,7 +556,7 @@ func (a *app) createManagedShelf() {
 		if err == nil && s.newName == sent {
 			s.newName = ""
 		}
-		a.shelfManaged(shelfKey{}, err, locales.Messages.ShelfNewFailed)
+		a.shelfManaged(shelfKey{}, false, err, locales.Messages.ShelfNewFailed)
 	})
 }
 
@@ -527,7 +572,7 @@ func (a *app) missingPresets(m locales.Messages) []string {
 }
 
 func (a *app) restorePresetShelves() {
-	if a.shelfManageOff() {
+	if a.manualShelfOff() {
 		return
 	}
 	a.shelfManage.show(shelfKey{}, shelfRowPlain)
@@ -539,7 +584,7 @@ func (a *app) restorePresetShelves() {
 		_, err := server.RestorePresets(ctx)
 		return err
 	}, func([]backend.CategoryDetail) bool { return len(a.missingPresets(a.messages())) == 0 }, func(err error) {
-		a.shelfManaged(shelfKey{}, err, locales.Messages.ShelfRestoreFailed)
+		a.shelfManaged(shelfKey{}, false, err, locales.Messages.ShelfRestoreFailed)
 		a.loadLibraryMarks(false)
 	})
 }
@@ -571,7 +616,7 @@ func (a *app) shelvesPage() {
 	m := locales.In(ui.Current().Locale())
 	s := &a.shelfManage
 	if a.settingsFresh {
-		if !s.busy {
+		if !s.busy && !s.smartBusy {
 			s.show(shelfKey{}, shelfRowPlain)
 			if b, ok := a.bookshelf(s.jump); ok {
 				s.show(b.key, shelfRowEdit)
@@ -601,14 +646,14 @@ func (a *app) shelvesPage() {
 			})
 			return
 		}
-		settingsBusySection(m.ShelfManual(), "", live(a.shelfManageBusy), func() {
+		settingsBusySection(m.ShelfManual(), "", live(a.manualShelfBusy), func() {
 			ui.DynamicOn(live(func() string { return manager.problem(m) }), func(text string) {
 				if text != "" {
 					settingsProblem(text, a.loadCategoryManager)
 				}
 			})
 			ui.DynamicOn(live(func() string {
-				if s.problem == nil || s.at != (shelfKey{}) {
+				if s.problem == nil || s.at != (shelfKey{}) || s.problemSmart {
 					return ""
 				}
 				return s.problem(m)
@@ -623,7 +668,7 @@ func (a *app) shelvesPage() {
 				row.Style(style.Grow(1))
 				in.OnSubmit(act(a.createManagedShelf))
 				softButton(m.SettingsCategoryCreate()).Key("shelf-create").Disabled(live(func() bool {
-					return a.shelfManageOff() || strings.TrimSpace(s.newName) == ""
+					return a.manualShelfOff() || strings.TrimSpace(s.newName) == ""
 				})).OnClick(act(a.createManagedShelf))
 			})
 		})
@@ -638,7 +683,7 @@ func (a *app) shelvesPage() {
 		})
 		some := live(func() bool { return a.smartShelves != nil && a.smartShelves.supported })
 		ui.Show(func() bool { return some() || waiting() || failed() != "" }, func() {
-			settingsSection(m.ShelfSmart(), "", func() {
+			settingsBusySection(m.ShelfSmart(), "", live(a.smartShelfBusy), func() {
 				ui.DynamicOn(waiting, func(on bool) {
 					if on {
 						settingsLoading()
@@ -649,9 +694,19 @@ func (a *app) shelvesPage() {
 						settingsProblem(text, a.loadSmartShelves)
 					}
 				})
+				ui.DynamicOn(live(func() string {
+					if s.problem == nil || s.at != (shelfKey{}) || !s.problemSmart {
+						return ""
+					}
+					return s.problem(m)
+				}), func(text string) {
+					if text != "" {
+						settingsProblem(text, nil)
+					}
+				})
 				a.shelfRows(true)
 				settingRow(m.ShelfSmartNew(), m.ShelfSmartNewHint(), func() {
-					softButton(m.SettingsCategoryCreate()).Key("shelf-smart-new").Disabled(live(a.shelfManageBusy)).OnClick(act(a.openNewSmartShelf))
+					softButton(m.SettingsCategoryCreate()).Key("shelf-smart-new").Disabled(live(a.smartShelfBusy)).OnClick(act(a.openNewSmartShelf))
 				})
 			})
 		})
@@ -663,7 +718,7 @@ func (a *app) shelvesPage() {
 			}
 			settingsSection("", "", func() {
 				settingRow(m.ShelfRestore(), m.ShelfRestoreHint(names), func() {
-					softButton(m.ShelfRestoreAction()).Key("shelf-restore").Disabled(live(a.shelfManageOff)).OnClick(act(a.restorePresetShelves))
+					softButton(m.ShelfRestoreAction()).Key("shelf-restore").Disabled(live(a.manualShelfOff)).OnClick(act(a.restorePresetShelves))
 				})
 			})
 		})
@@ -773,13 +828,14 @@ func (a *app) shelfPlainRow(key shelfKey, reveal func() bool) {
 			ui.Icon(shelfSVG(l.icon, false)).Style(style.Width(18), style.Height(18), style.NoShrink(true))
 			rowText(l.name, l.note, style.Palette.TextMuted)
 			// Hidden with opacity, so Tab still reaches the buttons and reveals them.
+			groupOff := live(func() bool { return a.shelfGroupOff(key.kind == shelfSmart) })
 			ui.Row().Style(style.Gap(2), style.NoShrink(true), style.Opacity(func() float32 { return float32(b2i(reveal())) }), ui.Animate(&popPeekTransition)).Children(func() {
 				tool := func(name, label string, icon *ui.SVG, off func() bool, do func()) ui.Element {
 					return kitIconButton(label, icon, kitButtonOpts{Variant: btnGhost, Size: sizeSM, DisabledFn: off}).Key(name).OnClick(act(do))
 				}
-				tool("up", m.SettingsMoveCategoryUp(l.name), iconUp, func() bool { return place()[0] }, func() { a.moveShelf(key, -1) })
-				tool("down", m.SettingsMoveCategoryDown(l.name), iconDown, func() bool { return place()[1] }, func() { a.moveShelf(key, 1) })
-				edit := tool("edit", m.ShelfEdit(l.name), iconPencil, nil, func() {
+				tool("up", m.SettingsMoveCategoryUp(l.name), iconUp, func() bool { return place()[0] || groupOff() }, func() { a.moveShelf(key, -1) })
+				tool("down", m.SettingsMoveCategoryDown(l.name), iconDown, func() bool { return place()[1] || groupOff() }, func() { a.moveShelf(key, 1) })
+				edit := tool("edit", m.ShelfEdit(l.name), iconPencil, groupOff, func() {
 					b, ok := a.bookshelf(key)
 					switch {
 					case ok && key.kind == shelfSmart && !b.system:
@@ -792,8 +848,8 @@ func (a *app) shelfPlainRow(key shelfKey, reveal func() bool) {
 					edit.AutoFocus()
 				}
 				if !l.system {
-					tool("delete", m.SettingsDeleteCategory(l.name), iconTrash, nil, func() {
-						if !a.shelfManageOff() {
+					tool("delete", m.SettingsDeleteCategory(l.name), iconTrash, groupOff, func() {
+						if !a.shelfGroupOff(key.kind == shelfSmart) {
 							s.show(key, shelfRowDelete)
 						}
 					})
@@ -816,7 +872,7 @@ func (a *app) shelfDeleteRow(key shelfKey) {
 	ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 		rowText(m.SettingsCategoryDeletePrompt(b.label(m)), hint, style.Palette.TextMuted)
 		softButton(m.CommonCancel()).Key("shelf-delete-cancel").OnClick(act(a.shelfManage.close)).AutoFocus()
-		kitButton(m.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, DisabledFn: live(a.shelfManageOff)}).
+		kitButton(m.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, DisabledFn: live(func() bool { return a.shelfGroupOff(key.kind == shelfSmart) })}).
 			Key("shelf-delete-confirm").OnClick(act(a.deleteShelf))
 	})
 }
@@ -824,7 +880,7 @@ func (a *app) shelfDeleteRow(key shelfKey) {
 func (a *app) shelfEditForm(key shelfKey) {
 	m := locales.In(ui.Current().Locale())
 	s := &a.shelfManage
-	saving := live(a.shelfManageBusy) // Changes made now would not be in the save, which closes the row.
+	saving := live(func() bool { return a.shelfGroupBusy(key.kind == shelfSmart) }) // Changes made now would not be in the save, which closes the row.
 	form := ui.Column().Style(style.Gap(14), style.Padding(6, 0))
 	if s.reveal {
 		s.reveal = false
@@ -852,7 +908,7 @@ func (a *app) shelfEditForm(key shelfKey) {
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			softButton(m.CommonCancel()).Key("shelf-edit-cancel").OnClick(act(s.close))
 			settingsSolidButtonLive("shelf-edit-save", func() string { return m.SettingsActionSave() },
-				live(func() bool { return a.shelfManageOff() || strings.TrimSpace(s.draft.name) == "" }), a.saveShelfEdit)
+				live(func() bool { return a.shelfGroupOff(key.kind == shelfSmart) || strings.TrimSpace(s.draft.name) == "" }), a.saveShelfEdit)
 		})
 	})
 }
