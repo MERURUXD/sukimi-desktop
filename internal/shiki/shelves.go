@@ -18,9 +18,13 @@ const (
 	shelfOverridesAPILevel = 21
 	shelfPolicyAPILevel    = 23
 	shelfIconsAPILevel     = 24
+	shelfPreviewAPILevel   = 25
 )
 
-var _ backend.SmartShelves = (*Session)(nil)
+var (
+	_ backend.SmartShelves       = (*Session)(nil)
+	_ backend.SmartShelfPreviews = (*Session)(nil)
+)
 
 func (s *Session) SmartShelvesSupported(ctx context.Context) (bool, error) {
 	c, epoch := s.conn()
@@ -38,6 +42,32 @@ func (s *Session) SmartShelves(ctx context.Context) ([]backend.SmartShelfResult,
 	out := make([]backend.SmartShelfResult, len(got))
 	for i, r := range got {
 		out[i] = smartShelfResultOf(r)
+	}
+	return out, nil
+}
+
+func (s *Session) SmartShelfPreviewSupported(ctx context.Context) (bool, error) {
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	return err == nil && level >= shelfPreviewAPILevel, err
+}
+
+func (s *Session) PreviewSmartShelf(ctx context.Context, id int64, match string, rules []backend.SmartShelfRule) (backend.SmartShelfPreview, error) {
+	got, err := callAtAPILevel(ctx, s, shelfPreviewAPILevel, func(c *client.Client) (api.ShelfPreview, error) {
+		return c.PreviewShelf(ctx, api.PreviewShelf{ID: id, Match: match, Rules: apiShelfRules(rules)})
+	})
+	if err != nil {
+		return backend.SmartShelfPreview{}, shelfError(err)
+	}
+	if len(got.Rules) != len(rules) {
+		return backend.SmartShelfPreview{}, backend.ErrIncomplete
+	}
+	out := backend.SmartShelfPreview{Matched: ints(got.Matched), Unknown: ints(got.Unknown), Rules: make([]backend.SmartShelfRulePreview, len(rules))}
+	for i, r := range got.Rules {
+		out.Rules[i] = backend.SmartShelfRulePreview{Matched: r.Matched, Without: -1, Missing: r.Missing}
+		if r.Without != nil {
+			out.Rules[i].Without = *r.Without
+		}
 	}
 	return out, nil
 }
@@ -203,16 +233,15 @@ func shelfError(err error) error {
 	return err
 }
 
-func saveSmartShelf(def backend.SmartShelfDefinition, revision int64) api.SaveShelf {
-	rules := make([]api.ShelfRule, len(def.Rules))
-	for i, r := range def.Rules {
-		rules[i] = api.ShelfRule{
-			Field:  r.Field,
-			Op:     r.Op,
-			Number: r.Number,
-			Text:   r.Text,
-		}
+func apiShelfRules(in []backend.SmartShelfRule) []api.ShelfRule {
+	rules := make([]api.ShelfRule, len(in))
+	for i, r := range in {
+		rules[i] = api.ShelfRule(r)
 	}
+	return rules
+}
+
+func saveSmartShelf(def backend.SmartShelfDefinition, revision int64) api.SaveShelf {
 	return api.SaveShelf{
 		Icon:     &def.Icon,
 		Policy:   replacementPolicy(def.Policy),
@@ -220,7 +249,7 @@ func saveSmartShelf(def backend.SmartShelfDefinition, revision int64) api.SaveSh
 		Name:     def.Name,
 		Position: def.Position,
 		Match:    def.Match,
-		Rules:    rules,
+		Rules:    apiShelfRules(def.Rules),
 	}
 }
 

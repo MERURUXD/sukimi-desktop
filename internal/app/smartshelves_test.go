@@ -111,6 +111,7 @@ type smartShelfFakeConn struct {
 	updateFn  func(ctx context.Context, id, rev int64, def backend.SmartShelfDefinition) (backend.SmartShelf, error)
 	deleteFn  func(ctx context.Context, id, rev int64) error
 	reorderFn func(ctx context.Context, items []backend.SmartShelfOrder) ([]backend.SmartShelf, error)
+	previewFn func(ctx context.Context, id int64, match string, rules []backend.SmartShelfRule) (backend.SmartShelfPreview, error) // Nil for a server without previews.
 
 	supportCalls int
 	loadCalls    int
@@ -148,6 +149,22 @@ func (f *smartShelfFakeConn) SmartShelves(ctx context.Context) ([]backend.SmartS
 		return fn(ctx, call)
 	}
 	return nil, nil
+}
+
+func (f *smartShelfFakeConn) SmartShelfPreviewSupported(context.Context) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.previewFn != nil, nil
+}
+
+func (f *smartShelfFakeConn) PreviewSmartShelf(ctx context.Context, id int64, match string, rules []backend.SmartShelfRule) (backend.SmartShelfPreview, error) {
+	f.mu.Lock()
+	fn := f.previewFn
+	f.mu.Unlock()
+	if fn == nil {
+		return backend.SmartShelfPreview{}, backend.ErrNotSupported
+	}
+	return fn(ctx, id, match, rules)
 }
 
 func (f *smartShelfFakeConn) CreateSmartShelf(ctx context.Context, def backend.SmartShelfDefinition) (backend.SmartShelf, error) {

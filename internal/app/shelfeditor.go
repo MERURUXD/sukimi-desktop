@@ -56,6 +56,8 @@ type shelfEditor struct {
 	unsure bool
 	known  map[int64]bool
 	sent   backend.SmartShelfDefinition
+
+	preview shelfPreview
 }
 
 func (e *shelfEditor) addRule(r backend.SmartShelfRule) *shelfRuleRow {
@@ -133,6 +135,9 @@ func (a *app) editSmartShelf(b bookshelf) {
 	e.baseRules = slices.Clone(stored.Rules)
 	e.setRules(stored.Rules)
 	a.shelfEditor = e
+	if a.smartShelves.previews && len(stored.Rules) > 0 {
+		a.showShelfPreview(&e.preview, stored.Matched, stored.Unknown) // Known already, so the dialog opens at its size.
+	}
 }
 
 // closeShelfEditor closes the dialog unless a save is under way or changes
@@ -429,6 +434,7 @@ func (a *app) shelfEditorBody(m locales.Messages, e *shelfEditor) {
 		ui.Column().Style(style.Gap(14), style.Padding(2, shelfEditorPad)).Children(func() {
 			a.shelfEditorName(m, e, off)
 			a.shelfRuleList(m, e, off)
+			a.shelfPreviewView(m, e, off)
 			ui.Column().Style(style.Margin(0, -rowPadX)).Children(func() {
 				check := func(name, label string, on *bool) {
 					checkRow(name, label, "", live(func() bool { return *on }), off, func() { *on = !*on; e.edited() }, nil)
@@ -574,6 +580,8 @@ func (a *app) shelfRuleLine(m locales.Messages, e *shelfEditor, r *shelfRuleRow,
 			ui.DynamicOn(live(func() string { return shelfRuleField(r.rule.Field) }), func(field string) { a.shelfRuleRest(m, e, r, field, off) })
 		})
 		ui.Spacer()
+		ui.Text(live(func() string { return e.shelfRuleCount(m, r) })).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted),
+			style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 		ui.DynamicOn(live(func() string { return a.shelfRuleText(m, *r) }), func(text string) {
 			kitIconButton(m.ShelfRuleRemove(text), iconClose, kitButtonOpts{Variant: btnGhost, Size: sizeSM, DisabledFn: off}).
 				Key("remove").OnClick(act(func() { e.removeRule(r) }))

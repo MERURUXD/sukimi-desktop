@@ -40138,3 +40138,87 @@ func ShelfEditDrop() string {
 func (msgs Messages) ShelfEditDrop() string {
 	return Catalog.Format(msgs.locale, "shelfEditDrop", nil)
 }
+
+// ShelfPreviewTotal says "共 {count, number} 部"
+// in the language the app shows.
+func ShelfPreviewTotal(count int) string {
+	return Catalog.Say("shelfPreviewTotal", map[string]any{"count": count})
+}
+
+// ShelfPreviewTotal says "共 {count, number} 部"
+// in the language of msgs.
+func (msgs Messages) ShelfPreviewTotal(count int) string {
+	return Catalog.Format(msgs.locale, "shelfPreviewTotal", map[string]any{"count": count})
+}
+
+// ShelfPreviewWorks says "{count, number} 部"
+// in the language the app shows.
+func ShelfPreviewWorks(count int) string {
+	return Catalog.Say("shelfPreviewWorks", map[string]any{"count": count})
+}
+
+// ShelfPreviewWorks says "{count, number} 部"
+// in the language of msgs.
+func (msgs Messages) ShelfPreviewWorks(count int) string {
+	return Catalog.Format(msgs.locale, "shelfPreviewWorks", map[string]any{"count": count})
+}
+
+// ShelfPreviewNone says "没有符合的作品"
+// in the language the app shows.
+func ShelfPreviewNone() string {
+	return Catalog.Say("shelfPreviewNone", nil)
+}
+
+// ShelfPreviewNone says "没有符合的作品"
+// in the language of msgs.
+func (msgs Messages) ShelfPreviewNone() string {
+	return Catalog.Format(msgs.locale, "shelfPreviewNone", nil)
+}
+
+// ShelfPreviewDrop says "去掉「{rule}」后有 {count, number} 部"
+// in the language the app shows.
+func ShelfPreviewDrop(rule string, count int) string {
+	return Catalog.Say("shelfPreviewDrop", map[string]any{"rule": rule, "count": count})
+}
+
+// ShelfPreviewDrop says "去掉「{rule}」后有 {count, number} 部"
+// in the language of msgs.
+func (msgs Messages) ShelfPreviewDrop(rule string, count int) string {
+	return Catalog.Format(msgs.locale, "shelfPreviewDrop", map[string]any{"rule": rule, "count": count})
+}
+
+// ShelfPreviewUnknown says "{count, number} 部暂时无法判断"
+// in the language the app shows.
+func ShelfPreviewUnknown(count int) string {
+	return Catalog.Say("shelfPreviewUnknown", map[string]any{"count": count})
+}
+
+// ShelfPreviewUnknown says "{count, number} 部暂时无法判断"
+// in the language of msgs.
+func (msgs Messages) ShelfPreviewUnknown(count int) string {
+	return Catalog.Format(msgs.locale, "shelfPreviewUnknown", map[string]any{"count": count})
+}
+
+// ShelfPreviewMore says "+{count, number}"
+// in the language the app shows.
+func ShelfPreviewMore(count int) string {
+	return Catalog.Say("shelfPreviewMore", map[string]any{"count": count})
+}
+
+// ShelfPreviewMore says "+{count, number}"
+// in the language of msgs.
+func (msgs Messages) ShelfPreviewMore(count int) string {
+	return Catalog.Format(msgs.locale, "shelfPreviewMore", map[string]any{"count": count})
+}
+
+// ShelfPreviewMoreAria says "再显示 {count, number} 部"
+// in the language the app shows.
+func ShelfPreviewMoreAria(count int) string {
+	return Catalog.Say("shelfPreviewMoreAria", map[string]any{"count": count})
+}
+
+// ShelfPreviewMoreAria says "再显示 {count, number} 部"
+// in the language of msgs.
+func (msgs Messages) ShelfPreviewMoreAria(count int) string {
+	return Catalog.Format(msgs.locale, "shelfPreviewMoreAria", map[string]any{"count": count})
+}

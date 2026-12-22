@@ -4440,5 +4440,12 @@
   "shelfSmartNewFailed": "Could not create the smart shelf: {detail}",
   "shelfEditDiscard": "{kind, select, new {Discard this shelf?} other {Discard changes?}}",
   "shelfEditKeep": "Keep editing",
-  "shelfEditDrop": "Discard"
+  "shelfEditDrop": "Discard",
+  "shelfPreviewTotal": "{count, plural, one {# work} other {# works}}",
+  "shelfPreviewWorks": "{count, plural, one {# work} other {# works}}",
+  "shelfPreviewNone": "No works match",
+  "shelfPreviewDrop": "Get {count, plural, one {# work} other {# works}} without “{rule}”",
+  "shelfPreviewUnknown": "Can’t tell yet for {count, plural, one {# work} other {# works}}",
+  "shelfPreviewMore": "+{count, number}",
+  "shelfPreviewMoreAria": "Show {count, number} more"
 }

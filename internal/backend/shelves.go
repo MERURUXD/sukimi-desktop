@@ -113,6 +113,31 @@ type SmartShelfResult struct {
 	Included, Excluded []int
 }
 
+// SmartShelfPreviews evaluates conditions that are not saved yet.
+type SmartShelfPreviews interface {
+	SmartShelfPreviewSupported(ctx context.Context) (bool, error)
+	// PreviewSmartShelf returns what the shelf would hold with these conditions.
+	// id applies that shelf's overrides; zero stands for a new shelf.
+	PreviewSmartShelf(ctx context.Context, id int64, match string, rules []SmartShelfRule) (SmartShelfPreview, error)
+}
+
+// SmartShelfPreview holds primary manga IDs like SmartShelfResult, and one
+// entry in Rules for each condition, in the order sent.
+type SmartShelfPreview struct {
+	Matched, Unknown []int
+	Rules            []SmartShelfRulePreview
+}
+
+// SmartShelfRulePreview counts the works that meet one condition alone.
+type SmartShelfRulePreview struct {
+	Matched int
+	// Without counts the works on the shelf if this condition were removed.
+	// It is -1 for the only condition.
+	Without int
+	// Missing means the condition names a shelf that no longer exists.
+	Missing bool
+}
+
 // SmartShelfOrder identifies a shelf, its observed Revision, and its desired
 // Position for ReorderSmartShelves.
 type SmartShelfOrder struct {

@@ -50,6 +50,7 @@ type smartShelvesState struct {
 
 	supportKnown bool
 	supported    bool
+	previews     bool // The server can evaluate conditions before they are saved.
 
 	// Monotonic sequence counters discard out-of-order async responses.
 	readSeq  uint64
@@ -185,6 +186,7 @@ func (a *app) loadSmartShelves() {
 	checkSupport := !s.supportKnown
 
 	a.later(func() func() {
+		previews := false
 		if checkSupport {
 			supported, err := server.SmartShelvesSupported(ctx)
 			if err != nil {
@@ -210,6 +212,9 @@ func (a *app) loadSmartShelves() {
 				}
 			}
 		}
+		if p, ok := server.(backend.SmartShelfPreviews); ok && checkSupport {
+			previews, _ = p.SmartShelfPreviewSupported(ctx)
+		}
 		got, err := server.SmartShelves(ctx)
 		return func() {
 			if gen != a.gen || a.smartShelves != s || readSeq != s.readSeq {
@@ -218,6 +223,7 @@ func (a *app) loadSmartShelves() {
 			if checkSupport {
 				s.supportKnown = true
 				s.supported = true
+				s.previews = previews
 			}
 			// Discard reads overtaken by a mutation; the mutation triggers its own reload.
 			if writeSeq != s.writeSeq {
