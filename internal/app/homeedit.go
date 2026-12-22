@@ -64,9 +64,11 @@ func (p *homePage) homeEditButton() {
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Justify(style.Center), style.Margin(homeEditGap, 0, 0, 0)).Children(func() {
 		ui.Show(live(func() bool { return !p.editing }), func() {
-			glassButton(ui.ButtonBase().Key("homeEdit").Label(m.HomeEdit()).Style(style.Height(ctrlH), style.Padding(0, 16), style.Radius(ctrlR)), ui.Untrack(c.Theme), false).
-				Children(func() { glassText(m.HomeEdit()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
-				OnClick(act(p.toggleHomeEdit))
+			onPage(func() {
+				glassButton(ui.ButtonBase().Key("homeEdit").Label(m.HomeEdit()).Style(style.Height(ctrlH), style.Padding(0, 16), style.Radius(ctrlR)), ui.Untrack(c.Theme), false).
+					Children(func() { glassText(m.HomeEdit()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
+					OnClick(act(p.toggleHomeEdit))
+			})
 		})
 	})
 }
@@ -592,7 +594,11 @@ func homeCardFace(m homeModule, b homeBlock, inert bool) {
 	c := ui.Current()
 	if !m.bare {
 		msgs := locales.In(c.Locale())
-		sectionHead(m.name(msgs), b.meta, b.action).Style(style.MinHeight(ctrlH), style.NoShrink(true)).IgnoreInput(inert)
+		action := b.action
+		if action != nil {
+			action = func() { onFlat(homeCardColor(ui.Untrack(c.Theme)), b.action) }
+		}
+		sectionHead(m.name(msgs), b.meta, action).Style(style.MinHeight(ctrlH), style.NoShrink(true)).IgnoreInput(inert)
 	}
 	ui.Column().Style(style.Grow(1), style.MinHeight(0)).IgnoreInput(inert).Children(func() {
 		if b.body != nil {

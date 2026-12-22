@@ -66,13 +66,14 @@ func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
 }
 
 func tintedGlassButton(b ui.Element, tint style.Color) ui.Element {
-	g := liquid{interactive: true, role: glassClear, tint: tint}
+	g := liquid{interactive: true, role: glassClear, tint: tint, ground: flatGround}
 	return b.Material(g).Style(style.Background(style.Transparent), style.BorderWidth(1), style.BorderColor(style.Transparent))
 }
 
 // glassToggle is a glassButton whose material follows its on state.
 func glassToggle(b ui.Element, t *ui.Theme, on func() bool) ui.Element {
-	ui.Effect(func() { glassButton(b, t, on()) })
+	ground := flatGround
+	ui.Effect(func() { onFlat(ground, func() { glassButton(b, t, on()) }) })
 	return b
 }
 

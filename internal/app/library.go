@@ -1237,7 +1237,7 @@ func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, le
 	)
 	b.follow(ctrl, list.state())
 	ctrl.Children(func() {
-		leftRow := ui.Row().Key("left").Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(left)
+		leftRow := ui.Row().Key("left").Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(func() { onPage(left) })
 		spacer := ui.Box().Style(style.Grow(1))
 		applyInFlowLeftClip(leftRow, spacer)
 		r := ui.Row().Key("right").Style(
@@ -1249,7 +1249,7 @@ func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, le
 		} else {
 			r.Style(style.NoShrink(true))
 		}
-		r.Children(right)
+		r.Children(func() { onPage(right) })
 		tools = r
 	})
 	return tools
