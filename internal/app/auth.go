@@ -76,6 +76,7 @@ func (a *app) connect() {
 				case errors.Is(err, backend.ErrUnsupportedAuth):
 				case shelf != nil:
 					shelf.note, a.authProblem = a.authProblem, nil
+					a.resumeOfflineCovers(shelf)
 				case away && local != nil && local.Count() > 0:
 					a.showOffline(local, a.authProblem)
 				}
@@ -130,6 +131,7 @@ func (a *app) connect() {
 				if shelf != nil {
 					// The probe succeeded but restore did not. Retain the shelf and clear the session so it remains offline.
 					a.conn, a.off = nil, shelf
+					a.resumeOfflineCovers(shelf)
 				}
 			}
 		}

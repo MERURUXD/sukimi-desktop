@@ -3,6 +3,8 @@ package app
 import (
 	"errors"
 	"path/filepath"
+	"runtime"
+	"sync"
 	"testing"
 	"time"
 
@@ -720,4 +722,87 @@ func TestChapterViewReflectsOfflineQueueState(t *testing.T) {
 	if l, ok := vAfter.line(lineKey{kind: lineChapter, id: 12}); !ok || a.lineState(vAfter, l).offlineWait {
 		t.Fatalf("after queue clear, rebuilt view should report offlineWait=false")
 	}
+}
+
+func TestShowOfflineCoverWorkersBoundedAndCancelOnResetSession(t *testing.T) {
+	const workCount = 180
+	coverPNG := pngOf(t, 384, 768)
+	root, st := seedOfflineStoreWithCovers(t, workCount, coverPNG)
+	beforeFiles := snapshotDirFiles(t, root)
+
+	var (
+		postMu sync.Mutex
+		posts  []func()
+	)
+	drainPosts := func() {
+		for {
+			postMu.Lock()
+			if len(posts) == 0 {
+				postMu.Unlock()
+				return
+			}
+			batch := posts
+			posts = nil
+			postMu.Unlock()
+			for _, fn := range batch {
+				fn()
+			}
+		}
+	}
+
+	a := newApp(&config{}, nil, func(fn func()) {
+		postMu.Lock()
+		posts = append(posts, fn)
+		postMu.Unlock()
+	})
+	t.Cleanup(func() {
+		a.stop()
+		a.coverWork.Wait()
+		drainPosts()
+	})
+
+	runtime.GC()
+	beforeG := runtime.NumGoroutine()
+	a.showOffline(st, nil)
+	afterShowG := runtime.NumGoroutine()
+	spawned := afterShowG - beforeG
+
+	// Queue on-demand cover loads (no-op if legacy code already spawned all N goroutines).
+	for i := range a.off.shelf {
+		a.wantCover(a.off.shelf[i].m)
+	}
+
+	// Immediately cancel the session and measure how quickly background cover work exits.
+	cancelStart := time.Now()
+	a.resetSession()
+
+	done := make(chan struct{})
+	go func() {
+		a.coverWork.Wait()
+		for a.inflight.Load() > 0 {
+			drainPosts()
+			time.Sleep(2 * time.Millisecond)
+		}
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("offline cover workers did not exit within 10s after resetSession")
+	}
+	cancelElapsed := time.Since(cancelStart)
+	drainPosts()
+
+	t.Logf("offline worker metrics: works=%d beforeG=%d afterShowG=%d spawned=%d cancelElapsed=%v",
+		workCount, beforeG, afterShowG, spawned, cancelElapsed)
+
+	// Allow a small margin for runtime/GC goroutines, but spawning O(N) goroutines (180) must fail.
+	if spawned > coverWorkers+4 {
+		t.Fatalf("showOffline spawned %d goroutines for %d works; want bounded by coverWorkers (%d)", spawned, workCount, coverWorkers)
+	}
+	if cancelElapsed > 150*time.Millisecond {
+		t.Fatalf("offline cover workers took %v to exit after resetSession; expected prompt cancellation", cancelElapsed)
+	}
+	assertDirFilesUnchanged(t, root, beforeFiles)
 }

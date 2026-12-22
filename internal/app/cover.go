@@ -39,10 +39,16 @@ const (
 
 type coverInKey struct{ id int }
 
-// coverLoading requires a cover path, no failure, and an active cover worker queue.
+// coverLoading requires a cover source, no failure, and an active cover worker queue.
 // Without workers or after failure, use a static placeholder rather than a perpetual shimmer.
 func (a *app) coverLoading(m *manga) bool {
-	return m.image == nil && m.path != "" && !m.coverFailed && a.coverJobs != nil
+	if m.image != nil || m.coverFailed {
+		return false
+	}
+	if m.offlineCover {
+		return a.offlineCoverJobs != nil
+	}
+	return m.path != "" && a.coverJobs != nil
 }
 
 // coverShimmer draws the loading sweep inside an already clipped box; omit it in reduced motion.
@@ -181,8 +187,18 @@ func (a *app) coverMangas(yield func(*manga) bool) {
 	if a.detail != nil && a.detail.m != nil && !yield(a.detail.m) {
 		return
 	}
-	if a.reader != nil && a.reader.d.m != nil {
-		yield(a.reader.d.m)
+	if a.reader != nil && a.reader.d.m != nil && !yield(a.reader.d.m) {
+		return
+	}
+	if a.off != nil {
+		for _, w := range a.off.shelf {
+			if w.m != nil && !yield(w.m) {
+				return
+			}
+		}
+		if a.off.open != nil && a.off.open.m != nil {
+			yield(a.off.open.m)
+		}
 	}
 }
 
