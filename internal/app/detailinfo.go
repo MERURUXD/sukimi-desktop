@@ -666,6 +666,13 @@ func glassInnerTint(tk uiTokens) style.Color {
 	return style.RGBA(0, 0, 0, 0.03)
 }
 
+func glassInnerBorder(tk uiTokens) style.Color {
+	if tk.HighContrast {
+		return tk.Border
+	}
+	return tk.Hairline
+}
+
 func (a *app) stripCatchUpCell(d *detail, cu catchUpCellState, m locales.Messages, tk uiTokens) {
 	full := m.DetailCatchUpButtonAria(formatEstShort(m, cu.dur), cu.unread)
 	btn := ui.ButtonBase().Key("strip-catchup").Label(full).Tooltip(full).Style(
@@ -906,7 +913,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 							if badge != "" {
 								ui.Box().Style(
 									style.Height(20), style.Padding(0, 8), style.Radius(10),
-									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 									style.Align(style.Center),
 								).Children(func() {
 									ui.Text(badge).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary), style.SingleLine(true))
@@ -926,7 +933,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 						if len(metrics) > 0 {
 							ui.Row().Style(
 								style.Radius(radiusMD), style.Padding(10, 4),
-								style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+								style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 								style.Align(style.Stretch),
 							).Children(func() {
 								for i, mt := range metrics {
@@ -989,7 +996,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 									for _, cr := range model.collapsed {
 										ui.Row().Style(
 											style.Gap(10), style.Padding(8, 12), style.Radius(radiusMD),
-											style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+											style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 											style.Align(style.Center),
 										).Children(func() {
 											ui.Text(cr.srcName).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.Ink), style.SingleLine(true))
@@ -1536,7 +1543,7 @@ func (a *app) forecastRhythmChart(d *detail, model forecastChartModel, now time.
 	// Outer box intentionally omits Overflow(Clip) so floating rsTip is never clipped.
 	chart := ui.Box().Key("forecast-rhythm-chart").Label(m.DetailForecastChartAria()).Style(
 		style.Width(style.Fill), style.Height(chartH), style.Radius(14),
-		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 	)
 	size := chart.Size()
 	hv := ui.NewSignal(forecastHit{lane: -1})
@@ -1982,7 +1989,7 @@ func (a *app) catchUpSheet(d *detail) {
 							if badge != "" {
 								ui.Box().Style(
 									style.Height(20), style.Padding(0, 8), style.Radius(10),
-									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 									style.Align(style.Center),
 								).Children(func() {
 									ui.Text(badge).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary), style.SingleLine(true))
@@ -2012,7 +2019,7 @@ func (a *app) catchUpSheet(d *detail) {
 					remain := max(readspeed.MinSamples-have, 1)
 					ui.Column().Style(
 						style.Gap(10), style.Padding(16, 16), style.Radius(14),
-						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 					).Children(func() {
 						ui.Text(m.DetailCatchUpInsufficientHeading(readspeed.MinSamples)).Style(
 							style.FontSize(fontBody), style.FontWeight(600), style.TextColor(tk.Ink),
@@ -2061,7 +2068,7 @@ func (a *app) catchUpSheet(d *detail) {
 				}
 				ui.Row().Style(
 					style.Radius(radiusMD), style.Padding(10, 4),
-					style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+					style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 					style.Align(style.Stretch),
 				).Children(func() {
 					for i, x := range stats {
@@ -2084,7 +2091,7 @@ func (a *app) catchUpSheet(d *detail) {
 				} else if !hasEst {
 					ui.Row().Style(
 						style.Padding(12, 14), style.Radius(14),
-						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 					).Children(func() {
 						ui.Text(m.DetailCatchUpUnknownPagesNote()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
 					})
@@ -2473,7 +2480,7 @@ func (a *app) catchUpPlanCard(segs []catchUpSeg, typical int, accent, onAccent s
 	totalH := catchUpPlanTop + catchUpPlanBarH + catchUpPlanBot
 	card := ui.Box().Key("catchup-plan-chart").Label(m.DetailCatchUpPlanAria()).Style(
 		style.Width(style.Fill), style.Height(totalH), style.Radius(14),
-		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 	)
 	size := card.Size()
 	hv := ui.NewSignal(-1)
@@ -2671,7 +2678,7 @@ func (a *app) catchUpPaceCard(samples []catchUpPaceSample, median time.Duration,
 	totalH := catchUpPaceTop + catchUpPacePlotH + catchUpPaceAxisB + catchUpPacePadY
 	chart := ui.Box().Key("catchup-pace-chart").Label(m.DetailCatchUpPaceAria()).Style(
 		style.Width(style.Fill), style.Height(totalH), style.Radius(14),
-		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 	)
 	size := chart.Size()
 	hv := ui.NewSignal(-1)
@@ -2930,7 +2937,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 							if badge != "" {
 								ui.Box().Style(
 									style.Height(20), style.Padding(0, 8), style.Radius(10),
-									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 									style.Align(style.Center),
 								).Children(func() {
 									ui.Text(badge).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary), style.SingleLine(true))
@@ -2991,7 +2998,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 				}
 				ui.Row().Style(
 					style.Radius(radiusMD), style.Padding(10, 4),
-					style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+					style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 					style.Align(style.Stretch),
 				).Children(func() {
 					for i, x := range stats {
@@ -3028,7 +3035,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 								}
 								ui.Box().Style(
 									style.Height(18), style.Padding(0, 7), style.Radius(9),
-									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 									style.Align(style.Center),
 								).Children(func() {
 									ui.Text(gLbl).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
@@ -3645,7 +3652,7 @@ func (a *app) timelineVisualCard(model timelineChartModel, metric *timelineMetri
 	// Outer container omits Overflow(Clip) so floating rsTip is never clipped.
 	card := ui.Column().Style(
 		style.Width(style.Fill), style.Radius(14),
-		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 	)
 	hv := ui.NewSignal(-1)
 	var hoverAt time.Time
