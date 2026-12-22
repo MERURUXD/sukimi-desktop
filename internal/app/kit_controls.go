@@ -514,7 +514,7 @@ func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.T
 				b.Label(m.CommonClear())
 			}
 			b.Children(func() {
-				animIcon(iconClose, 10, iconAnimOpts{Hovered: clearHov.Get, Color: tk.InkSecondary})
+				animIcon(iconClear, 10, iconAnimOpts{Hovered: clearHov.Get, Color: tk.InkSecondary})
 			})
 			b.OnClick(clear)
 		})
