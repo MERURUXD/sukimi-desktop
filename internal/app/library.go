@@ -511,7 +511,11 @@ func (a *app) startCoverWorkers() {
 					continue
 				}
 				a.post(func() {
-					if gen != a.gen || j.m.path != j.src.path || j.m.coverStamp != j.src.stamp || !a.hasCoverManga(j.m) {
+					if gen != a.gen || j.m.path != j.src.path || j.m.coverStamp != j.src.stamp {
+						return
+					}
+					if !a.hasCoverManga(j.m) {
+						j.m.requested = false
 						return
 					}
 					if err != nil {

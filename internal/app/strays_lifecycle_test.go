@@ -292,7 +292,6 @@ func TestStraysSearchLifecyclePrunesAndCancels(t *testing.T) {
 	}
 
 	// Populate round 2 results, then clearSearch().
-	secondCtx := a.search.ctx
 	hit2 := &searchHit{src: source{id: "src-b", name: "图源 B"}, status: map[int]backend.MangaStatus{}, inLib: map[int]bool{}}
 	a.search.hits = []*searchHit{hit2}
 	a.searchDone(a.search, hit2, backend.Page[backend.Manga]{
@@ -302,13 +301,18 @@ func TestStraysSearchLifecyclePrunesAndCancels(t *testing.T) {
 	a.replaceCover(hit2.items[0], bmp2, sz2)
 
 	a.clearSearch()
-	if secondCtx.Err() == nil {
-		t.Errorf("round 2 search context was not canceled on clearSearch")
-	}
 	if len(a.strays) != 0 || len(a.covers) != 0 || a.coverBytes != 0 {
 		t.Errorf("round 2 strays/covers not pruned on clearSearch: strays=%d covers=%d bytes=%d",
 			len(a.strays), len(a.covers), a.coverBytes)
 	}
+	if a.search.ctx == nil || a.search.slots == nil {
+		t.Errorf("clearSearch cleared ctx/slots: ctx=%v slots=%v", a.search.ctx != nil, a.search.slots != nil)
+	}
+
+	// Late retrySearch after clearSearch (or with nil ctx/slots) must not panic.
+	a.search.cancel()
+	a.retrySearch(a.search, hit2)
+	a.searchOne(&search{}, hit2)
 }
 
 type gatedCoverConn struct {
@@ -404,6 +408,93 @@ func TestStraysLateCoverCallbackDroppedAfterCloseSource(t *testing.T) {
 	}
 	if stray.image != nil {
 		t.Errorf("late cover callback wrote bitmap onto pruned stray")
+	}
+	if stray.requested {
+		t.Errorf("late cover callback did not reset requested=false when dropping cover")
+	}
+}
+
+// TestStraysCoverLoadsForLibraryAddMatches verifies that fresh libraryManga copies
+// held in a.libraryAdd.matches (not present in a.mangas or a.strays by pointer)
+// are recognized by hasCoverManga and receive their decoded covers.
+func TestStraysCoverLoadsForLibraryAddMatches(t *testing.T) {
+	var (
+		mu      sync.Mutex
+		pending []func()
+		posted  = make(chan struct{}, 4)
+	)
+	a := newApp(&config{}, nil, func(fn func()) {
+		mu.Lock()
+		pending = append(pending, fn)
+		mu.Unlock()
+		select {
+		case posted <- struct{}{}:
+		default:
+		}
+	})
+	t.Cleanup(a.stop)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	a.now = time.Unix(1_700_000_000, 0)
+
+	conn := &gatedCoverConn{
+		started: make(chan struct{}, 1),
+		release: make(chan struct{}),
+		data:    pngOf(t, 48, 64),
+	}
+	a.conn = conn
+	a.startCoverWorkers()
+
+	// Library already has id=9601 under one pointer, while prepareLibraryAdd creates
+	// a fresh libraryManga copy in op.matches with the same id but a distinct pointer.
+	libEntry := &manga{id: 9601, title: "同名作品", path: "/cover/match-9601"}
+	a.mangas = []*manga{libEntry}
+	target := &manga{id: 9602, title: "同名作品", path: "/cover/target-9602"}
+	matchCopy := libraryManga(backend.Manga{ID: 9601, Title: "同名作品", Cover: "/cover/match-9601"})
+	a.libraryAdd = &libraryAddition{
+		target:  target,
+		matches: []*manga{matchCopy},
+		phase:   libraryAddConfirm,
+		sheet:   true,
+	}
+
+	if !a.hasCoverManga(matchCopy) {
+		t.Fatalf("hasCoverManga(matchCopy) = false, want true while libraryAdd dialog is open")
+	}
+	a.wantCover(matchCopy)
+
+	select {
+	case <-conn.started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for cover worker to start Fetch for libraryAdd match")
+	}
+	close(conn.release)
+	select {
+	case <-posted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for libraryAdd match cover UI callback")
+	}
+
+	mu.Lock()
+	cbs := pending
+	pending = nil
+	mu.Unlock()
+	for _, fn := range cbs {
+		fn()
+	}
+
+	if matchCopy.image == nil {
+		t.Fatalf("libraryAdd match cover was dropped instead of decoded onto matchCopy")
+	}
+	if !matchCopy.requested {
+		t.Errorf("matchCopy.requested = false after cover landed, want true")
+	}
+	if a.coverBytes == 0 {
+		t.Errorf("a.coverBytes = 0 after libraryAdd match cover landed, want > 0")
+	}
+
+	a.cancelLibraryAdd()
+	if a.hasCoverManga(matchCopy) {
+		t.Errorf("hasCoverManga(matchCopy) = true after cancelLibraryAdd, want false")
 	}
 }
 

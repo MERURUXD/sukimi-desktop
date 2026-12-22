@@ -624,8 +624,8 @@ func (a *app) pruneStrays() {
 	}
 	keep := a.activeStrayIDs()
 	removed := false
-	for id := range a.strays {
-		if a.mangaByID(id) != nil || !keep[id] {
+	for id, m := range a.strays {
+		if a.mangaByID(id) == m || !keep[id] {
 			delete(a.strays, id)
 			removed = true
 		}

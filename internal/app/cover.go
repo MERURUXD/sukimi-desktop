@@ -213,6 +213,31 @@ func (a *app) hasCoverManga(target *manga) bool {
 	if a.reader != nil && a.reader.d != nil && a.reader.d.m == target {
 		return true
 	}
+	if a.browse != nil {
+		if a.browse.open != nil && slices.Contains(a.browse.open.items, target) {
+			return true
+		}
+		for _, r := range a.browse.pins {
+			if r != nil && slices.Contains(r.items, target) {
+				return true
+			}
+		}
+	}
+	if a.search != nil {
+		for _, h := range a.search.hits {
+			if h != nil && slices.Contains(h.items, target) {
+				return true
+			}
+		}
+		for _, h := range a.search.order {
+			if h != nil && slices.Contains(h.items, target) {
+				return true
+			}
+		}
+	}
+	if a.libraryAdd != nil && (a.libraryAdd.target == target || slices.Contains(a.libraryAdd.matches, target)) {
+		return true
+	}
 	if a.migSheet != nil && (a.migSheet.from == target || a.migSheet.to == target) {
 		return true
 	}

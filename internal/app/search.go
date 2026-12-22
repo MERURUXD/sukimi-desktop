@@ -99,19 +99,14 @@ func (a *app) sourcesFailed(s *search) bool {
 
 func (a *app) clearSearch() {
 	a.searchInput = ""
+	if a.section == sectionSearch && a.search != nil {
+		a.section = a.search.back
+		if a.section == "" {
+			a.section = sectionLib
+		}
+	}
 	if s := a.search; s != nil {
-		if a.section == sectionSearch {
-			a.section = s.back
-			if a.section == "" {
-				a.section = sectionLib
-			}
-		}
-		s.gen++
-		if s.cancel != nil {
-			s.cancel()
-		}
 		s.q, s.hits, s.order, s.pending, s.lib = "", nil, nil, false, stripState{}
-		s.ctx, s.cancel, s.slots = nil, nil, nil
 		a.pruneStrays()
 	}
 }
@@ -132,6 +127,9 @@ func (a *app) searchSources(s *search) {
 // searchOne takes a slot in this round and abandons queued work on cancellation. Apply results only to their own search round and active app session.
 func (a *app) searchOne(s *search, h *searchHit) {
 	gen, q, src, slots, round := s.gen, s.q, h.src, s.slots, s.ctx
+	if slots == nil || round == nil {
+		return
+	}
 	sess := a.conn
 	a.later(func() func() {
 		select {
