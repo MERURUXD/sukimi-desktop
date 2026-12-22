@@ -238,6 +238,9 @@ func (a *app) showDetail(m *manga) *detail {
 	d := &detail{m: m, loading: true}
 	a.loadTrackPanel(m.id)
 	if old := a.detail; old != nil {
+		if a.readerReqDetail == old && a.screen != screenReader {
+			a.cancelReaderRequest()
+		}
 		if a.readerDetail() != old {
 			old.cancelLoad()
 		}

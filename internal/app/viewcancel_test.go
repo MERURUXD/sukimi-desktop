@@ -280,3 +280,43 @@ func TestDropDetailPreservesActiveReaderRefresh(t *testing.T) {
 	release()
 	h.until("reader detail refresh completed", func() bool { return !d.refreshing })
 }
+
+func TestDetailSwitchCancelsOldDetailReaderOpenRequest(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 2
+	h.fake.Chapters = 3
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) == 2 })
+
+	dA := h.a.openDetail(h.a.mangas[0])
+	h.until("detail A loaded", func() bool { return !dA.loading && !dA.refreshing && len(dA.chapters) == 3 })
+	h.until("idle before test", func() bool { return h.a.inflight.Load() == 0 })
+
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+
+	act(func() { h.a.openReaderAt(dA, 0, "", readerStart{}) })()
+	h.until("detail A chapter pages held", func() bool {
+		w, _ := h.fake.Held("ChapterPages")
+		return w == 1
+	})
+
+	dB := h.a.openDetail(h.a.mangas[1])
+	h.until("detail B loaded", func() bool { return dB != nil && !dB.loading && !dB.refreshing })
+
+	_ = h.drainWithin("old detail reader open canceled on detail switch", func() bool {
+		w, dr := h.fake.Held("ChapterPages")
+		return w == 0 && dr == 1 && h.a.inflight.Load() == 0
+	}, 150*time.Millisecond)
+
+	waiting, dropped := h.fake.Held("ChapterPages")
+	if waiting != 0 || dropped != 1 {
+		t.Errorf("ChapterPages after switching detail: waiting=%d dropped=%d; want waiting=0 dropped=1", waiting, dropped)
+	}
+	if inflight := h.a.inflight.Load(); inflight != 0 {
+		t.Errorf("inflight=%d after switching detail; want 0", inflight)
+	}
+	if len(h.a.toasts) != 0 {
+		t.Errorf("unexpected toasts after switching detail: %d", len(h.a.toasts))
+	}
+}
