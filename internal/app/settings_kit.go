@@ -178,8 +178,12 @@ func settingLineWith(o settingOpts, left, control func()) ui.Element {
 					return 1
 				}))
 			}
-			if control != nil {
+			switch {
+			case control == nil:
+			case settingsBareDepth > 0:
 				control()
+			default:
+				onFlat(kitTokens().Surface, control)
 			}
 		})
 	})

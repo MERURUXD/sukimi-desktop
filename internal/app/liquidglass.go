@@ -21,6 +21,7 @@ type liquid struct {
 	rev         int // Track glassRev so a settings change repaints the material.
 	role        glassRole
 	reflect     *glassReflectParams // Component Lab per-element reflection override.
+	ground      mygostyle.Color     // The opaque color under the element, when known (see onFlat).
 }
 
 // AttachMaterial gives each interactive glass element its own hover and press tweens.
@@ -113,7 +114,7 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 		shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
 		paintLiquidGlass(p, area, glassShape{
 			platter: shape, radii: radii, platterTint: g.tint, alpha: 1, frost: style == glassFrost,
-			role: g.role, styleMix: 1, reflect: g.reflect,
+			role: g.role, styleMix: 1, reflect: g.reflect, ground: g.ground,
 		}, glassLookFor(p.Theme().Dark, style), g.hover)
 	}
 }
@@ -410,6 +411,7 @@ type glassShape struct {
 	role          glassRole
 	externalGlass bool
 	reflect       *glassReflectParams
+	ground        mygostyle.Color // Paint over this color instead of reading the backdrop. Regular glass only.
 }
 
 func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover float32) {
