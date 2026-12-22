@@ -339,7 +339,10 @@ func TestCategoryManagerRefreshSynchronizesRefsAndRetainsCoverRetry(t *testing.T
 	if a.mangaByID(1) != old || old.requested || old.image != nil || a.mangaByID(2) != covered || covered.image != cover || !covered.tinted || covered.hue != .2 {
 		t.Fatal("Work identity or existing cover was lost, or a failed request for a missing cover could not be retried")
 	}
-	for _, ref := range []*manga{old, a.detail.m, a.reader.d.m, a.strays[1]} {
+	if a.strays[1] != nil {
+		t.Fatalf("Library manga 1 remained in a.strays after snapshot refresh: %+v", a.strays[1])
+	}
+	for _, ref := range []*manga{old, a.detail.m, a.reader.d.m, &copyForStray} {
 		if ref.title != fresh.Title || !slices.Equal(ref.categories, []int{1}) || ref.total == 0 {
 			t.Fatal("Cache for the work with the same ID was not synced")
 		}

@@ -205,26 +205,33 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 	d := &a.drafts
 	id := k.id
 	hovered := ui.NewSignal(false)
-	tile := settingsTile().Key("cat-" + k.name)
-	tile.OnHover(func(in bool) { hovered.Set(in) })
-	show := func() bool { return hovered.Get() || tile.FocusWithin() }
+	var tile ui.Element
 	if pos >= 0 {
-		tile.Style(style.Background(func() style.Color {
-			tk := kitTokens()
-			if show() {
-				return tk.Surface.Mix(tk.Ink, 0.04)
-			}
-			return tk.Surface
-		}))
+		tile = settingsListTile()
+		tile.OnHover(hovered.Set)
+	} else {
+		tile = settingsTile()
 	}
+	tile.Key("cat-" + k.name)
+	show := func() bool { return hovered.Get() || tile.FocusWithin() }
 	deleting := m.remove != nil && m.remove.id == id
 	tile.Children(func() {
+		if deleting {
+			settingsConfirmRow(settingsConfirmOpts{
+				Title:           msgs.SettingsCategoryDeletePrompt(k.name),
+				Hint:            msgs.SettingsCategoryDeleteHint(),
+				ConfirmLabel:    msgs.SettingsActionDelete(),
+				ConfirmKey:      "settings-category-delete-confirm",
+				ConfirmVariant:  btnDanger,
+				CancelDisabled:  !m.action.idle(),
+				ConfirmDisabled: busy,
+				OnCancel:        a.cancelCategoryDeletion,
+				OnConfirm:       a.confirmCategoryDeletion,
+			})
+			return
+		}
 		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 			switch {
-			case deleting:
-				rowText(msgs.SettingsCategoryDeletePrompt(k.name), msgs.SettingsCategoryDeleteHint(), style.Palette.TextMuted)
-				softButton(msgs.CommonCancel()).Disabled(!m.action.idle()).OnClick(act(a.cancelCategoryDeletion))
-				kitButton(msgs.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: busy}).Key("settings-category-delete-confirm").OnClick(act(a.confirmCategoryDeletion))
 			case pos >= 0 && d.renameID == id:
 				cancel := act(func() { d.renameID, d.renameSent = 0, false })
 				save := act(func() {
@@ -258,7 +265,7 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 				if pos < 0 {
 					return
 				}
-				ui.Show(show, func() {
+				settingsRowActions(show, func() {
 					off := busy || m.remove != nil
 					toolButton("up", msgs.SettingsMoveCategoryUp(k.name), iconUp, off || pos == 0, func() { a.moveCategory(id, -1) })
 					toolButton("down", msgs.SettingsMoveCategoryDown(k.name), iconDown, off || pos == total-1, func() { a.moveCategory(id, 1) })
@@ -455,24 +462,41 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 	}
 	_, signed := a.conn.(backend.SignedStores)
 	settingsListTile().Key("store-" + s.indexURL).Label(name).Children(func() {
+		if removing {
+			settingsConfirmRow(settingsConfirmOpts{
+				Title:           m.SettingsRemoveExtensionPrompt(name),
+				Hint:            m.SettingsRemoveExtensionHint(),
+				ConfirmLabel:    m.SettingsRemove(),
+				ConfirmKey:      "settings-extension-remove-confirm",
+				ConfirmVariant:  btnDanger,
+				CancelDisabled:  e.action != extensionStoreIdle,
+				ConfirmDisabled: busy,
+				OnCancel:        a.cancelExtensionStoreRemoval,
+				OnConfirm:       a.confirmExtensionStoreRemoval,
+			})
+			return
+		}
+		if change != nil {
+			settingsConfirmRow(settingsConfirmOpts{
+				Body: func() {
+					ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
+						settingName(m.SettingsExtensionKeyChangedTitle(name))
+						settingHint(m.SettingsExtensionKeyPinned(change.Fingerprint))
+						settingHint(m.SettingsExtensionKeyPublished(change.NewFingerprint))
+						settingHint(m.SettingsExtensionKeyChangedHint())
+					})
+				},
+				ConfirmLabel:    m.SettingsExtensionKeyTrust(),
+				ConfirmKey:      "settings-extension-key-trust",
+				ConfirmVariant:  btnPrimary,
+				CancelDisabled:  e.action != extensionStoreIdle,
+				ConfirmDisabled: busy,
+				OnCancel:        a.cancelStoreKeyChange,
+				OnConfirm:       a.trustStoreKey,
+			})
+			return
+		}
 		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
-			if removing {
-				rowText(m.SettingsRemoveExtensionPrompt(name), m.SettingsRemoveExtensionHint(), style.Palette.TextMuted)
-				softButton(m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(act(a.cancelExtensionStoreRemoval))
-				kitButton(m.SettingsRemove(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: busy}).Key("settings-extension-remove-confirm").OnClick(act(a.confirmExtensionStoreRemoval))
-				return
-			}
-			if change != nil {
-				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
-					settingName(m.SettingsExtensionKeyChangedTitle(name))
-					settingHint(m.SettingsExtensionKeyPinned(change.Fingerprint))
-					settingHint(m.SettingsExtensionKeyPublished(change.NewFingerprint))
-					settingHint(m.SettingsExtensionKeyChangedHint())
-				})
-				softButton(m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(act(a.cancelStoreKeyChange))
-				settingsSolidButton("settings-extension-key-trust", m.SettingsExtensionKeyTrust(), busy, a.trustStoreKey)
-				return
-			}
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))

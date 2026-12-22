@@ -399,8 +399,6 @@ func labIconLabel(m locales.Messages, name string) string {
 		return m.LabIconNameBook()
 	case "book-check":
 		return m.LabIconNameBookCheck()
-	case "books":
-		return m.LabIconNameBooks()
 	case "book-open":
 		return m.LabIconNameBookOpen()
 	case "bookmark":
@@ -527,6 +525,8 @@ func labIconLabel(m locales.Messages, name string) string {
 		return m.LabIconNameWindowRestore()
 	case "x":
 		return m.LabIconNameX()
+	case "x-small":
+		return m.LabIconNameXSmall()
 	case "heart":
 		return m.LabIconNameHeart()
 	case "hourglass":

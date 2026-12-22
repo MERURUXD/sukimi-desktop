@@ -36,12 +36,13 @@ func pngOf(t *testing.T, w, h int) []byte {
 }
 
 func TestMakeCoverShrinksLargeCovers(t *testing.T) {
-	bmp, size, _, _, tinted, pal, err := makeCover(pngOf(t, 720, 1080), 320)
+	c, err := makeCover(pngOf(t, 720, 1080), 320)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w, h := bmp.Size(); w != 320 || h != 480 || size != 4*320*480 {
-		t.Errorf("Resized to %d×%d, %d bytes; want 320×480", w, h, size)
+	tinted, pal := c.tinted, c.palette
+	if w, h := c.bmp.Size(); w != 320 || h != 480 || c.size != 4*320*480 {
+		t.Errorf("Resized to %d×%d, %d bytes; want 320×480", w, h, c.size)
 	}
 	if !tinted || !pal.ok {
 		t.Errorf("Red cover yielded no dominant tint or four-color palette: tinted=%v pal=%v", tinted, pal.ok)
@@ -53,21 +54,21 @@ func TestMakeCoverShrinksLargeCovers(t *testing.T) {
 	if sum < 0.99 || sum > 1.01 {
 		t.Errorf("Four-color palette weights sum to %v, want approximately 1", sum)
 	}
-	bmp, _, _, _, _, _, err = makeCover(pngOf(t, 30, 40), 320)
+	c, err = makeCover(pngOf(t, 30, 40), 320)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w, h := bmp.Size(); w != 30 || h != 40 {
+	if w, h := c.bmp.Size(); w != 30 || h != 40 {
 		t.Errorf("Small image was resized to %d×%d", w, h)
 	}
-	bmp, _, _, _, _, _, err = makeCover(pngOf(t, 400, 4000), 320)
+	c, err = makeCover(pngOf(t, 400, 4000), 320)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w, h := bmp.Size(); h != 640 || w != 64 {
+	if w, h := c.bmp.Size(); h != 640 || w != 64 {
 		t.Errorf("Tall image was resized to %d×%d, want 64×640", w, h)
 	}
-	if _, _, _, _, _, _, err := makeCover([]byte("不是图"), 320); err == nil {
+	if _, err := makeCover([]byte("不是图"), 320); err == nil {
 		t.Error("Invalid data produced no error")
 	}
 }
@@ -75,15 +76,15 @@ func TestMakeCoverShrinksLargeCovers(t *testing.T) {
 // MyGO decodes EXIF orientation and scales the cover to the height limit.
 func TestCoverWithExifOrientation(t *testing.T) {
 	data := jpegWithOrientation(t, 8, 8, 6)
-	if bmp, _, _, _, _, _, err := makeCover(data, 4); err != nil || bmp == nil {
+	if c, err := makeCover(data, 4); err != nil || c.bmp == nil {
 		t.Errorf("Image with an orientation tag failed to decode: %v", err)
 	}
-	bmp, size, _, _, _, _, err := makeCover(data, 2)
+	c, err := makeCover(data, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w, h := bmp.Size(); max(w, h) > 4 || size != 4*w*h {
-		t.Errorf("Cover decoded by mygo was not resized to the height limit: %d×%d, %d bytes accounted for", w, h, size)
+	if w, h := c.bmp.Size(); max(w, h) > 4 || c.size != 4*w*h {
+		t.Errorf("Cover decoded by mygo was not resized to the height limit: %d×%d, %d bytes accounted for", w, h, c.size)
 	}
 }
 
@@ -156,10 +157,11 @@ func TestCoverReplaceDropsOldBytes(t *testing.T) {
 	}
 
 	// Replace the bitmap for this manga with one of a different size and byte count.
-	big, bigBytes, _, _, _, _, err := makeCover(pngOf(t, 120, 160), 120)
+	c, err := makeCover(pngOf(t, 120, 160), 120)
 	if err != nil {
 		t.Fatal(err)
 	}
+	big, bigBytes := c.bmp, c.size
 	h.a.replaceCover(m, big, bigBytes)
 	if m.image != big {
 		t.Fatal("Cover was not replaced")
@@ -172,10 +174,11 @@ func TestCoverReplaceDropsOldBytes(t *testing.T) {
 	}
 
 	// Replace it again; the accounting should still include only the current bitmap.
-	again, againBytes, _, _, _, _, err := makeCover(pngOf(t, 120, 160), 120)
+	c, err = makeCover(pngOf(t, 120, 160), 120)
 	if err != nil {
 		t.Fatal(err)
 	}
+	again, againBytes := c.bmp, c.size
 	h.a.replaceCover(m, again, againBytes)
 	if h.a.coverBytes != againBytes {
 		t.Fatalf("Cache accounts for %d bytes after the second replacement, want %d", h.a.coverBytes, againBytes)
@@ -194,10 +197,11 @@ func TestTrimCoversDropsUnreferencedEntries(t *testing.T) {
 	h.until("cover", h.coversLoaded)
 
 	m := h.a.visible[0]
-	orphan, _, _, _, _, _, err := makeCover(pngOf(t, 120, 160), 120)
+	c, err := makeCover(pngOf(t, 120, 160), 120)
 	if err != nil {
 		t.Fatal(err)
 	}
+	orphan := c.bmp
 	// Seed an entry without a manga reference, such as an old cover whose discarded manga no longer references it.
 	h.a.covers[orphan] = &coverUse{seen: h.a.now.Add(-2 * coverKeep), bytes: 4096}
 	h.a.coverBytes += 4096

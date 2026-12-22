@@ -102,7 +102,7 @@ func TestTagFilterIncludeExclude(t *testing.T) {
 	if n := f.active(); n != 1 {
 		t.Fatalf("unexpected badge count: %d", n)
 	}
-	if tags := h.a.shelfTags(); len(tags) == 0 || tags[0].Name != "奇幻" {
+	if tags := h.a.shelfFilterMeta().tags; len(tags) == 0 || tags[0].Name != "奇幻" {
 		t.Fatalf("unexpected tag list: %v", tags)
 	}
 }

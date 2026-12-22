@@ -169,7 +169,11 @@ func (a *app) menuBarView(closeBar func()) {
 	})
 	c.Root().Style(style.Background(style.Transparent))
 	a.syncHomeHide()
-	ui.Watch(epoch.Get, func(_, _ int) { a.syncHomeHide() })
+	ui.Watch(epoch.Get, func(_, _ int) {
+		if a.syncHomeHide() {
+			touch()
+		}
+	})
 	m := locales.In(c.Locale())
 	goTo := func(l deepLink) func() {
 		return func() {

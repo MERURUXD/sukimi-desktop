@@ -515,7 +515,7 @@ func tagChip(key, text, label string, off, strong bool) ui.Element {
 			txt.Style(mutedTextStyle(tk))
 		}
 		if strong && strings.HasPrefix(key, "mine") {
-			animIcon(iconClose, 9, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
+			animIcon(iconClear, 9, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
 		}
 	})
 	return b

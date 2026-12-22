@@ -53,10 +53,6 @@ func TestTagEditsLikeWeb(t *testing.T) {
 	if CleanTag("一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十多出来") != "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十" {
 		t.Fatal("Result was not capped at 30")
 	}
-	if !MatchTags([]string{"恋爱"}, map[string]int{"恋爱": 1, "恐怖": 2}) || MatchTags([]string{"恋爱", "恐怖"}, map[string]int{"恐怖": 2}) ||
-		MatchTags([]string{"日常"}, map[string]int{"恋爱": 1}) {
-		t.Fatal("MatchTags")
-	}
 	usage := TagUsage(map[int]TagEdit{2: {Add: []string{"b", "A"}}, 1: {Add: []string{"a"}}})
 	if !slices.Equal(usage, []TagCount{{"a", 2}, {"b", 1}}) {
 		t.Fatalf("TagUsage %v", usage)

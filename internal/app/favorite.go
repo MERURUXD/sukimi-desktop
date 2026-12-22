@@ -17,11 +17,6 @@ const (
 	awayShow   = 8 * time.Second
 )
 
-func (a *app) isFavorite(id int) bool {
-	_, ok := a.markTimes(marks.Favorite)[id]
-	return ok
-}
-
 func (a *app) favoriteInLibrary(id int) bool {
 	if a.mangaByID(id) != nil {
 		return true

@@ -51,8 +51,9 @@ type homeBlock struct {
 	meta   string
 	action func()
 	body   func()
-	// A nonempty sig controls regular body rebuilds, keeping elements mounted for transitions. Include all captured view data.
-	sig string
+	// A non-nil sig controls regular body rebuilds, keeping elements mounted for transitions. Include all captured view data.
+	// It also runs when covers land, so it is the place for cover colors the body captures.
+	sig func() string
 }
 
 var homeModules = []homeModule{

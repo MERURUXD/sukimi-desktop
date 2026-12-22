@@ -119,8 +119,8 @@ func seedTimelineForDetail(a *app, d *detail, now time.Time) {
 func openTestDetail(t *testing.T, chapters int) (*harness, *detail, time.Time) {
 	t.Helper()
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.Local)
-	h := newHarness(t, "NONE", nil, "")
-	h.a.now = now
+	// Fix the tester's clock, not just a.now: the app refreshes a.now from it, so the UI would otherwise drift to today's date.
+	h := newHarnessAt(t, "NONE", nil, "", nil, now)
 	h.fake.Chapters = chapters
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
@@ -1949,9 +1949,9 @@ func seedDetailShotData(a *app, d *detail, now time.Time, img *image.RGBA, bmp *
 		for _, pg := range ch.pageMarks {
 			seedIdx++
 			pngData := makeFakeMangaPagePNG(seedIdx)
-			if bmp, sz, _, _, _, _, err := makeCover(pngData, 220); err == nil && bmp != nil {
+			if cover, err := makeCover(pngData, 220); err == nil {
 				k := bookmarkmedia.Key{MangaID: d.m.id, ChapterID: ch.id, Page: pg}
-				e := &bmThumbEntry{bmp: bmp, bytes: sz}
+				e := &bmThumbEntry{bmp: cover.bmp, bytes: cover.size}
 				c.touchSeen(e)
 				c.entries[k] = e
 			}

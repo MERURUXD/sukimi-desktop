@@ -91,7 +91,7 @@ func (a *app) inLibrary(m *manga) bool {
 }
 
 // heroActions draws the buttons after "continue reading". compact leaves the
-// shelf buttons just their icons.
+// quick shelf buttons just their icons.
 func (a *app) heroActions(d *detail, compact func() bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())

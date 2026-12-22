@@ -584,12 +584,12 @@ func (a *app) startOfflineCoverWorkers(st *offline.Store) {
 				}
 				var c decodedCover
 				if err == nil {
-					c.bmp, c.size, c.hue, c.sat, c.tinted, c.palette, err = makeCover(data, j.maxW)
+					c, err = makeCover(data, j.maxW)
 				}
 				if ctx.Err() != nil {
 					return
 				}
-				a.post(func() {
+				a.postCover(func() {
 					if gen != a.gen || a.off == nil || a.off.store != st {
 						return
 					}
@@ -600,6 +600,7 @@ func (a *app) startOfflineCoverWorkers(st *offline.Store) {
 					j.m.coverFailed = false
 					j.m.hue, j.m.sat, j.m.tinted, j.m.palette = c.hue, c.sat, c.tinted, c.palette
 					a.replaceCover(j.m, c.bmp, c.size)
+					a.noteOpaque(c)
 				})
 			}
 		}()
@@ -813,7 +814,7 @@ func (a *app) offlineTile(w offlineWork) {
 	tile.Children(func() {
 		cover := ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
 		cover.Children(func() {
-			a.coverArtLive(cover, w.m, hov.Get, m.OfflineCoverLabel(w.m.title))
+			a.coverArtGrid(cover, w.m, hov.Get, m.OfflineCoverLabel(w.m.title), func() bool { return !hov.Get() })
 		})
 		liftCover(cover, hov.Get)
 		ui.Text(w.m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))

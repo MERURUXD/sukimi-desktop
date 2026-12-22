@@ -138,8 +138,6 @@ func (m *manga) inCategory(id, defaultID int) bool {
 	return id == defaultID && len(m.categories) == 0 || slices.Contains(m.categories, id)
 }
 
-func (s shelf) apply(all []*manga) []*manga { return s.applyBy(all, nil) }
-
 // matcher applies search and non-NSFW filters. The caller picks the works of the shelf.
 func (s shelf) matcher() func(*manga) bool {
 	q := strings.ToLower(strings.TrimSpace(s.query))
@@ -324,6 +322,7 @@ func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, adult map[
 			mangas[i] = refs[0]
 		}
 		delete(a.removedLibrary, fresh.id)
+		delete(a.strays, fresh.id)
 	}
 	a.mangas, a.categories = mangas, cats
 	a.indexTags()
@@ -444,6 +443,7 @@ type decodedCover struct {
 	hue, sat float32
 	tinted   bool
 	palette  flowPalette
+	opaque   bool
 }
 
 // Reuse workers for the session; resetSession cancels their context when the session changes.
@@ -468,15 +468,16 @@ func (a *app) startCoverWorkers() {
 				case <-ctx.Done():
 					return
 				}
-				c, err := readCover(ctx, s, disk, j.src, func(data []byte) (decodedCover, error) {
-					bmp, size, hue, sat, tinted, pal, err := makeCover(data, j.maxW)
-					return decodedCover{bmp, size, hue, sat, tinted, pal}, err
-				})
+				c, err := readCover(ctx, s, disk, j.src, func(data []byte) (decodedCover, error) { return makeCover(data, j.maxW) })
 				if err != nil && ctx.Err() != nil {
 					continue
 				}
-				a.post(func() {
+				a.postCover(func() {
 					if gen != a.gen || j.m.path != j.src.path || j.m.coverStamp != j.src.stamp {
+						return
+					}
+					if !a.hasCoverManga(j.m) {
+						j.m.requested = false
 						return
 					}
 					if err != nil {
@@ -487,6 +488,7 @@ func (a *app) startCoverWorkers() {
 					j.m.hue, j.m.sat, j.m.tinted = c.hue, c.sat, c.tinted
 					j.m.palette, j.m.imageStamp, j.m.imagePath = c.palette, j.src.stamp, j.src.path
 					a.replaceCover(j.m, c.bmp, c.size)
+					a.noteOpaque(c)
 				})
 			}
 		}()
@@ -766,10 +768,6 @@ func (a *app) shelfStuck() bool {
 	return a.shelfBar.stuck(&a.shelfList)
 }
 
-func (a *app) shelfScrollTo(i int, align style.Alignment) {
-	a.shelfList.ScrollTo(1+i/max(a.shelfCols, 1), align)
-}
-
 // Rebuild a tile only when its tileFace key changes; rebuilding loses the hover lift and focus.
 type tileFace struct {
 	m             *manga
@@ -853,7 +851,7 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 		}
 		coverEl = cover
 		cover.Children(func() {
-			a.coverArtLive(cover, m, func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }, m.title)
+			a.coverArtGrid(cover, m, func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }, m.title, live(func() bool { return !a.picking && !hov.Get() && !menuOpen() }))
 			ui.Show(live(func() bool { return a.picking }), func() {
 				pickDotLive(picked, 8)
 			})
@@ -1253,7 +1251,7 @@ func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, le
 	)
 	b.follow(ctrl, list.state())
 	ctrl.Children(func() {
-		leftRow := ui.Row().Key("left").Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(left)
+		leftRow := ui.Row().Key("left").Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(func() { onPage(left) })
 		spacer := ui.Box().Style(style.Grow(1))
 		applyInFlowLeftClip(leftRow, spacer)
 		r := ui.Row().Key("right").Style(
@@ -1265,7 +1263,7 @@ func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, le
 		} else {
 			r.Style(style.NoShrink(true))
 		}
-		r.Children(right)
+		r.Children(func() { onPage(right) })
 		tools = r
 	})
 	return tools

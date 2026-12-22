@@ -667,7 +667,6 @@ func (a *app) shelvesPage() {
 				})
 			})
 		})
-		a.shelfEditorSheet()
 	})
 }
 

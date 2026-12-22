@@ -10763,18 +10763,6 @@ func (msgs Messages) LibraryMissingCategories() string {
 	return Catalog.Format(msgs.locale, "libraryMissingCategories", nil)
 }
 
-// LibraryMoveOutLaterFailed says "无法移出稍后再看：{detail}"
-// in the language the app shows.
-func LibraryMoveOutLaterFailed(detail string) string {
-	return Catalog.Say("libraryMoveOutLaterFailed", map[string]any{"detail": detail})
-}
-
-// LibraryMoveOutLaterFailed says "无法移出稍后再看：{detail}"
-// in the language of msgs.
-func (msgs Messages) LibraryMoveOutLaterFailed(detail string) string {
-	return Catalog.Format(msgs.locale, "libraryMoveOutLaterFailed", map[string]any{"detail": detail})
-}
-
 // LibraryMultiSelect says "多选"
 // in the language the app shows.
 func LibraryMultiSelect() string {
@@ -33743,6 +33731,18 @@ func (msgs Messages) LabIconNameX() string {
 	return Catalog.Format(msgs.locale, "labIconNameX", nil)
 }
 
+// LabIconNameXSmall says "小叉号"
+// in the language the app shows.
+func LabIconNameXSmall() string {
+	return Catalog.Say("labIconNameXSmall", nil)
+}
+
+// LabIconNameXSmall says "小叉号"
+// in the language of msgs.
+func (msgs Messages) LabIconNameXSmall() string {
+	return Catalog.Format(msgs.locale, "labIconNameXSmall", nil)
+}
+
 // LabIconNameHeart says "爱心"
 // in the language the app shows.
 func LabIconNameHeart() string {
@@ -36117,18 +36117,6 @@ func ReaderEndPull() string {
 // in the language of msgs.
 func (msgs Messages) ReaderEndPull() string {
 	return Catalog.Format(msgs.locale, "readerEndPull", nil)
-}
-
-// LabIconNameBooks says "一摞书"
-// in the language the app shows.
-func LabIconNameBooks() string {
-	return Catalog.Say("labIconNameBooks", nil)
-}
-
-// LabIconNameBooks says "一摞书"
-// in the language of msgs.
-func (msgs Messages) LabIconNameBooks() string {
-	return Catalog.Format(msgs.locale, "labIconNameBooks", nil)
 }
 
 // SettingsUpdateChannel says "更新渠道"
@@ -39023,18 +39011,6 @@ func (msgs Messages) ShelfPutOn() string {
 	return Catalog.Format(msgs.locale, "shelfPutOn", nil)
 }
 
-// ShelfButton says "书架"
-// in the language the app shows.
-func ShelfButton() string {
-	return Catalog.Say("shelfButton", nil)
-}
-
-// ShelfButton says "书架"
-// in the language of msgs.
-func (msgs Messages) ShelfButton() string {
-	return Catalog.Format(msgs.locale, "shelfButton", nil)
-}
-
 // ShelfButtonCount says "{count, plural, =0 {书架} other {书架，已放进 # 个}}"
 // in the language the app shows.
 func ShelfButtonCount(count int) string {
@@ -40425,4 +40401,112 @@ func ShelfPreviewMoreAria(count int) string {
 // in the language of msgs.
 func (msgs Messages) ShelfPreviewMoreAria(count int) string {
 	return Catalog.Format(msgs.locale, "shelfPreviewMoreAria", map[string]any{"count": count})
+}
+
+// ShelfFilterSave says "存为智能书架…"
+// in the language the app shows.
+func ShelfFilterSave() string {
+	return Catalog.Say("shelfFilterSave", nil)
+}
+
+// ShelfFilterSave says "存为智能书架…"
+// in the language of msgs.
+func (msgs Messages) ShelfFilterSave() string {
+	return Catalog.Format(msgs.locale, "shelfFilterSave", nil)
+}
+
+// ShelfFilterLeft says "智能书架还不能用这些条件：{names}"
+// in the language the app shows.
+func ShelfFilterLeft(names string) string {
+	return Catalog.Say("shelfFilterLeft", map[string]any{"names": names})
+}
+
+// ShelfFilterLeft says "智能书架还不能用这些条件：{names}"
+// in the language of msgs.
+func (msgs Messages) ShelfFilterLeft(names string) string {
+	return Catalog.Format(msgs.locale, "shelfFilterLeft", map[string]any{"names": names})
+}
+
+// ShelfFilterEither says "{first} 或 {second}"
+// in the language the app shows.
+func ShelfFilterEither(first string, second string) string {
+	return Catalog.Say("shelfFilterEither", map[string]any{"first": first, "second": second})
+}
+
+// ShelfFilterEither says "{first} 或 {second}"
+// in the language of msgs.
+func (msgs Messages) ShelfFilterEither(first string, second string) string {
+	return Catalog.Format(msgs.locale, "shelfFilterEither", map[string]any{"first": first, "second": second})
+}
+
+// ShelfFilterCompleted says "{op, select, isNot {未完结} other {完结}}"
+// in the language the app shows.
+func ShelfFilterCompleted(op string) string {
+	return Catalog.Say("shelfFilterCompleted", map[string]any{"op": op})
+}
+
+// ShelfFilterCompleted says "{op, select, isNot {未完结} other {完结}}"
+// in the language of msgs.
+func (msgs Messages) ShelfFilterCompleted(op string) string {
+	return Catalog.Format(msgs.locale, "shelfFilterCompleted", map[string]any{"op": op})
+}
+
+// ShelfFilterByHand says "在「{name}」里手动加入或移出的作品"
+// in the language the app shows.
+func ShelfFilterByHand(name string) string {
+	return Catalog.Say("shelfFilterByHand", map[string]any{"name": name})
+}
+
+// ShelfFilterByHand says "在「{name}」里手动加入或移出的作品"
+// in the language of msgs.
+func (msgs Messages) ShelfFilterByHand(name string) string {
+	return Catalog.Format(msgs.locale, "shelfFilterByHand", map[string]any{"name": name})
+}
+
+// ShelfReasonName says "「{name}」"
+// in the language the app shows.
+func ShelfReasonName(name string) string {
+	return Catalog.Say("shelfReasonName", map[string]any{"name": name})
+}
+
+// ShelfReasonName says "「{name}」"
+// in the language of msgs.
+func (msgs Messages) ShelfReasonName(name string) string {
+	return Catalog.Format(msgs.locale, "shelfReasonName", map[string]any{"name": name})
+}
+
+// ShelfReasonHide says "因{names}不在首页显示"
+// in the language the app shows.
+func ShelfReasonHide(names string) string {
+	return Catalog.Say("shelfReasonHide", map[string]any{"names": names})
+}
+
+// ShelfReasonHide says "因{names}不在首页显示"
+// in the language of msgs.
+func (msgs Messages) ShelfReasonHide(names string) string {
+	return Catalog.Format(msgs.locale, "shelfReasonHide", map[string]any{"names": names})
+}
+
+// ShelfReasonBlur says "因{names}在列表里模糊封面"
+// in the language the app shows.
+func ShelfReasonBlur(names string) string {
+	return Catalog.Say("shelfReasonBlur", map[string]any{"names": names})
+}
+
+// ShelfReasonBlur says "因{names}在列表里模糊封面"
+// in the language of msgs.
+func (msgs Messages) ShelfReasonBlur(names string) string {
+	return Catalog.Format(msgs.locale, "shelfReasonBlur", map[string]any{"names": names})
+}
+
+// ShelfReasonBoth says "因{names}不在首页显示，列表里模糊封面"
+// in the language the app shows.
+func ShelfReasonBoth(names string) string {
+	return Catalog.Say("shelfReasonBoth", map[string]any{"names": names})
+}
+
+// ShelfReasonBoth says "因{names}不在首页显示，列表里模糊封面"
+// in the language of msgs.
+func (msgs Messages) ShelfReasonBoth(names string) string {
+	return Catalog.Format(msgs.locale, "shelfReasonBoth", map[string]any{"names": names})
 }

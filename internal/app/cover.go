@@ -23,8 +23,9 @@ const (
 )
 
 type coverUse struct {
-	seen  time.Time
-	bytes int
+	seen   time.Time
+	bytes  int
+	opaque bool // Every pixel is solid, so nothing under the image can show.
 }
 
 // Match the web CoverImg motion: sweep a diagonal shimmer over the placeholder, then fade in the arriving cover.
@@ -89,6 +90,16 @@ func (a *app) coverArt(box ui.Element, m *manga, show bool) ui.Element {
 }
 
 func (a *app) coverArtLive(box ui.Element, m *manga, show func() bool, label string) ui.Element {
+	return a.coverArtIn(box, m, show, label, nil)
+}
+
+// coverArtGrid is coverArtLive for a grid's tiles. While plain reports true, a settled cover rounds itself, which spares the GPU a clip on every tile.
+// plain must be false while something else reaches the corners of box, or while box is lifted: a moved image smooths its corners differently than a clip.
+func (a *app) coverArtGrid(box ui.Element, m *manga, show func() bool, label string, plain func() bool) ui.Element {
+	return a.coverArtIn(box, m, show, label, plain)
+}
+
+func (a *app) coverArtIn(box ui.Element, m *manga, show func() bool, label string, plain func() bool) ui.Element {
 	c := ui.Current()
 	progress := func() float32 {
 		if a.cover(m) == nil {
@@ -118,13 +129,29 @@ func (a *app) coverArtLive(box ui.Element, m *manga, show func() bool, label str
 	ui.Untrack(func() bool { resume(); return true })
 	hasImg := live(func() bool { return a.cover(m) != nil })
 	ui.Watch(hasImg, func(bool, bool) { resume() })
+	blur, opaque := a.nsfwBlurLevel(m, show), a.coverOpaque(m)
+	// Blur and fading let the placeholder show through, and blur also spreads past the box.
+	settled := func() bool { return opaque() && fade.Get() >= 1 && blur.Get() <= 0 }
+	bare := func() bool { return plain != nil && plain() && settled() }
+	box.Style(style.Dynamic(func() style.Attr {
+		switch {
+		case bare():
+			return style.Of(style.Background(style.Transparent), style.Overflow(style.Visible))
+		case settled():
+			return style.Of(style.Background(style.Transparent))
+		}
+		return style.Of()
+	}))
 	var out ui.Element
 	ui.Show(hasImg, func() {
 		img := ui.Image(live(func() ui.ImageSource { return m.image })).Fit(ui.Cover)
 		if label != "" {
 			img.Label(label)
 		}
-		out = a.nsfwImageLive(img.Element, m, show).Style(style.Width(style.Fill), style.Height(style.Fill), style.Opacity(fade.Get))
+		out = nsfwBlurred(img.Element, blur).Style(style.Width(style.Fill), style.Height(style.Fill), style.Opacity(fade.Get))
+		if plain != nil {
+			out.Style(style.When(bare, style.Radius(coverR)))
+		}
 	})
 	ui.Show(live(func() bool { return a.cover(m) == nil && a.coverLoading(m) }), func() {
 		a.coverShimmer(box)
@@ -174,6 +201,21 @@ func (a *app) replaceCover(m *manga, bmp *ui.Bitmap, size int) {
 	a.coverLanded(bmp, size)
 }
 
+// coverOpaque reports whether m's image hides what is under it.
+func (a *app) coverOpaque(m *manga) func() bool {
+	return live(func() bool {
+		u := a.covers[m.image]
+		return u != nil && u.opaque
+	})
+}
+
+// noteOpaque records whether the cover just stored hides what is under it.
+func (a *app) noteOpaque(c decodedCover) {
+	if u := a.covers[c.bmp]; u != nil {
+		u.opaque = c.opaque
+	}
+}
+
 func (a *app) coverMangas(yield func(*manga) bool) {
 	for _, set := range [...]iter.Seq[*manga]{
 		slices.Values(a.mangas), maps.Values(a.strays), maps.Values(a.icons), maps.Values(a.shelfWorks),
@@ -206,6 +248,69 @@ func (a *app) hasCoverOwner(bmp *ui.Bitmap) bool {
 	for m := range a.coverMangas {
 		if m.image == bmp {
 			return true
+		}
+	}
+	return false
+}
+
+// hasCoverManga reports whether target is still owned by an active cover holder,
+// preventing late async decode callbacks from re-entering a.covers after a stray is pruned.
+func (a *app) hasCoverManga(target *manga) bool {
+	if target == nil {
+		return false
+	}
+	if a.mangaByID(target.id) == target || a.strays[target.id] == target || a.shelfWorks[target.id] == target {
+		return true
+	}
+	if target.path != "" && a.icons[target.path] == target {
+		return true
+	}
+	if a.detail != nil && a.detail.m == target {
+		return true
+	}
+	if a.reader != nil && a.reader.d != nil && a.reader.d.m == target {
+		return true
+	}
+	if a.browse != nil {
+		if a.browse.open != nil && slices.Contains(a.browse.open.items, target) {
+			return true
+		}
+		for _, r := range a.browse.pins {
+			if r != nil && slices.Contains(r.items, target) {
+				return true
+			}
+		}
+	}
+	if a.search != nil {
+		for _, h := range a.search.hits {
+			if h != nil && slices.Contains(h.items, target) {
+				return true
+			}
+		}
+		for _, h := range a.search.order {
+			if h != nil && slices.Contains(h.items, target) {
+				return true
+			}
+		}
+	}
+	if a.libraryAdd != nil && (a.libraryAdd.target == target || slices.Contains(a.libraryAdd.matches, target)) {
+		return true
+	}
+	if a.migSheet != nil && (a.migSheet.from == target || a.migSheet.to == target) {
+		return true
+	}
+	if a.migrationSearch != nil {
+		for _, h := range a.migrationSearch.hits {
+			if h != nil && slices.Contains(h.items, target) {
+				return true
+			}
+		}
+	}
+	if a.batchMig != nil {
+		for _, it := range a.batchMig.items {
+			if it != nil && (it.from == target || it.to == target || slices.Contains(it.hits, target)) {
+				return true
+			}
 		}
 	}
 	return false
@@ -257,26 +362,28 @@ func (a *app) trimCovers() {
 }
 
 // Run this off the UI thread so decoding cannot block rendering.
-func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float32, tinted bool, pal flowPalette, err error) {
+func makeCover(data []byte, maxW int) (decodedCover, error) {
 	if err := checkImagePixels(data); err != nil {
-		return nil, 0, 0, 0, false, flowPalette{}, err
+		return decodedCover{}, err
 	}
+	var c decodedCover
 	img, decodeErr := decodeImage(data)
+	if decodeErr == nil {
+		c.hue, c.sat, c.tinted = coverTint(img)
+		c.palette = coverPalette(img)
+	}
 	if decodeErr != nil || exifOrientation(data) > 1 {
 		// Use MyGo for formats the standard library does not support or for EXIF orientation; it applies orientation automatically.
 		// MyGo limits the longest edge. The cap below matches the main path for portrait covers and allows landscape covers at most twice as wide.
-		if bmp, err = ui.DecodeBitmapScaled(data, 2*maxW); err != nil {
-			return nil, 0, 0, 0, false, flowPalette{}, err
-		}
-		if decodeErr == nil {
-			hue, sat, tinted = coverTint(img)
-			pal = coverPalette(img)
+		bmp, err := ui.DecodeBitmapScaled(data, 2*maxW)
+		if err != nil {
+			return decodedCover{}, err
 		}
 		w, h := bmp.Size()
-		return bmp, 4 * w * h, hue, sat, tinted, pal, nil
+		c.bmp, c.size = bmp, 4*w*h
+		c.opaque = decodeErr == nil // Only JPEG carries the orientation read above, and JPEG has no alpha.
+		return c, nil
 	}
-	hue, sat, tinted = coverTint(img)
-	pal = coverPalette(img)
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
 	// Cap the height so extremely tall images do not retain excessive pixel memory after scaling.
@@ -290,5 +397,6 @@ func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float3
 	} else {
 		xdraw.CatmullRom.Scale(thumb, thumb.Bounds(), img, b, xdraw.Src, nil)
 	}
-	return ui.NewBitmap(thumb), 4 * w * h, hue, sat, tinted, pal, nil
+	c.bmp, c.size, c.opaque = ui.NewBitmap(thumb), 4*w*h, thumb.Opaque()
+	return c, nil
 }

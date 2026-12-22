@@ -27,9 +27,12 @@ type popSource struct {
 	// peek, when set and true, fades the whole open panel out without closing it so the content underneath can be checked.
 	// Input, scroll position and the open state stay as they are; the control that holds peek keeps the pointer captured.
 	peek func() bool
-	// modal traps Tab traversal inside the open popover and restores focus to anchor when *open becomes false.
-	modal bool
-	onTab func(back bool)
+	// modal traps Tab traversal inside the open popover and restores focus to focusAnchor (or anchor) when *open becomes false.
+	modal       bool
+	focusAnchor ui.Element
+	onTab       func(back bool)
+	// focusEnd returns the first (last == false) or last (last == true) focusable control inside a non-menu modal popover.
+	focusEnd func(last bool) ui.Element
 }
 
 // popView holds the inputs for one morph frame.
@@ -93,27 +96,101 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			} else {
 				p.Style(s.Opacity(fade.Get))
 			}
-			p.OnPressOutside(act(func() { *open = false }))
+			var tabbing, tabBack, needInitialFocus bool
+			p.OnPressOutside(act(func() {
+				tabbing = false
+				needInitialFocus = false
+				*open = false
+			}))
 			// Popover shortcuts handle Escape before an underlying dialog. Unregister them while closing so the next Escape is not swallowed.
 			ui.Show(live(func() bool { return *open }), func() {
-				guard := ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).OverlayShortcut(0, ui.KeyEscape, act(func() { *open = false }))
-				if src.modal {
+				guard := ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).OverlayShortcut(0, ui.KeyEscape, act(func() {
+					tabbing = false
+					needInitialFocus = false
+					*open = false
+				}))
+				if src.modal && src.onTab != nil {
 					guard.OverlayShortcut(0, ui.KeyTab, func() {
-						if src.onTab != nil {
-							src.onTab(false)
-						}
+						src.onTab(false)
 					})
 					guard.OverlayShortcut(ui.Shift, ui.KeyTab, func() {
-						if src.onTab != nil {
-							src.onTab(true)
-						}
+						src.onTab(true)
 					})
 				}
 			})
+			var (
+				keyFocus    bool
+				openedByKey bool
+				focusEdge   func(last bool) bool
+			)
 			if src.modal {
+				restoreTarget := func() ui.Element {
+					if src.focusAnchor.Valid() {
+						return src.focusAnchor
+					}
+					return anchor
+				}
+				focusEdge = func(last bool) bool {
+					if src.focusEnd == nil {
+						return false
+					}
+					if el := src.focusEnd(last); el.Valid() {
+						el.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+						return true
+					}
+					return false
+				}
+				if src.onTab == nil {
+					enterByKey := func() bool {
+						t := restoreTarget()
+						return t.Valid() && t.FocusVisible()
+					}
+					openedByKey = *open && enterByKey()
+					p.OnKey(func(k ui.KeyEvent) bool {
+						if k.Key == ui.KeyTab && k.Mods&^ui.Shift == 0 {
+							tabbing = true
+							tabBack = k.Mods&ui.Shift != 0
+							keyFocus = true
+						} else {
+							tabbing = false
+						}
+						return false
+					})
+					p.OnKeyUp(func(k ui.KeyEvent) bool {
+						if k.Key == ui.KeyTab {
+							tabbing = false
+						}
+						return false
+					})
+					p.OnFocusLeave(func() {
+						if *open && tabbing {
+							back := tabBack
+							tabbing = false
+							focusEdge(back)
+						}
+					})
+				}
 				ui.Watch(live(func() bool { return *open }), func(now, was bool) {
-					if was && !now && p.FocusWithin() && anchor.Valid() {
-						anchor.Focus(ui.FocusOptions{PreventScroll: true})
+					if now && !was && src.onTab == nil {
+						t := restoreTarget()
+						keyFocus = t.Valid() && t.FocusVisible()
+						if keyFocus && !p.FocusWithin() {
+							if !focusEdge(false) {
+								needInitialFocus = true
+							}
+						}
+						return
+					}
+					if was && !now {
+						tabbing = false
+						needInitialFocus = false
+						shouldRestore := src.onTab != nil || keyFocus
+						keyFocus = false
+						if shouldRestore && p.FocusWithin() {
+							if t := restoreTarget(); t.Valid() {
+								t.Focus(ui.FocusOptions{PreventScroll: true})
+							}
+						}
 					}
 				})
 			}
@@ -137,6 +214,15 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 					ui.Show(func() bool { return !dropped() }, body)
 				})
 			})
+			if openedByKey {
+				keyFocus = true
+				needInitialFocus = true
+				if src.focusEnd != nil {
+					if el := src.focusEnd(false); el.Valid() {
+						el.AutoFocus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+					}
+				}
+			}
 			ui.Effect(func() { content.Effect(popBodyMask(view.Get())) })
 			// The closing panel still covers the trigger, and the entire popover rectangle captures pointer input even when its contents ignore it.
 			// Make the content ignore input and put an invisible click target over the button area to reopen it.
@@ -162,6 +248,13 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				}
 			}
 			loop := ui.OnFrame(func(frame ui.Frame) bool {
+				if needInitialFocus {
+					if !*open || p.FocusWithin() {
+						needInitialFocus = false
+					} else if focusEdge != nil && focusEdge(false) {
+						needInitialFocus = false
+					}
+				}
 				box, a := p.LayoutBounds(), anchor.Bounds()
 				ready := box.W > 0 && box.H > 0 && a.W > 0 && a.H > 0
 				covered := box.X < a.X+a.W && a.X < box.X+box.W && box.Y < a.Y+a.H && a.Y < box.Y+box.H

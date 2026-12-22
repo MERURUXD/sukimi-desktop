@@ -64,9 +64,11 @@ func (p *homePage) homeEditButton() {
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Justify(style.Center), style.Margin(homeEditGap, 0, 0, 0)).Children(func() {
 		ui.Show(live(func() bool { return !p.editing }), func() {
-			glassButton(ui.ButtonBase().Key("homeEdit").Label(m.HomeEdit()).Style(style.Height(ctrlH), style.Padding(0, 16), style.Radius(ctrlR)), ui.Untrack(c.Theme), false).
-				Children(func() { glassText(m.HomeEdit()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
-				OnClick(act(p.toggleHomeEdit))
+			onPage(func() {
+				glassButton(ui.ButtonBase().Key("homeEdit").Label(m.HomeEdit()).Style(style.Height(ctrlH), style.Padding(0, 16), style.Radius(ctrlR)), ui.Untrack(c.Theme), false).
+					Children(func() { glassText(m.HomeEdit()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
+					OnClick(act(p.toggleHomeEdit))
+			})
 		})
 	})
 }
@@ -282,8 +284,9 @@ func (a *app) homeGrid(p *homePage, width func() float32) {
 	d := &p.drag
 	// Skip a relayout when measured width matches the first frame's window-based estimate, avoiding a second build of card contents.
 	fullW := ui.NewMemo(width)
+	// Covers land in bursts while Home scrolls. They change neither the layout nor the cards' data, and a new frame rebuilds every card.
 	frame := ui.NewMemoFunc(func() *homeFrame {
-		epoch.Get()
+		contentEpoch.Get()
 		full := fullW.Get()
 		p.full = full
 		cards, h := a.homeCards(p, full)
@@ -549,7 +552,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 			// Disable card content input in edit mode so any press on the card can begin a drag.
 			homeCardFace(k.mod, k.block, p.editing)
 		}
-		ui.DynamicOn(func() bool { return cur().block.sig != "" }, func(signed bool) {
+		ui.DynamicOn(func() bool { return cur().block.sig != nil }, func(signed bool) {
 			if !signed {
 				ui.Dynamic(face)
 				return
@@ -559,7 +562,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 				if sizing() {
 					return strconv.Itoa(int(width()))
 				}
-				return k.block.sig + strconv.FormatBool(p.editing)
+				return live(k.block.sig)() + strconv.FormatBool(p.editing)
 			}, func(string) {
 				// Rebuild on the block signature and edit state, or the current integer width while resizing. Do not track layout reads inside.
 				ui.Untrack(func() bool { face(); return true })
@@ -591,7 +594,11 @@ func homeCardFace(m homeModule, b homeBlock, inert bool) {
 	c := ui.Current()
 	if !m.bare {
 		msgs := locales.In(c.Locale())
-		sectionHead(m.name(msgs), b.meta, b.action).Style(style.MinHeight(ctrlH), style.NoShrink(true)).IgnoreInput(inert)
+		action := b.action
+		if action != nil {
+			action = func() { onFlat(homeCardColor(ui.Untrack(c.Theme)), b.action) }
+		}
+		sectionHead(m.name(msgs), b.meta, action).Style(style.MinHeight(ctrlH), style.NoShrink(true)).IgnoreInput(inert)
 	}
 	ui.Column().Style(style.Grow(1), style.MinHeight(0)).IgnoreInput(inert).Children(func() {
 		if b.body != nil {

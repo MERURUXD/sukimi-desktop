@@ -43,6 +43,7 @@ type harness struct {
 
 	mu      sync.Mutex
 	pending []func()
+	content bool // Something other than covers is pending.
 	wake    chan struct{}
 
 	down atomic.Bool // Drop connections to simulate an outage.
@@ -61,12 +62,15 @@ func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, serv
 	return newHarnessAt(t, auth, store, server, wrap, time.Now())
 }
 
+// resetEpoch gives a new window its own signals.
+func resetEpoch() { epoch, contentEpoch = ui.NewSignal(0), ui.NewSignal(0) }
+
 // newHarnessAt starts the UI and server at the same time so history groups stay reproducible.
 func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server string, wrap func(http.Handler) http.Handler, now time.Time) *harness {
 	t.Helper()
 	// Discard the previous UI's signal and subscribers. Reusing it would make
 	// every touch notify stale trees and retain memory across tests.
-	epoch = ui.NewSignal(0)
+	resetEpoch()
 	h := &harness{t: t, fake: apitest.New(auth), store: store, wake: make(chan struct{}, 1)}
 	var handler http.Handler = h.fake
 	if wrap != nil {
@@ -83,6 +87,7 @@ func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server
 		cfg.Server = h.url
 	}
 	h.a = newApp(cfg, h.store, h.post)
+	h.a.postCover = h.postCover
 	h.a.offlineRoot = t.TempDir()
 	// Most tests start in Library, not the production default Home.
 	h.a.landing, h.a.section = sectionLib, sectionLib
@@ -139,10 +144,7 @@ func (h *harness) settleBangumi() {
 	}
 	deadline := time.After(5 * time.Second)
 	for running() {
-		h.mu.Lock()
-		fns := h.pending
-		h.pending = nil
-		h.mu.Unlock()
+		fns, _ := h.take()
 		for _, fn := range fns {
 			fn()
 		}
@@ -248,14 +250,31 @@ func testerNow(tt *ui.Tester) time.Time {
 	return reflect.NewAt(v.Type(), unsafe.Pointer(v.UnsafeAddr())).Elem().Interface().(time.Time)
 }
 
-func (h *harness) post(fn func()) {
+func (h *harness) post(fn func()) { h.enqueue(fn, true) }
+
+func (h *harness) postCover(fn func()) { h.enqueue(fn, false) }
+
+func (h *harness) enqueue(fn func(), content bool) {
 	h.mu.Lock()
 	h.pending = append(h.pending, fn)
+	h.content = h.content || content
 	h.mu.Unlock()
 	select {
 	case h.wake <- struct{}{}:
 	default:
 	}
+}
+
+// take empties the queue and returns how to notify the view once its callbacks ran.
+func (h *harness) take() (fns []func(), touched func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	fns, touched = h.pending, touchCovers
+	if h.content {
+		touched = touch
+	}
+	h.pending, h.content = nil, false
+	return fns, touched
 }
 
 // testerRefresh is the amount MyGo advances its clock per frame. timerSoon
@@ -276,17 +295,14 @@ func (h *harness) until(what string, cond func() bool) {
 	deadline := time.After(5 * time.Second)
 	var framed time.Time
 	for iter := 0; ; iter++ {
-		h.mu.Lock()
-		fns := h.pending
-		h.pending = nil
-		h.mu.Unlock()
+		fns, touched := h.take()
 		if len(fns) > 0 {
 			// Like Window.Update, invalidate the view once per callback batch.
 			tick()
 			for _, fn := range fns {
 				fn()
 			}
-			touch()
+			touched()
 		}
 		waiting := h.tt.FrameRequested() || timerSoon(h.tt)
 		paced := h.a.inflight.Load() == 0 || time.Since(framed) >= testerRefresh
@@ -327,10 +343,7 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 	deadline := time.After(timeout)
 	batches := 0
 	for {
-		h.mu.Lock()
-		fns := h.pending
-		h.pending = nil
-		h.mu.Unlock()
+		fns, touched := h.take()
 		if len(fns) > 0 {
 			// Only nonempty batches count toward the limit.
 			if batches == drainBatchLimit {
@@ -341,7 +354,7 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 			for _, fn := range fns {
 				fn()
 			}
-			touch()
+			touched()
 			// Check the wall-clock deadline even when a callback queued more work.
 			select {
 			case <-deadline:
@@ -639,6 +652,7 @@ func TestSavedLoginRestoresOnStart(t *testing.T) {
 	cfg := loadConfig(t.TempDir())
 	cfg.Server = h.url
 	h.a = newApp(cfg, h.store, h.post)
+	h.a.postCover = h.postCover
 	h.a.offlineRoot = t.TempDir()
 	t.Cleanup(func() { stopApp(h.a) })
 	h.tt = newTesterAt(h.a.view, h.fake.Now)

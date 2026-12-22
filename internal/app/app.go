@@ -45,7 +45,9 @@ const (
 
 type app struct {
 	// post returns background results to the UI thread. The app uses Window.Update; tests queue callbacks.
-	post          func(func())
+	post func(func())
+	// postCover is post for covers alone, which arrive in bursts and do not touch contentEpoch.
+	postCover     func(func())
 	keys          backend.Keyring // Refresh tokens are scoped to the server.
 	cfg           *config
 	setAppearance func(mygo.ThemeSource)
@@ -252,6 +254,8 @@ type app struct {
 	// Tests cannot advance the virtual clock faster than real time while waiting for those results, or toolbar and toast timers can fire first.
 	inflight        atomic.Int32
 	readerRequest   int
+	readerReqCancel context.CancelFunc
+	readerReqDetail *detail
 	resuming        *resume    // Resume waits for each source's chapter list before planning the next chapter.
 	metaWrites      metaWriter // Queued writes for per-work reading settings.
 	layoutIndex     *layoutIndex
@@ -307,7 +311,7 @@ type app struct {
 }
 
 func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
-	a := &app{post: post, keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
+	a := &app{post: post, postCover: post, keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
 	a.prefs = openPrefs(cfg)
@@ -341,9 +345,30 @@ func (a *app) later(fn func() func()) {
 	}()
 }
 
+// cancelReaderRequest cancels any in-flight reader open request and clears its tracked handle.
+func (a *app) cancelReaderRequest() {
+	if a.readerReqCancel != nil {
+		a.readerReqCancel()
+		a.readerReqCancel = nil
+	}
+	a.readerReqDetail = nil
+}
+
 // resetSession cancels the old session context and discards session-owned UI
 // state. The caller handles the connection and the next account.
 func (a *app) resetSession() {
+	a.cancelReaderRequest()
+	if a.browse != nil {
+		a.browse.open.cancelRequest()
+	}
+	if a.search != nil && a.search.cancel != nil {
+		a.search.cancel()
+		a.search.cancel = nil
+	}
+	if a.detail != nil {
+		a.detail.cancelLoad()
+		a.detail.cancelWorkDetail()
+	}
 	a.authProblem, a.authNotice = nil, nil
 	a.atLoginErr = nil
 	// Retry actions in toasts carry work and chapter IDs from the old session.
@@ -780,6 +805,7 @@ func (a *app) mainView() {
 			})
 		})
 		a.sameTitleSheet()
+		a.shelfEditorSheet()
 		a.trackSheetsView()
 		a.sourcePrefsSheet()
 		a.migrationSheetView()

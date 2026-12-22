@@ -3,6 +3,7 @@ package app
 import (
 	_ "embed"
 	"math"
+	"regexp"
 	"sync"
 
 	"github.com/egoist/mygo/style"
@@ -27,28 +28,74 @@ var regularSource string
 var glassInkSource string
 
 var (
-	regularShader     = shader.MustCompile(regularSource + glassFieldSource)
-	regularValues     = sync.Pool{New: func() any { return regularShader.NewValues() }}
-	glassInkShader    = shader.MustCompile(glassInkSource)
-	glassInkLightInk  = glassInkShader.Uniform("LightInk")
-	glassInkTextLuma  = glassInkShader.Uniform("TextLuma")
-	glassInkMutedLuma = glassInkShader.Uniform("MutedLuma")
-	glassInkEffects   = func() [2]ui.ElementEffect {
-		var fx [2]ui.ElementEffect
-		for dark := range 2 {
-			th := lightTheme
-			if dark == 1 {
-				th = darkTheme
-			}
-			v := glassInkShader.NewValues().
-				Float(glassInkLightInk, float32(dark)).
-				Float(glassInkTextLuma, glassInkColorLuma(th.Text)).
-				Float(glassInkMutedLuma, glassInkColorLuma(kitTokensFor(th, false).InkSecondary))
-			fx[dark] = glassInkShader.Effect(shader.Options{Values: v})
-		}
-		return fx
-	}()
+	regularShader   = shader.MustCompile(regularSource + glassFieldSource)
+	regularValues   = sync.Pool{New: func() any { return regularShader.NewValues() }}
+	regularUniforms = newRegularUniforms(regularShader)
+
+	// The flat twins paint what their originals do over a backdrop of one known color, without reading it back.
+	regularFlatShader   = shader.MustCompile(flatGlassSource(regularSource + glassFieldSource))
+	regularFlatValues   = sync.Pool{New: func() any { return regularFlatShader.NewValues() }}
+	regularFlatUniforms = newRegularUniforms(regularFlatShader)
+	regularFlatBackdrop = regularFlatShader.Uniform("FlatBackdrop")
+
+	glassInkShader      = shader.MustCompile(glassInkSource)
+	glassInkFlatShader  = shader.MustCompile(flatGlassSource(glassInkSource))
+	glassInkEffects     = glassInkEffectsOf(glassInkShader, nil)
+	glassInkFlatEffects = glassInkEffectsOf(glassInkFlatShader, func(v *shader.Values, dark float32) {
+		// Glass keeps the theme's side of mid gray over an opaque surface of the same theme.
+		luma := 1 - dark
+		v.Vec4(glassInkFlatShader.Uniform("FlatBackdrop"), luma, luma, luma, 1)
+	})
 )
+
+// MyGo captures the backdrop for any shader whose source names one of these, even in a comment.
+var backdropFuncs = regexp.MustCompile(`\bbackdrop(At|Sample)\b`)
+
+// flatGlassSource makes a shader read a uniform color where src reads its backdrop.
+func flatGlassSource(src string) string {
+	return backdropFuncs.ReplaceAllString(src, "flatBackdrop") + `
+var FlatBackdrop vec4
+
+func flatBackdrop(p vec2) vec4 {
+	return FlatBackdrop
+}
+`
+}
+
+func glassInkEffectsOf(sh *shader.Shader, set func(v *shader.Values, dark float32)) [2]ui.ElementEffect {
+	var fx [2]ui.ElementEffect
+	for dark := range 2 {
+		th := lightTheme
+		if dark == 1 {
+			th = darkTheme
+		}
+		v := sh.NewValues().
+			Float(sh.Uniform("LightInk"), float32(dark)).
+			Float(sh.Uniform("TextLuma"), glassInkColorLuma(th.Text)).
+			Float(sh.Uniform("MutedLuma"), glassInkColorLuma(kitTokensFor(th, false).InkSecondary))
+		if set != nil {
+			set(v, float32(dark))
+		}
+		fx[dark] = sh.Effect(shader.Options{Values: v})
+	}
+	return fx
+}
+
+// flatGround is the opaque single-color surface under the controls being built, or transparent when anything can lie behind them.
+var flatGround style.Color
+
+// onFlat runs build for controls that stay on an opaque surface painted in c, such as the page or a card.
+// Reading the backdrop splits the GPU pass at every label and capsule, on every frame that scrolls them, only to find c again.
+// Controls that build adds later, in a popup or a rebuilt branch, fall outside and read their backdrop as usual.
+func onFlat(c style.Color, build func()) {
+	was := flatGround
+	flatGround = c
+	defer func() { flatGround = was }()
+	build()
+}
+
+// onPage is onFlat for controls laid out in a page's flow, where only the window background shows.
+func onPage(build func()) { onFlat(ui.Untrack(ui.Current().Theme).Background, build) }
 
 func glassInkColorLuma(c style.Color) float32 {
 	return (0.2126*float32(c.R) + 0.7152*float32(c.G) + 0.0722*float32(c.B)) / 255
@@ -86,7 +133,22 @@ func setGlassInk(label ui.Element) {
 		return
 	}
 	dark := b2i(ui.Untrack(ui.Current().Theme).Dark)
+	if flatGround.A == 255 {
+		label.Effect(glassInkFlatEffects[dark])
+		return
+	}
 	label.Effect(glassInkEffects[dark])
+}
+
+// setGlassInkWhen is setGlassInk for a label whose backdrop is flat only while flat reports true.
+func setGlassInkWhen(label ui.Element, flat func() bool) {
+	ui.Effect(func() {
+		ground := style.Color{}
+		if flat() {
+			ground = ui.Untrack(ui.Current().Theme).Background
+		}
+		onFlat(ground, func() { setGlassInk(label) })
+	})
 }
 
 // Clear controls retain background detail. Gradually increase the main blur above a short side of 64 DIP.
@@ -204,41 +266,62 @@ func drawRegularGlassClipped(p *ui.Painter, area, clip ui.Rect, sh glassShape, s
 		W: sample.W + padL + padR,
 		H: sample.H + padT + padB,
 	}
-	v := regularValues.Get().(*shader.Values)
-	fillRegularGlassValues(v, sh, sample, padL, padT, mix, alpha, ambient, dropSize, localBlur, sigma, size, panel, plTint, drTint, !p.Theme().Dark)
-	opts := shader.Options{Values: v, BackdropBlur: sigma}
-	if len(glassTestClips) > 0 {
-		drawGlassShaderClipped(p, regularShader, draw, opts, clip)
-	} else {
-		p.Clip(clip, 0, func() { regularShader.Draw(p, draw, opts) })
+	sd, pool, u := regularShader, &regularValues, &regularUniforms
+	flat := sh.ground.A == 255
+	if flat {
+		sd, pool, u = regularFlatShader, &regularFlatValues, &regularFlatUniforms
 	}
-	regularValues.Put(v)
+	v := pool.Get().(*shader.Values)
+	u.fill(v, sh, sample, padL, padT, mix, alpha, ambient, dropSize, localBlur, sigma, size, panel, plTint, drTint, !p.Theme().Dark)
+	opts := shader.Options{Values: v}
+	if flat {
+		c, _ := p.EffectColor(sh.ground)
+		v.Vec4(regularFlatBackdrop, c[0], c[1], c[2], 1)
+	} else {
+		opts.BackdropBlur = sigma
+	}
+	if len(glassTestClips) > 0 {
+		drawGlassShaderClipped(p, sd, draw, opts, clip)
+	} else {
+		p.Clip(clip, 0, func() { sd.Draw(p, draw, opts) })
+	}
+	pool.Put(v)
 }
 
 func fillRegularGlassValues(v *shader.Values, sh glassShape, sample ui.Rect, padL, padT, mix, alpha float32, ambient bool, dropSize, localBlur, sigma, size, panel float32, plTint, drTint [4]float32, light bool) {
-	v.Vec4(regularPlatter, sh.platter.X-sample.X+padL, sh.platter.Y-sample.Y+padT, sh.platter.W, sh.platter.H).
-		Vec4(regularRadii, sh.radii[0], sh.radii[1], sh.radii[2], sh.radii[3]).
-		Vec4(regularDrop, sh.drop.X-sample.X+padL, sh.drop.Y-sample.Y+padT, sh.drop.W, sh.drop.H).
-		Float(regularDropRadius, sh.dropRadius).Float(regularMerge, sh.merge).
-		Vec4(regularPlatterTint, plTint[0], plTint[1], plTint[2], plTint[3]).
-		Vec4(regularDropTint, drTint[0], drTint[1], drTint[2], drTint[3]).
-		Vec4(regularState, mix, alpha, float32(b2i(sh.role == glassAmbient)), float32(b2i(ambient))).
-		Float(regularLensZoom, sh.lensZoom).Float(regularPanel, panel).Vec2(regularBridge, dropSize, localBlur).Float(regularSigma, sigma).Float(regularSize, size).Bool(regularLight, light)
+	regularUniforms.fill(v, sh, sample, padL, padT, mix, alpha, ambient, dropSize, localBlur, sigma, size, panel, plTint, drTint, light)
 }
 
-var (
-	regularLensZoom    = regularShader.Uniform("LensZoom")
-	regularPanel       = regularShader.Uniform("Panel")
-	regularPlatter     = regularShader.Uniform("Platter")
-	regularRadii       = regularShader.Uniform("PlatterRadii")
-	regularDrop        = regularShader.Uniform("Drop")
-	regularDropRadius  = regularShader.Uniform("DropRadius")
-	regularMerge       = regularShader.Uniform("Merge")
-	regularState       = regularShader.Uniform("State")
-	regularPlatterTint = regularShader.Uniform("PlatterTint")
-	regularDropTint    = regularShader.Uniform("DropTint")
-	regularBridge      = regularShader.Uniform("Bridge")
-	regularSigma       = regularShader.Uniform("Sigma")
-	regularSize        = regularShader.Uniform("Size")
-	regularLight       = regularShader.Uniform("Light")
-)
+func (u *regularUniformSet) fill(v *shader.Values, sh glassShape, sample ui.Rect, padL, padT, mix, alpha float32, ambient bool, dropSize, localBlur, sigma, size, panel float32, plTint, drTint [4]float32, light bool) {
+	v.Vec4(u.platter, sh.platter.X-sample.X+padL, sh.platter.Y-sample.Y+padT, sh.platter.W, sh.platter.H).
+		Vec4(u.radii, sh.radii[0], sh.radii[1], sh.radii[2], sh.radii[3]).
+		Vec4(u.drop, sh.drop.X-sample.X+padL, sh.drop.Y-sample.Y+padT, sh.drop.W, sh.drop.H).
+		Float(u.dropRadius, sh.dropRadius).Float(u.merge, sh.merge).
+		Vec4(u.platterTint, plTint[0], plTint[1], plTint[2], plTint[3]).
+		Vec4(u.dropTint, drTint[0], drTint[1], drTint[2], drTint[3]).
+		Vec4(u.state, mix, alpha, float32(b2i(sh.role == glassAmbient)), float32(b2i(ambient))).
+		Float(u.lensZoom, sh.lensZoom).Float(u.panel, panel).Vec2(u.bridge, dropSize, localBlur).Float(u.sigma, sigma).Float(u.size, size).Bool(u.light, light)
+}
+
+type regularUniformSet struct {
+	lensZoom, panel, platter, radii, drop, dropRadius, merge, state, platterTint, dropTint, bridge, sigma, size, light shader.Uniform
+}
+
+func newRegularUniforms(sh *shader.Shader) regularUniformSet {
+	return regularUniformSet{
+		lensZoom:    sh.Uniform("LensZoom"),
+		panel:       sh.Uniform("Panel"),
+		platter:     sh.Uniform("Platter"),
+		radii:       sh.Uniform("PlatterRadii"),
+		drop:        sh.Uniform("Drop"),
+		dropRadius:  sh.Uniform("DropRadius"),
+		merge:       sh.Uniform("Merge"),
+		state:       sh.Uniform("State"),
+		platterTint: sh.Uniform("PlatterTint"),
+		dropTint:    sh.Uniform("DropTint"),
+		bridge:      sh.Uniform("Bridge"),
+		sigma:       sh.Uniform("Sigma"),
+		size:        sh.Uniform("Size"),
+		light:       sh.Uniform("Light"),
+	}
+}

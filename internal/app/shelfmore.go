@@ -159,10 +159,6 @@ func (c compiledShelfFilter) pass(m *manga) bool {
 	return true
 }
 
-func (f shelfFilter) pass(m *manga) bool {
-	return f.compile().pass(m)
-}
-
 func (f shelfFilter) passNSFW(a *app, m *manga) bool {
 	return f.nsfw == triAny || a.nsfwKnown() && f.nsfw.admits(a.isNSFW(m))
 }
@@ -215,10 +211,6 @@ func (f *shelfFilter) clearTag(name string) {
 	}
 	slices.Sort(lines)
 	f.tags = strings.Join(lines, "\n")
-}
-
-func (f shelfFilter) hasSource(id string) bool {
-	return f.sources != "" && slices.Contains(strings.Split(f.sources, ","), id)
 }
 
 type shelfFilterMetaKey struct {
@@ -351,10 +343,6 @@ func (a *app) shelfFilterMeta() *shelfFilterMeta {
 	return &a.filterMeta.meta
 }
 
-func (a *app) shelfTags() []marks.TagCount {
-	return slices.Clone(a.shelfFilterMeta().tags)
-}
-
 func (a *app) sourceLabel(id string) string {
 	for _, m := range a.mangas {
 		if m.source == id && m.sourceName != "" {
@@ -374,10 +362,6 @@ func (a *app) sourceLabel(id string) string {
 		}
 	}
 	return id
-}
-
-func (a *app) shelfSources() [][2]string {
-	return slices.Clone(a.shelfFilterMeta().sources)
 }
 
 // The panel edits filterDraft. Only Apply commits it; closing discards it.
@@ -413,6 +397,7 @@ func (a *app) filterButton() {
 	src := popSource{
 		reopen:  press,
 		glass:   true,
+		modal:   true,
 		hovered: &hov,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
@@ -425,10 +410,18 @@ func (a *app) filterButton() {
 		src.tint = glassOnTint(t)
 	}
 	ui.Show(live(func() bool { return !a.filterFromIsland }), func() {
-		popMorph(b, &a.filterOpen, &a.filterMotion, src, sheetR,
+		var focusEnd func(last bool) ui.Element
+		popSrc := src
+		popSrc.focusEnd = func(last bool) ui.Element {
+			if focusEnd != nil {
+				return focusEnd(last)
+			}
+			return ui.Element{}
+		}
+		popMorph(b, &a.filterOpen, &a.filterMotion, popSrc, sheetR,
 			func() ui.Placement { return morphPlacement(b, style.AnchorTopEnd) },
 			func(p ui.Element) { filterPanelBox(p, m.LibraryFilterLibrary()) },
-			func() { a.filterPanel() },
+			func() { a.filterPanelWithFocus(&focusEnd) },
 		)
 	})
 }
@@ -478,6 +471,7 @@ func (a *app) islandFilterButton() {
 	b.OnClick(press)
 	src := popSource{
 		reopen:  press,
+		modal:   true,
 		hovered: &hovBool,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
@@ -487,23 +481,34 @@ func (a *app) islandFilterButton() {
 		},
 	}
 	ui.Show(live(func() bool { return a.filterFromIsland }), func() {
-		popMorph(b, &a.filterOpen, &a.filterMotion, src, sheetR,
+		var focusEnd func(last bool) ui.Element
+		popSrc := src
+		popSrc.focusEnd = func(last bool) ui.Element {
+			if focusEnd != nil {
+				return focusEnd(last)
+			}
+			return ui.Element{}
+		}
+		popMorph(b, &a.filterOpen, &a.filterMotion, popSrc, sheetR,
 			func() ui.Placement { return morphPlacement(b, style.AnchorTopStart) },
 			func(p ui.Element) { filterPanelBox(p, m.LibraryFilterLibrary()) },
-			func() { a.filterPanel() },
+			func() { a.filterPanelWithFocus(&focusEnd) },
 		)
 	})
 }
 
-func (a *app) filterPanel() {
+func (a *app) filterPanel() { a.filterPanelWithFocus(nil) }
+
+func (a *app) filterPanelWithFocus(focusEnd *func(last bool) ui.Element) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	d := &a.filterDraft
 	nav := newFilterDrill()
+	var readTabFocus func() ui.Element
 	nav.view(func() {
 		filterCaption(m.LibraryFilterReadingProgress())
 		filterInset(func() {
-			capsuleTabsWith(&d.read, capsuleTabsOpts{Size: sizeSM, Fill: true, FitText: true}, readFilters(m)...).Label(m.LibraryFilterReadingProgress())
+			capsuleTabsWith(&d.read, capsuleTabsOpts{Size: sizeSM, Fill: true, FitText: true, FocusRef: &readTabFocus}, readFilters(m)...).Label(m.LibraryFilterReadingProgress())
 		})
 		filterCaption(m.LibraryFilterState())
 		filterInset(func() {
@@ -535,6 +540,7 @@ func (a *app) filterPanel() {
 				return a.filterSourcesLevel(m, d)
 			})
 		})
+		a.filterSaveRow(m, d)
 	})
 
 	type countKey struct {
@@ -571,6 +577,7 @@ func (a *app) filterPanel() {
 		return n
 	})
 	emptyDraft := live(func() bool { return *d == (shelfFilter{}) })
+	var apply ui.Element
 	ui.Row().Style(style.Padding(6, menuRowX, menuRowX), style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		reset := softButton(m.LibraryReset()).Disabled(emptyDraft).Style(style.Opacity(func() float32 {
 			if emptyDraft() {
@@ -581,21 +588,29 @@ func (a *app) filterPanel() {
 		reset.OnClick(act(func() { *d = shelfFilter{} }))
 		ui.Spacer()
 		applyLabel := func() string { return m.LibraryFilterApply(countMatch()) }
-		apply := ui.ButtonBase().Key("apply").Label(applyLabel).Style(style.Height(32), style.Padding(0, 18), style.Radius(16), style.Align(style.Center), style.Justify(style.Center))
+		apply = ui.ButtonBase().Key("apply").Label(applyLabel).Style(style.Height(32), style.Padding(0, 18), style.Radius(16), style.Align(style.Center), style.Justify(style.Center))
 		apply.Children(func() {
 			ui.Text(applyLabel).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
 		})
 		solidFace(apply, ui.Untrack(c.Theme).Accent, 16)
-		apply.OnClick(act(func() {
-			a.shelf.filter = *d
-			a.filterOpen = false
-			if a.filterFromIsland {
-				a.filterFromIsland = false
-				a.filterMotion = popMotion{}
-			}
-			a.shelfScrollTop()
-		}))
+		apply.OnClick(act(func() { a.applyFilter(*d) }))
 	})
+	if focusEnd != nil {
+		*focusEnd = func(last bool) ui.Element {
+			if last {
+				return apply
+			}
+			if nav.backEl.Valid() {
+				return nav.backEl
+			}
+			if readTabFocus != nil {
+				if el := readTabFocus(); el.Valid() {
+					return el
+				}
+			}
+			return apply
+		}
+	}
 }
 
 // tagFold is the number of tags beyond which the child level offers a search input.
@@ -857,7 +872,7 @@ type shelfPickAction struct {
 	danger     bool
 	disabled   bool
 	run        func()
-	bind       func(b ui.Element) // Sets up a button that opens a menu instead of run.
+	bind       func(b ui.Element, glyph func()) // Sets up a button that opens a menu instead of run. glyph draws its contents for the morph.
 }
 
 func pickBar(w, widest float32, count int, allPicked bool, all, exit func(), actions []shelfPickAction) {
@@ -882,7 +897,7 @@ func pickBar(w, widest float32, count int, allPicked bool, all, exit func(), act
 			action := action
 			b := barAction(action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact)
 			if action.bind != nil {
-				action.bind(b)
+				action.bind(b, func() { barActionGlyph(b, action.label, action.icon, compact) })
 				continue
 			}
 			b.OnClick(act(func() {
@@ -931,13 +946,9 @@ func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.E
 	if danger {
 		fg = dangerText(t)
 	}
-	padX := float32(14)
-	if compact {
-		padX = 13
-	}
 	hov := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(label).Disabled(none).Style(
-		style.Height(barBtn), style.Padding(0, padX), style.Gap(6), style.Radius(barBtn/2),
+		style.Height(barBtn), style.Padding(0, barActionPadX(compact)), style.Gap(barActionGap), style.Radius(barBtn/2),
 		style.Align(style.Center), style.TextColor(fg),
 	)
 	if compact {
@@ -964,15 +975,34 @@ func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.E
 	return b
 }
 
+const barActionGap = 6
+
+func barActionPadX(compact bool) float32 {
+	if compact {
+		return 13
+	}
+	return 14
+}
+
+// barActionGlyph stands in for a barAction button while its menu grows out of it or shrinks back.
+func barActionGlyph(b ui.Element, label string, icon *ui.SVG, compact bool) {
+	ui.Row().Style(style.Width(b.Bounds().W), style.Height(barBtn), style.Padding(0, barActionPadX(compact)), style.Gap(barActionGap), style.Align(style.Center)).Children(func() {
+		ui.Icon(icon).Style(style.Width(15), style.Height(15), style.NoShrink(true))
+		if !compact {
+			glassText(label).Style(style.FontSize(fontBody), style.SingleLine(true))
+		}
+	})
+}
+
 // shelfPickMenu puts the selected titles on shelves.
 func (a *app) shelfPickMenu(m locales.Messages, ids []int) shelfPickAction {
 	t := shelfTargets{ids: ids} // Older servers list sources here, which are filed one by one.
 	return shelfPickAction{
 		key: "shelves", label: m.ShelfPutOn(), icon: iconShelves, disabled: len(a.offeredShelves(t)) == 0,
-		bind: func(b ui.Element) {
+		bind: func(b ui.Element, glyph func()) {
 			var hovered bool
 			b.OnHover(func(in bool) { hovered = in })
-			src := popSource{hovered: &hovered, glyph: func() { ui.Icon(iconShelves).Style(style.Width(15), style.Height(15)) }}
+			src := popSource{hovered: &hovered, glyph: glyph}
 			a.shelfMenuButton("pick-shelves", b, style.AnchorBottomEnd, src, func() shelfTargets { return t })
 		},
 	}
