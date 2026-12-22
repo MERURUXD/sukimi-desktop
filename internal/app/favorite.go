@@ -166,10 +166,10 @@ func (a *app) showAwayUpdates(n int) {
 	w := &a.awayState
 	w.shown = n
 	w.showSeq++
-	seq := w.showSeq
+	gen, seq := a.gen, w.showSeq
 	time.AfterFunc(awayShow, func() {
 		a.post(func() {
-			if w.showSeq == seq {
+			if a.gen == gen && w.showSeq == seq {
 				w.shown = 0
 			}
 		})

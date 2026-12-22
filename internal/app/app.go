@@ -362,11 +362,11 @@ func (a *app) resetSession() {
 		a.retireUpscale()
 	}
 	a.resetUpscaleSession()
-	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
+	a.mangas, a.byID, a.categories, a.visible, a.coverJobs, a.cache = nil, mangaIndex{}, nil, nil, nil, shelfCache{}
 	a.coverMoves.came, a.coverMoves.gone = nil, nil
 	a.filterMeta = shelfFilterCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
-	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
+	a.detail, a.flight, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, nil, false, false
 	a.resetUpdateForecasts()
 	// Release the reader's chapter holds when the session closes the reader.
 	a.holdOpenChapters()
@@ -381,7 +381,7 @@ func (a *app) resetSession() {
 	// Session expiry and sign-out can exit the reader directly. Release its keep-awake request and undo reader-owned fullscreen here too.
 	a.syncAwake()
 	a.leaveFullScreen()
-	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
+	a.history, a.strays, a.menu, a.menus, a.browse, a.icons = nil, nil, nil, nil, nil, nil
 	if a.timeline != nil {
 		a.timeline.cancelInFlight()
 		a.timeline = nil
@@ -400,7 +400,7 @@ func (a *app) resetSession() {
 	a.libraryAdd = nil
 	a.categoryManager = nil
 	a.smartShelves = nil
-	a.shelfDefs, a.shelfWrites, a.shelfManage, a.shelfEditor = shelfDefs{}, shelfWrites{}, shelfManage{}, nil
+	a.shelfDefs, a.shelfShows, a.shelfWrites, a.shelfManage, a.shelfEditor = shelfDefs{}, shelfDisplay{}, shelfWrites{}, shelfManage{}, nil
 	// Settings drafts and category editors belong to the old server. Do not
 	// let a later save submit those values to the new server.
 	a.drafts = settingsDrafts{}
@@ -419,6 +419,7 @@ func (a *app) resetSession() {
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}
 	a.marks, a.laterList, a.awayState, a.nsfwRevealed = markState{}, laterList{}, awayState{}, false
+	a.bookmarks = bookmarkState{}
 	a.resetBookmarkGallery()
 	a.resetBookmarkThumbs()
 	a.tagQueue, a.tagBusy, a.tagManage = nil, false, tagManage{}
