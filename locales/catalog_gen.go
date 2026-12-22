@@ -38843,6 +38843,18 @@ func (msgs Messages) DetailBookmarksPageLabel(page int) string {
 	return Catalog.Format(msgs.locale, "detailBookmarksPageLabel", map[string]any{"page": page})
 }
 
+// DetailBookmarksPageShort says "{page}页"
+// in the language the app shows.
+func DetailBookmarksPageShort(page int) string {
+	return Catalog.Say("detailBookmarksPageShort", map[string]any{"page": page})
+}
+
+// DetailBookmarksPageShort says "{page}页"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarksPageShort(page int) string {
+	return Catalog.Format(msgs.locale, "detailBookmarksPageShort", map[string]any{"page": page})
+}
+
 // DetailBookmarksThumbCaption says "{chapter} · 第 {page} 页"
 // in the language the app shows.
 func DetailBookmarksThumbCaption(chapter string, page int) string {

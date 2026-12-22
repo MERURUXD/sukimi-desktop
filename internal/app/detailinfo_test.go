@@ -3013,6 +3013,147 @@ func TestBookmarkThumbsTrimEvictsFailedFirst(t *testing.T) {
 	}
 }
 
+func compositeOver(fg, bg style.Color, alpha float64) style.Color {
+	blend := func(a, b uint8) uint8 {
+		return uint8(math.Round(float64(a)*alpha + float64(b)*(1-alpha)))
+	}
+	return style.Color{
+		R: blend(fg.R, bg.R),
+		G: blend(fg.G, bg.G),
+		B: blend(fg.B, bg.B),
+		A: 255,
+	}
+}
+
+func TestDetailInfoSheetsBackClosesSheetBeforeDetail(t *testing.T) {
+	h, d, now := openTestDetail(t, 4)
+	seedReadPaceForDetail(h.a, d.m.id)
+	seedForecastForDetail(h.a, d, now, forecasts.EditionForecast{
+		SourceID:  d.sourceID,
+		Start:     now.AddDate(0, 0, 5),
+		End:       now.AddDate(0, 0, 7),
+		HasWindow: true,
+		Samples:   6,
+	}, []forecasts.ReleaseEvent{
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[0].id, At: now.AddDate(0, 0, -7)},
+	})
+	seedTimelineForDetail(h.a, d, now)
+	d.chapters[0].pageMarks = []int{2}
+	bumpEpoch()
+	h.settle()
+
+	sheets := []struct {
+		name  string
+		field *bool
+		mods  ui.Modifiers
+		key   ui.Key
+	}{
+		{"forecast", &d.forecastSheet, 0, ui.KeyBack},
+		{"catchUp", &d.catchUpSheet, backMods, backKey},
+		{"timeline", &d.timelineSheet, 0, ui.KeyBack},
+		{"bookmarks", &d.bookmarksSheet, backMods, backKey},
+	}
+
+	for _, tc := range sheets {
+		act(func() { d.openInfoSheet(tc.field) })()
+		h.settle()
+		if !*tc.field || !d.anyInfoSheet() {
+			t.Fatalf("%s: expected info sheet to be open", tc.name)
+		}
+
+		// Direct mainEscape guard must not close detail while an info sheet is open.
+		act(func() { h.a.mainEscape() })()
+		h.settle()
+		if h.a.shownDetail() != d {
+			t.Fatalf("%s: mainEscape closed detail while info sheet was open", tc.name)
+		}
+
+		// Triggering onBack must close only the info sheet and keep the detail page open.
+		h.tt.Key(tc.mods, tc.key)
+		h.settle()
+		if *tc.field || d.anyInfoSheet() {
+			t.Fatalf("%s: expected onBack to close info sheet", tc.name)
+		}
+		if h.a.shownDetail() != d {
+			t.Fatalf("%s: expected detail page to remain open after closing info sheet via onBack", tc.name)
+		}
+	}
+
+	// With all info sheets closed, a subsequent Back exits the detail page.
+	h.tt.Key(0, ui.KeyBack)
+	h.settle()
+	if h.a.shownDetail() != nil {
+		t.Fatalf("expected onBack to close detail page when no info sheet is open")
+	}
+}
+
+func TestCatchUpPlanDimmedBarContrast(t *testing.T) {
+	themes := []struct {
+		name string
+		th   *ui.Theme
+		hc   bool
+	}{
+		{"light", lightTheme, false},
+		{"light-hc", lightThemeHC, true},
+		{"dark", darkTheme, false},
+		{"dark-hc", darkThemeHC, true},
+	}
+
+	hues := []float32{0, 30, 60, 120, 180, 220, 280, 330}
+
+	for _, tc := range themes {
+		tk := kitTokensFor(tc.th, tc.hc)
+		tint := glassInnerTint(tk)
+		cardBg := compositeOver(tint, tk.Surface, float64(tint.A)/255.0)
+		bgs := []style.Color{tk.Surface, cardBg}
+
+		type accentPair struct {
+			label    string
+			accent   style.Color
+			onAccent style.Color
+		}
+		pairs := []accentPair{
+			{"default-monochrome", tc.th.Accent, tc.th.AccentText},
+		}
+		for _, hue := range hues {
+			acc, onAcc := coverAccent(&manga{tinted: true, hue: hue, sat: 0.7}, tc.th)
+			pairs = append(pairs, accentPair{fmt.Sprintf("cover-hue-%g", hue), acc, onAcc})
+		}
+
+		for _, ap := range pairs {
+			fg := catchUpBarTextColor(tk, ap.onAccent, true)
+			for _, bg := range bgs {
+				comp := compositeOver(ap.accent, bg, 0.28)
+				if r := contrastRatio(fg, comp); r < 4.5 {
+					t.Errorf("%s/%s: dimmed catch-up bar text contrast %.2f < 4.5 (fg=%+v, comp=%+v)", tc.name, ap.label, r, fg, comp)
+				}
+			}
+		}
+	}
+}
+
+func TestDetailMiniBookmarkTileUsesCatalogShortPage(t *testing.T) {
+	h, d, _ := openTestDetail(t, 4)
+	d.chapters[0].pageMarks = []int{2}
+	bumpEpoch()
+	h.settle()
+
+	zh := locales.In("zh-Hans")
+	if !h.tt.HasText(zh.DetailBookmarksPageShort(3)) {
+		t.Errorf("zh-Hans miniBookmarkTile missing %q; texts: %q", zh.DetailBookmarksPageShort(3), h.tt.Texts())
+	}
+	if h.tt.HasText("p3") {
+		t.Errorf("zh-Hans miniBookmarkTile should not render hardcoded English \"p3\"; texts: %q", h.tt.Texts())
+	}
+
+	h.tt.SetLocale("en")
+	h.settle()
+	en := locales.In("en")
+	if !h.tt.HasText(en.DetailBookmarksPageShort(3)) {
+		t.Errorf("en miniBookmarkTile missing %q; texts: %q", en.DetailBookmarksPageShort(3), h.tt.Texts())
+	}
+}
+
 func seedMultiSourceForecast(a *app, d *detail, now time.Time) {
 	activeSpecs := []struct {
 		idOffset int

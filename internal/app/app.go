@@ -683,7 +683,9 @@ func (a *app) mainView() {
 		case a.section == sectionSettings:
 			a.settingsBackStep()
 		case a.shownDetail() != nil:
-			if d := a.shownDetail(); !d.sheet && !d.zoom {
+			if d := a.shownDetail(); d.anyInfoSheet() {
+				d.closeInfoSheets()
+			} else if !d.sheet && !d.zoom {
 				a.closeDetail()
 			}
 		case a.section == sectionBrowse && a.browse != nil && a.browse.open != nil:
@@ -826,7 +828,7 @@ func (a *app) mainEscape() {
 		return
 	}
 	if d := a.shownDetail(); d != nil {
-		if !d.sheet && !d.zoom {
+		if !d.sheet && !d.zoom && !d.anyInfoSheet() {
 			a.detailEscape()
 		}
 		return

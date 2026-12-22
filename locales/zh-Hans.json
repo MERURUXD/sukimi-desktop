@@ -5364,6 +5364,14 @@
     }
   },
   "detailBookmarksPageLabel": "第 {page} 页",
+  "@detailBookmarksPageShort": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksPageShort": "{page}页",
   "@detailBookmarksThumbCaption": {
     "placeholders": {
       "chapter": {

@@ -4190,6 +4190,14 @@
     }
   },
   "detailBookmarksPageLabel": "Page {page}",
+  "@detailBookmarksPageShort": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksPageShort": "p{page}",
   "@detailBookmarksThumbCaption": {
     "placeholders": {
       "chapter": {
