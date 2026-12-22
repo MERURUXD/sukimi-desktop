@@ -66,15 +66,17 @@ type unreadFrom struct {
 
 func (a *app) acceptShelfWorks(library backend.WorkLibrary) {
 	works := make(map[int]*manga)
+	regrouped, edited := false, false
 	for _, entry := range library.Entries {
 		if entry.ID == 0 {
+			regrouped = regrouped || a.personalWork(entry.PrimaryMangaID) != nil // Split up since.
 			continue
 		}
-		if a.personalMarksActive() {
-			known := a.personalWork(entry.PrimaryMangaID)
-			if known == nil || known.ID != entry.ID || known.Revision != entry.Revision {
-				a.reloadPersonalMembership()
-			}
+		if known := a.personalWork(entry.PrimaryMangaID); known == nil || known.ID != entry.ID ||
+			known.PrimaryMangaID != entry.PrimaryMangaID || !slices.Equal(slices.Sorted(slices.Values(known.MangaIDs)), slices.Sorted(slices.Values(entry.MangaIDs))) {
+			regrouped = true
+		} else if known.Revision != entry.Revision {
+			edited = true // Filing a work on a shelf does this too.
 		}
 		card := libraryManga(entry.Manga)
 		card.work = &shelfWork{Work: entry.Work, primary: countOf(card)}
@@ -86,6 +88,12 @@ func (a *app) acceptShelfWorks(library backend.WorkLibrary) {
 		for _, id := range entry.MangaIDs {
 			works[id] = card
 		}
+	}
+	switch {
+	case regrouped && (a.personalMarksActive() || a.marks.personal.kept):
+		a.reloadPersonalWorks(false)
+	case edited && a.personalMarksActive():
+		a.reloadPersonalWorks(true)
 	}
 	a.shelfWorks = works
 	a.workEditor = library.Editor
@@ -264,7 +272,7 @@ func (a *app) refreshLibraryEdit(targets []backend.WorkLibraryTarget) {
 	a.loadLibrary()
 	for _, target := range targets {
 		if target.WorkID != 0 {
-			a.reloadPersonalMembership()
+			a.reloadPersonalWorks(true) // loadLibrary notices if the members changed after all.
 			break
 		}
 	}

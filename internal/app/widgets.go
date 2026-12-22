@@ -133,7 +133,7 @@ func (a *app) widgetInputs() widgetInputs {
 
 // widgetsWait reports whether it is still unknown what widgets must hide.
 func (a *app) widgetsWait(in widgetInputs) bool {
-	return (in.hide || in.blur) && a.nsfwPending() || a.shelfDisplayPending()
+	return (in.hide || in.blur) && (a.nsfwPending() || !a.personalMarksKnown()) || a.shelfDisplayPending()
 }
 
 // widgetsFeedback tracks privacy, NSFW markers, library, and locale, rewriting from already fetched data when those change.

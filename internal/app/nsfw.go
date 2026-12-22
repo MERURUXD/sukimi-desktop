@@ -55,7 +55,7 @@ func (a *app) nsfwReason(m *manga) marks.NSFWReason {
 		}
 		return marks.NotNSFW
 	}
-	if a.personalMarksActive() {
+	if a.personalMarksActive() || a.marks.personal.kept {
 		switch a.personalMarkValue(marks.NSFW, m.id) {
 		case "1":
 			return marks.NSFWManual
@@ -113,12 +113,18 @@ func (a *app) isNSFW(m *manga) bool {
 
 // nsfwKnown requires ready marks and a loaded library, fresh when personal work marks are active.
 // Some Home and Week entries need their library summary for category and source data; entries with no library copy keep their own source.
+// An edit that leaves the members of works alone, such as filing one on a shelf, keeps the last marks in use while they
+// are read again. Otherwise every cover would blur for a moment.
 func (a *app) nsfwKnown() bool {
+	if a.marks.personal.kept {
+		l := a.marks.loads[marks.NSFW]
+		return a.libraryLoaded && !a.libraryStale && l != nil && l.ok
+	}
 	return a.personalMarksKnown() && a.libraryLoaded && (!a.personalMarksActive() || !a.libraryStale) && a.marksShown(marks.NSFW)
 }
 
 func (a *app) nsfwPending() bool {
-	return !a.personalMarksKnown() || !a.marks.noUser && !a.nsfwKnown()
+	return !a.personalMarksKnown() && !a.marks.personal.kept || !a.marks.noUser && !a.nsfwKnown()
 }
 
 type nsfwCoverState int

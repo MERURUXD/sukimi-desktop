@@ -21,6 +21,7 @@ type workMarkRef struct {
 type personalMarkState struct {
 	legacy  bool
 	ready   bool
+	kept    bool // Loading again, but for the same works, so the last values still tell what to show.
 	busy    bool
 	again   bool
 	groups  map[int]*backend.WorkMarkGroup
@@ -70,8 +71,14 @@ func (a *app) personalMarkValue(feature string, id int) string {
 	return a.marks.values[marks.PersonalKey(feature, id)]
 }
 
-func (a *app) reloadPersonalMembership() {
+// reloadPersonalMembership reads the marks again after works were regrouped.
+func (a *app) reloadPersonalMembership() { a.reloadPersonalWorks(false) }
+
+func (a *app) reloadPersonalWorks(sameMembers bool) {
 	p := &a.marks.personal
+	if p.ready || !sameMembers {
+		p.kept = sameMembers
+	}
 	if p.ready {
 		p.ready = false
 		a.marks.rev++
@@ -166,7 +173,7 @@ func (a *app) acceptPersonalMarks(snapshot backend.WorkMarkSnapshot) {
 			}
 		}
 	}
-	m.personal.groups, m.personal.ready = byManga, true
+	m.personal.groups, m.personal.ready, m.personal.kept = byManga, true, false
 	if snapshot.AdultSources != nil {
 		m.adult = snapshot.AdultSources
 	}
