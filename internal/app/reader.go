@@ -459,7 +459,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				if opening != nil {
 					a.closeReader()
 				}
-				a.fail(readerLoadMessage(m, err))
+				a.fail(readerLoadMessage(a.messages(), err))
 				return
 			}
 			// A live refresh may have replaced the snapshot and moved the chapter index. Look it up again by ID.

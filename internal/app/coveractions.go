@@ -30,13 +30,20 @@ type coverActions struct {
 	ctx        context.Context
 	fetch      func(context.Context, string) ([]byte, error)
 	later      func(func() func())
-	report     func(string)
+	report     func(actionMessage)
 	saveDialog func(mygo.SaveDialogOptions) (string, error)
 	messages   locales.Messages
 }
 
 func (a coverActions) save(title, path string) {
 	m := a.messages
+	saveOpts := mygo.SaveDialogOptions{
+		Title: m.LibraryCoverSaveTitle(), ButtonLabel: m.LibraryCoverSaveButton(), DefaultPath: coverFileNameIn(m, title),
+		Filters: []mygo.FileFilter{
+			{Name: m.LibraryCoverFilterPNG(), Extensions: []string{"png"}},
+			{Name: m.LibraryCoverFilterJPEG(), Extensions: []string{"jpg", "jpeg"}},
+		},
+	}
 	a.later(func() func() {
 		if a.ctx.Err() != nil {
 			return nil
@@ -45,35 +52,29 @@ func (a coverActions) save(title, path string) {
 		if dialog == nil {
 			dialog = mygo.Dialog.Save
 		}
-		selected, err := dialog(mygo.SaveDialogOptions{
-			Title: m.LibraryCoverSaveTitle(), ButtonLabel: m.LibraryCoverSaveButton(), DefaultPath: coverFileNameIn(m, title),
-			Filters: []mygo.FileFilter{
-				{Name: m.LibraryCoverFilterPNG(), Extensions: []string{"png"}},
-				{Name: m.LibraryCoverFilterJPEG(), Extensions: []string{"jpg", "jpeg"}},
-			},
-		})
+		selected, err := dialog(saveOpts)
 		if a.ctx.Err() != nil {
 			return nil
 		}
 		if errors.Is(err, errFileDialogBusy) {
-			return a.notice(m.CommonFileDialogBusy())
+			return a.notice(locales.Messages.CommonFileDialogBusy)
 		}
 		if err != nil {
-			return a.notice(m.LibraryCoverDialogFailed())
+			return a.notice(locales.Messages.LibraryCoverDialogFailed)
 		}
 		if selected == "" {
 			return nil
 		}
 		ext := strings.ToLower(filepath.Ext(selected))
 		if ext != ".png" && ext != ".jpg" && ext != ".jpeg" {
-			return a.notice(m.LibraryCoverExtensionRequired())
+			return a.notice(locales.Messages.LibraryCoverExtensionRequired)
 		}
 		img, err := a.load(path)
 		if a.ctx.Err() != nil {
 			return nil
 		}
 		if err != nil {
-			return a.notice(errorDetail(m, err))
+			return a.notice(actionMessage(detailOf(err)))
 		}
 		var out bytes.Buffer
 		if ext == ".png" {
@@ -85,44 +86,43 @@ func (a coverActions) save(title, path string) {
 			return nil
 		}
 		if err != nil {
-			return a.notice(m.LibraryCoverEncodeFailed())
+			return a.notice(locales.Messages.LibraryCoverEncodeFailed)
 		}
 		// Write only the path confirmed in the save dialog; do not append an extension or pick a different directory.
 		if err := os.WriteFile(selected, out.Bytes(), 0o666); err != nil {
-			return a.notice(m.LibraryCoverSaveFailed())
+			return a.notice(locales.Messages.LibraryCoverSaveFailed)
 		}
-		return a.notice(m.LibraryCoverSaved())
+		return a.notice(locales.Messages.LibraryCoverSaved)
 	})
 }
 
 func (a coverActions) copy(services *ui.Context, path string) {
-	m := a.messages
 	a.later(func() func() {
 		img, err := a.load(path)
 		if a.ctx.Err() != nil {
 			return nil
 		}
 		if err != nil {
-			return a.notice(errorDetail(m, err))
+			return a.notice(actionMessage(detailOf(err)))
 		}
 		var out bytes.Buffer
 		if err := png.Encode(&out, img); err != nil {
-			return a.notice(m.LibraryCoverEncodeFailed())
+			return a.notice(locales.Messages.LibraryCoverEncodeFailed)
 		}
 		data := transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, out.Bytes())))
 		return func() {
 			if a.ctx.Err() == nil {
 				services.Clipboard().SetData(data)
-				a.report(m.LibraryCopiedImage())
+				a.report(locales.Messages.LibraryCopiedImage)
 			}
 		}
 	})
 }
 
-func (a coverActions) notice(text string) func() {
+func (a coverActions) notice(msg actionMessage) func() {
 	return func() {
 		if a.ctx.Err() == nil {
-			a.report(text)
+			a.report(msg)
 		}
 	}
 }
