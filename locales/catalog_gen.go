@@ -40426,3 +40426,51 @@ func ShelfPreviewMoreAria(count int) string {
 func (msgs Messages) ShelfPreviewMoreAria(count int) string {
 	return Catalog.Format(msgs.locale, "shelfPreviewMoreAria", map[string]any{"count": count})
 }
+
+// ShelfFilterSave says "存为智能书架…"
+// in the language the app shows.
+func ShelfFilterSave() string {
+	return Catalog.Say("shelfFilterSave", nil)
+}
+
+// ShelfFilterSave says "存为智能书架…"
+// in the language of msgs.
+func (msgs Messages) ShelfFilterSave() string {
+	return Catalog.Format(msgs.locale, "shelfFilterSave", nil)
+}
+
+// ShelfFilterLeft says "智能书架还不能用这些条件：{names}"
+// in the language the app shows.
+func ShelfFilterLeft(names string) string {
+	return Catalog.Say("shelfFilterLeft", map[string]any{"names": names})
+}
+
+// ShelfFilterLeft says "智能书架还不能用这些条件：{names}"
+// in the language of msgs.
+func (msgs Messages) ShelfFilterLeft(names string) string {
+	return Catalog.Format(msgs.locale, "shelfFilterLeft", map[string]any{"names": names})
+}
+
+// ShelfFilterEither says "{first} 或 {second}"
+// in the language the app shows.
+func ShelfFilterEither(first string, second string) string {
+	return Catalog.Say("shelfFilterEither", map[string]any{"first": first, "second": second})
+}
+
+// ShelfFilterEither says "{first} 或 {second}"
+// in the language of msgs.
+func (msgs Messages) ShelfFilterEither(first string, second string) string {
+	return Catalog.Format(msgs.locale, "shelfFilterEither", map[string]any{"first": first, "second": second})
+}
+
+// ShelfFilterCompleted says "{op, select, isNot {未完结} other {完结}}"
+// in the language the app shows.
+func ShelfFilterCompleted(op string) string {
+	return Catalog.Say("shelfFilterCompleted", map[string]any{"op": op})
+}
+
+// ShelfFilterCompleted says "{op, select, isNot {未完结} other {完结}}"
+// in the language of msgs.
+func (msgs Messages) ShelfFilterCompleted(op string) string {
+	return Catalog.Format(msgs.locale, "shelfFilterCompleted", map[string]any{"op": op})
+}

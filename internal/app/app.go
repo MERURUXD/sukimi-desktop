@@ -779,6 +779,7 @@ func (a *app) mainView() {
 			})
 		})
 		a.sameTitleSheet()
+		a.shelfEditorSheet()
 		a.trackSheetsView()
 		a.sourcePrefsSheet()
 		a.migrationSheetView()

@@ -57,6 +57,9 @@ type shelfEditor struct {
 	known  map[int64]bool
 	sent   backend.SmartShelfDefinition
 
+	library bool           // Opened from the library's filter, which then shows the new shelf.
+	left    []catalogError // Parts of that filter no condition covers.
+
 	preview shelfPreview
 }
 
@@ -185,7 +188,7 @@ func (a *app) syncShelfEditor() (conflict bool) {
 	}
 	if stored.Revision == e.revision {
 		if e.unsure && !e.dirty() {
-			e.open = false
+			a.shelfEditorSaved(e, e.id)
 		}
 		e.unsure = false
 		return false
@@ -206,10 +209,18 @@ func (a *app) syncShelfEditor() (conflict bool) {
 	case conflict:
 		e.problem = func(m locales.Messages) string { return m.ShelfSaveFailed(now.name, m.ShelfErrorChanged()) }
 	case e.unsure && !e.dirty():
-		e.open = false // The save whose answer was lost did arrive.
+		a.shelfEditorSaved(e, e.id) // The save whose answer was lost did arrive.
 	}
 	e.unsure = false
 	return conflict
+}
+
+func (a *app) shelfEditorSaved(e *shelfEditor, id int64) {
+	e.open = false
+	if e.library {
+		a.smartShelves.made = madeShelf{id, a.shelf.key, a.shelf.filter}
+		a.showMadeShelf()
+	}
 }
 
 // adoptCreatedShelf looks for the new shelf among those that appeared since it
@@ -282,7 +293,7 @@ func (a *app) saveShelfEditor() {
 			if e.id != 0 {
 				a.applyUpdatedSmartShelves(a.smartShelves, []backend.SmartShelf{saved})
 			}
-			e.open = false
+			a.shelfEditorSaved(e, saved.ID)
 			return
 		}
 		e.problem = func(m locales.Messages) string {
@@ -504,6 +515,13 @@ func (a *app) shelfRuleList(m locales.Messages, e *shelfEditor, off func() bool)
 				}
 			})
 		})
+		if len(e.left) > 0 {
+			var names []string
+			for _, name := range e.left {
+				names = append(names, name(m))
+			}
+			ui.Text(m.ShelfFilterLeft(strings.Join(names, m.BrowseListSeparator()))).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.Padding(2, 0, 6, 0))
+		}
 		ui.For(live(func() []*shelfRuleRow { return slices.Clone(e.rules) }), func(r *shelfRuleRow) int { return r.id }, func(r *shelfRuleRow) { a.shelfRuleLine(m, e, r, off) })
 		ui.DynamicOn(live(func() bool { return e.id == 0 && len(e.rules) == 0 }), func(empty bool) {
 			if !empty {

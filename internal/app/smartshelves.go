@@ -37,6 +37,7 @@ type smartShelvesState struct {
 	rev   uint64 // Moves whenever the views are rebuilt.
 	// outdated holds shelves whose conditions changed after their works were read.
 	outdated map[int64]bool
+	made     madeShelf // The shelf to show in the library once its works are known.
 
 	saving   bool
 	stale    bool
@@ -240,6 +241,7 @@ func (a *app) loadSmartShelves() {
 				}
 				s.state = smartShelvesFailed
 				s.err = err
+				s.made = madeShelf{} // Turning to it much later would come out of nowhere.
 				s.retryable = isRetryableShelfError(err)
 				a.remindersChanged()
 				return
@@ -259,6 +261,7 @@ func (a *app) loadSmartShelves() {
 			a.rememberShelves()
 			a.shelfStoreReloaded(shelfStoreSmart, "")
 			a.remindersChanged()
+			a.showMadeShelf()
 		}
 	})
 }

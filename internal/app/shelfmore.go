@@ -535,6 +535,7 @@ func (a *app) filterPanel() {
 				return a.filterSourcesLevel(m, d)
 			})
 		})
+		a.filterSaveRow(m, d)
 	})
 
 	type countKey struct {
@@ -586,15 +587,7 @@ func (a *app) filterPanel() {
 			ui.Text(applyLabel).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
 		})
 		solidFace(apply, ui.Untrack(c.Theme).Accent, 16)
-		apply.OnClick(act(func() {
-			a.shelf.filter = *d
-			a.filterOpen = false
-			if a.filterFromIsland {
-				a.filterFromIsland = false
-				a.filterMotion = popMotion{}
-			}
-			a.shelfScrollTop()
-		}))
+		apply.OnClick(act(func() { a.applyFilter(*d) }))
 	})
 }
 
