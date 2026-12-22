@@ -36,7 +36,9 @@ func workUpdates(t *testing.T) (*unifiedHarness, []update) {
 		t.Fatalf("source %d does not have %s", k, name)
 		return 0
 	}
-	at := testerNow(u.tt).Unix() - 600
+	// Keep every row on the current local day, even when the test runs just after midnight.
+	now := testerNow(u.tt)
+	at := max(now.Unix()-600, localDayStart(now, time.Local).Unix()+180)
 	rows := []update{
 		{id: id(1, "第 12 话"), manga: u.ids[1], name: "第 12 话", title: "潮汐 重制", source: "纸上书店", fetched: at},
 		{id: id(0, "第11话"), manga: u.ids[0], name: "第11话", title: "潮汐", source: "竹林书屋", fetched: at - 60},

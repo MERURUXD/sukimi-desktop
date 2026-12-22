@@ -119,8 +119,8 @@ func seedTimelineForDetail(a *app, d *detail, now time.Time) {
 func openTestDetail(t *testing.T, chapters int) (*harness, *detail, time.Time) {
 	t.Helper()
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.Local)
-	h := newHarness(t, "NONE", nil, "")
-	h.a.now = now
+	// Fix the tester's clock, not just a.now: the app refreshes a.now from it, so the UI would otherwise drift to today's date.
+	h := newHarnessAt(t, "NONE", nil, "", nil, now)
 	h.fake.Chapters = chapters
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
