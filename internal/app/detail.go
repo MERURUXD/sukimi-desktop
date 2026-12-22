@@ -805,11 +805,12 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	ui.Text(live(func() string {
+		kind := m.DetailManga()
 		if status := detailStatusLabel(m, d.status); status != "" {
-			return m.DetailCategoryWithStatus(status)
+			kind = m.DetailCategoryWithStatus(status)
 		}
-		return m.DetailManga()
-	})).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		return joinNonEmpty(" · ", kind, a.displayReason(m, d.m))
+	})).TooltipTruncated().Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	name := live(func() string { return d.name() })
 	ui.Text(name).TooltipTruncated().Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
 	ui.Show(live(func() bool { return d.author != "" }), func() {

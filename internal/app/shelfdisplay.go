@@ -3,10 +3,12 @@ package app
 import (
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // Shelf options decide what covers and Home show. A work is hidden or blurred
@@ -115,6 +117,42 @@ func (a *app) offHome(m *manga) bool {
 // coverHidden reports whether the cover of m is blurred, whatever Shift+H reveals.
 func (a *app) coverHidden(m *manga) bool {
 	return a.nsfwBlurs() && a.isNSFW(m) || a.onAnyShelf(a.shelfDisplay().blur, m.id)
+}
+
+// displayReason says what keeps m off Home or blurs its cover in lists, or is
+// empty when nothing does or Shift+H has lifted it for now.
+func (a *app) displayReason(m locales.Messages, mg *manga) string {
+	if a.nsfwRevealed {
+		return ""
+	}
+	names := func(list []bookshelf, nsfw bool) string {
+		var out []string
+		for _, b := range list {
+			// A shelf remembered from last time has no name until it is read.
+			if name := b.label(m); name != "" && a.onShelf(b, mg.id) == shelves.MatchYes {
+				out = append(out, m.ShelfReasonName(name))
+			}
+		}
+		if nsfw && a.isNSFW(mg) {
+			out = append(out, m.ShelfReasonName(m.LibraryFilterNSFW()))
+		}
+		return strings.Join(out, m.BrowseListSeparator())
+	}
+	d := a.shelfDisplay()
+	hide, blur := names(d.hide, a.nsfwHides()), names(d.blur, a.nsfwBlurs())
+	switch {
+	case hide == "" && blur == "":
+		return ""
+	case hide == blur:
+		return m.ShelfReasonBoth(hide)
+	}
+	if hide != "" {
+		hide = m.ShelfReasonHide(hide)
+	}
+	if blur != "" {
+		blur = m.ShelfReasonBlur(blur)
+	}
+	return joinNonEmpty(" · ", hide, blur)
 }
 
 // shelfOptionsMissing reports which shelves have not been read yet.

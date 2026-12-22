@@ -40486,3 +40486,51 @@ func ShelfFilterByHand(name string) string {
 func (msgs Messages) ShelfFilterByHand(name string) string {
 	return Catalog.Format(msgs.locale, "shelfFilterByHand", map[string]any{"name": name})
 }
+
+// ShelfReasonName says "「{name}」"
+// in the language the app shows.
+func ShelfReasonName(name string) string {
+	return Catalog.Say("shelfReasonName", map[string]any{"name": name})
+}
+
+// ShelfReasonName says "「{name}」"
+// in the language of msgs.
+func (msgs Messages) ShelfReasonName(name string) string {
+	return Catalog.Format(msgs.locale, "shelfReasonName", map[string]any{"name": name})
+}
+
+// ShelfReasonHide says "因{names}不在首页显示"
+// in the language the app shows.
+func ShelfReasonHide(names string) string {
+	return Catalog.Say("shelfReasonHide", map[string]any{"names": names})
+}
+
+// ShelfReasonHide says "因{names}不在首页显示"
+// in the language of msgs.
+func (msgs Messages) ShelfReasonHide(names string) string {
+	return Catalog.Format(msgs.locale, "shelfReasonHide", map[string]any{"names": names})
+}
+
+// ShelfReasonBlur says "因{names}在列表里模糊封面"
+// in the language the app shows.
+func ShelfReasonBlur(names string) string {
+	return Catalog.Say("shelfReasonBlur", map[string]any{"names": names})
+}
+
+// ShelfReasonBlur says "因{names}在列表里模糊封面"
+// in the language of msgs.
+func (msgs Messages) ShelfReasonBlur(names string) string {
+	return Catalog.Format(msgs.locale, "shelfReasonBlur", map[string]any{"names": names})
+}
+
+// ShelfReasonBoth says "因{names}不在首页显示，列表里模糊封面"
+// in the language the app shows.
+func ShelfReasonBoth(names string) string {
+	return Catalog.Say("shelfReasonBoth", map[string]any{"names": names})
+}
+
+// ShelfReasonBoth says "因{names}不在首页显示，列表里模糊封面"
+// in the language of msgs.
+func (msgs Messages) ShelfReasonBoth(names string) string {
+	return Catalog.Format(msgs.locale, "shelfReasonBoth", map[string]any{"names": names})
+}

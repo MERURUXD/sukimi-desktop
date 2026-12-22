@@ -4469,5 +4469,9 @@
   "shelfFilterLeft": "Smart shelves can’t use these conditions yet: {names}",
   "shelfFilterEither": "{first} or {second}",
   "shelfFilterCompleted": "{op, select, isNot {Not completed} other {Completed}}",
-  "shelfFilterByHand": "works added to or removed from “{name}” manually"
+  "shelfFilterByHand": "works added to or removed from “{name}” manually",
+  "shelfReasonName": "“{name}”",
+  "shelfReasonHide": "{names}: not on Home",
+  "shelfReasonBlur": "{names}: blurred in lists",
+  "shelfReasonBoth": "{names}: not on Home, blurred in lists"
 }
