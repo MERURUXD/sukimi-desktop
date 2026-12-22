@@ -169,13 +169,14 @@ func (a *app) endRewind() {
 	}
 }
 
-// startRewind saves the current place and opens an earlier chapter.
+// startRewind holds the current place apart and opens an earlier chapter.
 func (a *app) startRewind(to step) {
 	r := a.reader
+	if to == r.here() {
+		return
+	}
 	origin := r.rewindSpot()
-	r.rewind = &rewind.Entry{Origin: origin, At: spotOf(to)}
-	a.saveRewind()
-	a.note(resumeStarted)
+	r.rewindPending = &rewind.Entry{Origin: origin, At: spotOf(to)}
 	a.pickChapter(to)
 }
 
@@ -200,13 +201,11 @@ func (a *app) pickListed(s step) {
 		return
 	}
 	origin, ok := r.rewindStep(pick.Origin)
-	if !ok || !r.ahead(s, origin) {
+	if !ok || !r.ahead(s, origin) || s == r.here() {
 		a.pickChapter(s)
 		return
 	}
-	r.rewind = &rewind.Entry{Origin: pick.Origin, At: spotOf(s)}
-	a.saveRewind()
-	a.note(resumeStarted)
+	r.rewindPending = &rewind.Entry{Origin: pick.Origin, At: spotOf(s)}
 	a.pickChapter(s)
 }
 
