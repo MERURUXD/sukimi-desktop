@@ -156,6 +156,23 @@ func TestCreateShelfPutsTargetsOnIt(t *testing.T) {
 	}
 }
 
+// Undoing a new shelf also takes back the works it brought into the library,
+// without waiting for a library read that no longer lists the shelf.
+func TestUndoNewShelfLeavesLibraryAgain(t *testing.T) {
+	f := newShelfFixture(t, newShelfServer())
+	f.a.createShelf("慢慢看", shelfTargets{ids: []int{9}}, noShelfFailure(t))
+	f.next("create 慢慢看").answer <- nil
+	f.next("add [9] +[31] -[]").answer <- nil
+	f.idle()
+	f.undoOf(zh.ShelfCreated("慢慢看"))()
+	f.next("delete 31").answer <- nil
+	f.next("remove [9] +[] -[]").answer <- nil
+	f.idle()
+	if f.a.mangaByID(9) != nil {
+		t.Fatal("undo left the work in the library")
+	}
+}
+
 func TestCreateShelfFailureAddsNothing(t *testing.T) {
 	f := newShelfFixture(t, newShelfServer())
 	before := len(f.a.bookshelves())

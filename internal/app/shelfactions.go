@@ -316,6 +316,15 @@ func (a *app) dropNewShelf(id int, name string, ids []int) {
 				if err != nil && !errors.Is(err, backend.ErrNotFound) {
 					m := a.messages()
 					a.fail(m.ShelfDeleteFailed(name, errorDetail(m, err)))
+				} else {
+					// Forget it now: what waits its turn must not find works on it.
+					if d := &a.shelfDefs; d.list != nil {
+						d.list = slices.DeleteFunc(slices.Clone(d.list), func(c backend.CategoryDetail) bool { return c.ID == id })
+					}
+					a.categories = slices.DeleteFunc(slices.Clone(a.categories), func(c category) bool { return c.id == id })
+					a.pruneCategoryRefs()
+					a.validateLibraryCategory()
+					a.libraryRev++
 				}
 				a.loadLibrary()
 				a.runShelfWrites()
