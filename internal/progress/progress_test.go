@@ -312,37 +312,85 @@ func TestSyncerAbsorbPreservesReadAcrossSetAndClear(t *testing.T) {
 	})
 }
 
-func TestSyncerClearDropsPendingReadWithoutAbsorbAndResetsAcrossChapters(t *testing.T) {
+func TestSyncerClearPreservesPendingReadAndCrossChapterFlush(t *testing.T) {
 	r := newRig(t)
 	r.s.Set(Write{Chapter: 42, Page: 19, Read: true})
 	r.s.Clear(42)
-	r.fire()
-	r.s.Flush()
-	if r.s.Pending() {
-		t.Fatal("Clear should unconditionally drop a pending Read write that was not absorbed")
+	if !r.s.Pending() {
+		t.Fatal("Clear should preserve a pending Read write")
 	}
-	if len(r.saved) != 0 {
-		t.Errorf("Cleared pending Read write was sent anyway: %+v", r.saved)
+	r.fire()
+	r.settle(1)
+	if !slices.Equal(r.saved, []Write{{Chapter: 42, Page: 19, Read: true}}) {
+		t.Errorf("server received %+v, want chapter 42 with Read: true", r.saved)
 	}
 
-	// Absorb a failed Read for chapter 42, then switch to chapter 43: chapter 42 flushes with Read: true,
-	// and chapter 43 does not inherit pendingAbsorbedRead so Clear(43) drops it even with Read: true.
-	r.s.Set(Write{Chapter: 42, Page: 18, Read: false})
-	if !r.s.Absorb(Write{Chapter: 42, Page: 19, Read: true}) {
-		t.Fatal("Chapter 42 has a pending write, so Absorb should return true")
-	}
-	r.s.Set(Write{Chapter: 43, Page: 9, Read: true})
-	r.settle(1)
-	if !slices.Equal(r.saved, []Write{{Chapter: 42, Page: 18, Read: true}}) {
+	// Switching chapters flushes chapter 42 with Read: true and does not leak Read
+	// to chapter 43, so Clear(43) drops chapter 43's unread write.
+	r.s.Set(Write{Chapter: 42, Page: 19, Read: true})
+	r.s.Set(Write{Chapter: 43, Page: 0, Read: false})
+	r.settle(2)
+	if r.saved[1] != (Write{Chapter: 42, Page: 19, Read: true}) {
 		t.Errorf("Switching chapters should flush chapter 42 with Read: true: %+v", r.saved)
 	}
 	r.s.Clear(43)
 	r.fire()
 	r.s.Flush()
 	if r.s.Pending() {
-		t.Error("Pending write for chapter 43 should have been cleared")
+		t.Error("Pending unread write for chapter 43 should have been cleared")
 	}
-	if len(r.saved) != 1 {
-		t.Errorf("Cleared write for chapter 43 was sent anyway: %+v", r.saved)
+	if len(r.saved) != 2 {
+		t.Errorf("Cleared unread write for chapter 43 was sent anyway: %+v", r.saved)
 	}
+}
+
+func TestSyncerDropDiscardsPendingReadAndUnread(t *testing.T) {
+	t.Run("Drop discards pending Read from Set", func(t *testing.T) {
+		r := newRig(t)
+		r.s.Set(Write{Chapter: 42, Page: 19, Read: true})
+		r.s.Drop(42)
+		r.fire()
+		r.s.Flush()
+		if r.s.Pending() {
+			t.Fatal("Drop should unconditionally discard a pending Read write")
+		}
+		if len(r.saved) != 0 {
+			t.Errorf("Dropped Read write was sent anyway: %+v", r.saved)
+		}
+	})
+
+	t.Run("Drop discards pending Read from Absorb", func(t *testing.T) {
+		r := newRig(t)
+		r.s.Set(Write{Chapter: 42, Page: 18, Read: false})
+		if !r.s.Absorb(Write{Chapter: 42, Page: 19, Read: true}) {
+			t.Fatal("Chapter 42 has a pending write, so Absorb should return true")
+		}
+		r.s.Drop(42)
+		r.fire()
+		r.s.Flush()
+		if r.s.Pending() {
+			t.Fatal("Drop should unconditionally discard an absorbed Read write")
+		}
+		if len(r.saved) != 0 {
+			t.Errorf("Dropped absorbed Read write was sent anyway: %+v", r.saved)
+		}
+	})
+
+	t.Run("Drop discards unread write and ignores other chapters", func(t *testing.T) {
+		r := newRig(t)
+		r.s.Set(Write{Chapter: 42, Page: 5, Read: false})
+		r.s.Drop(99)
+		if !r.s.Pending() {
+			t.Fatal("Drop for a different chapter should leave pending write intact")
+		}
+		r.s.Drop(42)
+		r.fire()
+		r.s.Flush()
+		if r.s.Pending() {
+			t.Fatal("Drop should discard unread pending write for matching chapter")
+		}
+		if len(r.saved) != 0 {
+			t.Errorf("Dropped unread write was sent anyway: %+v", r.saved)
+		}
+	})
 }
