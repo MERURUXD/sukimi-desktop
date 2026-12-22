@@ -760,6 +760,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			}
 			// A silent append leaves the current page, zoom, and notices alone.
 			if how != joinAppend {
+				r.lastVisible = r.index
 				r.pin = nil // Clear the old spread pin on chapter entry; prepending can also shift page indices.
 				r.half = 0
 				if how == joinPrepend {
@@ -791,8 +792,11 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 // shownRange returns the current spread in paged mode, or the visible rows in strip mode.
 func (r *reader) shownRange() (first, last int) {
 	if r.mode == "strip" {
-		if first, last := r.list.Visible(); last >= first && last >= 0 {
+		if first, last := r.list.Visible(); last >= first && first == r.index && last < len(r.pages) {
 			return first, last
+		}
+		if r.lastVisible >= r.index && r.lastVisible < len(r.pages) {
+			return r.index, r.lastVisible
 		}
 		return r.index, r.index
 	}
@@ -1222,7 +1226,7 @@ func (a *app) showSpread(i int, pin []int, half int) {
 	if i != r.index || half != r.half {
 		r.dropWait()
 	}
-	r.index, r.pin, r.half = i, pin, half
+	r.index, r.lastVisible, r.pin, r.half = i, i, pin, half
 	// Dismiss the page menu on navigation so it cannot act on a different spread.
 	if a.pageMenuOpen() {
 		a.menu = nil

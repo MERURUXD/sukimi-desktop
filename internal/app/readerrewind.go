@@ -132,7 +132,7 @@ func (a *app) goSpot(sp rewind.Spot, land **rewind.Spot) bool {
 	if r.here().id == sp.Chapter {
 		for i, p := range r.pages {
 			if r.stepOf(p).id == sp.Chapter && p.num == sp.Page {
-				r.index, r.pin, r.half = i, nil, 0
+				r.index, r.lastVisible, r.pin, r.half = i, i, nil, 0
 				if r.mode == "strip" {
 					r.list.ScrollTo(i, style.Start)
 				}
