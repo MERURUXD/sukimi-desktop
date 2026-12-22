@@ -356,12 +356,7 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 			default:
 				rowText(u.Name, meta, s.Palette.TextMuted)
 				if !self {
-					ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true), s.Opacity(func() float32 {
-						if show() {
-							return 1
-						}
-						return 0
-					})).Children(func() {
+					settingsRowActions(show, func() {
 						off := v.busy
 						softButton(m.SettingsResetPassword()).Disabled(off).OnClick(act(func() {
 							v.resetFor, v.deleteFor, v.resetPassword, v.problem = u.ID, 0, "", nil

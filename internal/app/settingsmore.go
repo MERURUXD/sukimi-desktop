@@ -255,12 +255,7 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 				if pos < 0 {
 					return
 				}
-				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true), style.Opacity(func() float32 {
-					if show() {
-						return 1
-					}
-					return 0
-				})).Children(func() {
+				settingsRowActions(show, func() {
 					off := busy || m.remove != nil
 					toolButton("up", msgs.SettingsMoveCategoryUp(k.name), iconUp, off || pos == 0, func() { a.moveCategory(id, -1) })
 					toolButton("down", msgs.SettingsMoveCategoryDown(k.name), iconDown, off || pos == total-1, func() { a.moveCategory(id, 1) })

@@ -108,13 +108,31 @@ func settingsTile() ui.Element {
 }
 
 // settingsListTile highlights an entire list entry on hover or focus within.
-// Keep row action buttons permanently mounted and reveal them via style.Opacity on hover or FocusWithin
-// rather than unmounting them with ui.Show, so forward Tab can reach them.
+// Keep row action buttons permanently mounted inside settingsRowActions(show, ...)
+// rather than unmounting them with ui.Show, so forward Tab can reach them without
+// reserving idle layout width.
 func settingsListTile() ui.Element {
 	tile := settingsTile()
 	tk := kitTokens()
 	bg := style.Background(tk.Surface.Mix(tk.Ink, 0.04))
 	return tile.Style(style.Hover(bg), style.FocusWithin(bg))
+}
+
+var (
+	settingsRowActionsShown  = style.Of(style.Position(style.Relative), style.Width(style.Auto), style.Height(style.Auto), style.Overflow(style.Visible), style.Opacity(1))
+	settingsRowActionsHidden = style.Of(style.Position(style.Absolute), style.Width(0), style.Height(0), style.Overflow(style.Clip), style.Opacity(0))
+)
+
+// settingsRowActions keeps inline row actions permanently mounted for forward Tab reachability
+// while taking them out of layout flow and clipping them to 0x0 when idle, so row text matches
+// the unhovered width without premature truncation.
+func settingsRowActions(show func() bool, body func()) {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true), style.Dynamic(func() style.Attr {
+		if show() {
+			return settingsRowActionsShown
+		}
+		return settingsRowActionsHidden
+	})).Children(body)
 }
 
 // settingsForm places an inline entry form at the end of a section, with the input filling the row and the action at the right.

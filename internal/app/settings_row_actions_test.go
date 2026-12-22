@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/shiki/shikitest"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -85,12 +86,7 @@ func TestSettingsUserRowActionsKeyboardReachable(t *testing.T) {
 	if got := countAccessNodes(h, ui.RoleButton, zh.SettingsDeleteUser(shikitest.AdminName)); got != 0 {
 		t.Fatalf("current admin row should not mount delete button, got %d", got)
 	}
-	resetNode, _ := findAccessNode(h, ui.RoleButton, resetName)
-	delNode, _ := findAccessNode(h, ui.RoleButton, delName)
 	idleImg := h.tt.Image()
-	if !rectUniform(idleImg, resetNode.Bounds) || !rectUniform(idleImg, delNode.Bounds) {
-		t.Fatalf("user row actions should be visually hidden (opacity 0) at idle without hover or focus")
-	}
 
 	wantOrder := []string{resetName, delName}
 	var visited []string
@@ -106,6 +102,14 @@ func TestSettingsUserRowActionsKeyboardReachable(t *testing.T) {
 				visited = append(visited, info.Name)
 			}
 			if info.Name == resetName {
+				resetNode, _ := findAccessNode(h, ui.RoleButton, resetName)
+				delNode, _ := findAccessNode(h, ui.RoleButton, delName)
+				if resetNode.Bounds.W <= 0 || delNode.Bounds.W <= 0 {
+					t.Fatalf("user row actions should expand to positive width on focus, got reset=%v del=%v", resetNode.Bounds, delNode.Bounds)
+				}
+				if !rectUniform(idleImg, resetNode.Bounds) || !rectUniform(idleImg, delNode.Bounds) {
+					t.Fatalf("user row actions should be visually hidden at idle without hover or focus")
+				}
 				focusedImg := h.tt.Image()
 				if rectUniform(focusedImg, resetNode.Bounds) || rectUniform(focusedImg, delNode.Bounds) {
 					t.Fatalf("user row actions should be visually revealed when focus is within the row")
@@ -184,17 +188,13 @@ func TestSettingsCategoryRowActionsKeyboardReachable(t *testing.T) {
 		}
 	}
 	downName := zh.SettingsMoveCategoryDown("在追")
-	downNode, _ := findAccessNode(h, ui.RoleButton, downName)
-	renameNode, _ := findAccessNode(h, ui.RoleButton, zh.SettingsRenameCategory("在追"))
+	renameName := zh.SettingsRenameCategory("在追")
 	idleImg := h.tt.Image()
-	if !rectUniform(idleImg, downNode.Bounds) || !rectUniform(idleImg, renameNode.Bounds) {
-		t.Fatalf("category row actions should be visually hidden (opacity 0) at idle without hover or focus")
-	}
 
 	// Forward Tab must visit every enabled inline action in left-to-right visual order.
 	wantOrder := []string{
 		downName,
-		zh.SettingsRenameCategory("在追"),
+		renameName,
 		zh.SettingsDeleteCategory("在追"),
 		zh.SettingsCheckCategoryUpdates("在追"),
 		zh.SettingsMoveCategoryUp("完结"),
@@ -219,6 +219,14 @@ func TestSettingsCategoryRowActionsKeyboardReachable(t *testing.T) {
 			visited = append(visited, info.Name)
 		}
 		if info.Name == downName {
+			downNode, _ := findAccessNode(h, ui.RoleButton, downName)
+			renameNode, _ := findAccessNode(h, ui.RoleButton, renameName)
+			if downNode.Bounds.W <= 0 || renameNode.Bounds.W <= 0 {
+				t.Fatalf("category row actions should expand to positive width on focus, got down=%v rename=%v", downNode.Bounds, renameNode.Bounds)
+			}
+			if !rectUniform(idleImg, downNode.Bounds) || !rectUniform(idleImg, renameNode.Bounds) {
+				t.Fatalf("category row actions should be visually hidden at idle without hover or focus")
+			}
 			focusedImg := h.tt.Image()
 			if rectUniform(focusedImg, downNode.Bounds) || rectUniform(focusedImg, renameNode.Bounds) {
 				t.Fatalf("category row actions should be visually revealed when focus is within the row")
@@ -250,4 +258,92 @@ func TestSettingsCategoryRowActionsKeyboardReachable(t *testing.T) {
 	h.until("rename opens via keyboard", func() bool { return h.a.drafts.renameID == 2 })
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("rename closes on Escape", func() bool { return h.a.drafts.renameID == 0 && h.a.section == sectionSettings })
+}
+
+// Idle user and category rows must not reserve layout width for hidden inline actions,
+// so long names and subtitles do not truncate earlier than main.
+func TestSettingsRowActionsIdleNoTruncation(t *testing.T) {
+	t.Run("userRow_860_en_dark", func(t *testing.T) {
+		const longName = "一位名字特别特别长的虚构读者用于检验窄窗口换行与截断的情况"
+		s := shikitest.Start(t)
+		s.AddUser(longName, "reader-pass-1")
+		h := newHarness(t, "NONE", nil, "")
+		h.onShiki(s)
+		h.connect()
+		h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+		openSettingsTab(h, tabServer)
+		h.tt.SetLocale("en")
+		h.tt.SetDark(true)
+		h.tt.Resize(860, 1600)
+		h.until("users loaded", func() bool {
+			return h.tt.HasText(shikitest.AdminName) && h.tt.HasText(longName)
+		})
+		h.tt.Frame()
+
+		nameRect, ok := h.tt.Find(longName)
+		if !ok {
+			t.Fatalf("could not find long username %q", longName)
+		}
+		adminRect, ok := h.tt.Find(shikitest.AdminName)
+		if !ok {
+			t.Fatalf("could not find admin username %q", shikitest.AdminName)
+		}
+		naturalW := shapeText(longName, style.Of(style.FontSize(fontBody), style.FontWeight(500)), 0).Width
+		if nameRect.W+0.5 < naturalW {
+			t.Fatalf("idle userRow truncated long username at 860px: laid-out width=%.1f, natural width=%.1f", nameRect.W, naturalW)
+		}
+		if math.Abs(float64(nameRect.W-adminRect.W)) > 1 {
+			t.Fatalf("idle non-self userRow text width (%.1f) differs from self row (%.1f); hidden actions still occupy layout width", nameRect.W, adminRect.W)
+		}
+
+		// Hovering the row reveals the inline actions; leaving restores the full idle text width.
+		h.tt.MoveTo(ui.Point{X: nameRect.X + 10, Y: nameRect.Y + nameRect.H/2})
+		h.tt.Frame()
+		hoveredRect, _ := h.tt.Find(longName)
+		if hoveredRect.W >= nameRect.W {
+			t.Fatalf("hovered userRow should expand actions and narrow text width: hovered=%.1f idle=%.1f", hoveredRect.W, nameRect.W)
+		}
+		h.tt.MoveTo(ui.Point{})
+		h.tt.Frame()
+		restoredRect, _ := h.tt.Find(longName)
+		if math.Abs(float64(restoredRect.W-nameRect.W)) > 0.5 {
+			t.Fatalf("unhovered userRow did not restore idle text width: got=%.1f want=%.1f", restoredRect.W, nameRect.W)
+		}
+	})
+
+	t.Run("manageCategoryRow_700_en_dark", func(t *testing.T) {
+		h := libraryUIHarness(t)
+		h.tt.SetLocale("en")
+		h.tt.SetDark(true)
+		h.tt.Resize(700, 1400)
+		openSettingsTab(h, "library")
+		const wantDesc = "1 manga · Updates follow server default"
+		h.until("categories loaded", func() bool {
+			return h.tt.HasText(wantDesc)
+		})
+		h.tt.Frame()
+
+		descRect, ok := h.tt.Find(wantDesc)
+		if !ok {
+			t.Fatalf("could not find category description %q", wantDesc)
+		}
+		naturalW := shapeText(wantDesc, style.Of(style.FontSize(fontSmall)), 0).Width
+		if descRect.W+0.5 < naturalW {
+			t.Fatalf("idle manageCategoryRow truncated description at 700px: laid-out width=%.1f, natural width=%.1f", descRect.W, naturalW)
+		}
+
+		// Hovering the row reveals the inline actions; leaving restores the full idle description width.
+		h.tt.MoveTo(ui.Point{X: descRect.X + 10, Y: descRect.Y + descRect.H/2})
+		h.tt.Frame()
+		hoveredRect, _ := h.tt.Find(wantDesc)
+		if hoveredRect.W >= descRect.W {
+			t.Fatalf("hovered manageCategoryRow should expand actions and narrow description width: hovered=%.1f idle=%.1f", hoveredRect.W, descRect.W)
+		}
+		h.tt.MoveTo(ui.Point{})
+		h.tt.Frame()
+		restoredRect, _ := h.tt.Find(wantDesc)
+		if math.Abs(float64(restoredRect.W-descRect.W)) > 0.5 {
+			t.Fatalf("unhovered manageCategoryRow did not restore idle description width: got=%.1f want=%.1f", restoredRect.W, descRect.W)
+		}
+	})
 }
