@@ -121,6 +121,7 @@ func stopApp(a *app) {
 	a.upscale.cacheScans.Wait()
 	a.bangumiWork.Wait()
 	a.bmMediaWork.Wait()
+	a.coverWork.Wait()
 }
 
 // settleBangumi waits for public rating requests in the current session.

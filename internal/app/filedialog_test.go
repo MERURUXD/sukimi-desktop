@@ -330,7 +330,7 @@ func TestFileDialogReentryProtectionAndMultiPageSave(t *testing.T) {
 func TestFileDialogStorageAndOfflineAsyncBusyState(t *testing.T) {
 	t.Run("pickStorage_async_and_busy_before_dialog", func(t *testing.T) {
 		h := newHarness(t, "NONE", nil, "")
-		h.a.cacheRoot = storageTemp(t)
+		h.useCacheRoot(storageTemp(t))
 		h.connect()
 		h.until("Home", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
 		h.a.cfg.Server = connect.LocalAddr

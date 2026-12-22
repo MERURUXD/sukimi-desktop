@@ -467,7 +467,7 @@ func TestUpscaleClearCacheWaitsForWriteInBackground(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.a.cacheRoot = t.TempDir()
+	h.useCacheRoot(t.TempDir())
 	cache := h.a.upscaleCache()
 	if err := cache.PutImage("old", solidImage(4, 4, color.RGBA{A: 255})); err != nil {
 		t.Fatal(err)
@@ -516,7 +516,7 @@ func TestUpscaleQuitWaitsForCacheClear(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.a.cacheRoot = t.TempDir()
+	h.useCacheRoot(t.TempDir())
 	cache := h.a.upscaleCache()
 	if err := cache.PutImage("old", solidImage(4, 4, color.RGBA{A: 255})); err != nil {
 		t.Fatal(err)
@@ -1547,11 +1547,15 @@ func joinCacheWorkers(t *testing.T, h *harness, gates ...*ioGate) {
 	})
 }
 
-// useCacheRoot puts the cache in dir and registers a cleanup to join the background usage count before deleting dir.
-// It also runs before restoring the earlier stat hook. Usage counts are not in cacheJobs; only this helper and stopApp wait for them.
+// useCacheRoot puts the cache in dir and registers a cleanup to join the background usage count and the cover workers before deleting dir.
+// It also runs before restoring the earlier stat hook. Neither is in cacheJobs; only this helper and stopApp wait for them.
 func (h *harness) useCacheRoot(dir string) {
 	h.a.cacheRoot = dir
-	h.t.Cleanup(h.a.upscale.cacheScans.Wait)
+	h.t.Cleanup(func() {
+		h.a.upscale.cacheScans.Wait()
+		h.a.stop() // Cover workers run until the session ends.
+		h.a.coverWork.Wait()
+	})
 }
 
 // cacheHarness connects to a fake server, sets a temporary cache root, and seeds one 4 KiB derived image for that server.

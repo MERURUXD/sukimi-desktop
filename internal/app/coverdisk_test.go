@@ -3,12 +3,14 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
@@ -272,4 +274,39 @@ func TestOfflineCopyTakesCoverFromDisk(t *testing.T) {
 	if got, err := st.Cover(2); err != nil || !bytes.Equal(got, saved) {
 		t.Fatalf("Offline copy did not use the cached local cover: err=%v", err)
 	}
+}
+
+// coverGate holds a cover back even after the session ends, like a worker that is already writing to disk.
+type coverGate struct {
+	backend.Conn
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (g coverGate) Fetch(context.Context, string) ([]byte, error) {
+	g.entered <- struct{}{}
+	<-g.release
+	return nil, errors.New("held back")
+}
+
+// Temporary cache directories are removed right after stopApp, so no cover may still be on its way to them.
+func TestStopAppWaitsForCoverWorkers(t *testing.T) {
+	a := newApp(&config{}, &backend.MemoryTokens{}, func(func()) {})
+	g := coverGate{entered: make(chan struct{}), release: make(chan struct{})}
+	a.conn = g
+	a.startCoverWorkers()
+	a.wantCover(&manga{id: 1, path: thumb1})
+	<-g.entered
+	stopped := make(chan struct{})
+	go func() {
+		stopApp(a)
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+		t.Error("stopped with a cover still being handled")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(g.release)
+	<-stopped
 }

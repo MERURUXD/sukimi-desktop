@@ -458,22 +458,33 @@ func TestHomeContinueCoverKeyboardAccess(t *testing.T) {
 		t.Helper()
 		wantSlot := "continue:" + strconv.Itoa(wantID)
 
+		// opened counts the detail requests of one activation. Both ends wait for requests to land: one still on its way
+		// from the previous activation would otherwise be counted here, and a second one of this activation missed.
+		idle := func() bool { return h.a.inflight.Load() == 0 }
+		opened := func(key string, before int) {
+			t.Helper()
+			h.until("detail requests settled", idle)
+			if got := h.fake.Requests("MangaDetail") - before; got != 1 {
+				t.Errorf("%s on Continue Reading cover triggered %d MangaDetail requests, want 1", key, got)
+			}
+		}
+
 		// Enter opens details from the cover once without double activation.
 		tabToCover(t, h, label, coverRect)
+		h.until("no requests on their way", idle)
 		mangaReqs := h.fake.Requests("MangaDetail")
 		h.tt.Key(0, ui.KeyEnter)
 		h.until("detail opened via Enter", func() bool { return h.a.detail != nil && h.a.detail.m.id == wantID })
 		if d := h.a.detail; d.slot != wantSlot {
 			t.Errorf("Enter opened detail with slot %q, want %q (proving cover activated rather than Details button)", d.slot, wantSlot)
 		}
-		if got := h.fake.Requests("MangaDetail") - mangaReqs; got > 1 {
-			t.Errorf("Enter on Continue Reading cover triggered %d MangaDetail requests, want <= 1", got)
-		}
+		opened("Enter", mangaReqs)
 		h.tt.Key(0, ui.KeyEscape)
 		h.until("returned to Home", func() bool { return h.a.detail == nil && h.a.section == sectionHome })
 
 		// Space activates on key release and opens details from the cover once.
 		tabToCover(t, h, label, coverRect)
+		h.until("no requests on their way", idle)
 		mangaReqs = h.fake.Requests("MangaDetail")
 		h.tt.KeyPress(0, ui.KeySpace)
 		h.tt.Frame()
@@ -486,9 +497,7 @@ func TestHomeContinueCoverKeyboardAccess(t *testing.T) {
 		if d := h.a.detail; d.slot != wantSlot {
 			t.Errorf("Space opened detail with slot %q, want %q", d.slot, wantSlot)
 		}
-		if got := h.fake.Requests("MangaDetail") - mangaReqs; got > 1 {
-			t.Errorf("Space on Continue Reading cover triggered %d MangaDetail requests, want <= 1", got)
-		}
+		opened("Space", mangaReqs)
 		h.tt.Key(0, ui.KeyEscape)
 		h.until("returned to Home", func() bool { return h.a.detail == nil && h.a.section == sectionHome })
 	}
