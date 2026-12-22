@@ -536,8 +536,8 @@ func TestDoublePinClearedOnChapterSwitch(t *testing.T) {
 	h.until("pages 2 and 3", func() bool { return h.tt.HasText("2-3 / 5") })
 	h.tt.Key(0, ui.KeyBracketRight)
 	h.until("chapter 2 opened", func() bool { return h.a.reader.chapterIndex(h.a.reader.index) == 1 })
-	if r := h.a.reader; r.pin != nil {
-		t.Errorf("Old spread pin remained after switching chapters: %v", r.pin)
+	if r := h.a.reader; !slices.Equal(r.pin, []int{0}) {
+		t.Errorf("Expected new chapter spread [0] to replace old pin after switching chapters: %v", r.pin)
 	}
 }
 
