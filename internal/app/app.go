@@ -116,6 +116,7 @@ type app struct {
 	libraryPending       bool
 	libraryAdd           *libraryAddition
 	closeAsk             *closeAsk
+	modalCount           int
 	trackSheet           *trackSheet
 	libraryQuery         int
 	removeConfirm        *librarySelection
@@ -525,6 +526,10 @@ func (a *app) view() {
 		return false
 	})
 	c := ui.Current()
+	modalCount := ui.NewSignal(0)
+	modalCounters[c] = modalCount
+	ui.Watch(modalCount.Get, func(n, _ int) { a.modalCount = n })
+	ui.OnCleanup(func() { delete(modalCounters, c); a.modalCount = 0 })
 	a.now = c.Now()
 	tick = func() { a.now = c.Now() }
 	a.reduceMotion = ui.Untrack(func() bool { return c.Preferences().ReduceMotion })
@@ -654,6 +659,11 @@ func (a *app) view() {
 			}
 		})
 	})
+}
+
+// hasActiveModal reports whether an in-app modal dialog, close prompt, or native file dialog is active.
+func (a *app) hasActiveModal() bool {
+	return a.closeAsk != nil || a.modalCount > 0 || a.fileDialogs.busy()
 }
 
 // Sections fill the window and make their own room for the sidebar so the cover-tinted detail backdrop can extend behind it.
