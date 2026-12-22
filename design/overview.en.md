@@ -4,6 +4,12 @@ This overview is an English entry point to the
 [design foundations](foundations.md) and [Settings guidelines](settings.md).
 Those documents contain the detailed rules and component references.
 
+Pages can depart from the defaults for a specific scenario; explain why in the
+PR. When a task explicitly asks for a redesign or new directions, treat the
+layout, visual style, and control choices as reference only. Readability,
+keyboard and screen reader support, state feedback, and terminology still
+apply. Update the guidelines and related checks once a design is settled.
+
 ## UI basics
 
 - **Start with the user's task.** Show covers and titles clearly when browsing;
@@ -61,9 +67,12 @@ focus restoration, and text scaling separately from simple window resizing.
 Use [Settings layout checks and screenshots](settings.md#布局与验收) for
 offscreen evidence, and report separately what you verified in a native window.
 
-For every UI PR, attach **Before / After** screenshots of the base and latest
-revision or link to accessible images outside Git. Match fictional data, window
-size, scale, theme, language and steps. Label revisions and capture environment.
+When layout, visuals, interaction, or shared controls change, attach
+**Before / After** screenshots of the base and latest revision or link to
+accessible images outside Git. For copy-only changes, list the old and new
+text, and add screenshots if it could wrap, truncate, or shift the layout.
+Match fictional data, window size, scale, theme, language and steps. Label
+revisions and capture environment.
 For new screens, show the previous entry point or workflow. Include the affected
 state and typical layout. Check other uses of shared controls. Identify existing
 components and tokens, explain design exceptions and document interaction or

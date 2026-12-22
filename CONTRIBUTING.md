@@ -128,9 +128,11 @@ verification.
   what changed, then explain why. In `## Evidence`, include commands, results,
   and what you could not verify and why. In `## Merge Danger`, state the
   **Door** (two-way or one-way) and the **Blast Radius**.
-- Every UI PR must include **Before / After** screenshots in `## Evidence`.
-  Follow the [design review guide](design/overview.en.md). Keep the PR in
-  draft until reviewers can see both versions.
+- PRs that change layout, visuals, interaction, or shared controls must include
+  **Before / After** screenshots in `## Evidence`. For copy-only changes, list
+  the old and new text, and add screenshots if it could wrap, truncate, or
+  shift the layout. Follow the [design review guide](design/overview.en.md).
+  Keep the PR in draft until reviewers can see the required comparison.
 - Treat configuration and data format changes, writes and migrations, moves or
   cleanup of offline copies, authentication and session changes, dependency
   upgrades of at least a minor version, and packaging changes as high risk.
