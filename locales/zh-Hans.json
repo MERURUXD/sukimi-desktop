@@ -1969,7 +1969,6 @@
   "libraryNSFWFromSource": "来自来源",
   "libraryOrganize": "整理",
   "libraryMissingCategories": "服务端未返回分类列表",
-  "libraryMoveOutLaterFailed": "无法移出稍后再看：{detail}",
   "libraryMultiSelect": "多选",
   "libraryMyTags": "我的标签",
   "libraryNSFWCategory": "分类",

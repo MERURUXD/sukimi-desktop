@@ -10763,18 +10763,6 @@ func (msgs Messages) LibraryMissingCategories() string {
 	return Catalog.Format(msgs.locale, "libraryMissingCategories", nil)
 }
 
-// LibraryMoveOutLaterFailed says "无法移出稍后再看：{detail}"
-// in the language the app shows.
-func LibraryMoveOutLaterFailed(detail string) string {
-	return Catalog.Say("libraryMoveOutLaterFailed", map[string]any{"detail": detail})
-}
-
-// LibraryMoveOutLaterFailed says "无法移出稍后再看：{detail}"
-// in the language of msgs.
-func (msgs Messages) LibraryMoveOutLaterFailed(detail string) string {
-	return Catalog.Format(msgs.locale, "libraryMoveOutLaterFailed", map[string]any{"detail": detail})
-}
-
 // LibraryMultiSelect says "多选"
 // in the language the app shows.
 func LibraryMultiSelect() string {

@@ -39,18 +39,10 @@ type smartShelvesState struct {
 	outdated map[int64]bool
 	made     madeShelf // The shelf to show in the library once its works are known.
 
-	saving   bool
-	stale    bool
-	again    bool // Reload once the active mutation finishes.
-	conflict bool // Last mutation hit ErrShelfConflict (or vanished on the server).
-	partial  bool // Last non-atomic reorder updated some shelves before failing.
-	// retryable reports whether the last load or mutation failure can be retried
-	// (for example, after reload on ErrShelfConflict or transient failure).
-	retryable bool
-	// partialUpdated retains the shelves already mutated by a failed non-atomic reorder.
-	partialUpdated []backend.SmartShelf
-	err            error // Latest load error.
-	opErr          error // Latest mutation error.
+	saving bool
+	stale  bool
+	again  bool  // Reload once the active mutation finishes.
+	err    error // Latest load error.
 
 	supportKnown bool
 	supported    bool
@@ -73,16 +65,6 @@ func (a *app) ensureSmartShelves() *smartShelvesState {
 		}
 	}
 	return a.smartShelves
-}
-
-func (s *smartShelvesState) clearOpStatus() {
-	s.opErr = nil
-	s.conflict = false
-	s.partial = false
-	s.partialUpdated = nil
-	if s.state != smartShelvesFailed {
-		s.retryable = false
-	}
 }
 
 func (s *smartShelvesState) rebuildViews() {
@@ -204,7 +186,6 @@ func (a *app) loadSmartShelves() {
 					}
 					s.state = smartShelvesFailed
 					s.err = err
-					s.retryable = isRetryableShelfError(err)
 					a.remindersChanged()
 				}
 			}
@@ -242,7 +223,6 @@ func (a *app) loadSmartShelves() {
 				s.state = smartShelvesFailed
 				s.err = err
 				s.made = madeShelf{} // Turning to it much later would come out of nowhere.
-				s.retryable = isRetryableShelfError(err)
 				a.remindersChanged()
 				return
 			}
@@ -254,9 +234,6 @@ func (a *app) loadSmartShelves() {
 			s.raw, s.outdated = copied, nil
 			s.err = nil
 			s.stale = false
-			if s.opErr == nil {
-				s.retryable = false
-			}
 			s.rebuildViews()
 			a.rememberShelves()
 			a.shelfStoreReloaded(shelfStoreSmart, "")
@@ -275,9 +252,6 @@ func (a *app) markSmartShelvesUnsupported(s *smartShelvesState) {
 	s.err = nil
 	s.stale = false
 	s.again = false
-	s.partial = false
-	s.partialUpdated = nil
-	s.retryable = false
 	a.rememberShelves()
 	a.remindersChanged()
 }
@@ -310,13 +284,10 @@ func (a *app) createSmartShelf(def backend.SmartShelfDefinition, done func(backe
 		return err
 	}
 	if err := shelves.ValidateDefinition(def); err != nil {
-		s.opErr = err
-		s.retryable = false
 		return err
 	}
 	req := shelves.CloneDefinition(def)
 	s.saving = true
-	s.clearOpStatus()
 	s.writeSeq++
 	s.readSeq++ // Supersede any pre-mutation read in flight.
 	ctx, gen, writeSeq := a.sessionCtx, a.gen, s.writeSeq
@@ -354,26 +325,20 @@ func (a *app) createSmartShelf(def backend.SmartShelfDefinition, done func(backe
 }
 
 // updateSmartShelf replaces the entire shelf definition for id at revision.
-// On ErrShelfConflict it marks conflict/retryable and reloads without
-// overwriting newer server edits.
+// On ErrShelfConflict it reloads without overwriting newer server edits.
 func (a *app) updateSmartShelf(id, revision int64, def backend.SmartShelfDefinition, done func(backend.SmartShelf, error)) error {
 	s, server, err := a.smartShelfWriter()
 	if err != nil {
 		return err
 	}
 	if id <= 0 || revision <= 0 {
-		s.opErr = backend.ErrRejected
-		s.retryable = false
 		return backend.ErrRejected
 	}
 	if err := shelves.ValidateDefinition(def); err != nil {
-		s.opErr = err
-		s.retryable = false
 		return err
 	}
 	req := shelves.CloneDefinition(def)
 	s.saving = true
-	s.clearOpStatus()
 	s.writeSeq++
 	s.readSeq++
 	ctx, gen, writeSeq := a.sessionCtx, a.gen, s.writeSeq
@@ -413,12 +378,9 @@ func (a *app) deleteSmartShelf(id, revision int64, done func(error)) error {
 		return err
 	}
 	if id <= 0 || revision <= 0 {
-		s.opErr = backend.ErrRejected
-		s.retryable = false
 		return backend.ErrRejected
 	}
 	s.saving = true
-	s.clearOpStatus()
 	s.writeSeq++
 	s.readSeq++
 	ctx, gen, writeSeq := a.sessionCtx, a.gen, s.writeSeq
@@ -453,16 +415,13 @@ func (a *app) deleteSmartShelf(id, revision int64, done func(error)) error {
 }
 
 // reorderSmartShelves updates shelf positions. Because backend reordering is
-// non-atomic, ANY error triggers a full SmartShelves reload and surfaces
-// conflict/partial/retryable state.
+// non-atomic, ANY error triggers a full SmartShelves reload.
 func (a *app) reorderSmartShelves(items []backend.SmartShelfOrder, done func([]backend.SmartShelf, error)) error {
 	s, server, err := a.smartShelfWriter()
 	if err != nil {
 		return err
 	}
 	if err := shelves.ValidateOrder(items); err != nil {
-		s.opErr = err
-		s.retryable = false
 		return err
 	}
 	if len(items) == 0 {
@@ -473,7 +432,6 @@ func (a *app) reorderSmartShelves(items []backend.SmartShelfOrder, done func([]b
 	}
 	req := slices.Clone(items)
 	s.saving = true
-	s.clearOpStatus()
 	s.writeSeq++
 	s.readSeq++
 	ctx, gen, writeSeq := a.sessionCtx, a.gen, s.writeSeq
@@ -493,38 +451,28 @@ func (a *app) reorderSmartShelves(items []backend.SmartShelfOrder, done func([]b
 				a.applyUpdatedSmartShelves(s, updated)
 			}
 			if err != nil {
-				if len(updated) > 0 {
-					s.partial = true
-					s.partialUpdated = make([]backend.SmartShelf, len(updated))
-					for i, sh := range updated {
-						s.partialUpdated[i] = shelves.CloneShelf(sh)
-					}
-				}
 				a.handleSmartShelfMutationError(s, err, again, true)
-				var out []backend.SmartShelf
-				if len(updated) > 0 {
-					out = slices.Clone(s.partialUpdated)
-				}
 				if done != nil {
-					done(out, err)
+					done(cloneShelves(updated), err)
 				}
 				return
 			}
 			s.stale = true
 			a.loadSmartShelves()
-			var out []backend.SmartShelf
-			if len(updated) > 0 {
-				out = make([]backend.SmartShelf, len(updated))
-				for i, sh := range updated {
-					out[i] = shelves.CloneShelf(sh)
-				}
-			}
 			if done != nil {
-				done(out, nil)
+				done(cloneShelves(updated), nil)
 			}
 		}
 	})
 	return nil
+}
+
+func cloneShelves(list []backend.SmartShelf) []backend.SmartShelf {
+	var out []backend.SmartShelf
+	for _, sh := range list {
+		out = append(out, shelves.CloneShelf(sh))
+	}
+	return out
 }
 
 func (s *smartShelvesState) outdate(id int64) {
@@ -564,24 +512,15 @@ func (a *app) applyUpdatedSmartShelves(s *smartShelvesState, updated []backend.S
 }
 
 func (a *app) handleSmartShelfMutationError(s *smartShelvesState, err error, again, alwaysReload bool) {
-	s.opErr = err
 	if errors.Is(err, backend.ErrNotSupported) {
 		a.markSmartShelvesUnsupported(s)
 		return
 	}
 	switch {
-	case errors.Is(err, backend.ErrShelfConflict):
-		s.conflict = true
-		s.retryable = true
-		s.stale = true
-		a.loadSmartShelves()
-	case errors.Is(err, backend.ErrNotFound):
-		s.conflict = true
-		s.retryable = s.partial
+	case errors.Is(err, backend.ErrShelfConflict), errors.Is(err, backend.ErrNotFound):
 		s.stale = true
 		a.loadSmartShelves()
 	default:
-		s.retryable = s.partial || isRetryableShelfError(err)
 		// A mutation started mid-load bumps readSeq, so that read never settles;
 		// still loading here means it was superseded and needs a replacement.
 		if alwaysReload || again || s.state == smartShelvesLoading {
@@ -609,16 +548,6 @@ func isRetryableShelfError(err error) bool {
 	}
 }
 
-// dismissSmartShelfConflict clears stale conflict, partial-reorder, and
-// mutation error state after canceling or acknowledging an edit.
-func (a *app) dismissSmartShelfConflict() {
-	s := a.smartShelves
-	if s == nil {
-		return
-	}
-	s.clearOpStatus()
-}
-
 // smartShelfPrimaryID maps any member manga ID of a unified work back to its
 // primary manga ID using statsWorkGroup so personalMarksActive() precedence is
 // respected and multi-source chapters are counted once per work card.
@@ -627,14 +556,6 @@ func (a *app) smartShelfPrimaryID(mangaID int) int {
 		return w.PrimaryMangaID
 	}
 	return mangaID
-}
-
-// smartShelfViews returns cloned views of the current smart shelves.
-func (a *app) smartShelfViews() []shelves.ShelfView {
-	if a.smartShelves == nil {
-		return nil
-	}
-	return shelves.CloneViews(a.smartShelves.views)
 }
 
 // smartShelfMembership returns the resolved membership for shelfID.
@@ -661,22 +582,6 @@ func (a *app) mangaSmartShelfStatus(shelfID int64, mangaID int) shelves.TriState
 		return shelves.MatchUnknown
 	}
 	return v.Membership.Status(a.smartShelfPrimaryID(mangaID))
-}
-
-// smartShelvesForManga returns the smart shelves that definitively match the
-// work card containing mangaID.
-func (a *app) smartShelvesForManga(mangaID int) []shelves.ShelfView {
-	if a.smartShelves == nil || len(a.smartShelves.views) == 0 {
-		return nil
-	}
-	primaryID := a.smartShelfPrimaryID(mangaID)
-	var out []shelves.ShelfView
-	for _, v := range a.smartShelves.views {
-		if v.Membership.Contains(primaryID) {
-			out = append(out, v)
-		}
-	}
-	return shelves.CloneViews(out)
 }
 
 // autoDownloadSafeShelves returns smart shelves eligible for

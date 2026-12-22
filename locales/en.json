@@ -1030,7 +1030,6 @@
   "libraryNSFWFromSource": "From source",
   "libraryOrganize": "Organize",
   "libraryMissingCategories": "The server did not return the category list.",
-  "libraryMoveOutLaterFailed": "Could not remove from Read later: {detail}",
   "libraryMultiSelect": "Select",
   "libraryMyTags": "My tags",
   "libraryNSFWCategory": "category",
