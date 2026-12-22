@@ -406,3 +406,123 @@ func TestZoomGlideInterruptSettlesDisplayedPose(t *testing.T) {
 		}
 	})
 }
+
+func TestZoomGlideSettleSnapsEndpoints(t *testing.T) {
+	t.Run("late zoom-out glide interrupted by wheel snaps to 1 and turns page", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		h.tt.Frame()
+
+		// Double-click to zoom in and wait for glide completion.
+		h.tt.ClickAt(ui.Point{X: 500, Y: 600})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 600})
+		h.tt.Advance(zoomGlideTime + time.Second)
+		if r.zoom != clickZoom {
+			t.Fatalf("expected settled zoom %v, got %v", clickZoom, r.zoom)
+		}
+
+		// Double-click to reset, then interrupt near the tail of the zoom-out glide (~120ms).
+		h.tt.ClickAt(ui.Point{X: 500, Y: 600})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 600})
+		h.tt.Advance(120 * time.Millisecond)
+
+		now := testerNow(h.tt)
+		before, moving := r.shownPose(now)
+		if !moving || before.zoom <= 1 || before.zoom >= 1.05 {
+			t.Fatalf("expected late zoom-out glide pose in (1, 1.05), got pose=%+v moving=%v", before, moving)
+		}
+
+		h.a.pagedScroll(ui.ScrollEvent{X: 500, Y: 400, DY: 10}, now)
+		if r.zoom != 1 || r.panX != 0 || r.panY != 0 {
+			t.Errorf("late zoom-out wheel did not snap to base pose: zoom=%v pan=(%v,%v)", r.zoom, r.panX, r.panY)
+		}
+		if _, stillMoving := r.shownPose(now); stillMoving {
+			t.Errorf("glide remained active after late zoom-out wheel")
+		}
+		if r.index != 1 {
+			t.Errorf("first wheel during late zoom-out glide did not turn to page 1: got index=%d", r.index)
+		}
+		if turn := h.a.tapTurn(900, 400); turn == 0 {
+			t.Errorf("tapTurn disabled after late zoom-out wheel interruption")
+		}
+
+		// Subsequent wheel turns the next page normally.
+		h.tt.Advance(time.Second)
+		h.a.pagedScroll(ui.ScrollEvent{X: 500, Y: 400, DY: 10}, testerNow(h.tt))
+		if r.index != 2 {
+			t.Errorf("subsequent wheel did not turn to page 2: got index=%d", r.index)
+		}
+	})
+
+	t.Run("late zoom-out glide interrupted by drag snaps to 1", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		h.tt.Frame()
+
+		h.tt.ClickAt(ui.Point{X: 500, Y: 600})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 600})
+		h.tt.Advance(zoomGlideTime + time.Second)
+
+		h.tt.ClickAt(ui.Point{X: 500, Y: 600})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 600})
+		h.tt.Advance(120 * time.Millisecond)
+
+		h.tt.Press(ui.Point{X: 500, Y: 400}, 0)
+		before, moving := r.shownPose(testerNow(h.tt))
+		if !moving || before.zoom <= 1 || before.zoom >= 1.05 {
+			t.Fatalf("expected late zoom-out glide pose in (1, 1.05), got pose=%+v moving=%v", before, moving)
+		}
+
+		h.tt.MoveTo(ui.Point{X: 500, Y: 420})
+		h.tt.Release(ui.Point{X: 500, Y: 420})
+
+		if r.zoom != 1 || r.panX != 0 || r.panY != 0 {
+			t.Errorf("late zoom-out drag did not snap to base pose: zoom=%v pan=(%v,%v)", r.zoom, r.panX, r.panY)
+		}
+		if turn := h.a.tapTurn(900, 400); turn == 0 {
+			t.Errorf("tapTurn disabled after late zoom-out drag interruption")
+		}
+		h.a.pagedScroll(ui.ScrollEvent{X: 500, Y: 400, DY: 10}, testerNow(h.tt))
+		if r.index != 1 {
+			t.Errorf("wheel after late zoom-out drag did not turn to page 1: got index=%d", r.index)
+		}
+	})
+
+	t.Run("settleGlide snaps near g.from and g.to endpoints", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		h.tt.Frame()
+
+		// Start zoom-in glide and interrupt immediately (within snap threshold of g.from).
+		start := testerNow(h.tt)
+		h.a.toggleZoom(500, 600, start)
+		early := start.Add(2 * time.Millisecond)
+		pEarly, moving := r.shownPose(early)
+		if !moving || pEarly.zoom <= 1 || pEarly.zoom >= 1.05 {
+			t.Fatalf("expected early zoom-in pose in (1, 1.05), got pose=%+v moving=%v", pEarly, moving)
+		}
+		r.settleGlide(early)
+		if r.zoom != 1 || r.panX != 0 || r.panY != 0 {
+			t.Errorf("early zoom-in settle did not snap to g.from (1,0,0): zoom=%v pan=(%v,%v)", r.zoom, r.panX, r.panY)
+		}
+
+		// Start zoom-in glide again and interrupt near g.to (within snap threshold of clickZoom).
+		h.a.toggleZoom(500, 600, start)
+		wantTo := r.glide.to
+		late := start.Add(160 * time.Millisecond)
+		pLate, moving := r.shownPose(late)
+		if !moving || pLate.zoom >= clickZoom || clickZoom-pLate.zoom >= 0.05 {
+			t.Fatalf("expected late zoom-in pose within 0.05 of clickZoom, got pose=%+v moving=%v", pLate, moving)
+		}
+		r.settleGlide(late)
+		if r.zoom != wantTo.zoom || r.panX != wantTo.x || r.panY != wantTo.y {
+			t.Errorf("late zoom-in settle did not snap to g.to %+v: got zoom=%v pan=(%v,%v)", wantTo, r.zoom, r.panX, r.panY)
+		}
+	})
+}
