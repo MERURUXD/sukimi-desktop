@@ -872,7 +872,7 @@ type shelfPickAction struct {
 	danger     bool
 	disabled   bool
 	run        func()
-	bind       func(b ui.Element) // Sets up a button that opens a menu instead of run.
+	bind       func(b ui.Element, glyph func()) // Sets up a button that opens a menu instead of run. glyph draws its contents for the morph.
 }
 
 func pickBar(w, widest float32, count int, allPicked bool, all, exit func(), actions []shelfPickAction) {
@@ -897,7 +897,7 @@ func pickBar(w, widest float32, count int, allPicked bool, all, exit func(), act
 			action := action
 			b := barAction(action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact)
 			if action.bind != nil {
-				action.bind(b)
+				action.bind(b, func() { barActionGlyph(b, action.label, action.icon, compact) })
 				continue
 			}
 			b.OnClick(act(func() {
@@ -946,13 +946,9 @@ func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.E
 	if danger {
 		fg = dangerText(t)
 	}
-	padX := float32(14)
-	if compact {
-		padX = 13
-	}
 	hov := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(label).Disabled(none).Style(
-		style.Height(barBtn), style.Padding(0, padX), style.Gap(6), style.Radius(barBtn/2),
+		style.Height(barBtn), style.Padding(0, barActionPadX(compact)), style.Gap(barActionGap), style.Radius(barBtn/2),
 		style.Align(style.Center), style.TextColor(fg),
 	)
 	if compact {
@@ -979,15 +975,34 @@ func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.E
 	return b
 }
 
+const barActionGap = 6
+
+func barActionPadX(compact bool) float32 {
+	if compact {
+		return 13
+	}
+	return 14
+}
+
+// barActionGlyph stands in for a barAction button while its menu grows out of it or shrinks back.
+func barActionGlyph(b ui.Element, label string, icon *ui.SVG, compact bool) {
+	ui.Row().Style(style.Width(b.Bounds().W), style.Height(barBtn), style.Padding(0, barActionPadX(compact)), style.Gap(barActionGap), style.Align(style.Center)).Children(func() {
+		ui.Icon(icon).Style(style.Width(15), style.Height(15), style.NoShrink(true))
+		if !compact {
+			glassText(label).Style(style.FontSize(fontBody), style.SingleLine(true))
+		}
+	})
+}
+
 // shelfPickMenu puts the selected titles on shelves.
 func (a *app) shelfPickMenu(m locales.Messages, ids []int) shelfPickAction {
 	t := shelfTargets{ids: ids} // Older servers list sources here, which are filed one by one.
 	return shelfPickAction{
 		key: "shelves", label: m.ShelfPutOn(), icon: iconShelves, disabled: len(a.offeredShelves(t)) == 0,
-		bind: func(b ui.Element) {
+		bind: func(b ui.Element, glyph func()) {
 			var hovered bool
 			b.OnHover(func(in bool) { hovered = in })
-			src := popSource{hovered: &hovered, glyph: func() { ui.Icon(iconShelves).Style(style.Width(15), style.Height(15)) }}
+			src := popSource{hovered: &hovered, glyph: glyph}
 			a.shelfMenuButton("pick-shelves", b, style.AnchorBottomEnd, src, func() shelfTargets { return t })
 		},
 	}

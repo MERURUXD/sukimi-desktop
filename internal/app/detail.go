@@ -462,7 +462,7 @@ const (
 	infoMinW       = 400
 	heroGap        = 32
 	asideMinW      = 220
-	infoTight      = 300
+	infoTight      = 316 // Fits "continue reading" beside the default shelf buttons with their names in Chinese.
 	gapTight       = 20
 	gapStack       = 24 // gap between cover and information when the three-column layout does not fit
 	trackRowH      = 32
@@ -866,18 +866,16 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 	a.addFailLine(d.m)
 	actions := ui.Row().Style(style.Gap(8), style.Align(style.Center))
 	actionsSize := actions.Size()
-	// The quick shelf buttons give up their names before the chapter title goes.
+	// The chapter title goes before the quick shelf buttons give up their names, so
+	// whether a button has its name does not vary with the title beside it.
 	compact := live(func() bool {
 		w := actionsSize.Get().Width
 		if w <= 0 {
 			return false
 		}
 		need := a.heroSideWidth(d, m, false)
-		if verb, chapter, click := a.detailReadTarget(d, m, entryHero); click != nil {
+		if verb, _, click := a.detailReadTarget(d, m, entryHero); click != nil {
 			need += heroReadWidth(verb)
-			if chapter != "" {
-				need += min(shapeText(chapter, style.FontSize(fontBody), 0).Width, heroChapterMin)
-			}
 		}
 		return w < need
 	})
@@ -897,11 +895,10 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true), style.NoShrink(true))
 					if chapter != "" {
 						// Hide the visual chapter title when there is too little room to show useful text. Keep it in the button's accessible name.
-						used := heroReadWidth(verb) + a.heroSideWidth(d, m, true)
-						full := shapeText(chapter, style.FontSize(fontBody), 0).Width
+						need := heroReadWidth(verb) + 8 + min(shapeText(chapter, style.FontSize(fontBody), 0).Width, heroChapterMin) + a.heroSideWidth(d, m, false)
 						ui.Show(func() bool {
 							w := actionsSize.Get().Width
-							return w <= 0 || !compact() || w-used >= min(full, heroChapterMin)
+							return w <= 0 || w >= need
 						}, func() {
 							ui.Text(chapter).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220), style.MinWidth(0), style.Shrink(1))
 						})
@@ -917,7 +914,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 
 // heroReadWidth is the width of the read button without its chapter title.
 func heroReadWidth(verb string) float32 {
-	return 16 + 13 + 8 + shapeText(verb, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width + 8 + 18
+	return 16 + 13 + 8 + shapeText(verb, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width + 18
 }
 
 func (a *app) descSheet(d *detail) {

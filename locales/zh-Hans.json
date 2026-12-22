@@ -5521,7 +5521,6 @@
     }
   },
   "shelfPutOn": "放进书架",
-  "shelfButton": "书架",
   "shelfButtonCount": "{count, plural, =0 {书架} other {书架，已放进 # 个}}",
   "shelfSearch": "搜索书架",
   "shelfRecent": "最近使用",

@@ -39011,18 +39011,6 @@ func (msgs Messages) ShelfPutOn() string {
 	return Catalog.Format(msgs.locale, "shelfPutOn", nil)
 }
 
-// ShelfButton says "书架"
-// in the language the app shows.
-func ShelfButton() string {
-	return Catalog.Say("shelfButton", nil)
-}
-
-// ShelfButton says "书架"
-// in the language of msgs.
-func (msgs Messages) ShelfButton() string {
-	return Catalog.Format(msgs.locale, "shelfButton", nil)
-}
-
 // ShelfButtonCount says "{count, plural, =0 {书架} other {书架，已放进 # 个}}"
 // in the language the app shows.
 func ShelfButtonCount(count int) string {

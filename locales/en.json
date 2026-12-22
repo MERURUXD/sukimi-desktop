@@ -4347,7 +4347,6 @@
     }
   },
   "shelfPutOn": "Add to shelf",
-  "shelfButton": "Shelves",
   "shelfButtonCount": "{count, plural, =0 {Shelves} one {Shelves, on # shelf} other {Shelves, on # shelves}}",
   "shelfSearch": "Search shelves",
   "shelfRecent": "Recent",
