@@ -78,9 +78,11 @@ type config struct {
 	// Hide NSFW works on Home. Like the web app, this preference defaults to on and is stored locally.
 	NSFWHide string `json:"nsfwHide,omitempty"`
 	// Both preferences are local-only and on by default, matching the web app. "off" disables either one.
-	LaterAutoRemove string   `json:"laterAutoRemove,omitempty"`
-	FavoriteFirst   string   `json:"favoriteFirst,omitempty"`
-	PinnedSources   []string `json:"pinnedSources,omitempty"`
+	LaterAutoRemove string `json:"laterAutoRemove,omitempty"`
+	FavoriteFirst   string `json:"favoriteFirst,omitempty"`
+	// The shelves used last, offered first in the shelf menu. Local only.
+	ShelfRecents  *shelfRecents `json:"shelfRecents,omitempty"`
+	PinnedSources []string      `json:"pinnedSources,omitempty"`
 	// Nil means no selection was saved, so use the default. An empty slice selects every language.
 	SourceLangs   *[]string    `json:"sourceLangs,omitempty"`
 	ExtLangs      *[]string    `json:"extLangs,omitempty"`

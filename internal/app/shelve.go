@@ -81,74 +81,9 @@ func libraryOf(lib backend.Library) ([]category, []*manga) {
 	return libraryCategories(lib), mangas
 }
 
-// Skip entries outside the library; the server does not check them for updates.
-func (a *app) shelveTargets(ids []int) []int {
-	var out []int
-	for _, id := range ids {
-		if a.libraryCard(id) != nil && !slices.Contains(out, id) {
-			out = append(out, id)
-		}
-	}
-	slices.Sort(out)
-	return out
-}
-
 func (a *app) isShelved(id int) bool {
 	m := a.libraryCard(id)
 	return m != nil && m.shelved
-}
-
-func (a *app) allShelved(ids []int) bool {
-	targets := a.shelveTargets(ids)
-	for _, id := range targets {
-		if !a.isShelved(id) {
-			return false
-		}
-	}
-	return len(targets) > 0
-}
-
-func (a *app) shelveMenuItem(id int) []menuItem {
-	if a.libraryCard(id) == nil {
-		return nil
-	}
-	on := a.isShelved(id)
-	return []menuItem{{label: a.messages().LibraryShelve(), icon: iconArchive, on: on, do: func() { a.setShelved([]int{id}, !on) }}}
-}
-
-func (a *app) setShelved(ids []int, on bool) {
-	ids = a.shelveTargets(ids)
-	if len(ids) == 0 || a.conn == nil || !a.startLibraryWrite() {
-		return
-	}
-	s, ctx := a.conn, a.sessionCtx
-	selection := a.librarySelection(ids)
-	a.later(func() func() {
-		err := selection.shelve(ctx, s, on)
-		return func() {
-			a.endLibraryWrite()
-			m := a.messages()
-			if err != nil {
-				a.fail(m.LibraryShelveFailed(errorDetail(m, err)))
-			} else {
-				a.say(shelveDone(m, len(ids), on))
-			}
-			// Reload on success and failure alike. A category may have been created or only part of the write may have landed.
-			a.refreshLibraryEdit(selection.targets)
-		}
-	})
-}
-
-func shelveDone(m locales.Messages, n int, on bool) string {
-	switch {
-	case n == 1 && on:
-		return m.LibraryShelvedOne()
-	case n == 1:
-		return m.LibraryUnshelvedOne()
-	case on:
-		return m.LibraryShelvedCount(n)
-	}
-	return m.LibraryUnshelvedCount(n)
 }
 
 // Fetch current categories before creating one to reduce duplicates from concurrent devices.

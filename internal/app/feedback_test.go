@@ -36,7 +36,7 @@ func TestFailureDoesNotShiftPage(t *testing.T) {
 	h.click(zh.NavUpdates())
 	h.until("Updates page", func() bool { return h.tt.HasText(zh.UpdatesCheck()) })
 	before, _ := h.tt.Find(zh.UpdatesCheck())
-	h.a.fail(zh.LibraryFavoriteFailed("网络错误"))
+	h.a.fail(zh.ShelfPutFailed("特别关心", "网络错误"))
 	if h.failures() != 1 {
 		t.Fatal("failure notice was not shown")
 	}

@@ -78,13 +78,13 @@ func TestLaterToggleFromDetail(t *testing.T) {
 	h.click("虚构作品 1")
 	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.click(zh.DetailMoreActions())
+	h.click(zh.ShelfButtonCount(1)) // The category it is in.
+	h.settle()
 	h.click(zh.LibraryReadLater())
 	h.until("added to Read Later", func() bool {
 		_, ok := h.fake.GlobalMeta(laterKey(1))
 		return ok && h.a.isLater(1)
 	})
-	h.click(zh.DetailMoreActions())
 	value, _ := h.fake.GlobalMeta(laterKey(1))
 	if at, err := strconv.ParseInt(value, 10, 64); err != nil || at <= 0 {
 		t.Fatalf("Addition time was written as %q; the web client expects integer seconds", value)
@@ -122,7 +122,7 @@ func TestLaterOldReadDoesNotUndoWrite(t *testing.T) {
 	ready, release := gateDownloadResponse(t, h, "GlobalMetas")
 	h.a.loadMarks(marks.Later)
 	waitGatedResponse(t, ready)
-	h.a.toggleLater(1)
+	h.setShelf(onLater, true, 1)
 	h.until("write completed", func() bool { return h.a.isLater(1) && !h.a.markPending(marks.Later, 1) })
 	close(release)
 	h.until("old read returns", func() bool { return !h.a.marks.loads[marks.Later].busy })
@@ -146,6 +146,7 @@ func TestLaterReachableWithEmptyLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
+	h.openSubmenu()
 	for _, label := range []string{zh.LibraryAddToLibrary(), zh.LibraryReadLater()} {
 		if !h.tt.HasText(label) {
 			t.Fatalf("The context menu is missing %q: %q", label, h.tt.Texts())
@@ -154,7 +155,7 @@ func TestLaterReachableWithEmptyLibrary(t *testing.T) {
 	if !h.tt.Checked(zh.LibraryReadLater()) {
 		t.Fatal("The context menu was not checked for a title in Read later")
 	}
-	for _, label := range []string{zh.LibraryRemoveFromLibrary(), zh.LibraryEditCategories(), zh.LibraryMarkAllRead()} {
+	for _, label := range []string{zh.LibraryRemoveFromLibrary(), zh.LibraryShelve(), zh.LibraryMarkAllRead()} {
 		if h.tt.HasText(label) {
 			t.Fatalf("The context menu offered %q for a title outside the library", label)
 		}
@@ -178,7 +179,7 @@ func TestLaterBulkRemoveAndFailedWrite(t *testing.T) {
 	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 1")
 	h.click("虚构作品 9")
-	for _, label := range []string{zh.LibraryBulkMarkRead(), zh.LibraryBulkEditCategories(), zh.LibraryRemoveFromLibrary()} {
+	for _, label := range []string{zh.LibraryBulkMarkRead(), zh.LibraryBulkDownloadUnread(), zh.LibraryRemoveFromLibrary()} {
 		if h.tt.HasText(label) {
 			t.Fatalf("The Read later bulk action bar showed the Library action %q", label)
 		}
@@ -186,8 +187,9 @@ func TestLaterBulkRemoveAndFailedWrite(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.click(zh.LibraryRemoveFromLater())
 	h.until("write failure notice", func() bool {
-		s := h.shownText(zh.LibraryMoveOutLaterFailed(""))
-		return strings.HasPrefix(s, zh.LibraryMoveOutLaterFailed("")) && strings.Contains(s, "元数据删除失败（测试）")
+		prefix := zh.ShelfTakeFailed(zh.LibraryReadLater(), "")
+		s := h.shownText(prefix)
+		return strings.HasPrefix(s, prefix) && strings.Contains(s, "元数据删除失败（测试）")
 	})
 	if len(h.a.laterItems()) != 3 {
 		t.Fatal("The title disappeared from the list even though removal failed")

@@ -31,7 +31,7 @@ func TestDetailAddWithoutSameTitleWritesDirectly(t *testing.T) {
 	h.click(zh.LibraryAddToLibrary())
 	h.until("add to library completed", func() bool { return h.a.inLibrary(m) && h.a.libraryAdd == nil })
 	h.settle()
-	if !h.tt.HasText(zh.DetailInLibrary()) || h.tt.HasText(zh.LibrarySameTitleTitle()) || h.fake.Requests("AddLibraryManga") != 1 {
+	if h.tt.HasText(zh.LibraryAddToLibrary()) || h.tt.HasText(zh.LibrarySameTitleTitle()) || h.fake.Requests("AddLibraryManga") != 1 {
 		t.Fatalf("without a duplicate title, expected one direct write and the In Library state; visible text: %q", h.tt.Texts())
 	}
 }

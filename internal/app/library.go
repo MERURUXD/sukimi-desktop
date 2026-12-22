@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"math"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -292,8 +294,12 @@ func (a *app) loadLibrary() {
 			a.acceptShelfWorks(works)
 			a.acceptLibrarySnapshot(mangas, cats, lib.AdultSources, downloadRevision, progressRevision)
 			a.acceptShelfDefs(lib.Shelves)
+			edited := works.Editor != nil || a.shelfWrites.awaitingLibrary()
 			a.shelfStoreReloaded(shelfStoreLibrary, "")
-			if works.Editor != nil {
+			if a.smartShelves == nil {
+				a.loadSmartShelves()
+			}
+			if edited {
 				a.leaveEmptyLibraryCategory()
 			}
 			a.saveLibrarySnap(lib)
@@ -875,13 +881,15 @@ func (a *app) libraryFloat(w float32) {
 	c := ui.Current()
 	winSize := c.Size()
 	ui.Show(live(func() bool { return a.picking && a.hasShelfItems() }), func() {
-		ui.Dynamic(func() {
-			epoch.Get()
-			ww := winSize.Get().Width
-			if ww <= 0 {
-				ww = w
+		width := func() float32 {
+			if ww := winSize.Get().Width; ww > 0 {
+				return ww
 			}
-			a.shelfPickBar(ww)
+			return w
+		}
+		// Rebuild only when the bar would look different, so that its open shelf menu stays put while shelves change.
+		ui.DynamicOn(live(func() string { return fmt.Sprintf("%v %s", width(), a.shelfPickSignature(locales.In(c.Locale()))) }), func(string) {
+			a.shelfPickBar(ui.Untrack(width))
 		})
 	})
 }
@@ -986,11 +994,14 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 				pickDotLive(picked, 8)
 			})
 			ui.Show(live(func() bool { return !a.picking }), func() {
-				fav := live(func() bool { return a.isFavorite(m.id) && a.favoriteInLibrary(m.id) })
+				// A change still on its way counts, as on the detail page this cover may have come from.
+				fav := live(func() bool {
+					return a.onShelf(bookshelf{key: shelfKey{kind: shelfFavorite}}, m.id) == shelves.MatchYes && a.favoriteInLibrary(m.id)
+				})
 				dl := live(func() bool { return m.downloaded > 0 })
 				ui.Show(func() bool { return fav() || dl() }, func() {
 					ui.Column().Style(style.Position(style.Absolute), style.Right(8), style.Top(8), style.Gap(4)).Children(func() {
-						ui.Show(fav, func() { coverBadge(msgs.LibraryFavoriteBadge(), iconStarFill) })
+						ui.Show(fav, func() { coverBadge(msgs.LibraryFavoriteBadge(), iconFavorite) })
 						ui.Show(dl, func() { coverBadge(msgs.LibraryDownloadedBadge(), iconDownloaded) })
 					})
 				})

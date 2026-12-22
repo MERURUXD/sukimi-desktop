@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/touchbar"
 	"github.com/egoist/mygo/style"
 )
@@ -79,13 +78,9 @@ func (a *app) detailTouchBar(b *browseBar, d *detail) {
 		a.chapterPickTouchBar(b, d, v, lines)
 		return
 	}
-	if a.marksReady(marks.Favorite) && a.favoriteInLibrary(d.m.id) {
-		on := a.isFavorite(d.m.id)
-		var toggle func()
-		if !a.markPending(marks.Favorite, d.m.id) {
-			toggle = func() { a.setFavorites([]int{d.m.id}, !on) }
-		}
-		b.button(m.LibraryFavorite(), on, toggle)
+	t := shelfTargets{ids: []int{d.m.id}}
+	for _, q := range a.quickShelves(t) {
+		b.button(q.label(m), a.allOnShelf(q, t), func() { a.tapShelf(q.key, t, nil) })
 	}
 	if len(lines) > 0 {
 		a.chapterTouchTrack(b, d, v, lines)

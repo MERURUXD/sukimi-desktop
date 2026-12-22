@@ -195,8 +195,8 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 		a.acceptLibrarySnapshot(snapshot.mangas, snapshot.categories, snapshot.adultSources, downloadRevision, progressRevision)
 		a.startCoverWorkers()
 	}
-	if a.shelfWrites.awaitingLibrary() {
-		a.loadLibrary() // This load superseded the one that would have settled them.
+	if a.shelfWrites.awaitingLibrary() || !a.shelfDefs.loaded {
+		a.loadLibrary() // This load superseded the one that would have settled the writes or named the shelves.
 	}
 	if snapshot.categoryErr == nil {
 		if a.shelfDefs.list != nil {

@@ -4,8 +4,6 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"strconv"
-	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
@@ -232,40 +230,4 @@ func (a *app) laterWorkCaughtUp(w *backend.Work, added int64, summaries map[int]
 func (a *app) isLater(id int) bool {
 	_, ok := a.markTimes(marks.Later)[id]
 	return ok
-}
-
-// Use Unix seconds for mark values, matching the web app.
-func (a *app) toggleLater(id int) {
-	if !a.marksReady(marks.Later) || a.markPending(marks.Later, id) {
-		return
-	}
-	failed := func(format func(string) string) func(error) {
-		return func(err error) {
-			if err != nil {
-				a.fail(format(errorDetail(a.messages(), err)))
-			}
-		}
-	}
-	m := a.messages()
-	if a.isLater(id) {
-		a.deleteMarks(marks.Later, []int{id}, failed(m.LibraryMoveOutLaterFailed))
-		return
-	}
-	now := a.now
-	if now.IsZero() {
-		now = time.Now()
-	}
-	a.setMark(marks.Later, id, strconv.FormatInt(now.Unix(), 10), failed(m.LibraryAddLaterFailed))
-}
-
-func (a *app) laterMenuItem(id int) []menuItem {
-	if !a.marksReady(marks.Later) {
-		return nil
-	}
-	on := a.isLater(id)
-	icon := iconClockPlus
-	if on {
-		icon = iconClockCheck
-	}
-	return []menuItem{{label: a.messages().LibraryReadLater(), icon: icon, on: on, do: func() { a.toggleLater(id) }}}
 }

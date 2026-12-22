@@ -15,21 +15,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Start with the Details library-membership menu open and motion enabled. It precedes later overlays and must not disturb them when removed after closing.
-func libraryMenuOpen(t *testing.T) *harness {
+// Start with the details shelf menu open and motion enabled. It precedes later overlays and must not disturb them when removed after closing.
+func shelfMenuOpen(t *testing.T) *harness {
 	h := detailHarness(t, 2)
 	h.until("mark", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.Later) })
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
-	h.click(zh.DetailInLibrary())
+	h.click(zh.ShelfButtonCount(1))
 	h.tt.Advance(time.Second)
 	return h
 }
 
 func TestMenuSurvivesEarlierOneClosing(t *testing.T) {
 	heavyTest(t)
-	h := libraryMenuOpen(t)
+	h := shelfMenuOpen(t)
 	h.click(zh.DetailMoreActions())
 	var card ui.Rect
 	for i := range 60 {
@@ -46,18 +46,22 @@ func TestMenuSurvivesEarlierOneClosing(t *testing.T) {
 			t.Fatalf("At frame %d the More menu lost its dimensions: got %+v, previously %+v", i, got, card)
 		}
 	}
-	if h.a.menus["library-actions"] != nil {
-		t.Fatal("The In Library menu did not finish shrinking and never reached the removal frame")
+	if h.a.menus["shelves"] != nil {
+		t.Fatal("The shelf menu did not finish shrinking and never reached the removal frame")
 	}
 }
 
 func TestDialogFromMenuEntersOnce(t *testing.T) {
 	heavyTest(t)
-	h := libraryMenuOpen(t)
-	h.click(zh.DetailChangeCategories())
+	h := shelfMenuOpen(t)
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	h.click(zh.DetailMoreActions())
+	h.tt.Advance(time.Second)
+	h.click(zh.DetailMigrate())
 	h.tt.Advance(400 * time.Millisecond)
-	if h.a.menus["library-actions"] == nil || h.a.catSheet == nil || !h.a.catSheet.open {
-		t.Fatal("The category sheet should be open while the menu is still shrinking")
+	if h.a.menus["detail-more"] == nil || h.a.migSheet == nil || !h.a.migSheet.open {
+		t.Fatal("The migration panel should be open while the menu is still shrinking")
 	}
 	prev := h.tt.Image()
 	for i := range 15 {
@@ -68,7 +72,7 @@ func TestDialogFromMenuEntersOnce(t *testing.T) {
 		}
 		prev = img
 	}
-	if h.a.menus["library-actions"] != nil {
+	if h.a.menus["detail-more"] != nil {
 		t.Fatal("The menu did not finish shrinking and never reached the removal frame")
 	}
 }

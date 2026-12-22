@@ -3191,18 +3191,6 @@ func (msgs Messages) DetailCategoryWithStatus(status string) string {
 	return Catalog.Format(msgs.locale, "detailCategoryWithStatus", map[string]any{"status": status})
 }
 
-// DetailChangeCategories says "改分类…"
-// in the language the app shows.
-func DetailChangeCategories() string {
-	return Catalog.Say("detailChangeCategories", nil)
-}
-
-// DetailChangeCategories says "改分类…"
-// in the language of msgs.
-func (msgs Messages) DetailChangeCategories() string {
-	return Catalog.Format(msgs.locale, "detailChangeCategories", nil)
-}
-
 // DetailChapterBookmarked says "章节书签"
 // in the language the app shows.
 func DetailChapterBookmarked() string {
@@ -3945,42 +3933,6 @@ func DetailFrom() string {
 // in the language of msgs.
 func (msgs Messages) DetailFrom() string {
 	return Catalog.Format(msgs.locale, "detailFrom", nil)
-}
-
-// DetailInLibrary says "在书库"
-// in the language the app shows.
-func DetailInLibrary() string {
-	return Catalog.Say("detailInLibrary", nil)
-}
-
-// DetailInLibrary says "在书库"
-// in the language of msgs.
-func (msgs Messages) DetailInLibrary() string {
-	return Catalog.Format(msgs.locale, "detailInLibrary", nil)
-}
-
-// DetailInLibraryTooltip says "已在书库，点击修改分类或移出"
-// in the language the app shows.
-func DetailInLibraryTooltip() string {
-	return Catalog.Say("detailInLibraryTooltip", nil)
-}
-
-// DetailInLibraryTooltip says "已在书库，点击修改分类或移出"
-// in the language of msgs.
-func (msgs Messages) DetailInLibraryTooltip() string {
-	return Catalog.Format(msgs.locale, "detailInLibraryTooltip", nil)
-}
-
-// DetailLibraryActions says "书库操作"
-// in the language the app shows.
-func DetailLibraryActions() string {
-	return Catalog.Say("detailLibraryActions", nil)
-}
-
-// DetailLibraryActions says "书库操作"
-// in the language of msgs.
-func (msgs Messages) DetailLibraryActions() string {
-	return Catalog.Format(msgs.locale, "detailLibraryActions", nil)
 }
 
 // DetailLibraryUpdating says "正在更新书库，请稍后再试"
@@ -8987,18 +8939,6 @@ func (msgs Messages) LibraryAddIncomplete() string {
 	return Catalog.Format(msgs.locale, "libraryAddIncomplete", nil)
 }
 
-// LibraryAddLaterFailed says "无法加入稍后再看：{detail}"
-// in the language the app shows.
-func LibraryAddLaterFailed(detail string) string {
-	return Catalog.Say("libraryAddLaterFailed", map[string]any{"detail": detail})
-}
-
-// LibraryAddLaterFailed says "无法加入稍后再看：{detail}"
-// in the language of msgs.
-func (msgs Messages) LibraryAddLaterFailed(detail string) string {
-	return Catalog.Format(msgs.locale, "libraryAddLaterFailed", map[string]any{"detail": detail})
-}
-
 // LibraryAddTag says "添加标签"
 // in the language the app shows.
 func LibraryAddTag() string {
@@ -9143,18 +9083,6 @@ func (msgs Messages) LibraryBulkDownloadUnread() string {
 	return Catalog.Format(msgs.locale, "libraryBulkDownloadUnread", nil)
 }
 
-// LibraryBulkEditCategories says "改分类"
-// in the language the app shows.
-func LibraryBulkEditCategories() string {
-	return Catalog.Say("libraryBulkEditCategories", nil)
-}
-
-// LibraryBulkEditCategories says "改分类"
-// in the language of msgs.
-func (msgs Messages) LibraryBulkEditCategories() string {
-	return Catalog.Format(msgs.locale, "libraryBulkEditCategories", nil)
-}
-
 // LibraryBulkMarkRead says "标为已读"
 // in the language the app shows.
 func LibraryBulkMarkRead() string {
@@ -9213,18 +9141,6 @@ func LibraryCategoriesChanged() string {
 // in the language of msgs.
 func (msgs Messages) LibraryCategoriesChanged() string {
 	return Catalog.Format(msgs.locale, "libraryCategoriesChanged", nil)
-}
-
-// LibraryCategoriesForTitle says "「{name}」的分类"
-// in the language the app shows.
-func LibraryCategoriesForTitle(name string) string {
-	return Catalog.Say("libraryCategoriesForTitle", map[string]any{"name": name})
-}
-
-// LibraryCategoriesForTitle says "「{name}」的分类"
-// in the language of msgs.
-func (msgs Messages) LibraryCategoriesForTitle(name string) string {
-	return Catalog.Format(msgs.locale, "libraryCategoriesForTitle", map[string]any{"name": name})
 }
 
 // LibraryCategoriesLoadFailed says "分类载入失败：{detail}"
@@ -9297,42 +9213,6 @@ func LibraryCategoryActionUpdate() string {
 // in the language of msgs.
 func (msgs Messages) LibraryCategoryActionUpdate() string {
 	return Catalog.Format(msgs.locale, "libraryCategoryActionUpdate", nil)
-}
-
-// LibraryCategoryChangeFailed says "「{name}」修改失败"
-// in the language the app shows.
-func LibraryCategoryChangeFailed(name string) string {
-	return Catalog.Say("libraryCategoryChangeFailed", map[string]any{"name": name})
-}
-
-// LibraryCategoryChangeFailed says "「{name}」修改失败"
-// in the language of msgs.
-func (msgs Messages) LibraryCategoryChangeFailed(name string) string {
-	return Catalog.Format(msgs.locale, "libraryCategoryChangeFailed", map[string]any{"name": name})
-}
-
-// LibraryCategoryChangeFailedDetail says "无法修改分类：{detail}"
-// in the language the app shows.
-func LibraryCategoryChangeFailedDetail(detail string) string {
-	return Catalog.Say("libraryCategoryChangeFailedDetail", map[string]any{"detail": detail})
-}
-
-// LibraryCategoryChangeFailedDetail says "无法修改分类：{detail}"
-// in the language of msgs.
-func (msgs Messages) LibraryCategoryChangeFailedDetail(detail string) string {
-	return Catalog.Format(msgs.locale, "libraryCategoryChangeFailedDetail", map[string]any{"detail": detail})
-}
-
-// LibraryCategoryChangeNotConfirmed says "服务端未确认分类变更"
-// in the language the app shows.
-func LibraryCategoryChangeNotConfirmed() string {
-	return Catalog.Say("libraryCategoryChangeNotConfirmed", nil)
-}
-
-// LibraryCategoryChangeNotConfirmed says "服务端未确认分类变更"
-// in the language of msgs.
-func (msgs Messages) LibraryCategoryChangeNotConfirmed() string {
-	return Catalog.Format(msgs.locale, "libraryCategoryChangeNotConfirmed", nil)
 }
 
 // LibraryCategoryChangeUnconfirmed says "{action}分类未确认完成：{detail}；请核对后重试"
@@ -9887,18 +9767,6 @@ func (msgs Messages) LibraryDeselectAll() string {
 	return Catalog.Format(msgs.locale, "libraryDeselectAll", nil)
 }
 
-// LibraryDone says "完成"
-// in the language the app shows.
-func LibraryDone() string {
-	return Catalog.Say("libraryDone", nil)
-}
-
-// LibraryDone says "完成"
-// in the language of msgs.
-func (msgs Messages) LibraryDone() string {
-	return Catalog.Format(msgs.locale, "libraryDone", nil)
-}
-
 // LibraryDownloadUnread says "下载未读章节"
 // in the language the app shows.
 func LibraryDownloadUnread() string {
@@ -9921,30 +9789,6 @@ func LibraryDownloadedBadge() string {
 // in the language of msgs.
 func (msgs Messages) LibraryDownloadedBadge() string {
 	return Catalog.Format(msgs.locale, "libraryDownloadedBadge", nil)
-}
-
-// LibraryEditCategories says "改分类…"
-// in the language the app shows.
-func LibraryEditCategories() string {
-	return Catalog.Say("libraryEditCategories", nil)
-}
-
-// LibraryEditCategories says "改分类…"
-// in the language of msgs.
-func (msgs Messages) LibraryEditCategories() string {
-	return Catalog.Format(msgs.locale, "libraryEditCategories", nil)
-}
-
-// LibraryEditCategoriesCount says "给 {count} 部改分类"
-// in the language the app shows.
-func LibraryEditCategoriesCount(count int) string {
-	return Catalog.Say("libraryEditCategoriesCount", map[string]any{"count": count})
-}
-
-// LibraryEditCategoriesCount says "给 {count} 部改分类"
-// in the language of msgs.
-func (msgs Messages) LibraryEditCategoriesCount(count int) string {
-	return Catalog.Format(msgs.locale, "libraryEditCategoriesCount", map[string]any{"count": count})
 }
 
 // LibraryEditTags says "编辑标签"
@@ -10079,18 +9923,6 @@ func (msgs Messages) LibraryFavoriteBadge() string {
 	return Catalog.Format(msgs.locale, "libraryFavoriteBadge", nil)
 }
 
-// LibraryFavoriteFailed says "无法设为特别关心：{detail}"
-// in the language the app shows.
-func LibraryFavoriteFailed(detail string) string {
-	return Catalog.Say("libraryFavoriteFailed", map[string]any{"detail": detail})
-}
-
-// LibraryFavoriteFailed says "无法设为特别关心：{detail}"
-// in the language of msgs.
-func (msgs Messages) LibraryFavoriteFailed(detail string) string {
-	return Catalog.Format(msgs.locale, "libraryFavoriteFailed", map[string]any{"detail": detail})
-}
-
 // LibraryFavoriteFirst says "特别关心排在最前"
 // in the language the app shows.
 func LibraryFavoriteFirst() string {
@@ -10115,18 +9947,6 @@ func (msgs Messages) LibraryFavoriteTab(count int) string {
 	return Catalog.Format(msgs.locale, "libraryFavoriteTab", map[string]any{"count": count})
 }
 
-// LibraryFavoriteTip says "特别关心"
-// in the language the app shows.
-func LibraryFavoriteTip() string {
-	return Catalog.Say("libraryFavoriteTip", nil)
-}
-
-// LibraryFavoriteTip says "特别关心"
-// in the language of msgs.
-func (msgs Messages) LibraryFavoriteTip() string {
-	return Catalog.Format(msgs.locale, "libraryFavoriteTip", nil)
-}
-
 // LibraryFavoriteUpdates says "离开期间 {count} 部特别关心有更新"
 // in the language the app shows.
 func LibraryFavoriteUpdates(count int) string {
@@ -10149,18 +9969,6 @@ func LibraryFavoriteUpdatesOpen(count int) string {
 // in the language of msgs.
 func (msgs Messages) LibraryFavoriteUpdatesOpen(count int) string {
 	return Catalog.Format(msgs.locale, "libraryFavoriteUpdatesOpen", map[string]any{"count": count})
-}
-
-// LibraryFavoritedTip says "已特别关心，点击取消"
-// in the language the app shows.
-func LibraryFavoritedTip() string {
-	return Catalog.Say("libraryFavoritedTip", nil)
-}
-
-// LibraryFavoritedTip says "已特别关心，点击取消"
-// in the language of msgs.
-func (msgs Messages) LibraryFavoritedTip() string {
-	return Catalog.Format(msgs.locale, "libraryFavoritedTip", nil)
 }
 
 // LibraryFilter says "筛选"
@@ -10775,30 +10583,6 @@ func (msgs Messages) LibraryLoadingTags() string {
 	return Catalog.Format(msgs.locale, "libraryLoadingTags", nil)
 }
 
-// LibraryManageCategories says "管理分类"
-// in the language the app shows.
-func LibraryManageCategories() string {
-	return Catalog.Say("libraryManageCategories", nil)
-}
-
-// LibraryManageCategories says "管理分类"
-// in the language of msgs.
-func (msgs Messages) LibraryManageCategories() string {
-	return Catalog.Format(msgs.locale, "libraryManageCategories", nil)
-}
-
-// LibraryManageCategoriesEllipsis says "管理分类…"
-// in the language the app shows.
-func LibraryManageCategoriesEllipsis() string {
-	return Catalog.Say("libraryManageCategoriesEllipsis", nil)
-}
-
-// LibraryManageCategoriesEllipsis says "管理分类…"
-// in the language of msgs.
-func (msgs Messages) LibraryManageCategoriesEllipsis() string {
-	return Catalog.Format(msgs.locale, "libraryManageCategoriesEllipsis", nil)
-}
-
 // LibraryMarkAllRead says "全部标为已读"
 // in the language the app shows.
 func LibraryMarkAllRead() string {
@@ -11051,18 +10835,6 @@ func (msgs Messages) LibraryNoCategoryResponse() string {
 	return Catalog.Format(msgs.locale, "libraryNoCategoryResponse", nil)
 }
 
-// LibraryNoCustomCategories says "暂无自定义分类"
-// in the language the app shows.
-func LibraryNoCustomCategories() string {
-	return Catalog.Say("libraryNoCustomCategories", nil)
-}
-
-// LibraryNoCustomCategories says "暂无自定义分类"
-// in the language of msgs.
-func (msgs Messages) LibraryNoCustomCategories() string {
-	return Catalog.Format(msgs.locale, "libraryNoCustomCategories", nil)
-}
-
 // LibraryNoCustomTags says "暂无自建标签"
 // in the language the app shows.
 func LibraryNoCustomTags() string {
@@ -11075,13 +10847,13 @@ func (msgs Messages) LibraryNoCustomTags() string {
 	return Catalog.Format(msgs.locale, "libraryNoCustomTags", nil)
 }
 
-// LibraryNoFavorites says "暂无特别关心的作品。在作品详情中点击星标，或右键封面设置。"
+// LibraryNoFavorites says "暂无特别关心的作品。在作品详情中点击「特别关心」，或右键封面放进来。"
 // in the language the app shows.
 func LibraryNoFavorites() string {
 	return Catalog.Say("libraryNoFavorites", nil)
 }
 
-// LibraryNoFavorites says "暂无特别关心的作品。在作品详情中点击星标，或右键封面设置。"
+// LibraryNoFavorites says "暂无特别关心的作品。在作品详情中点击「特别关心」，或右键封面放进来。"
 // in the language of msgs.
 func (msgs Messages) LibraryNoFavorites() string {
 	return Catalog.Format(msgs.locale, "libraryNoFavorites", nil)
@@ -11123,13 +10895,13 @@ func (msgs Messages) LibraryNoMatch() string {
 	return Catalog.Format(msgs.locale, "libraryNoMatch", nil)
 }
 
-// LibraryNoReadLater says "暂无稍后再看的作品。在作品详情的「更多」中加入，或右键封面加入。"
+// LibraryNoReadLater says "暂无稍后再看的作品。在作品详情的「书架」中加入，或右键封面放进来。"
 // in the language the app shows.
 func LibraryNoReadLater() string {
 	return Catalog.Say("libraryNoReadLater", nil)
 }
 
-// LibraryNoReadLater says "暂无稍后再看的作品。在作品详情的「更多」中加入，或右键封面加入。"
+// LibraryNoReadLater says "暂无稍后再看的作品。在作品详情的「书架」中加入，或右键封面放进来。"
 // in the language of msgs.
 func (msgs Messages) LibraryNoReadLater() string {
 	return Catalog.Format(msgs.locale, "libraryNoReadLater", nil)
@@ -11663,42 +11435,6 @@ func (msgs Messages) LibraryShelve() string {
 	return Catalog.Format(msgs.locale, "libraryShelve", nil)
 }
 
-// LibraryShelveFailed says "无法修改搁置：{detail}"
-// in the language the app shows.
-func LibraryShelveFailed(detail string) string {
-	return Catalog.Say("libraryShelveFailed", map[string]any{"detail": detail})
-}
-
-// LibraryShelveFailed says "无法修改搁置：{detail}"
-// in the language of msgs.
-func (msgs Messages) LibraryShelveFailed(detail string) string {
-	return Catalog.Format(msgs.locale, "libraryShelveFailed", map[string]any{"detail": detail})
-}
-
-// LibraryShelvedCount says "已搁置 {count} 部，自动更新将跳过"
-// in the language the app shows.
-func LibraryShelvedCount(count int) string {
-	return Catalog.Say("libraryShelvedCount", map[string]any{"count": count})
-}
-
-// LibraryShelvedCount says "已搁置 {count} 部，自动更新将跳过"
-// in the language of msgs.
-func (msgs Messages) LibraryShelvedCount(count int) string {
-	return Catalog.Format(msgs.locale, "libraryShelvedCount", map[string]any{"count": count})
-}
-
-// LibraryShelvedOne says "已搁置，自动更新将跳过"
-// in the language the app shows.
-func LibraryShelvedOne() string {
-	return Catalog.Say("libraryShelvedOne", nil)
-}
-
-// LibraryShelvedOne says "已搁置，自动更新将跳过"
-// in the language of msgs.
-func (msgs Messages) LibraryShelvedOne() string {
-	return Catalog.Format(msgs.locale, "libraryShelvedOne", nil)
-}
-
 // LibrarySort says "排序"
 // in the language the app shows.
 func LibrarySort() string {
@@ -11841,18 +11577,6 @@ func LibrarySourceTags() string {
 // in the language of msgs.
 func (msgs Messages) LibrarySourceTags() string {
 	return Catalog.Format(msgs.locale, "librarySourceTags", nil)
-}
-
-// LibraryStaleCategorySelection says "分类或所选作品已不在书库中，请重新选择"
-// in the language the app shows.
-func LibraryStaleCategorySelection() string {
-	return Catalog.Say("libraryStaleCategorySelection", nil)
-}
-
-// LibraryStaleCategorySelection says "分类或所选作品已不在书库中，请重新选择"
-// in the language of msgs.
-func (msgs Messages) LibraryStaleCategorySelection() string {
-	return Catalog.Format(msgs.locale, "libraryStaleCategorySelection", nil)
 }
 
 // LibraryStartFirstChapter says "从第 1 话开始"
@@ -12035,30 +11759,6 @@ func (msgs Messages) LibraryTitle() string {
 	return Catalog.Format(msgs.locale, "libraryTitle", nil)
 }
 
-// LibraryUnfavorite says "取消特别关心"
-// in the language the app shows.
-func LibraryUnfavorite() string {
-	return Catalog.Say("libraryUnfavorite", nil)
-}
-
-// LibraryUnfavorite says "取消特别关心"
-// in the language of msgs.
-func (msgs Messages) LibraryUnfavorite() string {
-	return Catalog.Format(msgs.locale, "libraryUnfavorite", nil)
-}
-
-// LibraryUnfavoriteFailed says "无法取消特别关心：{detail}"
-// in the language the app shows.
-func LibraryUnfavoriteFailed(detail string) string {
-	return Catalog.Say("libraryUnfavoriteFailed", map[string]any{"detail": detail})
-}
-
-// LibraryUnfavoriteFailed says "无法取消特别关心：{detail}"
-// in the language of msgs.
-func (msgs Messages) LibraryUnfavoriteFailed(detail string) string {
-	return Catalog.Format(msgs.locale, "libraryUnfavoriteFailed", map[string]any{"detail": detail})
-}
-
 // LibraryUnitChapter says "话"
 // in the language the app shows.
 func LibraryUnitChapter() string {
@@ -12165,42 +11865,6 @@ func LibraryWorkSources(count int) string {
 // in the language of msgs.
 func (msgs Messages) LibraryWorkSources(count int) string {
 	return Catalog.Format(msgs.locale, "libraryWorkSources", map[string]any{"count": count})
-}
-
-// LibraryUnshelve says "取消搁置"
-// in the language the app shows.
-func LibraryUnshelve() string {
-	return Catalog.Say("libraryUnshelve", nil)
-}
-
-// LibraryUnshelve says "取消搁置"
-// in the language of msgs.
-func (msgs Messages) LibraryUnshelve() string {
-	return Catalog.Format(msgs.locale, "libraryUnshelve", nil)
-}
-
-// LibraryUnshelvedCount says "已取消 {count} 部的搁置"
-// in the language the app shows.
-func LibraryUnshelvedCount(count int) string {
-	return Catalog.Say("libraryUnshelvedCount", map[string]any{"count": count})
-}
-
-// LibraryUnshelvedCount says "已取消 {count} 部的搁置"
-// in the language of msgs.
-func (msgs Messages) LibraryUnshelvedCount(count int) string {
-	return Catalog.Format(msgs.locale, "libraryUnshelvedCount", map[string]any{"count": count})
-}
-
-// LibraryUnshelvedOne says "已取消搁置"
-// in the language the app shows.
-func LibraryUnshelvedOne() string {
-	return Catalog.Say("libraryUnshelvedOne", nil)
-}
-
-// LibraryUnshelvedOne says "已取消搁置"
-// in the language of msgs.
-func (msgs Messages) LibraryUnshelvedOne() string {
-	return Catalog.Format(msgs.locale, "libraryUnshelvedOne", nil)
 }
 
 // LibraryUsedTags says "用过的标签"
@@ -39249,4 +38913,508 @@ func DetailBookmarksEmpty() string {
 // in the language of msgs.
 func (msgs Messages) DetailBookmarksEmpty() string {
 	return Catalog.Format(msgs.locale, "detailBookmarksEmpty", nil)
+}
+
+// ShelfPutOn says "放进书架"
+// in the language the app shows.
+func ShelfPutOn() string {
+	return Catalog.Say("shelfPutOn", nil)
+}
+
+// ShelfPutOn says "放进书架"
+// in the language of msgs.
+func (msgs Messages) ShelfPutOn() string {
+	return Catalog.Format(msgs.locale, "shelfPutOn", nil)
+}
+
+// ShelfButton says "书架"
+// in the language the app shows.
+func ShelfButton() string {
+	return Catalog.Say("shelfButton", nil)
+}
+
+// ShelfButton says "书架"
+// in the language of msgs.
+func (msgs Messages) ShelfButton() string {
+	return Catalog.Format(msgs.locale, "shelfButton", nil)
+}
+
+// ShelfButtonCount says "{count, plural, =0 {书架} other {书架，已放进 # 个}}"
+// in the language the app shows.
+func ShelfButtonCount(count int) string {
+	return Catalog.Say("shelfButtonCount", map[string]any{"count": count})
+}
+
+// ShelfButtonCount says "{count, plural, =0 {书架} other {书架，已放进 # 个}}"
+// in the language of msgs.
+func (msgs Messages) ShelfButtonCount(count int) string {
+	return Catalog.Format(msgs.locale, "shelfButtonCount", map[string]any{"count": count})
+}
+
+// ShelfSearch says "搜索书架"
+// in the language the app shows.
+func ShelfSearch() string {
+	return Catalog.Say("shelfSearch", nil)
+}
+
+// ShelfSearch says "搜索书架"
+// in the language of msgs.
+func (msgs Messages) ShelfSearch() string {
+	return Catalog.Format(msgs.locale, "shelfSearch", nil)
+}
+
+// ShelfRecent says "最近使用"
+// in the language the app shows.
+func ShelfRecent() string {
+	return Catalog.Say("shelfRecent", nil)
+}
+
+// ShelfRecent says "最近使用"
+// in the language of msgs.
+func (msgs Messages) ShelfRecent() string {
+	return Catalog.Format(msgs.locale, "shelfRecent", nil)
+}
+
+// ShelfManual says "手动书架"
+// in the language the app shows.
+func ShelfManual() string {
+	return Catalog.Say("shelfManual", nil)
+}
+
+// ShelfManual says "手动书架"
+// in the language of msgs.
+func (msgs Messages) ShelfManual() string {
+	return Catalog.Format(msgs.locale, "shelfManual", nil)
+}
+
+// ShelfSmart says "智能书架"
+// in the language the app shows.
+func ShelfSmart() string {
+	return Catalog.Say("shelfSmart", nil)
+}
+
+// ShelfSmart says "智能书架"
+// in the language of msgs.
+func (msgs Messages) ShelfSmart() string {
+	return Catalog.Format(msgs.locale, "shelfSmart", nil)
+}
+
+// ShelfNoMatch says "没有匹配的书架"
+// in the language the app shows.
+func ShelfNoMatch() string {
+	return Catalog.Say("shelfNoMatch", nil)
+}
+
+// ShelfNoMatch says "没有匹配的书架"
+// in the language of msgs.
+func (msgs Messages) ShelfNoMatch() string {
+	return Catalog.Format(msgs.locale, "shelfNoMatch", nil)
+}
+
+// ShelfNew says "新建书架…"
+// in the language the app shows.
+func ShelfNew() string {
+	return Catalog.Say("shelfNew", nil)
+}
+
+// ShelfNew says "新建书架…"
+// in the language of msgs.
+func (msgs Messages) ShelfNew() string {
+	return Catalog.Format(msgs.locale, "shelfNew", nil)
+}
+
+// ShelfNewNamed says "新建「{name}」并放进去"
+// in the language the app shows.
+func ShelfNewNamed(name string) string {
+	return Catalog.Say("shelfNewNamed", map[string]any{"name": name})
+}
+
+// ShelfNewNamed says "新建「{name}」并放进去"
+// in the language of msgs.
+func (msgs Messages) ShelfNewNamed(name string) string {
+	return Catalog.Format(msgs.locale, "shelfNewNamed", map[string]any{"name": name})
+}
+
+// ShelfNewNeedsName says "先在上面输入名字"
+// in the language the app shows.
+func ShelfNewNeedsName() string {
+	return Catalog.Say("shelfNewNeedsName", nil)
+}
+
+// ShelfNewNeedsName says "先在上面输入名字"
+// in the language of msgs.
+func (msgs Messages) ShelfNewNeedsName() string {
+	return Catalog.Format(msgs.locale, "shelfNewNeedsName", nil)
+}
+
+// ShelfNewWorking says "正在新建「{name}」…"
+// in the language the app shows.
+func ShelfNewWorking(name string) string {
+	return Catalog.Say("shelfNewWorking", map[string]any{"name": name})
+}
+
+// ShelfNewWorking says "正在新建「{name}」…"
+// in the language of msgs.
+func (msgs Messages) ShelfNewWorking(name string) string {
+	return Catalog.Format(msgs.locale, "shelfNewWorking", map[string]any{"name": name})
+}
+
+// ShelfNewFailed says "无法新建：{detail}"
+// in the language the app shows.
+func ShelfNewFailed(detail string) string {
+	return Catalog.Say("shelfNewFailed", map[string]any{"detail": detail})
+}
+
+// ShelfNewFailed says "无法新建：{detail}"
+// in the language of msgs.
+func (msgs Messages) ShelfNewFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "shelfNewFailed", map[string]any{"detail": detail})
+}
+
+// ShelfManage says "管理书架…"
+// in the language the app shows.
+func ShelfManage() string {
+	return Catalog.Say("shelfManage", nil)
+}
+
+// ShelfManage says "管理书架…"
+// in the language of msgs.
+func (msgs Messages) ShelfManage() string {
+	return Catalog.Format(msgs.locale, "shelfManage", nil)
+}
+
+// ShelfJoinsLibrary says "会同时加入书库"
+// in the language the app shows.
+func ShelfJoinsLibrary() string {
+	return Catalog.Say("shelfJoinsLibrary", nil)
+}
+
+// ShelfJoinsLibrary says "会同时加入书库"
+// in the language of msgs.
+func (msgs Messages) ShelfJoinsLibrary() string {
+	return Catalog.Format(msgs.locale, "shelfJoinsLibrary", nil)
+}
+
+// ShelfDiscardedNote says "不检查更新，不自动下载"
+// in the language the app shows.
+func ShelfDiscardedNote() string {
+	return Catalog.Say("shelfDiscardedNote", nil)
+}
+
+// ShelfDiscardedNote says "不检查更新，不自动下载"
+// in the language of msgs.
+func (msgs Messages) ShelfDiscardedNote() string {
+	return Catalog.Format(msgs.locale, "shelfDiscardedNote", nil)
+}
+
+// ShelfSmartMatched says "符合规则"
+// in the language the app shows.
+func ShelfSmartMatched() string {
+	return Catalog.Say("shelfSmartMatched", nil)
+}
+
+// ShelfSmartMatched says "符合规则"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartMatched() string {
+	return Catalog.Format(msgs.locale, "shelfSmartMatched", nil)
+}
+
+// ShelfSmartUnmatched says "不符合规则"
+// in the language the app shows.
+func ShelfSmartUnmatched() string {
+	return Catalog.Say("shelfSmartUnmatched", nil)
+}
+
+// ShelfSmartUnmatched says "不符合规则"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartUnmatched() string {
+	return Catalog.Format(msgs.locale, "shelfSmartUnmatched", nil)
+}
+
+// ShelfSmartIncluded says "手动加入"
+// in the language the app shows.
+func ShelfSmartIncluded() string {
+	return Catalog.Say("shelfSmartIncluded", nil)
+}
+
+// ShelfSmartIncluded says "手动加入"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartIncluded() string {
+	return Catalog.Format(msgs.locale, "shelfSmartIncluded", nil)
+}
+
+// ShelfSmartExcluded says "手动移出"
+// in the language the app shows.
+func ShelfSmartExcluded() string {
+	return Catalog.Say("shelfSmartExcluded", nil)
+}
+
+// ShelfSmartExcluded says "手动移出"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartExcluded() string {
+	return Catalog.Format(msgs.locale, "shelfSmartExcluded", nil)
+}
+
+// ShelfSmartUnknown says "暂时无法判断"
+// in the language the app shows.
+func ShelfSmartUnknown() string {
+	return Catalog.Say("shelfSmartUnknown", nil)
+}
+
+// ShelfSmartUnknown says "暂时无法判断"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartUnknown() string {
+	return Catalog.Format(msgs.locale, "shelfSmartUnknown", nil)
+}
+
+// ShelfSmartAdd says "加入"
+// in the language the app shows.
+func ShelfSmartAdd() string {
+	return Catalog.Say("shelfSmartAdd", nil)
+}
+
+// ShelfSmartAdd says "加入"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartAdd() string {
+	return Catalog.Format(msgs.locale, "shelfSmartAdd", nil)
+}
+
+// ShelfSmartRemove says "移出"
+// in the language the app shows.
+func ShelfSmartRemove() string {
+	return Catalog.Say("shelfSmartRemove", nil)
+}
+
+// ShelfSmartRemove says "移出"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartRemove() string {
+	return Catalog.Format(msgs.locale, "shelfSmartRemove", nil)
+}
+
+// ShelfSmartAuto says "恢复自动"
+// in the language the app shows.
+func ShelfSmartAuto() string {
+	return Catalog.Say("shelfSmartAuto", nil)
+}
+
+// ShelfSmartAuto says "恢复自动"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartAuto() string {
+	return Catalog.Format(msgs.locale, "shelfSmartAuto", nil)
+}
+
+// ShelfNSFWIncluded says "已标为 NSFW"
+// in the language the app shows.
+func ShelfNSFWIncluded() string {
+	return Catalog.Say("shelfNSFWIncluded", nil)
+}
+
+// ShelfNSFWIncluded says "已标为 NSFW"
+// in the language of msgs.
+func (msgs Messages) ShelfNSFWIncluded() string {
+	return Catalog.Format(msgs.locale, "shelfNSFWIncluded", nil)
+}
+
+// ShelfNSFWExcluded says "已标为非 NSFW"
+// in the language the app shows.
+func ShelfNSFWExcluded() string {
+	return Catalog.Say("shelfNSFWExcluded", nil)
+}
+
+// ShelfNSFWExcluded says "已标为非 NSFW"
+// in the language of msgs.
+func (msgs Messages) ShelfNSFWExcluded() string {
+	return Catalog.Format(msgs.locale, "shelfNSFWExcluded", nil)
+}
+
+// ShelfNSFWUnmatched says "未标记"
+// in the language the app shows.
+func ShelfNSFWUnmatched() string {
+	return Catalog.Say("shelfNSFWUnmatched", nil)
+}
+
+// ShelfNSFWUnmatched says "未标记"
+// in the language of msgs.
+func (msgs Messages) ShelfNSFWUnmatched() string {
+	return Catalog.Format(msgs.locale, "shelfNSFWUnmatched", nil)
+}
+
+// ShelfNSFWAdd says "标为 NSFW"
+// in the language the app shows.
+func ShelfNSFWAdd() string {
+	return Catalog.Say("shelfNSFWAdd", nil)
+}
+
+// ShelfNSFWAdd says "标为 NSFW"
+// in the language of msgs.
+func (msgs Messages) ShelfNSFWAdd() string {
+	return Catalog.Format(msgs.locale, "shelfNSFWAdd", nil)
+}
+
+// ShelfNSFWRemove says "标为非 NSFW"
+// in the language the app shows.
+func ShelfNSFWRemove() string {
+	return Catalog.Say("shelfNSFWRemove", nil)
+}
+
+// ShelfNSFWRemove says "标为非 NSFW"
+// in the language of msgs.
+func (msgs Messages) ShelfNSFWRemove() string {
+	return Catalog.Format(msgs.locale, "shelfNSFWRemove", nil)
+}
+
+// ShelfPutIn says "放进「{name}」"
+// in the language the app shows.
+func ShelfPutIn(name string) string {
+	return Catalog.Say("shelfPutIn", map[string]any{"name": name})
+}
+
+// ShelfPutIn says "放进「{name}」"
+// in the language of msgs.
+func (msgs Messages) ShelfPutIn(name string) string {
+	return Catalog.Format(msgs.locale, "shelfPutIn", map[string]any{"name": name})
+}
+
+// ShelfTakeOut says "已在「{name}」，点按移出"
+// in the language the app shows.
+func ShelfTakeOut(name string) string {
+	return Catalog.Say("shelfTakeOut", map[string]any{"name": name})
+}
+
+// ShelfTakeOut says "已在「{name}」，点按移出"
+// in the language of msgs.
+func (msgs Messages) ShelfTakeOut(name string) string {
+	return Catalog.Format(msgs.locale, "shelfTakeOut", map[string]any{"name": name})
+}
+
+// ShelfJoined says "{count, plural, =1 {已加入书库，并放进「{name}」} other {# 部已加入书库，并放进「{name}」}}"
+// in the language the app shows.
+func ShelfJoined(count int, name string) string {
+	return Catalog.Say("shelfJoined", map[string]any{"count": count, "name": name})
+}
+
+// ShelfJoined says "{count, plural, =1 {已加入书库，并放进「{name}」} other {# 部已加入书库，并放进「{name}」}}"
+// in the language of msgs.
+func (msgs Messages) ShelfJoined(count int, name string) string {
+	return Catalog.Format(msgs.locale, "shelfJoined", map[string]any{"count": count, "name": name})
+}
+
+// ShelfDiscarded says "{count, plural, =1 {已放进「{name}」，不再检查更新} other {# 部已放进「{name}」，不再检查更新}}"
+// in the language the app shows.
+func ShelfDiscarded(count int, name string) string {
+	return Catalog.Say("shelfDiscarded", map[string]any{"count": count, "name": name})
+}
+
+// ShelfDiscarded says "{count, plural, =1 {已放进「{name}」，不再检查更新} other {# 部已放进「{name}」，不再检查更新}}"
+// in the language of msgs.
+func (msgs Messages) ShelfDiscarded(count int, name string) string {
+	return Catalog.Format(msgs.locale, "shelfDiscarded", map[string]any{"count": count, "name": name})
+}
+
+// ShelfRestored says "{count, plural, =1 {已移出「{name}」，恢复检查更新} other {# 部已移出「{name}」，恢复检查更新}}"
+// in the language the app shows.
+func ShelfRestored(count int, name string) string {
+	return Catalog.Say("shelfRestored", map[string]any{"count": count, "name": name})
+}
+
+// ShelfRestored says "{count, plural, =1 {已移出「{name}」，恢复检查更新} other {# 部已移出「{name}」，恢复检查更新}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRestored(count int, name string) string {
+	return Catalog.Format(msgs.locale, "shelfRestored", map[string]any{"count": count, "name": name})
+}
+
+// ShelfTaken says "{count, plural, =1 {已移出「{name}」} other {# 部已移出「{name}」}}"
+// in the language the app shows.
+func ShelfTaken(count int, name string) string {
+	return Catalog.Say("shelfTaken", map[string]any{"count": count, "name": name})
+}
+
+// ShelfTaken says "{count, plural, =1 {已移出「{name}」} other {# 部已移出「{name}」}}"
+// in the language of msgs.
+func (msgs Messages) ShelfTaken(count int, name string) string {
+	return Catalog.Format(msgs.locale, "shelfTaken", map[string]any{"count": count, "name": name})
+}
+
+// ShelfCreated says "已新建「{name}」并放进去"
+// in the language the app shows.
+func ShelfCreated(name string) string {
+	return Catalog.Say("shelfCreated", map[string]any{"name": name})
+}
+
+// ShelfCreated says "已新建「{name}」并放进去"
+// in the language of msgs.
+func (msgs Messages) ShelfCreated(name string) string {
+	return Catalog.Format(msgs.locale, "shelfCreated", map[string]any{"name": name})
+}
+
+// ShelfPutFailed says "无法放进「{name}」：{detail}"
+// in the language the app shows.
+func ShelfPutFailed(name string, detail string) string {
+	return Catalog.Say("shelfPutFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// ShelfPutFailed says "无法放进「{name}」：{detail}"
+// in the language of msgs.
+func (msgs Messages) ShelfPutFailed(name string, detail string) string {
+	return Catalog.Format(msgs.locale, "shelfPutFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// ShelfTakeFailed says "无法移出「{name}」：{detail}"
+// in the language the app shows.
+func ShelfTakeFailed(name string, detail string) string {
+	return Catalog.Say("shelfTakeFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// ShelfTakeFailed says "无法移出「{name}」：{detail}"
+// in the language of msgs.
+func (msgs Messages) ShelfTakeFailed(name string, detail string) string {
+	return Catalog.Format(msgs.locale, "shelfTakeFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// ShelfDeleteFailed says "无法删除「{name}」：{detail}"
+// in the language the app shows.
+func ShelfDeleteFailed(name string, detail string) string {
+	return Catalog.Say("shelfDeleteFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// ShelfDeleteFailed says "无法删除「{name}」：{detail}"
+// in the language of msgs.
+func (msgs Messages) ShelfDeleteFailed(name string, detail string) string {
+	return Catalog.Format(msgs.locale, "shelfDeleteFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// ShelfErrorNotReady says "书库还没载入完，请稍后再试"
+// in the language the app shows.
+func ShelfErrorNotReady() string {
+	return Catalog.Say("shelfErrorNotReady", nil)
+}
+
+// ShelfErrorNotReady says "书库还没载入完，请稍后再试"
+// in the language of msgs.
+func (msgs Messages) ShelfErrorNotReady() string {
+	return Catalog.Format(msgs.locale, "shelfErrorNotReady", nil)
+}
+
+// ShelfErrorNeedsLibrary says "要先加入书库"
+// in the language the app shows.
+func ShelfErrorNeedsLibrary() string {
+	return Catalog.Say("shelfErrorNeedsLibrary", nil)
+}
+
+// ShelfErrorNeedsLibrary says "要先加入书库"
+// in the language of msgs.
+func (msgs Messages) ShelfErrorNeedsLibrary() string {
+	return Catalog.Format(msgs.locale, "shelfErrorNeedsLibrary", nil)
+}
+
+// ShelfErrorWorkChanged says "作品的来源刚刚有变动，请再试一次"
+// in the language the app shows.
+func ShelfErrorWorkChanged() string {
+	return Catalog.Say("shelfErrorWorkChanged", nil)
+}
+
+// ShelfErrorWorkChanged says "作品的来源刚刚有变动，请再试一次"
+// in the language of msgs.
+func (msgs Messages) ShelfErrorWorkChanged() string {
+	return Catalog.Format(msgs.locale, "shelfErrorWorkChanged", nil)
 }

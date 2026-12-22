@@ -26,9 +26,10 @@ func TestShelveFromDetailCreatesHiddenCategory(t *testing.T) {
 	h.click("虚构作品 1")
 	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.click(zh.DetailMoreActions())
+	h.click(zh.ShelfButtonCount(1))
+	h.settle()
 	h.click(zh.LibraryShelve())
-	h.until("put on hold", func() bool { return h.a.isShelved(1) && !h.a.libraryWriting })
+	h.shelvesIdle()
 	shelf := shelfCategories(h.fake)
 	if len(shelf) != 1 || shelf[0].IncludeInUpdate != "EXCLUDE" || shelf[0].IncludeInDownload != "EXCLUDE" {
 		t.Fatalf("Incorrect shelved category: %+v", shelf)
@@ -42,12 +43,11 @@ func TestShelveFromDetailCreatesHiddenCategory(t *testing.T) {
 	if slices.ContainsFunc(h.a.categories, func(c category) bool { return c.id == shelf[0].ID }) {
 		t.Fatal("The shelved category appeared in the category list")
 	}
-	h.click(zh.DetailMoreActions())
 	if !h.tt.Checked(zh.LibraryShelve()) {
 		t.Fatal("The menu item was not checked for a shelved title")
 	}
 	h.click(zh.LibraryShelve())
-	h.until("remove hold", func() bool { return !h.a.isShelved(1) && !h.a.libraryWriting })
+	h.shelvesIdle()
 	if got := h.fake.MangaCategories(1); !slices.Equal(got, []int{1}) {
 		t.Fatalf("Unexpected categories for title 1 after unshelving: %v", got)
 	}
@@ -66,8 +66,8 @@ func TestShelveReusesExistingCategoryAndKeepsDefaultTab(t *testing.T) {
 	})
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) == 3 })
-	act(func() { h.a.setShelved([]int{3, 999}, true) })()
-	h.until("put on hold", func() bool { return h.a.isShelved(3) && !h.a.libraryWriting })
+	h.setShelf(onDiscarded, true, 3)
+	h.shelvesIdle()
 	if len(shelfCategories(h.fake)) != 1 || !slices.Equal(h.fake.MangaCategories(3), []int{7}) {
 		t.Fatalf("The existing shelved category was not reused: %v %v", shelfCategories(h.fake), h.fake.MangaCategories(3))
 	}
@@ -96,8 +96,8 @@ func TestShelveRollsBackUntaggedCategory(t *testing.T) {
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	before := len(h.fake.CategoryList())
-	h.a.setShelved([]int{1}, true)
-	h.until("failure", func() bool { return !h.a.libraryWriting && h.failures() == 1 })
+	h.setShelf(onDiscarded, true, 1)
+	h.shelvesIdle()
 	if s := h.shownText("首次打标失败"); !strings.Contains(s, "重试失败") {
 		t.Fatalf("Unexpected notice: %q", s)
 	}
@@ -114,8 +114,8 @@ func TestShelveRetriesTagOnce(t *testing.T) {
 	h.fake.FailShelfTags = 1
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) == 3 })
-	h.a.setShelved([]int{2}, true)
-	h.until("put on hold", func() bool { return h.a.isShelved(2) && !h.a.libraryWriting })
+	h.setShelf(onDiscarded, true, 2)
+	h.until("put on hold", func() bool { return h.a.isShelved(2) && !h.a.shelfWrites.unsent() })
 	if h.failures() != 0 || len(shelfCategories(h.fake)) != 1 {
 		t.Fatalf("After retry: %d failure notices, %v", h.failures(), shelfCategories(h.fake))
 	}
@@ -130,8 +130,11 @@ func TestShelveFromLibraryPickBar(t *testing.T) {
 	act(func() { h.a.togglePicking() })()
 	act(func() { h.a.picked = map[int]bool{1: true, 2: true} })()
 	h.tt.Frame()
+	h.click(zh.ShelfPutOn())
+	h.settle()
 	h.click(zh.LibraryShelve())
-	h.until("put on hold", func() bool { return h.a.isShelved(1) && h.a.isShelved(2) && !h.a.libraryWriting })
-	// The label changes a frame after the library reload. Wait for the resulting state rather than advancing a single frame manually.
-	h.until("button changed to Unshelve", func() bool { return h.tt.HasText(zh.LibraryUnshelve()) })
+	h.until("put on hold", func() bool { return h.a.isShelved(1) && h.a.isShelved(2) && !h.a.shelfWrites.unsent() })
+	if !h.tt.Checked(zh.LibraryShelve()) || !h.a.menus["pick-shelves"].open {
+		t.Fatal("the menu should stay open with the row checked")
+	}
 }

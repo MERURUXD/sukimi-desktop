@@ -423,7 +423,7 @@ func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time
 				{label: msg.CommonContinueReading(), icon: iconPlay, do: func() { a.readFromHistory(h, r) }},
 				detailItem(msg.CommonViewDetails(), func() { a.openDetailFrom(m, sectionHistory) }),
 			}
-			return append(append(items, a.markMenuItems(r.manga)...),
+			return append(append(items, a.feedShelfItems(r.manga)...),
 				menuItem{separator: true}, menuItem{label: msg.HistoryHide(), icon: iconTrash, danger: true, do: func() { a.hideHistory(h, *r, now) }})
 		})
 		row.OnHover(hov.Set)
