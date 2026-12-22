@@ -205,18 +205,15 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 	d := &a.drafts
 	id := k.id
 	hovered := ui.NewSignal(false)
-	tile := settingsTile().Key("cat-" + k.name)
-	tile.OnHover(func(in bool) { hovered.Set(in) })
-	show := func() bool { return hovered.Get() || tile.FocusWithin() }
+	var tile ui.Element
 	if pos >= 0 {
-		tile.Style(style.Background(func() style.Color {
-			tk := kitTokens()
-			if show() {
-				return tk.Surface.Mix(tk.Ink, 0.04)
-			}
-			return tk.Surface
-		}))
+		tile = settingsListTile()
+		tile.OnHover(hovered.Set)
+	} else {
+		tile = settingsTile()
 	}
+	tile.Key("cat-" + k.name)
+	show := func() bool { return hovered.Get() || tile.FocusWithin() }
 	deleting := m.remove != nil && m.remove.id == id
 	tile.Children(func() {
 		if deleting {
@@ -268,7 +265,7 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 				if pos < 0 {
 					return
 				}
-				ui.Show(show, func() {
+				settingsRowActions(show, func() {
 					off := busy || m.remove != nil
 					toolButton("up", msgs.SettingsMoveCategoryUp(k.name), iconUp, off || pos == 0, func() { a.moveCategory(id, -1) })
 					toolButton("down", msgs.SettingsMoveCategoryDown(k.name), iconDown, off || pos == total-1, func() { a.moveCategory(id, 1) })

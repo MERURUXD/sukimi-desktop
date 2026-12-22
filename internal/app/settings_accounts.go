@@ -325,8 +325,8 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 	self := u.ID == a.account.User
 	hovered := ui.NewSignal(false)
 	tile := settingsListTile().Key("user-" + strconv.Itoa(u.ID))
-	tile.OnHover(func(in bool) { hovered.Set(in) })
-	show := func() bool { return !self && (hovered.Get() || tile.FocusWithin()) }
+	tile.OnHover(hovered.Set)
+	show := func() bool { return hovered.Get() || tile.FocusWithin() }
 	role := m.SettingsUserRegular()
 	if u.Admin {
 		role = m.SettingsUserAdmin()
@@ -363,7 +363,7 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 			default:
 				rowText(u.Name, meta, s.Palette.TextMuted)
 				if !self {
-					ui.Show(show, func() {
+					settingsRowActions(show, func() {
 						off := v.busy
 						softButton(m.SettingsResetPassword()).Disabled(off).OnClick(act(func() {
 							v.resetFor, v.deleteFor, v.resetPassword, v.problem = u.ID, 0, "", nil
