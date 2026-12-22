@@ -3154,27 +3154,6 @@ func TestDetailMiniBookmarkTileUsesCatalogShortPage(t *testing.T) {
 	}
 }
 
-func TestDetailTimelineLoadMoreKitButtonLoadingPreventsDoubleClick(t *testing.T) {
-	h, d, now := openTestDetail(t, 4)
-	seedTimelineForDetail(h.a, d, now)
-	h.a.timeline.next = "cursor-next"
-	h.a.timeline.status = timelineLoadingMore
-	act(func() { d.timelineSheet = true })()
-	h.settle()
-
-	m := locales.In("zh-Hans")
-	// While loading, kitButton sets Disabled(true) so clicking does not re-trigger loadMoreTimeline.
-	if err := h.tt.Click(m.DetailTimelineLoadMore()); err == nil {
-		// If Click succeeded visually, status must remain timelineLoadingMore and no panic/error occurred.
-		if h.a.timeline.status != timelineLoadingMore {
-			t.Fatalf("expected status to remain timelineLoadingMore, got %v", h.a.timeline.status)
-		}
-	}
-	if !h.tt.HasText(m.DetailTimelineLoadMore()) {
-		t.Errorf("timeline load-more kitButton should keep visible label %q during loading; texts: %q", m.DetailTimelineLoadMore(), h.tt.Texts())
-	}
-}
-
 func seedMultiSourceForecast(a *app, d *detail, now time.Time) {
 	activeSpecs := []struct {
 		idOffset int

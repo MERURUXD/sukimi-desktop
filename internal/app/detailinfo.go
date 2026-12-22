@@ -3067,11 +3067,18 @@ func (a *app) readingTimelineSheet(d *detail) {
 							}
 							if tlState.next != "" {
 								ui.Row().Style(style.Padding(10, 0, 4, 0), style.Justify(style.Center)).Children(func() {
-									kitButton(m.DetailTimelineLoadMore(), kitButtonOpts{
-										Variant: btnSecondary,
-										Size:    sizeSM,
-										Loading: tlState.status == timelineLoadingMore,
-									}).Key("timeline-load-more").OnClick(act(a.loadMoreTimeline))
+									btn := ui.ButtonBase().Key("timeline-load-more").Label(m.DetailTimelineLoadMore()).Style(
+										style.Height(32), style.Padding(0, 14), style.Radius(16),
+										style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)),
+										style.Align(style.Center),
+									)
+									btn.Children(func() {
+										if tlState.status == timelineLoadingMore {
+											spinner().Style(style.Width(13), style.Height(13))
+										} else {
+											ui.Text(m.DetailTimelineLoadMore()).Style(style.FontSize(fontSmall), style.FontWeight(600))
+										}
+									}).OnClick(act(a.loadMoreTimeline))
 								})
 							}
 						})

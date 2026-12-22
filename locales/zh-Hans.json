@@ -4746,7 +4746,7 @@
   "detailCatchUpPagesUnknown": "未知",
   "detailCatchUpPlanTitle": "追平分段",
   "detailCatchUpPlanHint": "按阅读顺序 · 悬停预览累计时长",
-  "detailCatchUpPlanAria": "未读各话追平分段图",
+  "detailCatchUpPlanAria": "未读章节追平分段图",
   "@detailCatchUpTailTitle": {
     "placeholders": {
       "count": {
@@ -4889,8 +4889,8 @@
     }
   },
   "detailCatchUpPaceTipMode": "第 {index} 次（{mode}）· {sec} 秒/页 · {pages} 页 · {dur}",
-  "detailCatchUpAllRead": "已追平全部话",
-  "detailCatchUpAllReadSub": "当前没有未读话。",
+  "detailCatchUpAllRead": "已追平全部章节",
+  "detailCatchUpAllReadSub": "当前没有未读章节。",
   "@detailCatchUpUnknownPagesTitle": {
     "placeholders": {
       "count": {
@@ -4899,7 +4899,7 @@
     }
   },
   "detailCatchUpUnknownPagesTitle": "剩 {count} 话 · 页数未知",
-  "detailCatchUpUnknownPagesNote": "部分未读话暂无页数信息，阅读任一话后将按本作均页补齐追平估算。",
+  "detailCatchUpUnknownPagesNote": "部分未读章节暂无页数信息，阅读任一章节后将按本作均页补齐追平估算。",
   "detailCatchUpInsufficientTitle": "暂无法估算",
   "@detailCatchUpInsufficientHeading": {
     "placeholders": {
@@ -5025,7 +5025,7 @@
   "detailForecastStale": "长期未更",
   "detailForecastIrregular": "间隔不规律",
   "detailForecastMissingDate": "缺少发布日期",
-  "detailForecastConflict": "各话序号冲突",
+  "detailForecastConflict": "章节序号冲突",
   "detailForecastBehind": "更新滞后",
   "detailForecastNoPrediction": "暂无预测",
   "detailForecastToday": "今天",
@@ -5134,7 +5134,7 @@
   "detailForecastBasisReasonCompleted": "已完结，不再预测",
   "detailForecastBasisReasonCancelled": "已停止连载",
   "detailForecastBasisReasonHiatus": "休刊中",
-  "detailForecastBasisReasonConflict": "各话顺序有冲突",
+  "detailForecastBasisReasonConflict": "章节顺序有冲突",
   "detailForecastBasisReasonBehind": "更新滞后",
   "detailForecastBasisReasonMissingDate": "缺少发布日期",
   "detailForecastBasisReasonStale": "数据较旧",
@@ -5244,7 +5244,7 @@
   "detailTimelineMetricTime": "时长",
   "detailTimelineMetricAria": "阅读节奏指标",
   "detailTimelineProgressLabel": "全作进度",
-  "detailTimelineProgressAria": "全作各话阅读进度轨",
+  "detailTimelineProgressAria": "全作章节阅读进度轨",
   "@detailTimelineProgressFrac": {
     "placeholders": {
       "read": {
