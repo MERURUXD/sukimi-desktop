@@ -239,7 +239,7 @@ func (a *app) loadSmartShelves() {
 				s.retryable = false
 			}
 			s.rebuildViews()
-			a.shelfStoreReloaded(shelfIsSmart)
+			a.shelfStoreReloaded(shelfStoreSmart, "")
 		}
 	})
 }

@@ -254,6 +254,10 @@ func triOf(on bool) shelves.TriState {
 func (a *app) shelfConfirmed(b bookshelf, id int) shelves.TriState {
 	switch b.key.kind {
 	case shelfFavorite, shelfLater:
+		// Removing a title from the library keeps its favorite mark, but takes it off the shelf.
+		if b.needsLibrary() && !a.inLibraryFor(b, id) {
+			return shelves.MatchNo
+		}
 		feature := b.key.kind.markFeature()
 		// A work edit makes the marks unready until they reload. The last values stay good enough to show.
 		if !a.marksShown(feature) && !a.shelfMarksLoaded(feature) {

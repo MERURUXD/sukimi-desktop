@@ -247,7 +247,15 @@ func (s *shelfServer) setLocked(category, id int, on bool) {
 func (s *shelfServer) WorkMarks(context.Context) (backend.WorkMarkSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return backend.WorkMarkSnapshot{Values: maps.Clone(s.marks)}, nil
+	out := backend.WorkMarkSnapshot{Values: maps.Clone(s.marks)}
+	if s.work != nil {
+		g := backend.WorkMarkGroup{Work: *s.work, Values: map[string]string{}}
+		for _, feature := range personalFeatures {
+			g.Values[feature] = s.marks[marks.Key(feature, s.work.PrimaryMangaID)]
+		}
+		out.Groups = append(out.Groups, g)
+	}
+	return out, nil
 }
 
 func (s *shelfServer) SetWorkMarks(ctx context.Context, edits []backend.WorkMarkEdit) error {
@@ -618,6 +626,61 @@ func TestShelfOutsideLibrary(t *testing.T) {
 	f.stored(onFavorite, 9, shelves.MatchYes)
 	if f.a.mangaByID(9) == nil {
 		t.Fatal("manga was not added to the library")
+	}
+}
+
+// Removing a title from the library keeps its favorite mark. Putting it back on
+// the shelf must still add it to the library.
+func TestShelfFavoriteMarkOutsideLibrary(t *testing.T) {
+	s := newShelfServer()
+	s.marks[marks.Key(marks.Favorite, 9)] = "100"
+	f := newShelfFixture(t, s)
+	f.shows(onFavorite, 9, shelves.MatchNo)
+	if err := f.a.putOnShelf(onFavorite, []int{9}, true, true, noShelfFailure(t)); err != nil {
+		t.Fatal(err)
+	}
+	hold := make(chan struct{})
+	s.mu.Lock()
+	s.holdLibrary = hold
+	s.mu.Unlock()
+	f.next("add [9] +[11] -[]").answer <- nil
+	// The marks reload first. Without the library they do not show the result yet.
+	f.until("marks reloaded", func() bool {
+		f.shows(onFavorite, 9, shelves.MatchYes)
+		k := shelfWriteKey{onFavorite, workMarkRef{mangaID: 9}}
+		w := f.a.shelfWrites.entries[k]
+		return w != nil && w.phase == shelfSettled && w.unseen == shelfStoreLibrary
+	})
+	close(hold)
+	f.idle()
+	f.stored(onFavorite, 9, shelves.MatchYes)
+}
+
+// A queued change is for the work the user saw, not for whichever work the
+// manga belongs to by the time the change can go out.
+func TestShelfWriteRefusesRegroupedWork(t *testing.T) {
+	for _, key := range []shelfKey{onFavorite, onWeekly, onSmart} {
+		t.Run(fmt.Sprint(key), func(t *testing.T) {
+			s := newShelfServer()
+			s.work = &backend.Work{ID: 40, Revision: 1, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}
+			f := newShelfFixture(t, s)
+			first := map[shelfKey]string{onFavorite: `favorite 3 "900"`, onWeekly: "change [3] +[21] -[]", onSmart: "include [3]"}
+			f.put(key, true, noShelfFailure(t), 3)
+			r := f.next(first[key])
+			var failures []error
+			f.put(key, true, func(err error) { failures = append(failures, err) }, 1)
+			s.mu.Lock()
+			s.work = &backend.Work{ID: 41, Revision: 1, PrimaryMangaID: 1, MangaIDs: []int{1, 3}}
+			s.mu.Unlock()
+			f.a.loadLibrary()
+			f.a.reloadPersonalMembership()
+			f.until("refusal", func() bool { return len(failures) > 0 })
+			r.answer <- nil
+			f.idle()
+			if len(failures) != 1 || !errors.Is(failures[0], errShelfWorkChanged) {
+				t.Fatalf("failures = %v, want one errShelfWorkChanged", failures)
+			}
+		})
 	}
 }
 

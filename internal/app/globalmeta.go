@@ -82,7 +82,8 @@ func (a *app) loadMarks(feature string) {
 		err = marksError(err)
 		return func() {
 			l.busy = false
-			if l.again {
+			again := l.again
+			if again {
 				l.again = false
 				defer a.loadMarks(feature)
 			}
@@ -110,7 +111,9 @@ func (a *app) loadMarks(feature string) {
 			if feature == marks.Favorite {
 				a.checkAway()
 			}
-			a.shelfStoreReloaded(func(k shelfKind) bool { return k.markFeature() == feature })
+			if !again { // Another read is due otherwise, as this one may predate a write.
+				a.shelfStoreReloaded(shelfStoreMarks, feature)
+			}
 		}
 	})
 }

@@ -31,11 +31,14 @@ import (
 //   - A failure undoes only its own batch, and is reported only if the user
 //     still wants what failed.
 //   - Reads sent before a write finished never settle that write.
+//   - A queued entry is for the work the user saw. If that manga moves to another
+//     work first, the entry fails instead of changing the other work.
 //   - A session reset drops every entry, and later discards its callbacks.
 
 var (
 	errShelfNotReady     = errors.New("shelf state is not loaded yet")
 	errShelfNeedsLibrary = errors.New("manga must be in the library to join this shelf")
+	errShelfWorkChanged  = errors.New("manga was grouped differently before its shelf change was sent")
 )
 
 type shelfWriteKey struct {
@@ -65,9 +68,11 @@ type shelfWrite struct {
 	phase shelfWritePhase
 	batch *shelfBatch
 
-	// wrote and sent record a write the store does not show yet. unsure means
-	// a failed write may still have reached the server.
-	wrote, sent, unsure bool
+	// wrote records a finished write its stores do not all show yet, and sent and
+	// sentAdd what the last request asked for. unsure means a failed write may
+	// still have reached the server. unseen is the stores yet to reload.
+	wrote, sent, sentAdd, unsure bool
+	unseen                       shelfStores
 }
 
 // shelfLane separates writes by store: requests to one store run in order, and
@@ -80,6 +85,33 @@ const (
 	shelfLaneSmart
 	shelfLanes
 )
+
+// shelfStores is a set of the stores that show memberships.
+type shelfStores uint8
+
+const (
+	shelfStoreMarks shelfStores = 1 << iota
+	shelfStoreLibrary
+	shelfStoreSmart
+)
+
+// shelfStoresOf returns the stores that show an entry. A favorite added to the
+// library on the way needs both: its shelf lists only library titles.
+func shelfStoresOf(kind shelfKind, add bool) shelfStores {
+	var out shelfStores
+	switch {
+	case kind == shelfSmart:
+		out = shelfStoreSmart
+	case kind.markFeature() != "":
+		out = shelfStoreMarks
+	default:
+		out = shelfStoreLibrary
+	}
+	if add {
+		out |= shelfStoreLibrary
+	}
+	return out
+}
 
 type shelfWrites struct {
 	entries map[shelfWriteKey]*shelfWrite
@@ -99,8 +131,8 @@ func (q *shelfWrites) unsent() bool {
 
 // awaitingLibrary reports whether a finished write still needs a library load.
 func (q *shelfWrites) awaitingLibrary() bool {
-	for k, w := range q.entries {
-		if w.phase == shelfSettled && shelfInLibraryStore(k.shelf.kind) {
+	for _, w := range q.entries {
+		if w.phase == shelfSettled && w.unseen&shelfStoreLibrary != 0 {
 			return true
 		}
 	}
@@ -188,7 +220,7 @@ func (a *app) settleShelfWrite(b bookshelf, k shelfWriteKey) bool {
 	case w.unsure:
 		return false
 	case w.wrote:
-		if w.sent == w.want {
+		if w.sent == w.want && (w.sentAdd || !w.add) {
 			w.phase = shelfSettled
 			return true
 		}
@@ -209,10 +241,44 @@ func (a *app) kickShelfWrites() {
 }
 
 func (a *app) runShelfWrites() {
+	a.recheckShelfTargets()
 	for lane := range shelfLanes {
 		for a.conn != nil && !a.shelfWrites.busy[lane] && a.sendShelfWrite(lane) {
 		}
 	}
+}
+
+// recheckShelfTargets compares queued entries with the library and works as
+// they are now, which a reload may have changed since the user acted.
+func (a *app) recheckShelfTargets() {
+	q := &a.shelfWrites
+	var moved []*shelfBatch
+	for k, w := range q.entries {
+		if w.phase != shelfQueued {
+			continue
+		}
+		b, ok := a.bookshelf(k.shelf)
+		switch {
+		case !ok: // Reported when it is sent.
+		case a.shelfRef(b, w.id) != k.ref:
+			delete(q.entries, k)
+			if !slices.Contains(moved, w.batch) {
+				moved = append(moved, w.batch)
+			}
+		case a.inLibraryFor(b, w.id):
+			w.add = false
+		}
+	}
+	if len(moved) == 0 {
+		return
+	}
+	slices.SortFunc(moved, func(x, y *shelfBatch) int { return cmp.Compare(x.seq, y.seq) })
+	for _, batch := range moved {
+		if batch.failed != nil {
+			batch.failed(errShelfWorkChanged)
+		}
+	}
+	a.finishTrackingQuit()
 }
 
 // shelfWriteBlocked reports whether the store behind an entry cannot take a
@@ -267,7 +333,7 @@ func (a *app) sendShelfWrite(lane shelfLane) bool {
 	ids := make([]int, len(keys))
 	for i, k := range keys {
 		w := q.entries[k]
-		w.phase = shelfSending
+		w.phase, w.sentAdd = shelfSending, add
 		ids[i] = w.id
 	}
 	q.busy[lane] = true
@@ -293,6 +359,7 @@ func (a *app) finishShelfWrite(lane shelfLane, keys []shelfWriteKey, on, current
 		if err == nil {
 			w.wrote, w.sent, w.unsure = !current, on, false
 		}
+		w.unseen = shelfStoresOf(k.shelf.kind, w.sentAdd)
 		switch {
 		case w.want != on:
 			w.phase = shelfQueued
@@ -315,24 +382,25 @@ func (a *app) finishShelfWrite(lane shelfLane, keys []shelfWriteKey, on, current
 	a.finishTrackingQuit()
 }
 
-// shelfStoreReloaded drops the entries that a fresh read of their store now
-// covers. Callers must have discarded reads older than the last write.
-func (a *app) shelfStoreReloaded(covers func(shelfKind) bool) {
+// shelfStoreReloaded drops the entries that fresh reads of their stores now
+// cover. feature limits a marks reload to one feature. Callers must have
+// discarded reads older than the last write.
+func (a *app) shelfStoreReloaded(store shelfStores, feature string) {
 	for k, w := range a.shelfWrites.entries {
-		switch {
-		case !covers(k.shelf.kind) || w.phase == shelfSending:
-		case w.phase == shelfSettled:
+		if w.phase == shelfSending || w.unseen&store == 0 || feature != "" && k.shelf.kind.markFeature() != feature {
+			continue
+		}
+		if w.unseen &^= store; w.unseen != 0 {
+			continue
+		}
+		if w.phase == shelfSettled {
 			delete(a.shelfWrites.entries, k)
-		default:
+		} else {
 			w.wrote, w.unsure = false, false
 		}
 	}
 	a.kickShelfWrites()
 }
-
-func shelfInLibraryStore(k shelfKind) bool { return k == shelfCategory || k == shelfDiscarded }
-func shelfInMarks(k shelfKind) bool        { return k.markFeature() != "" }
-func shelfIsSmart(k shelfKind) bool        { return k == shelfSmart }
 
 func (a *app) sendShelfMarks(b bookshelf, keys []shelfWriteKey, ids []int, on bool, prior string) {
 	feature := b.key.kind.markFeature()

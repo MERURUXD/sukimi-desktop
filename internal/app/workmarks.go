@@ -181,7 +181,7 @@ func (a *app) acceptPersonalMarks(snapshot backend.WorkMarkSnapshot) {
 	a.syncLater(true)
 	a.checkAway()
 	a.flushNotices()
-	a.shelfStoreReloaded(shelfInMarks)
+	a.shelfStoreReloaded(shelfStoreMarks, "")
 }
 
 func (a *app) personalPendingKey(feature string, id int) string {
