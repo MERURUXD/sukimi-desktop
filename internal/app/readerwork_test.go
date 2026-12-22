@@ -533,22 +533,35 @@ func TestReaderScopeResetOnSettingsClose(t *testing.T) {
 	openGlobal := func() {
 		t.Helper()
 		h.click(zh.ReaderSettings())
-		h.until("settings open", func() bool { return h.a.reader.pop == popSettings })
+		h.tt.Advance(400 * time.Millisecond)
+		if h.a.reader.pop != popSettings || h.a.reader.setMotion.closed() {
+			t.Fatalf("Settings panel did not open: pop=%v phase=%v", h.a.reader.pop, h.a.reader.setMotion.phase)
+		}
 		h.click(zh.ReaderScopeGlobal())
 		h.until("global scope selected", func() bool { return h.a.readerScope == scopeGlobal })
 		act(func() { h.a.prefsConfirm, h.a.prefsDone = true, prefsRestored })()
 	}
 
-	// 1. Escape closes settings and resets scope + footer flags.
+	// 1. Escape closes settings: scope/footer stay intact while closing animates, then reset once setMotion.closed().
 	openGlobal()
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("settings closed by Escape", func() bool { return h.a.reader.pop == popNone })
+	h.tt.Advance(48 * time.Millisecond)
+	if h.a.reader.pop != popNone || h.a.reader.setMotion.closed() {
+		t.Fatalf("Settings panel should still be animating closed at 48ms: pop=%v phase=%v", h.a.reader.pop, h.a.reader.setMotion.phase)
+	}
+	if h.a.readerScope != scopeGlobal || !h.a.prefsConfirm || h.a.prefsDone != prefsRestored {
+		t.Fatalf("Scope and footer state should not jump while closing animation is running: scope=%d confirm=%v done=%q", h.a.readerScope, h.a.prefsConfirm, h.a.prefsDone)
+	}
+	h.tt.Advance(400 * time.Millisecond)
+	if !h.a.reader.setMotion.closed() {
+		t.Fatalf("Settings panel should be fully closed after 448ms: phase=%v", h.a.reader.setMotion.phase)
+	}
 	if h.a.readerScope != scopeWork || h.a.prefsConfirm || h.a.prefsDone != "" {
-		t.Fatalf("Escape close should reset scope and footer state: scope=%d confirm=%v done=%q", h.a.readerScope, h.a.prefsConfirm, h.a.prefsDone)
+		t.Fatalf("Escape close should reset scope and footer state after motion closes: scope=%d confirm=%v done=%q", h.a.readerScope, h.a.prefsConfirm, h.a.prefsDone)
 	}
 
 	// 2. Peek hides the panel without closing popSettings, so scope must stay scopeGlobal;
-	// clicking outside afterward closes popSettings and resets scope.
+	// clicking outside afterward closes popSettings and resets scope once setMotion.closed().
 	openGlobal()
 	act(func() { h.a.reader.peek = true })()
 	h.tt.Frame()
@@ -558,23 +571,32 @@ func TestReaderScopeResetOnSettingsClose(t *testing.T) {
 	act(func() { h.a.reader.peek = false })()
 	h.tt.Frame()
 	h.tt.ClickAt(ui.Point{X: 20, Y: 300})
-	h.until("settings closed by outside click", func() bool { return h.a.reader.pop == popNone })
+	h.tt.Advance(400 * time.Millisecond)
+	if h.a.reader.pop != popNone || !h.a.reader.setMotion.closed() {
+		t.Fatalf("Outside click should close settings panel: pop=%v phase=%v", h.a.reader.pop, h.a.reader.setMotion.phase)
+	}
 	if h.a.readerScope != scopeWork || h.a.prefsConfirm || h.a.prefsDone != "" {
 		t.Fatalf("Outside click close should reset scope and footer state: scope=%d confirm=%v done=%q", h.a.readerScope, h.a.prefsConfirm, h.a.prefsDone)
 	}
 
-	// 3. Clicking the toolbar settings button toggles popSettings closed and resets scope.
+	// 3. Clicking the toolbar settings button toggles popSettings closed and resets scope once setMotion.closed().
 	openGlobal()
 	h.click(zh.ReaderSettings())
-	h.until("settings closed by toolbar toggle", func() bool { return h.a.reader.pop == popNone })
+	h.tt.Advance(400 * time.Millisecond)
+	if h.a.reader.pop != popNone || !h.a.reader.setMotion.closed() {
+		t.Fatalf("Toolbar toggle should close settings panel: pop=%v phase=%v", h.a.reader.pop, h.a.reader.setMotion.phase)
+	}
 	if h.a.readerScope != scopeWork || h.a.prefsConfirm || h.a.prefsDone != "" {
 		t.Fatalf("Toolbar toggle close should reset scope and footer state: scope=%d confirm=%v done=%q", h.a.readerScope, h.a.prefsConfirm, h.a.prefsDone)
 	}
 
-	// 4. Switching directly from settings to the chapter menu leaves popSettings and resets scope.
+	// 4. Switching directly from settings to the chapter menu leaves popSettings and resets scope once setMotion.closed().
 	openGlobal()
 	h.click(zh.ReaderChapters())
-	h.until("switched to chapter menu", func() bool { return h.a.reader.pop == popChapters })
+	h.tt.Advance(400 * time.Millisecond)
+	if h.a.reader.pop != popChapters || !h.a.reader.setMotion.closed() {
+		t.Fatalf("Switching to chapter menu should close settings panel: pop=%v phase=%v", h.a.reader.pop, h.a.reader.setMotion.phase)
+	}
 	if h.a.readerScope != scopeWork || h.a.prefsConfirm || h.a.prefsDone != "" {
 		t.Fatalf("Switching to another popover should reset scope and footer state: scope=%d confirm=%v done=%q", h.a.readerScope, h.a.prefsConfirm, h.a.prefsDone)
 	}

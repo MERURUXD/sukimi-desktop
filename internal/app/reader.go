@@ -2743,11 +2743,18 @@ func (a *app) readerSettings(tools, anchor ui.Element) {
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(readerPanelW)).Label(m.ReaderSettings())
 	}, func() { a.readerSettingsBody() })
-	wasOpen := r.pop == popSettings
+	wasOpen, closing := r.pop == popSettings, false
 	ui.Watch(epoch.Get, func(_, _ int) {
 		open := r.pop == popSettings
-		if wasOpen && !open {
+		if open {
+			closing = false
+		} else if wasOpen {
+			closing = true
+		}
+		// Reset only after the closing animation finishes so the scope capsule and footer do not jump while fading out.
+		if closing && r.setMotion.closed() {
 			a.readerScope, a.prefsConfirm, a.prefsDone = scopeWork, false, ""
+			closing = false
 		}
 		wasOpen = open
 	})

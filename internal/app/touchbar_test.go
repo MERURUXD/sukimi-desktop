@@ -353,3 +353,47 @@ func barControlIndex(t *testing.T, b *browseBar, label string) int {
 	t.Fatalf("Could not find %q; current controls: %+v", label, b.controls)
 	return -1
 }
+
+// Touch Bar layout controls (mode, direction, fit) always target the current work when
+// per-work preferences are available, even if the settings popover is open in global scope.
+func TestTouchBarLayoutAlwaysTargetsCurrentWork(t *testing.T) {
+	h, f := touchBarHarness(t, "rtl")
+	globalFit := h.a.cfg.ReaderFit
+	h.post(act(func() {
+		h.a.setMode("ltr")
+		h.a.setFit("width")
+		h.a.reader.pop = popSettings
+		h.a.readerScope = scopeGlobal
+	}))
+	h.until("settings open in global scope", func() bool { return h.a.reader.pop == popSettings && h.a.readerScope == scopeGlobal })
+
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetDirection, Text: "rtl"})
+	h.until("Touch Bar direction flips work back to rtl", func() bool { return h.a.reader.mode == "rtl" && h.a.reader.dir == "rtl" })
+	if h.a.cfg.Reading != "rtl" {
+		t.Fatalf("Touch Bar SetDirection altered global Reading: %q", h.a.cfg.Reading)
+	}
+
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetDirection, Text: "ltr"})
+	h.until("Touch Bar direction switches work to ltr", func() bool { return h.a.reader.mode == "ltr" && h.a.reader.dir == "ltr" })
+	if h.a.cfg.Reading != "rtl" {
+		t.Fatalf("Touch Bar SetDirection should keep global Reading rtl, got %q", h.a.cfg.Reading)
+	}
+
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetMode, Text: "strip"})
+	h.until("Touch Bar mode switches work to strip", func() bool { return h.a.reader.mode == "strip" })
+	if h.a.cfg.Reading != "rtl" {
+		t.Fatalf("Touch Bar SetMode(strip) should keep global Reading rtl, got %q", h.a.cfg.Reading)
+	}
+
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetMode, Text: "paged"})
+	h.until("Touch Bar mode restores work paged ltr", func() bool { return h.a.reader.mode == "ltr" })
+	if h.a.cfg.Reading != "rtl" {
+		t.Fatalf("Touch Bar SetMode(paged) should keep global Reading rtl, got %q", h.a.cfg.Reading)
+	}
+
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetFit, Text: "height"})
+	h.until("Touch Bar fit updates work fit to height", func() bool { return h.a.reader.fit == "height" })
+	if h.a.cfg.ReaderFit != globalFit {
+		t.Fatalf("Touch Bar SetFit altered global ReaderFit: got %q, want %q", h.a.cfg.ReaderFit, globalFit)
+	}
+}
