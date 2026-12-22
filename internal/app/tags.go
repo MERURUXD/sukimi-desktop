@@ -139,7 +139,7 @@ func (a *app) saveTags(changes map[int]string) {
 }
 
 func (a *app) flushTags() {
-	if a.tagBusy || len(a.tagQueue) == 0 {
+	if a.tagBusy || a.tagReconciling || len(a.tagQueue) == 0 {
 		return
 	}
 	a.tagBusy = true
@@ -296,19 +296,97 @@ func (a *app) flushPersonalTags(edits []backend.WorkMarkEdit) {
 						g.Values[marks.Tags] = edit.Value
 					}
 				}
-			} else {
-				a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err)))
+				// Discard older snapshots and let active edits overlay a new snapshot until their writes complete.
+				a.marks.seq++
+				a.marks.rev++
+				a.finishTagWrite()
+				a.indexTags()
+				if !a.tagBusy {
+					a.loadPersonalMarks()
+				}
+				return
 			}
-			// Discard older snapshots and let active edits overlay a new snapshot until their writes complete.
+			a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err)))
+			// Pop the failed head and drop queued edits built on its uncommitted values.
+			// Pause further dispatches until WorkMarks reconciles the latest server snapshot.
+			a.tagQueue[0] = tagWrite{}
+			a.tagQueue = a.tagQueue[1:]
+			a.tagBusy = false
+			a.dropPersonalTagEdits(edits)
 			a.marks.seq++
 			a.marks.rev++
-			a.finishTagWrite()
 			a.indexTags()
-			if err != nil || !a.tagBusy {
-				a.loadPersonalMarks()
+			if a.loadPersonalMarks() {
+				a.tagReconciling = true
+			} else {
+				a.clearPersonalTagQueue()
 			}
+			a.finishTrackingQuit()
 		}
 	})
+}
+
+func (a *app) dropPersonalTagEdits(failed []backend.WorkMarkEdit) {
+	if len(a.tagQueue) == 0 || len(failed) == 0 {
+		return
+	}
+	refs := make(map[workMarkRef]bool, len(failed))
+	for _, edit := range failed {
+		refs[tagEditRef(edit)] = true
+	}
+	n := 0
+	for _, write := range a.tagQueue {
+		if len(write.personal) == 0 {
+			a.tagQueue[n] = write
+			n++
+			continue
+		}
+		var kept []backend.WorkMarkEdit
+		for _, edit := range write.personal {
+			if !refs[tagEditRef(edit)] {
+				kept = append(kept, edit)
+			}
+		}
+		if len(kept) > 0 {
+			write.personal = kept
+			a.tagQueue[n] = write
+			n++
+		}
+	}
+	clear(a.tagQueue[n:])
+	a.tagQueue = a.tagQueue[:n]
+}
+
+func (a *app) clearPersonalTagQueue() {
+	n := 0
+	for _, write := range a.tagQueue {
+		if len(write.personal) == 0 {
+			a.tagQueue[n] = write
+			n++
+		}
+	}
+	clear(a.tagQueue[n:])
+	a.tagQueue = a.tagQueue[:n]
+}
+
+func (a *app) rebasePersonalTagQueue() {
+	previous := make(map[workMarkRef]string)
+	for i := range a.tagQueue {
+		if len(a.tagQueue[i].personal) == 0 {
+			continue
+		}
+		edits := a.tagQueue[i].personal
+		for j := range edits {
+			ref := a.personalRef(edits[j].MangaID)
+			edits[j].WorkID = ref.workID
+			old, ok := previous[ref]
+			if !ok {
+				old = a.personalMarkValue(marks.Tags, edits[j].MangaID)
+			}
+			edits[j].Previous = old
+			previous[ref] = edits[j].Value
+		}
+	}
 }
 
 func (a *app) finishTagWrite() {

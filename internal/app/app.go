@@ -267,6 +267,7 @@ type app struct {
 	toastsReset     bool                // Dismiss active toasts next frame after the session changes.
 	tagQueue        []tagWrite
 	tagBusy         bool
+	tagReconciling  bool
 	tagOriginals    map[string]bool
 	tagManage       tagManage
 	downloadChanges downloadChanges
@@ -421,7 +422,7 @@ func (a *app) resetSession() {
 	a.marks, a.laterList, a.awayState, a.nsfwRevealed = markState{}, laterList{}, awayState{}, false
 	a.resetBookmarkGallery()
 	a.resetBookmarkThumbs()
-	a.tagQueue, a.tagBusy, a.tagManage = nil, false, tagManage{}
+	a.tagQueue, a.tagBusy, a.tagReconciling, a.tagManage = nil, false, false, tagManage{}
 	a.tagOriginals = nil
 	a.progressChanges = progressChanges{}
 	a.metaWrites, a.layoutIndex = metaWriter{}, nil
