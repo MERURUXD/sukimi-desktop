@@ -209,7 +209,7 @@ func TestMacSettingsCommandBlockedInReaderLoadingAndCandidateModal(t *testing.T)
 	}
 }
 
-func TestMacSettingsCommandAndOpenLinkBlockedByCloseAskAndDetailModal(t *testing.T) {
+func TestMacSettingsCommandBlockedByCloseAskAndDetailModal(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
@@ -217,11 +217,7 @@ func TestMacSettingsCommandAndOpenLinkBlockedByCloseAskAndDetailModal(t *testing
 	h.a.goTo(sectionLib)
 	h.tt.Frame()
 
-	shown := 0
-	h.a.shell.show = func() { shown++ }
-
-	// 1. Open closeAsk prompt; both Settings… and openLink must keep section unchanged and preserve closeAsk,
-	// while openLink still brings the window forward.
+	// 1. Open closeAsk prompt; Settings… must keep section unchanged and preserve closeAsk.
 	h.a.cfg.OnClose = ""
 	if h.a.allowClose() {
 		t.Fatal("Closing should prompt if no choice has been made yet")
@@ -236,18 +232,6 @@ func TestMacSettingsCommandAndOpenLinkBlockedByCloseAskAndDetailModal(t *testing
 	}
 	if h.a.closeAsk == nil {
 		t.Fatal("closeAsk was unexpectedly cleared")
-	}
-
-	act(func() { h.a.openLink(deepLink{kind: deepSettings, back: sectionHome}) })()
-	h.tt.Frame()
-	if shown == 0 {
-		t.Error("openLink should still bring the window forward while a modal is active")
-	}
-	if h.a.section != sectionLib {
-		t.Fatalf("openLink bypassed closeAsk and switched section to %q", h.a.section)
-	}
-	if h.a.closeAsk == nil {
-		t.Fatal("closeAsk was unexpectedly cleared by openLink")
 	}
 
 	// Dismiss closeAsk.
@@ -272,12 +256,6 @@ func TestMacSettingsCommandAndOpenLinkBlockedByCloseAskAndDetailModal(t *testing
 		t.Fatalf("Settings… bypassed detail modal: section=%q detail=%v sheet=%v", h.a.section, h.a.shownDetail() != nil, d.sheet)
 	}
 
-	act(func() { h.a.openLink(deepLink{kind: deepSettings, back: sectionHome}) })()
-	h.tt.Frame()
-	if h.a.section != sectionLib || h.a.shownDetail() == nil || !d.sheet {
-		t.Fatalf("openLink bypassed detail modal: section=%q detail=%v sheet=%v", h.a.section, h.a.shownDetail() != nil, d.sheet)
-	}
-
 	// Closing the detail modal restores normal Settings… navigation.
 	act(func() { d.sheet = false })()
 	h.tt.Frame()
@@ -291,7 +269,7 @@ func TestMacSettingsCommandAndOpenLinkBlockedByCloseAskAndDetailModal(t *testing
 		h.tt.Frame()
 	}
 
-	// An active native file dialog blocks both Settings… and openLink.
+	// An active native file dialog blocks Settings….
 	if !h.a.fileDialogs.tryAcquire() {
 		t.Fatal("failed to acquire file dialog gate")
 	}
@@ -299,11 +277,6 @@ func TestMacSettingsCommandAndOpenLinkBlockedByCloseAskAndDetailModal(t *testing
 	h.tt.Frame()
 	if h.a.section != sectionLib {
 		t.Fatalf("Settings… bypassed native file dialog and switched section to %q", h.a.section)
-	}
-	act(func() { h.a.openLink(deepLink{kind: deepSettings, back: sectionHome}) })()
-	h.tt.Frame()
-	if h.a.section != sectionLib {
-		t.Fatalf("openLink bypassed native file dialog and switched section to %q", h.a.section)
 	}
 	h.a.fileDialogs.release()
 

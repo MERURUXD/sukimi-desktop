@@ -117,9 +117,6 @@ func (a *app) openLink(l deepLink) {
 	if a.shell.show != nil {
 		a.shell.show()
 	}
-	if a.hasActiveModal() {
-		return
-	}
 	if a.conn != nil && (a.screen == screenMain || a.screen == screenReader) {
 		a.followLink(l)
 	} else {
@@ -135,9 +132,6 @@ func (a *app) followPendingLink() {
 }
 
 func (a *app) followLink(l deepLink) {
-	if a.hasActiveModal() {
-		return
-	}
 	// A new link invalidates any pending chapter-list request that would open the reader, including a request from an earlier link.
 	a.readerRequest++
 	if a.screen == screenReader {
