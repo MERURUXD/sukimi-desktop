@@ -116,10 +116,13 @@ func (a *app) bookshelves() []bookshelf {
 	if !a.shelfDefs.loaded {
 		return nil
 	}
+	// Servers gained smart shelves before manual ones, so neither implies the other.
+	var out []bookshelf
 	if a.shelfDefs.list == nil {
-		return a.legacyBookshelves()
+		out = a.legacyBookshelves()
+	} else {
+		out = categoryBookshelves(a.shelfDefs.list)
 	}
-	out := categoryBookshelves(a.shelfDefs.list)
 	if a.smartShelves == nil {
 		return out
 	}

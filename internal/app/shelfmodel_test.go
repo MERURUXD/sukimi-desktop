@@ -86,6 +86,19 @@ func TestBookshelvesOnServersWithoutShelves(t *testing.T) {
 	}
 }
 
+// Shiki offered smart shelves several versions before manual ones.
+func TestBookshelvesKeepSmartShelvesWithLegacyCategories(t *testing.T) {
+	s := newShelfServer()
+	s.defs = nil
+	f := newShelfFixtureWith(t, s, 4)
+	f.put(onSmart, true, noShelfFailure(t), 1)
+	f.next("include [1]").answer <- nil
+	f.idle()
+	if on := f.a.shelvesOf(1); len(on) != 1 || on[0].key != onSmart {
+		t.Fatalf("shelves = %+v, want the smart shelf", on)
+	}
+}
+
 func TestShelfIconsExistAndStayDistinct(t *testing.T) {
 	other := map[string]string{}
 	for _, g := range appIconGroups {

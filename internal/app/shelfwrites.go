@@ -483,9 +483,11 @@ func (a *app) sendShelfOverrides(b bookshelf, keys []shelfWriteKey, ids []int, o
 		a.finishShelfWrite(shelfLaneSmart, keys, on, false, backend.ErrNotSupported)
 		return
 	}
-	var included, excluded []int
-	if i := slices.IndexFunc(s.raw, func(r backend.SmartShelfResult) bool { return r.ID == b.key.id }); i >= 0 {
-		included, excluded = s.raw[i].Included, s.raw[i].Excluded
+	// Another write may have finished without a reload since. Its outcome decides
+	// what this one has to send, so read the shelf again first.
+	var known []backend.SmartShelfResult
+	if !s.stale {
+		known = s.raw
 	}
 	for i, id := range ids {
 		ids[i] = a.smartShelfPrimaryID(id)
@@ -495,34 +497,40 @@ func (a *app) sendShelfOverrides(b bookshelf, keys []shelfWriteKey, ids []int, o
 	s.readSeq++ // Supersede any read in flight.
 	ctx, writeSeq := a.sessionCtx, s.writeSeq
 	a.later(func() func() {
-		opposite := included
-		if on {
-			opposite = excluded
-		}
-		err := overrideShelf(ctx, server, b.key.id, ids, opposite, on)
+		err := overrideShelf(ctx, server, b.key.id, known, ids, on)
 		return func() {
 			if a.smartShelves != s || writeSeq != s.writeSeq {
 				return
 			}
-			s.saving, s.again = false, false
+			s.saving, s.again, s.stale = false, false, true
 			if b.system { // The NSFW shelf stores its overrides as marks.
 				a.marks.seq++
 				a.loadLibraryMarks(false)
 			}
 			a.finishShelfWrite(shelfLaneSmart, keys, on, false, err)
-			s.stale = true
 			a.loadSmartShelves()
 		}
 	})
 }
 
-// overrideShelf puts works on a smart shelf or takes them off it. For works
-// overridden the other way it first returns them to the rules and overrides
-// them only if the rules disagree: undoing a tap must not pin the work for good.
-func overrideShelf(ctx context.Context, server backend.SmartShelves, id int64, ids, opposite []int, on bool) error {
-	mode := backend.ShelfOverrideExclude
+// overrideShelf puts works on a smart shelf or takes them off it, skipping those
+// already there. For works overridden the other way it first returns them to the
+// rules and overrides them only if the rules disagree: undoing a tap must not
+// pin the work for good. known is the current evaluation, or nil to read it.
+func overrideShelf(ctx context.Context, server backend.SmartShelves, id int64, known []backend.SmartShelfResult, ids []int, on bool) error {
+	if known == nil {
+		var err error
+		if known, err = server.SmartShelves(ctx); err != nil {
+			return err
+		}
+	}
+	shelf, ids, err := shelfDisagrees(known, id, ids, on)
+	if err != nil {
+		return err
+	}
+	mode, opposite := backend.ShelfOverrideExclude, shelf.Included
 	if on {
-		mode = backend.ShelfOverrideInclude
+		mode, opposite = backend.ShelfOverrideInclude, shelf.Excluded
 	}
 	var undo, set []int
 	for _, m := range ids {
@@ -540,20 +548,30 @@ func overrideShelf(ctx context.Context, server backend.SmartShelves, id int64, i
 		if err != nil {
 			return err
 		}
-		i := slices.IndexFunc(list, func(r backend.SmartShelfResult) bool { return r.ID == id })
-		if i < 0 {
-			return backend.ErrNotFound
+		if _, undo, err = shelfDisagrees(list, id, undo, on); err != nil {
+			return err
 		}
-		// Client-evaluated rules leave works unknown here, so those get an explicit override.
-		view := shelves.EvaluateResult(list[i], nil)
-		for _, m := range undo {
-			if view.Membership.Status(m) != triOf(on) {
-				set = append(set, m)
-			}
-		}
+		set = append(set, undo...)
 	}
 	if len(set) == 0 {
 		return nil
 	}
 	return server.SetSmartShelfOverrides(ctx, id, set, mode)
+}
+
+// shelfDisagrees finds a shelf and the works whose membership is not on. Works
+// that client-evaluated rules leave unknown count, so they get an override.
+func shelfDisagrees(list []backend.SmartShelfResult, id int64, ids []int, on bool) (backend.SmartShelfResult, []int, error) {
+	i := slices.IndexFunc(list, func(r backend.SmartShelfResult) bool { return r.ID == id })
+	if i < 0 {
+		return backend.SmartShelfResult{}, nil, backend.ErrNotFound
+	}
+	view := shelves.EvaluateResult(list[i], nil)
+	var out []int
+	for _, m := range ids {
+		if view.Membership.Status(m) != triOf(on) {
+			out = append(out, m)
+		}
+	}
+	return list[i], out, nil
 }

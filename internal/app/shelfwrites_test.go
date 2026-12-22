@@ -297,13 +297,18 @@ type shelfFixture struct {
 
 func newShelfFixture(t *testing.T, s *shelfServer) *shelfFixture {
 	t.Helper()
+	return newShelfFixtureWith(t, s, len(s.defs)+1)
+}
+
+func newShelfFixtureWith(t *testing.T, s *shelfServer, shelfCount int) *shelfFixture {
+	t.Helper()
 	a, q := newSmartShelfTestApp(t, s)
 	a.now = time.Unix(900, 0)
 	f := &shelfFixture{t, a, q, s}
 	a.loadLibrary()
 	a.loadSmartShelves()
 	q.drainAll(t, a)
-	if !a.marksReady(marks.Favorite) || len(a.bookshelves()) != len(s.defs)+1 {
+	if !a.marksReady(marks.Favorite) || len(a.bookshelves()) != shelfCount {
 		t.Fatalf("fixture did not load: marks %+v, shelves %+v", a.marks.loads, a.bookshelves())
 	}
 	return f
@@ -447,7 +452,7 @@ func TestShelfChangeOfMindDuringWrite(t *testing.T) {
 			t.Run(fmt.Sprint(key, first), func(t *testing.T) {
 				f := newShelfFixture(t, newShelfServer())
 				on := map[shelfKey]string{onFavorite: `favorite 1 "900"`, onWeekly: "change [1] +[21] -[]", onSmart: "include [1]"}
-				off := map[shelfKey]string{onFavorite: `favorite 1 ""`, onWeekly: "change [1] +[] -[21]", onSmart: "exclude [1]"}
+				off := map[shelfKey]string{onFavorite: `favorite 1 ""`, onWeekly: "change [1] +[] -[21]", onSmart: "clear [1]"}
 				f.put(key, true, noShelfFailure(t), 1)
 				r := f.next(on[key])
 				f.put(key, false, noShelfFailure(t), 1)
@@ -458,8 +463,8 @@ func TestShelfChangeOfMindDuringWrite(t *testing.T) {
 				case <-time.After(20 * time.Millisecond):
 				}
 				r.answer <- first
-				if first != nil && key != onWeekly && key != onSmart {
-					// Marks are reread after a failure, which shows there is nothing left to undo.
+				if first != nil && key != onWeekly {
+					// Marks and smart shelves are reread after a failure, which shows there is nothing left to undo.
 					f.idle()
 				} else {
 					f.next(off[key]).answer <- nil
@@ -633,6 +638,37 @@ func TestSmartShelfTapsReturnToRules(t *testing.T) {
 	f.stored(onSmart, 2, shelves.MatchYes)
 	if len(s.included) != 0 || !slices.Equal(s.excluded, []int{3}) {
 		t.Fatalf("overrides left behind: included %v, excluded %v", s.included, s.excluded)
+	}
+}
+
+// Taps that cancel out must leave the work to the rules, even if the first was
+// already on its way or its response was lost.
+func TestSmartShelfReversalDuringWriteLeavesNoOverride(t *testing.T) {
+	for _, lost := range []bool{false, true} {
+		for _, on := range []bool{true, false} {
+			t.Run(fmt.Sprintf("on=%v lost=%v", on, lost), func(t *testing.T) {
+				s := newShelfServer()
+				op := "include [1]"
+				if !on {
+					s.matched, op = []int{1}, "exclude [1]"
+				}
+				f := newShelfFixture(t, s)
+				f.put(onSmart, on, noShelfFailure(t), 1)
+				r := f.next(op)
+				f.put(onSmart, !on, noShelfFailure(t), 1)
+				if r.lost = lost; lost {
+					r.answer <- backend.ErrUnavailable
+				} else {
+					r.answer <- nil
+				}
+				f.next("clear [1]").answer <- nil
+				f.idle()
+				f.stored(onSmart, 1, triOf(!on))
+				if len(s.included)+len(s.excluded) != 0 {
+					t.Fatalf("overrides left behind: included %v, excluded %v", s.included, s.excluded)
+				}
+			})
+		}
 	}
 }
 
