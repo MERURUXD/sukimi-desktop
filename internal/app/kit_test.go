@@ -468,6 +468,130 @@ func TestHighContrastSettingsAndControls(t *testing.T) {
 	}
 }
 
+// maxLumaInRect returns the brightest pixel luma inside r (for measuring ink on dark surfaces).
+func maxLumaInRect(tt *ui.Tester, r ui.Rect) float64 {
+	img := tt.Image()
+	b := img.Bounds()
+	minX := max(b.Min.X, int(math.Floor(float64(r.X))))
+	maxX := min(b.Max.X-1, int(math.Ceil(float64(r.X+r.W))))
+	minY := max(b.Min.Y, int(math.Floor(float64(r.Y))))
+	maxY := min(b.Max.Y-1, int(math.Ceil(float64(r.Y+r.H))))
+	best := 0.0
+	for y := minY; y <= maxY; y++ {
+		for x := minX; x <= maxX; x++ {
+			if l := pixelLuma(img.RGBAAt(x, y)); l > best {
+				best = l
+			}
+		}
+	}
+	return best
+}
+
+func TestNormalModeMutedTextUnchangedAndEmptySectionNoBorder(t *testing.T) {
+	defer setKitPrefsOverride(kitPrefsOverride{})
+
+	// 1. In normal mode (both light and dark), settingsLiveSection note, settingHint, settingsNote,
+	//    and tagChip(off) must retain style.Palette.TextMuted (#71717a light / #a1a1aa dark)
+	//    rather than switching to tk.InkMuted (#5c5c66 light / #b0b0ba dark).
+	for _, dark := range []bool{false, true} {
+		setKitPrefsOverride(kitPrefsOverride{})
+		th := appTheme(dark, false)
+		tk := kitTokensFor(th, false)
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			c.SetTheme(th)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(20), s.Gap(8)).Children(func() {
+				// Reference texts on canvas / surface / tag chip backgrounds.
+				ui.Text("REF_CANVAS_MUTED").Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted))
+				ui.Text("REF_CANVAS_INKMUTED").Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
+				ui.Column().Style(s.Background(tk.Surface), s.Padding(4)).Children(func() {
+					ui.Text("REF_SURF_SMALL_MUTED").Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted))
+					ui.Text("REF_SURF_SMALL_INKMUTED").Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
+					ui.Text("REF_SURF_BODY_MUTED").Style(s.FontSize(fontBody), s.TextColor(s.Palette.TextMuted))
+					ui.Text("REF_SURF_BODY_INKMUTED").Style(s.FontSize(fontBody), s.TextColor(tk.InkMuted))
+				})
+				settingsColumn(func() {
+					settingsLiveSection("常规", func() string { return "SEC_NOTE_SAMPLE" }, nil, func() {
+						settingRow("设置项", "ROW_HINT_SAMPLE", nil)
+						settingsNote("EMPTY_NOTE_SAMPLE")
+					})
+				})
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					tagChip("tag-off-check", "TAG_OFF_SAMPLE", "TAG_OFF_BTN", true, false)
+					bg := s.RGBA(128, 128, 128, pickAlpha(th.Dark, 0.14, 0.09))
+					ui.Box().Style(s.Height(30), s.Padding(0, 12), s.Radius(15), s.Align(s.Center), s.Background(bg)).Children(func() {
+						ui.Text("REF_TAG_MUTED").Style(s.FontSize(fontBody), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
+					})
+					ui.Box().Style(s.Height(30), s.Padding(0, 12), s.Radius(15), s.Align(s.Center), s.Background(bg)).Children(func() {
+						ui.Text("REF_TAG_INKMUTED").Style(s.FontSize(fontBody), s.SingleLine(true), s.TextColor(tk.InkMuted))
+					})
+				})
+			})
+		}, float32(520), float32(520))
+		tt.Frame()
+
+		measureInk := func(label string) float64 {
+			r, ok := tt.Find(label)
+			if !ok {
+				t.Fatalf("dark=%v: could not find %q", dark, label)
+			}
+			if dark {
+				return maxLumaInRect(tt, r)
+			}
+			return minLumaInRect(tt, r)
+		}
+
+		assertMatchesMuted := func(name, actual, refMuted, refInkMuted string) {
+			got := measureInk(actual)
+			want := measureInk(refMuted)
+			other := measureInk(refInkMuted)
+			if math.Abs(got-want) > 2.0 {
+				t.Errorf("dark=%v %s: normal-mode ink luma=%.1f should match Palette.TextMuted (%.1f), not tk.InkMuted (%.1f)", dark, name, got, want, other)
+			}
+			if math.Abs(got-want) >= math.Abs(got-other) {
+				t.Errorf("dark=%v %s: normal-mode ink luma=%.1f is closer to tk.InkMuted (%.1f) than Palette.TextMuted (%.1f)", dark, name, got, other, want)
+			}
+		}
+
+		assertMatchesMuted("settingsLiveSection note", "SEC_NOTE_SAMPLE", "REF_CANVAS_MUTED", "REF_CANVAS_INKMUTED")
+		assertMatchesMuted("settingHint", "ROW_HINT_SAMPLE", "REF_SURF_SMALL_MUTED", "REF_SURF_SMALL_INKMUTED")
+		assertMatchesMuted("settingsNote", "EMPTY_NOTE_SAMPLE", "REF_SURF_BODY_MUTED", "REF_SURF_BODY_INKMUTED")
+		assertMatchesMuted("tagChip off", "TAG_OFF_SAMPLE", "REF_TAG_MUTED", "REF_TAG_INKMUTED")
+	}
+
+	// 2. Empty settingsLiveSection (e.g. non-admin backup autoBackup section) must not draw a 2 DIP bordered box in high contrast.
+	setKitPrefsOverride(kitPrefsOverride{Active: true, HighContrast: true})
+	var emptySec ui.Element
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		c.SetTheme(appTheme(false, true))
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(24)).Children(func() {
+			settingsColumn(func() {
+				emptySec = settingsLiveSection("自动备份", func() string { return "仅管理员可修改全局设置" }, nil, func() {})
+			})
+		})
+	}, float32(480), float32(220))
+	tt.Frame()
+
+	noteR, ok := tt.Find("仅管理员可修改全局设置")
+	if !ok {
+		t.Fatal("could not find empty section note")
+	}
+	secR := emptySec.Bounds()
+	// Check the band below the section note (where an empty 2 DIP bordered group would appear).
+	img := tt.Image()
+	canvas := img.RGBAAt(4, 4)
+	startY := int(math.Ceil(float64(noteR.Y+noteR.H))) + 2
+	endY := min(img.Bounds().Max.Y-1, int(math.Ceil(float64(secR.Y+secR.H)))+10)
+	for y := startY; y <= endY; y++ {
+		for x := 24; x < 456; x += 4 {
+			if d := colorDelta(img.RGBAAt(x, y), canvas); d > 5 {
+				t.Fatalf("empty high-contrast settings section drew unexpected pixel at (%d,%d): delta=%d (possible 2 DIP empty border box)", x, y, d)
+			}
+		}
+	}
+}
+
 func TestKitPrefsPreviewHighContrast(t *testing.T) {
 	defer setKitPrefsOverride(kitPrefsOverride{})
 

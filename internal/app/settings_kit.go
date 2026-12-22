@@ -27,8 +27,17 @@ const (
 )
 
 // settingsDepth counts dependent row levels while building (settingsSub increments it); a positive settingsBareDepth removes row backgrounds.
-// Both are read and written synchronously during the same build.
-var settingsDepth, settingsBareDepth int
+// settingsSectionRows counts rows built inside the current settingsLiveSection so empty sections skip the high-contrast border.
+// All three are read and written synchronously during the same build.
+var settingsDepth, settingsBareDepth, settingsSectionRows int
+
+// mutedTextStyle preserves the theme's TextMuted in normal mode and switches to tk.InkMuted in high contrast.
+func mutedTextStyle(tk uiTokens) style.Attr {
+	if tk.HighContrast {
+		return style.TextColor(tk.InkMuted)
+	}
+	return style.TextColor(style.Palette.TextMuted)
+}
 
 // settingsColumn fills the available width without a maximum. It extends by settingsRowPadX on each side so the row text aligns with the page heading.
 func settingsColumn(body func()) ui.Element {
@@ -70,15 +79,20 @@ func settingsLiveSection(title string, note func() string, busy func() bool, bod
 					})
 				}
 				if note != nil {
-					ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+					ui.Text(note).Style(style.FontSize(fontSmall), mutedTextStyle(tk))
 				}
 			})
 		}
 		group := ui.Column().Style(style.Gap(settingsTileGap), style.Radius(settingsGroupR), style.Overflow(style.Clip))
-		if tk.HighContrast {
-			group.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
-		}
-		group.Children(body)
+		prevRows := settingsSectionRows
+		settingsSectionRows = 0
+		func() {
+			defer func() { settingsSectionRows = prevRows }()
+			group.Children(body)
+			if tk.HighContrast && settingsSectionRows > 0 {
+				group.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+			}
+		}()
 	})
 }
 
@@ -103,6 +117,7 @@ func settingsTile() ui.Element {
 	if settingsBareDepth > 0 {
 		return ui.Column().Style(style.Padding(settingsRowPadY/2, 0, settingsRowPadY/2, indent))
 	}
+	settingsSectionRows++
 	return ui.Column().Style(style.Padding(settingsRowPadY, settingsRowPadX, settingsRowPadY, settingsRowPadX+indent),
 		style.Background(tk.Surface), style.Radius(settingsTileR))
 }
@@ -172,7 +187,7 @@ func settingName[V ui.StringValue](s V) ui.Element {
 }
 
 func settingHint[V ui.StringValue](s V) ui.Element {
-	return ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted))
+	return ui.Text(s).Style(style.FontSize(fontSmall), mutedTextStyle(kitTokens()))
 }
 
 // settingsLink makes the entire row open a subpage, panel, or external destination. The right side shows the current value and a chevron.
@@ -185,6 +200,7 @@ func settingsLink(key, label, hint, value string, open func()) ui.Element {
 }
 func settingsLinkLive(key, label, hint string, value func() string, open func()) ui.Element {
 	tk := kitTokens()
+	settingsSectionRows++
 	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(label).OnHover(hovered.Set).OnClick(act(open))
 	b.Style(style.Radius(settingsTileR), style.Align(style.Stretch),
@@ -238,7 +254,7 @@ func settingsLoading() {
 func settingsNote(s string) {
 	settingsTile().Children(func() {
 		ui.Row().Style(style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
-			ui.Text(s).Style(style.FontSize(fontBody), style.TextColor(kitTokens().InkMuted), style.Grow(1), style.MinWidth(0))
+			ui.Text(s).Style(style.FontSize(fontBody), mutedTextStyle(kitTokens()), style.Grow(1), style.MinWidth(0))
 		})
 	})
 }
