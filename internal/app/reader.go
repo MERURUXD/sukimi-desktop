@@ -212,6 +212,8 @@ type reader struct {
 	click            pageClick
 	glide            zoomGlide
 	swipe            pageSwipe
+	wheelAcc         float32
+	wheelAt          time.Time
 
 	list        legacyListState
 	stripWidth  float64 // Match ui.Slider's float64 binding.
@@ -3107,12 +3109,28 @@ type pageSlot struct {
 	half   int
 }
 
-// pagedScroll applies zoom or pan before ordinary page turns. Precise input delegates to swipeScroll and returns whether it handled the event.
+// pagedScroll applies zoom or pan before ordinary page turns. Trackpad swipes delegate to swipeScroll;
+// unphased vertical high-resolution mouse wheels pan when zoomed/overflowing and otherwise accumulate toward a page turn.
 func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 	r := a.reader
+	useSwipe := func() bool {
+		if !ev.Precise {
+			return false
+		}
+		if ev.Phase == ui.ScrollNoPhase && !ev.Momentum && ev.DX == 0 && r.swipe.stale(now) {
+			a.quietRelease(now)
+		}
+		return ev.Phase != ui.ScrollNoPhase || ev.Momentum || ev.DX != 0 || r.swipe.down
+	}
 	if r.end != nil {
-		if ev.Precise {
+		if useSwipe() {
 			return a.swipeScroll(ev, now)
+		}
+		if ev.Precise {
+			if r.wheelStep(ev.DY, now) < 0 {
+				a.unfinish()
+			}
+			return true
 		}
 		if !ev.Momentum && ev.DY < 0 {
 			a.unfinish()
@@ -3139,8 +3157,20 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 		case ev.DY > 0:
 			r.zoomAt(ev.X, ev.Y, 0.8)
 		}
-	case ev.Precise:
+	case useSwipe():
 		return a.swipeScroll(ev, now)
+	case ev.Precise:
+		switch {
+		case r.zoom > 1:
+			r.resetWheel()
+			r.scrollPan(0, ev.DY)
+		case r.overflows() && r.scrollPan(0, ev.DY):
+			r.resetWheel()
+		default:
+			if step := r.wheelStep(ev.DY, now); step != 0 {
+				turnBy(float32(step))
+			}
+		}
 	case r.zoom > 1:
 		r.scrollPan(ev.DX, ev.DY)
 	case r.overflows():
