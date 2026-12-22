@@ -229,6 +229,8 @@ func (s *Session) UpdateShelf(ctx context.Context, id int, revision int64, p bac
 	}
 	req := api.CategoryPatch{
 		Revision:            &revision,
+		Name:                p.Name,
+		IncludeInUpdate:     (*string)(p.IncludeInUpdate),
 		Icon:                p.Icon,
 		ShowInBar:           p.ShowInBar,
 		AllowOutsideLibrary: p.AllowOutsideLibrary,
@@ -241,6 +243,8 @@ func (s *Session) UpdateShelf(ctx context.Context, id int, revision int64, p bac
 		return backend.CategoryDetail{}, shelfError(err)
 	}
 	if got.ID != int64(id) || got.Revision <= revision ||
+		p.Name != nil && got.Name != strings.TrimSpace(*p.Name) ||
+		p.IncludeInUpdate != nil && got.IncludeInUpdate != string(*p.IncludeInUpdate) ||
 		p.Icon != nil && got.Icon != *p.Icon ||
 		p.ShowInBar != nil && got.ShowInBar != *p.ShowInBar ||
 		p.AllowOutsideLibrary != nil && got.AllowOutsideLibrary != *p.AllowOutsideLibrary ||

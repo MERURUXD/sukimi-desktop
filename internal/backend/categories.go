@@ -59,14 +59,16 @@ const (
 // policy settings. AllowOutsideLibrary is stored separately and takes
 // precedence over its alias in Policy.
 type ShelfPatch struct {
+	Name                *string
+	IncludeInUpdate     *Inclusion
 	Icon                *string
 	ShowInBar           *bool
 	AllowOutsideLibrary *bool
 	Policy              map[string]bool
 }
 
-// ShelfCategories extends Categories on Shiki API 24+. Use RenameCategory
-// for names. Writes return server definitions without counts or metadata.
+// ShelfCategories extends Categories on Shiki API 24+. UpdateShelf checks the
+// revision, unlike RenameCategory and SetCategoryUpdate. Writes return server definitions without counts or metadata.
 type ShelfCategories interface {
 	ShelfCategoriesSupported(ctx context.Context) (bool, error)
 	CreateShelf(ctx context.Context, name, icon string) (CategoryDetail, error)

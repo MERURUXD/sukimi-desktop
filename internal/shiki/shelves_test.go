@@ -702,6 +702,14 @@ func TestShelfCategoriesRoundTrip(t *testing.T) {
 	if err != nil || cleared.Policy["removeAfterRead"] || cleared.Policy["quickButton"] || !cleared.AllowOutsideLibrary {
 		t.Fatalf("policy clear = %+v, %v", cleared, err)
 	}
+	named := backend.ShelfPatch{Name: new("Meteors"), IncludeInUpdate: new(backend.InclusionExclude)}
+	if _, err := se.UpdateShelf(ctx, created.ID, kept.Revision, named); !errors.Is(err, backend.ErrShelfConflict) {
+		t.Fatalf("stale rename = %v", err)
+	}
+	renamed, err := se.UpdateShelf(ctx, created.ID, cleared.Revision, named)
+	if err != nil || renamed.Name != "Meteors" || renamed.IncludeInUpdate != backend.InclusionExclude {
+		t.Fatalf("renamed = %+v, %v", renamed, err)
+	}
 }
 
 func TestShelfCategoryRestorePresets(t *testing.T) {
@@ -839,6 +847,7 @@ func TestShelfCategoryIncompleteWrites(t *testing.T) {
 		t.Fatalf("missing icon = %v", err)
 	}
 	for _, patch := range []backend.ShelfPatch{
+		{Name: new("Weekday")}, {IncludeInUpdate: new(backend.InclusionExclude)},
 		{Icon: new("sun")}, {ShowInBar: new(true)}, {AllowOutsideLibrary: new(true)}, {Policy: map[string]bool{}},
 	} {
 		if _, err := se.UpdateShelf(ctx, 1, 1, patch); !errors.Is(err, backend.ErrIncomplete) {
