@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -35,6 +36,27 @@ func (k shelfKey) String() string {
 		return fmt.Sprintf("smart:%d", k.id)
 	}
 	return fmt.Sprintf("category:%d", k.id)
+}
+
+// parseShelfKeys reads what String wrote, leaving out what it does not know.
+func parseShelfKeys(names []string) (out []shelfKey) {
+	for _, name := range names {
+		kind, id, _ := strings.Cut(name, ":")
+		n, err := strconv.ParseInt(id, 10, 64)
+		switch {
+		case name == "favorite":
+			out = append(out, shelfKey{kind: shelfFavorite})
+		case name == "later":
+			out = append(out, shelfKey{kind: shelfLater})
+		case name == "discarded":
+			out = append(out, shelfKey{kind: shelfDiscarded})
+		case kind == "smart" && err == nil:
+			out = append(out, shelfKey{shelfSmart, n})
+		case kind == "category" && err == nil:
+			out = append(out, shelfKey{shelfCategory, n})
+		}
+	}
+	return out
 }
 
 func (a *app) recentShelves() []shelfKey {

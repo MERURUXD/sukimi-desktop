@@ -77,8 +77,8 @@ type config struct {
 	NSFWBlur string `json:"nsfwBlur,omitempty"`
 	// Hide NSFW works on Home. Like the web app, this preference defaults to on and is stored locally.
 	NSFWHide string `json:"nsfwHide,omitempty"`
-	// On servers with shelves the NSFW shelf decides instead.
-	NSFWShelf *nsfwShelfPolicy `json:"nsfwShelf,omitempty"`
+	// On servers with shelves their options decide instead. This is what they were last.
+	ShelfMemory *shelfMemory `json:"shelfMemory,omitempty"`
 	// Both preferences are local-only and on by default, matching the web app. "off" disables either one.
 	LaterAutoRemove string `json:"laterAutoRemove,omitempty"`
 	FavoriteFirst   string `json:"favoriteFirst,omitempty"`

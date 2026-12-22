@@ -109,6 +109,7 @@ func (a *app) acceptShelfDefs(list []backend.CategoryDetail) {
 	if list != nil {
 		d.list = list
 	}
+	a.rememberShelves()
 }
 
 // bookshelves returns every shelf: manual ones in server order, then smart ones.

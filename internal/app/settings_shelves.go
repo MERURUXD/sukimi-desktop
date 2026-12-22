@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -321,6 +322,12 @@ func (a *app) saveSmartShelfEdit(b bookshelf, base, draft shelfDraft, done func(
 	}
 	if draft.icon != base.icon {
 		def.Icon = draft.icon
+	}
+	if b.system {
+		// Saving replaces the options as a whole, and one left out would turn off.
+		filled := map[string]bool{backend.ShelfPolicyHideFromHome: true, backend.ShelfPolicyBlurCovers: true}
+		maps.Copy(filled, def.Policy)
+		def.Policy = filled
 	}
 	def.Policy, _ = shelfPolicyEdit(def.Policy, base, draft)
 	a.shelfManage.busy = true

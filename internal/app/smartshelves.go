@@ -251,7 +251,7 @@ func (a *app) loadSmartShelves() {
 				s.retryable = false
 			}
 			s.rebuildViews()
-			a.rememberNSFWShelf()
+			a.rememberShelves()
 			a.shelfStoreReloaded(shelfStoreSmart, "")
 		}
 	})
@@ -269,6 +269,7 @@ func (a *app) markSmartShelvesUnsupported(s *smartShelvesState) {
 	s.partial = false
 	s.partialUpdated = nil
 	s.retryable = false
+	a.rememberShelves()
 }
 
 func (a *app) smartShelfWriter() (*smartShelvesState, backend.SmartShelves, error) {
@@ -533,7 +534,7 @@ func (a *app) applyUpdatedSmartShelves(s *smartShelvesState, updated []backend.S
 		if prev == smartShelvesFailed {
 			s.state = prev
 		}
-		a.rememberNSFWShelf()
+		a.rememberShelves()
 	}
 }
 

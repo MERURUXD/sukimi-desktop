@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -36,6 +37,11 @@ func displayFixture(t *testing.T, policy map[string]bool) (*shelfFixture, *shelf
 		defer s.mu.Unlock()
 		if nsfw.Revision != revision {
 			return backend.SmartShelf{}, backend.ErrShelfConflict
+		}
+		for _, key := range []string{backend.ShelfPolicyHideFromHome, backend.ShelfPolicyBlurCovers} {
+			if _, ok := def.Policy[key]; def.Policy != nil && !ok {
+				def.Policy[key] = false // As the Shiki connection sends what is left out.
+			}
 		}
 		nsfw.Revision, nsfw.SmartShelfDefinition = revision+1, def
 		return shelves.CloneShelf(nsfw), nil
@@ -128,20 +134,20 @@ func TestNSFWShelfDecides(t *testing.T) {
 	if a.homeHideKey().on || a.homeHidePending() {
 		t.Fatal("Home waits for marks nothing depends on")
 	}
-	smart := a.smartShelves
+	smart, memory := a.smartShelves, a.cfg.ShelfMemory
 	a.smartShelves = nil
 	shows("before the shelves load", false, false)
-	account := a.cfg.NSFWShelf.Account
-	a.cfg.NSFWShelf.Account.User++
+	other := *memory
+	other.Account.User++
+	a.cfg.ShelfMemory = &other
 	shows("another account", true, true)
-	a.cfg.NSFWShelf.Account = account
-	a.smartShelves = smart
+	a.cfg.ShelfMemory, a.smartShelves = memory, smart
 
 	f.openEdit(onNSFW, func(d *shelfDraft) { d.blur = true })
 	f.idle()
 	shows("blur turned on", false, true)
-	if a.cfg.NSFWShelf.Clear || !a.cfg.NSFWShelf.Show {
-		t.Fatalf("remembered %+v", a.cfg.NSFWShelf)
+	if a.cfg.ShelfMemory.Clear || !a.cfg.ShelfMemory.Show {
+		t.Fatalf("remembered %+v", a.cfg.ShelfMemory)
 	}
 }
 
@@ -162,11 +168,78 @@ func TestNSFWPreferenceUntilShelfEdited(t *testing.T) {
 	if !f.a.nsfwHides() || f.a.cfg.NSFWHide != "" {
 		t.Fatalf("hides %v, preference %q, problem %q", f.a.nsfwHides(), f.a.cfg.NSFWHide, f.problem())
 	}
+	if !f.a.nsfwBlurs() {
+		t.Fatal("saving another option turned blur off")
+	}
 	// The shelf never stored the option, so turning it off has to say so.
 	f.openEdit(onNSFW, func(d *shelfDraft) { d.blur = false })
 	f.idle()
 	if f.a.nsfwBlurs() {
 		t.Fatal("blur is still on")
+	}
+}
+
+// A saved library shows before the shelves are read, or without them if the server fails.
+func TestShelfMemoryCoversUntilLoaded(t *testing.T) {
+	f, _ := displayFixture(t, map[string]bool{backend.ShelfPolicyHideFromHome: false, backend.ShelfPolicyBlurCovers: false})
+	a := f.a
+	f.setPolicy(testWeeklyShelf, map[string]bool{backend.ShelfPolicyBlurCovers: true}, 1)
+	f.setPolicy(testShortShelf, map[string]bool{backend.ShelfPolicyHideFromHome: true}, 2)
+	one, two, three := a.mangaByID(1), a.mangaByID(2), a.mangaByID(3)
+	defs, smart := a.shelfDefs, a.smartShelves
+	a.shelfDefs, a.smartShelves = shelfDefs{}, nil
+	if !a.nsfwBlurred(one) || a.nsfwBlurred(three) || !a.homeHidden(two) || a.homeHidden(three) {
+		t.Fatal("options of manual shelves are not kept until they load")
+	}
+	a.shelfDefs = defs
+	a.smartShelves = smart
+	a.smartShelves.raw[0].Policy = map[string]bool{backend.ShelfPolicyBlurCovers: true}
+	a.smartShelves.raw[0].Matched = []int{2}
+	a.smartShelves.rebuildViews()
+	a.rememberShelves()
+	if a.nsfwBlurred(three) || !a.nsfwBlurred(two) {
+		t.Fatal("smart shelf blurs the wrong works")
+	}
+	a.smartShelves = &smartShelvesState{state: smartShelvesFailed, err: backend.ErrServerBusy}
+	if !a.nsfwBlurred(two) || a.nsfwCoverState(three) != nsfwCoverPending || a.noticeCoverShown(three) || !a.widgetsWait(a.widgetInputs()) {
+		t.Fatal("covers show while it is unknown which the smart shelf blurs")
+	}
+	a.shelfDefs.list = slices.Clone(a.shelfDefs.list)
+	a.rememberShelves()
+	if got := a.cfg.ShelfMemory.Blur; !slices.Equal(got, []string{onWeekly.String(), onSmart.String()}) {
+		t.Fatalf("a failed read forgot shelves: %q", got)
+	}
+	a.markSmartShelvesUnsupported(a.smartShelves)
+	if a.nsfwCoverState(three) != nsfwCoverClear {
+		t.Fatal("waits for a shelf the server no longer has")
+	}
+}
+
+func TestNSFWSettingsWhileShelfUnread(t *testing.T) {
+	w := manageShelves(t)
+	show := func() {
+		w.a.settingsTab, w.a.settingsPage = "look", ""
+		touch()
+		w.settle()
+	}
+	w.a.cfg.ShelfMemory.Show = true
+	w.a.smartShelves = &smartShelvesState{state: smartShelvesFailed, err: backend.ErrServerBusy, supportKnown: true, supported: true}
+	show()
+	if w.tt.HasText(zh.LibraryHideNSFW()) || !w.tt.HasText(zh.CommonRetry()) {
+		t.Fatalf("offers switches that do nothing: %q", w.tt.Texts())
+	}
+	w.click(zh.CommonRetry())
+	w.managed("read again")
+	if !w.tt.HasText(zh.SettingsNSFWShelf()) {
+		t.Fatalf("retry did not bring the shelf back: %q", w.tt.Texts())
+	}
+	// Without an NSFW shelf the switches of this computer work.
+	w.a.smartShelves = &smartShelvesState{state: smartShelvesEmpty, supportKnown: true, supported: true}
+	touch()
+	w.settle()
+	w.click(zh.LibraryHideNSFW())
+	if w.a.nsfwHides() {
+		t.Fatal("the switch did nothing")
 	}
 }
 

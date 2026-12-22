@@ -139,6 +139,9 @@ func (a *app) nsfwCoverState(m *manga) nsfwCoverState {
 	if a.coverHidden(m) {
 		return nsfwCoverBlur
 	}
+	if a.shelfDisplay().waitBlur {
+		return nsfwCoverPending
+	}
 	return nsfwCoverClear
 }
 
@@ -348,6 +351,62 @@ func (a *app) allNSFW(ms []*manga) bool {
 	return len(ms) > 0
 }
 
+// nsfwDisplaySettings leads to the NSFW shelf, or offers this computer's own
+// switches where the server has none.
+func (a *app) nsfwDisplaySettings(m locales.Messages) {
+	type state struct {
+		shelf   shelfKey
+		waiting bool // The shelf decides but has not been read.
+		failed  string
+	}
+	ui.DynamicOn(live(func() state {
+		st := state{shelf: a.nsfwShelfKey()}
+		if _, _, decides := a.nsfwShelf(); decides && st.shelf == (shelfKey{}) {
+			st.waiting = true
+			if s := a.smartShelves; s != nil && s.state == smartShelvesFailed {
+				st.failed = m.ShelfSmartLoadFailed(shelfManageError(m, s.err))
+			} else if a.libraryErr != nil && !a.busy {
+				st.failed = a.libraryErr(m)
+			}
+		}
+		return st
+	}), func(st state) {
+		switch {
+		case st.failed != "":
+			settingsProblem(st.failed, func() {
+				if a.shelfDefs.loaded {
+					a.loadSmartShelves()
+				} else {
+					a.loadLibrary()
+				}
+			})
+		case st.waiting:
+			settingsLoading()
+		case st.shelf != (shelfKey{}):
+			settingsLinkLive("settings-nsfw-shelf", m.SettingsNSFWShelf(), "", live(func() string {
+				switch hides, blurs := a.nsfwHides(), a.nsfwBlurs(); {
+				case hides && blurs:
+					return joinDot(m.ShelfOptionHide(), m.ShelfOptionBlur())
+				case hides:
+					return m.ShelfOptionHide()
+				case blurs:
+					return m.ShelfOptionBlur()
+				}
+				return m.SettingsNSFWShown()
+			}), act(func() { a.openShelfOptions(st.shelf) }))
+		default:
+			settingSwitch(m.LibraryHideNSFW(), m.LibraryHideNSFWHint(), live(a.nsfwHides), nil, func(v bool) {
+				a.cfg.NSFWHide = onOff(v)
+				a.saveConfig()
+			})
+			settingSwitch(m.LibraryBlurNSFWCovers(), m.LibraryBlurNSFWHint(), live(a.nsfwBlurs), nil, func(v bool) {
+				a.cfg.setNSFWBlur(v)
+				a.saveConfig()
+			})
+		}
+	})
+}
+
 func (a *app) nsfwSettings() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -358,30 +417,7 @@ func (a *app) nsfwSettings() {
 		}
 	}
 	settingsSection(m.LibraryPrivacy(), "", func() {
-		ui.DynamicOn(live(a.nsfwShelfKey), func(key shelfKey) {
-			if key != (shelfKey{}) {
-				settingsLinkLive("settings-nsfw-shelf", m.SettingsNSFWShelf(), "", live(func() string {
-					switch hides, blurs := a.nsfwHides(), a.nsfwBlurs(); {
-					case hides && blurs:
-						return joinDot(m.ShelfOptionHide(), m.ShelfOptionBlur())
-					case hides:
-						return m.ShelfOptionHide()
-					case blurs:
-						return m.ShelfOptionBlur()
-					}
-					return m.SettingsNSFWShown()
-				}), act(func() { a.openShelfOptions(key) }))
-				return
-			}
-			settingSwitch(m.LibraryHideNSFW(), m.LibraryHideNSFWHint(), live(a.nsfwHides), nil, func(v bool) {
-				a.cfg.NSFWHide = onOff(v)
-				a.saveConfig()
-			})
-			settingSwitch(m.LibraryBlurNSFWCovers(), m.LibraryBlurNSFWHint(), live(a.nsfwBlurs), nil, func(v bool) {
-				a.cfg.setNSFWBlur(v)
-				a.saveConfig()
-			})
-		})
+		a.nsfwDisplaySettings(m)
 		settingSwitch(m.LibraryRevealTemporarily(), m.LibraryRevealTemporarilyHint(), live(func() bool { return a.nsfwRevealed }), nil, func(v bool) {
 			a.nsfwRevealed = v
 		})
