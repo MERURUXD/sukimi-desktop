@@ -34,6 +34,14 @@ func capsRoom() float32 {
 	return 14 + capsW + 12
 }
 
+// capsRoom returns the right inset for top-bar elements, collapsing to the outer margin when fullscreen hides custom window controls.
+func (a *app) capsRoom() float32 {
+	if a.isFullScreen() {
+		return 14
+	}
+	return capsRoom()
+}
+
 // Match MyGo navigation shortcuts: ⌘[ on macOS (Option+Left moves by words in text inputs) and Alt+Left elsewhere.
 var backMods, backKey, backKeyName = func() (ui.Modifiers, ui.Key, string) {
 	if runtime.GOOS == "darwin" {
@@ -77,25 +85,32 @@ func (a *app) windowChrome() {
 }
 
 func (a *app) dragStrip() {
-	ui.Box().Key("dragStrip").DragWindow().Style(
-		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(capsRoom()),
-		s.Height(live(func() s.Length {
-			if a.section == sectionSettings && a.settingsPage != "" {
-				return s.Px(shelfTop)
-			}
-			return s.Px(dragH)
-		})),
-	)
+	ui.Show(live(func() bool { return !a.isFullScreen() }), func() {
+		ui.Box().Key("dragStrip").DragWindow().Style(
+			s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(live(a.capsRoom)),
+			s.Height(live(func() s.Length {
+				if a.section == sectionSettings && a.settingsPage != "" {
+					return s.Px(shelfTop)
+				}
+				return s.Px(dragH)
+			})),
+		)
+	})
 }
 
 // MaximizeButton preserves the native Windows 11 Snap Layouts hover affordance.
-func (a *app) windowButtons() ui.Element {
-	var caps ui.Element
-	// Tests can toggle macUI after the view mounts. Subscribe to epoch so touch removes the custom controls.
-	ui.Show(live(func() bool { return !macUI }), func() {
-		caps = a.windowButtonCaps(ui.Current())
+func (a *app) windowButtons() {
+	a.windowButtonsWith(nil)
+}
+
+func (a *app) windowButtonsWith(setup func(ui.Element)) {
+	// Tests can toggle macUI or fullscreen after the view mounts. Subscribe to epoch so touch updates the custom controls.
+	ui.Show(live(func() bool { return !macUI && !a.isFullScreen() }), func() {
+		caps := a.windowButtonCaps(ui.Current())
+		if setup != nil && caps.Valid() {
+			setup(caps)
+		}
 	})
-	return caps
 }
 
 func (a *app) windowButtonCaps(c *ui.Context) ui.Element {

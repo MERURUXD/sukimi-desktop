@@ -76,6 +76,9 @@ func filterChip(label string, state func() chipState, opts chipOpts) ui.Element 
 		}),
 		style.Disabled(style.Opacity(0.4)),
 	)
+	if tk.HighContrast {
+		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+	}
 	if opts.Cell {
 		b.Style(style.Padding(0, 12), style.Grow(1), style.Basis(style.Auto), style.MinWidth(0), style.Justify(style.Center))
 	}

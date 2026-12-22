@@ -26,6 +26,7 @@ type choiceMenu struct {
 	lastPtr        ui.Point
 	hasPtr         bool
 	keyboard       bool
+	shelves        *shelfPicker // This button opens the shelf menu.
 }
 
 // System default double-click limits for time and movement; MyGo's DefaultDoubleClick is not exported.

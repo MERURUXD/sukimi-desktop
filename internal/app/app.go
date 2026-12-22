@@ -115,10 +115,9 @@ type app struct {
 	// libraryPending records a refresh deferred by a library write. endLibraryWrite runs it once afterward.
 	libraryPending       bool
 	libraryAdd           *libraryAddition
-	catSheet             *categorySheet
 	closeAsk             *closeAsk
+	modalCount           int
 	trackSheet           *trackSheet
-	categoryWrite        categoryWrite
 	libraryQuery         int
 	removeConfirm        *librarySelection
 	removedLibrary       map[int]bool
@@ -126,6 +125,7 @@ type app struct {
 	offlineDeleteConfirm []int
 	offlineDeleteUntil   time.Time
 	cache                shelfCache
+	coverMoves           coverMoves
 	filterMeta           shelfFilterCache
 	visible              []*manga
 	shelfList            legacyListState
@@ -177,6 +177,10 @@ type app struct {
 	prefsOpen       bool
 	categoryManager *categoryManager
 	smartShelves    *smartShelvesState
+	shelfDefs       shelfDefs
+	shelfManage     shelfManage
+	shelfEditor     *shelfEditor // Nil while its dialog is closed.
+	shelfWrites     shelfWrites
 	migration       *migrationState
 	migrationSearch *migrationSearch
 	migSheet        *migrationSheet
@@ -208,16 +212,16 @@ type app struct {
 	drafts                    settingsDrafts
 	askOut                    bool
 
-	detail        *detail
-	flight        *flight
-	shift         *themeShift
-	themeOverride string // Run-only appearance override when the preference is to follow the system.
-	syncer        *progress.Syncer
-	updatePoll    int // Update-check polling generation; see pollUpdates.
-	reader        *reader
-	awakeRelease  func() // Releases the keep-awake request made by the reader.
-	readerFull    bool   // The reader entered fullscreen and must restore the previous window state on exit.
-	readerTab     int    // Last open reader settings tab, restored when the panel reopens.
+	detail            *detail
+	flight            *flight
+	shift             *themeShift
+	themeOverride     string // Run-only appearance override when the preference is to follow the system.
+	syncer            *progress.Syncer
+	updatePoll        int // Update-check polling generation; see pollUpdates.
+	reader            *reader
+	awakeRelease      func() // Releases the keep-awake request made by the reader.
+	readerEnteredFull bool   // Fullscreen was entered via a reader entry point and should be exited when leaving the reader.
+	readerTab         int    // Last open reader settings tab, restored when the panel reopens.
 	// Per-work reader settings on this device; readerScope selects what reader edits change (scopeWork or scopeGlobal).
 	prefs        *readerprefs.Store
 	readerScope  int
@@ -356,6 +360,7 @@ func (a *app) resetSession() {
 	}
 	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
+	a.coverMoves.came, a.coverMoves.gone = nil, nil
 	a.filterMeta = shelfFilterCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
@@ -385,16 +390,17 @@ func (a *app) resetSession() {
 	a.resetDownloadPolicy()
 	a.covers, a.coverBytes = nil, 0
 	// Clear private search text and category IDs before showing the next library.
-	a.shelf.query, a.shelf.category = "", allCategories
+	a.shelf.query, a.shelf.key = "", allShelves
 	a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, false, popMotion{}, false, nil
 	a.shelfBar = pageBar{}
 	a.libraryWriting, a.libraryPending = false, false
 	a.libraryAdd = nil
 	a.categoryManager = nil
 	a.smartShelves = nil
+	a.shelfDefs, a.shelfWrites, a.shelfManage, a.shelfEditor = shelfDefs{}, shelfWrites{}, shelfManage{}, nil
 	// Settings drafts and category editors belong to the old server. Do not
 	// let a later save submit those values to the new server.
-	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
+	a.drafts = settingsDrafts{}
 	a.migration, a.migrationSearch, a.migSheet, a.batchMig = nil, nil, nil, nil
 	a.localSync = nil
 	a.resetLocalComics()
@@ -522,6 +528,10 @@ func (a *app) view() {
 		return false
 	})
 	c := ui.Current()
+	modalCount := ui.NewSignal(0)
+	modalCounters[c] = modalCount
+	ui.Watch(modalCount.Get, func(n, _ int) { a.modalCount = n })
+	ui.OnCleanup(func() { delete(modalCounters, c); a.modalCount = 0 })
 	a.now = c.Now()
 	tick = func() { a.now = c.Now() }
 	a.reduceMotion = ui.Untrack(func() bool { return c.Preferences().ReduceMotion })
@@ -532,7 +542,10 @@ func (a *app) view() {
 		highContrast bool
 		glass        int
 	}
-	ui.Watch(live(func() palette { return palette{c.Preferences().HighContrast, glassRev} }), func(p, _ palette) {
+	ui.Watch(live(func() palette {
+		_ = c.Preferences()
+		return palette{kitPrefs().HighContrast, glassRev}
+	}), func(p, _ palette) {
 		light, dark := *appTheme(false, p.highContrast), *appTheme(true, p.highContrast)
 		c.SetThemes(&light, &dark)
 	})
@@ -650,6 +663,11 @@ func (a *app) view() {
 	})
 }
 
+// hasActiveModal reports whether an in-app modal dialog, close prompt, or native file dialog is active.
+func (a *app) hasActiveModal() bool {
+	return a.closeAsk != nil || a.modalCount > 0 || a.fileDialogs.busy()
+}
+
 // Sections fill the window and make their own room for the sidebar so the cover-tinted detail backdrop can extend behind it.
 func (a *app) mainView() {
 	watchBar := a.prepareBrowseBar()
@@ -680,7 +698,9 @@ func (a *app) mainView() {
 		case a.section == sectionSettings:
 			a.settingsBackStep()
 		case a.shownDetail() != nil:
-			if d := a.shownDetail(); !d.sheet && !d.zoom {
+			if d := a.shownDetail(); d.anyInfoSheet() {
+				d.closeInfoSheets()
+			} else if !d.sheet && !d.zoom {
 				a.closeDetail()
 			}
 		case a.section == sectionBrowse && a.browse != nil && a.browse.open != nil:
@@ -755,7 +775,6 @@ func (a *app) mainView() {
 			})
 		})
 		a.sameTitleSheet()
-		a.categorySheetView()
 		a.trackSheetsView()
 		a.sourcePrefsSheet()
 		a.migrationSheetView()
@@ -824,7 +843,7 @@ func (a *app) mainEscape() {
 		return
 	}
 	if d := a.shownDetail(); d != nil {
-		if !d.sheet && !d.zoom {
+		if !d.sheet && !d.zoom && !d.anyInfoSheet() {
 			a.detailEscape()
 		}
 		return

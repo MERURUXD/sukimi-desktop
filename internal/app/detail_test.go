@@ -89,7 +89,7 @@ func TestDetailHeaderHeightIsFixed(t *testing.T) {
 	where := func() (button, head float32) {
 		h.tt.Frame()
 		h.tt.Frame()
-		b, ok1 := h.tt.Find(zh.DetailInLibrary())
+		b, ok1 := h.tt.Find(zh.DetailMoreActions())
 		c, ok2 := h.tt.Find(zh.DetailFilterChapters())
 		if !ok1 || !ok2 {
 			t.Fatalf("Could not find the button or chapter heading; visible text: %q", h.tt.Texts())

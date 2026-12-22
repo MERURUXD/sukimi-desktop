@@ -171,7 +171,6 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 	op.phase, op.err, op.linking = libraryAddSaving, nil, false
 	s, ctx, id := a.conn, a.sessionCtx, op.target.id
 	editor, membership := a.workEditor, op.membership
-	m := a.messages()
 	downloadRevision := a.downloadSnapshot()
 	a.later(func() func() {
 		var added backend.Manga
@@ -193,7 +192,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 				op.phase, op.err = libraryAddFailed, func(m locales.Messages) string { return m.LibraryAddFailed(strings.TrimSpace(errorDetail(m, err))) }
 				// The title's detail action and the same-title dialog surface errors inline; do not also raise a page-level error there.
 				if d := a.shownDetail(); !op.sheet && (d == nil || d.m.id != op.target.id) {
-					a.fail(op.err(m))
+					a.fail(op.err(a.messages()))
 				}
 				a.loadLibrary()
 				return
@@ -243,93 +242,6 @@ func (a *app) libraryMangaRefs(id int) []*manga {
 		refs = append(refs, a.reader.d.m)
 	}
 	return refs
-}
-
-type libraryCategoryChoice struct {
-	category
-	inAll bool
-}
-
-func (a *app) libraryCategoryChoices(ids []int) []libraryCategoryChoice {
-	if len(ids) == 0 {
-		return nil
-	}
-	for _, id := range ids {
-		if a.libraryCard(id) == nil {
-			return nil
-		}
-	}
-	var choices []libraryCategoryChoice
-	for _, c := range a.categories {
-		if c.isDefault {
-			continue
-		}
-		all := true
-		for _, id := range ids {
-			all = all && slices.Contains(a.libraryCard(id).categories, c.id)
-		}
-		choices = append(choices, libraryCategoryChoice{category: c, inAll: all})
-	}
-	return choices
-}
-
-func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
-	if len(ids) == 0 || a.conn == nil {
-		return
-	}
-	if !slices.ContainsFunc(a.libraryCategoryChoices(ids), func(c libraryCategoryChoice) bool { return c.id == categoryID }) {
-		a.fail(a.messages().LibraryStaleCategorySelection())
-		return
-	}
-	if !a.startLibraryWrite() {
-		return
-	}
-	a.categoryWrite = categoryWrite{id: categoryID, add: add, pending: true}
-	ids = slices.Clone(ids)
-	slices.Sort(ids)
-	ids = slices.Compact(ids)
-	var additions, removals []int
-	if add {
-		additions = []int{categoryID}
-	} else {
-		removals = []int{categoryID}
-	}
-	s, ctx := a.conn, a.sessionCtx
-	m := a.messages()
-	selection := a.librarySelection(ids)
-	a.later(func() func() {
-		changed, err := selection.changeCategories(ctx, s, additions, removals)
-		return func() {
-			a.endLibraryWrite()
-			a.categoryWrite.pending = false
-			if selection.editor != nil {
-				defer a.refreshLibraryEdit(selection.targets)
-			}
-			if errors.Is(err, backend.ErrIncomplete) {
-				err = catalogError(locales.Messages.LibraryCategoryChangeNotConfirmed)
-			}
-			if err != nil {
-				a.categoryWrite.failed = true
-				// Show the error in the category dialog when it is open.
-				if a.catSheet == nil {
-					a.fail(m.LibraryCategoryChangeFailedDetail(strings.TrimSpace(errorDetail(a.messages(), err))))
-				}
-				return
-			}
-			a.categoryWrite.failed = false
-			if selection.editor != nil {
-				return
-			}
-			for _, n := range changed {
-				categories, presets, shelved := splitShelf(n.Categories)
-				for _, m := range a.libraryMangaRefs(n.Manga) {
-					m.categories, m.presets, m.shelved = slices.Clone(categories), slices.Clone(presets), shelved
-				}
-			}
-			a.libraryRev++
-			a.leaveEmptyLibraryCategory()
-		}
-	})
 }
 
 // sameTitleChoices lists one candidate per grouped work and uses its primary entry when that entry is among the matches.

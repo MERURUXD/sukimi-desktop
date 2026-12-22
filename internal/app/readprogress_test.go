@@ -120,6 +120,32 @@ func TestTurningBackBeforeDelayWritesNothing(t *testing.T) {
 	}
 }
 
+func TestReturningToSavedPageAfterLastPageBeforeDelayKeepsRead(t *testing.T) {
+	h := progressHarness(t, 6)
+	progressDelay = time.Hour
+	defer func() { progressDelay = 30 * time.Millisecond }()
+	ch1 := apitest.ChapterID(6, 1)
+	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
+	// Reach the last page (page 3 / 3) to queue a pending Read: true write.
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("reached last page", func() bool { return h.tt.HasText("3 / 3") })
+	// Turn back to the saved page (page 1 / 3) within the debounce window, triggering trackProgress -> Clear.
+	h.tt.Key(0, ui.KeyPageUp)
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("returned to saved page", func() bool { return h.tt.HasText("1 / 3") })
+	if !h.a.progress().Pending() {
+		t.Fatal("Pending Read write should not be discarded by Clear when returning to the saved page")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("return to details and save completion", func() bool {
+		return h.a.screen == screenMain && !h.a.progress().Pending() && h.fake.ChapterState(ch1).Read
+	})
+	if !h.hasSave(itoa(ch1) + ":1:read") {
+		t.Errorf("Expected saved progress with Read: true for chapter 1, got %q", h.saves())
+	}
+}
+
 func TestLeavingReaderWritesAtOnce(t *testing.T) {
 	h := progressHarness(t, 6)
 	progressDelay = time.Hour

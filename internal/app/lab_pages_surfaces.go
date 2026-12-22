@@ -222,7 +222,7 @@ func (l *labState) cardsPage() {
 							} else if item.fav || item.dl > 0 {
 								ui.Column().Style(s.Position(s.Absolute), s.Right(8), s.Top(8), s.Gap(4)).Children(func() {
 									if item.fav {
-										coverBadge(m.LibraryFavoriteBadge(), iconStarFill)
+										coverBadge(m.LibraryFavoriteBadge(), iconFavorite)
 									}
 									if item.dl > 0 {
 										coverBadge(m.LibraryDownloadedBadge(), iconDownloaded)

@@ -108,17 +108,17 @@ func (a *app) downloadLocs(locs []chapterLoc) {
 		}
 	}
 	if len(ids) == 0 {
-		a.downloadNotice(a.messages().DownloadsSelectedAlreadyDownloaded())
+		a.downloadNotice(locales.Messages.DownloadsSelectedAlreadyDownloaded)
 		return
 	}
 	a.runDownload(downloadCommand{kind: downloadEnqueue, ids: ids})
 }
 
-func (a *app) downloadNotice(text string) {
+func (a *app) downloadNotice(msg actionMessage) {
 	if a.downloads == nil {
 		a.downloads = &downloads{}
 	}
-	a.downloads.notice = text
+	a.downloads.notice = msg
 }
 
 func (a *app) runDownload(cmd downloadCommand) {
@@ -133,15 +133,14 @@ func (a *app) runDownload(cmd downloadCommand) {
 	}
 	q := a.downloads
 	cmd.ids = slices.Clone(cmd.ids)
-	q.command, q.failed, q.actionErr, q.notice = &cmd, nil, nil, ""
+	q.command, q.failed, q.actionErr, q.notice = &cmd, nil, nil, nil
 	// Invalidate old queue snapshots at dispatch so an older poll cannot overwrite command state while the command runs.
 	q.revision++
 	q.pollID++
 	q.polling = false
 	s, ctx := a.conn, a.sessionCtx
-	m := a.messages()
 	a.later(func() func() {
-		deleted, count, err := executeDownload(ctx, s, cmd, m)
+		deleted, count, err := executeDownload(ctx, s, cmd)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -163,16 +162,16 @@ func (a *app) runDownload(cmd downloadCommand) {
 			if err != nil {
 				q.actionErr, q.failed = detailOf(err), &cmd
 			} else if cmd.kind == downloadUnread && count == 0 {
-				q.notice = a.messages().DownloadsNoUnreadChapters()
+				q.notice = locales.Messages.DownloadsNoUnreadChapters
 			} else {
-				q.notice = cmd.success(a.messages())
+				q.notice = cmd.success
 			}
 			a.scheduleDownloads(q)
 		}
 	})
 }
 
-func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand, m locales.Messages) ([]backend.Downloaded, int, error) {
+func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand) ([]backend.Downloaded, int, error) {
 	ids := cmd.ids
 	var err error
 	switch cmd.kind {
@@ -180,7 +179,7 @@ func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand, m
 		n := 0
 		if len(ids) > 0 {
 			if n, err = s.EnqueueUnread(ctx, ids); err != nil {
-				return nil, n, downloadResultError(err, m)
+				return nil, n, downloadResultError(err)
 			}
 		}
 		if len(cmd.works) > 0 {
@@ -189,7 +188,7 @@ func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand, m
 				err = s.EnqueueDownloads(ctx, chapters)
 			}
 			if err != nil {
-				return nil, n, downloadResultError(err, m)
+				return nil, n, downloadResultError(err)
 			}
 			n += len(chapters)
 		}
@@ -218,14 +217,14 @@ func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand, m
 		err = s.SetDownloading(ctx, false)
 	case downloadDelete:
 		r, err := s.DeleteDownloads(ctx, ids)
-		return r, len(ids), downloadResultError(err, m)
+		return r, len(ids), downloadResultError(err)
 	default:
 		err = catalogError(locales.Messages.DownloadsOperationUnsupported)
 	}
-	return nil, len(ids), downloadResultError(err, m)
+	return nil, len(ids), downloadResultError(err)
 }
 
-func downloadResultError(err error, m locales.Messages) error {
+func downloadResultError(err error) error {
 	if errors.Is(err, backend.ErrIncomplete) {
 		return catalogError(locales.Messages.DownloadsMissingResult)
 	}
@@ -258,8 +257,8 @@ func (a *app) downloadFeedback() {
 		if q.failed != nil {
 			t.Timeout = -1 // Keep the retry available until the user acts.
 		}
-	case q.notice != "":
-		t.Title = q.notice
+	case q.notice != nil:
+		t.Title = q.notice.text(m)
 	}
 	key := t.Type + "|" + t.Title
 	if key == q.toastKey {
@@ -274,7 +273,7 @@ func (a *app) downloadFeedback() {
 	}
 	if q.command == nil {
 		// Clear dismissed or expired feedback so it does not reappear after navigation.
-		t.OnClose = func() { q.notice, q.actionErr, q.failed = "", nil, nil }
+		t.OnClose = func() { q.notice, q.actionErr, q.failed = nil, nil, nil }
 	}
 	a.toast(t)
 }
@@ -284,7 +283,7 @@ const downloadToast = "download"
 func (a *app) showDownloadedLibrary() {
 	a.section, a.detail, a.menu, a.filterOpen, a.filterMotion = sectionLib, nil, nil, false, popMotion{}
 	a.picking, a.picked = false, nil
-	a.shelf.category, a.shelf.query, a.shelf.filter = allCategories, "", shelfFilter{dl: triOnly}
+	a.shelf.key, a.shelf.query, a.shelf.filter = allShelves, "", shelfFilter{dl: triOnly}
 	a.shelfList.ScrollTo(0, style.Start)
 	a.loadLibrary()
 }

@@ -198,21 +198,17 @@ func TestLibraryCategoryWritesKeepOtherCategoriesAndSelection(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.a.picking, h.a.picked = true, map[int]bool{1: true, 3: true}
 	ids := []int{1, 3, 1}
-	h.a.changeLibraryCategory(ids, 2, true)
+	h.setShelf(shelfKey{shelfCategory, 2}, true, ids...)
 	ids[0] = 2
-	h.until("bulk category assignment", func() bool { return !h.a.libraryWriting })
+	h.shelvesIdle()
 	if !slices.Equal(h.a.mangaByID(1).categories, []int{1, 2}) || !slices.Equal(h.a.mangaByID(3).categories, []int{2}) {
 		t.Fatal("Adding the category overwrote unrelated categories or did not update the entire selection")
 	}
 	if !h.a.picking || !h.a.picked[1] || !h.a.picked[3] {
 		t.Fatal("The bulk selection was lost after changing categories")
 	}
-	choices := h.a.libraryCategoryChoices([]int{1, 3})
-	if len(choices) != 2 || choices[0].inAll || !choices[1].inAll {
-		t.Fatal("The category picker included Default or confused partial membership with full membership")
-	}
-	h.a.changeLibraryCategory([]int{1, 3}, 2, false)
-	h.until("bulk category removal completed", func() bool { return !h.a.libraryWriting })
+	h.setShelf(shelfKey{shelfCategory, 2}, false, 1, 3)
+	h.shelvesIdle()
 	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || !h.a.mangaByID(3).inCategory(h.a.defaultCategory(), h.a.defaultCategory()) {
 		t.Fatal("Removing the category changed unrelated categories or did not restore Default")
 	}
@@ -226,14 +222,14 @@ func TestLibraryCategoryWritesKeepOtherCategoriesAndSelection(t *testing.T) {
 func TestLibraryCategoryFailureKeepsDataAndCanRetry(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.fake.SetFailWrites(true)
-	h.a.changeLibraryCategory([]int{1}, 2, true)
-	h.until("category action failure", func() bool { return !h.a.libraryWriting })
-	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || h.shownText(zh.LibraryCategoryChangeFailedDetail("")) == "" {
+	h.setShelf(shelfKey{shelfCategory, 2}, true, 1)
+	h.shelvesIdle()
+	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || h.shownText(zh.ShelfPutFailed("完结", "")) == "" {
 		t.Fatal("The category failure produced no notice or changed local categories before confirmation")
 	}
 	h.fake.SetFailWrites(false)
-	h.a.changeLibraryCategory([]int{1}, 2, true)
-	h.until("category write retry succeeded", func() bool { return !h.a.libraryWriting })
+	h.setShelf(shelfKey{shelfCategory, 2}, true, 1)
+	h.shelvesIdle()
 	if !slices.Equal(h.a.mangaByID(1).categories, []int{1, 2}) {
 		t.Fatal("Retrying the category action did not succeed")
 	}
@@ -245,9 +241,10 @@ func TestLibraryCategoryRejectsDefaultAndStaleSelection(t *testing.T) {
 		ids []int
 		cat int
 	}{{[]int{1}, 0}, {[]int{1}, 999}, {[]int{1, 999}, 1}, {nil, 1}} {
-		h.a.changeLibraryCategory(tc.ids, tc.cat, true)
+		h.setShelf(shelfKey{shelfCategory, int64(tc.cat)}, true, tc.ids...)
 	}
-	if h.a.libraryWriting || h.fake.Requests("SetLibraryCategories") != 0 {
+	h.shelvesIdle()
+	if h.fake.Requests("SetLibraryCategories") != 0 {
 		t.Fatal("The Default category or a stale selection triggered a write")
 	}
 }
@@ -258,8 +255,8 @@ func TestLibraryCategoryOldSnapshotCannotUndoSavedCategories(t *testing.T) {
 	ready, release := gateDownloadResponse(t, h, "Library")
 	h.a.loadLibrary()
 	waitGatedResponse(t, ready)
-	h.a.changeLibraryCategory([]int{3}, 1, true)
-	h.until("categories saved", func() bool { return !h.a.libraryWriting })
+	h.setShelf(shelfKey{shelfCategory, 1}, true, 3)
+	h.until("categories saved", func() bool { return !h.a.shelfWrites.unsent() })
 	close(release)
 	// The library callback also reloads work marks, so the result count can exceed two. The callback clears busy.
 	h.until("stale category snapshot received", func() bool { return *applied >= 2 && !h.a.busy })
@@ -303,22 +300,32 @@ func TestLibraryAddDuringInitialLoadKeepsWholeLibrary(t *testing.T) {
 	}
 }
 
-func TestLibraryCategoryLastRemovalReturnsToAll(t *testing.T) {
+// Taking the last work off a shelf leaves the user there, with a way back. The
+// tab goes once they turn to another shelf.
+func TestLibraryLastRemovalStaysOnShelf(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	m := apitest.FakeManga(2)
 	m.Category = 0
 	h.fake.SetManga(2, m)
 	act(func() { h.a.loadLibrary() })()
 	h.until("one custom category remaining", func() bool { return !h.a.busy })
-	act(func() { h.a.screen, h.a.shelf.category = screenMain, 1 })()
+	act(func() { h.a.screen, h.a.shelf.key = screenMain, shelfKey{shelfCategory, 1} })()
 	h.tt.Frame()
 	if !h.tt.HasText("虚构作品 1") || h.tt.HasText("虚构作品 2") {
 		t.Fatal("The test did not enter the custom category")
 	}
-	act(func() { h.a.changeLibraryCategory([]int{1}, 1, false) })()
-	h.until("last title removed from the category", func() bool { return !h.a.libraryWriting })
-	if h.a.shelf.category != allCategories || !h.tt.HasText("虚构作品 1") || !h.tt.HasText("虚构作品 2") || !h.tt.HasText("虚构作品 3") {
-		t.Fatal("After the empty category was hidden, the view did not return to All and the title became inaccessible")
+	h.setShelf(shelfKey{shelfCategory, 1}, false, 1)
+	h.shelvesIdle()
+	shelf, _ := h.a.bookshelf(shelfKey{shelfCategory, 1})
+	h.tt.Advance(time.Second)
+	if h.a.shelf.key != shelf.key || !h.tt.HasText(zh.ShelfEmpty(shelf.name)) || !h.tt.HasText(zh.LibraryCategoryTab(0, shelf.name)) {
+		t.Fatalf("the emptied shelf is not shown: %q", h.tt.Texts())
+	}
+	h.click(zh.LibraryAllTab(3))
+	h.tt.Advance(time.Second)
+	h.tt.Frame()
+	if h.a.shelf.key != allShelves || !h.tt.HasText("虚构作品 1") || h.tt.HasText(zh.LibraryCategoryTab(0, shelf.name)) {
+		t.Fatalf("the empty tab outlived its selection: %q", h.tt.Texts())
 	}
 }
 
@@ -474,9 +481,9 @@ func TestRemoveLibraryUpdatesCachedSourceBadge(t *testing.T) {
 	h.click(zh.BrowseCardInLibraryLabel("虚构作品 1"))
 	h.until("details loaded", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.click(zh.DetailInLibrary())
+	h.click(zh.DetailMoreActions())
 	h.click(zh.DetailRemoveLibrary())
-	h.click(zh.DetailInLibrary())
+	h.click(zh.DetailMoreActions())
 	h.click(zh.DetailConfirmRemoveLibrary())
 	h.until("removal completed", func() bool { return !h.a.libraryWriting && h.tt.HasText(zh.LibraryAddToLibrary()) })
 	h.click(zh.BrowseSourceBack())
@@ -563,22 +570,24 @@ func TestRemoveLibraryConfirmExpires(t *testing.T) {
 	}
 }
 
-func TestRemoveLibraryEmptyCategoryReturnsToAll(t *testing.T) {
+func TestRemoveLibraryLastWorkStaysOnShelf(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	m := apitest.FakeManga(2)
 	m.Category = 0
 	h.fake.SetManga(2, m)
 	act(func() { h.a.loadLibrary() })()
 	h.until("one custom category remaining", func() bool { return !h.a.busy })
-	act(func() { h.a.screen, h.a.shelf.category = screenMain, 1 })()
+	act(func() { h.a.screen, h.a.shelf.key = screenMain, shelfKey{shelfCategory, 1} })()
 	h.tt.Frame()
 	if !h.tt.HasText("虚构作品 1") || h.tt.HasText("虚构作品 2") {
 		t.Fatal("The test did not enter the custom category")
 	}
 	act(func() { h.a.removeLibrary([]int{1}) })()
 	h.until("last title removed from the category", func() bool { return !h.a.libraryWriting })
-	if h.a.shelf.category != allCategories || !h.tt.HasText("虚构作品 2") || !h.tt.HasText("虚构作品 3") {
-		t.Fatal("Removing the last title from the category did not return to All")
+	shelf, _ := h.a.bookshelf(shelfKey{shelfCategory, 1})
+	h.tt.Frame()
+	if h.a.shelf.key != shelf.key || !h.tt.HasText(zh.ShelfEmpty(shelf.name)) {
+		t.Fatalf("the emptied shelf is not shown: %q", h.tt.Texts())
 	}
 }
 

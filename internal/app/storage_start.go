@@ -28,16 +28,75 @@ func storageError(m locales.Messages, err error) string {
 	return m.SettingsStorageFailed()
 }
 
+type storageStartWindow interface {
+	IsMinimized() bool
+	Restore()
+	Show()
+	Focus()
+	Update(fn func())
+	Destroy()
+	OnClose(fn func(e *mygo.CloseEvent)) func()
+	Message(opts mygo.MessageOptions) (mygo.MessageResult, error)
+}
+
+type storageStartHost interface {
+	Locale() string
+	NewWindow(opts mygo.WindowOptions) storageStartWindow
+	OnBeforeQuit(fn func(e *mygo.QuitEvent)) func()
+	OnSecondInstance(fn func(args []string, workingDir string)) func()
+	OnActivate(fn func(hasVisibleWindows bool)) func()
+	OpenPath(path string) error
+	Quit()
+}
+
+type mygoStorageStartWindow struct {
+	w *mygo.Window
+}
+
+func (w mygoStorageStartWindow) IsMinimized() bool                        { return w.w.IsMinimized() }
+func (w mygoStorageStartWindow) Restore()                                 { w.w.Restore() }
+func (w mygoStorageStartWindow) Show()                                    { w.w.Show() }
+func (w mygoStorageStartWindow) Focus()                                   { w.w.Focus() }
+func (w mygoStorageStartWindow) Update(fn func())                         { w.w.Update(fn) }
+func (w mygoStorageStartWindow) Destroy()                                 { w.w.Destroy() }
+func (w mygoStorageStartWindow) OnClose(fn func(*mygo.CloseEvent)) func() { return w.w.OnClose(fn) }
+func (w mygoStorageStartWindow) Message(opts mygo.MessageOptions) (mygo.MessageResult, error) {
+	opts.Parent = w.w
+	return mygo.Dialog.Message(opts)
+}
+
+type mygoStorageStartHost struct{}
+
+func (mygoStorageStartHost) Locale() string { return mygo.App.Locale() }
+func (mygoStorageStartHost) NewWindow(opts mygo.WindowOptions) storageStartWindow {
+	return mygoStorageStartWindow{w: mygo.NewWindow(opts)}
+}
+func (mygoStorageStartHost) OnBeforeQuit(fn func(*mygo.QuitEvent)) func() {
+	return mygo.App.OnBeforeQuit(fn)
+}
+func (mygoStorageStartHost) OnSecondInstance(fn func([]string, string)) func() {
+	return mygo.App.OnSecondInstance(fn)
+}
+func (mygoStorageStartHost) OnActivate(fn func(bool)) func() {
+	return mygo.App.OnActivate(fn)
+}
+func (mygoStorageStartHost) OpenPath(path string) error { return mygo.Shell.OpenPath(path) }
+func (mygoStorageStartHost) Quit()                      { mygo.App.Quit() }
+
 // Before the main window, tray, deep links, and Dialer can use configuration, only this startup task may change the data directory.
 func prepareStorage(cfg *config, dir string, launch func()) {
+	prepareStorageWithHost(cfg, dir, launch, mygoStorageStartHost{}, cfg.applyStorage)
+}
+
+func prepareStorageWithHost(cfg *config, dir string, launch func(), host storageStartHost, apply func(context.Context, string) error) {
 	p := cfg.StoragePlan
 	if p == nil {
 		launch()
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	m := locales.In(mygo.App.Locale())
-	win := mygo.NewWindow(mygo.WindowOptions{Title: m.SettingsTabStorage(), Width: 520, Height: 200, Content: ui.View(func() {
+	m := locales.In(host.Locale())
+	win := host.NewWindow(mygo.WindowOptions{Title: m.SettingsTabStorage(), Width: 520, Height: 200, Content: ui.View(func() {
 		ui.Column().Style(s.Padding(24), s.Gap(16)).Children(func() {
 			ui.Text(m.SettingsStorageWorking())
 			if p.Action == moveShiki {
@@ -45,11 +104,44 @@ func prepareStorage(cfg *config, dir string, launch func()) {
 			}
 		})
 	})})
+	present := func() {
+		if win.IsMinimized() {
+			win.Restore()
+		}
+		win.Show()
+		win.Focus()
+	}
+	done := false
 	quit := false
-	win.OnClose(func(e *mygo.CloseEvent) { e.PreventDefault(); quit = true; cancel() })
-	off := mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) { e.PreventDefault(); quit = true; cancel() })
+	offClose := win.OnClose(func(e *mygo.CloseEvent) {
+		if !done {
+			e.PreventDefault()
+			cancel()
+		}
+		quit = true
+	})
+	offQuit := host.OnBeforeQuit(func(e *mygo.QuitEvent) {
+		if !done {
+			e.PreventDefault()
+			cancel()
+		}
+		quit = true
+	})
+	offSecond := host.OnSecondInstance(func([]string, string) { present() })
+	offActivate := host.OnActivate(func(bool) { present() })
+	cleaned := false
+	cleanup := func() {
+		if cleaned {
+			return
+		}
+		cleaned = true
+		offClose()
+		offQuit()
+		offSecond()
+		offActivate()
+	}
 	go func() {
-		err := cfg.applyStorage(ctx, dir)
+		err := apply(ctx, dir)
 		cancel()
 		if err != nil {
 			if saveErr := cfg.setStoragePlan(nil); saveErr != nil {
@@ -57,19 +149,28 @@ func prepareStorage(cfg *config, dir string, launch func()) {
 			}
 		}
 		win.Update(func() {
-			off()
+			done = true
 			if quit {
+				cleanup()
 				win.Destroy()
-				mygo.App.Quit()
+				host.Quit()
 				return
 			}
 			if err != nil && !errors.Is(err, context.Canceled) {
-				mygo.Dialog.Message(mygo.MessageOptions{Parent: win, Title: m.SettingsTabStorage(), Message: storageError(m, err)})
+				present()
+				win.Message(mygo.MessageOptions{Title: m.SettingsTabStorage(), Message: storageError(m, err)})
 			} else if err == nil && p.Action == moveShiki {
-				result, _ := mygo.Dialog.Message(mygo.MessageOptions{Parent: win, Title: m.SettingsTabStorage(), Message: m.SettingsStorageDone(), Detail: p.To, Buttons: []string{m.CommonDone(), m.SettingsStorageOpenOld()}})
-				if result.Button == 1 {
-					mygo.Shell.OpenPath(p.From)
+				present()
+				result, _ := win.Message(mygo.MessageOptions{Title: m.SettingsTabStorage(), Message: m.SettingsStorageDone(), Detail: p.To, Buttons: []string{m.CommonDone(), m.SettingsStorageOpenOld()}})
+				if result.Button == 1 && !quit {
+					host.OpenPath(p.From)
 				}
+			}
+			cleanup()
+			if quit {
+				win.Destroy()
+				host.Quit()
+				return
 			}
 			launch()
 			win.Destroy()

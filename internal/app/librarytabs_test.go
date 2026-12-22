@@ -37,5 +37,5 @@ func TestLibraryCategoryTabsScroll(t *testing.T) {
 		t.Fatalf("The last category remained outside the window after horizontal scrolling: %+v", last)
 	}
 	h.click(label(8))
-	h.until("last category selected", func() bool { return h.a.shelf.category == 8 })
+	h.until("last category selected", func() bool { return h.a.shelf.key.id == 8 })
 }

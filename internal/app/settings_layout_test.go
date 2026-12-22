@@ -3,6 +3,8 @@ package app
 import (
 	"testing"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -67,4 +69,148 @@ func TestToggleKnobContrastsInDark(t *testing.T) {
 	if d := track - knob; d < 128 {
 		t.Fatalf("Enabled switch knob is too close in brightness to its background: background %d, knob %d", track, knob)
 	}
+}
+
+// Quality validation errors on download conversion rules must render below the control row
+// so narrow windows (860x720) do not push the delete button past the clipped section edge.
+func TestSettingsDownloadConversionQualityErrorLayout(t *testing.T) {
+	const winW, winH = 860, 720
+	q85 := 0.85
+
+	cases := []struct {
+		name   string
+		locale string
+		dark   bool
+	}{
+		{"en-light", "en", false},
+		{"en-dark", "en", true},
+		{"zh-light", "zh-Hans", false},
+		{"zh-dark", "zh-Hans", true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.tt.Resize(float32(winW), float32(winH))
+			h.connect()
+			h.until("library", func() bool { return len(h.a.mangas) > 0 })
+			h.tt.SetLocale(tc.locale)
+			h.tt.SetDark(tc.dark)
+
+			m := locales.In(tc.locale)
+			openSettingsTab(h, "downloads")
+			h.until("download settings loaded", func() bool {
+				ds := h.a.downloadSettings
+				return ds != nil && !ds.loading && ds.global != nil && ds.personal != nil
+			})
+
+			// Seed synthetic conversion rules: one lossy (WebP) and one lossless (PNG).
+			rules := []backend.DownloadConversion{
+				{MIMEType: "image/png", Target: "image/webp", Quality: &q85},
+				{MIMEType: "image/jpeg", Target: "image/png"},
+			}
+			finishTestDownloadSettingsSave(h, h.a.downloadSettings, h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{Conversions: &rules}))
+			h.tt.Frame()
+
+			delLabel := m.SettingsConversionDelete("PNG")
+			delJPEGLabel := m.SettingsConversionDelete("JPEG")
+			scrollInto(h, delLabel)
+			h.until("conversion rows visible", func() bool {
+				_, ok1 := h.tt.Find(delLabel)
+				_, ok2 := h.tt.Find(delJPEGLabel)
+				return ok1 && ok2
+			})
+
+			// Ensure PNG target row has no quality input.
+			if _, ok := h.tt.Find(m.SettingsConversionQuality("JPEG")); ok {
+				t.Fatalf("lossless PNG target row should not render a quality input")
+			}
+
+			delBefore, ok := h.tt.Find(delLabel)
+			if !ok {
+				t.Fatalf("delete button %q missing before error", delLabel)
+			}
+			delJPEGBefore, _ := h.tt.Find(delJPEGLabel)
+			rowGapBefore := delJPEGBefore.Y - delBefore.Y
+
+			// Trigger quality validation error via draft input + Save button.
+			d := h.a.settingTexts["dlconv-image/png-q"]
+			if d == nil {
+				t.Fatalf("expected quality draft for dlconv-image/png-q")
+			}
+			act(func() { d.text = "999" })()
+			h.tt.Frame()
+			h.until("save button visible", func() bool {
+				_, ok := h.tt.Find(m.SettingsActionSave())
+				return ok
+			})
+			h.click(m.SettingsActionSave())
+			errMsg := m.SettingsConversionQualityError()
+			h.until("validation error visible", func() bool {
+				return h.tt.HasText(errMsg)
+			})
+			h.tt.Frame()
+
+			delRect, ok := h.tt.Find(delLabel)
+			if !ok {
+				t.Fatalf("delete button %q missing after error", delLabel)
+			}
+			saveRect, ok := h.tt.Find(m.SettingsActionSave())
+			if !ok {
+				t.Fatalf("save button %q missing after error", m.SettingsActionSave())
+			}
+			errRect, ok := h.tt.Find(errMsg)
+			if !ok {
+				t.Fatalf("error text %q missing", errMsg)
+			}
+
+			limit := float32(winW - shelfRight)
+			if right := delRect.X + delRect.W; right > limit+1 {
+				t.Errorf("%s: delete button right edge x=%.1f extends beyond content limit %.1f (rect=%+v, errRect=%+v)",
+					tc.name, right, limit, delRect, errRect)
+			}
+			if right := errRect.X + errRect.W; right > limit+1 {
+				t.Errorf("%s: error text right edge x=%.1f extends beyond content limit %.1f (errRect=%+v)",
+					tc.name, right, limit, errRect)
+			}
+			if errRect.Y < delRect.Y+delRect.H-1 {
+				t.Errorf("%s: error text (Y=%.1f) should sit below control row (del bottom=%.1f)",
+					tc.name, errRect.Y, delRect.Y+delRect.H)
+			}
+			if rectsOverlap(errRect, delRect) || rectsOverlap(errRect, saveRect) {
+				t.Errorf("%s: error text %+v overlaps action buttons (del=%+v, save=%+v)",
+					tc.name, errRect, delRect, saveRect)
+			}
+
+			// Editing the draft clears the validation error automatically.
+			act(func() { d.text = "80" })()
+			h.until("error cleared after edit", func() bool {
+				return !h.tt.HasText(errMsg) && d.err == nil
+			})
+
+			// Re-trigger error and verify clicking Undo clears it and restores compact row height.
+			act(func() { d.text = "999" })()
+			h.tt.Frame()
+			h.click(m.SettingsActionSave())
+			h.until("validation error re-triggered", func() bool {
+				return h.tt.HasText(errMsg)
+			})
+			h.click(m.SettingsActionUndo())
+			h.until("error cleared after undo", func() bool {
+				return !h.tt.HasText(errMsg)
+			})
+			h.tt.Frame()
+			delAfter, _ := h.tt.Find(delLabel)
+			delJPEGAfter, _ := h.tt.Find(delJPEGLabel)
+			rowGapAfter := delJPEGAfter.Y - delAfter.Y
+			if diff := rowGapAfter - rowGapBefore; diff < -1 || diff > 1 {
+				t.Errorf("%s: row height did not restore after clearing error (before gap=%.1f, after gap=%.1f)",
+					tc.name, rowGapBefore, rowGapAfter)
+			}
+		})
+	}
+}
+
+func rectsOverlap(a, b ui.Rect) bool {
+	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
 }

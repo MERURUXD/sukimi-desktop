@@ -392,8 +392,14 @@ func (a *app) syncReaderPrefs() {
 // is stored as overrides (a value equal to the global default is not one);
 // otherwise the global config changes.
 func (a *app) editPrefs(edit func(*config), names ...string) {
+	a.editPrefsFor(a.perWork(), edit, names...)
+}
+
+// editPrefsFor applies edit to this work's overrides when perWork and a.canPerWork()
+// are both true, or to the global config otherwise.
+func (a *app) editPrefsFor(perWork bool, edit func(*config), names ...string) {
 	r := a.reader
-	if r != nil && r.cfg != nil && a.perWork() {
+	if r != nil && r.cfg != nil && perWork && a.canPerWork() {
 		if rec := a.readerRecord(true); rec != nil {
 			c := *r.cfg
 			edit(&c)

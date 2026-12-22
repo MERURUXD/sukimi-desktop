@@ -53,7 +53,8 @@ func themeScope(body func()) {
 	}
 	c := ui.Current()
 	ui.DynamicOn(live(func() look {
-		p := c.Preferences()
+		_ = c.Preferences()
+		p := kitPrefs()
 		return look{c.Theme().Dark, p.HighContrast, p.ReduceMotion, p.ReduceTransparency, glassStyleNow == glassRegular}
 	}), func(look) { body() })
 }

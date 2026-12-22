@@ -160,7 +160,10 @@ func (a *app) shortcutsFeedback(lang string) {
 
 func (a *app) menuBarView(closeBar func()) {
 	c := ui.Current()
-	ui.Watch(func() bool { return c.Preferences().HighContrast }, func(hc, _ bool) {
+	ui.Watch(live(func() bool {
+		_ = c.Preferences()
+		return kitPrefs().HighContrast
+	}), func(hc, _ bool) {
 		light, dark := *appTheme(false, hc), *appTheme(true, hc)
 		c.SetThemes(&light, &dark)
 	})

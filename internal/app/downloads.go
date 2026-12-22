@@ -41,7 +41,7 @@ type downloads struct {
 	command   *downloadCommand
 	failed    *downloadCommand
 	actionErr catalogError
-	notice    string
+	notice    actionMessage
 	toastKey  string                      // Replace the current command toast only when its displayed state changes.
 	open      map[dlCell]*ui.Signal[bool] // Expansion state per work cell.
 
@@ -831,7 +831,7 @@ func (a *app) downloadsBar() {
 	if q == nil {
 		return
 	}
-	floatIslandLive("downloads-island", live(func() bool { return q.bar.stuck(&q.list) }), func() { a.downloadsIsland(q) })
+	a.floatIslandLive("downloads-island", live(func() bool { return q.bar.stuck(&q.list) }), func() { a.downloadsIsland(q) })
 }
 
 func (a *app) downloadsIsland(q *downloads) {
@@ -869,6 +869,9 @@ func (a *app) downloadsStatus(q *downloads) {
 			return style.Palette.TextMuted
 		})))
 		ui.Text(live(func() string {
+			if !q.loaded {
+				return ""
+			}
 			n := q.counts()
 			var parts []string
 			if k := n[backend.DownloadDownloading]; k > 0 {

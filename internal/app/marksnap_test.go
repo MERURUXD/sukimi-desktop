@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
@@ -45,7 +46,9 @@ func TestMarksSnapShownUntilFreshArrives(t *testing.T) {
 		t.Fatalf("Favorites should list title 2 from the snapshot; got %d titles", len(items))
 	}
 	writes := h.fake.Requests("SetGlobalMeta") + h.fake.Requests("SetGlobalMetas") + h.fake.Requests("DeleteGlobalMetas")
-	h.a.setFavorites([]int{3}, true)
+	if err := h.a.putOnShelf(onFavorite, []int{3}, true, false, nil); !errors.Is(err, errShelfNotReady) {
+		t.Fatalf("err = %v", err)
+	}
 	if got := h.fake.Requests("SetGlobalMeta") + h.fake.Requests("SetGlobalMetas") + h.fake.Requests("DeleteGlobalMetas"); got != writes {
 		t.Fatal("A server write was made using marks from the snapshot")
 	}

@@ -9,7 +9,7 @@ import (
 )
 
 func TestLibraryTouchBarCategoryFilterSortSelection(t *testing.T) {
-	a := &app{cfg: &config{}, libraryRev: 1, shelf: shelf{category: allCategories}, categories: []category{{id: 9, name: "Shelf"}}, mangas: []*manga{
+	a := &app{cfg: &config{}, libraryRev: 1, shelf: shelf{}, categories: []category{{id: 9, name: "Shelf"}}, mangas: []*manga{
 		{id: 1, title: "One", categories: []int{9}, downloaded: 1},
 		{id: 2, title: "Two", categories: []int{9}},
 		{id: 3, title: "Three", downloaded: 1},

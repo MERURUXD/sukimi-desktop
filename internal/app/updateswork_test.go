@@ -88,7 +88,7 @@ func TestUpdatesWorkFavoriteFollowsWork(t *testing.T) {
 	u.until("default order after work status loads", func() bool {
 		return u.a.marksReady(marks.Favorite) && u.a.updateWorks()[b] == a && first() == single.manga
 	})
-	act(func() { u.a.setFavorites([]int{b}, true) })()
+	u.setShelf(onFavorite, true, b)
 	u.until("work pinned after favoriting it from a secondary source", func() bool {
 		return u.a.isFavorite(a) && u.a.isFavorite(b) && first() == b
 	})
@@ -105,7 +105,7 @@ func TestUpdatesWorkFavoriteFollowsWork(t *testing.T) {
 	u.until("work still pinned after changing the preferred source", func() bool {
 		return u.a.marksReady(marks.Favorite) && u.a.updateWorks()[a] == b && first() == b
 	})
-	act(func() { u.a.setFavorites([]int{a}, false) })()
+	u.setShelf(onFavorite, false, a)
 	u.until("default order after removing the favorite from the original source", func() bool {
 		return !u.a.isFavorite(a) && !u.a.isFavorite(b) && first() == single.manga
 	})

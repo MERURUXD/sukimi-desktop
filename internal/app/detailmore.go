@@ -90,35 +90,16 @@ func (a *app) inLibrary(m *manga) bool {
 	return a.mangaByID(m.id) != nil
 }
 
-func (a *app) heroActions(d *detail) {
+// heroActions draws the buttons after "continue reading". compact leaves the
+// shelf buttons just their icons.
+func (a *app) heroActions(d *detail, compact func() bool) {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	inLib := live(func() bool { return a.libraryCard(d.m.id) != nil })
-	ui.Show(inLib, func() {
-		var libHov bool
-		b := iconPill(m.DetailInLibrary(), iconLibraryCheck).Tooltip(m.DetailInLibraryTooltip()).Checked(true).Style(
-			style.Width(36), style.Height(36), style.Radius(18), style.NoShrink(true),
-		)
-		tint := heroOnTint(t)
-		tintedGlassButton(b, tint)
-		b.OnHover(func(in bool) { libHov = in })
-		src := popSource{glass: true, hovered: &libHov, tint: tint, glyph: func() { ui.Icon(iconLibraryCheck).Style(style.Width(15), style.Height(15)) }}
-		a.actionMenu("library-actions", b, style.AnchorTopEnd, m.DetailLibraryActions(), src, func() []menuItem {
-			remove := m.DetailRemoveLibrary()
-			if a.removalConfirmed([]int{d.m.id}) {
-				remove = m.DetailConfirmRemoveLibrary()
-			}
-			return []menuItem{
-				{label: m.DetailChangeCategories(), icon: iconFolders, do: func() { a.openCategorySheet([]int{d.m.id}) }},
-				{label: remove, icon: iconTrash, danger: true, do: func() { a.askRemoveLibrary([]int{d.m.id}) }},
-			}
-		})
-	})
-	ui.Show(func() bool { return !inLib() }, func() {
+	ui.Show(live(func() bool { return a.libraryCard(d.m.id) == nil }), func() {
 		a.addPill(d.m)
 	})
-	a.favoritePill(d.m)
+	a.quickShelfPills(d, compact)
+	a.shelfPill(d)
 	var moreHov bool
 	more := iconPill(m.DetailMoreActions(), iconMore).Style(style.Width(36), style.Height(36), style.Radius(18), style.NoShrink(true))
 	more.OnHover(func(in bool) { moreHov = in })
@@ -135,7 +116,7 @@ func heroOnTint(t *ui.Theme) style.Color {
 
 // Hide migration for entries outside the library; only a collected entry can be the origin.
 func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Messages) []menuItem {
-	items := a.laterMenuItem(d.m.id)
+	var items []menuItem
 	if d.work != nil && d.work.supported {
 		items = append(items, menuItem{label: m.WorkSources(), icon: iconLink, do: func() { a.openWorkSources(d) }})
 	}
@@ -148,7 +129,6 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 			a.openMigration(from)
 		}})
 	}
-	items = append(items, a.shelveMenuItem(d.m.id)...)
 	items = append(items, a.nsfwMenuItem(d.m)...)
 	if len(items) > 0 {
 		items = append(items, menuItem{separator: true})
@@ -162,11 +142,15 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 		a.refreshWorkDetail(d)
 		a.reloadMembers(d)
 	}})
-	return append(items, menuItem{label: m.DetailOpenInBrowser(), icon: iconGlobe, do: func() {
+	items = append(items, menuItem{label: m.DetailOpenInBrowser(), icon: iconGlobe, do: func() {
 		if err := openMangaURL(d.realURL, openURL); err != nil {
 			a.fail(errorDetail(a.messages(), err))
 		}
 	}})
+	if a.libraryCard(d.m.id) == nil {
+		return items
+	}
+	return append(items, menuItem{separator: true}, a.removeItem([]int{d.m.id}, m.DetailRemoveLibrary(), m.DetailConfirmRemoveLibrary()))
 }
 
 func (a *app) heroCover(d *detail) ui.Element {
@@ -201,7 +185,7 @@ func (a *app) heroCover(d *detail) ui.Element {
 			return
 		}
 		d.zoom = true
-		d.coverNotice = ""
+		d.coverNotice = nil
 		a.loadFullCover(d)
 	}))
 	return cover
@@ -295,7 +279,7 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 				})
 				b.OnClick(act(func() {
 					s, ctx := a.conn, a.sessionCtx
-					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(text string) { d.coverNotice = text }, saveDialog: a.saveDialog(saveKindImage)}
+					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(msg actionMessage) { d.coverNotice = msg }, saveDialog: a.saveDialog(saveKindImage)}
 					if x.action == coverZoomSave {
 						actions.save(d.name(), d.m.path)
 					} else {
@@ -304,8 +288,8 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 				}))
 			}
 		})
-		ui.Show(live(func() bool { return d.coverNotice != "" }), func() {
-			ui.Text(live(func() string { return d.coverNotice })).Style(style.FontSize(fontBody), style.TextColor(white))
+		ui.Show(live(func() bool { return d.coverNotice != nil }), func() {
+			ui.Text(live(func() string { return d.coverNotice.text(locales.In(c.Locale())) })).Style(style.FontSize(fontBody), style.TextColor(white))
 		})
 		closeHov := ui.NewSignal(false)
 		closeBtn := ui.ButtonBase().Key("zoomclose").Label(m.DetailCloseEsc()).Tooltip(m.DetailCloseEsc()).Style(

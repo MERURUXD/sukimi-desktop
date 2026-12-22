@@ -132,7 +132,7 @@ func (a *app) goSpot(sp rewind.Spot, land **rewind.Spot) bool {
 	if r.here().id == sp.Chapter {
 		for i, p := range r.pages {
 			if r.stepOf(p).id == sp.Chapter && p.num == sp.Page {
-				r.index, r.pin, r.half = i, nil, 0
+				r.index, r.lastVisible, r.pin, r.pinEnd, r.half = i, i, nil, false, 0
 				if r.mode == "strip" {
 					r.list.ScrollTo(i, style.Start)
 				}
@@ -169,13 +169,14 @@ func (a *app) endRewind() {
 	}
 }
 
-// startRewind saves the current place and opens an earlier chapter.
+// startRewind holds the current place apart and opens an earlier chapter.
 func (a *app) startRewind(to step) {
 	r := a.reader
+	if to == r.here() {
+		return
+	}
 	origin := r.rewindSpot()
-	r.rewind = &rewind.Entry{Origin: origin, At: spotOf(to)}
-	a.saveRewind()
-	a.note(resumeStarted)
+	r.rewindPending = &rewind.Entry{Origin: origin, At: spotOf(to)}
 	a.pickChapter(to)
 }
 
@@ -200,13 +201,11 @@ func (a *app) pickListed(s step) {
 		return
 	}
 	origin, ok := r.rewindStep(pick.Origin)
-	if !ok || !r.ahead(s, origin) {
+	if !ok || !r.ahead(s, origin) || s == r.here() {
 		a.pickChapter(s)
 		return
 	}
-	r.rewind = &rewind.Entry{Origin: pick.Origin, At: spotOf(s)}
-	a.saveRewind()
-	a.note(resumeStarted)
+	r.rewindPending = &rewind.Entry{Origin: pick.Origin, At: spotOf(s)}
 	a.pickChapter(s)
 }
 

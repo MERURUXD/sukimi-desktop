@@ -93,7 +93,7 @@ type chapterView struct {
 	// Waiting for the selected source, or for any pending member when the combined view has no chapter rows yet.
 	loading bool
 	waiting *detail // selected member without chapter data; nil if there is no detail for it yet
-	// Cached compact column widths for narrow unified views (< chCompactAt), computed once per view/locale/year.
+	// Cached compact column widths for narrow chapter views (< chCompactAt), computed once per view/locale/year/read-time state.
 	compactReady               bool
 	compactMessages            locales.Messages
 	compactYear                int

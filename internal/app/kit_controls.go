@@ -303,6 +303,15 @@ func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 		}
 		stateFill(b, bg, tk.SurfaceHover, tk.SurfacePressed)
 		b.Style(style.TextColor(fg))
+		if tk.HighContrast {
+			// Reserve a 1 DIP border in idle state and only swap its color on hover to avoid toolbar layout shift.
+			b.Style(style.BorderWidth(1), style.BorderColor(style.Transparent))
+			if opts.On {
+				b.Style(style.BorderColor(tk.Border))
+			} else {
+				b.Style(style.Hover(style.BorderColor(tk.Border)))
+			}
+		}
 	}
 
 	hovered := ui.NewSignal(false)

@@ -98,7 +98,7 @@ func (a *app) readerPanelHead() ui.Element {
 			kitIconButton(label, iconDownloads, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM}).Key("save").OnClick(act(a.savePage))
 		})
 		if a.shell.setFullScreen != nil {
-			ui.DynamicOn(live(func() bool { return a.readerFull }), func(fullOn bool) {
+			ui.DynamicOn(live(a.isFullScreen), func(fullOn bool) {
 				label, shortcut, icon := m.ReaderFullScreen(), m.ReaderFullScreenShortcut(), iconZoom
 				if fullOn {
 					label, shortcut, icon = m.ReaderExitFullScreen(), m.ReaderExitFullScreenShortcut(), iconRestore

@@ -73,6 +73,9 @@ func Run() {
 			Content:   ui.View(a.view),
 			Hidden:    mygo.App.WasOpenedAtLogin(),
 		}))
+		if windowsUI {
+			watchWindowsBounds(win)
+		}
 		// Track main-window availability on the UI thread so dialogParent can be read safely from background goroutines.
 		var dialogParentVisible atomic.Bool
 		dialogParentVisible.Store(!mygo.App.WasOpenedAtLogin())
@@ -173,6 +176,7 @@ func Run() {
 		win.OnRestore(func() { dialogParentVisible.Store(true); back() })
 		win.OnClosed(func() { dialogParentVisible.Store(false) })
 		followMaximize(win)
+		followFullScreen(win, a)
 		if iconID := a.cfg.appIcon(); iconID != buildIcon {
 			if err := setWindowIcon(win, iconID); err != nil {
 				log.Printf("Could not set the window icon: %v", err)
@@ -363,4 +367,10 @@ func followMaximize(win *mygo.Window) {
 	refresh := func() { win.Update(touch) }
 	win.OnMaximize(refresh)
 	win.OnUnmaximize(refresh)
+}
+
+// followFullScreen keeps fullscreen UI and reader fullscreen ownership in sync with native transitions.
+func followFullScreen(win *mygo.Window, a *app) {
+	win.OnEnterFullScreen(func() { win.Update(touch) })
+	win.OnLeaveFullScreen(func() { win.Update(act(a.onLeaveFullScreen)) })
 }

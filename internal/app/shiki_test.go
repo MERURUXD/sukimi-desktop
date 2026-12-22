@@ -811,6 +811,9 @@ func TestShikiSettingsHideMarkPresets(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	openSettingsTab(h, "library")
+	h.until("shelf settings", func() bool { return h.tt.HasText(zh.SettingsManageShelves()) && h.a.inflight.Load() == 0 })
+	// Servers with these presets but without shelf support keep the category list.
+	act(func() { h.a.shelfDefs.list = nil })()
 	h.until("category rows", func() bool { return h.tt.HasText("追更") && h.tt.HasText("弃置") })
 	// Without the fix both presets are listed as ordinary categories; the discarded preset stays the only web shelf row.
 	shelves := 0

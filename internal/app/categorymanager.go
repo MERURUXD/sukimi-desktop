@@ -65,6 +65,7 @@ type categoryManager struct {
 	actionProblem bool
 	remove        *managedCategory
 	query         int
+	waiting       bool // Load once the shelf write in progress finishes.
 }
 
 func (m *categoryManager) visibleItems() []managedCategory {
@@ -107,6 +108,11 @@ func (a *app) loadCategoryManager() {
 		return
 	}
 	m.query++
+	if a.shelfWrites.busy[shelfLaneLibrary] {
+		m.state, m.waiting = loadState{loading: true}, true
+		return
+	}
+	m.waiting = false
 	query := m.query
 	a.libraryQuery++
 	libraryQuery, downloadRevision := a.libraryQuery, a.downloadSnapshot()
@@ -135,6 +141,7 @@ func (a *app) loadCategoryManager() {
 type categorySnapshot struct {
 	adultSources            map[string]bool
 	items                   []managedCategory
+	details                 []backend.CategoryDetail
 	categories              []category
 	mangas                  []*manga
 	categoryErr, libraryErr error
@@ -146,7 +153,7 @@ func readCategorySnapshot(ctx context.Context, s backend.Conn) categorySnapshot 
 	if errors.Is(err, backend.ErrIncomplete) {
 		err = catalogError(locales.Messages.LibraryCategoryLoadIncomplete)
 	}
-	snapshot.categoryErr = err
+	snapshot.categoryErr, snapshot.details = err, cats
 	for _, n := range cats {
 		c := managedCategory{category: category{id: n.ID, name: n.Name, isDefault: n.Default},
 			order: n.Order, includeInUpdate: n.IncludeInUpdate, count: n.Count, markPreset: isMarkPreset(n.Category)}
@@ -188,7 +195,13 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 		a.acceptLibrarySnapshot(snapshot.mangas, snapshot.categories, snapshot.adultSources, downloadRevision, progressRevision)
 		a.startCoverWorkers()
 	}
+	if a.shelfWrites.awaitingLibrary() || !a.shelfDefs.loaded {
+		a.loadLibrary() // This load superseded the one that would have settled the writes or named the shelves.
+	}
 	if snapshot.categoryErr == nil {
+		if a.shelfDefs.list != nil {
+			a.acceptShelfDefs(snapshot.details)
+		}
 		a.categories = nil
 		for _, c := range m.items {
 			if c.editable() || c.isDefault {
@@ -197,7 +210,7 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 		}
 		a.libraryRev++
 		a.pruneCategoryRefs()
-		a.validateLibraryCategory()
+		a.validateShelfKey()
 	}
 	m.state = loadState{loaded: len(problems) == 0}
 	if len(problems) > 0 {
@@ -308,42 +321,53 @@ type categoryChange struct {
 }
 
 func (a *app) writeCategory(change categoryChange) {
-	if !a.startLibraryWrite() {
-		return
+	m, action := a.categoryManager, change.action
+	started := a.runCategoryWrite(action, func(ctx context.Context, s backend.Conn) error { return change.save(ctx, s) }, func(snapshot categorySnapshot, err error) {
+		if err == nil && snapshot.categoryErr == nil && !change.matches(m) {
+			err = catalogError(locales.Messages.LibraryRereadDidNotConfirm)
+		}
+		m.actionProblem = err != nil || m.state.err != nil
+		m.actionStatus = categoryResult(action, err, m.state.err)
+		if !m.actionProblem {
+			m.remove = nil
+		}
+		switch {
+		case a.categoryTabShown():
+		case m.actionProblem:
+			a.fail(m.actionStatus.text(a.messages()))
+		default:
+			a.say(m.actionStatus.text(a.messages()))
+		}
+	})
+	if started {
+		m.actionStatus = func(msgs locales.Messages) string { return msgs.LibraryCategoryWorking(action.label(msgs)) }
+	}
+}
+
+// runCategoryWrite runs save alone among library writes, then reads the
+// categories and library back. done runs with the new state in place.
+func (a *app) runCategoryWrite(action categoryAction, save func(context.Context, backend.Conn) error, done func(categorySnapshot, error)) bool {
+	if a.categoryManager == nil || !a.startLibraryWrite() {
+		return false
 	}
 	m, s, ctx := a.categoryManager, a.conn, a.sessionCtx
 	m.query++
-	action := change.action
-	m.action, m.actionProblem = action, false
-	m.actionStatus = func(msgs locales.Messages) string { return msgs.LibraryCategoryWorking(action.label(msgs)) }
+	m.action, m.actionStatus, m.actionProblem = action, nil, false
 	m.state.loading = false
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
 	a.later(func() func() {
-		err := change.save(ctx, s)
+		err := save(ctx, s)
 		// An error can arrive after the server applied a write. Reload both caches; recovery is read-only and does not repeat the write.
 		snapshot := readCategorySnapshot(ctx, s)
 		return func() {
 			a.endLibraryWrite()
 			m.action = categoryIdle
 			a.applyCategorySnapshot(m, snapshot, downloadRevision, progressRevision)
-			if err == nil && snapshot.categoryErr == nil && !change.matches(m) {
-				err = catalogError(locales.Messages.LibraryRereadDidNotConfirm)
-			}
-			m.actionProblem = err != nil || m.state.err != nil
-			m.actionStatus = categoryResult(action, err, m.state.err)
-			if !m.actionProblem {
-				m.remove = nil
-			}
-			switch {
-			case a.categoryTabShown():
-			case m.actionProblem:
-				a.fail(m.actionStatus.text(a.messages()))
-			default:
-				a.say(m.actionStatus.text(a.messages()))
-			}
+			done(snapshot, err)
 		}
 	})
+	return true
 }
 
 func categoryResult(action categoryAction, err error, refreshErr catalogError) actionMessage {

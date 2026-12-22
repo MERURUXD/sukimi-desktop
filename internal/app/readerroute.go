@@ -518,12 +518,12 @@ func (a *app) fixRoute(f routeFix) {
 	}
 }
 
-// skipDuplicate clears pending progress for s and suppresses page and finished progress for it. The session path skips it during automatic navigation.
+// skipDuplicate drops pending progress for s and suppresses page and finished progress for it. The session path skips it during automatic navigation.
 func (a *app) skipDuplicate(s step) {
 	r := a.reader
 	rt := r.rt
 	rt.dupes[s.id] = true
-	a.progress().Clear(s.id)
+	a.progress().Drop(s.id)
 	p := rt.path.Skip(rt.unified(), ref(s))
 	o := rt.plan(p, s)
 	if o.kind == onGo {

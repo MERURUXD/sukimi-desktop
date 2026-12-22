@@ -168,6 +168,7 @@ var (
 	iconPin             = registerLineIcon("pin", lineicon.VariantOutline)
 	iconPinned          = registerLineIcon("pin", lineicon.VariantFill)
 	iconStar            = registerLineIcon("star", lineicon.VariantOutline)
+	iconFavorite        = registerLineIcon("heart", lineicon.VariantFill)
 	iconStarFill        = registerLineIcon("star", lineicon.VariantFill)
 	iconChapters        = registerLineIcon("list", lineicon.VariantOutline)
 	iconMulti           = registerLineIcon("list-checks", lineicon.VariantOutline)
@@ -181,33 +182,32 @@ var (
 
 // General actions and states.
 var (
-	iconPlus           = registerLineIcon("plus", lineicon.VariantOutline)
-	iconCheck          = registerLineIcon("check", lineicon.VariantOutline)
-	iconCheckAll       = registerLineIcon("check-check", lineicon.VariantOutline)
-	iconCircleCheck    = registerLineIcon("circle-check", lineicon.VariantOutline)
-	iconRefresh        = registerLineIcon("sync", lineicon.VariantOutline)
-	iconDownloaded     = iconDownloads
-	iconPull           = iconDownloads
-	iconPush           = registerLineIcon("upload", lineicon.VariantOutline)
-	iconCopy           = registerLineIcon("copy", lineicon.VariantOutline)
-	iconZoom           = registerLineIcon("maximize", lineicon.VariantOutline)
-	iconExternal       = registerLineIcon("external-link", lineicon.VariantOutline)
-	iconGlobe          = registerLineIcon("globe", lineicon.VariantOutline)
-	iconVersions       = iconLabLayers
-	iconLink           = registerLineIcon("link", lineicon.VariantOutline)
-	iconCircle         = registerLineIcon("circle", lineicon.VariantOutline)
-	iconMore           = registerLineIcon("more-horizontal", lineicon.VariantOutline)
-	iconEye            = registerLineIcon("eye", lineicon.VariantOutline)
-	iconEyeOff         = registerLineIcon("eye-off", lineicon.VariantOutline)
-	iconPencil         = registerLineIcon("pencil", lineicon.VariantOutline)
-	iconRename         = registerLineIcon("pencil-line", lineicon.VariantOutline)
-	iconFilePlus       = registerLineIcon("file-plus", lineicon.VariantOutline)
-	iconFolders        = registerLineIcon("folders", lineicon.VariantOutline)
-	iconTrash          = registerLineIcon("trash", lineicon.VariantOutline)
-	iconArchive        = registerLineIcon("archive", lineicon.VariantOutline)
-	iconArchiveRestore = registerLineIcon("archive-restore", lineicon.VariantOutline)
-	iconClockPlus      = registerLineIcon("clock-plus", lineicon.VariantOutline)
-	iconClockCheck     = registerLineIcon("clock-check", lineicon.VariantOutline)
+	iconPlus        = registerLineIcon("plus", lineicon.VariantOutline)
+	iconCheck       = registerLineIcon("check", lineicon.VariantOutline)
+	iconCheckAll    = registerLineIcon("check-check", lineicon.VariantOutline)
+	iconCircleCheck = registerLineIcon("circle-check", lineicon.VariantOutline)
+	iconRefresh     = registerLineIcon("sync", lineicon.VariantOutline)
+	iconDownloaded  = iconDownloads
+	iconPull        = iconDownloads
+	iconPush        = registerLineIcon("upload", lineicon.VariantOutline)
+	iconCopy        = registerLineIcon("copy", lineicon.VariantOutline)
+	iconZoom        = registerLineIcon("maximize", lineicon.VariantOutline)
+	iconExternal    = registerLineIcon("external-link", lineicon.VariantOutline)
+	iconGlobe       = registerLineIcon("globe", lineicon.VariantOutline)
+	iconVersions    = iconLabLayers
+	iconShelves     = iconLabLayers
+	iconLink        = registerLineIcon("link", lineicon.VariantOutline)
+	iconCircle      = registerLineIcon("circle", lineicon.VariantOutline)
+	iconMore        = registerLineIcon("more-horizontal", lineicon.VariantOutline)
+	iconEye         = registerLineIcon("eye", lineicon.VariantOutline)
+	iconEyeOff      = registerLineIcon("eye-off", lineicon.VariantOutline)
+	iconPencil      = registerLineIcon("pencil", lineicon.VariantOutline)
+	iconRename      = registerLineIcon("pencil-line", lineicon.VariantOutline)
+	iconFilePlus    = registerLineIcon("file-plus", lineicon.VariantOutline)
+	iconTrash       = registerLineIcon("trash", lineicon.VariantOutline)
+	iconArchive     = registerLineIcon("archive", lineicon.VariantOutline)
+	iconClockPlus   = registerLineIcon("clock-plus", lineicon.VariantOutline)
+	iconClockCheck  = registerLineIcon("clock-check", lineicon.VariantOutline)
 )
 
 // Component Lab-only icons.
@@ -267,6 +267,10 @@ var appIconGroups = []appIconGroup{
 			"file-plus", "folders", "trash", "archive", "archive-restore",
 			"clock-plus", "clock-check", "loader",
 		},
+	},
+	{
+		id:    "shelf",
+		icons: shelfIconNames,
 	},
 	{
 		id: "lab",

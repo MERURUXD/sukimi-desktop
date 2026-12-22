@@ -19,6 +19,9 @@ import (
 // Tests default to the alternate layout and can exercise either platform style (see platform_test.go).
 var macUI = runtime.GOOS == "darwin"
 
+// windowsUI enables Windows-specific workarounds such as main-window work-area clamping.
+var windowsUI = runtime.GOOS == "windows"
+
 // openWidgets opens desktop widget snapshot storage and the system widget center on macOS only.
 func openWidgets(dataDir string) (*widgetsnap.Store, func(kind string)) {
 	if !macUI || dataDir == "" {
@@ -97,12 +100,20 @@ func forOS(mac, other string) string {
 
 func zoomKeyName() string { return forOS("⌘", "Ctrl") }
 
-// zoomMods returns the modifier for wheel zoom.
+// zoomMods returns the modifier mask for wheel zoom.
 func zoomMods() ui.Modifiers {
 	if macUI {
 		return ui.Super | ui.Ctrl
 	}
 	return ui.Ctrl
+}
+
+// isZoomMods reports whether mods matches a single platform wheel-zoom modifier with no extra modifiers held.
+func isZoomMods(mods ui.Modifiers) bool {
+	if macUI {
+		return mods == ui.Super || mods == ui.Ctrl
+	}
+	return mods == ui.Ctrl
 }
 
 // moveMods selects the modifier for reordering Home cards with arrow keys; macOS reserves Ctrl+Left/Right for switching Spaces.
@@ -137,12 +148,15 @@ func macMenu(tag string, settings func()) *mygo.Menu {
 	})
 }
 
-// openSettingsCommand opens reader settings from the macOS Settings command when reading and does nothing before the main UI is ready.
+// openSettingsCommand opens reader settings from the macOS Settings command when reading and does nothing while a modal is active or before the main UI is ready.
 func (a *app) openSettingsCommand() {
+	if a.hasActiveModal() {
+		return
+	}
 	switch a.screen {
 	case screenReader:
-		// Keep the reader toolbar visible while the panel is open.
-		if r := a.reader; r != nil {
+		// Keep the reader toolbar visible while the panel is open, and skip states where the toolbar is absent or blocked.
+		if r := a.reader; r != nil && len(r.pages) > 0 && r.end == nil && r.ask == nil && a.motion == nil {
 			r.pop = popSettings
 		}
 	case screenMain:

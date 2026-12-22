@@ -297,6 +297,43 @@ func TestReaderRouteCorrections(t *testing.T) {
 	u.until("skipped chapter still on the route and reachable by going back", func() bool { return u.reading(1, "第 11 话", 1) })
 }
 
+// Skipping a duplicate within the debounce window after reaching its last page must still drop the pending finished write and leave the chapter unread.
+func TestReaderRouteSkipDuplicateOnLastPageBeforeDelay(t *testing.T) {
+	prevDelay := progressDelay
+	progressDelay = time.Hour
+	t.Cleanup(func() { progressDelay = prevDelay })
+
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
+	u.readAt(0, "第10话")
+	u.readThrough()
+	u.until("switch to B's Chapter 11", func() bool { return u.reading(1, "第 11 话", 1) })
+	u.a.progress().Flush()
+	u.until("chapter 10 write completed", u.flushed)
+
+	for range routePages - 1 {
+		u.tt.Key(0, ui.KeyPageDown)
+		u.tt.Frame()
+	}
+	u.until("last page of B's Chapter 11 with pending read write", func() bool {
+		return u.reading(1, "第 11 话", routePages) && u.a.progress().Pending()
+	})
+
+	u.tt.Advance(time.Second)
+	u.click(zh.ReaderRouteMenu())
+	u.until("correction menu", func() bool { return u.tt.HasText(zh.ReaderRouteSkip()) })
+	u.click(zh.ReaderRouteSkip())
+	u.until("skip B's Chapter 11 and read Chapter 12", func() bool { return u.reading(1, "第 12 话", 1) })
+
+	if u.a.progress().Pending() {
+		t.Error("Pending progress write remained after skipDuplicate")
+	}
+	u.a.progress().Flush()
+	u.until("write completion", u.flushed)
+	if read, last, at := u.state(1, "第 11 话"); read || last != 0 || at {
+		t.Errorf("Skipped chapter had progress written after reaching last page: read=%v, page %d, has reading time=%v", read, last, at)
+	}
+}
+
 // A missing source list does not block the next chapter from the same source, but it prevents confirming that the current chapter is the last.
 func TestReaderRoutePartialDoesNotGuess(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...)), 1)

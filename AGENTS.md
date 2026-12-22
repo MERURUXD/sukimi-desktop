@@ -53,7 +53,7 @@ MyGo Tester 共用进程状态，界面测试不用 `t.Parallel()`。清理测�
 - 每次提交和每个 PR 聚焦一件事。标题遵循 Conventional Commits，用英文 `type(scope)` 加中文概述，如 `fix(reader): 修复双页裁边后高度不一致`，破坏性变更标 `!`。正文用中文，内容自足，不引用本机资料。
 - 贡献者从分支向 main 提 PR，不直推 main。验证通过后默认 Ready for Review，尚未完成或明确要求时用 Draft。由维护者 squash 合并并沿用 PR 标题。
 - PR 用 `## Summary` 先放 diff 代码块列文件与改动，再说明原因。`## Evidence` 列命令、结果和**未验证**项及原因。`## Merge Danger` 用 **Door**（two-way / one-way）说明可逆性，用 **Blast Radius** 说明影响范围。
-- 所有涉及 UI 的 PR 都须在 `## Evidence` 附可直接查看的 **Before / After** 对照，按[验收与交付](design/foundations.md#验收与交付)核对现有设计。缺少对照时保留 Draft，审查通过前补齐。
+- 改动布局、视觉、交互或共享控件的 PR 须在 `## Evidence` 附可直接查看的 **Before / After** 截图，纯文案改动列出前后文字，可能影响排版时再附截图。按[验收与交付](design/foundations.md#验收与交付)核对现有设计。缺少应附的对照时保留 Draft，审查通过前补齐。
 - 配置与数据格式、数据写入与迁移、离线副本移动与清理、鉴权与会话、依赖次版本及以上升级、打包配置按高风险处理，补测试并说明风险。
 
 ## Code Review Rules

@@ -11,6 +11,11 @@ func (a *app) startLibraryAction() bool {
 	if a.libraryWriting {
 		return false
 	}
+	// Shelf writes do not disable controls, so say why nothing happened.
+	if a.shelfWrites.busy[shelfLaneLibrary] {
+		a.say(a.messages().LibraryStillRefreshing())
+		return false
+	}
 	// Cached categories and membership may be stale. Do not base edits on the snapshot and overwrite changes made elsewhere.
 	if a.libraryStale {
 		a.say(a.messages().LibraryStillRefreshing())
@@ -32,7 +37,8 @@ func (a *app) startLibraryAction() bool {
 // Centralize the restart here so no caller silently drops a reload, such as one needed for checkAway on window return.
 func (a *app) endLibraryWrite() {
 	a.libraryWriting = false
-	if !a.libraryPending {
+	a.kickShelfWrites()
+	if !a.libraryPending && !a.shelfWrites.awaitingLibrary() {
 		return
 	}
 	a.libraryPending = false
@@ -159,24 +165,27 @@ func (a *app) removeLibrary(ids []int) {
 				a.fail(a.messages().LibraryRemoveFailed(errorDetail(a.messages(), err)))
 				return
 			}
-			removed := slices.Clone(ids)
-			if selection.editor != nil {
-				for _, target := range selection.targets {
-					if card := a.shelfWorks[target.MangaID]; card != nil {
-						removed = append(removed, card.work.MangaIDs...)
-						for _, id := range card.work.MangaIDs {
-							delete(a.shelfWorks, id)
-						}
-					}
-				}
-			}
-			a.droppedFromLibrary(removed)
+			a.droppedWorks(ids, selection.targets)
 			a.removeConfirm = nil
 			if a.picking {
 				a.togglePicking()
 			}
 		}
 	})
+}
+
+// droppedWorks also covers the other sources of the works targets stand for.
+func (a *app) droppedWorks(ids []int, targets []backend.WorkLibraryTarget) {
+	removed := slices.Clone(ids)
+	for _, target := range targets {
+		if card := a.shelfWorks[target.MangaID]; card != nil {
+			removed = append(removed, card.work.MangaIDs...)
+			for _, id := range card.work.MangaIDs {
+				delete(a.shelfWorks, id)
+			}
+		}
+	}
+	a.droppedFromLibrary(removed)
 }
 
 // droppedFromLibrary records server-confirmed removals, keeping temporary entry objects so the UI need not wait for reload.
@@ -199,6 +208,5 @@ func (a *app) droppedFromLibrary(ids []int) {
 	}
 	a.mangas = slices.DeleteFunc(a.mangas, func(m *manga) bool { return removed[m.id] })
 	a.indexTags()
-	a.leaveEmptyLibraryCategory()
 	a.homeStale() // Updates includes only library titles. Mark its feed stale after removal so it can refetch.
 }

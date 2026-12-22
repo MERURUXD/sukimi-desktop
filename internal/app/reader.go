@@ -196,6 +196,7 @@ type reader struct {
 	accelerated bool
 	previewing  bool  // Preview only on visible pages, without changing prefetch or super-resolution settings.
 	pin         []int // Pinned two-page spread; see spreads.go.
+	pinEnd      bool  // Keep a provisional joinPrepend spread anchored to the chapter's last page until its dimensions are known.
 	half        int   // Half of a split wide page in reading order, with zero first. Ignored when the page is not split.
 	// Last displayed dimensions of the spread. settlePan corrects the offset after loading, cropping, a pin change, or window resize.
 	layoutKnown    bool // At least one page aspect is known, so the spread has usable dimensions.
@@ -235,7 +236,7 @@ type reader struct {
 	compareOrig bool // Hold O to show the original while image enhancement is enabled.
 	// A look-back at earlier chapters (readerrewind.go): the saved original place, a chapter pick that may start one, and the top-centre note.
 	rewind        *rewind.Entry
-	rewindPending *rewind.Entry // a timeline look-back held apart, so reading on meanwhile neither moves nor saves it, until its chapter replaces the pages
+	rewindPending *rewind.Entry // a look-back held apart, so reading on meanwhile neither moves nor saves it, until its chapter replaces the pages
 	rewindPick    *rewind.Entry
 	returned      rewind.Spot
 	returning     *rewind.Spot // the original place being returned to, until its chapter loads
@@ -459,7 +460,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				if opening != nil {
 					a.closeReader()
 				}
-				a.fail(readerLoadMessage(m, err))
+				a.fail(readerLoadMessage(a.messages(), err))
 				return
 			}
 			// A live refresh may have replaced the snapshot and moved the chapter index. Look it up again by ID.
@@ -676,6 +677,9 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 							r.continuing = nil
 						}
 					}
+					if r.returning != nil && r.returning.Chapter == s.id {
+						r.returning = nil
+					}
 					return
 				}
 			}
@@ -694,6 +698,9 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				}
 				if r.landing != nil && r.landing.Chapter == s.id {
 					r.landing = nil
+				}
+				if r.returning != nil && r.returning.Chapter == s.id {
+					r.returning = nil
 				}
 				a.crossFail(s, how, re, rerouting, err)
 				return
@@ -754,10 +761,17 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			}
 			// A silent append leaves the current page, zoom, and notices alone.
 			if how != joinAppend {
+				r.lastVisible = r.index
 				r.pin = nil // Clear the old spread pin on chapter entry; prepending can also shift page indices.
+				r.pinEnd = false
 				r.half = 0
 				if how == joinPrepend {
 					r.half = 1 // Enter a split last page at its second half when going backward.
+					if r.double() {
+						sp := r.spread()
+						r.index, r.pin = sp[0], slices.Clone(sp)
+						r.pinEnd = len(sp) > 1
+					}
 				}
 				r.notice = ""
 				r.pushed = false
@@ -785,8 +799,11 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 // shownRange returns the current spread in paged mode, or the visible rows in strip mode.
 func (r *reader) shownRange() (first, last int) {
 	if r.mode == "strip" {
-		if first, last := r.list.Visible(); last >= first && last >= 0 {
+		if first, last := r.list.Visible(); last >= first && first == r.index && last < len(r.pages) {
 			return first, last
+		}
+		if r.lastVisible >= r.index && r.lastVisible < len(r.pages) {
+			return r.index, r.lastVisible
 		}
 		return r.index, r.index
 	}
@@ -821,6 +838,14 @@ func (a *app) readerSettled() { a.readerShift(false) }
 
 func (a *app) readerShift(input bool) {
 	r := a.reader
+	if r.double() {
+		if len(r.pin) == 0 {
+			r.pin = slices.Clone(r.spread())
+		}
+	} else {
+		r.pin = nil
+		r.pinEnd = false
+	}
 	lo, hi := r.window()
 	dlo, dhi := r.decodeWindow()
 	for i := range r.pages {
@@ -874,14 +899,24 @@ func (r *reader) stopLoads() {
 	}
 }
 
-// cancelStaleLoads stops requests for removed pages or superseded reloads.
-// Their results would be discarded anyway, but without cancellation they
-// could continue using resources outside loadLimit.
+// cancelStaleLoads stops requests for removed pages, superseded reloads, or
+// pages outside the retention window, and resets loading state for remaining
+// pages so they can reload if visited again. Their results would be discarded
+// anyway, but without cancellation they could continue using resources outside
+// loadLimit and starve prefetch for the current window.
 func (r *reader) cancelStaleLoads() {
+	if len(r.loads) == 0 {
+		return
+	}
+	lo, hi := r.window()
 	for key, l := range r.loads {
-		if k := r.find(key); k < 0 || r.pages[k].reload != l.reload {
+		k := r.find(key)
+		if k < 0 || r.pages[k].reload != l.reload || k < lo || k > hi {
 			l.cancel()
 			delete(r.loads, key)
+			if k >= 0 && r.pages[k].reload == l.reload {
+				r.pages[k].loading = false
+			}
 		}
 	}
 }
@@ -1005,6 +1040,26 @@ func (a *app) loadPage(i int, look pageLook) {
 				return
 			}
 			p.aspect, p.width, p.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
+			if r.double() {
+				sp := r.spread()
+				if !slices.Equal(r.pin, sp) {
+					if r.pinEnd && len(r.pin) > 1 {
+						if last := r.pin[len(r.pin)-1]; last < len(r.pages) {
+							r.index, r.pin = last, nil
+							sp = r.spread()
+							r.index = sp[0]
+							r.seek = float64(r.pages[r.index].num + 1)
+							if !r.turned {
+								r.openedPage = r.pages[r.index].num
+							}
+						}
+					}
+					r.pin = slices.Clone(sp)
+					r.pinEnd = false
+				} else if r.pinEnd && !slices.ContainsFunc(sp, func(i int) bool { return r.pages[i].orig == 0 }) {
+					r.pinEnd = false
+				}
+			}
 			if keep {
 				p.data = data
 			}
@@ -1093,6 +1148,9 @@ func (a *app) turn(delta int) {
 	}
 	if t.held {
 		a.cross(crossing{kind: crossHeld, from: from, to: r.path[slices.Index(r.path, from)+1]})
+		if r.mode == "strip" && r.seesEnd() {
+			return
+		}
 	}
 	a.showSpread(t.index, t.pin, t.half)
 	if to := r.here(); to != from {
@@ -1115,6 +1173,14 @@ func (r *reader) target(delta int, autoNext bool) turnTarget {
 	// Visit both halves of a split page before leaving it.
 	if h := r.half + delta; r.halved() && (delta == 1 || delta == -1) && h >= 0 && h <= 1 {
 		return turnTarget{index: r.index, half: h}
+	}
+	// When the strip is already at the bottom with multiple short pages visible, r.index trails the last page;
+	// treat a forward turn as past-end (or hold at an appended chapter boundary) instead of scrolling in place.
+	if r.mode == "strip" && delta > 0 && len(r.pages) > 0 && r.seesEnd() {
+		if !autoNext && r.pages[r.index].step != r.pages[len(r.pages)-1].step {
+			return turnTarget{index: r.index, half: r.half, held: true}
+		}
+		return turnTarget{index: r.index, pin: r.pin, half: r.half, past: 1}
 	}
 	// Continue from the current spread in two-up mode; do not pair pages again from the start of the chapter.
 	cur := r.spread()
@@ -1195,7 +1261,7 @@ func (a *app) showSpread(i int, pin []int, half int) {
 	if i != r.index || half != r.half {
 		r.dropWait()
 	}
-	r.index, r.pin, r.half = i, pin, half
+	r.index, r.lastVisible, r.pin, r.pinEnd, r.half = i, i, pin, false, half
 	// Dismiss the page menu on navigation so it cannot act on a different spread.
 	if a.pageMenuOpen() {
 		a.menu = nil
@@ -1225,10 +1291,22 @@ func (a *app) goChapter(s step) {
 }
 
 func (a *app) setMode(mode string) {
-	if mode == a.pc().layout().mode {
+	a.setModeFor(a.perWork(), mode)
+}
+
+func (a *app) setWorkMode(mode string) {
+	a.setModeFor(a.canPerWork(), mode)
+}
+
+func (a *app) setModeFor(perWork bool, mode string) {
+	cfg := a.cfg
+	if perWork {
+		cfg = a.rc()
+	}
+	if mode == cfg.layout().mode {
 		return
 	}
-	a.editPrefs(func(c *config) { c.setReading(mode) }, "dir", "strip")
+	a.editPrefsFor(perWork, func(c *config) { c.setReading(mode) }, "dir", "strip")
 }
 
 // reflow rebuilds the layout for the new mode while keeping the current page.
@@ -1400,6 +1478,9 @@ func (a *app) stripScroll(ev ui.ScrollEvent) bool {
 	if ev.Mods&zoomMods() == 0 {
 		return false
 	}
+	if !isZoomMods(ev.Mods) || ev.Momentum {
+		return true
+	}
 	switch {
 	case ev.DY < 0:
 		r.stripWidth += 10
@@ -1532,7 +1613,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 	ui.Shortcut(ui.Shift, ui.KeyF10, guard(func() { a.openPageMenuByKey(c) }))
 	ui.Shortcut(0, ui.KeyZ, guard(func() {
 		if r.mode != "strip" {
-			a.setFit(cycleOption(readerFits, r.fit))
+			a.setWorkFit(cycleOption(readerFits, r.fit))
 		}
 	}))
 	ui.Shortcut(0, ui.KeyEscape, guard(a.closeReader))
@@ -1771,15 +1852,14 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 					seeking.Set(false)
 				})
 			})
-			caps := a.windowButtons()
-			caps.OnHover(capsHover.Set)
-			if caps.Valid() {
+			a.windowButtonsWith(func(caps ui.Element) {
+				caps.OnHover(capsHover.Set)
 				caps.KeepFocus()
 				ui.Watch(caps.FocusWithin, func(in, _ bool) { capsFocus.Set(in) })
-			}
-			ui.OnCleanup(func() {
-				capsHover.Set(false)
-				capsFocus.Set(false)
+				ui.OnCleanup(func() {
+					capsHover.Set(false)
+					capsFocus.Set(false)
+				})
 			})
 		})
 		// Keep the chapter-choice panel independent of toolbar auto-hide.
@@ -1883,7 +1963,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	stage.OnScroll(func(ev ui.ScrollEvent) bool {
 		before := r.zoom
 		took := a.pagedScroll(ev, c.Now())
-		if ev.Mods&zoomMods() != 0 {
+		if isZoomMods(ev.Mods) && !ev.Momentum {
 			noteZoom(before)
 		}
 		a.readingSeen(true)
@@ -2389,10 +2469,12 @@ func (a *app) readerTopBar() (ui.Element, ui.Element) {
 	r, m := a.reader, locales.In(c.Locale())
 	var left, back, chapters, tools, settings ui.Element
 	const gap = 12
-	right := float32(14 + capsW + sideGap)
-	if macUI {
-		right = edge
-	}
+	right := live(func() float32 {
+		if macUI || a.isFullScreen() {
+			return edge
+		}
+		return 14 + capsW + sideGap
+	})
 	row := ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return pastLights(edge) }), style.Right(right), style.Height(barH), style.Gap(gap)).DragWindow()
 	rowSize := row.Size()
 	row.Children(func() {
@@ -2531,8 +2613,8 @@ func (a *app) readerModeButtons(r *reader) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	paged := live(func() bool { return r.mode != "strip" })
-	barIconLive(m.ReaderPaged(), iconPaged, 20, paged).OnClick(act(func() { a.setMode(r.dir) }))
-	barIconLive(m.ReaderStrip(), iconStrip, 20, func() bool { return !paged() }).OnClick(act(func() { a.setMode("strip") }))
+	barIconLive(m.ReaderPaged(), iconPaged, 20, paged).OnClick(act(func() { a.setWorkMode(r.dir) }))
+	barIconLive(m.ReaderStrip(), iconStrip, 20, func() bool { return !paged() }).OnClick(act(func() { a.setWorkMode("strip") }))
 	barDivider()
 	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key("翻页方向").Label(m.ReaderPageDirection()).Tooltip(m.ReaderSwitchPageDirection()).
@@ -2545,9 +2627,9 @@ func (a *app) readerModeButtons(r *reader) {
 	b.OnHover(func(in bool) { hovered.Set(in) })
 	b.OnClick(act(func() {
 		if r.dir == "rtl" {
-			a.setMode("ltr")
+			a.setWorkMode("ltr")
 		} else {
-			a.setMode("rtl")
+			a.setWorkMode("rtl")
 		}
 	})).Children(func() {
 		face := ui.Row().Style(style.Gap(6), style.Align(style.Center))
@@ -2780,6 +2862,21 @@ func (a *app) readerSettings(tools, anchor ui.Element) {
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(readerPanelW)).Label(m.ReaderSettings())
 	}, a.readerSettingsBodyWithFocus)
+	wasOpen, closing := r.pop == popSettings, false
+	ui.Watch(epoch.Get, func(_, _ int) {
+		open := r.pop == popSettings
+		if open {
+			closing = false
+		} else if wasOpen {
+			closing = true
+		}
+		// Reset only after the closing animation finishes so the scope capsule and footer do not jump while fading out.
+		if closing && r.setMotion.closed() {
+			a.readerScope, a.prefsConfirm, a.prefsDone = scopeWork, false, ""
+			closing = false
+		}
+		wasOpen = open
+	})
 }
 
 type segState uint8
@@ -3081,6 +3178,9 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 	}
 	switch {
 	case ev.Mods&zoomMods() != 0:
+		if !isZoomMods(ev.Mods) || ev.Momentum {
+			return true
+		}
 		a.yieldSwipe(now)
 		switch {
 		case ev.DY < 0:

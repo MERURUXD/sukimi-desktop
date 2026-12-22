@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 )
 
@@ -19,6 +20,10 @@ import (
 
 func (a *app) setFit(fit string) {
 	a.editPrefs(func(c *config) { c.ReaderFit = fit }, "fit")
+}
+
+func (a *app) setWorkFit(fit string) {
+	a.editPrefsFor(a.canPerWork(), func(c *config) { c.ReaderFit = fit }, "fit")
 }
 
 func (a *app) setReaderBg(bg string) {
@@ -85,37 +90,46 @@ func (a *app) syncAwake() {
 	}
 }
 
+func (a *app) isFullScreen() bool {
+	return a.shell.fullScreen != nil && a.shell.fullScreen()
+}
+
+// onLeaveFullScreen clears reader fullscreen ownership when the window leaves fullscreen natively or via win.Hide.
+func (a *app) onLeaveFullScreen() {
+	a.readerEnteredFull = false
+}
+
 // Track fullscreen entered by the reader itself and restore it on reader exit.
 func (a *app) toggleFullScreen() {
 	if a.shell.setFullScreen == nil {
 		return
 	}
-	on := !a.shell.fullScreen()
-	a.shell.setFullScreen(on)
-	a.readerFull = on
+	wasFull := a.isFullScreen()
+	a.shell.setFullScreen(!wasFull)
+	a.readerEnteredFull = !wasFull
 }
 
 func (a *app) leaveFullScreen() {
-	if a.readerFull && a.shell.setFullScreen != nil {
+	if a.readerEnteredFull && a.isFullScreen() && a.shell.setFullScreen != nil {
 		a.shell.setFullScreen(false)
 	}
-	a.readerFull = false
+	a.readerEnteredFull = false
 }
 
 func (a *app) toggleMode() {
 	if a.reader.mode == "strip" {
-		a.setMode(a.reader.dir)
+		a.setWorkMode(a.reader.dir)
 	} else {
-		a.setMode("strip")
+		a.setWorkMode("strip")
 	}
 }
 
 func (a *app) flipDir() {
 	switch a.reader.mode {
 	case "rtl":
-		a.setMode("ltr")
+		a.setWorkMode("ltr")
 	case "ltr":
-		a.setMode("rtl")
+		a.setWorkMode("rtl")
 	}
 }
 
@@ -224,11 +238,11 @@ func (a *app) savePages(keys []pageKey) {
 	}
 	r.savingPages = true
 	dialog := a.saveDialog(saveKindImage)
-	done := func(text string) func() {
+	done := func(msg actionMessage) func() {
 		return func() {
 			r.savingPages = false
-			if text != "" {
-				a.readerReport(r, text)()
+			if msg != nil {
+				a.readerReportMessage(r, msg)()
 			}
 		}
 	}
@@ -237,7 +251,9 @@ func (a *app) savePages(keys []pageKey) {
 		for k, p := range ps {
 			data, err := loads[k]()
 			if err != nil {
-				return done(m.ReaderPageFetchFailed(p.num+1, errorDetail(m, err)))
+				return done(func(m locales.Messages) string {
+					return m.ReaderPageFetchFailed(p.num+1, errorDetail(m, err))
+				})
 			}
 			ext := imageExt(data)
 			path, err := dialog(mygo.SaveDialogOptions{
@@ -247,28 +263,34 @@ func (a *app) savePages(keys []pageKey) {
 			})
 			switch {
 			case errors.Is(err, errFileDialogBusy):
-				return done(m.CommonFileDialogBusy())
+				return done(locales.Messages.CommonFileDialogBusy)
 			case err != nil:
-				return done(m.ReaderSaveDialogFailed())
+				return done(locales.Messages.ReaderSaveDialogFailed)
 			case path == "":
 				continue
 			}
 			// Do not append an extension: doing so could overwrite a different file the dialog never asked about.
 			if got := strings.ToLower(filepath.Ext(path)); got != ext && !(ext == ".jpg" && got == ".jpeg") {
-				return done(m.ReaderSaveExtension(ext))
+				return done(func(m locales.Messages) string {
+					return m.ReaderSaveExtension(ext)
+				})
 			}
 			if err := os.WriteFile(path, data, 0o666); err != nil {
-				return done(m.ReaderSaveWriteFailed(p.num + 1))
+				return done(func(m locales.Messages) string {
+					return m.ReaderSaveWriteFailed(p.num + 1)
+				})
 			}
 			saved++
 		}
 		switch {
 		case saved == 0:
-			return done("")
+			return done(nil)
 		case len(ps) > 1:
-			return done(m.ReaderPagesSaved(saved))
+			return done(func(m locales.Messages) string {
+				return m.ReaderPagesSaved(saved)
+			})
 		}
-		return done(m.ReaderPageSaved())
+		return done(locales.Messages.ReaderPageSaved)
 	})
 }
 

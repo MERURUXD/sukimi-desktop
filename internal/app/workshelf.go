@@ -27,9 +27,10 @@ func loadLibraryWithWorks(ctx context.Context, conn backend.Conn) (backend.Libra
 	// source entry. Only grouped cards need a separate list for edits.
 	if slices.ContainsFunc(projection.Entries, func(entry backend.WorkLibraryEntry) bool { return entry.ID != 0 }) {
 		lib, err := conn.Library(ctx)
+		lib.Shelves = projection.Shelves
 		return lib, projection, err
 	}
-	lib := backend.Library{Categories: projection.Categories, Manga: make([]backend.Manga, 0, len(projection.Entries))}
+	lib := backend.Library{Categories: projection.Categories, Shelves: projection.Shelves, Manga: make([]backend.Manga, 0, len(projection.Entries))}
 	for _, entry := range projection.Entries {
 		lib.Manga = append(lib.Manga, entry.Manga)
 	}

@@ -153,12 +153,13 @@ func (a *app) toastView() {
 	c := ui.Current()
 	hidden := c.WindowHidden()
 
+	// Open menus hide notices, so hold new ones rather than let their time run out unseen.
 	type toastFlush struct {
 		epoch  int
 		hidden bool
 	}
 	ui.Watch(func() toastFlush {
-		return toastFlush{epoch: epoch.Get(), hidden: hidden.Get()}
+		return toastFlush{epoch: epoch.Get(), hidden: hidden.Get() || a.anyMenuOpen()}
 	}, func(st, _ toastFlush) {
 		if a.toastsReset {
 			c.CloseToast("")

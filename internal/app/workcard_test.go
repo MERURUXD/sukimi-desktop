@@ -20,7 +20,10 @@ import (
 // The first Library load already returns work cards. requests records each server request.
 type workShelf struct {
 	*harness
+	s        *shikitest.Server
 	ids      []int
+	paint    func() // Puts the fictional covers back after a reload.
+	repaint  func() // The same, with a frame to show them.
 	mu       sync.Mutex
 	requests []string
 }
@@ -41,7 +44,7 @@ func newWorkShelf(t *testing.T, book shikitest.Backup, groups ...[]int) *workShe
 		t.Fatal(err)
 	}
 	h := newHarness(t, "NONE", nil, "")
-	w := &workShelf{harness: h}
+	w := &workShelf{harness: h, s: s}
 	for _, m := range book.Manga {
 		for _, e := range lib.Entries {
 			if e.Manga.Title == m.Title {

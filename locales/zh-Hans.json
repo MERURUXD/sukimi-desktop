@@ -515,13 +515,6 @@
       }
     }
   },
-  "@libraryEditCategoriesCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "@libraryFavoriteTab": {
     "placeholders": {
       "count": {
@@ -606,13 +599,6 @@
       }
     }
   },
-  "@libraryShelvedCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "@libraryTagCount": {
     "placeholders": {
       "count": {
@@ -642,13 +628,6 @@
     }
   },
   "@libraryWorkSources": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@libraryUnshelvedCount": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -1359,7 +1338,6 @@
   "detailBookmarkSavingPage": "正在保存本页书签…",
   "detailBookmarkSyncing": "页书签尚未同步，请稍后再试",
   "detailCategoryWithStatus": "漫画 · {status}",
-  "detailChangeCategories": "改分类…",
   "detailChapterBookmarked": "章节书签",
   "detailChapterFilterAll": "全部 {count}",
   "detailChapterFilterBookmarked": "书签 {count}",
@@ -1422,9 +1400,6 @@
   "detailFilterChapters": "筛选章节",
   "detailFooterSelectHint": "Shift + 单击连选",
   "detailFrom": "来自",
-  "detailInLibrary": "在书库",
-  "detailInLibraryTooltip": "已在书库，点击修改分类或移出",
-  "detailLibraryActions": "书库操作",
   "detailLibraryUpdating": "正在更新书库，请稍后再试",
   "detailLoadFailed": "详情载入失败：{detail}",
   "detailManga": "漫画",
@@ -1842,7 +1817,6 @@
   "libraryAdd": "添加",
   "libraryAddFailed": "无法加入书库：{detail}",
   "libraryAddIncomplete": "服务端未确认加入书库",
-  "libraryAddLaterFailed": "无法加入稍后再看：{detail}",
   "libraryAddTag": "添加标签",
   "libraryAddTagToMine": "把「{name}」加入我的标签",
   "libraryAddToLibrary": "加入书库",
@@ -1855,22 +1829,16 @@
   "libraryBlurNSFWCovers": "列表里模糊 NSFW 封面",
   "libraryBlurNSFWHint": "悬停时显示；仅保存在本机",
   "libraryBulkDownloadUnread": "下载未读章节",
-  "libraryBulkEditCategories": "改分类",
   "libraryBulkMarkRead": "标为已读",
   "libraryBulkMarkUnread": "标为未读",
   "libraryCancel": "取消",
-  "libraryCategories": "分类",
   "libraryCategoriesChanged": "书库已发生变更，请重试读取分类",
-  "libraryCategoriesForTitle": "「{name}」的分类",
   "libraryCategoriesLoadFailed": "分类载入失败：{detail}",
   "libraryCategoryActionCreate": "新建",
   "libraryCategoryActionDelete": "删除",
   "libraryCategoryActionMove": "移动",
   "libraryCategoryActionRename": "改名",
   "libraryCategoryActionUpdate": "修改更新规则",
-  "libraryCategoryChangeFailed": "「{name}」修改失败",
-  "libraryCategoryChangeFailedDetail": "无法修改分类：{detail}",
-  "libraryCategoryChangeNotConfirmed": "服务端未确认分类变更",
   "libraryCategoryChangeUnconfirmed": "{action}分类未确认完成：{detail}；请核对后重试",
   "libraryCategoryDone": "分类{action}完成",
   "libraryCategoryLoadIncomplete": "服务端未返回分类列表",
@@ -1917,11 +1885,8 @@
   "libraryDeleteAgain": "再点一次删除",
   "libraryDeleteTagEverywhere": "从所有作品删除标签「{name}」",
   "libraryDeselectAll": "全不选",
-  "libraryDone": "完成",
   "libraryDownloadUnread": "下载未读章节",
   "libraryDownloadedBadge": "有已下载的章节",
-  "libraryEditCategories": "改分类…",
-  "libraryEditCategoriesCount": "给 {count} 部改分类",
   "libraryEditTags": "编辑标签",
   "libraryEmpty": "书库中暂无作品",
   "libraryEmptyAction": "前往浏览",
@@ -1933,13 +1898,10 @@
   "libraryExitSelectionShortcut": "退出多选（Esc）",
   "libraryFavorite": "特别关心",
   "libraryFavoriteBadge": "特别关心",
-  "libraryFavoriteFailed": "无法设为特别关心：{detail}",
   "libraryFavoriteFirst": "特别关心排在最前",
   "libraryFavoriteTab": "特别关心 {count}",
-  "libraryFavoriteTip": "特别关心",
   "libraryFavoriteUpdates": "离开期间 {count} 部特别关心有更新",
   "libraryFavoriteUpdatesOpen": "离开期间 {count} 部特别关心有更新，点击查看",
-  "libraryFavoritedTip": "已特别关心，点击取消",
   "libraryFilter": "筛选",
   "libraryFilterActiveCount": "筛选（已设 {count} 项）",
   "libraryFilterAll": "全部",
@@ -1991,8 +1953,6 @@
   "libraryListSeparator": "，",
   "libraryLoadingChapters": "正在载入章节，请稍后再试",
   "libraryLoadingTags": "正在加载标签…",
-  "libraryManageCategories": "管理分类",
-  "libraryManageCategoriesEllipsis": "管理分类…",
   "libraryMarkAllRead": "全部标为已读",
   "libraryMarkAllUnread": "全部标为未读",
   "libraryMarkFailed": "标记失败：{detail}",
@@ -2014,13 +1974,10 @@
   "libraryNSFWSource": "来源",
   "libraryNoCategoryName": "请输入分类名称",
   "libraryNoCategoryResponse": "服务端未确认分类变更",
-  "libraryNoCustomCategories": "暂无自定义分类",
   "libraryNoCustomTags": "暂无自建标签",
-  "libraryNoFavorites": "暂无特别关心的作品。在作品详情中点击星标，或右键封面设置。",
   "libraryNoLibrary": "书库中暂无作品",
   "libraryNoMangaResponse": "服务端未返回作品",
   "libraryNoMatch": "没有符合条件的作品",
-  "libraryNoReadLater": "暂无稍后再看的作品。在作品详情的「更多」中加入，或右键封面加入。",
   "libraryNotSelected": "未选",
   "libraryNotStarted": "未开始 · 共 {count} 话",
   "libraryOnlyAddToLibrary": "只加入书库",
@@ -2065,9 +2022,6 @@
   "libraryShelfCleanupIncomplete": "{detail}；新建分类（ID {id}）清理未完成：{why}。分类可能仍然保留，请检查",
   "libraryShelfTagFailed": "首次打标失败：{first}；重试失败：{retry}",
   "libraryShelve": "搁置",
-  "libraryShelveFailed": "无法修改搁置：{detail}",
-  "libraryShelvedCount": "已搁置 {count} 部，自动更新将跳过",
-  "libraryShelvedOne": "已搁置，自动更新将跳过",
   "librarySort": "排序",
   "librarySortAdded": "加入时间",
   "librarySortAscending": "升序",
@@ -2080,7 +2034,6 @@
   "librarySortUpdated": "最近更新",
   "librarySource": "来源",
   "librarySourceTags": "来源标签",
-  "libraryStaleCategorySelection": "分类或所选作品已不在书库中，请重新选择",
   "libraryStartFirstChapter": "从第 1 话开始",
   "libraryTagCount": "{count} 部",
   "libraryTagExcludeSuffix": "，排除",
@@ -2096,8 +2049,6 @@
   "libraryThisVersion": "此版本",
   "libraryThisVersionFromSource": "「{source}」的版本",
   "libraryTitle": "书库",
-  "libraryUnfavorite": "取消特别关心",
-  "libraryUnfavoriteFailed": "无法取消特别关心：{detail}",
   "libraryUnitChapter": "话",
   "libraryUnitChapters": "话",
   "libraryUnitTitle": "部",
@@ -2107,9 +2058,6 @@
   "libraryUnreadFromSource": "来自 {source}",
   "libraryUnreadUnified": "合并 {count} 个来源",
   "libraryWorkSources": "{count} 个来源",
-  "libraryUnshelve": "取消搁置",
-  "libraryUnshelvedCount": "已取消 {count} 部的搁置",
-  "libraryUnshelvedOne": "已取消搁置",
   "libraryUsedTags": "用过的标签",
   "linkOtherServer": "该内容来自另一个服务器，切换到该服务器后才能打开",
   "migrationAddTarget": "将目标加入书库",
@@ -3850,6 +3798,7 @@
   "labIconsGroupReading": "书库与阅读",
   "labIconsGroupActions": "操作与状态",
   "labIconsGroupLab": "实验室与图表",
+  "labIconsGroupShelf": "书架图标",
   "labIconsCount": "{n} 个图标",
   "labIconsEmpty": "未找到匹配的图标",
   "labIconNameArchive": "归档",
@@ -3925,6 +3874,34 @@
   "labIconNameUpload": "上传",
   "labIconNameWindowRestore": "还原窗口",
   "labIconNameX": "叉号",
+  "labIconNameHeart": "爱心",
+  "labIconNameHourglass": "沙漏",
+  "labIconNameArchiveX": "收纳盒",
+  "labIconNameAdultContent": "18+",
+  "labIconNameWandSparkles": "魔法棒",
+  "labIconNameFlame": "火焰",
+  "labIconNameCalendarHeart": "日历",
+  "labIconNameFlag": "旗子",
+  "labIconNameZap": "闪电",
+  "labIconNameTrophy": "奖杯",
+  "labIconNameGem": "宝石",
+  "labIconNameCrown": "皇冠",
+  "labIconNameCoffee": "咖啡",
+  "labIconNameRocket": "火箭",
+  "labIconNameGift": "礼物",
+  "labIconNameTarget": "靶心",
+  "labIconNameFeather": "羽毛",
+  "labIconNameGhost": "幽灵",
+  "labIconNameCat": "猫",
+  "labIconNameMusic": "音符",
+  "labIconNameCake": "蛋糕",
+  "labIconNameUmbrella": "雨伞",
+  "labIconNameSnowflake": "雪花",
+  "labIconNameFilm": "胶片",
+  "labIconNameCastle": "城堡",
+  "labIconNamePackage": "箱子",
+  "labIconNameMountain": "山",
+  "labIconNameClover": "四叶草",
   "@settingsBackupWorksOmitted": {
     "placeholders": {
       "count": {
@@ -5387,6 +5364,14 @@
     }
   },
   "detailBookmarksPageLabel": "第 {page} 页",
+  "@detailBookmarksPageShort": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "detailBookmarksPageShort": "{page}页",
   "@detailBookmarksThumbCaption": {
     "placeholders": {
       "chapter": {
@@ -5406,5 +5391,228 @@
     }
   },
   "detailBookmarksMore": "+{count}",
-  "detailBookmarksEmpty": "暂无页书签"
+  "detailBookmarksEmpty": "暂无页书签",
+  "@shelfButtonCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@shelfNewNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfNewWorking": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfNewFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfPutIn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfTakeOut": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfJoined": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfDiscarded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfRestored": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfTaken": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfPutFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfTakeFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@shelfDeleteFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "shelfPutOn": "放进书架",
+  "shelfButton": "书架",
+  "shelfButtonCount": "{count, plural, =0 {书架} other {书架，已放进 # 个}}",
+  "shelfSearch": "搜索书架",
+  "shelfRecent": "最近使用",
+  "shelfManual": "手动书架",
+  "shelfSmart": "智能书架",
+  "shelfNoMatch": "没有匹配的书架",
+  "shelfNew": "新建书架…",
+  "shelfNewNamed": "新建「{name}」并放进去",
+  "shelfNewNeedsName": "先在上面输入名字",
+  "shelfNewWorking": "正在新建「{name}」…",
+  "shelfNewFailed": "无法新建：{detail}",
+  "shelfManage": "管理书架…",
+  "shelfEmpty": "「{name}」里还没有作品。右键封面，选择「放进书架」。",
+  "shelfSmartEmpty": "没有作品符合这个书架的条件",
+  "shelfTabs": "书架",
+  "shelfJoinsLibrary": "会同时加入书库",
+  "shelfDiscardedNote": "不检查更新，不自动下载",
+  "shelfSmartMatched": "符合规则",
+  "shelfSmartUnmatched": "不符合规则",
+  "shelfSmartIncluded": "手动加入",
+  "shelfSmartExcluded": "手动移出",
+  "shelfSmartUnknown": "暂时无法判断",
+  "shelfSmartAdd": "加入",
+  "shelfSmartRemove": "移出",
+  "shelfNSFWIncluded": "已标为 NSFW",
+  "shelfNSFWExcluded": "已标为非 NSFW",
+  "shelfNSFWUnmatched": "未标记",
+  "shelfNSFWAdd": "标为 NSFW",
+  "shelfNSFWRemove": "标为非 NSFW",
+  "shelfPutIn": "放进「{name}」",
+  "shelfTakeOut": "已在「{name}」，点按移出",
+  "shelfJoined": "{count, plural, =1 {已加入书库，并放进「{name}」} other {# 部已加入书库，并放进「{name}」}}",
+  "shelfDiscarded": "{count, plural, =1 {已放进「{name}」，不再检查更新} other {# 部已放进「{name}」，不再检查更新}}",
+  "shelfRestored": "{count, plural, =1 {已移出「{name}」，恢复检查更新} other {# 部已移出「{name}」，恢复检查更新}}",
+  "shelfTaken": "{count, plural, =1 {已移出「{name}」} other {# 部已移出「{name}」}}",
+  "shelfCreated": "已新建「{name}」并放进去",
+  "shelfPutFailed": "无法放进「{name}」：{detail}",
+  "shelfTakeFailed": "无法移出「{name}」：{detail}",
+  "shelfDeleteFailed": "无法删除「{name}」：{detail}",
+  "shelfErrorNotReady": "书库还没载入完，请稍后再试",
+  "shelfErrorNeedsLibrary": "要先加入书库",
+  "shelfErrorWorkChanged": "作品的来源刚刚有变动，请再试一次",
+  "settingsShelves": "书架",
+  "settingsManageShelves": "管理书架",
+  "settingsShelfCount": "{count, plural, other {# 个}}",
+  "shelfNameNew": "新书架名",
+  "shelfName": "书架名",
+  "shelfIcon": "图标",
+  "shelfIconName": "{icon, select, heart {爱心} hourglass {沙漏} archivex {归档箱} adultcontent {成人内容} wandsparkles {魔法棒} flame {火焰} calendarheart {日历} flag {旗帜} zap {闪电} trophy {奖杯} gem {宝石} crown {皇冠} coffee {咖啡} rocket {火箭} gift {礼物} target {靶心} feather {羽毛} ghost {幽灵} cat {猫} music {音乐} cake {蛋糕} umbrella {雨伞} snowflake {雪花} film {胶片} castle {城堡} package {包裹} mountain {山} clover {三叶草} other {书架}}",
+  "shelfEdit": "编辑「{name}」",
+  "shelfOptionCheck": "检查更新",
+  "shelfOptionPin": "在书库里排在最前",
+  "shelfOptionQuick": "在详情页显示快捷按钮",
+  "shelfDeleteHint": "里面的作品会移出，但不会从书库删除",
+  "shelfDeleteDiscardedHint": "里面的作品会移出，并恢复检查更新",
+  "shelfDeleteSmartHint": "里面的作品不受影响",
+  "shelfRestore": "恢复默认书架",
+  "shelfRestoreHint": "重新建立{names}，不会放回原来的作品",
+  "shelfPresetName": "{preset, select, favorite {「特别关心」} later {「稍后再看」} other {「弃置」}}",
+  "shelfRestoreAction": "恢复",
+  "shelfSmartLoadFailed": "无法读取智能书架：{detail}",
+  "shelfSaveFailed": "无法保存「{name}」：{detail}",
+  "shelfMoveFailed": "无法移动「{name}」：{detail}",
+  "shelfRestoreFailed": "无法恢复默认书架：{detail}",
+  "shelfErrorNameTaken": "已有同名书架，请换个名字",
+  "shelfErrorChanged": "刚在别处改过，请核对后再试",
+  "shelfErrorUnconfirmed": "服务端没有确认这次修改，请核对后再试",
+  "shelfErrorGone": "已在别处删除",
+  "shelfErrorBusy": "上一次修改还在保存，请稍后再试",
+  "shelfRuleField": "{field, select, started {阅读进度} unread {未读} lastReadDays {上次阅读} updatedDays {更新时间} genre {来源标签} tag {我的标签} author {作者} source {来源} nsfw {内容} category {书架} downloaded {已下载} downloadedUnread {已下载未读} estimatedMinutes {追平还要} other {条件}}",
+  "shelfRuleIn": "{op, select, isNot {不在} other {在}}",
+  "shelfRuleHas": "{op, select, isNot {没有} other {有}}",
+  "shelfRuleIs": "{op, select, isNot {不是} other {是}}",
+  "shelfRuleCompare": "{op, select, gte {至少} lte {最多} other {正好}}",
+  "shelfRuleDays": "{op, select, gte {至少} lte {在最近} other {正好}}",
+  "shelfRuleDaysUnit": "{op, select, lte {{count, plural, other {天内}}} other {{count, plural, other {天前}}}}",
+  "shelfRuleChapters": "{count, plural, other {话}}",
+  "shelfRuleMinutes": "{count, plural, other {分钟}}",
+  "shelfRuleStarted": "{op, select, isNot {未开始} other {已开始}}",
+  "shelfRuleGoneSource": "书库里没有的来源",
+  "shelfRuleGoneShelf": "已删除的书架",
+  "shelfRuleUnknown": "当前版本不支持的条件",
+  "shelfRuleChoose": "选择…",
+  "shelfRuleNumber": "{field}的数值",
+  "shelfRulePart": "{part, select, field {条件} op {比较方式} match {满足方式} other {值}}",
+  "shelfRuleAdd": "添加条件",
+  "shelfRuleRemove": "删除条件「{rule}」",
+  "shelfRuleRemoved": "已删除「{rule}」",
+  "shelfRuleMatch": "{match, select, any {任一} other {全部}}",
+  "shelfRuleMatchBefore": "符合",
+  "shelfRuleMatchAfter": "条件的作品",
+  "shelfRuleMatchOne": "符合这个条件的作品",
+  "shelfRuleStart": "从常用条件开始，或自己添加",
+  "shelfRuleStarter": "{kind, select, stash {攒够了} idle {很久没读} other {最近更新}}",
+  "shelfRulesUnfinished": "还有条件没填好",
+  "shelfIconChange": "换图标",
+  "shelfSmartNew": "新建智能书架",
+  "shelfSmartNewHint": "按条件自动收录书库里的作品",
+  "shelfSmartNewFailed": "无法新建智能书架：{detail}",
+  "shelfEditDiscard": "{kind, select, new {放弃新建？} other {放弃更改？}}",
+  "shelfEditKeep": "继续编辑",
+  "shelfEditDrop": "放弃"
 }

@@ -89,7 +89,7 @@ type detail struct {
 	slotR          float32
 	sourceID       string
 	realURL        string
-	coverNotice    string
+	coverNotice    actionMessage
 	zoom           bool
 	full           *ui.Bitmap
 	picking        bool
@@ -234,6 +234,10 @@ func (a *app) showDetail(m *manga) *detail {
 	a.initWorkDetail(d)
 	a.loadDetailInfoData(d)
 	return d
+}
+
+func (d *detail) anyInfoSheet() bool {
+	return d != nil && (d.forecastSheet || d.catchUpSheet || d.timelineSheet || d.bookmarksSheet)
 }
 
 func (d *detail) closeInfoSheets() {
@@ -432,15 +436,13 @@ const (
 	coverH = coverW * 4 / 3
 	asideW = 272
 	// Use these sizes when all three columns fit. As space narrows, shrink the gaps, aside, and information column toward these minima.
-	infoMinW  = 400
-	heroGap   = 32
-	asideMinW = 220
-	infoTight = 300
-	gapTight  = 20
-	gapStack  = 24 // gap between cover and information when the three-column layout does not fit
-	trackRowH = 32
-	// Reserve the three 36-wide action buttons and their gaps before deciding whether the chapter title fits.
-	heroSideBtns   = 3 * (36 + 8)
+	infoMinW       = 400
+	heroGap        = 32
+	asideMinW      = 220
+	infoTight      = 300
+	gapTight       = 20
+	gapStack       = 24 // gap between cover and information when the three-column layout does not fit
+	trackRowH      = 32
 	heroChapterMin = 48
 	heroWideW      = coverW + asideW + 2*heroGap + infoMinW
 	heroMinW       = coverW + asideMinW + 2*gapTight + infoTight
@@ -545,7 +547,7 @@ func (a *app) detailBar() {
 	t := ui.Untrack(c.Theme)
 	scroll := d.list.state()
 	stuck := func() bool { return scroll.Y() > 240 }
-	room := ui.Row().PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-10), style.Right(capsRoom()), style.Height(barH))
+	room := ui.Row().PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-10), style.Right(live(a.capsRoom)), style.Height(barH))
 	room.Children(func() {
 		ui.DynamicOn(stuck, func(isStuck bool) {
 			a.detailBarPill(d, t, isStuck)
@@ -840,6 +842,21 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 	a.addFailLine(d.m)
 	actions := ui.Row().Style(style.Gap(8), style.Align(style.Center))
 	actionsSize := actions.Size()
+	// The quick shelf buttons give up their names before the chapter title goes.
+	compact := live(func() bool {
+		w := actionsSize.Get().Width
+		if w <= 0 {
+			return false
+		}
+		need := a.heroSideWidth(d, m, false)
+		if verb, chapter, click := a.detailReadTarget(d, m, entryHero); click != nil {
+			need += heroReadWidth(verb)
+			if chapter != "" {
+				need += min(shapeText(chapter, style.FontSize(fontBody), 0).Width, heroChapterMin)
+			}
+		}
+		return w < need
+	})
 	actions.Children(func() {
 		ui.Dynamic(func() {
 			epoch.Get()
@@ -856,11 +873,11 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true), style.NoShrink(true))
 					if chapter != "" {
 						// Hide the visual chapter title when there is too little room to show useful text. Keep it in the button's accessible name.
-						used := 16 + 13 + 8 + shapeText(verb, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width + 8 + 18 + heroSideBtns
+						used := heroReadWidth(verb) + a.heroSideWidth(d, m, true)
 						full := shapeText(chapter, style.FontSize(fontBody), 0).Width
 						ui.Show(func() bool {
 							w := actionsSize.Get().Width
-							return w <= 0 || w-used >= min(full, heroChapterMin)
+							return w <= 0 || !compact() || w-used >= min(full, heroChapterMin)
 						}, func() {
 							ui.Text(chapter).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220), style.MinWidth(0), style.Shrink(1))
 						})
@@ -870,8 +887,13 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 				a.entryAt(entryHero, read, 18)
 			}
 		})
-		a.heroActions(d)
+		a.heroActions(d, compact)
 	})
+}
+
+// heroReadWidth is the width of the read button without its chapter title.
+func heroReadWidth(verb string) float32 {
+	return 16 + 13 + 8 + shapeText(verb, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width + 8 + 18
 }
 
 func (a *app) descSheet(d *detail) {

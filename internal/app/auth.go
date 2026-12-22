@@ -438,12 +438,13 @@ func (a *app) formFrame(title string, subtitle, body func()) {
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.Center)).Children(func() {
 			book.stage().Style(
 				style.Width(bookStageW), style.Height(style.Fill), style.NoShrink(true),
-				style.Cursor(func() style.CursorShape {
-					if p := c.Preferences(); p.ReduceTransparency || p.HighContrast {
+				style.Cursor(live(func() style.CursorShape {
+					_ = c.Preferences()
+					if p := kitPrefs(); p.ReduceTransparency || p.HighContrast {
 						return style.CursorDefault
 					}
 					return style.CursorGrab
-				}),
+				})),
 			)
 			// Scroll only the form on short windows, especially with the four-field setup form. Keep the book still and the submit button reachable.
 			// Reserve the language picker's strip outside the scroll area and offset the vertical padding to keep the form centered in the full window.
@@ -547,14 +548,19 @@ func (a *app) formLanguagePicker() {
 func (a *app) formInput(label, hint string, input func() ui.Element) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
+	tk := kitTokens()
 	f := ui.Field(label, func() {
-		// Reserve a transparent 1.5 DIP border to avoid a layout shift on focus. Use red on failure until the user edits the input.
+		// Reserve a 1.5 DIP border to avoid a layout shift on focus. Use red on failure until the user edits the input,
+		// and tk.Border in high-contrast mode when idle.
 		input().Label(label).OnChange(act(func() { a.authEdited = true })).Style(
 			style.Height(48), style.Padding(0, 20), style.Radius(24), style.FontSize(fontBody),
 			style.Background(fillColor(t)), style.BorderWidth(1.5),
 			style.BorderColor(live(func() style.Color {
 				if a.authFailing() {
 					return errText(t)
+				}
+				if tk.HighContrast {
+					return tk.Border
 				}
 				return style.Palette.Text.Alpha(0)
 			})),

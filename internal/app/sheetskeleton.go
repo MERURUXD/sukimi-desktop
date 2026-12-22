@@ -66,10 +66,18 @@ type sheetSpec struct {
 }
 
 func openSheet(open *bool, spec sheetSpec) {
+	if spec.onClose == nil {
+		spec.onClose = act(func() { *open = false })
+	}
+	openSheetOn(bridgeBool(open), spec)
+}
+
+// openSheetOn needs spec.onClose.
+func openSheetOn(sig *ui.Signal[bool], spec sheetSpec) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	openDialog(open, func(backdrop, panel ui.Element) {
+	openDialog(sig, func(backdrop, panel ui.Element) {
 		if spec.key != "" {
 			backdrop.Key(spec.key)
 		}
@@ -113,19 +121,15 @@ func openSheet(open *bool, spec sheetSpec) {
 		} else if spec.header.title != "" {
 			panel.Label(spec.header.title)
 		} else if spec.header.titleFn != nil {
-			panel.Label(spec.header.titleFn())
+			panel.Label(spec.header.titleFn)
 		}
 		if spec.setup != nil {
 			spec.setup(backdrop, panel)
 		}
 
-		onClose := spec.onClose
-		if onClose == nil {
-			onClose = act(func() { *open = false })
-		}
 		hdr := spec.header
 		if hdr.onClose == nil {
-			hdr.onClose = onClose
+			hdr.onClose = spec.onClose
 		}
 		if hdr.closeLabel == "" {
 			hdr.closeLabel = m.CommonClose()

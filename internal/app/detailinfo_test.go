@@ -3012,3 +3012,500 @@ func TestBookmarkThumbsTrimEvictsFailedFirst(t *testing.T) {
 		t.Fatalf("expected totalBytes=2048, got %d", c.totalBytes)
 	}
 }
+
+func compositeOver(fg, bg style.Color, alpha float64) style.Color {
+	blend := func(a, b uint8) uint8 {
+		return uint8(math.Round(float64(a)*alpha + float64(b)*(1-alpha)))
+	}
+	return style.Color{
+		R: blend(fg.R, bg.R),
+		G: blend(fg.G, bg.G),
+		B: blend(fg.B, bg.B),
+		A: 255,
+	}
+}
+
+func TestDetailInfoSheetsBackClosesSheetBeforeDetail(t *testing.T) {
+	h, d, now := openTestDetail(t, 4)
+	seedReadPaceForDetail(h.a, d.m.id)
+	seedForecastForDetail(h.a, d, now, forecasts.EditionForecast{
+		SourceID:  d.sourceID,
+		Start:     now.AddDate(0, 0, 5),
+		End:       now.AddDate(0, 0, 7),
+		HasWindow: true,
+		Samples:   6,
+	}, []forecasts.ReleaseEvent{
+		{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[0].id, At: now.AddDate(0, 0, -7)},
+	})
+	seedTimelineForDetail(h.a, d, now)
+	d.chapters[0].pageMarks = []int{2}
+	bumpEpoch()
+	h.settle()
+
+	sheets := []struct {
+		name  string
+		field *bool
+		mods  ui.Modifiers
+		key   ui.Key
+	}{
+		{"forecast", &d.forecastSheet, 0, ui.KeyBack},
+		{"catchUp", &d.catchUpSheet, backMods, backKey},
+		{"timeline", &d.timelineSheet, 0, ui.KeyBack},
+		{"bookmarks", &d.bookmarksSheet, backMods, backKey},
+	}
+
+	for _, tc := range sheets {
+		act(func() { d.openInfoSheet(tc.field) })()
+		h.settle()
+		if !*tc.field || !d.anyInfoSheet() {
+			t.Fatalf("%s: expected info sheet to be open", tc.name)
+		}
+
+		// Direct mainEscape guard must not close detail while an info sheet is open.
+		act(func() { h.a.mainEscape() })()
+		h.settle()
+		if h.a.shownDetail() != d {
+			t.Fatalf("%s: mainEscape closed detail while info sheet was open", tc.name)
+		}
+
+		// Triggering onBack must close only the info sheet and keep the detail page open.
+		h.tt.Key(tc.mods, tc.key)
+		h.settle()
+		if *tc.field || d.anyInfoSheet() {
+			t.Fatalf("%s: expected onBack to close info sheet", tc.name)
+		}
+		if h.a.shownDetail() != d {
+			t.Fatalf("%s: expected detail page to remain open after closing info sheet via onBack", tc.name)
+		}
+	}
+
+	// With all info sheets closed, a subsequent Back exits the detail page.
+	h.tt.Key(0, ui.KeyBack)
+	h.settle()
+	if h.a.shownDetail() != nil {
+		t.Fatalf("expected onBack to close detail page when no info sheet is open")
+	}
+}
+
+func TestCatchUpPlanDimmedBarContrast(t *testing.T) {
+	themes := []struct {
+		name string
+		th   *ui.Theme
+		hc   bool
+	}{
+		{"light", lightTheme, false},
+		{"light-hc", lightThemeHC, true},
+		{"dark", darkTheme, false},
+		{"dark-hc", darkThemeHC, true},
+	}
+
+	hues := []float32{0, 30, 60, 120, 180, 220, 280, 330}
+
+	for _, tc := range themes {
+		tk := kitTokensFor(tc.th, tc.hc)
+		tint := glassInnerTint(tk)
+		cardBg := compositeOver(tint, tk.Surface, float64(tint.A)/255.0)
+		bgs := []style.Color{tk.Surface, cardBg}
+
+		type accentPair struct {
+			label    string
+			accent   style.Color
+			onAccent style.Color
+		}
+		pairs := []accentPair{
+			{"default-monochrome", tc.th.Accent, tc.th.AccentText},
+		}
+		for _, hue := range hues {
+			acc, onAcc := coverAccent(&manga{tinted: true, hue: hue, sat: 0.7}, tc.th)
+			pairs = append(pairs, accentPair{fmt.Sprintf("cover-hue-%g", hue), acc, onAcc})
+		}
+
+		for _, ap := range pairs {
+			fg := catchUpBarTextColor(tk, ap.onAccent, true)
+			for _, bg := range bgs {
+				comp := compositeOver(ap.accent, bg, 0.28)
+				if r := contrastRatio(fg, comp); r < 4.5 {
+					t.Errorf("%s/%s: dimmed catch-up bar text contrast %.2f < 4.5 (fg=%+v, comp=%+v)", tc.name, ap.label, r, fg, comp)
+				}
+			}
+		}
+	}
+}
+
+func TestDetailMiniBookmarkTileUsesCatalogShortPage(t *testing.T) {
+	h, d, _ := openTestDetail(t, 4)
+	d.chapters[0].pageMarks = []int{2}
+	bumpEpoch()
+	h.settle()
+
+	zh := locales.In("zh-Hans")
+	if !h.tt.HasText(zh.DetailBookmarksPageShort(3)) {
+		t.Errorf("zh-Hans miniBookmarkTile missing %q; texts: %q", zh.DetailBookmarksPageShort(3), h.tt.Texts())
+	}
+	if h.tt.HasText("p3") {
+		t.Errorf("zh-Hans miniBookmarkTile should not render hardcoded English \"p3\"; texts: %q", h.tt.Texts())
+	}
+
+	h.tt.SetLocale("en")
+	h.settle()
+	en := locales.In("en")
+	if !h.tt.HasText(en.DetailBookmarksPageShort(3)) {
+		t.Errorf("en miniBookmarkTile missing %q; texts: %q", en.DetailBookmarksPageShort(3), h.tt.Texts())
+	}
+}
+
+func seedMultiSourceForecast(a *app, d *detail, now time.Time) {
+	activeSpecs := []struct {
+		idOffset int
+		srcID    string
+		srcName  string
+		gapDays  int
+		winDays  int
+	}{
+		{0, d.sourceID, "竹林书屋", 7, 4},
+		{101, "src-harbor", "海港漫画", 10, 6},
+		{102, "src-dawn", "晨光连载", 14, 8},
+		{103, "src-north", "北风漫社", 12, 9},
+		{104, "src-bay", "南湾书架", 9, 5},
+	}
+	collapsedSpecs := []struct {
+		idOffset int
+		srcID    string
+		srcName  string
+	}{
+		{201, "src-zero-a", "零页新源"},
+		{202, "src-zero-b", "待更小站"},
+	}
+
+	d.m.source = activeSpecs[0].srcName
+	var mangaIDs []int
+	var members []backend.Manga
+	others := map[int]*detail{d.m.id: d}
+	var hist []forecasts.ReleaseEvent
+	var editions []forecasts.EditionForecast
+	chSeq := 9000
+
+	for i, sp := range activeSpecs {
+		mid := d.m.id + sp.idOffset
+		mangaIDs = append(mangaIDs, mid)
+		members = append(members, backend.Manga{ID: mid, SourceID: sp.srcID, SourceName: sp.srcName})
+		if mid != d.m.id {
+			others[mid] = &detail{
+				m:        &manga{id: mid, source: sp.srcName},
+				source:   sp.srcName,
+				sourceID: sp.srcID,
+			}
+		}
+		for j := 4; j >= 0; j-- {
+			chSeq++
+			chID := chSeq
+			if i == 0 && j < len(d.chapters) {
+				chID = d.chapters[j].id
+			}
+			hist = append(hist, forecasts.ReleaseEvent{
+				MangaID:   mid,
+				SourceID:  sp.srcID,
+				ChapterID: chID,
+				At:        now.AddDate(0, 0, -sp.gapDays*(j+1)),
+			})
+		}
+		winStart := now.AddDate(0, 0, sp.winDays)
+		editions = append(editions, forecasts.EditionForecast{
+			MangaID:   mid,
+			SourceID:  sp.srcID,
+			Start:     winStart,
+			End:       winStart.Add(23 * time.Hour),
+			HasWindow: true,
+			Samples:   6,
+		})
+	}
+	for _, sp := range collapsedSpecs {
+		mid := d.m.id + sp.idOffset
+		mangaIDs = append(mangaIDs, mid)
+		members = append(members, backend.Manga{ID: mid, SourceID: sp.srcID, SourceName: sp.srcName})
+		others[mid] = &detail{
+			m:        &manga{id: mid, source: sp.srcName},
+			source:   sp.srcName,
+			sourceID: sp.srcID,
+		}
+		editions = append(editions, forecasts.EditionForecast{
+			MangaID:  mid,
+			SourceID: sp.srcID,
+			Reason:   forecasts.ReasonInsufficientSamples,
+			Samples:  1,
+		})
+	}
+
+	d.work = &workDetail{
+		work:    backend.Work{ID: 88, MangaIDs: mangaIDs},
+		members: members,
+		others:  others,
+	}
+	s := a.ensureUpdateForecasts()
+	key := a.detailForecastKey(d)
+	entry := a.ensureDetailEntry(key)
+	entry.status = forecastsReady
+	entry.summary = forecasts.WorkSummary{
+		WorkID:         key.WorkID,
+		PrimaryMangaID: d.m.id,
+		Key:            key,
+		History:        hist,
+		Editions:       editions,
+	}
+	entry.loadedAt = now
+	s.touchDetail(entry)
+}
+
+func TestDetailForecastSheetMultiSourceScrollable(t *testing.T) {
+	shotDir := os.Getenv("SUKIMI_FORECAST_SHOTS")
+	shotPrefix := os.Getenv("SUKIMI_FORECAST_SHOT_PREFIX")
+	if shotDir != "" {
+		setForTest(t, &glassShaderOnCPU, true)
+		setForTest(t, &flowShaderOnCPU, true)
+	}
+	h, d, now := openTestDetail(t, 8)
+	d.status = backend.StatusOngoing
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+
+	saveShot := func(name string) {
+		if shotDir == "" {
+			return
+		}
+		if err := os.MkdirAll(shotDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Create(filepath.Join(shotDir, shotPrefix+name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, h.tt.Image()); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cases := []struct {
+		name   string
+		w, ht  float32
+		dark   bool
+		locale string
+	}{
+		{name: "860x720-light-zh", w: 860, ht: 720, dark: false, locale: "zh-Hans"},
+		{name: "1100x720-dark-en", w: 1100, ht: 720, dark: true, locale: "en"},
+	}
+
+	for _, tc := range cases {
+		m := locales.In(tc.locale)
+		h.tt.SetDark(tc.dark)
+		h.tt.SetLocale(tc.locale)
+		h.tt.Resize(tc.w, tc.ht)
+		act(func() {
+			d.closeInfoSheets()
+			seedMultiSourceForecast(h.a, d, now)
+			d.forecastSheet = true
+		})()
+		for range 4 {
+			h.tt.Advance(200 * time.Millisecond)
+			h.tt.Frame()
+		}
+		saveShot(tc.name)
+
+		panelRect, ok := h.tt.Find(m.DetailForecastNextLabel())
+		if !ok {
+			t.Fatalf("%s: forecast sheet panel not found", tc.name)
+		}
+		if panelRect.H > 581 || panelRect.Y+panelRect.H > tc.ht+1 {
+			t.Fatalf("%s: panel rect %+v exceeds MaxHeight(580) or viewport %.0f", tc.name, panelRect, tc.ht)
+		}
+		closeBefore, ok := h.tt.Find(m.DetailForecastSheetClose())
+		if !ok {
+			t.Fatalf("%s: close button not found", tc.name)
+		}
+		if closeBefore.Y < panelRect.Y-1 || closeBefore.Y+closeBefore.H > panelRect.Y+panelRect.H+1 {
+			t.Fatalf("%s: close button %+v outside panel %+v", tc.name, closeBefore, panelRect)
+		}
+
+		// Record footnote position before scrolling, then wheel-scroll inside the sheet body.
+		footBefore, footBeforeOK := h.tt.Find(m.DetailForecastSheetFootnote())
+		wheelPt := ui.Point{X: panelRect.X + panelRect.W/2, Y: panelRect.Y + panelRect.H*0.6}
+		h.tt.Wheel(wheelPt, 0, 500, false, 0)
+		for range 4 {
+			h.tt.Advance(50 * time.Millisecond)
+			h.tt.Frame()
+		}
+		saveShot(tc.name + "-scrolled")
+
+		// Header close button must stay pinned at the top while body scrolls.
+		closeAfter, ok := h.tt.Find(m.DetailForecastSheetClose())
+		if !ok {
+			t.Fatalf("%s: close button missing after scroll", tc.name)
+		}
+		if math.Abs(float64(closeAfter.Y-closeBefore.Y)) > 1 {
+			t.Errorf("%s: header close button moved on scroll: before=%.1f after=%.1f", tc.name, closeBefore.Y, closeAfter.Y)
+		}
+
+		// After scrolling down, collapsed zero-history sources and footnote must be inside the glass panel bounds.
+		panelBottom := panelRect.Y + panelRect.H
+		for _, want := range []string{"零页新源", "待更小站", m.DetailForecastSheetFootnote()} {
+			r, found := h.tt.Find(want)
+			if !found {
+				t.Errorf("%s: %q not found after scroll", tc.name, want)
+				continue
+			}
+			if r.Y < closeAfter.Y+closeAfter.H-1 || r.Y+r.H > panelBottom+1 {
+				t.Errorf("%s: %q rect %+v outside scrollable body bounds [%.1f, %.1f]", tc.name, want, r, closeAfter.Y+closeAfter.H, panelBottom)
+			}
+		}
+		if footAfter, ok := h.tt.Find(m.DetailForecastSheetFootnote()); ok && footBeforeOK {
+			if !(footAfter.Y < footBefore.Y-40) {
+				t.Errorf("%s: expected footnote to scroll up (before Y=%.1f, after Y=%.1f)", tc.name, footBefore.Y, footAfter.Y)
+			}
+		}
+
+		// Scroll back to top and verify hover tooltip on lane 0 still works inside ScrollView.
+		h.tt.Wheel(wheelPt, 0, -600, false, 0)
+		for range 4 {
+			h.tt.Advance(50 * time.Millisecond)
+			h.tt.Frame()
+		}
+		chartRect, ok := h.tt.Find(m.DetailForecastChartAria())
+		if !ok {
+			t.Fatalf("%s: chart not found after scrolling back to top", tc.name)
+		}
+		loc := now.Location()
+		if loc == nil {
+			loc = time.Local
+		}
+		sum := h.a.workForecast(h.a.detailForecastKey(d)).summary
+		model := h.a.buildForecastChartModel(d, sum, now, loc, m)
+		toScreenX := func(tm time.Time) float32 {
+			trackW := max(chartRect.W-forecastPadX*2, 40)
+			frac := tm.Sub(model.startDay).Hours() / 24 / model.totalDays
+			return chartRect.X + forecastPadX + float32(min(max(frac, 0), 1))*trackW
+		}
+		_, _, winCX := forecastWindowGeom(toScreenX, model.lanes[0].edition, loc)
+		h.tt.MoveTo(ui.Point{X: winCX, Y: chartRect.Y + forecastPadY + forecastTopAxisH + 40})
+		h.tt.Frame()
+		wantTip := forecastHoverText(model.lanes[0], forecastHit{lane: 0, kind: forecastHitWindow}, loc, m)
+		if !h.tt.HasText(wantTip) {
+			t.Errorf("%s: expected hover tooltip %q inside ScrollView", tc.name, wantTip)
+		}
+		h.tt.MoveTo(ui.Point{X: 10, Y: 10})
+		h.tt.Frame()
+	}
+
+	// Edge case 1: Very short window (860x340 -> MaxHeight hits 280px floor) with overdue title + badge.
+	{
+		m := locales.In("en")
+		h.tt.SetDark(false)
+		h.tt.SetLocale("en")
+		h.tt.Resize(860, 340)
+		act(func() {
+			d.closeInfoSheets()
+			seedDualOverdueForecast(h.a, d, now)
+			d.forecastSheet = true
+		})()
+		for range 4 {
+			h.tt.Advance(200 * time.Millisecond)
+			h.tt.Frame()
+		}
+		panelRect, ok := h.tt.Find(m.DetailForecastNextLabel())
+		if !ok {
+			t.Fatalf("short-window: forecast sheet panel not found")
+		}
+		if panelRect.H > 281 {
+			t.Errorf("short-window: panel height %.1f exceeds 280px floor", panelRect.H)
+		}
+		closeBefore, ok := h.tt.Find(m.DetailForecastSheetClose())
+		if !ok {
+			t.Fatalf("short-window: close button not found")
+		}
+		wheelPt := ui.Point{X: panelRect.X + panelRect.W/2, Y: panelRect.Y + panelRect.H*0.7}
+		h.tt.Wheel(wheelPt, 0, 400, false, 0)
+		for range 4 {
+			h.tt.Advance(50 * time.Millisecond)
+			h.tt.Frame()
+		}
+		closeAfter, ok := h.tt.Find(m.DetailForecastSheetClose())
+		if !ok || math.Abs(float64(closeAfter.Y-closeBefore.Y)) > 1 {
+			t.Errorf("short-window: header close button did not stay fixed: before=%+v after=%+v", closeBefore, closeAfter)
+		}
+		footAfter, ok := h.tt.Find(m.DetailForecastSheetFootnote())
+		if !ok || footAfter.Y+footAfter.H > panelRect.Y+panelRect.H+1 {
+			t.Errorf("short-window: footnote %+v outside panel %+v after scroll", footAfter, panelRect)
+		}
+	}
+
+	// Edge case 2: Single-source compact work hugs content without inflating to MaxHeight(580).
+	{
+		m := locales.In("zh-Hans")
+		h.tt.SetDark(false)
+		h.tt.SetLocale("zh-Hans")
+		h.tt.Resize(1100, 720)
+		act(func() {
+			d.closeInfoSheets()
+			d.work = nil
+			winStart := now.AddDate(0, 0, 5)
+			seedForecastForDetail(h.a, d, now, forecasts.EditionForecast{
+				MangaID:   d.m.id,
+				SourceID:  d.sourceID,
+				Start:     winStart,
+				End:       winStart.Add(23 * time.Hour),
+				HasWindow: true,
+				Samples:   6,
+			}, []forecasts.ReleaseEvent{
+				{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[0].id, At: now.AddDate(0, 0, -14)},
+				{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[1].id, At: now.AddDate(0, 0, -7)},
+			})
+			d.forecastSheet = true
+		})()
+		for range 4 {
+			h.tt.Advance(200 * time.Millisecond)
+			h.tt.Frame()
+		}
+		panelRect, ok := h.tt.Find(m.DetailForecastNextLabel())
+		if !ok {
+			t.Fatalf("compact: forecast sheet panel not found")
+		}
+		if panelRect.H >= 480 {
+			t.Errorf("compact: single-source sheet height %.1f should hug content (< 480)", panelRect.H)
+		}
+	}
+
+	// Edge case 3: Zero-lane (only collapsed sources + footnote) shrinks naturally.
+	{
+		m := locales.In("zh-Hans")
+		h.tt.SetDark(false)
+		h.tt.SetLocale("zh-Hans")
+		h.tt.Resize(1100, 720)
+		act(func() {
+			d.closeInfoSheets()
+			d.work = nil
+			seedForecastForDetail(h.a, d, now, forecasts.EditionForecast{
+				MangaID:  d.m.id,
+				SourceID: d.sourceID,
+				Reason:   forecasts.ReasonInsufficientSamples,
+				Samples:  1,
+			}, nil)
+			d.forecastSheet = true
+		})()
+		for range 4 {
+			h.tt.Advance(200 * time.Millisecond)
+			h.tt.Frame()
+		}
+		panelRect, ok := h.tt.Find(m.DetailForecastNextLabel())
+		if !ok {
+			t.Fatalf("zero-lane: forecast sheet panel not found")
+		}
+		footRect, ok := h.tt.Find(m.DetailForecastSheetFootnote())
+		if !ok || footRect.Y+footRect.H > panelRect.Y+panelRect.H+1 {
+			t.Errorf("zero-lane: footnote %+v outside panel %+v", footRect, panelRect)
+		}
+		if panelRect.H >= 360 {
+			t.Errorf("zero-lane: sheet height %.1f should hug content (< 360)", panelRect.H)
+		}
+	}
+}

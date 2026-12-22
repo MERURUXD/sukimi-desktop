@@ -572,7 +572,7 @@ func (a *app) updateFavorites() map[int]bool {
 // favoriteMark draws the favorite star before an update row's title.
 func favoriteMark() {
 	c := ui.Current()
-	ui.Icon(iconStarFill).Label(locales.In(c.Locale()).LibraryFavoriteBadge()).Style(
+	ui.Icon(iconFavorite).Label(locales.In(c.Locale()).LibraryFavoriteBadge()).Style(
 		style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(style.Palette.Text),
 	)
 }
@@ -751,7 +751,7 @@ func (a *app) updatesBar() {
 	if u == nil {
 		return
 	}
-	floatIslandLive("updates-island", live(func() bool { return u.bar.stuck(&u.list) }), func() { a.updatesIsland(u) })
+	a.floatIslandLive("updates-island", live(func() bool { return u.bar.stuck(&u.list) }), func() { a.updatesIsland(u) })
 }
 
 func (a *app) updatesIsland(u *updates) {
@@ -971,7 +971,7 @@ func groupSources(u *updates, g []int) []string {
 func (a *app) updateMenuItems(m *manga) func() []menuItem {
 	c := ui.Current()
 	return func() []menuItem {
-		return append([]menuItem{detailItem(locales.In(c.Locale()).UpdatesViewDetails(), func() { a.openDetailFrom(m, sectionUpdate) })}, a.markMenuItems(m.id)...)
+		return append([]menuItem{detailItem(locales.In(c.Locale()).UpdatesViewDetails(), func() { a.openDetailFrom(m, sectionUpdate) })}, a.feedShelfItems(m.id)...)
 	}
 }
 

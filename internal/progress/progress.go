@@ -62,8 +62,12 @@ type Syncer struct {
 }
 
 func (s *Syncer) Set(w Write) {
-	if s.pending != nil && s.pending.Chapter != w.Chapter {
-		s.Flush()
+	if s.pending != nil {
+		if s.pending.Chapter != w.Chapter {
+			s.Flush()
+		} else if s.pending.Read {
+			w.Read = true
+		}
 	}
 	s.stopTimer()
 	s.pending = &w
@@ -75,7 +79,18 @@ func (s *Syncer) Set(w Write) {
 	})
 }
 
+// Clear drops an unread pending write for chapter. A pending Read write is
+// kept so routine page-sync cancellations do not discard a recorded finish.
 func (s *Syncer) Clear(chapter int) {
+	if s.pending != nil && s.pending.Chapter == chapter && !s.pending.Read {
+		s.stopTimer()
+		s.pending = nil
+	}
+}
+
+// Drop unconditionally discards any pending write for chapter, including one
+// carrying Read: true, and stops its debounce timer.
+func (s *Syncer) Drop(chapter int) {
 	if s.pending != nil && s.pending.Chapter == chapter {
 		s.stopTimer()
 		s.pending = nil

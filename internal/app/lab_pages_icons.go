@@ -282,6 +282,8 @@ func (l *labState) iconsPage() {
 				return m.LabIconsGroupActions()
 			case "lab":
 				return m.LabIconsGroupLab()
+			case "shelf":
+				return m.LabIconsGroupShelf()
 			default:
 				return id
 			}
@@ -373,7 +375,7 @@ func pickWeight(cond bool, a, b int) int {
 	return b
 }
 
-// labIconLabel localizes the display names of all 72 icons through the message catalog.
+// labIconLabel localizes the display names of all icons through the message catalog.
 // Show the technical identifier separately as ic.Name.
 func labIconLabel(m locales.Messages, name string) string {
 	switch name {
@@ -525,6 +527,62 @@ func labIconLabel(m locales.Messages, name string) string {
 		return m.LabIconNameWindowRestore()
 	case "x":
 		return m.LabIconNameX()
+	case "heart":
+		return m.LabIconNameHeart()
+	case "hourglass":
+		return m.LabIconNameHourglass()
+	case "archive-x":
+		return m.LabIconNameArchiveX()
+	case "adult-content":
+		return m.LabIconNameAdultContent()
+	case "wand-sparkles":
+		return m.LabIconNameWandSparkles()
+	case "flame":
+		return m.LabIconNameFlame()
+	case "calendar-heart":
+		return m.LabIconNameCalendarHeart()
+	case "flag":
+		return m.LabIconNameFlag()
+	case "zap":
+		return m.LabIconNameZap()
+	case "trophy":
+		return m.LabIconNameTrophy()
+	case "gem":
+		return m.LabIconNameGem()
+	case "crown":
+		return m.LabIconNameCrown()
+	case "coffee":
+		return m.LabIconNameCoffee()
+	case "rocket":
+		return m.LabIconNameRocket()
+	case "gift":
+		return m.LabIconNameGift()
+	case "target":
+		return m.LabIconNameTarget()
+	case "feather":
+		return m.LabIconNameFeather()
+	case "ghost":
+		return m.LabIconNameGhost()
+	case "cat":
+		return m.LabIconNameCat()
+	case "music":
+		return m.LabIconNameMusic()
+	case "cake":
+		return m.LabIconNameCake()
+	case "umbrella":
+		return m.LabIconNameUmbrella()
+	case "snowflake":
+		return m.LabIconNameSnowflake()
+	case "film":
+		return m.LabIconNameFilm()
+	case "castle":
+		return m.LabIconNameCastle()
+	case "package":
+		return m.LabIconNamePackage()
+	case "mountain":
+		return m.LabIconNameMountain()
+	case "clover":
+		return m.LabIconNameClover()
 	default:
 		return name
 	}

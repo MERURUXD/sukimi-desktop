@@ -523,3 +523,248 @@ func TestRemoteChangeReachesOtherSources(t *testing.T) {
 		t.Errorf("The other source should still owe the change; owed %v", owed)
 	}
 }
+
+// Closing the settings popover from any path resets readerScope back to scopeWork
+// and clears transient footer state, while holding peek keeps the current scope.
+func TestReaderScopeResetOnSettingsClose(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.setDouble(true) })()
+
+	openGlobal := func() {
+		t.Helper()
+		h.click(zh.ReaderSettings())
+		h.tt.Advance(400 * time.Millisecond)
+		if h.a.reader.pop != popSettings || h.a.reader.setMotion.closed() {
+			t.Fatalf("Settings panel did not open: pop=%v phase=%v", h.a.reader.pop, h.a.reader.setMotion.phase)
+		}
+		h.click(zh.ReaderScopeGlobal())
+		h.until("global scope selected", func() bool { return h.a.readerScope == scopeGlobal })
+		act(func() { h.a.prefsConfirm, h.a.prefsDone = true, prefsRestored })()
+	}
+
+	// 1. Escape closes settings: scope/footer stay intact while closing animates, then reset once setMotion.closed().
+	openGlobal()
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(48 * time.Millisecond)
+	if h.a.reader.pop != popNone || h.a.reader.setMotion.closed() {
+		t.Fatalf("Settings panel should still be animating closed at 48ms: pop=%v phase=%v", h.a.reader.pop, h.a.reader.setMotion.phase)
+	}
+	if h.a.readerScope != scopeGlobal || !h.a.prefsConfirm || h.a.prefsDone != prefsRestored {
+		t.Fatalf("Scope and footer state should not jump while closing animation is running: scope=%d confirm=%v done=%q", h.a.readerScope, h.a.prefsConfirm, h.a.prefsDone)
+	}
+	h.tt.Advance(400 * time.Millisecond)
+	if !h.a.reader.setMotion.closed() {
+		t.Fatalf("Settings panel should be fully closed after 448ms: phase=%v", h.a.reader.setMotion.phase)
+	}
+	if h.a.readerScope != scopeWork || h.a.prefsConfirm || h.a.prefsDone != "" {
+		t.Fatalf("Escape close should reset scope and footer state after motion closes: scope=%d confirm=%v done=%q", h.a.readerScope, h.a.prefsConfirm, h.a.prefsDone)
+	}
+
+	// 2. Peek hides the panel without closing popSettings, so scope must stay scopeGlobal;
+	// clicking outside afterward closes popSettings and resets scope once setMotion.closed().
+	openGlobal()
+	act(func() { h.a.reader.peek = true })()
+	h.tt.Frame()
+	if h.a.reader.pop != popSettings || h.a.readerScope != scopeGlobal {
+		t.Fatalf("Peeking should keep popSettings open and preserve scopeGlobal: pop=%v scope=%d", h.a.reader.pop, h.a.readerScope)
+	}
+	act(func() { h.a.reader.peek = false })()
+	h.tt.Frame()
+	h.tt.ClickAt(ui.Point{X: 20, Y: 300})
+	h.tt.Advance(400 * time.Millisecond)
+	if h.a.reader.pop != popNone || !h.a.reader.setMotion.closed() {
+		t.Fatalf("Outside click should close settings panel: pop=%v phase=%v", h.a.reader.pop, h.a.reader.setMotion.phase)
+	}
+	if h.a.readerScope != scopeWork || h.a.prefsConfirm || h.a.prefsDone != "" {
+		t.Fatalf("Outside click close should reset scope and footer state: scope=%d confirm=%v done=%q", h.a.readerScope, h.a.prefsConfirm, h.a.prefsDone)
+	}
+
+	// 3. Clicking the toolbar settings button toggles popSettings closed and resets scope once setMotion.closed().
+	openGlobal()
+	h.click(zh.ReaderSettings())
+	h.tt.Advance(400 * time.Millisecond)
+	if h.a.reader.pop != popNone || !h.a.reader.setMotion.closed() {
+		t.Fatalf("Toolbar toggle should close settings panel: pop=%v phase=%v", h.a.reader.pop, h.a.reader.setMotion.phase)
+	}
+	if h.a.readerScope != scopeWork || h.a.prefsConfirm || h.a.prefsDone != "" {
+		t.Fatalf("Toolbar toggle close should reset scope and footer state: scope=%d confirm=%v done=%q", h.a.readerScope, h.a.prefsConfirm, h.a.prefsDone)
+	}
+
+	// 4. Switching directly from settings to the chapter menu leaves popSettings and resets scope once setMotion.closed().
+	openGlobal()
+	h.click(zh.ReaderChapters())
+	h.tt.Advance(400 * time.Millisecond)
+	if h.a.reader.pop != popChapters || !h.a.reader.setMotion.closed() {
+		t.Fatalf("Switching to chapter menu should close settings panel: pop=%v phase=%v", h.a.reader.pop, h.a.reader.setMotion.phase)
+	}
+	if h.a.readerScope != scopeWork || h.a.prefsConfirm || h.a.prefsDone != "" {
+		t.Fatalf("Switching to another popover should reset scope and footer state: scope=%d confirm=%v done=%q", h.a.readerScope, h.a.prefsConfirm, h.a.prefsDone)
+	}
+}
+
+// Shortcuts (D, M, Z) and top-toolbar mode/direction buttons always target the current work
+// when per-work overrides are supported, even if readerScope was left at scopeGlobal.
+func TestReaderShortcutsAndToolbarAlwaysTargetCurrentWork(t *testing.T) {
+	t.Run("dir_override_D", func(t *testing.T) {
+		h := readerHarness(t, "rtl", 2, row2)
+		act(func() { h.a.setMode("ltr") })()
+		act(func() { h.a.readerScope = scopeGlobal })()
+
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if h.a.reader.mode != "rtl" || h.a.reader.dir != "rtl" {
+			t.Fatalf("D should flip work from ltr to rtl: mode=%q dir=%q", h.a.reader.mode, h.a.reader.dir)
+		}
+		if h.a.cfg.Reading != "rtl" {
+			t.Fatalf("D should not alter global Reading: %q", h.a.cfg.Reading)
+		}
+
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if h.a.reader.mode != "ltr" || h.a.reader.dir != "ltr" {
+			t.Fatalf("Second D should flip work back to ltr: mode=%q dir=%q", h.a.reader.mode, h.a.reader.dir)
+		}
+		if h.a.cfg.Reading != "rtl" {
+			t.Fatalf("Second D should keep global Reading rtl, got %q", h.a.cfg.Reading)
+		}
+	})
+
+	t.Run("strip_override_M", func(t *testing.T) {
+		h := readerHarness(t, "rtl", 2, row2)
+		act(func() { h.a.setMode("strip") })()
+		act(func() { h.a.readerScope = scopeGlobal })()
+
+		h.tt.Key(0, ui.KeyM)
+		h.tt.Frame()
+		if h.a.reader.mode != "rtl" {
+			t.Fatalf("M should switch work from strip to rtl: mode=%q", h.a.reader.mode)
+		}
+		if h.a.cfg.Reading != "rtl" {
+			t.Fatalf("M should not alter global Reading: %q", h.a.cfg.Reading)
+		}
+
+		h.tt.Key(0, ui.KeyM)
+		h.tt.Frame()
+		if h.a.reader.mode != "strip" {
+			t.Fatalf("Second M should switch work back to strip: mode=%q", h.a.reader.mode)
+		}
+		if h.a.cfg.Reading != "rtl" {
+			t.Fatalf("Second M should keep global Reading rtl, got %q", h.a.cfg.Reading)
+		}
+	})
+
+	t.Run("fit_override_Z", func(t *testing.T) {
+		h := readerHarness(t, "rtl", 2, row2)
+		globalFit := h.a.cfg.ReaderFit
+		act(func() { h.a.setFit("width") })()
+		act(func() { h.a.readerScope = scopeGlobal })()
+
+		h.tt.Key(0, ui.KeyZ)
+		h.tt.Frame()
+		if h.a.reader.fit != "height" {
+			t.Fatalf("Z should cycle work fit from width to height: fit=%q", h.a.reader.fit)
+		}
+		if h.a.cfg.ReaderFit != globalFit {
+			t.Fatalf("Z should not overwrite global ReaderFit: got %q, want %q", h.a.cfg.ReaderFit, globalFit)
+		}
+
+		for _, want := range []string{"original", "screen", "width"} {
+			h.tt.Key(0, ui.KeyZ)
+			h.tt.Frame()
+			if h.a.reader.fit != want {
+				t.Fatalf("Z cycle expected fit %q, got %q", want, h.a.reader.fit)
+			}
+			if h.a.cfg.ReaderFit != globalFit {
+				t.Fatalf("Z cycle altered global ReaderFit: got %q, want %q", h.a.cfg.ReaderFit, globalFit)
+			}
+		}
+	})
+
+	t.Run("combined_overrides_and_toolbar", func(t *testing.T) {
+		h := readerHarness(t, "rtl", 2, row2)
+		globalFit := h.a.cfg.ReaderFit
+		act(func() {
+			h.a.setMode("ltr")
+			h.a.setFit("width")
+			h.a.setMode("strip")
+			h.a.readerScope = scopeGlobal
+		})()
+
+		h.click(zh.ReaderPaged())
+		h.tt.Frame()
+		if h.a.reader.mode != "ltr" || h.a.cfg.Reading != "rtl" {
+			t.Fatalf("Toolbar paged should restore work ltr without changing global: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
+		}
+
+		h.click(zh.ReaderPageDirection())
+		h.tt.Frame()
+		if h.a.reader.mode != "rtl" || h.a.reader.dir != "rtl" || h.a.cfg.Reading != "rtl" {
+			t.Fatalf("Toolbar direction should flip work to rtl without changing global: mode=%q dir=%q global=%q", h.a.reader.mode, h.a.reader.dir, h.a.cfg.Reading)
+		}
+
+		h.click(zh.ReaderPageDirection())
+		h.tt.Frame()
+		if h.a.reader.mode != "ltr" || h.a.reader.dir != "ltr" || h.a.cfg.Reading != "rtl" {
+			t.Fatalf("Second toolbar direction should flip work back to ltr without changing global: mode=%q dir=%q global=%q", h.a.reader.mode, h.a.reader.dir, h.a.cfg.Reading)
+		}
+
+		h.click(zh.ReaderStrip())
+		h.tt.Frame()
+		if h.a.reader.mode != "strip" || h.a.cfg.Reading != "rtl" {
+			t.Fatalf("Toolbar strip should switch work to strip without changing global: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
+		}
+
+		h.tt.Key(0, ui.KeyM)
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyZ)
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if h.a.reader.mode != "rtl" || h.a.reader.fit != "height" {
+			t.Fatalf("Combined shortcuts should update current work: mode=%q fit=%q", h.a.reader.mode, h.a.reader.fit)
+		}
+		if h.a.cfg.Reading != "rtl" || h.a.cfg.ReaderFit != globalFit {
+			t.Fatalf("Combined shortcuts should keep global config untouched: reading=%q fit=%q", h.a.cfg.Reading, h.a.cfg.ReaderFit)
+		}
+	})
+}
+
+// Without per-work preference storage (!canPerWork), shortcuts and toolbar buttons
+// fall back cleanly to editing the global config.
+func TestReaderShortcutsFallbackGlobalWithoutPerWork(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, row2)
+	act(func() { h.a.prefs = nil })()
+	if h.a.canPerWork() {
+		t.Fatal("Test requires !canPerWork()")
+	}
+
+	h.tt.Key(0, ui.KeyD)
+	h.tt.Frame()
+	if h.a.reader.mode != "ltr" || h.a.cfg.Reading != "ltr" {
+		t.Fatalf("D without per-work store should update global Reading to ltr: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
+	}
+
+	h.tt.Key(0, ui.KeyZ)
+	h.tt.Frame()
+	if h.a.reader.fit != "width" || h.a.cfg.ReaderFit != "width" {
+		t.Fatalf("Z without per-work store should update global ReaderFit to width: fit=%q global=%q", h.a.reader.fit, h.a.cfg.ReaderFit)
+	}
+
+	h.tt.Key(0, ui.KeyM)
+	h.tt.Frame()
+	if h.a.reader.mode != "strip" || h.a.cfg.Reading != "strip" {
+		t.Fatalf("M without per-work store should update global Reading to strip: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
+	}
+
+	h.click(zh.ReaderPaged())
+	h.tt.Frame()
+	if h.a.reader.mode != "ltr" || h.a.cfg.Reading != "ltr" {
+		t.Fatalf("Toolbar paged without per-work store should update global Reading to ltr: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
+	}
+
+	h.click(zh.ReaderPageDirection())
+	h.tt.Frame()
+	if h.a.reader.mode != "rtl" || h.a.cfg.Reading != "rtl" {
+		t.Fatalf("Toolbar direction without per-work store should update global Reading to rtl: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
+	}
+}

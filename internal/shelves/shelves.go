@@ -40,6 +40,7 @@ const (
 	FieldStarted          = "started"
 	FieldFavorite         = "favorite"
 	FieldLater            = "later"
+	FieldNSFW             = "nsfw"
 	FieldCategory         = "category"
 	FieldSource           = "source"
 	FieldAuthor           = "author"
@@ -107,7 +108,7 @@ const (
 // unrecognized future fields.
 func FieldKind(field string) RuleKind {
 	switch field {
-	case FieldStarted, FieldFavorite, FieldLater:
+	case FieldStarted, FieldFavorite, FieldLater, FieldNSFW:
 		return RuleBool
 	case FieldCategory, FieldSource:
 		return RuleID

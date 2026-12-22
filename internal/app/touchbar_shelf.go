@@ -16,7 +16,7 @@ func (a *app) libraryTouchBar(b *browseBar) {
 		return
 	}
 	a.refreshShelf()
-	b.scope(fmt.Sprintf("shelf/%d/%d/%d", a.shelf.category, a.libraryRev, a.marks.rev))
+	b.scope(fmt.Sprintf("shelf/%v/%v", a.shelf.key, a.shelfRev()))
 	if a.picking {
 		a.shelfSelectionTouchBar(b)
 		return
@@ -28,13 +28,13 @@ func (a *app) libraryTouchBar(b *browseBar) {
 		here := 0
 		for i, t := range tabs {
 			labels[i] = t.label(m)
-			if t.id == a.shelf.category {
+			if t.shelf.key == a.shelf.key {
 				here = i
 			}
 		}
 		b.indexed("categories", labels, here, func(i int) {
-			if i >= 0 && i < len(tabs) && tabs[i].id != a.shelf.category {
-				a.selectShelfCategory(tabs[i].id)
+			if i >= 0 && i < len(tabs) && tabs[i].shelf.key != a.shelf.key {
+				a.selectShelf(tabs[i].shelf.key)
 			}
 		})
 	}

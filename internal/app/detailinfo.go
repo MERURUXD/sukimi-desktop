@@ -666,6 +666,13 @@ func glassInnerTint(tk uiTokens) style.Color {
 	return style.RGBA(0, 0, 0, 0.03)
 }
 
+func glassInnerBorder(tk uiTokens) style.Color {
+	if tk.HighContrast {
+		return tk.Border
+	}
+	return tk.Hairline
+}
+
 func (a *app) stripCatchUpCell(d *detail, cu catchUpCellState, m locales.Messages, tk uiTokens) {
 	full := m.DetailCatchUpButtonAria(formatEstShort(m, cu.dur), cu.unread)
 	btn := ui.ButtonBase().Key("strip-catchup").Label(full).Tooltip(full).Style(
@@ -768,7 +775,7 @@ func (a *app) stripBookmarksCell(d *detail, bms []detailPageMark, capCount int, 
 				more = len(bms) - shown
 			}
 			for _, bm := range bms[:shown] {
-				a.miniBookmarkTile(d, bm, tk)
+				a.miniBookmarkTile(d, bm, m, tk)
 			}
 			if more > 0 {
 				ui.Box().Style(
@@ -783,7 +790,7 @@ func (a *app) stripBookmarksCell(d *detail, bms []detailPageMark, capCount int, 
 	}).OnClick(act(func() { d.openInfoSheet(&d.bookmarksSheet) }))
 }
 
-func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, tk uiTokens) {
+func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, m locales.Messages, tk uiTokens) {
 	box := ui.Box().Style(
 		style.Width(38), style.Height(48), style.Radius(radiusSM-2), style.Overflow(style.Clip),
 		style.Background(tk.SurfaceElevated), style.BorderWidth(1), style.BorderColor(tk.Hairline),
@@ -803,7 +810,7 @@ func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, tk uiTokens) {
 			style.Padding(2), style.Align(style.Center), style.Justify(style.Center), style.Gap(1),
 		).Children(func() {
 			ui.Text(truncateShort(bm.chLabel, 5)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary), style.SingleLine(true), style.FontFeatures("tnum"))
-			ui.Text(fmt.Sprintf("p%d", bm.page+1)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.FontFeatures("tnum"))
+			ui.Text(m.DetailBookmarksPageShort(bm.page+1)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.FontFeatures("tnum"))
 		})
 		if loading {
 			a.coverShimmer(box)
@@ -845,6 +852,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	openDialog(&d.forecastSheet, func(backdrop, panel ui.Element) {
+		onBack(func() { d.forecastSheet = false })
 		tk := kitTokens()
 		sheetEnter(backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
@@ -898,14 +906,14 @@ func (a *app) forecastBasisSheet(d *detail) {
 				}
 
 				// Header (neutral ink, zero yellow warning color)
-				ui.Row().Style(style.Gap(10), style.Align(style.Start)).Children(func() {
+				ui.Row().Style(style.Gap(10), style.Align(style.Start), style.NoShrink(true)).Children(func() {
 					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
 						ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
 							ui.Text(kicker).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
 							if badge != "" {
 								ui.Box().Style(
 									style.Height(20), style.Padding(0, 8), style.Radius(10),
-									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 									style.Align(style.Center),
 								).Children(func() {
 									ui.Text(badge).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary), style.SingleLine(true))
@@ -918,90 +926,94 @@ func (a *app) forecastBasisSheet(d *detail) {
 					closeBtn.OnClick(act(func() { d.forecastSheet = false }))
 				})
 
-				// Hairline-divided 3-column metrics strip (matches reading timeline sheet)
-				metrics := buildForecastMetrics(sum, hasWin, win, overdue, isIrregular, now, loc, m)
-				if len(metrics) > 0 {
-					ui.Row().Style(
-						style.Radius(radiusMD), style.Padding(10, 4),
-						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
-						style.Align(style.Stretch),
-					).Children(func() {
-						for i, mt := range metrics {
-							if i > 0 {
-								ui.Box().Style(style.Width(1), style.Margin(2, 0), style.Background(tk.Hairline), style.NoShrink(true))
-							}
-							ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12), style.Gap(2)).Children(func() {
-								ui.Text(mt.k).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
-								ui.Text(mt.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
+				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+					ui.Column().Style(style.Gap(14)).Children(func() {
+						// Hairline-divided 3-column metrics strip (matches reading timeline sheet)
+						metrics := buildForecastMetrics(sum, hasWin, win, overdue, isIrregular, now, loc, m)
+						if len(metrics) > 0 {
+							ui.Row().Style(
+								style.Radius(radiusMD), style.Padding(10, 4),
+								style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
+								style.Align(style.Stretch),
+							).Children(func() {
+								for i, mt := range metrics {
+									if i > 0 {
+										ui.Box().Style(style.Width(1), style.Margin(2, 0), style.Background(tk.Hairline), style.NoShrink(true))
+									}
+									ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12), style.Gap(2)).Children(func() {
+										ui.Text(mt.k).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+										ui.Text(mt.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
+									})
+								}
 							})
 						}
-					})
-				}
 
-				// Unified source rhythm visualization + collapsed zero-history rows
-				if len(sum.Editions) > 0 {
-					model := a.buildForecastChartModel(d, sum, now, loc, m)
-					if len(model.lanes) > 0 {
-						ui.Column().Style(style.Gap(8)).Children(func() {
-							// Section header + inline legend
-							ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
-								ui.Text(m.DetailForecastChartTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
-								ui.Spacer()
-								ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Wrap(true)).Children(func() {
-									ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-										ui.Box().Style(style.Width(7), style.Height(7), style.Radius(4), style.Background(tk.Ink))
-										ui.Text(m.DetailForecastLegendRelease()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
-									})
-									if model.hasAnyWin {
-										ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-											ui.Box().Style(
-												style.Width(9), style.Height(9), style.Radius(5),
-												style.BorderWidth(1.5), style.BorderColor(accent),
-											)
-											ui.Text(m.DetailForecastLegendWindow()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+						// Unified source rhythm visualization + collapsed zero-history rows
+						if len(sum.Editions) > 0 {
+							model := a.buildForecastChartModel(d, sum, now, loc, m)
+							if len(model.lanes) > 0 {
+								ui.Column().Style(style.Gap(8)).Children(func() {
+									// Section header + inline legend
+									ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+										ui.Text(m.DetailForecastChartTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
+										ui.Spacer()
+										ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Wrap(true)).Children(func() {
+											ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+												ui.Box().Style(style.Width(7), style.Height(7), style.Radius(4), style.Background(tk.Ink))
+												ui.Text(m.DetailForecastLegendRelease()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+											})
+											if model.hasAnyWin {
+												ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+													ui.Box().Style(
+														style.Width(9), style.Height(9), style.Radius(5),
+														style.BorderWidth(1.5), style.BorderColor(accent),
+													)
+													ui.Text(m.DetailForecastLegendWindow()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+												})
+											} else if model.hasAnyOverdue {
+												ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+													ui.Box().Style(
+														style.Width(9), style.Height(9), style.Radius(5),
+														style.BorderWidth(1.5), style.BorderColor(accent),
+													)
+													ui.Text(m.DetailForecastLegendWaiting()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+												})
+											}
+											ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+												ui.Box().Style(style.Width(10), style.Height(2), style.Background(tk.InkMuted), style.Opacity(0.55))
+												ui.Text(m.DetailForecastToday()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+											})
 										})
-									} else if model.hasAnyOverdue {
-										ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-											ui.Box().Style(
-												style.Width(9), style.Height(9), style.Radius(5),
-												style.BorderWidth(1.5), style.BorderColor(accent),
-											)
-											ui.Text(m.DetailForecastLegendWaiting()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
-										})
-									}
-									ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-										ui.Box().Style(style.Width(10), style.Height(2), style.Background(tk.InkMuted), style.Opacity(0.55))
-										ui.Text(m.DetailForecastToday()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
 									})
-								})
-							})
 
-							a.forecastRhythmChart(d, model, now, loc, accent, tk, m, enterAt)
-						})
-					}
-
-					// Collapsed zero-history sources
-					if len(model.collapsed) > 0 {
-						ui.Column().Style(style.Gap(6)).Children(func() {
-							for _, cr := range model.collapsed {
-								ui.Row().Style(
-									style.Gap(10), style.Padding(8, 12), style.Radius(radiusMD),
-									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
-									style.Align(style.Center),
-								).Children(func() {
-									ui.Text(cr.srcName).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.Ink), style.SingleLine(true))
-									ui.Spacer()
-									ui.Text(cr.reason).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+									a.forecastRhythmChart(d, model, now, loc, accent, tk, m, enterAt)
 								})
 							}
-						})
-					}
-				}
 
-				ui.Text(m.DetailForecastSheetFootnote()).Style(
-					style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
-					style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
-				)
+							// Collapsed zero-history sources
+							if len(model.collapsed) > 0 {
+								ui.Column().Style(style.Gap(6)).Children(func() {
+									for _, cr := range model.collapsed {
+										ui.Row().Style(
+											style.Gap(10), style.Padding(8, 12), style.Radius(radiusMD),
+											style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
+											style.Align(style.Center),
+										).Children(func() {
+											ui.Text(cr.srcName).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.Ink), style.SingleLine(true))
+											ui.Spacer()
+											ui.Text(cr.reason).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+										})
+									}
+								})
+							}
+						}
+
+						ui.Text(m.DetailForecastSheetFootnote()).Style(
+							style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
+							style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
+						)
+					})
+				})
 			})
 		})
 	})
@@ -1531,7 +1543,7 @@ func (a *app) forecastRhythmChart(d *detail, model forecastChartModel, now time.
 	// Outer box intentionally omits Overflow(Clip) so floating rsTip is never clipped.
 	chart := ui.Box().Key("forecast-rhythm-chart").Label(m.DetailForecastChartAria()).Style(
 		style.Width(style.Fill), style.Height(chartH), style.Radius(14),
-		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 	)
 	size := chart.Size()
 	hv := ui.NewSignal(forecastHit{lane: -1})
@@ -1716,7 +1728,7 @@ func (a *app) forecastRhythmChart(d *detail, model forecastChartModel, now time.
 							p.Line(lastPtX, cy, endSeg, cy, 1.5, segColor)
 						}
 						if pt.gapDays > 0 && dx-lastPtX >= 34 && gapP > 0.01 {
-							gl := p.ShapeText(fmt.Sprintf("%dd", pt.gapDays), style.FontSize(fontSmall), 40)
+							gl := p.ShapeText(m.DetailTimelineGapDays(pt.gapDays), style.FontSize(fontSmall), 48)
 							mid := (lastPtX + dx) / 2
 							yOff := (1 - gapP) * 4
 							p.Text(gl, mid-gl.Width/2, cy-gl.Height-6+yOff, style.RGBA(tk.InkMuted.R, tk.InkMuted.G, tk.InkMuted.B, (float32(tk.InkMuted.A)/255)*gapP))
@@ -1917,6 +1929,7 @@ func (a *app) catchUpSheet(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	openDialog(&d.catchUpSheet, func(backdrop, panel ui.Element) {
+		onBack(func() { d.catchUpSheet = false })
 		tk := kitTokens()
 		sheetEnter(backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
@@ -1976,7 +1989,7 @@ func (a *app) catchUpSheet(d *detail) {
 							if badge != "" {
 								ui.Box().Style(
 									style.Height(20), style.Padding(0, 8), style.Radius(10),
-									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 									style.Align(style.Center),
 								).Children(func() {
 									ui.Text(badge).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary), style.SingleLine(true))
@@ -2006,7 +2019,7 @@ func (a *app) catchUpSheet(d *detail) {
 					remain := max(readspeed.MinSamples-have, 1)
 					ui.Column().Style(
 						style.Gap(10), style.Padding(16, 16), style.Radius(14),
-						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 					).Children(func() {
 						ui.Text(m.DetailCatchUpInsufficientHeading(readspeed.MinSamples)).Style(
 							style.FontSize(fontBody), style.FontWeight(600), style.TextColor(tk.Ink),
@@ -2055,7 +2068,7 @@ func (a *app) catchUpSheet(d *detail) {
 				}
 				ui.Row().Style(
 					style.Radius(radiusMD), style.Padding(10, 4),
-					style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+					style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 					style.Align(style.Stretch),
 				).Children(func() {
 					for i, x := range stats {
@@ -2078,7 +2091,7 @@ func (a *app) catchUpSheet(d *detail) {
 				} else if !hasEst {
 					ui.Row().Style(
 						style.Padding(12, 14), style.Radius(14),
-						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 					).Children(func() {
 						ui.Text(m.DetailCatchUpUnknownPagesNote()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
 					})
@@ -2455,12 +2468,19 @@ func catchUpPaceHoverText(s catchUpPaceSample, idx int, showMode bool, m locales
 	return m.DetailCatchUpPaceTip(idx+1, sec, s.pages, durTxt)
 }
 
+func catchUpBarTextColor(tk uiTokens, onAccent style.Color, dimmed bool) style.Color {
+	if dimmed {
+		return tk.Ink
+	}
+	return onAccent
+}
+
 func (a *app) catchUpPlanCard(segs []catchUpSeg, typical int, accent, onAccent style.Color, tk uiTokens, m locales.Messages, enterAt time.Time) {
 	c := ui.Current()
 	totalH := catchUpPlanTop + catchUpPlanBarH + catchUpPlanBot
 	card := ui.Box().Key("catchup-plan-chart").Label(m.DetailCatchUpPlanAria()).Style(
 		style.Width(style.Fill), style.Height(totalH), style.Radius(14),
-		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 	)
 	size := card.Size()
 	hv := ui.NewSignal(-1)
@@ -2588,9 +2608,10 @@ func (a *app) catchUpPlanCard(segs []catchUpSeg, typical int, accent, onAccent s
 				}
 			} else {
 				p.Fill(sr, style.RGBA(accent.R, accent.G, accent.B, alpha*op), 7)
+				txtCol := catchUpBarTextColor(tk, onAccent, hiIdx >= 0 && !inPrefix)
 				ml := p.ShapeText(strconv.Itoa(seg.mins), style.Of(style.FontSize(fontSmall), style.FontWeight(style.Bold)), max(r.w-4, 10))
 				if r.w >= ml.Width+4 {
-					p.Text(ml, r.x+(r.w-ml.Width)/2, sy+(sh-ml.Height)/2, style.RGBA(onAccent.R, onAccent.G, onAccent.B, alpha))
+					p.Text(ml, r.x+(r.w-ml.Width)/2, sy+(sh-ml.Height)/2, style.RGBA(txtCol.R, txtCol.G, txtCol.B, alpha))
 				}
 			}
 
@@ -2657,7 +2678,7 @@ func (a *app) catchUpPaceCard(samples []catchUpPaceSample, median time.Duration,
 	totalH := catchUpPaceTop + catchUpPacePlotH + catchUpPaceAxisB + catchUpPacePadY
 	chart := ui.Box().Key("catchup-pace-chart").Label(m.DetailCatchUpPaceAria()).Style(
 		style.Width(style.Fill), style.Height(totalH), style.Radius(14),
-		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 	)
 	size := chart.Size()
 	hv := ui.NewSignal(-1)
@@ -2863,6 +2884,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	openDialog(&d.timelineSheet, func(backdrop, panel ui.Element) {
+		onBack(func() { d.timelineSheet = false })
 		tk := kitTokens()
 		sheetEnter(backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
@@ -2915,7 +2937,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 							if badge != "" {
 								ui.Box().Style(
 									style.Height(20), style.Padding(0, 8), style.Radius(10),
-									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 									style.Align(style.Center),
 								).Children(func() {
 									ui.Text(badge).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary), style.SingleLine(true))
@@ -2976,7 +2998,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 				}
 				ui.Row().Style(
 					style.Radius(radiusMD), style.Padding(10, 4),
-					style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+					style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 					style.Align(style.Stretch),
 				).Children(func() {
 					for i, x := range stats {
@@ -3013,7 +3035,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 								}
 								ui.Box().Style(
 									style.Height(18), style.Padding(0, 7), style.Radius(9),
-									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 									style.Align(style.Center),
 								).Children(func() {
 									ui.Text(gLbl).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
@@ -3630,7 +3652,7 @@ func (a *app) timelineVisualCard(model timelineChartModel, metric *timelineMetri
 	// Outer container omits Overflow(Clip) so floating rsTip is never clipped.
 	card := ui.Column().Style(
 		style.Width(style.Fill), style.Radius(14),
-		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+		style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
 	)
 	hv := ui.NewSignal(-1)
 	var hoverAt time.Time
@@ -4115,6 +4137,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	openDialog(&d.bookmarksSheet, func(backdrop, panel ui.Element) {
+		onBack(func() { d.bookmarksSheet = false })
 		tk := kitTokens()
 		sheetEnter(backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(

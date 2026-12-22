@@ -48,7 +48,9 @@ func TestFavoriteWorkUIUsesShelfMembershipAndAnyUpdatedMember(t *testing.T) {
 	if items := a.favoriteItems(); len(items) != 2 || items[0].id != 10 || items[1].id != 20 {
 		t.Fatalf("Favorites should list the preferred source of the work and the standalone manga once each; got %v", items)
 	}
-	if len(a.favoriteMenuItem(10)) != 1 || len(a.favoriteMenuItem(30)) != 0 || !a.allFavorite([]int{10, 11}) {
+	a.acceptShelfDefs(nil)
+	fav, _ := a.bookshelf(onFavorite)
+	if !a.offersShelf(fav, shelfTargets{ids: []int{10}}) || a.offersShelf(fav, shelfTargets{ids: []int{30}}) || !a.allOnShelf(fav, shelfTargets{ids: []int{10, 11}}) {
 		t.Fatal("Favorites entry did not check library membership at work level")
 	}
 	if n := a.awayUpdateCount(100, nil); n != 0 {

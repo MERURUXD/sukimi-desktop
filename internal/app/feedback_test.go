@@ -36,7 +36,7 @@ func TestFailureDoesNotShiftPage(t *testing.T) {
 	h.click(zh.NavUpdates())
 	h.until("Updates page", func() bool { return h.tt.HasText(zh.UpdatesCheck()) })
 	before, _ := h.tt.Find(zh.UpdatesCheck())
-	h.a.fail(zh.LibraryFavoriteFailed("网络错误"))
+	h.a.fail(zh.ShelfPutFailed("特别关心", "网络错误"))
 	if h.failures() != 1 {
 		t.Fatal("failure notice was not shown")
 	}
@@ -84,7 +84,7 @@ func TestSessionResetClearsToasts(t *testing.T) {
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	cmd := downloadCommand{kind: downloadEnqueue, ids: []int{1}}
-	h.a.downloadNotice("")
+	h.a.downloadNotice(nil)
 	h.a.downloads.failed, h.a.downloads.actionErr = &cmd, func(locales.Messages) string { return "连接被拒绝" }
 	if h.failures() != 1 || !h.tt.HasText(zh.DownloadsRetryAction()) {
 		t.Fatalf("unexpected download failure notice: %q", h.tt.Texts())
@@ -104,7 +104,7 @@ func TestDownloadFeedbackUpdatesInReader(t *testing.T) {
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	cmd := downloadCommand{kind: downloadEnqueue, ids: []int{1}}
-	h.a.downloadNotice("")
+	h.a.downloadNotice(nil)
 	h.a.downloads.command = &cmd
 	progress := cmd.progress(zh)
 	if h.shownText(progress) == "" {
@@ -112,7 +112,7 @@ func TestDownloadFeedbackUpdatesInReader(t *testing.T) {
 	}
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("reader", func() bool { return h.a.screen == screenReader })
-	h.a.downloads.command, h.a.downloads.notice = nil, zh.DownloadsSelectedAlreadyDownloaded()
+	h.a.downloads.command, h.a.downloads.notice = nil, locales.Messages.DownloadsSelectedAlreadyDownloaded
 	if h.shownText(progress) != "" || h.shownText(zh.DownloadsSelectedAlreadyDownloaded()) == "" {
 		t.Fatalf("reader progress notice did not change to a result: %q", h.tt.Texts())
 	}
