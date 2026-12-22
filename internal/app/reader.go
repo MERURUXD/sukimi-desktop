@@ -391,14 +391,18 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	}
 	a.enterFrom(from)
 	ch := d.chapters[i]
+	a.cancelReaderRequest()
 	a.readerRequest++
 	request := a.readerRequest
-	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
+	origin := a.readerOrigin()
+	reqCtx, reqCancel := context.WithCancel(a.sessionCtx)
+	a.readerReqCancel = reqCancel
+	a.readerReqDetail = origin.detail
+	load, ctx, loadMeta := a.pageLoader(), reqCtx, a.metaLoader(d)
 	// Record pending metadata writes and the current sequence. Writes that complete during opening may be absent from both the fetched result and the pending set.
 	inFlight, stamp, clears, acks := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears, a.metaWrites.acks
 	// A restore during opening cannot mark this detail for bookmark refresh yet: it is not installed in the reader.
 	restores := a.restoreMark()
-	origin := a.readerOrigin()
 	gen, post := a.gen, a.post
 	var opening *reader
 	finished := false
@@ -412,6 +416,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		return a.readerOrigin() == origin
 	}
 	a.later(func() func() {
+		defer reqCancel()
 		// Share the same opening delay between showing a loading reader and waiting for work settings. The page list can take longer; on a settings timeout, keep the saved layout.
 		metaCtx, cancel := context.WithTimeout(ctx, readerOpenWait)
 		defer cancel()
@@ -451,6 +456,10 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		meta, metaErr := mr.meta, mr.err
 		return func() {
 			finished = true
+			if request == a.readerRequest {
+				a.readerReqCancel = nil
+				a.readerReqDetail = nil
+			}
 			if !valid() {
 				abandon()
 				return
@@ -460,7 +469,9 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				if opening != nil {
 					a.closeReader()
 				}
-				a.fail(readerLoadMessage(a.messages(), err))
+				if !errors.Is(err, context.Canceled) {
+					a.fail(readerLoadMessage(a.messages(), err))
+				}
 				return
 			}
 			// A live refresh may have replaced the snapshot and moved the chapter index. Look it up again by ID.
@@ -2644,8 +2655,8 @@ func (a *app) readerModeButtons(r *reader) {
 }
 
 // Sync outside-click and Escape dismissal back to reader state; slide and fade the popover from below the toolbar.
-func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radius float32, peek func() bool,
-	place func() ui.Placement, panel func(p ui.Element), body func()) {
+func (r *reader) popover(which readerPop, anchor, focusAnchor ui.Element, m *popMotion, radius float32, peek func() bool,
+	place func() ui.Placement, panel func(p ui.Element), body func(focusEnd *func(last bool) ui.Element)) {
 	open := r.pop == which
 	lastPop, lastOpen := r.pop, open
 	ui.Watch(epoch.Get, func(_, _ int) {
@@ -2659,30 +2670,46 @@ func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radiu
 		}
 		lastPop, lastOpen = r.pop, open
 	})
-	popMorph(anchor, &open, m, popSource{slide: true, reopen: act(func() { r.pop = which }), peek: peek}, radius, place, panel, body)
+	var focusEnd func(last bool) ui.Element
+	popMorph(anchor, &open, m, popSource{
+		slide:       true,
+		modal:       true,
+		focusAnchor: focusAnchor,
+		reopen:      act(func() { r.pop = which }),
+		peek:        peek,
+		focusEnd: func(last bool) ui.Element {
+			if focusEnd != nil {
+				return focusEnd(last)
+			}
+			return ui.Element{}
+		},
+	}, radius, place, panel, func() { body(&focusEnd) })
 }
 
 func (a *app) chapterMenu(left, anchor ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	r.popover(popChapters, left, &r.chMotion, menuR, nil, func() ui.Placement {
+	r.popover(popChapters, left, anchor, &r.chMotion, menuR, nil, func() ui.Placement {
 		return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(menuW)).Label(m.ReaderChapterMenu())
-	}, a.chapterMenuBody)
+	}, a.chapterMenuBodyWithFocus)
 }
 
-// chapterMenuBody adds search when the list would overflow, lists newest first, and initially centers the current chapter in the unfiltered list.
-func (a *app) chapterMenuBody() {
+func (a *app) chapterMenuBody() { a.chapterMenuBodyWithFocus(nil) }
+
+// chapterMenuBodyWithFocus adds search when the list would overflow, lists newest first, and initially centers the current chapter in the unfiltered list.
+func (a *app) chapterMenuBodyWithFocus(focusEnd *func(last bool) ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	d := r.listed()
 	chs := d.chapters
 	listH := float32(menuMaxH - 2*menuPad)
 	search := float32(len(chs)*menuItemH) > listH
+	var searchIn ui.Element
 	if search {
 		listH -= menuItemH + menuPad - 1
-		menuSearch(&r.chQuery, act(func() {
+		searchIn = menuSearch(&r.chQuery, act(func() {
 			if len(r.chShown) > 0 {
 				r.pop = popNone
 				a.pickListed(step{d, chs[r.chShown[0]].id})
@@ -2708,6 +2735,7 @@ func (a *app) chapterMenuBody() {
 		return out
 	}, slices.Equal)
 
+	mounted := map[int]ui.Element{}
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		lst := ui.List(rows, func(i int) int { return chs[i].id }, func(i int, _ ui.ListRow) {
 			ch := chs[i]
@@ -2747,6 +2775,13 @@ func (a *app) chapterMenuBody() {
 				}),
 			)
 			item.OnHover(func(in bool) { hovered.Set(in) })
+			chID := ch.id
+			mounted[chID] = item
+			ui.OnCleanup(func() {
+				if mounted[chID] == item {
+					delete(mounted, chID)
+				}
+			})
 			item.OnClick(act(func() {
 				r.pop = popNone
 				a.pickListed(s)
@@ -2802,17 +2837,42 @@ func (a *app) chapterMenuBody() {
 			})
 		})
 	})
+	if focusEnd != nil {
+		*focusEnd = func(last bool) ui.Element {
+			rs := rows.Peek()
+			if !last {
+				if searchIn.Valid() {
+					return searchIn
+				}
+				for _, idx := range rs {
+					if el, ok := mounted[chs[idx].id]; ok && el.Valid() {
+						return el
+					}
+				}
+				return ui.Element{}
+			}
+			for k := len(rs) - 1; k >= 0; k-- {
+				if el, ok := mounted[chs[rs[k]].id]; ok && el.Valid() {
+					return el
+				}
+			}
+			if searchIn.Valid() {
+				return searchIn
+			}
+			return ui.Element{}
+		}
+	}
 }
 
 func (a *app) readerSettings(tools, anchor ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	peek := live(func() bool { return r.peek && r.pop == popSettings })
-	r.popover(popSettings, tools, &r.setMotion, sheetR, peek, func() ui.Placement {
+	r.popover(popSettings, tools, anchor, &r.setMotion, sheetR, peek, func() ui.Placement {
 		return ui.Placement{Side: ui.SideBottom, Align: style.End, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(readerPanelW)).Label(m.ReaderSettings())
-	}, func() { a.readerSettingsBody() })
+	}, a.readerSettingsBodyWithFocus)
 	wasOpen, closing := r.pop == popSettings, false
 	ui.Watch(epoch.Get, func(_, _ int) {
 		open := r.pop == popSettings

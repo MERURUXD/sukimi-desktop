@@ -301,7 +301,6 @@ func replacementPolicy(policy map[string]bool) map[string]bool {
 	out := maps.Clone(policy)
 	for _, key := range []string{
 		backend.ShelfPolicyUpdateNotification, backend.ShelfPolicyShowOnHome,
-		backend.ShelfPolicyShowContinueReading, backend.ShelfPolicyShowUnreadCount,
 		backend.ShelfPolicyBlurCovers, backend.ShelfPolicyHideFromHome,
 		backend.ShelfPolicyQuickButton, backend.ShelfPolicyPinFirst,
 	} {

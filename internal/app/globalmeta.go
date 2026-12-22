@@ -188,10 +188,6 @@ func (a *app) setMark(feature string, id int, value string, done func(error)) {
 	a.writeMarks(feature, []int{id}, &value, done)
 }
 
-func (a *app) setMarks(feature string, ids []int, value string, done func(error)) {
-	a.writeMarks(feature, ids, &value, done)
-}
-
 // Deleting an already absent key is a success.
 func (a *app) deleteMarks(feature string, ids []int, done func(error)) {
 	a.writeMarks(feature, ids, nil, done)

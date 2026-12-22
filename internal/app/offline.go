@@ -583,14 +583,15 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 			if err != nil {
 				return nil
 			}
-			bmp, size, hue, sat, tinted, pal, err := makeCover(data, px)
+			c, err := makeCover(data, px)
 			if err != nil {
 				return nil
 			}
 			return func() {
-				w.m.image, w.m.requested = bmp, true
-				w.m.hue, w.m.sat, w.m.tinted, w.m.palette = hue, sat, tinted, pal
-				a.coverLanded(bmp, size)
+				w.m.image, w.m.requested = c.bmp, true
+				w.m.hue, w.m.sat, w.m.tinted, w.m.palette = c.hue, c.sat, c.tinted, c.palette
+				a.coverLanded(c.bmp, c.size)
+				a.noteOpaque(c)
 			}
 		})
 	}
@@ -767,7 +768,7 @@ func (a *app) offlineTile(w offlineWork) {
 	tile.Children(func() {
 		cover := ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
 		cover.Children(func() {
-			a.coverArtLive(cover, w.m, hov.Get, m.OfflineCoverLabel(w.m.title))
+			a.coverArtGrid(cover, w.m, hov.Get, m.OfflineCoverLabel(w.m.title), func() bool { return !hov.Get() })
 		})
 		liftCover(cover, hov.Get)
 		ui.Text(w.m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))

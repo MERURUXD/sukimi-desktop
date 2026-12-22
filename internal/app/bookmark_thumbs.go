@@ -285,8 +285,8 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 			if !alreadySaved {
 				_, _, _ = st.SaveContext(reqCtx, key, meta, data)
 			}
-			if b, sz, _, _, _, _, err := makeCover(data, maxW); err == nil && b != nil {
-				bmp, bmpBytes = b, sz
+			if cover, err := makeCover(data, maxW); err == nil {
+				bmp, bmpBytes = cover.bmp, cover.size
 			}
 		}
 		return func() {
@@ -471,8 +471,8 @@ func (a *app) pumpBookmarkThumbs() {
 			var bmp *ui.Bitmap
 			var bmpBytes int
 			if len(data) > 0 && reqCtx.Err() == nil {
-				if b, sz, _, _, _, _, err := makeCover(data, maxW); err == nil && b != nil {
-					bmp, bmpBytes = b, sz
+				if cover, err := makeCover(data, maxW); err == nil {
+					bmp, bmpBytes = cover.bmp, cover.size
 				}
 			}
 			return func() {

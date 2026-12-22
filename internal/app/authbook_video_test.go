@@ -24,7 +24,7 @@ func TestAuthBookGlassVideo(t *testing.T) {
 	}
 	setForTest(t, &bookGlassForced, true)
 	for _, dark := range []bool{false, true} {
-		epoch = ui.NewSignal(0)
+		resetEpoch()
 		a := newApp(loadConfig(t.TempDir()), &backend.MemoryTokens{}, func(func()) {})
 		a.offlineRoot = t.TempDir()
 		a.dial = connect.NewDialer(t.TempDir()) // The connection page shows built-in Shiki when its data directory is configured, as in production.

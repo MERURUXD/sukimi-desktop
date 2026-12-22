@@ -1,13 +1,15 @@
 package app
 
 import (
-	"github.com/MERURUXD/sukimi-desktop/locales"
+	"context"
+	"errors"
 	"log"
 	"slices"
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // Snapshots show the last known details for library entries while a fresh response is in flight.
@@ -228,18 +230,23 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	s, ctx, id := a.conn, a.sessionCtx, d.m.id
+	d.cancelLoad()
+	reqCtx, reqCancel := context.WithCancel(a.sessionCtx)
+	d.loadCancel = reqCancel
+	s, id := a.conn, d.m.id
 	a.later(func() func() {
-		r, err := s.MangaDetail(ctx, id, fromSource)
+		defer reqCancel()
+		r, err := s.MangaDetail(reqCtx, id, fromSource)
 		return func() {
 			d.refreshing = false
+			d.loadCancel = nil
 			// Treat other members in the unified list as visible details too: use successful results and retain failure reasons.
 			shown := a.shows(d)
 			switch {
 			case d.again && (shown || a.readerDetail() == d):
 				a.refreshDetail(d)
 			case err != nil:
-				if shown {
+				if shown && !errors.Is(err, context.Canceled) {
 					msg := func(m locales.Messages) string { return m.DetailLoadFailed(errorDetail(m, err)) }
 					if fromSource && !d.loading {
 						a.fail(msg(a.messages()))

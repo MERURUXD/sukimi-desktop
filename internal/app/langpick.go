@@ -144,6 +144,7 @@ func langPicker(f *langFilter, def func() []string, counts func() []langCount, o
 	ui.Show(live(func() bool { return !f.fromIsland }), func() {
 		src := popSource{
 			glass:   true,
+			modal:   true,
 			hovered: &hovBool,
 			glyph: func() {
 				ui.Icon(iconGlobe).Style(s.Width(15), s.Height(15))
@@ -155,12 +156,19 @@ func langPicker(f *langFilter, def func() []string, counts func() []langCount, o
 		if len(f.current(langDef(def))) > 0 {
 			src.tint = glassOnTint(ui.Untrack(c.Theme))
 		}
+		var focusEnd func(last bool) ui.Element
+		src.focusEnd = func(last bool) ui.Element {
+			if focusEnd != nil {
+				return focusEnd(last)
+			}
+			return ui.Element{}
+		}
 		popMorph(b, &f.open, &f.motion, src, sheetR, func() ui.Placement {
 			return ui.Placement{Side: ui.SideBottom, Align: s.Start}
 		}, func(panel ui.Element) {
 			panel.Style(s.Width(380), s.MaxHeight(480)).Label(m.BrowseChooseLanguage())
 		}, func() {
-			langPickerBody(f, def, counts, notify)
+			langPickerBody(f, def, counts, &focusEnd, notify)
 		})
 	})
 	return false
@@ -219,6 +227,7 @@ func langPickerIsland(f *langFilter, def func() []string, counts func() []langCo
 		}
 		src := popSource{
 			tint:    tint,
+			modal:   true,
 			hovered: &hovBool,
 			glyph: func() {
 				ui.Icon(iconGlobe).Style(s.Width(15), s.Height(15))
@@ -227,18 +236,25 @@ func langPickerIsland(f *langFilter, def func() []string, counts func() []langCo
 				}
 			},
 		}
+		var focusEnd func(last bool) ui.Element
+		src.focusEnd = func(last bool) ui.Element {
+			if focusEnd != nil {
+				return focusEnd(last)
+			}
+			return ui.Element{}
+		}
 		popMorph(b, &f.open, &f.motion, src, sheetR, func() ui.Placement {
 			return ui.Placement{Side: ui.SideBottom, Align: s.Start}
 		}, func(panel ui.Element) {
 			panel.Style(s.Width(380), s.MaxHeight(480)).Label(m.BrowseChooseLanguage())
 		}, func() {
-			langPickerBody(f, def, counts, notify)
+			langPickerBody(f, def, counts, &focusEnd, notify)
 		})
 	})
 	return false
 }
 
-func langPickerBody(f *langFilter, def func() []string, counts func() []langCount, onChange ...func()) (changed bool) {
+func langPickerBody(f *langFilter, def func() []string, counts func() []langCount, focusEnd *func(last bool) ui.Element, onChange ...func()) (changed bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	fire := func() {
@@ -246,37 +262,56 @@ func langPickerBody(f *langFilter, def func() []string, counts func() []langCoun
 			onChange[0]()
 		}
 	}
+	var firstChip, allBtn, restoreBtn ui.Element
 	ui.Column().Style(s.Shrink(1), s.MinHeight(0), s.Gap(10), s.Padding(20, 16, 18)).Children(func() {
 		ui.Text(m.BrowseShowLanguages()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Opacity(0.88))
 		ui.ScrollView().Style(s.Shrink(1)).Children(func() {
 			ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 				// Rebuild when language options or counts change, not on selection, so the morphing trigger stays mounted.
 				ui.DynamicOn(live(func() string { return fmt.Sprint(counts()) }), func(string) {
-					for _, lc := range ui.Untrack(counts) {
+					firstChip = ui.Element{}
+					for i, lc := range ui.Untrack(counts) {
 						lc := lc
 						on := live(func() chipState { return chipIs(slices.Contains(f.current(langDef(def)), lc.lang))() })
 						name := languageName(m, lc.lang)
 						spoken := m.BrowseLanguageChip(name, lc.n)
-						filterChip(name, on, chipOpts{Count: strconv.Itoa(lc.n), Label: func() string { return spoken }}).Key("language:" + lc.lang).OnClick(act(func() {
+						chip := filterChip(name, on, chipOpts{Count: strconv.Itoa(lc.n), Label: func() string { return spoken }}).Key("language:" + lc.lang).OnClick(act(func() {
 							f.toggle(lc.lang, langDef(def))
 							fire()
 						}))
+						if i == 0 {
+							firstChip = chip
+						}
 					}
 				})
 			})
 		})
 		ui.Row().Style(s.Gap(8), s.Margin(6, 0, 0, 0)).Children(func() {
-			softButton(m.BrowseAllLanguages()).OnClick(act(func() {
+			allBtn = softButton(m.BrowseAllLanguages()).OnClick(act(func() {
 				f.picked, f.chosen = nil, true
 				fire()
 			}))
 			if def != nil {
-				softButton(m.BrowseLanguageRestoreDefault()).OnClick(act(func() {
+				restoreBtn = softButton(m.BrowseLanguageRestoreDefault()).OnClick(act(func() {
 					f.picked, f.chosen = nil, false
 					fire()
 				}))
 			}
 		})
 	})
+	if focusEnd != nil {
+		*focusEnd = func(last bool) ui.Element {
+			if last {
+				if restoreBtn.Valid() {
+					return restoreBtn
+				}
+				return allBtn
+			}
+			if firstChip.Valid() {
+				return firstChip
+			}
+			return allBtn
+		}
+	}
 	return false
 }

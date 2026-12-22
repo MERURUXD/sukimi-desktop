@@ -201,7 +201,7 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		{"减少透明度", glassRegular, true},
 	} {
 		// Give each new window its own signal so touch cannot rerun a prior Lab instance's global material synchronization.
-		epoch = ui.NewSignal(0)
+		resetEpoch()
 		setGlassStyle(mc.style)
 		open := false
 		var motion popMotion
