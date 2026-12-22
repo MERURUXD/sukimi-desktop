@@ -887,3 +887,55 @@ func TestSmartShelfPolicyWire(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviewSmartShelf(t *testing.T) {
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), library())
+	se := login(t, s, &backend.MemoryTokens{}, nil)
+	ctx := t.Context()
+	if ok, err := se.SmartShelfPreviewSupported(ctx); err != nil || !ok {
+		t.Fatalf("supported = %v, %v", ok, err)
+	}
+	lib, err := se.Library(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	star, cat := byTitle(t, lib, "星海"), categoryByName(t, lib, "追更")
+	rules := []backend.SmartShelfRule{{Field: "unread", Op: "gte", Number: 2}, {Field: "category", Op: "is", Number: int64(cat.ID)}}
+	made, err := se.CreateSmartShelf(ctx, backend.SmartShelfDefinition{Name: "待补追更", Match: "all", Rules: rules})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := se.PreviewSmartShelf(ctx, 0, "all", rules)
+	if err != nil || !slices.Equal(got.Matched, []int{star.ID}) || len(got.Rules) != 2 || got.Rules[0].Missing || got.Rules[0].Matched < 1 || got.Rules[0].Without < 1 {
+		t.Fatalf("preview = %+v, %v", got, err)
+	}
+	if err := se.SetSmartShelfOverrides(ctx, made.ID, []int{star.ID}, backend.ShelfOverrideExclude); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = se.PreviewSmartShelf(ctx, made.ID, "all", rules); err != nil || len(got.Matched) != 0 {
+		t.Fatalf("with overrides = %+v, %v", got, err)
+	}
+	if err := se.DeleteCategory(ctx, cat.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = se.PreviewSmartShelf(ctx, 0, "all", rules[1:]); err != nil || !got.Rules[0].Missing || got.Rules[0].Without != -1 {
+		t.Fatalf("deleted category = %+v, %v", got, err)
+	}
+	if _, err := se.PreviewSmartShelf(ctx, 0, "some", rules); err == nil {
+		t.Fatal("an invalid preview was accepted")
+	}
+
+	old := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/info" {
+			t.Errorf("unexpected request: %s", r.URL.Path)
+		}
+		json.NewEncoder(w).Encode(api.ServerInfo{APILevel: 24})
+	}))
+	if ok, err := old.SmartShelfPreviewSupported(ctx); err != nil || ok {
+		t.Fatalf("level 24 supported = %v, %v", ok, err)
+	}
+	if _, err := old.PreviewSmartShelf(ctx, 0, "all", rules); !errors.Is(err, backend.ErrNotSupported) {
+		t.Fatalf("level 24 preview = %v", err)
+	}
+}

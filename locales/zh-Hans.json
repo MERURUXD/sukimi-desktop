@@ -5614,5 +5614,12 @@
   "shelfSmartNewFailed": "无法新建智能书架：{detail}",
   "shelfEditDiscard": "{kind, select, new {放弃新建？} other {放弃更改？}}",
   "shelfEditKeep": "继续编辑",
-  "shelfEditDrop": "放弃"
+  "shelfEditDrop": "放弃",
+  "shelfPreviewTotal": "共 {count, number} 部",
+  "shelfPreviewWorks": "{count, number} 部",
+  "shelfPreviewNone": "没有符合的作品",
+  "shelfPreviewDrop": "去掉「{rule}」后有 {count, number} 部",
+  "shelfPreviewUnknown": "{count, number} 部暂时无法判断",
+  "shelfPreviewMore": "+{count, number}",
+  "shelfPreviewMoreAria": "再显示 {count, number} 部"
 }
