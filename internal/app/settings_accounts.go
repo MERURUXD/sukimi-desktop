@@ -323,7 +323,10 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 	m := locales.In(c.Locale())
 
 	self := u.ID == a.account.User
+	hovered := ui.NewSignal(false)
 	tile := settingsListTile().Key("user-" + strconv.Itoa(u.ID))
+	tile.OnHover(hovered.Set)
+	show := func() bool { return hovered.Get() || tile.FocusWithin() }
 	role := m.SettingsUserRegular()
 	if u.Admin {
 		role = m.SettingsUserAdmin()
@@ -353,12 +356,19 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 			default:
 				rowText(u.Name, meta, s.Palette.TextMuted)
 				if !self {
-					off := v.busy
-					softButton(m.SettingsResetPassword()).Disabled(off).OnClick(act(func() {
-						v.resetFor, v.deleteFor, v.resetPassword, v.problem = u.ID, 0, "", nil
-					}))
-					toolButton("delete", m.SettingsDeleteUser(u.Name), iconTrash, off, func() {
-						v.deleteFor, v.resetFor, v.resetPassword, v.problem = u.ID, 0, "", nil
+					ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true), s.Opacity(func() float32 {
+						if show() {
+							return 1
+						}
+						return 0
+					})).Children(func() {
+						off := v.busy
+						softButton(m.SettingsResetPassword()).Disabled(off).OnClick(act(func() {
+							v.resetFor, v.deleteFor, v.resetPassword, v.problem = u.ID, 0, "", nil
+						}))
+						toolButton("delete", m.SettingsDeleteUser(u.Name), iconTrash, off, func() {
+							v.deleteFor, v.resetFor, v.resetPassword, v.problem = u.ID, 0, "", nil
+						})
 					})
 				}
 			}

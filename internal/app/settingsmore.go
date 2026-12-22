@@ -204,13 +204,16 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 
 	d := &a.drafts
 	id := k.id
+	hovered := ui.NewSignal(false)
 	var tile ui.Element
 	if pos >= 0 {
 		tile = settingsListTile()
+		tile.OnHover(hovered.Set)
 	} else {
 		tile = settingsTile()
 	}
 	tile.Key("cat-" + k.name)
+	show := func() bool { return hovered.Get() || tile.FocusWithin() }
 	deleting := m.remove != nil && m.remove.id == id
 	tile.Children(func() {
 		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -252,14 +255,21 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 				if pos < 0 {
 					return
 				}
-				off := busy || m.remove != nil
-				toolButton("up", msgs.SettingsMoveCategoryUp(k.name), iconUp, off || pos == 0, func() { a.moveCategory(id, -1) })
-				toolButton("down", msgs.SettingsMoveCategoryDown(k.name), iconDown, off || pos == total-1, func() { a.moveCategory(id, 1) })
-				toolButton("rename", msgs.SettingsRenameCategory(k.name), iconRename, off, func() {
-					d.renameID, d.rename, d.renameSent = id, k.name, false
-					m.actionStatus, m.actionProblem = nil, false
+				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true), style.Opacity(func() float32 {
+					if show() {
+						return 1
+					}
+					return 0
+				})).Children(func() {
+					off := busy || m.remove != nil
+					toolButton("up", msgs.SettingsMoveCategoryUp(k.name), iconUp, off || pos == 0, func() { a.moveCategory(id, -1) })
+					toolButton("down", msgs.SettingsMoveCategoryDown(k.name), iconDown, off || pos == total-1, func() { a.moveCategory(id, 1) })
+					toolButton("rename", msgs.SettingsRenameCategory(k.name), iconRename, off, func() {
+						d.renameID, d.rename, d.renameSent = id, k.name, false
+						m.actionStatus, m.actionProblem = nil, false
+					})
+					toolButton("delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) })
 				})
-				toolButton("delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) })
 				toggle(live(func() bool {
 					if cur := m.find(id); cur != nil {
 						return cur.includeInUpdate != backend.InclusionExclude

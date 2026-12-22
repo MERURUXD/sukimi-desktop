@@ -1,12 +1,34 @@
 package app
 
 import (
+	"image"
+	"math"
 	"slices"
 	"testing"
 
 	"github.com/MERURUXD/shiki/shikitest"
 	"github.com/egoist/mygo/ui"
 )
+
+func rectUniform(img *image.RGBA, r ui.Rect) bool {
+	b := img.Bounds()
+	x0 := max(b.Min.X, int(math.Ceil(float64(r.X)))+1)
+	y0 := max(b.Min.Y, int(math.Ceil(float64(r.Y)))+1)
+	x1 := min(b.Max.X, int(math.Floor(float64(r.X+r.W)))-1)
+	y1 := min(b.Max.Y, int(math.Floor(float64(r.Y+r.H)))-1)
+	if x0 >= x1 || y0 >= y1 {
+		return false
+	}
+	ref := img.RGBAAt(x0, y0)
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			if img.RGBAAt(x, y) != ref {
+				return false
+			}
+		}
+	}
+	return true
+}
 
 func findAccessNode(h *harness, role ui.AccessRole, name string) (ui.AccessInfo, bool) {
 	for _, n := range h.tt.AccessAll() {
@@ -63,6 +85,12 @@ func TestSettingsUserRowActionsKeyboardReachable(t *testing.T) {
 	if got := countAccessNodes(h, ui.RoleButton, zh.SettingsDeleteUser(shikitest.AdminName)); got != 0 {
 		t.Fatalf("current admin row should not mount delete button, got %d", got)
 	}
+	resetNode, _ := findAccessNode(h, ui.RoleButton, resetName)
+	delNode, _ := findAccessNode(h, ui.RoleButton, delName)
+	idleImg := h.tt.Image()
+	if !rectUniform(idleImg, resetNode.Bounds) || !rectUniform(idleImg, delNode.Bounds) {
+		t.Fatalf("user row actions should be visually hidden (opacity 0) at idle without hover or focus")
+	}
 
 	wantOrder := []string{resetName, delName}
 	var visited []string
@@ -76,6 +104,12 @@ func TestSettingsUserRowActionsKeyboardReachable(t *testing.T) {
 		if info.Name == resetName || info.Name == delName {
 			if !slices.Contains(visited, info.Name) {
 				visited = append(visited, info.Name)
+			}
+			if info.Name == resetName {
+				focusedImg := h.tt.Image()
+				if rectUniform(focusedImg, resetNode.Bounds) || rectUniform(focusedImg, delNode.Bounds) {
+					t.Fatalf("user row actions should be visually revealed when focus is within the row")
+				}
 			}
 			if info.Name == delName {
 				// Activate delete button via keyboard while focused.
@@ -149,10 +183,17 @@ func TestSettingsCategoryRowActionsKeyboardReachable(t *testing.T) {
 			t.Fatalf("%q disabled = %v, want %v", want.name, got.Disabled, want.disabled)
 		}
 	}
+	downName := zh.SettingsMoveCategoryDown("在追")
+	downNode, _ := findAccessNode(h, ui.RoleButton, downName)
+	renameNode, _ := findAccessNode(h, ui.RoleButton, zh.SettingsRenameCategory("在追"))
+	idleImg := h.tt.Image()
+	if !rectUniform(idleImg, downNode.Bounds) || !rectUniform(idleImg, renameNode.Bounds) {
+		t.Fatalf("category row actions should be visually hidden (opacity 0) at idle without hover or focus")
+	}
 
 	// Forward Tab must visit every enabled inline action in left-to-right visual order.
 	wantOrder := []string{
-		zh.SettingsMoveCategoryDown("在追"),
+		downName,
 		zh.SettingsRenameCategory("在追"),
 		zh.SettingsDeleteCategory("在追"),
 		zh.SettingsCheckCategoryUpdates("在追"),
@@ -176,6 +217,12 @@ func TestSettingsCategoryRowActionsKeyboardReachable(t *testing.T) {
 		}
 		if !slices.Contains(visited, info.Name) {
 			visited = append(visited, info.Name)
+		}
+		if info.Name == downName {
+			focusedImg := h.tt.Image()
+			if rectUniform(focusedImg, downNode.Bounds) || rectUniform(focusedImg, renameNode.Bounds) {
+				t.Fatalf("category row actions should be visually revealed when focus is within the row")
+			}
 		}
 		if len(visited) == len(wantOrder) {
 			break
