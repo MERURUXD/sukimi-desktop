@@ -74,9 +74,13 @@ func trackModalDialog(when func() bool) {
 	ui.OnCleanup(func() { set(false) })
 }
 
-// openDialog is the shared entry point for these dialogs.
-func openDialog(open *bool, fn func(backdrop, panel ui.Element)) {
-	sig := bridgeBool(open)
+// openDialog is the shared entry point for these dialogs. Given a signal, a
+// watch that sets it back to true refuses to close.
+func openDialog[T *bool | *ui.Signal[bool]](open T, fn func(backdrop, panel ui.Element)) {
+	sig, ok := any(open).(*ui.Signal[bool])
+	if !ok {
+		sig = bridgeBool(any(open).(*bool))
+	}
 	blockBrowseBar(sig.Get)
 	trackModalDialog(sig.Get)
 	ui.DialogBase(sig, fn)

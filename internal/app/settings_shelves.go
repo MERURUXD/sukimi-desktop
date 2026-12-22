@@ -577,7 +577,7 @@ func (a *app) shelvesPage() {
 			}
 			return ""
 		})
-		some := live(func() bool { return len(a.shelfGroup(true)) > 0 })
+		some := live(func() bool { return a.smartShelves != nil && a.smartShelves.supported })
 		ui.Show(func() bool { return some() || waiting() || failed() != "" }, func() {
 			settingsSection(m.ShelfSmart(), "", func() {
 				ui.DynamicOn(waiting, func(on bool) {
@@ -591,6 +591,9 @@ func (a *app) shelvesPage() {
 					}
 				})
 				a.shelfRows(true)
+				settingRow(m.ShelfSmartNew(), m.ShelfSmartNewHint(), func() {
+					softButton(m.SettingsCategoryCreate()).Key("shelf-smart-new").Disabled(live(a.shelfManageBusy)).OnClick(act(a.openNewSmartShelf))
+				})
 			})
 		})
 		ui.DynamicOn(live(func() string {
@@ -605,6 +608,7 @@ func (a *app) shelvesPage() {
 				})
 			})
 		})
+		a.shelfEditorSheet()
 	})
 }
 
@@ -717,8 +721,12 @@ func (a *app) shelfPlainRow(key shelfKey, reveal func() bool) {
 				tool("up", m.SettingsMoveCategoryUp(l.name), iconUp, func() bool { return place()[0] }, func() { a.moveShelf(key, -1) })
 				tool("down", m.SettingsMoveCategoryDown(l.name), iconDown, func() bool { return place()[1] }, func() { a.moveShelf(key, 1) })
 				edit := tool("edit", m.ShelfEdit(l.name), iconPencil, nil, func() {
-					if b, ok := a.bookshelf(key); ok {
-						a.editShelf(b)
+					b, ok := a.bookshelf(key)
+					switch {
+					case ok && key.kind == shelfSmart && !b.system:
+						a.editSmartShelf(b)
+					case ok:
+						a.editShelf(b) // The conditions of a system shelf are fixed.
 					}
 				})
 				if s.focus == key {
@@ -761,7 +769,7 @@ func (a *app) shelfEditForm(key shelfKey) {
 	ui.Column().Style(style.Gap(14), style.Padding(6, 0)).Children(func() {
 		_, in := kitTextInput(&s.draft.name, kitInputOpts{Size: sizeSM, Label: m.ShelfName(), DisabledFn: saving})
 		in.OnSubmit(act(a.saveShelfEdit)).AutoFocus()
-		a.shelfIconPicker(m, saving)
+		shelfIconPicker(m, &s.draft.icon, saving, nil)
 		ui.Column().Style(style.Margin(0, -rowPadX)).Children(func() {
 			check := func(name, label string, on *bool) {
 				checkRow(name, label, "", live(func() bool { return *on }), saving, func() { *on = !*on }, nil)
@@ -780,18 +788,23 @@ func (a *app) shelfEditForm(key shelfKey) {
 	})
 }
 
-func (a *app) shelfIconPicker(m locales.Messages, off func() bool) {
-	s := &a.shelfManage
+// shelfIconPicker offers the shelf icons. picked, which may be nil, runs after a choice.
+func shelfIconPicker(m locales.Messages, icon *string, off func() bool, picked func()) {
 	tk := kitTokens()
 	ui.Row().Role(ui.RoleRadioGroup).Label(m.ShelfIcon()).Style(style.Wrap(true), style.Gap(shelfIconGap)).Children(func() {
 		for _, name := range shelfIconNames {
-			on := live(func() bool { return s.draft.icon == name })
+			on := live(func() bool { return *icon == name })
 			label := m.ShelfIconName(strings.ReplaceAll(name, "-", "")) // Message cases are single words.
 			b := ui.ButtonBase().Key("shelf-icon-"+name).Role(ui.RoleRadio).Label(label).Tooltip(label).Checked(on).Style(
 				style.Width(shelfIconCell), style.Height(shelfIconCell), style.Radius(shelfIconCell/2), style.Align(style.Center), style.Justify(style.Center),
 				style.TextColor(tk.InkSecondary), style.Hover(style.Background(tk.SurfaceHover)),
 				style.When(on, style.Background(tk.Accent), style.TextColor(tk.InkOnAccent)), ui.Animate(&kitColorTransition))
-			b.Disabled(off).OnClick(act(func() { s.draft.icon = name }))
+			b.Disabled(off).OnClick(act(func() {
+				*icon = name
+				if picked != nil {
+					picked()
+				}
+			}))
 			b.Children(func() { ui.Icon(shelfSVG(name, false)).Style(style.Width(18), style.Height(18)) })
 		}
 	})
