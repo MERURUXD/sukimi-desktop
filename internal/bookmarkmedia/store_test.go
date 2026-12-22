@@ -1262,3 +1262,353 @@ func TestConcurrentAccess(t *testing.T) {
 		t.Fatalf("expected 0 missing files after concurrent operations, got %+v", st)
 	}
 }
+
+func TestReadMethodsNotBlockedDuringDiskSync(t *testing.T) {
+	s := openTestStore(t, t.TempDir(), "acct-nonblocking-reads")
+	existingKey := Key{MangaID: 1, ChapterID: 1, Page: 0}
+	if _, _, err := s.Save(existingKey, Meta{WorkID: 10, Ext: ".png"}, fakePNG); err != nil {
+		t.Fatalf("seed Save: %v", err)
+	}
+
+	inSync := make(chan struct{})
+	releaseSync := make(chan struct{})
+	var once sync.Once
+	s.writeStageFn = func(path string, data []byte) error {
+		once.Do(func() {
+			close(inSync)
+			<-releaseSync
+		})
+		return os.WriteFile(path, data, 0o600)
+	}
+
+	saveErrCh := make(chan error, 1)
+	go func() {
+		_, _, err := s.Save(Key{MangaID: 2, ChapterID: 1, Page: 0}, Meta{WorkID: 20, Ext: ".png"}, fakePNG)
+		saveErrCh <- err
+	}()
+
+	<-inSync
+
+	readDone := make(chan struct{})
+	go func() {
+		defer close(readDone)
+		if err := s.ManifestError(); err != nil {
+			t.Errorf("ManifestError during disk sync: %v", err)
+		}
+		if _, ok := s.Lookup(existingKey); !ok {
+			t.Errorf("Lookup(existingKey) = false during disk sync")
+		}
+		if !s.Has(existingKey) {
+			t.Errorf("Has(existingKey) = false during disk sync")
+		}
+		if got := s.List(Filter{}); len(got) != 1 {
+			t.Errorf("List() len = %d during disk sync, want 1", len(got))
+		}
+		if st := s.Stats(); st.Count != 1 || st.MissingFiles != 0 {
+			t.Errorf("Stats() = %+v during disk sync, want Count=1 MissingFiles=0", st)
+		}
+	}()
+
+	select {
+	case <-readDone:
+	case <-time.After(200 * time.Millisecond):
+		close(releaseSync)
+		<-saveErrCh
+		t.Fatal("read methods blocked while SaveContext was performing disk sync")
+	}
+
+	close(releaseSync)
+	if err := <-saveErrCh; err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+}
+
+func TestReadMethodsNotBlockedDuringDeleteAndRebuild(t *testing.T) {
+	s := openTestStore(t, t.TempDir(), "acct-nonblocking-del-rebuild")
+	k1 := Key{MangaID: 1, ChapterID: 1, Page: 0}
+	k2 := Key{MangaID: 1, ChapterID: 1, Page: 1}
+	if _, _, err := s.Save(k1, Meta{WorkID: 10, Ext: ".png"}, fakePNG); err != nil {
+		t.Fatalf("seed k1: %v", err)
+	}
+	if _, _, err := s.Save(k2, Meta{WorkID: 10, Ext: ".jpg"}, fakeJPEG); err != nil {
+		t.Fatalf("seed k2: %v", err)
+	}
+
+	assertReadsUnblocked := func(phase string, op func() error) {
+		t.Helper()
+		inManifest := make(chan struct{})
+		release := make(chan struct{})
+		s.writeManifest = func(path string, data []byte) error {
+			close(inManifest)
+			<-release
+			return os.WriteFile(path, data, 0o600)
+		}
+		defer func() { s.writeManifest = nil }()
+
+		errCh := make(chan error, 1)
+		go func() { errCh <- op() }()
+
+		<-inManifest
+		readDone := make(chan struct{})
+		go func() {
+			defer close(readDone)
+			_ = s.ManifestError()
+			_, _ = s.Lookup(k1)
+			_ = s.Has(k1)
+			_ = s.List(Filter{})
+			_ = s.Stats()
+		}()
+
+		select {
+		case <-readDone:
+		case <-time.After(200 * time.Millisecond):
+			close(release)
+			<-errCh
+			t.Fatalf("read methods blocked while %s was persisting manifest", phase)
+		}
+
+		close(release)
+		if err := <-errCh; err != nil {
+			t.Fatalf("%s failed: %v", phase, err)
+		}
+	}
+
+	assertReadsUnblocked("Delete", func() error {
+		_, err := s.Delete(k2)
+		return err
+	})
+	assertReadsUnblocked("Rebuild", func() error {
+		_, err := s.Rebuild()
+		return err
+	})
+}
+
+func TestSaveContextCancelAfterStagingRollsBackAndRespectsDelete(t *testing.T) {
+	root := t.TempDir()
+	owner := "acct-cancel-after-stage"
+	s := openTestStore(t, root, owner)
+	k1 := Key{MangaID: 10, ChapterID: 1, Page: 0}
+
+	// 1. Cancel during staging write of a brand-new key: finalPath must be rolled back
+	// before persistManifest and a concurrent Delete waiting on persistMu must win.
+	ctx, cancel := context.WithCancel(context.Background())
+	s.writeStageFn = func(path string, data []byte) error {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			return err
+		}
+		cancel()
+		return nil
+	}
+	if _, _, err := s.SaveContext(ctx, k1, Meta{Ext: ".png"}, fakePNG); !errors.Is(err, context.Canceled) {
+		t.Fatalf("SaveContext err = %v, want context.Canceled", err)
+	}
+	s.writeStageFn = nil
+
+	if s.Has(k1) {
+		t.Fatal("canceled save exposed entry")
+	}
+	assertDirEmpty(t, s.filesDir())
+	assertDirEmpty(t, s.stagingDir())
+
+	// 2. Overwrite existing key, cancel during staging write: new file removed, old entry intact.
+	firstEntry, created, err := s.Save(k1, Meta{Ext: ".jpg"}, fakeJPEG)
+	if err != nil || !created {
+		t.Fatalf("seed Save: created=%v err=%v", created, err)
+	}
+	oldFile := s.entries[k1].File
+
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	inStage := make(chan struct{})
+	proceedStage := make(chan struct{})
+	var stageOnce sync.Once
+	s.writeStageFn = func(path string, data []byte) error {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			return err
+		}
+		stageOnce.Do(func() {
+			close(inStage)
+			<-proceedStage
+		})
+		return nil
+	}
+
+	saveErrCh := make(chan error, 1)
+	go func() {
+		_, _, err := s.SaveContext(ctx2, k1, Meta{Ext: ".png"}, fakePNG)
+		saveErrCh <- err
+	}()
+
+	<-inStage
+	// Cancel the in-flight overwrite and queue a Delete behind it on persistMu.
+	cancel2()
+	delDone := make(chan error, 1)
+	go func() {
+		_, err := s.Delete(k1)
+		delDone <- err
+	}()
+	close(proceedStage)
+
+	if err := <-saveErrCh; !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled overwrite err = %v, want context.Canceled", err)
+	}
+	if err := <-delDone; err != nil {
+		t.Fatalf("concurrent Delete err = %v", err)
+	}
+	s.writeStageFn = nil
+
+	// Both the rolled-back new file and the deleted old file must be gone.
+	_ = firstEntry
+	_ = oldFile
+	assertDirEmpty(t, s.filesDir())
+	assertDirEmpty(t, s.stagingDir())
+	reopened := openTestStore(t, root, owner)
+	if st := reopened.Stats(); st.Count != 0 || st.MissingFiles != 0 {
+		t.Fatalf("reopened Stats = %+v, want empty and 0 missing files", st)
+	}
+}
+
+func benchmarkPercentile(samples []time.Duration, p float64) time.Duration {
+	if len(samples) == 0 {
+		return 0
+	}
+	cp := slices.Clone(samples)
+	slices.Sort(cp)
+	idx := int(float64(len(cp)-1) * p)
+	return cp[idx]
+}
+
+func BenchmarkReadUnderConcurrentWrites(b *testing.B) {
+	const (
+		seedEntries = 1000
+		payloadSize = 1 << 20 // 1 MiB synthetic PNG-prefixed payload
+		writers     = 3
+	)
+	basePayload := make([]byte, payloadSize)
+	copy(basePayload, fakePNG)
+	for i := len(fakePNG); i < len(basePayload); i++ {
+		basePayload[i] = byte(i)
+	}
+
+	seedStore := func(b *testing.B, count int) (*Store, Key) {
+		b.Helper()
+		s, err := Open(b.TempDir(), "acct-bench")
+		if err != nil {
+			b.Fatalf("Open: %v", err)
+		}
+		// Seed entries quickly without per-entry fsync overhead during setup,
+		// then persist one real manifest via Save.
+		if count > 0 {
+			if err := os.MkdirAll(s.filesDir(), 0o700); err != nil {
+				b.Fatal(err)
+			}
+			now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+			small := append([]byte(nil), fakePNG...)
+			sum := sha256Hex(small)
+			m := make(map[Key]record, count)
+			for i := range count {
+				k := Key{MangaID: (i / 100) + 1, ChapterID: (i%100)/10 + 1, Page: i % 10}
+				rec := record{
+					Entry: Entry{
+						Key:     k,
+						WorkID:  int64((i / 100) + 1),
+						SavedAt: now.Add(time.Duration(i) * time.Second),
+						Bytes:   int64(len(small)),
+						Ext:     ".png",
+						SHA256:  sum,
+					},
+					File: entryFileName(k, sum, ".png"),
+				}
+				if err := os.WriteFile(filepath.Join(s.filesDir(), rec.File), small, 0o600); err != nil {
+					b.Fatal(err)
+				}
+				m[k] = rec
+			}
+			if err := s.persistManifest(m); err != nil {
+				b.Fatal(err)
+			}
+			s.entries = m
+		}
+		return s, Key{MangaID: 1, ChapterID: 1, Page: 0}
+	}
+
+	startWriters := func(s *Store) (stop func()) {
+		ctx, cancel := context.WithCancel(context.Background())
+		var wg sync.WaitGroup
+		var seq atomic.Int64
+		for w := range writers {
+			wg.Add(1)
+			go func(id int) {
+				defer wg.Done()
+				buf := slices.Clone(basePayload)
+				for ctx.Err() == nil {
+					n := seq.Add(1)
+					buf[len(buf)-1] = byte(n)
+					buf[len(buf)-2] = byte(n >> 8)
+					buf[len(buf)-3] = byte(id)
+					k := Key{MangaID: 100 + id, ChapterID: 1, Page: int(n % 4)}
+					_, _, _ = s.SaveContext(ctx, k, Meta{WorkID: int64(100 + id), Ext: ".png"}, buf)
+				}
+			}(w)
+		}
+		// Give writers a brief moment to enter the disk sync loop.
+		time.Sleep(15 * time.Millisecond)
+		return func() {
+			cancel()
+			wg.Wait()
+		}
+	}
+
+	cases := []struct {
+		name      string
+		entries   int
+		withWrite bool
+		op        func(s *Store, k Key)
+	}{
+		{
+			name:      "Lookup_Idle_1000",
+			entries:   seedEntries,
+			withWrite: false,
+			op:        func(s *Store, k Key) { _, _ = s.Lookup(k) },
+		},
+		{
+			name:      "Lookup_3Writers_1000",
+			entries:   seedEntries,
+			withWrite: true,
+			op:        func(s *Store, k Key) { _, _ = s.Lookup(k) },
+		},
+		{
+			name:      "ManifestError_3Writers_1000",
+			entries:   seedEntries,
+			withWrite: true,
+			op:        func(s *Store, _ Key) { _ = s.ManifestError() },
+		},
+		{
+			name:      "Has_3Writers_1000",
+			entries:   seedEntries,
+			withWrite: true,
+			op:        func(s *Store, k Key) { _ = s.Has(k) },
+		},
+	}
+
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
+			s, targetKey := seedStore(b, tc.entries)
+			var stop func()
+			if tc.withWrite {
+				stop = startWriters(s)
+				defer stop()
+			}
+			samples := make([]time.Duration, 0, b.N)
+			b.ResetTimer()
+			for range b.N {
+				t0 := time.Now()
+				tc.op(s, targetKey)
+				samples = append(samples, time.Since(t0))
+			}
+			b.StopTimer()
+			b.ReportMetric(float64(benchmarkPercentile(samples, 0.50).Nanoseconds()), "p50-ns/op")
+			b.ReportMetric(float64(benchmarkPercentile(samples, 0.99).Nanoseconds()), "p99-ns/op")
+			b.ReportMetric(float64(benchmarkPercentile(samples, 1.00).Nanoseconds()), "max-ns/op")
+		})
+	}
+}

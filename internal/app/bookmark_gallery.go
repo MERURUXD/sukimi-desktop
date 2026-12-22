@@ -1590,11 +1590,7 @@ func (a *app) bookmarkMediaStats() (bookmarkmedia.Stats, error) {
 	return st.Stats(), err
 }
 
-func (a *app) deleteBookmarkOriginals(keys ...bookmarkmedia.Key) (int, error) {
-	st, err := a.bookmarkMediaStore()
-	if st == nil {
-		return 0, err
-	}
+func (a *app) cancelBookmarkOriginalSaves(keys ...bookmarkmedia.Key) {
 	if g := a.bookmarkGallery; g != nil && g.mediaStates != nil {
 		for _, k := range keys {
 			if cur, tracked := g.mediaStates[k]; tracked {
@@ -1606,6 +1602,14 @@ func (a *app) deleteBookmarkOriginals(keys ...bookmarkmedia.Key) (int, error) {
 			}
 		}
 	}
+}
+
+func (a *app) deleteBookmarkOriginals(keys ...bookmarkmedia.Key) (int, error) {
+	st, err := a.bookmarkMediaStore()
+	if st == nil {
+		return 0, err
+	}
+	a.cancelBookmarkOriginalSaves(keys...)
 	removed, delErr := st.Delete(keys...)
 	return removed, delErr
 }

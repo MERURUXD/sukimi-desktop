@@ -169,7 +169,14 @@ type manifest struct {
 
 // Store manages one account's saved original bookmark images. All methods are
 // safe for concurrent use.
+//
+// Lock order: persistMu before mu. persistMu serializes mutating disk
+// operations (SaveContext, Delete, Rebuild); mu protects only the in-memory
+// index (entries and manifestErr) and must never be held across disk I/O,
+// hashing, JSON encoding, or sorting. entries is immutable once published:
+// writers clone it and swap the map pointer under mu.Lock().
 type Store struct {
+	persistMu   sync.Mutex
 	mu          sync.RWMutex
 	dir         string
 	entries     map[Key]record
@@ -433,17 +440,22 @@ func (s *Store) SaveContext(ctx context.Context, key Key, meta Meta, data []byte
 		savedAt = s.clock().UTC()
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
 
-	if s.manifestErr != nil {
-		return Entry{}, false, s.manifestErr
+	s.mu.RLock()
+	manifestErr := s.manifestErr
+	curEntries := s.entries
+	oldRec, hadOld := curEntries[key]
+	s.mu.RUnlock()
+
+	if manifestErr != nil {
+		return Entry{}, false, manifestErr
 	}
 	if err := ctx.Err(); err != nil {
 		return Entry{}, false, err
 	}
 
-	oldRec, hadOld := s.entries[key]
 	if hadOld && oldRec.SHA256 == sum && s.verifyRecordFile(oldRec) == nil {
 		return oldRec.Entry, false, nil
 	}
@@ -473,7 +485,16 @@ func (s *Store) SaveContext(ctx context.Context, key Key, meta Meta, data []byte
 		return Entry{}, false, err
 	}
 
-	next := cloneEntries(s.entries)
+	// Recheck ctx before committing the manifest so a save canceled during disk
+	// sync never overwrites a subsequent Delete waiting on persistMu.
+	if err := ctx.Err(); err != nil {
+		if !hadOld || oldRec.File != rec.File {
+			_ = os.Remove(finalPath)
+		}
+		return Entry{}, false, err
+	}
+
+	next := cloneEntries(curEntries)
 	next[key] = rec
 	if err := s.persistManifest(next); err != nil {
 		if !hadOld || oldRec.File != rec.File {
@@ -482,7 +503,10 @@ func (s *Store) SaveContext(ctx context.Context, key Key, meta Meta, data []byte
 		return Entry{}, false, err
 	}
 
+	s.mu.Lock()
 	s.entries = next
+	s.mu.Unlock()
+
 	if hadOld && oldRec.File != rec.File {
 		if oldPath, err := s.recordPath(oldRec); err == nil {
 			_ = os.Remove(oldPath)
@@ -498,8 +522,8 @@ func (s *Store) Has(key Key) bool {
 		return false
 	}
 	s.mu.RLock()
-	defer s.mu.RUnlock()
 	rec, ok := s.entries[key]
+	s.mu.RUnlock()
 	if !ok {
 		return false
 	}
@@ -534,8 +558,8 @@ func (s *Store) OpenImage(key Key) ([]byte, Entry, error) {
 		return nil, Entry{}, ErrInvalidKey
 	}
 	s.mu.RLock()
-	defer s.mu.RUnlock()
 	rec, ok := s.entries[key]
+	s.mu.RUnlock()
 	if !ok {
 		return nil, Entry{}, ErrNotFound
 	}
@@ -550,9 +574,10 @@ func (s *Store) OpenImage(key Key) ([]byte, Entry, error) {
 // ChapterID, and Page ascending.
 func (s *Store) List(filter Filter) []Entry {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	out := make([]Entry, 0, len(s.entries))
-	for _, rec := range s.entries {
+	curEntries := s.entries
+	s.mu.RUnlock()
+	out := make([]Entry, 0, len(curEntries))
+	for _, rec := range curEntries {
 		if filter.WorkID != 0 && rec.WorkID != filter.WorkID {
 			continue
 		}
@@ -573,15 +598,20 @@ func (s *Store) Delete(keys ...Key) (int, error) {
 	if len(keys) == 0 {
 		return 0, nil
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
 
-	if s.manifestErr != nil {
-		return 0, s.manifestErr
+	s.mu.RLock()
+	manifestErr := s.manifestErr
+	curEntries := s.entries
+	s.mu.RUnlock()
+
+	if manifestErr != nil {
+		return 0, manifestErr
 	}
 
 	var toRemove []record
-	next := cloneEntries(s.entries)
+	next := cloneEntries(curEntries)
 	seen := make(map[Key]struct{}, len(keys))
 	for _, k := range keys {
 		if !k.Valid() {
@@ -603,7 +633,10 @@ func (s *Store) Delete(keys ...Key) (int, error) {
 	if err := s.persistManifest(next); err != nil {
 		return 0, err
 	}
+
+	s.mu.Lock()
 	s.entries = next
+	s.mu.Unlock()
 
 	var firstErr error
 	for _, rec := range toRemove {
@@ -623,13 +656,14 @@ func (s *Store) Delete(keys ...Key) (int, error) {
 // non-regular, or size-mismatched.
 func (s *Store) Stats() Stats {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
+	curEntries := s.entries
+	s.mu.RUnlock()
 
 	st := Stats{
 		ByWork:  map[int64]WorkStats{},
 		ByManga: map[int]MangaStats{},
 	}
-	for _, rec := range s.entries {
+	for _, rec := range curEntries {
 		st.Count++
 		ms := st.ByManga[rec.Key.MangaID]
 		ms.Count++
@@ -675,11 +709,15 @@ func (s *Store) Stats() Stats {
 // Rebuild refuses to overwrite an unsupported newer manifest version or a
 // manifest that failed to quarantine.
 func (s *Store) Rebuild() (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
 
-	if s.manifestErr != nil && !s.manifestErr.Quarantined {
-		return 0, s.manifestErr
+	s.mu.RLock()
+	manifestErr := s.manifestErr
+	s.mu.RUnlock()
+
+	if manifestErr != nil && !manifestErr.Quarantined {
+		return 0, manifestErr
 	}
 	s.sweepStaging()
 
@@ -743,8 +781,10 @@ func (s *Store) Rebuild() (int, error) {
 	if err := s.persistManifest(next); err != nil {
 		return 0, err
 	}
+	s.mu.Lock()
 	s.entries = next
 	s.manifestErr = nil
+	s.mu.Unlock()
 	return len(next), nil
 }
 

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1442,5 +1443,108 @@ func TestBookmarkGalleryOriginalDeleteDuringSaveCommit(t *testing.T) {
 	st, err := rig.a.bookmarkMediaStats()
 	if err != nil || st.Count != 0 {
 		t.Fatalf("stats after delete = %+v err=%v, want empty", st, err)
+	}
+}
+
+func TestDeleteBookmarkMediaForPagesAsyncAndCancelsInFlightSave(t *testing.T) {
+	entered := make(chan struct{})
+	cancelled := make(chan struct{})
+	release := make(chan struct{})
+	conn := newFakeBookmarkConn()
+	conn.fetchFn = func(ctx context.Context, _ string) ([]byte, error) {
+		close(entered)
+		select {
+		case <-ctx.Done():
+			close(cancelled)
+			return nil, ctx.Err()
+		case <-release:
+			return makeGalleryTestPNG(tColor(4, 5, 6)), nil
+		}
+	}
+	rig := newGalleryTestRig(t, conn)
+	keySaved := bookmarkmedia.Key{MangaID: 81, ChapterID: 811, Page: 0}
+	keyInFlight := bookmarkmedia.Key{MangaID: 81, ChapterID: 811, Page: 1}
+
+	// Seed one saved original on disk.
+	st, err := rig.a.bookmarkMediaStore()
+	if err != nil || st == nil {
+		t.Fatalf("bookmarkMediaStore: st=%v err=%v", st, err)
+	}
+	if _, _, err := st.Save(keySaved, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(1, 2, 3))); err != nil {
+		t.Fatalf("seed Save: %v", err)
+	}
+
+	// Start an in-flight save for keyInFlight.
+	callbackCalled := false
+	rig.a.saveBookmarkOriginal(context.Background(), BookmarkGalleryItem{
+		Key: keyInFlight, MangaID: keyInFlight.MangaID, ChapterID: keyInFlight.ChapterID, Page: keyInFlight.Page,
+	}, func(bookmarkOriginalResult) {
+		callbackCalled = true
+	})
+	<-entered
+	seqBefore := rig.a.bookmarkGallery.mediaSeq
+
+	// deleteBookmarkMediaForPages cancels in-flight saves synchronously and dispatches st.Delete asynchronously.
+	rig.a.deleteBookmarkMediaForPages(81, 811, 0, 1)
+	<-cancelled
+	close(release)
+
+	rig.a.bmMediaWork.Wait()
+	rig.waitUntil("async bookmark media work drained", func() bool { return rig.a.inflight.Load() == 0 })
+
+	if rig.a.bookmarkGallery.mediaSeq <= seqBefore {
+		t.Fatal("expected mediaSeq bumped by deleteBookmarkMediaForPages")
+	}
+	if callbackCalled {
+		t.Fatal("stale in-flight save callback fired after deleteBookmarkMediaForPages")
+	}
+	if _, hasFile, ok := rig.a.lookupBookmarkOriginal(keySaved); ok || hasFile {
+		t.Fatal("saved original still present after async deleteBookmarkMediaForPages")
+	}
+	if _, hasFile, ok := rig.a.lookupBookmarkOriginal(keyInFlight); ok || hasFile {
+		t.Fatal("canceled in-flight save recreated original")
+	}
+	stats, err := rig.a.bookmarkMediaStats()
+	if err != nil || stats.Count != 0 || stats.MissingFiles != 0 {
+		t.Fatalf("stats after async delete = %+v err=%v, want empty with 0 missing files", stats, err)
+	}
+}
+
+func TestEnsureBookmarkOriginalSavedBackgroundVerifySkipsNetwork(t *testing.T) {
+	var fetchCalls atomic.Int32
+	conn := newFakeBookmarkConn()
+	conn.fetchFn = func(_ context.Context, _ string) ([]byte, error) {
+		fetchCalls.Add(1)
+		return makeGalleryTestPNG(tColor(9, 8, 7)), nil
+	}
+	rig := newGalleryTestRig(t, conn)
+	st, err := rig.a.bookmarkMediaStore()
+	if err != nil || st == nil {
+		t.Fatalf("bookmarkMediaStore: st=%v err=%v", st, err)
+	}
+	key := bookmarkmedia.Key{MangaID: 82, ChapterID: 821, Page: 0}
+	if _, _, err := st.Save(key, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(7, 8, 9))); err != nil {
+		t.Fatalf("seed Save: %v", err)
+	}
+
+	d := &detail{
+		m:        &manga{id: 82, title: "AlreadySaved"},
+		chapters: []chapter{{id: 821, name: "Ch 1", pages: 5}},
+	}
+	// Cold bmThumbs cache: ensureBookmarkOriginalSaved verifies on background worker and populates thumb without network Fetch.
+	rig.a.ensureBookmarkOriginalSaved(d, 821, 0)
+	rig.a.bmMediaWork.Wait()
+	rig.waitUntil("thumbnail populated from existing stored original", func() bool {
+		return rig.a.bmThumbs != nil && rig.a.bmThumbs.entries[key] != nil && !rig.a.bmThumbs.entries[key].loading && rig.a.bmThumbs.entries[key].bmp != nil
+	})
+	if got := fetchCalls.Load(); got != 0 {
+		t.Fatalf("expected 0 network Fetch calls when original already exists on disk, got %d", got)
+	}
+
+	// Warm bmThumbs cache: second call fast-skips on UI thread without spawning background work.
+	seqBefore := rig.a.bmThumbs.seq
+	rig.a.ensureBookmarkOriginalSaved(d, 821, 0)
+	if rig.a.bmThumbs.seq != seqBefore {
+		t.Fatalf("expected fast-skip when entry is listed and thumb cached, seq changed %d -> %d", seqBefore, rig.a.bmThumbs.seq)
 	}
 }

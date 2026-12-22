@@ -182,8 +182,15 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 	}
 	key := bookmarkmedia.Key{MangaID: d.m.id, ChapterID: chID, Page: page}
 	st, storeErr := a.bookmarkMediaStore()
-	if st == nil || storeErr != nil || st.Has(key) {
+	if st == nil || storeErr != nil {
 		return
+	}
+	if _, listed := st.Lookup(key); listed {
+		if c := a.bmThumbs; c != nil {
+			if e := c.entries[key]; e != nil && e.bmp != nil && !e.failed {
+				return
+			}
+		}
 	}
 	var chName string
 	var chPages int
@@ -236,36 +243,48 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 		defer a.bmMediaWork.Done()
 		defer cancel()
 		var fetchedPages []string
-		data := raw
-		if len(data) == 0 && off != nil {
-			if b, err := off.Page(chID, page); err == nil && len(b) > 0 {
+		var data []byte
+		alreadySaved := false
+		if st.Has(key) {
+			if b, _, err := st.OpenImage(key); err == nil && len(b) > 0 {
 				data = b
+				alreadySaved = true
 			}
 		}
-		if len(data) == 0 && disk != nil && chPages > 0 {
-			if b, ok := pc.get(disk, pageCacheKey(key.MangaID, chID, page), pageCacheVersion(chPages, chName)); ok && len(b) > 0 {
-				data = b
-			}
-		}
-		if len(data) == 0 && !chMissing && conn != nil && reqCtx.Err() == nil {
-			pages := cachedPages
-			if len(pages) == 0 {
-				if p, err := conn.ChapterPages(reqCtx, chID); err == nil && len(p) > 0 {
-					pages = p
-					fetchedPages = p
+		if !alreadySaved {
+			data = raw
+			if len(data) == 0 && off != nil {
+				if b, err := off.Page(chID, page); err == nil && len(b) > 0 {
+					data = b
 				}
 			}
-			if page >= 0 && page < len(pages) && pages[page] != "" && reqCtx.Err() == nil {
-				if b, err := conn.Fetch(reqCtx, pages[page]); err == nil && len(b) > 0 {
+			if len(data) == 0 && disk != nil && chPages > 0 {
+				if b, ok := pc.get(disk, pageCacheKey(key.MangaID, chID, page), pageCacheVersion(chPages, chName)); ok && len(b) > 0 {
 					data = b
-					meta.Ext = pageExtFromPath(pages[page])
+				}
+			}
+			if len(data) == 0 && !chMissing && conn != nil && reqCtx.Err() == nil {
+				pages := cachedPages
+				if len(pages) == 0 {
+					if p, err := conn.ChapterPages(reqCtx, chID); err == nil && len(p) > 0 {
+						pages = p
+						fetchedPages = p
+					}
+				}
+				if page >= 0 && page < len(pages) && pages[page] != "" && reqCtx.Err() == nil {
+					if b, err := conn.Fetch(reqCtx, pages[page]); err == nil && len(b) > 0 {
+						data = b
+						meta.Ext = pageExtFromPath(pages[page])
+					}
 				}
 			}
 		}
 		var bmp *ui.Bitmap
 		var bmpBytes int
 		if len(data) > 0 && reqCtx.Err() == nil {
-			_, _, _ = st.SaveContext(reqCtx, key, meta, data)
+			if !alreadySaved {
+				_, _, _ = st.SaveContext(reqCtx, key, meta, data)
+			}
 			if b, sz, _, _, _, _, err := makeCover(data, maxW); err == nil && b != nil {
 				bmp, bmpBytes = b, sz
 			}
@@ -314,7 +333,22 @@ func (a *app) deleteBookmarkMediaForPages(mangaID, chID int, pages ...int) {
 		return
 	}
 	a.evictBookmarkThumbs(keys...)
-	_, _ = a.deleteBookmarkOriginals(keys...)
+	st, _ := a.bookmarkMediaStore()
+	if st != nil {
+		a.cancelBookmarkOriginalSaves(keys...)
+		gen := a.gen
+		a.bmMediaWork.Add(1)
+		a.later(func() func() {
+			defer a.bmMediaWork.Done()
+			_, _ = st.Delete(keys...)
+			return func() {
+				if gen != a.gen {
+					return
+				}
+				touch()
+			}
+		})
+	}
 	touch()
 }
 
