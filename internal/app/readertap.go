@@ -44,9 +44,7 @@ func (r *reader) settleGlide(now time.Time) {
 		case math.Abs(float64(p.zoom-g.from.zoom)) < zoomGlideSnap:
 			p = g.from
 		}
-		if p.zoom <= 1 {
-			p = zoomPose{zoom: 1}
-		}
+		p.zoom = max(1, p.zoom)
 		r.zoom, r.panX, r.panY = p.zoom, p.x, p.y
 		r.clampPan()
 	}

@@ -525,4 +525,48 @@ func TestZoomGlideSettleSnapsEndpoints(t *testing.T) {
 			t.Errorf("late zoom-in settle did not snap to g.to %+v: got zoom=%v pan=(%v,%v)", wantTo, r.zoom, r.panX, r.panY)
 		}
 	})
+
+	t.Run("fit=width late zoom-out glide preserves g.to pan", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		act(func() { h.a.setFit("width") })()
+		h.tt.Frame()
+		if !r.overflows() || r.panY == 0 {
+			t.Fatalf("expected overflowing fit=width page with non-zero home pan, got overflows=%v pan=(%v,%v)", r.overflows(), r.panX, r.panY)
+		}
+
+		// Double-click to zoom in and wait for glide completion.
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.Advance(zoomGlideTime + time.Second)
+		if r.zoom != clickZoom {
+			t.Fatalf("expected settled zoom %v, got %v", clickZoom, r.zoom)
+		}
+
+		// Double-click to reset to 1x; g.to keeps a non-zero panY because fit=width overflows.
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		wantTo := r.glide.to
+		if wantTo.zoom != 1 || wantTo.y == 0 {
+			t.Fatalf("expected reset glide target at zoom=1 with non-zero panY, got %+v", wantTo)
+		}
+
+		// Interrupt near the tail of the zoom-out glide (~140ms) and verify settleGlide snaps to g.to without zeroing pan.
+		h.tt.Advance(140 * time.Millisecond)
+		now := testerNow(h.tt)
+		before, moving := r.shownPose(now)
+		if !moving || before.zoom <= 1 || before.zoom >= 1+zoomGlideSnap {
+			t.Fatalf("expected late zoom-out glide pose in (1, %v), got pose=%+v moving=%v", 1+zoomGlideSnap, before, moving)
+		}
+
+		r.settleGlide(now)
+		if got := r.pose(); got != wantTo {
+			t.Errorf("fit=width late zoom-out settle did not preserve g.to %+v: got %+v", wantTo, got)
+		}
+		if _, stillMoving := r.shownPose(now); stillMoving {
+			t.Errorf("glide remained active after fit=width late zoom-out settle")
+		}
+	})
 }
