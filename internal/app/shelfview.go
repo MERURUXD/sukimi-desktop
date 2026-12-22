@@ -77,10 +77,9 @@ func (a *app) shelfCards(key shelfKey) []*manga {
 		if len(a.shelfWrites.entries) == 0 {
 			return keepManga(books, func(m *manga) bool { return m.inCategory(def, def) })
 		}
-		// A work leaves the default category with its first shelf and returns after its last.
-		filing := slices.DeleteFunc(a.viewShelves(), func(b bookshelf) bool {
-			return b.key.kind != shelfCategory && b.key.kind != shelfDiscarded
-		})
+		// A work leaves the default category with its first category and returns
+		// after its last. Presets do not count, as in a loaded library.
+		filing := slices.DeleteFunc(a.viewShelves(), func(b bookshelf) bool { return b.key.kind != shelfCategory })
 		return keepManga(books, func(m *manga) bool {
 			asked := false
 			for _, b := range filing {

@@ -45,9 +45,12 @@ func TestTabsFollowTapsBeforeTheServer(t *testing.T) {
 	f.tap(onWeekly, 1, 2)
 	f.tap(onLater, 3)
 	wantList(t, "tabs after taps", f.tabs(), []string{"全部 3", "稍后再看 1", "周更 2", "快追平 1"})
+	// Presets, such as the discarded shelf, leave a work in the default category.
+	f.tap(onDiscarded, 3)
 	if rest := f.a.shelfCards(f.a.defaultShelf()); len(rest) != 1 || rest[0].id != 3 {
 		t.Fatalf("works without a category: %v", rest)
 	}
+	f.tap(onDiscarded, 3)
 
 	f.a.selectShelf(onWeekly)
 	f.tap(onWeekly, 1)
