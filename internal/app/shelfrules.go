@@ -151,7 +151,8 @@ func (a *app) shelfRuleValue(m locales.Messages, r backend.SmartShelfRule) strin
 			return ""
 		}
 		for _, b := range a.shelfGroup(false) {
-			if same, ok := shelfRuleOn(b); ok && same.Field == r.Field && same.Number == r.Number {
+			same, ok := shelfRuleOn(b)
+			if ok && same.Field == r.Field && (same.Number == r.Number || slices.Contains(b.categories, int(r.Number))) {
 				return b.label(m)
 			}
 		}

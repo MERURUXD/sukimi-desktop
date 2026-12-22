@@ -5638,5 +5638,10 @@
   "shelfPreviewDrop": "去掉「{rule}」后有 {count, number} 部",
   "shelfPreviewUnknown": "{count, number} 部暂时无法判断",
   "shelfPreviewMore": "+{count, number}",
-  "shelfPreviewMoreAria": "再显示 {count, number} 部"
+  "shelfPreviewMoreAria": "再显示 {count, number} 部",
+  "shelfFilterSave": "存为智能书架…",
+  "shelfFilterLeft": "智能书架还不能用这些条件：{names}",
+  "shelfFilterEither": "{first} 或 {second}",
+  "shelfFilterCompleted": "{op, select, isNot {未完结} other {完结}}",
+  "shelfFilterByHand": "在「{name}」里手动加入或移出的作品"
 }

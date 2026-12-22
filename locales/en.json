@@ -4464,5 +4464,10 @@
   "shelfPreviewDrop": "Get {count, plural, one {# work} other {# works}} without “{rule}”",
   "shelfPreviewUnknown": "Can’t tell yet for {count, plural, one {# work} other {# works}}",
   "shelfPreviewMore": "+{count, number}",
-  "shelfPreviewMoreAria": "Show {count, number} more"
+  "shelfPreviewMoreAria": "Show {count, number} more",
+  "shelfFilterSave": "Save as smart shelf…",
+  "shelfFilterLeft": "Smart shelves can’t use these conditions yet: {names}",
+  "shelfFilterEither": "{first} or {second}",
+  "shelfFilterCompleted": "{op, select, isNot {Not completed} other {Completed}}",
+  "shelfFilterByHand": "works added to or removed from “{name}” manually"
 }
