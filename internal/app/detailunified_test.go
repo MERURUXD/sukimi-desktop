@@ -443,7 +443,8 @@ func TestDetailUnifiedPartialLoadAndRetry(t *testing.T) {
 	u.click(zh.DetailSourcePicker("灯塔文库"))
 	u.until("source menu", func() bool { return u.tt.HasText(zh.DetailAllSources()) })
 	u.click(zh.DetailAllSources())
-	u.until("return to All sources", func() bool { return u.view().mode == listUnified })
+	// The grouping's change notice may still be refetching the blocked source, which hides Retry. Unblock only once that attempt has failed too.
+	u.until("return to All sources", func() bool { return u.view().mode == listUnified && u.tt.HasText(zh.CommonRetry()) })
 	u.unblock()
 	u.click(zh.CommonRetry())
 	u.until("missing entries filled in", func() bool {
