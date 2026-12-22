@@ -5,7 +5,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -815,5 +817,353 @@ func TestPutMangaKeepsMetadataWhenServerClearsIt(t *testing.T) {
 	}
 	if m := s.Mangas()[0]; m.Title != in.Title || m.Author != "甲作者" {
 		t.Fatalf("Empty metadata overwrote the preserved local values: %q / %q", m.Title, m.Author)
+	}
+}
+
+func requireReadOnlyBlocksRename(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("Read-only directory permissions do not block renames in this environment")
+	}
+}
+
+// A failed trash on the first chapter of a batch Delete must not fall through and
+// clear index metadata for subsequent chapters that also fail to trash.
+func TestDeleteBatchTrashFailurePreservesAllFailedChapterIndices(t *testing.T) {
+	requireReadOnlyBlocksRename(t)
+
+	shiki := backend.Instance{Kind: backend.Shiki, ID: "https://shiki.example"}
+	cases := []struct {
+		name  string
+		owner backend.Account
+		addr  string
+	}{
+		{name: "Suwayomi", owner: backend.AccountOf(backend.SuwayomiAt(addr), 1), addr: addr},
+		{name: "Shiki", owner: backend.AccountOf(shiki, 42), addr: "https://shiki.example"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			openAccount := func() *Store {
+				t.Helper()
+				st, err := Open(root, tc.owner, tc.addr)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return st
+			}
+
+			s := openAccount()
+			if err := s.PutManga(work(), 1); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SaveCover(7, []byte("cover-bytes")); err != nil {
+				t.Fatal(err)
+			}
+			saveChapter(t, s, 7, 71, "page-71-a", "page-71-b")
+			saveChapter(t, s, 7, 72, "page-72-a")
+
+			wantUsage := s.Usage()
+			mDir := s.mangaDir(7)
+			if err := os.Chmod(mDir, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(mDir, 0o755) })
+
+			if err := s.Delete(71, 72); err == nil {
+				t.Fatal("Delete should fail when the title directory is read-only")
+			}
+			if !s.Has(71) || !s.Has(72) || s.Pages(71) != 2 || s.Pages(72) != 1 {
+				t.Fatalf("Failed batch Delete cleared chapter index: has=(%v,%v) pages=(%d,%d)",
+					s.Has(71), s.Has(72), s.Pages(71), s.Pages(72))
+			}
+			if s.Count() != 2 || s.Usage() != wantUsage {
+				t.Fatalf("Failed batch Delete changed count/usage: count=%d usage=%d want=(2,%d)",
+					s.Count(), s.Usage(), wantUsage)
+			}
+			if _, err := os.Stat(s.chapterDir(7, 71)); err != nil {
+				t.Fatalf("Chapter 71 directory missing after failed delete: %v", err)
+			}
+			if _, err := os.Stat(s.chapterDir(7, 72)); err != nil {
+				t.Fatalf("Chapter 72 directory missing after failed delete: %v", err)
+			}
+
+			// Restore permissions, persist the manifest, reopen, and verify retry succeeds cleanly.
+			if err := os.Chmod(mDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Record(Progress{Chapter: 71, Page: 1, At: 200}, false); err != nil {
+				t.Fatal(err)
+			}
+			s = openAccount()
+			if !s.Has(71) || !s.Has(72) || s.Count() != 2 || s.Usage() != wantUsage {
+				t.Fatalf("After reopen, failed chapters were lost: has=(%v,%v) count=%d usage=%d",
+					s.Has(71), s.Has(72), s.Count(), s.Usage())
+			}
+			if err := s.Delete(71, 72); err != nil {
+				t.Fatalf("Retry Delete failed after permissions were restored: %v", err)
+			}
+			if s.Count() != 0 || s.Usage() != 0 || s.Tracks(7) {
+				t.Fatalf("Retry Delete did not clear index: count=%d usage=%d tracks=%v",
+					s.Count(), s.Usage(), s.Tracks(7))
+			}
+			if _, err := os.Stat(mDir); !os.IsNotExist(err) {
+				t.Fatalf("Title directory remained after retry Delete: %v", err)
+			}
+		})
+	}
+}
+
+// When a batch Delete spans both writable and failing title directories, chapters that
+// trash successfully are removed while all chapters that fail stay indexed for retry.
+func TestDeleteBatchPartialTrashFailurePreservesOnlyFailed(t *testing.T) {
+	requireReadOnlyBlocksRename(t)
+
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	other := Manga{ID: 8, Title: "晴空", Chapters: []Chapter{
+		{ID: 81, Order: 1, Name: "第 1 话"},
+		{ID: 82, Order: 2, Name: "第 2 话"},
+	}}
+	if err := s.PutManga(other, 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "w7")
+	saveChapter(t, s, 8, 81, "w8-1")
+	saveChapter(t, s, 8, 82, "w8-2")
+
+	m8Dir := s.mangaDir(8)
+	if err := os.Chmod(m8Dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(m8Dir, 0o755) })
+
+	if err := s.Delete(81, 71, 82); err == nil {
+		t.Fatal("Delete should report the failure from the read-only title directory")
+	}
+	if s.Has(71) || s.Tracks(7) {
+		t.Fatalf("Writable chapter 71 should have been deleted: has=%v tracks=%v", s.Has(71), s.Tracks(7))
+	}
+	if !s.Has(81) || !s.Has(82) || s.Pages(81) != 1 || s.Pages(82) != 1 {
+		t.Fatalf("Failed chapters 81 and 82 should remain indexed: has=(%v,%v) pages=(%d,%d)",
+			s.Has(81), s.Has(82), s.Pages(81), s.Pages(82))
+	}
+	if s.Count() != 2 || s.Usage() != int64(len("w8-1")+len("w8-2")) {
+		t.Fatalf("Unexpected count/usage after partial failure: count=%d usage=%d", s.Count(), s.Usage())
+	}
+
+	if err := os.Chmod(m8Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s = open(t, root)
+	if !s.Has(81) || !s.Has(82) || s.Has(71) {
+		t.Fatalf("Unexpected state after reopen: has71=%v has81=%v has82=%v", s.Has(71), s.Has(81), s.Has(82))
+	}
+	if err := s.Delete(81, 82); err != nil {
+		t.Fatalf("Retry Delete failed: %v", err)
+	}
+	if _, err := os.Stat(m8Dir); !os.IsNotExist(err) {
+		t.Fatalf("Title 8 directory remained after retry Delete: %v", err)
+	}
+}
+
+// A failed trash during batch Expire must keep all failed chapters indexed so a later
+// Expire can remove them cleanly without leaving orphan directories behind.
+func TestExpireBatchTrashFailurePreservesAllFailedChapterIndices(t *testing.T) {
+	requireReadOnlyBlocksRename(t)
+
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "exp-1")
+	saveChapter(t, s, 7, 72, "exp-2")
+	if err := s.Record(Progress{Chapter: 71, Read: true, At: 100}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Record(Progress{Chapter: 72, Read: true, At: 120}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	wantUsage := s.Usage()
+	mDir := s.mangaDir(7)
+	if err := os.Chmod(mDir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(mDir, 0o755) })
+
+	if n, err := s.Expire(500); err == nil || n != 0 {
+		t.Fatalf("Expire should fail on read-only title directory: n=%d err=%v", n, err)
+	}
+	if !s.Has(71) || !s.Has(72) || s.Pages(71) != 1 || s.Pages(72) != 1 || s.Count() != 2 || s.Usage() != wantUsage {
+		t.Fatalf("Failed Expire cleared chapter index: has=(%v,%v) pages=(%d,%d) count=%d usage=%d",
+			s.Has(71), s.Has(72), s.Pages(71), s.Pages(72), s.Count(), s.Usage())
+	}
+
+	if err := os.Chmod(mDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Record(Progress{Chapter: 71, Page: 0, At: 130}, false); err != nil {
+		t.Fatal(err)
+	}
+	s = open(t, root)
+	if !s.Has(71) || !s.Has(72) {
+		t.Fatalf("Reopen lost expired chapters after failed Expire: has=(%v,%v)", s.Has(71), s.Has(72))
+	}
+	if n, err := s.Expire(500); err != nil || n != 2 {
+		t.Fatalf("Retry Expire = (%d, %v), want (2, nil)", n, err)
+	}
+	if s.Count() != 0 || s.Usage() != 0 || s.Tracks(7) {
+		t.Fatalf("Retry Expire did not clear store: count=%d usage=%d tracks=%v", s.Count(), s.Usage(), s.Tracks(7))
+	}
+	if _, err := os.Stat(mDir); !os.IsNotExist(err) {
+		t.Fatalf("Title directory remained after retry Expire: %v", err)
+	}
+}
+
+// Open sweeps unindexed c<digits> orphan directories under managed titles while strictly
+// preserving saved chapters, covers, active writes, symlinks, and non-managed user entries.
+func TestOpenSweepsOrphanChapterDirsSafely(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveCover(7, []byte("cover-data")); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "saved-page")
+
+	write := func(path, body string) string {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+
+	mDir := s.mangaDir(7)
+	// Unindexed orphan c<id> directory that should be reclaimed on Open.
+	orphanDir := filepath.Join(mDir, "c72")
+	write(filepath.Join(orphanDir, "0000"), "orphan-page")
+
+	// Unindexed c<id> currently marked active in activeTmp must NOT be swept.
+	liveDir := filepath.Join(mDir, "c73")
+	write(filepath.Join(liveDir, "0000"), "live-commit-page")
+	markTmp(liveDir, true)
+	t.Cleanup(func() { markTmp(liveDir, false) })
+
+	// Non-canonical names, user files/directories, and unmanaged title dirs must be preserved.
+	keepPaths := []string{
+		filepath.Join(mDir, coverFile),
+		filepath.Join(mDir, mangaFile),
+		filepath.Join(mDir, "c71", "0000"),
+		write(filepath.Join(mDir, "c072", "0000"), "leading-zero-user-dir"),
+		write(filepath.Join(mDir, "c72.bak", "0000"), "backup-user-dir"),
+		write(filepath.Join(mDir, "c72_user", "0000"), "named-user-dir"),
+		write(filepath.Join(mDir, "notes.txt"), "user-notes"),
+		write(filepath.Join(mDir, "userdir", "file.txt"), "user-file"),
+		write(filepath.Join(s.dir, "m99", "c991", "0000"), "unmanaged-title-without-manifest"),
+	}
+
+	// A symlink named c74 must not be treated as a managed orphan directory.
+	extTarget := t.TempDir()
+	extFile := write(filepath.Join(extTarget, "keep.txt"), "external-target")
+	symlinkPath := filepath.Join(mDir, "c74")
+	if err := os.Symlink(extTarget, symlinkPath); err == nil {
+		keepPaths = append(keepPaths, symlinkPath, extFile)
+	}
+
+	reopened := open(t, root)
+	if !reopened.Has(71) || reopened.Pages(71) != 1 || !reopened.HasCover(7) {
+		t.Fatalf("Saved chapter or cover lost on reopen: has71=%v pages71=%d cover=%v",
+			reopened.Has(71), reopened.Pages(71), reopened.HasCover(7))
+	}
+	if b, err := reopened.Page(71, 0); err != nil || string(b) != "saved-page" {
+		t.Fatalf("Saved page unreadable after reopen: %q, %v", b, err)
+	}
+	if b, err := reopened.Cover(7); err != nil || string(b) != "cover-data" {
+		t.Fatalf("Saved cover unreadable after reopen: %q, %v", b, err)
+	}
+	if _, err := os.Stat(orphanDir); !os.IsNotExist(err) {
+		t.Fatalf("Orphan chapter directory %q was not swept on Open", orphanDir)
+	}
+	if _, err := os.Stat(filepath.Join(liveDir, "0000")); err != nil {
+		t.Fatalf("Active liveTmp chapter directory %q was mistakenly swept: %v", liveDir, err)
+	}
+	for _, p := range keepPaths {
+		if _, err := os.Lstat(p); err != nil {
+			t.Errorf("Preserved path %q was removed on Open: %v", p, err)
+		}
+	}
+
+	// Once liveTmp registration is cleared, a subsequent Open sweeps the unindexed c73 directory.
+	markTmp(liveDir, false)
+	open(t, root)
+	if _, err := os.Stat(liveDir); !os.IsNotExist(err) {
+		t.Fatalf("Unindexed chapter directory %q was not swept after active registration cleared", liveDir)
+	}
+}
+
+// Concurrent Open calls must not sweep chapters being committed by another Store instance.
+func TestOpenConcurrentWithCommitDoesNotSweepFreshChapter(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	const total = 16
+	chapters := make([]Chapter, total)
+	for i := range total {
+		chapters[i] = Chapter{ID: 100 + i, Order: i + 1, Name: "虚构章节"}
+	}
+	if err := s.PutManga(Manga{ID: 7, Title: "雨巷", Chapters: chapters}, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	stop := make(chan struct{})
+	var stopOnce sync.Once
+	stopOpen := func() { stopOnce.Do(func() { close(stop) }) }
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				if _, err := Open(root, server, addr); err != nil {
+					t.Errorf("Concurrent Open failed: %v", err)
+					return
+				}
+			}
+		}
+	}()
+	defer func() {
+		stopOpen()
+		wg.Wait()
+	}()
+
+	for i := range total {
+		saveChapter(t, s, 7, 100+i, "fresh-page")
+	}
+	stopOpen()
+	wg.Wait()
+
+	reopened := open(t, root)
+	for i := range total {
+		id := 100 + i
+		if !reopened.Has(id) {
+			t.Fatalf("Chapter %d missing from index after concurrent Open/Commit", id)
+		}
+		if b, err := reopened.Page(id, 0); err != nil || string(b) != "fresh-page" {
+			t.Fatalf("Chapter %d page missing after concurrent Open/Commit: %q, %v", id, b, err)
+		}
 	}
 }
