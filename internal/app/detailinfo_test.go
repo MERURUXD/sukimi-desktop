@@ -1949,9 +1949,9 @@ func seedDetailShotData(a *app, d *detail, now time.Time, img *image.RGBA, bmp *
 		for _, pg := range ch.pageMarks {
 			seedIdx++
 			pngData := makeFakeMangaPagePNG(seedIdx)
-			if bmp, sz, _, _, _, _, err := makeCover(pngData, 220); err == nil && bmp != nil {
+			if cover, err := makeCover(pngData, 220); err == nil {
 				k := bookmarkmedia.Key{MangaID: d.m.id, ChapterID: ch.id, Page: pg}
-				e := &bmThumbEntry{bmp: bmp, bytes: sz}
+				e := &bmThumbEntry{bmp: cover.bmp, bytes: cover.size}
 				c.touchSeen(e)
 				c.entries[k] = e
 			}
