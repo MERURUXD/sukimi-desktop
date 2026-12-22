@@ -4,6 +4,7 @@ import (
 	"image"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -114,5 +115,107 @@ func TestReaderLimitsConcurrentPageLoads(t *testing.T) {
 			}
 		}
 		return true
+	})
+}
+
+// Jumping across a chapter cancels in-flight page loads outside the retention window,
+// keeps concurrency within loadLimit so target prefetch can start, and resets loading
+// state so returning to a canceled page reloads cleanly.
+func TestReaderJumpCancelsOutOfWindowLoadsAndRecovers(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 1, 70
+	img := marginPNG(t, 60, 90, image.Rect(5, 5, 55, 85))
+	gate := make(chan struct{})
+	release := sync.OnceFunc(func() { close(gate) })
+	t.Cleanup(release)
+	h.fake.PageImage = func(int, int) []byte {
+		select {
+		case <-gate:
+		case <-time.After(10 * time.Second):
+		}
+		return img
+	}
+	h.a.cfg.Reading, h.a.cfg.ReaderPreload = "ltr", preloadMax
+	h.connect()
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader && len(h.a.reader.pages) == 70 })
+	r := h.a.reader
+
+	countLoading := func() (n int) {
+		for _, p := range r.pages {
+			if p.loading {
+				n++
+			}
+		}
+		return n
+	}
+
+	peakLoading := countLoading()
+	peakLoads := len(r.loads)
+	if peakLoading != loadLimit || !r.pages[0].loading {
+		t.Fatalf("initial loading=%d (limit %d), page 0 loading=%v", peakLoading, loadLimit, r.pages[0].loading)
+	}
+
+	jumps := []int{6, 12, 18, 24, 30, 36, 42, 48, 54, 65}
+	for _, target := range jumps {
+		h.a.show(target)
+		if n := countLoading(); n > peakLoading {
+			peakLoading = n
+		}
+		if n := len(r.loads); n > peakLoads {
+			peakLoads = n
+		}
+	}
+
+	lo, hi := r.window()
+	outLoading, outLoads := 0, 0
+	for i, p := range r.pages {
+		if i < lo || i > hi {
+			if p.loading {
+				outLoading++
+			}
+			if _, ok := r.loads[r.key(p)]; ok {
+				outLoads++
+			}
+		}
+	}
+	prefetchStarted := 0
+	for i := 66; i <= 69; i++ {
+		if r.pages[i].loading {
+			prefetchStarted++
+		}
+	}
+
+	t.Logf("after %d far jumps (limit=%d): peakLoading=%d peakLoads=%d outOfWindowLoading=%d outOfWindowLoads=%d targetPrefetch66_69=%d/4",
+		len(jumps), loadLimit, peakLoading, peakLoads, outLoading, outLoads, prefetchStarted)
+
+	if peakLoading > loadLimit {
+		t.Errorf("peak loading pages = %d, want <= %d", peakLoading, loadLimit)
+	}
+	if peakLoads > loadLimit {
+		t.Errorf("peak tracked r.loads = %d, want <= %d", peakLoads, loadLimit)
+	}
+	if outLoading != 0 || outLoads != 0 {
+		t.Errorf("out-of-window loads not canceled: loading=%d r.loads=%d (window [%d, %d])", outLoading, outLoads, lo, hi)
+	}
+	if prefetchStarted != 4 {
+		t.Errorf("target prefetch pages 66..69 started = %d, want 4", prefetchStarted)
+	}
+	if !t.Failed() {
+		h.until("canceled out-of-window fetches exit", func() bool {
+			return h.a.inflight.Load() <= loadLimit
+		})
+	}
+
+	// Immediately jump back to page 0 (which was canceled while in flight) and verify it reloads cleanly.
+	h.a.show(0)
+	if !r.pages[0].loading || r.loads[r.key(r.pages[0])] == nil {
+		t.Fatalf("returning to canceled page 0 did not start a fresh load: loading=%v tracked=%v",
+			r.pages[0].loading, r.loads[r.key(r.pages[0])] != nil)
+	}
+	release()
+	h.until("revisited page 0 loaded", func() bool {
+		p := r.pages[0]
+		return !p.loading && p.data != nil && p.image != nil && p.err == nil
 	})
 }

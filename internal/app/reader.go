@@ -880,14 +880,24 @@ func (r *reader) stopLoads() {
 	}
 }
 
-// cancelStaleLoads stops requests for removed pages or superseded reloads.
-// Their results would be discarded anyway, but without cancellation they
-// could continue using resources outside loadLimit.
+// cancelStaleLoads stops requests for removed pages, superseded reloads, or
+// pages outside the retention window, and resets loading state for remaining
+// pages so they can reload if visited again. Their results would be discarded
+// anyway, but without cancellation they could continue using resources outside
+// loadLimit and starve prefetch for the current window.
 func (r *reader) cancelStaleLoads() {
+	if len(r.loads) == 0 {
+		return
+	}
+	lo, hi := r.window()
 	for key, l := range r.loads {
-		if k := r.find(key); k < 0 || r.pages[k].reload != l.reload {
+		k := r.find(key)
+		if k < 0 || r.pages[k].reload != l.reload || k < lo || k > hi {
 			l.cancel()
 			delete(r.loads, key)
+			if k >= 0 && r.pages[k].reload == l.reload {
+				r.pages[k].loading = false
+			}
 		}
 	}
 }
