@@ -291,6 +291,8 @@ func (a *app) loadLibrary() {
 			a.busy, a.libraryLoaded, a.libraryErr = false, true, nil
 			a.acceptShelfWorks(works)
 			a.acceptLibrarySnapshot(mangas, cats, lib.AdultSources, downloadRevision, progressRevision)
+			a.acceptShelfDefs(lib.Shelves)
+			a.shelfStoreReloaded(shelfStoreLibrary, "")
 			if works.Editor != nil {
 				a.leaveEmptyLibraryCategory()
 			}

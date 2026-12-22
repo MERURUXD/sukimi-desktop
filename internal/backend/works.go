@@ -45,6 +45,7 @@ type WorkChapter struct {
 type WorkLibrary struct {
 	Editor     WorkLibraryEditor // nil on older servers, which edit by source entry rather than by work.
 	Categories []Category
+	Shelves    []CategoryDetail // As in Library.Shelves, without counts.
 	Entries    []WorkLibraryEntry
 }
 

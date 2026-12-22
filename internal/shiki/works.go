@@ -113,8 +113,12 @@ func (s *Session) LibraryWorks(ctx context.Context) (backend.WorkLibrary, error)
 	if level >= workLibraryAPILevel {
 		out.Editor = s
 	}
-	for _, c := range categoriesOf(lib.Categories, meta) {
+	details := categoriesOf(lib.Categories, meta)
+	for _, c := range details {
 		out.Categories = append(out.Categories, c.Category)
+	}
+	if level >= shelfCategoriesAPILevel {
+		out.Shelves = details
 	}
 	presets := presetsOf(lib.Categories)
 	for i, e := range lib.Entries {

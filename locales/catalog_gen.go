@@ -33083,6 +33083,18 @@ func (msgs Messages) LabIconsGroupLab() string {
 	return Catalog.Format(msgs.locale, "labIconsGroupLab", nil)
 }
 
+// LabIconsGroupShelf says "书架图标"
+// in the language the app shows.
+func LabIconsGroupShelf() string {
+	return Catalog.Say("labIconsGroupShelf", nil)
+}
+
+// LabIconsGroupShelf says "书架图标"
+// in the language of msgs.
+func (msgs Messages) LabIconsGroupShelf() string {
+	return Catalog.Format(msgs.locale, "labIconsGroupShelf", nil)
+}
+
 // LabIconsCount says "{n} 个图标"
 // in the language the app shows.
 func LabIconsCount(n string) string {
@@ -33981,6 +33993,342 @@ func LabIconNameX() string {
 // in the language of msgs.
 func (msgs Messages) LabIconNameX() string {
 	return Catalog.Format(msgs.locale, "labIconNameX", nil)
+}
+
+// LabIconNameHeart says "爱心"
+// in the language the app shows.
+func LabIconNameHeart() string {
+	return Catalog.Say("labIconNameHeart", nil)
+}
+
+// LabIconNameHeart says "爱心"
+// in the language of msgs.
+func (msgs Messages) LabIconNameHeart() string {
+	return Catalog.Format(msgs.locale, "labIconNameHeart", nil)
+}
+
+// LabIconNameHourglass says "沙漏"
+// in the language the app shows.
+func LabIconNameHourglass() string {
+	return Catalog.Say("labIconNameHourglass", nil)
+}
+
+// LabIconNameHourglass says "沙漏"
+// in the language of msgs.
+func (msgs Messages) LabIconNameHourglass() string {
+	return Catalog.Format(msgs.locale, "labIconNameHourglass", nil)
+}
+
+// LabIconNameArchiveX says "收纳盒"
+// in the language the app shows.
+func LabIconNameArchiveX() string {
+	return Catalog.Say("labIconNameArchiveX", nil)
+}
+
+// LabIconNameArchiveX says "收纳盒"
+// in the language of msgs.
+func (msgs Messages) LabIconNameArchiveX() string {
+	return Catalog.Format(msgs.locale, "labIconNameArchiveX", nil)
+}
+
+// LabIconNameAdultContent says "18+"
+// in the language the app shows.
+func LabIconNameAdultContent() string {
+	return Catalog.Say("labIconNameAdultContent", nil)
+}
+
+// LabIconNameAdultContent says "18+"
+// in the language of msgs.
+func (msgs Messages) LabIconNameAdultContent() string {
+	return Catalog.Format(msgs.locale, "labIconNameAdultContent", nil)
+}
+
+// LabIconNameWandSparkles says "魔法棒"
+// in the language the app shows.
+func LabIconNameWandSparkles() string {
+	return Catalog.Say("labIconNameWandSparkles", nil)
+}
+
+// LabIconNameWandSparkles says "魔法棒"
+// in the language of msgs.
+func (msgs Messages) LabIconNameWandSparkles() string {
+	return Catalog.Format(msgs.locale, "labIconNameWandSparkles", nil)
+}
+
+// LabIconNameFlame says "火焰"
+// in the language the app shows.
+func LabIconNameFlame() string {
+	return Catalog.Say("labIconNameFlame", nil)
+}
+
+// LabIconNameFlame says "火焰"
+// in the language of msgs.
+func (msgs Messages) LabIconNameFlame() string {
+	return Catalog.Format(msgs.locale, "labIconNameFlame", nil)
+}
+
+// LabIconNameCalendarHeart says "日历"
+// in the language the app shows.
+func LabIconNameCalendarHeart() string {
+	return Catalog.Say("labIconNameCalendarHeart", nil)
+}
+
+// LabIconNameCalendarHeart says "日历"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCalendarHeart() string {
+	return Catalog.Format(msgs.locale, "labIconNameCalendarHeart", nil)
+}
+
+// LabIconNameFlag says "旗子"
+// in the language the app shows.
+func LabIconNameFlag() string {
+	return Catalog.Say("labIconNameFlag", nil)
+}
+
+// LabIconNameFlag says "旗子"
+// in the language of msgs.
+func (msgs Messages) LabIconNameFlag() string {
+	return Catalog.Format(msgs.locale, "labIconNameFlag", nil)
+}
+
+// LabIconNameZap says "闪电"
+// in the language the app shows.
+func LabIconNameZap() string {
+	return Catalog.Say("labIconNameZap", nil)
+}
+
+// LabIconNameZap says "闪电"
+// in the language of msgs.
+func (msgs Messages) LabIconNameZap() string {
+	return Catalog.Format(msgs.locale, "labIconNameZap", nil)
+}
+
+// LabIconNameTrophy says "奖杯"
+// in the language the app shows.
+func LabIconNameTrophy() string {
+	return Catalog.Say("labIconNameTrophy", nil)
+}
+
+// LabIconNameTrophy says "奖杯"
+// in the language of msgs.
+func (msgs Messages) LabIconNameTrophy() string {
+	return Catalog.Format(msgs.locale, "labIconNameTrophy", nil)
+}
+
+// LabIconNameGem says "宝石"
+// in the language the app shows.
+func LabIconNameGem() string {
+	return Catalog.Say("labIconNameGem", nil)
+}
+
+// LabIconNameGem says "宝石"
+// in the language of msgs.
+func (msgs Messages) LabIconNameGem() string {
+	return Catalog.Format(msgs.locale, "labIconNameGem", nil)
+}
+
+// LabIconNameCrown says "皇冠"
+// in the language the app shows.
+func LabIconNameCrown() string {
+	return Catalog.Say("labIconNameCrown", nil)
+}
+
+// LabIconNameCrown says "皇冠"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCrown() string {
+	return Catalog.Format(msgs.locale, "labIconNameCrown", nil)
+}
+
+// LabIconNameCoffee says "咖啡"
+// in the language the app shows.
+func LabIconNameCoffee() string {
+	return Catalog.Say("labIconNameCoffee", nil)
+}
+
+// LabIconNameCoffee says "咖啡"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCoffee() string {
+	return Catalog.Format(msgs.locale, "labIconNameCoffee", nil)
+}
+
+// LabIconNameRocket says "火箭"
+// in the language the app shows.
+func LabIconNameRocket() string {
+	return Catalog.Say("labIconNameRocket", nil)
+}
+
+// LabIconNameRocket says "火箭"
+// in the language of msgs.
+func (msgs Messages) LabIconNameRocket() string {
+	return Catalog.Format(msgs.locale, "labIconNameRocket", nil)
+}
+
+// LabIconNameGift says "礼物"
+// in the language the app shows.
+func LabIconNameGift() string {
+	return Catalog.Say("labIconNameGift", nil)
+}
+
+// LabIconNameGift says "礼物"
+// in the language of msgs.
+func (msgs Messages) LabIconNameGift() string {
+	return Catalog.Format(msgs.locale, "labIconNameGift", nil)
+}
+
+// LabIconNameTarget says "靶心"
+// in the language the app shows.
+func LabIconNameTarget() string {
+	return Catalog.Say("labIconNameTarget", nil)
+}
+
+// LabIconNameTarget says "靶心"
+// in the language of msgs.
+func (msgs Messages) LabIconNameTarget() string {
+	return Catalog.Format(msgs.locale, "labIconNameTarget", nil)
+}
+
+// LabIconNameFeather says "羽毛"
+// in the language the app shows.
+func LabIconNameFeather() string {
+	return Catalog.Say("labIconNameFeather", nil)
+}
+
+// LabIconNameFeather says "羽毛"
+// in the language of msgs.
+func (msgs Messages) LabIconNameFeather() string {
+	return Catalog.Format(msgs.locale, "labIconNameFeather", nil)
+}
+
+// LabIconNameGhost says "幽灵"
+// in the language the app shows.
+func LabIconNameGhost() string {
+	return Catalog.Say("labIconNameGhost", nil)
+}
+
+// LabIconNameGhost says "幽灵"
+// in the language of msgs.
+func (msgs Messages) LabIconNameGhost() string {
+	return Catalog.Format(msgs.locale, "labIconNameGhost", nil)
+}
+
+// LabIconNameCat says "猫"
+// in the language the app shows.
+func LabIconNameCat() string {
+	return Catalog.Say("labIconNameCat", nil)
+}
+
+// LabIconNameCat says "猫"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCat() string {
+	return Catalog.Format(msgs.locale, "labIconNameCat", nil)
+}
+
+// LabIconNameMusic says "音符"
+// in the language the app shows.
+func LabIconNameMusic() string {
+	return Catalog.Say("labIconNameMusic", nil)
+}
+
+// LabIconNameMusic says "音符"
+// in the language of msgs.
+func (msgs Messages) LabIconNameMusic() string {
+	return Catalog.Format(msgs.locale, "labIconNameMusic", nil)
+}
+
+// LabIconNameCake says "蛋糕"
+// in the language the app shows.
+func LabIconNameCake() string {
+	return Catalog.Say("labIconNameCake", nil)
+}
+
+// LabIconNameCake says "蛋糕"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCake() string {
+	return Catalog.Format(msgs.locale, "labIconNameCake", nil)
+}
+
+// LabIconNameUmbrella says "雨伞"
+// in the language the app shows.
+func LabIconNameUmbrella() string {
+	return Catalog.Say("labIconNameUmbrella", nil)
+}
+
+// LabIconNameUmbrella says "雨伞"
+// in the language of msgs.
+func (msgs Messages) LabIconNameUmbrella() string {
+	return Catalog.Format(msgs.locale, "labIconNameUmbrella", nil)
+}
+
+// LabIconNameSnowflake says "雪花"
+// in the language the app shows.
+func LabIconNameSnowflake() string {
+	return Catalog.Say("labIconNameSnowflake", nil)
+}
+
+// LabIconNameSnowflake says "雪花"
+// in the language of msgs.
+func (msgs Messages) LabIconNameSnowflake() string {
+	return Catalog.Format(msgs.locale, "labIconNameSnowflake", nil)
+}
+
+// LabIconNameFilm says "胶片"
+// in the language the app shows.
+func LabIconNameFilm() string {
+	return Catalog.Say("labIconNameFilm", nil)
+}
+
+// LabIconNameFilm says "胶片"
+// in the language of msgs.
+func (msgs Messages) LabIconNameFilm() string {
+	return Catalog.Format(msgs.locale, "labIconNameFilm", nil)
+}
+
+// LabIconNameCastle says "城堡"
+// in the language the app shows.
+func LabIconNameCastle() string {
+	return Catalog.Say("labIconNameCastle", nil)
+}
+
+// LabIconNameCastle says "城堡"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCastle() string {
+	return Catalog.Format(msgs.locale, "labIconNameCastle", nil)
+}
+
+// LabIconNamePackage says "箱子"
+// in the language the app shows.
+func LabIconNamePackage() string {
+	return Catalog.Say("labIconNamePackage", nil)
+}
+
+// LabIconNamePackage says "箱子"
+// in the language of msgs.
+func (msgs Messages) LabIconNamePackage() string {
+	return Catalog.Format(msgs.locale, "labIconNamePackage", nil)
+}
+
+// LabIconNameMountain says "山"
+// in the language the app shows.
+func LabIconNameMountain() string {
+	return Catalog.Say("labIconNameMountain", nil)
+}
+
+// LabIconNameMountain says "山"
+// in the language of msgs.
+func (msgs Messages) LabIconNameMountain() string {
+	return Catalog.Format(msgs.locale, "labIconNameMountain", nil)
+}
+
+// LabIconNameClover says "四叶草"
+// in the language the app shows.
+func LabIconNameClover() string {
+	return Catalog.Say("labIconNameClover", nil)
+}
+
+// LabIconNameClover says "四叶草"
+// in the language of msgs.
+func (msgs Messages) LabIconNameClover() string {
+	return Catalog.Format(msgs.locale, "labIconNameClover", nil)
 }
 
 // SettingsBackupWorksOmitted says "Mihon 备份按来源恢复，将省略 {count, plural, other {# 个作品分组}}及其首选来源。"

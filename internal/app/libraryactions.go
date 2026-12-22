@@ -11,6 +11,11 @@ func (a *app) startLibraryAction() bool {
 	if a.libraryWriting {
 		return false
 	}
+	// Shelf writes do not disable controls, so say why nothing happened.
+	if a.shelfWrites.busy[shelfLaneLibrary] {
+		a.say(a.messages().LibraryStillRefreshing())
+		return false
+	}
 	// Cached categories and membership may be stale. Do not base edits on the snapshot and overwrite changes made elsewhere.
 	if a.libraryStale {
 		a.say(a.messages().LibraryStillRefreshing())
@@ -32,7 +37,8 @@ func (a *app) startLibraryAction() bool {
 // Centralize the restart here so no caller silently drops a reload, such as one needed for checkAway on window return.
 func (a *app) endLibraryWrite() {
 	a.libraryWriting = false
-	if !a.libraryPending {
+	a.kickShelfWrites()
+	if !a.libraryPending && !a.shelfWrites.awaitingLibrary() {
 		return
 	}
 	a.libraryPending = false

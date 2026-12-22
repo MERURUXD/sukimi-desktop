@@ -84,6 +84,9 @@ func TestWorkLibraryRoundTrip(t *testing.T) {
 		if err != nil || len(grouped.Entries) != 1 || len(grouped.Categories) != 6 {
 			t.Fatalf("Unexpected grouped library result: %+v, %v", grouped, err)
 		}
+		if s := grouped.Shelves; len(s) != 6 || s[5].ID != shelf || s[1].Preset == "" || s[1].Icon == "" || s[1].Policy == nil {
+			t.Fatalf("Unexpected shelf definitions: %+v", s)
+		}
 		if cats := grouped.Categories; !cats[0].Default || cats[4].ID != follow || cats[4].Meta["sukimi.test"] != "1" || cats[5].ID != shelf {
 			t.Fatalf("Unexpected categories: %+v", grouped.Categories)
 		}

@@ -28,6 +28,7 @@ func TestValidateRuleAndDefinition(t *testing.T) {
 					{Field: FieldStarted, Op: OpIs},
 					{Field: FieldFavorite, Op: OpIsNot},
 					{Field: FieldLater, Op: OpIs},
+					{Field: FieldNSFW, Op: OpIsNot},
 					{Field: FieldCategory, Op: OpIs, Number: 3},
 					{Field: FieldSource, Op: OpIsNot, Number: 4242},
 					{Field: FieldAuthor, Op: OpIs, Text: "虚构作者"},

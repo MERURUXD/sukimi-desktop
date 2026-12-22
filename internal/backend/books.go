@@ -84,6 +84,9 @@ type Library struct {
 	AdultSources map[string]bool `json:"adultSources"`
 	Categories   []Category      `json:"categories"` // In the user's chosen order.
 	Manga        []Manga         `json:"manga"`
+	// Shelves defines the categories above on servers with shelf support, and is
+	// nil otherwise. Snapshots on disk leave it out.
+	Shelves []CategoryDetail `json:"-"`
 }
 
 // MangaDetail holds one source entry's details and full chapter list in forward reading order, oldest first in the source's ordering.

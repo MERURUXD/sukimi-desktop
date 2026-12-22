@@ -239,6 +239,7 @@ func (a *app) loadSmartShelves() {
 				s.retryable = false
 			}
 			s.rebuildViews()
+			a.shelfStoreReloaded(shelfStoreSmart, "")
 		}
 	})
 }
@@ -304,6 +305,7 @@ func (a *app) createSmartShelf(def backend.SmartShelfDefinition, done func(backe
 				return
 			}
 			s.saving = false
+			a.kickShelfWrites()
 			again := s.again
 			s.again = false
 			if err != nil {
@@ -355,6 +357,7 @@ func (a *app) updateSmartShelf(id, revision int64, def backend.SmartShelfDefinit
 				return
 			}
 			s.saving = false
+			a.kickShelfWrites()
 			again := s.again
 			s.again = false
 			if err != nil {
@@ -399,6 +402,7 @@ func (a *app) deleteSmartShelf(id, revision int64, done func(error)) error {
 				return
 			}
 			s.saving = false
+			a.kickShelfWrites()
 			again := s.again
 			s.again = false
 			if err != nil {
@@ -453,6 +457,7 @@ func (a *app) reorderSmartShelves(items []backend.SmartShelfOrder, done func([]b
 				return
 			}
 			s.saving = false
+			a.kickShelfWrites()
 			again := s.again
 			s.again = false
 			// Apply any completed shelf updates returned by the server before reloading.
