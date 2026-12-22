@@ -321,42 +321,53 @@ type categoryChange struct {
 }
 
 func (a *app) writeCategory(change categoryChange) {
-	if !a.startLibraryWrite() {
-		return
+	m, action := a.categoryManager, change.action
+	started := a.runCategoryWrite(action, func(ctx context.Context, s backend.Conn) error { return change.save(ctx, s) }, func(snapshot categorySnapshot, err error) {
+		if err == nil && snapshot.categoryErr == nil && !change.matches(m) {
+			err = catalogError(locales.Messages.LibraryRereadDidNotConfirm)
+		}
+		m.actionProblem = err != nil || m.state.err != nil
+		m.actionStatus = categoryResult(action, err, m.state.err)
+		if !m.actionProblem {
+			m.remove = nil
+		}
+		switch {
+		case a.categoryTabShown():
+		case m.actionProblem:
+			a.fail(m.actionStatus.text(a.messages()))
+		default:
+			a.say(m.actionStatus.text(a.messages()))
+		}
+	})
+	if started {
+		m.actionStatus = func(msgs locales.Messages) string { return msgs.LibraryCategoryWorking(action.label(msgs)) }
+	}
+}
+
+// runCategoryWrite runs save alone among library writes, then reads the
+// categories and library back. done runs with the new state in place.
+func (a *app) runCategoryWrite(action categoryAction, save func(context.Context, backend.Conn) error, done func(categorySnapshot, error)) bool {
+	if a.categoryManager == nil || !a.startLibraryWrite() {
+		return false
 	}
 	m, s, ctx := a.categoryManager, a.conn, a.sessionCtx
 	m.query++
-	action := change.action
-	m.action, m.actionProblem = action, false
-	m.actionStatus = func(msgs locales.Messages) string { return msgs.LibraryCategoryWorking(action.label(msgs)) }
+	m.action, m.actionStatus, m.actionProblem = action, nil, false
 	m.state.loading = false
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
 	a.later(func() func() {
-		err := change.save(ctx, s)
+		err := save(ctx, s)
 		// An error can arrive after the server applied a write. Reload both caches; recovery is read-only and does not repeat the write.
 		snapshot := readCategorySnapshot(ctx, s)
 		return func() {
 			a.endLibraryWrite()
 			m.action = categoryIdle
 			a.applyCategorySnapshot(m, snapshot, downloadRevision, progressRevision)
-			if err == nil && snapshot.categoryErr == nil && !change.matches(m) {
-				err = catalogError(locales.Messages.LibraryRereadDidNotConfirm)
-			}
-			m.actionProblem = err != nil || m.state.err != nil
-			m.actionStatus = categoryResult(action, err, m.state.err)
-			if !m.actionProblem {
-				m.remove = nil
-			}
-			switch {
-			case a.categoryTabShown():
-			case m.actionProblem:
-				a.fail(m.actionStatus.text(a.messages()))
-			default:
-				a.say(m.actionStatus.text(a.messages()))
-			}
+			done(snapshot, err)
 		}
 	})
+	return true
 }
 
 func categoryResult(action categoryAction, err error, refreshErr catalogError) actionMessage {

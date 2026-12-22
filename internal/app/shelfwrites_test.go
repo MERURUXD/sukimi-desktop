@@ -63,6 +63,7 @@ type shelfServer struct {
 	included    []int
 	excluded    []int
 	holdLibrary chan struct{} // Hold the next library read, after it took its data.
+	failDefs    bool          // Categories cannot be read.
 }
 
 func newShelfServer() *shelfServer {
@@ -191,6 +192,9 @@ func (s *shelfServer) LibraryWorks(ctx context.Context) (backend.WorkLibrary, er
 func (s *shelfServer) Categories(context.Context) ([]backend.CategoryDetail, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.failDefs {
+		return nil, backend.ErrServerBusy
+	}
 	return slices.Clone(s.defs), nil
 }
 

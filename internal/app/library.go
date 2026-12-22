@@ -1513,7 +1513,7 @@ func (a *app) librarySortChoices(m locales.Messages) []menuChoice {
 			a.saveSort()
 		}})
 	}
-	if a.marksReady(marks.Favorite) {
+	if a.marksReady(marks.Favorite) && !a.managesShelves() { // Otherwise an option of each shelf.
 		on := a.cfg.favoriteFirst()
 		items = append(items, menuChoice{label: m.LibraryFavoriteFirst(), on: on, gap: true, do: func() {
 			a.cfg.FavoriteFirst = onOff(!on)
