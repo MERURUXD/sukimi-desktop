@@ -252,6 +252,63 @@ func TestCoversWaitForEveryKindOfShelf(t *testing.T) {
 	}
 }
 
+// Works that a changed or new shelf covers are not known until it is read again.
+func TestSmartShelfChangeHoldsCovers(t *testing.T) {
+	f, s := displayFixture(t, map[string]bool{backend.ShelfPolicyHideFromHome: false, backend.ShelfPolicyBlurCovers: false})
+	a := f.a
+	works := s.loadFn
+	fail := func(context.Context, int) ([]backend.SmartShelfResult, error) { return nil, backend.ErrServerBusy }
+	reload := func() {
+		s.loadFn = works
+		a.loadSmartShelves()
+		f.idle()
+	}
+	three := a.mangaByID(3)
+	blurs := map[string]bool{backend.ShelfPolicyBlurCovers: true}
+	i := slices.IndexFunc(a.smartShelves.raw, func(r backend.SmartShelfResult) bool { return r.ID == onSmart.id })
+	stored := shelves.CloneShelf(a.smartShelves.raw[i].SmartShelf)
+	stored.Policy = blurs
+	a.applyUpdatedSmartShelves(a.smartShelves, []backend.SmartShelf{stored})
+	if a.nsfwCoverState(three) != nsfwCoverClear {
+		t.Fatal("a new option alone blurs every cover")
+	}
+	stored.Rules = append(slices.Clone(stored.Rules), backend.SmartShelfRule{Field: shelves.FieldStarted, Op: shelves.OpIs})
+	a.applyUpdatedSmartShelves(a.smartShelves, []backend.SmartShelf{stored})
+	s.loadFn = fail
+	a.loadSmartShelves()
+	f.idle()
+	if a.nsfwCoverState(three) != nsfwCoverPending || !a.widgetsWait(a.widgetInputs()) {
+		t.Fatal("goes by the works that met the old conditions")
+	}
+	reload()
+	if a.nsfwCoverState(three) != nsfwCoverClear || a.widgetsWait(a.widgetInputs()) {
+		t.Fatal("still waits after the shelves were read")
+	}
+	s.createFn = func(_ context.Context, def backend.SmartShelfDefinition) (backend.SmartShelf, error) {
+		return backend.SmartShelf{ID: 99, Revision: 1, SmartShelfDefinition: def}, nil
+	}
+	s.loadFn = fail
+	def := shelves.CloneDefinition(stored.SmartShelfDefinition)
+	def.Name = "新的"
+	if err := a.createSmartShelf(def, nil); err != nil {
+		t.Fatal(err)
+	}
+	f.idle()
+	if a.nsfwCoverState(three) != nsfwCoverPending {
+		t.Fatal("shows covers while the works of a new shelf are unknown")
+	}
+	reload()
+	// A change elsewhere holds back only what leaves the app.
+	a.smartShelves.raw[0].Policy = blurs
+	a.smartShelves.rebuildViews()
+	s.loadFn = fail
+	a.smartShelvesChanged()
+	f.idle()
+	if a.nsfwCoverState(three) != nsfwCoverClear || !a.widgetsWait(a.widgetInputs()) {
+		t.Fatal("wrong covers wait after a change elsewhere")
+	}
+}
+
 func TestNSFWSettingsWhileShelfUnread(t *testing.T) {
 	w := manageShelves(t)
 	show := func() {

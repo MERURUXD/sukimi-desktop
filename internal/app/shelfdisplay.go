@@ -85,7 +85,7 @@ func (a *app) shelfUnread(b bookshelf) bool {
 			return true
 		}
 		_, ok := a.smartShelves.byID[b.key.id]
-		return !ok
+		return !ok || a.smartShelves.outdated[b.key.id]
 	}
 	return !a.libraryLoaded
 }
@@ -94,10 +94,17 @@ func (a *app) shelfUnread(b bookshelf) bool {
 func (a *app) blurPending() bool { return slices.ContainsFunc(a.shelfDisplay().blur, a.shelfUnread) }
 
 // shelfDisplayPending reports whether the shelves are still on their way. What
-// leaves the app, such as widgets, waits for them.
+// leaves the app, such as widgets, waits for them. It also waits while smart
+// shelves are read again after a change, when covers in the app go by what the
+// shelves held before rather than blur on every change.
 func (a *app) shelfDisplayPending() bool {
 	s := a.smartShelves
-	return !a.shelfDefs.loaded || a.blurPending() || slices.ContainsFunc(a.shelfDisplay().hide, a.shelfUnread) || s != nil && s.state == smartShelvesLoading && len(s.raw) == 0
+	d := a.shelfDisplay()
+	smart := func(b bookshelf) bool { return b.key.kind == shelfSmart }
+	if s != nil && s.stale && (slices.ContainsFunc(d.hide, smart) || slices.ContainsFunc(d.blur, smart)) {
+		return true
+	}
+	return !a.shelfDefs.loaded || a.blurPending() || slices.ContainsFunc(d.hide, a.shelfUnread) || s != nil && s.state == smartShelvesLoading && len(s.raw) == 0
 }
 
 // offHome reports whether m is kept off Home, whatever Shift+H reveals.
