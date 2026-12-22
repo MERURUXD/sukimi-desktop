@@ -442,6 +442,7 @@ type decodedCover struct {
 	hue, sat float32
 	tinted   bool
 	palette  flowPalette
+	opaque   bool
 }
 
 // Reuse workers for the session; resetSession cancels their context when the session changes.
@@ -466,10 +467,7 @@ func (a *app) startCoverWorkers() {
 				case <-ctx.Done():
 					return
 				}
-				c, err := readCover(ctx, s, disk, j.src, func(data []byte) (decodedCover, error) {
-					bmp, size, hue, sat, tinted, pal, err := makeCover(data, j.maxW)
-					return decodedCover{bmp, size, hue, sat, tinted, pal}, err
-				})
+				c, err := readCover(ctx, s, disk, j.src, func(data []byte) (decodedCover, error) { return makeCover(data, j.maxW) })
 				if err != nil && ctx.Err() != nil {
 					continue
 				}
@@ -489,6 +487,7 @@ func (a *app) startCoverWorkers() {
 					j.m.hue, j.m.sat, j.m.tinted = c.hue, c.sat, c.tinted
 					j.m.palette, j.m.imageStamp, j.m.imagePath = c.palette, j.src.stamp, j.src.path
 					a.replaceCover(j.m, c.bmp, c.size)
+					a.noteOpaque(c)
 				})
 			}
 		}()
@@ -837,7 +836,7 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 		}
 		coverEl = cover
 		cover.Children(func() {
-			a.coverArtLive(cover, m, func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }, m.title)
+			a.coverArtGrid(cover, m, func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }, m.title, live(func() bool { return !a.picking && !hov.Get() && !menuOpen() }))
 			ui.Show(live(func() bool { return a.picking }), func() {
 				pickDotLive(picked, 8)
 			})

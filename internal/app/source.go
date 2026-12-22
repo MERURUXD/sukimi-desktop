@@ -361,7 +361,7 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 		cover := ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
 		coverEl = cover
 		cover.Children(func() {
-			a.coverArtLive(cover, m, hover, "")
+			a.coverArtGrid(cover, m, hover, "", func() bool { return !hover() })
 			ui.Show(live(func() bool {
 				return a.cover(m) == nil && !a.coverLoading(m) && len([]rune(m.title)) > 0
 			}), func() {
