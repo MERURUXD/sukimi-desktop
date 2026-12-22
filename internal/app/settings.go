@@ -92,6 +92,7 @@ const (
 	pageAIStorage      = "storage-ai"
 	pageReaderKeys     = "reader-keys"
 	pageNSFWMarks      = "nsfw-marks"
+	pageShelves        = "shelves"
 )
 
 var settingsPages = map[string]settingsPage{
@@ -100,6 +101,7 @@ var settingsPages = map[string]settingsPage{
 	pageImageStorage:   {tab: "storage", label: locales.Messages.SettingsStorageImages, view: (*app).storageSettings},
 	pageAIStorage:      {tab: "storage", label: locales.Messages.SettingsStorageAI, view: (*app).storageSettings},
 	pageReaderKeys:     {tab: "read", label: locales.Messages.SettingsReaderOperations, view: (*app).readerKeysPage},
+	pageShelves:        {tab: "library", label: locales.Messages.SettingsManageShelves, view: (*app).shelvesPage},
 	pageNSFWMarks:      {tab: "look", label: locales.Messages.SettingsNSFWMarks, view: (*app).nsfwMarksPage},
 }
 
@@ -136,6 +138,10 @@ func (a *app) openSettingsPage(id string) { a.settingsPage = id }
 // settingsBackStep returns from a subpage to its parent tab. From a tab, it exits Settings.
 func (a *app) settingsBackStep() {
 	if _, ok := a.shownSettingsPage(); ok {
+		if s := &a.shelfManage; a.settingsPage == pageShelves && s.mode != shelfRowPlain {
+			s.close() // An open row goes before the page.
+			return
+		}
 		a.settingsPage = ""
 		return
 	}

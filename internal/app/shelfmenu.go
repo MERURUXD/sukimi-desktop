@@ -110,7 +110,10 @@ func (a *app) openShelfSettings() {
 	if a.shownDetail() != nil {
 		a.closeDetail()
 	}
-	a.section, a.settingsTab = sectionSettings, "library"
+	a.section, a.settingsTab, a.settingsPage = sectionSettings, "library", ""
+	if a.managesShelves() {
+		a.openSettingsPage(pageShelves)
+	}
 }
 
 // shelfRow is what a menu row shows besides the shelf's name and icon.

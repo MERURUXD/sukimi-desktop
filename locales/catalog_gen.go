@@ -39406,3 +39406,315 @@ func ShelfErrorWorkChanged() string {
 func (msgs Messages) ShelfErrorWorkChanged() string {
 	return Catalog.Format(msgs.locale, "shelfErrorWorkChanged", nil)
 }
+
+// SettingsShelves says "书架"
+// in the language the app shows.
+func SettingsShelves() string {
+	return Catalog.Say("settingsShelves", nil)
+}
+
+// SettingsShelves says "书架"
+// in the language of msgs.
+func (msgs Messages) SettingsShelves() string {
+	return Catalog.Format(msgs.locale, "settingsShelves", nil)
+}
+
+// SettingsManageShelves says "管理书架"
+// in the language the app shows.
+func SettingsManageShelves() string {
+	return Catalog.Say("settingsManageShelves", nil)
+}
+
+// SettingsManageShelves says "管理书架"
+// in the language of msgs.
+func (msgs Messages) SettingsManageShelves() string {
+	return Catalog.Format(msgs.locale, "settingsManageShelves", nil)
+}
+
+// SettingsShelfCount says "{count, plural, other {# 个}}"
+// in the language the app shows.
+func SettingsShelfCount(count int) string {
+	return Catalog.Say("settingsShelfCount", map[string]any{"count": count})
+}
+
+// SettingsShelfCount says "{count, plural, other {# 个}}"
+// in the language of msgs.
+func (msgs Messages) SettingsShelfCount(count int) string {
+	return Catalog.Format(msgs.locale, "settingsShelfCount", map[string]any{"count": count})
+}
+
+// ShelfNameNew says "新书架名"
+// in the language the app shows.
+func ShelfNameNew() string {
+	return Catalog.Say("shelfNameNew", nil)
+}
+
+// ShelfNameNew says "新书架名"
+// in the language of msgs.
+func (msgs Messages) ShelfNameNew() string {
+	return Catalog.Format(msgs.locale, "shelfNameNew", nil)
+}
+
+// ShelfName says "书架名"
+// in the language the app shows.
+func ShelfName() string {
+	return Catalog.Say("shelfName", nil)
+}
+
+// ShelfName says "书架名"
+// in the language of msgs.
+func (msgs Messages) ShelfName() string {
+	return Catalog.Format(msgs.locale, "shelfName", nil)
+}
+
+// ShelfIcon says "图标"
+// in the language the app shows.
+func ShelfIcon() string {
+	return Catalog.Say("shelfIcon", nil)
+}
+
+// ShelfIcon says "图标"
+// in the language of msgs.
+func (msgs Messages) ShelfIcon() string {
+	return Catalog.Format(msgs.locale, "shelfIcon", nil)
+}
+
+// ShelfIconName says "{icon, select, heart {爱心} hourglass {沙漏} archivex {归档箱} adultcontent {成人内容} wandsparkles {…"
+// in the language the app shows.
+func ShelfIconName(icon string) string {
+	return Catalog.Say("shelfIconName", map[string]any{"icon": icon})
+}
+
+// ShelfIconName says "{icon, select, heart {爱心} hourglass {沙漏} archivex {归档箱} adultcontent {成人内容} wandsparkles {…"
+// in the language of msgs.
+func (msgs Messages) ShelfIconName(icon string) string {
+	return Catalog.Format(msgs.locale, "shelfIconName", map[string]any{"icon": icon})
+}
+
+// ShelfEdit says "编辑「{name}」"
+// in the language the app shows.
+func ShelfEdit(name string) string {
+	return Catalog.Say("shelfEdit", map[string]any{"name": name})
+}
+
+// ShelfEdit says "编辑「{name}」"
+// in the language of msgs.
+func (msgs Messages) ShelfEdit(name string) string {
+	return Catalog.Format(msgs.locale, "shelfEdit", map[string]any{"name": name})
+}
+
+// ShelfOptionCheck says "检查更新"
+// in the language the app shows.
+func ShelfOptionCheck() string {
+	return Catalog.Say("shelfOptionCheck", nil)
+}
+
+// ShelfOptionCheck says "检查更新"
+// in the language of msgs.
+func (msgs Messages) ShelfOptionCheck() string {
+	return Catalog.Format(msgs.locale, "shelfOptionCheck", nil)
+}
+
+// ShelfOptionPin says "在书库里排在最前"
+// in the language the app shows.
+func ShelfOptionPin() string {
+	return Catalog.Say("shelfOptionPin", nil)
+}
+
+// ShelfOptionPin says "在书库里排在最前"
+// in the language of msgs.
+func (msgs Messages) ShelfOptionPin() string {
+	return Catalog.Format(msgs.locale, "shelfOptionPin", nil)
+}
+
+// ShelfOptionQuick says "在详情页显示快捷按钮"
+// in the language the app shows.
+func ShelfOptionQuick() string {
+	return Catalog.Say("shelfOptionQuick", nil)
+}
+
+// ShelfOptionQuick says "在详情页显示快捷按钮"
+// in the language of msgs.
+func (msgs Messages) ShelfOptionQuick() string {
+	return Catalog.Format(msgs.locale, "shelfOptionQuick", nil)
+}
+
+// ShelfDeleteHint says "里面的作品会移出，但不会从书库删除"
+// in the language the app shows.
+func ShelfDeleteHint() string {
+	return Catalog.Say("shelfDeleteHint", nil)
+}
+
+// ShelfDeleteHint says "里面的作品会移出，但不会从书库删除"
+// in the language of msgs.
+func (msgs Messages) ShelfDeleteHint() string {
+	return Catalog.Format(msgs.locale, "shelfDeleteHint", nil)
+}
+
+// ShelfDeleteDiscardedHint says "里面的作品会移出，并恢复检查更新"
+// in the language the app shows.
+func ShelfDeleteDiscardedHint() string {
+	return Catalog.Say("shelfDeleteDiscardedHint", nil)
+}
+
+// ShelfDeleteDiscardedHint says "里面的作品会移出，并恢复检查更新"
+// in the language of msgs.
+func (msgs Messages) ShelfDeleteDiscardedHint() string {
+	return Catalog.Format(msgs.locale, "shelfDeleteDiscardedHint", nil)
+}
+
+// ShelfDeleteSmartHint says "里面的作品不受影响"
+// in the language the app shows.
+func ShelfDeleteSmartHint() string {
+	return Catalog.Say("shelfDeleteSmartHint", nil)
+}
+
+// ShelfDeleteSmartHint says "里面的作品不受影响"
+// in the language of msgs.
+func (msgs Messages) ShelfDeleteSmartHint() string {
+	return Catalog.Format(msgs.locale, "shelfDeleteSmartHint", nil)
+}
+
+// ShelfRestore says "恢复默认书架"
+// in the language the app shows.
+func ShelfRestore() string {
+	return Catalog.Say("shelfRestore", nil)
+}
+
+// ShelfRestore says "恢复默认书架"
+// in the language of msgs.
+func (msgs Messages) ShelfRestore() string {
+	return Catalog.Format(msgs.locale, "shelfRestore", nil)
+}
+
+// ShelfRestoreHint says "重新建立{names}，不会放回原来的作品"
+// in the language the app shows.
+func ShelfRestoreHint(names string) string {
+	return Catalog.Say("shelfRestoreHint", map[string]any{"names": names})
+}
+
+// ShelfRestoreHint says "重新建立{names}，不会放回原来的作品"
+// in the language of msgs.
+func (msgs Messages) ShelfRestoreHint(names string) string {
+	return Catalog.Format(msgs.locale, "shelfRestoreHint", map[string]any{"names": names})
+}
+
+// ShelfPresetName says "{preset, select, favorite {「特别关心」} later {「稍后再看」} other {「弃置」}}"
+// in the language the app shows.
+func ShelfPresetName(preset string) string {
+	return Catalog.Say("shelfPresetName", map[string]any{"preset": preset})
+}
+
+// ShelfPresetName says "{preset, select, favorite {「特别关心」} later {「稍后再看」} other {「弃置」}}"
+// in the language of msgs.
+func (msgs Messages) ShelfPresetName(preset string) string {
+	return Catalog.Format(msgs.locale, "shelfPresetName", map[string]any{"preset": preset})
+}
+
+// ShelfRestoreAction says "恢复"
+// in the language the app shows.
+func ShelfRestoreAction() string {
+	return Catalog.Say("shelfRestoreAction", nil)
+}
+
+// ShelfRestoreAction says "恢复"
+// in the language of msgs.
+func (msgs Messages) ShelfRestoreAction() string {
+	return Catalog.Format(msgs.locale, "shelfRestoreAction", nil)
+}
+
+// ShelfSaveFailed says "无法保存「{name}」：{detail}"
+// in the language the app shows.
+func ShelfSaveFailed(name string, detail string) string {
+	return Catalog.Say("shelfSaveFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// ShelfSaveFailed says "无法保存「{name}」：{detail}"
+// in the language of msgs.
+func (msgs Messages) ShelfSaveFailed(name string, detail string) string {
+	return Catalog.Format(msgs.locale, "shelfSaveFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// ShelfMoveFailed says "无法移动「{name}」：{detail}"
+// in the language the app shows.
+func ShelfMoveFailed(name string, detail string) string {
+	return Catalog.Say("shelfMoveFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// ShelfMoveFailed says "无法移动「{name}」：{detail}"
+// in the language of msgs.
+func (msgs Messages) ShelfMoveFailed(name string, detail string) string {
+	return Catalog.Format(msgs.locale, "shelfMoveFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// ShelfRestoreFailed says "无法恢复默认书架：{detail}"
+// in the language the app shows.
+func ShelfRestoreFailed(detail string) string {
+	return Catalog.Say("shelfRestoreFailed", map[string]any{"detail": detail})
+}
+
+// ShelfRestoreFailed says "无法恢复默认书架：{detail}"
+// in the language of msgs.
+func (msgs Messages) ShelfRestoreFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "shelfRestoreFailed", map[string]any{"detail": detail})
+}
+
+// ShelfErrorNameTaken says "已有同名书架，请换个名字"
+// in the language the app shows.
+func ShelfErrorNameTaken() string {
+	return Catalog.Say("shelfErrorNameTaken", nil)
+}
+
+// ShelfErrorNameTaken says "已有同名书架，请换个名字"
+// in the language of msgs.
+func (msgs Messages) ShelfErrorNameTaken() string {
+	return Catalog.Format(msgs.locale, "shelfErrorNameTaken", nil)
+}
+
+// ShelfErrorChanged says "刚在别处改过，请核对后再试"
+// in the language the app shows.
+func ShelfErrorChanged() string {
+	return Catalog.Say("shelfErrorChanged", nil)
+}
+
+// ShelfErrorChanged says "刚在别处改过，请核对后再试"
+// in the language of msgs.
+func (msgs Messages) ShelfErrorChanged() string {
+	return Catalog.Format(msgs.locale, "shelfErrorChanged", nil)
+}
+
+// ShelfErrorUnconfirmed says "服务端没有确认这次修改，请核对后再试"
+// in the language the app shows.
+func ShelfErrorUnconfirmed() string {
+	return Catalog.Say("shelfErrorUnconfirmed", nil)
+}
+
+// ShelfErrorUnconfirmed says "服务端没有确认这次修改，请核对后再试"
+// in the language of msgs.
+func (msgs Messages) ShelfErrorUnconfirmed() string {
+	return Catalog.Format(msgs.locale, "shelfErrorUnconfirmed", nil)
+}
+
+// ShelfErrorGone says "已在别处删除"
+// in the language the app shows.
+func ShelfErrorGone() string {
+	return Catalog.Say("shelfErrorGone", nil)
+}
+
+// ShelfErrorGone says "已在别处删除"
+// in the language of msgs.
+func (msgs Messages) ShelfErrorGone() string {
+	return Catalog.Format(msgs.locale, "shelfErrorGone", nil)
+}
+
+// ShelfErrorBusy says "上一次修改还在保存，请稍后再试"
+// in the language the app shows.
+func ShelfErrorBusy() string {
+	return Catalog.Say("shelfErrorBusy", nil)
+}
+
+// ShelfErrorBusy says "上一次修改还在保存，请稍后再试"
+// in the language of msgs.
+func (msgs Messages) ShelfErrorBusy() string {
+	return Catalog.Format(msgs.locale, "shelfErrorBusy", nil)
+}

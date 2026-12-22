@@ -350,7 +350,7 @@ func (a *app) sourceServerSettings() {
 func (a *app) librarySettings() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	a.categorySettings()
+	a.shelfSettings()
 	a.libraryUpdateSettings()
 	a.accountUpdateSettings()
 	a.tagManager()

@@ -23,7 +23,7 @@ type settingsDrafts struct {
 
 // When categoryTabShown, report category results in that tab without also posting them at the top of Settings.
 func (a *app) categoryTabShown() bool {
-	return a.section == sectionSettings && a.settingsTab == "library"
+	return a.section == sectionSettings && a.settingsTab == "library" && !a.managesShelves()
 }
 
 func toolButton(key, label string, icon *ui.SVG, off bool, do func()) {
