@@ -326,11 +326,12 @@ func (a *app) generalSettings() {
 		settingsSub(func() {
 			type copy struct{ label, hint string }
 			ui.DynamicOn(live(func() copy {
-				if !a.managesShelves() {
+				list := a.remindShelves()
+				if onlyFavorites(list) || !a.shelfDefs.loaded {
 					return copy{label: m.SettingsNoticeFavorites()}
 				}
 				var names []string
-				for _, b := range a.remindShelves() {
+				for _, b := range list {
 					names = append(names, b.label(m))
 				}
 				if len(names) == 0 {

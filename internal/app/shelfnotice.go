@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -29,22 +30,32 @@ func (a *app) remindUnread(b bookshelf) bool {
 	return a.shelfUnread(b)
 }
 
-func (a *app) remindKnown() bool {
-	return a.shelfDefs.loaded && !slices.ContainsFunc(a.remindShelves(), a.remindUnread)
+// remindListed reports whether it is known which shelves there are. One not
+// listed yet may ask to be reminded of, too.
+func (a *app) remindListed() bool {
+	s := a.smartShelves
+	return a.shelfDefs.loaded && s != nil && s.state != smartShelvesUnloaded && s.state != smartShelvesLoading
 }
 
-// remindLoading reports whether an answer that remindKnown waits for is on its way.
+func (a *app) remindKnown() bool {
+	return a.remindListed() && !slices.ContainsFunc(a.remindShelves(), a.remindUnread)
+}
+
+// remindLoading reports whether shelves or what is on them are on their way.
+// Each of those answers ends in remindersChanged.
 func (a *app) remindLoading() bool {
-	s := a.smartShelves
-	return a.busy || slices.ContainsFunc(a.remindShelves(), func(b bookshelf) bool {
+	if s := a.smartShelves; a.busy || s != nil && (s.saving || s.state == smartShelvesLoading) {
+		return true
+	}
+	return slices.ContainsFunc(a.remindShelves(), func(b bookshelf) bool {
 		switch b.key.kind {
-		case shelfFavorite, shelfLater:
-			return a.marksLoading(b.key.kind.markFeature())
-		case shelfSmart:
-			return s != nil && (s.saving || s.state == smartShelvesUnloaded || s.state == smartShelvesLoading)
+		case shelfFavorite:
+			return a.marksLoading(marks.Favorite)
+		case shelfLater: // The works outside the library come after the marks.
+			return a.marksLoading(marks.Later) || a.laterList.busy
 		}
 		return false
-	}) || a.managesShelves() && s != nil && s.state == smartShelvesLoading && len(s.raw) == 0 // It may bring more of them.
+	})
 }
 
 // remindRows keeps the updates of works on those shelves. Shelves that could
@@ -62,9 +73,6 @@ func (a *app) remindRows(rows []update) []update {
 
 // remindWorks returns the works on those shelves, each once.
 func (a *app) remindWorks() []*manga {
-	if !a.managesShelves() {
-		return a.favoriteItems()
-	}
 	var out []*manga
 	seen := map[workMarkRef]bool{}
 	for _, b := range a.remindShelves() {
@@ -84,12 +92,18 @@ func (a *app) remindersChanged() {
 	a.flushNotices()
 }
 
+// onlyFavorites reports whether list is just the Favorites of a server without
+// manual shelves, which keep their usual copy.
+func onlyFavorites(list []bookshelf) bool {
+	return len(list) == 1 && list[0].key.kind == shelfFavorite && list[0].name == ""
+}
+
 // remindName names what the widget sets apart. Favorites alone goes by the
 // widget's own copy.
 func (a *app) remindName(m locales.Messages) string {
 	list := a.remindShelves()
 	switch {
-	case len(list) == 1 && list[0].key.kind == shelfFavorite && list[0].name == "":
+	case onlyFavorites(list):
 		return ""
 	case len(list) == 1:
 		return list[0].label(m)
@@ -100,7 +114,7 @@ func (a *app) remindName(m locales.Messages) string {
 // awayTexts returns the notice after an absence and its label.
 func (a *app) awayTexts(m locales.Messages) (text, open string) {
 	n := a.awayState.shown
-	if list := a.remindShelves(); len(list) == 1 && list[0].key.kind == shelfFavorite && list[0].name == "" {
+	if onlyFavorites(a.remindShelves()) {
 		return m.LibraryFavoriteUpdates(n), m.LibraryFavoriteUpdatesOpen(n)
 	}
 	return m.LibraryShelfUpdates(n), m.LibraryShelfUpdatesOpen(n)

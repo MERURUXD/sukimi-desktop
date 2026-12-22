@@ -66,6 +66,7 @@ func (a *app) syncLater(fetched bool) {
 			l.busy = false
 			if err != nil {
 				l.err = func(m locales.Messages) string { return m.LibraryLaterLoadFailed(errorDetail(m, err)) }
+				a.remindersChanged()
 				return
 			}
 			l.err, l.got, l.items = nil, ids, nil
@@ -87,6 +88,7 @@ func (a *app) syncLater(fetched bool) {
 			a.indexTags()
 			a.startCoverWorkers()
 			a.sweepLaterWithSummaries(summaries)
+			a.remindersChanged()
 		}
 	})
 }

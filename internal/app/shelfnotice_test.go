@@ -170,3 +170,94 @@ func TestShelfRemindOption(t *testing.T) {
 		t.Fatalf("settings do not name the shelves: %q", w.tt.Texts())
 	}
 }
+
+// At startup the manual shelves can be read before it is known that a smart one reminds, too.
+func TestNoticesWaitForSmartShelfList(t *testing.T) {
+	f, s, sent := remindFixture(t)
+	a := f.a
+	f.setPolicy(testFavoriteShelf, map[string]bool{})
+	works := s.loadFn
+	release := make(chan struct{})
+	s.loadFn = func(ctx context.Context, n int) ([]backend.SmartShelfResult, error) {
+		<-release
+		list, err := works(ctx, n)
+		for i := range list {
+			if list[i].ID == onSmart.id {
+				list[i].Policy, list[i].Matched = map[string]bool{backend.ShelfPolicyUpdateNotification: true}, []int{1}
+			}
+		}
+		return list, err
+	}
+	a.smartShelves = nil
+	a.loadSmartShelves()
+	if a.remindKnown() {
+		t.Fatal("takes the shelves for known before the smart ones are listed")
+	}
+	a.feedNotices(feedRows(1, 2), 1)
+	if len(*sent) != 0 || len(a.heldFeeds) != 1 {
+		t.Fatalf("sent %q, held %d", *sent, len(a.heldFeeds))
+	}
+	close(release)
+	f.idle()
+	if want := []string{noticeChapters + "-1"}; !slices.Equal(*sent, want) {
+		t.Fatalf("sent %q, want %q", *sent, want)
+	}
+}
+
+// Read Later can hold works outside the library, which are looked up after the marks.
+func TestAwayWaitsForReadLater(t *testing.T) {
+	f, s, _ := remindFixture(t)
+	a := f.a
+	f.setPolicy(testFavoriteShelf, map[string]bool{})
+	f.setPolicy(testLaterShelf, map[string]bool{backend.ShelfPolicyUpdateNotification: true})
+	a.marks.values[marks.Key(marks.Later, 90)] = "5"
+	a.marks.rev++
+	since := time.Now().Unix() - 10*awayMinSec
+	a.cfg.LeftUser, a.awayState.since = *a.marks.user, since
+	a.laterList.busy = true
+	if a.checkAway(); a.awayState.since != since {
+		t.Fatal("counted before the works were looked up")
+	}
+	a.conn = laterSummaries{s}
+	a.syncLater(true)
+	f.idle()
+	if a.awayState.shown != 1 {
+		t.Fatalf("away %+v", a.awayState)
+	}
+}
+
+// Servers gained smart shelves with this option before manual ones.
+func TestAwayCountsSmartShelfWithoutManualShelves(t *testing.T) {
+	f, s, _ := remindFixture(t)
+	a := f.a
+	works := s.loadFn
+	s.loadFn = func(ctx context.Context, n int) ([]backend.SmartShelfResult, error) {
+		list, err := works(ctx, n)
+		for i := range list {
+			if list[i].ID == onSmart.id {
+				list[i].Policy, list[i].Matched = map[string]bool{backend.ShelfPolicyUpdateNotification: true}, []int{3}
+			}
+		}
+		return list, err
+	}
+	a.loadSmartShelves()
+	f.idle()
+	a.shelfDefs.list = nil
+	a.shelfDefs.rev++
+	if a.managesShelves() || len(a.remindShelves()) != 2 {
+		t.Fatalf("shelves %+v", a.remindShelves())
+	}
+	if list := a.remindWorks(); !slices.ContainsFunc(list, func(m *manga) bool { return m.id == 3 }) {
+		t.Fatalf("leaves out the smart shelf: %d works", len(list))
+	}
+	a.awayState.shown = 1
+	if text, _ := a.awayTexts(zh); text != zh.LibraryShelfUpdates(1) {
+		t.Fatalf("away notice %q", text)
+	}
+}
+
+type laterSummaries struct{ *shelfServer }
+
+func (laterSummaries) MangaSummaries(_ context.Context, _ []int) ([]backend.Manga, error) {
+	return []backend.Manga{{ID: 90, Title: "库外作品", Unread: 1, LatestFetchedAt: time.Now().Unix()}}, nil
+}
