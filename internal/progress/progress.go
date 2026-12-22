@@ -54,11 +54,12 @@ type Syncer struct {
 	// With a nil After, time.AfterFunc schedules the callback and Post dispatches it to the UI.
 	After func(d time.Duration, fn func()) (cancel func())
 
-	pending *Write
-	cancel  func()
-	gen     int     // invalidates stale timer callbacks after Set or Flush
-	queue   []Write // queue[0] is the in-flight write while writing is true
-	writing bool
+	pending             *Write
+	pendingAbsorbedRead bool // true when a failed Read write was merged into pending via Absorb
+	cancel              func()
+	gen                 int     // invalidates stale timer callbacks after Set or Flush
+	queue               []Write // queue[0] is the in-flight write while writing is true
+	writing             bool
 }
 
 func (s *Syncer) Set(w Write) {
@@ -79,10 +80,10 @@ func (s *Syncer) Set(w Write) {
 	})
 }
 
-// Clear drops an unread pending write for chapter. A pending Read write is
-// kept so routine page-sync cancellations do not discard a recorded finish.
+// Clear drops a pending write for chapter unless it carries a failed Read
+// flag absorbed from an earlier write.
 func (s *Syncer) Clear(chapter int) {
-	if s.pending != nil && s.pending.Chapter == chapter && !s.pending.Read {
+	if s.pending != nil && s.pending.Chapter == chapter && !s.pendingAbsorbedRead {
 		s.stopTimer()
 		s.pending = nil
 	}
@@ -96,6 +97,9 @@ func (s *Syncer) Absorb(w Write) bool {
 	found := false
 	if p := s.pending; p != nil && p.Chapter == w.Chapter {
 		p.Read, found = p.Read || w.Read, true
+		if w.Read {
+			s.pendingAbsorbedRead = true
+		}
 	}
 	for i := range s.queue {
 		if q := &s.queue[i]; q.Chapter == w.Chapter && !(s.writing && i == 0) {
@@ -112,6 +116,7 @@ func (s *Syncer) Flush() {
 	}
 	w := *s.pending
 	s.pending = nil
+	s.pendingAbsorbedRead = false
 	s.enqueue(w)
 }
 
