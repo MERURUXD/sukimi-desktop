@@ -210,16 +210,16 @@ type app struct {
 	drafts                    settingsDrafts
 	askOut                    bool
 
-	detail        *detail
-	flight        *flight
-	shift         *themeShift
-	themeOverride string // Run-only appearance override when the preference is to follow the system.
-	syncer        *progress.Syncer
-	updatePoll    int // Update-check polling generation; see pollUpdates.
-	reader        *reader
-	awakeRelease  func() // Releases the keep-awake request made by the reader.
-	readerFull    bool   // The reader entered fullscreen and must restore the previous window state on exit.
-	readerTab     int    // Last open reader settings tab, restored when the panel reopens.
+	detail            *detail
+	flight            *flight
+	shift             *themeShift
+	themeOverride     string // Run-only appearance override when the preference is to follow the system.
+	syncer            *progress.Syncer
+	updatePoll        int // Update-check polling generation; see pollUpdates.
+	reader            *reader
+	awakeRelease      func() // Releases the keep-awake request made by the reader.
+	readerEnteredFull bool   // Fullscreen was entered via a reader entry point and should be exited when leaving the reader.
+	readerTab         int    // Last open reader settings tab, restored when the panel reopens.
 	// Per-work reader settings on this device; readerScope selects what reader edits change (scopeWork or scopeGlobal).
 	prefs        *readerprefs.Store
 	readerScope  int

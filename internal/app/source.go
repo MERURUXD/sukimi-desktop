@@ -430,7 +430,7 @@ func (a *app) sourceBar(p *sourcePage) {
 		back.Children(func() { animIcon(iconBack, 16, iconAnimOpts{Hovered: backHov.Get}) })
 		back.OnClick(act(a.closeSource))
 	})
-	floatIslandLive("source-island", stuck, func() { a.sourceIsland(p) })
+	a.floatIslandLive("source-island", stuck, func() { a.sourceIsland(p) })
 }
 
 func (a *app) sourceIsland(p *sourcePage) {

@@ -831,7 +831,7 @@ func (a *app) downloadsBar() {
 	if q == nil {
 		return
 	}
-	floatIslandLive("downloads-island", live(func() bool { return q.bar.stuck(&q.list) }), func() { a.downloadsIsland(q) })
+	a.floatIslandLive("downloads-island", live(func() bool { return q.bar.stuck(&q.list) }), func() { a.downloadsIsland(q) })
 }
 
 func (a *app) downloadsIsland(q *downloads) {

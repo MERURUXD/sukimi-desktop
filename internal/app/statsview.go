@@ -557,10 +557,10 @@ func (a *app) readStatsBar() {
 	ui.DynamicOn(live(func() bool { return p.works != nil }), func(works bool) {
 		if works {
 			wp := p.works
-			floatIslandLive("stats-works-island", live(func() bool { return wp.bar.stuck(&wp.list) }), func() { a.readStatsWorksIsland(p) })
+			a.floatIslandLive("stats-works-island", live(func() bool { return wp.bar.stuck(&wp.list) }), func() { a.readStatsWorksIsland(p) })
 			return
 		}
-		floatIslandLive("stats-island", live(func() bool { return p.bar.stuck(&p.list) }), func() { a.readStatsIsland(p) })
+		a.floatIslandLive("stats-island", live(func() bool { return p.bar.stuck(&p.list) }), func() { a.readStatsIsland(p) })
 	})
 }
 

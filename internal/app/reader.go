@@ -1852,15 +1852,14 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 					seeking.Set(false)
 				})
 			})
-			caps := a.windowButtons()
-			caps.OnHover(capsHover.Set)
-			if caps.Valid() {
+			a.windowButtonsWith(func(caps ui.Element) {
+				caps.OnHover(capsHover.Set)
 				caps.KeepFocus()
 				ui.Watch(caps.FocusWithin, func(in, _ bool) { capsFocus.Set(in) })
-			}
-			ui.OnCleanup(func() {
-				capsHover.Set(false)
-				capsFocus.Set(false)
+				ui.OnCleanup(func() {
+					capsHover.Set(false)
+					capsFocus.Set(false)
+				})
 			})
 		})
 		// Keep the chapter-choice panel independent of toolbar auto-hide.
@@ -2470,10 +2469,12 @@ func (a *app) readerTopBar() (ui.Element, ui.Element) {
 	r, m := a.reader, locales.In(c.Locale())
 	var left, back, chapters, tools, settings ui.Element
 	const gap = 12
-	right := float32(14 + capsW + sideGap)
-	if macUI {
-		right = edge
-	}
+	right := live(func() float32 {
+		if macUI || a.isFullScreen() {
+			return edge
+		}
+		return 14 + capsW + sideGap
+	})
 	row := ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return pastLights(edge) }), style.Right(right), style.Height(barH), style.Gap(gap)).DragWindow()
 	rowSize := row.Size()
 	row.Children(func() {
