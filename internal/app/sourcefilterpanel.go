@@ -46,6 +46,7 @@ func (a *app) sourceFilterButton(p *sourcePage) {
 	src := popSource{
 		reopen:  press,
 		glass:   true,
+		modal:   true,
 		hovered: &hov,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
@@ -58,12 +59,20 @@ func (a *app) sourceFilterButton(p *sourcePage) {
 		src.tint = glassOnTint(t)
 	}
 	ui.Show(live(func() bool { return !p.filterFromIsland }), func() {
-		popMorph(b, &p.filters.editing, &p.filterMotion, src, sheetR,
+		var focusEnd func(last bool) ui.Element
+		popSrc := src
+		popSrc.focusEnd = func(last bool) ui.Element {
+			if focusEnd != nil {
+				return focusEnd(last)
+			}
+			return ui.Element{}
+		}
+		popMorph(b, &p.filters.editing, &p.filterMotion, popSrc, sheetR,
 			func() ui.Placement { return morphPlacement(b, style.AnchorTopEnd) },
 			func(panel ui.Element) {
 				filterPanelBox(panel, m.BrowseFilterPanel(p.src.name))
 			},
-			func() { a.sourceFilterPanel(p) },
+			func() { a.sourceFilterPanelWithFocus(p, &focusEnd) },
 		)
 	})
 }
@@ -121,6 +130,7 @@ func (a *app) islandSourceFilterButton(p *sourcePage) {
 	b.OnClick(press)
 	src := popSource{
 		reopen:  press,
+		modal:   true,
 		hovered: &hovBool,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
@@ -130,21 +140,38 @@ func (a *app) islandSourceFilterButton(p *sourcePage) {
 		},
 	}
 	ui.Show(live(func() bool { return p.filterFromIsland }), func() {
-		popMorph(b, &p.filters.editing, &p.filterMotion, src, sheetR,
+		var focusEnd func(last bool) ui.Element
+		popSrc := src
+		popSrc.focusEnd = func(last bool) ui.Element {
+			if focusEnd != nil {
+				return focusEnd(last)
+			}
+			return ui.Element{}
+		}
+		popMorph(b, &p.filters.editing, &p.filterMotion, popSrc, sheetR,
 			func() ui.Placement { return morphPlacement(b, style.AnchorTopStart) },
 			func(panel ui.Element) {
 				filterPanelBox(panel, m.BrowseFilterPanel(p.src.name))
 			},
-			func() { a.sourceFilterPanel(p) },
+			func() { a.sourceFilterPanelWithFocus(p, &focusEnd) },
 		)
 	})
 }
 
-func (a *app) sourceFilterPanel(p *sourcePage) {
+func (a *app) sourceFilterPanel(p *sourcePage) { a.sourceFilterPanelWithFocus(p, nil) }
+
+func (a *app) sourceFilterPanelWithFocus(p *sourcePage, focusEnd *func(last bool) ui.Element) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	st := &p.filters
+	var (
+		nav          *filterDrill
+		firstItem    func() ui.Element
+		lastItem     func() ui.Element
+		reset, apply ui.Element
+		blank, off   func() bool
+	)
 	ui.Show(live(func() bool { return !st.loaded }), func() {
 		ui.Column().Style(style.Height(160), style.Padding(20), style.Gap(12), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			ui.Dynamic(func() {
@@ -158,7 +185,7 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 		})
 	})
 	ui.Show(live(func() bool { return st.loaded }), func() {
-		nav := newFilterDrill()
+		nav = newFilterDrill()
 		// Rebuild on model replacement or draft reset, not each touch: a rebuild drops text focus and can interrupt segment writeback.
 		type form struct {
 			first *sourceFilter
@@ -179,7 +206,7 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 				emptyBlock(m.BrowseNoFilterConditions(), "")
 			})
 			ui.DynamicOn(formKey, func(form) {
-				a.sourceFilterItems(p, nav, st.model, "", nil)
+				firstItem, lastItem = a.sourceFilterItems(p, nav, st.model, "", nil)
 			})
 		})
 		ui.Show(live(func() bool { return st.err != nil }), func() {
@@ -192,16 +219,16 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 			})
 		})
 		// Keep the buttons mounted: pressing one can blur the input and trigger touch, so remounting before release loses the click.
-		blank := live(func() bool {
+		blank = live(func() bool {
 			changes, err := sourceFilterChanges(st.model, st.draft)
 			return err == nil && len(changes) == 0
 		})
-		off := live(func() bool { return st.loading || st.err != nil || len(st.model) == 0 })
+		off = live(func() bool { return st.loading || st.err != nil || len(st.model) == 0 })
 		dim := func(v func() bool) style.Attr {
 			return style.Opacity(func() float32 { return pickAlpha(v(), 0.4, 1) })
 		}
 		ui.Row().Style(style.Padding(6, menuRowX, menuRowX), style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-			reset := softButton(m.BrowseFilterReset()).Disabled(blank).Key("reset-filters").Style(dim(blank))
+			reset = softButton(m.BrowseFilterReset()).Disabled(blank).Key("reset-filters").Style(dim(blank))
 			reset.OnClick(act(func() {
 				p.resetSourceFilterDraft()
 				p.filterInputs = nil
@@ -210,7 +237,7 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 			ui.Spacer()
 			// The server does not give a total across pages, so Apply has no result count.
 			label := m.BrowseFilterShowResults()
-			apply := ui.ButtonBase().Key("apply").Label(label).Disabled(off).Style(style.Height(32), style.Padding(0, 18), style.Radius(16)).
+			apply = ui.ButtonBase().Key("apply").Label(label).Disabled(off).Style(style.Height(32), style.Padding(0, 18), style.Radius(16)).
 				Children(func() {
 					ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
 				})
@@ -227,14 +254,67 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 			}))
 		})
 	})
+	if focusEnd != nil {
+		*focusEnd = func(last bool) ui.Element {
+			if !st.loaded {
+				return ui.Element{}
+			}
+			if last {
+				if off != nil && !off() && apply.Valid() {
+					return apply
+				}
+				if blank != nil && !blank() && reset.Valid() {
+					return reset
+				}
+				if lastItem != nil {
+					if el := lastItem(); el.Valid() {
+						return el
+					}
+				}
+				if nav != nil && nav.backEl.Valid() {
+					return nav.backEl
+				}
+				return ui.Element{}
+			}
+			if nav != nil && nav.backEl.Valid() {
+				return nav.backEl
+			}
+			if firstItem != nil {
+				if el := firstItem(); el.Valid() {
+					return el
+				}
+			}
+			if blank != nil && !blank() && reset.Valid() {
+				return reset
+			}
+			if off != nil && !off() && apply.Valid() {
+				return apply
+			}
+			return ui.Element{}
+		}
+	}
 }
 
 // sourceFilterItems lays out one filter level. Edit text and short selects in place; use child levels for long selects, sorting, and groups.
 // At the root, combine consecutive checkboxes and tri-state filters into wrapping chips. Inside a group, give each its own checkbox row.
-func (a *app) sourceFilterItems(p *sourcePage, nav *filterDrill, list []sourceFilter, parent string, path []int) {
+func (a *app) sourceFilterItems(p *sourcePage, nav *filterDrill, list []sourceFilter, parent string, path []int) (first, last func() ui.Element) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	top := len(path) == 0
+	record := func(fn func() ui.Element) {
+		if fn == nil {
+			return
+		}
+		if first == nil {
+			first = fn
+		}
+		last = fn
+	}
+	recordEl := func(el ui.Element) {
+		if el.Valid() {
+			record(func() ui.Element { return el })
+		}
+	}
 	var run []int
 	flush := func() {
 		if len(run) == 0 {
@@ -251,7 +331,7 @@ func (a *app) sourceFilterItems(p *sourcePage, nav *filterDrill, list []sourceFi
 		filterInset(func() {
 			ui.Row().Key("chips"+sourceFilterPath(parent, idx[0])).Style(style.Gap(6), style.Wrap(true)).Children(func() {
 				for _, i := range idx {
-					a.sourceFilterChip(p, list[i], sourceFilterPath(parent, i), append(slices.Clone(path), i))
+					recordEl(a.sourceFilterChip(p, list[i], sourceFilterPath(parent, i), append(slices.Clone(path), i)))
 				}
 			})
 		})
@@ -271,23 +351,24 @@ func (a *app) sourceFilterItems(p *sourcePage, nav *filterDrill, list []sourceFi
 		case sourceFilterSeparator:
 			filterGap()
 		case sourceFilterText:
-			a.sourceFilterText(p, f, key, fp)
+			recordEl(a.sourceFilterText(p, f, key, fp))
 		case sourceFilterSelect:
-			a.sourceFilterSelect(p, nav, f, key, fp)
+			record(a.sourceFilterSelect(p, nav, f, key, fp))
 		case sourceFilterSort:
-			a.sourceFilterSort(p, nav, f, key, fp)
+			recordEl(a.sourceFilterSort(p, nav, f, key, fp))
 		case sourceFilterGroup:
 			if f.children == nil {
 				filterCaption(f.name)
 				filterHint(m.BrowseFilterGroupTooDeep())
 				continue
 			}
-			nav.navRow(key, f.name, func() (string, bool) { return sourceFilterSummary(p, m, f, key) }, func() filterLevel {
+			recordEl(nav.navRow(key, f.name, func() (string, bool) { return sourceFilterSummary(p, m, f, key) }, func() filterLevel {
 				return a.sourceFilterGroupLevel(p, nav, f, key, fp)
-			})
+			}))
 		}
 	}
 	flush()
+	return first, last
 }
 
 // sourceFilterChanged compares the draft value with the source-provided default.
@@ -485,9 +566,9 @@ func (a *app) sourceFilterToggle(p *sourcePage, f sourceFilter, key string, path
 	return state, label, cycle
 }
 
-func (a *app) sourceFilterChip(p *sourcePage, f sourceFilter, key string, path []int) {
+func (a *app) sourceFilterChip(p *sourcePage, f sourceFilter, key string, path []int) ui.Element {
 	state, label, cycle := a.sourceFilterToggle(p, f, key, path)
-	filterChip(f.name, state, chipOpts{Label: label}).Key("c" + key).OnClick(act(cycle))
+	return filterChip(f.name, state, chipOpts{Label: label}).Key("c" + key).OnClick(act(cycle))
 }
 
 // sourceFilterRow gives a checkbox or tri-state filter its own row within a group.
@@ -504,7 +585,7 @@ func excludeColor(t *ui.Theme) style.Color {
 }
 
 // Show selects with one to four options of at most six runes inline. Longer lists open a single-choice level that returns after a short pause.
-func (a *app) sourceFilterSelect(p *sourcePage, nav *filterDrill, f sourceFilter, key string, path []int) {
+func (a *app) sourceFilterSelect(p *sourcePage, nav *filterDrill, f sourceFilter, key string, path []int) func() ui.Element {
 	m := locales.In(ui.Current().Locale())
 	v := sourceFilterValueAt(p, f, key)
 	short := len(f.options) <= 4
@@ -515,18 +596,19 @@ func (a *app) sourceFilterSelect(p *sourcePage, nav *filterDrill, f sourceFilter
 	}
 	if short && len(f.options) > 0 {
 		i := v.index
+		var tabFocus func() ui.Element
 		filterCaption(f.name)
 		filterInset(func() {
-			capsuleTabsWith(&i, capsuleTabsOpts{Size: sizeSM, Fill: true, FitText: true}, f.options...).Label(f.name).OnChange(func() {
+			capsuleTabsWith(&i, capsuleTabsOpts{Size: sizeSM, Fill: true, FitText: true, FocusRef: &tabFocus}, f.options...).Label(f.name).OnChange(func() {
 				if i != sourceFilterValueAt(p, f, key).index {
 					a.setSourceFilterDraft(p, path, sourceFilterValue{kind: f.kind, index: i})
 					touch()
 				}
 			})
 		})
-		return
+		return tabFocus
 	}
-	nav.navRow(key, f.name, func() (string, bool) {
+	row := nav.navRow(key, f.name, func() (string, bool) {
 		cur := sourceFilterValueAt(p, f, key)
 		if cur.index < 0 || cur.index >= len(f.options) {
 			return m.BrowseSourcePreferenceUnselected(), false
@@ -550,12 +632,13 @@ func (a *app) sourceFilterSelect(p *sourcePage, nav *filterDrill, f sourceFilter
 			},
 		}
 	})
+	return func() ui.Element { return row }
 }
 
 // Sorting opens a child level: pick a different field to switch fields, or pick the active one again to reverse the direction.
-func (a *app) sourceFilterSort(p *sourcePage, nav *filterDrill, f sourceFilter, key string, path []int) {
+func (a *app) sourceFilterSort(p *sourcePage, nav *filterDrill, f sourceFilter, key string, path []int) ui.Element {
 	m := locales.In(ui.Current().Locale())
-	nav.navRow(key, f.name, func() (string, bool) {
+	return nav.navRow(key, f.name, func() (string, bool) {
 		cur := sourceFilterValueAt(p, f, key)
 		if cur.sort == nil {
 			return m.BrowseFilterAny(), false
@@ -609,7 +692,7 @@ func (a *app) sourceFilterSort(p *sourcePage, nav *filterDrill, f sourceFilter, 
 }
 
 // TextInput needs a stable string pointer across frames, so bind to p.filterInputs and synchronize its value back to the draft.
-func (a *app) sourceFilterText(p *sourcePage, f sourceFilter, key string, path []int) {
+func (a *app) sourceFilterText(p *sourcePage, f sourceFilter, key string, path []int) ui.Element {
 	v := sourceFilterValueAt(p, f, key)
 	if p.filterInputs == nil {
 		p.filterInputs = map[string]*string{}
@@ -620,8 +703,10 @@ func (a *app) sourceFilterText(p *sourcePage, f sourceFilter, key string, path [
 		s = &text
 		p.filterInputs[key] = s
 	}
+	var inEl ui.Element
 	filterInset(func() {
-		kitTextInput(s, kitInputOpts{Size: sizeSM, Label: f.name, Placeholder: f.name})
+		_, in := kitTextInput(s, kitInputOpts{Size: sizeSM, Label: f.name, Placeholder: f.name})
+		inEl = in.Element
 	})
 	ui.Watch(live(func() string { return *s }), func(text, _ string) {
 		if text != sourceFilterValueAt(p, f, key).text {
@@ -629,4 +714,5 @@ func (a *app) sourceFilterText(p *sourcePage, f sourceFilter, key string, path [
 			touch() // Reevaluate footer-button state after editing the draft.
 		}
 	})
+	return inEl
 }
