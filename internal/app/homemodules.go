@@ -2,9 +2,11 @@ package app
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
@@ -51,9 +53,38 @@ type homeBlock struct {
 	meta   string
 	action func()
 	body   func()
-	// A non-nil sig controls regular body rebuilds, keeping elements mounted for transitions. Include all captured view data.
-	// It also runs when covers land, so it is the place for cover colors the body captures.
+	// sig is required: outside a resize the card is rebuilt only when it changes. Cover everything body and action capture while building
+	// that no binding tracks, starting with the width; homeCardKey adds the title, meta, locale and edit state.
+	// It runs after every touch, covers landing included, so keep it cheap.
 	sig func() string
+}
+
+// homeSig collects the data a card captured.
+type homeSig struct{ strings.Builder }
+
+func (g *homeSig) add(parts ...any) { fmt.Fprintf(g, "%#v", parts) }
+
+// manga adds the pointer besides the title: handlers and cover bindings hold it, and a library change can put another object in its place.
+func (g *homeSig) manga(m *manga) { g.add(m, m.title) }
+
+// homeTilesSig covers homeTileRow.
+func homeTilesSig(tiles []homeTile, parts ...any) func() string {
+	return func() string {
+		var g homeSig
+		g.add(parts...)
+		for _, x := range tiles {
+			g.manga(x.m)
+			g.add(x.sub)
+		}
+		return g.String()
+	}
+}
+
+// homeCardKey decides when homeCardView rebuilds the header and body.
+func homeCardKey(p *homePage, k homeCard, locale string) string {
+	var g homeSig
+	g.add(locale, k.mod.name(locales.In(locale)), k.mod.bare, k.block.meta, p.editing, p.rebuilds)
+	return g.String() + k.block.sig()
 }
 
 var homeModules = []homeModule{
@@ -117,7 +148,7 @@ func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
 				continue
 			}
 			// Reserve empty modules in edit mode so users can still move or remove them.
-			card.block, card.empty = homeBlock{body: homeEmptyBody(m)}, true
+			card.block, card.empty = homeEmptyBlock(m), true
 		}
 		blocks[id] = card
 		ids = append(ids, id)
@@ -139,7 +170,7 @@ func homeAllButton(key, label string, onClick func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	hov := ui.NewSignal(false)
-	b := glassButton(ui.ButtonBase().Key(key).Label(label).Style(s.Height(ctrlH), s.Padding(0, 10, 0, 14), s.Gap(6), s.Radius(ctrlR)), c.Theme(), false)
+	b := glassButton(ui.ButtonBase().Key(key).Label(label).Style(s.Height(ctrlH), s.Padding(0, 10, 0, 14), s.Gap(6), s.Radius(ctrlR)), ui.Untrack(c.Theme), false)
 	b.OnHover(hov.Set)
 	b.Children(func() {
 		glassText(m.CommonAll()).Style(s.FontSize(fontBody), s.SingleLine(true))
@@ -183,7 +214,7 @@ var homeSwapAnim = ui.Animation{Duration: 260 * time.Millisecond, Ease: flightEa
 func (a *app) homeTileRow(module string, tiles []homeTile, n int, w float32, batch int) {
 	c := ui.Current()
 	tw := homeTileWidth(w, n)
-	swap := module == "random" && !c.Preferences().ReduceMotion
+	swap := module == "random" && !ui.Untrack(c.Preferences).ReduceMotion
 	ui.Row().Role(ui.RoleList).Style(s.Gap(homeTileGap), s.Align(s.Start)).Children(func() {
 		for i, x := range tiles {
 			slot := module + ":" + strconv.Itoa(x.m.id)
@@ -406,6 +437,7 @@ func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	return homeBlock{
 		meta: msgs.HomeHalfwayStale(home.StaleDays),
 		body: func() { a.homeTileRow("stale", tiles, n, w, 0) },
+		sig:  homeTilesSig(tiles, w),
 	}, true
 }
 
@@ -447,16 +479,15 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 	for _, m := range items[:min(n, len(items))] {
 		tiles = append(tiles, homeTile{m: m, sub: msgs.HomeAddedAt(homeAgo(msgs, times[m.id], now))})
 	}
+	key, label := shelfKey{kind: shelfLater}, msgs.HomeLaterAll()
+	if b, ok := a.bookshelf(key); ok && b.name != "" {
+		label = msgs.HomeShelfAll(b.name)
+	}
 	return homeBlock{
-		meta: msgs.HomeWorks(len(items)),
-		action: func() {
-			key, label := shelfKey{kind: shelfLater}, msgs.HomeLaterAll()
-			if b, ok := a.bookshelf(key); ok && b.name != "" {
-				label = msgs.HomeShelfAll(b.name)
-			}
-			homeAllButton("laterAll", label, func() { a.openShelf(key) })
-		},
-		body: func() { a.homeTileRow("later", tiles, n, w, 0) },
+		meta:   msgs.HomeWorks(len(items)),
+		action: func() { homeAllButton("laterAll", label, func() { a.openShelf(key) }) },
+		body:   func() { a.homeTileRow("later", tiles, n, w, 0) },
+		sig:    homeTilesSig(tiles, w, label),
 	}, true
 }
 
@@ -480,12 +511,13 @@ func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 	b := homeBlock{
 		meta: msgs.HomeEmptyRandom(),
 		body: func() { a.homeTileRow("random", tiles, n, w, batch) },
+		sig:  homeTilesSig(tiles, w, batch, len(works) > n),
 	}
 	if len(works) > n {
 		b.action = func() {
 			c := ui.Current()
 			hov := ui.NewSignal(false)
-			btn := glassButton(ui.ButtonBase().Key("shuffle").Label(msgs.HomeRandomNewBatch()).Style(s.Height(ctrlH), s.Padding(0, 14, 0, 12), s.Gap(6), s.Radius(ctrlR)), c.Theme(), false)
+			btn := glassButton(ui.ButtonBase().Key("shuffle").Label(msgs.HomeRandomNewBatch()).Style(s.Height(ctrlH), s.Padding(0, 14, 0, 12), s.Gap(6), s.Radius(ctrlR)), ui.Untrack(c.Theme), false)
 			btn.OnHover(hov.Set)
 			btn.Children(func() {
 				glassGlyph(iconShuffle, 15, iconAnimOpts{Hovered: hov.Get})

@@ -77,6 +77,14 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 		action: func() {
 			homeAllButton("dlAll", msgs.HomeGoDownloads(), func() { a.goTo(sectionDownload) })
 		},
+		sig: func() string {
+			var g homeSig
+			g.add(w, q, q.running)
+			for _, d := range shown {
+				g.add(d, a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source))
+			}
+			return g.String()
+		},
 		body: func() {
 			ui.Row().Role(ui.RoleList).Style(s.Gap(homeDLColGap-2*homeDLPadX), s.Margin(0, -homeDLPadX), s.Align(s.Start)).Children(func() {
 				for k := range cols {

@@ -129,10 +129,12 @@ func (a *app) contSig(p *homePage, w float32) string {
 	msgs := a.messages()
 	st := a.homeStyleOf("continue", contStyles)
 	var b strings.Builder
-	fmt.Fprint(&b, w, st, p.loaded, a.homeHidePending(), msgs.HomeDetails())
+	fmt.Fprint(&b, w, st, p.loaded, p.anyRead, a.homeHidePending())
 	for _, r := range p.reads {
 		m := a.homeManga(r)
-		fmt.Fprint(&b, "|", r, homeAgo(msgs, r.at, a.now.Unix()), m.title, m.tinted, m.palette.ok, m.palette.colors, m.hue, a.nsfwBlurred(m))
+		r.FirstUnread = nil // A new pointer on every refresh; Target holds what the card shows.
+		fmt.Fprintf(&b, "|%p", m)
+		fmt.Fprint(&b, r, homeAgo(msgs, r.at, a.now.Unix()), m.title, m.tinted, m.palette.ok, m.palette.colors, m.hue, m.sat, a.nsfwBlurred(m))
 		if st == "ticket" {
 			fmt.Fprint(&b, m.image != nil)
 		}
