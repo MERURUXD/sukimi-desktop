@@ -119,7 +119,7 @@ let upWorks = [
     UpWork(manga: 204, title: "蓝墨水少年", latest: "第 113 话", unread: 1, hoursAgo: 30, fav: true, tint: "#c8963e"),
 ]
 
-func upJSON(works: [UpWork], perDay: [Int], status: String = "ok", updatedAt: Date = now, noCover: Bool = false, last: Date? = nil) -> String {
+func upJSON(works: [UpWork], perDay: [Int], status: String = "ok", updatedAt: Date = now, noCover: Bool = false, last: Date? = nil, favName: String? = nil) -> String {
     let cal = Calendar.current
     let today = cal.startOfDay(for: updatedAt)
     let monthStart = cal.date(from: cal.dateComponents([.year, .month], from: today))!
@@ -144,6 +144,7 @@ func upJSON(works: [UpWork], perDay: [Int], status: String = "ok", updatedAt: Da
     }
     var data = "{\"from\": \"\(f.string(from: from))\", \"days\": [\(days.joined(separator: ", "))], \"works\": [\(items.joined(separator: ", "))], \"checked\": \(Int(updatedAt.timeIntervalSince1970 - 7200))"
     if let last { data += ", \"last\": \(Int(last.timeIntervalSince1970))" }
+    if let favName { data += ", \"favName\": \"\(favName)\"" }
     data += "}"
     return "{\"v\": 1, \"acct\": \"demo\", \"updatedAt\": \(Int(updatedAt.timeIntervalSince1970)), \"status\": \"\(status)\", \"lang\": \"\(lang)\", \"data\": \(data)}"
 }
@@ -199,6 +200,8 @@ func updateCases() -> [Case] {
     let all: [(String, String?, Bool)] = [
         ("正常", upJSON(works: upWorks, perDay: week), false),
         ("只看特别关心", upJSON(works: upWorks, perDay: week), true),
+        ("别的书架", upJSON(works: upWorks, perDay: week, favName: "周末慢慢看"), false),
+        ("只看别的书架", upJSON(works: upWorks, perDay: week, favName: "周末慢慢看"), true),
         ("今天还没有", upJSON(works: Array(upWorks.dropFirst(3)), perDay: [0, 3, 1, 3, 5, 0, 2], last: yesterday), false),
         ("都读完了", upJSON(works: [], perDay: week), false),
         ("这周没有", upJSON(works: [], perDay: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2]), false),

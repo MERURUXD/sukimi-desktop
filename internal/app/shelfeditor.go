@@ -439,6 +439,7 @@ func (a *app) shelfEditorBody(m locales.Messages, e *shelfEditor) {
 				check := func(name, label string, on *bool) {
 					checkRow(name, label, "", live(func() bool { return *on }), off, func() { *on = !*on; e.edited() }, nil)
 				}
+				check("shelf-remind", m.ShelfOptionRemind(), &e.draft.remind)
 				shelfDisplayOptions(m, &e.draft, check)
 			})
 		})

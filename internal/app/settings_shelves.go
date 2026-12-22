@@ -38,6 +38,7 @@ type shelfDraft struct {
 	name, icon         string
 	pin, quick, check  bool
 	hide, blur, remove bool
+	remind             bool
 }
 
 // shelfManage is the state of the shelf settings page. One row is open at a time.
@@ -97,7 +98,8 @@ func (a *app) shelfRowOpen() bool {
 func (a *app) shelfDraftOf(b bookshelf) shelfDraft {
 	d := shelfDraft{name: b.label(a.messages()), icon: b.icon, check: true,
 		pin: b.policy[backend.ShelfPolicyPinFirst], quick: b.policy[backend.ShelfPolicyQuickButton],
-		hide: b.policy[backend.ShelfPolicyHideFromHome], blur: b.policy[backend.ShelfPolicyBlurCovers]}
+		remind: b.policy[backend.ShelfPolicyUpdateNotification],
+		hide:   b.policy[backend.ShelfPolicyHideFromHome], blur: b.policy[backend.ShelfPolicyBlurCovers]}
 	if b.system {
 		d.hide, d.blur = a.nsfwHides(), a.nsfwBlurs()
 	}
@@ -145,6 +147,7 @@ func (d *shelfDraft) rebase(base, now shelfDraft) (conflict bool) {
 	conflict = rebaseField(&d.hide, base.hide, now.hide) || conflict
 	conflict = rebaseField(&d.blur, base.blur, now.blur) || conflict
 	conflict = rebaseField(&d.remove, base.remove, now.remove) || conflict
+	conflict = rebaseField(&d.remind, base.remind, now.remind) || conflict
 	return rebaseField(&d.check, base.check, now.check) || conflict
 }
 
@@ -183,6 +186,7 @@ func shelfPolicyEdit(policy map[string]bool, base, draft shelfDraft) (map[string
 	set(backend.ShelfPolicyHideFromHome, base.hide, draft.hide)
 	set(backend.ShelfPolicyBlurCovers, base.blur, draft.blur)
 	set(backend.ShelfPolicyRemoveAfterRead, base.remove, draft.remove)
+	set(backend.ShelfPolicyUpdateNotification, base.remind, draft.remind)
 	return out, changed
 }
 
@@ -839,6 +843,9 @@ func (a *app) shelfEditForm(key shelfKey) {
 			}
 			if key.kind == shelfLater {
 				check("shelf-remove", m.ShelfOptionRemove(), &s.draft.remove)
+			}
+			if key.kind != shelfDiscarded { // It gets no updates.
+				check("shelf-remind", m.ShelfOptionRemind(), &s.draft.remind)
 			}
 			shelfDisplayOptions(m, &s.draft, check)
 		})

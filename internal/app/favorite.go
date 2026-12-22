@@ -105,7 +105,7 @@ func (a *app) backToWindow() {
 		return
 	}
 	w.since = a.cfg.LeftAt
-	if time.Now().Unix()-w.since < awayMinSec || len(a.favoriteItems()) == 0 {
+	if time.Now().Unix()-w.since < awayMinSec || len(a.remindWorks()) == 0 && !a.remindLoading() {
 		w.since = 0
 		return
 	}
@@ -116,11 +116,11 @@ func (a *app) startAway() {
 	a.awayState = awayState{since: a.cfg.LeftAt}
 }
 
-// Wait for both the library and favorite marks before comparing.
+// Wait for the library and what is on the shelves before comparing.
 func (a *app) checkAway() {
 	w := &a.awayState
 	// Snapshot timestamps can miss updates during an absence. Check libraryStale as well as busy, since busy clears after a failed refresh.
-	if w.since == 0 || a.busy || a.libraryStale || !a.marksReady(marks.Favorite) || a.marks.loads[marks.Favorite].busy {
+	if w.since == 0 || a.busy || a.libraryStale || !a.marksReady(marks.Favorite) || a.remindLoading() {
 		return
 	}
 	since := w.since
@@ -130,7 +130,7 @@ func (a *app) checkAway() {
 	}
 	// Library summaries only include timestamps for collected members; fetch uncollected members in one batch.
 	var missing []int
-	for _, m := range a.favoriteItems() {
+	for _, m := range a.remindWorks() {
 		if group := a.personalWork(m.id); group != nil {
 			for _, id := range group.MangaIDs {
 				if a.mangaByID(id) == nil {
@@ -179,7 +179,7 @@ func (a *app) showAwayUpdates(n int) {
 // Compare fetch times. An unread count and its fetch time must come from the same member.
 func (a *app) awayUpdateCount(leftAt int64, outside map[int]backend.Manga) int {
 	n := 0
-	for _, m := range a.favoriteItems() {
+	for _, m := range a.remindWorks() {
 		if w := a.personalWork(m.id); w != nil {
 			if slices.ContainsFunc(w.MangaIDs, func(id int) bool {
 				if member := a.mangaByID(id); member != nil {
@@ -197,22 +197,15 @@ func (a *app) awayUpdateCount(leftAt int64, outside map[int]backend.Manga) int {
 	return n
 }
 
-func (a *app) openFavorites() {
-	a.awayState.shown = 0
-	if a.reader != nil {
-		return
-	}
-	a.openShelf(shelfKey{kind: shelfFavorite})
-}
-
 // Stack the notice above other bottom bars to avoid overlap.
 func (a *app) awayView(w float32) {
 	c := ui.Current()
 	winSize := c.Size()
 	ui.Show(live(func() bool { return a.awayState.shown > 0 && a.screen == screenMain }), func() {
 		m := locales.In(c.Locale())
-		text := live(func() string { return m.LibraryFavoriteUpdates(a.awayState.shown) })
-		openText := live(func() string { return m.LibraryFavoriteUpdatesOpen(a.awayState.shown) })
+		text := live(func() string { s, _ := a.awayTexts(m); return s })
+		openText := live(func() string { _, s := a.awayTexts(m); return s })
+		icon := a.awayIcon()
 		bar := ui.Row().Key("away").Label(text).Style(
 			s.Position(s.Absolute), s.Height(barH), s.Padding(barPad), s.Gap(4), s.Align(s.Center), s.Radius(barH/2),
 			s.Dynamic(func() s.Attr {
@@ -238,12 +231,12 @@ func (a *app) awayView(w float32) {
 			openHov := ui.NewSignal(false)
 			open.OnHover(openHov.Set)
 			open.Children(func() {
-				glassGlyph(iconFavorite, 16, iconAnimOpts{Hovered: openHov.Get})
+				glassGlyph(icon, 16, iconAnimOpts{Hovered: openHov.Get})
 				ui.Text(text).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 				ui.Spacer()
 				glassGlyph(iconChevronRight, 14, iconAnimOpts{Hovered: openHov.Get, Color: s.Palette.TextMuted})
 			})
-			open.OnClick(act(a.openFavorites))
+			open.OnClick(act(a.openAway))
 
 			closeHov := ui.NewSignal(false)
 			closeB := ui.ButtonBase().Key("away-close").Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Style(

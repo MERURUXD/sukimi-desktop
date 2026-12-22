@@ -324,13 +324,29 @@ func (a *app) generalSettings() {
 				a.saveConfig()
 			})
 		settingsSub(func() {
-			settingSwitchWhy("settings-notice-favorites", m.SettingsNoticeFavorites(), "",
-				live(func() bool { return a.cfg.NoticeFavorites }), nil,
-				live(func() string { return needsOn(m, a.cfg.chapterNotice(), m.SettingsNewChapterNotice()) }),
-				func(v bool) {
-					a.cfg.NoticeFavorites = v
-					a.saveConfig()
-				})
+			type copy struct{ label, hint string }
+			ui.DynamicOn(live(func() copy {
+				list := a.remindShelves()
+				if onlyFavorites(list) || !a.shelfDefs.loaded {
+					return copy{label: m.SettingsNoticeFavorites()}
+				}
+				var names []string
+				for _, b := range list {
+					names = append(names, b.label(m))
+				}
+				if len(names) == 0 {
+					return copy{m.SettingsNoticeShelves(), m.SettingsNoticeShelvesNone(m.ShelfOptionRemind())}
+				}
+				return copy{m.SettingsNoticeShelves(), strings.Join(names, m.LibraryListSeparator())}
+			}), func(x copy) {
+				settingSwitchWhy("settings-notice-favorites", x.label, x.hint,
+					live(func() bool { return a.cfg.NoticeFavorites }), nil,
+					live(func() string { return needsOn(m, a.cfg.chapterNotice(), m.SettingsNewChapterNotice()) }),
+					func(v bool) {
+						a.cfg.NoticeFavorites = v
+						a.saveConfig()
+					})
+			})
 		})
 	})
 }

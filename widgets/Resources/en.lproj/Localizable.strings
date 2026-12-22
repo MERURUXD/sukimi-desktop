@@ -43,7 +43,7 @@
 "updates.fav" = "Favorites";
 "updates.scope" = "Show";
 "updates.scope.all" = "All";
-"updates.scope.favorite" = "Favorites only";
+"updates.scope.favorite" = "Shelves with notifications";
 "updates.unit" = "new";
 "updates.todayWorks" = "Today · %d series";
 "updates.todayWorksShort" = "Today · %d";
@@ -63,7 +63,7 @@
 "updates.headRight" = "%1$d today · %2$d unread";
 "updates.headNone" = "No new chapters this week";
 "updates.month" = "%1$@ · %2$d new";
-"updates.monthFav" = "%1$@ · %2$d new in favorites";
+"updates.monthFav" = "%1$@ · %3$d new in %2$@";
 "updates.monthUntil" = "Through %1$@ %2$d · %3$d new";
 "updates.signedOut.hint" = "Sign in to a server in Sukimi to see new chapters in your library";
 "updates.signedOut.hintShort" = "Sign in to see new chapters";

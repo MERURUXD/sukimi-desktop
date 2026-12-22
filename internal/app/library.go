@@ -268,13 +268,13 @@ func (a *app) loadLibrary() {
 			a.acceptLibrarySnapshot(mangas, cats, lib.AdultSources, downloadRevision, progressRevision)
 			a.acceptShelfDefs(lib.Shelves)
 			a.shelfStoreReloaded(shelfStoreLibrary, "")
-			if a.smartShelves == nil {
-				a.loadSmartShelves()
-			}
 			a.saveLibrarySnap(lib)
 			a.trimDetailSnaps()
 			a.startCoverWorkers()
 			a.loadLibraryMarks(wasStale)
+			if a.smartShelves == nil {
+				a.loadSmartShelves() // After asking for the marks: it may answer at once, and notices held for them would go unsent.
+			}
 			if wasStale && a.marksReady(marks.Later) {
 				// Read Later entries synced against a local snapshot can still hold snapshot objects for manga no longer in the library.
 				// Resync those references and recheck automatic removal, which sweepLater skips while the library is stale.

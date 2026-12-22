@@ -204,6 +204,7 @@ func (a *app) loadSmartShelves() {
 					s.state = smartShelvesFailed
 					s.err = err
 					s.retryable = isRetryableShelfError(err)
+					a.remindersChanged()
 				}
 			}
 			if !supported {
@@ -240,6 +241,7 @@ func (a *app) loadSmartShelves() {
 				s.state = smartShelvesFailed
 				s.err = err
 				s.retryable = isRetryableShelfError(err)
+				a.remindersChanged()
 				return
 			}
 			copied := make([]backend.SmartShelfResult, len(got))
@@ -256,6 +258,7 @@ func (a *app) loadSmartShelves() {
 			s.rebuildViews()
 			a.rememberShelves()
 			a.shelfStoreReloaded(shelfStoreSmart, "")
+			a.remindersChanged()
 		}
 	})
 }
@@ -273,6 +276,7 @@ func (a *app) markSmartShelvesUnsupported(s *smartShelvesState) {
 	s.partialUpdated = nil
 	s.retryable = false
 	a.rememberShelves()
+	a.remindersChanged()
 }
 
 func (a *app) smartShelfWriter() (*smartShelvesState, backend.SmartShelves, error) {
