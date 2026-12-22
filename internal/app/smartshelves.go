@@ -251,6 +251,7 @@ func (a *app) loadSmartShelves() {
 				s.retryable = false
 			}
 			s.rebuildViews()
+			a.rememberNSFWShelf()
 			a.shelfStoreReloaded(shelfStoreSmart, "")
 		}
 	})
@@ -532,6 +533,7 @@ func (a *app) applyUpdatedSmartShelves(s *smartShelvesState, updated []backend.S
 		if prev == smartShelvesFailed {
 			s.state = prev
 		}
+		a.rememberNSFWShelf()
 	}
 }
 

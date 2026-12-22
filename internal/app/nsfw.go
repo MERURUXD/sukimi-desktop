@@ -130,13 +130,13 @@ const (
 )
 
 func (a *app) nsfwCoverState(m *manga) nsfwCoverState {
-	if !a.cfg.nsfwBlur() || a.nsfwRevealed {
+	if a.nsfwRevealed {
 		return nsfwCoverClear
 	}
-	if a.nsfwPending() {
+	if a.nsfwBlurs() && a.nsfwPending() {
 		return nsfwCoverPending
 	}
-	if a.isNSFW(m) {
+	if a.coverHidden(m) {
 		return nsfwCoverBlur
 	}
 	return nsfwCoverClear
@@ -144,27 +144,27 @@ func (a *app) nsfwCoverState(m *manga) nsfwCoverState {
 
 func (a *app) nsfwBlurred(m *manga) bool { return a.nsfwCoverState(m) != nsfwCoverClear }
 
-// homeHidden hides NSFW entries from Home listings when enabled. A temporary Shift+H reveal bypasses this filter.
+// homeHidden keeps NSFW entries and those on hidden shelves out of Home listings. A temporary Shift+H reveal bypasses this filter.
 // Statistics still count those entries.
 func (a *app) homeHidden(m *manga) bool {
-	if !a.cfg.nsfwHide() || a.nsfwRevealed {
-		return false
-	}
-	return a.homeHidePending() || a.isNSFW(m)
+	return !a.nsfwRevealed && (a.homeHidePending() || a.offHome(m))
 }
 
 func (a *app) homeHidePending() bool {
-	return a.cfg.nsfwHide() && !a.nsfwRevealed && a.nsfwPending()
+	return a.nsfwHides() && !a.nsfwRevealed && a.nsfwPending()
 }
 
-// A different homeHideKey invalidates the cached list filtered by NSFW.
+// A different homeHideKey invalidates the cached lists filtered by homeHidden.
 type homeHideKey struct {
-	on, pending bool
-	marks, lib  int
+	on, nsfw, pending bool
+	marks             int
+	shelves           shelfDisplayRev
 }
 
 func (a *app) homeHideKey() homeHideKey {
-	return homeHideKey{a.cfg.nsfwHide() && !a.nsfwRevealed, a.homeHidePending(), a.marks.rev, a.libraryRev}
+	d := a.shelfDisplay()
+	nsfw := a.nsfwHides()
+	return homeHideKey{!a.nsfwRevealed && (nsfw || len(d.hide) > 0), nsfw, a.homeHidePending(), a.marks.rev, d.rev}
 }
 
 // Blur and zoom transition together over 250 ms, as on the web, keeping the background covered around the edges.
@@ -358,13 +358,29 @@ func (a *app) nsfwSettings() {
 		}
 	}
 	settingsSection(m.LibraryPrivacy(), "", func() {
-		settingSwitch(m.LibraryHideNSFW(), m.LibraryHideNSFWHint(), live(func() bool { return a.cfg.nsfwHide() }), nil, func(v bool) {
-			a.cfg.NSFWHide = onOff(v)
-			a.saveConfig()
-		})
-		settingSwitch(m.LibraryBlurNSFWCovers(), m.LibraryBlurNSFWHint(), live(func() bool { return a.cfg.nsfwBlur() }), nil, func(v bool) {
-			a.cfg.setNSFWBlur(v)
-			a.saveConfig()
+		ui.DynamicOn(live(a.nsfwShelfKey), func(key shelfKey) {
+			if key != (shelfKey{}) {
+				settingsLinkLive("settings-nsfw-shelf", m.SettingsNSFWShelf(), "", live(func() string {
+					switch hides, blurs := a.nsfwHides(), a.nsfwBlurs(); {
+					case hides && blurs:
+						return joinDot(m.ShelfOptionHide(), m.ShelfOptionBlur())
+					case hides:
+						return m.ShelfOptionHide()
+					case blurs:
+						return m.ShelfOptionBlur()
+					}
+					return m.SettingsNSFWShown()
+				}), act(func() { a.openShelfOptions(key) }))
+				return
+			}
+			settingSwitch(m.LibraryHideNSFW(), m.LibraryHideNSFWHint(), live(a.nsfwHides), nil, func(v bool) {
+				a.cfg.NSFWHide = onOff(v)
+				a.saveConfig()
+			})
+			settingSwitch(m.LibraryBlurNSFWCovers(), m.LibraryBlurNSFWHint(), live(a.nsfwBlurs), nil, func(v bool) {
+				a.cfg.setNSFWBlur(v)
+				a.saveConfig()
+			})
 		})
 		settingSwitch(m.LibraryRevealTemporarily(), m.LibraryRevealTemporarilyHint(), live(func() bool { return a.nsfwRevealed }), nil, func(v bool) {
 			a.nsfwRevealed = v

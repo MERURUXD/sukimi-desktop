@@ -22,14 +22,11 @@ func (a *app) writeUpdatesWidget(p *homePage) {
 		return
 	}
 	in := a.widgetInputs()
-	if (in.hide || in.blur) && a.nsfwPending() {
+	if a.widgetsWait(in) {
 		return
 	}
 	// Use persisted hiding preferences, not weekUps: the Shift+H reveal applies only inside the app, not on the desktop.
-	ups := p.week.ups
-	if in.hide {
-		ups = slices.DeleteFunc(slices.Clone(ups), func(u home.Update) bool { return a.isNSFW(a.weekManga(p, u.Manga)) })
-	}
+	ups := slices.DeleteFunc(slices.Clone(p.week.ups), func(u home.Update) bool { return a.offHome(a.weekManga(p, u.Manga)) })
 	fav := a.markTimes(marks.Favorite)
 	data := updatesSnapshot(ups, func(id int) bool { _, ok := fav[id]; return ok }, a.personalRepresentative, a.now)
 	if u := a.updates; u != nil {
@@ -39,7 +36,7 @@ func (a *app) writeUpdatesWidget(p *homePage) {
 	for i := range data.Works {
 		it := &data.Works[i]
 		m := a.weekManga(p, it.Manga)
-		it.Title, it.Sensitive = m.title, in.blur && a.isNSFW(m)
+		it.Title, it.Sensitive = m.title, a.coverHidden(m)
 		covers[i] = widgetCover{it.Manga, m.coverSrc(), it.Sensitive}
 	}
 	// Write on a new fetch seq so snapshot timestamps stay current. A reading-only rev change is not a new fetch.

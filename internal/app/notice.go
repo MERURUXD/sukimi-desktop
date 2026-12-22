@@ -209,7 +209,7 @@ func (a *app) flushNotices() {
 	if len(a.heldNotices) == 0 {
 		return
 	}
-	if a.cfg.nsfwBlur() && !a.marks.noUser && !a.marksReady(marks.NSFW) && (a.busy || a.marksLoading(marks.NSFW)) {
+	if a.nsfwBlurs() && !a.marks.noUser && !a.marksReady(marks.NSFW) && (a.busy || a.marksLoading(marks.NSFW)) {
 		return
 	}
 	held := a.heldNotices
@@ -221,7 +221,10 @@ func (a *app) flushNotices() {
 
 // Notifications persist outside the app and ignore Shift+H reveal. With blur enabled, omit covers for NSFW works or when marks are not ready.
 func (a *app) noticeCoverShown(m *manga) bool {
-	if !a.cfg.nsfwBlur() {
+	if a.shelfDisplayPending() || a.onAnyShelf(a.shelfDisplay().blur, m.id) {
+		return false
+	}
+	if !a.nsfwBlurs() {
 		return true
 	}
 	// Unavailable account marks make the decision uncertain. Omit covers even though the in-app view does not blur at that point.

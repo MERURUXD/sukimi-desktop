@@ -19,7 +19,7 @@ func (a *app) writeStatsWidget(p *homePage) {
 		return
 	}
 	in := a.widgetInputs()
-	if (in.hide || in.blur) && a.nsfwPending() {
+	if a.widgetsWait(in) {
 		return
 	}
 	sum := a.homeStatsSum(p)
@@ -27,8 +27,8 @@ func (a *app) writeStatsWidget(p *homePage) {
 	var top widgetsnap.StatsTop
 	var covers []widgetCover
 	for _, w := range sum.Top {
-		if m := a.statShown(w.Manga, w.Sources, func(m *manga) bool { return !(in.hide && a.isNSFW(m)) }); m != nil {
-			top = widgetsnap.StatsTop{Manga: m.id, Title: m.title, N: w.N, Sensitive: in.blur && a.isNSFW(m)}
+		if m := a.statShown(w.Manga, w.Sources, func(m *manga) bool { return !a.offHome(m) }); m != nil {
+			top = widgetsnap.StatsTop{Manga: m.id, Title: m.title, N: w.N, Sensitive: a.coverHidden(m)}
 			covers = []widgetCover{{m.id, m.coverSrc(), top.Sensitive}}
 			break
 		}

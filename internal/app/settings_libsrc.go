@@ -354,6 +354,14 @@ func (a *app) librarySettings() {
 	a.libraryUpdateSettings()
 	a.accountUpdateSettings()
 	a.tagManager()
+	ui.DynamicOn(live(a.managesShelves), func(shelves bool) {
+		if !shelves { // Otherwise an option of the shelf.
+			a.laterSettings(m)
+		}
+	})
+}
+
+func (a *app) laterSettings(m locales.Messages) {
 	settingsSection(m.SettingsLaterSection(), "", func() {
 		settingRow(m.SettingsLaterAutoRemove(), m.SettingsLaterAutoRemoveHint(), func() {
 			toggle(live(func() bool { return a.cfg.laterAutoRemove() }), func(on bool) {

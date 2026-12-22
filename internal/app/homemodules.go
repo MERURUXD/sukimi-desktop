@@ -302,15 +302,15 @@ func (a *app) homeWorks(pick func(*manga, home.Work) bool) []*manga {
 	if a.homeHidePending() {
 		return nil
 	}
-	return a.libraryWorks(a.cfg.nsfwHide() && !a.nsfwRevealed, pick)
+	return a.libraryWorks(a.homeHidden, pick)
 }
 
-// libraryWorks passes one entry per work to pick, excluding shelved members and, when hide is set, NSFW members.
+// libraryWorks passes one entry per work to pick, excluding shelved members and those hide reports.
 // Work-level recency follows the most recent reading among the library members.
 // Combine unread and started states across eligible library members instead of selecting individual unread or dormant sources.
 // A finished or empty representative does not hide unread chapters on another member.
 // Return the most recently read eligible member, breaking ties by whether it was read and then by whether it has unread chapters.
-func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*manga {
+func (a *app) libraryWorks(hide func(*manga) bool, pick func(*manga, home.Work) bool) []*manga {
 	var out []*manga
 	var works []home.Work
 	at := make(map[workMarkRef]int)
@@ -329,7 +329,7 @@ func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*mang
 			shelved[ref] = p
 			continue
 		}
-		if hide && a.isNSFW(m) {
+		if hide(m) {
 			continue
 		}
 		ref := a.homeWorkRef(m.id)

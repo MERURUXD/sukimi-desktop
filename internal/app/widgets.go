@@ -120,14 +120,20 @@ func (w widgetWritten) same(o widgetWritten) bool {
 // widgetInputs holds non-Home data dependencies that can invalidate snapshots without a Home reload.
 // day and bgm affect Random Picks only: midnight changes the batch and a Bangumi association edit invalidates the snapshot.
 type widgetInputs struct {
-	hide, blur  bool
-	marks, libr int
-	lang, day   string
-	bgm         int
+	hide, blur bool // NSFW preferences.
+	marks      int
+	shelves    shelfDisplayRev
+	lang, day  string
+	bgm        int
 }
 
 func (a *app) widgetInputs() widgetInputs {
-	return widgetInputs{a.cfg.nsfwHide(), a.cfg.nsfwBlur(), a.marks.rev, a.libraryRev, a.widgetLang(), a.now.Format(time.DateOnly), a.bangumiRev}
+	return widgetInputs{a.nsfwHides(), a.nsfwBlurs(), a.marks.rev, a.shelfDisplay().rev, a.widgetLang(), a.now.Format(time.DateOnly), a.bangumiRev}
+}
+
+// widgetsWait reports whether it is still unknown what widgets must hide.
+func (a *app) widgetsWait(in widgetInputs) bool {
+	return (in.hide || in.blur) && a.nsfwPending() || a.shelfDisplayPending()
 }
 
 // widgetsFeedback tracks privacy, NSFW markers, library, and locale, rewriting from already fetched data when those change.
@@ -165,13 +171,13 @@ func (a *app) writeContinueWidget(p *homePage) {
 		return
 	}
 	in := a.widgetInputs()
-	if (in.hide || in.blur) && a.nsfwPending() {
+	if a.widgetsWait(in) {
 		return
 	}
 	a.widgetsFor = in
 	var nodes []backend.Read
 	for _, n := range p.recent {
-		if !in.hide || !a.isNSFW(a.strayFrom(a.mangaRef(n.Manga.ID, n.Manga.Title, n.Manga.Cover), n.Manga.SourceID)) {
+		if !a.offHome(a.strayFrom(a.mangaRef(n.Manga.ID, n.Manga.Title, n.Manga.Cover), n.Manga.SourceID)) {
 			nodes = append(nodes, n)
 		}
 	}
@@ -182,7 +188,7 @@ func (a *app) writeContinueWidget(p *homePage) {
 	for _, r := range picked.reads {
 		m := a.homeManga(r)
 		pr := progressOf(r)
-		blur := in.blur && a.isNSFW(m)
+		blur := a.coverHidden(m)
 		works = append(works, continueWrite{
 			item: widgetsnap.ContinueItem{
 				Manga: r.Manga, Chapter: r.Target.Chapter.ID, Title: r.title, ChapterName: r.Target.Chapter.Name,

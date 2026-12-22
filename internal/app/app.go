@@ -257,6 +257,7 @@ type app struct {
 	marks           markState
 	laterList       laterList
 	awayState       awayState
+	shelfShows      shelfDisplay
 	nsfwRevealed    bool                // Shift+H temporarily reveals all NSFW entries without persisting the choice.
 	toasts          []ui.Toast          // Toasts to hand to the window on the next frame; see feedback.go.
 	floorMarks      []*float32          // Bottom offsets of active floating bars; see raiseFloor.

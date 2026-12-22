@@ -96,12 +96,14 @@ func shelfIcon(name string) string {
 // they always match its membership.
 type shelfDefs struct {
 	loaded bool
+	rev    int
 	list   []backend.CategoryDetail // Nil on servers without shelf support.
 }
 
 func (a *app) acceptShelfDefs(list []backend.CategoryDetail) {
 	d := &a.shelfDefs
 	d.loaded = true
+	d.rev++
 	// A failed capability probe falls back to the plain library. Keep the
 	// definitions already known rather than renaming every preset meanwhile.
 	if list != nil {
