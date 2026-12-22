@@ -1535,7 +1535,7 @@ func (a *app) readerView() {
 			ui.Shortcut(0, ui.KeyEscape, act(a.closeReader))
 			a.readerStage(bg, func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).
-					Children(func() { spinner().Label(m.CommonLoading()) })
+					Children(func() { a.readerThemed(nil, func() { spinner().Label(m.CommonLoading()) }) })
 				ui.Show(live(func() bool { return !a.motion.entering() }), func() {
 					a.dragStrip()
 					navGlass(ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return pastLights(edge) }), style.Height(barH), style.Padding(barPad-1), style.Radius(capsR), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
@@ -1911,15 +1911,19 @@ func (a *app) pageBody(i int) {
 			return muted
 		}
 		m := locales.In(c.Locale())
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12), style.Padding(80, 24)).Children(func() {
-			ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
-			ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
-			at := a.reader.key(a.reader.pages[i])
-			ui.Button(m.ReaderRetry()).OnClick(act(func() { a.retryPage(at) }))
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(80, 24)).Children(func() {
+			a.readerThemed([]style.Attr{style.Align(style.Center), style.Gap(12)}, func() {
+				ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
+				ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
+				at := a.reader.key(a.reader.pages[i])
+				kitButton(m.ReaderRetry(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).OnClick(act(func() { a.retryPage(at) }))
+			})
 		})
 		return
 	}
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		a.readerThemed(nil, func() { spinner() })
+	})
 }
 
 func (a *app) pagedView(showTurn func() bool) {

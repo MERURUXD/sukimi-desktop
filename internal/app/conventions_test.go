@@ -283,6 +283,19 @@ func TestSpinnersUseKubaiLoader(t *testing.T) {
 	})
 }
 
+// Use kitButton or softButton instead of bare ui.Button so buttons share high-contrast, motion, and surface tokens.
+func TestButtonsUseKit(t *testing.T) {
+	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
+		file := filepath.Base(pos.Filename)
+		if file == "lab.go" || strings.HasPrefix(file, "lab_") {
+			return
+		}
+		if pkg, name := selectorCall(call); pkg == "ui" && name == "Button" {
+			t.Errorf("%s uses ui.Button directly; use kitButton or softButton for buttons", pos)
+		}
+	})
+}
+
 func TestSwitchesUseToggle(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		pkg, name := selectorCall(call)
