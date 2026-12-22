@@ -487,9 +487,11 @@ func (a *app) endView(e *readerEnd) {
 					if s.title != endFinal {
 						return
 					}
-					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-						ui.Text(m.ReaderEndUnread(s.unread)).Style(style.FontSize(fontSmall), style.TextColor(muted))
-						kitButton(m.ReaderEndRead(s.first.chapter().name), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
+					ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MaxWidth(560), style.MinWidth(0)).Children(func() {
+						ui.Text(m.ReaderEndUnread(s.unread)).Style(style.FontSize(fontSmall), style.TextColor(muted), style.SingleLine(true), style.NoShrink(true))
+						readLabel := m.ReaderEndRead(s.first.chapter().name)
+						kitButton(readLabel, kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Shrink: true, Tooltip: readLabel}).
+							Style(style.MinWidth(0)).
 							OnClick(act(func() { a.readEnd(s.first) }))
 					})
 				})
