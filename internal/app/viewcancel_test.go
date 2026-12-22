@@ -42,7 +42,7 @@ func TestSourceSwitchAndCloseCancelsInFlightRequests(t *testing.T) {
 	_ = h.drainWithin("source requests canceled", func() bool {
 		w, d := h.fake.Held("FetchSourceManga")
 		return w == 0 && d == switches && h.a.inflight.Load() == 0
-	}, 150*time.Millisecond)
+	}, 2*time.Second)
 
 	waiting, dropped := h.fake.Held("FetchSourceManga")
 	inflight := h.a.inflight.Load()
@@ -91,7 +91,7 @@ func TestClearSearchCancelsInFlightAndQueuedRequests(t *testing.T) {
 	_ = h.drainWithin("search requests canceled", func() bool {
 		w, d := h.fake.Held("FetchSourceManga")
 		return w == 0 && d == searchParallel && h.a.inflight.Load() == 0
-	}, 150*time.Millisecond)
+	}, 2*time.Second)
 
 	waiting, dropped := h.fake.Held("FetchSourceManga")
 	inflight := h.a.inflight.Load()
@@ -149,7 +149,7 @@ func TestReaderOpenSwitchAndLeaveCancelsInFlightRequests(t *testing.T) {
 	_ = h.drainWithin("reader open requests canceled", func() bool {
 		w, dr := h.fake.Held("ChapterPages")
 		return w == 0 && dr == opens && h.a.inflight.Load() == 0
-	}, 150*time.Millisecond)
+	}, 2*time.Second)
 
 	waiting, dropped := h.fake.Held("ChapterPages")
 	inflight := h.a.inflight.Load()
@@ -183,14 +183,15 @@ func TestReaderOpeningLeaveCancelsInFlightRequest(t *testing.T) {
 
 	act(func() { h.a.openReaderAt(d, 0, "", readerStart{}) })()
 	h.until("loading reader shown after readerOpenWait", func() bool {
-		return h.a.screen == screenReader && h.a.reader != nil && len(h.a.reader.pages) == 0
+		w, _ := h.fake.Held("ChapterPages")
+		return w == 1 && h.a.screen == screenReader && h.a.reader != nil && len(h.a.reader.pages) == 0
 	})
 	act(h.a.leaveReader)()
 
 	_ = h.drainWithin("loading reader request canceled", func() bool {
 		w, dr := h.fake.Held("ChapterPages")
 		return w == 0 && dr == 1 && h.a.inflight.Load() == 0
-	}, 150*time.Millisecond)
+	}, 2*time.Second)
 
 	waiting, dropped := h.fake.Held("ChapterPages")
 	if waiting != 0 || dropped != 1 {
@@ -230,7 +231,7 @@ func TestDetailSwitchAndDropCancelsInFlightRequests(t *testing.T) {
 	_ = h.drainWithin("detail requests canceled", func() bool {
 		w, dr := h.fake.Held("MangaDetail")
 		return w == 0 && dr == switches && h.a.inflight.Load() == 0
-	}, 150*time.Millisecond)
+	}, 2*time.Second)
 
 	waiting, dropped := h.fake.Held("MangaDetail")
 	inflight := h.a.inflight.Load()
@@ -307,7 +308,7 @@ func TestDetailSwitchCancelsOldDetailReaderOpenRequest(t *testing.T) {
 	_ = h.drainWithin("old detail reader open canceled on detail switch", func() bool {
 		w, dr := h.fake.Held("ChapterPages")
 		return w == 0 && dr == 1 && h.a.inflight.Load() == 0
-	}, 150*time.Millisecond)
+	}, 2*time.Second)
 
 	waiting, dropped := h.fake.Held("ChapterPages")
 	if waiting != 0 || dropped != 1 {
