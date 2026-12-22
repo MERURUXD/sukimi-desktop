@@ -28,6 +28,7 @@ type manga struct {
 	id                  int
 	work                *shelfWork // only set on grouped library cards
 	title, author, path string
+	writer              string // The author alone, as smart shelf rules compare it.
 	search              string
 	categories          []int // excludes the shelved category
 	presets             []int // hidden Favorite and Read Later preset categories; they still count for category NSFW marks
@@ -363,6 +364,7 @@ func libraryManga(n backend.Manga) *manga {
 		updated: max(n.LatestFetchedAt, n.LatestUploadedAt),
 	}
 	m.author = strings.Join(slices.DeleteFunc([]string{n.Author, n.Artist}, func(s string) bool { return s == "" }), " / ")
+	m.writer = n.Author
 	m.search = strings.ToLower(m.title + "\n" + m.author)
 	m.genre = n.Genre
 	m.categories, m.presets, m.shelved = splitShelf(n.Categories)

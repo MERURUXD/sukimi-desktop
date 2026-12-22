@@ -39742,3 +39742,399 @@ func ShelfErrorBusy() string {
 func (msgs Messages) ShelfErrorBusy() string {
 	return Catalog.Format(msgs.locale, "shelfErrorBusy", nil)
 }
+
+// ShelfRuleField says "{field, select, started {阅读进度} unread {未读} lastReadDays {上次阅读} updatedDays {更新时间} genre {…"
+// in the language the app shows.
+func ShelfRuleField(field string) string {
+	return Catalog.Say("shelfRuleField", map[string]any{"field": field})
+}
+
+// ShelfRuleField says "{field, select, started {阅读进度} unread {未读} lastReadDays {上次阅读} updatedDays {更新时间} genre {…"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleField(field string) string {
+	return Catalog.Format(msgs.locale, "shelfRuleField", map[string]any{"field": field})
+}
+
+// ShelfRuleIn says "{op, select, isNot {不在} other {在}}"
+// in the language the app shows.
+func ShelfRuleIn(op string) string {
+	return Catalog.Say("shelfRuleIn", map[string]any{"op": op})
+}
+
+// ShelfRuleIn says "{op, select, isNot {不在} other {在}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleIn(op string) string {
+	return Catalog.Format(msgs.locale, "shelfRuleIn", map[string]any{"op": op})
+}
+
+// ShelfRuleHas says "{op, select, isNot {没有} other {有}}"
+// in the language the app shows.
+func ShelfRuleHas(op string) string {
+	return Catalog.Say("shelfRuleHas", map[string]any{"op": op})
+}
+
+// ShelfRuleHas says "{op, select, isNot {没有} other {有}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleHas(op string) string {
+	return Catalog.Format(msgs.locale, "shelfRuleHas", map[string]any{"op": op})
+}
+
+// ShelfRuleIs says "{op, select, isNot {不是} other {是}}"
+// in the language the app shows.
+func ShelfRuleIs(op string) string {
+	return Catalog.Say("shelfRuleIs", map[string]any{"op": op})
+}
+
+// ShelfRuleIs says "{op, select, isNot {不是} other {是}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleIs(op string) string {
+	return Catalog.Format(msgs.locale, "shelfRuleIs", map[string]any{"op": op})
+}
+
+// ShelfRuleCompare says "{op, select, gte {至少} lte {最多} other {正好}}"
+// in the language the app shows.
+func ShelfRuleCompare(op string) string {
+	return Catalog.Say("shelfRuleCompare", map[string]any{"op": op})
+}
+
+// ShelfRuleCompare says "{op, select, gte {至少} lte {最多} other {正好}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleCompare(op string) string {
+	return Catalog.Format(msgs.locale, "shelfRuleCompare", map[string]any{"op": op})
+}
+
+// ShelfRuleDays says "{op, select, gte {至少} lte {在最近} other {正好}}"
+// in the language the app shows.
+func ShelfRuleDays(op string) string {
+	return Catalog.Say("shelfRuleDays", map[string]any{"op": op})
+}
+
+// ShelfRuleDays says "{op, select, gte {至少} lte {在最近} other {正好}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleDays(op string) string {
+	return Catalog.Format(msgs.locale, "shelfRuleDays", map[string]any{"op": op})
+}
+
+// ShelfRuleDaysUnit says "{op, select, lte {{count, plural, other {天内}}} other {{count, plural, other {天前}}}}"
+// in the language the app shows.
+func ShelfRuleDaysUnit(op string, count int) string {
+	return Catalog.Say("shelfRuleDaysUnit", map[string]any{"op": op, "count": count})
+}
+
+// ShelfRuleDaysUnit says "{op, select, lte {{count, plural, other {天内}}} other {{count, plural, other {天前}}}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleDaysUnit(op string, count int) string {
+	return Catalog.Format(msgs.locale, "shelfRuleDaysUnit", map[string]any{"op": op, "count": count})
+}
+
+// ShelfRuleChapters says "{count, plural, other {话}}"
+// in the language the app shows.
+func ShelfRuleChapters(count int) string {
+	return Catalog.Say("shelfRuleChapters", map[string]any{"count": count})
+}
+
+// ShelfRuleChapters says "{count, plural, other {话}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleChapters(count int) string {
+	return Catalog.Format(msgs.locale, "shelfRuleChapters", map[string]any{"count": count})
+}
+
+// ShelfRuleMinutes says "{count, plural, other {分钟}}"
+// in the language the app shows.
+func ShelfRuleMinutes(count int) string {
+	return Catalog.Say("shelfRuleMinutes", map[string]any{"count": count})
+}
+
+// ShelfRuleMinutes says "{count, plural, other {分钟}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleMinutes(count int) string {
+	return Catalog.Format(msgs.locale, "shelfRuleMinutes", map[string]any{"count": count})
+}
+
+// ShelfRuleStarted says "{op, select, isNot {未开始} other {已开始}}"
+// in the language the app shows.
+func ShelfRuleStarted(op string) string {
+	return Catalog.Say("shelfRuleStarted", map[string]any{"op": op})
+}
+
+// ShelfRuleStarted says "{op, select, isNot {未开始} other {已开始}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleStarted(op string) string {
+	return Catalog.Format(msgs.locale, "shelfRuleStarted", map[string]any{"op": op})
+}
+
+// ShelfRuleGoneSource says "书库里没有的来源"
+// in the language the app shows.
+func ShelfRuleGoneSource() string {
+	return Catalog.Say("shelfRuleGoneSource", nil)
+}
+
+// ShelfRuleGoneSource says "书库里没有的来源"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleGoneSource() string {
+	return Catalog.Format(msgs.locale, "shelfRuleGoneSource", nil)
+}
+
+// ShelfRuleGoneShelf says "已删除的书架"
+// in the language the app shows.
+func ShelfRuleGoneShelf() string {
+	return Catalog.Say("shelfRuleGoneShelf", nil)
+}
+
+// ShelfRuleGoneShelf says "已删除的书架"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleGoneShelf() string {
+	return Catalog.Format(msgs.locale, "shelfRuleGoneShelf", nil)
+}
+
+// ShelfRuleUnknown says "当前版本不支持的条件"
+// in the language the app shows.
+func ShelfRuleUnknown() string {
+	return Catalog.Say("shelfRuleUnknown", nil)
+}
+
+// ShelfRuleUnknown says "当前版本不支持的条件"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleUnknown() string {
+	return Catalog.Format(msgs.locale, "shelfRuleUnknown", nil)
+}
+
+// ShelfRuleChoose says "选择…"
+// in the language the app shows.
+func ShelfRuleChoose() string {
+	return Catalog.Say("shelfRuleChoose", nil)
+}
+
+// ShelfRuleChoose says "选择…"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleChoose() string {
+	return Catalog.Format(msgs.locale, "shelfRuleChoose", nil)
+}
+
+// ShelfRuleNumber says "{field}的数值"
+// in the language the app shows.
+func ShelfRuleNumber(field string) string {
+	return Catalog.Say("shelfRuleNumber", map[string]any{"field": field})
+}
+
+// ShelfRuleNumber says "{field}的数值"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleNumber(field string) string {
+	return Catalog.Format(msgs.locale, "shelfRuleNumber", map[string]any{"field": field})
+}
+
+// ShelfRulePart says "{part, select, field {条件} op {比较方式} match {满足方式} other {值}}"
+// in the language the app shows.
+func ShelfRulePart(part string) string {
+	return Catalog.Say("shelfRulePart", map[string]any{"part": part})
+}
+
+// ShelfRulePart says "{part, select, field {条件} op {比较方式} match {满足方式} other {值}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRulePart(part string) string {
+	return Catalog.Format(msgs.locale, "shelfRulePart", map[string]any{"part": part})
+}
+
+// ShelfRuleAdd says "添加条件"
+// in the language the app shows.
+func ShelfRuleAdd() string {
+	return Catalog.Say("shelfRuleAdd", nil)
+}
+
+// ShelfRuleAdd says "添加条件"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleAdd() string {
+	return Catalog.Format(msgs.locale, "shelfRuleAdd", nil)
+}
+
+// ShelfRuleRemove says "删除条件「{rule}」"
+// in the language the app shows.
+func ShelfRuleRemove(rule string) string {
+	return Catalog.Say("shelfRuleRemove", map[string]any{"rule": rule})
+}
+
+// ShelfRuleRemove says "删除条件「{rule}」"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleRemove(rule string) string {
+	return Catalog.Format(msgs.locale, "shelfRuleRemove", map[string]any{"rule": rule})
+}
+
+// ShelfRuleRemoved says "已删除「{rule}」"
+// in the language the app shows.
+func ShelfRuleRemoved(rule string) string {
+	return Catalog.Say("shelfRuleRemoved", map[string]any{"rule": rule})
+}
+
+// ShelfRuleRemoved says "已删除「{rule}」"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleRemoved(rule string) string {
+	return Catalog.Format(msgs.locale, "shelfRuleRemoved", map[string]any{"rule": rule})
+}
+
+// ShelfRuleMatch says "{match, select, any {任一} other {全部}}"
+// in the language the app shows.
+func ShelfRuleMatch(match string) string {
+	return Catalog.Say("shelfRuleMatch", map[string]any{"match": match})
+}
+
+// ShelfRuleMatch says "{match, select, any {任一} other {全部}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleMatch(match string) string {
+	return Catalog.Format(msgs.locale, "shelfRuleMatch", map[string]any{"match": match})
+}
+
+// ShelfRuleMatchBefore says "符合"
+// in the language the app shows.
+func ShelfRuleMatchBefore() string {
+	return Catalog.Say("shelfRuleMatchBefore", nil)
+}
+
+// ShelfRuleMatchBefore says "符合"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleMatchBefore() string {
+	return Catalog.Format(msgs.locale, "shelfRuleMatchBefore", nil)
+}
+
+// ShelfRuleMatchAfter says "条件的作品"
+// in the language the app shows.
+func ShelfRuleMatchAfter() string {
+	return Catalog.Say("shelfRuleMatchAfter", nil)
+}
+
+// ShelfRuleMatchAfter says "条件的作品"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleMatchAfter() string {
+	return Catalog.Format(msgs.locale, "shelfRuleMatchAfter", nil)
+}
+
+// ShelfRuleMatchOne says "符合这个条件的作品"
+// in the language the app shows.
+func ShelfRuleMatchOne() string {
+	return Catalog.Say("shelfRuleMatchOne", nil)
+}
+
+// ShelfRuleMatchOne says "符合这个条件的作品"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleMatchOne() string {
+	return Catalog.Format(msgs.locale, "shelfRuleMatchOne", nil)
+}
+
+// ShelfRuleStart says "从常用条件开始，或自己添加"
+// in the language the app shows.
+func ShelfRuleStart() string {
+	return Catalog.Say("shelfRuleStart", nil)
+}
+
+// ShelfRuleStart says "从常用条件开始，或自己添加"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleStart() string {
+	return Catalog.Format(msgs.locale, "shelfRuleStart", nil)
+}
+
+// ShelfRuleStarter says "{kind, select, stash {攒够了} idle {很久没读} other {最近更新}}"
+// in the language the app shows.
+func ShelfRuleStarter(kind string) string {
+	return Catalog.Say("shelfRuleStarter", map[string]any{"kind": kind})
+}
+
+// ShelfRuleStarter says "{kind, select, stash {攒够了} idle {很久没读} other {最近更新}}"
+// in the language of msgs.
+func (msgs Messages) ShelfRuleStarter(kind string) string {
+	return Catalog.Format(msgs.locale, "shelfRuleStarter", map[string]any{"kind": kind})
+}
+
+// ShelfRulesUnfinished says "还有条件没填好"
+// in the language the app shows.
+func ShelfRulesUnfinished() string {
+	return Catalog.Say("shelfRulesUnfinished", nil)
+}
+
+// ShelfRulesUnfinished says "还有条件没填好"
+// in the language of msgs.
+func (msgs Messages) ShelfRulesUnfinished() string {
+	return Catalog.Format(msgs.locale, "shelfRulesUnfinished", nil)
+}
+
+// ShelfIconChange says "换图标"
+// in the language the app shows.
+func ShelfIconChange() string {
+	return Catalog.Say("shelfIconChange", nil)
+}
+
+// ShelfIconChange says "换图标"
+// in the language of msgs.
+func (msgs Messages) ShelfIconChange() string {
+	return Catalog.Format(msgs.locale, "shelfIconChange", nil)
+}
+
+// ShelfSmartNew says "新建智能书架"
+// in the language the app shows.
+func ShelfSmartNew() string {
+	return Catalog.Say("shelfSmartNew", nil)
+}
+
+// ShelfSmartNew says "新建智能书架"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartNew() string {
+	return Catalog.Format(msgs.locale, "shelfSmartNew", nil)
+}
+
+// ShelfSmartNewHint says "按条件自动收录书库里的作品"
+// in the language the app shows.
+func ShelfSmartNewHint() string {
+	return Catalog.Say("shelfSmartNewHint", nil)
+}
+
+// ShelfSmartNewHint says "按条件自动收录书库里的作品"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartNewHint() string {
+	return Catalog.Format(msgs.locale, "shelfSmartNewHint", nil)
+}
+
+// ShelfSmartNewFailed says "无法新建智能书架：{detail}"
+// in the language the app shows.
+func ShelfSmartNewFailed(detail string) string {
+	return Catalog.Say("shelfSmartNewFailed", map[string]any{"detail": detail})
+}
+
+// ShelfSmartNewFailed says "无法新建智能书架：{detail}"
+// in the language of msgs.
+func (msgs Messages) ShelfSmartNewFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "shelfSmartNewFailed", map[string]any{"detail": detail})
+}
+
+// ShelfEditDiscard says "{kind, select, new {放弃新建？} other {放弃更改？}}"
+// in the language the app shows.
+func ShelfEditDiscard(kind string) string {
+	return Catalog.Say("shelfEditDiscard", map[string]any{"kind": kind})
+}
+
+// ShelfEditDiscard says "{kind, select, new {放弃新建？} other {放弃更改？}}"
+// in the language of msgs.
+func (msgs Messages) ShelfEditDiscard(kind string) string {
+	return Catalog.Format(msgs.locale, "shelfEditDiscard", map[string]any{"kind": kind})
+}
+
+// ShelfEditKeep says "继续编辑"
+// in the language the app shows.
+func ShelfEditKeep() string {
+	return Catalog.Say("shelfEditKeep", nil)
+}
+
+// ShelfEditKeep says "继续编辑"
+// in the language of msgs.
+func (msgs Messages) ShelfEditKeep() string {
+	return Catalog.Format(msgs.locale, "shelfEditKeep", nil)
+}
+
+// ShelfEditDrop says "放弃"
+// in the language the app shows.
+func ShelfEditDrop() string {
+	return Catalog.Say("shelfEditDrop", nil)
+}
+
+// ShelfEditDrop says "放弃"
+// in the language of msgs.
+func (msgs Messages) ShelfEditDrop() string {
+	return Catalog.Format(msgs.locale, "shelfEditDrop", nil)
+}

@@ -179,6 +179,7 @@ type app struct {
 	smartShelves    *smartShelvesState
 	shelfDefs       shelfDefs
 	shelfManage     shelfManage
+	shelfEditor     *shelfEditor // Nil while its dialog is closed.
 	shelfWrites     shelfWrites
 	migration       *migrationState
 	migrationSearch *migrationSearch
@@ -396,7 +397,7 @@ func (a *app) resetSession() {
 	a.libraryAdd = nil
 	a.categoryManager = nil
 	a.smartShelves = nil
-	a.shelfDefs, a.shelfWrites, a.shelfManage = shelfDefs{}, shelfWrites{}, shelfManage{}
+	a.shelfDefs, a.shelfWrites, a.shelfManage, a.shelfEditor = shelfDefs{}, shelfWrites{}, shelfManage{}, nil
 	// Settings drafts and category editors belong to the old server. Do not
 	// let a later save submit those values to the new server.
 	a.drafts = settingsDrafts{}
