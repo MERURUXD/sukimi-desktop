@@ -219,7 +219,8 @@ const (
 )
 
 // Watch follows Shiki's library check and data change events. It seeds the job list from the status endpoint after connecting,
-// Then apply job events. On reconnect, invalidate all data after reseeding because events may have been missed. Stop on ErrNoToken.
+// Then apply job events. On reconnect, or when data was read before the first connection, invalidate all data after reseeding
+// because events may have been missed. Stop on ErrNoToken.
 func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 	wait := retryFirst
 	first := true
@@ -255,6 +256,7 @@ func (s *Session) watchOnce(ctx context.Context, c *client.Client, w backend.Wat
 	// A connection that closes immediately (for example, during shutdown or when a proxy cuts the stream) is not a recovery.
 	// Reset the backoff only after it survives retryMax, so repeated short connections do not reload the library once a second.
 	since := time.Now()
+	missed := !*first || w.Loaded != nil && w.Loaded()
 	if !*first {
 		// Reconnects can follow a server restart or upgrade. Drop the cached API capabilities on reconnect,
 		// so subsequent calls re-probe instead of assuming features from the previous server version.
@@ -263,7 +265,7 @@ func (s *Session) watchOnce(ctx context.Context, c *client.Client, w backend.Wat
 		s.mu.Unlock()
 	}
 	w.Live(true)
-	err = s.follow(attemptCtx, events, w, !*first)
+	err = s.follow(attemptCtx, events, w, missed)
 	*first = false
 	w.Live(false)
 	if time.Since(since) >= retryMax {
@@ -273,7 +275,7 @@ func (s *Session) watchOnce(ctx context.Context, c *client.Client, w backend.Wat
 }
 
 // follow handles events on one connection until it closes. The stream is already subscribed, so events can queue while status is fetched.
-func (s *Session) follow(ctx context.Context, events <-chan api.Event, w backend.Watcher, again bool) error {
+func (s *Session) follow(ctx context.Context, events <-chan api.Event, w backend.Watcher, missed bool) error {
 	st, err := s.status(ctx)
 	if err != nil {
 		return err
@@ -283,7 +285,7 @@ func (s *Session) follow(ctx context.Context, events <-chan api.Event, w backend
 		running[j.ID] = j
 	}
 	w.Job(jobOf(running))
-	if again && w.Changed != nil {
+	if missed && w.Changed != nil {
 		w.Changed(backend.ChangedAll)
 	}
 	for ev := range events {

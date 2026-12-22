@@ -88,7 +88,7 @@ type updateDay struct {
 }
 
 func (a *app) subscribe() {
-	s, gen, ctx := a.conn, a.gen, a.sessionCtx
+	s, gen, ctx, read := a.conn, a.gen, a.sessionCtx, a.libraryRead
 	onLive := func(up bool) {
 		a.post(func() {
 			if gen != a.gen {
@@ -116,7 +116,7 @@ func (a *app) subscribe() {
 				a.changed(ch)
 			}
 		})
-	}})
+	}, Loaded: read.Load})
 }
 
 func jobOf(j backend.UpdateJob) updateJob { return updateJob{j.Running, j.Done, j.Total} }

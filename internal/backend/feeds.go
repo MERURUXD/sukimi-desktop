@@ -84,6 +84,11 @@ type Watcher struct {
 	// invalidates everything because events may have been missed. Backends
 	// without change events, such as Suwayomi, do not call it.
 	Changed func(Change)
+	// Loaded reports whether data has already been read. Changes made between
+	// that read and the first connection were not pushed, so such a connection
+	// invalidates everything like a reconnect. It is optional and is called
+	// from the watching goroutine.
+	Loaded func() bool
 }
 
 // Change is an invalidation event; several categories can be present at once.
