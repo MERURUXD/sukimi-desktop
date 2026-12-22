@@ -517,7 +517,7 @@ func (a *app) searchBar() {
 			touch()
 		}
 	})
-	floatIslandLive("search-island", stuck, func() { a.searchIsland(s) })
+	a.floatIslandLive("search-island", stuck, func() { a.searchIsland(s) })
 }
 
 func (a *app) searchIsland(s *search) {

@@ -655,7 +655,7 @@ func (a *app) browseBar() {
 				touch()
 			}
 		})
-		floatIslandLive("browse-island", stuck, func() { a.browseIsland(b) })
+		a.floatIslandLive("browse-island", stuck, func() { a.browseIsland(b) })
 	})
 }
 

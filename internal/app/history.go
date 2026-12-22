@@ -493,7 +493,7 @@ func (a *app) historyBar() {
 	if h == nil {
 		return
 	}
-	floatIslandLive("history-island", live(func() bool { return h.bar.stuck(&h.list) }), func() { a.historyIsland(h) })
+	a.floatIslandLive("history-island", live(func() bool { return h.bar.stuck(&h.list) }), func() { a.historyIsland(h) })
 }
 
 func (a *app) historyIsland(h *history) {

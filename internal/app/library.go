@@ -1232,40 +1232,40 @@ func topEdgeScrimLive(key string, show func() bool) {
 }
 
 // Show the glass island when the page toolbar scrolls out of view.
-func floatIsland(key string, show bool, body func()) {
+func (a *app) floatIsland(key string, show bool, body func()) {
 	if !show {
 		return
 	}
-	host := ui.Row().Key(key).PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-barPad), style.Right(capsRoom()), style.Height(barH))
+	host := ui.Row().Key(key).PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-barPad), style.Right(live(a.capsRoom)), style.Height(barH))
 	host.Children(func() {
 		pill := ui.Row().Key("pill").DragWindow().Style(style.Height(barH), style.MinWidth(0), style.Padding(barPad-1), style.Gap(2), style.Align(style.Center), style.Radius(capsR))
 		navGlass(pill).Children(body)
 	})
 }
 
-func floatIslandLive(key string, show func() bool, body func()) {
+func (a *app) floatIslandLive(key string, show func() bool, body func()) {
 	reduce := kitPrefs().ReduceMotion
 	p := ui.NewAnimated(boolF(ui.Untrack(show)), islandSpring)
-	a := ui.NewAnimated(boolF(ui.Untrack(show)), islandFade)
+	alpha := ui.NewAnimated(boolF(ui.Untrack(show)), islandFade)
 	ui.Watch(show, func(v, _ bool) {
 		target := boolF(v)
 		if reduce {
 			p.Jump(target)
-			a.Jump(target)
+			alpha.Jump(target)
 		} else {
 			p.Set(target)
-			a.Set(target)
+			alpha.Set(target)
 		}
 	})
-	ui.Show(func() bool { return show() || p.Get() > 0.002 || a.Get() > 0.002 }, func() {
-		host := ui.Row().Key(key).PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-barPad), style.Right(capsRoom()), style.Height(barH))
+	ui.Show(func() bool { return show() || p.Get() > 0.002 || alpha.Get() > 0.002 }, func() {
+		host := ui.Row().Key(key).PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-barPad), style.Right(live(a.capsRoom)), style.Height(barH))
 		host.Children(func() {
 			pill := ui.Row().Key("pill").DragWindow().IgnoreInput(func() bool { return !show() }).Style(
 				style.Height(barH), style.MinWidth(0), style.Padding(barPad-1), style.Gap(2),
 				style.Align(style.Center), style.Radius(capsR), style.Origin(0.5, 0),
 				style.Y(func() float32 { return lerp(-16, 0, p.Get()) }),
 				style.Scale(func() float32 { return lerp(0.95, 1, p.Get()) }),
-				style.Opacity(func() float32 { return clamp01(a.Get()) }),
+				style.Opacity(func() float32 { return clamp01(alpha.Get()) }),
 			)
 			navGlass(pill).Children(body)
 		})
@@ -1447,7 +1447,7 @@ func (a *app) libraryBar() {
 		}
 		return a.shelfStuck()
 	})
-	floatIslandLive("shelf-island", show, func() { a.libraryIsland() })
+	a.floatIslandLive("shelf-island", show, func() { a.libraryIsland() })
 }
 
 func (a *app) libraryIsland() {

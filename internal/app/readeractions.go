@@ -104,34 +104,11 @@ func (a *app) toggleFullScreen() {
 	a.readerEnteredFull = !wasFull
 }
 
-// toggleWindowFullScreen toggles fullscreen as a window-level action, not owned by the reader.
-func (a *app) toggleWindowFullScreen() {
-	if a.shell.setFullScreen == nil {
-		return
-	}
-	a.shell.setFullScreen(!a.isFullScreen())
-	a.readerEnteredFull = false
-}
-
 func (a *app) leaveFullScreen() {
 	if a.readerEnteredFull && a.isFullScreen() && a.shell.setFullScreen != nil {
 		a.shell.setFullScreen(false)
 	}
 	a.readerEnteredFull = false
-}
-
-func (a *app) handleFullScreenShortcut() {
-	if macUI || a.closeAsk != nil || a.anyMenuOpen() {
-		return
-	}
-	a.toggleWindowFullScreen()
-}
-
-func (a *app) handleSettingsShortcut() {
-	if macUI || a.closeAsk != nil || a.anyMenuOpen() {
-		return
-	}
-	a.openSettingsCommand()
 }
 
 func (a *app) toggleMode() {

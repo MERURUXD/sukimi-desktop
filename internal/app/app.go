@@ -599,11 +599,6 @@ func (a *app) view() {
 	})
 
 	themeScope(func() {
-		// Register desktop shortcuts outside screen switching on non-macOS platforms; macOS binds Cmd+, and Ctrl+Cmd+F via macMenu.
-		ui.Show(live(func() bool { return !macUI }), func() {
-			ui.Shortcut(0, ui.KeyF11, act(a.handleFullScreenShortcut))
-			ui.Shortcut(ui.Ctrl, ui.KeyComma, act(a.handleSettingsShortcut))
-		})
 		// A theme or preference change rebuilds the view. Read keyboard focus from the old sidebar while it still exists and restore it afterward.
 		a.navFocused = a.mainNav.Valid() && a.mainNav.Focused()
 		// Main pages capture session objects such as Home and the download queue.

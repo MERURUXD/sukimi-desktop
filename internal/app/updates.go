@@ -751,7 +751,7 @@ func (a *app) updatesBar() {
 	if u == nil {
 		return
 	}
-	floatIslandLive("updates-island", live(func() bool { return u.bar.stuck(&u.list) }), func() { a.updatesIsland(u) })
+	a.floatIslandLive("updates-island", live(func() bool { return u.bar.stuck(&u.list) }), func() { a.updatesIsland(u) })
 }
 
 func (a *app) updatesIsland(u *updates) {

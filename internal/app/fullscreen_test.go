@@ -1,8 +1,10 @@
 package app
 
 import (
+	"math"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -119,100 +121,59 @@ func TestFullScreenHidesWindowsChrome(t *testing.T) {
 	}
 }
 
-func TestWindowsDesktopShortcutsAndGuards(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.fake.Chapters, h.fake.Pages = 3, 3
-	h.a.cfg.Reading = "ltr"
+func TestFullScreenFloatIslandReclaimsCapsRoom(t *testing.T) {
+	if macUI {
+		t.Skip("Windows custom window controls inset test")
+	}
+	const winW = float32(1100)
 	full := false
-	h.a.shell.fullScreen = func() bool { return full }
-	h.a.shell.setFullScreen = func(v bool) { full = v }
-
-	// On connect screen, Ctrl+, must do nothing.
-	h.tt.Frame()
-	h.tt.Key(ui.Ctrl, ui.KeyComma)
-	h.tt.Frame()
-	if h.a.screen != screenConnect {
-		t.Fatalf("Ctrl+, on connect screen changed screen to %v", h.a.screen)
+	a := &app{
+		cfg:          &config{},
+		nsfwRevealed: true,
+		shell: shell{
+			fullScreen: func() bool { return full },
+		},
 	}
 
-	h.connect()
-	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	tt := ui.NewTester(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			a.floatIsland("static-island", true, func() {
+				ui.Box().Label("static-fill").Style(style.Width(winW), style.Shrink(1), style.MinWidth(0), style.Height(barBtn))
+			})
+			a.floatIslandLive("live-island", func() bool { return true }, func() {
+				ui.Box().Label("live-fill").Style(style.Width(winW), style.Shrink(1), style.MinWidth(0), style.Height(barBtn))
+			})
+		})
+	}, winW, 720)
+	defer tt.Close()
+	setPrefs(tt, ui.Preferences{ReduceMotion: true})
+	tt.Frame()
 
-	// F11 in main UI toggles window fullscreen and hides custom window buttons.
-	h.tt.Key(0, ui.KeyF11)
-	h.tt.Frame()
-	if !full {
-		t.Fatal("F11 did not enter fullscreen on Windows")
-	}
-	if h.tt.HasText(zh.ChromeClose()) {
-		t.Error("Custom close button remained visible after F11 fullscreen")
-	}
-
-	// Opening and exiting the reader preserves F11 window fullscreen.
-	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("reader", func() bool { return h.a.screen == screenReader })
-
-	// Ctrl+, in reader opens reader settings panel.
-	h.tt.Key(ui.Ctrl, ui.KeyComma)
-	h.tt.Frame()
-	if h.a.reader.pop != popSettings {
-		t.Fatalf("Ctrl+, in reader did not open settings panel: pop=%v", h.a.reader.pop)
-	}
-
-	// Dismiss panel and exit reader; F11 fullscreen must remain active.
-	act(func() { h.a.reader.pop = popNone })()
-	h.tt.Frame()
-	h.tt.Key(0, ui.KeyEscape)
-	h.until("return to details", func() bool { return h.a.screen == screenMain })
-	if !full {
-		t.Fatal("Exiting the reader cleared F11 window fullscreen")
+	wantNormalRight := winW - capsRoom() - (barPad - 1)
+	wantFullRight := winW - 14 - (barPad - 1)
+	check := func(phase string, want float32) {
+		t.Helper()
+		for _, label := range []string{"static-fill", "live-fill"} {
+			r, ok := tt.Find(label)
+			if !ok {
+				t.Fatalf("%s: could not find %q", phase, label)
+			}
+			got := r.X + r.W
+			if math.Abs(float64(got-want)) > 2 {
+				t.Errorf("%s: %s right edge = %.1f, want %.1f (±2)", phase, label, got, want)
+			}
+		}
 	}
 
-	// F11 again exits fullscreen.
-	h.tt.Key(0, ui.KeyF11)
-	h.tt.Frame()
-	if full {
-		t.Fatal("Second F11 did not exit fullscreen")
-	}
+	check("windowed", wantNormalRight)
 
-	// Close prompt modal guards both F11 and Ctrl+,.
-	act(func() { h.a.closeAsk = &closeAsk{open: true, pick: "tray"} })()
-	h.tt.Frame()
-	h.tt.Key(0, ui.KeyF11)
-	h.tt.Key(ui.Ctrl, ui.KeyComma)
-	h.tt.Frame()
-	if full || h.a.section == sectionSettings {
-		t.Fatalf("Close prompt did not block shortcuts: full=%v section=%q", full, h.a.section)
-	}
-	act(func() { h.a.closeAsk = nil })()
-	h.tt.Frame()
+	full = true
+	touch()
+	tt.Frame()
+	check("fullscreen", wantFullRight)
 
-	// Context menu guards both F11 and Ctrl+,.
-	act(func() { h.a.menu = &popMenu{label: "test"} })()
-	h.tt.Frame()
-	h.tt.Key(0, ui.KeyF11)
-	h.tt.Key(ui.Ctrl, ui.KeyComma)
-	h.tt.Frame()
-	if full || h.a.section == sectionSettings {
-		t.Fatalf("Open menu did not block shortcuts: full=%v section=%q", full, h.a.section)
-	}
-	act(func() { h.a.menu = nil })()
-	h.tt.Frame()
-
-	// Ctrl+, in main UI opens settings.
-	h.tt.Key(ui.Ctrl, ui.KeyComma)
-	h.tt.Frame()
-	if h.a.section != sectionSettings {
-		t.Fatalf("Ctrl+, in main UI did not open settings: section=%q", h.a.section)
-	}
-
-	// On macOS, F11 and Ctrl+, must not trigger the Windows shortcut handlers.
-	act(func() { h.a.goTo(sectionLib) })()
-	onMac(h)
-	h.tt.Key(0, ui.KeyF11)
-	h.tt.Key(ui.Ctrl, ui.KeyComma)
-	h.tt.Frame()
-	if full || h.a.section == sectionSettings {
-		t.Fatalf("macOS should not trigger Windows F11/Ctrl+, shortcuts: full=%v section=%q", full, h.a.section)
-	}
+	full = false
+	touch()
+	tt.Frame()
+	check("restored", wantNormalRight)
 }
