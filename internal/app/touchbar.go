@@ -231,23 +231,24 @@ func touchBarLabels(m locales.Messages) touchbar.Labels {
 	}
 }
 
-// touchBarSetters routes each Touch Bar preference change through the same action used by the reader panel.
+// touchBarSetters routes each Touch Bar preference change through the corresponding reader action;
+// mode, direction, and fit always target the current work to match the toolbar and D/M/Z shortcuts.
 var touchBarSetters = map[touchbar.Setting]func(a *app, in touchbar.Intent){
 	touchbar.SetMode: func(a *app, in touchbar.Intent) {
 		if in.Text == "strip" {
-			a.setMode("strip")
+			a.setWorkMode("strip")
 		} else {
-			a.setMode(a.reader.dir)
+			a.setWorkMode(a.reader.dir)
 		}
 	},
 	touchbar.SetDirection: func(a *app, in touchbar.Intent) {
 		if in.Text == "rtl" || in.Text == "ltr" {
-			a.setMode(in.Text)
+			a.setWorkMode(in.Text)
 		}
 	},
 	touchbar.SetTwoUp:  func(a *app, in touchbar.Intent) { a.setDouble(in.On) },
 	touchbar.SetOffset: func(a *app, in touchbar.Intent) { a.setOffsetFirst(in.On) },
-	touchbar.SetFit:    func(a *app, in touchbar.Intent) { a.setFit(in.Text) },
+	touchbar.SetFit:    func(a *app, in touchbar.Intent) { a.setWorkFit(in.Text) },
 	touchbar.SetGap:    func(a *app, in touchbar.Intent) { a.setGap(in.On) },
 	touchbar.SetStripWidth: func(a *app, in touchbar.Intent) {
 		a.reader.stripWidth = float64(min(stripMax, max(stripMin, in.Value)))
