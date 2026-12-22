@@ -138,44 +138,57 @@ func TestLibraryToolbarSkipsBackdrop(t *testing.T) {
 	}
 }
 
-// Covers slide under the sidebar in Browse and Search, and Home cards can be dragged there, so the panel and its labels must show what lies behind them.
-func TestSidebarReadsBackdropWherePagesReachUnderIt(t *testing.T) {
+// Cover strips slide under the sidebar and Home cards can be dragged there, so the panel and its labels must show what lies behind them, and only then.
+func TestSidebarReadsBackdropWhenContentReachesUnderIt(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	useGlassStyle(t, glassRegular)
-	h := newHarness(t, "NONE", nil, "self")
-	h.a.start()
-	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") && h.coversLanded() })
-	reads := func() (n int) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 30
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) == 30 })
+	check := func(where string, covered bool) {
+		t.Helper()
 		h.settle()
 		h.tt.Frame()
+		n := 0
 		for _, r := range backdropAreas(h.tt) {
 			if r.X+r.W <= sideRoom+60 {
 				n++
 			}
 		}
-		return n
+		if covered && n < 4 {
+			t.Errorf("%s: the sidebar ignores what lies behind it: %d backdrop reads", where, n)
+		}
+		if !covered && n != 1 {
+			t.Errorf("%s: the sidebar read its backdrop %d times, want once for its reflection", where, n)
+		}
 	}
-	if n := reads(); n != 1 {
-		t.Errorf("Library: the sidebar read its backdrop %d times, want once for its reflection", n)
-	}
-	act(func() { h.a.goTo(sectionBrowse) })()
-	if n := reads(); n < 4 {
-		t.Errorf("Browse: sidebar labels ignore the covers behind them: %d backdrop reads", n)
-	}
+	act(func() { h.a.goTo(sectionLib) })()
+	check("Library", false)
+
 	h.typeInto(zh.NavSearchAll(), "作品")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("search", func() bool { return h.a.section == sectionSearch && h.a.search != nil })
-	if n := reads(); n < 4 {
-		t.Errorf("Search: sidebar labels ignore the covers behind them: %d backdrop reads", n)
+	h.until("library row", func() bool {
+		return h.a.search != nil && h.a.search.lib.scroll != nil && h.a.search.lib.scroll.MaxX() > 0
+	})
+	check("Search", false)
+	card, ok := h.tt.AccessNamed(zh.BrowseCardOpenLabel(h.a.libraryHits("作品", 1)[0].title))
+	if !ok {
+		t.Fatal("no card in the library row")
 	}
+	h.tt.Scroll(card.Bounds.Center(), 300, 0)
+	check("Search with a row scrolled", true)
+	act(func() { h.a.goTo(sectionLib) })()
+	check("Library after leaving the scrolled row", false)
+	act(func() { h.a.goTo(sectionSearch) })()
+	check("Search with the row still scrolled", true)
+	h.a.search.lib.scroll.ScrollTo(0, 0)
+	check("Search with the row back at its start", false)
+
 	act(func() { h.a.goTo(sectionHome) })()
 	h.until("home", func() bool { return h.a.homePage != nil && h.a.homePage.loaded })
-	if n := reads(); n != 1 {
-		t.Errorf("Home: the sidebar read its backdrop %d times, want once for its reflection", n)
-	}
+	check("Home", false)
 	act(func() { h.a.homePage.editing = true })()
-	if n := reads(); n < 4 {
-		t.Errorf("Home while editing: sidebar labels ignore the card behind them: %d backdrop reads", n)
-	}
+	check("Home while editing", true)
 }
