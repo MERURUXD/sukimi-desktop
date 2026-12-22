@@ -141,7 +141,7 @@ func TestStorageTargets(t *testing.T) {
 
 func TestStorageSettings(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.a.cacheRoot = storageTemp(t)
+	h.useCacheRoot(storageTemp(t))
 	h.connect()
 	h.until("Home", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
 	h.a.cfg.Server = connect.LocalAddr

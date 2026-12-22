@@ -454,7 +454,9 @@ func (a *app) startCoverWorkers() {
 	jobs := make(chan coverJob, coverQueue)
 	a.coverJobs = jobs
 	for range coverWorkers {
+		a.coverWork.Add(1)
 		go func() {
+			defer a.coverWork.Done()
 			for {
 				var j coverJob
 				select {
