@@ -473,7 +473,7 @@ func (a *app) startCoverWorkers() {
 				if err != nil && ctx.Err() != nil {
 					continue
 				}
-				a.post(func() {
+				a.postCover(func() {
 					if gen != a.gen || j.m.path != j.src.path || j.m.coverStamp != j.src.stamp {
 						return
 					}

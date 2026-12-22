@@ -282,8 +282,9 @@ func (a *app) homeGrid(p *homePage, width func() float32) {
 	d := &p.drag
 	// Skip a relayout when measured width matches the first frame's window-based estimate, avoiding a second build of card contents.
 	fullW := ui.NewMemo(width)
+	// Covers land in bursts while Home scrolls. They change neither the layout nor the cards' data, and a new frame rebuilds every card.
 	frame := ui.NewMemoFunc(func() *homeFrame {
-		epoch.Get()
+		contentEpoch.Get()
 		full := fullW.Get()
 		p.full = full
 		cards, h := a.homeCards(p, full)
@@ -549,7 +550,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 			// Disable card content input in edit mode so any press on the card can begin a drag.
 			homeCardFace(k.mod, k.block, p.editing)
 		}
-		ui.DynamicOn(func() bool { return cur().block.sig != "" }, func(signed bool) {
+		ui.DynamicOn(func() bool { return cur().block.sig != nil }, func(signed bool) {
 			if !signed {
 				ui.Dynamic(face)
 				return
@@ -559,7 +560,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 				if sizing() {
 					return strconv.Itoa(int(width()))
 				}
-				return k.block.sig + strconv.FormatBool(p.editing)
+				return live(k.block.sig)() + strconv.FormatBool(p.editing)
 			}, func(string) {
 				// Rebuild on the block signature and edit state, or the current integer width while resizing. Do not track layout reads inside.
 				ui.Untrack(func() bool { face(); return true })

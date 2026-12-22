@@ -173,7 +173,7 @@ func TestToastCapsuleReveal(t *testing.T) {
 
 func checkCapsuleReveal(t *testing.T, readerNotice bool) {
 	for _, reduced := range []bool{false, true} {
-		epoch = ui.NewSignal(0)
+		resetEpoch()
 		a := &app{screen: screenReader}
 		view := a.toastView
 		height := barH
@@ -228,7 +228,7 @@ func checkCapsuleReveal(t *testing.T, readerNotice bool) {
 }
 
 func TestToastStackInputAndTimeout(t *testing.T) {
-	epoch = ui.NewSignal(0)
+	resetEpoch()
 	a := &app{screen: screenReader}
 	clicks := 0
 	tt := ui.NewTester(func() {

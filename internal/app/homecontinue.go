@@ -108,7 +108,7 @@ func contVeil(t *ui.Theme, a float32) style.Color {
 
 // continueBlock keeps its slot while loading or empty. The card can still be removed; page-level errors are shown by homeNotice.
 func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
-	return homeBlock{sig: a.contSig(p, w), body: func() {
+	return homeBlock{sig: func() string { return a.contSig(p, w) }, body: func() {
 		c := ui.Current()
 		r, ok := p.current()
 		switch {

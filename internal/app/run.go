@@ -49,6 +49,7 @@ func Run() {
 	launch := func(dir string, cfg *config, keys backend.Keyring) {
 		var win *mygo.Window
 		a := newApp(cfg, keys, func(fn func()) { win.Update(act(fn)) })
+		a.postCover = func(fn func()) { win.Update(actCovers(fn)) }
 		a.offlineRoot = offlineRoot(cfg, demo, dir)
 		a.fpsHUD = fpsHUDEnabled()
 		var reloadWidget func(kind string)

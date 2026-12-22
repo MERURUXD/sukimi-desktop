@@ -45,7 +45,9 @@ const (
 
 type app struct {
 	// post returns background results to the UI thread. The app uses Window.Update; tests queue callbacks.
-	post          func(func())
+	post func(func())
+	// postCover is post for covers alone, which arrive in bursts and do not touch contentEpoch.
+	postCover     func(func())
 	keys          backend.Keyring // Refresh tokens are scoped to the server.
 	cfg           *config
 	setAppearance func(mygo.ThemeSource)
@@ -308,7 +310,7 @@ type app struct {
 }
 
 func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
-	a := &app{post: post, keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
+	a := &app{post: post, postCover: post, keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
 	a.prefs = openPrefs(cfg)
