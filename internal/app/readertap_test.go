@@ -333,4 +333,76 @@ func TestZoomGlideInterruptSettlesDisplayedPose(t *testing.T) {
 			t.Errorf("reduceMotion zoom-out did not apply immediately: pose=%+v moving=%v", p, moving)
 		}
 	})
+
+	t.Run("zero-delta and ignored scroll events do not interrupt zoom glide", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		h.tt.Frame()
+
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.Advance(zoomGlideTime / 4)
+
+		now := testerNow(h.tt)
+		if p, moving := r.shownPose(now); !moving || p.zoom <= 1 || p.zoom >= clickZoom {
+			t.Fatalf("expected active zoom-in glide, got pose=%+v moving=%v", p, moving)
+		}
+
+		// Zero-delta trackpad phase events (e.g. macOS ScrollBegan/ScrollEnded on light touch)
+		// and ignored modifier-zoom events must not settle or clear the active glide.
+		ignored := []struct {
+			name string
+			ev   ui.ScrollEvent
+		}{
+			{"precise ScrollBegan zero-delta", ui.ScrollEvent{X: 500, Y: 400, Precise: true, Phase: ui.ScrollBegan}},
+			{"precise ScrollMoved zero-delta", ui.ScrollEvent{X: 500, Y: 400, Precise: true, Phase: ui.ScrollMoved}},
+			{"precise ScrollEnded zero-delta", ui.ScrollEvent{X: 500, Y: 400, Precise: true, Phase: ui.ScrollEnded}},
+			{"non-precise zero-delta", ui.ScrollEvent{X: 500, Y: 400}},
+			{"modifier zoom momentum", ui.ScrollEvent{X: 500, Y: 400, DY: 10, Mods: ui.Ctrl, Momentum: true}},
+			{"modifier zoom extra mod", ui.ScrollEvent{X: 500, Y: 400, DY: 10, Mods: ui.Ctrl | ui.Alt}},
+			{"modifier zoom zero DY", ui.ScrollEvent{X: 500, Y: 400, DX: 10, Mods: ui.Ctrl}},
+		}
+		for _, tc := range ignored {
+			h.a.pagedScroll(tc.ev, now)
+			p, moving := r.shownPose(now)
+			if !moving || r.zoom != clickZoom {
+				t.Fatalf("%s interrupted glide: r.zoom=%v shown=%+v moving=%v", tc.name, r.zoom, p, moving)
+			}
+		}
+
+		// Let the glide finish normally to clickZoom.
+		h.tt.Advance(zoomGlideTime)
+		if p, moving := r.shownPose(testerNow(h.tt)); moving || p.zoom != clickZoom {
+			t.Errorf("glide did not finish at clickZoom after ignored scroll events: pose=%+v moving=%v", p, moving)
+		}
+	})
+
+	t.Run("modifier wheel zoom during glide settles displayed pose", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		r := h.a.reader
+		h.until("first page image", func() bool { return r.pages[0].image != nil })
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		h.tt.Frame()
+
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.Advance(zoomGlideTime / 4)
+
+		now := testerNow(h.tt)
+		before, moving := r.shownPose(now)
+		if !moving {
+			t.Fatalf("expected active zoom-in glide, got pose=%+v", before)
+		}
+
+		h.a.pagedScroll(ui.ScrollEvent{X: 500, Y: 400, DY: -10, Mods: ui.Ctrl}, now)
+		wantZoom := before.zoom * 1.25
+		if !near(r.zoom, wantZoom) {
+			t.Errorf("modifier wheel zoom did not settle displayed pose: got=%v want=%v", r.zoom, wantZoom)
+		}
+		if _, stillMoving := r.shownPose(now); stillMoving {
+			t.Errorf("glide remained active after modifier wheel zoom")
+		}
+	})
 }

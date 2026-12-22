@@ -3059,7 +3059,6 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 		}
 		return true
 	}
-	r.settleGlide(now)
 	turnBy := func(dy float32) {
 		switch {
 		case dy > 0:
@@ -3068,12 +3067,17 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 			a.turn(-1)
 		}
 	}
+	hasDelta := ev.DX != 0 || ev.DY != 0
 	switch {
 	case ev.Mods&zoomMods() != 0:
 		if !isZoomMods(ev.Mods) || ev.Momentum {
 			return true
 		}
 		a.yieldSwipe(now)
+		if ev.DY == 0 {
+			return true
+		}
+		r.settleGlide(now)
 		switch {
 		case ev.DY < 0:
 			r.zoomAt(ev.X, ev.Y, 1.25)
@@ -3081,16 +3085,25 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 			r.zoomAt(ev.X, ev.Y, 0.8)
 		}
 	case ev.Precise:
+		if hasDelta && ev.Phase != ui.ScrollEnded && ev.Phase != ui.ScrollCanceled && (!ev.Momentum || r.swipe.kind == swipePan) {
+			r.settleGlide(now)
+		}
 		return a.swipeScroll(ev, now)
-	case r.zoom > 1:
-		r.scrollPan(ev.DX, ev.DY)
-	case r.overflows():
-		// At base zoom, turn only when an overflowing spread can no longer pan.
-		if !r.scrollPan(ev.DX, ev.DY) {
+	case !hasDelta:
+		return true
+	default:
+		r.settleGlide(now)
+		switch {
+		case r.zoom > 1:
+			r.scrollPan(ev.DX, ev.DY)
+		case r.overflows():
+			// At base zoom, turn only when an overflowing spread can no longer pan.
+			if !r.scrollPan(ev.DX, ev.DY) {
+				turnBy(ev.DY)
+			}
+		default:
 			turnBy(ev.DY)
 		}
-	default:
-		turnBy(ev.DY)
 	}
 	return true
 }
