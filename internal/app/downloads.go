@@ -41,7 +41,7 @@ type downloads struct {
 	command   *downloadCommand
 	failed    *downloadCommand
 	actionErr catalogError
-	notice    string
+	notice    actionMessage
 	toastKey  string                      // Replace the current command toast only when its displayed state changes.
 	open      map[dlCell]*ui.Signal[bool] // Expansion state per work cell.
 

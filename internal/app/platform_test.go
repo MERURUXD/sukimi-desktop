@@ -130,3 +130,137 @@ func TestMacLabKeepsClearOfTrafficLights(t *testing.T) {
 		t.Errorf("The title did not return in full screen: %q", tt.Texts())
 	}
 }
+
+func TestWheelZoomModsAndMomentum(t *testing.T) {
+	cases := []struct {
+		name      string
+		mac       bool
+		wantMask  ui.Modifiers
+		zoomMods  []ui.Modifiers
+		otherMods []ui.Modifiers
+		extraMods []ui.Modifiers
+	}{
+		{
+			name:     "macOS",
+			mac:      true,
+			wantMask: ui.Super | ui.Ctrl,
+			zoomMods: []ui.Modifiers{ui.Super, ui.Ctrl},
+			extraMods: []ui.Modifiers{
+				ui.Super | ui.Shift,
+				ui.Super | ui.Alt,
+				ui.Ctrl | ui.Shift,
+				ui.Ctrl | ui.Alt,
+				ui.Super | ui.Ctrl,
+			},
+		},
+		{
+			name:      "non-macOS",
+			mac:       false,
+			wantMask:  ui.Ctrl,
+			zoomMods:  []ui.Modifiers{ui.Ctrl},
+			otherMods: []ui.Modifiers{ui.Super},
+			extraMods: []ui.Modifiers{ui.Ctrl | ui.Shift, ui.Ctrl | ui.Alt, ui.Ctrl | ui.Super},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+			if tc.mac {
+				onMac(h)
+			} else {
+				setForTest(t, &macUI, false)
+			}
+			if got := zoomMods(); got != tc.wantMask {
+				t.Fatalf("zoomMods() = %v, want %v", got, tc.wantMask)
+			}
+
+			r := h.a.reader
+			// Each exact platform zoom modifier zooms in paged mode and consumes momentum without zooming or turning pages.
+			for _, mod := range tc.zoomMods {
+				r.zoom = 1
+				if !h.a.pagedScroll(ui.ScrollEvent{Mods: mod, DY: -1, X: 500, Y: 400}, time.Time{}) {
+					t.Fatalf("pagedScroll did not consume exact zoom modifier %v", mod)
+				}
+				if r.zoom != 1.25 {
+					t.Fatalf("pagedScroll with %v zoom = %v, want 1.25", mod, r.zoom)
+				}
+
+				for _, dy := range []float32{-1, 1} {
+					r.zoom = 1
+					indexBefore := r.index
+					if !h.a.pagedScroll(ui.ScrollEvent{Mods: mod, DY: dy, X: 500, Y: 400, Momentum: true}, time.Time{}) {
+						t.Errorf("pagedScroll did not consume momentum event (mod=%v DY=%v)", mod, dy)
+					}
+					if r.zoom != 1 || r.index != indexBefore {
+						t.Errorf("pagedScroll momentum (mod=%v DY=%v) changed state: zoom=%v index=%d (want zoom=1 index=%d)", mod, dy, r.zoom, r.index, indexBefore)
+					}
+				}
+			}
+
+			// Zoom modifier combined with extra modifiers must be consumed without zooming or turning pages.
+			for _, mods := range tc.extraMods {
+				for _, dy := range []float32{-1, 1} {
+					r.zoom = 1
+					indexBefore := r.index
+					if !h.a.pagedScroll(ui.ScrollEvent{Mods: mods, DY: dy, X: 500, Y: 400}, time.Time{}) {
+						t.Errorf("pagedScroll did not consume extra-modifier event (mods=%v DY=%v)", mods, dy)
+					}
+					if r.zoom != 1 || r.index != indexBefore {
+						t.Errorf("pagedScroll with extra mods %v (DY=%v) changed state: zoom=%v index=%d (want zoom=1 index=%d)", mods, dy, r.zoom, r.index, indexBefore)
+					}
+				}
+			}
+
+			// Non-zoom platform modifier must not zoom.
+			for _, mods := range tc.otherMods {
+				r.zoom = 1
+				h.a.pagedScroll(ui.ScrollEvent{Mods: mods, DY: -1, X: 500, Y: 400}, time.Time{})
+				if r.zoom != 1 {
+					t.Errorf("pagedScroll with non-zoom mods %v changed zoom to %v, want 1", mods, r.zoom)
+				}
+			}
+
+			// Strip mode: each exact platform zoom modifier adjusts stripWidth and consumes momentum without changing stripWidth.
+			for _, mod := range tc.zoomMods {
+				r.stripWidth = stripDefault
+				if !h.a.stripScroll(ui.ScrollEvent{Mods: mod, DY: -1}) {
+					t.Fatalf("stripScroll did not consume exact zoom modifier %v", mod)
+				}
+				if r.stripWidth != stripDefault+10 {
+					t.Fatalf("stripScroll with %v stripWidth = %v, want %v", mod, r.stripWidth, stripDefault+10)
+				}
+
+				r.stripWidth = stripDefault
+				if !h.a.stripScroll(ui.ScrollEvent{Mods: mod, DY: -1, Momentum: true}) {
+					t.Errorf("stripScroll did not consume momentum event with zoom modifier %v", mod)
+				}
+				if r.stripWidth != stripDefault {
+					t.Errorf("stripScroll momentum (mod=%v) changed stripWidth to %v, want %v", mod, r.stripWidth, stripDefault)
+				}
+			}
+
+			// Strip mode: zoom modifier combined with extra modifiers must be consumed without changing stripWidth.
+			for _, mods := range tc.extraMods {
+				r.stripWidth = stripDefault
+				if !h.a.stripScroll(ui.ScrollEvent{Mods: mods, DY: -1}) {
+					t.Errorf("stripScroll did not consume extra-modifier event %v", mods)
+				}
+				if r.stripWidth != stripDefault {
+					t.Errorf("stripScroll with extra mods %v changed stripWidth to %v, want %v", mods, r.stripWidth, stripDefault)
+				}
+			}
+
+			// Strip mode: non-zoom platform modifier must be ignored (return false) without changing stripWidth.
+			for _, mods := range tc.otherMods {
+				r.stripWidth = stripDefault
+				if h.a.stripScroll(ui.ScrollEvent{Mods: mods, DY: -1}) {
+					t.Errorf("stripScroll unexpectedly consumed non-zoom mods %v", mods)
+				}
+				if r.stripWidth != stripDefault {
+					t.Errorf("stripScroll with non-zoom mods %v changed stripWidth to %v, want %v", mods, r.stripWidth, stripDefault)
+				}
+			}
+		})
+	}
+}

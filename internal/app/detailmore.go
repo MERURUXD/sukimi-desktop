@@ -201,7 +201,7 @@ func (a *app) heroCover(d *detail) ui.Element {
 			return
 		}
 		d.zoom = true
-		d.coverNotice = ""
+		d.coverNotice = nil
 		a.loadFullCover(d)
 	}))
 	return cover
@@ -295,7 +295,7 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 				})
 				b.OnClick(act(func() {
 					s, ctx := a.conn, a.sessionCtx
-					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(text string) { d.coverNotice = text }, saveDialog: a.saveDialog(saveKindImage)}
+					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(msg actionMessage) { d.coverNotice = msg }, saveDialog: a.saveDialog(saveKindImage)}
 					if x.action == coverZoomSave {
 						actions.save(d.name(), d.m.path)
 					} else {
@@ -304,8 +304,8 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 				}))
 			}
 		})
-		ui.Show(live(func() bool { return d.coverNotice != "" }), func() {
-			ui.Text(live(func() string { return d.coverNotice })).Style(style.FontSize(fontBody), style.TextColor(white))
+		ui.Show(live(func() bool { return d.coverNotice != nil }), func() {
+			ui.Text(live(func() string { return d.coverNotice.text(locales.In(c.Locale())) })).Style(style.FontSize(fontBody), style.TextColor(white))
 		})
 		closeHov := ui.NewSignal(false)
 		closeBtn := ui.ButtonBase().Key("zoomclose").Label(m.DetailCloseEsc()).Tooltip(m.DetailCloseEsc()).Style(

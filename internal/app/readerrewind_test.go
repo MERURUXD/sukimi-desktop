@@ -291,3 +291,195 @@ func TestLookBackStripEndsAtOriginalPage(t *testing.T) {
 		t.Fatal("Scrolling to the original page should end the look-back")
 	}
 }
+
+// A failed chapter load during startRewind or pickListed must not leave a
+// fake active look-back or persisted entry, and progress tracking on the
+// current chapter must continue normally.
+func TestLookBackStartAndPickLoadFailureRevertsState(t *testing.T) {
+	for _, via := range []string{"startRewind", "pickListed"} {
+		t.Run(via, func(t *testing.T) {
+			h := rewindHarness(t, 90*24*time.Hour)
+			h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+			h.settle()
+
+			ch4, ch5 := apitest.ChapterID(2, 4), apitest.ChapterID(2, 5)
+			h.fake.SetFailOperation("ChapterPages", true)
+
+			act(func() {
+				r := h.a.reader
+				to := step{r.d, ch4}
+				if via == "startRewind" {
+					h.a.startRewind(to)
+					return
+				}
+				h.a.pickRewind()
+				r.pop = popNone
+				h.a.pickListed(to)
+			})()
+
+			h.until("failed look-back load settled", func() bool {
+				return len(h.a.reader.fetching) == 0 && h.a.reader.cross.kind == crossFailed
+			})
+			h.settle()
+
+			r := h.a.reader
+			if r.rewind != nil {
+				t.Fatalf("%s failure left r.rewind set: %+v", via, r.rewind)
+			}
+			if r.rewindPending != nil {
+				t.Fatalf("%s failure left r.rewindPending set: %+v", via, r.rewindPending)
+			}
+			if _, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); ok {
+				t.Fatalf("%s failure persisted rewind entry in rewindStore", via)
+			}
+			if r.resume.kind == resumeStarted {
+				t.Fatalf("%s failure showed resumeStarted note", via)
+			}
+
+			// Normal page turns in chapter 5 must still report reading progress.
+			beforeWrites := progressWrites(h)
+			h.tt.Key(0, ui.KeyPageUp)
+			h.until("progress written after failed look-back", func() bool {
+				return h.fake.ChapterState(ch5).LastPage == 2 && progressWrites(h) > beforeWrites
+			})
+
+			// Retrying the look-back once chapter loading recovers must succeed.
+			h.fake.SetFailOperation("ChapterPages", false)
+			act(func() {
+				r := h.a.reader
+				to := step{r.d, ch4}
+				if via == "startRewind" {
+					h.a.startRewind(to)
+					return
+				}
+				h.a.pickRewind()
+				r.pop = popNone
+				h.a.pickListed(to)
+			})()
+			h.until("retry look-back loaded chapter 4", func() bool {
+				return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil && h.a.reader.resume.kind == resumeStarted
+			})
+			if o := h.a.reader.rewind.Origin; o.Chapter != ch5 || o.Page != 2 {
+				t.Fatalf("retry look-back origin = %+v, want chapter %d page 2", o, ch5)
+			}
+			if got, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); !ok || got != *h.a.reader.rewind {
+				t.Fatalf("saved look-back = %+v %v, want %+v", got, ok, *h.a.reader.rewind)
+			}
+		})
+	}
+}
+
+// A failed chapter load during returnFromRewind must clear r.returning while
+// keeping the active look-back valid, so later normal forward paging into the
+// original chapter does not end the look-back early on page 1, and retrying
+// returnFromRewind still works.
+func TestLookBackReturnLoadFailureClearsReturning(t *testing.T) {
+	t.Run("forwardTurnKeepsLookBackUntilOriginPage", func(t *testing.T) {
+		h := rewindHarness(t, 90*24*time.Hour)
+		h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+		ch4 := apitest.ChapterID(2, 4)
+		act(func() { h.a.startRewind(step{h.a.reader.d, ch4}) })()
+		h.until("looking back at chapter 4", func() bool { return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil })
+
+		// Turn to the last page of chapter 4 so one more forward turn enters chapter 5 page 1.
+		h.pageDown(4)
+		h.until("chapter 4 last page", func() bool { return h.chapterNow() == "第 4 话" && h.tt.HasText("5 / 5") })
+		h.settle()
+
+		h.fake.SetFailOperation("ChapterPages", true)
+		act(h.a.returnFromRewind)()
+		h.until("failed return settled", func() bool {
+			return len(h.a.reader.fetching) == 0 && h.a.reader.cross.kind == crossFailed
+		})
+		h.settle()
+
+		r := h.a.reader
+		if r.returning != nil {
+			t.Fatalf("failed returnFromRewind left r.returning set: %+v", r.returning)
+		}
+		if r.rewind == nil {
+			t.Fatal("failed returnFromRewind should keep r.rewind active")
+		}
+		if _, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); !ok {
+			t.Fatal("failed returnFromRewind should keep persisted look-back")
+		}
+
+		// Recover network and turn forward normally into chapter 5 page 1.
+		h.fake.SetFailOperation("ChapterPages", false)
+		h.pageDown(1)
+		h.until("entered chapter 5 page 1", func() bool { return h.chapterNow() == "第 5 话" && h.tt.HasText("1 / 5") })
+		if h.a.reader.rewind == nil {
+			t.Fatal("entering chapter 5 page 1 ended look-back prematurely after a failed return")
+		}
+
+		// Advancing to the original page (page 4, 0-based index 3) ends the look-back.
+		h.pageDown(3)
+		h.until("ended look-back at original page", func() bool {
+			return h.a.reader.rewind == nil && h.a.reader.resume.kind == resumeReturned && h.tt.HasText("4 / 5")
+		})
+	})
+
+	t.Run("retryReturnSucceeds", func(t *testing.T) {
+		h := rewindHarness(t, 90*24*time.Hour)
+		h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+		ch4 := apitest.ChapterID(2, 4)
+		act(func() { h.a.startRewind(step{h.a.reader.d, ch4}) })()
+		h.until("looking back at chapter 4", func() bool { return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil })
+		h.settle()
+
+		h.fake.SetFailOperation("ChapterPages", true)
+		act(h.a.returnFromRewind)()
+		h.until("failed return settled", func() bool {
+			return len(h.a.reader.fetching) == 0 && h.a.reader.cross.kind == crossFailed
+		})
+		if h.a.reader.returning != nil || h.a.reader.rewind == nil {
+			t.Fatalf("after failed return: returning=%+v rewind=%+v", h.a.reader.returning, h.a.reader.rewind)
+		}
+
+		h.fake.SetFailOperation("ChapterPages", false)
+		act(h.a.returnFromRewind)()
+		h.until("retry return landed on original page", func() bool {
+			return h.chapterNow() == "第 5 话" && h.tt.HasText("4 / 5") && h.a.reader.rewind == nil && h.a.reader.resume.kind == resumeReturned
+		})
+	})
+}
+
+// Superseding an in-flight returnFromRewind must also clear r.returning so a
+// later forward turn into the original chapter does not end the look-back early.
+func TestLookBackReturnSupersededClearsReturning(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+	ch4 := apitest.ChapterID(2, 4)
+	act(func() { h.a.startRewind(step{h.a.reader.d, ch4}) })()
+	h.until("looking back at chapter 4", func() bool { return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil })
+	h.pageDown(4)
+	h.until("chapter 4 last page", func() bool { return h.chapterNow() == "第 4 话" && h.tt.HasText("5 / 5") })
+	h.settle()
+
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+	act(h.a.returnFromRewind)()
+	h.until("return fetch held", func() bool {
+		waiting, _ := h.fake.Held("ChapterPages")
+		return waiting == 1 && h.a.reader.returning != nil
+	})
+
+	// Re-selecting the current chapter supersedes the in-flight return.
+	act(func() { h.a.goChapter(h.a.reader.here()) })()
+	release()
+	h.until("superseded return finished", func() bool { return len(h.a.reader.fetching) == 0 })
+	h.settle()
+
+	if h.a.reader.returning != nil {
+		t.Fatalf("superseded returnFromRewind left r.returning set: %+v", h.a.reader.returning)
+	}
+	if h.a.reader.rewind == nil {
+		t.Fatal("superseded returnFromRewind should keep r.rewind active")
+	}
+
+	h.pageDown(1)
+	h.until("entered chapter 5 page 1", func() bool { return h.chapterNow() == "第 5 话" && h.tt.HasText("1 / 5") })
+	if h.a.reader.rewind == nil {
+		t.Fatal("entering chapter 5 page 1 ended look-back prematurely after superseded return")
+	}
+}

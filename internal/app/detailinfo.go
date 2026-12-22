@@ -898,7 +898,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 				}
 
 				// Header (neutral ink, zero yellow warning color)
-				ui.Row().Style(style.Gap(10), style.Align(style.Start)).Children(func() {
+				ui.Row().Style(style.Gap(10), style.Align(style.Start), style.NoShrink(true)).Children(func() {
 					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
 						ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
 							ui.Text(kicker).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
@@ -918,90 +918,94 @@ func (a *app) forecastBasisSheet(d *detail) {
 					closeBtn.OnClick(act(func() { d.forecastSheet = false }))
 				})
 
-				// Hairline-divided 3-column metrics strip (matches reading timeline sheet)
-				metrics := buildForecastMetrics(sum, hasWin, win, overdue, isIrregular, now, loc, m)
-				if len(metrics) > 0 {
-					ui.Row().Style(
-						style.Radius(radiusMD), style.Padding(10, 4),
-						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
-						style.Align(style.Stretch),
-					).Children(func() {
-						for i, mt := range metrics {
-							if i > 0 {
-								ui.Box().Style(style.Width(1), style.Margin(2, 0), style.Background(tk.Hairline), style.NoShrink(true))
-							}
-							ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12), style.Gap(2)).Children(func() {
-								ui.Text(mt.k).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
-								ui.Text(mt.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
+				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+					ui.Column().Style(style.Gap(14)).Children(func() {
+						// Hairline-divided 3-column metrics strip (matches reading timeline sheet)
+						metrics := buildForecastMetrics(sum, hasWin, win, overdue, isIrregular, now, loc, m)
+						if len(metrics) > 0 {
+							ui.Row().Style(
+								style.Radius(radiusMD), style.Padding(10, 4),
+								style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+								style.Align(style.Stretch),
+							).Children(func() {
+								for i, mt := range metrics {
+									if i > 0 {
+										ui.Box().Style(style.Width(1), style.Margin(2, 0), style.Background(tk.Hairline), style.NoShrink(true))
+									}
+									ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12), style.Gap(2)).Children(func() {
+										ui.Text(mt.k).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+										ui.Text(mt.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
+									})
+								}
 							})
 						}
-					})
-				}
 
-				// Unified source rhythm visualization + collapsed zero-history rows
-				if len(sum.Editions) > 0 {
-					model := a.buildForecastChartModel(d, sum, now, loc, m)
-					if len(model.lanes) > 0 {
-						ui.Column().Style(style.Gap(8)).Children(func() {
-							// Section header + inline legend
-							ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
-								ui.Text(m.DetailForecastChartTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
-								ui.Spacer()
-								ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Wrap(true)).Children(func() {
-									ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-										ui.Box().Style(style.Width(7), style.Height(7), style.Radius(4), style.Background(tk.Ink))
-										ui.Text(m.DetailForecastLegendRelease()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
-									})
-									if model.hasAnyWin {
-										ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-											ui.Box().Style(
-												style.Width(9), style.Height(9), style.Radius(5),
-												style.BorderWidth(1.5), style.BorderColor(accent),
-											)
-											ui.Text(m.DetailForecastLegendWindow()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+						// Unified source rhythm visualization + collapsed zero-history rows
+						if len(sum.Editions) > 0 {
+							model := a.buildForecastChartModel(d, sum, now, loc, m)
+							if len(model.lanes) > 0 {
+								ui.Column().Style(style.Gap(8)).Children(func() {
+									// Section header + inline legend
+									ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+										ui.Text(m.DetailForecastChartTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
+										ui.Spacer()
+										ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Wrap(true)).Children(func() {
+											ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+												ui.Box().Style(style.Width(7), style.Height(7), style.Radius(4), style.Background(tk.Ink))
+												ui.Text(m.DetailForecastLegendRelease()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+											})
+											if model.hasAnyWin {
+												ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+													ui.Box().Style(
+														style.Width(9), style.Height(9), style.Radius(5),
+														style.BorderWidth(1.5), style.BorderColor(accent),
+													)
+													ui.Text(m.DetailForecastLegendWindow()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+												})
+											} else if model.hasAnyOverdue {
+												ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+													ui.Box().Style(
+														style.Width(9), style.Height(9), style.Radius(5),
+														style.BorderWidth(1.5), style.BorderColor(accent),
+													)
+													ui.Text(m.DetailForecastLegendWaiting()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+												})
+											}
+											ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+												ui.Box().Style(style.Width(10), style.Height(2), style.Background(tk.InkMuted), style.Opacity(0.55))
+												ui.Text(m.DetailForecastToday()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+											})
 										})
-									} else if model.hasAnyOverdue {
-										ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-											ui.Box().Style(
-												style.Width(9), style.Height(9), style.Radius(5),
-												style.BorderWidth(1.5), style.BorderColor(accent),
-											)
-											ui.Text(m.DetailForecastLegendWaiting()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
-										})
-									}
-									ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-										ui.Box().Style(style.Width(10), style.Height(2), style.Background(tk.InkMuted), style.Opacity(0.55))
-										ui.Text(m.DetailForecastToday()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
 									})
-								})
-							})
 
-							a.forecastRhythmChart(d, model, now, loc, accent, tk, m, enterAt)
-						})
-					}
-
-					// Collapsed zero-history sources
-					if len(model.collapsed) > 0 {
-						ui.Column().Style(style.Gap(6)).Children(func() {
-							for _, cr := range model.collapsed {
-								ui.Row().Style(
-									style.Gap(10), style.Padding(8, 12), style.Radius(radiusMD),
-									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
-									style.Align(style.Center),
-								).Children(func() {
-									ui.Text(cr.srcName).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.Ink), style.SingleLine(true))
-									ui.Spacer()
-									ui.Text(cr.reason).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+									a.forecastRhythmChart(d, model, now, loc, accent, tk, m, enterAt)
 								})
 							}
-						})
-					}
-				}
 
-				ui.Text(m.DetailForecastSheetFootnote()).Style(
-					style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
-					style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
-				)
+							// Collapsed zero-history sources
+							if len(model.collapsed) > 0 {
+								ui.Column().Style(style.Gap(6)).Children(func() {
+									for _, cr := range model.collapsed {
+										ui.Row().Style(
+											style.Gap(10), style.Padding(8, 12), style.Radius(radiusMD),
+											style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(tk.Hairline),
+											style.Align(style.Center),
+										).Children(func() {
+											ui.Text(cr.srcName).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.Ink), style.SingleLine(true))
+											ui.Spacer()
+											ui.Text(cr.reason).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+										})
+									}
+								})
+							}
+						}
+
+						ui.Text(m.DetailForecastSheetFootnote()).Style(
+							style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
+							style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
+						)
+					})
+				})
 			})
 		})
 	})
