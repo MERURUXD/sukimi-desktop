@@ -869,6 +869,9 @@ func (a *app) downloadsStatus(q *downloads) {
 			return style.Palette.TextMuted
 		})))
 		ui.Text(live(func() string {
+			if !q.loaded {
+				return ""
+			}
 			n := q.counts()
 			var parts []string
 			if k := n[backend.DownloadDownloading]; k > 0 {
