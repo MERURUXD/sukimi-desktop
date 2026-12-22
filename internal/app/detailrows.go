@@ -71,9 +71,9 @@ func (a *app) detailHasWorkPace(d *detail) bool {
 	return ok && snap.HasPace && snap.Pace.PerPage > 0
 }
 
-// unifiedCompactWidths measures the widest progress and date labels in a unified chapter view so narrow windows (< chCompactAt)
+// compactChapterWidths measures the widest progress and date labels in a chapter view so narrow windows (< chCompactAt)
 // reclaim unused column width for titles without truncating actual labels or breaking vertical alignment across rows.
-func (a *app) unifiedCompactWidths(d *detail, v *chapterView, m locales.Messages, now time.Time) (progW, dateW float32) {
+func (a *app) compactChapterWidths(d *detail, v *chapterView, m locales.Messages, now time.Time) (progW, dateW float32) {
 	year := now.Year()
 	readRev, readState := a.readTime.rev, a.readTime.state
 	if v.compactReady && v.compactMessages == m && v.compactYear == year && v.compactReadRev == readRev && v.compactReadState == readState {
@@ -574,8 +574,8 @@ func (a *app) chapterLineRow(d *detail, key lineKey, now func() time.Time, compa
 	m := locales.In(c.Locale())
 	ui.DynamicOn(live(func() lineFace {
 		f := a.lineFace(d, key, m, ui.Untrack(c.Theme))
-		if f.unified && compact != nil && compact() {
-			f.progW, f.dateW = a.unifiedCompactWidths(d, a.chapterView(d), m, now())
+		if compact != nil && compact() {
+			f.progW, f.dateW = a.compactChapterWidths(d, a.chapterView(d), m, now())
 		} else {
 			f.progW, f.dateW = chProgW, chDateW
 			if a.detailHasWorkPace(d) {
