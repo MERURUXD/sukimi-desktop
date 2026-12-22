@@ -50,7 +50,8 @@ func newCoverActionHarness(t *testing.T, data []byte) *coverActionHarness {
 		later: func(work func() func()) {
 			go func() { h.pending <- work() }()
 		},
-		report: func(message string) {
+		report: func(msg actionMessage) {
+			message := msg.text(h.a.messages)
 			h.message, h.notices = message, h.notices+1
 			h.msg.Set(message)
 		},

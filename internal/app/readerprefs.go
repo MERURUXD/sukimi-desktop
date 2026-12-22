@@ -239,3 +239,30 @@ func readerBackground(t *ui.Theme, bg string) s.Color {
 	}
 	return s.Hex("#ECECEE")
 }
+
+// readerTheme derives the app theme matching the reading background polarity.
+func readerTheme(t *ui.Theme, bg string, highContrast bool) *ui.Theme {
+	return appTheme(readerDark(t, bg), highContrast)
+}
+
+type readerThemeKey struct {
+	dark         bool
+	highContrast bool
+}
+
+// readerThemed scopes body to the theme matching the effective reading background polarity,
+// rebuilding when the background polarity or high-contrast preference changes.
+func (a *app) readerThemed(attrs []s.Attr, body func()) {
+	c := ui.Current()
+	ui.DynamicOn(live(func() readerThemeKey {
+		hc := c.Preferences().HighContrast || (kitPrefsPreview.Active && kitPrefsPreview.HighContrast)
+		return readerThemeKey{dark: readerDark(c.Theme(), a.rc().readerBg()), highContrast: hc}
+	}), func(k readerThemeKey) {
+		rt := readerTheme(ui.Untrack(c.Theme), a.rc().readerBg(), k.highContrast)
+		el := ui.Themed(rt).Style(s.Background(s.Transparent))
+		if len(attrs) > 0 {
+			el.Style(attrs...)
+		}
+		el.Children(body)
+	})
+}

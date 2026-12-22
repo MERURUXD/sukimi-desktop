@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -476,11 +477,19 @@ func TestBitmapDecodeGoesThroughLimit(t *testing.T) {
 	}
 }
 
-// Localize retained errors using the current UI language when they are shown (catalogError).
-// Retaining an already localized string would leave it in the previous language after a language switch.
+// Localize retained errors and notices using the current UI language when they are shown (catalogError / actionMessage).
+// Retaining an already localized string or capturing a.messages() before a.later would leave stale text after a language switch.
 func TestStoredErrorsFollowLocale(t *testing.T) {
-	// Settings is inaccessible with the reader open, so the toolbar bookmark hint cannot be tested across a language switch there.
-	allowed := map[string]bool{"bookmarkError": true}
+	allowed := map[string]bool{
+		// Settings is inaccessible with the reader open, so the toolbar bookmark hint cannot be tested across a language switch there.
+		"reader.bookmarkError": true,
+		// Transient reader top-bar notices are out of scope for the current deferred-translation pass.
+		"reader.notice": true,
+		// Bangumi cache-init notice is out of scope for the current deferred-translation pass.
+		"bangumiState.notice": true,
+		// Persisted user preference ("off" / ""), not a localized UI string.
+		"config.ChapterNotice": true,
+	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -494,25 +503,382 @@ func TestStoredErrorsFollowLocale(t *testing.T) {
 		if err != nil {
 			t.Fatalf("could not parse %s: %v", name, err)
 		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			st, ok := n.(*ast.StructType)
-			if !ok {
-				return true
+		for _, v := range storedLocaleFieldViolations(fset, f, allowed) {
+			t.Error(v)
+		}
+		for _, v := range laterLocaleCaptureViolations(fset, f) {
+			t.Error(v)
+		}
+	}
+
+	t.Run("RejectsRegressions", func(t *testing.T) {
+		src := `package app
+type badStruct struct {
+	notice string
+	coverNotice string
+	saveErr string
+}
+func (a *app) badLater() {
+	m := a.messages()
+	a.later(func() func() {
+		return func() {
+			a.fail(m.LibraryAddFailed(""))
+		}
+	})
+}
+func (a *app) badHelperReturnLater() {
+	m := a.messages()
+	a.later(func() func() {
+		return helper(m.ReaderPageFetchFailed(1, ""))
+	})
+}
+func (a coverActions) badFieldCaptureLater() {
+	m := a.messages
+	a.later(func() func() {
+		return a.notice(m.LibraryCoverSaved())
+	})
+}
+func (a *app) goodShadowedLater() {
+	m := a.messages()
+	_ = m
+	a.later(func() func() {
+		return func() {
+			m := a.messages()
+			a.fail(m.LibraryAddFailed(""))
+		}
+	})
+}
+func (a *app) goodShadowedActionMessageLater() {
+	m := a.messages()
+	_ = m
+	a.later(func() func() {
+		return helper(func(m locales.Messages) string {
+			return m.ReaderPageSaved()
+		})
+	})
+}
+`
+		checkSet := token.NewFileSet()
+		f, err := parser.ParseFile(checkSet, "synthetic.go", src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fieldViolations := storedLocaleFieldViolations(checkSet, f, allowed)
+		if len(fieldViolations) != 3 {
+			t.Fatalf("expected 3 stored field violations, got %d: %v", len(fieldViolations), fieldViolations)
+		}
+		laterViolations := laterLocaleCaptureViolations(checkSet, f)
+		if len(laterViolations) != 3 {
+			t.Fatalf("expected 3 a.later locale capture violations, got %d: %v", len(laterViolations), laterViolations)
+		}
+	})
+}
+
+func storedLocaleFieldViolations(fset *token.FileSet, f *ast.File, allowed map[string]bool) []string {
+	var violations []string
+	var checkStruct func(structName string, st *ast.StructType)
+	checkStruct = func(structName string, st *ast.StructType) {
+		for _, field := range st.Fields.List {
+			if nested, ok := field.Type.(*ast.StructType); ok {
+				checkStruct(structName, nested)
+				continue
 			}
-			for _, field := range st.Fields.List {
-				if id, ok := field.Type.(*ast.Ident); !ok || id.Name != "string" {
+			id, ok := field.Type.(*ast.Ident)
+			if !ok || id.Name != "string" {
+				continue
+			}
+			for _, fn := range field.Names {
+				n := fn.Name
+				key := n
+				if structName != "" {
+					key = structName + "." + n
+				}
+				if allowed[key] || allowed[n] {
 					continue
 				}
-				for _, fn := range field.Names {
-					n := fn.Name
-					if !allowed[n] && (n == "err" || strings.HasSuffix(n, "Err") || strings.HasSuffix(n, "Error")) {
-						t.Errorf("%s stores error field %s as a string; use catalogError", fset.Position(fn.Pos()), n)
-					}
+				switch {
+				case n == "err" || strings.HasSuffix(n, "Err") || strings.HasSuffix(n, "Error"):
+					violations = append(violations, fmt.Sprintf("%s stores error field %s as a string; use catalogError", fset.Position(fn.Pos()), key))
+				case n == "notice" || strings.HasSuffix(n, "Notice"):
+					violations = append(violations, fmt.Sprintf("%s stores notice field %s as a string; use actionMessage", fset.Position(fn.Pos()), key))
 				}
+			}
+		}
+	}
+	var walk func(n ast.Node)
+	walk = func(n ast.Node) {
+		if n == nil {
+			return
+		}
+		switch x := n.(type) {
+		case *ast.TypeSpec:
+			if st, ok := x.Type.(*ast.StructType); ok {
+				checkStruct(x.Name.Name, st)
+				return
+			}
+		case *ast.StructType:
+			checkStruct("", x)
+			return
+		}
+		ast.Inspect(n, func(child ast.Node) bool {
+			if child == n {
+				return true
+			}
+			switch child.(type) {
+			case *ast.TypeSpec, *ast.StructType:
+				walk(child)
+				return false
 			}
 			return true
 		})
 	}
+	walk(f)
+	return violations
+}
+
+func isLocaleCatalogExpr(expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.CallExpr:
+		sel, ok := e.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		if sel.Sel.Name == "messages" && len(e.Args) == 0 {
+			return true
+		}
+		id, ok := sel.X.(*ast.Ident)
+		return ok && id.Name == "locales" && sel.Sel.Name == "In"
+	case *ast.SelectorExpr:
+		return e.Sel.Name == "messages"
+	}
+	return false
+}
+
+func isLocaleCatalogType(expr ast.Expr) bool {
+	sel, ok := expr.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == "locales" && sel.Sel.Name == "Messages"
+}
+
+func walkScoped(n ast.Node, scopes []map[string]bool, trackCatalog bool, visit func(ast.Node, []map[string]bool) bool) {
+	if n == nil || !visit(n, scopes) {
+		return
+	}
+	bindParams := func(fl *ast.FieldList, sc map[string]bool) {
+		if fl == nil {
+			return
+		}
+		for _, field := range fl.List {
+			isCat := trackCatalog && isLocaleCatalogType(field.Type)
+			for _, name := range field.Names {
+				if name.Name != "_" {
+					sc[name.Name] = isCat
+				}
+			}
+		}
+	}
+	switch x := n.(type) {
+	case *ast.FuncDecl:
+		if x.Body == nil {
+			return
+		}
+		sc := map[string]bool{}
+		bindParams(x.Recv, sc)
+		bindParams(x.Type.Params, sc)
+		bindParams(x.Type.Results, sc)
+		next := append(scopes, sc)
+		for _, st := range x.Body.List {
+			walkScoped(st, next, trackCatalog, visit)
+		}
+	case *ast.FuncLit:
+		sc := map[string]bool{}
+		bindParams(x.Type.Params, sc)
+		bindParams(x.Type.Results, sc)
+		next := append(scopes, sc)
+		for _, st := range x.Body.List {
+			walkScoped(st, next, trackCatalog, visit)
+		}
+	case *ast.BlockStmt:
+		next := append(scopes, map[string]bool{})
+		for _, st := range x.List {
+			walkScoped(st, next, trackCatalog, visit)
+		}
+	case *ast.IfStmt:
+		next := append(scopes, map[string]bool{})
+		walkScoped(x.Init, next, trackCatalog, visit)
+		walkScoped(x.Cond, next, trackCatalog, visit)
+		walkScoped(x.Body, next, trackCatalog, visit)
+		walkScoped(x.Else, next, trackCatalog, visit)
+	case *ast.ForStmt:
+		next := append(scopes, map[string]bool{})
+		walkScoped(x.Init, next, trackCatalog, visit)
+		walkScoped(x.Cond, next, trackCatalog, visit)
+		walkScoped(x.Post, next, trackCatalog, visit)
+		walkScoped(x.Body, next, trackCatalog, visit)
+	case *ast.RangeStmt:
+		walkScoped(x.X, scopes, trackCatalog, visit)
+		sc := map[string]bool{}
+		if x.Tok == token.DEFINE {
+			for _, lhs := range []ast.Expr{x.Key, x.Value} {
+				if id, ok := lhs.(*ast.Ident); ok && id.Name != "_" {
+					sc[id.Name] = false
+				}
+			}
+		} else {
+			walkScoped(x.Key, scopes, trackCatalog, visit)
+			walkScoped(x.Value, scopes, trackCatalog, visit)
+		}
+		walkScoped(x.Body, append(scopes, sc), trackCatalog, visit)
+	case *ast.SwitchStmt:
+		next := append(scopes, map[string]bool{})
+		walkScoped(x.Init, next, trackCatalog, visit)
+		walkScoped(x.Tag, next, trackCatalog, visit)
+		walkScoped(x.Body, next, trackCatalog, visit)
+	case *ast.TypeSwitchStmt:
+		next := append(scopes, map[string]bool{})
+		walkScoped(x.Init, next, trackCatalog, visit)
+		walkScoped(x.Assign, next, trackCatalog, visit)
+		walkScoped(x.Body, next, trackCatalog, visit)
+	case *ast.CaseClause:
+		for _, e := range x.List {
+			walkScoped(e, scopes, trackCatalog, visit)
+		}
+		next := append(scopes, map[string]bool{})
+		for _, st := range x.Body {
+			walkScoped(st, next, trackCatalog, visit)
+		}
+	case *ast.AssignStmt:
+		for _, rhs := range x.Rhs {
+			walkScoped(rhs, scopes, trackCatalog, visit)
+		}
+		cur := scopes[len(scopes)-1]
+		for i, lhs := range x.Lhs {
+			id, ok := lhs.(*ast.Ident)
+			if !ok {
+				walkScoped(lhs, scopes, trackCatalog, visit)
+				continue
+			}
+			if id.Name == "_" {
+				continue
+			}
+			isCat := trackCatalog && i < len(x.Rhs) && isLocaleCatalogExpr(x.Rhs[i])
+			if x.Tok == token.DEFINE {
+				cur[id.Name] = isCat
+			} else if trackCatalog {
+				updated := false
+				for j := len(scopes) - 1; j >= 0; j-- {
+					if _, exists := scopes[j][id.Name]; exists {
+						scopes[j][id.Name] = isCat
+						updated = true
+						break
+					}
+				}
+				if !updated {
+					cur[id.Name] = isCat
+				}
+			} else {
+				walkScoped(lhs, scopes, trackCatalog, visit)
+			}
+		}
+	case *ast.ValueSpec:
+		for _, v := range x.Values {
+			walkScoped(v, scopes, trackCatalog, visit)
+		}
+		cur := scopes[len(scopes)-1]
+		for i, id := range x.Names {
+			if id.Name != "_" {
+				cur[id.Name] = trackCatalog && i < len(x.Values) && isLocaleCatalogExpr(x.Values[i])
+			}
+		}
+	case *ast.SelectorExpr:
+		walkScoped(x.X, scopes, trackCatalog, visit)
+	case *ast.KeyValueExpr:
+		walkScoped(x.Value, scopes, trackCatalog, visit)
+	default:
+		ast.Inspect(n, func(child ast.Node) bool {
+			if child == n {
+				return true
+			}
+			walkScoped(child, scopes, trackCatalog, visit)
+			return false
+		})
+	}
+}
+
+func activeLocaleVars(scopes []map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for _, sc := range scopes {
+		for k, v := range sc {
+			if v {
+				out[k] = true
+			} else {
+				delete(out, k)
+			}
+		}
+	}
+	return out
+}
+
+func isActiveLocaleVar(scopes []map[string]bool, name string) bool {
+	for i := len(scopes) - 1; i >= 0; i-- {
+		if v, ok := scopes[i][name]; ok {
+			return v
+		}
+	}
+	return false
+}
+
+func laterLocaleCaptureViolations(fset *token.FileSet, f *ast.File) []string {
+	var violations []string
+	checkReturnExpr := func(expr ast.Expr, scopes []map[string]bool) {
+		walkScoped(expr, scopes, false, func(n ast.Node, sc []map[string]bool) bool {
+			if id, ok := n.(*ast.Ident); ok && isActiveLocaleVar(sc, id.Name) {
+				violations = append(violations, fmt.Sprintf("%s references locale catalog %q captured before a.later in returned UI callback/result; evaluate a.messages() on the UI thread instead", fset.Position(id.Pos()), id.Name))
+			}
+			return true
+		})
+	}
+	for _, decl := range f.Decls {
+		fd, ok := decl.(*ast.FuncDecl)
+		if !ok || fd.Body == nil {
+			continue
+		}
+		walkScoped(fd, nil, true, func(n ast.Node, scopes []map[string]bool) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "later" || len(call.Args) != 1 {
+				return true
+			}
+			workFn, ok := call.Args[0].(*ast.FuncLit)
+			if !ok {
+				return true
+			}
+			outer := activeLocaleVars(scopes)
+			if len(outer) == 0 {
+				return true
+			}
+			walkScoped(workFn.Body, []map[string]bool{outer}, false, func(wn ast.Node, wsc []map[string]bool) bool {
+				switch x := wn.(type) {
+				case *ast.FuncLit:
+					return false
+				case *ast.ReturnStmt:
+					for _, res := range x.Results {
+						checkReturnExpr(res, wsc)
+					}
+					return false
+				}
+				return true
+			})
+			return true
+		})
+	}
+	return violations
 }
 
 // TestRotatedElementsDoNotClip keeps clips off rotated elements. The

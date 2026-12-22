@@ -91,7 +91,7 @@ type detail struct {
 	slotR          float32
 	sourceID       string
 	realURL        string
-	coverNotice    string
+	coverNotice    actionMessage
 	zoom           bool
 	full           *ui.Bitmap
 	picking        bool

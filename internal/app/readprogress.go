@@ -356,7 +356,7 @@ func (r *reader) atEnd() bool {
 		}
 	}
 	// In strip mode, the current chapter's final page can be the last visible row or appear above a visible row from the next chapter.
-	if r.mode == "strip" && r.lastVisible < len(r.pages) {
+	if r.mode == "strip" && r.lastVisible >= r.index && r.lastVisible < len(r.pages) {
 		q := r.pages[r.lastVisible]
 		return q.step > p.step || q.step == p.step && q.num == q.total-1
 	}
