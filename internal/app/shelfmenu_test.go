@@ -1,11 +1,14 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
 	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -480,4 +483,157 @@ func TestQuickShelfButtonDropsNameWhenNarrow(t *testing.T) {
 	if !w.on("特别关心", w.ids[2]) {
 		t.Fatal("the button without a name does nothing")
 	}
+}
+
+func TestDetailHeroReadButtonNoOverflow(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	w.openDetail("长夜行")
+	w.until("detail read target", func() bool {
+		_, _, click := w.a.detailReadTarget(w.a.detail, zh, entryHero)
+		return click != nil && len(w.a.detail.chapters) > 0
+	})
+	act(func() {
+		w.a.detail.chapters[0].read = true
+	})()
+	w.settle()
+
+	setQuickCount := func(n int) {
+		act(func() {
+			for i := range w.a.shelfDefs.list {
+				c := &w.a.shelfDefs.list[i]
+				if c.Name == "周更" || c.Name == "短篇" {
+					if c.Policy == nil {
+						c.Policy = map[string]bool{}
+					}
+					c.Policy[backend.ShelfPolicyQuickButton] = n >= 3
+				}
+			}
+		})()
+		w.settle()
+	}
+
+	checkLayout := func(tag string, winW float32, loc string) {
+		t.Helper()
+		m := locales.In(loc)
+		verb, chapter, click := w.a.detailReadTarget(w.a.detail, m, entryHero)
+		if click == nil {
+			t.Fatalf("%s: expected read target", tag)
+		}
+		readLabel := detailReadButtonLabel(m, verb, chapter)
+		readRect, ok := w.tt.Find(readLabel)
+		if !ok {
+			t.Fatalf("%s: read button %q not found in %q", tag, readLabel, w.tt.Texts())
+		}
+		needMin := heroReadMinWidth(verb)
+		if readRect.W+0.5 < needMin {
+			t.Errorf("%s: detail-read squeezed: got width %.1f < min %.1f (verb=%q)", tag, readRect.W, needMin, verb)
+		}
+		verbRect, ok := w.tt.Find(verb)
+		if !ok {
+			t.Errorf("%s: verb text %q not found", tag, verb)
+		} else if verbRect.X+verbRect.W > readRect.X+readRect.W+0.5 {
+			t.Errorf("%s: verb text overflows detail-read: verb right %.1f > button right %.1f (overflow %.1f)",
+				tag, verbRect.X+verbRect.W, readRect.X+readRect.W, (verbRect.X+verbRect.W)-(readRect.X+readRect.W))
+		}
+
+		// Collect all rendered hero action buttons in visual order and verify no overlap and no right-edge overflow.
+		type btn struct {
+			name string
+			rect ui.Rect
+		}
+		buttons := []btn{{name: "detail-read", rect: readRect}}
+		if w.a.libraryCard(w.a.detail.m.id) == nil {
+			lbl := w.a.addPillLabel(w.a.detail.m, m)
+			if r, found := w.tt.Find(lbl); !found {
+				t.Errorf("%s: add button %q not found", tag, lbl)
+			} else {
+				buttons = append(buttons, btn{name: lbl, rect: r})
+			}
+		}
+		h := w.a.heroShelves(w.a.detail)
+		for _, b := range h.quick {
+			on := w.a.allOnShelf(b, shelfTargets{ids: []int{w.a.detail.m.id}})
+			lbl := quickShelfText(m, b.label(m), on)
+			if r, found := w.tt.Find(lbl); found && r.W > 0 {
+				buttons = append(buttons, btn{name: lbl, rect: r})
+			}
+		}
+		if h.offer {
+			lbl := m.ShelfButtonCount(h.count)
+			r, found := w.tt.Find(lbl)
+			if !found {
+				t.Errorf("%s: shelf button %q not found", tag, lbl)
+			} else {
+				buttons = append(buttons, btn{name: lbl, rect: r})
+			}
+		}
+		moreLabel := m.DetailMoreActions()
+		moreRect, found := w.tt.Find(moreLabel)
+		if !found {
+			t.Errorf("%s: more button %q not found", tag, moreLabel)
+		} else {
+			buttons = append(buttons, btn{name: moreLabel, rect: moreRect})
+			if moreRect.X+moreRect.W > winW+0.5 {
+				t.Errorf("%s: rightmost button %q exceeds window width %.1f: right=%.1f", tag, moreLabel, winW, moreRect.X+moreRect.W)
+			}
+		}
+		for i := 1; i < len(buttons); i++ {
+			prev, cur := buttons[i-1], buttons[i]
+			if prev.rect.X+prev.rect.W > cur.rect.X+0.5 {
+				t.Errorf("%s: button %q (right %.1f) overlaps %q (left %.1f)",
+					tag, prev.name, prev.rect.X+prev.rect.W, cur.name, cur.rect.X)
+			}
+		}
+	}
+
+	for _, quickN := range []int{1, 3} {
+		setQuickCount(quickN)
+		for _, loc := range []string{"en", "zh-Hans"} {
+			w.tt.SetLocale(loc)
+			for _, dark := range []bool{false, true} {
+				w.tt.SetDark(dark)
+				theme := "light"
+				if dark {
+					theme = "dark"
+				}
+				for _, winW := range []float32{860, 1100} {
+					w.tt.Resize(winW, 720)
+					w.settle()
+					tag := fmt.Sprintf("quick=%d/%s/%s/%.0fx720", quickN, loc, theme, winW)
+					checkLayout(tag, winW, loc)
+				}
+			}
+		}
+	}
+
+	// Verify folded quick shelves remain accessible from the collapsed shelf icon button.
+	w.tt.SetDark(false)
+	w.tt.SetLocale("en")
+	w.tt.Resize(860, 720)
+	w.settle()
+	en := locales.In("en")
+	w.click(en.ShelfButtonCount(w.a.heroShelves(w.a.detail).count))
+	w.settle()
+	if !w.menuOpen("shelves") {
+		t.Fatalf("collapsed shelf icon did not open shelf menu: %q", w.tt.Texts())
+	}
+	w.click("周更")
+	w.shelvesIdle()
+	if !w.on("周更", w.ids[2]) {
+		t.Fatal("folded quick shelf was not toggleable from the shelf menu")
+	}
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+
+	// Verify uncollected work (addPill shown) also preserves detail-read without overlap.
+	id := w.a.detail.m.id
+	var saved []*manga
+	act(func() {
+		saved = w.a.mangas
+		w.a.mangas = slices.DeleteFunc(slices.Clone(w.a.mangas), func(m *manga) bool { return m.id == id })
+	})()
+	w.settle()
+	checkLayout("uncollected/quick=3/en/light/860x720", 860, "en")
+	act(func() { w.a.mangas = saved })()
+	w.tt.SetLocale("zh-Hans")
 }

@@ -842,20 +842,19 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 	a.addFailLine(d.m)
 	actions := ui.Row().Style(style.Gap(8), style.Align(style.Center))
 	actionsSize := actions.Size()
-	// The quick shelf buttons give up their names before the chapter title goes.
-	compact := live(func() bool {
-		w := actionsSize.Get().Width
-		if w <= 0 {
-			return false
-		}
-		need := a.heroSideWidth(d, m, false)
+	// Fold side pills progressively so the primary read verb stays readable without overflowing adjacent buttons.
+	layout := live(func() heroActionLayout {
+		var readMinW, readWithChapterW float32
+		hasRead := false
 		if verb, chapter, click := a.detailReadTarget(d, m, entryHero); click != nil {
-			need += heroReadWidth(verb)
+			hasRead = true
+			readMinW = heroReadMinWidth(verb)
+			readWithChapterW = readMinW
 			if chapter != "" {
-				need += min(shapeText(chapter, style.FontSize(fontBody), 0).Width, heroChapterMin)
+				readWithChapterW = heroReadWidth(verb) + min(shapeText(chapter, style.FontSize(fontBody), 0).Width, heroChapterMin)
 			}
 		}
-		return w < need
+		return a.heroLayout(d, m, actionsSize.Get().Width, readMinW, readWithChapterW, hasRead)
 	})
 	actions.Children(func() {
 		ui.Dynamic(func() {
@@ -863,9 +862,20 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 			if verb, chapter, click := a.detailReadTarget(d, m, entryHero); click != nil {
 				accent, on := coverAccent(d.m, t)
 				readHov := ui.NewSignal(false)
+				minW := heroReadMinWidth(verb)
 				read := ui.ButtonBase().Key("detail-read").Label(detailReadButtonLabel(m, verb, chapter)).Style(
 					style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Align(style.Center),
-					style.MinWidth(0), style.Shrink(1),
+					style.Overflow(style.Clip), style.Shrink(1),
+					style.MinWidth(func() float32 {
+						w := actionsSize.Get().Width
+						if w <= 0 {
+							return minW
+						}
+						if room := w - layout().sideW; room < minW {
+							return max(room, 0)
+						}
+						return minW
+					}),
 				)
 				read.OnHover(readHov.Set)
 				read.Children(func() {
@@ -873,11 +883,17 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true), style.NoShrink(true))
 					if chapter != "" {
 						// Hide the visual chapter title when there is too little room to show useful text. Keep it in the button's accessible name.
-						used := heroReadWidth(verb) + a.heroSideWidth(d, m, true)
 						full := shapeText(chapter, style.FontSize(fontBody), 0).Width
 						ui.Show(func() bool {
 							w := actionsSize.Get().Width
-							return w <= 0 || !compact() || w-used >= min(full, heroChapterMin)
+							lay := layout()
+							if w <= 0 || !lay.quickCompact {
+								return true
+							}
+							if lay.shelfCompact || lay.addCompact || lay.quickLimit < lay.quickTotal {
+								return false
+							}
+							return w-(heroReadWidth(verb)+lay.sideW) >= min(full, heroChapterMin)
 						}, func() {
 							ui.Text(chapter).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220), style.MinWidth(0), style.Shrink(1))
 						})
@@ -887,13 +903,18 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 				a.entryAt(entryHero, read, 18)
 			}
 		})
-		a.heroActions(d, compact)
+		a.heroActions(d, layout)
 	})
 }
 
-// heroReadWidth is the width of the read button without its chapter title.
+// heroReadMinWidth is the minimum width of the read button to show its icon and verb without clipping.
+func heroReadMinWidth(verb string) float32 {
+	return 16 + 13 + 8 + shapeText(verb, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width + 18
+}
+
+// heroReadWidth is the width of the read button including the gap before its chapter title.
 func heroReadWidth(verb string) float32 {
-	return 16 + 13 + 8 + shapeText(verb, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width + 8 + 18
+	return heroReadMinWidth(verb) + 8
 }
 
 func (a *app) descSheet(d *detail) {
