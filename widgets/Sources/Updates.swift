@@ -9,6 +9,7 @@ struct UpdatesData: Decodable {
     let works: [UpdatesWork]
     let last: Double?
     let checked: Double?
+    let favName: String? // 特别关心那部分叫什么，来自主程序里设了提醒的书架；没有就用小组件自己的说法
 }
 
 struct UpdatesDay: Decodable {
@@ -42,7 +43,7 @@ struct UpdatesWork: Decodable, Identifiable {
     var favorite: Bool { fav == true }
 }
 
-// 范围在「编辑小组件」里选，不用连服务器：只看特别关心时数字、柱子与月历只算特别关心的作品。
+// 范围在「编辑小组件」里选，不用连服务器：只看设了提醒的书架时，数字、柱子与月历只算那些书架里的作品。
 enum UpdatesScope: String, AppEnum {
     case all, favorite
 
@@ -398,7 +399,7 @@ struct UpdatesBody: View {
                 Spacer(minLength: 8)
                 if !m.favOnly {
                     Circle().fill(favInk).frame(width: 5, height: 5).widgetAccentable()
-                    Text(t("updates.fav")).font(.system(size: 10)).foregroundStyle(ink.fg2)
+                    Text(favName(m, t)).font(.system(size: 10)).foregroundStyle(ink.fg2).lineLimit(1)
                 }
             }
             .frame(height: 14).padding(.top, 10)
@@ -633,7 +634,9 @@ struct UpdatesBody: View {
 
     // MARK: 零件
 
-    private func scopeLabel(_ m: UpdatesModel, _ t: Strings) -> String { t(m.favOnly ? "updates.fav" : "updates.title") }
+    private func scopeLabel(_ m: UpdatesModel, _ t: Strings) -> String { m.favOnly ? favName(m, t) : t("updates.title") }
+
+    private func favName(_ m: UpdatesModel, _ t: Strings) -> String { m.data.favName ?? t("updates.fav") }
 
     private func scopeIcon(_ m: UpdatesModel) -> some View {
         Image(systemName: m.favOnly ? "star.fill" : "bell")
@@ -692,7 +695,8 @@ struct UpdatesBody: View {
         if m.stale, m.inMonth(m.asOf) {
             return t("updates.monthUntil", name, Calendar.current.component(.day, from: m.asOf), m.monthChapters)
         }
-        return t(m.favOnly ? "updates.monthFav" : "updates.month", name, m.monthChapters)
+        if m.favOnly { return t("updates.monthFav", name, favName(m, t), m.monthChapters) }
+        return t("updates.month", name, m.monthChapters)
     }
 
     private func weekdayShort(_ date: Date, _ t: Strings) -> String {

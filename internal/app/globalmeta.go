@@ -108,8 +108,8 @@ func (a *app) loadMarks(feature string) {
 			l.ok, l.err = true, nil
 			m.rev++
 			a.marksChanged(feature, true)
-			if feature == marks.Favorite {
-				a.checkAway()
+			if feature == marks.Favorite || feature == marks.Later {
+				a.remindersChanged()
 			}
 			if !again { // Another read is due otherwise, as this one may predate a write.
 				a.shelfStoreReloaded(shelfStoreMarks, feature)

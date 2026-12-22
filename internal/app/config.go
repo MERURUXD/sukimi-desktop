@@ -67,10 +67,9 @@ type config struct {
 	UpdateChannel string `json:"updateChannel,omitempty"`
 	// "off" stops background update checks; manual checks in About still work.
 	UpdateAutoCheck string `json:"updateAutoCheck,omitempty"`
-	// Limit new-chapter notifications to favorites. Off by default, so all eligible works can notify.
-	NoticeFavorites bool `json:"noticeFavorites,omitempty"`
-	// New-chapter notification baseline: the latest chapter's fetch time in seconds on the server clock. Zero records a baseline without notifying on first connect.
-	NoticeSince int64 `json:"noticeSince,omitempty"`
+	// Limit new-chapter notifications to works on the shelves of remindShelves, which is Favorites on servers without shelves. Off by default.
+	NoticeFavorites bool  `json:"noticeFavorites,omitempty"` // New-chapter notification baseline: the latest chapter's fetch time in seconds on the server clock. Zero records a baseline without notifying on first connect.
+	NoticeSince     int64 `json:"noticeSince,omitempty"`
 	// Local-only timestamp in seconds and user ID recorded when the user last left.
 	LeftAt   int64  `json:"leftAt,omitempty"`
 	LeftUser int    `json:"leftUser,omitempty"`

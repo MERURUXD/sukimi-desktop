@@ -43,7 +43,7 @@
 "updates.fav" = "特别关心";
 "updates.scope" = "范围";
 "updates.scope.all" = "全部";
-"updates.scope.favorite" = "只看特别关心";
+"updates.scope.favorite" = "只看设了提醒的书架";
 "updates.unit" = "话";
 "updates.todayWorks" = "今天 · %d 部作品";
 "updates.todayWorksShort" = "今天 · %d 部";
@@ -63,7 +63,7 @@
 "updates.headRight" = "今天 %1$d 话 · %2$d 话未读";
 "updates.headNone" = "本周没有新章节";
 "updates.month" = "%1$@ · 新章节 %2$d 话";
-"updates.monthFav" = "%1$@ · 特别关心 %2$d 话";
+"updates.monthFav" = "%1$@ · %2$@ %3$d 话";
 "updates.monthUntil" = "%1$@ · 截至 %2$d 日 %3$d 话";
 "updates.signedOut.hint" = "在 Sukimi 中登录服务器后，将显示书库的新章节";
 "updates.signedOut.hintShort" = "登录服务器后显示新章节";

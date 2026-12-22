@@ -106,8 +106,8 @@ func (a *app) noticeFeed(rows []update, newest int64) {
 	a.feedNotices(rows, since)
 }
 
-// Favorite-only notifications wait for current favorite marks. Queue startup catch-up while marks are loading; see flushNotices.
-// Filter before grouping so combined notifications also count only favorites.
+// Notifications limited to shelves wait until those are read. Queue startup catch-up in the meantime; see flushNotices.
+// Filter before grouping so combined notifications also count only those works.
 func (a *app) feedNotices(rows []update, since int64) {
 	if !a.cfg.NoticeFavorites && a.personalMarksKnown() {
 		a.sendNotices(a.chapterNotices(rows, since))
@@ -115,28 +115,13 @@ func (a *app) feedNotices(rows []update, since int64) {
 	}
 	a.heldFeeds = append(a.heldFeeds, func() {
 		if a.cfg.NoticeFavorites {
-			rows = a.favoriteRows(rows)
+			rows = a.remindRows(rows)
 		}
 		if ns := a.chapterNotices(rows, since); len(ns) > 0 {
 			a.sendNotices(ns)
 		}
 	})
 	a.flushNotices()
-}
-
-// favoriteRows keeps favorite updates only. If account or mark loading fails, none can be safely included.
-func (a *app) favoriteRows(rows []update) []update {
-	if !a.marksReady(marks.Favorite) {
-		return nil
-	}
-	favorites := a.markTimes(marks.Favorite)
-	var out []update
-	for _, r := range rows {
-		if _, ok := favorites[r.manga]; ok {
-			out = append(out, r)
-		}
-	}
-	return out
 }
 
 // Fetch covers off the UI thread and then send together in feed order. Send without a cover if a fetch fails.
@@ -196,10 +181,11 @@ func (a *app) sendNotices(ns []chapterNotice) {
 }
 
 // Run after library failure, mark completion or failure, or account lookup failure. Mark loading begins after a successful library load, so categories are ready when marks arrive.
-// If no request is pending and marks remain unavailable, send without uncertain covers, or suppress favorite-only notifications entirely.
+// If no request is pending and marks remain unavailable, send without uncertain covers, or without the works of shelves that could not be read.
 func (a *app) flushNotices() {
-	ready := a.personalMarksKnown() && (!a.cfg.NoticeFavorites || a.marksReady(marks.Favorite))
-	if len(a.heldFeeds) > 0 && (a.marks.noUser || ready || !a.busy && !a.marksLoading(marks.Favorite)) {
+	ready := a.personalMarksKnown() && (!a.cfg.NoticeFavorites || a.remindKnown())
+	loading := a.busy || a.marksLoading(marks.Favorite) || a.cfg.NoticeFavorites && a.remindLoading()
+	if len(a.heldFeeds) > 0 && (a.marks.noUser || ready || !loading) {
 		feeds := a.heldFeeds
 		a.heldFeeds = nil
 		for _, f := range feeds {

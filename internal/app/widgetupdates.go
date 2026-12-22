@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
-	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 )
 
@@ -27,8 +26,12 @@ func (a *app) writeUpdatesWidget(p *homePage) {
 	}
 	// Use persisted hiding preferences, not weekUps: the Shift+H reveal applies only inside the app, not on the desktop.
 	ups := slices.DeleteFunc(slices.Clone(p.week.ups), func(u home.Update) bool { return a.offHome(a.weekManga(p, u.Manga)) })
-	fav := a.markTimes(marks.Favorite)
-	data := updatesSnapshot(ups, func(id int) bool { _, ok := fav[id]; return ok }, a.personalRepresentative, a.now)
+	picked := a.remindShelves()
+	if a.remindLoading() && slices.ContainsFunc(picked, a.shelfUnread) {
+		return // Written once the shelves are read.
+	}
+	data := updatesSnapshot(ups, func(id int) bool { return a.onAnyShelf(picked, id) }, a.personalRepresentative, a.now)
+	data.FavName = a.remindName(a.messages())
 	if u := a.updates; u != nil {
 		data.Checked = u.lastCheck
 	}

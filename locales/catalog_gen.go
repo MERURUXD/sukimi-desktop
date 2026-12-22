@@ -10031,6 +10031,30 @@ func (msgs Messages) LibraryFavoriteUpdatesOpen(count int) string {
 	return Catalog.Format(msgs.locale, "libraryFavoriteUpdatesOpen", map[string]any{"count": count})
 }
 
+// LibraryShelfUpdatesOpen says "离开期间 {count, number} 部作品有更新，点击查看"
+// in the language the app shows.
+func LibraryShelfUpdatesOpen(count int) string {
+	return Catalog.Say("libraryShelfUpdatesOpen", map[string]any{"count": count})
+}
+
+// LibraryShelfUpdatesOpen says "离开期间 {count, number} 部作品有更新，点击查看"
+// in the language of msgs.
+func (msgs Messages) LibraryShelfUpdatesOpen(count int) string {
+	return Catalog.Format(msgs.locale, "libraryShelfUpdatesOpen", map[string]any{"count": count})
+}
+
+// LibraryShelfUpdates says "离开期间 {count, number} 部作品有更新"
+// in the language the app shows.
+func LibraryShelfUpdates(count int) string {
+	return Catalog.Say("libraryShelfUpdates", map[string]any{"count": count})
+}
+
+// LibraryShelfUpdates says "离开期间 {count, number} 部作品有更新"
+// in the language of msgs.
+func (msgs Messages) LibraryShelfUpdates(count int) string {
+	return Catalog.Format(msgs.locale, "libraryShelfUpdates", map[string]any{"count": count})
+}
+
 // LibraryFilter says "筛选"
 // in the language the app shows.
 func LibraryFilter() string {
@@ -22269,6 +22293,30 @@ func SettingsNoticeFavorites() string {
 // in the language of msgs.
 func (msgs Messages) SettingsNoticeFavorites() string {
 	return Catalog.Format(msgs.locale, "settingsNoticeFavorites", nil)
+}
+
+// SettingsNoticeShelvesNone says "还没选。在书架选项里打开「{option}」"
+// in the language the app shows.
+func SettingsNoticeShelvesNone(option string) string {
+	return Catalog.Say("settingsNoticeShelvesNone", map[string]any{"option": option})
+}
+
+// SettingsNoticeShelvesNone says "还没选。在书架选项里打开「{option}」"
+// in the language of msgs.
+func (msgs Messages) SettingsNoticeShelvesNone(option string) string {
+	return Catalog.Format(msgs.locale, "settingsNoticeShelvesNone", map[string]any{"option": option})
+}
+
+// SettingsNoticeShelves says "只提醒选定的书架"
+// in the language the app shows.
+func SettingsNoticeShelves() string {
+	return Catalog.Say("settingsNoticeShelves", nil)
+}
+
+// SettingsNoticeShelves says "只提醒选定的书架"
+// in the language of msgs.
+func (msgs Messages) SettingsNoticeShelves() string {
+	return Catalog.Format(msgs.locale, "settingsNoticeShelves", nil)
 }
 
 // SettingsNotifications says "通知"
@@ -39657,6 +39705,30 @@ func ShelfOptionRemove() string {
 // in the language of msgs.
 func (msgs Messages) ShelfOptionRemove() string {
 	return Catalog.Format(msgs.locale, "shelfOptionRemove", nil)
+}
+
+// ShelfRemindGroup says "提醒的书架"
+// in the language the app shows.
+func ShelfRemindGroup() string {
+	return Catalog.Say("shelfRemindGroup", nil)
+}
+
+// ShelfRemindGroup says "提醒的书架"
+// in the language of msgs.
+func (msgs Messages) ShelfRemindGroup() string {
+	return Catalog.Format(msgs.locale, "shelfRemindGroup", nil)
+}
+
+// ShelfOptionRemind says "有新话时提醒"
+// in the language the app shows.
+func ShelfOptionRemind() string {
+	return Catalog.Say("shelfOptionRemind", nil)
+}
+
+// ShelfOptionRemind says "有新话时提醒"
+// in the language of msgs.
+func (msgs Messages) ShelfOptionRemind() string {
+	return Catalog.Format(msgs.locale, "shelfOptionRemind", nil)
 }
 
 // SettingsNSFWShelf says "NSFW 作品的显示方式"
