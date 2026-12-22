@@ -424,7 +424,7 @@ func (a *app) weekHeaderActions(wk *homeWeek, lanes []home.Lane, stats [home.Wee
 	}
 	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		for _, id := range []string{home.LaneFavorite, home.LaneUpdates, home.LaneRecent} {
-			picker := id == home.LaneFavorite && len(a.weekShelves()) > 1
+			picker := id == home.LaneFavorite && a.weekShelfOpen()
 			if !slicesContainsLane(lanes, id) && !picker {
 				continue
 			}

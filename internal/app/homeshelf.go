@@ -235,6 +235,13 @@ func (a *app) weekShelf() (bookshelf, bool) {
 	return bookshelf{key: shelfKey{kind: shelfFavorite}, icon: "heart"}, !a.shelfDefs.loaded
 }
 
+// weekShelfOpen reports whether there is another shelf to pick. One is enough
+// when none is set apart, as after deleting Favorites.
+func (a *app) weekShelfOpen() bool {
+	now, ok := a.weekShelf()
+	return slices.ContainsFunc(a.weekShelves(), func(b bookshelf) bool { return !ok || b.key != now.key })
+}
+
 func (a *app) openWeekShelf() {
 	if b, ok := a.weekShelf(); ok {
 		a.openShelf(b.key)

@@ -131,6 +131,25 @@ func TestWeekShelfFollowsChoice(t *testing.T) {
 	}
 }
 
+// With Favorites deleted, the only shelf left can still be picked.
+func TestWeekShelfOffersLastShelf(t *testing.T) {
+	f := homeShelfFixture(t)
+	a := f.a
+	a.shelfDefs.list = slices.DeleteFunc(slices.Clone(a.shelfDefs.list), func(d backend.CategoryDetail) bool { return d.ID != testWeeklyShelf })
+	a.shelfDefs.rev++
+	a.smartShelves = nil
+	if list := a.weekShelves(); len(list) != 1 || list[0].key != onWeekly {
+		t.Fatalf("shelves %+v", list)
+	}
+	if _, ok := a.weekShelf(); ok || !a.weekShelfOpen() {
+		t.Fatal("does not offer the only shelf")
+	}
+	a.setWeekShelf(onWeekly)
+	if b, ok := a.weekShelf(); !ok || b.key != onWeekly || a.weekShelfOpen() {
+		t.Fatalf("picked %+v; still offers a choice %v", b, a.weekShelfOpen())
+	}
+}
+
 func TestHomeShelfWidget(t *testing.T) {
 	w := manageShelves(t)
 	w.tt.Resize(1280, 3200)
