@@ -207,7 +207,7 @@ func TestFileDialogReentryProtectionAndMultiPageSave(t *testing.T) {
 		waitSignal(t, entered, "first cover save dialog")
 		// Second click while the first save dialog is open must be blocked and report the busy notice.
 		h.click(zh.DetailSaveImage())
-		h.until("cover busy notice", func() bool { return h.a.detail.coverNotice == zh.CommonFileDialogBusy() })
+		h.until("cover busy notice", func() bool { return h.a.detail.coverNotice.text(zh) == zh.CommonFileDialogBusy() })
 		closeRelease()
 		h.until("cover saves drained", func() bool { return h.a.inflight.Load() == 0 })
 
