@@ -688,6 +688,7 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 	key := "dl" + strconv.Itoa(chapter)
 	state := downloadStateLabel(m, d.state)
 	hov := ui.NewSignal(false)
+	menuOpen := ui.NewMemo(a.rowMenuOpen(key))
 	h := look.h
 	if sub {
 		h = dlSubH
@@ -696,7 +697,7 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 	row.Style(
 		style.Height(h), style.Padding(0, 8), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {
-			if hov.Get() || row.FocusWithin() || a.rowMenuOpen(key)() {
+			if hov.Get() || row.FocusWithin() || menuOpen.Get() {
 				return rowHover
 			}
 			return style.Transparent
@@ -728,7 +729,7 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 			{label: m.DownloadsRemoveFromQueue(), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{chapter}}) }}}
 	}
 	a.rowMenu(row, key, m.CommonItemActions(d.title+" "+d.name), items)
-	show := func() bool { return hov.Get() || row.FocusWithin() || a.rowMenuOpen(key)() }
+	show := func() bool { return hov.Get() || row.FocusWithin() || menuOpen.Get() }
 	row.Children(func() {
 		if sub {
 			ui.Box().Style(style.Width(look.coverW), style.NoShrink(true))
@@ -792,9 +793,12 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 			if d.state == backend.DownloadFailed {
 				btnKey := "downloads-retry-" + strconv.Itoa(chapter)
 				label := m.DownloadsRetryChapter(d.name)
-				b := glassButton(ui.ButtonBase().Key(btnKey).Label(label).Disabled(live(func() bool { return q.command != nil })).Style(style.Height(30), style.Padding(0, 14), style.Radius(15)), t, false).
-					Children(func() { glassText(m.CommonRetry()).Style(style.FontSize(fontBody)) })
-				b.OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}}) }))
+				onPage(func() {
+					b := glassButton(ui.ButtonBase().Key(btnKey).Label(label).Disabled(live(func() bool { return q.command != nil })).Style(style.Height(30), style.Padding(0, 14), style.Radius(15)), t, false).
+						Children(func() { glassText(m.CommonRetry()).Style(style.FontSize(fontBody)) })
+					onPageRow(b, t, show)
+					b.OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}}) }))
+				})
 				return
 			}
 			btnKey := "downloads-more-" + strconv.Itoa(chapter)

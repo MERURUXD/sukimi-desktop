@@ -135,6 +135,30 @@ func onFlat(c style.Color, build func()) {
 // onPage is onFlat for controls laid out in a page's flow, where only the window background shows.
 func onPage(build func()) { onFlat(ui.Untrack(ui.Current().Theme).Background, build) }
 
+// pageRowHoverColor is the opaque surface under controls on a hovered or focused page list row.
+func pageRowHoverColor(t *ui.Theme) style.Color { return compositeOpaque(t.Background, rowHover) }
+
+// onPageRowHover is onFlat for controls shown only while a page list row paints rowHover.
+func onPageRowHover(build func()) { onFlat(pageRowHoverColor(ui.Untrack(ui.Current().Theme)), build) }
+
+// onPageRow keeps a flat glass button's backdrop aligned with a page row that switches between transparent and rowHover.
+func onPageRow(b ui.Element, t *ui.Theme, hovered func() bool) ui.Element {
+	page, hover := t.Background, pageRowHoverColor(t)
+	applied, hasApplied := flatGround, flatGround.A != 0
+	ui.Effect(func() {
+		ground := page
+		if hovered() {
+			ground = hover
+		}
+		if hasApplied && ground == applied {
+			return
+		}
+		applied, hasApplied = ground, true
+		onFlat(ground, func() { glassButton(b, t, false) })
+	})
+	return b
+}
+
 func glassInkColorLuma(c style.Color) float32 {
 	return (0.2126*float32(c.R) + 0.7152*float32(c.G) + 0.0722*float32(c.B)) / 255
 }
