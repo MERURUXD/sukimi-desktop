@@ -185,7 +185,7 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 	if st == nil || storeErr != nil {
 		return
 	}
-	waitDel := a.pendingBookmarkDelete(key)
+	waitDel := a.pendingBookmarkDelete(st.Dir(), key)
 	if waitDel == nil {
 		if _, listed := st.Lookup(key); listed {
 			if c := a.bmThumbs; c != nil {
@@ -345,22 +345,22 @@ func (a *app) deleteBookmarkMediaForPages(mangaID, chID int, pages ...int) {
 	st, _ := a.bookmarkMediaStore()
 	if st != nil {
 		a.cancelBookmarkOriginalSaves(keys...)
-		g := a.bookmarkGallery
-		mediaCtx := g.mediaCtx
-		if g.pendingDeletes == nil {
-			g.pendingDeletes = map[bookmarkmedia.Key]chan struct{}{}
+		dir := st.Dir()
+		if a.bmPendingDeletes == nil {
+			a.bmPendingDeletes = map[bmPendingDeleteKey]chan struct{}{}
 		}
 		var prevDels []<-chan struct{}
 		seenPrev := map[chan struct{}]struct{}{}
 		done := make(chan struct{})
 		for _, k := range keys {
-			if prev := g.pendingDeletes[k]; prev != nil {
+			pk := bmPendingDeleteKey{dir: dir, key: k}
+			if prev := a.bmPendingDeletes[pk]; prev != nil {
 				if _, dup := seenPrev[prev]; !dup {
 					seenPrev[prev] = struct{}{}
 					prevDels = append(prevDels, prev)
 				}
 			}
-			g.pendingDeletes[k] = done
+			a.bmPendingDeletes[pk] = done
 		}
 		gen := a.gen
 		a.bmMediaWork.Add(1)
@@ -368,26 +368,20 @@ func (a *app) deleteBookmarkMediaForPages(mangaID, chID int, pages ...int) {
 			defer a.bmMediaWork.Done()
 			defer close(done)
 			for _, prev := range prevDels {
-				select {
-				case <-prev:
-				case <-mediaCtx.Done():
-					return nil
-				}
+				<-prev
 			}
-			if mediaCtx.Err() != nil {
-				return nil
-			}
-			_, _ = st.DeleteContext(mediaCtx, keys...)
+			_, _ = st.Delete(keys...)
 			return func() {
-				if gen != a.gen {
-					return
-				}
-				if a.bookmarkGallery == g && g.pendingDeletes != nil {
+				if a.bmPendingDeletes != nil {
 					for _, k := range keys {
-						if g.pendingDeletes[k] == done {
-							delete(g.pendingDeletes, k)
+						pk := bmPendingDeleteKey{dir: dir, key: k}
+						if a.bmPendingDeletes[pk] == done {
+							delete(a.bmPendingDeletes, pk)
 						}
 					}
+				}
+				if gen != a.gen {
+					return
 				}
 				touch()
 			}
@@ -452,7 +446,10 @@ func (a *app) pumpBookmarkThumbs() {
 			cachedPages = slices.Clone(c.chPages[job.key.ChapterID])
 		}
 		st, storeErr := a.bookmarkMediaStore()
-		waitDel := a.pendingBookmarkDelete(job.key)
+		var waitDel <-chan struct{}
+		if st != nil {
+			waitDel = a.pendingBookmarkDelete(st.Dir(), job.key)
+		}
 		off := a.offStore()
 		disk := a.pageDisk()
 		pc := &a.pageCache

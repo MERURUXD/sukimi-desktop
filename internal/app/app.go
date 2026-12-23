@@ -9,6 +9,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
@@ -140,6 +141,8 @@ type app struct {
 	covers               map[*ui.Bitmap]*coverUse
 	coverBytes           int
 	bmThumbs             *bmThumbCache
+	bmMediaStores        map[string]*bookmarkmedia.Store
+	bmPendingDeletes     map[bmPendingDeleteKey]chan struct{}
 	bmMediaWork          sync.WaitGroup
 	coverWork            sync.WaitGroup // Cover workers of all sessions. A canceled one may still be writing to disk.
 	now                  time.Time

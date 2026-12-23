@@ -1593,6 +1593,9 @@ func TestDeleteThenEnsureBookmarkOriginalSavedOrdering(t *testing.T) {
 
 func TestAsyncDeleteAbortedAfterResetSession(t *testing.T) {
 	conn := newFakeBookmarkConn()
+	conn.fetchFn = func(_ context.Context, _ string) ([]byte, error) {
+		return makeGalleryTestPNG(tColor(7, 8, 9)), nil
+	}
 	rig := newGalleryTestRig(t, conn)
 	acct := rig.a.account
 
@@ -1606,8 +1609,10 @@ func TestAsyncDeleteAbortedAfterResetSession(t *testing.T) {
 		t.Fatalf("seed k1: %v", err)
 	}
 
-	// Queue async delete on st1, then immediately resetSession so st1's mediaCtx is
-	// canceled and a new Store instance is opened for the same account directory.
+	// Queue async delete on st1, then immediately resetSession and reconnect to the
+	// same account directory. bookmarkMediaStore must reuse the same Store instance so
+	// both sessions serialize through the same persistMu without manifest corruption or
+	// silently dropping the delete.
 	rig.a.deleteBookmarkMediaForPages(83, 831, 0)
 	rig.a.resetSession()
 	rig.a.conn = conn
@@ -1617,8 +1622,8 @@ func TestAsyncDeleteAbortedAfterResetSession(t *testing.T) {
 	if err != nil || st2 == nil {
 		t.Fatalf("bookmarkMediaStore (2): st=%v err=%v", st2, err)
 	}
-	if st2 == st1 {
-		t.Fatal("expected new Store instance after resetSession")
+	if st2 != st1 {
+		t.Fatal("expected bookmarkMediaStore to reuse the same Store instance for the same directory after resetSession")
 	}
 	if _, _, err := st2.Save(k2, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(4, 5, 6))); err != nil {
 		t.Fatalf("save k2 on st2: %v", err)
@@ -1627,18 +1632,41 @@ func TestAsyncDeleteAbortedAfterResetSession(t *testing.T) {
 	rig.a.bmMediaWork.Wait()
 	rig.waitUntil("all background work drained", func() bool { return rig.a.inflight.Load() == 0 })
 
+	if st2.Has(k1) {
+		t.Fatal("queued delete of k1 was lost across resetSession")
+	}
 	if !st2.Has(k2) {
 		t.Fatal("new session entry k2 missing from st2")
 	}
-	// Reopen from disk to verify the retired st1 delete did not overwrite st2's manifest.
+	// Reopen from disk to verify manifest and backing files are completely consistent.
 	reopened, err := bookmarkmedia.Open(rig.a.bookmarkMediaRoot(), rig.a.offlineOwner().Key())
 	if err != nil || reopened == nil {
 		t.Fatalf("reopen store: st=%v err=%v", reopened, err)
 	}
-	if !reopened.Has(k2) {
-		t.Fatal("reopened manifest lost k2 due to stale Store overwrite")
+	if reopened.Has(k1) {
+		t.Fatal("reopened manifest still contains deleted k1")
 	}
-	if stats := reopened.Stats(); stats.MissingFiles != 0 {
-		t.Fatalf("reopened stats has missing files: %+v", stats)
+	if !reopened.Has(k2) {
+		t.Fatal("reopened manifest lost k2")
+	}
+	if stats := reopened.Stats(); stats.MissingFiles != 0 || stats.Count != 1 {
+		t.Fatalf("reopened stats = %+v, want Count=1 MissingFiles=0", stats)
+	}
+
+	// Cross-session delete -> resetSession -> reconnect -> re-save of the same key
+	// must still wait for the prior session's queued delete before saving.
+	d := &detail{
+		m:        &manga{id: 83, title: "CrossSessionOrder"},
+		chapters: []chapter{{id: 831, name: "Ch 1", pages: 5}},
+	}
+	rig.a.deleteBookmarkMediaForPages(83, 831, 1)
+	rig.a.resetSession()
+	rig.a.conn = conn
+	rig.a.account = acct
+	rig.a.ensureBookmarkOriginalSaved(d, 831, 1)
+	rig.a.bmMediaWork.Wait()
+	rig.waitUntil("cross-session delete+resave drained", func() bool { return rig.a.inflight.Load() == 0 })
+	if !st2.Has(k2) {
+		t.Fatal("re-saved k2 after cross-session delete was wiped")
 	}
 }
