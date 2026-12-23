@@ -1,12 +1,17 @@
 package app
 
 import (
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -159,4 +164,373 @@ func clickSpot(h *harness, label string) {
 		h.t.Fatalf("Missing %q", label)
 	}
 	h.tt.ClickAt(n.Bounds.Center())
+}
+
+type morphMenuPerfHarness struct {
+	a       *app
+	tt      *ui.Tester
+	items   func() []menuChoice
+	menuKey string
+}
+
+func newMorphMenuPerfHarness(tb testing.TB, count int, reduceMotion bool, scale float32, getItems func() []menuChoice) *morphMenuPerfHarness {
+	tb.Helper()
+	a := &app{
+		cfg:          &config{},
+		reduceMotion: reduceMotion,
+		shell:        shell{locale: func() string { return "zh-Hans" }},
+	}
+	const triggerLabel = "测试选择菜单"
+	const menuLabel = "测试选项列表"
+	const menuKey = "perf-choice-menu"
+	h := &morphMenuPerfHarness{
+		a:       a,
+		items:   getItems,
+		menuKey: menuKey,
+	}
+	view := func() {
+		ui.Box().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(24)).Children(func() {
+			var hov bool
+			btn := ui.Button(triggerLabel).Style(s.Height(36), s.Padding(0, 14))
+			btn.OnHover(func(in bool) { hov = in })
+			a.choiceMenuLive(menuKey, btn, s.AnchorTopLeft, menuLabel, popSource{glass: true, hovered: &hov}, func() []menuChoice {
+				return h.items()
+			})
+		})
+	}
+	tt := ui.NewTesterWith(view, 1280, 800, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: reduceMotion, TextScale: 1},
+	})
+	tt.SetScale(scale)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if err := tt.Click(triggerLabel); err != nil {
+		tb.Fatalf("open choice menu: %v", err)
+	}
+	tt.Advance(time.Second)
+	if m := a.menus[menuKey]; m == nil || !m.open {
+		tb.Fatalf("choice menu did not open: %#v", m)
+	}
+	h.tt = tt
+	return h
+}
+
+func morphMenuRemakesSince(tt *ui.Tester, since int) (remakes, made int) {
+	for _, r := range tt.Remakes()[since:] {
+		if r.Remade() && strings.Contains(r.At, "morphmenu.go") {
+			remakes++
+			made += r.Made
+		}
+	}
+	return remakes, made
+}
+
+func makeFakeMenuChoices(count int, onIdx int, gen int, picked *int) []menuChoice {
+	items := make([]menuChoice, count)
+	for i := range count {
+		idx := i
+		items[i] = menuChoice{
+			label: fmt.Sprintf("虚构选项 %02d", i+1),
+			hint:  fmt.Sprintf("%d 项", i+1),
+			on:    i == onIdx,
+			gap:   i == 6 || i == 14,
+			do: func() {
+				if picked != nil {
+					*picked = gen*1000 + idx
+				}
+			},
+		}
+	}
+	return items
+}
+
+func TestMorphMenuKeyedListNoRemakeOnIdleTouch(t *testing.T) {
+	t.Run("24_items_idle_touch_and_mutations", func(t *testing.T) {
+		onIdx := 2
+		gen := 1
+		picked := -1
+		var extraIcon *ui.SVG
+		extraDanger := false
+		extraGap := false
+		extraHint := "1 项"
+		extraLabel := "虚构选项 01"
+		empty := false
+
+		getItems := func() []menuChoice {
+			if empty {
+				return nil
+			}
+			items := makeFakeMenuChoices(24, onIdx, gen, &picked)
+			items[0].label = extraLabel
+			items[0].hint = extraHint
+			items[0].icon = extraIcon
+			items[0].danger = extraDanger
+			items[0].gap = extraGap
+			return items
+		}
+
+		h := newMorphMenuPerfHarness(t, 24, false, 2, getItems)
+		defer h.tt.Close()
+
+		// Hover an item before idle touch() to verify hover/highlight is not reset.
+		if err := h.tt.Hover("虚构选项 03"); err != nil {
+			t.Fatalf("hover item 03: %v", err)
+		}
+		h.tt.Frame()
+		m := h.a.menus[h.menuKey]
+		if m.hi != 2 {
+			t.Fatalf("expected hover highlight index 2, got %d", m.hi)
+		}
+
+		// 1. 60 frames of unrelated touch() must not remake the morphmenu item list.
+		before := len(h.tt.Remakes())
+		for range 60 {
+			touch()
+			h.tt.Frame()
+		}
+		if remakes, made := morphMenuRemakesSince(h.tt, before); remakes != 0 || made != 0 {
+			t.Errorf("idle touch (24 items, 60 frames): morphmenu remakes=%d made=%d, want 0 and 0", remakes, made)
+		}
+		if m.hi != 2 {
+			t.Errorf("idle touch reset highlight index: got %d, want 2", m.hi)
+		}
+
+		// 2. Fresh closure with identical visible fields must not remake, yet clicking must run the latest closure.
+		gen = 42
+		before = len(h.tt.Remakes())
+		touch()
+		h.tt.Frame()
+		if remakes, made := morphMenuRemakesSince(h.tt, before); remakes != 0 || made != 0 {
+			t.Errorf("fresh closure with unchanged fields: morphmenu remakes=%d made=%d, want 0 and 0", remakes, made)
+		}
+
+		// 3. Visible state changes must rebuild immediately.
+		assertRebuild := func(name string, mutate func(), check func()) {
+			t.Helper()
+			before := len(h.tt.Remakes())
+			act(mutate)()
+			h.tt.Frame()
+			if remakes, _ := morphMenuRemakesSince(h.tt, before); remakes == 0 {
+				t.Errorf("%s: expected morphmenu list remake, got 0", name)
+			}
+			if check != nil {
+				check()
+			}
+		}
+
+		assertRebuild("checked_change", func() { onIdx = 4 }, func() {
+			if !h.tt.Checked("虚构选项 05") || h.tt.Checked("虚构选项 03") {
+				t.Errorf("checked state did not update: 05=%v 03=%v", h.tt.Checked("虚构选项 05"), h.tt.Checked("虚构选项 03"))
+			}
+		})
+		assertRebuild("label_change", func() { extraLabel = "虚构改名 01" }, func() {
+			if !h.tt.HasText("虚构改名 01") {
+				t.Errorf("updated label not visible")
+			}
+		})
+		assertRebuild("hint_change", func() { extraHint = "99 项" }, func() {
+			if !h.tt.HasText("99 项") {
+				t.Errorf("updated hint not visible")
+			}
+		})
+		assertRebuild("icon_change", func() { extraIcon = iconCheck }, nil)
+		assertRebuild("danger_change", func() { extraDanger = true }, nil)
+		assertRebuild("gap_change", func() { extraGap = true }, nil)
+
+		// 4. Empty list and recovery.
+		assertRebuild("empty_list", func() { empty = true }, func() {
+			if !h.tt.HasText(zh.CommonNoMatch("")) {
+				t.Errorf("empty list did not show no-match message; texts=%q", h.tt.Texts())
+			}
+		})
+		assertRebuild("recover_from_empty", func() { empty = false }, func() {
+			if !h.tt.HasText("虚构改名 01") {
+				t.Errorf("items did not reappear after recovering from empty list")
+			}
+		})
+
+		// 5. Search query filtering, no-match branch, and recovery.
+		if err := h.tt.Focus(zh.CommonSearch()); err != nil {
+			t.Fatalf("focus search: %v", err)
+		}
+		typeKeys(h.tt, "12")
+		h.tt.Frame()
+		if !h.tt.HasText("虚构选项 12") || h.tt.HasText("虚构选项 05") {
+			t.Errorf("query '12' did not filter items; texts=%q", h.tt.Texts())
+		}
+		typeKeys(h.tt, "zzz")
+		h.tt.Frame()
+		if !h.tt.HasText(zh.CommonNoMatch("12zzz")) {
+			t.Errorf("unmatched query did not show no-match text; texts=%q", h.tt.Texts())
+		}
+		h.tt.Key(0, ui.KeyEscape)
+		h.tt.Frame()
+		if m.query != "" || !h.tt.HasText("虚构改名 01") {
+			t.Errorf("clearing search did not recover full list: query=%q", m.query)
+		}
+
+		// 6. Click item 0 and verify the latest closure (gen=42) executed.
+		gen = 77
+		before = len(h.tt.Remakes())
+		touch()
+		h.tt.Frame()
+		if remakes, _ := morphMenuRemakesSince(h.tt, before); remakes != 0 {
+			t.Errorf("closure-only refresh before click: got %d remakes, want 0", remakes)
+		}
+		if err := h.tt.Click("虚构改名 01"); err != nil {
+			t.Fatalf("click item 0: %v", err)
+		}
+		h.tt.Frame()
+		if picked != 77000 {
+			t.Errorf("click ran stale closure: picked=%d, want 77000", picked)
+		}
+		if untracked := h.tt.Untracked(); len(untracked) > 0 {
+			t.Errorf("unexpected untracked reactive reads: %v", untracked)
+		}
+	})
+
+	t.Run("short_menu_preserves_keyboard_focus_on_idle_touch", func(t *testing.T) {
+		picked := -1
+		a := &app{
+			cfg:   &config{},
+			shell: shell{locale: func() string { return "zh-Hans" }},
+		}
+		const triggerLabel = "短菜单触发器"
+		const menuKey = "short-choice-menu"
+		view := func() {
+			ui.Box().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(24)).Children(func() {
+				var hov bool
+				btn := ui.Button(triggerLabel).Style(s.Height(36), s.Padding(0, 14))
+				btn.OnHover(func(in bool) { hov = in })
+				a.choiceMenuLive(menuKey, btn, s.AnchorTopLeft, "短菜单列表", popSource{glass: true, hovered: &hov}, func() []menuChoice {
+					return makeFakeMenuChoices(6, 0, 1, &picked)
+				})
+			})
+		}
+		tt := ui.NewTesterWith(view, 1280, 800, ui.TesterOptions{
+			Preferences: ui.Preferences{TextScale: 1},
+		})
+		defer tt.Close()
+		tt.SetScale(2)
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		if err := tt.Focus(triggerLabel); err != nil {
+			t.Fatalf("focus trigger: %v", err)
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Advance(time.Second)
+		if !tt.Focused("虚构选项 01") {
+			t.Fatalf("expected item 01 focused on keyboard open")
+		}
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		if !tt.Focused("虚构选项 02") {
+			t.Fatalf("expected item 02 focused before idle touch; hi=%d", a.menus[menuKey].hi)
+		}
+		before := len(tt.Remakes())
+		for range 30 {
+			touch()
+			tt.Frame()
+		}
+		if remakes, made := morphMenuRemakesSince(tt, before); remakes != 0 || made != 0 {
+			t.Errorf("short menu idle touch: morphmenu remakes=%d made=%d, want 0 and 0", remakes, made)
+		}
+		if !tt.Focused("虚构选项 02") {
+			t.Errorf("keyboard focus was lost after idle touch")
+		}
+	})
+
+	t.Run("reduce_motion_true", func(t *testing.T) {
+		onIdx := 1
+		picked := -1
+		getItems := func() []menuChoice {
+			return makeFakeMenuChoices(24, onIdx, 5, &picked)
+		}
+		h := newMorphMenuPerfHarness(t, 24, true, 2, getItems)
+		defer h.tt.Close()
+
+		before := len(h.tt.Remakes())
+		for range 60 {
+			touch()
+			h.tt.Frame()
+		}
+		if remakes, made := morphMenuRemakesSince(h.tt, before); remakes != 0 || made != 0 {
+			t.Errorf("ReduceMotion idle touch: morphmenu remakes=%d made=%d, want 0 and 0", remakes, made)
+		}
+		act(func() { onIdx = 3 })()
+		h.tt.Frame()
+		if !h.tt.Checked("虚构选项 04") {
+			t.Errorf("ReduceMotion checked update failed")
+		}
+		if err := h.tt.Click("虚构选项 04"); err != nil {
+			t.Fatalf("ReduceMotion click item 04: %v", err)
+		}
+		h.tt.Advance(time.Second)
+		if picked != 5003 {
+			t.Errorf("ReduceMotion click callback mismatch: got %d, want 5003", picked)
+		}
+		if len(h.a.menus) != 0 {
+			t.Errorf("ReduceMotion menu did not close cleanly: menus=%d", len(h.a.menus))
+		}
+	})
+}
+
+func BenchmarkMorphMenuIdleTouchOffscreen(b *testing.B) {
+	const itemCount = 24
+	const framesPerRound = 60
+	const rounds = 3
+
+	var totalRemakes, menuRemakes int
+	var totalMade, menuMade int
+	var totalAlloc, totalMallocs uint64
+	durations := make([]time.Duration, 0, rounds*framesPerRound)
+
+	for range rounds {
+		picked := -1
+		h := newMorphMenuPerfHarness(b, itemCount, false, 2, func() []menuChoice {
+			return makeFakeMenuChoices(itemCount, 2, 1, &picked)
+		})
+		beforeRemakes := len(h.tt.Remakes())
+		beforeMade := h.tt.Stats().Made
+
+		runtime.GC()
+		var m0, m1 runtime.MemStats
+		runtime.ReadMemStats(&m0)
+
+		for range framesPerRound {
+			t0 := time.Now()
+			touch()
+			h.tt.Frame()
+			durations = append(durations, time.Since(t0))
+		}
+
+		runtime.ReadMemStats(&m1)
+		totalRemakes += countRemakesSince(h.tt, beforeRemakes)
+		mr, mm := morphMenuRemakesSince(h.tt, beforeRemakes)
+		menuRemakes += mr
+		menuMade += mm
+		totalMade += h.tt.Stats().Made - beforeMade
+		if m1.TotalAlloc >= m0.TotalAlloc {
+			totalAlloc += m1.TotalAlloc - m0.TotalAlloc
+		}
+		if m1.Mallocs >= m0.Mallocs {
+			totalMallocs += m1.Mallocs - m0.Mallocs
+		}
+		h.tt.Close()
+	}
+
+	slices.Sort(durations)
+	n := len(durations)
+	p50 := durations[n/2]
+	p95 := durations[(n*95)/100]
+	maxD := durations[n-1]
+	b.ReportMetric(float64(totalRemakes)/float64(rounds), "remakes/round")
+	b.ReportMetric(float64(menuRemakes)/float64(rounds), "menu_remakes/round")
+	b.ReportMetric(float64(totalMade)/float64(n), "made/frame")
+	b.ReportMetric(float64(menuMade)/float64(n), "menu_made/frame")
+	b.ReportMetric(float64(totalAlloc)/float64(n)/1024.0, "KiB/frame")
+	b.ReportMetric(float64(totalMallocs)/float64(n), "allocs/frame")
+	b.ReportMetric(float64(p50.Microseconds())/1000.0, "p50_ms")
+	b.ReportMetric(float64(p95.Microseconds())/1000.0, "p95_ms")
+	b.ReportMetric(float64(maxD.Microseconds())/1000.0, "max_ms")
 }
