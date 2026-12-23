@@ -520,7 +520,10 @@ func TestClosingDetailCancelsChapterOpen(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("manga details closed", func() bool { return h.a.detail == nil })
 	g.release("ChapterPages")
-	h.until("Page request returned", func() bool { return h.fake.Requests("ChapterPages") == 1 })
+	h.until("Page request settled", func() bool { return h.a.inflight.Load() == 0 })
+	if n := h.fake.Requests("ChapterPages"); n > 1 {
+		t.Fatalf("Unexpected ChapterPages request count: got %d, want 0 or 1", n)
+	}
 	if err := h.drainWithin("unexpected reader open", func() bool { return h.a.screen == screenReader }, 50*time.Millisecond); err == nil {
 		t.Fatal("The late page list opened the reader after the details were closed")
 	}

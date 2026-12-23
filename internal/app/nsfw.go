@@ -184,7 +184,10 @@ func (a *app) nsfwImage(img ui.Element, m *manga, show bool) ui.Element {
 }
 
 func (a *app) nsfwImageLive(img ui.Element, m *manga, show func() bool) ui.Element {
-	k := a.nsfwBlurLevel(m, show)
+	return nsfwBlurred(img, a.nsfwBlurLevel(m, show))
+}
+
+func nsfwBlurred(img ui.Element, k *ui.Animated) ui.Element {
 	return img.Style(
 		style.Blur(func() float32 { return nsfwBlurSigma * k.Get() }),
 		style.Scale(func() float32 { return 1 + (nsfwBlurScale-1)*k.Get() }),

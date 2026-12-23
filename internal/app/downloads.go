@@ -350,7 +350,7 @@ func (a *app) downloadsView() {
 					})
 					ui.Dynamic(func() {
 						epoch.Get()
-						q.bar.inFlow(&q.list, "downloads-ctrl", 0, func() { a.downloadsStatus(q) }, func() { a.downloadsTools(q) })
+						q.bar.inFlow(&q.list, "downloads-ctrl", func() { a.downloadsStatus(q) }, func() { a.downloadsTools(q) })
 					})
 				})
 			case 3:
@@ -402,8 +402,10 @@ func (a *app) downloadSectionHead(q *downloads, r downloadListRow) {
 			softButton(m.DownloadsViewDownloaded()).Key("downloads-view-downloaded").OnClick(act(a.showDownloadedLibrary))
 		}
 	}
-	sectionHead(downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
-		Style(style.Padding(22, shelfRight+10, 4, pageLeft+10))
+	onPage(func() {
+		sectionHead(downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
+			Style(style.Padding(22, shelfRight+10, 4, pageLeft+10))
+	})
 }
 
 func downloadGroupLabel(m locales.Messages, state backend.DownloadState) string {

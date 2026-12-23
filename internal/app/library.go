@@ -57,6 +57,7 @@ type manga struct {
 	// Enable disk caching only for library covers, using the server's cover version (coverStamp).
 	// imageStamp and imagePath identify the bitmap on hand; a library refresh can update coverStamp and path in place before the bitmap changes.
 	coverDisk                         bool
+	offlineCover                      bool
 	coverStamp, imageStamp, imagePath string
 	// tinted is false until a dominant color is available.
 	hue, sat float32
@@ -136,8 +137,6 @@ func formatSort(key string, desc bool) string {
 func (m *manga) inCategory(id, defaultID int) bool {
 	return id == defaultID && len(m.categories) == 0 || slices.Contains(m.categories, id)
 }
-
-func (s shelf) apply(all []*manga) []*manga { return s.applyBy(all, nil) }
 
 // matcher applies search and non-NSFW filters. The caller picks the works of the shelf.
 func (s shelf) matcher() func(*manga) bool {
@@ -323,6 +322,7 @@ func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, adult map[
 			mangas[i] = refs[0]
 		}
 		delete(a.removedLibrary, fresh.id)
+		delete(a.strays, fresh.id)
 	}
 	a.mangas, a.categories = mangas, cats
 	a.indexTags()
@@ -443,6 +443,7 @@ type decodedCover struct {
 	hue, sat float32
 	tinted   bool
 	palette  flowPalette
+	opaque   bool
 }
 
 // Reuse workers for the session; resetSession cancels their context when the session changes.
@@ -467,15 +468,16 @@ func (a *app) startCoverWorkers() {
 				case <-ctx.Done():
 					return
 				}
-				c, err := readCover(ctx, s, disk, j.src, func(data []byte) (decodedCover, error) {
-					bmp, size, hue, sat, tinted, pal, err := makeCover(data, j.maxW)
-					return decodedCover{bmp, size, hue, sat, tinted, pal}, err
-				})
+				c, err := readCover(ctx, s, disk, j.src, func(data []byte) (decodedCover, error) { return makeCover(data, j.maxW) })
 				if err != nil && ctx.Err() != nil {
 					continue
 				}
-				a.post(func() {
+				a.postCover(func() {
 					if gen != a.gen || j.m.path != j.src.path || j.m.coverStamp != j.src.stamp {
+						return
+					}
+					if !a.hasCoverManga(j.m) {
+						j.m.requested = false
 						return
 					}
 					if err != nil {
@@ -486,6 +488,7 @@ func (a *app) startCoverWorkers() {
 					j.m.hue, j.m.sat, j.m.tinted = c.hue, c.sat, c.tinted
 					j.m.palette, j.m.imageStamp, j.m.imagePath = c.palette, j.src.stamp, j.src.path
 					a.replaceCover(j.m, c.bmp, c.size)
+					a.noteOpaque(c)
 				})
 			}
 		}()
@@ -522,7 +525,21 @@ func (a *app) wantCover(m *manga) {
 	if u := a.covers[m.image]; u != nil {
 		u.seen = a.now
 	}
-	if m.requested || m.path == "" || a.coverJobs == nil {
+	if m.requested || m.coverFailed {
+		return
+	}
+	if m.offlineCover {
+		if m.image != nil || a.offlineCoverJobs == nil {
+			return
+		}
+		select {
+		case a.offlineCoverJobs <- offlineCoverJob{m: m, maxW: a.thumbPx()}:
+			m.requested = true
+		default:
+		}
+		return
+	}
+	if m.path == "" || a.coverJobs == nil {
 		return
 	}
 	select {
@@ -608,6 +625,7 @@ func (a *app) libraryView() {
 		boxSize := box.Size()
 		winSize := c.Size()
 		scroll := a.shelfList.state()
+		a.coverMoves.gen++ // A rebuilt list, as on a theme change, shows its covers at once.
 
 		rowsMemo := ui.NewMemoFunc(func() []shelfListRow {
 			epoch.Get()
@@ -657,22 +675,22 @@ func (a *app) libraryView() {
 						ui.Show(live(func() bool { return a.libraryErr != nil && !a.busy }), func() {
 							pageProblem(a.libraryErr(m), act(a.loadLibrary))
 						})
-						var sortW func() float32
-						tools := a.shelfBar.inFlow(&a.shelfList, "shelf-ctrl", shelfToolsFixedW, a.libraryTabs, func() { sortW = a.libraryTools() })
-						// Reserve the sort button's measured width because it changes with the label.
-						tools.Style(style.MinWidth(func() float32 { return shelfToolsFixedW + sortW() }))
+						a.shelfBar.inFlow(&a.shelfList, "shelf-ctrl", a.libraryShelves, a.libraryTools)
 					})
 				case 1:
 					ui.Dynamic(func() {
 						epoch.Get()
 						empty := m.LibraryNoMatch()
-						noLibrary := false
+						noLibrary, edit := false, ""
 						switch {
 						case a.shelf.key.kind != shelfLater && len(a.mangas) == 0:
 							empty = m.LibraryNoLibrary()
 							noLibrary = true
 						case a.shelf.key.kind == shelfSmart && len(a.shelfPool()) == 0:
 							empty = m.ShelfSmartEmpty()
+							if b, ok := a.editableShelf(); ok && !b.system {
+								edit = m.ShelfMenuEdit(b.label(m))
+							}
 						case a.shelf.key != allShelves && len(a.shelfPool()) == 0:
 							empty = m.ShelfEmpty(a.shelfViewName(m))
 						}
@@ -699,7 +717,12 @@ func (a *app) libraryView() {
 								}))
 							})
 						} else {
-							ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.Padding(60, shelfRight, 0, pageLeft))
+							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(60, shelfRight, 0, pageLeft)).Children(func() {
+								ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
+								if edit != "" {
+									softButton(edit).Key("shelf-empty-edit").OnClick(act(func() { a.editShelfInLibrary(a.shelf.key) }))
+								}
+							})
 						}
 					})
 				case 3:
@@ -749,10 +772,6 @@ func (a *app) shelfScrollTop() {
 
 func (a *app) shelfStuck() bool {
 	return a.shelfBar.stuck(&a.shelfList)
-}
-
-func (a *app) shelfScrollTo(i int, align style.Alignment) {
-	a.shelfList.ScrollTo(1+i/max(a.shelfCols, 1), align)
 }
 
 // Rebuild a tile only when its tileFace key changes; rebuilding loses the hover lift and focus.
@@ -838,7 +857,7 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 		}
 		coverEl = cover
 		cover.Children(func() {
-			a.coverArtLive(cover, m, func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }, m.title)
+			a.coverArtGrid(cover, m, func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }, m.title, live(func() bool { return !a.picking && !hov.Get() && !menuOpen() }))
 			ui.Show(live(func() bool { return a.picking }), func() {
 				pickDotLive(picked, 8)
 			})
@@ -1224,8 +1243,8 @@ func applyInFlowLeftClip(leftRow, spacer ui.Element) {
 	}))
 }
 
-// Passing zero for rightMin leaves the right-hand controls at their natural width.
-func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, left, right func()) (tools ui.Element) {
+// The right-hand controls keep their natural width; the left ones give way.
+func (b *pageBar) inFlow(list *legacyListState, key string, left, right func()) {
 	stuck := func() bool { return b.stuck(list) }
 	ctrl := ui.Row().Key(key).IgnoreInput(stuck).Style(
 		style.Height(ctrlH), style.Gap(stickyGap), style.Align(style.Center),
@@ -1238,22 +1257,15 @@ func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, le
 	)
 	b.follow(ctrl, list.state())
 	ctrl.Children(func() {
-		leftRow := ui.Row().Key("left").Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(left)
+		leftRow := ui.Row().Key("left").Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(func() { onPage(left) })
 		spacer := ui.Box().Style(style.Grow(1))
 		applyInFlowLeftClip(leftRow, spacer)
 		r := ui.Row().Key("right").Style(
-			style.Gap(8), style.Align(style.Center),
-			style.ClipInset(style.Inset{Top: -barH, Right: -1, Bottom: -barH, Left: -1}),
+			style.Gap(8), style.Align(style.Center), style.NoShrink(true),
+			style.ClipInset(style.Inset{Top: -barH, Right: -stickyGap, Bottom: -barH, Left: -stickyGap}), // Room for an opening search to overshoot.
 		)
-		if rightMin > 0 {
-			r.Style(style.MinWidth(rightMin), style.Shrink(1000))
-		} else {
-			r.Style(style.NoShrink(true))
-		}
-		r.Children(right)
-		tools = r
+		r.Children(func() { onPage(right) })
 	})
-	return tools
 }
 
 func (a *app) islandChoiceButton(key, label, current string, items []menuChoice) {
@@ -1364,14 +1376,6 @@ func (a *app) libraryIsland() {
 
 const stickyGap = 8
 
-// In narrow windows, shrink search to searchMinW before the category tabs give way to horizontal scrolling.
-const (
-	searchW    = 180
-	searchMinW = 98
-	// Minimum width excluding the sort button: search, three icon buttons, and four gaps.
-	shelfToolsFixedW = searchMinW + 3*ctrlH + 4*8
-)
-
 func (a *app) selectShelf(key shelfKey) {
 	a.shelf.key = key
 	a.shelfScrollTop()
@@ -1389,7 +1393,51 @@ func (a *app) shelfViewName(m locales.Messages) string {
 	return b.label(m)
 }
 
-func (a *app) libraryTabs() {
+// editableShelf returns the selected shelf when it can be edited.
+func (a *app) editableShelf() (bookshelf, bool) {
+	if !a.managesShelves() || a.shelf.key == allShelves || a.shelf.key == a.defaultShelf() {
+		return bookshelf{}, false
+	}
+	return a.bookshelf(a.shelf.key)
+}
+
+// libraryShelfItems are the actions on shelves next to their tabs.
+func (a *app) libraryShelfItems(m locales.Messages) []menuItem {
+	var out []menuItem
+	if b, ok := a.editableShelf(); ok {
+		out = append(out, menuItem{label: m.ShelfMenuEdit(b.label(m)), icon: iconPencil, do: func() { a.editShelfInLibrary(b.key) }}, menuItem{separator: true})
+	}
+	if a.savesFilter() {
+		out = append(out, menuItem{label: m.ShelfMenuNewSmart(), icon: iconPlus, do: a.newShelfInLibrary})
+	}
+	return append(out, menuItem{label: m.ShelfManage(), icon: iconSettings, do: a.openShelfSettings})
+}
+
+// libraryShelves are the shelf tabs and the button that edits them.
+func (a *app) libraryShelves() {
+	m := locales.In(ui.Current().Locale())
+	scroll := ui.NewScrollState()
+	ui.Row().Style(style.MinWidth(0), style.Shrink(1), style.ClipInset(func() style.Inset {
+		// Tabs that scroll must not pass under the button. Otherwise leave the lens its room.
+		right := tabsLensRoom
+		if scroll.MaxX() > 0 {
+			right = 0
+		}
+		return style.Inset{Top: -barH, Right: -right, Bottom: -barH, Left: -tabsLensRoom}
+	})).Children(func() { a.libraryTabs(scroll) })
+	ui.Show(live(a.managesShelves), func() {
+		var hov bool
+		tabbed := live(func() bool { return len(a.cache.tabs) > 0 })
+		b := iconPill(m.ShelfMenuButton(), iconMore).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true), style.Dynamic(func() style.Attr {
+			return style.Margin(0, 0, 0, stickyGap*boolF(tabbed()))
+		}))
+		b.OnHover(func(in bool) { hov = in })
+		src := popSource{glass: true, hovered: &hov, glyph: func() { ui.Icon(iconMore).Style(style.Width(15), style.Height(15)) }}
+		a.actionMenu("library-shelves", b, style.AnchorTopStart, m.ShelfMenuButton(), src, func() []menuItem { return a.libraryShelfItems(m) })
+	})
+}
+
+func (a *app) libraryTabs(scroll *ui.ScrollState) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	// The rebuild key uses the displayed labels, including their counts.
@@ -1405,7 +1453,7 @@ func (a *app) libraryTabs() {
 	// Tabs come, go and change their counts with every edit. The thumb and the
 	// scroll position outlive the bar, so it slides on instead of jumping.
 	thumb := newCapsuleMotion()
-	ui.ScrollView().Key("category-scroll").Scrollbars(false).Style(
+	ui.ScrollView().Key("category-scroll").TrackScroll(scroll).Scrollbars(false).Style(
 		style.Direction(style.Horizontal), style.Overflow(style.ScrollX),
 		style.MinWidth(0), style.Shrink(1), style.Padding(tabsLensRoom), style.Margin(-tabsLensRoom),
 	).Children(func() {
@@ -1436,15 +1484,18 @@ func (a *app) libraryTabs() {
 	})
 }
 
-func (a *app) libraryTools() (sortW func() float32) {
+func (a *app) libraryTools() {
+	m := locales.In(ui.Current().Locale())
+	in := searchReveal(&a.shelf.query, searchRevealOpts{Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder()}, a.libraryActions)
+	in.Ref(&a.shelfSearch)
+	a.shelfBar.claimSearch(&a.shelfList, in)
+}
+
+// libraryActions are the controls that an open search covers.
+func (a *app) libraryActions() {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	row, in := kitTextInput(&a.shelf.query, kitInputOpts{Search: true, Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder(), Width: searchW})
-	row.Style(style.MinWidth(searchMinW), style.NoShrink(false), style.Shrink(100)) // Override the fixed-width input's default no-shrink behavior.
-	in.Ref(&a.shelfSearch)
-	a.shelfBar.claimSearch(&a.shelfList, in)
-
 	sortLabel := live(func() string { return librarySortLabel(m, librarySorts[sortIndex(a.shelf.sort)].key) })
 	var sortHov bool
 	sortHovSig := ui.NewSignal(false)
@@ -1473,8 +1524,6 @@ func (a *app) libraryTools() (sortW func() float32) {
 		glassText(sortLabel).Style(style.FontSize(fontBody), style.SingleLine(true))
 	}
 	glassButton(sort, t, false).Children(func() { face(true) })
-	sortSize := sort.Size()
-	sortW = func() float32 { return sortSize.Get().Width }
 	glyph := func() {
 		ui.Row().Style(style.Width(sort.Bounds().W), style.Padding(0, 12), style.Gap(6), style.Align(style.Center)).Children(func() { face(false) })
 	}
@@ -1497,7 +1546,6 @@ func (a *app) libraryTools() (sortW func() float32) {
 		a.checkUpdates()
 		a.say(m.LibraryCheckUpdatesStarted())
 	}))
-	return sortW
 }
 
 func (a *app) librarySortChoices(m locales.Messages) []menuChoice {

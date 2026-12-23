@@ -2,14 +2,20 @@ package app
 
 import (
 	"cmp"
+	"fmt"
 	"image"
+	"image/color"
+	"image/png"
 	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
@@ -461,5 +467,296 @@ func TestHomeStatsHeatCellGrowsOnHover(t *testing.T) {
 	h.tt.Advance(time.Second)
 	if got := gap(false); got != bare {
 		t.Errorf("Cell did not shrink back after pointer exit: gap %v, originally %v", got, bare)
+	}
+}
+
+func newHomeStatsPerfHarness(tb testing.TB, width, height, scale float32, reduceMotion, fullSpan bool) (*app, *ui.Tester, time.Time) {
+	tb.Helper()
+	resetEpoch()
+	now := time.Date(2026, time.July, 15, 10, 0, 0, 0, time.Local) // Wednesday
+	cfg := loadConfig(tb.TempDir())
+	cfg.Home.Hidden = []string{"continue", "week", "month", "stale", "later", "random", "downloads"}
+	if fullSpan {
+		cfg.Home = home.SetSpan(cfg.Home, homeDefaults(), "stats", home.Full)
+	}
+	a := newApp(cfg, &backend.MemoryTokens{}, func(func()) {})
+	tb.Cleanup(func() { stopApp(a) })
+	a.screen = screenMain
+	a.section = sectionHome
+	a.landing = sectionHome
+	a.nsfwRevealed = true
+	a.now = now
+	a.reduceMotion = reduceMotion
+	a.offlineRoot = tb.TempDir()
+	a.shell.locale = func() string { return "zh-Hans" }
+
+	// Build 12 synthetic works x 8 chapters = 96 reads covering today, this week, this month, and the past year.
+	const workCount = 12
+	const chapCount = 8
+	var reads []statRead
+	for m := 1; m <= workCount; m++ {
+		bmp := solidBitmap(24, 32, color.RGBA{
+			R: uint8(50 + m*15),
+			G: uint8(90 + (m*23)%130),
+			B: uint8(140 + (m*17)%100),
+			A: 255,
+		})
+		mg := &manga{
+			id:        m,
+			title:     fmt.Sprintf("虚构统计作品 %02d", m),
+			image:     bmp,
+			requested: true,
+		}
+		a.mangas = append(a.mangas, mg)
+		for k := 1; k <= chapCount; k++ {
+			var daysAgo int
+			switch {
+			case m <= 4 && k <= 2:
+				// Recent 7 days so WeekDone, WeekWorks (>=3), Streak, MonthDone, and Top are populated.
+				daysAgo = (m + k) % 7
+			case m <= 6 && k <= 5:
+				// Within last 30 days so statsTop has 3+ works with distinct counts.
+				daysAgo = (m*3 + k*4) % 28
+			default:
+				// Distributed across the past year.
+				daysAgo = ((m-1)*chapCount + k) * 37 % 350
+			}
+			at := time.Date(now.Year(), now.Month(), now.Day()-daysAgo, 9+(k%10), 0, 0, 0, time.Local).Unix()
+			reads = append(reads, statRead{
+				StatRead: home.StatRead{Manga: m, At: at, Read: true},
+			})
+		}
+	}
+	a.homePage = &homePage{
+		gen:    1,
+		loaded: true,
+		week:   homeWeek{want: home.Since(now, false), loaded: true},
+		stats: homeStats{
+			reads:   reads,
+			gen:     1,
+			loaded:  true,
+			rev:     1,
+			enterAt: now,
+		},
+	}
+
+	tt := ui.NewTesterWith(a.view, width, height, ui.TesterOptions{
+		Now:         now,
+		Preferences: ui.Preferences{TextScale: 1, ReduceMotion: reduceMotion},
+	})
+	tt.SetScale(scale)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	return a, tt, now
+}
+
+func saveHomeStatsShot(t *testing.T, dir, name string, img *image.RGBA) {
+	t.Helper()
+	if dir == "" {
+		return
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", dir, err)
+	}
+	f, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatalf("create %s: %v", name, err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
+		t.Fatalf("encode %s: %v", name, err)
+	}
+}
+
+func TestHomeStatsEnterRollSinksToLeaves(t *testing.T) {
+	heavyTest(t)
+	shotDir := os.Getenv("SUKIMI_HOMESTATS_SHOTS_DIR")
+
+	for _, tc := range []struct {
+		name      string
+		width     float32
+		scale     float32
+		fullSpan  bool
+		wantSide  bool
+		wantWeeks int
+	}{
+		{name: "1280x800_2x", width: 1280, scale: 2, fullSpan: true, wantSide: false, wantWeeks: 49},
+		{name: "1280x800_1x", width: 1280, scale: 1, fullSpan: true, wantSide: false, wantWeeks: 49},
+		{name: "1720x800_2x_side", width: 1720, scale: 2, fullSpan: true, wantSide: true, wantWeeks: home.HeatWeeks},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// 1. ReduceMotion=false: entrance animation runs across 50 frames with 0 Remakes and 0 Made.
+			a, tt, _ := newHomeStatsPerfHarness(t, tc.width, 800, tc.scale, false, tc.fullSpan)
+			defer tt.Close()
+
+			sum := a.homeStatsSum(a.homePage)
+			if !sum.Any || sum.WeekDone == 0 || len(sum.WeekWorks) < 3 || len(sum.Top) < 3 {
+				t.Fatalf("fixture incomplete: any=%v weekDone=%d weekWorks=%d top=%d", sum.Any, sum.WeekDone, len(sum.WeekWorks), len(sum.Top))
+			}
+			if tc.wantSide {
+				if !tt.HasText(zh.HomeStatsTop()) {
+					t.Fatalf("expected statsTop visible at width %v; texts=%q", tc.width, tt.Texts())
+				}
+				if !tt.HasText("虚构统计作品 06") {
+					t.Fatalf("expected statsTop work rows visible at width %v; texts=%q", tc.width, tt.Texts())
+				}
+			}
+
+			span := zh.HomeStatsRangeWeeks(tc.wantWeeks)
+			if tc.wantWeeks == home.HeatWeeks {
+				span = zh.HomeStatsRangeYear()
+			}
+			from := (home.HeatWeeks - tc.wantWeeks) * 7
+			wantTotal := sum.Done(from)
+
+			// Keyframe roll == 0 (at t=0, before enterRollAt=120ms).
+			saveHomeStatsShot(t, shotDir, tc.name+"-roll0.png", tt.Image())
+			if !tt.HasText(zh.HomeStatsRangeRead(span, 0)) {
+				t.Errorf("roll=0: expected range read count 0 (%q); texts=%q", zh.HomeStatsRangeRead(span, 0), tt.Texts())
+			}
+
+			beforeRemakes := len(tt.Remakes())
+			beforeMade := tt.Stats().Made
+
+			// Step 50 entrance frames (16ms each via Frame -> 800ms total across the active roll window).
+			// At frame 18 (t=304ms, 184ms into 900ms roll), statsEase(184/900) ≈ 0.50.
+			midCount := -1
+			for f := range 50 {
+				tt.Frame()
+				if f == 18 {
+					saveHomeStatsShot(t, shotDir, tc.name+"-roll05.png", tt.Image())
+					for n := 1; n < wantTotal; n++ {
+						if tt.HasText(zh.HomeStatsRangeRead(span, n)) {
+							midCount = n
+							break
+						}
+					}
+				}
+			}
+			if midCount <= 0 || midCount >= wantTotal {
+				t.Errorf("roll≈0.5: expected intermediate range read count in (0, %d), got %d", wantTotal, midCount)
+			}
+
+			remakes := countRemakesSince(tt, beforeRemakes)
+			made := tt.Stats().Made - beforeMade
+			if remakes != 0 {
+				t.Errorf("reduceMotion=false 50 entrance frames: got %d Remakes, want 0", remakes)
+			}
+			if made != 0 {
+				t.Errorf("reduceMotion=false 50 entrance frames: got %d Made nodes (%.2f/f), want 0", made, float64(made)/50.0)
+			}
+
+			// Finish entrance and verify roll == 1 final state and zero residual frames.
+			tt.Advance(600 * time.Millisecond)
+			saveHomeStatsShot(t, shotDir, tc.name+"-roll1.png", tt.Image())
+			if !tt.HasText(zh.HomeStatsRangeRead(span, wantTotal)) {
+				t.Errorf("roll=1: expected final range read count %d (%q); texts=%q", wantTotal, zh.HomeStatsRangeRead(span, wantTotal), tt.Texts())
+			}
+			tt.Frame()
+			if tt.FrameRequested() {
+				t.Errorf("frames still requested after entrance animation ended")
+			}
+
+			// Resize across width tier after entrance finished must not replay roll from 0.
+			altW := float32(960)
+			if tc.width < 1300 {
+				altW = 1720
+			}
+			tt.Resize(altW, 800)
+			tt.Frame()
+			if tt.HasText(zh.HomeStatsRangeRead(zh.HomeStatsRangeYear(), 0)) || tt.HasText(zh.HomeStatsRangeRead(span, 0)) {
+				t.Errorf("resize after entrance replayed roll from 0; texts=%q", tt.Texts())
+			}
+
+			checkReactiveInvariants(t, tt)
+
+			// 2. ReduceMotion=true: immediately at final state with 0 Remakes, 0 Made, and no frames requested.
+			_, ttRM, _ := newHomeStatsPerfHarness(t, tc.width, 800, tc.scale, true, tc.fullSpan)
+			defer ttRM.Close()
+			saveHomeStatsShot(t, shotDir, tc.name+"-reduce-motion.png", ttRM.Image())
+			if !ttRM.HasText(zh.HomeStatsRangeRead(span, wantTotal)) {
+				t.Errorf("reduceMotion=true: expected immediate final count %d (%q); texts=%q", wantTotal, zh.HomeStatsRangeRead(span, wantTotal), ttRM.Texts())
+			}
+			rmRemakes := len(ttRM.Remakes())
+			rmMade := ttRM.Stats().Made
+			for range 50 {
+				ttRM.Frame()
+			}
+			if got := countRemakesSince(ttRM, rmRemakes); got != 0 {
+				t.Errorf("reduceMotion=true 50 frames: got %d Remakes, want 0", got)
+			}
+			if got := ttRM.Stats().Made - rmMade; got != 0 {
+				t.Errorf("reduceMotion=true 50 frames: got %d Made nodes, want 0", got)
+			}
+			if ttRM.FrameRequested() {
+				t.Errorf("reduceMotion=true: unexpected FrameRequested")
+			}
+			checkReactiveInvariants(t, ttRM)
+		})
+	}
+}
+
+func BenchmarkHomeStatsEnterOffscreen(b *testing.B) {
+	const framesPerRound = 50
+	const rounds = 3
+	for _, tc := range []struct {
+		name         string
+		width        float32
+		reduceMotion bool
+	}{
+		{name: "1280x800_2x_motion", width: 1280, reduceMotion: false},
+		{name: "1280x800_2x_reduceMotion", width: 1280, reduceMotion: true},
+		{name: "1720x800_2x_side_motion", width: 1720, reduceMotion: false},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			var totalRemakes int
+			var totalMade int
+			var totalAlloc uint64
+			var totalMallocs uint64
+			durations := make([]time.Duration, 0, rounds*framesPerRound)
+
+			for range rounds {
+				_, tt, _ := newHomeStatsPerfHarness(b, tc.width, 800, 2, tc.reduceMotion, true)
+				// Advance past enterRollAt (120ms) so all 50 measured frames are inside the active roll window.
+				if !tc.reduceMotion {
+					tt.Advance(enterRollAt - 16*time.Millisecond)
+				}
+				beforeRemakes := len(tt.Remakes())
+				beforeMade := tt.Stats().Made
+				runtime.GC()
+				var m0, m1 runtime.MemStats
+				runtime.ReadMemStats(&m0)
+
+				for range framesPerRound {
+					t0 := time.Now()
+					tt.Frame()
+					durations = append(durations, time.Since(t0))
+				}
+
+				runtime.ReadMemStats(&m1)
+				totalRemakes += len(tt.Remakes()) - beforeRemakes
+				totalMade += tt.Stats().Made - beforeMade
+				if m1.TotalAlloc >= m0.TotalAlloc {
+					totalAlloc += m1.TotalAlloc - m0.TotalAlloc
+				}
+				if m1.Mallocs >= m0.Mallocs {
+					totalMallocs += m1.Mallocs - m0.Mallocs
+				}
+				tt.Close()
+			}
+
+			slices.Sort(durations)
+			n := len(durations)
+			p50 := durations[n/2]
+			p95 := durations[(n*95)/100]
+			maxD := durations[n-1]
+			b.ReportMetric(float64(totalRemakes)/float64(n), "remakes/f")
+			b.ReportMetric(float64(totalMade)/float64(n), "made/f")
+			b.ReportMetric(float64(totalAlloc)/float64(n)/1024.0, "KiB/f")
+			b.ReportMetric(float64(totalMallocs)/float64(n), "allocs/f")
+			b.ReportMetric(float64(p50.Microseconds())/1000.0, "p50_ms")
+			b.ReportMetric(float64(p95.Microseconds())/1000.0, "p95_ms")
+			b.ReportMetric(float64(maxD.Microseconds())/1000.0, "max_ms")
+		})
 	}
 }

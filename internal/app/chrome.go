@@ -78,6 +78,19 @@ func sidebarGlass(e ui.Element) ui.Element {
 	return navGlassFor(e, glassAmbient)
 }
 
+// sidebarGlassWhen is sidebarGlass for a panel with only the page background behind it while bare reports true.
+// Its reflection still reads what lies beside it.
+func sidebarGlassWhen(e ui.Element, bare func() bool) ui.Element {
+	c := ui.Current()
+	return sidebarGlass(e).MaterialFunc(func() ui.Material {
+		g, page := liquid{role: glassAmbient}, c.Theme().Background
+		if bare() {
+			g.ground = page
+		}
+		return g
+	})
+}
+
 // The drag strip overlays content. Interactive controls inside the top dragH, such as Back in Details, must paint after windowChrome.
 func (a *app) windowChrome() {
 	a.dragStrip()

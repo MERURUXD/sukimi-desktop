@@ -75,7 +75,7 @@ func problemLine(s string, retry func()) {
 // Render these elements inside a row supplied by the caller.
 func cardProblem(msg, label string, retry func()) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	ui.Text(msg).Style(style.FontSize(fontSmall), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 	glassButton(ui.ButtonBase().Key(label).Label(label).Style(style.Height(ctrlH), style.Padding(0, 14), style.Radius(ctrlR), style.NoShrink(true)), t, false).
 		Children(func() {

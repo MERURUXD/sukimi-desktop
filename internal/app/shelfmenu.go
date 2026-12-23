@@ -316,7 +316,7 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 			}
 			setHi(i, true)
 		})
-		ui.ScrollView().Style(s.Shrink(1)).Children(func() {
+		menuScrollbar(ui.ScrollView().Style(s.Shrink(1)), menuPad-1).Children(func() {
 			ui.Column().Role(ui.RoleMenu).Label(m.ShelfPutOn()).Style(s.Padding(menuPad - 1)).Children(func() {
 				ui.Show(live(func() bool { return len(p.recent) > 0 && strings.TrimSpace(p.query) == "" }), func() {
 					a.recentShelfChips(p, keys.focus)
@@ -652,19 +652,12 @@ func (a *app) heroSideWidth(d *detail, m locales.Messages, compact bool) float32
 		w += heroPillWidth(name) + 8
 	}
 	if h.offer {
-		w += heroPillWidth(shelfButtonText(m, h.count)) + 8
+		w += heroPillWidth("") + 8
 	}
 	return w
 }
 
-func shelfButtonText(m locales.Messages, n int) string {
-	if n == 0 {
-		return m.ShelfButton()
-	}
-	return fmt.Sprintf("%s %d", m.ShelfButton(), n)
-}
-
-// heroPill is a labeled glass button beside "continue reading". on may be nil.
+// heroPill is a glass button beside "continue reading". on may be nil.
 func heroPill(key string, on func() bool, body func(hov func() bool)) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -726,7 +719,8 @@ func (a *app) quickShelfPills(d *detail, compact func() bool) {
 	})
 }
 
-// shelfPill opens the menu with every shelf.
+// shelfPill opens the menu with every shelf. It is always just an icon, leaving
+// the room to the names of the quick shelf buttons.
 func (a *app) shelfPill(d *detail) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -735,9 +729,9 @@ func (a *app) shelfPill(d *detail) {
 		var hovered bool
 		b := heroPill("shelves", nil, func(hov func() bool) {
 			glassGlyph(iconShelves, 15, iconAnimOpts{Hovered: hov})
-			glassText(func() string { return shelfButtonText(m, count()) }).Style(s.FontSize(fontBody), s.FontWeight(500), s.FontFeatures("tnum"), s.SingleLine(true))
 		})
-		b.Label(func() string { return m.ShelfButtonCount(count()) }).Style(s.Padding(0, heroPillPadR, 0, heroPillPadL))
+		label := func() string { return m.ShelfButtonCount(count()) }
+		b.Label(label).Tooltip(label)
 		b.OnHover(func(in bool) { hovered = in })
 		src := popSource{glass: true, hovered: &hovered, glyph: func() { ui.Icon(iconShelves).Style(s.Width(15), s.Height(15)) }}
 		a.shelfMenuButton("shelves", b, s.AnchorTopEnd, src, func() shelfTargets { return shelfTargets{ids: []int{d.m.id}} })

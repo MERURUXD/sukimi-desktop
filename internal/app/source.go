@@ -28,13 +28,14 @@ type sourcePage struct {
 	filterMotion popMotion
 	requestKey   string
 
-	items   []*manga
-	inLib   map[int]bool // Server-reported membership, including entries not yet in the local library list.
-	page    int          // Pages start at 1; zero means none has loaded.
-	more    bool
-	loading bool
-	err     catalogError
-	gen     int
+	items     []*manga
+	inLib     map[int]bool // Server-reported membership, including entries not yet in the local library list.
+	page      int          // Pages start at 1; zero means none has loaded.
+	more      bool
+	loading   bool
+	err       catalogError
+	gen       int
+	reqCancel context.CancelFunc
 
 	list             legacyListState
 	bar              pageBar
@@ -72,12 +73,21 @@ func (p *sourcePage) tabs(ms ...locales.Messages) []string {
 	return tabs
 }
 
+func (p *sourcePage) cancelRequest() {
+	if p != nil && p.reqCancel != nil {
+		p.reqCancel()
+		p.reqCancel = nil
+	}
+}
+
 func (a *app) openSource(s source, kind backend.Listing) {
 	p := &sourcePage{src: s}
 	if kind == backend.Latest && s.latest {
 		p.tab = 1
 	}
-	a.openBrowse().open = p
+	b := a.openBrowse()
+	b.open.cancelRequest()
+	b.open = p
 	a.loadSourcePage(p, true)
 }
 
@@ -109,10 +119,12 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 		return
 	}
 	if fresh {
+		p.cancelRequest()
 		p.gen++
 		p.requestKey = key
 		p.items, p.inLib, p.page, p.more, p.err = nil, map[int]bool{}, 0, false, nil
 		p.list.ScrollTo(0, style.Start)
+		a.pruneStrays()
 	}
 	if a.conn == nil || a.sessionCtx == nil {
 		p.loading, p.err = false, locales.Messages.BrowseConnectBeforeBrowse
@@ -121,9 +133,13 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 	gen, page := p.gen, p.page+1
 	q.Cursor = strconv.Itoa(page)
 	p.loading, p.err = true, nil
-	s, ctx := a.conn, a.sessionCtx
+	p.cancelRequest()
+	reqCtx, reqCancel := context.WithCancel(a.sessionCtx)
+	p.reqCancel = reqCancel
+	s := a.conn
 	a.later(func() func() {
-		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+		defer reqCancel()
+		ctx, cancel := context.WithTimeout(reqCtx, sourceTimeout)
 		defer cancel()
 		r, err := s.Browse(ctx, q)
 		if errors.Is(err, backend.ErrIncomplete) {
@@ -133,8 +149,12 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 			if gen != p.gen {
 				return
 			}
+			p.reqCancel = nil
 			p.loading = false
 			if err != nil {
+				if errors.Is(err, context.Canceled) {
+					return
+				}
 				p.err = func(m locales.Messages) string { return m.BrowseSourceNoResponse(errorDetail(m, err)) }
 				return
 			}
@@ -160,8 +180,10 @@ var sourceTimeout = 20 * time.Second
 
 func (a *app) closeSource() {
 	if a.browse != nil {
+		a.browse.open.cancelRequest()
 		a.browse.open = nil
 	}
+	a.pruneStrays()
 }
 
 type sourceListRow struct {
@@ -222,7 +244,7 @@ func (a *app) sourceView(p *sourcePage) {
 						}
 						ui.Text(note).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Margin(6, 0, 0, 0))
 					})
-					p.bar.inFlow(&p.list, "source-ctrl", searchMinW+2*ctrlH+16, func() { a.sourceTabs(p) }, func() { a.sourceTools(p) })
+					p.bar.inFlow(&p.list, "source-ctrl", func() { a.sourceTabs(p) }, func() { a.sourceTools(p) })
 				})
 			case 2:
 				ui.Column().Style(style.Padding(16, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
@@ -339,7 +361,7 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 		cover := ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
 		coverEl = cover
 		cover.Children(func() {
-			a.coverArtLive(cover, m, hover, "")
+			a.coverArtGrid(cover, m, hover, "", func() bool { return !hover() })
 			ui.Show(live(func() bool {
 				return a.cover(m) == nil && !a.coverLoading(m) && len([]rune(m.title)) > 0
 			}), func() {
@@ -505,20 +527,19 @@ func (a *app) sourceTabs(p *sourcePage) {
 func (a *app) sourceTools(p *sourcePage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	// No clear button: clearing the input would not undo the submitted search or dismiss its results.
-	row, in := kitTextInput(&p.input, kitInputOpts{Icon: iconSearch, Label: m.BrowseSearchInSource(p.src.name), Placeholder: m.BrowseSearchInSource(p.src.name), Width: 220})
-	row.Style(style.MinWidth(98), style.Shrink(100))
+	in := searchReveal(&p.input, searchRevealOpts{Label: m.BrowseSearchInSource(p.src.name), Submitted: true}, func() {
+		a.sourceFilterButton(p)
+		ui.Show(a.admin, func() {
+			iconPill(m.BrowseSourceSettings(), iconSettings2).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
+				OnClick(act(func() {
+					a.openSourcePreferences(p.src.id)
+					a.prefsOpen = true
+				}))
+		})
+	})
 	in.Ref(&p.search)
 	p.bar.claimSearch(&p.list, in)
 	in.OnSubmit(act(func() { a.searchSource(p, p.input) }))
-	a.sourceFilterButton(p)
-	ui.Show(a.admin, func() {
-		iconPill(m.BrowseSourceSettings(), iconSettings2).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
-			OnClick(act(func() {
-				a.openSourcePreferences(p.src.id)
-				a.prefsOpen = true
-			}))
-	})
 }
 
 func (a *app) cardMenu(msgs locales.Messages, m *manga, inLib bool) []menuItem {

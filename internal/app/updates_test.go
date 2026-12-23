@@ -606,7 +606,7 @@ func TestFeedCols(t *testing.T) {
 // Match the web client: neither marking nor downloading opens the reader. A queued download shows progress and becomes downloaded after it leaves the queue.
 func TestUpdatesRowMarkAndDownload(t *testing.T) {
 	h := updatesHarness(t, 1)
-	h.fake.Queue = []apitest.Download{}
+	h.fake.SetQueue(nil)
 	h.expandGroup("虚构作品 1")
 	id := apitest.ChapterID(1, 5)
 	row := func() update {
@@ -654,7 +654,7 @@ func TestUpdatesDownloadFinished(t *testing.T) {
 	t.Cleanup(func() { downloadsIdlePoll = was })
 	for _, stay := range []bool{true, false} {
 		h := updatesHarness(t, 1)
-		h.fake.Queue = []apitest.Download{}
+		h.fake.SetQueue(nil)
 		h.expandGroup("虚构作品 1")
 		id := apitest.ChapterID(1, 4)
 		h.click(zh.UpdatesEnqueueLabel("虚构作品 1", "第 4 话"))

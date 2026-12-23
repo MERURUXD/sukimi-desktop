@@ -17,11 +17,6 @@ const (
 	awayShow   = 8 * time.Second
 )
 
-func (a *app) isFavorite(id int) bool {
-	_, ok := a.markTimes(marks.Favorite)[id]
-	return ok
-}
-
 func (a *app) favoriteInLibrary(id int) bool {
 	if a.mangaByID(id) != nil {
 		return true
@@ -93,6 +88,9 @@ func (a *app) leaveWindow() {
 
 // The in-memory library predates the absence. Reload it before checkAway compares updates since the user left.
 func (a *app) backToWindow() {
+	if a.quitting != quitRunning {
+		return
+	}
 	a.windowAway = false
 	a.syncAwake()
 	a.quickenDownloads()
@@ -166,10 +164,10 @@ func (a *app) showAwayUpdates(n int) {
 	w := &a.awayState
 	w.shown = n
 	w.showSeq++
-	seq := w.showSeq
+	gen, seq := a.gen, w.showSeq
 	time.AfterFunc(awayShow, func() {
 		a.post(func() {
-			if w.showSeq == seq {
+			if a.gen == gen && w.showSeq == seq {
 				w.shown = 0
 			}
 		})

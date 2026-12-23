@@ -49,6 +49,7 @@ func Run() {
 	launch := func(dir string, cfg *config, keys backend.Keyring) {
 		var win *mygo.Window
 		a := newApp(cfg, keys, func(fn func()) { win.Update(act(fn)) })
+		a.postCover = func(fn func()) { win.Update(actCovers(fn)) }
 		a.offlineRoot = offlineRoot(cfg, demo, dir)
 		a.fpsHUD = fpsHUDEnabled()
 		var reloadWidget func(kind string)
@@ -84,6 +85,9 @@ func Run() {
 			win.Update(act(a.widgetsFeedback))
 		})
 		show := func() {
+			if a.quitting != quitRunning {
+				return
+			}
 			if win.IsMinimized() {
 				win.Restore()
 			}
@@ -341,6 +345,7 @@ func addTray(a *app, win *mygo.Window, show func(), iconID string, shortcuts fun
 	}
 	if macUI {
 		a.shell.showMenuBar = tray.SetVisible
+		a.shell.hideMenuBar = hidePanel
 		a.shell.menuBarBusy = func(busy bool) {
 			if err := tray.SetIcon(menuBarIcon(busy), true); err != nil {
 				log.Printf("Could not change the menu bar icon: %v", err)

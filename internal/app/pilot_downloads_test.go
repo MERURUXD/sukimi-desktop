@@ -14,7 +14,7 @@ import (
 )
 
 func TestPilotDownloadsHistoryOffline(t *testing.T) {
-	epoch = ui.NewSignal(0)
+	resetEpoch()
 	m := locales.In("zh-CN")
 	fake := apitest.New("NONE")
 	fake.Mangas = 3

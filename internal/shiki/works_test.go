@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -403,5 +405,469 @@ func TestWorkMarksAvoidsNewRoutesOnLevelSeven(t *testing.T) {
 	}
 	if unexpected.Load() != 0 {
 		t.Fatalf("Called an endpoint that the older Shiki server does not support")
+	}
+}
+
+func TestLibraryAndLibraryWorksFetchConcurrently(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		mainPath string
+		run      func(context.Context, *sk.Session) error
+	}{
+		{
+			name:     "Library",
+			mainPath: "/api/v1/library",
+			run: func(ctx context.Context, se *sk.Session) error {
+				_, err := se.Library(ctx)
+				return err
+			},
+		},
+		{
+			name:     "LibraryWorks",
+			mainPath: "/api/v1/library/works",
+			run: func(ctx context.Context, se *sk.Session) error {
+				_, err := se.LibraryWorks(ctx)
+				return err
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var arrived atomic.Int32
+			allArrived := make(chan struct{})
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/v1/info" {
+					json.NewEncoder(w).Encode(api.ServerInfo{Name: sk.Name, InstanceID: "fixture", APILevel: 24})
+					return
+				}
+				if arrived.Add(1) == 3 {
+					close(allArrived)
+				}
+				select {
+				case <-allArrived:
+				case <-r.Context().Done():
+					return
+				}
+				switch r.URL.Path {
+				case "/api/v1/library":
+					json.NewEncoder(w).Encode(api.Library{})
+				case "/api/v1/library/works":
+					json.NewEncoder(w).Encode(api.WorkLibrary{})
+				case "/api/v1/meta":
+					json.NewEncoder(w).Encode(api.MetaList{})
+				case "/api/v1/sources":
+					w.Write([]byte("[]"))
+				default:
+					http.NotFound(w, r)
+				}
+			})
+			se := sk.NewLocal(handler)
+			if ok, err := se.WorksSupported(t.Context()); err != nil || !ok {
+				t.Fatalf("WorksSupported = %v, %v", ok, err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+			defer cancel()
+			if err := tc.run(ctx, se); err != nil {
+				t.Fatalf("%s did not issue main list, category meta, and source names concurrently (arrived=%d): %v", tc.name, arrived.Load(), err)
+			}
+		})
+	}
+}
+
+func TestLibraryWithWorksEquivalenceAndRequestCounts(t *testing.T) {
+	now := time.Unix(1_760_000_000, 0).UTC()
+	cats := []api.Category{
+		{ID: 1, Name: "收藏", Sort: 0, Preset: backend.PresetFavorite, Icon: "heart", ShowInBar: true, Revision: 1, ShelfPolicy: map[string]bool{backend.ShelfPolicyRemoveAfterRead: false}},
+		{ID: 2, Name: "追更", Sort: 1, ShowInBar: true, Revision: 2},
+	}
+	sources := []api.Source{
+		{ID: 101, Name: "虚构图源甲"},
+		{ID: 102, Name: "虚构图源乙"},
+	}
+	metaList := api.MetaList{
+		Entries: []api.MetaEntry{
+			{MetaKey: api.MetaKey{Scope: "category", Target: 2, Key: "sukimi.test"}, Value: "ok"},
+		},
+	}
+	entryA := api.LibraryEntry{
+		MangaSummary: api.MangaSummary{
+			Manga:     api.Manga{ID: 1, SourceID: 101, Title: "星海", Author: "甲", Cover: "/c/1"},
+			InLibrary: true, ChapterCount: 5, UnreadCount: 2,
+		},
+		AddedAt:    now,
+		Categories: []int64{1, 2},
+	}
+	entryB := api.LibraryEntry{
+		MangaSummary: api.MangaSummary{
+			Manga:     api.Manga{ID: 2, SourceID: 102, Title: "雾港", Author: "乙", Cover: "/c/2"},
+			InLibrary: true, ChapterCount: 3, UnreadCount: 1,
+		},
+		AddedAt:    now.Add(time.Second),
+		Categories: []int64{2},
+	}
+
+	for _, tc := range []struct {
+		name        string
+		libEntries  []api.LibraryEntry
+		workEntries []api.WorkLibraryEntry
+		wantLibReq  int32
+		wantTotal   int32
+	}{
+		{
+			name:        "empty",
+			libEntries:  nil,
+			workEntries: nil,
+			wantLibReq:  0,
+			wantTotal:   3,
+		},
+		{
+			name:       "ungrouped",
+			libEntries: []api.LibraryEntry{entryA, entryB},
+			workEntries: []api.WorkLibraryEntry{
+				{Work: api.Work{PrimaryMangaID: 1, MangaIDs: []int64{1}}, LibraryEntry: entryA},
+				{Work: api.Work{PrimaryMangaID: 2, MangaIDs: []int64{2}}, LibraryEntry: entryB},
+			},
+			wantLibReq: 0,
+			wantTotal:  3,
+		},
+		{
+			name:       "grouped",
+			libEntries: []api.LibraryEntry{entryA, entryB},
+			workEntries: []api.WorkLibraryEntry{
+				{Work: api.Work{ID: 9, Revision: 3, PrimaryMangaID: 1, MangaIDs: []int64{1, 2}}, LibraryEntry: entryA},
+			},
+			wantLibReq: 1,
+			wantTotal:  4,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var worksReq, libReq, metaReq, sourcesReq, totalReq atomic.Int32
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/v1/info" {
+					json.NewEncoder(w).Encode(api.ServerInfo{Name: sk.Name, InstanceID: "fixture", APILevel: 24})
+					return
+				}
+				totalReq.Add(1)
+				switch r.URL.Path {
+				case "/api/v1/library/works":
+					worksReq.Add(1)
+					json.NewEncoder(w).Encode(api.WorkLibrary{Categories: cats, Entries: tc.workEntries})
+				case "/api/v1/library":
+					libReq.Add(1)
+					json.NewEncoder(w).Encode(api.Library{Categories: cats, Entries: tc.libEntries})
+				case "/api/v1/meta":
+					metaReq.Add(1)
+					json.NewEncoder(w).Encode(metaList)
+				case "/api/v1/sources":
+					sourcesReq.Add(1)
+					json.NewEncoder(w).Encode(sources)
+				default:
+					http.NotFound(w, r)
+				}
+			})
+
+			ctx := t.Context()
+			se := sk.NewLocal(handler)
+			if ok, err := se.WorksSupported(ctx); err != nil || !ok {
+				t.Fatalf("WorksSupported = %v, %v", ok, err)
+			}
+			gotLib, gotWorks, err := se.LibraryWithWorks(ctx)
+			if err != nil {
+				t.Fatalf("LibraryWithWorks failed: %v", err)
+			}
+			if totalReq.Load() != tc.wantTotal || worksReq.Load() != 1 || libReq.Load() != tc.wantLibReq || metaReq.Load() != 1 || sourcesReq.Load() != 1 {
+				t.Fatalf("requests total=%d (works=%d lib=%d meta=%d sources=%d), want total=%d (1,%d,1,1)",
+					totalReq.Load(), worksReq.Load(), libReq.Load(), metaReq.Load(), sourcesReq.Load(), tc.wantTotal, tc.wantLibReq)
+			}
+
+			// Compute expected result via the separate LibraryWorks + Library path on the same session.
+			wantProjection, err := se.LibraryWorks(ctx)
+			if err != nil {
+				t.Fatalf("LibraryWorks failed: %v", err)
+			}
+			var wantLib backend.Library
+			var wantWorks backend.WorkLibrary
+			if slices.ContainsFunc(wantProjection.Entries, func(e backend.WorkLibraryEntry) bool { return e.ID != 0 }) {
+				wantLib, err = se.Library(ctx)
+				if err != nil {
+					t.Fatalf("Library failed: %v", err)
+				}
+				wantLib.Shelves = wantProjection.Shelves
+				wantWorks = wantProjection
+			} else {
+				wantLib = backend.Library{Categories: wantProjection.Categories, Shelves: wantProjection.Shelves, Manga: make([]backend.Manga, 0, len(wantProjection.Entries))}
+				for _, e := range wantProjection.Entries {
+					wantLib.Manga = append(wantLib.Manga, e.Manga)
+				}
+				wantWorks = backend.WorkLibrary{Editor: wantProjection.Editor}
+			}
+			if !reflect.DeepEqual(gotLib, wantLib) {
+				t.Fatalf("Library mismatch:\ngot:  %+v\nwant: %+v", gotLib, wantLib)
+			}
+			if !reflect.DeepEqual(gotWorks, wantWorks) {
+				t.Fatalf("WorkLibrary mismatch:\ngot:  %+v\nwant: %+v", gotWorks, wantWorks)
+			}
+		})
+	}
+}
+
+func TestLibraryConcurrentCancellationOnError(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failPath string
+		run      func(context.Context, *sk.Session) error
+	}{
+		{
+			name:     "Library_main_fails_cancels_siblings",
+			failPath: "/api/v1/library",
+			run: func(ctx context.Context, se *sk.Session) error {
+				_, err := se.Library(ctx)
+				return err
+			},
+		},
+		{
+			name:     "Library_meta_fails_cancels_siblings",
+			failPath: "/api/v1/meta",
+			run: func(ctx context.Context, se *sk.Session) error {
+				_, err := se.Library(ctx)
+				return err
+			},
+		},
+		{
+			name:     "LibraryWorks_main_fails_cancels_siblings",
+			failPath: "/api/v1/library/works",
+			run: func(ctx context.Context, se *sk.Session) error {
+				_, err := se.LibraryWorks(ctx)
+				return err
+			},
+		},
+		{
+			name:     "LibraryWorks_meta_fails_cancels_siblings",
+			failPath: "/api/v1/meta",
+			run: func(ctx context.Context, se *sk.Session) error {
+				_, err := se.LibraryWorks(ctx)
+				return err
+			},
+		},
+		{
+			name:     "LibraryWithWorks_meta_fails_cancels_siblings",
+			failPath: "/api/v1/meta",
+			run: func(ctx context.Context, se *sk.Session) error {
+				_, _, err := se.LibraryWithWorks(ctx)
+				return err
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var arrived, canceled atomic.Int32
+			var handlerWG sync.WaitGroup
+			allArrived := make(chan struct{})
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/v1/info" {
+					json.NewEncoder(w).Encode(api.ServerInfo{Name: sk.Name, InstanceID: "fixture", APILevel: 24})
+					return
+				}
+				handlerWG.Add(1)
+				defer handlerWG.Done()
+				if arrived.Add(1) == 3 {
+					close(allArrived)
+				}
+				if r.URL.Path == tc.failPath {
+					select {
+					case <-allArrived:
+					case <-r.Context().Done():
+						return
+					}
+					w.WriteHeader(http.StatusServiceUnavailable)
+					json.NewEncoder(w).Encode(api.Error{Code: api.CodeUnavailable, Message: "down"})
+					return
+				}
+				<-r.Context().Done()
+				canceled.Add(1)
+			})
+			se := sk.NewLocal(handler)
+			if ok, err := se.WorksSupported(t.Context()); err != nil || !ok {
+				t.Fatalf("WorksSupported = %v, %v", ok, err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			err := tc.run(ctx, se)
+			handlerWG.Wait()
+			if !errors.Is(err, backend.ErrUnavailable) {
+				t.Fatalf("expected ErrUnavailable, got %v", err)
+			}
+			if canceled.Load() != 2 {
+				t.Fatalf("expected 2 sibling requests to be canceled on %s failure, got %d", tc.failPath, canceled.Load())
+			}
+		})
+	}
+}
+
+func TestLibrarySourceNamesFallbackDoesNotCancelSiblings(t *testing.T) {
+	var failSources atomic.Bool
+	var siblingCanceled atomic.Bool
+	sourcesFailed := make(chan struct{})
+
+	entry := api.LibraryEntry{
+		MangaSummary: api.MangaSummary{
+			Manga:     api.Manga{ID: 1, SourceID: 101, Title: "星海"},
+			InLibrary: true,
+		},
+		AddedAt: time.Unix(1_760_000_000, 0).UTC(),
+	}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/info":
+			json.NewEncoder(w).Encode(api.ServerInfo{Name: sk.Name, InstanceID: "fixture", APILevel: 24})
+		case "/api/v1/sources":
+			if failSources.Load() {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				json.NewEncoder(w).Encode(api.Error{Code: api.CodeUnavailable, Message: "sources down"})
+				select {
+				case <-sourcesFailed:
+				default:
+					close(sourcesFailed)
+				}
+				return
+			}
+			json.NewEncoder(w).Encode([]api.Source{{ID: 101, Name: "缓存图源"}})
+		case "/api/v1/library/works":
+			if failSources.Load() {
+				select {
+				case <-sourcesFailed:
+				case <-r.Context().Done():
+					siblingCanceled.Store(true)
+					return
+				}
+			}
+			json.NewEncoder(w).Encode(api.WorkLibrary{
+				Entries: []api.WorkLibraryEntry{{Work: api.Work{PrimaryMangaID: 1, MangaIDs: []int64{1}}, LibraryEntry: entry}},
+			})
+		case "/api/v1/meta":
+			if failSources.Load() {
+				select {
+				case <-sourcesFailed:
+				case <-r.Context().Done():
+					siblingCanceled.Store(true)
+					return
+				}
+			}
+			json.NewEncoder(w).Encode(api.MetaList{})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+
+	ctx := t.Context()
+	se := sk.NewLocal(handler)
+	// First load populates cached source names.
+	lib, _, err := se.LibraryWithWorks(ctx)
+	if err != nil || len(lib.Manga) != 1 || lib.Manga[0].SourceName != "缓存图源" {
+		t.Fatalf("initial load = %+v, %v", lib, err)
+	}
+
+	// Second load fails /api/v1/sources; siblings must not be canceled and cached name must be preserved.
+	failSources.Store(true)
+	lib, _, err = se.LibraryWithWorks(ctx)
+	if err != nil {
+		t.Fatalf("load should succeed with cached source names, got %v", err)
+	}
+	if siblingCanceled.Load() {
+		t.Fatalf("sourceNames failure must not cancel sibling requests")
+	}
+	if len(lib.Manga) != 1 || lib.Manga[0].SourceName != "缓存图源" {
+		t.Fatalf("expected cached source name, got %+v", lib.Manga)
+	}
+}
+
+func TestLibraryConcurrentEpochSwitchReturnsErrNoToken(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var arrived atomic.Int32
+		allArrived := make(chan struct{})
+		release := make(chan struct{})
+		var sourcePhase atomic.Int32
+
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/v1/info":
+				json.NewEncoder(w).Encode(api.ServerInfo{Name: sk.Name, InstanceID: "fixture", APILevel: 24})
+			case "/api/v1/auth/logout":
+				w.WriteHeader(http.StatusNoContent)
+			case "/api/v1/library/works", "/api/v1/meta", "/api/v1/sources":
+				if sourcePhase.Load() == 0 {
+					if arrived.Add(1) == 3 {
+						close(allArrived)
+					}
+					<-release
+				}
+				switch r.URL.Path {
+				case "/api/v1/library/works":
+					json.NewEncoder(w).Encode(api.WorkLibrary{
+						Entries: []api.WorkLibraryEntry{{
+							Work: api.Work{PrimaryMangaID: 1, MangaIDs: []int64{1}},
+							LibraryEntry: api.LibraryEntry{
+								MangaSummary: api.MangaSummary{Manga: api.Manga{ID: 1, SourceID: 101, Title: "星海"}, InLibrary: true},
+								AddedAt:      time.Unix(1_760_000_000, 0).UTC(),
+							},
+						}},
+					})
+				case "/api/v1/meta":
+					json.NewEncoder(w).Encode(api.MetaList{})
+				case "/api/v1/sources":
+					if sourcePhase.Load() == 0 {
+						json.NewEncoder(w).Encode([]api.Source{{ID: 101, Name: "旧会话图源"}})
+					} else {
+						w.WriteHeader(http.StatusServiceUnavailable)
+						json.NewEncoder(w).Encode(api.Error{Code: api.CodeUnavailable})
+					}
+				}
+			default:
+				http.NotFound(w, r)
+			}
+		})
+
+		ctx := t.Context()
+		se := sk.NewLocal(handler)
+		if ok, err := se.WorksSupported(ctx); err != nil || !ok {
+			t.Fatalf("WorksSupported = %v, %v", ok, err)
+		}
+
+		errCh := make(chan error, 1)
+		go func() {
+			_, _, err := se.LibraryWithWorks(ctx)
+			errCh <- err
+		}()
+		<-allArrived
+
+		// Switch epoch via SignOut while the first round is in flight.
+		if err := se.SignOut(); err != nil {
+			t.Fatal(err)
+		}
+		close(release)
+		if err := <-errCh; !errors.Is(err, backend.ErrNoToken) {
+			t.Fatalf("expected ErrNoToken after epoch switch, got %v", err)
+		}
+
+		// Verify stale epoch did not overwrite s.names for the new session.
+		sourcePhase.Store(1)
+		lib, _, err := se.LibraryWithWorks(ctx)
+		if err != nil {
+			t.Fatalf("new session load failed: %v", err)
+		}
+		if len(lib.Manga) != 1 || lib.Manga[0].SourceName != "" {
+			t.Fatalf("stale epoch polluted new session source names: %+v", lib.Manga)
+		}
+	})
+}
+
+func TestLibraryWithWorksNotSupportedOnOldShiki(t *testing.T) {
+	se := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/info" {
+			json.NewEncoder(w).Encode(api.ServerInfo{Name: sk.Name, InstanceID: "fixture", APILevel: 5})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	if _, _, err := se.LibraryWithWorks(t.Context()); !errors.Is(err, backend.ErrNotSupported) {
+		t.Fatalf("expected ErrNotSupported on API level 5, got %v", err)
 	}
 }

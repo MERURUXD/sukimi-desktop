@@ -22,11 +22,20 @@ const (
 	shelfPreviewGap = 8
 	shelfPreviewRow = 8  // Covers across the dialog.
 	shelfPreviewMax = 48 // Covers drawn once unfolded.
+
+	// Beside the conditions, where the window has room for it.
+	shelfPaneW    = 360
+	shelfPaneCols = 3
+	shelfPaneGap  = 12
+	shelfPanePad  = 16
+	shelfPaneTile = float32(shelfPaneW-2*shelfPanePad-(shelfPaneCols-1)*shelfPaneGap) / shelfPaneCols
+	shelfPaneMin  = float32(shelfEditorW+shelfPaneW) / 0.92 // A sheet takes at most this share of the window.
 )
 
 var (
 	shelfPreviewMove = ui.Transition{Animation: ui.Animation{Duration: 300 * time.Millisecond, Ease: kitEaseOut}, Position: true, Opacity: true, Pose: true, ExitDuration: 140 * time.Millisecond}
 	shelfPreviewDim  = ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: kitEaseOut}, Opacity: true}
+	shelfPaneGrow    = ui.Animation{Duration: 300 * time.Millisecond, Ease: kitEaseOut}
 )
 
 // shelfPreview is what the server last said the edited conditions would hold.
@@ -36,6 +45,7 @@ type shelfPreview struct {
 	unknown int
 	covers  []*manga
 	rules   map[int]shelfRulePreview // By row.
+	open    bool                     // The user asked to see the covers.
 	all     bool                     // More than one row of covers is unfolded.
 	late    bool
 
@@ -165,12 +175,15 @@ func (a *app) showShelfPreview(p *shelfPreview, matched, unknown []int) {
 	p.covers = keepManga(a.libraryShelfManga(), func(m *manga) bool { return on[m.id] })
 }
 
-// shown returns the covers to draw and how many more there are.
+// shown returns the covers to draw below the conditions and how many more there are.
 func (p *shelfPreview) shown() ([]*manga, int) {
-	n := shelfPreviewRow
 	if p.all {
-		n = shelfPreviewMax
+		return p.upTo(shelfPreviewMax)
 	}
+	return p.upTo(shelfPreviewRow)
+}
+
+func (p *shelfPreview) upTo(n int) ([]*manga, int) {
 	if p.count > n {
 		n-- // The rest takes a place.
 	}
@@ -224,8 +237,63 @@ func (a *app) shelfPreviewNote(m locales.Messages, e *shelfEditor) shelfPreviewN
 	return shelfPreviewNote{text: m.ShelfPreviewNone()}
 }
 
-// shelfPreviewView shows the works the conditions pick, as they are changed.
-func (a *app) shelfPreviewView(m locales.Messages, e *shelfEditor, off func() bool) {
+// shelfPane is the preview beside the conditions. The sheet widens by as much as
+// the pane shows, so both follow one animation.
+type shelfPane struct {
+	fits  func() bool // The window has room for it.
+	shown func() bool
+	part  *ui.Animated
+}
+
+func newShelfPane(e *shelfEditor) *shelfPane {
+	size, reduce := ui.Current().Size(), kitPrefs().ReduceMotion
+	s := &shelfPane{fits: func() bool { return size.Get().Width >= shelfPaneMin }}
+	wanted := live(func() bool { return e.preview.open && e.preview.known })
+	s.shown = func() bool { return wanted() && s.fits() }
+	s.part = ui.NewAnimated(boolF(ui.Untrack(s.shown)), shelfPaneGrow)
+	ui.Watch(s.shown, func(on, _ bool) {
+		if reduce {
+			s.part.Jump(boolF(on))
+			return
+		}
+		s.part.Set(boolF(on))
+	})
+	return s
+}
+
+func (s *shelfPane) width() float32 { return shelfPaneW * clamp01(s.part.Get()) }
+
+func (a *app) shelfPaneView(m locales.Messages, e *shelfEditor, s *shelfPane) {
+	p := &e.preview
+	ui.Box().IgnoreInput(func() bool { return !s.shown() }).Style(style.Width(s.width), style.NoShrink(true), style.Overflow(style.Clip)).Children(func() {
+		ui.Show(func() bool { return s.shown() || s.part.Get() > 0.002 }, func() {
+			// Laid out at full width from the start, so the covers do not reflow as the sheet widens.
+			ui.ScrollView().Label(m.ShelfPreviewShow()).Style(
+				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Bottom(0), style.Width(shelfPaneW), style.Padding(2, shelfPanePad),
+				style.Opacity(func() float32 { return clamp01(s.part.Get()) }),
+			).Children(func() {
+				ui.Show(live(func() bool { return p.known && p.count == 0 }), func() {
+					ui.Text(m.ShelfPreviewNone()).Style(style.FontSize(fontBody), style.TextColor(kitTokens().InkMuted), style.Padding(6, 0))
+				})
+				ui.Column().Style(style.Opacity(p.dim()), ui.Animate(&shelfPreviewDim)).Children(func() { a.shelfPreviewCovers(m, p, true) })
+			})
+		})
+	})
+}
+
+// dim fades an answer that is out of date.
+func (p *shelfPreview) dim() func() float32 {
+	return live(func() float32 {
+		if p.late {
+			return 0.45
+		}
+		return 1
+	})
+}
+
+// shelfPreviewView shows how many works the conditions pick, as they are
+// changed, and their covers when asked for and the pane does not fit.
+func (a *app) shelfPreviewView(m locales.Messages, e *shelfEditor, pane *shelfPane, off func() bool) {
 	c := ui.Current()
 	p := &e.preview
 	after := func(d time.Duration, fn func()) func() { return c.After(d, act(fn)) }
@@ -241,47 +309,72 @@ func (a *app) shelfPreviewView(m locales.Messages, e *shelfEditor, off func() bo
 			p.stop()
 		}
 	})
-	dim := live(func() float32 {
-		if p.late {
-			return 0.45
-		}
-		return 1
-	})
 	shelfFold(live(func() bool { return p.known }), func() {
-		ui.Column().Style(style.Opacity(dim), ui.Animate(&shelfPreviewDim)).Children(func() {
-			ui.DynamicOn(live(func() shelfPreviewNote { return a.shelfPreviewNote(m, e) }), func(n shelfPreviewNote) {
-				ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinHeight(shelfWordH)).Children(func() {
-					ui.Text(n.text).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.NoShrink(true))
-					if n.row != nil {
-						kitButton(n.drop, kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Shrink: true, Tooltip: n.drop, DisabledFn: off}).
-							Key("shelf-preview-drop").OnClick(act(func() { e.removeRule(n.row) }))
-					}
+		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MinHeight(shelfWordH)).Children(func() {
+			ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Opacity(p.dim()), ui.Animate(&shelfPreviewDim)).Children(func() {
+				ui.DynamicOn(live(func() shelfPreviewNote { return a.shelfPreviewNote(m, e) }), func(n shelfPreviewNote) {
+					ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0), style.Shrink(1)).Children(func() {
+						ui.Text(n.text).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.NoShrink(true))
+						if n.row != nil {
+							kitButton(n.drop, kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Shrink: true, Tooltip: n.drop, DisabledFn: off}).
+								Key("shelf-preview-drop").OnClick(act(func() { e.removeRule(n.row) }))
+						}
+					})
 				})
 			})
+			// Apart from the count, so it keeps the focus while the count changes.
+			ui.Show(live(func() bool { return p.open || p.count > 0 }), func() {
+				kitButton("", kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Text: live(func() string {
+					if p.open {
+						return m.ShelfPreviewHide()
+					}
+					return m.ShelfPreviewShow()
+				})}).Key("shelf-preview-toggle").Expanded(live(func() bool { return p.open })).Style(style.NoShrink(true)).
+					OnClick(act(func() { p.open = !p.open }))
+			})
+		})
+		open := live(func() bool { return p.open })
+		shelfFold(func() bool { return open() && !pane.fits() }, func() {
 			// Kept, at some height, while empty: the last covers fade out as the dialog closes up.
-			ui.Column().Style(style.Overflow(style.Clip), ui.Animate(&shelfFoldGrow)).Children(func() { a.shelfPreviewCovers(m, p) })
+			ui.Column().Style(style.Overflow(style.Clip), style.Padding(6, 0, 0, 0), ui.Animate(&shelfFoldGrow)).Children(func() {
+				ui.Column().Style(style.Opacity(p.dim()), ui.Animate(&shelfPreviewDim)).Children(func() { a.shelfPreviewCovers(m, p, false) })
+			})
 		})
 	})
 }
 
-func (a *app) shelfPreviewCovers(m locales.Messages, p *shelfPreview) {
+// shelfPreviewCovers draws the covers, with their titles in the pane.
+func (a *app) shelfPreviewCovers(m locales.Messages, p *shelfPreview, pane bool) {
 	tk := kitTokens()
-	ui.Row().Role(ui.RoleList).Style(style.Wrap(true), style.Gap(shelfPreviewGap), style.MinHeight(1)).Children(func() {
-		ui.For(live(func() []*manga { list, _ := p.shown(); return slices.Clone(list) }), func(w *manga) int { return w.id }, func(w *manga) {
-			box := ui.Box().Role(ui.RoleListItem).Label(w.title).Tooltip(w.title).Style(
-				style.Width(shelfPreviewW), style.Height(shelfPreviewH), style.Radius(shelfPreviewR), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
+	w, h, gap, list := float32(shelfPreviewW), shelfPreviewH, float32(shelfPreviewGap), p.shown
+	if pane {
+		w, h, gap = shelfPaneTile, shelfPaneTile*4/3, shelfPaneGap
+		list = func() ([]*manga, int) { return p.upTo(shelfPreviewMax) }
+	}
+	ui.Row().Role(ui.RoleList).Style(style.Wrap(true), style.Gap(gap), style.MinHeight(1)).Children(func() {
+		ui.For(live(func() []*manga { covers, _ := list(); return slices.Clone(covers) }), func(mg *manga) int { return mg.id }, func(mg *manga) {
+			tile := ui.Column().Role(ui.RoleListItem).Label(mg.title).Tooltip(mg.title).Style(style.Width(w), style.Gap(6),
 				style.Enter(style.Opacity(0), style.Scale(coverSmall)), style.Exit(style.Opacity(0), style.Scale(coverSmall)), ui.Animate(&shelfPreviewMove))
-			box.Children(func() { a.coverArt(box, w, false) })
+			tile.Children(func() {
+				box := ui.Box().Style(style.Height(h), style.Radius(shelfPreviewR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
+				box.Children(func() { a.coverArt(box, mg, false) })
+				if pane {
+					ui.Text(mg.title).AccessHidden(true).Style(style.FontSize(fontSmall), style.SingleLine(true))
+				}
+			})
 		})
-		more := live(func() int { _, n := p.shown(); return n })
+		more := live(func() int { _, n := list(); return n })
 		ui.DynamicOn(live(func() bool { return more() > 0 }), func(some bool) {
 			if !some {
 				return
 			}
 			text := live(func() string { return m.ShelfPreviewMore(more()) })
-			b := ui.ButtonBase().Key("shelf-preview-more").Label(live(func() string { return m.ShelfPreviewMoreAria(more()) })).Disabled(live(func() bool { return p.all })).Style(
-				style.Width(shelfPreviewW), style.Height(shelfPreviewH), style.Radius(shelfPreviewR), style.Align(style.Center), style.Justify(style.Center),
+			b := ui.ButtonBase().Key("shelf-preview-more").Label(live(func() string { return m.ShelfPreviewMoreAria(more()) })).Disabled(live(func() bool { return pane || p.all })).Style(
+				style.Width(w), style.Height(h), style.Radius(shelfPreviewR), style.Align(style.Center), style.Justify(style.Center),
 				style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)), style.Enter(style.Opacity(0)), ui.Animate(&shelfPreviewMove))
+			if tk.HighContrast {
+				b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+			}
 			b.OnClick(act(func() { p.all = true }))
 			b.Children(func() {
 				ui.Text(text).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.FontFeatures("tnum"), style.SingleLine(true))

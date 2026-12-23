@@ -25,6 +25,9 @@ const (
 
 // mbOpened refreshes missing or stale Home data and returns queue polling to its active interval.
 func (a *app) mbOpened() {
+	if a.quitting != quitRunning {
+		return
+	}
 	a.mbOpen = true
 	if a.conn == nil {
 		return
@@ -169,7 +172,11 @@ func (a *app) menuBarView(closeBar func()) {
 	})
 	c.Root().Style(style.Background(style.Transparent))
 	a.syncHomeHide()
-	ui.Watch(epoch.Get, func(_, _ int) { a.syncHomeHide() })
+	ui.Watch(epoch.Get, func(_, _ int) {
+		if a.syncHomeHide() {
+			touch()
+		}
+	})
 	m := locales.In(c.Locale())
 	goTo := func(l deepLink) func() {
 		return func() {
@@ -217,7 +224,9 @@ func (a *app) menuBarView(closeBar func()) {
 		ui.Box().Style(style.Height(menuPad))
 		mbAction(m.AppTrayOpen(), func() {
 			closeBar()
-			run(a.shell.show)
+			if a.quitting == quitRunning {
+				run(a.shell.show)
+			}
 		})
 		checking := live(func() bool { return a.job != nil && a.job.running })
 		ui.Show(live(func() bool { return a.conn != nil && a.screen != screenLogin }), func() {

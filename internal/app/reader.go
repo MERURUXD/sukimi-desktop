@@ -212,6 +212,8 @@ type reader struct {
 	click            pageClick
 	glide            zoomGlide
 	swipe            pageSwipe
+	wheelAcc         float32
+	wheelAt          time.Time
 
 	list        legacyListState
 	stripWidth  float64 // Match ui.Slider's float64 binding.
@@ -391,14 +393,18 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	}
 	a.enterFrom(from)
 	ch := d.chapters[i]
+	a.cancelReaderRequest()
 	a.readerRequest++
 	request := a.readerRequest
-	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
+	origin := a.readerOrigin()
+	reqCtx, reqCancel := context.WithCancel(a.sessionCtx)
+	a.readerReqCancel = reqCancel
+	a.readerReqDetail = origin.detail
+	load, ctx, loadMeta := a.pageLoader(), reqCtx, a.metaLoader(d)
 	// Record pending metadata writes and the current sequence. Writes that complete during opening may be absent from both the fetched result and the pending set.
 	inFlight, stamp, clears, acks := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears, a.metaWrites.acks
 	// A restore during opening cannot mark this detail for bookmark refresh yet: it is not installed in the reader.
 	restores := a.restoreMark()
-	origin := a.readerOrigin()
 	gen, post := a.gen, a.post
 	var opening *reader
 	finished := false
@@ -412,6 +418,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		return a.readerOrigin() == origin
 	}
 	a.later(func() func() {
+		defer reqCancel()
 		// Share the same opening delay between showing a loading reader and waiting for work settings. The page list can take longer; on a settings timeout, keep the saved layout.
 		metaCtx, cancel := context.WithTimeout(ctx, readerOpenWait)
 		defer cancel()
@@ -451,6 +458,10 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		meta, metaErr := mr.meta, mr.err
 		return func() {
 			finished = true
+			if request == a.readerRequest {
+				a.readerReqCancel = nil
+				a.readerReqDetail = nil
+			}
 			if !valid() {
 				abandon()
 				return
@@ -460,7 +471,9 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				if opening != nil {
 					a.closeReader()
 				}
-				a.fail(readerLoadMessage(a.messages(), err))
+				if !errors.Is(err, context.Canceled) {
+					a.fail(readerLoadMessage(a.messages(), err))
+				}
 				return
 			}
 			// A live refresh may have replaced the snapshot and moved the chapter index. Look it up again by ID.
@@ -1358,6 +1371,7 @@ func (r *reader) zoomTo(x, y, z float32) {
 	r.panY = cy - (cy-r.panY)*z/r.zoom
 	r.zoom = z
 	r.clampPan()
+	r.glide = zoomGlide{}
 }
 
 func (r *reader) clampPan() {
@@ -1524,7 +1538,7 @@ func (a *app) readerView() {
 			ui.Shortcut(0, ui.KeyEscape, act(a.closeReader))
 			a.readerStage(bg, func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).
-					Children(func() { spinner().Label(m.CommonLoading()) })
+					Children(func() { a.readerThemed(nil, func() { spinner().Label(m.CommonLoading()) }) })
 				ui.Show(live(func() bool { return !a.motion.entering() }), func() {
 					a.dragStrip()
 					navGlass(ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return pastLights(edge) }), style.Height(barH), style.Padding(barPad-1), style.Radius(capsR), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
@@ -1900,15 +1914,19 @@ func (a *app) pageBody(i int) {
 			return muted
 		}
 		m := locales.In(c.Locale())
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12), style.Padding(80, 24)).Children(func() {
-			ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
-			ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
-			at := a.reader.key(a.reader.pages[i])
-			ui.Button(m.ReaderRetry()).OnClick(act(func() { a.retryPage(at) }))
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(80, 24)).Children(func() {
+			a.readerThemed([]style.Attr{style.Align(style.Center), style.Gap(12)}, func() {
+				ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
+				ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
+				at := a.reader.key(a.reader.pages[i])
+				ui.Button(m.ReaderRetry()).OnClick(act(func() { a.retryPage(at) }))
+			})
 		})
 		return
 	}
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		a.readerThemed(nil, func() { spinner() })
+	})
 }
 
 func (a *app) pagedView(showTurn func() bool) {
@@ -1974,7 +1992,9 @@ func (a *app) pagedView(showTurn func() bool) {
 		if r.end != nil {
 			return
 		}
-		a.yieldSwipe(c.Now())
+		now := c.Now()
+		a.yieldSwipe(now)
+		r.settleGlide(now)
 		before := r.zoom
 		r.zoomAt(p.X, p.Y, p.Scale)
 		noteZoom(before)
@@ -2313,6 +2333,9 @@ func (a *app) stripView() {
 	})
 	lst.Style(style.Width(style.Fill), style.Height(style.Fill))
 	lst.TrackScroll(r.list.state())
+	contrast := live(func() bool { _ = c.Preferences(); return kitPrefs().HighContrast })
+	lst.ScrollbarStyle(readerScrollbar(ui.Untrack(contrast)))
+	ui.Watch(contrast, func(on, _ bool) { lst.ScrollbarStyle(readerScrollbar(on)) })
 	lst.ObserveInput(act1(func(ev ui.InputEvent) {
 		b := lst.Bounds()
 		at := ui.Point{X: b.X + ev.X, Y: b.Y + ev.Y}
@@ -2644,8 +2667,8 @@ func (a *app) readerModeButtons(r *reader) {
 }
 
 // Sync outside-click and Escape dismissal back to reader state; slide and fade the popover from below the toolbar.
-func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radius float32, peek func() bool,
-	place func() ui.Placement, panel func(p ui.Element), body func()) {
+func (r *reader) popover(which readerPop, anchor, focusAnchor ui.Element, m *popMotion, radius float32, peek func() bool,
+	place func() ui.Placement, panel func(p ui.Element), body func(focusEnd *func(last bool) ui.Element)) {
 	open := r.pop == which
 	lastPop, lastOpen := r.pop, open
 	ui.Watch(epoch.Get, func(_, _ int) {
@@ -2659,30 +2682,46 @@ func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radiu
 		}
 		lastPop, lastOpen = r.pop, open
 	})
-	popMorph(anchor, &open, m, popSource{slide: true, reopen: act(func() { r.pop = which }), peek: peek}, radius, place, panel, body)
+	var focusEnd func(last bool) ui.Element
+	popMorph(anchor, &open, m, popSource{
+		slide:       true,
+		modal:       true,
+		focusAnchor: focusAnchor,
+		reopen:      act(func() { r.pop = which }),
+		peek:        peek,
+		focusEnd: func(last bool) ui.Element {
+			if focusEnd != nil {
+				return focusEnd(last)
+			}
+			return ui.Element{}
+		},
+	}, radius, place, panel, func() { body(&focusEnd) })
 }
 
 func (a *app) chapterMenu(left, anchor ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	r.popover(popChapters, left, &r.chMotion, menuR, nil, func() ui.Placement {
+	r.popover(popChapters, left, anchor, &r.chMotion, menuR, nil, func() ui.Placement {
 		return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(menuW)).Label(m.ReaderChapterMenu())
-	}, a.chapterMenuBody)
+	}, a.chapterMenuBodyWithFocus)
 }
 
-// chapterMenuBody adds search when the list would overflow, lists newest first, and initially centers the current chapter in the unfiltered list.
-func (a *app) chapterMenuBody() {
+func (a *app) chapterMenuBody() { a.chapterMenuBodyWithFocus(nil) }
+
+// chapterMenuBodyWithFocus adds search when the list would overflow, lists newest first, and initially centers the current chapter in the unfiltered list.
+func (a *app) chapterMenuBodyWithFocus(focusEnd *func(last bool) ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	d := r.listed()
 	chs := d.chapters
 	listH := float32(menuMaxH - 2*menuPad)
 	search := float32(len(chs)*menuItemH) > listH
+	var searchIn ui.Element
 	if search {
 		listH -= menuItemH + menuPad - 1
-		menuSearch(&r.chQuery, act(func() {
+		searchIn = menuSearch(&r.chQuery, act(func() {
 			if len(r.chShown) > 0 {
 				r.pop = popNone
 				a.pickListed(step{d, chs[r.chShown[0]].id})
@@ -2708,6 +2747,7 @@ func (a *app) chapterMenuBody() {
 		return out
 	}, slices.Equal)
 
+	mounted := map[int]ui.Element{}
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		lst := ui.List(rows, func(i int) int { return chs[i].id }, func(i int, _ ui.ListRow) {
 			ch := chs[i]
@@ -2730,11 +2770,13 @@ func (a *app) chapterMenuBody() {
 				return status, showStatus
 			}
 			hovered := ui.NewSignal(false)
-			item := ui.ButtonBase().Label(func() string {
+			var item ui.Element
+			ui.Row().Style(style.Padding(0, menuPad-1, 0, 0)).Children(func() { item = ui.ButtonBase() })
+			item.Label(func() string {
 				st, _ := statusOf()
 				return ch.name + " · " + st
 			}).Style(
-				style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
+				style.Grow(1), style.MinWidth(0), style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
 				style.Radius(menuItemR), style.Justify(style.Start),
 				style.Background(func() style.Color {
 					if cur() {
@@ -2747,6 +2789,13 @@ func (a *app) chapterMenuBody() {
 				}),
 			)
 			item.OnHover(func(in bool) { hovered.Set(in) })
+			chID := ch.id
+			mounted[chID] = item
+			ui.OnCleanup(func() {
+				if mounted[chID] == item {
+					delete(mounted, chID)
+				}
+			})
 			item.OnClick(act(func() {
 				r.pop = popNone
 				a.pickListed(s)
@@ -2776,9 +2825,11 @@ func (a *app) chapterMenuBody() {
 			})
 		})
 		lst.RowHeight(menuItemH)
+		lst.ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: menuPad - 1, ThumbWidth: menuScrollbarW})
 		lst.Style(
 			style.Height(func() float32 { return min(float32(len(rows.Get())*menuItemH), listH) }),
-			style.Margin(menuPad-1),
+			// Each row leaves the right inset itself, so the scroll bar has it to itself.
+			style.Margin(menuPad-1, 0, menuPad-1, menuPad-1),
 		)
 		r.chList.jump = func(row int, al style.Alignment) { lst.ScrollTo(row, al) }
 		ui.OnCleanup(func() { r.chList.jump = nil })
@@ -2802,17 +2853,42 @@ func (a *app) chapterMenuBody() {
 			})
 		})
 	})
+	if focusEnd != nil {
+		*focusEnd = func(last bool) ui.Element {
+			rs := rows.Peek()
+			if !last {
+				if searchIn.Valid() {
+					return searchIn
+				}
+				for _, idx := range rs {
+					if el, ok := mounted[chs[idx].id]; ok && el.Valid() {
+						return el
+					}
+				}
+				return ui.Element{}
+			}
+			for k := len(rs) - 1; k >= 0; k-- {
+				if el, ok := mounted[chs[rs[k]].id]; ok && el.Valid() {
+					return el
+				}
+			}
+			if searchIn.Valid() {
+				return searchIn
+			}
+			return ui.Element{}
+		}
+	}
 }
 
 func (a *app) readerSettings(tools, anchor ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	peek := live(func() bool { return r.peek && r.pop == popSettings })
-	r.popover(popSettings, tools, &r.setMotion, sheetR, peek, func() ui.Placement {
+	r.popover(popSettings, tools, anchor, &r.setMotion, sheetR, peek, func() ui.Placement {
 		return ui.Placement{Side: ui.SideBottom, Align: style.End, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(readerPanelW)).Label(m.ReaderSettings())
-	}, func() { a.readerSettingsBody() })
+	}, a.readerSettingsBodyWithFocus)
 	wasOpen, closing := r.pop == popSettings, false
 	ui.Watch(epoch.Get, func(_, _ int) {
 		open := r.pop == popSettings
@@ -3107,12 +3183,33 @@ type pageSlot struct {
 	half   int
 }
 
-// pagedScroll applies zoom or pan before ordinary page turns. Precise input delegates to swipeScroll and returns whether it handled the event.
+// pagedScroll applies zoom or pan before ordinary page turns. Trackpad swipes (and all precise vertical input when
+// vertical swipe turns are enabled) delegate to swipeScroll; when vertical swipe is off, unphased vertical
+// high-resolution wheels pan when zoomed/overflowing and otherwise accumulate toward a page turn.
 func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 	r := a.reader
+	useSwipe := func() bool {
+		if !ev.Precise {
+			return false
+		}
+		if a.cfg.swipeVertical() {
+			return true
+		}
+		if ev.Phase == ui.ScrollNoPhase && !ev.Momentum && ev.DX == 0 && r.swipe.stale(now) {
+			a.quietRelease(now)
+		}
+		return ev.Phase != ui.ScrollNoPhase || ev.Momentum || ev.DX != 0 || r.swipe.down
+	}
 	if r.end != nil {
-		if ev.Precise {
+		if useSwipe() {
 			return a.swipeScroll(ev, now)
+		}
+		if ev.Precise {
+			if r.wheelStep(ev.DY, now) < 0 {
+				a.unfinish()
+				return true
+			}
+			return false
 		}
 		if !ev.Momentum && ev.DY < 0 {
 			a.unfinish()
@@ -3127,29 +3224,61 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 			a.turn(-1)
 		}
 	}
+	hasDelta := ev.DX != 0 || ev.DY != 0
 	switch {
 	case ev.Mods&zoomMods() != 0:
 		if !isZoomMods(ev.Mods) || ev.Momentum {
 			return true
 		}
 		a.yieldSwipe(now)
+		if ev.DY == 0 {
+			return true
+		}
+		r.settleGlide(now)
 		switch {
 		case ev.DY < 0:
 			r.zoomAt(ev.X, ev.Y, 1.25)
 		case ev.DY > 0:
 			r.zoomAt(ev.X, ev.Y, 0.8)
 		}
-	case ev.Precise:
+	case useSwipe():
+		if hasDelta && ev.Phase != ui.ScrollEnded && ev.Phase != ui.ScrollCanceled && (!ev.Momentum || r.swipe.kind == swipePan) {
+			r.settleGlide(now)
+		}
 		return a.swipeScroll(ev, now)
-	case r.zoom > 1:
-		r.scrollPan(ev.DX, ev.DY)
-	case r.overflows():
-		// At base zoom, turn only when an overflowing spread can no longer pan.
-		if !r.scrollPan(ev.DX, ev.DY) {
+	case ev.Precise:
+		if !hasDelta {
+			return true
+		}
+		r.settleGlide(now)
+		switch {
+		case r.zoom > 1:
+			r.resetWheel()
+			r.scrollPan(0, ev.DY)
+		case r.overflows() && r.scrollPan(0, ev.DY):
+			r.resetWheel()
+		default:
+			if step := r.wheelStep(ev.DY, now); step != 0 {
+				turnBy(float32(step))
+				return true
+			}
+			return false
+		}
+	case !hasDelta:
+		return true
+	default:
+		r.settleGlide(now)
+		switch {
+		case r.zoom > 1:
+			r.scrollPan(ev.DX, ev.DY)
+		case r.overflows():
+			// At base zoom, turn only when an overflowing spread can no longer pan.
+			if !r.scrollPan(ev.DX, ev.DY) {
+				turnBy(ev.DY)
+			}
+		default:
 			turnBy(ev.DY)
 		}
-	default:
-		turnBy(ev.DY)
 	}
 	return true
 }
@@ -3160,10 +3289,11 @@ func (a *app) pagedPointer(e ui.PointerEvent, now time.Time) {
 	switch {
 	case e.Kind == ui.PointerPress && e.Button == 0:
 		r.tapDown, r.tapX, r.tapY = true, e.X, e.Y
-		if r.zoom > 1 || r.overflows() {
+		if p, _ := r.shownPose(now); p.zoom > 1 || r.overflows() {
 			r.dragging, r.dragX, r.dragY = true, e.X, e.Y
 		}
 	case e.Kind == ui.PointerMove && r.dragging:
+		r.settleGlide(now)
 		r.panX, r.panY = r.panX+e.X-r.dragX, r.panY+e.Y-r.dragY
 		r.dragX, r.dragY = e.X, e.Y
 		r.clampPan()

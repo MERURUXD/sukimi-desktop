@@ -155,14 +155,12 @@ const (
 
 // Policy keys accepted by both manual and smart shelves.
 const (
-	ShelfPolicyUpdateNotification  = "updateNotification"
-	ShelfPolicyShowOnHome          = "showOnHome"
-	ShelfPolicyShowContinueReading = "showContinueReading"
-	ShelfPolicyShowUnreadCount     = "showUnreadCount"
-	ShelfPolicyBlurCovers          = "blurCovers"
-	ShelfPolicyHideFromHome        = "hideFromHome"
-	ShelfPolicyQuickButton         = "quickButton"
-	ShelfPolicyPinFirst            = "pinFirst"
+	ShelfPolicyUpdateNotification = "updateNotification"
+	ShelfPolicyShowOnHome         = "showOnHome"
+	ShelfPolicyBlurCovers         = "blurCovers"
+	ShelfPolicyHideFromHome       = "hideFromHome"
+	ShelfPolicyQuickButton        = "quickButton"
+	ShelfPolicyPinFirst           = "pinFirst"
 )
 
 // Only manual shelves accept these keys. AllowOutsideLibrary mirrors the

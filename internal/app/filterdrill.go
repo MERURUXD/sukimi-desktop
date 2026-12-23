@@ -21,6 +21,7 @@ const (
 	filterPanelTop    float32 = 160 // Vertical space reserved for the window bars and panel margins.
 	filterCapH        float32 = 28  // Height of captions and hint lines.
 	filterGapH        float32 = 8
+	filterPad         float32 = 8  // Inset of each level's rows, which the scroll bar shares.
 	filterHeadH       float32 = 44 // Height of a child level's back and title row.
 
 	filterDrillIn  float32 = 40 // Incoming offset from the right when drilling in; on return, use -filterDrillOut instead.
@@ -50,8 +51,9 @@ type filterDrill struct {
 	stack   []filterLevel
 	dir     float32 // +1 drills in and -1 returns; the direction determines entry and exit offsets.
 	depth   *ui.Signal[int]
-	refocus string // Row that should regain focus after returning.
-	cancel  func() // Cancels any scheduled automatic return.
+	refocus string     // Row that should regain focus after returning.
+	cancel  func()     // Cancels any scheduled automatic return.
+	backEl  ui.Element // Active child level's back button, if mounted.
 }
 
 func newFilterDrill() *filterDrill {
@@ -184,7 +186,7 @@ func (d *filterDrill) view(root func()) {
 				// A focused text input can handle Left first to move its caret.
 				layer.OverlayShortcut(0, ui.KeyEscape, act(d.pop))
 				layer.OverlayShortcut(0, ui.KeyLeft, act(d.pop))
-				filterLevelHead(m, lv, parent, act(d.pop))
+				d.backEl = filterLevelHead(m, lv, parent, act(d.pop))
 				filterScroll(lv.body)
 			})
 		})
@@ -192,19 +194,20 @@ func (d *filterDrill) view(root func()) {
 }
 
 func filterScroll(body func()) {
-	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
-		ui.Column().Style(style.Padding(8)).Children(body)
+	menuScrollbar(ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)), filterPad).Children(func() {
+		ui.Column().Style(style.Padding(filterPad)).Children(body)
 	})
 }
 
 // filterLevelHead draws the child level's back button, title, and a Clear action that resets only this group when it has changes.
-func filterLevelHead(m locales.Messages, lv filterLevel, parent string, back func()) {
+func filterLevelHead(m locales.Messages, lv filterLevel, parent string, back func()) ui.Element {
+	var backBtn ui.Element
 	ui.Row().Style(style.Height(filterHeadH), style.NoShrink(true), style.Padding(8, 10, 0, 8), style.Gap(2), style.Align(style.Center)).Children(func() {
 		label := m.FilterBackTo(parent)
 		if parent == "" {
 			label = m.FilterBack()
 		}
-		kitIconButton(label, iconBack, kitButtonOpts{Variant: btnGhost, Size: sizeSM}).Key("back").AutoFocus(ui.FocusOptions{PreventScroll: true}).OnClick(back)
+		backBtn = kitIconButton(label, iconBack, kitButtonOpts{Variant: btnGhost, Size: sizeSM}).Key("back").AutoFocus(ui.FocusOptions{PreventScroll: true}).OnClick(back)
 		ui.Text(lv.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 		if lv.dirty != nil {
 			ui.Show(live(lv.dirty), func() {
@@ -212,6 +215,7 @@ func filterLevelHead(m locales.Messages, lv filterLevel, parent string, back fun
 			})
 		}
 	})
+	return backBtn
 }
 
 // filterCaption labels a group of controls at the root and doubles as a hint.
@@ -246,7 +250,7 @@ func filterRowBase(key any, label func() string) (ui.Element, *ui.Signal[bool]) 
 
 // navRow shows the filter name, current value, and chevron. A modified value is bold; the default value is muted.
 // The value binding returns text and whether it differs from the default. Enter or Right opens the child level.
-func (d *filterDrill) navRow(key, name string, read func() (string, bool), lv func() filterLevel) {
+func (d *filterDrill) navRow(key, name string, read func() (string, bool), lv func() filterLevel) ui.Element {
 	m := locales.In(ui.Current().Locale())
 	value := func() (string, bool) { epoch.Get(); return read() }
 	open := act(func() {
@@ -289,6 +293,7 @@ func (d *filterDrill) navRow(key, name string, read func() (string, bool), lv fu
 		)
 		animIcon(iconChevron, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.5})
 	})
+	return b
 }
 
 // filterRadioRow marks a selected option with bold text and a check.

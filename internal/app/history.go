@@ -310,7 +310,7 @@ func (a *app) historyView() {
 					ui.Dynamic(func() {
 						// Do not subscribe this effect to epoch. The tabs write back inside it; rebuilding on each touch would tear down the selection just made.
 						sel := h.seg
-						h.bar.inFlow(&h.list, "history-ctrl", searchMinW, func() {
+						h.bar.inFlow(&h.list, "history-ctrl", func() {
 							capsuleTabs(&sel, m.CommonAll(), m.HistoryUnfinished()).Label(m.HistoryRange()).Style(style.NoShrink(true)).OnChange(func() {
 								if sel == h.seg {
 									return
@@ -326,7 +326,9 @@ func (a *app) historyView() {
 								}
 							})
 						}, func() {
-							h.bar.claimSearch(&h.list, searchBoxBind(&h.query, m.HistorySearch(), 220, &h.search))
+							in := searchReveal(&h.query, searchRevealOpts{Label: m.HistorySearch()}, nil)
+							in.Ref(&h.search)
+							h.bar.claimSearch(&h.list, in)
 						})
 					})
 				})
@@ -521,17 +523,4 @@ func (a *app) historyIsland(h *history) {
 		h.bar.toSearch(&h.list)
 	}))
 	islandBackToTop(func() { h.bar.scrollTop(&h.list) })
-}
-
-func searchBox(query *string, placeholder string, w float32) {
-	searchBoxBind(query, placeholder, w, nil)
-}
-
-func searchBoxBind(query *string, placeholder string, w float32, handle *ui.Element) *ui.TextInputElement {
-	row, in := kitTextInput(query, kitInputOpts{Search: true, Label: placeholder, Placeholder: placeholder, Width: w})
-	row.Style(style.MinWidth(searchMinW), style.NoShrink(false), style.Shrink(100)) // A fixed-width input does not shrink by default.
-	if handle != nil {
-		in.Ref(handle)
-	}
-	return in
 }

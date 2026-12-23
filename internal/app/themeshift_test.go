@@ -21,8 +21,12 @@ import (
 
 // shiftHarness opens Library with motion enabled and simulates the real window reporting a theme change asynchronously on the next frame.
 func shiftHarness(t *testing.T) (h *harness, sources *[]mygo.ThemeSource, arrive func()) {
+	return shiftHarnessOf(t, 3)
+}
+
+func shiftHarnessOf(t *testing.T, mangas int) (h *harness, sources *[]mygo.ThemeSource, arrive func()) {
 	h = newHarness(t, "NONE", nil, "")
-	h.fake.Mangas = 3
+	h.fake.Mangas = mangas
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
@@ -133,6 +137,39 @@ func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 	}
 	if !sameColor(at(near), dark) || !sameColor(at(far), dark) {
 		t.Errorf("Entire screen should be dark after the reveal: near %v, far %v", at(near), at(far))
+	}
+}
+
+// The theme change rebuilds the library. Its covers must show where they were at once, not slide there
+// from where the new list first laid them out.
+func TestThemeShiftKeepsScrolledCovers(t *testing.T) {
+	h, _, arrive := shiftHarnessOf(t, 40)
+	h.tt.Scroll(ui.Point{X: 600, Y: 400}, 0, 600)
+	h.tt.Advance(time.Second)
+	covers := func() map[int]ui.Rect {
+		out := map[int]ui.Rect{}
+		for id, el := range h.a.coverMoves.tiles {
+			if r := el.Bounds(); r.H > 0 && r.Y+r.H > 0 && r.Y < 700 {
+				out[id] = r
+			}
+		}
+		return out
+	}
+	want := covers()
+	if first, _ := h.a.shelfList.Visible(); first == 0 || len(want) == 0 {
+		t.Fatalf("Library should be scrolled past its header: first row %d, %d covers", first, len(want))
+	}
+	h.click(zh.ThemeSwitchDark())
+	h.tt.Frame()
+	arrive()
+	for frame := range 12 {
+		got := covers()
+		for id, w := range want {
+			if g, ok := got[id]; !ok || max(g.X-w.X, w.X-g.X, g.Y-w.Y, w.Y-g.Y) > 0.5 {
+				t.Fatalf("Frame %d after the theme change: cover %d at %v, was at %v", frame, id, g, w)
+			}
+		}
+		h.tt.Advance(16 * time.Millisecond)
 	}
 }
 

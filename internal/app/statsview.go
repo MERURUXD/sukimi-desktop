@@ -128,7 +128,7 @@ func (a *app) rsHead(p *readStatsPage) {
 	m := locales.In(c.Locale())
 	p.rsRise(ui.Column(), 0).Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 		pageTitle(m.StatsTitle(), "")
-		p.bar.inFlow(&p.list, "stats-ctrl", 0, func() { a.rsRangeTabs(p) }, func() { a.rsStepper(p) })
+		p.bar.inFlow(&p.list, "stats-ctrl", func() { a.rsRangeTabs(p) }, func() { a.rsStepper(p) })
 	})
 }
 

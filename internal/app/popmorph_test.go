@@ -8,6 +8,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -201,7 +204,7 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		{"减少透明度", glassRegular, true},
 	} {
 		// Give each new window its own signal so touch cannot rerun a prior Lab instance's global material synchronization.
-		epoch = ui.NewSignal(0)
+		resetEpoch()
 		setGlassStyle(mc.style)
 		open := false
 		var motion popMotion
@@ -1103,4 +1106,249 @@ func TestPopMorphSettledPanelGrows(t *testing.T) {
 func rgbaDist(a, b color.RGBA) int {
 	d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
 	return d(a.R, b.R) + d(a.G, b.G) + d(a.B, b.B)
+}
+
+func countPopMorphRemakes(remakes []ui.Remake) int {
+	n := 0
+	for _, r := range remakes {
+		if r.Remade() && strings.Contains(r.At, "popmorph.go") {
+			n++
+		}
+	}
+	return n
+}
+
+func TestPopMorphRemakesSettledTouchAndOpen(t *testing.T) {
+	t.Cleanup(func() {
+		applyGlassConfig(&config{})
+	})
+	setGlassStyle(glassRegular)
+
+	measureFrames := func(t *testing.T, label string, frames int, step func(i int), tt *ui.Tester) int {
+		t.Helper()
+		var durs []time.Duration
+		var ms0, ms1 runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&ms0)
+		before := len(tt.Remakes())
+		for i := range frames {
+			start := time.Now()
+			step(i)
+			durs = append(durs, time.Since(start))
+		}
+		runtime.ReadMemStats(&ms1)
+		remakes := countPopMorphRemakes(tt.Remakes()[before:])
+		slices.Sort(durs)
+		p50 := durs[len(durs)/2]
+		p95 := durs[(len(durs)*95)/100]
+		maxD := durs[len(durs)-1]
+		allocBytes := float64(ms1.TotalAlloc-ms0.TotalAlloc) / float64(frames) / 1024.0
+		allocObjs := float64(ms1.Mallocs-ms0.Mallocs) / float64(frames)
+		t.Logf("%s (%d frames): popmorph Remakes=%d p50=%v p95=%v max=%v alloc=%.1f KiB/frame (%.0f allocs/frame)",
+			label, frames, remakes, p50, p95, maxD, allocBytes, allocObjs)
+		return remakes
+	}
+
+	makeTester := func(reduceMotion bool) (*ui.Tester, *bool, *popMotion) {
+		resetEpoch()
+		open := false
+		var motion popMotion
+		tt := ui.NewTesterWith(func() {
+			c := ui.Current()
+			th := c.Theme()
+			ui.Box().Style(mygostyle.Width(1280), mygostyle.Height(800), mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
+				b := glassButton(ui.ButtonBase().Key("trigger").Label("打开筛选").
+					Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(24), mygostyle.Right(24), mygostyle.Radius(18),
+						mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Width(36), mygostyle.Height(36)), th, false).
+					Children(func() { ui.Icon(iconFilter).Style(mygostyle.Width(15), mygostyle.Height(15)) })
+				b.OnClick(act(func() { open = !open }))
+				popMorph(b, &open, &motion, popSource{
+					glass: true,
+					glyph: func() { ui.Icon(iconFilter).Style(mygostyle.Width(15), mygostyle.Height(15)) },
+				}, 20, func() ui.Placement { return morphPlacement(b, mygostyle.AnchorTopEnd) }, func(p ui.Element) {
+					p.Style(mygostyle.Width(320), mygostyle.Height(260)).Label("虚构浮层")
+				}, func() {
+					ui.Column().Style(mygostyle.Padding(16), mygostyle.Gap(8)).Children(func() {
+						ui.Text("虚构标题")
+						softButton("虚构按钮")
+					})
+				})
+			})
+		}, 1280, 800, ui.TesterOptions{
+			Preferences:  ui.Preferences{TextScale: 1, ReduceMotion: reduceMotion},
+			ReduceMotion: reduceMotion,
+		})
+		tt.SetScale(2)
+		tt.MoveTo(ui.Point{X: 10, Y: 10})
+		tt.Frame()
+		return tt, &open, &motion
+	}
+
+	t.Run("open@2x", func(t *testing.T) {
+		tt, _, motion := makeTester(false)
+		defer tt.Close()
+		tt.Click("打开筛选")
+		remakes := measureFrames(t, "popMorph_open@2x", 25, func(int) {
+			tt.Advance(16 * time.Millisecond)
+		}, tt)
+		tt.Advance(time.Second)
+		if motion.phase != popOpen || !motion.lastFrame.Settled {
+			t.Fatalf("popover did not settle open: phase=%v settled=%v", motion.phase, motion.lastFrame.Settled)
+		}
+		if remakes > 2 {
+			t.Errorf("popMorph_open@2x rebuilt popmorph layers too many times: got %d, want <= 2", remakes)
+		}
+	})
+
+	t.Run("settled_touch@2x", func(t *testing.T) {
+		tt, _, motion := makeTester(false)
+		defer tt.Close()
+		tt.Click("打开筛选")
+		tt.Advance(time.Second)
+		if motion.phase != popOpen || !motion.lastFrame.Settled {
+			t.Fatalf("popover did not settle open: phase=%v settled=%v", motion.phase, motion.lastFrame.Settled)
+		}
+		remakes := measureFrames(t, "popMorph_settled_touch@2x", 30, func(int) {
+			touch()
+			tt.Frame()
+		}, tt)
+		if remakes != 0 {
+			t.Errorf("popMorph_settled_touch@2x rebuilt popmorph layers during settled touch(): got %d, want 0", remakes)
+		}
+	})
+
+	t.Run("settled_touch_RM@2x", func(t *testing.T) {
+		tt, _, motion := makeTester(true)
+		defer tt.Close()
+		tt.Click("打开筛选")
+		tt.Advance(time.Second)
+		if motion.phase != popOpen || !motion.lastFrame.Settled {
+			t.Fatalf("popover did not settle open with ReduceMotion: phase=%v settled=%v", motion.phase, motion.lastFrame.Settled)
+		}
+		remakes := measureFrames(t, "popMorph_settled_touch_RM@2x", 30, func(int) {
+			touch()
+			tt.Frame()
+		}, tt)
+		if remakes != 0 {
+			t.Errorf("popMorph_settled_touch_RM@2x rebuilt popmorph layers during settled touch() with ReduceMotion: got %d, want 0", remakes)
+		}
+	})
+}
+
+func TestPopMorphKeyedLayersEdgeCases(t *testing.T) {
+	t.Cleanup(func() {
+		applyGlassConfig(&config{})
+	})
+	resetEpoch()
+	setGlassStyle(glassRegular)
+
+	open := false
+	expanded := false
+	anchorTop := float32(24)
+	var motion popMotion
+
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
+		th := c.Theme()
+		ui.Box().Style(mygostyle.Width(640), mygostyle.Height(480), mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
+			b := glassButton(ui.ButtonBase().Key("trigger").Label("边缘测试").
+				Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(live(func() float32 { return anchorTop })), mygostyle.Right(24), mygostyle.Radius(18),
+					mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Width(36), mygostyle.Height(36)), th, false).
+				Children(func() { ui.Icon(iconFilter).Style(mygostyle.Width(15), mygostyle.Height(15)) })
+			b.OnClick(act(func() { open = !open }))
+			popMorph(b, &open, &motion, popSource{
+				glass: true,
+				glyph: func() { ui.Icon(iconFilter).Style(mygostyle.Width(15), mygostyle.Height(15)) },
+			}, 20, func() ui.Placement { return morphPlacement(b, mygostyle.AnchorTopEnd) }, func(p ui.Element) {
+				p.Style(mygostyle.Width(240)).Label("边缘浮层")
+			}, func() {
+				ui.Column().Style(mygostyle.Padding(16), mygostyle.Gap(8)).Children(func() {
+					ui.Text("基础内容")
+					ui.Show(live(func() bool { return expanded }), func() {
+						ui.Box().Style(mygostyle.Height(140))
+					})
+				})
+			})
+		})
+	}, 640, 480, ui.TesterOptions{
+		Preferences: ui.Preferences{TextScale: 1},
+	})
+	defer tt.Close()
+	tt.MoveTo(ui.Point{X: 10, Y: 10})
+	tt.Frame()
+
+	// 1. Open and settle.
+	tt.Click("边缘测试")
+	tt.Advance(time.Second)
+	if motion.phase != popOpen || !motion.lastFrame.Settled {
+		t.Fatalf("did not settle open: phase=%v", motion.phase)
+	}
+
+	// 2. Runtime glassRev change while settled must not remake popmorph layers.
+	before := len(tt.Remakes())
+	setGlassStyle(glassFrost)
+	touch()
+	tt.Frame()
+	if got := countPopMorphRemakes(tt.Remakes()[before:]); got != 0 {
+		t.Errorf("switching glassRev while settled remade popmorph layers %d times, want 0", got)
+	}
+	setGlassStyle(glassRegular)
+	touch()
+	tt.Frame()
+
+	// 3. Settled content growth + anchor movement updates tracked bounds without remaking settled panelGlass.
+	beforeH := motion.lastFrame.CardRect.H
+	before = len(tt.Remakes())
+	act(func() { expanded = true })()
+	tt.Frame()
+	touch()
+	tt.Frame()
+	if motion.lastFrame.CardRect.H <= beforeH+100 {
+		t.Errorf("settled content resize did not update tracked card height: before=%v after=%v", beforeH, motion.lastFrame.CardRect.H)
+	}
+	if got := countPopMorphRemakes(tt.Remakes()[before:]); got != 0 {
+		t.Errorf("settled content resize remade popmorph layers %d times, want 0", got)
+	}
+
+	before = len(tt.Remakes())
+	act(func() { anchorTop = 64 })()
+	tt.Frame()
+	touch()
+	tt.Frame()
+	if got := countPopMorphRemakes(tt.Remakes()[before:]); got != 0 {
+		t.Errorf("settled anchor move remade popmorph layers %d times, want 0", got)
+	}
+
+	// 4. Runtime ReduceMotion toggle while settled switches stage cleanly and closes cleanly.
+	setPrefs(tt, ui.Preferences{TextScale: 1, ReduceMotion: true})
+	touch()
+	tt.Frame()
+	if !motion.lastFrame.ReduceMotion {
+		t.Errorf("runtime ReduceMotion toggle did not update motion frame")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if !motion.closed() {
+		t.Fatalf("popover did not close after toggling ReduceMotion on: phase=%v", motion.phase)
+	}
+
+	// 5. Reopen with ReduceMotion=false, start closing, interrupt mid-close to reopen, and verify clean settle.
+	setPrefs(tt, ui.Preferences{TextScale: 1, ReduceMotion: false})
+	touch()
+	tt.Frame()
+	tt.Click("边缘测试")
+	tt.Advance(time.Second)
+	if motion.phase != popOpen || !motion.lastFrame.Settled {
+		t.Fatalf("popover did not settle open after restoring ReduceMotion=false: phase=%v", motion.phase)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(64 * time.Millisecond)
+	if motion.closed() {
+		t.Fatalf("popover closed too early at 64ms")
+	}
+	act(func() { open = true })()
+	tt.Advance(time.Second)
+	if !open || motion.phase != popOpen || !motion.lastFrame.Settled {
+		t.Fatalf("popover did not settle after mid-close reopen: open=%v phase=%v settled=%v", open, motion.phase, motion.lastFrame.Settled)
+	}
 }

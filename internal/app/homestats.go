@@ -70,6 +70,7 @@ type homeStats struct {
 	rev     int
 	sum     home.Stats
 	sumKey  statsKey
+	sumRev  int // Advances when sum is rebuilt.
 	// sumReads caches the last summary inputs after mapping works to representative members; sumLibrary records the library revision.
 	// Do not rebuild a year's summary for a library-only refresh that did not change the grouped reads or their source IDs.
 	sumReads   []home.StatRead
@@ -237,6 +238,7 @@ func (a *app) homeStatsSum(p *homePage) home.Stats {
 		return st.sum
 	}
 	st.sum, st.sumKey, st.sumReads, st.sumSources = home.SummarizeSources(reads, sources, a.now), key, reads, sources
+	st.sumRev++
 	return st.sum
 }
 
@@ -282,15 +284,52 @@ func (a *app) statsBlock(p *homePage, w float32) (homeBlock, bool) {
 		if st.err == nil {
 			return homeBlock{}, false
 		}
-		return homeBlock{meta: meta, body: func() {
+		return homeBlock{meta: meta, sig: func() string { return homeStatsErrorMessage(a.messages(), st.err) }, body: func() {
 			ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() { a.statsError(p) })
 		}}, true
 	}
-	b := homeBlock{meta: meta, body: func() { a.statsView(p, w) }}
+	b := homeBlock{meta: meta, sig: func() string { return a.statsSig(p, w) }, body: func() { a.statsView(p, w) }}
 	if st.err != nil {
 		b.action = func() { a.statsError(p) }
 	}
 	return b, true
+}
+
+// statsSig covers the works shown at rest. The heatmap's tooltip looks its works up when it opens.
+func (a *app) statsSig(p *homePage, w float32) string {
+	st := &p.stats
+	s := a.homeStatsSum(p)
+	var g homeSig
+	g.add(w, st.sumRev, st.enterAt)
+	if st.err != nil {
+		g.add(homeStatsErrorMessage(a.messages(), st.err))
+	}
+	works, _ := a.statWeekWorks(s.WeekWorks, s.WeekSources)
+	for _, m := range works {
+		g.manga(m)
+	}
+	if statsSide(w) {
+		works, _, _ := a.statTopWorks(s)
+		for _, m := range works {
+			g.manga(m)
+		}
+	}
+	return g.String()
+}
+
+func (a *app) statWeekWorks(ids []int, sources map[int][]int) ([]*manga, []int) {
+	return a.statWorks(ids, func(id int) []int { return sources[id] }, 3)
+}
+
+// statTopWorks also returns the chapter count of each summary ID.
+func (a *app) statTopWorks(s home.Stats) (works []*manga, reps []int, count map[int]int) {
+	ids := make([]int, len(s.Top))
+	count = map[int]int{}
+	for j, w := range s.Top {
+		ids[j], count[w.Manga] = w.Manga, w.N
+	}
+	works, reps = a.statWorks(ids, countSources(s.Top), 3)
+	return works, reps, count
 }
 
 func (a *app) statsError(p *homePage) {
@@ -332,7 +371,7 @@ type statFigure struct {
 	n     int
 	unit  string
 	aria  string
-	mini  func(k float32)
+	mini  func(roll func() float32)
 	chip  string
 }
 
@@ -363,7 +402,7 @@ func statsColors(t *ui.Theme) statsInk {
 
 // Entrance progress runs from 0 to 1 and is immediately 1 with reduced motion.
 func statsRoll(c *ui.Context, at time.Time) float32 {
-	if at.IsZero() || c.Preferences().ReduceMotion {
+	if at.IsZero() || ui.Untrack(c.Preferences).ReduceMotion {
 		return 1
 	}
 	x := float32(c.Now().Sub(at)-enterRollAt) / float32(enterRoll)
@@ -379,6 +418,12 @@ func statsRolled(n int, k float32) int { return int(statsRound(float32(n) * k)) 
 
 func statsRound(x float32) float32 { return float32(math.Round(float64(x))) }
 
+func watchRoll(roll func() float32, box ui.Element) {
+	if ui.Untrack(roll) < 1 {
+		ui.Watch(roll, func(float32, float32) { box.Repaint() })
+	}
+}
+
 func (a *app) statsView(p *homePage, w float32) {
 	c := ui.Current()
 	at := p.stats.enterAt
@@ -390,32 +435,32 @@ func (a *app) statsView(p *homePage, w float32) {
 			return v < 1
 		})
 	}
-	// Rebuild while the entrance animation is active; stop once it finishes.
-	ui.Dynamic(func() { a.statsBody(p, w, roll.Get()) })
+	a.statsBody(p, w, roll.Get)
 }
 
-func (a *app) statsBody(p *homePage, w, k float32) {
+func (a *app) statsBody(p *homePage, w float32, roll func() float32) {
 	c := ui.Current()
 	s := a.homeStatsSum(p)
 	ink := statsColors(ui.Untrack(c.Theme))
 	m := locales.In(c.Locale())
 	weeks := heatWeeks(w)
 	from := (home.HeatWeeks - weeks) * 7
+	done := s.Done(from)
 	span := m.HomeStatsRangeWeeks(weeks)
 	if weeks == home.HeatWeeks {
 		span = m.HomeStatsRangeYear()
 	}
 	ui.Column().Style(style.Gap(statsGap)).Children(func() {
-		a.statsFigureRow(s, k, ink, statsFigures(w+2*homeCardPad))
+		a.statsFigureRow(s, roll, ink, statsFigures(w+2*homeCardPad))
 		ui.Row().Style(style.Height(heatH)).Children(func() {
 			heatDayLabels(s, ink)
 			a.heatMap(p, &s, weeks, ink, span)
 			if statsSide(w) {
-				a.statsTop(s, k, ink)
+				a.statsTop(s, roll, ink)
 			}
 		})
 		ui.Row().Style(style.Height(heatMonthH), style.Width(heatLabelX+heatWidth(weeks)), style.Shrink(1), style.Padding(0, 0, 0, heatLabelX), style.Gap(4), style.Align(style.Center)).Children(func() {
-			ui.Text(m.HomeStatsRangeRead(span, statsRolled(s.Done(from), k))).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+			ui.Text(func() string { return m.HomeStatsRangeRead(span, statsRolled(done, roll())) }).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 			ui.Text(m.HomeStatsLess()).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.Margin(0, 2, 0, 0))
 			for _, x := range ink.cell {
 				ui.Box().Style(style.Width(heatLegend), style.Height(heatLegend), style.Radius(heatR), style.NoShrink(true), style.Background(x))
@@ -425,7 +470,7 @@ func (a *app) statsBody(p *homePage, w, k float32) {
 	})
 }
 
-func (a *app) statsFigureRow(s home.Stats, k float32, ink statsInk, count int) {
+func (a *app) statsFigureRow(s home.Stats, roll func() float32, ink statsInk, count int) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	week := s.Heat[(home.HeatWeeks-1)*7:]
@@ -434,16 +479,16 @@ func (a *app) statsFigureRow(s home.Stats, k float32, ink statsInk, count int) {
 	delta := s.MonthDone - s.PrevSame
 	figs := []statFigure{
 		{rank: 1, label: m.HomeStatsWeekDone(), n: s.WeekDone, unit: homeStatsChapterUnit(m, s.WeekDone),
-			aria: m.HomeStatsWeekDoneAria(s.WeekDone), mini: func(k float32) { weekBars(week, s.Today%7, k, ink) }},
+			aria: m.HomeStatsWeekDoneAria(s.WeekDone), mini: func(roll func() float32) { weekBars(week, s.Today%7, roll, ink) }},
 		{rank: 4, label: m.HomeStatsWeekRead(), n: len(s.WeekWorks), unit: homeStatsWorkUnit(m, len(s.WeekWorks)),
-			aria: m.HomeStatsWeekReadAria(len(s.WeekWorks)), mini: func(k float32) { a.weekCovers(s.WeekWorks, s.WeekSources, k, ink) }},
+			aria: m.HomeStatsWeekReadAria(len(s.WeekWorks)), mini: func(roll func() float32) { a.weekCovers(s.WeekWorks, s.WeekSources, roll, ink) }},
 		{rank: 2, label: m.HomeStatsStreak(), n: s.Streak, unit: homeStatsDayUnit(m, s.Streak),
-			aria: m.HomeStatsStreakAria(s.Streak), mini: func(k float32) { streakDots(s.Heat[max(0, s.Today-6):s.Today+1], k, ink) }},
+			aria: m.HomeStatsStreakAria(s.Streak), mini: func(roll func() float32) { streakDots(s.Heat[max(0, s.Today-6):s.Today+1], roll, ink) }},
 		{rank: 3, label: month, n: s.MonthDone, unit: homeStatsChapterUnit(m, s.MonthDone), chip: homeStatsMonthChip(m, delta),
 			aria: homeStatsMonthAria(m, month, s.MonthDone, delta)},
 		{rank: 5, label: m.HomeStatsLongest(), n: s.Longest, unit: homeStatsDayUnit(m, s.Longest)},
 		{rank: 6, label: m.HomeStatsYearDone(), n: s.YearDone, unit: homeStatsChapterUnit(m, s.YearDone),
-			aria: m.HomeStatsYearDoneAria(s.YearDone), mini: func(k float32) { yearBars(s.YearMonths[:s.Month], k, ink) }},
+			aria: m.HomeStatsYearDoneAria(s.YearDone), mini: func(roll func() float32) { yearBars(s.YearMonths[:s.Month], roll, ink) }},
 	}
 	if s.Longest > 0 {
 		endDate := s.Day(s.LongestEnd)
@@ -457,30 +502,30 @@ func (a *app) statsFigureRow(s home.Stats, k float32, ink statsInk, count int) {
 			if f.rank > count {
 				continue
 			}
-			statFigureView(f, k, ink)
+			statFigureView(f, roll, ink)
 		}
 	})
 }
 
-func statFigureView(f statFigure, k float32, ink statsInk) {
+func statFigureView(f statFigure, roll func() float32, ink statsInk) {
 	ui.Column().Key("fig:"+strconv.Itoa(f.rank)).Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(4), style.Overflow(style.Clip)).Label(f.aria).Children(func() {
 		ui.Text(f.label).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true))
 		ui.Row().Style(style.Height(26), style.Gap(8), style.Align(style.End)).Children(func() {
 			ui.Row().Style(style.Gap(3), style.Align(style.Baseline), style.NoShrink(true)).Children(func() {
 				ui.Box().Children(func() {
 					ui.Text(strconv.Itoa(f.n)).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true), style.Opacity(0))
-					ui.Text(strconv.Itoa(statsRolled(f.n, k))).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true), style.Position(style.Absolute), style.Left(0), style.Top(0))
+					ui.Text(func() string { return strconv.Itoa(statsRolled(f.n, roll())) }).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true), style.Position(style.Absolute), style.Left(0), style.Top(0))
 				})
 				ui.Text(f.unit).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true))
 			})
 			switch {
 			case f.chip != "":
-				ui.Box().Style(style.Height(statsChipH), style.Padding(0, 7), style.Radius(statsChipH/2), style.Margin(0, 0, 4, 0), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Background(ink.track), style.Opacity(k)).
+				ui.Box().Style(style.Height(statsChipH), style.Padding(0, 7), style.Radius(statsChipH/2), style.Margin(0, 0, 4, 0), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Background(ink.track), style.Opacity(roll)).
 					Children(func() {
 						ui.Text(f.chip).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true))
 					})
 			case f.mini != nil:
-				f.mini(k)
+				f.mini(roll)
 			}
 		})
 	})
@@ -496,12 +541,14 @@ const (
 )
 
 // Show Monday through Sunday, emphasize today, and use short muted bars for future days.
-func weekBars(week []int, today int, k float32, ink statsInk) {
+func weekBars(week []int, today int, roll func() float32, ink statsInk) {
 	top := 1
 	for _, n := range week {
 		top = max(top, n)
 	}
-	ui.Box().Style(style.Width(7*miniBarW+6*miniBarGap), style.Height(miniBarH), style.Margin(0, 0, 3, 0), style.NoShrink(true)).Draw(func(pt *ui.Painter, r ui.Rect) {
+	box := ui.Box().Style(style.Width(7*miniBarW+6*miniBarGap), style.Height(miniBarH), style.Margin(0, 0, 3, 0), style.NoShrink(true))
+	box.Draw(func(pt *ui.Painter, r ui.Rect) {
+		k := ui.Untrack(roll)
 		for i, n := range week {
 			h, col := float32(3), ink.soft
 			switch {
@@ -516,15 +563,18 @@ func weekBars(week []int, today int, k float32, ink statsInk) {
 			pt.Fill(ui.Rect{X: r.X + float32(i*(miniBarW+miniBarGap)), Y: r.Y + r.H - h, W: miniBarW, H: h}, col, 2)
 		}
 	})
+	watchRoll(roll, box)
 }
 
-func yearBars(months []int, k float32, ink statsInk) {
+func yearBars(months []int, roll func() float32, ink statsInk) {
 	top := 1
 	for _, n := range months {
 		top = max(top, n)
 	}
 	n := len(months)
-	ui.Box().Style(style.Width(float32(n*monthBarW+(n-1)*miniBarGap)), style.Height(miniBarH), style.Margin(0, 0, 3, 0), style.NoShrink(true)).Draw(func(pt *ui.Painter, r ui.Rect) {
+	box := ui.Box().Style(style.Width(float32(n*monthBarW+(n-1)*miniBarGap)), style.Height(miniBarH), style.Margin(0, 0, 3, 0), style.NoShrink(true))
+	box.Draw(func(pt *ui.Painter, r ui.Rect) {
+		k := ui.Untrack(roll)
 		for i, v := range months {
 			h := max(3, statsRound(float32(v)/float32(top)*miniBarH*k))
 			col := ink.soft
@@ -534,11 +584,14 @@ func yearBars(months []int, k float32, ink statsInk) {
 			pt.Fill(ui.Rect{X: r.X + float32(i*(monthBarW+miniBarGap)), Y: r.Y + r.H - h, W: monthBarW, H: h}, col, 2)
 		}
 	})
+	watchRoll(roll, box)
 }
 
 // Reveal seven daily dots in order, filled only when a chapter was completed.
-func streakDots(days []int, k float32, ink statsInk) {
-	ui.Box().Style(style.Width(7*miniDot+6*miniDotGap), style.Height(miniDot), style.Margin(0, 0, 8, 0), style.NoShrink(true)).Draw(func(pt *ui.Painter, r ui.Rect) {
+func streakDots(days []int, roll func() float32, ink statsInk) {
+	box := ui.Box().Style(style.Width(7*miniDot+6*miniDotGap), style.Height(miniDot), style.Margin(0, 0, 8, 0), style.NoShrink(true))
+	box.Draw(func(pt *ui.Painter, r ui.Rect) {
+		k := ui.Untrack(roll)
 		for j, n := range days {
 			sc := clamp01(k*9 - float32(j))
 			d := miniDot * sc
@@ -554,19 +607,20 @@ func streakDots(days []int, k float32, ink statsInk) {
 			}
 		}
 	})
+	watchRoll(roll, box)
 }
 
-func (a *app) weekCovers(ids []int, sources map[int][]int, k float32, ink statsInk) {
-	works, _ := a.statWorks(ids, func(id int) []int { return sources[id] }, 3)
+func (a *app) weekCovers(ids []int, sources map[int][]int, roll func() float32, ink statsInk) {
+	works, _ := a.statWeekWorks(ids, sources)
 	ui.Row().Style(style.Margin(0, 0, 3, 0), style.NoShrink(true)).Children(func() {
 		for j, m := range works {
-			op := clamp01(k*3 - float32(j)*0.6)
-			dx := statsRound((1 - clamp01(k*2-float32(j)*0.3)) * -6)
+			idx := float32(j)
 			box := ui.Box().Key("cover:"+strconv.Itoa(m.id)).Style(
 				style.Width(statsCoverW), style.Height(statsCoverH), style.Radius(miniR),
 				style.Overflow(style.Clip), style.NoShrink(true),
 				style.BorderWidth(1.5), style.BorderColor(ink.card), style.Background(ink.track),
-				style.Opacity(op), style.X(dx),
+				style.Opacity(func() float32 { return clamp01(roll()*3 - idx*0.6) }),
+				style.X(func() float32 { return statsRound((1 - clamp01(roll()*2-idx*0.3)) * -6) }),
 			)
 			if j > 0 {
 				box.Style(style.Margin(0, 0, 0, -5))
@@ -789,15 +843,10 @@ func (a *app) heatTip(s *home.Stats, day func() int, hidden int, boxW func() flo
 	})
 }
 
-func (a *app) statsTop(s home.Stats, k float32, ink statsInk) {
+func (a *app) statsTop(s home.Stats, roll func() float32, ink statsInk) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
-	ids := make([]int, len(s.Top))
-	count := map[int]int{}
-	for j, w := range s.Top {
-		ids[j], count[w.Manga] = w.Manga, w.N
-	}
-	works, reps := a.statWorks(ids, countSources(s.Top), 3)
+	works, reps, count := a.statTopWorks(s)
 	most := 1
 	for _, id := range reps {
 		most = max(most, count[id])
@@ -809,24 +858,29 @@ func (a *app) statsTop(s home.Stats, k float32, ink statsInk) {
 		})
 		for j, m := range works {
 			n := count[reps[j]]
-			op := clamp01(k*3 - float32(j)*0.5)
-			dx := statsRound((1 - clamp01(k*2-float32(j)*0.3)) * 8)
+			idx := float32(j)
 			bar := ink.soft
 			if j == 0 {
 				bar = ink.strong
 			}
-			pct := float32(n) / float32(most) * k
-			ui.Row().Key("top:"+strconv.Itoa(m.id)).Style(style.Height(32), style.Gap(10), style.Align(style.Center), style.Opacity(op), style.X(dx)).Children(func() {
+			ui.Row().Key("top:"+strconv.Itoa(m.id)).Style(
+				style.Height(32), style.Gap(10), style.Align(style.Center),
+				style.Opacity(func() float32 { return clamp01(roll()*3 - idx*0.5) }),
+				style.X(func() float32 { return statsRound((1 - clamp01(roll()*2-idx*0.3)) * 8) }),
+			).Children(func() {
 				box := ui.Box().Style(style.Width(24), style.Height(32), style.Radius(4), style.Overflow(style.Clip), style.NoShrink(true), style.Background(ink.track))
 				box.Children(func() { a.coverArt(box, m, false) })
 				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(6)).Children(func() {
 					ui.Row().Style(style.Gap(8), style.Align(style.Baseline)).Children(func() {
 						ui.Text(m.title).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
-						ui.Text(msgs.HomeChapters(statsRolled(n, k))).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+						ui.Text(func() string { return msgs.HomeChapters(statsRolled(n, roll())) }).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 					})
-					ui.Box().Style(style.Height(4), style.Radius(2), style.Background(ink.track)).Draw(func(pt *ui.Painter, r ui.Rect) {
+					barBox := ui.Box().Style(style.Height(4), style.Radius(2), style.Background(ink.track))
+					barBox.Draw(func(pt *ui.Painter, r ui.Rect) {
+						pct := float32(n) / float32(most) * ui.Untrack(roll)
 						pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * pct, H: r.H}, bar, 2)
 					})
+					watchRoll(roll, barBox)
 				})
 			})
 		}

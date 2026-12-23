@@ -479,15 +479,22 @@ var (
 	regularTabsShader     = shader.MustCompile(regularTabsSource)
 	uRegularTabsLift      = regularTabsShader.Uniform("Lift")
 	uRegularTabsLight     = regularTabsShader.Uniform("Light")
+	uRegularTabsPart      = regularTabsShader.Uniform("Part")
 	regularTabsValuesPool = sync.Pool{New: func() any { return regularTabsShader.NewValues() }}
 )
 
-func paintRegularTabsLens(p *ui.Painter, box ui.Rect, lift float32) {
+// paintRegularTabsLens draws the clear lens a lifted thumb turns into, over whatever is painted already, with the shadow it casts around itself.
+// part is the color separation at the rounded ends, in DIP.
+func paintRegularTabsLens(p *ui.Painter, box ui.Rect, lift, part float32) {
 	if box.W <= 0 || box.H <= 0 {
 		return
 	}
+	if lift > 0.004 {
+		shade := pickAlpha(p.Theme().Dark, 0.40, 0.13) * lift
+		p.Shadow(box, min(box.W, box.H)*0.5, 0, 3, 9, 0, s.RGBA(0, 0, 0, shade))
+	}
 	v := regularTabsValuesPool.Get().(*shader.Values)
-	v.Float(uRegularTabsLift, lift).Bool(uRegularTabsLight, !p.Theme().Dark)
+	v.Float(uRegularTabsLift, lift).Bool(uRegularTabsLight, !p.Theme().Dark).Float(uRegularTabsPart, part)
 	opts := shader.Options{Values: v}
 	if len(glassTestClips) > 0 {
 		drawGlassShaderClipped(p, regularTabsShader, box, opts, box)

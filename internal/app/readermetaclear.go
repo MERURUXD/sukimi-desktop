@@ -142,8 +142,14 @@ func (a *app) layoutIndexState() {
 			switch {
 			case a.metaWrites.clearing:
 			case x.confirm:
-				softButton(m.ReaderCancel()).OnClick(act(func() { x.confirm = false }))
-				softButton(m.ReaderClearAll()).OnClick(act(a.clearLayouts))
+				settingsConfirmActions(settingsConfirmOpts{
+					CancelLabel:       m.ReaderCancel(),
+					ConfirmLabel:      m.ReaderClearAll(),
+					ConfirmVariant:    btnGlass,
+					ConfirmVariantSet: true,
+					OnCancel:          func() { x.confirm = false },
+					OnConfirm:         a.clearLayouts,
+				})
 			case x.clearErr != nil:
 				// A failed clear needs a new confirmation before retrying the deletion.
 				// The error stays until then, so canceling keeps the retry offered.

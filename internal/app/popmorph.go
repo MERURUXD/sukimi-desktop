@@ -27,9 +27,12 @@ type popSource struct {
 	// peek, when set and true, fades the whole open panel out without closing it so the content underneath can be checked.
 	// Input, scroll position and the open state stay as they are; the control that holds peek keeps the pointer captured.
 	peek func() bool
-	// modal traps Tab traversal inside the open popover and restores focus to anchor when *open becomes false.
-	modal bool
-	onTab func(back bool)
+	// modal traps Tab traversal inside the open popover and restores focus to focusAnchor (or anchor) when *open becomes false.
+	modal       bool
+	focusAnchor ui.Element
+	onTab       func(back bool)
+	// focusEnd returns the first (last == false) or last (last == true) focusable control inside a non-menu modal popover.
+	focusEnd func(last bool) ui.Element
 }
 
 // popView holds the inputs for one morph frame.
@@ -38,6 +41,33 @@ type popView struct {
 	box, a ui.Rect // Panel and button bounds in window coordinates.
 	ready  bool    // Both elements have been measured.
 	slid   bool    // Slides out from the top bar.
+	rev    int     // Snapshot of glassRev so reactive materials repaint without rebuilding nodes.
+}
+
+type popLayerStage uint8
+
+const (
+	popLayerClosed popLayerStage = iota
+	popLayerSlide
+	popLayerReduceMotion
+	popLayerSettled
+	popLayerMorphing
+)
+
+type popLayerKey struct {
+	stage    popLayerStage
+	hasGlyph bool
+}
+
+type popWakeSig struct {
+	open         bool
+	hasParent    bool
+	hovered      bool
+	reduceMotion bool
+	glassStyle   glassStyle
+	glassRev     int
+	box          ui.Rect
+	anchor       ui.Rect
 }
 
 func (v popView) slide() bool { return v.slid }
@@ -93,39 +123,114 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			} else {
 				p.Style(s.Opacity(fade.Get))
 			}
-			p.OnPressOutside(act(func() { *open = false }))
+			var tabbing, tabBack, needInitialFocus bool
+			p.OnPressOutside(act(func() {
+				tabbing = false
+				needInitialFocus = false
+				*open = false
+			}))
 			// Popover shortcuts handle Escape before an underlying dialog. Unregister them while closing so the next Escape is not swallowed.
 			ui.Show(live(func() bool { return *open }), func() {
-				guard := ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).OverlayShortcut(0, ui.KeyEscape, act(func() { *open = false }))
-				if src.modal {
+				guard := ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).OverlayShortcut(0, ui.KeyEscape, act(func() {
+					tabbing = false
+					needInitialFocus = false
+					*open = false
+				}))
+				if src.modal && src.onTab != nil {
 					guard.OverlayShortcut(0, ui.KeyTab, func() {
-						if src.onTab != nil {
-							src.onTab(false)
-						}
+						src.onTab(false)
 					})
 					guard.OverlayShortcut(ui.Shift, ui.KeyTab, func() {
-						if src.onTab != nil {
-							src.onTab(true)
-						}
+						src.onTab(true)
 					})
 				}
 			})
+			var (
+				keyFocus    bool
+				openedByKey bool
+				focusEdge   func(last bool) bool
+			)
 			if src.modal {
+				restoreTarget := func() ui.Element {
+					if src.focusAnchor.Valid() {
+						return src.focusAnchor
+					}
+					return anchor
+				}
+				focusEdge = func(last bool) bool {
+					if src.focusEnd == nil {
+						return false
+					}
+					if el := src.focusEnd(last); el.Valid() {
+						el.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+						return true
+					}
+					return false
+				}
+				if src.onTab == nil {
+					enterByKey := func() bool {
+						t := restoreTarget()
+						return t.Valid() && t.FocusVisible()
+					}
+					openedByKey = *open && enterByKey()
+					p.OnKey(func(k ui.KeyEvent) bool {
+						if k.Key == ui.KeyTab && k.Mods&^ui.Shift == 0 {
+							tabbing = true
+							tabBack = k.Mods&ui.Shift != 0
+							keyFocus = true
+						} else {
+							tabbing = false
+						}
+						return false
+					})
+					p.OnKeyUp(func(k ui.KeyEvent) bool {
+						if k.Key == ui.KeyTab {
+							tabbing = false
+						}
+						return false
+					})
+					p.OnFocusLeave(func() {
+						if *open && tabbing {
+							back := tabBack
+							tabbing = false
+							focusEdge(back)
+						}
+					})
+				}
 				ui.Watch(live(func() bool { return *open }), func(now, was bool) {
-					if was && !now && p.FocusWithin() && anchor.Valid() {
-						anchor.Focus(ui.FocusOptions{PreventScroll: true})
+					if now && !was && src.onTab == nil {
+						t := restoreTarget()
+						keyFocus = t.Valid() && t.FocusVisible()
+						if keyFocus && !p.FocusWithin() {
+							if !focusEdge(false) {
+								needInitialFocus = true
+							}
+						}
+						return
+					}
+					if was && !now {
+						tabbing = false
+						needInitialFocus = false
+						shouldRestore := src.onTab != nil || keyFocus
+						keyFocus = false
+						if shouldRestore && p.FocusWithin() {
+							if t := restoreTarget(); t.Valid() {
+								t.Focus(ui.FocusOptions{PreventScroll: true})
+							}
+						}
 					}
 				})
 			}
 
-			view := ui.NewSignalFunc(popView{}, nil)
-			ui.Dynamic(func() { popLayers(view.Get(), src, radius) })
+			view := ui.NewSignal(popView{})
+			ui.DynamicOn(func() popLayerKey { return popLayerKeyFor(view.Get(), src) }, func(k popLayerKey) {
+				popLayers(k, view, src, radius)
+			})
 			content := ui.Column().IgnoreInput(live(func() bool { return !*open })).Style(s.Shrink(1), s.MinHeight(0), s.ZIndex(1),
 				s.Dynamic(func() s.Attr { return popBodyStyle(view.Get(), radius) }))
 			content.Children(func() {
 				// In reduced-motion mode, close by fading an empty panel: remove content but retain its dimensions.
-				reduce := kitPrefs().ReduceMotion
-				dropped := live(func() bool { return reduce && !*open })
+				dropped := live(func() bool { return kitPrefs().ReduceMotion && !*open })
 				ui.Column().Style(s.Shrink(1), s.MinHeight(0),
 					s.Dynamic(func() s.Attr { return s.Blur(popBodyBlur(view.Get())) }),
 					s.Dynamic(func() s.Attr {
@@ -137,6 +242,15 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 					ui.Show(func() bool { return !dropped() }, body)
 				})
 			})
+			if openedByKey {
+				keyFocus = true
+				needInitialFocus = true
+				if src.focusEnd != nil {
+					if el := src.focusEnd(false); el.Valid() {
+						el.AutoFocus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+					}
+				}
+			}
 			ui.Effect(func() { content.Effect(popBodyMask(view.Get())) })
 			// The closing panel still covers the trigger, and the entire popover rectangle captures pointer input even when its contents ignore it.
 			// Make the content ignore input and put an invisible click target over the button area to reopen it.
@@ -161,8 +275,35 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 					anchor.Style(s.Opacity(pickAlpha(v, 0, 1)))
 				}
 			}
+			var (
+				hasWakeSig  bool
+				lastWakeSig popWakeSig
+				settled     bool
+			)
+			wakeSig := func(box, a ui.Rect, reduceMotion bool) popWakeSig {
+				return popWakeSig{
+					open:         *open,
+					hasParent:    pane.parent != nil,
+					hovered:      src.hovered != nil && *src.hovered,
+					reduceMotion: reduceMotion,
+					glassStyle:   glassStyleNow,
+					glassRev:     glassRev,
+					box:          box,
+					anchor:       a,
+				}
+			}
 			loop := ui.OnFrame(func(frame ui.Frame) bool {
+				if needInitialFocus {
+					if !*open || p.FocusWithin() {
+						needInitialFocus = false
+					} else if focusEdge != nil && focusEdge(false) {
+						needInitialFocus = false
+					}
+				}
 				box, a := p.LayoutBounds(), anchor.Bounds()
+				reduceMotion := kitPrefs().ReduceMotion
+				lastWakeSig = wakeSig(box, a, reduceMotion)
+				hasWakeSig = true
 				ready := box.W > 0 && box.H > 0 && a.W > 0 && a.H > 0
 				covered := box.X < a.X+a.W && a.X < box.X+box.W && box.Y < a.Y+a.H && a.Y < box.Y+box.H
 				cfg := morphConfig{
@@ -174,7 +315,7 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 					Slide:             src.slide,
 					KeepExternalHover: glassStyleNow == glassRegular,
 					AnchorHovered:     src.hovered != nil && *src.hovered,
-					ReduceMotion:      kitPrefs().ReduceMotion,
+					ReduceMotion:      reduceMotion,
 				}
 				if ready {
 					cfg.AnchorRect.X, cfg.AnchorRect.Y = a.X-box.X, a.Y-box.Y
@@ -187,9 +328,11 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 						pane.parent = nil
 						fade.Set(1)
 					} else if reveal := parent.motion.lastFrame.ContentReveal; !*parent.open && reveal > 0.01 && !parent.motion.closed() {
+						settled = false
 						fade.Set(min(reveal, 1))
 						return true
 					} else {
+						settled = false
 						m.resetToClosed(cfg)
 						touch()
 						return false
@@ -199,18 +342,26 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				if !*open && ready {
 					pane.dismissNested(box)
 				}
-				view.Set(popView{f: f, box: box, a: a, ready: ready, slid: src.slide})
+				view.Set(popView{f: f, box: box, a: a, ready: ready, slid: src.slide, rev: glassRev})
 				hide(ready && !src.slide && f.Phase != popClosed && popHidesAnchor(f, src, covered))
 				if f.Phase == popClosed {
+					settled = false
 					touch() // Closing finished; let the Show above remove the panel.
 					return false
 				}
+				settled = ready && f.Settled && !needInitialFocus
 				return !ready || !f.Settled
 			})
-			// Wake the frame loop when open state changes. It runs before layout and misses same-frame growth, so layout sizes the full-panel layer.
+			// Wake the frame loop only when popover inputs change or motion has not yet settled.
+			// The loop runs before layout and misses same-frame growth, so layout sizes the full-panel layer.
 			ui.Effect(func() {
 				epoch.Get()
-				loop.Start()
+				sig := wakeSig(p.LayoutBounds(), anchor.Bounds(), kitPrefs().ReduceMotion)
+				if !hasWakeSig || sig != lastWakeSig || !settled || needInitialFocus {
+					lastWakeSig = sig
+					hasWakeSig = true
+					loop.Start()
+				}
 			})
 			ui.OnCleanup(func() { hide(false) })
 		})
@@ -225,104 +376,196 @@ func popHidesAnchor(f morphFrame, src popSource, covered bool) bool {
 			((!f.ReduceMotion && !f.Settled) || (f.ReduceMotion && f.ContentReveal > 0.05 && covered)))
 }
 
-func popLayer(at ui.Rect, radius float32) ui.Element {
-	return ui.Box().Style(s.Position(s.Absolute), s.Left(at.X), s.Top(at.Y), s.Width(at.W), s.Height(at.H), s.Radius(radius)).IgnoreInput(true)
-}
-
 // popWhole fills the panel and is sized by layout. The frame loop precedes layout and misses growth after settling (such as expanded tags).
 // Using the last measured frame size would let content protrude past the glass.
 func popWhole(radius float32) ui.Element {
 	return ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Radius(radius)).IgnoreInput(true)
 }
 
-// popLayers builds the glass surface and proxy button for one frame.
-func popLayers(v popView, src popSource, radius float32) {
-	f, box, a := v.f, v.box, v.a
+func popLayerKeyFor(v popView, src popSource) popLayerKey {
+	f := v.f
 	if !v.ready || f.Phase == popClosed {
-		return
+		return popLayerKey{stage: popLayerClosed}
 	}
 	if src.slide {
-		if f.Settled {
-			panelGlass(popWhole(radius))
-			return
-		}
-		if f.GlassAlpha > 0.005 {
-			g := panelGlass(popWhole(radius))
-			if !f.ReduceMotion && (f.ContentZoom != 1 || f.ContentDY != 0) {
-				ox, oy := popSlideOrigin(v)
-				g.Style(s.Origin(ox, oy), s.Pose(s.Transform{Scale: f.ContentZoom, Y: f.ContentDY}))
-			}
-			if f.GlassAlpha < 0.999 {
-				g.Style(s.Opacity(f.GlassAlpha))
-			}
-		}
-		return
+		return popLayerKey{stage: popLayerSlide}
 	}
-
-	hasDrop := f.Drop.W > 0.01 && f.Drop.H > 0.01
-	hideAnchor := popHidesAnchor(f, src, box.X < a.X+a.W && a.X < box.X+box.W && box.Y < a.Y+a.H && a.Y < box.Y+box.H)
 	switch {
 	case f.ReduceMotion:
-		if f.GlassAlpha > 0.005 {
-			g := panelGlass(popWhole(radius))
-			if f.GlassAlpha < 0.999 {
-				g.Style(s.Opacity(f.GlassAlpha))
-			}
-		}
+		return popLayerKey{stage: popLayerReduceMotion}
 	case f.Settled:
-		panelGlass(popWhole(radius))
+		return popLayerKey{stage: popLayerSettled}
 	default:
-		if hideAnchor && !src.glass && src.tint.A > 0 && (1-f.GlassAlpha) > 0.005 && hasDrop {
-			popLayer(f.Drop, f.DropR).Style(s.Background(src.tint), s.Opacity(1-f.GlassAlpha))
-		}
-		if f.GlassAlpha > 0.005 && f.Platter.W > 0.01 && f.Platter.H > 0.01 {
-			if u := morphUnionBounds(f.Platter, f.Drop, f.Merge, glassPad); u.W > 0 && u.H > 0 {
-				rel := func(r ui.Rect) ui.Rect { return ui.Rect{X: r.X - u.X, Y: r.Y - u.Y, W: r.W, H: r.H} }
-				var dropRel ui.Rect
-				var dropR float32
-				if hasDrop {
-					dropRel, dropR = rel(f.Drop), f.DropR
-				}
-				surf := popLayer(u, 0).Material(morphSurface{
-					role:               glassPanel,
-					Platter:            rel(f.Platter),
-					PlatterR:           f.PlatterR,
-					Drop:               dropRel,
-					DropR:              dropR,
-					Merge:              f.Merge,
-					StyleMix:           f.StyleMix,
-					Hover:              f.HoverAlpha,
-					Alpha:              1,
-					DropTint:           src.tint,
-					DropInteractive:    src.glass,
-					ExternalTrigger:    f.ExternalTrigger,
-					PlatterInteractive: false,
-					AnchorMinSide:      min(f.AnchorRect.W, f.AnchorRect.H),
-					CardMinSide:        min(f.CardRect.W, f.CardRect.H),
-					Rev:                glassRev,
-				})
-				if f.GlassAlpha < 0.999 {
-					surf.Style(s.Opacity(f.GlassAlpha))
-				}
-			}
-		}
+		return popLayerKey{stage: popLayerMorphing, hasGlyph: src.glyph != nil}
 	}
+}
 
-	if f.ReduceMotion || f.Settled || src.glyph == nil {
+// popLayers mounts the phase-keyed glass surface and proxy button, updating per-frame geometry and materials reactively.
+func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius float32) {
+	switch k.stage {
+	case popLayerClosed:
 		return
-	}
-	if (!f.ExternalTrigger || src.glass) && f.GlyphOpacity > 0.005 && f.GlyphScaleX > 0.001 && f.GlyphScaleY > 0.001 {
-		icon := popLayer(glyphRect(f.GlyphCenter, ui.Rect{X: a.X - box.X, Y: a.Y - box.Y, W: a.W, H: a.H}), 0).Style(
-			s.Align(s.Center), s.Justify(s.Center), s.Origin(0.5, 0.5),
-			s.Pose(s.Transform{ScaleX: f.GlyphScaleX, ScaleY: f.GlyphScaleY}), s.Opacity(f.GlyphOpacity))
-		if f.GlyphBlur > 0.05 {
-			icon.Style(s.Blur(f.GlyphBlur))
+	case popLayerSlide:
+		panelGlass(popWhole(radius)).MaterialFunc(func() ui.Material {
+			v := view.Get()
+			if !v.f.Settled && v.f.GlassAlpha <= 0.005 {
+				return nil
+			}
+			return liquid{role: glassPanel, rev: v.rev}
+		}).Style(s.Dynamic(func() s.Attr {
+			v := view.Get()
+			f := v.f
+			if f.Settled {
+				return s.Of(s.Origin(0.5, 0.5), s.Pose(s.Transform{Scale: 1, Y: 0}), s.Opacity(1))
+			}
+			if f.GlassAlpha <= 0.005 {
+				return s.Of(s.Origin(0.5, 0.5), s.Pose(s.Transform{Scale: 1, Y: 0}), s.Opacity(0))
+			}
+			ox, oy, scale, dy := float32(0.5), float32(0.5), float32(1), float32(0)
+			if !f.ReduceMotion && (f.ContentZoom != 1 || f.ContentDY != 0) {
+				ox, oy = popSlideOrigin(v)
+				scale, dy = f.ContentZoom, f.ContentDY
+			}
+			alpha := float32(1)
+			if f.GlassAlpha < 0.999 {
+				alpha = f.GlassAlpha
+			}
+			return s.Of(s.Origin(ox, oy), s.Pose(s.Transform{Scale: scale, Y: dy}), s.Opacity(alpha))
+		}))
+	case popLayerReduceMotion:
+		panelGlass(popWhole(radius)).MaterialFunc(func() ui.Material {
+			v := view.Get()
+			if v.f.GlassAlpha <= 0.005 {
+				return nil
+			}
+			return liquid{role: glassPanel, rev: v.rev}
+		}).Style(s.Opacity(func() float32 {
+			f := view.Get().f
+			if f.GlassAlpha <= 0.005 {
+				return 0
+			}
+			if f.GlassAlpha < 0.999 {
+				return f.GlassAlpha
+			}
+			return 1
+		}))
+	case popLayerSettled:
+		panelGlass(popWhole(radius)).MaterialFunc(func() ui.Material {
+			return liquid{role: glassPanel, rev: view.Get().rev}
+		})
+	case popLayerMorphing:
+		if !src.glass && src.tint.A > 0 {
+			ui.Box().IgnoreInput(true).Style(
+				s.Position(s.Absolute),
+				s.Background(src.tint),
+				s.Dynamic(func() s.Attr {
+					v := view.Get()
+					f, box, a := v.f, v.box, v.a
+					hasDrop := f.Drop.W > 0.01 && f.Drop.H > 0.01
+					hideAnchor := popHidesAnchor(f, src, box.X < a.X+a.W && a.X < box.X+box.W && box.Y < a.Y+a.H && a.Y < box.Y+box.H)
+					if hideAnchor && (1-f.GlassAlpha) > 0.005 && hasDrop {
+						return s.Of(s.Left(f.Drop.X), s.Top(f.Drop.Y), s.Width(f.Drop.W), s.Height(f.Drop.H), s.Radius(f.DropR), s.Opacity(1-f.GlassAlpha))
+					}
+					return s.Of(s.Left(0), s.Top(0), s.Width(0), s.Height(0), s.Radius(0), s.Opacity(0))
+				}),
+			)
 		}
-		icon.Children(src.glyph)
-	} else if f.ExternalTrigger && !src.glass && hasDrop && f.GlassAlpha > 0.005 {
-		if alpha := f.GlassAlpha * clamp01(min(f.Drop.W/a.W, f.Drop.H/a.H)); alpha > 0.005 {
-			center := ui.Point{X: f.AnchorRect.X + f.AnchorRect.W*0.5, Y: f.AnchorRect.Y + f.AnchorRect.H*0.5}
-			popLayer(centered(center, a.W, a.H), 0).Style(s.Align(s.Center), s.Justify(s.Center), s.Opacity(alpha)).Children(src.glyph)
+		ui.Box().IgnoreInput(true).Style(
+			s.Position(s.Absolute),
+			s.Radius(0),
+			s.Dynamic(func() s.Attr {
+				f := view.Get().f
+				if f.GlassAlpha > 0.005 && f.Platter.W > 0.01 && f.Platter.H > 0.01 {
+					if u := morphUnionBounds(f.Platter, f.Drop, f.Merge, glassPad); u.W > 0 && u.H > 0 {
+						alpha := float32(1)
+						if f.GlassAlpha < 0.999 {
+							alpha = f.GlassAlpha
+						}
+						return s.Of(s.Left(u.X), s.Top(u.Y), s.Width(u.W), s.Height(u.H), s.Opacity(alpha))
+					}
+				}
+				return s.Of(s.Left(0), s.Top(0), s.Width(0), s.Height(0), s.Opacity(0))
+			}),
+		).MaterialFunc(func() ui.Material {
+			v := view.Get()
+			f := v.f
+			if f.GlassAlpha <= 0.005 || f.Platter.W <= 0.01 || f.Platter.H <= 0.01 {
+				return nil
+			}
+			u := morphUnionBounds(f.Platter, f.Drop, f.Merge, glassPad)
+			if u.W <= 0 || u.H <= 0 {
+				return nil
+			}
+			rel := func(r ui.Rect) ui.Rect { return ui.Rect{X: r.X - u.X, Y: r.Y - u.Y, W: r.W, H: r.H} }
+			var dropRel ui.Rect
+			var dropR float32
+			if f.Drop.W > 0.01 && f.Drop.H > 0.01 {
+				dropRel, dropR = rel(f.Drop), f.DropR
+			}
+			return morphSurface{
+				role:               glassPanel,
+				Platter:            rel(f.Platter),
+				PlatterR:           f.PlatterR,
+				Drop:               dropRel,
+				DropR:              dropR,
+				Merge:              f.Merge,
+				StyleMix:           f.StyleMix,
+				Hover:              f.HoverAlpha,
+				Alpha:              1,
+				DropTint:           src.tint,
+				DropInteractive:    src.glass,
+				ExternalTrigger:    f.ExternalTrigger,
+				PlatterInteractive: false,
+				AnchorMinSide:      min(f.AnchorRect.W, f.AnchorRect.H),
+				CardMinSide:        min(f.CardRect.W, f.CardRect.H),
+				Rev:                v.rev,
+			}
+		})
+		if k.hasGlyph {
+			ui.Box().IgnoreInput(true).Style(
+				s.Position(s.Absolute),
+				s.Radius(0),
+				s.Align(s.Center),
+				s.Justify(s.Center),
+				s.Origin(0.5, 0.5),
+				s.Dynamic(func() s.Attr {
+					v := view.Get()
+					f, box, a := v.f, v.box, v.a
+					hasDrop := f.Drop.W > 0.01 && f.Drop.H > 0.01
+					if (!f.ExternalTrigger || src.glass) && f.GlyphOpacity > 0.005 && f.GlyphScaleX > 0.001 && f.GlyphScaleY > 0.001 {
+						r := glyphRect(f.GlyphCenter, ui.Rect{X: a.X - box.X, Y: a.Y - box.Y, W: a.W, H: a.H})
+						blur := float32(0)
+						if f.GlyphBlur > 0.05 {
+							blur = f.GlyphBlur
+						}
+						return s.Of(
+							s.Left(r.X), s.Top(r.Y), s.Width(r.W), s.Height(r.H),
+							s.Pose(s.Transform{ScaleX: f.GlyphScaleX, ScaleY: f.GlyphScaleY}),
+							s.Opacity(f.GlyphOpacity), s.Blur(blur),
+						)
+					}
+					if f.ExternalTrigger && !src.glass && hasDrop && f.GlassAlpha > 0.005 && a.W > 0 && a.H > 0 {
+						if alpha := f.GlassAlpha * clamp01(min(f.Drop.W/a.W, f.Drop.H/a.H)); alpha > 0.005 {
+							center := ui.Point{X: f.AnchorRect.X + f.AnchorRect.W*0.5, Y: f.AnchorRect.Y + f.AnchorRect.H*0.5}
+							r := centered(center, a.W, a.H)
+							return s.Of(
+								s.Left(r.X), s.Top(r.Y), s.Width(r.W), s.Height(r.H),
+								s.Pose(s.Transform{ScaleX: 1, ScaleY: 1}),
+								s.Opacity(alpha), s.Blur(0),
+							)
+						}
+					}
+					return s.Of(
+						s.Left(0), s.Top(0), s.Width(0), s.Height(0),
+						s.Pose(s.Transform{ScaleX: 1, ScaleY: 1}),
+						s.Opacity(0), s.Blur(0),
+					)
+				}),
+			).Children(func() {
+				// Caller glyph builders (such as pickButtonAtLive) may read live() inside nested Children().
+				// Hosting src.glyph in a narrow Dynamic keeps those reads tracked without subscribing to per-frame view updates.
+				ui.Dynamic(src.glyph)
+			})
 		}
 	}
 }

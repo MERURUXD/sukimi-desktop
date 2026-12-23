@@ -66,13 +66,14 @@ func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
 }
 
 func tintedGlassButton(b ui.Element, tint style.Color) ui.Element {
-	g := liquid{interactive: true, role: glassClear, tint: tint}
+	g := liquid{interactive: true, role: glassClear, tint: tint, ground: flatGround}
 	return b.Material(g).Style(style.Background(style.Transparent), style.BorderWidth(1), style.BorderColor(style.Transparent))
 }
 
 // glassToggle is a glassButton whose material follows its on state.
 func glassToggle(b ui.Element, t *ui.Theme, on func() bool) ui.Element {
-	ui.Effect(func() { glassButton(b, t, on()) })
+	ground := flatGround
+	ui.Effect(func() { onFlat(ground, func() { glassButton(b, t, on()) }) })
 	return b
 }
 
@@ -86,7 +87,7 @@ func trackColor(t *ui.Theme) style.Color {
 // In clipped or horizontally scrolling layouts, reserve tabsLensRoom for the lifted lens, edge stretching, and its shadow.
 const (
 	tabsInset    = 4
-	tabsLensRoom = float32(16)
+	tabsLensRoom = float32(20)
 	tabsCountGap = float32(5) // Gap between the label and its secondary count.
 )
 
@@ -100,6 +101,8 @@ type capsuleTabsOpts struct {
 	Fill bool
 	// With Fill, FitText allocates label widths first, then shares leftover space so longer translations are not unnecessarily truncated.
 	FitText bool
+	// FocusRef, when non-nil, receives a resolver returning the active (or first) tab segment element for keyboard focus entry.
+	FocusRef *func() ui.Element
 	// Motion carries the thumb over to the tabs that replace these, so it slides on from where it was.
 	Motion *capsuleMotion
 }
@@ -107,7 +110,8 @@ type capsuleTabsOpts struct {
 // capsuleMotion is the moving part of capsule tabs.
 type capsuleMotion struct {
 	x, w, stretch, lift *ui.Animated
-	placed              bool // The thumb has a position to move on from.
+	flow                *ui.Animated // Width factor while travelling; height trades against it at constant area.
+	placed              bool         // The thumb has a position to move on from.
 }
 
 // newCapsuleMotion must run in the scope the motion is to last for: its animations end with it.
@@ -117,6 +121,7 @@ func newCapsuleMotion() *capsuleMotion {
 		w:       ui.NewAnimated(0, ui.Animation{Spring: capsuleSpring}),
 		stretch: ui.NewAnimated(0, ui.Animation{Spring: capsuleSpring}),
 		lift:    ui.NewAnimated(0, ui.Animation{Spring: capsulePressSpring}),
+		flow:    ui.NewAnimated(1, ui.Animation{Spring: capsuleFlowSpring}),
 	}
 }
 
@@ -151,15 +156,19 @@ func tabsTrackColor(t *ui.Theme) style.Color {
 	return style.RGBA(0, 0, 0, 0.045)
 }
 
-// tabsInk defines four text levels. Unselected text uses InkMuted in dark mode but stays near primary ink in light mode to reach 4.5:1.
-// Counts are one level quieter while still meeting 4.5:1 against the track.
-type tabsInk struct{ name, nameOn, count, countOn style.Color }
+// tabsInk defines the text levels. Unselected text uses InkMuted in dark mode but stays near primary ink in light mode to reach 4.5:1.
+// Counts are one level quieter while still meeting 4.5:1. The On pair is for the thumb, both resting and lifted into a clear lens.
+type tabsInk struct{ name, count, nameOn, countOn style.Color }
 
 func tabsInkFor(tk uiTokens) tabsInk {
-	if tk.Dark {
-		return tabsInk{name: tk.InkMuted, nameOn: tk.Ink, count: tk.InkMuted.Mix(tk.Canvas, 0.12), countOn: tk.InkSecondary}
+	ink := tabsInk{
+		name: tk.InkSecondary.Mix(tk.Ink, 0.25), count: tk.InkSecondary,
+		nameOn: tk.Ink, countOn: tk.InkSecondary,
 	}
-	return tabsInk{name: tk.InkSecondary.Mix(tk.Ink, 0.25), nameOn: tk.Ink, count: tk.InkSecondary, countOn: tk.InkSecondary}
+	if tk.Dark {
+		ink.name, ink.count = tk.InkMuted, tk.InkMuted.Mix(tk.Canvas, 0.12)
+	}
+	return ink
 }
 
 type tabsMetrics struct {
@@ -169,11 +178,9 @@ type tabsMetrics struct {
 	padX         float32 // Horizontal inset per segment in DIP.
 	fontSize     float32 // Typography size constant, fontSmall or fontBody.
 	fontWeight   int     // Keep font weight fixed so switching selection does not change width.
-	swellWMax    float32 // Maximum horizontal lift expansion in DIP.
-	swellHMax    float32 // Maximum vertical lift expansion in DIP.
-	stretchLimit float32 // Maximum elastic edge pull in DIP.
-	maxSquash    float32 // Maximum vertical track compression during edge pull, in DIP.
-	velStretch   float32 // Maximum velocity-driven stretch in DIP.
+	liftX        float32 // How far the lifted lens grows past the resting thumb on each side, in DIP.
+	liftY        float32 // The same above and below; beyond inset, so the lens leaves the track.
+	stretchLimit float32 // How far a drag past either end carries the lens beyond the end segment, in DIP.
 	rimRatio     float32 // Refraction edge width as a fraction of the short side.
 	rimMax       float32 // Upper bound on refraction edge width in DIP.
 }
@@ -188,11 +195,9 @@ func tabsMetricsFor(sz kitSize) tabsMetrics {
 			padX:         10,
 			fontSize:     fontSmall,
 			fontWeight:   500,
-			swellWMax:    3.5,
-			swellHMax:    3.5,
-			stretchLimit: 5.5,
-			maxSquash:    1.6,
-			velStretch:   2.5,
+			liftX:        11,
+			liftY:        6.5,
+			stretchLimit: 5,
 			rimRatio:     0.38,
 			rimMax:       11,
 		}
@@ -204,11 +209,9 @@ func tabsMetricsFor(sz kitSize) tabsMetrics {
 			padX:         16,
 			fontSize:     fontBody,
 			fontWeight:   600,
-			swellWMax:    5.5,
-			swellHMax:    5.2,
-			stretchLimit: 8.5,
-			maxSquash:    2.4,
-			velStretch:   4.5,
+			liftX:        15,
+			liftY:        10,
+			stretchLimit: 8,
 			rimRatio:     0.36,
 			rimMax:       16,
 		}
@@ -220,11 +223,9 @@ func tabsMetricsFor(sz kitSize) tabsMetrics {
 			padX:         12,
 			fontSize:     fontBody,
 			fontWeight:   500,
-			swellWMax:    4.5,
-			swellHMax:    4.2,
-			stretchLimit: 7.0,
-			maxSquash:    2.0,
-			velStretch:   3.5,
+			liftX:        13,
+			liftY:        9,
+			stretchLimit: 6,
 			rimRatio:     0.36,
 			rimMax:       14,
 		}
@@ -249,10 +250,20 @@ const (
 )
 
 var (
-	capsuleSpring      = ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0.20}
-	capsuleDragSpring  = ui.SpringOptions{Duration: 80 * time.Millisecond, Bounce: 0}
-	capsulePressSpring = ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.26}
-	toggleSpring       = ui.SpringOptions{Duration: 200 * time.Millisecond, Bounce: 0.10}
+	capsuleSpring      = ui.SpringOptions{Duration: 400 * time.Millisecond, Bounce: 0.15}
+	capsuleDragSpring  = ui.SpringOptions{Duration: 120 * time.Millisecond, Bounce: 0} // Trails the pointer slightly, so a stopped drag comes to rest.
+	capsulePressSpring = ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0}
+	capsuleFlowSpring  = ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.40}
+	capsuleDimSpring   = ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: 0}
+	toggleSpring       = ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0.35}
+	toggleLiftSpring   = ui.SpringOptions{Duration: 170 * time.Millisecond, Bounce: 0}
+)
+
+const (
+	tabsFlowGain  = 1.2e-4       // Extra width per DIP per second of thumb speed.
+	tabsLandRange = float32(24)  // The lens starts to land this close to its segment, in DIP.
+	tabsPart      = float32(2.4) // Color separation at the lens's ends, in DIP.
+	togglePart    = float32(1.8)
 )
 
 type capsuleDragKey struct{}
@@ -373,6 +384,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 
 	segEls := make([]ui.Element, len(labels))
 	segHov := make([]*ui.Animated, len(labels))
+	segDim := make([]*ui.Animated, len(labels)) // Fades the label of a pressed, unselected segment.
 	textAttr := style.Of(style.FontSize(tm.fontSize), style.FontWeight(style.Weight(tm.fontWeight)))
 	countAttr := style.Of(style.FontSize(fontSmall), style.FontWeight(style.Weight(tm.fontWeight)))
 	ink := tabsInkFor(tk)
@@ -395,13 +407,25 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		}
 		split[i] = ui.NewSignal(false)
 		segHov[i] = ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
+		segDim[i] = ui.NewAnimated(0, ui.Animation{Spring: capsuleDimSpring})
+	}
+	dimOnly := func(idx int) {
+		for i, d := range segDim {
+			target := float32(b2i(i == idx))
+			switch {
+			case reduce:
+				d.Jump(target)
+			case d.Target() != target:
+				d.Set(target)
+			}
+		}
 	}
 
 	motion := opts.Motion
 	if motion == nil {
 		motion = newCapsuleMotion()
 	}
-	pillX, pillW, stretch, lift := motion.x, motion.w, motion.stretch, motion.lift
+	pillX, pillW, stretch, lift, flow := motion.x, motion.w, motion.stretch, motion.lift, motion.flow
 	held := ui.NewSignal(false)
 	carried := motion.placed
 
@@ -473,7 +497,12 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 				grabRatio = 0.5
 			}
 			dragTargetX, dragTargetW = curX, curW
-			held.Set(true)
+			// Only a grabbed thumb lifts at once. Elsewhere the pressed label dims until the press turns into a drag.
+			if e.X >= curX && e.X <= curX+curW {
+				held.Set(true)
+			} else {
+				dimOnly(nearestSegIndex(spans, e.X))
+			}
 		case ui.PointerMove:
 			if !dragging {
 				return
@@ -484,6 +513,8 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			if !moved {
 				return
 			}
+			held.Set(true)
+			dimOnly(-1)
 			hoverIdx := nearestSegIndex(spans, e.X)
 			if hoverIdx < 0 {
 				hoverIdx = sig.Peek()
@@ -510,14 +541,17 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 				clampedX = rawX
 			}
 			dragTargetX, dragTargetW = clampedX, curW
-			pillX.Jump(clampedX)
-			if !reduce {
+			if reduce {
+				pillX.Jump(clampedX)
+			} else {
+				pillX.Animate(clampedX, ui.Animation{Spring: capsuleDragSpring})
 				stretch.Jump(rubberband(over, tm.stretchLimit))
 			}
 		case ui.PointerRelease, ui.PointerCancel:
 			wasDrag, wasMoved := dragging, moved
 			dragging, moved = false, false
 			held.Set(false)
+			dimOnly(-1)
 			if !wasDrag {
 				return
 			}
@@ -573,15 +607,33 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 						if split[i].Get() {
 							return style.Transparent
 						}
-						if sig.Get() == i {
-							return tk.Ink
+						off := ink.name.Mix(tk.Ink, 0.55*segHov[i].Get())
+						off = off.Alpha(1 - 0.8*segDim[i].Get())
+						// The truncated label changes with the share of its segment under the thumb, not with the selection the thumb is still travelling to.
+						cover := float32(b2i(sig.Get() == i))
+						x, w := pillX.Get(), pillW.Get()
+						if spans, _ := spansOf(); motion.placed && spans[i].w > 0 && w > 0 {
+							sp := spans[i]
+							cover = min(max((min(x+w, sp.x+sp.w)-max(x, sp.x))/sp.w, 0), 1)
 						}
-						return ink.name.Mix(tk.Ink, 0.55*segHov[i].Get())
+						return off.Mix(ink.nameOn, cover)
 					}),
 				)
 			})
 		}
 	})
+	if opts.FocusRef != nil {
+		*opts.FocusRef = func() ui.Element {
+			idx := sig.Peek()
+			if idx >= 0 && idx < len(segEls) && segEls[idx].Valid() {
+				return segEls[idx]
+			}
+			if len(segEls) > 0 && segEls[0].Valid() {
+				return segEls[0]
+			}
+			return ui.Element{}
+		}
+	}
 
 	trackSize := track.Size()
 	ui.Watch(trackSize.Get, func(sz, _ ui.Size) {
@@ -616,7 +668,8 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		}
 	})
 	ui.Watch(func() float32 {
-		moving := !reduce && (!pillX.Settled() || !pillW.Settled() || math.Abs(float64(stretch.Get())) > 0.35)
+		away := math.Abs(float64(pillX.Get() - pillX.Target()))
+		moving := !reduce && (away > float64(tabsLandRange) || math.Abs(float64(stretch.Get())) > 0.35)
 		return float32(b2i(held.Get() || moving))
 	}, func(target, _ float32) {
 		if reduce {
@@ -625,6 +678,15 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			lift.Set(target)
 		}
 	})
+	ui.Watch(func() float32 {
+		pillX.Get()
+		if reduce || pillX.Settled() {
+			return 0
+		}
+		return float32(math.Abs(float64(pillX.Velocity())))
+	}, func(speed, _ float32) {
+		flow.Set(1 + min(tabsFlowGain*speed, 0.30))
+	})
 	ui.Effect(func() {
 		sig.Get()
 		trackSize.Get()
@@ -632,15 +694,17 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		pillW.Get()
 		stretch.Get()
 		lift.Get()
+		flow.Get()
 		for i, h := range segHov {
 			h.Get()
+			segDim[i].Get()
 			split[i].Get()
 		}
 		track.Repaint()
 	})
 
 	paintRestPill := func(p *ui.Painter, box ui.Rect, a float32) {
-		if a <= 0.005 || box.W <= 0 || box.H <= 0 {
+		if box.W <= 0 || box.H <= 0 {
 			return
 		}
 		rad := min(box.W, box.H) * 0.5
@@ -657,12 +721,9 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 	track.Draw(func(p *ui.Painter, r ui.Rect) {
 		spans, tb := spansOf()
 		idx := sig.Peek()
-		stVal := stretch.Peek()
-		tr := stretchRect(r, stVal, tm.stretchLimit, tm.maxSquash)
-		curTrackR := min(trackR, tr.H*0.5)
-		p.Fill(tr, tabsTrackColor(t), curTrackR)
+		p.Fill(r, tabsTrackColor(t), trackR)
 		if kitPainterPrefs(p).HighContrast {
-			p.Border(tr, kitTokensFor(t, true).Border, 1, curTrackR)
+			p.Border(r, kitTokensFor(t, true).Border, 1, trackR)
 		}
 		if len(labels) == 0 || idx < 0 || idx >= len(spans) || tb.W <= 0 || spans[idx].w <= 0 {
 			return
@@ -671,101 +732,112 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		if !motion.placed || curW <= 0 {
 			curX, curW = spans[idx].x, spans[idx].w
 		}
-		up := min(max(lift.Peek(), 0), 1.18)
-		up01 := min(max(up, 0), 1)
-		stretchU := min(float32(math.Abs(float64(stVal)))/tm.stretchLimit, 1)
-
-		scaleX := float32(1)
-		if r.W > 0 {
-			scaleX = tr.W / r.W
-		}
+		up01 := min(max(lift.Peek(), 0), 1)
 		hoverFade := 1 - up01
 		for i, sp := range spans {
 			hv := segHov[i].Peek()
 			if i == idx || hv <= 0.01 || sp.w <= 0 || hoverFade <= 0.01 {
 				continue
 			}
-			hr := ui.Rect{X: tr.X + sp.x*scaleX, Y: tr.Y + tm.inset, W: sp.w * scaleX, H: max(tr.H-2*tm.inset, 0)}
+			hr := ui.Rect{X: r.X + sp.x, Y: r.Y + tm.inset, W: sp.w, H: max(r.H-2*tm.inset, 0)}
 			p.Fill(hr, style.RGBA(128, 128, 128, 0.12*hv*hoverFade), min(hr.W, hr.H)*0.5)
 		}
 
-		extraW := 0.25 * float32(math.Abs(float64(stVal)))
-		x := r.X + curX
-		if stVal > 0 {
-			x += stVal - extraW
-		} else if stVal < 0 {
-			x += stVal
-		}
-		w := max(curW+extraW, 0)
-		minPillX := tr.X + tm.inset
-		maxPillX := max(tr.X+tr.W-tm.inset-w, minPillX)
-		x = min(max(x, minPillX), maxPillX)
-		base := ui.Rect{X: x, Y: tr.Y + tm.inset, W: w, H: max(tr.H-2*tm.inset, 0)}
-
+		minPillX := r.X + tm.inset
+		x := min(max(r.X+curX, minPillX), max(r.X+r.W-tm.inset-curW, minPillX))
 		kind := sliderLensMode(p)
-		var dx, dy float32
-		if kind == sliderLensSolid {
-			dx, dy = 1.5*up01, 0.8*up01
-		} else {
-			dx = (min(base.W*0.10, tm.swellWMax) + 1.1*stretchU) * up
-			dy = max((min(base.H*0.28, tm.swellHMax)-1.0*stretchU)*up, 0)
+		lensClears := kind != sliderLensSolid
+		// An opaque thumb stays within the track; the lens covers more than the track and may be carried past its ends.
+		dx, dy := 1.5*up01, 0.8*up01
+		if lensClears {
+			x += stretch.Peek()
+			dx, dy = tm.liftX*up01, tm.liftY*up01
 		}
-		lensBox := ui.Rect{X: base.X - dx, Y: base.Y - dy, W: max(base.W+2*dx, 0), H: max(base.H+2*dy, 0)}
-		if kind != sliderLensRegular {
-			restA := float32(1)
-			if kind != sliderLensSolid {
-				frost := max(1-up01*1.45, 0)
-				restA = frost * frost
+		lensBox := ui.Rect{X: x - dx, Y: r.Y + tm.inset - dy, W: curW + 2*dx, H: max(r.H-2*tm.inset, 0) + 2*dy}
+		if f := min(max(flow.Peek(), 0.80), 1.30); f != 1 {
+			// Travel draws the thumb long and thin, and stopping squashes it back. Cap the gain so a wide segment does not balloon.
+			grow := min(max(lensBox.W*(f-1), -10), 10)
+			h := lensBox.H * lensBox.W / max(lensBox.W+grow, 1)
+			if !lensClears {
+				h = min(h, r.H)
 			}
-			paintRestPill(p, lensBox, restA)
+			lensBox = ui.Rect{X: lensBox.X - grow/2, Y: lensBox.Y + (lensBox.H-h)/2, W: lensBox.W + grow, H: h}
 		}
 
 		splitL, splitR := lensBox.X, lensBox.X+lensBox.W
-		for i, sp := range spans {
-			if !split[i].Peek() {
-				continue
-			}
-			tx := tr.X + (sp.x+(sp.w-shaped[i].w)*0.5)*scaleX
-			hv := 0.50 * segHov[i].Peek() * hoverFade
-			// Split each label at the left and right lens edges: use selected ink under the lens and unselected ink outside it.
-			paintSplit := func(draw func(style.Color), x, w float32, off, on style.Color) {
-				part := func(from, to float32, col style.Color) {
-					if to > from {
-						p.Clip(ui.Rect{X: from, Y: tr.Y, W: to - from, H: tr.H}, 0, func() { draw(col) })
+		// paintLabels draws the labels in col where they fall inside or outside the thumb's left and right edges.
+		paintLabels := func(inside bool, col func(i int, count bool) style.Color) {
+			for i, sp := range spans {
+				if !split[i].Peek() {
+					continue
+				}
+				paint := func(ly *ui.TextLayout, x, y, w float32, c style.Color) {
+					part := func(from, to float32) {
+						if to > from {
+							p.Clip(ui.Rect{X: from, Y: r.Y, W: to - from, H: r.H}, 0, func() { p.Text(ly, x, y, c) })
+						}
 					}
+					left, right := x-2, x+w+2
+					if inside {
+						part(max(left, splitL), min(right, splitR))
+						return
+					}
+					part(left, min(right, splitL))
+					part(max(left, splitR), right)
 				}
-				left, right := x-2, x+w+2
-				part(left, min(right, splitL), off)
-				part(max(left, splitL), min(right, splitR), on)
-				part(max(left, splitR), right, off)
-			}
-			nameLy := p.ShapeText(shaped[i].name, textAttr, 0)
-			ty := tr.Y + (tr.H-nameLy.Height)*0.5
-			paintSplit(func(col style.Color) { p.Text(nameLy, tx, ty, col) }, tx, nameLy.Width, ink.name.Mix(tk.Ink, hv), ink.nameOn)
-			if shaped[i].count != "" {
-				countLy := p.ShapeText(shaped[i].count, countAttr, 0)
-				cy := ty
-				if len(nameLy.Lines) > 0 && len(countLy.Lines) > 0 {
-					cy += nameLy.Lines[0].Baseline - countLy.Lines[0].Baseline
+				tx := r.X + sp.x + (sp.w-shaped[i].w)*0.5
+				nameLy := p.ShapeText(shaped[i].name, textAttr, 0)
+				ty := r.Y + (r.H-nameLy.Height)*0.5
+				paint(nameLy, tx, ty, nameLy.Width, col(i, false))
+				if shaped[i].count != "" {
+					countLy := p.ShapeText(shaped[i].count, countAttr, 0)
+					cy := ty
+					if len(nameLy.Lines) > 0 && len(countLy.Lines) > 0 {
+						cy += nameLy.Lines[0].Baseline - countLy.Lines[0].Baseline
+					}
+					paint(countLy, tx+nameLy.Width+tabsCountGap, cy, countLy.Width, col(i, true))
 				}
-				cx := tx + nameLy.Width + tabsCountGap
-				paintSplit(func(col style.Color) { p.Text(countLy, cx, cy, col) }, cx, countLy.Width, ink.count.Mix(ink.countOn, hv), ink.countOn)
 			}
 		}
-		if kind == sliderLensRegular {
-			// Include glyphs in the lens sampling. Keep their original shape at rest and magnify the strokes inside the lifted lens.
-			paintRegularTabsLens(p, lensBox, up01)
-		} else if up01 > 0.004 && kind != sliderLensSolid {
-			paintSliderLens(p, sliderLensParams{
-				box:        lensBox,
-				lift:       up01,
-				zoom:       0.10,
-				rimRatio:   tm.rimRatio,
-				rimMax:     tm.rimMax,
-				shiftRatio: 0.88,
-				dispersion: 0.16,
-				blur:       0.75 * (1 - up01) * up01,
-			})
+		paintLabels(false, func(i int, count bool) style.Color {
+			hv := 0.50 * segHov[i].Peek() * hoverFade
+			dim := 1 - 0.8*min(max(segDim[i].Peek(), 0), 1)
+			if count {
+				return ink.count.Mix(ink.countOn, hv).Alpha(dim)
+			}
+			return ink.name.Mix(tk.Ink, hv).Alpha(dim)
+		})
+		inkOn := func(_ int, count bool) style.Color {
+			if count {
+				return ink.countOn
+			}
+			return ink.nameOn
+		}
+		fillA := float32(1)
+		if lensClears && up01 > 0.004 {
+			// The glass bends the ink beneath it. The solid thumb then fades out on top of the glass, so its outline always fills the lens.
+			fillA = 1 - up01
+			paintLabels(true, inkOn)
+			if kind == sliderLensRegular {
+				paintRegularTabsLens(p, lensBox, up01, tabsPart)
+			} else {
+				paintSliderLens(p, sliderLensParams{
+					box:        lensBox,
+					lift:       up01,
+					zoom:       0.10,
+					rimRatio:   tm.rimRatio,
+					rimMax:     tm.rimMax,
+					shiftRatio: 0.88,
+					dispersion: 0.16,
+					blur:       0.75 * (1 - up01) * up01,
+				})
+			}
+		}
+		if fillA > 0.004 {
+			paintRestPill(p, lensBox, fillA)
+			// Repeat the ink over the fading fill, dropping it before the bent ink beneath moves far enough to show double.
+			inkA := min(2*fillA, 1)
+			paintLabels(true, func(i int, count bool) style.Color { return inkOn(i, count).Alpha(inkA) })
 		}
 	})
 	return track
@@ -807,20 +879,23 @@ func pickBarNeedsCompact(width, widest float32, status, selectAll string, action
 }
 
 // toggle uses AccentText for the resting on thumb so it remains distinct from a near-white accent in dark mode.
-// Clicks and horizontal drags lift and stretch the thumb into a glass lens; edge pulls stretch the track within fixed bounds.
+// Clicks and horizontal drags lift the thumb past the track as a clear lens, lengthening it mid-travel.
 // on reads the current value; call set only for user changes.
 func toggle(on func() bool, set func(bool)) ui.Element {
-	const stretchLimit = float32(5.5)
+	const (
+		trackW, trackH = float32(44), float32(26)
+		inset          = float32(3)
+		lensD          = float32(34) // Lifted lens diameter: 4 DIP past the track above and below.
+	)
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	rtl := ui.Untrack(c.Direction) == ui.RightToLeft
 	reduce := kitPrefs().ReduceMotion
 
-	sw := ui.ButtonBase().Role(ui.RoleSwitch).Checked(on).Style(style.Width(t.Space(9)), style.Height(t.Space(5)),
-		style.Radius(t.Space(2.5)), style.Background(style.Transparent), style.NoShrink(true))
+	sw := ui.ButtonBase().Role(ui.RoleSwitch).Checked(on).Style(style.Width(trackW), style.Height(trackH),
+		style.Radius(trackH/2), style.Background(style.Transparent), style.NoShrink(true))
 	knob := ui.NewAnimated(float32(b2i(ui.Untrack(on))), ui.Animation{Spring: toggleSpring})
-	stretch := ui.NewAnimated(0, ui.Animation{Spring: toggleSpring})
-	lift := ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
+	lift := ui.NewAnimated(0, ui.Animation{Spring: toggleLiftSpring})
 	held := ui.NewSignal(false)
 	st := &toggleDragState{}
 	// dropped holds the value to commit after releasing inside the switch. The engine also emits a click after the release callback.
@@ -830,11 +905,9 @@ func toggle(on func() bool, set func(bool)) ui.Element {
 		target := float32(b2i(ui.Untrack(on)))
 		if reduce {
 			knob.Jump(target)
-			stretch.Jump(0)
 			return
 		}
 		knob.Set(target)
-		stretch.Set(0)
 	}
 	commit := func(v bool) {
 		if v != ui.Untrack(on) {
@@ -875,27 +948,14 @@ func toggle(on func() bool, set func(bool)) ui.Element {
 			}
 			span := b.W - b.H
 			if span <= 0 {
-				span = t.Space(4)
+				span = trackW - trackH
 			}
 			delta := (e.X - st.startPX) / span
 			if rtl {
 				delta = -delta
 			}
-			raw := float32(b2i(st.startOn)) + delta
-			st.dragPos = min(max(raw, 0), 1)
-			var over float32
-			if raw < 0 {
-				over = raw * span
-			} else if raw > 1 {
-				over = (raw - 1) * span
-			}
-			if rtl {
-				over = -over
-			}
+			st.dragPos = min(max(float32(b2i(st.startOn))+delta, 0), 1)
 			knob.Jump(st.dragPos)
-			if !reduce {
-				stretch.Jump(rubberband(over, stretchLimit))
-			}
 		case ui.PointerRelease, ui.PointerCancel:
 			moved, want := st.dragging && st.moved, st.dragPos >= 0.5
 			*st = toggleDragState{}
@@ -919,8 +979,10 @@ func toggle(on func() bool, set func(bool)) ui.Element {
 		}
 	})
 	ui.Watch(func() float32 {
-		pos, s := knob.Get(), stretch.Get()
-		moving := !reduce && ((pos > 0.02 && pos < 0.98) || math.Abs(float64(s)) > 0.2)
+		// Compare with the target, so a tap keeps the thumb lifted from the press into the first frame of its travel;
+		// the speed keeps it up through the overshoot.
+		away := math.Abs(float64(knob.Get() - knob.Target()))
+		moving := !reduce && !knob.Settled() && (away > 0.05 || math.Abs(float64(knob.Velocity())) > 1.5)
 		return float32(b2i(held.Get() || moving))
 	}, func(target, _ float32) {
 		if reduce {
@@ -932,59 +994,65 @@ func toggle(on func() bool, set func(bool)) ui.Element {
 	ui.Effect(func() {
 		on()
 		knob.Get()
-		stretch.Get()
 		lift.Get()
 		sw.Repaint()
 	})
 
 	off := t.Border.Mix(t.Text, 0.15)
 	return sw.Draw(func(p *ui.Painter, r ui.Rect) {
-		clamped := min(max(knob.Peek(), 0), 1)
-		pull, up := stretch.Peek(), lift.Peek()
+		pos := knob.Peek()
+		clamped := min(max(pos, 0), 1)
+		up := min(max(lift.Peek(), 0), 1)
 		trackCol := off.Mix(t.Accent, clamped)
 		knobCol := style.RGB(255, 255, 255).Mix(t.AccentText, clamped)
-		stretchU := min(float32(math.Abs(float64(pull)))/stretchLimit, 1)
-		tr := stretchRect(r, pull, stretchLimit, 1.8)
+		tr := r
 		p.Fill(tr, trackCol, tr.H*0.5)
 		if kitPainterPrefs(p).HighContrast {
 			p.Border(tr, kitTokensFor(t, true).Border, 1, tr.H*0.5)
 		}
 
-		in := t.Space(0.5)
-		d := max(tr.H-2*in, 4)
-		at := clamped
+		d := max(tr.H-2*inset, 4)
+		// Let the spring overshoot show, but keep the resting thumb inside the track.
+		travel := max(tr.W-tr.H, 1)
+		at := min(max(pos, -(inset-1)/travel), 1+(inset-1)/travel)
 		if rtl {
 			at = 1 - at
 		}
-		cx := tr.X + in + d/2 + at*max(tr.W-tr.H, 0)
+		cx := tr.X + inset + d/2 + at*travel
 		cy := tr.Y + tr.H/2
 		kind := sliderLensMode(p)
-		growW, growH := 7*up, 4*up
+		// Lengthen the thumb halfway across, both resting and lifted.
+		mid := float32(math.Sin(math.Pi * float64(clamped)))
+		kw, kh := d+8*mid, d-2*mid
 		if kind == sliderLensSolid {
-			growW, growH = 3*up, 0.5*up
+			kw, kh = kw+3*up, kh+up
+		} else {
+			kw += (lensD - kw + 8*mid) * up
+			kh += (lensD - kh - 2*mid) * up
 		}
-		kw := d + growW + 2.5*stretchU
-		kh := max(d+growH-1.2*stretchU, 4)
 		k := ui.Rect{X: cx - kw/2, Y: cy - kh/2, W: kw, H: kh}
 		rad := kh / 2
 		solidA := float32(1)
-		if kind != sliderLensSolid {
+		if kind != sliderLensSolid && up > 0.004 {
 			solidA = 1 - up
+			if kind == sliderLensRegular {
+				paintRegularTabsLens(p, k, up, togglePart)
+			} else {
+				paintSliderLens(p, sliderLensParams{
+					box:        k,
+					lift:       up,
+					zoom:       0.10,
+					rimRatio:   0.42,
+					rimMax:     10,
+					shiftRatio: 0.90,
+					dispersion: 0.18,
+				})
+			}
 		}
+		// The solid thumb fades on top of the glass, so its outline always fills the lens.
 		if solidA > 0.005 {
 			p.Shadow(k, rad, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.25*solidA))
 			p.Fill(k, knobCol.Alpha(solidA), rad)
-		}
-		if up > 0.004 && kind != sliderLensSolid {
-			paintSliderLens(p, sliderLensParams{
-				box:        k,
-				lift:       up,
-				zoom:       0.10,
-				rimRatio:   0.42,
-				rimMax:     10,
-				shiftRatio: 0.90,
-				dispersion: 0.18,
-			})
 		}
 	})
 }

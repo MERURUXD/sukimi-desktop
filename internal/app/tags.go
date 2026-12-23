@@ -139,7 +139,11 @@ func (a *app) saveTags(changes map[int]string) {
 }
 
 func (a *app) flushTags() {
-	if a.tagBusy || len(a.tagQueue) == 0 {
+	if a.tagBusy || a.tagReconciling {
+		return
+	}
+	a.recheckPersonalTagTargets()
+	if len(a.tagQueue) == 0 {
 		return
 	}
 	a.tagBusy = true
@@ -296,25 +300,125 @@ func (a *app) flushPersonalTags(edits []backend.WorkMarkEdit) {
 						g.Values[marks.Tags] = edit.Value
 					}
 				}
-			} else {
-				a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err)))
+				// Discard older snapshots and let active edits overlay a new snapshot until their writes complete.
+				a.marks.seq++
+				a.marks.rev++
+				a.finishTagWrite()
+				a.indexTags()
+				if !a.tagBusy {
+					a.loadPersonalMarks()
+				}
+				return
 			}
-			// Discard older snapshots and let active edits overlay a new snapshot until their writes complete.
+			a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err)))
+			// Pop the failed head and drop queued edits built on its uncommitted values.
+			// Pause further dispatches until WorkMarks reconciles the latest server snapshot.
+			a.popTagWrite()
+			a.dropPersonalTagEdits(edits)
 			a.marks.seq++
 			a.marks.rev++
-			a.finishTagWrite()
 			a.indexTags()
-			if err != nil || !a.tagBusy {
-				a.loadPersonalMarks()
+			if a.loadPersonalMarks() {
+				a.tagReconciling = true
+			} else {
+				a.flushTags()
 			}
+			a.finishTrackingQuit()
 		}
 	})
 }
 
-func (a *app) finishTagWrite() {
+func (a *app) dropPersonalTagEdits(failed []backend.WorkMarkEdit) {
+	if len(a.tagQueue) == 0 || len(failed) == 0 {
+		return
+	}
+	refs := make(map[workMarkRef]bool, len(failed))
+	for _, edit := range failed {
+		refs[tagEditRef(edit)] = true
+	}
+	n := 0
+	for _, write := range a.tagQueue {
+		if len(write.personal) == 0 {
+			a.tagQueue[n] = write
+			n++
+			continue
+		}
+		var kept []backend.WorkMarkEdit
+		for _, edit := range write.personal {
+			if !refs[tagEditRef(edit)] {
+				kept = append(kept, edit)
+			}
+		}
+		if len(kept) > 0 {
+			write.personal = kept
+			a.tagQueue[n] = write
+			n++
+		}
+	}
+	clear(a.tagQueue[n:])
+	a.tagQueue = a.tagQueue[:n]
+}
+
+// recheckPersonalTagTargets drops queued personal tag edits whose manga moved
+// to a different work before being sent, matching shelfwrites.go.
+func (a *app) recheckPersonalTagTargets() {
+	start := 0
+	if a.tagBusy {
+		start = 1
+	}
+	if start >= len(a.tagQueue) {
+		return
+	}
+	failed := false
+	n := start
+	for _, write := range a.tagQueue[start:] {
+		if len(write.personal) == 0 {
+			a.tagQueue[n] = write
+			n++
+			continue
+		}
+		var kept []backend.WorkMarkEdit
+		for _, edit := range write.personal {
+			if a.personalRef(edit.MangaID) != tagEditRef(edit) {
+				failed = true
+				continue
+			}
+			kept = append(kept, edit)
+		}
+		if len(kept) > 0 {
+			write.personal = kept
+			a.tagQueue[n] = write
+			n++
+		}
+	}
+	if !failed {
+		return
+	}
+	clear(a.tagQueue[n:])
+	a.tagQueue = a.tagQueue[:n]
+	a.marks.rev++
+	a.indexTags()
+	a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), errShelfWorkChanged)))
+	a.finishTrackingQuit()
+}
+
+func (a *app) endTagReconcile() {
+	if !a.tagReconciling {
+		return
+	}
+	a.tagReconciling = false
+	a.flushTags()
+	a.finishTrackingQuit()
+}
+
+func (a *app) popTagWrite() {
 	a.tagQueue[0] = tagWrite{}
 	a.tagQueue = a.tagQueue[1:]
 	a.tagBusy = false
+}
+
+func (a *app) finishTagWrite() {
+	a.popTagWrite()
 	a.flushTags()
 	a.finishTrackingQuit()
 }
@@ -373,7 +477,7 @@ func (a *app) tagSheet(d *detail) {
 					a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, name) })
 					d.tags.input = ""
 				}
-				ui.ScrollView().Style(style.Shrink(1)).Children(func() {
+				ui.ScrollView().Style(style.Shrink(1), barLane(0, 20)).Children(func() {
 					ui.Column().Style(style.Gap(18)).Children(func() {
 						ui.DynamicOn(live(func() string {
 							source, _ := marks.SourceTags(d.genres, marks.TagEdit{})
@@ -515,7 +619,7 @@ func tagChip(key, text, label string, off, strong bool) ui.Element {
 			txt.Style(mutedTextStyle(tk))
 		}
 		if strong && strings.HasPrefix(key, "mine") {
-			animIcon(iconClose, 9, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
+			animIcon(iconClear, 9, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
 		}
 	})
 	return b

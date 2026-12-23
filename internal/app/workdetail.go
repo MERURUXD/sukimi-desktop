@@ -77,6 +77,9 @@ func (a *app) initWorkDetail(d *detail) {
 func (d *detail) cancelWorkDetail() {
 	if d != nil && d.work != nil {
 		d.work.cancel()
+		for _, md := range d.work.others {
+			md.cancelLoad()
+		}
 	}
 }
 
@@ -501,7 +504,7 @@ func workDangerLink(label string, fg style.Color, do func()) ui.Element {
 }
 
 func workList(rows func()) {
-	ui.ScrollView().Style(style.Shrink(1), style.MaxHeight(400)).Children(func() {
+	ui.ScrollView().Style(style.Shrink(1), style.MaxHeight(400), barLane(0, 12)).Children(func() {
 		ui.Column().Style(style.Gap(4), style.Padding(0, 4)).Children(rows)
 	})
 }

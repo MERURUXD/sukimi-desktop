@@ -457,20 +457,6 @@ func TestShelfFilterMetaCacheSkipsRebuildOnEpochTicks(t *testing.T) {
 		t.Fatalf("10 unrelated epoch ticks caused %d extra shelfFilterMeta rebuilds, want 0", a.filterMeta.rebuilds-initialRebuilds)
 	}
 
-	// Defensive clones from shelfTags and shelfSources must not mutate cached slices.
-	tags := a.shelfTags()
-	origTag := tags[0].Name
-	tags[0].Name = "MUTATED"
-	if got := a.shelfTags()[0].Name; got != origTag {
-		t.Fatalf("Mutating shelfTags() return value corrupted cache: got %q, want %q", got, origTag)
-	}
-	srcs := a.shelfSources()
-	origSrc := srcs[0][1]
-	srcs[0][1] = "MUTATED"
-	if got := a.shelfSources()[0][1]; got != origSrc {
-		t.Fatalf("Mutating shelfSources() return value corrupted cache: got %q, want %q", got, origSrc)
-	}
-
 	// Each cache key component must invalidate the cache.
 	checkInvalidates := func(name string, mutate func()) {
 		before := a.filterMeta.rebuilds
@@ -493,12 +479,12 @@ func TestShelfFilterMetaCacheSkipsRebuildOnEpochTicks(t *testing.T) {
 		mangas: []*manga{{id: 1, title: "A", genre: []string{"标签A"}, source: "s1", sourceName: "图源1"}},
 	}
 	u.indexTags()
-	if got := u.shelfTags(); len(got) != 1 || got[0].Name != "标签A" {
+	if got := u.shelfFilterMeta().tags; len(got) != 1 || got[0].Name != "标签A" {
 		t.Fatalf("Un-versioned fixture initial tags: %v", got)
 	}
 	u.mangas = append(u.mangas, &manga{id: 2, title: "B", genre: []string{"标签B"}, source: "s2", sourceName: "图源2"})
 	u.indexTags()
-	if got := u.shelfTags(); len(got) != 2 {
+	if got := u.shelfFilterMeta().tags; len(got) != 2 {
 		t.Fatalf("Un-versioned fixture (libraryRev == 0) should bypass cache; got %d tags, want 2", len(got))
 	}
 }
@@ -546,7 +532,7 @@ func TestCompiledShelfFilterParityAndAllocs(t *testing.T) {
 		picks := f.tagPicks()
 		for _, m := range items {
 			got := compiled.pass(m)
-			// Reference check using marks.MatchTags and source membership directly.
+			// Reference check using matchTags and source membership directly.
 			want := true
 			switch f.read {
 			case 1:
@@ -559,7 +545,7 @@ func TestCompiledShelfFilterParityAndAllocs(t *testing.T) {
 			want = want && f.dl.admits(m.downloaded > 0) && f.shelved.admits(m.shelved) &&
 				f.done.admits(m.status == backend.StatusCompleted || m.status == backend.StatusPublishingFinished)
 			if want && f.tags != "" {
-				want = marks.MatchTags(m.filterTags, picks)
+				want = matchTags(m.filterTags, picks)
 			}
 			if want && f.sources != "" {
 				want = f.hasSource(m.source)
@@ -684,11 +670,11 @@ func TestShelfFilterSemanticsAcrossShelves(t *testing.T) {
 
 	// Library shelf: check naturalCompare ordering on tags and sources, plus missing selected tag/source.
 	wantTags := []marks.TagCount{{Name: "标签1", Count: 2}, {Name: "标签2", Count: 2}, {Name: "标签10", Count: 1}}
-	if got := a.shelfTags(); !slices.Equal(got, wantTags) {
+	if got := a.shelfFilterMeta().tags; !slices.Equal(got, wantTags) {
 		t.Fatalf("Library shelfTags = %+v, want %+v", got, wantTags)
 	}
 	wantSources := [][2]string{{"s1", "图源 2"}, {"s2", "图源 10"}}
-	if got := a.shelfSources(); !slices.Equal(got, wantSources) {
+	if got := a.shelfFilterMeta().sources; !slices.Equal(got, wantSources) {
 		t.Fatalf("Library shelfSources = %+v, want %+v", got, wantSources)
 	}
 
@@ -711,13 +697,13 @@ func TestShelfFilterSemanticsAcrossShelves(t *testing.T) {
 
 	// Favorites shelf.
 	a.shelf.key = shelfKey{kind: shelfFavorite}
-	if got := a.shelfTags(); len(got) != 2 || got[0].Name != "标签2" || got[1].Name != "标签10" {
+	if got := a.shelfFilterMeta().tags; len(got) != 2 || got[0].Name != "标签2" || got[1].Name != "标签10" {
 		t.Fatalf("Favorites shelfTags = %+v", got)
 	}
 
 	// Read Later shelf (includes stray outside library).
 	a.shelf.key = shelfKey{kind: shelfLater}
-	if got := a.shelfTags(); len(got) != 1 || got[0].Name != "稍后标签" {
+	if got := a.shelfFilterMeta().tags; len(got) != 1 || got[0].Name != "稍后标签" {
 		t.Fatalf("Read Later shelfTags = %+v", got)
 	}
 
@@ -729,7 +715,7 @@ func TestShelfFilterSemanticsAcrossShelves(t *testing.T) {
 	}}})
 	a.indexTags()
 	a.libraryRev++
-	if got := a.shelfSources(); len(got) != 2 || got[0][0] != "s1" || got[1][0] != "s10" {
+	if got := a.shelfFilterMeta().sources; len(got) != 2 || got[0][0] != "s1" || got[1][0] != "s10" {
 		t.Fatalf("Grouped work shelfSources = %+v", got)
 	}
 	// Verify Apply count matches shelf.apply count on grouped work shelf.

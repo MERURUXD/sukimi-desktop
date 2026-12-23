@@ -132,6 +132,7 @@ var (
 	iconMaximize = registerLineIcon("square", lineicon.VariantOutline)
 	iconRestore  = registerLineIcon("window-restore", lineicon.VariantOutline)
 	iconClose    = registerLineIcon("x", lineicon.VariantOutline)
+	iconClear    = registerLineIcon("x-small", lineicon.VariantOutline) // For tags and text fields, where x looks oversized.
 	iconMinus    = iconMinimize
 )
 
@@ -160,7 +161,6 @@ var (
 	iconPlay            = registerLineIcon("play", lineicon.VariantOutline)
 	iconRepo            = registerLineIcon("book", lineicon.VariantOutline)
 	iconBookOpen        = registerLineIcon("book-open", lineicon.VariantOutline)
-	iconBooks           = registerLineIcon("books", lineicon.VariantOutline)
 	iconLibraryCheck    = registerLineIcon("book-check", lineicon.VariantFill)
 	iconBookCheck       = registerLineIcon("book-check", lineicon.VariantOutline)
 	iconBookmarkOutline = registerLineIcon("bookmark", lineicon.VariantOutline)
@@ -239,7 +239,7 @@ var appIconGroups = []appIconGroup{
 		id: "nav",
 		icons: []string{
 			"home", "library", "bell", "history", "compass", "download",
-			"settings", "search", "server", "minus", "square", "window-restore", "x",
+			"settings", "search", "server", "minus", "square", "window-restore", "x", "x-small",
 		},
 	},
 	{

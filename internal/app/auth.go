@@ -61,6 +61,7 @@ func (a *app) connect() {
 		if info.TooOld {
 			return func() {
 				a.busy, a.authProblem = false, tooOldProblem(info)
+				a.resumeOfflineCovers(shelf)
 			}
 		}
 		if err != nil {
@@ -79,6 +80,7 @@ func (a *app) connect() {
 				case away && local != nil && local.Count() > 0:
 					a.showOffline(local, a.authProblem)
 				}
+				a.resumeOfflineCovers(shelf)
 				if a.screen == screenConnect {
 					a.dropLocalAddr()
 				}
@@ -130,6 +132,7 @@ func (a *app) connect() {
 				if shelf != nil {
 					// The probe succeeded but restore did not. Retain the shelf and clear the session so it remains offline.
 					a.conn, a.off = nil, shelf
+					a.resumeOfflineCovers(shelf)
 				}
 			}
 		}

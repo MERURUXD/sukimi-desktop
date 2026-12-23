@@ -453,7 +453,10 @@ func TestLookBackReturnSupersededClearsReturning(t *testing.T) {
 	act(func() { h.a.startRewind(step{h.a.reader.d, ch4}) })()
 	h.until("looking back at chapter 4", func() bool { return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil })
 	h.pageDown(4)
-	h.until("chapter 4 last page", func() bool { return h.chapterNow() == "第 4 话" && h.tt.HasText("5 / 5") })
+	// The last page prefetches chapter 5. A return started before that lands joins its request instead of sending the one held below.
+	h.until("chapter 4 last page with chapter 5 appended", func() bool {
+		return h.chapterNow() == "第 4 话" && h.tt.HasText("5 / 5") && len(h.a.reader.path) == 2 && len(h.a.reader.fetching) == 0
+	})
 	h.settle()
 
 	release := h.fake.Hold("ChapterPages")

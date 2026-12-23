@@ -114,6 +114,9 @@ func (a *app) openURL(raw string) {
 
 // openLink brings the window forward. Without a server connection, including offline reading, queue only the last link until the main view is available.
 func (a *app) openLink(l deepLink) {
+	if a.quitting != quitRunning {
+		return
+	}
 	if a.shell.show != nil {
 		a.shell.show()
 	}
@@ -133,6 +136,7 @@ func (a *app) followPendingLink() {
 
 func (a *app) followLink(l deepLink) {
 	// A new link invalidates any pending chapter-list request that would open the reader, including a request from an earlier link.
+	a.cancelReaderRequest()
 	a.readerRequest++
 	if a.screen == screenReader {
 		a.leaveReader()

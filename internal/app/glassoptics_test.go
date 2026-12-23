@@ -211,7 +211,7 @@ func TestGlassOpticsMultiDPIWindowEdgeAndMultiGlass(t *testing.T) {
 func TestComponentLabOpticsPageInteractions(t *testing.T) {
 	heavyTest(t)
 	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
-	epoch = ui.NewSignal(0)
+	resetEpoch()
 	savedStyle := glassStyleNow
 	defer func() {
 		setGlassStyle(savedStyle)
@@ -309,7 +309,7 @@ func TestGlassReflectConfig(t *testing.T) {
 func TestComponentLabOpticsPageEnglishLocale(t *testing.T) {
 	heavyTest(t)
 	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
-	epoch = ui.NewSignal(0)
+	resetEpoch()
 	savedStyle := glassStyleNow
 	t.Cleanup(func() {
 		setGlassReflectLab(nil)

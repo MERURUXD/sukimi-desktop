@@ -114,7 +114,7 @@ func (a *app) sameTitleSheet() {
 			if op.works {
 				title = m.LibrarySameTitleQuestion()
 			}
-			panelGlass(panel.Style(style.Width(480), style.Padding(20, 12, 20, 12), style.Gap(0), style.Radius(sheetR))).Label(title)
+			panelGlass(panel.Style(style.Width(480), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 680, 320)), style.Padding(20, 12, 20, 12), style.Gap(0), style.Radius(sheetR))).Label(title)
 			sheetHead(title, act(func() { a.cancelLibraryAdd() }))
 			if op.works {
 				a.sameTitleLinkBody(op, m, t)
@@ -124,19 +124,23 @@ func (a *app) sameTitleSheet() {
 			if op.target.sourceName != "" {
 				where = m.LibraryThisVersionFromSource(op.target.sourceName)
 			}
-			ui.Text(m.LibrarySameTitleExplanation(where)).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(8, 8, 14, 8))
-			for _, mg := range op.matches {
-				a.sameTitleRow(mg)
-			}
+			ui.Text(m.LibrarySameTitleExplanation(where)).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(8, 8, 14, 8), style.NoShrink(true))
+			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
+				ui.Column().Children(func() {
+					for _, mg := range op.matches {
+						a.sameTitleRow(mg)
+					}
+				})
+			})
 			ui.Show(live(func() bool { return op.phase == libraryAddFailed }), func() {
 				ui.Text(live(func() string {
 					if op.err == nil {
 						return ""
 					}
 					return op.err(m)
-				})).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(14, 8, 0, 8))
+				})).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(14, 8, 0, 8), style.NoShrink(true))
 			})
-			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(18, 8, 0, 8)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(18, 8, 0, 8), style.NoShrink(true)).Children(func() {
 				mig := pill(m.LibrarySameTitleMigrate(), iconMigrate).Disabled(saving)
 				mig.OnClick(act(func() { a.sameTitleMigrate(op, mig) }))
 				ui.Spacer()
@@ -192,7 +196,7 @@ func (a *app) sameTitleLinkBody(op *libraryAddition, m locales.Messages, t *ui.T
 		sub = m.LibrarySameTitleVariant()
 	}
 	if sub != "" {
-		ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(2, 8, 0, 8))
+		ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(2, 8, 0, 8), style.NoShrink(true))
 	}
 	workLinkLabel(m.LibrarySameTitleAdding())
 	a.sameTitleChoiceRow(op, op.target, false, m)
@@ -202,23 +206,25 @@ func (a *app) sameTitleLinkBody(op *libraryAddition, m locales.Messages, t *ui.T
 			a.sameTitleChoiceRow(op, mg, len(choices) > 1, m)
 		}
 	}
-	// A single match needs no radio group.
-	if len(choices) > 1 {
-		ui.RadioGroup(rows).Style(style.Gap(2))
-	} else {
-		ui.Column().Style(style.Gap(2)).Children(rows)
-	}
-	ui.Text(m.LibrarySameTitleLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(12, 8, 0, 8))
+	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
+		// A single match needs no radio group.
+		if len(choices) > 1 {
+			ui.RadioGroup(rows).Style(style.Gap(2))
+		} else {
+			ui.Column().Style(style.Gap(2)).Children(rows)
+		}
+	})
+	ui.Text(m.LibrarySameTitleLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(12, 8, 0, 8), style.NoShrink(true))
 	ui.Show(live(func() bool { return op.phase == libraryAddFailed || op.phase == libraryAddLinkFailed }), func() {
 		ui.Text(live(func() string {
 			if op.err == nil {
 				return ""
 			}
 			return op.err(m)
-		})).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(errText(t)), style.Margin(12, 8, 0, 8))
+		})).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(errText(t)), style.Margin(12, 8, 0, 8), style.NoShrink(true))
 	})
 	accent, on := coverAccent(op.target, t)
-	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(18, 8, 0, 8)).Children(func() {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(18, 8, 0, 8), style.NoShrink(true)).Children(func() {
 		ui.Show(live(func() bool { return op.phase != libraryAddLinkFailed }), func() {
 			mig := kitButton(m.LibrarySameTitleMigrateProgress(), kitButtonOpts{Variant: btnLink, DisabledFn: saving})
 			mig.OnClick(act(func() { a.sameTitleMigrate(op, mig) }))
@@ -265,7 +271,7 @@ func (a *app) sameTitleChoiceRow(op *libraryAddition, mg *manga, selectable bool
 		row = ui.RadioBase(bridge(&op.pick), mg.id).Label(joinNonEmpty(m.LibraryListSeparator(), mg.title, meta)).Disabled(live(func() bool { return op.phase == libraryAddSaving })).
 			Style(style.Hover(style.Background(tk.SurfaceHover)), style.Checked(style.Background(tk.SurfaceSubtle)))
 	} else {
-		row = ui.Row()
+		row = ui.Row().Style(style.NoShrink(true))
 	}
 	row.Key("same-pick-"+strconv.Itoa(mg.id)).Style(style.MinHeight(60), style.Padding(6, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center))
 	row.Children(func() {
@@ -345,7 +351,7 @@ func (a *app) sameTitleRow(m *manga) {
 func sheetHead[V ui.StringValue](title V, close func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
+	ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Padding(0, 8), style.NoShrink(true)).Children(func() {
 		glassText(title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 		kitIconButton(m.LibraryCloseSheet(), iconClose, kitButtonOpts{
 			Variant: btnGlass,

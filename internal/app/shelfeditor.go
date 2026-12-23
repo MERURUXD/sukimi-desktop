@@ -57,6 +57,9 @@ type shelfEditor struct {
 	known  map[int64]bool
 	sent   backend.SmartShelfDefinition
 
+	library bool           // Opened from the library's filter, which then shows the new shelf.
+	left    []catalogError // Parts of that filter no condition covers.
+
 	preview shelfPreview
 }
 
@@ -112,6 +115,31 @@ func (a *app) openNewSmartShelf() {
 	}
 }
 
+// newShelfInLibrary opens a new smart shelf over the library, which then shows it.
+func (a *app) newShelfInLibrary() {
+	if a.savesFilter() && !a.smartShelves.saving {
+		a.shelfEditor = a.newShelfEditor()
+		a.shelfEditor.library = true
+	}
+}
+
+// editShelfInLibrary edits a shelf from the library. Only a smart shelf has a
+// dialog of its own, and the others open on the shelf page.
+func (a *app) editShelfInLibrary(key shelfKey) {
+	b, ok := a.bookshelf(key)
+	if !ok {
+		return
+	}
+	if key.kind != shelfSmart || b.system {
+		a.section = sectionSettings
+		a.openShelfOptions(key)
+		return
+	}
+	if stored, ok := a.storedSmartShelf(key.id); ok && a.savesFilter() && !a.smartShelves.saving {
+		a.openSmartShelf(b, stored)
+	}
+}
+
 func (a *app) storedSmartShelf(id int64) (backend.SmartShelfResult, bool) {
 	if s := a.smartShelves; s != nil {
 		if i := slices.IndexFunc(s.raw, func(r backend.SmartShelfResult) bool { return r.ID == id }); i >= 0 {
@@ -122,11 +150,13 @@ func (a *app) storedSmartShelf(id int64) (backend.SmartShelfResult, bool) {
 }
 
 func (a *app) editSmartShelf(b bookshelf) {
-	stored, ok := a.storedSmartShelf(b.key.id)
-	if !ok || a.shelfManageBusy() {
-		return
+	if stored, ok := a.storedSmartShelf(b.key.id); ok && !a.shelfManageBusy() {
+		a.shelfManage.showFor(shelfKey{}, shelfRowPlain, true)
+		a.openSmartShelf(b, stored)
 	}
-	a.shelfManage.showFor(shelfKey{}, shelfRowPlain, true)
+}
+
+func (a *app) openSmartShelf(b bookshelf, stored backend.SmartShelfResult) {
 	e := a.newShelfEditor()
 	e.id, e.revision = stored.ID, stored.Revision
 	e.base = a.shelfDraftOf(b)
@@ -185,7 +215,7 @@ func (a *app) syncShelfEditor() (conflict bool) {
 	}
 	if stored.Revision == e.revision {
 		if e.unsure && !e.dirty() {
-			e.open = false
+			a.shelfEditorSaved(e, e.id)
 		}
 		e.unsure = false
 		return false
@@ -206,10 +236,18 @@ func (a *app) syncShelfEditor() (conflict bool) {
 	case conflict:
 		e.problem = func(m locales.Messages) string { return m.ShelfSaveFailed(now.name, m.ShelfErrorChanged()) }
 	case e.unsure && !e.dirty():
-		e.open = false // The save whose answer was lost did arrive.
+		a.shelfEditorSaved(e, e.id) // The save whose answer was lost did arrive.
 	}
 	e.unsure = false
 	return conflict
+}
+
+func (a *app) shelfEditorSaved(e *shelfEditor, id int64) {
+	e.open = false
+	if e.library {
+		a.smartShelves.made = madeShelf{id, a.shelf.key, a.shelf.filter}
+		a.showMadeShelf()
+	}
 }
 
 // adoptCreatedShelf looks for the new shelf among those that appeared since it
@@ -282,7 +320,7 @@ func (a *app) saveShelfEditor() {
 			if e.id != 0 {
 				a.applyUpdatedSmartShelves(a.smartShelves, []backend.SmartShelf{saved})
 			}
-			e.open = false
+			a.shelfEditorSaved(e, saved.ID)
 			return
 		}
 		e.problem = func(m locales.Messages) string {
@@ -419,31 +457,38 @@ func (a *app) shelfEditorSheet() {
 			}
 			return m.ShelfEdit(e.base.name)
 		})
+		pane := newShelfPane(e)
 		openSheetOn(open, sheetSpec{
-			key: "shelf-editor", width: shelfEditorW, gap: 14,
+			key: "shelf-editor", gap: 14,
 			header:  sheetHeaderSpec{titleFn: title},
 			onClose: act(func() { a.closeShelfEditor() }),
-			setup:   func(_, _ ui.Element) { onBack(func() { a.closeShelfEditor() }) },
-			body:    func() { a.shelfEditorBody(m, e) },
+			body:    func() { a.shelfEditorBody(m, e, pane) },
+			setup: func(_, panel ui.Element) {
+				onBack(func() { a.closeShelfEditor() })
+				panel.Style(style.Width(func() float32 { return shelfEditorW + pane.width() }))
+			},
 		})
 	})
 }
 
-func (a *app) shelfEditorBody(m locales.Messages, e *shelfEditor) {
+func (a *app) shelfEditorBody(m locales.Messages, e *shelfEditor, pane *shelfPane) {
 	off := live(func() bool { return e.busy }) // Changes made now would not be in the save, which closes the dialog.
-	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
-		ui.Column().Style(style.Gap(14), style.Padding(2, shelfEditorPad)).Children(func() {
-			a.shelfEditorName(m, e, off)
-			a.shelfRuleList(m, e, off)
-			a.shelfPreviewView(m, e, off)
-			ui.Column().Style(style.Margin(0, -rowPadX)).Children(func() {
-				check := func(name, label string, on *bool) {
-					checkRow(name, label, "", live(func() bool { return *on }), off, func() { *on = !*on; e.edited() }, nil)
-				}
-				check("shelf-remind", m.ShelfOptionRemind(), &e.draft.remind)
-				shelfDisplayOptions(m, &e.draft, check)
+	ui.Row().Style(style.Shrink(1), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
+		ui.ScrollView().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), barLane(0, 12)).Children(func() {
+			ui.Column().Style(style.Gap(14), style.Padding(2, shelfEditorPad)).Children(func() {
+				a.shelfEditorName(m, e, off)
+				a.shelfRuleList(m, e, off)
+				a.shelfPreviewView(m, e, pane, off)
+				ui.Column().Style(style.Margin(0, -rowPadX)).Children(func() {
+					check := func(name, label string, on *bool) {
+						checkRow(name, label, "", live(func() bool { return *on }), off, func() { *on = !*on; e.edited() }, nil)
+					}
+					check("shelf-remind", m.ShelfOptionRemind(), &e.draft.remind)
+					shelfDisplayOptions(m, &e.draft, check)
+				})
 			})
 		})
+		a.shelfPaneView(m, e, pane)
 	})
 	a.shelfEditorFooter(m, e)
 }
@@ -455,6 +500,9 @@ func (a *app) shelfEditorName(m locales.Messages, e *shelfEditor, off func() boo
 			b := ui.ButtonBase().Key("shelf-icon").Label(m.ShelfIconChange()).Tooltip(m.ShelfIconChange()).Expanded(live(func() bool { return e.icons })).Style(
 				style.Width(shelfIconCell), style.Height(shelfIconCell), style.Radius(shelfWordR+3), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
 				style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)), ui.Animate(&kitColorTransition))
+			if tk.HighContrast {
+				b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+			}
 			b.Disabled(off).OnClick(act(func() { e.icons = !e.icons }))
 			b.Children(func() {
 				ui.DynamicOn(live(func() string { return e.draft.icon }), func(name string) {
@@ -505,6 +553,13 @@ func (a *app) shelfRuleList(m locales.Messages, e *shelfEditor, off func() bool)
 				}
 			})
 		})
+		if len(e.left) > 0 {
+			var names []string
+			for _, name := range e.left {
+				names = append(names, name(m))
+			}
+			ui.Text(m.ShelfFilterLeft(strings.Join(names, m.BrowseListSeparator()))).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.Padding(2, 0, 6, 0))
+		}
 		ui.For(live(func() []*shelfRuleRow { return slices.Clone(e.rules) }), func(r *shelfRuleRow) int { return r.id }, func(r *shelfRuleRow) { a.shelfRuleLine(m, e, r, off) })
 		ui.DynamicOn(live(func() bool { return e.id == 0 && len(e.rules) == 0 }), func(empty bool) {
 			if !empty {
@@ -543,10 +598,13 @@ func (a *app) shelfStarterRow(m locales.Messages, e *shelfEditor, st shelfStarte
 	b := ui.ButtonBase().Key("shelf-start-"+st.kind).Label(name).Style(
 		style.Gap(12), style.Align(style.Center), style.Padding(8, 14), style.Radius(settingsTileR), style.MinHeight(52),
 		style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)), ui.Animate(&kitColorTransition))
+	if tk.HighContrast {
+		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+	}
 	b.Disabled(off).OnClick(act(func() { a.startShelf(e, st) }))
 	b.Children(func() {
 		ui.Icon(shelfSVG(st.icon, false)).Style(style.Width(18), style.Height(18), style.NoShrink(true))
-		rowText(name, strings.Join(parts, " · "), style.Palette.TextMuted)
+		rowText(name, strings.Join(parts, " · "), mutedTextColor(tk))
 	})
 }
 
@@ -668,6 +726,14 @@ func (a *app) shelfWord(key, label string, text func() string, kind shelfWordKin
 	b := ui.ButtonBase().Key(key).Label(func() string { return m.SettingsPickerAria(label, text()) }).Disabled(off).Style(
 		style.Height(shelfWordH), style.Padding(0, shelfWordPadX), style.Radius(shelfWordR), style.Align(style.Center), style.MinWidth(0), style.MaxWidth(shelfWordMaxW),
 		style.Background(fill), style.Hover(style.Background(tk.SurfaceHover)), ui.Animate(&shelfWordFlow))
+	if tk.HighContrast {
+		if kind == shelfWordValue {
+			b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+		} else {
+			// Reserve a 1 DIP border on transparent words so hover border swaps do not shift inline phrasing.
+			b.Style(style.BorderWidth(1), style.BorderColor(style.Transparent), style.Hover(style.BorderColor(tk.Border)))
+		}
+	}
 	b.OnHover(func(in bool) { hov = in })
 	word := func() {
 		if kind == shelfWordField {
@@ -722,6 +788,7 @@ func (a *app) shelfEditorNote(m locales.Messages, e *shelfEditor) shelfEditorNot
 
 func (a *app) shelfEditorFooter(m locales.Messages, e *shelfEditor) {
 	c := ui.Current()
+	tk := kitTokens()
 	ui.DynamicOn(live(func() bool { return e.ask }), func(ask bool) {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(4, shelfEditorPad, 0, shelfEditorPad), style.MinHeight(ctrlH+4), style.NoShrink(true)).Children(func() {
 			ui.DynamicOn(live(func() shelfEditorNote { return a.shelfEditorNote(m, e) }), func(n shelfEditorNote) {
@@ -735,7 +802,7 @@ func (a *app) shelfEditorFooter(m locales.Messages, e *shelfEditor) {
 					case n.bad:
 						t.Style(style.TextColor(errText(ui.Untrack(c.Theme))))
 					case !n.asks:
-						t.Style(style.TextColor(style.Palette.TextMuted))
+						t.Style(mutedTextStyle(tk))
 					}
 					if n.undo {
 						t.Style(style.SingleLine(true))
