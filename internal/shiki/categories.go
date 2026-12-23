@@ -166,7 +166,12 @@ func (s *Session) SetCategoryMeta(ctx context.Context, id int, key, value string
 
 // categoryMeta supplies metadata omitted by both the library and category lists.
 func (s *Session) categoryMeta(ctx context.Context) (map[int64]map[string]string, error) {
-	entries, err := call(ctx, s, func(c *client.Client) ([]api.MetaEntry, error) {
+	c, epoch := s.conn()
+	return s.categoryMetaOn(ctx, c, epoch)
+}
+
+func (s *Session) categoryMetaOn(ctx context.Context, c *client.Client, epoch int) (map[int64]map[string]string, error) {
+	entries, err := callOn(s, c, epoch, func(c *client.Client) ([]api.MetaEntry, error) {
 		return c.Meta(ctx, client.MetaQuery{Scope: scopeCategory})
 	})
 	if err != nil {
