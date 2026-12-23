@@ -121,7 +121,8 @@ func unifyMembers(ctx context.Context, s backend.Books, primary int, members []i
 }
 
 // trackableEntries keeps unambiguous, non-conflicting chapters and parts from the continuously numbered main sequence.
-// Seasons, volumes, separate source sequences, fractional chapters, and extras cannot be matched reliably to the tracker.
+// Seasons, volumes, separate source sequences, fractional chapters, extras, and entries that only share a chapter's number
+// (their keys carry a Ref) cannot be matched reliably to the tracker.
 func trackableEntries(u workch.Unified) []workch.Entry {
 	if len(u.Sequences) == 0 || u.Sequences[0].Scheme != workch.Continuous {
 		return nil
@@ -129,7 +130,7 @@ func trackableEntries(u workch.Unified) []workch.Entry {
 	var out []workch.Entry
 	for _, e := range u.Sequences[0].Entries {
 		k := e.Key
-		if e.Conflict != 0 || e.Match == workch.Ambiguous || k.Season != 0 || !(k.Kind == workch.Regular || k.Kind == workch.Part) {
+		if e.Conflict != 0 || e.Match == workch.Ambiguous || k.Season != 0 || k.Ref != (workch.Ref{}) || !(k.Kind == workch.Regular || k.Kind == workch.Part) {
 			continue
 		}
 		out = append(out, e)

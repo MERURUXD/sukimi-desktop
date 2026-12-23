@@ -37,7 +37,8 @@ const (
 
 // Key identifies a row within a sequence. Unambiguous whole chapters, parts, and volumes
 // use structural numbering without a version Ref, so the key can survive a rebuild.
-// Other rows use their first version's Ref. Identical keys across sequences do not imply a match.
+// Other rows use their first version's Ref, including rows such as "推图06" that share a number with a chapter
+// and were matched by name: they are not that chapter. Identical keys across sequences do not imply a match.
 type Key struct {
 	Kind   Kind
 	Season int16 // Season and Volume are numbering scopes; an unused scope is zero.
@@ -169,7 +170,7 @@ func (s Sequence) Count() (units, other int) {
 }
 
 // Coverage measures how much of a sequence a source contains, for the UI's missing-unit count.
-// It uses the same unit type as Count and excludes other rows, such as extras and fractional chapters.
+// It uses the same unit type as Count and excludes other rows, such as extras, fractional chapters, and entries that only share a chapter's number.
 type Coverage struct {
 	// In is true if the source belongs to the sequence being measured.
 	In bool
@@ -196,6 +197,7 @@ func (u Unified) CoverageOf(manga int) Coverage {
 	c := Coverage{In: true, Scheme: s.Scheme}
 	unit := unitClass(s.Scheme)
 	has, unsure := map[group]bool{}, map[group]bool{}
+	var beside []group // Units with entries that only share the number.
 	for _, e := range s.Entries {
 		g := group{class: classOf(e.Key.Kind), ctx: scope{e.Key.Season, e.Key.Volume}, num: e.Key.Num}
 		if g.class != unit {
@@ -205,7 +207,16 @@ func (u Unified) CoverageOf(manga int) Coverage {
 			unsure[g] = true
 			continue
 		}
+		if e.Key.Ref != (Ref{}) {
+			beside = append(beside, g)
+			continue
+		}
 		has[g] = has[g] || slices.ContainsFunc(e.Versions, func(r Ref) bool { return r.Manga == manga })
+	}
+	for _, g := range beside {
+		if _, ok := has[g]; !ok {
+			unsure[g] = true
+		}
 	}
 	c.Unsure = len(unsure) > 0
 	for g, ok := range has {
@@ -238,7 +249,8 @@ type row struct {
 	region   int
 	versions []Ref
 	titles   []string // Subtitles retained as evidence from the row's versions.
-	names    []string // Every normalized subtitle of the row's versions; see local.names.
+	names    []string // The normalized subtitle of each version; "" stands for a chapter with nothing but its number.
+	byName   bool     // Matched by name in a group where the number alone was ambiguous. This decides the key only; a later source can still dispute the row.
 }
 
 func (r *row) group() group { return group{class: classOf(r.kind), ctx: r.ctx, num: r.num} }
@@ -248,7 +260,7 @@ func (r *row) key() Key {
 	if r.group().class != Unknown {
 		k.Season, k.Volume, k.Num, k.Part = r.ctx.season, r.ctx.volume, r.num, r.part
 	}
-	if r.region != 0 || r.kind != Regular && r.kind != Part && r.kind != Volume {
+	if r.region != 0 || r.byName && !slices.Contains(r.names, "") || r.kind != Regular && r.kind != Part && r.kind != Volume {
 		k.Ref = r.versions[0]
 	}
 	return k
@@ -286,7 +298,7 @@ func (q *seq) place(locals []local, acts []act) []*row {
 			r := q.rows[a.at]
 			r.versions = append(r.versions, refs(locals[i].chs)...)
 			r.titles = append(r.titles, locals[i].titles...)
-			r.names = append(r.names, locals[i].names...)
+			r.names = append(r.names, names(locals[i].chs)...)
 			r.match = Same
 		case attach:
 			if !a.stray && a.at == last && since >= 0 {
@@ -377,10 +389,10 @@ func interleave(g, n int, gPos, nPos func(int) (pos, bool), emitG, emitN func(in
 
 // newRows emits a new logical chapter. In a conflict region, each version gets its own row.
 func (q *seq) newRows(l local, region int) []*row {
-	base := row{kind: l.kind(), ctx: l.ctx, num: l.num, part: l.part, titles: l.titles, names: l.names}
+	base := row{kind: l.kind(), ctx: l.ctx, num: l.num, part: l.part, titles: l.titles}
 	if region == 0 && l.match != Ambiguous {
 		r := base
-		r.match, r.versions = l.match, refs(l.chs)
+		r.match, r.versions, r.names = l.match, refs(l.chs), names(l.chs)
 		return []*row{&r}
 	}
 	if region == 0 {
@@ -390,7 +402,7 @@ func (q *seq) newRows(l local, region int) []*row {
 	rows := make([]*row, len(l.chs))
 	for i, c := range l.chs {
 		r := base
-		r.match, r.region, r.versions = Ambiguous, region, []Ref{c.ref}
+		r.match, r.region, r.versions, r.names = Ambiguous, region, []Ref{c.ref}, []string{c.title}
 		rows[i] = &r
 	}
 	return rows
@@ -407,9 +419,9 @@ func splitRegions(rows []*row) []*row {
 			out = append(out, r)
 			continue
 		}
-		for _, v := range r.versions {
+		for i, v := range r.versions {
 			c := *r
-			c.versions = []Ref{v}
+			c.versions, c.names = []Ref{v}, []string{r.names[i]}
 			out = append(out, &c)
 		}
 	}
@@ -420,6 +432,14 @@ func refs(chs []chapter) []Ref {
 	out := make([]Ref, len(chs))
 	for i, c := range chs {
 		out[i] = c.ref
+	}
+	return out
+}
+
+func names(chs []chapter) []string {
+	out := make([]string, len(chs))
+	for i, c := range chs {
+		out[i] = c.title
 	}
 	return out
 }

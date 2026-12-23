@@ -241,10 +241,20 @@ func TestPlanSplitConflictAsks(t *testing.T) {
 
 	// Follow ambiguous duplicates in the same source (reuploads or revisions) in source order. Ask at the matching number in another source.
 	w = newWorld(t, 1,
-		source(1, "白饭喵喵", "第1话|灯塔汉化", "第2话|灯塔汉化", "第2话 修正版|灯塔汉化", "第3话|灯塔汉化"),
+		source(1, "白饭喵喵", "第1话|灯塔汉化", "第2话 初版|灯塔汉化", "第2话 修正版|灯塔汉化", "第3话|灯塔汉化"),
 		source(2, "白饭喵喵", "第1话", "第2话", "第3话"))
 	got, _, _ = w.walk(w.start("A:第1话|灯塔汉化"))
-	want(t, got, "A:第2话|灯塔汉化", "A:第2话 修正版|灯塔汉化", "问冲突：B:第2话（补） / A:第3话|灯塔汉化")
+	want(t, got, "A:第2话 初版|灯塔汉化", "A:第2话 修正版|灯塔汉化", "问冲突：B:第2话（补） / A:第3话|灯塔汉化")
+}
+
+// Once a chapter has a row of its own, offer entries that only share its number instead of asking. They never stand in for a missing chapter.
+func TestPlanSameNumberElsewhereIsOnlyAHint(t *testing.T) {
+	w := newWorld(t, 2,
+		source(1, "白饭喵喵", "第1话", "第2话", "第3话", "第5话"),
+		source(2, "白饭喵喵", "第1话", "第2话", "第2话机翻", "第3话", "第4话", "推图04", "第5话"),
+		source(3, "白饭喵喵", "第1话", "第2话", "第3话", "第4话", "推图04", "第5话"))
+	got, _, _ := w.walk(w.start("A:第1话"))
+	want(t, got, "A:第2话", "A:第3话 ＋B:第2话机翻（补）", "→B:第4话（补）", "→A:第5话 ＋B:推图04（补）", "完")
 }
 
 // Offer extras unique to another source but never enter them automatically. If chosen, return to the original source after the extra.
@@ -516,7 +526,7 @@ func TestPlanOffPath(t *testing.T) {
 	}
 }
 
-// In random walks, Go and GoNotice never skip a row in the current sequence except for offered extras or prologues from other sources.
+// In random walks, Go and GoNotice never skip a row in the current sequence except for offered extras, prologues, or entries that only share a chapter's number, from other sources.
 // Never enter a row twice. GoNotice is exactly a source switch, and only stable-source conflict rows are entered automatically. Ask starts at the next row.
 // While walking, mark some upcoming rows as duplicate skips, then refresh with another source removed so row positions can change.
 // Do not re-enter any version of a visited or skipped row.
@@ -568,8 +578,12 @@ func TestRandomWalksNeverSkipOrRepeat(t *testing.T) {
 					skipped := map[int]bool{}
 					for _, x := range n.Extras {
 						j := s.IndexOf(x.Ref)
-						if k := s.Entries[j].Key.Kind; j <= last || k != Special && k != Prologue || x.Ref.Manga == p.Stable() {
-							fail("prompted for row %d (%d, source %d)", j, k, x.Ref.Manga)
+						k := s.Entries[j].Key
+						own := Key{Kind: k.Kind, Season: k.Season, Volume: k.Volume, Num: k.Num, Part: k.Part}
+						// An entry sharing a chapter's number may be passed only if that chapter has a row of its own.
+						beside := k.Ref != (Ref{}) && slices.ContainsFunc(s.Entries, func(e Entry) bool { return e.Key == own })
+						if j <= last || k.Kind != Special && k.Kind != Prologue && !beside || x.Ref.Manga == p.Stable() {
+							fail("prompted for row %d (%d, source %d)", j, k.Kind, x.Ref.Manga)
 						}
 						skipped[j] = true
 					}

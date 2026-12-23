@@ -59,6 +59,10 @@ func randomSource(r *rand.Rand, manga int) Source {
 				names = append(names, "休刊公告")
 			case k < 11:
 				names = append(names, subtitlePool[r.IntN(len(subtitlePool))]+"？")
+			case k < 17: // Entries that share the chapter's number.
+				names = append(names, fmt.Sprintf("推图%02d", n))
+			case k < 20:
+				names = append(names, fmt.Sprintf("人气投票%d", n), fmt.Sprintf("推图%d", n))
 			}
 		}
 	}
@@ -192,11 +196,15 @@ func TestRandomSourcesKeepInvariants(t *testing.T) {
 				if len(strays) == 0 {
 					continue
 				}
+				placed := 0 // Entries sharing a number can be matched one by one.
+				for _, l := range ls {
+					placed += len(l.chs)
+				}
 				shuffled := slices.ContainsFunc(srcs, func(o Source) bool {
 					return slices.Contains(s.Members, o.Manga) && !ascending(profileOf(o).locals)
 				})
-				if src.Manga == s.Members[0] || !shuffled || 2*len(strays) >= len(ls) {
-					fail("source %d has %d of %d chapters out of order, starting with %d", src.Manga, len(strays), len(ls), strays[0].chs[0].ref.Chapter)
+				if src.Manga == s.Members[0] || !shuffled || 2*len(strays) >= placed {
+					fail("source %d has %d of %d chapters out of order, starting with %d", src.Manga, len(strays), placed, strays[0].chs[0].ref.Chapter)
 				}
 			}
 		}

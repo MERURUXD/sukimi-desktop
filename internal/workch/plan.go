@@ -239,7 +239,7 @@ func (p Path) BeforeSwitch(u Unified, at Ref) (Path, Step, bool) {
 }
 
 // PlanNext replays the recorded step after at, or plans a new step when at is the tail:
-//  1. Find the first unvisited row L. Collect intervening specials and prologues without a stable-source version as Extras; if no L remains, return End.
+//  1. Find the first unvisited row L. Collect intervening rows without a stable-source version that are not needed to continue (see aside) as Extras; if no L remains, return End.
 //  2. If the stable source is absent from the sequence, ask (Boundary). Within the same conflict group, follow the current source or ask (Conflict).
 //  3. Use the stable source's version of L if available, including when returning from a fill.
 //  4. Otherwise ask on a conflict or an uncertain boundary. Fill if the stable source has a later unvisited row; otherwise switch.
@@ -459,16 +459,26 @@ func (pl *planner) next() Next {
 	return move(pl.cur, Step{Ref: v, Via: pl.via(l, v)}, pl.steps(extras))
 }
 
-// aside identifies specials or prologues to offer without auto-entering, since they may duplicate content.
+// aside identifies rows to offer without auto-entering, since they may duplicate content: specials, prologues,
+// and entries that only share the number of a chapter with a row of its own, such as "推图06" or "第6话机翻" next to "第6话".
 func (pl *planner) aside(e Entry) bool {
-	_, mine := version(e, pl.stable)
-	return (e.Key.Kind == Special || e.Key.Kind == Prologue) && !mine
+	if _, mine := version(e, pl.stable); mine {
+		return false
+	}
+	if e.Key.Kind == Special || e.Key.Kind == Prologue {
+		return true
+	}
+	k := e.Key
+	k.Ref = Ref{}
+	return e.Key.Ref != (Ref{}) && e.Key.Kind == unitClass(pl.s.Scheme) &&
+		slices.ContainsFunc(pl.s.Entries, func(o Entry) bool { return o.Key == k && o.Match != Ambiguous })
 }
 
 // unit identifies a recognizable whole chapter (or a volume in a volume-based sequence) outside conflict groups.
+// An entry that only shares a chapter's number does not count.
 // Split parts such as 上 / 下 are not anchors: a fill could otherwise cover only half a chapter.
 func (pl *planner) unit(e Entry) bool {
-	return e.Match != Ambiguous && e.Key.Kind == unitClass(pl.s.Scheme)
+	return e.Match != Ambiguous && e.Key.Kind == unitClass(pl.s.Scheme) && e.Key.Ref == (Ref{})
 }
 
 // solid requires a whole unit at l and a preceding visited whole unit as an anchor.
