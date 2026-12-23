@@ -304,6 +304,225 @@ func TestDetailInfoPanelsA11y(t *testing.T) {
 	verifyKeyboardOpenAndSingleEscape("bookmarks", m.DetailBookmarksLabel(), func() bool { return d.bookmarksSheet }, nil)
 }
 
+func findAccessRectByPrefix(tt *ui.Tester, prefix string) (ui.AccessInfo, bool) {
+	for _, info := range tt.AccessAll() {
+		if strings.HasPrefix(info.Name, prefix) {
+			return info, true
+		}
+	}
+	return ui.AccessInfo{}, false
+}
+
+// TestDetailInfoChartClickThenLeaveClearsHover verifies that clicking any of
+// the 4 focusable charts grants pointer focus without FocusVisible, so moving
+// the pointer out of the chart clears the hover cursor and floating tooltip
+// just like before Focusable() was added.
+func TestDetailInfoChartClickThenLeaveClearsHover(t *testing.T) {
+	h, d, _ := setupDetailInfoA11yFixture(t)
+	m := locales.In("zh-Hans")
+
+	clickAndLeave := func(name, baseAria string, open func(), closeSheet func(), hitPoint func(r ui.Rect) ui.Point) {
+		t.Helper()
+		open()
+		bumpEpoch()
+		h.settle()
+
+		info, ok := findAccessRectByPrefix(h.tt, baseAria)
+		if !ok || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+			t.Fatalf("%s: chart %q not found or empty rect: %+v", name, baseAria, info.Bounds)
+		}
+		pt := hitPoint(info.Bounds)
+		h.tt.MoveTo(pt)
+		h.tt.Frame()
+		hovered, ok := findAccessRectByPrefix(h.tt, baseAria)
+		if !ok || hovered.Name == baseAria {
+			t.Fatalf("%s: expected hover over %v to activate point label, got %q", name, pt, hovered.Name)
+		}
+
+		// Click the chart to give it pointer focus (FocusVisible == false).
+		h.tt.ClickAt(pt)
+		h.tt.Frame()
+
+		// Move pointer outside the chart: hover state and floating tooltip must clear.
+		h.tt.MoveTo(ui.Point{X: 10, Y: 10})
+		h.tt.Frame()
+		afterLeave, ok := findAccessRectByPrefix(h.tt, baseAria)
+		if !ok {
+			t.Fatalf("%s: chart %q disappeared after pointer leave", name, baseAria)
+		}
+		if afterLeave.Name != baseAria {
+			t.Errorf("%s: after click + pointer leave, chart still shows active point label %q (want idle %q)", name, afterLeave.Name, baseAria)
+		}
+
+		closeSheet()
+		bumpEpoch()
+		h.settle()
+	}
+
+	// 1. forecastRhythmChart (hit predicted window / release area in middle of single lane).
+	clickAndLeave(
+		"forecastRhythmChart",
+		m.DetailForecastChartAria(),
+		func() { d.forecastSheet = true },
+		func() { d.forecastSheet = false },
+		func(r ui.Rect) ui.Point {
+			// Window marker sits near the right end of the lane; also try center-right.
+			laneY := r.Y + forecastPadY + forecastTopAxisH + forecastLaneH/2
+			return ui.Point{X: r.X + r.W - forecastPadX - 16, Y: laneY}
+		},
+	)
+
+	// 2. catchUpPlanCard (hit first segment bar).
+	clickAndLeave(
+		"catchUpPlanCard",
+		m.DetailCatchUpPlanAria(),
+		func() { d.catchUpSheet = true },
+		func() { d.catchUpSheet = false },
+		func(r ui.Rect) ui.Point {
+			return ui.Point{X: r.X + catchUpPlanPadX + 24, Y: r.Y + catchUpPlanTop + catchUpPlanBarH/2}
+		},
+	)
+
+	// 3. catchUpPaceCard (hit middle of pace plot).
+	clickAndLeave(
+		"catchUpPaceCard",
+		m.DetailCatchUpPaceAria(),
+		func() { d.catchUpSheet = true },
+		func() { d.catchUpSheet = false },
+		func(r ui.Rect) ui.Point {
+			return ui.Point{X: r.X + r.W/2, Y: r.Y + catchUpPaceTop + catchUpPacePlotH/2}
+		},
+	)
+
+	// 4. timelineVisualCard (hit first bar in reading rhythm chart).
+	clickAndLeave(
+		"timelineVisualCard",
+		m.DetailTimelineChartAria(),
+		func() { d.timelineSheet = true },
+		func() { d.timelineSheet = false },
+		func(r ui.Rect) ui.Point {
+			return ui.Point{X: r.X + timelinePadX + 24, Y: r.Y + timelineBarTop + timelineBarPlotH/2}
+		},
+	)
+}
+
+func TestForecastStepVertical(t *testing.T) {
+	// 4 lanes: lane 0 has 2 items, lane 1 is empty, lane 2 has 2 items, lane 3 is empty.
+	items := []forecastHit{
+		{lane: 0, kind: forecastHitRelease, idx: 0}, // 0
+		{lane: 0, kind: forecastHitWindow},          // 1
+		{lane: 2, kind: forecastHitRelease, idx: 0}, // 2
+		{lane: 2, kind: forecastHitWaiting},         // 3
+	}
+
+	// Already in first non-empty lane (second item): Up must not move or jump back to index 0.
+	if got, ok := forecastStepVertical(items, 4, 1, false); !ok || got != 1 {
+		t.Errorf("Up at first lane item 1: got (%d, %v), want (1, true)", got, ok)
+	}
+	// Down from lane 0 must skip empty lane 1 and land on first item of lane 2.
+	if got, ok := forecastStepVertical(items, 4, 1, true); !ok || got != 2 {
+		t.Errorf("Down across empty lane 1: got (%d, %v), want (2, true)", got, ok)
+	}
+	// Already in last non-empty lane (second item, lane 3 empty): Down must not move or jump back to index 2.
+	if got, ok := forecastStepVertical(items, 4, 3, true); !ok || got != 3 {
+		t.Errorf("Down at last non-empty lane item 3: got (%d, %v), want (3, true)", got, ok)
+	}
+	// Up from lane 2 item 3 must skip empty lane 1 and land on first item of lane 0.
+	if got, ok := forecastStepVertical(items, 4, 3, false); !ok || got != 0 {
+		t.Errorf("Up across empty lane 1: got (%d, %v), want (0, true)", got, ok)
+	}
+	// Single-lane chart steps item-by-item and clamps at ends.
+	single := items[:2]
+	if got, ok := forecastStepVertical(single, 1, 0, true); !ok || got != 1 {
+		t.Errorf("single-lane Down from 0: got (%d, %v), want (1, true)", got, ok)
+	}
+	if got, ok := forecastStepVertical(single, 1, 1, true); !ok || got != 1 {
+		t.Errorf("single-lane Down at end: got (%d, %v), want (1, true)", got, ok)
+	}
+	if got, ok := forecastStepVertical(single, 1, 1, false); !ok || got != 0 {
+		t.Errorf("single-lane Up from 1: got (%d, %v), want (0, true)", got, ok)
+	}
+	if _, ok := forecastStepVertical(nil, 2, -1, true); ok {
+		t.Errorf("empty items should return ok=false")
+	}
+}
+
+// TestGlassIconButtonTooltipAndSingleEscape verifies that the unified
+// glassIconButton fix applies to other overlay panels (e.g. description sheet
+// in detail.go), suppresses tooltips while keyboard-focused even under hover so
+// single Escape always closes the sheet, and preserves hover tooltips for
+// pointer users.
+func TestGlassIconButtonTooltipAndSingleEscape(t *testing.T) {
+	h, d, _ := setupDetailInfoA11yFixture(t)
+	m := locales.In("zh-Hans")
+	d.desc = strings.Repeat("这是一段用于测试简介玻璃面板无障碍与关闭按钮悬停提示的长简介内容。", 12)
+	bumpEpoch()
+	h.settle()
+
+	// 1. Keyboard-open description sheet (uses glassIconButton in detail.go).
+	trigger, ok := tabToAccessContaining(t, h.tt, 60, func(info ui.AccessInfo) bool {
+		return info.Role == ui.RoleButton && strings.Contains(info.Name, m.DetailDescriptionMoreAccessible())
+	})
+	if !ok {
+		t.Fatalf("could not Tab to description trigger %q", m.DetailDescriptionMoreAccessible())
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	h.settle()
+	if !d.sheet {
+		t.Fatalf("expected description sheet to open on Enter")
+	}
+
+	// Hover the keyboard-focused close button and wait past tooltip delay:
+	// FocusVisible is true, so RoleTooltip must remain suppressed and single Esc must close.
+	closeBtn, ok := findAccessRectByPrefix(h.tt, m.DetailCloseDescription())
+	if !ok {
+		t.Fatalf("could not find description close button %q", m.DetailCloseDescription())
+	}
+	h.tt.MoveTo(ui.Point{X: closeBtn.Bounds.X + closeBtn.Bounds.W/2, Y: closeBtn.Bounds.Y + closeBtn.Bounds.H/2})
+	h.tt.Advance(time.Second)
+	h.tt.Frame()
+	for _, info := range h.tt.AccessAll() {
+		if info.Role == ui.RoleTooltip {
+			t.Errorf("unexpected RoleTooltip %q while glassIconButton has keyboard focus", info.Name)
+		}
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.settle()
+	if d.sheet {
+		t.Fatalf("description sheet did not close on single Escape")
+	}
+	if cur, ok := detailInfoFocusedNode(h.tt); !ok || cur.Name != trigger.Name {
+		t.Errorf("after closing description sheet, focused=(%v, %q), want %q", ok, cur.Name, trigger.Name)
+	}
+
+	// 2. Pointer-open description sheet (FocusVisible == false) and hover close button:
+	// hover tooltip must still appear for mouse users.
+	h.tt.MoveTo(ui.Point{X: 10, Y: 10})
+	h.tt.Frame()
+	h.tt.Click(m.DetailDescriptionMoreAccessible())
+	h.settle()
+	if !d.sheet {
+		t.Fatalf("expected description sheet to open on pointer click")
+	}
+	closeBtn, ok = findAccessRectByPrefix(h.tt, m.DetailCloseDescription())
+	if !ok {
+		t.Fatalf("could not find description close button after pointer open")
+	}
+	h.tt.MoveTo(ui.Point{X: closeBtn.Bounds.X + closeBtn.Bounds.W/2, Y: closeBtn.Bounds.Y + closeBtn.Bounds.H/2})
+	h.tt.Advance(time.Second)
+	h.tt.Frame()
+	foundTip := false
+	for _, info := range h.tt.AccessAll() {
+		if info.Role == ui.RoleTooltip && info.Name == m.DetailCloseDescription() {
+			foundTip = true
+			break
+		}
+	}
+	if !foundTip {
+		t.Errorf("expected pointer hover on glassIconButton (without keyboard focus) to show RoleTooltip %q", m.DetailCloseDescription())
+	}
+}
+
 // TestDetailInfoA11yShots exports offscreen screenshots when SUKIMI_DETAILINFO_A11Y_SHOTS is set.
 func TestDetailInfoA11yShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_DETAILINFO_A11Y_SHOTS")

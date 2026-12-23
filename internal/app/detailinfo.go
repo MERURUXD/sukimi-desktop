@@ -700,29 +700,6 @@ func stripCellAria(m locales.Messages, label, value, sub string) string {
 	return m.DetailForecastAccessible(label, value)
 }
 
-// detailInfoCloseButton builds the sheet header close button without showing a
-// keyboard-focus tooltip on open, so the first Escape press closes the sheet
-// directly instead of being intercepted by RoleTooltip. Pointer hover still
-// reveals the tooltip and Label preserves the screen-reader name.
-func detailInfoCloseButton(key, label string) ui.Element {
-	c := ui.Current()
-	hovered := ui.NewSignal(false)
-	b := glassButton(ui.ButtonBase().Key(key).Label(label).Tooltip(func() string {
-		if hovered.Get() {
-			return label
-		}
-		return ""
-	}).Style(
-		style.Width(30), style.Height(30), style.Radius(15),
-		style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-	), ui.Untrack(c.Theme), false)
-	b.OnHover(hovered.Set)
-	b.Children(func() {
-		glassGlyph(iconClose, 12, iconAnimOpts{Hovered: hovered.Get})
-	})
-	return b
-}
-
 func chartStepIndex(cur, n int, k ui.KeyEvent) (int, bool) {
 	if k.Mods != 0 || n <= 0 {
 		return cur, false
@@ -975,7 +952,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 						})
 						ui.Text(title).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.FontFeatures("tnum"))
 					})
-					closeBtn := detailInfoCloseButton("forecast-close", m.DetailForecastSheetClose())
+					closeBtn := glassIconButton("forecast-close", m.DetailForecastSheetClose(), iconClose, 30, 12)
 					closeBtn.OnClick(act(func() { d.forecastSheet = false }))
 				})
 
@@ -1607,13 +1584,49 @@ func forecastNavItems(model forecastChartModel) []forecastHit {
 	return items
 }
 
+func forecastStepVertical(items []forecastHit, lanes, cur int, down bool) (int, bool) {
+	if len(items) == 0 {
+		return cur, false
+	}
+	if lanes <= 1 {
+		if cur < 0 {
+			return 0, true
+		}
+		if down {
+			return min(cur+1, len(items)-1), true
+		}
+		return max(cur-1, 0), true
+	}
+	if cur < 0 {
+		return 0, true
+	}
+	curLane := items[cur].lane
+	if down {
+		for i := cur + 1; i < len(items); i++ {
+			if items[i].lane > curLane {
+				return i, true
+			}
+		}
+		return cur, true
+	}
+	for i := cur - 1; i >= 0; i-- {
+		if items[i].lane < curLane {
+			targetLane := items[i].lane
+			for i > 0 && items[i-1].lane == targetLane {
+				i--
+			}
+			return i, true
+		}
+	}
+	return cur, true
+}
+
 func (a *app) forecastRhythmChart(d *detail, model forecastChartModel, now time.Time, loc *time.Location, accent style.Color, tk uiTokens, m locales.Messages, enterAt time.Time) {
 	c := ui.Current()
 	chartH := forecastPadY*2 + forecastTopAxisH + float32(len(model.lanes))*forecastLaneH + forecastBotAxisH
 	items := forecastNavItems(model)
 	hv := ui.NewSignal(forecastHit{lane: -1})
 	var hoverAt time.Time
-	focused := false
 	pointerHovered := false
 
 	// Outer box intentionally omits Overflow(Clip) so floating rsTip is never clipped.
@@ -1652,23 +1665,22 @@ func (a *app) forecastRhythmChart(d *detail, model forecastChartModel, now time.
 		pointerHovered = true
 		w := ui.Untrack(size.Get).Width
 		hit := forecastChartHitTest(model, w, now, loc, px, py)
-		if hit.lane >= 0 || !focused {
+		if hit.lane >= 0 || !ui.Untrack(chart.FocusVisible) {
 			setHit(hit)
 		}
 	})
 	chart.OnHover(func(in bool) {
 		pointerHovered = in
-		if !in && !focused && hv.Peek().lane >= 0 {
+		if !in && !ui.Untrack(chart.FocusVisible) && hv.Peek().lane >= 0 {
 			setHit(forecastHit{lane: -1})
 		}
 	})
 	chart.OnFocus(func(in bool) {
-		focused = in
-		if in {
+		if in && ui.Untrack(chart.FocusVisible) {
 			if hv.Peek().lane < 0 && len(items) > 0 {
 				setHit(items[0])
 			}
-		} else if !pointerHovered && hv.Peek().lane >= 0 {
+		} else if !in && !pointerHovered && hv.Peek().lane >= 0 {
 			setHit(forecastHit{lane: -1})
 		}
 	})
@@ -1685,47 +1697,28 @@ func (a *app) forecastRhythmChart(d *detail, model forecastChartModel, now time.
 			}
 		}
 		if next, ok := chartStepIndex(cur, len(items), k); ok {
+			if !ui.Untrack(chart.FocusVisible) {
+				chart.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+			}
 			setHit(items[next])
 			return true
 		}
 		if k.Key == ui.KeyDown || k.Key == ui.KeyUp {
-			if len(model.lanes) <= 1 {
-				if k.Key == ui.KeyDown {
-					next := 0
-					if cur >= 0 {
-						next = min(cur+1, len(items)-1)
-					}
-					setHit(items[next])
-				} else {
-					prev := 0
-					if cur >= 0 {
-						prev = max(cur-1, 0)
-					}
-					setHit(items[prev])
+			if next, ok := forecastStepVertical(items, len(model.lanes), cur, k.Key == ui.KeyDown); ok {
+				if !ui.Untrack(chart.FocusVisible) {
+					chart.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
 				}
+				setHit(items[next])
 				return true
 			}
-			targetLane := 0
-			if cur >= 0 {
-				if k.Key == ui.KeyDown {
-					targetLane = min(items[cur].lane+1, len(model.lanes)-1)
-				} else {
-					targetLane = max(items[cur].lane-1, 0)
-				}
-			}
-			for _, it := range items {
-				if it.lane == targetLane {
-					setHit(it)
-					return true
-				}
-			}
-			return true
 		}
 		return false
 	})
 	ui.Effect(func() {
 		hv.Get()
-		chart.FocusVisible()
+		if !chart.FocusVisible() && !pointerHovered && hv.Peek().lane >= 0 {
+			setHit(forecastHit{lane: -1})
+		}
 		chart.Repaint()
 	})
 
@@ -2165,7 +2158,7 @@ func (a *app) catchUpSheet(d *detail) {
 							ui.Text(fallbackNote).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
 						}
 					})
-					closeBtn := detailInfoCloseButton("catchup-close", m.DetailCatchUpClose())
+					closeBtn := glassIconButton("catchup-close", m.DetailCatchUpClose(), iconClose, 30, 12)
 					closeBtn.OnClick(act(func() { d.catchUpSheet = false }))
 				})
 
@@ -2644,7 +2637,6 @@ func (a *app) catchUpPlanCard(segs []catchUpSeg, typical int, accent, onAccent s
 	totalH := catchUpPlanTop + catchUpPlanBarH + catchUpPlanBot
 	hv := ui.NewSignal(-1)
 	var hoverAt time.Time
-	focused := false
 	pointerHovered := false
 
 	card := ui.Box().Key("catchup-plan-chart").Label(func() string {
@@ -2672,28 +2664,30 @@ func (a *app) catchUpPlanCard(segs []catchUpSeg, typical int, accent, onAccent s
 		pointerHovered = true
 		w := ui.Untrack(size.Get).Width
 		hit := catchUpPlanHitTest(segs, w, px, py, totalH)
-		if hit >= 0 || !focused {
+		if hit >= 0 || !ui.Untrack(card.FocusVisible) {
 			setHover(hit)
 		}
 	})
 	card.OnHover(func(in bool) {
 		pointerHovered = in
-		if !in && !focused && hv.Peek() >= 0 {
+		if !in && !ui.Untrack(card.FocusVisible) && hv.Peek() >= 0 {
 			setHover(-1)
 		}
 	})
 	card.OnFocus(func(in bool) {
-		focused = in
-		if in {
+		if in && ui.Untrack(card.FocusVisible) {
 			if hv.Peek() < 0 && len(segs) > 0 {
 				setHover(0)
 			}
-		} else if !pointerHovered && hv.Peek() >= 0 {
+		} else if !in && !pointerHovered && hv.Peek() >= 0 {
 			setHover(-1)
 		}
 	})
 	card.OnKey(func(k ui.KeyEvent) bool {
 		if next, ok := chartStepIndex(hv.Peek(), len(segs), k); ok {
+			if !ui.Untrack(card.FocusVisible) {
+				card.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+			}
 			setHover(next)
 			return true
 		}
@@ -2701,7 +2695,9 @@ func (a *app) catchUpPlanCard(segs []catchUpSeg, typical int, accent, onAccent s
 	})
 	ui.Effect(func() {
 		hv.Get()
-		card.FocusVisible()
+		if !card.FocusVisible() && !pointerHovered && hv.Peek() >= 0 {
+			setHover(-1)
+		}
 		card.Repaint()
 	})
 
@@ -2879,7 +2875,6 @@ func (a *app) catchUpPaceCard(samples []catchUpPaceSample, median time.Duration,
 	totalH := catchUpPaceTop + catchUpPacePlotH + catchUpPaceAxisB + catchUpPacePadY
 	hv := ui.NewSignal(-1)
 	var hoverAt time.Time
-	focused := false
 	pointerHovered := false
 
 	chart := ui.Box().Key("catchup-pace-chart").Label(func() string {
@@ -2907,28 +2902,30 @@ func (a *app) catchUpPaceCard(samples []catchUpPaceSample, median time.Duration,
 		pointerHovered = true
 		w := ui.Untrack(size.Get).Width
 		hit := catchUpPaceHitTest(len(samples), w, px, py, totalH)
-		if hit >= 0 || !focused {
+		if hit >= 0 || !ui.Untrack(chart.FocusVisible) {
 			setHover(hit)
 		}
 	})
 	chart.OnHover(func(in bool) {
 		pointerHovered = in
-		if !in && !focused && hv.Peek() >= 0 {
+		if !in && !ui.Untrack(chart.FocusVisible) && hv.Peek() >= 0 {
 			setHover(-1)
 		}
 	})
 	chart.OnFocus(func(in bool) {
-		focused = in
-		if in {
+		if in && ui.Untrack(chart.FocusVisible) {
 			if hv.Peek() < 0 && len(samples) > 0 {
 				setHover(0)
 			}
-		} else if !pointerHovered && hv.Peek() >= 0 {
+		} else if !in && !pointerHovered && hv.Peek() >= 0 {
 			setHover(-1)
 		}
 	})
 	chart.OnKey(func(k ui.KeyEvent) bool {
 		if next, ok := chartStepIndex(hv.Peek(), len(samples), k); ok {
+			if !ui.Untrack(chart.FocusVisible) {
+				chart.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+			}
 			setHover(next)
 			return true
 		}
@@ -2936,7 +2933,9 @@ func (a *app) catchUpPaceCard(samples []catchUpPaceSample, median time.Duration,
 	})
 	ui.Effect(func() {
 		hv.Get()
-		chart.FocusVisible()
+		if !chart.FocusVisible() && !pointerHovered && hv.Peek() >= 0 {
+			setHover(-1)
+		}
 		chart.Repaint()
 	})
 
@@ -3187,7 +3186,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 							ui.Text(dateSpan).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"))
 						}
 					})
-					closeBtn := detailInfoCloseButton("timeline-close", m.DetailTimelineClose())
+					closeBtn := glassIconButton("timeline-close", m.DetailTimelineClose(), iconClose, 30, 12)
 					closeBtn.OnClick(act(func() { d.timelineSheet = false }))
 				})
 
@@ -3917,17 +3916,17 @@ func (a *app) timelineVisualCard(model timelineChartModel, metric *timelineMetri
 		if single {
 			progH = timelinePadY*2 + timelineProgH
 		}
-		progFocused := ui.NewSignal(false)
-		progBox := ui.Box().Key("timeline-progress-track").Label(func() string {
-			if single && progFocused.Get() {
+		progBox := ui.Box().Key("timeline-progress-track").Style(
+			style.Width(style.Fill), style.Height(progH), style.Radius(14),
+		)
+		progBox.Label(func() string {
+			if single && progBox.FocusVisible() {
 				return m.DetailChartPointAria(m.DetailTimelineProgressAria(), 1, 1, timelineHoverText(model.bars[0], model.granularity, m))
 			}
 			return m.DetailTimelineProgressAria()
-		}).Style(
-			style.Width(style.Fill), style.Height(progH), style.Radius(14),
-		)
+		})
 		if single {
-			progBox.Focusable().OnFocus(progFocused.Set)
+			progBox.Focusable()
 		}
 		ui.Effect(func() {
 			hv.Get()
@@ -4066,7 +4065,6 @@ func (a *app) timelineVisualCard(model timelineChartModel, metric *timelineMetri
 
 		// Bottom band: Non-linear sqrt bar chart (default Chapters, switchable to Time)
 		barChartH := timelineBarTop + timelineBarPlotH + timelineBarAxisB + timelinePadY
-		focused := false
 		pointerHovered := false
 		chart := ui.Box().Key("timeline-rhythm-chart").Focusable().Label(func() string {
 			if idx := hv.Get(); idx >= 0 && idx < len(model.bars) {
@@ -4082,28 +4080,30 @@ func (a *app) timelineVisualCard(model timelineChartModel, metric *timelineMetri
 			pointerHovered = true
 			w := ui.Untrack(size.Get).Width
 			hit := timelineChartHitTest(model.bars, w, px, py, barChartH)
-			if hit >= 0 || !focused {
+			if hit >= 0 || !ui.Untrack(chart.FocusVisible) {
 				setHover(hit)
 			}
 		})
 		chart.OnHover(func(in bool) {
 			pointerHovered = in
-			if !in && !focused && hv.Peek() >= 0 {
+			if !in && !ui.Untrack(chart.FocusVisible) && hv.Peek() >= 0 {
 				setHover(-1)
 			}
 		})
 		chart.OnFocus(func(in bool) {
-			focused = in
-			if in {
+			if in && ui.Untrack(chart.FocusVisible) {
 				if hv.Peek() < 0 && len(model.bars) > 0 {
 					setHover(0)
 				}
-			} else if !pointerHovered && hv.Peek() >= 0 {
+			} else if !in && !pointerHovered && hv.Peek() >= 0 {
 				setHover(-1)
 			}
 		})
 		chart.OnKey(func(k ui.KeyEvent) bool {
 			if next, ok := chartStepIndex(hv.Peek(), len(model.bars), k); ok {
+				if !ui.Untrack(chart.FocusVisible) {
+					chart.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+				}
 				setHover(next)
 				return true
 			}
@@ -4111,7 +4111,9 @@ func (a *app) timelineVisualCard(model timelineChartModel, metric *timelineMetri
 		})
 		ui.Effect(func() {
 			hv.Get()
-			chart.FocusVisible()
+			if !chart.FocusVisible() && !pointerHovered && hv.Peek() >= 0 {
+				setHover(-1)
+			}
 			chart.Repaint()
 		})
 
@@ -4449,7 +4451,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 				bms := a.detailPageBookmarks(d)
 				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 					ui.Text(m.DetailBookmarksSheetTitle(len(bms))).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
-					closeBtn := detailInfoCloseButton("bookmarks-close", m.DetailBookmarksClose())
+					closeBtn := glassIconButton("bookmarks-close", m.DetailBookmarksClose(), iconClose, 30, 12)
 					closeBtn.OnClick(act(func() { d.bookmarksSheet = false }))
 				})
 
