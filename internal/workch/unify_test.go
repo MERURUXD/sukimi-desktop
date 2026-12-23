@@ -822,6 +822,24 @@ func TestOverlapThreshold(t *testing.T) {
 	}
 }
 
+// Sources that number every chapter as a fraction have no whole chapters to overlap; their fractions align them instead.
+func TestFractionOnlySourcesMerge(t *testing.T) {
+	a := source(1, "灯塔之歌", "第1.1话", "第1.2话", "第2.1话", "第2.2话")
+	b := source(2, "灯塔之歌", "第01話", "第1.2話", "第2.1話", "第2.2話", "第3.1話")
+	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
+		"B:第01話",
+		"A:第1.1话",
+		"= A:第1.2话 B:第1.2話",
+		"= A:第2.1话 B:第2.1話",
+		"= A:第2.2话 B:第2.2話",
+		"B:第3.1話",
+	}})
+	c := source(3, "灯塔之歌", "第2.2话", "第3.1话", "第3.2话", "第4.1话")
+	if got := members(Unify(1, []Source{a, c}, nil)); !slices.EqualFunc(got, [][]int{{1}, {3}}, slices.Equal) {
+		t.Errorf("one shared fraction: members %v; want [[1] [3]]", got)
+	}
+}
+
 // Merging is not transitive: in insertion order, add each source to the first compatible sequence without revisiting earlier merges.
 func TestMergeIsNotTransitive(t *testing.T) {
 	a := source(1, "灯塔之歌", numbered("第%d话", 1, 10)...)

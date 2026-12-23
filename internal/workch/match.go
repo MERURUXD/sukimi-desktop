@@ -43,7 +43,8 @@ func (q *seq) index() seqIndex {
 //  2. Any subtitle agreement at zero keeps zero. Otherwise, adopt a unique best
 //     nonzero offset with at least anchors agreements. Different translations are not contradictory evidence.
 //  3. Require at least anchors agreements at the chosen offset if the sources start in different seasons.
-//  4. Require at least max(1, min(anchors, units in q, units in p)) shared units.
+//  4. Require at least max(1, min(anchors, units in q, units in p)) shared units. Failing that, apply the same test to units
+//     and fractional chapters together, so that a source numbered 1.1, 1.2, 2.1, ... can still align.
 //
 // Check ordering during a trial merge (see settle and tryMerge): splits, fractional numbers,
 // and conflict regions can affect the actual row positions.
@@ -61,7 +62,32 @@ func (q *seq) compatible(p *profile) (Num, bool) {
 	if q.season != p.season && x.agreements(p, k) < anchors {
 		return 0, false
 	}
-	return k, x.overlap(p, k) >= max(1, min(anchors, len(x.unitAt), len(p.unitAt)))
+	if x.overlap(p, k) >= max(1, min(anchors, len(x.unitAt), len(p.unitAt))) {
+		return k, true
+	}
+	shared, ours, theirs := q.numbered(p, k)
+	return k, shared >= max(1, min(anchors, ours, theirs))
+}
+
+// numbered counts distinct units and fractional chapters in q and p, and those they share at offset k.
+func (q *seq) numbered(p *profile, k Num) (shared, ours, theirs int) {
+	unit := unitClass(q.scheme)
+	has := map[group]bool{}
+	for _, r := range q.rows {
+		if g := r.group(); g.class == unit || g.class == Decimal {
+			has[g] = true
+		}
+	}
+	seen := map[group]bool{}
+	for _, l := range p.locals {
+		if g := l.group.shift(k, p.scheme); (g.class == unit || g.class == Decimal) && !seen[g] {
+			seen[g] = true
+			if has[g] {
+				shared++
+			}
+		}
+	}
+	return shared, len(has), len(seen)
 }
 
 // agreements counts numbered units in p with a matching subtitle at offset k
