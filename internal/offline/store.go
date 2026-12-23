@@ -120,22 +120,24 @@ type Store struct {
 // Store instances in this process. Cleanup must leave registered paths alone.
 var (
 	activeTmpMu sync.Mutex
-	activeTmp   = map[string]bool{}
+	activeTmp   = map[string]int{}
 )
 
 func liveTmp(path string) bool {
 	activeTmpMu.Lock()
 	defer activeTmpMu.Unlock()
-	return activeTmp[path]
+	return activeTmp[path] > 0
 }
 
 func markTmp(path string, live bool) {
 	activeTmpMu.Lock()
 	defer activeTmpMu.Unlock()
 	if live {
-		activeTmp[path] = true
-	} else {
+		activeTmp[path]++
+	} else if activeTmp[path] <= 1 {
 		delete(activeTmp, path)
+	} else {
+		activeTmp[path]--
 	}
 }
 
@@ -171,6 +173,7 @@ func Open(root string, owner backend.Account, addr string) (*Store, error) {
 		return nil, err
 	}
 	s.reindex()
+	s.sweepOrphanChapters()
 	if _, err := os.Stat(s.dir); err == nil {
 		s.own() // Record ownership for claimed or old directories; retry on the next write if it fails.
 	}
@@ -352,6 +355,23 @@ func createLiveTmp(path string) (*os.File, string, error) {
 		markTmp(tmp, false)
 		if !errors.Is(err, os.ErrExist) {
 			return nil, "", err
+		}
+	}
+}
+
+// mkdirLiveTmp reserves a unique <name>.tmp-<number> directory and registers it
+// before creation, so cleanup recognizes the name but leaves active writes alone.
+func mkdirLiveTmp(path string) (string, error) {
+	for {
+		tmp := path + tmpMark + strconv.FormatUint(tmpSeq.Add(1)+uint64(time.Now().UnixNano()), 10)
+		markTmp(tmp, true)
+		err := os.Mkdir(tmp, 0o700)
+		if err == nil {
+			return tmp, nil
+		}
+		markTmp(tmp, false)
+		if !errors.Is(err, os.ErrExist) {
+			return "", err
 		}
 	}
 }
@@ -625,12 +645,11 @@ func (s *Store) Begin(manga, chapter int) (*Writer, error) {
 		w.release()
 		return nil, err
 	}
-	tmp, err := os.MkdirTemp(filepath.Dir(base), filepath.Base(base)+tmpMark+"*")
+	tmp, err := mkdirLiveTmp(base)
 	if err != nil {
 		w.release()
 		return nil, err
 	}
-	markTmp(tmp, true)
 	w.tmp = tmp
 	return w, nil
 }
@@ -695,6 +714,9 @@ func (w *Writer) Commit(now int64) error {
 		return ErrChapterNotListed
 	}
 	final := s.chapterDir(w.manga, w.chapter)
+	// Keep final protected until the manifest records this chapter so a concurrent Open cannot sweep it.
+	markTmp(final, true)
+	defer markTmp(final, false)
 	if err := publishDir(w.tmp, final); err != nil {
 		// Unregister and discard a failed stage so future cleanup will not treat it as active.
 		w.abortLocked()
@@ -849,6 +871,80 @@ func isDigits(s string) bool {
 	return true
 }
 
+func parseChapterDirName(name string) (int, bool) {
+	rest, ok := strings.CutPrefix(name, "c")
+	if !ok || !isDigits(rest) {
+		return 0, false
+	}
+	id, err := strconv.Atoi(rest)
+	if err != nil || name != fmt.Sprintf("c%d", id) {
+		return 0, false
+	}
+	return id, true
+}
+
+// sweepOrphanChapters removes unindexed c<id> directories under loaded m<id>
+// titles, reclaiming orphans left by earlier failures without touching saved
+// chapters, covers, active writes, symlinks, or unrelated user entries.
+func (s *Store) sweepOrphanChapters() {
+	var trash []string
+	for _, m := range s.idx.Mangas {
+		dir := s.mangaDir(m.ID)
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		type candidate struct {
+			id   int
+			path string
+		}
+		var cands []candidate
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			id, ok := parseChapterDirName(e.Name())
+			if !ok {
+				continue
+			}
+			if mangaID, saved := s.saved[id]; saved && mangaID == m.ID {
+				continue
+			}
+			cp := filepath.Join(dir, e.Name())
+			if liveTmp(cp) {
+				continue
+			}
+			cands = append(cands, candidate{id: id, path: cp})
+		}
+		if len(cands) == 0 {
+			continue
+		}
+		// Hold activeTmpMu across the liveTmp check, manifest re-read, and rename to
+		// .del so this sweep is mutually exclusive with Writer.Commit's markTmp(final).
+		func() {
+			activeTmpMu.Lock()
+			defer activeTmpMu.Unlock()
+			var fresh Manga
+			if err := readJSON(filepath.Join(dir, mangaFile), &fresh); err != nil {
+				return
+			}
+			freshSaved := map[int]bool{}
+			for _, c := range fresh.Chapters {
+				if c.Saved() {
+					freshSaved[c.ID] = true
+				}
+			}
+			for _, cand := range cands {
+				if freshSaved[cand.id] || activeTmp[cand.path] > 0 {
+					continue
+				}
+				_ = s.trash(cand.path, &trash)
+			}
+		}()
+	}
+	removeTrash(trash)
+}
+
 func (s *Store) delete(chapters []int, trash *[]string) error {
 	var first error
 	changed := map[*Manga]bool{}
@@ -857,8 +953,10 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 		if c == nil || !c.Saved() {
 			continue
 		}
-		if err := s.trash(s.chapterDir(m.ID, id), trash); err != nil && first == nil {
-			first = err
+		if err := s.trash(s.chapterDir(m.ID, id), trash); err != nil {
+			if first == nil {
+				first = err
+			}
 			continue
 		}
 		c.Pages, c.Bytes, c.SavedAt, c.DoneAt = 0, 0, 0, 0
