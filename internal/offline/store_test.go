@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -1165,5 +1166,111 @@ func TestOpenConcurrentWithCommitDoesNotSweepFreshChapter(t *testing.T) {
 		if b, err := reopened.Page(id, 0); err != nil || string(b) != "fresh-page" {
 			t.Fatalf("Chapter %d page missing after concurrent Open/Commit: %q, %v", id, b, err)
 		}
+	}
+}
+
+// Re-downloading into a path that still has an orphan c<id> directory while another
+// Store's Open is sweeping orphans must not delete the freshly committed chapter.
+func TestOpenSweepOrphanDoesNotDeleteConcurrentCommitOnSamePath(t *testing.T) {
+	root := t.TempDir()
+	a := open(t, root)
+	if err := a.PutManga(Manga{ID: 1, Title: "甲", Chapters: []Chapter{{ID: 19, Order: 1, Name: "第 19 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.PutManga(Manga{ID: 2, Title: "乙", Chapters: []Chapter{{ID: 25, Order: 1, Name: "第 25 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	writeOrphan := func(manga, chapter int, body string) {
+		t.Helper()
+		dir := a.chapterDir(manga, chapter)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "0000"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeOrphan(1, 19, "orphan-19")
+	writeOrphan(2, 25, "orphan-25")
+
+	w, err := a.Begin(2, 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("fresh-25")); err != nil {
+		w.Abort()
+		t.Fatal(err)
+	}
+
+	var committed bool
+	var commitErr error
+	c19Prefix := a.chapterDir(1, 19)
+	removeDir = func(dir string) error {
+		if !committed && strings.HasPrefix(dir, c19Prefix) {
+			committed = true
+			commitErr = w.Commit(2)
+		}
+		return os.RemoveAll(dir)
+	}
+	t.Cleanup(func() { removeDir = os.RemoveAll })
+
+	open(t, root)
+	if !committed {
+		t.Fatal("removeDir hook did not fire for orphan m1/c19")
+	}
+	if commitErr != nil {
+		t.Fatalf("Store A Commit failed during Store B Open: %v", commitErr)
+	}
+	if b, err := a.Page(25, 0); err != nil || string(b) != "fresh-25" {
+		t.Fatalf("Store A Page(25, 0) = (%q, %v), want (%q, nil)", b, err, "fresh-25")
+	}
+	if _, err := os.Stat(a.chapterDir(1, 19)); !os.IsNotExist(err) {
+		t.Fatalf("Orphan m1/c19 should have been removed: %v", err)
+	}
+
+	reopened := open(t, root)
+	if !reopened.Has(25) {
+		t.Fatal("Chapter 25 missing from reopened store")
+	}
+	if b, err := reopened.Page(25, 0); err != nil || string(b) != "fresh-25" {
+		t.Fatalf("Reopened Page(25, 0) = (%q, %v), want (%q, nil)", b, err, "fresh-25")
+	}
+}
+
+// Staging and published chapter directories must remain private (0700) on POSIX systems.
+func TestChapterDirPermissionsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX directory permissions do not apply on Windows")
+	}
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := s.Begin(7, 71)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(w.tmp); err != nil {
+		w.Abort()
+		t.Fatal(err)
+	} else if got := fi.Mode().Perm(); got != 0o700 {
+		w.Abort()
+		t.Fatalf("Staging chapter dir perm = %04o, want 0700", got)
+	}
+	if err := w.Add([]byte("page-0")); err != nil {
+		w.Abort()
+		t.Fatal(err)
+	}
+	if err := w.Commit(2); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(s.chapterDir(7, 71))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fi.Mode().Perm(); got != 0o700 {
+		t.Fatalf("Published chapter dir perm = %04o, want 0700", got)
 	}
 }

@@ -365,7 +365,7 @@ func mkdirLiveTmp(path string) (string, error) {
 	for {
 		tmp := path + tmpMark + strconv.FormatUint(tmpSeq.Add(1)+uint64(time.Now().UnixNano()), 10)
 		markTmp(tmp, true)
-		err := os.Mkdir(tmp, 0o755)
+		err := os.Mkdir(tmp, 0o700)
 		if err == nil {
 			return tmp, nil
 		}
@@ -887,7 +887,7 @@ func parseChapterDirName(name string) (int, bool) {
 // titles, reclaiming orphans left by earlier failures without touching saved
 // chapters, covers, active writes, symlinks, or unrelated user entries.
 func (s *Store) sweepOrphanChapters() {
-	var found []string
+	var trash []string
 	for _, m := range s.idx.Mangas {
 		dir := s.mangaDir(m.ID)
 		entries, err := os.ReadDir(dir)
@@ -919,26 +919,30 @@ func (s *Store) sweepOrphanChapters() {
 		if len(cands) == 0 {
 			continue
 		}
-		// Re-read the title manifest before deleting so a concurrent Writer.Commit
-		// that published and finished saving after s.load() is never swept.
-		var fresh Manga
-		if err := readJSON(filepath.Join(dir, mangaFile), &fresh); err != nil {
-			continue
-		}
-		freshSaved := map[int]bool{}
-		for _, c := range fresh.Chapters {
-			if c.Saved() {
-				freshSaved[c.ID] = true
+		// Hold activeTmpMu across the liveTmp check, manifest re-read, and rename to
+		// .del so this sweep is mutually exclusive with Writer.Commit's markTmp(final).
+		func() {
+			activeTmpMu.Lock()
+			defer activeTmpMu.Unlock()
+			var fresh Manga
+			if err := readJSON(filepath.Join(dir, mangaFile), &fresh); err != nil {
+				return
 			}
-		}
-		for _, cand := range cands {
-			if freshSaved[cand.id] || liveTmp(cand.path) {
-				continue
+			freshSaved := map[int]bool{}
+			for _, c := range fresh.Chapters {
+				if c.Saved() {
+					freshSaved[c.ID] = true
+				}
 			}
-			found = append(found, cand.path)
-		}
+			for _, cand := range cands {
+				if freshSaved[cand.id] || activeTmp[cand.path] > 0 {
+					continue
+				}
+				_ = s.trash(cand.path, &trash)
+			}
+		}()
 	}
-	removeTrash(found)
+	removeTrash(trash)
 }
 
 func (s *Store) delete(chapters []int, trash *[]string) error {
