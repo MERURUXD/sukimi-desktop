@@ -19,8 +19,9 @@ type shell struct {
 	setOpenAtLogin   func(bool) error
 	openDataDir      func() error
 	reloadWidget     func(kind string) // Request a timeline reload for one desktop widget kind; safe to call in the background.
-	// macOS menu-bar icon visibility and download-indicator dot.
+	// macOS menu-bar icon visibility, popover dismissal, and download-indicator dot.
 	showMenuBar, menuBarBusy func(bool)
+	hideMenuBar              func()
 	setShortcuts             func([]shortcut) // Entry points for macOS Dock and menu-bar context menus.
 	openPath                 func(string) error
 	checkUpdate              func(context.Context) (clientUpdate, error)  // Default to checkClientUpdate when nil.
@@ -67,6 +68,7 @@ func (a *app) readyToQuit() bool {
 		return true
 	case quitFlushing:
 		run(a.shell.hide)
+		run(a.shell.hideMenuBar)
 		return false
 	}
 	if a.syncer != nil {
@@ -87,8 +89,10 @@ func (a *app) readyToQuit() bool {
 	}
 	a.quitting = quitFlushing
 	a.stopBatchForQuit()
-	// Hide the window immediately, before background shutdown completes.
+	// Hide the window and any open menu-bar popover immediately, before background shutdown completes.
+	a.mbClosed()
 	run(a.shell.hide)
+	run(a.shell.hideMenuBar)
 	// Do not time out an active migration, including offline folder moves. Interrupting it costs more than waiting, and completion resumes shutdown.
 	if !a.migrationActive() && !a.offlineMoving {
 		a.scheduleQuitDeadline()
@@ -136,6 +140,7 @@ func (a *app) allowClose() bool {
 	if a.quitting != quitRunning {
 		if a.quitting == quitFlushing {
 			run(a.shell.hide)
+			run(a.shell.hideMenuBar)
 		}
 		return a.quitting == quitDone
 	}
