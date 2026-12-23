@@ -706,12 +706,34 @@ func TestLabelRunKeepsLongestRunOrder(t *testing.T) {
 	}
 }
 
-// Label runs are not enough when a label is missing, the names differ, or the chapter is split.
+// Chapters without a label form a run too, in either position.
+func TestUnlabelledRunIsVersion(t *testing.T) {
+	b := source(2, "灯塔之歌", numbered("Ch.%d", 1, 4)...)
+	want := [][]string{{
+		"= A:第1话 B:Ch.1",
+		"= A:第2话 A:第2话 B:Ch.2",
+		"= A:第3话 A:第3话 B:Ch.3",
+		"= A:第4话 B:Ch.4",
+	}}
+	for name, a := range map[string]Source{
+		"longer":  source(1, "灯塔之歌", "第2话|甲组", "第3话|甲组", "第1话", "第2话", "第3话", "第4话"),
+		"shorter": source(1, "灯塔之歌", "第2话", "第3话", "第1话|甲组", "第2话|甲组", "第3话|甲组", "第4话|甲组"),
+	} {
+		u := Unify(1, []Source{a, b}, nil)
+		check(t, renderAll(u, a, b), want)
+		if got, want := u.Sequences[0].Entries[1].Versions[0], (Ref{1, 1004}); got != want {
+			t.Errorf("%s: first version of chapter 2 is %v; want %v from the longest run", name, got, want)
+		}
+	}
+}
+
+// Label runs are not enough when only the chapter where they meet repeats without a label, the names differ, or the chapter is split.
 func TestLabelRunsStayAmbiguousWithoutEvidence(t *testing.T) {
 	for name, src := range map[string]Source{
-		"missing label": source(1, "灯塔之歌", "第2话|甲组", "第1话", "第2话", "第3话"),
-		"other name":    source(1, "灯塔之歌", "第2话 出航|甲组", "第1话|乙组", "第2话 归来|乙组", "第3话|乙组"),
-		"split":         source(1, "灯塔之歌", "第2话|甲组", "第2话 下|甲组", "第1话|乙组", "第2话|乙组", "第3话|乙组"),
+		"meeting runs": source(1, "灯塔之歌", "第1话|甲组", "第2话|甲组", "第2话", "第3话"),
+		"same label":   source(1, "灯塔之歌", "第2话", "第1话", "第2话", "第3话"),
+		"other name":   source(1, "灯塔之歌", "第2话 出航|甲组", "第1话|乙组", "第2话 归来|乙组", "第3话|乙组"),
+		"split":        source(1, "灯塔之歌", "第2话|甲组", "第2话 下|甲组", "第1话|乙组", "第2话|乙组", "第3话|乙组"),
 	} {
 		for _, e := range Unify(1, []Source{src}, nil).Sequences[0].Entries {
 			if e.Key.Num == 2000 && e.Match == Same {
