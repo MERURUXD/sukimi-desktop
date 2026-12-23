@@ -85,6 +85,9 @@ func Run() {
 			win.Update(act(a.widgetsFeedback))
 		})
 		show := func() {
+			if a.quitting != quitRunning {
+				return
+			}
 			if win.IsMinimized() {
 				win.Restore()
 			}
@@ -342,6 +345,7 @@ func addTray(a *app, win *mygo.Window, show func(), iconID string, shortcuts fun
 	}
 	if macUI {
 		a.shell.showMenuBar = tray.SetVisible
+		a.shell.hideMenuBar = hidePanel
 		a.shell.menuBarBusy = func(busy bool) {
 			if err := tray.SetIcon(menuBarIcon(busy), true); err != nil {
 				log.Printf("Could not change the menu bar icon: %v", err)

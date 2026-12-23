@@ -241,6 +241,9 @@ func noticeImage(data []byte) []byte {
 
 // noticeClicked handles notification taps, including a cold launch from Notification Center. New chapters open Updates; other notifications just show the window.
 func (a *app) noticeClicked(id string) {
+	if a.quitting != quitRunning {
+		return
+	}
 	if strings.HasPrefix(id, noticeChapters) {
 		a.openLink(deepLink{kind: deepUpdates, back: sectionHome})
 	} else if a.shell.show != nil {
