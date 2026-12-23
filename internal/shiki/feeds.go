@@ -65,7 +65,7 @@ func historyPageOf(h api.HistoryPage, since int64) backend.Page[backend.Read] {
 func readOf(e api.HistoryEntry) backend.Read {
 	ch, mg := e.Chapter, e.Manga
 	return backend.Read{
-		Chapter: backend.Chapter{ID: int(ch.ID), Name: ch.Name, Number: ch.Number, Pages: ch.PageCount,
+		Chapter: backend.Chapter{ID: int(ch.ID), Name: ch.Name, Number: backend.DecimalNumber(ch.Number), Pages: ch.PageCount,
 			ChapterState: backend.ChapterState{Read: ch.State.Read, LastPage: ch.State.LastPage, LastReadAt: unix(ch.State.LastReadAt)}},
 		Manga: backend.Manga{ID: int(mg.ID), Title: mg.Title, Cover: mg.Cover, SourceID: strconv.FormatInt(mg.SourceID, 10)},
 	}
@@ -102,7 +102,7 @@ func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
 		}
 		out[i].Manga = mangaOf(sums[j], names)
 		if u := sums[j].FirstUnreadChapter; u != nil {
-			out[i].FirstUnread = &backend.Chapter{ID: int(u.ID), Name: u.Name, Number: u.Number, Pages: u.PageCount,
+			out[i].FirstUnread = &backend.Chapter{ID: int(u.ID), Name: u.Name, Number: backend.DecimalNumber(u.Number), Pages: u.PageCount,
 				ChapterState: backend.ChapterState{Bookmarked: u.State.Bookmarked, LastPage: u.State.LastPage, LastReadAt: unix(u.State.LastReadAt)}}
 		}
 	}

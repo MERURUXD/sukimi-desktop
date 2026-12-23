@@ -231,7 +231,7 @@ func detailOf(d api.MangaDetail) backend.MangaDetail {
 			lastRead, out.LastReadChapter = at, int(ch.ID)
 		}
 		out.Chapters[len(d.Chapters)-1-i] = backend.Chapter{
-			ID: int(ch.ID), Order: len(d.Chapters) - i, Name: ch.Name, Number: ch.Number, Scanlator: ch.Scanlator,
+			ID: int(ch.ID), Order: len(d.Chapters) - i, Name: ch.Name, Number: backend.DecimalNumber(ch.Number), Scanlator: ch.Scanlator,
 			UploadedAt: unix(ch.UploadedAt), Pages: ch.PageCount,
 			PageBookmarks: backend.ParsePageBookmarks(ch.Meta[backend.PageBookmarksKey]),
 			Missing:       ch.Missing,
@@ -325,7 +325,7 @@ func (s *Session) ChaptersOf(ctx context.Context, manga []int) ([]backend.Chapte
 		if ch.Missing {
 			continue
 		}
-		out = append(out, backend.ChapterOf{ID: int(ch.ID), Manga: int(ch.MangaID), Number: ch.Number,
+		out = append(out, backend.ChapterOf{ID: int(ch.ID), Manga: int(ch.MangaID), Number: backend.DecimalNumber(ch.Number),
 			ChapterState: backend.ChapterState{Read: ch.State.Read, LastPage: ch.State.LastPage}})
 	}
 	return out, nil

@@ -194,7 +194,7 @@ func (s *Session) ChaptersOf(ctx context.Context, manga []int) ([]backend.Chapte
 	}
 	out := make([]backend.ChapterOf, len(r.Chapters.Nodes))
 	for i, ch := range r.Chapters.Nodes {
-		out[i] = backend.ChapterOf{ID: ch.Id, Manga: ch.MangaId, Number: ch.ChapterNumber, ChapterState: backend.ChapterState{Read: ch.User.IsRead, LastPage: ch.User.LastPageRead}}
+		out[i] = backend.ChapterOf{ID: ch.Id, Manga: ch.MangaId, Number: backend.DecimalNumber(ch.ChapterNumber), ChapterState: backend.ChapterState{Read: ch.User.IsRead, LastPage: ch.User.LastPageRead}}
 	}
 	return out, nil
 }
