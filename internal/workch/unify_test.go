@@ -657,6 +657,70 @@ func TestScatteredDuplicatesAreAmbiguous(t *testing.T) {
 	}
 }
 
+// Some sources list all chapters under one label, then all under the next. Repeated names are then versions of one chapter,
+// placed where the longest run has them.
+func TestLabelRunsAreVersions(t *testing.T) {
+	a := source(1, "灯塔之歌",
+		"第3话|甲组", "第4话|甲组", "第5话|甲组",
+		"第1话|乙组", "第2话|乙组", "第3话|乙组", "第4话|乙组", "番外 灯塔守|乙组", "第5话|乙组", "第6话|乙组")
+	b := source(2, "灯塔之歌", numbered("Ch.%d", 1, 6)...)
+	u := Unify(1, []Source{a, b}, nil)
+	check(t, renderAll(u, a, b), [][]string{{
+		"= A:第1话 B:Ch.1",
+		"= A:第2话 B:Ch.2",
+		"= A:第3话 A:第3话 B:Ch.3",
+		"= A:第4话 A:第4话 B:Ch.4",
+		"A:番外 灯塔守",
+		"= A:第5话 A:第5话 B:Ch.5",
+		"= A:第6话 B:Ch.6",
+	}})
+	if got, want := u.Sequences[0].Entries[2].Versions[0], (Ref{1, 1006}); got != want {
+		t.Errorf("first version of chapter 3 is %v; want %v from the longest run", got, want)
+	}
+}
+
+// Whichever chapters the shorter run holds, the longer run decides the order and the preferred versions.
+func TestLabelRunKeepsLongestRunOrder(t *testing.T) {
+	for set := 1; set < 1<<6-1; set++ {
+		var names []string
+		for n := range 6 {
+			if set&(1<<n) != 0 {
+				names = append(names, fmt.Sprintf("第%d话|甲组", n+1))
+			}
+		}
+		early := len(names)
+		names = append(names, numbered("第%d话|乙组", 1, 6)...)
+		src := source(1, "灯塔之歌", names...)
+		u := Unify(1, []Source{src}, nil)
+		var got []Ref
+		for _, e := range u.Sequences[0].Entries {
+			got = append(got, e.Versions[0])
+		}
+		var want []Ref
+		for n := range 6 {
+			want = append(want, Ref{1, 1001 + early + n})
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("early run of %v: first versions %v; want %v\n%s", names[:early], got, want, show(renderAll(u, src)))
+		}
+	}
+}
+
+// Label runs are not enough when a label is missing, the names differ, or the chapter is split.
+func TestLabelRunsStayAmbiguousWithoutEvidence(t *testing.T) {
+	for name, src := range map[string]Source{
+		"missing label": source(1, "灯塔之歌", "第2话|甲组", "第1话", "第2话", "第3话"),
+		"other name":    source(1, "灯塔之歌", "第2话 出航|甲组", "第1话|乙组", "第2话 归来|乙组", "第3话|乙组"),
+		"split":         source(1, "灯塔之歌", "第2话|甲组", "第2话 下|甲组", "第1话|乙组", "第2话|乙组", "第3话|乙组"),
+	} {
+		for _, e := range Unify(1, []Source{src}, nil).Sequences[0].Entries {
+			if e.Key.Num == 2000 && e.Match == Same {
+				t.Errorf("%s: chapter 2 was merged: %+v", name, e)
+			}
+		}
+	}
+}
+
 // When two scanlators in one source split a chapter differently, their same-numbered parts are not interchangeable versions.
 func TestMixedSplitLayoutsInOneSource(t *testing.T) {
 	src := source(1, "灯塔之歌", "Ch.9|甲组", "Ch.10 Part 1|甲组", "Ch.10 Part 1|乙组", "Ch.10 Part 2|甲组", "Ch.10 Part 2|乙组", "Ch.10 Part 3|乙组", "Ch.11|甲组")

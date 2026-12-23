@@ -343,28 +343,32 @@ func localsOf(chs []chapter) []local {
 	}
 	at := make(map[key]int, len(chs))
 	ls := make([]local, 0, len(chs))
-	var scattered map[int]bool // Returning to a key other than the last-created local makes its candidates ambiguous. The key includes the part index.
+	repeated := false
+	prev := -1 // The local of the preceding chapter.
 	for i, c := range chs {
 		// Most chapters have one version. Limit this subslice of chs to capacity 1 so append allocates rather than overwriting the next chapter.
 		one := chs[i : i+1 : i+1]
 		g := group{class: classOf(c.kind), ctx: c.ctx, num: c.num}
 		if g.class == Unknown {
+			prev = len(ls)
 			ls = append(ls, local{group: g, chs: one})
 			continue
 		}
 		k := key{g, c.part}
 		if j, ok := at[k]; ok {
-			if j != len(ls)-1 {
-				if scattered == nil {
-					scattered = map[int]bool{}
-				}
-				scattered[j] = true
+			if j != prev {
+				ls[j].match = Ambiguous // Gathered from nonadjacent chapters; joinLabelled may still accept it.
 			}
 			ls[j].chs = append(ls[j].chs, c)
+			prev, repeated = j, true
 			continue
 		}
-		at[k] = len(ls)
+		prev = len(ls)
+		at[k] = prev
 		ls = append(ls, local{group: g, part: c.part, chs: one})
+	}
+	if repeated {
+		ls = joinLabelled(chs, ls)
 	}
 
 	// A subtitle shared by different numbered locals is not evidence; for example, every chapter may repeat the work title.
@@ -390,8 +394,10 @@ func localsOf(chs []chapter) []local {
 	mixed := mixedLayouts(ls)
 	for i := range ls {
 		l := &ls[i]
-		l.match = matchOf(l.chs)
-		if scattered[i] || mixed[l.group] {
+		if l.match != Ambiguous {
+			l.match = matchOf(l.chs)
+		}
+		if mixed[l.group] {
 			l.match = Ambiguous
 		}
 		for _, c := range l.chs {
@@ -399,6 +405,46 @@ func localsOf(chs []chapter) []local {
 				l.titles = append(l.titles, c.title)
 			}
 		}
+	}
+	return ls
+}
+
+// joinLabelled accepts nonadjacent candidates as versions of one chapter when the source lists its chapters label by label,
+// for example "第24话" and "第25话" from one scanlator, then "第1话" onward from another. Equal numbers are then never adjacent.
+// The names must match, the labels must be present and distinct, and the chapter must not be split. Otherwise a missed numbering reset
+// is still the likelier explanation. The version from the longest run comes first and sets the position, so a few early translations
+// do not move their chapters to the front. This includes the chapter where two runs meet, whose versions happen to be adjacent.
+func joinLabelled(chs []chapter, ls []local) []local {
+	run := map[string]int{} // Chapters per label.
+	for i, c := range chs {
+		if run[c.scan] > 0 && chs[i-1].scan != c.scan {
+			return ls // This label has more than one run.
+		}
+		run[c.scan]++
+	}
+	split := map[group]bool{}
+	for _, l := range ls {
+		if l.part != 0 {
+			split[l.group] = true
+		}
+	}
+	at := make(map[Ref]int, len(chs))
+	for i, c := range chs {
+		at[c.ref] = i
+	}
+	moved := false
+	for i := range ls {
+		l := &ls[i]
+		if len(l.chs) < 2 || split[l.group] || matchOf(l.chs) != Same ||
+			slices.ContainsFunc(l.chs, func(c chapter) bool { return c.title != l.chs[0].title }) {
+			continue
+		}
+		l.match = Same
+		slices.SortStableFunc(l.chs, func(a, b chapter) int { return run[b.scan] - run[a.scan] })
+		moved = true
+	}
+	if moved {
+		slices.SortStableFunc(ls, func(a, b local) int { return at[a.chs[0].ref] - at[b.chs[0].ref] })
 	}
 	return ls
 }

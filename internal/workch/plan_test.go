@@ -514,6 +514,18 @@ func TestPlanPrev(t *testing.T) {
 	}
 }
 
+// With several versions from one source, both directions stay with the longest label run.
+func TestPlanStaysInLabelRun(t *testing.T) {
+	w := newWorld(t, 1,
+		source(1, "灯塔之歌", "第2话|甲组", "第3话|甲组", "第1话|乙组", "第2话|乙组", "第3话|乙组", "第4话|乙组"),
+		source(2, "灯塔之歌", numbered("Ch.%d", 1, 4)...))
+	got, _, _ := w.walk(w.start("A:第1话|乙组"))
+	want(t, got, "A:第2话|乙组", "A:第3话|乙组", "A:第4话|乙组", "完")
+	if s, _ := PlanPrev(w.u, w.start("A:第4话|乙组"), w.ref("A:第4话|乙组")); w.names[s.Ref] != "A:第3话|乙组" {
+		t.Errorf("Going back from Chapter 4: %s", w.names[s.Ref])
+	}
+}
+
 // Chapters that are not on the route have no previous or next step.
 func TestPlanOffPath(t *testing.T) {
 	w := newWorld(t, 1, source(1, "白饭喵喵", numbered("第%d话", 1, 3)...))
