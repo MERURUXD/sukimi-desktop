@@ -207,7 +207,9 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 			r.edgeControls(at, col)
 			col.Children(func() {
 				line(pill)
-				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Justify(style.Center), style.Margin(-8, 0, 0, 0)).Children(below)
+				a.readerThemed([]style.Attr{style.Width(style.Fill), style.Align(style.Center)}, func() {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Justify(style.Center), style.Margin(-8, 0, 0, 0)).Children(below)
+				})
 			})
 		}
 		arrow := func() { icon(iconArrowRight, muted) }
@@ -237,7 +239,7 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 			})
 		case edgeFailed:
 			block(func() {
-				icon(iconUpdates, errText(t))
+				icon(iconUpdates, errText(readerTheme(t, a.rc().readerBg(), false)))
 				text(m.ReaderCrossFailed(name(e.to)), ink, 600, false)
 				text(crossReason(m, r.miss.err), muted, 0, true)
 			}, func() {
