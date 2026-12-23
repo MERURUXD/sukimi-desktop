@@ -79,6 +79,8 @@ type local struct {
 	chs   []chapter
 	// titles holds normalized subtitles used only by this numbered local within the source.
 	titles []string
+	// names holds every normalized subtitle, including shared ones; "" stands for a chapter with nothing but its number.
+	names []string
 }
 
 func (l local) kind() Kind { return l.chs[0].kind }
@@ -395,6 +397,9 @@ func localsOf(chs []chapter) []local {
 		for _, c := range l.chs {
 			if c.title != "" && owner[c.title] == i && !slices.Contains(l.titles, c.title) {
 				l.titles = append(l.titles, c.title)
+			}
+			if !slices.Contains(l.names, c.title) {
+				l.names = append(l.names, c.title)
 			}
 		}
 	}

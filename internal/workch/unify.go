@@ -238,6 +238,7 @@ type row struct {
 	region   int
 	versions []Ref
 	titles   []string // Subtitles retained as evidence from the row's versions.
+	names    []string // Every normalized subtitle of the row's versions; see local.names.
 }
 
 func (r *row) group() group { return group{class: classOf(r.kind), ctx: r.ctx, num: r.num} }
@@ -266,6 +267,7 @@ func (a pos) cmp(b pos) int {
 
 // place keeps existing rows as the backbone. Join and attach locations that advance
 // through the backbone act as anchors; free entries go in the gaps between them.
+// Strays join or attach where their counterpart is, without becoming anchors.
 func (q *seq) place(locals []local, acts []act) []*row {
 	n := len(q.rows)
 	anchor := make([]bool, n)
@@ -284,13 +286,17 @@ func (q *seq) place(locals []local, acts []act) []*row {
 			r := q.rows[a.at]
 			r.versions = append(r.versions, refs(locals[i].chs)...)
 			r.titles = append(r.titles, locals[i].titles...)
+			r.names = append(r.names, locals[i].names...)
 			r.match = Same
 		case attach:
-			if a.at == last && since >= 0 {
+			if !a.stray && a.at == last && since >= 0 {
 				after[last] = append(after[last], gaps[last][since:]...)
 				gaps[last] = gaps[last][:since]
 			}
 			after[a.at] = append(after[a.at], i)
+		}
+		if a.stray {
+			continue
 		}
 		since = -1
 		if a.how == attach && a.at >= last {
@@ -309,7 +315,7 @@ func (q *seq) place(locals []local, acts []act) []*row {
 			out = append(out, q.newRows(locals[i], acts[i].region)...)
 		}
 	}
-	emitLocal := func(i int) { out = append(out, q.newRows(locals[i], 0)...) }
+	emitLocal := func(i int) { out = append(out, q.newRows(locals[i], acts[i].region)...) }
 	prev := -1
 	for r := 0; r <= n; r++ {
 		if r < n && !anchor[r] {
@@ -371,7 +377,7 @@ func interleave(g, n int, gPos, nPos func(int) (pos, bool), emitG, emitN func(in
 
 // newRows emits a new logical chapter. In a conflict region, each version gets its own row.
 func (q *seq) newRows(l local, region int) []*row {
-	base := row{kind: l.kind(), ctx: l.ctx, num: l.num, part: l.part, titles: l.titles}
+	base := row{kind: l.kind(), ctx: l.ctx, num: l.num, part: l.part, titles: l.titles, names: l.names}
 	if region == 0 && l.match != Ambiguous {
 		r := base
 		r.match, r.versions = l.match, refs(l.chs)
