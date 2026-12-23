@@ -768,3 +768,257 @@ func TestReaderShortcutsFallbackGlobalWithoutPerWork(t *testing.T) {
 		t.Fatalf("Toolbar direction without per-work store should update global Reading to rtl: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
 	}
 }
+
+func TestSyncReaderPrefsPreservesAnchors(t *testing.T) {
+	t.Run("double_page_pin_and_zoom_roundtrip_dir", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 2, 6
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.connect()
+		h.openReader("虚构作品 2", row2)
+		h.until("reader ready", func() bool { return h.a.screen == screenReader && len(h.a.reader.pages) >= 6 })
+
+		r := h.a.reader
+		// Default offset pairs [0], [1,2], [3,4], [5]; pin [2,3] so reflow->show(2) would drift to [1,2].
+		act(func() {
+			h.a.showSpread(2, []int{2, 3}, 0)
+			r.zoomTo(r.viewW/2, r.viewH/2, 2.0)
+		})()
+		h.tt.Frame()
+
+		wantPin := []int{2, 3}
+		if !slices.Equal(r.pin, wantPin) || !slices.Equal(r.spread(), wantPin) || r.zoom != 2.0 {
+			t.Fatalf("setup failed: pin=%v spread=%v zoom=%v", r.pin, r.spread(), r.zoom)
+		}
+		slots := r.slots(r.current())
+		if len(slots) != 2 || slots[0].at != r.key(r.pages[3]) || slots[1].at != r.key(r.pages[2]) {
+			t.Fatalf("initial RTL slots = %v, want [page4, page3]", slots)
+		}
+
+		// Flip RTL -> LTR via D shortcut.
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if r.mode != "ltr" || r.dir != "ltr" {
+			t.Fatalf("D should switch to ltr: mode=%q dir=%q", r.mode, r.dir)
+		}
+		if !slices.Equal(r.pin, wantPin) || !slices.Equal(r.spread(), wantPin) {
+			t.Fatalf("RTL->LTR cleared pinned spread: pin=%v spread=%v, want %v", r.pin, r.spread(), wantPin)
+		}
+		if r.zoom != 2.0 {
+			t.Fatalf("RTL->LTR reset zoom: got %v, want 2.0", r.zoom)
+		}
+		slots = r.slots(r.current())
+		if len(slots) != 2 || slots[0].at != r.key(r.pages[2]) || slots[1].at != r.key(r.pages[3]) {
+			t.Fatalf("LTR slots = %v, want [page3, page4]", slots)
+		}
+		if r.forward(true) != -1 || r.forward(false) != 1 {
+			t.Fatalf("LTR navigation direction not updated: left=%d right=%d", r.forward(true), r.forward(false))
+		}
+
+		// Flip LTR -> RTL via D shortcut (strictly reversible).
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if r.mode != "rtl" || r.dir != "rtl" {
+			t.Fatalf("second D should switch back to rtl: mode=%q dir=%q", r.mode, r.dir)
+		}
+		if !slices.Equal(r.pin, wantPin) || !slices.Equal(r.spread(), wantPin) {
+			t.Fatalf("LTR->RTL cleared pinned spread: pin=%v spread=%v, want %v", r.pin, r.spread(), wantPin)
+		}
+		if r.zoom != 2.0 {
+			t.Fatalf("LTR->RTL reset zoom: got %v, want 2.0", r.zoom)
+		}
+		slots = r.slots(r.current())
+		if len(slots) != 2 || slots[0].at != r.key(r.pages[3]) || slots[1].at != r.key(r.pages[2]) {
+			t.Fatalf("restored RTL slots = %v, want [page4, page3]", slots)
+		}
+		if r.forward(true) != 1 || r.forward(false) != -1 {
+			t.Fatalf("RTL navigation direction not restored: left=%d right=%d", r.forward(true), r.forward(false))
+		}
+	})
+
+	t.Run("split_wide_page_half_and_zoom_roundtrip_dir", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 2, 3
+		wideAt(t, h, 1)
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderSplit = true
+		h.connect()
+		h.openReader("虚构作品 2", row2)
+		h.until("wide page loaded", func() bool {
+			return h.a.screen == screenReader && len(h.a.reader.pages) >= 2 && h.a.reader.pages[1].image != nil
+		})
+
+		r := h.a.reader
+		// Advance to page 2 first half, then second half (r.half == 1).
+		h.tt.Key(0, ui.KeyPageDown)
+		h.until("page 2 first half", func() bool { return r.index == 1 && r.half == 0 })
+		h.tt.Key(0, ui.KeyPageDown)
+		h.until("page 2 second half", func() bool { return r.index == 1 && r.half == 1 })
+		if got := shownColor(t, h, zh.ReaderPageSecondHalf(2)); !halfColorIs(got, splitLeft) {
+			t.Fatalf("RTL second half should render left (red) side; got %v", got)
+		}
+		act(func() { r.zoomTo(r.viewW/2, r.viewH/2, 1.8) })()
+		h.tt.Frame()
+
+		// Flip RTL -> LTR: keep r.half == 1 and zoom, redraw second half as right (blue) side.
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if r.mode != "ltr" || r.half != 1 || r.index != 1 {
+			t.Fatalf("RTL->LTR changed split half: mode=%q index=%d half=%d, want ltr/1/1", r.mode, r.index, r.half)
+		}
+		if r.zoom != 1.8 {
+			t.Fatalf("RTL->LTR reset zoom on split page: got %v, want 1.8", r.zoom)
+		}
+		if !r.firstHalfLeft() {
+			t.Fatalf("LTR should have firstHalfLeft() == true")
+		}
+		if got := shownColor(t, h, zh.ReaderPageSecondHalf(2)); !halfColorIs(got, splitRight) {
+			t.Fatalf("LTR second half should redraw right (blue) side; got %v", got)
+		}
+
+		// Flip LTR -> RTL: keep r.half == 1 and zoom, redraw second half back as left (red) side.
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if r.mode != "rtl" || r.half != 1 || r.index != 1 {
+			t.Fatalf("LTR->RTL changed split half: mode=%q index=%d half=%d, want rtl/1/1", r.mode, r.index, r.half)
+		}
+		if r.zoom != 1.8 {
+			t.Fatalf("LTR->RTL reset zoom on split page: got %v, want 1.8", r.zoom)
+		}
+		if r.firstHalfLeft() {
+			t.Fatalf("RTL should have firstHalfLeft() == false")
+		}
+		if got := shownColor(t, h, zh.ReaderPageSecondHalf(2)); !halfColorIs(got, splitLeft) {
+			t.Fatalf("RTL second half should redraw back to left (red) side; got %v", got)
+		}
+	})
+
+	t.Run("wide_page_overflow_dir_flip_rehomes_unzoomed_and_preserves_zoomed_pan", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 3, 3
+		h.fake.PageWidth, h.fake.PageHeight = 180, 90
+		act(func() { h.a.cfg.Reading, h.a.cfg.ReaderFit = "rtl", "height" })()
+		h.connect()
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		h.until("first page loaded", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
+		h.tt.Frame()
+
+		r := h.a.reader
+		w, _ := r.shownSize()
+		edge := (w - r.viewW) / 2
+		if edge <= 0 {
+			t.Fatalf("expected horizontal overflow for 180x90 fit=height, got shownW=%v viewW=%v", w, r.viewW)
+		}
+		if r.zoom != 1 || r.panX != -edge {
+			t.Fatalf("initial RTL wide page should start at right leading edge: zoom=%v panX=%v want -%v", r.zoom, r.panX, edge)
+		}
+
+		// Unzoomed RTL -> LTR: panX must re-home to the new left leading edge (+edge).
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if r.mode != "ltr" || r.zoom != 1 || r.panX != edge {
+			t.Fatalf("unzoomed RTL->LTR did not re-home panX: mode=%q zoom=%v panX=%v want %v", r.mode, r.zoom, r.panX, edge)
+		}
+
+		// Unzoomed LTR -> RTL: panX must re-home back to the right leading edge (-edge).
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if r.mode != "rtl" || r.zoom != 1 || r.panX != -edge {
+			t.Fatalf("unzoomed LTR->RTL did not re-home panX: mode=%q zoom=%v panX=%v want -%v", r.mode, r.zoom, r.panX, edge)
+		}
+
+		// Zoomed RTL -> LTR: preserve zoom and valid pan instead of re-homing, and clamp out-of-bounds pan.
+		act(func() {
+			r.zoomTo(r.viewW/2, r.viewH/2, 2.0)
+			r.panX, r.panY = 40, 15
+			r.clampPan()
+		})()
+		h.tt.Frame()
+		wantX, wantY := r.panX, r.panY
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if r.mode != "ltr" || r.zoom != 2.0 || r.panX != wantX || r.panY != wantY {
+			t.Fatalf("zoomed RTL->LTR did not preserve zoom/pan: mode=%q zoom=%v pan=(%v,%v) want (2.0, %v, %v)", r.mode, r.zoom, r.panX, r.panY, wantX, wantY)
+		}
+
+		// Out-of-bounds pan while zoomed should be clamped on direction flip.
+		act(func() { r.panX = 1e6 })()
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		sw, _ := r.shownSize()
+		maxX := max(float32(0), (sw-r.viewW)/2)
+		if r.mode != "rtl" || r.zoom != 2.0 || r.panX != maxX {
+			t.Fatalf("zoomed LTR->RTL did not clamp panX: mode=%q zoom=%v panX=%v want %v", r.mode, r.zoom, r.panX, maxX)
+		}
+	})
+
+	t.Run("paged_mode_gap_change_preserves_pin_and_zoom", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 2, 6
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderGap = false
+		h.connect()
+		h.openReader("虚构作品 2", row2)
+		h.until("reader ready", func() bool { return h.a.screen == screenReader && len(h.a.reader.pages) >= 6 })
+
+		r := h.a.reader
+		act(func() {
+			h.a.showSpread(2, []int{2, 3}, 0)
+			r.zoomTo(r.viewW/2, r.viewH/2, 2.0)
+		})()
+		h.tt.Frame()
+
+		act(func() {
+			h.a.editPrefs(func(c *config) { c.ReaderGap = true }, "gap")
+		})()
+		h.tt.Frame()
+
+		wantPin := []int{2, 3}
+		if !r.gap {
+			t.Fatalf("ReaderGap should still update r.gap to true in paged mode")
+		}
+		if !slices.Equal(r.pin, wantPin) || !slices.Equal(r.spread(), wantPin) {
+			t.Fatalf("paged ReaderGap change cleared pinned spread: pin=%v spread=%v, want %v", r.pin, r.spread(), wantPin)
+		}
+		if r.zoom != 2.0 {
+			t.Fatalf("paged ReaderGap change reset zoom: got %v, want 2.0", r.zoom)
+		}
+	})
+
+	t.Run("strip_mode_gap_change_reflows_and_updates_look", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 2, 4
+		h.a.cfg.Reading = "strip"
+		h.a.cfg.ReaderGap = false
+		h.a.cfg.ReaderCrop = true
+		h.a.cfg.ReaderSplit = true
+		h.connect()
+		h.openReader("虚构作品 2", row2)
+		h.until("strip reader ready", func() bool {
+			return h.a.screen == screenReader && h.a.reader.mode == "strip" && len(h.a.reader.pages) >= 4
+		})
+
+		r := h.a.reader
+		if r.gap || r.look.crop || r.maySplit() {
+			t.Fatalf("seamless strip setup unexpected: gap=%v crop=%v maySplit=%v", r.gap, r.look.crop, r.maySplit())
+		}
+
+		act(func() {
+			h.a.editPrefs(func(c *config) { c.ReaderGap = true }, "gap")
+		})()
+		h.tt.Frame()
+		if !r.gap || !r.look.crop || !r.maySplit() {
+			t.Fatalf("strip ReaderGap=true did not reflow/update look: gap=%v crop=%v maySplit=%v", r.gap, r.look.crop, r.maySplit())
+		}
+
+		act(func() {
+			h.a.editPrefs(func(c *config) { c.ReaderGap = false }, "gap")
+		})()
+		h.tt.Frame()
+		if r.gap || r.look.crop || r.maySplit() {
+			t.Fatalf("strip ReaderGap=false did not reflow/update look: gap=%v crop=%v maySplit=%v", r.gap, r.look.crop, r.maySplit())
+		}
+	})
+}

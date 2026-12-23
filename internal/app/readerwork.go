@@ -366,11 +366,28 @@ func (a *app) syncReaderPrefs() {
 	now := r.cfg
 	l := now.layout()
 	if l != r.layout {
-		fit := l.fit != r.layout.fit
-		moved := l.mode != r.layout.mode || l.dir != r.layout.dir || l.twoUp != r.layout.twoUp || l.gap != r.layout.gap
+		prev := r.layout
+		fit := l.fit != prev.fit
+		strip := l.mode == "strip" || prev.mode == "strip"
+		moved := (l.mode == "strip") != (prev.mode == "strip") ||
+			l.twoUp != prev.twoUp ||
+			strip && (l.gap != prev.gap || l.dir != prev.dir)
+		flipped := !strip && (l.mode != prev.mode || l.dir != prev.dir)
 		r.layout = l
 		if moved {
 			a.reflow()
+		} else if flipped {
+			// Flipping paged LTR/RTL keeps the current spread anchor, split half, and zoom;
+			// clear any in-flight swipe or pending click computed for the old direction, and
+			// re-home unzoomed overflowing pages to the new direction's leading edge.
+			r.stopSlide()
+			r.click.cancel()
+			if r.zoom == 1 {
+				r.homePan()
+			} else {
+				r.clampPan()
+			}
+			a.readerSettled()
 		}
 		if fit {
 			a.resetZoom()
