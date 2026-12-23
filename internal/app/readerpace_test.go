@@ -19,6 +19,8 @@ import (
 )
 
 // paceShiki starts real Shiki with 「星海」, records visits, and opens its first chapter with ten pages each.
+// The event stream never connects: connecting after the library has loaded marks everything stale, samples included,
+// so the number of sample requests would depend on timing. See TestChangesBeforeFirstPushConnectionAreCaughtUp.
 func paceShiki(t *testing.T, record func(admin *client.Client, chapters []int)) (*harness, *atomic.Int32) {
 	t.Helper()
 	s := shikitest.Start(t)
@@ -31,14 +33,22 @@ func paceShiki(t *testing.T, record func(admin *client.Client, chapters []int)) 
 	h := newHarness(t, "NONE", nil, "")
 	var samples atomic.Int32
 	pages := withPages(t, s.Shiki.Handler(), 10)
+	closing := make(chan struct{})
 	front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/reading/samples" {
+		switch r.URL.Path {
+		case "/api/v1/events":
+			select {
+			case <-closing:
+			case <-r.Context().Done():
+			}
+			return
+		case "/api/v1/reading/samples":
 			samples.Add(1)
 		}
 		pages.ServeHTTP(w, r)
 	})))
 	t.Cleanup(func() {
-		s.Shiki.CloseStreams()
+		close(closing)
 		front.Close()
 	})
 	h.url = front.URL
