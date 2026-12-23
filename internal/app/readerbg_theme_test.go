@@ -572,6 +572,25 @@ func TestReaderStripEdgeThemeScope(t *testing.T) {
 	}
 }
 
+// checkSpinnerContrast renders at 2x and checks the spinner inside r, given in DIPs, against the canvas.
+// At 1x the strokes are about one pixel wide, and their size follows the platform's default font size, so
+// antialiasing can leave no pixel in the full color. The limits also reject the opposite polarity's color.
+func checkSpinnerContrast(t *testing.T, tt *ui.Tester, appTheme *ui.Theme, bg string, r ui.Rect) {
+	t.Helper()
+	const scale = 2
+	tt.SetScale(scale)
+	tt.Frame()
+	canvas := readerBackground(appTheme, bg)
+	minCR := 3.0
+	if readerDark(appTheme, bg) {
+		minCR = 5
+	}
+	px := ui.Rect{X: r.X * scale, Y: r.Y * scale, W: r.W * scale, H: r.H * scale}
+	if cr, fg := maxContrastInRect(tt.Image(), px, canvas); cr < minCR {
+		t.Errorf("loading spinner contrast %.2f < %.1f (fg=%v on canvas=%v)", cr, minCR, fg, canvas)
+	}
+}
+
 func TestReaderPageBodyThemeScope(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -650,19 +669,7 @@ func TestReaderPageBodyThemeScope(t *testing.T) {
 			}, float32(320), float32(240))
 			tt.SetLocale("zh-Hans")
 			setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
-			tt.Frame()
-
-			img := tt.Image()
-			wantBg := readerBackground(tc.appTheme, tc.bg)
-			centerRect := ui.Rect{X: 120, Y: 80, W: 80, H: 80}
-			minCR := 2.5
-			if readerDark(tc.appTheme, tc.bg) {
-				minCR = 3.5
-			}
-			cr, fg := maxContrastInRect(img, centerRect, wantBg)
-			if cr < minCR {
-				t.Errorf("pageBody loading spinner contrast %.2f < %.1f (fg=%v on canvas=%v)", cr, minCR, fg, wantBg)
-			}
+			checkSpinnerContrast(t, tt, tc.appTheme, tc.bg, ui.Rect{X: 120, Y: 80, W: 80, H: 80})
 		})
 
 		t.Run(tc.name+"/initial-loading", func(t *testing.T) {
@@ -675,19 +682,7 @@ func TestReaderPageBodyThemeScope(t *testing.T) {
 			}, float32(480), float32(320))
 			tt.SetLocale("zh-Hans")
 			setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
-			tt.Frame()
-
-			img := tt.Image()
-			wantBg := readerBackground(tc.appTheme, tc.bg)
-			centerRect := ui.Rect{X: 200, Y: 120, W: 80, H: 80}
-			minCR := 2.5
-			if readerDark(tc.appTheme, tc.bg) {
-				minCR = 3.5
-			}
-			cr, fg := maxContrastInRect(img, centerRect, wantBg)
-			if cr < minCR {
-				t.Errorf("readerView initial loading spinner contrast %.2f < %.1f (fg=%v on canvas=%v)", cr, minCR, fg, wantBg)
-			}
+			checkSpinnerContrast(t, tt, tc.appTheme, tc.bg, ui.Rect{X: 200, Y: 120, W: 80, H: 80})
 			// Sibling navGlass Back button must remain present and functional.
 			if _, ok := tt.Find(zh.ReaderBack()); !ok {
 				t.Fatalf("missing sibling navGlass back button %q", zh.ReaderBack())
