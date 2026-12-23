@@ -394,7 +394,7 @@ func localsOf(chs []chapter) []local {
 	mixed := mixedLayouts(ls)
 	for i := range ls {
 		l := &ls[i]
-		if l.match != Ambiguous {
+		if l.match == Single {
 			l.match = matchOf(l.chs)
 		}
 		if mixed[l.group] {
@@ -411,8 +411,9 @@ func localsOf(chs []chapter) []local {
 
 // joinLabelled accepts nonadjacent candidates as versions of one chapter when the source lists its chapters label by label,
 // for example "第24话" and "第25话" from one scanlator, then "第1话" onward from another. Equal numbers are then never adjacent.
-// The names must match, the labels must be present and distinct, and the chapter must not be split. Otherwise a missed numbering reset
-// is still the likelier explanation. The version from the longest run comes first and sets the position, so a few early translations
+// The names must match, the labels must be distinct, and the chapter must not be split. Otherwise a missed numbering reset
+// is still the likelier explanation. Chapters without a label form a run like any other, provided that some chapter does repeat
+// at a distance: a repeat only where two runs meet may just be missing its label. The version from the longest run comes first and sets the position, so a few early translations
 // do not move their chapters to the front. This includes the chapter where two runs meet, whose versions happen to be adjacent.
 func joinLabelled(chs []chapter, ls []local) []local {
 	run := map[string]int{} // Chapters per label.
@@ -423,10 +424,22 @@ func joinLabelled(chs []chapter, ls []local) []local {
 		run[c.scan]++
 	}
 	split := map[group]bool{}
+	apart := false
 	for _, l := range ls {
 		if l.part != 0 {
 			split[l.group] = true
 		}
+		apart = apart || l.match == Ambiguous
+	}
+	distinct := func(vs []chapter) bool {
+		seen := map[string]bool{}
+		for _, c := range vs {
+			if seen[c.scan] || c.scan == "" && !apart {
+				return false
+			}
+			seen[c.scan] = true
+		}
+		return true
 	}
 	at := make(map[Ref]int, len(chs))
 	for i, c := range chs {
@@ -435,7 +448,7 @@ func joinLabelled(chs []chapter, ls []local) []local {
 	moved := false
 	for i := range ls {
 		l := &ls[i]
-		if len(l.chs) < 2 || split[l.group] || matchOf(l.chs) != Same ||
+		if len(l.chs) < 2 || split[l.group] || !distinct(l.chs) ||
 			slices.ContainsFunc(l.chs, func(c chapter) bool { return c.title != l.chs[0].title }) {
 			continue
 		}

@@ -74,10 +74,11 @@ func randomSource(r *rand.Rand, manga int) Source {
 	}
 	// Some sources list their chapters label by label, repeating a few names in a shorter run at the front.
 	if r.IntN(5) == 0 {
+		label := []string{"|丁组", ""}[r.IntN(2)]
 		var early []string
 		for i, n := range names {
 			n, _, _ = strings.Cut(n, "|")
-			names[i] = n + "|丁组"
+			names[i] = n + label
 			if len(early) < 4 && r.IntN(3) == 0 {
 				early = append(early, n+"|丙组")
 			}
