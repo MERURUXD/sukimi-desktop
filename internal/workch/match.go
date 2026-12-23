@@ -156,7 +156,7 @@ func (x seqIndex) overlap(p *profile, k Num) int {
 // Existing rows keep their order; check the first version of each incoming logical chapter, in first-occurrence order.
 func (q *seq) tryMerge(p *profile, k Num) *seq {
 	c := q.clone()
-	acts, ok := c.merge(p, k)
+	locals, acts, ok := c.merge(p, k)
 	if !ok {
 		return nil
 	}
@@ -167,7 +167,7 @@ func (q *seq) tryMerge(p *profile, k Num) *seq {
 		}
 	}
 	last := -1
-	for j, l := range p.locals {
+	for j, l := range locals {
 		if acts[j].stray {
 			continue
 		}
@@ -209,12 +209,13 @@ type act struct {
 
 // merge applies k where the numbering scheme permits, matching each incoming group against the existing sequence.
 //   - For whole chapters, parts, and volumes, merge matching parts when the part layouts agree.
-//     Different layouts (e.g. a whole chapter vs. 10上 / 10下) or existing ambiguity put the entire group in conflict.
+//     Different layouts (e.g. a whole chapter vs. 10上 / 10下) or existing ambiguity put the group in conflict,
+//     apart from whole chapters whose names tell them apart (see splitNames).
 //   - Fractional chapters merge only when their number and name agree and the rows are not ambiguous.
 //   - Specials, prologues, and unrecognized chapters are placed without merging.
 //
-// It returns the action for each of p.locals, or false, leaving the rows unplaced, if the two orders disagree too much.
-func (q *seq) merge(p *profile, k Num) ([]act, bool) {
+// It returns p's logical chapters as matched, with an action for each, or false, leaving the rows unplaced, if the two orders disagree too much.
+func (q *seq) merge(p *profile, k Num) ([]local, []act, bool) {
 	q.members = append(q.members, p.manga)
 	locals := slices.Clone(p.locals)
 	for i := range locals {
@@ -226,6 +227,7 @@ func (q *seq) merge(p *profile, k Num) ([]act, bool) {
 			rowsOf[g] = append(rowsOf[g], i)
 		}
 	}
+	locals = q.splitNames(locals, rowsOf)
 	localsOf := make(map[group][]int, len(locals))
 	var order []group
 	for i, l := range locals {
@@ -243,6 +245,21 @@ func (q *seq) merge(p *profile, k Num) ([]act, bool) {
 		rs, ls := rowsOf[g], localsOf[g]
 		switch {
 		case len(rs) == 0:
+		case slices.ContainsFunc(ls, func(i int) bool { return locals[i].pair > 0 }):
+			for _, i := range ls {
+				if at := locals[i].pair - 1; at >= 0 {
+					acts[i] = act{how: join, at: at}
+					q.rows[at].region, q.rows[at].byName = 0, true
+				}
+			}
+			for _, i := range ls {
+				if locals[i].pair == 0 {
+					acts[i] = act{how: attach, at: rs[len(rs)-1], region: q.toRegion(rs)}
+				}
+			}
+			if g.class != Decimal {
+				q.toRegion(rs)
+			}
 		case g.class == Decimal:
 			for _, i := range ls {
 				if r, ok := q.sameDecimal(rs, locals[i]); ok {
@@ -262,10 +279,97 @@ func (q *seq) merge(p *profile, k Num) ([]act, bool) {
 		}
 	}
 	if !q.settle(locals, acts, rowsOf, localsOf, k) {
-		return nil, false
+		return nil, nil, false
 	}
 	q.rows = q.place(locals, acts)
-	return acts, true
+	return locals, acts, true
+}
+
+// splitNames separates the entries of a source that share a number, such as "第6话" and "推图06", where names can match them to q's rows.
+// A name must belong to one entry in the source and one row in q. Other entries of the group stay together, as ambiguous as before.
+// Leave split chapters alone: a source's "第10话" may be only the first half when "第10话下" follows.
+func (q *seq) splitNames(locals []local, rowsOf map[group][]int) []local {
+	var out []local // Allocated at the first split.
+	parted := map[group]bool{}
+	for _, l := range locals {
+		if l.part != 0 {
+			parted[l.group] = true
+		}
+	}
+	for i, l := range locals {
+		rs := rowsOf[l.group]
+		if len(rs) == 0 || len(rs) == 1 && l.match != Ambiguous || l.class == Decimal && l.match != Ambiguous || parted[l.group] ||
+			slices.ContainsFunc(rs, func(r int) bool { return q.rows[r].part != 0 }) {
+			if out != nil {
+				out = append(out, l)
+			}
+			continue
+		}
+		// A row may already hold versions under several names. Two entries for one row show that they are not versions after all.
+		at, taken := make([]int, len(l.chs)), map[int]int{}
+		for j, c := range l.chs {
+			at[j] = q.onlyNamed(rs, c.title)
+			if at[j] >= 0 && q.disputed(rs, at[j]) {
+				at[j] = -1
+			}
+			taken[at[j]]++
+		}
+		var pairs []local
+		var rest []chapter
+		for j, c := range l.chs {
+			if at[j] < 0 || taken[at[j]] > 1 {
+				rest = append(rest, c)
+				continue
+			}
+			one := l
+			one.match, one.chs, one.pair = Single, []chapter{c}, at[j]+1
+			pairs = append(pairs, one)
+		}
+		if len(pairs) == 0 {
+			if out != nil {
+				out = append(out, l)
+			}
+			continue
+		}
+		if out == nil {
+			out = append(make([]local, 0, len(locals)+len(pairs)), locals[:i]...)
+		}
+		// The group is already gathered at its first entry, so follow q's order within it.
+		slices.SortFunc(pairs, func(a, b local) int { return a.pair - b.pair })
+		out = append(out, pairs...)
+		if len(rest) > 0 {
+			l.match, l.chs = Ambiguous, rest
+			out = append(out, l)
+		}
+	}
+	if out == nil {
+		return locals
+	}
+	return out
+}
+
+// disputed reports whether the conflict of row at involves rows of another source among rs.
+// Names tell apart what one source lists under a number, but not how two sources that divide it differently correspond.
+func (q *seq) disputed(rs []int, at int) bool {
+	a := q.rows[at]
+	return a.region != 0 && slices.ContainsFunc(rs, func(r int) bool {
+		b := q.rows[r]
+		return b.region == a.region && b.versions[0].Manga != a.versions[0].Manga
+	})
+}
+
+// onlyNamed returns the row among rs with a version called name, or -1 if there is none or more than one.
+func (q *seq) onlyNamed(rs []int, name string) int {
+	at := -1
+	for _, r := range rs {
+		if slices.Contains(q.rows[r].names, name) {
+			if at >= 0 {
+				return -1
+			}
+			at = r
+		}
+	}
+	return at
 }
 
 // settle handles matches that run against q's order. Sources often list a few chapters or volumes out of place, which says
@@ -409,7 +513,7 @@ func (t prefixMax) get(i int) int {
 
 // sharesName reports whether some version of r and l have the same name apart from the number, including no name at all.
 func sharesName(r *row, l local) bool {
-	return slices.ContainsFunc(l.names, func(t string) bool { return slices.Contains(r.names, t) })
+	return slices.ContainsFunc(l.chs, func(c chapter) bool { return slices.Contains(r.names, c.title) })
 }
 
 // conflicts reports a difference in part layouts, an existing conflict, or ambiguity within the incoming source.
@@ -433,6 +537,7 @@ func (q *seq) conflicts(rs, ls []int, locals []local) bool {
 }
 
 // toRegion marks the given rows as ambiguous, reusing the highest existing region ID or allocating one.
+// Rows already matched by name stay as they are.
 func (q *seq) toRegion(rs []int) int {
 	id := 0
 	for _, r := range rs {
@@ -443,7 +548,9 @@ func (q *seq) toRegion(rs []int) int {
 		id = q.regions
 	}
 	for _, r := range rs {
-		q.rows[r].region, q.rows[r].match = id, Ambiguous
+		if !q.rows[r].byName {
+			q.rows[r].region, q.rows[r].match = id, Ambiguous
+		}
 	}
 	return id
 }

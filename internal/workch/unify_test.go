@@ -216,17 +216,83 @@ func TestSameScanlatorDuplicatesAreAmbiguous(t *testing.T) {
 		"?2 A:第3话",
 		"A:第4话",
 	}})
-	// The other source's matching number joins the conflict group because its counterpart is unknown.
+	// The other source's chapter joins the one with the same name. Between two of that name, its counterpart is unknown and it joins the conflict group.
 	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
 		"= A:第1话 B:第1话",
-		"?1 A:第2话",
+		"= A:第2话 B:第2话",
 		"?1 A:第2话 修正版",
-		"?1 B:第2话",
 		"?2 A:第3话",
 		"?2 A:第3话",
 		"?2 B:第3话",
 		"= A:第4话 B:第4话",
 	}})
+}
+
+// A source may list other entries under a chapter's number. Names tell them apart, and only the chapter itself keeps the numbering key.
+func TestSameNumberPairsByName(t *testing.T) {
+	a := source(1, "白饭喵喵", "第1话", "第2话", "推图02", "第3话", "推图03", "第4话", "人气投票4", "第5话")
+	b := source(2, "白饭喵喵", "第01話", "推圖02", "第02話", "第03話", "第3话机翻", "第04話", "第05話")
+	u := Unify(1, []Source{a, b}, nil)
+	check(t, renderAll(u, a, b), [][]string{{
+		"= A:第1话 B:第01話",
+		"= A:第2话 B:第02話",
+		"= A:推图02 B:推圖02",
+		"= A:第3话 B:第03話",
+		"?1 A:推图03",
+		"?1 B:第3话机翻",
+		"= A:第4话 B:第04話",
+		"?2 A:人气投票4",
+		"= A:第5话 B:第05話",
+	}})
+	es := u.Sequences[0].Entries
+	if got, want := es[1].Key, (Key{Kind: Regular, Num: 2000}); got != want {
+		t.Errorf("chapter key = %+v; want %+v", got, want)
+	}
+	if es[2].Key.Ref == (Ref{}) {
+		t.Error("推图02 has the key of chapter 2")
+	}
+	// 推图02 is neither a chapter of its own nor a reason to doubt chapter 2.
+	if units, _ := u.Sequences[0].Count(); units != 5 {
+		t.Errorf("counted %d chapters; want 5", units)
+	}
+	if c := u.CoverageOf(2); c.Units != 3 || c.Has != 3 || !c.Unsure {
+		t.Errorf("coverage = %+v; want 3 of 3 with chapters 3 and 4 unsure", c)
+	}
+}
+
+// Names settle only what one source lists under a number. They must be unique on both sides, and leave conflicts between sources alone.
+func TestSameNumberStaysAmbiguousWithoutUniqueName(t *testing.T) {
+	// A's scanlator labels made its two entries versions of one row, but B lists both without labels.
+	a := source(1, "白饭喵喵", "第1话|连载", "第2话|连载", "同人集02|同人", "第3话|连载")
+	b := source(2, "白饭喵喵", "第1话", "第2话", "同人集02", "第3话")
+	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
+		"= A:第1话 B:第1话",
+		"?1 A:第2话",
+		"?1 A:同人集02",
+		"?1 B:第2话",
+		"?1 B:同人集02",
+		"= A:第3话 B:第3话",
+	}})
+	// C has the same name as B, but how either relates to A's halves is still unknown.
+	a = source(1, "白饭喵喵", "第1话", "第2话 白饭 其一", "第2话 白饭 其二", "第3话")
+	b = source(2, "白饭喵喵", "第1话", "第2话", "第3话")
+	c := source(3, "白饭喵喵", "第1话", "第2话", "第3话")
+	check(t, renderAll(Unify(1, []Source{a, b, c}, nil), a, b, c), [][]string{{
+		"= A:第1话 B:第1话 C:第1话",
+		"?1 A:第2话 白饭 其一",
+		"?1 A:第2话 白饭 其二",
+		"?1 B:第2话",
+		"?1 C:第2话",
+		"= A:第3话 B:第3话 C:第3话",
+	}})
+	// Split chapters are matched as a whole: a bare number beside 下 may be only the first half.
+	a = source(1, "白饭喵喵", "第1话", "第2话", "第2话 下", "第3话")
+	b = source(2, "白饭喵喵", "第1话", "第2话", "推图02", "第3话")
+	for _, e := range Unify(1, []Source{a, b}, nil).Sequences[0].Entries {
+		if e.Key.Num == 2000 && e.Match != Ambiguous {
+			t.Errorf("chapter 2 = %+v; want every row ambiguous", e)
+		}
+	}
 }
 
 // 5a. Fractional chapters merge only when both number and name match, including when neither has a subtitle. Different subtitles, or a subtitle on one side only, leave separate rows.
