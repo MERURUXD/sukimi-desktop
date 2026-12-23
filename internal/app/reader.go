@@ -892,6 +892,21 @@ func (r *reader) decodedBytes(i, guess int) int {
 	return int(4 * float64(p.width) * float64(p.width) / float64(p.aspect))
 }
 
+// trimBitmaps drops the bitmaps outside their windows. Call it after the shown range or page dimensions change.
+func (r *reader) trimBitmaps() {
+	dlo, dhi := r.decodeWindow()
+	ulo, uhi := r.upscaleWindow()
+	for i := range r.pages {
+		p := &r.pages[i]
+		if i < dlo || i > dhi {
+			p.image = nil
+		}
+		if i < ulo || i > uhi {
+			p.clearUpscale()
+		}
+	}
+}
+
 func (a *app) readerMoved() { a.readerShift(true) }
 
 // readerSettled updates the view after passive changes, such as prefetch or a member list arriving, without recording reader input.
@@ -908,20 +923,12 @@ func (a *app) readerShift(input bool) {
 		r.pinEnd = false
 	}
 	lo, hi := r.window()
-	dlo, dhi := r.decodeWindow()
-	ulo, uhi := r.upscaleWindow()
 	for i := range r.pages {
-		p := &r.pages[i]
-		if i < dlo || i > dhi {
-			p.image = nil
-		}
-		if i < ulo || i > uhi {
-			p.clearUpscale()
-		}
 		if i < lo || i > hi {
-			p.data = nil
+			r.pages[i].data = nil
 		}
 	}
+	r.trimBitmaps()
 	a.followRoute()
 	a.recheckReadAheadSources()
 	a.holdOpenChapters()
@@ -1127,6 +1134,7 @@ func (a *app) loadPage(i int, look pageLook) {
 			if keep {
 				p.data = data
 			}
+			r.trimBitmaps() // Pages can arrive in any order, and these dimensions may shrink the windows around earlier ones.
 			if dlo, dhi := r.decodeWindow(); k >= dlo && k <= dhi {
 				p.image, p.look = shown.bmp, look
 				if look == r.look {

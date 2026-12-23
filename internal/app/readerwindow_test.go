@@ -165,6 +165,48 @@ func TestLargePagesReleaseBitmapsOutsideBudget(t *testing.T) {
 	}
 }
 
+// A page arriving late can shrink the window around bitmaps that fit before its dimensions were known.
+func TestLateDimensionsReleaseBitmapsOutsideBudget(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 1, 20
+	small := marginPNG(t, 60, 90, image.Rect(5, 5, 55, 85))
+	late := marginPNG(t, 1000, 1500, image.Rect(5, 5, 995, 1495))
+	gate := make(chan struct{})
+	release := sync.OnceFunc(func() { close(gate) })
+	t.Cleanup(release)
+	h.fake.PageImage = func(_, n int) []byte {
+		if n == 1 {
+			<-gate
+			return late
+		}
+		return small
+	}
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	r := h.a.reader
+	h.until("pages 1, 3 and 4 before page 2", func() bool {
+		return r.pages[0].image != nil && r.pages[2].image != nil && r.pages[3].image != nil
+	})
+	// Page 3 nearly fills the budget by itself, so it fits only while page 2 is assumed to be small.
+	r.pages[2].width, r.pages[2].aspect = 4000, 2.0/3
+	if lo, hi := r.decodeWindow(); r.pages[1].width != 0 || lo > 0 || hi < 2 {
+		t.Fatalf("before page 2 arrives: decode window %d..%d, page 2 width %v", lo, hi, r.pages[1].width)
+	}
+	release()
+	h.until("page 2", func() bool { return r.pages[1].image != nil })
+	for i := range 4 {
+		p := r.pages[i]
+		if want := i <= 1; (p.image != nil) != want {
+			t.Errorf("index %d, bitmap retained: got %v, want %v", i, p.image != nil, want)
+		}
+		if p.data == nil {
+			t.Errorf("index %d lost its original bytes", i)
+		}
+	}
+}
+
 // Outside the current spread, load at most loadLimit pages at a time and fill each freed slot.
 func TestReaderLimitsConcurrentPageLoads(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
