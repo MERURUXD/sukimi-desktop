@@ -295,6 +295,37 @@ func TestSameNumberStaysAmbiguousWithoutUniqueName(t *testing.T) {
 	}
 }
 
+// Two sources agreeing by name does not settle a chapter for a third that divides or repeats it.
+func TestSameNumberMatchCanBeDisputedLater(t *testing.T) {
+	a := source(1, "白饭喵喵", "第1话", "第2话", "推图02", "第3话")
+	b := source(2, "白饭喵喵", "第1话", "第2话", "推图02", "第3话")
+	for name, c := range map[string]Source{
+		"split":    source(3, "白饭喵喵", "第1话", "第2话上", "第2话下", "第3话"),
+		"repeated": source(3, "白饭喵喵", "第1话", "第2话", "第2话", "第3话"),
+		"renamed":  source(3, "白饭喵喵", "第1话", "第2话机翻", "推图02", "第3话"),
+	} {
+		u := Unify(1, []Source{a, b, c}, nil)
+		for _, e := range u.Sequences[0].Entries {
+			if e.Key.Num == 2000 && e.Match != Ambiguous && !slices.Contains(e.Versions, Ref{3, 3003}) {
+				t.Errorf("%s: %+v is settled without source 3\n%s", name, e, show(renderAll(u, a, b, c)))
+			}
+		}
+		// Reading from source 3 must ask before the other sources' chapter 2, or not enter it at all.
+		at := Ref{3, 3001}
+		if n := PlanNext(u, Start(u, at), at); n.Kind != Ask && n.Step.Ref.Manga != 3 {
+			t.Errorf("%s: entered %v automatically\n%s", name, n.Step.Ref, show(renderAll(u, a, b, c)))
+		}
+	}
+	// A third source with nothing but the chapter leaves the other row alone.
+	c := source(3, "白饭喵喵", "第1话", "第2话", "第3话")
+	check(t, renderAll(Unify(1, []Source{a, b, c}, nil), a, b, c), [][]string{{
+		"= A:第1话 B:第1话 C:第1话",
+		"= A:第2话 B:第2话 C:第2话",
+		"= A:推图02 B:推图02",
+		"= A:第3话 B:第3话 C:第3话",
+	}})
+}
+
 // 5a. Fractional chapters merge only when both number and name match, including when neither has a subtitle. Different subtitles, or a subtitle on one side only, leave separate rows.
 func TestDecimalsNeedEqualName(t *testing.T) {
 	a := source(1, "灯塔之歌", "第10话", "第10.5话 海边的约定", "第11话", "第11.5话", "第12话")

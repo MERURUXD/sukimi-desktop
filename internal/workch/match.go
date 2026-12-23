@@ -246,19 +246,25 @@ func (q *seq) merge(p *profile, k Num) ([]local, []act, bool) {
 		switch {
 		case len(rs) == 0:
 		case slices.ContainsFunc(ls, func(i int) bool { return locals[i].pair > 0 }):
+			// The rows matched here are settled for this source, whatever else it lists under the number.
+			// Its remaining entries may still correspond to any other row, even one that earlier sources agreed on.
+			others := slices.Clone(rs)
+			rest := -1
 			for _, i := range ls {
-				if at := locals[i].pair - 1; at >= 0 {
-					acts[i] = act{how: join, at: at}
-					q.rows[at].region, q.rows[at].byName = 0, true
+				at := locals[i].pair - 1
+				if at < 0 {
+					rest = i
+					continue
 				}
+				acts[i] = act{how: join, at: at}
+				q.rows[at].region, q.rows[at].byName = 0, true
+				others = slices.DeleteFunc(others, func(r int) bool { return r == at })
 			}
-			for _, i := range ls {
-				if locals[i].pair == 0 {
-					acts[i] = act{how: attach, at: rs[len(rs)-1], region: q.toRegion(rs)}
+			if rest >= 0 {
+				if g.class == Decimal {
+					others = nil // Fractional chapters under different names are different chapters.
 				}
-			}
-			if g.class != Decimal {
-				q.toRegion(rs)
+				acts[rest] = act{how: attach, at: rs[len(rs)-1], region: q.toRegion(others)}
 			}
 		case g.class == Decimal:
 			for _, i := range ls {
@@ -537,7 +543,6 @@ func (q *seq) conflicts(rs, ls []int, locals []local) bool {
 }
 
 // toRegion marks the given rows as ambiguous, reusing the highest existing region ID or allocating one.
-// Rows already matched by name stay as they are.
 func (q *seq) toRegion(rs []int) int {
 	id := 0
 	for _, r := range rs {
@@ -548,9 +553,7 @@ func (q *seq) toRegion(rs []int) int {
 		id = q.regions
 	}
 	for _, r := range rs {
-		if !q.rows[r].byName {
-			q.rows[r].region, q.rows[r].match = id, Ambiguous
-		}
+		q.rows[r].region, q.rows[r].match = id, Ambiguous
 	}
 	return id
 }

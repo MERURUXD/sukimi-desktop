@@ -250,7 +250,7 @@ type row struct {
 	versions []Ref
 	titles   []string // Subtitles retained as evidence from the row's versions.
 	names    []string // The normalized subtitle of each version; "" stands for a chapter with nothing but its number.
-	byName   bool     // Matched by name within a group where the number alone was ambiguous.
+	byName   bool     // Matched by name in a group where the number alone was ambiguous. This decides the key only; a later source can still dispute the row.
 }
 
 func (r *row) group() group { return group{class: classOf(r.kind), ctx: r.ctx, num: r.num} }
