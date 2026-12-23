@@ -581,3 +581,212 @@ func TestSwipeCompletionVertical(t *testing.T) {
 		t.Fatal("momentum turned another page")
 	}
 }
+
+func TestUnphasedVerticalSwipeFollowsAndTurnsOnceWhenOn(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	act(func() { h.a.setSwipeVertical(true) })()
+	h.unphased(0, 300, 10)
+	if r.index != 0 {
+		t.Fatalf("Unphased vertical swipe turned before quiet release: %d", r.index)
+	}
+	if off, moving := r.shift(testerNow(h.tt), false); !moving || off >= 0 || !r.swipe.shownVertical() {
+		t.Fatalf("Unphased vertical swipe did not follow fingers vertically: off=%v moving=%v vertical=%v", off, moving, r.swipe.shownVertical())
+	}
+	if ss := r.screens(testerNow(h.tt), false); len(ss) != 2 || !r.swipe.shownVertical() {
+		t.Fatalf("Unphased vertical swipe did not reveal the next page below: %+v", ss)
+	}
+	h.tt.Advance(swipeQuiet)
+	h.tt.Frame()
+	if r.index != 1 {
+		t.Fatalf("Unphased vertical swipe should turn exactly one page after quiet release, got %d", r.index)
+	}
+}
+
+func TestHighResWheelTurnsWhenVerticalSwipeOff(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	if h.a.cfg.swipeVertical() {
+		t.Fatal("Vertical swipe page turns should be disabled by default")
+	}
+	// Below threshold: two 30 DIP ticks accumulate without turning or consuming.
+	for range 2 {
+		if h.a.pagedScroll(ui.ScrollEvent{X: swipeAt.X, Y: swipeAt.Y, DY: 30, Precise: true}, testerNow(h.tt)) {
+			t.Fatal("Sub-threshold unphased vertical event should not be consumed")
+		}
+		h.tt.Frame()
+	}
+	if r.index != 0 {
+		t.Fatalf("Sub-threshold wheel ticks turned the page early: %d", r.index)
+	}
+	// Third 30 DIP tick crosses the threshold, consumes the event, and turns forward one page.
+	if !h.a.pagedScroll(ui.ScrollEvent{X: swipeAt.X, Y: swipeAt.Y, DY: 30, Precise: true}, testerNow(h.tt)) {
+		t.Fatal("Threshold-crossing high-res vertical wheel event was not consumed")
+	}
+	h.tt.Frame()
+	if r.index != 1 {
+		t.Fatalf("Accumulated high-res wheel ticks did not turn forward: %d", r.index)
+	}
+	// Slow notch-by-notch scrolling (300ms apart, > swipeQuiet and < wheelQuiet) still turns back to page 0.
+	for i := range 3 {
+		if i > 0 {
+			h.tt.Advance(300 * time.Millisecond)
+		}
+		h.tt.Wheel(swipeAt, 0, -30, true, 0)
+	}
+	if r.index != 0 {
+		t.Fatalf("Slow upward high-res wheel ticks did not turn back: %d", r.index)
+	}
+	// Pause longer than wheelQuiet clears partial accumulation.
+	h.tt.Wheel(swipeAt, 0, 60, true, 0)
+	h.tt.Advance(wheelQuiet + 20*time.Millisecond)
+	h.tt.Wheel(swipeAt, 0, 60, true, 0)
+	if r.index != 0 {
+		t.Fatalf("Stale partial wheel accumulation carried across quiet pause: %d", r.index)
+	}
+	// Reversing direction clears partial accumulation in the old direction.
+	h.tt.Wheel(swipeAt, 0, -60, true, 0)
+	h.tt.Wheel(swipeAt, 0, 60, true, 0)
+	if r.index != 0 {
+		t.Fatalf("Partial wheel accumulation carried across direction reversal: %d", r.index)
+	}
+	// Completing the threshold in the new direction turns forward.
+	h.tt.Wheel(swipeAt, 0, 30, true, 0)
+	if r.index != 1 {
+		t.Fatalf("High-res wheel did not turn after reaching threshold: %d", r.index)
+	}
+	// A single large burst turns at most one page and leaves no residual carry-over.
+	h.tt.Wheel(swipeAt, 0, 400, true, 0)
+	if r.index != 2 {
+		t.Fatalf("Large single wheel burst should turn exactly one page, got %d", r.index)
+	}
+	h.tt.Wheel(swipeAt, 0, 10, true, 0)
+	if r.index != 2 {
+		t.Fatalf("Residual burst delta turned an extra page: %d", r.index)
+	}
+}
+
+func TestHighResWheelZoomAndOverflowPan(t *testing.T) {
+	t.Run("zoomed state and modifier zoom", func(t *testing.T) {
+		h, r := swipeReader(t, "ltr")
+		// Partial wheel accumulation is cleared when modifier zoom takes over.
+		h.tt.Wheel(swipeAt, 0, 60, true, 0)
+		h.tt.Wheel(swipeAt, 0, -30, true, zoomMods())
+		if r.zoom <= 1 {
+			t.Fatalf("Modifier high-res wheel did not zoom in: %v", r.zoom)
+		}
+		if r.index != 0 {
+			t.Fatalf("Modifier high-res wheel turned the page: %d", r.index)
+		}
+		// While zoomed, high-res vertical wheel pans smoothly without turning.
+		h.tt.Pinch(swipeAt, 2)
+		h.tt.Frame()
+		y := r.panY
+		for range 10 {
+			h.tt.Wheel(swipeAt, 0, 30, true, 0)
+		}
+		if r.index != 0 || r.panY == y {
+			t.Fatalf("High-res wheel while zoomed should pan without turning: page %d, panY %v→%v", r.index, y, r.panY)
+		}
+		// Zoom back out to 1 and verify no stale wheel accumulation remains.
+		act(func() { h.a.resetZoom() })()
+		h.tt.Frame()
+		h.tt.Wheel(swipeAt, 0, 30, true, 0)
+		if r.index != 0 {
+			t.Fatalf("Partial wheel accumulation survived zoom reset: %d", r.index)
+		}
+	})
+
+	t.Run("high-res wheel during zoom glide settles glide before panning", func(t *testing.T) {
+		h, r := swipeReader(t, "ltr")
+		h.tt.ClickAt(swipeAt)
+		h.tt.ClickAt(swipeAt)
+		h.tt.Advance(zoomGlideTime / 4)
+		now := testerNow(h.tt)
+		before, moving := r.shownPose(now)
+		if !moving || before.zoom <= 1 {
+			t.Fatalf("Expected active zoom-in glide, got pose=%+v moving=%v", before, moving)
+		}
+		h.a.pagedScroll(ui.ScrollEvent{X: swipeAt.X, Y: swipeAt.Y, DY: 30, Precise: true}, now)
+		if _, stillMoving := r.shownPose(now); stillMoving {
+			t.Fatal("High-res wheel did not settle active zoom glide")
+		}
+		if !near(r.zoom, before.zoom) {
+			t.Fatalf("High-res wheel did not settle at displayed zoom: got=%v want=%v", r.zoom, before.zoom)
+		}
+		if r.index != 0 {
+			t.Fatalf("High-res wheel during zoom-in glide turned the page: %d", r.index)
+		}
+	})
+
+	t.Run("overflowing spread pans to edge then turns", func(t *testing.T) {
+		h, r := swipeReader(t, "ltr")
+		act(func() { h.a.setFit("width") })()
+		h.tt.Frame()
+		if !r.overflows() {
+			t.Fatal("Page did not overflow the window in fit-width mode")
+		}
+		startY := r.panY
+		moved := false
+		for range 200 {
+			before := r.panY
+			if !r.canPan(0, 30) {
+				break
+			}
+			h.tt.Wheel(swipeAt, 0, 30, true, 0)
+			if r.panY != before {
+				moved = true
+			}
+		}
+		if !moved || r.panY == startY || r.index != 0 {
+			t.Fatalf("Overflowing spread did not pan to edge first: moved=%v panY=%v→%v page=%d", moved, startY, r.panY, r.index)
+		}
+		// At the edge, sub-threshold ticks stay on page 0, then crossing the threshold turns.
+		h.tt.Wheel(swipeAt, 0, 30, true, 0)
+		h.tt.Wheel(swipeAt, 0, 30, true, 0)
+		if r.index != 0 {
+			t.Fatalf("Sub-threshold ticks at overflow edge turned early: %d", r.index)
+		}
+		h.tt.Wheel(swipeAt, 0, 30, true, 0)
+		if r.index != 1 {
+			t.Fatalf("High-res wheel at overflow edge did not turn page: %d", r.index)
+		}
+	})
+}
+
+func TestHighResWheelCompletionAndStaleSwipe(t *testing.T) {
+	t.Run("completion screen returns to last spread on upward scroll", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, "第 3 话")
+		r := h.a.reader
+		h.pageDown(3)
+		h.until("completion", func() bool { return r.end != nil })
+		// Scrolling down on the completion screen stays on the completion screen.
+		for range 4 {
+			h.tt.Wheel(swipeAt, 0, 30, true, 0)
+		}
+		if r.end == nil {
+			t.Fatal("Downward high-res wheel left completion screen")
+		}
+		// Upward ticks below threshold stay on the completion screen.
+		h.tt.Wheel(swipeAt, 0, -30, true, 0)
+		h.tt.Wheel(swipeAt, 0, -30, true, 0)
+		if r.end == nil {
+			t.Fatal("Sub-threshold upward wheel left completion screen early")
+		}
+		// Crossing the threshold returns to the last spread.
+		h.tt.Wheel(swipeAt, 0, -30, true, 0)
+		if r.end != nil || !r.seesEnd() {
+			t.Fatalf("Accumulated upward high-res wheel did not leave completion screen: end=%v seesEnd=%v", r.end != nil, r.seesEnd())
+		}
+	})
+
+	t.Run("stale unphased horizontal swipe does not block vertical high-res wheel", func(t *testing.T) {
+		h, r := swipeReader(t, "ltr")
+		h.unphased(4, 0, 1)
+		h.tt.Advance(swipeQuiet + 20*time.Millisecond)
+		for range 3 {
+			h.tt.Wheel(swipeAt, 0, 30, true, 0)
+		}
+		if r.index != 1 {
+			t.Fatalf("Vertical high-res wheel was blocked by stale unphased swipe: %d", r.index)
+		}
+	})
+}
