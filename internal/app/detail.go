@@ -82,6 +82,7 @@ type detail struct {
 	catchUpSheet   bool
 	timelineSheet  bool
 	bookmarksSheet bool
+	stripShape     stripShape
 	tags           tagEditor
 	filter         int
 	asc            bool
