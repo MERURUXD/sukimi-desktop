@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -120,6 +121,7 @@ type homeWeek struct {
 	rev      int
 	lanes    []home.Lane
 	lanesKey weekLanesKey
+	lanesRev int // Advances when lanes changes, which a new key often does not.
 
 	day        int
 	prevDay    int
@@ -148,6 +150,7 @@ type homeWeek struct {
 
 	month     home.Month
 	monthKey  weekLanesKey
+	monthRev  int // Advances when month changes.
 	monthTray time.Time
 }
 
@@ -291,7 +294,11 @@ func (a *app) weekLanes(p *homePage) []home.Lane {
 	shelf, _ := a.weekShelf()
 	key := weekLanesKey{w.rev, a.marks.rev, home.WeekStart(a.now), a.homeHideKey(), shelf.key, a.shelfRev()}
 	if key != w.lanesKey {
-		w.lanes = home.WeekByWork(a.weekUps(p), a.weekPicked(), w.reads, a.now, a.personalRepresentative)
+		lanes := home.WeekByWork(a.weekUps(p), a.weekPicked(), w.reads, a.now, a.personalRepresentative)
+		if !reflect.DeepEqual(lanes, w.lanes) {
+			w.lanes = lanes
+			w.lanesRev++
+		}
 		w.lanesKey = key
 	}
 	return w.lanes
@@ -371,7 +378,7 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	}
 	step, slots := home.WeekSlots(stats, slotMax)
 
-	var b homeBlock
+	b := homeBlock{sig: func() string { return a.weekSig(p, lanes, w) }}
 	if len(lanes) > 0 && !compact {
 		sum := homeWeekSummary(m, lanes, home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now))
 		if step > 1 {
@@ -404,6 +411,21 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	return b, true
 }
 
+// weekSig covers the selected day's covers one by one. The chart's tooltip looks its titles up when it opens.
+func (a *app) weekSig(p *homePage, lanes []home.Lane, w float32) string {
+	wk := &p.week
+	shelf, picked := a.weekShelf()
+	var g homeSig
+	g.add(w, wk.lanesRev, home.WeekStart(a.now), wk.day, wk.filter, shelf.key, shelf.name, shelf.icon, picked, a.weekShelfOpen())
+	if wk.err != nil {
+		g.add(homeWeekErrorMessage(a.messages(), wk.err))
+	}
+	for _, e := range home.WeekDayEntries(lanes, wk.day, wk.filter) {
+		g.manga(a.weekManga(p, e.Manga))
+	}
+	return g.String()
+}
+
 func slicesContainsLane(lanes []home.Lane, id string) bool {
 	for _, l := range lanes {
 		if l.ID == id {
@@ -415,7 +437,7 @@ func slicesContainsLane(lanes []home.Lane, id string) bool {
 
 func (a *app) weekHeaderActions(wk *homeWeek, lanes []home.Lane, stats [home.WeekDays]home.WeekDayCounts, compact bool) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	pal := weekColors(t)
 	h := float32(ctrlH)

@@ -175,6 +175,163 @@ func TestFileDialogParentInjectionAllSevenEntries(t *testing.T) {
 	})
 }
 
+func TestFileDialogCreateDirectoriesAllSevenEntries(t *testing.T) {
+	t.Run("coverActions_save_enables_create_directories", func(t *testing.T) {
+		h := detailHarness(t, 3)
+		h.until("manga detail cover", func() bool { return h.a.detail.m.image != nil })
+		h.settle()
+
+		var gotOpts mygo.SaveDialogOptions
+		var called bool
+		h.a.shell.saveCover = func(opts mygo.SaveDialogOptions) (string, error) {
+			called = true
+			gotOpts = opts
+			return "", nil
+		}
+		h.click(zh.DetailZoomCover())
+		h.click(zh.DetailSaveImage())
+		h.until("cover save drained", func() bool { return h.a.inflight.Load() == 0 })
+		if !called || !gotOpts.CreateDirectories {
+			t.Fatalf("coverActions.save called=%v CreateDirectories=%v, want true, true", called, gotOpts.CreateDirectories)
+		}
+	})
+
+	t.Run("savePages_enables_create_directories", func(t *testing.T) {
+		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		var gotOpts mygo.SaveDialogOptions
+		var called bool
+		h.a.shell.saveCover = func(opts mygo.SaveDialogOptions) (string, error) {
+			called = true
+			gotOpts = opts
+			return "", nil
+		}
+		act(func() { h.a.savePage() })()
+		h.until("savePages drained", func() bool { return h.a.inflight.Load() == 0 })
+		if !called || !gotOpts.CreateDirectories {
+			t.Fatalf("savePages called=%v CreateDirectories=%v, want true, true", called, gotOpts.CreateDirectories)
+		}
+	})
+
+	t.Run("backup_extension_storage_offline_create_directories", func(t *testing.T) {
+		post := make(chan func(), 16)
+		a := &app{
+			cfg:         &config{OfflineDir: t.TempDir()},
+			offlineRoot: t.TempDir(),
+			dial:        connect.NewDialer(t.TempDir()),
+			sessionCtx:  context.Background(),
+			post:        func(fn func()) { post <- fn },
+			backupView:  &backupView{},
+			browse:      &browse{},
+			conn:        stubExtUploadConn{},
+		}
+
+		var gotSaveOpts mygo.SaveDialogOptions
+		var saveCalled bool
+		a.shell.saveCover = func(opts mygo.SaveDialogOptions) (string, error) {
+			saveCalled = true
+			gotSaveOpts = opts
+			return "", nil
+		}
+		a.createBackup()
+		runPosts(t, post, "createBackup", func() bool { return !a.backupView.creating && a.inflight.Load() == 0 })
+		if !saveCalled || !gotSaveOpts.CreateDirectories {
+			t.Fatalf("createBackup called=%v CreateDirectories=%v, want true, true", saveCalled, gotSaveOpts.CreateDirectories)
+		}
+
+		var gotOpenOpts mygo.OpenDialogOptions
+		var openCalled bool
+		a.shell.openFile = func(opts mygo.OpenDialogOptions) ([]string, error) {
+			openCalled = true
+			gotOpenOpts = opts
+			return nil, nil
+		}
+
+		a.pickRestoreFile()
+		runPosts(t, post, "pickRestoreFile", func() bool { return !a.backupView.checking && a.inflight.Load() == 0 })
+		if !openCalled || gotOpenOpts.Directory || gotOpenOpts.CreateDirectories {
+			t.Fatalf("pickRestoreFile called=%v Directory=%v CreateDirectories=%v, want true, false, false", openCalled, gotOpenOpts.Directory, gotOpenOpts.CreateDirectories)
+		}
+
+		openCalled = false
+		gotOpenOpts = mygo.OpenDialogOptions{}
+		a.pickExtensionFile()
+		runPosts(t, post, "pickExtensionFile", func() bool { return a.browse.extAction == "" && a.inflight.Load() == 0 })
+		if !openCalled || gotOpenOpts.Directory || gotOpenOpts.CreateDirectories {
+			t.Fatalf("pickExtensionFile called=%v Directory=%v CreateDirectories=%v, want true, false, false", openCalled, gotOpenOpts.Directory, gotOpenOpts.CreateDirectories)
+		}
+
+		openCalled = false
+		gotOpenOpts = mygo.OpenDialogOptions{}
+		a.pickStorage(moveShiki, t.TempDir())
+		runPosts(t, post, "pickStorage", func() bool { return !a.storage.checking && a.inflight.Load() == 0 })
+		if !openCalled || !gotOpenOpts.Directory || !gotOpenOpts.CreateDirectories {
+			t.Fatalf("pickStorage called=%v Directory=%v CreateDirectories=%v, want true, true, true", openCalled, gotOpenOpts.Directory, gotOpenOpts.CreateDirectories)
+		}
+
+		openCalled = false
+		gotOpenOpts = mygo.OpenDialogOptions{}
+		if err := a.pickOfflineDir(); err != nil {
+			t.Fatal(err)
+		}
+		runPosts(t, post, "pickOfflineDir", func() bool { return !a.offlinePicking && !a.offlineMoving && a.inflight.Load() == 0 })
+		if !openCalled || !gotOpenOpts.Directory || !gotOpenOpts.CreateDirectories {
+			t.Fatalf("pickOfflineDir called=%v Directory=%v CreateDirectories=%v, want true, true, true", openCalled, gotOpenOpts.Directory, gotOpenOpts.CreateDirectories)
+		}
+	})
+
+	t.Run("direct_wrappers_and_coverActions_fallback", func(t *testing.T) {
+		var gotOpen mygo.OpenDialogOptions
+		var gotSave mygo.SaveDialogOptions
+		a := &app{
+			shell: shell{
+				openFile: func(opts mygo.OpenDialogOptions) ([]string, error) {
+					gotOpen = opts
+					return nil, nil
+				},
+				saveCover: func(opts mygo.SaveDialogOptions) (string, error) {
+					gotSave = opts
+					return "", nil
+				},
+			},
+		}
+
+		_, _ = a.openDialog()(mygo.OpenDialogOptions{Directory: true})
+		if !gotOpen.CreateDirectories {
+			t.Fatal("openDialog(Directory: true) should set CreateDirectories=true")
+		}
+
+		_, _ = a.openDialog()(mygo.OpenDialogOptions{Directory: false})
+		if gotOpen.CreateDirectories {
+			t.Fatal("openDialog(Directory: false) should keep CreateDirectories=false")
+		}
+
+		_, _ = a.saveDialog(saveKindImage)(mygo.SaveDialogOptions{})
+		if !gotSave.CreateDirectories {
+			t.Fatal("saveDialog(saveKindImage) should set CreateDirectories=true")
+		}
+
+		_, _ = a.saveDialog(saveKindBackup)(mygo.SaveDialogOptions{})
+		if !gotSave.CreateDirectories {
+			t.Fatal("saveDialog(saveKindBackup) should set CreateDirectories=true")
+		}
+
+		var directCoverOpts mygo.SaveDialogOptions
+		ca := coverActions{
+			ctx:      context.Background(),
+			later:    func(fn func() func()) { fn() },
+			messages: zh,
+			saveDialog: func(opts mygo.SaveDialogOptions) (string, error) {
+				directCoverOpts = opts
+				return "", nil
+			},
+		}
+		ca.save("虚构作品", "/cover.png")
+		if !directCoverOpts.CreateDirectories {
+			t.Fatal("coverActions.save should set CreateDirectories=true in saveOpts")
+		}
+	})
+}
+
 func TestFileDialogReentryProtectionAndMultiPageSave(t *testing.T) {
 	t.Run("coverSave_blocks_concurrent_reentry_and_reports_busy", func(t *testing.T) {
 		h := detailHarness(t, 3)

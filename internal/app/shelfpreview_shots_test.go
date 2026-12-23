@@ -30,7 +30,13 @@ func shelfPreviewShots(t *testing.T) (*workShelf, string) {
 		n := 6 + i*3
 		srcs = append(srcs, unifiedSource{source: []string{"竹林书屋", "星火书社"}[i%2], title: title, chapters: numbered("第%d话", 1, n), read: numbered("第%d话", 1, n*(i%4)/4)})
 	}
-	w := newWorkShelf(t, unifiedBook(srcs...), []int{1, 0})
+	book := withHistory(unifiedBook(srcs...), 0, 1, 1_780_000_000_000)
+	for i := range titles {
+		if n := (6 + i*3) * (i % 4) / 4; n > 0 {
+			book = withHistory(book, i+1, n-1, 1_780_000_000_000+int64(i)*1000)
+		}
+	}
+	w := newWorkShelf(t, book, []int{1, 0})
 	icon := "flame"
 	if _, err := w.s.Admin().CreateShelf(t.Context(), api.SaveShelf{Name: "攒着看", Icon: &icon, Match: "all", Position: 1, Rules: []api.ShelfRule{{Field: "unread", Op: "gte", Number: 5}, {Field: "started", Op: "is"}}}); err != nil {
 		t.Fatal(err)

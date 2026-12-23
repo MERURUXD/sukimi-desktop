@@ -667,7 +667,6 @@ func (a *app) shelvesPage() {
 				})
 			})
 		})
-		a.shelfEditorSheet()
 	})
 }
 
@@ -769,9 +768,10 @@ func (a *app) shelfPlainRow(key shelfKey, reveal func() bool) {
 		return [2]bool{i <= 0, i == len(group)-1}
 	})
 	ui.DynamicOn(look, func(l shelfRowLook) {
+		tk := kitTokens()
 		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Icon(shelfSVG(l.icon, false)).Style(style.Width(18), style.Height(18), style.NoShrink(true))
-			rowText(l.name, l.note, style.Palette.TextMuted)
+			rowText(l.name, l.note, mutedTextColor(tk))
 			// Hidden with opacity, so Tab still reaches the buttons and reveals them.
 			ui.Row().Style(style.Gap(2), style.NoShrink(true), style.Opacity(func() float32 { return float32(b2i(reveal())) }), ui.Animate(&popPeekTransition)).Children(func() {
 				tool := func(name, label string, icon *ui.SVG, off func() bool, do func()) ui.Element {
@@ -813,8 +813,9 @@ func (a *app) shelfDeleteRow(key shelfKey) {
 	case shelfDiscarded:
 		hint = m.ShelfDeleteDiscardedHint()
 	}
+	tk := kitTokens()
 	ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
-		rowText(m.SettingsCategoryDeletePrompt(b.label(m)), hint, style.Palette.TextMuted)
+		rowText(m.SettingsCategoryDeletePrompt(b.label(m)), hint, mutedTextColor(tk))
 		softButton(m.CommonCancel()).Key("shelf-delete-cancel").OnClick(act(a.shelfManage.close)).AutoFocus()
 		kitButton(m.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, DisabledFn: live(a.shelfManageOff)}).
 			Key("shelf-delete-confirm").OnClick(act(a.deleteShelf))
@@ -876,6 +877,12 @@ func shelfIconPicker(m locales.Messages, icon *string, off func() bool, picked f
 				style.Width(shelfIconCell), style.Height(shelfIconCell), style.Radius(shelfIconCell/2), style.Align(style.Center), style.Justify(style.Center),
 				style.TextColor(tk.InkSecondary), style.Hover(style.Background(tk.SurfaceHover)),
 				style.When(on, style.Background(tk.Accent), style.TextColor(tk.InkOnAccent)), ui.Animate(&kitColorTransition))
+			if tk.HighContrast {
+				// Reserve a 1 DIP border in idle state so hover/selected border swaps do not shift neighboring icons.
+				b.Style(style.BorderWidth(1), style.BorderColor(style.Transparent),
+					style.Hover(style.BorderColor(tk.Border)),
+					style.When(on, style.BorderColor(tk.Border)))
+			}
 			b.Disabled(off).OnClick(act(func() {
 				*icon = name
 				if picked != nil {

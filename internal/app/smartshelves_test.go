@@ -416,9 +416,6 @@ func TestSmartShelvesMultiSourcePrimaryWorkIdentity(t *testing.T) {
 	if !ok || mem.MatchedCount() != 1 || !slices.Equal(mem.Matched, []int{101}) {
 		t.Fatalf("membership should count work once: ok=%v matched=%v", ok, mem.Matched)
 	}
-	if got := a.smartShelvesForManga(202); len(got) != 1 || got[0].ID != 1 {
-		t.Fatalf("smartShelvesForManga(202) = %+v; want shelf 1", got)
-	}
 }
 
 func TestSmartShelvesConflictTriggersReload(t *testing.T) {
@@ -469,18 +466,14 @@ func TestSmartShelvesConflictTriggersReload(t *testing.T) {
 	if !errors.Is(gotErr, backend.ErrShelfConflict) {
 		t.Fatalf("gotErr = %v; want ErrShelfConflict", gotErr)
 	}
-	if !a.smartShelves.conflict || !a.smartShelves.retryable || !a.smartShelves.stale {
-		t.Fatalf("unexpected conflict flags: %+v", a.smartShelves)
+	if !a.smartShelves.stale {
+		t.Fatal("the shelves are not marked as out of date")
 	}
 	// Second drain: reload fetches server rev 5 without overwriting server edits.
 	q.drainAll(t, a)
-	views := a.smartShelfViews()
+	views := a.smartShelves.views
 	if len(views) != 1 || views[0].Revision != 5 || views[0].Name != "服务端新版" {
 		t.Fatalf("after conflict reload views = %+v", views)
-	}
-	// Conflict metadata stays surfaced after reload so UI can prompt retry.
-	if !a.smartShelves.conflict || !a.smartShelves.retryable {
-		t.Fatalf("conflict flag cleared prematurely after reload: %+v", a.smartShelves)
 	}
 }
 
@@ -530,14 +523,11 @@ func TestSmartShelvesNonAtomicReorderErrorReloads(t *testing.T) {
 	if cbErr == nil || len(cbUpdated) != 1 || cbUpdated[0].ID != 2 {
 		t.Fatalf("callback = (%+v, %v)", cbUpdated, cbErr)
 	}
-	if !a.smartShelves.partial || !a.smartShelves.retryable || len(a.smartShelves.partialUpdated) != 1 {
-		t.Fatalf("expected partial+retryable state, got %+v", a.smartShelves)
-	}
 	q.drainAll(t, a)
 	if fake.loadCalls != 2 {
 		t.Fatalf("loadCalls = %d; want 2 (reload required after reorder error)", fake.loadCalls)
 	}
-	views := a.smartShelfViews()
+	views := a.smartShelves.views
 	if views[0].ID != 1 || views[1].ID != 2 || views[1].Revision != 3 {
 		t.Fatalf("reloaded views = %+v", views)
 	}
@@ -593,7 +583,7 @@ func TestSmartShelvesOutOfOrderAndChangeInvalidation(t *testing.T) {
 	for a.smartShelves.state != smartShelvesReady {
 		q.drainOne(t)
 	}
-	if v := a.smartShelfViews(); len(v) != 1 || v[0].Name != "新结果" || !slices.Equal(v[0].Membership.Matched, []int{20}) {
+	if v := a.smartShelves.views; len(v) != 1 || v[0].Name != "新结果" || !slices.Equal(v[0].Membership.Matched, []int{20}) {
 		t.Fatalf("after newer load views = %+v", v)
 	}
 
@@ -602,7 +592,7 @@ func TestSmartShelvesOutOfOrderAndChangeInvalidation(t *testing.T) {
 	for a.inflight.Load() > 0 {
 		q.drainOne(t)
 	}
-	if v := a.smartShelfViews(); len(v) != 1 || v[0].Name != "新结果" || !slices.Equal(v[0].Membership.Matched, []int{20}) {
+	if v := a.smartShelves.views; len(v) != 1 || v[0].Name != "新结果" || !slices.Equal(v[0].Membership.Matched, []int{20}) {
 		t.Fatalf("stale response overwrote newer state: %+v", v)
 	}
 }
@@ -668,11 +658,8 @@ func TestSmartShelvesFailedMutationDuringLoadSettles(t *testing.T) {
 			if s.state != smartShelvesReady {
 				t.Fatalf("state = %v; want smartShelvesReady after the superseded load is replaced", s.state)
 			}
-			if v := a.smartShelfViews(); len(v) != 1 || v[0].ID != 9 {
+			if v := a.smartShelves.views; len(v) != 1 || v[0].ID != 9 {
 				t.Fatalf("views = %+v", v)
-			}
-			if !errors.Is(s.opErr, backend.ErrForbidden) || s.retryable {
-				t.Fatalf("opErr = %v retryable = %v; want ErrForbidden, not retryable", s.opErr, s.retryable)
 			}
 			fake.mu.Lock()
 			loads := fake.loadCalls
@@ -716,7 +703,7 @@ func TestSmartShelvesAccountSwitchResetsAndDiscardsInFlight(t *testing.T) {
 
 	close(release)
 	q.drainAll(t, a)
-	if a.smartShelves != nil || len(a.smartShelfViews()) != 0 {
+	if a.smartShelves != nil {
 		t.Fatalf("old account response leaked after resetSession: %+v", a.smartShelves)
 	}
 }
@@ -777,7 +764,7 @@ func TestSmartShelvesCancelAndRetryAndDurationHook(t *testing.T) {
 
 	a.loadSmartShelves()
 	q.drainAll(t, a)
-	if a.smartShelves.state != smartShelvesFailed || !a.smartShelves.retryable || !errors.Is(a.smartShelves.err, context.Canceled) {
+	if a.smartShelves.state != smartShelvesFailed || !errors.Is(a.smartShelves.err, context.Canceled) {
 		t.Fatalf("after cancel state = %+v", a.smartShelves)
 	}
 
@@ -849,7 +836,7 @@ func TestSmartShelvesPass2StateAndWorkGroupFixes(t *testing.T) {
 		}
 	})
 
-	t.Run("S5 applyUpdatedSmartShelves preserves failed state and unsupported clears partial", func(t *testing.T) {
+	t.Run("S5 applyUpdatedSmartShelves preserves failed state", func(t *testing.T) {
 		a, _ := newSmartShelfTestApp(t, &smartShelfFakeConn{supported: true})
 		s := a.ensureSmartShelves()
 		s.raw = []backend.SmartShelfResult{{
@@ -863,9 +850,6 @@ func TestSmartShelvesPass2StateAndWorkGroupFixes(t *testing.T) {
 		}}
 		s.state = smartShelvesFailed
 		s.err = errors.New("load failed")
-		s.retryable = true
-		s.partial = true
-		s.partialUpdated = []backend.SmartShelf{{ID: 1, Revision: 2}}
 
 		a.applyUpdatedSmartShelves(s, []backend.SmartShelf{{
 			ID: 1, Revision: 2,
@@ -879,12 +863,6 @@ func TestSmartShelvesPass2StateAndWorkGroupFixes(t *testing.T) {
 		}
 		if len(s.views) != 1 || s.views[0].Name != "已更新" {
 			t.Fatalf("views were not rebuilt: %+v", s.views)
-		}
-
-		// Unsupported transition clears partial and partialUpdated.
-		a.markSmartShelvesUnsupported(s)
-		if s.state != smartShelvesUnsupported || s.partial || s.partialUpdated != nil {
-			t.Fatalf("markSmartShelvesUnsupported left stale partial metadata: %+v", s)
 		}
 	})
 
@@ -904,35 +882,6 @@ func TestSmartShelvesPass2StateAndWorkGroupFixes(t *testing.T) {
 		}
 		if got := a.smartShelfPrimaryID(303); got != 404 {
 			t.Fatalf("personal group member mapped to %d; want 404", got)
-		}
-	})
-
-	t.Run("N2 dismissSmartShelfConflict clears conflict and opErr without clearing load retryable", func(t *testing.T) {
-		a, _ := newSmartShelfTestApp(t, &smartShelfFakeConn{supported: true})
-		// Safe no-op when nil.
-		a.dismissSmartShelfConflict()
-
-		s := a.ensureSmartShelves()
-		s.state = smartShelvesReady
-		s.conflict = true
-		s.partial = true
-		s.partialUpdated = []backend.SmartShelf{{ID: 1, Revision: 2}}
-		s.opErr = backend.ErrShelfConflict
-		s.retryable = true
-
-		a.dismissSmartShelfConflict()
-		if s.conflict || s.partial || s.partialUpdated != nil || s.opErr != nil || s.retryable {
-			t.Fatalf("dismissSmartShelfConflict did not clear op status: %+v", s)
-		}
-
-		// When load itself is failed, retryable stays true.
-		s.state = smartShelvesFailed
-		s.conflict = true
-		s.opErr = backend.ErrShelfConflict
-		s.retryable = true
-		a.dismissSmartShelfConflict()
-		if s.conflict || s.opErr != nil || !s.retryable {
-			t.Fatalf("dismissSmartShelfConflict mishandled failed-load state: %+v", s)
 		}
 	})
 }

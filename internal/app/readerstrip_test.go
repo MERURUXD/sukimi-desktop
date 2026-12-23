@@ -89,8 +89,9 @@ func TestStripRetryAfterPrependReloadsFailedPage(t *testing.T) {
 func TestStripBottomShortPagesForwardTurn(t *testing.T) {
 	h := stripHarness(t, 6, 400, 150)
 	r := h.a.reader
+	// Pages landing after the scroll would grow the list and push the end out of view.
+	h.until("pages and chapter list to load", func() bool { return h.a.inflight.Load() == 0 })
 	h.stripToEnd()
-	h.until("chapter list check to finish", func() bool { return h.a.inflight.Load() == 0 })
 	if !r.seesEnd() || r.index >= len(r.pages)-1 {
 		t.Fatalf("expected bottom with multiple short pages visible: seesEnd=%v index=%d last=%d", r.seesEnd(), r.index, len(r.pages)-1)
 	}

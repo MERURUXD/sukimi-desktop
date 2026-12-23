@@ -36,6 +36,15 @@ func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 	wrap := ui.Box().Style(style.Width(style.Fill))
 	wrap.OnHover(hov.Set)
 	wrapSize := wrap.Size()
+	under := false
+	slide := func(on bool) {
+		if on != under {
+			under = on
+			a.stripsUnder.Update(func(n int) int { return n + 2*b2i(on) - 1 })
+		}
+	}
+	ui.Watch(func() bool { return scroll.X() > 0 }, func(on, _ bool) { slide(on) })
+	ui.OnCleanup(func() { slide(false) })
 	wrap.Children(func() {
 		track := ui.Row().Label(label).Style(
 			style.Overflow(style.ScrollX), style.Gap(stripTileGap), style.Align(style.Start),

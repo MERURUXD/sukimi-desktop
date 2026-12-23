@@ -3,11 +3,13 @@ package app
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/png"
 	"log"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +21,8 @@ import (
 	"github.com/MERURUXD/shiki/shikitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -902,4 +906,153 @@ func TestStripFinishKeepsProgressOnResize(t *testing.T) {
 	if got := h.saves(); !slices.Equal(got, saves) {
 		t.Fatalf("progress was recorded while the completion screen was open: %v → %v", saves, got)
 	}
+}
+
+// On the completion screen for a finished work with unread chapters, a long unread chapter title must not
+// push the action button outside the viewport or squash the unread count text into a narrow vertical column.
+func TestEndUnreadLongChapterTitleLayout(t *testing.T) {
+	const (
+		longChapterZH = "第 142 话 特别纪念超长副标题：在星辰坠落的黄昏海岸与久别重逢的伙伴再次约定明天（前后篇完全收录修订版）"
+		longChapterEN = "Chapter 142: Special Commemorative Extended Subtitle — Making Another Promise at the Starlit Twilight Coast (Complete Revised Edition)"
+	)
+	shotDir := os.Getenv("SUKIMI_END_SHOT_DIR")
+
+	cases := []struct {
+		name    string
+		width   float32
+		height  float32
+		locale  string
+		theme   *ui.Theme
+		chapter string
+	}{
+		{"860-zh-light", 860, 720, "zh-Hans", lightTheme, longChapterZH},
+		{"860-zh-dark", 860, 720, "zh-Hans", darkTheme, longChapterZH},
+		{"860-en-light", 860, 720, "en", lightTheme, longChapterEN},
+		{"860-en-dark", 860, 720, "en", darkTheme, longChapterEN},
+		{"1100-en-light", 1100, 720, "en", lightTheme, longChapterEN},
+		{"1100-en-dark", 1100, 720, "en", darkTheme, longChapterEN},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &detail{
+				m:      labManga(9510, "星海旅人"),
+				status: backend.StatusCompleted,
+				chapters: []chapter{
+					{id: 1, name: tc.chapter, read: false},
+					{id: 2, name: "第 143 话", read: false},
+					{id: 3, name: "最终话 尾声", read: true},
+				},
+			}
+			last := step{d: d, id: 3}
+			end := &readerEnd{last: last, spent: 18 * time.Minute, timed: true}
+			cfg := &config{ReaderBg: "auto"}
+			r := &reader{d: d, mode: "ltr", cfg: cfg, end: end}
+			a := &app{
+				cfg:          cfg,
+				section:      "library",
+				screen:       screenReader,
+				reader:       r,
+				reduceMotion: true,
+			}
+
+			tt := ui.NewTester(func() {
+				c := ui.Current()
+				c.SetTheme(tc.theme)
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					a.endView(end)
+				})
+			}, tc.width, tc.height)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			if shotDir != "" {
+				if err := os.MkdirAll(shotDir, 0o755); err != nil {
+					t.Fatalf("mkdir %s: %v", shotDir, err)
+				}
+				f, err := os.Create(filepath.Join(shotDir, tc.name+".png"))
+				if err != nil {
+					t.Fatalf("create shot: %v", err)
+				}
+				if err := png.Encode(f, tt.Image()); err != nil {
+					f.Close()
+					t.Fatalf("encode shot: %v", err)
+				}
+				f.Close()
+			}
+
+			m := locales.In(tc.locale)
+			unreadText := m.ReaderEndUnread(2)
+			readLabel := m.ReaderEndRead(tc.chapter)
+
+			unreadRect, ok := tt.Find(unreadText)
+			if !ok {
+				t.Fatalf("missing unread count %q; texts=%q", unreadText, tt.Texts())
+			}
+			btnRect, ok := tt.Find(readLabel)
+			if !ok {
+				t.Fatalf("missing read button %q; texts=%q", readLabel, tt.Texts())
+			}
+
+			const padX = float32(24)
+			t.Logf("unread=%+v btn=%+v viewport=%.0fx%.0f", unreadRect, btnRect, tc.width, tc.height)
+
+			// Unread count must stay single-line and readable, not squashed into a tall narrow strip.
+			if unreadRect.H > 32 {
+				t.Errorf("unread count %q wrapped/squashed vertically: W=%.1f H=%.1f (want H<=32)", unreadText, unreadRect.W, unreadRect.H)
+			}
+			if unreadRect.W < 40 {
+				t.Errorf("unread count %q squashed horizontally: W=%.1f H=%.1f (want W>=40)", unreadText, unreadRect.W, unreadRect.H)
+			}
+
+			// Read button must stay inside the horizontal safe area and not overlap the unread count.
+			if btnRect.X < padX {
+				t.Errorf("read button overflows left safe area: left=%.1f < %.1f", btnRect.X, padX)
+			}
+			if btnRight := btnRect.X + btnRect.W; btnRight > tc.width-padX {
+				t.Errorf("read button overflows right safe area: right=%.1f > %.1f (overflow +%.1fpx)", btnRight, tc.width-padX, btnRight-(tc.width-padX))
+			}
+			if unreadRect.X < padX {
+				t.Errorf("unread count overflows left safe area: left=%.1f < %.1f", unreadRect.X, padX)
+			}
+			if btnRect.X < unreadRect.X+unreadRect.W-0.5 {
+				t.Errorf("read button overlaps unread count: unread right=%.1f, btn left=%.1f", unreadRect.X+unreadRect.W, btnRect.X)
+			}
+		})
+	}
+
+	// Short chapter title should keep its compact natural width rather than stretching to the max row width.
+	t.Run("short-chapter-compact", func(t *testing.T) {
+		d := &detail{
+			m:      labManga(9511, "星海旅人"),
+			status: backend.StatusCompleted,
+			chapters: []chapter{
+				{id: 1, name: "第 1 话", read: false},
+				{id: 2, name: "第 2 话", read: true},
+			},
+		}
+		last := step{d: d, id: 2}
+		end := &readerEnd{last: last, spent: 5 * time.Minute, timed: true}
+		cfg := &config{ReaderBg: "auto"}
+		r := &reader{d: d, mode: "ltr", cfg: cfg, end: end}
+		a := &app{cfg: cfg, section: "library", screen: screenReader, reader: r, reduceMotion: true}
+
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			c.SetTheme(lightTheme)
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				a.endView(end)
+			})
+		}, 860, 720)
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+
+		btnRect, ok := tt.Find(zh.ReaderEndRead("第 1 话"))
+		if !ok {
+			t.Fatalf("missing short chapter button; texts=%q", tt.Texts())
+		}
+		if btnRect.W > 200 {
+			t.Errorf("short chapter button stretched unexpectedly: %s", fmt.Sprintf("W=%.1f", btnRect.W))
+		}
+	})
 }

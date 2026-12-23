@@ -25,6 +25,7 @@ const (
 	swipeBand     = 0.55                   // resistance coefficient when there is no neighboring screen
 	swipeQuiet    = 200 * time.Millisecond // infer lift after this quiet interval only for unphased gestures
 	wheelTurn     = 90                     // DIPs accumulated from an unphased high-resolution vertical wheel before turning one screen
+	wheelQuiet    = 800 * time.Millisecond // reset partial high-resolution wheel accumulation after this quiet interval
 	pageGap       = 24                     // gap between adjacent screens during a swipe
 )
 
@@ -241,7 +242,7 @@ func (r *reader) wheelStep(dy float32, now time.Time) int {
 	if dy == 0 {
 		return 0
 	}
-	if (!r.wheelAt.IsZero() && now.Sub(r.wheelAt) > swipeQuiet) || (r.wheelAcc != 0 && sign(r.wheelAcc) != sign(dy)) {
+	if (!r.wheelAt.IsZero() && now.Sub(r.wheelAt) > wheelQuiet) || (r.wheelAcc != 0 && sign(r.wheelAcc) != sign(dy)) {
 		r.wheelAcc = 0
 	}
 	r.wheelAcc += dy
@@ -318,6 +319,7 @@ func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
 
 // beginSwipe resolves any earlier gesture that never reported release, using its last movement as the lift time.
 func (a *app) beginSwipe(phased bool, now time.Time) {
+	a.reader.resetWheel()
 	s := &a.reader.swipe
 	if s.down {
 		a.releaseSwipe(s.last, now, true)

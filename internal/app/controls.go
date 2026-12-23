@@ -66,13 +66,14 @@ func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
 }
 
 func tintedGlassButton(b ui.Element, tint style.Color) ui.Element {
-	g := liquid{interactive: true, role: glassClear, tint: tint}
+	g := liquid{interactive: true, role: glassClear, tint: tint, ground: flatGround}
 	return b.Material(g).Style(style.Background(style.Transparent), style.BorderWidth(1), style.BorderColor(style.Transparent))
 }
 
 // glassToggle is a glassButton whose material follows its on state.
 func glassToggle(b ui.Element, t *ui.Theme, on func() bool) ui.Element {
-	ui.Effect(func() { glassButton(b, t, on()) })
+	ground := flatGround
+	ui.Effect(func() { onFlat(ground, func() { glassButton(b, t, on()) }) })
 	return b
 }
 
@@ -100,6 +101,8 @@ type capsuleTabsOpts struct {
 	Fill bool
 	// With Fill, FitText allocates label widths first, then shares leftover space so longer translations are not unnecessarily truncated.
 	FitText bool
+	// FocusRef, when non-nil, receives a resolver returning the active (or first) tab segment element for keyboard focus entry.
+	FocusRef *func() ui.Element
 	// Motion carries the thumb over to the tabs that replace these, so it slides on from where it was.
 	Motion *capsuleMotion
 }
@@ -582,6 +585,18 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			})
 		}
 	})
+	if opts.FocusRef != nil {
+		*opts.FocusRef = func() ui.Element {
+			idx := sig.Peek()
+			if idx >= 0 && idx < len(segEls) && segEls[idx].Valid() {
+				return segEls[idx]
+			}
+			if len(segEls) > 0 && segEls[0].Valid() {
+				return segEls[0]
+			}
+			return ui.Element{}
+		}
+	}
 
 	trackSize := track.Size()
 	ui.Watch(trackSize.Get, func(sz, _ ui.Size) {

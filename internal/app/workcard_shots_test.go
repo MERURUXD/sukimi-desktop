@@ -138,7 +138,7 @@ func TestLibraryWorkLabShot(t *testing.T) {
 	if dir == "" {
 		t.Skip("Only runs when exporting library screenshots")
 	}
-	epoch = ui.NewSignal(0)
+	resetEpoch()
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, 1280, 820)

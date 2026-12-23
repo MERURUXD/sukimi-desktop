@@ -133,6 +133,7 @@ func (a *app) followPendingLink() {
 
 func (a *app) followLink(l deepLink) {
 	// A new link invalidates any pending chapter-list request that would open the reader, including a request from an earlier link.
+	a.cancelReaderRequest()
 	a.readerRequest++
 	if a.screen == screenReader {
 		a.leaveReader()

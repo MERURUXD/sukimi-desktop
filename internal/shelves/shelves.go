@@ -167,17 +167,6 @@ func HasUnknownRule(rules []backend.SmartShelfRule) bool {
 	})
 }
 
-// IsKnownBackgroundBlock reports whether block is empty or a recognized Shiki
-// BackgroundBlock reason.
-func IsKnownBackgroundBlock(block string) bool {
-	switch block {
-	case BlockNone, BlockMissingCategory, BlockInvalidRule, BlockClientOnly, BlockDownloadDependent:
-		return true
-	default:
-		return false
-	}
-}
-
 // ValidateRule validates one smart shelf rule.
 //
 // Known fields must pair with their valid operators and value constraints.
@@ -670,16 +659,6 @@ func EvaluateResult(r backend.SmartShelfResult, durationFn WorkDurationFunc) She
 		SafeForAutoDownload: safe,
 		BlockReason:         blockReason,
 	}
-}
-
-// SortShelves sorts shelves in place by Position ascending, then ID ascending.
-func SortShelves(list []backend.SmartShelf) {
-	slices.SortFunc(list, func(a, b backend.SmartShelf) int {
-		if c := cmp.Compare(a.Position, b.Position); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.ID, b.ID)
-	})
 }
 
 // SortResults sorts shelf results in place by Position ascending, then ID ascending.

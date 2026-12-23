@@ -43,6 +43,7 @@ type homePage struct {
 	drag        homeDrag
 	scroll      *ui.ScrollState
 	viewport    ui.Element // Home scroll viewport, whose visible bounds determine the calendar popup placement.
+	rebuilds    int        // Tests bump it to rebuild every card and compare it with what the signatures kept.
 }
 
 // Store no manga pointer: Recent Reads can arrive before the library, so resolve the ID through mangaRef each frame.
@@ -114,10 +115,14 @@ func (a *app) loadHome(p *homePage) {
 	})
 }
 
-func (a *app) syncHomeHide() {
-	if p := a.homePage; p != nil && p.recent != nil && p.hideKey != a.homeHideKey() {
-		a.fillHome(p)
+// syncHomeHide refilters Home after NSFW settings or marks change and reports whether it did.
+func (a *app) syncHomeHide() bool {
+	p := a.homePage
+	if p == nil || p.recent == nil || p.hideKey == a.homeHideKey() {
+		return false
 	}
+	a.fillHome(p)
+	return true
 }
 
 // fillHome reapplies the NSFW visibility filter before choosing resume and weekly reads, so later eligible entries fill any gaps.
@@ -198,7 +203,10 @@ func (a *app) homeView() {
 	a.syncHomeHide()
 	ui.Watch(epoch.Get, func(_, _ int) {
 		a.openHome()
-		a.syncHomeHide()
+		if a.syncHomeHide() {
+			// The cards may have been laid out from the old filter before this watcher ran.
+			touch()
+		}
 	})
 	box := ui.Box().Style(style.Grow(1))
 	boxSize := box.Size()

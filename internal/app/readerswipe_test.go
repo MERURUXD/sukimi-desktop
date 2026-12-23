@@ -292,7 +292,7 @@ func TestVerticalSwipeTurnsOnlyWhenOn(t *testing.T) {
 	if h.a.cfg.swipeVertical() {
 		t.Fatal("Vertical swipe page turns should be disabled by default")
 	}
-	if h.a.pagedScroll(ui.ScrollEvent{X: 500, Y: 400, DY: 30, Precise: true, Phase: ui.ScrollBegan}, testerNow(h.tt)) {
+	if h.a.pagedScroll(ui.ScrollEvent{X: 500, Y: 400, DY: 30, Precise: true}, testerNow(h.tt)) {
 		t.Error("Vertical swipe should not be consumed when the setting is off")
 	}
 	h.lift()
@@ -582,39 +582,62 @@ func TestSwipeCompletionVertical(t *testing.T) {
 	}
 }
 
+func TestUnphasedVerticalSwipeFollowsAndTurnsOnceWhenOn(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	act(func() { h.a.setSwipeVertical(true) })()
+	h.unphased(0, 300, 10)
+	if r.index != 0 {
+		t.Fatalf("Unphased vertical swipe turned before quiet release: %d", r.index)
+	}
+	if off, moving := r.shift(testerNow(h.tt), false); !moving || off >= 0 || !r.swipe.shownVertical() {
+		t.Fatalf("Unphased vertical swipe did not follow fingers vertically: off=%v moving=%v vertical=%v", off, moving, r.swipe.shownVertical())
+	}
+	if ss := r.screens(testerNow(h.tt), false); len(ss) != 2 || !r.swipe.shownVertical() {
+		t.Fatalf("Unphased vertical swipe did not reveal the next page below: %+v", ss)
+	}
+	h.tt.Advance(swipeQuiet)
+	h.tt.Frame()
+	if r.index != 1 {
+		t.Fatalf("Unphased vertical swipe should turn exactly one page after quiet release, got %d", r.index)
+	}
+}
+
 func TestHighResWheelTurnsWhenVerticalSwipeOff(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	if h.a.cfg.swipeVertical() {
 		t.Fatal("Vertical swipe page turns should be disabled by default")
 	}
-	// Below threshold: two 30 DIP ticks should be consumed without turning.
+	// Below threshold: two 30 DIP ticks accumulate without turning or consuming.
 	for range 2 {
-		if !h.a.pagedScroll(ui.ScrollEvent{X: swipeAt.X, Y: swipeAt.Y, DY: 30, Precise: true}, testerNow(h.tt)) {
-			t.Fatal("High-res vertical wheel event was not consumed")
+		if h.a.pagedScroll(ui.ScrollEvent{X: swipeAt.X, Y: swipeAt.Y, DY: 30, Precise: true}, testerNow(h.tt)) {
+			t.Fatal("Sub-threshold unphased vertical event should not be consumed")
 		}
 		h.tt.Frame()
 	}
 	if r.index != 0 {
 		t.Fatalf("Sub-threshold wheel ticks turned the page early: %d", r.index)
 	}
-	// Third 30 DIP tick crosses the threshold and turns forward one page.
+	// Third 30 DIP tick crosses the threshold, consumes the event, and turns forward one page.
 	if !h.a.pagedScroll(ui.ScrollEvent{X: swipeAt.X, Y: swipeAt.Y, DY: 30, Precise: true}, testerNow(h.tt)) {
-		t.Fatal("High-res vertical wheel event was not consumed")
+		t.Fatal("Threshold-crossing high-res vertical wheel event was not consumed")
 	}
 	h.tt.Frame()
 	if r.index != 1 {
 		t.Fatalf("Accumulated high-res wheel ticks did not turn forward: %d", r.index)
 	}
-	// Three -30 DIP ticks turn back to page 0.
-	for range 3 {
+	// Slow notch-by-notch scrolling (300ms apart, > swipeQuiet and < wheelQuiet) still turns back to page 0.
+	for i := range 3 {
+		if i > 0 {
+			h.tt.Advance(300 * time.Millisecond)
+		}
 		h.tt.Wheel(swipeAt, 0, -30, true, 0)
 	}
 	if r.index != 0 {
-		t.Fatalf("Accumulated upward high-res wheel ticks did not turn back: %d", r.index)
+		t.Fatalf("Slow upward high-res wheel ticks did not turn back: %d", r.index)
 	}
-	// Pause longer than swipeQuiet clears partial accumulation.
+	// Pause longer than wheelQuiet clears partial accumulation.
 	h.tt.Wheel(swipeAt, 0, 60, true, 0)
-	h.tt.Advance(swipeQuiet + 20*time.Millisecond)
+	h.tt.Advance(wheelQuiet + 20*time.Millisecond)
 	h.tt.Wheel(swipeAt, 0, 60, true, 0)
 	if r.index != 0 {
 		t.Fatalf("Stale partial wheel accumulation carried across quiet pause: %d", r.index)
@@ -669,6 +692,28 @@ func TestHighResWheelZoomAndOverflowPan(t *testing.T) {
 		h.tt.Wheel(swipeAt, 0, 30, true, 0)
 		if r.index != 0 {
 			t.Fatalf("Partial wheel accumulation survived zoom reset: %d", r.index)
+		}
+	})
+
+	t.Run("high-res wheel during zoom glide settles glide before panning", func(t *testing.T) {
+		h, r := swipeReader(t, "ltr")
+		h.tt.ClickAt(swipeAt)
+		h.tt.ClickAt(swipeAt)
+		h.tt.Advance(zoomGlideTime / 4)
+		now := testerNow(h.tt)
+		before, moving := r.shownPose(now)
+		if !moving || before.zoom <= 1 {
+			t.Fatalf("Expected active zoom-in glide, got pose=%+v moving=%v", before, moving)
+		}
+		h.a.pagedScroll(ui.ScrollEvent{X: swipeAt.X, Y: swipeAt.Y, DY: 30, Precise: true}, now)
+		if _, stillMoving := r.shownPose(now); stillMoving {
+			t.Fatal("High-res wheel did not settle active zoom glide")
+		}
+		if !near(r.zoom, before.zoom) {
+			t.Fatalf("High-res wheel did not settle at displayed zoom: got=%v want=%v", r.zoom, before.zoom)
+		}
+		if r.index != 0 {
+			t.Fatalf("High-res wheel during zoom-in glide turned the page: %d", r.index)
 		}
 	})
 

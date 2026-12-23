@@ -872,7 +872,7 @@ func TestSmartShelfPolicyWire(t *testing.T) {
 			if (req.Icon != nil) != (level >= 24) {
 				t.Errorf("level %d icon = %v", level, req.Icon)
 			}
-			if level < 23 && req.Policy != nil || level == 23 && len(req.Policy) != 6 || level == 24 && len(req.Policy) != 8 {
+			if level < 23 && req.Policy != nil || level == 23 && len(req.Policy) != 4 || level == 24 && len(req.Policy) != 6 {
 				t.Errorf("level %d policy = %v", level, req.Policy)
 			}
 			req.Revision++
