@@ -115,6 +115,31 @@ func (a *app) openNewSmartShelf() {
 	}
 }
 
+// newShelfInLibrary opens a new smart shelf over the library, which then shows it.
+func (a *app) newShelfInLibrary() {
+	if a.savesFilter() && !a.smartShelves.saving {
+		a.shelfEditor = a.newShelfEditor()
+		a.shelfEditor.library = true
+	}
+}
+
+// editShelfInLibrary edits a shelf from the library. Only a smart shelf has a
+// dialog of its own, and the others open on the shelf page.
+func (a *app) editShelfInLibrary(key shelfKey) {
+	b, ok := a.bookshelf(key)
+	if !ok {
+		return
+	}
+	if key.kind != shelfSmart || b.system {
+		a.section = sectionSettings
+		a.openShelfOptions(key)
+		return
+	}
+	if stored, ok := a.storedSmartShelf(key.id); ok && a.savesFilter() && !a.smartShelves.saving {
+		a.openSmartShelf(b, stored)
+	}
+}
+
 func (a *app) storedSmartShelf(id int64) (backend.SmartShelfResult, bool) {
 	if s := a.smartShelves; s != nil {
 		if i := slices.IndexFunc(s.raw, func(r backend.SmartShelfResult) bool { return r.ID == id }); i >= 0 {
@@ -125,11 +150,13 @@ func (a *app) storedSmartShelf(id int64) (backend.SmartShelfResult, bool) {
 }
 
 func (a *app) editSmartShelf(b bookshelf) {
-	stored, ok := a.storedSmartShelf(b.key.id)
-	if !ok || a.shelfManageBusy() {
-		return
+	if stored, ok := a.storedSmartShelf(b.key.id); ok && !a.shelfManageBusy() {
+		a.shelfManage.show(shelfKey{}, shelfRowPlain)
+		a.openSmartShelf(b, stored)
 	}
-	a.shelfManage.show(shelfKey{}, shelfRowPlain)
+}
+
+func (a *app) openSmartShelf(b bookshelf, stored backend.SmartShelfResult) {
 	e := a.newShelfEditor()
 	e.id, e.revision = stored.ID, stored.Revision
 	e.base = a.shelfDraftOf(b)
@@ -430,30 +457,37 @@ func (a *app) shelfEditorSheet() {
 			}
 			return m.ShelfEdit(e.base.name)
 		})
+		pane := newShelfPane(e)
 		openSheetOn(open, sheetSpec{
-			key: "shelf-editor", width: shelfEditorW, gap: 14,
+			key: "shelf-editor", gap: 14,
 			header:  sheetHeaderSpec{titleFn: title},
 			onClose: act(func() { a.closeShelfEditor() }),
-			body:    func() { a.shelfEditorBody(m, e) },
+			body:    func() { a.shelfEditorBody(m, e, pane) },
+			setup: func(_, panel ui.Element) {
+				panel.Style(style.Width(func() float32 { return shelfEditorW + pane.width() }))
+			},
 		})
 	})
 }
 
-func (a *app) shelfEditorBody(m locales.Messages, e *shelfEditor) {
+func (a *app) shelfEditorBody(m locales.Messages, e *shelfEditor, pane *shelfPane) {
 	off := live(func() bool { return e.busy }) // Changes made now would not be in the save, which closes the dialog.
-	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
-		ui.Column().Style(style.Gap(14), style.Padding(2, shelfEditorPad)).Children(func() {
-			a.shelfEditorName(m, e, off)
-			a.shelfRuleList(m, e, off)
-			a.shelfPreviewView(m, e, off)
-			ui.Column().Style(style.Margin(0, -rowPadX)).Children(func() {
-				check := func(name, label string, on *bool) {
-					checkRow(name, label, "", live(func() bool { return *on }), off, func() { *on = !*on; e.edited() }, nil)
-				}
-				check("shelf-remind", m.ShelfOptionRemind(), &e.draft.remind)
-				shelfDisplayOptions(m, &e.draft, check)
+	ui.Row().Style(style.Shrink(1), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
+		ui.ScrollView().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), barLane(0, 12)).Children(func() {
+			ui.Column().Style(style.Gap(14), style.Padding(2, shelfEditorPad)).Children(func() {
+				a.shelfEditorName(m, e, off)
+				a.shelfRuleList(m, e, off)
+				a.shelfPreviewView(m, e, pane, off)
+				ui.Column().Style(style.Margin(0, -rowPadX)).Children(func() {
+					check := func(name, label string, on *bool) {
+						checkRow(name, label, "", live(func() bool { return *on }), off, func() { *on = !*on; e.edited() }, nil)
+					}
+					check("shelf-remind", m.ShelfOptionRemind(), &e.draft.remind)
+					shelfDisplayOptions(m, &e.draft, check)
+				})
 			})
 		})
+		a.shelfPaneView(m, e, pane)
 	})
 	a.shelfEditorFooter(m, e)
 }

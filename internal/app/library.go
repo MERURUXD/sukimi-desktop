@@ -675,19 +675,22 @@ func (a *app) libraryView() {
 						ui.Show(live(func() bool { return a.libraryErr != nil && !a.busy }), func() {
 							pageProblem(a.libraryErr(m), act(a.loadLibrary))
 						})
-						a.shelfBar.inFlow(&a.shelfList, "shelf-ctrl", a.libraryTabs, a.libraryTools)
+						a.shelfBar.inFlow(&a.shelfList, "shelf-ctrl", a.libraryShelves, a.libraryTools)
 					})
 				case 1:
 					ui.Dynamic(func() {
 						epoch.Get()
 						empty := m.LibraryNoMatch()
-						noLibrary := false
+						noLibrary, edit := false, ""
 						switch {
 						case a.shelf.key.kind != shelfLater && len(a.mangas) == 0:
 							empty = m.LibraryNoLibrary()
 							noLibrary = true
 						case a.shelf.key.kind == shelfSmart && len(a.shelfPool()) == 0:
 							empty = m.ShelfSmartEmpty()
+							if b, ok := a.editableShelf(); ok && !b.system {
+								edit = m.ShelfMenuEdit(b.label(m))
+							}
 						case a.shelf.key != allShelves && len(a.shelfPool()) == 0:
 							empty = m.ShelfEmpty(a.shelfViewName(m))
 						}
@@ -714,7 +717,12 @@ func (a *app) libraryView() {
 								}))
 							})
 						} else {
-							ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.Padding(60, shelfRight, 0, pageLeft))
+							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(60, shelfRight, 0, pageLeft)).Children(func() {
+								ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
+								if edit != "" {
+									softButton(edit).Key("shelf-empty-edit").OnClick(act(func() { a.editShelfInLibrary(a.shelf.key) }))
+								}
+							})
 						}
 					})
 				case 3:
@@ -1385,7 +1393,51 @@ func (a *app) shelfViewName(m locales.Messages) string {
 	return b.label(m)
 }
 
-func (a *app) libraryTabs() {
+// editableShelf returns the selected shelf when it can be edited.
+func (a *app) editableShelf() (bookshelf, bool) {
+	if !a.managesShelves() || a.shelf.key == allShelves || a.shelf.key == a.defaultShelf() {
+		return bookshelf{}, false
+	}
+	return a.bookshelf(a.shelf.key)
+}
+
+// libraryShelfItems are the actions on shelves next to their tabs.
+func (a *app) libraryShelfItems(m locales.Messages) []menuItem {
+	var out []menuItem
+	if b, ok := a.editableShelf(); ok {
+		out = append(out, menuItem{label: m.ShelfMenuEdit(b.label(m)), icon: iconPencil, do: func() { a.editShelfInLibrary(b.key) }}, menuItem{separator: true})
+	}
+	if a.savesFilter() {
+		out = append(out, menuItem{label: m.ShelfMenuNewSmart(), icon: iconPlus, do: a.newShelfInLibrary})
+	}
+	return append(out, menuItem{label: m.ShelfManage(), icon: iconSettings, do: a.openShelfSettings})
+}
+
+// libraryShelves are the shelf tabs and the button that edits them.
+func (a *app) libraryShelves() {
+	m := locales.In(ui.Current().Locale())
+	scroll := ui.NewScrollState()
+	ui.Row().Style(style.MinWidth(0), style.Shrink(1), style.ClipInset(func() style.Inset {
+		// Tabs that scroll must not pass under the button. Otherwise leave the lens its room.
+		right := tabsLensRoom
+		if scroll.MaxX() > 0 {
+			right = 0
+		}
+		return style.Inset{Top: -barH, Right: -right, Bottom: -barH, Left: -tabsLensRoom}
+	})).Children(func() { a.libraryTabs(scroll) })
+	ui.Show(live(a.managesShelves), func() {
+		var hov bool
+		tabbed := live(func() bool { return len(a.cache.tabs) > 0 })
+		b := iconPill(m.ShelfMenuButton(), iconMore).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true), style.Dynamic(func() style.Attr {
+			return style.Margin(0, 0, 0, stickyGap*boolF(tabbed()))
+		}))
+		b.OnHover(func(in bool) { hov = in })
+		src := popSource{glass: true, hovered: &hov, glyph: func() { ui.Icon(iconMore).Style(style.Width(15), style.Height(15)) }}
+		a.actionMenu("library-shelves", b, style.AnchorTopStart, m.ShelfMenuButton(), src, func() []menuItem { return a.libraryShelfItems(m) })
+	})
+}
+
+func (a *app) libraryTabs(scroll *ui.ScrollState) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	// The rebuild key uses the displayed labels, including their counts.
@@ -1401,7 +1453,7 @@ func (a *app) libraryTabs() {
 	// Tabs come, go and change their counts with every edit. The thumb and the
 	// scroll position outlive the bar, so it slides on instead of jumping.
 	thumb := newCapsuleMotion()
-	ui.ScrollView().Key("category-scroll").Scrollbars(false).Style(
+	ui.ScrollView().Key("category-scroll").TrackScroll(scroll).Scrollbars(false).Style(
 		style.Direction(style.Horizontal), style.Overflow(style.ScrollX),
 		style.MinWidth(0), style.Shrink(1), style.Padding(tabsLensRoom), style.Margin(-tabsLensRoom),
 	).Children(func() {
