@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -70,6 +71,18 @@ func randomSource(r *rand.Rand, manga int) Source {
 	if len(names) > 2 && r.IntN(4) == 0 {
 		i := r.IntN(len(names) - 1)
 		names[i], names[i+1] = names[i+1], names[i]
+	}
+	// Some sources list their chapters label by label, repeating a few names in a shorter run at the front.
+	if r.IntN(5) == 0 {
+		var early []string
+		for i, n := range names {
+			n, _, _ = strings.Cut(n, "|")
+			names[i] = n + "|丁组"
+			if len(early) < 4 && r.IntN(3) == 0 {
+				early = append(early, n+"|丙组")
+			}
+		}
+		names = append(early, names...)
 	}
 	return source(manga, "灯塔之歌", names...)
 }
