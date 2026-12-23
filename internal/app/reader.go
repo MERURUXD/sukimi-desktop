@@ -1916,7 +1916,7 @@ func (a *app) pageBody(i int) {
 				ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
 				ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
 				at := a.reader.key(a.reader.pages[i])
-				kitButton(m.ReaderRetry(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).OnClick(act(func() { a.retryPage(at) }))
+				ui.Button(m.ReaderRetry()).OnClick(act(func() { a.retryPage(at) }))
 			})
 		})
 		return
