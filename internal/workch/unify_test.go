@@ -679,6 +679,33 @@ func TestLabelRunsAreVersions(t *testing.T) {
 	}
 }
 
+// Whichever chapters the shorter run holds, the longer run decides the order and the preferred versions.
+func TestLabelRunKeepsLongestRunOrder(t *testing.T) {
+	for set := 1; set < 1<<6-1; set++ {
+		var names []string
+		for n := range 6 {
+			if set&(1<<n) != 0 {
+				names = append(names, fmt.Sprintf("第%d话|甲组", n+1))
+			}
+		}
+		early := len(names)
+		names = append(names, numbered("第%d话|乙组", 1, 6)...)
+		src := source(1, "灯塔之歌", names...)
+		u := Unify(1, []Source{src}, nil)
+		var got []Ref
+		for _, e := range u.Sequences[0].Entries {
+			got = append(got, e.Versions[0])
+		}
+		var want []Ref
+		for n := range 6 {
+			want = append(want, Ref{1, 1001 + early + n})
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("early run of %v: first versions %v; want %v\n%s", names[:early], got, want, show(renderAll(u, src)))
+		}
+	}
+}
+
 // Label runs are not enough when a label is missing, the names differ, or the chapter is split.
 func TestLabelRunsStayAmbiguousWithoutEvidence(t *testing.T) {
 	for name, src := range map[string]Source{
