@@ -627,6 +627,10 @@ const (
 	heroPillPadL = 13
 	heroPillPadR = 15
 	heroPillGap  = 7
+
+	addPillGlyph = 14
+	addPillPadL  = 14
+	addPillPadR  = 16
 )
 
 func heroPillWidth(text string) float32 {
@@ -636,17 +640,36 @@ func heroPillWidth(text string) float32 {
 	return heroPillPadL + 15 + heroPillGap + shapeText(text, s.Of(s.FontSize(fontBody), s.FontWeight(500)), 0).Width + heroPillPadR
 }
 
-// heroSideWidth is the room the buttons beside "continue reading" take. compact
-// leaves the quick buttons just their icons.
-func (a *app) heroSideWidth(d *detail, m locales.Messages, compact bool) float32 {
+func heroAddPillWidth(text string) float32 {
+	if text == "" {
+		return 36
+	}
+	return addPillPadL + addPillGlyph + heroPillGap + shapeText(text, s.Of(s.FontSize(fontBody), s.FontWeight(500)), 0).Width + addPillPadR
+}
+
+// heroActionLayout is how the buttons beside "continue reading" fold to leave its verb readable.
+type heroActionLayout struct {
+	quickCompact bool // The quick shelf buttons are just icons.
+	addCompact   bool // So is "add to library".
+	quickLimit   int  // The quick shelf buttons shown; the rest stay in the shelf menu.
+}
+
+var heroUnfolded = heroActionLayout{quickLimit: maxQuickShelves}
+
+// heroSideWidth is the room the buttons beside "continue reading" take, with the gap before each.
+func (a *app) heroSideWidth(d *detail, m locales.Messages, lay heroActionLayout) float32 {
 	h := a.heroShelves(d)
 	w := float32(36 + 8)
 	if a.libraryCard(d.m.id) == nil {
-		w += heroPillWidth(m.LibraryAddToLibrary()) + 8
+		label := ""
+		if !lay.addCompact {
+			label = a.addPillLabel(d.m, m)
+		}
+		w += heroAddPillWidth(label) + 8
 	}
-	for _, b := range h.quick {
+	for _, b := range h.quick[:min(len(h.quick), lay.quickLimit)] {
 		name := ""
-		if !compact {
+		if !lay.quickCompact {
 			name = b.label(m)
 		}
 		w += heroPillWidth(name) + 8
@@ -655,6 +678,28 @@ func (a *app) heroSideWidth(d *detail, m locales.Messages, compact bool) float32
 		w += heroPillWidth("") + 8
 	}
 	return w
+}
+
+// heroLayout folds the buttons no more than needed to fit them in room, which
+// is what "continue reading" leaves: quick shelves lose their names first, then
+// leave the bar one by one, and only if it still does not fit does "add to
+// library" drop its text.
+func (a *app) heroLayout(d *detail, m locales.Messages, room float32) heroActionLayout {
+	lay := heroUnfolded
+	fits := func() bool { return a.heroSideWidth(d, m, lay) <= room }
+	if fits() {
+		return lay
+	}
+	if lay.quickCompact = true; fits() {
+		return lay
+	}
+	for lay.quickLimit > 0 && !fits() {
+		lay.quickLimit--
+	}
+	if !fits() {
+		lay.addCompact = true
+	}
+	return lay
 }
 
 // heroPill is a glass button beside "continue reading". on may be nil.
@@ -681,10 +726,11 @@ func heroPill(key string, on func() bool, body func(hov func() bool)) ui.Element
 }
 
 // quickShelfPills are the shelves the user gave their own button.
-func (a *app) quickShelfPills(d *detail, compact func() bool) {
+func (a *app) quickShelfPills(d *detail, layout func() heroActionLayout) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	t := func() shelfTargets { return shelfTargets{ids: []int{d.m.id}} }
+	compact := func() bool { return layout().quickCompact }
 	ui.DynamicOn(live(func() string {
 		var sig strings.Builder
 		for _, b := range a.quickShelves(t()) {
@@ -692,29 +738,31 @@ func (a *app) quickShelfPills(d *detail, compact func() bool) {
 		}
 		return sig.String()
 	}), func(string) {
-		for _, b := range a.quickShelves(t()) {
-			on := live(func() bool { return a.allOnShelf(b, t()) })
-			name := b.label(m)
-			text := func() string { return quickShelfText(m, name, on()) }
-			pill := heroPill("quick-"+b.key.String(), on, func(hov func() bool) {
-				ui.DynamicOn(on, func(on bool) { glassGlyph(shelfSVG(b.icon, on), 15, iconAnimOpts{Hovered: hov}) })
-				ui.Show(func() bool { return !compact() }, func() {
-					glassText(name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true))
+		for i, b := range a.quickShelves(t()) {
+			ui.Show(func() bool { return i < layout().quickLimit }, func() {
+				on := live(func() bool { return a.allOnShelf(b, t()) })
+				name := b.label(m)
+				text := func() string { return quickShelfText(m, name, on()) }
+				pill := heroPill("quick-"+b.key.String(), on, func(hov func() bool) {
+					ui.DynamicOn(on, func(on bool) { glassGlyph(shelfSVG(b.icon, on), 15, iconAnimOpts{Hovered: hov}) })
+					ui.Show(func() bool { return !compact() }, func() {
+						glassText(name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true))
+					})
 				})
+				pill.Label(text).Checked(on).Style(s.Dynamic(func() s.Attr {
+					if compact() {
+						return s.Padding(0)
+					}
+					return s.Padding(0, heroPillPadR, 0, heroPillPadL)
+				}))
+				pill.Tooltip(func() string {
+					if compact() {
+						return text()
+					}
+					return ""
+				})
+				pill.OnClick(act(func() { a.tapShelf(b.key, t(), nil) }))
 			})
-			pill.Label(text).Checked(on).Style(s.Dynamic(func() s.Attr {
-				if compact() {
-					return s.Padding(0)
-				}
-				return s.Padding(0, heroPillPadR, 0, heroPillPadL)
-			}))
-			pill.Tooltip(func() string {
-				if compact() {
-					return text()
-				}
-				return ""
-			})
-			pill.OnClick(act(func() { a.tapShelf(b.key, t(), nil) }))
 		}
 	})
 }

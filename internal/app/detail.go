@@ -867,18 +867,18 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 	a.addFailLine(d.m)
 	actions := ui.Row().Style(style.Gap(8), style.Align(style.Center))
 	actionsSize := actions.Size()
-	// The chapter title goes before the quick shelf buttons give up their names, so
-	// whether a button has its name does not vary with the title beside it.
-	compact := live(func() bool {
+	// The chapter title goes before the other buttons fold, so whether a quick
+	// shelf button has its name does not vary with the title beside it.
+	layout := live(func() heroActionLayout {
 		w := actionsSize.Get().Width
 		if w <= 0 {
-			return false
+			return heroUnfolded
 		}
-		need := a.heroSideWidth(d, m, false)
+		read := float32(-8) // Without a read button there is no gap after it either.
 		if verb, _, click := a.detailReadTarget(d, m, entryHero); click != nil {
-			need += heroReadWidth(verb)
+			read = heroReadWidth(verb)
 		}
-		return w < need
+		return a.heroLayout(d, m, w-read)
 	})
 	actions.Children(func() {
 		ui.Dynamic(func() {
@@ -886,9 +886,18 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 			if verb, chapter, click := a.detailReadTarget(d, m, entryHero); click != nil {
 				accent, on := coverAccent(d.m, t)
 				readHov := ui.NewSignal(false)
+				minW := heroReadWidth(verb)
 				read := ui.ButtonBase().Key("detail-read").Label(detailReadButtonLabel(m, verb, chapter)).Style(
 					style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Align(style.Center),
-					style.MinWidth(0), style.Shrink(1),
+					style.Overflow(style.Clip), style.Shrink(1),
+					style.MinWidth(func() float32 {
+						w := actionsSize.Get().Width
+						if w <= 0 {
+							return minW
+						}
+						// Past the last fold, clip the verb rather than push "more" out of the row.
+						return min(minW, max(w-a.heroSideWidth(d, m, layout()), 0))
+					}),
 				)
 				read.OnHover(readHov.Set)
 				read.Children(func() {
@@ -896,7 +905,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true), style.NoShrink(true))
 					if chapter != "" {
 						// Hide the visual chapter title when there is too little room to show useful text. Keep it in the button's accessible name.
-						need := heroReadWidth(verb) + 8 + min(shapeText(chapter, style.FontSize(fontBody), 0).Width, heroChapterMin) + a.heroSideWidth(d, m, false)
+						need := heroReadWidth(verb) + 8 + min(shapeText(chapter, style.FontSize(fontBody), 0).Width, heroChapterMin) + a.heroSideWidth(d, m, heroUnfolded)
 						ui.Show(func() bool {
 							w := actionsSize.Get().Width
 							return w <= 0 || w >= need
@@ -909,7 +918,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 				a.entryAt(entryHero, read, 18)
 			}
 		})
-		a.heroActions(d, compact)
+		a.heroActions(d, layout)
 	})
 }
 
