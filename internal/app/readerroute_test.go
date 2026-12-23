@@ -725,3 +725,171 @@ func TestResumeDroppedOnSessionReset(t *testing.T) {
 		t.Fatal("Session reset should cancel resume")
 	}
 }
+
+func routeNames(u *unifiedHarness) []string {
+	r := u.a.reader
+	var names []string
+	for _, st := range r.rt.path.Steps() {
+		s, ok := r.rt.at(st.Ref)
+		if !ok {
+			u.t.Fatalf("unresolved route step %+v", st.Ref)
+		}
+		names = append(names, s.chapter().name)
+	}
+	return names
+}
+
+// In strip mode with a prefetched short chapter below the current focus (r.here() != ask.at),
+// picking a conflict branch must preserve the prefetched chapter in r.rt.path so Previous Chapter
+// returns to it step by step, while canceling or failing to load must leave r.rt.path unpolluted.
+func TestReaderRouteStripConflictPreservesPrefetchedChapter(t *testing.T) {
+	parts := append(numbered("第%d话", 1, 26), "第27话上", "第27话下")
+	parts = append(parts, numbered("第%d话", 28, 30)...)
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 30)...), unifiedSource{source: "灯塔文库", title: "潮汐 连载", chapters: parts})
+	u.a.cfg.Reading = "strip"
+	u.readAt(0, "第26话")
+	u.until("strip prefetches A's Chapter 27 while focus remains on Chapter 26", func() bool {
+		r := u.a.reader
+		return len(r.path) == 2 && r.here().chapter().name == "第26话" && r.path[1].chapter().name == "第27话" && len(r.fetching) == 0
+	})
+	if got := routeNames(u); !slices.Equal(got, []string{"第26话"}) {
+		t.Fatalf("initial route = %v, want [第26话]", got)
+	}
+
+	// Opening and dismissing the conflict sheet must not mutate r.rt.path.
+	act(func() { u.a.pastEnd(true) })()
+	u.until("conflict sheet opens for prefetched Chapter 27", func() bool {
+		return u.a.reader.ask != nil && u.a.reader.ask.open && u.a.reader.ask.at.chapter().name == "第27话"
+	})
+	act(func() { u.a.reader.ask.open = false })()
+	u.settle()
+	if got := routeNames(u); !slices.Equal(got, []string{"第26话"}) {
+		t.Fatalf("canceled ask polluted route = %v, want [第26话]", got)
+	}
+
+	// A failed target load must not pollute r.rt.path.
+	u.pages.Store(false)
+	act(func() { u.a.pastEnd(true) })()
+	u.until("conflict sheet reopens", func() bool { return u.a.reader.ask != nil && u.a.reader.ask.open })
+	u.click("第27话上 · 灯塔文库")
+	u.until("failed load settles", func() bool { return len(u.a.reader.fetching) == 0 && u.a.reader.notice != "" })
+	if got := routeNames(u); !slices.Equal(got, []string{"第26话"}) {
+		t.Fatalf("failed load polluted route = %v, want [第26话]", got)
+	}
+
+	// Picking B's split chapter succeeds and preserves A's Chapter 27 in r.rt.path.
+	u.pages.Store(true)
+	act(func() { u.a.pastEnd(true) })()
+	u.until("conflict sheet opens again", func() bool { return u.a.reader.ask != nil && u.a.reader.ask.open })
+	u.click("第27话上 · 灯塔文库")
+	u.until("B's Chapter 27a loads", func() bool { return u.reading(1, "第27话上", 1) })
+	if got := routeNames(u); !slices.Equal(got, []string{"第26话", "第27话", "第27话上"}) {
+		t.Fatalf("route after pick = %v, want [第26话 第27话 第27话上]", got)
+	}
+
+	u.click(zh.ReaderPreviousChapter())
+	u.until("Previous Chapter returns to A's Chapter 27", func() bool { return u.reading(0, "第27话", 1) })
+	u.click(zh.ReaderPreviousChapter())
+	u.until("Previous Chapter returns to A's Chapter 26", func() bool { return u.reading(0, "第26话", 1) })
+}
+
+// When multiple short chapters are prefetched below the current strip focus (len(r.path) > 2),
+// routeAt(ask.at) must project every intermediate chapter so backward navigation is step-by-step reversible.
+func TestReaderRouteStripMultiPrefetchPreservesAllSteps(t *testing.T) {
+	parts := append(numbered("第%d话", 1, 26), "第27话上", "第27话下")
+	parts = append(parts, numbered("第%d话", 28, 30)...)
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 30)...), unifiedSource{source: "灯塔文库", title: "潮汐 连载", chapters: parts})
+	u.a.cfg.Reading = "strip"
+	u.readAt(0, "第25话")
+	u.until("Chapter 26 prefetched", func() bool {
+		r := u.a.reader
+		return len(r.path) >= 2 && r.path[1].chapter().name == "第26话" && len(r.fetching) == 0
+	})
+	act(func() {
+		r := u.a.reader
+		next, ok := r.after(r.path[len(r.path)-1])
+		if !ok {
+			t.Fatal("expected Chapter 27 after Chapter 26")
+		}
+		u.a.fetchChapter(r, next, joinAppend)
+	})()
+	u.until("Chapter 27 appended while focus stays on Chapter 25", func() bool {
+		r := u.a.reader
+		return len(r.path) == 3 && r.here().chapter().name == "第25话" && r.path[2].chapter().name == "第27话" && len(r.fetching) == 0
+	})
+
+	act(func() { u.a.pastEnd(true) })()
+	u.until("conflict sheet opens at Chapter 27", func() bool { return u.a.reader.ask != nil && u.a.reader.ask.open })
+	u.click("第27话上 · 灯塔文库")
+	u.until("B's Chapter 27a loads", func() bool { return u.reading(1, "第27话上", 1) })
+	if got := routeNames(u); !slices.Equal(got, []string{"第25话", "第26话", "第27话", "第27话上"}) {
+		t.Fatalf("route after multi-prefetch pick = %v, want [第25话 第26话 第27话 第27话上]", got)
+	}
+
+	for _, want := range []string{"第27话", "第26话", "第25话"} {
+		u.click(zh.ReaderPreviousChapter())
+		u.until("Previous Chapter returns to "+want, func() bool { return u.reading(0, want, 1) })
+	}
+}
+
+// In strip mode when ask.at is a prefetched chapter ahead of r.here(), askExtras must detour from
+// the projected tail ask.at (preserving preceding prefetched chapters and returning to ask.at afterward),
+// and askRoute must record the projected stable source.
+func TestReaderRouteStripExtrasDetourAndProjectedFrom(t *testing.T) {
+	u := routeHarness(t, bamboo("第1话", "第2话", "第3话"), paper("第 1 话", "第 2 话", "番外 夏日祭", "第 3 话"))
+	u.a.cfg.Reading = "strip"
+	u.readAt(0, "第1话")
+	u.until("Chapter 2 prefetched", func() bool {
+		r := u.a.reader
+		return len(r.path) >= 2 && r.path[1].chapter().name == "第2话" && len(r.fetching) == 0
+	})
+	act(func() {
+		r := u.a.reader
+		next, ok := r.after(r.path[len(r.path)-1])
+		if !ok {
+			t.Fatal("expected Chapter 3 after Chapter 2")
+		}
+		u.a.fetchChapter(r, next, joinAppend)
+	})()
+	u.until("Chapter 3 appended while focus stays on Chapter 1", func() bool {
+		r := u.a.reader
+		return len(r.path) == 3 && r.here().chapter().name == "第1话" && r.path[2].chapter().name == "第3话" && len(r.fetching) == 0
+	})
+	var ch3 step
+	var extra workch.Step
+	act(func() {
+		r := u.a.reader
+		ch3 = r.path[2]
+		_, n := r.routeAt(ch3)
+		if len(n.Extras) == 0 {
+			t.Fatal("expected extra between Chapter 2 and Chapter 3")
+		}
+		extra = n.Extras[0]
+		u.a.askRoute(ch3, askExtras, n.Extras)
+	})()
+	u.until("extras sheet opens for prefetched Chapter 3", func() bool { return u.a.reader.ask != nil && u.a.reader.ask.open })
+	u.click("番外 夏日祭 · 纸上书店")
+	u.until("extra loads", func() bool { return u.reading(1, "番外 夏日祭", 1) })
+	if got := routeNames(u); !slices.Equal(got, []string{"第1话", "第2话", "番外 夏日祭"}) {
+		t.Fatalf("detour route = %v, want [第1话 第2话 番外 夏日祭]", got)
+	}
+	if o := u.a.reader.onward(u.a.reader.here()); o.kind != onGo || o.to != ch3 {
+		t.Fatalf("after detour from %+v, onward = %+v (want onGo to %+v)", extra.Ref, o, ch3)
+	}
+
+	// Verify askRoute records projected stable source when a prefetched chapter switches sources.
+	u2 := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 12)...))
+	u2.a.cfg.Reading = "strip"
+	u2.readAt(0, "第10话")
+	u2.until("B's Chapter 11 prefetched while focus stays on A's Chapter 10", func() bool {
+		r := u2.a.reader
+		return len(r.path) == 2 && r.here().d.m.id == u2.ids[0] && r.path[1].d.m.id == u2.ids[1] && len(r.fetching) == 0
+	})
+	act(func() {
+		r := u2.a.reader
+		u2.a.askRoute(r.path[1], askBoundary, []workch.Step{{Ref: ref(r.path[1]), Via: workch.User}})
+	})()
+	if got := u2.a.reader.ask.from; got != u2.ids[1] {
+		t.Fatalf("askRoute.from = %d, want projected stable source %d (source B)", got, u2.ids[1])
+	}
+}
