@@ -459,7 +459,8 @@ func TestDetailInfoSheetsOpenAndClose(t *testing.T) {
 	h.settle()
 
 	// Forecast basis sheet open + Escape close.
-	h.click(m.DetailForecastAccessible(m.DetailForecastNextLabel(), m.DetailForecastDateAround("12月25日")))
+	fc := h.a.buildForecastCell(d, m)
+	h.click(stripCellAria(m, fc.label, fc.value, fc.sub))
 	h.settle()
 	if !d.forecastSheet {
 		t.Fatalf("expected forecastSheet to open")
@@ -477,7 +478,8 @@ func TestDetailInfoSheetsOpenAndClose(t *testing.T) {
 	}
 
 	// Reading timeline sheet open + close button.
-	h.click(m.DetailForecastAccessible(m.DetailTimelineLabel(), m.DetailTimelineTotal(rsDuration(m, 30*time.Minute))))
+	tc := h.a.buildTimelineCell(d, m)
+	h.click(stripCellAria(m, m.DetailTimelineLabel(), tc.value, tc.sub))
 	h.settle()
 	if !d.timelineSheet {
 		t.Fatalf("expected timelineSheet to open")
@@ -559,7 +561,8 @@ func TestDetailForecastOverdueWithoutWindowAndReasons(t *testing.T) {
 	if !h.tt.HasText(m.DetailForecastOverdue()) {
 		t.Fatalf("windowless overdue missing %q; visible text: %q", m.DetailForecastOverdue(), h.tt.Texts())
 	}
-	h.click(m.DetailForecastAccessible(m.DetailForecastNextLabel(), m.DetailForecastOverdue()))
+	fc := h.a.buildForecastCell(d, m)
+	h.click(stripCellAria(m, fc.label, fc.value, fc.sub))
 	h.settle()
 	if !d.forecastSheet {
 		t.Fatalf("expected windowless overdue cell to open forecastSheet")
@@ -1151,7 +1154,8 @@ func TestDetailForecastIrregularRespectsServerWithHistory(t *testing.T) {
 		}
 	}
 
-	h.click(m.DetailForecastAccessible(m.DetailForecastRecentLabel(), wantLatest))
+	fc := h.a.buildForecastCell(d, m)
+	h.click(stripCellAria(m, fc.label, fc.value, fc.sub))
 	h.settle()
 	if !d.forecastSheet {
 		t.Fatalf("expected forecastSheet to open for irregular server verdict with history")

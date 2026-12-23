@@ -336,11 +336,21 @@ func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 // glassIconButton centralizes standalone overlay-header actions, including motion, adaptive ink, and hit area.
 func glassIconButton(key, label string, icon *ui.SVG, size, iconSize float32) ui.Element {
 	c := ui.Current()
-	b := glassButton(ui.ButtonBase().Key(key).Label(label).Tooltip(label).Style(
+	hovered := ui.NewSignal(false)
+	b := glassButton(ui.ButtonBase().Key(key).Label(label).Style(
 		style.Width(size), style.Height(size), style.Radius(size/2),
 		style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
 	), ui.Untrack(c.Theme), false)
-	hovered := ui.NewSignal(false)
+	// Suppress the keyboard-focus tooltip so an auto-focused header button does
+	// not spawn a RoleTooltip that intercepts the first Escape press. Pointer
+	// hover still reveals the tooltip when not keyboard-focused, and Label
+	// preserves the screen-reader name.
+	b.Tooltip(func() string {
+		if hovered.Get() && !b.FocusVisible() {
+			return label
+		}
+		return ""
+	})
 	b.OnHover(hovered.Set)
 	b.Children(func() {
 		glassGlyph(icon, iconSize, iconAnimOpts{Hovered: hovered.Get})

@@ -4731,7 +4731,7 @@
   "detailCatchUpPagesApprox": "约 {count} 页",
   "detailCatchUpPagesUnknown": "未知",
   "detailCatchUpPlanTitle": "追平分段",
-  "detailCatchUpPlanHint": "按阅读顺序 · 悬停预览累计时长",
+  "detailCatchUpPlanHint": "按阅读顺序 · 悬停或按方向键预览累计时长",
   "detailCatchUpPlanAria": "未读章节追平分段图",
   "@detailCatchUpTailTitle": {
     "placeholders": {
@@ -5161,6 +5161,49 @@
       }
     }
   },
+  "detailForecastAccessibleSub": "{label}：{value}，{sub}",
+  "@detailForecastAccessibleSub": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      },
+      "sub": {
+        "type": "String"
+      }
+    }
+  },
+  "detailChartPointAria": "{chart}，第 {current} / {total} 项：{detail}",
+  "@detailChartPointAria": {
+    "placeholders": {
+      "chart": {
+        "type": "String"
+      },
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineVisitAria": "{summary}，{action}",
+  "@detailTimelineVisitAria": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      },
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "detailAriaSep": "，",
   "detailForecastChartAria": "各来源更新节奏与预计窗口",
   "@detailForecastOverdueTitle": {
     "placeholders": {

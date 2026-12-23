@@ -3557,7 +3557,7 @@
   "detailCatchUpPagesApprox": "~{count} pp",
   "detailCatchUpPagesUnknown": "Unknown",
   "detailCatchUpPlanTitle": "Catch-up segments",
-  "detailCatchUpPlanHint": "Reading order · hover for cumulative time",
+  "detailCatchUpPlanHint": "Reading order · hover or use arrow keys for cumulative time",
   "detailCatchUpPlanAria": "Unread chapter catch-up bar",
   "@detailCatchUpTailTitle": {
     "placeholders": {
@@ -3987,6 +3987,49 @@
       }
     }
   },
+  "detailForecastAccessibleSub": "{label}: {value}, {sub}",
+  "@detailForecastAccessibleSub": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      },
+      "sub": {
+        "type": "String"
+      }
+    }
+  },
+  "detailChartPointAria": "{chart}, item {current} of {total}: {detail}",
+  "@detailChartPointAria": {
+    "placeholders": {
+      "chart": {
+        "type": "String"
+      },
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTimelineVisitAria": "{summary}, {action}",
+  "@detailTimelineVisitAria": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      },
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "detailAriaSep": ", ",
   "detailForecastChartAria": "Release rhythm and expected window by source",
   "@detailForecastOverdueTitle": {
     "placeholders": {

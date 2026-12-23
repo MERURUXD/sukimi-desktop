@@ -34,12 +34,12 @@ func TestLoneForecastCellFillsOrShrinksStrip(t *testing.T) {
 	h, d, now := openTestDetail(t, 6)
 	m := locales.In("zh-Hans")
 	h.tt.Resize(1280, 900)
-	name := m.DetailForecastAccessible(m.DetailForecastRecentLabel(), "12月14日")
-	cell := func() ui.Rect {
+	cell := func(sub string) ui.Rect {
 		t.Helper()
+		name := stripCellAria(m, m.DetailForecastRecentLabel(), "12月14日", sub)
 		r, ok := h.tt.Find(name)
 		if !ok {
-			t.Fatalf("no forecast cell; visible text: %q", h.tt.Texts())
+			t.Fatalf("no forecast cell %q; visible text: %q", name, h.tt.Texts())
 		}
 		return r
 	}
@@ -47,14 +47,15 @@ func TestLoneForecastCellFillsOrShrinksStrip(t *testing.T) {
 	seedLoneForecast(h.a, d, now, forecasts.ReasonIrregular, 99, 61, 55, 11, 5)
 	bumpEpoch()
 	h.settle()
-	if r := cell(); r.W < 900 || r.H < 50 {
+	if r := cell(m.DetailForecastIrregular()); r.W < 900 || r.H < 50 {
 		t.Errorf("cell with enough releases = %v, want it to fill the strip beside its rhythm", r)
 	}
 
 	seedLoneForecast(h.a, d, now, forecasts.ReasonInsufficientSamples, 11, 5)
 	bumpEpoch()
 	h.settle()
-	if r := cell(); r.W > 420 || r.H != ctrlH-2 {
+	insufficientName := stripCellAria(m, m.DetailForecastRecentLabel(), "12月14日", m.DetailForecastInsufficient())
+	if r := cell(m.DetailForecastInsufficient()); r.W > 420 || r.H != ctrlH-2 {
 		t.Errorf("cell with two releases = %v, want a pill %v high that hugs its text", r, ctrlH-2)
 	}
 	for _, want := range []string{m.FormatDaysAgo(5), m.DetailForecastInsufficient()} {
@@ -62,7 +63,7 @@ func TestLoneForecastCellFillsOrShrinksStrip(t *testing.T) {
 			t.Errorf("pill is missing %q; visible text: %q", want, h.tt.Texts())
 		}
 	}
-	h.click(name)
+	h.click(insufficientName)
 	h.settle()
 	if !d.forecastSheet {
 		t.Error("clicking the pill did not open the forecast sheet")
@@ -74,7 +75,7 @@ func TestLoneForecastCellFillsOrShrinksStrip(t *testing.T) {
 	seedTimelineForDetail(h.a, d, now)
 	bumpEpoch()
 	h.settle()
-	if r := cell(); r.W > 600 || r.H < 50 {
+	if r := cell(m.DetailForecastInsufficient()); r.W > 600 || r.H < 50 {
 		t.Errorf("cell beside the reading timeline = %v, want an ordinary shared cell", r)
 	}
 }
@@ -94,7 +95,7 @@ func TestLoneCompletedForecastShowsStatusPill(t *testing.T) {
 func TestLoneForecastWaitsForTimeline(t *testing.T) {
 	h, d, now := openTestDetail(t, 6)
 	m := locales.In("zh-Hans")
-	name := m.DetailForecastAccessible(m.DetailForecastRecentLabel(), "12月14日")
+	name := stripCellAria(m, m.DetailForecastRecentLabel(), "12月14日", m.DetailForecastInsufficient())
 	loading := func() {
 		scope, _ := h.a.detailTimelineScope(d)
 		h.a.timeline = &readingTimelineState{status: timelineLoading, requestedScope: scope, activeScope: scope}

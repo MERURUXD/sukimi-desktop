@@ -258,7 +258,7 @@ func (a *app) stripForecastPill(d *detail, fc forecastCellState, m locales.Messa
 		ui.Row().Style(face).Children(body)
 		return
 	}
-	ui.ButtonBase().Key("strip-forecast").Label(m.DetailForecastAccessible(fc.label, fc.value)).Tooltip(m.DetailForecastBasisInfo()).
+	ui.ButtonBase().Key("strip-forecast").Label(stripCellAria(m, fc.label, fc.value, fc.sub)).Tooltip(m.DetailForecastBasisInfo()).
 		Style(face, style.Hover(style.Background(tk.SurfaceHover))).
 		Children(body).OnClick(act(func() { d.openInfoSheet(&d.forecastSheet) }))
 }
