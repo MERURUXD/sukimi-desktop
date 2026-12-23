@@ -136,6 +136,7 @@ type app struct {
 	shelfBar             pageBar
 	shelfSearch          ui.Element
 	coverJobs            chan<- coverJob
+	offlineCoverJobs     chan<- offlineCoverJob
 	heldNotices          []func() // Notifications with covers ready, held until NSFW marks load.
 	heldFeeds            []func() // When alerts are limited to followed titles, wait for those marks before filtering new chapters.
 	covers               map[*ui.Bitmap]*coverUse
@@ -388,7 +389,7 @@ func (a *app) resetSession() {
 		a.retireUpscale()
 	}
 	a.resetUpscaleSession()
-	a.mangas, a.byID, a.categories, a.visible, a.coverJobs, a.cache = nil, mangaIndex{}, nil, nil, nil, shelfCache{}
+	a.mangas, a.byID, a.categories, a.visible, a.coverJobs, a.offlineCoverJobs, a.cache = nil, mangaIndex{}, nil, nil, nil, nil, shelfCache{}
 	a.coverMoves.came, a.coverMoves.gone = nil, nil
 	a.filterMeta = shelfFilterCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil

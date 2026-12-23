@@ -57,6 +57,7 @@ type manga struct {
 	// Enable disk caching only for library covers, using the server's cover version (coverStamp).
 	// imageStamp and imagePath identify the bitmap on hand; a library refresh can update coverStamp and path in place before the bitmap changes.
 	coverDisk                         bool
+	offlineCover                      bool
 	coverStamp, imageStamp, imagePath string
 	// tinted is false until a dominant color is available.
 	hue, sat float32
@@ -524,7 +525,21 @@ func (a *app) wantCover(m *manga) {
 	if u := a.covers[m.image]; u != nil {
 		u.seen = a.now
 	}
-	if m.requested || m.path == "" || a.coverJobs == nil {
+	if m.requested || m.coverFailed {
+		return
+	}
+	if m.offlineCover {
+		if m.image != nil || a.offlineCoverJobs == nil {
+			return
+		}
+		select {
+		case a.offlineCoverJobs <- offlineCoverJob{m: m, maxW: a.thumbPx()}:
+			m.requested = true
+		default:
+		}
+		return
+	}
+	if m.path == "" || a.coverJobs == nil {
 		return
 	}
 	select {
