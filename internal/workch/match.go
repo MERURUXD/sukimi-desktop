@@ -1,9 +1,6 @@
 package workch
 
-import (
-	"slices"
-	"sort"
-)
+import "slices"
 
 // anchors is the number of distinct units with agreeing subtitles needed to infer an offset or align
 // different starting seasons. The required overlap is capped by the smaller unit count.
@@ -276,6 +273,9 @@ func (q *seq) merge(p *profile, k Num) ([]act, bool) {
 // and an inferred offset k needs full agreement because it is weaker evidence than equal numbers.
 //   - A stray with the same name as its counterpart still joins it, taking the existing row's position.
 //   - Otherwise the number may mean something else. Leave the stray in its own source's position, in conflict with its counterpart.
+//
+// Where matches cross, names help decide which one is the stray: "人气投票2" listed after "第3话" is less likely to be chapter 2 than
+// "第3话" is to be chapter 3. If neither order nor names decide, a match under another name is in conflict even if it is not a stray.
 func (q *seq) settle(locals []local, acts []act, rowsOf, localsOf map[group][]int, k Num) bool {
 	var placed []int
 	for i, a := range acts {
@@ -283,21 +283,43 @@ func (q *seq) settle(locals []local, acts []act, rowsOf, localsOf map[group][]in
 			placed = append(placed, i)
 		}
 	}
-	strays := outOfOrder(placed, func(i int) int { return acts[i].at })
-	if len(strays) == 0 {
+	at := func(i int) int { return acts[i].at }
+	if slices.IsSortedFunc(placed, func(a, b int) int { return at(a) - at(b) }) {
 		return true
 	}
-	if k != 0 || 2*len(strays) >= len(placed) {
+	if k != 0 {
+		return false
+	}
+	named := make(map[int]bool, len(placed))
+	for _, i := range placed {
+		if sharesName(q.rows[acts[i].at], locals[i]) {
+			named[i] = true
+		}
+	}
+	// If most matches agree by name, one that does not is suspect, so keep as many named matches as possible.
+	// Otherwise the sources name chapters differently, so keep as many matches as possible and use names only to break ties.
+	n := len(placed)
+	same, other := n+2, n+1
+	if 2*len(named) > n {
+		same, other = n+1, 1
+	}
+	strays, unsure := outOfOrder(placed, at, func(i int) int {
+		if named[i] {
+			return same
+		}
+		return other
+	})
+	if 2*len(strays) >= n {
 		return false
 	}
 	for _, i := range strays {
 		acts[i].stray = true
 	}
-	for _, i := range strays {
-		a, g := acts[i], locals[i].group
-		if a.how != join || sharesName(q.rows[a.at], locals[i]) {
+	for _, i := range slices.Concat(strays, unsure) {
+		if acts[i].how != join || named[i] {
 			continue
 		}
+		g := locals[i].group
 		id := q.toRegion(rowsOf[g])
 		for _, j := range localsOf[g] {
 			if acts[j].stray {
@@ -310,36 +332,79 @@ func (q *seq) settle(locals []local, acts []act, rowsOf, localsOf map[group][]in
 	return true
 }
 
-// outOfOrder returns the items outside a longest non-decreasing subsequence of at, in their original order.
-func outOfOrder[T any](items []T, at func(T) int) []T {
-	if slices.IsSortedFunc(items, func(a, b T) int { return at(a) - at(b) }) {
-		return nil
+// outOfOrder keeps a non-decreasing subsequence of at with the greatest total weight, and returns the other items in their original order.
+// It also returns the kept items that another subsequence of equal weight would drop. Weights must be positive.
+func outOfOrder[T any](items []T, at, weight func(T) int) (out, unsure []T) {
+	n, top := len(items), 0
+	for _, it := range items {
+		top = max(top, at(it))
 	}
-	tails := make([]int, 0, len(items)) // Position in items of the smallest tail for each subsequence length.
-	prev := make([]int, len(items))
+	// upTo[i] and from[i] are the greatest weights of a subsequence that ends or starts at item i, including it.
+	upTo, from := make([]int, n), make([]int, n)
+	best := make(prefixMax, top+2)
+	total := 0
 	for i, it := range items {
-		n := sort.Search(len(tails), func(n int) bool { return at(items[tails[n]]) > at(it) })
-		prev[i] = -1
-		if n > 0 {
-			prev[i] = tails[n-1]
-		}
-		if n == len(tails) {
-			tails = append(tails, i)
-		} else {
-			tails[n] = i
-		}
+		upTo[i] = best.get(at(it)) + weight(it)
+		best.set(at(it), upTo[i])
+		total = max(total, upTo[i])
 	}
-	kept := make([]bool, len(items))
-	for i := tails[len(tails)-1]; i >= 0; i = prev[i] {
-		kept[i] = true
+	clear(best)
+	for i := n - 1; i >= 0; i-- {
+		from[i] = best.get(top-at(items[i])) + weight(items[i])
+		best.set(top-at(items[i]), from[i])
 	}
-	var out []T
+	// Every best subsequence covers the weights from 0 to total exactly once, so items covering the same weight are alternatives.
+	cover := make([]int, 0, n) // Items on some best subsequence.
 	for i, it := range items {
-		if !kept[i] {
+		if upTo[i]+from[i]-weight(it) == total {
+			cover = append(cover, i)
+		}
+	}
+	kept := make([]bool, n)
+	last, need := top, total
+	for i := n - 1; i >= 0; i-- {
+		if a := at(items[i]); need > 0 && upTo[i] == need && a <= last {
+			kept[i] = true
+			last, need = a, need-weight(items[i])
+		}
+	}
+	slices.SortStableFunc(cover, func(a, b int) int { return (upTo[a] - weight(items[a])) - (upTo[b] - weight(items[b])) })
+	tied := make([]bool, n)
+	reach, holder := 0, -1 // The greatest weight covered so far, and the item covering it.
+	for _, i := range cover {
+		if upTo[i]-weight(items[i]) < reach {
+			tied[i], tied[holder] = true, true
+		}
+		if upTo[i] > reach {
+			reach, holder = upTo[i], i
+		}
+	}
+	for i, it := range items {
+		switch {
+		case !kept[i]:
 			out = append(out, it)
+		case tied[i]:
+			unsure = append(unsure, it)
 		}
 	}
-	return out
+	return out, unsure
+}
+
+// prefixMax is a Fenwick tree for the greatest value set at or below an index.
+type prefixMax []int
+
+func (t prefixMax) set(i, v int) {
+	for i++; i < len(t); i += i & -i {
+		t[i] = max(t[i], v)
+	}
+}
+
+func (t prefixMax) get(i int) int {
+	v := 0
+	for i++; i > 0; i -= i & -i {
+		v = max(v, t[i])
+	}
+	return v
 }
 
 // sharesName reports whether some version of r and l have the same name apart from the number, including no name at all.

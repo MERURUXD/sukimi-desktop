@@ -761,6 +761,55 @@ func TestStrayUnderAnotherNameConflicts(t *testing.T) {
 	}})
 }
 
+// When a chapter and an entry under another name cross, the entry is the stray even if dropping either one leaves as many matches,
+// or if several such entries cross one chapter.
+func TestNamesDecideWhichMatchIsStray(t *testing.T) {
+	a := source(1, "灯塔之歌", numbered("第%d话", 1, 6)...)
+	b := source(2, "灯塔之歌", "第1话", "第3话", "人气投票2", "第4话", "第5话", "第6话")
+	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
+		"= A:第1话 B:第1话",
+		"?1 A:第2话",
+		"= A:第3话 B:第3话",
+		"?1 B:人气投票2",
+		"= A:第4话 B:第4话",
+		"= A:第5话 B:第5话",
+		"= A:第6话 B:第6话",
+	}})
+	c := source(3, "灯塔之歌", "第1话", "第4话", "人气投票2", "人气投票3", "第5话", "第6话")
+	check(t, renderAll(Unify(1, []Source{a, c}, nil), a, c), [][]string{{
+		"= A:第1话 C:第1话",
+		"?1 A:第2话",
+		"?2 A:第3话",
+		"= A:第4话 C:第4话",
+		"?1 C:人气投票2",
+		"?2 C:人气投票3",
+		"= A:第5话 C:第5话",
+		"= A:第6话 C:第6话",
+	}})
+}
+
+// If the sources name every chapter differently, names cannot tell which of two crossing matches is wrong, so neither is trusted.
+// One misplaced entry that does agree by name must not outweigh the rest.
+func TestCrossingWithoutNameEvidence(t *testing.T) {
+	a := source(1, "灯塔之歌", numbered("第%d话", 1, 5)...)
+	b := source(2, "灯塔之歌", "第1话 出航", "第3话 旧灯塔", "人气投票2", "第4话 潮汐表", "第5话 守夜人")
+	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
+		"= A:第1话 B:第1话 出航",
+		"?1 B:第3话 旧灯塔",
+		"?2 A:第2话",
+		"?2 B:人气投票2",
+		"?1 A:第3话",
+		"= A:第4话 B:第4话 潮汐表",
+		"= A:第5话 B:第5话 守夜人",
+	}})
+	c := source(3, "灯塔之歌", concat([]string{"第0.5话"}, numbered("第%d话", 1, 5))...)
+	d := source(4, "灯塔之歌", "第1话 出航", "第2话 雾中信号", "第3话 旧灯塔", "第4话 潮汐表", "第5话 守夜人", "第0.5话")
+	u := Unify(3, []Source{c, d}, nil)
+	if single, same, amb := matches(u.Sequences[0]); len(u.Sequences) != 1 || same != 6 || single != 0 || amb != 0 {
+		t.Errorf("want 6 merged rows\n%s", show(renderAll(u, c, d)))
+	}
+}
+
 // Sources whose orders mostly disagree stay apart, as do sources aligned by an inferred offset that disagree at all.
 func TestCrossingOrderStaysApart(t *testing.T) {
 	a := source(1, "灯塔之歌", numbered("第%d话", 1, 6)...)

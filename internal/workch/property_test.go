@@ -70,6 +70,52 @@ func randomSource(r *rand.Rand, manga int) Source {
 	return source(manga, "灯塔之歌", names...)
 }
 
+// Check outOfOrder against every subsequence of short random inputs.
+func TestOutOfOrderMatchesBruteForce(t *testing.T) {
+	type item struct{ at, weight int }
+	for seed := range uint64(2000) {
+		r := rand.New(rand.NewPCG(seed, 1))
+		items := make([]*item, 1+r.IntN(8))
+		for i := range items {
+			items[i] = &item{r.IntN(6), 1 + r.IntN(3)}
+		}
+		best, every := 0, 0 // The greatest weight, and the items present in every subsequence reaching it.
+		for set := 1; set < 1<<len(items); set++ {
+			last, sum, ok := 0, 0, true
+			for i, it := range items {
+				if set&(1<<i) != 0 {
+					ok = ok && it.at >= last
+					last, sum = it.at, sum+it.weight
+				}
+			}
+			switch {
+			case !ok || sum < best:
+			case sum > best:
+				best, every = sum, set
+			default:
+				every &= set
+			}
+		}
+		out, unsure := outOfOrder(items, func(it *item) int { return it.at }, func(it *item) int { return it.weight })
+		sum, last := 0, 0
+		for i, it := range items {
+			if slices.Contains(out, it) {
+				continue
+			}
+			if it.at < last {
+				t.Fatalf("seed %d: kept items are out of order", seed)
+			}
+			sum, last = sum+it.weight, it.at
+			if got, want := slices.Contains(unsure, it), every&(1<<i) == 0; got != want {
+				t.Fatalf("seed %d: item %d unsure = %v; want %v", seed, i, got, want)
+			}
+		}
+		if sum != best {
+			t.Fatalf("seed %d: kept weight %d; want %d", seed, sum, best)
+		}
+	}
+}
+
 // ascending reports whether a source lists its numbered chapters in numeric order.
 func ascending(ls []local) bool {
 	var last pos
@@ -142,7 +188,7 @@ func TestRandomSourcesKeepInvariants(t *testing.T) {
 					continue
 				}
 				ls := profileOf(src).locals
-				strays := outOfOrder(ls, func(l local) int { return s.IndexOf(l.chs[0].ref) })
+				strays, _ := outOfOrder(ls, func(l local) int { return s.IndexOf(l.chs[0].ref) }, func(local) int { return 1 })
 				if len(strays) == 0 {
 					continue
 				}
