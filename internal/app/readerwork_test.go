@@ -894,6 +894,65 @@ func TestSyncReaderPrefsPreservesAnchors(t *testing.T) {
 		}
 	})
 
+	t.Run("wide_page_overflow_dir_flip_rehomes_unzoomed_and_preserves_zoomed_pan", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 3, 3
+		h.fake.PageWidth, h.fake.PageHeight = 180, 90
+		act(func() { h.a.cfg.Reading, h.a.cfg.ReaderFit = "rtl", "height" })()
+		h.connect()
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		h.until("first page loaded", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
+		h.tt.Frame()
+
+		r := h.a.reader
+		w, _ := r.shownSize()
+		edge := (w - r.viewW) / 2
+		if edge <= 0 {
+			t.Fatalf("expected horizontal overflow for 180x90 fit=height, got shownW=%v viewW=%v", w, r.viewW)
+		}
+		if r.zoom != 1 || r.panX != -edge {
+			t.Fatalf("initial RTL wide page should start at right leading edge: zoom=%v panX=%v want -%v", r.zoom, r.panX, edge)
+		}
+
+		// Unzoomed RTL -> LTR: panX must re-home to the new left leading edge (+edge).
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if r.mode != "ltr" || r.zoom != 1 || r.panX != edge {
+			t.Fatalf("unzoomed RTL->LTR did not re-home panX: mode=%q zoom=%v panX=%v want %v", r.mode, r.zoom, r.panX, edge)
+		}
+
+		// Unzoomed LTR -> RTL: panX must re-home back to the right leading edge (-edge).
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if r.mode != "rtl" || r.zoom != 1 || r.panX != -edge {
+			t.Fatalf("unzoomed LTR->RTL did not re-home panX: mode=%q zoom=%v panX=%v want -%v", r.mode, r.zoom, r.panX, edge)
+		}
+
+		// Zoomed RTL -> LTR: preserve zoom and valid pan instead of re-homing, and clamp out-of-bounds pan.
+		act(func() {
+			r.zoomTo(r.viewW/2, r.viewH/2, 2.0)
+			r.panX, r.panY = 40, 15
+			r.clampPan()
+		})()
+		h.tt.Frame()
+		wantX, wantY := r.panX, r.panY
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		if r.mode != "ltr" || r.zoom != 2.0 || r.panX != wantX || r.panY != wantY {
+			t.Fatalf("zoomed RTL->LTR did not preserve zoom/pan: mode=%q zoom=%v pan=(%v,%v) want (2.0, %v, %v)", r.mode, r.zoom, r.panX, r.panY, wantX, wantY)
+		}
+
+		// Out-of-bounds pan while zoomed should be clamped on direction flip.
+		act(func() { r.panX = 1e6 })()
+		h.tt.Key(0, ui.KeyD)
+		h.tt.Frame()
+		sw, _ := r.shownSize()
+		maxX := max(float32(0), (sw-r.viewW)/2)
+		if r.mode != "rtl" || r.zoom != 2.0 || r.panX != maxX {
+			t.Fatalf("zoomed LTR->RTL did not clamp panX: mode=%q zoom=%v panX=%v want %v", r.mode, r.zoom, r.panX, maxX)
+		}
+	})
+
 	t.Run("paged_mode_gap_change_preserves_pin_and_zoom", func(t *testing.T) {
 		h := newHarness(t, "NONE", nil, "")
 		h.fake.Chapters, h.fake.Pages = 2, 6

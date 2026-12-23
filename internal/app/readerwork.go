@@ -378,9 +378,15 @@ func (a *app) syncReaderPrefs() {
 			a.reflow()
 		} else if flipped {
 			// Flipping paged LTR/RTL keeps the current spread anchor, split half, and zoom;
-			// clear any in-flight swipe or pending click computed for the old direction.
+			// clear any in-flight swipe or pending click computed for the old direction, and
+			// re-home unzoomed overflowing pages to the new direction's leading edge.
 			r.stopSlide()
 			r.click.cancel()
+			if r.zoom == 1 {
+				r.homePan()
+			} else {
+				r.clampPan()
+			}
 			a.readerSettled()
 		}
 		if fit {
