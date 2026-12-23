@@ -619,7 +619,7 @@ func TestCapsuleTabsLandingGlowFadesSmoothly(t *testing.T) {
 	tt.Advance(240 * time.Millisecond)
 	landing := tt.Image()
 	// After enough time, the glow and spring settle and repainting stops.
-	tt.Advance(650 * time.Millisecond)
+	tt.Advance(time.Second)
 	settled := tt.Image()
 	tt.Advance(200 * time.Millisecond)
 	later := tt.Image()
@@ -902,43 +902,49 @@ func TestRegularCapsuleTabsLens(t *testing.T) {
 	}, 400, 64, ui.TesterOptions{})
 	defer tt.Close()
 	tt.Advance(time.Second)
-	check := func(x int) {
+	// At rest the thumb is white; grabbed, it clears into glass that shows the track.
+	check := func(x int, lifted bool) {
 		t.Helper()
 		im := tt.Image()
 		on, off := pixelAt(im, x, 18).R, pixelAt(im, 280-x, 18).R
-		if on < 240 || on >= 254 || off >= 235 {
-			t.Fatalf("selected index %d has unexpected Regular lens and track brightness: %d / %d", x, on, off)
+		ok := on >= 250
+		if lifted {
+			ok = on+3 >= off && on <= off+3
+		}
+		if !ok || off >= 235 || off < 200 {
+			t.Fatalf("thumb at %d, lifted=%v, has unexpected Regular lens and track brightness: %d / %d", x, lifted, on, off)
 		}
 	}
-	check(40)
+	check(40, false)
 	tt.PressButton(ui.Point{X: 100, Y: 18}, 0, 1)
-	tt.Advance(200 * time.Millisecond)
-	check(40)
+	tt.Advance(300 * time.Millisecond)
+	check(40, true)
 	tt.MoveTo(ui.Point{X: 300, Y: 18})
-	tt.Advance(200 * time.Millisecond)
-	check(240)
+	tt.Advance(400 * time.Millisecond)
+	check(240, true)
 	tt.ReleaseButton(ui.Point{X: 300, Y: 18}, 0)
 	tt.Advance(time.Second)
-	check(240)
+	check(240, false)
 	tt.SetFocused(false)
 	tt.Frame()
-	check(240)
+	check(240, false)
 	tt.SetFocused(true)
 	tt.Frame()
-	check(240)
+	check(240, false)
 	if sel != 1 {
 		t.Fatalf("unexpected selected item after dragging: %d", sel)
 	}
 }
 
 // The track fill alone cannot reveal whether the lens is over or under text. Compare the same horizontal text span before and after release.
-func TestRegularCapsuleTabsMagnifiesInk(t *testing.T) {
+func TestRegularCapsuleTabsKeepInkShape(t *testing.T) {
 	fullGlass(t)
 	useGlassStyle(t, glassRegular)
 	for _, dark := range []bool{true, false} {
 		sel := 0
 		tt := ui.NewTesterWith(func() {
-			ui.Column().Style(s.Width(180), s.Height(48), s.Background(s.Palette.Background)).Children(func() {
+			ui.Current().SetTheme(appTheme(dark, false))
+			ui.Column().Style(s.Width(180), s.Height(48), s.Background(appTheme(dark, false).Background)).Children(func() {
 				capsuleTabsWith(&sel, capsuleTabsOpts{Fill: true}, "HHHH", "B")
 			})
 		}, 180, 48, ui.TesterOptions{Dark: dark})
@@ -948,7 +954,7 @@ func TestRegularCapsuleTabsMagnifiesInk(t *testing.T) {
 			im := tt.Image()
 			scale := im.Bounds().Dx() / 180
 			lo, hi := 80*scale, 0
-			for y := 8 * scale; y < 28*scale; y++ {
+			for y := 12 * scale; y < 24*scale; y++ {
 				for x := 12 * scale; x < 80*scale; x++ {
 					v := im.RGBAAt(x, y).G
 					if (dark && v > 160) || (!dark && v < 130) {
@@ -961,34 +967,189 @@ func TestRegularCapsuleTabsMagnifiesInk(t *testing.T) {
 		pos := ui.Point{X: 45, Y: 18}
 		idle := width()
 		tt.PressButton(pos, 0, 1)
-		tt.Advance(200 * time.Millisecond)
+		tt.Advance(400 * time.Millisecond)
 		held := width()
 		tt.ReleaseButton(pos, 0)
 		tt.Advance(time.Second)
 		released := width()
-		if idle <= 0 || held < idle+2 || released != idle {
-			t.Errorf("dark=%v: segment text width %d → %d → %d; pressing should magnify it and releasing should restore it", dark, idle, held, released)
+		if idle <= 0 || held < idle-1 || held > idle+1 || released != idle {
+			t.Errorf("dark=%v: segment text width %d → %d → %d; the lens should leave the label's shape alone", dark, idle, held, released)
+		}
+	}
+}
+
+// Names and counts must stay readable both on the resting thumb and on the page beneath the clear lens.
+func TestTabsInkContrast(t *testing.T) {
+	for _, th := range []*ui.Theme{lightTheme, darkTheme} {
+		tk := kitTokensFor(th, false)
+		ink := tabsInkFor(tk)
+		thumb := s.RGB(255, 255, 255)
+		if th.Dark {
+			thumb = tk.Canvas.Mix(thumb, 0.24) // The track's wash and the thumb's own, stacked.
+		}
+		for name, pair := range map[string][2]s.Color{
+			"selected name":  {ink.nameOn, thumb},
+			"selected count": {ink.countOn, thumb},
+			"lifted name":    {ink.nameOn, tk.Canvas},
+			"lifted count":   {ink.countOn, tk.Canvas},
+		} {
+			if r := contrastRatio(pair[0], pair[1]); r < 4.5 {
+				t.Errorf("dark=%v: %s contrast %.2f < 4.5", th.Dark, name, r)
+			}
+		}
+	}
+}
+
+// Grabbed, the thumb becomes a lens larger than the track on every side; reduced transparency keeps it inside.
+func TestTabsLensCoversMoreThanTrack(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	for _, size := range []kitSize{sizeSM, sizeMD, sizeLG} {
+		for _, reduce := range []bool{false, true} {
+			sel := 0
+			tt := ui.NewTesterWith(func() {
+				ui.Current().SetTheme(lightTheme)
+				ui.Column().Style(s.Width(400), s.Height(100), s.Padding(28), s.Background(s.RGB(200, 200, 200))).Children(func() {
+					capsuleTabsWith(&sel, capsuleTabsOpts{Size: size, Fill: true}, "A", "B").Label("分段")
+				})
+			}, 400, 100, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1, ReduceTransparency: reduce}})
+			defer tt.Close()
+			tt.Advance(time.Second)
+			r, ok := tt.Find("分段")
+			if !ok {
+				t.Fatal("could not find the segmented control")
+			}
+			grab := ui.Point{X: r.X + r.W/4, Y: r.Y + r.H/2}
+			tt.PressButton(grab, 0, 1)
+			tt.Advance(600 * time.Millisecond)
+			im := tt.Image()
+			seen := func(x, y float32) bool { return pixelAt(im, int(x), int(y)).R != 200 }
+			for side, got := range map[string]bool{
+				"above": seen(grab.X, r.Y-2) || seen(grab.X, r.Y-3) || seen(grab.X, r.Y-4) || seen(grab.X, r.Y-5),
+				"below": seen(grab.X, r.Y+r.H+2) || seen(grab.X, r.Y+r.H+3) || seen(grab.X, r.Y+r.H+4) || seen(grab.X, r.Y+r.H+5),
+				"left":  seen(r.X-5, grab.Y) || seen(r.X-6, grab.Y) || seen(r.X-7, grab.Y) || seen(r.X-8, grab.Y),
+			} {
+				if got == reduce {
+					t.Errorf("size %v, reduceTransparency=%v: thumb drawn %s the track = %v", size, reduce, side, got)
+				}
+			}
+		}
+	}
+}
+
+// A held switch lifts its thumb past the track; reduced transparency keeps an opaque thumb inside it.
+func TestToggleThumbLiftsPastTrack(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	for _, reduce := range []bool{false, true} {
+		on := false
+		tt := ui.NewTesterWith(func() {
+			ui.Current().SetTheme(lightTheme)
+			ui.Column().Style(s.Width(400), s.Height(66), s.Padding(20), s.Align(s.Start), s.Background(s.RGB(200, 200, 200))).Children(func() {
+				toggle(func() bool { return on }, func(v bool) { on = v }).Label("开关")
+			})
+		}, 400, 66, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1, ReduceTransparency: reduce}})
+		defer tt.Close()
+		tt.Advance(time.Second)
+		r, ok := tt.Find("开关")
+		if !ok || r.W != 44 || r.H != 26 {
+			t.Fatalf("switch bounds %v, found=%v; want 44 × 26", r, ok)
+		}
+		thumb := ui.Point{X: r.X + r.H/2, Y: r.Y + r.H/2}
+		// The lens is clear, so look for its outline anywhere in the strip above the track.
+		above := func() [5]color.RGBA {
+			im := tt.Image()
+			var strip [5]color.RGBA
+			for i := range strip {
+				strip[i] = pixelAt(im, int(thumb.X), int(r.Y)-1-i)
+			}
+			return strip
+		}
+		rest := above()
+		tt.PressButton(thumb, 0, 1)
+		tt.Advance(400 * time.Millisecond)
+		if lifted := above() != rest; lifted == reduce {
+			t.Errorf("reduceTransparency=%v: thumb drawn above the track while held = %v", reduce, lifted)
+		}
+		tt.ReleaseButton(thumb, 0)
+		tt.Advance(time.Second)
+		if !on || above() != rest {
+			t.Errorf("reduceTransparency=%v: on=%v, or the thumb did not settle back into the track", reduce, on)
+		}
+	}
+}
+
+// A tap hands the lifted thumb from the press over to its travel; it must not drop back into the track in between.
+func TestToggleTapKeepsThumbLifted(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	on := false
+	tt := ui.NewTesterWith(func() {
+		ui.Current().SetTheme(lightTheme)
+		ui.Column().Style(s.Width(400), s.Height(66), s.Padding(20), s.Align(s.Start), s.Background(s.RGB(200, 200, 200))).Children(func() {
+			toggle(func() bool { return on }, func(v bool) { on = v }).Label("开关")
+		})
+	}, 400, 66, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
+	defer tt.Close()
+	tt.Advance(time.Second)
+	r, ok := tt.Find("开关")
+	if !ok {
+		t.Fatal("could not find the toggle")
+	}
+	thumb := ui.Point{X: r.X + r.H/2, Y: r.Y + r.H/2}
+	tt.PressButton(thumb, 0, 1)
+	for range 5 {
+		tt.Advance(time.Second / 60)
+	}
+	tt.ReleaseButton(thumb, 0)
+	for frame := range 4 {
+		tt.Advance(time.Second / 60)
+		im, lifted := tt.Image(), false
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			lifted = lifted || pixelAt(im, x, int(r.Y)-3).R != 200
+		}
+		if !lifted {
+			t.Fatalf("thumb dropped into the track %d frames after release", frame+1)
 		}
 	}
 }
 
 func TestRegularTabsRim(t *testing.T) {
-	// Scan the whole outline on a plain track without text, including diagonal arcs where stationary highlights are easy to spot.
+	// Scan the whole lens on a plain track without text. Its edge light must stay faint and mirror left to right, with no stationary highlight on one arc.
 	for _, bg := range []uint8{36, 228} {
 		for _, lift := range []float32{0, 0.5, 1} {
 			tt := ui.NewTesterWith(func() {
 				ui.Box().Style(s.Width(108), s.Height(40), s.Background(s.RGB(bg, bg, bg))).DrawOver(func(p *ui.Painter, _ ui.Rect) {
-					paintRegularTabsLens(p, ui.Rect{X: 4, Y: 4, W: 100, H: 32}, lift)
+					paintRegularTabsLens(p, ui.Rect{X: 4, Y: 4, W: 100, H: 32}, lift, 0)
 				})
 			}, 108, 40, ui.TesterOptions{Dark: bg == 36})
 			im := tt.Image()
 			tt.Close()
+			w, h := im.Bounds().Dx(), im.Bounds().Dy()
+			for y := range h {
+				for x := range w / 2 {
+					if a, b := int(im.RGBAAt(x, y).G), int(im.RGBAAt(w-1-x, y).G); a-b > 4 || b-a > 4 {
+						t.Fatalf("track brightness %d, lift %.1f: lens is uneven at (%d, %d): %d / %d", bg, lift, x, y, a, b)
+					}
+				}
+			}
 			center := int(im.RGBAAt(im.Bounds().Dx()/2, im.Bounds().Dy()/2).G)
 			peak := 0
 			for i := 1; i < len(im.Pix); i += 4 {
 				peak = max(peak, int(im.Pix[i]))
 			}
-			if center <= int(bg) || peak > center+2 {
+			// At rest the glass must be absent, or it would wash out the solid thumb beneath it.
+			if lift == 0 {
+				if center != int(bg) || peak != int(bg) {
+					t.Errorf("track brightness %d changed at rest: center %d, peak %d", bg, center, peak)
+				}
+				continue
+			}
+			limit := 12
+			if bg == 36 {
+				limit = 60 // The outline is light on a dark page.
+			}
+			if center < int(bg) || center > int(bg)+16 || peak > center+limit {
 				t.Errorf("track brightness %d, lift %.1f, lens-center brightness %d, peak %d", bg, lift, center, peak)
 			}
 		}
@@ -999,7 +1160,7 @@ func BenchmarkRegularTabsUniforms(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		v := regularTabsValuesPool.Get().(*shader.Values)
-		v.Float(uRegularTabsLift, 0.6).Bool(uRegularTabsLight, true)
+		v.Float(uRegularTabsLift, 0.6).Bool(uRegularTabsLight, true).Float(uRegularTabsPart, tabsPart)
 		regularTabsValuesPool.Put(v)
 	}
 }
