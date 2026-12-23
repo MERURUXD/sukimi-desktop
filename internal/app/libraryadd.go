@@ -52,13 +52,13 @@ func (a *app) addPill(m *manga, compact func() bool) {
 	label := live(func() string { return a.addPillLabel(m, messages) })
 	isCompact := func() bool { return compact != nil && compact() }
 	b := glassButton(ui.ButtonBase().Key("add-library").Label(label).Disabled(isBusy).Style(
-		style.Height(36), style.MinWidth(36), style.Gap(7), style.Radius(18),
+		style.Height(36), style.MinWidth(36), style.Gap(heroPillGap), style.Radius(18),
 		style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
 		style.Dynamic(func() style.Attr {
 			if isCompact() {
 				return style.Padding(0)
 			}
-			return style.Padding(0, 16, 0, 14)
+			return style.Padding(0, addPillPadR, 0, addPillPadL)
 		}),
 	), t, false)
 	b.Tooltip(func() string {
@@ -71,10 +71,10 @@ func (a *app) addPill(m *manga, compact func() bool) {
 	b.OnHover(addHov.Set)
 	b.Children(func() {
 		ui.Show(isBusy, func() {
-			spinner().Style(style.Width(14), style.Height(14))
+			spinner().Style(style.Width(addPillGlyph), style.Height(addPillGlyph))
 		})
 		ui.Show(func() bool { return !isBusy() }, func() {
-			glassGlyph(iconPlus, 14, iconAnimOpts{Hovered: addHov.Get})
+			glassGlyph(iconPlus, addPillGlyph, iconAnimOpts{Hovered: addHov.Get})
 		})
 		ui.Show(func() bool { return !isCompact() }, func() {
 			glassText(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))

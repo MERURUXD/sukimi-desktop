@@ -627,6 +627,10 @@ const (
 	heroPillPadL = 13
 	heroPillPadR = 15
 	heroPillGap  = 7
+
+	addPillGlyph = 14
+	addPillPadL  = 14
+	addPillPadR  = 16
 )
 
 func heroPillWidth(text string) float32 {
@@ -640,7 +644,7 @@ func heroAddPillWidth(text string) float32 {
 	if text == "" {
 		return 36
 	}
-	return 14 + 14 + 7 + shapeText(text, s.Of(s.FontSize(fontBody), s.FontWeight(500)), 0).Width + 16
+	return addPillPadL + addPillGlyph + heroPillGap + shapeText(text, s.Of(s.FontSize(fontBody), s.FontWeight(500)), 0).Width + addPillPadR
 }
 
 // heroActionLayout is how the buttons beside "continue reading" fold to leave its verb readable.
@@ -678,7 +682,8 @@ func (a *app) heroSideWidth(d *detail, m locales.Messages, lay heroActionLayout)
 
 // heroLayout folds the buttons no more than needed to fit them in room, which
 // is what "continue reading" leaves: quick shelves lose their names first, then
-// "add to library" its text, and last quick shelves go one by one.
+// leave the bar one by one, and only if it still does not fit does "add to
+// library" drop its text.
 func (a *app) heroLayout(d *detail, m locales.Messages, room float32) heroActionLayout {
 	lay := heroUnfolded
 	fits := func() bool { return a.heroSideWidth(d, m, lay) <= room }
@@ -688,9 +693,11 @@ func (a *app) heroLayout(d *detail, m locales.Messages, room float32) heroAction
 	if lay.quickCompact = true; fits() {
 		return lay
 	}
-	lay.addCompact = true
 	for lay.quickLimit > 0 && !fits() {
 		lay.quickLimit--
+	}
+	if !fits() {
+		lay.addCompact = true
 	}
 	return lay
 }

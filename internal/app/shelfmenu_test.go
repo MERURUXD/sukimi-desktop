@@ -671,6 +671,23 @@ func TestDetailHeroReadButtonNoOverflow(t *testing.T) {
 	})()
 	w.settle()
 	checkLayout("uncollected/quick=3/en/light/860x720", 860, "en")
+	// At the default 1100x720 window with 1 quick shelf, "加入书库" keeps its text.
+	setQuickCount(1)
+	w.tt.Resize(1100, 720)
+	for _, loc := range []string{"zh-Hans", "en"} {
+		w.tt.SetLocale(loc)
+		w.settle()
+		tag := fmt.Sprintf("uncollected/quick=1/%s/light/1100x720", loc)
+		checkLayout(tag, 1100, loc)
+		if loc == "zh-Hans" {
+			addText := locales.In(loc).LibraryAddToLibrary()
+			addRect, ok := w.tt.Find(addText)
+			if !ok || addRect.W+0.5 < heroAddPillWidth(addText) {
+				t.Errorf("%s: expected add-to-library button %q to show text (width %.1f < %.1f)",
+					tag, addText, addRect.W, heroAddPillWidth(addText))
+			}
+		}
+	}
 	act(func() { w.a.mangas = saved })()
 	w.tt.SetLocale("zh-Hans")
 }
