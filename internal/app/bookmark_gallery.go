@@ -222,11 +222,14 @@ type bookmarkGallery struct {
 
 	removeOps int
 
-	media       *bookmarkmedia.Store
-	mediaOwner  string
-	mediaRoot   string
-	mediaSeq    uint64
-	mediaStates map[bookmarkmedia.Key]bookmarkMediaItemState
+	media          *bookmarkmedia.Store
+	mediaOwner     string
+	mediaRoot      string
+	mediaCtx       context.Context
+	mediaCancel    context.CancelFunc
+	mediaSeq       uint64
+	mediaStates    map[bookmarkmedia.Key]bookmarkMediaItemState
+	pendingDeletes map[bookmarkmedia.Key]chan struct{}
 
 	// beforeOriginalCommit is a test hook run on the save worker just before
 	// the store commit; nil in production.
@@ -350,11 +353,12 @@ func resolveBookmarkSpread(spreadPages []int, selectedPage int) (bookmarkSpreadI
 func (a *app) ensureBookmarkGallery() *bookmarkGallery {
 	if a.bookmarkGallery == nil {
 		a.bookmarkGallery = &bookmarkGallery{
-			state:       bookmarkGalleryUnloaded,
-			seen:        map[bookmarkmedia.Key]struct{}{},
-			meta:        map[int]bookmarkMangaMeta{},
-			metaFailed:  map[int]bool{},
-			mediaStates: map[bookmarkmedia.Key]bookmarkMediaItemState{},
+			state:          bookmarkGalleryUnloaded,
+			seen:           map[bookmarkmedia.Key]struct{}{},
+			meta:           map[int]bookmarkMangaMeta{},
+			metaFailed:     map[int]bool{},
+			mediaStates:    map[bookmarkmedia.Key]bookmarkMediaItemState{},
+			pendingDeletes: map[bookmarkmedia.Key]chan struct{}{},
 		}
 	}
 	return a.bookmarkGallery
@@ -368,18 +372,38 @@ func (g *bookmarkGallery) cancelInflightLoad() {
 	}
 }
 
+func retireBookmarkMedia(g *bookmarkGallery) {
+	if g == nil {
+		return
+	}
+	if g.mediaCancel != nil {
+		g.mediaCancel()
+		g.mediaCancel = nil
+	}
+	g.mediaCtx = nil
+	for _, ms := range g.mediaStates {
+		if ms.cancel != nil {
+			ms.cancel()
+		}
+	}
+	g.mediaStates = map[bookmarkmedia.Key]bookmarkMediaItemState{}
+	g.pendingDeletes = map[bookmarkmedia.Key]chan struct{}{}
+	g.media, g.mediaOwner, g.mediaRoot = nil, "", ""
+}
+
+func (a *app) pendingBookmarkDelete(key bookmarkmedia.Key) <-chan struct{} {
+	if g := a.bookmarkGallery; g != nil && g.pendingDeletes != nil {
+		return g.pendingDeletes[key]
+	}
+	return nil
+}
+
 func (a *app) resetBookmarkGallery() {
 	if g := a.bookmarkGallery; g != nil {
 		g.cancelInflightLoad()
-		for _, ms := range g.mediaStates {
-			if ms.cancel != nil {
-				ms.cancel()
-			}
-		}
-		g.media = nil
-		g.mediaOwner = ""
-		g.mediaRoot = ""
+		retireBookmarkMedia(g)
 		g.mediaStates = nil
+		g.pendingDeletes = nil
 	}
 	a.bookmarkGallery = nil
 }
@@ -1415,30 +1439,24 @@ func (a *app) bookmarkMediaStore() (*bookmarkmedia.Store, error) {
 	owner := a.offlineOwner().Key()
 	if root == "" || owner == "" {
 		if g.media != nil || g.mediaOwner != "" || g.mediaRoot != "" {
-			for _, ms := range g.mediaStates {
-				if ms.cancel != nil {
-					ms.cancel()
-				}
-			}
-			g.mediaStates = map[bookmarkmedia.Key]bookmarkMediaItemState{}
+			retireBookmarkMedia(g)
 		}
-		g.media, g.mediaOwner, g.mediaRoot = nil, "", ""
 		return nil, bookmarkmedia.ErrNoLocation
 	}
 	if g.media != nil && g.mediaOwner == owner && g.mediaRoot == root {
 		return g.media, g.media.ManifestError()
 	}
-	for _, ms := range g.mediaStates {
-		if ms.cancel != nil {
-			ms.cancel()
-		}
-	}
-	g.mediaStates = map[bookmarkmedia.Key]bookmarkMediaItemState{}
+	retireBookmarkMedia(g)
 	st, err := bookmarkmedia.Open(root, owner)
 	if st == nil {
 		g.media, g.mediaOwner, g.mediaRoot = nil, owner, root
 		return nil, err
 	}
+	baseCtx := a.sessionCtx
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	g.mediaCtx, g.mediaCancel = context.WithCancel(baseCtx)
 	g.media, g.mediaOwner, g.mediaRoot = st, owner, root
 	return st, st.ManifestError()
 }
@@ -1474,8 +1492,9 @@ func (a *app) saveBookmarkOriginal(ctx context.Context, item BookmarkGalleryItem
 		finish(bookmarkOriginalResult{Key: key, State: bookmarkOriginalFailed, Err: storeErr})
 		return
 	}
+	waitDel := a.pendingBookmarkDelete(key)
 	// If already saved locally (even offline or when source is unavailable), mark duplicate without hitting the network.
-	if st.Has(key) {
+	if waitDel == nil && st.Has(key) {
 		if entry, ok := st.Lookup(key); ok {
 			g.mediaSeq++
 			g.mediaStates[key] = bookmarkMediaItemState{seq: g.mediaSeq, state: bookmarkOriginalDuplicate}
@@ -1538,8 +1557,14 @@ func (a *app) saveBookmarkOriginal(ctx context.Context, item BookmarkGalleryItem
 				if commitHook != nil {
 					commitHook()
 				}
-				// The store rechecks reqCtx under its lock, so deleteBookmarkOriginals
-				// (cancel, then Delete) cannot be undone by this save committing late.
+				if waitDel != nil {
+					select {
+					case <-waitDel:
+					case <-reqCtx.Done():
+					}
+				}
+				// The store rechecks reqCtx under its lock, so deleteBookmarkMediaForPages
+				// (cancel, then async DeleteContext) cannot be undone by this save committing late.
 				entry, created, err := st.SaveContext(reqCtx, key, bookmarkmedia.Meta{
 					WorkID:   item.WorkID,
 					SourceID: item.SourceID,
@@ -1602,16 +1627,6 @@ func (a *app) cancelBookmarkOriginalSaves(keys ...bookmarkmedia.Key) {
 			}
 		}
 	}
-}
-
-func (a *app) deleteBookmarkOriginals(keys ...bookmarkmedia.Key) (int, error) {
-	st, err := a.bookmarkMediaStore()
-	if st == nil {
-		return 0, err
-	}
-	a.cancelBookmarkOriginalSaves(keys...)
-	removed, delErr := st.Delete(keys...)
-	return removed, delErr
 }
 
 func (a *app) exportBookmarkOriginal(key bookmarkmedia.Key, destDir, suggestedName string) (string, error) {

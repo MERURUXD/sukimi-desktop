@@ -1467,6 +1467,74 @@ func TestSaveContextCancelAfterStagingRollsBackAndRespectsDelete(t *testing.T) {
 	}
 }
 
+func TestDeleteContextCanceledBeforePersist(t *testing.T) {
+	root := t.TempDir()
+	owner := "acct-delete-ctx-cancel"
+	s := openTestStore(t, root, owner)
+	k1 := Key{MangaID: 1, ChapterID: 1, Page: 0}
+	k2 := Key{MangaID: 1, ChapterID: 1, Page: 1}
+	if _, _, err := s.Save(k1, Meta{Ext: ".png"}, fakePNG); err != nil {
+		t.Fatalf("seed k1: %v", err)
+	}
+
+	// 1. Pre-canceled context returns context.Canceled without modifying manifest or disk.
+	preCtx, preCancel := context.WithCancel(context.Background())
+	preCancel()
+	if n, err := s.DeleteContext(preCtx, k1); !errors.Is(err, context.Canceled) || n != 0 {
+		t.Fatalf("pre-canceled DeleteContext = (%d, %v), want (0, context.Canceled)", n, err)
+	}
+	if !s.Has(k1) {
+		t.Fatal("pre-canceled DeleteContext removed k1")
+	}
+
+	// 2. Context canceled while DeleteContext is waiting on persistMu must abort
+	// without rewriting the manifest once persistMu is released.
+	inStage := make(chan struct{})
+	releaseStage := make(chan struct{})
+	var once sync.Once
+	s.writeStageFn = func(path string, data []byte) error {
+		once.Do(func() {
+			close(inStage)
+			<-releaseStage
+		})
+		return os.WriteFile(path, data, 0o600)
+	}
+
+	saveErrCh := make(chan error, 1)
+	go func() {
+		_, _, err := s.Save(k2, Meta{Ext: ".jpg"}, fakeJPEG)
+		saveErrCh <- err
+	}()
+	<-inStage
+
+	delCtx, delCancel := context.WithCancel(context.Background())
+	delErrCh := make(chan error, 1)
+	go func() {
+		_, err := s.DeleteContext(delCtx, k1)
+		delErrCh <- err
+	}()
+	// Give DeleteContext time to block on persistMu, then cancel and release Save.
+	time.Sleep(15 * time.Millisecond)
+	delCancel()
+	close(releaseStage)
+
+	if err := <-saveErrCh; err != nil {
+		t.Fatalf("Save k2: %v", err)
+	}
+	if err := <-delErrCh; !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled DeleteContext err = %v, want context.Canceled", err)
+	}
+	s.writeStageFn = nil
+
+	if !s.Has(k1) || !s.Has(k2) {
+		t.Fatalf("expected both k1 and k2 intact after canceled DeleteContext: has(k1)=%v has(k2)=%v", s.Has(k1), s.Has(k2))
+	}
+	reopened := openTestStore(t, root, owner)
+	if st := reopened.Stats(); st.Count != 2 || st.MissingFiles != 0 {
+		t.Fatalf("reopened Stats = %+v, want Count=2 MissingFiles=0", st)
+	}
+}
+
 func benchmarkPercentile(samples []time.Duration, p float64) time.Duration {
 	if len(samples) == 0 {
 		return 0

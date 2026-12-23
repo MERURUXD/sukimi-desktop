@@ -595,11 +595,27 @@ func (s *Store) List(filter Filter) []Entry {
 // atomically before removing files on disk so a failed manifest write never
 // orphans or destroys existing entries.
 func (s *Store) Delete(keys ...Key) (int, error) {
+	return s.DeleteContext(context.Background(), keys...)
+}
+
+// DeleteContext behaves like Delete, aborting without modifying the manifest or
+// disk files if ctx is canceled before the store acquires its persistence lock.
+func (s *Store) DeleteContext(ctx context.Context, keys ...Key) (int, error) {
 	if len(keys) == 0 {
 		return 0, nil
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
+
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 
 	s.mu.RLock()
 	manifestErr := s.manifestErr
