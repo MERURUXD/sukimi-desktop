@@ -37211,13 +37211,13 @@ func (msgs Messages) DetailCatchUpPlanTitle() string {
 	return Catalog.Format(msgs.locale, "detailCatchUpPlanTitle", nil)
 }
 
-// DetailCatchUpPlanHint says "按阅读顺序 · 悬停预览累计时长"
+// DetailCatchUpPlanHint says "按阅读顺序 · 悬停或按方向键预览累计时长"
 // in the language the app shows.
 func DetailCatchUpPlanHint() string {
 	return Catalog.Say("detailCatchUpPlanHint", nil)
 }
 
-// DetailCatchUpPlanHint says "按阅读顺序 · 悬停预览累计时长"
+// DetailCatchUpPlanHint says "按阅读顺序 · 悬停或按方向键预览累计时长"
 // in the language of msgs.
 func (msgs Messages) DetailCatchUpPlanHint() string {
 	return Catalog.Format(msgs.locale, "detailCatchUpPlanHint", nil)
@@ -38349,6 +38349,54 @@ func DetailForecastAccessible(label string, value string) string {
 // in the language of msgs.
 func (msgs Messages) DetailForecastAccessible(label string, value string) string {
 	return Catalog.Format(msgs.locale, "detailForecastAccessible", map[string]any{"label": label, "value": value})
+}
+
+// DetailForecastAccessibleSub says "{label}：{value}，{sub}"
+// in the language the app shows.
+func DetailForecastAccessibleSub(label string, value string, sub string) string {
+	return Catalog.Say("detailForecastAccessibleSub", map[string]any{"label": label, "value": value, "sub": sub})
+}
+
+// DetailForecastAccessibleSub says "{label}：{value}，{sub}"
+// in the language of msgs.
+func (msgs Messages) DetailForecastAccessibleSub(label string, value string, sub string) string {
+	return Catalog.Format(msgs.locale, "detailForecastAccessibleSub", map[string]any{"label": label, "value": value, "sub": sub})
+}
+
+// DetailChartPointAria says "{chart}，第 {current} / {total} 项：{detail}"
+// in the language the app shows.
+func DetailChartPointAria(chart string, current int, total int, detail string) string {
+	return Catalog.Say("detailChartPointAria", map[string]any{"chart": chart, "current": current, "total": total, "detail": detail})
+}
+
+// DetailChartPointAria says "{chart}，第 {current} / {total} 项：{detail}"
+// in the language of msgs.
+func (msgs Messages) DetailChartPointAria(chart string, current int, total int, detail string) string {
+	return Catalog.Format(msgs.locale, "detailChartPointAria", map[string]any{"chart": chart, "current": current, "total": total, "detail": detail})
+}
+
+// DetailTimelineVisitAria says "{summary}，{action}"
+// in the language the app shows.
+func DetailTimelineVisitAria(summary string, action string) string {
+	return Catalog.Say("detailTimelineVisitAria", map[string]any{"summary": summary, "action": action})
+}
+
+// DetailTimelineVisitAria says "{summary}，{action}"
+// in the language of msgs.
+func (msgs Messages) DetailTimelineVisitAria(summary string, action string) string {
+	return Catalog.Format(msgs.locale, "detailTimelineVisitAria", map[string]any{"summary": summary, "action": action})
+}
+
+// DetailAriaSep says "，"
+// in the language the app shows.
+func DetailAriaSep() string {
+	return Catalog.Say("detailAriaSep", nil)
+}
+
+// DetailAriaSep says "，"
+// in the language of msgs.
+func (msgs Messages) DetailAriaSep() string {
+	return Catalog.Format(msgs.locale, "detailAriaSep", nil)
 }
 
 // DetailForecastChartAria says "各来源更新节奏与预计窗口"
