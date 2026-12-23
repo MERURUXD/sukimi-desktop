@@ -792,9 +792,12 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 			if d.state == backend.DownloadFailed {
 				btnKey := "downloads-retry-" + strconv.Itoa(chapter)
 				label := m.DownloadsRetryChapter(d.name)
-				b := glassButton(ui.ButtonBase().Key(btnKey).Label(label).Disabled(live(func() bool { return q.command != nil })).Style(style.Height(30), style.Padding(0, 14), style.Radius(15)), t, false).
-					Children(func() { glassText(m.CommonRetry()).Style(style.FontSize(fontBody)) })
-				b.OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}}) }))
+				onPage(func() {
+					b := glassButton(ui.ButtonBase().Key(btnKey).Label(label).Disabled(live(func() bool { return q.command != nil })).Style(style.Height(30), style.Padding(0, 14), style.Radius(15)), t, false).
+						Children(func() { glassText(m.CommonRetry()).Style(style.FontSize(fontBody)) })
+					onPageRow(b, t, show)
+					b.OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}}) }))
+				})
 				return
 			}
 			btnKey := "downloads-more-" + strconv.Itoa(chapter)

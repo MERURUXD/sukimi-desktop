@@ -551,15 +551,17 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
 		ui.Show(show, func() {
-			link := func(key, label string, kind backend.Listing) {
-				l := glassButton(ui.ButtonBase().Key(key).Label(m.BrowseOpenSourceAction(s.name, label)).Style(style.Height(28), style.Padding(0, 12), style.Radius(14)), t, false).
-					Children(func() { glassText(label).Style(style.FontSize(fontSmall), style.SingleLine(true)) })
-				l.OnClick(act(func() { a.openSource(*s, kind) }))
-			}
-			link("popular", m.BrowseActionPopular(), backend.Popular)
-			if s.latest {
-				link("latest", m.BrowseActionLatest(), backend.Latest)
-			}
+			onPageRowHover(func() {
+				link := func(key, label string, kind backend.Listing) {
+					l := glassButton(ui.ButtonBase().Key(key).Label(m.BrowseOpenSourceAction(s.name, label)).Style(style.Height(28), style.Padding(0, 12), style.Radius(14)), t, false).
+						Children(func() { glassText(label).Style(style.FontSize(fontSmall), style.SingleLine(true)) })
+					l.OnClick(act(func() { a.openSource(*s, kind) }))
+				}
+				link("popular", m.BrowseActionPopular(), backend.Popular)
+				if s.latest {
+					link("latest", m.BrowseActionLatest(), backend.Latest)
+				}
+			})
 		})
 		a.pinToggle(m, s.id, s.name, show)
 	})
@@ -577,6 +579,7 @@ func (a *app) togglePin(id string) {
 }
 
 func (a *app) extRow(m locales.Messages, e *extension) {
+	t := ui.Untrack(ui.Current().Theme)
 	hov := ui.NewSignal(false)
 	row := accessibleListItem(e.name).Key("ext" + e.pkg)
 	row.Style(
@@ -613,20 +616,27 @@ func (a *app) extRow(m locales.Messages, e *extension) {
 			solidFace(b, style.Palette.Accent, 16)
 			b.OnClick(act(func() { a.changeExtension(e.pkg, extensionUpdate) }))
 			ui.Show(show, func() {
-				softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked).
-					OnClick(act(func() { a.changeExtension(e.pkg, extensionUninstall) }))
+				onPageRowHover(func() {
+					softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked).
+						OnClick(act(func() { a.changeExtension(e.pkg, extensionUninstall) }))
+				})
 			})
 		case e.installed:
 			ui.Show(func() bool { return !show() }, func() {
 				ui.Box().Style(style.Height(32))
 			})
 			ui.Show(show, func() {
-				softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked).
-					OnClick(act(func() { a.changeExtension(e.pkg, extensionUninstall) }))
+				onPageRowHover(func() {
+					softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked).
+						OnClick(act(func() { a.changeExtension(e.pkg, extensionUninstall) }))
+				})
 			})
 		default:
-			softButton(m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionLocked).
-				OnClick(act(func() { a.changeExtension(e.pkg, extensionInstall) }))
+			onPage(func() {
+				b := softButton(m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionLocked)
+				onPageRow(b, t, show)
+				b.OnClick(act(func() { a.changeExtension(e.pkg, extensionInstall) }))
+			})
 		}
 	})
 }
@@ -709,7 +719,7 @@ func (a *app) browseIsland(b *browse) {
 
 // browseTabs rebuilds only when the connected account's admin status changes. Language pickers update their own options as data loads.
 func (a *app) browseTabs(b *browse) {
-	ui.DynamicOn(live(a.admin), func(bool) { a.browseTabsRow(b) })
+	ui.DynamicOn(live(a.admin), func(bool) { onPage(func() { a.browseTabsRow(b) }) })
 }
 
 func (a *app) browseTabsRow(b *browse) {
@@ -717,10 +727,12 @@ func (a *app) browseTabsRow(b *browse) {
 	m := locales.In(c.Locale())
 	ui.Show(func() bool { return !a.admin() }, func() {
 		b.tab = 0
-		langPicker(&b.srcLang, nil, b.sourceLangs, act(func() {
-			a.cfg.SourceLangs = b.srcLang.saved()
-			a.saveConfig()
-		}))
+		onPage(func() {
+			langPicker(&b.srcLang, nil, b.sourceLangs, act(func() {
+				a.cfg.SourceLangs = b.srcLang.saved()
+				a.saveConfig()
+			}))
+		})
 	})
 	ui.Show(a.admin, func() {
 		// Rebuild the tab labels only when the update count changes; an epoch-driven rebuild could discard a selection before writeback.
@@ -744,16 +756,20 @@ func (a *app) browseTabsRow(b *browse) {
 			})
 		})
 		ui.Show(live(func() bool { return b.tab == 0 }), func() {
-			langPicker(&b.srcLang, nil, b.sourceLangs, act(func() {
-				a.cfg.SourceLangs = b.srcLang.saved()
-				a.saveConfig()
-			}))
+			onPage(func() {
+				langPicker(&b.srcLang, nil, b.sourceLangs, act(func() {
+					a.cfg.SourceLangs = b.srcLang.saved()
+					a.saveConfig()
+				}))
+			})
 		})
 		ui.Show(live(func() bool { return b.tab != 0 }), func() {
-			langPicker(&b.extLang, func() []string { return a.defaultExtLangs(b) }, b.extLangs, act(func() {
-				a.cfg.ExtLangs = b.extLang.saved()
-				a.saveConfig()
-			}))
+			onPage(func() {
+				langPicker(&b.extLang, func() []string { return a.defaultExtLangs(b) }, b.extLangs, act(func() {
+					a.cfg.ExtLangs = b.extLang.saved()
+					a.saveConfig()
+				}))
+			})
 		})
 	})
 }
@@ -764,20 +780,26 @@ func (a *app) browseTools(b *browse) {
 	m := locales.In(c.Locale())
 	// Keep the search input mounted while typing so it retains focus; the tab controls its lifetime.
 	ui.Show(live(func() bool { return b.tab == 1 }), func() {
-		b.bar.claimSearch(&b.list, searchBoxBind(&b.query, m.BrowseSearchExtensions(), 180, &b.search))
-		win := c.Size()
-		ui.DynamicOn(func() bool { return win.Get().Width < 1100 }, func(compact bool) {
-			button := func(label string, icon *ui.SVG, disabled func() bool) ui.Element {
-				opts := kitButtonOpts{Variant: btnGlass, Size: sizeMD, DisabledFn: disabled}
-				if compact {
-					return kitIconButton(label, icon, opts)
-				}
-				opts.Icon = icon
-				return kitButton(label, opts)
-			}
-			button(m.BrowseExtensionRepositories(), iconRepo, nil).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
-			ui.Show(live(a.canUploadExtension), func() {
-				button(m.BrowseExtensionFromFile(), iconFilePlus, a.extensionLocked).OnClick(act(a.pickExtensionFile))
+		onPage(func() {
+			b.bar.claimSearch(&b.list, searchBoxBind(&b.query, m.BrowseSearchExtensions(), 180, &b.search))
+			win := c.Size()
+			ui.DynamicOn(func() bool { return win.Get().Width < 1100 }, func(compact bool) {
+				onPage(func() {
+					button := func(label string, icon *ui.SVG, disabled func() bool) ui.Element {
+						opts := kitButtonOpts{Variant: btnGlass, Size: sizeMD, DisabledFn: disabled}
+						if compact {
+							return kitIconButton(label, icon, opts)
+						}
+						opts.Icon = icon
+						return kitButton(label, opts)
+					}
+					button(m.BrowseExtensionRepositories(), iconRepo, nil).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
+					ui.Show(live(a.canUploadExtension), func() {
+						onPage(func() {
+							button(m.BrowseExtensionFromFile(), iconFilePlus, a.extensionLocked).OnClick(act(a.pickExtensionFile))
+						})
+					})
+				})
 			})
 		})
 	})
