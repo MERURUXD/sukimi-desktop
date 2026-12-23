@@ -29,7 +29,7 @@ type expandBarOpts struct {
 	// Width is the least width while open. The capsule covers Beside, and grows to the left for what that lacks.
 	Width  float32
 	Face   func()
-	Beside func() // Optional controls to the right, out of reach while open.
+	Beside func() // Optional controls to the right, covered while open.
 }
 
 // expandBar is a glass capsule that opens sideways over the controls beside it.
@@ -59,8 +59,11 @@ func expandBar(o expandBarOpts) (capsule ui.Element) {
 	bar := ui.Row().Style(s.Position(s.Relative), s.Height(ctrlH), s.NoShrink(true), s.Align(s.Center), s.Justify(s.End))
 	bar.Children(func() {
 		ui.Box().Key("slot").Style(s.Width(rest.Get), s.NoShrink(true))
+		// Before the controls in the tree, for Tab to go from left to right, and above them on the screen.
+		capsule = ui.Box().Key("capsule")
 		if o.Beside != nil {
-			side := ui.Row().Key("beside").IgnoreInput(o.Open).AccessHidden(o.Open).Style(
+			// The keyboard still reaches the controls while open: the focus leaving the capsule is what closes it.
+			side := ui.Row().Key("beside").AccessHidden(o.Open).Style(
 				s.Gap(expandGap), s.Align(s.Center), s.NoShrink(true), s.Margin(0, 0, 0, expandGap),
 				s.Opacity(func() float32 { return clamp01(aside.Get()) }),
 				s.Blur(func() float32 { return expandBlur * (1 - clamp01(aside.Get())) }),
@@ -68,13 +71,16 @@ func expandBar(o expandBarOpts) (capsule ui.Element) {
 			size := side.Size()
 			covered = func() float32 { return size.Get().Width + expandGap }
 			side.Children(o.Beside)
+			// Takes the presses meant for the fading controls until the capsule is over them.
+			ui.Box().Key("shield").KeepFocus().PassThrough(func() bool { return !o.Open() }).OnPress(func(bool) {}).
+				Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0))
 		}
 		// The width of the controls is measured, so the closed capsule must not depend on it: it lags by a frame.
 		// Past fully open the capsule swells on both sides, and the layout around it stays still.
 		widen := func() float32 { return max(covered()+rest.Get(), o.Width) - rest.Get() }
 		swell := func() float32 { return widen() * max(grow.Get()-1, 0) / 2 }
-		capsule = ui.Box().Key("capsule").Style(
-			s.Position(s.Absolute), s.Top(0), s.Height(ctrlH), s.Radius(ctrlR),
+		capsule.Style(
+			s.ZIndex(1), s.Position(s.Absolute), s.Top(0), s.Height(ctrlH), s.Radius(ctrlR),
 			s.Left(func() float32 { return -swell() }),
 			s.Width(func() float32 { return rest.Get() + widen()*max(grow.Get(), 0) }),
 		)

@@ -111,6 +111,49 @@ func TestSearchRevealKeepsQueryBesideButtons(t *testing.T) {
 	}
 }
 
+// The keyboard follows the toolbar from left to right, also out of the field that covers the buttons.
+func TestSearchRevealTabOrder(t *testing.T) {
+	h := searchLibrary(t)
+	focused := func(what, label string) {
+		t.Helper()
+		h.tt.Advance(time.Second)
+		if !h.tt.Focused(label) {
+			t.Fatalf("%s: the focus should be on %q", what, label)
+		}
+	}
+	h.click(zh.LibrarySearch())
+	h.tt.Key(0, ui.KeyEscape)
+	focused("closed", zh.LibrarySearch())
+	h.tt.Key(0, ui.KeyTab)
+	focused("Tab from the button", zh.LibrarySort())
+	h.tt.Key(ui.Shift, ui.KeyTab)
+	focused("Shift+Tab from the sort button", zh.LibrarySearch())
+	h.tt.Key(0, ui.KeyEnter)
+	h.tt.Advance(time.Second)
+	h.tt.Key(0, ui.KeyTab)
+	focused("Tab from the open field", zh.LibrarySort())
+	if r := h.rect(zh.LibrarySearch()); r.W != ctrlH {
+		t.Errorf("the field should close behind the focus, got %+v", r)
+	}
+	h.search("1")
+	h.tt.Key(0, ui.KeyTab)
+	focused("Tab from a query", zh.CommonClearSearch())
+	h.tt.Key(0, ui.KeyTab)
+	focused("Tab from the clear button", zh.LibrarySort())
+}
+
+// Before the capsule has grown over them, the fading buttons must not take a press.
+func TestSearchRevealShieldsFadingButtons(t *testing.T) {
+	h := searchLibrary(t)
+	multi := h.rect(zh.LibraryMultiSelect())
+	h.click(zh.LibrarySearch())
+	h.tt.ClickAt(multi.Center())
+	h.tt.Advance(time.Second)
+	if h.a.picking || !h.tt.Focused(zh.LibrarySearch()) {
+		t.Errorf("a press on a fading button reached it (picking %v) or closed the search", h.a.picking)
+	}
+}
+
 // A reversal on the way must end like a plain open or close.
 func TestSearchRevealReverses(t *testing.T) {
 	h := searchLibrary(t)
