@@ -182,8 +182,18 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 	}
 	key := bookmarkmedia.Key{MangaID: d.m.id, ChapterID: chID, Page: page}
 	st, storeErr := a.bookmarkMediaStore()
-	if st == nil || storeErr != nil || st.Has(key) {
+	if st == nil || storeErr != nil {
 		return
+	}
+	waitDel := a.pendingBookmarkDelete(st.Dir(), key)
+	if waitDel == nil {
+		if _, listed := st.Lookup(key); listed {
+			if c := a.bmThumbs; c != nil {
+				if e := c.entries[key]; e != nil && e.bmp != nil && !e.failed {
+					return
+				}
+			}
+		}
 	}
 	var chName string
 	var chPages int
@@ -235,37 +245,55 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 	a.later(func() func() {
 		defer a.bmMediaWork.Done()
 		defer cancel()
+		if waitDel != nil {
+			select {
+			case <-waitDel:
+			case <-reqCtx.Done():
+			}
+		}
 		var fetchedPages []string
-		data := raw
-		if len(data) == 0 && off != nil {
-			if b, err := off.Page(chID, page); err == nil && len(b) > 0 {
+		var data []byte
+		alreadySaved := false
+		if reqCtx.Err() == nil {
+			if b, _, err := st.OpenImage(key); err == nil && len(b) > 0 {
 				data = b
+				alreadySaved = true
 			}
 		}
-		if len(data) == 0 && disk != nil && chPages > 0 {
-			if b, ok := pc.get(disk, pageCacheKey(key.MangaID, chID, page), pageCacheVersion(chPages, chName)); ok && len(b) > 0 {
-				data = b
-			}
-		}
-		if len(data) == 0 && !chMissing && conn != nil && reqCtx.Err() == nil {
-			pages := cachedPages
-			if len(pages) == 0 {
-				if p, err := conn.ChapterPages(reqCtx, chID); err == nil && len(p) > 0 {
-					pages = p
-					fetchedPages = p
+		if !alreadySaved {
+			data = raw
+			if len(data) == 0 && off != nil {
+				if b, err := off.Page(chID, page); err == nil && len(b) > 0 {
+					data = b
 				}
 			}
-			if page >= 0 && page < len(pages) && pages[page] != "" && reqCtx.Err() == nil {
-				if b, err := conn.Fetch(reqCtx, pages[page]); err == nil && len(b) > 0 {
+			if len(data) == 0 && disk != nil && chPages > 0 {
+				if b, ok := pc.get(disk, pageCacheKey(key.MangaID, chID, page), pageCacheVersion(chPages, chName)); ok && len(b) > 0 {
 					data = b
-					meta.Ext = pageExtFromPath(pages[page])
+				}
+			}
+			if len(data) == 0 && !chMissing && conn != nil && reqCtx.Err() == nil {
+				pages := cachedPages
+				if len(pages) == 0 {
+					if p, err := conn.ChapterPages(reqCtx, chID); err == nil && len(p) > 0 {
+						pages = p
+						fetchedPages = p
+					}
+				}
+				if page >= 0 && page < len(pages) && pages[page] != "" && reqCtx.Err() == nil {
+					if b, err := conn.Fetch(reqCtx, pages[page]); err == nil && len(b) > 0 {
+						data = b
+						meta.Ext = pageExtFromPath(pages[page])
+					}
 				}
 			}
 		}
 		var bmp *ui.Bitmap
 		var bmpBytes int
 		if len(data) > 0 && reqCtx.Err() == nil {
-			_, _, _ = st.SaveContext(reqCtx, key, meta, data)
+			if !alreadySaved {
+				_, _, _ = st.SaveContext(reqCtx, key, meta, data)
+			}
 			if cover, err := makeCover(data, maxW); err == nil {
 				bmp, bmpBytes = cover.bmp, cover.size
 			}
@@ -314,7 +342,51 @@ func (a *app) deleteBookmarkMediaForPages(mangaID, chID int, pages ...int) {
 		return
 	}
 	a.evictBookmarkThumbs(keys...)
-	_, _ = a.deleteBookmarkOriginals(keys...)
+	st, _ := a.bookmarkMediaStore()
+	if st != nil {
+		a.cancelBookmarkOriginalSaves(keys...)
+		dir := st.Dir()
+		if a.bmPendingDeletes == nil {
+			a.bmPendingDeletes = map[bmPendingDeleteKey]chan struct{}{}
+		}
+		var prevDels []<-chan struct{}
+		seenPrev := map[chan struct{}]struct{}{}
+		done := make(chan struct{})
+		for _, k := range keys {
+			pk := bmPendingDeleteKey{dir: dir, key: k}
+			if prev := a.bmPendingDeletes[pk]; prev != nil {
+				if _, dup := seenPrev[prev]; !dup {
+					seenPrev[prev] = struct{}{}
+					prevDels = append(prevDels, prev)
+				}
+			}
+			a.bmPendingDeletes[pk] = done
+		}
+		gen := a.gen
+		a.bmMediaWork.Add(1)
+		a.later(func() func() {
+			defer a.bmMediaWork.Done()
+			defer close(done)
+			for _, prev := range prevDels {
+				<-prev
+			}
+			_, _ = st.Delete(keys...)
+			return func() {
+				if a.bmPendingDeletes != nil {
+					for _, k := range keys {
+						pk := bmPendingDeleteKey{dir: dir, key: k}
+						if a.bmPendingDeletes[pk] == done {
+							delete(a.bmPendingDeletes, pk)
+						}
+					}
+				}
+				if gen != a.gen {
+					return
+				}
+				touch()
+			}
+		})
+	}
 	touch()
 }
 
@@ -374,6 +446,10 @@ func (a *app) pumpBookmarkThumbs() {
 			cachedPages = slices.Clone(c.chPages[job.key.ChapterID])
 		}
 		st, storeErr := a.bookmarkMediaStore()
+		var waitDel <-chan struct{}
+		if st != nil {
+			waitDel = a.pendingBookmarkDelete(st.Dir(), job.key)
+		}
 		off := a.offStore()
 		disk := a.pageDisk()
 		pc := &a.pageCache
@@ -386,9 +462,15 @@ func (a *app) pumpBookmarkThumbs() {
 		a.later(func() func() {
 			defer a.bmMediaWork.Done()
 			defer cancel()
+			if waitDel != nil {
+				select {
+				case <-waitDel:
+				case <-reqCtx.Done():
+				}
+			}
 			var fetchedPages []string
 			var data []byte
-			if st != nil {
+			if st != nil && reqCtx.Err() == nil {
 				if b, _, err := st.OpenImage(job.key); err == nil && len(b) > 0 {
 					data = b
 				}
