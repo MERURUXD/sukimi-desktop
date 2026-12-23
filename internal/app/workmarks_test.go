@@ -16,6 +16,7 @@ import (
 	"github.com/MERURUXD/shiki/shikitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestShikiWorkMarksFollowWorkAcrossMembers(t *testing.T) {
@@ -346,8 +347,8 @@ func drainCallback(t *testing.T, callbacks <-chan func()) {
 // 1. No second SetWorkMarks is dispatched before WorkMarks reconciliation finishes.
 // 2. Dirty-base queued edits for the failed work/manga are dropped so no edit ever sends the failed Value as Previous.
 // 3. In-flight WorkMarks is not restarted by a dirty write bumping m.seq.
-// 4. Unrelated queued edits and edits queued while reconciling are rebased onto the fresh snapshot and flushed after reconciliation.
-func TestShikiPersonalTagsReconcilePausesDropsDirtyAndRebases(t *testing.T) {
+// 4. Unrelated queued edits and edits queued while reconciling resume after reconciliation with their original Previous intact.
+func TestShikiPersonalTagsReconcilePausesDropsDirtyAndPreservesPrevious(t *testing.T) {
 	v0 := marks.SerializeTags(marks.TagEdit{Add: []string{"初始"}})
 	v1 := marks.SerializeTags(marks.TagEdit{Add: []string{"初始", "甲"}})
 	v2 := marks.SerializeTags(marks.TagEdit{Add: []string{"初始", "甲", "乙"}})
@@ -432,7 +433,7 @@ func TestShikiPersonalTagsReconcilePausesDropsDirtyAndRebases(t *testing.T) {
 		t.Fatalf("WorkMarks was unexpectedly restarted: calls=%d", n)
 	}
 
-	// Remaining queued writes (manga 2 and the new manga 1 edit) must now flush with rebased Previous values.
+	// Remaining queued writes (manga 2 and the new manga 1 edit) must now flush with their original Previous values intact.
 	b.mu.Lock()
 	b.setGate = nil
 	b.workGate = nil
@@ -442,7 +443,7 @@ func TestShikiPersonalTagsReconcilePausesDropsDirtyAndRebases(t *testing.T) {
 		select {
 		case <-b.setEntered:
 		case <-time.After(3 * time.Second):
-			t.Fatalf("rebased queued write %d did not dispatch after reconciliation", i+1)
+			t.Fatalf("queued write %d did not dispatch after reconciliation", i+1)
 		}
 		drainCallback(t, callbacks)
 	}
@@ -457,7 +458,7 @@ func TestShikiPersonalTagsReconcilePausesDropsDirtyAndRebases(t *testing.T) {
 
 	calls := b.recordedSetCalls()
 	if len(calls) != 3 {
-		t.Fatalf("expected 3 SetWorkMarks calls (failed Edit 1 + rebased manga 2 + rebased manga 1), got %d: %+v", len(calls), calls)
+		t.Fatalf("expected 3 SetWorkMarks calls (failed Edit 1 + manga 2 + manga 1), got %d: %+v", len(calls), calls)
 	}
 	for i, batch := range calls {
 		for _, edit := range batch {
@@ -466,17 +467,17 @@ func TestShikiPersonalTagsReconcilePausesDropsDirtyAndRebases(t *testing.T) {
 			}
 		}
 	}
-	if calls[1][0].MangaID != 2 || calls[1][0].Previous != m2Remote || calls[1][0].Value != m2Next {
-		t.Fatalf("unrelated manga 2 edit was not rebased onto latest snapshot: %+v", calls[1])
+	if calls[1][0].MangaID != 2 || calls[1][0].Previous != "" || calls[1][0].Value != m2Next {
+		t.Fatalf("unrelated manga 2 edit did not preserve original Previous: %+v", calls[1])
 	}
-	if calls[2][0].MangaID != 1 || calls[2][0].Previous != vRemote || calls[2][0].Value != vDuringReconcile {
-		t.Fatalf("manga 1 edit queued during reconciliation was not rebased onto latest snapshot: %+v", calls[2])
+	if calls[2][0].MangaID != 1 || calls[2][0].Previous != v0 || calls[2][0].Value != vDuringReconcile {
+		t.Fatalf("manga 1 edit queued during reconciliation did not preserve original Previous: %+v", calls[2])
 	}
 }
 
-// Verify that if WorkMarks reconciliation itself fails (or downgrades with ErrNotSupported),
-// the queue clears its paused state and unconfirmed personal writes, does not block quit,
-// and allows subsequent manual edits to proceed.
+// Verify that if WorkMarks reconciliation itself fails terminally,
+// the queue clears its paused state, resumes dispatching remaining valid queued writes
+// instead of silently discarding them, finishes quit once drained, and allows subsequent manual edits.
 func TestShikiPersonalTagsReconcileFailureRecoversAndAllowsRetry(t *testing.T) {
 	v0 := marks.SerializeTags(marks.TagEdit{Add: []string{"初始"}})
 	v1 := marks.SerializeTags(marks.TagEdit{Add: []string{"初始", "甲"}})
@@ -501,8 +502,19 @@ func TestShikiPersonalTagsReconcileFailureRecoversAndAllowsRetry(t *testing.T) {
 			if call == 1 {
 				return backend.WorkMarkSnapshot{}, errors.New("temporary network outage")
 			}
+			if call == 2 {
+				return backend.WorkMarkSnapshot{
+					Values: map[string]string{
+						marks.PersonalKey(marks.Tags, 1): v0,
+						marks.PersonalKey(marks.Tags, 2): m2Next,
+					},
+				}, nil
+			}
 			return backend.WorkMarkSnapshot{
-				Values: map[string]string{marks.PersonalKey(marks.Tags, 1): vRetry},
+				Values: map[string]string{
+					marks.PersonalKey(marks.Tags, 1): vRetry,
+					marks.PersonalKey(marks.Tags, 2): m2Next,
+				},
 			}, nil
 		},
 	}
@@ -530,24 +542,36 @@ func TestShikiPersonalTagsReconcileFailureRecoversAndAllowsRetry(t *testing.T) {
 		t.Fatalf("unexpected second SetWorkMarks before reconciliation finished: %d", b.setCallCount())
 	}
 
-	// Fail WorkMarks reconciliation terminally -> pause must clear, queued personal writes dropped, quit unblocked.
-	close(workGate)
-	drainCallback(t, callbacks)
-	if len(a.tagQueue) != 0 || a.tagBusy {
-		t.Fatalf("expected queue cleared and idle after failed reconciliation; busy=%v len=%d", a.tagBusy, len(a.tagQueue))
-	}
-	if quits != 1 {
-		t.Fatalf("expected quit to finish after reconciliation failure cleared queue; quits=%d", quits)
-	}
-	if got := a.tagEdit(2).Add; len(got) != 0 {
-		t.Fatalf("local view still showed discarded queued edit on manga 2: %v", got)
-	}
-
-	// Subsequent manual edit must not stay stuck behind the old failed reconciliation.
+	// Fail WorkMarks reconciliation terminally -> pause must clear and resume dispatching valid queued writes (manga 2).
 	b.mu.Lock()
 	b.setGate = nil
 	b.workGate = nil
 	b.mu.Unlock()
+	close(workGate)
+	drainCallback(t, callbacks)
+	if a.tagReconciling {
+		t.Fatal("tagReconciling was not cleared after reconciliation failure")
+	}
+	select {
+	case got := <-b.setEntered:
+		if len(got) != 1 || got[0].MangaID != 2 || got[0].Previous != "" || got[0].Value != m2Next {
+			t.Fatalf("unexpected resumed manga 2 write after reconciliation failure: %+v", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("unrelated manga 2 write did not resume after reconciliation failure")
+	}
+	drainCallback(t, callbacks)
+	// Drain trailing WorkMarks triggered after manga 2 write succeeded.
+	<-b.workEntered
+	drainCallback(t, callbacks)
+	if len(a.tagQueue) != 0 || a.tagBusy {
+		t.Fatalf("expected queue drained and idle after resumed write completed; busy=%v len=%d", a.tagBusy, len(a.tagQueue))
+	}
+	if quits != 1 {
+		t.Fatalf("expected quit to finish after resumed queue drained; quits=%d", quits)
+	}
+
+	// Subsequent manual edit must not stay stuck behind the old failed reconciliation.
 	a.quitting = quitRunning
 	a.saveTags(map[int]string{1: vRetry})
 	select {
@@ -774,16 +798,92 @@ func TestShikiPersonalTagsReconcileInProcessShiki(t *testing.T) {
 			t.Fatalf("expected manual retry PUT /api/v1/work-marks to succeed with 204, got %v", gotAfterRetry)
 		}
 	})
+
+	// 3. Another device updates unrelated work ("云海") while client fails on "星海" with 503:
+	// queued edit on "云海" must keep its original Previous and receive 409 rather than overwriting the remote edit.
+	t.Run("remote_conflict_on_unrelated_work_not_overwritten", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		var failFirst atomic.Bool
+		var mu sync.Mutex
+		var putStatuses []int
+		front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPut && r.URL.Path == "/api/v1/work-marks" {
+				if failFirst.CompareAndSwap(true, false) {
+					mu.Lock()
+					putStatuses = append(putStatuses, http.StatusServiceUnavailable)
+					mu.Unlock()
+					http.Error(w, "temporary outage", http.StatusServiceUnavailable)
+					return
+				}
+				rec := httptest.NewRecorder()
+				server.Shiki.Handler().ServeHTTP(rec, r)
+				mu.Lock()
+				putStatuses = append(putStatuses, rec.Code)
+				mu.Unlock()
+				for k, vs := range rec.Header() {
+					w.Header()[k] = vs
+				}
+				w.WriteHeader(rec.Code)
+				_, _ = w.Write(rec.Body.Bytes())
+				return
+			}
+			server.Shiki.Handler().ServeHTTP(w, r)
+		})))
+		t.Cleanup(func() {
+			server.Shiki.CloseStreams()
+			front.Close()
+		})
+		h.url = front.URL
+		h.connect()
+		h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+		h.until("personal tags ready", func() bool { return h.a.personalMarksActive() && h.a.marksReady(marks.Tags) })
+
+		snapBefore, err := admin.WorkMarks(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		remoteOtherVal := marks.SerializeTags(marks.TagEdit{Add: []string{"别处改的"}})
+		if err := admin.SetWorkMarks(ctx, []api.WorkMarkEdit{{
+			MangaID:  int64(id2),
+			Feature:  marks.Tags,
+			Previous: snapBefore.Values[marks.PersonalKey(marks.Tags, id2)],
+			Value:    remoteOtherVal,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+
+		failFirst.Store(true)
+		h.a.saveTags(map[int]string{id1: marks.SerializeTags(marks.TagEdit{Add: []string{"星海瞬断"}})})
+		h.a.saveTags(map[int]string{id2: marks.SerializeTags(marks.TagEdit{Add: []string{"本地"}})})
+
+		h.until("reconciled with remote edit preserved", func() bool {
+			return !h.a.tagBusy && !h.a.tagReconciling && len(h.a.tagQueue) == 0 && !h.a.marks.personal.busy &&
+				slices.Equal(h.a.tagEdit(id2).Add, []string{"别处改的"})
+		})
+		mu.Lock()
+		gotStatuses := slices.Clone(putStatuses)
+		mu.Unlock()
+		if !slices.Equal(gotStatuses, []int{http.StatusServiceUnavailable, http.StatusConflict}) {
+			t.Fatalf("expected PUT /api/v1/work-marks statuses [503 409] (must not overwrite remote edit), got %v", gotStatuses)
+		}
+		snapAfter, err := admin.WorkMarks(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := snapAfter.Values[marks.PersonalKey(marks.Tags, id2)]; got != remoteOtherVal {
+			t.Fatalf("server tag on manga 2 was overwritten: got %q, want %q", got, remoteOtherVal)
+		}
+	})
 }
 
 // Verify high-risk edge cases:
 //  1. Multi-manga work group: failure on member 1 drops dirty queued edit on member 2 of the same work,
-//     while rebasing a newly grouped standalone manga updates both WorkID and chained Previous values.
+//     while standalone manga regrouped into another work before dispatch are dropped with errShelfWorkChanged.
 //  2. Coalescing with an already in-flight WorkMarks: tagReconciling stays paused across the stale first
 //     response and only resumes after the follow-up WorkMarks completes.
-//  3. Downgrade via ErrNotSupported during reconciliation clears tagReconciling and queued personal writes.
+//  3. Downgrade via ErrNotSupported during reconciliation clears tagReconciling and resumes queued writes.
 func TestShikiPersonalTagsReconcileEdgeCases(t *testing.T) {
-	t.Run("work_group_prune_and_chained_workid_rebase", func(t *testing.T) {
+	t.Run("work_group_prune_and_regrouped_work_fails", func(t *testing.T) {
 		w10Init := marks.SerializeTags(marks.TagEdit{Add: []string{"组初始"}})
 		w10Edit1 := marks.SerializeTags(marks.TagEdit{Add: []string{"组初始", "一"}})
 		w10Edit2 := marks.SerializeTags(marks.TagEdit{Add: []string{"组初始", "一", "二"}})
@@ -820,7 +920,7 @@ func TestShikiPersonalTagsReconcileEdgeCases(t *testing.T) {
 		a, callbacks := newPersonalTagTestApp(t, b, nil, g10)
 
 		// Edit 1 on member 1 of Work 10, Edit 2 on member 2 of the SAME Work 10 (must be dropped on Edit 1 failure),
-		// and two chained edits on manga 3 & 4 (initially standalone, newly merged into Work 20 on server).
+		// and two queued edits on manga 3 & 4 (initially standalone, newly merged into Work 20 on server).
 		a.saveTags(map[int]string{1: w10Edit1})
 		<-b.setEntered
 		a.saveTags(map[int]string{2: w10Edit2})
@@ -834,7 +934,7 @@ func TestShikiPersonalTagsReconcileEdgeCases(t *testing.T) {
 			t.Fatalf("expected paused reconciling state; busy=%v reconciling=%v", a.tagBusy, a.tagReconciling)
 		}
 
-		// Complete WorkMarks reconciliation; manga 3 and 4 are now in Work 20 and must be rebased with WorkID=20 and chained Previous.
+		// Complete WorkMarks reconciliation; manga 3 and 4 moved into Work 20 so their queued edits must fail and not be sent.
 		b.mu.Lock()
 		b.setGate = nil
 		b.workGate = nil
@@ -842,22 +942,21 @@ func TestShikiPersonalTagsReconcileEdgeCases(t *testing.T) {
 		close(workGate)
 		drainCallback(t, callbacks)
 
-		for i := 0; i < 2; i++ {
-			<-b.setEntered
-			drainCallback(t, callbacks)
+		if a.tagReconciling || a.tagBusy || len(a.tagQueue) != 0 {
+			t.Fatalf("expected queue empty and idle after regrouped edits failed; reconciling=%v busy=%v len=%d", a.tagReconciling, a.tagBusy, len(a.tagQueue))
 		}
-		<-b.workEntered
-		drainCallback(t, callbacks)
-
 		calls := b.recordedSetCalls()
-		if len(calls) != 3 {
-			t.Fatalf("expected 3 SetWorkMarks calls (failed Work 10 + rebased manga 3 + rebased manga 4), got %d: %+v", len(calls), calls)
+		if len(calls) != 1 {
+			t.Fatalf("expected only the initial failed SetWorkMarks call (regrouped edits must not be sent), got %d: %+v", len(calls), calls)
 		}
-		if calls[1][0].MangaID != 3 || calls[1][0].WorkID != 20 || calls[1][0].Previous != w20Remote || calls[1][0].Value != m3Edit1 {
-			t.Fatalf("manga 3 edit was not rebased onto new Work 20: %+v", calls[1])
+		wantErr := a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), errShelfWorkChanged))
+		if !slices.ContainsFunc(a.toasts, func(toast ui.Toast) bool {
+			return toast.Type == toastError && toast.Title == wantErr
+		}) {
+			t.Fatalf("expected work-changed tag save error toast %q, got %+v", wantErr, a.toasts)
 		}
-		if calls[2][0].MangaID != 4 || calls[2][0].WorkID != 20 || calls[2][0].Previous != m3Edit1 || calls[2][0].Value != m3Edit2 {
-			t.Fatalf("manga 4 edit was not chained onto manga 3 under Work 20: %+v", calls[2])
+		if !slices.Equal(a.tagEdit(3).Add, []string{"合集远端"}) || !slices.Equal(a.tagEdit(4).Add, []string{"合集远端"}) {
+			t.Fatalf("expected local tags for regrouped manga 3 & 4 to show remote Work 20 tags, got m3=%v m4=%v", a.tagEdit(3).Add, a.tagEdit(4).Add)
 		}
 	})
 
@@ -924,7 +1023,7 @@ func TestShikiPersonalTagsReconcileEdgeCases(t *testing.T) {
 			t.Fatalf("tagQueue resumed prematurely after stale WorkMarks #1: reconciling=%v busy=%v setCalls=%d", a.tagReconciling, a.tagBusy, b.setCallCount())
 		}
 
-		// Finish fresh WorkMarks #2 -> now tagReconciling clears and manga 2 flushes with rebased Previous.
+		// Finish fresh WorkMarks #2 -> now tagReconciling clears and manga 2 flushes with original Previous.
 		b.mu.Lock()
 		b.setGate = nil
 		b.workGate = nil
@@ -940,12 +1039,12 @@ func TestShikiPersonalTagsReconcileEdgeCases(t *testing.T) {
 		drainCallback(t, callbacks)
 
 		calls := b.recordedSetCalls()
-		if len(calls) != 2 || calls[1][0].MangaID != 2 || calls[1][0].Previous != m2Remote {
-			t.Fatalf("expected rebased manga 2 write after coalesced reconciliation, got %+v", calls)
+		if len(calls) != 2 || calls[1][0].MangaID != 2 || calls[1][0].Previous != "" || calls[1][0].Value != m2Next {
+			t.Fatalf("expected manga 2 write with original Previous after coalesced reconciliation, got %+v", calls)
 		}
 	})
 
-	t.Run("err_not_supported_downgrade_clears_reconciling_and_queue", func(t *testing.T) {
+	t.Run("err_not_supported_downgrade_resumes_queue", func(t *testing.T) {
 		v0 := marks.SerializeTags(marks.TagEdit{Add: []string{"初始"}})
 		v1 := marks.SerializeTags(marks.TagEdit{Add: []string{"甲"}})
 		m2Next := marks.SerializeTags(marks.TagEdit{Add: []string{"作品二"}})
@@ -957,7 +1056,12 @@ func TestShikiPersonalTagsReconcileEdgeCases(t *testing.T) {
 			setEntered:  make(chan []backend.WorkMarkEdit, 8),
 			workGate:    workGate,
 			workEntered: make(chan int, 8),
-			setErr:      func(int, []backend.WorkMarkEdit) error { return errors.New("409 conflict") },
+			setErr: func(call int, _ []backend.WorkMarkEdit) error {
+				if call == 1 {
+					return errors.New("409 conflict")
+				}
+				return backend.ErrNotSupported
+			},
 			workResp: func(int) (backend.WorkMarkSnapshot, error) {
 				return backend.WorkMarkSnapshot{}, backend.ErrNotSupported
 			},
@@ -979,15 +1083,35 @@ func TestShikiPersonalTagsReconcileEdgeCases(t *testing.T) {
 		close(setGate)
 		drainCallback(t, callbacks)
 		<-b.workEntered
+
+		b.mu.Lock()
+		b.setGate = nil
+		b.workGate = nil
+		b.mu.Unlock()
 		close(workGate)
 		drainCallback(t, callbacks)
 
+		// Queued manga 2 edit must resume instead of being silently dropped; when SetWorkMarks returns ErrNotSupported,
+		// it fails visibly, drains the queue, and unblocks quit.
+		select {
+		case got := <-b.setEntered:
+			if len(got) != 1 || got[0].MangaID != 2 || got[0].Previous != "" || got[0].Value != m2Next {
+				t.Fatalf("unexpected resumed manga 2 write on downgrade: %+v", got)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("manga 2 write did not resume after ErrNotSupported downgrade")
+		}
+		// Drain callbacks from both loadLibraryMarks(false) and the resumed SetWorkMarks.
+		for a.tagBusy || len(a.tagQueue) > 0 {
+			drainCallback(t, callbacks)
+		}
+
 		if a.tagReconciling || a.tagBusy || len(a.tagQueue) != 0 || !a.marks.personal.legacy {
-			t.Fatalf("expected downgrade to clear reconciling/queue and mark legacy; reconciling=%v busy=%v len=%d legacy=%v",
+			t.Fatalf("expected downgrade to finish draining queue and mark legacy; reconciling=%v busy=%v len=%d legacy=%v",
 				a.tagReconciling, a.tagBusy, len(a.tagQueue), a.marks.personal.legacy)
 		}
 		if quits != 1 {
-			t.Fatalf("expected quit to finish after downgrade cleared queue; quits=%d", quits)
+			t.Fatalf("expected quit to finish after resumed queue drained; quits=%d", quits)
 		}
 	})
 }

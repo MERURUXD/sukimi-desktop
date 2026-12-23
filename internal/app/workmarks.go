@@ -126,14 +126,8 @@ func (a *app) loadPersonalMarks() bool {
 				m.loads[feature].busy = false
 			}
 			if errors.Is(err, backend.ErrNotSupported) {
-				if a.tagReconciling {
-					a.tagReconciling = false
-					a.clearPersonalTagQueue()
-					a.marks.rev++
-					a.indexTags()
-					a.finishTrackingQuit()
-				}
 				p.legacy = true
+				a.endTagReconcile()
 				a.loadLibraryMarks(false)
 				return
 			}
@@ -146,13 +140,7 @@ func (a *app) loadPersonalMarks() bool {
 				for _, feature := range personalFeatures {
 					m.loads[feature].err = detailOf(marksError(err))
 				}
-				if a.tagReconciling {
-					a.tagReconciling = false
-					a.clearPersonalTagQueue()
-					a.marks.rev++
-					a.indexTags()
-					a.finishTrackingQuit()
-				}
+				a.endTagReconcile()
 				a.flushNotices()
 				return
 			}
@@ -198,22 +186,13 @@ func (a *app) acceptPersonalMarks(snapshot backend.WorkMarkSnapshot) {
 		l := m.loads[feature]
 		l.ok, l.err = true, nil
 	}
-	reconciled := a.tagReconciling
-	if reconciled {
-		a.rebasePersonalTagQueue()
-		a.tagReconciling = false
-	}
+	a.recheckPersonalTagTargets()
 	a.indexTags()
 	a.syncLater(true)
 	a.checkAway()
 	a.flushNotices()
 	a.shelfStoreReloaded(shelfStoreMarks, "")
-	if reconciled {
-		if len(a.tagQueue) > 0 {
-			a.flushTags()
-		}
-		a.finishTrackingQuit()
-	}
+	a.endTagReconcile()
 }
 
 func (a *app) personalPendingKey(feature string, id int) string {
