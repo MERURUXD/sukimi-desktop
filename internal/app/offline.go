@@ -611,13 +611,24 @@ func (a *app) resumeOfflineCovers(o *offlineState) {
 	if o == nil || o.store == nil {
 		return
 	}
-	for _, w := range o.shelf {
-		if w.m != nil && w.m.image == nil {
-			w.m.requested = false
+	reset := func(m *manga) {
+		if m == nil {
+			return
+		}
+		// resetSession clears a.covers/a.coverBytes; drop any bitmap no longer tracked in the budget
+		// so visible covers reload through the worker pool and re-register their size and opacity.
+		if m.image != nil && a.covers[m.image] == nil {
+			m.image = nil
+		}
+		if m.image == nil {
+			m.requested, m.coverFailed = false, false
 		}
 	}
-	if o.open != nil && o.open.m != nil && o.open.m.image == nil {
-		o.open.m.requested = false
+	for _, w := range o.shelf {
+		reset(w.m)
+	}
+	if o.open != nil {
+		reset(o.open.m)
 	}
 	a.startOfflineCoverWorkers(o.store)
 }
@@ -692,9 +703,9 @@ func sizeText(m locales.Messages, n int64) string {
 
 func (a *app) offlineView() {
 	c := ui.Current()
-	o, t := a.off, ui.Untrack(c.Theme)
+	t := ui.Untrack(c.Theme)
 	ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
-	ui.Show(live(func() bool { return o != nil && o.open != nil }), func() {
+	ui.Show(live(func() bool { return a.off != nil && a.off.open != nil }), func() {
 		ui.Shortcut(0, ui.KeyEscape, act(func() {
 			if a.off != nil {
 				a.off.open = nil
@@ -711,16 +722,16 @@ func (a *app) offlineView() {
 	root.Children(func() {
 		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.Column().Key("offline").Style(style.Padding(dragH+16, 40, 56, 40)).Children(func() {
-				ui.Show(live(func() bool { return o != nil && o.open != nil }), func() {
+				ui.Show(live(func() bool { return a.off != nil && a.off.open != nil }), func() {
 					ui.Dynamic(func() {
 						epoch.Get()
-						if o != nil && o.open != nil {
-							a.offlineWorkView(o.open)
+						if a.off != nil && a.off.open != nil {
+							a.offlineWorkView(a.off.open)
 						}
 					})
 				})
-				ui.Show(live(func() bool { return o != nil && o.open == nil }), func() {
-					// Use the window width before the first layout. React only to the computed width, so an unchanged measurement does not rebuild the shelf.
+				ui.Show(live(func() bool { return a.off != nil && a.off.open == nil }), func() {
+					// Use the window width before the first layout. Derive only the column count so unchanged breakpoints and unrelated ticks do not rebuild the shelf.
 					winSize := c.Size()
 					width := ui.NewMemo(func() float32 {
 						w := rootSize.Get().Width
@@ -729,10 +740,10 @@ func (a *app) offlineView() {
 						}
 						return max(w-80, 0)
 					})
-					ui.Dynamic(func() {
-						epoch.Get()
-						a.offlineShelf(width.Get())
+					colsMemo := ui.NewMemo(func() int {
+						return max(tileCols(width.Get()), 1)
 					})
+					a.offlineShelf(colsMemo.Get)
 				})
 			})
 		})
@@ -740,25 +751,73 @@ func (a *app) offlineView() {
 	})
 }
 
-func (a *app) offlineShelf(w float32) {
+type offlineShelfKey struct {
+	state *offlineState
+	cols  int
+	count int
+	hash  uint64
+}
+
+func offlineShelfSig(o *offlineState, cols int) offlineShelfKey {
+	if o == nil {
+		return offlineShelfKey{}
+	}
+	const (
+		fnvOffset64 = 14695981039346656037
+		fnvPrime64  = 1099511628211
+	)
+	h := uint64(fnvOffset64)
+	mix64 := func(v uint64) {
+		for range 8 {
+			h ^= v & 0xff
+			h *= fnvPrime64
+			v >>= 8
+		}
+	}
+	for _, w := range o.shelf {
+		if w.m != nil {
+			mix64(uint64(w.m.id))
+			mix64(uint64(len(w.m.title)))
+			for i := 0; i < len(w.m.title); i++ {
+				h ^= uint64(w.m.title[i])
+				h *= fnvPrime64
+			}
+		} else {
+			mix64(0)
+		}
+		mix64(uint64(w.saved))
+	}
+	return offlineShelfKey{
+		state: o,
+		cols:  max(cols, 1),
+		count: len(o.shelf),
+		hash:  h,
+	}
+}
+
+func (a *app) offlineShelf(cols func() int) {
 	c := ui.Current()
-	o, t := a.off, c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	busy := live(func() bool { return a.busy })
 	ui.Text(m.OfflineShelfTitle()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold))
 	ui.Text(live(func() string {
+		o := a.off
+		if o == nil {
+			return ""
+		}
 		saved := 0
 		for _, x := range o.shelf {
 			saved += x.saved
 		}
 		return m.OfflineShelfSummary(serverHost(m, a.server), len(o.shelf), saved)
 	})).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(6, 0, 0, 0))
-	ui.Show(live(func() bool { return o.note != nil }), func() {
+	ui.Show(live(func() bool { return a.off != nil && a.off.note != nil }), func() {
 		ui.Text(live(func() string {
-			if o.note == nil {
+			if a.off == nil || a.off.note == nil {
 				return ""
 			}
-			return o.note(m)
+			return a.off.note(m)
 		})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(4, 0, 0, 0))
 	})
 	ui.Row().Style(style.Gap(8), style.Margin(18, 0, 0, 0), style.Align(style.Center)).Children(func() {
@@ -768,7 +827,7 @@ func (a *app) offlineShelf(w float32) {
 			}
 			return m.OfflineReconnect()
 		})
-		pill(label(), iconServer).Key("reconnect").Label(label).Disabled(busy).OnClick(act(a.submitConnect))
+		kitButton("", kitButtonOpts{Variant: btnGlass, Size: sizeMD, Icon: iconServer, Text: label, DisabledFn: busy}).Key("reconnect").OnClick(act(a.submitConnect))
 		softButton(m.OfflineChangeServer()).Style(style.Height(36), style.Radius(18)).Disabled(busy).OnClick(act(a.changeServer))
 		ui.Show(a.hasLanguagePicker, func() {
 			a.languagePicker(style.AnchorTopStart)
@@ -783,19 +842,24 @@ func (a *app) offlineShelf(w float32) {
 			return message
 		})).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(12, 0, 0, 0))
 	})
-	cols := max(tileCols(w), 1)
+	shelfKey := live(func() offlineShelfKey {
+		return offlineShelfSig(a.off, cols())
+	})
 	ui.Column().Role(ui.RoleList).Style(style.Gap(tileGapY), style.Margin(30, 0, 0, 0)).Children(func() {
-		ui.Dynamic(func() {
-			epoch.Get()
-			for at := 0; at < len(o.shelf); at += cols {
+		ui.DynamicOn(shelfKey, func(k offlineShelfKey) {
+			if k.state == nil || len(k.state.shelf) == 0 {
+				return
+			}
+			shelf := k.state.shelf
+			for at := 0; at < len(shelf); at += k.cols {
 				at := at
 				ui.Row().Key(at).Style(style.Gap(tileGapX), style.Align(style.Start)).Children(func() {
-					for k := at; k < at+cols; k++ {
-						if k >= len(o.shelf) {
+					for i := at; i < at+k.cols; i++ {
+						if i >= len(shelf) {
 							ui.Box().Style(style.Grow(1), style.Basis(0))
 							continue
 						}
-						a.offlineTile(o.shelf[k])
+						a.offlineTile(shelf[i])
 					}
 				})
 			}

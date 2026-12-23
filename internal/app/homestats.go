@@ -70,6 +70,7 @@ type homeStats struct {
 	rev     int
 	sum     home.Stats
 	sumKey  statsKey
+	sumRev  int // Advances when sum is rebuilt.
 	// sumReads caches the last summary inputs after mapping works to representative members; sumLibrary records the library revision.
 	// Do not rebuild a year's summary for a library-only refresh that did not change the grouped reads or their source IDs.
 	sumReads   []home.StatRead
@@ -237,6 +238,7 @@ func (a *app) homeStatsSum(p *homePage) home.Stats {
 		return st.sum
 	}
 	st.sum, st.sumKey, st.sumReads, st.sumSources = home.SummarizeSources(reads, sources, a.now), key, reads, sources
+	st.sumRev++
 	return st.sum
 }
 
@@ -282,15 +284,52 @@ func (a *app) statsBlock(p *homePage, w float32) (homeBlock, bool) {
 		if st.err == nil {
 			return homeBlock{}, false
 		}
-		return homeBlock{meta: meta, body: func() {
+		return homeBlock{meta: meta, sig: func() string { return homeStatsErrorMessage(a.messages(), st.err) }, body: func() {
 			ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() { a.statsError(p) })
 		}}, true
 	}
-	b := homeBlock{meta: meta, body: func() { a.statsView(p, w) }}
+	b := homeBlock{meta: meta, sig: func() string { return a.statsSig(p, w) }, body: func() { a.statsView(p, w) }}
 	if st.err != nil {
 		b.action = func() { a.statsError(p) }
 	}
 	return b, true
+}
+
+// statsSig covers the works shown at rest. The heatmap's tooltip looks its works up when it opens.
+func (a *app) statsSig(p *homePage, w float32) string {
+	st := &p.stats
+	s := a.homeStatsSum(p)
+	var g homeSig
+	g.add(w, st.sumRev, st.enterAt)
+	if st.err != nil {
+		g.add(homeStatsErrorMessage(a.messages(), st.err))
+	}
+	works, _ := a.statWeekWorks(s.WeekWorks, s.WeekSources)
+	for _, m := range works {
+		g.manga(m)
+	}
+	if statsSide(w) {
+		works, _, _ := a.statTopWorks(s)
+		for _, m := range works {
+			g.manga(m)
+		}
+	}
+	return g.String()
+}
+
+func (a *app) statWeekWorks(ids []int, sources map[int][]int) ([]*manga, []int) {
+	return a.statWorks(ids, func(id int) []int { return sources[id] }, 3)
+}
+
+// statTopWorks also returns the chapter count of each summary ID.
+func (a *app) statTopWorks(s home.Stats) (works []*manga, reps []int, count map[int]int) {
+	ids := make([]int, len(s.Top))
+	count = map[int]int{}
+	for j, w := range s.Top {
+		ids[j], count[w.Manga] = w.Manga, w.N
+	}
+	works, reps = a.statWorks(ids, countSources(s.Top), 3)
+	return works, reps, count
 }
 
 func (a *app) statsError(p *homePage) {
@@ -363,7 +402,7 @@ func statsColors(t *ui.Theme) statsInk {
 
 // Entrance progress runs from 0 to 1 and is immediately 1 with reduced motion.
 func statsRoll(c *ui.Context, at time.Time) float32 {
-	if at.IsZero() || c.Preferences().ReduceMotion {
+	if at.IsZero() || ui.Untrack(c.Preferences).ReduceMotion {
 		return 1
 	}
 	x := float32(c.Now().Sub(at)-enterRollAt) / float32(enterRoll)
@@ -557,7 +596,7 @@ func streakDots(days []int, k float32, ink statsInk) {
 }
 
 func (a *app) weekCovers(ids []int, sources map[int][]int, k float32, ink statsInk) {
-	works, _ := a.statWorks(ids, func(id int) []int { return sources[id] }, 3)
+	works, _ := a.statWeekWorks(ids, sources)
 	ui.Row().Style(style.Margin(0, 0, 3, 0), style.NoShrink(true)).Children(func() {
 		for j, m := range works {
 			op := clamp01(k*3 - float32(j)*0.6)
@@ -792,12 +831,7 @@ func (a *app) heatTip(s *home.Stats, day func() int, hidden int, boxW func() flo
 func (a *app) statsTop(s home.Stats, k float32, ink statsInk) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
-	ids := make([]int, len(s.Top))
-	count := map[int]int{}
-	for j, w := range s.Top {
-		ids[j], count[w.Manga] = w.Manga, w.N
-	}
-	works, reps := a.statWorks(ids, countSources(s.Top), 3)
+	works, reps, count := a.statTopWorks(s)
 	most := 1
 	for _, id := range reps {
 		most = max(most, count[id])

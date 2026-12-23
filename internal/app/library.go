@@ -625,6 +625,7 @@ func (a *app) libraryView() {
 		boxSize := box.Size()
 		winSize := c.Size()
 		scroll := a.shelfList.state()
+		a.coverMoves.gen++ // A rebuilt list, as on a theme change, shows its covers at once.
 
 		rowsMemo := ui.NewMemoFunc(func() []shelfListRow {
 			epoch.Get()

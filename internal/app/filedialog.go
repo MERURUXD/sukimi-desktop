@@ -99,6 +99,11 @@ func (a *app) openDialog() func(mygo.OpenDialogOptions) ([]string, error) {
 		if opts.Parent == nil && parent != nil {
 			opts.Parent = parent()
 		}
+		// mygo passes CreateDirectories unconditionally to macOS setCanCreateDirectories:,
+		// overriding NSSavePanel/NSOpenPanel defaults when left at the Go zero value.
+		if opts.Directory {
+			opts.CreateDirectories = true
+		}
 		return raw(opts)
 	}
 }
@@ -117,6 +122,7 @@ func (a *app) saveDialog(kind saveDialogKind) func(mygo.SaveDialogOptions) (stri
 		if opts.Parent == nil && parent != nil {
 			opts.Parent = parent()
 		}
+		opts.CreateDirectories = true
 		opts.DefaultPath = a.fileDialogs.resolveSaveDefaultPath(kind, opts.DefaultPath)
 		selected, err := raw(opts)
 		if err == nil && selected != "" {

@@ -1369,6 +1369,7 @@ func (r *reader) zoomTo(x, y, z float32) {
 	r.panY = cy - (cy-r.panY)*z/r.zoom
 	r.zoom = z
 	r.clampPan()
+	r.glide = zoomGlide{}
 }
 
 func (r *reader) clampPan() {
@@ -1985,7 +1986,9 @@ func (a *app) pagedView(showTurn func() bool) {
 		if r.end != nil {
 			return
 		}
-		a.yieldSwipe(c.Now())
+		now := c.Now()
+		a.yieldSwipe(now)
+		r.settleGlide(now)
 		before := r.zoom
 		r.zoomAt(p.X, p.Y, p.Scale)
 		noteZoom(before)
@@ -3187,12 +3190,17 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 			a.turn(-1)
 		}
 	}
+	hasDelta := ev.DX != 0 || ev.DY != 0
 	switch {
 	case ev.Mods&zoomMods() != 0:
 		if !isZoomMods(ev.Mods) || ev.Momentum {
 			return true
 		}
 		a.yieldSwipe(now)
+		if ev.DY == 0 {
+			return true
+		}
+		r.settleGlide(now)
 		switch {
 		case ev.DY < 0:
 			r.zoomAt(ev.X, ev.Y, 1.25)
@@ -3200,16 +3208,25 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 			r.zoomAt(ev.X, ev.Y, 0.8)
 		}
 	case ev.Precise:
+		if hasDelta && ev.Phase != ui.ScrollEnded && ev.Phase != ui.ScrollCanceled && (!ev.Momentum || r.swipe.kind == swipePan) {
+			r.settleGlide(now)
+		}
 		return a.swipeScroll(ev, now)
-	case r.zoom > 1:
-		r.scrollPan(ev.DX, ev.DY)
-	case r.overflows():
-		// At base zoom, turn only when an overflowing spread can no longer pan.
-		if !r.scrollPan(ev.DX, ev.DY) {
+	case !hasDelta:
+		return true
+	default:
+		r.settleGlide(now)
+		switch {
+		case r.zoom > 1:
+			r.scrollPan(ev.DX, ev.DY)
+		case r.overflows():
+			// At base zoom, turn only when an overflowing spread can no longer pan.
+			if !r.scrollPan(ev.DX, ev.DY) {
+				turnBy(ev.DY)
+			}
+		default:
 			turnBy(ev.DY)
 		}
-	default:
-		turnBy(ev.DY)
 	}
 	return true
 }
@@ -3220,10 +3237,11 @@ func (a *app) pagedPointer(e ui.PointerEvent, now time.Time) {
 	switch {
 	case e.Kind == ui.PointerPress && e.Button == 0:
 		r.tapDown, r.tapX, r.tapY = true, e.X, e.Y
-		if r.zoom > 1 || r.overflows() {
+		if p, _ := r.shownPose(now); p.zoom > 1 || r.overflows() {
 			r.dragging, r.dragX, r.dragY = true, e.X, e.Y
 		}
 	case e.Kind == ui.PointerMove && r.dragging:
+		r.settleGlide(now)
 		r.panX, r.panY = r.panX+e.X-r.dragX, r.panY+e.Y-r.dragY
 		r.dragX, r.dragY = e.X, e.Y
 		r.clampPan()

@@ -412,6 +412,7 @@ type glassShape struct {
 	externalGlass bool
 	reflect       *glassReflectParams
 	ground        mygostyle.Color // Paint over this color instead of reading the backdrop. Regular glass only.
+	bare          bool            // Leave out the reflection of what lies beside the shape.
 }
 
 func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover float32) {

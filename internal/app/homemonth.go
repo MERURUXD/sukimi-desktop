@@ -1,6 +1,7 @@
 package app
 
 import (
+	"reflect"
 	"strconv"
 	"time"
 
@@ -31,7 +32,11 @@ func (a *app) weekMonth(p *homePage) home.Month {
 	w := &p.week
 	key := weekLanesKey{rev: w.rev, start: home.WeekStart(a.now), hide: a.homeHideKey()}
 	if key != w.monthKey {
-		w.month = home.MonthByWork(a.weekUps(p), a.now, a.personalRepresentative)
+		month := home.MonthByWork(a.weekUps(p), a.now, a.personalRepresentative)
+		if !reflect.DeepEqual(month, w.month) {
+			w.month = month
+			w.monthRev++
+		}
 		w.monthKey = key
 	}
 	return w.month
@@ -47,6 +52,7 @@ func (a *app) monthBlock(p *homePage, w float32) (homeBlock, bool) {
 		b.action = func() { a.weekError(p, m.HomeRetryMonth()) }
 	}
 	if !wk.loaded || wk.start > home.MonthStart(a.now) {
+		b.sig = func() string { return a.monthSig(p, nil, w) }
 		b.body = func() {
 			if wk.err == nil {
 				ui.Box().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
@@ -58,8 +64,41 @@ func (a *app) monthBlock(p *homePage, w float32) (homeBlock, bool) {
 	if wk.err == nil {
 		b.meta = homeMonthSummary(m, mon, a.now)
 	}
+	b.sig = func() string { return a.monthSig(p, &mon, w) }
 	b.body = func() { a.monthGrid(p, mon, w) }
 	return b, true
+}
+
+// monthSig takes no month while the calendar is loading.
+func (a *app) monthSig(p *homePage, mon *home.Month, w float32) string {
+	wk := &p.week
+	var g homeSig
+	g.add(w, mon != nil)
+	if wk.err != nil {
+		g.add(homeWeekErrorMessage(a.messages(), wk.err))
+	}
+	if mon == nil {
+		return g.String()
+	}
+	g.add(wk.monthRev)
+	for _, d := range mon.Days {
+		for _, e := range d.Entries[:min(weekStack, len(d.Entries))] {
+			g.add(a.weekManga(p, e.Manga))
+		}
+	}
+	if monthGeomOf(w).side {
+		for _, x := range mon.Top(monthTop) {
+			g.manga(a.weekManga(p, x.Manga))
+		}
+	}
+	if i, ok := wk.openMonthDay(*mon); ok {
+		// A window resize can move or shrink the open tray.
+		g.add(i, wk.popSlot, wk.popUp, wk.popH)
+		for _, e := range mon.Days[i].Entries {
+			g.manga(a.weekManga(p, e.Manga))
+		}
+	}
+	return g.String()
 }
 
 func (w *homeWeek) openMonthDay(mon home.Month) (int, bool) {

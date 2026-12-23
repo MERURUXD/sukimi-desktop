@@ -61,6 +61,7 @@ func (a *app) connect() {
 		if info.TooOld {
 			return func() {
 				a.busy, a.authProblem = false, tooOldProblem(info)
+				a.resumeOfflineCovers(shelf)
 			}
 		}
 		if err != nil {
@@ -76,10 +77,10 @@ func (a *app) connect() {
 				case errors.Is(err, backend.ErrUnsupportedAuth):
 				case shelf != nil:
 					shelf.note, a.authProblem = a.authProblem, nil
-					a.resumeOfflineCovers(shelf)
 				case away && local != nil && local.Count() > 0:
 					a.showOffline(local, a.authProblem)
 				}
+				a.resumeOfflineCovers(shelf)
 				if a.screen == screenConnect {
 					a.dropLocalAddr()
 				}

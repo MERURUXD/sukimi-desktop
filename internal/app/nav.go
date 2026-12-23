@@ -50,7 +50,7 @@ func (a *app) sidebar() {
 	c := ui.Current()
 	side, hasLights := sideFrame("sidebar")
 	sideSize := side.Size()
-	sidebarGlass(side).Children(func() {
+	sidebarGlassWhen(side, live(a.sideBare)).Children(func() {
 		inSettings := live(func() bool { return a.section == sectionSettings })
 		// The theme switch stays put while the lists slide. Beside the macOS window controls both lists share its row;
 		// otherwise each list's top row keeps an empty slot for it and the switch floats over that slot.
@@ -90,9 +90,20 @@ func (a *app) sidebar() {
 	})
 }
 
-// sideInk is glass ink for sidebar labels. Pages keep clear of the sidebar, so only a detail page's cover wash can change what lies behind them.
+// sideBare reports whether nothing but the page background can lie behind the sidebar.
+func (a *app) sideBare() bool {
+	if a.stripsUnder.Get() > 0 {
+		return false
+	}
+	if a.section == sectionHome && a.homePage != nil && a.homePage.editing {
+		return false // Cards can be dragged under it.
+	}
+	return a.shownDetail() == nil // A detail page washes it with the cover.
+}
+
+// sideInk is glass ink for sidebar labels.
 func (a *app) sideInk(label ui.Element) ui.Element {
-	setGlassInkWhen(label, live(func() bool { return a.shownDetail() == nil }))
+	setGlassInkWhen(label, live(a.sideBare))
 	return label
 }
 

@@ -40,16 +40,10 @@ const (
 
 type coverInKey struct{ id int }
 
-// coverLoading requires a cover source, no failure, and an active cover worker queue.
-// Without workers or after failure, use a static placeholder rather than a perpetual shimmer.
+// coverLoading requires a cover path, no failure, and an active cover worker queue.
+// Offline covers keep a static placeholder rather than a shimmer, and without workers or after failure we also avoid a perpetual shimmer.
 func (a *app) coverLoading(m *manga) bool {
-	if m.image != nil || m.coverFailed {
-		return false
-	}
-	if m.offlineCover {
-		return a.offlineCoverJobs != nil
-	}
-	return m.path != "" && a.coverJobs != nil
+	return m.image == nil && !m.offlineCover && m.path != "" && !m.coverFailed && a.coverJobs != nil
 }
 
 // coverShimmer draws the loading sweep inside an already clipped box; omit it in reduced motion.

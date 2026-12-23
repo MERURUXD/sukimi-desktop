@@ -39,6 +39,7 @@ func (a coverActions) save(title, path string) {
 	m := a.messages
 	saveOpts := mygo.SaveDialogOptions{
 		Title: m.LibraryCoverSaveTitle(), ButtonLabel: m.LibraryCoverSaveButton(), DefaultPath: coverFileNameIn(m, title),
+		CreateDirectories: true,
 		Filters: []mygo.FileFilter{
 			{Name: m.LibraryCoverFilterPNG(), Extensions: []string{"png"}},
 			{Name: m.LibraryCoverFilterJPEG(), Extensions: []string{"jpg", "jpeg"}},

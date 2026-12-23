@@ -412,8 +412,8 @@ func TestTrimCoversEvictsOfflineShelfAndOpenDetail(t *testing.T) {
 	if evictedWork.requested {
 		t.Fatal("evicted offline shelf work must reset requested=false so it can reload on demand")
 	}
-	if !a.coverLoading(evictedWork) {
-		t.Fatal("coverLoading should be true for an evicted offline cover while offline workers are active")
+	if a.coverLoading(evictedWork) {
+		t.Fatal("coverLoading should be false for an evicted offline cover to keep a static placeholder without shimmer")
 	}
 
 	// Re-rendering the evicted work via wantCover must reload its bitmap from st.Cover.

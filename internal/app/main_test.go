@@ -98,6 +98,7 @@ func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server
 	h.tt = newTesterAt(h.a.view, h.fake.Now)
 	t.Cleanup(func() {
 		if !t.Failed() {
+			h.checkHomeCards()
 			checkReactiveInvariants(t, h.tt)
 		}
 		h.tt.Close()
