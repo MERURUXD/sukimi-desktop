@@ -5,6 +5,7 @@ import (
 	"log"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/MERURUXD/shiki/api"
@@ -18,26 +19,90 @@ import (
 const defaultCategory = 0
 
 func (s *Session) Library(ctx context.Context) (backend.Library, error) {
-	lib, err := call(ctx, s, func(c *client.Client) (api.Library, error) { return c.Library(ctx) })
+	c, epoch := s.conn()
+	lib, meta, names, err := fetchWithLibraryContext(ctx, s, c, epoch, func(reqCtx context.Context, c *client.Client) (api.Library, error) {
+		return c.Library(reqCtx)
+	})
 	if err != nil {
 		return backend.Library{}, err
 	}
-	meta, err := s.categoryMeta(ctx)
-	if err != nil {
-		return backend.Library{}, err
-	}
-	names, err := s.sourceNames(ctx)
-	if err != nil {
-		return backend.Library{}, err
-	}
+	return buildLibrary(lib, meta, names), nil
+}
+
+func buildLibrary(lib api.Library, meta map[int64]map[string]string, names map[int64]string) backend.Library {
 	out := backend.Library{Manga: make([]backend.Manga, len(lib.Entries))}
 	for _, c := range categoriesOf(lib.Categories, meta) {
 		out.Categories = append(out.Categories, c.Category)
 	}
+	presets := presetsOf(lib.Categories)
 	for i, e := range lib.Entries {
-		out.Manga[i] = libraryMangaOf(e, names, meta, presetsOf(lib.Categories))
+		out.Manga[i] = libraryMangaOf(e, names, meta, presets)
 	}
-	return out, nil
+	return out
+}
+
+// fetchWithLibraryContext fetches a primary library endpoint alongside category metadata and source display names
+// concurrently under a shared session epoch. A failure in the primary request or category metadata cancels sibling
+// requests immediately; non-cancel source name failures degrade to cached names without cancelling siblings.
+func fetchWithLibraryContext[T any](ctx context.Context, s *Session, c *client.Client, epoch int, fetch func(context.Context, *client.Client) (T, error)) (T, map[int64]map[string]string, map[int64]string, error) {
+	reqCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		errMu    sync.Mutex
+		firstErr error
+	)
+	recordErr := func(err error) {
+		if err == nil {
+			return
+		}
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		errMu.Unlock()
+		cancel()
+	}
+
+	var (
+		meta  map[int64]map[string]string
+		names map[int64]string
+		wg    sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		m, err := s.categoryMetaOn(reqCtx, c, epoch)
+		if err != nil {
+			recordErr(err)
+			return
+		}
+		meta = m
+	}()
+	go func() {
+		defer wg.Done()
+		n, err := s.sourceNamesOn(reqCtx, c, epoch)
+		if err != nil {
+			recordErr(err)
+			return
+		}
+		names = n
+	}()
+
+	mainVal, err := callOn(s, c, epoch, func(c *client.Client) (T, error) { return fetch(reqCtx, c) })
+	if err != nil {
+		recordErr(err)
+	}
+	wg.Wait()
+	if s.current() != epoch {
+		var zero T
+		return zero, nil, nil, backend.ErrNoToken
+	}
+	if firstErr != nil {
+		var zero T
+		return zero, nil, nil, firstErr
+	}
+	return mainVal, meta, names, nil
 }
 
 func libraryMangaOf(e api.LibraryEntry, names map[int64]string, meta map[int64]map[string]string, presets map[int64]string) backend.Manga {
@@ -90,21 +155,35 @@ func mangaOf(sum api.MangaSummary, names map[int64]string) backend.Manga {
 // If the lookup fails while the request is still active, use the last known names or leave the names empty.
 // Missing display names alone should not fail the library, Continue Reading, or download queue.
 func (s *Session) sourceNames(ctx context.Context) (map[int64]string, error) {
-	sources, err := call(ctx, s, func(c *client.Client) ([]api.Source, error) { return c.Sources(ctx) })
+	c, epoch := s.conn()
+	return s.sourceNamesOn(ctx, c, epoch)
+}
+
+func (s *Session) sourceNamesOn(ctx context.Context, c *client.Client, epoch int) (map[int64]string, error) {
+	sources, err := callOn(s, c, epoch, func(c *client.Client) ([]api.Source, error) { return c.Sources(ctx) })
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		log.Printf("Could not fetch source names; using the previous names: %v", err)
 		s.mu.Lock()
-		defer s.mu.Unlock()
-		return s.names, nil
+		if s.epoch != epoch {
+			s.mu.Unlock()
+			return nil, backend.ErrNoToken
+		}
+		cached := s.names
+		s.mu.Unlock()
+		log.Printf("Could not fetch source names; using the previous names: %v", err)
+		return cached, nil
 	}
 	names := make(map[int64]string, len(sources))
 	for _, src := range sources {
 		names[src.ID] = src.Name
 	}
 	s.mu.Lock()
+	if s.epoch != epoch {
+		s.mu.Unlock()
+		return nil, backend.ErrNoToken
+	}
 	s.names = names
 	s.mu.Unlock()
 	return names, nil
@@ -152,7 +231,7 @@ func detailOf(d api.MangaDetail) backend.MangaDetail {
 			lastRead, out.LastReadChapter = at, int(ch.ID)
 		}
 		out.Chapters[len(d.Chapters)-1-i] = backend.Chapter{
-			ID: int(ch.ID), Order: len(d.Chapters) - i, Name: ch.Name, Number: ch.Number, Scanlator: ch.Scanlator,
+			ID: int(ch.ID), Order: len(d.Chapters) - i, Name: ch.Name, Number: backend.DecimalNumber(ch.Number), Scanlator: ch.Scanlator,
 			UploadedAt: unix(ch.UploadedAt), Pages: ch.PageCount,
 			PageBookmarks: backend.ParsePageBookmarks(ch.Meta[backend.PageBookmarksKey]),
 			Missing:       ch.Missing,
@@ -246,7 +325,7 @@ func (s *Session) ChaptersOf(ctx context.Context, manga []int) ([]backend.Chapte
 		if ch.Missing {
 			continue
 		}
-		out = append(out, backend.ChapterOf{ID: int(ch.ID), Manga: int(ch.MangaID), Number: ch.Number,
+		out = append(out, backend.ChapterOf{ID: int(ch.ID), Manga: int(ch.MangaID), Number: backend.DecimalNumber(ch.Number),
 			ChapterState: backend.ChapterState{Read: ch.State.Read, LastPage: ch.State.LastPage}})
 	}
 	return out, nil

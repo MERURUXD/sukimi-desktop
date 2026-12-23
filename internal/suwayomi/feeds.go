@@ -74,7 +74,7 @@ func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
 	for i, n := range r.Chapters.Nodes {
 		mg := n.Manga
 		x := backend.Read{
-			Chapter: backend.Chapter{ID: n.Id, Name: n.Name, Number: n.ChapterNumber, Pages: max(n.PageCount, 0), HiddenAt: acct.hiddenAt(metaMap(n.Meta)),
+			Chapter: backend.Chapter{ID: n.Id, Name: n.Name, Number: backend.DecimalNumber(n.ChapterNumber), Pages: max(n.PageCount, 0), HiddenAt: acct.hiddenAt(metaMap(n.Meta)),
 				ChapterState: backend.ChapterState{Read: n.User.IsRead, LastPage: n.User.LastPageRead, LastReadAt: seconds(n.User.LastReadAt)}},
 			Manga: backend.Manga{ID: mg.Id, Title: mg.Title, Cover: deref(mg.ThumbnailUrl), Author: deref(mg.Author),
 				Status: StatusOf(mg.Status), InLibrary: mg.User.InLibrary, Unread: mg.User.UnreadCount},
@@ -83,7 +83,7 @@ func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
 			x.Manga.SourceID, x.Manga.SourceName = mg.Source.Id, mg.Source.DisplayName
 		}
 		if u := mg.User.FirstUnreadChapter; u != nil {
-			x.FirstUnread = &backend.Chapter{ID: u.Id, Name: u.Name, Number: u.ChapterNumber, Pages: max(u.PageCount, 0),
+			x.FirstUnread = &backend.Chapter{ID: u.Id, Name: u.Name, Number: backend.DecimalNumber(u.ChapterNumber), Pages: max(u.PageCount, 0),
 				ChapterState: backend.ChapterState{LastPage: u.User.LastPageRead, LastReadAt: seconds(u.User.LastReadAt)}}
 		}
 		reads[i] = x

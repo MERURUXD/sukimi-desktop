@@ -295,6 +295,9 @@ type forecastCellState struct {
 	value     string
 	sub       string
 	hasInfo   bool
+	status    bool   // value is a publication status rather than a date
+	ago       string // how long ago value was, when it is the latest release date
+	rhythm    releaseRhythm
 }
 
 func forecastShortReason(m locales.Messages, sum forecasts.WorkSummary) string {
@@ -382,15 +385,17 @@ func (a *app) buildForecastCell(d *detail, m locales.Messages) forecastCellState
 			sub = m.DetailForecastFinalChapter(latest)
 		}
 		return forecastCellState{
-			show:  true,
-			label: m.DetailForecastRecentLabel(),
-			value: val,
-			sub:   sub,
+			show:   true,
+			label:  m.DetailForecastRecentLabel(),
+			value:  val,
+			sub:    sub,
+			status: true,
 		}
 	}
 
 	if hasSum {
 		canOpen := len(sum.History) > 0 || len(sum.Editions) > 0
+		rhythm := buildReleaseRhythm(sum, now, loc)
 		if win, ok := sum.EarliestWindow(); ok {
 			if win.IsOverdue || win.Reason == forecasts.ReasonOverdue {
 				orig := formatDateWindow(m, win.Start, win.End, loc)
@@ -402,6 +407,7 @@ func (a *app) buildForecastCell(d *detail, m locales.Messages) forecastCellState
 					value:     m.DetailForecastOverdue(),
 					sub:       m.DetailForecastOriginally(orig),
 					hasInfo:   true,
+					rhythm:    rhythm,
 				}
 			}
 			val := formatDateWindow(m, win.Start, win.End, loc)
@@ -417,6 +423,7 @@ func (a *app) buildForecastCell(d *detail, m locales.Messages) forecastCellState
 				value:     val,
 				sub:       sub,
 				hasInfo:   true,
+				rhythm:    rhythm,
 			}
 		}
 		if sum.HasReason(forecasts.ReasonOverdue) {
@@ -432,6 +439,7 @@ func (a *app) buildForecastCell(d *detail, m locales.Messages) forecastCellState
 				value:     m.DetailForecastOverdue(),
 				sub:       sub,
 				hasInfo:   canOpen,
+				rhythm:    rhythm,
 			}
 		}
 		if sum.HasReason(forecasts.ReasonHiatus) || d.status == backend.StatusOnHiatus {
@@ -442,10 +450,17 @@ func (a *app) buildForecastCell(d *detail, m locales.Messages) forecastCellState
 				value:     m.DetailForecastHiatus(),
 				sub:       latestSub,
 				hasInfo:   canOpen,
+				status:    true,
+				rhythm:    rhythm,
 			}
 		}
 		reasonShort := forecastShortReason(m, sum)
 		if latestLong != "" {
+			agoText := ""
+			if rel, ok := sum.LatestRelease(); ok && !rel.At.IsZero() {
+				days := localDayStart(now, loc).Sub(localDayStart(rel.At, loc)).Hours() / 24
+				agoText = releaseAgo(m, int(math.Round(days)))
+			}
 			return forecastCellState{
 				show:      true,
 				clickable: canOpen,
@@ -453,6 +468,8 @@ func (a *app) buildForecastCell(d *detail, m locales.Messages) forecastCellState
 				value:     latestLong,
 				sub:       reasonShort,
 				hasInfo:   canOpen,
+				ago:       agoText,
+				rhythm:    rhythm,
 			}
 		}
 		if canOpen {
@@ -468,10 +485,11 @@ func (a *app) buildForecastCell(d *detail, m locales.Messages) forecastCellState
 
 	if d.status == backend.StatusOnHiatus {
 		return forecastCellState{
-			show:  true,
-			label: m.DetailForecastRecentLabel(),
-			value: m.DetailForecastHiatus(),
-			sub:   latestSub,
+			show:   true,
+			label:  m.DetailForecastRecentLabel(),
+			value:  m.DetailForecastHiatus(),
+			sub:    latestSub,
+			status: true,
 		}
 	}
 
@@ -560,6 +578,7 @@ func (a *app) detailOverviewStrip(d *detail) {
 		bmCnt    int
 		thumbRev uint64
 		narrow   bool
+		solo     bool // the forecast cell is alone and takes the whole strip
 	}
 	ui.DynamicOn(live(func() stripFace {
 		if !a.cfg.detailInfoStrip() {
@@ -584,13 +603,21 @@ func (a *app) detailOverviewStrip(d *detail) {
 			inlineMinW = stripInline4MinW
 		}
 		avail := winSize.Get().Width - pageLeft - 32
+		narrow := avail > 0 && avail < inlineMinW
+		alone := fc.show && metaCount == 1 && (len(bms) == 0 || narrow)
+		solo, known := a.settleStripShape(d, alone)
+		if !known {
+			// Wait for the timeline instead of showing a layout that its cell would replace a moment later.
+			fc = forecastCellState{}
+		}
 		return stripFace{
 			fc:       fc,
 			cu:       cu,
 			tc:       tc,
 			bmCnt:    len(bms),
 			thumbRev: a.bookmarkThumbRev(),
-			narrow:   avail > 0 && avail < inlineMinW,
+			narrow:   narrow,
+			solo:     solo,
 		}
 	}), func(f stripFace) {
 		hasPrimary := f.fc.show || f.cu.show || f.tc.show || (f.bmCnt > 0 && !f.narrow)
@@ -601,7 +628,12 @@ func (a *app) detailOverviewStrip(d *detail) {
 		tk := kitTokens()
 		wrap := ui.Column().Style(style.Padding(16, 32, 0, pageLeft), style.Gap(space2))
 		wrap.Children(func() {
-			if hasPrimary {
+			if hasPrimary && f.solo && !(f.fc.clickable && f.fc.rhythm.enough()) {
+				pill := ui.Row().Key("detail-overview-strip").Style(style.AlignSelf(style.Start), style.Radius(ctrlH/2))
+				panelGlass(pill)
+				pill.Children(func() { a.stripForecastPill(d, f.fc, m, tk) })
+				rise(pill, d.opened, riseStep, 10)
+			} else if hasPrimary {
 				strip := ui.Row().Key("detail-overview-strip").Style(
 					style.Align(style.Stretch),
 					style.Padding(6, 6),
@@ -612,7 +644,7 @@ func (a *app) detailOverviewStrip(d *detail) {
 					first := true
 					if f.fc.show {
 						first = false
-						a.stripForecastCell(d, f.fc, m, tk)
+						a.stripForecastCell(d, f.fc, f.solo, m, tk)
 					}
 					if f.cu.show {
 						if !first {
@@ -723,7 +755,7 @@ func chartStepIndex(cur, n int, k ui.KeyEvent) (int, bool) {
 	return cur, false
 }
 
-func (a *app) stripForecastCell(d *detail, fc forecastCellState, m locales.Messages, tk uiTokens) {
+func (a *app) stripForecastCell(d *detail, fc forecastCellState, solo bool, m locales.Messages, tk uiTokens) {
 	valColor := tk.Ink
 	content := func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
@@ -741,6 +773,18 @@ func (a *app) stripForecastCell(d *detail, fc forecastCellState, m locales.Messa
 				}
 			})
 		}
+	}
+	if fc.clickable && solo {
+		btn := ui.ButtonBase().Key("strip-forecast").Label(stripCellAria(m, fc.label, fc.value, fc.sub)).Tooltip(m.DetailForecastBasisInfo()).Style(
+			style.Grow(1), style.MinWidth(0), style.Radius(radiusMD), style.Align(style.Stretch), style.Justify(style.Start),
+			style.Hover(style.Background(tk.SurfaceHover)),
+		)
+		btn.Children(func() {
+			ui.Column().Style(style.NoShrink(true), style.Padding(6, 24, 6, 12), style.Gap(2), style.Align(style.Start), style.Justify(style.Center)).Children(content)
+			stripDivider(tk)
+			a.stripRhythm(d, fc.rhythm, a.detailNow(), m, tk)
+		}).OnClick(act(func() { d.openInfoSheet(&d.forecastSheet) }))
+		return
 	}
 	if fc.clickable {
 		btn := ui.ButtonBase().Key("strip-forecast").Label(stripCellAria(m, fc.label, fc.value, fc.sub)).Tooltip(m.DetailForecastBasisInfo()).Style(
@@ -956,7 +1000,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 					closeBtn.OnClick(act(func() { d.forecastSheet = false }))
 				})
 
-				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
 					ui.Column().Style(style.Gap(14)).Children(func() {
 						// Hairline-divided 3-column metrics strip (matches reading timeline sheet)
 						metrics := buildForecastMetrics(sum, hasWin, win, overdue, isIrregular, now, loc, m)
@@ -3301,7 +3345,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 					style.Shrink(1), style.MinHeight(0),
 					style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(8, 0, 0, 0),
 				).Children(func() {
-					ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+					ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
 						ui.Column().Style(style.Gap(2)).Children(func() {
 							for i, day := range tl.Days {
 								a.timelineDayRow(d, day, chIdx.byID, m, tk, accent, i > 0)
@@ -4478,7 +4522,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 					}
 				}
 
-				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
 					ui.Column().Style(style.Gap(16)).Children(func() {
 						for _, g := range groups {
 							ui.Column().Style(style.Gap(8)).Children(func() {

@@ -1,7 +1,10 @@
 package main
 
+// A raised, clear lens: it covers more than the control beneath and shows that control drawn in slightly from its rim.
 var Lift float
 var Light bool
+// Part is how far the color channels separate at the rounded ends, in DIP.
+var Part float
 
 func Fragment(dst vec4, pos vec2) vec4 {
 	half := rectSize()*0.5
@@ -14,33 +17,33 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	if aa <= 0.0 {
 		return vec4(0.0)
 	}
-	up := smoothstep(0.0, 1.0, Lift)
-	// 短边决定曲面宽度。限制长标签的横向位移，避免跨段时吞掉整列笔画。
-	bevel := 1.0 - smoothstep(0.0, r*0.46, depth)
-	p := pos
-	if up > 0.0 || bevel > 0.0 {
-		if up > 0.0 {
-			zoom := q * min(0.125, 4.5/max(half.x, 1.0))
-			// 位移在轮廓处归零，保证跨过镜片边界的数字连续。
-			p -= zoom * up * smoothstep(0.0, r*0.68, depth)
-		}
-		if bevel > 0.0 {
-			n := v / max(dist, 0.001)
-			p -= n * bevel * (0.30 + 1.35*up) * smoothstep(0.0, r*0.26, depth)
-		}
-	}
+	lift := clamp(Lift, 0.0, 1.0)
+	n := v / max(dist, 0.001)
+	// Read outward along the normal: nothing at the rim, most just inside it, nothing again over the label.
+	shift := 0.16 * r * lift * smoothstep(0.0, r*0.22, depth) * (1.0-smoothstep(r*0.34, r*0.74, depth))
+	p := pos + n*shift
 	src := backdropSample(p)
-	c := src.rgb
-	// 形变遮罩内只能取到半透明底轨与文字。保留透射率，交给父层合成真实面板。
-	y := dot(c, vec3(0.2126, 0.7152, 0.0722))
-	// 半透明底轨在镜片下面已经绘制过，扣除重复叠加的白色。
-	wash := (0.145-0.045*up-0.045*(1.0-src.a))*(1.0-smoothstep(0.28, 0.70, y))
-	if Light {
-		wash = (0.79-0.22*up)*smoothstep(0.38, 0.86, y+1.0-src.a)
+	// Channels part toward the rounded ends only; along the straight sides the page and track edges would turn into colored stripes.
+	part := Part * lift * abs(n.x) * (1.0-smoothstep(r*0.18, r*0.42, depth))
+	// Stay inside the rim, or the lens's own shadow would tint the ends.
+	part = min(part, max(depth-shift-0.5, 0.0))
+	if part > 0.02 {
+		src.r = 0.5 * (backdropSample(p+n*part).r + backdropSample(p+n*part*0.55).r)
+		src.b = 0.5 * (backdropSample(p-n*part).b + backdropSample(p-n*part*0.55).b)
 	}
-	c = mix(c, vec3(1.0), wash)
-	alpha := mix(src.a, 1.0, wash)
-	// 两种主题都只靠柔和的明度变化表现曲面，避免固定的亮弧。
-	c *= 1.0 - mix(0.045, 0.025, smoothstep(0.28, 0.70, y))*bevel
-	return vec4(c*aa, alpha*aa)
+	c := src.rgb
+	if !Light {
+		c = min(c*(1.0+0.33*lift), vec3(src.a))
+	}
+	c *= 1.0 - 0.045*lift*abs(n.x)*exp(-max(depth, 0.0)/3.0)
+	// A light edge along the top and bottom, then a fine dark outline that keeps the glass readable on a plain page.
+	glint := lift * abs(n.y) * (1.0-smoothstep(0.7, 2.2, depth))
+	outline := lift * clamp(0.5-(depth-0.75)*pixelScale(), 0.0, 1.0)
+	if Light {
+		c = mix(c, vec3(src.a), 0.60*glint)
+		c *= 1.0 - 0.20*outline
+	} else {
+		c = mix(c, vec3(src.a), 0.10*glint+0.20*outline)
+	}
+	return vec4(c, src.a) * aa
 }

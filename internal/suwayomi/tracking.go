@@ -158,7 +158,7 @@ func (s *Session) UnbindTrack(ctx context.Context, track int, deleteRemote bool)
 
 func trackOf(r TrackRecordFields) backend.Track {
 	return backend.Track{ID: r.Id, MangaID: r.MangaId, TrackerID: r.TrackerId, RemoteID: r.RemoteId, Title: r.Title, URL: r.RemoteUrl,
-		Status: r.Status, LastChapterRead: r.LastChapterRead, TotalChapters: r.TotalChapters, Score: r.Score, DisplayScore: r.DisplayScore,
+		Status: r.Status, LastChapterRead: backend.DecimalNumber(r.LastChapterRead), TotalChapters: r.TotalChapters, Score: r.Score, DisplayScore: r.DisplayScore,
 		StartDate: trackDate(r.StartDate, time.Local), FinishDate: trackDate(r.FinishDate, time.Local), Private: r.Private}
 }
 

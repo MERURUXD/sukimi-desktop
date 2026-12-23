@@ -150,7 +150,7 @@ func macMenu(tag string, settings func()) *mygo.Menu {
 
 // openSettingsCommand opens reader settings from the macOS Settings command when reading and does nothing while a modal is active or before the main UI is ready.
 func (a *app) openSettingsCommand() {
-	if a.hasActiveModal() {
+	if a.quitting != quitRunning || a.hasActiveModal() {
 		return
 	}
 	switch a.screen {

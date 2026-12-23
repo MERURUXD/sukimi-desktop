@@ -265,7 +265,7 @@ func langPickerBody(f *langFilter, def func() []string, counts func() []langCoun
 	var firstChip, allBtn, restoreBtn ui.Element
 	ui.Column().Style(s.Shrink(1), s.MinHeight(0), s.Gap(10), s.Padding(20, 16, 18)).Children(func() {
 		ui.Text(m.BrowseShowLanguages()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Opacity(0.88))
-		ui.ScrollView().Style(s.Shrink(1)).Children(func() {
+		ui.ScrollView().Style(s.Shrink(1), barLane(0, 16)).Children(func() {
 			ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 				// Rebuild when language options or counts change, not on selection, so the morphing trigger stays mounted.
 				ui.DynamicOn(live(func() string { return fmt.Sprint(counts()) }), func(string) {

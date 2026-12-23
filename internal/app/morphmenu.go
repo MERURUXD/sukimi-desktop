@@ -59,6 +59,29 @@ type menuChoice struct {
 	do     func()
 }
 
+// menuItemKey captures all visible fields of menuChoice, excluding the do callback.
+type menuItemKey struct {
+	label  string
+	hint   string
+	icon   *ui.SVG
+	danger bool
+	on     bool
+	gap    bool
+}
+
+func menuItemsMatch(prev []menuItemKey, cur []menuChoice) bool {
+	if len(prev) != len(cur) {
+		return false
+	}
+	for i, it := range cur {
+		p := prev[i]
+		if p.label != it.label || p.hint != it.hint || p.icon != it.icon || p.danger != it.danger || p.on != it.on || p.gap != it.gap {
+			return false
+		}
+	}
+	return true
+}
+
 const menuGap = 8
 
 func morphPlacement(b ui.Element, at s.Anchor) ui.Placement {
@@ -313,15 +336,53 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 					hiRing.Set(next >= 0)
 				}
 			})
-			ui.ScrollView().Style(s.Shrink(1)).Children(func() {
+			menuScrollbar(ui.ScrollView().Style(s.Shrink(1)), menuPad-1).Children(func() {
 				list := ui.Column().Role(ui.RoleMenu).Label(label).Style(s.Padding(menuPad - 1))
 				if !search {
 					list.FocusGroup(ui.Vertical)
 				}
+				var (
+					latestItems []menuChoice
+					prevQuery   string
+					prevLocale  string
+					prevItems   []menuItemKey
+					snapRev     uint64
+					snapInit    bool
+				)
+				// Key list rebuilds by query, locale, and visible item fields so unrelated touch() ticks keep
+				// existing rows, hover state, and focus intact while still refreshing latestItems for clicks.
+				snapKey := live(func() uint64 {
+					curItems := getItems()
+					latestItems = curItems
+					q := m.query
+					loc := c.Locale()
+					if snapInit && q == prevQuery && loc == prevLocale && menuItemsMatch(prevItems, curItems) {
+						return snapRev
+					}
+					snapInit = true
+					prevQuery = q
+					prevLocale = loc
+					if cap(prevItems) < len(curItems) {
+						prevItems = make([]menuItemKey, len(curItems))
+					} else {
+						prevItems = prevItems[:len(curItems)]
+					}
+					for i, it := range curItems {
+						prevItems[i] = menuItemKey{
+							label:  it.label,
+							hint:   it.hint,
+							icon:   it.icon,
+							danger: it.danger,
+							on:     it.on,
+							gap:    it.gap,
+						}
+					}
+					snapRev++
+					return snapRev
+				})
 				list.Children(func() {
-					ui.Dynamic(func() {
-						epoch.Get()
-						curItems := getItems()
+					ui.DynamicOn(snapKey, func(uint64) {
+						curItems := latestItems
 						shown := menuMatches(len(curItems), func(i int) string { return curItems[i].label }, m.query)
 						itemEls = nil
 						if len(shown) == 0 {
@@ -331,7 +392,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 						itemEls = make([]ui.Element, len(shown))
 						iconed := slices.ContainsFunc(curItems, func(it menuChoice) bool { return it.icon != nil })
 						for k, i := range shown {
-							k, it := k, curItems[i]
+							k, i, it := k, i, curItems[i]
 							if it.gap && m.query == "" {
 								ui.Box().Style(s.Height(menuGap))
 							}
@@ -382,7 +443,11 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 							})
 							item.OnClick(func() {
 								if !m.repeatsOpening(c.Now(), clickAt, hasClick) {
-									choose(it)
+									if i >= 0 && i < len(latestItems) {
+										choose(latestItems[i])
+									} else {
+										choose(it)
+									}
 								}
 								hasClick = false
 							})

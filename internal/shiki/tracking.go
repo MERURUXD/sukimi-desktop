@@ -37,7 +37,7 @@ func (s *Session) Trackers(ctx context.Context) ([]backend.Tracker, error) {
 func trackOf(t api.Track) backend.Track {
 	return backend.Track{ID: int(t.ID), MangaID: int(t.MangaID), TrackerID: int(t.TrackerID),
 		RemoteID: strconv.FormatInt(t.RemoteID, 10), Title: t.Title, URL: t.URL, Status: t.Status,
-		LastChapterRead: t.LastChapterRead, TotalChapters: t.TotalChapters, Score: t.Score, DisplayScore: t.DisplayScore,
+		LastChapterRead: backend.DecimalNumber(t.LastChapterRead), TotalChapters: t.TotalChapters, Score: t.Score, DisplayScore: t.DisplayScore,
 		StartDate: t.StartDate, FinishDate: t.FinishDate, Private: t.Private}
 }
 

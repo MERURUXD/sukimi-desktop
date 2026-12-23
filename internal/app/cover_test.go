@@ -2,11 +2,18 @@ package app
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"image"
 	"image/png"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -211,4 +218,220 @@ func TestTrimCoversDropsUnreferencedEntries(t *testing.T) {
 	if m.image == nil {
 		t.Fatal("Cover still in use was incorrectly evicted")
 	}
+}
+
+func snapshotDirFiles(t *testing.T, root string) map[string][32]byte {
+	t.Helper()
+	out := map[string][32]byte{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		out[rel] = sha256.Sum256(data)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func assertDirFilesUnchanged(t *testing.T, root string, before map[string][32]byte) {
+	t.Helper()
+	after := snapshotDirFiles(t, root)
+	if len(after) != len(before) {
+		t.Fatalf("offline directory file count changed: before=%d after=%d", len(before), len(after))
+	}
+	for rel, want := range before {
+		got, ok := after[rel]
+		if !ok {
+			t.Fatalf("offline file missing after cover trim/reload: %s", rel)
+		}
+		if got != want {
+			t.Fatalf("offline file content changed after cover trim/reload: %s", rel)
+		}
+	}
+}
+
+func seedOfflineStoreWithCovers(t *testing.T, count int, coverPNG []byte) (string, *offline.Store) {
+	t.Helper()
+	root := t.TempDir()
+	st, err := offline.Open(root, suwayomiAccount("https://offline-cover.example"), "https://offline-cover.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= count; i++ {
+		meta := offline.Manga{
+			ID:     i,
+			Title:  fmt.Sprintf("虚构离线作品 %d", i),
+			Author: "虚构作者",
+			Chapters: []offline.Chapter{
+				{ID: i*100 + 1, Order: 1, Name: "第 1 话", Pages: 1, SavedAt: 1700000000 + int64(i)},
+			},
+		}
+		if err := st.PutManga(meta, 1700000000+int64(i)); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SaveCover(i, coverPNG); err != nil {
+			t.Fatal(err)
+		}
+		// Place a synthetic .cbz chapter file alongside persisted covers to verify zero disk mutation.
+		cbzPath := filepath.Join(root, fmt.Sprintf("synthetic-%03d.cbz", i))
+		if err := os.WriteFile(cbzPath, []byte(fmt.Sprintf("synthetic-cbz-%d", i)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root, st
+}
+
+func TestTrimCoversEvictsOfflineShelfAndOpenDetail(t *testing.T) {
+	const (
+		workCount = 220
+		coverW    = 384
+		coverH    = 768
+		coverSize = 4 * coverW * coverH // 1.125 MiB per cover; 220 works = 247.50 MiB > 192 MiB budget
+	)
+	coverPNG := pngOf(t, coverW, coverH)
+	root, st := seedOfflineStoreWithCovers(t, workCount, coverPNG)
+	beforeFiles := snapshotDirFiles(t, root)
+
+	var (
+		postMu sync.Mutex
+		posts  []func()
+	)
+	drainPosts := func() {
+		for {
+			postMu.Lock()
+			if len(posts) == 0 {
+				postMu.Unlock()
+				return
+			}
+			batch := posts
+			posts = nil
+			postMu.Unlock()
+			for _, fn := range batch {
+				fn()
+			}
+		}
+	}
+
+	a := newApp(&config{}, nil, func(fn func()) {
+		postMu.Lock()
+		posts = append(posts, fn)
+		postMu.Unlock()
+	})
+	t.Cleanup(func() {
+		a.stop()
+		a.coverWork.Wait()
+		drainPosts()
+	})
+	a.now = time.Unix(1000, 0)
+	a.showOffline(st, nil)
+
+	// Wait for any legacy eager loads (if present on unpatched code) so we can deterministically populate bitmaps.
+	deadline := time.Now().Add(5 * time.Second)
+	for a.inflight.Load() > 0 && time.Now().Before(deadline) {
+		drainPosts()
+		time.Sleep(5 * time.Millisecond)
+	}
+	drainPosts()
+
+	if len(a.off.shelf) != workCount {
+		t.Fatalf("offline shelf has %d works, want %d", len(a.off.shelf), workCount)
+	}
+
+	// Populate all 220 shelf works with distinct bitmaps (1.125 MiB each, 247.50 MiB total) within coverKeep.
+	one := func() *ui.Bitmap { return ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1, 1))) }
+	for i := range a.off.shelf {
+		m := a.off.shelf[i].m
+		m.requested = true
+		a.now = time.Unix(1000, 0).Add(time.Duration(i) * time.Millisecond)
+		a.replaceCover(m, one(), coverSize)
+	}
+	// Also attach an independent offline open detail with a distinct oldest bitmap to ensure a.off.open is tracked.
+	openManga := &manga{id: 9999, title: "虚构离线详情", requested: true}
+	a.off.open = &detail{m: openManga}
+	openBmp := one()
+	a.covers[openBmp] = &coverUse{seen: time.Unix(999, 0), bytes: coverSize}
+	a.coverBytes += coverSize
+	openManga.image = openBmp
+
+	// Advance past coverKeep and trim.
+	a.now = time.Unix(1000, 0).Add(coverKeep + 10*time.Second)
+	a.trimCovers()
+
+	var retainedCount, evictedCount, retainedBytes int
+	var evictedWork *manga
+	for _, w := range a.off.shelf {
+		if w.m.image != nil {
+			retainedCount++
+			retainedBytes += coverSize
+		} else {
+			evictedCount++
+			if evictedWork == nil {
+				evictedWork = w.m
+			}
+		}
+	}
+	if a.off.open.m.image != nil {
+		retainedCount++
+		retainedBytes += coverSize
+	} else {
+		evictedCount++
+	}
+	t.Logf("offline trim metrics: total=%d evicted=%d retained=%d retainedBytes=%.2f MiB coverBytes=%.2f MiB budget3/4=%.2f MiB",
+		workCount+1, evictedCount, retainedCount,
+		float64(retainedBytes)/(1<<20), float64(a.coverBytes)/(1<<20), float64(coverBudget*3/4)/(1<<20))
+
+	if evictedCount == 0 {
+		t.Fatalf("expected offline covers to be evicted when over budget, evicted=0 retainedBytes=%.2f MiB", float64(retainedBytes)/(1<<20))
+	}
+	if a.off.open.m.image != nil || a.off.open.m.requested {
+		t.Fatalf("oldest offline open detail cover was not evicted or requested flag not reset: image=%v requested=%v", a.off.open.m.image != nil, a.off.open.m.requested)
+	}
+	if retainedBytes > coverBudget*3/4 {
+		t.Fatalf("retained offline cover bytes %.2f MiB exceed coverBudget*3/4 (%.2f MiB)", float64(retainedBytes)/(1<<20), float64(coverBudget*3/4)/(1<<20))
+	}
+	if a.coverBytes != retainedBytes {
+		t.Fatalf("a.coverBytes=%d does not match actual retained offline bytes=%d", a.coverBytes, retainedBytes)
+	}
+	if evictedWork == nil {
+		t.Fatal("expected at least one evicted offline shelf work")
+	}
+	if evictedWork.requested {
+		t.Fatal("evicted offline shelf work must reset requested=false so it can reload on demand")
+	}
+	if a.coverLoading(evictedWork) {
+		t.Fatal("coverLoading should be false for an evicted offline cover to keep a static placeholder without shimmer")
+	}
+
+	// Re-rendering the evicted work via wantCover must reload its bitmap from st.Cover.
+	a.wantCover(evictedWork)
+	if !evictedWork.requested {
+		t.Fatal("wantCover did not enqueue reload for evicted offline work")
+	}
+	reloadDeadline := time.Now().Add(3 * time.Second)
+	for evictedWork.image == nil && time.Now().Before(reloadDeadline) {
+		drainPosts()
+		time.Sleep(5 * time.Millisecond)
+	}
+	drainPosts()
+	if evictedWork.image == nil {
+		t.Fatal("evicted offline work cover did not reload from offline store")
+	}
+	if a.coverLoading(evictedWork) {
+		t.Fatal("coverLoading should be false once offline cover bitmap has loaded")
+	}
+	assertDirFilesUnchanged(t, root, beforeFiles)
 }

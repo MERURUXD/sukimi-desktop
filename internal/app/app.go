@@ -136,6 +136,7 @@ type app struct {
 	shelfBar             pageBar
 	shelfSearch          ui.Element
 	coverJobs            chan<- coverJob
+	offlineCoverJobs     chan<- offlineCoverJob
 	heldNotices          []func() // Notifications with covers ready, held until NSFW marks load.
 	heldFeeds            []func() // When alerts are limited to followed titles, wait for those marks before filtering new chapters.
 	covers               map[*ui.Bitmap]*coverUse
@@ -272,6 +273,7 @@ type app struct {
 	toastsReset     bool                // Dismiss active toasts next frame after the session changes.
 	tagQueue        []tagWrite
 	tagBusy         bool
+	tagReconciling  bool
 	tagOriginals    map[string]bool
 	tagManage       tagManage
 	downloadChanges downloadChanges
@@ -388,7 +390,7 @@ func (a *app) resetSession() {
 		a.retireUpscale()
 	}
 	a.resetUpscaleSession()
-	a.mangas, a.byID, a.categories, a.visible, a.coverJobs, a.cache = nil, mangaIndex{}, nil, nil, nil, shelfCache{}
+	a.mangas, a.byID, a.categories, a.visible, a.coverJobs, a.offlineCoverJobs, a.cache = nil, mangaIndex{}, nil, nil, nil, nil, shelfCache{}
 	a.coverMoves.came, a.coverMoves.gone = nil, nil
 	a.filterMeta = shelfFilterCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
@@ -448,7 +450,7 @@ func (a *app) resetSession() {
 	a.bookmarks = bookmarkState{}
 	a.resetBookmarkGallery()
 	a.resetBookmarkThumbs()
-	a.tagQueue, a.tagBusy, a.tagManage = nil, false, tagManage{}
+	a.tagQueue, a.tagBusy, a.tagReconciling, a.tagManage = nil, false, false, tagManage{}
 	a.tagOriginals = nil
 	a.progressChanges = progressChanges{}
 	a.metaWrites, a.layoutIndex = metaWriter{}, nil
@@ -508,7 +510,7 @@ func (a *app) enterMain(resumed bool) {
 var (
 	lightTheme = monochrome(ui.LightTheme())
 	darkTheme  = monochrome(ui.DarkTheme())
-	// Use a fully opaque focus ring for high contrast.
+	// Use a fully opaque focus ring and bolder scroll bars for high contrast.
 	lightThemeHC = solidFocus(lightTheme)
 	darkThemeHC  = solidFocus(darkTheme)
 )
@@ -528,6 +530,7 @@ func appTheme(dark, highContrast bool) *ui.Theme {
 func solidFocus(t *ui.Theme) *ui.Theme {
 	n := *t
 	n.Focus = t.Accent
+	n.ScrollbarStyle = themeScrollbar(t.Dark, true)
 	return &n
 }
 
@@ -543,6 +546,7 @@ func monochrome(t *ui.Theme) *ui.Theme {
 	t.Focus = t.Accent.Alpha(0.5)
 	t.FocusRingWidth, t.FocusRingOffset = focusRingW, focusRingOffset
 	t.Font = appFont
+	t.ScrollbarStyle = themeScrollbar(t.Dark, false)
 	return t
 }
 

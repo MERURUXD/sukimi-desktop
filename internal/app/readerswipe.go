@@ -24,6 +24,8 @@ const (
 	swipeSettle   = 280 * time.Millisecond // time to finish the turn or settle back after release
 	swipeBand     = 0.55                   // resistance coefficient when there is no neighboring screen
 	swipeQuiet    = 200 * time.Millisecond // infer lift after this quiet interval only for unphased gestures
+	wheelTurn     = 90                     // DIPs accumulated from an unphased high-resolution vertical wheel before turning one screen
+	wheelQuiet    = 800 * time.Millisecond // reset partial high-resolution wheel accumulation after this quiet interval
 	pageGap       = 24                     // gap between adjacent screens during a swipe
 )
 
@@ -227,6 +229,30 @@ func (r *reader) shift(now time.Time, reduce bool) (off float32, moving bool) {
 func (r *reader) stopSlide() {
 	r.swipe.preview = nil
 	r.swipe.drag, r.swipe.at, r.swipe.out = 0, time.Time{}, shownScreen{}
+	r.resetWheel()
+}
+
+func (r *reader) resetWheel() {
+	r.wheelAcc, r.wheelAt = 0, time.Time{}
+}
+
+// wheelStep accumulates unphased high-resolution vertical wheel deltas and returns ±1 when a screen turn threshold is reached.
+// Resetting the remainder on each turn caps a single fast-spin burst to at most one screen.
+func (r *reader) wheelStep(dy float32, now time.Time) int {
+	if dy == 0 {
+		return 0
+	}
+	if (!r.wheelAt.IsZero() && now.Sub(r.wheelAt) > wheelQuiet) || (r.wheelAcc != 0 && sign(r.wheelAcc) != sign(dy)) {
+		r.wheelAcc = 0
+	}
+	r.wheelAcc += dy
+	r.wheelAt = now
+	if math.Abs(float64(r.wheelAcc)) < wheelTurn {
+		return 0
+	}
+	dir := int(sign(r.wheelAcc))
+	r.wheelAcc = 0
+	return dir
 }
 
 func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
@@ -293,6 +319,7 @@ func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
 
 // beginSwipe resolves any earlier gesture that never reported release, using its last movement as the lift time.
 func (a *app) beginSwipe(phased bool, now time.Time) {
+	a.reader.resetWheel()
 	s := &a.reader.swipe
 	if s.down {
 		a.releaseSwipe(s.last, now, true)
@@ -395,6 +422,7 @@ func (r *reader) swipeTurn(drag, speed float32, vertical bool) int {
 // yieldSwipe settles back when a pinch or modifier-wheel zoom takes over; remaining scroll for that gesture pans instead of turning.
 func (a *app) yieldSwipe(now time.Time) {
 	r := a.reader
+	r.resetWheel()
 	s := &r.swipe
 	if !s.following() {
 		return

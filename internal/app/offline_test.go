@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -723,6 +724,188 @@ func TestChapterViewReflectsOfflineQueueState(t *testing.T) {
 	vAfter := a.buildChapterView(d1)
 	if l, ok := vAfter.line(lineKey{kind: lineChapter, id: 12}); !ok || a.lineState(vAfter, l).offlineWait {
 		t.Fatalf("after queue clear, rebuilt view should report offlineWait=false")
+	}
+}
+
+func TestShowOfflineCoverWorkersBoundedAndCancelOnResetSession(t *testing.T) {
+	const workCount = 180
+	coverPNG := pngOf(t, 384, 768)
+	root, st := seedOfflineStoreWithCovers(t, workCount, coverPNG)
+	beforeFiles := snapshotDirFiles(t, root)
+
+	var (
+		postMu sync.Mutex
+		posts  []func()
+	)
+	drainPosts := func() {
+		for {
+			postMu.Lock()
+			if len(posts) == 0 {
+				postMu.Unlock()
+				return
+			}
+			batch := posts
+			posts = nil
+			postMu.Unlock()
+			for _, fn := range batch {
+				fn()
+			}
+		}
+	}
+
+	a := newApp(&config{}, nil, func(fn func()) {
+		postMu.Lock()
+		posts = append(posts, fn)
+		postMu.Unlock()
+	})
+	t.Cleanup(func() {
+		a.stop()
+		a.coverWork.Wait()
+		drainPosts()
+	})
+
+	runtime.GC()
+	beforeG := runtime.NumGoroutine()
+	a.showOffline(st, nil)
+	afterShowG := runtime.NumGoroutine()
+	spawned := afterShowG - beforeG
+
+	// Queue on-demand cover loads (no-op if legacy code already spawned all N goroutines).
+	for i := range a.off.shelf {
+		a.wantCover(a.off.shelf[i].m)
+	}
+
+	// Immediately cancel the session and measure how quickly background cover work exits.
+	cancelStart := time.Now()
+	a.resetSession()
+
+	done := make(chan struct{})
+	go func() {
+		a.coverWork.Wait()
+		for a.inflight.Load() > 0 {
+			drainPosts()
+			time.Sleep(2 * time.Millisecond)
+		}
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("offline cover workers did not exit within 10s after resetSession")
+	}
+	cancelElapsed := time.Since(cancelStart)
+	drainPosts()
+
+	t.Logf("offline worker metrics: works=%d beforeG=%d afterShowG=%d spawned=%d cancelElapsed=%v",
+		workCount, beforeG, afterShowG, spawned, cancelElapsed)
+
+	// Allow a small margin for runtime/GC goroutines, but spawning O(N) goroutines (180) must fail.
+	if spawned > coverWorkers+4 {
+		t.Fatalf("showOffline spawned %d goroutines for %d works; want bounded by coverWorkers (%d)", spawned, workCount, coverWorkers)
+	}
+	if cancelElapsed > 150*time.Millisecond {
+		t.Fatalf("offline cover workers took %v to exit after resetSession; expected prompt cancellation", cancelElapsed)
+	}
+	assertDirFilesUnchanged(t, root, beforeFiles)
+}
+
+func TestResumeOfflineCoversResetsFailedAndUntrackedBitmaps(t *testing.T) {
+	coverPNG := pngOf(t, 64, 96)
+	_, st := seedOfflineStoreWithCovers(t, 2, coverPNG)
+
+	var (
+		postMu sync.Mutex
+		posts  []func()
+	)
+	drainPosts := func() {
+		for {
+			postMu.Lock()
+			if len(posts) == 0 {
+				postMu.Unlock()
+				return
+			}
+			batch := posts
+			posts = nil
+			postMu.Unlock()
+			for _, fn := range batch {
+				fn()
+			}
+		}
+	}
+
+	a := newApp(&config{}, nil, func(fn func()) {
+		postMu.Lock()
+		posts = append(posts, fn)
+		postMu.Unlock()
+	})
+	t.Cleanup(func() {
+		a.stop()
+		a.coverWork.Wait()
+		drainPosts()
+	})
+
+	a.showOffline(st, nil)
+	if len(a.off.shelf) != 2 {
+		t.Fatalf("offline shelf has %d works, want 2", len(a.off.shelf))
+	}
+	w0 := a.off.shelf[0].m
+	w1 := a.off.shelf[1].m
+
+	// Offline covers must not shimmer (coverLoading == false) even with active workers.
+	if a.coverLoading(w0) {
+		t.Fatal("coverLoading should be false for offlineCover works")
+	}
+
+	// Load w0's cover and mark w1 as failed.
+	a.wantCover(w0)
+	deadline := time.Now().Add(3 * time.Second)
+	for w0.image == nil && time.Now().Before(deadline) {
+		drainPosts()
+		time.Sleep(5 * time.Millisecond)
+	}
+	drainPosts()
+	if w0.image == nil || a.covers[w0.image] == nil || a.coverBytes == 0 {
+		t.Fatalf("w0 cover should be loaded and tracked: image=%v tracked=%v coverBytes=%d", w0.image != nil, a.covers[w0.image] != nil, a.coverBytes)
+	}
+	w1.requested, w1.coverFailed = true, true
+	openM := &manga{id: w1.id, title: w1.title, offlineCover: true, requested: true, coverFailed: true}
+	a.off.open = &detail{m: openM}
+
+	// Simulate reconnect attempt: resetSession clears a.covers/a.coverBytes/a.offlineCoverJobs while retaining shelf.
+	shelf := a.off
+	a.resetSession()
+	a.off = shelf
+
+	a.resumeOfflineCovers(shelf)
+
+	if a.offlineCoverJobs == nil {
+		t.Fatal("resumeOfflineCovers did not restart offline cover worker pool")
+	}
+	if w1.requested || w1.coverFailed {
+		t.Fatalf("resumeOfflineCovers must reset both requested and coverFailed on shelf items: requested=%v coverFailed=%v", w1.requested, w1.coverFailed)
+	}
+	if openM.requested || openM.coverFailed {
+		t.Fatalf("resumeOfflineCovers must reset both requested and coverFailed on open detail: requested=%v coverFailed=%v", openM.requested, openM.coverFailed)
+	}
+	if w0.image != nil || w0.requested || w0.coverFailed {
+		t.Fatalf("resumeOfflineCovers must drop untracked bitmap after resetSession so it re-registers in budget: image=%v requested=%v coverFailed=%v", w0.image != nil, w0.requested, w0.coverFailed)
+	}
+
+	// Both w0 (previously untracked) and w1 (previously failed) should now reload and register in a.covers/a.coverBytes.
+	a.wantCover(w0)
+	a.wantCover(w1)
+	deadline = time.Now().Add(3 * time.Second)
+	for (w0.image == nil || w1.image == nil) && time.Now().Before(deadline) {
+		drainPosts()
+		time.Sleep(5 * time.Millisecond)
+	}
+	drainPosts()
+	if w0.image == nil || w1.image == nil {
+		t.Fatalf("covers did not reload after resumeOfflineCovers: w0=%v w1=%v", w0.image != nil, w1.image != nil)
+	}
+	if a.covers[w0.image] == nil || a.covers[w1.image] == nil || a.coverBytes == 0 {
+		t.Fatalf("reloaded covers must be tracked in cover budget: w0=%v w1=%v coverBytes=%d", a.covers[w0.image] != nil, a.covers[w1.image] != nil, a.coverBytes)
 	}
 }
 

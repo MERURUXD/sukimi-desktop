@@ -125,7 +125,7 @@ func (a *app) sameTitleSheet() {
 				where = m.LibraryThisVersionFromSource(op.target.sourceName)
 			}
 			ui.Text(m.LibrarySameTitleExplanation(where)).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(8, 8, 14, 8), style.NoShrink(true))
-			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
 				ui.Column().Children(func() {
 					for _, mg := range op.matches {
 						a.sameTitleRow(mg)
@@ -206,7 +206,7 @@ func (a *app) sameTitleLinkBody(op *libraryAddition, m locales.Messages, t *ui.T
 			a.sameTitleChoiceRow(op, mg, len(choices) > 1, m)
 		}
 	}
-	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
 		// A single match needs no radio group.
 		if len(choices) > 1 {
 			ui.RadioGroup(rows).Style(style.Gap(2))

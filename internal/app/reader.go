@@ -212,6 +212,8 @@ type reader struct {
 	click            pageClick
 	glide            zoomGlide
 	swipe            pageSwipe
+	wheelAcc         float32
+	wheelAt          time.Time
 
 	list        legacyListState
 	stripWidth  float64 // Match ui.Slider's float64 binding.
@@ -1536,7 +1538,7 @@ func (a *app) readerView() {
 			ui.Shortcut(0, ui.KeyEscape, act(a.closeReader))
 			a.readerStage(bg, func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).
-					Children(func() { spinner().Label(m.CommonLoading()) })
+					Children(func() { a.readerThemed(nil, func() { spinner().Label(m.CommonLoading()) }) })
 				ui.Show(live(func() bool { return !a.motion.entering() }), func() {
 					a.dragStrip()
 					navGlass(ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return pastLights(edge) }), style.Height(barH), style.Padding(barPad-1), style.Radius(capsR), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
@@ -1912,15 +1914,19 @@ func (a *app) pageBody(i int) {
 			return muted
 		}
 		m := locales.In(c.Locale())
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12), style.Padding(80, 24)).Children(func() {
-			ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
-			ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
-			at := a.reader.key(a.reader.pages[i])
-			ui.Button(m.ReaderRetry()).OnClick(act(func() { a.retryPage(at) }))
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(80, 24)).Children(func() {
+			a.readerThemed([]style.Attr{style.Align(style.Center), style.Gap(12)}, func() {
+				ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
+				ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
+				at := a.reader.key(a.reader.pages[i])
+				ui.Button(m.ReaderRetry()).OnClick(act(func() { a.retryPage(at) }))
+			})
 		})
 		return
 	}
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		a.readerThemed(nil, func() { spinner() })
+	})
 }
 
 func (a *app) pagedView(showTurn func() bool) {
@@ -2327,6 +2333,9 @@ func (a *app) stripView() {
 	})
 	lst.Style(style.Width(style.Fill), style.Height(style.Fill))
 	lst.TrackScroll(r.list.state())
+	contrast := live(func() bool { _ = c.Preferences(); return kitPrefs().HighContrast })
+	lst.ScrollbarStyle(readerScrollbar(ui.Untrack(contrast)))
+	ui.Watch(contrast, func(on, _ bool) { lst.ScrollbarStyle(readerScrollbar(on)) })
 	lst.ObserveInput(act1(func(ev ui.InputEvent) {
 		b := lst.Bounds()
 		at := ui.Point{X: b.X + ev.X, Y: b.Y + ev.Y}
@@ -2761,11 +2770,13 @@ func (a *app) chapterMenuBodyWithFocus(focusEnd *func(last bool) ui.Element) {
 				return status, showStatus
 			}
 			hovered := ui.NewSignal(false)
-			item := ui.ButtonBase().Label(func() string {
+			var item ui.Element
+			ui.Row().Style(style.Padding(0, menuPad-1, 0, 0)).Children(func() { item = ui.ButtonBase() })
+			item.Label(func() string {
 				st, _ := statusOf()
 				return ch.name + " · " + st
 			}).Style(
-				style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
+				style.Grow(1), style.MinWidth(0), style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
 				style.Radius(menuItemR), style.Justify(style.Start),
 				style.Background(func() style.Color {
 					if cur() {
@@ -2814,9 +2825,11 @@ func (a *app) chapterMenuBodyWithFocus(focusEnd *func(last bool) ui.Element) {
 			})
 		})
 		lst.RowHeight(menuItemH)
+		lst.ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: menuPad - 1, ThumbWidth: menuScrollbarW})
 		lst.Style(
 			style.Height(func() float32 { return min(float32(len(rows.Get())*menuItemH), listH) }),
-			style.Margin(menuPad-1),
+			// Each row leaves the right inset itself, so the scroll bar has it to itself.
+			style.Margin(menuPad-1, 0, menuPad-1, menuPad-1),
 		)
 		r.chList.jump = func(row int, al style.Alignment) { lst.ScrollTo(row, al) }
 		ui.OnCleanup(func() { r.chList.jump = nil })
@@ -3170,12 +3183,33 @@ type pageSlot struct {
 	half   int
 }
 
-// pagedScroll applies zoom or pan before ordinary page turns. Precise input delegates to swipeScroll and returns whether it handled the event.
+// pagedScroll applies zoom or pan before ordinary page turns. Trackpad swipes (and all precise vertical input when
+// vertical swipe turns are enabled) delegate to swipeScroll; when vertical swipe is off, unphased vertical
+// high-resolution wheels pan when zoomed/overflowing and otherwise accumulate toward a page turn.
 func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 	r := a.reader
+	useSwipe := func() bool {
+		if !ev.Precise {
+			return false
+		}
+		if a.cfg.swipeVertical() {
+			return true
+		}
+		if ev.Phase == ui.ScrollNoPhase && !ev.Momentum && ev.DX == 0 && r.swipe.stale(now) {
+			a.quietRelease(now)
+		}
+		return ev.Phase != ui.ScrollNoPhase || ev.Momentum || ev.DX != 0 || r.swipe.down
+	}
 	if r.end != nil {
-		if ev.Precise {
+		if useSwipe() {
 			return a.swipeScroll(ev, now)
+		}
+		if ev.Precise {
+			if r.wheelStep(ev.DY, now) < 0 {
+				a.unfinish()
+				return true
+			}
+			return false
 		}
 		if !ev.Momentum && ev.DY < 0 {
 			a.unfinish()
@@ -3207,11 +3241,29 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 		case ev.DY > 0:
 			r.zoomAt(ev.X, ev.Y, 0.8)
 		}
-	case ev.Precise:
+	case useSwipe():
 		if hasDelta && ev.Phase != ui.ScrollEnded && ev.Phase != ui.ScrollCanceled && (!ev.Momentum || r.swipe.kind == swipePan) {
 			r.settleGlide(now)
 		}
 		return a.swipeScroll(ev, now)
+	case ev.Precise:
+		if !hasDelta {
+			return true
+		}
+		r.settleGlide(now)
+		switch {
+		case r.zoom > 1:
+			r.resetWheel()
+			r.scrollPan(0, ev.DY)
+		case r.overflows() && r.scrollPan(0, ev.DY):
+			r.resetWheel()
+		default:
+			if step := r.wheelStep(ev.DY, now); step != 0 {
+				turnBy(float32(step))
+				return true
+			}
+			return false
+		}
 	case !hasDelta:
 		return true
 	default:

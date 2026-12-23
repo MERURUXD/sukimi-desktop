@@ -21,6 +21,7 @@ const (
 	filterPanelTop    float32 = 160 // Vertical space reserved for the window bars and panel margins.
 	filterCapH        float32 = 28  // Height of captions and hint lines.
 	filterGapH        float32 = 8
+	filterPad         float32 = 8  // Inset of each level's rows, which the scroll bar shares.
 	filterHeadH       float32 = 44 // Height of a child level's back and title row.
 
 	filterDrillIn  float32 = 40 // Incoming offset from the right when drilling in; on return, use -filterDrillOut instead.
@@ -193,8 +194,8 @@ func (d *filterDrill) view(root func()) {
 }
 
 func filterScroll(body func()) {
-	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
-		ui.Column().Style(style.Padding(8)).Children(body)
+	menuScrollbar(ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)), filterPad).Children(func() {
+		ui.Column().Style(style.Padding(filterPad)).Children(body)
 	})
 }
 

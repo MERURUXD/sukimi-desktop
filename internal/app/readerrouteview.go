@@ -202,7 +202,7 @@ func routeSheetPanel(panel ui.Element, title string) {
 func routeSheetBody(v routeSheetView, pick func(routeChoice), close func()) {
 	sheetHead(v.title, act(close))
 	glassText(v.note).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(8, 8, 14, 8))
-	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
 		ui.Column().Style(style.Gap(2)).Children(func() {
 			for _, row := range v.rows {
 				routeChoiceRow(row, pick)

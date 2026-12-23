@@ -39203,6 +39203,42 @@ func (msgs Messages) ShelfManage() string {
 	return Catalog.Format(msgs.locale, "shelfManage", nil)
 }
 
+// ShelfMenuButton says "编辑书架"
+// in the language the app shows.
+func ShelfMenuButton() string {
+	return Catalog.Say("shelfMenuButton", nil)
+}
+
+// ShelfMenuButton says "编辑书架"
+// in the language of msgs.
+func (msgs Messages) ShelfMenuButton() string {
+	return Catalog.Format(msgs.locale, "shelfMenuButton", nil)
+}
+
+// ShelfMenuEdit says "编辑「{name}」…"
+// in the language the app shows.
+func ShelfMenuEdit(name string) string {
+	return Catalog.Say("shelfMenuEdit", map[string]any{"name": name})
+}
+
+// ShelfMenuEdit says "编辑「{name}」…"
+// in the language of msgs.
+func (msgs Messages) ShelfMenuEdit(name string) string {
+	return Catalog.Format(msgs.locale, "shelfMenuEdit", map[string]any{"name": name})
+}
+
+// ShelfMenuNewSmart says "新建智能书架…"
+// in the language the app shows.
+func ShelfMenuNewSmart() string {
+	return Catalog.Say("shelfMenuNewSmart", nil)
+}
+
+// ShelfMenuNewSmart says "新建智能书架…"
+// in the language of msgs.
+func (msgs Messages) ShelfMenuNewSmart() string {
+	return Catalog.Format(msgs.locale, "shelfMenuNewSmart", nil)
+}
+
 // ShelfEmpty says "「{name}」里还没有作品。右键封面，选择「放进书架」。"
 // in the language the app shows.
 func ShelfEmpty(name string) string {
@@ -40449,6 +40485,30 @@ func ShelfPreviewMoreAria(count int) string {
 // in the language of msgs.
 func (msgs Messages) ShelfPreviewMoreAria(count int) string {
 	return Catalog.Format(msgs.locale, "shelfPreviewMoreAria", map[string]any{"count": count})
+}
+
+// ShelfPreviewShow says "预览"
+// in the language the app shows.
+func ShelfPreviewShow() string {
+	return Catalog.Say("shelfPreviewShow", nil)
+}
+
+// ShelfPreviewShow says "预览"
+// in the language of msgs.
+func (msgs Messages) ShelfPreviewShow() string {
+	return Catalog.Format(msgs.locale, "shelfPreviewShow", nil)
+}
+
+// ShelfPreviewHide says "收起预览"
+// in the language the app shows.
+func ShelfPreviewHide() string {
+	return Catalog.Say("shelfPreviewHide", nil)
+}
+
+// ShelfPreviewHide says "收起预览"
+// in the language of msgs.
+func (msgs Messages) ShelfPreviewHide() string {
+	return Catalog.Format(msgs.locale, "shelfPreviewHide", nil)
 }
 
 // ShelfFilterSave says "存为智能书架…"

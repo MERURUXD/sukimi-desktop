@@ -658,7 +658,7 @@ func (a *app) restoreSheet(s *backupView) {
 			if miss := v.MissingSources(); len(miss) > 0 {
 				ui.Text(m.SettingsMissingSources(len(miss))).Style(style.FontSize(fontBody), style.Margin(8, 0, 0, 0))
 				// Make long source lists scroll so the account picker and action buttons remain accessible in short windows.
-				ui.ScrollView().Style(style.MaxHeight(missingSourcesMaxH), style.Shrink(1), style.MinHeight(0)).Children(func() {
+				ui.ScrollView().Style(style.MaxHeight(missingSourcesMaxH), style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
 					ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
 						for _, ms := range miss {
 							name := ms.Name

@@ -127,6 +127,7 @@ func (a *app) loadPersonalMarks() bool {
 			}
 			if errors.Is(err, backend.ErrNotSupported) {
 				p.legacy = true
+				a.endTagReconcile()
 				a.loadLibraryMarks(false)
 				return
 			}
@@ -139,6 +140,7 @@ func (a *app) loadPersonalMarks() bool {
 				for _, feature := range personalFeatures {
 					m.loads[feature].err = detailOf(marksError(err))
 				}
+				a.endTagReconcile()
 				a.flushNotices()
 				return
 			}
@@ -184,11 +186,13 @@ func (a *app) acceptPersonalMarks(snapshot backend.WorkMarkSnapshot) {
 		l := m.loads[feature]
 		l.ok, l.err = true, nil
 	}
+	a.recheckPersonalTagTargets()
 	a.indexTags()
 	a.syncLater(true)
 	a.checkAway()
 	a.flushNotices()
 	a.shelfStoreReloaded(shelfStoreMarks, "")
+	a.endTagReconcile()
 }
 
 func (a *app) personalPendingKey(feature string, id int) string {

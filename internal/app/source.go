@@ -244,7 +244,7 @@ func (a *app) sourceView(p *sourcePage) {
 						}
 						ui.Text(note).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Margin(6, 0, 0, 0))
 					})
-					p.bar.inFlow(&p.list, "source-ctrl", searchMinW+2*ctrlH+16, func() { a.sourceTabs(p) }, func() { a.sourceTools(p) })
+					p.bar.inFlow(&p.list, "source-ctrl", func() { a.sourceTabs(p) }, func() { a.sourceTools(p) })
 				})
 			case 2:
 				ui.Column().Style(style.Padding(16, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
@@ -527,20 +527,19 @@ func (a *app) sourceTabs(p *sourcePage) {
 func (a *app) sourceTools(p *sourcePage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	// No clear button: clearing the input would not undo the submitted search or dismiss its results.
-	row, in := kitTextInput(&p.input, kitInputOpts{Icon: iconSearch, Label: m.BrowseSearchInSource(p.src.name), Placeholder: m.BrowseSearchInSource(p.src.name), Width: 220})
-	row.Style(style.MinWidth(98), style.Shrink(100))
+	in := searchReveal(&p.input, searchRevealOpts{Label: m.BrowseSearchInSource(p.src.name), Submitted: true}, func() {
+		a.sourceFilterButton(p)
+		ui.Show(a.admin, func() {
+			iconPill(m.BrowseSourceSettings(), iconSettings2).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
+				OnClick(act(func() {
+					a.openSourcePreferences(p.src.id)
+					a.prefsOpen = true
+				}))
+		})
+	})
 	in.Ref(&p.search)
 	p.bar.claimSearch(&p.list, in)
 	in.OnSubmit(act(func() { a.searchSource(p, p.input) }))
-	a.sourceFilterButton(p)
-	ui.Show(a.admin, func() {
-		iconPill(m.BrowseSourceSettings(), iconSettings2).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
-			OnClick(act(func() {
-				a.openSourcePreferences(p.src.id)
-				a.prefsOpen = true
-			}))
-	})
 }
 
 func (a *app) cardMenu(msgs locales.Messages, m *manga, inLib bool) []menuItem {

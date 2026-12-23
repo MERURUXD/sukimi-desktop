@@ -312,6 +312,34 @@ func TestMigrationBookOnShiki(t *testing.T) {
 	}
 }
 
+// Shiki may have stored numbers imported from a single-precision backup. Every read must restore the decimal.
+func TestReadsRestoreDecimalNumbers(t *testing.T) {
+	wide := float64(float32(63.2))
+	track := api.Track{ID: 5, MangaID: 1, TrackerID: 2, RemoteID: 7, LastChapterRead: wide}
+	detail := api.MangaDetail{
+		Manga:    api.Manga{ID: 1, Title: "雾港", Initialized: true},
+		Source:   api.Source{Available: true},
+		Chapters: []api.Chapter{{ID: 1, MangaID: 1, Name: "第63.2话", Number: wide}},
+	}
+	_, se := recordedSession(t, map[string]func(string) any{
+		"GET /api/v1/tracks?manga=1": answer(api.Tracks{Tracks: []api.Track{track}}),
+		"GET /api/v1/works/9/tracks": answer(api.WorkTracks{Tracks: []api.WorkTrack{{Track: track, MangaIDs: []int64{1}}}}),
+		"GET /api/v1/manga/1":        answer(detail),
+	})
+	tracks, err := se.Tracks(ctx, 1)
+	if err != nil || len(tracks) != 1 || tracks[0].LastChapterRead != 63.2 {
+		t.Fatalf("Track progress: %+v, %v", tracks, err)
+	}
+	works, err := se.WorkTracks(ctx, 9)
+	if err != nil || len(works) != 1 || works[0].LastChapterRead != 63.2 {
+		t.Fatalf("Work track progress: %+v, %v", works, err)
+	}
+	d, err := se.MangaDetail(ctx, 1, false)
+	if err != nil || len(d.Chapters) != 1 || d.Chapters[0].Number != 63.2 {
+		t.Fatalf("Chapter numbers: %+v, %v", d.Chapters, err)
+	}
+}
+
 // Keep delisted chapters in details and label them as missing.
 func TestMangaDetailMarksMissingChapters(t *testing.T) {
 	_, se := recordedSession(t, map[string]func(string) any{

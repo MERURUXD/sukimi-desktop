@@ -1488,7 +1488,7 @@ func TestUpscaleCacheRecountsAfterClear(t *testing.T) {
 // progressCount counts progress indicators in the accessibility tree.
 func progressCount(h *harness) int {
 	n := 0
-	for _, node := range h.tt.Access().Nodes {
+	for _, node := range h.tt.AccessAll() {
 		if node.Role == ui.RoleProgress {
 			n++
 		}

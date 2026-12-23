@@ -551,13 +551,95 @@ func (a *app) home() screen {
 	return screenMain
 }
 
+type offlineCoverJob struct {
+	m    *manga
+	maxW int
+}
+
+// Reuse a bounded pool of offline cover workers for the session; resetSession cancels their context.
+func (a *app) startOfflineCoverWorkers(st *offline.Store) {
+	if st == nil || a.offlineCoverJobs != nil {
+		return
+	}
+	ctx, gen := a.sessionCtx, a.gen
+	jobs := make(chan offlineCoverJob, coverQueue)
+	a.offlineCoverJobs = jobs
+	for range coverWorkers {
+		a.coverWork.Add(1)
+		go func() {
+			defer a.coverWork.Done()
+			for {
+				var j offlineCoverJob
+				select {
+				case <-ctx.Done():
+					return
+				case j = <-jobs:
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				data, err := st.Cover(j.m.id)
+				if ctx.Err() != nil {
+					return
+				}
+				var c decodedCover
+				if err == nil {
+					c, err = makeCover(data, j.maxW)
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				a.postCover(func() {
+					if gen != a.gen || a.off == nil || a.off.store != st {
+						return
+					}
+					if err != nil {
+						j.m.coverFailed = true
+						return
+					}
+					j.m.coverFailed = false
+					j.m.hue, j.m.sat, j.m.tinted, j.m.palette = c.hue, c.sat, c.tinted, c.palette
+					a.replaceCover(j.m, c.bmp, c.size)
+					a.noteOpaque(c)
+				})
+			}
+		}()
+	}
+}
+
+func (a *app) resumeOfflineCovers(o *offlineState) {
+	if o == nil || o.store == nil {
+		return
+	}
+	reset := func(m *manga) {
+		if m == nil {
+			return
+		}
+		// resetSession clears a.covers/a.coverBytes; drop any bitmap no longer tracked in the budget
+		// so visible covers reload through the worker pool and re-register their size and opacity.
+		if m.image != nil && a.covers[m.image] == nil {
+			m.image = nil
+		}
+		if m.image == nil {
+			m.requested, m.coverFailed = false, false
+		}
+	}
+	for _, w := range o.shelf {
+		reset(w.m)
+	}
+	if o.open != nil {
+		reset(o.open.m)
+	}
+	a.startOfflineCoverWorkers(o.store)
+}
+
 func (a *app) showOffline(st *offline.Store, why catalogError) {
 	// Entering the offline shelf ends the online session. While a reconnect probe runs, the main view and old connection can still be active.
 	// Invalidate polling started during that probe so it cannot run after the connection is cleared.
 	a.resetSession()
 	o := &offlineState{store: st, note: why}
 	for _, m := range st.Mangas() {
-		w := offlineWork{m: &manga{id: m.ID, title: m.Title, author: m.Author}}
+		w := offlineWork{m: &manga{id: m.ID, title: m.Title, author: m.Author, offlineCover: st.HasCover(m.ID)}}
 		for _, c := range m.Chapters {
 			if c.Saved() {
 				w.saved++
@@ -569,32 +651,7 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 	a.syncWidgetStatus()
 	a.screen, a.authProblem = screenOffline, nil
 	a.offlineExpire()
-	px := a.thumbPx()
-	// Bound concurrent cover reads and decodes to coverWorkers, as on the online shelf, to limit peak memory use.
-	slots := make(chan struct{}, coverWorkers)
-	for _, w := range o.shelf {
-		if !st.HasCover(w.m.id) {
-			continue
-		}
-		a.later(func() func() {
-			slots <- struct{}{}
-			defer func() { <-slots }()
-			data, err := st.Cover(w.m.id)
-			if err != nil {
-				return nil
-			}
-			c, err := makeCover(data, px)
-			if err != nil {
-				return nil
-			}
-			return func() {
-				w.m.image, w.m.requested = c.bmp, true
-				w.m.hue, w.m.sat, w.m.tinted, w.m.palette = c.hue, c.sat, c.tinted, c.palette
-				a.coverLanded(c.bmp, c.size)
-				a.noteOpaque(c)
-			}
-		})
-	}
+	a.startOfflineCoverWorkers(st)
 }
 
 func (a *app) openOfflineWork(w offlineWork) {

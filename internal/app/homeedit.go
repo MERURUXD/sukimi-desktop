@@ -170,7 +170,7 @@ func (a *app) homeAddPanel(p *homePage) {
 					ui.Text(m.HomeAllWidgetsAdded()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(8))
 				})
 				ui.Show(live(func() bool { return len(a.homeAdds()) > 0 }), func() {
-					ui.ScrollView().Key("homeAddList").Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+					ui.ScrollView().Key("homeAddList").Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
 						ui.DynamicOn(live(func() string { return fmt.Sprint(a.homeAdds()) }), func(string) {
 							list := a.homeAdds()
 							for i, x := range list {

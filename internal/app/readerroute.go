@@ -430,7 +430,8 @@ func (a *app) askRoute(at step, kind askKind, cands []workch.Step) {
 	if r.rt == nil || len(cands) == 0 {
 		return
 	}
-	r.ask = &routeAsk{open: true, kind: kind, at: at, from: r.rt.path.Stable(), cands: cands}
+	p, _ := r.routeAt(at)
+	r.ask = &routeAsk{open: true, kind: kind, at: at, from: p.Stable(), cands: cands}
 }
 
 // pickRoute applies a candidate: replace the current version, take an extras detour, or continue the path.
@@ -441,24 +442,29 @@ func (a *app) pickRoute(ask *routeAsk, c workch.Step) {
 		r.ask = nil
 	}
 	rt := r.rt
+	if rt == nil {
+		return
+	}
 	to, ok := rt.at(c.Ref)
 	if !ok {
 		return
 	}
 	u := rt.unified()
+	// Project through ask.at without mutating r.rt.path yet; reroute installs the result only if loading to succeeds.
+	base, _ := r.routeAt(ask.at)
 	if ask.kind == askExtras {
 		// An extra listed before this chapter is a backward detour: leave this chapter unfinished and return to it afterward.
-		p, back := rt.path.Detour(u, ref(ask.at), c)
+		p, back := base.Detour(u, ref(ask.at), c)
 		a.reroute(to, rerouted{path: p, finish: !back})
 		return
 	}
 	if ask.kind == askVersion {
-		if p, ok := rt.path.SwitchVersion(u, ref(ask.at), c.Ref); ok {
+		if p, ok := base.SwitchVersion(u, ref(ask.at), c.Ref); ok {
 			a.reroute(to, rerouted{path: p})
 		}
 		return
 	}
-	a.reroute(to, rerouted{path: rt.path.Enter(u, c), finish: true})
+	a.reroute(to, rerouted{path: base.Enter(u, c), finish: true})
 }
 
 // routeFix is a path correction for this session, not a command to mark chapters read on the server.

@@ -88,6 +88,9 @@ func (a *app) leaveWindow() {
 
 // The in-memory library predates the absence. Reload it before checkAway compares updates since the user left.
 func (a *app) backToWindow() {
+	if a.quitting != quitRunning {
+		return
+	}
 	a.windowAway = false
 	a.syncAwake()
 	a.quickenDownloads()
