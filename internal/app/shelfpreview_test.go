@@ -8,6 +8,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
+	"github.com/egoist/mygo/ui"
 )
 
 // previewAsk is a preview request held until the test answers it.
@@ -238,5 +239,81 @@ func TestShelfPreviewUnfoldsCovers(t *testing.T) {
 	p.count, p.covers, p.all = shelfPreviewRow, p.covers[:shelfPreviewRow], false
 	if list, more := p.shown(); len(list) != shelfPreviewRow || more != 0 {
 		t.Fatalf("a full row: %d covers and %d more", len(list), more)
+	}
+}
+
+func TestShelfPreviewOpensBesideConditions(t *testing.T) {
+	w := manageShelves(t)
+	w.click(zh.ShelfEdit("快追平"))
+	w.settle()
+	p := &w.a.shelfEditor.preview
+	covers := func() (out []ui.Rect) {
+		for _, n := range w.tt.AccessAll() {
+			if n.Role == ui.RoleListItem && slices.ContainsFunc(p.covers, func(m *manga) bool { return m.title == n.Name }) {
+				out = append(out, n.Bounds)
+			}
+		}
+		return out
+	}
+	name := func() ui.Rect {
+		t.Helper()
+		n, ok := w.tt.AccessNamed(zh.ShelfName())
+		if !ok {
+			t.Fatalf("no name field: %q", w.tt.Texts())
+		}
+		return n.Bounds
+	}
+	before := name()
+	if len(p.covers) == 0 || len(covers()) != 0 {
+		t.Fatalf("%d covers shown of %d before asking", len(covers()), len(p.covers))
+	}
+	w.click(zh.ShelfPreviewShow())
+	w.settle()
+	field := name()
+	if d := field.W - before.W; d < -1 || d > 1 {
+		t.Errorf("the conditions went from %v to %v wide", before.W, field.W)
+	}
+	shown := covers()
+	if len(shown) != len(p.covers) {
+		t.Fatalf("%d covers shown of %d", len(shown), len(p.covers))
+	}
+	if n, ok := w.tt.AccessNamed(zh.ShelfPreviewShow()); !ok || n.Bounds.H < 300 {
+		t.Errorf("the pane is %+v", n.Bounds)
+	}
+	for _, r := range shown {
+		if r.X < field.X+field.W {
+			t.Errorf("cover %+v is not beside the conditions, which end at %v", r, field.X+field.W)
+		}
+	}
+
+	// Nothing left to show keeps the pane, and its button.
+	e := w.a.shelfEditor
+	num := e.rules[0].num
+	act(func() { e.rules[0].rule.Op, e.rules[0].num = shelves.OpGte, "5000"; e.edited() })()
+	w.until("no works", func() bool { return p.known && p.count == 0 })
+	w.settle()
+	if len(covers()) != 0 || !w.tt.HasText(zh.ShelfPreviewHide()) {
+		t.Errorf("an empty preview: %q", w.tt.Texts())
+	}
+	act(func() { e.rules[0].rule.Op, e.rules[0].num = shelves.OpLte, num; e.edited() })()
+	w.until("the works again", func() bool { return p.count > 0 })
+	w.settle()
+
+	// Without room beside them the covers go below.
+	w.tt.Resize(900, 1000)
+	w.settle()
+	field = name()
+	for _, r := range covers() {
+		if r.Y < field.Y+field.H || r.X+r.W > field.X+field.W+1 {
+			t.Errorf("cover %+v is not below %+v", r, field)
+		}
+	}
+	if len(covers()) != len(p.covers) {
+		t.Errorf("%d covers shown of %d in a narrow window", len(covers()), len(p.covers))
+	}
+	w.click(zh.ShelfPreviewHide())
+	w.settle()
+	if len(covers()) != 0 {
+		t.Error("the covers stay after hiding them")
 	}
 }

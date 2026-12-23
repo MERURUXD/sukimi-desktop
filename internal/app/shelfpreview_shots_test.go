@@ -98,9 +98,14 @@ func TestShelfPreviewShots(t *testing.T) {
 	}
 	w.click(zh.ShelfEdit("攒着看"))
 	w.settle()
+	both("pv-closed")
+	w.click(zh.ShelfPreviewShow())
 	both("pv-edit")
+	w.tt.Resize(900, 900)
+	both("pv-narrow")
 	w.click(zh.ShelfPreviewMoreAria(w.moreCovers()))
 	both("pv-all")
+	w.tt.Resize(1100, 900)
 	act(func() { w.a.shelfEditor.rules[0].num = "500"; w.a.shelfEditor.edited() })()
 	w.tt.Frame()
 	both("pv-none")
@@ -116,6 +121,39 @@ func TestShelfPreviewShots(t *testing.T) {
 func (w *workShelf) moreCovers() int {
 	_, n := w.a.shelfEditor.preview.shown()
 	return n
+}
+
+// Capture the shelf menu of the library, and an empty smart shelf.
+func TestLibraryShelfMenuShots(t *testing.T) {
+	w, dir := shelfPreviewShots(t)
+	both := func(name string) {
+		for _, dark := range []bool{true, false} {
+			w.tt.SetDark(dark)
+			w.settle()
+			w.repaint()
+			w.settle()
+			savePreviewShot(t, w.tt, filepath.Join(dir, name+map[bool]string{false: "-light", true: "-dark"}[dark]+".png"))
+		}
+	}
+	smart := w.shelf("攒着看")
+	act(func() { w.a.section = sectionLib; w.a.selectShelf(smart.key) })()
+	w.settle()
+	both("lib-tabs")
+	for _, dark := range []bool{true, false} {
+		w.tt.SetDark(dark) // Closes an open menu.
+		w.settle()
+		w.shelfMenu("")
+		savePreviewShot(t, w.tt, filepath.Join(dir, "lib-menu"+map[bool]string{false: "-light", true: "-dark"}[dark]+".png"))
+		w.tt.Key(0, ui.KeyEscape)
+		w.settle()
+	}
+	w.tt.SetLocale("en")
+	w.tt.Resize(860, 700)
+	both("lib-narrow-en")
+	w.tt.SetLocale("zh-Hans")
+	w.tt.Resize(1100, 900)
+	w.shelfMenuEmpty(smart)
+	both("lib-empty")
 }
 
 // Record covers coming and going while conditions change.
@@ -141,6 +179,7 @@ func TestShelfPreviewMotion(t *testing.T) {
 	act(w.a.openNewSmartShelf)()
 	run(600 * time.Millisecond)
 	step(zh.ShelfRuleStarter("stash"), 1200*time.Millisecond)
+	step(zh.ShelfPreviewShow(), 1000*time.Millisecond)
 	field := zh.ShelfRuleNumber(zh.ShelfRuleField(shelves.FieldUnread))
 	step(field, 300*time.Millisecond)
 	for range 12 {
@@ -160,8 +199,6 @@ func TestShelfPreviewMotion(t *testing.T) {
 		t.Fatalf("no way out: %+v", e.preview)
 	}
 	step(zh.ShelfPreviewDrop(w.a.shelfRuleText(zh, *worst), most), 1200*time.Millisecond)
-	if more := w.moreCovers(); more > 0 {
-		step(zh.ShelfPreviewMoreAria(more), 1000*time.Millisecond)
-	}
+	step(zh.ShelfPreviewHide(), 800*time.Millisecond)
 	step(zh.CommonCancel(), 500*time.Millisecond)
 }

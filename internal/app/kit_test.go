@@ -790,7 +790,9 @@ func TestHighContrastShelvesAndEditor(t *testing.T) {
 			e.preview.known = true
 			e.preview.count = len(covers)
 			e.preview.covers = covers
+			e.preview.open = true
 		})()
+		w.tt.Resize(960, 1400) // Too narrow for the pane, so the covers stop after one row.
 		w.settle()
 
 		// shelfWordValue ("选择" unfinished value word).
@@ -831,6 +833,7 @@ func TestHighContrastShelvesAndEditor(t *testing.T) {
 
 		// Close editor cleanly for next pass.
 		act(func() { w.a.shelfEditor = nil })()
+		w.tt.Resize(1100, 1400)
 		w.settle()
 		return m
 	}
