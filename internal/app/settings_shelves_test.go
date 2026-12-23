@@ -11,6 +11,7 @@ import (
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -493,5 +494,157 @@ func TestShelfEditIsOneCheckedWrite(t *testing.T) {
 	f.idle()
 	if c, _ := f.a.shelfDef(b); c.Name != "每周" || c.IncludeInUpdate != backend.InclusionExclude || f.a.shelfManage.mode != shelfRowPlain {
 		t.Fatalf("after saving again: %+v", c)
+	}
+}
+
+func TestShelfPageSmartErrorBelongsToSmartSection(t *testing.T) {
+	w := manageShelves(t)
+	manualHead, ok := w.tt.Find(zh.ShelfManual())
+	if !ok {
+		t.Fatalf("missing manual heading %q", zh.ShelfManual())
+	}
+	smartHead, ok := w.tt.Find(zh.ShelfSmart())
+	if !ok {
+		t.Fatalf("missing smart heading %q", zh.ShelfSmart())
+	}
+	if smartHead.Y <= manualHead.Y {
+		t.Fatalf("unexpected section order: manualY=%v smartY=%v", manualHead.Y, smartHead.Y)
+	}
+
+	// Force a revision conflict on the smart shelf so moving it fails on the server.
+	act(func() {
+		for i := range w.a.smartShelves.raw {
+			if w.a.smartShelves.raw[i].Name == "快追平" {
+				w.a.smartShelves.raw[i].Revision = 999
+			}
+		}
+		w.a.smartShelves.rebuildViews()
+	})()
+	w.settle()
+
+	w.click(zh.SettingsMoveCategoryUp("快追平"))
+	w.managed("smart move failed")
+
+	smartErr := zh.ShelfMoveFailed("快追平", zh.ShelfErrorChanged())
+	probRect, ok := w.tt.Find(smartErr)
+	if !ok {
+		t.Fatalf("smart move error %q not shown: %q", smartErr, w.tt.Texts())
+	}
+	smartHead, _ = w.tt.Find(zh.ShelfSmart())
+	if probRect.Y <= smartHead.Y {
+		t.Fatalf("smart error rendered above smart section: probY=%v smartY=%v manualY=%v", probRect.Y, smartHead.Y, manualHead.Y)
+	}
+
+	// Manual shelf errors still render in the manual section above the smart section.
+	w.typeInto(zh.ShelfNameNew(), "周更")
+	w.click(zh.SettingsCategoryCreate())
+	w.settle()
+	manualErr := zh.ShelfErrorNameTaken()
+	manualProb, ok := w.tt.Find(manualErr)
+	if !ok {
+		t.Fatalf("manual error %q not shown: %q", manualErr, w.tt.Texts())
+	}
+	manualHead, _ = w.tt.Find(zh.ShelfManual())
+	smartHead, _ = w.tt.Find(zh.ShelfSmart())
+	if manualProb.Y <= manualHead.Y || manualProb.Y >= smartHead.Y {
+		t.Fatalf("manual error rendered outside manual section: probY=%v manualY=%v smartY=%v", manualProb.Y, manualHead.Y, smartHead.Y)
+	}
+}
+
+func TestShelfPageSingleWriteAndGroupErrorIsolation(t *testing.T) {
+	w := manageShelves(t)
+
+	// Smart shelf write sets only smartShelfBusy, blocks starting writes in either group,
+	// and does not grey out plain-row inline icons (including during background reloads).
+	act(func() { w.a.smartShelves.saving = true })()
+	w.settle()
+	if !w.a.smartShelfBusy() || w.a.manualShelfBusy() || !w.a.shelfManageBusy() || !w.a.shelfManageOff() {
+		t.Fatalf("unexpected busy state while smartShelves.saving=true: smart=%v manual=%v manage=%v off=%v",
+			w.a.smartShelfBusy(), w.a.manualShelfBusy(), w.a.shelfManageBusy(), w.a.shelfManageOff())
+	}
+	for _, label := range []string{
+		zh.SettingsMoveCategoryUp("快追平"),
+		zh.ShelfEdit("快追平"),
+		zh.SettingsDeleteCategory("快追平"),
+		zh.ShelfEdit("周更"),
+	} {
+		if node, ok := w.tt.AccessNamed(label); !ok || node.Disabled {
+			t.Fatalf("plain row action %q should stay enabled visually while saving: ok=%v disabled=%v", label, ok, node.Disabled)
+		}
+	}
+	// Clicking edit on a manual shelf is blocked by shelfManageOff while smart is writing.
+	w.click(zh.ShelfEdit("周更"))
+	w.settle()
+	if w.a.shelfRowOpen() {
+		t.Fatalf("manual edit should be blocked while smart shelf write is in progress")
+	}
+
+	// Background loadSmartShelves reload must not grey out smart row buttons.
+	act(func() {
+		w.a.smartShelves.saving = false
+		w.a.smartShelves.state = smartShelvesLoading
+	})()
+	w.settle()
+	for _, label := range []string{
+		zh.SettingsMoveCategoryUp("快追平"),
+		zh.ShelfEdit("快追平"),
+		zh.SettingsDeleteCategory("快追平"),
+	} {
+		if node, ok := w.tt.AccessNamed(label); !ok || node.Disabled {
+			t.Fatalf("smart row action %q should not be disabled during background reload: ok=%v disabled=%v", label, ok, node.Disabled)
+		}
+	}
+	act(func() { w.a.smartShelves.state = smartShelvesReady })()
+	w.settle()
+
+	// Manual shelf write sets only manualShelfBusy and blocks starting smart shelf writes.
+	act(func() { w.a.shelfManage.busy = true })()
+	w.settle()
+	if !w.a.manualShelfBusy() || w.a.smartShelfBusy() || !w.a.shelfManageBusy() || !w.a.shelfManageOff() {
+		t.Fatalf("unexpected busy state while shelfManage.busy=true: smart=%v manual=%v manage=%v off=%v",
+			w.a.smartShelfBusy(), w.a.manualShelfBusy(), w.a.shelfManageBusy(), w.a.shelfManageOff())
+	}
+	w.click(zh.ShelfEdit("快追平"))
+	w.settle()
+	if w.a.shelfEditor != nil {
+		t.Fatalf("smart shelf editor should be blocked while manual shelf write is in progress")
+	}
+	act(func() { w.a.shelfManage.busy = false })()
+	w.settle()
+
+	// Starting a manual write clears only manual errors and preserves an existing smart error.
+	smartErr := func(m locales.Messages) string { return m.ShelfMoveFailed("快追平", m.ShelfErrorChanged()) }
+	act(func() { w.a.shelfManage.fail(shelfKey{}, true, smartErr) })()
+	w.settle()
+	if _, ok := w.tt.Find(smartErr(zh)); !ok {
+		t.Fatalf("smart error not shown before manual write: %q", w.tt.Texts())
+	}
+	w.typeInto(zh.ShelfNameNew(), "追更")
+	w.click(zh.SettingsCategoryCreate())
+	w.managed("manual create finished")
+	if _, ok := w.tt.Find(smartErr(zh)); !ok {
+		t.Fatalf("manual write cleared smart group's error: %q", w.tt.Texts())
+	}
+
+	// Starting a smart write clears the smart error, while preserving a manual error.
+	manualErr := func(m locales.Messages) string { return m.ShelfMoveFailed("周更", m.ShelfErrorChanged()) }
+	act(func() { w.a.shelfManage.fail(shelfKey{}, false, manualErr) })()
+	w.settle()
+	if _, ok := w.tt.Find(manualErr(zh)); !ok {
+		t.Fatalf("manual error not shown before smart write: %q", w.tt.Texts())
+	}
+	w.click(zh.SettingsMoveCategoryUp("快追平"))
+	w.managed("smart move finished")
+	if _, ok := w.tt.Find(manualErr(zh)); !ok {
+		t.Fatalf("smart write cleared manual group's error: %q", w.tt.Texts())
+	}
+
+	// Starting another smart write clears an existing smart error.
+	act(func() { w.a.shelfManage.fail(shelfKey{}, true, smartErr) })()
+	w.settle()
+	w.click(zh.SettingsMoveCategoryDown("快追平"))
+	w.managed("second smart move finished")
+	if _, ok := w.tt.Find(smartErr(zh)); ok {
+		t.Fatalf("smart write did not clear its own group's error: %q", w.tt.Texts())
 	}
 }

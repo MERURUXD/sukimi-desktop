@@ -110,7 +110,7 @@ func (a *app) newShelfEditor() *shelfEditor {
 
 func (a *app) openNewSmartShelf() {
 	if !a.shelfManageBusy() {
-		a.shelfManage.show(shelfKey{}, shelfRowPlain)
+		a.shelfManage.showFor(shelfKey{}, shelfRowPlain, true)
 		a.shelfEditor = a.newShelfEditor()
 	}
 }
@@ -151,7 +151,7 @@ func (a *app) storedSmartShelf(id int64) (backend.SmartShelfResult, bool) {
 
 func (a *app) editSmartShelf(b bookshelf) {
 	if stored, ok := a.storedSmartShelf(b.key.id); ok && !a.shelfManageBusy() {
-		a.shelfManage.show(shelfKey{}, shelfRowPlain)
+		a.shelfManage.showFor(shelfKey{}, shelfRowPlain, true)
 		a.openSmartShelf(b, stored)
 	}
 }
@@ -464,6 +464,7 @@ func (a *app) shelfEditorSheet() {
 			onClose: act(func() { a.closeShelfEditor() }),
 			body:    func() { a.shelfEditorBody(m, e, pane) },
 			setup: func(_, panel ui.Element) {
+				onBack(func() { a.closeShelfEditor() })
 				panel.Style(style.Width(func() float32 { return shelfEditorW + pane.width() }))
 			},
 		})

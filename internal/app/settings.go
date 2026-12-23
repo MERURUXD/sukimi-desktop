@@ -138,9 +138,15 @@ func (a *app) openSettingsPage(id string) { a.settingsPage = id }
 // settingsBackStep returns from a subpage to its parent tab. From a tab, it exits Settings.
 func (a *app) settingsBackStep() {
 	if _, ok := a.shownSettingsPage(); ok {
-		if s := &a.shelfManage; a.settingsPage == pageShelves && a.shelfRowOpen() {
-			s.close() // An open row goes before the page.
-			return
+		if a.settingsPage == pageShelves {
+			if a.shelfEditor != nil && a.shelfEditor.open {
+				a.closeShelfEditor()
+				return
+			}
+			if a.shelfRowOpen() {
+				a.shelfManage.close() // An open row goes before the page.
+				return
+			}
 		}
 		a.settingsPage = ""
 		return
