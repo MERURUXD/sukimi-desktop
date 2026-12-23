@@ -144,11 +144,16 @@ func onPageRowHover(build func()) { onFlat(pageRowHoverColor(ui.Untrack(ui.Curre
 // onPageRow keeps a flat glass button's backdrop aligned with a page row that switches between transparent and rowHover.
 func onPageRow(b ui.Element, t *ui.Theme, hovered func() bool) ui.Element {
 	page, hover := t.Background, pageRowHoverColor(t)
+	applied, hasApplied := flatGround, flatGround.A != 0
 	ui.Effect(func() {
 		ground := page
 		if hovered() {
 			ground = hover
 		}
+		if hasApplied && ground == applied {
+			return
+		}
+		applied, hasApplied = ground, true
 		onFlat(ground, func() { glassButton(b, t, false) })
 	})
 	return b

@@ -382,6 +382,102 @@ func TestBrowseAndDownloadsScrollSkipBackdrop(t *testing.T) {
 			if got := backdropReads(h.tt); float64(got) > maxAvg {
 				t.Errorf("scale=%.0fx ReduceMotion downloads failed backdropReads = %d, want <= %.1f", scale, got, maxAvg)
 			}
+
+			// Repeated touch() / epoch updates while row hover state is unchanged must keep backdropReads flat.
+			for range 5 {
+				touch()
+				h.tt.Frame()
+				if got := backdropReads(h.tt); float64(got) > maxAvg {
+					t.Errorf("scale=%.0fx downloads failed after touch() backdropReads = %d, want <= %.1f", scale, got, maxAvg)
+				}
+			}
 		})
+	}
+}
+
+// Unrelated epoch/touch updates must not rebuild a row button's glass material or reset its hover tween when the row's ground color has not changed.
+func TestOnPageRowSkipsRebuildWhenGroundUnchanged(t *testing.T) {
+	heavyTest(t)
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+
+	for _, dark := range []bool{false, true} {
+		run := func(triggerTouch bool) []uint8 {
+			hovered := ui.NewSignal(false)
+			var btn ui.Element
+			tt := ui.NewTesterWith(func() {
+				ui.Current().SetThemes(appTheme(false, false), appTheme(true, false))
+				th := ui.Untrack(ui.Current().Theme)
+				ui.Box().Style(style.Width(220), style.Height(80), style.Background(th.Background)).Children(func() {
+					ui.Box().Style(style.Width(220), style.Height(80), style.Background(func() style.Color {
+						if hovered.Get() {
+							return rowHover
+						}
+						return style.Transparent
+					})).Children(func() {
+						onPage(func() {
+							ui.Row().Style(style.Padding(24), style.Align(style.Center)).Children(func() {
+								btn = glassButton(ui.ButtonBase().Key("retry").Style(style.Height(30), style.Padding(0, 14), style.Radius(15)), th, false).
+									Children(func() { glassText("重试").Style(style.FontSize(fontBody)) })
+								onPageRow(btn, th, func() bool {
+									epoch.Get()
+									return hovered.Get()
+								})
+							})
+						})
+					})
+				})
+			}, 220, 80, ui.TesterOptions{Dark: dark})
+			defer tt.Close()
+			tt.SetScale(2)
+			tt.Frame()
+
+			if got := backdropReads(tt); got != 0 {
+				t.Fatalf("dark=%v initial backdropReads = %d, want 0", dark, got)
+			}
+
+			// Hover the row first while pointer is outside the button so the button's hover tween initializes at 0.
+			hovered.Set(true)
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			tt.Frame()
+
+			// Move onto the button to start liquidTouch's 120ms hover tween, then trigger touch() on the next frame.
+			tt.MoveTo(btn.Bounds().Center())
+			tt.Frame()
+			if triggerTouch {
+				for range 5 {
+					touch()
+				}
+			}
+			tt.Frame()
+			pix := append([]uint8(nil), tt.Image().Pix...)
+
+			if got := backdropReads(tt); got != 0 {
+				t.Errorf("dark=%v triggerTouch=%v backdropReads = %d, want 0", dark, triggerTouch, got)
+			}
+
+			// Toggling hovered off and back on must still switch flat ground cleanly without backdrop reads.
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			hovered.Set(false)
+			tt.Frame()
+			if got := backdropReads(tt); got != 0 {
+				t.Errorf("dark=%v backdropReads after unhover = %d, want 0", dark, got)
+			}
+			hovered.Set(true)
+			tt.Frame()
+			if got := backdropReads(tt); got != 0 {
+				t.Errorf("dark=%v backdropReads after re-hover = %d, want 0", dark, got)
+			}
+			return pix
+		}
+
+		want, got := run(false), run(true)
+		worst := 0
+		for i := range want {
+			worst = max(worst, absInt(int(want[i])-int(got[i])))
+		}
+		if worst > 0 {
+			t.Errorf("dark=%v repeated touch() with unchanged hover disturbed in-flight hover tween by %d levels", dark, worst)
+		}
 	}
 }
