@@ -2,6 +2,7 @@ package shiki
 
 import (
 	"context"
+	"slices"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/client"
@@ -94,21 +95,53 @@ func (s *Session) LibraryWorks(ctx context.Context) (backend.WorkLibrary, error)
 	if level < worksAPILevel {
 		return backend.WorkLibrary{}, backend.ErrNotSupported
 	}
-	lib, err := callOn(s, c, epoch, func(c *client.Client) (api.WorkLibrary, error) { return c.LibraryWorks(ctx) })
+	lib, meta, names, err := fetchWithLibraryContext(ctx, s, c, epoch, func(reqCtx context.Context, c *client.Client) (api.WorkLibrary, error) {
+		return c.LibraryWorks(reqCtx)
+	})
 	if err != nil {
 		return backend.WorkLibrary{}, err
 	}
-	meta, err := s.categoryMeta(ctx)
+	return s.buildWorkLibrary(lib, level, meta, names), nil
+}
+
+// LibraryWithWorks loads the grouped work library alongside category metadata and source display names in one concurrent
+// round. Only when grouped works exist does it fetch /api/v1/library, reusing the first round's metadata and source names.
+func (s *Session) LibraryWithWorks(ctx context.Context) (backend.Library, backend.WorkLibrary, error) {
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
 	if err != nil {
-		return backend.WorkLibrary{}, err
+		return backend.Library{}, backend.WorkLibrary{}, err
 	}
-	names, err := s.sourceNames(ctx)
+	if level < worksAPILevel {
+		return backend.Library{}, backend.WorkLibrary{}, backend.ErrNotSupported
+	}
+	rawWorks, meta, names, err := fetchWithLibraryContext(ctx, s, c, epoch, func(reqCtx context.Context, c *client.Client) (api.WorkLibrary, error) {
+		return c.LibraryWorks(reqCtx)
+	})
 	if err != nil {
-		return backend.WorkLibrary{}, err
+		return backend.Library{}, backend.WorkLibrary{}, err
 	}
-	if s.current() != epoch {
-		return backend.WorkLibrary{}, backend.ErrNoToken
+	projection := s.buildWorkLibrary(rawWorks, level, meta, names)
+	if slices.ContainsFunc(projection.Entries, func(entry backend.WorkLibraryEntry) bool { return entry.ID != 0 }) {
+		if s.current() != epoch {
+			return backend.Library{}, backend.WorkLibrary{}, backend.ErrNoToken
+		}
+		rawLib, err := callOn(s, c, epoch, func(c *client.Client) (api.Library, error) { return c.Library(ctx) })
+		if err != nil {
+			return backend.Library{}, backend.WorkLibrary{}, err
+		}
+		lib := buildLibrary(rawLib, meta, names)
+		lib.Shelves = projection.Shelves
+		return lib, projection, nil
 	}
+	lib := backend.Library{Categories: projection.Categories, Shelves: projection.Shelves, Manga: make([]backend.Manga, 0, len(projection.Entries))}
+	for _, entry := range projection.Entries {
+		lib.Manga = append(lib.Manga, entry.Manga)
+	}
+	return lib, backend.WorkLibrary{Editor: projection.Editor}, nil
+}
+
+func (s *Session) buildWorkLibrary(lib api.WorkLibrary, level int, meta map[int64]map[string]string, names map[int64]string) backend.WorkLibrary {
 	out := backend.WorkLibrary{Entries: make([]backend.WorkLibraryEntry, len(lib.Entries))}
 	if level >= workLibraryAPILevel {
 		out.Editor = s
@@ -124,7 +157,7 @@ func (s *Session) LibraryWorks(ctx context.Context) (backend.WorkLibrary, error)
 	for i, e := range lib.Entries {
 		out.Entries[i] = backend.WorkLibraryEntry{Work: workOf(e.Work), Manga: libraryMangaOf(e.LibraryEntry, names, meta, presets)}
 	}
-	return out, nil
+	return out
 }
 
 func (s *Session) Work(ctx context.Context, id int64) (backend.Work, error) {

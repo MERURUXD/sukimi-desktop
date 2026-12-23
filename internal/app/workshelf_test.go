@@ -2,14 +2,20 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"slices"
+	"strconv"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
 func TestWorkShelfKeepsSourceMutationTargets(t *testing.T) {
@@ -504,4 +510,220 @@ func TestWorkCardDownloadAndMarkByUnifiedChapters(t *testing.T) {
 		chs, err := u.a.conn.ChaptersOf(t.Context(), u.ids)
 		return err == nil && len(chs) == 5 && !slices.ContainsFunc(chs, func(c backend.ChapterOf) bool { return !c.Read })
 	})
+}
+
+func syntheticShikiLibraryHandler(mangaCount int, grouped bool, rtt time.Duration) (http.Handler, *struct {
+	works, lib, meta, sources, total atomic.Int32
+}) {
+	counts := &struct {
+		works, lib, meta, sources, total atomic.Int32
+	}{}
+	cats := []api.Category{
+		{ID: 1, Name: "收藏", Sort: 0, Preset: backend.PresetFavorite, Icon: "heart", ShowInBar: true, Revision: 1},
+		{ID: 2, Name: "追更", Sort: 1, ShowInBar: true, Revision: 1},
+	}
+	sources := []api.Source{
+		{ID: 101, Name: "虚构图源甲"},
+		{ID: 102, Name: "虚构图源乙"},
+	}
+	metaList := api.MetaList{
+		Entries: []api.MetaEntry{
+			{MetaKey: api.MetaKey{Scope: "category", Target: 2, Key: "sukimi.test"}, Value: "1"},
+		},
+	}
+	now := time.Unix(1_760_000_000, 0).UTC()
+	libEntries := make([]api.LibraryEntry, 0, mangaCount)
+	workEntries := make([]api.WorkLibraryEntry, 0, mangaCount)
+	for i := 1; i <= mangaCount; i++ {
+		srcID := int64(101)
+		if i%2 == 0 {
+			srcID = 102
+		}
+		entry := api.LibraryEntry{
+			MangaSummary: api.MangaSummary{
+				Manga: api.Manga{
+					ID:       int64(i),
+					SourceID: srcID,
+					Title:    "虚构作品 " + strconv.Itoa(i),
+					Author:   "作者",
+					Cover:    "/cover/" + strconv.Itoa(i),
+				},
+				InLibrary:    true,
+				ChapterCount: 10,
+				UnreadCount:  3,
+			},
+			AddedAt:    now,
+			Categories: []int64{2},
+		}
+		libEntries = append(libEntries, entry)
+		if grouped && i%2 == 1 && i+1 <= mangaCount {
+			workEntries = append(workEntries, api.WorkLibraryEntry{
+				Work: api.Work{
+					ID:             int64(i),
+					Revision:       1,
+					PrimaryMangaID: int64(i),
+					MangaIDs:       []int64{int64(i), int64(i + 1)},
+				},
+				LibraryEntry: entry,
+			})
+		} else if !grouped {
+			workEntries = append(workEntries, api.WorkLibraryEntry{
+				Work: api.Work{
+					PrimaryMangaID: int64(i),
+					MangaIDs:       []int64{int64(i)},
+				},
+				LibraryEntry: entry,
+			})
+		}
+	}
+	libPayload, _ := json.Marshal(api.Library{Categories: cats, Entries: libEntries})
+	worksPayload, _ := json.Marshal(api.WorkLibrary{Categories: cats, Entries: workEntries})
+	metaPayload, _ := json.Marshal(metaList)
+	sourcesPayload, _ := json.Marshal(sources)
+	infoPayload, _ := json.Marshal(api.ServerInfo{Name: shiki.Name, InstanceID: "fixture-bench", APILevel: 24})
+
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/info" {
+			w.Write(infoPayload)
+			return
+		}
+		counts.total.Add(1)
+		if rtt > 0 {
+			timer := time.NewTimer(rtt)
+			select {
+			case <-timer.C:
+			case <-r.Context().Done():
+				timer.Stop()
+				return
+			}
+		}
+		switch r.URL.Path {
+		case "/api/v1/library/works":
+			counts.works.Add(1)
+			w.Write(worksPayload)
+		case "/api/v1/library":
+			counts.lib.Add(1)
+			w.Write(libPayload)
+		case "/api/v1/meta":
+			counts.meta.Add(1)
+			w.Write(metaPayload)
+		case "/api/v1/sources":
+			counts.sources.Add(1)
+			w.Write(sourcesPayload)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	return handler, counts
+}
+
+type plainLibraryBackend struct {
+	backend.Conn
+	raw int
+}
+
+func (s *plainLibraryBackend) Library(context.Context) (backend.Library, error) {
+	s.raw++
+	return backend.Library{Manga: []backend.Manga{{ID: 7}}}, nil
+}
+
+func TestLoadLibraryWithWorksShikiRequestCounts(t *testing.T) {
+	t.Run("non-works backend fallback", func(t *testing.T) {
+		b := &plainLibraryBackend{}
+		lib, works, err := loadLibraryWithWorks(t.Context(), b)
+		if err != nil || b.raw != 1 || len(lib.Manga) != 1 || lib.Manga[0].ID != 7 || len(works.Entries) != 0 {
+			t.Fatalf("plain backend fallback = lib:%+v works:%+v raw:%d err:%v", lib, works, b.raw, err)
+		}
+	})
+
+	t.Run("empty", func(t *testing.T) {
+		handler, counts := syntheticShikiLibraryHandler(0, false, 0)
+		se := shiki.NewLocal(handler)
+		ctx := t.Context()
+		if ok, err := se.WorksSupported(ctx); err != nil || !ok {
+			t.Fatalf("WorksSupported = %v, %v", ok, err)
+		}
+		lib, works, err := loadLibraryWithWorks(ctx, se)
+		if err != nil {
+			t.Fatalf("loadLibraryWithWorks failed: %v", err)
+		}
+		if len(lib.Manga) != 0 || len(works.Entries) != 0 {
+			t.Fatalf("unexpected sizes: manga=%d entries=%d", len(lib.Manga), len(works.Entries))
+		}
+		if counts.total.Load() != 3 || counts.works.Load() != 1 || counts.lib.Load() != 0 || counts.meta.Load() != 1 || counts.sources.Load() != 1 {
+			t.Fatalf("empty load issued total=%d (works=%d lib=%d meta=%d sources=%d), want total=3 (1,0,1,1)",
+				counts.total.Load(), counts.works.Load(), counts.lib.Load(), counts.meta.Load(), counts.sources.Load())
+		}
+	})
+
+	t.Run("grouped", func(t *testing.T) {
+		handler, counts := syntheticShikiLibraryHandler(4, true, 0)
+		se := shiki.NewLocal(handler)
+		ctx := t.Context()
+		if ok, err := se.WorksSupported(ctx); err != nil || !ok {
+			t.Fatalf("WorksSupported = %v, %v", ok, err)
+		}
+		lib, works, err := loadLibraryWithWorks(ctx, se)
+		if err != nil {
+			t.Fatalf("loadLibraryWithWorks failed: %v", err)
+		}
+		if len(lib.Manga) != 4 || len(works.Entries) != 2 {
+			t.Fatalf("unexpected sizes: manga=%d entries=%d", len(lib.Manga), len(works.Entries))
+		}
+		if counts.total.Load() != 4 || counts.works.Load() != 1 || counts.lib.Load() != 1 || counts.meta.Load() != 1 || counts.sources.Load() != 1 {
+			t.Fatalf("grouped load issued total=%d (works=%d lib=%d meta=%d sources=%d), want total=4 (1,1,1,1)",
+				counts.total.Load(), counts.works.Load(), counts.lib.Load(), counts.meta.Load(), counts.sources.Load())
+		}
+	})
+
+	t.Run("ungrouped", func(t *testing.T) {
+		handler, counts := syntheticShikiLibraryHandler(4, false, 0)
+		se := shiki.NewLocal(handler)
+		ctx := t.Context()
+		if ok, err := se.WorksSupported(ctx); err != nil || !ok {
+			t.Fatalf("WorksSupported = %v, %v", ok, err)
+		}
+		lib, works, err := loadLibraryWithWorks(ctx, se)
+		if err != nil {
+			t.Fatalf("loadLibraryWithWorks failed: %v", err)
+		}
+		if len(lib.Manga) != 4 || len(works.Entries) != 0 {
+			t.Fatalf("unexpected sizes: manga=%d entries=%d", len(lib.Manga), len(works.Entries))
+		}
+		if counts.total.Load() != 3 || counts.works.Load() != 1 || counts.lib.Load() != 0 || counts.meta.Load() != 1 || counts.sources.Load() != 1 {
+			t.Fatalf("ungrouped load issued total=%d (works=%d lib=%d meta=%d sources=%d), want total=3 (1,0,1,1)",
+				counts.total.Load(), counts.works.Load(), counts.lib.Load(), counts.meta.Load(), counts.sources.Load())
+		}
+	})
+}
+
+func BenchmarkLoadLibraryWithWorksShiki(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		count int
+		rtt   time.Duration
+	}{
+		{"0manga_0ms", 0, 0},
+		{"10manga_0ms", 10, 0},
+		{"200manga_0ms", 200, 0},
+		{"1000manga_0ms", 1000, 0},
+		{"200manga_5msRTT", 200, 5 * time.Millisecond},
+		{"1000manga_5msRTT", 1000, 5 * time.Millisecond},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			handler, _ := syntheticShikiLibraryHandler(tc.count, tc.count > 0, tc.rtt)
+			se := shiki.NewLocal(handler)
+			ctx := b.Context()
+			if ok, err := se.WorksSupported(ctx); err != nil || !ok {
+				b.Fatalf("WorksSupported = %v, %v", ok, err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				if _, _, err := loadLibraryWithWorks(ctx, se); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
 }

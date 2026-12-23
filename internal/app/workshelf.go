@@ -8,6 +8,10 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
+type libraryWithWorksLoader interface {
+	LibraryWithWorks(ctx context.Context) (backend.Library, backend.WorkLibrary, error)
+}
+
 func loadLibraryWithWorks(ctx context.Context, conn backend.Conn) (backend.Library, backend.WorkLibrary, error) {
 	works, ok := conn.(backend.Works)
 	if !ok {
@@ -18,6 +22,9 @@ func loadLibraryWithWorks(ctx context.Context, conn backend.Conn) (backend.Libra
 	if err != nil || !supported {
 		lib, err := conn.Library(ctx)
 		return lib, backend.WorkLibrary{}, err
+	}
+	if loader, ok := conn.(libraryWithWorksLoader); ok {
+		return loader.LibraryWithWorks(ctx)
 	}
 	projection, err := works.LibraryWorks(ctx)
 	if err != nil {
