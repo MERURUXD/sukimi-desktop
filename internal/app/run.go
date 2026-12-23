@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sync/atomic"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -20,6 +21,7 @@ func Run() {
 	if upscale.IsWorkerArgs(os.Args[1:]) {
 		os.Exit(upscale.RunWorker(os.Args[1:]))
 	}
+	limitHeapGrowth()
 	if isComponentLabLaunch(os.Args[1:]) {
 		runComponentLab()
 		return
@@ -51,6 +53,7 @@ func Run() {
 		a := newApp(cfg, keys, func(fn func()) { win.Update(act(fn)) })
 		a.postCover = func(fn func()) { win.Update(actCovers(fn)) }
 		a.offlineRoot = offlineRoot(cfg, demo, dir)
+		a.releaseMemory = memoryReleaser(releaseDelay, debug.FreeOSMemory)
 		a.fpsHUD = fpsHUDEnabled()
 		var reloadWidget func(kind string)
 		if !demo {

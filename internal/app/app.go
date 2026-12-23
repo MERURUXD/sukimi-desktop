@@ -307,9 +307,11 @@ type app struct {
 	offlineOrphans offlineOrphans
 	// An empty cacheRoot keeps covers and page images off disk (tests and demos); nil snaps disables local snapshots.
 	cacheRoot string
-	storage   storageView
-	pageCache pageCache
-	snaps     *localsnap.Store
+	// releaseMemory returns freed memory to the system shortly; nil in tests.
+	releaseMemory func()
+	storage       storageView
+	pageCache     pageCache
+	snaps         *localsnap.Store
 	// libraryStale means the library still shows its saved snapshot and cannot be edited until fresh data arrives.
 	libraryStale bool
 	upscale      upscaleState
