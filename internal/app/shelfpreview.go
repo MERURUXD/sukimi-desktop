@@ -282,6 +282,9 @@ func (a *app) shelfPreviewCovers(m locales.Messages, p *shelfPreview) {
 			b := ui.ButtonBase().Key("shelf-preview-more").Label(live(func() string { return m.ShelfPreviewMoreAria(more()) })).Disabled(live(func() bool { return p.all })).Style(
 				style.Width(shelfPreviewW), style.Height(shelfPreviewH), style.Radius(shelfPreviewR), style.Align(style.Center), style.Justify(style.Center),
 				style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)), style.Enter(style.Opacity(0)), ui.Animate(&shelfPreviewMove))
+			if tk.HighContrast {
+				b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+			}
 			b.OnClick(act(func() { p.all = true }))
 			b.Children(func() {
 				ui.Text(text).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.FontFeatures("tnum"), style.SingleLine(true))
