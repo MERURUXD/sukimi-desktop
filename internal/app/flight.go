@@ -185,10 +185,15 @@ func (a *app) flightView() {
 				f.cellShadow = f.shadowOf()
 			}
 		})
+		blur, opaque := a.nsfwBlurLevel(f.m, nil), a.coverOpaque(f.m)
+		if !f.toDetail {
+			// Leave out the fill as the settled cover it lands on does, or its corners change on landing.
+			box.Style(style.When(func() bool { return opaque() && blur.Get() <= 0 }, style.Background(style.Transparent)))
+		}
 		box.Children(func() {
 			ui.Show(live(func() bool { return a.cover(f.m) != nil }), func() {
 				img := ui.Image(live(func() ui.ImageSource { return f.m.image })).Fit(ui.Cover)
-				a.nsfwImage(img.Element, f.m, false).Style(style.Width(style.Fill), style.Height(style.Fill))
+				nsfwBlurred(img.Element, blur).Style(style.Width(style.Fill), style.Height(style.Fill))
 			})
 		})
 	})

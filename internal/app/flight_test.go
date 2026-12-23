@@ -12,15 +12,21 @@ import (
 // On the landing frame, the real cover must not jump: shadow, corner radius, and hover lift must match the grid cover.
 func TestFlightBackLandsWithoutJump(t *testing.T) {
 	heavyTest(t)
-	checkFlightLanding(t, false)
+	checkFlightLanding(t, false, false)
+}
+
+// Without the pointer on it, the cover rounds itself rather than being clipped, which must not show.
+func TestFlightBackLandsOnRestingCover(t *testing.T) {
+	heavyTest(t)
+	checkFlightLanding(t, false, true)
 }
 
 func TestFlightBackUnderShelfScrim(t *testing.T) {
 	heavyTest(t)
-	checkFlightLanding(t, true)
+	checkFlightLanding(t, true, false)
 }
 
-func checkFlightLanding(t *testing.T, scrolled bool) {
+func checkFlightLanding(t *testing.T, scrolled, resting bool) {
 	t.Helper()
 	h := shelfHarness(t)
 	if scrolled {
@@ -32,6 +38,9 @@ func checkFlightLanding(t *testing.T, scrolled bool) {
 	h.motionOn()
 	h.click("虚构作品 1") // Leave the pointer on the tile so the cover is lifted at the return destination.
 	h.tt.Advance(time.Second)
+	if resting {
+		h.tt.MoveTo(ui.Point{X: 1, Y: 1})
+	}
 	h.tt.Key(0, ui.KeyEscape)
 	if h.a.flight == nil || h.a.flight.toDetail {
 		t.Fatal("Returning to the library did not start the flight animation")

@@ -2,7 +2,11 @@ package app
 
 import (
 	"errors"
+	"fmt"
+	"image/color"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -719,5 +723,220 @@ func TestChapterViewReflectsOfflineQueueState(t *testing.T) {
 	vAfter := a.buildChapterView(d1)
 	if l, ok := vAfter.line(lineKey{kind: lineChapter, id: 12}); !ok || a.lineState(vAfter, l).offlineWait {
 		t.Fatalf("after queue clear, rebuilt view should report offlineWait=false")
+	}
+}
+
+func newOfflineShelfPerfHarness(tb testing.TB, workCount int, scale float32) (*app, *ui.Tester, []*ui.Bitmap) {
+	tb.Helper()
+	works := make([]offlineWork, workCount)
+	for i := range works {
+		works[i] = offlineWork{
+			m: &manga{
+				id:    i + 1,
+				title: fmt.Sprintf("虚构离线作品 %03d", i+1),
+			},
+			saved: (i % 5) + 1,
+		}
+	}
+	a := &app{
+		cfg:          &config{},
+		server:       "https://offline-demo.example",
+		screen:       screenOffline,
+		reduceMotion: true,
+		off:          &offlineState{shelf: works},
+		shell:        shell{locale: func() string { return "zh-Hans" }},
+	}
+	tt := ui.NewTesterWith(a.view, 1280, 800, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
+	})
+	tt.SetScale(scale)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	covers := make([]*ui.Bitmap, 16)
+	for i := range covers {
+		covers[i] = solidBitmap(24, 32, color.RGBA{
+			R: uint8(40 + i*12),
+			G: uint8(90 + (i*7)%120),
+			B: uint8(150 + (i*5)%90),
+			A: 255,
+		})
+	}
+	return a, tt, covers
+}
+
+func countRemakesSince(tt *ui.Tester, since int) int {
+	n := 0
+	for _, r := range tt.Remakes()[since:] {
+		if r.Remade() {
+			n++
+		}
+	}
+	return n
+}
+
+func TestOfflineShelfKeyedDynamicNoRemakeOnCoverFanInAndIdleTouch(t *testing.T) {
+	for _, workCount := range []int{60, 120} {
+		t.Run(fmt.Sprintf("%d_works", workCount), func(t *testing.T) {
+			a, tt, covers := newOfflineShelfPerfHarness(t, workCount, 2)
+			defer tt.Close()
+
+			// 1. cover_fanin: incremental cover landings must update only coverArtLive without rebuilding the shelf.
+			before := len(tt.Remakes())
+			for i := range 60 {
+				w := a.off.shelf[i]
+				bmp := covers[i%len(covers)]
+				act(func() {
+					w.m.image, w.m.requested = bmp, true
+					a.coverLanded(bmp, 24*32*4)
+				})()
+				tt.Frame()
+			}
+			if got := countRemakesSince(tt, before); got != 0 {
+				t.Errorf("cover_fanin (%d works): got %d remakes, want 0", workCount, got)
+			}
+			if _, ok := tt.Find(zh.OfflineCoverLabel("虚构离线作品 001")); !ok {
+				t.Errorf("cover_fanin (%d works): landed cover 001 not rendered", workCount)
+			}
+
+			// 2. idle_touch: unrelated global epoch increments must not rebuild the shelf.
+			before = len(tt.Remakes())
+			for range 60 {
+				touch()
+				tt.Frame()
+			}
+			if got := countRemakesSince(tt, before); got != 0 {
+				t.Errorf("idle_touch (%d works): got %d remakes, want 0", workCount, got)
+			}
+		})
+	}
+
+	// 3. Resize within same breakpoint must not remake; resize across tileCols breakpoint must reflow columns.
+	a, tt, _ := newOfflineShelfPerfHarness(t, 60, 2)
+	defer tt.Close()
+	initialCols := max(tileCols(1280-80), 1)
+	sameBreakpointW := float32(1260)
+	if max(tileCols(sameBreakpointW-80), 1) != initialCols {
+		t.Fatalf("test setup error: %v changed cols from %d", sameBreakpointW, initialCols)
+	}
+	before := len(tt.Remakes())
+	tt.Resize(sameBreakpointW, 800)
+	tt.Frame()
+	if got := countRemakesSince(tt, before); got != 0 {
+		t.Errorf("same-breakpoint resize (%v -> %v): got %d remakes, want 0", 1280, sameBreakpointW, got)
+	}
+
+	narrowW := float32(640)
+	narrowCols := max(tileCols(narrowW-80), 1)
+	if narrowCols == initialCols {
+		t.Fatalf("test setup error: %v kept cols=%d", narrowW, initialCols)
+	}
+	before = len(tt.Remakes())
+	tt.Resize(narrowW, 800)
+	tt.Frame()
+	if got := countRemakesSince(tt, before); got == 0 {
+		t.Errorf("cross-breakpoint resize (%v -> %v, cols %d -> %d): expected shelf grid remake", sameBreakpointW, narrowW, initialCols, narrowCols)
+	}
+	r0, ok0 := tt.Find(zh.OfflineWorkLabel("虚构离线作品 001", 1))
+	rSameRow, okSame := tt.Find(zh.OfflineWorkLabel(fmt.Sprintf("虚构离线作品 %03d", narrowCols), ((narrowCols-1)%5)+1))
+	rNextRow, okNext := tt.Find(zh.OfflineWorkLabel(fmt.Sprintf("虚构离线作品 %03d", narrowCols+1), (narrowCols%5)+1))
+	if !ok0 || !okSame || !okNext {
+		t.Fatalf("tiles missing after cross-breakpoint resize: ok0=%v okSame=%v okNext=%v", ok0, okSame, okNext)
+	}
+	if rSameRow.Y != r0.Y {
+		t.Errorf("tile %d should share row 1 with tile 1 at cols=%d: y0=%v ySame=%v", narrowCols, narrowCols, r0.Y, rSameRow.Y)
+	}
+	if rNextRow.Y <= r0.Y {
+		t.Errorf("tile %d should wrap to row 2 at cols=%d: y0=%v yNext=%v", narrowCols+1, narrowCols, r0.Y, rNextRow.Y)
+	}
+
+	// 4. Replacing a.off while remaining on screenOffline updates header and grid; setting a.off=nil is safe.
+	act(func() {
+		a.off = &offlineState{
+			note: func(locales.Messages) string { return "离线测试提示" },
+			shelf: []offlineWork{
+				{m: &manga{id: 901, title: "替换离线作品甲"}, saved: 3},
+				{m: &manga{id: 902, title: "替换离线作品乙"}, saved: 4},
+			},
+		}
+	})()
+	tt.Frame()
+	if !tt.HasText("替换离线作品甲") || !tt.HasText("替换离线作品乙") || !tt.HasText("离线测试提示") {
+		t.Fatalf("replacing a.off on screenOffline did not refresh header/grid: %q", tt.Texts())
+	}
+	if !tt.HasText(zh.OfflineShelfSummary(serverHost(zh, a.server), 2, 7)) {
+		t.Fatalf("replacing a.off did not refresh header summary: %q", tt.Texts())
+	}
+
+	act(func() { a.off = nil })()
+	tt.Frame()
+	if tt.HasText("替换离线作品甲") {
+		t.Fatalf("nil a.off left stale offline tiles rendered: %q", tt.Texts())
+	}
+}
+
+func BenchmarkOfflineShelfOffscreen(b *testing.B) {
+	const framesPerRound = 60
+	const rounds = 3
+	for _, workCount := range []int{60, 120} {
+		for _, mode := range []string{"cover_fanin", "idle_touch", "scrollOnly"} {
+			b.Run(fmt.Sprintf("%dw_%s_2x", workCount, mode), func(b *testing.B) {
+				var totalRemakes int
+				var totalAlloc uint64
+				durations := make([]time.Duration, 0, rounds*framesPerRound)
+
+				for round := range rounds {
+					a, tt, covers := newOfflineShelfPerfHarness(b, workCount, 2)
+					beforeRemakes := len(tt.Remakes())
+					runtime.GC()
+					var m0, m1 runtime.MemStats
+					runtime.ReadMemStats(&m0)
+
+					for f := range framesPerRound {
+						t0 := time.Now()
+						switch mode {
+						case "cover_fanin":
+							w := a.off.shelf[f%workCount]
+							bmp := covers[(round*framesPerRound+f)%len(covers)]
+							act(func() {
+								w.m.image, w.m.requested = bmp, true
+								a.coverLanded(bmp, 24*32*4)
+							})()
+							tt.Frame()
+						case "idle_touch":
+							touch()
+							tt.Frame()
+						case "scrollOnly":
+							dy := float32(-24)
+							if f%2 == 1 {
+								dy = 24
+							}
+							tt.Scroll(ui.Point{X: 640, Y: 400}, 0, dy)
+						}
+						durations = append(durations, time.Since(t0))
+					}
+					runtime.ReadMemStats(&m1)
+					totalRemakes += len(tt.Remakes()) - beforeRemakes
+					if m1.TotalAlloc >= m0.TotalAlloc {
+						totalAlloc += m1.TotalAlloc - m0.TotalAlloc
+					}
+					tt.Close()
+				}
+
+				slices.Sort(durations)
+				n := len(durations)
+				p50 := durations[n/2]
+				p95 := durations[(n*95)/100]
+				maxD := durations[n-1]
+				kibPerFrame := float64(totalAlloc) / float64(n) / 1024.0
+				remakesPerRound := float64(totalRemakes) / float64(rounds)
+				b.ReportMetric(remakesPerRound, "remakes/round")
+				b.ReportMetric(float64(p50.Microseconds())/1000.0, "p50_ms")
+				b.ReportMetric(float64(p95.Microseconds())/1000.0, "p95_ms")
+				b.ReportMetric(float64(maxD.Microseconds())/1000.0, "max_ms")
+				b.ReportMetric(kibPerFrame, "KiB/frame")
+			})
+		}
 	}
 }

@@ -33731,6 +33731,18 @@ func (msgs Messages) LabIconNameX() string {
 	return Catalog.Format(msgs.locale, "labIconNameX", nil)
 }
 
+// LabIconNameXSmall says "小叉号"
+// in the language the app shows.
+func LabIconNameXSmall() string {
+	return Catalog.Say("labIconNameXSmall", nil)
+}
+
+// LabIconNameXSmall says "小叉号"
+// in the language of msgs.
+func (msgs Messages) LabIconNameXSmall() string {
+	return Catalog.Format(msgs.locale, "labIconNameXSmall", nil)
+}
+
 // LabIconNameHeart says "爱心"
 // in the language the app shows.
 func LabIconNameHeart() string {
@@ -36105,18 +36117,6 @@ func ReaderEndPull() string {
 // in the language of msgs.
 func (msgs Messages) ReaderEndPull() string {
 	return Catalog.Format(msgs.locale, "readerEndPull", nil)
-}
-
-// LabIconNameBooks says "一摞书"
-// in the language the app shows.
-func LabIconNameBooks() string {
-	return Catalog.Say("labIconNameBooks", nil)
-}
-
-// LabIconNameBooks says "一摞书"
-// in the language of msgs.
-func (msgs Messages) LabIconNameBooks() string {
-	return Catalog.Format(msgs.locale, "labIconNameBooks", nil)
 }
 
 // SettingsUpdateChannel says "更新渠道"

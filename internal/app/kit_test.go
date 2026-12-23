@@ -3,9 +3,11 @@ package app
 import (
 	"image/color"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -667,4 +669,206 @@ func TestKitPrefsPreviewHighContrast(t *testing.T) {
 	}
 	setKitPrefsOverride(kitPrefsOverride{})
 	mbTT.Frame()
+}
+
+func TestHighContrastShelvesAndEditor(t *testing.T) {
+	heavyTest(t)
+	defer setKitPrefsOverride(kitPrefsOverride{})
+
+	w := manageShelves(t)
+	w.tt.Resize(1100, 1400)
+	w.settle()
+
+	type metrics struct {
+		plainSubLuma    float64
+		deleteHintLuma  float64
+		iconIdleEdge    int
+		iconHoverEdge   int
+		editorIconEdge  int
+		starterEdge     int
+		starterSubLuma  float64
+		wordValueEdge   int
+		wordFieldIdle   int
+		wordFieldHover  int
+		footerNoteLuma  float64
+		previewMoreEdge int
+	}
+
+	measure := func(hc bool) metrics {
+		setKitPrefsOverride(kitPrefsOverride{Active: hc, HighContrast: hc})
+		touch()
+		w.settle()
+
+		var m metrics
+		// 1. shelfPlainRow subtitle ("周更" count note).
+		noteText := zh.SettingsCategoryCount(0)
+		if r, ok := w.tt.Find(noteText); ok {
+			m.plainSubLuma = minLumaInRect(w.tt, r)
+		} else {
+			t.Fatalf("hc=%v: missing shelfPlainRow subtitle %q", hc, noteText)
+		}
+
+		// 2. shelfDeleteRow hint.
+		w.click(zh.SettingsDeleteCategory("周更"))
+		w.settle()
+		if r, ok := w.tt.Find(zh.ShelfDeleteHint()); ok {
+			m.deleteHintLuma = minLumaInRect(w.tt, r)
+		} else {
+			t.Fatalf("hc=%v: missing shelfDeleteRow hint %q", hc, zh.ShelfDeleteHint())
+		}
+		w.click(zh.CommonCancel())
+		w.settle()
+
+		// 3. shelfIconPicker idle vs hover on an unselected icon.
+		w.click(zh.ShelfEdit("周更"))
+		w.settle()
+		gemLabel := zh.ShelfIconName("gem")
+		gemR, ok := w.tt.Find(gemLabel)
+		if !ok {
+			t.Fatalf("hc=%v: missing icon picker button %q", hc, gemLabel)
+		}
+		m.iconIdleEdge = topEdgeContrast(w.tt, gemR)
+		w.tt.MoveTo(ui.Point{X: gemR.X + gemR.W/2, Y: gemR.Y + gemR.H/2})
+		w.tt.Advance(200 * time.Millisecond)
+		w.tt.Frame()
+		m.iconHoverEdge = topEdgeContrast(w.tt, gemR)
+		w.tt.MoveTo(ui.Point{X: 1, Y: 1})
+		w.tt.Advance(200 * time.Millisecond)
+		w.tt.Frame()
+		w.click(zh.CommonCancel())
+		w.settle()
+
+		// 4. Open new smart shelf editor: shelfEditorName icon button, shelfStarterRow button + subtitle.
+		act(w.a.openNewSmartShelf)()
+		w.settle()
+		if r, ok := w.tt.Find(zh.ShelfIconChange()); ok {
+			m.editorIconEdge = topEdgeContrast(w.tt, r)
+		} else {
+			t.Fatalf("hc=%v: missing shelf-icon button %q", hc, zh.ShelfIconChange())
+		}
+		starters := w.a.shelfStarters()
+		if len(starters) == 0 {
+			t.Fatalf("hc=%v: expected at least one starter", hc)
+		}
+		st := starters[0]
+		stName := zh.ShelfRuleStarter(st.kind)
+		if r, ok := w.tt.Find(stName); ok {
+			// Find the outer starter button by accessibility name.
+			if node, ok := w.tt.AccessNamed(stName); ok {
+				m.starterEdge = topEdgeContrast(w.tt, node.Bounds)
+			} else {
+				m.starterEdge = topEdgeContrast(w.tt, r)
+			}
+		} else {
+			t.Fatalf("hc=%v: missing starter %q", hc, stName)
+		}
+		var parts []string
+		for _, r := range st.rules {
+			parts = append(parts, w.a.shelfRuleText(zh, newShelfRuleRow(0, r)))
+		}
+		starterSub := strings.Join(parts, " · ")
+		if r, ok := w.tt.Find(starterSub); ok {
+			m.starterSubLuma = minLumaInRect(w.tt, r)
+		} else {
+			t.Fatalf("hc=%v: missing starter subtitle %q", hc, starterSub)
+		}
+
+		// 5. Pick starter to reveal rule words, add an unfinished rule for footer muted note,
+		//    and populate synthetic preview covers so shelf-preview-more renders.
+		w.click(stName)
+		w.settle()
+		act(func() {
+			e := w.a.shelfEditor
+			// Add an unfinished category rule (has shelfWordField + shelfWordValue, and triggers ShelfRulesUnfinished() in footer).
+			e.addRule(defaultShelfRule(shelves.FieldCategory))
+			covers := make([]*manga, shelfPreviewRow+4)
+			for i := range covers {
+				covers[i] = &manga{id: 9000 + i, title: "Sample"}
+			}
+			e.preview.stop()
+			e.preview.key = w.a.shelfPreviewKey(e)
+			e.preview.known = true
+			e.preview.count = len(covers)
+			e.preview.covers = covers
+		})()
+		w.settle()
+
+		// shelfWordValue ("选择" unfinished value word).
+		if node, ok := w.tt.AccessNamed(zh.SettingsPickerAria(zh.ShelfRulePart("value"), zh.ShelfRuleChoose())); ok {
+			m.wordValueEdge = topEdgeContrast(w.tt, node.Bounds)
+		} else {
+			t.Fatalf("hc=%v: missing shelfWordValue button", hc)
+		}
+
+		// shelfWordField ("分类" field word): idle vs hover.
+		fieldNode, ok := w.tt.AccessNamed(zh.SettingsPickerAria(zh.ShelfRulePart("field"), zh.ShelfRuleField(shelves.FieldCategory)))
+		if !ok {
+			t.Fatalf("hc=%v: missing shelfWordField button", hc)
+		}
+		m.wordFieldIdle = topEdgeContrast(w.tt, fieldNode.Bounds)
+		w.tt.MoveTo(ui.Point{X: fieldNode.Bounds.X + fieldNode.Bounds.W/2, Y: fieldNode.Bounds.Y + fieldNode.Bounds.H/2})
+		w.tt.Advance(200 * time.Millisecond)
+		w.tt.Frame()
+		m.wordFieldHover = topEdgeContrast(w.tt, fieldNode.Bounds)
+		w.tt.MoveTo(ui.Point{X: 1, Y: 1})
+		w.tt.Advance(200 * time.Millisecond)
+		w.tt.Frame()
+
+		// shelfEditorFooter muted note.
+		if r, ok := w.tt.Find(zh.ShelfRulesUnfinished()); ok {
+			m.footerNoteLuma = minLumaInRect(w.tt, r)
+		} else {
+			t.Fatalf("hc=%v: missing footer note %q", hc, zh.ShelfRulesUnfinished())
+		}
+
+		// shelf-preview-more button.
+		_, moreCount := w.a.shelfEditor.preview.shown()
+		if node, ok := w.tt.AccessNamed(zh.ShelfPreviewMoreAria(moreCount)); ok {
+			m.previewMoreEdge = topEdgeContrast(w.tt, node.Bounds)
+		} else {
+			t.Fatalf("hc=%v: missing shelf-preview-more button (more=%d)", hc, moreCount)
+		}
+
+		// Close editor cleanly for next pass.
+		act(func() { w.a.shelfEditor = nil })()
+		w.settle()
+		return m
+	}
+
+	norm := measure(false)
+	hc := measure(true)
+
+	// 4 muted text call sites: darker in light HC mode.
+	if hc.plainSubLuma >= norm.plainSubLuma-10 {
+		t.Errorf("shelfPlainRow subtitle should be darker in HC light mode: norm=%.1f hc=%.1f", norm.plainSubLuma, hc.plainSubLuma)
+	}
+	if hc.deleteHintLuma >= norm.deleteHintLuma-10 {
+		t.Errorf("shelfDeleteRow hint should be darker in HC light mode: norm=%.1f hc=%.1f", norm.deleteHintLuma, hc.deleteHintLuma)
+	}
+	if hc.starterSubLuma >= norm.starterSubLuma-10 {
+		t.Errorf("shelfStarterRow subtitle should be darker in HC light mode: norm=%.1f hc=%.1f", norm.starterSubLuma, hc.starterSubLuma)
+	}
+	if hc.footerNoteLuma >= norm.footerNoteLuma-10 {
+		t.Errorf("shelfEditorFooter note should be darker in HC light mode: norm=%.1f hc=%.1f", norm.footerNoteLuma, hc.footerNoteLuma)
+	}
+
+	// 5 custom ButtonBase controls: no border in normal mode, visible 1px border in HC mode.
+	if norm.iconHoverEdge > 15 || hc.iconIdleEdge > 15 || hc.iconHoverEdge < 40 {
+		t.Errorf("shelfIconPicker border mismatch: normHover=%d hcIdle=%d hcHover=%d", norm.iconHoverEdge, hc.iconIdleEdge, hc.iconHoverEdge)
+	}
+	if norm.editorIconEdge > 15 || hc.editorIconEdge < 40 {
+		t.Errorf("shelfEditorName icon button border mismatch: norm=%d hc=%d", norm.editorIconEdge, hc.editorIconEdge)
+	}
+	if norm.starterEdge > 15 || hc.starterEdge < 40 {
+		t.Errorf("shelfStarterRow button border mismatch: norm=%d hc=%d", norm.starterEdge, hc.starterEdge)
+	}
+	if norm.wordValueEdge > 15 || hc.wordValueEdge < 40 {
+		t.Errorf("shelfWordValue button border mismatch: norm=%d hc=%d", norm.wordValueEdge, hc.wordValueEdge)
+	}
+	if norm.wordFieldHover > 15 || hc.wordFieldIdle > 15 || hc.wordFieldHover < 40 {
+		t.Errorf("shelfWordField border mismatch: normHover=%d hcIdle=%d hcHover=%d", norm.wordFieldHover, hc.wordFieldIdle, hc.wordFieldHover)
+	}
+	if norm.previewMoreEdge > 15 || hc.previewMoreEdge < 40 {
+		t.Errorf("shelf-preview-more button border mismatch: norm=%d hc=%d", norm.previewMoreEdge, hc.previewMoreEdge)
+	}
 }

@@ -31,12 +31,17 @@ const (
 // All three are read and written synchronously during the same build.
 var settingsDepth, settingsBareDepth, settingsSectionRows int
 
+// mutedTextColor preserves the theme's TextMuted in normal mode and switches to tk.InkMuted in high contrast.
+func mutedTextColor(tk uiTokens) style.Color {
+	if tk.HighContrast {
+		return tk.InkMuted
+	}
+	return style.Palette.TextMuted
+}
+
 // mutedTextStyle preserves the theme's TextMuted in normal mode and switches to tk.InkMuted in high contrast.
 func mutedTextStyle(tk uiTokens) style.Attr {
-	if tk.HighContrast {
-		return style.TextColor(tk.InkMuted)
-	}
-	return style.TextColor(style.Palette.TextMuted)
+	return style.TextColor(mutedTextColor(tk))
 }
 
 // settingsColumn fills the available width without a maximum. It extends by settingsRowPadX on each side so the row text aligns with the page heading.
@@ -178,8 +183,12 @@ func settingLineWith(o settingOpts, left, control func()) ui.Element {
 					return 1
 				}))
 			}
-			if control != nil {
+			switch {
+			case control == nil:
+			case settingsBareDepth > 0:
 				control()
+			default:
+				onFlat(kitTokens().Surface, control)
 			}
 		})
 	})

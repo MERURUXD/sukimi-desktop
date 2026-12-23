@@ -6,7 +6,17 @@ import "github.com/egoist/mygo/ui"
 // Route handlers through act or act1 because the public API has no post-handler callback.
 var epoch = ui.NewSignal(0)
 
-func touch() { epoch.Update(func(n int) int { return n + 1 }) }
+// contentEpoch advances with epoch except when a handler only landed covers, which arrive dozens at a time while a page scrolls.
+// Large structure reads it instead of epoch and leaves the cover-dependent parts inside to bind themselves through live.
+var contentEpoch = ui.NewSignal(0)
+
+func touch() {
+	contentEpoch.Update(func(n int) int { return n + 1 })
+	touchCovers()
+}
+
+// touchCovers follows a handler that changed nothing but cover images and the colors derived from them.
+func touchCovers() { epoch.Update(func(n int) int { return n + 1 }) }
 
 func live[T any](fn func() T) func() T { return func() T { epoch.Get(); return fn() } }
 
@@ -14,6 +24,9 @@ func live[T any](fn func() T) func() T { return func() T { epoch.Get(); return f
 var tick = func() {}
 
 func act(fn func()) func() { return func() { tick(); fn(); touch() } }
+
+// actCovers is act for a handler that only lands covers.
+func actCovers(fn func()) func() { return func() { tick(); fn(); touchCovers() } }
 
 func act1[T any](fn func(T)) func(T) { return func(v T) { tick(); fn(v); touch() } }
 
