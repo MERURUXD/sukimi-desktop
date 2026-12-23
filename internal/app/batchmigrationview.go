@@ -97,7 +97,7 @@ func (a *app) batchMigrationView() {
 				glassIconButton("batch-close", m.MigrationUiClosePanel(), iconClose, 30, 12).OnClick(act(a.closeBatchMigration))
 			})
 			a.batchControls(b)
-			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), style.Margin(8, 0, 0, 0)).Children(func() {
+			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(8, 12)).Children(func() {
 				// Rebuild only when the ordered membership of either group changes. Progress updates or expanding a row should not reset scrolling.
 				groupKey := live(func() string {
 					pick, rest := b.grouped()

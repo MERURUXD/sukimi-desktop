@@ -492,7 +492,7 @@ func (a *app) workLinkView(d *detail, m locales.Messages) {
 			problemLine(w.actionErr(m), nil)
 		}
 	})
-	ui.ScrollView().Style(style.Shrink(1), style.MaxHeight(380)).Children(func() {
+	ui.ScrollView().Style(style.Shrink(1), style.MaxHeight(380), barLane(0, 12)).Children(func() {
 		ui.Column().Style(style.Gap(2), style.Padding(0, 4)).Children(func() {
 			ui.Dynamic(func() {
 				epoch.Get()

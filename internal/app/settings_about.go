@@ -118,7 +118,7 @@ func (a *app) licensesSheet() {
 			glassIconButton("settings-licenses-close", m.SettingsAboutLicensesCloseAria(), iconClose, 30, 12).
 				OnClick(act(func() { a.licensesOpen = false }))
 		})
-		ui.ScrollView().Style(style.Grow(1), style.Shrink(1), style.Margin(6, 0, 0, 0)).Children(func() {
+		ui.ScrollView().Style(style.Grow(1), style.Shrink(1), barLane(6, 20)).Children(func() {
 			ui.Column().Style(style.Gap(12)).Children(func() {
 				for _, p := range licenseParagraphs() {
 					ui.Text(p).Style(style.FontSize(fontSmall), style.LineHeight(18.0/fontSmall))

@@ -508,7 +508,7 @@ func (a *app) enterMain(resumed bool) {
 var (
 	lightTheme = monochrome(ui.LightTheme())
 	darkTheme  = monochrome(ui.DarkTheme())
-	// Use a fully opaque focus ring for high contrast.
+	// Use a fully opaque focus ring and bolder scroll bars for high contrast.
 	lightThemeHC = solidFocus(lightTheme)
 	darkThemeHC  = solidFocus(darkTheme)
 )
@@ -528,6 +528,7 @@ func appTheme(dark, highContrast bool) *ui.Theme {
 func solidFocus(t *ui.Theme) *ui.Theme {
 	n := *t
 	n.Focus = t.Accent
+	n.ScrollbarStyle = themeScrollbar(t.Dark, true)
 	return &n
 }
 
@@ -543,6 +544,7 @@ func monochrome(t *ui.Theme) *ui.Theme {
 	t.Focus = t.Accent.Alpha(0.5)
 	t.FocusRingWidth, t.FocusRingOffset = focusRingW, focusRingOffset
 	t.Font = appFont
+	t.ScrollbarStyle = themeScrollbar(t.Dark, false)
 	return t
 }
 

@@ -227,7 +227,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 			})
 		},
 	})
-	ui.ScrollView().Key("edit-body").Style(style.Shrink(1), style.MinHeight(0), style.Margin(14, 0, 0, 0)).Children(func() {
+	ui.ScrollView().Key("edit-body").Style(style.Shrink(1), style.MinHeight(0), barLane(14, 12)).Children(func() {
 		ui.Column().Style(style.Gap(18), style.Padding(0, 0, 2, 0)).Children(func() {
 			if slices.Contains(v.conflicts, tk.ID) {
 				ui.Column().Key("conflict").Style(style.Margin(0, rowPadX)).Children(func() { problemLine(m.TrackingErrorConflict(), nil) })
@@ -434,7 +434,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 		}
 		return hits, st.loading, st.message.text(locales.In(c.Locale()))
 	}
-	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
 		ui.Column().Style(style.Gap(2)).Label(locales.In(c.Locale()).TrackingSearchResults()).Children(func() {
 			ui.DynamicOn(live(func() string { return fmt.Sprint(results()) }), func(string) {
 				hits, loading, msg := results()
@@ -570,7 +570,7 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 			open.OnClick(act(func() { c.OpenURL("https://bgm.tv/subject/" + strconv.FormatInt(s.ID, 10)) }))
 		},
 	})
-	ui.ScrollView().Key("bgm-body").Style(style.Shrink(1), style.MinHeight(0), style.Margin(16, 0, 0, 0)).Children(func() {
+	ui.ScrollView().Key("bgm-body").Style(style.Shrink(1), style.MinHeight(0), barLane(16, 12)).Children(func() {
 		ui.Column().Style(style.Gap(20)).Children(func() {
 			card := ui.Row().Style(
 				style.Gap(16), style.Align(style.Center), style.Padding(14, 16), style.Margin(0, rowPadX),

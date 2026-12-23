@@ -198,7 +198,7 @@ func (a *app) migrationResults(s *migrationSheet) {
 		return
 	}
 	none := 0
-	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
 		ui.Column().Style(style.Gap(2)).Children(func() {
 			for _, h := range ms.hits {
 				switch h.state {

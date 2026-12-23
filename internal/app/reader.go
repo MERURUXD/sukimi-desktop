@@ -2327,6 +2327,9 @@ func (a *app) stripView() {
 	})
 	lst.Style(style.Width(style.Fill), style.Height(style.Fill))
 	lst.TrackScroll(r.list.state())
+	contrast := live(func() bool { _ = c.Preferences(); return kitPrefs().HighContrast })
+	lst.ScrollbarStyle(readerScrollbar(ui.Untrack(contrast)))
+	ui.Watch(contrast, func(on, _ bool) { lst.ScrollbarStyle(readerScrollbar(on)) })
 	lst.ObserveInput(act1(func(ev ui.InputEvent) {
 		b := lst.Bounds()
 		at := ui.Point{X: b.X + ev.X, Y: b.Y + ev.Y}
@@ -2761,11 +2764,13 @@ func (a *app) chapterMenuBodyWithFocus(focusEnd *func(last bool) ui.Element) {
 				return status, showStatus
 			}
 			hovered := ui.NewSignal(false)
-			item := ui.ButtonBase().Label(func() string {
+			var item ui.Element
+			ui.Row().Style(style.Padding(0, menuPad-1, 0, 0)).Children(func() { item = ui.ButtonBase() })
+			item.Label(func() string {
 				st, _ := statusOf()
 				return ch.name + " · " + st
 			}).Style(
-				style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
+				style.Grow(1), style.MinWidth(0), style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
 				style.Radius(menuItemR), style.Justify(style.Start),
 				style.Background(func() style.Color {
 					if cur() {
@@ -2814,9 +2819,11 @@ func (a *app) chapterMenuBodyWithFocus(focusEnd *func(last bool) ui.Element) {
 			})
 		})
 		lst.RowHeight(menuItemH)
+		lst.ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: menuPad - 1, ThumbWidth: menuScrollbarW})
 		lst.Style(
 			style.Height(func() float32 { return min(float32(len(rows.Get())*menuItemH), listH) }),
-			style.Margin(menuPad-1),
+			// Each row leaves the right inset itself, so the scroll bar has it to itself.
+			style.Margin(menuPad-1, 0, menuPad-1, menuPad-1),
 		)
 		r.chList.jump = func(row int, al style.Alignment) { lst.ScrollTo(row, al) }
 		ui.OnCleanup(func() { r.chList.jump = nil })

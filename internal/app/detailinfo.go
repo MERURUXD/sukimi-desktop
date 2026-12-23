@@ -926,7 +926,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 					closeBtn.OnClick(act(func() { d.forecastSheet = false }))
 				})
 
-				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
 					ui.Column().Style(style.Gap(14)).Children(func() {
 						// Hairline-divided 3-column metrics strip (matches reading timeline sheet)
 						metrics := buildForecastMetrics(sum, hasWin, win, overdue, isIrregular, now, loc, m)
@@ -3064,7 +3064,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 					style.Shrink(1), style.MinHeight(0),
 					style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(8, 0, 0, 0),
 				).Children(func() {
-					ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+					ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
 						ui.Column().Style(style.Gap(2)).Children(func() {
 							for i, day := range tl.Days {
 								a.timelineDayRow(d, day, chIdx.byID, m, tk, accent, i > 0)
@@ -4178,7 +4178,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 					}
 				}
 
-				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
 					ui.Column().Style(style.Gap(16)).Children(func() {
 						for _, g := range groups {
 							ui.Column().Style(style.Gap(8)).Children(func() {
