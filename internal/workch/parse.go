@@ -14,6 +14,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/hanzi"
 )
 
 // Kind classifies an entry by its chapter name.
@@ -24,7 +26,7 @@ const (
 	Unknown Kind = iota
 	// Regular is a whole chapter, including "第0话".
 	Regular
-	// Decimal is a fractional chapter such as 10.5. Cross-source merging requires matching normalized subtitles.
+	// Decimal is a fractional chapter such as 10.5. Cross-source merging requires the same normalized name apart from the number.
 	Decimal
 	// Part is one segment of a split chapter, such as "10上", "10-1", "10 (1)", or "前篇".
 	Part
@@ -72,6 +74,7 @@ var (
 	)
 	volumeRes = compile(
 		"卷册冊", `(第\s*`+numPat+`\s*[卷册冊])`,
+		"卷册冊", `(?:^|[^0-9.\-~])(([0-9]+)[卷册冊])(?:[^末]|$)`, // "01卷附录" names a volume; "12卷末附录" is chapter 12, and "1-3卷" is a range.
 		"v", `(?:^|[^a-z])(vol(?:ume)?\s*\.?\s*`+arabicPat+`)`,
 	)
 	// Try explicit chapter markers first: prefer the earliest match, using pattern order for ties. Fall back to bare numbers only if none match.
@@ -82,6 +85,8 @@ var (
 		"话話回", `(`+arabicPat+`\s*[话話回])`, // This suffix form takes ASCII digits only; "最后一话" is not chapter 1.
 	)
 	bareRe = regexp.MustCompile(`([0-9]+(?:\.[0-9]+)?)(?:-([0-9]+))?`) // In "10-1", 1 is a part index, as in "第10-1话".
+	// quantityRe matches what follows a number that counts something else, as in "100万部突破" or "5周年纪念".
+	quantityRe = regexp.MustCompile(`^(?:\s*[万萬亿億]\s*[部册冊本]|[周週]年)`)
 	// A bracketed part number can follow the chapter number with optional whitespace.
 	partNumRe = regexp.MustCompile(`^\s*([(\[【]\s*([0-9]+)\s*[)\]】])`)
 	// Parentheses let "(上)" touch the subtitle. Bare "上" needs a delimiter or end of input, so "上半" does not match.
@@ -377,13 +382,13 @@ type numHit struct {
 	extra string
 }
 
-// chapterNumber tries explicit markers first. Only if none match, accept the first bare number when no letter or digit precedes it or there is just one bare-number match.
+// chapterNumber tries explicit markers first. Only if none match, ignore quantities (see quantityRe) and accept the first bare number when no letter or digit precedes it or there is just one bare-number match.
 func chapterNumber(s string) (numHit, bool) {
 	if h, ok := find(chapterRes, s); ok {
 		n, ok := parseNum(h.num)
 		return numHit{h.a, h.b, n, h.extra}, ok
 	}
-	locs := bareRe.FindAllStringSubmatchIndex(s, -1)
+	locs := slices.DeleteFunc(bareRe.FindAllStringSubmatchIndex(s, -1), func(m []int) bool { return quantityRe.MatchString(s[m[1]:]) })
 	if len(locs) == 0 {
 		return numHit{}, false
 	}
@@ -475,14 +480,18 @@ func stripTitle(name, title string) string {
 
 func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
-// normTitle keeps only Unicode letters and digits so punctuation and spacing do not affect subtitle comparisons.
+// normTitle keeps only Unicode letters and digits, in Simplified characters, so punctuation, spacing, and script do not affect subtitle comparisons.
 func normTitle(s string) string {
-	return strings.Map(func(r rune) rune {
+	s = strings.Map(func(r rune) rune {
 		if isWordRune(r) {
 			return r
 		}
 		return -1
 	}, s)
+	if s == "" {
+		return ""
+	}
+	return hanzi.Simplified(s)
 }
 
 // blank replaces s[a:b] with the same number of spaces, preserving all other byte offsets.

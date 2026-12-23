@@ -70,8 +70,22 @@ func randomSource(r *rand.Rand, manga int) Source {
 	return source(manga, "灯塔之歌", names...)
 }
 
+// ascending reports whether a source lists its numbered chapters in numeric order.
+func ascending(ls []local) bool {
+	var last pos
+	for _, l := range ls {
+		if p, ok := l.pos(); ok {
+			if p.cmp(last) < 0 {
+				return false
+			}
+			last = p
+		}
+	}
+	return true
+}
+
 // Every real chapter appears once; match state agrees with version count; only Ambiguous rows carry a conflict group.
-// Row keys are unique and agree with IndexOf, ordered inputs keep their order, and permuting sources does not change the result.
+// Row keys are unique and agree with IndexOf, ordered inputs keep their order apart from strays, and permuting sources does not change the result.
 func TestRandomSourcesKeepInvariants(t *testing.T) {
 	for seed := range uint64(300) {
 		r := rand.New(rand.NewPCG(seed, 0))
@@ -121,18 +135,22 @@ func TestRandomSourcesKeepInvariants(t *testing.T) {
 		}
 
 		// Same-numbered rows with the same split pattern cluster at the first occurrence. Compare only the first entry for each logical chapter.
+		// Only a minority may be out of order, and only if some member lists its own numbers out of order. The first member sets the order.
 		for _, src := range srcs {
 			for _, s := range u.Sequences {
 				if !slices.Contains(s.Members, src.Manga) {
 					continue
 				}
-				last := -1
-				for _, l := range profileOf(src).locals {
-					at := s.IndexOf(l.chs[0].ref)
-					if at < last {
-						fail("source %d chapter %d is ordered before the preceding chapter", src.Manga, l.chs[0].ref.Chapter)
-					}
-					last = at
+				ls := profileOf(src).locals
+				strays := outOfOrder(ls, func(l local) int { return s.IndexOf(l.chs[0].ref) })
+				if len(strays) == 0 {
+					continue
+				}
+				shuffled := slices.ContainsFunc(srcs, func(o Source) bool {
+					return slices.Contains(s.Members, o.Manga) && !ascending(profileOf(o).locals)
+				})
+				if src.Manga == s.Members[0] || !shuffled || 2*len(strays) >= len(ls) {
+					fail("source %d has %d of %d chapters out of order, starting with %d", src.Manga, len(strays), len(ls), strays[0].chs[0].ref.Chapter)
 				}
 			}
 		}

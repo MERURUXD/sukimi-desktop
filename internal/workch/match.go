@@ -1,6 +1,9 @@
 package workch
 
-import "slices"
+import (
+	"slices"
+	"sort"
+)
 
 // anchors is the number of distinct units with agreeing subtitles needed to infer an offset or align
 // different starting seasons. The required overlap is capped by the smaller unit count.
@@ -42,7 +45,7 @@ func (q *seq) index() seqIndex {
 //  3. Require at least anchors agreements at the chosen offset if the sources start in different seasons.
 //  4. Require at least max(1, min(anchors, units in q, units in p)) shared units.
 //
-// Check ordering after a trial merge (see tryMerge): splits, fractional numbers,
+// Check ordering during a trial merge (see settle and tryMerge): splits, fractional numbers,
 // and conflict regions can affect the actual row positions.
 func (q *seq) compatible(p *profile) (Num, bool) {
 	if q.scheme == Opaque || q.scheme != p.scheme {
@@ -126,11 +129,14 @@ func (x seqIndex) overlap(p *profile, k Num) int {
 	return n
 }
 
-// tryMerge merges p into a copy of q and rejects it if p's logical chapters would be reordered.
+// tryMerge merges p into a copy of q and rejects it if p's logical chapters would be reordered, apart from a minority of strays (see settle).
 // Existing rows keep their order; check the first version of each incoming logical chapter, in first-occurrence order.
 func (q *seq) tryMerge(p *profile, k Num) *seq {
 	c := q.clone()
-	c.merge(p, k)
+	acts, ok := c.merge(p, k)
+	if !ok {
+		return nil
+	}
 	at := make(map[Ref]int, len(c.rows))
 	for i, r := range c.rows {
 		for _, v := range r.versions {
@@ -138,7 +144,10 @@ func (q *seq) tryMerge(p *profile, k Num) *seq {
 		}
 	}
 	last := -1
-	for _, l := range p.locals {
+	for j, l := range p.locals {
+		if acts[j].stray {
+			continue
+		}
 		i := at[l.chs[0].ref]
 		if i < last {
 			return nil
@@ -154,7 +163,7 @@ func (q *seq) clone() *seq {
 	c.rows = make([]*row, len(q.rows))
 	for i, r := range q.rows {
 		rc := *r
-		rc.versions, rc.titles = slices.Clone(r.versions), slices.Clone(r.titles)
+		rc.versions, rc.titles, rc.names = slices.Clone(r.versions), slices.Clone(r.titles), slices.Clone(r.names)
 		c.rows[i] = &rc
 	}
 	return &c
@@ -170,16 +179,19 @@ const (
 
 type act struct {
 	how    how
-	at     int // Existing row for join or attach.
-	region int // Conflict region for attach.
+	at     int  // Existing row for join or attach.
+	region int  // Conflict region for attach, or for a stray left free.
+	stray  bool // Out of order with the rest of its source; see settle.
 }
 
 // merge applies k where the numbering scheme permits, matching each incoming group against the existing sequence.
 //   - For whole chapters, parts, and volumes, merge matching parts when the part layouts agree.
 //     Different layouts (e.g. a whole chapter vs. 10上 / 10下) or existing ambiguity put the entire group in conflict.
-//   - Fractional chapters merge only when their number and a subtitle agree and the rows are not ambiguous.
+//   - Fractional chapters merge only when their number and name agree and the rows are not ambiguous.
 //   - Specials, prologues, and unrecognized chapters are placed without merging.
-func (q *seq) merge(p *profile, k Num) {
+//
+// It returns the action for each of p.locals, or false, leaving the rows unplaced, if the two orders disagree too much.
+func (q *seq) merge(p *profile, k Num) ([]act, bool) {
 	q.members = append(q.members, p.manga)
 	locals := slices.Clone(p.locals)
 	for i := range locals {
@@ -226,7 +238,87 @@ func (q *seq) merge(p *profile, k Num) {
 			}
 		}
 	}
+	if !q.settle(locals, acts, rowsOf, localsOf, k) {
+		return nil, false
+	}
 	q.rows = q.place(locals, acts)
+	return acts, true
+}
+
+// settle handles matches that run against q's order. Sources often list a few chapters or volumes out of place, which says
+// nothing about the rest, so mark those as strays instead of rejecting the source. The matches must mostly agree on order,
+// and an inferred offset k needs full agreement because it is weaker evidence than equal numbers.
+//   - A stray with the same name as its counterpart still joins it, taking the existing row's position.
+//   - Otherwise the number may mean something else. Leave the stray in its own source's position, in conflict with its counterpart.
+func (q *seq) settle(locals []local, acts []act, rowsOf, localsOf map[group][]int, k Num) bool {
+	var placed []int
+	for i, a := range acts {
+		if a.how != free {
+			placed = append(placed, i)
+		}
+	}
+	strays := outOfOrder(placed, func(i int) int { return acts[i].at })
+	if len(strays) == 0 {
+		return true
+	}
+	if k != 0 || 2*len(strays) >= len(placed) {
+		return false
+	}
+	for _, i := range strays {
+		acts[i].stray = true
+	}
+	for _, i := range strays {
+		a, g := acts[i], locals[i].group
+		if a.how != join || sharesName(q.rows[a.at], locals[i]) {
+			continue
+		}
+		id := q.toRegion(rowsOf[g])
+		for _, j := range localsOf[g] {
+			if acts[j].stray {
+				acts[j] = act{how: free, region: id, stray: true}
+			} else {
+				acts[j].how, acts[j].region = attach, id
+			}
+		}
+	}
+	return true
+}
+
+// outOfOrder returns the items outside a longest non-decreasing subsequence of at, in their original order.
+func outOfOrder[T any](items []T, at func(T) int) []T {
+	if slices.IsSortedFunc(items, func(a, b T) int { return at(a) - at(b) }) {
+		return nil
+	}
+	tails := make([]int, 0, len(items)) // Position in items of the smallest tail for each subsequence length.
+	prev := make([]int, len(items))
+	for i, it := range items {
+		n := sort.Search(len(tails), func(n int) bool { return at(items[tails[n]]) > at(it) })
+		prev[i] = -1
+		if n > 0 {
+			prev[i] = tails[n-1]
+		}
+		if n == len(tails) {
+			tails = append(tails, i)
+		} else {
+			tails[n] = i
+		}
+	}
+	kept := make([]bool, len(items))
+	for i := tails[len(tails)-1]; i >= 0; i = prev[i] {
+		kept[i] = true
+	}
+	var out []T
+	for i, it := range items {
+		if !kept[i] {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// sharesName reports whether some version of r and l have the same name apart from the number, including no name at all.
+func sharesName(r *row, l local) bool {
+	return slices.ContainsFunc(l.names, func(t string) bool { return slices.Contains(r.names, t) })
 }
 
 // conflicts reports a difference in part layouts, an existing conflict, or ambiguity within the incoming source.
@@ -265,14 +357,13 @@ func (q *seq) toRegion(rs []int) int {
 	return id
 }
 
-// sameDecimal finds a non-conflicting row with an agreeing subtitle among rows of the same fractional group.
+// sameDecimal finds a non-conflicting row with the same name among rows of the same fractional group.
 func (q *seq) sameDecimal(rs []int, l local) (int, bool) {
 	if l.match == Ambiguous {
 		return 0, false
 	}
 	for _, r := range rs {
-		row := q.rows[r]
-		if row.region == 0 && slices.ContainsFunc(l.titles, func(t string) bool { return slices.Contains(row.titles, t) }) {
+		if q.rows[r].region == 0 && sharesName(q.rows[r], l) {
 			return r, true
 		}
 	}

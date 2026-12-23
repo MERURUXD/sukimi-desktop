@@ -229,8 +229,8 @@ func TestSameScanlatorDuplicatesAreAmbiguous(t *testing.T) {
 	}})
 }
 
-// 5a. Fractional chapters merge only when both number and subtitle match. Different subtitles, or no subtitles on either side, leave separate rows.
-func TestDecimalsNeedEqualSubtitle(t *testing.T) {
+// 5a. Fractional chapters merge only when both number and name match, including when neither has a subtitle. Different subtitles, or a subtitle on one side only, leave separate rows.
+func TestDecimalsNeedEqualName(t *testing.T) {
 	a := source(1, "灯塔之歌", "第10话", "第10.5话 海边的约定", "第11话", "第11.5话", "第12话")
 	b := source(2, "灯塔之歌", "Ch.10", "Ch.10.5 - 海边的约定", "Ch.11", "Ch.11.5", "Ch.12")
 	c := source(3, "灯塔之歌", "第10话", "第10.5话 山中小屋", "第11话", "第12话")
@@ -239,9 +239,23 @@ func TestDecimalsNeedEqualSubtitle(t *testing.T) {
 		"= A:第10.5话 海边的约定 B:Ch.10.5 - 海边的约定",
 		"C:第10.5话 山中小屋",
 		"= A:第11话 B:Ch.11 C:第11话",
-		"A:第11.5话",
-		"B:Ch.11.5",
+		"= A:第11.5话 B:Ch.11.5",
 		"= A:第12话 B:Ch.12 C:第12话",
+	}})
+
+	// Script does not matter, and a subtitle shared by several chapters still counts as the same name.
+	a = source(1, "灯塔之歌", "第1话", "第1.5话 海边的约定", "第2话", "第2.5话 休息", "第3话", "第3.5话 休息", "第4话", "第4.5话")
+	b = source(2, "燈塔之歌", "第01話", "第1.5話 海邊的約定", "第02話", "第2.5話 休息", "第03話", "第3.5話 休息", "第04話", "第4.5話 後日談")
+	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
+		"= A:第1话 B:第01話",
+		"= A:第1.5话 海边的约定 B:第1.5話 海邊的約定",
+		"= A:第2话 B:第02話",
+		"= A:第2.5话 休息 B:第2.5話 休息",
+		"= A:第3话 B:第03話",
+		"= A:第3.5话 休息 B:第3.5話 休息",
+		"= A:第4话 B:第04話",
+		"A:第4.5话",
+		"B:第4.5話 後日談",
 	}})
 }
 
@@ -380,14 +394,16 @@ func TestSplitOnlySeasonResetIsPerVolume(t *testing.T) {
 	}
 }
 
-// Reversed part order across two sources is a crossing. Keep sources separate rather than reverse either source's reading order.
-func TestReversedPartsCross(t *testing.T) {
+// Parts listed in the opposite order are strays: they still pair up, in the first source's order.
+func TestReversedPartsFollowFirstSource(t *testing.T) {
 	forward := source(1, "灯塔之歌", "Ch.9", "Ch.10 Part 1", "Ch.10 Part 2", "Ch.11")
 	reversed := source(2, "灯塔之歌", "Ch.9", "Ch.10 Part 2", "Ch.10 Part 1", "Ch.11")
-	u := Unify(1, []Source{forward, reversed}, nil)
-	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
-		t.Errorf("members %v; want [[1] [2]]\n%s", got, show(renderAll(u, forward, reversed)))
-	}
+	check(t, renderAll(Unify(1, []Source{forward, reversed}, nil), forward, reversed), [][]string{{
+		"= A:Ch.9 B:Ch.9",
+		"= A:Ch.10 Part 1 B:Ch.10 Part 1",
+		"= A:Ch.10 Part 2 B:Ch.10 Part 2",
+		"= A:Ch.11 B:Ch.11",
+	}})
 }
 
 // Subtitle evidence counts whole chapters. Three subtitles on one split chapter still give only one match, not enough to merge a season-2-only source.
@@ -444,24 +460,27 @@ func TestAttachedPartsKeepInterveningChapter(t *testing.T) {
 	}})
 }
 
-// Matching fractional chapters with opposite relative order would cross; do not merge the sources.
-func TestReversedDecimalCrosses(t *testing.T) {
+// A fractional chapter listed out of place joins its counterpart, whether or not the chapters around it conflict.
+func TestStrayDecimalJoins(t *testing.T) {
 	a := source(1, "灯塔之歌", "Ch.1", "Ch.1.5 - 灯塔守", "Ch.2", "Ch.3")
 	b := source(2, "灯塔之歌", "Ch.1", "Ch.2", "Ch.1.5 - 灯塔守", "Ch.3")
-	u := Unify(1, []Source{a, b}, nil)
-	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
-		t.Errorf("members %v; want [[1] [2]]\n%s", got, show(renderAll(u, a, b)))
-	}
-}
+	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
+		"= A:Ch.1 B:Ch.1",
+		"= A:Ch.1.5 - 灯塔守 B:Ch.1.5 - 灯塔守",
+		"= A:Ch.2 B:Ch.2",
+		"= A:Ch.3 B:Ch.3",
+	}})
 
-// If a matching fractional chapter lies before the split parts in one source and after the whole chapter in the other, merging would reverse source order.
-func TestDecimalBeforeConflictedPartsCrosses(t *testing.T) {
-	a := source(1, "灯塔之歌", "Ch.9", "Ch.10", "Ch.10.5 灯塔守", "Ch.11")
-	b := source(2, "灯塔之歌", "Ch.9", "Ch.10.5 灯塔守", "Ch.10 Part 1", "Ch.10 Part 2", "Ch.11")
-	u := Unify(1, []Source{a, b}, nil)
-	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
-		t.Errorf("members %v; want [[1] [2]]\n%s", got, show(renderAll(u, a, b)))
-	}
+	a = source(1, "灯塔之歌", "Ch.9", "Ch.10", "Ch.10.5 灯塔守", "Ch.11")
+	b = source(2, "灯塔之歌", "Ch.9", "Ch.10.5 灯塔守", "Ch.10 Part 1", "Ch.10 Part 2", "Ch.11")
+	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
+		"= A:Ch.9 B:Ch.9",
+		"?1 A:Ch.10",
+		"?1 B:Ch.10 Part 1",
+		"?1 B:Ch.10 Part 2",
+		"= A:Ch.10.5 灯塔守 B:Ch.10.5 灯塔守",
+		"= A:Ch.11 B:Ch.11",
+	}})
 }
 
 // Detect numbering resets when one season splits its chapters and another keeps them whole.
@@ -710,12 +729,77 @@ func TestTitleDigitsAreNotChapterNumbers(t *testing.T) {
 	}})
 }
 
-// Opposite ordering of the overlapping chapters prevents the merge.
+// A few chapters or volumes listed out of place do not keep the rest of the source apart; rows follow the first source.
+func TestStraysDoNotBlockMerge(t *testing.T) {
+	a := source(1, "灯塔之歌", concat(numbered("第%d卷", 1, 2), numbered("第%d话", 1, 6))...)
+	b := source(2, "灯塔之歌", "第01話", "第02話", "第04話", "番外 雨夜", "第03話", "第05話", "第06話", "第01卷", "第02卷")
+	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
+		"= A:第1卷 B:第01卷",
+		"= A:第2卷 B:第02卷",
+		"= A:第1话 B:第01話",
+		"= A:第2话 B:第02話",
+		"B:番外 雨夜",
+		"= A:第3话 B:第03話",
+		"= A:第4话 B:第04話",
+		"= A:第5话 B:第05話",
+		"= A:第6话 B:第06話",
+	}})
+}
+
+// A stray under another name may only share the number by accident. Keep it where its source lists it, in conflict with its counterpart.
+func TestStrayUnderAnotherNameConflicts(t *testing.T) {
+	a := source(1, "灯塔之歌", numbered("第%d话", 1, 6)...)
+	b := source(2, "灯塔之歌", "第1话", "人气投票5", "第2话", "第3话", "第4话", "第6话")
+	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
+		"= A:第1话 B:第1话",
+		"?1 B:人气投票5",
+		"= A:第2话 B:第2话",
+		"= A:第3话 B:第3话",
+		"= A:第4话 B:第4话",
+		"?1 A:第5话",
+		"= A:第6话 B:第6话",
+	}})
+}
+
+// Sources whose orders mostly disagree stay apart, as do sources aligned by an inferred offset that disagree at all.
 func TestCrossingOrderStaysApart(t *testing.T) {
-	a := source(1, "灯塔之歌", numbered("第%d话", 1, 5)...)
-	b := source(2, "灯塔之歌", "第1话", "第2话", "第4话", "第3话", "第5话")
+	a := source(1, "灯塔之歌", numbered("第%d话", 1, 6)...)
+	b := source(2, "灯塔之歌", "第4话", "第5话", "第6话", "第1话", "第2话", "第3话")
 	if got := members(Unify(1, []Source{a, b}, nil)); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
 		t.Errorf("members %v; want [[1] [2]]", got)
+	}
+	a = source(1, "灯塔之歌", "第11话 出航", "第12话 雾中信号", "第13话 旧灯塔", "第14话 潮汐表", "第15话 守夜人")
+	b = source(2, "灯塔之歌", "第1话 出航", "第2话 雾中信号", "第4话 潮汐表", "第3话 旧灯塔", "第5话 守夜人")
+	if got := members(Unify(1, []Source{a, b}, nil)); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
+		t.Errorf("offset members %v; want [[1] [2]]", got)
+	}
+}
+
+// A number that counts volumes or copies is not a chapter number, so it neither conflicts with that chapter nor crosses it.
+func TestCountsAreNotChapterNumbers(t *testing.T) {
+	a := source(1, "灯塔之歌", concat([]string{"100万部突破", "第1卷"}, numbered("第%d话", 1, 3), []string{"01卷附录", "5周年纪念"}, numbered("第%d话", 4, 5))...)
+	b := source(2, "燈塔之歌", concat([]string{"第01卷"}, numbered("第%02d話", 1, 4), []string{"100萬部突破", "第05話", "1卷附錄"})...)
+	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
+		"A:100万部突破",
+		"= A:第1卷 B:第01卷",
+		"= A:第1话 B:第01話",
+		"= A:第2话 B:第02話",
+		"= A:第3话 B:第03話",
+		"A:01卷附录",
+		"A:5周年纪念",
+		"= A:第4话 B:第04話",
+		"B:100萬部突破",
+		"= A:第5话 B:第05話",
+		"B:1卷附錄",
+	}})
+	for name, want := range map[string]label{
+		"12卷末附录":    {kind: Regular, num: 12 * whole, title: "卷末附录"},
+		"3万圣节":      {kind: Regular, num: 3 * whole, title: "万圣节"},
+		"第12话 卷末附录": {kind: Regular, num: 12 * whole, title: "卷末附录"},
+	} {
+		if got := parse("", name); got != want {
+			t.Errorf("parse(%q) = %+v; want %+v", name, got, want)
+		}
 	}
 }
 
