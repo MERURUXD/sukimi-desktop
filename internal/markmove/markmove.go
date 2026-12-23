@@ -51,15 +51,14 @@ func MakeWithGroups(from, to Side, found map[int]int, groups []backend.WorkMarkG
 	}
 	cats := categoryMap(from.Categories, to.Categories)
 	sources := sourceMap(from.Origins, to.Origins)
-	put := func(key, value string) {
-		if _, ok := to.Marks[key]; ok {
-			p.Kept++
-			return
-		}
-		p.Set = append(p.Set, backend.MetaEntry{Key: key, Value: value})
-		p.Moved++
+	type pendingMark struct {
+		feature string
+		target  target
+		values  map[string]string
 	}
-	for key, value := range from.Marks {
+	pending := make(map[string]*pendingMark)
+	for _, key := range slices.Sorted(maps.Keys(from.Marks)) {
+		value := from.Marks[key]
 		feature, target, ok := parse(key)
 		if !ok {
 			p.Unknown++
@@ -91,8 +90,35 @@ func MakeWithGroups(from, to Side, found map[int]int, groups []backend.WorkMarkG
 			p.Unmatched++
 			continue
 		}
-		put(target.key(feature, mapped), value)
+		dstKey := target.key(feature, mapped)
+		item := pending[dstKey]
+		if item == nil {
+			item = &pendingMark{feature: feature, target: target, values: make(map[string]string)}
+			pending[dstKey] = item
+		}
+		item.values[key] = value
 	}
+	for _, dstKey := range slices.Sorted(maps.Keys(pending)) {
+		if _, ok := to.Marks[dstKey]; ok {
+			p.Kept++
+			continue
+		}
+		item := pending[dstKey]
+		var value string
+		if len(item.values) == 1 {
+			for _, v := range item.values {
+				value = v
+			}
+		} else {
+			value = mergeDestinationValue(item.feature, item.target, item.values)
+			if value == "" {
+				continue
+			}
+		}
+		p.Set = append(p.Set, backend.MetaEntry{Key: dstKey, Value: value})
+		p.Moved++
+	}
+	shelvedDst := make(map[int]bool)
 	for _, c := range from.Categories {
 		if _, shelved := c.Meta[marks.ShelfKey]; !shelved {
 			continue
@@ -108,6 +134,10 @@ func MakeWithGroups(from, to Side, found map[int]int, groups []backend.WorkMarkG
 			p.Unmatched++
 			continue
 		}
+		if shelvedDst[id] {
+			continue
+		}
+		shelvedDst[id] = true
 		if shelvedOn(to.Categories, id) {
 			p.Kept++
 			continue
@@ -117,6 +147,50 @@ func MakeWithGroups(from, to Side, found map[int]int, groups []backend.WorkMarkG
 	}
 	p.addWorkEdits(grouped, manga)
 	return p
+}
+
+// mergeDestinationValue resolves colliding source marks mapped to the same ungrouped destination key,
+// following the same feature rules as mergeWorkValue and marks.ParseNSFW.
+func mergeDestinationValue(feature string, t target, values map[string]string) string {
+	switch feature {
+	case marks.Favorite, marks.Later:
+		latest := int64(-1)
+		for _, at := range marks.Times(feature, values) {
+			latest = max(latest, at)
+		}
+		if latest >= 0 {
+			return strconv.FormatInt(latest, 10)
+		}
+	case marks.Tags:
+		return mergeWorkTags(values)
+	case marks.NSFW:
+		parsed := marks.ParseNSFW(values)
+		switch t.kind {
+		case 'm':
+			for _, hidden := range parsed.Manga {
+				if hidden {
+					return "1"
+				}
+			}
+			if len(parsed.Manga) == len(values) {
+				return "0"
+			}
+		case 's':
+			for _, hidden := range parsed.Sources {
+				if hidden {
+					return "1"
+				}
+			}
+			if len(parsed.Sources) == len(values) {
+				return "0"
+			}
+		case 'c':
+			if len(parsed.Categories) > 0 {
+				return "1"
+			}
+		}
+	}
+	return ""
 }
 
 // Unplaced returns the sorted, distinct source manga IDs referenced by recognized marks that cannot be matched using the two library indexes.
@@ -198,14 +272,14 @@ func mangaMap(from, to backend.OriginIndex) map[string]int {
 
 func sourceMap(from, to backend.OriginIndex) map[string]string {
 	byMihon := map[string]string{}
-	for src, ids := range to.Mihon {
-		for _, mihon := range ids {
+	for _, src := range slices.Sorted(maps.Keys(to.Mihon)) {
+		for _, mihon := range to.Mihon[src] {
 			byMihon[mihon] = src
 		}
 	}
 	out := map[string]string{}
-	for src, ids := range from.Mihon {
-		for _, mihon := range ids {
+	for _, src := range slices.Sorted(maps.Keys(from.Mihon)) {
+		for _, mihon := range from.Mihon[src] {
 			if id, ok := byMihon[mihon]; ok {
 				out[src] = id
 				break

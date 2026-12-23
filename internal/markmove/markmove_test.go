@@ -1,11 +1,15 @@
 package markmove
 
 import (
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	suwayomibackend "github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 // Source (Suwayomi) uses Mihon source IDs directly. Entries 5 and 6 use source 7001; entry 9 belongs to removed source 7009.
@@ -132,5 +136,305 @@ func TestMakeUsesFoundManga(t *testing.T) {
 	}
 	if !slices.ContainsFunc(p.Set, func(e backend.MetaEntry) bool { return e.Key == "sukimi.later.120" && e.Value == "1700000002" }) {
 		t.Fatalf("set = %+v", p.Set)
+	}
+}
+
+func collidingSides() (Side, Side) {
+	from := Side{
+		Origins: backend.OriginIndex{
+			Manga: []backend.MangaOrigin{
+				{ID: 5, Source: "7001", URL: "/m/fog"},
+				{ID: 15, Source: "7002", URL: "/m/fog"},
+			},
+			Mihon: map[string][]string{
+				"7001": {"7001"},
+				"7002": {"7002"},
+			},
+		},
+		Categories: []backend.Category{
+			{ID: 1, Default: true},
+			{ID: 2, Default: true},
+		},
+		Marks: map[string]string{},
+	}
+	to := Side{
+		Origins: backend.OriginIndex{
+			Manga: []backend.MangaOrigin{
+				{ID: 105, Source: "41", URL: "/m/fog"},
+			},
+			Mihon: map[string][]string{
+				"41": {"7001", "7002"},
+			},
+		},
+		Categories: []backend.Category{
+			{ID: 9, Default: true},
+		},
+		Marks: map[string]string{},
+	}
+	return from, to
+}
+
+func assertUniqueSetKeys(t *testing.T, set []backend.MetaEntry) {
+	t.Helper()
+	seen := make(map[string]bool, len(set))
+	for _, e := range set {
+		if seen[e.Key] {
+			t.Fatalf("duplicate destination key %q in Plan.Set: %+v", e.Key, set)
+		}
+		seen[e.Key] = true
+	}
+}
+
+func TestMakeWithGroupsDeduplicatesAndMergesConflictingDestinationKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		marks    map[string]string
+		wantSet  []backend.MetaEntry
+		wantMove int
+	}{
+		{
+			name: "later keeps latest timestamp",
+			marks: map[string]string{
+				"sukimi.later.5":  "1700000010",
+				"sukimi.later.15": "1700000025",
+			},
+			wantSet:  []backend.MetaEntry{{Key: "sukimi.later.105", Value: "1700000025"}},
+			wantMove: 1,
+		},
+		{
+			name: "favorite keeps latest including zero and ignores invalid",
+			marks: map[string]string{
+				"sukimi.favorite.5":  "0",
+				"sukimi.favorite.15": "not-a-time",
+			},
+			wantSet:  []backend.MetaEntry{{Key: "sukimi.favorite.105", Value: "0"}},
+			wantMove: 1,
+		},
+		{
+			name: "later omits when all conflicting values are malformed",
+			marks: map[string]string{
+				"sukimi.later.5":  "bad",
+				"sukimi.later.15": "-10",
+			},
+			wantSet:  nil,
+			wantMove: 0,
+		},
+		{
+			name: "tags unions add over hide in deterministic ID order",
+			marks: map[string]string{
+				"sukimi.tags.5":  `{"add":["雾","Forest"],"hide":["森林","北"]}`,
+				"sukimi.tags.15": `{"add":["forest","森林"],"hide":["雾","海"]}`,
+			},
+			wantSet:  []backend.MetaEntry{{Key: "sukimi.tags.105", Value: `{"add":["雾","Forest","森林"],"hide":["北","海"]}`}},
+			wantMove: 1,
+		},
+		{
+			name: "tags falls back to valid entry when peer is malformed JSON",
+			marks: map[string]string{
+				"sukimi.tags.5":  `{"add":`,
+				"sukimi.tags.15": `{"add":["治愈"],"hide":[]}`,
+			},
+			wantSet:  []backend.MetaEntry{{Key: "sukimi.tags.105", Value: `{"add":["治愈"],"hide":[]}`}},
+			wantMove: 1,
+		},
+		{
+			name: "tags omits when all colliding values are malformed JSON",
+			marks: map[string]string{
+				"sukimi.tags.5":  `{broken`,
+				"sukimi.tags.15": `null`,
+			},
+			wantSet:  nil,
+			wantMove: 0,
+		},
+		{
+			name: "manga NSFW manual hide prevails over manual allow",
+			marks: map[string]string{
+				"sukimi.nsfw.m.5":  "0",
+				"sukimi.nsfw.m.15": "1",
+			},
+			wantSet:  []backend.MetaEntry{{Key: "sukimi.nsfw.m.105", Value: "1"}},
+			wantMove: 1,
+		},
+		{
+			name: "manga NSFW unanimous manual allow emits 0",
+			marks: map[string]string{
+				"sukimi.nsfw.m.5":  "0",
+				"sukimi.nsfw.m.15": "0",
+			},
+			wantSet:  []backend.MetaEntry{{Key: "sukimi.nsfw.m.105", Value: "0"}},
+			wantMove: 1,
+		},
+		{
+			name: "manga NSFW allow with malformed peer inherits instead of allowing",
+			marks: map[string]string{
+				"sukimi.nsfw.m.5":  "0",
+				"sukimi.nsfw.m.15": "allow",
+			},
+			wantSet:  nil,
+			wantMove: 0,
+		},
+		{
+			name: "manga NSFW hide prevails over malformed peer",
+			marks: map[string]string{
+				"sukimi.nsfw.m.5":  "1",
+				"sukimi.nsfw.m.15": "allow",
+			},
+			wantSet:  []backend.MetaEntry{{Key: "sukimi.nsfw.m.105", Value: "1"}},
+			wantMove: 1,
+		},
+		{
+			name: "source NSFW manual hide prevails over manual allow",
+			marks: map[string]string{
+				"sukimi.nsfw.s.7001": "0",
+				"sukimi.nsfw.s.7002": "1",
+			},
+			wantSet:  []backend.MetaEntry{{Key: "sukimi.nsfw.s.41", Value: "1"}},
+			wantMove: 1,
+		},
+		{
+			name: "source NSFW unanimous manual allow emits 0",
+			marks: map[string]string{
+				"sukimi.nsfw.s.7001": "0",
+				"sukimi.nsfw.s.7002": "0",
+			},
+			wantSet:  []backend.MetaEntry{{Key: "sukimi.nsfw.s.41", Value: "0"}},
+			wantMove: 1,
+		},
+		{
+			name: "source NSFW allow with malformed peer inherits instead of allowing",
+			marks: map[string]string{
+				"sukimi.nsfw.s.7001": "0",
+				"sukimi.nsfw.s.7002": "bad",
+			},
+			wantSet:  nil,
+			wantMove: 0,
+		},
+		{
+			name: "category NSFW accepts 1 and ignores invalid peer",
+			marks: map[string]string{
+				"sukimi.nsfw.c.1": "0",
+				"sukimi.nsfw.c.2": "1",
+			},
+			wantSet:  []backend.MetaEntry{{Key: "sukimi.nsfw.c.9", Value: "1"}},
+			wantMove: 1,
+		},
+		{
+			name: "category NSFW omits when no colliding value is 1",
+			marks: map[string]string{
+				"sukimi.nsfw.c.1": "0",
+				"sukimi.nsfw.c.2": "bad",
+			},
+			wantSet:  nil,
+			wantMove: 0,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			from, to := collidingSides()
+			from.Marks = tc.marks
+			p := MakeWithGroups(from, to, nil, nil)
+			assertUniqueSetKeys(t, p.Set)
+			if !slices.Equal(p.Set, tc.wantSet) || p.Moved != tc.wantMove || p.Kept != 0 || p.Unmatched != 0 || p.Unknown != 0 {
+				t.Fatalf("plan = %+v, want Set=%+v Moved=%d", p, tc.wantSet, tc.wantMove)
+			}
+			// Applying the plan and replanning must be a no-op with matching Kept count.
+			for _, e := range p.Set {
+				to.Marks[e.Key] = e.Value
+			}
+			again := MakeWithGroups(from, to, nil, nil)
+			if len(again.Set) != 0 || again.Moved != 0 || again.Kept != p.Moved+p.Kept {
+				t.Fatalf("replan = %+v, want empty Set, Moved=0, Kept=%d", again, p.Moved+p.Kept)
+			}
+		})
+	}
+}
+
+func TestMakeWithGroupsDeterministicAcrossRepeatedRuns(t *testing.T) {
+	from, to := collidingSides()
+	from.Marks = map[string]string{
+		"sukimi.later.5":     "1700000010",
+		"sukimi.later.15":    "1700000025",
+		"sukimi.favorite.5":  "1700000030",
+		"sukimi.favorite.15": "1700000005",
+		"sukimi.tags.5":      `{"add":["治愈","日常"],"hide":["悬疑"]}`,
+		"sukimi.tags.15":     `{"add":["悬疑"],"hide":["治愈","校园"]}`,
+		"sukimi.nsfw.m.5":    "0",
+		"sukimi.nsfw.m.15":   "1",
+		"sukimi.nsfw.s.7001": "0",
+		"sukimi.nsfw.s.7002": "1",
+		"sukimi.nsfw.c.1":    "1",
+		"sukimi.nsfw.c.2":    "0",
+	}
+	first := MakeWithGroups(from, to, nil, nil)
+	assertUniqueSetKeys(t, first.Set)
+	if first.Moved != len(first.Set) {
+		t.Fatalf("Moved = %d, len(Set) = %d", first.Moved, len(first.Set))
+	}
+	for range 30 {
+		got := MakeWithGroups(from, to, nil, nil)
+		assertUniqueSetKeys(t, got.Set)
+		if !slices.Equal(got.Set, first.Set) || got.Moved != first.Moved || got.Kept != first.Kept ||
+			got.Unmatched != first.Unmatched || got.Unknown != first.Unknown {
+			t.Fatalf("non-deterministic plan: got %+v, want %+v", got, first)
+		}
+	}
+}
+
+func TestMakeWithGroupsExistingDestinationSkippedOnceOnCollision(t *testing.T) {
+	from, to := collidingSides()
+	from.Marks = map[string]string{
+		"sukimi.nsfw.m.5":    "0",
+		"sukimi.nsfw.m.15":   "1",
+		"sukimi.nsfw.s.7001": "0",
+		"sukimi.nsfw.s.7002": "1",
+	}
+	from.Categories = []backend.Category{
+		{ID: 1, Default: true, Meta: map[string]string{marks.ShelfKey: "1"}},
+		{ID: 2, Default: true, Meta: map[string]string{marks.ShelfKey: "1"}},
+	}
+	to.Marks["sukimi.nsfw.m.105"] = "0"
+	to.Marks["sukimi.nsfw.s.41"] = "0"
+	p := MakeWithGroups(from, to, nil, nil)
+	if len(p.Set) != 0 || !slices.Equal(p.Shelve, []int{9}) || p.Moved != 1 || p.Kept != 2 {
+		t.Fatalf("plan = %+v, want empty Set, Shelve=[9], Moved=1, Kept=2", p)
+	}
+	to.Categories[0].Meta = map[string]string{marks.ShelfKey: "1"}
+	again := MakeWithGroups(from, to, nil, nil)
+	if len(again.Set) != 0 || len(again.Shelve) != 0 || again.Moved != 0 || again.Kept != p.Moved+p.Kept {
+		t.Fatalf("replan = %+v, want Moved=0, Kept=%d", again, p.Moved+p.Kept)
+	}
+}
+
+func TestMakeWithGroupsPlanPassesSuwayomiSetGlobalMeta(t *testing.T) {
+	from, to := collidingSides()
+	from.Marks = map[string]string{
+		"sukimi.later.5":     "1700000010",
+		"sukimi.later.15":    "1700000025",
+		"sukimi.tags.5":      `{"add":["雾"],"hide":[]}`,
+		"sukimi.tags.15":     `{"add":["海"],"hide":[]}`,
+		"sukimi.nsfw.m.5":    "0",
+		"sukimi.nsfw.m.15":   "1",
+		"sukimi.nsfw.s.7001": "0",
+		"sukimi.nsfw.s.7002": "1",
+	}
+	p := MakeWithGroups(from, to, nil, nil)
+	assertUniqueSetKeys(t, p.Set)
+
+	fake := apitest.New("NONE")
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+	sess := suwayomibackend.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, func() {})
+	if err := sess.SetGlobalMeta(t.Context(), p.Set); err != nil {
+		t.Fatalf("Suwayomi SetGlobalMeta rejected planned edits: %v (Set=%+v)", err, p.Set)
+	}
+	for _, f := range Features {
+		got, err := sess.GlobalMeta(t.Context(), marks.Prefix(f))
+		if err != nil {
+			t.Fatalf("GlobalMeta(%q) failed: %v", f, err)
+		}
+		for _, e := range p.Set {
+			if strings.HasPrefix(e.Key, marks.Prefix(f)) && got[e.Key] != e.Value {
+				t.Errorf("stored %s = %q, want %q", e.Key, got[e.Key], e.Value)
+			}
+		}
 	}
 }
