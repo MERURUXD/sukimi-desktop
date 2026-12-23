@@ -350,7 +350,7 @@ func (a *app) downloadsView() {
 					})
 					ui.Dynamic(func() {
 						epoch.Get()
-						q.bar.inFlow(&q.list, "downloads-ctrl", 0, func() { a.downloadsStatus(q) }, func() { a.downloadsTools(q) })
+						q.bar.inFlow(&q.list, "downloads-ctrl", func() { a.downloadsStatus(q) }, func() { a.downloadsTools(q) })
 					})
 				})
 			case 3:

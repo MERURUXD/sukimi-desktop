@@ -1,0 +1,237 @@
+package app
+
+import (
+	"fmt"
+	"image"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/MERURUXD/sukimi-desktop/locales"
+)
+
+// rect finds a button or field as assistive technology does, which passes over its tooltip.
+func (h *harness) rect(label string) ui.Rect {
+	h.t.Helper()
+	for _, n := range h.tt.AccessAll() {
+		if n.Name == label && (n.Role == ui.RoleButton || n.Role == ui.RoleTextField) {
+			return n.Bounds
+		}
+	}
+	h.t.Fatalf("could not find %q; visible text: %q", label, h.tt.Texts())
+	return ui.Rect{}
+}
+
+func searchLibrary(t *testing.T) *harness {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 12
+	h.tt.Resize(float32(1280), float32(700))
+	h.connect()
+	h.until("library", func() bool { return len(h.a.visible) == 12 })
+	h.tt.Advance(time.Second)
+	return h
+}
+
+func TestSearchRevealCoversButtons(t *testing.T) {
+	h := searchLibrary(t)
+	button, sort, check := h.rect(zh.LibrarySearch()), h.rect(zh.LibrarySort()), h.rect(zh.LibraryCheckUpdates())
+	if button.W != ctrlH {
+		t.Errorf("closed search is %v wide, want a %v button", button.W, ctrlH)
+	}
+	h.click(zh.LibrarySearch())
+	h.tt.Advance(time.Second)
+	if !h.tt.Focused(zh.LibrarySearch()) {
+		t.Fatal("opening the search should focus its field")
+	}
+	field := h.rect(zh.LibrarySearch())
+	if field.X < button.X || field.X > button.X+ctrlH || field.X+field.W < check.X {
+		t.Errorf("open field %+v should run from the button %+v over the last control %+v", field, button, check)
+	}
+	before := h.a.shelf.desc
+	h.tt.ClickAt(ui.Point{X: sort.X + sort.W/2, Y: sort.Y + sort.H/2})
+	h.tt.Advance(time.Second)
+	if !h.tt.Focused(zh.LibrarySearch()) || h.a.shelf.desc != before {
+		t.Error("a press where the sort button was should reach the open field")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	if r := h.rect(zh.LibrarySearch()); r != button {
+		t.Errorf("Escape should close the field back to %+v, got %+v", button, r)
+	}
+	if !h.tt.Focused(zh.LibrarySearch()) {
+		t.Error("Escape should leave the focus on the search button")
+	}
+	if r := h.rect(zh.LibrarySort()); r != sort {
+		t.Errorf("sort button moved from %+v to %+v", sort, r)
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	h.tt.Advance(time.Second)
+	typeKeys(h.tt, "1")
+	if h.a.shelf.query != "1" {
+		t.Errorf("the keyboard should open the search and type into it, got %q", h.a.shelf.query)
+	}
+}
+
+func TestSearchRevealKeepsQueryBesideButtons(t *testing.T) {
+	h := searchLibrary(t)
+	sort := h.rect(zh.LibrarySort())
+	h.search("虚构作品 12")
+	h.tt.Advance(time.Second)
+	h.tt.ClickAt(ui.Point{X: 900, Y: 680})
+	h.tt.Advance(time.Second)
+	if h.tt.Focused(zh.LibrarySearch()) {
+		t.Fatal("a press outside should take the focus from the field")
+	}
+	field := h.rect(zh.LibrarySearch())
+	if field.W < 40 || field.X+field.W > sort.X {
+		t.Errorf("closed field with a query is %+v, want it readable left of the sort button %+v", field, sort)
+	}
+	if r := h.rect(zh.LibrarySort()); r != sort {
+		t.Errorf("sort button moved from %+v to %+v", sort, r)
+	}
+	h.click(zh.LibraryMultiSelect())
+	if !h.a.picking {
+		t.Error("the controls should work beside a query")
+	}
+	h.click(zh.LibraryMultiSelect())
+	h.click(zh.CommonClearSearch())
+	h.tt.Advance(time.Second)
+	if r := h.rect(zh.LibrarySearch()); h.a.shelf.query != "" || r.W != ctrlH {
+		t.Errorf("clearing should bring the button back, got query %q and %+v", h.a.shelf.query, r)
+	}
+	h.search("1")
+	h.click(zh.CommonClearSearch())
+	h.tt.Advance(time.Second)
+	if !h.tt.Focused(zh.LibrarySearch()) {
+		t.Error("clearing an open field should keep it open")
+	}
+}
+
+// A reversal on the way must end like a plain open or close.
+func TestSearchRevealReverses(t *testing.T) {
+	h := searchLibrary(t)
+	button := h.rect(zh.LibrarySearch())
+	for range 3 {
+		h.click(zh.LibrarySearch())
+		h.tt.Advance(80 * time.Millisecond)
+		h.tt.Key(0, ui.KeyEscape)
+		h.tt.Advance(48 * time.Millisecond)
+	}
+	h.tt.Advance(time.Second)
+	if r := h.rect(zh.LibrarySearch()); r != button {
+		t.Errorf("search settled at %+v, want %+v", r, button)
+	}
+	h.click(zh.LibrarySort())
+	h.until("sort menu", func() bool { return h.tt.HasText(librarySortLabel(zh, librarySorts[1].key)) })
+}
+
+// The pointer rests on the field it opened; the hover wash would turn the glass into the color of the page.
+func TestSearchRevealStaysBrightUnderPointer(t *testing.T) {
+	useGlassStyle(t, glassRegular)
+	h := searchLibrary(t)
+	h.tt.SetDark(false)
+	r := h.rect(zh.LibrarySearch())
+	h.click(zh.LibrarySearch())
+	h.tt.Advance(time.Second)
+	x, y := int(r.X+r.W/2), int(r.Y+5)
+	fullGlass(t)
+	setForTest(t, &glassTestClips, samplePointClips(image.Pt(x, y)))
+	h.tt.MoveTo(ui.Point{X: r.X + r.W/2 + 1, Y: r.Y + r.H/2})
+	h.tt.Advance(time.Second)
+	img := h.tt.Image()
+	if field, page := img.RGBAAt(x, y), img.RGBAAt(int(r.X)-6, y); colorGap(field, page) < 6 {
+		t.Errorf("open field is %v on a page of %v; it should stand out", field, page)
+	}
+}
+
+func TestSearchRevealFitsNarrowWindow(t *testing.T) {
+	for _, lang := range []string{"zh-Hans", "en"} {
+		t.Run(lang, func(t *testing.T) {
+			h := searchLibrary(t)
+			h.tt.SetLocale(lang)
+			m := locales.In(lang)
+			h.tt.Resize(860, 700)
+			check := func(label, tab string) {
+				t.Helper()
+				h.until(label, func() bool { _, ok := h.tt.Find(label); return ok })
+				h.click(label)
+				h.tt.Advance(time.Second)
+				r := h.rect(label)
+				if r.W < 120 || r.X+r.W > 860-shelfRight {
+					t.Errorf("open %q is %+v, want it usable inside the page", label, r)
+				}
+				if tb, ok := h.tt.Find(tab); tab != "" && ok && tb.X+tb.W > r.X {
+					t.Errorf("open %q at %+v overlaps tab %q at %+v", label, r, tab, tb)
+				}
+			}
+			check(m.LibrarySearch(), "")
+			h.post(act(func() { h.a.section = sectionHistory }))
+			check(m.HistorySearch(), m.HistoryUnfinished())
+		})
+	}
+}
+
+// TestSearchRevealVideo records the library toolbar at its real speed: open and close, then with a query, then a quick reversal.
+// Set SUKIMI_SEARCH_VIDEO to a directory to enable it; it needs ffmpeg and shades glass on the CPU.
+func TestSearchRevealVideo(t *testing.T) {
+	dir := os.Getenv("SUKIMI_SEARCH_VIDEO")
+	if dir == "" {
+		t.Skip("Only exports previews when SUKIMI_SEARCH_VIDEO is set")
+	}
+	const width = 960
+	strip := ui.Rect{X: pageLeft - 16, Y: 74, W: width - pageLeft + 16, H: 72}
+	for _, dark := range []bool{false, true} {
+		useGlassStyle(t, glassRegular)
+		h := searchLibrary(t)
+		h.tt.Resize(width, 700)
+		h.tt.SetScale(2)
+		h.tt.SetDark(dark)
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		h.tt.Advance(time.Second)
+		fullGlass(t)
+		setForTest(t, &glassTestClips, []ui.Rect{strip})
+		tmp, n := t.TempDir(), 0
+		play := func(frames int) {
+			for range frames {
+				h.tt.Frame()
+				writePNG(t, filepath.Join(tmp, fmt.Sprintf("%04d.png", n)), cropDIP(h.tt, width, strip.X, strip.Y, strip.W, strip.H))
+				n++
+			}
+		}
+		center := h.rect(zh.LibrarySearch()).Center()
+		outside := ui.Point{X: 700, Y: 690}
+		press := func(p ui.Point, frames int) {
+			h.tt.MoveTo(p)
+			h.tt.Press(p, 0)
+			play(4)
+			h.tt.Release(p)
+			play(frames)
+		}
+		play(30)
+		press(center, 70)
+		h.tt.Key(0, ui.KeyEscape)
+		play(70)
+		press(center, 50)
+		for _, r := range "虚构作品" {
+			typeKeys(h.tt, string(r))
+			play(9)
+		}
+		play(30)
+		press(outside, 70)
+		h.click(zh.CommonClearSearch())
+		play(60)
+		press(center, 6)
+		h.tt.Key(0, ui.KeyEscape)
+		play(60)
+		name := "search-" + pickString(dark, "dark", "light")
+		cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", "62.5", // Tester.Frame moves 16 ms.
+			"-i", filepath.Join(tmp, "%04d.png"), "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p", filepath.Join(dir, name+".mp4"))
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("ffmpeg %s: %v: %s", name, err, b)
+		}
+	}
+}

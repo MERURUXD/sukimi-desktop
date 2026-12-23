@@ -366,6 +366,8 @@ type kitInputOpts struct {
 	Disabled    bool
 	DisabledFn  func() bool
 	Password    bool
+	Bare        bool   // No surface or glyph: searchReveal draws them around the input.
+	OnEscape    func() // Runs on Escape in an empty field.
 }
 
 // kitTextInput is the shared borderless capsule input: darken the fill on hover and brighten and outline it on focus.
@@ -401,6 +403,9 @@ func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.T
 	if opts.Icon != nil {
 		padL = 12
 	}
+	if opts.Bare {
+		opts.Icon, padL = nil, ctrlH-2
+	}
 
 	rowHovered := ui.NewSignal(false)
 	row = ui.Row().Style(
@@ -420,42 +425,44 @@ func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.T
 		row.Style(s.MinWidth(0))
 	}
 
-	row.Style(s.Dynamic(func() s.Attr {
-		focused := row.FocusWithin()
-		disabled := isDisabled()
-		invalid := isInvalid()
-		bg := tk.SurfaceSubtle
-		if opts.FillFn != nil {
-			if f := opts.FillFn(); f.A > 0 {
-				bg = f
+	if !opts.Bare {
+		row.Style(s.Dynamic(func() s.Attr {
+			focused := row.FocusWithin()
+			disabled := isDisabled()
+			invalid := isInvalid()
+			bg := tk.SurfaceSubtle
+			if opts.FillFn != nil {
+				if f := opts.FillFn(); f.A > 0 {
+					bg = f
+				}
+			} else if opts.Fill.A > 0 {
+				bg = opts.Fill
 			}
-		} else if opts.Fill.A > 0 {
-			bg = opts.Fill
-		}
-		border := s.Transparent
-		if tk.HighContrast {
-			border = tk.Border
-		}
-		if !disabled && !focused && rowHovered.Get() {
-			bg, border = bg.Mix(tk.SurfaceSelected, 0.5), tk.Border
-		}
-		if focused {
-			bg, border = tk.SurfaceElevated, tk.BorderStrong
-		}
-		if invalid {
-			border = tk.Danger
-			if !focused {
-				bg = tk.DangerWash
+			border := s.Transparent
+			if tk.HighContrast {
+				border = tk.Border
 			}
+			if !disabled && !focused && rowHovered.Get() {
+				bg, border = bg.Mix(tk.SurfaceSelected, 0.5), tk.Border
+			}
+			if focused {
+				bg, border = tk.SurfaceElevated, tk.BorderStrong
+			}
+			if invalid {
+				border = tk.Danger
+				if !focused {
+					bg = tk.DangerWash
+				}
+			}
+			op := float32(1)
+			if disabled {
+				op = 0.48
+			}
+			return s.Of(s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Opacity(op))
+		}))
+		if !prefs.ReduceMotion {
+			row.Style(ui.Animate(&kitColorTransition))
 		}
-		op := float32(1)
-		if disabled {
-			op = 0.48
-		}
-		return s.Of(s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Opacity(op))
-	}))
-	if !prefs.ReduceMotion {
-		row.Style(ui.Animate(&kitColorTransition))
 	}
 
 	clear := act(func() {
@@ -489,10 +496,17 @@ func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.T
 		}
 		in.Disabled(isDisabled)
 		in.Style(s.FontSize(fontBody), s.Grow(1), s.MinWidth(0), s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent))
-		if opts.Search {
+		if opts.Search || opts.OnEscape != nil {
 			in.OnKey(func(e ui.KeyEvent) bool {
-				if e.Mods == 0 && e.Key == ui.KeyEscape && sig.Peek() != "" {
+				if e.Mods != 0 || e.Key != ui.KeyEscape {
+					return false
+				}
+				if opts.Search && sig.Peek() != "" {
 					clear()
+					return true
+				}
+				if opts.OnEscape != nil && sig.Peek() == "" {
+					opts.OnEscape()
 					return true
 				}
 				return false
@@ -508,6 +522,9 @@ func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.T
 			b := ui.ButtonBase().Key("clear").Style(s.Width(d), s.Height(d), s.Radius(d/2), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 				s.Hover(s.Background(tk.SurfaceSelected)))
 			b.OnHover(clearHov.Set)
+			if opts.Bare {
+				b.KeepFocus() // Losing the focus would close the field around it.
+			}
 			if opts.Search {
 				b.Label(m.CommonClearSearch()).Tooltip(m.CommonClearSearchShortcut())
 			} else {
