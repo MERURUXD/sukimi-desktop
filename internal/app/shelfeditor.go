@@ -106,8 +106,8 @@ func (a *app) newShelfEditor() *shelfEditor {
 }
 
 func (a *app) openNewSmartShelf() {
-	if !a.smartShelfBusy() {
-		a.shelfManage.show(shelfKey{}, shelfRowPlain)
+	if !a.shelfManageBusy() {
+		a.shelfManage.showFor(shelfKey{}, shelfRowPlain, true)
 		a.shelfEditor = a.newShelfEditor()
 	}
 }
@@ -123,10 +123,10 @@ func (a *app) storedSmartShelf(id int64) (backend.SmartShelfResult, bool) {
 
 func (a *app) editSmartShelf(b bookshelf) {
 	stored, ok := a.storedSmartShelf(b.key.id)
-	if !ok || a.smartShelfOff() {
+	if !ok || a.shelfManageBusy() {
 		return
 	}
-	a.shelfManage.show(shelfKey{}, shelfRowPlain)
+	a.shelfManage.showFor(shelfKey{}, shelfRowPlain, true)
 	e := a.newShelfEditor()
 	e.id, e.revision = stored.ID, stored.Revision
 	e.base = a.shelfDraftOf(b)
