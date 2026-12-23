@@ -660,10 +660,7 @@ func (a *app) libraryView() {
 						ui.Show(live(func() bool { return a.libraryErr != nil && !a.busy }), func() {
 							pageProblem(a.libraryErr(m), act(a.loadLibrary))
 						})
-						var sortW func() float32
-						tools := a.shelfBar.inFlow(&a.shelfList, "shelf-ctrl", shelfToolsFixedW, a.libraryTabs, func() { sortW = a.libraryTools() })
-						// Reserve the sort button's measured width because it changes with the label.
-						tools.Style(style.MinWidth(func() float32 { return shelfToolsFixedW + sortW() }))
+						a.shelfBar.inFlow(&a.shelfList, "shelf-ctrl", a.libraryTabs, a.libraryTools)
 					})
 				case 1:
 					ui.Dynamic(func() {
@@ -1223,8 +1220,8 @@ func applyInFlowLeftClip(leftRow, spacer ui.Element) {
 	}))
 }
 
-// Passing zero for rightMin leaves the right-hand controls at their natural width.
-func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, left, right func()) (tools ui.Element) {
+// The right-hand controls keep their natural width; the left ones give way.
+func (b *pageBar) inFlow(list *legacyListState, key string, left, right func()) {
 	stuck := func() bool { return b.stuck(list) }
 	ctrl := ui.Row().Key(key).IgnoreInput(stuck).Style(
 		style.Height(ctrlH), style.Gap(stickyGap), style.Align(style.Center),
@@ -1241,18 +1238,11 @@ func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, le
 		spacer := ui.Box().Style(style.Grow(1))
 		applyInFlowLeftClip(leftRow, spacer)
 		r := ui.Row().Key("right").Style(
-			style.Gap(8), style.Align(style.Center),
-			style.ClipInset(style.Inset{Top: -barH, Right: -1, Bottom: -barH, Left: -1}),
+			style.Gap(8), style.Align(style.Center), style.NoShrink(true),
+			style.ClipInset(style.Inset{Top: -barH, Right: -stickyGap, Bottom: -barH, Left: -stickyGap}), // Room for an opening search to overshoot.
 		)
-		if rightMin > 0 {
-			r.Style(style.MinWidth(rightMin), style.Shrink(1000))
-		} else {
-			r.Style(style.NoShrink(true))
-		}
 		r.Children(func() { onPage(right) })
-		tools = r
 	})
-	return tools
 }
 
 func (a *app) islandChoiceButton(key, label, current string, items []menuChoice) {
@@ -1363,14 +1353,6 @@ func (a *app) libraryIsland() {
 
 const stickyGap = 8
 
-// In narrow windows, shrink search to searchMinW before the category tabs give way to horizontal scrolling.
-const (
-	searchW    = 180
-	searchMinW = 98
-	// Minimum width excluding the sort button: search, three icon buttons, and four gaps.
-	shelfToolsFixedW = searchMinW + 3*ctrlH + 4*8
-)
-
 func (a *app) selectShelf(key shelfKey) {
 	a.shelf.key = key
 	a.shelfScrollTop()
@@ -1435,15 +1417,18 @@ func (a *app) libraryTabs() {
 	})
 }
 
-func (a *app) libraryTools() (sortW func() float32) {
+func (a *app) libraryTools() {
+	m := locales.In(ui.Current().Locale())
+	in := searchReveal(&a.shelf.query, searchRevealOpts{Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder()}, a.libraryActions)
+	in.Ref(&a.shelfSearch)
+	a.shelfBar.claimSearch(&a.shelfList, in)
+}
+
+// libraryActions are the controls that an open search covers.
+func (a *app) libraryActions() {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	row, in := kitTextInput(&a.shelf.query, kitInputOpts{Search: true, Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder(), Width: searchW})
-	row.Style(style.MinWidth(searchMinW), style.NoShrink(false), style.Shrink(100)) // Override the fixed-width input's default no-shrink behavior.
-	in.Ref(&a.shelfSearch)
-	a.shelfBar.claimSearch(&a.shelfList, in)
-
 	sortLabel := live(func() string { return librarySortLabel(m, librarySorts[sortIndex(a.shelf.sort)].key) })
 	var sortHov bool
 	sortHovSig := ui.NewSignal(false)
@@ -1472,8 +1457,6 @@ func (a *app) libraryTools() (sortW func() float32) {
 		glassText(sortLabel).Style(style.FontSize(fontBody), style.SingleLine(true))
 	}
 	glassButton(sort, t, false).Children(func() { face(true) })
-	sortSize := sort.Size()
-	sortW = func() float32 { return sortSize.Get().Width }
 	glyph := func() {
 		ui.Row().Style(style.Width(sort.Bounds().W), style.Padding(0, 12), style.Gap(6), style.Align(style.Center)).Children(func() { face(false) })
 	}
@@ -1496,7 +1479,6 @@ func (a *app) libraryTools() (sortW func() float32) {
 		a.checkUpdates()
 		a.say(m.LibraryCheckUpdatesStarted())
 	}))
-	return sortW
 }
 
 func (a *app) librarySortChoices(m locales.Messages) []menuChoice {

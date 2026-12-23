@@ -22,6 +22,7 @@ type liquid struct {
 	role        glassRole
 	reflect     *glassReflectParams // Component Lab per-element reflection override.
 	ground      mygostyle.Color     // The opaque color under the element, when known (see onFlat).
+	calm        *ui.Memo[bool]      // While true, an interactive element does not answer the pointer, as an open field.
 }
 
 // AttachMaterial gives each interactive glass element its own hover and press tweens.
@@ -40,10 +41,11 @@ type liquidTouch struct {
 
 func (g *liquidTouch) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	press, over := float32(0), float32(0)
-	if p.Pressed() {
+	calm := g.calm != nil && g.calm.Peek()
+	if p.Pressed() && !calm {
 		press = 1
 	}
-	if p.Hovered() {
+	if p.Hovered() && !calm {
 		over = 1
 	}
 	now, jump := p.Now(), kitPainterPrefs(p).ReduceMotion

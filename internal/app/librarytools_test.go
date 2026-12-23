@@ -31,20 +31,6 @@ func TestLibraryToolsStayInWindow(t *testing.T) {
 					}
 				}
 			}
-			// At minimum width, shrink search first to give room to categories (the loop stops at 860).
-			search, _ := h.tt.Find(m.LibrarySearch())
-			sort, _ := h.tt.Find(m.LibrarySort())
-			if got := sort.X - search.X; got > searchMinW {
-				t.Errorf("At window width 860, gap from search to sort is %v; search field should have shrunk to width %v", got, searchMinW)
-			}
-			// With room available, the search field uses the full searchW.
-			h.tt.Resize(1280, 700)
-			h.tt.Advance(time.Second)
-			search, _ = h.tt.Find(m.LibrarySearch())
-			sort, _ = h.tt.Find(m.LibrarySort())
-			if got := sort.X - search.X; got < searchW-40 {
-				t.Errorf("At window width 1280, gap from search to sort is only %v; search should remain about %v wide", got, searchW)
-			}
 		})
 	}
 }
