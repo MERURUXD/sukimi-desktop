@@ -487,6 +487,27 @@ func TestChapterNumbersShareSyntheticChapterState(t *testing.T) {
 	}
 }
 
+// Suwayomi keeps chapter numbers in single precision and widens them into tracking progress.
+func TestReadsRestoreDecimalNumbers(t *testing.T) {
+	ctx := context.Background()
+	wide := float64(float32(63.2))
+	f := apitest.New("NONE")
+	s := librarySession(t, f)
+	f.SetTrackers([]apitest.Tracker{trackingTracker(7)})
+	record := trackingRecord(11, 7, 1)
+	record.LastChapterRead = wide
+	f.SetTracks([]apitest.Track{record})
+	f.SetTrackChapterNumber(apitest.ChapterID(1, 1), wide)
+	tracks, err := s.Tracks(ctx, 1)
+	if err != nil || len(tracks) != 1 || tracks[0].LastChapterRead != 63.2 {
+		t.Fatalf("Track progress: %+v, %v", tracks, err)
+	}
+	chapters, err := s.ChaptersOf(ctx, []int{1})
+	if err != nil || len(chapters) == 0 || chapters[0].Number != 63.2 {
+		t.Fatalf("Chapter numbers: %+v, %v", chapters, err)
+	}
+}
+
 func TestTrackingRequestsRenewAuthenticationAndReturnResults(t *testing.T) {
 	ctx := context.Background()
 	f := apitest.New("UI_LOGIN")

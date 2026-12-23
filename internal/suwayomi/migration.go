@@ -53,7 +53,7 @@ func (s *Session) MigrationBook(ctx context.Context, id int, fromSource bool) (b
 		out.Categories = append(out.Categories, backend.Category{ID: c.Id, Default: c.Default, Meta: metaMap(c.Meta)})
 	}
 	for _, ch := range chapters {
-		out.Chapters = append(out.Chapters, backend.MigrationChapter{ID: ch.Id, Number: ch.ChapterNumber,
+		out.Chapters = append(out.Chapters, backend.MigrationChapter{ID: ch.Id, Number: backend.DecimalNumber(ch.ChapterNumber),
 			Read: ch.User.IsRead, Bookmarked: ch.User.IsBookmarked, Downloaded: ch.User.IsDownloaded})
 	}
 	return out, nil
