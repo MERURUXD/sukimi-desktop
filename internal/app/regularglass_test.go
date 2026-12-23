@@ -344,7 +344,7 @@ func TestRegularGlassMaskedControls(t *testing.T) {
 					el.DrawOver(func(p *ui.Painter, _ ui.Rect) {
 						track := ui.Rect{W: 48, H: 32}
 						p.Fill(track, tabsTrackColor(p.Theme()), 16)
-						paintRegularTabsLens(p, track, 0)
+						paintRegularTabsLens(p, track, 1, 0) // The lens only exists while lifted.
 						liquid{interactive: true, role: glassClear}.PaintMaterial(p, ui.Rect{X: 48, W: 48, H: 32}, [4]float32{16, 16, 16, 16})
 					})
 				})
@@ -356,7 +356,8 @@ func TestRegularGlassMaskedControls(t *testing.T) {
 		}
 		idle, moving := render(false), render(true)
 		for i, name := range []string{"分段", "按钮"} {
-			if d := moving[i] - idle[i]; moving[i] <= int(bg) || d < -20 || d > 20 {
+			// The button frosts what is beneath it; the tab lens is clear and shows the track, which is darker than a light page.
+			if d := moving[i] - idle[i]; (i == 1 && moving[i] <= int(bg)) || d < -20 || d > 20 {
 				t.Errorf("dark=%v %s background %d, resting %d, masked %d", dark, name, bg, idle[i], moving[i])
 			}
 		}
@@ -516,7 +517,7 @@ func TestRegularGlassZeroAlloc(t *testing.T) {
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			for range 32 {
 				drawRegularGlass(p, box, sh, sample, tint, [4]float32{}, 1)
-				paintRegularTabsLens(p, ui.Rect{X: 1, Y: 1, W: 8, H: 4}, 0.5)
+				paintRegularTabsLens(p, ui.Rect{X: 1, Y: 1, W: 8, H: 4}, 0.5, tabsPart)
 			}
 			if raceEnabled {
 				v := regularShader.NewValues()
@@ -525,7 +526,7 @@ func TestRegularGlassZeroAlloc(t *testing.T) {
 				})
 				tv := regularTabsShader.NewValues()
 				tabsAllocs = testing.AllocsPerRun(20, func() {
-					tv.Float(uRegularTabsLift, 0.5).Bool(uRegularTabsLight, true)
+					tv.Float(uRegularTabsLift, 0.5).Bool(uRegularTabsLight, true).Float(uRegularTabsPart, tabsPart)
 				})
 				return
 			}
@@ -533,7 +534,7 @@ func TestRegularGlassZeroAlloc(t *testing.T) {
 				drawRegularGlass(p, box, sh, sample, tint, [4]float32{}, 1)
 			})
 			tabsAllocs = testing.AllocsPerRun(20, func() {
-				paintRegularTabsLens(p, ui.Rect{X: 1, Y: 1, W: 8, H: 4}, 0.5)
+				paintRegularTabsLens(p, ui.Rect{X: 1, Y: 1, W: 8, H: 4}, 0.5, tabsPart)
 			})
 		})
 	}, 16, 16, ui.TesterOptions{})
