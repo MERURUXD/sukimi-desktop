@@ -373,7 +373,7 @@ func (a *app) tagSheet(d *detail) {
 					a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, name) })
 					d.tags.input = ""
 				}
-				ui.ScrollView().Style(style.Shrink(1)).Children(func() {
+				ui.ScrollView().Style(style.Shrink(1), barLane(0, 20)).Children(func() {
 					ui.Column().Style(style.Gap(18)).Children(func() {
 						ui.DynamicOn(live(func() string {
 							source, _ := marks.SourceTags(d.genres, marks.TagEdit{})

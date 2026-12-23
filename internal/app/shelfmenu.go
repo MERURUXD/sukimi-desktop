@@ -316,7 +316,7 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 			}
 			setHi(i, true)
 		})
-		ui.ScrollView().Style(s.Shrink(1)).Children(func() {
+		menuScrollbar(ui.ScrollView().Style(s.Shrink(1)), menuPad-1).Children(func() {
 			ui.Column().Role(ui.RoleMenu).Label(m.ShelfPutOn()).Style(s.Padding(menuPad - 1)).Children(func() {
 				ui.Show(live(func() bool { return len(p.recent) > 0 && strings.TrimSpace(p.query) == "" }), func() {
 					a.recentShelfChips(p, keys.focus)

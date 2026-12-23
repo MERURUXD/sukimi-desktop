@@ -441,7 +441,7 @@ func (a *app) shelfEditorSheet() {
 
 func (a *app) shelfEditorBody(m locales.Messages, e *shelfEditor) {
 	off := live(func() bool { return e.busy }) // Changes made now would not be in the save, which closes the dialog.
-	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
 		ui.Column().Style(style.Gap(14), style.Padding(2, shelfEditorPad)).Children(func() {
 			a.shelfEditorName(m, e, off)
 			a.shelfRuleList(m, e, off)

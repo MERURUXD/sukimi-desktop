@@ -1294,7 +1294,7 @@ func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, 
 			}
 		}
 		if scroll {
-			ui.ScrollView().Style(style.Grow(1), style.MinHeight(0)).Children(func() { ui.Column().Children(groups) })
+			ui.ScrollView().Style(style.Grow(1), style.MinHeight(0), barLane(0, popPadX-1)).Children(func() { ui.Column().Children(groups) })
 		} else {
 			groups()
 		}

@@ -313,7 +313,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 					hiRing.Set(next >= 0)
 				}
 			})
-			ui.ScrollView().Style(s.Shrink(1)).Children(func() {
+			menuScrollbar(ui.ScrollView().Style(s.Shrink(1)), menuPad-1).Children(func() {
 				list := ui.Column().Role(ui.RoleMenu).Label(label).Style(s.Padding(menuPad - 1))
 				if !search {
 					list.FocusGroup(ui.Vertical)
