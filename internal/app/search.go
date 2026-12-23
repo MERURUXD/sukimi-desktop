@@ -291,7 +291,7 @@ func (a *app) searchView() {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 12, pageLeft), style.Gap(14)).Children(func() {
 					ui.Text(live(func() string { return m.BrowseSearchTitle(s.q) })).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
-					s.bar.inFlow(&s.list, "search-ctrl", 0, func() { a.searchStatus(s) }, func() { a.searchLang(s, false) })
+					s.bar.inFlow(&s.list, "search-ctrl", func() { a.searchStatus(s) }, func() { a.searchLang(s, false) })
 				})
 			case 1:
 				ui.DynamicOn(live(func() bool { return len(a.libraryHits(s.q, 1)) > 0 }), func(found bool) {

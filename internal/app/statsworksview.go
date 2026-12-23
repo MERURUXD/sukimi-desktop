@@ -228,7 +228,7 @@ func (a *app) rsWorksHead(p *readStatsPage) {
 			ui.Text(live(func() string { return a.rsWorksSummary(m, p) })).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted),
 				style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Margin(6, 0, 0, 0))
 		})
-		wp.bar.inFlow(&wp.list, "stats-works-ctrl", 0, func() { a.rsRangeTabs(p) }, func() { a.rsStepper(p) })
+		wp.bar.inFlow(&wp.list, "stats-works-ctrl", func() { a.rsRangeTabs(p) }, func() { a.rsStepper(p) })
 	})
 }
 

@@ -372,19 +372,8 @@ func (a *app) browseView() {
 						ui.Show(live(func() bool { return b.actionStatus != nil }), func() {
 							ui.Text(live(func() string { return b.actionStatus.text(m) })).Style(style.FontSize(fontBody), style.Wrap(true))
 						})
-						toolsW := func() float32 {
-							if b.tab != 1 {
-								return 0
-							}
-							w := float32(searchMinW + ctrlH + 8)
-							if a.canUploadExtension() {
-								w += ctrlH + 8
-							}
-							return w
-						}
 						// Keep the toolbar mounted as state changes, or each keystroke would replace the search box.
-						tools := b.bar.inFlow(&b.list, "browse-ctrl", searchMinW+ctrlH+8, func() { a.browseTabs(b) }, func() { a.browseTools(b) })
-						tools.Style(style.MinWidth(live(toolsW)))
+						b.bar.inFlow(&b.list, "browse-ctrl", func() { a.browseTabs(b) }, func() { a.browseTools(b) })
 					})
 				case 2:
 					ui.Column().Style(style.Padding(40, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
@@ -776,29 +765,36 @@ func (a *app) browseTabsRow(b *browse) {
 
 // browseTools is only for the Extensions tab. There is no source-name search box; search for titles from the sidebar.
 func (a *app) browseTools(b *browse) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
+	m := locales.In(ui.Current().Locale())
 	// Keep the search input mounted while typing so it retains focus; the tab controls its lifetime.
 	ui.Show(live(func() bool { return b.tab == 1 }), func() {
 		onPage(func() {
-			b.bar.claimSearch(&b.list, searchBoxBind(&b.query, m.BrowseSearchExtensions(), 180, &b.search))
-			win := c.Size()
-			ui.DynamicOn(func() bool { return win.Get().Width < 1100 }, func(compact bool) {
+			in := searchReveal(&b.query, searchRevealOpts{Label: m.BrowseSearchExtensions()}, func() { a.extensionActions(b) })
+			in.Ref(&b.search)
+			b.bar.claimSearch(&b.list, in)
+		})
+	})
+}
+
+// extensionActions are the controls that an open search covers.
+func (a *app) extensionActions(b *browse) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	win := c.Size()
+	ui.DynamicOn(func() bool { return win.Get().Width < 1100 }, func(compact bool) {
+		onPage(func() {
+			button := func(label string, icon *ui.SVG, disabled func() bool) ui.Element {
+				opts := kitButtonOpts{Variant: btnGlass, Size: sizeMD, DisabledFn: disabled}
+				if compact {
+					return kitIconButton(label, icon, opts)
+				}
+				opts.Icon = icon
+				return kitButton(label, opts)
+			}
+			button(m.BrowseExtensionRepositories(), iconRepo, nil).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
+			ui.Show(live(a.canUploadExtension), func() {
 				onPage(func() {
-					button := func(label string, icon *ui.SVG, disabled func() bool) ui.Element {
-						opts := kitButtonOpts{Variant: btnGlass, Size: sizeMD, DisabledFn: disabled}
-						if compact {
-							return kitIconButton(label, icon, opts)
-						}
-						opts.Icon = icon
-						return kitButton(label, opts)
-					}
-					button(m.BrowseExtensionRepositories(), iconRepo, nil).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
-					ui.Show(live(a.canUploadExtension), func() {
-						onPage(func() {
-							button(m.BrowseExtensionFromFile(), iconFilePlus, a.extensionLocked).OnClick(act(a.pickExtensionFile))
-						})
-					})
+					button(m.BrowseExtensionFromFile(), iconFilePlus, a.extensionLocked).OnClick(act(a.pickExtensionFile))
 				})
 			})
 		})

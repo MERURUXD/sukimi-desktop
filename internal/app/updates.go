@@ -845,7 +845,7 @@ func (a *app) updatesView() {
 					pageTitle(m.NavUpdates(), "")
 					// The status and the check button bind what they show; remaking them on
 					// every touch would rebuild the glass button each time.
-					u.bar.inFlow(&u.list, "updates-ctrl", 0, func() { a.updatesStatus(u) }, func() { a.updatesCheck() })
+					u.bar.inFlow(&u.list, "updates-ctrl", func() { a.updatesStatus(u) }, func() { a.updatesCheck() })
 				})
 			// Rows remake only when what they show changes. Every touch (a cover
 			// arriving, the download queue polled) used to remake every row in view,
