@@ -11,20 +11,21 @@ import (
 
 func assertEveryListItemInList(t *testing.T, tt *ui.Tester, view string) {
 	t.Helper()
-	tree := tt.Access()
-	for i, n := range tree.Nodes {
+	nodes := tt.AccessAll()
+	for i, n := range nodes {
 		if n.Role != ui.RoleListItem {
 			continue
 		}
-		found := false
-		for p := n.Parent; p >= 0 && p < len(tree.Nodes); p = tree.Nodes[p].Parent {
-			if tree.Nodes[p].Role == ui.RoleList {
-				found = true
-				break
-			}
-		}
+		// AccessInfo has no parent link. Ancestors come first in reading order. Items scrolled
+		// out of the list overflow it along one axis only.
+		b := n.UnclippedBounds
+		found := slices.ContainsFunc(nodes[:i], func(p ui.AccessInfo) bool {
+			l := p.UnclippedBounds
+			return p.Role == ui.RoleList &&
+				(b.X >= l.X-1 && b.X+b.W <= l.X+l.W+1 || b.Y >= l.Y-1 && b.Y+b.H <= l.Y+l.H+1)
+		})
 		if !found {
-			t.Errorf("%s: RoleListItem node[%d] (%q) has no RoleList ancestor", view, i, n.Label)
+			t.Errorf("%s: RoleListItem node[%d] (%q) has no enclosing RoleList", view, i, n.Name)
 		}
 	}
 }
