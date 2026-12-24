@@ -236,6 +236,14 @@ func (r *galleryTestRig) drainOnce() int {
 	return len(fns)
 }
 
+// settle runs the callbacks of all background work. bmMediaWork alone is not
+// enough: a job leaves it just before it posts its callback.
+func (r *galleryTestRig) settle() {
+	r.t.Helper()
+	r.a.bmMediaWork.Wait()
+	r.waitUntil("background work", func() bool { return r.a.inflight.Load() == 0 })
+}
+
 func (r *galleryTestRig) waitUntil(desc string, cond func() bool) {
 	r.t.Helper()
 	deadline := time.NewTimer(3 * time.Second)
@@ -755,7 +763,14 @@ func TestBookmarkGalleryBatchRemovalRestorePendingDistrustAndLiveDetail(t *testi
 				return nil
 			}
 		}
-		conn.detailFn = func(_ context.Context, id int, _ bool) (backend.MangaDetail, error) {
+		// The refetch that restores trust must not land before the removal reports.
+		reported := make(chan struct{})
+		conn.detailFn = func(ctx context.Context, id int, _ bool) (backend.MangaDetail, error) {
+			select {
+			case <-reported:
+			case <-ctx.Done():
+				return backend.MangaDetail{}, ctx.Err()
+			}
 			mu.Lock()
 			unk := accountUnknown
 			mu.Unlock()
@@ -795,6 +810,7 @@ func TestBookmarkGalleryBatchRemovalRestorePendingDistrustAndLiveDetail(t *testi
 			staleAtDone = live.pageMarksStale
 			unknownAtDone = live.pageMarksUnknown
 			done = true
+			close(reported)
 		})
 
 		rig.waitUntil("partial removal settled", func() bool { return done })
@@ -956,8 +972,7 @@ func TestBookmarkGalleryOriginalMediaLifecycleAndIsolation(t *testing.T) {
 		t.Fatal("Account A lost its saved original after round-trip switch")
 	}
 	rig.a.deleteBookmarkMediaForPages(item.Key.MangaID, item.Key.ChapterID, item.Key.Page)
-	rig.a.bmMediaWork.Wait()
-	rig.waitUntil("async delete drained", func() bool { return rig.a.inflight.Load() == 0 })
+	rig.settle()
 	if _, hasFile, ok := rig.a.lookupBookmarkOriginal(item.Key); ok || hasFile {
 		t.Fatal("deleted original still reported present")
 	}
@@ -1146,8 +1161,7 @@ func TestBookmarkGalleryPass2Regressions(t *testing.T) {
 		rig.a.deleteBookmarkMediaForPages(key.MangaID, key.ChapterID, key.Page)
 		<-cancelled
 		close(release)
-		rig.a.bmMediaWork.Wait()
-		rig.waitUntil("in-flight save drained", func() bool { return rig.a.inflight.Load() == 0 })
+		rig.settle()
 		if rig.a.bookmarkGallery.mediaSeq <= seqBefore {
 			t.Fatal("expected mediaSeq bumped by deleteBookmarkMediaForPages")
 		}
@@ -1428,8 +1442,7 @@ func TestBookmarkGalleryOriginalDeleteDuringSaveCommit(t *testing.T) {
 	<-reached
 	rig.a.deleteBookmarkMediaForPages(item.Key.MangaID, item.Key.ChapterID, item.Key.Page)
 	close(proceed)
-	rig.a.bmMediaWork.Wait()
-	rig.waitUntil("save worker drained", func() bool { return rig.a.inflight.Load() == 0 })
+	rig.settle()
 
 	if _, hasFile, ok := rig.a.lookupBookmarkOriginal(item.Key); ok || hasFile {
 		t.Fatal("a save that was committing when the original was deleted recreated it")
@@ -1486,8 +1499,7 @@ func TestDeleteBookmarkMediaForPagesAsyncAndCancelsInFlightSave(t *testing.T) {
 	<-cancelled
 	close(release)
 
-	rig.a.bmMediaWork.Wait()
-	rig.waitUntil("async bookmark media work drained", func() bool { return rig.a.inflight.Load() == 0 })
+	rig.settle()
 
 	if rig.a.bookmarkGallery.mediaSeq <= seqBefore {
 		t.Fatal("expected mediaSeq bumped by deleteBookmarkMediaForPages")
@@ -1570,8 +1582,7 @@ func TestDeleteThenEnsureBookmarkOriginalSavedOrdering(t *testing.T) {
 		}
 		rig.a.deleteBookmarkMediaForPages(82, 821, 0)
 		rig.a.ensureBookmarkOriginalSaved(d, 821, 0)
-		rig.a.bmMediaWork.Wait()
-		rig.waitUntil("delete+resave drained", func() bool { return rig.a.inflight.Load() == 0 })
+		rig.settle()
 		if !st.Has(key) {
 			t.Fatalf("iter %d: st.Has(key) = false after deleteBookmarkMediaForPages + ensureBookmarkOriginalSaved", i)
 		}
@@ -1584,8 +1595,7 @@ func TestDeleteThenEnsureBookmarkOriginalSavedOrdering(t *testing.T) {
 	rig.a.deleteBookmarkMediaForPages(82, 821, 0)
 	rig.a.ensureBookmarkOriginalSaved(d, 821, 0)
 	rig.a.deleteBookmarkMediaForPages(82, 821, 0)
-	rig.a.bmMediaWork.Wait()
-	rig.waitUntil("delete+resave+delete drained", func() bool { return rig.a.inflight.Load() == 0 })
+	rig.settle()
 	if st.Has(key) {
 		t.Fatal("st.Has(key) = true after delete -> ensure -> delete")
 	}
@@ -1629,8 +1639,7 @@ func TestAsyncDeleteAbortedAfterResetSession(t *testing.T) {
 		t.Fatalf("save k2 on st2: %v", err)
 	}
 
-	rig.a.bmMediaWork.Wait()
-	rig.waitUntil("all background work drained", func() bool { return rig.a.inflight.Load() == 0 })
+	rig.settle()
 
 	if st2.Has(k1) {
 		t.Fatal("queued delete of k1 was lost across resetSession")
@@ -1664,8 +1673,7 @@ func TestAsyncDeleteAbortedAfterResetSession(t *testing.T) {
 	rig.a.conn = conn
 	rig.a.account = acct
 	rig.a.ensureBookmarkOriginalSaved(d, 831, 1)
-	rig.a.bmMediaWork.Wait()
-	rig.waitUntil("cross-session delete+resave drained", func() bool { return rig.a.inflight.Load() == 0 })
+	rig.settle()
 	if !st2.Has(k2) {
 		t.Fatal("re-saved k2 after cross-session delete was wiped")
 	}

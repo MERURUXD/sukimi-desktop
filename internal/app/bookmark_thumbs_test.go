@@ -125,8 +125,7 @@ func TestBookmarkThumbsSuccessBoundsAndEviction(t *testing.T) {
 			})
 		}
 	}
-	rig.a.bmMediaWork.Wait()
-	rig.drainOnce()
+	rig.settle()
 
 	runtime.GC()
 	runtime.ReadMemStats(&mAfter)
@@ -157,8 +156,7 @@ func TestBookmarkThumbsSuccessBoundsAndEviction(t *testing.T) {
 	}
 
 	rig.a.deleteBookmarkMediaForPages(mangaID, targetCh, 0)
-	rig.a.bmMediaWork.Wait()
-	rig.drainOnce()
+	rig.settle()
 
 	if c.entries[targetKey] != nil {
 		t.Errorf("expected deleted bookmark key %+v to be evicted from c.entries", targetKey)
@@ -205,8 +203,7 @@ func TestBookmarkThumbsFailureBounds(t *testing.T) {
 			})
 		}
 	}
-	rig.a.bmMediaWork.Wait()
-	rig.drainOnce()
+	rig.settle()
 
 	c := rig.a.bmThumbs
 	if c == nil {
@@ -242,8 +239,7 @@ func TestBookmarkThumbsFailureBounds(t *testing.T) {
 		chID := 3000 + i
 		rig.a.ensureBookmarkOriginalSaved(d, chID, 0)
 	}
-	rig.a.bmMediaWork.Wait()
-	rig.drainOnce()
+	rig.settle()
 
 	if len(c.entries) > bmThumbMaxEntries {
 		t.Errorf("ensureBookmarkOriginalSaved failure path: len(c.entries) = %d, want <= %d", len(c.entries), bmThumbMaxEntries)
@@ -312,8 +308,7 @@ func TestBookmarkThumbsFailedAboveCapNoRefetchLoop(t *testing.T) {
 		c := rig.a.bmThumbs
 		return c != nil && c.inFlight == 0 && len(c.queue) == 0
 	})
-	rig.a.bmMediaWork.Wait()
-	rig.drainOnce()
+	rig.settle()
 
 	if got := chPagesCalls.Load(); got != totalBookmarks {
 		t.Fatalf("initial ChapterPages calls = %d, want %d", got, totalBookmarks)
@@ -333,8 +328,7 @@ func TestBookmarkThumbsFailedAboveCapNoRefetchLoop(t *testing.T) {
 			c := rig.a.bmThumbs
 			return c != nil && c.inFlight == 0 && len(c.queue) == 0
 		})
-		rig.a.bmMediaWork.Wait()
-		rig.drainOnce()
+		rig.settle()
 		if got := fetchCalls.Load(); got != totalBookmarks {
 			t.Fatalf("rebuild round %d triggered re-fetch: Fetch calls = %d, want %d", round, got, totalBookmarks)
 		}
@@ -351,8 +345,7 @@ func TestBookmarkThumbsFailedAboveCapNoRefetchLoop(t *testing.T) {
 		c := rig.a.bmThumbs
 		return c != nil && c.inFlight == 0 && len(c.queue) == 0
 	})
-	rig.a.bmMediaWork.Wait()
-	rig.drainOnce()
+	rig.settle()
 
 	k0 := bookmarkmedia.Key{MangaID: mangaID, ChapterID: marks[0].chID, Page: 0}
 	if e := rig.a.bmThumbs.entries[k0]; e == nil || e.bmp == nil {
@@ -405,8 +398,7 @@ func TestBookmarkThumbsSameChapterDedup(t *testing.T) {
 		c := rig.a.bmThumbs
 		return c != nil && c.inFlight == 0 && len(c.queue) == 0
 	})
-	rig.a.bmMediaWork.Wait()
-	rig.drainOnce()
+	rig.settle()
 
 	t.Logf("METRIC same_chapter_6: chapterPagesCalls=%d fetchCalls=%d",
 		chPagesCalls.Load(), fetchCalls.Load())
@@ -435,8 +427,7 @@ func TestBookmarkThumbsSameChapterDedup(t *testing.T) {
 	for p := range 4 {
 		rig.a.ensureBookmarkOriginalSaved(d, chID2, p)
 	}
-	rig.a.bmMediaWork.Wait()
-	rig.drainOnce()
+	rig.settle()
 
 	if got := chPagesCalls.Load(); got != 1 {
 		t.Errorf("ensureBookmarkOriginalSaved ChapterPages calls = %d, want 1", got)
@@ -512,8 +503,7 @@ func TestBookmarkThumbsDedupCancellationAndRetry(t *testing.T) {
 			c := rig.a.bmThumbs
 			return c != nil && c.inFlight == 0 && len(c.queue) == 0
 		})
-		rig.a.bmMediaWork.Wait()
-		rig.drainOnce()
+		rig.settle()
 
 		if chPagesCanceled.Load() {
 			t.Errorf("shared ChapterPages request was canceled by single bookmark eviction")
@@ -573,8 +563,7 @@ func TestBookmarkThumbsDedupCancellationAndRetry(t *testing.T) {
 			t.Fatal("timed out waiting for in-flight ChapterPages to be canceled by resetBookmarkThumbs")
 		}
 
-		rig.a.bmMediaWork.Wait()
-		rig.drainOnce()
+		rig.settle()
 
 		if rig.a.bmThumbs != nil {
 			t.Errorf("expected a.bmThumbs to remain nil after stale callbacks drained")
@@ -621,8 +610,7 @@ func TestBookmarkThumbsDedupCancellationAndRetry(t *testing.T) {
 			t.Fatal("timed out waiting for in-flight ChapterPages to be canceled by sessionCtx")
 		}
 
-		rig.a.bmMediaWork.Wait()
-		rig.drainOnce()
+		rig.settle()
 		if rig.a.bmThumbs != nil && len(rig.a.bmThumbs.chPages[chID]) > 0 {
 			t.Errorf("expected canceled session request not to populate chPages")
 		}
@@ -683,8 +671,7 @@ func TestBookmarkThumbsDedupCancellationAndRetry(t *testing.T) {
 			c := rig.a.bmThumbs
 			return c != nil && c.inFlight == 0 && len(c.queue) == 0
 		})
-		rig.a.bmMediaWork.Wait()
-		rig.drainOnce()
+		rig.settle()
 
 		if got := attempt.Load(); got != 3 {
 			t.Errorf("ChapterPages attempts = %d, want 3", got)
