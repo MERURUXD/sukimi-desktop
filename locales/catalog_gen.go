@@ -19991,13 +19991,13 @@ func (msgs Messages) SettingsErrorDownloadRulesChanged() string {
 	return Catalog.Format(msgs.locale, "settingsErrorDownloadRulesChanged", nil)
 }
 
-// SettingsErrorDownloadSaveUnconfirmed says "服务端未确认下载设置已保存，已重新核对当前设置"
+// SettingsErrorDownloadSaveUnconfirmed says "服务端未确认下载设置已保存"
 // in the language the app shows.
 func SettingsErrorDownloadSaveUnconfirmed() string {
 	return Catalog.Say("settingsErrorDownloadSaveUnconfirmed", nil)
 }
 
-// SettingsErrorDownloadSaveUnconfirmed says "服务端未确认下载设置已保存，已重新核对当前设置"
+// SettingsErrorDownloadSaveUnconfirmed says "服务端未确认下载设置已保存"
 // in the language of msgs.
 func (msgs Messages) SettingsErrorDownloadSaveUnconfirmed() string {
 	return Catalog.Format(msgs.locale, "settingsErrorDownloadSaveUnconfirmed", nil)

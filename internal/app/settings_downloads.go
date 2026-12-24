@@ -103,7 +103,7 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 			if shared {
 				note = sharedNote(m, s.access.Legacy, s.access.CanManageGlobal)
 			}
-			settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool { return (s.saving || s.loading) && a.dlSaving == string(group) }), func() {
+			settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool { return (s.saving || (s.loading && s.saveErr != nil)) && a.dlSaving == string(group) }), func() {
 				if group == settingsGroupServerDownloads && s.accountErr != nil {
 					settingsProblem(settingsErrorMessage(m, s.accountErr), func() { a.loadDownloadSettings() })
 				}

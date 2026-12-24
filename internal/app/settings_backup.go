@@ -19,14 +19,16 @@ import (
 )
 
 type backupView struct {
-	ctrl    *backupController
-	loading bool
-	loaded  bool
-	err     catalogError
-	snap    backupSettingsSnapshot
-	saving  string
-	failed  string
-	saveErr catalogError
+	ctrl          *backupController
+	loading       bool
+	loaded        bool
+	err           catalogError
+	snap          backupSettingsSnapshot
+	saving        string
+	failed        string
+	saveErr       catalogError
+	saveSeq       uint64
+	reloadPending bool
 
 	creating bool
 	notice   func(locales.Messages) string
@@ -54,6 +56,10 @@ type backupView struct {
 
 func (s *backupView) busy() bool {
 	return s.creating || s.checking || s.fetching || s.restoring
+}
+
+func (s *backupView) reloading() bool {
+	return (s.loading || s.reloadPending) && s.failed != ""
 }
 
 // restoreRunning includes waiting for existing page-bookmark writes, submitting the restore, and polling the job.
@@ -89,7 +95,7 @@ func (a *app) loadBackupSettings() {
 		return
 	}
 	s.loading, s.err = true, nil
-	ctx, ctrl := a.sessionCtx, s.ctrl
+	ctx, ctrl, seq := a.sessionCtx, s.ctrl, s.saveSeq
 	a.later(func() func() {
 		snap, err := ctrl.loadSettings(ctx)
 		return func() {
@@ -97,13 +103,19 @@ func (a *app) loadBackupSettings() {
 				return
 			}
 			s.loading = false
-			if err != nil {
-				s.err = func(m locales.Messages) string {
-					return m.SettingsErrorBackupSettingsLoad(backupErrorDetail(m, err))
+			if s.saveSeq == seq {
+				if err != nil {
+					s.err = func(m locales.Messages) string {
+						return m.SettingsErrorBackupSettingsLoad(backupErrorDetail(m, err))
+					}
+				} else {
+					s.snap, s.loaded = snap, true
 				}
-				return
 			}
-			s.snap, s.loaded = snap, true
+			if s.reloadPending {
+				s.reloadPending = false
+				a.loadBackupSettings()
+			}
 		}
 	})
 }
@@ -132,10 +144,11 @@ func (a *app) loadWorkBackupPreview(s *backupView) {
 
 func (a *app) saveBackupSettings(group settingsGroup, p backend.AutoBackupSettingsPatch) {
 	s := a.backupView
-	if s == nil || !s.loaded || s.loading || s.saving != "" || s.err != nil {
+	if s == nil || !s.loaded || s.reloading() || s.saving != "" || s.err != nil {
 		return
 	}
-	s.saving, s.failed, s.saveErr = string(group), "", nil
+	s.saveSeq++
+	s.saving, s.failed, s.saveErr, s.reloadPending = string(group), "", nil, false
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
 	a.later(func() func() {
 		got, err := ctrl.saveSettings(ctx, access, p)
@@ -149,7 +162,11 @@ func (a *app) saveBackupSettings(group settingsGroup, p backend.AutoBackupSettin
 				s.saveErr = func(m locales.Messages) string {
 					return m.SettingsSaveFailed(backupErrorDetail(m, err))
 				}
-				a.loadBackupSettings()
+				if s.loading {
+					s.reloadPending = true
+				} else {
+					a.loadBackupSettings()
+				}
 				return
 			}
 			s.snap.Settings = got
@@ -529,7 +546,7 @@ func (a *app) backupSettingsView() {
 	}
 	type autoBkKey struct {
 		loaded    bool
-		loading   bool
+		reloading bool
 		hasErr    bool
 		saving    string
 		canManage bool
@@ -542,7 +559,7 @@ func (a *app) backupSettingsView() {
 	ui.DynamicOn(live(func() autoBkKey {
 		return autoBkKey{
 			loaded:    s.loaded,
-			loading:   s.loading,
+			reloading: s.reloading(),
 			hasErr:    s.err != nil,
 			saving:    s.saving,
 			canManage: s.snap.Access.CanManageGlobal,
@@ -565,7 +582,7 @@ func (a *app) backupSettingsView() {
 		}
 		acc := s.snap.Access
 		section := func(group settingsGroup, body func()) {
-			settingsBusySection(settingsGroupTitle(m, group), sharedNote(m, acc.Legacy, acc.CanManageGlobal), live(func() bool { return s.saving == string(group) || (s.loading && s.failed == string(group)) }), func() {
+			settingsBusySection(settingsGroupTitle(m, group), sharedNote(m, acc.Legacy, acc.CanManageGlobal), live(func() bool { return s.saving == string(group) || (s.reloading() && s.failed == string(group)) }), func() {
 				if group == settingsGroupAutomaticBackup && s.err != nil {
 					settingsProblem(s.err(m), a.loadBackupSettings)
 				}
@@ -581,8 +598,8 @@ func (a *app) backupSettingsView() {
 			return
 		}
 		g := s.snap.Settings
-		off := s.loading || s.saving != "" || s.err != nil
-		offFn := live(func() bool { return s.loading || s.saving != "" || s.err != nil })
+		off := s.reloading() || s.saving != "" || s.err != nil
+		offFn := live(func() bool { return s.reloading() || s.saving != "" || s.err != nil })
 		var needsInterval string
 		if g.Interval == 0 {
 			needsInterval = m.SettingsNeedsBackupInterval()

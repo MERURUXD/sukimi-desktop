@@ -220,6 +220,8 @@ type scriptedSyncBackend struct {
 	*fakeSyncBackend
 	readErr      error
 	startSyncErr error
+	readBlock    chan struct{}
+	connectBlock chan struct{}
 	readCount    atomic.Int32
 	writeCount   atomic.Int32
 	startCount   atomic.Int32
@@ -228,12 +230,34 @@ type scriptedSyncBackend struct {
 func (b *scriptedSyncBackend) ReadSyncSettings(ctx context.Context, access backend.DownloadSettingsAccess) (backend.SyncSettings, error) {
 	b.readCount.Add(1)
 	b.mu.Lock()
+	block := b.readBlock
 	err := b.readErr
 	b.mu.Unlock()
+	if block != nil {
+		select {
+		case <-block:
+		case <-ctx.Done():
+			return backend.SyncSettings{}, ctx.Err()
+		}
+	}
 	if err != nil {
 		return backend.SyncSettings{}, err
 	}
 	return b.fakeSyncBackend.ReadSyncSettings(ctx, access)
+}
+
+func (b *scriptedSyncBackend) ConnectKoSync(ctx context.Context, access backend.DownloadSettingsAccess, c backend.KoSyncCredentials) (backend.KoSyncConnectResult, error) {
+	b.mu.Lock()
+	block := b.connectBlock
+	b.mu.Unlock()
+	if block != nil {
+		select {
+		case <-block:
+		case <-ctx.Done():
+			return backend.KoSyncConnectResult{}, ctx.Err()
+		}
+	}
+	return b.fakeSyncBackend.ConnectKoSync(ctx, access, c)
 }
 
 func (b *scriptedSyncBackend) SaveSyncSettings(ctx context.Context, access backend.DownloadSettingsAccess, p backend.SyncSettingsPatch, key *string) (backend.SyncSettings, error) {
@@ -454,5 +478,305 @@ func TestBackupSettingsSaveFailureReloadsAndKeepsDraft(t *testing.T) {
 	}
 	if h.a.settingTexts["bk-path"].text != "/fiction/backup-draft" {
 		t.Fatalf("backup reread Retry overwrote draft: got %q", h.a.settingTexts["bk-path"].text)
+	}
+}
+
+// TestSyncSettingsReenterInteractiveWhileRefreshing verifies that re-entering the sync settings page
+// keeps controls interactive while the background refresh is still in-flight.
+func TestSyncSettingsReenterInteractiveWhileRefreshing(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	b := &scriptedSyncBackend{fakeSyncBackend: newFakeSyncBackend()}
+	act(func() { h.a.syncBackend = b })()
+	openSettingsTab(h, "sync")
+	h.until("sync settings loaded", func() bool {
+		return h.a.syncView != nil && h.a.syncView.loaded && !h.a.syncView.loading && h.tt.HasText(zh.SettingsSyncEnable())
+	})
+	s := h.a.syncView
+	initialEnabled := s.snap.Settings.SyncYomi.Enabled
+
+	// Leave and re-enter while the background refresh is blocked.
+	openSettingsTab(h, "downloads")
+	releaseRead := make(chan struct{})
+	b.mu.Lock()
+	b.readBlock = releaseRead
+	b.mu.Unlock()
+	t.Cleanup(func() {
+		select {
+		case <-releaseRead:
+		default:
+			close(releaseRead)
+		}
+	})
+
+	openSettingsTab(h, "sync")
+	h.until("sync background refresh in-flight", func() bool {
+		return s.loading && h.tt.HasText(zh.SettingsSyncEnable())
+	})
+
+	// Clicking the enable switch during normal background refresh must still save immediately.
+	writesBefore := b.writeCount.Load()
+	clickControl(h, zh.SettingsSyncEnable())
+	h.until("sync toggle saved while refresh still in-flight", func() bool {
+		return b.writeCount.Load() > writesBefore && s.saving == "" && s.snap.Settings.SyncYomi.Enabled == !initialEnabled
+	})
+
+	close(releaseRead)
+	h.until("sync background refresh finished", func() bool {
+		return !s.loading
+	})
+}
+
+// TestBackupSettingsReenterInteractiveWhileRefreshing verifies that re-entering the backup settings page
+// keeps controls interactive while the background refresh is still in-flight.
+func TestBackupSettingsReenterInteractiveWhileRefreshing(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	var blockRead atomic.Bool
+	releaseRead := make(chan struct{})
+	t.Cleanup(func() {
+		select {
+		case <-releaseRead:
+		default:
+			close(releaseRead)
+		}
+	})
+	var writeCount atomic.Int32
+	origExtra := h.fake.Extra
+	h.fake.Extra = func(op string, vars map[string]any) (string, bool) {
+		switch op {
+		case "AutoBackupSettings":
+			if blockRead.Load() {
+				<-releaseRead
+			}
+		case "SaveAutoBackupSettings":
+			writeCount.Add(1)
+		}
+		return origExtra(op, vars)
+	}
+
+	openSettingsTab(h, "backup")
+	h.until("backup settings loaded", func() bool {
+		s := h.a.backupView
+		return s != nil && s.loaded && !s.loading && h.tt.HasText(zh.SettingsBackupInterval())
+	})
+	s := h.a.backupView
+	initialManga := s.snap.Settings.IncludeManga
+
+	openSettingsTab(h, "downloads")
+	blockRead.Store(true)
+	openSettingsTab(h, "backup")
+	h.until("backup background refresh in-flight", func() bool {
+		return s.loading && h.tt.HasText(zh.SettingsManga())
+	})
+
+	// Clicking an include switch during normal background refresh must still be accepted immediately.
+	writesBefore := writeCount.Load()
+	scrollInto(h, zh.SettingsManga())
+	clickControl(h, zh.SettingsManga())
+	h.until("backup toggle accepted while refresh still in-flight", func() bool {
+		return s.saving == string(settingsGroupBackupIncludes)
+	})
+
+	blockRead.Store(false)
+	close(releaseRead)
+	h.until("backup toggle finished saving", func() bool {
+		return !s.loading && s.saving == "" && writeCount.Load() > writesBefore && s.snap.Settings.IncludeManga == !initialManga
+	})
+}
+
+// TestLibSrcSettingsReenterInteractiveWhileRefreshing verifies that re-entering the library and source
+// settings pages keeps controls interactive while the background refresh is still in-flight.
+func TestLibSrcSettingsReenterInteractiveWhileRefreshing(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	var blockRead atomic.Bool
+	var releaseRead chan struct{}
+	var writeCount atomic.Int32
+	origExtra := h.fake.Extra
+	h.fake.Extra = func(op string, vars map[string]any) (string, bool) {
+		switch op {
+		case "GlobalLibrarySourceSettingsRead":
+			if blockRead.Load() {
+				<-releaseRead
+			}
+		case "GlobalLibrarySourceSettingsWrite", "PersonalLibraryUpdateSettingsWrite":
+			writeCount.Add(1)
+		}
+		return origExtra(op, vars)
+	}
+
+	// 1. Source settings tab: re-enter while refresh is blocked, click KCEF switch.
+	openSettingsTab(h, "sources")
+	h.until("source settings loaded", func() bool {
+		s := h.a.libSrc
+		return s != nil && s.loaded && !s.loading && h.tt.HasText(zh.SettingsKCEF())
+	})
+	s := h.a.libSrc
+	initialKCEF := s.settings.Global.KCEFEnabled
+
+	openSettingsTab(h, "downloads")
+	releaseRead = make(chan struct{})
+	t.Cleanup(func() {
+		select {
+		case <-releaseRead:
+		default:
+			close(releaseRead)
+		}
+	})
+	blockRead.Store(true)
+	openSettingsTab(h, "sources")
+	h.until("source background refresh in-flight", func() bool {
+		return s.loading && h.tt.HasText(zh.SettingsKCEF())
+	})
+
+	writesBefore := writeCount.Load()
+	scrollInto(h, zh.SettingsKCEF())
+	clickControl(h, zh.SettingsKCEF())
+	h.until("source toggle accepted while refresh still in-flight", func() bool {
+		return s.saving == string(settingsGroupSources)
+	})
+	blockRead.Store(false)
+	close(releaseRead)
+	h.until("source toggle finished saving", func() bool {
+		return !s.loading && s.saving == "" && writeCount.Load() > writesBefore && s.settings.Global.KCEFEnabled == !initialKCEF
+	})
+
+	// 2. Library settings tab: re-enter while refresh is blocked, click SkipUnread switch.
+	openSettingsTab(h, "library")
+	h.until("library settings loaded", func() bool {
+		return !s.loading && h.tt.HasText(zh.SettingsSkipUnread())
+	})
+	initialSkip := s.settings.Personal.ExcludeUnreadChapters
+
+	openSettingsTab(h, "downloads")
+	releaseRead2 := make(chan struct{})
+	releaseRead = releaseRead2
+	t.Cleanup(func() {
+		select {
+		case <-releaseRead2:
+		default:
+			close(releaseRead2)
+		}
+	})
+	blockRead.Store(true)
+	openSettingsTab(h, "library")
+	h.until("library background refresh in-flight", func() bool {
+		return s.loading && h.tt.HasText(zh.SettingsSkipUnread())
+	})
+
+	writesBefore = writeCount.Load()
+	scrollInto(h, zh.SettingsSkipUnread())
+	clickControl(h, zh.SettingsSkipUnread())
+	h.until("library toggle accepted while refresh still in-flight", func() bool {
+		return s.saving == string(settingsGroupCheck)
+	})
+	blockRead.Store(false)
+	close(releaseRead2)
+	h.until("library toggle finished saving", func() bool {
+		return !s.loading && s.saving == "" && writeCount.Load() > writesBefore && s.settings.Personal.ExcludeUnreadChapters == !initialSkip
+	})
+}
+
+// TestSyncSettingsSaveFailureDuringKoConnectDefersReload verifies that a SyncYomi save failure while
+// KOReader connect is in-flight defers the authoritative reread until connect completes instead of dropping it.
+func TestSyncSettingsSaveFailureDuringKoConnectDefersReload(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	b := &scriptedSyncBackend{fakeSyncBackend: newFakeSyncBackend()}
+	act(func() { h.a.syncBackend = b })()
+	openSettingsTab(h, "sync")
+	h.until("sync settings loaded", func() bool {
+		return h.a.syncView != nil && h.a.syncView.loaded && !h.a.syncView.loading && h.tt.HasText(zh.SettingsSyncEnable())
+	})
+	s := h.a.syncView
+
+	releaseConnect := make(chan struct{})
+	t.Cleanup(func() {
+		select {
+		case <-releaseConnect:
+		default:
+			close(releaseConnect)
+		}
+	})
+	b.mu.Lock()
+	b.connectBlock = releaseConnect
+	b.mu.Unlock()
+
+	act(func() {
+		s.koAddr = "https://kosync.example.com"
+		s.koUser = "demo-user"
+		s.koPass = "demo-pass"
+		h.a.connectKoSync()
+	})()
+	h.until("ko connect in-flight", func() bool { return s.connecting })
+
+	b.mu.Lock()
+	b.settings.SyncYomi.Host = "https://deferred.example.com"
+	b.saveErr = errors.New("虚构的保存超时")
+	b.mu.Unlock()
+
+	readsBefore := b.readCount.Load()
+	on := false
+	act(func() {
+		h.a.saveSync(settingsGroupSyncYomi, backend.SyncSettingsPatch{SyncYomiEnabled: &on}, nil)
+	})()
+	h.until("sync save failed with deferred reload", func() bool {
+		return s.saving == "" && s.failed != "" && s.reloadPending && s.reloading()
+	})
+
+	// Further writes stay blocked until the deferred reread finishes.
+	writesAfterFail := b.writeCount.Load()
+	act(func() {
+		h.a.saveSync(settingsGroupSyncYomi, backend.SyncSettingsPatch{SyncYomiEnabled: &on}, nil)
+	})()
+	h.settle()
+	if b.writeCount.Load() != writesAfterFail {
+		t.Fatal("saveSync sent write while deferred reload was pending")
+	}
+
+	close(releaseConnect)
+	h.until("deferred reload completed after ko connect", func() bool {
+		return !s.connecting && !s.loading && !s.reloadPending && b.readCount.Load() > readsBefore
+	})
+	if s.snap.Settings.SyncYomi.Host != "https://deferred.example.com" {
+		t.Fatalf("deferred reread did not refresh authoritative host: got %q", s.snap.Settings.SyncYomi.Host)
+	}
+}
+
+// TestLibSrcKCEFSaveFailureAppliedOnServerShowsRestartNotice verifies that when toggling KCEF fails
+// with an unconfirmed response/timeout but the server applied the change, the automatic reread still
+// sets the restart notice.
+func TestLibSrcKCEFSaveFailureAppliedOnServerShowsRestartNotice(t *testing.T) {
+	h, fakeSrv := serverSettingsHarness(t)
+	origExtra := h.fake.Extra
+	h.fake.Extra = func(op string, vars map[string]any) (string, bool) {
+		if op == "GlobalLibrarySourceSettingsWrite" {
+			// Simulate server applying KCEF change before the response is lost/times out.
+			fakeSrv.mu.Lock()
+			fakeSrv.values["kcefEnabled"] = true
+			fakeSrv.mu.Unlock()
+			return "", false
+		}
+		return origExtra(op, vars)
+	}
+
+	openSettingsTab(h, "sources")
+	h.until("source settings loaded", func() bool {
+		s := h.a.libSrc
+		return s != nil && s.loaded && !s.loading && h.tt.HasText(zh.SettingsKCEF())
+	})
+	s := h.a.libSrc
+	if s.settings.Global.KCEFEnabled || s.restart {
+		t.Fatalf("unexpected initial KCEF state: enabled=%v restart=%v", s.settings.Global.KCEFEnabled, s.restart)
+	}
+
+	scrollInto(h, zh.SettingsKCEF())
+	clickControl(h, zh.SettingsKCEF())
+	h.until("KCEF save failed and reread finished", func() bool {
+		return s.saving == "" && !s.loading && s.saveErr != nil && s.settings.Global.KCEFEnabled
+	})
+	h.tt.Frame()
+	if !s.restart {
+		t.Fatal("expected s.restart to be true when KCEF changed on server across reread")
+	}
+	if !h.tt.HasText(zh.SettingsKCEFRestart()) {
+		t.Fatalf("expected KCEF restart notice to be visible; visible: %q", h.tt.Texts())
 	}
 }
