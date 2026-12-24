@@ -61,6 +61,104 @@ type shelfEditor struct {
 	left    []catalogError // Parts of that filter no condition covers.
 
 	preview shelfPreview
+	focus   shelfFocusReq
+}
+
+type shelfFocusKind uint8
+
+const (
+	shelfFocusNone shelfFocusKind = iota
+	shelfFocusUndo
+	shelfFocusRule
+	shelfFocusAdd
+)
+
+type shelfFocusReq struct {
+	seq     uint64
+	applied uint64
+	kind    shelfFocusKind
+	visible bool
+	rules   []int
+}
+
+func (r shelfFocusReq) opts() ui.FocusOptions {
+	return ui.FocusOptions{PreventScroll: true, FocusVisible: r.visible}
+}
+
+type shelfFocusRefs struct {
+	addBtn     ui.Element
+	undoBtn    ui.Element
+	undoNote   shelfEditorNote
+	removeBtns map[int]ui.Element
+}
+
+var shelfFocusOpts = ui.FocusOptions{PreventScroll: true}
+
+func (e *shelfEditor) requestFocus(kind shelfFocusKind, rules ...int) {
+	e.focus.seq++
+	e.focus.kind = kind
+	e.focus.visible = false
+	e.focus.rules = rules
+}
+
+func (f *shelfFocusRefs) apply(a *app, m locales.Messages, e *shelfEditor) {
+	req := e.focus
+	if req.seq == 0 || req.seq == req.applied {
+		return
+	}
+	opts := req.opts()
+	hasRule := func(id int) bool {
+		return slices.ContainsFunc(e.rules, func(r *shelfRuleRow) bool { return r.id == id })
+	}
+	tryRulesOrAdd := func() {
+		for _, id := range req.rules {
+			if !hasRule(id) {
+				continue
+			}
+			if el, ok := f.removeBtns[id]; ok && el.Valid() {
+				el.Focus(opts)
+				e.focus.applied = req.seq
+				return
+			}
+		}
+		if f.addBtn.Valid() {
+			f.addBtn.Focus(opts)
+			e.focus.applied = req.seq
+		}
+	}
+	switch req.kind {
+	case shelfFocusUndo:
+		note := a.shelfEditorNote(m, e)
+		if note.undo {
+			if f.undoBtn.Valid() && f.undoNote == note {
+				f.undoBtn.Focus(opts)
+				e.focus.applied = req.seq
+			}
+			return
+		}
+		tryRulesOrAdd()
+	case shelfFocusRule:
+		for _, id := range req.rules {
+			if !hasRule(id) {
+				continue
+			}
+			if el, ok := f.removeBtns[id]; ok && el.Valid() {
+				el.Focus(opts)
+				e.focus.applied = req.seq
+				return
+			}
+			return
+		}
+		if f.addBtn.Valid() {
+			f.addBtn.Focus(opts)
+			e.focus.applied = req.seq
+		}
+	case shelfFocusAdd:
+		if f.addBtn.Valid() {
+			f.addBtn.Focus(opts)
+			e.focus.applied = req.seq
+		}
+	}
 }
 
 func (e *shelfEditor) addRule(r backend.SmartShelfRule) *shelfRuleRow {
@@ -349,15 +447,30 @@ func (a *app) saveShelfEditor() {
 
 func (e *shelfEditor) removeRule(r *shelfRuleRow) {
 	before := slices.Clone(e.rules)
+	idx := slices.Index(e.rules, r)
 	e.edited()
 	e.removed, e.before = r, before
 	e.rules = slices.DeleteFunc(slices.Clone(e.rules), func(o *shelfRuleRow) bool { return o == r })
+	var fallback []int
+	if idx >= 0 && idx < len(e.rules) {
+		fallback = append(fallback, e.rules[idx].id)
+	}
+	if idx > 0 && idx-1 < len(e.rules) {
+		fallback = append(fallback, e.rules[idx-1].id)
+	}
+	e.requestFocus(shelfFocusUndo, fallback...)
 }
 
 func (e *shelfEditor) undoRemove() {
+	restored := e.removed
 	rules := e.before
 	e.edited()
 	e.rules = rules
+	if restored != nil {
+		e.requestFocus(shelfFocusRule, restored.id)
+	} else {
+		e.requestFocus(shelfFocusAdd)
+	}
 }
 
 func shelfRuleMenuKey(r *shelfRuleRow, part string) string {
@@ -420,6 +533,7 @@ func (a *app) startShelf(e *shelfEditor, st shelfStarter) {
 	if e.draft.icon == e.base.icon {
 		e.draft.icon = st.icon
 	}
+	e.requestFocus(shelfFocusAdd)
 }
 
 func (a *app) shelfEditorSheet() {
@@ -473,11 +587,12 @@ func (a *app) shelfEditorSheet() {
 
 func (a *app) shelfEditorBody(m locales.Messages, e *shelfEditor, pane *shelfPane) {
 	off := live(func() bool { return e.busy }) // Changes made now would not be in the save, which closes the dialog.
+	refs := &shelfFocusRefs{removeBtns: map[int]ui.Element{}}
 	ui.Row().Style(style.Shrink(1), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
 		ui.ScrollView().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), barLane(0, 12)).Children(func() {
 			ui.Column().Style(style.Gap(14), style.Padding(2, shelfEditorPad)).Children(func() {
 				a.shelfEditorName(m, e, off)
-				a.shelfRuleList(m, e, off)
+				a.shelfRuleList(m, e, off, refs)
 				a.shelfPreviewView(m, e, pane, off)
 				ui.Column().Style(style.Margin(0, -rowPadX)).Children(func() {
 					check := func(name, label string, on *bool) {
@@ -490,11 +605,21 @@ func (a *app) shelfEditorBody(m locales.Messages, e *shelfEditor, pane *shelfPan
 		})
 		a.shelfPaneView(m, e, pane)
 	})
-	a.shelfEditorFooter(m, e)
+	a.shelfEditorFooter(m, e, refs)
+	ui.Watch(live(func() uint64 { return e.focus.seq }), func(_, _ uint64) {
+		refs.apply(a, m, e)
+	})
 }
 
 func (a *app) shelfEditorName(m locales.Messages, e *shelfEditor, off func() bool) {
 	tk := kitTokens()
+	var iconBtn ui.Element
+	closeIcons := func() {
+		e.icons = false
+		if iconBtn.Valid() {
+			iconBtn.Focus(shelfFocusOpts)
+		}
+	}
 	ui.Column().Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			b := ui.ButtonBase().Key("shelf-icon").Label(m.ShelfIconChange()).Tooltip(m.ShelfIconChange()).Expanded(live(func() bool { return e.icons })).Style(
@@ -503,19 +628,37 @@ func (a *app) shelfEditorName(m locales.Messages, e *shelfEditor, off func() boo
 			if tk.HighContrast {
 				b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
 			}
-			b.Disabled(off).OnClick(act(func() { e.icons = !e.icons }))
+			b.Disabled(off).OnClick(act(func() { e.icons = !e.icons })).OnKey(func(ev ui.KeyEvent) bool {
+				if ev.Key == ui.KeyEscape && ev.Mods == 0 && e.icons {
+					closeIcons()
+					touch()
+					return true
+				}
+				return false
+			})
 			b.Children(func() {
 				ui.DynamicOn(live(func() string { return e.draft.icon }), func(name string) {
 					ui.Icon(shelfSVG(name, false)).Style(style.Width(18), style.Height(18))
 				})
 			})
+			iconBtn = b
 			row, in := kitTextInput(&e.draft.name, kitInputOpts{Label: m.ShelfName(), Placeholder: m.ShelfName(), DisabledFn: off})
 			row.Style(style.Grow(1))
 			in.OnSubmit(act(a.saveShelfEditor)).AutoFocus()
 		})
 		shelfFold(live(func() bool { return e.icons }), func() {
-			ui.Column().Style(style.Padding(10, 0, 0, 0)).Children(func() {
-				shelfIconPicker(m, &e.draft.icon, off, func() { e.icons = false; e.edited() })
+			ui.Column().Style(style.Padding(10, 0, 0, 0)).OnKey(func(ev ui.KeyEvent) bool {
+				if ev.Key == ui.KeyEscape && ev.Mods == 0 {
+					closeIcons()
+					touch()
+					return true
+				}
+				return false
+			}).Children(func() {
+				shelfIconPicker(m, &e.draft.icon, off, func() {
+					e.edited()
+					closeIcons()
+				})
 			})
 		})
 	})
@@ -526,7 +669,7 @@ func shelfFold(open func() bool, body func()) {
 	ui.Column().Style(style.Overflow(style.Clip), ui.Animate(&shelfFoldGrow)).Children(func() { ui.Show(open, body) })
 }
 
-func (a *app) shelfRuleList(m locales.Messages, e *shelfEditor, off func() bool) {
+func (a *app) shelfRuleList(m locales.Messages, e *shelfEditor, off func() bool, refs *shelfFocusRefs) {
 	tk := kitTokens()
 	line := func() ui.Element {
 		return ui.Row().Style(style.Gap(4), style.Align(style.Center), style.MinHeight(shelfWordH), style.Margin(0, 0, 0, -shelfTextPadX))
@@ -560,7 +703,7 @@ func (a *app) shelfRuleList(m locales.Messages, e *shelfEditor, off func() bool)
 			}
 			ui.Text(m.ShelfFilterLeft(strings.Join(names, m.BrowseListSeparator()))).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.Padding(2, 0, 6, 0))
 		}
-		ui.For(live(func() []*shelfRuleRow { return slices.Clone(e.rules) }), func(r *shelfRuleRow) int { return r.id }, func(r *shelfRuleRow) { a.shelfRuleLine(m, e, r, off) })
+		ui.For(live(func() []*shelfRuleRow { return slices.Clone(e.rules) }), func(r *shelfRuleRow) int { return r.id }, func(r *shelfRuleRow) { a.shelfRuleLine(m, e, r, off, refs) })
 		ui.DynamicOn(live(func() bool { return e.id == 0 && len(e.rules) == 0 }), func(empty bool) {
 			if !empty {
 				return
@@ -575,6 +718,7 @@ func (a *app) shelfRuleList(m locales.Messages, e *shelfEditor, off func() bool)
 			full := live(func() bool { return off() || len(e.rules) >= shelfRuleLimit })
 			hov := false
 			b := kitButton(m.ShelfRuleAdd(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Icon: iconPlus, DisabledFn: full}).Key("shelf-rule-add")
+			refs.addBtn = b
 			b.OnHover(func(in bool) { hov = in })
 			glyph := func() {
 				ui.Row().Style(style.Width(glyphWidth(b)), style.Justify(style.Center)).Children(func() {
@@ -595,16 +739,21 @@ func (a *app) shelfStarterRow(m locales.Messages, e *shelfEditor, st shelfStarte
 	for _, r := range st.rules {
 		parts = append(parts, a.shelfRuleText(m, newShelfRuleRow(0, r)))
 	}
-	b := ui.ButtonBase().Key("shelf-start-"+st.kind).Label(name).Style(
+	summary := strings.Join(parts, " · ")
+	b := ui.ButtonBase().Key("shelf-start-"+st.kind).Label(name).Description(summary).Style(
 		style.Gap(12), style.Align(style.Center), style.Padding(8, 14), style.Radius(settingsTileR), style.MinHeight(52),
 		style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)), ui.Animate(&kitColorTransition))
 	if tk.HighContrast {
 		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
 	}
-	b.Disabled(off).OnClick(act(func() { a.startShelf(e, st) }))
+	b.Disabled(off).OnClick(act(func() {
+		visible := b.Valid() && ui.Untrack(b.FocusVisible)
+		a.startShelf(e, st)
+		e.focus.visible = visible
+	}))
 	b.Children(func() {
 		ui.Icon(shelfSVG(st.icon, false)).Style(style.Width(18), style.Height(18), style.NoShrink(true))
-		rowText(name, strings.Join(parts, " · "), mutedTextColor(tk))
+		rowText(name, summary, mutedTextColor(tk))
 	})
 }
 
@@ -624,7 +773,7 @@ func (a *app) shelfFieldChoices(m locales.Messages, e *shelfEditor, r *shelfRule
 	return out
 }
 
-func (a *app) shelfRuleLine(m locales.Messages, e *shelfEditor, r *shelfRuleRow, off func() bool) {
+func (a *app) shelfRuleLine(m locales.Messages, e *shelfEditor, r *shelfRuleRow, off func() bool, refs *shelfFocusRefs) {
 	line := ui.Row().Key(r.id).Style(style.Gap(4), style.Align(style.Center), style.MinHeight(shelfRuleH), style.Margin(0, 0, 0, -shelfWordPadX),
 		style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)), ui.Animate(&shelfRuleMove))
 	line.Children(func() {
@@ -642,8 +791,23 @@ func (a *app) shelfRuleLine(m locales.Messages, e *shelfEditor, r *shelfRuleRow,
 		ui.Text(live(func() string { return e.shelfRuleCount(m, r) })).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted),
 			style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 		ui.DynamicOn(live(func() string { return a.shelfRuleText(m, *r) }), func(text string) {
-			kitIconButton(m.ShelfRuleRemove(text), iconClose, kitButtonOpts{Variant: btnGhost, Size: sizeSM, DisabledFn: off}).
-				Key("remove").OnClick(act(func() { e.removeRule(r) }))
+			var rm ui.Element
+			rm = kitIconButton(m.ShelfRuleRemove(text), iconClose, kitButtonOpts{Variant: btnGhost, Size: sizeSM, DisabledFn: off}).
+				Key("remove").OnClick(act(func() {
+				visible := rm.Valid() && ui.Untrack(rm.FocusVisible)
+				e.removeRule(r)
+				e.focus.visible = visible
+			}))
+			refs.removeBtns[r.id] = rm
+			ui.OnCleanup(func() {
+				if refs.removeBtns[r.id] == rm {
+					delete(refs.removeBtns, r.id)
+				}
+			})
+			if e.focus.seq != 0 && e.focus.seq != e.focus.applied && e.focus.kind == shelfFocusRule && slices.Contains(e.focus.rules, r.id) {
+				rm.AutoFocus(e.focus.opts())
+				e.focus.applied = e.focus.seq
+			}
 		})
 	})
 }
@@ -786,7 +950,7 @@ func (a *app) shelfEditorNote(m locales.Messages, e *shelfEditor) shelfEditorNot
 	return shelfEditorNote{}
 }
 
-func (a *app) shelfEditorFooter(m locales.Messages, e *shelfEditor) {
+func (a *app) shelfEditorFooter(m locales.Messages, e *shelfEditor, refs *shelfFocusRefs) {
 	c := ui.Current()
 	tk := kitTokens()
 	ui.DynamicOn(live(func() bool { return e.ask }), func(ask bool) {
@@ -806,7 +970,24 @@ func (a *app) shelfEditorFooter(m locales.Messages, e *shelfEditor) {
 					}
 					if n.undo {
 						t.Style(style.SingleLine(true))
-						kitButton(m.SettingsActionUndo(), kitButtonOpts{Variant: btnLink, Size: sizeSM}).Key("shelf-rule-undo").Style(style.NoShrink(true)).OnClick(act(e.undoRemove))
+						var undo ui.Element
+						undo = kitButton(m.SettingsActionUndo(), kitButtonOpts{Variant: btnLink, Size: sizeSM}).Key("shelf-rule-undo").Style(style.NoShrink(true)).OnClick(act(func() {
+							visible := undo.Valid() && ui.Untrack(undo.FocusVisible)
+							e.undoRemove()
+							e.focus.visible = visible
+						}))
+						refs.undoBtn = undo
+						refs.undoNote = n
+						ui.OnCleanup(func() {
+							if refs.undoBtn == undo {
+								refs.undoBtn = ui.Element{}
+								refs.undoNote = shelfEditorNote{}
+							}
+						})
+						if e.focus.seq != 0 && e.focus.seq != e.focus.applied && e.focus.kind == shelfFocusUndo {
+							undo.AutoFocus(e.focus.opts())
+							e.focus.applied = e.focus.seq
+						}
 					}
 				})
 			})

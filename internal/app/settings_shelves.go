@@ -915,11 +915,12 @@ func shelfDisplayOptions(m locales.Messages, d *shelfDraft, check func(name, lab
 // shelfIconPicker offers the shelf icons. picked, which may be nil, runs after a choice.
 func shelfIconPicker(m locales.Messages, icon *string, off func() bool, picked func()) {
 	tk := kitTokens()
-	ui.Row().Role(ui.RoleRadioGroup).Label(m.ShelfIcon()).Style(style.Wrap(true), style.Gap(shelfIconGap)).Children(func() {
+	ui.Row().Role(ui.RoleRadioGroup).Label(m.ShelfIcon()).FocusGroup(ui.Horizontal|ui.Vertical).Style(style.Wrap(true), style.Gap(shelfIconGap)).Children(func() {
 		for _, name := range shelfIconNames {
 			on := live(func() bool { return *icon == name })
 			label := m.ShelfIconName(strings.ReplaceAll(name, "-", "")) // Message cases are single words.
-			b := ui.ButtonBase().Key("shelf-icon-"+name).Role(ui.RoleRadio).Label(label).Tooltip(label).Checked(on).Style(
+			hovered := ui.NewSignal(false)
+			b := ui.ButtonBase().Key("shelf-icon-"+name).Role(ui.RoleRadio).Label(label).Checked(on).Style(
 				style.Width(shelfIconCell), style.Height(shelfIconCell), style.Radius(shelfIconCell/2), style.Align(style.Center), style.Justify(style.Center),
 				style.TextColor(tk.InkSecondary), style.Hover(style.Background(tk.SurfaceHover)),
 				style.When(on, style.Background(tk.Accent), style.TextColor(tk.InkOnAccent)), ui.Animate(&kitColorTransition))
@@ -929,6 +930,14 @@ func shelfIconPicker(m locales.Messages, icon *string, off func() bool, picked f
 					style.Hover(style.BorderColor(tk.Border)),
 					style.When(on, style.BorderColor(tk.Border)))
 			}
+			// Keep pointer hover tooltips while suppressing keyboard-focus tooltips that obscure neighbors.
+			b.Tooltip(func() string {
+				if hovered.Get() && !b.FocusVisible() {
+					return label
+				}
+				return ""
+			})
+			b.OnHover(hovered.Set)
 			b.Disabled(off).OnClick(act(func() {
 				*icon = name
 				if picked != nil {
