@@ -2,6 +2,7 @@ package app
 
 import (
 	"log"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -343,6 +344,8 @@ func (a *app) startOfflineMove(to string) {
 	go func() {
 		var cleanup func() error
 		var err error
+		// MoveRoot reports success without moving anything when there is no offline directory yet.
+		_, missing := os.Lstat(filepath.Join(from, "offline"))
 		if insideStorage(to, local) || insideStorage(to, plugins) {
 			err = offline.ErrMoveTargetBlocked
 		} else {
@@ -360,11 +363,16 @@ func (a *app) startOfflineMove(to string) {
 				a.offlineRoot, a.cfg.OfflineDir = to, to
 				a.refreshStorageIfShown()
 				// A failed config save leaves the old path for the next launch. After a copy with deferred cleanup, keep the original directory until the new path is saved.
-				// After a rename nothing remains at the old path, so move the directory back.
+				// After a rename nothing remains at the old path, so move the directory back. If nothing was moved, any data at the
+				// new path was already there and must stay; only return to the old path.
 				saved := a.saveConfig()
 				if cleanup == nil && !saved {
-					a.returnOfflineRoot(from, prev, to, owner)
-					return
+					if missing == nil {
+						a.returnOfflineRoot(from, prev, to, owner)
+						return
+					}
+					a.offlineRoot, a.cfg.OfflineDir = from, prev
+					a.refreshStorageIfShown()
 				}
 				if cleanup != nil && !saved {
 					log.Printf("Could not save settings; keeping the old offline directory")
@@ -376,7 +384,7 @@ func (a *app) startOfflineMove(to string) {
 					}()
 				}
 			}
-			a.reopenOffline(owner, err == nil)
+			a.reopenOffline(owner, err == nil && a.offlineRoot == to)
 			a.finishMigrationQuit()
 		})
 	}()

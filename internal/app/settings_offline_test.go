@@ -168,6 +168,43 @@ func TestOfflineMoveReturnsWhenConfigNotSaved(t *testing.T) {
 	}
 }
 
+// Without an offline directory yet, nothing is moved. An unsaved change must not take data that was already at the chosen location.
+func TestUnsavedOfflineDirChangeLeavesExistingData(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	existing := filepath.Join(to, "offline", "marker")
+	if err := os.Mkdir(filepath.Dir(existing), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(existing, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Use a file as the config directory to force saving to fail.
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	post := make(chan func(), 1)
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(blocker, "config.json")},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+	runPosts(t, post, "离线目录迁移结果", func() bool { return !a.offlineMoving })
+	if _, err := os.Stat(existing); err != nil {
+		t.Errorf("data already at the chosen location was moved: %v", err)
+	}
+	if a.offlineRoot != from || a.cfg.OfflineDir != "" {
+		t.Errorf("location after an unsaved change: root %q, config %q; want the original location", a.offlineRoot, a.cfg.OfflineDir)
+	}
+}
+
 // runPosts executes callbacks posted to the UI thread in order until done.
 func runPosts(t *testing.T, post chan func(), what string, done func() bool) {
 	t.Helper()
