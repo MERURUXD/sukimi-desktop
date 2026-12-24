@@ -211,3 +211,19 @@ func TestFailedRestoreWithoutCopiesReturnsToConnect(t *testing.T) {
 		t.Fatalf("after a failed restore: screen=%v problem=%v; want the connection screen with an error", h.a.screen, h.a.authProblem != nil)
 	}
 }
+
+// Leaving a session must not lose the last page turns of a chapter with a local copy, whether still debounced or in flight.
+func TestSessionResetKeepsUnsentProgress(t *testing.T) {
+	h := newReplayHarness(t)
+	was := progressDelay
+	progressDelay = time.Hour
+	t.Cleanup(func() { progressDelay = was })
+	h.a.progress().Set(progress.Write{Chapter: h.chapter, Page: 2})
+	h.down.Store(true)
+	h.a.connect()
+	h.until("offline shelf", func() bool { return h.a.screen == screenOffline })
+	p := h.a.offStore().Pending()
+	if len(p) != 1 || p[0].Chapter != h.chapter || p[0].Page != 2 {
+		t.Fatalf("queued progress = %+v, want page 2 of chapter %d", p, h.chapter)
+	}
+}

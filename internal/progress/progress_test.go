@@ -394,3 +394,24 @@ func TestSyncerDropDiscardsPendingReadAndUnread(t *testing.T) {
 		}
 	})
 }
+
+func TestUnsentMergesInFlightAndPendingPerChapter(t *testing.T) {
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	s := &Syncer{
+		Delay: time.Hour,
+		Save:  func(Write) (any, error) { <-release; return nil, nil },
+		Post:  func(func()) {},
+	}
+	if got := s.Unsent(); len(got) != 0 {
+		t.Fatalf("Unsent on an idle syncer = %+v", got)
+	}
+	s.Set(Write{Chapter: 1, Page: 4, Read: true})
+	s.Flush()
+	s.Set(Write{Chapter: 1, Page: 2})
+	s.Set(Write{Chapter: 2, Page: 1})
+	want := []Write{{Chapter: 1, Page: 2, Read: true}, {Chapter: 2, Page: 1}}
+	if got := s.Unsent(); !slices.Equal(got, want) {
+		t.Fatalf("Unsent = %+v, want %+v", got, want)
+	}
+}
