@@ -155,7 +155,9 @@ func (a *app) syncSoon(r *autoSync) {
 	r.writeAt++
 	token := r.writeAt
 	a.syncAfter(r, syncAfterWrite, func() {
-		if r.writeAt == token {
+		// A reader opened during the delay holds the round. dirty stays set,
+		// so readerClosedSync schedules it again.
+		if r.writeAt == token && a.reader == nil {
 			a.autoSyncRun(r)
 		}
 	})
