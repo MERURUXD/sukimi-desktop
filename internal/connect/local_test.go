@@ -63,6 +63,46 @@ func TestLocalShikiStartsStopsAndKeepsData(t *testing.T) {
 	}
 }
 
+// A session's probe can outlive the session, whose embedded Shiki is then stopped. It must not start the server again; the next session may.
+func TestLateProbeDoesNotRestartLocalShiki(t *testing.T) {
+	d := NewDialer(t.TempDir())
+	t.Cleanup(func() { d.StopLocal(context.Background()) })
+	session, end := context.WithCancel(t.Context())
+	defer end()
+	if _, err := d.Probe(session, LocalAddr); err != nil {
+		t.Fatal(err)
+	}
+	end()
+	if err := d.StopLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Probe(session, LocalAddr); !errors.Is(err, context.Canceled) {
+		t.Errorf("late probe: %v; want context.Canceled", err)
+	}
+	if d.srv.Load() != nil {
+		t.Fatal("A probe from the ended session started embedded Shiki again")
+	}
+
+	// The session ends while its probe waits for a shutdown or another startup.
+	session, end = context.WithCancel(t.Context())
+	defer end()
+	done := make(chan error, 1)
+	d.mu.Lock()
+	go func() {
+		_, err := d.Probe(session, LocalAddr)
+		done <- err
+	}()
+	end()
+	d.mu.Unlock()
+	if err := <-done; !errors.Is(err, context.Canceled) || d.srv.Load() != nil {
+		t.Fatalf("waiting probe: %v, running %v; want context.Canceled and no server", err, d.srv.Load() != nil)
+	}
+
+	if _, err := d.Probe(t.Context(), LocalAddr); err != nil || d.srv.Load() == nil {
+		t.Fatalf("The next session could not start embedded Shiki: %v", err)
+	}
+}
+
 func TestLocalShikiNeedsDataDirectory(t *testing.T) {
 	_, err := NewDialer("").Probe(t.Context(), LocalAddr)
 	var le *LocalError
