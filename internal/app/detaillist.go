@@ -181,9 +181,11 @@ func (d *detail) listMode() (listMode, *detail) {
 	return listUnified, nil
 }
 
-// chapterView reuses the same arranged rows for all consumers within one UI update epoch.
+// chapterView reuses the same arranged rows for all consumers until the content changes again.
+// Covers do not change the rows, and dozens can land while a detail opens over the page they belong to.
 func (a *app) chapterView(d *detail) *chapterView {
-	n := epoch.Get()
+	epoch.Get() // Consumers rerun on this one, which touch advances after contentEpoch.
+	n := contentEpoch.Peek()
 	if d.view == nil || d.viewAt != n {
 		d.view, d.viewAt = a.buildChapterView(d), n
 	}
