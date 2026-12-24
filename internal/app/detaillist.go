@@ -145,7 +145,7 @@ func (b *chapterBase) update(lists []*detail, primary int, missing []int, unify 
 	for i, d := range lists {
 		src := workch.Source{Manga: d.m.id, Title: d.name(), Chapters: make([]workch.Chapter, len(d.chapters))}
 		for j, c := range d.chapters {
-			src.Chapters[j] = workch.Chapter{ID: c.id, Name: c.name, Scanlator: c.scanlator}
+			src.Chapters[j] = workch.Chapter{ID: c.id, Name: c.name, Scanlator: c.scanlator, Missing: c.missing}
 		}
 		sources[i] = src
 	}

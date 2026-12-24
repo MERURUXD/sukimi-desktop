@@ -112,7 +112,7 @@ func unifyMembers(ctx context.Context, s backend.Books, primary int, members []i
 		}
 		src := workch.Source{Manga: id, Title: d.Title, Chapters: make([]workch.Chapter, len(d.Chapters))}
 		for i, c := range d.Chapters {
-			src.Chapters[i] = workch.Chapter{ID: c.ID, Name: c.Name, Scanlator: c.Scanlator}
+			src.Chapters[i] = workch.Chapter{ID: c.ID, Name: c.Name, Scanlator: c.Scanlator, Missing: c.Missing}
 			chs[workch.Ref{Manga: id, Chapter: c.ID}] = c
 		}
 		sources = append(sources, src)

@@ -270,3 +270,30 @@ func TestWorkTrackProgressRules(t *testing.T) {
 		}
 	}
 }
+
+type memberBooks struct {
+	backend.Books
+	details map[int]backend.MangaDetail
+}
+
+func (b memberBooks) MangaDetail(_ context.Context, id int, _ bool) (backend.MangaDetail, error) {
+	return b.details[id], nil
+}
+
+// Chapters a source uploaded again still count toward tracking; as repeated numbers they would be in conflict and skipped.
+func TestWorkTrackProgressAfterReupload(t *testing.T) {
+	b := memberBooks{details: map[int]backend.MangaDetail{
+		1: {ID: 1, Title: "虚构星海", Chapters: []backend.Chapter{
+			{ID: 101, Name: "第1话", Missing: true}, {ID: 111, Name: "第1话"},
+			{ID: 102, Name: "第2话", Missing: true}, {ID: 112, Name: "第2话"},
+		}},
+		2: {ID: 2, Title: "虚构星海", Chapters: []backend.Chapter{{ID: 201, Name: "第01話"}, {ID: 202, Name: "第02話"}, {ID: 203, Name: "第03話"}}},
+	}}
+	u, _, err := unifyMembers(t.Context(), b, 1, []int{1, 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := workTrackProgress(u, map[workch.Ref]bool{{Manga: 1, Chapter: 111}: true, {Manga: 1, Chapter: 112}: true}); got != 2 {
+		t.Errorf("progress = %v; want 2", got)
+	}
+}

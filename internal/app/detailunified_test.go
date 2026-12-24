@@ -1268,3 +1268,46 @@ func TestDetailUnifiedSectionFilterEmptyState(t *testing.T) {
 		t.Fatalf("secondary-only match: expected section note %q without empty state, texts=%q", sectionNoteFor(zh), u.tt.Texts())
 	}
 }
+
+// A source uploaded its chapters again: Shiki moved the read state to the new uploads and keeps the old ones as missing.
+// They are versions of one chapter, so the other source still merges and the old uploads are neither unread nor next.
+func TestDetailUnifiedReplacedUploads(t *testing.T) {
+	const title = "虚构星海"
+	var again, other backend.MangaDetail
+	again.ID, again.Title, other.ID, other.Title = 1, title, 2, title
+	for n := 1; n <= 4; n++ {
+		name := fmt.Sprintf("第%d话", n)
+		again.Chapters = append(again.Chapters,
+			backend.Chapter{ID: 100 + n, Name: name, Missing: true},
+			backend.Chapter{ID: 110 + n, Name: name, ChapterState: backend.ChapterState{Read: true, LastReadAt: int64(n)}})
+	}
+	for n := 1; n <= 5; n++ {
+		other.Chapters = append(other.Chapters, backend.Chapter{ID: 200 + n, Name: fmt.Sprintf("第%02d話", n)})
+	}
+	d, md := &detail{m: &manga{id: 1}, asc: true}, &detail{m: &manga{id: 2}}
+	d.fill(again)
+	md.fill(other)
+	d.fresh = false // Nothing to publish to the library.
+	d.work = &workDetail{work: backend.Work{ID: 9, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}, others: map[int]*detail{2: md}}
+
+	a := &app{}
+	v := a.buildChapterView(d)
+	if v.mode != listUnified || len(v.lines) != 5 || v.counts != [4]int{5, 1, 0, 0} {
+		t.Fatalf("mode %d, %d rows, counts %v; want 5 merged rows with 1 unread", v.mode, len(v.lines), v.counts)
+	}
+	for k := range v.lines[:4] {
+		l := &v.lines[k]
+		st := a.lineState(v, l)
+		if l.match != workch.Same || l.conflict != 0 || len(l.versions) != 3 || st.missing || !st.read || st.rep.ch().id != 111+k {
+			t.Errorf("row %d: match %d, conflict %d, %d versions, missing %v, read %v, opens %d", k, l.match, l.conflict, len(l.versions), st.missing, st.read, st.rep.ch().id)
+		}
+	}
+	if v.next != 205 {
+		t.Errorf("next chapter = %d; want the other source's chapter 5", v.next)
+	}
+	// An old upload opened from history continues with a chapter the source still lists.
+	u, old := d.work.base.unified, workch.Ref{Manga: 1, Chapter: 102}
+	if n := workch.PlanNext(u, workch.Start(u, old), old); n.Kind != workch.Go || n.Step.Ref != (workch.Ref{Manga: 1, Chapter: 113}) {
+		t.Errorf("after an old upload: %+v; want chapter 113", n)
+	}
+}
