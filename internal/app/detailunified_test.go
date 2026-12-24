@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
 	"github.com/egoist/mygo/style"
 
@@ -163,14 +164,20 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 		s.Shiki.CloseStreams()
 		front.Close()
 	})
-	h.url = front.URL
-	h.connect()
-	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	// Set up membership before subscribing so fixture events cannot refresh
+	// the detail while a test measures chapter requests.
 	if len(u.ids) > 1 {
-		if _, err := h.a.conn.(backend.Works).CreateWork(t.Context(), backend.WorkEdit{PrimaryMangaID: u.ids[0], MangaIDs: u.ids}); err != nil {
+		ids := make([]int64, len(u.ids))
+		for i, id := range u.ids {
+			ids[i] = int64(id)
+		}
+		if _, err := s.Admin().CreateWork(t.Context(), api.SaveWork{PrimaryMangaID: ids[0], MangaIDs: ids}); err != nil {
 			t.Fatal(err)
 		}
 	}
+	h.url = front.URL
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.until("library", func() bool { return h.tt.HasText(book.Manga[0].Title) })
 	h.click(book.Manga[0].Title)
 	h.until("details and chapters for each source", func() bool {

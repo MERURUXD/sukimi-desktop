@@ -939,3 +939,37 @@ func TestPreviewSmartShelf(t *testing.T) {
 		t.Fatalf("level 24 preview = %v", err)
 	}
 }
+
+func TestSmartShelfUnreadAcrossSources(t *testing.T) {
+	b := workBackup()
+	for i, name := range []string{"第1.5话", "Ch.1.5"} {
+		chs := b.Manga[i].Chapters
+		chs[1].Name, chs[1].ChapterNumber = name, 1.5
+		for j := range chs {
+			chs[j].Read = i == 0
+		}
+	}
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), b)
+	se := login(t, s, &backend.MemoryTokens{}, nil)
+	ctx := t.Context()
+	lib, err := se.Library(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, fresh := byTitle(t, lib, "星海").ID, byTitle(t, lib, "雾港").ID
+	if _, err := se.CreateWork(ctx, backend.WorkEdit{PrimaryMangaID: fresh, MangaIDs: []int{read, fresh}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		op   string
+		n    int64
+		want []int
+	}{{"gte", 1, nil}, {"eq", 0, []int{fresh}}} {
+		rules := []backend.SmartShelfRule{{Field: "started", Op: "is"}, {Field: "unread", Op: tc.op, Number: tc.n}}
+		got, err := se.PreviewSmartShelf(ctx, 0, "all", rules)
+		if err != nil || len(got.Unknown) != 0 || !slices.Equal(got.Matched, tc.want) {
+			t.Fatalf("unread %s %d: got %+v, %v, want %v", tc.op, tc.n, got, err, tc.want)
+		}
+	}
+}
