@@ -363,13 +363,14 @@ func (a *app) contTicket(p *homePage, r homeRead, w float32) {
 			a.contBackdrop(m, w, g.stamp.x, ticketVeil(t, w, g.perfX, tier))
 			ticketTone(tier)
 			ticketPerf(g.perfX)
-			a.contCover(m, g.stamp)
+			covers := &contCovers{}
+			a.contCover(covers, m, g.stamp)
 			a.ticketMark(r, g)
 			if tier == contCompact {
-				a.ticketCompact(p, r, m, g)
+				a.ticketCompact(covers, p, r, m, g)
 				return
 			}
-			a.ticketMain(p, r, m, g, tier)
+			a.ticketMain(covers, p, r, m, g, tier)
 			if tier == contThree {
 				a.ticketAlso(p, g)
 			}
@@ -381,7 +382,7 @@ func ticketEyebrow(s string) ui.Element {
 	return ui.Text(s).Style(style.FontSize(fontSmall), style.FontWeight(600), style.LetterSpacing(2), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
 }
 
-func (a *app) ticketMain(p *homePage, r homeRead, m *manga, g ticketGeo, tier contTier) {
+func (a *app) ticketMain(covers *contCovers, p *homePage, r homeRead, m *manga, g ticketGeo, tier contTier) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	fields := ticketFields(msgs, r, a.now.Unix())
@@ -405,7 +406,7 @@ func (a *app) ticketMain(p *homePage, r homeRead, m *manga, g ticketGeo, tier co
 		ui.Box().Style(style.Grow(1))
 		a.ticketBarcode(r, m, g.mainW)
 		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Margin(14, 0, 0, 0)).Children(func() {
-			a.contButtons(p, r, m, false)
+			a.contButtons(covers, p, r, m, false)
 			if tier == contTwo {
 				a.ticketMinis(p, true)
 			}
@@ -413,7 +414,7 @@ func (a *app) ticketMain(p *homePage, r homeRead, m *manga, g ticketGeo, tier co
 	})
 }
 
-func (a *app) ticketCompact(p *homePage, r homeRead, m *manga, g ticketGeo) {
+func (a *app) ticketCompact(covers *contCovers, p *homePage, r homeRead, m *manga, g ticketGeo) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	ui.Column().Style(style.Position(style.Absolute), style.Left(g.mainX), style.Top(ticketMainY), style.Bottom(ticketMainY), style.Width(g.mainW)).Children(func() {
@@ -429,7 +430,7 @@ func (a *app) ticketCompact(p *homePage, r homeRead, m *manga, g ticketGeo) {
 		if len(p.reads) > 1 {
 			ui.Row().Style(style.Margin(0, 0, 10, 0)).Children(func() { a.ticketMinis(p, false) })
 		}
-		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() { a.contButtons(p, r, m, g.mainW < ticketTightW) })
+		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() { a.contButtons(covers, p, r, m, g.mainW < ticketTightW) })
 	})
 }
 
