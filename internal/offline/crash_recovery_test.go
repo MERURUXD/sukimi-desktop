@@ -17,6 +17,9 @@ type crashProbeResult struct {
 	Pages      int    `json:"pages"`
 	Usage      int64  `json:"usage"`
 	Count      int    `json:"count"`
+	SavedAt    int64  `json:"savedAt,omitempty"`
+	DoneAt     int64  `json:"doneAt,omitempty"`
+	Read       bool   `json:"read,omitempty"`
 	Title      string `json:"title,omitempty"`
 	LastPage   int    `json:"lastPage,omitempty"`
 	LastReadAt int64  `json:"lastReadAt,omitempty"`
@@ -76,6 +79,9 @@ func TestCrashRecoveryChildHelper(t *testing.T) {
 		res.Title = m.Title
 		for _, c := range m.Chapters {
 			if c.ID == 71 {
+				res.SavedAt = c.SavedAt
+				res.DoneAt = c.DoneAt
+				res.Read = c.Read
 				res.LastPage = c.LastPage
 				res.LastReadAt = c.LastReadAt
 				break
@@ -122,41 +128,157 @@ func TestLegacy406ChildHelper(t *testing.T) {
 		t.Fatalf("legacy #406 unmarshal manga.json: %v", err)
 	}
 
-	// Verify #406 can directly read both pages from steady-state m7/c71.
-	p0, err := os.ReadFile(filepath.Join(mDir, "c71", "0000"))
-	if err != nil {
-		t.Fatalf("legacy #406 read c71/0000 failed: %v", err)
+	// Legacy #406 commit/delete modes simulate #406's real write paths without
+	// touching unknown .next/.txn artifacts.
+	legacyCommit := func(pages []string, savedAt int64) {
+		final := filepath.Join(mDir, "c71")
+		tmp := final + ".tmp-legacy406"
+		if err := os.MkdirAll(tmp, 0o755); err != nil {
+			t.Fatalf("legacy #406 mkdir tmp: %v", err)
+		}
+		var total int64
+		for i, p := range pages {
+			if err := os.WriteFile(filepath.Join(tmp, pageName(i)), []byte(p), 0o644); err != nil {
+				t.Fatalf("legacy #406 write page %d: %v", i, err)
+			}
+			total += int64(len(p))
+		}
+		del := final + ".del406"
+		if _, err := os.Stat(final); err == nil {
+			if err := os.Rename(final, del); err != nil {
+				t.Fatalf("legacy #406 move old final: %v", err)
+			}
+		}
+		if err := os.Rename(tmp, final); err != nil {
+			t.Fatalf("legacy #406 rename tmp -> final: %v", err)
+		}
+		for i := range m.Chapters {
+			if m.Chapters[i].ID == 71 {
+				m.Chapters[i].Pages = len(pages)
+				m.Chapters[i].Bytes = total
+				m.Chapters[i].SavedAt = savedAt
+				if m.Chapters[i].Read {
+					m.Chapters[i].DoneAt = savedAt
+				} else {
+					m.Chapters[i].DoneAt = 0
+				}
+				break
+			}
+		}
+		rewritten, err := json.Marshal(&m)
+		if err != nil {
+			t.Fatalf("legacy #406 marshal manga.json: %v", err)
+		}
+		if err := writeFileAtomic(manifestPath, rewritten); err != nil {
+			t.Fatalf("legacy #406 write manga.json: %v", err)
+		}
+		_ = os.RemoveAll(del)
 	}
-	p1, err := os.ReadFile(filepath.Join(mDir, "c71", "0001"))
-	if err != nil {
-		t.Fatalf("legacy #406 read c71/0001 failed: %v", err)
-	}
-	if string(p0) != "new" || string(p1) != "bytes" {
-		t.Fatalf("legacy #406 read unexpected pages: (%q, %q)", p0, p1)
+	legacyDelete := func() {
+		final := filepath.Join(mDir, "c71")
+		del := final + ".del406"
+		if err := os.Rename(final, del); err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("legacy #406 delete rename: %v", err)
+		}
+		for i := range m.Chapters {
+			if m.Chapters[i].ID == 71 {
+				m.Chapters[i].Pages = 0
+				m.Chapters[i].Bytes = 0
+				m.Chapters[i].SavedAt = 0
+				m.Chapters[i].DoneAt = 0
+				break
+			}
+		}
+		rewritten, err := json.Marshal(&m)
+		if err != nil {
+			t.Fatalf("legacy #406 marshal manga.json on delete: %v", err)
+		}
+		if err := writeFileAtomic(manifestPath, rewritten); err != nil {
+			t.Fatalf("legacy #406 write manga.json on delete: %v", err)
+		}
+		_ = os.RemoveAll(del)
 	}
 
 	switch mode {
-	case "put_manga":
-		m.Title = "雨巷（旧版修订）"
-	case "record":
+	case "put_manga", "record":
+		// Verify #406 can directly read both pages from steady-state m7/c71.
+		p0, err := os.ReadFile(filepath.Join(mDir, "c71", "0000"))
+		if err != nil {
+			t.Fatalf("legacy #406 read c71/0000 failed: %v", err)
+		}
+		p1, err := os.ReadFile(filepath.Join(mDir, "c71", "0001"))
+		if err != nil {
+			t.Fatalf("legacy #406 read c71/0001 failed: %v", err)
+		}
+		if string(p0) != "new" || string(p1) != "bytes" {
+			t.Fatalf("legacy #406 read unexpected pages: (%q, %q)", p0, p1)
+		}
+		if mode == "put_manga" {
+			m.Title = "雨巷（旧版修订）"
+		} else {
+			for i := range m.Chapters {
+				if m.Chapters[i].ID == 71 {
+					m.Chapters[i].LastPage = 1
+					m.Chapters[i].LastReadAt = 200
+					m.LastRead = 71
+					break
+				}
+			}
+		}
+		rewritten, err := json.Marshal(&m)
+		if err != nil {
+			t.Fatalf("legacy #406 marshal manga.json: %v", err)
+		}
+		if err := writeFileAtomic(manifestPath, rewritten); err != nil {
+			t.Fatalf("legacy #406 write manga.json: %v", err)
+		}
+	case "commit_c":
+		legacyCommit([]string{"latest0", "latest1"}, 300)
+	case "delete_then_commit_c":
+		legacyDelete()
+		legacyCommit([]string{"latest0", "latest1"}, 300)
+	case "commit_same_meta_c":
+		legacyCommit([]string{"eee", "fff"}, 100)
+	case "record_done_only":
 		for i := range m.Chapters {
 			if m.Chapters[i].ID == 71 {
 				m.Chapters[i].LastPage = 1
-				m.Chapters[i].LastReadAt = 200
+				m.Chapters[i].Read = true
+				m.Chapters[i].LastReadAt = 250
+				m.Chapters[i].DoneAt = 250
 				m.LastRead = 71
 				break
 			}
 		}
+		rewritten, err := json.Marshal(&m)
+		if err != nil {
+			t.Fatalf("legacy #406 marshal manga.json: %v", err)
+		}
+		if err := writeFileAtomic(manifestPath, rewritten); err != nil {
+			t.Fatalf("legacy #406 write manga.json: %v", err)
+		}
+	case "commit_c_and_record":
+		legacyCommit([]string{"latest0", "latest1"}, 300)
+		m.Title = "雨巷（旧版新下）"
+		for i := range m.Chapters {
+			if m.Chapters[i].ID == 71 {
+				m.Chapters[i].LastPage = 1
+				m.Chapters[i].Read = true
+				m.Chapters[i].LastReadAt = 350
+				m.Chapters[i].DoneAt = 350
+				m.LastRead = 71
+				break
+			}
+		}
+		rewritten, err := json.Marshal(&m)
+		if err != nil {
+			t.Fatalf("legacy #406 marshal manga.json: %v", err)
+		}
+		if err := writeFileAtomic(manifestPath, rewritten); err != nil {
+			t.Fatalf("legacy #406 write manga.json: %v", err)
+		}
 	default:
 		t.Fatalf("unknown legacy mode %q", mode)
-	}
-
-	rewritten, err := json.Marshal(&m)
-	if err != nil {
-		t.Fatalf("legacy #406 marshal manga.json: %v", err)
-	}
-	if err := writeFileAtomic(manifestPath, rewritten); err != nil {
-		t.Fatalf("legacy #406 write manga.json: %v", err)
 	}
 }
 
@@ -181,6 +303,30 @@ func runCrashProbeChild(t *testing.T, root string) crashProbeResult {
 	}
 	t.Fatalf("PROBE_JSON not found in child output:\n%s", out)
 	return crashProbeResult{}
+}
+
+func mustWriteOverwriteTxn(t *testing.T, final, nextDir, txnPath string, chapter int, savedAt int64) chapterOverwriteTxn {
+	t.Helper()
+	preDigest, _, _, err := chapterDirDigest(final)
+	if err != nil {
+		t.Fatalf("chapterDirDigest(%q): %v", final, err)
+	}
+	postDigest, pages, totalBytes, err := chapterDirDigest(nextDir)
+	if err != nil {
+		t.Fatalf("chapterDirDigest(%q): %v", nextDir, err)
+	}
+	txn := chapterOverwriteTxn{
+		Chapter:    chapter,
+		Pages:      pages,
+		Bytes:      totalBytes,
+		SavedAt:    savedAt,
+		PreDigest:  preDigest,
+		PostDigest: postDigest,
+	}
+	if err := writeJSON(txnPath, txn); err != nil {
+		t.Fatalf("writeJSON(%q): %v", txnPath, err)
+	}
+	return txn
 }
 
 func runLegacy406Child(t *testing.T, root, mode string) {
@@ -348,9 +494,7 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 		}
 		w.release()
 		markTmp(w.tmp, false)
-		if err := writeJSON(txnPath, chapterOverwriteTxn{Chapter: 71, Pages: 1, Bytes: 3, SavedAt: 200}); err != nil {
-			t.Fatal(err)
-		}
+		mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 200)
 
 		res := runCrashProbeChild(t, root)
 		if !res.Has || res.Pages != 1 || res.Usage != 3 || res.Count != 1 || res.Page0 != "new" || !res.Page1No {
@@ -411,9 +555,7 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 		}
 		w.release()
 		markTmp(w.tmp, false)
-		if err := writeJSON(txnPath, chapterOverwriteTxn{Chapter: 71, Pages: 1, Bytes: 3, SavedAt: 200}); err != nil {
-			t.Fatal(err)
-		}
+		mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 200)
 		m := clone(s.manga(7))
 		m.Chapters[0].Pages = 1
 		m.Chapters[0].Bytes = 3
@@ -451,9 +593,7 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 		}
 		w.release()
 		markTmp(w.tmp, false)
-		if err := writeJSON(txnPath, chapterOverwriteTxn{Chapter: 71, Pages: 1, Bytes: 3, SavedAt: 200}); err != nil {
-			t.Fatal(err)
-		}
+		mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 200)
 		m := clone(s.manga(7))
 		m.Chapters[0].Pages = 1
 		m.Chapters[0].Bytes = 3
@@ -495,9 +635,7 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 		}
 		w.release()
 		markTmp(w.tmp, false)
-		if err := writeJSON(txnPath, chapterOverwriteTxn{Chapter: 71, Pages: 1, Bytes: 3, SavedAt: 200}); err != nil {
-			t.Fatal(err)
-		}
+		mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 200)
 		m := clone(s.manga(7))
 		m.Chapters[0].Pages = 1
 		m.Chapters[0].Bytes = 3
@@ -598,9 +736,7 @@ func TestStaleTxnNotResurrectedAfterOlderVersionDelete(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("new"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeJSON(txnPath, chapterOverwriteTxn{Chapter: 71, Pages: 1, Bytes: 3, SavedAt: 200}); err != nil {
-		t.Fatal(err)
-	}
+	mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 200)
 
 	// Simulate older version explicitly deleting c71 (removing c71 and clearing manifest).
 	if err := s.Delete(71); err != nil {
@@ -802,5 +938,436 @@ func TestOpenSweepsOnlyCanonicalOverwriteArtifacts(t *testing.T) {
 		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("Managed leftover %q was not swept: %v", filepath.Base(p), err)
 		}
+	}
+}
+
+// TestCrossVersion406MidCrashRewriteRecovery reproduces the 3 real cross-version
+// crash-interruption failures where a crash leaves .txn/.next on disk, an older
+// #406 binary then writes a newer version C (directly or after Delete), and
+// upgrading back to the new version calls Open().
+func TestCrossVersion406MidCrashRewriteRecovery(t *testing.T) {
+	setupCrashAfterTxn := func(t *testing.T, keepChapter72 bool) (string, string, string) {
+		t.Helper()
+		root := t.TempDir()
+		s := open(t, root)
+		if err := s.PutManga(work(), 1); err != nil {
+			t.Fatal(err)
+		}
+		// Baseline A = c71 ("old"/"keep", 2 pages 7B, SavedAt=100).
+		saveChapterAt(t, s, 7, 71, 100, "old", "keep")
+		if keepChapter72 {
+			saveChapterAt(t, s, 7, 72, 100, "stay")
+		}
+		// Stage B = c71.next ("new", 1 page 3B) + c71.txn (SavedAt=200).
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.MkdirAll(nextDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("new"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 200)
+		return root, nextDir, txnPath
+	}
+
+	t.Run("CrashAfterTxnWritten_Legacy406CommitC", func(t *testing.T) {
+		root, nextDir, txnPath := setupCrashAfterTxn(t, false)
+		runLegacy406Child(t, root, "commit_c")
+
+		res := runCrashProbeChild(t, root)
+		if !res.Has || res.Pages != 2 || res.Usage != 14 || res.Count != 1 || res.SavedAt != 300 || res.Page0 != "latest0" || res.Page1 != "latest1" {
+			t.Fatalf("Stale txn overwrote #406 commit C: %+v", res)
+		}
+		for _, p := range []string{nextDir, txnPath} {
+			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("Stale artifact %q was not cleaned: %v", p, err)
+			}
+		}
+	})
+
+	t.Run("CrashAfterTxnWritten_Legacy406DeleteThenCommitC", func(t *testing.T) {
+		root, nextDir, txnPath := setupCrashAfterTxn(t, true)
+		runLegacy406Child(t, root, "delete_then_commit_c")
+
+		res := runCrashProbeChild(t, root)
+		// Usage includes c72 ("stay", 4B) + c71 ("latest0"/"latest1", 14B) = 18B.
+		if !res.Has || res.Pages != 2 || res.Usage != 18 || res.Count != 2 || res.SavedAt != 300 || res.Page0 != "latest0" || res.Page1 != "latest1" {
+			t.Fatalf("Stale txn overwrote #406 delete+commit C: %+v", res)
+		}
+		for _, p := range []string{nextDir, txnPath} {
+			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("Stale artifact %q was not cleaned: %v", p, err)
+			}
+		}
+	})
+
+	t.Run("CrashAfterNextRenamed_Legacy406CommitC", func(t *testing.T) {
+		root := t.TempDir()
+		s := open(t, root)
+		if err := s.PutManga(work(), 1); err != nil {
+			t.Fatal(err)
+		}
+		saveChapterAt(t, s, 7, 71, 100, "old", "keep")
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.MkdirAll(nextDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("new"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 200)
+		// Complete swap to B and manifest commit, leaving only c71.txn behind.
+		m := clone(s.manga(7))
+		m.Chapters[0].Pages = 1
+		m.Chapters[0].Bytes = 3
+		m.Chapters[0].SavedAt = 200
+		if err := s.saveManga(&m); err != nil {
+			t.Fatal(err)
+		}
+		var tr []string
+		if err := s.trash(final, &tr); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(nextDir, final); err != nil {
+			t.Fatal(err)
+		}
+		_ = removeTrash(tr)
+
+		// Downgrade to #406 and download C ("latest0"/"latest1", 2p 14B, SavedAt=300).
+		runLegacy406Child(t, root, "commit_c")
+
+		// Upgrade back: C files AND manga.json must both stay at C (never reverted to B).
+		res := runCrashProbeChild(t, root)
+		if !res.Has || res.Pages != 2 || res.Usage != 14 || res.Count != 1 || res.SavedAt != 300 || res.Page0 != "latest0" || res.Page1 != "latest1" {
+			t.Fatalf("Stale txn reverted manga.json after #406 commit C: %+v", res)
+		}
+		if _, err := os.Stat(txnPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Stale txn %q was not cleaned: %v", txnPath, err)
+		}
+	})
+}
+
+// TestSameTimestampSizeDifferentContentPreservesC verifies that strong SHA-256
+// content digests (not SavedAt, page count, or byte size) detect stale
+// transactions even when A, B, and C all share identical SavedAt=100, 2 pages,
+// and 6 bytes.
+func TestSameTimestampSizeDifferentContentPreservesC(t *testing.T) {
+	t.Run("HasNextAndHasFinal", func(t *testing.T) {
+		root := t.TempDir()
+		s := open(t, root)
+		if err := s.PutManga(work(), 1); err != nil {
+			t.Fatal(err)
+		}
+		// A = ["aaa", "bbb"] (2p 6B, SavedAt=100)
+		saveChapterAt(t, s, 7, 71, 100, "aaa", "bbb")
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.MkdirAll(nextDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// B = ["ccc", "ddd"] (2p 6B, SavedAt=100)
+		if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("ccc"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(nextDir, "0001"), []byte("ddd"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 100)
+
+		// #406 writes C = ["eee", "fff"] (2p 6B, SavedAt=100).
+		runLegacy406Child(t, root, "commit_same_meta_c")
+
+		res := runCrashProbeChild(t, root)
+		if !res.Has || res.Pages != 2 || res.Usage != 6 || res.SavedAt != 100 || res.Page0 != "eee" || res.Page1 != "fff" {
+			t.Fatalf("Same-timestamp/size C was overwritten by stale B: %+v", res)
+		}
+		for _, p := range []string{nextDir, txnPath} {
+			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("Stale artifact %q was not cleaned: %v", p, err)
+			}
+		}
+	})
+
+	t.Run("NoNextAndHasFinal", func(t *testing.T) {
+		root := t.TempDir()
+		s := open(t, root)
+		if err := s.PutManga(work(), 1); err != nil {
+			t.Fatal(err)
+		}
+		saveChapterAt(t, s, 7, 71, 100, "aaa", "bbb")
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.MkdirAll(nextDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("ccc"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(nextDir, "0001"), []byte("ddd"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 100)
+		var tr []string
+		if err := s.trash(final, &tr); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(nextDir, final); err != nil {
+			t.Fatal(err)
+		}
+		_ = removeTrash(tr)
+
+		runLegacy406Child(t, root, "commit_same_meta_c")
+
+		res := runCrashProbeChild(t, root)
+		if !res.Has || res.Pages != 2 || res.Usage != 6 || res.SavedAt != 100 || res.Page0 != "eee" || res.Page1 != "fff" {
+			t.Fatalf("Same-timestamp/size C corrupted after !hasNext recovery: %+v", res)
+		}
+		if _, err := os.Stat(txnPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Stale txn %q was not cleaned: %v", txnPath, err)
+		}
+	})
+
+	t.Run("DigestFramingPreventsConcatCollisionAndRejectsExtraFiles", func(t *testing.T) {
+		d1 := t.TempDir()
+		d2 := t.TempDir()
+		if err := os.WriteFile(filepath.Join(d1, "0000"), []byte("ab"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d1, "0001"), []byte("c"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d2, "0000"), []byte("a"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d2, "0001"), []byte("bc"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		h1, p1, b1, err := chapterDirDigest(d1)
+		if err != nil || p1 != 2 || b1 != 3 {
+			t.Fatalf("chapterDirDigest(d1) = (%q, %d, %d, %v)", h1, p1, b1, err)
+		}
+		h2, p2, b2, err := chapterDirDigest(d2)
+		if err != nil || p2 != 2 || b2 != 3 {
+			t.Fatalf("chapterDirDigest(d2) = (%q, %d, %d, %v)", h2, p2, b2, err)
+		}
+		if h1 == h2 {
+			t.Fatalf("Cross-page concatenation collided: both produced %q", h1)
+		}
+		if err := os.WriteFile(filepath.Join(d1, "extra"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err := chapterDirDigest(d1); err == nil {
+			t.Fatal("chapterDirDigest should reject unexpected extra file")
+		}
+	})
+}
+
+// TestReadingProgressPreservedAcrossRecoveryAndStaleTxn verifies that reading
+// progress recorded by an older version is preserved both when a valid txn
+// rolls forward and when a stale txn is discarded.
+func TestReadingProgressPreservedAcrossRecoveryAndStaleTxn(t *testing.T) {
+	t.Run("NormalRollForwardPreservesRecord", func(t *testing.T) {
+		root := t.TempDir()
+		s := open(t, root)
+		if err := s.PutManga(work(), 1); err != nil {
+			t.Fatal(err)
+		}
+		saveChapterAt(t, s, 7, 71, 100, "old", "keep")
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.MkdirAll(nextDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("new"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 200)
+
+		// #406 records reading progress without touching c71 files (final still equals A).
+		runLegacy406Child(t, root, "record_done_only")
+
+		res := runCrashProbeChild(t, root)
+		if !res.Has || res.Pages != 1 || res.Usage != 3 || res.SavedAt != 200 || res.Page0 != "new" || !res.Page1No {
+			t.Fatalf("Roll-forward to B failed: %+v", res)
+		}
+		if !res.Read || res.LastPage != 1 || res.LastReadAt != 250 || res.DoneAt != 250 {
+			t.Fatalf("Reading progress lost during roll-forward: %+v", res)
+		}
+	})
+
+	t.Run("StaleTxnDiscardPreservesRecordAndTitle", func(t *testing.T) {
+		root := t.TempDir()
+		s := open(t, root)
+		if err := s.PutManga(work(), 1); err != nil {
+			t.Fatal(err)
+		}
+		saveChapterAt(t, s, 7, 71, 100, "old", "keep")
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.MkdirAll(nextDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("new"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 200)
+
+		// #406 commits C, updates title, and records reading progress.
+		runLegacy406Child(t, root, "commit_c_and_record")
+
+		res := runCrashProbeChild(t, root)
+		if !res.Has || res.Pages != 2 || res.Usage != 14 || res.SavedAt != 300 || res.Page0 != "latest0" || res.Page1 != "latest1" {
+			t.Fatalf("Stale txn did not preserve C: %+v", res)
+		}
+		if res.Title != "雨巷（旧版新下）" || !res.Read || res.LastPage != 1 || res.LastReadAt != 350 || res.DoneAt != 350 {
+			t.Fatalf("Title or reading progress lost on stale txn discard: %+v", res)
+		}
+	})
+}
+
+// TestInvalidTxnAndCorruptNextConservativeRecovery verifies conservative
+// behavior when .txn is corrupt/missing strong digests or .next does not match
+// PostDigest, ensuring the sole copy on disk is never destroyed.
+func TestInvalidTxnAndCorruptNextConservativeRecovery(t *testing.T) {
+	t.Run("MissingDigestWithFinalCleansUpAndKeepsFinal", func(t *testing.T) {
+		root := t.TempDir()
+		s := open(t, root)
+		if err := s.PutManga(work(), 1); err != nil {
+			t.Fatal(err)
+		}
+		saveChapterAt(t, s, 7, 71, 100, "old", "keep")
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.MkdirAll(nextDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("new"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Legacy txn JSON lacking PreDigest/PostDigest.
+		if err := writeJSON(txnPath, chapterOverwriteTxn{Chapter: 71, Pages: 1, Bytes: 3, SavedAt: 200}); err != nil {
+			t.Fatal(err)
+		}
+
+		res := runCrashProbeChild(t, root)
+		if !res.Has || res.Pages != 2 || res.Usage != 7 || res.SavedAt != 100 || res.Page0 != "old" || res.Page1 != "keep" {
+			t.Fatalf("Invalid txn modified final or manifest: %+v", res)
+		}
+		for _, p := range []string{nextDir, txnPath} {
+			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("Invalid txn artifact %q was not cleaned when final exists: %v", p, err)
+			}
+		}
+	})
+
+	t.Run("MissingDigestWithoutFinalPreservesSoleNextCopy", func(t *testing.T) {
+		root := t.TempDir()
+		s := open(t, root)
+		if err := s.PutManga(work(), 1); err != nil {
+			t.Fatal(err)
+		}
+		saveChapterAt(t, s, 7, 71, 100, "old", "keep")
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.Rename(final, nextDir); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(txnPath, []byte("{corrupt"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		_ = runCrashProbeChild(t, root)
+		if _, err := os.Stat(filepath.Join(nextDir, "0000")); err != nil {
+			t.Fatalf("Sole copy in .next was destroyed when .txn was invalid: %v", err)
+		}
+	})
+
+	t.Run("CorruptNextWithFinalNeverOverwritesFinal", func(t *testing.T) {
+		root := t.TempDir()
+		s := open(t, root)
+		if err := s.PutManga(work(), 1); err != nil {
+			t.Fatal(err)
+		}
+		saveChapterAt(t, s, 7, 71, 100, "old", "keep")
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.MkdirAll(nextDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("new"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 200)
+		// Tamper with .next after txn was written.
+		if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("bad"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		res := runCrashProbeChild(t, root)
+		if !res.Has || res.Pages != 2 || res.Usage != 7 || res.SavedAt != 100 || res.Page0 != "old" || res.Page1 != "keep" {
+			t.Fatalf("Corrupted .next overwrote final: %+v", res)
+		}
+		for _, p := range []string{nextDir, txnPath} {
+			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("Corrupted .next/.txn artifact %q was not cleaned: %v", p, err)
+			}
+		}
+	})
+
+	t.Run("CorruptNextWithoutFinalPreservesSoleCopy", func(t *testing.T) {
+		root := t.TempDir()
+		s := open(t, root)
+		if err := s.PutManga(work(), 1); err != nil {
+			t.Fatal(err)
+		}
+		saveChapterAt(t, s, 7, 71, 100, "old", "keep")
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.MkdirAll(nextDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("new"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mustWriteOverwriteTxn(t, final, nextDir, txnPath, 71, 200)
+		if err := os.RemoveAll(final); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("bad"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		_ = runCrashProbeChild(t, root)
+		if _, err := os.Stat(filepath.Join(nextDir, "0000")); err != nil {
+			t.Fatalf("Sole copy in .next was destroyed on digest mismatch: %v", err)
+		}
+	})
+}
+
+func saveChapterAt(t *testing.T, s *Store, manga, chapter int, at int64, pages ...string) {
+	t.Helper()
+	w, err := s.Begin(manga, chapter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range pages {
+		if err := w.Add([]byte(p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Commit(at); err != nil {
+		t.Fatal(err)
 	}
 }
