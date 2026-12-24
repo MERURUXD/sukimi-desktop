@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/lineicon"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -62,7 +63,7 @@ func spinnerColored(col style.Color) ui.Element {
 		col = ui.Untrack(c.Theme).TextMuted
 	}
 	size := ui.Untrack(c.Theme).FontSize * 1.25
-	return ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true)).Role(ui.RoleProgress).Draw(func(p *ui.Painter, r ui.Rect) {
+	return ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true)).Role(ui.RoleProgress).Label(locales.In(c.Locale()).CommonLoading()).Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}

@@ -348,36 +348,53 @@ func (a *app) historyView() {
 					})
 				})
 			case 3:
-				ui.Dynamic(func() {
-					epoch.Get()
+				type footState struct {
+					loading bool
+					failed  loadErrKey
+					errNext bool
+					empty   bool
+					seg     int
+					query   string
+				}
+				ui.DynamicOn(live(func() footState {
+					switch {
+					case h.loading:
+						return footState{loading: true}
+					case h.err != nil && (len(h.rows) == 0 || h.errNext):
+						return footState{failed: loadErrKey{true, h.err(locales.In(c.Locale()))}, errNext: h.errNext}
+					case a.buildHistory(h).shown == 0:
+						return footState{empty: true, seg: h.seg, query: strings.TrimSpace(h.query)}
+					}
+					return footState{}
+				}), func(footState) {
 					a.historyFoot(h, a.buildHistory(h))
 				})
 			case 1:
-				ui.Dynamic(func() {
-					epoch.Get()
+				type dayHead struct{ label, count string }
+				ui.DynamicOn(live(func() dayHead {
 					b := a.buildHistory(h)
-					ln := r.line
-					if ln.day < 0 || ln.day >= len(b.days) {
-						return
+					if ln := r.line; ln.day >= 0 && ln.day < len(b.days) {
+						g := b.days[ln.day]
+						return dayHead{feedDayLabel(m, g.date, a.now, true), m.HistorySeriesCount(len(g.entries))}
 					}
-					g := b.days[ln.day]
-					sectionHead(feedDayLabel(m, g.date, a.now, true), m.HistorySeriesCount(len(g.entries)), nil).
-						Style(style.Padding(30, shelfRight, 10, pageLeft+feedPad))
+					return dayHead{}
+				}), func(hd dayHead) {
+					if hd.label != "" {
+						sectionHead(hd.label, hd.count, nil).Style(style.Padding(30, shelfRight, 10, pageLeft+feedPad))
+					}
 				})
 			default:
-				ui.Dynamic(func() {
-					epoch.Get()
-					b := a.buildHistory(h)
-					ln := r.line
-					if ln.day < 0 || ln.day >= len(b.days) {
-						return
-					}
-					g := b.days[ln.day]
-					cols := colCount.Get()
-					feedRow(ln, cols, func(j int) {
-						if j >= 0 && j < len(g.entries) {
+				// Rows remake only when what they show changes; covers and opening state bind their own.
+				ui.DynamicOn(colCount.Get, func(cols int) {
+					feedRow(r.line, cols, func(j int) {
+						ui.DynamicOn(live(func() historyCellKey { return a.historyCellKey(m, h, r.line.day, j) }), func(k historyCellKey) {
+							if k.m == nil {
+								return
+							}
+							b := a.buildHistory(h)
+							g := b.days[r.line.day]
 							a.historyRowView(h, g.date, g.entries[j], a.now)
-						}
+						})
 					})
 				})
 			}
@@ -423,6 +440,29 @@ func (a *app) historyFoot(h *history, b historyBuild) {
 			})
 		}
 	})
+}
+
+// historyCellKey is what a cell of the history feed shows, so that the cell is
+// remade only when that changes; covers and opening state bind their own. m is
+// nil where the line has no such cell.
+type historyCellKey struct {
+	m    *manga
+	r    read
+	more int
+	day  string
+}
+
+func (a *app) historyCellKey(msg locales.Messages, h *history, day, j int) historyCellKey {
+	b := a.buildHistory(h)
+	if day < 0 || day >= len(b.days) || j < 0 || j >= len(b.days[day].entries) {
+		return historyCellKey{}
+	}
+	g := b.days[day]
+	e := g.entries[j]
+	r := e.r
+	m := a.strayFrom(a.mangaRef(r.manga, r.title, r.cover), r.source)
+	label := g.date.Format(time.DateOnly) + " " + a.now.Location().String() + " " + feedDayLabel(msg, g.date, a.now, true)
+	return historyCellKey{m: m, r: *r, more: e.more, day: label}
 }
 
 func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time.Time) {

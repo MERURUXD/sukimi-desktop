@@ -590,7 +590,11 @@ func (a *app) startOfflineCoverWorkers(st *offline.Store) {
 					return
 				}
 				a.postCover(func() {
-					if gen != a.gen || a.off == nil || a.off.store != st {
+					if gen != a.gen {
+						return
+					}
+					j.m.coverPending = max(0, j.m.coverPending-1)
+					if a.off == nil || a.off.store != st {
 						return
 					}
 					if err != nil {
@@ -598,6 +602,9 @@ func (a *app) startOfflineCoverWorkers(st *offline.Store) {
 						return
 					}
 					j.m.coverFailed = false
+					if j.maxW > j.m.coverPx {
+						j.m.coverPx = j.maxW
+					}
 					j.m.hue, j.m.sat, j.m.tinted, j.m.palette = c.hue, c.sat, c.tinted, c.palette
 					a.replaceCover(j.m, c.bmp, c.size)
 					a.noteOpaque(c)
@@ -621,7 +628,9 @@ func (a *app) resumeOfflineCovers(o *offlineState) {
 			m.image = nil
 		}
 		if m.image == nil {
-			m.requested, m.coverFailed = false, false
+			m.requested, m.coverFailed, m.coverPx, m.coverPending = false, false, 0, 0
+		} else {
+			m.coverPending = 0
 		}
 	}
 	for _, w := range o.shelf {

@@ -73,6 +73,140 @@ func TestDoublePagePreloadCountsScreens(t *testing.T) {
 	}
 }
 
+// Large pages shrink the bitmap windows to their byte budgets, but one screen on each side always stays for the next turn.
+func TestDecodeWindowsFitByteBudgets(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 1, 20
+	h.a.cfg.Reading, h.a.cfg.ReaderPreload = "ltr", preloadMax
+	h.connect()
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	r := h.a.reader
+	h.a.show(10)
+	loaded := func() bool {
+		lo, hi := r.window()
+		for i := lo; i <= min(hi, len(r.pages)-1); i++ {
+			if p := r.pages[i]; p.loading || p.data == nil {
+				return false
+			}
+		}
+		return r.pages[8].image != nil && r.pages[14].image != nil
+	}
+	h.until("bitmaps around page 11", loaded)
+	for _, c := range []struct {
+		name             string
+		width            float32 // Pages are 2:3, so one takes 6*width*width bytes.
+		lo, hi, ulo, uhi int
+		double           bool
+	}{
+		{name: "small", width: 60, lo: 8, hi: 14, ulo: 8, uhi: 14},
+		{name: "1200 px", width: 1200, lo: 8, hi: 14, ulo: 9, uhi: 12},
+		{name: "2000 px", width: 2000, lo: 9, hi: 13, ulo: 9, uhi: 11},
+		{name: "4000 px", width: 4000, lo: 9, hi: 11, ulo: 9, uhi: 11},
+		{name: "4000 px spreads", width: 4000, lo: 7, hi: 12, ulo: 7, uhi: 12, double: true},
+	} {
+		if r.twoUp != c.double {
+			r.twoUp = c.double
+			h.a.reflow()
+		}
+		for i := range r.pages {
+			r.pages[i].width, r.pages[i].aspect, r.pages[i].orig = c.width, 2.0/3, 2.0/3
+		}
+		if lo, hi := r.decodeWindow(); lo != c.lo || hi != c.hi {
+			t.Errorf("%s: decode window %d..%d, want %d..%d", c.name, lo, hi, c.lo, c.hi)
+		}
+		if lo, hi := r.upscaleWindow(); lo != c.ulo || hi != c.uhi {
+			t.Errorf("%s: upscale window %d..%d, want %d..%d", c.name, lo, hi, c.ulo, c.uhi)
+		}
+		// Only the current page's size is known: assume its neighbors match.
+		if !c.double {
+			for i := range r.pages {
+				if i != 10 {
+					r.pages[i].width, r.pages[i].aspect = 0, 0
+				}
+			}
+			if lo, hi := r.decodeWindow(); lo != c.lo || hi != c.hi {
+				t.Errorf("%s: decode window with unknown neighbors %d..%d, want %d..%d", c.name, lo, hi, c.lo, c.hi)
+			}
+		}
+	}
+}
+
+// Moving among large pages drops the bitmaps outside the shrunken window and keeps their original bytes for a quick decode.
+func TestLargePagesReleaseBitmapsOutsideBudget(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 1, 20
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	r := h.a.reader
+	h.a.show(5)
+	h.until("bitmaps around page 6", func() bool {
+		for i := 3; i <= 8; i++ {
+			if r.pages[i].image == nil || r.pages[i].loading {
+				return false
+			}
+		}
+		return true
+	})
+	for i := range r.pages {
+		r.pages[i].width, r.pages[i].aspect = 4000, 2.0/3
+	}
+	h.a.readerSettled()
+	for i := 3; i <= 8; i++ {
+		p := r.pages[i]
+		if want := i >= 4 && i <= 6; (p.image != nil) != want {
+			t.Errorf("index %d, bitmap retained: got %v, want %v", i, p.image != nil, want)
+		}
+		if p.data == nil {
+			t.Errorf("index %d lost its original bytes", i)
+		}
+	}
+}
+
+// A page arriving late can shrink the window around bitmaps that fit before its dimensions were known.
+func TestLateDimensionsReleaseBitmapsOutsideBudget(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 1, 20
+	small := marginPNG(t, 60, 90, image.Rect(5, 5, 55, 85))
+	late := marginPNG(t, 1000, 1500, image.Rect(5, 5, 995, 1495))
+	gate := make(chan struct{})
+	release := sync.OnceFunc(func() { close(gate) })
+	t.Cleanup(release)
+	h.fake.PageImage = func(_, n int) []byte {
+		if n == 1 {
+			<-gate
+			return late
+		}
+		return small
+	}
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	r := h.a.reader
+	h.until("pages 1, 3 and 4 before page 2", func() bool {
+		return r.pages[0].image != nil && r.pages[2].image != nil && r.pages[3].image != nil
+	})
+	// Page 3 nearly fills the budget by itself, so it fits only while page 2 is assumed to be small.
+	r.pages[2].width, r.pages[2].aspect = 4000, 2.0/3
+	if lo, hi := r.decodeWindow(); r.pages[1].width != 0 || lo > 0 || hi < 2 {
+		t.Fatalf("before page 2 arrives: decode window %d..%d, page 2 width %v", lo, hi, r.pages[1].width)
+	}
+	release()
+	h.until("page 2", func() bool { return r.pages[1].image != nil })
+	for i := range 4 {
+		p := r.pages[i]
+		if want := i <= 1; (p.image != nil) != want {
+			t.Errorf("index %d, bitmap retained: got %v, want %v", i, p.image != nil, want)
+		}
+		if p.data == nil {
+			t.Errorf("index %d lost its original bytes", i)
+		}
+	}
+}
+
 // Outside the current spread, load at most loadLimit pages at a time and fill each freed slot.
 func TestReaderLimitsConcurrentPageLoads(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")

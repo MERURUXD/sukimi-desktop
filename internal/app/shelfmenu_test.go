@@ -735,3 +735,460 @@ func TestPickBarShelfButtonKeepsTextWhileMenuCloses(t *testing.T) {
 		t.Fatal("no frame showed the copy of the button")
 	}
 }
+
+func shelfFocusedAccess(tt *ui.Tester) []ui.AccessInfo {
+	var out []ui.AccessInfo
+	for _, n := range tt.AccessAll() {
+		if n.Focused {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func TestShelfMenuAccessibilityComboboxAndVirtualNavigation(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	id := w.ids[2]
+	w.openDetail("长夜行")
+	w.openShelves()
+
+	cb, ok := w.tt.AccessByRole(ui.RoleComboBox, zh.ShelfSearch())
+	if !ok {
+		t.Fatalf("search field does not expose RoleComboBox %q: %+v", zh.ShelfSearch(), w.tt.AccessAll())
+	}
+	if !cb.Expanded || cb.HasPopup != ui.PopupMenu || cb.AutoComplete != ui.AutoCompleteList || !slices.Contains(cb.Controls, zh.ShelfPutOn()) {
+		t.Fatalf("combobox attrs wrong: expanded=%v hasPopup=%v autoComplete=%v controls=%v", cb.Expanded, cb.HasPopup, cb.AutoComplete, cb.Controls)
+	}
+
+	// Verify menu item roles.
+	all := w.tt.AccessAll()
+	for _, name := range []string{"周更", "通勤时看", "短篇", "攒着看"} {
+		if !slices.ContainsFunc(all, func(n ui.AccessInfo) bool { return n.Name == name && n.Role == ui.RoleMenuItemCheckBox }) {
+			t.Fatalf("shelf row %q missing RoleMenuItemCheckBox", name)
+		}
+	}
+	for _, name := range []string{zh.ShelfNew(), zh.ShelfManage()} {
+		if !slices.ContainsFunc(all, func(n ui.AccessInfo) bool { return n.Name == name && n.Role == ui.RoleMenuItem }) {
+			t.Fatalf("action row %q missing RoleMenuItem", name)
+		}
+	}
+
+	// Arrow navigation: Down x3, Up x1.
+	p := w.a.menus["shelves"].shelves
+	var menuOrder []shelfMenuItem
+	for _, it := range w.a.shelfMenuItems(zh, p) {
+		if it.kind == shelfMenuShelf || it.kind == shelfMenuCreate || it.kind == shelfMenuManage {
+			menuOrder = append(menuOrder, it)
+		}
+	}
+	for _, step := range []struct {
+		key  ui.Key
+		want int
+	}{
+		{ui.KeyDown, 0},
+		{ui.KeyDown, 1},
+		{ui.KeyDown, 2},
+		{ui.KeyUp, 1},
+	} {
+		w.tt.Key(0, step.key)
+		w.settle()
+		it := menuOrder[step.want]
+		focused := shelfFocusedAccess(w.tt)
+		if len(focused) != 1 || focused[0].Name != it.label || !focused[0].Selected {
+			t.Fatalf("after %v want focused+selected %q, got %+v", step.key, it.label, focused)
+		}
+		if it.kind == shelfMenuShelf && focused[0].Checked != w.on(it.label, id) {
+			t.Fatalf("checked mismatch for %q: got %v want %v", it.label, focused[0].Checked, w.on(it.label, id))
+		}
+	}
+
+	// Typing a non-matching query announces no-match and exposes status; Escape clears search and returns focus to combobox.
+	_ = w.tt.Announcements()
+	w.tt.Type("不存在的书架")
+	w.settle()
+	if !slices.Contains(w.tt.Announcements(), zh.ShelfNoMatch()) {
+		t.Fatalf("expected no-match announcement %q", zh.ShelfNoMatch())
+	}
+	if _, ok := w.tt.AccessByRole(ui.RoleStatus, zh.ShelfNoMatch()); !ok {
+		t.Fatalf("expected RoleStatus for %q", zh.ShelfNoMatch())
+	}
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	focused := shelfFocusedAccess(w.tt)
+	if len(focused) != 1 || focused[0].Role != ui.RoleComboBox || focused[0].Name != zh.ShelfSearch() {
+		t.Fatalf("after clearing search want focus on combobox, got %+v", focused)
+	}
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+
+	// Batch multi-select partial membership exposes Mixed == true.
+	act(w.a.closeDetail)()
+	w.settle()
+	w.setShelf(w.shelf("周更").key, true, w.ids[2])
+	w.shelvesIdle()
+	w.click(zh.LibraryMultiSelect())
+	w.click("长夜行")
+	w.click("雾港来信")
+	w.settle()
+	w.click(zh.ShelfPutOn())
+	w.settle()
+	i := slices.IndexFunc(w.tt.AccessAll(), func(n ui.AccessInfo) bool {
+		return n.Name == "周更" && n.Role == ui.RoleMenuItemCheckBox
+	})
+	if i < 0 {
+		t.Fatal("weekly shelf row not found as RoleMenuItemCheckBox in pick bar menu")
+	}
+	if n := w.tt.AccessAll()[i]; !n.Mixed || n.Checked {
+		t.Fatalf("partial batch selection want Mixed=true Checked=false, got %+v", n)
+	}
+}
+
+func TestShelfMenuRecentChipsKeyboardAndSubmenu(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	id := w.ids[2]
+	for _, name := range []string{"周更", "短篇"} {
+		act(func() { w.a.useShelf(w.shelf(name).key) })()
+	}
+
+	// 1. Detail page popover (shelfMenuButton).
+	w.openDetail("长夜行")
+	w.openShelves()
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleComboBox {
+		t.Fatalf("initial focus should be combobox, got %+v", f)
+	}
+	// Tab -> first recent chip ("短篇"), Space toggles it while keeping chip focus.
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleButton || f[0].Name != "短篇" {
+		t.Fatalf("first Tab want recent chip 短篇 focused, got %+v", f)
+	}
+	w.tt.Key(0, ui.KeySpace)
+	w.shelvesIdle()
+	w.settle()
+	if !w.on("短篇", id) {
+		t.Fatal("Space on recent chip did not toggle shelf")
+	}
+	// Tab -> second recent chip ("周更"), Enter toggles it.
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleButton || f[0].Name != "周更" {
+		t.Fatalf("second Tab want recent chip 周更 focused, got %+v", f)
+	}
+	w.tt.Key(0, ui.KeyEnter)
+	w.shelvesIdle()
+	w.settle()
+	if !w.on("周更", id) {
+		t.Fatal("Enter on recent chip did not toggle shelf")
+	}
+	// Tab wraps back to search combobox; Shift+Tab reverses through chips.
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleComboBox {
+		t.Fatalf("Tab past last chip want combobox focused, got %+v", f)
+	}
+	w.tt.Key(ui.Shift, ui.KeyTab)
+	w.settle()
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleButton || f[0].Name != "周更" {
+		t.Fatalf("Shift+Tab from combobox want 周更 focused, got %+v", f)
+	}
+	// Down from chip returns focus to search and highlights first menu row.
+	w.tt.Key(0, ui.KeyDown)
+	w.settle()
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleMenuItemCheckBox || !f[0].Selected {
+		t.Fatalf("Down from chip want first menu item active descendant, got %+v", f)
+	}
+	// Down again highlights row 1; Tab to chip preserves p.hi while clearing ActiveDescendant and row Selected;
+	// Shift+Tab back to search restores row 1 as active descendant, and Down from chip steps to row 2.
+	p := w.a.menus["shelves"].shelves
+	w.tt.Key(0, ui.KeyDown)
+	w.settle()
+	if p.hi != 1 {
+		t.Fatalf("expected p.hi == 1, got %d", p.hi)
+	}
+	row1 := shelfFocusedAccess(w.tt)
+	if len(row1) != 1 || row1[0].Role != ui.RoleMenuItemCheckBox || !row1[0].Selected {
+		t.Fatalf("second Down want row 1 active descendant, got %+v", row1)
+	}
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleButton || f[0].Name != "短篇" {
+		t.Fatalf("Tab from highlighted row want 短篇 chip focused, got %+v", f)
+	}
+	if p.hi != 1 {
+		t.Fatalf("Tab to chip cleared p.hi: got %d want 1", p.hi)
+	}
+	for _, n := range w.tt.AccessAll() {
+		if (n.Role == ui.RoleMenuItemCheckBox || n.Role == ui.RoleMenuItem) && (n.Selected || n.Focused) {
+			t.Fatalf("menu row %q should not be selected/focused while chip has focus: %+v", n.Name, n)
+		}
+	}
+	w.tt.Key(ui.Shift, ui.KeyTab)
+	w.settle()
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Name != row1[0].Name || !f[0].Selected {
+		t.Fatalf("Shift+Tab from chip should restore row 1 (%q), got %+v", row1[0].Name, f)
+	}
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	w.tt.Key(0, ui.KeyDown)
+	w.settle()
+	if p.hi != 2 {
+		t.Fatalf("Down from chip with preserved p.hi=1 want p.hi=2, got %d", p.hi)
+	}
+	// Escape from chip closes menu and restores trigger focus.
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	if w.menuOpen("shelves") {
+		t.Fatal("Escape from chip did not close shelf menu")
+	}
+
+	// 2. Right-click context submenu (shelfPanel).
+	act(w.a.closeDetail)()
+	w.settle()
+	if err := w.tt.RightClick("长夜行"); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	w.openSubmenu()
+
+	w.tt.Key(0, ui.KeyDown)
+	w.settle()
+	firstSub := shelfFocusedAccess(w.tt)
+	if len(firstSub) != 1 || firstSub[0].Role != ui.RoleMenuItemCheckBox || !firstSub[0].Selected {
+		t.Fatalf("submenu Down want active descendant, got %+v", firstSub)
+	}
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleButton || f[0].Name != "周更" {
+		t.Fatalf("submenu Tab want first recent chip 周更 focused, got %+v", f)
+	}
+	w.tt.Key(0, ui.KeyEnter)
+	w.shelvesIdle()
+	w.settle()
+	if w.on("周更", id) {
+		t.Fatal("submenu Enter on recent chip did not toggle shelf off")
+	}
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleMenuItemCheckBox || f[0].Name != firstSub[0].Name || !f[0].Selected {
+		t.Fatalf("submenu Tab wrap want preserved active descendant %q restored, got %+v", firstSub[0].Name, f)
+	}
+	w.tt.Key(0, ui.KeyLeft)
+	w.settle()
+	if w.a.menu == nil || w.a.menu.child != nil {
+		t.Fatalf("submenu Left with empty search did not return to parent menu: %+v", w.a.menu)
+	}
+	w.tt.Key(0, ui.KeyRight)
+	w.settle()
+	if w.a.menu == nil || w.a.menu.child == nil {
+		t.Fatalf("submenu Right did not reopen submenu: %+v", w.a.menu)
+	}
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	if w.a.menu == nil || w.a.menu.child != nil {
+		t.Fatalf("submenu Escape from chip did not close submenu: %+v", w.a.menu)
+	}
+}
+
+func TestShelfMenuTabScrollsRecentChipIntoView(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	for i := range 12 {
+		name := fmt.Sprintf("书架%02d", i+1)
+		if _, err := w.s.Admin().CreateCategory(t.Context(), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	act(w.a.loadLibrary)()
+	w.until("extra shelves", func() bool { return !w.a.busy && w.shelf("书架12").key.id != 0 })
+	for _, name := range []string{"周更", "短篇"} {
+		act(func() { w.a.useShelf(w.shelf(name).key) })()
+	}
+	w.settle()
+
+	w.openDetail("长夜行")
+	w.openShelves()
+
+	searchBox, ok := w.tt.AccessByRole(ui.RoleComboBox, zh.ShelfSearch())
+	if !ok {
+		t.Fatal("search combobox not found")
+	}
+	scrollTop := searchBox.Bounds.Y + searchBox.Bounds.H
+
+	// Up wraps to the bottom row and scrolls the recent chips out of view.
+	w.tt.Key(0, ui.KeyUp)
+	w.settle()
+	beforeChip, ok := w.tt.AccessByRole(ui.RoleButton, "短篇")
+	if !ok {
+		t.Fatal("recent chip 短篇 not found")
+	}
+	if !beforeChip.Offscreen && beforeChip.Bounds.Y >= scrollTop {
+		t.Fatalf("expected recent chip to be scrolled out of view before Tab, got %+v (scrollTop=%.1f)", beforeChip.Bounds, scrollTop)
+	}
+
+	// Tab into the first recent chip must scroll it back into the visible viewport.
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	afterChip := shelfFocusedAccess(w.tt)
+	if len(afterChip) != 1 || afterChip[0].Role != ui.RoleButton || afterChip[0].Name != "短篇" {
+		t.Fatalf("Tab want 短篇 chip focused, got %+v", afterChip)
+	}
+	if afterChip[0].Offscreen || afterChip[0].Bounds.H <= 0 || afterChip[0].Bounds.Y < scrollTop-1 {
+		t.Fatalf("focused recent chip remained outside viewport after Tab: bounds=%+v offscreen=%v scrollTop=%.1f", afterChip[0].Bounds, afterChip[0].Offscreen, scrollTop)
+	}
+
+	// Scroll back to the bottom, then Shift+Tab into the last recent chip; it must also scroll into view.
+	w.tt.Key(0, ui.KeyUp)
+	w.settle()
+	w.tt.Key(ui.Shift, ui.KeyTab)
+	w.settle()
+	lastChip := shelfFocusedAccess(w.tt)
+	if len(lastChip) != 1 || lastChip[0].Role != ui.RoleButton || lastChip[0].Name != "周更" {
+		t.Fatalf("Shift+Tab want 周更 chip focused, got %+v", lastChip)
+	}
+	if lastChip[0].Offscreen || lastChip[0].Bounds.H <= 0 || lastChip[0].Bounds.Y < scrollTop-1 {
+		t.Fatalf("focused recent chip remained outside viewport after Shift+Tab: bounds=%+v offscreen=%v scrollTop=%.1f", lastChip[0].Bounds, lastChip[0].Offscreen, scrollTop)
+	}
+}
+
+func TestShelfMenuAnnouncements(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	w.openDetail("长夜行")
+	w.openShelves()
+	_ = w.tt.Announcements()
+
+	// Normal toggle on & off via keyboard announces immediately while menu is open.
+	w.tt.Type("周更")
+	w.settle()
+	_ = w.tt.Announcements()
+	w.tt.Key(0, ui.KeyEnter)
+	w.shelvesIdle()
+	w.settle()
+	if got := w.tt.Announcements(); !slices.Contains(got, zh.ShelfPut(1, "周更")) {
+		t.Fatalf("expected add announcement %q, got %q", zh.ShelfPut(1, "周更"), got)
+	}
+	w.tt.Key(0, ui.KeyEnter)
+	w.shelvesIdle()
+	w.settle()
+	if got := w.tt.Announcements(); !slices.Contains(got, zh.ShelfTaken(1, "周更")) {
+		t.Fatalf("expected remove announcement %q, got %q", zh.ShelfTaken(1, "周更"), got)
+	}
+
+	// Toggle failure inline.
+	w.down.Store(true)
+	w.tt.Key(0, ui.KeyEnter)
+	p := w.a.menus["shelves"].shelves
+	key := w.shelf("周更").key
+	w.until("inline failure", func() bool { return p.failed[key] != nil })
+	w.settle()
+	if got := w.tt.Announcements(); !slices.Contains(got, zh.ShelfPutFailed("周更", p.failed[key](zh))) {
+		t.Fatalf("expected inline failure announcement, got %q", got)
+	}
+	w.down.Store(false)
+
+	// Toggling a shelf that queues an Undo toast (e.g. 弃置) must NOT duplicate the announcement on menu close.
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	w.tt.Type("弃置")
+	w.settle()
+	_ = w.tt.Announcements()
+	w.tt.Key(0, ui.KeyEnter)
+	w.shelvesIdle()
+	w.settle()
+	whileOpen := w.tt.Announcements()
+	w.tt.Key(0, ui.KeyEscape) // clear search
+	w.settle()
+	w.tt.Key(0, ui.KeyEscape) // close menu -> flushes Undo toast
+	w.settle()
+	afterClose := w.tt.Announcements()
+	wantDiscarded := zh.ShelfDiscarded(1, "弃置")
+	allDiscarded := append(whileOpen, afterClose...)
+	discardCount := 0
+	for _, s := range allDiscarded {
+		if s == wantDiscarded {
+			discardCount++
+		}
+	}
+	if discardCount != 1 {
+		t.Fatalf("expected %q announced once (no duplicate), got %d times: open=%q close=%q", wantDiscarded, discardCount, whileOpen, afterClose)
+	}
+
+	// Reopen menu to test create shelf flows.
+	w.openShelves()
+	p = w.a.menus["shelves"].shelves
+	_ = w.tt.Announcements()
+	// Up twice reaches New shelf (last is Manage, second-to-last is New).
+	w.tt.Key(0, ui.KeyUp)
+	w.tt.Key(0, ui.KeyUp)
+	w.settle()
+	w.tt.Key(0, ui.KeyEnter)
+	w.settle()
+	if got := w.tt.Announcements(); !slices.Contains(got, zh.ShelfNewNeedsName()) {
+		t.Fatalf("expected empty-name announcement %q, got %q", zh.ShelfNewNeedsName(), got)
+	}
+
+	// Create new shelf failure (CreateCategory fails).
+	w.down.Store(true)
+	w.tt.Type("失败书架")
+	w.settle()
+	_ = w.tt.Announcements()
+	w.tt.Key(0, ui.KeyEnter)
+	w.until("create failure", func() bool { return p.failed[shelfKey{}] != nil })
+	w.settle()
+	if got := w.tt.Announcements(); !slices.Contains(got, p.failed[shelfKey{}](zh)) {
+		t.Fatalf("expected create failure announcement %q, got %q", p.failed[shelfKey{}](zh), got)
+	}
+	w.down.Store(false)
+
+	// Create new shelf success: ShelfCreated is announced once (via fillNewShelf's Undo toast on close), not prematurely or twice.
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	w.tt.Type("慢慢看")
+	w.settle()
+	_ = w.tt.Announcements()
+	w.tt.Key(0, ui.KeyEnter)
+	w.until("new shelf", func() bool { return w.shelf("慢慢看").key.id != 0 })
+	w.shelvesIdle()
+	w.settle()
+	createOpen := w.tt.Announcements()
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	createClose := w.tt.Announcements()
+	wantCreated := zh.ShelfCreated("慢慢看")
+	createdCount := 0
+	for _, s := range append(createOpen, createClose...) {
+		if s == wantCreated {
+			createdCount++
+		}
+	}
+	if createdCount != 1 {
+		t.Fatalf("expected %q announced once, got %d times: open=%q close=%q", wantCreated, createdCount, createOpen, createClose)
+	}
+}
+
+// Creating a shelf whose follow-up placement fails must not announce ShelfCreated.
+func TestCreatePickedShelfDoesNotAnnounceSuccessWhenPutFails(t *testing.T) {
+	f := newShelfFixture(t, newShelfServer())
+	var announced []string
+	p := f.a.newShelfPicker(shelfTargets{ids: []int{1}})
+	p.query = "半成品"
+	p.isOpen = func() bool { return true }
+	p.announce = func(text string) { announced = append(announced, text) }
+
+	f.a.createPickedShelf(p)
+	f.next("create 半成品").answer <- nil
+	f.next("change [1] +[31] -[]").answer <- backend.ErrServerBusy
+	f.idle()
+
+	if slices.Contains(announced, zh.ShelfCreated("半成品")) {
+		t.Fatalf("announced %q even though putting work on new shelf failed: %q", zh.ShelfCreated("半成品"), announced)
+	}
+	n := f.notice()
+	if n.Type != toastError || n.Title == zh.ShelfCreated("半成品") {
+		t.Fatalf("expected failure notice, got %+v", n)
+	}
+}

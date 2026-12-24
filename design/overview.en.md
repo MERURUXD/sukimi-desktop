@@ -21,7 +21,9 @@ apply. Update the guidelines and related checks once a design is settled.
   shadowless `navGlass` for navigation, and `panelGlass` for text-heavy
   overlays. Use spacing and alignment before adding containers or borders.
   Make controls readable over covers and glass, including when transparency
-  is reduced. Leave room for native window controls.
+  is reduced. Leave room for native window controls. Draw the top-edge fade
+  and optional blur above page content and below the sidebar, window buttons,
+  and floating bars.
 - **Keep copy useful.** Use action labels that say what happens. Add help text
   for input format, scope, exceptions, or consequences rather than repeating
   the label. Give icon-only controls accessible names and tooltips. Keep

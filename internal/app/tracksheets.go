@@ -54,7 +54,7 @@ func (a *app) trackSheetsView() {
 		})
 		openDialog(&sh.open, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			panelGlass(panel.Style(style.Padding(20, 12, 20, 12), style.MaxWidth(style.Percent(92)), style.MaxHeight(640), style.Radius(sheetR)))
+			panelGlass(panel.Style(style.Padding(20, 12, 20, 12), style.MaxWidth(style.Percent(92)), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 640, 280)), style.Radius(sheetR)))
 			body := func(draw func(*detail, *trackSheet, trackView)) {
 				ui.DynamicOn(live(func() string { return a.trackSheetKey(d.m.id) }), func(string) {
 					draw(d, sh, a.trackView(d.m.id))
@@ -97,22 +97,24 @@ func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
 	m := locales.In(c.Locale())
 	// View-only: the header's close button is the one way out; each row's own actions do the work.
 	sheetHeader(sheetHeaderSpec{title: m.TrackingTitle(), padX: 8, onClose: act(func() { sh.open = false })})
-	ui.Column().Style(style.Gap(2), style.Margin(8, 0, 0, 0)).Children(func() {
-		for _, tk := range v.trackers {
-			rows := []*backend.Track{v.record(tk.ID)}
-			conflict := slices.Contains(v.conflicts, tk.ID)
-			if conflict {
-				rows = nil
-				for i := range v.records {
-					if v.records[i].TrackerID == tk.ID {
-						rows = append(rows, &v.records[i])
+	ui.ScrollView().Key("all-trackers-body").Style(style.Shrink(1), style.MinHeight(0), barLane(8, 12)).Children(func() {
+		ui.Column().Style(style.Gap(2)).Children(func() {
+			for _, tk := range v.trackers {
+				rows := []*backend.Track{v.record(tk.ID)}
+				conflict := slices.Contains(v.conflicts, tk.ID)
+				if conflict {
+					rows = nil
+					for i := range v.records {
+						if v.records[i].TrackerID == tk.ID {
+							rows = append(rows, &v.records[i])
+						}
 					}
 				}
+				for _, r := range rows {
+					a.trackerSheetRow(d, sh, v, tk, r, conflict)
+				}
 			}
-			for _, r := range rows {
-				a.trackerSheetRow(d, sh, v, tk, r, conflict)
-			}
-		}
+		})
 	})
 }
 

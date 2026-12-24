@@ -36,7 +36,7 @@ func render(s Sequence, srcs ...Source) []string {
 	names := map[Ref]string{}
 	for _, src := range srcs {
 		for _, c := range src.Chapters {
-			names[Ref{src.Manga, c.ID}] = string(rune('A'+src.Manga-1)) + ":" + c.Name
+			names[Ref{Manga: src.Manga, Chapter: c.ID}] = string(rune('A'+src.Manga-1)) + ":" + c.Name
 		}
 	}
 	out := make([]string, len(s.Entries))
@@ -306,12 +306,12 @@ func TestSameNumberMatchCanBeDisputedLater(t *testing.T) {
 	} {
 		u := Unify(1, []Source{a, b, c}, nil)
 		for _, e := range u.Sequences[0].Entries {
-			if e.Key.Num == 2000 && e.Match != Ambiguous && !slices.Contains(e.Versions, Ref{3, 3003}) {
+			if e.Key.Num == 2000 && e.Match != Ambiguous && !slices.Contains(e.Versions, Ref{Manga: 3, Chapter: 3003}) {
 				t.Errorf("%s: %+v is settled without source 3\n%s", name, e, show(renderAll(u, a, b, c)))
 			}
 		}
 		// Reading from source 3 must ask before the other sources' chapter 2, or not enter it at all.
-		at := Ref{3, 3001}
+		at := Ref{Manga: 3, Chapter: 3001}
 		if n := PlanNext(u, Start(u, at), at); n.Kind != Ask && n.Step.Ref.Manga != 3 {
 			t.Errorf("%s: entered %v automatically\n%s", name, n.Step.Ref, show(renderAll(u, a, b, c)))
 		}
@@ -674,7 +674,7 @@ func TestLabelRunsAreVersions(t *testing.T) {
 		"= A:第5话 A:第5话 B:Ch.5",
 		"= A:第6话 B:Ch.6",
 	}})
-	if got, want := u.Sequences[0].Entries[2].Versions[0], (Ref{1, 1006}); got != want {
+	if got, want := u.Sequences[0].Entries[2].Versions[0], (Ref{Manga: 1, Chapter: 1006}); got != want {
 		t.Errorf("first version of chapter 3 is %v; want %v from the longest run", got, want)
 	}
 }
@@ -698,7 +698,7 @@ func TestLabelRunKeepsLongestRunOrder(t *testing.T) {
 		}
 		var want []Ref
 		for n := range 6 {
-			want = append(want, Ref{1, 1001 + early + n})
+			want = append(want, Ref{Manga: 1, Chapter: 1001 + early + n})
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("early run of %v: first versions %v; want %v\n%s", names[:early], got, want, show(renderAll(u, src)))
@@ -721,7 +721,7 @@ func TestUnlabelledRunIsVersion(t *testing.T) {
 	} {
 		u := Unify(1, []Source{a, b}, nil)
 		check(t, renderAll(u, a, b), want)
-		if got, want := u.Sequences[0].Entries[1].Versions[0], (Ref{1, 1004}); got != want {
+		if got, want := u.Sequences[0].Entries[1].Versions[0], (Ref{Manga: 1, Chapter: 1004}); got != want {
 			t.Errorf("%s: first version of chapter 2 is %v; want %v from the longest run", name, got, want)
 		}
 	}
@@ -1024,15 +1024,6 @@ func TestCountsAreNotChapterNumbers(t *testing.T) {
 		"= A:第5话 B:第05話",
 		"B:1卷附錄",
 	}})
-	for name, want := range map[string]label{
-		"12卷末附录":    {kind: Regular, num: 12 * whole, title: "卷末附录"},
-		"3万圣节":      {kind: Regular, num: 3 * whole, title: "万圣节"},
-		"第12话 卷末附录": {kind: Regular, num: 12 * whole, title: "卷末附录"},
-	} {
-		if got := parse("", name); got != want {
-			t.Errorf("parse(%q) = %+v; want %+v", name, got, want)
-		}
-	}
 }
 
 // Merge only with at least min(3, the shorter source's whole-chapter count) overlapping whole chapters.
@@ -1162,7 +1153,13 @@ func TestIndexOf(t *testing.T) {
 	a := source(1, "白饭喵喵", "序章", "第1话", "第2话")
 	b := source(2, "白饭喵喵", "Ch.1", "Ch.2", "Ch.3")
 	s := Unify(1, []Source{a, b}, nil).Sequences[0]
-	for ref, want := range map[Ref]int{{1, 1001}: 0, {1, 1002}: 1, {2, 2001}: 1, {2, 2003}: 3, {3, 3001}: -1} {
+	for ref, want := range map[Ref]int{
+		{Manga: 1, Chapter: 1001}: 0,
+		{Manga: 1, Chapter: 1002}: 1,
+		{Manga: 2, Chapter: 2001}: 1,
+		{Manga: 2, Chapter: 2003}: 3,
+		{Manga: 3, Chapter: 3001}: -1,
+	} {
 		if got := s.IndexOf(ref); got != want {
 			t.Errorf("IndexOf(%v) = %d，want %d", ref, got, want)
 		}

@@ -87,8 +87,29 @@ func (a *app) openSource(s source, kind backend.Listing) {
 	}
 	b := a.openBrowse()
 	b.open.cancelRequest()
+	if r := b.pins[s.id]; r != nil && r.listing == p.kind() && len(r.items) > 0 && !r.loading && time.Since(r.at) <= pinRowStale {
+		// The pinned row holds the first page of this listing. Fetching it again would wait on the source, and could reorder
+		// titles just after they are shown.
+		_, p.requestKey = p.query()
+		p.items, p.inLib, p.page, p.more = slices.Clone(r.items), maps.Clone(r.inLib), 1, r.more
+		p.cols = tileCols(b.win.Width - pageLeft - shelfRight)
+	}
+	a.startSourceZoom(p, true)
 	b.open = p
+	if p.page > 0 {
+		a.pruneStrays()
+		return
+	}
 	a.loadSourcePage(p, true)
+}
+
+func (p *sourcePage) query() (q backend.BrowseQuery, key string) {
+	q = backend.BrowseQuery{Source: p.src.id, Listing: p.kind()}
+	if q.Listing == backend.Search {
+		q.Query, q.Filters = p.searched, maps.Clone(p.filters.applied)
+	}
+	keyData, _ := json.Marshal([]any{q.Source, q.Listing, q.Query, q.Filters})
+	return q, string(keyData)
 }
 
 func (a *app) searchSource(p *sourcePage, q string) {
@@ -108,12 +129,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 	if p == nil {
 		return
 	}
-	q := backend.BrowseQuery{Source: p.src.id, Listing: p.kind()}
-	if q.Listing == backend.Search {
-		q.Query, q.Filters = p.searched, maps.Clone(p.filters.applied)
-	}
-	keyData, _ := json.Marshal([]any{q.Source, q.Listing, q.Query, q.Filters})
-	key := string(keyData)
+	q, key := p.query()
 	fresh = fresh || key != p.requestKey
 	if !fresh && (p.loading || p.page > 0 && !p.more) {
 		return
@@ -179,7 +195,8 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 var sourceTimeout = 20 * time.Second
 
 func (a *app) closeSource() {
-	if a.browse != nil {
+	if a.browse != nil && a.browse.open != nil {
+		a.startSourceZoom(a.browse.open, false)
 		a.browse.open.cancelRequest()
 		a.browse.open = nil
 	}
@@ -236,7 +253,8 @@ func (a *app) sourceView(p *sourcePage) {
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 20, pageLeft), style.Gap(14)).Children(func() {
 					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 						ui.Box().Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
-						ui.Text(p.src.name).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0))
+						name := ui.Text(p.src.name).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0))
+						a.zoomingName(p.src.id, zoomHeader, name, fontPage, float32(style.Bold))
 						ratingTag(m, p.src.rating)
 						note := languageName(m, langGroup(p.src.lang))
 						if p.src.version != "" {
@@ -284,7 +302,7 @@ func (a *app) sourceView(p *sourcePage) {
 								ui.Box().Style(style.Grow(1), style.Basis(0))
 								return
 							}
-							a.coverCard(cd.item, "source", cd.mark, "", 2)
+							a.riseWithZoom(a.coverCard(cd.item, sourceSlot, cd.mark, "", 2), cd.item, r.idx)
 						})
 					}
 				})
@@ -322,7 +340,7 @@ func (a *app) cardMarkOf(m *manga, inLib bool) cardMark {
 }
 
 // slot distinguishes card positions for cover flights: a library search hit and a source hit can share a manga object.
-func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines int) {
+func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines int) ui.Element {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	inLibLive := live(func() bool {
@@ -355,6 +373,12 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 	adding := live(func() bool { _, on := a.addingPhase(m); return on })
 	_ = addingNow
 
+	badges := func() {
+		ui.Show(inLibLive, func() { cardMarkBadge(msgs.BrowseInLibrary(), "", iconCheck) })
+		if mark.work != "" {
+			cardMarkBadge(msgs.WorkLinked(), msgs.BrowseLinkedWork(mark.work), iconVersions)
+		}
+	}
 	var coverEl ui.Element
 	var getSh func() coverShadow
 	card.Children(func() {
@@ -369,10 +393,7 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 					ui.Text(string([]rune(m.title)[0])).Style(style.FontSize(fontPage), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Opacity(0.4))
 				})
 			})
-			ui.Show(inLibLive, func() { cardMarkBadge(msgs.BrowseInLibrary(), "", iconCheck) })
-			if mark.work != "" {
-				cardMarkBadge(msgs.WorkLinked(), msgs.BrowseLinkedWork(mark.work), iconVersions)
-			}
+			badges()
 			ui.Show(func() bool { return !workInLibrary() && (hover() || adding()) }, func() {
 				add := ui.ButtonBase().Key("add-library").Label(msgs.BrowseAddToLibrary()).Tooltip(msgs.BrowseAddToLibrary()).Disabled(adding).Style(
 					style.Position(style.Absolute), style.Right(8), style.Top(8), style.Width(30), style.Height(30), style.Radius(15),
@@ -392,6 +413,7 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 		})
 		getSh = liftCover(cover, hover)
 		a.flyingTo(m, false, slot, cover, getSh)
+		a.zoomingCover(m, slot, cover, getSh, badges)
 		a.registerFocusTarget(detailFocusKey(a.section, slot), detailFocusGroup(a.section), card)
 		title := ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(500), style.LineHeight(1.35))
 		if lines > 1 {
@@ -406,6 +428,7 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 	card.OnClick(act(func() {
 		a.openDetailFromCover(m, a.section, feedFlight{slot: slot, from: coverEl.Bounds(), r: coverR, sh: getSh()})
 	}))
+	return card
 }
 
 // cardMarkBadge sits at the cover's top left. Its background keeps the label legible on light art; a nonempty tip adds a tooltip.
@@ -433,13 +456,9 @@ func (a *app) sourceBar(p *sourcePage) {
 			touch()
 		}
 	})
-	ui.Show(func() bool {
-		if stuck() {
-			return false
-		}
-		first, _ := p.list.Visible()
-		return first == 0
-	}, func() {
+	// Do not wait for the list to report row 0: it has no visible rows before its first layout, and nothing would check again
+	// while the page is too short to scroll.
+	ui.Show(func() bool { return !stuck() }, func() {
 		backHov := ui.NewSignal(false)
 		back := glassButton(ui.ButtonBase().Key("source-back").Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).Style(
 			style.Position(style.Absolute), style.Left(pageLeft),
@@ -459,7 +478,8 @@ func (a *app) sourceIsland(p *sourcePage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	barIcon(m.BrowseSourceBack(), iconBack, 16, false).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).OnClick(act(a.closeSource))
-	ui.Text(p.src.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(180), style.Margin(0, 2, 0, 4))
+	name := ui.Text(p.src.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(180), style.Margin(0, 2, 0, 4))
+	a.zoomingName(p.src.id, zoomIsland, name, fontBody, 600)
 	ui.Dynamic(func() {
 		epoch.Get()
 		tabs := p.tabs(m)

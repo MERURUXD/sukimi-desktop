@@ -69,6 +69,7 @@ type detail struct {
 	lastRead       int         // the server may return this even for unread manga; check the chapter's lastReadAt
 	chapters       []chapter   // source order, oldest first
 	base           chapterBase // cached chapter headings, refreshed when the underlying list changes
+	bmCache        detailBookmarksCache
 	list           legacyListState
 	view           *chapterView // chapter rows cached for the current UI update; see chapterView
 	viewAt         int
@@ -235,6 +236,10 @@ func (a *app) showDetail(m *manga) *detail {
 	if a.libraryWriting {
 		a.say(a.messages().DetailLibraryUpdating())
 		return nil
+	}
+	// A detail page shows a source. Library reloads write to it, which would strip a card of its work.
+	if m.work != nil {
+		m = a.shelfWorkSource(m)
 	}
 	d := &detail{m: m, loading: true}
 	a.loadTrackPanel(m.id)

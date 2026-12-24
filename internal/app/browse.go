@@ -48,6 +48,7 @@ type browse struct {
 	search ui.Element
 
 	open *sourcePage
+	win  ui.Size            // Window size, for handlers that place the page before it is built.
 	pins map[string]*pinRow // Pinned strips keyed by source ID.
 }
 
@@ -336,11 +337,14 @@ type browseRowKey struct {
 
 func (a *app) browseView() {
 	b := a.openBrowse()
+	win := ui.Current().Size()
+	ui.Effect(func() { b.win = win.Get() })
+	enter := a.swapEnter(b)
 	ui.Show(live(func() bool { return b.open != nil }), func() {
 		// Rebuild only when the open source page changes. Remounting on every touch would lose scroll position, input focus, and open menus.
 		ui.DynamicOn(live(func() *sourcePage { return b.open }), func(p *sourcePage) {
 			if p != nil {
-				a.sourceView(p)
+				ui.Column().Style(style.Grow(1), style.MinHeight(0), enter(p)).Children(func() { a.sourceView(p) })
 			}
 		})
 	})
@@ -370,7 +374,7 @@ func (a *app) browseView() {
 			return out
 		}, slices.Equal)
 
-		ui.Box().Style(style.Grow(1)).Children(func() {
+		ui.Box().Style(style.Grow(1), enter(nil)).Children(func() {
 			list := ui.List(rowsMemo.Get, func(r browseListRow) browseRowKey { return r.key }, func(r browseListRow, _ ui.ListRow) {
 				switch r.kind {
 				case 0:
@@ -401,31 +405,52 @@ func (a *app) browseView() {
 						b.bar.inFlow(&b.list, "browse-ctrl", func() { a.browseTabs(b) }, func() { a.browseTools(b) })
 					})
 				case 2:
+					type footKey struct {
+						failed    loadErrKey
+						loading   bool
+						empty     bool
+						tab       int
+						noSrcLang bool
+						admin     bool
+					}
 					ui.Column().Style(style.Padding(40, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
-						ui.Dynamic(func() {
-							epoch.Get()
-							data := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks())
+						ui.DynamicOn(live(func() footKey {
 							state, hasStale := b.tabLoadState()
 							switch {
 							case state.err != nil && !hasStale:
-								failBlock(state.err(m), act(func() {
-									if b.tab == 0 {
+								return footKey{failed: loadErrKey{true, state.err(locales.In(c.Locale()))}, tab: b.tab}
+							case state.loading:
+								return footKey{loading: true}
+							case len(rowsMemo.Get()) <= 2:
+								return footKey{
+									empty:     true,
+									tab:       b.tab,
+									noSrcLang: b.tab == 0 && len(b.srcLang.current(nil)) == 0,
+									admin:     b.tab == 0 && a.admin(),
+								}
+							}
+							return footKey{}
+						}), func(fk footKey) {
+							switch {
+							case fk.failed.failed:
+								failBlock(fk.failed.text, act(func() {
+									if fk.tab == 0 {
 										a.loadSources()
 									} else {
 										a.loadExtensions()
 									}
-								})).Disabled(a.extensionBusy)
-							case state.loading:
+								})).Disabled(live(a.extensionBusy))
+							case fk.loading:
 								spinner()
-							case len(data) == 0 && b.tab == 0 && len(b.srcLang.current(nil)) == 0:
+							case fk.empty && fk.tab == 0 && fk.noSrcLang:
 								body := m.BrowseNoSourcesBody()
-								if !a.admin() {
+								if !fk.admin {
 									body = m.BrowseNoSourcesBodyUser()
 								}
 								emptyBlock(m.BrowseNoSourcesTitle(), body)
-							case len(data) == 0 && b.tab == 0:
+							case fk.empty && fk.tab == 0:
 								emptyBlock(m.BrowseNoMatchingSources(), "")
-							case len(data) == 0:
+							case fk.empty:
 								emptyBlock(m.BrowseNoMatchingExtensions(), "")
 							}
 						})
@@ -436,29 +461,38 @@ func (a *app) browseView() {
 						a.pinRowView(m, b, r.data.src)
 						return
 					}
-					ui.Dynamic(func() {
-						epoch.Get()
-						row := r.data
-						if row.group != "" {
+					// Rows remake only when their own visible data changes; icons, pin state, and busy state bind their own.
+					ui.DynamicOn(live(func() browseCellKey {
+						rows := rowsMemo.Get()
+						pos := r.idx + 1
+						if pos < 1 || pos >= len(rows)-1 {
+							return browseCellKey{}
+						}
+						return browseCellKeyOf(rows[pos].data)
+					}), func(k browseCellKey) {
+						switch k.kind {
+						case 1:
 							var right func()
-							if row.all {
+							if k.all {
 								right = func() {
 									primarySmall("update-all", m.BrowseUpdateAll()).
-										Disabled(a.extensionLocked).
+										Disabled(live(a.extensionLocked)).
 										OnClick(act(a.upgradeExtensions))
 								}
 							}
-							title := browseGroupTitle(m, row.group)
-							sectionHead(title, strconv.Itoa(row.count), right).Label(title).Style(style.Padding(26, shelfRight, 6, pageLeft+10))
-							return
+							title := browseGroupTitle(m, k.group)
+							sectionHead(title, strconv.Itoa(k.count), right).Label(title).Style(style.Padding(26, shelfRight, 6, pageLeft+10))
+						case 2:
+							s := k.src
+							ui.Column().Style(style.Padding(0, shelfRight, 2, pageLeft)).Children(func() {
+								a.sourceRow(m, b, &s)
+							})
+						case 3:
+							e := k.ext
+							ui.Column().Style(style.Padding(0, shelfRight, 2, pageLeft)).Children(func() {
+								a.extRow(m, &e)
+							})
 						}
-						ui.Column().Style(style.Padding(0, shelfRight, 2, pageLeft)).Children(func() {
-							if row.src != nil {
-								a.sourceRow(m, b, row.src)
-							} else if row.ext != nil {
-								a.extRow(m, row.ext)
-							}
-						})
 					})
 				}
 			}).Style(style.Width(style.Fill), style.Height(style.Fill))
@@ -466,6 +500,44 @@ func (a *app) browseView() {
 			b.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
 		})
 	})
+}
+
+// browseCellKey snapshots what a non-pinned browse list row shows so unrelated touches do not remake it.
+type browseCellKey struct {
+	kind  uint8 // 0=empty, 1=group, 2=source, 3=extension
+	group string
+	count int
+	all   bool
+	src   source
+	ext   extension
+}
+
+func browseCellKeyOf(row browseRow) browseCellKey {
+	switch {
+	case row.group != "":
+		return browseCellKey{kind: 1, group: row.group, count: row.count, all: row.all}
+	case row.src != nil && !row.pin:
+		return browseCellKey{kind: 2, src: *row.src}
+	case row.ext != nil:
+		return browseCellKey{kind: 3, ext: *row.ext}
+	}
+	return browseCellKey{}
+}
+
+// swapEnter fades in the content of p, or of the source list for nil, when it replaces what the view was built with.
+// The first build has the section's own entrance.
+func (a *app) swapEnter(b *browse) func(p *sourcePage) style.Attr {
+	last := b.open
+	return func(p *sourcePage) style.Attr {
+		if p == last {
+			return style.Of()
+		}
+		last = p
+		if a.zoom != nil {
+			return fadeEnter(zoomPageAnim)
+		}
+		return fadeEnter(pageEnterAnim)
+	}
 }
 
 func primarySmall(key, label string) ui.Element {
@@ -548,7 +620,8 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 		a.iconTile(s.icon, s.name, 36, 8)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+				name := ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+				a.zoomingName(s.id, zoomRow, name, fontBody, 500)
 				ratingTag(m, s.rating)
 			})
 			lang := languageName(m, langGroup(s.lang))
@@ -620,7 +693,7 @@ func (a *app) extRow(m locales.Messages, e *extension) {
 		})
 		switch {
 		case e.installed && e.update:
-			b := ui.ButtonBase().Key("act").Label(m.BrowseActionUpdateNamed(e.name)).Disabled(a.extensionLocked).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)).
+			b := ui.ButtonBase().Key("act").Label(m.BrowseActionUpdateNamed(e.name)).Disabled(live(a.extensionLocked)).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)).
 				Children(func() {
 					ui.Text(m.BrowseActionUpdate()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
 				})
@@ -628,7 +701,7 @@ func (a *app) extRow(m locales.Messages, e *extension) {
 			b.OnClick(act(func() { a.changeExtension(e.pkg, extensionUpdate) }))
 			ui.Show(show, func() {
 				onPageRowHover(func() {
-					softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked).
+					softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(live(a.extensionLocked)).
 						OnClick(act(func() { a.changeExtension(e.pkg, extensionUninstall) }))
 				})
 			})
@@ -638,13 +711,13 @@ func (a *app) extRow(m locales.Messages, e *extension) {
 			})
 			ui.Show(show, func() {
 				onPageRowHover(func() {
-					softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked).
+					softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(live(a.extensionLocked)).
 						OnClick(act(func() { a.changeExtension(e.pkg, extensionUninstall) }))
 				})
 			})
 		default:
 			onPage(func() {
-				b := softButton(m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionLocked)
+				b := softButton(m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(live(a.extensionLocked))
 				onPageRow(b, t, show)
 				b.OnClick(act(func() { a.changeExtension(e.pkg, extensionInstall) }))
 			})
@@ -657,10 +730,13 @@ func (a *app) browseBar() {
 	if b == nil {
 		return
 	}
+	enter := a.swapEnter(b)
 	ui.Show(live(func() bool { return b.open != nil }), func() {
 		ui.DynamicOn(live(func() *sourcePage { return b.open }), func(p *sourcePage) {
 			if p != nil {
-				a.sourceBar(p)
+				ui.Box().PassThrough(true).Style(
+					style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), enter(p),
+				).Children(func() { a.sourceBar(p) })
 			}
 		})
 	})
@@ -684,15 +760,17 @@ func (a *app) browseIsland(b *browse) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ui.Show(a.admin, func() {
-		ui.Dynamic(func() {
-			epoch.Get()
-			labels := []string{m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())}
+		type islandTabKey struct {
+			tab, updates int
+		}
+		ui.DynamicOn(live(func() islandTabKey { return islandTabKey{b.tab, b.updates()} }), func(k islandTabKey) {
+			labels := []string{m.BrowseSourcesTab(), m.BrowseExtensionsTab(k.updates)}
 			items := make([]menuChoice, len(labels))
 			for i, label := range labels {
 				i := i
 				items[i] = menuChoice{
 					label: label,
-					on:    b.tab == i,
+					on:    k.tab == i,
 					do: func() {
 						b.tab = i
 						b.query = ""
@@ -700,7 +778,7 @@ func (a *app) browseIsland(b *browse) {
 					},
 				}
 			}
-			a.islandChoiceButton("browse-tab", m.BrowseContent(), labels[min(max(b.tab, 0), len(labels)-1)], items)
+			a.islandChoiceButton("browse-tab", m.BrowseContent(), labels[min(max(k.tab, 0), len(labels)-1)], items)
 		})
 	})
 	ui.Show(func() bool { return !a.admin() }, func() {

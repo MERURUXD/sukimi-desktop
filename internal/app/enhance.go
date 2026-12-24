@@ -246,6 +246,7 @@ type pageArt struct {
 	bmp             *ui.Bitmap
 	tone            pageTone
 	enhanced, sharp bool
+	cached          bool
 	left            bool // Select the left half for a split-page preview.
 }
 
@@ -277,6 +278,9 @@ func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw fun
 		} else if !r.previewing && mode != enhanceOff && (interacting == nil || !interacting.Get()) {
 			// Skip per-frame Lanczos sampling and CAS sharpening during gesture-following and preview.
 			k.enhanced, k.sharp = true, a.rc().readerSharpen()
+			// Reuse the filtered pixels behind the moving panel. A new bitmap or
+			// filter still replaces the layer, and closing settings releases it.
+			k.cached = r.pop == popSettings
 		}
 		if half >= 0 {
 			k.left = (half == 0) == r.firstHalfLeft()
@@ -290,6 +294,9 @@ func drawPageArt(k pageArt, src ui.Rect, contain bool) {
 	box := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(painter *ui.Painter, r ui.Rect) {
 		paintEnhancedImage(painter, r, k.bmp, src, contain, k.tone)
 	})
+	if k.cached {
+		box.Cache()
+	}
 	if k.sharp {
 		box.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
 	}

@@ -165,7 +165,7 @@ func (a *app) flightView() {
 				r, radius, sh, alpha := f.from, fromR, fromSh, float32(1)
 				switch {
 				case f.to.W > 0:
-					r = ui.Rect{X: lerp(f.from.X, f.to.X, k), Y: lerp(f.from.Y, f.to.Y, k), W: lerp(f.from.W, f.to.W, k), H: lerp(f.from.H, f.to.H, k)}
+					r = lerpRect(f.from, f.to, k)
 					radius = lerp(fromR, toR, k)
 					sh = fromSh.mix(toSh, k)
 				case !f.toDetail:
@@ -185,21 +185,34 @@ func (a *app) flightView() {
 				f.cellShadow = f.shadowOf()
 			}
 		})
-		blur, opaque := a.nsfwBlurLevel(f.m, nil), a.coverOpaque(f.m)
-		if !f.toDetail {
-			// Leave out the fill as the settled cover it lands on does, or its corners change on landing.
-			box.Style(style.When(func() bool { return opaque() && blur.Get() <= 0 }, style.Background(style.Transparent)))
+		if f.toDetail {
+			box.Children(func() { a.flightImage(f.m, a.nsfwBlurLevel(f.m, nil)) })
+		} else {
+			box.Children(func() { a.flightArt(box, f.m) })
 		}
-		box.Children(func() {
-			ui.Show(live(func() bool { return a.cover(f.m) != nil }), func() {
-				img := ui.Image(live(func() ui.ImageSource { return f.m.image })).Fit(ui.Cover)
-				nsfwBlurred(img.Element, blur).Style(style.Width(style.Fill), style.Height(style.Fill))
-			})
-		})
+	})
+}
+
+// flightArt draws m's cover in box, on its way to a cell. It leaves out the fill as the settled cover it lands on does,
+// or its corners change on landing.
+func (a *app) flightArt(box ui.Element, m *manga) {
+	blur, opaque := a.nsfwBlurLevel(m, nil), a.coverOpaque(m)
+	box.Style(style.When(func() bool { return opaque() && blur.Get() <= 0 }, style.Background(style.Transparent)))
+	a.flightImage(m, blur)
+}
+
+func (a *app) flightImage(m *manga, blur *ui.Animated) {
+	ui.Show(live(func() bool { return a.cover(m) != nil }), func() {
+		img := ui.Image(live(func() ui.ImageSource { return m.image })).Fit(ui.Cover)
+		nsfwBlurred(img.Element, blur).Style(style.Width(style.Fill), style.Height(style.Fill))
 	})
 }
 
 func lerp(a, b, k float32) float32 { return a + (b-a)*k }
+
+func lerpRect(a, b ui.Rect, k float32) ui.Rect {
+	return ui.Rect{X: lerp(a.X, b.X, k), Y: lerp(a.Y, b.Y, k), W: lerp(a.W, b.W, k), H: lerp(a.H, b.H, k)}
+}
 
 // Only animate during a short window after since+delay; items scrolled into view later, such as further chapters, appear settled.
 func rise(e ui.Element, since time.Time, delay time.Duration, dy float32) {

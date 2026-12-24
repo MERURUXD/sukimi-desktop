@@ -3781,6 +3781,8 @@
   "labOpticsCoversFallback": "内置测试封面 ({n} 张)",
   "settingsGlassReflect": "外部环境反射",
   "settingsGlassReflectHint": "让侧栏液态玻璃柔和映出邻近封面的微光色彩",
+  "settingsTopBlur": "顶部渐进模糊",
+  "settingsTopBlurHint": "内容滚到窗口顶部时逐渐模糊，关闭后只变淡",
   "labNavIcons": "图标",
   "labIconsControls": "线性图标参数与实时演练",
   "labIconsSearchPlaceholder": "筛选图标名称或动效…",
@@ -5516,6 +5518,16 @@
       }
     }
   },
+  "@shelfPut": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "@shelfTaken": {
     "placeholders": {
       "count": {
@@ -5601,6 +5613,7 @@
   "shelfJoined": "{count, plural, =1 {已加入书库，并放进「{name}」} other {# 部已加入书库，并放进「{name}」}}",
   "shelfDiscarded": "{count, plural, =1 {已放进「{name}」，不再检查更新} other {# 部已放进「{name}」，不再检查更新}}",
   "shelfRestored": "{count, plural, =1 {已移出「{name}」，恢复检查更新} other {# 部已移出「{name}」，恢复检查更新}}",
+  "shelfPut": "{count, plural, =1 {已放进「{name}」} other {# 部已放进「{name}」}}",
   "shelfTaken": "{count, plural, =1 {已移出「{name}」} other {# 部已移出「{name}」}}",
   "shelfCreated": "已新建「{name}」并放进去",
   "shelfPutFailed": "无法放进「{name}」：{detail}",

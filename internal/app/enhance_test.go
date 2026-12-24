@@ -402,3 +402,37 @@ func TestZoomKeepsAIImageAndRestoresFilters(t *testing.T) {
 		})
 	}
 }
+
+func TestReaderSettingsReuseEnhancedPage(t *testing.T) {
+	fullEnhance(t)
+	cfg := &config{ReaderEnhance: enhanceAI}
+	p := page{image: splitColorBitmap(4, 4), upscaled: splitColorBitmap(8, 8)}
+	r := &reader{cfg: cfg, pages: []page{p}, path: []step{{}}}
+	a := &app{cfg: cfg, reader: r}
+	tt := ui.NewTester(func() {
+		a.pageImage(p, "test", nil).Style(style.Width(16), style.Height(16))
+		ui.Box().Style(style.Width(4), style.Height(4), style.X(live(func() float32 { return float32(a.readerTab) })))
+	}, 24, 24)
+	before := tt.Image().RGBAAt(7, 8)
+	initial := tt.Stats().Layers
+	act(func() { r.pop = popSettings })()
+	tt.Frame()
+	layers := tt.Stats().Layers
+	if layers == initial || tt.Image().RGBAAt(7, 8) != before {
+		t.Fatal("Opening settings should cache the page without changing its sampling")
+	}
+	for _, tab := range []int{1, 2, 0} {
+		act(func() { a.readerTab = tab })()
+		tt.Frame()
+		if tt.Stats().Layers != layers {
+			t.Fatal("Switching tabs repainted the enhanced layer")
+		}
+	}
+	green := color.RGBA{G: 255, A: 255}
+	next := solidBitmap(8, 8, green)
+	act(func() { r.pages[0].upscaled = next })()
+	tt.Frame()
+	if got := tt.Image().RGBAAt(7, 8); got != green {
+		t.Fatalf("Stale page after upscale completed: %v", got)
+	}
+}

@@ -210,7 +210,7 @@ func TestLibraryIslandSwitchesCategoryAndOpensFilter(t *testing.T) {
 	h.tt.Advance(time.Second)
 	h.until("sticky header", h.a.shelfStuck)
 	h.click(zh.ShelfTabs())
-	following := zh.LibraryCategoryTab(10, "在追")
+	following := "在追"
 	h.until("category menu", func() bool { return h.tt.HasText(following) })
 	h.click(following)
 	h.tt.Advance(time.Second)

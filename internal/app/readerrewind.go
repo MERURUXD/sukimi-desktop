@@ -336,7 +336,7 @@ func (a *app) rewindMoved(input, changed bool) {
 	switch n := &r.resume; n.kind {
 	case resumeAsk, resumeBack:
 		switch {
-		case changed && n.kind == resumeAsk:
+		case changed:
 			// Moving on to another chapter is not looking back.
 			r.resume = resumeNote{}
 		case input:
@@ -351,16 +351,34 @@ func (a *app) rewindMoved(input, changed bool) {
 		}
 	}
 	e := r.rewind
-	if e == nil || r.resume.kind == resumeBack {
+	if e == nil {
 		return
 	}
 	// Strip scrolling reaches here passively once the rows settle; the input
 	// that moved them was recorded by readingSeen.
 	user := input || r.scrolled
 	r.scrolled = false
-	if cur.id == e.Origin.Chapter && p.num >= e.Origin.Page && user && r.returning == nil {
-		a.landRewind(e.Origin)
+	origin, hasOrigin := r.rewindStep(e.Origin)
+	aheadOrigin := hasOrigin && r.ahead(origin, cur)
+	if r.resume.kind == resumeBack {
+		if user && r.returning == nil && (aheadOrigin || (cur.id == e.Origin.Chapter && p.num > e.Origin.Page)) {
+			r.resume = resumeNote{}
+			a.endRewind()
+			a.scheduleReadAhead()
+		}
 		return
+	}
+	if user && r.returning == nil {
+		if aheadOrigin {
+			r.resume = resumeNote{}
+			a.endRewind()
+			a.scheduleReadAhead()
+			return
+		}
+		if cur.id == e.Origin.Chapter && p.num >= e.Origin.Page {
+			a.landRewind(e.Origin)
+			return
+		}
 	}
 	// Keep the page reached, so continuing after reopening starts there.
 	if at := (rewind.Spot{Manga: cur.d.m.id, Chapter: cur.id, Page: p.num, Name: cur.chapter().name}); at != e.At && (changed || input) {
@@ -382,6 +400,13 @@ func (a *app) resumeCapsule(showBar func() bool) {
 	c := ui.Current()
 	r := a.reader
 	m := locales.In(c.Locale())
+	capsuleHover := ui.NewSignal(false)
+	capsuleFocus := ui.NewSignal(false)
+	capsuleBusy := func() bool {
+		epoch.Get()
+		menu := a.menus["reader-rewind"]
+		return capsuleHover.Get() || capsuleFocus.Get() || (menu != nil && menu.open)
+	}
 	var cancel func()
 	stop := func() {
 		if cancel != nil {
@@ -389,9 +414,15 @@ func (a *app) resumeCapsule(showBar func() bool) {
 			cancel = nil
 		}
 	}
-	type timing struct{ seq, touch uint64 }
-	ui.Watch(live(func() timing { return timing{r.resume.seq, r.resume.touch} }), func(_, _ timing) {
+	type timing struct {
+		seq, touch uint64
+		busy       bool
+	}
+	ui.Watch(live(func() timing { return timing{r.resume.seq, r.resume.touch, capsuleBusy()} }), func(cur, _ timing) {
 		stop()
+		if cur.busy {
+			return
+		}
 		wait := crossStay
 		switch r.resume.kind {
 		case resumeNone:
@@ -402,7 +433,7 @@ func (a *app) resumeCapsule(showBar func() bool) {
 		seq := r.resume.seq
 		cancel = c.After(wait, act(func() {
 			cancel = nil
-			if r.resume.seq == seq {
+			if r.resume.seq == seq && !ui.Untrack(capsuleBusy) {
 				r.resume = resumeNote{}
 			}
 		}))
@@ -427,6 +458,12 @@ func (a *app) resumeCapsule(showBar func() bool) {
 				style.Padding(crossPad), style.Gap(8), style.Radius(crossH/2), style.Align(style.Center),
 			)
 			navGlass(box).PassThrough(true)
+			box.OnHover(capsuleHover.Set)
+			ui.Watch(box.FocusWithin, func(in, _ bool) { capsuleFocus.Set(in) })
+			ui.OnCleanup(func() {
+				capsuleHover.Set(false)
+				capsuleFocus.Set(false)
+			})
 			animateCapsule(box, crossH/2, false)
 			iconStyle, contentStyle := capsuleReveal(box, crossH, crossPad+crossIconMargin)
 			box.Children(func() {

@@ -262,7 +262,7 @@ func settingsProblem(msg string, retry func()) {
 	c := ui.Current()
 	settingsTile().Children(func() {
 		ui.Row().Style(style.Gap(12), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Label(msg).Children(func() {
-			ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+			ui.Text(msg).Role(ui.RoleAlert).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 			if retry != nil {
 				softButton(locales.In(c.Locale()).CommonRetry()).Style(style.NoShrink(true)).OnClick(act(retry))
 			}
@@ -283,7 +283,7 @@ func settingsLoading() {
 func settingsNote(s string) {
 	settingsTile().Children(func() {
 		ui.Row().Style(style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
-			ui.Text(s).Style(style.FontSize(fontBody), mutedTextStyle(kitTokens()), style.Grow(1), style.MinWidth(0))
+			ui.Text(s).Role(ui.RoleStatus).Style(style.FontSize(fontBody), mutedTextStyle(kitTokens()), style.Grow(1), style.MinWidth(0))
 		})
 	})
 }

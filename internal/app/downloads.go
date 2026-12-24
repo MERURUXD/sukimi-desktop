@@ -342,33 +342,46 @@ func (a *app) downloadsView() {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 					pageTitle(m.DownloadsTitle(), "")
-					ui.Show(live(func() bool { return q.err != nil && q.loaded && !q.loading }), func() {
-						ui.Dynamic(func() {
-							epoch.Get()
-							if q.err == nil {
-								return
-							}
-							pageProblem(m.DownloadsQueueLoadFailed(q.err(m)), act(a.loadDownloads))
-						})
+					ui.DynamicOn(live(func() loadErrKey {
+						if q.err == nil || !q.loaded || q.loading {
+							return loadErrKey{}
+						}
+						return loadErrKey{true, q.err(locales.In(c.Locale()))}
+					}), func(e loadErrKey) {
+						if e.failed {
+							pageProblem(locales.In(c.Locale()).DownloadsQueueLoadFailed(e.text), act(a.loadDownloads))
+						}
 					})
-					ui.Dynamic(func() {
-						epoch.Get()
-						q.bar.inFlow(&q.list, "downloads-ctrl", func() { a.downloadsStatus(q) }, func() { a.downloadsTools(q) })
-					})
+					// The status text and toolbar buttons bind what they show; remaking the bar on
+					// every touch would rebuild the glass button each time.
+					q.bar.inFlow(&q.list, "downloads-ctrl", func() { a.downloadsStatus(q) }, func() { a.downloadsTools(q) })
 				})
 			case 3:
+				type footState struct {
+					kind   uint8 // 0=none, 1=spinner, 2=empty, 3=failed
+					failed loadErrKey
+				}
 				ui.Column().Style(style.Padding(32, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(8)).Children(func() {
-					ui.Dynamic(func() {
-						epoch.Get()
+					ui.DynamicOn(live(func() footState {
 						switch {
 						case !q.loaded && q.loading:
-							spinner()
+							return footState{kind: 1}
 						case q.err != nil && !q.loaded:
-							failBlockCentered(m.DownloadsQueueLoadFailed(q.err(m)), act(a.loadDownloads))
+							return footState{kind: 3, failed: loadErrKey{true, q.err(locales.In(c.Locale()))}}
 						case !q.loaded:
-							spinner()
+							return footState{kind: 1}
 						case len(q.queue) == 0:
+							return footState{kind: 2}
+						}
+						return footState{}
+					}), func(s footState) {
+						switch s.kind {
+						case 1:
+							spinner()
+						case 2:
 							emptyBlock(m.DownloadsEmptyTitle(), "").Style(style.Margin(88, 0, 0, 0))
+						case 3:
+							failBlockCentered(locales.In(c.Locale()).DownloadsQueueLoadFailed(s.failed.text), act(a.loadDownloads))
 						}
 					})
 				})

@@ -343,6 +343,17 @@ type popMotion struct {
 	hoverAlpha    springChannel
 
 	reduceP float64
+
+	// A trigger rebuilt while its panel shows has no layout yet. These carry over from the button it replaces.
+	buttonH float32 // Height of the trigger as last laid out.
+	shown   popView // Last frame drawn with both elements measured.
+}
+
+// sawButton records the trigger's height. Call it before a click can rebuild the trigger.
+func (m *popMotion) sawButton(b ui.Element) {
+	if h := b.Bounds().H; h > 0 {
+		m.buttonH = h
+	}
 }
 
 func (m *popMotion) closed() bool {
