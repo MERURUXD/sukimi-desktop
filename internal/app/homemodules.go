@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
@@ -123,6 +124,9 @@ type homeCard struct {
 }
 
 func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
+	// Several cards pick from the whole library; group it at most once for all of them.
+	p.library = sync.OnceValue(func() workGroups { return a.groupLibrary(a.homeHidden) })
+	defer func() { p.library = nil }()
 	l := a.homeLayout()
 	def := a.homeDefaults()
 	span := func(id string) home.Span { return l.SpanOf(def, id) }
@@ -334,22 +338,46 @@ func homeTileMarks(x homeTile) {
 	}
 }
 
-func (a *app) homeWorks(pick func(*manga, home.Work) bool) []*manga {
+func (a *app) homeWorks(p *homePage, pick func(*manga, home.Work) bool) []*manga {
 	if a.homeHidePending() {
 		return nil
+	}
+	if p.library != nil {
+		return p.library().pick(pick)
 	}
 	return a.libraryWorks(a.homeHidden, pick)
 }
 
-// libraryWorks passes one entry per work to pick, excluding shelved members and those hide reports.
+// workGroups holds one eligible entry per work and the progress of that work, in library order.
+type workGroups struct {
+	mangas []*manga
+	works  []home.Work
+}
+
+func (g workGroups) pick(keep func(*manga, home.Work) bool) []*manga {
+	var out []*manga
+	for i, m := range g.mangas {
+		if keep(m, g.works[i]) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// libraryWorks returns the entries of groupLibrary that pick accepts.
+func (a *app) libraryWorks(hide func(*manga) bool, pick func(*manga, home.Work) bool) []*manga {
+	return a.groupLibrary(hide).pick(pick)
+}
+
+// groupLibrary returns one entry per work, excluding shelved members and those hide reports.
 // Work-level recency follows the most recent reading among the library members.
 // Combine unread and started states across eligible library members instead of selecting individual unread or dormant sources.
 // A finished or empty representative does not hide unread chapters on another member.
 // Return the most recently read eligible member, breaking ties by whether it was read and then by whether it has unread chapters.
-func (a *app) libraryWorks(hide func(*manga) bool, pick func(*manga, home.Work) bool) []*manga {
+func (a *app) groupLibrary(hide func(*manga) bool) workGroups {
 	var out []*manga
 	var works []home.Work
-	at := make(map[workMarkRef]int)
+	at := make(map[workMarkRef]int, len(a.mangas))
 	// Shelved sources cannot appear or contribute unread chapters, but their reading activity still counts toward whether and when the work was started or read.
 	type shelvedProgress struct {
 		ever bool
@@ -388,13 +416,7 @@ func (a *app) libraryWorks(hide func(*manga) bool, pick func(*manga, home.Work) 
 		works[i].EverRead = works[i].EverRead || p.ever
 		works[i].LastReadAt = max(works[i].LastReadAt, p.last)
 	}
-	picked := out[:0]
-	for i, m := range out {
-		if pick(m, works[i]) {
-			picked = append(picked, m)
-		}
-	}
-	return picked
+	return workGroups{out, works}
 }
 
 // homeWorkRef prefers a personal group, falling back to the library work card when personal groups are unavailable.
@@ -450,7 +472,7 @@ func (a *app) staleTiles(p *homePage, n int) []homeTile {
 	}
 	// The latest reading may have been on a shelved source. Still open the eligible representative.
 	last := make(map[*manga]int64)
-	works := a.homeWorks(func(m *manga, w home.Work) bool {
+	works := a.homeWorks(p, func(m *manga, w home.Work) bool {
 		if shown[a.homeWorkRef(m.id)] || !home.Stale(w, now) {
 			return false
 		}
@@ -493,7 +515,7 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 
 func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 	msgs := a.messages()
-	works := a.homeWorks(func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
+	works := a.homeWorks(p, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(works) == 0 {
 		return homeBlock{}, false
 	}

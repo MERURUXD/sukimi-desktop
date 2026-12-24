@@ -85,7 +85,11 @@ func (a *app) personalNSFWInherited(m *manga) marks.NSFWReason {
 }
 
 // nsfwCategories includes hidden presets, which can still carry a category-wide NSFW mark.
+// The result is read-only. Home and the shelves ask for every work in the library, so avoid copying.
 func (m *manga) nsfwCategories() []int {
+	if len(m.presets) == 0 {
+		return m.categories
+	}
 	return slices.Concat(m.categories, m.presets)
 }
 

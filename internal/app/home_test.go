@@ -317,7 +317,7 @@ func TestHomeHidesNSFWUntilRevealed(t *testing.T) {
 	}
 	act(func() { h.a.marks.loads[marks.NSFW].ok = false })()
 	h.settle()
-	if len(h.a.homePage.reads) != 0 || len(h.a.homeWorks(func(*manga, home.Work) bool { return true })) != 0 {
+	if len(h.a.homePage.reads) != 0 || len(h.a.homeWorks(h.a.homePage, func(*manga, home.Work) bool { return true })) != 0 {
 		t.Fatal("Home showed titles before the NSFW marks loaded")
 	}
 	act(func() { h.a.marks.loads[marks.NSFW].ok = true })()

@@ -13,9 +13,17 @@ import (
 // Categories accept only "1". A source value of "0" disables source-wide marking; removing the key restores that source's rating default.
 const NSFW = "nsfw"
 
-func NSFWMangaKey(id int) string     { return Prefix(NSFW) + "m." + strconv.Itoa(id) }
+func NSFWMangaKey(id int) string     { return nsfwMangaPrefix + strconv.Itoa(id) }
 func NSFWCategoryKey(id int) string  { return Prefix(NSFW) + "c." + strconv.Itoa(id) }
 func NSFWSourceKey(id string) string { return Prefix(NSFW) + "s." + id }
+
+var nsfwMangaPrefix = Prefix(NSFW) + "m."
+
+// NSFWMangaValue returns values[NSFWMangaKey(id)] without building the key, for checks over a whole library.
+func NSFWMangaValue(values map[string]string, id int) string {
+	var buf [64]byte
+	return values[string(strconv.AppendInt(append(buf[:0], nsfwMangaPrefix...), int64(id), 10))]
+}
 
 type NSFWMarks struct {
 	Manga        map[int]bool // true marks the entry, false opts out of inherited marking, and no entry means inherit.

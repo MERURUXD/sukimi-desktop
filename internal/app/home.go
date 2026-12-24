@@ -44,6 +44,9 @@ type homePage struct {
 	scroll      *ui.ScrollState
 	viewport    ui.Element // Home scroll viewport, whose visible bounds determine the calendar popup placement.
 	rebuilds    int        // Tests bump it to rebuild every card and compare it with what the signatures kept.
+
+	// library groups the library by work, at most once, while homeCards builds a frame. It is nil otherwise.
+	library func() workGroups
 }
 
 // Store no manga pointer: Recent Reads can arrive before the library, so resolve the ID through mangaRef each frame.
