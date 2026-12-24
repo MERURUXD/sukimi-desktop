@@ -62,6 +62,56 @@ func TestTabsFollowTapsBeforeTheServer(t *testing.T) {
 	wantList(t, "tabs after leaving", f.tabs(), []string{"全部 3", "稍后再看 1", "快追平 1"})
 }
 
+// groupedShelfApp has works of two sources each, filed evenly on the given number of shelves.
+func groupedShelfApp(works, shelves int) *app {
+	a := &app{cfg: &config{}, shelfWorks: map[int]*manga{}, libraryRev: 1}
+	for i := range shelves {
+		a.categories = append(a.categories, category{id: i + 1, name: fmt.Sprintf("虚构书架 %d", i+1)})
+	}
+	for i := range works {
+		id := 2*i + 1
+		members := []*manga{
+			{id: id, title: fmt.Sprintf("虚构作品 %d", i), categories: []int{i%shelves + 1}, unread: 1, total: 10, read: 5},
+			{id: id + 1, title: fmt.Sprintf("虚构作品 %d", i), unread: 2, total: 10},
+		}
+		card := *members[0]
+		card.work = &shelfWork{Work: backend.Work{ID: int64(id), Revision: 1, PrimaryMangaID: id, MangaIDs: []int{id, id + 1}}}
+		for _, m := range members {
+			a.shelfWorks[m.id] = &card
+		}
+		a.mangas = append(a.mangas, members...)
+	}
+	return a
+}
+
+// The sidebar counts every shelf after each library change, so another shelf must not group the whole library again.
+func TestTabsGroupLibraryOnceForAllShelves(t *testing.T) {
+	const works = 400
+	allocs := func(shelves int) float64 {
+		a := groupedShelfApp(works, shelves)
+		if got := a.tabs(); len(got) != shelves+1 || got[0].count != works || got[1].count != works/shelves {
+			t.Fatalf("%d shelves: unexpected tabs %v", shelves, got)
+		}
+		return testing.AllocsPerRun(5, func() { a.tabs() })
+	}
+	// Grouping allocates at least once per work; listing one shelf only grows a slice.
+	if few, many := allocs(2), allocs(20); (many-few)/18 > works/10 {
+		t.Fatalf("each additional shelf costs %.0f allocations for %d works", (many-few)/18, works)
+	}
+}
+
+func BenchmarkTabs(b *testing.B) {
+	for _, shelves := range []int{2, 15} {
+		b.Run(fmt.Sprintf("1000works_%dshelves", shelves), func(b *testing.B) {
+			a := groupedShelfApp(1000, shelves)
+			b.ReportAllocs()
+			for b.Loop() {
+				a.tabs()
+			}
+		})
+	}
+}
+
 // Without work-level edits, selecting takes grouped works apart, and the sidebar with them.
 func TestTabsFollowSelectingOnOlderServers(t *testing.T) {
 	s := newShelfServer()
