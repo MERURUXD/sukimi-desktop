@@ -228,6 +228,23 @@ func TestLocalSyncAutoPausesAndStops(t *testing.T) {
 	h.quiet("after reset")
 }
 
+// A write delay that started before the reader opened must not end in a round
+// while reading. The change syncs once the reader closes.
+func TestLocalSyncAutoWaitsForReaderOpenedDuringDelay(t *testing.T) {
+	h := newAutoSyncHarness(t)
+	h.relaunch(syncConnection{URL: "https://fictional.invalid", Token: "fictional", Auto: true, Minutes: 1000})
+	h.round("launch round")
+	h.finish(nil)
+	r := h.a.syncAuto
+	h.a.localWrote(r)
+	h.a.reader = &reader{d: &detail{m: &manga{}}}
+	h.quiet("reader opened during write delay")
+	h.a.reader = nil
+	h.a.readerClosedSync()
+	h.round("after reader")
+	h.finish(nil)
+}
+
 // Forgetting the connection and storing the automatic choice write the same
 // record. A toggle during the clear must not restore the forgotten key.
 func TestLocalSyncAutoToggleDuringForget(t *testing.T) {

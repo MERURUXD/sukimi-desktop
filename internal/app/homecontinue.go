@@ -57,6 +57,7 @@ const (
 	contMiniH         = 32
 	contThumbW        = 40 // Wide enough to recognize covers in the two-column card.
 	contThumbH        = 60
+	contThumbGap      = 8
 	contBarMaxW       = 420
 	contEmptyPad      = 28
 	contBlurShrink    = 4
@@ -439,7 +440,9 @@ func (a *app) contInfo(p *homePage, r homeRead, m *manga, g plainGeo, tier contT
 		ui.Row().Style(style.Gap(10), style.Align(style.End)).Children(func() {
 			a.contButtons(p, r, m, false)
 			if tier == contTwo && len(p.reads) > 1 {
-				a.contShelfRow(p)
+				if maxThumbs := contShelfMaxThumbs(g.infoW, msgs, ui.Untrack(c.Preferences).TextScale); maxThumbs > 0 {
+					a.contShelfRow(p, maxThumbs)
+				}
 			}
 		})
 	})
@@ -667,19 +670,42 @@ func (a *app) contMinis(p *homePage) {
 	})
 }
 
+// contShelfMaxThumbs returns how many two-column thumbnails fit beside the action buttons within infoW.
+func contShelfMaxThumbs(infoW float32, msgs locales.Messages, textScale float32) int {
+	if textScale <= 0 {
+		textScale = 1
+	}
+	contTextW := shapeText(msgs.CommonContinueReading(), style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width * textScale
+	detailTextW := shapeText(msgs.HomeDetails(), style.FontSize(fontBody), 0).Width * textScale
+	contW := float32(16+14+8+18) + float32(math.Ceil(float64(contTextW)))
+	detailW := float32(14+14+2) + float32(math.Ceil(float64(detailTextW)))
+	// Reserve both buttons, the 10px row gaps before Details and before the shelf, and a 4px rounding buffer.
+	avail := infoW - contW - 10 - detailW - 10 - 4
+	if avail < contThumbW {
+		return 0
+	}
+	n := 1 + int((avail-contThumbW)/(contThumbW+contThumbGap))
+	return min(n, homeReads-1)
+}
+
 // contShelfRow places recognizable covers beside the button in the two-column layout. An unread dot and a hover title supplement each cover.
-func (a *app) contShelfRow(p *homePage) {
+func (a *app) contShelfRow(p *homePage, maxThumbs int) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	cur := p.cur % len(p.reads)
 	ui.Column().Style(style.Grow(1), style.Gap(6), style.Align(style.End), style.MinWidth(0)).Label(msgs.HomeAlsoReading()).Children(func() {
 		ui.Text(msgs.HomeAlsoReading()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-		ui.Row().Style(style.Gap(8)).Children(func() {
+		ui.Row().Style(style.Gap(contThumbGap)).Children(func() {
+			shown := 0
 			for i, x := range p.reads {
 				if i == cur {
 					continue
 				}
+				if shown >= maxThumbs {
+					break
+				}
+				shown++
 				i := i
 				m := a.homeManga(x)
 				tip := m.title

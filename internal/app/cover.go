@@ -350,7 +350,7 @@ func (a *app) trimCovers() {
 	}
 	for m := range a.coverMangas {
 		if m.image != nil && gone[m.image] {
-			m.image, m.requested = nil, false
+			m.image, m.requested, m.coverPx = nil, false, 0
 		}
 	}
 }

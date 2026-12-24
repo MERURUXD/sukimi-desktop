@@ -21,6 +21,7 @@ import (
 const (
 	// weekChipW keeps a long shelf name from crowding out the other filters.
 	weekChipW       = 96
+	weekChipMinW    = 48
 	homeLaterID     = "later"
 	homeShelfPrefix = "shelf:"
 )
@@ -305,9 +306,16 @@ func (a *app) weekLaneEmpty(m locales.Messages, lane string) string {
 	return homeWeekEmptyFilter(m, lane)
 }
 
+func (a *app) weekShelfPickerName(m locales.Messages) string {
+	if _, ok := a.weekShelf(); ok {
+		return a.weekLaneShort(m, home.LaneFavorite)
+	}
+	return m.ShelfTabs()
+}
+
 // weekShelfPicker is the arrow next to the shelf's filter. A shelf without
-// updates this week has no filter, so the picker then names it.
-func (a *app) weekShelfPicker(h float32, named bool) {
+// updates this week has no filter, so the picker then names it when space allows.
+func (a *app) weekShelfPicker(h float32, named bool, nameMaxW float32, compactGap bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	hov := ui.NewSignal(false)
@@ -316,30 +324,28 @@ func (a *app) weekShelfPicker(h float32, named bool) {
 		cm := a.menus["weekShelf"]
 		return cm != nil && cm.open
 	})
+	showName := named && nameMaxW > 0
 	btn := ui.ButtonBase().Key("weekShelf").Label(m.HomeWeekPickShelf()).Tooltip(m.HomeWeekPickShelf()).Style(
 		style.MinWidth(24), style.Height(h), style.Radius(h/2), style.Gap(4), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
 		style.Hover(style.Background(weekHover)),
 	)
 	btn.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
-	if named {
-		btn.Style(style.Padding(0, 8, 0, 10))
+	if showName {
+		padL, padR := weekPickerPad(compactGap)
+		btn.Style(style.Padding(0, padR, 0, padL))
 	}
 	name := func() {
-		if !named {
+		if !showName {
 			return
 		}
-		text := m.ShelfTabs()
-		if _, ok := a.weekShelf(); ok {
-			text = a.weekLaneShort(m, home.LaneFavorite)
-		}
-		ui.Text(text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MaxWidth(weekChipW))
+		ui.Text(a.weekShelfPickerName(m)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MaxWidth(nameMaxW))
 	}
 	btn.Children(func() {
 		name()
 		animIcon(iconChevronDown, 12, iconAnimOpts{Hovered: hov.Get, Active: open, Color: style.Palette.TextMuted})
 	})
 	glyph := func() {
-		ui.Row().Style(style.Width(btn.Bounds().W), style.Height(h), style.Gap(4), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Row().Style(style.Width(glyphWidth(btn)), style.Height(h), style.Gap(4), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			name()
 			ui.Icon(iconChevronDown).Style(style.Width(12), style.Height(12), style.TextColor(style.Palette.TextMuted))
 		})

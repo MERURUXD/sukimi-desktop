@@ -60,19 +60,12 @@ func (a *app) loadStatsLog(p *readStatsPage, sig statsBookSig) {
 		p.log = &statsLog{}
 	}
 	p.log.loading = true
-	s, ctx := a.conn, a.sessionCtx
+	s, ctx, loc := a.conn, a.sessionCtx, a.now.Location()
 	a.later(func() func() {
-		var entries []backend.ReadingEntry
-		var err error
-		if rl, ok := s.(backend.ReadingLog); ok {
-			entries, err = statsSessions(ctx, rl)
-			if errors.Is(err, backend.ErrNotSupported) {
-				err = nil
-			}
-		}
-		var reads []statsRead
+		entries, reads, err := fetchStatsLog(ctx, s)
+		var built *statsLog
 		if err == nil {
-			reads, err = statsHistory(ctx, s)
+			built = buildStatsLog(entries, reads, loc)
 		}
 		return func() {
 			if gen != p.logGen {
@@ -82,7 +75,7 @@ func (a *app) loadStatsLog(p *readStatsPage, sig statsBookSig) {
 				p.log.loading, p.log.err = false, err
 				return
 			}
-			p.log, p.sig = a.statsLogOf(entries, reads), sig
+			p.log, p.sig = built, sig
 			// Recompute extra-duration candidates after the log changes; the old selection was based on the previous reads.
 			for _, sl := range p.slices {
 				sl.more, sl.filled = nil, false
@@ -93,6 +86,57 @@ func (a *app) loadStatsLog(p *readStatsPage, sig statsBookSig) {
 			}
 		}
 	})
+}
+
+func fetchStatsLog(ctx context.Context, s backend.Conn) ([]backend.ReadingEntry, []statsRead, error) {
+	rl, ok := s.(backend.ReadingLog)
+	if !ok {
+		reads, err := statsHistory(ctx, s)
+		return nil, reads, err
+	}
+	fetchCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var (
+		entries []backend.ReadingEntry
+		reads   []statsRead
+		errS    error
+		errH    error
+		wg      sync.WaitGroup
+	)
+	wg.Go(func() {
+		entries, errS = statsSessions(fetchCtx, rl)
+		if errors.Is(errS, backend.ErrNotSupported) {
+			entries, errS = nil, nil
+			return
+		}
+		if errS != nil {
+			cancel()
+		}
+	})
+	wg.Go(func() {
+		reads, errH = statsHistory(fetchCtx, s)
+		if errH != nil {
+			cancel()
+		}
+	})
+	wg.Wait()
+	if err := firstStatsLogErr(errS, errH); err != nil {
+		return nil, nil, err
+	}
+	return entries, reads, nil
+}
+
+func firstStatsLogErr(errS, errH error) error {
+	switch {
+	case errS == nil:
+		return errH
+	case errH == nil:
+		return errS
+	case errors.Is(errS, context.Canceled) && !errors.Is(errH, context.Canceled):
+		return errH
+	default:
+		return errS
+	}
 }
 
 func statsSessions(ctx context.Context, rl backend.ReadingLog) ([]backend.ReadingEntry, error) {
@@ -114,7 +158,10 @@ func statsSessions(ctx context.Context, rl backend.ReadingLog) ([]backend.Readin
 }
 
 func (a *app) statsLogOf(entries []backend.ReadingEntry, reads []statsRead) *statsLog {
-	loc := a.now.Location()
+	return buildStatsLog(entries, reads, a.now.Location())
+}
+
+func buildStatsLog(entries []backend.ReadingEntry, reads []statsRead, loc *time.Location) *statsLog {
 	sessions := make([]readstats.Session, len(entries))
 	for i, e := range entries {
 		sessions[i] = readstats.Session{Manga: e.Manga, Chapter: int64(e.Chapter), Start: e.Started, Active: e.Active, Completed: e.Completed}

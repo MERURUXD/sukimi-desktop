@@ -336,7 +336,7 @@ func (a *app) rewindMoved(input, changed bool) {
 	switch n := &r.resume; n.kind {
 	case resumeAsk, resumeBack:
 		switch {
-		case changed && n.kind == resumeAsk:
+		case changed:
 			// Moving on to another chapter is not looking back.
 			r.resume = resumeNote{}
 		case input:
@@ -351,16 +351,34 @@ func (a *app) rewindMoved(input, changed bool) {
 		}
 	}
 	e := r.rewind
-	if e == nil || r.resume.kind == resumeBack {
+	if e == nil {
 		return
 	}
 	// Strip scrolling reaches here passively once the rows settle; the input
 	// that moved them was recorded by readingSeen.
 	user := input || r.scrolled
 	r.scrolled = false
-	if cur.id == e.Origin.Chapter && p.num >= e.Origin.Page && user && r.returning == nil {
-		a.landRewind(e.Origin)
+	origin, hasOrigin := r.rewindStep(e.Origin)
+	aheadOrigin := hasOrigin && r.ahead(origin, cur)
+	if r.resume.kind == resumeBack {
+		if user && r.returning == nil && (aheadOrigin || (cur.id == e.Origin.Chapter && p.num > e.Origin.Page)) {
+			r.resume = resumeNote{}
+			a.endRewind()
+			a.scheduleReadAhead()
+		}
 		return
+	}
+	if user && r.returning == nil {
+		if aheadOrigin {
+			r.resume = resumeNote{}
+			a.endRewind()
+			a.scheduleReadAhead()
+			return
+		}
+		if cur.id == e.Origin.Chapter && p.num >= e.Origin.Page {
+			a.landRewind(e.Origin)
+			return
+		}
 	}
 	// Keep the page reached, so continuing after reopening starts there.
 	if at := (rewind.Spot{Manga: cur.d.m.id, Chapter: cur.id, Page: p.num, Name: cur.chapter().name}); at != e.At && (changed || input) {

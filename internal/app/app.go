@@ -72,6 +72,7 @@ type app struct {
 	pace       paceState     // reading-pace handle for the open reader
 	readTime   readTimeStore // account-scoped reading-speed index and sample state
 	sessionCtx context.Context
+	stopMu     sync.Mutex
 	stop       context.CancelFunc
 
 	username, password string
@@ -364,6 +365,20 @@ func (a *app) cancelReaderRequest() {
 	a.readerReqDetail = nil
 }
 
+// stopSession cancels the active session context and retires session-owned upscale workers.
+// Safe to call when no session has been initialized, repeatedly, or from quit fallback paths.
+func (a *app) stopSession() {
+	if a == nil {
+		return
+	}
+	a.stopMu.Lock()
+	fn := a.stop
+	a.stopMu.Unlock()
+	if fn != nil {
+		fn()
+	}
+}
+
 // resetSession cancels the old session context and discards session-owned UI
 // state. The caller handles the connection and the next account.
 func (a *app) resetSession() {
@@ -386,17 +401,21 @@ func (a *app) resetSession() {
 	touch()
 	a.resetReading()
 	a.resetReadTime()
-	if a.stop != nil {
-		a.stop()
-	}
+	a.stopSession()
 	a.gen++
 	ctx, cancel := context.WithCancel(context.Background())
 	a.sessionCtx = ctx
-	a.stop = func() {
-		cancel()
-		// Stop the subprocess off the UI thread: it can take seconds. Retiring the scheduler stops callbacks, and reader/generation checks reject in-flight results.
-		a.retireUpscale()
+	var stopOnce sync.Once
+	stop := func() {
+		stopOnce.Do(func() {
+			cancel()
+			// Stop the subprocess off the UI thread: it can take seconds. Retiring the scheduler stops callbacks, and reader/generation checks reject in-flight results.
+			a.retireUpscale()
+		})
 	}
+	a.stopMu.Lock()
+	a.stop = stop
+	a.stopMu.Unlock()
 	a.resetUpscaleSession()
 	a.mangas, a.byID, a.categories, a.visible, a.coverJobs, a.offlineCoverJobs, a.cache = nil, mangaIndex{}, nil, nil, nil, nil, shelfCache{}
 	a.coverMoves.came, a.coverMoves.gone = nil, nil
@@ -707,6 +726,18 @@ func (a *app) view() {
 	})
 }
 
+// noteScale records the display scale reported during Draw and notifies the reactive view asynchronously on change.
+// Ignore non-positive or NaN values and avoid synchronous signal writes inside Draw.
+func (a *app) noteScale(s float32) {
+	if !(s > 0) || s == a.scale {
+		return
+	}
+	a.scale = s
+	if a.post != nil {
+		a.post(func() {})
+	}
+}
+
 // hasActiveModal reports whether an in-app modal dialog, close prompt, or native file dialog is active.
 func (a *app) hasActiveModal() bool {
 	return a.closeAsk != nil || a.modalCount > 0 || a.fileDialogs.busy()
@@ -770,7 +801,7 @@ func (a *app) mainView() {
 	var contentFrom, barFrom pageFrom
 	root.Children(func() {
 		// Capture the draw-only scale for cover sizing.
-		ui.Box().IgnoreInput(true).Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
+		ui.Box().IgnoreInput(true).Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) { a.noteScale(p.Scale()) })
 
 		pane := live(func() paneKey {
 			if d := a.shownDetail(); d != nil {

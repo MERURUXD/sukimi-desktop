@@ -272,6 +272,13 @@ func (a *app) trackProgress(input bool) {
 	changed := false
 	if s := r.stepOf(p); s != r.cur {
 		if r.cur.d != nil {
+			if e := r.rewind; e != nil && (input || r.scrolled) && r.returning == nil {
+				if origin, ok := r.rewindStep(e.Origin); ok && r.cur == origin && r.ahead(origin, s) {
+					r.scrolled = false
+					r.resume = resumeNote{}
+					a.endRewind()
+				}
+			}
 			a.leaveChapter(r.cur, s)
 		}
 		r.unfinished = step{}
@@ -408,6 +415,12 @@ func (a *app) leaveChapter(from, to step) {
 	// A chapter switch may already have replaced the old pages, so use the total saved during tracking.
 	forward := r.ahead(from, to) && from != r.unfinished
 	if w, ok := progress.OnLeave(progress.Chapter{Page: c.lastPage, Read: c.read}, forward, r.curTotal-1); ok {
+		if w.Read {
+			if r.ended == nil {
+				r.ended = map[step]bool{}
+			}
+			r.ended[from] = true
+		}
 		w.Chapter = from.id
 		a.setProgress(w)
 	}

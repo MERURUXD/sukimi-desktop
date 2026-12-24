@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
@@ -224,5 +225,128 @@ func TestStripBottomShortPagesAppendedNextHeld(t *testing.T) {
 	h.tt.Key(0, ui.KeyDown)
 	h.until("smooth continuation after hold", func() bool {
 		return r.cross.kind != crossHeld && (r.end != nil || len(r.path) > pathLen || r.here() != fromStep)
+	})
+}
+
+// stripOfflineHarness saves Chapter 1 (and optionally Chapter 2) locally, opens Chapter 1 in strip mode, and disconnects.
+func stripOfflineHarness(t *testing.T, autoNext, cacheNext bool) *harness {
+	t.Helper()
+	h, _ := offlineHarness(t, func(h *harness) {
+		h.a.cfg.Reading, h.a.cfg.ReaderPreload = "strip", preloadMin
+		if !autoNext {
+			h.a.cfg.ReaderAutoNext = "off"
+		}
+		h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = crossPages, 400, 600
+	})
+	h.saveToThisComputer(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()), apitest.ChapterID(2, 1))
+	if cacheNext {
+		h.saveToThisComputer(zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()), apitest.ChapterID(2, 2))
+	}
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 1 话", 1) })
+	act(func() { h.a.conn = nil })()
+	return h
+}
+
+// Offline in strip mode with auto-advance on and an uncached next chapter, the end block is edgeHeld.
+// A forward turn (keyboard or tap zone) must trigger stripGo and surface edgeFailed, and retrying from
+// edgeFailed or after turning backward and returning to the bottom must also invoke stripGo.
+func TestStripOfflineHeldAutoNextForwardTurn(t *testing.T) {
+	h := stripOfflineHarness(t, true, false)
+	r := h.a.reader
+	h.stripToEnd()
+
+	last := len(r.pages) - 1
+	next, ok := r.after(r.path[len(r.path)-1])
+	if !ok {
+		t.Fatal("expected a next chapter after chapter 1")
+	}
+	h.until("offline uncached end block shows edgeHeld", func() bool {
+		return h.a.edgeAfter(last).kind == edgeHeld && h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
+	})
+	if len(r.path) != 1 {
+		t.Fatalf("expected only chapter 1 in path, got %d", len(r.path))
+	}
+
+	// First forward PageDown must trigger stripGo and enter edgeFailed instead of silently staying at edgeHeld.
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("offline failure feedback after PageDown", func() bool {
+		return r.miss.to == next && h.a.edgeAfter(last).kind == edgeFailed &&
+			h.tt.HasText(zh.ReaderCrossFailed("第 2 话")) && h.tt.HasText(zh.CommonRetry())
+	})
+
+	// Pressing PageDown again at the bottom in edgeFailed retries stripGo.
+	h.stripToEnd()
+	sentinel := errors.New("sentinel-retry")
+	act(func() { r.miss.err = sentinel })()
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("PageDown in edgeFailed retries stripGo", func() bool {
+		return r.miss.to == next && r.miss.err != nil && !errors.Is(r.miss.err, sentinel) &&
+			h.a.edgeAfter(last).kind == edgeFailed
+	})
+
+	// Turning backward with PageUp, returning to the bottom, and turning forward again also retries stripGo.
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("left bottom after PageUp", func() bool { return !r.seesEnd() })
+	h.stripToEnd()
+	act(func() { r.miss.err = sentinel })()
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("PageDown after PageUp and returning to bottom retries stripGo", func() bool {
+		return r.miss.to == next && r.miss.err != nil && !errors.Is(r.miss.err, sentinel) &&
+			h.a.edgeAfter(last).kind == edgeFailed
+	})
+
+	// Forward tap zone at the bottom also triggers stripGo.
+	h.stripToEnd()
+	pt := ui.Point{X: 40, Y: r.viewH * 0.8}
+	if r.onEdgeControls(pt) {
+		t.Fatalf("tap point %v unexpectedly overlaps edge controls", pt)
+	}
+	act(func() { r.miss.err = sentinel })()
+	h.tt.ClickAt(pt)
+	h.until("forward tap zone retries stripGo", func() bool {
+		return r.miss.to == next && r.miss.err != nil && !errors.Is(r.miss.err, sentinel) &&
+			h.a.edgeAfter(last).kind == edgeFailed
+	})
+}
+
+// Offline in strip mode with auto-advance on and the next chapter cached locally,
+// reaching the bottom must still auto-append the cached next chapter without holding.
+func TestStripOfflineCachedAutoNextAppends(t *testing.T) {
+	h := stripOfflineHarness(t, true, true)
+	r := h.a.reader
+	ch2 := apitest.ChapterID(2, 2)
+	h.stripToEnd()
+	h.until("cached chapter 2 auto-appended while offline", func() bool {
+		return len(r.path) == 2 && r.path[1].id == ch2
+	})
+}
+
+// With auto-advance off while offline and the next chapter uncached, the first forward turn still holds
+// in crossHeld and only the second forward turn invokes stripGo and enters edgeFailed.
+func TestStripOfflineAutoNextOffHoldsThenFails(t *testing.T) {
+	h := stripOfflineHarness(t, false, false)
+	r := h.a.reader
+	h.stripToEnd()
+
+	last := len(r.pages) - 1
+	next, ok := r.after(r.path[len(r.path)-1])
+	if !ok {
+		t.Fatal("expected a next chapter after chapter 1")
+	}
+	h.until("offline end block shows edgeHeld", func() bool {
+		return h.a.edgeAfter(last).kind == edgeHeld && h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
+	})
+
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Frame()
+	if r.cross.kind != crossHeld || r.miss.to != (step{}) {
+		t.Fatalf("first PageDown with autoNext off should hold in crossHeld without failing, got cross=%v miss=%v", r.cross.kind, r.miss.to)
+	}
+
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("second PageDown invokes stripGo and enters edgeFailed", func() bool {
+		return r.cross.kind == crossNone && r.miss.to == next && h.a.edgeAfter(last).kind == edgeFailed &&
+			h.tt.HasText(zh.ReaderCrossFailed("第 2 话"))
 	})
 }

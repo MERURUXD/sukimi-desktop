@@ -39515,6 +39515,18 @@ func (msgs Messages) ShelfRestored(count int, name string) string {
 	return Catalog.Format(msgs.locale, "shelfRestored", map[string]any{"count": count, "name": name})
 }
 
+// ShelfPut says "{count, plural, =1 {已放进「{name}」} other {# 部已放进「{name}」}}"
+// in the language the app shows.
+func ShelfPut(count int, name string) string {
+	return Catalog.Say("shelfPut", map[string]any{"count": count, "name": name})
+}
+
+// ShelfPut says "{count, plural, =1 {已放进「{name}」} other {# 部已放进「{name}」}}"
+// in the language of msgs.
+func (msgs Messages) ShelfPut(count int, name string) string {
+	return Catalog.Format(msgs.locale, "shelfPut", map[string]any{"count": count, "name": name})
+}
+
 // ShelfTaken says "{count, plural, =1 {已移出「{name}」} other {# 部已移出「{name}」}}"
 // in the language the app shows.
 func ShelfTaken(count int, name string) string {

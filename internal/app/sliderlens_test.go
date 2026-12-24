@@ -122,7 +122,7 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 		defer tt.Close()
 		tt.Frame()
 		if got != want {
-			t.Errorf("style=%d reduce=%v: got %d, want %d", style, reduce, got, want)
+			t.Errorf("style=%d reduce=%v highContrast=%v: got %d, want %d", style, reduce, highContrast, got, want)
 		}
 	}
 
@@ -137,7 +137,9 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 	check(glassRegular, false, sliderLensRegular)
 	check(glassRegular, true, sliderLensSolid)
 	highContrast = true
-	check(glassRegular, false, sliderLensSolid)
+	for _, style := range []glassStyle{glassRegular, glassFrost, glassMygo, glassLiquid, glassSolid} {
+		check(style, false, sliderLensSolid)
+	}
 }
 
 func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
@@ -1075,6 +1077,78 @@ func TestToggleThumbLiftsPastTrack(t *testing.T) {
 		tt.Advance(time.Second)
 		if !on || above() != rest {
 			t.Errorf("reduceTransparency=%v: on=%v, or the thumb did not settle back into the track", reduce, on)
+		}
+	}
+}
+
+// Frosted glass with high contrast must keep segmented-control and switch thumbs opaque and inside the track.
+func TestSliderLensFrostHighContrastKeepsThumbInTrack(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassFrost)
+
+	for _, hc := range []bool{false, true} {
+		sel := 0
+		tt := ui.NewTesterWith(func() {
+			ui.Current().SetTheme(lightTheme)
+			ui.Column().Style(s.Width(400), s.Height(100), s.Padding(28), s.Background(s.RGB(200, 200, 200))).Children(func() {
+				capsuleTabsWith(&sel, capsuleTabsOpts{Size: sizeMD, Fill: true}, "A", "B").Label("分段")
+			})
+		}, 400, 100, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1, HighContrast: hc}})
+		defer tt.Close()
+		tt.Advance(time.Second)
+		r, ok := tt.Find("分段")
+		if !ok {
+			t.Fatal("could not find the segmented control")
+		}
+		grab := ui.Point{X: r.X + r.W/4, Y: r.Y + r.H/2}
+		tt.PressButton(grab, 0, 1)
+		tt.Advance(600 * time.Millisecond)
+		im := tt.Image()
+		seen := func(x, y float32) bool { return pixelAt(im, int(x), int(y)).R != 200 }
+		for side, got := range map[string]bool{
+			"above": seen(grab.X, r.Y-2) || seen(grab.X, r.Y-3) || seen(grab.X, r.Y-4) || seen(grab.X, r.Y-5),
+			"below": seen(grab.X, r.Y+r.H+2) || seen(grab.X, r.Y+r.H+3) || seen(grab.X, r.Y+r.H+4) || seen(grab.X, r.Y+r.H+5),
+			"left":  seen(r.X-5, grab.Y) || seen(r.X-6, grab.Y) || seen(r.X-7, grab.Y) || seen(r.X-8, grab.Y),
+		} {
+			if got == hc {
+				t.Errorf("frost tabs highContrast=%v: thumb drawn %s the track = %v", hc, side, got)
+			}
+		}
+	}
+
+	for _, hc := range []bool{false, true} {
+		on := false
+		tt := ui.NewTesterWith(func() {
+			ui.Current().SetTheme(lightTheme)
+			ui.Column().Style(s.Width(400), s.Height(66), s.Padding(20), s.Align(s.Start), s.Background(s.RGB(200, 200, 200))).Children(func() {
+				toggle(func() bool { return on }, func(v bool) { on = v }).Label("开关")
+			})
+		}, 400, 66, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1, HighContrast: hc}})
+		defer tt.Close()
+		tt.Advance(time.Second)
+		r, ok := tt.Find("开关")
+		if !ok || r.W != 44 || r.H != 26 {
+			t.Fatalf("switch bounds %v, found=%v; want 44 × 26", r, ok)
+		}
+		thumb := ui.Point{X: r.X + r.H/2, Y: r.Y + r.H/2}
+		above := func() [5]color.RGBA {
+			im := tt.Image()
+			var strip [5]color.RGBA
+			for i := range strip {
+				strip[i] = pixelAt(im, int(thumb.X), int(r.Y)-1-i)
+			}
+			return strip
+		}
+		rest := above()
+		tt.PressButton(thumb, 0, 1)
+		tt.Advance(400 * time.Millisecond)
+		if lifted := above() != rest; lifted == hc {
+			t.Errorf("frost toggle highContrast=%v: thumb drawn above the track while held = %v", hc, lifted)
+		}
+		tt.ReleaseButton(thumb, 0)
+		tt.Advance(time.Second)
+		if !on || above() != rest {
+			t.Errorf("frost toggle highContrast=%v: on=%v, or the thumb did not settle back into the track", hc, on)
 		}
 	}
 }

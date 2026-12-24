@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
@@ -49,6 +50,51 @@ func TestLocalWriteNotifiesSyncedChanges(t *testing.T) {
 	}
 	if n.Load() != 1 {
 		t.Fatal("cleared callback still ran")
+	}
+}
+
+// The caller must not see a synced write's result before the host hears of
+// it, or a round that the result starts could miss the change.
+func TestLocalWriteNotifiesBeforeResponse(t *testing.T) {
+	ctx := t.Context()
+	d := NewDialer(t.TempDir())
+	t.Cleanup(func() { d.StopLocal(context.Background()) })
+	info, err := d.Probe(ctx, LocalAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := d.Open(LocalAddr, info, &backend.MemoryTokens{}, nil)
+	if err := c.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	notified, release := make(chan struct{}), make(chan struct{})
+	d.OnLocalWrite(func() {
+		close(notified)
+		<-release
+	})
+	done := make(chan error, 1)
+	go func() { _, err := c.CreateCategory(ctx, "fictional", false); done <- err }()
+	select {
+	case <-notified:
+	case err := <-done:
+		close(release)
+		t.Fatalf("write returned without notifying: %v", err)
+	}
+	early := false
+	select {
+	case err = <-done:
+		early = true
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	if !early {
+		err = <-done
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if early {
+		t.Fatal("caller saw the result before the notification finished")
 	}
 }
 

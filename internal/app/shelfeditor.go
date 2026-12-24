@@ -577,7 +577,7 @@ func (a *app) shelfRuleList(m locales.Messages, e *shelfEditor, off func() bool)
 			b := kitButton(m.ShelfRuleAdd(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Icon: iconPlus, DisabledFn: full}).Key("shelf-rule-add")
 			b.OnHover(func(in bool) { hov = in })
 			glyph := func() {
-				ui.Row().Style(style.Width(b.Bounds().W), style.Justify(style.Center)).Children(func() {
+				ui.Row().Style(style.Width(glyphWidth(b)), style.Justify(style.Center)).Children(func() {
 					ui.Text(m.ShelfRuleAdd()).Style(style.FontSize(fontBody), style.SingleLine(true))
 				})
 			}
@@ -754,7 +754,7 @@ func (a *app) shelfWord(key, label string, text func() string, kind shelfWordKin
 	}
 	b.Children(word)
 	glyph := func() {
-		ui.Row().Style(style.Width(b.Bounds().W), style.Padding(0, shelfWordPadX), style.Align(style.Center)).Children(word)
+		ui.Row().Style(style.Width(glyphWidth(b)), style.Padding(0, shelfWordPadX), style.Align(style.Center)).Children(word)
 	}
 	a.choiceMenuLive(key, b, style.AnchorTopStart, label, popSource{tint: fill, hovered: &hov, glyph: glyph}, items)
 }
