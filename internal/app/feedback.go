@@ -206,6 +206,12 @@ func (a *app) toastView() {
 		animateCapsule(box, barH/2, true)
 		iconStyle, contentStyle := capsuleReveal(box, barH, toastLeft)
 		failed := p.Type == toastError
+		if failed {
+			p.Root.Role(ui.RoleAlert)
+		}
+		if p.Description != "" {
+			p.Root.Label(joinDot(p.Title, p.Description))
+		}
 		box.Children(func() {
 			icon, ink := iconUpdates, s.Color{}
 			if failed {
@@ -216,7 +222,14 @@ func (a *app) toastView() {
 			ui.Box().Style(iconStyle, s.Margin(0, 4, 0, 0), s.NoShrink(true)).IgnoreInput(true).Children(func() {
 				glassGlyph(icon, toastIconSize, iconAnimOpts{Active: playOnce(), Color: ink})
 			})
-			glassText(p.Title).Style(contentStyle, s.FontSize(fontBody), s.FontWeight(500), s.MinWidth(0), s.Shrink(1), s.Margin(6, 8, 6, 0))
+			if p.Description != "" {
+				ui.Column().Style(contentStyle, s.MinWidth(0), s.Shrink(1), s.Gap(2), s.Margin(6, 8, 6, 0)).Children(func() {
+					glassText(p.Title).Style(s.FontSize(fontBody), s.FontWeight(500), s.MinWidth(0), s.Shrink(1))
+					glassText(p.Description).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted), s.MinWidth(0), s.Shrink(1))
+				})
+			} else {
+				glassText(p.Title).Style(contentStyle, s.FontSize(fontBody), s.FontWeight(500), s.MinWidth(0), s.Shrink(1), s.Margin(6, 8, 6, 0))
+			}
 			if p.Action != "" {
 				ab := p.ActionButton().Style(contentStyle,
 					s.Height(barBtn), s.Padding(0, 14), s.Radius(barBtn/2),

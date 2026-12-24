@@ -1,10 +1,12 @@
 package app
 
 import (
-	"github.com/MERURUXD/sukimi-desktop/locales"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -265,4 +267,134 @@ func TestToastStackInputAndTimeout(t *testing.T) {
 	if clicks != 11 || tt.HasText("先到的提示") || tt.HasText("后到的提示") {
 		t.Fatalf("click result %d, remaining %v", clicks, tt.Texts())
 	}
+}
+
+func TestToastErrorAlertDescriptionAndMenuQueue(t *testing.T) {
+	t.Run("fail_emits_alert_without_moving_focus", func(t *testing.T) {
+		resetEpoch()
+		a := &app{screen: screenReader}
+		tt := ui.NewTester(func() {
+			ui.Button("保持焦点操作")
+			a.toastView()
+		}, 640, 300)
+		defer tt.Close()
+		tt.Frame()
+		tt.UseScreenReader()
+		tt.Frame()
+		_ = tt.Alerts()
+
+		btn, ok := tt.AccessByRole(ui.RoleButton, "保持焦点操作")
+		if !ok {
+			t.Fatal("focus anchor button not found")
+		}
+		tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
+		tt.Frame()
+
+		const msg = "虚构操作失败"
+		a.fail(msg)
+		tt.Frame()
+
+		if _, ok := tt.AccessByRole(ui.RoleAlert, msg); !ok {
+			t.Errorf("fail() toast missing RoleAlert node named %q", msg)
+		}
+		alerts := tt.Alerts()
+		if !slices.ContainsFunc(alerts, func(s string) bool { return strings.Contains(s, msg) }) {
+			t.Errorf("fail() toast did not emit Alert containing %q; got %v", msg, alerts)
+		}
+		if cur, ok := tt.AccessByRole(ui.RoleButton, "保持焦点操作"); !ok || !cur.Focused {
+			t.Error("fail() toast moved focus away from anchor button")
+		}
+	})
+
+	t.Run("error_toast_description_rendered_and_labeled", func(t *testing.T) {
+		resetEpoch()
+		a := &app{screen: screenReader}
+		tt := ui.NewTester(a.toastView, 640, 300)
+		defer tt.Close()
+		tt.Frame()
+		tt.UseScreenReader()
+		tt.Frame()
+		_ = tt.Alerts()
+
+		const title = "虚构同步失败"
+		const desc = "连接虚构服务端超时，请稍后重试"
+		a.toast(ui.Toast{ID: "desc-err", Title: title, Description: desc, Type: toastError, Timeout: failLife})
+		tt.Frame()
+
+		wantLabel := joinDot(title, desc)
+		if _, ok := tt.AccessByRole(ui.RoleAlert, wantLabel); !ok {
+			t.Errorf("error toast with Description missing RoleAlert node named %q", wantLabel)
+		}
+		if !tt.HasText(title) || !tt.HasText(desc) {
+			t.Errorf("error toast did not render both Title and Description; texts=%q", tt.Texts())
+		}
+		alerts := tt.Alerts()
+		if !slices.ContainsFunc(alerts, func(s string) bool { return strings.Contains(s, title) && strings.Contains(s, desc) }) {
+			t.Errorf("error toast Alert missing Title/Description; got %v", alerts)
+		}
+	})
+
+	t.Run("outage_feedback_uses_role_alert", func(t *testing.T) {
+		resetEpoch()
+		a := &app{screen: screenReader}
+		tt := ui.NewTester(func() {
+			a.toastView()
+			ui.Dynamic(func() {
+				epoch.Get()
+				a.outageFeedback()
+			})
+		}, 640, 300)
+		defer tt.Close()
+		tt.Frame()
+		tt.UseScreenReader()
+		tt.Frame()
+		_ = tt.Alerts()
+
+		act(func() { a.outage = true })()
+		tt.Frame()
+		tt.Frame()
+
+		want := zh.ServerLost()
+		if _, ok := tt.AccessByRole(ui.RoleAlert, want); !ok {
+			t.Errorf("outage toast missing RoleAlert node named %q", want)
+		}
+		alerts := tt.Alerts()
+		if !slices.ContainsFunc(alerts, func(s string) bool { return strings.Contains(s, want) }) {
+			t.Errorf("outage toast did not emit Alert containing %q; got %v", want, alerts)
+		}
+	})
+
+	t.Run("error_toast_queued_while_menu_open_alerts_on_close", func(t *testing.T) {
+		resetEpoch()
+		a := &app{screen: screenReader}
+		tt := ui.NewTester(a.toastView, 640, 300)
+		defer tt.Close()
+		tt.Frame()
+		tt.UseScreenReader()
+		tt.Frame()
+		_ = tt.Alerts()
+
+		act(func() {
+			a.menu = &popMenu{label: "虚构菜单", items: []menuItem{{label: "菜单项"}}}
+		})()
+		tt.Frame()
+
+		const msg = "虚构菜单期间失败"
+		a.fail(msg)
+		tt.Frame()
+		if alerts := tt.Alerts(); len(alerts) != 0 {
+			t.Fatalf("error toast alerted while menu was still open: %v", alerts)
+		}
+
+		act(func() { a.menu = nil })()
+		tt.Frame()
+
+		if _, ok := tt.AccessByRole(ui.RoleAlert, msg); !ok {
+			t.Errorf("queued error toast missing RoleAlert node after menu close")
+		}
+		alerts := tt.Alerts()
+		if !slices.ContainsFunc(alerts, func(s string) bool { return strings.Contains(s, msg) }) {
+			t.Errorf("queued error toast did not emit Alert after menu close; got %v", alerts)
+		}
+	})
 }
