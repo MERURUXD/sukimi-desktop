@@ -196,6 +196,10 @@ func TestBrowseMenusCoverButtons(t *testing.T) {
 	all := zh.BrowseLanguageFilter(zh.BrowseAllLanguages())
 	h.requireOpensOver(all, zh.BrowseChooseLanguage(), "browse-language")
 
+	// Closing the menu returns focus to its trigger, which would keep the toolbar row mounted off-screen after scrolling.
+	if err := h.tt.Focus(zh.NavLibrary()); err != nil {
+		t.Fatal(err)
+	}
 	h.tt.Resize(testerW, 320)
 	h.settle()
 	h.tt.Wheel(ui.Point{X: 600, Y: 200}, 0, 4000, false, 0)

@@ -223,10 +223,9 @@ func (a *app) pinToggle(m locales.Messages, id, name string, show func() bool) {
 	pin.OnHover(pinHov.Set)
 	pin.Children(func() {
 		ui.Show(func() bool { return pinned() || show() }, func() {
-			ui.Dynamic(func() {
-				epoch.Get()
+			ui.DynamicOn(pinned, func(isPinned bool) {
 				icon, op := iconPin, float32(0.6)
-				if pinned() {
+				if isPinned {
 					icon, op = iconPinned, 1
 				}
 				animIcon(icon, 15, iconAnimOpts{Hovered: pinHov.Get, Opacity: op})
