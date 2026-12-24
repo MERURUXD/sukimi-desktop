@@ -486,3 +486,220 @@ func TestLookBackReturnSupersededClearsReturning(t *testing.T) {
 		t.Fatal("entering chapter 5 page 1 ended look-back prematurely after superseded return")
 	}
 }
+
+func hasAccessNamed(tt *ui.Tester, name string) bool {
+	for _, info := range tt.AccessAll() {
+		if info.Name == name || strings.Contains(info.Name, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func accessCenter(tt *ui.Tester, name string) (ui.Point, bool) {
+	for _, info := range tt.AccessAll() {
+		if info.Name == name || strings.Contains(info.Name, name) {
+			b := info.Bounds
+			if b.W > 0 && b.H > 0 {
+				return ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}, true
+			}
+		}
+	}
+	return ui.Point{}, false
+}
+
+// Keep the look-back capsule mounted while any control inside it holds keyboard
+// focus, while hovered, or while the reader-rewind menu is open; resume a full
+// rewindIdle countdown once interaction leaves.
+func TestReaderRewindCapsuleFocusAndMenuPauseAutoDismiss(t *testing.T) {
+	t.Run("resumeAskFocusAndResumeIdle", func(t *testing.T) {
+		h := rewindHarness(t, 90*24*time.Hour)
+		h.until("offer shown", func() bool { return h.a.resumeShown() && h.a.reader.resume.kind == resumeAsk })
+
+		for _, label := range []string{zh.ReaderResumeLookBack(), zh.ReaderResumeDismiss()} {
+			if err := h.tt.Focus(label); err != nil {
+				t.Fatalf("focus %s: %v", label, err)
+			}
+			// Keep pointer in neutral canvas so only keyboard focus holds the capsule.
+			h.tt.MoveTo(ui.Point{X: 500, Y: 400})
+			h.tt.Advance(rewindIdle + time.Second)
+			if !h.a.resumeShown() || h.a.reader.resume.kind != resumeAsk {
+				t.Fatalf("Capsule auto-dismissed while %s held keyboard focus", label)
+			}
+			if !h.tt.Focused(label) {
+				t.Fatalf("Keyboard focus left %s while capsule should stay mounted", label)
+			}
+			if !hasAccessNamed(h.tt, label) {
+				t.Fatalf("Accessibility tree dropped %s while focused", label)
+			}
+		}
+
+		// Blur by clicking neutral canvas: stays visible past half rewindIdle, hides after full rewindIdle.
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.Frame()
+		if h.tt.Focused(zh.ReaderResumeDismiss()) {
+			t.Fatal("Focus did not leave dismiss button after clicking neutral canvas")
+		}
+		h.tt.Advance(rewindIdle / 2)
+		if !h.a.resumeShown() {
+			t.Fatal("Capsule hid immediately after focus left")
+		}
+		h.tt.Advance(rewindIdle)
+		if h.a.resumeShown() || h.a.reader.resume.kind != resumeNone {
+			t.Fatal("Capsule did not auto-dismiss after focus left and rewindIdle elapsed")
+		}
+	})
+
+	t.Run("readerRewindMenuOpenPausesAutoDismiss", func(t *testing.T) {
+		h := rewindHarness(t, 90*24*time.Hour)
+		h.until("offer shown", func() bool { return h.a.resumeShown() && h.a.reader.resume.kind == resumeAsk })
+
+		if err := h.tt.Focus(zh.ReaderResumeLookBack()); err != nil {
+			t.Fatalf("focus look-back trigger: %v", err)
+		}
+		h.tt.MoveTo(ui.Point{X: 500, Y: 400})
+		h.tt.Key(0, ui.KeyEnter)
+		h.until("reader-rewind menu open", func() bool {
+			m := h.a.menus["reader-rewind"]
+			return m != nil && m.open
+		})
+		// Move selection into the menu items.
+		h.tt.Key(0, ui.KeyDown)
+		h.tt.Frame()
+
+		h.tt.Advance(rewindIdle + time.Second)
+		if !h.a.resumeShown() || h.a.reader.resume.kind != resumeAsk {
+			t.Fatal("Capsule auto-dismissed while reader-rewind menu was open")
+		}
+		if m := h.a.menus["reader-rewind"]; m == nil || !m.open {
+			t.Fatal("reader-rewind menu closed after rewindIdle elapsed")
+		}
+		if !hasAccessNamed(h.tt, zh.ReaderResumeLookBack()) {
+			t.Fatal("Accessibility tree dropped look-back trigger while menu was open")
+		}
+		if !hasAccessNamed(h.tt, zh.ReaderResumePrev()) || !hasAccessNamed(h.tt, zh.ReaderResumePick()) {
+			t.Fatal("Accessibility tree dropped reader-rewind menu items after rewindIdle")
+		}
+
+		// Close menu with Esc, then blur to neutral canvas and verify full rewindIdle countdown.
+		h.tt.Key(0, ui.KeyEscape)
+		h.until("reader-rewind menu closed", func() bool {
+			m := h.a.menus["reader-rewind"]
+			return m == nil || !m.open
+		})
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.Frame()
+		h.tt.Advance(rewindIdle / 2)
+		if !h.a.resumeShown() {
+			t.Fatal("Capsule hid immediately after closing menu and blurring")
+		}
+		h.tt.Advance(rewindIdle)
+		if h.a.resumeShown() || h.a.reader.resume.kind != resumeNone {
+			t.Fatal("Capsule did not auto-dismiss after closing menu and blurring")
+		}
+	})
+
+	t.Run("resumeBackFocusPausesAutoDismiss", func(t *testing.T) {
+		h := rewindHarness(t, 90*24*time.Hour)
+		h.until("offer shown", func() bool { return h.a.reader.resume.kind == resumeAsk })
+		act(func() { h.a.startRewind(step{h.a.reader.d, apitest.ChapterID(2, 2)}) })()
+		h.until("chapter 2", func() bool { return h.chapterNow() == "第 2 话" })
+		h.tt.Key(0, ui.KeyEscape)
+		h.until("details", func() bool { return h.a.screen == screenMain })
+		h.settle()
+		h.click(rewindRow)
+		h.until("resumeBack shown", func() bool {
+			return h.a.screen == screenReader && h.a.reader != nil && h.a.resumeShown() && h.a.reader.resume.kind == resumeBack
+		})
+
+		for _, label := range []string{zh.ReaderRewindContinue(), zh.ReaderRewindReturn()} {
+			if err := h.tt.Focus(label); err != nil {
+				t.Fatalf("focus %s: %v", label, err)
+			}
+			h.tt.MoveTo(ui.Point{X: 500, Y: 400})
+			h.tt.Advance(rewindIdle + time.Second)
+			if !h.a.resumeShown() || h.a.reader.resume.kind != resumeBack {
+				t.Fatalf("resumeBack capsule auto-dismissed while %s held focus", label)
+			}
+			if !h.tt.Focused(label) {
+				t.Fatalf("Keyboard focus left %s while resumeBack capsule should stay mounted", label)
+			}
+		}
+
+		h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+		h.tt.Frame()
+		h.tt.Advance(rewindIdle / 2)
+		if !h.a.resumeShown() {
+			t.Fatal("resumeBack capsule hid immediately after focus left")
+		}
+		h.tt.Advance(rewindIdle)
+		if h.a.resumeShown() || h.a.reader.resume.kind != resumeNone {
+			t.Fatal("resumeBack capsule did not auto-dismiss after focus left")
+		}
+	})
+
+	t.Run("hoverPausesAndTemporaryHideResets", func(t *testing.T) {
+		h := rewindHarness(t, 90*24*time.Hour)
+		h.until("offer shown", func() bool { return h.a.resumeShown() && h.a.reader.resume.kind == resumeAsk })
+
+		pt, ok := accessCenter(h.tt, zh.ReaderResumeLookBack())
+		if !ok {
+			t.Fatal("could not locate look-back button bounds")
+		}
+		h.tt.MoveTo(pt)
+		h.tt.Frame()
+		h.tt.Advance(rewindIdle + time.Second)
+		if !h.a.resumeShown() || h.a.reader.resume.kind != resumeAsk {
+			t.Fatal("Capsule auto-dismissed while pointer hovered over look-back button")
+		}
+
+		// Temporarily hiding the capsule via a popover must reset hover/focus state on cleanup
+		// so the capsule still auto-dismisses once the popover closes and pointer is away.
+		act(func() { h.a.reader.pop = popChapters })()
+		h.tt.Frame()
+		h.tt.MoveTo(ui.Point{X: 500, Y: 400})
+		h.tt.Frame()
+		act(func() { h.a.reader.pop = popNone })()
+		h.tt.Frame()
+		if !h.a.resumeShown() {
+			t.Fatal("Capsule did not return after temporary popover closed")
+		}
+		h.tt.Advance(rewindIdle + time.Second)
+		if h.a.resumeShown() || h.a.reader.resume.kind != resumeNone {
+			t.Fatal("Capsule stayed stuck after temporary unmount; cleanup did not reset busy signals")
+		}
+	})
+
+	t.Run("mouseOpenedMenuPausesWhenPointerLeavesAndDismissButtonStillCloses", func(t *testing.T) {
+		h := rewindHarness(t, 90*24*time.Hour)
+		h.until("offer shown", func() bool { return h.a.resumeShown() && h.a.reader.resume.kind == resumeAsk })
+
+		// Open menu via mouse click, then move pointer completely outside the capsule.
+		h.click(zh.ReaderResumeLookBack())
+		h.until("reader-rewind menu open", func() bool {
+			m := h.a.menus["reader-rewind"]
+			return m != nil && m.open
+		})
+		h.tt.MoveTo(ui.Point{X: 500, Y: 400})
+		h.tt.Frame()
+		h.tt.Advance(rewindIdle + time.Second)
+		if !h.a.resumeShown() || h.a.reader.resume.kind != resumeAsk {
+			t.Fatal("Capsule auto-dismissed while mouse-opened reader-rewind menu was open and pointer moved away")
+		}
+		if m := h.a.menus["reader-rewind"]; m == nil || !m.open {
+			t.Fatal("Mouse-opened reader-rewind menu closed after rewindIdle while pointer was away")
+		}
+
+		// Close menu and verify clicking the dismiss button still clears the capsule immediately.
+		h.tt.Key(0, ui.KeyEscape)
+		h.until("reader-rewind menu closed", func() bool {
+			m := h.a.menus["reader-rewind"]
+			return m == nil || !m.open
+		})
+		h.tt.Advance(500 * time.Millisecond)
+		h.click(zh.ReaderResumeDismiss())
+		h.until("dismissed immediately", func() bool {
+			return !h.a.resumeShown() && h.a.reader.resume.kind == resumeNone
+		})
+	})
+}
