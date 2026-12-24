@@ -288,9 +288,7 @@ func (a *app) sourceView(p *sourcePage) {
 					mark cardMark
 				}
 				cols := max(r.cols, 1)
-				row := ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start))
-				a.riseWithZoom(row, r.idx)
-				row.Children(func() {
+				ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start)).Children(func() {
 					for k := range cols {
 						i := r.idx*cols + k
 						ui.DynamicOn(live(func() card {
@@ -304,7 +302,7 @@ func (a *app) sourceView(p *sourcePage) {
 								ui.Box().Style(style.Grow(1), style.Basis(0))
 								return
 							}
-							a.coverCard(cd.item, sourceSlot, cd.mark, "", 2)
+							a.riseWithZoom(a.coverCard(cd.item, sourceSlot, cd.mark, "", 2), cd.item, r.idx)
 						})
 					}
 				})
@@ -342,7 +340,7 @@ func (a *app) cardMarkOf(m *manga, inLib bool) cardMark {
 }
 
 // slot distinguishes card positions for cover flights: a library search hit and a source hit can share a manga object.
-func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines int) {
+func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines int) ui.Element {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	inLibLive := live(func() bool {
@@ -430,6 +428,7 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 	card.OnClick(act(func() {
 		a.openDetailFromCover(m, a.section, feedFlight{slot: slot, from: coverEl.Bounds(), r: coverR, sh: getSh()})
 	}))
+	return card
 }
 
 // cardMarkBadge sits at the cover's top left. Its background keeps the label legible on light art; a nonempty tip adds a tooltip.

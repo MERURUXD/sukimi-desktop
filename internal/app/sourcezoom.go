@@ -9,8 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// sourceZoom connects Browse with a source's page. The source's name flies between the two, and so do the covers that its
-// pinned strip shares with the top row of its page. As with flight, they are drawn above the content and the originals
+// sourceZoom connects Browse with a source's page. The source's name flies between the two, and so do the covers that
+// show both in its pinned strip and on its page. As with flight, they are drawn above the content and the originals
 // they land on stay hidden until then. Everything else fades in with the page.
 type sourceZoom struct {
 	src    string
@@ -23,7 +23,7 @@ type sourceZoom struct {
 // zoomPageAnim holds the page back until the name has crossed the rows on its way, or the two texts would overlap.
 var zoomPageAnim = ui.Animation{Duration: 200 * time.Millisecond, Delay: 140 * time.Millisecond, Ease: kitEaseOut}
 
-// Later rows of the page follow the top row in, one after another. They start once the page begins to show, as most of
+// Cards whose covers do not fly follow the others in, one row after another. They start once the page begins to show, as most of
 // the movement comes early.
 const (
 	zoomRowDelay   = 160 * time.Millisecond
@@ -148,7 +148,7 @@ func (a *app) zoomingCover(m *manga, slot string, el ui.Element, sh func() cover
 }
 
 // startSourceZoom reads where the name and covers are, so call it before changing the page. p is the page being entered
-// or left. Only its top row takes part: covers wrapping to later rows would cross the others.
+// or left.
 func (a *app) startSourceZoom(p *sourcePage, enter bool) {
 	old := a.zoom
 	a.zoom = nil
@@ -185,9 +185,14 @@ func (a *app) startSourceZoom(p *sourcePage, enter bool) {
 		if !enter {
 			slot = sourceSlot
 		}
-		for _, m := range p.items[:min(len(p.items), max(p.cols, 1))] {
+		for i, o := range pin.items {
+			j := slices.IndexFunc(p.items, func(m *manga) bool { return m.id == o.id })
+			if j < 0 || !a.browse.onScreen(pin.tileAt(i)) {
+				continue
+			}
+			m := p.items[j]
 			end := a.zoomEnds.covers[zoomCoverKey{slot, m.id}]
-			if end == nil || !slices.ContainsFunc(pin.items, func(o *manga) bool { return o.id == m.id }) {
+			if end == nil {
 				continue
 			}
 			from := end.at()
@@ -202,18 +207,24 @@ func (a *app) startSourceZoom(p *sourcePage, enter bool) {
 	a.zoom = z
 }
 
-// riseWithZoom brings in a later row of the page being entered from below, each after the one above it. Its covers have no
-// place to fly from, and only fading them in would leave them still beside the moving top row.
-func (a *app) riseWithZoom(row ui.Element, idx int) {
+// tileAt is where the strip shows cover i. Only the horizontal place is real: it answers whether scrolling has moved the
+// cover out of view, also while the strip is not mounted.
+func (r *pinRow) tileAt(i int) ui.Rect {
+	return ui.Rect{X: pageLeft + float32(i)*(stripTileW+stripTileGap) - r.state().X(), W: stripTileW, H: stripCoverH}
+}
+
+// riseWithZoom brings in a card of the page being entered from below, each row after the one above it, unless its cover
+// flies. It has no place to fly from, and only fading it in would leave it still beside the moving covers.
+func (a *app) riseWithZoom(card ui.Element, m *manga, row int) {
 	z := a.zoom
-	if z == nil || !z.enter || len(z.covers) == 0 || idx == 0 {
+	if z == nil || !z.enter || len(z.covers) == 0 || z.cover(m.id) != nil {
 		return
 	}
 	since := z.start
 	if since.IsZero() {
 		since = ui.Current().Now() // Built in the same pass as the transition, which has not started its clock yet.
 	}
-	rise(row, since, zoomRowDelay+time.Duration(idx-1)*zoomRowStagger, zoomRowRise)
+	rise(card, since, zoomRowDelay+time.Duration(max(row-1, 0))*zoomRowStagger, zoomRowRise)
 }
 
 // onScreen reports whether any of r shows beside the sidebar.
@@ -261,7 +272,8 @@ func (a *app) sourceZoomView() {
 			step.Update(func(n int) int { return n + 1 })
 			return true
 		})
-		for _, cv := range z.covers {
+		// Covers that change rows pass behind the ones before them.
+		for _, cv := range slices.Backward(z.covers) {
 			a.zoomCoverView(cv, step)
 		}
 		zoomNameView(z.name, step)

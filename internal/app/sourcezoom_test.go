@@ -124,15 +124,20 @@ func TestSourceZoomInAndOut(t *testing.T) {
 	if waiting, _ := h.fake.Held("FetchSourceManga"); waiting != 0 {
 		t.Error("the page fetched its first page again")
 	}
-	checkZoomLands(t, h, p.cols)
+	// Every cover showing in the strip flies, also those that move to the second row.
+	shown := int((testerW-pageLeft-1)/(stripTileW+stripTileGap)) + 1
+	if shown <= p.cols {
+		t.Fatalf("the strip shows %d covers for %d columns, so none changes rows", shown, p.cols)
+	}
+	checkZoomLands(t, h, shown)
 	h.tt.Key(backMods, backKey)
 	if h.a.zoom == nil || h.a.zoom.enter {
 		t.Fatal("going back did not start the transition")
 	}
-	checkZoomLands(t, h, p.cols)
+	checkZoomLands(t, h, shown)
 }
 
-// Rows below the top one come in from below, one after another.
+// Cards whose covers do not fly come in from below, one row after another.
 func TestSourceZoomRowsRiseInTurn(t *testing.T) {
 	h, _ := zoomHarness(t)
 	h.tt.Resize(testerW, 1400)
@@ -140,7 +145,8 @@ func TestSourceZoomRowsRiseInTurn(t *testing.T) {
 	p := h.openPinned()
 	y := func(row int) float32 {
 		t.Helper()
-		card, ok := h.tt.AccessNamed(zh.BrowseCardOpenLabel(p.items[row*p.cols].title))
+		// The last column of the second row and on: the first ones hold covers that fly.
+		card, ok := h.tt.AccessNamed(zh.BrowseCardOpenLabel(p.items[(row+1)*p.cols-1].title))
 		if !ok {
 			t.Fatalf("row %d is not shown", row)
 		}
