@@ -1163,3 +1163,101 @@ func TestDetailCompactChapterProgressWidthProtectsTitles(t *testing.T) {
 		t.Fatalf("after switching locale: ready=%v progW=%.1f, want en (0, %d]", v.compactReady, v.compactProgW, chProgEstW)
 	}
 }
+
+// Filtering an incompatible multi-source work to zero matches must not leave an orphan section header or suppress the filter empty state.
+// When only a later sequence has matches, its section header must still appear; when only the main sequence has matches, empty later sections must be omitted.
+func TestDetailUnifiedSectionFilterEmptyState(t *testing.T) {
+	u := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: numbered("第%d话", 1, 4), read: numbered("第%d话", 1, 4)},
+		unifiedSource{source: "纸上书店", title: "潮汐 单行本", chapters: numbered("第%d卷", 1, 2), read: numbered("第%d卷", 1, 2)},
+	))
+	if v := u.view(); len(v.all) != 2 {
+		t.Fatalf("expected 2 incompatible sequences, got %d", len(v.all))
+	}
+
+	sectionNoteFor := func(m locales.Messages) string {
+		return joinNonEmpty(" · ", m.DetailSchemeVolumes(), m.DetailUnifiedVolumes(2), m.DetailSequenceApart())
+	}
+
+	type viewCfg struct {
+		w, h   float32
+		locale string
+		dark   bool
+	}
+	configs := []viewCfg{
+		{w: narrowestWindow, h: 720, locale: "zh-Hans", dark: false},
+		{w: narrowestWindow, h: 720, locale: "zh-Hans", dark: true},
+		{w: 1100, h: 720, locale: "en", dark: false},
+		{w: 1100, h: 720, locale: "en", dark: true},
+	}
+
+	// 1. Zero matches across all sequences for Unread (1), Downloaded (2), and Bookmarked (3).
+	for _, cfg := range configs {
+		u.tt.Resize(cfg.w, cfg.h)
+		u.tt.SetLocale(cfg.locale)
+		u.tt.SetDark(cfg.dark)
+		u.settle()
+		m := locales.In(cfg.locale)
+		secNote := sectionNoteFor(m)
+
+		filters := []struct {
+			code  int
+			empty string
+		}{
+			{code: 1, empty: m.DetailAllRead()},
+			{code: 2, empty: m.DetailNoDownloadedChapters()},
+			{code: 3, empty: m.DetailNoChapterBookmarks()},
+		}
+		for _, f := range filters {
+			act(func() { u.a.detail.filter = f.code })()
+			u.scrollTop()
+			v := u.view()
+			if len(v.lines) != 0 {
+				t.Fatalf("%.0fx%.0f %s dark=%v filter=%d: expected 0 lines, got %d (first kind=%d)", cfg.w, cfg.h, cfg.locale, cfg.dark, f.code, len(v.lines), v.lines[0].key.kind)
+			}
+			for _, ln := range v.lines {
+				if ln.key.kind == lineSection {
+					t.Fatalf("%.0fx%.0f %s dark=%v filter=%d: unexpected orphan lineSection", cfg.w, cfg.h, cfg.locale, cfg.dark, f.code)
+				}
+			}
+			if !u.tt.HasText(f.empty) {
+				t.Fatalf("%.0fx%.0f %s dark=%v filter=%d: expected empty state %q in %q", cfg.w, cfg.h, cfg.locale, cfg.dark, f.code, f.empty, u.tt.Texts())
+			}
+			if u.tt.HasText(secNote) {
+				t.Fatalf("%.0fx%.0f %s dark=%v filter=%d: orphan section note %q still rendered", cfg.w, cfg.h, cfg.locale, cfg.dark, f.code, secNote)
+			}
+		}
+	}
+
+	// 2. Main sequence (si == 0) has a match while volume sequence (si == 1) has none -> omit volume section header.
+	u.tt.Resize(1100, 720)
+	u.tt.SetLocale("zh-Hans")
+	u.tt.SetDark(false)
+	act(func() {
+		u.a.detail.chapters[0].bookmarked = true
+		u.a.detail.filter = 3
+	})()
+	u.scrollTop()
+	v := u.view()
+	if len(v.lines) != 1 || v.lines[0].key.kind != lineChapter || v.lines[0].key.seq != 0 {
+		t.Fatalf("main-only match: expected 1 chapter row in seq 0 and no section header, got %d lines", len(v.lines))
+	}
+	if u.tt.HasText(sectionNoteFor(zh)) {
+		t.Fatalf("main-only match: unexpected orphan section note %q", sectionNoteFor(zh))
+	}
+
+	// 3. Main sequence (si == 0) has no match while volume sequence (si == 1) has a match -> show volume section header before its chapter.
+	act(func() {
+		u.a.detail.chapters[0].bookmarked = false
+		u.a.detail.member(u.ids[1]).chapters[0].bookmarked = true
+		u.a.detail.filter = 3
+	})()
+	u.scrollTop()
+	v = u.view()
+	if len(v.lines) != 2 || v.lines[0].key.kind != lineSection || v.lines[0].key.seq != 1 || v.lines[1].key.kind != lineChapter || v.lines[1].key.seq != 1 {
+		t.Fatalf("secondary-only match: expected [lineSection(seq=1), lineChapter(seq=1)], got %d lines", len(v.lines))
+	}
+	if !u.tt.HasText(sectionNoteFor(zh)) || u.tt.HasText(zh.DetailNoChapterBookmarks()) {
+		t.Fatalf("secondary-only match: expected section note %q without empty state, texts=%q", sectionNoteFor(zh), u.tt.Texts())
+	}
+}
