@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -373,6 +375,10 @@ func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	var mu sync.Mutex
 	var sent []string
+	var arrived atomic.Bool
+	moving := make(chan struct{})
+	finish := sync.OnceFunc(func() { close(moving) })
+	defer finish()
 	migrate := regexp.MustCompile(`^/api/v1/manga/\d+/migrate$`)
 	detail := regexp.MustCompile(`^/api/v1/manga/\d+$`)
 	refresh := regexp.MustCompile(`^/api/v1/manga/\d+/refresh$`)
@@ -386,6 +392,8 @@ func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
 		}
 		switch {
 		case migrate.MatchString(r.URL.Path):
+			arrived.Store(true)
+			<-moving
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(api.MigrateResult{})
 		case r.Method == http.MethodGet && detail.MatchString(r.URL.Path), refresh.MatchString(r.URL.Path):
@@ -427,8 +435,24 @@ func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
 	if h.tt.HasText(zh.MigrationUiReadCount(1)) {
 		t.Fatal("Shiki still offers a choice about migrating read status")
 	}
+	h.until("marks", func() bool { return h.a.marksReady(marks.Later) })
 	h.click(zh.MigrationUiStart())
+	h.until("migration request", arrived.Load)
+	// A mark added while the server moves the title belongs on the new entry.
+	if err := h.a.putOnShelf(shelfKey{kind: shelfLater}, []int{from.id}, true, false, func(err error) {
+		if err != nil {
+			t.Error(err)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	finish()
 	h.until("migration completed", func() bool { return h.a.migration != nil && h.a.migration.phase == migrationDone })
+	h.until("mark saved", func() bool { return !h.a.shelfWrites.unsent() })
+	marked, err := h.a.conn.GlobalMeta(t.Context(), marks.Prefix(marks.Later))
+	if err != nil || len(marked) != 1 || marked[marks.PersonalKey(marks.Later, to.id)] == "" {
+		t.Errorf("Read later marks after migration = %v, %v; want only the new entry", marked, err)
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	want := "POST /api/v1/manga/" + strconv.Itoa(from.id) + `/migrate {"targetId":` + strconv.Itoa(to.id) + `,"removeOld":true}`

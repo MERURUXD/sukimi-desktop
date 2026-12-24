@@ -292,6 +292,12 @@ func (a *app) migrationConflict(pair migrationPair) migrationText {
 			return locales.Messages.MigrationBookmarkBusy
 		}
 	}
+	for _, id := range []int{pair.from, pair.to} {
+		// The move reads the marks first and would miss one still on its way.
+		if a.markPending(marks.Later, id) || a.markPending(marks.Favorite, id) {
+			return locales.Messages.MigrationBusy
+		}
+	}
 	if a.tracking != nil {
 		if a.tracking.discovering > 0 {
 			return locales.Messages.MigrationTrackingBusy
@@ -322,6 +328,7 @@ func (a *app) refreshMigration(m *migrationState) {
 			m.phase, m.step = phase, nil
 			m.removeAttempted = result.removalNeedsRead()
 			if result.removed {
+				a.loadLibraryMarks(false)
 				if len(m.cleanupKeys) > 0 {
 					m.sourceRemoved = true
 					m.phase, m.message = migrationFailed, locales.Messages.MigrationNeedsCleanup
@@ -357,10 +364,30 @@ func (a *app) settleMigration(m *migrationState, result migrationResult, dl, pro
 	if len(result.readIDs()) > 0 {
 		a.syncTrackProgressMany([]int{m.pair.to})
 	}
+	a.kickShelfWrites()
 }
 
 func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, progress uint64) {
 	pair := m.pair
+	if len(r.marks) > 0 {
+		k := &a.marks
+		if k.values == nil {
+			k.values = map[string]string{}
+		}
+		if k.wrote == nil {
+			k.wrote = map[string]int{}
+		}
+		k.seq++
+		k.rev++
+		// Shelf writes to the target waited, so these are current. Tags and the
+		// adult mark can be edited meanwhile and come from the reload.
+		for _, feature := range []string{marks.Later, marks.Favorite} {
+			key := marks.Key(feature, pair.to)
+			if value, ok := r.marks[key]; ok && k.inflight[key] == 0 {
+				k.values[key], k.wrote[key] = value, k.seq
+			}
+		}
+	}
 	if r.added != nil && r.library == nil {
 		target := a.mangaRef(r.added.id, r.added.title, r.added.path)
 		a.acceptLibraryManga(r.added, target, dl)
@@ -403,6 +430,9 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		a.restoreLibraryProgress(refs, progress)
 		a.applyMigrationChapters(book)
 		a.libraryRev++
+	}
+	if r.removed {
+		a.moveShelfWrites(pair.from, pair.to)
 	}
 	for _, d := range a.liveDetails() {
 		a.restoreDetailDownloads(d, dl)

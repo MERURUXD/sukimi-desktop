@@ -33,6 +33,8 @@ import (
 //   - Reads sent before a write finished never settle that write.
 //   - A queued entry is for the work the user saw. If that manga moves to another
 //     work first, the entry fails instead of changing the other work.
+//   - Entries of a manga being migrated wait for the outcome, and follow it to the
+//     new entry once the old one has left the library.
 //   - A session reset drops every entry, and later discards its callbacks.
 
 var (
@@ -122,7 +124,11 @@ type shelfWrites struct {
 	busy    [shelfLanes]bool
 	saved   []*shelfBatch // Complete batches whose callbacks are due.
 	chores  []shelfChore
+	moves   []shelfMove // Migrations that replaced an entry, in order.
 }
+
+// shelfMove records that a migration replaced one manga with another.
+type shelfMove struct{ from, to int }
 
 // shelfChore is library work that follows the entries of some manga, such as
 // creating a shelf or taking back an addition. It runs in the library lane.
@@ -278,7 +284,7 @@ func (a *app) shelfMarksLoaded(feature string) bool {
 func (a *app) settleShelfWrite(b bookshelf, k shelfWriteKey) bool {
 	w := a.shelfWrites.entries[k]
 	switch {
-	case w.unsure:
+	case w.unsure, a.migrationOwns(w.id): // A migration is changing what the server has.
 		return false
 	case w.wrote:
 		if w.sent == w.want && (w.sentAdd || !w.add) {
@@ -364,9 +370,72 @@ func (a *app) recheckShelfTargets() {
 	a.finishTrackingQuit()
 }
 
+// moveShelfWrites hands the queued entries of a migrated manga to the entry that
+// replaced it. The stores must already show what the migration copied.
+func (a *app) moveShelfWrites(from, to int) {
+	q := &a.shelfWrites
+	q.moves = append(q.moves, shelfMove{from, to})
+	var moved []shelfWriteKey
+	for k, w := range q.entries {
+		if w.id == from && w.phase == shelfQueued {
+			moved = append(moved, k)
+		}
+	}
+	for _, k := range moved {
+		b, ok := a.bookshelf(k.shelf)
+		if !ok {
+			continue // Reported when it is sent.
+		}
+		w := q.entries[k]
+		delete(q.entries, k)
+		k.ref = a.shelfRef(b, to)
+		if d := q.entries[k]; d != nil { // The user changed the new entry too. The last action wins.
+			if d.batch == w.batch { // One action on both entries, which d now covers.
+				q.close(w.batch)
+				continue
+			}
+			if d.batch.seq > w.batch.seq {
+				w.batch.broken = true
+				continue
+			}
+			d.batch.broken = true
+			d.want, d.batch = w.want, w.batch
+			w = d
+		} else {
+			w = &shelfWrite{want: w.want, prior: w.prior, batch: w.batch}
+			q.entries[k] = w
+			if feature := k.shelf.kind.markFeature(); feature != "" {
+				w.prior = cmp.Or(a.personalMarkValue(feature, to), w.prior)
+			}
+		}
+		w.id = to
+		if w.phase != shelfSending {
+			w.phase = shelfQueued
+		}
+		w.add = w.want && b.needsLibrary() && !a.inLibraryFor(b, to)
+	}
+	// Shiki copies work marks and smart shelf overrides itself, so what is known of the new entry is out of date.
+	for k, w := range q.entries {
+		switch {
+		case w.id != to || w.phase != shelfQueued:
+		case k.shelf.kind == shelfSmart:
+			w.unsure = true
+			if a.smartShelves != nil {
+				a.smartShelves.stale = true
+			}
+		case k.shelf.kind.markFeature() != "" && a.personalMarksActive():
+			w.unsure, w.unseen = true, shelfStoreMarks
+		}
+	}
+	q.rev++
+}
+
 // shelfWriteBlocked reports whether the store behind an entry cannot take a
 // write now. Whatever clears the condition calls kickShelfWrites.
 func (a *app) shelfWriteBlocked(kind shelfKind, w *shelfWrite) bool {
+	if a.migrationOwns(w.id) {
+		return true
+	}
 	switch w.lane(kind) {
 	case shelfLaneMarks:
 		feature := kind.markFeature()
