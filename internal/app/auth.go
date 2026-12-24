@@ -580,18 +580,29 @@ func (a *app) formSubmit(label, busyLabel string, submit func()) {
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	// Reserve one line for status text so the button does not shift when an error appears.
-	ui.Text(live(func() string {
-		msg, _ := a.authMessage(m)
-		return msg
-	})).Style(
-		style.FontSize(fontBody), style.LineHeight(1.5), style.MinHeight(20), style.Margin(10, 0, 0, 0),
-		style.TextColor(live(func() style.Color {
-			if _, problem := a.authMessage(m); problem {
-				return errText(t)
+	// Switch between RoleAlert and RoleStatus because MyGo's Element.Role is static.
+	ui.Column().Style(style.MinHeight(20), style.Margin(10, 0, 0, 0)).Children(func() {
+		ui.DynamicOn(live(func() bool {
+			_, problem := a.authMessage(m)
+			return problem
+		}), func(problem bool) {
+			role := ui.RoleStatus
+			ink := t.TextMuted
+			if problem {
+				role = ui.RoleAlert
+				ink = errText(t)
 			}
-			return t.TextMuted
-		})),
-	)
+			ui.Text(live(func() string {
+				msg, p := a.authMessage(m)
+				if p != problem {
+					return ""
+				}
+				return msg
+			})).Role(role).Style(
+				style.FontSize(fontBody), style.LineHeight(1.5), style.MinHeight(20), style.TextColor(ink),
+			)
+		})
+	})
 	btnText := live(func() string {
 		if a.busy {
 			return busyLabel
@@ -611,7 +622,8 @@ func (a *app) formSubmit(label, busyLabel string, submit func()) {
 	}))
 	b.OnClick(act(submit)).Children(func() {
 		ui.Show(live(func() bool { return a.busy }), func() {
-			spinner().Style(style.Width(16), style.Height(16))
+			// The button already exposes busyLabel; mark the inline spinner decorative to avoid duplicate announcements.
+			spinner().Role(ui.RoleNone).Style(style.Width(16), style.Height(16))
 		})
 		ui.Text(btnText).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 	})

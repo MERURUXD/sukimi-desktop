@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -36,5 +37,43 @@ func TestSpinnerTurnsUnlessReduced(t *testing.T) {
 		if moved == reduce {
 			t.Errorf("with ReduceMotion=%v, loading indicator moved=%v", reduce, moved)
 		}
+	}
+}
+
+func TestSpinnerDefaultAndOverrideLabels(t *testing.T) {
+	for _, loc := range []string{"zh-Hans", "en"} {
+		t.Run(loc, func(t *testing.T) {
+			wantDefault := locales.In(loc).CommonLoading()
+			const custom = "虚构关联中"
+			tt := ui.NewTester(func() {
+				ui.Row().Style(s.Gap(12)).Children(func() {
+					spinner()
+					spinnerColored(s.Hex("#d04040"))
+					spinner().Label(custom)
+				})
+			}, 240, 80)
+			defer tt.Close()
+			tt.SetLocale(loc)
+			tt.Frame()
+
+			var defaults, customs int
+			for _, n := range tt.AccessAll() {
+				if n.Role != ui.RoleProgress {
+					continue
+				}
+				switch n.Name {
+				case wantDefault:
+					defaults++
+				case custom:
+					customs++
+				default:
+					t.Errorf("unexpected RoleProgress label %q", n.Name)
+				}
+			}
+			if defaults != 2 || customs != 1 {
+				t.Fatalf("locale=%s: got %d default (%q) and %d custom (%q) progress nodes; want 2 and 1",
+					loc, defaults, wantDefault, customs, custom)
+			}
+		})
 	}
 }

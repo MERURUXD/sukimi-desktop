@@ -228,7 +228,7 @@ func (a *app) settingValueMenuLive(key, label string, shown func() string, off f
 		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6, Disabled: ui.Untrack(off)})
 	})
 	glyph := func() {
-		ui.Row().Style(style.Width(b.Bounds().W), style.Gap(6), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Width(glyphWidth(b)), style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Text(shown).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.SingleLine(true), style.NoShrink(true))
 			ui.Icon(iconChevronsUpDown).Style(style.Width(14), style.Height(14), style.Opacity(0.6), style.NoShrink(true))
 		})
@@ -259,7 +259,7 @@ func (a *app) pickButtonAt(key, label, shown string, off bool, at style.Anchor, 
 		glassGlyph(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6, Disabled: off})
 	})
 	glyph := func() {
-		ui.Row().Style(style.Width(b.Bounds().W), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Width(glyphWidth(b)), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			ui.Icon(iconChevronsUpDown).Style(style.Width(14), style.Height(14), style.Opacity(0.6), style.NoShrink(true))
 		})
@@ -290,7 +290,7 @@ func (a *app) pickButtonAtLive(key, label string, shown func() string, off func(
 		glassGlyph(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6, Disabled: disabledNow})
 	})
 	glyph := func() {
-		ui.Row().Style(style.Width(b.Bounds().W), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Width(glyphWidth(b)), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Text(shown()).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			ui.Icon(iconChevronsUpDown).Style(style.Width(14), style.Height(14), style.Opacity(0.6), style.NoShrink(true))
 		})

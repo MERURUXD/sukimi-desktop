@@ -4342,6 +4342,16 @@
       }
     }
   },
+  "@shelfPut": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "@shelfTaken": {
     "placeholders": {
       "count": {
@@ -4427,6 +4437,7 @@
   "shelfJoined": "{count, plural, one {Added to library and “{name}”} other {# titles added to library and “{name}”}}",
   "shelfDiscarded": "{count, plural, one {Added to “{name}”. Updates are off} other {# titles added to “{name}”. Updates are off}}",
   "shelfRestored": "{count, plural, one {Removed from “{name}”. Updates are back on} other {# titles removed from “{name}”. Updates are back on}}",
+  "shelfPut": "{count, plural, one {Added to “{name}”} other {# titles added to “{name}”}}",
   "shelfTaken": "{count, plural, one {Removed from “{name}”} other {# titles removed from “{name}”}}",
   "shelfCreated": "Created “{name}” and added it",
   "shelfPutFailed": "Could not add to “{name}”: {detail}",

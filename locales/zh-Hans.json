@@ -5516,6 +5516,16 @@
       }
     }
   },
+  "@shelfPut": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "@shelfTaken": {
     "placeholders": {
       "count": {
@@ -5601,6 +5611,7 @@
   "shelfJoined": "{count, plural, =1 {已加入书库，并放进「{name}」} other {# 部已加入书库，并放进「{name}」}}",
   "shelfDiscarded": "{count, plural, =1 {已放进「{name}」，不再检查更新} other {# 部已放进「{name}」，不再检查更新}}",
   "shelfRestored": "{count, plural, =1 {已移出「{name}」，恢复检查更新} other {# 部已移出「{name}」，恢复检查更新}}",
+  "shelfPut": "{count, plural, =1 {已放进「{name}」} other {# 部已放进「{name}」}}",
   "shelfTaken": "{count, plural, =1 {已移出「{name}」} other {# 部已移出「{name}」}}",
   "shelfCreated": "已新建「{name}」并放进去",
   "shelfPutFailed": "无法放进「{name}」：{detail}",

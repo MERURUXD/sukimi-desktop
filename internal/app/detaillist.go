@@ -363,13 +363,10 @@ func (a *app) mainCount(v *chapterView) shelfCount {
 	return c
 }
 
-// Apply the display order and filter, then emit conflict labels and any expanded versions.
+// Apply the display order and filter, then emit section headers, conflict labels, and any expanded versions.
 func (a *app) placeSequence(d *detail, v *chapterView, si int, seq workch.Sequence, all []chapterLine, regions map[int]region) {
 	w := d.work
-	if si > 0 {
-		units, other := seq.Count()
-		v.lines = append(v.lines, chapterLine{key: lineKey{kind: lineSection, seq: si}, seqInfo: seq, seqCounts: [2]int{units, other}})
-	}
+	needSection := si > 0
 	shownRegion := 0
 	for k := range all {
 		i := k
@@ -379,6 +376,11 @@ func (a *app) placeSequence(d *detail, v *chapterView, si int, seq workch.Sequen
 		l := all[i]
 		if !d.shownBy(a.lineState(v, &l)) {
 			continue
+		}
+		if needSection {
+			units, other := seq.Count()
+			v.lines = append(v.lines, chapterLine{key: lineKey{kind: lineSection, seq: si}, seqInfo: seq, seqCounts: [2]int{units, other}})
+			needSection = false
 		}
 		if l.conflict != 0 && l.conflict != shownRegion {
 			v.lines = append(v.lines, chapterLine{key: lineKey{kind: lineConflict, seq: si, id: l.conflict}, region: regions[l.conflict]})

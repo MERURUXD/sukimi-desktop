@@ -12,7 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -554,4 +556,228 @@ func TestTrackViewSheetsCloseOnlyFromHeader(t *testing.T) {
 	h.until("all trackers again", func() bool { return h.a.trackSheet != nil && h.a.trackSheet.kind == trackSheetAll })
 	h.click(zh.CommonClose())
 	h.until("all trackers closed", func() bool { return h.a.trackSheet == nil })
+}
+
+func syntheticManyTrackers() []apitest.Tracker {
+	names := []string{
+		"Bangumi", "AniList", "MyAnimeList", "Kitsu", "MangaUpdates",
+		"Shikimori", "Simkl", "AniDB", "TrackNine", "TrackTen",
+		"TrackEleven", "TrackTwelve", "TrackThirteen",
+	}
+	out := make([]apitest.Tracker, len(names))
+	for i, name := range names {
+		out[i] = apitest.Tracker{
+			ID:         i + 1,
+			Name:       name,
+			IsLoggedIn: true,
+			Scores:     []string{"0", "5", "10"},
+			Statuses:   []apitest.TrackStatus{{Name: "Reading", Value: 1}, {Name: "Completed", Value: 2}},
+		}
+	}
+	return out
+}
+
+func TestTrackAllSheetScrollsLongListAndConflicts(t *testing.T) {
+	heavyTest(t)
+	trackers := syntheticManyTrackers()
+	conflictRecords := []backend.Track{
+		{ID: 101, TrackerID: 2, MangaID: 1, RemoteID: "201", Title: "虚构星海 A", Status: 1, LastChapterRead: 2, TotalChapters: 10},
+		{ID: 102, TrackerID: 2, MangaID: 1, RemoteID: "202", Title: "虚构星海 B", Status: 1, LastChapterRead: 3, TotalChapters: 10},
+	}
+
+	cases := []struct {
+		name   string
+		w, h   float32
+		locale string
+		dark   bool
+	}{
+		{name: "zh-light-860x720", w: 860, h: 720, locale: "zh-Hans", dark: false},
+		{name: "en-dark-1100x720", w: 1100, h: 720, locale: "en", dark: true},
+		{name: "zh-light-860x560", w: 860, h: 560, locale: "zh-Hans", dark: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Chapters = 3
+			h.fake.SetTrackers(trackers)
+			h.fake.SetTrackSearch(13, "虚构作品 1", []apitest.TrackSearch{{ID: 131, RemoteID: "131", Title: "Thirteen Match", TotalChapters: 12}})
+			fakePublicBangumi(t, h, nil)
+			h.tt.Resize(tc.w, tc.h)
+			h.connect()
+			if tc.locale != "zh-Hans" {
+				h.tt.SetLocale(tc.locale)
+				h.tt.Frame()
+			}
+			if tc.dark {
+				h.tt.SetDark(true)
+				h.tt.Frame()
+			}
+			h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+			h.click("虚构作品 1")
+			h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+			h.until("tracks loaded", func() bool { return h.a.mangaTracking(1).loaded })
+			h.post(act(func() {
+				mt := h.a.mangaTracking(1)
+				mt.records = slices.Clone(conflictRecords)
+			}))
+
+			msg := locales.In(tc.locale)
+			h.post(act(func() { h.a.openTrackSheet(trackSheetAll, 1, 0, 0) }))
+			h.until("all trackers sheet open", func() bool {
+				return h.a.trackSheet != nil && h.a.trackSheet.kind == trackSheetAll && h.tt.HasText("Bangumi")
+			})
+			h.settle()
+
+			dlgNode, ok := h.tt.AccessByRole(ui.RoleDialog, msg.TrackingTitle())
+			if !ok {
+				t.Fatalf("could not find all-trackers dialog %q", msg.TrackingTitle())
+			}
+			dlg := dlgNode.Bounds
+			if dlg.Y < 20 || dlg.Y+dlg.H > tc.h-20 {
+				t.Fatalf("dialog does not keep viewport margin (%.0fx%.0f): dlg=%+v", tc.w, tc.h, dlg)
+			}
+
+			firstLabel := msg.SettingsTrackingStatus("Bangumi", msg.TrackingNotLinked())
+			firstBefore, ok := h.tt.Find(firstLabel)
+			if !ok {
+				t.Fatalf("could not find first tracker row %q", firstLabel)
+			}
+
+			// Verify both expanded conflict rows for AniList are present.
+			conflictSubA := joinNonEmpty(" · ", msg.TrackingConflict(), "虚构星海 A", readToText(msg, conflictRecords[0]))
+			conflictSubB := joinNonEmpty(" · ", msg.TrackingConflict(), "虚构星海 B", readToText(msg, conflictRecords[1]))
+			if _, ok := h.tt.Find(msg.SettingsTrackingStatus("AniList", conflictSubA)); !ok {
+				t.Fatalf("missing first conflict row %q", conflictSubA)
+			}
+			if _, ok := h.tt.Find(msg.SettingsTrackingStatus("AniList", conflictSubB)); !ok {
+				t.Fatalf("missing second conflict row %q", conflictSubB)
+			}
+
+			// Scroll down inside the sheet and verify content actually scrolls.
+			mid := ui.Point{X: dlg.X + dlg.W/2, Y: dlg.Y + dlg.H/2}
+			for range 6 {
+				h.tt.Wheel(mid, 0, 180, false, 0)
+				h.tt.Frame()
+			}
+			h.settle()
+
+			firstAfter, ok := h.tt.Find(firstLabel)
+			if !ok {
+				t.Fatalf("could not find first tracker row after scroll")
+			}
+			if firstBefore.Y-firstAfter.Y < 80 {
+				t.Fatalf("all-trackers sheet did not scroll: firstY before=%.1f after=%.1f (dlg=%+v)", firstBefore.Y, firstAfter.Y, dlg)
+			}
+
+			lastLabel := msg.SettingsTrackingStatus("TrackThirteen", msg.TrackingNotLinked())
+			lastRow, ok := h.tt.Find(lastLabel)
+			if !ok {
+				t.Fatalf("could not find last tracker row %q", lastLabel)
+			}
+			if lastRow.Y < dlg.Y || lastRow.Y+lastRow.H > dlg.Y+dlg.H+1 {
+				t.Fatalf("last tracker row is outside dialog bounds after scrolling: last=%+v dlg=%+v", lastRow, dlg)
+			}
+
+			// Clicking the scrolled-in last row should open its search sheet.
+			h.click(lastLabel)
+			h.until("search sheet for last tracker", func() bool {
+				return h.a.trackSheet != nil && h.a.trackSheet.kind == trackSheetSearch && h.tt.HasText(msg.TrackingSearchIn("TrackThirteen"))
+			})
+		})
+	}
+}
+
+func TestTrackAllSheetShortListShrinksToContent(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters = 3
+	h.fake.SetTrackers(fakeTrackers)
+	fakePublicBangumi(t, h, nil)
+	h.tt.Resize(860, 720)
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("虚构作品 1")
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+
+	h.post(act(func() { h.a.openTrackSheet(trackSheetAll, 1, 0, 0) }))
+	h.until("all trackers sheet open", func() bool {
+		return h.a.trackSheet != nil && h.a.trackSheet.kind == trackSheetAll && h.tt.HasText("AniList")
+	})
+	h.settle()
+
+	dlgNode, ok := h.tt.AccessByRole(ui.RoleDialog, zh.TrackingTitle())
+	if !ok {
+		t.Fatalf("could not find all-trackers dialog")
+	}
+	dlg := dlgNode.Bounds
+	if dlg.H > 340 {
+		t.Fatalf("short 3-item all-trackers sheet stretched too tall: h=%.1f (dlg=%+v)", dlg.H, dlg)
+	}
+	lastRow, ok := h.tt.Find(zh.SettingsTrackingStatus("MyAnimeList", zh.TrackingExpired()))
+	if !ok {
+		t.Fatalf("could not find last short-list row")
+	}
+	if gap := (dlg.Y + dlg.H) - (lastRow.Y + lastRow.H); gap > 40 {
+		t.Fatalf("short all-trackers sheet left excessive bottom blank space: %.1f px (last=%+v dlg=%+v)", gap, lastRow, dlg)
+	}
+}
+
+func TestTrackAllSheetVisual(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("run only when exporting UI screenshots")
+	}
+	trackers := syntheticManyTrackers()
+	conflictRecords := []backend.Track{
+		{ID: 101, TrackerID: 2, MangaID: 1, RemoteID: "201", Title: "虚构星海 A", Status: 1, LastChapterRead: 2, TotalChapters: 10},
+		{ID: 102, TrackerID: 2, MangaID: 1, RemoteID: "202", Title: "虚构星海 B", Status: 1, LastChapterRead: 3, TotalChapters: 10},
+	}
+	cases := []struct {
+		name   string
+		w, h   float32
+		locale string
+		dark   bool
+	}{
+		{name: "zh-light-860x720", w: 860, h: 720, locale: "zh-Hans", dark: false},
+		{name: "en-dark-1100x720", w: 1100, h: 720, locale: "en", dark: true},
+		{name: "zh-light-860x560", w: 860, h: 560, locale: "zh-Hans", dark: false},
+	}
+	for _, tc := range cases {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters = 3
+		h.fake.SetTrackers(trackers)
+		fakePublicBangumi(t, h, nil)
+		h.tt.Resize(tc.w, tc.h)
+		h.connect()
+		if tc.locale != "zh-Hans" {
+			h.tt.SetLocale(tc.locale)
+			h.tt.Frame()
+		}
+		if tc.dark {
+			h.tt.SetDark(true)
+			h.tt.Frame()
+		}
+		h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+		h.click("虚构作品 1")
+		h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+		h.until("tracks loaded", func() bool { return h.a.mangaTracking(1).loaded })
+		h.post(act(func() {
+			mt := h.a.mangaTracking(1)
+			mt.records = slices.Clone(conflictRecords)
+		}))
+		msg := locales.In(tc.locale)
+		h.post(act(func() { h.a.openTrackSheet(trackSheetAll, 1, 0, 0) }))
+		h.until("all trackers sheet open", func() bool {
+			return h.a.trackSheet != nil && h.a.trackSheet.kind == trackSheetAll && h.tt.HasText("Bangumi")
+		})
+		saveShot(t, h, "all-trackers-"+tc.name+"-top.png")
+		if dlgNode, ok := h.tt.AccessByRole(ui.RoleDialog, msg.TrackingTitle()); ok {
+			dlg := dlgNode.Bounds
+			mid := ui.Point{X: dlg.X + dlg.W/2, Y: dlg.Y + dlg.H/2}
+			for range 6 {
+				h.tt.Wheel(mid, 0, 180, false, 0)
+				h.tt.Frame()
+			}
+			saveShot(t, h, "all-trackers-"+tc.name+"-scrolled.png")
+		}
+	}
 }

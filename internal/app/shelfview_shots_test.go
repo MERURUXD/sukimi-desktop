@@ -21,7 +21,7 @@ func shelfViewShots(t *testing.T) (w *workShelf, save func(name string)) {
 	w.setShelf(w.shelf("短篇").key, true, id("雾港来信"))
 	w.setShelf(shelfKey{kind: shelfLater}, true, id("白昼航线"))
 	w.shelvesIdle()
-	w.until("the shelves' works", func() bool { return len(w.a.cache.tabs) >= 5 && w.tt.HasText("快追平") && !w.a.busy })
+	w.until("the shelves' works", func() bool { return len(w.a.shelfTabs()) >= 5 && w.tt.HasText("快追平") && !w.a.busy })
 	w.settle()
 	return w, save
 }
@@ -142,7 +142,7 @@ func TestShelfViewMotion(t *testing.T) {
 		menu("群星之歌", "周更") // Leaves the shelf; the others close the gap.
 		w.click(zh.SettingsUndo())
 		run(1100 * time.Millisecond)
-		w.click(zh.LibraryAllTab(5))
+		w.click(zh.NavLibrary())
 		run(900 * time.Millisecond)
 		w.shelvesIdle()
 	}
