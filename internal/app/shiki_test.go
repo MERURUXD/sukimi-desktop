@@ -86,11 +86,17 @@ func (h *harness) onShiki(s *shikitest.Server) {
 
 func (h *harness) shikiLogin(name, password string) {
 	h.t.Helper()
+	h.submitShikiLogin(name, password)
+	h.until("main window", func() bool { return h.a.screen == screenMain && !h.a.busy })
+}
+
+// submitShikiLogin signs in without waiting for the main window, which stays busy until the library is read.
+func (h *harness) submitShikiLogin(name, password string) {
+	h.t.Helper()
 	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin && !h.a.busy })
 	h.typeInto(zh.AuthUsername(), name)
 	h.typeInto(zh.AuthPassword(), password)
 	h.clickLoginButton()
-	h.until("main window", func() bool { return h.a.screen == screenMain && !h.a.busy })
 }
 
 func (h *harness) shikiAccount(s *shikitest.Server, user int64) backend.Account {

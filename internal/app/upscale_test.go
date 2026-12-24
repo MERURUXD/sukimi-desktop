@@ -628,6 +628,8 @@ func TestUpscaleLookupMissRacingCacheWriteSkipsInference(t *testing.T) {
 	if calls := runner.keyCalls(key); calls != 1 {
 		t.Fatalf("A disk miss followed by cache write triggered another inference: %d runs", calls)
 	}
+	// Lookups for the other pages still read upscaleCacheGet; finish them before cleanup restores it.
+	h.until("background lookups finished", func() bool { return h.a.inflight.Load() == 0 })
 }
 
 func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {

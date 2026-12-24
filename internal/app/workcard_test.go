@@ -65,19 +65,33 @@ func newWorkShelf(t *testing.T, book shikitest.Backup, groups ...[]int) *workShe
 		}
 	}
 	inner := s.Shiki.Handler()
+	// Reading the library before the push stream first connects makes the app reload everything once more
+	// (see TestChangesBeforeFirstPushConnectionAreCaughtUp). On a slow machine that reload lands in the middle of a test,
+	// so hold library reads until the app reports the stream as connected.
+	subscribed := make(chan struct{})
+	release := sync.OnceFunc(func() { close(subscribed) })
 	front := httptest.NewServer(h.downable(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/library" {
+			select {
+			case <-subscribed:
+			case <-r.Context().Done():
+			}
+		}
 		w.mu.Lock()
 		w.requests = append(w.requests, r.Method+" "+r.URL.Path)
 		w.mu.Unlock()
 		inner.ServeHTTP(rw, r)
 	})))
 	t.Cleanup(func() {
+		release()
 		s.Shiki.CloseStreams()
 		front.Close()
 	})
 	h.url = front.URL
 	h.connect()
-	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.submitShikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("push stream connected", func() bool { return h.a.live })
+	release()
 	h.until("library work card", func() bool { return h.tt.HasText(book.Manga[groups[0][0]].Title) && !h.a.busy })
 	h.settle()
 	return w

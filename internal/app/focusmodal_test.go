@@ -864,518 +864,505 @@ func assertModalPopoverCycleAndRestore(t *testing.T, tt *ui.Tester, panelLabel, 
 	}
 }
 
-func TestFocusModalNonMenuPopovers(t *testing.T) {
-	t.Run("reader-settings", func(t *testing.T) {
-		for _, reduce := range []bool{true, false} {
-			name := "motion"
-			if reduce {
-				name = "reduceMotion"
-			}
-			t.Run(name, func(t *testing.T) {
-				h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-				setPrefs(h.tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
-				h.settle()
+func TestFocusModalReaderSettings(t *testing.T)             { testReaderSettingsFocus(t, false) }
+func TestFocusModalReaderSettingsReduceMotion(t *testing.T) { testReaderSettingsFocus(t, true) }
 
-				if err := h.tt.Focus(zh.ReaderSettings()); err != nil {
-					t.Fatalf("focus settings trigger: %v", err)
-				}
-				h.tt.Key(0, ui.KeyEnter)
-				h.until("reader settings open", func() bool { return h.a.reader.pop == popSettings })
-				h.tt.Advance(400 * time.Millisecond)
-				h.tt.Frame()
+func testReaderSettingsFocus(t *testing.T, reduce bool) {
+	t.Helper()
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
+	h.settle()
 
-				shot := ""
-				if reduce {
-					shot = "reader-settings-light.png"
-				}
-				lastLabel := zh.SettingsPickerAria(zh.ReaderFitGroup(), prefValueText(zh, h.a.cfg, []string{"fit"}))
-				assertModalPopoverCycleAndRestore(t, h.tt, zh.ReaderSettings(), zh.ReaderSettings(), lastLabel,
-					[]string{zh.ReaderBack(), zh.ReaderChapters(), zh.ReaderNextChapter()}, 10, 7, shot,
-					func() {
-						h.until("reader settings closed", func() bool { return h.a.reader.pop == popNone })
-						h.tt.Advance(500 * time.Millisecond)
-					})
-			})
-		}
-	})
+	if err := h.tt.Focus(zh.ReaderSettings()); err != nil {
+		t.Fatalf("focus settings trigger: %v", err)
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("reader settings open", func() bool { return h.a.reader.pop == popSettings })
+	h.tt.Advance(400 * time.Millisecond)
+	h.tt.Frame()
 
-	t.Run("reader-chapters", func(t *testing.T) {
-		for _, reduce := range []bool{true, false} {
-			name := "motion"
-			if reduce {
-				name = "reduceMotion"
-			}
-			t.Run(name, func(t *testing.T) {
-				h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-				setPrefs(h.tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
-				h.settle()
-
-				if err := h.tt.Focus(zh.ReaderChapters()); err != nil {
-					t.Fatalf("focus chapters trigger: %v", err)
-				}
-				h.tt.Key(0, ui.KeyEnter)
-				h.until("chapter menu open", func() bool { return h.a.reader.pop == popChapters })
-				h.tt.Advance(400 * time.Millisecond)
-				h.tt.Frame()
-
-				shot := ""
-				if reduce {
-					shot = "reader-chapters-light.png"
-				}
-				lastChapter := h.a.reader.d.chapters[0].name + " · " + zh.ReaderCurrentReading()
-				assertModalPopoverCycleAndRestore(t, h.tt, zh.ReaderChapterMenu(), zh.ReaderChapters(), lastChapter,
-					[]string{zh.ReaderBack(), zh.ReaderSettings(), zh.ReaderNextChapter()}, 3, 3, shot,
-					func() {
-						h.until("chapter menu closed", func() bool { return h.a.reader.pop == popNone })
-						h.tt.Advance(500 * time.Millisecond)
-					})
-			})
-		}
-	})
-
-	t.Run("library-filter", func(t *testing.T) {
-		for _, reduce := range []bool{true, false} {
-			name := "motion"
-			if reduce {
-				name = "reduceMotion"
-			}
-			t.Run(name, func(t *testing.T) {
-				h := newHarness(t, "NONE", nil, "")
-				h.fake.Mangas = 4
-				h.connect()
-				h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
-				setPrefs(h.tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
-				h.settle()
-
-				if err := h.tt.Focus(zh.LibraryFilter()); err != nil {
-					t.Fatalf("focus library filter trigger: %v", err)
-				}
-				h.tt.Key(0, ui.KeyEnter)
-				h.until("library filter open", func() bool { return h.a.filterOpen })
-				h.tt.Advance(400 * time.Millisecond)
-				h.tt.Frame()
-
-				shot := ""
-				if reduce {
-					shot = "library-filter-light.png"
-				}
-				assertModalPopoverCycleAndRestore(t, h.tt, zh.LibraryFilterLibrary(), zh.LibraryFilter(), zh.LibraryFilterApply(4),
-					[]string{zh.NavLibrary(), zh.NavBrowse()}, 7, 7, shot,
-					func() {
-						h.until("library filter closed", func() bool { return !h.a.filterOpen })
-						h.tt.Advance(500 * time.Millisecond)
-					})
-			})
-		}
-	})
-
-	t.Run("library-filter-island", func(t *testing.T) {
-		a := &app{cfg: &config{}, nsfwRevealed: true}
-		tt := newTester(func() {
-			themeScope(func() {
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")), style.Padding(40), style.Gap(16)).Children(func() {
-					ui.Button("前置背景按钮")
-					a.islandFilterButton()
-					ui.Button("后置背景按钮")
-				})
-			})
+	shot := ""
+	if reduce {
+		shot = "reader-settings-light.png"
+	}
+	lastLabel := zh.SettingsPickerAria(zh.ReaderFitGroup(), prefValueText(zh, h.a.cfg, []string{"fit"}))
+	assertModalPopoverCycleAndRestore(t, h.tt, zh.ReaderSettings(), zh.ReaderSettings(), lastLabel,
+		[]string{zh.ReaderBack(), zh.ReaderChapters(), zh.ReaderNextChapter()}, 10, 7, shot,
+		func() {
+			h.until("reader settings closed", func() bool { return h.a.reader.pop == popNone })
+			h.tt.Advance(500 * time.Millisecond)
 		})
-		defer tt.Close()
-		setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
-		tt.Frame()
+}
 
-		if err := tt.Focus(zh.LibraryFilter()); err != nil {
-			t.Fatalf("focus island library filter: %v", err)
+func TestFocusModalReaderChapters(t *testing.T) {
+	for _, reduce := range []bool{true, false} {
+		name := "motion"
+		if reduce {
+			name = "reduceMotion"
 		}
-		tt.Key(0, ui.KeyEnter)
-		tt.Frame()
-		tt.Advance(100 * time.Millisecond)
-		tt.Frame()
-		if !a.filterOpen {
-			t.Fatal("island library filter did not open")
-		}
-		// Verify exact forward and reverse Tab sequence with no invisible focusHost stop.
-		wantOrder := []string{
-			zh.LibraryFilterAll(),
-			zh.LibraryFilterCompleted(),
-			zh.LibraryFilterDownloaded(),
-			zh.LibraryFilterApply(0),
-		}
-		if cur, ok := focusedAccess(tt); !ok || cur.Name != wantOrder[0] {
-			t.Fatalf("island filter initial focus = %q (ok=%v); want %q", cur.Name, ok, wantOrder[0])
-		}
-		for i := 1; i <= len(wantOrder); i++ {
-			tt.Key(0, ui.KeyTab)
-			tt.Frame()
-			want := wantOrder[i%len(wantOrder)]
-			if cur, ok := focusedAccess(tt); !ok || cur.Name != want {
-				t.Fatalf("island filter forward Tab %d landed on %q (ok=%v); want %q", i, cur.Name, ok, want)
-			}
-		}
-		for i := len(wantOrder) - 1; i >= 0; i-- {
-			tt.Key(ui.Shift, ui.KeyTab)
-			tt.Frame()
-			want := wantOrder[i]
-			if cur, ok := focusedAccess(tt); !ok || cur.Name != want {
-				t.Fatalf("island filter reverse Shift+Tab landed on %q (ok=%v); want %q", cur.Name, ok, want)
-			}
-		}
-		assertModalPopoverCycleAndRestore(t, tt, zh.LibraryFilterLibrary(), zh.LibraryFilter(), zh.LibraryFilterApply(0),
-			[]string{"前置背景按钮", "后置背景按钮"}, 5, 5, "",
-			func() {
-				tt.Advance(200 * time.Millisecond)
-			})
-	})
-
-	t.Run("source-filter", func(t *testing.T) {
-		for _, reduce := range []bool{true, false} {
-			name := "motion"
-			if reduce {
-				name = "reduceMotion"
-			}
-			t.Run(name, func(t *testing.T) {
-				h, p := sourcePanelHarness(t)
-				setPrefs(h.tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
-				// Close first so we test opening via keyboard with ReduceMotion configured and filters already loaded.
-				h.tt.Key(0, ui.KeyEscape)
-				h.until("source filter closed", func() bool { return !p.filters.editing })
-				h.tt.Advance(500 * time.Millisecond)
-				h.tt.Frame()
-
-				if err := h.tt.Focus(zh.BrowseFilter()); err != nil {
-					t.Fatalf("focus source filter trigger: %v", err)
-				}
-				h.tt.Key(0, ui.KeyEnter)
-				h.until("source filter open", func() bool { return p.filters.editing && p.filters.loaded && h.tt.HasText("顺序") })
-				h.tt.Advance(400 * time.Millisecond)
-				h.tt.Frame()
-
-				shot := ""
-				if reduce {
-					shot = "source-filter-light.png"
-				}
-				assertModalPopoverCycleAndRestore(t, h.tt, zh.BrowseFilterPanel("虚构图源"), zh.BrowseFilter(), zh.BrowseFilterShowResults(),
-					[]string{zh.NavLibrary(), zh.NavBrowse()}, 8, 8, shot,
-					func() {
-						h.until("source filter closed", func() bool { return !p.filters.editing })
-						h.tt.Advance(500 * time.Millisecond)
-					})
-			})
-		}
-	})
-
-	t.Run("source-filter-island", func(t *testing.T) {
-		h, p := sourcePanelHarness(t)
-		h.tt.Key(0, ui.KeyEscape)
-		h.until("source filter closed", func() bool { return !p.filters.editing })
-		h.tt.Advance(500 * time.Millisecond)
-		// Test islandSourceFilterButton directly with the loaded sourcePage state.
-		a := h.a
-		tt := newTester(func() {
-			themeScope(func() {
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")), style.Padding(40), style.Gap(16)).Children(func() {
-					a.islandSourceFilterButton(p)
-					ui.Button("背景侧栏")
-				})
-			})
-		})
-		defer tt.Close()
-		setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
-		tt.Frame()
-
-		if err := tt.Focus(zh.BrowseFilter()); err != nil {
-			t.Fatalf("focus island source filter: %v", err)
-		}
-		tt.Key(0, ui.KeyEnter)
-		tt.Frame()
-		tt.Advance(100 * time.Millisecond)
-		tt.Frame()
-		if !p.filters.editing {
-			t.Fatal("island source filter did not open")
-		}
-		assertModalPopoverCycleAndRestore(t, tt, zh.BrowseFilterPanel("虚构图源"), zh.BrowseFilter(), zh.BrowseFilterShowResults(),
-			[]string{"背景侧栏"}, 8, 8, "",
-			func() {
-				tt.Advance(200 * time.Millisecond)
-			})
-	})
-
-	t.Run("lang-picker", func(t *testing.T) {
-		counts := []langCount{{lang: "zh", n: 8}, {lang: "en", n: 5}, {lang: "ja", n: 3}}
-		for _, island := range []bool{false, true} {
-			for _, reduce := range []bool{true, false} {
-				sub := "main"
-				if island {
-					sub = "island"
-				}
-				if reduce {
-					sub += "-reduceMotion"
-				} else {
-					sub += "-motion"
-				}
-				t.Run(sub, func(t *testing.T) {
-					var f langFilter
-					tt := newTester(func() {
-						themeScope(func() {
-							ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")), style.Padding(40), style.Gap(16)).Children(func() {
-								if island {
-									langPickerIsland(&f, nil, func() []langCount { return counts })
-								} else {
-									langPicker(&f, nil, func() []langCount { return counts })
-								}
-								ui.Button("背景侧栏")
-							})
-						})
-					})
-					defer tt.Close()
-					setPrefs(tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
-					tt.Frame()
-
-					_, text := langPickerLabel(zh, f.current(nil))
-					triggerLabel := zh.BrowseLanguageFilter(text)
-					if err := tt.Focus(triggerLabel); err != nil {
-						t.Fatalf("focus lang picker trigger %q: %v", triggerLabel, err)
-					}
-					tt.Key(0, ui.KeyEnter)
-					tt.Frame()
-					tt.Advance(400 * time.Millisecond)
-					tt.Frame()
-					if !f.open {
-						t.Fatal("lang picker did not open")
-					}
-					shot := ""
-					if !island && reduce {
-						shot = "lang-picker-light.png"
-					}
-					assertModalPopoverCycleAndRestore(t, tt, zh.BrowseChooseLanguage(), triggerLabel, zh.BrowseAllLanguages(),
-						[]string{"背景侧栏"}, 5, 5, shot,
-						func() {
-							tt.Advance(500 * time.Millisecond)
-						})
-				})
-			}
-		}
-	})
-
-	t.Run("readerscope-restore-button", func(t *testing.T) {
-		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-		setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
-		h.settle()
-
-		// Switch to per-work scope and override DoublePage so Key("restore") mounts.
-		act(func() {
-			h.a.readerScope = scopeWork
-			h.a.setDouble(true)
-			h.a.reader.pop = popSettings
-		})()
-		h.tt.Frame()
-		h.tt.Advance(200 * time.Millisecond)
-		h.tt.Frame()
-
-		restoreLabel := zh.ReaderPrefRestore(prefValueText(zh, h.a.cfg, []string{"double"}))
-		if err := h.tt.Focus(restoreLabel); err != nil {
-			t.Fatalf("focus single-row restore button %q: %v", restoreLabel, err)
-		}
-		h.tt.Frame()
-		saveFocusShot(t, h.tt.Image(), "readerscope-restore-before-enter.png")
-
-		// Press Enter to restore global default; restore button unmounts via ui.Show.
-		h.tt.Key(0, ui.KeyEnter)
-		h.tt.Frame()
-		h.tt.Advance(100 * time.Millisecond)
-		h.tt.Frame()
-		saveFocusShot(t, h.tt.Image(), "readerscope-restore-after-enter.png")
-
-		if h.a.prefsOverridden("double") {
-			t.Fatal("single-row restore button did not clear per-work override")
-		}
-		panelRect, ok := h.tt.Find(zh.ReaderSettings())
-		if !ok {
-			t.Fatal("reader settings panel not found after restore")
-		}
-		cur, ok := focusedAccess(h.tt)
-		if !ok {
-			t.Fatal("focus was lost (<none>) after unmounting single-row restore button")
-		}
-		if !rectContains(panelRect, cur.Bounds) {
-			t.Fatalf("focus after restore (%q %+v) escaped reader settings panel %+v", cur.Name, cur.Bounds, panelRect)
-		}
-		if cur.Name != zh.ReaderDoublePage() {
-			t.Fatalf("focus after restore moved to %q; want same-row control %q", cur.Name, zh.ReaderDoublePage())
-		}
-	})
-
-	t.Run("readerscope-bg-swatches-restore-active", func(t *testing.T) {
-		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-		setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
-		h.settle()
-
-		// Set global background to a non-first option ("black"), then override per-work to "white".
-		act(func() {
-			h.a.cfg.ReaderBg = "black"
-			h.a.readerTab = 1
-			h.a.readerScope = scopeWork
-			h.a.setReaderBg("white")
-			h.a.reader.pop = popSettings
-		})()
-		h.tt.Frame()
-		h.tt.Advance(200 * time.Millisecond)
-		h.tt.Frame()
-
-		restoreLabel := zh.ReaderPrefRestore(prefValueText(zh, h.a.cfg, []string{"bg"}))
-		if err := h.tt.Focus(restoreLabel); err != nil {
-			t.Fatalf("focus bg restore button %q: %v", restoreLabel, err)
-		}
-		h.tt.Frame()
-
-		h.tt.Key(0, ui.KeyEnter)
-		h.tt.Frame()
-		h.tt.Advance(100 * time.Millisecond)
-		h.tt.Frame()
-
-		if h.a.prefsOverridden("bg") {
-			t.Fatal("bg restore button did not clear per-work override")
-		}
-		wantLabel := zh.ReaderBackgroundSwatch(zh.ReaderBackgroundBlack())
-		cur, ok := focusedAccess(h.tt)
-		if !ok {
-			t.Fatal("focus was lost (<none>) after restoring bg swatch")
-		}
-		if cur.Name != wantLabel {
-			t.Fatalf("focus after restoring bg moved to %q; want active global swatch %q", cur.Name, wantLabel)
-		}
-	})
-
-	t.Run("outside-click-passthrough", func(t *testing.T) {
-		h := newHarness(t, "NONE", nil, "")
-		h.fake.Mangas = 4
-		h.connect()
-		h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
-		setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
-		h.settle()
-
-		// Open Library filter with pointer, then click sidebar Browse: must both close the popover and navigate to Browse.
-		h.click(zh.LibraryFilter())
-		h.until("library filter open", func() bool { return h.a.filterOpen })
-		h.tt.Advance(200 * time.Millisecond)
-		h.tt.Frame()
-
-		h.click(zh.NavBrowse())
-		h.tt.Frame()
-		if h.a.filterOpen {
-			t.Fatal("clicking sidebar Browse did not close the library filter popover")
-		}
-		if h.a.section != sectionBrowse {
-			t.Fatalf("clicking sidebar Browse while library filter was open stayed on section %v; want %v", h.a.section, sectionBrowse)
-		}
-	})
-
-	t.Run("mouse-open-reader-popovers-allow-bar-autohide", func(t *testing.T) {
-		h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-		setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
-		h.settle()
-
-		// Open settings with mouse and close via Escape -> must not focus toolbar button.
-		h.click(zh.ReaderSettings())
-		h.until("reader settings open", func() bool { return h.a.reader.pop == popSettings })
-		h.tt.Advance(200 * time.Millisecond)
-		h.tt.Key(0, ui.KeyEscape)
-		h.until("reader settings closed", func() bool { return h.a.reader.pop == popNone })
-		h.tt.Advance(200 * time.Millisecond)
-		if h.tt.Focused(zh.ReaderSettings()) {
-			t.Fatal("mouse-opened reader settings unexpectedly restored focus to toolbar button")
-		}
-
-		// Open chapters with mouse and pick a chapter with mouse -> must not focus toolbar button.
-		h.click(zh.ReaderChapters())
-		h.until("chapter menu open", func() bool { return h.a.reader.pop == popChapters })
-		h.tt.Advance(200 * time.Millisecond)
-		h.click(h.a.reader.d.chapters[1].name)
-		h.until("chapter menu closed", func() bool { return h.a.reader.pop == popNone })
-		h.tt.Advance(200 * time.Millisecond)
-		if h.tt.Focused(zh.ReaderChapters()) {
-			t.Fatal("mouse-opened chapter menu unexpectedly restored focus to toolbar button")
-		}
-
-		// Moving pointer to center and waiting barIdle must auto-hide the toolbar without needing a click.
-		h.tt.MoveTo(ui.Point{X: 600, Y: 400})
-		h.tt.Frame()
-		h.tt.Advance(barIdle + 100*time.Millisecond)
-		h.tt.Frame()
-		if _, ok := h.tt.Find(zh.ReaderSettings()); ok {
-			t.Fatal("reader toolbar did not auto-hide after mouse-opened popovers closed")
-		}
-	})
-
-	t.Run("invalid-focus-anchor-falls-back-to-anchor", func(t *testing.T) {
-		open := false
-		showFocusAnchor := true
-		var motion popMotion
-		tt := newTester(func() {
-			themeScope(func() {
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(40), style.Gap(12)).Children(func() {
-					var anchor, focusAnchor, popBtn ui.Element
-					anchor = ui.Button("视觉锚点").OnClick(act(func() { open = !open }))
-					ui.Show(live(func() bool { return showFocusAnchor }), func() {
-						focusAnchor = ui.Button("独立焦点锚点").OnClick(act(func() { open = !open }))
-					})
-					popMorph(anchor, &open, &motion, popSource{
-						modal:       true,
-						focusAnchor: focusAnchor,
-						focusEnd:    func(bool) ui.Element { return popBtn },
-					}, sheetR,
-						func() ui.Placement { return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8} },
-						func(p ui.Element) { p.Label("测试浮层").Style(style.Width(200), style.Padding(12)) },
-						func() { popBtn = ui.Button("浮层按钮") },
-					)
-				})
-			})
-		})
-		defer tt.Close()
-		setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
-		tt.Frame()
-
-		if err := tt.Focus("独立焦点锚点"); err != nil {
-			t.Fatalf("focus focusAnchor: %v", err)
-		}
-		tt.Key(0, ui.KeyEnter)
-		tt.Frame()
-		tt.Advance(100 * time.Millisecond)
-		tt.Frame()
-		if !open {
-			t.Fatal("test popover did not open")
-		}
-
-		// Unmount focusAnchor while popover is open; closing via Escape must fall back to anchor.
-		act(func() { showFocusAnchor = false })()
-		tt.Frame()
-		tt.Key(0, ui.KeyEscape)
-		tt.Frame()
-		tt.Advance(100 * time.Millisecond)
-		tt.Frame()
-		if !tt.Focused("视觉锚点") {
-			got := "<none>"
-			if f, ok := focusedAccess(tt); ok {
-				got = f.Name
-			}
-			t.Fatalf("closing popover with invalid focusAnchor did not fall back to anchor (focused=%q)", got)
-		}
-	})
-
-	if os.Getenv("SUKIMI_FOCUS_SHOTS") != "" {
-		t.Run("reader-settings-dark-shot", func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-			h.tt.SetDark(true)
-			setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+			setPrefs(h.tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
 			h.settle()
-			if err := h.tt.Focus(zh.ReaderSettings()); err != nil {
-				t.Fatalf("focus settings trigger: %v", err)
+
+			if err := h.tt.Focus(zh.ReaderChapters()); err != nil {
+				t.Fatalf("focus chapters trigger: %v", err)
 			}
 			h.tt.Key(0, ui.KeyEnter)
-			h.until("reader settings open", func() bool { return h.a.reader.pop == popSettings })
+			h.until("chapter menu open", func() bool { return h.a.reader.pop == popChapters })
 			h.tt.Advance(400 * time.Millisecond)
 			h.tt.Frame()
-			saveFocusShot(t, h.tt.Image(), "reader-settings-dark.png")
+
+			shot := ""
+			if reduce {
+				shot = "reader-chapters-light.png"
+			}
+			lastChapter := h.a.reader.d.chapters[0].name + " · " + zh.ReaderCurrentReading()
+			assertModalPopoverCycleAndRestore(t, h.tt, zh.ReaderChapterMenu(), zh.ReaderChapters(), lastChapter,
+				[]string{zh.ReaderBack(), zh.ReaderSettings(), zh.ReaderNextChapter()}, 3, 3, shot,
+				func() {
+					h.until("chapter menu closed", func() bool { return h.a.reader.pop == popNone })
+					h.tt.Advance(500 * time.Millisecond)
+				})
 		})
 	}
+}
+
+func TestFocusModalLibraryFilter(t *testing.T)             { testLibraryFilterFocus(t, false) }
+func TestFocusModalLibraryFilterReduceMotion(t *testing.T) { testLibraryFilterFocus(t, true) }
+
+func testLibraryFilterFocus(t *testing.T, reduce bool) {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 4
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
+	h.settle()
+
+	if err := h.tt.Focus(zh.LibraryFilter()); err != nil {
+		t.Fatalf("focus library filter trigger: %v", err)
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("library filter open", func() bool { return h.a.filterOpen })
+	h.tt.Advance(400 * time.Millisecond)
+	h.tt.Frame()
+
+	shot := ""
+	if reduce {
+		shot = "library-filter-light.png"
+	}
+	assertModalPopoverCycleAndRestore(t, h.tt, zh.LibraryFilterLibrary(), zh.LibraryFilter(), zh.LibraryFilterApply(4),
+		[]string{zh.NavLibrary(), zh.NavBrowse()}, 7, 7, shot,
+		func() {
+			h.until("library filter closed", func() bool { return !h.a.filterOpen })
+			h.tt.Advance(500 * time.Millisecond)
+		})
+}
+
+func TestFocusModalIslandLibraryFilter(t *testing.T) {
+	a := &app{cfg: &config{}, nsfwRevealed: true}
+	tt := newTester(func() {
+		themeScope(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")), style.Padding(40), style.Gap(16)).Children(func() {
+				ui.Button("前置背景按钮")
+				a.islandFilterButton()
+				ui.Button("后置背景按钮")
+			})
+		})
+	})
+	defer tt.Close()
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+
+	if err := tt.Focus(zh.LibraryFilter()); err != nil {
+		t.Fatalf("focus island library filter: %v", err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.Frame()
+	if !a.filterOpen {
+		t.Fatal("island library filter did not open")
+	}
+	// Verify exact forward and reverse Tab sequence with no invisible focusHost stop.
+	wantOrder := []string{
+		zh.LibraryFilterAll(),
+		zh.LibraryFilterCompleted(),
+		zh.LibraryFilterDownloaded(),
+		zh.LibraryFilterApply(0),
+	}
+	if cur, ok := focusedAccess(tt); !ok || cur.Name != wantOrder[0] {
+		t.Fatalf("island filter initial focus = %q (ok=%v); want %q", cur.Name, ok, wantOrder[0])
+	}
+	for i := 1; i <= len(wantOrder); i++ {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		want := wantOrder[i%len(wantOrder)]
+		if cur, ok := focusedAccess(tt); !ok || cur.Name != want {
+			t.Fatalf("island filter forward Tab %d landed on %q (ok=%v); want %q", i, cur.Name, ok, want)
+		}
+	}
+	for i := len(wantOrder) - 1; i >= 0; i-- {
+		tt.Key(ui.Shift, ui.KeyTab)
+		tt.Frame()
+		want := wantOrder[i]
+		if cur, ok := focusedAccess(tt); !ok || cur.Name != want {
+			t.Fatalf("island filter reverse Shift+Tab landed on %q (ok=%v); want %q", cur.Name, ok, want)
+		}
+	}
+	assertModalPopoverCycleAndRestore(t, tt, zh.LibraryFilterLibrary(), zh.LibraryFilter(), zh.LibraryFilterApply(0),
+		[]string{"前置背景按钮", "后置背景按钮"}, 5, 5, "",
+		func() {
+			tt.Advance(200 * time.Millisecond)
+		})
+}
+
+func TestFocusModalSourceFilter(t *testing.T)             { testSourceFilterFocus(t, false) }
+func TestFocusModalSourceFilterReduceMotion(t *testing.T) { testSourceFilterFocus(t, true) }
+
+func testSourceFilterFocus(t *testing.T, reduce bool) {
+	t.Helper()
+	h, p := sourcePanelHarness(t)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
+	// Close first so we test opening via keyboard with ReduceMotion configured and filters already loaded.
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("source filter closed", func() bool { return !p.filters.editing })
+	h.tt.Advance(500 * time.Millisecond)
+	h.tt.Frame()
+
+	if err := h.tt.Focus(zh.BrowseFilter()); err != nil {
+		t.Fatalf("focus source filter trigger: %v", err)
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("source filter open", func() bool { return p.filters.editing && p.filters.loaded && h.tt.HasText("顺序") })
+	h.tt.Advance(400 * time.Millisecond)
+	h.tt.Frame()
+
+	shot := ""
+	if reduce {
+		shot = "source-filter-light.png"
+	}
+	assertModalPopoverCycleAndRestore(t, h.tt, zh.BrowseFilterPanel("虚构图源"), zh.BrowseFilter(), zh.BrowseFilterShowResults(),
+		[]string{zh.NavLibrary(), zh.NavBrowse()}, 8, 8, shot,
+		func() {
+			h.until("source filter closed", func() bool { return !p.filters.editing })
+			h.tt.Advance(500 * time.Millisecond)
+		})
+}
+
+func TestFocusModalIslandSourceFilter(t *testing.T) {
+	h, p := sourcePanelHarness(t)
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("source filter closed", func() bool { return !p.filters.editing })
+	h.tt.Advance(500 * time.Millisecond)
+	// Test islandSourceFilterButton directly with the loaded sourcePage state.
+	a := h.a
+	tt := newTester(func() {
+		themeScope(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")), style.Padding(40), style.Gap(16)).Children(func() {
+				a.islandSourceFilterButton(p)
+				ui.Button("背景侧栏")
+			})
+		})
+	})
+	defer tt.Close()
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+
+	if err := tt.Focus(zh.BrowseFilter()); err != nil {
+		t.Fatalf("focus island source filter: %v", err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.Frame()
+	if !p.filters.editing {
+		t.Fatal("island source filter did not open")
+	}
+	assertModalPopoverCycleAndRestore(t, tt, zh.BrowseFilterPanel("虚构图源"), zh.BrowseFilter(), zh.BrowseFilterShowResults(),
+		[]string{"背景侧栏"}, 8, 8, "",
+		func() {
+			tt.Advance(200 * time.Millisecond)
+		})
+}
+
+func TestFocusModalLangPicker(t *testing.T) {
+	counts := []langCount{{lang: "zh", n: 8}, {lang: "en", n: 5}, {lang: "ja", n: 3}}
+	for _, island := range []bool{false, true} {
+		for _, reduce := range []bool{true, false} {
+			sub := "main"
+			if island {
+				sub = "island"
+			}
+			if reduce {
+				sub += "-reduceMotion"
+			} else {
+				sub += "-motion"
+			}
+			t.Run(sub, func(t *testing.T) {
+				var f langFilter
+				tt := newTester(func() {
+					themeScope(func() {
+						ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")), style.Padding(40), style.Gap(16)).Children(func() {
+							if island {
+								langPickerIsland(&f, nil, func() []langCount { return counts })
+							} else {
+								langPicker(&f, nil, func() []langCount { return counts })
+							}
+							ui.Button("背景侧栏")
+						})
+					})
+				})
+				defer tt.Close()
+				setPrefs(tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
+				tt.Frame()
+
+				_, text := langPickerLabel(zh, f.current(nil))
+				triggerLabel := zh.BrowseLanguageFilter(text)
+				if err := tt.Focus(triggerLabel); err != nil {
+					t.Fatalf("focus lang picker trigger %q: %v", triggerLabel, err)
+				}
+				tt.Key(0, ui.KeyEnter)
+				tt.Frame()
+				tt.Advance(400 * time.Millisecond)
+				tt.Frame()
+				if !f.open {
+					t.Fatal("lang picker did not open")
+				}
+				shot := ""
+				if !island && reduce {
+					shot = "lang-picker-light.png"
+				}
+				assertModalPopoverCycleAndRestore(t, tt, zh.BrowseChooseLanguage(), triggerLabel, zh.BrowseAllLanguages(),
+					[]string{"背景侧栏"}, 5, 5, shot,
+					func() {
+						tt.Advance(500 * time.Millisecond)
+					})
+			})
+		}
+	}
+}
+
+func TestFocusModalReaderScopeRestoreButton(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.settle()
+
+	// Switch to per-work scope and override DoublePage so Key("restore") mounts.
+	act(func() {
+		h.a.readerScope = scopeWork
+		h.a.setDouble(true)
+		h.a.reader.pop = popSettings
+	})()
+	h.tt.Frame()
+	h.tt.Advance(200 * time.Millisecond)
+	h.tt.Frame()
+
+	restoreLabel := zh.ReaderPrefRestore(prefValueText(zh, h.a.cfg, []string{"double"}))
+	if err := h.tt.Focus(restoreLabel); err != nil {
+		t.Fatalf("focus single-row restore button %q: %v", restoreLabel, err)
+	}
+	h.tt.Frame()
+	saveFocusShot(t, h.tt.Image(), "readerscope-restore-before-enter.png")
+
+	// Press Enter to restore global default; restore button unmounts via ui.Show.
+	h.tt.Key(0, ui.KeyEnter)
+	h.tt.Frame()
+	h.tt.Advance(100 * time.Millisecond)
+	h.tt.Frame()
+	saveFocusShot(t, h.tt.Image(), "readerscope-restore-after-enter.png")
+
+	if h.a.prefsOverridden("double") {
+		t.Fatal("single-row restore button did not clear per-work override")
+	}
+	panelRect, ok := h.tt.Find(zh.ReaderSettings())
+	if !ok {
+		t.Fatal("reader settings panel not found after restore")
+	}
+	cur, ok := focusedAccess(h.tt)
+	if !ok {
+		t.Fatal("focus was lost (<none>) after unmounting single-row restore button")
+	}
+	if !rectContains(panelRect, cur.Bounds) {
+		t.Fatalf("focus after restore (%q %+v) escaped reader settings panel %+v", cur.Name, cur.Bounds, panelRect)
+	}
+	if cur.Name != zh.ReaderDoublePage() {
+		t.Fatalf("focus after restore moved to %q; want same-row control %q", cur.Name, zh.ReaderDoublePage())
+	}
+}
+
+func TestFocusModalReaderScopeRestoreBackground(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.settle()
+
+	// Set global background to a non-first option ("black"), then override per-work to "white".
+	act(func() {
+		h.a.cfg.ReaderBg = "black"
+		h.a.readerTab = 1
+		h.a.readerScope = scopeWork
+		h.a.setReaderBg("white")
+		h.a.reader.pop = popSettings
+	})()
+	h.tt.Frame()
+	h.tt.Advance(200 * time.Millisecond)
+	h.tt.Frame()
+
+	restoreLabel := zh.ReaderPrefRestore(prefValueText(zh, h.a.cfg, []string{"bg"}))
+	if err := h.tt.Focus(restoreLabel); err != nil {
+		t.Fatalf("focus bg restore button %q: %v", restoreLabel, err)
+	}
+	h.tt.Frame()
+
+	h.tt.Key(0, ui.KeyEnter)
+	h.tt.Frame()
+	h.tt.Advance(100 * time.Millisecond)
+	h.tt.Frame()
+
+	if h.a.prefsOverridden("bg") {
+		t.Fatal("bg restore button did not clear per-work override")
+	}
+	wantLabel := zh.ReaderBackgroundSwatch(zh.ReaderBackgroundBlack())
+	cur, ok := focusedAccess(h.tt)
+	if !ok {
+		t.Fatal("focus was lost (<none>) after restoring bg swatch")
+	}
+	if cur.Name != wantLabel {
+		t.Fatalf("focus after restoring bg moved to %q; want active global swatch %q", cur.Name, wantLabel)
+	}
+}
+
+func TestFocusModalOutsideClickPassesThrough(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 4
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.settle()
+
+	// Open Library filter with pointer, then click sidebar Browse: must both close the popover and navigate to Browse.
+	h.click(zh.LibraryFilter())
+	h.until("library filter open", func() bool { return h.a.filterOpen })
+	h.tt.Advance(200 * time.Millisecond)
+	h.tt.Frame()
+
+	h.click(zh.NavBrowse())
+	h.tt.Frame()
+	if h.a.filterOpen {
+		t.Fatal("clicking sidebar Browse did not close the library filter popover")
+	}
+	if h.a.section != sectionBrowse {
+		t.Fatalf("clicking sidebar Browse while library filter was open stayed on section %v; want %v", h.a.section, sectionBrowse)
+	}
+}
+
+func TestFocusModalMouseOpenedPopoversAllowBarAutohide(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.settle()
+
+	// Open settings with mouse and close via Escape -> must not focus toolbar button.
+	h.click(zh.ReaderSettings())
+	h.until("reader settings open", func() bool { return h.a.reader.pop == popSettings })
+	h.tt.Advance(200 * time.Millisecond)
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("reader settings closed", func() bool { return h.a.reader.pop == popNone })
+	h.tt.Advance(200 * time.Millisecond)
+	if h.tt.Focused(zh.ReaderSettings()) {
+		t.Fatal("mouse-opened reader settings unexpectedly restored focus to toolbar button")
+	}
+
+	// Open chapters with mouse and pick a chapter with mouse -> must not focus toolbar button.
+	h.click(zh.ReaderChapters())
+	h.until("chapter menu open", func() bool { return h.a.reader.pop == popChapters })
+	h.tt.Advance(200 * time.Millisecond)
+	h.click(h.a.reader.d.chapters[1].name)
+	h.until("chapter menu closed", func() bool { return h.a.reader.pop == popNone })
+	h.tt.Advance(200 * time.Millisecond)
+	if h.tt.Focused(zh.ReaderChapters()) {
+		t.Fatal("mouse-opened chapter menu unexpectedly restored focus to toolbar button")
+	}
+
+	// Moving pointer to center and waiting barIdle must auto-hide the toolbar without needing a click.
+	h.tt.MoveTo(ui.Point{X: 600, Y: 400})
+	h.tt.Frame()
+	h.tt.Advance(barIdle + 100*time.Millisecond)
+	h.tt.Frame()
+	if _, ok := h.tt.Find(zh.ReaderSettings()); ok {
+		t.Fatal("reader toolbar did not auto-hide after mouse-opened popovers closed")
+	}
+}
+
+func TestFocusModalInvalidFocusAnchorFallsBack(t *testing.T) {
+	open := false
+	showFocusAnchor := true
+	var motion popMotion
+	tt := newTester(func() {
+		themeScope(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(40), style.Gap(12)).Children(func() {
+				var anchor, focusAnchor, popBtn ui.Element
+				anchor = ui.Button("视觉锚点").OnClick(act(func() { open = !open }))
+				ui.Show(live(func() bool { return showFocusAnchor }), func() {
+					focusAnchor = ui.Button("独立焦点锚点").OnClick(act(func() { open = !open }))
+				})
+				popMorph(anchor, &open, &motion, popSource{
+					modal:       true,
+					focusAnchor: focusAnchor,
+					focusEnd:    func(bool) ui.Element { return popBtn },
+				}, sheetR,
+					func() ui.Placement { return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8} },
+					func(p ui.Element) { p.Label("测试浮层").Style(style.Width(200), style.Padding(12)) },
+					func() { popBtn = ui.Button("浮层按钮") },
+				)
+			})
+		})
+	})
+	defer tt.Close()
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+
+	if err := tt.Focus("独立焦点锚点"); err != nil {
+		t.Fatalf("focus focusAnchor: %v", err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.Frame()
+	if !open {
+		t.Fatal("test popover did not open")
+	}
+
+	// Unmount focusAnchor while popover is open; closing via Escape must fall back to anchor.
+	act(func() { showFocusAnchor = false })()
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.Frame()
+	if !tt.Focused("视觉锚点") {
+		got := "<none>"
+		if f, ok := focusedAccess(tt); ok {
+			got = f.Name
+		}
+		t.Fatalf("closing popover with invalid focusAnchor did not fall back to anchor (focused=%q)", got)
+	}
+}
+
+func TestFocusModalReaderSettingsDarkShot(t *testing.T) {
+	if os.Getenv("SUKIMI_FOCUS_SHOTS") == "" {
+		t.Skip("set SUKIMI_FOCUS_SHOTS to a directory to save screenshots")
+	}
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.tt.SetDark(true)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.settle()
+	if err := h.tt.Focus(zh.ReaderSettings()); err != nil {
+		t.Fatalf("focus settings trigger: %v", err)
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("reader settings open", func() bool { return h.a.reader.pop == popSettings })
+	h.tt.Advance(400 * time.Millisecond)
+	h.tt.Frame()
+	saveFocusShot(t, h.tt.Image(), "reader-settings-dark.png")
 }
