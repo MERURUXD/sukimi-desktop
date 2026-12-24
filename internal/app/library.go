@@ -1200,13 +1200,13 @@ func (b *pageBar) fade() float32 {
 	return clamp01((y - edge) / run)
 }
 
-// Bounds is not reactive, so read it in response to scroll position
-// or scroll extent changes.
+// LayoutBounds is not reactive, so read it in response to scroll position
+// or scroll extent changes. Bounds would include the offset of a page still sliding in, and keep it until the next scroll.
 func (b *pageBar) follow(ctrl ui.Element, s *ui.ScrollState) {
 	ui.Watch(func() float32 {
 		s.Y()
 		s.MaxY()
-		if r := ctrl.Bounds(); r.H > 0 {
+		if r := ctrl.LayoutBounds(); r.H > 0 {
 			return r.Y
 		}
 		return unmeasured
