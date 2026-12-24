@@ -769,7 +769,7 @@ func (a *app) scheduleReaderUpscale() {
 	if r.upscaleRev == 0 {
 		r.upscaleRev = 1
 	}
-	lo, hi := r.decodeWindow()
+	lo, hi := r.upscaleWindow()
 	lo, hi = max(0, lo), min(hi, len(r.pages)-1)
 	if a.upscale.sched != nil {
 		priorities := make(map[string]int)
@@ -879,7 +879,7 @@ func (a *app) lookupPageUpscale(r *reader, key pageKey, reload int, rev, gen uin
 		if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev || a.upscale.gen != gen {
 			return
 		}
-		if lo, hi := r.decodeWindow(); k < lo || k > hi {
+		if lo, hi := r.upscaleWindow(); k < lo || k > hi {
 			r.pages[k].clearUpscale()
 			return
 		}
@@ -994,7 +994,7 @@ func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, g
 		}
 		return
 	}
-	if lo, hi := r.decodeWindow(); k < lo || k > hi {
+	if lo, hi := r.upscaleWindow(); k < lo || k > hi {
 		return
 	}
 	if look != r.look && redo != nil {

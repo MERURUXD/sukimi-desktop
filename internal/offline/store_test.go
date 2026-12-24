@@ -1274,3 +1274,351 @@ func TestChapterDirPermissionsPrivate(t *testing.T) {
 		t.Fatalf("Published chapter dir perm = %04o, want 0700", got)
 	}
 }
+
+// blockFile replaces path with a non-empty directory so atomic renames and
+// removeFile fail reliably across platforms, returning a restore callback.
+func blockFile(t *testing.T, path string) func() {
+	t.Helper()
+	var orig []byte
+	hadOrig := false
+	if b, err := os.ReadFile(path); err == nil {
+		orig = b
+		hadOrig = true
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(path, "block"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	restored := false
+	restore := func() {
+		if restored {
+			return
+		}
+		restored = true
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+		if hadOrig {
+			if err := os.WriteFile(path, orig, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Cleanup(restore)
+	return restore
+}
+
+func TestCommitFirstDownloadManifestFailureRollsBackAndRetries(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := s.Begin(7, 71)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("page-0")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("page-11")); err != nil {
+		t.Fatal(err)
+	}
+
+	restore := blockFile(t, filepath.Join(s.mangaDir(7), mangaFile))
+	if err := w.Commit(200); err == nil {
+		t.Fatal("Commit succeeded despite blocked manga.json")
+	}
+	if s.Has(71) || s.Pages(71) != 0 || s.Usage() != 0 || s.Count() != 0 {
+		t.Fatalf("In-memory index changed after failed Commit: has=%v pages=%d usage=%d count=%d", s.Has(71), s.Pages(71), s.Usage(), s.Count())
+	}
+	if _, err := os.Stat(s.chapterDir(7, 71)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Failed first Commit left orphan chapter dir: %v", err)
+	}
+
+	restore()
+	re := open(t, root)
+	if re.Has(71) || re.Pages(71) != 0 || re.Usage() != 0 || re.Count() != 0 {
+		t.Fatalf("Reopened state differs after failed Commit: has=%v pages=%d usage=%d count=%d", re.Has(71), re.Pages(71), re.Usage(), re.Count())
+	}
+
+	saveChapter(t, s, 7, 71, "page-0", "page-11")
+	if !s.Has(71) || s.Pages(71) != 2 || s.Usage() != 13 {
+		t.Fatalf("Retry Commit did not persist: has=%v pages=%d usage=%d", s.Has(71), s.Pages(71), s.Usage())
+	}
+	re = open(t, root)
+	if !re.Has(71) || re.Pages(71) != 2 || re.Usage() != 13 {
+		t.Fatalf("Reopened state after retry Commit: has=%v pages=%d usage=%d", re.Has(71), re.Pages(71), re.Usage())
+	}
+	if b, err := re.Page(71, 1); err != nil || string(b) != "page-11" {
+		t.Fatalf("Page 1 after retry Commit = (%q, %v), want (%q, nil)", b, err, "page-11")
+	}
+}
+
+func TestCommitOverwriteManifestFailureRestoresOldCopyAndRetries(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "old-0")
+
+	w, err := s.Begin(7, 71)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("new-00")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("new-11")); err != nil {
+		t.Fatal(err)
+	}
+
+	restore := blockFile(t, filepath.Join(s.mangaDir(7), mangaFile))
+	if err := w.Commit(200); err == nil {
+		t.Fatal("Overwrite Commit succeeded despite blocked manga.json")
+	}
+	if !s.Has(71) || s.Pages(71) != 1 || s.Usage() != 5 || s.Count() != 1 {
+		t.Fatalf("In-memory index changed after failed overwrite Commit: has=%v pages=%d usage=%d count=%d", s.Has(71), s.Pages(71), s.Usage(), s.Count())
+	}
+	if b, err := s.Page(71, 0); err != nil || string(b) != "old-0" {
+		t.Fatalf("Old page 0 was not restored after failed overwrite Commit: (%q, %v)", b, err)
+	}
+	if _, err := s.Page(71, 1); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("New page 1 remained after failed overwrite Commit: %v", err)
+	}
+
+	restore()
+	re := open(t, root)
+	if !re.Has(71) || re.Pages(71) != 1 || re.Usage() != 5 {
+		t.Fatalf("Reopened state differs after failed overwrite Commit: has=%v pages=%d usage=%d", re.Has(71), re.Pages(71), re.Usage())
+	}
+	if b, err := re.Page(71, 0); err != nil || string(b) != "old-0" {
+		t.Fatalf("Reopened page 0 = (%q, %v), want (%q, nil)", b, err, "old-0")
+	}
+
+	saveChapter(t, s, 7, 71, "new-00", "new-11")
+	if !s.Has(71) || s.Pages(71) != 2 || s.Usage() != 12 {
+		t.Fatalf("Retry overwrite Commit failed: has=%v pages=%d usage=%d", s.Has(71), s.Pages(71), s.Usage())
+	}
+	re = open(t, root)
+	if !re.Has(71) || re.Pages(71) != 2 || re.Usage() != 12 {
+		t.Fatalf("Reopened state after retry overwrite Commit: has=%v pages=%d usage=%d", re.Has(71), re.Pages(71), re.Usage())
+	}
+	if b, err := re.Page(71, 1); err != nil || string(b) != "new-11" {
+		t.Fatalf("Reopened page 1 = (%q, %v), want (%q, nil)", b, err, "new-11")
+	}
+}
+
+func TestRecordPendingFailureLeavesMemoryUnchanged(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "p0")
+
+	p := Progress{Chapter: 71, Page: 2, Read: true, At: 300}
+	restore := blockFile(t, filepath.Join(s.dir, pendingFile))
+	if err := s.Record(p, true); err == nil {
+		t.Fatal("Record succeeded despite blocked pending.json")
+	}
+	if got := s.Pending(); len(got) != 0 {
+		t.Fatalf("Pending mutated after pending.json failure: %+v", got)
+	}
+	ms := s.Mangas()
+	if ms[0].LastRead != 0 || ms[0].Chapters[0].Read || ms[0].Chapters[0].LastPage != 0 || ms[0].Chapters[0].DoneAt != 0 {
+		t.Fatalf("Manga progress mutated after pending.json failure: %+v", ms[0])
+	}
+
+	restore()
+	re := open(t, root)
+	if len(re.Pending()) != 0 || re.Mangas()[0].Chapters[0].Read {
+		t.Fatalf("Reopened state differs from memory: pending=%+v manga=%+v", re.Pending(), re.Mangas()[0])
+	}
+
+	if err := s.Record(p, true); err != nil {
+		t.Fatalf("Retry Record failed: %v", err)
+	}
+	re = open(t, root)
+	if !slices.Equal(s.Pending(), []Progress{p}) || !slices.Equal(re.Pending(), []Progress{p}) {
+		t.Fatalf("Pending after retry: mem=%+v disk=%+v", s.Pending(), re.Pending())
+	}
+	if !s.Mangas()[0].Chapters[0].Read || !re.Mangas()[0].Chapters[0].Read || re.Mangas()[0].Chapters[0].DoneAt != 300 {
+		t.Fatalf("Chapter progress after retry: mem=%+v disk=%+v", s.Mangas()[0].Chapters[0], re.Mangas()[0].Chapters[0])
+	}
+}
+
+func TestRecordManifestFailureKeepsPendingAlignedAndRetriesIdempotently(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "p0")
+
+	p := Progress{Chapter: 71, Page: 4, Read: true, At: 400}
+	restore := blockFile(t, filepath.Join(s.mangaDir(7), mangaFile))
+	if err := s.Record(p, true); err == nil {
+		t.Fatal("Record succeeded despite blocked manga.json")
+	}
+	if !slices.Equal(s.Pending(), []Progress{p}) {
+		t.Fatalf("Pending should reflect persisted pending.json: got %+v", s.Pending())
+	}
+	if ch := s.Mangas()[0].Chapters[0]; ch.Read || ch.LastPage != 0 || ch.DoneAt != 0 {
+		t.Fatalf("Chapter progress mutated despite manga.json failure: %+v", ch)
+	}
+
+	restore()
+	re := open(t, root)
+	if !slices.Equal(re.Pending(), []Progress{p}) {
+		t.Fatalf("Reopened pending = %+v, want %+v", re.Pending(), []Progress{p})
+	}
+	if ch := re.Mangas()[0].Chapters[0]; ch.Read || ch.LastPage != 0 || ch.DoneAt != 0 {
+		t.Fatalf("Reopened chapter progress = %+v, want unread", ch)
+	}
+
+	if err := s.Record(p, true); err != nil {
+		t.Fatalf("Retry Record failed: %v", err)
+	}
+	if !slices.Equal(s.Pending(), []Progress{p}) {
+		t.Fatalf("Retry Record duplicated pending entry: %+v", s.Pending())
+	}
+	re = open(t, root)
+	if !slices.Equal(re.Pending(), []Progress{p}) {
+		t.Fatalf("Reopened pending after retry = %+v", re.Pending())
+	}
+	if ch := re.Mangas()[0].Chapters[0]; !ch.Read || ch.LastPage != 4 || ch.DoneAt != 400 {
+		t.Fatalf("Reopened chapter progress after retry = %+v", ch)
+	}
+}
+
+func TestSettleWriteFailurePreservesPendingSliceAndRetries(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	p1 := Progress{Chapter: 71, Page: 1, At: 10}
+	p2 := Progress{Chapter: 72, Page: 2, At: 20}
+	if err := s.Record(p1, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Record(p2, true); err != nil {
+		t.Fatal(err)
+	}
+
+	restore := blockFile(t, filepath.Join(s.dir, pendingFile))
+	if err := s.Settle(p1); err == nil {
+		t.Fatal("Settle succeeded despite blocked pending.json")
+	}
+	want := []Progress{p1, p2}
+	if got := s.Pending(); !slices.Equal(got, want) {
+		t.Fatalf("Pending mutated after failed Settle: got %+v, want %+v", got, want)
+	}
+
+	restore()
+	re := open(t, root)
+	if got := re.Pending(); !slices.Equal(got, want) {
+		t.Fatalf("Reopened pending = %+v, want %+v", got, want)
+	}
+
+	if err := s.Settle(p1); err != nil {
+		t.Fatalf("Retry Settle failed: %v", err)
+	}
+	re = open(t, root)
+	if !slices.Equal(s.Pending(), []Progress{p2}) || !slices.Equal(re.Pending(), []Progress{p2}) {
+		t.Fatalf("Pending after retry Settle: mem=%+v disk=%+v", s.Pending(), re.Pending())
+	}
+}
+
+func TestPutMangaWriteFailurePreservesIndexAndRetries(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "p0")
+
+	// Updating an existing title must not mutate memory on saveManga failure.
+	updated := work()
+	updated.Title = "新标题"
+	updated.Chapters = append(updated.Chapters, Chapter{ID: 74, Order: 4, Name: "第 4 话"})
+	restoreExisting := blockFile(t, filepath.Join(s.mangaDir(7), mangaFile))
+	if err := s.PutManga(updated, 2); err == nil {
+		t.Fatal("PutManga update succeeded despite blocked manga.json")
+	}
+	if s.Mangas()[0].Title != "雨巷" || s.MangaOf(74) != 0 {
+		t.Fatalf("Existing manga mutated after failed PutManga: title=%q mangaOf74=%d", s.Mangas()[0].Title, s.MangaOf(74))
+	}
+	restoreExisting()
+	re := open(t, root)
+	if re.Mangas()[0].Title != "雨巷" || re.MangaOf(74) != 0 {
+		t.Fatalf("Reopened existing manga differs: title=%q mangaOf74=%d", re.Mangas()[0].Title, re.MangaOf(74))
+	}
+	if err := s.PutManga(updated, 2); err != nil {
+		t.Fatalf("Retry PutManga update failed: %v", err)
+	}
+	if re = open(t, root); re.Mangas()[0].Title != "新标题" || re.MangaOf(74) != 7 {
+		t.Fatalf("Reopened updated manga = title=%q mangaOf74=%d", re.Mangas()[0].Title, re.MangaOf(74))
+	}
+
+	// Adding a new title must not add it to s.idx.Mangas on saveManga failure.
+	second := Manga{ID: 8, Title: "青石", Chapters: []Chapter{{ID: 81, Order: 1, Name: "第 1 话"}}}
+	restoreNew := blockFile(t, filepath.Join(s.mangaDir(8), mangaFile))
+	if err := s.PutManga(second, 3); err == nil {
+		t.Fatal("PutManga insert succeeded despite blocked manga.json")
+	}
+	if s.Tracks(8) || s.MangaOf(81) != 0 {
+		t.Fatalf("New manga tracked in memory after failed PutManga: tracks=%v mangaOf81=%d", s.Tracks(8), s.MangaOf(81))
+	}
+	restoreNew()
+	re = open(t, root)
+	if re.Tracks(8) {
+		t.Fatal("Reopened store should not track failed PutManga insert")
+	}
+	if err := s.PutManga(second, 3); err != nil {
+		t.Fatalf("Retry PutManga insert failed: %v", err)
+	}
+	if !s.Tracks(8) || !open(t, root).Tracks(8) {
+		t.Fatal("New manga not tracked after retry PutManga")
+	}
+}
+
+func TestSaveCoverManifestFailurePreservesHasCoverAndRetries(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+
+	restore := blockFile(t, filepath.Join(s.mangaDir(7), mangaFile))
+	if err := s.SaveCover(7, []byte("cover-data")); err == nil {
+		t.Fatal("SaveCover succeeded despite blocked manga.json")
+	}
+	if s.HasCover(7) {
+		t.Fatal("HasCover became true after saveManga failed")
+	}
+
+	restore()
+	if open(t, root).HasCover(7) {
+		t.Fatal("Reopened HasCover should remain false after failed SaveCover")
+	}
+
+	if err := s.SaveCover(7, []byte("cover-data")); err != nil {
+		t.Fatalf("Retry SaveCover failed: %v", err)
+	}
+	if !s.HasCover(7) || !open(t, root).HasCover(7) {
+		t.Fatal("HasCover should be true after retry SaveCover")
+	}
+	if b, err := s.Cover(7); err != nil || string(b) != "cover-data" {
+		t.Fatalf("Cover after retry = (%q, %v)", b, err)
+	}
+}

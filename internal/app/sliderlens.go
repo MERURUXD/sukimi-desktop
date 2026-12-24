@@ -10,11 +10,11 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// Slider lens variants follow the app material in glassStyleNow and the system Reduce Transparency preference.
+// Slider lens variants follow the app material in glassStyleNow and the system Reduce Transparency and High Contrast preferences.
 type sliderLensKind uint8
 
 const (
-	sliderLensSolid    sliderLensKind = iota // Solid or reduced transparency: use an opaque thumb without sampling the backdrop.
+	sliderLensSolid    sliderLensKind = iota // Solid, reduced transparency, or high contrast: use an opaque thumb without sampling the backdrop.
 	sliderLensMagnify                        // Frosted mode: web-style translucent magnifying capsule without chromatic refraction.
 	sliderLensStandard                       // Standard MyGo glass: clear refracting lens, without dispersion or Liquid Glass tuning.
 	sliderLensRegular                        // Regular clear glass, without the legacy lens's additional dispersion or fixed highlights.
@@ -23,12 +23,12 @@ const (
 
 func sliderLensMode(p *ui.Painter) sliderLensKind {
 	prefs := kitPainterPrefs(p)
-	if prefs.ReduceTransparency {
+	if prefs.ReduceTransparency || prefs.HighContrast {
 		return sliderLensSolid
 	}
 	switch glassStyleNow {
 	case glassRegular:
-		if prefs.HighContrast || (!p.Accelerated() && !glassShaderOnCPU) {
+		if !p.Accelerated() && !glassShaderOnCPU {
 			return sliderLensSolid
 		}
 		return sliderLensRegular
@@ -65,7 +65,7 @@ type sliderLensParams struct {
 // The legacy reference adds center magnification, edge Snell refraction and dispersion, directional highlights, and pointer or settling light.
 // Standard MyGo glass refracts and adds interactive lighting without dispersion.
 // Frosted uses a translucent magnifying capsule with interactive lighting but no chromatic refraction.
-// For solid or reduced transparency, skip the lens so the caller keeps the solid thumb.
+// For solid, reduced transparency, or high contrast, skip the lens so the caller keeps the solid thumb.
 func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	lift := min(max(params.lift, 0), 1)
 	alpha := min(max(params.alpha, 0), 1)
@@ -173,9 +173,6 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 			tone = [2]float32{1 + 0.02*opt, 1 + 0.03*opt}
 			rimLight = [3]float32{0.28 * (0.25 + 0.75*lift), 0.20 * (0.35 + 0.65*lift), 0.12 * lift}
 		}
-	}
-	if kitPainterPrefs(p).HighContrast {
-		rimLight[1] = min(rimLight[1]+0.25*alpha, 1)
 	}
 
 	drawArea := area

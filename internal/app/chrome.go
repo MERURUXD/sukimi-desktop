@@ -102,7 +102,9 @@ func (a *app) dragStrip() {
 		ui.Box().Key("dragStrip").DragWindow().Style(
 			s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(live(a.capsRoom)),
 			s.Height(live(func() s.Length {
-				if a.section == sectionSettings && a.settingsPage != "" {
+				// The library's title row starts under the strip and has controls. Scrolled away, its floating bar drags the window.
+				library := a.section == sectionLib && a.shownDetail() == nil && a.hasShelfItems() && !a.shelfStuck()
+				if library || a.section == sectionSettings && a.settingsPage != "" {
 					return s.Px(shelfTop)
 				}
 				return s.Px(dragH)

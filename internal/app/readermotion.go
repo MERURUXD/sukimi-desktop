@@ -410,6 +410,7 @@ func (a *app) leaveReader() {
 	a.syncWidgets()
 	a.readerClosedSync()
 	a.requestReaderFocusRestore()
+	a.releaseMemorySoon()
 }
 
 func (a *app) closeReader() {

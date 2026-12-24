@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -429,4 +430,50 @@ func TestReaderPanelPicksKeepPanelOpen(t *testing.T) {
 		t.Fatalf("The tap zones chosen in the panel did not persist: %q", got)
 	}
 	saveShot(t, h, "reader-panel-picks.png")
+}
+
+func TestReaderSettingsTabHeight(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.tt.Resize(1000, 960)
+	h.settle()
+	h.click(zh.ReaderSettings())
+	h.until("settings open", func() bool { return h.a.reader.setMotion.phase == popOpen })
+	h.settle()
+	footer := func() float32 {
+		t.Helper()
+		rect, ok := h.tt.Find(zh.ReaderWorkFollowsGlobal())
+		if !ok {
+			t.Fatal("Missing settings footer")
+		}
+		return rect.Y
+	}
+	short := footer()
+	panelTab(h, zh.ReaderTabPicture())
+	h.tt.Advance(50 * time.Millisecond)
+	mid := footer()
+	h.settle()
+	tall := footer()
+	if !(short < mid && mid < tall) {
+		t.Fatalf("Expected gradual expansion: %v -> %v -> %v", short, mid, tall)
+	}
+	panelTab(h, zh.ReaderTabReading())
+	h.tt.Advance(50 * time.Millisecond)
+	back := footer()
+	if !(short < back && back < tall) {
+		t.Fatalf("Expected gradual collapse, got %v", back)
+	}
+	panelTab(h, zh.ReaderTabPicture())
+	if y := footer(); y <= short || y >= tall {
+		t.Fatalf("Reversal jumped to %v", y)
+	}
+	h.settle()
+	if y := footer(); y != tall {
+		t.Fatalf("Reversal ended at %v, want %v", y, tall)
+	}
+	setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: true})
+	panelTab(h, zh.ReaderTabReading())
+	if y := footer(); y != short {
+		t.Fatalf("Reduced motion left footer at %v, want %v", y, short)
+	}
 }

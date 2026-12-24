@@ -77,6 +77,7 @@ type awayState struct {
 func (a *app) leaveWindow() {
 	a.windowAway = true
 	a.syncAwake()
+	a.releaseMemorySoon()
 	w := &a.awayState
 	if w.away || a.screen != screenMain || a.marks.user == nil {
 		return
