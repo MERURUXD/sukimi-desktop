@@ -682,7 +682,7 @@ func (a *app) shelfMenuButton(key string, b ui.Element, at s.Anchor, src popSour
 			keys.tab(back)
 		}
 	}
-	popMorph(b, &m.open, &m.motion, src, menuR, func() ui.Placement { return morphPlacement(b, at) }, func(p ui.Element) {
+	popMorph(b, &m.open, &m.motion, src, menuR, func() ui.Placement { return morphPlacement(&m.motion, b, at) }, func(p ui.Element) {
 		p.Label(locales.In(c.Locale()).ShelfPutOn()).Style(s.Width(shelfMenuW), s.MaxHeight(shelfMenuMaxH))
 		ui.OnCleanup(func() {
 			if !m.open && m.motion.closed() && a.menus[key] == m {

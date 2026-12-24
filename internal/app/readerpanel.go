@@ -33,7 +33,10 @@ func (a *app) readerSettingsBodyWithFocus(focusEnd *func(last bool) ui.Element) 
 		a.readerScopeBar()
 		capsuleTabsWith(&a.readerTab, capsuleTabsOpts{Size: sizeSM, Fill: true}, m.ReaderTabReading(), m.ReaderTabPicture(), m.ReaderTabControls()).
 			Label(m.ReaderSettingsTabs()).Style(style.Margin(0, 0, 2, 0))
-		ui.ScrollView().Style(style.MaxHeight(live(func() float32 { return max(160, r.viewH-340) })), barLane(0, panelPad-1)).Children(func() {
+		ui.ScrollView().Style(
+			style.MaxHeight(live(func() float32 { return max(160, r.viewH-340) })), barLane(0, panelPad-1),
+			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: kitSpringSettle.Duration, Ease: kitEaseOut}, Height: true}),
+		).Children(func() {
 			ui.DynamicOn(live(func() int { return a.readerTab }), func(tab int) {
 				ui.Column().Style(style.Gap(10)).Children(func() {
 					switch tab {

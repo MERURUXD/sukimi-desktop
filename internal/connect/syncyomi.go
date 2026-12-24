@@ -1,9 +1,12 @@
 package connect
 
 import (
+	"bytes"
 	"context"
+	"maps"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/MERURUXD/shiki"
 )
@@ -29,7 +32,8 @@ func (d *Dialer) LocalSync() LocalSync {
 }
 
 // OnLocalWrite replaces the callback that runs, on the request goroutine,
-// after the embedded library commits a write that SyncYomi would exchange.
+// after the embedded library commits a write that SyncYomi would exchange and
+// before the caller receives the response.
 // SyncYomi applies remote changes in the host, outside the HTTP handler, so
 // a merge never reports itself. Pass nil to stop notifications.
 func (d *Dialer) OnLocalWrite(fn func()) {
@@ -67,22 +71,45 @@ func syncedWrite(r *http.Request) bool {
 	return false
 }
 
-type statusWriter struct {
-	http.ResponseWriter
-	code    int
-	written bool
+// heldResponse keeps a synced write's response until the handler returns, so
+// the host hears of the commit before the caller sees the result. Without it
+// the in-process transport hands the body to the caller first, and a follow-up
+// step could run before the notification. These routes answer with small JSON
+// bodies and never flush.
+type heldResponse struct {
+	w      http.ResponseWriter
+	header http.Header
+	code   int
+	body   bytes.Buffer
+	wrote  bool
 }
 
-func (w *statusWriter) WriteHeader(code int) {
-	if !w.written {
-		w.code, w.written = code, true
+func holdResponse(w http.ResponseWriter) *heldResponse {
+	return &heldResponse{w: w, header: http.Header{}, code: http.StatusOK}
+}
+
+func (h *heldResponse) Header() http.Header { return h.header }
+
+func (h *heldResponse) WriteHeader(code int) {
+	if !h.wrote {
+		h.code, h.wrote = code, true
 	}
-	w.ResponseWriter.WriteHeader(code)
 }
 
-func (w *statusWriter) Write(b []byte) (int, error) {
-	w.written = true
-	return w.ResponseWriter.Write(b)
+func (h *heldResponse) Write(b []byte) (int, error) {
+	h.wrote = true
+	return h.body.Write(b)
 }
 
-func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+// SetReadDeadline keeps the request body's deadline reachable through
+// http.ResponseController, as it was without the hold.
+func (h *heldResponse) SetReadDeadline(t time.Time) error {
+	return http.NewResponseController(h.w).SetReadDeadline(t)
+}
+
+// send passes the held response on.
+func (h *heldResponse) send() {
+	maps.Copy(h.w.Header(), h.header)
+	h.w.WriteHeader(h.code)
+	_, _ = h.w.Write(h.body.Bytes())
+}

@@ -177,11 +177,12 @@ func (d *Dialer) serveLocal(w http.ResponseWriter, r *http.Request) {
 		srv.Handler().ServeHTTP(w, r)
 		return
 	}
-	sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
-	srv.Handler().ServeHTTP(sw, r)
-	if sw.code < 300 {
+	hw := holdResponse(w)
+	srv.Handler().ServeHTTP(hw, r)
+	if hw.code < 300 {
 		(*fn)()
 	}
+	hw.send()
 }
 
 // StopLocal stops accepting requests and waits for active requests, subject

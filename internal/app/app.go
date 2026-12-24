@@ -135,6 +135,8 @@ type app struct {
 	shelfList            legacyListState
 	shelfCols            int
 	shelfBar             pageBar
+	sideShelf            sideShelfState
+	tabCache             tabCache
 	shelfSearch          ui.Element
 	coverJobs            chan<- coverJob
 	offlineCoverJobs     chan<- offlineCoverJob
@@ -307,9 +309,11 @@ type app struct {
 	offlineOrphans offlineOrphans
 	// An empty cacheRoot keeps covers and page images off disk (tests and demos); nil snaps disables local snapshots.
 	cacheRoot string
-	storage   storageView
-	pageCache pageCache
-	snaps     *localsnap.Store
+	// releaseMemory returns freed memory to the system shortly; nil in tests.
+	releaseMemory func()
+	storage       storageView
+	pageCache     pageCache
+	snaps         *localsnap.Store
 	// libraryStale means the library still shows its saved snapshot and cannot be edited until fresh data arrives.
 	libraryStale bool
 	upscale      upscaleState
@@ -427,6 +431,7 @@ func (a *app) resetSession() {
 	a.shelf.query, a.shelf.key = "", allShelves
 	a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, false, popMotion{}, false, nil
 	a.shelfBar = pageBar{}
+	a.sideShelf, a.tabCache = sideShelfState{}, tabCache{}
 	a.libraryWriting, a.libraryPending = false, false
 	a.libraryAdd = nil
 	a.categoryManager = nil

@@ -308,6 +308,11 @@ const (
 	keepBehind   = 2 // Screens of original bytes kept behind the current screen.
 	decodeBehind = 2 // Decoded pages kept behind the current screen.
 	decodeAhead  = 4 // Maximum decoded pages kept ahead of the current screen.
+	// Bitmaps beyond the current screen also have to fit these budgets, or large pages would hold hundreds of MB.
+	// One screen on each side stays regardless of size, so a single page turn never waits for a decode.
+	decodeBudget  = 96 << 20
+	upscaleBudget = 128 << 20
+	upscaleArea   = 4 // Every upscaling model doubles both dimensions.
 	// Cap in-flight loads before starting background work. Pages on the current screen can bypass the cap.
 	loadLimit    = 6
 	maxZoom      = 5
@@ -840,8 +845,66 @@ func (r *reader) window() (lo, hi int) {
 
 // decodeWindow bounds retained bitmaps; decoded images use a tighter window than the original bytes.
 func (r *reader) decodeWindow() (lo, hi int) {
+	return r.fitWindow(decodeBudget, 1)
+}
+
+// upscaleWindow bounds upscaled bitmaps. Its budget per page area is smaller, so it stays within decodeWindow.
+// Pages leaving it reload from the disk cache.
+func (r *reader) upscaleWindow() (lo, hi int) {
+	return r.fitWindow(upscaleBudget, upscaleArea)
+}
+
+// fitWindow extends the shown range within decodeBehind and decodeAhead while the added pages fit budget.
+// A page costs its decoded size times area. It keeps one screen on each side, then favors pages ahead.
+func (r *reader) fitWindow(budget, area int) (lo, hi int) {
 	first, last := r.shownRange()
-	return first - decodeBehind, last + min(r.preload*r.perScreen(), decodeAhead)
+	minLo, maxHi := first-decodeBehind, last+min(r.preload*r.perScreen(), decodeAhead)
+	lo, hi = max(minLo, first-r.perScreen()), min(maxHi, last+r.perScreen())
+	guess := r.decodedBytes(first, 0)
+	cost := func(i int) int { return area * r.decodedBytes(i, guess) }
+	for i := lo; i <= hi; i++ {
+		if i < first || i > last {
+			budget -= cost(i)
+		}
+	}
+	for lo > minLo || hi < maxHi {
+		next := hi + 1
+		if hi == maxHi || lo > minLo && hi-last > first-lo+1 {
+			next = lo - 1
+		}
+		if budget -= cost(next); budget < 0 {
+			break
+		}
+		lo, hi = min(lo, next), max(hi, next)
+	}
+	return lo, hi
+}
+
+// decodedBytes returns the bitmap size of page i, guess until its dimensions are known, or 0 outside the loaded pages.
+func (r *reader) decodedBytes(i, guess int) int {
+	if i < 0 || i >= len(r.pages) {
+		return 0
+	}
+	p := &r.pages[i]
+	if p.aspect <= 0 || p.width <= 0 {
+		return guess
+	}
+	return int(4 * float64(p.width) * float64(p.width) / float64(p.aspect))
+}
+
+// trimBitmaps drops the bitmaps outside their windows. Call it after the shown range or page dimensions change.
+func (r *reader) trimBitmaps() {
+	dlo, dhi := r.decodeWindow()
+	ulo, uhi := r.upscaleWindow()
+	for i := range r.pages {
+		p := &r.pages[i]
+		if i < dlo || i > dhi {
+			p.image = nil
+		}
+		if i < ulo || i > uhi {
+			p.clearUpscale()
+		}
+	}
 }
 
 func (a *app) readerMoved() { a.readerShift(true) }
@@ -860,17 +923,12 @@ func (a *app) readerShift(input bool) {
 		r.pinEnd = false
 	}
 	lo, hi := r.window()
-	dlo, dhi := r.decodeWindow()
 	for i := range r.pages {
-		p := &r.pages[i]
-		if i < dlo || i > dhi {
-			p.image = nil
-			p.clearUpscale()
-		}
 		if i < lo || i > hi {
-			p.data = nil
+			r.pages[i].data = nil
 		}
 	}
+	r.trimBitmaps()
 	a.followRoute()
 	a.recheckReadAheadSources()
 	a.holdOpenChapters()
@@ -1076,6 +1134,7 @@ func (a *app) loadPage(i int, look pageLook) {
 			if keep {
 				p.data = data
 			}
+			r.trimBitmaps() // Pages can arrive in any order, and these dimensions may shrink the windows around earlier ones.
 			if dlo, dhi := r.decodeWindow(); k >= dlo && k <= dhi {
 				p.image, p.look = shown.bmp, look
 				if look == r.look {

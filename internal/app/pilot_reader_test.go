@@ -214,14 +214,14 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	}
 	// Background swatches are under Display; the prefetch stepper is under Controls.
 	tt.Click(m.ReaderTabPicture())
-	tt.Frame()
+	tt.Advance(kitSpringSettle.Duration)
 	tt.Click(m.ReaderBackgroundSwatch(m.ReaderBackgroundBlack()))
 	tt.Frame()
 	if a.rc().readerBg() != "black" {
 		t.Fatalf("Could not change the background swatch: got %q", a.rc().readerBg())
 	}
 	tt.Click(m.ReaderTabControls())
-	tt.Frame()
+	tt.Advance(kitSpringSettle.Duration)
 	beforePreload := a.cfg.readerPreload()
 	tt.Click(m.ReaderIncreasePreloadScreen())
 	tt.Frame()
