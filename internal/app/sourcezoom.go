@@ -23,6 +23,14 @@ type sourceZoom struct {
 // zoomPageAnim holds the page back until the name has crossed the rows on its way, or the two texts would overlap.
 var zoomPageAnim = ui.Animation{Duration: 200 * time.Millisecond, Delay: 140 * time.Millisecond, Ease: kitEaseOut}
 
+// Later rows of the page follow the top row in, one after another. They start once the page begins to show, as most of
+// the movement comes early.
+const (
+	zoomRowDelay   = 160 * time.Millisecond
+	zoomRowStagger = 60 * time.Millisecond
+	zoomRowRise    = 28
+)
+
 // zoomHoldFrames is how long the parts rest at the destination before the page takes over. MyGo takes about three frames
 // to settle text that was being scaled.
 const zoomHoldFrames = 4
@@ -192,6 +200,20 @@ func (a *app) startSourceZoom(p *sourcePage, enter bool) {
 		}
 	}
 	a.zoom = z
+}
+
+// riseWithZoom brings in a later row of the page being entered from below, each after the one above it. Its covers have no
+// place to fly from, and only fading them in would leave them still beside the moving top row.
+func (a *app) riseWithZoom(row ui.Element, idx int) {
+	z := a.zoom
+	if z == nil || !z.enter || len(z.covers) == 0 || idx == 0 {
+		return
+	}
+	since := z.start
+	if since.IsZero() {
+		since = ui.Current().Now() // Built in the same pass as the transition, which has not started its clock yet.
+	}
+	rise(row, since, zoomRowDelay+time.Duration(idx-1)*zoomRowStagger, zoomRowRise)
 }
 
 // onScreen reports whether any of r shows beside the sidebar.

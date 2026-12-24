@@ -288,7 +288,9 @@ func (a *app) sourceView(p *sourcePage) {
 					mark cardMark
 				}
 				cols := max(r.cols, 1)
-				ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start)).Children(func() {
+				row := ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start))
+				a.riseWithZoom(row, r.idx)
+				row.Children(func() {
 					for k := range cols {
 						i := r.idx*cols + k
 						ui.DynamicOn(live(func() card {

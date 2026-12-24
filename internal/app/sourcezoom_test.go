@@ -132,6 +132,31 @@ func TestSourceZoomInAndOut(t *testing.T) {
 	checkZoomLands(t, h, p.cols)
 }
 
+// Rows below the top one come in from below, one after another.
+func TestSourceZoomRowsRiseInTurn(t *testing.T) {
+	h, _ := zoomHarness(t)
+	h.tt.Resize(testerW, 1400)
+	h.settle()
+	p := h.openPinned()
+	y := func(row int) float32 {
+		t.Helper()
+		card, ok := h.tt.AccessNamed(zh.BrowseCardOpenLabel(p.items[row*p.cols].title))
+		if !ok {
+			t.Fatalf("row %d is not shown", row)
+		}
+		return card.Bounds.Y
+	}
+	h.tt.Advance(260 * time.Millisecond)
+	h.tt.Frame()
+	mid := []float32{y(0), y(1), y(2)}
+	h.tt.Advance(time.Second)
+	h.tt.Frame()
+	off := []float32{mid[0] - y(0), mid[1] - y(1), mid[2] - y(2)}
+	if off[0] != 0 || off[1] <= 0 || off[2] <= off[1] || off[2] > zoomRowRise {
+		t.Errorf("offsets of the first rows midway: %v", off)
+	}
+}
+
 // Sources without a strip have only their name to carry.
 func TestSourceZoomFromListRow(t *testing.T) {
 	heavyTest(t)
