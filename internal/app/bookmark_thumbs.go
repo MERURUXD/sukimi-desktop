@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"sync"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/egoist/mygo/ui"
 )
@@ -36,20 +38,182 @@ type bmThumbJob struct {
 	seq       uint64
 }
 
+type chPagesFlight struct {
+	done    chan struct{}
+	cancel  context.CancelFunc
+	pages   []string
+	err     error
+	waiters int
+}
+
 type bmThumbCache struct {
-	entries    map[bookmarkmedia.Key]*bmThumbEntry
-	totalBytes int
-	seq        uint64
-	seenSeq    uint64
-	rev        uint64
-	inFlight   int
-	queue      []bmThumbJob
-	chPages    map[int][]string
+	entries        map[bookmarkmedia.Key]*bmThumbEntry
+	totalBytes     int
+	seq            uint64
+	seenSeq        uint64
+	rev            uint64
+	inFlight       int
+	queue          []bmThumbJob
+	chPages        map[int][]string
+	chPagesSeen    map[int]uint64
+	chPagesMu      sync.Mutex
+	chPagesFlights map[int]*chPagesFlight
+	chPagesClosed  bool
 }
 
 func (c *bmThumbCache) touchSeen(e *bmThumbEntry) {
 	c.seenSeq++
 	e.seenSeq = c.seenSeq
+}
+
+func (c *bmThumbCache) touchChapterPages(chID int) {
+	if c.chPagesSeen == nil {
+		c.chPagesSeen = map[int]uint64{}
+	}
+	c.seenSeq++
+	c.chPagesSeen[chID] = c.seenSeq
+}
+
+func (c *bmThumbCache) cachedChapterPages(chID int) []string {
+	if len(c.chPages[chID]) == 0 {
+		return nil
+	}
+	c.touchChapterPages(chID)
+	return slices.Clone(c.chPages[chID])
+}
+
+func (c *bmThumbCache) setChapterPages(chID int, pages []string) {
+	if chID <= 0 || len(pages) == 0 {
+		return
+	}
+	if c.chPages == nil {
+		c.chPages = map[int][]string{}
+	}
+	c.chPages[chID] = pages
+	c.touchChapterPages(chID)
+}
+
+func (c *bmThumbCache) pruneChapterPages() {
+	if len(c.chPages) == 0 {
+		return
+	}
+	referenced := make(map[int]struct{}, len(c.entries)+len(c.queue))
+	for k := range c.entries {
+		referenced[k.ChapterID] = struct{}{}
+	}
+	for _, j := range c.queue {
+		referenced[j.key.ChapterID] = struct{}{}
+	}
+	c.chPagesMu.Lock()
+	for chID := range c.chPagesFlights {
+		referenced[chID] = struct{}{}
+	}
+	c.chPagesMu.Unlock()
+
+	for chID := range c.chPages {
+		if _, ok := referenced[chID]; !ok {
+			delete(c.chPages, chID)
+			delete(c.chPagesSeen, chID)
+		}
+	}
+	if len(c.chPages) <= bmThumbMaxEntries {
+		return
+	}
+	type chVictim struct {
+		id      int
+		seenSeq uint64
+	}
+	victims := make([]chVictim, 0, len(c.chPages))
+	for chID := range c.chPages {
+		victims = append(victims, chVictim{id: chID, seenSeq: c.chPagesSeen[chID]})
+	}
+	slices.SortFunc(victims, func(x, y chVictim) int {
+		if d := cmp.Compare(x.seenSeq, y.seenSeq); d != 0 {
+			return d
+		}
+		return cmp.Compare(x.id, y.id)
+	})
+	for _, v := range victims {
+		if len(c.chPages) <= bmThumbMaxEntries {
+			break
+		}
+		delete(c.chPages, v.id)
+		delete(c.chPagesSeen, v.id)
+	}
+}
+
+func (c *bmThumbCache) fetchChapterPages(
+	sessionCtx context.Context,
+	reqCtx context.Context,
+	conn backend.Conn,
+	chID int,
+	wg *sync.WaitGroup,
+) ([]string, error) {
+	if reqCtx.Err() != nil {
+		return nil, reqCtx.Err()
+	}
+	if conn == nil || chID <= 0 || sessionCtx == nil {
+		return nil, nil
+	}
+	c.chPagesMu.Lock()
+	if c.chPagesClosed {
+		c.chPagesMu.Unlock()
+		return nil, context.Canceled
+	}
+	f := c.chPagesFlights[chID]
+	if f == nil {
+		// Derive the shared flight context from sessionCtx rather than reqCtx so
+		// canceling a single bookmark does not abort sibling waiters in the same chapter.
+		flightCtx, flightCancel := context.WithCancel(sessionCtx)
+		f = &chPagesFlight{
+			done:    make(chan struct{}),
+			cancel:  flightCancel,
+			waiters: 1,
+		}
+		if c.chPagesFlights == nil {
+			c.chPagesFlights = map[int]*chPagesFlight{}
+		}
+		c.chPagesFlights[chID] = f
+		if wg != nil {
+			wg.Add(1)
+		}
+		c.chPagesMu.Unlock()
+		go func() {
+			defer func() {
+				flightCancel()
+				c.chPagesMu.Lock()
+				if c.chPagesFlights[chID] == f {
+					delete(c.chPagesFlights, chID)
+				}
+				c.chPagesMu.Unlock()
+				close(f.done)
+				if wg != nil {
+					wg.Done()
+				}
+			}()
+			pages, err := conn.ChapterPages(flightCtx, chID)
+			if err == nil && len(pages) > 0 {
+				f.pages = pages
+			} else {
+				f.err = err
+			}
+		}()
+	} else {
+		f.waiters++
+		c.chPagesMu.Unlock()
+	}
+	select {
+	case <-f.done:
+		if reqCtx.Err() != nil {
+			return nil, reqCtx.Err()
+		}
+		if f.err != nil || len(f.pages) == 0 {
+			return nil, f.err
+		}
+		return slices.Clone(f.pages), nil
+	case <-reqCtx.Done():
+		return nil, reqCtx.Err()
+	}
 }
 
 func workIDForDetail(d *detail) int64 {
@@ -68,8 +232,10 @@ func workIDForDetail(d *detail) int64 {
 func (a *app) ensureBookmarkThumbs() *bmThumbCache {
 	if a.bmThumbs == nil {
 		a.bmThumbs = &bmThumbCache{
-			entries: map[bookmarkmedia.Key]*bmThumbEntry{},
-			chPages: map[int][]string{},
+			entries:        map[bookmarkmedia.Key]*bmThumbEntry{},
+			chPages:        map[int][]string{},
+			chPagesSeen:    map[int]uint64{},
+			chPagesFlights: map[int]*chPagesFlight{},
 		}
 	}
 	return a.bmThumbs
@@ -93,9 +259,19 @@ func (a *app) resetBookmarkThumbs() {
 			e.cancel = nil
 		}
 	}
+	c.chPagesMu.Lock()
+	c.chPagesClosed = true
+	for chID, f := range c.chPagesFlights {
+		if f.cancel != nil {
+			f.cancel()
+		}
+		delete(c.chPagesFlights, chID)
+	}
+	c.chPagesMu.Unlock()
 	c.entries = nil
 	c.queue = nil
 	c.chPages = nil
+	c.chPagesSeen = nil
 	a.bmThumbs = nil
 }
 
@@ -125,6 +301,7 @@ func (a *app) evictBookmarkThumbs(keys ...bookmarkmedia.Key) {
 		_, rm := drop[j.key]
 		return rm
 	})
+	c.pruneChapterPages()
 	if changed {
 		c.rev++
 	}
@@ -142,6 +319,7 @@ func (a *app) clearFailedBookmarkThumbsForManga(mangaID int) {
 			changed = true
 		}
 	}
+	c.pruneChapterPages()
 	if changed {
 		c.rev++
 	}
@@ -222,10 +400,7 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 	seq := c.seq
 	reqCtx, cancel := context.WithCancel(ctx)
 	existing := c.entries[key]
-	var cachedPages []string
-	if len(c.chPages[chID]) > 0 {
-		cachedPages = slices.Clone(c.chPages[chID])
-	}
+	cachedPages := c.cachedChapterPages(chID)
 	if existing == nil {
 		e := &bmThumbEntry{loading: true, seq: seq, cancel: cancel}
 		c.touchSeen(e)
@@ -275,7 +450,7 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 			if len(data) == 0 && !chMissing && conn != nil && reqCtx.Err() == nil {
 				pages := cachedPages
 				if len(pages) == 0 {
-					if p, err := conn.ChapterPages(reqCtx, chID); err == nil && len(p) > 0 {
+					if p, err := c.fetchChapterPages(ctx, reqCtx, conn, chID, &a.bmMediaWork); err == nil && len(p) > 0 {
 						pages = p
 						fetchedPages = p
 					}
@@ -303,10 +478,11 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 				return
 			}
 			if len(fetchedPages) > 0 {
-				c.chPages[chID] = fetchedPages
+				c.setChapterPages(chID, fetchedPages)
 			}
 			cur := c.entries[key]
 			if cur == nil || cur.seq != seq {
+				c.pruneChapterPages()
 				return
 			}
 			cur.loading = false
@@ -317,10 +493,10 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 				cur.bytes = bmpBytes
 				cur.failed = false
 				c.totalBytes += bmpBytes
-				a.trimBookmarkThumbs()
 			} else {
 				cur.failed = true
 			}
+			a.trimBookmarkThumbs()
 			c.rev++
 			touch()
 		}
@@ -438,13 +614,11 @@ func (a *app) pumpBookmarkThumbs() {
 			continue
 		}
 		c.inFlight++
-		reqCtx, cancel := context.WithCancel(a.sessionCtx)
+		sessionCtx := a.sessionCtx
+		reqCtx, cancel := context.WithCancel(sessionCtx)
 		e.cancel = cancel
 
-		var cachedPages []string
-		if len(c.chPages[job.key.ChapterID]) > 0 {
-			cachedPages = slices.Clone(c.chPages[job.key.ChapterID])
-		}
+		cachedPages := c.cachedChapterPages(job.key.ChapterID)
 		st, storeErr := a.bookmarkMediaStore()
 		var waitDel <-chan struct{}
 		if st != nil {
@@ -504,7 +678,7 @@ func (a *app) pumpBookmarkThumbs() {
 			if len(data) == 0 && !job.chMissing && conn != nil && reqCtx.Err() == nil {
 				pages := cachedPages
 				if len(pages) == 0 {
-					if p, err := conn.ChapterPages(reqCtx, job.key.ChapterID); err == nil && len(p) > 0 {
+					if p, err := c.fetchChapterPages(sessionCtx, reqCtx, conn, job.key.ChapterID, &a.bmMediaWork); err == nil && len(p) > 0 {
 						pages = p
 						fetchedPages = p
 					}
@@ -531,7 +705,7 @@ func (a *app) pumpBookmarkThumbs() {
 					c.inFlight--
 				}
 				if len(fetchedPages) > 0 {
-					c.chPages[job.key.ChapterID] = fetchedPages
+					c.setChapterPages(job.key.ChapterID, fetchedPages)
 				}
 				if cur := c.entries[job.key]; cur != nil && cur.seq == job.seq {
 					cur.loading = false
@@ -542,12 +716,14 @@ func (a *app) pumpBookmarkThumbs() {
 						cur.bytes = bmpBytes
 						cur.failed = false
 						c.totalBytes += bmpBytes
-						a.trimBookmarkThumbs()
 					} else {
 						cur.failed = true
 					}
+					a.trimBookmarkThumbs()
 					c.rev++
 					touch()
+				} else {
+					c.pruneChapterPages()
 				}
 				a.pumpBookmarkThumbs()
 			}
@@ -560,39 +736,39 @@ func (a *app) trimBookmarkThumbs() {
 	if c == nil {
 		return
 	}
-	if len(c.entries) <= bmThumbMaxEntries && c.totalBytes <= bmThumbBudgetBytes {
-		return
-	}
-	type victim struct {
-		key     bookmarkmedia.Key
-		failed  bool
-		seenSeq uint64
-		sz      int
-	}
-	var candidates []victim
-	for k, e := range c.entries {
-		if e.loading {
-			continue
+	if len(c.entries) > bmThumbMaxEntries || c.totalBytes > bmThumbBudgetBytes {
+		type victim struct {
+			key     bookmarkmedia.Key
+			failed  bool
+			seenSeq uint64
+			sz      int
 		}
-		candidates = append(candidates, victim{key: k, failed: e.bmp == nil, seenSeq: e.seenSeq, sz: e.bytes})
-	}
-	slices.SortFunc(candidates, func(x, y victim) int {
-		if x.failed != y.failed {
-			if x.failed {
-				return -1
+		var candidates []victim
+		for k, e := range c.entries {
+			if e.loading {
+				continue
 			}
-			return 1
+			candidates = append(candidates, victim{key: k, failed: e.failed || e.bmp == nil, seenSeq: e.seenSeq, sz: e.bytes})
 		}
-		return cmp.Compare(x.seenSeq, y.seenSeq)
-	})
-	for _, v := range candidates {
-		if len(c.entries) <= bmThumbMaxEntries && c.totalBytes <= bmThumbBudgetBytes {
-			break
+		slices.SortFunc(candidates, func(x, y victim) int {
+			if x.failed != y.failed {
+				if x.failed {
+					return -1
+				}
+				return 1
+			}
+			return cmp.Compare(x.seenSeq, y.seenSeq)
+		})
+		for _, v := range candidates {
+			if len(c.entries) <= bmThumbMaxEntries && c.totalBytes <= bmThumbBudgetBytes {
+				break
+			}
+			c.totalBytes -= v.sz
+			if c.totalBytes < 0 {
+				c.totalBytes = 0
+			}
+			delete(c.entries, v.key)
 		}
-		c.totalBytes -= v.sz
-		if c.totalBytes < 0 {
-			c.totalBytes = 0
-		}
-		delete(c.entries, v.key)
 	}
+	c.pruneChapterPages()
 }
