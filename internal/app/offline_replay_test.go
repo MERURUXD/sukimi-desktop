@@ -20,6 +20,7 @@ type replayHarness struct {
 	*harness
 	chapter int
 	hold    atomic.Bool
+	noUser  atomic.Bool // Fail account lookups while the rest of the server still answers.
 	dropped atomic.Bool // The first event stream already ended; later ones stay up.
 	held    chan struct{}
 	release chan struct{}
@@ -35,6 +36,10 @@ func newReplayHarness(t *testing.T) *replayHarness {
 	detail := regexp.MustCompile(`^/api/v1/manga/\d+$`)
 	next := s.Shiki.Handler()
 	front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.noUser.Load() && r.URL.Path == "/api/v1/me" {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		if r.URL.Path == "/api/v1/events" && !h.dropped.Load() {
 			ctx, cancel := context.WithCancel(r.Context())
 			defer cancel()
@@ -176,5 +181,49 @@ func TestMarkUnreadDropsQueuedCompletion(t *testing.T) {
 	h.until("replay finished", func() bool { return h.a.inflight.Load() == 0 })
 	if _, read := h.server(); read {
 		t.Fatal("a completion queued earlier marked the chapter read again")
+	}
+}
+
+// A server that answers the probe but cannot restore the session is as unusable as an unreachable one: open the shelf instead of stranding the user on an empty page.
+func TestFailedRestoreOpensOfflineShelf(t *testing.T) {
+	h := newReplayHarness(t)
+	h.noUser.Store(true)
+	h.a.connect()
+	h.until("connection attempt finished", func() bool { return !h.a.busy })
+	if h.a.screen != screenOffline || h.a.conn != nil || h.a.off == nil || h.a.off.note == nil {
+		t.Fatalf("after a failed restore: screen=%v conn=%v; want the offline shelf with a reason", h.a.screen, h.a.conn)
+	}
+	h.noUser.Store(false)
+	h.a.connect()
+	h.until("reconnected", func() bool { return h.a.screen == screenMain && h.a.conn != nil })
+}
+
+// Without a local copy there is no shelf to open, so show the connection problem where it can be retried.
+func TestFailedRestoreWithoutCopiesReturnsToConnect(t *testing.T) {
+	h := newReplayHarness(t)
+	if err := h.a.offStore().Delete(h.chapter); err != nil {
+		t.Fatal(err)
+	}
+	h.noUser.Store(true)
+	h.a.connect()
+	h.until("connection attempt finished", func() bool { return !h.a.busy })
+	if h.a.screen != screenConnect || h.a.authProblem == nil {
+		t.Fatalf("after a failed restore: screen=%v problem=%v; want the connection screen with an error", h.a.screen, h.a.authProblem != nil)
+	}
+}
+
+// Leaving a session must not lose the last page turns of a chapter with a local copy, whether still debounced or in flight.
+func TestSessionResetKeepsUnsentProgress(t *testing.T) {
+	h := newReplayHarness(t)
+	was := progressDelay
+	progressDelay = time.Hour
+	t.Cleanup(func() { progressDelay = was })
+	h.a.progress().Set(progress.Write{Chapter: h.chapter, Page: 2})
+	h.down.Store(true)
+	h.a.connect()
+	h.until("offline shelf", func() bool { return h.a.screen == screenOffline })
+	p := h.a.offStore().Pending()
+	if len(p) != 1 || p[0].Chapter != h.chapter || p[0].Page != 2 {
+		t.Fatalf("queued progress = %+v, want page 2 of chapter %d", p, h.chapter)
 	}
 }

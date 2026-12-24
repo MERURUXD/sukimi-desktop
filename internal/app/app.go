@@ -411,6 +411,7 @@ func (a *app) resetSession() {
 	touch()
 	a.resetReading()
 	a.resetReadTime()
+	a.keepUnsentProgress()
 	a.stopSession()
 	a.gen++
 	ctx, cancel := context.WithCancel(context.Background())
