@@ -63,6 +63,17 @@ type updates struct {
 	builtFavs     map[int]bool
 	builtWorks    map[int]int
 	built         []updateDay
+
+	days feedDays
+}
+
+// feedDays holds one result of updateDays. Every row in view asks for it on each
+// touch, and finding out that nothing changed takes a walk over all grouped works.
+type feedDays struct {
+	valid      bool
+	epoch, rev int
+	favs       map[int]bool
+	days       []updateDay
 }
 
 // updateListRow is one row in the Updates ui.List.
@@ -653,8 +664,12 @@ func (a *app) pruneStrays() {
 // Favorites are used to break ties within the same read-status tier (see updateFavorites).
 // updateDays returns the day-and-work groups with the favorites used to sort them.
 func (a *app) updateDays(u *updates) (map[int]bool, []updateDay) {
-	favs := a.updateFavorites()
-	return favs, u.build(a.now, favs, a.updateWorks())
+	// What the groups depend on besides the rows reaches the view through touch.
+	if at := epoch.Peek(); !u.days.valid || u.days.epoch != at || u.days.rev != u.rev {
+		favs := a.updateFavorites()
+		u.days = feedDays{valid: true, epoch: at, rev: u.rev, favs: favs, days: u.build(a.now, favs, a.updateWorks())}
+	}
+	return u.days.favs, u.days.days
 }
 
 // updateWorks maps library entries in a multi-source work to its representative manga ID, grouping that work's updates on each day.

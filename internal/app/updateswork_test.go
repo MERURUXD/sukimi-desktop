@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/png"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
@@ -147,4 +149,71 @@ func TestUpdatesWorkShots(t *testing.T) {
 	save("updates-work-expanded")
 	u.tt.SetDark(true)
 	save("updates-work-expanded-dark")
+}
+
+// groupedFeedApp has a feed of works with two sources each, both updated today.
+func groupedFeedApp(works int) (*app, *updates) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	groups := make(map[int]*backend.WorkMarkGroup)
+	u := &updates{}
+	for i := range works {
+		id := 2*i + 1
+		g := &backend.WorkMarkGroup{Work: backend.Work{ID: int64(id), PrimaryMangaID: id, MangaIDs: []int{id, id + 1}}}
+		for _, m := range g.MangaIDs {
+			groups[m] = g
+			if i < updatesPage/2 {
+				u.rows = append(u.rows, update{id: m, manga: m, fetched: now.Unix()})
+			}
+		}
+	}
+	a := &app{now: now, updates: u}
+	a.marks.personal.groups, a.marks.personal.ready = groups, true
+	return a, u
+}
+
+func TestUpdateDaysAreSharedWithinOneTouch(t *testing.T) {
+	a, u := groupedFeedApp(500)
+	count := func() int {
+		_, days := a.updateDays(u)
+		if len(days) != 1 {
+			t.Fatalf("got %d days, want 1", len(days))
+		}
+		return len(days[0].groups)
+	}
+	want := updatesPage / 2
+	if got := count(); got != want {
+		t.Fatalf("got %d groups, want %d", got, want)
+	}
+	// Each row in view asks again.
+	if n := testing.AllocsPerRun(10, func() { a.updateDays(u) }); n != 0 {
+		t.Errorf("asking again within one touch costs %.0f allocations, want 0", n)
+	}
+
+	u.rows = append(u.rows, update{id: 990001, manga: 990001, fetched: a.now.Unix()})
+	u.rev++
+	if got := count(); got != want+1 {
+		t.Errorf("after a new row: got %d groups, want %d", got, want+1)
+	}
+	groups := maps.Clone(a.marks.personal.groups)
+	delete(groups, 2)
+	act(func() { a.marks.personal.groups = groups })()
+	if got := count(); got != want+2 {
+		t.Errorf("after taking a work apart: got %d groups, want %d", got, want+2)
+	}
+	act(func() { a.now = a.now.AddDate(0, 0, 1) })()
+	if count(); u.builtDay != "2026-12-14" {
+		t.Errorf("the feed still counts from %s after midnight", u.builtDay)
+	}
+}
+
+// BenchmarkUpdateDaysPerTouch asks as often as a feed with 20 rows in view.
+func BenchmarkUpdateDaysPerTouch(b *testing.B) {
+	a, u := groupedFeedApp(500)
+	b.ReportAllocs()
+	for b.Loop() {
+		touch()
+		for range 20 {
+			a.updateDays(u)
+		}
+	}
 }
