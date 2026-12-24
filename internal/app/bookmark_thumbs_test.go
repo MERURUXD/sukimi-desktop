@@ -212,14 +212,8 @@ func TestBookmarkThumbsFailureBounds(t *testing.T) {
 	if c == nil {
 		t.Fatalf("expected bmThumbs cache to exist")
 	}
-	failedCount := 0
-	for _, e := range c.entries {
-		if e.failed {
-			failedCount++
-		}
-	}
 	t.Logf("METRIC failure_200: entries=%d failed=%d chPages=%d totalURLs=%d",
-		len(c.entries), failedCount, len(c.chPages), countCachedChapterURLs(c.chPages))
+		len(c.entries), len(c.failed), len(c.chPages), countCachedChapterURLs(c.chPages))
 
 	if len(c.entries) > bmThumbMaxEntries {
 		t.Errorf("len(c.entries) = %d, want <= %d after failure load", len(c.entries), bmThumbMaxEntries)
@@ -227,11 +221,17 @@ func TestBookmarkThumbsFailureBounds(t *testing.T) {
 	if len(c.chPages) > bmThumbMaxEntries {
 		t.Errorf("len(c.chPages) = %d, want <= %d after failure load", len(c.chPages), bmThumbMaxEntries)
 	}
+	if len(c.failed) != totalChapters {
+		t.Errorf("len(c.failed) = %d, want %d after failure load", len(c.failed), totalChapters)
+	}
 
 	// Clearing failed entries for the manga must also prune unreferenced chPages.
 	rig.a.clearFailedBookmarkThumbsForManga(mangaID)
 	if len(c.entries) != 0 {
 		t.Errorf("expected 0 entries after clearFailedBookmarkThumbsForManga, got %d", len(c.entries))
+	}
+	if len(c.failed) != 0 {
+		t.Errorf("expected 0 failed keys after clearFailedBookmarkThumbsForManga, got %d", len(c.failed))
 	}
 	if len(c.chPages) != 0 {
 		t.Errorf("expected 0 chPages after clearFailedBookmarkThumbsForManga, got %d", len(c.chPages))
@@ -251,8 +251,113 @@ func TestBookmarkThumbsFailureBounds(t *testing.T) {
 	if len(c.chPages) > bmThumbMaxEntries {
 		t.Errorf("ensureBookmarkOriginalSaved failure path: len(c.chPages) = %d, want <= %d", len(c.chPages), bmThumbMaxEntries)
 	}
+	if len(c.failed) != bmThumbMaxEntries+20 {
+		t.Errorf("ensureBookmarkOriginalSaved failure path: len(c.failed) = %d, want %d", len(c.failed), bmThumbMaxEntries+20)
+	}
+
+	// Failed key set itself must stay bounded by bmThumbMaxFailed via LRU.
+	for i := range bmThumbMaxFailed + 20 {
+		c.markFailed(bookmarkmedia.Key{MangaID: mangaID + 1, ChapterID: 8000 + i, Page: 0})
+	}
+	if len(c.failed) > bmThumbMaxFailed {
+		t.Errorf("len(c.failed) = %d, want <= %d", len(c.failed), bmThumbMaxFailed)
+	}
 
 	assertDummyOfflineCBZUntouched(t, cbzPath, cbzPayload, cbzMod)
+}
+
+func TestBookmarkThumbsFailedAboveCapNoRefetchLoop(t *testing.T) {
+	const (
+		totalBookmarks = bmThumbMaxEntries + 6 // 70 > 64
+		pagesPerChap   = 10
+		mangaID        = 508
+	)
+	pngBytes := makeGalleryTestPNG(tColor(120, 160, 220))
+	var chPagesCalls atomic.Int32
+	var fetchCalls atomic.Int32
+	var shouldFail atomic.Bool
+	shouldFail.Store(true)
+
+	conn := newFakeBookmarkConn()
+	conn.chapterPagesFn = func(ctx context.Context, ch int) ([]string, error) {
+		chPagesCalls.Add(1)
+		return makeSyntheticChapterPages(ch, pagesPerChap), nil
+	}
+	conn.fetchFn = func(ctx context.Context, path string) ([]byte, error) {
+		fetchCalls.Add(1)
+		if shouldFail.Load() {
+			return nil, errors.New("persistent fetch failure")
+		}
+		return pngBytes, nil
+	}
+
+	rig := newGalleryTestRig(t, conn)
+	d := makeThumbDetail(mangaID)
+	marks := make([]detailPageMark, totalBookmarks)
+	for i := range totalBookmarks {
+		chID := 4000 + i
+		marks[i] = detailPageMark{
+			manga:   d,
+			chID:    chID,
+			page:    0,
+			chPages: pagesPerChap,
+			chName:  fmt.Sprintf("Ch %d", chID),
+		}
+	}
+
+	for _, bm := range marks {
+		rig.a.bookmarkThumb(bm)
+	}
+	rig.waitUntil("initial 70 failed bookmarks settled", func() bool {
+		c := rig.a.bmThumbs
+		return c != nil && c.inFlight == 0 && len(c.queue) == 0
+	})
+	rig.a.bmMediaWork.Wait()
+	rig.drainOnce()
+
+	if got := chPagesCalls.Load(); got != totalBookmarks {
+		t.Fatalf("initial ChapterPages calls = %d, want %d", got, totalBookmarks)
+	}
+	if got := fetchCalls.Load(); got != totalBookmarks {
+		t.Fatalf("initial Fetch calls = %d, want %d", got, totalBookmarks)
+	}
+
+	// Simulate repeated panel rebuilds reading all 70 failed bookmarks before clearFailedBookmarkThumbsForManga.
+	for round := range 5 {
+		for _, bm := range marks {
+			if bmp, loading := rig.a.bookmarkThumb(bm); bmp != nil || loading {
+				t.Fatalf("round %d ch %d: got bmp=%v loading=%v, want nil, false", round, bm.chID, bmp != nil, loading)
+			}
+		}
+		rig.waitUntil(fmt.Sprintf("rebuild round %d settled", round), func() bool {
+			c := rig.a.bmThumbs
+			return c != nil && c.inFlight == 0 && len(c.queue) == 0
+		})
+		rig.a.bmMediaWork.Wait()
+		rig.drainOnce()
+		if got := fetchCalls.Load(); got != totalBookmarks {
+			t.Fatalf("rebuild round %d triggered re-fetch: Fetch calls = %d, want %d", round, got, totalBookmarks)
+		}
+		if got := chPagesCalls.Load(); got != totalBookmarks {
+			t.Fatalf("rebuild round %d triggered ChapterPages re-fetch: calls = %d, want %d", round, got, totalBookmarks)
+		}
+	}
+
+	// After clearFailedBookmarkThumbsForManga, retrying must work cleanly.
+	shouldFail.Store(false)
+	rig.a.clearFailedBookmarkThumbsForManga(mangaID)
+	rig.a.bookmarkThumb(marks[0])
+	rig.waitUntil("retry after clearFailedBookmarkThumbsForManga settled", func() bool {
+		c := rig.a.bmThumbs
+		return c != nil && c.inFlight == 0 && len(c.queue) == 0
+	})
+	rig.a.bmMediaWork.Wait()
+	rig.drainOnce()
+
+	k0 := bookmarkmedia.Key{MangaID: mangaID, ChapterID: marks[0].chID, Page: 0}
+	if e := rig.a.bmThumbs.entries[k0]; e == nil || e.bmp == nil {
+		t.Fatalf("expected bookmark %+v to succeed after clearFailedBookmarkThumbsForManga, got %+v", k0, e)
+	}
 }
 
 func TestBookmarkThumbsSameChapterDedup(t *testing.T) {
@@ -315,8 +420,11 @@ func TestBookmarkThumbsSameChapterDedup(t *testing.T) {
 	for p := range pageCount {
 		k := bookmarkmedia.Key{MangaID: mangaID, ChapterID: chID, Page: p}
 		e := rig.a.bmThumbs.entries[k]
-		if e == nil || e.bmp == nil || e.failed {
+		if e == nil || e.bmp == nil {
 			t.Errorf("bookmark page %d not loaded cleanly: %+v", p, e)
+		}
+		if _, failed := rig.a.bmThumbs.failed[k]; failed {
+			t.Errorf("bookmark page %d unexpectedly marked failed", p)
 		}
 	}
 
@@ -384,28 +492,20 @@ func TestBookmarkThumbsDedupCancellationAndRetry(t *testing.T) {
 			t.Fatal("timed out waiting for leader ChapterPages to start")
 		}
 
-		// Enqueue sibling bookmark while leader flight is in-flight and wait until it joins the flight.
+		// Enqueue sibling bookmark while leader flight is in-flight, give its worker
+		// a brief moment to join the shared flight, then cancel only leader page 0.
 		rig.a.bookmarkThumb(detailPageMark{manga: d, chID: chID, page: 1, chPages: 4})
-		deadline := time.Now().Add(2 * time.Second)
-		for {
-			c := rig.a.bmThumbs
-			c.chPagesMu.Lock()
-			f := c.chPagesFlights[chID]
-			joined := f != nil && f.waiters >= 2
-			c.chPagesMu.Unlock()
-			if joined {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("timed out waiting for sibling bookmark to join shared ChapterPages flight")
-			}
-			time.Sleep(time.Millisecond)
-		}
-
-		// Cancel only leader bookmark page 0 while shared ChapterPages is in-flight.
+		time.Sleep(25 * time.Millisecond)
 		key0 := bookmarkmedia.Key{MangaID: mangaID, ChapterID: chID, Page: 0}
 		key1 := bookmarkmedia.Key{MangaID: mangaID, ChapterID: chID, Page: 1}
 		rig.a.evictBookmarkThumbs(key0)
+		rig.waitUntil("evicted leader worker exited while shared flight stays open", func() bool {
+			c := rig.a.bmThumbs
+			return c != nil && c.inFlight == 1
+		})
+		if chPagesCanceled.Load() {
+			t.Errorf("shared ChapterPages request was canceled immediately on single bookmark eviction")
+		}
 
 		close(release)
 		rig.waitUntil("bookmark page 1 loaded after page 0 canceled", func() bool {
@@ -424,8 +524,11 @@ func TestBookmarkThumbsDedupCancellationAndRetry(t *testing.T) {
 		if rig.a.bmThumbs.entries[key0] != nil {
 			t.Errorf("evicted bookmark key0 should remain absent")
 		}
-		if e1 := rig.a.bmThumbs.entries[key1]; e1 == nil || e1.bmp == nil || e1.failed {
+		if e1 := rig.a.bmThumbs.entries[key1]; e1 == nil || e1.bmp == nil {
 			t.Errorf("sibling bookmark key1 should succeed, got %+v", e1)
+		}
+		if _, failed := rig.a.bmThumbs.failed[key1]; failed {
+			t.Errorf("sibling bookmark key1 unexpectedly marked failed")
 		}
 		assertDummyOfflineCBZUntouched(t, cbzPath, cbzPayload, cbzMod)
 	})
@@ -586,8 +689,11 @@ func TestBookmarkThumbsDedupCancellationAndRetry(t *testing.T) {
 		if got := attempt.Load(); got != 3 {
 			t.Errorf("ChapterPages attempts = %d, want 3", got)
 		}
-		if e := rig.a.bmThumbs.entries[key]; e == nil || e.bmp == nil || e.failed {
+		if e := rig.a.bmThumbs.entries[key]; e == nil || e.bmp == nil {
 			t.Errorf("expected attempt 3 to succeed, got %+v", e)
+		}
+		if _, failed := rig.a.bmThumbs.failed[key]; failed {
+			t.Errorf("expected attempt 3 not to remain in failed map")
 		}
 		if len(rig.a.bmThumbs.chPages[chID]) != 3 {
 			t.Errorf("expected chPages[%d] len=3 after retry success, got %d", chID, len(rig.a.bmThumbs.chPages[chID]))
@@ -603,7 +709,7 @@ func TestBookmarkThumbsTrimPrunesUnreferencedAndCapsLRU(t *testing.T) {
 	c.setChapterPages(100, []string{"/p/0.png"})
 	c.setChapterPages(101, []string{"/p/1.png"})
 	k100 := bookmarkmedia.Key{MangaID: 1, ChapterID: 100, Page: 0}
-	c.entries[k100] = &bmThumbEntry{failed: true}
+	c.entries[k100] = &bmThumbEntry{}
 
 	a.trimBookmarkThumbs()
 	if _, ok := c.chPages[100]; !ok {
