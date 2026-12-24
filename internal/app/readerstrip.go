@@ -35,6 +35,11 @@ type stripEdge struct {
 	dark     bool // Rebuild when the effective reading background changes between light and dark.
 }
 
+// stripHeld reports whether strip mode holds before loading to until the reader explicitly continues.
+func (a *app) stripHeld(to step) bool {
+	return !a.cfg.autoNext() || a.conn == nil && !a.offlineHas(to.id)
+}
+
 // edgeAfter returns the UI below page i, or none if i is not the last page of a chapter.
 func (a *app) edgeAfter(i int) stripEdge {
 	r := a.reader
@@ -64,7 +69,7 @@ func (a *app) edgeAfter(i int) stripEdge {
 			e.kind = edgeLoading
 		case r.miss.to == o.to:
 			e.kind = edgeFailed
-		case !a.cfg.autoNext() || a.conn == nil && !a.offlineHas(o.to.id):
+		case a.stripHeld(o.to):
 			// Offline prefetch skips uncached chapters (readerShift). An explicit Continue reading attempt can report the failure.
 			e.kind = edgeHeld
 		default:
