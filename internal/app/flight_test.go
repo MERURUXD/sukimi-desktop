@@ -3,8 +3,12 @@ package app
 import (
 	"github.com/egoist/mygo/style"
 	"image"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -81,6 +85,83 @@ func checkFlightLanding(t *testing.T, scrolled, resting bool) {
 		}
 	}
 	t.Fatal("Return animation did not finish before timeout")
+}
+
+// returnToSmartShelf opens the second work on a smart shelf and starts the way back.
+// shelve replaces what the shelf holds, as a re-read does.
+func returnToSmartShelf(t *testing.T) (h *harness, shelve func(ids []int), all []int) {
+	t.Helper()
+	h = shelfHarness(t)
+	shelve = func(ids []int) {
+		s := h.a.ensureSmartShelves()
+		s.raw = []backend.SmartShelfResult{{SmartShelf: backend.SmartShelf{ID: 1, Revision: 1, SmartShelfDefinition: backend.SmartShelfDefinition{
+			Name: "虚构书架", Match: shelves.MatchAll,
+		}}, Matched: ids}}
+		s.rebuildViews()
+		touch()
+	}
+	for _, m := range h.a.mangas {
+		all = append(all, m.id)
+	}
+	shelve(all)
+	h.a.shelf.key = shelfKey{shelfSmart, 1}
+	h.settle()
+	h.motionOn()
+	h.click("虚构作品 2")
+	h.tt.Advance(time.Second)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(64 * time.Millisecond)
+	if h.a.flight == nil || h.a.flight.to.W == 0 {
+		t.Fatal("Return flight toward the cell did not start")
+	}
+	return h, shelve, all
+}
+
+// A re-read that takes the work off the shelf mid-flight leaves no cell to land on.
+func TestFlightBackFadesWhenWorkLeavesShelf(t *testing.T) {
+	h, shelve, all := returnToSmartShelf(t)
+	id := h.a.flight.m.id
+	shelve(slices.DeleteFunc(all, func(v int) bool { return v == id }))
+	h.tt.Frame()
+	if f := h.a.flight; f == nil || !f.lost {
+		t.Fatalf("Flight still heads for the removed cell: %+v", f)
+	}
+	if n := len(h.a.coverMoves.gone); n != 0 {
+		t.Fatalf("A second copy fades at the vacated cell: %d", n)
+	}
+	h.tt.Advance(coverGoFor + 32*time.Millisecond)
+	if h.a.flight != nil {
+		t.Fatal("Cover kept flying after its fade")
+	}
+}
+
+// Rebuilding the destination cell is not losing it.
+func TestFlightBackSurvivesRebuiltCell(t *testing.T) {
+	h, _, _ := returnToSmartShelf(t)
+	cell := h.a.flight.toEl
+	h.a.flight.m.title = "虚构作品 改名"
+	touch()
+	h.tt.Frame()
+	h.tt.Frame()
+	if f := h.a.flight; f == nil || f.lost || f.toEl == cell {
+		t.Fatalf("Flight did not move to the rebuilt cell: %+v", f)
+	}
+}
+
+// Going back must not leave the page waiting out the coalescing window on stale data.
+func TestCloseDetailAppliesPendingChanges(t *testing.T) {
+	old := changeDelay
+	changeDelay = time.Hour
+	t.Cleanup(func() { changeDelay = old })
+	h := shelfHarness(t)
+	h.click("虚构作品 2")
+	h.settle()
+	h.a.changed(backend.Change{Library: true})
+	h.tt.Key(0, ui.KeyEscape)
+	if !h.a.changes.Change.IsZero() {
+		t.Fatalf("Changes still pending after leaving the detail page: %+v", h.a.changes.Change)
+	}
 }
 
 // Hover lift follows a spring. The return shadow is the one currently drawn, which the animation must match.

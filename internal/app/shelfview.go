@@ -382,6 +382,10 @@ func (a *app) moveCovers(from, to []*manga, same bool) {
 		return
 	}
 	for _, m := range from {
+		// A cover still flying back fades where it is instead.
+		if f := a.flight; f != nil && !f.toDetail && f.slot == "" && f.m.id == m.id {
+			continue
+		}
 		if cover, ok := v.tiles[m.id]; ok && !is[m.id] {
 			v.gone = append(v.gone, &goneCover{m, cover.Bounds()})
 		}

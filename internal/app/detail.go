@@ -430,6 +430,9 @@ func (a *app) closeDetail() {
 		return
 	}
 	a.requestDetailFocusRestore(d)
+	// Re-read now rather than after the coalescing window: the page being returned to may no longer hold this work,
+	// and the cover should learn that before it lands.
+	defer a.applyChanges()
 	hero := d.heroEl.Bounds()
 	if d.from != "" {
 		a.section = d.from

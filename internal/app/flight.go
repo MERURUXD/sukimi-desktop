@@ -30,6 +30,8 @@ type flight struct {
 	// Shadow at the cell endpoint when hover lifts it. The hero endpoint uses heroShadow.
 	cellShadow coverShadow
 	shadowOf   func() coverShadow // Destination cell shadow, sampled with its bounds at paint time.
+	// lost is set when the destination cell is torn down and no other cell replaces it, as when a reload takes the work off the list.
+	lost bool
 }
 
 type feedFlight struct {
@@ -101,7 +103,13 @@ func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element, s
 	}
 	f.toEl = cover
 	if !toDetail {
-		f.cellShadow, f.shadowOf = coverShadow{}, sh
+		f.cellShadow, f.shadowOf, f.lost = coverShadow{}, sh, false
+		// A rebuilt cell registers again in the same frame, clearing this.
+		ui.OnCleanup(func() {
+			if f.toEl == cover {
+				f.lost = true
+			}
+		})
 	}
 	// Reveal the endpoint after landing even if its caller is not rebuilt.
 	cover.Style(style.When(live(func() bool { return a.flight == f }), style.Opacity(0)))
@@ -122,12 +130,28 @@ func (a *app) flightView() {
 		}
 		reduce := kitPrefs().ReduceMotion
 		prog := ui.NewSignal(float32(0))
+		// left fades the cover out where it is once it has nowhere to land.
+		left := ui.NewSignal(float32(1))
+		var lostAt time.Time
 		// Retire a flight even if it never rendered, or the destination can remain hidden.
 		ui.OnFrame(func(fr ui.Frame) bool {
 			if a.flight != f {
 				return false
 			}
 			elapsed := fr.Now.Sub(f.start)
+			if f.lost && f.to.W > 0 && lostAt.IsZero() {
+				lostAt = fr.Now
+			}
+			if !lostAt.IsZero() {
+				v := 1 - clamp01(float32(fr.Now.Sub(lostAt))/float32(coverGoFor))
+				left.Set(kitEaseOut(v))
+				if v > 0 && !reduce && a.section == home {
+					return true
+				}
+				a.flight = nil
+				touch()
+				return false
+			}
 			// Paint one frame exactly at the destination before restoring the real cover. The prior frame can still be a fraction of a pixel away;
 			// combining that final step and the handoff can jump a full pixel when edge rounding changes.
 			done := reduce || a.section != home || elapsed >= flightDuration && prog.Peek() == 1
@@ -171,9 +195,10 @@ func (a *app) flightView() {
 				case !f.toDetail:
 					alpha = 1 - k
 				}
+				gone := left.Get()
 				return style.Of(
 					style.Left(r.X), style.Top(r.Y), style.Width(r.W), style.Height(r.H),
-					style.Radius(radius), style.Opacity(alpha), sh.attr(),
+					style.Radius(radius), style.Opacity(alpha*gone), style.Scale(coverSmall+(1-coverSmall)*gone), sh.attr(),
 				)
 			}),
 		)
