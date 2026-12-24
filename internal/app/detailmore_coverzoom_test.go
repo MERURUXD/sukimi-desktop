@@ -205,7 +205,7 @@ func TestCoverZoomButtonsAcrossMaterialsAndAccessibility(t *testing.T) {
 			for _, dark := range []bool{false, true} {
 				themeName := map[bool]string{false: "light-theme", true: "dark-theme"}[dark]
 				t.Run(themeName, func(t *testing.T) {
-					tt, _, th := newCoverZoomTester(t, dark, mode.prefs, "", nil)
+					tt, _, _ := newCoverZoomTester(t, dark, mode.prefs, "", nil)
 					rects := findCoverZoomButtons(t, tt)
 					clips := make([]ui.Rect, 0, len(rects))
 					for _, r := range rects {
@@ -214,7 +214,8 @@ func TestCoverZoomButtonsAcrossMaterialsAndAccessibility(t *testing.T) {
 					sampleGlassClips(t, clips...)
 					frame := tt.Image()
 
-					wantSolidFill := solidSurfaceColor(th, true, style.Transparent, 0)
+					// The scrim is dark in both themes, and so are the controls on it.
+					wantSolidFill := solidSurfaceColor(darkTheme, true, style.Transparent, 0)
 					wantSolidRGBA := color.RGBA{R: wantSolidFill.R, G: wantSolidFill.G, B: wantSolidFill.B, A: 255}
 
 					for _, label := range coverZoomButtonLabels() {

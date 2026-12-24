@@ -68,6 +68,9 @@ func (a *app) personalMarkValue(feature string, id int) string {
 	if group := a.marks.personal.groups[id]; group != nil {
 		return group.Values[feature]
 	}
+	if feature == marks.NSFW {
+		return marks.NSFWMangaValue(a.marks.values, id)
+	}
 	return a.marks.values[marks.PersonalKey(feature, id)]
 }
 

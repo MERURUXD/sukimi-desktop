@@ -85,7 +85,11 @@ func (a *app) personalNSFWInherited(m *manga) marks.NSFWReason {
 }
 
 // nsfwCategories includes hidden presets, which can still carry a category-wide NSFW mark.
+// The result is read-only. Home and the shelves ask for every work in the library, so avoid copying.
 func (m *manga) nsfwCategories() []int {
+	if len(m.presets) == 0 {
+		return m.categories
+	}
 	return slices.Concat(m.categories, m.presets)
 }
 
@@ -291,7 +295,7 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 		if v == "" {
 			a.writeMarkKeys(marks.NSFW, keys, nil, failed)
 		} else {
-			a.writeMarkKeys(marks.NSFW, keys, &v, failed)
+			a.writeMarkKeys(marks.NSFW, keys, slices.Repeat([]string{v}, len(keys)), failed)
 		}
 	}
 }
@@ -323,7 +327,11 @@ func (a *app) writeNSFWWhole(key string, value *string, what nsfwWholeKind) {
 	if !a.marksReady(marks.NSFW) {
 		return
 	}
-	a.writeMarkKeys(marks.NSFW, []string{key}, value, func(err error) {
+	var values []string
+	if value != nil {
+		values = []string{*value}
+	}
+	a.writeMarkKeys(marks.NSFW, []string{key}, values, func(err error) {
 		if err != nil {
 			m := a.messages()
 			a.fail(m.LibraryNSFWKindMarkFailed(what.label(m), errorDetail(a.messages(), err)))

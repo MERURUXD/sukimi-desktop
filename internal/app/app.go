@@ -117,6 +117,7 @@ type app struct {
 	libraryErr     catalogError // The last library load failure; cleared on success.
 	byID           mangaIndex
 	libraryWriting bool
+	workWrites     int // Grouping changes in flight. Quitting waits for them.
 	// libraryPending records a refresh deferred by a library write. endLibraryWrite runs it once afterward.
 	libraryPending       bool
 	libraryAdd           *libraryAddition
@@ -232,7 +233,9 @@ type app struct {
 	shift             *themeShift
 	themeOverride     string // Run-only appearance override when the preference is to follow the system.
 	syncer            *progress.Syncer
-	updatePoll        int // Update-check polling generation; see pollUpdates.
+	progressTurn      progressTurn
+	unsaved           unsavedProgress // Progress writes that failed and are not superseded.
+	updatePoll        int             // Update-check polling generation; see pollUpdates.
 	reader            *reader
 	awakeRelease      func() // Releases the keep-awake request made by the reader.
 	readerEnteredFull bool   // Fullscreen was entered via a reader entry point and should be exited when leaving the reader.
@@ -410,6 +413,7 @@ func (a *app) resetSession() {
 	touch()
 	a.resetReading()
 	a.resetReadTime()
+	a.keepUnsentProgress()
 	a.stopSession()
 	a.gen++
 	ctx, cancel := context.WithCancel(context.Background())
@@ -430,6 +434,8 @@ func (a *app) resetSession() {
 	a.coverMoves.came, a.coverMoves.gone = nil, nil
 	a.filterMeta = shelfFilterCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
+	a.unsaved = unsavedProgress{}
+	a.progressTurn = nil // An old write may still hold it; the new session starts its own.
 	a.detail, a.flight, a.zoom, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, nil, nil, false, false
 	a.resetUpdateForecasts()
 	// Release the reader's chapter holds when the session closes the reader.
@@ -462,7 +468,7 @@ func (a *app) resetSession() {
 	a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, false, popMotion{}, false, nil
 	a.shelfBar = pageBar{}
 	a.sideShelf, a.tabCache = sideShelfState{}, tabCache{}
-	a.libraryWriting, a.libraryPending = false, false
+	a.libraryWriting, a.libraryPending, a.workWrites = false, false, 0
 	a.libraryAdd = nil
 	a.categoryManager = nil
 	a.smartShelves = nil

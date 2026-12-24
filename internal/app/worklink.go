@@ -292,9 +292,11 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 		return
 	}
 	w.linking, w.linkAdding, w.actionErr = cand.id, add, nil
-	conn, works, ctx := a.conn, a.conn.(backend.Works), w.ctx
+	// Leaving the detail cancels w.ctx. That must not stop the link, least of all between adding the candidate and linking it.
+	conn, works, ctx := a.conn, a.conn.(backend.Works), a.sessionCtx
 	current, candidate, currentInLib := d.m.id, cand.id, a.inLibrary(d.m)
 	downloadRevision := a.downloadSnapshot()
+	a.workWrites++
 	a.later(func() func() {
 		var added backend.Manga
 		var addErr, linkErr error
@@ -310,6 +312,8 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 			change, linkErr = linkWork(ctx, works, current, candidate, primary)
 		}
 		return func() {
+			a.workWrites--
+			defer a.finishTrackingQuit()
 			if add {
 				a.endLibraryWrite()
 			}
@@ -324,9 +328,6 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 			}
 			a.reloadPersonalMembership()
 			a.loadLibrary()
-			if a.detail != d {
-				return
-			}
 			switch {
 			case addErr != nil:
 				w.actionErr = func(m locales.Messages) string { return m.LibraryAddFailed(errorDetail(m, addErr)) }
@@ -353,6 +354,16 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 				toast.Action, toast.OnAction = m.WorkUndo(), func() { a.undoWorkLink(undo) }
 				a.toast(toast)
 			}
+			if a.detail != d {
+				if w.actionErr != nil {
+					a.fail(w.actionErr(a.messages()))
+				}
+				// The new detail may show either entry.
+				if next := a.detail; next != nil {
+					a.refreshWorkDetail(next)
+				}
+				return
+			}
 			a.refreshWorkDetail(d)
 		}
 	})
@@ -376,6 +387,7 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 		return
 	}
 	conn, ctx := a.conn, a.sessionCtx
+	a.workWrites++
 	a.later(func() func() {
 		err := unlinkWorkMember(ctx, works, u)
 		removed := false
@@ -384,6 +396,8 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 			removed = err == nil
 		}
 		return func() {
+			a.workWrites--
+			defer a.finishTrackingQuit()
 			if u.added {
 				a.endLibraryWrite()
 			}
@@ -478,12 +492,12 @@ func (a *app) workLinkView(d *detail, m locales.Messages) {
 			}
 			ui.Spacer()
 			if done, total := workLinkProgress(s); total > 0 {
-				ui.Text(m.WorkSearchProgress(done, total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(m.WorkSearchProgress(done, total)).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 			}
 		})
 		if len(s.spellings) > 1 {
 			ui.Text(m.WorkAlsoSearching(strings.Join(s.spellings[1:], m.BrowseListSeparator()))).
-				Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(0, 8))
+				Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(0, 8))
 		}
 	})
 	ui.Dynamic(func() {
@@ -540,7 +554,7 @@ func (a *app) workLinkResultsView(d *detail, m locales.Messages) {
 		return
 	case len(s.hits) == 0:
 		if len(best)+len(lib) == 0 {
-			emptyBlock(m.WorkNoSources(), "")
+			panelEmpty(m.WorkNoSources(), "")
 		}
 		return
 	}
@@ -568,18 +582,17 @@ func (a *app) workLinkResultsView(d *detail, m locales.Messages) {
 	case done < total && len(best)+len(lib)+len(groups) == 0:
 		spinner().Label(m.CommonLoading()).Style(style.Margin(12, 0))
 	case done == total && len(best)+len(lib)+len(groups) == 0:
-		emptyBlock(m.WorkSearchEmpty(total, s.q), "")
+		panelEmpty(m.WorkSearchEmpty(total, s.q), "")
 	}
 }
 
 func workLinkLabel(text string) {
-	ui.Text(text).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Margin(10, rowPadX, 4, rowPadX))
+	ui.Text(text).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(panelMuted()), style.SingleLine(true), style.Margin(10, rowPadX, 4, rowPadX))
 }
 
 func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.Messages) {
 	w := d.work
 	cand := row.m
-	a.wantCover(cand)
 	source := workSourceName(cand.sourceName, cand.source)
 	member := slices.Contains(w.work.MangaIDs, cand.id) || w.linked[cand.id]
 	info := source
@@ -595,7 +608,7 @@ func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.M
 					kitBadge(m.WorkVariantTitle(), toneNeutral)
 				}
 			})
-			ui.Text(info).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			ui.Text(info).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 		})
 		switch {
 		case member:
@@ -607,7 +620,7 @@ func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.M
 			}
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 				spinner().Style(style.Width(14), style.Height(14))
-				ui.Text(label).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(label).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 			})
 		default:
 			kitButton(m.WorkLink(), kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: w.linking != 0}).

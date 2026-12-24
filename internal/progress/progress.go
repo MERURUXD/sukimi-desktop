@@ -14,6 +14,7 @@
 package progress
 
 import (
+	"slices"
 	"time"
 )
 
@@ -24,9 +25,11 @@ type Chapter struct {
 
 // Write omits the read field when Read is false.
 type Write struct {
+	Manga   int // Owner of Chapter, needed only to resend a failed write.
 	Chapter int
 	Page    int
 	Read    bool
+	At      int64 // Reading time in Unix seconds for a resent write; zero means the time it is saved.
 }
 
 func At(c Chapter, page int, end bool) (Write, bool) {
@@ -124,6 +127,24 @@ func (s *Syncer) Flush() {
 	s.enqueue(w)
 }
 
+// Unsent returns the latest write per chapter that has not completed, including
+// the one in flight, and stops the debounce timer. Use it when abandoning the
+// syncer: its remaining completions no longer say what was lost.
+func (s *Syncer) Unsent() []Write {
+	s.Flush()
+	var out []Write
+	for _, w := range s.queue {
+		i := slices.IndexFunc(out, func(o Write) bool { return o.Chapter == w.Chapter })
+		if i < 0 {
+			out = append(out, w)
+			continue
+		}
+		w.Read = w.Read || out[i].Read
+		out[i] = w
+	}
+	return out
+}
+
 func (s *Syncer) Pending() bool { return s.pending != nil || len(s.queue) > 0 }
 
 func (s *Syncer) stopTimer() {
@@ -149,7 +170,7 @@ func (s *Syncer) enqueue(w Write) {
 	}
 	for i := start; i < len(s.queue); i++ {
 		if q := &s.queue[i]; q.Chapter == w.Chapter {
-			q.Page, q.Read = w.Page, q.Read || w.Read
+			q.Page, q.Read, q.At = w.Page, q.Read || w.Read, w.At
 			return
 		}
 	}

@@ -188,14 +188,15 @@ func (a *app) rsDoneGroupView(p *readStatsPage, g rsDoneGroup) ui.Element {
 		for _, w := range g.works {
 			mg := w.m
 			note := rsDoneNote(a, m, g.filter, w)
-			row := ui.ButtonBase().Key("done:"+strconv.Itoa(g.filter)+":"+strconv.FormatInt(w.key, 10)).Label(mg.title+" "+note).Style(
+			slot := "done:" + strconv.Itoa(g.filter) + ":" + strconv.FormatInt(w.key, 10)
+			row := ui.ButtonBase().Key(slot).Label(mg.title+" "+note).Style(
 				style.Gap(10), style.Align(style.Center), style.Radius(8), style.Padding(3, 6), style.Margin(-3, -6),
 				style.Hover(style.Background(rowHover)),
 			)
-			row.OnClick(act(func() { a.openDetailFrom(mg, sectionStats) })).Children(func() {
-				cover := ui.Box().Style(style.Width(rsDoneCoverW), style.Height(rsDoneCoverH), style.Radius(3), style.Overflow(style.Clip),
+			row.Children(func() {
+				cover := ui.Box().Style(style.Width(rsDoneCoverW), style.Height(rsDoneCoverH), style.Overflow(style.Clip),
 					style.NoShrink(true), style.Background(ink.track))
-				cover.Children(func() { a.coverArt(cover, mg, false) })
+				a.statsDetailCover(row, cover, mg, slot, 3)
 				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 					ui.Text(mg.title).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0))
 					if note != "" {

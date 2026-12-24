@@ -17,6 +17,12 @@ func SetRequestTimeout(d time.Duration) func() {
 	return func() { requestTimeout = old }
 }
 
+// ProbeUntimed is Probe without its time limit. Scanning a response as large as
+// the size limit can take longer than that under -race.
+func ProbeUntimed(ctx context.Context, base string) (backend.ServerInfo, error) {
+	return probe(ctx, remote(base)())
+}
+
 // SelfTracked queries a batch for direct entry bindings without checking work membership.
 func (s *Session) SelfTracked(ctx context.Context, manga []int) ([]int, error) {
 	return s.boundOf(ctx, manga, map[int]bool{})

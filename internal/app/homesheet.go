@@ -151,7 +151,7 @@ func (a *app) homeSheet(p *homePage) {
 					ui.Column().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 						ui.Text(func() string { return homeStyleName(msgs, m.styles[at()].id) }).Style(mygostyle.FontSize(fontTitle), mygostyle.FontWeight(600), mygostyle.SingleLine(true))
 						ui.Show(live(func() bool { _, ok := p.current(); return !ok }), func() {
-							ui.Text(func() string { return homeStyleDescription(msgs, m.styles[at()].id) }).Style(mygostyle.FontSize(fontSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.SingleLine(true))
+							ui.Text(func() string { return homeStyleDescription(msgs, m.styles[at()].id) }).Style(mygostyle.FontSize(fontSmall), mygostyle.TextColor(panelMuted()), mygostyle.SingleLine(true))
 						})
 						ui.Row().Style(mygostyle.Height(16), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Role(ui.RoleTabList).Label(msgs.HomeStyles()).Children(func() {
 							for i, st := range m.styles {

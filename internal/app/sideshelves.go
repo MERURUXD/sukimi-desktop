@@ -238,7 +238,7 @@ func (a *app) sideShelfHead(c *ui.Context, t *ui.Theme) {
 	open := live(func() bool { return !a.cfg.ShelvesFolded })
 	ui.Row().Key("side-shelf-head").Style(style.Height(sideHeadH), style.NoShrink(true), style.Align(style.Center), style.Padding(4, 6, 0, 0)).Children(func() {
 		title := func() {
-			a.sideInk(ui.Text(m.ShelfTabs())).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true))
+			ui.Text(m.ShelfTabs()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true))
 		}
 		foldable := live(func() bool { return len(a.sideShelfRows()) > 0 })
 		ui.Show(func() bool { return !foldable() }, func() {
@@ -384,7 +384,7 @@ func (a *app) sideShelfRow(c *ui.Context, t *ui.Theme, sel *ui.Signal[string], r
 				g.Style(style.Scale(func() float32 { return lerp(sideGlyphSmall, 1, glyph.Get()) }))
 			},
 			body: func() {
-				a.sideInk(ui.Text(live(func() string { return strconv.Itoa(cur().count) }))).Style(
+				ui.Text(live(func() string { return strconv.Itoa(cur().count) })).Style(
 					style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.FontFeatures("tnum"), style.NoShrink(true))
 			},
 		})

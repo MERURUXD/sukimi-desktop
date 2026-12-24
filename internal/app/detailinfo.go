@@ -632,6 +632,7 @@ type timelineCellState struct {
 	show  bool
 	value string
 	sub   string
+	days  stripDays
 }
 
 func (a *app) buildTimelineCell(d *detail, m locales.Messages) timelineCellState {
@@ -679,6 +680,7 @@ func (a *app) buildTimelineCell(d *detail, m locales.Messages) timelineCellState
 		show:  true,
 		value: val,
 		sub:   sub,
+		days:  buildStripDays(tl, t.next != ""),
 	}
 }
 
@@ -703,52 +705,13 @@ func (a *app) detailOverviewStrip(d *detail) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	winSize := c.Size()
-	type stripFace struct {
-		fc     forecastCellState
-		cu     catchUpCellState
-		tc     timelineCellState
-		bmKey  bookmarksListKey
-		narrow bool
-		solo   bool // the forecast cell is alone and takes the whole strip
-	}
 	ui.DynamicOn(live(func() stripFace {
-		if !a.cfg.detailInfoStrip() {
-			return stripFace{}
+		f := a.buildStripFace(d, winSize.Get().Width-pageLeft-32, m)
+		if f.form == stripWide {
+			// The cover's color can arrive after the charts.
+			f.accent, f.onAccent = coverAccent(d.m, c.Theme())
 		}
-		fc := a.buildForecastCell(d, m)
-		cu := a.buildCatchUpCell(d, m)
-		tc := a.buildTimelineCell(d, m)
-		_, bmKey := a.detailPageBookmarksCached(d)
-		metaCount := 0
-		if fc.show {
-			metaCount++
-		}
-		if cu.show {
-			metaCount++
-		}
-		if tc.show {
-			metaCount++
-		}
-		inlineMinW := stripInlineMinW
-		if metaCount >= 3 {
-			inlineMinW = stripInline4MinW
-		}
-		avail := winSize.Get().Width - pageLeft - 32
-		narrow := avail > 0 && avail < inlineMinW
-		alone := fc.show && metaCount == 1 && (bmKey.count == 0 || narrow)
-		solo, known := a.settleStripShape(d, alone)
-		if !known {
-			// Wait for the timeline instead of showing a layout that its cell would replace a moment later.
-			fc = forecastCellState{}
-		}
-		return stripFace{
-			fc:     fc,
-			cu:     cu,
-			tc:     tc,
-			bmKey:  bmKey,
-			narrow: narrow,
-			solo:   solo,
-		}
+		return f
 	}), func(f stripFace) {
 		hasPrimary := f.fc.show || f.cu.show || f.tc.show || (f.bmKey.count > 0 && !f.narrow)
 		hasBmBelow := f.bmKey.count > 0 && f.narrow
@@ -756,12 +719,13 @@ func (a *app) detailOverviewStrip(d *detail) {
 			return
 		}
 		tk := kitTokens()
+		since := d.strip.enter(f, c.Now())
 		wrap := ui.Column().Style(style.Padding(16, 32, 0, pageLeft), style.Gap(space2))
 		wrap.Children(func() {
-			if hasPrimary && f.solo && !(f.fc.clickable && f.fc.rhythm.enough()) {
+			if hasPrimary && f.form == stripPill {
 				pill := ui.Row().Key("detail-overview-strip").Style(style.AlignSelf(style.Start), style.Radius(ctrlH/2))
 				panelGlass(pill)
-				pill.Children(func() { a.stripForecastPill(d, f.fc, m, tk) })
+				pill.Children(func() { a.stripPill(d, f, m, tk) })
 				rise(pill, d.opened, riseStep, 10)
 			} else if hasPrimary {
 				strip := ui.Row().Key("detail-overview-strip").Style(
@@ -774,21 +738,21 @@ func (a *app) detailOverviewStrip(d *detail) {
 					first := true
 					if f.fc.show {
 						first = false
-						a.stripForecastCell(d, f.fc, f.solo, m, tk)
+						a.stripForecastCell(d, f, since[stripForecast], m, tk)
 					}
 					if f.cu.show {
 						if !first {
 							stripDivider(tk)
 						}
 						first = false
-						a.stripCatchUpCell(d, f.cu, m, tk)
+						a.stripCatchUpCell(d, f, since[stripCatchUp], m, tk)
 					}
 					if f.tc.show {
 						if !first {
 							stripDivider(tk)
 						}
 						first = false
-						a.stripTimelineCell(d, f.tc, m, tk)
+						a.stripTimelineCell(d, f, since[stripTimeline], m, tk)
 					}
 					if f.bmKey.count > 0 && !f.narrow {
 						if !first {
@@ -835,14 +799,13 @@ func glassInnerBorder(tk uiTokens) style.Color {
 	return tk.Hairline
 }
 
-func (a *app) stripCatchUpCell(d *detail, cu catchUpCellState, m locales.Messages, tk uiTokens) {
+func (a *app) stripCatchUpCell(d *detail, f stripFace, since time.Time, m locales.Messages, tk uiTokens) {
+	cu := f.cu
 	full := m.DetailCatchUpButtonAria(formatEstShort(m, cu.dur), cu.unread)
 	btn := ui.ButtonBase().Key("strip-catchup").Label(full).Tooltip(full).Style(
-		style.Grow(1), style.MinWidth(0), style.Padding(6, 12), style.Gap(2), style.Radius(radiusMD),
-		style.Direction(style.Vertical), style.Align(style.Start), style.Justify(style.Center),
-		style.Hover(style.Background(tk.SurfaceHover)),
-	)
-	btn.Children(func() {
+		stripCellStyle(f, stripCatchUp), style.Radius(radiusMD), style.Hover(style.Background(tk.SurfaceHover)),
+	).OnClick(act(func() { d.openInfoSheet(&d.catchUpSheet) }))
+	stripCellBody(btn, f, stripCatchUp, since, tk, func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Icon(iconClockCheck).Style(style.Width(13), style.Height(13), style.TextColor(tk.InkMuted), style.NoShrink(true))
 			ui.Text(m.DetailCatchUpTitle()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
@@ -852,7 +815,9 @@ func (a *app) stripCatchUpCell(d *detail, cu catchUpCellState, m locales.Message
 			ui.Text(cu.sub).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.FontFeatures("tnum"))
 			ui.Icon(iconChevron).Style(style.Width(12), style.Height(12), style.TextColor(tk.InkMuted), style.NoShrink(true))
 		})
-	}).OnClick(act(func() { d.openInfoSheet(&d.catchUpSheet) }))
+	}, func(p *ui.Painter, rect ui.Rect, clk stripClock) {
+		a.paintStripCatchUp(p, rect, clk, f, m, tk)
+	})
 }
 
 func stripCellAria(m locales.Messages, label, value, sub string) string {
@@ -885,14 +850,14 @@ func chartStepIndex(cur, n int, k ui.KeyEvent) (int, bool) {
 	return cur, false
 }
 
-func (a *app) stripForecastCell(d *detail, fc forecastCellState, solo bool, m locales.Messages, tk uiTokens) {
-	valColor := tk.Ink
+func (a *app) stripForecastCell(d *detail, f stripFace, since time.Time, m locales.Messages, tk uiTokens) {
+	fc := f.fc
 	content := func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Icon(iconUpdates).Style(style.Width(13), style.Height(13), style.TextColor(tk.InkMuted), style.NoShrink(true))
 			ui.Text(fc.label).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
 		})
-		ui.Text(fc.value).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(valColor), style.SingleLine(true), style.FontFeatures("tnum"))
+		ui.Text(fc.value).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
 		if fc.sub != "" || fc.hasInfo {
 			ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 				if fc.sub != "" {
@@ -904,37 +869,25 @@ func (a *app) stripForecastCell(d *detail, fc forecastCellState, solo bool, m lo
 			})
 		}
 	}
-	if fc.clickable && solo {
-		btn := ui.ButtonBase().Key("strip-forecast").Label(stripCellAria(m, fc.label, fc.value, fc.sub)).Tooltip(m.DetailForecastBasisInfo()).Style(
-			style.Grow(1), style.MinWidth(0), style.Radius(radiusMD), style.Align(style.Stretch), style.Justify(style.Start),
-			style.Hover(style.Background(tk.SurfaceHover)),
-		)
-		btn.Children(func() {
-			ui.Column().Style(style.NoShrink(true), style.Padding(6, 24, 6, 12), style.Gap(2), style.Align(style.Start), style.Justify(style.Center)).Children(content)
-			stripDivider(tk)
-			a.stripRhythm(d, fc.rhythm, a.detailNow(), m, tk)
-		}).OnClick(act(func() { d.openInfoSheet(&d.forecastSheet) }))
+	if !fc.clickable {
+		ui.Column().Style(stripCellStyle(f, stripForecast), style.Padding(6, 12), style.Gap(2), style.Align(style.Start), style.Justify(style.Center)).Children(content)
 		return
 	}
-	if fc.clickable {
-		btn := ui.ButtonBase().Key("strip-forecast").Label(stripCellAria(m, fc.label, fc.value, fc.sub)).Tooltip(m.DetailForecastBasisInfo()).Style(
-			style.Grow(1), style.MinWidth(0), style.Padding(6, 12), style.Gap(2), style.Radius(radiusMD),
-			style.Direction(style.Vertical), style.Align(style.Start), style.Justify(style.Center),
-			style.Hover(style.Background(tk.SurfaceHover)),
-		)
-		btn.Children(content).OnClick(act(func() { d.openInfoSheet(&d.forecastSheet) }))
-		return
-	}
-	ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(6, 12), style.Gap(2), style.Align(style.Start), style.Justify(style.Center)).Children(content)
+	btn := ui.ButtonBase().Key("strip-forecast").Label(stripCellAria(m, fc.label, fc.value, fc.sub)).Tooltip(m.DetailForecastBasisInfo()).Style(
+		stripCellStyle(f, stripForecast), style.Radius(radiusMD), style.Hover(style.Background(tk.SurfaceHover)),
+	).OnClick(act(func() { d.openInfoSheet(&d.forecastSheet) }))
+	today := localDay(a.detailNow())
+	stripCellBody(btn, f, stripForecast, since, tk, content, func(p *ui.Painter, rect ui.Rect, clk stripClock) {
+		a.paintStripRhythm(p, rect, clk, fc.rhythm, today, f.accent, m, tk)
+	})
 }
 
-func (a *app) stripTimelineCell(d *detail, tc timelineCellState, m locales.Messages, tk uiTokens) {
+func (a *app) stripTimelineCell(d *detail, f stripFace, since time.Time, m locales.Messages, tk uiTokens) {
+	tc := f.tc
 	btn := ui.ButtonBase().Key("strip-timeline").Label(stripCellAria(m, m.DetailTimelineLabel(), tc.value, tc.sub)).Style(
-		style.Grow(1), style.MinWidth(0), style.Padding(6, 12), style.Gap(2), style.Radius(radiusMD),
-		style.Direction(style.Vertical), style.Align(style.Start), style.Justify(style.Center),
-		style.Hover(style.Background(tk.SurfaceHover)),
-	)
-	btn.Children(func() {
+		stripCellStyle(f, stripTimeline), style.Radius(radiusMD), style.Hover(style.Background(tk.SurfaceHover)),
+	).OnClick(act(func() { d.openInfoSheet(&d.timelineSheet) }))
+	stripCellBody(btn, f, stripTimeline, since, tk, func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Icon(iconHistory).Style(style.Width(13), style.Height(13), style.TextColor(tk.InkMuted), style.NoShrink(true))
 			ui.Text(m.DetailTimelineLabel()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
@@ -946,7 +899,9 @@ func (a *app) stripTimelineCell(d *detail, tc timelineCellState, m locales.Messa
 				ui.Icon(iconChevron).Style(style.Width(12), style.Height(12), style.TextColor(tk.InkMuted), style.NoShrink(true))
 			})
 		}
-	}).OnClick(act(func() { d.openInfoSheet(&d.timelineSheet) }))
+	}, func(p *ui.Painter, rect ui.Rect, clk stripClock) {
+		a.paintStripDays(p, rect, clk, tc.days, f.accent, m, tk)
+	})
 }
 
 func (a *app) stripBookmarksCell(d *detail, bms []detailPageMark, capCount int, m locales.Messages, tk uiTokens, fullWidth bool) {
@@ -2416,7 +2371,7 @@ func (a *app) catchUpSheet(d *detail) {
 				// State 1: All chapters read
 				if unread <= 0 {
 					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-						emptyBlock(m.DetailCatchUpAllRead(), m.DetailCatchUpAllReadSub())
+						panelEmpty(m.DetailCatchUpAllRead(), m.DetailCatchUpAllReadSub())
 					})
 					return
 				}
@@ -3517,12 +3472,12 @@ func (a *app) readingTimelineSheet(d *detail) {
 					return
 				case timelineUnsupported:
 					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-						emptyBlock(m.DetailTimelineUnsupported(), "")
+						panelEmpty(m.DetailTimelineUnsupported(), "")
 					})
 					return
 				case timelineEmpty:
 					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-						emptyBlock(m.DetailTimelineEmpty(), "")
+						panelEmpty(m.DetailTimelineEmpty(), "")
 					})
 					return
 				}
@@ -4768,7 +4723,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 
 				if len(bms) == 0 {
 					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-						emptyBlock(m.DetailBookmarksEmpty(), "")
+						panelEmpty(m.DetailBookmarksEmpty(), "")
 					})
 					return
 				}

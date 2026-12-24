@@ -701,3 +701,73 @@ func TestHomeContinueTwoColumnThumbsDoNotOverlapDetails(t *testing.T) {
 		}
 	}
 }
+
+func TestContinueThumbnailToDetails(t *testing.T) {
+	for _, width := range []int{860, 1160, 1440} {
+		t.Run(strconv.Itoa(width), func(t *testing.T) {
+			h := homeHarness(t)
+			h.onlyShelves()
+			h.fake.Mangas, h.fake.Chapters = 9, 4
+			h.tt.Resize(float32(width), 850)
+			setPrefs(h.tt, ui.Preferences{TextScale: 1})
+			h.connect()
+			h.until("Home", h.homeLoaded)
+			h.settle()
+			p := h.a.homePage
+			first, second := h.a.homeManga(p.reads[0]), h.a.homeManga(p.reads[1])
+			h.click(zh.HomeSwitchManga(second.title))
+			if width == 1440 {
+				// The existing wide deck moves the spine button itself.
+				h.tt.Advance(time.Second)
+			} else {
+				h.tt.Advance(50 * time.Millisecond)
+			}
+			h.click(zh.HomeSwitchManga(first.title))
+			h.tt.Advance(time.Second)
+			h.click(zh.HomeDetails())
+			h.until("details", func() bool { return h.a.detail != nil })
+			if d := h.a.detail; d.m.id != first.id || d.slot != "continue:"+strconv.Itoa(first.id) || d.slotR != coverR {
+				t.Fatalf("wrong detail endpoint: %d %s %v", d.m.id, d.slot, d.slotR)
+			}
+			h.tt.Advance(time.Second)
+			h.tt.Key(0, ui.KeyEscape)
+			h.until("return to card", func() bool { return h.a.detail == nil && h.a.section == sectionHome })
+		})
+	}
+}
+
+// Opening details while a thumbnail is growing must pick up the visible
+// image, even though the button is already in its final position.
+func TestContinueFlightStartsAtMovingThumbnail(t *testing.T) {
+	for _, reduce := range []bool{false, true} {
+		t.Run("reduce="+strconv.FormatBool(reduce), func(t *testing.T) {
+			h := homeHarness(t)
+			h.onlyShelves()
+			h.fake.Mangas, h.fake.Chapters = 9, 4
+			h.tt.Resize(1160, 850)
+			setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: reduce})
+			h.connect()
+			h.until("Home", h.homeLoaded)
+			h.settle()
+			p := h.a.homePage
+			target := h.a.homeManga(p.reads[2])
+			h.click(zh.HomeSwitchManga(target.title))
+			h.tt.Advance(32 * time.Millisecond)
+			h.click(zh.HomeDetails())
+			if h.a.detail == nil || h.a.detail.m.id != target.id {
+				t.Fatal("details did not follow the selected thumbnail")
+			}
+			if !reduce {
+				f := h.a.flight
+				if f == nil || f.from.W <= contThumbW || f.from.W >= contCoverW {
+					t.Fatalf("expected a cover between thumbnail and lead size: %+v", f)
+				}
+			} else {
+				h.tt.Frame()
+				if h.a.flight != nil {
+					t.Fatal("reduced motion left an active cover flight")
+				}
+			}
+		})
+	}
+}

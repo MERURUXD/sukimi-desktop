@@ -374,12 +374,14 @@ type batchJob struct {
 	// Restore the prior state if the batch stops before this queued title runs.
 	state batchItemState
 	err   migrationText
+	// sendUnsent saves the title's reading progress the server is missing; see unsentProgress.
+	sendUnsent func() error
 }
 
 // runBatchJob rereads the result before doing further writes if only the result is unconfirmed or removal was attempted.
 // Return after a result-only reread; for an attempted removal, do cleanup if it is confirmed, retry the move if it did not happen, or surface a still-unconfirmed result.
 // Other failed moves run again so their failed steps can be retried. preview reports an error reading or validating the pair before the move.
-func runBatchJob(ctx context.Context, s backend.Conn, m *migrationState, unconfirmed, removeOld bool, lost int) (result migrationResult, _ int, preview error) {
+func runBatchJob(ctx context.Context, s backend.Conn, m *migrationState, unconfirmed, removeOld bool, lost int, sendUnsent func() error) (result migrationResult, _ int, preview error) {
 	pair := m.pair
 	if unconfirmed || m.removeAttempted {
 		result = migrationResult{plannedRead: m.pendingRead, plannedBookmarks: m.pendingBookmarks, removeAttempted: m.removeAttempted}
@@ -396,6 +398,10 @@ func runBatchJob(ctx context.Context, s backend.Conn, m *migrationState, unconfi
 	}
 	if m.sourceRemoved {
 		return executeMigrationCleanup(ctx, s, pair, m.cleanupKeys, func(migrationText) {}), lost, nil
+	}
+	// Before reading the old entry, so progress with no match in the destination also counts as lost.
+	if err := sendUnsent(); err != nil {
+		return migrationResult{}, 0, err
 	}
 	from, err := readMigrationBook(ctx, s, pair.from, false)
 	var to backend.MigrationBook
@@ -481,6 +487,9 @@ func (a *app) startBatchItems(items []*batchItem) {
 	b.stop.Store(false)
 	s, ctx, gen, removeOld, from := a.conn, a.sessionCtx, a.gen, b.removeOld, b.fromID
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
+	for i := range jobs {
+		jobs[i].sendUnsent = a.unsentProgress(jobs[i].m.pair.from)
+	}
 	a.later(func() func() {
 		var moved []string // Destination sources that received a title in the library.
 		for _, j := range jobs {
@@ -493,7 +502,7 @@ func (a *app) startBatchItems(items []*batchItem) {
 					it.state = batchMigrating
 				}
 			})
-			result, lost, err := runBatchJob(ctx, s, &m, j.state == batchUnconfirmed, removeOld, it.lost)
+			result, lost, err := runBatchJob(ctx, s, &m, j.state == batchUnconfirmed, removeOld, it.lost, j.sendUnsent)
 			// Count the destination if its entry is in the library, even if cleanup failed or the add response was lost.
 			if err == nil && result.targetInLibrary(m.pair.to) && !slices.Contains(moved, j.to) {
 				moved = append(moved, j.to)

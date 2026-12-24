@@ -170,7 +170,8 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 					}
 					if el := src.focusEnd(last); el.Valid() {
 						el.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
-						return true
+						// Focus is refused while the content still ignores input, as when reopening mid-close. Report it so the frame loop retries.
+						return p.FocusWithin()
 					}
 					return false
 				}

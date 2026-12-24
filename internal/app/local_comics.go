@@ -133,16 +133,18 @@ func (s *localScanState) stopPoll() {
 }
 
 type localComicsState struct {
-	state    localComicsLoadState
-	embedded bool
-	roots    []backend.LocalRoot
-	err      error // Last load or access error.
-	opErr    error // Last add/remove error.
-	adding   bool
-	removing map[string]bool
-	stale    bool
-	seq      int
-	scans    map[string]*localScanState
+	state      localComicsLoadState
+	embedded   bool
+	roots      []backend.LocalRoot
+	err        error // Last load or access error.
+	opErr      error // Last add/remove error.
+	picking    bool
+	adding     bool
+	removing   map[string]bool
+	removedErr bool
+	stale      bool
+	seq        int
+	scans      map[string]*localScanState
 
 	// Test hooks for deterministic polling without slow sleeps.
 	pollInterval time.Duration
@@ -364,6 +366,11 @@ func (a *app) loadLocalRoots() {
 }
 
 func (a *app) addLocalRoot(path string) error {
+	return a.registerLocalRoot(strings.TrimSpace(path), nil)
+}
+
+// A picked path may end in whitespace. Never substitute a different directory.
+func (a *app) registerLocalRoot(path string, registered func(backend.LocalRoot)) error {
 	st := a.localComicsState()
 	lc, ok := a.conn.(backend.LocalComics)
 	if !ok {
@@ -378,8 +385,7 @@ func (a *app) addLocalRoot(path string) error {
 	if st.adding {
 		return errLocalRootBusy
 	}
-	trimmed := strings.TrimSpace(path)
-	if trimmed == "" || strings.ContainsRune(path, 0) {
+	if strings.TrimSpace(path) == "" || strings.ContainsRune(path, 0) {
 		st.opErr = backend.ErrRejected
 		return backend.ErrRejected
 	}
@@ -387,12 +393,13 @@ func (a *app) addLocalRoot(path string) error {
 	// connected to an embedded Shiki instance. Remote paths belong to the server.
 	if st.embedded {
 		for _, r := range st.roots {
-			if sameEmbeddedLocalRoot(r.Path, trimmed) {
+			if sameEmbeddedLocalRoot(r.Path, path) {
 				st.opErr = errLocalRootDuplicate
 				return errLocalRootDuplicate
 			}
 		}
 	}
+	st.removedErr = false
 	st.adding = true
 	st.opErr = nil
 	// Invalidate any in-flight list load so it cannot overwrite the new root.
@@ -404,12 +411,15 @@ func (a *app) addLocalRoot(path string) error {
 	st.seq++
 	ctx := a.sessionCtx
 	a.later(func() func() {
-		root, err := lc.AddLocalRoot(ctx, trimmed)
+		root, err := lc.AddLocalRoot(ctx, path)
 		return func() {
 			if a.localComics != st {
 				return
 			}
 			st.adding = false
+			if st.accessError() != nil {
+				return
+			}
 			if err != nil {
 				classified := classifyLocalComicsError(err)
 				if classified == localComicsUnsupported || classified == localComicsDisabled || classified == localComicsForbidden {
@@ -427,6 +437,9 @@ func (a *app) addLocalRoot(path string) error {
 				st.state = localComicsReady
 			}
 			st.opErr = nil
+			if registered != nil {
+				registered(root)
+			}
 			if st.stale && len(st.removing) == 0 {
 				a.loadLocalRoots()
 			}
@@ -481,6 +494,10 @@ func (a *app) removeLocalRoot(id string) error {
 				return
 			}
 			delete(st.removing, trimmed)
+			if st.accessError() != nil {
+				return
+			}
+			st.removedErr = err != nil
 			if err != nil {
 				// ErrNotFound from RemoveLocalRoot may mean the root was already
 				// removed rather than the feature being disabled, so reconcile via
@@ -499,6 +516,7 @@ func (a *app) removeLocalRoot(id string) error {
 				return
 			}
 			delete(st.scans, trimmed)
+			a.refreshLocalShelf()
 			if st.state != localComicsUnloaded && st.state != localComicsFailed {
 				st.roots = slices.DeleteFunc(st.roots, func(r backend.LocalRoot) bool { return r.ID == trimmed })
 				st.err = nil
@@ -702,6 +720,7 @@ func (a *app) applyLocalScanStatus(st *localComicsState, scan *localScanState, s
 		scan.pollErr = nil
 		scan.retryable = true
 		a.reloadLocalRoots()
+		a.refreshLocalShelf()
 		a.loadLibrary()
 		a.homeStale()
 	case backend.LocalScanFailed:
@@ -709,6 +728,7 @@ func (a *app) applyLocalScanStatus(st *localComicsState, scan *localScanState, s
 		scan.job = nil
 		scan.phase = localScanFailed
 		scan.done = status.Done
+		a.reloadLocalRoots()
 		scan.serverErr = serverScanError(status.Error)
 		scan.pollErr = nil
 		scan.partialFailure = false

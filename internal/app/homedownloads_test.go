@@ -309,6 +309,27 @@ func TestHomeDownloadsPauseWhileAway(t *testing.T) {
 	})
 }
 
+// A window that is still open but fully covered, on another Space, or hidden with Cmd+H backs off too.
+func TestDownloadsPollBacksOffWhileWindowHidden(t *testing.T) {
+	h := dlHarness(t, nil)
+	h.connect()
+	h.until("download", func() bool { return h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "40%")) })
+	h.tt.SetWindowHidden(true)
+	h.runFor(60 * time.Millisecond) // Let the cycle already in flight finish and reschedule.
+	before := h.fake.Requests("Downloads")
+	h.runFor(200 * time.Millisecond)
+	if n := h.fake.Requests("Downloads") - before; n > 0 {
+		t.Errorf("Window was hidden but polled %d times in 200 ms", n)
+	}
+	q := apitest.FakeQueue(3)
+	q[0].Progress = 0.8
+	h.fake.SetQueue(q)
+	h.tt.SetWindowHidden(false)
+	h.until("fresh progress as the window shows again", func() bool {
+		return h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "80%"))
+	})
+}
+
 func TestHomeDownloadsHideNSFW(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")

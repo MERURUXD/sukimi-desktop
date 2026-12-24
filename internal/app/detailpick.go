@@ -119,12 +119,15 @@ func (a *app) scopeOf(v *chapterView, lines []*chapterLine) lineScope {
 
 // markIDs updates the read flags and reports failures only while the affected detail or its unified work is still shown.
 func (a *app) markIDs(d *detail, ids []int, read bool) {
-	var change []int
+	var change, same []int
 	for _, l := range a.locsOf(d, ids) {
 		if ch := l.ch(); ch.read != read || !read && ch.lastPage > 0 {
 			change = append(change, ch.id)
+		} else {
+			same = append(same, ch.id)
 		}
 	}
+	a.unsaved.forget(same) // Already as marked: nothing to write, but a failed write must not change it later.
 	a.markChapterIDs(change, read, func(err error) {
 		if a.shows(d) {
 			a.fail(a.messages().ReaderMarkFailed(errorDetail(a.messages(), err)))

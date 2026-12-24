@@ -533,7 +533,7 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 }
 
 func shelfMenuNote[V ui.StringValue](text V) ui.Element {
-	return glassText(text).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted))
+	return ui.Text(text).Style(s.FontSize(fontSmall), s.TextColor(panelMuted()))
 }
 
 // recentShelfChips offers the shelves used last as a shortcut to rows further down.
@@ -577,9 +577,9 @@ func (a *app) recentShelfChips(p *shelfPicker, onPointerDone, onFocus func()) []
 
 // shelfMenuLabel draws the icon and name of a row, and its note underneath.
 func shelfMenuLabel(icon *ui.SVG, hot func() bool, label string, weight s.Weight, note func()) {
-	glassGlyph(icon, menuIconW, iconAnimOpts{Hovered: hot, Color: s.Palette.Text})
+	animIcon(icon, menuIconW, iconAnimOpts{Hovered: hot, Color: s.Palette.Text})
 	ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
-		glassText(label).Style(s.FontSize(fontBody), s.FontWeight(weight), s.SingleLine(true))
+		ui.Text(label).Style(s.FontSize(fontBody), s.FontWeight(weight), s.SingleLine(true))
 		if note != nil {
 			note()
 		}
@@ -599,12 +599,11 @@ func shelfMenuRowBody(p *shelfPicker, it shelfMenuItem, state func() shelfRow, h
 			tick.Set(to)
 		}
 	})
-	mark := ui.Icon(iconCheck).Style(
+	ui.Icon(iconCheck).Style(
 		s.Width(menuMarkW), s.Height(menuMarkW), s.NoShrink(true),
 		s.Scale(func() float32 { return 0.6 + 0.4*max(tick.Get(), 0) }),
 		s.Opacity(func() float32 { return clamp01(tick.Get()) }),
 	)
-	applyGlassInk(mark)
 	shelfMenuLabel(shelfSVG(it.icon, false), hot, it.label, 400, func() {
 		note := func() string { return state().note }
 		ui.Show(func() bool {
@@ -627,7 +626,7 @@ func shelfMenuRowBody(p *shelfPicker, it shelfMenuItem, state func() shelfRow, h
 			s.Height(24), s.Padding(0, 10), s.Radius(12), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 			s.Background(chipFill(t.Dark, false)),
 		).Children(func() {
-			glassText(func() string { return state().action }).Style(s.FontSize(fontSmall), s.FontWeight(500), s.SingleLine(true))
+			ui.Text(func() string { return state().action }).Style(s.FontSize(fontSmall), s.FontWeight(500), s.SingleLine(true))
 		})
 	})
 }
@@ -895,9 +894,9 @@ func (a *app) quickShelfPills(d *detail, layout func() heroActionLayout) {
 				name := b.label(m)
 				text := func() string { return quickShelfText(m, name, on()) }
 				pill := heroPill("quick-"+b.key.String(), on, func(hov func() bool) {
-					ui.DynamicOn(on, func(on bool) { glassGlyph(shelfSVG(b.icon, on), 15, iconAnimOpts{Hovered: hov}) })
+					ui.DynamicOn(on, func(on bool) { animIcon(shelfSVG(b.icon, on), 15, iconAnimOpts{Hovered: hov}) })
 					ui.Show(func() bool { return !compact() }, func() {
-						glassText(name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true))
+						ui.Text(name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true))
 					})
 				})
 				pill.Label(text).Checked(on).Style(s.Dynamic(func() s.Attr {
@@ -927,7 +926,7 @@ func (a *app) shelfPill(d *detail) {
 		count := live(func() int { return a.heroShelves(d).count })
 		var hovered bool
 		b := heroPill("shelves", nil, func(hov func() bool) {
-			glassGlyph(iconShelves, 15, iconAnimOpts{Hovered: hov})
+			animIcon(iconShelves, 15, iconAnimOpts{Hovered: hov})
 		})
 		label := func() string { return m.ShelfButtonCount(count()) }
 		b.Label(label).Tooltip(label)

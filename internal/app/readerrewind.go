@@ -477,19 +477,19 @@ func (a *app) resumeBody(m locales.Messages, iconStyle, contentStyle style.Attr)
 	r := a.reader
 	n := r.resume
 	ui.Box().Style(iconStyle, style.Margin(0, 0, 0, crossIconMargin), style.NoShrink(true)).IgnoreInput(true).Children(func() {
-		glassGlyph(iconHistory, toastIconSize, iconAnimOpts{Active: playOnce()})
+		animIcon(iconHistory, toastIconSize, iconAnimOpts{Active: playOnce()})
 	})
 	say := func(text string, button bool) {
 		right := float32(8)
 		if button {
 			right = 0
 		}
-		glassText(text).Style(contentStyle, style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.Shrink(1),
+		ui.Text(text).Style(contentStyle, style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.Shrink(1),
 			style.Margin(0, right, 0, 0)).IgnoreInput(true)
 	}
 	page := func(s rewind.Spot) string { return strconv.Itoa(s.Page + 1) }
 	button := func(text string, variant kitButtonVariant, do func()) ui.Element {
-		return kitButton(text, kitButtonOpts{Variant: variant, Size: sizeSM, GlassInk: variant != btnPrimary}).
+		return kitButton(text, kitButtonOpts{Variant: variant, Size: sizeSM}).
 			Style(contentStyle, style.NoShrink(true)).OnClick(act(do))
 	}
 	switch n.kind {
@@ -497,7 +497,7 @@ func (a *app) resumeBody(m locales.Messages, iconStyle, contentStyle style.Attr)
 		here := r.rewindSpot()
 		tick()
 		say(m.ReaderResumeAway(homeAgo(m, a.now.Add(-n.away).Unix(), a.now.Unix()), here.Name, page(here)), true)
-		b := kitButton(m.ReaderResumeLookBack(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, TrailIcon: iconChevron, GlassInk: true}).
+		b := kitButton(m.ReaderResumeLookBack(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, TrailIcon: iconChevron}).
 			Style(contentStyle, style.NoShrink(true))
 		src := popSource{glyph: func() { ui.Icon(iconHistory).Style(style.Width(16), style.Height(16)) }}
 		a.actionMenu("reader-rewind", b, style.AnchorTopStart, m.ReaderResumeLookBack(), src, func() []menuItem { return a.rewindTargets(m) })
@@ -533,7 +533,7 @@ func (a *app) rewindButton(m locales.Messages) {
 			return
 		}
 		kitButton(m.ReaderRewindBackTo(o.Name), kitButtonOpts{
-			Variant: btnGhost, Size: sizeSM, Icon: iconHistory, GlassInk: true,
+			Variant: btnGhost, Size: sizeSM, Icon: iconHistory,
 			Tooltip: m.ReaderRewindBackToPage(o.Name, strconv.Itoa(o.Page+1)),
 		}).Style(style.NoShrink(true)).OnClick(act(a.returnFromRewind))
 	})

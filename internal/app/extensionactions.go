@@ -162,7 +162,7 @@ func sourcesOf(r []backend.Source) []source {
 	for _, n := range r {
 		out = append(out, source{
 			id: n.ID, name: n.Name, lang: n.Lang, icon: n.Icon, ext: n.Extension,
-			version: n.Version, latest: n.Latest, rating: n.Rating,
+			managed: n.Local, version: n.Version, latest: n.Latest, rating: n.Rating,
 		})
 	}
 	return out

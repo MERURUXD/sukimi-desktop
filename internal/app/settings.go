@@ -245,25 +245,25 @@ func (a *app) settingsNav(t *ui.Theme) {
 func (a *app) settingsView() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	type route struct {
-		tab, page string
-	}
-	ui.DynamicOn(live(func() route {
+	var previous settingsRoute
+	ui.DynamicOn(live(func() settingsRoute {
 		tab := a.shownSettingsTab()
 		_, sub := a.shownSettingsPage()
 		p := ""
 		if sub {
 			p = a.settingsPage
 		}
-		return route{tab: tab.id, page: p}
-	}), func(r route) {
+		return settingsRoute{tab: tab.id, page: p}
+	}), func(r settingsRoute) {
+		enter := settingsEnter(previous, r)
+		previous = r
 		tab := a.shownSettingsTab()
 		page, sub := a.shownSettingsPage()
 		key, title, view := tab.id, tab.label(m), tab.view
 		if sub {
 			key, title, view = tab.id+"/"+a.settingsPage, page.label(m), page.view
 		}
-		ui.ScrollView().Key("settings-"+key).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.ScrollView().Key("settings-"+key).Style(style.Width(style.Fill), style.Height(style.Fill), enter).Children(func() {
 			ui.Column().Style(style.Padding(shelfTop, shelfRight, 64, pageLeft)).Children(func() {
 				settingsTitle(title, tab.label(m), sub, act(func() { a.settingsPage = "" }))
 				settingsColumn(func() {
@@ -288,7 +288,7 @@ func settingsTitle(title, parent string, sub bool, back func()) {
 			), ui.Untrack(c.Theme), false)
 			b.OnHover(hov.Set)
 			b.Children(func() {
-				glassGlyph(iconBack, 18, iconAnimOpts{Hovered: hov.Get})
+				animIcon(iconBack, 18, iconAnimOpts{Hovered: hov.Get})
 			}).OnClick(back)
 		}
 		ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.MinWidth(0))

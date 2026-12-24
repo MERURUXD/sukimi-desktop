@@ -127,7 +127,7 @@ func (q *downloads) byChapter(id int) *download {
 	return nil
 }
 
-// downloadsIdlePoll is used when the window is away and the menu-bar panel is closed, or off the Downloads page when the queue is known to be idle. Tests can shorten it.
+// downloadsIdlePoll is used when the window is away or hidden and the menu-bar panel is closed, or off the Downloads page when the queue is known to be idle. Tests can shorten it.
 var (
 	downloadsPoll     = 2 * time.Second
 	downloadsIdlePoll = 30 * time.Second
@@ -144,10 +144,10 @@ func (a *app) openDownloads() *downloads {
 	return a.downloads
 }
 
-// downloadsSlow always backs off when the window is away and the menu-bar UI is closed. Otherwise it only backs off
+// downloadsSlow always backs off when the window is away or nothing of it shows, and the menu-bar UI is closed. Otherwise it only backs off
 // off the Downloads page when the queue is known to be idle; Home and Updates still get live progress for active queues.
 func (a *app) downloadsSlow(q *downloads) bool {
-	if a.windowAway && !a.mbOpen {
+	if (a.windowAway || a.windowHidden) && !a.mbOpen {
 		return true
 	}
 	return a.section != sectionDownload && q.loaded && q.err == nil && q.pending() == 0
@@ -313,6 +313,11 @@ func (q *downloads) openOf(k dlCell) *ui.Signal[bool] {
 func (q *downloads) pending() int {
 	n := q.counts()
 	return n[backend.DownloadDownloading] + n[backend.DownloadQueued]
+}
+
+// canToggle reports whether pausing or resuming would affect anything. Failed chapters wait for a retry, not for the queue to resume.
+func (q *downloads) canToggle() bool {
+	return q.command == nil && q.loaded && q.pending() > 0
 }
 
 func (a *app) downloadsView() {
@@ -814,7 +819,7 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 				label := m.DownloadsRetryChapter(d.name)
 				onPage(func() {
 					b := glassButton(ui.ButtonBase().Key(btnKey).Label(label).Disabled(live(func() bool { return q.command != nil })).Style(style.Height(30), style.Padding(0, 14), style.Radius(15)), t, false).
-						Children(func() { glassText(m.CommonRetry()).Style(style.FontSize(fontBody)) })
+						Children(func() { ui.Text(m.CommonRetry()).Style(style.FontSize(fontBody)) })
 					onPageRow(b, t, show)
 					b.OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}}) }))
 				})
@@ -869,15 +874,31 @@ func (a *app) downloadsIsland(q *downloads) {
 			if q.running && n[backend.DownloadDownloading] > 0 {
 				return t.Success
 			}
-			return style.Palette.TextMuted
+			return glassMuted()
 		})))
 		ui.Text(m.DownloadsTitle()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 	})
 	a.downloadsToggleButton(q, barBtn)
-	more := barIcon(m.DownloadsMore(), iconMore, 15, false)
-	more.OnClick(act(func() {
-		a.openMenuBelow(more, "dlmore", m.DownloadsQueueActions(), a.downloadsMoreItems(q, m))
-	}))
+	const key = "dlmore-island"
+	hov := ui.NewSignal(false)
+	var moreHov bool
+	open := live(func() bool { cm := a.menus[key]; return cm != nil && cm.open })
+	more := ui.ButtonBase().Key("island-more").Label(m.DownloadsMore()).Tooltip(m.DownloadsMore()).Style(
+		style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2), style.Align(style.Center), style.Justify(style.Center),
+		style.Background(func() style.Color {
+			switch {
+			case open():
+				return navSelected(t)
+			case hov.Get():
+				return rowHover
+			}
+			return style.Transparent
+		}),
+	)
+	more.OnHover(func(in bool) { moreHov = in; hov.Set(in) })
+	more.Children(func() { barGlyph(iconMore, 15, iconAnimOpts{Hovered: hov.Get, Active: open}) })
+	src := popSource{hovered: &moreHov, glyph: func() { ui.Icon(iconMore).Style(style.Width(15), style.Height(15)) }}
+	a.actionMenu(key, more, style.AnchorTopEnd, m.DownloadsQueueActions(), src, func() []menuItem { return a.downloadsMoreItems(q, m) })
 	islandBackToTop(func() { q.bar.scrollTop(&q.list) })
 }
 
@@ -932,7 +953,7 @@ func (a *app) downloadsToggleButton(q *downloads, h float32) {
 		}
 		return m.DownloadsPauseAll()
 	})
-	main := ui.ButtonBase().Key("toggle").Label(label).Disabled(live(func() bool { return q.command != nil || !q.loaded })).Style(style.Height(h), style.Padding(0, 14), style.Radius(h/2), style.NoShrink(true)).
+	main := ui.ButtonBase().Key("toggle").Label(label).Disabled(live(func() bool { return !q.canToggle() })).Style(style.Height(h), style.Padding(0, 14), style.Radius(h/2), style.NoShrink(true)).
 		Children(func() {
 			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
 		})
@@ -946,20 +967,23 @@ func (a *app) downloadsToggleButton(q *downloads, h float32) {
 	}))
 }
 
+// downloadsMoreItems puts the destructive actions last: the menu opens over its button, with the first item under the pointer.
 func (a *app) downloadsMoreItems(q *downloads, m locales.Messages) []menuItem {
-	n := q.counts()
-	var items []menuItem
-	if k := n[backend.DownloadQueued]; k > 0 {
-		ids := q.ids(backend.DownloadQueued)
-		items = append(items, menuItem{label: m.DownloadsClearQueued(k), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
-	}
+	var items, danger []menuItem
 	if ids := q.ids(backend.DownloadFailed); len(ids) > 0 {
 		items = append(items, menuItem{label: m.DownloadsRetryAllFailed(), icon: iconRefresh, do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: ids}) }})
 	}
-	if ids := q.ids(backend.DownloadFinished); len(ids) > 0 && a.admin() {
-		items = append(items, menuItem{label: m.DownloadsDeleteFinished(), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
+	items = append(items, menuItem{label: m.DownloadsViewDownloaded(), icon: iconLibrary, do: a.showDownloadedLibrary})
+	if ids := q.ids(backend.DownloadQueued); len(ids) > 0 {
+		danger = append(danger, menuItem{label: m.DownloadsClearQueued(len(ids)), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
 	}
-	return append(items, menuItem{label: m.DownloadsViewDownloaded(), icon: iconLibrary, do: a.showDownloadedLibrary})
+	if ids := q.ids(backend.DownloadFinished); len(ids) > 0 && a.admin() {
+		danger = append(danger, menuItem{label: m.DownloadsDeleteFinished(), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
+	}
+	if len(danger) > 0 {
+		items = append(append(items, menuItem{separator: true}), danger...)
+	}
+	return items
 }
 
 func (a *app) downloadsTools(q *downloads) {
@@ -967,13 +991,13 @@ func (a *app) downloadsTools(q *downloads) {
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	a.downloadsToggleButton(q, ctrlH)
+	var hov bool
 	moreHov := ui.NewSignal(false)
 	more := glassButton(ui.ButtonBase().Key("downloads-more").Label(m.DownloadsMore()).Tooltip(m.DownloadsMore()).Style(
 		style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
 	), t, false)
-	more.OnHover(moreHov.Set)
-	more.Children(func() { glassGlyph(iconMore, 15, iconAnimOpts{Hovered: moreHov.Get}) })
-	more.OnClick(act(func() {
-		a.openMenuBelow(more, "dlmore", m.DownloadsQueueActions(), a.downloadsMoreItems(q, m))
-	}))
+	more.OnHover(func(in bool) { hov = in; moreHov.Set(in) })
+	more.Children(func() { animIcon(iconMore, 15, iconAnimOpts{Hovered: moreHov.Get}) })
+	src := popSource{glass: true, hovered: &hov, glyph: func() { ui.Icon(iconMore).Style(style.Width(15), style.Height(15)) }}
+	a.actionMenu("dlmore", more, style.AnchorTopEnd, m.DownloadsQueueActions(), src, func() []menuItem { return a.downloadsMoreItems(q, m) })
 }

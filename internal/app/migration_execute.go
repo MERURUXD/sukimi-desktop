@@ -121,6 +121,7 @@ type migrationResult struct {
 	unread           int
 	bookmarked       []int
 	cleanupKeys      []string
+	marks            map[string]string // Marks written to the target.
 	attempted        bool
 	removeAttempted  bool
 	removed          bool
@@ -296,6 +297,7 @@ func executeMigration(ctx context.Context, s backend.Conn, pair migrationPair, o
 	if len(meta.Set) > 0 && !run(locales.Messages.MigrationCopyMarks, func() error { return setMigrationMarks(ctx, s, meta.Set) }) {
 		return
 	}
+	out.marks = meta.Set
 	categories := slices.Clone(p.shelves)
 	if opts.categories {
 		categories = append(categories, p.categories...)

@@ -151,6 +151,11 @@ func (d *Dialer) startLocal(ctx context.Context) error {
 	if d.srv.Load() != nil {
 		return nil
 	}
+	// Callers cancel the session before StopLocal. A probe left over from it, even one that waited here for the shutdown,
+	// must not start the server again.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if d.location != nil {
 		if err := storage.CheckLibrary(d.dir, *d.location); err != nil {
 			return localError(err)

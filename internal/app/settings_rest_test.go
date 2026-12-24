@@ -436,6 +436,27 @@ func TestRestoreDistrustsOpenReaderPageMarks(t *testing.T) {
 	h.until("page bookmark written", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
 }
 
+// The server may be restoring although its answer was lost. Say so, and do not write back page bookmarks read before it.
+func TestUnconfirmedRestoreDistrustsPageMarks(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("current details in view", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
+	mark := h.a.restoreMark()
+	client := &scriptedBackups{submitErr: backend.ErrBackupRestoreUnconfirmed}
+	b := &backupView{ctrl: &backupController{client: client}, validated: fakeValidated{}, data: []byte("backup")}
+	h.a.backupView = b
+	act(h.a.startRestore)()
+	h.until("submission result", func() bool { return !b.restoring })
+	if got := b.problem(zh); got != zh.SettingsRestoreUnconfirmed() {
+		t.Errorf("problem = %q, want %q", got, zh.SettingsRestoreUnconfirmed())
+	}
+	if !h.a.restoredSince(mark) {
+		t.Error("page bookmarks read before the restore are still trusted")
+	}
+}
+
 // While restore is running, the server can write page bookmarks at any time. Editing the reader's pre-restore list would overwrite them.
 // Wait until restore completes and fresh server bookmarks are loaded before editing.
 func TestRestoreRunningBlocksPageBookmarkEdits(t *testing.T) {

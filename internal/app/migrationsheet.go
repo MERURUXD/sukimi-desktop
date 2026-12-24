@@ -164,7 +164,7 @@ func (a *app) migrationCandidates(s *migrationSheet) {
 		hint = msg.MigrationUiSearchWithCount(from.total)
 	}
 	if hint != "" {
-		ui.Text(hint).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(6, 8, 12, 8))
+		ui.Text(hint).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(panelMuted()), style.Margin(6, 8, 12, 8))
 	}
 	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(0, 8), style.Margin(0, 0, 10, 0)).Children(func() {
 		row, in := kitTextInput(&s.query, kitInputOpts{Icon: iconSearch, Label: msg.MigrationUiSearchOtherSources()})
@@ -226,7 +226,7 @@ func (a *app) migrationResults(s *migrationSheet) {
 	if len(ms.hits) == 0 {
 		note = msg.MigrationUiNoSources()
 	}
-	ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(10, 8, 0, 8))
+	ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(10, 8, 0, 8))
 }
 
 func (a *app) migrationSourceRow(h *searchHit, note string, failed bool) {
@@ -240,7 +240,7 @@ func (a *app) migrationSourceRow(h *searchHit, note string, failed bool) {
 			if failed {
 				n.Style(style.TextColor(errText(t)))
 			} else {
-				n.Style(style.TextColor(style.Palette.TextMuted))
+				n.Style(style.TextColor(panelMuted()))
 			}
 		})
 		if failed {
@@ -254,7 +254,6 @@ func (a *app) migrationSourceRow(h *searchHit, note string, failed bool) {
 func (a *app) migrationHitRow(s *migrationSheet, h *searchHit, m *manga) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	a.wantCover(m)
 	meta := joinNonEmpty(" · ", h.src.name, detailStatusLabel(locales.In(c.Locale()), m.status))
 	hov := ui.NewSignal(false)
 	row := ui.ButtonBase().Key("hit-"+strconv.Itoa(m.id)).Label(locales.In(c.Locale()).MigrationUiPreviewResult(m.title, meta)).Style(
@@ -271,26 +270,36 @@ func (a *app) migrationHitRow(s *migrationSheet, h *searchHit, m *manga) {
 		a.workMiniCover(m, 36, 48)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 		})
 		ui.Show(live(func() bool { return h.inLib[m.id] }), func() {
 			ui.Box().Style(style.Height(22), style.Padding(0, 8), style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t)), style.NoShrink(true)).Children(func() {
-				ui.Text(locales.In(c.Locale()).MigrationUiInLibrary()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+				ui.Text(locales.In(c.Locale()).MigrationUiInLibrary()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(panelMuted()))
 			})
 		})
 	}).OnClick(act(func() { a.pickMigrationTarget(s, m) }))
 }
 
+// miniCoverNear starts loading a thumbnail shortly before its row scrolls into view.
+const miniCoverNear = 240
+
 // workMiniCover draws a thumbnail for source selection, linking, and migration. Like Browse, it follows NSFW settings for results from any source.
+// These panels build every row at once, so only rows near the view ask for their cover. Asking on each update also recovers
+// a request the full queue dropped and a cover trimmed from memory.
 func (a *app) workMiniCover(m *manga, w, h float32) {
-	ui.Box().Style(style.Width(w), style.Height(h), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true)).Children(func() {
-		ui.Show(live(func() bool { return m != nil && m.image != nil }), func() {
-			img := ui.Image(live(func() ui.ImageSource {
-				if m == nil {
-					return nil
-				}
-				return m.image
-			})).Fit(ui.Cover).Element
+	box := ui.Box().Style(style.Width(w), style.Height(h), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true))
+	if m == nil {
+		return
+	}
+	near := box.InView(ui.InViewOptions{Margin: style.Pad(miniCoverNear)})
+	box.Children(func() {
+		ui.Show(live(func() bool {
+			if near.Get() {
+				a.wantCover(m)
+			}
+			return m.image != nil
+		}), func() {
+			img := ui.Image(live(func() ui.ImageSource { return m.image })).Fit(ui.Cover).Element
 			a.nsfwImage(img, m, false).Style(style.Width(style.Fill), style.Height(style.Fill))
 		})
 	})
@@ -303,8 +312,6 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 	if m != nil && m.pair != (migrationPair{s.from.id, s.to.id}) {
 		m = nil
 	}
-	a.wantCover(s.from)
-	a.wantCover(s.to)
 	if m != nil && s.to.sourceName == "" && m.preview.to.SourceName != "" {
 		s.to.sourceName = m.preview.to.SourceName // A destination opened from the same-title prompt or restored state can lack a source name. Fill it from the preview.
 	}
@@ -323,7 +330,7 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 			a.workMiniCover(b, 36, 48)
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Text(b.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 			})
 		}
 		book(s.from, fromMeta)
@@ -339,7 +346,7 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 	if m.phase == migrationLoading {
 		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(28, 8, 30, 8)).Children(func() {
 			spinner().Style(style.Width(14), style.Height(14))
-			ui.Text(msg.MigrationUiFetchingChapters(s.to.sourceName)).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
+			ui.Text(msg.MigrationUiFetchingChapters(s.to.sourceName)).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
 		})
 		a.migrationFooter(s, m)
 		return
@@ -382,14 +389,14 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 		}
 		group := func(title string, body func()) {
 			ui.Column().Style(style.Gap(8), style.Padding(16, 8, 0, 8)).Children(func() {
-				ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+				ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(panelMuted()))
 				body()
 			})
 		}
 		if len(items) > 0 || all {
 			group(msg.MigrationUiTransfer(), func() {
 				if all {
-					ui.Text(msg.MigrationUiServerTransfersAll()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
+					ui.Text(msg.MigrationUiServerTransfersAll()).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
 				}
 				if len(items) == 0 {
 					return
@@ -465,7 +472,7 @@ func (a *app) migrationFooter(s *migrationSheet, m *migrationState) {
 				}
 				return step + "…"
 			})).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-			ui.Text(msg.MigrationUiKeepsRunning()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+			ui.Text(msg.MigrationUiKeepsRunning()).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.NoShrink(true))
 		})
 	case migrationDone:
 		ui.Column().Style(style.Gap(6), style.Padding(18, 8, 0, 8)).Children(func() {
@@ -478,7 +485,7 @@ func (a *app) migrationFooter(s *migrationSheet, m *migrationState) {
 				ui.Text(done).Style(style.FontSize(fontBody), style.FontWeight(600))
 			})
 			for _, w := range m.warnings {
-				ui.Text(w(msg)).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
+				ui.Text(w(msg)).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(panelMuted()))
 			}
 		})
 	case migrationFailed:
@@ -488,9 +495,9 @@ func (a *app) migrationFooter(s *migrationSheet, m *migrationState) {
 			if m.refreshError != nil {
 				hint = msg.MigrationUiVerifyHint()
 			}
-			ui.Text(hint).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
+			ui.Text(hint).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(panelMuted()))
 			for _, w := range m.warnings {
-				ui.Text(w(msg)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+				ui.Text(w(msg)).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()))
 			}
 		})
 	case migrationReady:

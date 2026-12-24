@@ -63,6 +63,17 @@ type updates struct {
 	builtFavs     map[int]bool
 	builtWorks    map[int]int
 	built         []updateDay
+
+	days feedDays
+}
+
+// feedDays holds one result of updateDays. Every row in view asks for it on each
+// touch, and finding out that nothing changed takes a walk over all grouped works.
+type feedDays struct {
+	valid      bool
+	epoch, rev int
+	favs       map[int]bool
+	days       []updateDay
 }
 
 // updateListRow is one row in the Updates ui.List.
@@ -104,6 +115,10 @@ func (a *app) subscribe() {
 			if up {
 				if a.wasLive {
 					a.catchUp()
+					// Progress and reading reports kept while the server was unreachable go back now, not at the next launch.
+					a.syncOffline()
+					a.resendProgress(true)
+					a.loadReading()
 				}
 				a.wasLive = true
 			}
@@ -653,8 +668,12 @@ func (a *app) pruneStrays() {
 // Favorites are used to break ties within the same read-status tier (see updateFavorites).
 // updateDays returns the day-and-work groups with the favorites used to sort them.
 func (a *app) updateDays(u *updates) (map[int]bool, []updateDay) {
-	favs := a.updateFavorites()
-	return favs, u.build(a.now, favs, a.updateWorks())
+	// What the groups depend on besides the rows reaches the view through touch.
+	if at := epoch.Peek(); !u.days.valid || u.days.epoch != at || u.days.rev != u.rev {
+		favs := a.updateFavorites()
+		u.days = feedDays{valid: true, epoch: at, rev: u.rev, favs: favs, days: u.build(a.now, favs, a.updateWorks())}
+	}
+	return u.days.favs, u.days.days
 }
 
 // updateWorks maps library entries in a multi-source work to its representative manga ID, grouping that work's updates on each day.
@@ -987,7 +1006,7 @@ func (a *app) updatesIsland(u *updates) {
 			if a.live {
 				return t.Success
 			}
-			return t.TextMuted
+			return glassMuted()
 		})))
 		ui.Text(m.NavUpdates()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 		ui.Show(live(func() bool { return a.job != nil && a.job.running }), func() {
@@ -996,7 +1015,7 @@ func (a *app) updatesIsland(u *updates) {
 					return ""
 				}
 				return m.UpdatesCheckProgress(a.job.done, a.job.total)
-			})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+			})).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.FontFeatures("tnum"), style.SingleLine(true))
 		})
 	})
 	running := live(func() bool { return a.job != nil && a.job.running })
@@ -1008,7 +1027,7 @@ func (a *app) updatesIsland(u *updates) {
 	})
 	fg := live(func() style.Color {
 		if running() {
-			return t.TextMuted
+			return glassMuted()
 		}
 		return t.AccentText
 	})
@@ -1027,7 +1046,7 @@ func (a *app) updatesIsland(u *updates) {
 		ui.DynamicOn(running, func(r bool) {
 			c := t.AccentText
 			if r {
-				c = t.TextMuted
+				c = glassMuted()
 			}
 			animIcon(iconRefresh, 15, iconAnimOpts{Hovered: func() bool { return checkHov.Get() }, Color: c, Disabled: r})
 		})
@@ -1086,7 +1105,7 @@ func (a *app) updatesCheck() {
 	})
 	fg := live(func() style.Color {
 		if running() {
-			return t.TextMuted
+			return glassMuted()
 		}
 		return t.AccentText
 	})
@@ -1105,7 +1124,7 @@ func (a *app) updatesCheck() {
 		ui.DynamicOn(running, func(r bool) {
 			c := t.AccentText
 			if r {
-				c = t.TextMuted
+				c = glassMuted()
 			}
 			animIcon(iconRefresh, 15, iconAnimOpts{Hovered: func() bool { return checkHov.Get() }, Color: c, Disabled: r})
 		})

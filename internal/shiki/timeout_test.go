@@ -87,7 +87,7 @@ func TestProbeStopsAtResponseLimit(t *testing.T) {
 		_, _ = io.WriteString(w, `"}`)
 	}))
 	t.Cleanup(srv.Close)
-	if _, err := sk.Probe(ctx, srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
+	if _, err := sk.ProbeUntimed(ctx, srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
 		t.Fatalf("An oversized response should return ErrResponseTooLarge, got %v", err)
 	}
 }
@@ -110,7 +110,7 @@ func TestResponseLimitSurvivesRedirect(t *testing.T) {
 		_, _ = io.WriteString(w, `"}`)
 	}))
 	t.Cleanup(srv.Close)
-	if _, err := sk.Probe(ctx, srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
+	if _, err := sk.ProbeUntimed(ctx, srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
 		t.Fatalf("An oversized response after a redirect should return ErrResponseTooLarge, got %v", err)
 	}
 }

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -441,7 +442,7 @@ func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) ([]by
 }
 
 func (a *app) keepProgress(st *offline.Store, w progress.Write) {
-	p := offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()}
+	p := offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: cmp.Or(w.At, time.Now().Unix())}
 	if err := st.Record(p, true); err != nil {
 		a.progressFailed(w, err)
 		return
@@ -452,12 +453,9 @@ func (a *app) keepProgress(st *offline.Store, w progress.Write) {
 		ds = append(ds, a.off.open)
 	}
 	for _, d := range ds {
-		for i := range d.chapters {
-			if c := &d.chapters[i]; c.id == w.Chapter {
-				c.lastPage, c.read, c.lastReadAt = w.Page, c.read || w.Read, p.At
-				d.lastRead = c.id
-			}
-		}
+		applyChapterChange(d, []int{w.Chapter}, w.At, func(c *chapter) {
+			c.lastPage, c.read, c.lastReadAt = w.Page, c.read || w.Read, p.At
+		})
 	}
 }
 
@@ -480,12 +478,35 @@ func (a *app) syncOffline() {
 	if st == nil || s == nil || st.Owner() != a.account {
 		return
 	}
-	a.later(func() func() {
-		type sent struct {
-			w progress.Write
-			u backend.Unread
+	gen, turn := a.gen, a.progressLock()
+	// send reports whether the server accepted a completion. Check the queue under the write turn: a reader save may have superseded p meanwhile.
+	send := func(p offline.Progress, w progress.Write) (int, bool) {
+		if turn.take(ctx) != nil {
+			return 0, false
 		}
-		var done []sent
+		defer turn.release()
+		if !st.Queued(p) {
+			return 0, false
+		}
+		u, err := s.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
+		if err != nil {
+			return 0, false
+		}
+		st.Settle(p)
+		// Post before giving up the turn so the UI applies results in the order the server did.
+		a.post(func() {
+			if gen != a.gen {
+				return
+			}
+			a.savedAt(u, []int{w.Chapter}, p.At, func(c *chapter) {
+				c.lastPage, c.lastReadAt = w.Page, p.At
+				c.read = c.read || w.Read
+			})
+		})
+		return u.Manga, w.Read
+	}
+	a.later(func() func() {
+		var finished []int
 		byManga := map[int][]offline.Progress{}
 		for _, p := range st.Pending() {
 			id := st.MangaOf(p.Chapter)
@@ -509,34 +530,23 @@ func (a *app) syncOffline() {
 					continue
 				}
 				n := r.Chapters[k]
-				if w, ok := replay(p, n.Read, n.LastPage); ok {
-					// For Suwayomi, load the page list if the page count is zero, and keep the progress queued if loading fails. Shiki skips this prerequisite.
-					if n.Pages == 0 && s.Kind() == backend.Suwayomi {
-						if _, err := chapterPages(ctx, s, p.Chapter); err != nil {
-							continue
-						}
-					}
-					u, err := s.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
-					if err != nil {
+				w, ok := replay(p, n.Read, n.LastPage)
+				if !ok {
+					st.Settle(p)
+					continue
+				}
+				// For Suwayomi, load the page list if the page count is zero, and keep the progress queued if loading fails. Shiki skips this prerequisite.
+				if n.Pages == 0 && s.Kind() == backend.Suwayomi {
+					if _, err := chapterPages(ctx, s, p.Chapter); err != nil {
 						continue
 					}
-					done = append(done, sent{w, u})
 				}
-				st.Settle(p)
+				if id, read := send(p, w); read && !slices.Contains(finished, id) {
+					finished = append(finished, id)
+				}
 			}
 		}
 		return func() {
-			var finished []int
-			at := a.now.Unix()
-			for _, d := range done {
-				a.saved(d.u, []int{d.w.Chapter}, func(c *chapter) {
-					c.lastPage, c.lastReadAt = d.w.Page, at
-					c.read = c.read || d.w.Read
-				})
-				if d.w.Read && !slices.Contains(finished, d.u.Manga) {
-					finished = append(finished, d.u.Manga)
-				}
-			}
 			if len(finished) > 0 {
 				a.syncTrackProgressMany(finished)
 			}
@@ -904,7 +914,7 @@ func (a *app) offlineWorkView(d *detail) {
 	back := glassButton(ui.ButtonBase().Key("back").Label(m.OfflineBackToShelf()).
 		Tooltip(m.OfflineBackToShelfShortcut()).Style(style.Width(barH), style.Height(barH), style.Radius(barH/2), style.Align(style.Center), style.Justify(style.Center)), t, false)
 	back.OnHover(backHov.Set)
-	back.Children(func() { glassGlyph(iconBack, 18, iconAnimOpts{Hovered: backHov.Get}) })
+	back.Children(func() { animIcon(iconBack, 18, iconAnimOpts{Hovered: backHov.Get}) })
 	back.OnClick(act(func() { o.open = nil }))
 
 	rows := make([]int, 0, len(d.chapters))

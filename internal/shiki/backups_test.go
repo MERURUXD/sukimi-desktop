@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
@@ -254,5 +256,95 @@ func TestRestoreClaimsChosenSuwayomiAccountBookmarks(t *testing.T) {
 	}
 	if got := bookmarks(to); len(got) != 0 {
 		t.Fatalf("Page bookmarks were claimed for an account absent from the backup: %v", got)
+	}
+}
+
+// losingAnswer drops the connection instead of answering an import. Without deliver, the server never sees the import.
+func losingAnswer(t *testing.T, s *shikitest.Server, deliver bool) *sk.Session {
+	t.Helper()
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/backup/import" {
+			s.Shiki.Handler().ServeHTTP(w, r)
+			return
+		}
+		if deliver {
+			rec := httptest.NewRecorder()
+			s.Shiki.Handler().ServeHTTP(rec, r)
+			if rec.Code != http.StatusAccepted {
+				t.Errorf("import answered %d: %s", rec.Code, rec.Body)
+			}
+		} else {
+			_, _ = io.Copy(io.Discard, r.Body)
+		}
+		panic(http.ErrAbortHandler)
+	}))
+	t.Cleanup(front.Close)
+	se := sk.NewSession(front.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	if err := se.Login(ctx, shikitest.AdminName, shikitest.AdminPassword); err != nil {
+		t.Fatal(err)
+	}
+	return se
+}
+
+func submitLibrary(t *testing.T, to *sk.Session) backend.RestoreJob {
+	t.Helper()
+	_, from := seeded(t)
+	var file bytes.Buffer
+	if _, err := from.CreateBackup(ctx, &file); err != nil {
+		t.Fatal(err)
+	}
+	v, err := to.ValidateBackup(ctx, bytes.NewReader(file.Bytes()), "demo.tachibk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := to.RestoreBackup(ctx, v, bytes.NewReader(file.Bytes()), to.ConfirmRestore(v, backend.RestoreOptions{}))
+	if err != nil {
+		t.Fatalf("lost answer reported as a restore that did not start: %v", err)
+	}
+	return job
+}
+
+// A restore whose answer was lost still runs, so it must be followed to its end. An import from before it is not mistaken for it.
+func TestRestoreIsFollowedAfterItsAnswerIsLost(t *testing.T) {
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), shikitest.Backup{})
+	to := losingAnswer(t, s, true)
+	job := submitLibrary(t, to)
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		st, err := to.RestoreStatus(ctx, job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Terminal() {
+			if !st.Succeeded() {
+				t.Fatalf("restore ended as %+v", st)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("restore never finished: %+v", st)
+		}
+	}
+	if lib, err := to.Library(ctx); err != nil || len(lib.Manga) == 0 {
+		t.Fatalf("library after the restore: %d titles, %v", len(lib.Manga), err)
+	}
+}
+
+func TestRestoreThatNeverArrivedIsGivenUp(t *testing.T) {
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), shikitest.Backup{})
+	to := losingAnswer(t, s, false)
+	job := submitLibrary(t, to)
+	for n := 1; ; n++ {
+		_, err := to.RestoreStatus(ctx, job)
+		if errors.Is(err, backend.ErrNotFound) {
+			if n == 1 {
+				t.Fatal("gave up on the first look, while the server may still be reading the file")
+			}
+			return
+		}
+		if err == nil || n > 10 {
+			t.Fatalf("look %d for a restore that never arrived: %v", n, err)
+		}
 	}
 }

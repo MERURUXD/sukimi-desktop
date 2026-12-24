@@ -139,6 +139,10 @@ func TestPowerResumeRefreshesDayTurnAndOverdueTimers(t *testing.T) {
 		t.Fatalf("unexpected immediate update check: %d", feed.checkCount())
 	}
 
+	// Leave the push stream out of the wake: dropping it makes the app probe its server, and a probe that runs after cleanup stops embedded
+	// Shiki would start it again in the directory being removed.
+	h.a.watchWake = nil
+
 	// Simulate overnight sleep: wall clock jumps 7 hours past midnight without advancing monotonic timers.
 	now = now.Add(7 * time.Hour)
 	act(func() { h.a.onSystemResume() })()

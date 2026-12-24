@@ -21,7 +21,8 @@ type Backups interface {
 	// confirmation is for one attempt using this validation result.
 	ConfirmRestore(v ValidatedBackup, options RestoreOptions) RestoreConfirmation
 	// RestoreBackup verifies that the file matches the validated contents.
-	// It returns no job handle on failure.
+	// It returns no job handle on failure. ErrBackupRestoreUnconfirmed and
+	// ErrBackupRestoreResult leave open whether the restore is running.
 	RestoreBackup(ctx context.Context, v ValidatedBackup, file io.ReadSeeker, c RestoreConfirmation) (RestoreJob, error)
 	RestoreStatus(ctx context.Context, job RestoreJob) (RestoreStatus, error)
 }
@@ -84,9 +85,11 @@ var (
 	ErrBackupUploadFailed     = errors.New("could not upload backup")
 	ErrBackupUploadUnauth     = errors.New("sign-in expired; validate the backup again")
 	ErrBackupRestoreFailed    = errors.New("could not start restoring backup")
-	ErrBackupRestoreResult    = errors.New("incomplete restore job response")
-	ErrBackupRestoreStatus    = errors.New("could not read restore progress")
-	ErrBackupRestoreState     = errors.New("server returned an unknown restore state")
+	// ErrBackupRestoreUnconfirmed means the server received the whole file but its answer was lost, so a restore may be running.
+	ErrBackupRestoreUnconfirmed = errors.New("server did not confirm whether the restore started")
+	ErrBackupRestoreResult      = errors.New("incomplete restore job response")
+	ErrBackupRestoreStatus      = errors.New("could not read restore progress")
+	ErrBackupRestoreState       = errors.New("server returned an unknown restore state")
 )
 
 // BackupSettingsAccess describes the current permissions. Legacy Suwayomi

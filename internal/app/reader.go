@@ -36,7 +36,9 @@ type page struct {
 	reload          int        // Reload generation; discard results from earlier loads of this page.
 	look            pageLook   // Processing settings used to produce image.
 	loading         bool
-	err             catalogError // While set, block automatic retries until the user retries.
+	err             catalogError // While set, block automatic retries until the user retries, except as errFetch and errShown allow.
+	errFetch        bool         // err came from fetching the bytes, not from processing them.
+	errShown        bool         // err arrived while the page was on screen. A failed prefetch gets one more try when the page is shown.
 	upscaled        *ui.Bitmap
 	upscaleKey      string
 	upscaleDecision upscale.Decision
@@ -62,11 +64,22 @@ func (s step) chapter() chapter {
 	return chapter{id: s.id}
 }
 
-// beside moves by delta in this title's source order.
+// beside moves one chapter in the direction of delta in this title's source order, passing over uploads the source has replaced.
+// From such an upload, move relative to its replacement.
 func (s step) beside(delta int) (step, bool) {
-	i := s.d.indexOf(s.id)
-	if j := i + delta; i >= 0 && j >= 0 && j < len(s.d.chapters) {
-		return step{s.d, s.d.chapters[j].id}, true
+	replaced := s.d.replacements()
+	id := s.id
+	if to, ok := replaced[id]; ok {
+		id = to
+	}
+	i := s.d.indexOf(id)
+	if i < 0 {
+		return step{}, false
+	}
+	for j := i + delta; j >= 0 && j < len(s.d.chapters); j += delta {
+		if to := s.d.chapters[j].id; replaced[to] == 0 {
+			return step{s.d, to}, true
+		}
 	}
 	return step{}, false
 }
@@ -155,7 +168,6 @@ type reader struct {
 	ask           *routeAsk
 	notice        string
 	bookmarkError string
-	unsaved       unsavedProgress
 	// cross holds the current chapter transition and crossSeq changes on each replacement (readercross.go).
 	// ended records local completion from trackProgress or stripEnds for the completion notice, not server acknowledgment. miss holds a failed next-chapter prefetch.
 	// pushed is a pending advance from chapter end, including Continue Reading in strip mode. Leaving the end invalidates it (stillPushed).
@@ -1020,7 +1032,8 @@ func (a *app) loadPages() {
 				look.bright, look.warm = int(r.bright), int(r.warm)
 			}
 		}
-		if p.loading || p.err != nil || p.image != nil && p.look == look || p.data != nil && (i < dlo || i > dhi) {
+		retry := shown && p.errFetch && !p.errShown
+		if p.loading || p.err != nil && !retry || p.image != nil && p.look == look || p.data != nil && (i < dlo || i > dhi) {
 			return
 		}
 		busy++
@@ -1041,7 +1054,7 @@ func (a *app) loadPages() {
 func (a *app) loadPage(i int, look pageLook) {
 	r := a.reader
 	p := &r.pages[i]
-	p.loading = true
+	p.loading, p.err = true, nil
 	want, key, base := *p, r.key(*p), r.look
 	ctx, cancel := context.WithCancel(a.readerCtx(r))
 	l := &pageLoad{want.reload, cancel}
@@ -1107,6 +1120,8 @@ func (a *app) loadPage(i int, look pageLook) {
 				} else {
 					p.err = detailOf(err)
 				}
+				first, last := r.shownRange()
+				p.errFetch, p.errShown = !processing, k >= first && k <= last
 				a.loadPages()
 				return
 			}
@@ -1177,6 +1192,27 @@ func (a *app) retryPage(k pageKey) {
 	if i := r.find(k); i >= 0 {
 		r.pages[i].err = nil
 		a.readerMoved()
+	}
+}
+
+// retryFailedLoads reloads what failed while the server was unreachable: page images and the next-chapter prefetch.
+// Images that arrived but could not be processed, and chapter changes the reader asked for, still wait for a retry.
+func (a *app) retryFailedLoads() {
+	r := a.reader
+	if r == nil || len(r.pages) == 0 {
+		return
+	}
+	failed := false
+	for i := range r.pages {
+		if p := &r.pages[i]; p.err != nil && p.errFetch {
+			p.err, failed = nil, true
+		}
+	}
+	if r.miss.to != (step{}) && r.miss.how == joinAppend {
+		r.miss, failed = missed{}, true
+	}
+	if failed {
+		a.readerSettled()
 	}
 }
 
@@ -1879,7 +1915,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				}),
 			).IgnoreInput(true).Children(func() {
 				navGlass(ui.Box().Style(style.Height(32), style.Padding(0, 14), style.Radius(16), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
-					glassText(m.ReaderComparingOriginal()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
+					ui.Text(m.ReaderComparingOriginal()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
 				})
 			})
 		})
@@ -2483,7 +2519,7 @@ func (a *app) stripView() {
 }
 
 func barGlyph(icon *ui.SVG, size float32, opts iconAnimOpts) {
-	glassGlyph(icon, size, opts)
+	animIcon(icon, size, opts)
 }
 
 func barIcon(label string, icon *ui.SVG, size float32, on bool) ui.Element {
@@ -2574,8 +2610,8 @@ func (a *app) readerTopBar() (ui.Element, ui.Element) {
 			// Anchor the morph to the icon-only button, separate from the title text.
 			chName := live(func() string { return r.here().chapter().name })
 			ui.Column().Label(func() string { return r.d.name() + " · " + chName() }).Style(style.MinWidth(0), style.Shrink(1), style.Padding(0, 6), style.Gap(1)).Children(func() {
-				glassText(r.d.name()).Style(style.FontSize(fontBody), style.FontWeight(700), style.SingleLine(true))
-				glassText(chName).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+				ui.Text(r.d.name()).Style(style.FontSize(fontBody), style.FontWeight(700), style.SingleLine(true))
+				ui.Text(chName).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.SingleLine(true), style.MinWidth(0))
 			})
 			chapters = barIconBaseLive(m.ReaderChapters(), iconChapters, 20, live(func() bool { return r.pop == popChapters })).
 				Style(style.NoShrink(true)).
@@ -2601,7 +2637,7 @@ func (a *app) readerTopBar() (ui.Element, ui.Element) {
 					style.Radius(14), style.Align(style.Center),
 					style.Background(func() style.Color { return fillColor(c.Theme()) }),
 				).Children(func() {
-					glassText(noticeText).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
+					ui.Text(noticeText).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
 				})
 			})
 			a.readerHint(r)
@@ -2715,7 +2751,6 @@ func (a *app) readerModeButtons(r *reader) {
 		}
 	})).Children(func() {
 		face := ui.Row().Style(style.Gap(6), style.Align(style.Center))
-		setGlassInk(face)
 		face.Children(func() {
 			animIcon(iconDir, 18, iconAnimOpts{Hovered: hovered.Get})
 			directions := readerDirectionOptions(m)
@@ -2879,7 +2914,7 @@ func (a *app) chapterMenuBodyWithFocus(focusEnd *func(last bool) ui.Element) {
 					ui.Text(func() string {
 						st, _ := statusOf()
 						return st
-					}).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+					}).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true), style.NoShrink(true))
 				})
 			})
 		})
@@ -3056,7 +3091,7 @@ func (a *app) readerBottomBar(seeking *ui.Signal[bool]) (ui.Element, func() ui.E
 					return readerRemainTip(m, pace, readerMode(r), ch, up)
 				})).
 				Children(func() {
-					glassText(live(func() string {
+					ui.Text(live(func() string {
 						p := r.pages[r.index]
 						counter := strconv.Itoa(p.num + 1)
 						if sp := r.spread(); len(sp) > 1 {
@@ -3071,17 +3106,17 @@ func (a *app) readerBottomBar(seeking *ui.Signal[bool]) (ui.Element, func() ui.E
 						return ""
 					}), func(left string) {
 						if left != "" {
-							glassText(left).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.FontFeatures("tnum"))
+							ui.Text(left).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.SingleLine(true), style.FontFeatures("tnum"))
 						}
 					})
 				})
 			progressLast = a.pageProgress(rtl, seeking)
-			glassText(live(func() string {
+			ui.Text(live(func() string {
 				if r.double() {
 					return m.ReaderPreloadScreens(r.preload)
 				}
 				return m.ReaderPreload(r.preload)
-			})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+			})).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.SingleLine(true), style.NoShrink(true))
 			if rtl {
 				lastBtn, lastOn = prev(), prevOn
 			} else {
@@ -3117,7 +3152,6 @@ func chapterButton(label string, enabled func() bool, after bool, do func()) ui.
 	b.OnClick(act(do)).Children(func() {
 		ui.DynamicOn(enabled, func(on bool) {
 			face := ui.Row().Style(style.Gap(6), style.Align(style.Center))
-			setGlassInk(face)
 			face.Children(func() {
 				if !after {
 					animIcon(iconBack, 18, iconAnimOpts{Hovered: hovered.Get, Disabled: !on})

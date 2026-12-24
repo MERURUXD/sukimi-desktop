@@ -176,7 +176,7 @@ func (a *app) trackerSheetRow(d *detail, sh *trackSheet, v trackView, tk backend
 			if tk.TokenExpired {
 				s.Style(style.TextColor(errText(t)))
 			} else {
-				s.Style(style.TextColor(style.Palette.TextMuted))
+				s.Style(style.TextColor(panelMuted()))
 			}
 		})
 		ui.Show(func() bool { return actLabel != "" }, func() {
@@ -264,7 +264,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 			})
 			ui.Show(func() bool { return tk.SupportsReadingDates }, func() {
 				trackField(m.TrackingDates(), func() {
-					ui.Text(m.TrackingDatesEditOn(tk.Name)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+					ui.Text(m.TrackingDatesEditOn(tk.Name)).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true), style.MinWidth(0))
 				}, func() {
 					trackDateSpan(rec.StartDate, rec.FinishDate)
 				})
@@ -299,7 +299,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 					syncButton(m.TrackingRefreshRecord(), iconRefresh).OnClick(act(func() { a.fetchTrack(d.m.id, rec.ID) }))
 				})
 				ui.Show(live(func() bool { return mt.result.message != nil }), func() {
-					ui.Text(live(func() string { return mt.result.message.text(m) })).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
+					ui.Text(live(func() string { return mt.result.message.text(m) })).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Wrap(true))
 				})
 			})
 		})
@@ -357,7 +357,7 @@ func (a *app) trackScoreField(d *detail, tk backend.Tracker, rec backend.Track, 
 	}
 	trackField(m.TrackingRating(), func() {
 		if value == 0 {
-			ui.Text(m.TrackingUnrated()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			ui.Text(m.TrackingUnrated()).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 			return
 		}
 		shown := strconv.Itoa(value)
@@ -394,7 +394,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	close := act(func() { sh.open = false })
 	sheetHeader(sheetHeaderSpec{title: title, padX: 8, onClose: close})
 	ui.Show(func() bool { return bgmSearch }, func() {
-		ui.Text(locales.In(c.Locale()).TrackingBgmOnlyRatings()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Margin(6, 8, 0, 8))
+		ui.Text(locales.In(c.Locale()).TrackingBgmOnlyRatings()).Style(style.FontSize(fontBody), style.TextColor(panelMuted()), style.Margin(6, 8, 0, 8))
 	})
 	submit := act(func() {
 		sh.pick = 0
@@ -446,7 +446,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 				case msg != "":
 					ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Wrap(true), style.Margin(6, 8))
 				case len(hits) == 0:
-					ui.Text(locales.In(c.Locale()).TrackingSearchEmpty()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Margin(6, 8))
+					ui.Text(locales.In(c.Locale()).TrackingSearchEmpty()).Style(style.FontSize(fontBody), style.TextColor(panelMuted()), style.Margin(6, 8))
 				}
 				if loading {
 					return
@@ -473,11 +473,11 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 							ui.Text(h.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 							ui.Show(func() bool { return h.meta != "" }, func() {
-								ui.Text(h.meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+								ui.Text(h.meta).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 							})
 						})
 						ui.Show(func() bool { return h.right != "" }, func() {
-							ui.Text(h.right).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+							ui.Text(h.right).Style(style.FontSize(fontBody), style.TextColor(panelMuted()), style.NoShrink(true))
 						})
 						ui.Box().Style(style.Width(20), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
 							ui.Show(on, func() {
@@ -583,11 +583,11 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 			}
 			card.Children(func() {
 				if !s.Rating.HasScore() {
-					ui.Text("—").Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.TextColor(style.Palette.TextMuted))
+					ui.Text("—").Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.TextColor(panelMuted()))
 					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 						ui.Text(m.TrackingNoRating()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 						ui.Show(func() bool { return s.Rating.Total > 0 }, func() {
-							ui.Text(m.TrackingRatings(s.Rating.Total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+							ui.Text(m.TrackingRatings(s.Rating.Total)).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 						})
 					})
 					return
@@ -606,7 +606,7 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 						})
 					})
 					ui.Show(func() bool { return s.Rating.Total > 0 }, func() {
-						ui.Text(m.TrackingRatings(s.Rating.Total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+						ui.Text(m.TrackingRatings(s.Rating.Total)).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.FontFeatures("tnum"), style.SingleLine(true))
 					})
 				})
 			})
@@ -614,7 +614,7 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 			sum := col.Wish + col.Doing + col.Collect + col.OnHold + col.Dropped
 			ui.Show(func() bool { return sum > 0 }, func() {
 				trackField(m.TrackingCollections(), func() {
-					ui.Text(m.TrackingCollectionsTotal(shortCount(m, sum))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+					ui.Text(m.TrackingCollectionsTotal(shortCount(m, sum))).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.FontFeatures("tnum"), style.SingleLine(true))
 				}, func() {
 					shareBar(collectionSegs(m, col, accent, t.Dark), func(seg shareSeg) string { return m.TrackingReadersByStatus(seg.name, seg.n) })
 				})
@@ -685,7 +685,7 @@ func (a *app) unbindSheet(d *detail, mt *mangaTracking) {
 		},
 		onClose: cancel,
 		body: func() {
-			ui.Text(m.TrackingConfirmUnbind(name)).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Margin(10, rowPadX, 0, rowPadX), style.Wrap(true))
+			ui.Text(m.TrackingConfirmUnbind(name)).Style(style.FontSize(fontBody), style.TextColor(panelMuted()), style.Margin(10, rowPadX, 0, rowPadX), style.Wrap(true))
 			ui.Show(func() bool { return tk.SupportsDeletion }, func() {
 				checkRow("del-remote", m.TrackingDeleteRemote(name), "",
 					remote, nil,

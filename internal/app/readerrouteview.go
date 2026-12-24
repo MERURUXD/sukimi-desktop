@@ -90,14 +90,14 @@ func routeHintPill(text func() string, extras func() bool, open func()) {
 		style.Radius(14), style.Align(style.Center),
 		style.Background(func() style.Color { return fillColor(c.Theme()) }),
 	).Children(func() {
-		glassText(text).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
+		ui.Text(text).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
 		ui.Show(extras, func() {
 			// The notice is 28 high with radius 14. The button is inset 4 from the right with radius 10 to match concentrically.
 			ui.ButtonBase().Key("route-extras").Label(m.ReaderRouteExtrasOpen()).Style(
 				style.Height(20), style.Padding(0, 8), style.Margin(0, -8, 0, 0), style.Radius(10), style.NoShrink(true),
 				style.Align(style.Center), style.Hover(style.Background(rowHover)),
 			).OnClick(open).Children(func() {
-				glassText(m.ReaderRouteExtrasShow()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
+				ui.Text(m.ReaderRouteExtrasShow()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
 			})
 		})
 	})
@@ -201,7 +201,7 @@ func routeSheetPanel(panel ui.Element, title string) {
 // routeSheetBody draws the contents of the candidate sheet.
 func routeSheetBody(v routeSheetView, pick func(routeChoice), close func()) {
 	sheetHead(v.title, act(close))
-	glassText(v.note).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(8, 8, 14, 8))
+	ui.Text(v.note).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(panelMuted()), style.Margin(8, 8, 14, 8))
 	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
 		ui.Column().Style(style.Gap(2)).Children(func() {
 			for _, row := range v.rows {
@@ -223,12 +223,12 @@ func routeChoiceRow(row routeChoice, pick func(routeChoice)) {
 	b.OnHover(func(in bool) { hovered.Set(in) })
 	b.OnClick(act(func() { pick(row) })).Children(func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-			glassText(row.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			glassText(row.source).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			ui.Text(row.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(row.source).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 		})
 		if row.note != "" {
-			glassText(row.note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+			ui.Text(row.note).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true), style.NoShrink(true))
 		}
-		glassGlyph(iconChevron, 14, iconAnimOpts{Hovered: hovered.Get, Opacity: 0.5})
+		animIcon(iconChevron, 14, iconAnimOpts{Hovered: hovered.Get, Opacity: 0.5})
 	})
 }

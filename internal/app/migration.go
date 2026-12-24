@@ -253,6 +253,7 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 	s, ctx, gen := a.conn, a.sessionCtx, a.gen
 	pair := m.pair
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
+	sendUnsent := a.unsentProgress(pair.from)
 	a.later(func() func() {
 		report := func(step migrationText) {
 			a.post(func() {
@@ -264,6 +265,9 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 		var result migrationResult
 		if m.sourceRemoved {
 			result = executeMigrationCleanup(ctx, s, pair, m.cleanupKeys, report)
+		} else if err := sendUnsent(); err != nil {
+			step := locales.Messages.MigrationCopyReadStatus
+			result.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationStepFailed(step(m), errorDetail(m, err)) }, err}
 		} else {
 			result = executeMigration(ctx, s, pair, options, report)
 		}
@@ -287,9 +291,18 @@ func (a *app) migrationConflict(pair migrationPair) migrationText {
 	if a.downloadBusy() {
 		return locales.Messages.MigrationDownloadBusy
 	}
+	if a.writesPending() {
+		return locales.Messages.MigrationBusy // Reading progress is still on its way to the old entry.
+	}
 	for _, state := range a.bookmarks.chapters {
 		if state.pending {
 			return locales.Messages.MigrationBookmarkBusy
+		}
+	}
+	for _, id := range []int{pair.from, pair.to} {
+		// The move reads the marks first and would miss one still on its way.
+		if a.markPending(marks.Later, id) || a.markPending(marks.Favorite, id) {
+			return locales.Messages.MigrationBusy
 		}
 	}
 	if a.tracking != nil {
@@ -322,6 +335,7 @@ func (a *app) refreshMigration(m *migrationState) {
 			m.phase, m.step = phase, nil
 			m.removeAttempted = result.removalNeedsRead()
 			if result.removed {
+				a.loadLibraryMarks(false)
 				if len(m.cleanupKeys) > 0 {
 					m.sourceRemoved = true
 					m.phase, m.message = migrationFailed, locales.Messages.MigrationNeedsCleanup
@@ -357,10 +371,30 @@ func (a *app) settleMigration(m *migrationState, result migrationResult, dl, pro
 	if len(result.readIDs()) > 0 {
 		a.syncTrackProgressMany([]int{m.pair.to})
 	}
+	a.kickShelfWrites()
 }
 
 func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, progress uint64) {
 	pair := m.pair
+	if len(r.marks) > 0 {
+		k := &a.marks
+		if k.values == nil {
+			k.values = map[string]string{}
+		}
+		if k.wrote == nil {
+			k.wrote = map[string]int{}
+		}
+		k.seq++
+		k.rev++
+		// Shelf writes to the target waited, so these are current. Tags and the
+		// adult mark can be edited meanwhile and come from the reload.
+		for _, feature := range []string{marks.Later, marks.Favorite} {
+			key := marks.Key(feature, pair.to)
+			if value, ok := r.marks[key]; ok && k.inflight[key] == 0 {
+				k.values[key], k.wrote[key] = value, k.seq
+			}
+		}
+	}
 	if r.added != nil && r.library == nil {
 		target := a.mangaRef(r.added.id, r.added.title, r.added.path)
 		a.acceptLibraryManga(r.added, target, dl)
@@ -403,6 +437,9 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		a.restoreLibraryProgress(refs, progress)
 		a.applyMigrationChapters(book)
 		a.libraryRev++
+	}
+	if r.removed {
+		a.moveShelfWrites(pair.from, pair.to)
 	}
 	for _, d := range a.liveDetails() {
 		a.restoreDetailDownloads(d, dl)

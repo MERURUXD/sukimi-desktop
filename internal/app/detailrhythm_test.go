@@ -103,7 +103,7 @@ func TestLoneForecastWaitsForTimeline(t *testing.T) {
 
 	seedLoneForecast(h.a, d, now, forecasts.ReasonInsufficientSamples, 11, 5)
 	loading()
-	d.stripShape = stripUnsettled
+	d.strip = stripMemory{}
 	bumpEpoch()
 	h.settle()
 	if _, ok := h.tt.Find(name); ok {
@@ -160,7 +160,7 @@ func TestLayoutReleaseRhythm(t *testing.T) {
 		{"even gaps drop down to what fits", releaseRhythm{n: 6, ago: [rhythmMaxReleases]int{36, 29, 22, 15, 8, 1}}, 190, 1},
 		{"a burst after a long gap keeps every release", releaseRhythm{n: 4, ago: [rhythmMaxReleases]int{300, 2, 1, 0}}, 790, 0},
 	} {
-		l := layoutReleaseRhythm(tc.r, tc.w, 34)
+		l, _ := layoutReleaseRhythm(tc.r, tc.w, 34)
 		if l.first != tc.first {
 			t.Errorf("%s: first = %d, want %d", tc.name, l.first, tc.first)
 		}
@@ -168,7 +168,7 @@ func TestLayoutReleaseRhythm(t *testing.T) {
 			t.Errorf("%s: track runs from %v to %v, want 0 to at most %v", tc.name, l.x[l.first], l.todayX, tc.w)
 		}
 	}
-	same := layoutReleaseRhythm(releaseRhythm{n: 3}, 500, 34)
+	same, _ := layoutReleaseRhythm(releaseRhythm{n: 3}, 500, 34)
 	if same.todayX != 0 {
 		t.Errorf("releases that are all today put today at %v, want 0", same.todayX)
 	}

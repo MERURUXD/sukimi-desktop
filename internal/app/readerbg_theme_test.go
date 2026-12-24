@@ -86,10 +86,6 @@ func makeEndViewTestApp(bg string) (*app, *readerEnd) {
 		mode: "ltr",
 		cfg:  cfg,
 		end:  end,
-		unsaved: unsavedProgress{
-			writes: []progress.Write{{Chapter: 3, Read: true}},
-			err:    errors.New("network timeout"),
-		},
 	}
 	a := &app{
 		cfg:          cfg,
@@ -97,6 +93,10 @@ func makeEndViewTestApp(bg string) (*app, *readerEnd) {
 		screen:       screenReader,
 		reader:       r,
 		reduceMotion: true,
+		unsaved: unsavedProgress{
+			writes: []progress.Write{{Chapter: 3, Read: true}},
+			err:    errors.New("network timeout"),
+		},
 	}
 	return a, end
 }

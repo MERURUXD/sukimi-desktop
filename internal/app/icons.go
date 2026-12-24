@@ -149,6 +149,7 @@ var (
 	iconArrowDown      = registerLineIcon("arrow-down", lineicon.VariantOutline)
 	iconArrowRight     = registerLineIcon("arrow-right", lineicon.VariantOutline)
 	iconArrowUpRight   = registerLineIcon("arrow-up-right", lineicon.VariantOutline)
+	iconLocalFolders   = registerLineIcon("folders", lineicon.VariantOutline)
 	iconMigrate        = registerLineIcon("arrow-left-right", lineicon.VariantOutline)
 	iconDir            = iconMigrate
 	iconSortDesc       = registerLineIcon("sort-desc", lineicon.VariantOutline)

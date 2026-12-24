@@ -22,6 +22,9 @@ func (a *app) systemAway() bool {
 func (a *app) setWindowHidden(hidden bool) {
 	a.windowHidden = hidden
 	a.syncAwake()
+	if !hidden {
+		a.quickenDownloads()
+	}
 }
 
 // onSystemSuspend releases keep-awake and pauses reading synchronously without launching

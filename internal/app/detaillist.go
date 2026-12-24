@@ -145,7 +145,7 @@ func (b *chapterBase) update(lists []*detail, primary int, missing []int, unify 
 	for i, d := range lists {
 		src := workch.Source{Manga: d.m.id, Title: d.name(), Chapters: make([]workch.Chapter, len(d.chapters))}
 		for j, c := range d.chapters {
-			src.Chapters[j] = workch.Chapter{ID: c.id, Name: c.name, Scanlator: c.scanlator}
+			src.Chapters[j] = workch.Chapter{ID: c.id, Name: c.name, Scanlator: c.scanlator, Missing: c.missing}
 		}
 		sources[i] = src
 	}
@@ -181,9 +181,11 @@ func (d *detail) listMode() (listMode, *detail) {
 	return listUnified, nil
 }
 
-// chapterView reuses the same arranged rows for all consumers within one UI update epoch.
+// chapterView reuses the same arranged rows for all consumers until the content changes again.
+// Covers do not change the rows, and dozens can land while a detail opens over the page they belong to.
 func (a *app) chapterView(d *detail) *chapterView {
-	n := epoch.Get()
+	epoch.Get() // Consumers rerun on this one, which touch advances after contentEpoch.
+	n := contentEpoch.Peek()
 	if d.view == nil || d.viewAt != n {
 		d.view, d.viewAt = a.buildChapterView(d), n
 	}
@@ -227,7 +229,7 @@ func (a *app) sourceLines(d, src *detail, v *chapterView) {
 		v.count(st)
 	}
 	v.all = [][]chapterLine{all}
-	if i, action := nextToReadAction(src.chapters, src.lastRead); i >= 0 && action != detailReadActionRestart {
+	if i, action := src.nextToRead(a.offlineHas); i >= 0 && action != detailReadActionRestart {
 		v.next = src.chapters[i].id
 	}
 	for k := range all {
@@ -432,7 +434,7 @@ type lineState struct {
 func (s lineState) inProgress() bool { return !s.read && s.lastPage > 0 }
 
 func (a *app) lineState(v *chapterView, l *chapterLine) lineState {
-	rep := v.rep(l.versions)
+	rep := v.rep(a.openable(l.versions))
 	r := rep.ch()
 	st := lineState{rep: rep, missing: r.missing, uploaded: r.uploaded, pages: r.pages}
 	for _, loc := range l.versions {
@@ -450,6 +452,20 @@ func (a *app) lineState(v *chapterView, l *chapterLine) lineState {
 		st.lastPage = r.lastPage
 	}
 	return st
+}
+
+// openable drops uploads that their source no longer lists when the row has a listed version from the same source, unless a copy is stored.
+// Progress left on such an upload must not make the row open it; it stays available among the expanded versions.
+func (a *app) openable(vs []chapterLoc) []chapterLoc {
+	replaced := func(l chapterLoc) bool {
+		c := l.ch()
+		return c.missing && !c.downloaded && !(a.off != nil && a.offlineHas(c.id)) &&
+			slices.ContainsFunc(vs, func(o chapterLoc) bool { return o.d.m.id == l.d.m.id && !o.ch().missing })
+	}
+	if len(vs) == 1 || !slices.ContainsFunc(vs, replaced) {
+		return vs
+	}
+	return slices.DeleteFunc(slices.Clone(vs), replaced)
 }
 
 // Prefer the most recently read in-progress version, then a version from the most recently read member, then the preferred member, then the first version.

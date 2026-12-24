@@ -47,6 +47,16 @@ func (a *app) connect() {
 	root, away, last := a.activeOfflineRoot(), !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
 	cur := a.offStore()
 	dial := a.dial
+	// A failed reconnect from the main screen or the reader leaves a session with nothing loaded. Without a shelf, return to the connection screen, which explains the problem.
+	settleScreen := func() {
+		if a.screen == screenOffline {
+			return
+		}
+		if a.screen != screenConnect {
+			a.conn, a.screen = nil, screenConnect
+		}
+		a.dropLocalAddr()
+	}
 	a.later(func() func() {
 		if addr != connect.LocalAddr {
 			// Stop embedded Shiki when switching away; otherwise its scheduled updates keep running unattended.
@@ -62,6 +72,7 @@ func (a *app) connect() {
 			return func() {
 				a.busy, a.authProblem = false, tooOldProblem(info)
 				a.resumeOfflineCovers(shelf)
+				settleScreen()
 			}
 		}
 		if err != nil {
@@ -81,9 +92,7 @@ func (a *app) connect() {
 					a.showOffline(local, a.authProblem)
 				}
 				a.resumeOfflineCovers(shelf)
-				if a.screen == screenConnect {
-					a.dropLocalAddr()
-				}
+				settleScreen()
 			}
 		}
 		// Scope saved tokens by address and server instance. A different backend
@@ -102,6 +111,9 @@ func (a *app) connect() {
 		var openErr error
 		if err == nil {
 			acct, local, openErr = openAccount(ctx, s, info.Instance, addr, root, cur)
+		} else if !setup && !errors.Is(err, backend.ErrNoToken) && away && !other && shelf == nil {
+			// The server answered the probe but cannot serve the session: as unusable as an unreachable one.
+			local, openErr = openShelf(root, last, addr)
 		}
 		return func() {
 			// Do not attach account data on the sign-in screen. useAccount runs
@@ -129,11 +141,16 @@ func (a *app) connect() {
 				a.screen = screenLogin
 			default:
 				a.authProblem = connectProblem(err)
-				if shelf != nil {
+				a.noteOfflineOpen(openErr)
+				switch {
+				case shelf != nil:
 					// The probe succeeded but restore did not. Retain the shelf and clear the session so it remains offline.
 					a.conn, a.off = nil, shelf
 					a.resumeOfflineCovers(shelf)
+				case local != nil && local.Count() > 0:
+					a.showOffline(local, a.authProblem)
 				}
+				settleScreen()
 			}
 		}
 	})

@@ -119,8 +119,10 @@ func (a *app) downloadsTouchBar(b *browseBar) {
 		label, kind = m.DownloadsPauseAll(), downloadStop
 	}
 	var toggle, retry func()
-	if q.command == nil {
+	if q.canToggle() {
 		toggle = func() { a.runDownload(downloadCommand{kind: kind}) }
+	}
+	if q.command == nil {
 		if n[backend.DownloadFailed] > 0 {
 			ids := q.ids(backend.DownloadFailed)
 			b.scope(fmt.Sprint(ids))

@@ -110,6 +110,8 @@ type Store struct {
 	owned bool // owner.json has been recorded in the directory.
 	idx   index
 	saved map[int]int // Maps chapter ID to manga ID for stored chapters only.
+	// missing counts chapters listed on disk as saved when Open found no directory for them.
+	missing int
 	// writing counts active Writers per title. A first download may not have a
 	// saved chapter yet, but cleanup must still keep its manifest and directory.
 	writing map[int]int
@@ -205,6 +207,7 @@ func Open(root string, owner backend.Account, addr string) (*Store, error) {
 		return nil, err
 	}
 	s.recoverOverwriteTxns()
+	s.dropMissingChapters()
 	s.reindex()
 	s.sweepOrphanChapters()
 	if _, err := os.Stat(s.dir); err == nil {
@@ -324,6 +327,48 @@ func readJSON(path string, v any) error {
 		return &IndexDecodeError{cause: err}
 	}
 	return nil
+}
+
+// dropMissingChapters stops listing chapters whose directory is gone as saved.
+// Deleting moves the directory aside before saving the manifest, so an exit or
+// a full disk in between leaves such entries. They would otherwise count toward
+// usage, fail to open even while connected, and refuse to be saved again.
+// Only memory changes here; the next manifest write records it.
+func (s *Store) dropMissingChapters() {
+	for _, m := range s.idx.Mangas {
+		var gone []int
+		for i, c := range m.Chapters {
+			if c.Saved() && dirGone(s.chapterDir(m.ID, c.ID)) {
+				gone = append(gone, i)
+			}
+		}
+		if len(gone) == 0 {
+			continue
+		}
+		// A volume that disappeared after loading makes every directory look gone.
+		// Keep the entries then, so a later write cannot unlist copies that still exist.
+		if _, err := os.Lstat(filepath.Join(s.mangaDir(m.ID), mangaFile)); err != nil {
+			continue
+		}
+		for _, i := range gone {
+			c := &m.Chapters[i]
+			c.Pages, c.Bytes, c.SavedAt, c.DoneAt = 0, 0, 0, 0
+		}
+		s.missing += len(gone)
+	}
+}
+
+// dirGone reports whether a chapter directory does not exist. Holding
+// activeTmpMu excludes Writer.Commit, which registers the path before it
+// briefly moves the previous copy aside.
+func dirGone(path string) bool {
+	activeTmpMu.Lock()
+	defer activeTmpMu.Unlock()
+	if activeTmp[path] > 0 {
+		return false
+	}
+	_, err := os.Lstat(path)
+	return errors.Is(err, os.ErrNotExist)
 }
 
 func (s *Store) reindex() {
@@ -1501,21 +1546,33 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 }
 
 // Record never changes a read chapter back to unread. With queue enabled,
-// it also merges progress into the per-chapter sync queue.
+// it also merges progress into the per-chapter sync queue. Otherwise the server
+// already has p, so an older queued entry for the chapter no longer applies:
+// keep it only while it still carries a read flag the server has not accepted.
 func (s *Store) Record(p Progress, queue bool) error {
+	var trash []string
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	err := s.record(p, queue, &trash)
+	s.mu.Unlock()
+	return errors.Join(err, removeTrash(trash))
+}
+
+func (s *Store) record(p Progress, queue bool, trash *[]string) error {
 	m, c := s.chapter(p.Chapter)
 	if c == nil {
 		return nil
 	}
-	if queue {
+	i, settled := s.pending(p.Chapter), false
+	if queue || i >= 0 {
 		nextPending := slices.Clone(s.idx.Pending)
-		if i := s.pending(p.Chapter); i >= 0 {
+		switch {
+		case i < 0:
+			nextPending = append(nextPending, p)
+		case queue || nextPending[i].Read && !p.Read:
 			q := &nextPending[i]
 			q.Page, q.Read, q.At = p.Page, q.Read || p.Read, p.At
-		} else {
-			nextPending = append(nextPending, p)
+		default:
+			nextPending, settled = slices.Delete(nextPending, i, i+1), true
 		}
 		// Persist the queue before the manifest. If only one write succeeds, keep
 		// the progress that still needs to reach the server.
@@ -1541,7 +1598,37 @@ func (s *Store) Record(p Progress, queue bool) error {
 		return err
 	}
 	*m = nextManga
+	if settled {
+		return s.delete(nil, trash) // prune manifests retained only for deferred progress
+	}
 	return nil
+}
+
+// Forget drops queued progress for chapters whose state the server has since
+// been told explicitly, such as by marking them read or unread.
+func (s *Store) Forget(chapters ...int) error {
+	var trash []string
+	s.mu.Lock()
+	next := slices.DeleteFunc(slices.Clone(s.idx.Pending), func(p Progress) bool { return slices.Contains(chapters, p.Chapter) })
+	if len(next) == len(s.idx.Pending) {
+		s.mu.Unlock()
+		return nil
+	}
+	err := s.savePending(next)
+	if err == nil {
+		s.idx.Pending = next
+		err = s.delete(nil, &trash) // prune manifests retained only for deferred progress
+	}
+	s.mu.Unlock()
+	return errors.Join(err, removeTrash(trash))
+}
+
+// Queued reports whether p is still the queued progress for its chapter.
+func (s *Store) Queued(p Progress) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.pending(p.Chapter)
+	return i >= 0 && s.idx.Pending[i] == p
 }
 
 func (s *Store) Pending() []Progress {

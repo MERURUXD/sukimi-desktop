@@ -15,6 +15,7 @@ func (a *app) liveChanged(up bool) {
 		a.outage = false
 		a.syncWidgetStatus()
 		a.retryReadAhead()
+		a.retryFailedLoads()
 		return
 	}
 	if !a.wasLive || a.probingOutage || a.outage {

@@ -1294,6 +1294,51 @@ func TestFocusModalMouseOpenedPopoversAllowBarAutohide(t *testing.T) {
 	}
 }
 
+// Reopening from the keyboard while the panel is still closing must move focus into the panel, whose content ignores input until it reopens.
+func TestFocusModalReopenWhileClosingMovesFocusIn(t *testing.T) {
+	open := false
+	var motion popMotion
+	tt := newTester(func() {
+		themeScope(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(40), style.Gap(12)).Children(func() {
+				var popBtn ui.Element
+				anchor := ui.Button("视觉锚点").OnClick(act(func() { open = !open }))
+				popMorph(anchor, &open, &motion, popSource{
+					modal:    true,
+					focusEnd: func(bool) ui.Element { return popBtn },
+				}, sheetR,
+					func() ui.Placement { return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8} },
+					func(p ui.Element) { p.Label("测试浮层").Style(style.Width(200), style.Padding(12)) },
+					func() { popBtn = ui.Button("浮层按钮") },
+				)
+			})
+		})
+	})
+	defer tt.Close()
+	setPrefs(tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+	tt.Frame()
+
+	if err := tt.Focus("视觉锚点"); err != nil {
+		t.Fatalf("focus anchor: %v", err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	if !open || !tt.Focused("浮层按钮") {
+		t.Fatalf("popover open=%v did not take focus on first open", open)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if open || motion.closed() || !tt.Focused("视觉锚点") {
+		t.Fatalf("popover is not mid-close with focus on its anchor: open=%v closed=%v", open, motion.closed())
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	if !open || !tt.Focused("浮层按钮") {
+		got, _ := focusedAccess(tt)
+		t.Fatalf("reopening mid-close (open=%v) left focus on %q; want the popover button", open, got.Name)
+	}
+}
+
 func TestFocusModalInvalidFocusAnchorFallsBack(t *testing.T) {
 	open := false
 	showFocusAnchor := true

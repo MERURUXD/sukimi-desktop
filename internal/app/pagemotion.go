@@ -118,3 +118,39 @@ func sideEnter(moved, toSettings bool) style.Attr {
 	}
 	return style.Of(style.Enter(style.Opacity(0), style.X(x)), ui.Animate(&ui.Transition{Animation: pageEnterAnim, Opacity: true, Pose: true}))
 }
+
+type settingsRoute struct{ tab, page string }
+
+// Keep sidebar travel vertical and drill-down horizontal. The outer page
+// already animates on entry, so skip the initial settings route.
+func settingsOffset(from, to settingsRoute) (x, y float32) {
+	if from.tab == "" || from == to {
+		return 0, 0
+	}
+	if from.tab != to.tab {
+		for _, t := range settingsTabs {
+			if t.id == from.tab {
+				return 0, sideSlideOffset
+			}
+			if t.id == to.tab {
+				return 0, -sideSlideOffset
+			}
+		}
+		return 0, 0
+	}
+	if to.page == "" {
+		return -sideSlideOffset, 0
+	}
+	return sideSlideOffset, 0
+}
+
+func settingsEnter(from, to settingsRoute) style.Attr {
+	x, y := settingsOffset(from, to)
+	if x == 0 && y == 0 {
+		return style.Of()
+	}
+	if kitPrefs().ReduceMotion {
+		return fadeEnter(pageEnterReduce)
+	}
+	return style.Of(style.Enter(style.Opacity(0), style.X(x), style.Y(y)), ui.Animate(&ui.Transition{Animation: pageEnterAnim, Pose: true, Opacity: true}))
+}

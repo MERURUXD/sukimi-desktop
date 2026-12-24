@@ -74,10 +74,10 @@ func (a *app) addPill(m *manga, compact func() bool) {
 			spinner().Style(style.Width(addPillGlyph), style.Height(addPillGlyph))
 		})
 		ui.Show(func() bool { return !isBusy() }, func() {
-			glassGlyph(iconPlus, addPillGlyph, iconAnimOpts{Hovered: addHov.Get})
+			animIcon(iconPlus, addPillGlyph, iconAnimOpts{Hovered: addHov.Get})
 		})
 		ui.Show(func() bool { return !isCompact() }, func() {
-			glassText(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
 		})
 	})
 	b.OnClick(act(func() { a.startLibraryAdd(m) }))
@@ -141,7 +141,7 @@ func (a *app) sameTitleSheet() {
 			if op.target.sourceName != "" {
 				where = m.LibraryThisVersionFromSource(op.target.sourceName)
 			}
-			ui.Text(m.LibrarySameTitleExplanation(where)).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(8, 8, 14, 8), style.NoShrink(true))
+			ui.Text(m.LibrarySameTitleExplanation(where)).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(panelMuted()), style.Margin(8, 8, 14, 8), style.NoShrink(true))
 			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
 				ui.Column().Children(func() {
 					for _, mg := range op.matches {
@@ -213,7 +213,7 @@ func (a *app) sameTitleLinkBody(op *libraryAddition, m locales.Messages, t *ui.T
 		sub = m.LibrarySameTitleVariant()
 	}
 	if sub != "" {
-		ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(2, 8, 0, 8), style.NoShrink(true))
+		ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(2, 8, 0, 8), style.NoShrink(true))
 	}
 	workLinkLabel(m.LibrarySameTitleAdding())
 	a.sameTitleChoiceRow(op, op.target, false, m)
@@ -231,7 +231,7 @@ func (a *app) sameTitleLinkBody(op *libraryAddition, m locales.Messages, t *ui.T
 			ui.Column().Style(style.Gap(2)).Children(rows)
 		}
 	})
-	ui.Text(m.LibrarySameTitleLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(12, 8, 0, 8), style.NoShrink(true))
+	ui.Text(m.LibrarySameTitleLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.6), style.TextColor(panelMuted()), style.Margin(12, 8, 0, 8), style.NoShrink(true))
 	ui.Show(live(func() bool { return op.phase == libraryAddFailed || op.phase == libraryAddLinkFailed }), func() {
 		ui.Text(live(func() string {
 			if op.err == nil {
@@ -278,7 +278,6 @@ func (a *app) sameTitleLinkBody(op *libraryAddition, m locales.Messages, t *ui.T
 // sameTitleChoiceRow renders a selectable match as a radio row; the incoming entry is display-only.
 func (a *app) sameTitleChoiceRow(op *libraryAddition, mg *manga, selectable bool, m locales.Messages) {
 	tk := kitTokens()
-	a.wantCover(mg)
 	meta := mg.sourceName
 	if mg.total > 0 {
 		meta = joinNonEmpty(" · ", meta, m.LibraryChapterCount(mg.total))
@@ -318,7 +317,7 @@ func (a *app) sameTitleChoiceRow(op *libraryAddition, mg *manga, selectable bool
 				}
 			})
 			if meta != "" {
-				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 			}
 		})
 	})
@@ -328,7 +327,6 @@ func (a *app) sameTitleRow(m *manga) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	messages := locales.In(c.Locale())
-	a.wantCover(m)
 	meta := m.sourceName
 	if m.total > 0 {
 		meta = joinNonEmpty(" · ", meta, messages.LibraryChapterCount(m.total))
@@ -349,13 +347,13 @@ func (a *app) sameTitleRow(m *manga) {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 			if meta != "" {
-				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 			}
 		})
 		if state != "" {
 			st := ui.Text(state).Style(style.FontSize(fontSmall), style.SingleLine(true), style.NoShrink(true))
 			if m.unread == 0 {
-				st.Style(style.TextColor(style.Palette.TextMuted))
+				st.Style(style.TextColor(panelMuted()))
 			}
 		}
 		animIcon(iconChevron, 14, iconAnimOpts{Hovered: rowHov.Get, Opacity: 0.5})
@@ -369,7 +367,7 @@ func sheetHead[V ui.StringValue](title V, close func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Padding(0, 8), style.NoShrink(true)).Children(func() {
-		glassText(title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 		kitIconButton(m.LibraryCloseSheet(), iconClose, kitButtonOpts{
 			Variant: btnGlass,
 			Size:    sizeSM,

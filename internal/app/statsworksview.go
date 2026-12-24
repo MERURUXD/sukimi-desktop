@@ -374,17 +374,18 @@ func (a *app) rsWorkRowView(p *readStatsPage, it rsWorkItem) {
 		spoken = mg.title + " " + timeText + " " + done
 	}
 	ui.Box().Style(rsWorksCard(), style.Padding(1, rsWorkInsetX)).Children(func() {
-		row := ui.ButtonBase().Key("work:"+strconv.FormatInt(w.key, 10)).Label(spoken).Style(
+		slot := "work:" + strconv.FormatInt(w.key, 10)
+		row := ui.ButtonBase().Key(slot).Label(spoken).Style(
 			style.Height(rsWorkRowH), style.Gap(12), style.Align(style.Center), style.Radius(12), style.Padding(0, 8),
 			style.Hover(style.Background(rowHover)),
 			ui.LivePose(func() style.Transform { return style.Transform{Y: dy()} }), ui.LiveOpacity(op),
 		)
-		row.OnClick(act(func() { a.openDetailFrom(mg, sectionStats) })).Children(func() {
+		row.Children(func() {
 			ui.Text(strconv.Itoa(it.rank)).Style(style.Width(rsWorkRankW), style.TextAlign(style.End), style.FontSize(fontSmall),
 				style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
-			cover := ui.Box().Style(style.Width(rsWorkCoverW), style.Height(rsWorkCoverH), style.Radius(4), style.Overflow(style.Clip),
+			cover := ui.Box().Style(style.Width(rsWorkCoverW), style.Height(rsWorkCoverH), style.Overflow(style.Clip),
 				style.NoShrink(true), style.Background(ink.track))
-			cover.Children(func() { a.coverArt(cover, mg, false) })
+			a.statsDetailCover(row, cover, mg, slot, 4)
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MinWidth(0)).Children(func() {
 					ui.Text(mg.title).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))

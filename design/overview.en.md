@@ -21,7 +21,8 @@ apply. Update the guidelines and related checks once a design is settled.
   shadowless `navGlass` for navigation, and `panelGlass` for text-heavy
   overlays. Use spacing and alignment before adding containers or borders.
   Make controls readable over covers and glass, including when transparency
-  is reduced. Leave room for native window controls. Draw the top-edge fade
+  is reduced. Ink on glass follows the theme alone and never the backdrop;
+  the glass limits its own tone to keep that ink readable. Leave room for native window controls. Draw the top-edge fade
   and optional blur above page content and below the sidebar, window buttons,
   and floating bars.
 - **Keep copy useful.** Use action labels that say what happens. Add help text

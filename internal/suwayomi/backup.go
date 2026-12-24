@@ -877,12 +877,20 @@ func (b *BackupClient) upload(
 		<-result
 		return backupUploadResult{}, backend.ErrBackupSessionChanged
 	}
+	// Once the whole file is sent, a missing answer no longer means that nothing happened.
+	unanswered := backend.ErrBackupUploadFailed
+	if opName == "RestoreBackup" {
+		unanswered = backend.ErrBackupRestoreUnconfirmed
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		pr.CloseWithError(err)
 		uploaded := <-result
 		if errors.Is(uploaded.err, backend.ErrBackupChanged) {
 			return backupUploadResult{}, backend.ErrBackupChanged
+		}
+		if uploaded.err == nil {
+			return backupUploadResult{}, unanswered
 		}
 		return backupUploadResult{}, backend.ErrBackupUploadFailed
 	}
@@ -897,16 +905,22 @@ func (b *BackupClient) upload(
 	if res.StatusCode == http.StatusUnauthorized {
 		return backupUploadResult{}, backend.ErrBackupUploadUnauth
 	}
+	if res.StatusCode >= http.StatusInternalServerError {
+		return backupUploadResult{}, unanswered
+	}
 	if res.StatusCode != http.StatusOK {
 		return backupUploadResult{}, backend.ErrBackupUploadFailed
 	}
 	body, err := readLimitedBackupResponse(res.Body, b.maxGraphQLResponseBytes)
 	if err != nil {
+		if opName == "RestoreBackup" {
+			err = unanswered
+		}
 		return backupUploadResult{}, err
 	}
 	envelope, err := decodeBackupEnvelope(body)
 	if err != nil {
-		return backupUploadResult{}, backend.ErrBackupUploadFailed
+		return backupUploadResult{}, unanswered
 	}
 	data, err := backupEnvelopeData(envelope)
 	if err != nil {

@@ -530,6 +530,7 @@ func (a *app) skipDuplicate(s step) {
 	rt := r.rt
 	rt.dupes[s.id] = true
 	a.progress().Drop(s.id)
+	a.unsaved.take(s.id)
 	p := rt.path.Skip(rt.unified(), ref(s))
 	o := rt.plan(p, s)
 	if o.kind == onGo {

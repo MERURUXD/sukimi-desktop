@@ -37,6 +37,7 @@ var backupErrorMessages = [...]struct {
 	{backend.ErrBackupUploadFailed, locales.Messages.SettingsBackupErrorUploadFailed},
 	{backend.ErrBackupUploadUnauth, locales.Messages.SettingsBackupErrorUploadUnauth},
 	{backend.ErrBackupRestoreFailed, locales.Messages.SettingsBackupErrorRestoreFailed},
+	{backend.ErrBackupRestoreUnconfirmed, locales.Messages.SettingsRestoreUnconfirmed},
 	{backend.ErrBackupRestoreResult, locales.Messages.SettingsBackupErrorRestoreResult},
 	{backend.ErrBackupRestoreStatus, locales.Messages.SettingsBackupErrorRestoreStatus},
 	{backend.ErrBackupRestoreState, locales.Messages.SettingsBackupErrorRestoreState},

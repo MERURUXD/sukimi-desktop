@@ -33,6 +33,8 @@ import (
 //   - Reads sent before a write finished never settle that write.
 //   - A queued entry is for the work the user saw. If that manga moves to another
 //     work first, the entry fails instead of changing the other work.
+//   - Entries of a manga being migrated wait for the outcome, and follow it to the
+//     new entry once the old one has left the library.
 //   - A session reset drops every entry, and later discards its callbacks.
 
 var (
@@ -122,7 +124,11 @@ type shelfWrites struct {
 	busy    [shelfLanes]bool
 	saved   []*shelfBatch // Complete batches whose callbacks are due.
 	chores  []shelfChore
+	moves   []shelfMove // Migrations that replaced an entry, in order.
 }
+
+// shelfMove records that a migration replaced one manga with another.
+type shelfMove struct{ from, to int }
 
 // shelfChore is library work that follows the entries of some manga, such as
 // creating a shelf or taking back an addition. It runs in the library lane.
@@ -173,6 +179,12 @@ func (w *shelfWrite) lane(kind shelfKind) shelfLane {
 // changing nothing, unless addToLibrary allows adding them on the way. Servers
 // without work-level edits cannot do both in one request and always refuse.
 func (a *app) putOnShelf(key shelfKey, ids []int, on, addToLibrary bool, done func(error)) error {
+	return a.putBackOnShelf(key, ids, nil, on, addToLibrary, done)
+}
+
+// putBackOnShelf is putOnShelf for undoing a removal that already reached the
+// server. priors holds the marks it removed, by the manga the user acted on.
+func (a *app) putBackOnShelf(key shelfKey, ids []int, priors map[int]string, on, addToLibrary bool, done func(error)) error {
 	b, ok := a.bookshelf(key)
 	switch {
 	case a.conn == nil:
@@ -207,7 +219,7 @@ func (a *app) putOnShelf(key shelfKey, ids []int, on, addToLibrary bool, done fu
 			}
 			w = &shelfWrite{}
 			if feature := key.kind.markFeature(); feature != "" {
-				w.prior = a.personalMarkValue(feature, id)
+				w.prior = cmp.Or(a.personalMarkValue(feature, id), priors[id])
 			}
 			q.entries[k] = w
 		}
@@ -272,7 +284,7 @@ func (a *app) shelfMarksLoaded(feature string) bool {
 func (a *app) settleShelfWrite(b bookshelf, k shelfWriteKey) bool {
 	w := a.shelfWrites.entries[k]
 	switch {
-	case w.unsure:
+	case w.unsure, a.migrationOwns(w.id): // A migration is changing what the server has.
 		return false
 	case w.wrote:
 		if w.sent == w.want && (w.sentAdd || !w.add) {
@@ -358,9 +370,72 @@ func (a *app) recheckShelfTargets() {
 	a.finishTrackingQuit()
 }
 
+// moveShelfWrites hands the queued entries of a migrated manga to the entry that
+// replaced it. The stores must already show what the migration copied.
+func (a *app) moveShelfWrites(from, to int) {
+	q := &a.shelfWrites
+	q.moves = append(q.moves, shelfMove{from, to})
+	var moved []shelfWriteKey
+	for k, w := range q.entries {
+		if w.id == from && w.phase == shelfQueued {
+			moved = append(moved, k)
+		}
+	}
+	for _, k := range moved {
+		b, ok := a.bookshelf(k.shelf)
+		if !ok {
+			continue // Reported when it is sent.
+		}
+		w := q.entries[k]
+		delete(q.entries, k)
+		k.ref = a.shelfRef(b, to)
+		if d := q.entries[k]; d != nil { // The user changed the new entry too. The last action wins.
+			if d.batch == w.batch { // One action on both entries, which d now covers.
+				q.close(w.batch)
+				continue
+			}
+			if d.batch.seq > w.batch.seq {
+				w.batch.broken = true
+				continue
+			}
+			d.batch.broken = true
+			d.want, d.batch = w.want, w.batch
+			w = d
+		} else {
+			w = &shelfWrite{want: w.want, prior: w.prior, batch: w.batch}
+			q.entries[k] = w
+			if feature := k.shelf.kind.markFeature(); feature != "" {
+				w.prior = cmp.Or(a.personalMarkValue(feature, to), w.prior)
+			}
+		}
+		w.id = to
+		if w.phase != shelfSending {
+			w.phase = shelfQueued
+		}
+		w.add = w.want && b.needsLibrary() && !a.inLibraryFor(b, to)
+	}
+	// Shiki copies work marks and smart shelf overrides itself, so what is known of the new entry is out of date.
+	for k, w := range q.entries {
+		switch {
+		case w.id != to || w.phase != shelfQueued:
+		case k.shelf.kind == shelfSmart:
+			w.unsure = true
+			if a.smartShelves != nil {
+				a.smartShelves.stale = true
+			}
+		case k.shelf.kind.markFeature() != "" && a.personalMarksActive():
+			w.unsure, w.unseen = true, shelfStoreMarks
+		}
+	}
+	q.rev++
+}
+
 // shelfWriteBlocked reports whether the store behind an entry cannot take a
 // write now. Whatever clears the condition calls kickShelfWrites.
 func (a *app) shelfWriteBlocked(kind shelfKind, w *shelfWrite) bool {
+	if a.migrationOwns(w.id) {
+		return true
+	}
 	switch w.lane(kind) {
 	case shelfLaneMarks:
 		feature := kind.markFeature()
@@ -390,10 +465,10 @@ func (a *app) sendShelfWrite(lane shelfLane) bool {
 		return cmp.Or(cmp.Compare(v.batch.seq, w.batch.seq), cmp.Compare(v.id, w.id))
 	})
 	head := q.entries[keys[0]]
-	key, on, add, prior := keys[0].shelf, head.want, head.add, head.prior
+	key, on, add := keys[0].shelf, head.want, head.add
 	keys = slices.DeleteFunc(keys, func(k shelfWriteKey) bool {
 		w := q.entries[k]
-		return w.batch != head.batch || w.want != on || w.add != add || on && w.prior != prior
+		return w.batch != head.batch || w.want != on || w.add != add
 	})
 	b, ok := a.bookshelf(key)
 	if !ok {
@@ -416,7 +491,7 @@ func (a *app) sendShelfWrite(lane shelfLane) bool {
 	q.busy[lane] = true
 	switch lane {
 	case shelfLaneMarks:
-		a.sendShelfMarks(b, keys, ids, on, prior)
+		a.sendShelfMarks(b, keys, ids, on)
 	case shelfLaneSmart:
 		a.sendShelfOverrides(b, keys, ids, on)
 	default:
@@ -481,24 +556,28 @@ func (a *app) shelfStoreReloaded(store shelfStores, feature string) {
 	a.kickShelfWrites()
 }
 
-func (a *app) sendShelfMarks(b bookshelf, keys []shelfWriteKey, ids []int, on bool, prior string) {
+func (a *app) sendShelfMarks(b bookshelf, keys []shelfWriteKey, ids []int, on bool) {
 	feature := b.key.kind.markFeature()
-	var value *string
+	var values []string
 	if on {
-		if prior == "" {
-			now := a.now
-			if now.IsZero() {
-				now = time.Now()
-			}
-			prior = strconv.FormatInt(now.Unix(), 10)
+		now := a.now
+		if now.IsZero() {
+			now = time.Now()
 		}
-		value = &prior
+		added := strconv.FormatInt(now.Unix(), 10)
+		for _, k := range keys {
+			values = append(values, cmp.Or(a.shelfWrites.entries[k].prior, added))
+		}
 	}
 	personal := a.personalMarksActive()
-	a.writeMarks(feature, ids, value, func(err error) {
+	a.writeMarks(feature, ids, values, func(err error) {
 		if err == nil && personal {
 			// The next write is compared with this value, so do not wait for the reload.
-			for _, id := range ids {
+			for i, id := range ids {
+				value := ""
+				if on {
+					value = values[i]
+				}
 				a.projectPersonalMark(feature, id, value)
 			}
 			a.marks.rev++
@@ -507,11 +586,7 @@ func (a *app) sendShelfMarks(b bookshelf, keys []shelfWriteKey, ids []int, on bo
 	})
 }
 
-func (a *app) projectPersonalMark(feature string, id int, value *string) {
-	v := ""
-	if value != nil {
-		v = *value
-	}
+func (a *app) projectPersonalMark(feature string, id int, v string) {
 	ids := []int{id}
 	if g := a.marks.personal.groups[id]; g != nil {
 		if g.Values == nil {
