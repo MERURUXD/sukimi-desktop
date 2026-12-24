@@ -164,6 +164,7 @@ func (a *app) sourceFilterPanelWithFocus(p *sourcePage, focusEnd *func(last bool
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
+	win := c.Size()
 	st := &p.filters
 	var (
 		nav          *filterDrill
@@ -173,11 +174,22 @@ func (a *app) sourceFilterPanelWithFocus(p *sourcePage, focusEnd *func(last bool
 		blank, off   func() bool
 	)
 	ui.Show(live(func() bool { return !st.loaded }), func() {
-		ui.Column().Style(style.Height(160), style.Padding(20), style.Gap(12), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Column().Style(
+			style.MinHeight(func() float32 { return min(160, filterBodyMaxHeight(win.Get())) }),
+			style.MaxHeight(func() float32 { return filterBodyMaxHeight(win.Get()) }),
+			style.Padding(20), style.Gap(12), style.Align(style.Center), style.Justify(style.Center),
+		).Children(func() {
 			ui.Dynamic(func() {
 				epoch.Get()
 				if st.err != nil && !st.loading {
-					failBlockCentered(st.err(m), act(func() { a.loadSourceFilters(p) }))
+					ui.ScrollView().Style(
+						style.AlignSelf(style.Stretch),
+						style.Shrink(1), style.MinHeight(0),
+						barLane(0, 20),
+					).Children(func() {
+						ui.Text(st.err(m)).Style(style.FontSize(fontBody), style.TextAlign(style.Center), style.Wrap(true))
+					})
+					softButton(m.CommonRetry()).Style(style.NoShrink(true)).OnClick(act(func() { a.loadSourceFilters(p) }))
 					return
 				}
 				spinner()

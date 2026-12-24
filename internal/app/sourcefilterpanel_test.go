@@ -1,11 +1,17 @@
 package app
 
 import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -221,5 +227,163 @@ func TestSourceFilterPanelEnglish(t *testing.T) {
 	}
 	if h.tt.HasText("reset-filters") {
 		t.Errorf("The UI exposed an internal button identifier; UI text: %q", h.tt.Texts())
+	}
+}
+
+const (
+	testFilterErrShort = "upstream unavailable"
+	testFilterErrLong  = `Post "https://example.invalid/api/graphql": context deadline exceeded while waiting for upstream source filter schema from fictional-gateway-node-01 (Client.Timeout exceeded while awaiting headers)`
+)
+
+func testFilterErrVeryLong() string {
+	var b strings.Builder
+	b.WriteString(testFilterErrLong)
+	for i := 1; i <= 8; i++ {
+		fmt.Fprintf(&b, " | attempt %d failed: dial tcp 198.51.100.%d:443: i/o timeout while fetching filter group metadata from fictional mirror", i, i)
+	}
+	return b.String()
+}
+
+func openSourceFilterErrorHarness(t *testing.T, errMsg string) (*harness, *sourcePage, *string) {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	activeErr := errMsg
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	extensionProxy(h, func(op string, _ map[string]any, w http.ResponseWriter) bool {
+		if op != "SourceFilters" || activeErr == "" {
+			return false
+		}
+		payload, _ := json.Marshal(map[string]any{
+			"errors": []map[string]any{{"message": activeErr}},
+		})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(payload)
+		return true
+	})
+	h.a.section = sectionBrowse
+	h.a.openSource(source{id: "1", name: "虚构图源", latest: true}, backend.Popular)
+	p := h.a.browse.open
+	h.until("source manga", func() bool { return !p.loading && len(p.items) > 0 })
+	return h, p, &activeErr
+}
+
+func TestSourceFilterPanelErrorRetryVisible(t *testing.T) {
+	viewports := []struct {
+		name   string
+		w, h   float32
+		dark   bool
+		locale string
+	}{
+		{name: "860x720-light-zh", w: 860, h: 720, dark: false, locale: "zh-Hans"},
+		{name: "860x720-light-en", w: 860, h: 720, dark: false, locale: "en"},
+		{name: "1100x720-dark-zh", w: 1100, h: 720, dark: true, locale: "zh-Hans"},
+		{name: "1100x720-dark-en", w: 1100, h: 720, dark: true, locale: "en"},
+	}
+	errCases := []struct {
+		name string
+		msg  string
+	}{
+		{name: "short", msg: testFilterErrShort},
+		{name: "long", msg: testFilterErrLong},
+		{name: "very-long", msg: testFilterErrVeryLong()},
+	}
+
+	h, p, activeErr := openSourceFilterErrorHarness(t, testFilterErrShort)
+	h.click(zh.BrowseFilter())
+	h.until("initial filter error", func() bool { return !p.filters.loading && p.filters.err != nil })
+
+	for _, vp := range viewports {
+		h.tt.Resize(vp.w, vp.h)
+		h.tt.SetDark(vp.dark)
+		h.tt.SetLocale(vp.locale)
+		h.tt.Frame()
+		m := locales.In(vp.locale)
+		panelLabel := m.BrowseFilterPanel("虚构图源")
+		retryLabel := m.CommonRetry()
+		maxH := filterBodyMaxHeight(ui.Size{Width: vp.w, Height: vp.h})
+
+		for _, ec := range errCases {
+			*activeErr = ec.msg
+			beforeGen := p.filters.gen
+			h.a.loadSourceFilters(p)
+			h.until("filter error loaded", func() bool { return p.filters.gen > beforeGen && !p.filters.loading && p.filters.err != nil })
+			h.settle()
+
+			panelRect, ok := h.tt.Find(panelLabel)
+			if !ok {
+				t.Fatalf("%s/%s: filter panel %q not found", vp.name, ec.name, panelLabel)
+			}
+			retryRect, ok := h.tt.Find(retryLabel)
+			if !ok {
+				t.Fatalf("%s/%s: retry button %q not found", vp.name, ec.name, retryLabel)
+			}
+			if math.Abs(float64(retryRect.H-32)) > 0.5 {
+				t.Errorf("%s/%s: retry button height = %.2f, want 32 (panel=%+v retry=%+v)", vp.name, ec.name, retryRect.H, panelRect, retryRect)
+			}
+			if retryRect.W <= 0 ||
+				retryRect.X < panelRect.X-0.5 ||
+				retryRect.Y < panelRect.Y-0.5 ||
+				retryRect.X+retryRect.W > panelRect.X+panelRect.W+0.5 ||
+				retryRect.Y+retryRect.H > panelRect.Y+panelRect.H+0.5 {
+				t.Errorf("%s/%s: retry button %+v is clipped outside panel %+v", vp.name, ec.name, retryRect, panelRect)
+			}
+			if panelRect.H > maxH+1 {
+				t.Errorf("%s/%s: panel height %.2f exceeds filterBodyMaxHeight %.2f", vp.name, ec.name, panelRect.H, maxH)
+			}
+			if panelRect.Y+panelRect.H > vp.h+1 {
+				t.Errorf("%s/%s: panel bottom %.2f exceeds viewport height %.2f", vp.name, ec.name, panelRect.Y+panelRect.H, vp.h)
+			}
+			// Verify clicking Retry triggers a new loadSourceFilters request.
+			prevGen := p.filters.gen
+			if err := h.tt.Click(retryLabel); err != nil {
+				t.Errorf("%s/%s: clicking retry failed: %v", vp.name, ec.name, err)
+				continue
+			}
+			h.until("retry re-triggered", func() bool { return p.filters.gen > prevGen && !p.filters.loading })
+		}
+	}
+
+	// Verify Retry recovers cleanly when the server succeeds.
+	*activeErr = ""
+	h.tt.SetLocale("zh-Hans")
+	h.tt.Frame()
+	if err := h.tt.Click(zh.CommonRetry()); err != nil {
+		t.Fatalf("clicking retry for recovery failed: %v", err)
+	}
+	h.until("recovered filters", func() bool {
+		return p.filters.loaded && !p.filters.loading && p.filters.err == nil && h.tt.HasText("顺序")
+	})
+}
+
+func TestSourceFilterPanelErrorShots(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("run only when exporting UI screenshots")
+	}
+	prefix := os.Getenv("SUKIMI_SHOT_PREFIX")
+	if prefix == "" {
+		prefix = "source-filter-error"
+	}
+	h, p, _ := openSourceFilterErrorHarness(t, testFilterErrLong)
+	h.click(zh.BrowseFilter())
+	h.until("long filter error", func() bool { return !p.filters.loading && p.filters.err != nil })
+
+	shots := []struct {
+		name   string
+		w, h   float32
+		dark   bool
+		locale string
+	}{
+		{name: "860x720-light-zh", w: 860, h: 720, dark: false, locale: "zh-Hans"},
+		{name: "860x720-light-en", w: 860, h: 720, dark: false, locale: "en"},
+		{name: "1100x720-dark-zh", w: 1100, h: 720, dark: true, locale: "zh-Hans"},
+		{name: "1100x720-dark-en", w: 1100, h: 720, dark: true, locale: "en"},
+	}
+	for _, sc := range shots {
+		h.tt.Resize(sc.w, sc.h)
+		h.tt.SetDark(sc.dark)
+		h.tt.SetLocale(sc.locale)
+		h.tt.Frame()
+		saveShot(t, h, fmt.Sprintf("%s-%s.png", prefix, sc.name))
 	}
 }
