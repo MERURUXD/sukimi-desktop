@@ -1800,7 +1800,7 @@
   "settingsErrorDownloadQuality": "Image quality must be from 0 to 1, or use the default.",
   "settingsErrorDownloadReadCheck": "Could not verify reading conversion rules, so nothing was saved.",
   "settingsErrorDownloadRulesChanged": "The conversion rules changed elsewhere. Reload the settings.",
-  "settingsErrorDownloadSaveUnconfirmed": "The server did not confirm that download settings were saved. Retry or reload.",
+  "settingsErrorDownloadSaveUnconfirmed": "The server did not confirm that download settings were saved.",
   "settingsErrorDownloadSource": "This source image format is unsupported.",
   "settingsErrorDownloadTarget": "This target image format is unsupported.",
   "settingsErrorLibraryAccess": "Could not confirm library and source permissions. Reload the settings.",

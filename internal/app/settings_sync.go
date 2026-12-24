@@ -15,23 +15,30 @@ import (
 )
 
 type syncView struct {
-	ctrl     *syncSettingsController
-	loading  bool
-	loaded   bool
-	err      error
-	saving   string
-	failed   string
-	saveErr  catalogError
-	retry    func()
-	snap     syncSettingsSnapshot
-	starting bool
-	polls    int
-	prev     time.Time // Start time observed before Sync. A matching response still describes the old run, not the new one.
+	ctrl           *syncSettingsController
+	loading        bool
+	loaded         bool
+	err            error
+	saving         string
+	failed         string
+	saveErr        catalogError
+	saveSeq        uint64
+	reloadPending  bool
+	syncStartErr   catalogError
+	syncStartRetry func()
+	snap           syncSettingsSnapshot
+	starting       bool
+	polls          int
+	prev           time.Time // Start time observed before Sync. A matching response still describes the old run, not the new one.
 
 	// Keep the password only in memory until connected successfully, then clear it. Never persist or log it.
 	koAddr, koUser, koPass string
 	connecting             bool
 	koErr                  catalogError
+}
+
+func (s *syncView) reloading() bool {
+	return (s.loading || s.reloadPending) && s.failed != ""
 }
 
 func (a *app) openSyncView() *syncView {
@@ -52,35 +59,52 @@ func (a *app) loadSyncView() {
 		return
 	}
 	s.loading, s.err = true, nil
-	ctx, ctrl := a.sessionCtx, s.ctrl
+	ctx, ctrl, seq := a.sessionCtx, s.ctrl, s.saveSeq
 	a.later(func() func() {
 		snap, err := ctrl.Load(ctx)
 		return func() {
-			s.loading = false
-			if err != nil {
-				s.err = err
+			if a.syncView != s {
 				return
 			}
-			s.snap, s.loaded = snap, true
+			s.loading = false
+			if s.saveSeq == seq {
+				if err != nil {
+					s.err = err
+				} else {
+					s.snap, s.loaded = snap, true
+				}
+			}
+			if s.reloadPending {
+				s.reloadPending = false
+				a.loadSyncView()
+			}
 		}
 	})
 }
 
 func (a *app) saveSync(group settingsGroup, p backend.SyncSettingsPatch, key *string) {
 	s := a.syncView
-	if s == nil || !s.loaded || s.saving != "" || s.err != nil {
+	if s == nil || !s.loaded || s.reloading() || s.saving != "" || s.err != nil {
 		return
 	}
-	s.saving, s.failed, s.saveErr = string(group), "", nil
+	s.saveSeq++
+	s.saving, s.failed, s.saveErr, s.reloadPending = string(group), "", nil, false
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
 	a.later(func() func() {
 		got, err := ctrl.Save(ctx, access, p, key)
 		return func() {
+			if a.syncView != s {
+				return
+			}
 			s.saving = ""
 			if err != nil {
 				s.failed = string(group)
 				s.saveErr = func(m locales.Messages) string { return settingsSaveErrorMessage(m, err) }
-				s.retry = func() { a.saveSync(group, p, key) }
+				if s.connecting || s.loading {
+					s.reloadPending = true
+				} else {
+					a.loadSyncView()
+				}
 				return
 			}
 			s.snap.Settings = got
@@ -96,22 +120,25 @@ func (a *app) saveSync(group settingsGroup, p backend.SyncSettingsPatch, key *st
 
 func (a *app) startSyncNow() {
 	s := a.syncView
-	if s == nil || !s.loaded || s.starting || s.err != nil {
+	if s == nil || !s.loaded || s.reloading() || s.starting || s.err != nil {
 		return
 	}
-	s.starting, s.failed, s.saveErr = true, "", nil
+	s.starting, s.syncStartErr, s.syncStartRetry = true, nil, nil
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
 	a.later(func() func() {
 		r, err := ctrl.StartSync(ctx, access)
 		return func() {
+			if a.syncView != s {
+				return
+			}
 			switch {
 			case err != nil:
 				s.starting = false
-				s.failed, s.retry = string(settingsGroupSyncYomi), a.startSyncNow
-				s.saveErr = func(m locales.Messages) string { return m.SettingsSyncStartingFailed(settingsErrorMessage(m, err)) }
+				s.syncStartErr = func(m locales.Messages) string { return m.SettingsSyncStartingFailed(settingsErrorMessage(m, err)) }
+				s.syncStartRetry = a.startSyncNow
 			case r == backend.StartSyncDisabled:
 				s.starting = false
-				s.failed, s.saveErr, s.retry = string(settingsGroupSyncYomi), locales.Messages.SettingsSyncNotEnabled, nil
+				s.syncStartErr, s.syncStartRetry = locales.Messages.SettingsSyncNotEnabled, nil
 			default: // Watch progress whether this request started a sync or one was already running.
 				s.polls, s.prev = 0, time.Time{}
 				if st := s.snap.LastSyncStatus; st != nil {
@@ -135,6 +162,9 @@ func (a *app) pollSync(delay time.Duration) {
 		}
 		st, err := ctrl.RefreshLastSyncStatus(ctx, access)
 		return func() {
+			if a.syncView != s {
+				return
+			}
 			s.polls++
 			fresh := err == nil && st != nil && !st.StartDate.Equal(s.prev)
 			if fresh {
@@ -169,6 +199,9 @@ func (a *app) connectKoSync() {
 	a.later(func() func() {
 		r, err := ctrl.ConnectKoSync(ctx, access, cred)
 		return func() {
+			if a.syncView != s {
+				return
+			}
 			s.connecting = false
 			switch {
 			case err != nil:
@@ -177,6 +210,10 @@ func (a *app) connectKoSync() {
 				s.koErr = func(m locales.Messages) string { return m.SettingsKOConnectFailed(m.SettingsKOServerNotConnected()) }
 			default:
 				s.snap.KoSyncStatus, s.koPass = r.Status, ""
+			}
+			if s.reloadPending {
+				s.reloadPending = false
+				a.loadSyncView()
 			}
 		}
 	})
@@ -192,12 +229,19 @@ func (a *app) disconnectKoSync() {
 	a.later(func() func() {
 		st, err := ctrl.DisconnectKoSync(ctx, access)
 		return func() {
+			if a.syncView != s {
+				return
+			}
 			s.connecting = false
 			if err != nil {
 				s.koErr = func(m locales.Messages) string { return m.SettingsKODisconnectFailed(settingsErrorMessage(m, err)) }
-				return
+			} else {
+				s.snap.KoSyncStatus = st
 			}
-			s.snap.KoSyncStatus = st
+			if s.reloadPending {
+				s.reloadPending = false
+				a.loadSyncView()
+			}
 		}
 	})
 }
@@ -270,35 +314,41 @@ func (a *app) syncSettingsView() {
 		return
 	}
 	type syncKey struct {
-		loaded     bool
-		hasErr     bool
-		saving     string
-		failed     string
-		syEnabled  bool
-		syHost     string
-		syInterval string
-		koLoggedIn bool
-		koDoc      backend.KoreaderSyncChecksumMethod
-		koFwd      backend.KoreaderSyncConflictStrategy
-		koBack     backend.KoreaderSyncConflictStrategy
-		koTol      float64
+		loaded        bool
+		reloading     bool
+		hasErr        bool
+		saving        string
+		failed        string
+		hasStartErr   bool
+		hasStartRetry bool
+		syEnabled     bool
+		syHost        string
+		syInterval    string
+		koLoggedIn    bool
+		koDoc         backend.KoreaderSyncChecksumMethod
+		koFwd         backend.KoreaderSyncConflictStrategy
+		koBack        backend.KoreaderSyncConflictStrategy
+		koTol         float64
 	}
 	ui.DynamicOn(live(func() syncKey {
 		sy := s.snap.Settings.SyncYomi
 		k := s.snap.Settings.KOReader
 		return syncKey{
-			loaded:     s.loaded,
-			hasErr:     s.err != nil,
-			saving:     s.saving,
-			failed:     s.failed,
-			syEnabled:  sy.Enabled,
-			syHost:     sy.Host,
-			syInterval: sy.Interval,
-			koLoggedIn: s.snap.KoSyncStatus.IsLoggedIn,
-			koDoc:      k.ChecksumMethod,
-			koFwd:      k.StrategyForward,
-			koBack:     k.StrategyBackward,
-			koTol:      k.PercentageTolerance,
+			loaded:        s.loaded,
+			reloading:     s.reloading(),
+			hasErr:        s.err != nil,
+			saving:        s.saving,
+			failed:        s.failed,
+			hasStartErr:   s.syncStartErr != nil,
+			hasStartRetry: s.syncStartRetry != nil,
+			syEnabled:     sy.Enabled,
+			syHost:        sy.Host,
+			syInterval:    sy.Interval,
+			koLoggedIn:    s.snap.KoSyncStatus.IsLoggedIn,
+			koDoc:         k.ChecksumMethod,
+			koFwd:         k.StrategyForward,
+			koBack:        k.StrategyBackward,
+			koTol:         k.PercentageTolerance,
 		}
 	}), func(_ syncKey) {
 		if !s.loaded {
@@ -312,18 +362,21 @@ func (a *app) syncSettingsView() {
 			return
 		}
 		section := func(group settingsGroup, note string, body func()) {
-			settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool { return s.saving == string(group) }), func() {
+			settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool { return s.saving == string(group) || (s.reloading() && s.failed == string(group)) }), func() {
 				if group == settingsGroupSyncYomi && s.err != nil {
 					settingsProblem(settingsErrorMessage(m, s.err), a.loadSyncView)
 				}
 				if s.failed == string(group) && s.saveErr != nil {
-					saveProblem(s.saveErr(m), s.retry)
+					saveProblem(s.saveErr(m), nil)
+				}
+				if group == settingsGroupSyncYomi && s.syncStartErr != nil {
+					saveProblem(s.syncStartErr(m), s.syncStartRetry)
 				}
 				body()
 			})
 		}
-		busy := s.saving != "" || s.err != nil
-		busyFn := live(func() bool { return s.saving != "" || s.err != nil })
+		busy := s.reloading() || s.saving != "" || s.err != nil
+		busyFn := live(func() bool { return s.reloading() || s.saving != "" || s.err != nil })
 
 		sy := s.snap.Settings.SyncYomi
 		syncTitle := settingsGroupSyncYomi
@@ -397,7 +450,9 @@ func (a *app) syncSettingsView() {
 							return m.SettingsSyncSyncing()
 						}
 						return m.SettingsSyncNow()
-					})).Disabled(live(func() bool { return s.saving != "" || !s.snap.Settings.SyncYomi.Enabled || s.starting || s.err != nil })).
+					})).Disabled(live(func() bool {
+						return s.reloading() || s.saving != "" || !s.snap.Settings.SyncYomi.Enabled || s.starting || s.err != nil
+					})).
 						Style(style.Disabled(style.Opacity(0.45))).
 						OnClick(act(a.startSyncNow))
 				})
@@ -417,7 +472,7 @@ func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, fu
 	if !ko.IsLoggedIn {
 		note = m.SettingsKOIntro()
 	}
-	connFn := live(func() bool { return s.connecting || s.err != nil })
+	connFn := live(func() bool { return s.reloading() || s.connecting || s.err != nil })
 	section(title, note, func() {
 		if ko.IsLoggedIn {
 			who, addr := m.SettingsKOConnected(), ""
