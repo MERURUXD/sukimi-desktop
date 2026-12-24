@@ -14,6 +14,7 @@
 package progress
 
 import (
+	"slices"
 	"time"
 )
 
@@ -122,6 +123,23 @@ func (s *Syncer) Flush() {
 	w := *s.pending
 	s.pending = nil
 	s.enqueue(w)
+}
+
+// Unsent returns the latest write per chapter that has not completed, including
+// the one in flight, and stops the debounce timer. Use it when abandoning the
+// syncer: its remaining completions no longer say what was lost.
+func (s *Syncer) Unsent() []Write {
+	s.Flush()
+	var out []Write
+	for _, w := range s.queue {
+		i := slices.IndexFunc(out, func(o Write) bool { return o.Chapter == w.Chapter })
+		if i < 0 {
+			out = append(out, w)
+			continue
+		}
+		out[i] = Write{Chapter: w.Chapter, Page: w.Page, Read: out[i].Read || w.Read}
+	}
+	return out
 }
 
 func (s *Syncer) Pending() bool { return s.pending != nil || len(s.queue) > 0 }

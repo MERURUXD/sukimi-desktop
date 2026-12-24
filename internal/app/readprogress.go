@@ -109,6 +109,23 @@ func (a *app) progress() *progress.Syncer {
 	return a.syncer
 }
 
+// keepUnsentProgress queues writes the ending session has not finished, so chapters with a local copy keep them for replay.
+// A write that did reach the server is harmless to replay: replay only moves progress forward.
+func (a *app) keepUnsentProgress() {
+	st := a.offStore()
+	if a.syncer == nil || st == nil {
+		return
+	}
+	for _, w := range a.syncer.Unsent() {
+		if !st.Has(w.Chapter) {
+			continue
+		}
+		if err := st.Record(offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()}, true); err != nil {
+			log.Printf("Could not keep unsent reading progress: %v", err)
+		}
+	}
+}
+
 // progressFailed handles a write that neither the server nor a local copy
 // saved. If a newer write is still unsent, fold the read flag into it and
 // wait for that result. Otherwise retain the failure in the open reader, or
