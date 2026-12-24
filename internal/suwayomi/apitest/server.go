@@ -862,10 +862,13 @@ func (f *Server) serveImage(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(r.URL.Path, "/")
 	n, _ := strconv.Atoi(parts[len(parts)-1])
 	cover := strings.HasSuffix(r.URL.Path, "/thumbnail")
-	wd, ht := f.PageWidth, f.PageHeight
+	var wd, ht int
 	if cover {
 		n, _ = strconv.Atoi(parts[len(parts)-2])
 		wd, ht = f.CoverWidth, f.CoverHeight
+	} else {
+		// Tests set the page size after connecting, while covers may still be loading. Cover requests must not read it.
+		wd, ht = f.PageWidth, f.PageHeight
 	}
 	f.imgMu.Lock()
 	bad := !cover && f.BadPages[n]

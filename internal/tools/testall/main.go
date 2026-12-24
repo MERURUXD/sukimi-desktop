@@ -4,6 +4,9 @@
 //	go run ./internal/tools/testall -quick  # Skip tests marked with heavyTest
 //	go run ./internal/tools/testall -race   # Enable race detection (requires a C compiler)
 //
+// Race runs do not check the dependencies listed in uninstrumented. Use
+// go test -race directly to instrument every package.
+//
 // MyGo's offscreen Tester shares process-level state, so app tests cannot use
 // t.Parallel. Compile them once, then let workers pull batches of test names.
 // Store per-test times in separate caches for full, quick and race runs to
@@ -58,6 +61,39 @@ var (
 	raceHeavy = flag.Bool("race-heavy", false, "Include heavy tests with -race; may take several minutes per batch")
 )
 
+// uninstrumented lists dependencies that race runs compile without -race.
+// They spend most of a race run in tight loops: MyGo's software renderer, image
+// and source parsing in the standard library, and SQLite, whose memory is
+// outside the Go heap and so invisible to the detector anyway. This repository
+// and the rest of MyGo, including ui, stay instrumented.
+//
+// A package may be listed only if it hands data between goroutines with
+// channels, mutexes or WaitGroups. Uninstrumented atomics do not tell the
+// detector about the ordering they create, so a package that shares data
+// through them, itself or through reflect's caches, causes false reports.
+// modernc.org/libc and encoding/json both do.
+var uninstrumented = []string{
+	"compress/flate",
+	"github.com/egoist/mygo/internal/raster",
+	"github.com/egoist/mygo/internal/scene",
+	"github.com/egoist/mygo/internal/shaderir/interp",
+	"github.com/egoist/mygo/plugins/glass",
+	"github.com/egoist/mygo/ui/shader",
+	"go/ast",
+	"go/parser",
+	"go/scanner",
+	"hash/adler32",
+	"hash/crc32",
+	"image",
+	"image/color",
+	"image/draw",
+	"image/jpeg",
+	"image/png",
+	"modernc.org/sqlite/lib",
+	"strconv",
+	"unicode/utf8",
+}
+
 // Match top-level results, not indented subtest results.
 var resultLine = regexp.MustCompile(`^--- (PASS|FAIL|SKIP): (\S+) \(([0-9.]+)s\)`)
 
@@ -68,9 +104,10 @@ func main() {
 		fatal(err)
 	}
 	env := append(os.Environ(), "CGO_ENABLED="+map[bool]string{false: "0", true: "1"}[*race])
+	testEnv := env
 	var raceArgs, shortArgs []string
 	if *race {
-		raceArgs = []string{"-race"}
+		raceArgs, testEnv = raceSetup(env)
 	}
 	// Animation and pixel comparisons can be much slower with -race.
 	// Make it clear when -race alone is using the quick suite.
@@ -103,7 +140,7 @@ func main() {
 				return
 			}
 			cmd := exec.Command("go", append(append(append([]string{"test"}, raceArgs...), shortArgs...), others...)...)
-			cmd.Env = env
+			cmd.Env = testEnv
 			otherOut, otherErr = cmd.CombinedOutput()
 		})
 	}
@@ -115,7 +152,7 @@ func main() {
 	defer os.RemoveAll(dir)
 	bin := filepath.Join(dir, "app.test.exe")
 	build := exec.Command("go", append(append([]string{"test", "-c", "-o", bin}, raceArgs...), "./"+appDir)...)
-	build.Env, build.Stdout, build.Stderr = env, os.Stdout, os.Stderr
+	build.Env, build.Stdout, build.Stderr = testEnv, os.Stdout, os.Stderr
 	if err := build.Run(); err != nil {
 		wg.Wait()
 		checks.Wait()
@@ -132,14 +169,15 @@ func main() {
 	workers := max(1, min(*shards, len(names)))
 	batchCount := workers
 	if len(names) > workers*4 {
-		batchCount = min(len(names), workers*3)
+		// Each process warms its own caches, so more batches cost more than they balance.
+		batchCount = min(len(names), workers*2)
 	}
 	groups := balance(names, times, batchCount)
 
 	// With several workers, limit threads per worker unless the caller already set GOMAXPROCS.
-	shardEnv := env
+	shardEnv := testEnv
 	if workers >= 4 && os.Getenv("GOMAXPROCS") == "" {
-		shardEnv = append(slices.Clone(env), "GOMAXPROCS=2")
+		shardEnv = append(slices.Clone(testEnv), "GOMAXPROCS=2")
 	}
 
 	results := make([]shardResult, len(groups))
@@ -216,6 +254,32 @@ func main() {
 	if failed {
 		os.Exit(1)
 	}
+}
+
+// raceSetup returns the go test flags and environment for race runs. App tests
+// and other packages must share them so dependencies compile only once.
+func raceSetup(env []string) (args, testEnv []string) {
+	args = []string{"-race"}
+	for _, pkg := range uninstrumented {
+		// The go command puts these after its own -race, so they win.
+		args = append(args, "-gcflags="+pkg+"=-race=false")
+	}
+	// The compiler builds a package on one core with -race, and nothing can run
+	// until the app package is done. Skipping inlining there saves about a quarter
+	// of that time and costs the tests almost nothing.
+	args = append(args, "-gcflags="+appPkg+"=-l")
+	// Without -race the compiler calls size-specialized allocators directly.
+	// Those skip the race runtime, so reused memory keeps its previous owner's
+	// history and reads of it are reported as races.
+	experiment := "nosizespecializedmalloc"
+	if set := os.Getenv("GOEXPERIMENT"); set != "" {
+		experiment = set + "," + experiment
+	}
+	// Race binaries sleep for a second before exiting so other threads can finish
+	// reporting. Tests already fail on reports as they are made, and a run starts
+	// dozens of processes. Options set by the caller come last and win.
+	gorace := strings.TrimSpace("atexit_sleep_ms=0 " + os.Getenv("GORACE"))
+	return args, append(slices.Clone(env), "GOEXPERIMENT="+experiment, "GORACE="+gorace)
 }
 
 func moduleRoot() string {
