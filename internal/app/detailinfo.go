@@ -804,7 +804,8 @@ func (a *app) stripCatchUpCell(d *detail, f stripFace, since time.Time, m locale
 	full := m.DetailCatchUpButtonAria(formatEstShort(m, cu.dur), cu.unread)
 	btn := ui.ButtonBase().Key("strip-catchup").Label(full).Tooltip(full).Style(
 		stripCellStyle(f, stripCatchUp), style.Radius(radiusMD), style.Hover(style.Background(tk.SurfaceHover)),
-	).OnClick(act(func() { d.openInfoSheet(&d.catchUpSheet) }))
+	)
+	d.bindInfoCell(btn, &d.catchUpSheet)
 	stripCellBody(btn, f, stripCatchUp, since, tk, func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Icon(iconClockCheck).Style(style.Width(13), style.Height(13), style.TextColor(tk.InkMuted), style.NoShrink(true))
@@ -875,7 +876,8 @@ func (a *app) stripForecastCell(d *detail, f stripFace, since time.Time, m local
 	}
 	btn := ui.ButtonBase().Key("strip-forecast").Label(stripCellAria(m, fc.label, fc.value, fc.sub)).Tooltip(m.DetailForecastBasisInfo()).Style(
 		stripCellStyle(f, stripForecast), style.Radius(radiusMD), style.Hover(style.Background(tk.SurfaceHover)),
-	).OnClick(act(func() { d.openInfoSheet(&d.forecastSheet) }))
+	)
+	d.bindInfoCell(btn, &d.forecastSheet)
 	today := localDay(a.detailNow())
 	stripCellBody(btn, f, stripForecast, since, tk, content, func(p *ui.Painter, rect ui.Rect, clk stripClock) {
 		a.paintStripRhythm(p, rect, clk, fc.rhythm, today, f.accent, m, tk)
@@ -886,7 +888,8 @@ func (a *app) stripTimelineCell(d *detail, f stripFace, since time.Time, m local
 	tc := f.tc
 	btn := ui.ButtonBase().Key("strip-timeline").Label(stripCellAria(m, m.DetailTimelineLabel(), tc.value, tc.sub)).Style(
 		stripCellStyle(f, stripTimeline), style.Radius(radiusMD), style.Hover(style.Background(tk.SurfaceHover)),
-	).OnClick(act(func() { d.openInfoSheet(&d.timelineSheet) }))
+	)
+	d.bindInfoCell(btn, &d.timelineSheet)
 	stripCellBody(btn, f, stripTimeline, since, tk, func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Icon(iconHistory).Style(style.Width(13), style.Height(13), style.TextColor(tk.InkMuted), style.NoShrink(true))
@@ -946,7 +949,8 @@ func (a *app) stripBookmarksCell(d *detail, bms []detailPageMark, capCount int, 
 				})
 			}
 		})
-	}).OnClick(act(func() { d.openInfoSheet(&d.bookmarksSheet) }))
+	})
+	d.bindInfoCell(btn, &d.bookmarksSheet)
 }
 
 func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, m locales.Messages, tk uiTokens) {
@@ -1017,7 +1021,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 	openDialog(&d.forecastSheet, func(backdrop, panel ui.Element) {
 		onBack(func() { d.forecastSheet = false })
 		tk := kitTokens()
-		sheetEnter(backdrop, panel, sheetDim(t))
+		reveal := d.infoSheetEnter(&d.forecastSheet, backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
 			style.Width(sheetWidthFunc(winSize, 440, 300)), style.MaxHeight(sheetMaxHeightFunc(winSize, 580, 280)),
 			style.Padding(18, 20, 16, 20), style.Radius(sheetR),
@@ -1067,7 +1071,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 			}
 			return k
 		}), func(forecastSheetKey) {
-			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
+			ui.Column().Style(reveal, style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
 
 				now := a.detailNow()
 				loc := now.Location()
@@ -2262,7 +2266,7 @@ func (a *app) catchUpSheet(d *detail) {
 	openDialog(&d.catchUpSheet, func(backdrop, panel ui.Element) {
 		onBack(func() { d.catchUpSheet = false })
 		tk := kitTokens()
-		sheetEnter(backdrop, panel, sheetDim(t))
+		reveal := d.infoSheetEnter(&d.catchUpSheet, backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
 			style.Width(sheetWidthFunc(winSize, 540, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 660, 300)),
 			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
@@ -2303,7 +2307,7 @@ func (a *app) catchUpSheet(d *detail) {
 			}
 			return k
 		}), func(k catchUpSheetKey) {
-			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
+			ui.Column().Style(reveal, style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
 				mode := k.mode
 				ids := a.detailMemberIDs(d)
 				snap, hasSnap := a.readTimeWorkOnlySnapshot(ids, mode)
@@ -3337,7 +3341,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 	openDialog(&d.timelineSheet, func(backdrop, panel ui.Element) {
 		onBack(func() { d.timelineSheet = false })
 		tk := kitTokens()
-		sheetEnter(backdrop, panel, sheetDim(t))
+		reveal := d.infoSheetEnter(&d.timelineSheet, backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
 			style.Width(sheetWidthFunc(winSize, 600, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 680, 320)),
 			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
@@ -3397,7 +3401,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 			}
 			return k
 		}), func(timelineSheetKey) {
-			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
+			ui.Column().Style(reveal, style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
 
 				tlState := a.matchingTimeline(d)
 				accent, _ := coverAccent(d.m, t)
@@ -4703,7 +4707,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 	openDialog(&d.bookmarksSheet, func(backdrop, panel ui.Element) {
 		onBack(func() { d.bookmarksSheet = false })
 		tk := kitTokens()
-		sheetEnter(backdrop, panel, sheetDim(t))
+		reveal := d.infoSheetEnter(&d.bookmarksSheet, backdrop, panel, sheetDim(t))
 		panelGlass(panel.Style(
 			style.Width(sheetWidthFunc(winSize, 620, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 640, 320)),
 			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
@@ -4712,7 +4716,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 			_, key := a.detailPageBookmarksCached(d)
 			return key
 		}), func(bookmarksListKey) {
-			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
+			ui.Column().Style(reveal, style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
 
 				bms := a.detailPageBookmarks(d)
 				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
