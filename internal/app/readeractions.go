@@ -11,6 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 )
 
 // Persist reader preference changes immediately and apply them to the reader if it is open.
@@ -192,13 +193,32 @@ func (a *app) reloadChapter() {
 				add[k].reload = r.reloads
 			}
 			r.pages = slices.Replace(r.pages, lo, lo+n, add...)
-			switch {
-			case cur.step == at:
+			if cur.step == at {
 				r.index = lo + min(cur.num, len(add)-1)
-			case r.index >= lo+n:
-				r.index += len(add) - n
+				a.show(r.index)
+				return
 			}
-			a.show(r.index)
+			delta := len(add) - n
+			shifted := r.index >= lo+n
+			if shifted {
+				r.index += delta
+			}
+			for i, idx := range r.pin {
+				if idx >= lo+n {
+					r.pin[i] = idx + delta
+				}
+			}
+			switch {
+			case r.lastVisible >= lo+n:
+				r.lastVisible += delta
+			case r.lastVisible >= lo:
+				r.lastVisible = min(r.lastVisible, lo+len(add)-1)
+			}
+			r.lastVisible = min(max(r.lastVisible, r.index), len(r.pages)-1)
+			if r.mode == "strip" && delta != 0 && shifted {
+				r.list.ScrollTo(r.index, style.Start)
+			}
+			a.readerSettled()
 		}
 	})
 }
