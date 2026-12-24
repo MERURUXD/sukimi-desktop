@@ -309,10 +309,6 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 					}
 				}
 			})
-			// FocusGroup handles Up/Down once an item has focus; OverlayShortcut catches the first arrow press from a pointer-opened menu.
-			host.OverlayShortcut(0, ui.KeyDown, func() { step(1) })
-			host.OverlayShortcut(0, ui.KeyUp, func() { step(-1) })
-			host.OverlayShortcut(0, ui.KeyEnter, enter)
 		} else {
 			ui.Watch(live(func() bool { return m.open }), func(open, was bool) {
 				if open && !was {
@@ -329,6 +325,15 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 		host.Children(func() {
 			if search {
 				searchIn = menuSearch(&m.query, enter)
+			} else {
+				// FocusGroup handles Up/Down once an item has focus; OverlayShortcut catches the first arrow press from a pointer-opened menu.
+				// Unregister them while closing: Enter after Escape must not run the highlighted item.
+				ui.Show(live(func() bool { return m.open }), func() {
+					ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).
+						OverlayShortcut(0, ui.KeyDown, func() { step(1) }).
+						OverlayShortcut(0, ui.KeyUp, func() { step(-1) }).
+						OverlayShortcut(0, ui.KeyEnter, enter)
+				})
 			}
 			ui.Watch(live(func() string { return m.query }), func(q, _ string) {
 				if q != m.matched {
