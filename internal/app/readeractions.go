@@ -198,6 +198,7 @@ func (a *app) reloadChapter() {
 				a.show(r.index)
 				return
 			}
+			oldIndex := r.index
 			delta := len(add) - n
 			shifted := r.index >= lo+n
 			if shifted {
@@ -216,7 +217,12 @@ func (a *app) reloadChapter() {
 			}
 			r.lastVisible = min(max(r.lastVisible, r.index), len(r.pages)-1)
 			if r.mode == "strip" && delta != 0 && shifted {
-				r.list.ScrollTo(r.index, style.Start)
+				// MyGo's keyed ui.List preserves the top visible row and its intra-page scroll offset across
+				// item changes above it. Only re-aim ScrollTo when the list has not yet laid out at oldIndex
+				// (e.g. a pending jump before layout).
+				if first, last := r.list.Visible(); last < first || first != oldIndex {
+					r.list.ScrollTo(r.index, style.Start)
+				}
 			}
 			a.readerSettled()
 		}

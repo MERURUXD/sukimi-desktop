@@ -20,6 +20,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/readspeed"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -525,11 +526,9 @@ func TestReloadChapterStripPreservesPositionAndLastVisible(t *testing.T) {
 		h.post(act(func() { h.a.show(2) }))
 		h.until("strip moved back to ch1 page 2", func() bool { return r.here().id == ch1 && r.index == 2 })
 		h.tt.Frame()
-		h.post(act(func() {
-			r.lastVisible = 7
-			r.scrolled = false
-		}))
-		h.until("lastVisible seeded inside ch2", func() bool { return r.lastVisible == 7 })
+		h.tt.Frame()
+		r.lastVisible = 7
+		r.scrolled = false
 
 		unlock()
 		h.until("ch2 shrink reload finished", func() bool { return !r.reloading })
@@ -555,12 +554,10 @@ func TestReloadChapterStripPreservesPositionAndLastVisible(t *testing.T) {
 		h.post(act(func() { h.a.show(1) }))
 		h.until("strip moved back to ch1 page 1", func() bool { return r.here().id == ch1 && r.index == 1 })
 		h.tt.Frame()
+		h.tt.Frame()
 		var gotLastAfter int
 		var gotKeyAfter pageKey
-		h.post(act(func() {
-			r.lastVisible = 7 // ch3 page 1 (ch1=[0..3], ch2=[4..5], ch3=[6..9])
-		}))
-		h.until("lastVisible seeded in ch3", func() bool { return r.lastVisible == 7 })
+		r.lastVisible = 7 // ch3 page 1 (ch1=[0..3], ch2=[4..5], ch3=[6..9])
 
 		unlock2()
 		h.until("second ch2 shrink reload finished", func() bool {
@@ -586,6 +583,203 @@ func TestReloadChapterStripPreservesPositionAndLastVisible(t *testing.T) {
 			t.Errorf("shifted lastVisible key = %v, want {%d 1}", gotKeyAfter, ch3)
 		}
 	})
+}
+
+// tallStripBandedPNG generates a tall synthetic page with distinct vertical color bands
+// (blue top band with white stripe, amber mid-upper band with dark/white bar, teal mid-lower,
+// plum bottom) so intra-page scroll offsets are unmistakable in offscreen comparisons.
+func tallStripBandedPNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	blue := color.RGBA{R: 52, G: 112, B: 196, A: 255}
+	amber := color.RGBA{R: 222, G: 146, B: 46, A: 255}
+	teal := color.RGBA{R: 46, G: 154, B: 116, A: 255}
+	plum := color.RGBA{R: 112, G: 76, B: 142, A: 255}
+	white := color.RGBA{R: 248, G: 248, B: 248, A: 255}
+	dark := color.RGBA{R: 32, G: 36, B: 44, A: 255}
+	for y := range h {
+		frac := float64(y) / float64(h)
+		var rowCol color.RGBA
+		switch {
+		case frac < 0.12:
+			rowCol = blue
+		case frac < 0.42:
+			rowCol = amber
+		case frac < 0.72:
+			rowCol = teal
+		default:
+			rowCol = plum
+		}
+		for x := range w {
+			c := rowCol
+			// Top marker inside blue band (only visible when offset == 0).
+			if frac >= 0.03 && frac < 0.07 && x >= w/6 && x < w*5/6 {
+				c = white
+			}
+			// Mid-page marker inside amber band (visible when scrolled +240 DIP).
+			if frac >= 0.18 && frac < 0.24 && x >= w/8 && x < w*7/8 {
+				c = dark
+				if frac >= 0.195 && frac < 0.225 && x >= w/4 && x < w*3/4 {
+					c = white
+				}
+			}
+			// Band separator hairlines.
+			if y < 6 || y >= h-6 {
+				c = dark
+			}
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// TestReloadChapterStripPreservesIntraPageScrollOffset verifies that reloading an earlier
+// chapter in strip mode preserves the user's exact intra-page scroll offset across page count
+// increases (delta > 0), decreases (delta < 0), unchanged counts (delta == 0), and earlier
+// chapter height/placeholder changes, without faking active input or false completion.
+func TestReloadChapterStripPreservesIntraPageScrollOffset(t *testing.T) {
+	tall := tallStripBandedPNG(t, 400, 1600)
+	shorter := tallStripBandedPNG(t, 400, 800)
+
+	for _, tc := range []struct {
+		name             string
+		newPages         int
+		shrinkCh1Height  bool
+		captureShotOnEnv bool
+	}{
+		{name: "before/grow", newPages: 5, captureShotOnEnv: true},
+		{name: "before/shrink", newPages: 2},
+		{name: "before/same", newPages: 3},
+		{name: "before/same_height_change", newPages: 3, shrinkCh1Height: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 3, 3, 3
+			h.a.cfg.Reading = "strip"
+			h.a.cfg.ReaderAutoNext = "on"
+
+			var ch1Reloaded sync.Mutex
+			useShortCh1 := false
+			ch1 := apitest.ChapterID(3, 1)
+			ch2 := apitest.ChapterID(3, 2)
+			h.fake.PageImage = func(ch, n int) []byte {
+				ch1Reloaded.Lock()
+				short := useShortCh1
+				ch1Reloaded.Unlock()
+				if ch == ch1 && short {
+					return shorter
+				}
+				return tall
+			}
+
+			h.connect()
+			gate := installReloadGate(h)
+
+			h.openReader("虚构作品 3", "第 1 话")
+			h.until("strip ch1 and ch2 loaded", func() bool {
+				r := h.a.reader
+				return h.a.screen == screenReader && r != nil && len(r.pages) >= 6 &&
+					r.pages[0].image != nil && r.pages[3].image != nil
+			})
+			r := h.a.reader
+
+			// Arm chapter 1 reload and hold it in flight.
+			started, release := gate.arm(ch1, reloadGateReply{pages: fakeChapterPaths(ch1, tc.newPages)})
+			unlock := releaseOnce(t, release)
+			h.post(act(func() { h.a.reloadChapter() }))
+			waitGate(t, h, started, "strip ch1 reload")
+
+			// Jump to chapter 2 page 1 (index 3) and settle at its top edge.
+			h.post(act(func() { h.a.show(3) }))
+			h.until("strip settled at ch2 page 1 top", func() bool {
+				first, last := r.list.Visible()
+				return r.here().id == ch2 && r.index == 3 && first == 3 && last >= 3 &&
+					r.pages[3].image != nil && r.list.state().Y() > 0
+			})
+			h.tt.Frame()
+			h.tt.Frame()
+			beforeStartY := r.list.state().Y()
+
+			// Execute a real user scroll of +240 DIP inside chapter 2 page 1.
+			h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, 240)
+			h.tt.Frame()
+			h.tt.Frame()
+
+			beforeY := r.list.state().Y()
+			beforeOffset := beforeY - beforeStartY
+			if math.Abs(float64(beforeOffset-240)) > 2 {
+				t.Fatalf("pre-reload intra-page offset = %.2f (startY=%.2f currentY=%.2f), want ~240",
+					beforeOffset, beforeStartY, beforeY)
+			}
+
+			// Reset passive-boundary probes before releasing the background reload.
+			r.scrolled = false
+			visit := markReadingVisitIdle(t, h)
+
+			oldIndex := r.index
+			wantKey := r.key(r.pages[r.index])
+			delta := tc.newPages - 3
+
+			if tc.shrinkCh1Height {
+				ch1Reloaded.Lock()
+				useShortCh1 = true
+				ch1Reloaded.Unlock()
+			}
+
+			unlock()
+			h.until("strip reload completed and inflight drained", func() bool {
+				return !r.reloading && h.a.inflight.Load() == 0
+			})
+			h.tt.Frame()
+			h.tt.Frame()
+
+			if tc.captureShotOnEnv {
+				saveReloadShot(t, os.Getenv("SUKIMI_RELOAD_STRIP_SHOT"), h.tt.Image())
+			}
+
+			afterY := r.list.state().Y()
+			first, last := r.list.Visible()
+
+			if got := r.key(r.pages[r.index]); got != wantKey {
+				t.Errorf("strip page identity = %v, want %v (index=%d)", got, wantKey, r.index)
+			}
+			if r.index != oldIndex+delta {
+				t.Errorf("strip r.index = %d, want %d", r.index, oldIndex+delta)
+			}
+			if first != r.index || last < first {
+				t.Errorf("strip Visible() = (%d, %d), want first=%d", first, last, r.index)
+			}
+			if r.scrolled {
+				t.Errorf("passive strip reload must not set r.scrolled = true")
+			}
+			if !visit.Idle(time.Now()) {
+				t.Errorf("passive strip reload must not count as active reading input")
+			}
+			if r.ended[r.here()] || h.fake.ChapterState(ch2).Read {
+				t.Errorf("passive strip reload falsely marked ch2 ended/read")
+			}
+
+			// Probe the exact top Y of the same logical page after reload to measure intra-page offset.
+			r.list.ScrollTo(r.index, style.Start)
+			h.tt.Frame()
+			h.tt.Frame()
+			afterStartY := r.list.state().Y()
+			afterOffset := afterY - afterStartY
+
+			if math.Abs(float64(afterOffset-beforeOffset)) > 2 {
+				t.Errorf("intra-page scroll offset = %.2f (afterStartY=%.2f afterY=%.2f), want ~%.2f",
+					afterOffset, afterStartY, afterY, beforeOffset)
+			}
+			if tc.shrinkCh1Height && afterStartY >= beforeStartY {
+				t.Errorf("expected ch1 height shrink to reduce ch2 startY: before=%.2f after=%.2f",
+					beforeStartY, afterStartY)
+			}
+		})
+	}
 }
 
 // TestReloadChapterSameChapterAndLifecycle covers the control case (cur.step == at)
