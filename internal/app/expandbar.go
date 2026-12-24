@@ -1,7 +1,6 @@
 package app
 
 import (
-	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -26,7 +25,7 @@ const (
 
 type expandBarOpts struct {
 	Open func() bool
-	Rest func() float32 // Width while closed. Defaults to a round button.
+	Rest func() float32 // Width while closed.
 	// Width is the least width while open. The capsule covers Beside, and grows to the left for what that lacks.
 	Width  float32
 	Face   func()
@@ -39,10 +38,7 @@ func expandBar(o expandBarOpts) (capsule ui.Element) {
 	open := boolF(ui.Untrack(o.Open))
 	grow := ui.NewAnimated(open, expandOpen)
 	aside := ui.NewAnimated(1-open, expandAsideIn)
-	rest := func() float32 { return ctrlH }
-	if o.Rest != nil {
-		rest = ui.AnimateTo(o.Rest, expandClose).Get
-	}
+	rest := ui.AnimateTo(o.Rest, expandClose)
 	reduce := kitPrefs().ReduceMotion
 	ui.Watch(o.Open, func(on, _ bool) {
 		v := boolF(on)
@@ -62,7 +58,7 @@ func expandBar(o expandBarOpts) (capsule ui.Element) {
 	covered := func() float32 { return 0 } // Width of the controls beside, with the gap before them.
 	bar := ui.Row().Style(s.Position(s.Relative), s.Height(ctrlH), s.NoShrink(true), s.Align(s.Center), s.Justify(s.End))
 	bar.Children(func() {
-		ui.Box().Key("slot").Style(s.Width(rest), s.NoShrink(true))
+		ui.Box().Key("slot").Style(s.Width(rest.Get), s.NoShrink(true))
 		// Before the controls in the tree, for Tab to go from left to right, and above them on the screen.
 		capsule = ui.Box().Key("capsule")
 		if o.Beside != nil {
@@ -81,12 +77,12 @@ func expandBar(o expandBarOpts) (capsule ui.Element) {
 		}
 		// The width of the controls is measured, so the closed capsule must not depend on it: it lags by a frame.
 		// Past fully open the capsule swells on both sides, and the layout around it stays still.
-		widen := func() float32 { return max(covered()+rest(), o.Width) - rest() }
+		widen := func() float32 { return max(covered()+rest.Get(), o.Width) - rest.Get() }
 		swell := func() float32 { return widen() * max(grow.Get()-1, 0) / 2 }
 		capsule.Style(
 			s.ZIndex(1), s.Position(s.Absolute), s.Top(0), s.Height(ctrlH), s.Radius(ctrlR),
 			s.Left(func() float32 { return -swell() }),
-			s.Width(func() float32 { return rest() + widen()*max(grow.Get(), 0) }),
+			s.Width(func() float32 { return rest.Get() + widen()*max(grow.Get(), 0) }),
 		)
 		// The hover wash suits a button. On a field it would dull the glass to the color of the page.
 		calm := ui.NewMemo(func() bool { return o.Open() || grow.Get() > 0.01 })
@@ -95,7 +91,7 @@ func expandBar(o expandBarOpts) (capsule ui.Element) {
 		ui.Watch(calm.Get, func(_, _ bool) { capsule.Repaint() })
 	})
 	bar.Style(s.MinWidth(func() float32 {
-		closed := rest() + covered()
+		closed := rest.Get() + covered()
 		return lerp(closed, max(closed, o.Width), clamp01(grow.Get()))
 	}))
 	return capsule
@@ -196,101 +192,4 @@ func searchReveal(value *string, o searchRevealOpts, beside func()) *ui.TextInpu
 		return s.Transparent
 	}))
 	return in
-}
-
-const (
-	revealPad  = float32(14)
-	revealIcon = float32(15)
-	revealGap  = float32(8)
-)
-
-// actionReveal is a button for one more action: a capsule that unrolls to the left of the button and shows it.
-// The button stays under the pointer and closes the capsule again. The controls to the left move aside and stay usable.
-// It closes when the focus leaves it.
-func actionReveal(open *ui.Signal[bool], label string, item menuItem) {
-	tk := kitTokens()
-	reduce := kitPrefs().ReduceMotion
-	closed := func() bool { return !open.Get() }
-	body := ui.NewAnimated(boolF(ui.Untrack(open.Get)), expandBodyIn)
-	ui.Watch(open.Get, func(on, _ bool) {
-		switch {
-		case reduce:
-			body.Jump(boolF(on))
-		case on:
-			body.Animate(1, expandBodyIn)
-		default:
-			body.Animate(0, expandBodyOut)
-		}
-	})
-	width := revealPad + revealIcon + revealGap + float32(math.Ceil(float64(shapeText(item.label, s.FontSize(fontBody), 0).Width))) + revealPad
-
-	hovered, actionHov := ui.NewSignal(false), ui.NewSignal(false)
-	var action, more ui.Element
-	capsule := expandBar(expandBarOpts{
-		Open:  open.Get,
-		Width: width + ctrlH,
-		Face: func() {
-			// The clip is as wide as the capsule, and the action keeps its width and its place beside the button.
-			ui.Box().Key("clip").PassThrough(true).Style(
-				s.Position(s.Absolute), s.Left(-1), s.Top(-1), s.Right(-1), s.Bottom(-1), s.Radius(ctrlR), s.Overflow(s.Clip),
-			).Children(func() {
-				action = ui.ButtonBase().Key("action").Label(item.label).PassThrough(closed).AccessHidden(closed).Style(
-					s.Position(s.Absolute), s.Top(0), s.Right(ctrlH), s.Width(width), s.Height(ctrlH), s.Radius(ctrlR),
-					s.Padding(0, revealPad), s.Gap(revealGap), s.Align(s.Center),
-					s.Opacity(func() float32 { return clamp01(body.Get()) }),
-					s.Blur(func() float32 { return expandBlur * (1 - clamp01(body.Get())) }),
-					s.Background(func() s.Color {
-						if actionHov.Get() {
-							return rowHover
-						}
-						return s.Transparent
-					}),
-				)
-				ui.Effect(func() { action.TabStop(open.Get()) })
-				action.OnHover(actionHov.Set)
-				action.Children(func() {
-					glassGlyph(item.icon, revealIcon, iconAnimOpts{Hovered: actionHov.Get})
-					glassText(item.label).Style(s.FontSize(fontBody), s.SingleLine(true), s.NoShrink(true))
-				})
-				action.OnClick(act(func() {
-					open.Set(false)
-					item.do()
-				}))
-			})
-			more = ui.ButtonBase().Key("more").Label(label).Tooltip(label).Expanded(open.Get).Style(
-				s.Position(s.Absolute), s.Top(-1), s.Right(-1), s.Width(ctrlH), s.Height(ctrlH), s.Radius(ctrlR),
-				s.Align(s.Center), s.Justify(s.Center),
-			)
-			more.OnHover(hovered.Set)
-			more.Children(func() { glassGlyph(iconMore, revealIcon, iconAnimOpts{Hovered: hovered.Get, Active: open.Get}) })
-			more.OnClick(func() {
-				if open.Peek() {
-					open.Set(false)
-					return
-				}
-				open.Set(true)
-				action.Focus(ui.FocusOptions{PreventScroll: true})
-			})
-		},
-	})
-	ui.Watch(capsule.FocusWithin, func(in, _ bool) {
-		if !in {
-			open.Set(false)
-		}
-	})
-	capsule.OnShortcut(0, ui.KeyEscape, func() {
-		if open.Peek() {
-			open.Set(false)
-			more.Focus(ui.FocusOptions{PreventScroll: true})
-		}
-	})
-	capsule.Style(s.BorderColor(func() s.Color {
-		switch {
-		case open.Get():
-			return tk.BorderStrong
-		case tk.HighContrast:
-			return tk.Border
-		}
-		return s.Transparent
-	}))
 }

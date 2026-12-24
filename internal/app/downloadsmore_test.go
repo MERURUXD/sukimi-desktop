@@ -13,7 +13,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
-	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // loneActionDownloads opens a queue whose only extra action is viewing the downloaded works.
@@ -28,86 +27,39 @@ func loneActionDownloads(t *testing.T) *harness {
 	return h
 }
 
-func TestDownloadsLoneActionOpensSideways(t *testing.T) {
+func TestDownloadsMoreMorphs(t *testing.T) {
 	h := loneActionDownloads(t)
 	view := zh.DownloadsViewDownloaded()
-	more, toggle := h.rect(zh.DownloadsMore()), h.rect(zh.DownloadsPauseAll())
-	if h.shows(view) {
-		t.Fatal("the closed button exposes its action")
-	}
+	more := h.rect(zh.DownloadsMore())
 	h.click(zh.DownloadsMore())
 	h.tt.Advance(time.Second)
-	if h.a.menu != nil || len(h.a.menus) != 0 {
-		t.Fatal("a lone action opened a menu")
+	if m := h.a.menus["dlmore"]; m == nil || !m.open || h.a.menu != nil {
+		t.Fatal("the button should open the morphing menu")
 	}
-	action, moved := h.rect(view), h.rect(zh.DownloadsPauseAll())
-	if r := h.rect(zh.DownloadsMore()); r != more {
-		t.Errorf("the button moved from %+v to %+v", more, r)
+	n, ok := h.tt.AccessByRole(ui.RoleMenuItem, view)
+	if !ok || n.Bounds.H != menuItemH || n.Bounds.X > more.X || n.Bounds.Y < more.Y || n.Bounds.Y > more.Y+more.H {
+		t.Fatalf("item found %v at %+v, want a full menu row over the button %+v", ok, n.Bounds, more)
 	}
-	if action.Y != more.Y && action.Y != more.Y+1 || action.X+action.W > more.X+1 {
-		t.Errorf("action %+v should be in line left of the button %+v", action, more)
-	}
-	if moved.W != toggle.W || moved.X+moved.W > action.X {
-		t.Errorf("pause button %+v should stay whole, left of the action %+v", moved, action)
-	}
-	if !h.tt.Focused(view) {
-		t.Error("opening should focus the action")
-	}
-	h.tt.Key(0, ui.KeyEscape)
-	h.tt.Advance(time.Second)
-	if h.shows(view) || !h.tt.Focused(zh.DownloadsMore()) || h.a.section != sectionDownload {
-		t.Error("Escape should close the action and leave the focus on the button")
-	}
-	if r := h.rect(zh.DownloadsPauseAll()); r != toggle {
-		t.Errorf("pause button ended at %+v, want %+v", r, toggle)
-	}
-
-	h.click(zh.DownloadsMore())
-	h.click(zh.DownloadsMore())
-	h.tt.Advance(time.Second)
-	if h.shows(view) || h.a.section != sectionDownload {
-		t.Error("a second press on the button should close the action")
-	}
-	h.click(zh.DownloadsMore())
-	h.tt.Advance(time.Second)
-	h.click(zh.DownloadsPauseAll())
-	waitDownload(h, zh.DownloadsCommandStopSuccess())
-	h.tt.Advance(time.Second)
-	if h.shows(view) {
-		t.Error("the action should close when the focus leaves it")
-	}
-	h.click(zh.DownloadsMore())
-	h.tt.Advance(time.Second)
-	h.click(view)
-	h.until("library", func() bool { return h.a.section == sectionLib })
-}
-
-// A poll that adds actions must not swap the control under the pointer.
-func TestDownloadsMoreKeepsFormWhileOpen(t *testing.T) {
-	h := loneActionDownloads(t)
-	h.click(zh.DownloadsMore())
-	h.tt.Advance(time.Second)
+	// A poll must not close the menu or change it under the pointer.
 	h.fake.SetQueue(apitest.FakeQueue(3))
 	h.until("longer queue", func() bool { return len(h.a.downloads.queue) > 1 })
 	h.tt.Advance(time.Second)
-	if !h.shows(zh.DownloadsViewDownloaded()) || !h.tt.Focused(zh.DownloadsViewDownloaded()) {
-		t.Fatal("a poll replaced the open action")
+	if m := h.a.menus["dlmore"]; m == nil || !m.open || len(m.items) != 1 {
+		t.Fatal("a poll changed the open menu")
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
-	polls := h.fake.Requests("Downloads")
-	h.until("next poll", func() bool { return h.fake.Requests("Downloads") > polls+1 })
+	if len(h.a.menus) != 0 || h.a.section != sectionDownload || !h.tt.Focused(zh.DownloadsMore()) {
+		t.Fatal("Escape should close the menu and return the focus to the button")
+	}
 	h.click(zh.DownloadsMore())
 	h.tt.Advance(time.Second)
-	if m := h.a.menus["dlmore"]; m == nil || !m.open || !h.tt.HasText(zh.DownloadsRetryAllFailed()) {
-		t.Fatal("several actions should open the morphing menu")
+	items := h.a.menus["dlmore"].items
+	if len(items) != 3 || items[0].danger || !items[2].danger {
+		t.Fatalf("destructive actions should come last: %+v", items)
 	}
-	h.fake.SetQueue([]apitest.Download{{Manga: 1, Chapter: 1001, State: "DOWNLOADING"}})
-	h.until("shorter queue", func() bool { return len(h.a.downloads.queue) == 1 })
-	h.tt.Advance(time.Second)
-	if m := h.a.menus["dlmore"]; m == nil || !m.open {
-		t.Fatal("a poll closed the open menu")
-	}
+	h.click(view)
+	h.until("library", func() bool { return h.a.section == sectionLib })
 }
 
 func TestDownloadsIslandMoreMorphs(t *testing.T) {
@@ -169,20 +121,6 @@ func TestDownloadsToggleNeedsPendingChapters(t *testing.T) {
 	}
 }
 
-func TestDownloadsLoneActionFitsNarrowWindow(t *testing.T) {
-	h := loneActionDownloads(t)
-	h.tt.SetLocale("en")
-	h.tt.Resize(860, 700)
-	h.tt.Advance(time.Second)
-	m := locales.In("en")
-	h.click(m.DownloadsMore())
-	h.tt.Advance(time.Second)
-	toggle, action := h.rect(m.DownloadsPauseAll()), h.rect(m.DownloadsViewDownloaded())
-	if toggle.X < pageLeft || toggle.X+toggle.W > action.X || action.X+action.W > 860-shelfRight {
-		t.Errorf("pause %+v and action %+v do not fit", toggle, action)
-	}
-}
-
 // TestDownloadsMoreVideo records the toolbar at its real speed with one action, with several, and with an empty queue.
 // Set SUKIMI_DOWNLOADS_VIDEO to a directory to enable it; it needs ffmpeg and shades glass on the CPU.
 func TestDownloadsMoreVideo(t *testing.T) {
@@ -234,7 +172,8 @@ func TestDownloadsMoreVideo(t *testing.T) {
 			play(25)
 			press(more, 55)
 			still("one-open")
-			press(more, 45)
+			h.tt.Key(0, ui.KeyEscape)
+			play(45)
 			h.fake.SetQueue(apitest.FakeQueue(3))
 			h.until("longer queue", func() bool { return len(h.a.downloads.queue) > 1 })
 			play(25)

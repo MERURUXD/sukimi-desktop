@@ -991,31 +991,13 @@ func (a *app) downloadsTools(q *downloads) {
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	a.downloadsToggleButton(q, ctrlH)
-	// A lone action opens sideways from the button; several need a menu. Polls change the count, so an open one keeps its form.
-	const key = "dlmore"
-	revealed := ui.NewSignal(false)
-	var single, chosen bool
-	lone := ui.NewMemo(live(func() bool {
-		if !chosen || !revealed.Peek() && a.menus[key] == nil {
-			single, chosen = len(a.downloadsMoreItems(q, m)) == 1, true
-		}
-		return single
-	}))
-	build := func(lone bool) {
-		if lone {
-			actionReveal(revealed, m.DownloadsMore(), a.downloadsMoreItems(q, m)[0])
-			return
-		}
-		var hov bool
-		moreHov := ui.NewSignal(false)
-		more := glassButton(ui.ButtonBase().Key("downloads-more").Label(m.DownloadsMore()).Tooltip(m.DownloadsMore()).Style(
-			style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-		), t, false)
-		more.OnHover(func(in bool) { hov = in; moreHov.Set(in) })
-		more.Children(func() { glassGlyph(iconMore, 15, iconAnimOpts{Hovered: moreHov.Get}) })
-		src := popSource{glass: true, hovered: &hov, glyph: func() { ui.Icon(iconMore).Style(style.Width(15), style.Height(15)) }}
-		a.actionMenu(key, more, style.AnchorTopEnd, m.DownloadsQueueActions(), src, func() []menuItem { return a.downloadsMoreItems(q, m) })
-	}
-	ground := flatGround
-	ui.DynamicOn(lone.Get, func(lone bool) { onFlat(ground, func() { build(lone) }) })
+	var hov bool
+	moreHov := ui.NewSignal(false)
+	more := glassButton(ui.ButtonBase().Key("downloads-more").Label(m.DownloadsMore()).Tooltip(m.DownloadsMore()).Style(
+		style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+	), t, false)
+	more.OnHover(func(in bool) { hov = in; moreHov.Set(in) })
+	more.Children(func() { glassGlyph(iconMore, 15, iconAnimOpts{Hovered: moreHov.Get}) })
+	src := popSource{glass: true, hovered: &hov, glyph: func() { ui.Icon(iconMore).Style(style.Width(15), style.Height(15)) }}
+	a.actionMenu("dlmore", more, style.AnchorTopEnd, m.DownloadsQueueActions(), src, func() []menuItem { return a.downloadsMoreItems(q, m) })
 }
