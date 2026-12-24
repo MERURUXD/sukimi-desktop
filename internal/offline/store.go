@@ -443,27 +443,44 @@ func (s *Store) PutManga(in Manga, now int64) error {
 		// Do not erase offline metadata when a server refresh returns empty fields.
 		next.Title = cmp.Or(next.Title, old.Title)
 		next.Author = cmp.Or(next.Author, old.Author)
-		seen := map[int]bool{}
-		for i := range next.Chapters {
-			c := &next.Chapters[i]
-			seen[c.ID] = true
-			k := slices.IndexFunc(old.Chapters, func(o Chapter) bool { return o.ID == c.ID })
-			if k < 0 {
-				continue
-			}
-			o := old.Chapters[k]
-			c.Pages, c.Bytes, c.SavedAt, c.DoneAt = o.Pages, o.Bytes, o.SavedAt, o.DoneAt
-			if s.pending(c.ID) >= 0 && further(o, *c) {
-				c.LastPage, c.Read, c.LastReadAt = o.LastPage, o.Read, o.LastReadAt
+		var pendingSet map[int]struct{}
+		if len(s.idx.Pending) > 0 {
+			pendingSet = make(map[int]struct{}, len(s.idx.Pending))
+			for _, p := range s.idx.Pending {
+				pendingSet[p.Chapter] = struct{}{}
 			}
 		}
-		for _, o := range old.Chapters {
-			if o.Saved() && !seen[o.ID] {
-				next.Chapters = append(next.Chapters, o)
+		if len(old.Chapters) > 0 {
+			oldByID := make(map[int]int, len(old.Chapters))
+			for i, o := range old.Chapters {
+				if _, exists := oldByID[o.ID]; !exists {
+					oldByID[o.ID] = i
+				}
+			}
+			seen := make(map[int]struct{}, len(next.Chapters))
+			for i := range next.Chapters {
+				c := &next.Chapters[i]
+				seen[c.ID] = struct{}{}
+				k, ok := oldByID[c.ID]
+				if !ok {
+					continue
+				}
+				o := old.Chapters[k]
+				c.Pages, c.Bytes, c.SavedAt, c.DoneAt = o.Pages, o.Bytes, o.SavedAt, o.DoneAt
+				if _, pending := pendingSet[c.ID]; pending && further(o, *c) {
+					c.LastPage, c.Read, c.LastReadAt = o.LastPage, o.Read, o.LastReadAt
+				}
+			}
+			for _, o := range old.Chapters {
+				if o.Saved() {
+					if _, ok := seen[o.ID]; !ok {
+						next.Chapters = append(next.Chapters, o)
+					}
+				}
 			}
 		}
 		slices.SortStableFunc(next.Chapters, func(x, y Chapter) int { return x.Order - y.Order })
-		if s.pending(old.LastRead) >= 0 {
+		if _, pending := pendingSet[old.LastRead]; pending {
 			next.LastRead = old.LastRead
 		}
 	}
@@ -989,21 +1006,39 @@ func (s *Store) sweepOrphanChapters() {
 
 func (s *Store) delete(chapters []int, trash *[]string) error {
 	var first error
-	changed := map[*Manga]bool{}
-	for _, id := range chapters {
-		m, c := s.chapter(id)
-		if c == nil || !c.Saved() {
-			continue
+	var changed map[*Manga]bool
+	if len(chapters) > 0 {
+		targets := make(map[int]struct{}, len(chapters))
+		for _, id := range chapters {
+			targets[id] = struct{}{}
 		}
-		if err := s.trash(s.chapterDir(m.ID, id), trash); err != nil {
-			if first == nil {
-				first = err
+		for _, m := range s.idx.Mangas {
+			for i := range m.Chapters {
+				c := &m.Chapters[i]
+				if _, ok := targets[c.ID]; !ok || !c.Saved() {
+					continue
+				}
+				if err := s.trash(s.chapterDir(m.ID, c.ID), trash); err != nil {
+					if first == nil {
+						first = err
+					}
+					continue
+				}
+				c.Pages, c.Bytes, c.SavedAt, c.DoneAt = 0, 0, 0, 0
+				delete(s.saved, c.ID)
+				if changed == nil {
+					changed = make(map[*Manga]bool)
+				}
+				changed[m] = true
 			}
-			continue
 		}
-		c.Pages, c.Bytes, c.SavedAt, c.DoneAt = 0, 0, 0, 0
-		delete(s.saved, id)
-		changed[m] = true
+	}
+	var pendingSet map[int]struct{}
+	if len(s.idx.Pending) > 0 {
+		pendingSet = make(map[int]struct{}, len(s.idx.Pending))
+		for _, p := range s.idx.Pending {
+			pendingSet[p.Chapter] = struct{}{}
+		}
 	}
 	s.idx.Mangas = slices.DeleteFunc(s.idx.Mangas, func(m *Manga) bool {
 		if slices.ContainsFunc(m.Chapters, Chapter.Saved) || s.writing[m.ID] > 0 {
@@ -1011,7 +1046,7 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 		}
 		// Keep the manifest until all of its deferred progress has been reported.
 		for _, c := range m.Chapters {
-			if s.pending(c.ID) >= 0 {
+			if _, ok := pendingSet[c.ID]; ok {
 				return false
 			}
 		}
@@ -1125,14 +1160,19 @@ func (s *Store) trim(limit int64, keep int, trash *[]string) bool {
 		}
 	}
 	slices.SortStableFunc(old, func(a, b Chapter) int { return cmp.Compare(a.DoneAt, b.DoneAt) })
+	var ids []int
 	for _, c := range old {
 		if used <= limit {
-			return true
+			break
 		}
-		if s.delete([]int{c.ID}, trash) != nil {
-			return false
-		}
+		ids = append(ids, c.ID)
 		used -= c.Bytes
+	}
+	if len(ids) == 0 {
+		return used <= limit
+	}
+	if s.delete(ids, trash) != nil {
+		return false
 	}
 	return used <= limit
 }
