@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -158,6 +159,35 @@ type shelfTap struct {
 	joined []int          // Works the change adds to the library.
 	priors map[int]string // The marks it removes, so undoing it keeps their times.
 	viewed bool           // The shelf is the library view on screen, so its covers leave without other feedback.
+	moves  int            // The migrations already reflected in ids.
+}
+
+// followMoves retargets a tap at the entries that replaced its manga since. A
+// migration already took the old entry out of the library, so undoing the tap
+// leaves the new one there.
+func (a *app) followMoves(tap shelfTap) shelfTap {
+	all := a.shelfWrites.moves
+	if tap.moves >= len(all) {
+		return tap
+	}
+	tap.ids, tap.joined, tap.priors = slices.Clone(tap.ids), slices.Clone(tap.joined), maps.Clone(tap.priors)
+	for _, m := range all[tap.moves:] {
+		i := slices.Index(tap.ids, m.from)
+		if i < 0 {
+			continue
+		}
+		if slices.Contains(tap.ids, m.to) {
+			tap.ids = slices.Delete(tap.ids, i, i+1)
+		} else {
+			tap.ids[i] = m.to
+		}
+		if v := tap.priors[m.from]; v != "" && tap.priors[m.to] == "" {
+			tap.priors[m.to] = v
+		}
+		tap.joined = slices.DeleteFunc(tap.joined, func(id int) bool { return id == m.from })
+	}
+	tap.moves = len(all)
+	return tap
 }
 
 // tapShelf puts the targets on a shelf, or takes them off when all are on it.
@@ -169,7 +199,7 @@ func (a *app) tapShelf(key shelfKey, t shelfTargets, done func(tap shelfTap, sai
 	if !ok {
 		return
 	}
-	tap := shelfTap{key: key, name: b.label(a.messages()), on: !a.allOnShelf(b, t), viewed: a.viewsShelf(key), priors: map[int]string{}}
+	tap := shelfTap{key: key, name: b.label(a.messages()), on: !a.allOnShelf(b, t), viewed: a.viewsShelf(key), priors: map[int]string{}, moves: len(a.shelfWrites.moves)}
 	for _, id := range t.ids {
 		if (a.onShelf(b, id) == shelves.MatchYes) != tap.on {
 			tap.ids = append(tap.ids, id)
@@ -216,6 +246,7 @@ func (a *app) failShelfTap(tap shelfTap, err error) {
 // sayShelfTap reports what the menu itself does not show: other effects of the
 // change, and covers that leave the view. It reports whether a notice was queued.
 func (a *app) sayShelfTap(tap shelfTap) bool {
+	tap = a.followMoves(tap)
 	m, n := a.messages(), len(tap.ids)
 	var text string
 	switch {
@@ -235,6 +266,7 @@ func (a *app) sayShelfTap(tap shelfTap) bool {
 }
 
 func (a *app) undoShelfTap(tap shelfTap) {
+	tap = a.followMoves(tap)
 	back := tap
 	back.on, back.joined = !tap.on, nil
 	a.sendShelfTap(back, func(err error) {
@@ -330,7 +362,7 @@ func (a *app) fillNewShelf(id int, name string, t shelfTargets, done func(error)
 	a.loadLibrary()
 	done(nil)
 
-	tap := shelfTap{key: shelfKey{shelfCategory, int64(id)}, name: name, ids: t.ids, on: true}
+	tap := shelfTap{key: shelfKey{shelfCategory, int64(id)}, name: name, ids: t.ids, on: true, moves: len(a.shelfWrites.moves)}
 	if b, ok := a.bookshelf(tap.key); ok {
 		tap.joined = slices.DeleteFunc(slices.Clone(t.ids), func(id int) bool { return a.inLibraryFor(b, id) })
 	}
@@ -342,7 +374,8 @@ func (a *app) fillNewShelf(id int, name string, t shelfTargets, done func(error)
 		}
 		m := a.messages()
 		a.sayAction(m.ShelfCreated(name), m.SettingsUndo(), undoLife, func() {
-			a.dropNewShelf(id, name, t.ids)
+			tap := a.followMoves(tap)
+			a.dropNewShelf(id, name, tap.ids)
 			if len(tap.joined) > 0 {
 				a.leaveLibrary(tap.joined)
 			}

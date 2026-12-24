@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 // A shelf change made while its work is being moved must end up on the new entry, whichever way it goes.
@@ -83,5 +85,57 @@ func TestMigrationWaitsForMarkBeingSaved(t *testing.T) {
 	finishMigration(t, h, m, defaultMigrationOptions())
 	if _, ok := h.fake.GlobalMeta("sukimi.favorite.1.4"); !ok {
 		t.Error("the mark saved before the move was not copied")
+	}
+}
+
+// One tap on both entries reports back once they have become one, and its undo reaches the entry that is left.
+func TestMigrationKeepsUndoOfShelfTap(t *testing.T) {
+	for name, c := range map[string]struct {
+		to  int
+		ids []int
+	}{"old entry": {4, []int{1}}, "both entries": {2, []int{1, 2}}} {
+		t.Run(name, func(t *testing.T) {
+			h := migrationHarness(t)
+			target := apitest.FakeManga(c.to)
+			target.Source, target.Category = 3, 2
+			h.fake.SetManga(c.to, target)
+			h.a.loadLibrary()
+			h.until("library", func() bool {
+				m := h.a.mangaByID(c.to)
+				return m == nil || m.source == "3"
+			})
+			m := readyMigration(t, h, 1, c.to)
+			release := h.fake.Hold("RemoveLibraryMangas")
+			defer release()
+			h.a.confirmMigration(m, defaultMigrationOptions())
+			h.until("removal of the old entry", func() bool { n, _ := h.fake.Held("RemoveLibraryMangas"); return n == 1 })
+
+			key := shelfKey{kind: shelfDiscarded}
+			taps := 0
+			var said shelfTap
+			h.a.tapShelf(key, shelfTargets{ids: c.ids}, func(tap shelfTap, ok bool, err error) {
+				if !ok || err != nil {
+					t.Errorf("tap reported: said %t, error %v", ok, err)
+				}
+				taps, said = taps+1, tap
+			})
+			release()
+			idle := func() bool {
+				return !h.a.migrationActive() && !h.a.shelfWrites.unsent() && !h.a.trackingPending() && !h.a.libraryStale
+			}
+			h.until("migration and shelf change", idle)
+			on := func() bool {
+				b, _ := h.a.bookshelf(key)
+				return h.a.onShelf(b, c.to) == shelves.MatchYes
+			}
+			if m.phase != migrationDone || taps != 1 || !on() {
+				t.Fatalf("migration: %v; tap reported %d times; new entry discarded: %t", m.message, taps, on())
+			}
+			h.a.undoShelfTap(said)
+			h.until("undo", idle)
+			if on() {
+				t.Error("undo left the new entry on the discarded shelf")
+			}
+		})
 	}
 }

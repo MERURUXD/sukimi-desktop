@@ -124,7 +124,11 @@ type shelfWrites struct {
 	busy    [shelfLanes]bool
 	saved   []*shelfBatch // Complete batches whose callbacks are due.
 	chores  []shelfChore
+	moves   []shelfMove // Migrations that replaced an entry, in order.
 }
+
+// shelfMove records that a migration replaced one manga with another.
+type shelfMove struct{ from, to int }
 
 // shelfChore is library work that follows the entries of some manga, such as
 // creating a shelf or taking back an addition. It runs in the library lane.
@@ -370,6 +374,7 @@ func (a *app) recheckShelfTargets() {
 // replaced it. The stores must already show what the migration copied.
 func (a *app) moveShelfWrites(from, to int) {
 	q := &a.shelfWrites
+	q.moves = append(q.moves, shelfMove{from, to})
 	var moved []shelfWriteKey
 	for k, w := range q.entries {
 		if w.id == from && w.phase == shelfQueued {
@@ -385,6 +390,10 @@ func (a *app) moveShelfWrites(from, to int) {
 		delete(q.entries, k)
 		k.ref = a.shelfRef(b, to)
 		if d := q.entries[k]; d != nil { // The user changed the new entry too. The last action wins.
+			if d.batch == w.batch { // One action on both entries, which d now covers.
+				q.close(w.batch)
+				continue
+			}
 			if d.batch.seq > w.batch.seq {
 				w.batch.broken = true
 				continue
@@ -409,7 +418,10 @@ func (a *app) moveShelfWrites(from, to int) {
 				w.unsure, w.unseen = true, shelfStoreMarks
 			}
 		}
-		w.id, w.phase = to, shelfQueued
+		w.id = to
+		if w.phase != shelfSending {
+			w.phase = shelfQueued
+		}
 		w.add = w.want && b.needsLibrary() && !a.inLibraryFor(b, to)
 	}
 	q.rev++
