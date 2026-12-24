@@ -67,10 +67,11 @@ type Chapter struct {
 	Read       bool   `json:"read,omitempty"`
 	LastReadAt int64  `json:"lastReadAt,omitempty"`
 
-	Pages   int   `json:"pages,omitempty"` // A positive value means the complete chapter is stored locally.
-	Bytes   int64 `json:"bytes,omitempty"`
-	SavedAt int64 `json:"savedAt,omitempty"`
-	DoneAt  int64 `json:"doneAt,omitempty"` // Local completion time. Trim removes the earliest completed chapters first.
+	Pages   int    `json:"pages,omitempty"` // A positive value means the complete chapter is stored locally.
+	Bytes   int64  `json:"bytes,omitempty"`
+	SavedAt int64  `json:"savedAt,omitempty"`
+	DoneAt  int64  `json:"doneAt,omitempty"` // Local completion time. Trim removes the earliest completed chapters first.
+	Gen     uint64 `json:"gen,omitempty"`    // Storage directory generation: 0 uses c<id>, positive uses c<id>.g<gen>.
 }
 
 func (c Chapter) Saved() bool { return c.Pages > 0 }
@@ -100,13 +101,14 @@ type index struct {
 
 // Store manages one account's offline data. Its methods are safe for concurrent use.
 type Store struct {
-	mu    sync.Mutex
-	owner backend.Account
-	addr  string
-	dir   string
-	owned bool // owner.json has been recorded in the directory.
-	idx   index
-	saved map[int]int // Maps chapter ID to manga ID for stored chapters only.
+	mu       sync.Mutex
+	owner    backend.Account
+	addr     string
+	dir      string
+	owned    bool // owner.json has been recorded in the directory.
+	idx      index
+	saved    map[int]int    // Maps chapter ID to manga ID for stored chapters only.
+	savedGen map[int]uint64 // Maps chapter ID to positive overwrite generation; absent means 0.
 	// writing counts active Writers per title. A first download may not have a
 	// saved chapter yet, but cleanup must still keep its manifest and directory.
 	writing map[int]int
@@ -295,10 +297,17 @@ func readJSON(path string, v any) error {
 
 func (s *Store) reindex() {
 	s.saved = map[int]int{}
+	s.savedGen = nil
 	for _, m := range s.idx.Mangas {
 		for _, c := range m.Chapters {
 			if c.Saved() {
 				s.saved[c.ID] = m.ID
+				if c.Gen > 0 {
+					if s.savedGen == nil {
+						s.savedGen = map[int]uint64{}
+					}
+					s.savedGen[c.ID] = c.Gen
+				}
 			}
 		}
 	}
@@ -307,7 +316,14 @@ func (s *Store) reindex() {
 func (s *Store) mangaDir(id int) string { return filepath.Join(s.dir, fmt.Sprintf("m%d", id)) }
 
 func (s *Store) chapterDir(manga, chapter int) string {
-	return filepath.Join(s.mangaDir(manga), fmt.Sprintf("c%d", chapter))
+	return s.chapterDirGen(manga, chapter, 0)
+}
+
+func (s *Store) chapterDirGen(manga, chapter int, gen uint64) string {
+	if gen == 0 {
+		return filepath.Join(s.mangaDir(manga), fmt.Sprintf("c%d", chapter))
+	}
+	return filepath.Join(s.mangaDir(manga), fmt.Sprintf("c%d%s%d", chapter, genMark, gen))
 }
 
 func pageName(n int) string { return fmt.Sprintf("%04d", n) }
@@ -466,7 +482,7 @@ func (s *Store) PutManga(in Manga, now int64) error {
 					continue
 				}
 				o := old.Chapters[k]
-				c.Pages, c.Bytes, c.SavedAt, c.DoneAt = o.Pages, o.Bytes, o.SavedAt, o.DoneAt
+				c.Pages, c.Bytes, c.SavedAt, c.DoneAt, c.Gen = o.Pages, o.Bytes, o.SavedAt, o.DoneAt, o.Gen
 				if _, pending := pendingSet[c.ID]; pending && further(o, *c) {
 					c.LastPage, c.Read, c.LastReadAt = o.LastPage, o.Read, o.LastReadAt
 				}
@@ -576,11 +592,12 @@ func (s *Store) Pages(chapter int) int {
 func (s *Store) Page(chapter, n int) ([]byte, error) {
 	s.mu.Lock()
 	manga, ok := s.saved[chapter]
+	gen := s.savedGen[chapter]
 	s.mu.Unlock()
 	if !ok {
 		return nil, ErrChapterNotSaved
 	}
-	return os.ReadFile(filepath.Join(s.chapterDir(manga, chapter), pageName(n)))
+	return os.ReadFile(filepath.Join(s.chapterDirGen(manga, chapter, gen), pageName(n)))
 }
 
 func (s *Store) Mangas() []Manga {
@@ -747,18 +764,51 @@ func (w *Writer) Commit(now int64) error {
 		w.abortLocked()
 		return ErrChapterNotListed
 	}
-	final := s.chapterDir(w.manga, w.chapter)
+	var (
+		nextGen uint64
+		oldDir  string
+		final   string
+	)
+	if c.Saved() {
+		// Overwrite into a fresh generation directory so the committed copy stays
+		// intact on disk until the updated manifest is persisted atomically.
+		oldDir = s.chapterDirGen(w.manga, w.chapter, c.Gen)
+		nextGen = c.Gen + 1
+		for {
+			cand := s.chapterDirGen(w.manga, w.chapter, nextGen)
+			if !liveTmp(cand) {
+				if _, err := os.Lstat(cand); errors.Is(err, os.ErrNotExist) {
+					final = cand
+					break
+				} else if err != nil {
+					w.abortLocked()
+					return err
+				}
+			}
+			nextGen++
+		}
+	} else {
+		nextGen = 0
+		final = s.chapterDirGen(w.manga, w.chapter, 0)
+	}
 	// Keep final protected until the manifest records this chapter (or rollback finishes) so a concurrent Open cannot sweep it.
 	markTmp(final, true)
 	defer markTmp(final, false)
-	old, err := publishDir(w.tmp, final)
+	var err error
+	if c.Saved() {
+		err = os.Rename(w.tmp, final)
+	} else {
+		var orphan string
+		orphan, err = publishDir(w.tmp, final)
+		if orphan != "" {
+			markTmp(orphan, false)
+			trash = append(trash, orphan)
+		}
+	}
 	if err != nil {
 		// Unregister and discard a failed stage so future cleanup will not treat it as active.
 		w.abortLocked()
 		return err
-	}
-	if old != "" {
-		defer markTmp(old, false)
 	}
 	w.releaseLocked()
 	markTmp(w.tmp, false)
@@ -766,22 +816,30 @@ func (w *Writer) Commit(now int64) error {
 	nextManga := clone(m)
 	ci := slices.IndexFunc(nextManga.Chapters, func(ch Chapter) bool { return ch.ID == w.chapter })
 	nc := &nextManga.Chapters[ci]
-	nc.Pages, nc.Bytes, nc.SavedAt, nc.DoneAt = w.pages, w.bytes, now, 0
+	nc.Pages, nc.Bytes, nc.SavedAt, nc.DoneAt, nc.Gen = w.pages, w.bytes, now, 0, nextGen
 	if nc.Read {
 		nc.DoneAt = now
 	}
 	if err := s.saveManga(&nextManga); err != nil {
-		// Roll back the newly published directory while final and old are still protected by markTmp.
-		if s.trash(final, &trash) == nil && old != "" {
-			// Try to restore the previous complete copy; if that fails, leave old as .del for the next Open.
-			_ = os.Rename(old, final)
-		}
+		// Roll back the newly published directory while final is still protected by markTmp.
+		// For overwrites, oldDir was never moved and remains intact on disk.
+		_ = s.trash(final, &trash)
 		return err
 	}
 	*m = nextManga
 	s.saved[w.chapter] = w.manga
-	if old != "" {
-		trash = append(trash, old)
+	if nextGen > 0 {
+		if s.savedGen == nil {
+			s.savedGen = map[int]uint64{}
+		}
+		s.savedGen[w.chapter] = nextGen
+	} else {
+		delete(s.savedGen, w.chapter)
+	}
+	if oldDir != "" {
+		// Best-effort removal of the superseded generation; if this fails or the process
+		// exits before it runs, the next Open sweeps the unreferenced generation.
+		_ = s.trash(oldDir, &trash)
 	}
 	return nil
 }
@@ -825,6 +883,8 @@ const (
 	trashMark = ".del"
 	// tmpMark identifies temporary files and directories that Open may sweep once abandoned.
 	tmpMark = ".tmp-"
+	// genMark separates a chapter directory from its overwrite generation number (c<id>.g<gen>).
+	genMark = ".g"
 )
 
 func trashPath(dir string) string {
@@ -906,7 +966,7 @@ func sweepTrash(dir string) {
 		for _, c := range inner {
 			cp := filepath.Join(path, c.Name())
 			// Skip a registered staging path, even when its name matches a cleanup pattern.
-			if (markedName(c.Name(), "c", trashMark) || markedName(c.Name(), "c", tmpMark)) && !liveTmp(cp) {
+			if (markedChapterTrash(c.Name()) || markedName(c.Name(), "c", tmpMark)) && !liveTmp(cp) {
 				found = append(found, cp)
 			}
 			// Sweep manifest and cover temporary files only when no write owns them.
@@ -930,21 +990,42 @@ func isDigits(s string) bool {
 	return true
 }
 
-func parseChapterDirName(name string) (int, bool) {
-	rest, ok := strings.CutPrefix(name, "c")
-	if !ok || !isDigits(rest) {
-		return 0, false
+func markedChapterTrash(name string) bool {
+	base, tail, ok := strings.Cut(name, trashMark)
+	if !ok || !isDigits(tail) {
+		return false
 	}
-	id, err := strconv.Atoi(rest)
-	if err != nil || name != fmt.Sprintf("c%d", id) {
-		return 0, false
-	}
-	return id, true
+	_, _, ok = parseChapterDirName(base)
+	return ok
 }
 
-// sweepOrphanChapters removes unindexed c<id> directories under loaded m<id>
-// titles, reclaiming orphans left by earlier failures without touching saved
-// chapters, covers, active writes, symlinks, or unrelated user entries.
+func parseChapterDirName(name string) (int, uint64, bool) {
+	base, genStr, hasGen := strings.Cut(name, genMark)
+	rest, ok := strings.CutPrefix(base, "c")
+	if !ok || !isDigits(rest) {
+		return 0, 0, false
+	}
+	id, err := strconv.Atoi(rest)
+	if err != nil || base != fmt.Sprintf("c%d", id) {
+		return 0, 0, false
+	}
+	if !hasGen {
+		return id, 0, true
+	}
+	if !isDigits(genStr) {
+		return 0, 0, false
+	}
+	gen, err := strconv.ParseUint(genStr, 10, 64)
+	if err != nil || gen == 0 || name != fmt.Sprintf("c%d%s%d", id, genMark, gen) {
+		return 0, 0, false
+	}
+	return id, gen, true
+}
+
+// sweepOrphanChapters removes unindexed c<id> and unreferenced c<id>.g<gen>
+// directories under loaded m<id> titles, reclaiming orphans and superseded
+// overwrite generations left by earlier failures without touching active
+// saved chapters, covers, active writes, symlinks, or unrelated user entries.
 func (s *Store) sweepOrphanChapters() {
 	var trash []string
 	for _, m := range s.idx.Mangas {
@@ -955,6 +1036,7 @@ func (s *Store) sweepOrphanChapters() {
 		}
 		type candidate struct {
 			id   int
+			gen  uint64
 			path string
 		}
 		var cands []candidate
@@ -962,18 +1044,18 @@ func (s *Store) sweepOrphanChapters() {
 			if !e.IsDir() {
 				continue
 			}
-			id, ok := parseChapterDirName(e.Name())
+			id, gen, ok := parseChapterDirName(e.Name())
 			if !ok {
 				continue
 			}
-			if mangaID, saved := s.saved[id]; saved && mangaID == m.ID {
+			if mangaID, saved := s.saved[id]; saved && mangaID == m.ID && s.savedGen[id] == gen {
 				continue
 			}
 			cp := filepath.Join(dir, e.Name())
 			if liveTmp(cp) {
 				continue
 			}
-			cands = append(cands, candidate{id: id, path: cp})
+			cands = append(cands, candidate{id: id, gen: gen, path: cp})
 		}
 		if len(cands) == 0 {
 			continue
@@ -987,14 +1069,17 @@ func (s *Store) sweepOrphanChapters() {
 			if err := readJSON(filepath.Join(dir, mangaFile), &fresh); err != nil {
 				return
 			}
-			freshSaved := map[int]bool{}
+			freshSaved := map[int]uint64{}
 			for _, c := range fresh.Chapters {
 				if c.Saved() {
-					freshSaved[c.ID] = true
+					freshSaved[c.ID] = c.Gen
 				}
 			}
 			for _, cand := range cands {
-				if freshSaved[cand.id] || activeTmp[cand.path] > 0 {
+				if gen, ok := freshSaved[cand.id]; ok && gen == cand.gen {
+					continue
+				}
+				if activeTmp[cand.path] > 0 {
 					continue
 				}
 				_ = s.trash(cand.path, &trash)
@@ -1018,14 +1103,15 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 				if _, ok := targets[c.ID]; !ok || !c.Saved() {
 					continue
 				}
-				if err := s.trash(s.chapterDir(m.ID, c.ID), trash); err != nil {
+				if err := s.trash(s.chapterDirGen(m.ID, c.ID, c.Gen), trash); err != nil {
 					if first == nil {
 						first = err
 					}
 					continue
 				}
-				c.Pages, c.Bytes, c.SavedAt, c.DoneAt = 0, 0, 0, 0
+				c.Pages, c.Bytes, c.SavedAt, c.DoneAt, c.Gen = 0, 0, 0, 0, 0
 				delete(s.saved, c.ID)
+				delete(s.savedGen, c.ID)
 				if changed == nil {
 					changed = make(map[*Manga]bool)
 				}
