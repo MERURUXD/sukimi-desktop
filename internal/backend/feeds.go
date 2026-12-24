@@ -91,6 +91,9 @@ type Watcher struct {
 	Loaded func() bool
 	// Reconnect asks Watch to drop the current stream and reconnect immediately
 	// without backoff, e.g. after system wake when a TCP socket may be half-open.
+	// It is optional: backends with their own heartbeat (such as Suwayomi) may
+	// ignore it. Producers should send non-blockingly on a buffered channel and
+	// must not close it, since every receive triggers an immediate reconnect.
 	Reconnect <-chan struct{}
 }
 

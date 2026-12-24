@@ -252,21 +252,22 @@ func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 
 // watchOnce runs a single SSE subscription attempt under a dedicated cancellable context,
 // ensuring the underlying stream and scanner goroutine exit before Watch backs off or reconnects.
-func (s *Session) watchOnce(ctx context.Context, c *client.Client, w backend.Watcher, first *bool, wait *time.Duration) (error, bool) {
+func (s *Session) watchOnce(ctx context.Context, c *client.Client, w backend.Watcher, first *bool, wait *time.Duration) (err error, woke bool) {
 	attemptCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	var woke atomic.Bool
+	var wokeFlag atomic.Bool
 	if w.Reconnect != nil {
 		wakeDone := make(chan struct{})
 		defer func() {
 			cancel()
 			<-wakeDone
+			woke = wokeFlag.Load()
 		}()
 		go func() {
 			defer close(wakeDone)
 			select {
 			case <-w.Reconnect:
-				woke.Store(true)
+				wokeFlag.Store(true)
 				cancel()
 			case <-attemptCtx.Done():
 			}
@@ -274,7 +275,7 @@ func (s *Session) watchOnce(ctx context.Context, c *client.Client, w backend.Wat
 	}
 	events, err := c.Events(attemptCtx)
 	if err != nil {
-		return err, woke.Load()
+		return err, false
 	}
 	defer func() {
 		cancel()
@@ -299,7 +300,7 @@ func (s *Session) watchOnce(ctx context.Context, c *client.Client, w backend.Wat
 	if time.Since(since) >= retryMax {
 		*wait = retryFirst
 	}
-	return err, woke.Load()
+	return err, false
 }
 
 // follow handles events on one connection until it closes. The stream is already subscribed, so events can queue while status is fetched.

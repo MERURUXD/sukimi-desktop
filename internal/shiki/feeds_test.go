@@ -457,3 +457,87 @@ func TestWatchReconnectsImmediatelyOnWakeSignal(t *testing.T) {
 		return runtime.NumGoroutine() <= baseGoroutines+2
 	})
 }
+
+// A wake signal arriving while Watch is backing off after a failed attempt must skip the remaining
+// backoff delay and reconnect immediately.
+func TestWatchWakeSignalSkipsBackoff(t *testing.T) {
+	var attempts, sseActive atomic.Int32
+	firstFailed := make(chan struct{}, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/events":
+			if attempts.Add(1) == 1 {
+				w.WriteHeader(http.StatusInternalServerError)
+				select {
+				case firstFailed <- struct{}{}:
+				default:
+				}
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(": connected\n\n"))
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+			sseActive.Add(1)
+			defer sseActive.Add(-1)
+			<-r.Context().Done()
+		case "/api/v1/library/update":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"running":[]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	se := sk.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
+	baseGoroutines := runtime.NumGoroutine()
+
+	var live atomic.Bool
+	wake := make(chan struct{}, 1)
+	watch, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		se.Watch(watch, backend.Watcher{
+			Live:      func(up bool) { live.Store(up) },
+			Job:       func(backend.UpdateJob) {},
+			Reconnect: wake,
+		})
+	}()
+	t.Cleanup(func() {
+		stop()
+		<-done
+	})
+
+	select {
+	case <-firstFailed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for initial failed SSE attempt")
+	}
+	// Let Watch enter its backoff timer select, then wake it.
+	time.Sleep(50 * time.Millisecond)
+	start := time.Now()
+	wake <- struct{}{}
+
+	deadline := time.Now().Add(600 * time.Millisecond)
+	for !live.Load() {
+		if time.Now().After(deadline) {
+			t.Fatalf("wake during backoff did not reconnect promptly (%v): attempts=%d", time.Since(start), attempts.Load())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	stop()
+	<-done
+	waitFor(t, "all SSE connections closed after context cancel", func() bool {
+		return sseActive.Load() == 0
+	})
+	srv.Close()
+	waitFor(t, "goroutines return to baseline after shutdown", func() bool {
+		return runtime.NumGoroutine() <= baseGoroutines+2
+	})
+}

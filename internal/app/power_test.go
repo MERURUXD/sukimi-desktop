@@ -350,3 +350,89 @@ func TestPowerClockRollbackClampsUpdateCheckWait(t *testing.T) {
 		t.Fatalf("unexpected update check count during rollback clamping: %d", feed.checkCount())
 	}
 }
+
+// If the OS misses OnResume after OnSuspend, systemSuspended must still clear on screen unlock
+// or window reactivation (readingFront(true) / backToWindow) so reading reports are not stuck
+// until restart. During quitFlushing, reactivation must still be ignored.
+func TestPowerMissedResumeRecoversOnUnlockOrWindowActivation(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "ltr"
+	awake := 0
+	h.a.shell.keepAwake = func() func() { awake++; return func() { awake-- } }
+	h.connect()
+
+	now := time.Date(2026, 12, 24, 14, 0, 0, 0, time.Local)
+	h.a.clock = func() time.Time { return now }
+	h.a.now = now
+
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+
+	rc := &countingReadingConn{Conn: h.a.conn}
+	h.a.conn = rc
+	h.a.front = true
+	act(func() { h.a.readingSeen(true) })()
+	if h.a.reading.visit == nil {
+		t.Fatal("readingSeen did not start a visit")
+	}
+
+	// 1. Missed OnResume recovers on onScreenUnlock.
+	now = now.Add(30 * time.Second)
+	act(func() {
+		h.a.onSystemSuspend()
+		h.a.onScreenLock()
+	})()
+	if rc.calls.Load() != 0 || !h.a.systemSuspended {
+		t.Fatalf("after suspend: calls=%d suspended=%v, want 0/true", rc.calls.Load(), h.a.systemSuspended)
+	}
+	act(func() { h.a.onScreenUnlock() })()
+	if h.a.systemSuspended || h.a.systemLocked || awake != 1 {
+		t.Fatalf("onScreenUnlock did not clear suspend/lock: suspended=%v locked=%v awake=%d",
+			h.a.systemSuspended, h.a.systemLocked, awake)
+	}
+	h.until("reading flushed after unlock", func() bool { return rc.calls.Load() == 1 })
+
+	// 2. Missed OnResume recovers on window reactivation (readingFront(true)).
+	now = now.Add(30 * time.Second)
+	act(func() {
+		h.a.onSystemSuspend()
+		h.a.readingFront(false)
+	})()
+	if rc.calls.Load() != 1 || !h.a.systemSuspended {
+		t.Fatalf("after second suspend: calls=%d suspended=%v, want 1/true", rc.calls.Load(), h.a.systemSuspended)
+	}
+	act(func() { h.a.readingFront(true) })()
+	if h.a.systemSuspended || awake != 1 {
+		t.Fatalf("readingFront(true) did not clear systemSuspended: suspended=%v awake=%d",
+			h.a.systemSuspended, awake)
+	}
+	h.until("reading flushed after readingFront(true)", func() bool { return rc.calls.Load() == 2 })
+
+	// 3. Missed OnResume recovers on window restore/show (backToWindow).
+	now = now.Add(30 * time.Second)
+	act(func() {
+		h.a.leaveWindow()
+		h.a.onSystemSuspend()
+	})()
+	if rc.calls.Load() != 2 || !h.a.systemSuspended {
+		t.Fatalf("after third suspend: calls=%d suspended=%v, want 2/true", rc.calls.Load(), h.a.systemSuspended)
+	}
+	act(func() { h.a.backToWindow() })()
+	if h.a.systemSuspended || awake != 1 {
+		t.Fatalf("backToWindow did not clear systemSuspended: suspended=%v awake=%d",
+			h.a.systemSuspended, awake)
+	}
+	h.until("reading flushed after backToWindow", func() bool { return rc.calls.Load() == 3 })
+
+	// 4. During quitFlushing, window reactivation must not clear systemSuspended.
+	act(func() {
+		h.a.systemSuspended = true
+		h.a.quitting = quitFlushing
+		h.a.readingFront(true)
+		h.a.backToWindow()
+	})()
+	if !h.a.systemSuspended {
+		t.Fatal("window reactivation cleared systemSuspended during quitFlushing")
+	}
+}

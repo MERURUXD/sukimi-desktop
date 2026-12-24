@@ -93,7 +93,11 @@ func (a *app) backToWindow() {
 		return
 	}
 	a.windowAway = false
-	a.syncAwake()
+	if a.systemSuspended {
+		a.onSystemResume()
+	} else {
+		a.syncAwake()
+	}
 	a.quickenDownloads()
 	w := &a.awayState
 	if !w.away {

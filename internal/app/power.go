@@ -55,6 +55,7 @@ func (a *app) onScreenUnlock() {
 		return
 	}
 	a.systemLocked = false
+	a.systemSuspended = false
 	a.syncAwake()
 	a.readingResume()
 	a.refreshDayTurn()

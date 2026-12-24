@@ -135,6 +135,10 @@ func (a *app) readingActive() bool { return a.front && !a.systemAway() }
 // readingFront pauses and reports when the window loses focus, and resumes on return.
 func (a *app) readingFront(front bool) {
 	a.front = front
+	if front && a.systemSuspended && a.quitting == quitRunning {
+		a.onSystemResume()
+		return
+	}
 	if a.readingActive() {
 		a.readingResume()
 	} else {
