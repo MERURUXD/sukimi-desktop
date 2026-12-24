@@ -189,6 +189,11 @@ func (u *unsavedProgress) add(w progress.Write, err error) {
 	u.writes = append(u.writes, w)
 }
 
+// settle drops w once it is saved, unless a newer failure replaced it.
+func (u *unsavedProgress) settle(w progress.Write) {
+	u.writes = slices.DeleteFunc(u.writes, func(o progress.Write) bool { return o == w })
+}
+
 func (u *unsavedProgress) take(chapter int) (progress.Write, bool) {
 	i := slices.IndexFunc(u.writes, func(w progress.Write) bool { return w.Chapter == chapter })
 	if i < 0 {
