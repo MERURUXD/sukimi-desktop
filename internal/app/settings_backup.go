@@ -27,7 +27,6 @@ type backupView struct {
 	saving  string
 	failed  string
 	saveErr catalogError
-	retry   func()
 
 	creating bool
 	notice   func(locales.Messages) string
@@ -81,7 +80,12 @@ func (a *app) loadBackupView() {
 		return
 	}
 	a.loadWorkBackupPreview(s)
-	if s.ctrl.settings == nil || s.loading || s.saving != "" {
+	a.loadBackupSettings()
+}
+
+func (a *app) loadBackupSettings() {
+	s := a.backupView
+	if s == nil || s.ctrl.settings == nil || s.loading || s.saving != "" {
 		return
 	}
 	s.loading, s.err = true, nil
@@ -89,6 +93,9 @@ func (a *app) loadBackupView() {
 	a.later(func() func() {
 		snap, err := ctrl.loadSettings(ctx)
 		return func() {
+			if a.backupView != s {
+				return
+			}
 			s.loading = false
 			if err != nil {
 				s.err = func(m locales.Messages) string {
@@ -111,6 +118,9 @@ func (a *app) loadWorkBackupPreview(s *backupView) {
 	a.later(func() func() {
 		omissions, err := preview.WorkBackupOmissions(ctx)
 		return func() {
+			if a.backupView != s {
+				return
+			}
 			s.loadingWorkPreview = false
 			s.previewFailed = err != nil
 			if err == nil {
@@ -122,7 +132,7 @@ func (a *app) loadWorkBackupPreview(s *backupView) {
 
 func (a *app) saveBackupSettings(group settingsGroup, p backend.AutoBackupSettingsPatch) {
 	s := a.backupView
-	if s == nil || !s.loaded || s.saving != "" || s.err != nil {
+	if s == nil || !s.loaded || s.loading || s.saving != "" || s.err != nil {
 		return
 	}
 	s.saving, s.failed, s.saveErr = string(group), "", nil
@@ -130,13 +140,16 @@ func (a *app) saveBackupSettings(group settingsGroup, p backend.AutoBackupSettin
 	a.later(func() func() {
 		got, err := ctrl.saveSettings(ctx, access, p)
 		return func() {
+			if a.backupView != s {
+				return
+			}
 			s.saving = ""
 			if err != nil {
 				s.failed = string(group)
 				s.saveErr = func(m locales.Messages) string {
 					return m.SettingsSaveFailed(backupErrorDetail(m, err))
 				}
-				s.retry = func() { a.saveBackupSettings(group, p) }
+				a.loadBackupSettings()
 				return
 			}
 			s.snap.Settings = got
@@ -516,6 +529,7 @@ func (a *app) backupSettingsView() {
 	}
 	type autoBkKey struct {
 		loaded    bool
+		loading   bool
 		hasErr    bool
 		saving    string
 		canManage bool
@@ -528,6 +542,7 @@ func (a *app) backupSettingsView() {
 	ui.DynamicOn(live(func() autoBkKey {
 		return autoBkKey{
 			loaded:    s.loaded,
+			loading:   s.loading,
 			hasErr:    s.err != nil,
 			saving:    s.saving,
 			canManage: s.snap.Access.CanManageGlobal,
@@ -541,7 +556,7 @@ func (a *app) backupSettingsView() {
 		if !s.loaded {
 			settingsSection(m.SettingsAutomaticBackup(), "", func() {
 				if s.err != nil {
-					settingsProblem(s.err(m), a.loadBackupView)
+					settingsProblem(s.err(m), a.loadBackupSettings)
 				} else {
 					settingsLoading()
 				}
@@ -550,12 +565,12 @@ func (a *app) backupSettingsView() {
 		}
 		acc := s.snap.Access
 		section := func(group settingsGroup, body func()) {
-			settingsBusySection(settingsGroupTitle(m, group), sharedNote(m, acc.Legacy, acc.CanManageGlobal), live(func() bool { return s.saving == string(group) }), func() {
+			settingsBusySection(settingsGroupTitle(m, group), sharedNote(m, acc.Legacy, acc.CanManageGlobal), live(func() bool { return s.saving == string(group) || (s.loading && s.failed == string(group)) }), func() {
 				if group == settingsGroupAutomaticBackup && s.err != nil {
-					settingsProblem(s.err(m), a.loadBackupView)
+					settingsProblem(s.err(m), a.loadBackupSettings)
 				}
 				if s.failed == string(group) && s.saveErr != nil {
-					saveProblem(s.saveErr(m), s.retry)
+					saveProblem(s.saveErr(m), nil)
 				}
 				body()
 			})
@@ -566,8 +581,8 @@ func (a *app) backupSettingsView() {
 			return
 		}
 		g := s.snap.Settings
-		off := s.saving != "" || s.err != nil
-		offFn := live(func() bool { return s.saving != "" || s.err != nil })
+		off := s.loading || s.saving != "" || s.err != nil
+		offFn := live(func() bool { return s.loading || s.saving != "" || s.err != nil })
 		var needsInterval string
 		if g.Interval == 0 {
 			needsInterval = m.SettingsNeedsBackupInterval()

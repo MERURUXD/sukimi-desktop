@@ -123,7 +123,7 @@ func TestDownloadSettingsAccountErrorDoesNotFallback(t *testing.T) {
 	}
 }
 
-func TestDownloadSettingsRetryKeepsIntentAndRequiresConfirmation(t *testing.T) {
+func TestDownloadSettingsFailedSaveReloadsAndRequiresExplicitResave(t *testing.T) {
 	h := downloadSettingsHarness(t)
 	s := loadTestDownloadSettings(h)
 	if s.personal == nil {
@@ -132,17 +132,22 @@ func TestDownloadSettingsRetryKeepsIntentAndRequiresConfirmation(t *testing.T) {
 	before := s.personal.Limit
 	limit := before + 5
 	want := limit
+	readsBefore := h.fake.Requests("PersonalDownloadSettingsRead")
 	h.fake.SetFailWrites(true)
 	err := h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Limit: &limit})
 	limit = 99
 	finishTestDownloadSettingsSave(h, s, err)
+	h.until("download settings reread after failed save", func() bool {
+		return !s.loading && h.fake.Requests("PersonalDownloadSettingsRead") > readsBefore
+	})
 	if s.saveErr == nil || s.personal.Limit != before {
-		t.Fatal("The failed write overwrote confirmed settings")
+		t.Fatal("The failed write overwrote confirmed settings or lost saveErr after reread", s.saveErr)
 	}
 	h.fake.SetFailWrites(false)
-	finishTestDownloadSettingsSave(h, s, h.a.retryDownloadSettingsSave())
+	resave := want
+	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Limit: &resave}))
 	if s.saveErr != nil || s.personal.Limit != want {
-		t.Fatal("Retry did not save the original value", s.saveErr)
+		t.Fatal("Explicit re-save did not save the intended value", s.saveErr)
 	}
 }
 
@@ -421,22 +426,29 @@ func TestDownloadSettingsRefreshKeepsContentDraftAndSessionIsolation(t *testing.
 		t.Fatal("download retry recovery should re-enable editing and show Save button for unsaved draft")
 	}
 
-	// A failed save shows a retry banner, and a subsequent successful reload clears stale saveErr/failed.
+	// A failed save shows an error banner without blind retry, rereads server state, and keeps saveErr until a new save starts.
+	readsBeforeSaveFail := h.fake.Requests("GlobalDownloadSettingsRead")
 	failSave.Store(true)
 	h.a.dlSaving = string(settingsGroupServerDownloads)
 	wantPath := "/fiction/failed-save"
 	if err := h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{Path: &wantPath}); err != nil {
 		t.Fatalf("saveGlobalDownloadSettings failed to start: %v", err)
 	}
-	h.until("download save failed", func() bool {
+	h.until("download save failed and reread finished", func() bool {
 		s := h.a.downloadSettings
-		return s != nil && !s.saving && s.saveErr != nil && s.failed != nil && h.tt.HasText(zh.CommonRetry())
+		return s != nil && !s.saving && !s.loading && s.saveErr != nil && h.fake.Requests("GlobalDownloadSettingsRead") > readsBeforeSaveFail
 	})
+	h.tt.Frame()
+	if h.tt.HasText(zh.CommonRetry()) {
+		t.Fatalf("failed save should not render blind Retry button; visible: %q", h.tt.Texts())
+	}
 	failSave.Store(false)
-	h.a.loadDownloadSettings()
-	h.until("reload cleared stale saveErr", func() bool {
+	if err := h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{Path: &wantPath}); err != nil {
+		t.Fatalf("explicit re-save failed to start: %v", err)
+	}
+	h.until("new save cleared saveErr", func() bool {
 		s := h.a.downloadSettings
-		return s != nil && !s.loading && s.saveErr == nil && s.failed == nil && !h.tt.HasText(zh.CommonRetry())
+		return s != nil && !s.saving && s.saveErr == nil && s.global.Path == wantPath
 	})
 
 	// Late response from a previous session must be discarded by session gen and resetSession must clear drafts.

@@ -2738,7 +2738,7 @@
   "settingsErrorDownloadQuality": "图像质量须在 0 到 1 之间，或使用默认值",
   "settingsErrorDownloadReadCheck": "未能核对阅读转换规则，未发出保存请求",
   "settingsErrorDownloadRulesChanged": "转换规则已在别处更改，请重新载入",
-  "settingsErrorDownloadSaveUnconfirmed": "服务端未确认下载设置已保存，可重试或重新载入",
+  "settingsErrorDownloadSaveUnconfirmed": "服务端未确认下载设置已保存，已重新核对当前设置",
   "settingsErrorDownloadSource": "不支持的源图像格式",
   "settingsErrorDownloadTarget": "不支持的目标图像格式",
   "settingsErrorLibraryAccess": "未能确认书库与来源设置权限，请重新载入",

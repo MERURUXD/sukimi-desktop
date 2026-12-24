@@ -763,8 +763,8 @@ func TestSettingsRestVisual(t *testing.T) {
 	}
 }
 
-// Retry after a failed save shows the pending state immediately and removes the error row before the result returns.
-func TestSyncSettingsSaveRetryShowsBusyAtOnce(t *testing.T) {
+// After a failed save rereads state without offering blind Retry, explicitly saving the preserved draft shows busy at once and removes the error row.
+func TestSyncSettingsExplicitResaveShowsBusyAtOnce(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	b := newFakeSyncBackend()
 	b.saveErr = errors.New("虚构的保存失败")
@@ -775,22 +775,28 @@ func TestSyncSettingsSaveRetryShowsBusyAtOnce(t *testing.T) {
 	act(func() { h.a.settingTexts["sy-interval"].text = "30" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
-	h.until("save failure", func() bool { return h.a.syncView.saving == "" && hasLabel(h, zh.CommonRetry()) })
+	h.until("save failure and reread", func() bool {
+		return h.a.syncView.saving == "" && !h.a.syncView.loading && h.a.syncView.saveErr != nil
+	})
+	h.tt.Frame()
+	if hasLabel(h, zh.CommonRetry()) {
+		t.Fatal("Failed setting save should not offer a blind Retry button")
+	}
 
 	gate := make(chan struct{})
 	b.mu.Lock()
 	b.saveErr, b.gate = nil, gate
 	b.mu.Unlock()
-	h.click(zh.CommonRetry())
+	h.click(zh.SettingsActionSave())
 	h.tt.Frame()
 	if h.a.syncView.saving == "" {
-		t.Fatal("Clicking Retry did not send another save")
+		t.Fatal("Clicking Save did not send another save")
 	}
-	if hasLabel(h, zh.CommonRetry()) {
-		t.Fatal("Retry was sent, but the error row and Retry action stayed visible")
+	if h.a.syncView.saveErr != nil || h.a.syncView.failed != "" {
+		t.Fatal("Explicit Save was sent, but the error state stayed visible")
 	}
 	close(gate)
-	h.until("save succeeded on retry", func() bool {
+	h.until("save succeeded on explicit re-save", func() bool {
 		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.SyncYomi.Interval == "PT30M"
 	})
 }

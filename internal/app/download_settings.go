@@ -19,7 +19,6 @@ type downloadSettingsState struct {
 	globalErr   error
 	personalErr error
 	saveErr     error
-	failed      *downloadSettingsChange
 }
 
 type downloadSettingsChange struct {
@@ -68,6 +67,9 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 			}
 		}
 		return func() {
+			if a.downloadSettings != s {
+				return
+			}
 			s.loading = false
 			if accountErr != nil {
 				s.accountErr = newSettingError(settingsErrDownloadAccessLoad)
@@ -78,23 +80,11 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 			s.globalErr, s.personalErr = globalErr, personalErr
 			if global != nil {
 				s.global = global
-				if s.failed != nil && s.failed.global != nil {
-					s.saveErr, s.failed = nil, nil
-				}
 			} else if !access.CanManageGlobal {
 				s.global = nil
-				if s.failed != nil && s.failed.global != nil {
-					s.saveErr, s.failed = nil, nil
-				}
 			}
 			if personal != nil {
 				s.personal = personal
-				if s.failed != nil && s.failed.personal != nil {
-					s.saveErr, s.failed = nil, nil
-				}
-			}
-			if globalErr == nil && personalErr == nil {
-				s.saveErr, s.failed = nil, nil
 			}
 		}
 	})
@@ -165,37 +155,21 @@ func (a *app) savePersonalDownloadSettings(p backend.PersonalDownloadSettingsPat
 	return nil
 }
 
-func (a *app) retryDownloadSettingsSave() error {
-	s := a.downloadSettings
-	if a.conn == nil || s == nil || s.failed == nil {
-		return newSettingError(settingsErrDownloadNoRetry)
-	}
-	if s.loading || s.saving {
-		return errDownloadSettingsBusy
-	}
-	if s.accountErr != nil {
-		return s.accountErr
-	}
-	if s.failed.global != nil && s.globalErr != nil {
-		return s.globalErr
-	}
-	if s.failed.personal != nil && s.personalErr != nil {
-		return s.personalErr
-	}
-	a.startDownloadSettingsSave(s, *s.failed)
-	return nil
-}
-
 func (a *app) startDownloadSettingsSave(s *downloadSettingsState, c downloadSettingsChange) {
-	s.saving, s.saveErr, s.failed = true, nil, nil
+	s.saving, s.saveErr = true, nil
 	client, _ := a.conn.(backend.DownloadSettings)
 	ctx, access := a.sessionCtx, s.access
 	a.later(func() func() {
 		global, personal, err := c.save(ctx, client, access)
 		return func() {
+			if a.downloadSettings != s {
+				return
+			}
 			s.saving = false
 			if err != nil {
-				s.saveErr, s.failed = err, &c
+				// A failed write or timeout may still have changed the server. Reread its state and do not offer to retry the old write.
+				s.saveErr = err
+				a.loadDownloadSettings()
 				return
 			}
 			if global != nil {

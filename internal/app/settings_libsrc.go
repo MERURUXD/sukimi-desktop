@@ -18,7 +18,6 @@ type libSrcSettings struct {
 	saving   string
 	saveErr  catalogError
 	failed   string
-	retry    func()
 	restart  bool
 	access   backend.LibrarySourceSettingsAccess
 	settings backend.LibrarySourceSettingsSnapshot
@@ -44,6 +43,9 @@ func (a *app) loadLibSrc() {
 		access, _ := ctrl.Access()
 		settings, ok := ctrl.Settings()
 		return func() {
+			if a.libSrc != s {
+				return
+			}
 			s.loading = false
 			if err != nil {
 				s.err = func(m locales.Messages) string { return settingsErrorMessage(m, err) }
@@ -56,7 +58,7 @@ func (a *app) loadLibSrc() {
 
 func (a *app) saveLibSrc(group settingsGroup, do func(context.Context, *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error)) {
 	s := a.libSrc
-	if s == nil || !s.loaded || s.saving != "" || s.err != nil {
+	if s == nil || !s.loaded || s.loading || s.saving != "" || s.err != nil {
 		return
 	}
 	s.saving, s.saveErr, s.failed = string(group), nil, ""
@@ -64,10 +66,13 @@ func (a *app) saveLibSrc(group settingsGroup, do func(context.Context, *LibraryS
 	a.later(func() func() {
 		r, err := do(ctx, ctrl)
 		return func() {
+			if a.libSrc != s {
+				return
+			}
 			s.saving = ""
 			if err != nil {
 				s.saveErr, s.failed = func(m locales.Messages) string { return settingsSaveErrorMessage(m, err) }, string(group)
-				s.retry = func() { a.saveLibSrc(group, do) }
+				a.loadLibSrc()
 				return
 			}
 			s.settings = r.Settings
@@ -97,7 +102,7 @@ func (a *app) libSrcSection(s *libSrcSettings, group settingsGroup, shared bool,
 		note = sharedNote(m, s.access.Legacy, s.access.CanManageGlobal)
 	}
 	isTop := group == settingsGroupAutoCheck || group == settingsGroupSources
-	settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool { return s.saving == string(group) }), func() {
+	settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool { return s.saving == string(group) || (s.loading && s.failed == string(group)) }), func() {
 		if isTop && s.err != nil {
 			settingsProblem(s.err(m), a.loadLibSrc)
 		}
@@ -107,7 +112,7 @@ func (a *app) libSrcSection(s *libSrcSettings, group settingsGroup, shared bool,
 			}
 			return ""
 		}), func(errText string) {
-			saveProblem(errText, s.retry)
+			saveProblem(errText, nil)
 		})
 		body()
 	})
@@ -153,12 +158,13 @@ func (a *app) libraryUpdateSettings() {
 		return
 	}
 	type libState struct {
-		loaded bool
-		hasErr bool
-		saving string
-		hasG   bool
-		hasP   bool
-		freq   float64
+		loaded  bool
+		loading bool
+		hasErr  bool
+		saving  string
+		hasG    bool
+		hasP    bool
+		freq    float64
 	}
 	ui.DynamicOn(live(func() libState {
 		var freq float64
@@ -166,18 +172,19 @@ func (a *app) libraryUpdateSettings() {
 			freq = s.settings.Global.UpdateInterval
 		}
 		return libState{
-			loaded: s.loaded,
-			hasErr: s.err != nil,
-			saving: s.saving,
-			hasG:   s.settings.Global != nil,
-			hasP:   s.settings.Personal != nil,
-			freq:   freq,
+			loaded:  s.loaded,
+			loading: s.loading,
+			hasErr:  s.err != nil,
+			saving:  s.saving,
+			hasG:    s.settings.Global != nil,
+			hasP:    s.settings.Personal != nil,
+			freq:    freq,
 		}
 	}), func(_ libState) {
 		if !libSrcReady(s, m.SettingsAutoCheckUpdates(), a.loadLibSrc) {
 			return
 		}
-		busy := live(func() bool { return s.saving != "" || s.err != nil })
+		busy := live(func() bool { return s.loading || s.saving != "" || s.err != nil })
 		autoCheck := settingsGroupAutoCheck
 		a.libSrcSection(s, autoCheck, true, func() {
 			g := s.settings.Global
@@ -189,7 +196,7 @@ func (a *app) libraryUpdateSettings() {
 			if !hasOption(opts, v) {
 				opts = append(opts, [2]string{v, settingsUpdateIntervalLabel(m, v)})
 			}
-			a.settingPick("freq", m.SettingsCheckFrequency(), "", opts, v, s.saving != "" || !s.access.CanManageGlobal || s.err != nil, func(k string) {
+			a.settingPick("freq", m.SettingsCheckFrequency(), "", opts, v, s.loading || s.saving != "" || !s.access.CanManageGlobal || s.err != nil, func(k string) {
 				h, _ := strconv.ParseFloat(k, 64)
 				a.saveLibSrcGlobal(autoCheck, backend.GlobalLibrarySourceSettingsPatch{UpdateInterval: &h})
 			})
@@ -235,6 +242,7 @@ func (a *app) sourceServerSettings() {
 	}
 	type srcState struct {
 		loaded    bool
+		loading   bool
 		hasErr    bool
 		saving    string
 		hasG      bool
@@ -248,7 +256,7 @@ func (a *app) sourceServerSettings() {
 		flareTTL  int
 	}
 	ui.DynamicOn(live(func() srcState {
-		st := srcState{loaded: s.loaded, hasErr: s.err != nil, saving: s.saving, restart: s.restart}
+		st := srcState{loaded: s.loaded, loading: s.loading, hasErr: s.err != nil, saving: s.saving, restart: s.restart}
 		if g := s.settings.Global; g != nil {
 			st.hasG = true
 			st.maxPar = g.MaxSourcesInParallel
@@ -266,9 +274,9 @@ func (a *app) sourceServerSettings() {
 		}
 		source := settingsGroupSources
 		g := s.settings.Global
-		off := s.saving != "" || g == nil || !s.access.CanManageGlobal || s.err != nil
+		off := s.loading || s.saving != "" || g == nil || !s.access.CanManageGlobal || s.err != nil
 		offFn := live(func() bool {
-			return s.saving != "" || s.settings.Global == nil || !s.access.CanManageGlobal || s.err != nil
+			return s.loading || s.saving != "" || s.settings.Global == nil || !s.access.CanManageGlobal || s.err != nil
 		})
 		save := func(group settingsGroup, p backend.GlobalLibrarySourceSettingsPatch) error {
 			a.saveLibSrcGlobal(group, p)
