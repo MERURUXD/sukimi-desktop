@@ -144,6 +144,28 @@ func TestSourceZoomFromListRow(t *testing.T) {
 	checkZoomLands(t, h, 0)
 }
 
+// Scrolled down, the header and the top row are gone, so only the name in the floating bar goes back.
+func TestSourceZoomBackFromFloatingBar(t *testing.T) {
+	heavyTest(t)
+	h, _ := zoomHarness(t)
+	p := h.openPinned()
+	h.tt.Advance(time.Second)
+	h.until("more rows", func() bool {
+		p.list.ScrollToEnd()
+		return !p.more && !p.loading
+	})
+	h.settle()
+	if !p.bar.stuck(&p.list) {
+		t.Fatal("the floating bar is not shown")
+	}
+	h.tt.Key(backMods, backKey)
+	z := h.a.zoom
+	if z == nil || z.name.from.fontSize != fontBody || z.name.from.r.Y < 0 || z.name.from.r.Y > barH+edge {
+		t.Fatalf("the name did not leave from the floating bar: %+v", z)
+	}
+	checkZoomLands(t, h, 0)
+}
+
 func TestSourceZoomTurnsBackMidway(t *testing.T) {
 	h, _ := zoomHarness(t)
 	h.openPinned()
