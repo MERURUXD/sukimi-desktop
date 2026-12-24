@@ -276,7 +276,7 @@ func (s *Store) split(b []byte) error {
 			return err
 		}
 	}
-	if err := s.savePending(); err != nil {
+	if err := s.savePending(s.idx.Pending); err != nil {
 		return err
 	}
 	return os.Remove(filepath.Join(s.dir, legacyIndex))
@@ -393,11 +393,11 @@ func (s *Store) saveManga(m *Manga) error {
 	return writeJSON(filepath.Join(s.mangaDir(m.ID), mangaFile), m)
 }
 
-func (s *Store) savePending() error {
+func (s *Store) savePending(next []Progress) error {
 	if err := s.own(); err != nil {
 		return err
 	}
-	return writeJSON(filepath.Join(s.dir, pendingFile), s.idx.Pending)
+	return writeJSON(filepath.Join(s.dir, pendingFile), next)
 }
 
 func (s *Store) manga(id int) *Manga {
@@ -474,15 +474,21 @@ func (s *Store) PutManga(in Manga, now int64) error {
 	}
 	if old != nil {
 		next.Seq = old.Seq
+		if err := s.saveManga(&next); err != nil {
+			return err
+		}
 		*old = next
-		return s.saveManga(old)
+		return nil
 	}
 	for _, m := range s.idx.Mangas {
 		next.Seq = max(next.Seq, m.Seq)
 	}
 	next.Seq++
+	if err := s.saveManga(&next); err != nil {
+		return err
+	}
 	s.idx.Mangas = append(s.idx.Mangas, &next)
-	return s.saveManga(&next)
+	return nil
 }
 
 func further(a, b Chapter) bool {
@@ -506,8 +512,13 @@ func (s *Store) SaveCover(manga int, data []byte) error {
 	if err := writeFileAtomic(filepath.Join(s.mangaDir(manga), coverFile), data); err != nil {
 		return err
 	}
+	next := *m
+	next.Cover = true
+	if err := s.saveManga(&next); err != nil {
+		return err
+	}
 	m.Cover = true
-	return s.saveManga(m)
+	return nil
 }
 
 func (s *Store) Cover(manga int) ([]byte, error) {
@@ -706,6 +717,12 @@ func (w *Writer) Commit(now int64) error {
 		return ErrNoPages
 	}
 	s := w.s
+	var trash []string
+	defer func() {
+		if len(trash) > 0 {
+			removeTrash(trash)
+		}
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m, c := s.chapter(w.chapter)
@@ -714,45 +731,66 @@ func (w *Writer) Commit(now int64) error {
 		return ErrChapterNotListed
 	}
 	final := s.chapterDir(w.manga, w.chapter)
-	// Keep final protected until the manifest records this chapter so a concurrent Open cannot sweep it.
+	// Keep final protected until the manifest records this chapter (or rollback finishes) so a concurrent Open cannot sweep it.
 	markTmp(final, true)
 	defer markTmp(final, false)
-	if err := publishDir(w.tmp, final); err != nil {
+	old, err := publishDir(w.tmp, final)
+	if err != nil {
 		// Unregister and discard a failed stage so future cleanup will not treat it as active.
 		w.abortLocked()
 		return err
 	}
+	if old != "" {
+		defer markTmp(old, false)
+	}
 	w.releaseLocked()
 	markTmp(w.tmp, false)
-	c.Pages, c.Bytes, c.SavedAt, c.DoneAt = w.pages, w.bytes, now, 0
-	if c.Read {
-		c.DoneAt = now
+
+	nextManga := clone(m)
+	ci := slices.IndexFunc(nextManga.Chapters, func(ch Chapter) bool { return ch.ID == w.chapter })
+	nc := &nextManga.Chapters[ci]
+	nc.Pages, nc.Bytes, nc.SavedAt, nc.DoneAt = w.pages, w.bytes, now, 0
+	if nc.Read {
+		nc.DoneAt = now
 	}
-	s.saved[c.ID] = w.manga
-	return s.saveManga(m)
+	if err := s.saveManga(&nextManga); err != nil {
+		// Roll back the newly published directory while final and old are still protected by markTmp.
+		if s.trash(final, &trash) == nil && old != "" {
+			// Try to restore the previous complete copy; if that fails, leave old as .del for the next Open.
+			_ = os.Rename(old, final)
+		}
+		return err
+	}
+	*m = nextManga
+	s.saved[w.chapter] = w.manga
+	if old != "" {
+		trash = append(trash, old)
+	}
+	return nil
 }
 
 // publishDir moves the old copy aside on the same volume before renaming the
-// new one into place. Deleting the old copy first could lose it on a partial failure.
-func publishDir(tmp, final string) error {
+// new one into place. Keep the old copy registered and on disk until Commit
+// persists the manifest so a failed saveManga can restore it.
+func publishDir(tmp, final string) (string, error) {
 	old := ""
 	if _, err := os.Stat(final); err == nil {
-		old = fmt.Sprintf("%s%s%d", final, trashMark, time.Now().UnixNano())
+		old = trashPath(final)
+		markTmp(old, true)
 		if err := os.Rename(final, old); err != nil {
-			return err
+			markTmp(old, false)
+			return "", err
 		}
 	}
 	if err := os.Rename(tmp, final); err != nil {
 		if old != "" {
 			// Try to restore the old complete copy if publishing fails.
 			_ = os.Rename(old, final)
+			markTmp(old, false)
 		}
-		return err
+		return "", err
 	}
-	if old != "" {
-		removeTrash([]string{old})
-	}
-	return nil
+	return old, nil
 }
 
 func (s *Store) Delete(chapters ...int) error {
@@ -772,8 +810,12 @@ const (
 	tmpMark = ".tmp-"
 )
 
+func trashPath(dir string) string {
+	return dir + trashMark + strconv.FormatUint(tmpSeq.Add(1)+uint64(time.Now().UnixNano()), 10)
+}
+
 func (s *Store) trash(dir string, trash *[]string) error {
-	to := fmt.Sprintf("%s%s%d", dir, trashMark, time.Now().UnixNano())
+	to := trashPath(dir)
 	if err := os.Rename(dir, to); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
@@ -997,30 +1039,39 @@ func (s *Store) Record(p Progress, queue bool) error {
 	if c == nil {
 		return nil
 	}
-	if !c.Read {
-		c.LastPage = p.Page
-	}
-	if p.Read && !c.Read {
-		c.Read = true
-		if c.Saved() {
-			c.DoneAt = p.At
-		}
-	}
-	c.LastReadAt, m.LastRead = p.At, c.ID
 	if queue {
+		nextPending := slices.Clone(s.idx.Pending)
 		if i := s.pending(p.Chapter); i >= 0 {
-			q := &s.idx.Pending[i]
+			q := &nextPending[i]
 			q.Page, q.Read, q.At = p.Page, q.Read || p.Read, p.At
 		} else {
-			s.idx.Pending = append(s.idx.Pending, p)
+			nextPending = append(nextPending, p)
 		}
 		// Persist the queue before the manifest. If only one write succeeds, keep
 		// the progress that still needs to reach the server.
-		if err := s.savePending(); err != nil {
+		if err := s.savePending(nextPending); err != nil {
 			return err
 		}
+		s.idx.Pending = nextPending
 	}
-	return s.saveManga(m)
+	nextManga := clone(m)
+	ci := slices.IndexFunc(nextManga.Chapters, func(ch Chapter) bool { return ch.ID == p.Chapter })
+	nc := &nextManga.Chapters[ci]
+	if !nc.Read {
+		nc.LastPage = p.Page
+	}
+	if p.Read && !nc.Read {
+		nc.Read = true
+		if nc.Saved() {
+			nc.DoneAt = p.At
+		}
+	}
+	nc.LastReadAt, nextManga.LastRead = p.At, nc.ID
+	if err := s.saveManga(&nextManga); err != nil {
+		return err
+	}
+	*m = nextManga
+	return nil
 }
 
 func (s *Store) Pending() []Progress {
@@ -1038,10 +1089,11 @@ func (s *Store) Settle(p Progress) error {
 		s.mu.Unlock()
 		return nil
 	}
-	s.idx.Pending = slices.Delete(s.idx.Pending, i, i+1)
+	next := slices.Delete(slices.Clone(s.idx.Pending), i, i+1)
 	var trash []string
-	err := s.savePending()
+	err := s.savePending(next)
 	if err == nil {
+		s.idx.Pending = next
 		err = s.delete(nil, &trash) // prune manifests retained only for deferred progress
 	}
 	s.mu.Unlock()
