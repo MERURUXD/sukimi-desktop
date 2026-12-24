@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -166,5 +167,52 @@ func TestStaleTilesUseShelvedReadTime(t *testing.T) {
 	want := msgs.HomeNotOpenedFor(homeElapsed(msgs, age))
 	if len(tiles) != 1 || tiles[0].m != target || tiles[0].sub != want {
 		t.Fatalf("First entry in Not Read in a While = %+v, want it to open source 2 and show %q", tiles, want)
+	}
+}
+
+// homeLibraryApp has works that qualify for Not started and for Haven't read in a while, and hides NSFW from Home.
+func homeLibraryApp(works int) *app {
+	a := nsfwWorkFixture()
+	a.now = time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	a.marks.personal.ready = true
+	for i := range works {
+		m := &manga{id: i + 1, title: fmt.Sprintf("虚构作品 %d", i), categories: []int{1}, source: "1", sourceName: "虚构图源", unread: 3, total: 10}
+		if i%2 == 0 {
+			m.read, m.everRead = a.now.AddDate(0, 0, -60-i%30).Unix(), true
+		}
+		a.mangas = append(a.mangas, m)
+	}
+	a.libraryRev++
+	return a
+}
+
+// Home lays out its cards again on every touch, so a larger library must not cost an allocation per work.
+func TestHomeCardsDoNotAllocatePerWork(t *testing.T) {
+	allocs := func(works int) float64 {
+		a, p := homeLibraryApp(works), &homePage{seed: "s"}
+		cards, _ := a.homeCards(p, 1200)
+		shown := map[string]bool{}
+		for _, k := range cards {
+			shown[k.mod.id] = true
+		}
+		if !shown["stale"] || !shown["random"] || !a.nsfwHides() || a.homeHidePending() {
+			t.Fatalf("the library is not on Home as expected: %v", shown)
+		}
+		return testing.AllocsPerRun(5, func() { a.homeCards(p, 1200) })
+	}
+	if few, many := allocs(200), allocs(2000); many-few > 200 {
+		t.Errorf("1800 more works cost %.0f more allocations", many-few)
+	}
+}
+
+func BenchmarkHomeCards(b *testing.B) {
+	for _, works := range []int{200, 1500} {
+		b.Run(fmt.Sprintf("%dworks", works), func(b *testing.B) {
+			a, p := homeLibraryApp(works), &homePage{seed: "s"}
+			b.ReportAllocs()
+			for b.Loop() {
+				a.homeCards(p, 1200)
+			}
+		})
 	}
 }

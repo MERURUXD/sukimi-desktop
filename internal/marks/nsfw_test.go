@@ -58,3 +58,12 @@ func TestNSFWReasonManualWinsAndWriteDropsRedundantKeys(t *testing.T) {
 		t.Fatal("wire value disagrees with the web app's nsfwWrite")
 	}
 }
+
+func TestNSFWMangaValueReadsTheKey(t *testing.T) {
+	values := map[string]string{NSFWMangaKey(7): "1", NSFWMangaKey(70): "0", NSFWMangaKey(maxSafe): "1", NSFWCategoryKey(8): "1"}
+	for _, id := range []int{7, 70, maxSafe, 8, 0, -7} {
+		if got, want := NSFWMangaValue(values, id), values[NSFWMangaKey(id)]; got != want {
+			t.Errorf("NSFWMangaValue(%d) = %q, want %q", id, got, want)
+		}
+	}
+}
