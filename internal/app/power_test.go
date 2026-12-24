@@ -203,3 +203,150 @@ func TestPowerResumeAndUnlockDebounceSSEReconnect(t *testing.T) {
 			a.systemSuspended, a.systemLocked, len(a.watchWake))
 	}
 }
+
+// Screen lock -> unlock without a system suspend/resume must still trigger an SSE reconnect,
+// and a backward wall-clock jump must not trap reconnectWatchDebounced inside the debounce window.
+func TestPowerUnlockOnlyAndClockRollbackReconnectSSE(t *testing.T) {
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.Local)
+	a := newApp(&config{}, &backend.MemoryKeyring{}, func(fn func()) { fn() })
+	a.clock = func() time.Time { return now }
+	a.now = now
+	a.watchWake = make(chan struct{}, 4)
+
+	// Unlock alone (no OnResume) must trigger SSE reconnect.
+	a.onScreenLock()
+	now = now.Add(10 * time.Minute)
+	a.onScreenUnlock()
+	if got := len(a.watchWake); got != 1 {
+		t.Fatalf("wake signals after unlock-only = %d, want 1", got)
+	}
+	<-a.watchWake
+
+	// Backward wall-clock jump (d < 0) must not suppress reconnect.
+	now = now.Add(-3 * time.Hour)
+	a.onScreenLock()
+	a.onScreenUnlock()
+	if got := len(a.watchWake); got != 1 {
+		t.Fatalf("wake signals after wall-clock rollback = %d, want 1", got)
+	}
+	<-a.watchWake
+
+	// Subsequent unlock within wakeDebounce after rollback is debounced using the new wall clock.
+	now = now.Add(time.Second)
+	a.onScreenUnlock()
+	if got := len(a.watchWake); got != 0 {
+		t.Fatalf("wake signals within debounce after rollback = %d, want 0", got)
+	}
+}
+
+// Backward wall-clock jumps must not stretch pending auto-sync timers beyond their scheduled waits.
+func TestPowerClockRollbackClampsAutoSyncWait(t *testing.T) {
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.Local)
+	a := newApp(&config{}, &backend.MemoryKeyring{}, func(fn func()) { fn() })
+	a.clock = func() time.Time { return now }
+	a.now = now
+
+	oldWrite, oldMin := syncAfterWrite, syncMinute
+	syncAfterWrite = 10 * time.Second
+	syncMinute = time.Minute
+	t.Cleanup(func() {
+		syncAfterWrite = oldWrite
+		syncMinute = oldMin
+	})
+
+	r := &autoSync{
+		conn: syncConnection{URL: "http://127.0.0.1:1/sync", Token: "tok", Auto: true, Minutes: 15},
+	}
+	a.syncAuto = r
+	t.Cleanup(r.clearTimers)
+
+	// Schedule both a post-write delay (10s) and a retry backoff tick (30s < 15m interval).
+	a.syncSoon(r)
+	a.syncTick(r, 30*time.Second)
+
+	// Roll wall clock backward by 3 hours and trigger unlock.
+	now = now.Add(-3 * time.Hour)
+	a.onScreenUnlock()
+
+	if got := r.writeDue.Sub(now); got != 10*time.Second {
+		t.Fatalf("writeDue remaining after rollback = %v, want 10s", got)
+	}
+	if r.writeWait != 10*time.Second {
+		t.Fatalf("writeWait after rollback = %v, want 10s", r.writeWait)
+	}
+	if got := r.tickDue.Sub(now); got != 30*time.Second {
+		t.Fatalf("tickDue remaining after rollback = %v, want 30s", got)
+	}
+	if r.tickWait != 30*time.Second {
+		t.Fatalf("tickWait after rollback = %v, want 30s", r.tickWait)
+	}
+
+	// Normal forward progress shrinks remaining wait, and a later rollback stays clamped to that reduced bound.
+	now = now.Add(4 * time.Second)
+	a.onSystemResume()
+	if got := r.writeDue.Sub(now); got != 6*time.Second {
+		t.Fatalf("writeDue remaining after 4s forward = %v, want 6s", got)
+	}
+	if got := r.tickDue.Sub(now); got != 26*time.Second {
+		t.Fatalf("tickDue remaining after 4s forward = %v, want 26s", got)
+	}
+
+	now = now.Add(-2 * time.Hour)
+	a.onSystemResume()
+	if got := r.writeDue.Sub(now); got != 6*time.Second {
+		t.Fatalf("writeDue remaining after second rollback = %v, want 6s", got)
+	}
+	if got := r.tickDue.Sub(now); got != 26*time.Second {
+		t.Fatalf("tickDue remaining after second rollback = %v, want 26s", got)
+	}
+}
+
+// Backward wall-clock jumps must not postpone scheduled self-update checks beyond their scheduled wait.
+func TestPowerClockRollbackClampsUpdateCheckWait(t *testing.T) {
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.Local)
+	a := newApp(&config{}, &backend.MemoryKeyring{}, func(fn func()) { fn() })
+	a.clock = func() time.Time { return now }
+	a.now = now
+
+	prevChan := buildChannel
+	buildChannel = updateChannelDev
+	t.Cleanup(func() { buildChannel = prevChan })
+
+	feed := &fakeFeed{enabled: true}
+	a.shell.updates = feed
+	t.Cleanup(a.stopUpdates)
+
+	a.scheduleUpdateCheck(updateFirstCheck)
+
+	// Roll wall clock backward by 3 hours and trigger unlock.
+	now = now.Add(-3 * time.Hour)
+	a.onScreenUnlock()
+
+	u := a.selfUpdate
+	if got := u.nextAt.Sub(now); got != updateFirstCheck {
+		t.Fatalf("nextAt remaining after rollback = %v, want %v", got, updateFirstCheck)
+	}
+	if u.nextWait != updateFirstCheck {
+		t.Fatalf("nextWait after rollback = %v, want %v", u.nextWait, updateFirstCheck)
+	}
+
+	// Schedule full interval (6h), advance 1h, then roll back 4h: remaining wait must stay clamped to 5h.
+	a.scheduleUpdateCheck(updateEvery)
+	now = now.Add(time.Hour)
+	a.onSystemResume()
+	want := updateEvery - time.Hour
+	if got := u.nextAt.Sub(now); got != want {
+		t.Fatalf("nextAt remaining after 1h forward = %v, want %v", got, want)
+	}
+	now = now.Add(-4 * time.Hour)
+	a.onScreenUnlock()
+	if got := u.nextAt.Sub(now); got != want {
+		t.Fatalf("nextAt remaining after 4h rollback = %v, want %v", got, want)
+	}
+	if u.nextWait != want {
+		t.Fatalf("nextWait after 4h rollback = %v, want %v", u.nextWait, want)
+	}
+	if feed.checkCount() != 0 {
+		t.Fatalf("unexpected update check count during rollback clamping: %d", feed.checkCount())
+	}
+}

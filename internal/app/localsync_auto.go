@@ -40,8 +40,10 @@ type autoSync struct {
 	tickAt     int // Token of the pending interval or retry round.
 	writeTimer *time.Timer
 	tickTimer  *time.Timer
-	writeDue   time.Time // Wall-clock target for the pending post-write round.
-	tickDue    time.Time // Wall-clock target for the pending interval or retry round.
+	writeDue   time.Time     // Wall-clock target for the pending post-write round.
+	tickDue    time.Time     // Wall-clock target for the pending interval or retry round.
+	writeWait  time.Duration // Scheduled wait bound for writeDue when re-arming after clock rollback.
+	tickWait   time.Duration // Scheduled wait bound for tickDue when re-arming after clock rollback.
 	retries    int
 	lastOK     time.Time
 	failed     bool
@@ -107,6 +109,7 @@ func (r *autoSync) clearTimers() {
 		r.tickTimer = nil
 	}
 	r.writeDue, r.tickDue = time.Time{}, time.Time{}
+	r.writeWait, r.tickWait = 0, 0
 }
 
 func (a *app) stopSyncRunner() {
@@ -182,9 +185,10 @@ func (a *app) syncSoonAfter(r *autoSync, wait time.Duration) {
 	r.writeAt++
 	token := r.writeAt
 	r.writeDue = a.wallNow().Add(wait)
+	r.writeWait = wait
 	r.writeTimer = a.syncAfter(r, wait, func() {
 		if r.writeAt == token {
-			r.writeTimer, r.writeDue = nil, time.Time{}
+			r.writeTimer, r.writeDue, r.writeWait = nil, time.Time{}, 0
 			// A reader opened during the delay holds the round. dirty stays set,
 			// so readerClosedSync schedules it again.
 			if a.reader == nil {
@@ -205,9 +209,10 @@ func (a *app) syncTick(r *autoSync, wait time.Duration) {
 	r.tickAt++
 	token := r.tickAt
 	r.tickDue = a.wallNow().Add(wait)
+	r.tickWait = wait
 	r.tickTimer = a.syncAfter(r, wait, func() {
 		if r.tickAt == token {
-			r.tickTimer, r.tickDue = nil, time.Time{}
+			r.tickTimer, r.tickDue, r.tickWait = nil, time.Time{}, 0
 			a.autoSyncRun(r)
 		}
 	})
@@ -246,12 +251,12 @@ func (a *app) resumeAutoSync() {
 			r.writeTimer.Stop()
 			r.writeTimer = nil
 		}
-		r.writeDue = time.Time{}
+		r.writeDue, r.writeWait = time.Time{}, 0
 	} else if !r.writeDue.IsZero() {
-		a.syncSoonAfter(r, r.writeDue.Sub(now))
+		a.syncSoonAfter(r, min(r.writeDue.Sub(now), r.writeWait, syncAfterWrite))
 	}
 	if !r.tickDue.IsZero() {
-		a.syncTick(r, r.tickDue.Sub(now))
+		a.syncTick(r, min(r.tickDue.Sub(now), r.tickWait, r.conn.every()))
 	}
 }
 

@@ -59,6 +59,7 @@ func (a *app) onScreenUnlock() {
 	a.readingResume()
 	a.refreshDayTurn()
 	a.resumeTimers()
+	a.reconnectWatchDebounced()
 }
 
 func (a *app) refreshDayTurn() {
@@ -80,8 +81,10 @@ func (a *app) reconnectWatchDebounced() {
 		return
 	}
 	now := a.wallNow()
-	if !a.lastWakeReconnect.IsZero() && now.Sub(a.lastWakeReconnect) < wakeDebounce {
-		return
+	if !a.lastWakeReconnect.IsZero() {
+		if d := now.Sub(a.lastWakeReconnect); d >= 0 && d < wakeDebounce {
+			return
+		}
 	}
 	a.lastWakeReconnect = now
 	select {
