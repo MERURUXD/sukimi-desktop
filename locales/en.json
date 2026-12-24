@@ -2110,6 +2110,7 @@
   "settingsRestoreSheetTitle": "Restore from a backup",
   "settingsRestoreStart": "Start restore",
   "settingsRestoreTracking": "Tracking",
+  "settingsRestoreUnconfirmed": "Could not confirm whether the restore started. The server may be restoring now. Check the library before trying again.",
   "settingsRestoreUnopenable": "This file cannot be opened.",
   "settingsRightToLeft": "Right to left",
   "settingsSave": "Save",

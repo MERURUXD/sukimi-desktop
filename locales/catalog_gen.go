@@ -23723,6 +23723,18 @@ func (msgs Messages) SettingsRestoreTracking() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreTracking", nil)
 }
 
+// SettingsRestoreUnconfirmed says "无法确认恢复是否已开始，服务端可能正在恢复。请先查看书库，再决定是否重试"
+// in the language the app shows.
+func SettingsRestoreUnconfirmed() string {
+	return Catalog.Say("settingsRestoreUnconfirmed", nil)
+}
+
+// SettingsRestoreUnconfirmed says "无法确认恢复是否已开始，服务端可能正在恢复。请先查看书库，再决定是否重试"
+// in the language of msgs.
+func (msgs Messages) SettingsRestoreUnconfirmed() string {
+	return Catalog.Format(msgs.locale, "settingsRestoreUnconfirmed", nil)
+}
+
 // SettingsRestoreUnopenable says "无法打开此文件"
 // in the language the app shows.
 func SettingsRestoreUnopenable() string {

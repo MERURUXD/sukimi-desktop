@@ -965,3 +965,36 @@ func TestBackupMultipartContents(t *testing.T) {
 		t.Fatalf("The backup slot should be null: %#v", input)
 	}
 }
+
+// Once the server has the whole file, a missing answer leaves open whether it is restoring. Only a refusal means it is not.
+func TestRestoreWithoutAnswerIsUnconfirmed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		reply func() (any, []string, int)
+		want  error
+	}{
+		"connection lost": {func() (any, []string, int) { panic(http.ErrAbortHandler) }, backend.ErrBackupRestoreUnconfirmed},
+		"gateway timeout": {func() (any, []string, int) { return nil, nil, http.StatusGatewayTimeout }, backend.ErrBackupRestoreUnconfirmed},
+		"refused":         {func() (any, []string, int) { return nil, []string{"synthetic refusal"}, 0 }, backend.ErrBackupRestoreFailed},
+		"not accepted":    {func() (any, []string, int) { return nil, nil, http.StatusRequestEntityTooLarge }, backend.ErrBackupRestoreFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client, _, _, _ := newBackupTestClient(t, func(op string, _ map[string]any, _ *backupFakeUpload) (any, []string, int) {
+				switch op {
+				case "BackupSettingsAccount":
+					return commonBackupAccess()
+				case "ValidateBackup":
+					return map[string]any{"validateBackup": map[string]any{"missingSources": []any{}, "missingTrackers": []any{}}}, nil, 0
+				}
+				return tc.reply()
+			}, nil)
+			file := func() *bytes.Reader { return bytes.NewReader([]byte("backup-data")) }
+			v, err := client.ValidateBackup(t.Context(), file(), "demo.tachibk")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := client.RestoreBackup(t.Context(), v, file(), v.Confirm(backend.RestoreOptions{})); !errors.Is(err, tc.want) {
+				t.Fatalf("RestoreBackup = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}

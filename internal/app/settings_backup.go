@@ -301,6 +301,13 @@ func (a *app) submitRestore(ctx context.Context, s *backupView, ctrl *backupCont
 		}
 		return func() {
 			s.dropValidated()
+			if errors.Is(err, backend.ErrBackupRestoreUnconfirmed) || errors.Is(err, backend.ErrBackupRestoreResult) {
+				// The server may be restoring without a job to follow. Do not trust anything read before it.
+				a.restoreNotStarted(s, locales.Messages.SettingsRestoreUnconfirmed)
+				a.distrustAllPageMarks()
+				a.loadLibrary()
+				return
+			}
 			if err != nil {
 				a.restoreNotStarted(s, func(m locales.Messages) string { return m.SettingsRestoreNotStarted(backupErrorDetail(m, err)) })
 				return
