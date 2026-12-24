@@ -74,25 +74,17 @@ func shelfTapAnnouncement(m locales.Messages, tap shelfTap) string {
 	if n == 0 {
 		return ""
 	}
-	switch {
-	case tap.on && len(tap.joined) > 0:
-		return m.ShelfJoined(len(tap.joined), tap.name)
-	case tap.on && tap.key.kind == shelfDiscarded:
-		return m.ShelfDiscarded(n, tap.name)
-	case tap.on:
+	if tap.on {
 		return m.ShelfPut(n, tap.name)
-	case tap.key.kind == shelfDiscarded:
-		return m.ShelfRestored(n, tap.name)
-	default:
-		return m.ShelfTaken(n, tap.name)
 	}
+	return m.ShelfTaken(n, tap.name)
 }
 
 func (a *app) tapPickedShelf(p *shelfPicker, key shelfKey) {
 	delete(p.failed, key)
-	a.tapShelf(key, p.shelfTargets, func(tap shelfTap, err error) {
+	a.tapShelf(key, p.shelfTargets, func(tap shelfTap, said bool, err error) {
 		if err == nil {
-			if p.isOpen() {
+			if !said && p.isOpen() {
 				p.say(shelfTapAnnouncement(a.messages(), tap))
 			}
 			return
@@ -132,9 +124,6 @@ func (a *app) createPickedShelf(p *shelfPicker) {
 		case err == nil:
 			if strings.TrimSpace(p.query) == name {
 				p.query = ""
-			}
-			if p.isOpen() {
-				p.say(a.messages().ShelfCreated(name))
 			}
 		case !p.isOpen():
 			m := a.messages()
@@ -308,6 +297,7 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 	p.announce = c.Announce
 	hi := ui.NewSignal(p.hi)
 	ring := ui.NewSignal(false) // Focus stays in the search field, so keyboard moves draw their own ring.
+	onChip := ui.NewSignal(false)
 	var rows []ui.Element
 	var taps []func()
 	var chips []recentChip
@@ -319,7 +309,7 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 		if !search.Valid() {
 			return
 		}
-		if i := hi.Peek(); i >= 0 && i < len(rows) && rows[i].Valid() && !chipFocused() {
+		if i := hi.Peek(); i >= 0 && i < len(rows) && rows[i].Valid() && !onChip.Peek() && !chipFocused() {
 			search.ActiveDescendant(rows[i])
 		} else {
 			search.ActiveDescendant(ui.Element{})
@@ -332,7 +322,8 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 		syncActive()
 	}
 	clearActive := func() {
-		setHi(-1, false)
+		onChip.Set(true)
+		syncActive()
 	}
 	keys := shelfMenuKeys{
 		step: func(d int) {
@@ -340,6 +331,7 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 			if n == 0 {
 				return
 			}
+			onChip.Set(false)
 			if search.Valid() && !search.Focused() {
 				search.Focus(ui.FocusOptions{PreventScroll: true})
 			}
@@ -395,8 +387,11 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 			}
 			if next > 0 {
 				clearActive()
+				order[next].Focus(ui.FocusOptions{FocusVisible: true})
+				order[next].ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+			} else {
+				order[next].Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
 			}
-			order[next].Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
 		},
 	}
 	host := ui.Column().FocusRing(false).TabStop(false).Style(s.Shrink(1), s.MinHeight(0))
@@ -412,6 +407,7 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 			in.OnSubmit(func() { keys.enter() })
 			in.OnFocus(func(focused bool) {
 				if focused {
+					onChip.Set(false)
 					syncActive()
 				}
 			})
@@ -438,13 +434,17 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 			menuList.Children(func() {
 				ui.Show(live(func() bool { return len(p.recent) > 0 && strings.TrimSpace(p.query) == "" }), func() {
 					chips = a.recentShelfChips(p, keys.focus, clearActive)
-					ui.OnCleanup(func() { chips = nil })
+					ui.OnCleanup(func() {
+						chips = nil
+						onChip.Set(false)
+						syncActive()
+					})
 				})
 				ui.DynamicOn(live(func() string { return fmt.Sprintf("%#v", a.shelfMenuItems(m, p)) }), func(string) {
 					rows, taps = nil, nil
 					add := func(key, label string, tap func(), fill func(hot func() bool)) ui.Element {
 						i := len(taps)
-						hot := func() bool { return hi.Get() == i }
+						hot := func() bool { return !onChip.Get() && hi.Get() == i }
 						var at ui.Point
 						var pressed bool
 						tap = act(tap)

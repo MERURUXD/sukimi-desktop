@@ -897,6 +897,43 @@ func TestShelfMenuRecentChipsKeyboardAndSubmenu(t *testing.T) {
 	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleMenuItemCheckBox || !f[0].Selected {
 		t.Fatalf("Down from chip want first menu item active descendant, got %+v", f)
 	}
+	// Down again highlights row 1; Tab to chip preserves p.hi while clearing ActiveDescendant and row Selected;
+	// Shift+Tab back to search restores row 1 as active descendant, and Down from chip steps to row 2.
+	p := w.a.menus["shelves"].shelves
+	w.tt.Key(0, ui.KeyDown)
+	w.settle()
+	if p.hi != 1 {
+		t.Fatalf("expected p.hi == 1, got %d", p.hi)
+	}
+	row1 := shelfFocusedAccess(w.tt)
+	if len(row1) != 1 || row1[0].Role != ui.RoleMenuItemCheckBox || !row1[0].Selected {
+		t.Fatalf("second Down want row 1 active descendant, got %+v", row1)
+	}
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleButton || f[0].Name != "短篇" {
+		t.Fatalf("Tab from highlighted row want 短篇 chip focused, got %+v", f)
+	}
+	if p.hi != 1 {
+		t.Fatalf("Tab to chip cleared p.hi: got %d want 1", p.hi)
+	}
+	for _, n := range w.tt.AccessAll() {
+		if (n.Role == ui.RoleMenuItemCheckBox || n.Role == ui.RoleMenuItem) && (n.Selected || n.Focused) {
+			t.Fatalf("menu row %q should not be selected/focused while chip has focus: %+v", n.Name, n)
+		}
+	}
+	w.tt.Key(ui.Shift, ui.KeyTab)
+	w.settle()
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Name != row1[0].Name || !f[0].Selected {
+		t.Fatalf("Shift+Tab from chip should restore row 1 (%q), got %+v", row1[0].Name, f)
+	}
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	w.tt.Key(0, ui.KeyDown)
+	w.settle()
+	if p.hi != 2 {
+		t.Fatalf("Down from chip with preserved p.hi=1 want p.hi=2, got %d", p.hi)
+	}
 	// Escape from chip closes menu and restores trigger focus.
 	w.tt.Key(0, ui.KeyTab)
 	w.settle()
@@ -917,8 +954,9 @@ func TestShelfMenuRecentChipsKeyboardAndSubmenu(t *testing.T) {
 
 	w.tt.Key(0, ui.KeyDown)
 	w.settle()
-	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleMenuItemCheckBox || !f[0].Selected {
-		t.Fatalf("submenu Down want active descendant, got %+v", f)
+	firstSub := shelfFocusedAccess(w.tt)
+	if len(firstSub) != 1 || firstSub[0].Role != ui.RoleMenuItemCheckBox || !firstSub[0].Selected {
+		t.Fatalf("submenu Down want active descendant, got %+v", firstSub)
 	}
 	w.tt.Key(0, ui.KeyTab)
 	w.settle()
@@ -935,8 +973,8 @@ func TestShelfMenuRecentChipsKeyboardAndSubmenu(t *testing.T) {
 	w.settle()
 	w.tt.Key(0, ui.KeyTab)
 	w.settle()
-	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleComboBox {
-		t.Fatalf("submenu Tab wrap want combobox focused, got %+v", f)
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleMenuItemCheckBox || f[0].Name != firstSub[0].Name || !f[0].Selected {
+		t.Fatalf("submenu Tab wrap want preserved active descendant %q restored, got %+v", firstSub[0].Name, f)
 	}
 	w.tt.Key(0, ui.KeyLeft)
 	w.settle()
@@ -957,13 +995,73 @@ func TestShelfMenuRecentChipsKeyboardAndSubmenu(t *testing.T) {
 	}
 }
 
+func TestShelfMenuTabScrollsRecentChipIntoView(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	for i := range 12 {
+		name := fmt.Sprintf("书架%02d", i+1)
+		if _, err := w.s.Admin().CreateCategory(t.Context(), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	act(w.a.loadLibrary)()
+	w.until("extra shelves", func() bool { return !w.a.busy && w.shelf("书架12").key.id != 0 })
+	for _, name := range []string{"周更", "短篇"} {
+		act(func() { w.a.useShelf(w.shelf(name).key) })()
+	}
+	w.settle()
+
+	w.openDetail("长夜行")
+	w.openShelves()
+
+	searchBox, ok := w.tt.AccessByRole(ui.RoleComboBox, zh.ShelfSearch())
+	if !ok {
+		t.Fatal("search combobox not found")
+	}
+	scrollTop := searchBox.Bounds.Y + searchBox.Bounds.H
+
+	// Up wraps to the bottom row and scrolls the recent chips out of view.
+	w.tt.Key(0, ui.KeyUp)
+	w.settle()
+	beforeChip, ok := w.tt.AccessByRole(ui.RoleButton, "短篇")
+	if !ok {
+		t.Fatal("recent chip 短篇 not found")
+	}
+	if !beforeChip.Offscreen && beforeChip.Bounds.Y >= scrollTop {
+		t.Fatalf("expected recent chip to be scrolled out of view before Tab, got %+v (scrollTop=%.1f)", beforeChip.Bounds, scrollTop)
+	}
+
+	// Tab into the first recent chip must scroll it back into the visible viewport.
+	w.tt.Key(0, ui.KeyTab)
+	w.settle()
+	afterChip := shelfFocusedAccess(w.tt)
+	if len(afterChip) != 1 || afterChip[0].Role != ui.RoleButton || afterChip[0].Name != "短篇" {
+		t.Fatalf("Tab want 短篇 chip focused, got %+v", afterChip)
+	}
+	if afterChip[0].Offscreen || afterChip[0].Bounds.H <= 0 || afterChip[0].Bounds.Y < scrollTop-1 {
+		t.Fatalf("focused recent chip remained outside viewport after Tab: bounds=%+v offscreen=%v scrollTop=%.1f", afterChip[0].Bounds, afterChip[0].Offscreen, scrollTop)
+	}
+
+	// Scroll back to the bottom, then Shift+Tab into the last recent chip; it must also scroll into view.
+	w.tt.Key(0, ui.KeyUp)
+	w.settle()
+	w.tt.Key(ui.Shift, ui.KeyTab)
+	w.settle()
+	lastChip := shelfFocusedAccess(w.tt)
+	if len(lastChip) != 1 || lastChip[0].Role != ui.RoleButton || lastChip[0].Name != "周更" {
+		t.Fatalf("Shift+Tab want 周更 chip focused, got %+v", lastChip)
+	}
+	if lastChip[0].Offscreen || lastChip[0].Bounds.H <= 0 || lastChip[0].Bounds.Y < scrollTop-1 {
+		t.Fatalf("focused recent chip remained outside viewport after Shift+Tab: bounds=%+v offscreen=%v scrollTop=%.1f", lastChip[0].Bounds, lastChip[0].Offscreen, scrollTop)
+	}
+}
+
 func TestShelfMenuAnnouncements(t *testing.T) {
 	w := newShelfMenuHarness(t)
 	w.openDetail("长夜行")
 	w.openShelves()
 	_ = w.tt.Announcements()
 
-	// Toggle on & off via keyboard.
+	// Normal toggle on & off via keyboard announces immediately while menu is open.
 	w.tt.Type("周更")
 	w.settle()
 	_ = w.tt.Announcements()
@@ -992,9 +1090,36 @@ func TestShelfMenuAnnouncements(t *testing.T) {
 	}
 	w.down.Store(false)
 
-	// Clear search, navigate to "New shelf..." with empty name -> announces ShelfNewNeedsName.
+	// Toggling a shelf that queues an Undo toast (e.g. 弃置) must NOT duplicate the announcement on menu close.
 	w.tt.Key(0, ui.KeyEscape)
 	w.settle()
+	w.tt.Type("弃置")
+	w.settle()
+	_ = w.tt.Announcements()
+	w.tt.Key(0, ui.KeyEnter)
+	w.shelvesIdle()
+	w.settle()
+	whileOpen := w.tt.Announcements()
+	w.tt.Key(0, ui.KeyEscape) // clear search
+	w.settle()
+	w.tt.Key(0, ui.KeyEscape) // close menu -> flushes Undo toast
+	w.settle()
+	afterClose := w.tt.Announcements()
+	wantDiscarded := zh.ShelfDiscarded(1, "弃置")
+	allDiscarded := append(whileOpen, afterClose...)
+	discardCount := 0
+	for _, s := range allDiscarded {
+		if s == wantDiscarded {
+			discardCount++
+		}
+	}
+	if discardCount != 1 {
+		t.Fatalf("expected %q announced once (no duplicate), got %d times: open=%q close=%q", wantDiscarded, discardCount, whileOpen, afterClose)
+	}
+
+	// Reopen menu to test create shelf flows.
+	w.openShelves()
+	p = w.a.menus["shelves"].shelves
 	_ = w.tt.Announcements()
 	// Up twice reaches New shelf (last is Manage, second-to-last is New).
 	w.tt.Key(0, ui.KeyUp)
@@ -1006,19 +1131,7 @@ func TestShelfMenuAnnouncements(t *testing.T) {
 		t.Fatalf("expected empty-name announcement %q, got %q", zh.ShelfNewNeedsName(), got)
 	}
 
-	// Create new shelf success.
-	w.tt.Type("慢慢看")
-	w.settle()
-	_ = w.tt.Announcements()
-	w.tt.Key(0, ui.KeyEnter)
-	w.until("new shelf", func() bool { return w.shelf("慢慢看").key.id != 0 })
-	w.shelvesIdle()
-	w.settle()
-	if got := w.tt.Announcements(); !slices.Contains(got, zh.ShelfCreated("慢慢看")) {
-		t.Fatalf("expected create announcement %q, got %q", zh.ShelfCreated("慢慢看"), got)
-	}
-
-	// Create new shelf failure.
+	// Create new shelf failure (CreateCategory fails).
 	w.down.Store(true)
 	w.tt.Type("失败书架")
 	w.settle()
@@ -1030,4 +1143,52 @@ func TestShelfMenuAnnouncements(t *testing.T) {
 		t.Fatalf("expected create failure announcement %q, got %q", p.failed[shelfKey{}](zh), got)
 	}
 	w.down.Store(false)
+
+	// Create new shelf success: ShelfCreated is announced once (via fillNewShelf's Undo toast on close), not prematurely or twice.
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	w.tt.Type("慢慢看")
+	w.settle()
+	_ = w.tt.Announcements()
+	w.tt.Key(0, ui.KeyEnter)
+	w.until("new shelf", func() bool { return w.shelf("慢慢看").key.id != 0 })
+	w.shelvesIdle()
+	w.settle()
+	createOpen := w.tt.Announcements()
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	createClose := w.tt.Announcements()
+	wantCreated := zh.ShelfCreated("慢慢看")
+	createdCount := 0
+	for _, s := range append(createOpen, createClose...) {
+		if s == wantCreated {
+			createdCount++
+		}
+	}
+	if createdCount != 1 {
+		t.Fatalf("expected %q announced once, got %d times: open=%q close=%q", wantCreated, createdCount, createOpen, createClose)
+	}
+}
+
+// Creating a shelf whose follow-up placement fails must not announce ShelfCreated.
+func TestCreatePickedShelfDoesNotAnnounceSuccessWhenPutFails(t *testing.T) {
+	f := newShelfFixture(t, newShelfServer())
+	var announced []string
+	p := f.a.newShelfPicker(shelfTargets{ids: []int{1}})
+	p.query = "半成品"
+	p.isOpen = func() bool { return true }
+	p.announce = func(text string) { announced = append(announced, text) }
+
+	f.a.createPickedShelf(p)
+	f.next("create 半成品").answer <- nil
+	f.next("change [1] +[31] -[]").answer <- backend.ErrServerBusy
+	f.idle()
+
+	if slices.Contains(announced, zh.ShelfCreated("半成品")) {
+		t.Fatalf("announced %q even though putting work on new shelf failed: %q", zh.ShelfCreated("半成品"), announced)
+	}
+	n := f.notice()
+	if n.Type != toastError || n.Title == zh.ShelfCreated("半成品") {
+		t.Fatalf("expected failure notice, got %+v", n)
+	}
 }
