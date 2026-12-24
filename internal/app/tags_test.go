@@ -248,7 +248,7 @@ func TestTagSheetRetriesFailedLoad(t *testing.T) {
 func TestTagsIndexLaterStrays(t *testing.T) {
 	h := tagsHarness(t, map[string]string{laterKey(9): "1800000001", tagsKey(9): `{"add":["热血"]}`})
 	act(func() { h.a.loadMarks(marks.Later) })()
-	h.until("Read Later", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
+	h.until("Read Later", func() bool { return h.hasNamed(zh.LibraryLaterTab(1)) })
 	h.click(zh.LibraryLaterTab(1))
 	h.until("items listed", func() bool { return len(h.a.visible) == 1 })
 	act(func() { h.a.shelf.query = "热血" })()

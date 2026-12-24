@@ -185,7 +185,11 @@ func (a *app) syncSoonAfter(r *autoSync, wait time.Duration) {
 	r.writeTimer = a.syncAfter(r, wait, func() {
 		if r.writeAt == token {
 			r.writeTimer, r.writeDue = nil, time.Time{}
-			a.autoSyncRun(r)
+			// A reader opened during the delay holds the round. dirty stays set,
+			// so readerClosedSync schedules it again.
+			if a.reader == nil {
+				a.autoSyncRun(r)
+			}
 		}
 	})
 }
@@ -228,11 +232,22 @@ func (a *app) resumeAutoSync() {
 		return
 	}
 	now := a.wallNow()
-	if (!r.writeDue.IsZero() && !now.Before(r.writeDue)) || (!r.tickDue.IsZero() && !now.Before(r.tickDue)) {
+	writeOverdue := !r.writeDue.IsZero() && !now.Before(r.writeDue)
+	tickOverdue := !r.tickDue.IsZero() && !now.Before(r.tickDue)
+	if tickOverdue || (writeOverdue && a.reader == nil) {
 		a.autoSyncRun(r)
 		return
 	}
-	if !r.writeDue.IsZero() {
+	if writeOverdue {
+		// A reader opened during the delay holds the round. dirty stays set,
+		// so readerClosedSync schedules it again.
+		r.writeAt++
+		if r.writeTimer != nil {
+			r.writeTimer.Stop()
+			r.writeTimer = nil
+		}
+		r.writeDue = time.Time{}
+	} else if !r.writeDue.IsZero() {
 		a.syncSoonAfter(r, r.writeDue.Sub(now))
 	}
 	if !r.tickDue.IsZero() {

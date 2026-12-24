@@ -22,7 +22,7 @@ func (a *app) libraryTouchBar(b *browseBar) {
 		return
 	}
 	m := a.messages()
-	tabs := a.cache.tabs
+	tabs := a.shelfTabs()
 	if len(tabs) > 1 {
 		labels := make([]string, len(tabs))
 		here := 0

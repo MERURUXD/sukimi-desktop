@@ -236,6 +236,10 @@ func (a *app) showDetail(m *manga) *detail {
 		a.say(a.messages().DetailLibraryUpdating())
 		return nil
 	}
+	// A detail page shows a source. Library reloads write to it, which would strip a card of its work.
+	if m.work != nil {
+		m = a.shelfWorkSource(m)
+	}
 	d := &detail{m: m, loading: true}
 	a.loadTrackPanel(m.id)
 	if old := a.detail; old != nil {

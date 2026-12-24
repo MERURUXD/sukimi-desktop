@@ -103,8 +103,6 @@ type capsuleTabsOpts struct {
 	FitText bool
 	// FocusRef, when non-nil, receives a resolver returning the active (or first) tab segment element for keyboard focus entry.
 	FocusRef *func() ui.Element
-	// Motion carries the thumb over to the tabs that replace these, so it slides on from where it was.
-	Motion *capsuleMotion
 }
 
 // capsuleMotion is the moving part of capsule tabs.
@@ -114,7 +112,6 @@ type capsuleMotion struct {
 	placed              bool         // The thumb has a position to move on from.
 }
 
-// newCapsuleMotion must run in the scope the motion is to last for: its animations end with it.
 func newCapsuleMotion() *capsuleMotion {
 	return &capsuleMotion{
 		x:       ui.NewAnimated(0, ui.Animation{Spring: capsuleSpring}),
@@ -421,13 +418,9 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		}
 	}
 
-	motion := opts.Motion
-	if motion == nil {
-		motion = newCapsuleMotion()
-	}
+	motion := newCapsuleMotion()
 	pillX, pillW, stretch, lift, flow := motion.x, motion.w, motion.stretch, motion.lift, motion.flow
 	held := ui.NewSignal(false)
-	carried := motion.placed
 
 	spansOf := func() ([]struct{ x, w float32 }, ui.Rect) {
 		tb := track.LayoutBounds()
@@ -644,8 +637,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			}
 		}
 		if sz.Width > 0 && !dragging {
-			syncPill(!carried)
-			carried = false
+			syncPill(true)
 		}
 	})
 	// Arrow, Home, and End keys place the thumb immediately; clicks keep the spring. OnKey runs before SegmentedBase's own key handling.

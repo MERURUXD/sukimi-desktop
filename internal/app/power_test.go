@@ -148,7 +148,7 @@ func TestPowerResumeRefreshesDayTurnAndOverdueTimers(t *testing.T) {
 	}
 	// Overdue auto-sync must run immediately.
 	h.round("overdue auto-sync on wake")
-	h.f.results <- nil
+	h.finish(nil)
 	// Overdue self-update check must run immediately.
 	h.until("overdue self-update check on wake", func() bool { return feed.checkCount() == 1 })
 	if h.f.overlap.Load() {
