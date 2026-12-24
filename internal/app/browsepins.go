@@ -18,6 +18,8 @@ import (
 type pinRow struct {
 	items   []*manga
 	inLib   map[int]bool
+	listing backend.Listing // What items hold.
+	more    bool
 	loading bool
 	err     catalogError
 	gen     int
@@ -81,7 +83,7 @@ func (a *app) loadPinRow(b *browse, s source, r *pinRow) {
 				return
 			}
 			r.at = time.Now()
-			r.items, r.inLib = nil, map[int]bool{}
+			r.items, r.inLib, r.listing, r.more = nil, map[int]bool{}, q.Listing, res.Next != ""
 			seen := map[int]bool{}
 			for _, n := range res.Items {
 				if seen[n.ID] {
@@ -106,7 +108,8 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 	ui.Column().Key("pin" + src.id).Style(style.Padding(0, 0, 18, 0)).Children(func() {
 		ui.Row().Style(style.Height(32), style.Gap(10), style.Align(style.Center), style.Padding(0, shelfRight, 0, pageLeft+10)).Children(func() {
 			a.iconTile(src.icon, src.name, 24, 6)
-			ui.Text(src.name).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
+			name := ui.Text(src.name).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
+			a.zoomingName(src.id, zoomRow, name, fontTitle, float32(style.Bold))
 			ui.Text(joinDot(languageName(m, langGroup(src.lang)), listing)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 			ui.Box().Style(style.Grow(1))
 			a.pinToggle(m, src.id, src.name, func() bool { return true })
@@ -185,7 +188,7 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 										return card{item, a.cardMarkOf(item, r.inLib[item.id])}
 									}), func(cd card) {
 										if cd.item != nil {
-											a.coverCard(cd.item, "pin:"+src.id, cd.mark, "", 1)
+											a.coverCard(cd.item, pinSlot(src.id), cd.mark, "", 1)
 										}
 									})
 								})

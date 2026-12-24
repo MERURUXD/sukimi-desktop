@@ -48,6 +48,7 @@ type browse struct {
 	search ui.Element
 
 	open *sourcePage
+	win  ui.Size            // Window size, for handlers that place the page before it is built.
 	pins map[string]*pinRow // Pinned strips keyed by source ID.
 }
 
@@ -329,11 +330,14 @@ type browseRowKey struct {
 
 func (a *app) browseView() {
 	b := a.openBrowse()
+	win := ui.Current().Size()
+	ui.Effect(func() { b.win = win.Get() })
+	enter := a.swapEnter(b)
 	ui.Show(live(func() bool { return b.open != nil }), func() {
 		// Rebuild only when the open source page changes. Remounting on every touch would lose scroll position, input focus, and open menus.
 		ui.DynamicOn(live(func() *sourcePage { return b.open }), func(p *sourcePage) {
 			if p != nil {
-				a.sourceView(p)
+				ui.Column().Style(style.Grow(1), style.MinHeight(0), enter(p)).Children(func() { a.sourceView(p) })
 			}
 		})
 	})
@@ -363,7 +367,7 @@ func (a *app) browseView() {
 			return out
 		}, slices.Equal)
 
-		ui.Box().Style(style.Grow(1)).Children(func() {
+		ui.Box().Style(style.Grow(1), enter(nil)).Children(func() {
 			list := ui.List(rowsMemo.Get, func(r browseListRow) browseRowKey { return r.key }, func(r browseListRow, _ ui.ListRow) {
 				switch r.kind {
 				case 0:
@@ -446,6 +450,22 @@ func (a *app) browseView() {
 	})
 }
 
+// swapEnter fades in the content of p, or of the source list for nil, when it replaces what the view was built with.
+// The first build has the section's own entrance.
+func (a *app) swapEnter(b *browse) func(p *sourcePage) style.Attr {
+	last := b.open
+	return func(p *sourcePage) style.Attr {
+		if p == last {
+			return style.Of()
+		}
+		last = p
+		if a.zoom != nil {
+			return fadeEnter(zoomPageAnim)
+		}
+		return fadeEnter(pageEnterAnim)
+	}
+}
+
 func primarySmall(key, label string) ui.Element {
 	b := ui.ButtonBase().Key(key).Label(label).Style(style.Height(28), style.Padding(0, 12), style.Radius(14)).
 		Children(func() {
@@ -526,7 +546,8 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 		a.iconTile(s.icon, s.name, 36, 8)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+				name := ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+				a.zoomingName(s.id, zoomRow, name, fontBody, 500)
 				ratingTag(m, s.rating)
 			})
 			lang := languageName(m, langGroup(s.lang))
@@ -635,10 +656,13 @@ func (a *app) browseBar() {
 	if b == nil {
 		return
 	}
+	enter := a.swapEnter(b)
 	ui.Show(live(func() bool { return b.open != nil }), func() {
 		ui.DynamicOn(live(func() *sourcePage { return b.open }), func(p *sourcePage) {
 			if p != nil {
-				a.sourceBar(p)
+				ui.Box().PassThrough(true).Style(
+					style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), enter(p),
+				).Children(func() { a.sourceBar(p) })
 			}
 		})
 	})
