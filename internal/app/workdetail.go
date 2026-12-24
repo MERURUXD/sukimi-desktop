@@ -182,20 +182,25 @@ func (a *app) writeWork(d *detail, write workWrite) {
 	}
 	// A background refresh need not block an action already offered; the server checks the revision the user confirmed.
 	w.writing, w.actionErr = true, nil
-	works, ctx := a.conn.(backend.Works), w.ctx
+	// Leaving the detail cancels w.ctx but must not cancel a change the user already confirmed.
+	works, ctx := a.conn.(backend.Works), a.sessionCtx
 	a.later(func() func() {
 		err := write(ctx, works)
 		return func() {
 			a.reloadPersonalMembership()
 			a.loadLibrary()
+			w.writing = false
 			if a.detail != d {
+				if err != nil {
+					m := a.messages()
+					a.fail(m.WorkSaveFailed(workWriteError(err)(m)))
+				}
 				// The write may commit after navigation. Refresh the new detail's own membership rather than applying the old result to it.
 				if next := a.detail; next != nil {
 					a.refreshWorkDetail(next)
 				}
 				return
 			}
-			w.writing = false
 			w.mode = workSheetSources
 			if err != nil {
 				w.actionErr = func(m locales.Messages) string { return m.WorkSaveFailed(errorDetail(m, err)) }
