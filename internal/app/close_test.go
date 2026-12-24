@@ -1,8 +1,12 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -333,4 +337,173 @@ func TestQuitFlushingBlocksWakeupAndHidesOnClose(t *testing.T) {
 	if f.hidden != hiddenBeforeDone || f.menuBarHidden != menuBarHiddenBeforeDone {
 		t.Errorf("allowClose after quitDone called hide: hidden=%d (want %d) menuBarHidden=%d (want %d)", f.hidden, hiddenBeforeDone, f.menuBarHidden, menuBarHiddenBeforeDone)
 	}
+}
+
+func startSessionSSE(t *testing.T, sessionCtx context.Context) (*httptest.Server, <-chan struct{}) {
+	t.Helper()
+	connected := make(chan struct{})
+	handlerDone := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(handlerDone)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		if fl, ok := w.(http.Flusher); ok {
+			fl.Flush()
+		}
+		close(connected)
+		<-r.Context().Done()
+	}))
+	req, err := http.NewRequestWithContext(sessionCtx, http.MethodGet, srv.URL+"/events", nil)
+	if err != nil {
+		srv.Close()
+		t.Fatalf("new SSE request: %v", err)
+	}
+	clientDone := make(chan struct{})
+	go func() {
+		defer close(clientDone)
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			return
+		}
+		defer resp.Body.Close()
+		buf := make([]byte, 1)
+		for {
+			if _, err := resp.Body.Read(buf); err != nil {
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		srv.CloseClientConnections()
+		srv.Close()
+		select {
+		case <-clientDone:
+		case <-time.After(2 * time.Second):
+		}
+	})
+	select {
+	case <-connected:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for SSE connection")
+	}
+	return srv, handlerDone
+}
+
+func TestReadyToQuitCancelsSessionAndUnblocksServerShutdown(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	f := &fakeShell{}
+	f.install(h.a)
+
+	sessionCtx := h.a.sessionCtx
+	srv, handlerDone := startSessionSSE(t, sessionCtx)
+
+	if !h.a.readyToQuit() {
+		t.Fatal("readyToQuit() = false with nothing pending")
+	}
+	if err := sessionCtx.Err(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("sessionCtx.Err() after readyToQuit() = %v, want context.Canceled", err)
+	}
+	select {
+	case <-handlerDone:
+	case <-time.After(300 * time.Millisecond):
+		t.Fatal("SSE handler did not exit after readyToQuit()")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if err := srv.Config.Shutdown(shutdownCtx); err != nil {
+		t.Fatalf("server Shutdown after readyToQuit() failed in %v: %v", time.Since(start), err)
+	}
+}
+
+func TestFinishQuitCancelsSessionAfterFlush(t *testing.T) {
+	setQuitWait(t, time.Hour) // Only write completion may trigger finishQuit.
+	h, f := turnedPage(t, "quit")
+	h.fake.SetWriteDelay(40 * time.Millisecond)
+
+	sessionCtx := h.a.sessionCtx
+	srv, handlerDone := startSessionSSE(t, sessionCtx)
+
+	if h.a.readyToQuit() {
+		t.Fatal("readyToQuit() = true while a progress write is still pending")
+	}
+	if err := sessionCtx.Err(); err != nil {
+		t.Fatalf("sessionCtx canceled prematurely during quitFlushing: %v", err)
+	}
+
+	h.until("quit after write flush", func() bool { return f.quits == 1 })
+	if !h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":1") {
+		t.Fatal("pending progress write did not complete before finishQuit")
+	}
+	if err := sessionCtx.Err(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("sessionCtx.Err() after finishQuit() = %v, want context.Canceled", err)
+	}
+	select {
+	case <-handlerDone:
+	case <-time.After(300 * time.Millisecond):
+		t.Fatal("SSE handler did not exit after finishQuit()")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if err := srv.Config.Shutdown(shutdownCtx); err != nil {
+		t.Fatalf("server Shutdown after finishQuit() failed in %v: %v", time.Since(start), err)
+	}
+}
+
+func TestShutdownAfterRunCancelsSessionBeforeStopLocal(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	// Switch sessions once so shutdownAfterRun must cancel the latest session, not the initial one.
+	h.a.resetSession()
+
+	sessionCtx := h.a.sessionCtx
+	srv, handlerDone := startSessionSSE(t, sessionCtx)
+
+	// Simulate an exit path that bypassed readyToQuit/finishQuit.
+	shutdownAfterRun(h.a, nil)
+
+	if err := sessionCtx.Err(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("sessionCtx.Err() after shutdownAfterRun() = %v, want context.Canceled", err)
+	}
+	select {
+	case <-handlerDone:
+	case <-time.After(300 * time.Millisecond):
+		t.Fatal("SSE handler did not exit after shutdownAfterRun()")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if err := srv.Config.Shutdown(shutdownCtx); err != nil {
+		t.Fatalf("server Shutdown after shutdownAfterRun() failed in %v: %v", time.Since(start), err)
+	}
+}
+
+func TestStopSessionIdempotentAndConcurrentSafe(t *testing.T) {
+	// Nil receiver and uninitialized app with nil stop must not panic.
+	var nilApp *app
+	nilApp.stopSession()
+	(&app{}).stopSession()
+	shutdownAfterRun(nil, nil)
+
+	a := newApp(&config{}, nil, func(fn func()) { fn() })
+	sessionCtx := a.sessionCtx
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			a.stopSession()
+		}()
+	}
+	wg.Wait()
+
+	if err := sessionCtx.Err(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("sessionCtx.Err() after concurrent stopSession() = %v, want context.Canceled", err)
+	}
+	// Calling again after already stopped must remain a safe no-op.
+	a.stopSession()
 }
