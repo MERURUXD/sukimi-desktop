@@ -964,7 +964,7 @@ func (a *app) weekBarTooltip(p *homePage, lanes []home.Lane, days [home.WeekDays
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.NoShrink(true), style.Background(pal.forCat(kind)))
 				ui.Text(a.weekLaneFull(msgs, laneID)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
-				ui.Text(dayName+" "+date).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+				ui.Text(dayName+" "+date).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 			})
 			metric := weekDayHeroSummary(msgs, cStat, laneID)
 			ui.Text(metric).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true))
@@ -976,7 +976,7 @@ func (a *app) weekBarTooltip(p *homePage, lanes []home.Lane, days [home.WeekDays
 			if len(entries) > 2 {
 				line = msgs.HomeWeekTooltipTitlesMore(line, len(entries))
 			}
-			ui.Text(line).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+			ui.Text(line).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true), style.MinWidth(0))
 			return
 		}
 
@@ -986,7 +986,7 @@ func (a *app) weekBarTooltip(p *homePage, lanes []home.Lane, days [home.WeekDays
 		}
 		ui.Row().Style(style.Gap(6), style.Align(style.Baseline)).Children(func() {
 			ui.Text(dayName+" · "+date).Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
-			ui.Text(totalStr).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+			ui.Text(totalStr).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 		})
 		for _, r := range []struct {
 			cat home.WeekCat
@@ -1003,7 +1003,7 @@ func (a *app) weekBarTooltip(p *homePage, lanes []home.Lane, days [home.WeekDays
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				ui.Box().Style(style.Width(7), style.Height(7), style.Radius(3.5), style.NoShrink(true), style.Background(pal.forCat(r.cat)))
 				ui.Text(a.weekLaneFull(msgs, r.cat.LaneID())).Style(style.FontSize(fontSmall), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-				ui.Text(r.val).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+				ui.Text(r.val).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 			})
 		}
 	})
@@ -1440,7 +1440,7 @@ func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, 
 		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(0, 0, 16, 0), style.NoShrink(true)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Text(d.title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
-				ui.Text(d.meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(d.meta).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 			})
 			g := weekGo[d.lane]
 			action := a.weekLaneAction(msgs, d.lane)
@@ -1450,7 +1450,7 @@ func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, 
 		group := func(name string, entries []home.Entry, top float32, first int) {
 			ui.Column().Style(style.Margin(top, 0, 0, 0), style.NoShrink(true)).Children(func() {
 				if name != "" {
-					ui.Text(name).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Margin(0, 0, 12, 0), style.SingleLine(true))
+					ui.Text(name).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(panelMuted()), style.Margin(0, 0, 12, 0), style.SingleLine(true))
 				}
 				tiles := a.weekTiles(p, d.kind, entries)
 				if d.flip {

@@ -231,7 +231,7 @@ func stepButton(key, label string, icon *ui.SVG, off bool, do func()) ui.Element
 		b.Style(style.Opacity(0.4))
 	}
 	b.Children(func() {
-		glassGlyph(icon, 16, iconAnimOpts{Hovered: hov.Get, Disabled: off})
+		animIcon(icon, 16, iconAnimOpts{Hovered: hov.Get, Disabled: off})
 	})
 	b.OnClick(act(do))
 	return b

@@ -16,7 +16,7 @@ func flatControls() {
 		softButton("Sort")
 		b := iconPill("Filter", iconFilter)
 		glassToggle(b, ui.Untrack(ui.Current().Theme), func() bool { return true })
-		glassText("12").Style(style.TextColor(style.Palette.TextMuted))
+		ui.Text("12").Style(style.TextColor(style.Palette.TextMuted))
 	})
 }
 
@@ -86,22 +86,28 @@ func TestBareSidebarMatchesBackdropGlass(t *testing.T) {
 	}
 }
 
-// backdropAreas lists where the last frame's effects read what is painted under them. Each one ends the GPU's render pass.
-func backdropAreas(tt *ui.Tester) (areas []ui.Rect) {
+// backdropRead is where one effect of the last frame read what is painted under it, and the effect's program.
+type backdropRead struct {
+	ui.Rect
+	program uintptr
+}
+
+// backdropAreas lists the last frame's backdrop reads. Each one ends the GPU's render pass.
+func backdropAreas(tt *ui.Tester) (areas []backdropRead) {
 	sc := reflect.ValueOf(tt).Elem().FieldByName("h").Elem().FieldByName("last").Elem()
 	ops, effects := sc.FieldByName("Ops"), sc.FieldByName("Effects")
-	read := map[int]bool{}
+	read := map[int]uintptr{}
 	for i := range effects.Len() {
 		if fx := effects.Index(i).FieldByName("Effect"); !fx.IsNil() && fx.Elem().FieldByName("Backdrop").Bool() {
-			read[i] = true
+			read[i] = fx.Pointer()
 		}
 	}
 	for i := range ops.Len() {
 		op := ops.Index(i)
-		if start := int(op.FieldByName("Start").Int()); op.FieldByName("Kind").Uint() == opEffect && read[start] {
+		if start := int(op.FieldByName("Start").Int()); op.FieldByName("Kind").Uint() == opEffect && read[start] != 0 {
 			r := op.FieldByName("Rect")
 			f := func(name string) float32 { return float32(r.FieldByName(name).Float()) }
-			areas = append(areas, ui.Rect{X: f("X"), Y: f("Y"), W: f("W"), H: f("H")})
+			areas = append(areas, backdropRead{ui.Rect{X: f("X"), Y: f("Y"), W: f("W"), H: f("H")}, read[start]})
 		}
 	}
 	return areas
@@ -123,24 +129,34 @@ func TestLibraryToolbarSkipsBackdrop(t *testing.T) {
 	h.tt.Frame()
 	want := 2 // The sidebar panel, which reflects what lies beside it, and the shelf tabs' lens, which magnifies their labels.
 	if !macUI {
-		want += 4 // Window buttons float over the page: their pill and three glyphs.
+		want++ // Window buttons float over the page: their pill.
 	}
 	if n := backdropReads(h.tt); n > want {
 		t.Errorf("Library read its backdrop %d times in one frame, want at most %d", n, want)
 	}
 
-	// A detail page washes the sidebar with its cover, where labels adapt again.
-	flat := backdropReads(h.tt)
+	// A detail page washes the sidebar with its cover, but labels keep the theme's ink and read nothing.
+	bare := sidebarPrograms(h.tt)
 	h.a.openDetail(h.a.mangas[0])
 	touch()
 	h.until("detail", func() bool { return h.a.shownDetail() != nil && !h.a.shownDetail().loading })
 	h.tt.Frame()
-	if n := backdropReads(h.tt); n < flat+4 {
-		t.Errorf("sidebar labels kept flat ink over a detail page: %d backdrop reads", n)
+	if got := sidebarPrograms(h.tt); len(bare) != 1 || len(got) != 1 || got[0] == bare[0] {
+		t.Errorf("over a detail page the sidebar panel alone should read what lies behind it: programs %v, on the page %v", got, bare)
 	}
 }
 
-// Cover strips slide under the sidebar and Home cards can be dragged there, so the panel and its labels must show what lies behind them, and only then.
+// sidebarPrograms lists the programs that read the backdrop within the sidebar. The panel uses another one when only its edge reads.
+func sidebarPrograms(tt *ui.Tester) (programs []uintptr) {
+	for _, r := range backdropAreas(tt) {
+		if r.X+r.W <= sideRoom+60 {
+			programs = append(programs, r.program)
+		}
+	}
+	return programs
+}
+
+// Cover strips slide under the sidebar and Home cards can be dragged there, so the panel must show what lies behind it, and only then. Its labels never read the backdrop.
 func TestSidebarReadsBackdropWhenContentReachesUnderIt(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
@@ -149,21 +165,23 @@ func TestSidebarReadsBackdropWhenContentReachesUnderIt(t *testing.T) {
 	h.fake.Mangas = 30
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) == 30 })
+	var bare uintptr // The Library's program: nothing lies behind the sidebar there.
 	check := func(where string, covered bool) {
 		t.Helper()
 		h.settle()
 		h.tt.Frame()
-		n := 0
-		for _, r := range backdropAreas(h.tt) {
-			if r.X+r.W <= sideRoom+60 {
-				n++
-			}
+		got := sidebarPrograms(h.tt)
+		if len(got) != 1 {
+			t.Fatalf("%s: the sidebar read its backdrop %d times, want once for its panel", where, len(got))
 		}
-		if covered && n < 4 {
-			t.Errorf("%s: the sidebar ignores what lies behind it: %d backdrop reads", where, n)
+		if bare == 0 {
+			bare = got[0]
 		}
-		if !covered && n != 1 {
-			t.Errorf("%s: the sidebar read its backdrop %d times, want once for its reflection", where, n)
+		if covered && got[0] == bare {
+			t.Errorf("%s: the sidebar ignores what lies behind it", where)
+		}
+		if !covered && got[0] != bare {
+			t.Errorf("%s: the sidebar reads the whole page behind it, want its reflection alone", where)
 		}
 	}
 	act(func() { h.a.goTo(sectionLib) })()
@@ -208,14 +226,14 @@ func TestRowFlatGlassMatchesBackdropGlass(t *testing.T) {
 					onPageRow(b1, t, func() bool { return hovered })
 				}
 				b2 := glassButton(ui.ButtonBase().Style(style.Height(30), style.Padding(0, 14), style.Radius(15)), t, false).
-					Children(func() { glassText("重试").Style(style.FontSize(fontBody)) })
+					Children(func() { ui.Text("重试").Style(style.FontSize(fontBody)) })
 				if flat {
 					onPageRow(b2, t, func() bool { return hovered })
 				}
 				if hovered {
 					buildQuick := func() {
 						glassButton(ui.ButtonBase().Style(style.Height(28), style.Padding(0, 12), style.Radius(14)), t, false).
-							Children(func() { glassText("热门").Style(style.FontSize(fontSmall), style.SingleLine(true)) })
+							Children(func() { ui.Text("热门").Style(style.FontSize(fontSmall), style.SingleLine(true)) })
 					}
 					if flat {
 						onPageRowHover(buildQuick)
@@ -418,7 +436,7 @@ func TestOnPageRowSkipsRebuildWhenGroundUnchanged(t *testing.T) {
 						onPage(func() {
 							ui.Row().Style(style.Padding(24), style.Align(style.Center)).Children(func() {
 								btn = glassButton(ui.ButtonBase().Key("retry").Style(style.Height(30), style.Padding(0, 14), style.Radius(15)), th, false).
-									Children(func() { glassText("重试").Style(style.FontSize(fontBody)) })
+									Children(func() { ui.Text("重试").Style(style.FontSize(fontBody)) })
 								onPageRow(btn, th, func() bool {
 									epoch.Get()
 									return hovered.Get()

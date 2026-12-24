@@ -406,18 +406,16 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 				if it.danger {
 					ui.Text(it.label).Style(label)
 				} else {
-					glassText(it.label).Style(label)
+					ui.Text(it.label).Style(label)
 				}
 				if it.hint != "" {
-					glassText(it.hint).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+					ui.Text(it.hint).Style(style.FontSize(fontBody), style.TextColor(panelMuted()), style.SingleLine(true), style.NoShrink(true))
 				}
 				switch {
 				case it.opens():
-					mark := ui.Icon(iconChevron).Style(style.Width(menuMarkW), style.Height(menuMarkW), style.NoShrink(true), style.TextColor(style.Palette.TextMuted))
-					applyGlassInk(mark)
+					ui.Icon(iconChevron).Style(style.Width(menuMarkW), style.Height(menuMarkW), style.NoShrink(true), style.TextColor(panelMuted()))
 				case it.on:
-					mark := ui.Icon(iconCheck).Style(style.Width(menuMarkW), style.Height(menuMarkW), style.NoShrink(true))
-					applyGlassInk(mark)
+					ui.Icon(iconCheck).Style(style.Width(menuMarkW), style.Height(menuMarkW), style.NoShrink(true))
 				}
 			})
 		}
@@ -499,7 +497,7 @@ func menuIconLive(hovered func() bool, icon *ui.SVG, fg style.Color, active func
 		ui.Box().Style(style.Width(menuIconW), style.Height(menuIconW), style.NoShrink(true))
 		return
 	}
-	glassGlyph(icon, menuIconW, iconAnimOpts{
+	animIcon(icon, menuIconW, iconAnimOpts{
 		Hovered: hovered,
 		Active:  active,
 		Color:   fg,
@@ -531,7 +529,7 @@ func menuSearch(query *string, submit func()) ui.Element {
 
 func menuNoMatch(query string) {
 	c := ui.Current()
-	glassText(locales.In(c.Locale()).CommonNoMatch(strings.TrimSpace(query))).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(8, menuRowX))
+	ui.Text(locales.In(c.Locale()).CommonNoMatch(strings.TrimSpace(query))).Style(style.FontSize(fontBody), style.TextColor(panelMuted()), style.Padding(8, menuRowX))
 }
 
 // menuMatches returns original indices, or all indices for an empty query. Word-prefix matches rank first

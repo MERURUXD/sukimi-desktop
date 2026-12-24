@@ -220,7 +220,7 @@ func filterLevelHead(m locales.Messages, lv filterLevel, parent string, back fun
 
 // filterCaption labels a group of controls at the root and doubles as a hint.
 func filterCaption(text string) ui.Element {
-	return glassText(text).Style(style.Height(filterCapH), style.Padding(0, menuRowX), style.FontSize(fontSmall),
+	return ui.Text(text).Style(style.Height(filterCapH), style.Padding(0, menuRowX), style.FontSize(fontSmall),
 		style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.SingleLine(true), style.Align(style.Center))
 }
 
@@ -288,7 +288,7 @@ func (d *filterDrill) navRow(key, name string, read func() (string, bool), lv fu
 				if _, on := value(); on {
 					return style.Palette.Text
 				}
-				return style.Palette.TextMuted
+				return panelMuted()
 			}),
 		)
 		animIcon(iconChevron, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.5})
@@ -332,7 +332,7 @@ func filterTriRow(key any, label, count string, state func() chipState, spoken f
 				case excluded():
 					return excludeColor(t)
 				}
-				return style.Palette.TextMuted
+				return panelMuted()
 			}),
 			style.Background(func() style.Color {
 				switch {

@@ -71,7 +71,7 @@ func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 				), t, false)
 				arrowHov := ui.NewSignal(false)
 				btn.OnHover(arrowHov.Set)
-				btn.Children(func() { glassGlyph(icon, 16, iconAnimOpts{Hovered: arrowHov.Get}) })
+				btn.Children(func() { animIcon(icon, 16, iconAnimOpts{Hovered: arrowHov.Get}) })
 				btn.OnClick(act(func() { step(dir) }))
 			})
 		}

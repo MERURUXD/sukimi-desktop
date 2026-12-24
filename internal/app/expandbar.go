@@ -176,7 +176,7 @@ func searchReveal(value *string, o searchRevealOpts, beside func()) *ui.TextInpu
 			ui.Box().Key("glyph").PassThrough(true).Style(
 				s.Position(s.Absolute), s.Left((ctrlH-searchGlyph)/2-1), s.Top((ctrlH-searchGlyph)/2-1),
 			).Children(func() {
-				glassGlyph(iconSearch, searchGlyph, iconAnimOpts{Hovered: hovered.Get, Active: open.Get})
+				animIcon(iconSearch, searchGlyph, iconAnimOpts{Hovered: hovered.Get, Active: open.Get})
 			})
 		},
 		Beside: beside,

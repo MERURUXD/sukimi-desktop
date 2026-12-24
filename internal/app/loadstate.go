@@ -42,11 +42,18 @@ func failBlockCentered(msg string, retry func()) ui.Element {
 // emptyBlock uses a heading and smaller hint when both are present; a single message uses muted body text.
 // Return the first element so each caller can set its own top margin.
 func emptyBlock(title, hint string) ui.Element {
+	return emptyBlockIn(style.Palette.TextMuted, title, hint)
+}
+
+// panelEmpty is emptyBlock on panelGlass.
+func panelEmpty(title, hint string) ui.Element { return emptyBlockIn(panelMuted(), title, hint) }
+
+func emptyBlockIn(muted style.Color, title, hint string) ui.Element {
 	if hint == "" {
-		return ui.Text(title).Role(ui.RoleStatus).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
+		return ui.Text(title).Role(ui.RoleStatus).Style(style.FontSize(fontBody), style.TextColor(muted))
 	}
 	head := ui.Text(title).Role(ui.RoleStatus).Style(style.FontSize(fontTitle), style.FontWeight(600))
-	ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+	ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(muted))
 	return head
 }
 
@@ -79,7 +86,7 @@ func cardProblem(msg, label string, retry func()) {
 	ui.Text(msg).Role(ui.RoleAlert).Style(style.FontSize(fontSmall), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 	glassButton(ui.ButtonBase().Key(label).Label(label).Style(style.Height(ctrlH), style.Padding(0, 14), style.Radius(ctrlR), style.NoShrink(true)), t, false).
 		Children(func() {
-			glassText(locales.In(c.Locale()).CommonRetry()).Style(style.FontSize(fontBody), style.SingleLine(true))
+			ui.Text(locales.In(c.Locale()).CommonRetry()).Style(style.FontSize(fontBody), style.SingleLine(true))
 		}).
 		OnClick(act(retry))
 }

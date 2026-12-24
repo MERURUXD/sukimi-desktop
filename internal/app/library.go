@@ -1288,12 +1288,12 @@ func (a *app) islandChoiceButtonLive(key, label string, current func() string, i
 	)
 	btn.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
 	face := func(animated bool) {
-		glassText(current).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		ui.Text(current).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 		if animated {
-			animIcon(iconChevronDown, 14, iconAnimOpts{Hovered: hov.Get, Active: menuOpen, Color: style.Palette.TextMuted})
+			animIcon(iconChevronDown, 14, iconAnimOpts{Hovered: hov.Get, Active: menuOpen, Color: glassMuted()})
 			return
 		}
-		ui.Icon(iconChevronDown).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted))
+		ui.Icon(iconChevronDown).Style(style.Width(14), style.Height(14), style.TextColor(glassMuted()))
 	}
 	btn.Children(func() { face(true) })
 	glyph := func() {
@@ -1334,10 +1334,9 @@ func (a *app) libraryIsland() {
 			return m.LibraryResultCount(len(a.visible))
 		})
 		row := ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center))
-		applyGlassInk(row)
 		row.Children(func() {
 			ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.SingleLine(true))
 		})
 	})
 	barIcon(m.LibrarySearch(), iconSearch, 15, a.shelf.query != "").OnClick(act(func() {
@@ -1411,19 +1410,19 @@ func (a *app) libraryActions() {
 	face := func(animated bool) {
 		ui.Show(live(func() bool { return a.shelf.desc }), func() {
 			if animated {
-				glassGlyph(iconSortDesc, 15, iconAnimOpts{Hovered: sortHovSig.Get, PlayOnMount: true})
+				animIcon(iconSortDesc, 15, iconAnimOpts{Hovered: sortHovSig.Get, PlayOnMount: true})
 				return
 			}
 			ui.Icon(iconSortDesc).Style(style.Width(15), style.Height(15), style.NoShrink(true))
 		})
 		ui.Show(live(func() bool { return !a.shelf.desc }), func() {
 			if animated {
-				glassGlyph(iconSortAsc, 15, iconAnimOpts{Hovered: sortHovSig.Get, PlayOnMount: true})
+				animIcon(iconSortAsc, 15, iconAnimOpts{Hovered: sortHovSig.Get, PlayOnMount: true})
 				return
 			}
 			ui.Icon(iconSortAsc).Style(style.Width(15), style.Height(15), style.NoShrink(true))
 		})
-		glassText(sortLabel).Style(style.FontSize(fontBody), style.SingleLine(true))
+		ui.Text(sortLabel).Style(style.FontSize(fontBody), style.SingleLine(true))
 	}
 	glassButton(sort, t, false).Children(func() { face(true) })
 	glyph := func() {

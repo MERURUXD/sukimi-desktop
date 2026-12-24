@@ -297,7 +297,7 @@ func (a *app) batchHitRow(it *batchItem, h *manga) {
 		a.workMiniCover(h, 30, 40)
 		ui.Text(h.title).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 		ui.Show(live(func() bool { return it.inLib[h.id] }), func() {
-			ui.Text(m.MigrationUiInLibrary()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+			ui.Text(m.MigrationUiInLibrary()).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.NoShrink(true))
 		})
 	}).OnClick(act(func() { a.pickBatchTarget(it, h) }))
 }

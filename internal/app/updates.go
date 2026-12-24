@@ -987,7 +987,7 @@ func (a *app) updatesIsland(u *updates) {
 			if a.live {
 				return t.Success
 			}
-			return t.TextMuted
+			return glassMuted()
 		})))
 		ui.Text(m.NavUpdates()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 		ui.Show(live(func() bool { return a.job != nil && a.job.running }), func() {
@@ -996,7 +996,7 @@ func (a *app) updatesIsland(u *updates) {
 					return ""
 				}
 				return m.UpdatesCheckProgress(a.job.done, a.job.total)
-			})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+			})).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.FontFeatures("tnum"), style.SingleLine(true))
 		})
 	})
 	running := live(func() bool { return a.job != nil && a.job.running })
@@ -1008,7 +1008,7 @@ func (a *app) updatesIsland(u *updates) {
 	})
 	fg := live(func() style.Color {
 		if running() {
-			return t.TextMuted
+			return glassMuted()
 		}
 		return t.AccentText
 	})
@@ -1027,7 +1027,7 @@ func (a *app) updatesIsland(u *updates) {
 		ui.DynamicOn(running, func(r bool) {
 			c := t.AccentText
 			if r {
-				c = t.TextMuted
+				c = glassMuted()
 			}
 			animIcon(iconRefresh, 15, iconAnimOpts{Hovered: func() bool { return checkHov.Get() }, Color: c, Disabled: r})
 		})
@@ -1086,7 +1086,7 @@ func (a *app) updatesCheck() {
 	})
 	fg := live(func() style.Color {
 		if running() {
-			return t.TextMuted
+			return glassMuted()
 		}
 		return t.AccentText
 	})
@@ -1105,7 +1105,7 @@ func (a *app) updatesCheck() {
 		ui.DynamicOn(running, func(r bool) {
 			c := t.AccentText
 			if r {
-				c = t.TextMuted
+				c = glassMuted()
 			}
 			animIcon(iconRefresh, 15, iconAnimOpts{Hovered: func() bool { return checkHov.Get() }, Color: c, Disabled: r})
 		})

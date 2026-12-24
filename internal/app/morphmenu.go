@@ -488,16 +488,12 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 								if it.on {
 									weight = 600
 								}
-								label := ui.Text(it.label).Style(s.FontSize(fontBody), s.FontWeight(weight), s.TextColor(fg), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-								if !it.danger {
-									applyGlassInk(label)
-								}
+								ui.Text(it.label).Style(s.FontSize(fontBody), s.FontWeight(weight), s.TextColor(fg), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 								if it.hint != "" {
-									glassText(it.hint).Style(s.FontSize(fontBody), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+									ui.Text(it.hint).Style(s.FontSize(fontBody), s.TextColor(panelMuted()), s.SingleLine(true), s.NoShrink(true))
 								}
 								if it.on {
-									mark := ui.Icon(iconCheck).Style(s.Width(13), s.Height(13), s.NoShrink(true))
-									applyGlassInk(mark)
+									ui.Icon(iconCheck).Style(s.Width(13), s.Height(13), s.NoShrink(true))
 								}
 							})
 						}

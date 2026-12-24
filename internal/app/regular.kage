@@ -74,6 +74,13 @@ func wideSample(p vec2, wideR float, hasCenter bool, center vec3, phase vec2) ve
 	}
 	return mix(ringSampleNearest(p, wideR, phase), broad, smoothstep(2.5, 3.5, Sigma))
 }
+// A soft knee keeps the tone under 0.49 in dark mode and above 0.49 in light mode without a step while the page scrolls.
+func textRoom(tone float) float {
+	if Light {
+		return tone + max(0.0, 0.66-tone) - 0.17*(1.0-exp(-max(0.0, 0.66-tone)/0.17))
+	}
+	return tone - max(0.0, tone-0.34) + 0.15*(1.0-exp(-max(0.0, tone-0.34)/0.15))
+}
 func Fragment(dst vec4, pos vec2) vec4 {
 	info := fieldInfo(pos)
 	d := -info.x
@@ -218,6 +225,18 @@ func Fragment(dst vec4, pos vec2) vec4 {
 				// 常驻侧栏少抬暗部，避免大块灰雾。明亮内容沿用面板曲线，环境反射在后面独立叠加。
 				tone -= 0.060 * (1.0 - smoothstep(0.12, 0.50, y))
 			}
+		}
+	}
+	if weightPanel < 1.0 {
+		// Ink follows the theme alone, so compress only the tones that would hide it.
+		room := textRoom(tone)
+		if room != tone {
+			if Light {
+				chroma *= mix(1.0, tone/room, 0.3)
+			} else {
+				chroma *= mix(1.0, room/tone, 0.6)
+			}
+			tone = room
 		}
 	}
 	if weightPanel > 0.0 {

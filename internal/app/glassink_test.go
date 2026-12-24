@@ -14,109 +14,91 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestRegularGlassInkUsesLocalBackdrop(t *testing.T) {
+// Covers and pages of either tone pass under a bar. Labels that pick a side from the backdrop flip one by one on the way.
+func TestGlassInkHoldsWhileContentPasses(t *testing.T) {
+	heavyTest(t)
+	fullGlass(t)
 	useGlassStyle(t, glassRegular)
+	labels := []string{"primary", "muted", "icon"}
 	for _, dark := range []bool{false, true} {
 		t.Run(map[bool]string{false: "light-theme", true: "dark-theme"}[dark], func(t *testing.T) {
+			offset := ui.NewSignal(float32(0))
+			visible := ui.NewSignal(false)
 			tt := ui.NewTesterWith(func() {
-				ui.Row().Style(style.Width(240), style.Height(80)).Children(func() {
-					inkBackdrop("ink-on-dark", 24)()
-					inkBackdrop("ink-on-light", 232)()
+				ui.Box().Style(style.Width(300), style.Height(72), style.Overflow(style.Clip), style.Background(style.Palette.Background)).Children(func() {
+					for i, v := range []uint8{4, 250, 128, 250, 4, 185, 60} {
+						x := float32(i * 120)
+						ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(func() float32 { return x - offset.Get() }), style.Width(120), style.Height(72), style.Background(style.RGB(v, v, v)))
+					}
+					navGlass(ui.Row().Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Width(280), style.Height(52), style.Radius(26), style.Padding(0, 16), style.Gap(20), style.Align(style.Center))).Children(func() {
+						for _, label := range labels {
+							ui.Box().Label(label).Style(style.Width(70), style.Height(34), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+								ui.Show(visible.Get, func() {
+									switch label {
+									case "primary":
+										ui.Text("HHH").Style(style.FontSize(28), style.TextColor(style.Palette.Text))
+									case "muted":
+										ui.Text("HHH").Style(style.FontSize(28), style.TextColor(glassMuted()))
+									case "icon":
+										barGlyph(iconBookmark, 28, iconAnimOpts{Active: func() bool { return true }})
+									}
+								})
+							})
+						}
+					})
 				})
-			}, 240, 80, ui.TesterOptions{Dark: dark})
+			}, 300, 72, ui.TesterOptions{Dark: dark})
 			defer tt.Close()
 			tt.Frame()
-
-			for _, tc := range []struct {
-				label     string
-				bg        uint8
-				wantLight bool
-			}{
-				{label: "ink-on-dark", bg: 24, wantLight: true},
-				{label: "ink-on-light", bg: 232, wantLight: false},
-			} {
-				r, ok := tt.Find(tc.label)
+			rects := map[string]ui.Rect{}
+			var clips []ui.Rect
+			for _, label := range labels {
+				r, ok := tt.Find(label)
 				if !ok {
-					t.Fatalf("Could not find %s", tc.label)
+					t.Fatalf("Could not find %s", label)
 				}
-				requireInkPolarity(t, cropDIP(tt, 240, r.X, r.Y, r.W, r.H), tc.bg, tc.wantLight)
+				rects[label] = r
+				clips = append(clips, padClip(r, 1))
+			}
+			sampleGlassClips(t, clips...)
+			for x := float32(0); x <= 480; x += 40 {
+				offset.Set(x)
+				visible.Set(false)
+				tt.Frame()
+				base := tt.Image()
+				visible.Set(true)
+				tt.Frame()
+				img := tt.Image()
+				for _, label := range labels {
+					r := rects[label]
+					glass, ink := cropImageDIP(base, 300, r.X, r.Y, r.W, r.H), cropImageDIP(img, 300, r.X, r.Y, r.W, r.H)
+					want := 3.6
+					if label == "muted" {
+						want = 3.2
+					}
+					if got := inkContrast(glass, ink, dark); got < want {
+						t.Errorf("offset %.0f: %s has contrast %.2f in the theme's ink, want at least %.1f", x, label, got, want)
+					}
+				}
 			}
 		})
 	}
 }
 
-func TestRegularGlassInkDuringIconMotion(t *testing.T) {
-	useGlassStyle(t, glassRegular)
-	for _, tc := range []struct {
-		name string
-		dark bool
-		bg   uint8
-	}{
-		{name: "light-theme-dark-page", bg: 24},
-		{name: "light-theme-light-page", bg: 232},
-		{name: "dark-theme-dark-page", dark: true, bg: 24},
-		{name: "dark-theme-light-page", dark: true, bg: 232},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			bg := ui.NewSignal(tc.bg)
-			hovered := ui.NewSignal(false)
-			tt := ui.NewTesterWith(func() {
-				ui.Box().Style(
-					style.Width(160), style.Height(96), style.Align(style.Center), style.Justify(style.Center),
-					style.Background(func() style.Color {
-						v := bg.Get()
-						return style.RGB(v, v, v)
-					}),
-				).Children(func() {
-					ui.ButtonBase().Key("ink-motion").Label("ink-motion").OnHover(hovered.Set).Style(
-						style.Width(36), style.Height(36), style.Align(style.Center), style.Justify(style.Center),
-					).Children(func() {
-						barGlyph(iconRefresh, 28, iconAnimOpts{Hovered: hovered.Get})
-					})
-				})
-			}, 160, 96, ui.TesterOptions{Dark: tc.dark})
-			defer tt.Close()
-			tt.Frame()
-
-			r, ok := tt.Find("ink-motion")
-			if !ok {
-				t.Fatal("Could not find the animated icon")
-			}
-			crop := func() *image.RGBA {
-				return cropDIP(tt, 160, r.X, r.Y, r.W, r.H)
-			}
-			wantLight := tc.bg < 128
-			requireInkPolarity(t, crop(), tc.bg, wantLight)
-			rest := crop()
-
-			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-			tt.Advance(120 * time.Millisecond)
-			if diffStrokes(rest, crop()) == 0 {
-				t.Fatal("The icon did not start animating")
-			}
-			requireInkPolarity(t, crop(), tc.bg, wantLight)
-			for _, step := range []time.Duration{80, 120, 200, 320} {
-				tt.Advance(step * time.Millisecond)
-				requireInkPolarity(t, crop(), tc.bg, wantLight)
-			}
-
-			other, otherLight := uint8(232), false
-			if tc.bg == other {
-				other, otherLight = 24, true
-			}
-			tt.MoveTo(ui.Point{})
-			tt.Advance(time.Second)
-			bg.Set(other)
-			tt.Frame()
-			requireInkPolarity(t, crop(), other, otherLight)
-
-			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-			for _, step := range []time.Duration{40, 80, 160} {
-				tt.Advance(step * time.Millisecond)
-				requireInkPolarity(t, crop(), other, otherLight)
-			}
-		})
+// inkContrast is the contrast between the glass and the pixel that moved furthest toward the theme's ink.
+func inkContrast(glass, ink *image.RGBA, light bool) float64 {
+	at, far := 0, 0
+	for i := 0; i < len(ink.Pix); i += 4 {
+		d := int(ink.Pix[i+1]) - int(glass.Pix[i+1])
+		if !light {
+			d = -d
+		}
+		if d > far {
+			at, far = i, d
+		}
 	}
+	px := func(img *image.RGBA) style.Color { return style.RGB(img.Pix[at], img.Pix[at+1], img.Pix[at+2]) }
+	return contrastRatio(px(ink), px(glass))
 }
 
 func TestGlassBarIconContrastAcrossStyles(t *testing.T) {
@@ -175,9 +157,7 @@ func TestGlassBarIconContrastAcrossStyles(t *testing.T) {
 						if gap < 40 {
 							t.Fatalf("The icon is indistinguishable from the glass background; contrast difference is only %d", gap)
 						}
-						corner := cornerMean(base)
-						wantLight := corner[0]+corner[1]+corner[2] < 3*128
-						requireInkScore(t, score, wantLight, material.name+" 图标")
+						requireInkScore(t, score, dark, material.name+" 图标")
 					})
 				}
 			}
@@ -199,8 +179,8 @@ func TestRegularGlassTextPreservesHierarchy(t *testing.T) {
 						style.Background(style.RGB(bg, bg, bg)),
 					).Children(func() {
 						navGlass(ui.Column().Style(style.Width(168), style.Height(88), style.Padding(12), style.Gap(2))).Children(func() {
-							glassText("HHH").Label("ink-primary").Style(style.Width(80), style.Height(34), style.FontSize(28), style.TextColor(style.Palette.Text))
-							glassText("HHH").Label("ink-muted").Style(style.Width(80), style.Height(34), style.FontSize(28), style.TextColor(style.Palette.TextMuted))
+							ui.Text("HHH").Label("ink-primary").Style(style.Width(80), style.Height(34), style.FontSize(28), style.TextColor(style.Palette.Text))
+							ui.Text("HHH").Label("ink-muted").Style(style.Width(80), style.Height(34), style.FontSize(28), style.TextColor(glassMuted()))
 						})
 					})
 				}, 220, 120, ui.TesterOptions{Dark: dark})
@@ -226,7 +206,7 @@ func TestRegularGlassTextPreservesHierarchy(t *testing.T) {
 						if img.Pix[i+3] < 32 {
 							continue
 						}
-						if bg < 128 {
+						if dark {
 							dev = max(dev, int(img.Pix[i])-base[0])
 						} else {
 							dev = max(dev, base[0]-int(img.Pix[i]))
@@ -241,7 +221,7 @@ func TestRegularGlassTextPreservesHierarchy(t *testing.T) {
 				if muted < 60 {
 					t.Errorf("Insufficient secondary text contrast: %d", muted)
 				}
-				if primary-muted < 24 {
+				if primary-muted < 10 {
 					t.Errorf("Primary and secondary text lost their contrast hierarchy: primary %d, secondary %d", primary, muted)
 				}
 			})
@@ -325,7 +305,7 @@ func TestRegularGlassGlyphStatesOnRealGlass(t *testing.T) {
 					r := caseRects[i]
 					return cropImageDIP(img, 220, r.X, r.Y, r.W, r.H)
 				}
-				check := func(label string, wantLight bool) {
+				check := func(label string) {
 					t.Helper()
 					sampleGlassClips(t, allClips...)
 					visible.Set(false)
@@ -340,10 +320,10 @@ func TestRegularGlassGlyphStatesOnRealGlass(t *testing.T) {
 					inkImg := tt.Image()
 					for i, st := range cases {
 						ink := capture(inkImg, i)
-						requireInkScore(t, inkScore(base[i], ink), wantLight, label+"/"+st.key)
+						requireInkScore(t, inkScore(base[i], ink), dark, label+"/"+st.key)
 					}
 				}
-				check("states", bg == 24)
+				check("states")
 
 				idle := caseRects[0]
 				sampleGlassClips(t, padClip(idle, 1))
@@ -359,7 +339,7 @@ func TestRegularGlassGlyphStatesOnRealGlass(t *testing.T) {
 				for _, step := range []time.Duration{40, 80, 160, 320} {
 					tt.Advance(step * time.Millisecond)
 					next := cropDIP(tt, 220, idle.X, idle.Y, idle.W, idle.H)
-					requireInkScore(t, inkScore(base, next), bg == 24, "hover-animation")
+					requireInkScore(t, inkScore(base, next), dark, "hover-animation")
 					if diffStrokes(first, next) > 0 {
 						animated = true
 					}
@@ -368,14 +348,14 @@ func TestRegularGlassGlyphStatesOnRealGlass(t *testing.T) {
 					t.Fatal("The icon did not start animating after hover")
 				}
 
-				other, otherLight := uint8(232), false
+				other := uint8(232)
 				if bg == other {
-					other, otherLight = 24, true
+					other = 24
 				}
 				tt.MoveTo(ui.Point{})
 				tt.Advance(time.Second)
 				bgSig.Set(other)
-				check("background-switch", otherLight)
+				check("background-switch")
 			})
 		}
 	}
@@ -439,8 +419,8 @@ func TestRegularGlassGlyphMixedBackdrop(t *testing.T) {
 				r := samples[i].rect
 				samples[i].ink = cropImageDIP(inkImg, 240, r.X, r.Y, r.W, r.H)
 			}
-			requireInkScore(t, inkScore(samples[0].base, samples[0].ink), true, "深色半边")
-			requireInkScore(t, inkScore(samples[1].base, samples[1].ink), false, "浅色半边")
+			requireInkScore(t, inkScore(samples[0].base, samples[0].ink), dark, "深色半边")
+			requireInkScore(t, inkScore(samples[1].base, samples[1].ink), dark, "浅色半边")
 		})
 	}
 }
@@ -515,7 +495,7 @@ func TestReaderIconsUseSharedMotionAndInk(t *testing.T) {
 			stack = append(stack, node)
 			call, ok := node.(*ast.CallExpr)
 			if ok && isUIconCall(call) && !insideGlyphSnapshot(stack) {
-				t.Errorf("%s still draws ui.Icon directly; reader action icons must use barGlyph, glassGlyph, or animIcon except for morph snapshots", fset.Position(call.Pos()))
+				t.Errorf("%s still draws ui.Icon directly; reader action icons must use barGlyph or animIcon except for morph snapshots", fset.Position(call.Pos()))
 			}
 			return true
 		})
@@ -547,37 +527,6 @@ func insideGlyphSnapshot(stack []ast.Node) bool {
 		}
 	}
 	return false
-}
-
-func inkBackdrop(label string, bg uint8) func() {
-	return func() {
-		ui.Box().Label(label).Style(
-			style.Width(120), style.Height(80), style.Align(style.Center), style.Justify(style.Center),
-			style.Background(style.RGB(bg, bg, bg)),
-		).Children(func() {
-			barGlyph(iconBookmarkOutline, 28, iconAnimOpts{})
-		})
-	}
-}
-
-func requireInkPolarity(t *testing.T, img *image.RGBA, bg uint8, wantLight bool) {
-	t.Helper()
-	lo, hi := inkRange(img, bg)
-	if wantLight && hi < 180 {
-		t.Fatalf("Ink is not light enough on the dark background: brightest value %d", hi)
-	}
-	if !wantLight && lo > 90 {
-		t.Fatalf("Ink is not dark enough on the light background: darkest value %d", lo)
-	}
-	for i := 0; i < len(img.Pix); i += 4 {
-		if img.Pix[i+3] < 32 {
-			continue
-		}
-		v := int(img.Pix[i])
-		if wantLight && v < int(bg)-4 || !wantLight && v > int(bg)+4 {
-			t.Fatalf("Opposite-polarity ink remained during animation or a background change: background %d, pixel %d", bg, v)
-		}
-	}
 }
 
 func inkScore(base, ink *image.RGBA) int {

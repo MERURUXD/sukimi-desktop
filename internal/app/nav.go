@@ -74,7 +74,7 @@ func (a *app) sidebar() {
 				ui.Column().Key("side-main").Style(style.Grow(1), enter).Children(func() {
 					ui.Show(func() bool { return !hasLights() }, func() {
 						sideTopRow(func() {
-							a.sideInk(ui.Text("Sukimi")).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Height(32), style.PaddingTop(6))
+							ui.Text("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Height(32), style.PaddingTop(6))
 						}, toggleSlot)
 					})
 					a.globalSearch()
@@ -100,12 +100,6 @@ func (a *app) sideBare() bool {
 		return false // Cards can be dragged under it.
 	}
 	return a.shownDetail() == nil // A detail page washes it with the cover.
-}
-
-// sideInk is glass ink for sidebar labels.
-func (a *app) sideInk(label ui.Element) ui.Element {
-	setGlassInkWhen(label, live(a.sideBare))
-	return label
 }
 
 // sideFrame reduces top padding to align the first row with macOS window controls when visible; fullscreen hides them.
@@ -271,7 +265,7 @@ func (a *app) serverStatus(t *ui.Theme, gear bool) {
 			animIcon(iconServer, 15, iconAnimOpts{Hovered: srvHov.Get})
 		})
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
-			a.sideInk(ui.Text(live(func() string { return serverHost(m, a.server) }))).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(live(func() string { return serverHost(m, a.server) })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 			ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
 				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(live(func() style.Color {
 					if a.live {
@@ -279,12 +273,12 @@ func (a *app) serverStatus(t *ui.Theme, gear bool) {
 					}
 					return t.TextMuted
 				})))
-				a.sideInk(ui.Text(live(func() string {
+				ui.Text(live(func() string {
 					if a.live {
 						return m.NavLiveOnline()
 					}
 					return m.NavLiveOffline()
-				}))).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true))
+				})).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true))
 			})
 		})
 		if !gear {
@@ -323,9 +317,9 @@ func (a *app) navList(t *ui.Theme, sel *ui.Signal[string]) {
 		n := n
 		switch n.section {
 		case sectionHome:
-			a.sideInk(navGroup(t, m.NavReadingGroup()))
+			navGroup(t, m.NavReadingGroup())
 		case sectionBrowse:
-			a.sideInk(navGroup(t, m.NavDiscoverGroup()))
+			navGroup(t, m.NavDiscoverGroup())
 		}
 		a.navRow(c, t, sel, navRowOpts{id: n.section, label: n.label(m), motion: n.motion, body: func() {
 			if n.section == sectionUpdate {
@@ -360,12 +354,12 @@ func (a *app) navList(t *ui.Theme, sel *ui.Signal[string]) {
 			}
 			if n.section == sectionDownload {
 				ui.Show(live(func() bool { return a.downloads != nil && a.downloads.pending() > 0 }), func() {
-					a.sideInk(ui.Text(live(func() string {
+					ui.Text(live(func() string {
 						if a.downloads == nil {
 							return ""
 						}
 						return strconv.Itoa(a.downloads.pending())
-					}))).Label(live(func() string {
+					})).Label(live(func() string {
 						if a.downloads == nil {
 							return ""
 						}

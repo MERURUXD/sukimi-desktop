@@ -469,7 +469,7 @@ func (a *app) tagSheet(d *detail) {
 					if state == 1 {
 						msg = m.LibraryTagsLoadFailed()
 					}
-					ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
+					ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
 					return
 				}
 				id := d.m.id
@@ -509,7 +509,7 @@ func (a *app) tagSheet(d *detail) {
 							edit := a.tagEdit(id)
 							tagGroup(m.LibraryMyTags(), "", func() {
 								if len(edit.Add) == 0 {
-									ui.Text(m.LibraryNoCustomTags()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
+									ui.Text(m.LibraryNoCustomTags()).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
 								}
 								for _, name := range edit.Add {
 									name := name
@@ -583,9 +583,9 @@ func (a *app) tagSheet(d *detail) {
 func tagGroup(title, hint string, body func()) {
 	ui.Column().Key(title).Style(style.Gap(10)).Children(func() {
 		ui.Row().Style(style.Align(style.Baseline)).Children(func() {
-			ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Grow(1))
+			ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(panelMuted()), style.Grow(1))
 			if hint != "" {
-				ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Opacity(0.7))
+				ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Opacity(0.7))
 			}
 		})
 		ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(body)
@@ -704,7 +704,7 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 					}
 					ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 						ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
-						ui.Text(m.LibraryTagCount(u.Count)).Style(style.FontSize(fontSmall), style.TextColor(t.TextMuted))
+						ui.Text(m.LibraryTagCount(u.Count)).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()))
 					})
 					iconPill(m.LibraryRenameTag(name), iconPencil).OnClick(act(func() {
 						tm.editing, tm.text, tm.confirm = name, name, ""

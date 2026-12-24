@@ -368,7 +368,7 @@ func (a *app) sourcePill(d *detail, shown string, count int) {
 	face := func(animated bool) {
 		var text ui.Element
 		if animated {
-			text = glassText(shown)
+			text = ui.Text(shown)
 		} else {
 			text = ui.Text(shown)
 		}
@@ -376,16 +376,16 @@ func (a *app) sourcePill(d *detail, shown string, count int) {
 		if count > 0 {
 			var n ui.Element
 			if animated {
-				n = glassText(strconv.Itoa(count))
+				n = ui.Text(strconv.Itoa(count))
 			} else {
 				n = ui.Text(strconv.Itoa(count))
 			}
-			n.Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.NoShrink(true))
+			n.Style(style.FontSize(fontBody), style.TextColor(glassMuted()), style.FontFeatures("tnum"), style.NoShrink(true))
 		}
 	}
 	b.Children(func() {
 		face(true)
-		glassGlyph(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
+		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
 	})
 	glyph := func() {
 		ui.Row().Style(style.Width(glyphWidth(b)), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {

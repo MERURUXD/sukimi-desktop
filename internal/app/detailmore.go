@@ -217,13 +217,10 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 		}
 	})
 	openDialog(&d.zoom, func(backdrop, panel ui.Element) {
-		ink := white
-		theme := ui.Untrack(c.Theme)
-		if glassStyleNow == glassRegular {
-			ink = kitTokens().Ink
-		}
+		// The scrim is dark in both themes, so the controls on it are too.
+		theme := darkTheme
 		coverButton := func(b ui.Element) {
-			b.Style(style.TextColor(ink))
+			b.Style(style.TextColor(white))
 			if glassStyleNow == glassRegular {
 				glassButton(b, theme, false)
 			} else {
@@ -231,77 +228,79 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 			}
 		}
 		sheetEnter(backdrop, panel, 0.72)
-		panel.Label(m.DetailZoomedCover()).Style(style.Gap(18), style.Align(style.Center))
-		ch := func() float32 {
-			h := boxSize.Get().Height
-			if h <= 0 {
-				h = 720
-			}
-			return max(200, min(680, h-160))
-		}
-		img := ui.Image(live(func() ui.ImageSource {
-			if d.full != nil {
-				return d.full
-			}
-			return a.cover(d.m)
-		})).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) }))
-		a.nsfwImage(img, d.m, true).Style(
-			style.Width(func() style.Length { return style.Px(ch() * 3 / 4) }),
-			style.Height(func() style.Length { return style.Px(ch()) }),
-			style.Radius(coverR),
-			style.Shadow(style.BoxShadow{X: 0, Y: 30, Blur: 80, Color: style.RGBA(0, 0, 0, 0.5)}),
-		)
-		ui.Row().Style(style.Gap(10)).Children(func() {
-			for _, x := range []struct {
-				action coverZoomAction
-				label  string
-				icon   *ui.SVG
-			}{
-				{coverZoomSave, m.DetailSaveImage(), iconDownloaded},
-				{coverZoomCopy, m.DetailCopyImage(), iconCopy},
-			} {
-				x := x
-				key := "cover-save"
-				if x.action == coverZoomCopy {
-					key = "cover-copy"
+		panel.Label(m.DetailZoomedCover())
+		ui.Themed(theme).Style(style.Background(style.Transparent), style.Gap(18), style.Align(style.Center)).Children(func() {
+			ch := func() float32 {
+				h := boxSize.Get().Height
+				if h <= 0 {
+					h = 720
 				}
-				b := ui.ButtonBase().Key(key).Label(x.label).Style(
-					style.Height(36), style.Padding(0, 16), style.Gap(7), style.Radius(18),
-					style.Align(style.Center),
-				)
-				coverButton(b)
-				hov := ui.NewSignal(false)
-				b.OnHover(hov.Set)
-				b.Children(func() {
-					glassGlyph(x.icon, 14, iconAnimOpts{Hovered: hov.Get, Color: ink})
-					glassText(x.label).Style(style.FontSize(fontBody), style.TextColor(ink))
-				})
-				b.OnClick(act(func() {
-					s, ctx := a.conn, a.sessionCtx
-					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(msg actionMessage) { d.coverNotice = msg }, saveDialog: a.saveDialog(saveKindImage)}
-					if x.action == coverZoomSave {
-						actions.save(d.name(), d.m.path)
-					} else {
-						actions.copy(c, d.m.path)
-					}
-				}))
+				return max(200, min(680, h-160))
 			}
+			img := ui.Image(live(func() ui.ImageSource {
+				if d.full != nil {
+					return d.full
+				}
+				return a.cover(d.m)
+			})).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) }))
+			a.nsfwImage(img, d.m, true).Style(
+				style.Width(func() style.Length { return style.Px(ch() * 3 / 4) }),
+				style.Height(func() style.Length { return style.Px(ch()) }),
+				style.Radius(coverR),
+				style.Shadow(style.BoxShadow{X: 0, Y: 30, Blur: 80, Color: style.RGBA(0, 0, 0, 0.5)}),
+			)
+			ui.Row().Style(style.Gap(10)).Children(func() {
+				for _, x := range []struct {
+					action coverZoomAction
+					label  string
+					icon   *ui.SVG
+				}{
+					{coverZoomSave, m.DetailSaveImage(), iconDownloaded},
+					{coverZoomCopy, m.DetailCopyImage(), iconCopy},
+				} {
+					x := x
+					key := "cover-save"
+					if x.action == coverZoomCopy {
+						key = "cover-copy"
+					}
+					b := ui.ButtonBase().Key(key).Label(x.label).Style(
+						style.Height(36), style.Padding(0, 16), style.Gap(7), style.Radius(18),
+						style.Align(style.Center),
+					)
+					coverButton(b)
+					hov := ui.NewSignal(false)
+					b.OnHover(hov.Set)
+					b.Children(func() {
+						animIcon(x.icon, 14, iconAnimOpts{Hovered: hov.Get, Color: white})
+						ui.Text(x.label).Style(style.FontSize(fontBody), style.TextColor(white))
+					})
+					b.OnClick(act(func() {
+						s, ctx := a.conn, a.sessionCtx
+						actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(msg actionMessage) { d.coverNotice = msg }, saveDialog: a.saveDialog(saveKindImage)}
+						if x.action == coverZoomSave {
+							actions.save(d.name(), d.m.path)
+						} else {
+							actions.copy(c, d.m.path)
+						}
+					}))
+				}
+			})
+			ui.Show(live(func() bool { return d.coverNotice != nil }), func() {
+				ui.Text(live(func() string { return d.coverNotice.text(locales.In(c.Locale())) })).Style(style.FontSize(fontBody), style.TextColor(white))
+			})
+			closeHov := ui.NewSignal(false)
+			closeBtn := ui.ButtonBase().Key("zoomclose").Label(m.DetailCloseEsc()).Tooltip(m.DetailCloseEsc()).Style(
+				style.Position(style.Absolute), style.Top(0), style.Right(-barBtn-16),
+				style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
+				style.Align(style.Center), style.Justify(style.Center),
+			)
+			coverButton(closeBtn)
+			closeBtn.OnHover(closeHov.Set)
+			closeBtn.Children(func() {
+				animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: white})
+			})
+			closeBtn.OnClick(act(func() { d.zoom = false }))
 		})
-		ui.Show(live(func() bool { return d.coverNotice != nil }), func() {
-			ui.Text(live(func() string { return d.coverNotice.text(locales.In(c.Locale())) })).Style(style.FontSize(fontBody), style.TextColor(white))
-		})
-		closeHov := ui.NewSignal(false)
-		closeBtn := ui.ButtonBase().Key("zoomclose").Label(m.DetailCloseEsc()).Tooltip(m.DetailCloseEsc()).Style(
-			style.Position(style.Absolute), style.Top(0), style.Right(-barBtn-16),
-			style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
-			style.Align(style.Center), style.Justify(style.Center),
-		)
-		coverButton(closeBtn)
-		closeBtn.OnHover(closeHov.Set)
-		closeBtn.Children(func() {
-			glassGlyph(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: ink})
-		})
-		closeBtn.OnClick(act(func() { d.zoom = false }))
 	})
 }
 

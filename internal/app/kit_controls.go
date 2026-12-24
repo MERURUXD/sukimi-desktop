@@ -29,7 +29,6 @@ type kitButtonOpts struct {
 	Loading    bool    // Loading displays a spinner and disables clicks.
 	Disabled   bool
 	DisabledFn func() bool
-	GlassInk   bool // A non-glass control placed on glass still adapts its ink to the local glass backdrop.
 	Tooltip    string
 	Label      string        // Accessible label; defaults to the visible text.
 	Text       func() string // Dynamic text replaces the supplied label when present.
@@ -172,7 +171,6 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 	if opts.Icon != nil || opts.TrailIcon != nil {
 		b.OnHover(hovered.Set)
 	}
-	glassInk := opts.Variant == btnGlass || opts.GlassInk
 	b.Children(func() {
 		if opts.Loading {
 			spinnerColored(fg).Style(style.Width(iconSize), style.Height(iconSize), style.NoShrink(true))
@@ -181,7 +179,7 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 			if opts.Variant == btnGhost && !opts.On && !off {
 				op = 0.78
 			}
-			controlGlyph(glassInk, opts.Icon, iconSize, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: op, Disabled: off})
+			animIcon(opts.Icon, iconSize, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: op, Disabled: off})
 		}
 		var label ui.Element
 		switch {
@@ -191,26 +189,16 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 			label = ui.Text(text)
 		}
 		if opts.Text != nil || text != "" {
-			if glassInk {
-				applyGlassInk(label)
-			}
 			label.Style(style.FontSize(fontBody), style.FontWeight(weight), style.TextColor(fg), style.SingleLine(true))
 			if opts.Shrink {
 				label.Style(style.MinWidth(0), style.Shrink(1))
 			}
 		}
 		if opts.TrailIcon != nil {
-			controlGlyph(glassInk, opts.TrailIcon, 14, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: 0.60, Disabled: off})
+			animIcon(opts.TrailIcon, 14, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: 0.60, Disabled: off})
 		}
 	})
 	return b
-}
-
-func controlGlyph(onGlass bool, icon *ui.SVG, size float32, opts iconAnimOpts) ui.Element {
-	if onGlass {
-		return glassGlyph(icon, size, opts)
-	}
-	return animIcon(icon, size, opts)
 }
 
 // primaryStateColor blends solid fills toward the canvas on hover and press: black lightens, white darkens, and cover colors soften.
@@ -341,12 +329,12 @@ func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 				op = 0.28
 			}
 		}
-		controlGlyph(opts.Variant == btnGlass || opts.GlassInk, icon, iconSize, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: op, Disabled: off})
+		animIcon(icon, iconSize, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: op, Disabled: off})
 	})
 	return b
 }
 
-// glassIconButton centralizes standalone overlay-header actions, including motion, adaptive ink, and hit area.
+// glassIconButton centralizes standalone overlay-header actions, including motion and hit area.
 func glassIconButton(key, label string, icon *ui.SVG, size, iconSize float32) ui.Element {
 	c := ui.Current()
 	hovered := ui.NewSignal(false)
@@ -366,7 +354,7 @@ func glassIconButton(key, label string, icon *ui.SVG, size, iconSize float32) ui
 	})
 	b.OnHover(hovered.Set)
 	b.Children(func() {
-		glassGlyph(icon, iconSize, iconAnimOpts{Hovered: hovered.Get})
+		animIcon(icon, iconSize, iconAnimOpts{Hovered: hovered.Get})
 	})
 	return b
 }

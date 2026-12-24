@@ -438,12 +438,12 @@ func (a *app) workSourcesView(d *detail, m locales.Messages) {
 		case w.loadErr != nil:
 			problemLine(m.WorkLoadFailed(errorDetail(m, w.loadErr)), act(func() { a.refreshWorkDetail(d) }))
 		case !w.supported:
-			emptyBlock(m.WorkUnavailable(), "")
+			panelEmpty(m.WorkUnavailable(), "")
 		default:
 			members := workSheetMembers(w)
 			multi := len(members) > 1
 			if multi {
-				ui.Text(m.WorkSourcesCount(len(members))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(-6, 8, 0, 8))
+				ui.Text(m.WorkSourcesCount(len(members))).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(-6, 8, 0, 8))
 			}
 			workList(func() {
 				if len(members) == 0 {
@@ -465,7 +465,7 @@ func (a *app) workSourcesView(d *detail, m locales.Messages) {
 				workAddRow(m.WorkLinkMore(), act(func() { a.startWorkLink(d) }))
 			} else {
 				workAddRow(m.WorkSearchOtherSources(), act(func() { a.startWorkLink(d) }))
-				ui.Text(m.WorkLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(0, 8))
+				ui.Text(m.WorkLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(panelMuted()), style.Margin(0, 8))
 			}
 			// A group with one member can still be dissolved.
 			if w.work.ID != 0 {
@@ -612,10 +612,10 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 				}
 			})
 			if info != "" {
-				ui.Text(info).TooltipTruncated().Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+				ui.Text(info).TooltipTruncated().Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true), style.MinWidth(0))
 			}
 			if meta != "" {
-				ui.Text(meta).TooltipTruncated().Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+				ui.Text(meta).TooltipTruncated().Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true), style.MinWidth(0))
 			}
 		})
 		if !grouped {
@@ -664,7 +664,7 @@ func (a *app) workCandidateRow(d *detail, cand *manga, m locales.Messages) {
 					kitBadge(m.WorkVariantTitle(), toneNeutral)
 				}
 			})
-			ui.Text(info).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+			ui.Text(info).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true), style.MinWidth(0))
 		})
 		if w.linking == cand.id {
 			spinner().Label(m.WorkLinking()).Style(style.Width(14), style.Height(14))
@@ -711,7 +711,7 @@ func workSourceButton(key int, title, info string, disabled bool, click func()) 
 	row.Children(func() {
 		ui.Text(title).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0))
 		if info != "" {
-			ui.Text(info).TooltipTruncated().Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+			ui.Text(info).TooltipTruncated().Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true), style.MinWidth(0))
 		}
 	}).OnClick(click)
 }
@@ -735,7 +735,7 @@ func (a *app) workUnlinkView(d *detail, m locales.Messages) {
 			name = workSourceName(sum.SourceName, sum.SourceID)
 		}
 	}
-	ui.Text(m.WorkUnlinkPrimaryHint()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(-6, 8, 0, 8))
+	ui.Text(m.WorkUnlinkPrimaryHint()).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(-6, 8, 0, 8))
 	ui.RadioGroup(func() {
 		for _, sum := range workSheetMembers(w) {
 			if sum.ID == w.unlinkID {
@@ -744,7 +744,7 @@ func (a *app) workUnlinkView(d *detail, m locales.Messages) {
 			kitRadioRow("primary-"+strconv.Itoa(sum.ID), &w.unlinkPick, sum.ID, workMemberTitle(sum, m), workSourceName(sum.SourceName, sum.SourceID), false)
 		}
 	}).Style(style.Gap(2))
-	ui.Text(m.WorkUnlinkKeeps(name)).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(0, 8))
+	ui.Text(m.WorkUnlinkKeeps(name)).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(panelMuted()), style.Margin(0, 8))
 	ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 		softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
 		kitButton(m.WorkUnlinkSource(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}).
@@ -1059,7 +1059,7 @@ func (a *app) workActivityView(d *detail, m locales.Messages) {
 		}
 		switch {
 		case errors.Is(activity.historyErr, backend.ErrNotSupported):
-			emptyBlock(m.WorkActivityUnavailable(), "")
+			panelEmpty(m.WorkActivityUnavailable(), "")
 		default:
 			if activity.statsErr != nil {
 				problemLine(m.WorkLoadFailed(errorDetail(m, activity.statsErr)), act(func() { a.showWorkActivity(d) }))
@@ -1074,7 +1074,7 @@ func (a *app) workActivityView(d *detail, m locales.Messages) {
 					metrics = append(metrics, m.WorkActivityPages(int(totals.UniquePages)))
 				}
 				ui.Text(strings.Join(metrics, " · ")).
-					Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(0, 8))
+					Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(0, 8))
 			}
 			if len(activity.items) > 0 {
 				workList(func() {
@@ -1094,7 +1094,7 @@ func (a *app) workActivityView(d *detail, m locales.Messages) {
 			case activity.historyErr != nil:
 				problemLine(m.WorkLoadFailed(errorDetail(m, activity.historyErr)), act(func() { a.loadWorkActivity(d, activity) }))
 			case len(activity.items) == 0:
-				emptyBlock(m.WorkNoHistory(), "")
+				panelEmpty(m.WorkNoHistory(), "")
 			case activity.cursor != "":
 				softPill(m.WorkMoreHistory()).OnClick(act(func() { a.loadWorkActivity(d, activity) }))
 			}

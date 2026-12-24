@@ -66,7 +66,7 @@ func (p *homePage) homeEditButton() {
 		ui.Show(live(func() bool { return !p.editing }), func() {
 			onPage(func() {
 				glassButton(ui.ButtonBase().Key("homeEdit").Label(m.HomeEdit()).Style(style.Height(ctrlH), style.Padding(0, 16), style.Radius(ctrlR)), ui.Untrack(c.Theme), false).
-					Children(func() { glassText(m.HomeEdit()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
+					Children(func() { ui.Text(m.HomeEdit()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
 					OnClick(act(p.toggleHomeEdit))
 			})
 		})
@@ -99,8 +99,8 @@ func (a *app) homeBar() {
 					addHov := ui.NewSignal(false)
 					add.OnHover(addHov.Set)
 					add.Children(func() {
-						glassGlyph(iconPlus, 14, iconAnimOpts{Hovered: addHov.Get})
-						glassText(m.HomeAddWidget()).Style(style.FontSize(fontBody), style.SingleLine(true))
+						animIcon(iconPlus, 14, iconAnimOpts{Hovered: addHov.Get})
+						ui.Text(m.HomeAddWidget()).Style(style.FontSize(fontBody), style.SingleLine(true))
 					}).OnClick(act(func() { p.adding = !p.adding }))
 					solidFace(ui.ButtonBase().Key("homeDone").Label(m.HomeFinishEditing()).Style(style.Height(barBtn), style.Padding(0, 18), style.Radius(barBtn/2)), style.Palette.Accent, barBtn/2).
 						Children(func() {
@@ -167,7 +167,7 @@ func (a *app) homeAddPanel(p *homePage) {
 			},
 			body: func() {
 				ui.Show(live(func() bool { return len(a.homeAdds()) == 0 }), func() {
-					ui.Text(m.HomeAllWidgetsAdded()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(8))
+					ui.Text(m.HomeAllWidgetsAdded()).Style(style.FontSize(fontBody), style.TextColor(panelMuted()), style.Padding(8))
 				})
 				ui.Show(live(func() bool { return len(a.homeAdds()) > 0 }), func() {
 					ui.ScrollView().Key("homeAddList").Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
@@ -748,7 +748,7 @@ func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, frame *
 			style.Radius(homeRemoveD/2), style.Align(style.Center), style.Justify(style.Center), style.ZIndex(2))
 	removeHov := ui.NewSignal(false)
 	rm.OnHover(removeHov.Set)
-	navGlass(rm).Children(func() { glassGlyph(iconMinus, 12, iconAnimOpts{Hovered: removeHov.Get}) }).
+	navGlass(rm).Children(func() { animIcon(iconMinus, 12, iconAnimOpts{Hovered: removeHov.Get}) }).
 		OnClick(act(func() { a.setHomeLayout(home.Hide(a.cfg.Home, def, m.id)) }))
 	span := a.homeSpan(m.id)
 	next := msgs.HomeWidthFull()

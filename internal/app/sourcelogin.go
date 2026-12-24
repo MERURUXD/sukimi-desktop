@@ -126,7 +126,7 @@ func (a *app) sourceLoginForm(p *sourcePreferences) {
 		ui.Column().Key("source-login").Style(style.Padding(10, 0), style.Gap(10)).Children(func() {
 			ui.Column().Style(style.Gap(2)).Children(func() {
 				ui.Text(m.BrowseSourceAccount()).Style(style.FontSize(fontBody), style.FontWeight(500))
-				ui.Text(m.BrowseSourceAccountHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
+				ui.Text(m.BrowseSourceAccountHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(panelMuted()), style.Wrap(true))
 			})
 			for i := range p.login {
 				f := &p.login[i]

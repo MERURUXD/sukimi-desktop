@@ -77,9 +77,7 @@ func TestVisibleTextUsesCatalog(t *testing.T) {
 			}
 		case "Label", "Tooltip", "Placeholder":
 		default:
-			if id, ok := call.Fun.(*ast.Ident); !ok || id.Name != "glassText" {
-				return
-			}
+			return
 		}
 		lit, ok := call.Args[0].(*ast.BasicLit)
 		if !ok || lit.Kind != token.STRING {
@@ -95,6 +93,56 @@ func TestVisibleTextUsesCatalog(t *testing.T) {
 		}
 		t.Errorf("%s displays %q directly; visible copy should come from the message catalog", pos, s)
 	})
+}
+
+// The page's TextMuted is too faint on glass. Text there uses glassMuted on clear bars and panelMuted on panels.
+func TestGlassAvoidsPageMutedInk(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") || path == "lab.go" || strings.HasPrefix(path, "lab_") {
+			continue
+		}
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		onGlass := func(n ast.Node) (found bool) {
+			ast.Inspect(n, func(n ast.Node) bool {
+				if call, ok := n.(*ast.CallExpr); ok {
+					id, _ := call.Fun.(*ast.Ident)
+					found = found || id != nil && (id.Name == "navGlass" || id.Name == "panelGlass")
+				}
+				return !found
+			})
+			return found
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			var body ast.Node
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Children" && onGlass(sel.X) {
+				body = call
+			} else if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "openDialog" && onGlass(call) {
+				body = call
+			}
+			if body == nil {
+				return true
+			}
+			ast.Inspect(body, func(n ast.Node) bool {
+				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "TextMuted" {
+					t.Errorf("%s: use glassMuted or panelMuted on glass instead of the page's TextMuted", fset.Position(sel.Pos()))
+				}
+				return true
+			})
+			return false
+		})
+	}
 }
 
 // Package-level ui.ShapeText lacks the theme font and measures the system font, which previously placed segment text too low.
