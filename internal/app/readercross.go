@@ -55,7 +55,7 @@ type crossing struct {
 }
 
 // missed records a failed next-chapter load for the strip's retry action.
-// Do not prefetch it again automatically; retry uses how, and a paged turn past the end can fetch it again.
+// Do not prefetch it again until the server reconnects (retryFailedLoads); retry uses how, and a paged turn past the end can fetch it again.
 type missed struct {
 	to  step
 	err error

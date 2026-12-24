@@ -36,7 +36,9 @@ type page struct {
 	reload          int        // Reload generation; discard results from earlier loads of this page.
 	look            pageLook   // Processing settings used to produce image.
 	loading         bool
-	err             catalogError // While set, block automatic retries until the user retries.
+	err             catalogError // While set, block automatic retries until the user retries, except as errFetch and errShown allow.
+	errFetch        bool         // err came from fetching the bytes, not from processing them.
+	errShown        bool         // err arrived while the page was on screen. A failed prefetch gets one more try when the page is shown.
 	upscaled        *ui.Bitmap
 	upscaleKey      string
 	upscaleDecision upscale.Decision
@@ -1031,7 +1033,8 @@ func (a *app) loadPages() {
 				look.bright, look.warm = int(r.bright), int(r.warm)
 			}
 		}
-		if p.loading || p.err != nil || p.image != nil && p.look == look || p.data != nil && (i < dlo || i > dhi) {
+		retry := shown && p.errFetch && !p.errShown
+		if p.loading || p.err != nil && !retry || p.image != nil && p.look == look || p.data != nil && (i < dlo || i > dhi) {
 			return
 		}
 		busy++
@@ -1052,7 +1055,7 @@ func (a *app) loadPages() {
 func (a *app) loadPage(i int, look pageLook) {
 	r := a.reader
 	p := &r.pages[i]
-	p.loading = true
+	p.loading, p.err = true, nil
 	want, key, base := *p, r.key(*p), r.look
 	ctx, cancel := context.WithCancel(a.readerCtx(r))
 	l := &pageLoad{want.reload, cancel}
@@ -1118,6 +1121,8 @@ func (a *app) loadPage(i int, look pageLook) {
 				} else {
 					p.err = detailOf(err)
 				}
+				first, last := r.shownRange()
+				p.errFetch, p.errShown = !processing, k >= first && k <= last
 				a.loadPages()
 				return
 			}
@@ -1188,6 +1193,27 @@ func (a *app) retryPage(k pageKey) {
 	if i := r.find(k); i >= 0 {
 		r.pages[i].err = nil
 		a.readerMoved()
+	}
+}
+
+// retryFailedLoads reloads what failed while the server was unreachable: page images and the next-chapter prefetch.
+// Images that arrived but could not be processed, and chapter changes the reader asked for, still wait for a retry.
+func (a *app) retryFailedLoads() {
+	r := a.reader
+	if r == nil || len(r.pages) == 0 {
+		return
+	}
+	failed := false
+	for i := range r.pages {
+		if p := &r.pages[i]; p.err != nil && p.errFetch {
+			p.err, failed = nil, true
+		}
+	}
+	if r.miss.to != (step{}) && r.miss.how == joinAppend {
+		r.miss, failed = missed{}, true
+	}
+	if failed {
+		a.readerSettled()
 	}
 }
 
