@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -14,7 +13,7 @@ import (
 func (f *shelfFixture) tabs() []string {
 	f.a.refreshShelf()
 	var out []string
-	for _, t := range f.a.cache.tabs {
+	for _, t := range f.a.shelfTabs() {
 		out = append(out, t.label(zh))
 	}
 	return out
@@ -277,36 +276,5 @@ func TestCoverLeavesShelfWhereItWas(t *testing.T) {
 	w.settle()
 	if len(w.a.coverMoves.gone) != 0 || len(w.a.visible) != 2 {
 		t.Fatalf("left behind %+v, showing %d", w.a.coverMoves.gone, len(w.a.visible))
-	}
-}
-
-// The thumb slides on when a tab appears, vanishes or changes its count.
-func TestTabThumbSurvivesNewTabs(t *testing.T) {
-	var m *capsuleMotion
-	names := ui.NewSignal("a 1|bbbb 2|c 3")
-	sel := 0
-	tt := ui.NewTester(func() {
-		m = newCapsuleMotion()
-		ui.DynamicOn(names.Get, func(v string) {
-			labels := strings.Split(v, "|")
-			capsuleTabsWith(&sel, capsuleTabsOpts{TrailingCount: true, Motion: m}, labels...)
-		})
-	}, 600, 200)
-	setPrefs(tt, ui.Preferences{TextScale: 1})
-	tt.Frame()
-	tt.Frame()
-	from := m.x.Peek()
-	sel = 1
-	names.Set("a 1|bbbb 12|c 3")
-	var way []float32
-	for range 90 {
-		tt.Advance(time.Second / 60)
-		tt.Frame()
-		if x := m.x.Peek(); len(way) == 0 || way[len(way)-1] != x {
-			way = append(way, x)
-		}
-	}
-	if len(way) < 5 || way[0] > from+10 || way[len(way)-1] < from+20 {
-		t.Fatalf("the thumb went from %v through %v; it should slide", from, way)
 	}
 }

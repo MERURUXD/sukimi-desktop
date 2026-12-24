@@ -31,7 +31,7 @@ func TestFavoriteTabListsLibraryMarksAndPinsThem(t *testing.T) {
 	h.fake.SetGlobalMeta("sukimi.favorite.2.1", "1800000000")
 	h.fake.SetGlobalMeta(favoriteKey(2), "坏值")
 	h.connect()
-	h.until("favorites badge", func() bool { return h.tt.HasText(zh.LibraryFavoriteTab(1)) })
+	h.until("favorites badge", func() bool { return h.hasNamed(zh.LibraryFavoriteTab(1)) })
 	if got := visibleIDs(h); len(got) != 3 || got[0] != 3 {
 		t.Fatalf("Favorites were not pinned in All: %v", got)
 	}
@@ -39,8 +39,8 @@ func TestFavoriteTabListsLibraryMarksAndPinsThem(t *testing.T) {
 	h.until("Favorite titles", func() bool { return h.a.shelf.key.kind == shelfFavorite && slices.Equal(visibleIDs(h), []int{3}) })
 	h.fake.SetGlobalMeta(laterKey(1), "1800000000")
 	h.a.loadMarks(marks.Later)
-	h.until("both badges visible", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
-	tabs := h.a.cache.tabs
+	h.until("both badges visible", func() bool { return h.hasNamed(zh.LibraryLaterTab(1)) })
+	tabs := h.a.shelfTabs()
 	kinds := make([]shelfKind, len(tabs))
 	for i, tb := range tabs {
 		kinds[i] = tb.shelf.key.kind
@@ -54,7 +54,7 @@ func TestFavoriteToggleFromDetail(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") && h.a.marksReady(marks.Favorite) })
-	if h.tt.HasText(zh.LibraryFavoriteTab(0)) {
+	if h.hasNamed(zh.LibraryFavoriteTab(0)) {
 		t.Fatal("The tab was visible with no favorites")
 	}
 	h.click("虚构作品 1")
@@ -110,7 +110,7 @@ func TestFavoriteHiddenWithoutAccount(t *testing.T) {
 	h.fake.SetGlobalMeta(favoriteKey(1), "1800000000")
 	h.connect()
 	h.until("library loads normally", func() bool { return len(h.a.visible) == 3 && h.a.marks.noUser })
-	if h.tt.HasText(zh.LibraryFavoriteTab(1)) {
+	if h.hasNamed(zh.LibraryFavoriteTab(1)) {
 		t.Fatal("Favorites were visible without a known account")
 	}
 	if err := h.a.putOnShelf(onFavorite, []int{2}, true, false, nil); !errors.Is(err, errShelfNotReady) {
@@ -146,7 +146,7 @@ func TestFavoriteAwayPromptSkipsShortAbsenceAndOtherAccount(t *testing.T) {
 			left(h.a.cfg)
 			h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
 			h.a.start() // The server is already remembered, so startup connects directly.
-			h.until("updated reading progress", func() bool { return h.a.marksReady(marks.Favorite) && h.tt.HasText(zh.LibraryFavoriteTab(1)) })
+			h.until("updated reading progress", func() bool { return h.a.marksReady(marks.Favorite) && h.hasNamed(zh.LibraryFavoriteTab(1)) })
 			h.settle()
 			if h.a.awayState.shown != 0 || h.a.awayState.since != 0 {
 				t.Fatalf("Unexpected notification: %+v", h.a.awayState)
@@ -160,7 +160,7 @@ func TestFavoriteAwayClearedOnServerSwitch(t *testing.T) {
 	h.a.cfg.LeftAt, h.a.cfg.LeftUser = 1, apitest.UserID
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
 	h.connect()
-	h.until("updated reading progress", func() bool { return h.tt.HasText(zh.LibraryFavoriteTab(1)) })
+	h.until("updated reading progress", func() bool { return h.hasNamed(zh.LibraryFavoriteTab(1)) })
 	h.settle()
 	if h.a.cfg.LeftAt != 0 || h.a.awayState.shown != 0 {
 		t.Fatalf("The departure timestamp from the old server was used after switching servers: %d %d", h.a.cfg.LeftAt, h.a.awayState.shown)
@@ -171,7 +171,7 @@ func TestFavoriteAwayRecordsLeaveAndReloadsOnReturn(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
 	h.connect()
-	h.until("updated reading progress", func() bool { return h.tt.HasText(zh.LibraryFavoriteTab(1)) && !h.a.busy })
+	h.until("updated reading progress", func() bool { return h.hasNamed(zh.LibraryFavoriteTab(1)) && !h.a.busy })
 	h.a.leaveWindow()
 	if h.a.cfg.LeftAt == 0 || h.a.cfg.LeftUser != apitest.UserID {
 		t.Fatalf("The departure timestamp was not recorded: %d %d", h.a.cfg.LeftAt, h.a.cfg.LeftUser)
@@ -243,7 +243,7 @@ func TestBackToWindowReloadsAfterLibraryWrite(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
 	h.connect()
-	h.until("library and marks", func() bool { return h.tt.HasText(zh.LibraryFavoriteTab(1)) && !h.a.busy })
+	h.until("library and marks", func() bool { return h.hasNamed(zh.LibraryFavoriteTab(1)) && !h.a.busy })
 
 	h.a.leaveWindow()
 	h.a.cfg.LeftAt = apitest.FakeManga(1).FetchedAt - 10
@@ -271,7 +271,7 @@ func TestFilterCountOnMarkTabs(t *testing.T) {
 	h.fake.SetGlobalMeta(laterKey(9), "1800000000") // Read Later also shows works outside Library.
 	h.tt.Resize(1400, 700)                          // Both mark tabs must be visible in the category bar so they can be clicked.
 	h.connect()
-	h.until("both badges", func() bool { return h.tt.HasText(zh.LibraryFavoriteTab(1)) && h.tt.HasText(zh.LibraryLaterTab(2)) })
+	h.until("both badges", func() bool { return h.hasNamed(zh.LibraryFavoriteTab(1)) && h.hasNamed(zh.LibraryLaterTab(2)) })
 	for _, tc := range []struct {
 		tab  string
 		want int

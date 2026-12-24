@@ -318,13 +318,13 @@ func TestLibraryLastRemovalStaysOnShelf(t *testing.T) {
 	h.shelvesIdle()
 	shelf, _ := h.a.bookshelf(shelfKey{shelfCategory, 1})
 	h.tt.Advance(time.Second)
-	if h.a.shelf.key != shelf.key || !h.tt.HasText(zh.ShelfEmpty(shelf.name)) || !h.tt.HasText(zh.LibraryCategoryTab(0, shelf.name)) {
+	if h.a.shelf.key != shelf.key || !h.tt.HasText(zh.ShelfEmpty(shelf.name)) || !h.hasNamed(zh.LibraryCategoryTab(0, shelf.name)) {
 		t.Fatalf("the emptied shelf is not shown: %q", h.tt.Texts())
 	}
-	h.click(zh.LibraryAllTab(3))
+	h.click(zh.NavLibrary())
 	h.tt.Advance(time.Second)
 	h.tt.Frame()
-	if h.a.shelf.key != allShelves || !h.tt.HasText("虚构作品 1") || h.tt.HasText(zh.LibraryCategoryTab(0, shelf.name)) {
+	if h.a.shelf.key != allShelves || !h.tt.HasText("虚构作品 1") || h.hasNamed(zh.LibraryCategoryTab(0, shelf.name)) {
 		t.Fatalf("the empty tab outlived its selection: %q", h.tt.Texts())
 	}
 }

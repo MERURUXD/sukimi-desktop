@@ -135,6 +135,8 @@ type app struct {
 	shelfList            legacyListState
 	shelfCols            int
 	shelfBar             pageBar
+	sideShelf            sideShelfState
+	tabCache             tabCache
 	shelfSearch          ui.Element
 	coverJobs            chan<- coverJob
 	offlineCoverJobs     chan<- offlineCoverJob
@@ -429,6 +431,7 @@ func (a *app) resetSession() {
 	a.shelf.query, a.shelf.key = "", allShelves
 	a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, false, popMotion{}, false, nil
 	a.shelfBar = pageBar{}
+	a.sideShelf, a.tabCache = sideShelfState{}, tabCache{}
 	a.libraryWriting, a.libraryPending = false, false
 	a.libraryAdd = nil
 	a.categoryManager = nil

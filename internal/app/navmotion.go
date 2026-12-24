@@ -47,8 +47,8 @@ func navGlyph(t *ui.Theme, item ui.Element, m *navMotion, x, y float32, on, focu
 	navGlyphLive(t, nil, m, x, y, func() bool { return on }, func() bool { return focused })
 }
 
-func navGlyphLive(t *ui.Theme, hovered func() bool, m *navMotion, x, y float32, on, focused func() bool) {
-	animIcon(m.whole, navGlyphSize, iconAnimOpts{
+func navGlyphLive(t *ui.Theme, hovered func() bool, m *navMotion, x, y float32, on, focused func() bool) ui.Element {
+	return animIcon(m.whole, navGlyphSize, iconAnimOpts{
 		Hovered: hovered,
 		Active:  on,
 		// Ink depends on window activation. A value captured at build would diverge from the native icon after SetWindowActive.
