@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
 	"github.com/egoist/mygo/ui"
 )
@@ -101,6 +102,24 @@ func TestShelfUndoLeavesLibraryAgain(t *testing.T) {
 	if f.a.mangaByID(9) != nil {
 		t.Fatal("undo left the work in the library")
 	}
+}
+
+// Undoing a removal puts every work back with the time it was first added, or a
+// batch would lose its order on shelves sorted by it.
+func TestShelfUndoKeepsMarkTimes(t *testing.T) {
+	s := newShelfServer()
+	s.marks[marks.Key(marks.Later, 1)] = "100"
+	s.marks[marks.Key(marks.Later, 2)] = "200"
+	f := newShelfFixture(t, s)
+	f.a.section, f.a.shelf.key = sectionLib, onLater
+	f.tap(onLater, 1, 2)
+	f.next(`later 1 "" later 2 ""`).answer <- nil
+	f.idle()
+	f.undoOf(zh.ShelfTaken(2, "稍后再看"))()
+	f.next(`later 1 "100" later 2 "200"`).answer <- nil
+	f.idle()
+	f.stored(onLater, 1, shelves.MatchYes)
+	f.stored(onLater, 2, shelves.MatchYes)
 }
 
 // Undoing the change that added a work to the library must not take it off the
