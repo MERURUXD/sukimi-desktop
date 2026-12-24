@@ -32507,6 +32507,30 @@ func (msgs Messages) SettingsGlassReflectHint() string {
 	return Catalog.Format(msgs.locale, "settingsGlassReflectHint", nil)
 }
 
+// SettingsTopBlur says "顶部渐进模糊"
+// in the language the app shows.
+func SettingsTopBlur() string {
+	return Catalog.Say("settingsTopBlur", nil)
+}
+
+// SettingsTopBlur says "顶部渐进模糊"
+// in the language of msgs.
+func (msgs Messages) SettingsTopBlur() string {
+	return Catalog.Format(msgs.locale, "settingsTopBlur", nil)
+}
+
+// SettingsTopBlurHint says "内容滚到窗口顶部时逐渐模糊，关闭后只变淡"
+// in the language the app shows.
+func SettingsTopBlurHint() string {
+	return Catalog.Say("settingsTopBlurHint", nil)
+}
+
+// SettingsTopBlurHint says "内容滚到窗口顶部时逐渐模糊，关闭后只变淡"
+// in the language of msgs.
+func (msgs Messages) SettingsTopBlurHint() string {
+	return Catalog.Format(msgs.locale, "settingsTopBlurHint", nil)
+}
+
 // LabNavIcons says "图标"
 // in the language the app shows.
 func LabNavIcons() string {

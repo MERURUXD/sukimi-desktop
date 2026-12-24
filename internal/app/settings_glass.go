@@ -39,5 +39,11 @@ func (a *app) glassSettings() {
 					a.saveConfig()
 				}))
 		})
+		settingSwitch(m.SettingsTopBlur(), m.SettingsTopBlurHint(),
+			live(func() bool { return a.cfg.TopBlur }), nil,
+			act1(func(v bool) {
+				a.cfg.TopBlur = v
+				a.saveConfig()
+			}))
 	})
 }

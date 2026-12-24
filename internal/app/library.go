@@ -1047,7 +1047,6 @@ func unreadLineText(label string, hasUnread bool) ui.Element {
 var (
 	islandSpring = webSpring(320*time.Millisecond, 0.08)
 	islandFade   = ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}
-	topScrimFade = ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut}
 )
 
 type (
@@ -1057,7 +1056,7 @@ type (
 
 func (a *app) pageScrim(section string) {
 	listScrim := func(bar *pageBar, list *legacyListState) {
-		topEdgeScrimLive("list-scrim", live(func() bool { return bar.stuck(list) }))
+		topEdgeScrim("list-scrim", live(func() bool { return bar.stuck(list) }), live(func() bool { return a.cfg.TopBlur }))
 	}
 	switch section {
 	case sectionLib:
@@ -1095,32 +1094,6 @@ func (a *app) pageScrim(section string) {
 		q := a.downloads
 		listScrim(&q.bar, &q.list)
 	}
-}
-
-func topEdgeScrimLive(key string, show func() bool) {
-	reduce := kitPrefs().ReduceMotion
-	alpha := ui.NewAnimated(boolF(ui.Untrack(show)), topScrimFade)
-	ui.Watch(show, func(v, _ bool) {
-		target := boolF(v)
-		if reduce {
-			alpha.Jump(target)
-		} else {
-			alpha.Set(target)
-		}
-	})
-	bg := style.Palette.Background
-	ui.Box().Key(key).IgnoreInput(true).Style(
-		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(dragH+20),
-		style.Opacity(func() float32 { return clamp01(alpha.Get()) }),
-		ui.GradientFill(ui.LinearGradient{
-			Angle: 180,
-			Stops: []ui.GradientStop{
-				{Color: bg.Alpha(0.76), At: 0},
-				{Color: bg.Alpha(0.34), At: 0.52},
-				{Color: bg.Alpha(0), At: 1},
-			},
-		}),
-	)
 }
 
 // Show the glass island when the page toolbar scrolls out of view.
