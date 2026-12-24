@@ -597,9 +597,6 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 		case !missing:
 			mg = a.workManga(sum)
 		}
-		if mg != nil {
-			a.wantCover(mg)
-		}
 		a.workMiniCover(mg, 36, 48)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
@@ -649,7 +646,6 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 // Render a library candidate whose title matched after traditional/simplified normalization.
 func (a *app) workCandidateRow(d *detail, cand *manga, m locales.Messages) {
 	w := d.work
-	a.wantCover(cand)
 	source := workSourceName(cand.sourceName, cand.source)
 	info := source
 	if cand.total > 0 {
