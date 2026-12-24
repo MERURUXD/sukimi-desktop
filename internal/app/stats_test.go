@@ -72,6 +72,9 @@ func TestShikiStatsPage(t *testing.T) {
 	h.tt.Frame()
 	h.click("星海 " + zh.StatsDurationM(20))
 	h.until("manga details", func() bool { return h.a.detail != nil && h.a.detail.m.title == "星海" })
+	if d := h.a.detail; d.slot != "top:"+strconv.Itoa(d.m.id) || d.slotR != 4 {
+		t.Errorf("wrong return cover: %q radius %v", d.slot, d.slotR)
+	}
 }
 
 // With no reading-session backend, rank by finished chapters from history; reading time is unavailable.
@@ -231,6 +234,9 @@ func TestShikiStatsWorks(t *testing.T) {
 	h.until("manga list", func() bool { return p.works != nil })
 	h.click("星海 " + zh.StatsDurationM(15) + " " + zh.HomeChapters(3))
 	h.until("manga details", func() bool { return h.a.detail != nil && h.a.detail.m.title == "星海" })
+	if d := h.a.detail; d.slot != "work:"+strconv.FormatInt(h.a.rsWorksShown(p)[0].key, 10) || d.slotR != 4 {
+		t.Errorf("wrong return cover: %q radius %v", d.slot, d.slotR)
+	}
 }
 
 // When no personal grouping is available, map sessions through library work cards to agree with work-based rankings.
