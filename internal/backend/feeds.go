@@ -89,6 +89,9 @@ type Watcher struct {
 	// invalidates everything like a reconnect. It is optional and is called
 	// from the watching goroutine.
 	Loaded func() bool
+	// Reconnect asks Watch to drop the current stream and reconnect immediately
+	// without backoff, e.g. after system wake when a TCP socket may be half-open.
+	Reconnect <-chan struct{}
 }
 
 // Change is an invalidation event; several categories can be present at once.

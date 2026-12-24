@@ -66,6 +66,7 @@ type selfUpdate struct {
 	running     bool   // An Install goroutine has not reported back yet.
 	notified    string // The last version announced by a background check.
 	timer       *time.Timer
+	nextAt      time.Time // Wall-clock target for the next scheduled background check.
 }
 
 func (c *config) updateChannel() string {
@@ -135,10 +136,28 @@ func (a *app) scheduleUpdateCheck(after time.Duration) {
 		u.timer.Stop()
 		u.timer = nil
 	}
+	u.nextAt = time.Time{}
 	if !a.devUpdates() || !a.cfg.updateAutoCheck() || a.quitting != quitRunning {
 		return
 	}
+	if after < 0 {
+		after = 0
+	}
+	u.nextAt = a.wallNow().Add(after)
 	u.timer = time.AfterFunc(after, func() { a.post(a.backgroundUpdateCheck) })
+}
+
+func (a *app) resumeUpdateCheck() {
+	u := a.selfUpdate
+	if u == nil || u.nextAt.IsZero() || !a.devUpdates() || !a.cfg.updateAutoCheck() || a.quitting != quitRunning {
+		return
+	}
+	now := a.wallNow()
+	if !now.Before(u.nextAt) {
+		a.backgroundUpdateCheck()
+		return
+	}
+	a.scheduleUpdateCheck(u.nextAt.Sub(now))
 }
 
 func (a *app) stopUpdates() {
@@ -147,6 +166,7 @@ func (a *app) stopUpdates() {
 			u.timer.Stop()
 			u.timer = nil
 		}
+		u.nextAt = time.Time{}
 		if u.cancel != nil {
 			u.cancel()
 		}

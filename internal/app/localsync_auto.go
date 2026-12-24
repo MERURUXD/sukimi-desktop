@@ -35,12 +35,16 @@ type autoSync struct {
 	cancel  context.CancelFunc
 	// dirty records a synced local write since the current or last round
 	// began. Shiki computes the delta itself; this only schedules the round.
-	dirty   bool
-	writeAt int // Token of the pending post-write round.
-	tickAt  int // Token of the pending interval or retry round.
-	retries int
-	lastOK  time.Time
-	failed  bool
+	dirty      bool
+	writeAt    int // Token of the pending post-write round.
+	tickAt     int // Token of the pending interval or retry round.
+	writeTimer *time.Timer
+	tickTimer  *time.Timer
+	writeDue   time.Time // Wall-clock target for the pending post-write round.
+	tickDue    time.Time // Wall-clock target for the pending interval or retry round.
+	retries    int
+	lastOK     time.Time
+	failed     bool
 	// paused waits for the user to confirm the destination again. Background
 	// rounds never send consent.
 	paused bool
@@ -91,14 +95,27 @@ func (a *app) syncRunner() *autoSync {
 	return r
 }
 
+func (r *autoSync) clearTimers() {
+	r.writeAt++
+	r.tickAt++
+	if r.writeTimer != nil {
+		r.writeTimer.Stop()
+		r.writeTimer = nil
+	}
+	if r.tickTimer != nil {
+		r.tickTimer.Stop()
+		r.tickTimer = nil
+	}
+	r.writeDue, r.tickDue = time.Time{}, time.Time{}
+}
+
 func (a *app) stopSyncRunner() {
 	r := a.syncAuto
 	if r == nil {
 		return
 	}
 	a.syncAuto = nil
-	r.writeAt++
-	r.tickAt++
+	r.clearTimers()
 	if r.cancel != nil {
 		r.cancel()
 	}
@@ -112,8 +129,7 @@ func (a *app) syncSaved(r *autoSync, c syncConnection, launch bool) {
 		r.paused, r.failed, r.retries, r.lastOK = false, false, 0, time.Time{}
 	}
 	r.conn, r.loaded = c, true
-	r.writeAt++
-	r.tickAt++
+	r.clearTimers()
 	if !r.auto() {
 		if r.running && !r.manual {
 			r.cancel()
@@ -152,34 +168,76 @@ func (a *app) readerClosedSync() {
 }
 
 func (a *app) syncSoon(r *autoSync) {
+	a.syncSoonAfter(r, syncAfterWrite)
+}
+
+func (a *app) syncSoonAfter(r *autoSync, wait time.Duration) {
+	if r.writeTimer != nil {
+		r.writeTimer.Stop()
+		r.writeTimer = nil
+	}
+	if wait < 0 {
+		wait = 0
+	}
 	r.writeAt++
 	token := r.writeAt
-	a.syncAfter(r, syncAfterWrite, func() {
+	r.writeDue = a.wallNow().Add(wait)
+	r.writeTimer = a.syncAfter(r, wait, func() {
 		if r.writeAt == token {
+			r.writeTimer, r.writeDue = nil, time.Time{}
 			a.autoSyncRun(r)
 		}
 	})
 }
 
 func (a *app) syncTick(r *autoSync, wait time.Duration) {
+	if r.tickTimer != nil {
+		r.tickTimer.Stop()
+		r.tickTimer = nil
+	}
+	if wait < 0 {
+		wait = 0
+	}
 	r.tickAt++
 	token := r.tickAt
-	a.syncAfter(r, wait, func() {
+	r.tickDue = a.wallNow().Add(wait)
+	r.tickTimer = a.syncAfter(r, wait, func() {
 		if r.tickAt == token {
+			r.tickTimer, r.tickDue = nil, time.Time{}
 			a.autoSyncRun(r)
 		}
 	})
 }
 
-func (a *app) syncAfter(r *autoSync, wait time.Duration, fn func()) {
+func (a *app) syncAfter(r *autoSync, wait time.Duration, fn func()) *time.Timer {
 	gen := a.gen
-	time.AfterFunc(wait, func() {
+	return time.AfterFunc(wait, func() {
 		a.post(func() {
 			if gen == a.gen && a.syncAuto == r {
 				fn()
 			}
 		})
 	})
+}
+
+// resumeAutoSync checks wall-clock deadlines after system wake so timers paused during sleep
+// either fire immediately when overdue or re-arm for their remaining wall-clock time.
+func (a *app) resumeAutoSync() {
+	r := a.syncAuto
+	if r == nil || !r.auto() || r.paused || r.running {
+		return
+	}
+	now := a.wallNow()
+	if (!r.writeDue.IsZero() && !now.Before(r.writeDue)) || (!r.tickDue.IsZero() && !now.Before(r.tickDue)) {
+		a.autoSyncRun(r)
+		return
+	}
+	if !r.writeDue.IsZero() {
+		a.syncSoonAfter(r, r.writeDue.Sub(now))
+	}
+	if !r.tickDue.IsZero() {
+		a.syncTick(r, r.tickDue.Sub(now))
+	}
 }
 
 func (a *app) autoSyncRun(r *autoSync) {
@@ -196,8 +254,7 @@ func (a *app) syncRound(r *autoSync, c syncConnection, confirm, manual bool, pro
 	}
 	ctx, cancel := context.WithCancel(a.sessionCtx)
 	r.running, r.manual, r.cancel, r.dirty = true, manual, cancel, false
-	r.writeAt++
-	r.tickAt++
+	r.clearTimers()
 	host, cfg := r.host, connect.SyncYomiConfig{URL: c.URL, Token: c.Token, Confirm: confirm}
 	a.later(func() func() {
 		err := host.SyncYomi(ctx, cfg, func(stage string) {

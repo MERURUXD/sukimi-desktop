@@ -181,7 +181,19 @@ func Run() {
 		win.OnMinimize(leave)
 		win.OnShow(func() { dialogParentVisible.Store(true); back() })
 		win.OnRestore(func() { dialogParentVisible.Store(true); back() })
-		win.OnClosed(func() { dialogParentVisible.Store(false) })
+		offPower := []func(){
+			mygo.Power.OnSuspend(func() { win.Update(act(a.onSystemSuspend)) }),
+			mygo.Power.OnResume(func() { win.Update(act(a.onSystemResume)) }),
+			mygo.Power.OnLockScreen(func() { win.Update(act(a.onScreenLock)) }),
+			mygo.Power.OnUnlockScreen(func() { win.Update(act(a.onScreenUnlock)) }),
+		}
+		win.OnClosed(func() {
+			dialogParentVisible.Store(false)
+			for _, off := range offPower {
+				off()
+			}
+			offPower = nil
+		})
 		followMaximize(win)
 		followFullScreen(win, a)
 		if iconID := a.cfg.appIcon(); iconID != buildIcon {
