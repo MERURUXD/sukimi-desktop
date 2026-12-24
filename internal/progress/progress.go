@@ -25,9 +25,11 @@ type Chapter struct {
 
 // Write omits the read field when Read is false.
 type Write struct {
+	Manga   int // Owner of Chapter, needed only to resend a failed write.
 	Chapter int
 	Page    int
 	Read    bool
+	At      int64 // Reading time in Unix seconds for a resent write; zero means the time it is saved.
 }
 
 func At(c Chapter, page int, end bool) (Write, bool) {
@@ -137,7 +139,8 @@ func (s *Syncer) Unsent() []Write {
 			out = append(out, w)
 			continue
 		}
-		out[i] = Write{Chapter: w.Chapter, Page: w.Page, Read: out[i].Read || w.Read}
+		w.Read = w.Read || out[i].Read
+		out[i] = w
 	}
 	return out
 }
@@ -167,7 +170,7 @@ func (s *Syncer) enqueue(w Write) {
 	}
 	for i := start; i < len(s.queue); i++ {
 		if q := &s.queue[i]; q.Chapter == w.Chapter {
-			q.Page, q.Read = w.Page, q.Read || w.Read
+			q.Page, q.Read, q.At = w.Page, q.Read || w.Read, w.At
 			return
 		}
 	}

@@ -52,14 +52,14 @@ func TestEndTitleByStatus(t *testing.T) {
 		{"状态未知", d(backend.StatusUnknown, true), endLast, 0, 0},
 	} {
 		last := step{c.d, len(c.d.chapters)}
-		e := (&reader{}).endOf(last)
+		e := (&reader{}).endOf(last, false)
 		if e.title != c.want || e.unread != c.unread || e.first.id != c.first || e.read != len(c.d.chapters)-c.unread {
 			t.Errorf("%s: heading %d, %d unread chapters, first unread %d, %d read chapters", c.what, e.title, e.unread, e.first.id, e.read)
 		}
 	}
 	gone := d(backend.StatusCompleted, true, false, false)
 	gone.chapters[1].missing = true
-	if e := (&reader{}).endOf(step{gone, 3}); e.title != endSeries || e.unread != 0 {
+	if e := (&reader{}).endOf(step{gone, 3}, false); e.title != endSeries || e.unread != 0 {
 		t.Errorf("a chapter no longer on the source should not count as unread: heading %d, %d unread chapters", e.title, e.unread)
 	}
 }
@@ -72,7 +72,7 @@ func TestEndFirstUnreadReadable(t *testing.T) {
 	b := &detail{m: labManga(9302, "虚构作品 连载版"), chapters: labChapters(9302, labNumbered("第 %d 话", 1, 3), 0, nil)}
 	d := labWork([]*detail{a, b}, []string{"竹林书屋", "纸上书店"})
 	r := &reader{home: d, rt: &route{home: d}}
-	e := r.endOf(step{a, a.chapters[2].id})
+	e := r.endOf(step{a, a.chapters[2].id}, false)
 	if e.title != endFinal || e.unread != 1 || e.first.d != b || e.first.chapter().name != "第 2 话" {
 		t.Fatalf("heading %d, %d unread chapters, first unread chapter is %d of %q", e.title, e.unread, e.first.d.m.id, e.first.chapter().name)
 	}

@@ -75,7 +75,7 @@ func snapOfDetail(d *detail) detailSnap {
 
 // patchDetailSnap applies confirmed changes to a snapshot when the title has no open detail.
 // A final write can arrive after closing a reader opened directly from Updates or History.
-func (a *app) patchDetailSnap(manga int, ids []int, change func(*chapter)) {
+func (a *app) patchDetailSnap(manga int, ids []int, past int64, change func(*chapter)) {
 	if a.snaps == nil || a.mangaByID(manga) == nil {
 		return
 	}
@@ -83,7 +83,7 @@ func (a *app) patchDetailSnap(manga int, ids []int, change func(*chapter)) {
 	a.snaps.Update(a.snaps.Ticket(), detailSnapName(manga), a.account, detailSnapVersion(a.kind()), &s, func() bool {
 		d := &detail{}
 		s.fill(d)
-		touched := applyChapterChange(d, ids, change)
+		touched := applyChapterChange(d, ids, past, change)
 		if touched {
 			s = snapOfDetail(d)
 		}
@@ -92,14 +92,18 @@ func (a *app) patchDetailSnap(manga int, ids []int, change func(*chapter)) {
 }
 
 // applyChapterChange applies a confirmed change to matching chapter IDs and reports whether any matched.
-func applyChapterChange(d *detail, ids []int, change func(*chapter)) bool {
-	touched := false
+// A nonzero past is the time of a reading saved late: it does not displace a last-read chapter read after it.
+func applyChapterChange(d *detail, ids []int, past int64, change func(*chapter)) bool {
+	touched, latest := false, int64(0)
+	if i := d.indexOf(d.lastRead); past != 0 && i >= 0 {
+		latest = d.chapters[i].lastReadAt
+	}
 	for i := range d.chapters {
 		if c := &d.chapters[i]; slices.Contains(ids, c.id) {
 			at := c.lastReadAt
 			change(c)
 			// An updated reading timestamp, unlike a read flag alone, changes the last-read chapter used by the main detail action and Next Chapter.
-			if c.lastReadAt != at {
+			if c.lastReadAt != at && (past == 0 || past >= latest) {
 				d.lastRead = c.id
 			}
 			touched = true

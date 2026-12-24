@@ -90,6 +90,7 @@ func (a *app) markLibrary(ids []int, read bool) {
 				a.fail(a.messages().LibraryMarkFailed(errorDetail(a.messages(), err)))
 				return
 			}
+			a.unsaved.forgetManga(ids) // Including chapters the server already had as marked.
 			if result != nil {
 				for _, u := range result {
 					a.saved(u, byManga[u.Manga], func(ch *chapter) {
