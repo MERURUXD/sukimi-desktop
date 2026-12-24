@@ -128,6 +128,7 @@ func (a *app) loadStatsBook(p *readStatsPage) {
 	a.later(func() func() {
 		var rep backend.StatsReport
 		var reads []statsRead
+		var log *statsLog
 		var err error
 		timed := false
 		if rs, ok := s.(backend.ReadingStats); ok {
@@ -139,6 +140,9 @@ func (a *app) loadStatsBook(p *readStatsPage) {
 		}
 		if !timed && err == nil {
 			reads, err = statsHistory(ctx, s)
+			if err == nil {
+				log = buildStatsLog(nil, reads, loc)
+			}
 		}
 		return func() {
 			if gen != p.gen {
@@ -173,7 +177,7 @@ func (a *app) loadStatsBook(p *readStatsPage) {
 			a.loadStatsSlice(p)
 			sig := statsSigOf(rep.Days)
 			if !timed {
-				p.log, p.sig = a.statsLogOf(nil, reads), sig
+				p.log, p.sig = log, sig
 			} else if p.log == nil || p.log.err != nil || p.sig != sig {
 				a.loadStatsLog(p, sig)
 			}
