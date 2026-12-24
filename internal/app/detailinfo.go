@@ -2371,7 +2371,7 @@ func (a *app) catchUpSheet(d *detail) {
 				// State 1: All chapters read
 				if unread <= 0 {
 					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-						emptyBlock(m.DetailCatchUpAllRead(), m.DetailCatchUpAllReadSub())
+						panelEmpty(m.DetailCatchUpAllRead(), m.DetailCatchUpAllReadSub())
 					})
 					return
 				}
@@ -3472,12 +3472,12 @@ func (a *app) readingTimelineSheet(d *detail) {
 					return
 				case timelineUnsupported:
 					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-						emptyBlock(m.DetailTimelineUnsupported(), "")
+						panelEmpty(m.DetailTimelineUnsupported(), "")
 					})
 					return
 				case timelineEmpty:
 					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-						emptyBlock(m.DetailTimelineEmpty(), "")
+						panelEmpty(m.DetailTimelineEmpty(), "")
 					})
 					return
 				}
@@ -4723,7 +4723,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 
 				if len(bms) == 0 {
 					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-						emptyBlock(m.DetailBookmarksEmpty(), "")
+						panelEmpty(m.DetailBookmarksEmpty(), "")
 					})
 					return
 				}

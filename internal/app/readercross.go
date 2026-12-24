@@ -279,19 +279,19 @@ func (a *app) crossBody(m locales.Messages, v crossView, iconStyle, contentStyle
 	r := a.reader
 	t := ui.Untrack(ui.Current().Theme)
 	muted := func(text string) ui.Element {
-		return glassText(text).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+		return ui.Text(text).Style(style.FontSize(fontBody), style.TextColor(glassMuted()), style.SingleLine(true), style.NoShrink(true))
 	}
 	bold := func(text string) ui.Element {
-		return glassText(text).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
+		return ui.Text(text).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 	}
 	leading := func(draw func()) {
 		ui.Box().Style(iconStyle, style.Margin(0, 0, 0, crossIconMargin), style.NoShrink(true)).IgnoreInput(true).Children(draw)
 	}
 	glyph := func(icon *ui.SVG, col style.Color) {
-		leading(func() { glassGlyph(icon, toastIconSize, iconAnimOpts{Active: playOnce(), Color: col}) })
+		leading(func() { animIcon(icon, toastIconSize, iconAnimOpts{Active: playOnce(), Color: col}) })
 	}
 	button := func(text string, variant kitButtonVariant, trail *ui.SVG, do func()) {
-		kitButton(text, kitButtonOpts{Variant: variant, Size: sizeSM, TrailIcon: trail, GlassInk: variant != btnPrimary}).
+		kitButton(text, kitButtonOpts{Variant: variant, Size: sizeSM, TrailIcon: trail}).
 			Style(contentStyle, style.NoShrink(true)).OnClick(act(do))
 	}
 	name := func(s step) string { return s.chapter().name }
@@ -310,7 +310,7 @@ func (a *app) crossBody(m locales.Messages, v crossView, iconStyle, contentStyle
 		glyph(iconCircleCheck, style.Color{})
 		text(func() {
 			muted(m.ReaderCrossFinished(name(v.from)))
-			glassGlyph(iconArrowRight, 14, iconAnimOpts{Color: style.Palette.TextMuted, Opacity: 0.55, Disabled: true})
+			animIcon(iconArrowRight, 14, iconAnimOpts{Color: glassMuted(), Opacity: 0.55, Disabled: true})
 			bold(name(v.to))
 			from()
 		})
@@ -359,9 +359,9 @@ func (a *app) crossBody(m locales.Messages, v crossView, iconStyle, contentStyle
 	case crossFailed:
 		glyph(iconUpdates, errText(t))
 		ui.Row().Style(contentStyle, style.Gap(6), style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).IgnoreInput(true).Children(func() {
-			glassText(m.ReaderCrossFailed(name(v.to))).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
+			ui.Text(m.ReaderCrossFailed(name(v.to))).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
 			reason := crossReason(m, r.cross.err)
-			glassText(reason).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
+			ui.Text(reason).Style(style.FontSize(fontBody), style.TextColor(glassMuted()), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 		})
 		button(m.CommonRetry(), btnSecondary, nil, a.retryCross)
 		button(m.ReaderCrossExit(), btnGhost, nil, a.closeReader)
@@ -372,7 +372,7 @@ func (a *app) crossBody(m locales.Messages, v crossView, iconStyle, contentStyle
 			say = m.ReaderEndUnsure()
 		}
 		ui.Box().Style(contentStyle, style.MinWidth(0), style.Shrink(1), style.Margin(0, 8, 0, 0)).IgnoreInput(true).Children(func() {
-			glassText(say).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+			ui.Text(say).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 		})
 		// A newer server list requires returning to details; retry cannot swap out the list in this reader. Hide retry while disconnected.
 		ui.Show(live(func() bool { return v.list && a.listNewer(v.from) }), func() {

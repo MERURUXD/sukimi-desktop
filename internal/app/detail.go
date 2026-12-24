@@ -1015,7 +1015,7 @@ func (a *app) descSheet(d *detail) {
 		})
 		meta := joinNonEmpty(" · ", d.author, strings.Join(a.shownTags(d.m.id, d.genres), " · "))
 		if meta != "" {
-			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()))
 		}
 		ui.ScrollView().Style(style.Grow(1), style.Shrink(1), barLane(6, 20)).Children(func() {
 			ui.Text(d.desc).Style(style.FontSize(fontBody), style.LineHeight(24.0/fontBody))

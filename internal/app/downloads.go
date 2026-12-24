@@ -819,7 +819,7 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 				label := m.DownloadsRetryChapter(d.name)
 				onPage(func() {
 					b := glassButton(ui.ButtonBase().Key(btnKey).Label(label).Disabled(live(func() bool { return q.command != nil })).Style(style.Height(30), style.Padding(0, 14), style.Radius(15)), t, false).
-						Children(func() { glassText(m.CommonRetry()).Style(style.FontSize(fontBody)) })
+						Children(func() { ui.Text(m.CommonRetry()).Style(style.FontSize(fontBody)) })
 					onPageRow(b, t, show)
 					b.OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}}) }))
 				})
@@ -874,7 +874,7 @@ func (a *app) downloadsIsland(q *downloads) {
 			if q.running && n[backend.DownloadDownloading] > 0 {
 				return t.Success
 			}
-			return style.Palette.TextMuted
+			return glassMuted()
 		})))
 		ui.Text(m.DownloadsTitle()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 	})
@@ -997,7 +997,7 @@ func (a *app) downloadsTools(q *downloads) {
 		style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
 	), t, false)
 	more.OnHover(func(in bool) { hov = in; moreHov.Set(in) })
-	more.Children(func() { glassGlyph(iconMore, 15, iconAnimOpts{Hovered: moreHov.Get}) })
+	more.Children(func() { animIcon(iconMore, 15, iconAnimOpts{Hovered: moreHov.Get}) })
 	src := popSource{glass: true, hovered: &hov, glyph: func() { ui.Icon(iconMore).Style(style.Width(15), style.Height(15)) }}
 	a.actionMenu("dlmore", more, style.AnchorTopEnd, m.DownloadsQueueActions(), src, func() []menuItem { return a.downloadsMoreItems(q, m) })
 }

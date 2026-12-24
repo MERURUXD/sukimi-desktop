@@ -93,7 +93,7 @@ func (a *app) prefLine(names []string, label string, control func() func() ui.El
 						style.Background(func() style.Color { return kitTokens().Accent }))
 				})
 				if label != "" {
-					glassText(label).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0))
+					ui.Text(label).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0))
 				} else {
 					focusTarget = control()
 				}
@@ -103,7 +103,7 @@ func (a *app) prefLine(names []string, label string, control func() func() ui.El
 			}
 			ui.Show(live(func() bool { s := state(); return s.work && s.over }), func() {
 				tip := m.ReaderPrefRestore(prefValueText(m, a.cfg, names))
-				restore := kitIconButton(tip, iconHistory, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM, Tooltip: tip}).Key("restore")
+				restore := kitIconButton(tip, iconHistory, kitButtonOpts{Variant: btnGhost, Size: sizeSM, Tooltip: tip}).Key("restore")
 				restoreBtn = restore
 				restore.OnClick(act(func() {
 					hadFocus := restore.Focused()

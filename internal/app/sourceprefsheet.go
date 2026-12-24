@@ -62,7 +62,7 @@ func (a *app) sourcePrefsDialog(p *sourcePreferences) {
 						case p.state.err != nil:
 							problemLine(p.state.err(m), act(a.loadSourcePreferences))
 						case len(p.items) == 0 && len(p.login) == 0:
-							emptyBlock(m.BrowseSourcePreferencesEmpty(), "").Style(style.Margin(8, 0))
+							panelEmpty(m.BrowseSourcePreferencesEmpty(), "").Style(style.Margin(8, 0))
 						}
 					})
 					a.sourceLoginForm(p)
@@ -107,7 +107,7 @@ func (a *app) sourcePrefsDialog(p *sourcePreferences) {
 					if p.actionFailed {
 						return errText(t)
 					}
-					return style.Palette.TextMuted
+					return panelMuted()
 				})))
 			})
 		})
@@ -154,7 +154,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 		col.Children(func() {
 			ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(500), style.Wrap(true))
 			ui.Show(func() bool { return summary() != "" }, func() {
-				ui.Text(summary).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
+				ui.Text(summary).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(panelMuted()), style.Wrap(true))
 			})
 		})
 	}

@@ -642,7 +642,7 @@ func (a *app) contButtons(p *homePage, r homeRead, m *manga, tight bool) {
 	a.entryAt(entryHome, goOn, ctrlR)
 	a.registerFocusTarget(readerFocusKey(entryKey(entryHome, m.id)), readerFocusGroup(entryKey(entryHome, m.id)), goOn)
 	glassButton(ui.ButtonBase().Key("detail").Label(msgs.HomeMangaDetails(m.title)).Style(style.Height(ctrlH), style.Padding(0, 14), style.Radius(ctrlR), style.NoShrink(true)), t, false).
-		Children(func() { glassText(msgs.HomeDetails()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
+		Children(func() { ui.Text(msgs.HomeDetails()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
 		OnClick(act(func() { a.openDetailFrom(m, sectionHome) }))
 }
 
@@ -959,7 +959,7 @@ func (a *app) contEmpty(p *homePage, w float32) {
 				}).
 				OnClick(act(func() { a.goTo(sectionLib) }))
 			glassButton(ui.ButtonBase().Key("toBrowse").Label(msgs.HomeBrowseSources()).Style(style.Height(ctrlH), style.Padding(0, 14), style.Radius(ctrlR)), t, false).
-				Children(func() { glassText(msgs.HomeBrowseSources()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
+				Children(func() { ui.Text(msgs.HomeBrowseSources()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
 				OnClick(act(func() { a.goTo(sectionBrowse) }))
 		})
 	})

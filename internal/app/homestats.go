@@ -795,6 +795,7 @@ func heatMonths(s *home.Stats, hidden, weeks int, left float32, ink statsInk) {
 func (a *app) heatTip(s *home.Stats, day func() int, hidden int, boxW func() float32, full float32, ink statsInk) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
+	ink.muted = panelMuted()
 	tip := ui.Column().Key("heatTip").Style(
 		style.Position(style.Absolute), style.Width(heatTipW),
 		style.Left(func() float32 {

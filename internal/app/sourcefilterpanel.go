@@ -224,7 +224,7 @@ func (a *app) sourceFilterPanelWithFocus(p *sourcePage, focusEnd *func(last bool
 		ui.Watch(live(func() *sourceFilter { return formKey().first }), func(_, _ *sourceFilter) { nav.reset() })
 		nav.view(func() {
 			ui.Show(live(func() bool { return len(st.model) == 0 }), func() {
-				emptyBlock(m.BrowseNoFilterConditions(), "")
+				panelEmpty(m.BrowseNoFilterConditions(), "")
 			})
 			ui.DynamicOn(formKey, func(form) {
 				firstItem, lastItem = a.sourceFilterItems(p, nav, st.model, "", nil)
@@ -696,7 +696,7 @@ func (a *app) sourceFilterSort(p *sourcePage, nav *filterDrill, f sourceFilter, 
 					}))
 					row.Children(func() {
 						ui.Show(on, func() {
-							arrow := ui.Icon(iconArrowDown).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(style.Palette.TextMuted))
+							arrow := ui.Icon(iconArrowDown).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(panelMuted()))
 							arrow.Style(style.Rotate(func() float32 {
 								if v := sourceFilterValueAt(p, f, key); v.sort != nil && v.sort.Ascending {
 									return 180

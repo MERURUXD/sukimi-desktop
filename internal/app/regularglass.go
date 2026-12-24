@@ -24,9 +24,6 @@ const (
 //go:embed regular.kage
 var regularSource string
 
-//go:embed glassink.kage
-var glassInkSource string
-
 // edgeDeltaSource is what the colors beside a panel's right edge add to it. It is apart from regular.kage so that one shader
 // can read the backdrop here alone.
 const edgeDeltaSource = `
@@ -75,15 +72,6 @@ var (
 	regularEdgeValues   = sync.Pool{New: func() any { return regularEdgeShader.NewValues() }}
 	regularEdgeUniforms = newRegularUniforms(regularEdgeShader)
 	regularEdgeBackdrop = regularEdgeShader.Uniform("FlatBackdrop")
-
-	glassInkShader      = shader.MustCompile(glassInkSource)
-	glassInkFlatShader  = shader.MustCompile(flatGlassSource(glassInkSource))
-	glassInkEffects     = glassInkEffectsOf(glassInkShader, nil)
-	glassInkFlatEffects = glassInkEffectsOf(glassInkFlatShader, func(v *shader.Values, dark float32) {
-		// Glass keeps the theme's side of mid gray over an opaque surface of the same theme.
-		luma := 1 - dark
-		v.Vec4(glassInkFlatShader.Uniform("FlatBackdrop"), luma, luma, luma, 1)
-	})
 )
 
 // MyGo captures the backdrop for any shader whose source names one of these, even in a comment.
@@ -100,30 +88,11 @@ func flatBackdrop(p vec2) vec4 {
 `
 }
 
-func glassInkEffectsOf(sh *shader.Shader, set func(v *shader.Values, dark float32)) [2]ui.ElementEffect {
-	var fx [2]ui.ElementEffect
-	for dark := range 2 {
-		th := lightTheme
-		if dark == 1 {
-			th = darkTheme
-		}
-		v := sh.NewValues().
-			Float(sh.Uniform("LightInk"), float32(dark)).
-			Float(sh.Uniform("TextLuma"), glassInkColorLuma(th.Text)).
-			Float(sh.Uniform("MutedLuma"), glassInkColorLuma(kitTokensFor(th, false).InkSecondary))
-		if set != nil {
-			set(v, float32(dark))
-		}
-		fx[dark] = sh.Effect(shader.Options{Values: v})
-	}
-	return fx
-}
-
 // flatGround is the opaque single-color surface under the controls being built, or transparent when anything can lie behind them.
 var flatGround style.Color
 
 // onFlat runs build for controls that stay on an opaque surface painted in c, such as the page or a card.
-// Reading the backdrop splits the GPU pass at every label and capsule, on every frame that scrolls them, only to find c again.
+// Reading the backdrop splits the GPU pass at every capsule, on every frame that scrolls them, only to find c again.
 // Controls that build adds later, in a popup or a rebuilt branch, fall outside and read their backdrop as usual.
 func onFlat(c style.Color, build func()) {
 	was := flatGround
@@ -159,59 +128,24 @@ func onPageRow(b ui.Element, t *ui.Theme, hovered func() bool) ui.Element {
 	return b
 }
 
-func glassInkColorLuma(c style.Color) float32 {
-	return (0.2126*float32(c.R) + 0.7152*float32(c.G) + 0.0722*float32(c.B)) / 255
-}
+// Text on glass keeps the theme's side of mid gray, and the glass keeps its own tone away from it (textRoom in regular.kage).
+// Nothing over glass picks its color from the backdrop: labels that decide alone flip one by one as covers or pages pass.
 
-// Apply only to neutral text and icons on glass so panels and body content do not incur a second composition pass.
-func glassText[V ui.StringValue](value V) ui.Element {
-	label := ui.Text(value)
-	applyGlassInk(label)
-	return label
-}
-
-func applyGlassInk(label ui.Element) {
-	setGlassInk(label)
-}
-
-// glassGlyph keeps drawing in an animated child and puts the ink effect on its wrapper; Element.Effect updates for child repaints.
-// Applying the effect directly to a self-drawing animated element can freeze it on the first frame.
-func glassGlyph(icon *ui.SVG, size float32, opts iconAnimOpts) ui.Element {
-	if glassStyleNow != glassRegular {
-		return animIcon(icon, size, opts)
-	}
-	box := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true))
-	box.Children(func() { animIcon(icon, size, opts) })
-	setGlassInk(box)
-	return box
-}
-
-func setGlassInk(label ui.Element) {
-	if glassStyleNow != glassRegular {
-		return
-	}
+// glassMuted is the secondary ink on clear glass, such as floating bars. It is stronger than panelMuted because clear glass
+// may come close to mid gray over a page of the opposite tone.
+func glassMuted() style.Color {
 	prefs := kitPrefs()
-	if prefs.HighContrast || prefs.ReduceTransparency {
-		return
+	if glassStyleNow != glassRegular || prefs.HighContrast || prefs.ReduceTransparency {
+		return panelMuted()
 	}
-	dark := b2i(ui.Untrack(ui.Current().Theme).Dark)
-	if flatGround.A == 255 {
-		label.Effect(glassInkFlatEffects[dark])
-		return
+	if ui.Untrack(ui.Current().Theme).Dark {
+		return style.Hex("#e6e6e6")
 	}
-	label.Effect(glassInkEffects[dark])
+	return style.Hex("#2b2b2b")
 }
 
-// setGlassInkWhen is setGlassInk for a label whose backdrop is flat only while flat reports true.
-func setGlassInkWhen(label ui.Element, flat func() bool) {
-	ui.Effect(func() {
-		ground := style.Color{}
-		if flat() {
-			ground = ui.Untrack(ui.Current().Theme).Background
-		}
-		onFlat(ground, func() { setGlassInk(label) })
-	})
-}
+// panelMuted is the secondary ink on panelGlass and the sidebar. The page's TextMuted is too faint there.
+func panelMuted() style.Color { return kitTokens().InkSecondary }
 
 // Clear controls retain background detail. Gradually increase the main blur above a short side of 64 DIP.
 func regularBlur(size float32) float32 {

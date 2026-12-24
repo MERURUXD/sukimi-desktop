@@ -78,10 +78,10 @@ func (a *app) readerPanelHead() ui.Element {
 	r, m := a.reader, locales.In(c.Locale())
 	var peekBtn ui.Element
 	ui.Row().Style(style.Height(32), style.Gap(2), style.Align(style.Center)).Children(func() {
-		glassText(m.ReaderSettings()).Style(style.FontSize(fontTitle), style.FontWeight(700), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		ui.Text(m.ReaderSettings()).Style(style.FontSize(fontTitle), style.FontWeight(700), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 		// Holding (pointer or Space) only hides the panel. The press stays captured by this button, so releasing over the page never turns it.
 		peek := m.ReaderPeekPage()
-		peekBtn = kitIconButton(peek, iconEye, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM, Tooltip: joinDot(peek, m.ReaderPeekPageHint())}).
+		peekBtn = kitIconButton(peek, iconEye, kitButtonOpts{Variant: btnGhost, Size: sizeSM, Tooltip: joinDot(peek, m.ReaderPeekPageHint())}).
 			// Space only holds a button that takes clicks, so give it a click that does nothing.
 			Key("peek").OnPress(act1(func(down bool) { r.peek = down })).OnClick(func() {})
 		ui.OnCleanup(func() { r.peek = false })
@@ -90,7 +90,7 @@ func (a *app) readerPanelHead() ui.Element {
 			if reloading {
 				label = m.ReaderReloading()
 			}
-			kitIconButton(label, iconRefresh, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM, Disabled: reloading, Tooltip: joinDot(label, m.ReaderReloadChapterHint())}).
+			kitIconButton(label, iconRefresh, kitButtonOpts{Variant: btnGhost, Size: sizeSM, Disabled: reloading, Tooltip: joinDot(label, m.ReaderReloadChapterHint())}).
 				Key("reload").OnClick(act(a.reloadChapter))
 		})
 		ui.DynamicOn(live(func() bool { return len(r.spread()) > 1 }), func(isSpread bool) {
@@ -98,7 +98,7 @@ func (a *app) readerPanelHead() ui.Element {
 			if isSpread {
 				label = m.ReaderSaveSpread()
 			}
-			kitIconButton(label, iconDownloads, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM}).Key("save").OnClick(act(a.savePage))
+			kitIconButton(label, iconDownloads, kitButtonOpts{Variant: btnGhost, Size: sizeSM}).Key("save").OnClick(act(a.savePage))
 		})
 		if a.shell.setFullScreen != nil {
 			ui.DynamicOn(live(a.isFullScreen), func(fullOn bool) {
@@ -106,7 +106,7 @@ func (a *app) readerPanelHead() ui.Element {
 				if fullOn {
 					label, shortcut, icon = m.ReaderExitFullScreen(), m.ReaderExitFullScreenShortcut(), iconRestore
 				}
-				kitIconButton(label, icon, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM, Tooltip: shortcut}).Key("full").OnClick(act(a.toggleFullScreen))
+				kitIconButton(label, icon, kitButtonOpts{Variant: btnGhost, Size: sizeSM, Tooltip: shortcut}).Key("full").OnClick(act(a.toggleFullScreen))
 			})
 		}
 	})
@@ -291,17 +291,16 @@ func (a *app) readerControlsTab() func() ui.Element {
 
 // Keep controls flush in the popup and remove the sidebar insets from group headings.
 func panelGroup(title string) {
-	group := navGroup(ui.Untrack(ui.Current().Theme), title).Style(style.Padding(8, 0, 0))
-	applyGlassInk(group)
+	navGroup(ui.Untrack(ui.Current().Theme), title).Style(style.Padding(8, 0, 0))
 }
 
 func panelHint(s string) {
-	glassText(s).Style(style.FontSize(fontSmall), style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
+	ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
 }
 
 func panelLine(label string, control func()) {
 	ui.Row().Style(style.MinHeight(36), style.Gap(12), style.Align(style.Center)).Children(func() {
-		glassText(label).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0))
+		ui.Text(label).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0))
 		control()
 	})
 }
@@ -456,7 +455,7 @@ func (a *app) bookmarkChips() func() ui.Element {
 				label := m.ReaderPage(n + 1)
 				lastChip = glassButton(ui.ButtonBase().Key(label).Label(m.ReaderJumpToBookmark(n+1)).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)), ui.Untrack(c.Theme), n == st.num).
 					OnClick(act(func() { a.show(lo + n) })).
-					Children(func() { glassText(label).Style(style.FontSize(fontBody), style.SingleLine(true)) })
+					Children(func() { ui.Text(label).Style(style.FontSize(fontBody), style.SingleLine(true)) })
 			}
 		})
 	})

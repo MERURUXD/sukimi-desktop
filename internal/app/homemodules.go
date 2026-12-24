@@ -173,8 +173,8 @@ func homeAllButton(key, label string, onClick func()) {
 	b := glassButton(ui.ButtonBase().Key(key).Label(label).Style(s.Height(ctrlH), s.Padding(0, 10, 0, 14), s.Gap(6), s.Radius(ctrlR)), ui.Untrack(c.Theme), false)
 	b.OnHover(hov.Set)
 	b.Children(func() {
-		glassText(m.CommonAll()).Style(s.FontSize(fontBody), s.SingleLine(true))
-		glassGlyph(iconChevron, 14, iconAnimOpts{Hovered: hov.Get})
+		ui.Text(m.CommonAll()).Style(s.FontSize(fontBody), s.SingleLine(true))
+		animIcon(iconChevron, 14, iconAnimOpts{Hovered: hov.Get})
 	}).OnClick(act(onClick))
 }
 
@@ -520,8 +520,8 @@ func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 			btn := glassButton(ui.ButtonBase().Key("shuffle").Label(msgs.HomeRandomNewBatch()).Style(s.Height(ctrlH), s.Padding(0, 14, 0, 12), s.Gap(6), s.Radius(ctrlR)), ui.Untrack(c.Theme), false)
 			btn.OnHover(hov.Set)
 			btn.Children(func() {
-				glassGlyph(iconShuffle, 15, iconAnimOpts{Hovered: hov.Get})
-				glassText(msgs.HomeRandomNewBatchShort()).Style(s.FontSize(fontBody), s.SingleLine(true))
+				animIcon(iconShuffle, 15, iconAnimOpts{Hovered: hov.Get})
+				ui.Text(msgs.HomeRandomNewBatchShort()).Style(s.FontSize(fontBody), s.SingleLine(true))
 			}).OnClick(act(func() { p.batch++ }))
 		}
 	}

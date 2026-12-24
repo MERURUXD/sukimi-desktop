@@ -478,12 +478,12 @@ func (a *app) workLinkView(d *detail, m locales.Messages) {
 			}
 			ui.Spacer()
 			if done, total := workLinkProgress(s); total > 0 {
-				ui.Text(m.WorkSearchProgress(done, total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(m.WorkSearchProgress(done, total)).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 			}
 		})
 		if len(s.spellings) > 1 {
 			ui.Text(m.WorkAlsoSearching(strings.Join(s.spellings[1:], m.BrowseListSeparator()))).
-				Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(0, 8))
+				Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(0, 8))
 		}
 	})
 	ui.Dynamic(func() {
@@ -540,7 +540,7 @@ func (a *app) workLinkResultsView(d *detail, m locales.Messages) {
 		return
 	case len(s.hits) == 0:
 		if len(best)+len(lib) == 0 {
-			emptyBlock(m.WorkNoSources(), "")
+			panelEmpty(m.WorkNoSources(), "")
 		}
 		return
 	}
@@ -568,12 +568,12 @@ func (a *app) workLinkResultsView(d *detail, m locales.Messages) {
 	case done < total && len(best)+len(lib)+len(groups) == 0:
 		spinner().Label(m.CommonLoading()).Style(style.Margin(12, 0))
 	case done == total && len(best)+len(lib)+len(groups) == 0:
-		emptyBlock(m.WorkSearchEmpty(total, s.q), "")
+		panelEmpty(m.WorkSearchEmpty(total, s.q), "")
 	}
 }
 
 func workLinkLabel(text string) {
-	ui.Text(text).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Margin(10, rowPadX, 4, rowPadX))
+	ui.Text(text).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(panelMuted()), style.SingleLine(true), style.Margin(10, rowPadX, 4, rowPadX))
 }
 
 func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.Messages) {
@@ -595,7 +595,7 @@ func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.M
 					kitBadge(m.WorkVariantTitle(), toneNeutral)
 				}
 			})
-			ui.Text(info).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			ui.Text(info).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 		})
 		switch {
 		case member:
@@ -607,7 +607,7 @@ func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.M
 			}
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 				spinner().Style(style.Width(14), style.Height(14))
-				ui.Text(label).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(label).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 			})
 		default:
 			kitButton(m.WorkLink(), kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: w.linking != 0}).

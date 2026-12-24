@@ -220,15 +220,15 @@ func (a *app) toastView() {
 				icon = iconDownloads
 			}
 			ui.Box().Style(iconStyle, s.Margin(0, 4, 0, 0), s.NoShrink(true)).IgnoreInput(true).Children(func() {
-				glassGlyph(icon, toastIconSize, iconAnimOpts{Active: playOnce(), Color: ink})
+				animIcon(icon, toastIconSize, iconAnimOpts{Active: playOnce(), Color: ink})
 			})
 			if p.Description != "" {
 				ui.Column().Style(contentStyle, s.MinWidth(0), s.Shrink(1), s.Gap(2), s.Margin(6, 8, 6, 0)).Children(func() {
-					glassText(p.Title).Style(s.FontSize(fontBody), s.FontWeight(500), s.MinWidth(0), s.Shrink(1))
-					glassText(p.Description).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted), s.MinWidth(0), s.Shrink(1))
+					ui.Text(p.Title).Style(s.FontSize(fontBody), s.FontWeight(500), s.MinWidth(0), s.Shrink(1))
+					ui.Text(p.Description).Style(s.FontSize(fontSmall), s.TextColor(panelMuted()), s.MinWidth(0), s.Shrink(1))
 				})
 			} else {
-				glassText(p.Title).Style(contentStyle, s.FontSize(fontBody), s.FontWeight(500), s.MinWidth(0), s.Shrink(1), s.Margin(6, 8, 6, 0))
+				ui.Text(p.Title).Style(contentStyle, s.FontSize(fontBody), s.FontWeight(500), s.MinWidth(0), s.Shrink(1), s.Margin(6, 8, 6, 0))
 			}
 			if p.Action != "" {
 				ab := p.ActionButton().Style(contentStyle,
@@ -236,7 +236,7 @@ func (a *app) toastView() {
 					s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 					s.Hover(s.Background(rowHover)),
 				)
-				ab.Children(func() { glassText(p.Action).Style(s.FontSize(fontBody), s.FontWeight(600)) })
+				ab.Children(func() { ui.Text(p.Action).Style(s.FontSize(fontBody), s.FontWeight(600)) })
 			}
 			if !failed {
 				return
@@ -245,11 +245,11 @@ func (a *app) toastView() {
 			closeB := p.CloseButton().Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Style(contentStyle,
 				s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
 				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
-				s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(rowHover)),
+				s.TextColor(panelMuted()), s.Hover(s.Background(rowHover)),
 			)
 			closeB.OnHover(closeHov.Set)
 			closeB.Children(func() {
-				glassGlyph(iconClose, 13, iconAnimOpts{Hovered: closeHov.Get, Color: s.Palette.TextMuted})
+				animIcon(iconClose, 13, iconAnimOpts{Hovered: closeHov.Get, Color: panelMuted()})
 			})
 		})
 	})

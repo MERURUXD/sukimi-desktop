@@ -994,7 +994,7 @@ func chipButton(label string, do func()) {
 	t := ui.Untrack(c.Theme)
 	b := glassButton(ui.ButtonBase().Key("chip-"+label).Label(label).Style(style.Height(32), style.Padding(0, 14), style.Radius(16), style.Align(style.Center)), t, false).
 		Children(func() {
-			glassText(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
 		})
 	b.OnClick(do)
 }

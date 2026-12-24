@@ -177,15 +177,15 @@ func sheetHeader(spec sheetHeaderSpec) {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			switch {
 			case spec.titleFn != nil:
-				glassText(spec.titleFn).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
+				ui.Text(spec.titleFn).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
 			case spec.title != "":
-				glassText(spec.title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true)).TooltipTruncated()
+				ui.Text(spec.title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true)).TooltipTruncated()
 			}
 			switch {
 			case spec.subtitleFn != nil:
-				ui.Text(spec.subtitleFn).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(spec.subtitleFn).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 			case spec.subtitle != "":
-				ui.Text(spec.subtitle).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).TooltipTruncated()
+				ui.Text(spec.subtitle).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true)).TooltipTruncated()
 			}
 			if spec.badge != nil {
 				spec.badge()

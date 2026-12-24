@@ -1890,7 +1890,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				}),
 			).IgnoreInput(true).Children(func() {
 				navGlass(ui.Box().Style(style.Height(32), style.Padding(0, 14), style.Radius(16), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
-					glassText(m.ReaderComparingOriginal()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
+					ui.Text(m.ReaderComparingOriginal()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
 				})
 			})
 		})
@@ -2494,7 +2494,7 @@ func (a *app) stripView() {
 }
 
 func barGlyph(icon *ui.SVG, size float32, opts iconAnimOpts) {
-	glassGlyph(icon, size, opts)
+	animIcon(icon, size, opts)
 }
 
 func barIcon(label string, icon *ui.SVG, size float32, on bool) ui.Element {
@@ -2585,8 +2585,8 @@ func (a *app) readerTopBar() (ui.Element, ui.Element) {
 			// Anchor the morph to the icon-only button, separate from the title text.
 			chName := live(func() string { return r.here().chapter().name })
 			ui.Column().Label(func() string { return r.d.name() + " · " + chName() }).Style(style.MinWidth(0), style.Shrink(1), style.Padding(0, 6), style.Gap(1)).Children(func() {
-				glassText(r.d.name()).Style(style.FontSize(fontBody), style.FontWeight(700), style.SingleLine(true))
-				glassText(chName).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+				ui.Text(r.d.name()).Style(style.FontSize(fontBody), style.FontWeight(700), style.SingleLine(true))
+				ui.Text(chName).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.SingleLine(true), style.MinWidth(0))
 			})
 			chapters = barIconBaseLive(m.ReaderChapters(), iconChapters, 20, live(func() bool { return r.pop == popChapters })).
 				Style(style.NoShrink(true)).
@@ -2612,7 +2612,7 @@ func (a *app) readerTopBar() (ui.Element, ui.Element) {
 					style.Radius(14), style.Align(style.Center),
 					style.Background(func() style.Color { return fillColor(c.Theme()) }),
 				).Children(func() {
-					glassText(noticeText).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
+					ui.Text(noticeText).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
 				})
 			})
 			a.readerHint(r)
@@ -2726,7 +2726,6 @@ func (a *app) readerModeButtons(r *reader) {
 		}
 	})).Children(func() {
 		face := ui.Row().Style(style.Gap(6), style.Align(style.Center))
-		setGlassInk(face)
 		face.Children(func() {
 			animIcon(iconDir, 18, iconAnimOpts{Hovered: hovered.Get})
 			directions := readerDirectionOptions(m)
@@ -2890,7 +2889,7 @@ func (a *app) chapterMenuBodyWithFocus(focusEnd *func(last bool) ui.Element) {
 					ui.Text(func() string {
 						st, _ := statusOf()
 						return st
-					}).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+					}).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true), style.NoShrink(true))
 				})
 			})
 		})
@@ -3067,7 +3066,7 @@ func (a *app) readerBottomBar(seeking *ui.Signal[bool]) (ui.Element, func() ui.E
 					return readerRemainTip(m, pace, readerMode(r), ch, up)
 				})).
 				Children(func() {
-					glassText(live(func() string {
+					ui.Text(live(func() string {
 						p := r.pages[r.index]
 						counter := strconv.Itoa(p.num + 1)
 						if sp := r.spread(); len(sp) > 1 {
@@ -3082,17 +3081,17 @@ func (a *app) readerBottomBar(seeking *ui.Signal[bool]) (ui.Element, func() ui.E
 						return ""
 					}), func(left string) {
 						if left != "" {
-							glassText(left).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.FontFeatures("tnum"))
+							ui.Text(left).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.SingleLine(true), style.FontFeatures("tnum"))
 						}
 					})
 				})
 			progressLast = a.pageProgress(rtl, seeking)
-			glassText(live(func() string {
+			ui.Text(live(func() string {
 				if r.double() {
 					return m.ReaderPreloadScreens(r.preload)
 				}
 				return m.ReaderPreload(r.preload)
-			})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+			})).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.SingleLine(true), style.NoShrink(true))
 			if rtl {
 				lastBtn, lastOn = prev(), prevOn
 			} else {
@@ -3128,7 +3127,6 @@ func chapterButton(label string, enabled func() bool, after bool, do func()) ui.
 	b.OnClick(act(do)).Children(func() {
 		ui.DynamicOn(enabled, func(on bool) {
 			face := ui.Row().Style(style.Gap(6), style.Align(style.Center))
-			setGlassInk(face)
 			face.Children(func() {
 				if !after {
 					animIcon(iconBack, 18, iconAnimOpts{Hovered: hovered.Get, Disabled: !on})
