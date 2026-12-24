@@ -62,6 +62,28 @@ func TestTabsFollowTapsBeforeTheServer(t *testing.T) {
 	wantList(t, "tabs after leaving", f.tabs(), []string{"全部 3", "稍后再看 1", "快追平 1"})
 }
 
+// Without work-level edits, selecting takes grouped works apart, and the sidebar with them.
+func TestTabsFollowSelectingOnOlderServers(t *testing.T) {
+	s := newShelfServer()
+	s.members[testWeeklyShelf] = []int{1, 2}
+	f := newShelfFixture(t, s)
+	a := f.a
+	a.workEditor = nil
+	if i := slices.IndexFunc(a.categories, func(c category) bool { return c.isDefault }); i < 0 {
+		a.categories = append(a.categories, category{id: a.defaultCategory(), isDefault: true})
+	}
+	card := *a.mangaByID(1)
+	card.work = &shelfWork{Work: backend.Work{ID: 1, PrimaryMangaID: 1, MangaIDs: []int{1, 3}}, primary: countOf(&card)}
+	a.shelfWorks = map[int]*manga{1: &card, 3: &card}
+	a.libraryRev++
+	grouped := []string{"全部 2", "周更 2"}
+	wantList(t, "grouped", f.tabs(), grouped)
+	a.togglePicking()
+	wantList(t, "selecting", f.tabs(), []string{"全部 3", "默认 1", "周更 2"})
+	a.togglePicking()
+	wantList(t, "after selecting", f.tabs(), grouped)
+}
+
 // Hiding NSFW works also keeps their shelf out of the tab bar until they are revealed.
 func TestNSFWTabFollowsHiding(t *testing.T) {
 	s := newShelfServer()

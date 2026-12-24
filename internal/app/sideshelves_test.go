@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,6 +84,32 @@ func TestSidebarSwitchesShelves(t *testing.T) {
 	w.click(lib)
 	w.settle()
 	w.wantShelf("the library from another page", allShelves, lib, lib)
+}
+
+// Home's shelves hold work cards. A reload while the details of one are open must
+// not take its work away, which the sidebar needs on every page.
+func TestSidebarShelvesOutliveReloadUnderDetail(t *testing.T) {
+	w, weekly, _ := filedShelves(t)
+	act(func() { w.a.section = sectionHome })()
+	w.settle()
+	works, _ := w.a.homeShelfWorks(weekly)
+	i := slices.IndexFunc(works, func(m *manga) bool { return m.work != nil })
+	if i < 0 {
+		t.Fatalf("no grouped work among the %d Home shows", len(works))
+	}
+	card := works[i]
+	act(func() { w.a.openDetailFromCover(card, sectionHome, feedFlight{}) })()
+	w.until("the detail page", func() bool { return w.a.shownDetail() != nil && !w.a.detail.loading })
+	if d := w.a.detail; d.m.id != card.id || d.m.work != nil {
+		t.Fatalf("the details show %d (work %v), want the source %d", d.m.id, d.m.work, card.id)
+	}
+	act(w.a.loadLibrary)()
+	w.until("the reload", func() bool { return !w.a.busy })
+	w.settle()
+	if card.work == nil {
+		t.Fatal("the reload took the card's work away")
+	}
+	w.shows("after the reload", "周更 2", "短篇 1")
 }
 
 func TestSidebarShelvesCloseDetail(t *testing.T) {

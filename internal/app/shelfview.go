@@ -254,16 +254,17 @@ type shelfCache struct {
 
 // tabCache keeps the shelves for the sidebar, which shows them on every page.
 type tabCache struct {
-	rev   shelfRev
-	sel   shelfKey
-	hides bool // The NSFW shelf is hidden.
-	list  []tab
+	rev     shelfRev
+	sel     shelfKey
+	picking bool // Selecting can take grouped works apart (libraryShelfManga).
+	hides   bool // The NSFW shelf is hidden.
+	list    []tab
 }
 
 // shelfTabs lists the shelves to switch between, the whole library first, or nothing without any.
 func (a *app) shelfTabs() []tab {
-	now := tabCache{rev: a.shelfRev(), sel: a.shelf.key, hides: a.hidesNSFW()}
-	if old := a.tabCache; now.rev.library != 0 && old.rev == now.rev && old.sel == now.sel && old.hides == now.hides {
+	now := tabCache{rev: a.shelfRev(), sel: a.shelf.key, picking: a.picking, hides: a.hidesNSFW()}
+	if old := a.tabCache; now.rev.library != 0 && old.rev == now.rev && old.sel == now.sel && old.picking == now.picking && old.hides == now.hides {
 		return old.list
 	}
 	a.validateShelfKey()
