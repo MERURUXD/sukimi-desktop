@@ -453,6 +453,51 @@ func TestFinishQuitCancelsSessionAfterFlush(t *testing.T) {
 	}
 }
 
+// Quitting right after a batch change must not cut its request off.
+func TestQuitWaitsForLibraryAndWorkWrites(t *testing.T) {
+	setQuitWait(t, time.Hour) // Only write completion may trigger finishQuit.
+	open := func(t *testing.T) (*harness, *fakeShell) {
+		h := newHarness(t, "NONE", nil, "")
+		f := &fakeShell{}
+		f.install(h.a)
+		h.connect()
+		h.until("library", func() bool { return h.tt.HasText("虚构作品 1") && !h.a.libraryStale })
+		return h, f
+	}
+	t.Run("library", func(t *testing.T) {
+		h, f := open(t)
+		h.fake.SetWriteDelay(40 * time.Millisecond)
+		act(func() { h.a.markLibrary([]int{1, 2, 3}, true) })()
+		if h.a.readyToQuit() {
+			t.Fatal("quit without waiting for the library write")
+		}
+		h.until("quit after the write", func() bool { return f.quits == 1 })
+		if !h.fake.ChapterState(apitest.ChapterID(3, 1)).Read {
+			t.Fatal("the write did not reach the server before quitting")
+		}
+	})
+	t.Run("work", func(t *testing.T) {
+		h, f := open(t)
+		works := newMemWorks(h.a.conn)
+		works.gate = make(chan struct{})
+		h.a.conn = works
+		act(func() { h.a.openDetailFrom(h.a.mangaByID(1), sectionLib) })()
+		h.until("work membership", func() bool {
+			d := h.a.detail
+			return d != nil && !d.loading && d.work != nil && d.work.checked && !d.work.loading
+		})
+		act(func() { h.a.linkWorkCandidate(h.a.detail, h.a.mangaByID(2), true) })()
+		if h.a.readyToQuit() {
+			t.Fatal("quit without waiting for the link")
+		}
+		close(works.gate)
+		h.until("quit after the link", func() bool { return f.quits == 1 })
+		if _, n := works.only(); n != 1 {
+			t.Fatal("the link was dropped by quitting")
+		}
+	})
+}
+
 func TestShutdownAfterRunCancelsSessionBeforeStopLocal(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	// Switch sessions once so shutdownAfterRun must cancel the latest session, not the initial one.

@@ -184,9 +184,12 @@ func (a *app) writeWork(d *detail, write workWrite) {
 	w.writing, w.actionErr = true, nil
 	// Leaving the detail cancels w.ctx but must not cancel a change the user already confirmed.
 	works, ctx := a.conn.(backend.Works), a.sessionCtx
+	a.workWrites++
 	a.later(func() func() {
 		err := write(ctx, works)
 		return func() {
+			a.workWrites--
+			defer a.finishTrackingQuit()
 			a.reloadPersonalMembership()
 			a.loadLibrary()
 			w.writing = false
