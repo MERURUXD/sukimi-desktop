@@ -534,3 +534,58 @@ func BenchmarkMorphMenuIdleTouchOffscreen(b *testing.B) {
 	b.ReportMetric(float64(p95.Microseconds())/1000.0, "p95_ms")
 	b.ReportMetric(float64(maxD.Microseconds())/1000.0, "max_ms")
 }
+
+// A closing menu is already dismissed: Enter pressed before its exit animation ends must not run the highlighted item.
+func TestMorphMenuEnterWhileClosingRunsNothing(t *testing.T) {
+	for _, byKey := range []bool{true, false} {
+		a := &app{}
+		ran := 0
+		tt := newTester(func() {
+			themeScope(func() {
+				ui.Column().Style(s.Padding(40)).Children(func() {
+					btn := ui.Button("更多操作")
+					a.choiceMenu("closing-enter", btn, s.AnchorTopLeft, "操作菜单", popSource{glass: true}, []menuChoice{
+						{label: "移除虚构作品", do: func() { ran++ }},
+						{label: "标为已读", do: func() { ran++ }},
+					})
+				})
+			})
+		})
+		setPrefs(tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+		tt.Frame()
+		if byKey {
+			if err := tt.Focus("更多操作"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEnter)
+		} else if err := tt.Click("更多操作"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(time.Second)
+		if !byKey {
+			tt.Key(0, ui.KeyDown)
+		}
+		m := a.menus["closing-enter"]
+		tt.Key(0, ui.KeyEscape)
+		if m.open || m.motion.closed() {
+			t.Fatalf("byKey=%v: menu is not mid-close: open=%v closed=%v", byKey, m.open, m.motion.closed())
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Advance(time.Second)
+		if ran != 0 {
+			t.Errorf("byKey=%v: Enter after Escape ran %d menu actions; want none", byKey, ran)
+		}
+		if !m.open {
+			tt.Close()
+			t.Fatalf("byKey=%v: Enter on the refocused trigger did not reopen the menu", byKey)
+		}
+		// Reopened mid-close, the menu must take its keys again.
+		tt.Key(0, ui.KeyDown)
+		tt.Key(0, ui.KeyEnter)
+		tt.Key(0, ui.KeyEnter)
+		if ran != 1 {
+			t.Errorf("byKey=%v: choosing an item with a double Enter ran %d actions; want 1", byKey, ran)
+		}
+		tt.Close()
+	}
+}
