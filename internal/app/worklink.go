@@ -292,9 +292,11 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 		return
 	}
 	w.linking, w.linkAdding, w.actionErr = cand.id, add, nil
-	conn, works, ctx := a.conn, a.conn.(backend.Works), w.ctx
+	// Leaving the detail cancels w.ctx. That must not stop the link, least of all between adding the candidate and linking it.
+	conn, works, ctx := a.conn, a.conn.(backend.Works), a.sessionCtx
 	current, candidate, currentInLib := d.m.id, cand.id, a.inLibrary(d.m)
 	downloadRevision := a.downloadSnapshot()
+	a.workWrites++
 	a.later(func() func() {
 		var added backend.Manga
 		var addErr, linkErr error
@@ -310,6 +312,8 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 			change, linkErr = linkWork(ctx, works, current, candidate, primary)
 		}
 		return func() {
+			a.workWrites--
+			defer a.finishTrackingQuit()
 			if add {
 				a.endLibraryWrite()
 			}
@@ -324,9 +328,6 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 			}
 			a.reloadPersonalMembership()
 			a.loadLibrary()
-			if a.detail != d {
-				return
-			}
 			switch {
 			case addErr != nil:
 				w.actionErr = func(m locales.Messages) string { return m.LibraryAddFailed(errorDetail(m, addErr)) }
@@ -353,6 +354,16 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 				toast.Action, toast.OnAction = m.WorkUndo(), func() { a.undoWorkLink(undo) }
 				a.toast(toast)
 			}
+			if a.detail != d {
+				if w.actionErr != nil {
+					a.fail(w.actionErr(a.messages()))
+				}
+				// The new detail may show either entry.
+				if next := a.detail; next != nil {
+					a.refreshWorkDetail(next)
+				}
+				return
+			}
 			a.refreshWorkDetail(d)
 		}
 	})
@@ -376,6 +387,7 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 		return
 	}
 	conn, ctx := a.conn, a.sessionCtx
+	a.workWrites++
 	a.later(func() func() {
 		err := unlinkWorkMember(ctx, works, u)
 		removed := false
@@ -384,6 +396,8 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 			removed = err == nil
 		}
 		return func() {
+			a.workWrites--
+			defer a.finishTrackingQuit()
 			if u.added {
 				a.endLibraryWrite()
 			}
@@ -579,7 +593,6 @@ func workLinkLabel(text string) {
 func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.Messages) {
 	w := d.work
 	cand := row.m
-	a.wantCover(cand)
 	source := workSourceName(cand.sourceName, cand.source)
 	member := slices.Contains(w.work.MangaIDs, cand.id) || w.linked[cand.id]
 	info := source

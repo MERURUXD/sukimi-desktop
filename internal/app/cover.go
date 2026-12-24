@@ -232,8 +232,40 @@ func (a *app) coverMangas(yield func(*manga) bool) {
 				return
 			}
 		}
-		if a.off.open != nil && a.off.open.m != nil {
-			yield(a.off.open.m)
+		if a.off.open != nil && a.off.open.m != nil && !yield(a.off.open.m) {
+			return
+		}
+	}
+	// Migration builds its own entries for search results, so nothing above holds them.
+	if a.migrationSearch != nil {
+		for _, h := range a.migrationSearch.hits {
+			for _, m := range h.items {
+				if !yield(m) {
+					return
+				}
+			}
+		}
+	}
+	if a.migSheet != nil {
+		for _, m := range [...]*manga{a.migSheet.from, a.migSheet.to} {
+			if m != nil && !yield(m) {
+				return
+			}
+		}
+	}
+	if a.batchMig != nil {
+		for _, it := range a.batchMig.items {
+			// from can outlive its library entry, and to can outlive the hits of a repeated search.
+			for _, m := range [...]*manga{it.from, it.to} {
+				if m != nil && !yield(m) {
+					return
+				}
+			}
+			for _, m := range it.hits {
+				if !yield(m) {
+					return
+				}
+			}
 		}
 	}
 }

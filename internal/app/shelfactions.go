@@ -155,8 +155,9 @@ type shelfTap struct {
 	name   string
 	ids    []int
 	on     bool
-	joined []int // Works the change adds to the library.
-	viewed bool  // The shelf is the library view on screen, so its covers leave without other feedback.
+	joined []int          // Works the change adds to the library.
+	priors map[int]string // The marks it removes, so undoing it keeps their times.
+	viewed bool           // The shelf is the library view on screen, so its covers leave without other feedback.
 }
 
 // tapShelf puts the targets on a shelf, or takes them off when all are on it.
@@ -168,10 +169,13 @@ func (a *app) tapShelf(key shelfKey, t shelfTargets, done func(tap shelfTap, sai
 	if !ok {
 		return
 	}
-	tap := shelfTap{key: key, name: b.label(a.messages()), on: !a.allOnShelf(b, t), viewed: a.viewsShelf(key)}
+	tap := shelfTap{key: key, name: b.label(a.messages()), on: !a.allOnShelf(b, t), viewed: a.viewsShelf(key), priors: map[int]string{}}
 	for _, id := range t.ids {
 		if (a.onShelf(b, id) == shelves.MatchYes) != tap.on {
 			tap.ids = append(tap.ids, id)
+			if feature := key.kind.markFeature(); feature != "" && !tap.on {
+				tap.priors[id] = a.personalMarkValue(feature, id)
+			}
 			if tap.on && b.needsLibrary() && !a.inLibraryFor(b, id) {
 				tap.joined = append(tap.joined, id)
 			}
@@ -195,7 +199,7 @@ func (a *app) tapShelf(key shelfKey, t shelfTargets, done func(tap shelfTap, sai
 }
 
 func (a *app) sendShelfTap(tap shelfTap, done func(error)) {
-	if err := a.putOnShelf(tap.key, tap.ids, tap.on, len(tap.joined) > 0, done); err != nil {
+	if err := a.putBackOnShelf(tap.key, tap.ids, tap.priors, tap.on, len(tap.joined) > 0, done); err != nil {
 		done(err)
 	}
 }

@@ -38,6 +38,10 @@ func (a *app) startLibraryAction() bool {
 func (a *app) endLibraryWrite() {
 	a.libraryWriting = false
 	a.kickShelfWrites()
+	if a.quitting == quitFlushing {
+		// Check once the current callback is done, as it may start follow-up writes such as tracking sync.
+		a.later(func() func() { return a.finishTrackingQuit })
+	}
 	if !a.libraryPending && !a.shelfWrites.awaitingLibrary() {
 		return
 	}

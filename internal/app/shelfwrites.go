@@ -173,6 +173,12 @@ func (w *shelfWrite) lane(kind shelfKind) shelfLane {
 // changing nothing, unless addToLibrary allows adding them on the way. Servers
 // without work-level edits cannot do both in one request and always refuse.
 func (a *app) putOnShelf(key shelfKey, ids []int, on, addToLibrary bool, done func(error)) error {
+	return a.putBackOnShelf(key, ids, nil, on, addToLibrary, done)
+}
+
+// putBackOnShelf is putOnShelf for undoing a removal that already reached the
+// server. priors holds the marks it removed, by the manga the user acted on.
+func (a *app) putBackOnShelf(key shelfKey, ids []int, priors map[int]string, on, addToLibrary bool, done func(error)) error {
 	b, ok := a.bookshelf(key)
 	switch {
 	case a.conn == nil:
@@ -207,7 +213,7 @@ func (a *app) putOnShelf(key shelfKey, ids []int, on, addToLibrary bool, done fu
 			}
 			w = &shelfWrite{}
 			if feature := key.kind.markFeature(); feature != "" {
-				w.prior = a.personalMarkValue(feature, id)
+				w.prior = cmp.Or(a.personalMarkValue(feature, id), priors[id])
 			}
 			q.entries[k] = w
 		}
@@ -390,10 +396,10 @@ func (a *app) sendShelfWrite(lane shelfLane) bool {
 		return cmp.Or(cmp.Compare(v.batch.seq, w.batch.seq), cmp.Compare(v.id, w.id))
 	})
 	head := q.entries[keys[0]]
-	key, on, add, prior := keys[0].shelf, head.want, head.add, head.prior
+	key, on, add := keys[0].shelf, head.want, head.add
 	keys = slices.DeleteFunc(keys, func(k shelfWriteKey) bool {
 		w := q.entries[k]
-		return w.batch != head.batch || w.want != on || w.add != add || on && w.prior != prior
+		return w.batch != head.batch || w.want != on || w.add != add
 	})
 	b, ok := a.bookshelf(key)
 	if !ok {
@@ -416,7 +422,7 @@ func (a *app) sendShelfWrite(lane shelfLane) bool {
 	q.busy[lane] = true
 	switch lane {
 	case shelfLaneMarks:
-		a.sendShelfMarks(b, keys, ids, on, prior)
+		a.sendShelfMarks(b, keys, ids, on)
 	case shelfLaneSmart:
 		a.sendShelfOverrides(b, keys, ids, on)
 	default:
@@ -481,24 +487,28 @@ func (a *app) shelfStoreReloaded(store shelfStores, feature string) {
 	a.kickShelfWrites()
 }
 
-func (a *app) sendShelfMarks(b bookshelf, keys []shelfWriteKey, ids []int, on bool, prior string) {
+func (a *app) sendShelfMarks(b bookshelf, keys []shelfWriteKey, ids []int, on bool) {
 	feature := b.key.kind.markFeature()
-	var value *string
+	var values []string
 	if on {
-		if prior == "" {
-			now := a.now
-			if now.IsZero() {
-				now = time.Now()
-			}
-			prior = strconv.FormatInt(now.Unix(), 10)
+		now := a.now
+		if now.IsZero() {
+			now = time.Now()
 		}
-		value = &prior
+		added := strconv.FormatInt(now.Unix(), 10)
+		for _, k := range keys {
+			values = append(values, cmp.Or(a.shelfWrites.entries[k].prior, added))
+		}
 	}
 	personal := a.personalMarksActive()
-	a.writeMarks(feature, ids, value, func(err error) {
+	a.writeMarks(feature, ids, values, func(err error) {
 		if err == nil && personal {
 			// The next write is compared with this value, so do not wait for the reload.
-			for _, id := range ids {
+			for i, id := range ids {
+				value := ""
+				if on {
+					value = values[i]
+				}
 				a.projectPersonalMark(feature, id, value)
 			}
 			a.marks.rev++
@@ -507,11 +517,7 @@ func (a *app) sendShelfMarks(b bookshelf, keys []shelfWriteKey, ids []int, on bo
 	})
 }
 
-func (a *app) projectPersonalMark(feature string, id int, value *string) {
-	v := ""
-	if value != nil {
-		v = *value
-	}
+func (a *app) projectPersonalMark(feature string, id int, v string) {
 	ids := []int{id}
 	if g := a.marks.personal.groups[id]; g != nil {
 		if g.Values == nil {

@@ -295,7 +295,7 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 		if v == "" {
 			a.writeMarkKeys(marks.NSFW, keys, nil, failed)
 		} else {
-			a.writeMarkKeys(marks.NSFW, keys, &v, failed)
+			a.writeMarkKeys(marks.NSFW, keys, slices.Repeat([]string{v}, len(keys)), failed)
 		}
 	}
 }
@@ -327,7 +327,11 @@ func (a *app) writeNSFWWhole(key string, value *string, what nsfwWholeKind) {
 	if !a.marksReady(marks.NSFW) {
 		return
 	}
-	a.writeMarkKeys(marks.NSFW, []string{key}, value, func(err error) {
+	var values []string
+	if value != nil {
+		values = []string{*value}
+	}
+	a.writeMarkKeys(marks.NSFW, []string{key}, values, func(err error) {
 		if err != nil {
 			m := a.messages()
 			a.fail(m.LibraryNSFWKindMarkFailed(what.label(m), errorDetail(a.messages(), err)))

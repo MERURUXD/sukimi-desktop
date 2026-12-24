@@ -182,20 +182,28 @@ func (a *app) writeWork(d *detail, write workWrite) {
 	}
 	// A background refresh need not block an action already offered; the server checks the revision the user confirmed.
 	w.writing, w.actionErr = true, nil
-	works, ctx := a.conn.(backend.Works), w.ctx
+	// Leaving the detail cancels w.ctx but must not cancel a change the user already confirmed.
+	works, ctx := a.conn.(backend.Works), a.sessionCtx
+	a.workWrites++
 	a.later(func() func() {
 		err := write(ctx, works)
 		return func() {
+			a.workWrites--
+			defer a.finishTrackingQuit()
 			a.reloadPersonalMembership()
 			a.loadLibrary()
+			w.writing = false
 			if a.detail != d {
+				if err != nil {
+					m := a.messages()
+					a.fail(m.WorkSaveFailed(workWriteError(err)(m)))
+				}
 				// The write may commit after navigation. Refresh the new detail's own membership rather than applying the old result to it.
 				if next := a.detail; next != nil {
 					a.refreshWorkDetail(next)
 				}
 				return
 			}
-			w.writing = false
 			w.mode = workSheetSources
 			if err != nil {
 				w.actionErr = func(m locales.Messages) string { return m.WorkSaveFailed(errorDetail(m, err)) }
@@ -597,9 +605,6 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 		case !missing:
 			mg = a.workManga(sum)
 		}
-		if mg != nil {
-			a.wantCover(mg)
-		}
 		a.workMiniCover(mg, 36, 48)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
@@ -649,7 +654,6 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 // Render a library candidate whose title matched after traditional/simplified normalization.
 func (a *app) workCandidateRow(d *detail, cand *manga, m locales.Messages) {
 	w := d.work
-	a.wantCover(cand)
 	source := workSourceName(cand.sourceName, cand.source)
 	info := source
 	if cand.total > 0 {

@@ -185,7 +185,7 @@ func (a *app) markPending(feature string, id int) bool {
 }
 
 func (a *app) setMark(feature string, id int, value string, done func(error)) {
-	a.writeMarks(feature, []int{id}, &value, done)
+	a.writeMarks(feature, []int{id}, []string{value}, done)
 }
 
 // Deleting an already absent key is a success.
@@ -193,8 +193,8 @@ func (a *app) deleteMarks(feature string, ids []int, done func(error)) {
 	a.writeMarks(feature, ids, nil, done)
 }
 
-// A nil value deletes the mark. Do not update the local cache optimistically.
-func (a *app) writeMarks(feature string, ids []int, value *string, done func(error)) {
+// values holds one value per ID; nil deletes the marks. Do not update the local cache optimistically.
+func (a *app) writeMarks(feature string, ids []int, values []string, done func(error)) {
 	m := &a.marks
 	if m.user == nil {
 		done(errNoMarkUser)
@@ -202,10 +202,10 @@ func (a *app) writeMarks(feature string, ids []int, value *string, done func(err
 	}
 	if a.personalMarksActive() {
 		changes := make(map[int]string, len(ids))
-		for _, id := range ids {
+		for i, id := range ids {
 			changes[id] = ""
-			if value != nil {
-				changes[id] = *value
+			if values != nil {
+				changes[id] = values[i]
 			}
 		}
 		a.writePersonalMarks(feature, changes, done)
@@ -215,20 +215,25 @@ func (a *app) writeMarks(feature string, ids []int, value *string, done func(err
 	for i, id := range ids {
 		keys[i] = marks.Key(feature, id)
 	}
-	a.writeMarkKeys(feature, keys, value, done)
+	a.writeMarkKeys(feature, keys, values, done)
 }
 
-// writeMarkKeys applies a bulk write or delete to explicit keys, such as source NSFW overrides. If no key remains after skipping pending entries, return without calling done.
-func (a *app) writeMarkKeys(feature string, all []string, value *string, done func(error)) {
+// writeMarkKeys writes one value per explicit key, such as source NSFW overrides, or deletes the keys if values is nil. If no key remains after skipping pending entries, return without calling done.
+func (a *app) writeMarkKeys(feature string, all, values []string, done func(error)) {
 	m := &a.marks
 	if m.user == nil {
 		done(errNoMarkUser)
 		return
 	}
 	var keys []string
-	for _, key := range all {
-		if !m.pending[key] && !slices.Contains(keys, key) {
-			keys = append(keys, key)
+	var metas []backend.MetaEntry
+	for i, key := range all {
+		if m.pending[key] || slices.Contains(keys, key) {
+			continue
+		}
+		keys = append(keys, key)
+		if values != nil {
+			metas = append(metas, backend.MetaEntry{Key: key, Value: values[i]})
 		}
 	}
 	if len(keys) == 0 {
@@ -243,11 +248,7 @@ func (a *app) writeMarkKeys(feature string, all []string, value *string, done fu
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		var err error
-		if value != nil {
-			metas := make([]backend.MetaEntry, len(keys))
-			for i, key := range keys {
-				metas[i] = backend.MetaEntry{Key: key, Value: *value}
-			}
+		if values != nil {
 			err = s.SetGlobalMeta(ctx, metas)
 		} else {
 			err = s.DeleteGlobalMeta(ctx, keys)
@@ -264,10 +265,10 @@ func (a *app) writeMarkKeys(feature string, all []string, value *string, done fu
 				if m.wrote == nil {
 					m.wrote = map[string]int{}
 				}
-				for _, key := range keys {
+				for i, key := range keys {
 					m.wrote[key] = m.seq
-					if value != nil {
-						m.values[key] = *value
+					if values != nil {
+						m.values[key] = metas[i].Value
 					} else {
 						delete(m.values, key)
 					}

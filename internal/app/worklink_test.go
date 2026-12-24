@@ -67,9 +67,12 @@ func (s *memWorks) LatestWorkChapter(context.Context, backend.Work) (backend.Wor
 	return backend.WorkChapter{}, nil
 }
 
-func (s *memWorks) CreateWork(_ context.Context, req backend.WorkEdit) (backend.Work, error) {
+func (s *memWorks) CreateWork(ctx context.Context, req backend.WorkEdit) (backend.Work, error) {
 	if s.gate != nil {
 		<-s.gate
+	}
+	if err := ctx.Err(); err != nil {
+		return backend.Work{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -94,7 +97,13 @@ func (s *memWorks) ReplaceWork(_ context.Context, id int64, req backend.WorkEdit
 	return w, nil
 }
 
-func (s *memWorks) DeleteWork(_ context.Context, id, revision int64) error {
+func (s *memWorks) DeleteWork(ctx context.Context, id, revision int64) error {
+	if s.gate != nil {
+		<-s.gate
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if w, ok := s.works[id]; !ok || w.Revision != revision {
@@ -344,6 +353,55 @@ func TestWorkLinkSearchAddsToLibraryAndUndoes(t *testing.T) {
 	h.until("link undone and title removed from the library", func() bool {
 		_, n := works.only()
 		return n == 0 && !h.a.inLibrary(h.a.mangaRef(found, "", "")) && h.fake.Requests("RemoveLibraryMangas") == 1
+	})
+}
+
+// Leaving the detail page must neither stop a grouping change already confirmed
+// nor hide its outcome.
+func TestWorkWritesOutliveDetail(t *testing.T) {
+	const current, other = 1, 2
+	open := func(t *testing.T, group bool) (*harness, *memWorks) {
+		h := newHarness(t, "NONE", nil, "")
+		h.connect()
+		h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+		works := newMemWorks(h.a.conn)
+		if group {
+			works.nextID = 1
+			works.works[1] = backend.Work{ID: 1, Revision: 1, PrimaryMangaID: current, MangaIDs: []int{current, other}}
+		}
+		works.gate = make(chan struct{})
+		h.a.conn = works
+		act(func() { h.a.openDetailFrom(h.a.mangaByID(current), sectionLib) })()
+		h.until("work membership", func() bool {
+			d := h.a.detail
+			return d != nil && !d.loading && d.work != nil && d.work.checked && !d.work.loading
+		})
+		return h, works
+	}
+	link := func(h *harness) {
+		h.a.linkWorkCandidate(h.a.detail, h.a.mangaByID(other), true)
+	}
+	t.Run("link", func(t *testing.T) {
+		h, works := open(t, false)
+		act(func() { link(h); h.a.closeDetail() })()
+		close(works.gate)
+		h.until("link reported with an undo", func() bool { return h.tt.HasText(zh.WorkUndo()) })
+		if w, n := works.only(); n != 1 || !slices.Contains(w.MangaIDs, other) {
+			t.Fatalf("leaving the detail dropped the link: %+v", w)
+		}
+	})
+	t.Run("link failure", func(t *testing.T) {
+		h, works := open(t, false)
+		works.createErr = backend.ErrRejected
+		act(func() { link(h); h.a.closeDetail() })()
+		close(works.gate)
+		h.until("failure reported", func() bool { return h.tt.HasText(zh.WorkSaveFailed(zh.WorkChanged())) })
+	})
+	t.Run("dissolve", func(t *testing.T) {
+		h, works := open(t, true)
+		act(func() { h.a.dissolveWork(h.a.detail); h.a.closeDetail() })()
+		close(works.gate)
+		h.until("group dissolved", func() bool { _, n := works.only(); return n == 0 })
 	})
 }
 
