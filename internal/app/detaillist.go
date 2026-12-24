@@ -432,7 +432,7 @@ type lineState struct {
 func (s lineState) inProgress() bool { return !s.read && s.lastPage > 0 }
 
 func (a *app) lineState(v *chapterView, l *chapterLine) lineState {
-	rep := v.rep(l.versions)
+	rep := v.rep(a.openable(l.versions))
 	r := rep.ch()
 	st := lineState{rep: rep, missing: r.missing, uploaded: r.uploaded, pages: r.pages}
 	for _, loc := range l.versions {
@@ -450,6 +450,20 @@ func (a *app) lineState(v *chapterView, l *chapterLine) lineState {
 		st.lastPage = r.lastPage
 	}
 	return st
+}
+
+// openable drops uploads that their source no longer lists when the row has a listed version from the same source, unless a copy is stored.
+// Progress left on such an upload must not make the row open it; it stays available among the expanded versions.
+func (a *app) openable(vs []chapterLoc) []chapterLoc {
+	replaced := func(l chapterLoc) bool {
+		c := l.ch()
+		return c.missing && !c.downloaded && !(a.off != nil && a.offlineHas(c.id)) &&
+			slices.ContainsFunc(vs, func(o chapterLoc) bool { return o.d.m.id == l.d.m.id && !o.ch().missing })
+	}
+	if len(vs) == 1 || !slices.ContainsFunc(vs, replaced) {
+		return vs
+	}
+	return slices.DeleteFunc(slices.Clone(vs), replaced)
 }
 
 // Prefer the most recently read in-progress version, then a version from the most recently read member, then the preferred member, then the first version.
