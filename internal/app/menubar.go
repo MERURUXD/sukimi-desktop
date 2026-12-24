@@ -185,7 +185,7 @@ func (a *app) menuBarView(closeBar func()) {
 		}
 	}
 	muted := style.Of(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
-	ui.Column().Role(ui.RoleMenu).Label("Sukimi").Style(style.Width(mbW), style.Padding(menuPad), style.Gap(2)).Children(func() {
+	ui.Column().Role(ui.RoleGroup).Label("Sukimi").Style(style.Width(mbW), style.Padding(menuPad), style.Gap(2)).Children(func() {
 		ui.Row().Style(style.Padding(4, menuRowX, 8, menuRowX), style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1))
 			ui.Text(live(func() string { return a.mbStatus(m) })).Style(muted)
@@ -199,24 +199,28 @@ func (a *app) menuBarView(closeBar func()) {
 				return
 			}
 			acct := ui.Untrack(func() string { return linkAccount(a.account) })
-			for _, r := range reads {
-				a.mbReadRow(r, goTo(deepLink{kind: deepRead, manga: r.Manga, chapter: r.Target.Chapter.ID, back: sectionHome, acct: acct}))
-			}
+			ui.Column().Role(ui.RoleMenu).Label(m.MenuBarRecent()).Style(style.Gap(2)).Children(func() {
+				for _, r := range reads {
+					a.mbReadRow(r, goTo(deepLink{kind: deepRead, manga: r.Manga, chapter: r.Target.Chapter.ID, back: sectionHome, acct: acct}))
+				}
+			})
 		})
 
 		ui.Show(live(func() bool { left, _ := a.mbDownload(); return left > 0 }), func() {
 			dlLabel := live(func() string { left, _ := a.mbDownload(); return m.MenuBarDownloading(left) })
 			hasProg := live(func() bool { _, p := a.mbDownload(); return p >= 0 })
 			ui.Box().Children(func() {
-				mbRow(goTo(deepLink{kind: deepDownloads, back: sectionHome}), func() {
-					ui.Column().Style(style.Grow(1), style.Gap(6), style.MinWidth(0)).Children(func() {
-						ui.Text(dlLabel).Style(style.FontSize(fontBody))
-						ui.Show(hasProg, func() {
-							// Reserve the exact 4-DIP track height; render RoleProgress as a sibling outside presentational RoleMenuItem.
-							ui.Box().Style(style.Height(4))
+				ui.Column().Role(ui.RoleMenu).Label(dlLabel).Children(func() {
+					mbRow(goTo(deepLink{kind: deepDownloads, back: sectionHome}), func() {
+						ui.Column().Style(style.Grow(1), style.Gap(6), style.MinWidth(0)).Children(func() {
+							ui.Text(dlLabel).Style(style.FontSize(fontBody))
+							ui.Show(hasProg, func() {
+								// Reserve the exact 4-DIP track height; render RoleProgress as a sibling outside presentational RoleMenuItem.
+								ui.Box().Style(style.Height(4))
+							})
 						})
-					})
-				}).Label(dlLabel)
+					}).Label(dlLabel)
+				})
 				ui.Show(hasProg, func() {
 					mbTrack(dlLabel, live(func() float32 { _, p := a.mbDownload(); return p })).IgnoreInput(true).Style(
 						style.Position(style.Absolute), style.Left(menuRowX), style.Right(menuRowX), style.Bottom(mbRowPad),
@@ -226,36 +230,40 @@ func (a *app) menuBarView(closeBar func()) {
 		})
 		ui.Show(live(func() bool { return a.mbNewChapters() > 0 }), func() {
 			text := live(func() string { return m.MenuBarNewChapters(a.mbNewChapters()) })
-			mbRow(goTo(deepLink{kind: deepUpdates, back: sectionHome}), func() {
-				ui.Text(text).Style(style.FontSize(fontBody), style.Grow(1))
-			}).Label(text)
+			ui.Column().Role(ui.RoleMenu).Label(text).Children(func() {
+				mbRow(goTo(deepLink{kind: deepUpdates, back: sectionHome}), func() {
+					ui.Text(text).Style(style.FontSize(fontBody), style.Grow(1))
+				}).Label(text)
+			})
 		})
 
 		ui.Box().Style(style.Height(menuPad))
-		mbAction(m.AppTrayOpen(), func() {
-			closeBar()
-			if a.quitting == quitRunning {
-				run(a.shell.show)
-			}
-		})
-		checking := live(func() bool { return a.job != nil && a.job.running })
-		ui.Show(live(func() bool { return a.conn != nil && a.screen != screenLogin }), func() {
-			label := live(func() string {
-				if checking() {
-					return m.MenuBarChecking()
+		ui.Column().Role(ui.RoleMenu).Label("Sukimi").Style(style.Gap(2)).Children(func() {
+			mbAction(m.AppTrayOpen(), func() {
+				closeBar()
+				if a.quitting == quitRunning {
+					run(a.shell.show)
 				}
-				return m.UpdatesCheck()
 			})
-			mbRow(func() {
-				if !checking() {
-					a.checkUpdates()
-				}
-			}, func() { ui.Text(label).Style(style.FontSize(fontBody), style.Grow(1)) }).Label(label).Disabled(checking)
-		})
-		mbAction(m.NavSettings(), goTo(deepLink{kind: deepSettings, back: sectionHome}))
-		mbAction(m.AppTrayQuit(), func() {
-			closeBar()
-			run(a.shell.quit)
+			checking := live(func() bool { return a.job != nil && a.job.running })
+			ui.Show(live(func() bool { return a.conn != nil && a.screen != screenLogin }), func() {
+				label := live(func() string {
+					if checking() {
+						return m.MenuBarChecking()
+					}
+					return m.UpdatesCheck()
+				})
+				mbRow(func() {
+					if !checking() {
+						a.checkUpdates()
+					}
+				}, func() { ui.Text(label).Style(style.FontSize(fontBody), style.Grow(1)) }).Label(label).Disabled(checking)
+			})
+			mbAction(m.NavSettings(), goTo(deepLink{kind: deepSettings, back: sectionHome}))
+			mbAction(m.AppTrayQuit(), func() {
+				closeBar()
+				run(a.shell.quit)
+			})
 		})
 	})
 }

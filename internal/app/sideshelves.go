@@ -442,7 +442,7 @@ func (a *app) shelfChoices(m locales.Messages) []menuChoice {
 	}
 	out := make([]menuChoice, 0, len(tabs)+3)
 	for _, tb := range tabs {
-		c := menuChoice{label: tb.name(m), hint: strconv.Itoa(tb.count), icon: shelfSVG(tb.icon(), false), on: tb.shelf.key == a.shelf.key, do: func() {
+		c := menuChoice{label: tb.name(m), hint: strconv.Itoa(tb.count), icon: shelfSVG(tb.icon(), false), checkable: true, on: tb.shelf.key == a.shelf.key, do: func() {
 			if a.shelf.key != tb.shelf.key {
 				a.selectShelf(tb.shelf.key)
 			}

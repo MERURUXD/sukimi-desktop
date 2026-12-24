@@ -353,7 +353,7 @@ func (l *labState) controlsPage() {
 				styles := glassStyleOptions(m)
 				items := make([]menuChoice, 0, len(styles))
 				for _, o := range styles {
-					items = append(items, menuChoice{label: o.label, on: l.pickVal == o.value, do: act(func() { l.pickVal = o.value; l.logEvent("Picker → " + o.label) })})
+					items = append(items, menuChoice{label: o.label, checkable: true, on: l.pickVal == o.value, do: act(func() { l.pickVal = o.value; l.logEvent("Picker → " + o.label) })})
 				}
 				l.host.pickButtonAt("lab-pick-style", m.LabCtrlPickerMaterial(), styles[pick(styles, l.pickVal)].label, off, s.AnchorTopStart, items)
 				sortNames := map[string]string{

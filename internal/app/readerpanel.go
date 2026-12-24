@@ -319,7 +319,7 @@ func (a *app) panelPick(key, label string, getOpts func() []option, value func()
 			items := make([]menuChoice, len(opts))
 			for i, o := range opts {
 				o := o
-				items[i] = menuChoice{label: o.label, on: i == cur, do: func() { set(o.value) }}
+				items[i] = menuChoice{label: o.label, checkable: true, on: i == cur, do: func() { set(o.value) }}
 			}
 			return items
 		})

@@ -70,6 +70,20 @@ func TestA11yLandmarksAndCurrentPage(t *testing.T) {
 		t.Errorf("inactive home nav item Current = %v, want CurrentNone", homeItem.Current)
 	}
 
+	// Library multi-select toolbar button exposes RoleToggleButton and updates Checked reactively.
+	if multi, ok := h.tt.AccessByRole(ui.RoleToggleButton, zh.LibraryMultiSelect()); !ok || multi.Checked {
+		t.Errorf("library multi-select toggle before click = (%+v, %v), want RoleToggleButton Checked=false", multi, ok)
+	}
+	h.click(zh.LibraryMultiSelect())
+	h.until("picking enabled", func() bool { return h.a.picking })
+	h.settle()
+	if multi, ok := h.tt.AccessByRole(ui.RoleToggleButton, zh.LibraryMultiSelect()); !ok || !multi.Checked {
+		t.Errorf("library multi-select toggle after click = (%+v, %v), want RoleToggleButton Checked=true", multi, ok)
+	}
+	h.click(zh.LibraryMultiSelect())
+	h.until("picking disabled", func() bool { return !h.a.picking })
+	h.settle()
+
 	// Switching section updates CurrentPage reactively.
 	h.click(zh.NavHistory())
 	h.until("history section", func() bool { return h.a.section == sectionHistory })
@@ -157,8 +171,9 @@ func TestA11yMorphAndContextMenus(t *testing.T) {
 			ui.Column().Style(style.Padding(24)).Children(func() {
 				b := kitButton("排序方式", kitButtonOpts{Variant: btnSecondary, Size: sizeSM})
 				a.choiceMenu("test-sort", b, style.AnchorTopLeft, "排序方式", popSource{}, []menuChoice{
-					{label: "按标题", on: true},
-					{label: "按更新时间", on: false},
+					{label: "按标题", checkable: true, on: true},
+					{label: "按更新时间", checkable: true, on: false},
+					{label: "管理排序"},
 				})
 			})
 			a.menuView(640, 480)
@@ -194,10 +209,11 @@ func TestA11yMorphAndContextMenus(t *testing.T) {
 	if checked, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "按标题"); !ok || !checked.Checked {
 		t.Errorf("checked morph menu item = (%+v, %v), want RoleMenuItemCheckBox Checked=true", checked, ok)
 	}
-	if unchecked, ok := tt.AccessByRole(ui.RoleMenuItem, "按更新时间"); !ok {
-		t.Errorf("unchecked morph menu item missing RoleMenuItem %q", "按更新时间")
-	} else if unchecked.Checked {
-		t.Errorf("unchecked morph menu item Checked = true, want false")
+	if unchecked, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "按更新时间"); !ok || unchecked.Checked {
+		t.Errorf("unchecked checkable morph menu item = (%+v, %v), want RoleMenuItemCheckBox Checked=false", unchecked, ok)
+	}
+	if action, ok := tt.AccessByRole(ui.RoleMenuItem, "管理排序"); !ok || action.Checked {
+		t.Errorf("plain action morph menu item = (%+v, %v), want RoleMenuItem Checked=false", action, ok)
 	}
 
 	// Close morph menu and verify Expanded returns to false.
@@ -215,7 +231,8 @@ func TestA11yMorphAndContextMenus(t *testing.T) {
 			y:     40,
 			label: "作品操作",
 			items: []menuItem{
-				{label: "标为已读", on: true},
+				{label: "标为已读", checkable: true, on: true},
+				{label: "标记 NSFW", checkable: true, on: false},
 				{label: "立即下载"},
 				{label: "更多选项", sub: []menuItem{{label: "子菜单项"}}},
 			},
@@ -228,6 +245,9 @@ func TestA11yMorphAndContextMenus(t *testing.T) {
 	}
 	if checked, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "标为已读"); !ok || !checked.Checked {
 		t.Errorf("context menu checked item = (%+v, %v), want RoleMenuItemCheckBox Checked=true", checked, ok)
+	}
+	if unchecked, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "标记 NSFW"); !ok || unchecked.Checked {
+		t.Errorf("context menu unchecked toggle item = (%+v, %v), want RoleMenuItemCheckBox Checked=false", unchecked, ok)
 	}
 	if plain, ok := tt.AccessByRole(ui.RoleMenuItem, "立即下载"); !ok {
 		t.Errorf("context menu plain item missing RoleMenuItem %q", "立即下载")
@@ -268,8 +288,14 @@ func TestA11yMenuBarPopoverSemantics(t *testing.T) {
 		return bar.HasText("虚构作品 1") && bar.HasText(zh.MenuBarDownloading(5))
 	})
 
+	if _, ok := bar.AccessByRole(ui.RoleGroup, "Sukimi"); !ok {
+		t.Errorf("menuBarView root missing RoleGroup %q", "Sukimi")
+	}
 	if _, ok := bar.AccessByRole(ui.RoleMenu, "Sukimi"); !ok {
-		t.Errorf("menuBarView missing RoleMenu %q", "Sukimi")
+		t.Errorf("menuBarView actions missing RoleMenu %q", "Sukimi")
+	}
+	if _, ok := bar.AccessByRole(ui.RoleMenu, zh.MenuBarRecent()); !ok {
+		t.Errorf("menuBarView recent list missing RoleMenu %q", zh.MenuBarRecent())
 	}
 	if hd, ok := bar.AccessByRole(ui.RoleHeading, zh.MenuBarRecent()); !ok || hd.Level != 2 {
 		t.Errorf("mbHead %q = (%+v, %v), want RoleHeading Level=2", zh.MenuBarRecent(), hd, ok)
@@ -365,8 +391,8 @@ func TestA11yKitButtonsAndFilterChips(t *testing.T) {
 
 	chipSt.Set(chipExcluded)
 	tt.Frame()
-	if chip, ok := tt.AccessByRole(ui.RoleToggleButton, "已完结"); !ok || chip.Checked || !chip.Mixed {
-		t.Errorf("chipExcluded state = (%+v, %v), want Checked=false, Mixed=true", chip, ok)
+	if chip, ok := tt.AccessByRole(ui.RoleToggleButton, "已完结"); !ok || chip.Checked || chip.Mixed {
+		t.Errorf("chipExcluded state = (%+v, %v), want Checked=false, Mixed=false", chip, ok)
 	}
 }
 

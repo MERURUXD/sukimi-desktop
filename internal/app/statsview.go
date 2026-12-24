@@ -580,7 +580,7 @@ func (a *app) readStatsRangeIsland(p *readStatsPage) {
 			items := make([]menuChoice, len(labels))
 			for i, label := range labels {
 				r := readstats.Range(i)
-				items[i] = menuChoice{label: label, on: p.rng == r, do: func() {
+				items[i] = menuChoice{label: label, checkable: true, on: p.rng == r, do: func() {
 					if r != p.rng {
 						a.setStatsRange(p, r)
 					}

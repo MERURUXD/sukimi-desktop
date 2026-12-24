@@ -224,7 +224,6 @@ func unifiedSummary(m locales.Messages, v *chapterView) string {
 
 func (a *app) chapterHead(d *detail) {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	// Rebuild only when rendered content changes. Let the segmented control track its own selection so the slider transition survives.
 	type face struct {
@@ -279,8 +278,7 @@ func (a *app) chapterHead(d *detail) {
 				icon = iconSortAsc
 			}
 			iconPill(sort, icon).OnClick(act(func() { d.asc = !d.asc }))
-			multi := iconPill(m.DetailSelect(), iconMulti).Checked(f.picking)
-			glassButton(multi, t, f.picking)
+			multi := kitIconButton(m.DetailSelect(), iconMulti, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Toggle: true, On: f.picking})
 			multi.OnClick(act(func() { d.togglePicking() }))
 		}
 		if f.tight {
@@ -418,7 +416,7 @@ func (a *app) sourceChoices(d *detail, m locales.Messages) []menuChoice {
 		}
 	}
 	v := a.chapterView(d)
-	all := menuChoice{label: m.DetailAllSources(), on: w.view == 0, do: pick(0)}
+	all := menuChoice{label: m.DetailAllSources(), checkable: true, on: w.view == 0, do: pick(0)}
 	if w.view == 0 && !v.partial {
 		all.hint = unifiedSummary(m, v)
 	}
@@ -428,7 +426,7 @@ func (a *app) sourceChoices(d *detail, m locales.Messages) []menuChoice {
 		if sum.ID == w.work.PrimaryMangaID {
 			name = m.DetailSourcePrimary(name)
 		}
-		it := menuChoice{label: name, on: w.view == sum.ID, gap: k == 0, do: pick(sum.ID)}
+		it := menuChoice{label: name, checkable: true, on: w.view == sum.ID, gap: k == 0, do: pick(sum.ID)}
 		switch md := d.member(sum.ID); {
 		case md == nil || md.loading && (md.err == nil || md.refreshing):
 			it.hint = m.CommonLoading()

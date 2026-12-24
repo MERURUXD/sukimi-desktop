@@ -39,6 +39,7 @@ type menuItem struct {
 	hint      string // Muted right-side annotation.
 	danger    bool
 	separator bool
+	checkable bool          // True for toggle/selection items exposed as RoleMenuItemCheckBox.
 	on        bool          // A checked toggle displays a tick on the right.
 	icon      *ui.SVG       // Reserve an icon slot for every item if any item has an icon.
 	sub       []menuItem    // Use the child submenu instead of do when present.
@@ -323,7 +324,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 			}
 			hov := ui.NewSignal(false)
 			role := ui.RoleMenuItem
-			if it.on {
+			if it.checkable {
 				role = ui.RoleMenuItemCheckBox
 			}
 			item := ui.ButtonBase().Key(i).Role(role).Label(it.label).Checked(it.on).Style(

@@ -859,7 +859,7 @@ func TestShelfMenuRecentChipsKeyboardAndSubmenu(t *testing.T) {
 	// Tab -> first recent chip ("短篇"), Space toggles it while keeping chip focus.
 	w.tt.Key(0, ui.KeyTab)
 	w.settle()
-	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleButton || f[0].Name != "短篇" {
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleToggleButton || f[0].Name != "短篇" {
 		t.Fatalf("first Tab want recent chip 短篇 focused, got %+v", f)
 	}
 	w.tt.Key(0, ui.KeySpace)
@@ -871,7 +871,7 @@ func TestShelfMenuRecentChipsKeyboardAndSubmenu(t *testing.T) {
 	// Tab -> second recent chip ("周更"), Enter toggles it.
 	w.tt.Key(0, ui.KeyTab)
 	w.settle()
-	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleButton || f[0].Name != "周更" {
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleToggleButton || f[0].Name != "周更" {
 		t.Fatalf("second Tab want recent chip 周更 focused, got %+v", f)
 	}
 	w.tt.Key(0, ui.KeyEnter)
@@ -888,7 +888,7 @@ func TestShelfMenuRecentChipsKeyboardAndSubmenu(t *testing.T) {
 	}
 	w.tt.Key(ui.Shift, ui.KeyTab)
 	w.settle()
-	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleButton || f[0].Name != "周更" {
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleToggleButton || f[0].Name != "周更" {
 		t.Fatalf("Shift+Tab from combobox want 周更 focused, got %+v", f)
 	}
 	// Down from chip returns focus to search and highlights first menu row.
@@ -911,7 +911,7 @@ func TestShelfMenuRecentChipsKeyboardAndSubmenu(t *testing.T) {
 	}
 	w.tt.Key(0, ui.KeyTab)
 	w.settle()
-	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleButton || f[0].Name != "短篇" {
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleToggleButton || f[0].Name != "短篇" {
 		t.Fatalf("Tab from highlighted row want 短篇 chip focused, got %+v", f)
 	}
 	if p.hi != 1 {
@@ -960,7 +960,7 @@ func TestShelfMenuRecentChipsKeyboardAndSubmenu(t *testing.T) {
 	}
 	w.tt.Key(0, ui.KeyTab)
 	w.settle()
-	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleButton || f[0].Name != "周更" {
+	if f := shelfFocusedAccess(w.tt); len(f) != 1 || f[0].Role != ui.RoleToggleButton || f[0].Name != "周更" {
 		t.Fatalf("submenu Tab want first recent chip 周更 focused, got %+v", f)
 	}
 	w.tt.Key(0, ui.KeyEnter)
@@ -1022,7 +1022,7 @@ func TestShelfMenuTabScrollsRecentChipIntoView(t *testing.T) {
 	// Up wraps to the bottom row and scrolls the recent chips out of view.
 	w.tt.Key(0, ui.KeyUp)
 	w.settle()
-	beforeChip, ok := w.tt.AccessByRole(ui.RoleButton, "短篇")
+	beforeChip, ok := w.tt.AccessByRole(ui.RoleToggleButton, "短篇")
 	if !ok {
 		t.Fatal("recent chip 短篇 not found")
 	}
@@ -1034,7 +1034,7 @@ func TestShelfMenuTabScrollsRecentChipIntoView(t *testing.T) {
 	w.tt.Key(0, ui.KeyTab)
 	w.settle()
 	afterChip := shelfFocusedAccess(w.tt)
-	if len(afterChip) != 1 || afterChip[0].Role != ui.RoleButton || afterChip[0].Name != "短篇" {
+	if len(afterChip) != 1 || afterChip[0].Role != ui.RoleToggleButton || afterChip[0].Name != "短篇" {
 		t.Fatalf("Tab want 短篇 chip focused, got %+v", afterChip)
 	}
 	if afterChip[0].Offscreen || afterChip[0].Bounds.H <= 0 || afterChip[0].Bounds.Y < scrollTop-1 {
@@ -1047,7 +1047,7 @@ func TestShelfMenuTabScrollsRecentChipIntoView(t *testing.T) {
 	w.tt.Key(ui.Shift, ui.KeyTab)
 	w.settle()
 	lastChip := shelfFocusedAccess(w.tt)
-	if len(lastChip) != 1 || lastChip[0].Role != ui.RoleButton || lastChip[0].Name != "周更" {
+	if len(lastChip) != 1 || lastChip[0].Role != ui.RoleToggleButton || lastChip[0].Name != "周更" {
 		t.Fatalf("Shift+Tab want 周更 chip focused, got %+v", lastChip)
 	}
 	if lastChip[0].Offscreen || lastChip[0].Bounds.H <= 0 || lastChip[0].Bounds.Y < scrollTop-1 {

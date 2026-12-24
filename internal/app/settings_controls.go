@@ -190,7 +190,7 @@ func (a *app) settingPickHinted(key, label string, hint func() string, getOpts f
 			items := make([]menuChoice, 0, len(opts))
 			for _, o := range opts {
 				o := o
-				items = append(items, menuChoice{label: o[1], on: o[0] == v, do: func() { set(o[0]) }})
+				items = append(items, menuChoice{label: o[1], checkable: true, on: o[0] == v, do: func() { set(o[0]) }})
 			}
 			return items
 		})

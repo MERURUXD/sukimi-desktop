@@ -302,13 +302,6 @@ func (a *app) serverStatus(t *ui.Theme, gear bool) {
 			}),
 		)
 		item.OnHover(gearHov.Set)
-		ui.Effect(func() {
-			if on() {
-				item.Current(ui.CurrentPage)
-			} else {
-				item.Current(ui.CurrentNone)
-			}
-		})
 		item.Children(func() {
 			navGlyphLive(t, gearHov.Get, motionSettings, 8, (32-navGlyphSize)/2, on, func() bool { return a.mainNav.Valid() && a.mainNav.Focused() })
 		})

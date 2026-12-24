@@ -64,7 +64,7 @@ func (a *app) prefPick(names []string, key, label string, getOpts func() []optio
 			items := make([]menuChoice, len(opts))
 			for i, o := range opts {
 				o := o
-				items[i] = menuChoice{label: o.label, on: i == cur, do: func() { set(o.value) }}
+				items[i] = menuChoice{label: o.label, checkable: true, on: i == cur, do: func() { set(o.value) }}
 			}
 			return items
 		})

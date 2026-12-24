@@ -261,7 +261,7 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 					for _, o := range convTargets {
 						o := o
 						label := settingsConversionFormatLabel(m, o)
-						items = append(items, menuChoice{label: label, on: o == r.Target, do: func() {
+						items = append(items, menuChoice{label: label, checkable: true, on: o == r.Target, do: func() {
 							if o != r.Target {
 								save(with(i, func(x *backend.DownloadConversion) { x.Target = o }))
 							}

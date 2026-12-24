@@ -545,7 +545,7 @@ func (a *app) shelfRuleList(m locales.Messages, e *shelfEditor, off func() bool)
 					a.shelfWord("shelf-rule-match", m.ShelfRulePart("match"), live(func() string { return m.ShelfRuleMatch(e.match) }), shelfWordValue, off, func() []menuChoice {
 						var out []menuChoice
 						for _, match := range []string{shelves.MatchAll, shelves.MatchAny} {
-							out = append(out, menuChoice{label: m.ShelfRuleMatch(match), on: e.match == match, do: func() { e.match = match; e.edited() }})
+							out = append(out, menuChoice{label: m.ShelfRuleMatch(match), checkable: true, on: e.match == match, do: func() { e.match = match; e.edited() }})
 						}
 						return out
 					})
@@ -617,7 +617,7 @@ func (a *app) shelfFieldChoices(m locales.Messages, e *shelfEditor, r *shelfRule
 			if !on && !a.offersShelfRule(e.words, field) {
 				continue
 			}
-			out = append(out, menuChoice{label: m.ShelfRuleField(field), gap: first, on: on, do: func() { a.pickShelfRuleField(e, r, field, from) }})
+			out = append(out, menuChoice{label: m.ShelfRuleField(field), gap: first, checkable: r != nil, on: on, do: func() { a.pickShelfRuleField(e, r, field, from) }})
 			first = false
 		}
 	}
@@ -654,7 +654,7 @@ func (a *app) shelfRuleRest(m locales.Messages, e *shelfEditor, r *shelfRuleRow,
 		a.shelfWord(shelfRuleMenuKey(r, "op"), m.ShelfRulePart("op"), live(func() string { return shelfRuleOpText(m, r.rule.Field, r.rule.Op) }), shelfWordPlain, off, func() []menuChoice {
 			var out []menuChoice
 			for _, op := range ops {
-				out = append(out, menuChoice{label: shelfRuleOpText(m, field, op), on: r.rule.Op == op, do: func() { r.rule.Op = op; e.edited() }})
+				out = append(out, menuChoice{label: shelfRuleOpText(m, field, op), checkable: true, on: r.rule.Op == op, do: func() { r.rule.Op = op; e.edited() }})
 			}
 			return out
 		})
@@ -695,7 +695,7 @@ func (a *app) shelfRuleRest(m locales.Messages, e *shelfEditor, r *shelfRuleRow,
 		var out []menuChoice
 		for _, o := range a.shelfRuleOptions(e.words, r.rule, query) {
 			on := sameShelfRuleValue(o, r.rule) && (field != shelves.FieldStarted || o.Op == r.rule.Op)
-			out = append(out, menuChoice{label: a.shelfRuleValue(m, o), on: on, do: func() { r.rule = o; e.edited() }})
+			out = append(out, menuChoice{label: a.shelfRuleValue(m, o), checkable: true, on: on, do: func() { r.rule = o; e.edited() }})
 		}
 		return out
 	})

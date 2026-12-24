@@ -348,7 +348,7 @@ func (a *app) nsfwMenuItem(m *manga) []menuItem {
 		hint = messages.LibraryNSFWFromSource()
 	}
 	on := reason != marks.NotNSFW
-	return []menuItem{{label: messages.LibraryMarkNSFW(), hint: hint, icon: iconEyeOff, on: on, do: func() { a.setNSFW([]*manga{m}, !on) }}}
+	return []menuItem{{label: messages.LibraryMarkNSFW(), hint: hint, icon: iconEyeOff, checkable: true, on: on, do: func() { a.setNSFW([]*manga{m}, !on) }}}
 }
 
 func (a *app) allNSFW(ms []*manga) bool {

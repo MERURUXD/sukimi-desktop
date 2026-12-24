@@ -206,7 +206,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 					for _, o := range row.options {
 						o := o
 						v := sourcePreferenceText(o.value)
-						items = append(items, menuChoice{label: o.label, on: v == current, do: func() { save(v) }})
+						items = append(items, menuChoice{label: o.label, checkable: true, on: v == current, do: func() { save(v) }})
 					}
 					a.pickButton("pref-list-"+title, title, label, k.off, items)
 				})

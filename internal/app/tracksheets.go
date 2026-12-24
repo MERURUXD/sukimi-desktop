@@ -339,7 +339,7 @@ func (a *app) trackScoreField(d *detail, tk backend.Tracker, rec backend.Track, 
 				if s == "0" || s == "" {
 					text = m.TrackingClearRating()
 				}
-				items = append(items, menuChoice{label: text, on: s == rec.DisplayScore || (s == "0" || s == "") && (rec.DisplayScore == "0" || rec.DisplayScore == ""),
+				items = append(items, menuChoice{label: text, checkable: true, on: s == rec.DisplayScore || (s == "0" || s == "") && (rec.DisplayScore == "0" || rec.DisplayScore == ""),
 					do: act(func() { set(s) })})
 			}
 			ui.Row().Children(func() {
