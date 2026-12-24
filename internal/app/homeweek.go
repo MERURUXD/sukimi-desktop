@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"math"
 	"reflect"
 	"strconv"
 	"strings"
@@ -379,18 +380,23 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	step, slots := home.WeekSlots(stats, slotMax)
 
 	b := homeBlock{sig: func() string { return a.weekSig(p, lanes, w) }}
+	var sum string
 	if len(lanes) > 0 && !compact {
-		sum := homeWeekSummary(m, lanes, home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now))
+		sum = homeWeekSummary(m, lanes, home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now))
 		if step > 1 {
 			sum = joinDot(sum, m.HomeWeekSlotScale(step))
 		}
-		b.meta = sum
 	}
 	switch {
 	case wk.err != nil:
+		b.meta = sum
 		b.action = func() { a.weekError(p, m.HomeRetryWeek()) }
 	case len(lanes) > 0:
-		b.action = func() { a.weekHeaderActions(wk, lanes, stats, compact) }
+		if a.weekHeadLayout(m, wk, lanes, stats, sum, w, compact).showMeta {
+			b.meta = sum
+		}
+		meta := b.meta
+		b.action = func() { a.weekHeaderActions(wk, lanes, stats, compact, meta, w) }
 	}
 	switch {
 	case len(lanes) == 0 && wk.err != nil:
@@ -435,16 +441,181 @@ func slicesContainsLane(lanes []home.Lane, id string) bool {
 	return false
 }
 
-func (a *app) weekHeaderActions(wk *homeWeek, lanes []home.Lane, stats [home.WeekDays]home.WeekDayCounts, compact bool) {
+// weekHeadLayout describes how the Week card's header degrades to keep its
+// title legible and all legends plus the expand button inside the card width.
+type weekHeadLayout struct {
+	showMeta     bool
+	compactGap   bool
+	chipMaxW     float32
+	compactChips bool
+	keepFocused  bool
+	hidePickName bool
+}
+
+func weekChipPad(picker, compactGap bool) (padL, padR, gap float32) {
+	if compactGap {
+		if picker {
+			return 7, 3, 4
+		}
+		return 7, 7, 4
+	}
+	if picker {
+		return 10, 4, 6
+	}
+	return 10, 10, 6
+}
+
+func weekPickerPad(compactGap bool) (padL, padR float32) {
+	if compactGap {
+		return 8, 6
+	}
+	return 10, 8
+}
+
+func weekTextW(s string, attrs style.Attr) float32 {
+	return float32(math.Ceil(float64(shapeText(s, attrs, 0).Width))) + 2
+}
+
+func (a *app) weekHeadLayout(m locales.Messages, wk *homeWeek, lanes []home.Lane, stats [home.WeekDays]home.WeekDayCounts, meta string, w float32, compact bool) weekHeadLayout {
+	titleW := weekTextW(homeModuleTitle(m, "week"), style.Of(style.FontSize(fontHead), style.FontWeight(600)))
+	metaW := float32(0)
+	if meta != "" && !compact {
+		metaW = weekTextW(meta, style.Of(style.FontSize(fontSmall), style.FontFeatures("tnum")))
+	}
+
+	type legendMetric struct {
+		id        string
+		has       bool
+		picker    bool
+		focused   bool
+		shortW    float32
+		countW    float32
+		pickNameW float32
+	}
+	var metrics []legendMetric
+	for _, id := range []string{home.LaneFavorite, home.LaneUpdates, home.LaneRecent} {
+		picker := id == home.LaneFavorite && a.weekShelfOpen()
+		has := slicesContainsLane(lanes, id)
+		if !has && !picker {
+			continue
+		}
+		focused := wk.filter == id
+		lm := legendMetric{id: id, has: has, picker: picker, focused: focused}
+		if has {
+			lw, nw := style.Weight(400), style.Weight(600)
+			if focused {
+				lw, nw = 600, style.Bold
+			}
+			lm.shortW = weekTextW(a.weekLaneShort(m, id), style.Of(style.FontSize(fontSmall), style.FontWeight(lw)))
+			lm.countW = weekTextW(strconv.Itoa(stats[wk.day].For(id)), style.Of(style.FontSize(fontSmall), style.FontWeight(nw), style.FontFeatures("tnum")))
+		} else if picker {
+			lm.pickNameW = weekTextW(a.weekShelfPickerName(m), style.Of(style.FontSize(fontSmall)))
+		}
+		metrics = append(metrics, lm)
+	}
+
+	actionW := float32(32)
+	if compact {
+		actionW = 28
+	}
+	actionsW := func(lay weekHeadLayout) float32 {
+		rowGap := float32(6)
+		if lay.compactGap {
+			rowGap = 4
+		}
+		total := actionW
+		items := 1
+		for _, lm := range metrics {
+			items++
+			if lm.has {
+				padL, padR, gap := weekChipPad(lm.picker, lay.compactGap)
+				showLabel := !lay.compactChips || (lay.keepFocused && lm.focused)
+				if showLabel {
+					total += padL + 8 + gap + min(lm.shortW, lay.chipMaxW) + gap + lm.countW + padR
+				} else {
+					total += padL + 8 + gap + lm.countW + padR
+				}
+				if lm.picker {
+					total += 24
+				}
+			} else if lm.picker {
+				if lay.hidePickName {
+					total += 24
+				} else {
+					padL, padR := weekPickerPad(lay.compactGap)
+					total += max(24, padL+min(lm.pickNameW, lay.chipMaxW)+4+12+padR)
+				}
+			}
+		}
+		return total + float32(items-1)*rowGap
+	}
+	fits := func(lay weekHeadLayout) bool {
+		// sectionHead places Gap(10) around title, optional meta, Spacer, and right.
+		need := titleW + actionsW(lay) + 20
+		if lay.showMeta {
+			need += metaW + 10
+		}
+		return need <= w
+	}
+
+	lay := weekHeadLayout{showMeta: meta != "" && !compact, chipMaxW: weekChipW}
+	if fits(lay) {
+		return lay
+	}
+	lay.showMeta = false
+	if fits(lay) {
+		return lay
+	}
+	lay.compactGap = true
+	if fits(lay) {
+		return lay
+	}
+	for cw := float32(weekChipW - 4); cw >= weekChipMinW; cw -= 4 {
+		lay.chipMaxW = cw
+		if fits(lay) {
+			return lay
+		}
+	}
+	lay.compactChips = true
+	if wk.filter != "" {
+		lay.keepFocused = true
+		for cw := float32(weekChipW); cw >= weekChipMinW; cw -= 4 {
+			lay.chipMaxW = cw
+			if fits(lay) {
+				return lay
+			}
+		}
+		lay.keepFocused = false
+	}
+	lay.chipMaxW = weekChipW
+	if fits(lay) {
+		return lay
+	}
+	for cw := float32(weekChipW - 4); cw >= weekChipMinW; cw -= 4 {
+		lay.chipMaxW = cw
+		if fits(lay) {
+			return lay
+		}
+	}
+	lay.hidePickName = true
+	return lay
+}
+
+func (a *app) weekHeaderActions(wk *homeWeek, lanes []home.Lane, stats [home.WeekDays]home.WeekDayCounts, compact bool, meta string, w float32) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
+	lay := a.weekHeadLayout(msgs, wk, lanes, stats, meta, w, compact)
 	pal := weekColors(t)
 	h := float32(ctrlH)
 	if compact {
 		h = 28
 	}
-	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+	rowGap := float32(6)
+	if lay.compactGap {
+		rowGap = 4
+	}
+	ui.Row().Style(style.Gap(rowGap), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		for _, id := range []string{home.LaneFavorite, home.LaneUpdates, home.LaneRecent} {
 			picker := id == home.LaneFavorite && a.weekShelfOpen()
 			if !slicesContainsLane(lanes, id) && !picker {
@@ -465,21 +636,26 @@ func (a *app) weekHeaderActions(wk *homeWeek, lanes []home.Lane, stats [home.Wee
 			if dimmed {
 				op = 0.45
 			}
+			showLabel := !lay.compactChips || (lay.keepFocused && focused)
 			chip := func() {
-				pad := style.Padding(0, 10)
-				if picker {
-					pad = style.Padding(0, 4, 0, 10)
-				}
-				btn := ui.ButtonBase().Key("weekFilter:"+id).Label(msgs.HomeWeekFilterLabel(full, count)).Checked(focused).Style(
-					style.Height(h), pad, style.Gap(6), style.Radius(h/2), style.Align(style.Center),
+				padL, padR, gap := weekChipPad(picker, lay.compactGap)
+				lbl := msgs.HomeWeekFilterLabel(full, count)
+				btn := ui.ButtonBase().Key("weekFilter:"+id).Label(lbl).Checked(focused).Style(
+					style.Height(h), style.Padding(0, padR, 0, padL), style.Gap(gap), style.Radius(h/2), style.Align(style.Center),
 					style.Background(bg), style.Opacity(op), style.Hover(style.Background(pal.hover)),
-				).Children(func() {
+				)
+				if !showLabel || lay.chipMaxW < weekChipW {
+					btn.Tooltip(lbl)
+				}
+				btn.Children(func() {
 					ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.NoShrink(true), style.Background(pal.forLane(id)))
 					lw, nw := style.Weight(400), style.Weight(600)
 					if focused {
 						lw, nw = 600, style.Bold
 					}
-					ui.Text(short).Style(style.FontSize(fontSmall), style.FontWeight(lw), style.SingleLine(true), style.MaxWidth(weekChipW))
+					if showLabel {
+						ui.Text(short).Style(style.FontSize(fontSmall), style.FontWeight(lw), style.SingleLine(true), style.MaxWidth(lay.chipMaxW))
+					}
 					ui.Text(strconv.Itoa(count)).Style(style.FontSize(fontSmall), style.FontWeight(nw), style.FontFeatures("tnum"), style.SingleLine(true))
 				})
 				btn.OnClick(act(func() { wk.toggleFilter(id, lanes) }))
@@ -492,7 +668,11 @@ func (a *app) weekHeaderActions(wk *homeWeek, lanes []home.Lane, stats [home.Wee
 				if has {
 					chip()
 				}
-				a.weekShelfPicker(h, !has)
+				nameMaxW := lay.chipMaxW
+				if lay.hidePickName {
+					nameMaxW = 0
+				}
+				a.weekShelfPicker(h, !has, nameMaxW, lay.compactGap)
 			})
 		}
 		target := wk.filter
