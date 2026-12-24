@@ -238,8 +238,9 @@ func serveWorker(r io.Reader, w io.Writer, opener tileSessionOpener) error {
 		return writeFrame(w, resp, payload)
 	}
 
-	workerDone := make(chan error, 1)
+	workerDone := make(chan struct{})
 	go func() {
+		defer close(workerDone) // Runs last: returning must mean the session has released the model files.
 		var curKey sessionKey
 		var curSess tileSession
 		// A session-open error usually means the plugin files or runtime are unusable. Open already falls back to CPU if DirectML is unavailable.
@@ -308,7 +309,6 @@ func serveWorker(r io.Reader, w io.Writer, opener tileSessionOpener) error {
 				_ = sendResp(resp, out)
 			}()
 		}
-		workerDone <- nil
 	}()
 
 	var readErr error

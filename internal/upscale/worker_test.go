@@ -16,12 +16,14 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
 type fakeTileSession struct {
-	onTile func(ctx context.Context, inSide, outSide int, in, out []float32) error
-	closed atomic.Int32
+	onTile  func(ctx context.Context, inSide, outSide int, in, out []float32) error
+	onClose func()
+	closed  atomic.Int32
 }
 
 func (f *fakeTileSession) RunTile(ctx context.Context, inSide, outSide int, in, out []float32) error {
@@ -32,6 +34,9 @@ func (f *fakeTileSession) RunTile(ctx context.Context, inSide, outSide int, in, 
 }
 
 func (f *fakeTileSession) Close() {
+	if f.onClose != nil {
+		f.onClose()
+	}
 	f.closed.Add(1)
 }
 
@@ -288,6 +293,28 @@ func TestONNXRunnerReusesSessionSwitchesModelsAndCancelsMidTile(t *testing.T) {
 	if spawns.Load() != 2 {
 		t.Fatalf("worker should restart after StopEngine; spawns=%d", spawns.Load())
 	}
+}
+
+// StopEngine relies on the worker returning only after its session has released the model files.
+func TestWorkerClosesSessionBeforeReturning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sess := &fakeTileSession{onClose: func() { time.Sleep(time.Second) }}
+		tr := newPipeWorkerTransport(func(string, string, int) (tileSession, error) { return sess, nil })
+		if err := writeFrame(tr.Writer(), workerReqHeader{Op: "infer", ID: 1, Scale: 2}, samplePNGBytes(t, 40, 30)); err != nil {
+			t.Fatal(err)
+		}
+		var resp workerRespHeader
+		if _, err := readFrame(tr.Reader(), &resp); err != nil || resp.Err != "" {
+			t.Fatalf("inference failed: %v %s", err, resp.Err)
+		}
+		if err := tr.Wait(); err != nil {
+			t.Fatal(err)
+		}
+		if n := sess.closed.Load(); n != 1 {
+			t.Errorf("session closed %d times when the worker returned, want 1", n)
+		}
+		time.Sleep(time.Second) // Let a late close finish so its goroutine leaves the bubble.
+	})
 }
 
 func TestONNXRunnerValidation(t *testing.T) {
