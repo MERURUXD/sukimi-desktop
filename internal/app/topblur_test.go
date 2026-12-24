@@ -29,7 +29,7 @@ func TestTopBlurSwitch(t *testing.T) {
 func TestTopBlurStaysUnderIsland(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
-	h.fake.Mangas = 60
+	h.fake.Mangas = 9
 	h.tt.Resize(900, 420)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: true})
 	h.connect()
@@ -38,6 +38,9 @@ func TestTopBlurStaysUnderIsland(t *testing.T) {
 	h.tt.Wheel(ui.Point{X: 600, Y: 300}, 0, 300, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("sticky header", h.a.shelfStuck)
+	// Without its covers the page is too plain to tell whether it was blurred.
+	h.until("covers", h.coversLoaded)
+	h.tt.Advance(time.Second)
 	setForTest(t, &glassShaderOnCPU, true)
 	shot := func(on bool) image.Image {
 		h.a.cfg.TopBlur = on
