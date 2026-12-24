@@ -160,8 +160,10 @@ type shelfTap struct {
 }
 
 // tapShelf puts the targets on a shelf, or takes them off when all are on it.
-// failed shows the reason in place; without it a notice does.
-func (a *app) tapShelf(key shelfKey, t shelfTargets, failed func(on bool, err error)) {
+// done, when non-nil, receives the completed tap (and whether sayShelfTap
+// already queued a toast for it) on success, or the error on failure instead of
+// showing a failure notice.
+func (a *app) tapShelf(key shelfKey, t shelfTargets, done func(tap shelfTap, said bool, err error)) {
 	b, ok := a.bookshelf(key)
 	if !ok {
 		return
@@ -178,11 +180,14 @@ func (a *app) tapShelf(key shelfKey, t shelfTargets, failed func(on bool, err er
 	a.useShelf(key)
 	a.sendShelfTap(tap, func(err error) {
 		if err == nil {
-			a.sayShelfTap(tap)
+			said := a.sayShelfTap(tap)
+			if done != nil {
+				done(tap, said, nil)
+			}
 			return
 		}
-		if failed != nil {
-			failed(tap.on, err)
+		if done != nil {
+			done(tap, false, err)
 			return
 		}
 		a.failShelfTap(tap, err)
@@ -205,8 +210,8 @@ func (a *app) failShelfTap(tap shelfTap, err error) {
 }
 
 // sayShelfTap reports what the menu itself does not show: other effects of the
-// change, and covers that leave the view.
-func (a *app) sayShelfTap(tap shelfTap) {
+// change, and covers that leave the view. It reports whether a notice was queued.
+func (a *app) sayShelfTap(tap shelfTap) bool {
 	m, n := a.messages(), len(tap.ids)
 	var text string
 	switch {
@@ -219,9 +224,10 @@ func (a *app) sayShelfTap(tap shelfTap) {
 	case !tap.on && tap.viewed:
 		text = m.ShelfTaken(n, tap.name)
 	default:
-		return
+		return false
 	}
 	a.sayAction(text, m.SettingsUndo(), undoLife, func() { a.undoShelfTap(tap) })
+	return true
 }
 
 func (a *app) undoShelfTap(tap shelfTap) {
