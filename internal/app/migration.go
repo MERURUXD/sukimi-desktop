@@ -253,6 +253,7 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 	s, ctx, gen := a.conn, a.sessionCtx, a.gen
 	pair := m.pair
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
+	sendUnsent := a.unsentProgress(pair.from)
 	a.later(func() func() {
 		report := func(step migrationText) {
 			a.post(func() {
@@ -264,6 +265,9 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 		var result migrationResult
 		if m.sourceRemoved {
 			result = executeMigrationCleanup(ctx, s, pair, m.cleanupKeys, report)
+		} else if err := sendUnsent(); err != nil {
+			step := locales.Messages.MigrationCopyReadStatus
+			result.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationStepFailed(step(m), errorDetail(m, err)) }, err}
 		} else {
 			result = executeMigration(ctx, s, pair, options, report)
 		}
@@ -286,6 +290,9 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 func (a *app) migrationConflict(pair migrationPair) migrationText {
 	if a.downloadBusy() {
 		return locales.Messages.MigrationDownloadBusy
+	}
+	if a.writesPending() {
+		return locales.Messages.MigrationBusy // Reading progress is still on its way to the old entry.
 	}
 	for _, state := range a.bookmarks.chapters {
 		if state.pending {
