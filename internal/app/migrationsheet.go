@@ -254,7 +254,6 @@ func (a *app) migrationSourceRow(h *searchHit, note string, failed bool) {
 func (a *app) migrationHitRow(s *migrationSheet, h *searchHit, m *manga) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	a.wantCover(m)
 	meta := joinNonEmpty(" · ", h.src.name, detailStatusLabel(locales.In(c.Locale()), m.status))
 	hov := ui.NewSignal(false)
 	row := ui.ButtonBase().Key("hit-"+strconv.Itoa(m.id)).Label(locales.In(c.Locale()).MigrationUiPreviewResult(m.title, meta)).Style(
@@ -281,16 +280,26 @@ func (a *app) migrationHitRow(s *migrationSheet, h *searchHit, m *manga) {
 	}).OnClick(act(func() { a.pickMigrationTarget(s, m) }))
 }
 
+// miniCoverNear starts loading a thumbnail shortly before its row scrolls into view.
+const miniCoverNear = 240
+
 // workMiniCover draws a thumbnail for source selection, linking, and migration. Like Browse, it follows NSFW settings for results from any source.
+// These panels build every row at once, so only rows near the view ask for their cover. Asking on each update also recovers
+// a request the full queue dropped and a cover trimmed from memory.
 func (a *app) workMiniCover(m *manga, w, h float32) {
-	ui.Box().Style(style.Width(w), style.Height(h), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true)).Children(func() {
-		ui.Show(live(func() bool { return m != nil && m.image != nil }), func() {
-			img := ui.Image(live(func() ui.ImageSource {
-				if m == nil {
-					return nil
-				}
-				return m.image
-			})).Fit(ui.Cover).Element
+	box := ui.Box().Style(style.Width(w), style.Height(h), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true))
+	if m == nil {
+		return
+	}
+	near := box.InView(ui.InViewOptions{Margin: style.Pad(miniCoverNear)})
+	box.Children(func() {
+		ui.Show(live(func() bool {
+			if near.Get() {
+				a.wantCover(m)
+			}
+			return m.image != nil
+		}), func() {
+			img := ui.Image(live(func() ui.ImageSource { return m.image })).Fit(ui.Cover).Element
 			a.nsfwImage(img, m, false).Style(style.Width(style.Fill), style.Height(style.Fill))
 		})
 	})
@@ -303,8 +312,6 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 	if m != nil && m.pair != (migrationPair{s.from.id, s.to.id}) {
 		m = nil
 	}
-	a.wantCover(s.from)
-	a.wantCover(s.to)
 	if m != nil && s.to.sourceName == "" && m.preview.to.SourceName != "" {
 		s.to.sourceName = m.preview.to.SourceName // A destination opened from the same-title prompt or restored state can lack a source name. Fill it from the preview.
 	}

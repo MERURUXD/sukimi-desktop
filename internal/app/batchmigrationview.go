@@ -198,7 +198,6 @@ func (a *app) batchRow(b *batchMigration, it *batchItem) {
 	t := ui.Untrack(c.Theme)
 	inkSec := kitTokens().InkSecondary
 	m := locales.In(c.Locale())
-	a.wantCover(it.from)
 	ui.Column().Key("batch-" + strconv.Itoa(it.from.id)).Style(style.Padding(0, 8)).Children(func() {
 		ui.Row().Style(style.MinHeight(60), style.Gap(12), style.Align(style.Center)).Label(it.from.title).Children(func() {
 			a.workMiniCover(it.from, 36, 48)
@@ -280,7 +279,6 @@ func (a *app) batchHitRow(it *batchItem, h *manga) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	a.wantCover(h)
 	hov := ui.NewSignal(false)
 	row := ui.ButtonBase().Key("hit-"+strconv.Itoa(h.id)).Label(m.MigrationBatchUse(h.title)).Style(
 		style.Height(52), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center),

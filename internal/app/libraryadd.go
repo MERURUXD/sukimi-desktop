@@ -278,7 +278,6 @@ func (a *app) sameTitleLinkBody(op *libraryAddition, m locales.Messages, t *ui.T
 // sameTitleChoiceRow renders a selectable match as a radio row; the incoming entry is display-only.
 func (a *app) sameTitleChoiceRow(op *libraryAddition, mg *manga, selectable bool, m locales.Messages) {
 	tk := kitTokens()
-	a.wantCover(mg)
 	meta := mg.sourceName
 	if mg.total > 0 {
 		meta = joinNonEmpty(" · ", meta, m.LibraryChapterCount(mg.total))
@@ -328,7 +327,6 @@ func (a *app) sameTitleRow(m *manga) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	messages := locales.In(c.Locale())
-	a.wantCover(m)
 	meta := m.sourceName
 	if m.total > 0 {
 		meta = joinNonEmpty(" · ", meta, messages.LibraryChapterCount(m.total))

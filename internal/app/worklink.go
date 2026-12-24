@@ -579,7 +579,6 @@ func workLinkLabel(text string) {
 func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.Messages) {
 	w := d.work
 	cand := row.m
-	a.wantCover(cand)
 	source := workSourceName(cand.sourceName, cand.source)
 	member := slices.Contains(w.work.MangaIDs, cand.id) || w.linked[cand.id]
 	info := source
