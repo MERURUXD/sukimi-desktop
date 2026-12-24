@@ -272,3 +272,16 @@ func TestQueuedResendKeepsReadingTime(t *testing.T) {
 		})
 	}
 }
+
+// Marking a whole title also drops queued progress of chapters the server already has as marked.
+func TestLibraryMarkDropsQueuedCompletion(t *testing.T) {
+	h := newReplayHarness(t)
+	h.queue(offline.Progress{Page: 3, Read: true, At: time.Now().Unix()})
+	h.post(func() { h.a.markLibrary([]int{h.a.detail.m.id}, false) })
+	h.until("title marked unread", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+	h.post(h.a.syncOffline)
+	h.until("replay finished", func() bool { return h.a.inflight.Load() == 0 })
+	if _, read := h.server(); read {
+		t.Fatal("a completion queued earlier marked the chapter read again")
+	}
+}

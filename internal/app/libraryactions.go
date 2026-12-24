@@ -1,6 +1,7 @@
 package app
 
 import (
+	"log"
 	"slices"
 	"time"
 
@@ -65,8 +66,12 @@ func (a *app) markLibrary(ids []int, read bool) {
 		return
 	}
 	a.removeConfirm = nil
-	s, ctx := a.conn, a.sessionCtx
+	s, ctx, turn, store := a.conn, a.sessionCtx, a.progressLock(), a.offStore()
 	a.later(func() func() {
+		if turn.take(ctx) != nil {
+			return a.endLibraryWrite // The session is over.
+		}
+		defer turn.release()
 		states, err := s.ChaptersOf(ctx, ids)
 		var result []backend.Unread
 		byManga := map[int][]int{}
@@ -81,6 +86,16 @@ func (a *app) markLibrary(ids []int, read bool) {
 			if len(chapters) > 0 {
 				if err = ctx.Err(); err == nil {
 					result, err = s.MarkChapters(ctx, chapters, read)
+				}
+			}
+			if err == nil && store != nil {
+				// Including chapters the server already had as marked: replaying their queued progress would undo the mark.
+				all := make([]int, len(states))
+				for i, ch := range states {
+					all[i] = ch.ID
+				}
+				if err := store.Forget(all...); err != nil {
+					log.Printf("Could not drop superseded offline progress: %v", err)
 				}
 			}
 		}
