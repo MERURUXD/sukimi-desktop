@@ -46,6 +46,7 @@ type updates struct {
 	loading   bool
 	stale     bool
 	err       catalogError
+	errNext   bool
 	gen       int
 	lastCheck int64 // Unix seconds; zero means unknown.
 	checkGen  int   // Only the last dispatched "last checked" request may update the timestamp.
@@ -240,9 +241,11 @@ func (a *app) loadUpdates(u *updates, next bool, limit int) {
 			u.loading = false
 			if err != nil {
 				u.err = detailOf(err)
+				u.errNext = next
 				return
 			}
 			u.err = nil
+			u.errNext = false
 			var rows []update
 			var newest int64
 			for _, n := range page.Items {
@@ -843,6 +846,23 @@ func (a *app) updatesView() {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 					pageTitle(m.NavUpdates(), "")
+					ui.DynamicOn(live(func() loadErrKey {
+						if u.loading || u.err == nil || u.errNext {
+							return loadErrKey{}
+						}
+						if _, days := a.updateDays(u); len(days) == 0 {
+							return loadErrKey{}
+						}
+						return u.errKey(locales.In(c.Locale()))
+					}), func(k loadErrKey) {
+						if !k.failed {
+							return
+						}
+						msg := locales.In(c.Locale())
+						pageProblem(msg.UpdatesLoadFailed(k.text), act(func() {
+							a.loadUpdates(u, false, max(updatesPage, u.raw))
+						}))
+					})
 					// The status and the check button bind what they show; remaking them on
 					// every touch would rebuild the glass button each time.
 					u.bar.inFlow(&u.list, "updates-ctrl", func() { a.updatesStatus(u) }, func() { a.updatesCheck() })
@@ -861,8 +881,10 @@ func (a *app) updatesView() {
 					if u.loading {
 						return footState{loading: true}
 					}
-					if _, days := a.updateDays(u); len(days) > 0 {
-						return footState{failed: u.errKey(m)}
+					if u.errNext {
+						if _, days := a.updateDays(u); len(days) > 0 {
+							return footState{failed: u.errKey(locales.In(c.Locale()))}
+						}
 					}
 					return footState{}
 				}), func(s footState) {
@@ -931,8 +953,13 @@ func (a *app) updatesNote(u *updates) {
 
 func (a *app) loadFailed(u *updates) {
 	c := ui.Current()
+	m := locales.In(c.Locale())
 	ui.Column().Style(style.Gap(14), style.Align(style.Start)).Children(func() {
-		failBlock(locales.In(c.Locale()).UpdatesLoadFailed(u.err(locales.In(c.Locale()))), act(func() {
+		failBlock(m.UpdatesLoadFailed(u.err(m)), act(func() {
+			if u.errNext {
+				a.loadUpdates(u, true, updatesPage)
+				return
+			}
 			a.loadUpdates(u, false, max(updatesPage, u.raw))
 		}))
 	})

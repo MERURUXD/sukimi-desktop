@@ -254,7 +254,9 @@ func (a *app) rsBody(p *readStatsPage, w float32) {
 		if p.book == nil {
 			switch {
 			case p.err != nil:
-				pageProblem(homeStatsErrorMessage(m, p.err), act(func() { a.retryStats(p) }))
+				ui.Column().Style(style.Gap(14), style.Align(style.Start)).Children(func() {
+					failBlock(homeStatsErrorMessage(m, p.err), act(func() { a.retryStats(p) }))
+				})
 			default:
 				ui.Row().Style(style.Height(120), style.Justify(style.Center), style.Align(style.Center)).Children(func() { spinner() })
 			}

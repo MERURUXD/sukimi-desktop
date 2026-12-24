@@ -342,9 +342,12 @@ func (a *app) downloadsView() {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 					pageTitle(m.DownloadsTitle(), "")
-					ui.Show(live(func() bool { return q.err != nil }), func() {
+					ui.Show(live(func() bool { return q.err != nil && q.loaded }), func() {
 						ui.Dynamic(func() {
 							epoch.Get()
+							if q.err == nil {
+								return
+							}
 							pageProblem(m.DownloadsQueueLoadFailed(q.err(m)), act(a.loadDownloads))
 						})
 					})
@@ -359,6 +362,7 @@ func (a *app) downloadsView() {
 						epoch.Get()
 						switch {
 						case q.err != nil && !q.loaded:
+							failBlockCentered(m.DownloadsQueueLoadFailed(q.err(m)), act(a.loadDownloads))
 						case !q.loaded:
 							spinner()
 						case len(q.queue) == 0:

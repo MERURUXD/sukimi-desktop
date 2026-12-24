@@ -31,6 +31,7 @@ type history struct {
 	next        string // Cursor for the next page.
 	loading     bool
 	err         catalogError
+	errNext     bool
 	gen         int
 	seg         int
 	query       string
@@ -108,9 +109,11 @@ func (a *app) loadHistory(h *history, next bool) {
 			h.loading = false
 			if err != nil {
 				h.err = detailOf(err)
+				h.errNext = next
 				return
 			}
 			h.err = nil
+			h.errNext = false
 			rows := make([]read, 0, len(page.Items))
 			for _, n := range page.Items {
 				x := read{
@@ -307,6 +310,18 @@ func (a *app) historyView() {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 					pageTitle(m.NavHistory(), "")
+					ui.DynamicOn(live(func() loadErrKey {
+						if h.loading || h.err == nil || h.errNext || len(h.rows) == 0 {
+							return loadErrKey{}
+						}
+						return loadErrKey{true, h.err(locales.In(c.Locale()))}
+					}), func(k loadErrKey) {
+						if !k.failed {
+							return
+						}
+						msg := locales.In(c.Locale())
+						pageProblem(msg.HistoryLoadFailed(k.text), act(func() { a.loadHistory(h, false) }))
+					})
 					ui.Dynamic(func() {
 						// Do not subscribe this effect to epoch. The tabs write back inside it; rebuilding on each touch would tear down the selection just made.
 						sel := h.seg
@@ -384,8 +399,8 @@ func (a *app) historyFoot(h *history, b historyBuild) {
 	m := locales.In(c.Locale())
 	ui.Column().Style(style.Padding(32, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
 		switch {
-		case h.err != nil:
-			failBlock(m.HistoryLoadFailed(h.err(m)), act(func() { a.loadHistory(h, false) }))
+		case h.err != nil && (len(h.rows) == 0 || h.errNext):
+			failBlock(m.HistoryLoadFailed(h.err(m)), act(func() { a.loadHistory(h, h.errNext) }))
 		case h.loading:
 			spinner()
 		case b.shown == 0:
