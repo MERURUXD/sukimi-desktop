@@ -127,7 +127,7 @@ func (q *downloads) byChapter(id int) *download {
 	return nil
 }
 
-// downloadsIdlePoll is used when the window is away and the menu-bar panel is closed, or off the Downloads page when the queue is known to be idle. Tests can shorten it.
+// downloadsIdlePoll is used when the window is away or hidden and the menu-bar panel is closed, or off the Downloads page when the queue is known to be idle. Tests can shorten it.
 var (
 	downloadsPoll     = 2 * time.Second
 	downloadsIdlePoll = 30 * time.Second
@@ -144,10 +144,10 @@ func (a *app) openDownloads() *downloads {
 	return a.downloads
 }
 
-// downloadsSlow always backs off when the window is away and the menu-bar UI is closed. Otherwise it only backs off
+// downloadsSlow always backs off when the window is away or nothing of it shows, and the menu-bar UI is closed. Otherwise it only backs off
 // off the Downloads page when the queue is known to be idle; Home and Updates still get live progress for active queues.
 func (a *app) downloadsSlow(q *downloads) bool {
-	if a.windowAway && !a.mbOpen {
+	if (a.windowAway || a.windowHidden) && !a.mbOpen {
 		return true
 	}
 	return a.section != sectionDownload && q.loaded && q.err == nil && q.pending() == 0
