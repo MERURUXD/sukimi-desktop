@@ -67,7 +67,13 @@ func (a *app) cardOnShelf(b bookshelf, m *manga) bool {
 
 // shelfCards returns the works on a shelf, in no particular order.
 func (a *app) shelfCards(key shelfKey) []*manga {
-	books := a.libraryShelfManga()
+	return a.shelfCardsOf(a.libraryShelfManga(), key)
+}
+
+// shelfCardsOf is shelfCards over books already taken from libraryShelfManga,
+// for callers that go through several shelves: grouping a large library costs
+// more than sorting it onto a shelf.
+func (a *app) shelfCardsOf(books []*manga, key shelfKey) []*manga {
 	b := bookshelf{key: key}
 	switch {
 	case key == allShelves:
@@ -199,10 +205,11 @@ func (t tab) label(m locales.Messages) string {
 // tabs lists the shelves that hold something, and the selected one even when it
 // has just run empty, so that taking the last work off does not change the view.
 func (a *app) tabs() []tab {
-	out := []tab{{count: len(a.libraryShelfManga())}}
+	books := a.libraryShelfManga()
+	out := []tab{{count: len(books)}}
 	def, filed, hides := a.defaultShelf(), false, a.hidesNSFW()
 	for _, b := range a.viewShelves() {
-		n := len(a.shelfCards(b.key))
+		n := len(a.shelfCardsOf(books, b.key))
 		if (n == 0 || b.system && hides) && a.shelf.key != b.key {
 			continue
 		}
@@ -211,6 +218,8 @@ func (a *app) tabs() []tab {
 	}
 	// Without other categories this would repeat the first tab.
 	filed = filed && slices.ContainsFunc(a.categories, func(c category) bool { return c.isDefault })
+	// Do not reuse books: listing favorites may have recounted grouped cards,
+	// and grouping the library once more restores its own counts.
 	if n := len(a.shelfCards(def)); filed && n > 0 || a.shelf.key == def {
 		out = slices.Insert(out, 1, tab{shelf: bookshelf{key: def}, def: true, count: n})
 	}
