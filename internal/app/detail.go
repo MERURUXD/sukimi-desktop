@@ -69,6 +69,7 @@ type detail struct {
 	lastRead       int         // the server may return this even for unread manga; check the chapter's lastReadAt
 	chapters       []chapter   // source order, oldest first
 	base           chapterBase // cached chapter headings, refreshed when the underlying list changes
+	bmCache        detailBookmarksCache
 	list           legacyListState
 	view           *chapterView // chapter rows cached for the current UI update; see chapterView
 	viewAt         int

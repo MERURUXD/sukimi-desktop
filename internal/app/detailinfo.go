@@ -213,9 +213,113 @@ type detailPageMark struct {
 	sortKey   int64
 }
 
-func (a *app) detailPageBookmarks(d *detail) []detailPageMark {
+type bookmarksListKey struct {
+	count int
+	hash  uint64
+}
+
+type detailBookmarksCache struct {
+	valid   bool
+	locale  string
+	rawHash uint64
+	rawCnt  int
+	list    []detailPageMark
+	key     bookmarksListKey
+}
+
+type bmThumbView struct {
+	bmp          *ui.Bitmap
+	loading      bool
+	reduceMotion bool
+}
+
+const (
+	bmHashOffset64 uint64 = 14695981039346656037
+	bmHashPrime64  uint64 = 1099511628211
+)
+
+func bmHashUint64(h, v uint64) uint64 {
+	for range 8 {
+		h ^= v & 0xff
+		h *= bmHashPrime64
+		v >>= 8
+	}
+	return h
+}
+
+func bmHashString(h uint64, s string) uint64 {
+	h = bmHashUint64(h, uint64(len(s)))
+	for i := 0; i < len(s); i++ {
+		h ^= uint64(s[i])
+		h *= bmHashPrime64
+	}
+	return h
+}
+
+func detailBookmarksRawSignature(d *detail) (uint64, int) {
 	if d == nil {
-		return nil
+		return 0, 0
+	}
+	h := bmHashOffset64
+	cnt := 0
+	scan := func(src *detail) {
+		if src == nil || len(src.chapters) == 0 {
+			return
+		}
+		if src.m != nil {
+			h = bmHashUint64(h, uint64(src.m.id))
+		}
+		for i, ch := range src.chapters {
+			if len(ch.pageMarks) == 0 {
+				continue
+			}
+			h = bmHashUint64(h, uint64(i))
+			h = bmHashUint64(h, uint64(ch.id))
+			h = bmHashUint64(h, uint64(ch.order))
+			h = bmHashUint64(h, uint64(ch.uploaded))
+			h = bmHashUint64(h, uint64(ch.pages))
+			if ch.missing {
+				h = bmHashUint64(h, 1)
+			} else {
+				h = bmHashUint64(h, 0)
+			}
+			h = bmHashString(h, ch.name)
+			h = bmHashUint64(h, uint64(len(ch.pageMarks)))
+			for _, pg := range ch.pageMarks {
+				h = bmHashUint64(h, uint64(pg))
+				cnt++
+			}
+		}
+	}
+	scan(d)
+	if d.work != nil && d.work.multi() {
+		for _, id := range d.work.work.MangaIDs {
+			if md := d.member(id); md != nil && md != d && !detailUnavailable(md) {
+				scan(md)
+			}
+		}
+	}
+	if cnt == 0 {
+		return 0, 0
+	}
+	return h, cnt
+}
+
+func (a *app) detailPageBookmarksCached(d *detail) ([]detailPageMark, bookmarksListKey) {
+	if d == nil {
+		return nil, bookmarksListKey{}
+	}
+	rawHash, rawCnt := detailBookmarksRawSignature(d)
+	if rawCnt == 0 {
+		d.bmCache = detailBookmarksCache{valid: true}
+		return nil, bookmarksListKey{}
+	}
+	localeTag := ""
+	if a.shell.locale != nil {
+		localeTag = a.shell.locale()
+	}
+	if d.bmCache.valid && d.bmCache.rawCnt == rawCnt && d.bmCache.rawHash == rawHash && d.bmCache.locale == localeTag {
+		return d.bmCache.list, d.bmCache.key
 	}
 	sources := []*detail{d}
 	if d.work != nil && d.work.multi() {
@@ -282,7 +386,35 @@ func (a *app) detailPageBookmarks(d *detail) []detailPageMark {
 		}
 		return cmp.Compare(y.page, x.page)
 	})
-	return out
+	kh := bmHashOffset64
+	for _, bm := range out {
+		kh = bmHashUint64(kh, uint64(bm.chID))
+		kh = bmHashUint64(kh, uint64(bm.chIndex))
+		kh = bmHashUint64(kh, uint64(bm.page))
+		kh = bmHashUint64(kh, uint64(bm.chPages))
+		if bm.chMissing {
+			kh = bmHashUint64(kh, 1)
+		} else {
+			kh = bmHashUint64(kh, 0)
+		}
+		kh = bmHashString(kh, bm.chLabel)
+		kh = bmHashString(kh, bm.chTitle)
+	}
+	key := bookmarksListKey{count: len(out), hash: kh}
+	d.bmCache = detailBookmarksCache{
+		valid:   true,
+		locale:  localeTag,
+		rawHash: rawHash,
+		rawCnt:  rawCnt,
+		list:    out,
+		key:     key,
+	}
+	return out, key
+}
+
+func (a *app) detailPageBookmarks(d *detail) []detailPageMark {
+	bms, _ := a.detailPageBookmarksCached(d)
+	return bms
 }
 
 // --- Overview strip (#373, #375, #376) ---
@@ -572,13 +704,12 @@ func (a *app) detailOverviewStrip(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	type stripFace struct {
-		fc       forecastCellState
-		cu       catchUpCellState
-		tc       timelineCellState
-		bmCnt    int
-		thumbRev uint64
-		narrow   bool
-		solo     bool // the forecast cell is alone and takes the whole strip
+		fc     forecastCellState
+		cu     catchUpCellState
+		tc     timelineCellState
+		bmKey  bookmarksListKey
+		narrow bool
+		solo   bool // the forecast cell is alone and takes the whole strip
 	}
 	ui.DynamicOn(live(func() stripFace {
 		if !a.cfg.detailInfoStrip() {
@@ -587,7 +718,7 @@ func (a *app) detailOverviewStrip(d *detail) {
 		fc := a.buildForecastCell(d, m)
 		cu := a.buildCatchUpCell(d, m)
 		tc := a.buildTimelineCell(d, m)
-		bms := a.detailPageBookmarks(d)
+		_, bmKey := a.detailPageBookmarksCached(d)
 		metaCount := 0
 		if fc.show {
 			metaCount++
@@ -604,24 +735,23 @@ func (a *app) detailOverviewStrip(d *detail) {
 		}
 		avail := winSize.Get().Width - pageLeft - 32
 		narrow := avail > 0 && avail < inlineMinW
-		alone := fc.show && metaCount == 1 && (len(bms) == 0 || narrow)
+		alone := fc.show && metaCount == 1 && (bmKey.count == 0 || narrow)
 		solo, known := a.settleStripShape(d, alone)
 		if !known {
 			// Wait for the timeline instead of showing a layout that its cell would replace a moment later.
 			fc = forecastCellState{}
 		}
 		return stripFace{
-			fc:       fc,
-			cu:       cu,
-			tc:       tc,
-			bmCnt:    len(bms),
-			thumbRev: a.bookmarkThumbRev(),
-			narrow:   narrow,
-			solo:     solo,
+			fc:     fc,
+			cu:     cu,
+			tc:     tc,
+			bmKey:  bmKey,
+			narrow: narrow,
+			solo:   solo,
 		}
 	}), func(f stripFace) {
-		hasPrimary := f.fc.show || f.cu.show || f.tc.show || (f.bmCnt > 0 && !f.narrow)
-		hasBmBelow := f.bmCnt > 0 && f.narrow
+		hasPrimary := f.fc.show || f.cu.show || f.tc.show || (f.bmKey.count > 0 && !f.narrow)
+		hasBmBelow := f.bmKey.count > 0 && f.narrow
 		if !hasPrimary && !hasBmBelow {
 			return
 		}
@@ -660,7 +790,7 @@ func (a *app) detailOverviewStrip(d *detail) {
 						first = false
 						a.stripTimelineCell(d, f.tc, m, tk)
 					}
-					if f.bmCnt > 0 && !f.narrow {
+					if f.bmKey.count > 0 && !f.narrow {
 						if !first {
 							stripDivider(tk)
 						}
@@ -870,25 +1000,29 @@ func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, m locales.Messages,
 		style.Background(tk.SurfaceElevated), style.BorderWidth(1), style.BorderColor(tk.Hairline),
 		style.NoShrink(true),
 	)
-	bmp, loading := a.bookmarkThumb(bm)
 	box.Children(func() {
-		if bmp != nil {
-			img := ui.Image(bmp).Fit(ui.Cover).Style(
-				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-			)
-			a.nsfwImageLive(img, d.m, func() bool { return false })
-			return
-		}
-		ui.Column().Style(
-			style.Width(style.Fill), style.Height(style.Fill),
-			style.Padding(2), style.Align(style.Center), style.Justify(style.Center), style.Gap(1),
-		).Children(func() {
-			ui.Text(truncateShort(bm.chLabel, 5)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary), style.SingleLine(true), style.FontFeatures("tnum"))
-			ui.Text(m.DetailBookmarksPageShort(bm.page+1)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.FontFeatures("tnum"))
+		ui.DynamicOn(live(func() bmThumbView {
+			bmp, loading := a.bookmarkThumb(bm)
+			return bmThumbView{bmp: bmp, loading: loading, reduceMotion: a.reduceMotion}
+		}), func(v bmThumbView) {
+			if v.bmp != nil {
+				img := ui.Image(v.bmp).Fit(ui.Cover).Style(
+					style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+				)
+				a.nsfwImageLive(img, d.m, func() bool { return false })
+				return
+			}
+			ui.Column().Style(
+				style.Width(style.Fill), style.Height(style.Fill),
+				style.Padding(2), style.Align(style.Center), style.Justify(style.Center), style.Gap(1),
+			).Children(func() {
+				ui.Text(truncateShort(bm.chLabel, 5)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary), style.SingleLine(true), style.FontFeatures("tnum"))
+				ui.Text(m.DetailBookmarksPageShort(bm.page+1)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.FontFeatures("tnum"))
+			})
+			if v.loading {
+				a.coverShimmer(box)
+			}
 		})
-		if loading {
-			a.coverShimmer(box)
-		}
 	})
 }
 
@@ -935,8 +1069,49 @@ func (a *app) forecastBasisSheet(d *detail) {
 		)).Label(m.DetailForecastNextLabel())
 		// Capture entrance start once per sheet open so hover/epoch redraws never replay entrance.
 		enterAt := c.Now()
-		ui.Dynamic(func() {
-			epoch.Get()
+		type forecastSheetKey struct {
+			workKey    forecasts.WorkKey
+			mangaID    int
+			hasState   bool
+			status     forecastStatus
+			seq        int
+			loadedAt   int64
+			editions   int
+			history    int
+			hasWin     bool
+			hasOverdue bool
+			dayKey     string
+			accent     style.Color
+			hasImg     bool
+		}
+		ui.DynamicOn(live(func() forecastSheetKey {
+			now := a.detailNow()
+			loc := now.Location()
+			if loc == nil {
+				loc = time.Local
+			}
+			fk := a.detailForecastKey(d)
+			k := forecastSheetKey{
+				workKey: fk,
+				dayKey:  now.In(loc).Format("2006-01-02"),
+			}
+			if d.m != nil {
+				k.mangaID = d.m.id
+				k.hasImg = d.m.image != nil
+				k.accent, _ = coverAccent(d.m, t)
+			}
+			if st := a.workForecast(fk); st != nil {
+				k.hasState = true
+				k.status = st.status
+				k.seq = st.seq
+				k.loadedAt = st.loadedAt.UnixNano()
+				k.editions = len(st.summary.Editions)
+				k.history = len(st.summary.History)
+				k.hasWin = st.summary.HasWindow
+				k.hasOverdue = st.summary.HasOverdue
+			}
+			return k
+		}), func(forecastSheetKey) {
 			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
 
 				now := a.detailNow()
@@ -2139,14 +2314,46 @@ func (a *app) catchUpSheet(d *detail) {
 		)).Label(m.DetailCatchUpTitle())
 		// Capture entrance start once per sheet open so redraws never replay animations.
 		enterAt := c.Now()
-		ui.Dynamic(func() {
-			epoch.Get()
+		type catchUpSheetKey struct {
+			mode          string
+			readTimeRev   uint64
+			readTimeState readTimeState
+			unread        int
+			memberCount   int
+			listed        uint64
+			hasEst        bool
+			estDur        time.Duration
+			estPages      int
+			accent        style.Color
+			hasImg        bool
+		}
+		ui.DynamicOn(live(func() catchUpSheetKey {
+			mode := a.defaultReadingMode()
+			ids := a.detailMemberIDs(d)
+			est, hasEst := a.detailWorkReadingEstimate(d, mode)
+			k := catchUpSheetKey{
+				mode:          mode,
+				readTimeRev:   a.readTime.rev,
+				readTimeState: a.readTime.state,
+				unread:        a.unreadCountForCatchUp(d),
+				memberCount:   len(ids),
+				listed:        d.listed,
+				hasEst:        hasEst,
+				estDur:        est.Duration,
+				estPages:      est.Pages,
+			}
+			if d.m != nil {
+				k.hasImg = d.m.image != nil
+				k.accent, _ = coverAccent(d.m, t)
+			}
+			return k
+		}), func(k catchUpSheetKey) {
 			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
-				mode := a.defaultReadingMode()
+				mode := k.mode
 				ids := a.detailMemberIDs(d)
 				snap, hasSnap := a.readTimeWorkOnlySnapshot(ids, mode)
 				est, hasEst := a.detailWorkReadingEstimate(d, mode)
-				unread := a.unreadCountForCatchUp(d)
+				unread := k.unread
 				accent, onAccent := coverAccent(d.m, t)
 
 				var badge string
@@ -2246,7 +2453,15 @@ func (a *app) catchUpSheet(d *detail) {
 				}
 
 				// State 3 & 4: Work-only pace available (with or without known unread page counts)
-				segs, anyEstimated := a.catchUpSegments(d, snap.Typical, m)
+				type catchUpSegsRes struct {
+					segs         []catchUpSeg
+					anyEstimated bool
+				}
+				segRes := ui.Untrack(func() catchUpSegsRes {
+					s, est := a.catchUpSegments(d, snap.Typical, m)
+					return catchUpSegsRes{segs: s, anyEstimated: est}
+				})
+				segs, anyEstimated := segRes.segs, segRes.anyEstimated
 				perSec := max(int(math.Round(snap.Pace.PerPage.Seconds())), 1)
 				perChTxt := "—"
 				if snap.Typical > 0 {
@@ -3175,8 +3390,58 @@ func (a *app) readingTimelineSheet(d *detail) {
 		// Capture entrance start and metric toggle once per sheet open so redraws never replay entrance or reset tab.
 		enterAt := c.Now()
 		metric := &timelineMetricMotion{}
-		ui.Dynamic(func() {
-			epoch.Get()
+		type timelineSheetKey struct {
+			hasState     bool
+			status       timelineStatus
+			seq          uint64
+			visitCount   int
+			dayCount     int
+			undatedCount int
+			next         string
+			hasErr       bool
+			readCount    int
+			chapterCount int
+			metricCur    int
+			dayKey       string
+			title        string
+			accent       style.Color
+			hasImg       bool
+		}
+		ui.DynamicOn(live(func() timelineSheetKey {
+			now := a.detailNow()
+			loc := now.Location()
+			if loc == nil {
+				loc = time.Local
+			}
+			readCount := 0
+			for _, ch := range d.chapters {
+				if ch.read {
+					readCount++
+				}
+			}
+			k := timelineSheetKey{
+				readCount:    readCount,
+				chapterCount: len(d.chapters),
+				metricCur:    metric.cur,
+				dayKey:       now.In(loc).Format("2006-01-02"),
+				title:        d.name(),
+			}
+			if d.m != nil {
+				k.hasImg = d.m.image != nil
+				k.accent, _ = coverAccent(d.m, t)
+			}
+			if tlState := a.matchingTimeline(d); tlState != nil {
+				k.hasState = true
+				k.status = tlState.status
+				k.seq = tlState.seq
+				k.visitCount = len(tlState.visits)
+				k.dayCount = len(tlState.timeline.Days)
+				k.undatedCount = len(tlState.timeline.Undated)
+				k.next = tlState.next
+				k.hasErr = tlState.err != nil
+			}
+			return k
+		}), func(timelineSheetKey) {
 			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
 
 				tlState := a.matchingTimeline(d)
@@ -4488,8 +4753,10 @@ func (a *app) detailBookmarksSheet(d *detail) {
 			style.Width(sheetWidthFunc(winSize, 620, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 640, 320)),
 			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
 		)).Label(m.DetailBookmarksLabel())
-		ui.Dynamic(func() {
-			epoch.Get()
+		ui.DynamicOn(live(func() bookmarksListKey {
+			_, key := a.detailPageBookmarksCached(d)
+			return key
+		}), func(bookmarksListKey) {
 			ui.Column().Style(style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
 
 				bms := a.detailPageBookmarks(d)
@@ -4532,7 +4799,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 								})
 								ui.Row().Style(style.Gap(10), style.Wrap(true)).Children(func() {
 									for _, bm := range g.items {
-										bmp, loading := a.bookmarkThumb(bm)
+										bm := bm
 										bmCard := ui.ButtonBase().Key(fmt.Sprintf("bm-%d-%d", bm.chID, bm.page)).Label(m.DetailBookmarksThumbCaption(bm.chTitle, bm.page+1)).Style(
 											style.Direction(style.Vertical), style.Gap(5), style.Align(style.Center),
 											style.Radius(radiusMD), style.Padding(4),
@@ -4544,22 +4811,27 @@ func (a *app) detailBookmarksSheet(d *detail) {
 												style.Background(tk.SurfaceSubtle), style.BorderWidth(1), style.BorderColor(tk.Hairline),
 											)
 											frame.Children(func() {
-												if bmp != nil {
-													img := ui.Image(bmp).Fit(ui.Cover).Style(
-														style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-													)
-													a.nsfwImageLive(img, d.m, func() bool { return false })
-													return
-												}
-												ui.Column().Style(
-													style.Width(style.Fill), style.Height(style.Fill),
-													style.Align(style.Center), style.Justify(style.Center),
-												).Children(func() {
-													ui.Icon(iconBookmarkOutline).Style(style.Width(20), style.Height(20), style.TextColor(tk.InkSecondary))
+												ui.DynamicOn(live(func() bmThumbView {
+													bmp, loading := a.bookmarkThumb(bm)
+													return bmThumbView{bmp: bmp, loading: loading, reduceMotion: a.reduceMotion}
+												}), func(v bmThumbView) {
+													if v.bmp != nil {
+														img := ui.Image(v.bmp).Fit(ui.Cover).Style(
+															style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+														)
+														a.nsfwImageLive(img, d.m, func() bool { return false })
+														return
+													}
+													ui.Column().Style(
+														style.Width(style.Fill), style.Height(style.Fill),
+														style.Align(style.Center), style.Justify(style.Center),
+													).Children(func() {
+														ui.Icon(iconBookmarkOutline).Style(style.Width(20), style.Height(20), style.TextColor(tk.InkSecondary))
+													})
+													if v.loading {
+														a.coverShimmer(frame)
+													}
 												})
-												if loading {
-													a.coverShimmer(frame)
-												}
 											})
 											ui.Text(m.DetailBookmarksPageLabel(bm.page+1)).Style(
 												style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkSecondary),
