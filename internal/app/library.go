@@ -1301,7 +1301,7 @@ func (a *app) islandChoiceButtonLive(key, label string, current func() string, i
 	}
 	btn.Children(func() { face(true) })
 	glyph := func() {
-		ui.Row().Style(style.Width(btn.Bounds().W), style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() { face(false) })
+		ui.Row().Style(style.Width(glyphWidth(btn)), style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() { face(false) })
 	}
 	a.choiceMenuLive(key, btn, style.AnchorTopStart, label, popSource{hovered: &hovBool, glyph: glyph}, items)
 }
@@ -1431,7 +1431,7 @@ func (a *app) libraryActions() {
 	}
 	glassButton(sort, t, false).Children(func() { face(true) })
 	glyph := func() {
-		ui.Row().Style(style.Width(sort.Bounds().W), style.Padding(0, 12), style.Gap(6), style.Align(style.Center)).Children(func() { face(false) })
+		ui.Row().Style(style.Width(glyphWidth(sort)), style.Padding(0, 12), style.Gap(6), style.Align(style.Center)).Children(func() { face(false) })
 	}
 	a.choiceMenuLive("sort", sort, style.AnchorTopEnd, m.LibrarySortMenu(), popSource{glass: true, hovered: &sortHov, glyph: glyph}, func() []menuChoice {
 		return a.librarySortChoices(m)

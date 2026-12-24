@@ -390,7 +390,7 @@ func (a *app) sourcePill(d *detail, shown string, count int) {
 		glassGlyph(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
 	})
 	glyph := func() {
-		ui.Row().Style(style.Width(b.Bounds().W), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Width(glyphWidth(b)), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
 			face(false)
 			ui.Icon(iconChevronsUpDown).Style(style.Width(14), style.Height(14), style.Opacity(0.6), style.NoShrink(true))
 		})

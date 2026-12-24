@@ -84,8 +84,10 @@ func menuItemsMatch(prev []menuItemKey, cur []menuChoice) bool {
 
 const menuGap = 8
 
-func morphPlacement(b ui.Element, at s.Anchor) ui.Placement {
-	h := b.Bounds().H
+// morphPlacement lays the panel over its trigger b, growing from the corner at.
+func morphPlacement(m *popMotion, b ui.Element, at s.Anchor) ui.Placement {
+	m.sawButton(b)
+	h := m.buttonH
 	switch at {
 	case s.AnchorTopRight, s.AnchorTopEnd:
 		return ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: -h}
@@ -140,6 +142,7 @@ func (a *app) bindMenuButton(key string, b ui.Element, onOpen func(*choiceMenu))
 		}
 	})
 	m.press = act(func() {
+		m.motion.sawButton(b)
 		m.open, m.hi, m.query, m.matched = !m.open, -1, "", ""
 		a.menu = nil
 		m.pressAt = time.Time{}
@@ -191,7 +194,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 			onTab(back)
 		}
 	}
-	popMorph(b, &m.open, &m.motion, src, menuR, func() ui.Placement { return morphPlacement(b, at) }, func(p ui.Element) {
+	popMorph(b, &m.open, &m.motion, src, menuR, func() ui.Placement { return morphPlacement(&m.motion, b, at) }, func(p ui.Element) {
 		p.Label(label).Style(
 			s.Width(func() s.Length { return s.Px(max(width(), b.Bounds().W)) }),
 			s.MaxHeight(menuMaxH),

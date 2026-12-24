@@ -41,6 +41,7 @@ type popView struct {
 	box, a ui.Rect // Panel and button bounds in window coordinates.
 	ready  bool    // Both elements have been measured.
 	slid   bool    // Slides out from the top bar.
+	stale  bool    // Carried over from a replaced panel; the new button is not measured yet.
 	rev    int     // Snapshot of glassRev so reactive materials repaint without rebuilding nodes.
 }
 
@@ -57,6 +58,7 @@ const (
 type popLayerKey struct {
 	stage    popLayerStage
 	hasGlyph bool
+	stale    bool // Rebuilds the glyph once its button is measured.
 }
 
 type popWakeSig struct {
@@ -71,6 +73,11 @@ type popWakeSig struct {
 }
 
 func (v popView) slide() bool { return v.slid }
+
+// covered reports whether the panel lies over any of its button.
+func (v popView) covered() bool {
+	return v.box.X < v.a.X+v.a.W && v.a.X < v.box.X+v.box.W && v.box.Y < v.a.Y+v.a.H && v.a.Y < v.box.Y+v.box.H
+}
 
 // popPane tracks an attached popover so a parent can find its nested panels while closing.
 type popPane struct {
@@ -103,7 +110,7 @@ func (pane *popPane) dismissNested(box ui.Rect) {
 // Build it once: *open remains the source of truth. The frame loop drives the engine and rebuilds stateless decorative layers,
 // while content with scroll and focus state is built once and follows frames through style bindings.
 func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius float32, place func() ui.Placement, panel func(p ui.Element), body func()) {
-	ui.Show(live(func() bool { return *open || !m.closed() }), func() {
+	ui.Show(popPlaceable(anchor, m, live(func() bool { return *open || !m.closed() })), func() {
 		ui.AttachTo(anchor, place(), func(p ui.Element) {
 			panel(p)
 			pane := &popPane{window: ui.Current(), motion: m, open: open, anchor: anchor}
@@ -222,7 +229,14 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				})
 			}
 
-			view := ui.NewSignal(popView{})
+			// Start from the frame the replaced panel last drew, so a rebuilt trigger does not blink the menu.
+			resumed := !m.closed() && m.shown.ready
+			if !resumed {
+				m.shown = popView{}
+			}
+			start := m.shown
+			start.stale = resumed
+			view := ui.NewSignal(start)
 			ui.DynamicOn(func() popLayerKey { return popLayerKeyFor(view.Get(), src) }, func(k popLayerKey) {
 				popLayers(k, view, src, radius)
 			})
@@ -275,6 +289,9 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 					anchor.Style(s.Opacity(pickAlpha(v, 0, 1)))
 				}
 			}
+			if resumed {
+				hide(!src.slide && popHidesAnchor(start.f, src, start.covered()))
+			}
 			var (
 				hasWakeSig  bool
 				lastWakeSig popWakeSig
@@ -305,7 +322,13 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				lastWakeSig = wakeSig(box, a, reduceMotion)
 				hasWakeSig = true
 				ready := box.W > 0 && box.H > 0 && a.W > 0 && a.H > 0
-				covered := box.X < a.X+a.W && a.X < box.X+box.W && box.Y < a.Y+a.H && a.Y < box.Y+box.H
+				if resumed && !ready {
+					resumed = false // Layout follows this frame; hold the carried-over view until then.
+					return true
+				}
+				resumed = false
+				next := popView{box: box, a: a, ready: ready, slid: src.slide}
+				covered := next.covered()
 				cfg := morphConfig{
 					Open:              *open,
 					AnchorRect:        ui.Rect{W: a.W, H: a.H},
@@ -342,7 +365,11 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				if !*open && ready {
 					pane.dismissNested(box)
 				}
-				view.Set(popView{f: f, box: box, a: a, ready: ready, slid: src.slide, rev: glassRev})
+				next.f, next.rev = f, glassRev
+				view.Set(next)
+				if ready {
+					m.shown, m.buttonH = next, a.H
+				}
 				hide(ready && !src.slide && f.Phase != popClosed && popHidesAnchor(f, src, covered))
 				if f.Phase == popClosed {
 					settled = false
@@ -366,6 +393,28 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			ui.OnCleanup(func() { hide(false) })
 		})
 	})
+}
+
+// popPlaceable holds back a panel opened along with a brand-new button until layout gives the button the height that placement needs.
+func popPlaceable(anchor ui.Element, m *popMotion, shown func() bool) func() bool {
+	measured := func() bool {
+		m.sawButton(anchor)
+		return m.buttonH > 0
+	}
+	laid := ui.NewSignal(false)
+	ui.Show(shown, func() {
+		if measured() {
+			return
+		}
+		ui.OnFrame(func(ui.Frame) bool {
+			if !measured() {
+				return true
+			}
+			laid.Set(true)
+			return false
+		}).Start()
+	})
+	return func() bool { return shown() && (measured() || laid.Get()) }
 }
 
 // Hide the original inset or glass trigger during the morph (or after it appears with ReduceMotion), and keep it hidden while covered to prevent bleed-through.
@@ -396,7 +445,7 @@ func popLayerKeyFor(v popView, src popSource) popLayerKey {
 	case f.Settled:
 		return popLayerKey{stage: popLayerSettled}
 	default:
-		return popLayerKey{stage: popLayerMorphing, hasGlyph: src.glyph != nil}
+		return popLayerKey{stage: popLayerMorphing, hasGlyph: src.glyph != nil, stale: v.stale}
 	}
 }
 
@@ -460,9 +509,9 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 				s.Background(src.tint),
 				s.Dynamic(func() s.Attr {
 					v := view.Get()
-					f, box, a := v.f, v.box, v.a
+					f := v.f
 					hasDrop := f.Drop.W > 0.01 && f.Drop.H > 0.01
-					hideAnchor := popHidesAnchor(f, src, box.X < a.X+a.W && a.X < box.X+box.W && box.Y < a.Y+a.H && a.Y < box.Y+box.H)
+					hideAnchor := popHidesAnchor(f, src, v.covered())
 					if hideAnchor && (1-f.GlassAlpha) > 0.005 && hasDrop {
 						return s.Of(s.Left(f.Drop.X), s.Top(f.Drop.Y), s.Width(f.Drop.W), s.Height(f.Drop.H), s.Radius(f.DropR), s.Opacity(1-f.GlassAlpha))
 					}
@@ -568,6 +617,14 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 			})
 		}
 	}
+}
+
+// glyphWidth is the width of the glyph standing in for button b. A button rebuilt during its morph has none until layout; its proxy box does.
+func glyphWidth(b ui.Element) s.Length {
+	if w := b.Bounds().W; w > 0 {
+		return s.Px(w)
+	}
+	return s.Fill
 }
 
 func popSlideOrigin(v popView) (float32, float32) {
