@@ -385,6 +385,8 @@ func TestLookBackReturnLoadFailureClearsReturning(t *testing.T) {
 		// Turn to the last page of chapter 4 so one more forward turn enters chapter 5 page 1.
 		h.pageDown(4)
 		h.until("chapter 4 last page", func() bool { return h.chapterNow() == "第 4 话" && h.tt.HasText("5 / 5") })
+		// Let the chapter 5 prefetch finish; the return would otherwise join a request sent before the failure and succeed.
+		h.until("chapter 5 prefetched", func() bool { return len(h.a.reader.fetching) == 0 })
 		h.settle()
 
 		h.fake.SetFailOperation("ChapterPages", true)
