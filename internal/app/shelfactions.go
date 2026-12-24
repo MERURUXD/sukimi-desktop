@@ -160,8 +160,9 @@ type shelfTap struct {
 }
 
 // tapShelf puts the targets on a shelf, or takes them off when all are on it.
-// failed shows the reason in place; without it a notice does.
-func (a *app) tapShelf(key shelfKey, t shelfTargets, failed func(on bool, err error)) {
+// done, when non-nil, receives the completed tap on success or the error on
+// failure instead of showing a failure notice.
+func (a *app) tapShelf(key shelfKey, t shelfTargets, done func(tap shelfTap, err error)) {
 	b, ok := a.bookshelf(key)
 	if !ok {
 		return
@@ -179,10 +180,13 @@ func (a *app) tapShelf(key shelfKey, t shelfTargets, failed func(on bool, err er
 	a.sendShelfTap(tap, func(err error) {
 		if err == nil {
 			a.sayShelfTap(tap)
+			if done != nil {
+				done(tap, nil)
+			}
 			return
 		}
-		if failed != nil {
-			failed(tap.on, err)
+		if done != nil {
+			done(tap, err)
 			return
 		}
 		a.failShelfTap(tap, err)
