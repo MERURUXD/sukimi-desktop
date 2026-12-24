@@ -232,6 +232,7 @@ type app struct {
 	shift             *themeShift
 	themeOverride     string // Run-only appearance override when the preference is to follow the system.
 	syncer            *progress.Syncer
+	progressTurn      progressTurn
 	updatePoll        int // Update-check polling generation; see pollUpdates.
 	reader            *reader
 	awakeRelease      func() // Releases the keep-awake request made by the reader.
@@ -430,6 +431,7 @@ func (a *app) resetSession() {
 	a.coverMoves.came, a.coverMoves.gone = nil, nil
 	a.filterMeta = shelfFilterCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
+	a.progressTurn = nil // An old write may still hold it; the new session starts its own.
 	a.detail, a.flight, a.zoom, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, nil, nil, false, false
 	a.resetUpdateForecasts()
 	// Release the reader's chapter holds when the session closes the reader.
