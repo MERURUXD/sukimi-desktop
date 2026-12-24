@@ -474,6 +474,7 @@ func TestUpdatesLoadMoreFailureShownAtBottom(t *testing.T) {
 	h := updatesHarness(t, 40)
 	u := h.a.updates
 	u.err = func(locales.Messages) string { return "更新载入失败：虚构的错误" } // Inject the error because the fake server cannot fail only pagination.
+	u.errNext = true
 	h.until("scroll to bottom", func() bool {
 		u.list.ScrollToEnd()
 		r, ok := h.tt.Find(zh.CommonRetry())

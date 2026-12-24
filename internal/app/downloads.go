@@ -343,13 +343,13 @@ func (a *app) downloadsView() {
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 					pageTitle(m.DownloadsTitle(), "")
 					ui.DynamicOn(live(func() loadErrKey {
-						if q.err == nil {
+						if q.err == nil || !q.loaded || q.loading {
 							return loadErrKey{}
 						}
-						return loadErrKey{true, q.err(m)}
+						return loadErrKey{true, q.err(locales.In(c.Locale()))}
 					}), func(e loadErrKey) {
 						if e.failed {
-							pageProblem(m.DownloadsQueueLoadFailed(e.text), act(a.loadDownloads))
+							pageProblem(locales.In(c.Locale()).DownloadsQueueLoadFailed(e.text), act(a.loadDownloads))
 						}
 					})
 					// The status text and toolbar buttons bind what they show; remaking the bar on
@@ -357,24 +357,31 @@ func (a *app) downloadsView() {
 					q.bar.inFlow(&q.list, "downloads-ctrl", func() { a.downloadsStatus(q) }, func() { a.downloadsTools(q) })
 				})
 			case 3:
-				type footState uint8 // 0=none, 1=spinner, 2=empty
+				type footState struct {
+					kind   uint8 // 0=none, 1=spinner, 2=empty, 3=failed
+					failed loadErrKey
+				}
 				ui.Column().Style(style.Padding(32, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(8)).Children(func() {
 					ui.DynamicOn(live(func() footState {
 						switch {
+						case !q.loaded && q.loading:
+							return footState{kind: 1}
 						case q.err != nil && !q.loaded:
-							return 0
+							return footState{kind: 3, failed: loadErrKey{true, q.err(locales.In(c.Locale()))}}
 						case !q.loaded:
-							return 1
+							return footState{kind: 1}
 						case len(q.queue) == 0:
-							return 2
+							return footState{kind: 2}
 						}
-						return 0
+						return footState{}
 					}), func(s footState) {
-						switch s {
+						switch s.kind {
 						case 1:
 							spinner()
 						case 2:
 							emptyBlock(m.DownloadsEmptyTitle(), "").Style(style.Margin(88, 0, 0, 0))
+						case 3:
+							failBlockCentered(locales.In(c.Locale()).DownloadsQueueLoadFailed(s.failed.text), act(a.loadDownloads))
 						}
 					})
 				})

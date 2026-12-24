@@ -31,6 +31,7 @@ type history struct {
 	next        string // Cursor for the next page.
 	loading     bool
 	err         catalogError
+	errNext     bool
 	gen         int
 	seg         int
 	query       string
@@ -108,9 +109,11 @@ func (a *app) loadHistory(h *history, next bool) {
 			h.loading = false
 			if err != nil {
 				h.err = detailOf(err)
+				h.errNext = next
 				return
 			}
 			h.err = nil
+			h.errNext = false
 			rows := make([]read, 0, len(page.Items))
 			for _, n := range page.Items {
 				x := read{
@@ -295,7 +298,7 @@ func (a *app) historyView() {
 	})
 
 	h.list.loadNearEnd(6, func() int {
-		if !h.more || h.loading || h.err != nil {
+		if !h.more || h.loading || (h.err != nil && (len(h.rows) == 0 || h.errNext)) {
 			return 0
 		}
 		return 1 + len(h.lines) + 1
@@ -307,6 +310,18 @@ func (a *app) historyView() {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 					pageTitle(m.NavHistory(), "")
+					ui.DynamicOn(live(func() loadErrKey {
+						if h.loading || h.err == nil || h.errNext || len(h.rows) == 0 {
+							return loadErrKey{}
+						}
+						return loadErrKey{true, h.err(locales.In(c.Locale()))}
+					}), func(k loadErrKey) {
+						if !k.failed {
+							return
+						}
+						msg := locales.In(c.Locale())
+						pageProblem(msg.HistoryLoadFailed(k.text), act(func() { a.loadHistory(h, false) }))
+					})
 					ui.Dynamic(func() {
 						// Do not subscribe this effect to epoch. The tabs write back inside it; rebuilding on each touch would tear down the selection just made.
 						sel := h.seg
@@ -336,16 +351,17 @@ func (a *app) historyView() {
 				type footState struct {
 					loading bool
 					failed  loadErrKey
+					errNext bool
 					empty   bool
 					seg     int
 					query   string
 				}
 				ui.DynamicOn(live(func() footState {
 					switch {
-					case h.err != nil:
-						return footState{failed: loadErrKey{true, h.err(m)}}
 					case h.loading:
 						return footState{loading: true}
+					case h.err != nil && (len(h.rows) == 0 || h.errNext):
+						return footState{failed: loadErrKey{true, h.err(locales.In(c.Locale()))}, errNext: h.errNext}
 					case a.buildHistory(h).shown == 0:
 						return footState{empty: true, seg: h.seg, query: strings.TrimSpace(h.query)}
 					}
@@ -400,10 +416,15 @@ func (a *app) historyFoot(h *history, b historyBuild) {
 	m := locales.In(c.Locale())
 	ui.Column().Style(style.Padding(32, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
 		switch {
-		case h.err != nil:
-			failBlock(m.HistoryLoadFailed(h.err(m)), act(func() { a.loadHistory(h, false) }))
 		case h.loading:
 			spinner()
+		case h.err != nil && (len(h.rows) == 0 || h.errNext):
+			failBlock(m.HistoryLoadFailed(h.err(m)), act(func() {
+				if h.loading {
+					return
+				}
+				a.loadHistory(h, h.errNext)
+			}))
 		case b.shown == 0:
 			q := strings.TrimSpace(h.query)
 			title := m.HistoryUnfinishedEmpty()

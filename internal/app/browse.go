@@ -304,6 +304,13 @@ func (b *browse) rows(pins, extLangs []string, nsfw marks.NSFWMarks) []browseRow
 	return out
 }
 
+func (b *browse) tabLoadState() (loadState, bool) {
+	if b.tab == 1 {
+		return b.extState, len(b.exts) > 0
+	}
+	return b.srcState, len(b.sources) > 0
+}
+
 func (b *browse) updates() int {
 	n := 0
 	for _, e := range b.exts {
@@ -373,6 +380,24 @@ func (a *app) browseView() {
 				case 0:
 					ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 						pageTitle(m.BrowseTitle(), "")
+						ui.DynamicOn(live(func() loadErrKey {
+							state, hasStale := b.tabLoadState()
+							if !hasStale || state.err == nil || state.loading {
+								return loadErrKey{}
+							}
+							return loadErrKey{true, state.err(locales.In(c.Locale()))}
+						}), func(k loadErrKey) {
+							if !k.failed {
+								return
+							}
+							pageProblem(k.text, act(func() {
+								if b.tab == 0 {
+									a.loadSources()
+								} else {
+									a.loadExtensions()
+								}
+							})).Disabled(live(a.extensionBusy))
+						})
 						ui.Show(live(func() bool { return b.actionStatus != nil }), func() {
 							ui.Text(live(func() string { return b.actionStatus.text(m) })).Style(style.FontSize(fontBody), style.Wrap(true))
 						})
@@ -390,13 +415,10 @@ func (a *app) browseView() {
 					}
 					ui.Column().Style(style.Padding(40, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
 						ui.DynamicOn(live(func() footKey {
-							state := b.srcState
-							if b.tab == 1 {
-								state = b.extState
-							}
+							state, hasStale := b.tabLoadState()
 							switch {
-							case state.err != nil:
-								return footKey{failed: loadErrKey{true, state.err(m)}, tab: b.tab}
+							case state.err != nil && !hasStale:
+								return footKey{failed: loadErrKey{true, state.err(locales.In(c.Locale()))}, tab: b.tab}
 							case state.loading:
 								return footKey{loading: true}
 							case len(rowsMemo.Get()) <= 2:
