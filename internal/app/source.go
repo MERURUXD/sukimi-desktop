@@ -26,6 +26,7 @@ type sourcePage struct {
 	filters      sourceFilterState
 	filterInputs map[string]*string // Clear on panel open or reset so controls do not keep old draft pointers.
 	filterMotion popMotion
+	folders      folderPanel
 	requestKey   string
 
 	items     []*manga
@@ -61,6 +62,9 @@ func (p *sourcePage) tabs(ms ...locales.Messages) []string {
 		m = ms[0]
 	}
 	tabs := []string{m.BrowseActionPopular()}
+	if p.src.managed {
+		tabs[0] = m.LocalShelfAll()
+	}
 	if p.src.latest {
 		tabs = append(tabs, m.BrowseActionLatest())
 	}
@@ -96,6 +100,9 @@ func (a *app) openSource(s source, kind backend.Listing) {
 	}
 	a.startSourceZoom(p, true)
 	b.open = p
+	if s.managed {
+		a.reloadLocalRoots()
+	}
 	if p.page > 0 {
 		a.pruneStrays()
 		return
@@ -126,7 +133,7 @@ func (a *app) searchSource(p *sourcePage, q string) {
 }
 
 func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
-	if p == nil {
+	if p == nil || p.src.id == localSetupID {
 		return
 	}
 	q, key := p.query()
@@ -256,6 +263,9 @@ func (a *app) sourceView(p *sourcePage) {
 						name := ui.Text(p.src.name).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0))
 						a.zoomingName(p.src.id, zoomHeader, name, fontPage, float32(style.Bold))
 						ratingTag(m, p.src.rating)
+						if p.src.managed {
+							return
+						}
 						note := languageName(m, langGroup(p.src.lang))
 						if p.src.version != "" {
 							note += " · v" + p.src.version
@@ -269,6 +279,8 @@ func (a *app) sourceView(p *sourcePage) {
 					ui.Dynamic(func() {
 						epoch.Get()
 						switch {
+						case p.src.managed && len(p.items) == 0 && p.err == nil && !p.loading && p.tab != 2:
+							a.localEmpty(p, m)
 						case p.err != nil:
 							failBlockCentered(p.err(m), act(func() { a.loadSourcePage(p, len(p.items) == 0) }))
 						case p.loading:
@@ -451,6 +463,10 @@ func (a *app) sourceBar(p *sourcePage) {
 	m := locales.In(c.Locale())
 	stuck := live(func() bool { return p.bar.stuck(&p.list) })
 	ui.Watch(stuck, func(on, _ bool) {
+		if p.folders.open && p.folders.island != on {
+			p.folders.open = false
+			touch()
+		}
 		if p.filters.editing && p.filterFromIsland != on {
 			p.cancelSourceFilters()
 			touch()
@@ -510,7 +526,11 @@ func (a *app) sourceIsland(p *sourcePage) {
 	barIconLive(m.BrowseSearchInSource(p.src.name), iconSearch, 15, live(func() bool { return p.input != "" })).OnClick(act(func() {
 		p.bar.toSearch(&p.list)
 	}))
-	a.islandSourceFilterButton(p)
+	if p.src.managed {
+		a.folderButton(p, true)
+	} else {
+		a.islandSourceFilterButton(p)
+	}
 	islandBackToTop(func() { p.bar.scrollTop(&p.list) })
 }
 
@@ -520,6 +540,10 @@ func (a *app) sourceTabs(p *sourcePage) {
 	// Rebuild only when the labels change. Rebuilding on epoch would tear down the control before its selection writes back.
 	ui.DynamicOn(live(func() string { return strings.Join(p.tabs(m), "\x00") }), func(string) {
 		tabs := p.tabs(m)
+		if p.src.managed && len(tabs) == 1 {
+			a.localSummary(m)
+			return
+		}
 		// Map the selection to and from p.tab. Without Latest, the second visible segment is Search Results (p.tab 2).
 		// Search submissions and sticky-menu actions set p.tab directly, so the segment must also follow changes in that direction.
 		toSel, fromSel := func(tab int) int { return tab }, func(i int) int { return i }
@@ -548,6 +572,10 @@ func (a *app) sourceTools(p *sourcePage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	in := searchReveal(&p.input, searchRevealOpts{Label: m.BrowseSearchInSource(p.src.name), Submitted: true}, func() {
+		if p.src.managed {
+			a.folderButton(p, false)
+			return
+		}
 		a.sourceFilterButton(p)
 		ui.Show(a.admin, func() {
 			iconPill(m.BrowseSourceSettings(), iconSettings2).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
