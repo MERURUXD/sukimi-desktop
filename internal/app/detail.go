@@ -9,6 +9,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/forecasts"
+	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -66,8 +67,9 @@ type detail struct {
 	source         string
 	desc           string
 	genres         []string
-	lastRead       int         // the server may return this even for unread manga; check the chapter's lastReadAt
-	chapters       []chapter   // source order, oldest first
+	lastRead       int       // the server may return this even for unread manga; check the chapter's lastReadAt
+	chapters       []chapter // source order, oldest first
+	replaced       replacedUploads
 	base           chapterBase // cached chapter headings, refreshed when the underlying list changes
 	bmCache        detailBookmarksCache
 	list           legacyListState
@@ -126,6 +128,16 @@ const (
 
 // As on the web, resume the last-read chapter if unfinished, then look for the next unread chapter after it, then the first unread anywhere. Restart from the first chapter if all are read.
 func nextToReadAction(chapters []chapter, lastReadID int) (int, detailReadAction) {
+	return nextToReadPast(chapters, lastReadID, nil, nil)
+}
+
+// nextToRead applies nextToReadAction to one source's list, passing over uploads the source has replaced. After such an upload, reading
+// goes on from its replacement, unless the upload is unfinished and has a stored copy.
+func (d *detail) nextToRead(stored func(id int) bool) (int, detailReadAction) {
+	return nextToReadPast(d.chapters, d.lastRead, d.replacements(), stored)
+}
+
+func nextToReadPast(chapters []chapter, lastReadID int, replaced map[int]int, stored func(id int) bool) (int, detailReadAction) {
 	if len(chapters) == 0 {
 		return -1, detailReadActionNone
 	}
@@ -135,12 +147,22 @@ func nextToReadAction(chapters []chapter, lastReadID int) (int, detailReadAction
 			last = i
 		}
 	}
-	if last >= 0 && !chapters[last].read {
-		return last, detailReadActionContinue
+	if last >= 0 {
+		c := chapters[last]
+		done := c.read
+		if to, ok := replaced[c.id]; ok && (c.read || !c.downloaded && !stored(c.id)) {
+			last = slices.IndexFunc(chapters, func(c chapter) bool { return c.id == to })
+			done = done || chapters[last].read
+		}
+		if !done {
+			return last, detailReadActionContinue
+		}
 	}
+	unread := func(c chapter) bool { return !c.read && replaced[c.id] == 0 }
+	first := max(slices.IndexFunc(chapters, func(c chapter) bool { return replaced[c.id] == 0 }), 0)
 	if last >= 0 {
 		for i := last + 1; i < len(chapters); i++ {
-			if !chapters[i].read {
+			if unread(chapters[i]) {
 				return i, detailReadActionContinue
 			}
 		}
@@ -150,14 +172,58 @@ func nextToReadAction(chapters []chapter, lastReadID int) (int, detailReadAction
 		anyRead = anyRead || c.read
 	}
 	if last < 0 && !anyRead {
-		return 0, detailReadActionStart
+		return first, detailReadActionStart
 	}
-	for i, c := range chapters {
-		if !c.read {
-			return i, detailReadActionContinue
+	if i := slices.IndexFunc(chapters, unread); i >= 0 {
+		return i, detailReadActionContinue
+	}
+	return first, detailReadActionRestart
+}
+
+// replacements maps each upload the source no longer lists to the chapter that replaced it, by the same rule that merges them in the combined list.
+// Neither the names nor missing change within an installed list, so its identity is enough to reuse the result.
+func (d *detail) replacements() map[int]int {
+	if len(d.chapters) == 0 {
+		return nil
+	}
+	if c := &d.replaced; c.first == &d.chapters[0] && c.n == len(d.chapters) {
+		return c.by
+	}
+	d.replaced = replacedUploads{first: &d.chapters[0], n: len(d.chapters)}
+	gone := map[int]bool{}
+	src := workch.Source{Title: d.name(), Chapters: make([]workch.Chapter, len(d.chapters))}
+	for i, c := range d.chapters {
+		src.Chapters[i] = workch.Chapter{ID: c.id, Name: c.name, Scanlator: c.scanlator, Missing: c.missing}
+		if c.missing {
+			gone[c.id] = true
 		}
 	}
-	return 0, detailReadActionRestart
+	if len(gone) == 0 {
+		return nil
+	}
+	by := map[int]int{}
+	for _, q := range workch.Unify(0, []workch.Source{src}, nil).Sequences {
+		for _, e := range q.Entries {
+			i := slices.IndexFunc(e.Versions, func(r workch.Ref) bool { return !gone[r.Chapter] })
+			if i < 0 {
+				continue
+			}
+			for _, r := range e.Versions {
+				if gone[r.Chapter] {
+					by[r.Chapter] = e.Versions[i].Chapter
+				}
+			}
+		}
+	}
+	d.replaced.by = by
+	return by
+}
+
+// replacedUploads caches replacements for the list identified by its first element and length, as in listStamp.
+type replacedUploads struct {
+	first *chapter
+	n     int
+	by    map[int]int
 }
 
 func (a *app) detailReadTarget(d *detail, m locales.Messages, entry string) (verb, chapter string, click func()) {
@@ -172,7 +238,7 @@ func (a *app) detailReadTarget(d *detail, m locales.Messages, entry string) (ver
 			return "", "", nil
 		}
 	}
-	if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
+	if i, action := d.nextToRead(a.offlineHas); i >= 0 {
 		return detailReadLabel(m, action), d.chapters[i].name, func() { a.openChapter(d, i, entry) }
 	}
 	return "", "", nil

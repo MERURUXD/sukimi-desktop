@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -532,5 +534,75 @@ func TestDetailBackdropFade(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	if strength(100) != 0 {
 		t.Fatal("The backdrop lingered after navigating back with Reduce Motion enabled")
+	}
+}
+
+// A source uploaded its chapters again, so each old upload stays in the list next to its replacement. Neither the next chapter of the
+// source's own list nor the reader's next and previous chapters may lead to an old upload.
+func TestSingleSourceSkipsReplacedUploads(t *testing.T) {
+	state := func(read bool, page int, at int64) backend.ChapterState {
+		return backend.ChapterState{Read: read, LastPage: page, LastReadAt: at}
+	}
+	stored := state(false, 6, 90)
+	stored.Downloaded = true
+	const start, resume, restart = detailReadActionStart, detailReadActionContinue, detailReadActionRestart
+	for _, tc := range []struct {
+		name   string
+		states map[int]backend.ChapterState // 101–103 are the old uploads, 111–113 the new ones.
+		last   int
+		want   int
+		action detailReadAction
+	}{
+		{"nothing read", nil, 0, 111, start},
+		{"first replacement read", map[int]backend.ChapterState{111: state(true, 0, 90)}, 111, 112, resume},
+		{"only old uploads unread", map[int]backend.ChapterState{111: state(true, 0, 80), 112: state(true, 0, 85), 113: state(true, 0, 90)}, 113, 111, restart},
+		{"old upload finished last", map[int]backend.ChapterState{101: state(true, 0, 90)}, 101, 112, resume},
+		{"old upload unfinished", map[int]backend.ChapterState{102: state(false, 6, 90)}, 102, 112, resume},
+		{"old upload unfinished, replacement read", map[int]backend.ChapterState{102: state(false, 6, 90), 112: state(true, 0, 80)}, 102, 113, resume},
+		{"old upload unfinished but downloaded", map[int]backend.ChapterState{102: stored}, 102, 102, resume},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			md := backend.MangaDetail{ID: 1, Title: "虚构星海", LastReadChapter: tc.last}
+			for n := 1; n <= 3; n++ {
+				name := fmt.Sprintf("第%d话", n)
+				md.Chapters = append(md.Chapters,
+					backend.Chapter{ID: 100 + n, Name: name, Missing: true, ChapterState: tc.states[100+n]},
+					backend.Chapter{ID: 110 + n, Name: name, ChapterState: tc.states[110+n]})
+			}
+			d := &detail{m: &manga{id: 1}, asc: true}
+			d.fill(md)
+			a := &app{}
+			i, action := d.nextToRead(a.offlineHas)
+			if i < 0 || d.chapters[i].id != tc.want || action != tc.action {
+				t.Fatalf("index %d, action %v; want chapter %d, action %v", i, action, tc.want, tc.action)
+			}
+			next := tc.want
+			if tc.action == restart {
+				next = 0 // A restart is not flagged as the next chapter.
+			}
+			v := a.buildChapterView(d)
+			if v.next != next || len(v.lines) != 6 {
+				t.Errorf("list flags %d among %d rows; want %d among all 6", v.next, len(v.lines), next)
+			}
+		})
+	}
+}
+
+func TestReaderStepsPastReplacedUploads(t *testing.T) {
+	d := &detail{m: &manga{id: 1}}
+	d.fill(backend.MangaDetail{ID: 1, Title: "虚构星海", Chapters: []backend.Chapter{
+		{ID: 101, Name: "第1话", Missing: true}, {ID: 111, Name: "第1话"},
+		{ID: 102, Name: "第2话", Missing: true}, {ID: 112, Name: "第2话"},
+		{ID: 103, Name: "第3话", Missing: true}, // Withdrawn without a replacement, so it stays in the order.
+		{ID: 114, Name: "第4话"}, {ID: 104, Name: "第4话", Missing: true},
+	}})
+	for _, tc := range []struct{ from, delta, want int }{
+		{111, 1, 112}, {112, 1, 103}, {103, 1, 114}, {114, 1, 0},
+		{114, -1, 103}, {103, -1, 112}, {112, -1, 111}, {111, -1, 0},
+		{102, 1, 103}, {102, -1, 111}, {104, 1, 0},
+	} {
+		if to, ok := (step{d, tc.from}).beside(tc.delta); to.id != tc.want || ok != (tc.want != 0) {
+			t.Errorf("from %d by %d: %d, %v; want %d", tc.from, tc.delta, to.id, ok, tc.want)
+		}
 	}
 }

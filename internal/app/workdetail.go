@@ -942,14 +942,14 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 	if err != nil {
 		return target, err
 	}
-	d := detail{}
+	d := detail{m: &manga{id: mangaID, title: sum.Title}}
 	d.fill(data)
 	if latest.ChapterID != 0 {
 		d.lastRead = latest.ChapterID
 	}
 	selected := d.indexOf(chapterID)
 	if chapterID == 0 {
-		selected, _ = nextToReadAction(d.chapters, d.lastRead)
+		selected, _ = d.nextToRead(hasLocal)
 	}
 	if selected < 0 {
 		return workReadTarget{unavailable: true}, nil

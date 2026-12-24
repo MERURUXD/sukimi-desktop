@@ -227,7 +227,7 @@ func (a *app) sourceLines(d, src *detail, v *chapterView) {
 		v.count(st)
 	}
 	v.all = [][]chapterLine{all}
-	if i, action := nextToReadAction(src.chapters, src.lastRead); i >= 0 && action != detailReadActionRestart {
+	if i, action := src.nextToRead(a.offlineHas); i >= 0 && action != detailReadActionRestart {
 		v.next = src.chapters[i].id
 	}
 	for k := range all {

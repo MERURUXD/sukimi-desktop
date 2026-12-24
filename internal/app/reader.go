@@ -62,11 +62,22 @@ func (s step) chapter() chapter {
 	return chapter{id: s.id}
 }
 
-// beside moves by delta in this title's source order.
+// beside moves one chapter in the direction of delta in this title's source order, passing over uploads the source has replaced.
+// From such an upload, move relative to its replacement.
 func (s step) beside(delta int) (step, bool) {
-	i := s.d.indexOf(s.id)
-	if j := i + delta; i >= 0 && j >= 0 && j < len(s.d.chapters) {
-		return step{s.d, s.d.chapters[j].id}, true
+	replaced := s.d.replacements()
+	id := s.id
+	if to, ok := replaced[id]; ok {
+		id = to
+	}
+	i := s.d.indexOf(id)
+	if i < 0 {
+		return step{}, false
+	}
+	for j := i + delta; j >= 0 && j < len(s.d.chapters); j += delta {
+		if to := s.d.chapters[j].id; replaced[to] == 0 {
+			return step{s.d, to}, true
+		}
 	}
 	return step{}, false
 }
