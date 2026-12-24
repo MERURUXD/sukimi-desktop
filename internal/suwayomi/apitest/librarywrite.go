@@ -64,7 +64,7 @@ func (f *Server) serveLibraryWrite(op string, vars map[string]any) (string, bool
 		}
 		return `{"updateMangasCategories":{"mangas":[` + strings.Join(nodes, ",") + `]}}`, true
 	case "RemoveLibraryMangas":
-		if f.failWrites {
+		if f.writeFailsLocked("RemoveLibraryMangas") {
 			return "!书库写入失败（测试）", true
 		}
 		if f.removedMangas == nil {
