@@ -392,7 +392,7 @@ func (a *app) browseView() {
 								} else {
 									a.loadExtensions()
 								}
-							})).Disabled(a.extensionBusy)
+							})).Disabled(live(a.extensionBusy))
 						})
 						ui.Show(live(func() bool { return b.actionStatus != nil }), func() {
 							ui.Text(live(func() string { return b.actionStatus.text(m) })).Style(style.FontSize(fontBody), style.Wrap(true))

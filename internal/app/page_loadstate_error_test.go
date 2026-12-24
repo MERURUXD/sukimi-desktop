@@ -468,6 +468,39 @@ func TestPageLoadstateErrorRecoveryBrowse(t *testing.T) {
 	})
 	saveLoadstateShot(t, h, "browse-exts-refresh-error")
 	assertPageProblemVisual(t, h, zh.BrowseExtensionsLoadFailed("exts refresh failed"))
+
+	// Toggling extensionBusy while the error text stays unchanged reactively disables and re-enables Retry.
+	if node, ok := h.tt.AccessNamed(zh.CommonRetry()); !ok || node.Disabled {
+		t.Fatalf("Retry button should start enabled: ok=%v disabled=%v", ok, node.Disabled)
+	}
+	conn.mu.Lock()
+	conn.extsErr = nil
+	callsBeforeBusy := conn.extsCalls
+	conn.mu.Unlock()
+	act(func() { h.a.browse.extAction = extensionInstall })()
+	h.tt.Frame()
+	if node, ok := h.tt.AccessNamed(zh.CommonRetry()); !ok || !node.Disabled {
+		t.Fatalf("Retry button should reactively disable while extensionBusy: ok=%v disabled=%v", ok, node.Disabled)
+	}
+	h.click(zh.CommonRetry())
+	h.tt.Frame()
+	conn.mu.Lock()
+	callsDuringBusy := conn.extsCalls
+	conn.mu.Unlock()
+	if callsDuringBusy != callsBeforeBusy {
+		t.Fatalf("Retry clicked while extensionBusy triggered %d Extensions calls, want 0", callsDuringBusy-callsBeforeBusy)
+	}
+	act(func() { h.a.browse.extAction = "" })()
+	h.tt.Frame()
+	if node, ok := h.tt.AccessNamed(zh.CommonRetry()); !ok || node.Disabled {
+		t.Fatalf("Retry button should reactively re-enable when extensionBusy clears: ok=%v disabled=%v", ok, node.Disabled)
+	}
+	h.click(zh.CommonRetry())
+	h.until("exts refresh recovered after busy clears", func() bool {
+		conn.mu.Lock()
+		defer conn.mu.Unlock()
+		return !h.a.browse.extState.loading && h.a.browse.extState.err == nil && conn.extsCalls > callsBeforeBusy
+	})
 }
 
 func TestPageLoadstateErrorRecoveryHistory(t *testing.T) {
