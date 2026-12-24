@@ -76,9 +76,10 @@ type detail struct {
 	view           *chapterView // chapter rows cached for the current UI update; see chapterView
 	viewAt         int
 	opened         time.Time
-	heroEl         ui.Element // the return flight starts at the large cover's current position
-	focusOrder     int        // order of the triggering control in its section for nearest-sibling fallback
-	focusPos       ui.Point   // visual center of the triggering control at open time
+	heroEl         ui.Element
+	dockCover      ui.Element
+	focusOrder     int      // order of the triggering control in its section for nearest-sibling fallback
+	focusPos       ui.Point // visual center of the triggering control at open time
 	focusHasPos    bool
 	sheet          bool
 	forecastSheet  bool
@@ -499,7 +500,7 @@ func (a *app) closeDetail() {
 	// Re-read now rather than after the coalescing window: the page being returned to may no longer hold this work,
 	// and the cover should learn that before it lands.
 	defer a.applyChanges()
-	hero := d.heroEl.Bounds()
+	hero := d.returnCover()
 	if d.from != "" {
 		a.section = d.from
 		// Do not fly the cover from a menu: the original section has no matching cover to animate from.
@@ -643,67 +644,70 @@ func (a *app) detailBar() {
 		return
 	}
 	t := ui.Untrack(c.Theme)
-	scroll := d.list.state()
-	stuck := func() bool { return scroll.Y() > 240 }
+
 	room := ui.Row().PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-10), style.Right(live(a.capsRoom)), style.Height(barH))
 	room.Children(func() {
-		ui.DynamicOn(stuck, func(isStuck bool) {
-			a.detailBarPill(d, t, isStuck)
-		})
+		a.detailBarPill(d, t)
 	})
 }
 
 const detailBarTitleW = 360
 
-func (a *app) detailBarPill(d *detail, t *ui.Theme, stuck bool) {
+func (a *app) detailBarPill(d *detail, t *ui.Theme) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	bar := ui.Row().DragWindow().Style(style.Height(barH), style.MinWidth(0), style.Gap(10), style.Align(style.Center), style.Radius(capsR))
-	backSize := float32(barH)
-	if stuck {
-		navGlass(bar.Style(style.Padding(0, barPad-1)))
-		backSize = barBtn
-	}
+	stuck := func() bool { return d.dockProgress() == 1 }
+	bar := ui.Row().PassThrough(true).Style(style.Height(barH), style.MinWidth(0), style.Padding(0, barPad), style.Gap(10), style.Align(style.Center))
+	size := bar.Size()
 	bar.Children(func() {
+		// Only the absolute background changes its extent. Keep the glass
+		// corners circular and the controls at their final positions.
+		navGlass(ui.Box().DragWindow().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Bottom(0), style.Radius(capsR),
+			style.Width(func() float32 {
+				if !stuck() {
+					return barH
+				}
+				return lerp(barH, max(barH, size.Get().Width), d.dockGlassProgress())
+			})))
 		backLabel := d.backLabel(m)
 		backHov := ui.NewSignal(false)
 		back := ui.ButtonBase().Label(backLabel).Tooltip(m.DetailBackTooltip(backLabel)).Style(
-			style.Width(backSize), style.Height(backSize), style.Radius(backSize/2),
+			style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
+			style.When(func() bool { return !stuck() }, style.Width(barH), style.Height(barH), style.Margin(0, -barPad), style.Radius(capsR)),
 			style.Align(style.Center), style.Justify(style.Center),
 			style.Hover(style.Background(rowHover)),
 		)
-		if !stuck {
-			navGlass(back)
-		}
+
 		back.OnHover(backHov.Set)
 		back.Children(func() {
 			animIcon(iconBack, 18, iconAnimOpts{Hovered: backHov.Get})
 		}).OnClick(act(a.closeDetail))
 		a.registerFocusTarget(detailBackFocusKey, "", back)
-		if !stuck {
-			return
-		}
-		ui.Box().Style(style.Width(27), style.Height(36), style.Radius(miniR), style.Overflow(style.Clip), style.Background(t.Surface)).Children(func() {
-			ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
-				img := ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover)
-				a.nsfwImage(img.Element, d.m, true).Style(style.Width(style.Fill), style.Height(style.Fill))
+		ui.Show(stuck, func() {
+			d.dockCover = ui.Box().PassThrough(true).Style(style.Width(dockCoverW), style.Height(dockCoverH), style.Radius(miniR), style.Overflow(style.Clip), style.Background(t.Surface)).Children(func() {
+				ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
+					img := ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover)
+					a.nsfwImage(img.Element, d.m, true).Style(style.Width(style.Fill), style.Height(style.Fill))
+				})
 			})
-		})
-		ui.Text(live(func() string { return d.name() })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(detailBarTitleW), style.Margin(0, 6, 0, 0))
-		ui.Dynamic(func() {
-			epoch.Get()
-			if verb, chapter, click := a.detailReadTarget(d, m, entryBar); click != nil {
-				accent, on := coverAccent(d.m, t)
-				readHov := ui.NewSignal(false)
-				read := ui.ButtonBase().Label(detailReadButtonLabel(m, verb, chapter)).Style(style.Height(barBtn), style.Padding(0, 16), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center))
-				read.OnHover(readHov.Set)
-				read.Children(func() {
-					animIcon(iconPlay, 11, iconAnimOpts{Hovered: readHov.Get, Color: on})
-					ui.Text(verb).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(on))
-				}).OnClick(act(click))
-				solidFace(read, accent, barBtn/2)
-				a.entryAt(entryBar, read, barBtn/2)
-			}
+			ui.Text(live(func() string { return d.name() })).PassThrough(true).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(detailBarTitleW), style.Margin(0, 6, 0, 0))
+			ui.Dynamic(func() {
+				epoch.Get()
+				if verb, chapter, click := a.detailReadTarget(d, m, entryBar); click != nil {
+					accent, on := coverAccent(d.m, t)
+					readHov := ui.NewSignal(false)
+					read := ui.ButtonBase().Label(detailReadButtonLabel(m, verb, chapter)).Style(style.Height(barBtn), style.Padding(0, 16), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center))
+					hidden := func() bool { return d.dockReadProgress() == 0 }
+					read.IgnoreInput(hidden).AccessHidden(hidden).Style(ui.LiveOpacity(d.dockReadProgress))
+					read.OnHover(readHov.Set)
+					read.Children(func() {
+						animIcon(iconPlay, 11, iconAnimOpts{Hovered: readHov.Get, Color: on})
+						ui.Text(verb).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(on))
+					}).OnClick(act(click))
+					solidFace(read, accent, barBtn/2)
+					a.entryAt(entryBar, read, barBtn/2)
+				}
+			})
 		})
 	})
 }
@@ -744,6 +748,7 @@ func (a *app) detailHero(d *detail) {
 		row.Children(func() {
 			cover := a.heroCover(d)
 			d.heroEl = cover
+			d.dockHero(cover, false)
 			a.flyingTo(d.m, true, "", cover, nil)
 			info := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4), style.MarginLeft(func() float32 {
 				gap, _ := columns()
@@ -887,7 +892,8 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 		return joinNonEmpty(" · ", kind, a.displayReason(m, d.m))
 	})).TooltipTruncated().Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	name := live(func() string { return d.name() })
-	ui.Text(name).TooltipTruncated().Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
+	title := ui.Text(name).TooltipTruncated().Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
+	d.dockHero(title, true)
 	ui.Show(live(func() bool { return d.author != "" }), func() {
 		accent, _ := coverAccent(d.m, t)
 		ui.Text(live(func() string { return d.author })).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(accent), style.SingleLine(true))
