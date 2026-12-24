@@ -16,7 +16,7 @@ func TestLibraryToolsStayInWindow(t *testing.T) {
 			h.fake.SetGlobalMeta(laterKey(2), "1800000000")
 			h.connect()
 			h.until("both mark tabs visible", func() bool {
-				return h.tt.HasText(zh.LibraryFavoriteTab(1)) && h.tt.HasText(zh.LibraryLaterTab(1))
+				return h.hasNamed(zh.LibraryFavoriteTab(1)) && h.hasNamed(zh.LibraryLaterTab(1))
 			})
 			h.tt.SetLocale(lang)
 			m := locales.In(lang)
