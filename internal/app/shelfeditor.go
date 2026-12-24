@@ -74,73 +74,89 @@ const (
 )
 
 type shelfFocusReq struct {
-	seq   uint64
-	kind  shelfFocusKind
-	rules []int
+	seq     uint64
+	applied uint64
+	kind    shelfFocusKind
+	visible bool
+	rules   []int
+}
+
+func (r shelfFocusReq) opts() ui.FocusOptions {
+	return ui.FocusOptions{PreventScroll: true, FocusVisible: r.visible}
 }
 
 type shelfFocusRefs struct {
 	addBtn     ui.Element
 	undoBtn    ui.Element
+	undoNote   shelfEditorNote
 	removeBtns map[int]ui.Element
-	applied    uint64
 }
 
-var shelfFocusOpts = ui.FocusOptions{PreventScroll: true, FocusVisible: true}
+var shelfFocusOpts = ui.FocusOptions{PreventScroll: true}
 
 func (e *shelfEditor) requestFocus(kind shelfFocusKind, rules ...int) {
 	e.focus.seq++
 	e.focus.kind = kind
+	e.focus.visible = false
 	e.focus.rules = rules
 }
 
-func (f *shelfFocusRefs) apply(e *shelfEditor) {
+func (f *shelfFocusRefs) apply(a *app, m locales.Messages, e *shelfEditor) {
 	req := e.focus
-	if req.seq == 0 || req.seq == f.applied {
+	if req.seq == 0 || req.seq == req.applied {
 		return
+	}
+	opts := req.opts()
+	hasRule := func(id int) bool {
+		return slices.ContainsFunc(e.rules, func(r *shelfRuleRow) bool { return r.id == id })
 	}
 	tryRulesOrAdd := func() {
 		for _, id := range req.rules {
-			if el, ok := f.removeBtns[id]; ok {
-				el.Focus(shelfFocusOpts)
-				f.applied = req.seq
+			if !hasRule(id) {
+				continue
+			}
+			if el, ok := f.removeBtns[id]; ok && el.Valid() {
+				el.Focus(opts)
+				e.focus.applied = req.seq
 				return
 			}
 		}
-		if f.addBtn != (ui.Element{}) {
-			f.addBtn.Focus(shelfFocusOpts)
-			f.applied = req.seq
+		if f.addBtn.Valid() {
+			f.addBtn.Focus(opts)
+			e.focus.applied = req.seq
 		}
 	}
 	switch req.kind {
 	case shelfFocusUndo:
-		if !e.ask && !e.busy && e.problem == nil && e.removed != nil {
-			if f.undoBtn != (ui.Element{}) {
-				f.undoBtn.Focus(shelfFocusOpts)
-				f.applied = req.seq
+		note := a.shelfEditorNote(m, e)
+		if note.undo {
+			if f.undoBtn.Valid() && f.undoNote == note {
+				f.undoBtn.Focus(opts)
+				e.focus.applied = req.seq
 			}
 			return
 		}
 		tryRulesOrAdd()
 	case shelfFocusRule:
 		for _, id := range req.rules {
-			if el, ok := f.removeBtns[id]; ok {
-				el.Focus(shelfFocusOpts)
-				f.applied = req.seq
+			if !hasRule(id) {
+				continue
+			}
+			if el, ok := f.removeBtns[id]; ok && el.Valid() {
+				el.Focus(opts)
+				e.focus.applied = req.seq
 				return
 			}
-			if slices.ContainsFunc(e.rules, func(r *shelfRuleRow) bool { return r.id == id }) {
-				return
-			}
+			return
 		}
-		if f.addBtn != (ui.Element{}) {
-			f.addBtn.Focus(shelfFocusOpts)
-			f.applied = req.seq
+		if f.addBtn.Valid() {
+			f.addBtn.Focus(opts)
+			e.focus.applied = req.seq
 		}
 	case shelfFocusAdd:
-		if f.addBtn != (ui.Element{}) {
-			f.addBtn.Focus(shelfFocusOpts)
-			f.applied = req.seq
+		if f.addBtn.Valid() {
+			f.addBtn.Focus(opts)
+			e.focus.applied = req.seq
 		}
 	}
 }
@@ -517,6 +533,7 @@ func (a *app) startShelf(e *shelfEditor, st shelfStarter) {
 	if e.draft.icon == e.base.icon {
 		e.draft.icon = st.icon
 	}
+	e.requestFocus(shelfFocusAdd)
 }
 
 func (a *app) shelfEditorSheet() {
@@ -590,7 +607,7 @@ func (a *app) shelfEditorBody(m locales.Messages, e *shelfEditor, pane *shelfPan
 	})
 	a.shelfEditorFooter(m, e, refs)
 	ui.Watch(live(func() uint64 { return e.focus.seq }), func(_, _ uint64) {
-		refs.apply(e)
+		refs.apply(a, m, e)
 	})
 }
 
@@ -599,7 +616,9 @@ func (a *app) shelfEditorName(m locales.Messages, e *shelfEditor, off func() boo
 	var iconBtn ui.Element
 	closeIcons := func() {
 		e.icons = false
-		iconBtn.Focus(shelfFocusOpts)
+		if iconBtn.Valid() {
+			iconBtn.Focus(shelfFocusOpts)
+		}
 	}
 	ui.Column().Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -727,7 +746,11 @@ func (a *app) shelfStarterRow(m locales.Messages, e *shelfEditor, st shelfStarte
 	if tk.HighContrast {
 		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
 	}
-	b.Disabled(off).OnClick(act(func() { a.startShelf(e, st) }))
+	b.Disabled(off).OnClick(act(func() {
+		visible := b.Valid() && ui.Untrack(b.FocusVisible)
+		a.startShelf(e, st)
+		e.focus.visible = visible
+	}))
 	b.Children(func() {
 		ui.Icon(shelfSVG(st.icon, false)).Style(style.Width(18), style.Height(18), style.NoShrink(true))
 		rowText(name, summary, mutedTextColor(tk))
@@ -768,17 +791,22 @@ func (a *app) shelfRuleLine(m locales.Messages, e *shelfEditor, r *shelfRuleRow,
 		ui.Text(live(func() string { return e.shelfRuleCount(m, r) })).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted),
 			style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 		ui.DynamicOn(live(func() string { return a.shelfRuleText(m, *r) }), func(text string) {
-			rm := kitIconButton(m.ShelfRuleRemove(text), iconClose, kitButtonOpts{Variant: btnGhost, Size: sizeSM, DisabledFn: off}).
-				Key("remove").OnClick(act(func() { e.removeRule(r) }))
+			var rm ui.Element
+			rm = kitIconButton(m.ShelfRuleRemove(text), iconClose, kitButtonOpts{Variant: btnGhost, Size: sizeSM, DisabledFn: off}).
+				Key("remove").OnClick(act(func() {
+				visible := rm.Valid() && ui.Untrack(rm.FocusVisible)
+				e.removeRule(r)
+				e.focus.visible = visible
+			}))
 			refs.removeBtns[r.id] = rm
 			ui.OnCleanup(func() {
 				if refs.removeBtns[r.id] == rm {
 					delete(refs.removeBtns, r.id)
 				}
 			})
-			if e.focus.seq != 0 && e.focus.seq != refs.applied && e.focus.kind == shelfFocusRule && slices.Contains(e.focus.rules, r.id) {
-				rm.AutoFocus(shelfFocusOpts)
-				refs.applied = e.focus.seq
+			if e.focus.seq != 0 && e.focus.seq != e.focus.applied && e.focus.kind == shelfFocusRule && slices.Contains(e.focus.rules, r.id) {
+				rm.AutoFocus(e.focus.opts())
+				e.focus.applied = e.focus.seq
 			}
 		})
 	})
@@ -942,16 +970,23 @@ func (a *app) shelfEditorFooter(m locales.Messages, e *shelfEditor, refs *shelfF
 					}
 					if n.undo {
 						t.Style(style.SingleLine(true))
-						undo := kitButton(m.SettingsActionUndo(), kitButtonOpts{Variant: btnLink, Size: sizeSM}).Key("shelf-rule-undo").Style(style.NoShrink(true)).OnClick(act(e.undoRemove))
+						var undo ui.Element
+						undo = kitButton(m.SettingsActionUndo(), kitButtonOpts{Variant: btnLink, Size: sizeSM}).Key("shelf-rule-undo").Style(style.NoShrink(true)).OnClick(act(func() {
+							visible := undo.Valid() && ui.Untrack(undo.FocusVisible)
+							e.undoRemove()
+							e.focus.visible = visible
+						}))
 						refs.undoBtn = undo
+						refs.undoNote = n
 						ui.OnCleanup(func() {
 							if refs.undoBtn == undo {
 								refs.undoBtn = ui.Element{}
+								refs.undoNote = shelfEditorNote{}
 							}
 						})
-						if e.focus.seq != 0 && e.focus.seq != refs.applied && e.focus.kind == shelfFocusUndo {
-							undo.AutoFocus(shelfFocusOpts)
-							refs.applied = e.focus.seq
+						if e.focus.seq != 0 && e.focus.seq != e.focus.applied && e.focus.kind == shelfFocusUndo {
+							undo.AutoFocus(e.focus.opts())
+							e.focus.applied = e.focus.seq
 						}
 					}
 				})

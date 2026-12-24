@@ -919,6 +919,7 @@ func shelfIconPicker(m locales.Messages, icon *string, off func() bool, picked f
 		for _, name := range shelfIconNames {
 			on := live(func() bool { return *icon == name })
 			label := m.ShelfIconName(strings.ReplaceAll(name, "-", "")) // Message cases are single words.
+			hovered := ui.NewSignal(false)
 			b := ui.ButtonBase().Key("shelf-icon-"+name).Role(ui.RoleRadio).Label(label).Checked(on).Style(
 				style.Width(shelfIconCell), style.Height(shelfIconCell), style.Radius(shelfIconCell/2), style.Align(style.Center), style.Justify(style.Center),
 				style.TextColor(tk.InkSecondary), style.Hover(style.Background(tk.SurfaceHover)),
@@ -929,6 +930,14 @@ func shelfIconPicker(m locales.Messages, icon *string, off func() bool, picked f
 					style.Hover(style.BorderColor(tk.Border)),
 					style.When(on, style.BorderColor(tk.Border)))
 			}
+			// Keep pointer hover tooltips while suppressing keyboard-focus tooltips that obscure neighbors.
+			b.Tooltip(func() string {
+				if hovered.Get() && !b.FocusVisible() {
+					return label
+				}
+				return ""
+			})
+			b.OnHover(hovered.Set)
 			b.Disabled(off).OnClick(act(func() {
 				*icon = name
 				if picked != nil {
