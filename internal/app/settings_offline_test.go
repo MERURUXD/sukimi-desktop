@@ -116,6 +116,58 @@ func TestOfflineMoveKeepsOldDirWhenConfigNotSaved(t *testing.T) {
 	}
 }
 
+// If a move on the same volume completes but config saving fails, the next launch opens the old path.
+// Put the directory back there, or offline copies and unsent progress would seem to have vanished.
+func TestOfflineMoveReturnsWhenConfigNotSaved(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	addr := "https://offline.example"
+	st, err := offline.Open(from, suwayomiAccount(addr), addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Record(offline.Progress{Chapter: 71, Page: 4, At: 100}, true); err != nil {
+		t.Fatal(err)
+	}
+	// Use a file as the config directory to force saving to fail.
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	post := make(chan func(), 1)
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(blocker, "config.json"), Server: addr},
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+	runPosts(t, post, "接回本机副本", func() bool { return a.off != nil && a.off.store != nil })
+
+	if a.offlineRoot != from || a.cfg.OfflineDir != "" || a.offlineMoving {
+		t.Errorf("location after an unsaved move: root %q, config %q, moving %v; want the original location", a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving)
+	}
+	if len(a.toasts) == 0 {
+		t.Error("failure to save config should be reported")
+	}
+	// The next launch still reads the old location from the config on disk.
+	next, err := offline.Open(from, suwayomiAccount(addr), addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := next.Pending(); len(got) != 1 || got[0].Page != 4 {
+		t.Fatalf("unsent progress at the location used by the next launch: %v", got)
+	}
+}
+
 // runPosts executes callbacks posted to the UI thread in order until done.
 func runPosts(t *testing.T, post chan func(), what string, done func() bool) {
 	t.Helper()

@@ -356,10 +356,16 @@ func (a *app) startOfflineMove(to string) {
 				a.fail(m.SettingsOfflineMoveFailed(offlineErrorText(m, err)))
 			} else {
 				// A successful move switches the configured path before reopening the store. An open failure does not roll back the path.
+				prev := a.cfg.OfflineDir
 				a.offlineRoot, a.cfg.OfflineDir = to, to
 				a.refreshStorageIfShown()
 				// A failed config save leaves the old path for the next launch. After a copy with deferred cleanup, keep the original directory until the new path is saved.
+				// After a rename nothing remains at the old path, so move the directory back.
 				saved := a.saveConfig()
+				if cleanup == nil && !saved {
+					a.returnOfflineRoot(from, prev, to, owner)
+					return
+				}
 				if cleanup != nil && !saved {
 					log.Printf("Could not save settings; keeping the old offline directory")
 				} else if cleanup != nil {
@@ -371,6 +377,35 @@ func (a *app) startOfflineMove(to string) {
 				}
 			}
 			a.reopenOffline(owner, err == nil)
+			a.finishMigrationQuit()
+		})
+	}()
+}
+
+// returnOfflineRoot undoes a rename from from to to whose new path could not be saved. prev is the configured path before the move.
+// If the directory cannot be moved back, keep using it at the new location for this run; a later successful save records that path.
+// Restore the configured path first: another setting saved meanwhile must not record a location that is being emptied.
+func (a *app) returnOfflineRoot(from, prev, to string, owner backend.Account) {
+	a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving = from, prev, true
+	a.inflight.Add(1)
+	go func() {
+		cleanup, err := moveOfflineRoot(to, from)
+		a.post(func() {
+			a.inflight.Add(-1)
+			a.offlineMoving = false
+			if err != nil {
+				log.Printf("Could not move the offline directory back: %v", err)
+				a.offlineRoot, a.cfg.OfflineDir = to, to
+				a.saveConfig()
+			} else if cleanup != nil {
+				go func() {
+					if err := cleanup(); err != nil {
+						log.Printf("Could not fully remove the unused offline directory: %v", err)
+					}
+				}()
+			}
+			a.refreshStorageIfShown()
+			a.reopenOffline(owner, err != nil)
 			a.finishMigrationQuit()
 		})
 	}()
