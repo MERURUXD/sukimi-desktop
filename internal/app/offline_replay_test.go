@@ -227,3 +227,48 @@ func TestSessionResetKeepsUnsentProgress(t *testing.T) {
 		t.Fatalf("queued progress = %+v, want page 2 of chapter %d", p, h.chapter)
 	}
 }
+
+// Progress sent back late keeps its reading time, so Continue Reading stays at the chapter read since.
+func TestReplayKeepsLaterLastRead(t *testing.T) {
+	h := newReplayHarness(t)
+	then := time.Now().Add(-10 * time.Minute).Unix()
+	h.queue(offline.Progress{Page: 1, At: then})
+	d, later := h.a.detail, 0
+	for _, c := range d.chapters {
+		if c.id != h.chapter {
+			later = c.id
+		}
+	}
+	h.a.progress().Set(progress.Write{Chapter: later, Page: 1})
+	h.a.progress().Flush()
+	h.until("later chapter saved", func() bool { return !h.a.progress().Pending() && d.lastRead == later })
+	h.post(h.a.syncOffline)
+	h.until("queued progress sent back", func() bool { return len(h.a.offStore().Pending()) == 0 && h.a.inflight.Load() == 0 })
+	h.settle()
+	if c := d.chapters[d.indexOf(h.chapter)]; d.lastRead != later || c.lastPage != 1 || c.lastReadAt != then {
+		t.Fatalf("last read = %d, want %d; replayed chapter = page %d at %d, want page 1 at %d", d.lastRead, later, c.lastPage, c.lastReadAt, then)
+	}
+}
+
+// A resent write that ends up in the queue is still from when it was read, not from when resending it failed.
+func TestQueuedResendKeepsReadingTime(t *testing.T) {
+	then := time.Now().Add(-10 * time.Minute).Unix()
+	for name, queue := range map[string]func(h *replayHarness, w progress.Write){
+		"resend failed": func(h *replayHarness, w progress.Write) { h.a.keepProgress(h.a.offStore(), w) },
+		"session ended": func(h *replayHarness, w progress.Write) {
+			h.down.Store(true)
+			h.a.progress().Set(w)
+			h.a.keepUnsentProgress()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newReplayHarness(t)
+			w := progress.Write{Manga: h.a.detail.m.id, Chapter: h.chapter, Page: 1, At: then}
+			h.post(func() { queue(h, w) })
+			h.until("write queued", func() bool { return len(h.a.offStore().Pending()) == 1 })
+			if p := h.a.offStore().Pending()[0]; p.At != then || p.Page != 1 {
+				t.Fatalf("queued %+v, want page 1 at %d", p, then)
+			}
+		})
+	}
+}

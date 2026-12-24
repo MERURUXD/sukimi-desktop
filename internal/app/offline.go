@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -441,7 +442,7 @@ func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) ([]by
 }
 
 func (a *app) keepProgress(st *offline.Store, w progress.Write) {
-	p := offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()}
+	p := offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: cmp.Or(w.At, time.Now().Unix())}
 	if err := st.Record(p, true); err != nil {
 		a.progressFailed(w, err)
 		return
@@ -452,12 +453,9 @@ func (a *app) keepProgress(st *offline.Store, w progress.Write) {
 		ds = append(ds, a.off.open)
 	}
 	for _, d := range ds {
-		for i := range d.chapters {
-			if c := &d.chapters[i]; c.id == w.Chapter {
-				c.lastPage, c.read, c.lastReadAt = w.Page, c.read || w.Read, p.At
-				d.lastRead = c.id
-			}
-		}
+		applyChapterChange(d, []int{w.Chapter}, w.At, func(c *chapter) {
+			c.lastPage, c.read, c.lastReadAt = w.Page, c.read || w.Read, p.At
+		})
 	}
 }
 
@@ -500,9 +498,8 @@ func (a *app) syncOffline() {
 			if gen != a.gen {
 				return
 			}
-			at := a.now.Unix()
-			a.saved(u, []int{w.Chapter}, func(c *chapter) {
-				c.lastPage, c.lastReadAt = w.Page, at
+			a.savedAt(u, []int{w.Chapter}, p.At, func(c *chapter) {
+				c.lastPage, c.lastReadAt = w.Page, p.At
 				c.read = c.read || w.Read
 			})
 		})
