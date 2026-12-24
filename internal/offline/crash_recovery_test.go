@@ -13,16 +13,46 @@ import (
 )
 
 type crashProbeResult struct {
-	Has     bool   `json:"has"`
-	Pages   int    `json:"pages"`
-	Usage   int64  `json:"usage"`
-	Count   int    `json:"count"`
-	Page0   string `json:"page0,omitempty"`
-	Page0No bool   `json:"page0NotExist,omitempty"`
-	Page0Er string `json:"page0Err,omitempty"`
-	Page1   string `json:"page1,omitempty"`
-	Page1No bool   `json:"page1NotExist,omitempty"`
-	Page1Er string `json:"page1Err,omitempty"`
+	Has        bool   `json:"has"`
+	Pages      int    `json:"pages"`
+	Usage      int64  `json:"usage"`
+	Count      int    `json:"count"`
+	Title      string `json:"title,omitempty"`
+	LastPage   int    `json:"lastPage,omitempty"`
+	LastReadAt int64  `json:"lastReadAt,omitempty"`
+	Page0      string `json:"page0,omitempty"`
+	Page0No    bool   `json:"page0NotExist,omitempty"`
+	Page0Er    string `json:"page0Err,omitempty"`
+	Page1      string `json:"page1,omitempty"`
+	Page1No    bool   `json:"page1NotExist,omitempty"`
+	Page1Er    string `json:"page1Err,omitempty"`
+}
+
+// legacy406Chapter and legacy406Manga mirror the exact JSON schema from
+// release #406 (7551f226) to verify cross-version downgrade reads and rewrites.
+type legacy406Chapter struct {
+	ID         int    `json:"id"`
+	Order      int    `json:"order"`
+	Name       string `json:"name"`
+	Uploaded   int64  `json:"uploaded,omitempty"`
+	LastPage   int    `json:"lastPage,omitempty"`
+	Read       bool   `json:"read,omitempty"`
+	LastReadAt int64  `json:"lastReadAt,omitempty"`
+
+	Pages   int   `json:"pages,omitempty"`
+	Bytes   int64 `json:"bytes,omitempty"`
+	SavedAt int64 `json:"savedAt,omitempty"`
+	DoneAt  int64 `json:"doneAt,omitempty"`
+}
+
+type legacy406Manga struct {
+	ID       int                `json:"id"`
+	Seq      int                `json:"seq"`
+	Title    string             `json:"title"`
+	Author   string             `json:"author,omitempty"`
+	LastRead int                `json:"lastRead,omitempty"`
+	Cover    bool               `json:"cover,omitempty"`
+	Chapters []legacy406Chapter `json:"chapters"`
 }
 
 // TestCrashRecoveryChildHelper is invoked as an isolated child process by
@@ -42,6 +72,16 @@ func TestCrashRecoveryChildHelper(t *testing.T) {
 		Usage: s.Usage(),
 		Count: s.Count(),
 	}
+	if m := s.manga(7); m != nil {
+		res.Title = m.Title
+		for _, c := range m.Chapters {
+			if c.ID == 71 {
+				res.LastPage = c.LastPage
+				res.LastReadAt = c.LastReadAt
+				break
+			}
+		}
+	}
 	if b, err := s.Page(71, 0); err == nil {
 		res.Page0 = string(b)
 	} else {
@@ -59,6 +99,65 @@ func TestCrashRecoveryChildHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	fmt.Printf("PROBE_JSON=%s\n", b)
+}
+
+// TestLegacy406ChildHelper simulates the released #406 (7551f226) binary in an
+// isolated child process: reading c<id> directly and rewriting manga.json via
+// the #406 Chapter/Manga structs (which strip any unknown JSON fields).
+func TestLegacy406ChildHelper(t *testing.T) {
+	mode := os.Getenv("OFFLINE_LEGACY_406_MODE")
+	if mode == "" {
+		return
+	}
+	root := os.Getenv("OFFLINE_LEGACY_406_ROOT")
+	mDir := filepath.Join(Dir(root, server), "m7")
+	manifestPath := filepath.Join(mDir, mangaFile)
+
+	raw, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatalf("legacy #406 read manga.json: %v", err)
+	}
+	var m legacy406Manga
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatalf("legacy #406 unmarshal manga.json: %v", err)
+	}
+
+	// Verify #406 can directly read both pages from steady-state m7/c71.
+	p0, err := os.ReadFile(filepath.Join(mDir, "c71", "0000"))
+	if err != nil {
+		t.Fatalf("legacy #406 read c71/0000 failed: %v", err)
+	}
+	p1, err := os.ReadFile(filepath.Join(mDir, "c71", "0001"))
+	if err != nil {
+		t.Fatalf("legacy #406 read c71/0001 failed: %v", err)
+	}
+	if string(p0) != "new" || string(p1) != "bytes" {
+		t.Fatalf("legacy #406 read unexpected pages: (%q, %q)", p0, p1)
+	}
+
+	switch mode {
+	case "put_manga":
+		m.Title = "雨巷（旧版修订）"
+	case "record":
+		for i := range m.Chapters {
+			if m.Chapters[i].ID == 71 {
+				m.Chapters[i].LastPage = 1
+				m.Chapters[i].LastReadAt = 200
+				m.LastRead = 71
+				break
+			}
+		}
+	default:
+		t.Fatalf("unknown legacy mode %q", mode)
+	}
+
+	rewritten, err := json.Marshal(&m)
+	if err != nil {
+		t.Fatalf("legacy #406 marshal manga.json: %v", err)
+	}
+	if err := writeFileAtomic(manifestPath, rewritten); err != nil {
+		t.Fatalf("legacy #406 write manga.json: %v", err)
+	}
 }
 
 func runCrashProbeChild(t *testing.T, root string) crashProbeResult {
@@ -82,6 +181,79 @@ func runCrashProbeChild(t *testing.T, root string) crashProbeResult {
 	}
 	t.Fatalf("PROBE_JSON not found in child output:\n%s", out)
 	return crashProbeResult{}
+}
+
+func runLegacy406Child(t *testing.T, root, mode string) {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestLegacy406ChildHelper$", "-test.v")
+	cmd.Env = append(os.Environ(), "OFFLINE_LEGACY_406_MODE="+mode, "OFFLINE_LEGACY_406_ROOT="+root)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("legacy #406 child (%s) failed: %v\noutput:\n%s", mode, err, out)
+	}
+}
+
+// TestCrossVersion406DowngradeRewriteAndUpgrade verifies the user-reported
+// cross-version downgrade scenario across isolated subprocesses:
+//  1. New version downloads c71 ("old"/"keep"), then overwrites it ("new"/"bytes", 2p 8B).
+//  2. Downgraded #406 (7551f226) directly reads c71 and rewrites manga.json via
+//     PutManga (updating title) or Record (updating reading progress), stripping
+//     any unknown fields.
+//  3. Upgraded new version opens the store and reads back both pages and updated
+//     metadata with zero data loss.
+func TestCrossVersion406DowngradeRewriteAndUpgrade(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		mode      string
+		wantTitle string
+		wantPage  int
+		wantAt    int64
+	}{
+		{name: "DowngradePutMangaRewrite", mode: "put_manga", wantTitle: "雨巷（旧版修订）"},
+		{name: "DowngradeRecordRewrite", mode: "record", wantTitle: "雨巷", wantPage: 1, wantAt: 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			s := open(t, root)
+			if err := s.PutManga(work(), 1); err != nil {
+				t.Fatal(err)
+			}
+			saveChapter(t, s, 7, 71, "old", "keep")
+			saveChapter(t, s, 7, 71, "new", "bytes")
+
+			// Verify steady state stays at c71 with no leftover transaction artifacts.
+			mDir := s.mangaDir(7)
+			if _, err := os.Stat(filepath.Join(mDir, "c71", "0000")); err != nil {
+				t.Fatalf("steady-state c71/0000 missing after overwrite: %v", err)
+			}
+			for _, extra := range []string{"c71.next", "c71.txn", "c71.g1"} {
+				if _, err := os.Stat(filepath.Join(mDir, extra)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("unexpected artifact %q remained in steady state: %v", extra, err)
+				}
+			}
+
+			// Step 2: Downgrade to #406 in an isolated subprocess, read pages, and rewrite manga.json.
+			runLegacy406Child(t, root, tc.mode)
+
+			// Step 3: Upgrade back to new version in an isolated subprocess and verify full readability.
+			res := runCrashProbeChild(t, root)
+			if !res.Has || res.Pages != 2 || res.Usage != 8 || res.Count != 1 || res.Page0 != "new" || res.Page1 != "bytes" {
+				t.Fatalf("Data lost or inconsistent after #406 %s downgrade+upgrade: %+v", tc.mode, res)
+			}
+			if res.Title != tc.wantTitle || res.LastPage != tc.wantPage || res.LastReadAt != tc.wantAt {
+				t.Fatalf("Metadata from #406 %s not preserved: got title=%q lastPage=%d lastReadAt=%d, want %q/%d/%d",
+					tc.mode, res.Title, res.LastPage, res.LastReadAt, tc.wantTitle, tc.wantPage, tc.wantAt)
+			}
+
+			// Subsequent overwrite after round-trip must also succeed cleanly.
+			re := open(t, root)
+			saveChapter(t, re, 7, 71, "v3-a", "v3-b")
+			res = runCrashProbeChild(t, root)
+			if !res.Has || res.Pages != 2 || res.Usage != 8 || res.Page0 != "v3-a" || res.Page1 != "v3-b" {
+				t.Fatalf("Subsequent overwrite after round-trip failed: %+v", res)
+			}
+		})
+	}
 }
 
 // TestOverwriteCrashRecoveryAcrossSubprocessRestarts simulates process crashes at
@@ -110,7 +282,7 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 		}
 	}
 
-	t.Run("CrashBeforePublish", func(t *testing.T) {
+	t.Run("CrashBeforeStageNext", func(t *testing.T) {
 		root, s := setupOld(t)
 		w, err := s.Begin(7, 71)
 		if err != nil {
@@ -123,7 +295,7 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 		// Child process does not inherit activeTmp, simulating a process crash.
 		res := runCrashProbeChild(t, root)
 		if !res.Has || res.Pages != 2 || res.Usage != 7 || res.Count != 1 || res.Page0 != "old" || res.Page1 != "keep" {
-			t.Fatalf("Unexpected state after crash before publish: %+v", res)
+			t.Fatalf("Unexpected state after crash before stage next: %+v", res)
 		}
 		if _, err := os.Stat(tmpDir); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("Abandoned staging dir %q was not swept on restart: %v", tmpDir, err)
@@ -133,7 +305,7 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 		verifyRetryOverwrite(t, root)
 	})
 
-	t.Run("CrashAfterNewGenPublishedBeforeManifestCommit", func(t *testing.T) {
+	t.Run("CrashAfterNextStagedBeforeTxn", func(t *testing.T) {
 		root, s := setupOld(t)
 		w, err := s.Begin(7, 71)
 		if err != nil {
@@ -142,8 +314,8 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 		if err := w.Add([]byte("new")); err != nil {
 			t.Fatal(err)
 		}
-		newGenDir := s.chapterDirGen(7, 71, 1)
-		if err := os.Rename(w.tmp, newGenDir); err != nil {
+		nextDir := s.chapterDir(7, 71) + nextMark
+		if err := os.Rename(w.tmp, nextDir); err != nil {
 			t.Fatal(err)
 		}
 		w.release()
@@ -151,10 +323,43 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 
 		res := runCrashProbeChild(t, root)
 		if !res.Has || res.Pages != 2 || res.Usage != 7 || res.Count != 1 || res.Page0 != "old" || res.Page1 != "keep" {
-			t.Fatalf("Expected intact old copy after pre-manifest crash, got: %+v", res)
+			t.Fatalf("Expected intact old copy after pre-txn crash, got: %+v", res)
 		}
-		if _, err := os.Stat(newGenDir); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("Uncommitted generation dir %q was not swept on restart: %v", newGenDir, err)
+		if _, err := os.Stat(nextDir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Uncommitted next dir %q was not swept on restart: %v", nextDir, err)
+		}
+		verifyRetryOverwrite(t, root)
+	})
+
+	t.Run("CrashAfterTxnWrittenBeforeManifestCommit", func(t *testing.T) {
+		root, s := setupOld(t)
+		w, err := s.Begin(7, 71)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Add([]byte("new")); err != nil {
+			t.Fatal(err)
+		}
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.Rename(w.tmp, nextDir); err != nil {
+			t.Fatal(err)
+		}
+		w.release()
+		markTmp(w.tmp, false)
+		if err := writeJSON(txnPath, chapterOverwriteTxn{Chapter: 71, Pages: 1, Bytes: 3, SavedAt: 200}); err != nil {
+			t.Fatal(err)
+		}
+
+		res := runCrashProbeChild(t, root)
+		if !res.Has || res.Pages != 1 || res.Usage != 3 || res.Count != 1 || res.Page0 != "new" || !res.Page1No {
+			t.Fatalf("Expected consistent roll-forward to new copy after txn commit crash, got: %+v", res)
+		}
+		for _, p := range []string{nextDir, txnPath} {
+			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("Txn artifact %q was not cleaned on restart: %v", p, err)
+			}
 		}
 		verifyRetryOverwrite(t, root)
 	})
@@ -168,28 +373,28 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 		if err := w.Add([]byte("new")); err != nil {
 			t.Fatal(err)
 		}
-		newGenDir := s.chapterDirGen(7, 71, 1)
-		if err := os.Rename(w.tmp, newGenDir); err != nil {
+		nextDir := s.chapterDir(7, 71) + nextMark
+		if err := os.Rename(w.tmp, nextDir); err != nil {
 			t.Fatal(err)
 		}
 		w.release()
 		markTmp(w.tmp, false)
 		var tr []string
-		if err := s.trash(newGenDir, &tr); err != nil {
+		if err := s.trash(nextDir, &tr); err != nil {
 			t.Fatal(err)
 		}
-		// Simulate crash before removeTrash deletes the rolled-back generation's .del dir.
+		// Simulate crash before removeTrash deletes the rolled-back .next.del dir.
 		res := runCrashProbeChild(t, root)
 		if !res.Has || res.Pages != 2 || res.Usage != 7 || res.Count != 1 || res.Page0 != "old" || res.Page1 != "keep" {
 			t.Fatalf("Expected intact old copy after rollback crash, got: %+v", res)
 		}
 		if _, err := os.Stat(tr[0]); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("Rolled-back generation trash %q was not swept on restart: %v", tr[0], err)
+			t.Fatalf("Rolled-back next trash %q was not swept on restart: %v", tr[0], err)
 		}
 		verifyRetryOverwrite(t, root)
 	})
 
-	t.Run("CrashAfterManifestCommitBeforeOldGenTrashed", func(t *testing.T) {
+	t.Run("CrashAfterManifestCommitBeforeFinalTrashed", func(t *testing.T) {
 		root, s := setupOld(t)
 		w, err := s.Begin(7, 71)
 		if err != nil {
@@ -198,20 +403,21 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 		if err := w.Add([]byte("new")); err != nil {
 			t.Fatal(err)
 		}
-		oldGenDir := s.chapterDirGen(7, 71, 0)
-		newGenDir := s.chapterDirGen(7, 71, 1)
-		if err := os.Rename(w.tmp, newGenDir); err != nil {
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.Rename(w.tmp, nextDir); err != nil {
 			t.Fatal(err)
 		}
 		w.release()
 		markTmp(w.tmp, false)
-
-		// Persist manifest pointing to Gen 1 while leaving old Gen 0 directory on disk.
+		if err := writeJSON(txnPath, chapterOverwriteTxn{Chapter: 71, Pages: 1, Bytes: 3, SavedAt: 200}); err != nil {
+			t.Fatal(err)
+		}
 		m := clone(s.manga(7))
 		m.Chapters[0].Pages = 1
 		m.Chapters[0].Bytes = 3
 		m.Chapters[0].SavedAt = 200
-		m.Chapters[0].Gen = 1
 		if err := s.saveManga(&m); err != nil {
 			t.Fatal(err)
 		}
@@ -220,16 +426,15 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 		if !res.Has || res.Pages != 1 || res.Usage != 3 || res.Count != 1 || res.Page0 != "new" || !res.Page1No {
 			t.Fatalf("Expected consistent new copy after post-manifest crash, got: %+v", res)
 		}
-		if _, err := os.Stat(oldGenDir); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("Superseded old generation dir %q was not swept on restart: %v", oldGenDir, err)
-		}
-		if _, err := os.Stat(newGenDir); err != nil {
-			t.Fatalf("Committed generation dir %q missing after restart: %v", newGenDir, err)
+		for _, p := range []string{nextDir, txnPath} {
+			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("Txn artifact %q was not cleaned on restart: %v", p, err)
+			}
 		}
 		verifyRetryOverwrite(t, root)
 	})
 
-	t.Run("CrashAfterManifestCommitAndOldGenTrashed", func(t *testing.T) {
+	t.Run("CrashAfterFinalTrashedBeforeNextRenamed", func(t *testing.T) {
 		root, s := setupOld(t)
 		w, err := s.Begin(7, 71)
 		if err != nil {
@@ -238,48 +443,99 @@ func TestOverwriteCrashRecoveryAcrossSubprocessRestarts(t *testing.T) {
 		if err := w.Add([]byte("new")); err != nil {
 			t.Fatal(err)
 		}
-		oldGenDir := s.chapterDirGen(7, 71, 0)
-		newGenDir := s.chapterDirGen(7, 71, 1)
-		if err := os.Rename(w.tmp, newGenDir); err != nil {
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.Rename(w.tmp, nextDir); err != nil {
 			t.Fatal(err)
 		}
 		w.release()
 		markTmp(w.tmp, false)
-
+		if err := writeJSON(txnPath, chapterOverwriteTxn{Chapter: 71, Pages: 1, Bytes: 3, SavedAt: 200}); err != nil {
+			t.Fatal(err)
+		}
 		m := clone(s.manga(7))
 		m.Chapters[0].Pages = 1
 		m.Chapters[0].Bytes = 3
 		m.Chapters[0].SavedAt = 200
-		m.Chapters[0].Gen = 1
 		if err := s.saveManga(&m); err != nil {
 			t.Fatal(err)
 		}
 		var tr []string
-		if err := s.trash(oldGenDir, &tr); err != nil {
+		if err := s.trash(final, &tr); err != nil {
 			t.Fatal(err)
 		}
 
 		res := runCrashProbeChild(t, root)
 		if !res.Has || res.Pages != 1 || res.Usage != 3 || res.Count != 1 || res.Page0 != "new" || !res.Page1No {
-			t.Fatalf("Expected consistent new copy after trash-stage crash, got: %+v", res)
+			t.Fatalf("Expected consistent new copy after mid-swap crash, got: %+v", res)
 		}
-		if _, err := os.Stat(tr[0]); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("Old generation trash %q was not swept on restart: %v", tr[0], err)
+		for _, p := range []string{tr[0], nextDir, txnPath} {
+			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("Swap leftover %q was not cleaned on restart: %v", p, err)
+			}
+		}
+		verifyRetryOverwrite(t, root)
+	})
+
+	t.Run("CrashAfterNextRenamedBeforeTxnRemoved", func(t *testing.T) {
+		root, s := setupOld(t)
+		w, err := s.Begin(7, 71)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Add([]byte("new")); err != nil {
+			t.Fatal(err)
+		}
+		final := s.chapterDir(7, 71)
+		nextDir := final + nextMark
+		txnPath := final + txnMark
+		if err := os.Rename(w.tmp, nextDir); err != nil {
+			t.Fatal(err)
+		}
+		w.release()
+		markTmp(w.tmp, false)
+		if err := writeJSON(txnPath, chapterOverwriteTxn{Chapter: 71, Pages: 1, Bytes: 3, SavedAt: 200}); err != nil {
+			t.Fatal(err)
+		}
+		m := clone(s.manga(7))
+		m.Chapters[0].Pages = 1
+		m.Chapters[0].Bytes = 3
+		m.Chapters[0].SavedAt = 200
+		if err := s.saveManga(&m); err != nil {
+			t.Fatal(err)
+		}
+		var tr []string
+		if err := s.trash(final, &tr); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(nextDir, final); err != nil {
+			t.Fatal(err)
+		}
+
+		res := runCrashProbeChild(t, root)
+		if !res.Has || res.Pages != 1 || res.Usage != 3 || res.Count != 1 || res.Page0 != "new" || !res.Page1No {
+			t.Fatalf("Expected consistent new copy after post-swap crash, got: %+v", res)
+		}
+		for _, p := range []string{tr[0], txnPath} {
+			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("Post-swap leftover %q was not cleaned on restart: %v", p, err)
+			}
 		}
 		verifyRetryOverwrite(t, root)
 	})
 }
 
 // TestExplicitDeleteNotRestoredAfterSubprocessRestart verifies that explicitly
-// deleted chapters (both gen 0 and overwritten gen >= 1, even when their .del
+// deleted chapters (both initial and post-overwrite, even when their .del
 // directory remains on disk after a crash) are never restored on restart.
 func TestExplicitDeleteNotRestoredAfterSubprocessRestart(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		overwrite bool
 	}{
-		{name: "Gen0", overwrite: false},
-		{name: "OverwrittenGen1", overwrite: true},
+		{name: "Initial", overwrite: false},
+		{name: "AfterOverwrite", overwrite: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -318,6 +574,47 @@ func TestExplicitDeleteNotRestoredAfterSubprocessRestart(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestStaleTxnNotResurrectedAfterOlderVersionDelete verifies that if an older
+// version explicitly deletes a chapter while stale .txn/.next artifacts remain
+// from an earlier crash, upgrading and calling Open() does not resurrect it.
+func TestStaleTxnNotResurrectedAfterOlderVersionDelete(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "old", "keep")
+	saveChapter(t, s, 7, 72, "stay")
+
+	final := s.chapterDir(7, 71)
+	nextDir := final + nextMark
+	txnPath := final + txnMark
+	if err := os.MkdirAll(nextDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nextDir, "0000"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(txnPath, chapterOverwriteTxn{Chapter: 71, Pages: 1, Bytes: 3, SavedAt: 200}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate older version explicitly deleting c71 (removing c71 and clearing manifest).
+	if err := s.Delete(71); err != nil {
+		t.Fatal(err)
+	}
+
+	res := runCrashProbeChild(t, root)
+	if res.Has || res.Pages != 0 || res.Usage != 4 || res.Count != 1 || !res.Page0No {
+		t.Fatalf("Stale overwrite txn resurrected deleted chapter: %+v", res)
+	}
+	for _, p := range []string{nextDir, txnPath} {
+		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Stale txn artifact %q was not cleaned: %v", p, err)
+		}
 	}
 }
 
@@ -360,10 +657,9 @@ func TestFirstCommitCrashBeforeManifestSweepsOrphanAndRetries(t *testing.T) {
 	}
 }
 
-// TestOverwritePutMangaPreservesGenerationAndDiscardRemovesIt verifies that
-// server refreshes via PutManga preserve the active generation and that Discard
-// removes generation-numbered chapter directories.
-func TestOverwritePutMangaPreservesGenerationAndDiscardRemovesIt(t *testing.T) {
+// TestOverwritePutMangaAndDiscard verifies repeated overwrites, PutManga
+// refreshes, and Discard cleanup on the steady-state c<id> layout.
+func TestOverwritePutMangaAndDiscard(t *testing.T) {
 	root := t.TempDir()
 	s := open(t, root)
 	if err := s.PutManga(work(), 1); err != nil {
@@ -373,7 +669,6 @@ func TestOverwritePutMangaPreservesGenerationAndDiscardRemovesIt(t *testing.T) {
 	saveChapter(t, s, 7, 71, "v2")
 	saveChapter(t, s, 7, 71, "v3-a", "v3-b")
 
-	// Refresh metadata from server; Gen must not be reset to 0.
 	refreshed := work()
 	refreshed.Title = "雨巷（修订）"
 	if err := s.PutManga(refreshed, 50); err != nil {
@@ -382,11 +677,11 @@ func TestOverwritePutMangaPreservesGenerationAndDiscardRemovesIt(t *testing.T) {
 
 	res := runCrashProbeChild(t, root)
 	if !res.Has || res.Pages != 2 || res.Usage != 8 || res.Page0 != "v3-a" || res.Page1 != "v3-b" {
-		t.Fatalf("PutManga refresh lost overwritten generation: %+v", res)
+		t.Fatalf("PutManga refresh corrupted overwritten chapter: %+v", res)
 	}
 
 	if err := Discard(root, server, addr); err != nil {
-		t.Fatalf("Discard failed on overwritten generation: %v", err)
+		t.Fatalf("Discard failed after overwrites: %v", err)
 	}
 	if _, err := os.Stat(s.dir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("Discard left account directory behind: %v", err)
@@ -444,17 +739,17 @@ func TestConcurrentOpenDuringOverwrites(t *testing.T) {
 	}
 }
 
-// TestOpenSweepsOnlyCanonicalGenerationNames verifies that non-canonical
-// generation-like user directories are preserved while managed generation
-// leftovers and trash are swept.
-func TestOpenSweepsOnlyCanonicalGenerationNames(t *testing.T) {
+// TestOpenSweepsOnlyCanonicalOverwriteArtifacts verifies that non-canonical
+// user directories and files are preserved while managed overwrite leftovers
+// and trash are swept.
+func TestOpenSweepsOnlyCanonicalOverwriteArtifacts(t *testing.T) {
 	root := t.TempDir()
 	s := open(t, root)
 	if err := s.PutManga(work(), 1); err != nil {
 		t.Fatal(err)
 	}
 	saveChapter(t, s, 7, 71, "v1")
-	saveChapter(t, s, 7, 71, "v2") // now active at c71.g1
+	saveChapter(t, s, 7, 71, "v2")
 
 	mDir := s.mangaDir(7)
 	mkdirFile := func(rel string) string {
@@ -468,27 +763,39 @@ func TestOpenSweepsOnlyCanonicalGenerationNames(t *testing.T) {
 		}
 		return p
 	}
+	writeFile := func(rel string) string {
+		t.Helper()
+		p := filepath.Join(mDir, rel)
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
 
 	keep := []string{
-		mkdirFile("c71.g0"),
-		mkdirFile("c71.g01"),
-		mkdirFile("c71.g1.bak"),
-		mkdirFile("c71.g0.del123"),
-		mkdirFile("c71.g01.del123"),
+		mkdirFile("c071.next"),
+		mkdirFile("c71.next.bak"),
+		mkdirFile("c71.next.del-old"),
+		mkdirFile("c071.next.del123"),
+		writeFile("c071.txn"),
+		writeFile("c71.txn.bak"),
+		writeFile("c071.txn.tmp-123"),
+		writeFile("c71.txn.tmp-abc"),
 	}
 	swept := []string{
-		mkdirFile("c71"),                // superseded gen 0
-		mkdirFile("c71.g2"),             // unreferenced gen 2
-		mkdirFile("c71.g2.del12345678"), // managed generation trash
+		mkdirFile("c72"),                  // unindexed orphan chapter
+		mkdirFile("c71.next.del12345678"), // managed rolled-back next trash
+		writeFile("c71.txn.tmp-12345678"), // managed abandoned txn temp file
+		mkdirFile("c71.next"),             // uncommitted overwrite staging dir (no txn)
 	}
 
 	res := runCrashProbeChild(t, root)
 	if !res.Has || res.Pages != 1 || res.Usage != 2 || res.Page0 != "v2" {
-		t.Fatalf("Active generation corrupted: %+v", res)
+		t.Fatalf("Active chapter corrupted: %+v", res)
 	}
 	for _, p := range keep {
 		if _, err := os.Stat(p); err != nil {
-			t.Errorf("Non-canonical user dir %q was removed: %v", filepath.Base(p), err)
+			t.Errorf("Non-canonical user entry %q was removed: %v", filepath.Base(p), err)
 		}
 	}
 	for _, p := range swept {

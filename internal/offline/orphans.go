@@ -80,7 +80,7 @@ func Discard(root string, owner backend.Account, addr string) error {
 	for _, m := range s.idx.Mangas {
 		for _, c := range m.Chapters {
 			if c.Saved() {
-				bad = errors.Join(bad, s.trash(s.chapterDirGen(m.ID, c.ID, c.Gen), &trash))
+				bad = errors.Join(bad, s.trash(s.chapterDir(m.ID, c.ID), &trash))
 			}
 		}
 	}
