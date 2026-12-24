@@ -107,6 +107,8 @@ type Store struct {
 	owned bool // owner.json has been recorded in the directory.
 	idx   index
 	saved map[int]int // Maps chapter ID to manga ID for stored chapters only.
+	// missing counts chapters listed on disk as saved when Open found no directory for them.
+	missing int
 	// writing counts active Writers per title. A first download may not have a
 	// saved chapter yet, but cleanup must still keep its manifest and directory.
 	writing map[int]int
@@ -172,6 +174,7 @@ func Open(root string, owner backend.Account, addr string) (*Store, error) {
 	if err := s.load(); err != nil {
 		return nil, err
 	}
+	s.dropMissingChapters()
 	s.reindex()
 	s.sweepOrphanChapters()
 	if _, err := os.Stat(s.dir); err == nil {
@@ -291,6 +294,48 @@ func readJSON(path string, v any) error {
 		return &IndexDecodeError{cause: err}
 	}
 	return nil
+}
+
+// dropMissingChapters stops listing chapters whose directory is gone as saved.
+// Deleting moves the directory aside before saving the manifest, so an exit or
+// a full disk in between leaves such entries. They would otherwise count toward
+// usage, fail to open even while connected, and refuse to be saved again.
+// Only memory changes here; the next manifest write records it.
+func (s *Store) dropMissingChapters() {
+	for _, m := range s.idx.Mangas {
+		var gone []int
+		for i, c := range m.Chapters {
+			if c.Saved() && dirGone(s.chapterDir(m.ID, c.ID)) {
+				gone = append(gone, i)
+			}
+		}
+		if len(gone) == 0 {
+			continue
+		}
+		// A volume that disappeared after loading makes every directory look gone.
+		// Keep the entries then, so a later write cannot unlist copies that still exist.
+		if _, err := os.Lstat(filepath.Join(s.mangaDir(m.ID), mangaFile)); err != nil {
+			continue
+		}
+		for _, i := range gone {
+			c := &m.Chapters[i]
+			c.Pages, c.Bytes, c.SavedAt, c.DoneAt = 0, 0, 0, 0
+		}
+		s.missing += len(gone)
+	}
+}
+
+// dirGone reports whether a chapter directory does not exist. Holding
+// activeTmpMu excludes Writer.Commit, which registers the path before it
+// briefly moves the previous copy aside.
+func dirGone(path string) bool {
+	activeTmpMu.Lock()
+	defer activeTmpMu.Unlock()
+	if activeTmp[path] > 0 {
+		return false
+	}
+	_, err := os.Lstat(path)
+	return errors.Is(err, os.ErrNotExist)
 }
 
 func (s *Store) reindex() {
