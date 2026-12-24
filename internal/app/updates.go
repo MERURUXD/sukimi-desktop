@@ -834,7 +834,7 @@ func (a *app) updatesView() {
 	})
 
 	u.list.loadNearEnd(6, func() int {
-		if !u.more || u.loading || u.err != nil {
+		if !u.more || u.loading || (u.err != nil && (len(u.rows) == 0 || u.errNext)) {
 			return 0
 		}
 		return u.lead() + len(u.lines) + 1
@@ -956,6 +956,9 @@ func (a *app) loadFailed(u *updates) {
 	m := locales.In(c.Locale())
 	ui.Column().Style(style.Gap(14), style.Align(style.Start)).Children(func() {
 		failBlock(m.UpdatesLoadFailed(u.err(m)), act(func() {
+			if u.loading {
+				return
+			}
 			if u.errNext {
 				a.loadUpdates(u, true, updatesPage)
 				return

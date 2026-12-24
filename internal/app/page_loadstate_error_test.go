@@ -19,30 +19,41 @@ import (
 type scriptedLoadConn struct {
 	backend.Conn
 
-	mu             sync.Mutex
-	downloadErr    error
-	downloadCalls  int
-	historyErr     error
-	historyNextErr error
-	historyCalls   []backend.ReadsQuery
-	updatesErr     error
-	updatesNextErr error
-	updatesCalls   []backend.UpdatesQuery
-	updatesPage1   *backend.Page[backend.Update]
-	updatesPage2   *backend.Page[backend.Update]
-	historyPage1   *backend.Page[backend.Read]
-	historyPage2   *backend.Page[backend.Read]
-	sourcesErr     error
-	sourcesCalls   int
-	extsErr        error
-	extsCalls      int
+	mu              sync.Mutex
+	downloadErr     error
+	downloadCalls   int
+	downloadGate    chan struct{}
+	historyErr      error
+	historyNextErr  error
+	historyNextGate chan struct{}
+	historyCalls    []backend.ReadsQuery
+	updatesErr      error
+	updatesNextErr  error
+	updatesNextGate chan struct{}
+	updatesCalls    []backend.UpdatesQuery
+	updatesPage1    *backend.Page[backend.Update]
+	updatesPage2    *backend.Page[backend.Update]
+	historyPage1    *backend.Page[backend.Read]
+	historyPage2    *backend.Page[backend.Read]
+	sourcesErr      error
+	sourcesCalls    int
+	extsErr         error
+	extsCalls       int
 }
 
 func (c *scriptedLoadConn) DownloadQueue(ctx context.Context) (backend.DownloadQueue, error) {
 	c.mu.Lock()
 	c.downloadCalls++
 	err := c.downloadErr
+	gate := c.downloadGate
 	c.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return backend.DownloadQueue{}, ctx.Err()
+		}
+	}
 	if err != nil {
 		return backend.DownloadQueue{}, err
 	}
@@ -53,13 +64,22 @@ func (c *scriptedLoadConn) History(ctx context.Context, q backend.ReadsQuery) (b
 	c.mu.Lock()
 	c.historyCalls = append(c.historyCalls, q)
 	var err error
+	var gate chan struct{}
 	if q.Cursor != "" {
 		err = c.historyNextErr
+		gate = c.historyNextGate
 	} else {
 		err = c.historyErr
 	}
 	p1, p2 := c.historyPage1, c.historyPage2
 	c.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return backend.Page[backend.Read]{}, ctx.Err()
+		}
+	}
 	if err != nil {
 		return backend.Page[backend.Read]{}, err
 	}
@@ -76,13 +96,22 @@ func (c *scriptedLoadConn) Updates(ctx context.Context, q backend.UpdatesQuery) 
 	c.mu.Lock()
 	c.updatesCalls = append(c.updatesCalls, q)
 	var err error
+	var gate chan struct{}
 	if q.Cursor != "" {
 		err = c.updatesNextErr
+		gate = c.updatesNextGate
 	} else {
 		err = c.updatesErr
 	}
 	p1, p2 := c.updatesPage1, c.updatesPage2
 	c.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return backend.Page[backend.Update]{}, ctx.Err()
+		}
+	}
 	if err != nil {
 		return backend.Page[backend.Update]{}, err
 	}
@@ -589,4 +618,317 @@ func TestPageLoadstateErrorRecoveryHistory(t *testing.T) {
 	if got := conn.historyCalls[len(conn.historyCalls)-1]; got.Cursor != "hist-2" {
 		t.Fatalf("history pagination retry cursor = %q, want %q", got.Cursor, "hist-2")
 	}
+}
+
+func hasSpinner(tt *ui.Tester) bool {
+	for _, info := range tt.AccessAll() {
+		if info.Role == ui.RoleProgress {
+			return true
+		}
+	}
+	return false
+}
+
+func TestPageLoadstateErrorRecoveryPaginationRetryDedup(t *testing.T) {
+	now := statsMiddayPast()
+	h := newHarnessAt(t, "NONE", nil, "", nil, now)
+	h.tt.Resize(1100, 720)
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
+
+	conn := &scriptedLoadConn{
+		Conn:         h.a.conn,
+		historyPage1: fakeHistoryPage(now, 3001, 40, "hist-2"),
+		historyPage2: fakeHistoryPage(now.Add(-48*time.Hour), 4001, 10, ""),
+		updatesPage1: fakeUpdatesPage(now, 1001, 60, "cursor-2"),
+		updatesPage2: fakeUpdatesPage(now.Add(-72*time.Hour), 2001, 10, ""),
+	}
+	h.a.conn = conn
+	h.a.updates = nil
+
+	// History: 40 rows + failed page 2 (10 rows); double-clicking Retry while loading must show spinner and not duplicate rows.
+	h.click(zh.NavHistory())
+	h.until("history loaded", func() bool {
+		return h.a.history != nil && !h.a.history.loading && len(h.a.history.rows) == 40
+	})
+	conn.mu.Lock()
+	conn.historyNextErr = errors.New("history page 2 failed")
+	conn.mu.Unlock()
+	act(func() { h.a.loadHistory(h.a.history, true) })()
+	h.until("history next error", func() bool {
+		return !h.a.history.loading && h.a.history.err != nil && h.a.history.errNext
+	})
+	act(func() { h.a.history.list.jump(1+len(h.a.history.lines), style.End) })()
+	h.tt.Frame()
+	histErrMsg := zh.HistoryLoadFailed("history page 2 failed")
+	retryRect, ok := h.tt.Find(zh.CommonRetry())
+	if !ok {
+		t.Fatalf("missing history footer Retry button; visible=%q", h.tt.Texts())
+	}
+
+	histGate := make(chan struct{})
+	histClosed := false
+	defer func() {
+		if !histClosed {
+			close(histGate)
+		}
+	}()
+	conn.mu.Lock()
+	conn.historyNextErr = nil
+	conn.historyNextGate = histGate
+	histCallsBefore := len(conn.historyCalls)
+	conn.mu.Unlock()
+
+	// Click Retry twice in a row before releasing the in-flight request.
+	pt := ui.Point{X: retryRect.X + retryRect.W/2, Y: retryRect.Y + retryRect.H/2}
+	h.tt.ClickAt(pt)
+	h.tt.ClickAt(pt)
+	h.until("history retry in flight", func() bool {
+		conn.mu.Lock()
+		defer conn.mu.Unlock()
+		return h.a.history.loading && len(conn.historyCalls) > histCallsBefore
+	})
+	h.tt.Frame()
+	if !hasSpinner(h.tt) {
+		t.Errorf("history footer should show spinner while retrying pagination")
+	}
+	if h.tt.HasText(histErrMsg) || h.tt.HasText(zh.CommonRetry()) {
+		t.Errorf("history footer should hide error block and Retry while loading; texts=%q", h.tt.Texts())
+	}
+	// Clicking again after frame update also must not dispatch a second request.
+	h.tt.ClickAt(pt)
+	h.tt.Frame()
+	close(histGate)
+	histClosed = true
+
+	h.until("history page 2 loaded once", func() bool {
+		return !h.a.history.loading && h.a.history.err == nil && len(h.a.history.rows) == 50
+	})
+	// Pump one more frame to ensure no stray second response appends duplicate rows.
+	h.tt.Frame()
+	conn.mu.Lock()
+	histCallsAfter := len(conn.historyCalls)
+	conn.mu.Unlock()
+	if got := histCallsAfter - histCallsBefore; got != 1 {
+		t.Fatalf("history pagination retry dispatched %d requests, want 1", got)
+	}
+	if got := len(h.a.history.rows); got != 50 {
+		t.Fatalf("history row count after pagination retry = %d, want 50", got)
+	}
+
+	// Updates: 60 rows + failed page 2 (10 rows); double-clicking Retry while loading must not duplicate rows.
+	h.click(zh.NavUpdates())
+	h.until("updates loaded", func() bool {
+		return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) == 60
+	})
+	conn.mu.Lock()
+	conn.updatesNextErr = errors.New("updates page 2 failed")
+	conn.mu.Unlock()
+	act(func() { h.a.loadUpdates(h.a.updates, true, updatesPage) })()
+	h.until("updates next error", func() bool {
+		return !h.a.updates.loading && h.a.updates.err != nil && h.a.updates.errNext
+	})
+	act(func() { h.a.updates.list.jump(h.a.updates.lead()+len(h.a.updates.lines), style.End) })()
+	h.tt.Frame()
+	updErrMsg := zh.UpdatesLoadFailed("updates page 2 failed")
+	updRetryRect, ok := h.tt.Find(zh.CommonRetry())
+	if !ok {
+		t.Fatalf("missing updates footer Retry button; visible=%q", h.tt.Texts())
+	}
+
+	updGate := make(chan struct{})
+	updClosed := false
+	defer func() {
+		if !updClosed {
+			close(updGate)
+		}
+	}()
+	conn.mu.Lock()
+	conn.updatesNextErr = nil
+	conn.updatesNextGate = updGate
+	updCallsBefore := len(conn.updatesCalls)
+	conn.mu.Unlock()
+
+	upt := ui.Point{X: updRetryRect.X + updRetryRect.W/2, Y: updRetryRect.Y + updRetryRect.H/2}
+	h.tt.ClickAt(upt)
+	h.tt.ClickAt(upt)
+	h.until("updates retry in flight", func() bool {
+		conn.mu.Lock()
+		defer conn.mu.Unlock()
+		return h.a.updates.loading && len(conn.updatesCalls) > updCallsBefore
+	})
+	h.tt.Frame()
+	if !hasSpinner(h.tt) {
+		t.Errorf("updates footer should show spinner while retrying pagination")
+	}
+	if h.tt.HasText(updErrMsg) || h.tt.HasText(zh.CommonRetry()) {
+		t.Errorf("updates footer should hide error block and Retry while loading; texts=%q", h.tt.Texts())
+	}
+	close(updGate)
+	updClosed = true
+
+	h.until("updates page 2 loaded once", func() bool {
+		return !h.a.updates.loading && h.a.updates.err == nil && len(h.a.updates.rows) == 70
+	})
+	h.tt.Frame()
+	conn.mu.Lock()
+	updCallsAfter := len(conn.updatesCalls)
+	conn.mu.Unlock()
+	if got := updCallsAfter - updCallsBefore; got != 1 {
+		t.Fatalf("updates pagination retry dispatched %d requests, want 1", got)
+	}
+	if got := len(h.a.updates.rows); got != 70 {
+		t.Fatalf("updates row count after pagination retry = %d, want 70", got)
+	}
+}
+
+func TestPageLoadstateErrorRecoveryStaleRefreshAllowsPagination(t *testing.T) {
+	now := statsMiddayPast()
+	h := newHarnessAt(t, "NONE", nil, "", nil, now)
+	h.tt.Resize(1100, 720)
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
+
+	conn := &scriptedLoadConn{
+		Conn:         h.a.conn,
+		historyPage1: fakeHistoryPage(now, 3001, 40, "hist-2"),
+		historyPage2: fakeHistoryPage(now.Add(-48*time.Hour), 4001, 10, ""),
+		updatesPage1: fakeUpdatesPage(now, 1001, 60, "cursor-2"),
+		updatesPage2: fakeUpdatesPage(now.Add(-72*time.Hour), 2001, 10, ""),
+	}
+	h.a.conn = conn
+	h.a.updates = nil
+
+	// History: top refresh failure with stale data must not block loadNearEnd pagination.
+	h.click(zh.NavHistory())
+	h.until("history loaded", func() bool {
+		return h.a.history != nil && !h.a.history.loading && len(h.a.history.rows) == 40
+	})
+	conn.mu.Lock()
+	conn.historyErr = errors.New("history refresh failed")
+	conn.mu.Unlock()
+	act(func() { h.a.loadHistory(h.a.history, false) })()
+	h.until("history stale refresh error", func() bool {
+		return !h.a.history.loading && h.a.history.err != nil && !h.a.history.errNext
+	})
+	act(func() { h.a.history.list.jump(1+len(h.a.history.lines), style.End) })()
+	h.until("history paginated despite stale refresh error", func() bool {
+		return !h.a.history.loading && len(h.a.history.rows) == 50
+	})
+	if got := conn.historyCalls[len(conn.historyCalls)-1]; got.Cursor != "hist-2" {
+		t.Fatalf("history loadNearEnd cursor = %q, want %q", got.Cursor, "hist-2")
+	}
+
+	// Updates: top refresh failure with stale data must not block loadNearEnd pagination.
+	h.click(zh.NavUpdates())
+	h.until("updates loaded", func() bool {
+		return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) == 60
+	})
+	conn.mu.Lock()
+	conn.updatesErr = errors.New("updates refresh failed")
+	conn.mu.Unlock()
+	act(func() { h.a.loadUpdates(h.a.updates, false, max(updatesPage, h.a.updates.raw)) })()
+	h.until("updates stale refresh error", func() bool {
+		return !h.a.updates.loading && h.a.updates.err != nil && !h.a.updates.errNext
+	})
+	act(func() { h.a.updates.list.jump(h.a.updates.lead()+len(h.a.updates.lines), style.End) })()
+	h.until("updates paginated despite stale refresh error", func() bool {
+		return !h.a.updates.loading && len(h.a.updates.rows) == 70
+	})
+	if got := conn.updatesCalls[len(conn.updatesCalls)-1]; got.Cursor != "cursor-2" {
+		t.Fatalf("updates loadNearEnd cursor = %q, want %q", got.Cursor, "cursor-2")
+	}
+}
+
+func TestPageLoadstateErrorRecoveryDownloadsRetryLoading(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(1100, 720)
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
+
+	conn := &scriptedLoadConn{Conn: h.a.conn, downloadErr: errors.New("queue offline")}
+	h.a.conn = conn
+
+	// Initial load failure -> clicking Retry must immediately hide error block and show spinner while q.loading is true.
+	h.click(zh.NavDownloads())
+	h.until("initial downloads error", func() bool {
+		return h.a.downloads != nil && !h.a.downloads.loading && h.a.downloads.err != nil
+	})
+	initErrMsg := zh.DownloadsQueueLoadFailed("queue offline")
+	assertFailBlockVisual(t, h, initErrMsg)
+
+	initGate := make(chan struct{})
+	initClosed := false
+	defer func() {
+		if !initClosed {
+			close(initGate)
+		}
+	}()
+	conn.mu.Lock()
+	conn.downloadErr = nil
+	conn.downloadGate = initGate
+	conn.mu.Unlock()
+
+	h.click(zh.CommonRetry())
+	h.until("downloads initial retry in flight", func() bool {
+		return h.a.downloads.loading
+	})
+	h.tt.Frame()
+	if !hasSpinner(h.tt) {
+		t.Errorf("downloads page should show spinner while retrying initial load")
+	}
+	if h.tt.HasText(initErrMsg) {
+		t.Errorf("downloads page should hide initial error block while loading; texts=%q", h.tt.Texts())
+	}
+	close(initGate)
+	initClosed = true
+
+	h.until("downloads loaded after retry", func() bool {
+		return h.a.downloads.loaded && !h.a.downloads.loading && h.a.downloads.err == nil
+	})
+
+	// Stale refresh failure -> clicking Retry must hide top pageProblem while q.loading is true (and not flash bottom spinner).
+	conn.mu.Lock()
+	conn.downloadGate = nil
+	conn.downloadErr = errors.New("queue refresh failed")
+	conn.mu.Unlock()
+	act(h.a.loadDownloads)()
+	h.until("stale downloads error", func() bool {
+		return h.a.downloads.loaded && !h.a.downloads.loading && h.a.downloads.err != nil
+	})
+	refreshErrMsg := zh.DownloadsQueueLoadFailed("queue refresh failed")
+	assertPageProblemVisual(t, h, refreshErrMsg)
+
+	refreshGate := make(chan struct{})
+	refreshClosed := false
+	defer func() {
+		if !refreshClosed {
+			close(refreshGate)
+		}
+	}()
+	conn.mu.Lock()
+	conn.downloadErr = nil
+	conn.downloadGate = refreshGate
+	conn.mu.Unlock()
+
+	h.click(zh.CommonRetry())
+	h.until("downloads stale retry in flight", func() bool {
+		return h.a.downloads.loading
+	})
+	h.tt.Frame()
+	if h.tt.HasText(refreshErrMsg) {
+		t.Errorf("downloads page should hide top pageProblem while reloading; texts=%q", h.tt.Texts())
+	}
+	if hasSpinner(h.tt) {
+		t.Errorf("downloads page should not flash bottom spinner during refresh when already loaded")
+	}
+	close(refreshGate)
+	refreshClosed = true
+
+	h.until("downloads recovered after stale retry", func() bool {
+		return h.a.downloads.loaded && !h.a.downloads.loading && h.a.downloads.err == nil
+	})
 }

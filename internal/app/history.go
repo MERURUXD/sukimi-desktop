@@ -298,7 +298,7 @@ func (a *app) historyView() {
 	})
 
 	h.list.loadNearEnd(6, func() int {
-		if !h.more || h.loading || h.err != nil {
+		if !h.more || h.loading || (h.err != nil && (len(h.rows) == 0 || h.errNext)) {
 			return 0
 		}
 		return 1 + len(h.lines) + 1
@@ -399,10 +399,15 @@ func (a *app) historyFoot(h *history, b historyBuild) {
 	m := locales.In(c.Locale())
 	ui.Column().Style(style.Padding(32, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
 		switch {
-		case h.err != nil && (len(h.rows) == 0 || h.errNext):
-			failBlock(m.HistoryLoadFailed(h.err(m)), act(func() { a.loadHistory(h, h.errNext) }))
 		case h.loading:
 			spinner()
+		case h.err != nil && (len(h.rows) == 0 || h.errNext):
+			failBlock(m.HistoryLoadFailed(h.err(m)), act(func() {
+				if h.loading {
+					return
+				}
+				a.loadHistory(h, h.errNext)
+			}))
 		case b.shown == 0:
 			q := strings.TrimSpace(h.query)
 			title := m.HistoryUnfinishedEmpty()
