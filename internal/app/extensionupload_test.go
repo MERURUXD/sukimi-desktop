@@ -2,11 +2,13 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 
@@ -110,5 +112,26 @@ func TestShikiInstallsExtensionFromFile(t *testing.T) {
 	}
 	if len(b.exts) != 1 || b.exts[0].pkg != "fiction.local" || !b.exts[0].installed {
 		t.Fatalf("Extension list after installation: %+v", b.exts)
+	}
+}
+
+// Picking the wrong file, such as a disk image, must not load it first.
+func TestOversizedExtensionFileIsNotRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "big.wasm")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, maxExtensionFile+1); err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := readExtensionFile(path)
+	runtime.ReadMemStats(&after)
+	if !errors.Is(err, errExtensionFileTooLarge) {
+		t.Fatalf("readExtensionFile = %v, want %v", err, errExtensionFileTooLarge)
+	}
+	if n := after.TotalAlloc - before.TotalAlloc; n > 1<<20 {
+		t.Errorf("rejecting the file allocated %d MB", n>>20)
 	}
 }

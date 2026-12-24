@@ -607,19 +607,25 @@ func TestShikiRepositoryKeyChange(t *testing.T) {
 	change := &api.KeyChange{RepoID: 1, PublicKey: "ed25519:旧", Fingerprint: "SHA256:虚构旧指纹",
 		NewPublicKey: "ed25519:新", NewFingerprint: "SHA256:虚构新指纹"}
 	f.set(func() { f.changed = change })
+	// Every change reloads the extension list, which disables these buttons until it is back.
+	press := func(label string) {
+		t.Helper()
+		h.until("repository buttons enabled", func() bool { return !h.a.extensionBusy() && !h.a.extensionStores.state.loading })
+		h.click(label)
+	}
 	refresh := zh.SettingsExtensionStoreRefreshTooltip("虚构插件仓库")
 	asked := func() bool {
 		return h.tt.HasText(zh.SettingsExtensionKeyPinned("SHA256:虚构旧指纹")) &&
 			h.tt.HasText(zh.SettingsExtensionKeyPublished("SHA256:虚构新指纹"))
 	}
-	h.click(refresh)
+	press(refresh)
 	h.until("key change confirmation", asked)
 	h.click(zh.CommonCancel())
 	h.until("cancellation", func() bool { return h.tt.HasText(zh.SettingsExtensionStoreFingerprint("SHA256:虚构旧指纹")) })
 	writes := len(f.requests())
-	h.click(refresh)
+	press(refresh)
 	h.until("key change reconfirmation", asked)
-	h.click(zh.SettingsExtensionKeyTrust())
+	press(zh.SettingsExtensionKeyTrust())
 	h.until("key replaced", func() bool { return h.tt.HasText(zh.SettingsExtensionStoreFingerprint("SHA256:虚构新指纹")) })
 	want := []string{"POST /api/v1/repos/1/refresh ", `PUT /api/v1/repos/1/key {"publicKey":"ed25519:新","replaces":"ed25519:旧"}`}
 	got := f.requests()[writes:]
