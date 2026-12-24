@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"log"
 	"slices"
 	"time"
 
@@ -13,13 +15,36 @@ import (
 // Debounce page-turn progress writes, matching the web app. Tests can shorten this delay.
 var progressDelay = 600 * time.Millisecond
 
+// progressTurn serializes this session's progress writes: reader saves, offline replay, and explicit marks.
+// Hold it until the offline queue reflects the result, so replay never sends an entry that a newer write has superseded.
+type progressTurn chan struct{}
+
+func (t progressTurn) take(ctx context.Context) error {
+	select {
+	case t <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (t progressTurn) release() { <-t }
+
+func (a *app) progressLock() progressTurn {
+	if a.progressTurn == nil {
+		a.progressTurn = make(progressTurn, 1)
+	}
+	return a.progressTurn
+}
+
 // progress captures the connection and context for this session. After a
 // reset, old completions cannot update progress in the new session.
 func (a *app) progress() *progress.Syncer {
 	if a.syncer != nil {
 		return a.syncer
 	}
-	s, ctx, gen := a.conn, a.sessionCtx, a.gen
+	s, ctx, gen, turn := a.conn, a.sessionCtx, a.gen, a.progressLock()
+	held := false // Save sets it before posting Done, and only one write is in flight.
 	a.syncer = &progress.Syncer{
 		Delay: progressDelay,
 		Post:  a.post,
@@ -27,6 +52,10 @@ func (a *app) progress() *progress.Syncer {
 			if s == nil {
 				return nil, catalogError(locales.Messages.ReaderNotConnected)
 			}
+			if err := turn.take(ctx); err != nil {
+				return nil, err
+			}
+			held = true
 			u, err := s.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()})
 			if err != nil {
 				return nil, err
@@ -34,6 +63,10 @@ func (a *app) progress() *progress.Syncer {
 			return u, nil
 		},
 		Done: func(w progress.Write, res any, err error) {
+			if held {
+				held = false
+				defer turn.release()
+			}
 			if gen == a.gen {
 				st := a.offStore()
 				switch {
@@ -450,9 +483,19 @@ func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 	if len(ids) == 0 || !a.startLibraryWrite() {
 		return
 	}
-	s, ctx, gen := a.conn, a.sessionCtx, a.gen
+	s, ctx, gen, turn, store := a.conn, a.sessionCtx, a.gen, a.progressLock(), a.offStore()
 	a.later(func() func() {
-		unread, err := s.MarkChapters(ctx, ids, read)
+		var unread []backend.Unread
+		err := turn.take(ctx)
+		if err == nil {
+			unread, err = s.MarkChapters(ctx, ids, read)
+			if err == nil && store != nil {
+				if err := store.Forget(ids...); err != nil {
+					log.Printf("Could not drop superseded offline progress: %v", err)
+				}
+			}
+			turn.release()
+		}
 		return func() {
 			if gen != a.gen {
 				return
