@@ -164,9 +164,7 @@ func langPicker(f *langFilter, def func() []string, counts func() []langCount, o
 			}
 			return ui.Element{}
 		}
-		popMorph(b, &f.open, &f.motion, src, sheetR, func() ui.Placement {
-			return ui.Placement{Side: ui.SideBottom, Align: s.Start}
-		}, func(panel ui.Element) {
+		popMorph(b, &f.open, &f.motion, src, sheetR, func() ui.Placement { return morphPlacement(&f.motion, b, s.AnchorTopStart) }, func(panel ui.Element) {
 			panel.Style(s.Width(380), s.MaxHeight(480)).Label(m.BrowseChooseLanguage())
 		}, func() {
 			langPickerBody(f, def, counts, &focusEnd, notify)
@@ -244,9 +242,7 @@ func langPickerIsland(f *langFilter, def func() []string, counts func() []langCo
 			}
 			return ui.Element{}
 		}
-		popMorph(b, &f.open, &f.motion, src, sheetR, func() ui.Placement {
-			return ui.Placement{Side: ui.SideBottom, Align: s.Start}
-		}, func(panel ui.Element) {
+		popMorph(b, &f.open, &f.motion, src, sheetR, func() ui.Placement { return morphPlacement(&f.motion, b, s.AnchorTopStart) }, func(panel ui.Element) {
 			panel.Style(s.Width(380), s.MaxHeight(480)).Label(m.BrowseChooseLanguage())
 		}, func() {
 			langPickerBody(f, def, counts, &focusEnd, notify)

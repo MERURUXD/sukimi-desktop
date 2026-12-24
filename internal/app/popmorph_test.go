@@ -227,7 +227,7 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 				popMorph(b, &open, &motion, popSource{
 					glass: true,
 					glyph: func() { ui.Icon(iconFilter).Style(mygostyle.Width(15), mygostyle.Height(15)) },
-				}, 20, func() ui.Placement { return morphPlacement(b, mygostyle.AnchorTopEnd) }, func(p ui.Element) {
+				}, 20, func() ui.Placement { return morphPlacement(&motion, b, mygostyle.AnchorTopEnd) }, func(p ui.Element) {
 					p.Style(mygostyle.Width(200), mygostyle.Height(180)).Label("样式弹层")
 				}, func() {
 					ui.Column().Style(mygostyle.Padding(16), mygostyle.Gap(10)).Children(func() {
@@ -1165,7 +1165,7 @@ func TestPopMorphRemakesSettledTouchAndOpen(t *testing.T) {
 				popMorph(b, &open, &motion, popSource{
 					glass: true,
 					glyph: func() { ui.Icon(iconFilter).Style(mygostyle.Width(15), mygostyle.Height(15)) },
-				}, 20, func() ui.Placement { return morphPlacement(b, mygostyle.AnchorTopEnd) }, func(p ui.Element) {
+				}, 20, func() ui.Placement { return morphPlacement(&motion, b, mygostyle.AnchorTopEnd) }, func(p ui.Element) {
 					p.Style(mygostyle.Width(320), mygostyle.Height(260)).Label("虚构浮层")
 				}, func() {
 					ui.Column().Style(mygostyle.Padding(16), mygostyle.Gap(8)).Children(func() {
@@ -1259,7 +1259,7 @@ func TestPopMorphKeyedLayersEdgeCases(t *testing.T) {
 			popMorph(b, &open, &motion, popSource{
 				glass: true,
 				glyph: func() { ui.Icon(iconFilter).Style(mygostyle.Width(15), mygostyle.Height(15)) },
-			}, 20, func() ui.Placement { return morphPlacement(b, mygostyle.AnchorTopEnd) }, func(p ui.Element) {
+			}, 20, func() ui.Placement { return morphPlacement(&motion, b, mygostyle.AnchorTopEnd) }, func(p ui.Element) {
 				p.Style(mygostyle.Width(240)).Label("边缘浮层")
 			}, func() {
 				ui.Column().Style(mygostyle.Padding(16), mygostyle.Gap(8)).Children(func() {

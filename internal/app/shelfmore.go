@@ -419,7 +419,7 @@ func (a *app) filterButton() {
 			return ui.Element{}
 		}
 		popMorph(b, &a.filterOpen, &a.filterMotion, popSrc, sheetR,
-			func() ui.Placement { return morphPlacement(b, style.AnchorTopEnd) },
+			func() ui.Placement { return morphPlacement(&a.filterMotion, b, style.AnchorTopEnd) },
 			func(p ui.Element) { filterPanelBox(p, m.LibraryFilterLibrary()) },
 			func() { a.filterPanelWithFocus(&focusEnd) },
 		)
@@ -490,7 +490,7 @@ func (a *app) islandFilterButton() {
 			return ui.Element{}
 		}
 		popMorph(b, &a.filterOpen, &a.filterMotion, popSrc, sheetR,
-			func() ui.Placement { return morphPlacement(b, style.AnchorTopStart) },
+			func() ui.Placement { return morphPlacement(&a.filterMotion, b, style.AnchorTopStart) },
 			func(p ui.Element) { filterPanelBox(p, m.LibraryFilterLibrary()) },
 			func() { a.filterPanelWithFocus(&focusEnd) },
 		)
@@ -986,7 +986,7 @@ func barActionPadX(compact bool) float32 {
 
 // barActionGlyph stands in for a barAction button while its menu grows out of it or shrinks back.
 func barActionGlyph(b ui.Element, label string, icon *ui.SVG, compact bool) {
-	ui.Row().Style(style.Width(b.Bounds().W), style.Height(barBtn), style.Padding(0, barActionPadX(compact)), style.Gap(barActionGap), style.Align(style.Center)).Children(func() {
+	ui.Row().Style(style.Width(glyphWidth(b)), style.Height(barBtn), style.Padding(0, barActionPadX(compact)), style.Gap(barActionGap), style.Align(style.Center)).Children(func() {
 		ui.Icon(icon).Style(style.Width(15), style.Height(15), style.NoShrink(true))
 		if !compact {
 			glassText(label).Style(style.FontSize(fontBody), style.SingleLine(true))

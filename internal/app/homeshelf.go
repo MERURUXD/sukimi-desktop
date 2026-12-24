@@ -339,7 +339,7 @@ func (a *app) weekShelfPicker(h float32, named bool) {
 		animIcon(iconChevronDown, 12, iconAnimOpts{Hovered: hov.Get, Active: open, Color: style.Palette.TextMuted})
 	})
 	glyph := func() {
-		ui.Row().Style(style.Width(btn.Bounds().W), style.Height(h), style.Gap(4), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Row().Style(style.Width(glyphWidth(btn)), style.Height(h), style.Gap(4), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			name()
 			ui.Icon(iconChevronDown).Style(style.Width(12), style.Height(12), style.TextColor(style.Palette.TextMuted))
 		})
