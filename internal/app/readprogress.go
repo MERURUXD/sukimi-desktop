@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"log"
@@ -128,7 +129,7 @@ func (a *app) keepUnsentProgress() {
 		if !st.Has(w.Chapter) {
 			continue
 		}
-		if err := st.Record(offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()}, true); err != nil {
+		if err := st.Record(offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: cmp.Or(w.At, time.Now().Unix())}, true); err != nil {
 			log.Printf("Could not keep unsent reading progress: %v", err)
 		}
 	}
