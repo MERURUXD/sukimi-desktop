@@ -117,6 +117,7 @@ type app struct {
 	libraryErr     catalogError // The last library load failure; cleared on success.
 	byID           mangaIndex
 	libraryWriting bool
+	workWrites     int // Grouping changes in flight. Quitting waits for them.
 	// libraryPending records a refresh deferred by a library write. endLibraryWrite runs it once afterward.
 	libraryPending       bool
 	libraryAdd           *libraryAddition
@@ -465,7 +466,7 @@ func (a *app) resetSession() {
 	a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, false, popMotion{}, false, nil
 	a.shelfBar = pageBar{}
 	a.sideShelf, a.tabCache = sideShelfState{}, tabCache{}
-	a.libraryWriting, a.libraryPending = false, false
+	a.libraryWriting, a.libraryPending, a.workWrites = false, false, 0
 	a.libraryAdd = nil
 	a.categoryManager = nil
 	a.smartShelves = nil

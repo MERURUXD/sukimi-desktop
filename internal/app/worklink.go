@@ -296,6 +296,7 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 	conn, works, ctx := a.conn, a.conn.(backend.Works), a.sessionCtx
 	current, candidate, currentInLib := d.m.id, cand.id, a.inLibrary(d.m)
 	downloadRevision := a.downloadSnapshot()
+	a.workWrites++
 	a.later(func() func() {
 		var added backend.Manga
 		var addErr, linkErr error
@@ -311,6 +312,8 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 			change, linkErr = linkWork(ctx, works, current, candidate, primary)
 		}
 		return func() {
+			a.workWrites--
+			defer a.finishTrackingQuit()
 			if add {
 				a.endLibraryWrite()
 			}
@@ -384,6 +387,7 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 		return
 	}
 	conn, ctx := a.conn, a.sessionCtx
+	a.workWrites++
 	a.later(func() func() {
 		err := unlinkWorkMember(ctx, works, u)
 		removed := false
@@ -392,6 +396,8 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 			removed = err == nil
 		}
 		return func() {
+			a.workWrites--
+			defer a.finishTrackingQuit()
 			if u.added {
 				a.endLibraryWrite()
 			}
