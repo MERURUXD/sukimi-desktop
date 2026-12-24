@@ -379,8 +379,11 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		}
 		k.seq++
 		k.rev++
-		for key, value := range r.marks {
-			if k.inflight[key] == 0 {
+		// Shelf writes to the target waited, so these are current. Tags and the
+		// adult mark can be edited meanwhile and come from the reload.
+		for _, feature := range []string{marks.Later, marks.Favorite} {
+			key := marks.Key(feature, pair.to)
+			if value, ok := r.marks[key]; ok && k.inflight[key] == 0 {
 				k.values[key], k.wrote[key] = value, k.seq
 			}
 		}

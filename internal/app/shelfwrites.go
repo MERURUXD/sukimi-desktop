@@ -284,7 +284,7 @@ func (a *app) shelfMarksLoaded(feature string) bool {
 func (a *app) settleShelfWrite(b bookshelf, k shelfWriteKey) bool {
 	w := a.shelfWrites.entries[k]
 	switch {
-	case w.unsure:
+	case w.unsure, a.migrationOwns(w.id): // A migration is changing what the server has.
 		return false
 	case w.wrote:
 		if w.sent == w.want && (w.sentAdd || !w.add) {
@@ -407,22 +407,25 @@ func (a *app) moveShelfWrites(from, to int) {
 			if feature := k.shelf.kind.markFeature(); feature != "" {
 				w.prior = cmp.Or(a.personalMarkValue(feature, to), w.prior)
 			}
-			// Shiki copies work marks and smart shelf overrides itself, so what is known of the new entry is out of date.
-			switch {
-			case k.shelf.kind == shelfSmart:
-				w.unsure = true
-				if a.smartShelves != nil {
-					a.smartShelves.stale = true
-				}
-			case k.shelf.kind.markFeature() != "" && a.personalMarksActive():
-				w.unsure, w.unseen = true, shelfStoreMarks
-			}
 		}
 		w.id = to
 		if w.phase != shelfSending {
 			w.phase = shelfQueued
 		}
 		w.add = w.want && b.needsLibrary() && !a.inLibraryFor(b, to)
+	}
+	// Shiki copies work marks and smart shelf overrides itself, so what is known of the new entry is out of date.
+	for k, w := range q.entries {
+		switch {
+		case w.id != to || w.phase != shelfQueued:
+		case k.shelf.kind == shelfSmart:
+			w.unsure = true
+			if a.smartShelves != nil {
+				a.smartShelves.stale = true
+			}
+		case k.shelf.kind.markFeature() != "" && a.personalMarksActive():
+			w.unsure, w.unseen = true, shelfStoreMarks
+		}
 	}
 	q.rev++
 }

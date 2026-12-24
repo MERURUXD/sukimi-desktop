@@ -90,21 +90,10 @@ func TestMigrationWaitsForMarkBeingSaved(t *testing.T) {
 
 // One tap on both entries reports back once they have become one, and its undo reaches the entry that is left.
 func TestMigrationKeepsUndoOfShelfTap(t *testing.T) {
-	for name, c := range map[string]struct {
-		to  int
-		ids []int
-	}{"old entry": {4, []int{1}}, "both entries": {2, []int{1, 2}}} {
+	for name, ids := range map[string][]int{"old entry": {1}, "both entries": {1, 2}} {
 		t.Run(name, func(t *testing.T) {
 			h := migrationHarness(t)
-			target := apitest.FakeManga(c.to)
-			target.Source, target.Category = 3, 2
-			h.fake.SetManga(c.to, target)
-			h.a.loadLibrary()
-			h.until("library", func() bool {
-				m := h.a.mangaByID(c.to)
-				return m == nil || m.source == "3"
-			})
-			m := readyMigration(t, h, 1, c.to)
+			m := inLibraryMigration(t, h)
 			release := h.fake.Hold("RemoveLibraryMangas")
 			defer release()
 			h.a.confirmMigration(m, defaultMigrationOptions())
@@ -113,7 +102,7 @@ func TestMigrationKeepsUndoOfShelfTap(t *testing.T) {
 			key := shelfKey{kind: shelfDiscarded}
 			taps := 0
 			var said shelfTap
-			h.a.tapShelf(key, shelfTargets{ids: c.ids}, func(tap shelfTap, ok bool, err error) {
+			h.a.tapShelf(key, shelfTargets{ids: ids}, func(tap shelfTap, ok bool, err error) {
 				if !ok || err != nil {
 					t.Errorf("tap reported: said %t, error %v", ok, err)
 				}
@@ -126,7 +115,7 @@ func TestMigrationKeepsUndoOfShelfTap(t *testing.T) {
 			h.until("migration and shelf change", idle)
 			on := func() bool {
 				b, _ := h.a.bookshelf(key)
-				return h.a.onShelf(b, c.to) == shelves.MatchYes
+				return h.a.onShelf(b, 2) == shelves.MatchYes
 			}
 			if m.phase != migrationDone || taps != 1 || !on() {
 				t.Fatalf("migration: %v; tap reported %d times; new entry discarded: %t", m.message, taps, on())
@@ -138,4 +127,68 @@ func TestMigrationKeepsUndoOfShelfTap(t *testing.T) {
 			}
 		})
 	}
+}
+
+// inLibraryMigration previews moving manga 1 to manga 2, which is already in the library.
+func inLibraryMigration(t *testing.T, h *harness) *migrationState {
+	t.Helper()
+	target := apitest.FakeManga(2)
+	target.Source, target.Category = 3, 2
+	h.fake.SetManga(2, target)
+	h.a.loadLibrary()
+	h.until("library", func() bool { return h.a.mangaByID(2).source == "3" })
+	return readyMigration(t, h, 1, 2)
+}
+
+// Until the move is over, the app cannot tell that a shelf change of the new entry already matches the server.
+func TestMigrationKeepsShelfRemovalOnNewEntry(t *testing.T) {
+	h := migrationHarness(t)
+	h.fake.SetGlobalMeta("sukimi.favorite.1.1", "1000")
+	h.a.loadMarks(marks.Favorite)
+	h.until("read favorite mark", func() bool {
+		return h.a.personalMarkValue(marks.Favorite, 1) != "" && !h.a.marksLoading(marks.Favorite)
+	})
+	m := inLibraryMigration(t, h)
+	release := h.fake.Hold("RemoveLibraryMangas")
+	defer release()
+	h.a.confirmMigration(m, defaultMigrationOptions())
+	h.until("removal of the old entry", func() bool { n, _ := h.fake.Held("RemoveLibraryMangas"); return n == 1 })
+	for _, on := range []bool{true, false} {
+		if err := h.a.putOnShelf(shelfKey{kind: shelfFavorite}, []int{2}, on, false, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	release()
+	h.until("migration and shelf change", func() bool { return !h.a.migrationActive() && !h.a.shelfWrites.unsent() && !h.a.trackingPending() })
+	if v, ok := h.fake.GlobalMeta("sukimi.favorite.1.2"); ok || m.phase != migrationDone {
+		t.Errorf("migration: %v; favorite = %q, want the last choice to remove it", m.message, v)
+	}
+}
+
+// Tags saved on the new entry after the move copied its marks are newer than that copy.
+func TestMigrationKeepsTagsSavedMeanwhile(t *testing.T) {
+	h := migrationHarness(t)
+	h.fake.SetGlobalMeta("sukimi.tags.1.1", `{"add":["旧标签"]}`)
+	h.a.loadMarks(marks.Tags)
+	h.until("read tags", func() bool { return h.a.personalMarkValue(marks.Tags, 1) != "" && !h.a.marksLoading(marks.Tags) })
+	m := inLibraryMigration(t, h)
+	release := h.fake.Hold("RemoveLibraryMangas")
+	defer release()
+	h.a.confirmMigration(m, defaultMigrationOptions())
+	h.until("removal of the old entry", func() bool { n, _ := h.fake.Held("RemoveLibraryMangas"); return n == 1 })
+	if v, _ := h.fake.GlobalMeta("sukimi.tags.1.2"); v == "" {
+		t.Fatal("the move did not copy the tags")
+	}
+	const want = `{"add":["新标签"]}`
+	h.a.saveTags(map[int]string{2: want})
+	h.until("tags saved", func() bool { v, _ := h.fake.GlobalMeta("sukimi.tags.1.2"); return v == want && !h.a.tagBusy })
+	reload := h.fake.Hold("GlobalMetas")
+	defer reload()
+	release()
+	h.until("migration", func() bool { return m.phase == migrationDone })
+	if got := h.a.marks.values[marks.Key(marks.Tags, 2)]; got != want {
+		t.Errorf("tags shown before the reload = %s, want %s", got, want)
+	}
+	reload()
+	h.until("reload", func() bool { return !h.a.migrationActive() && !h.a.trackingPending() })
 }
