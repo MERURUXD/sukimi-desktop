@@ -215,6 +215,13 @@ func (a *app) settingsNav(t *ui.Theme) {
 			style.Checked(style.Background(style.Transparent)),
 		)
 		item.OnHover(hov.Set)
+		ui.Effect(func() {
+			if on() {
+				item.Current(ui.CurrentPage)
+			} else {
+				item.Current(ui.CurrentNone)
+			}
+		})
 		item.OnClick(act(func() {
 			a.settingsTab = tab.id
 			a.settingsPage = ""

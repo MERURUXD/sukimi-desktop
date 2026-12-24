@@ -61,7 +61,9 @@ func filterChip(label string, state func() chipState, opts chipOpts) ui.Element 
 	tk := kitTokens()
 	h := sizeSM.height()
 	hov := ui.NewSignal(false)
-	b := ui.ButtonBase().Key(label).Checked(func() bool { return state().selected() }).Style(
+	b := ui.ButtonBase().Key(label).Role(ui.RoleToggleButton).
+		Checked(func() bool { return state().selected() }).
+		AccessMixed(func() bool { return state() == chipExcluded }).Style(
 		style.Height(h), style.Padding(0, 14), style.Gap(6), style.Radius(h/2),
 		style.Align(style.Center), ui.Animate(&kitColorTransition),
 		// Hover styles take constants, so bind the background to both state and hover instead.

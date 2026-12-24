@@ -13691,6 +13691,18 @@ func (msgs Messages) NavLiveOnline() string {
 	return Catalog.Format(msgs.locale, "navLiveOnline", nil)
 }
 
+// NavMainContent says "主内容"
+// in the language the app shows.
+func NavMainContent() string {
+	return Catalog.Say("navMainContent", nil)
+}
+
+// NavMainContent says "主内容"
+// in the language of msgs.
+func (msgs Messages) NavMainContent() string {
+	return Catalog.Format(msgs.locale, "navMainContent", nil)
+}
+
 // NavNavigation says "导航"
 // in the language the app shows.
 func NavNavigation() string {

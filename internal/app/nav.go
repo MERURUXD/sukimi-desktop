@@ -158,7 +158,7 @@ func (a *app) globalSearch() {
 		}),
 	}
 	row, in := kitTextInput(&a.searchInput, o)
-	row.Style(style.Margin(10, navInset-1, 4, navInset-1))
+	row.Role(ui.RoleSearch).Label(m.NavSearchAll()).Style(style.Margin(10, navInset-1, 4, navInset-1))
 	in.OnSubmit(act(a.startSearch))
 	if a.barSearch != nil {
 		ui.Watch(a.barSearch.Get, func(want, _ bool) {
@@ -179,7 +179,7 @@ func (a *app) nav(selected *string, key, label string, fallbackH func() float32,
 		t = navTheme(ui.Untrack(c.Theme))
 	}
 	sig := bridge(selected)
-	box := ui.Themed(t).Key(key).Style(style.Background(style.Transparent), style.Grow(1))
+	box := ui.Themed(t).Key(key).Role(ui.RoleNavigation).Label(label).Style(style.Background(style.Transparent), style.Grow(1))
 	boxSize := box.Size()
 	box.Children(func() {
 		// Focus is for keyboard access; draw the ring on the item rather than around the full sidebar.
@@ -253,6 +253,13 @@ func (a *app) serverStatus(t *ui.Theme, gear bool) {
 			}),
 		)
 		item.OnHover(gearHov.Set)
+		ui.Effect(func() {
+			if on() {
+				item.Current(ui.CurrentPage)
+			} else {
+				item.Current(ui.CurrentNone)
+			}
+		})
 		item.Children(func() {
 			navGlyphLive(t, gearHov.Get, motionSettings, 8, (32-navGlyphSize)/2, on, func() bool { return a.mainNav.Valid() && a.mainNav.Focused() })
 		})
@@ -286,6 +293,13 @@ func (a *app) navList(t *ui.Theme) {
 			style.Checked(style.Background(style.Transparent)),
 		)
 		item.OnHover(hov.Set)
+		ui.Effect(func() {
+			if on() {
+				item.Current(ui.CurrentPage)
+			} else {
+				item.Current(ui.CurrentNone)
+			}
+		})
 		item.OnClick(act(func() {
 			if shown := a.shownDetail(); shown != nil && n.section == shown.host() {
 				a.closeDetail()
@@ -351,7 +365,7 @@ func (a *app) navList(t *ui.Theme) {
 // Add a group suffix to accessibility labels to distinguish headings from sidebar items such as Server in Settings.
 func navGroup(t *ui.Theme, s string) ui.Element {
 	c := ui.Current()
-	return ui.Text(s).Label(locales.In(c.Locale()).CommonSectionGroup(s)).Style(
+	return ui.Text(s).Role(ui.RoleHeading).Level(2).Label(locales.In(c.Locale()).CommonSectionGroup(s)).Style(
 		style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(kitTokens().InkSecondary),
 		style.Padding(10, 12, 4, 12),
 	)

@@ -2213,6 +2213,7 @@
   "navLibrary": "书库",
   "navLiveOffline": "实时推送未连接",
   "navLiveOnline": "实时推送已连接",
+  "navMainContent": "主内容",
   "navNavigation": "导航",
   "navPendingDownloads": "{count, number, ::group-off} 话未下载完",
   "navReadingGroup": "阅读",

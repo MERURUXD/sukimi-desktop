@@ -25,6 +25,7 @@ type kitButtonOpts struct {
 	Icon       *ui.SVG // Leading icon.
 	TrailIcon  *ui.SVG // Trailing icon, such as an expand arrow.
 	On         bool    // Active state tints glass and adds a selected fill to Secondary or Ghost.
+	Toggle     bool    // Expose RoleToggleButton and Checked(On) for toggle controls; keep RoleButton for plain actions.
 	Loading    bool    // Loading displays a spinner and disables clicks.
 	Disabled   bool
 	DisabledFn func() bool
@@ -93,6 +94,12 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 		b.Disabled(opts.DisabledFn)
 	case off:
 		b.Disabled(true)
+	}
+	if opts.Toggle {
+		b.Role(ui.RoleToggleButton).Checked(opts.On)
+	}
+	if opts.Loading {
+		b.Busy(true)
 	}
 	if opts.Tooltip != "" {
 		b.Tooltip(opts.Tooltip)
@@ -259,6 +266,12 @@ func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 		b.Disabled(opts.DisabledFn)
 	case off:
 		b.Disabled(true)
+	}
+	if opts.Toggle {
+		b.Role(ui.RoleToggleButton).Checked(opts.On)
+	}
+	if opts.Loading {
+		b.Busy(true)
 	}
 
 	fg := tk.Ink

@@ -158,6 +158,7 @@ func (a *app) bindMenuButton(key string, b ui.Element, onOpen func(*choiceMenu))
 			}
 		}
 	})
+	b.HasPopup(ui.PopupMenu).Expanded(live(func() bool { return m.open }))
 	b.OnClick(m.press)
 	return m
 }
@@ -399,7 +400,11 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 							hov := ui.NewSignal(false)
 							var clickAt ui.Point
 							var hasClick bool
-							item := ui.ButtonBase().Key(i).Label(it.label).Checked(it.on).Style(
+							role := ui.RoleMenuItem
+							if it.on {
+								role = ui.RoleMenuItemCheckBox
+							}
+							item := ui.ButtonBase().Key(i).Role(role).Label(it.label).Checked(it.on).Style(
 								s.Height(menuItemH), s.Padding(0, menuRowX), s.Gap(menuRowX),
 								s.Radius(menuItemR), s.Align(s.Center),
 							)

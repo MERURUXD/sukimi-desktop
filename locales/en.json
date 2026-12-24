@@ -1274,6 +1274,7 @@
   "navLibrary": "Library",
   "navLiveOffline": "Live feed offline",
   "navLiveOnline": "Live feed online",
+  "navMainContent": "Main content",
   "navNavigation": "Navigation",
   "navPendingDownloads": "{count, plural, one {# pending download} other {# pending downloads}}",
   "navReadingGroup": "Reading",
