@@ -226,6 +226,8 @@ type app struct {
 
 	detail            *detail
 	flight            *flight
+	zoom              *sourceZoom
+	zoomEnds          zoomEnds
 	shift             *themeShift
 	themeOverride     string // Run-only appearance override when the preference is to follow the system.
 	syncer            *progress.Syncer
@@ -420,7 +422,7 @@ func (a *app) resetSession() {
 	a.coverMoves.came, a.coverMoves.gone = nil, nil
 	a.filterMeta = shelfFilterCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
-	a.detail, a.flight, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, nil, false, false
+	a.detail, a.flight, a.zoom, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, nil, nil, false, false
 	a.resetUpdateForecasts()
 	// Release the reader's chapter holds when the session closes the reader.
 	a.holdOpenChapters()
@@ -828,6 +830,7 @@ func (a *app) mainView() {
 		})
 		// Covers in flight and in lists share one top fade; the navigation glass is not masked.
 		a.flightView()
+		a.sourceZoomView()
 		ui.DynamicOn(pane, func(p paneKey) {
 			if p.detail == nil {
 				a.pageScrim(p.section)

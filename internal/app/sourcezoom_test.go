@@ -1,0 +1,289 @@
+package app
+
+import (
+	"fmt"
+	"image"
+	"image/png"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/egoist/mygo/ui"
+)
+
+// The list has no visible rows until its first layout, and a page that stays shorter than the window never scrolls
+// to report them, so Back must not wait for either.
+func TestSourceBackStaysWhileLoading(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		fail bool
+	}{{"loading", false}, {"failed", true}} {
+		t.Run(c.name, func(t *testing.T) {
+			h := browseHarness(t)
+			h.settle()
+			if c.fail {
+				h.fake.FailDownload("FetchSourceManga", 1)
+			} else {
+				defer h.fake.Hold("FetchSourceManga")()
+			}
+			h.click(zh.BrowseOpenSource("青空漫画"))
+			if c.fail {
+				h.until("failure", func() bool { return h.a.browse.open.err != nil })
+			}
+			h.tt.Frame()
+			h.tt.Frame()
+			back, ok := h.tt.AccessNamed(zh.BrowseSourceBack())
+			if !ok || back.Bounds.W == 0 {
+				t.Fatal("Back is missing from the source page")
+			}
+			h.tt.ClickAt(back.Bounds.Center())
+			h.tt.Frame()
+			if h.a.browse.open != nil {
+				t.Fatal("Back did not return to Browse")
+			}
+		})
+	}
+}
+
+// zoomHarness shows Browse with one source pinned, with motion on.
+func zoomHarness(t *testing.T) (*harness, *pinRow) {
+	t.Helper()
+	h := browseHarness(t)
+	h.click(zh.BrowsePinSource("竹林书屋"))
+	r := pinnedRow(h, "竹林书屋")
+	h.motionOn()
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
+	h.settle()
+	return h, r
+}
+
+func (h *harness) openPinned() *sourcePage {
+	h.t.Helper()
+	h.click(zh.BrowseViewAllIn("竹林书屋"))
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
+	if h.a.zoom == nil {
+		h.t.Fatal("opening the pinned source did not start the transition")
+	}
+	return h.a.browse.open
+}
+
+// checkZoomLands runs the transition out and checks that handing over to the page changes nothing where the parts landed.
+func checkZoomLands(t *testing.T, h *harness, covers int) {
+	t.Helper()
+	z := h.a.zoom
+	if len(z.covers) != covers {
+		t.Fatalf("%d covers took part, want %d", len(z.covers), covers)
+	}
+	var last *image.RGBA
+	for range 60 {
+		if testerNow(h.tt).Sub(z.start) >= flightDuration-64*time.Millisecond {
+			last = h.tt.Image()
+		}
+		h.tt.Advance(16 * time.Millisecond)
+		if h.a.zoom == nil {
+			break
+		}
+	}
+	if h.a.zoom != nil || last == nil {
+		t.Fatal("the transition did not end")
+	}
+	img := h.tt.Image()
+	parts := []ui.Rect{z.name.to.r}
+	for _, cv := range z.covers {
+		parts = append(parts, cv.to.r)
+	}
+	for i, r := range parts {
+		if r.W == 0 {
+			t.Fatalf("part %d has no destination", i)
+		}
+		worst := 0
+		for y := int(r.Y) - 2; y < int(r.Y+r.H)+2; y++ {
+			for x := int(r.X) - 2; x < int(r.X+r.W)+2; x++ {
+				if image.Pt(x, y).In(img.Rect) {
+					worst = max(worst, colorGap(img.RGBAAt(x, y), last.RGBAAt(x, y)))
+				}
+			}
+		}
+		if worst > 8 {
+			t.Errorf("part %d jumped on landing: maximum color difference %d", i, worst)
+		}
+	}
+}
+
+func TestSourceZoomInAndOut(t *testing.T) {
+	heavyTest(t)
+	h, r := zoomHarness(t)
+	defer h.fake.Hold("FetchSourceManga")()
+	p := h.openPinned()
+	if len(p.items) != len(r.items) || p.page != 1 || p.more != r.more || p.loading {
+		t.Fatalf("the page did not start from the pinned row: %d titles, page %d, loading %v", len(p.items), p.page, p.loading)
+	}
+	if waiting, _ := h.fake.Held("FetchSourceManga"); waiting != 0 {
+		t.Error("the page fetched its first page again")
+	}
+	checkZoomLands(t, h, p.cols)
+	h.tt.Key(backMods, backKey)
+	if h.a.zoom == nil || h.a.zoom.enter {
+		t.Fatal("going back did not start the transition")
+	}
+	checkZoomLands(t, h, p.cols)
+}
+
+// Sources without a strip have only their name to carry.
+func TestSourceZoomFromListRow(t *testing.T) {
+	heavyTest(t)
+	h, _ := zoomHarness(t)
+	defer h.fake.Hold("FetchSourceManga")()
+	h.click(zh.BrowseOpenSource("青空漫画"))
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
+	checkZoomLands(t, h, 0)
+	h.tt.Key(backMods, backKey)
+	checkZoomLands(t, h, 0)
+}
+
+func TestSourceZoomTurnsBackMidway(t *testing.T) {
+	h, _ := zoomHarness(t)
+	h.openPinned()
+	h.tt.Advance(100 * time.Millisecond)
+	h.tt.Frame()
+	name, cover := h.a.zoom.name.cur, h.a.zoom.covers[1].cur
+	h.tt.Key(backMods, backKey)
+	z := h.a.zoom
+	if z == nil || z.enter {
+		t.Fatal("turning back did not reverse the transition")
+	}
+	if z.name.from.r.W == 0 || absFloat32(z.name.from.r.Y-name.r.Y) > 40 || absFloat32(z.covers[1].from.r.W-cover.r.W) > 20 {
+		t.Errorf("turning back jumped: name %+v to %+v, cover %+v to %+v", name, z.name.from, cover, z.covers[1].from)
+	}
+	h.tt.Advance(time.Second)
+	h.tt.Frame()
+	if h.a.zoom != nil {
+		t.Error("the reversed transition did not end")
+	}
+}
+
+func TestSourceZoomEndsWithDetail(t *testing.T) {
+	h, _ := zoomHarness(t)
+	p := h.openPinned()
+	h.tt.Advance(100 * time.Millisecond)
+	h.click(zh.BrowseCardOpenLabel(p.items[0].title))
+	h.tt.Frame()
+	if h.a.shownDetail() == nil || h.a.zoom != nil {
+		t.Fatalf("the transition outlived its page: details=%v", h.a.shownDetail() != nil)
+	}
+}
+
+func TestSourceZoomReducedMotion(t *testing.T) {
+	h := browseHarness(t)
+	h.click(zh.BrowsePinSource("竹林书屋"))
+	pinnedRow(h, "竹林书屋")
+	h.click(zh.BrowseViewAllIn("竹林书屋"))
+	if h.a.zoom != nil || h.a.browse.open == nil {
+		t.Fatal("reduced motion should open the page without the transition")
+	}
+}
+
+// Only a fresh first page of the same listing may stand in for a fetch.
+func TestSourcePageReusesOnlyMatchingPinnedRow(t *testing.T) {
+	h := browseHarness(t)
+	h.click(zh.BrowsePinSource("竹林书屋"))
+	r := pinnedRow(h, "竹林书屋")
+	var src source
+	for _, s := range h.a.browse.sources {
+		if s.name == "竹林书屋" {
+			src = s
+		}
+	}
+	defer h.fake.Hold("FetchSourceManga")()
+	open := func(kind backend.Listing) *sourcePage {
+		h.post(act(func() { h.a.openSource(src, kind) }))
+		h.drain("open", func() bool { return h.a.browse.open != nil && h.a.browse.open.kind() == kind })
+		return h.a.browse.open
+	}
+	if p := open(backend.Popular); !p.loading || len(p.items) != 0 {
+		t.Error("Popular opened with the titles of Latest")
+	}
+	if p := open(backend.Latest); p.loading || len(p.items) != len(r.items) {
+		t.Error("Latest did not reuse the pinned row")
+	}
+	r.at = time.Now().Add(-pinRowStale - time.Minute)
+	if p := open(backend.Latest); !p.loading || len(p.items) != 0 {
+		t.Error("a stale pinned row stood in for a fetch")
+	}
+}
+
+// SUKIMI_SOURCE_VIDEO names a directory to record opening sources from a pinned strip and from the list, and going back.
+// Point SUKIMI_DEMO_DATA at the demo assets for real covers.
+func TestSourceZoomVideo(t *testing.T) {
+	dir := os.Getenv("SUKIMI_SOURCE_VIDEO")
+	if dir == "" {
+		t.Skip("set SUKIMI_SOURCE_VIDEO to record the source page videos")
+	}
+	for _, dark := range []bool{false, true} {
+		name := map[bool]string{false: "light", true: "dark"}[dark]
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			if err := useDemoData(h.fake, os.Getenv("SUKIMI_DEMO_DATA")); err != nil {
+				t.Skip("demo assets are unavailable:", err)
+			}
+			h.tt.Resize(1280, 800)
+			h.tt.SetDark(dark)
+			h.connect()
+			h.until("library", func() bool { return h.a.libraryLoaded })
+			h.click(zh.NavBrowse())
+			h.until("source", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
+			h.click(zh.BrowsePinSource("竹林书屋"))
+			pinnedRow(h, "竹林书屋")
+			h.motionOn()
+			away := ui.Point{X: 1279, Y: 799}
+			h.tt.MoveTo(away)
+			h.settle()
+
+			frames := filepath.Join(t.TempDir(), "frames")
+			if err := os.MkdirAll(frames, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			const fps = 60
+			n := 0
+			record := func(d time.Duration) {
+				for range int(d * fps / time.Second) {
+					f, err := os.Create(filepath.Join(frames, fmt.Sprintf("%04d.png", n)))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(f, h.tt.Image()); err != nil {
+						t.Fatal(err)
+					}
+					f.Close()
+					n++
+					h.drain("frame", func() bool { return true })
+					h.tt.Advance(time.Second / fps)
+				}
+			}
+			record(500 * time.Millisecond)
+			for _, open := range []string{zh.BrowseViewAllIn("竹林书屋"), zh.BrowseOpenSource("青空漫画")} {
+				h.click(open)
+				h.tt.MoveTo(away)
+				record(900 * time.Millisecond)
+				h.click(zh.BrowseSourceBack())
+				h.tt.MoveTo(away)
+				record(900 * time.Millisecond)
+			}
+			// Turn back halfway in.
+			h.click(zh.BrowseViewAllIn("竹林书屋"))
+			h.tt.MoveTo(away)
+			record(150 * time.Millisecond)
+			h.tt.Key(backMods, backKey)
+			record(800 * time.Millisecond)
+			out := filepath.Join(dir, "source-zoom-"+name+".mp4")
+			cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", fmt.Sprint(fps),
+				"-i", filepath.Join(frames, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", out)
+			if b, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("ffmpeg: %v: %s", err, b)
+			}
+		})
+	}
+}

@@ -57,13 +57,18 @@ func pageEnter(from, to string, move bool) style.Attr {
 	if !ok {
 		return style.Of()
 	}
-	if kitPrefs().ReduceMotion {
-		return style.Of(style.Enter(style.Opacity(0)), ui.Animate(&ui.Transition{Animation: pageEnterReduce, Opacity: true}))
-	}
-	if !move {
-		return style.Of(style.Enter(style.Opacity(0)), ui.Animate(&ui.Transition{Animation: pageEnterAnim, Opacity: true}))
+	if !move || kitPrefs().ReduceMotion {
+		return fadeEnter(pageEnterAnim)
 	}
 	return style.Of(style.Enter(style.Opacity(0), style.Y(y)), ui.Animate(&ui.Transition{Animation: pageEnterAnim, Opacity: true, Pose: true}))
+}
+
+// fadeEnter is pageEnter without the movement.
+func fadeEnter(anim ui.Animation) style.Attr {
+	if kitPrefs().ReduceMotion {
+		anim = pageEnterReduce
+	}
+	return style.Of(style.Enter(style.Opacity(0)), ui.Animate(&ui.Transition{Animation: anim, Opacity: true}))
 }
 
 // paneKey is what the main pane shows: a detail page, or else a section.
