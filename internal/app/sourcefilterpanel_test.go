@@ -356,6 +356,61 @@ func TestSourceFilterPanelErrorRetryVisible(t *testing.T) {
 	})
 }
 
+func TestSourceFilterPanelErrorScrollPreservedOnTouch(t *testing.T) {
+	h, p, activeErr := openSourceFilterErrorHarness(t, testFilterErrVeryLong())
+	h.tt.Resize(860, 720)
+	h.click(zh.BrowseFilter())
+	h.until("very long filter error", func() bool { return !p.filters.loading && p.filters.err != nil })
+	h.settle()
+
+	errText := p.filters.err(zh)
+	panelRect, ok := h.tt.Find(zh.BrowseFilterPanel("虚构图源"))
+	if !ok {
+		t.Fatalf("filter panel not found")
+	}
+	retryRect, ok := h.tt.Find(zh.CommonRetry())
+	if !ok {
+		t.Fatalf("retry button not found")
+	}
+	beforeRect, ok := h.tt.Find(errText)
+	if !ok {
+		t.Fatalf("error text not found")
+	}
+
+	scrollAt := ui.Point{X: panelRect.X + panelRect.W/2, Y: (panelRect.Y + retryRect.Y) / 2}
+	h.tt.Scroll(scrollAt, 0, 120)
+	h.tt.Frame()
+
+	scrolledRect, ok := h.tt.Find(errText)
+	if !ok {
+		t.Fatalf("error text not found after scroll")
+	}
+	if scrolledRect.Y >= beforeRect.Y-10 {
+		t.Fatalf("error text did not scroll down: beforeY=%.2f scrolledY=%.2f", beforeRect.Y, scrolledRect.Y)
+	}
+
+	// Unrelated refreshes (e.g. cover arrival or toast dismissal) must not rebuild the scroll view.
+	touch()
+	h.tt.Frame()
+	afterTouchRect, ok := h.tt.Find(errText)
+	if !ok {
+		t.Fatalf("error text not found after unrelated touch")
+	}
+	if math.Abs(float64(afterTouchRect.Y-scrolledRect.Y)) > 0.5 {
+		t.Errorf("unrelated touch reset error scroll position: scrolledY=%.2f afterTouchY=%.2f (beforeY=%.2f)", scrolledRect.Y, afterTouchRect.Y, beforeRect.Y)
+	}
+
+	// Updating to a new error message must still rebuild and render the new text.
+	*activeErr = testFilterErrShort
+	beforeGen := p.filters.gen
+	h.a.loadSourceFilters(p)
+	h.until("updated filter error", func() bool { return p.filters.gen > beforeGen && !p.filters.loading && p.filters.err != nil })
+	h.settle()
+	if !h.tt.HasText(p.filters.err(zh)) {
+		t.Errorf("updated error text %q not rendered", p.filters.err(zh))
+	}
+}
+
 func TestSourceFilterPanelErrorShots(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("run only when exporting UI screenshots")
