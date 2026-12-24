@@ -17,7 +17,7 @@ import (
 const (
 	// Make thumbnails slightly wider than the widest grid or detail cover, but keep draw sizes above half scale to avoid another MyGo downsample.
 	coverThumbW = 256
-	coverBudget = 192 << 20
+	coverBudget = 128 << 20
 	// Keep recently visible covers so scrolling just out of view does not immediately trigger a download.
 	coverKeep = 5 * time.Second
 )
