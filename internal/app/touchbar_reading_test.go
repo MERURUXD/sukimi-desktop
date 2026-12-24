@@ -66,7 +66,7 @@ func TestDetailTouchBarTrackAndSources(t *testing.T) {
 	}
 	first := lineKey{id: 11}
 	second := lineKey{id: 12}
-	d.viewAt = epoch.Get()
+	d.viewAt = contentEpoch.Peek()
 	d.view = &chapterView{mode: listUnified, next: 12, primary: 1,
 		lines: []chapterLine{
 			{key: first, versions: []chapterLoc{{d, 0}, {other, 0}}},

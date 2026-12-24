@@ -139,3 +139,30 @@ func BenchmarkSaveOfflineLocs(b *testing.B) {
 		a.saveOfflineLocs(addLocs)
 	}
 }
+
+// Covers landing leave the chapter rows alone; anything else arranges them again.
+func TestChapterRowsSurviveCoversLanding(t *testing.T) {
+	d := benchDetailChapters(1, 10000, 20)
+	a := &app{cfg: &config{}, conn: benchConn{}}
+	before := a.chapterView(d)
+	actCovers(func() { d.m.hue, d.m.tinted = 90, true })()
+	if a.chapterView(d) != before {
+		t.Error("a cover landing arranged the chapters again")
+	}
+	unread := before.counts[1]
+	act(func() { d.chapters[19].read = true })()
+	if after := a.chapterView(d); after == before || after.counts[1] != unread-1 {
+		t.Errorf("after reading a chapter: %d unread, want %d", after.counts[1], unread-1)
+	}
+}
+
+// BenchmarkChapterViewCoverLanding is one cover landing under an open detail.
+func BenchmarkChapterViewCoverLanding(b *testing.B) {
+	d := benchDetailChapters(1, 10000, 1000)
+	a := &app{cfg: &config{}, conn: benchConn{}}
+	b.ReportAllocs()
+	for b.Loop() {
+		touchCovers()
+		a.chapterView(d)
+	}
+}
