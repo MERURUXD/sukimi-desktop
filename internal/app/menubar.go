@@ -185,7 +185,7 @@ func (a *app) menuBarView(closeBar func()) {
 		}
 	}
 	muted := style.Of(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
-	ui.Column().Style(style.Width(mbW), style.Padding(menuPad), style.Gap(2)).Children(func() {
+	ui.Column().Role(ui.RoleGroup).Label("Sukimi").Style(style.Width(mbW), style.Padding(menuPad), style.Gap(2)).Children(func() {
 		ui.Row().Style(style.Padding(4, menuRowX, 8, menuRowX), style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1))
 			ui.Text(live(func() string { return a.mbStatus(m) })).Style(muted)
@@ -199,53 +199,71 @@ func (a *app) menuBarView(closeBar func()) {
 				return
 			}
 			acct := ui.Untrack(func() string { return linkAccount(a.account) })
-			for _, r := range reads {
-				a.mbReadRow(r, goTo(deepLink{kind: deepRead, manga: r.Manga, chapter: r.Target.Chapter.ID, back: sectionHome, acct: acct}))
-			}
+			ui.Column().Role(ui.RoleMenu).Label(m.MenuBarRecent()).Style(style.Gap(2)).Children(func() {
+				for _, r := range reads {
+					a.mbReadRow(r, goTo(deepLink{kind: deepRead, manga: r.Manga, chapter: r.Target.Chapter.ID, back: sectionHome, acct: acct}))
+				}
+			})
 		})
 
 		ui.Show(live(func() bool { left, _ := a.mbDownload(); return left > 0 }), func() {
-			mbRow(goTo(deepLink{kind: deepDownloads, back: sectionHome}), func() {
-				ui.Column().Style(style.Grow(1), style.Gap(6), style.MinWidth(0)).Children(func() {
-					ui.Text(live(func() string { left, _ := a.mbDownload(); return m.MenuBarDownloading(left) })).Style(style.FontSize(fontBody))
-					ui.Show(live(func() bool { _, p := a.mbDownload(); return p >= 0 }), func() {
-						mbTrack(live(func() float32 { _, p := a.mbDownload(); return p }))
-					})
+			dlLabel := live(func() string { left, _ := a.mbDownload(); return m.MenuBarDownloading(left) })
+			hasProg := live(func() bool { _, p := a.mbDownload(); return p >= 0 })
+			ui.Box().Children(func() {
+				ui.Column().Role(ui.RoleMenu).Label(dlLabel).Children(func() {
+					mbRow(goTo(deepLink{kind: deepDownloads, back: sectionHome}), func() {
+						ui.Column().Style(style.Grow(1), style.Gap(6), style.MinWidth(0)).Children(func() {
+							ui.Text(dlLabel).Style(style.FontSize(fontBody))
+							ui.Show(hasProg, func() {
+								// Reserve the exact 4-DIP track height; render RoleProgress as a sibling outside presentational RoleMenuItem.
+								ui.Box().Style(style.Height(4))
+							})
+						})
+					}).Label(dlLabel)
 				})
-			}).Label(live(func() string { left, _ := a.mbDownload(); return m.MenuBarDownloading(left) }))
+				ui.Show(hasProg, func() {
+					mbTrack(dlLabel, live(func() float32 { _, p := a.mbDownload(); return p })).IgnoreInput(true).Style(
+						style.Position(style.Absolute), style.Left(menuRowX), style.Right(menuRowX), style.Bottom(mbRowPad),
+					)
+				})
+			})
 		})
 		ui.Show(live(func() bool { return a.mbNewChapters() > 0 }), func() {
 			text := live(func() string { return m.MenuBarNewChapters(a.mbNewChapters()) })
-			mbRow(goTo(deepLink{kind: deepUpdates, back: sectionHome}), func() {
-				ui.Text(text).Style(style.FontSize(fontBody), style.Grow(1))
-			}).Label(text)
+			ui.Column().Role(ui.RoleMenu).Label(text).Children(func() {
+				mbRow(goTo(deepLink{kind: deepUpdates, back: sectionHome}), func() {
+					ui.Text(text).Style(style.FontSize(fontBody), style.Grow(1))
+				}).Label(text)
+			})
 		})
 
 		ui.Box().Style(style.Height(menuPad))
-		mbAction(m.AppTrayOpen(), func() {
-			closeBar()
-			if a.quitting == quitRunning {
-				run(a.shell.show)
-			}
-		})
-		checking := live(func() bool { return a.job != nil && a.job.running })
-		ui.Show(live(func() bool { return a.conn != nil && a.screen != screenLogin }), func() {
-			label := live(func() string {
-				if checking() {
-					return m.MenuBarChecking()
+		ui.Column().Role(ui.RoleMenu).Label("Sukimi").Style(style.Gap(2)).Children(func() {
+			mbAction(m.AppTrayOpen(), func() {
+				closeBar()
+				if a.quitting == quitRunning {
+					run(a.shell.show)
 				}
-				return m.UpdatesCheck()
 			})
-			mbRow(func() {
-				if !checking() {
-					a.checkUpdates()
-				}
-			}, func() { ui.Text(label).Style(style.FontSize(fontBody), style.Grow(1)) }).Label(label).Disabled(checking)
-		})
-		mbAction(m.NavSettings(), goTo(deepLink{kind: deepSettings, back: sectionHome}))
-		mbAction(m.AppTrayQuit(), func() {
-			closeBar()
-			run(a.shell.quit)
+			checking := live(func() bool { return a.job != nil && a.job.running })
+			ui.Show(live(func() bool { return a.conn != nil && a.screen != screenLogin }), func() {
+				label := live(func() string {
+					if checking() {
+						return m.MenuBarChecking()
+					}
+					return m.UpdatesCheck()
+				})
+				mbRow(func() {
+					if !checking() {
+						a.checkUpdates()
+					}
+				}, func() { ui.Text(label).Style(style.FontSize(fontBody), style.Grow(1)) }).Label(label).Disabled(checking)
+			})
+			mbAction(m.NavSettings(), goTo(deepLink{kind: deepSettings, back: sectionHome}))
+			mbAction(m.AppTrayQuit(), func() {
+				closeBar()
+				run(a.shell.quit)
+			})
 		})
 	})
 }
@@ -286,7 +304,7 @@ func (a *app) mbReadRow(r homeRead, open func()) {
 }
 
 func mbHead(text string) {
-	ui.Text(text).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted),
+	ui.Text(text).Role(ui.RoleHeading).Level(2).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted),
 		style.Padding(4, menuRowX))
 }
 
@@ -297,7 +315,7 @@ func mbAction(label string, do func()) {
 // mbRow draws a clickable popover row with the context menu's muted hover fill.
 func mbRow(do func(), body func()) ui.Element {
 	hov := ui.NewSignal(false)
-	row := ui.ButtonBase().Style(
+	row := ui.ButtonBase().Role(ui.RoleMenuItem).Style(
 		style.Padding(mbRowPad, menuRowX), style.Gap(menuRowX), style.Radius(menuItemR),
 		style.Align(style.Center), style.Justify(style.Start),
 		style.Background(func() style.Color {
@@ -313,8 +331,9 @@ func mbRow(do func(), body func()) ui.Element {
 	return row
 }
 
-func mbTrack(frac func() float32) {
-	ui.Box().Style(style.Height(4), style.Radius(2), style.Background(style.RGBA(128, 128, 128, 0.24))).Children(func() {
+func mbTrack(label func() string, frac func() float32) ui.Element {
+	return ui.Box().Role(ui.RoleProgress).Label(label).Range(0, 1, func() float64 { return float64(clamp01(frac())) }).
+		Style(style.Height(4), style.Radius(2), style.Background(style.RGBA(128, 128, 128, 0.24))).Children(func() {
 		ui.Box().Style(style.Height(style.Fill), style.Radius(2), style.Background(style.Palette.Accent),
 			style.Width(func() style.Length { return style.Percent(100 * clamp01(frac())) }))
 	})

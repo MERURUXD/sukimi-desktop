@@ -16,6 +16,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/readerprefs"
 	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -816,7 +817,7 @@ func (a *app) mainView() {
 				a.detailBackdrop(ui.Untrack(rootSize.Get).Height)
 			}
 		})
-		ui.Column().Key("content").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Column().Key("content").Role(ui.RoleMain).Label(locales.In(ui.Current().Locale()).NavMainContent()).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.DynamicOn(pane, func(p paneKey) {
 				from := contentFrom.next(p)
 				if p.detail != nil {

@@ -34,7 +34,7 @@ const (
 func sectionHead(title, meta string, right func()) ui.Element {
 	c := ui.Current()
 	return ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-		ui.Text(title).Label(locales.In(c.Locale()).CommonSectionGroup(title)).Style(style.FontSize(fontHead), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
+		ui.Text(title).Role(ui.RoleHeading).Level(2).Label(locales.In(c.Locale()).CommonSectionGroup(title)).Style(style.FontSize(fontHead), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 		if meta != "" {
 			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 		}

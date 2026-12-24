@@ -50,23 +50,25 @@ func (m *choiceMenu) repeatsOpening(now time.Time, at ui.Point, have bool) bool 
 
 // gap adds whitespace before an item; menus use no separator rule.
 type menuChoice struct {
-	label  string
-	hint   string  // Muted trailing annotation, such as a count.
-	icon   *ui.SVG // Reserve icon width for all items whenever any item has an icon.
-	danger bool
-	on     bool
-	gap    bool
-	do     func()
+	label     string
+	hint      string  // Muted trailing annotation, such as a count.
+	icon      *ui.SVG // Reserve icon width for all items whenever any item has an icon.
+	danger    bool
+	checkable bool
+	on        bool
+	gap       bool
+	do        func()
 }
 
 // menuItemKey captures all visible fields of menuChoice, excluding the do callback.
 type menuItemKey struct {
-	label  string
-	hint   string
-	icon   *ui.SVG
-	danger bool
-	on     bool
-	gap    bool
+	label     string
+	hint      string
+	icon      *ui.SVG
+	danger    bool
+	checkable bool
+	on        bool
+	gap       bool
 }
 
 func menuItemsMatch(prev []menuItemKey, cur []menuChoice) bool {
@@ -75,7 +77,7 @@ func menuItemsMatch(prev []menuItemKey, cur []menuChoice) bool {
 	}
 	for i, it := range cur {
 		p := prev[i]
-		if p.label != it.label || p.hint != it.hint || p.icon != it.icon || p.danger != it.danger || p.on != it.on || p.gap != it.gap {
+		if p.label != it.label || p.hint != it.hint || p.icon != it.icon || p.danger != it.danger || p.checkable != it.checkable || p.on != it.on || p.gap != it.gap {
 			return false
 		}
 	}
@@ -161,6 +163,7 @@ func (a *app) bindMenuButton(key string, b ui.Element, onOpen func(*choiceMenu))
 			}
 		}
 	})
+	b.HasPopup(ui.PopupMenu).Expanded(live(func() bool { return m.open }))
 	b.OnClick(m.press)
 	return m
 }
@@ -174,7 +177,7 @@ func menuChoices(items []menuItem) []menuChoice {
 			gap = true
 			continue
 		}
-		out = append(out, menuChoice{label: it.label, hint: it.hint, icon: it.icon, danger: it.danger, on: it.on, gap: gap, do: it.do})
+		out = append(out, menuChoice{label: it.label, hint: it.hint, icon: it.icon, danger: it.danger, checkable: it.checkable, on: it.on, gap: gap, do: it.do})
 		gap = false
 	}
 	return out
@@ -372,12 +375,13 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 					}
 					for i, it := range curItems {
 						prevItems[i] = menuItemKey{
-							label:  it.label,
-							hint:   it.hint,
-							icon:   it.icon,
-							danger: it.danger,
-							on:     it.on,
-							gap:    it.gap,
+							label:     it.label,
+							hint:      it.hint,
+							icon:      it.icon,
+							danger:    it.danger,
+							checkable: it.checkable,
+							on:        it.on,
+							gap:       it.gap,
 						}
 					}
 					snapRev++
@@ -402,7 +406,11 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 							hov := ui.NewSignal(false)
 							var clickAt ui.Point
 							var hasClick bool
-							item := ui.ButtonBase().Key(i).Label(it.label).Checked(it.on).Style(
+							role := ui.RoleMenuItem
+							if it.checkable {
+								role = ui.RoleMenuItemCheckBox
+							}
+							item := ui.ButtonBase().Key(i).Role(role).Label(it.label).Checked(it.on).Style(
 								s.Height(menuItemH), s.Padding(0, menuRowX), s.Gap(menuRowX),
 								s.Radius(menuItemR), s.Align(s.Center),
 							)

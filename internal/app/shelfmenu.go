@@ -742,7 +742,7 @@ func (a *app) shelfItems(t shelfTargets) []menuItem {
 	var out []menuItem
 	for _, b := range a.quickShelves(t) {
 		on := a.allOnShelf(b, t)
-		out = append(out, menuItem{label: b.label(m), icon: shelfSVG(b.icon, on), on: on, do: func() { a.tapShelf(b.key, t, nil) }})
+		out = append(out, menuItem{label: b.label(m), icon: shelfSVG(b.icon, on), checkable: true, on: on, do: func() { a.tapShelf(b.key, t, nil) }})
 	}
 	return append(out, menuItem{label: m.ShelfPutOn(), icon: iconShelves, shelves: &t})
 }

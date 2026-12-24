@@ -159,7 +159,7 @@ func (a *app) globalSearch() {
 		}),
 	}
 	row, in := kitTextInput(&a.searchInput, o)
-	row.Style(style.Margin(10, navInset-1, 4, navInset-1))
+	row.Role(ui.RoleSearch).Label(m.NavSearchAll()).Style(style.Margin(10, navInset-1, 4, navInset-1))
 	in.OnSubmit(act(a.startSearch))
 	if a.barSearch != nil {
 		ui.Watch(a.barSearch.Get, func(want, _ bool) {
@@ -215,7 +215,7 @@ func (a *app) nav(sig *ui.Signal[string], key, label string, fallbackH func() fl
 	if t == nil {
 		t = navTheme(ui.Untrack(c.Theme))
 	}
-	box := ui.Themed(t).Key(key).Style(style.Background(style.Transparent), style.Grow(1))
+	box := ui.Themed(t).Key(key).Role(ui.RoleNavigation).Label(label).Style(style.Background(style.Transparent), style.Grow(1))
 	boxSize := box.Size()
 	box.Children(func() {
 		// Focus is for keyboard access; draw the ring on the item rather than around the full sidebar.
@@ -383,7 +383,7 @@ func (a *app) navList(t *ui.Theme, sel *ui.Signal[string]) {
 // Add a group suffix to accessibility labels to distinguish headings from sidebar items such as Server in Settings.
 func navGroup(t *ui.Theme, s string) ui.Element {
 	c := ui.Current()
-	return ui.Text(s).Label(locales.In(c.Locale()).CommonSectionGroup(s)).Style(
+	return ui.Text(s).Role(ui.RoleHeading).Level(2).Label(locales.In(c.Locale()).CommonSectionGroup(s)).Style(
 		style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(kitTokens().InkSecondary),
 		style.Padding(10, 12, 4, 12),
 	)

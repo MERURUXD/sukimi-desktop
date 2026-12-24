@@ -1433,7 +1433,9 @@ func (a *app) libraryActions() {
 		return a.librarySortChoices(m)
 	})
 	a.filterButton()
-	multi := iconPill(m.LibraryMultiSelect(), iconMulti).Checked(live(func() bool { return a.picking })).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
+	multi := kitIconButton(m.LibraryMultiSelect(), iconMulti, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Toggle: true}).
+		Checked(live(func() bool { return a.picking })).
+		Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
 	glassToggle(multi, t, live(func() bool { return a.picking }))
 	multi.OnClick(act(func() { a.togglePicking() }))
 
@@ -1455,7 +1457,7 @@ func (a *app) librarySortChoices(m locales.Messages) []menuChoice {
 	var items []menuChoice
 	for _, sr := range librarySorts {
 		sr := sr
-		items = append(items, menuChoice{label: librarySortLabel(m, sr.key), on: sr.key == ls.key, do: func() {
+		items = append(items, menuChoice{label: librarySortLabel(m, sr.key), checkable: true, on: sr.key == ls.key, do: func() {
 			a.shelf.sort, a.shelf.desc = sr.key, sr.desc
 			a.saveSort()
 		}})
@@ -1465,14 +1467,14 @@ func (a *app) librarySortChoices(m locales.Messages) []menuChoice {
 		desc  bool
 	}{{m.LibrarySortAscending(), false}, {m.LibrarySortDescending(), true}} {
 		dir := dir
-		items = append(items, menuChoice{label: dir.label, on: a.shelf.desc == dir.desc, gap: !dir.desc, do: func() {
+		items = append(items, menuChoice{label: dir.label, checkable: true, on: a.shelf.desc == dir.desc, gap: !dir.desc, do: func() {
 			a.shelf.desc = dir.desc
 			a.saveSort()
 		}})
 	}
 	if a.marksReady(marks.Favorite) && !a.managesShelves() { // Otherwise an option of each shelf.
 		on := a.cfg.favoriteFirst()
-		items = append(items, menuChoice{label: m.LibraryFavoriteFirst(), on: on, gap: true, do: func() {
+		items = append(items, menuChoice{label: m.LibraryFavoriteFirst(), checkable: true, on: on, gap: true, do: func() {
 			a.cfg.FavoriteFirst = onOff(!on)
 			a.saveConfig()
 			a.libraryRev++

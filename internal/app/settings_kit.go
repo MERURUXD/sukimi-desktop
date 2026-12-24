@@ -75,7 +75,7 @@ func settingsLiveSection(title string, note func() string, busy func() bool, bod
 			ui.Column().Style(style.Gap(2), style.Padding(0, settingsRowPadX, settingsHeadGap, settingsRowPadX)).Children(func() {
 				if title != "" {
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-						ui.Text(title).Label(locales.In(c.Locale()).CommonSectionGroup(title)).Style(style.FontSize(fontTitle), style.FontWeight(600), style.Shrink(1), style.MinWidth(0))
+						ui.Text(title).Role(ui.RoleHeading).Level(2).Label(locales.In(c.Locale()).CommonSectionGroup(title)).Style(style.FontSize(fontTitle), style.FontWeight(600), style.Shrink(1), style.MinWidth(0))
 						if busy != nil {
 							ui.Show(busy, func() {
 								spinner().Style(style.Width(12), style.Height(12), style.Opacity(0.6))
@@ -89,6 +89,9 @@ func settingsLiveSection(title string, note func() string, busy func() bool, bod
 			})
 		}
 		group := ui.Column().Style(style.Gap(settingsTileGap), style.Radius(settingsGroupR), style.Overflow(style.Clip))
+		if title != "" {
+			group.Role(ui.RoleRegion).Label(locales.In(c.Locale()).CommonSectionGroup(title))
+		}
 		prevRows := settingsSectionRows
 		settingsSectionRows = 0
 		func() {
@@ -232,6 +235,9 @@ func settingsLinkLive(key, label, hint string, value func() string, open func())
 	settingsSectionRows++
 	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(label).OnHover(hovered.Set).OnClick(act(open))
+	if value != nil {
+		b.Value(value)
+	}
 	b.Style(style.Radius(settingsTileR), style.Align(style.Stretch),
 		style.Padding(settingsRowPadY, settingsRowPadX, settingsRowPadY, settingsRowPadX+float32(settingsDepth)*settingsIndent),
 		style.Background(tk.Surface),

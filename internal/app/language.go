@@ -52,7 +52,7 @@ func (a *app) languageChoices(m locales.Messages) (label, shown string, items []
 	chosen = opts[cur][0]
 	items = make([]menuChoice, len(opts))
 	for i, o := range opts {
-		items[i] = menuChoice{label: o[1], on: o[0] == chosen, do: func() { a.shell.setLocale(o[0]) }}
+		items[i] = menuChoice{label: o[1], checkable: true, on: o[0] == chosen, do: func() { a.shell.setLocale(o[0]) }}
 	}
 	return m.SettingsLanguage(), opts[cur][1], items
 }

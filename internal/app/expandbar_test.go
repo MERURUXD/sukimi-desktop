@@ -18,7 +18,7 @@ import (
 func (h *harness) rect(label string) ui.Rect {
 	h.t.Helper()
 	for _, n := range h.tt.AccessAll() {
-		if n.Name == label && (n.Role == ui.RoleButton || n.Role == ui.RoleTextField) {
+		if n.Name == label && (n.Role == ui.RoleButton || n.Role == ui.RoleToggleButton || n.Role == ui.RoleTextField) {
 			return n.Bounds
 		}
 	}

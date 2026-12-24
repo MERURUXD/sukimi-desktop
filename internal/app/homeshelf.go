@@ -354,7 +354,7 @@ func (a *app) weekShelfPicker(h float32, named bool, nameMaxW float32, compactGa
 		now, picked := a.weekShelf()
 		var out []menuChoice
 		for _, b := range a.weekShelves() {
-			out = append(out, menuChoice{label: b.label(m), icon: shelfSVG(b.icon, false), on: picked && b.key == now.key, do: func() { a.setWeekShelf(b.key) }})
+			out = append(out, menuChoice{label: b.label(m), icon: shelfSVG(b.icon, false), checkable: true, on: picked && b.key == now.key, do: func() { a.setWeekShelf(b.key) }})
 		}
 		return out
 	})
