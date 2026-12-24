@@ -292,7 +292,8 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 		return
 	}
 	w.linking, w.linkAdding, w.actionErr = cand.id, add, nil
-	conn, works, ctx := a.conn, a.conn.(backend.Works), w.ctx
+	// Leaving the detail cancels w.ctx. That must not stop the link, least of all between adding the candidate and linking it.
+	conn, works, ctx := a.conn, a.conn.(backend.Works), a.sessionCtx
 	current, candidate, currentInLib := d.m.id, cand.id, a.inLibrary(d.m)
 	downloadRevision := a.downloadSnapshot()
 	a.later(func() func() {
@@ -324,9 +325,6 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 			}
 			a.reloadPersonalMembership()
 			a.loadLibrary()
-			if a.detail != d {
-				return
-			}
 			switch {
 			case addErr != nil:
 				w.actionErr = func(m locales.Messages) string { return m.LibraryAddFailed(errorDetail(m, addErr)) }
@@ -352,6 +350,16 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 				}
 				toast.Action, toast.OnAction = m.WorkUndo(), func() { a.undoWorkLink(undo) }
 				a.toast(toast)
+			}
+			if a.detail != d {
+				if w.actionErr != nil {
+					a.fail(w.actionErr(a.messages()))
+				}
+				// The new detail may show either entry.
+				if next := a.detail; next != nil {
+					a.refreshWorkDetail(next)
+				}
+				return
 			}
 			a.refreshWorkDetail(d)
 		}
