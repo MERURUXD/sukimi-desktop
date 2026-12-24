@@ -228,7 +228,7 @@ func (a *app) shelfWorkSource(card *manga) *manga {
 	p := card.work.primary
 	member.unread, member.total, member.read = p.unread, p.total, p.read
 	member.work, member.added, member.categories, member.shelved = nil, 0, nil, false
-	member.requested, member.coverFailed = false, false
+	member.requested, member.coverFailed, member.coverPx, member.coverPending = false, false, 0, 0
 	keepCovers([]*manga{card}, []*manga{&member})
 	member.search = strings.ToLower(member.title + "\n" + member.author)
 	if a.strays == nil {
