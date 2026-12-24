@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -66,7 +67,7 @@ func (a *app) sidebar() {
 						if ui.Untrack(hasLights) {
 							head += 32
 						}
-						a.nav(&a.settingsTab, "settings-nav", locales.In(c.Locale()).NavSettingsTabs(), func() float32 { return max(sideSize.Get().Height-head, 0) }, a.settingsNav)
+						a.nav(bridge(&a.settingsTab), "settings-nav", locales.In(c.Locale()).NavSettingsTabs(), func() float32 { return max(sideSize.Get().Height-head, 0) }, func(t *ui.Theme, _ *ui.Signal[string]) { a.settingsNav(t) })
 					})
 					return
 				}
@@ -77,7 +78,7 @@ func (a *app) sidebar() {
 						}, toggleSlot)
 					})
 					a.globalSearch()
-					a.nav(&a.section, "main-nav", locales.In(c.Locale()).NavNavigation(), func() float32 { return max(sideSize.Get().Height-92, 0) }, a.navList)
+					a.nav(a.navSignal(c), mainNavKey, locales.In(c.Locale()).NavNavigation(), func() float32 { return max(sideSize.Get().Height-92, 0) }, a.navList)
 				})
 			})
 		})
@@ -170,33 +171,81 @@ func (a *app) globalSearch() {
 	}
 }
 
+const mainNavKey = "main-nav"
+
+// navSignal follows the main sidebar's selection, a section or a shelf. The keyboard and clicks change it through openNav.
+func (a *app) navSignal(c *ui.Context) *ui.Signal[string] {
+	id := live(func() string { return a.navID(c) })
+	sig := ui.NewSignal(ui.Untrack(id))
+	ui.Watch(id, func(v, _ string) { sig.Set(v) })
+	return sig
+}
+
+// sideShelfKey lets Tab stop at the buttons of the shelves' heading. A sidebar is one stop and would skip them.
+func (a *app) sideShelfKey(sb ui.Element, k ui.KeyEvent) bool {
+	stops := []ui.Element{sb}
+	for _, b := range []ui.Element{a.sideShelf.fold, a.sideShelf.more} {
+		if b.Valid() {
+			stops = append(stops, b)
+		}
+	}
+	at := slices.IndexFunc(stops, ui.Element.Focused)
+	switch {
+	case at < 0:
+		return false
+	case k.Key != ui.KeyTab || k.Mods&^ui.Shift != 0:
+		return at > 0 && slices.Contains([]ui.Key{ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd}, k.Key) // Not the sidebar's selection.
+	case k.Mods&ui.Shift != 0:
+		at--
+	default:
+		at++
+	}
+	if at < 0 || at >= len(stops) {
+		return false
+	}
+	stops[at].Focus(ui.FocusOptions{FocusVisible: true})
+	return true
+}
+
 // A scrollable ui.Sidebar does not stretch an internal Spacer, so use container height as MinHeight to anchor the bottom row.
 // Separate keys isolate main navigation and settings state.
-func (a *app) nav(selected *string, key, label string, fallbackH func() float32, list func(*ui.Theme)) {
+func (a *app) nav(sig *ui.Signal[string], key, label string, fallbackH func() float32, list func(*ui.Theme, *ui.Signal[string])) {
 	c := ui.Current()
 	t := navThemes[ui.Untrack(c.Theme)]
 	if t == nil {
 		t = navTheme(ui.Untrack(c.Theme))
 	}
-	sig := bridge(selected)
 	box := ui.Themed(t).Key(key).Role(ui.RoleNavigation).Label(label).Style(style.Background(style.Transparent), style.Grow(1))
 	boxSize := box.Size()
 	box.Children(func() {
 		// Focus is for keyboard access; draw the ring on the item rather than around the full sidebar.
 		sb := ui.Sidebar(sig, func() {
-			ui.Column().Style(
-				style.MinHeight(func() style.Length {
-					h := boxSize.Get().Height
-					if h <= 0 && fallbackH != nil {
-						h = fallbackH()
+			height := func() style.Length {
+				h := boxSize.Get().Height
+				if h <= 0 && fallbackH != nil {
+					h = fallbackH()
+				}
+				return style.Px(max(h-2*t.Space(2.5), 0))
+			}
+			col := ui.Column().Style(style.MinHeight(height), style.Gap(t.Space(0.5)))
+			if key == mainNavKey {
+				// The shelves scroll by themselves, between the sections and the server.
+				col.Style(style.Dynamic(func() style.Attr {
+					if head, _ := a.sideShelves(c); head {
+						return style.MaxHeight(height())
 					}
-					return style.Px(max(h-2*t.Space(2.5), 0))
-				}),
-				style.Gap(t.Space(0.5)),
-			).Children(func() { list(t) })
+					return style.Of()
+				}))
+			}
+			col.Children(func() { list(t, sig) })
 		}).Label(label).FocusRing(false).Style(style.Grow(1), style.Padding(t.Space(2.5), navInset-1), style.Background(style.Transparent))
 		sb.OnShortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
-		if selected == &a.section {
+		if key == mainNavKey {
+			sb.OnChange(act(func() {
+				a.openNav(c, sig.Peek())
+				sig.Set(a.navID(c))
+			}))
+			sb.OnKey(func(k ui.KeyEvent) bool { return a.sideShelfKey(sb, k) })
 			sb.Ref(&a.mainNav)
 			if a.navFocused {
 				a.navFocused = false
@@ -274,7 +323,7 @@ func serverHost(m locales.Messages, addr string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(addr, "https://"), "http://")
 }
 
-func (a *app) navList(t *ui.Theme) {
+func (a *app) navList(t *ui.Theme, sel *ui.Signal[string]) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	for _, n := range navItems {
@@ -285,32 +334,7 @@ func (a *app) navList(t *ui.Theme) {
 		case sectionBrowse:
 			a.sideInk(navGroup(t, m.NavDiscoverGroup()))
 		}
-		on := live(func() bool { return n.section == a.section })
-		hov := ui.NewSignal(false)
-		item := ui.SidebarItem(n.section, nil, n.label(m)).Style(
-			style.Height(34), style.Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap),
-			style.Gap(navGlyphGap), style.Radius(itemR),
-			style.Checked(style.Background(style.Transparent)),
-		)
-		item.OnHover(hov.Set)
-		ui.Effect(func() {
-			if on() {
-				item.Current(ui.CurrentPage)
-			} else {
-				item.Current(ui.CurrentNone)
-			}
-		})
-		item.OnClick(act(func() {
-			if shown := a.shownDetail(); shown != nil && n.section == shown.host() {
-				a.closeDetail()
-			}
-			a.section = n.section
-		}))
-		item.Children(func() {
-			navGlyphLive(t, hov.Get, n.motion, 12, (34-navGlyphSize)/2, on, func() bool { return a.mainNav.Valid() && a.mainNav.Focused() })
-			ui.Show(on, func() {
-				rowSlide("主导航", navSelected(t), itemR)
-			})
+		a.navRow(c, t, sel, navRowOpts{id: n.section, label: n.label(m), motion: n.motion, body: func() {
 			if n.section == sectionUpdate {
 				ui.Show(live(func() bool {
 					if a.updates == nil {
@@ -356,8 +380,9 @@ func (a *app) navList(t *ui.Theme) {
 					})).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.FontFeatures("tnum"))
 				})
 			}
-		})
+		}})
 	}
+	a.sideShelfGroup(t, sel)
 	ui.Spacer()
 	a.serverStatus(t, true)
 }

@@ -34,7 +34,7 @@ func TestLaterTabListsMarksFromWebIncludingOutsideLibrary(t *testing.T) {
 	h.fake.SetGlobalMeta("sukimi.later.2.3", "1800000000")
 	h.fake.SetGlobalMeta(laterKey(3), "坏值")
 	h.connect()
-	h.until("Read later tab", func() bool { return h.tt.HasText(zh.LibraryLaterTab(2)) })
+	h.until("Read later tab", func() bool { return h.hasNamed(zh.LibraryLaterTab(2)) })
 	h.click(zh.LibraryLaterTab(2))
 	h.until("Read later titles", func() bool { return h.a.shelf.key.kind == shelfLater && len(h.a.visible) == 2 })
 	if got := laterIDs(h); !slices.Equal(got, []int{2, 9}) {
@@ -65,14 +65,14 @@ func TestLaterAutoRemovesWorksReadAfterAdding(t *testing.T) {
 	if _, ok := h.fake.GlobalMeta(laterKey(2)); !ok {
 		t.Fatal("An unfinished title was also removed")
 	}
-	h.until("tab count updated", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
+	h.until("tab count updated", func() bool { return h.hasNamed(zh.LibraryLaterTab(1)) })
 }
 
 func TestLaterToggleFromDetail(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") && h.a.marksReady(marks.Later) })
-	if h.tt.HasText(zh.LibraryLaterTab(0)) {
+	if h.hasNamed(zh.LibraryLaterTab(0)) {
 		t.Fatal("The tab was shown with no Read later titles")
 	}
 	h.click("虚构作品 1")
@@ -136,7 +136,7 @@ func TestLaterReachableWithEmptyLibrary(t *testing.T) {
 	h.fake.Mangas = 0
 	h.fake.SetGlobalMeta(laterKey(9), "1800000000")
 	h.connect()
-	h.until("Read later tab", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
+	h.until("Read later tab", func() bool { return h.hasNamed(zh.LibraryLaterTab(1)) })
 	if !h.tt.HasText(zh.LibraryNoLibrary()) {
 		t.Fatalf("Incorrect All tab notice for an empty library: %q", h.tt.Texts())
 	}
@@ -173,7 +173,7 @@ func TestLaterBulkRemoveAndFailedWrite(t *testing.T) {
 		h.fake.SetGlobalMeta(laterKey(id), "1800000000")
 	}
 	h.connect()
-	h.until("Read later tab", func() bool { return h.tt.HasText(zh.LibraryLaterTab(3)) })
+	h.until("Read later tab", func() bool { return h.hasNamed(zh.LibraryLaterTab(3)) })
 	h.click(zh.LibraryLaterTab(3))
 	h.until("Read later titles", func() bool { return len(h.a.visible) == 3 })
 	h.click(zh.LibraryMultiSelect())
@@ -210,7 +210,7 @@ func TestLaterUsesAccountZeroOnLegacyServer(t *testing.T) {
 	h.fake.UserError = "Validation error (FieldUndefined@[user]) : Field 'user' in type 'Query' is undefined"
 	h.fake.SetGlobalMeta(apitest.AccountKey(0, marks.Key(marks.Later, 2)), "1800000000")
 	h.connect()
-	h.until("Read later for account 0", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
+	h.until("Read later for account 0", func() bool { return h.hasNamed(zh.LibraryLaterTab(1)) })
 }
 
 func TestLaterVisual(t *testing.T) {
@@ -224,7 +224,7 @@ func TestLaterVisual(t *testing.T) {
 		h.fake.SetGlobalMeta(laterKey(id), strconv.Itoa(1800000000+id))
 	}
 	h.connect()
-	h.until("Read later tab", func() bool { return h.tt.HasText(zh.LibraryLaterTab(4)) })
+	h.until("Read later tab", func() bool { return h.hasNamed(zh.LibraryLaterTab(4)) })
 	save := func(name string) {
 		t.Helper()
 		h.until("cover", h.coversLoaded)
