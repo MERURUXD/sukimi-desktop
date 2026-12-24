@@ -2842,6 +2842,8 @@
   "labOpticsCoversFallback": "Built-in test covers ({n})",
   "settingsGlassReflect": "External environment reflection",
   "settingsGlassReflectHint": "Softly reflects ambient colors from adjacent covers onto the sidebar glass edge",
+  "settingsTopBlur": "Blur at the top edge",
+  "settingsTopBlurHint": "Content blurs gradually as it scrolls under the top of the window. When off, it only fades.",
   "labNavIcons": "Icons",
   "labIconsControls": "Line Icon Parameters & Playground",
   "labIconsSearchPlaceholder": "Filter icon name or effect…",

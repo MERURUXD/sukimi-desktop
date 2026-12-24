@@ -3781,6 +3781,8 @@
   "labOpticsCoversFallback": "内置测试封面 ({n} 张)",
   "settingsGlassReflect": "外部环境反射",
   "settingsGlassReflectHint": "让侧栏液态玻璃柔和映出邻近封面的微光色彩",
+  "settingsTopBlur": "顶部渐进模糊",
+  "settingsTopBlurHint": "内容滚到窗口顶部时逐渐模糊，关闭后只变淡",
   "labNavIcons": "图标",
   "labIconsControls": "线性图标参数与实时演练",
   "labIconsSearchPlaceholder": "筛选图标名称或动效…",
