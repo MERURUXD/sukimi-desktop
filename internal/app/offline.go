@@ -480,12 +480,36 @@ func (a *app) syncOffline() {
 	if st == nil || s == nil || st.Owner() != a.account {
 		return
 	}
-	a.later(func() func() {
-		type sent struct {
-			w progress.Write
-			u backend.Unread
+	gen, turn := a.gen, a.progressLock()
+	// send reports whether the server accepted a completion. Check the queue under the write turn: a reader save may have superseded p meanwhile.
+	send := func(p offline.Progress, w progress.Write) (int, bool) {
+		if turn.take(ctx) != nil {
+			return 0, false
 		}
-		var done []sent
+		defer turn.release()
+		if !st.Queued(p) {
+			return 0, false
+		}
+		u, err := s.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
+		if err != nil {
+			return 0, false
+		}
+		st.Settle(p)
+		// Post before giving up the turn so the UI applies results in the order the server did.
+		a.post(func() {
+			if gen != a.gen {
+				return
+			}
+			at := a.now.Unix()
+			a.saved(u, []int{w.Chapter}, func(c *chapter) {
+				c.lastPage, c.lastReadAt = w.Page, at
+				c.read = c.read || w.Read
+			})
+		})
+		return u.Manga, w.Read
+	}
+	a.later(func() func() {
+		var finished []int
 		byManga := map[int][]offline.Progress{}
 		for _, p := range st.Pending() {
 			id := st.MangaOf(p.Chapter)
@@ -509,34 +533,23 @@ func (a *app) syncOffline() {
 					continue
 				}
 				n := r.Chapters[k]
-				if w, ok := replay(p, n.Read, n.LastPage); ok {
-					// For Suwayomi, load the page list if the page count is zero, and keep the progress queued if loading fails. Shiki skips this prerequisite.
-					if n.Pages == 0 && s.Kind() == backend.Suwayomi {
-						if _, err := chapterPages(ctx, s, p.Chapter); err != nil {
-							continue
-						}
-					}
-					u, err := s.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
-					if err != nil {
+				w, ok := replay(p, n.Read, n.LastPage)
+				if !ok {
+					st.Settle(p)
+					continue
+				}
+				// For Suwayomi, load the page list if the page count is zero, and keep the progress queued if loading fails. Shiki skips this prerequisite.
+				if n.Pages == 0 && s.Kind() == backend.Suwayomi {
+					if _, err := chapterPages(ctx, s, p.Chapter); err != nil {
 						continue
 					}
-					done = append(done, sent{w, u})
 				}
-				st.Settle(p)
+				if id, read := send(p, w); read && !slices.Contains(finished, id) {
+					finished = append(finished, id)
+				}
 			}
 		}
 		return func() {
-			var finished []int
-			at := a.now.Unix()
-			for _, d := range done {
-				a.saved(d.u, []int{d.w.Chapter}, func(c *chapter) {
-					c.lastPage, c.lastReadAt = d.w.Page, at
-					c.read = c.read || d.w.Read
-				})
-				if d.w.Read && !slices.Contains(finished, d.u.Manga) {
-					finished = append(finished, d.u.Manga)
-				}
-			}
 			if len(finished) > 0 {
 				a.syncTrackProgressMany(finished)
 			}

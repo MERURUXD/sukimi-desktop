@@ -377,6 +377,49 @@ func TestRecordNeverUnreadsAndMergesPending(t *testing.T) {
 	}
 }
 
+// Once the server has accepted newer progress, an older queued entry must not be replayed over it.
+func TestRecordConfirmedSupersedesPending(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		queued, confirm Progress
+		want            []Progress
+	}{
+		{"older page", Progress{Chapter: 71, Page: 9, At: 10}, Progress{Chapter: 71, Page: 3, At: 20}, nil},
+		{"completion accepted", Progress{Chapter: 71, Page: 9, Read: true, At: 10}, Progress{Chapter: 71, Page: 9, Read: true, At: 20}, nil},
+		{"completion still unsent", Progress{Chapter: 71, Page: 9, Read: true, At: 10}, Progress{Chapter: 71, Page: 3, At: 20}, []Progress{{Chapter: 71, Page: 3, Read: true, At: 20}}},
+		{"other chapter", Progress{Chapter: 72, Page: 9, At: 10}, Progress{Chapter: 71, Page: 3, At: 20}, []Progress{{Chapter: 72, Page: 9, At: 10}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			s := open(t, root)
+			s.PutManga(work(), 1)
+			saveChapter(t, s, 7, 71, "a")
+			if err := errors.Join(s.Record(tc.queued, true), s.Record(tc.confirm, false)); err != nil {
+				t.Fatal(err)
+			}
+			if got := s.Pending(); !slices.Equal(got, tc.want) {
+				t.Fatalf("Pending = %+v, want %+v", got, tc.want)
+			}
+			if got := open(t, root).Pending(); !slices.Equal(got, tc.want) {
+				t.Fatalf("Pending after reopening = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestForgetDropsOnlyNamedChapters(t *testing.T) {
+	s := open(t, t.TempDir())
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "a")
+	keep := Progress{Chapter: 72, Page: 2, At: 10}
+	if err := errors.Join(s.Record(Progress{Chapter: 71, Read: true, At: 10}, true), s.Record(keep, true), s.Forget(71, 999)); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Pending(); !slices.Equal(got, []Progress{keep}) {
+		t.Fatalf("Pending = %+v, want only %+v", got, keep)
+	}
+}
+
 func TestTrimDeletesEarliestFinishedFirstAndStopsAtUnread(t *testing.T) {
 	s := open(t, t.TempDir())
 	s.PutManga(work(), 1)

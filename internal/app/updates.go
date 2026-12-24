@@ -115,6 +115,9 @@ func (a *app) subscribe() {
 			if up {
 				if a.wasLive {
 					a.catchUp()
+					// Progress and reading reports kept while the server was unreachable go back now, not at the next launch.
+					a.syncOffline()
+					a.loadReading()
 				}
 				a.wasLive = true
 			}
