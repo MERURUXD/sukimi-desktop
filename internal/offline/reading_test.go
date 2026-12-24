@@ -92,3 +92,111 @@ func TestDiscardRemovesReading(t *testing.T) {
 		t.Fatalf("The directory still exists: %v", err)
 	}
 }
+
+func TestReadingWriteFailuresPreserveMemoryAndRetry(t *testing.T) {
+	root := t.TempDir()
+	st := open(t, root)
+	start := time.Unix(1_700_000_000, 0).UTC()
+	a := backend.ReadingSession{ID: "a", Chapter: 1, Started: start, Active: time.Minute, Pages: []backend.PageRange{{Start: 0, End: 2}}}
+	a2 := backend.ReadingSession{ID: "a", Chapter: 1, Started: start, Active: 2 * time.Minute, Pages: []backend.PageRange{{Start: 0, End: 4}}}
+	b := backend.ReadingSession{ID: "b", Chapter: 2, Started: start, Active: time.Second, Pages: []backend.PageRange{}}
+	readingPath := filepath.Join(Dir(root, server), readingFile)
+
+	// KeepReading (insert) failure must not mutate memory.
+	restore := blockFile(t, readingPath)
+	if err := st.KeepReading(a); err == nil {
+		t.Fatal("KeepReading insert succeeded despite blocked reading.json")
+	}
+	if got := st.Reading(); len(got) != 0 {
+		t.Fatalf("Memory changed after failed KeepReading insert: %+v", got)
+	}
+	restore()
+	if got := open(t, root).Reading(); len(got) != 0 {
+		t.Fatalf("Reopened reading sessions non-empty: %+v", got)
+	}
+	if err := st.KeepReading(a); err != nil {
+		t.Fatalf("Retry KeepReading insert failed: %v", err)
+	}
+
+	// KeepReading (update existing) failure must keep prior session value.
+	restore = blockFile(t, readingPath)
+	if err := st.KeepReading(a2); err == nil {
+		t.Fatal("KeepReading update succeeded despite blocked reading.json")
+	}
+	if got := st.Reading(); len(got) != 1 || !SameReading(got[0], a) {
+		t.Fatalf("Memory changed after failed KeepReading update: %+v", got)
+	}
+	restore()
+	if got := open(t, root).Reading(); len(got) != 1 || !SameReading(got[0], a) {
+		t.Fatalf("Reopened state differs after failed KeepReading update: %+v", got)
+	}
+	if err := st.KeepReading(a2); err != nil {
+		t.Fatalf("Retry KeepReading update failed: %v", err)
+	}
+	if err := st.KeepReading(b); err != nil {
+		t.Fatal(err)
+	}
+
+	// SettleReading (non-last item) failure must not delete or corrupt backing array.
+	restore = blockFile(t, readingPath)
+	if err := st.SettleReading(a2); err == nil {
+		t.Fatal("SettleReading succeeded despite blocked reading.json")
+	}
+	if got := st.Reading(); len(got) != 2 || !SameReading(got[0], a2) || !SameReading(got[1], b) {
+		t.Fatalf("Memory changed after failed SettleReading: %+v", got)
+	}
+	restore()
+	if got := open(t, root).Reading(); len(got) != 2 || !SameReading(got[0], a2) || !SameReading(got[1], b) {
+		t.Fatalf("Reopened state differs after failed SettleReading: %+v", got)
+	}
+	if err := st.SettleReading(a2); err != nil {
+		t.Fatalf("Retry SettleReading failed: %v", err)
+	}
+
+	// SettleReading (last item, removeFile path) failure must keep the remaining session.
+	restore = blockFile(t, readingPath)
+	if err := st.SettleReading(b); err == nil {
+		t.Fatal("SettleReading last item succeeded despite blocked reading.json removal")
+	}
+	if got := st.Reading(); len(got) != 1 || !SameReading(got[0], b) {
+		t.Fatalf("Memory changed after failed last SettleReading: %+v", got)
+	}
+	restore()
+	if got := open(t, root).Reading(); len(got) != 1 || !SameReading(got[0], b) {
+		t.Fatalf("Reopened state differs after failed last SettleReading: %+v", got)
+	}
+	if err := st.SettleReading(b); err != nil {
+		t.Fatalf("Retry last SettleReading failed: %v", err)
+	}
+	if len(st.Reading()) != 0 || len(open(t, root).Reading()) != 0 {
+		t.Fatal("Reading sessions remained after retry last SettleReading")
+	}
+
+	// ClearReading failure must preserve all queued sessions until file removal succeeds.
+	if err := st.KeepReading(a); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.KeepReading(b); err != nil {
+		t.Fatal(err)
+	}
+	restore = blockFile(t, readingPath)
+	if err := st.ClearReading(); err == nil {
+		t.Fatal("ClearReading succeeded despite blocked reading.json removal")
+	}
+	if got := st.Reading(); len(got) != 2 || !SameReading(got[0], a) || !SameReading(got[1], b) {
+		t.Fatalf("Memory changed after failed ClearReading: %+v", got)
+	}
+	restore()
+	if got := open(t, root).Reading(); len(got) != 2 || !SameReading(got[0], a) || !SameReading(got[1], b) {
+		t.Fatalf("Reopened state differs after failed ClearReading: %+v", got)
+	}
+	if err := st.ClearReading(); err != nil {
+		t.Fatalf("Retry ClearReading failed: %v", err)
+	}
+	if len(st.Reading()) != 0 || len(open(t, root).Reading()) != 0 {
+		t.Fatal("Reading sessions remained after retry ClearReading")
+	}
+	if _, err := os.Stat(readingPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("reading.json still exists after ClearReading: %v", err)
+	}
+}

@@ -22,14 +22,14 @@ func (s *Store) loadReading() error {
 	return nil
 }
 
-func (s *Store) saveReading() error {
-	if len(s.reading) == 0 {
+func (s *Store) saveReading(next []backend.ReadingSession) error {
+	if len(next) == 0 {
 		return removeFile(filepath.Join(s.dir, readingFile))
 	}
 	if err := s.own(); err != nil {
 		return err
 	}
-	return writeJSON(filepath.Join(s.dir, readingFile), s.reading)
+	return writeJSON(filepath.Join(s.dir, readingFile), next)
 }
 
 // Reading returns unreported sessions in the order they were first recorded.
@@ -43,12 +43,17 @@ func (s *Store) Reading() []backend.ReadingSession {
 func (s *Store) KeepReading(r backend.ReadingSession) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	next := slices.Clone(s.reading)
 	if i := s.readingAt(r.ID); i >= 0 {
-		s.reading[i] = r
+		next[i] = r
 	} else {
-		s.reading = append(s.reading, r)
+		next = append(next, r)
 	}
-	return s.saveReading()
+	if err := s.saveReading(next); err != nil {
+		return err
+	}
+	s.reading = next
+	return nil
 }
 
 // SettleReading removes a report after the server accepts or rejects it.
@@ -60,8 +65,12 @@ func (s *Store) SettleReading(r backend.ReadingSession) error {
 	if i < 0 || !SameReading(s.reading[i], r) {
 		return nil
 	}
-	s.reading = slices.Delete(s.reading, i, i+1)
-	return s.saveReading()
+	next := slices.Delete(slices.Clone(s.reading), i, i+1)
+	if err := s.saveReading(next); err != nil {
+		return err
+	}
+	s.reading = next
+	return nil
 }
 
 // ClearReading drops all unreported sessions when the server does not support them.
@@ -71,8 +80,11 @@ func (s *Store) ClearReading() error {
 	if len(s.reading) == 0 {
 		return nil
 	}
+	if err := s.saveReading(nil); err != nil {
+		return err
+	}
 	s.reading = nil
-	return s.saveReading()
+	return nil
 }
 
 func (s *Store) readingAt(id string) int {
