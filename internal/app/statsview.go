@@ -593,3 +593,15 @@ func (a *app) readStatsRangeIsland(p *readStatsPage) {
 	barIcon(m.StatsEarlier(), iconBack, 15, false).OnClick(act(func() { a.stepStats(p, -1) }))
 	barIcon(m.StatsLater(), iconChevron, 15, false).OnClick(act(func() { a.stepStats(p, 1) }))
 }
+
+// The same work may appear in both the ranking and a completion group.
+// Return to the exact row that opened it, including keyboard focus.
+func (a *app) statsDetailCover(row, cover ui.Element, m *manga, slot string, radius float32) {
+	cover.Style(style.Radius(radius))
+	cover.Children(func() { a.coverArt(cover, m, false) })
+	a.flyingTo(m, false, slot, cover, nil)
+	a.registerFocusTarget(detailFocusKey(sectionStats, slot), detailFocusGroup(sectionStats), row)
+	row.OnClick(act(func() {
+		a.openDetailFromCover(m, sectionStats, feedFlight{slot: slot, from: cover.Bounds(), r: radius})
+	}))
+}

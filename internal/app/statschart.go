@@ -274,13 +274,14 @@ func (a *app) rsRankingBody(p *readStatsPage, sl *statsSlice, valueW float32, m 
 				bar = ink.strong
 			}
 			mg := r.m
-			row := ui.ButtonBase().Key("top:"+strconv.Itoa(mg.id)).Label(mg.title+" "+value).Style(
+			slot := "top:" + strconv.Itoa(mg.id)
+			row := ui.ButtonBase().Key(slot).Label(mg.title+" "+value).Style(
 				style.Height(rsRankRowH), style.Gap(12), style.Align(style.Center), style.Radius(10), style.Padding(0, 6), style.Margin(0, -6),
 				style.Hover(style.Background(rowHover)),
 			)
-			row.OnClick(act(func() { a.openDetailFrom(mg, sectionStats) })).Children(func() {
-				cover := ui.Box().Style(style.Width(rsRankCoverW), style.Height(rsRankCoverH), style.Radius(4), style.Overflow(style.Clip), style.NoShrink(true), style.Background(ink.track))
-				cover.Children(func() { a.coverArt(cover, mg, false) })
+			row.Children(func() {
+				cover := ui.Box().Style(style.Width(rsRankCoverW), style.Height(rsRankCoverH), style.Overflow(style.Clip), style.NoShrink(true), style.Background(ink.track))
+				a.statsDetailCover(row, cover, mg, slot, 4)
 				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(7)).Children(func() {
 					ui.Text(mg.title).Style(style.FontSize(fontBody), style.SingleLine(true))
 					ui.Box().Style(style.Height(4), style.Radius(2), style.Background(ink.track)).Draw(func(pt *ui.Painter, r ui.Rect) {
