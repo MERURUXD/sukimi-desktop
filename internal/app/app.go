@@ -725,6 +725,18 @@ func (a *app) view() {
 	})
 }
 
+// noteScale records the display scale reported during Draw and notifies the reactive view asynchronously on change.
+// Ignore non-positive or NaN values and avoid synchronous signal writes inside Draw.
+func (a *app) noteScale(s float32) {
+	if !(s > 0) || s == a.scale {
+		return
+	}
+	a.scale = s
+	if a.post != nil {
+		a.post(func() {})
+	}
+}
+
 // hasActiveModal reports whether an in-app modal dialog, close prompt, or native file dialog is active.
 func (a *app) hasActiveModal() bool {
 	return a.closeAsk != nil || a.modalCount > 0 || a.fileDialogs.busy()
@@ -788,7 +800,7 @@ func (a *app) mainView() {
 	var contentFrom, barFrom pageFrom
 	root.Children(func() {
 		// Capture the draw-only scale for cover sizing.
-		ui.Box().IgnoreInput(true).Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
+		ui.Box().IgnoreInput(true).Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) { a.noteScale(p.Scale()) })
 
 		pane := live(func() paneKey {
 			if d := a.shownDetail(); d != nil {

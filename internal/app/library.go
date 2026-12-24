@@ -47,8 +47,10 @@ type manga struct {
 	readHiddenAt int64
 	everRead     bool
 
-	image     *ui.Bitmap
-	requested bool
+	image        *ui.Bitmap
+	requested    bool
+	coverPx      int // Target pixel width requested or decoded for image.
+	coverPending int // Number of in-flight cover decode jobs for this entry.
 	// Stop animating the placeholder if this session could not fetch or decode the cover.
 	coverFailed bool
 	// Keep the fade state on the manga so rebuilding the tile cannot interrupt it. coverWaited means a tile saw it without a cover.
@@ -397,6 +399,9 @@ func keepCovers(old, fresh []*manga) {
 			}
 			m.image, m.imageStamp, m.imagePath = o.image, o.imageStamp, imgPath
 			m.requested = imgPath == m.path && (!m.coverDisk || o.imageStamp == m.coverStamp)
+			if m.requested {
+				m.coverPx = o.coverPx
+			}
 			m.hue, m.sat, m.tinted = o.hue, o.sat, o.tinted
 			m.palette = o.palette
 		}
@@ -473,11 +478,15 @@ func (a *app) startCoverWorkers() {
 					continue
 				}
 				a.postCover(func() {
-					if gen != a.gen || j.m.path != j.src.path || j.m.coverStamp != j.src.stamp {
+					if gen != a.gen {
+						return
+					}
+					j.m.coverPending = max(0, j.m.coverPending-1)
+					if j.m.path != j.src.path || j.m.coverStamp != j.src.stamp {
 						return
 					}
 					if !a.hasCoverManga(j.m) {
-						j.m.requested = false
+						j.m.requested, j.m.coverPx = false, 0
 						return
 					}
 					if err != nil {
@@ -485,6 +494,9 @@ func (a *app) startCoverWorkers() {
 						return
 					}
 					j.m.coverFailed = false
+					if j.maxW > j.m.coverPx {
+						j.m.coverPx = j.maxW
+					}
 					j.m.hue, j.m.sat, j.m.tinted = c.hue, c.sat, c.tinted
 					j.m.palette, j.m.imageStamp, j.m.imagePath = c.palette, j.src.stamp, j.src.path
 					a.replaceCover(j.m, c.bmp, c.size)
@@ -525,16 +537,25 @@ func (a *app) wantCover(m *manga) {
 	if u := a.covers[m.image]; u != nil {
 		u.seen = a.now
 	}
-	if m.requested || m.coverFailed {
+	if m.coverFailed {
+		return
+	}
+	want := a.thumbPx()
+	// Upgrade an already-requested cover when the display scale grows; keep the old bitmap visible until the higher-res one lands.
+	// Never downgrade when scale shrinks, avoiding boundary-drag thrashing.
+	upgrade := m.requested && m.coverPx > 0 && m.coverPending == 0 && want > m.coverPx
+	if m.requested && !upgrade {
 		return
 	}
 	if m.offlineCover {
-		if m.image != nil || a.offlineCoverJobs == nil {
+		if (!upgrade && m.image != nil) || a.offlineCoverJobs == nil {
 			return
 		}
 		select {
-		case a.offlineCoverJobs <- offlineCoverJob{m: m, maxW: a.thumbPx()}:
+		case a.offlineCoverJobs <- offlineCoverJob{m: m, maxW: want}:
 			m.requested = true
+			m.coverPending++
+			m.coverPx = want
 		default:
 		}
 		return
@@ -543,8 +564,10 @@ func (a *app) wantCover(m *manga) {
 		return
 	}
 	select {
-	case a.coverJobs <- coverJob{m: m, src: m.coverSrc(), maxW: a.thumbPx()}:
+	case a.coverJobs <- coverJob{m: m, src: m.coverSrc(), maxW: want}:
 		m.requested = true
+		m.coverPending++
+		m.coverPx = want
 	default:
 	}
 }
