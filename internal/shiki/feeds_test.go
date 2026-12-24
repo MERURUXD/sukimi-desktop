@@ -358,3 +358,186 @@ func TestWatchClosesOldSSEStreamOnStatusFailure(t *testing.T) {
 		return runtime.NumGoroutine() <= baseGoroutines+2
 	})
 }
+
+// A wake signal must tear down an idle/half-open SSE stream immediately without waiting for backoff,
+// establish a fresh stream, and emit ChangedAll so events missed during sleep are reconciled.
+func TestWatchReconnectsImmediatelyOnWakeSignal(t *testing.T) {
+	var sseActive, sseTotal atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/events":
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(": connected\n\n"))
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+			sseTotal.Add(1)
+			sseActive.Add(1)
+			defer sseActive.Add(-1)
+			<-r.Context().Done()
+		case "/api/v1/library/update":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"running":[]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	se := sk.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
+	baseGoroutines := runtime.NumGoroutine()
+
+	var mu sync.Mutex
+	var lives []bool
+	var allChanges int
+	wake := make(chan struct{}, 1)
+	watch, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		se.Watch(watch, backend.Watcher{
+			Live: func(up bool) {
+				mu.Lock()
+				lives = append(lives, up)
+				mu.Unlock()
+			},
+			Job: func(backend.UpdateJob) {},
+			Changed: func(c backend.Change) {
+				if c.AllManga && c.Library {
+					mu.Lock()
+					allChanges++
+					mu.Unlock()
+				}
+			},
+			Reconnect: wake,
+		})
+	}()
+	t.Cleanup(func() {
+		stop()
+		<-done
+	})
+
+	waitFor(t, "initial SSE connection", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(lives) == 1 && lives[0] && sseTotal.Load() == 1 && sseActive.Load() == 1
+	})
+
+	start := time.Now()
+	wake <- struct{}{}
+
+	// Reconnect must happen immediately (well under retryFirst = 1s), closing the old stream and emitting ChangedAll.
+	deadline := time.Now().Add(700 * time.Millisecond)
+	for {
+		mu.Lock()
+		reconnected := slices.Equal(lives, []bool{true, false, true}) && allChanges == 1
+		mu.Unlock()
+		if reconnected && sseTotal.Load() == 2 && sseActive.Load() == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			mu.Lock()
+			gotLives, gotAll := slices.Clone(lives), allChanges
+			mu.Unlock()
+			t.Fatalf("wake did not reconnect SSE promptly (%v): lives=%v allChanges=%d sseTotal=%d sseActive=%d",
+				time.Since(start), gotLives, gotAll, sseTotal.Load(), sseActive.Load())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	stop()
+	<-done
+	waitFor(t, "all SSE connections closed after context cancel", func() bool {
+		return sseActive.Load() == 0
+	})
+	srv.Close()
+	waitFor(t, "goroutines return to baseline after shutdown", func() bool {
+		return runtime.NumGoroutine() <= baseGoroutines+2
+	})
+}
+
+// A wake signal arriving while Watch is backing off after a failed attempt must skip the remaining
+// backoff delay and reconnect immediately.
+func TestWatchWakeSignalSkipsBackoff(t *testing.T) {
+	var attempts, sseActive atomic.Int32
+	firstFailed := make(chan struct{}, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/events":
+			if attempts.Add(1) == 1 {
+				w.WriteHeader(http.StatusInternalServerError)
+				select {
+				case firstFailed <- struct{}{}:
+				default:
+				}
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(": connected\n\n"))
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+			sseActive.Add(1)
+			defer sseActive.Add(-1)
+			<-r.Context().Done()
+		case "/api/v1/library/update":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"running":[]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	se := sk.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
+	baseGoroutines := runtime.NumGoroutine()
+
+	var live atomic.Bool
+	wake := make(chan struct{}, 1)
+	watch, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		se.Watch(watch, backend.Watcher{
+			Live:      func(up bool) { live.Store(up) },
+			Job:       func(backend.UpdateJob) {},
+			Reconnect: wake,
+		})
+	}()
+	t.Cleanup(func() {
+		stop()
+		<-done
+	})
+
+	select {
+	case <-firstFailed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for initial failed SSE attempt")
+	}
+	// Let Watch enter its backoff timer select, then wake it.
+	time.Sleep(50 * time.Millisecond)
+	start := time.Now()
+	wake <- struct{}{}
+
+	deadline := time.Now().Add(600 * time.Millisecond)
+	for !live.Load() {
+		if time.Now().After(deadline) {
+			t.Fatalf("wake during backoff did not reconnect promptly (%v): attempts=%d", time.Since(start), attempts.Load())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	stop()
+	<-done
+	waitFor(t, "all SSE connections closed after context cancel", func() bool {
+		return sseActive.Load() == 0
+	})
+	srv.Close()
+	waitFor(t, "goroutines return to baseline after shutdown", func() bool {
+		return runtime.NumGoroutine() <= baseGoroutines+2
+	})
+}

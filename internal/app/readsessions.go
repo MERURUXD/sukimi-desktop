@@ -92,7 +92,7 @@ func (a *app) readingSeen(input bool) {
 		}
 		a.loadReading()
 		// The ID records the mode so pace estimates can tell paged from strip reading.
-		v = readsession.Start(readspeed.SessionID(readerMode(r)), id, p.total, now, a.front)
+		v = readsession.Start(readspeed.SessionID(readerMode(r)), id, p.total, now, a.readingActive())
 		if !input {
 			v.Continue(prev)
 		}
@@ -130,17 +130,23 @@ func readingPageCount(n int) int {
 	return n
 }
 
+func (a *app) readingActive() bool { return a.front && !a.systemAway() }
+
 // readingFront pauses and reports when the window loses focus, and resumes on return.
 func (a *app) readingFront(front bool) {
 	a.front = front
-	if front {
+	if front && a.systemSuspended && a.quitting == quitRunning {
+		a.onSystemResume()
+		return
+	}
+	if a.readingActive() {
 		a.readingResume()
 	} else {
 		a.readingPause()
 	}
 }
 
-// readingPause pauses the visit and reports when the window loses focus or the completion screen opens.
+// readingPause pauses the visit and reports when the window loses focus, the screen locks, the system suspends, or the completion screen opens.
 func (a *app) readingPause() {
 	v := a.reading.visit
 	if v == nil {
@@ -155,7 +161,7 @@ func (a *app) readingPause() {
 // If the gap made the old visit stale, end it and start a new one.
 func (a *app) readingResume() {
 	v := a.reading.visit
-	if v == nil || !a.front || a.reader != nil && a.reader.end != nil {
+	if v == nil || !a.readingActive() || a.reader != nil && a.reader.end != nil {
 		return
 	}
 	tick()
@@ -265,7 +271,7 @@ func (a *app) afterReading(fn func(sent bool)) {
 func (a *app) sendReading() {
 	st := &a.reading
 	rs, ok := a.conn.(backend.ReadingSessions)
-	if !ok || st.sending || st.unsupported || len(st.outbox) == 0 {
+	if !ok || a.systemSuspended || st.sending || st.unsupported || len(st.outbox) == 0 {
 		return
 	}
 	e, ctx := st.outbox[0], a.sessionCtx

@@ -238,28 +238,35 @@ type app struct {
 	readerEnteredFull bool   // Fullscreen was entered via a reader entry point and should be exited when leaving the reader.
 	readerTab         int    // Last open reader settings tab, restored when the panel reopens.
 	// Per-work reader settings on this device; readerScope selects what reader edits change (scopeWork or scopeGlobal).
-	prefs        *readerprefs.Store
-	readerScope  int
-	prefsConfirm bool   // Asking to make this work's settings the global defaults.
-	prefsDone    string // The last bulk action's result, shown in the panel footer until the next edit.
-	windowAway   bool   // The window is minimized or hidden to the tray.
-	touchBar     *touchBarLink
-	barHomeID    int
-	barChapterID int
-	barBlocked   bool
-	barPreview   *ui.Signal[string]
-	barSearch    *ui.Signal[bool]
-	entry        string // Entry point used to open the reader.
-	entryOrder   int
-	entryPos     ui.Point
-	entryHasPos  bool
-	doors        map[string]readerDoor
-	focusTargets map[string]focusEntry
-	focusSeq     map[string]int
-	pendingFocus *focusRequest
-	motion       *readerMotion
-	reduceMotion bool         // Cache the preference each frame because click handlers cannot read Context.
-	afterClick   func(func()) // Tests hold page turns pending double-click detection; nil uses the normal double-click timer.
+	prefs             *readerprefs.Store
+	readerScope       int
+	prefsConfirm      bool   // Asking to make this work's settings the global defaults.
+	prefsDone         string // The last bulk action's result, shown in the panel footer until the next edit.
+	windowAway        bool   // The window is minimized or hidden to the tray.
+	windowHidden      bool   // The window is hidden or occluded (e.g. macOS Cmd+H or another Space).
+	systemLocked      bool   // The system screen is locked.
+	systemSuspended   bool   // The system is suspending or asleep.
+	resetDayTurn      func()
+	watchWake         chan struct{}
+	lastWakeReconnect time.Time
+	clock             func() time.Time // Optional test wall-clock override; nil uses the real/tester clock.
+	touchBar          *touchBarLink
+	barHomeID         int
+	barChapterID      int
+	barBlocked        bool
+	barPreview        *ui.Signal[string]
+	barSearch         *ui.Signal[bool]
+	entry             string // Entry point used to open the reader.
+	entryOrder        int
+	entryPos          ui.Point
+	entryHasPos       bool
+	doors             map[string]readerDoor
+	focusTargets      map[string]focusEntry
+	focusSeq          map[string]int
+	pendingFocus      *focusRequest
+	motion            *readerMotion
+	reduceMotion      bool         // Cache the preference each frame because click handlers cannot read Context.
+	afterClick        func(func()) // Tests hold page turns pending double-click detection; nil uses the normal double-click timer.
 	// inflight counts tasks started by later whose result has not yet returned to the UI thread.
 	// Tests cannot advance the virtual clock faster than real time while waiting for those results, or toolbar and toast timers can fire first.
 	inflight        atomic.Int32
@@ -429,6 +436,7 @@ func (a *app) resetSession() {
 	a.holdOpenChapters()
 	a.resuming = nil // The pending detail belongs to the old session: drop it from liveDetails. Session cancellation already stops its requests.
 	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices, a.heldFeeds = false, false, nil, nil, nil
+	a.watchWake, a.lastWakeReconnect = nil, time.Time{}
 	a.outage, a.probingOutage = false, false
 	a.libraryStale = false
 	a.dropMotion()
@@ -597,8 +605,14 @@ func (a *app) view() {
 	modalCounters[c] = modalCount
 	ui.Watch(modalCount.Get, func(n, _ int) { a.modalCount = n })
 	ui.OnCleanup(func() { delete(modalCounters, c); a.modalCount = 0 })
-	a.now = c.Now()
-	tick = func() { a.now = c.Now() }
+	currentNow := func() time.Time {
+		if a.clock != nil {
+			return a.clock()
+		}
+		return c.Now()
+	}
+	a.now = currentNow()
+	tick = func() { a.now = currentNow() }
 	a.reduceMotion = ui.Untrack(func() bool { return c.Preferences().ReduceMotion })
 	// SetThemes continues to track system light/dark mode; SetTheme would pin one theme.
 	// Replace the themes when glassRev changes to repaint untouched elements. Glass reads global settings at draw time,
@@ -619,11 +633,14 @@ func (a *app) view() {
 		a.reduceMotion = v
 	})
 	active, hidden := c.WindowActive(), c.WindowHidden()
+	ui.Watch(hidden.Get, func(h, _ bool) {
+		a.setWindowHidden(h)
+	})
 	ui.Watch(func() bool { return active.Get() && !hidden.Get() }, func(front, _ bool) {
 		a.readingFront(front)
 	})
 	ui.Watch(epoch.Get, func(_, _ int) {
-		a.now = c.Now()
+		a.now = currentNow()
 		a.downloadFeedback()
 		a.outageFeedback()
 		a.widgetsFeedback()
@@ -632,8 +649,29 @@ func (a *app) view() {
 	})
 	// Refresh at midnight: relative day labels, date groups, and the Home week start read a.now through revision-based bindings.
 	// Without the refresh, an open page would keep using the date on which it was mounted.
+	var cancelDayTurn func()
 	var dayTurn func()
-	dayTurn = func() { c.After(localDay(c.Now()).AddDate(0, 0, 1).Sub(c.Now()), act(dayTurn)) }
+	dayTurn = func() {
+		if cancelDayTurn != nil {
+			cancelDayTurn()
+			cancelDayTurn = nil
+		}
+		now := currentNow()
+		a.now = now
+		wait := localDay(now).AddDate(0, 0, 1).Sub(now)
+		if wait <= 0 {
+			wait = time.Second
+		}
+		cancelDayTurn = c.After(wait, act(dayTurn))
+	}
+	a.resetDayTurn = dayTurn
+	ui.OnCleanup(func() {
+		if cancelDayTurn != nil {
+			cancelDayTurn()
+			cancelDayTurn = nil
+		}
+		a.resetDayTurn = nil
+	})
 	dayTurn()
 	// Revert the library removal prompt at its deadline without waiting for an unrelated redraw.
 	var disarm func()

@@ -66,6 +66,8 @@ type selfUpdate struct {
 	running     bool   // An Install goroutine has not reported back yet.
 	notified    string // The last version announced by a background check.
 	timer       *time.Timer
+	nextAt      time.Time     // Wall-clock target for the next scheduled background check.
+	nextWait    time.Duration // Scheduled wait bound for nextAt when re-arming after clock rollback.
 }
 
 func (c *config) updateChannel() string {
@@ -135,10 +137,29 @@ func (a *app) scheduleUpdateCheck(after time.Duration) {
 		u.timer.Stop()
 		u.timer = nil
 	}
+	u.nextAt, u.nextWait = time.Time{}, 0
 	if !a.devUpdates() || !a.cfg.updateAutoCheck() || a.quitting != quitRunning {
 		return
 	}
+	if after < 0 {
+		after = 0
+	}
+	u.nextAt = a.wallNow().Add(after)
+	u.nextWait = after
 	u.timer = time.AfterFunc(after, func() { a.post(a.backgroundUpdateCheck) })
+}
+
+func (a *app) resumeUpdateCheck() {
+	u := a.selfUpdate
+	if u == nil || u.nextAt.IsZero() || !a.devUpdates() || !a.cfg.updateAutoCheck() || a.quitting != quitRunning {
+		return
+	}
+	now := a.wallNow()
+	if !now.Before(u.nextAt) {
+		a.backgroundUpdateCheck()
+		return
+	}
+	a.scheduleUpdateCheck(min(u.nextAt.Sub(now), u.nextWait))
 }
 
 func (a *app) stopUpdates() {
@@ -147,6 +168,7 @@ func (a *app) stopUpdates() {
 			u.timer.Stop()
 			u.timer = nil
 		}
+		u.nextAt, u.nextWait = time.Time{}, 0
 		if u.cancel != nil {
 			u.cancel()
 		}

@@ -78,9 +78,10 @@ func (a *app) setKeepAwake(on bool) {
 	a.syncAwake()
 }
 
-// Keep the display awake only while an enabled reader is visible. Closing the window may hide it to the tray rather than stopping the reader.
+// Keep the display awake only while an enabled reader is visible and the system is unlocked and awake.
+// Closing the window may hide it to the tray rather than stopping the reader.
 func (a *app) syncAwake() {
-	want := a.reader != nil && a.screen == screenReader && a.cfg.keepAwake() && !a.windowAway
+	want := a.reader != nil && a.screen == screenReader && a.cfg.keepAwake() && !a.windowAway && !a.windowHidden && !a.systemAway()
 	switch {
 	case want && a.awakeRelease == nil && a.shell.keepAwake != nil:
 		a.awakeRelease = a.shell.keepAwake()

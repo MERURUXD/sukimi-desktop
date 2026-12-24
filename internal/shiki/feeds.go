@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/MERURUXD/shiki/api"
@@ -226,14 +227,24 @@ func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 	first := true
 	for ctx.Err() == nil {
 		c, epoch := s.conn()
-		err := s.watchOnce(ctx, c, w, &first, &wait)
+		err, woke := s.watchOnce(ctx, c, w, &first, &wait)
 		if errors.Is(s.fail(epoch, err), backend.ErrNoToken) {
 			return
 		}
+		if woke {
+			wait = retryFirst
+			continue
+		}
+		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return
-		case <-time.After(wait):
+		case <-w.Reconnect:
+			timer.Stop()
+			wait = retryFirst
+			continue
+		case <-timer.C:
 		}
 		wait = min(wait*2, retryMax)
 	}
@@ -241,12 +252,30 @@ func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 
 // watchOnce runs a single SSE subscription attempt under a dedicated cancellable context,
 // ensuring the underlying stream and scanner goroutine exit before Watch backs off or reconnects.
-func (s *Session) watchOnce(ctx context.Context, c *client.Client, w backend.Watcher, first *bool, wait *time.Duration) error {
+func (s *Session) watchOnce(ctx context.Context, c *client.Client, w backend.Watcher, first *bool, wait *time.Duration) (err error, woke bool) {
 	attemptCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	var wokeFlag atomic.Bool
+	if w.Reconnect != nil {
+		wakeDone := make(chan struct{})
+		defer func() {
+			cancel()
+			<-wakeDone
+			woke = wokeFlag.Load()
+		}()
+		go func() {
+			defer close(wakeDone)
+			select {
+			case <-w.Reconnect:
+				wokeFlag.Store(true)
+				cancel()
+			case <-attemptCtx.Done():
+			}
+		}()
+	}
 	events, err := c.Events(attemptCtx)
 	if err != nil {
-		return err
+		return err, false
 	}
 	defer func() {
 		cancel()
@@ -271,7 +300,7 @@ func (s *Session) watchOnce(ctx context.Context, c *client.Client, w backend.Wat
 	if time.Since(since) >= retryMax {
 		*wait = retryFirst
 	}
-	return err
+	return err, false
 }
 
 // follow handles events on one connection until it closes. The stream is already subscribed, so events can queue while status is fetched.
