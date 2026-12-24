@@ -156,13 +156,32 @@ func (a *app) pinFirst(list []*manga) []*manga {
 	return append(top, rest...)
 }
 
-// tab is a shelf in the library's tab bar.
+// tab is a shelf the user can switch the library to.
 type tab struct {
 	shelf bookshelf // The zero shelf stands for the whole library.
 	def   bool      // Works without a category.
 	count int
 }
 
+// name is the shelf's name, and the library's for the whole of it.
+func (t tab) name(m locales.Messages) string {
+	switch {
+	case t.def:
+		return m.LibraryDefaultCategory()
+	case t.shelf.key == allShelves:
+		return m.LibraryTitle()
+	}
+	return t.shelf.label(m)
+}
+
+func (t tab) icon() string {
+	if t.shelf.icon == "" {
+		return shelfIcon("")
+	}
+	return t.shelf.icon
+}
+
+// label is the shelf's name with its count.
 func (t tab) label(m locales.Messages) string {
 	switch {
 	case t.def:
@@ -201,7 +220,7 @@ func (a *app) tabs() []tab {
 	return out
 }
 
-// hidesNSFW reports whether the NSFW shelf stays out of the tab bar.
+// hidesNSFW reports whether the NSFW shelf stays out of the lists of shelves.
 func (a *app) hidesNSFW() bool { return a.nsfwHides() && !a.nsfwRevealed }
 
 // validateShelfKey returns to the whole library when the selected shelf is gone.
@@ -230,19 +249,38 @@ type shelfCache struct {
 	shelf   shelf
 	picking bool
 	held    bool
-	hides   bool // The NSFW tab is hidden.
 	visible []*manga
-	tabs    []tab
+}
+
+// tabCache keeps the shelves for the sidebar, which shows them on every page.
+type tabCache struct {
+	rev     shelfRev
+	sel     shelfKey
+	picking bool // Selecting can take grouped works apart (libraryShelfManga).
+	hides   bool // The NSFW shelf is hidden.
+	list    []tab
+}
+
+// shelfTabs lists the shelves to switch between, the whole library first, or nothing without any.
+func (a *app) shelfTabs() []tab {
+	now := tabCache{rev: a.shelfRev(), sel: a.shelf.key, picking: a.picking, hides: a.hidesNSFW()}
+	if old := a.tabCache; now.rev.library != 0 && old.rev == now.rev && old.sel == now.sel && old.picking == now.picking && old.hides == now.hides {
+		return old.list
+	}
+	a.validateShelfKey()
+	now.sel, now.list = a.shelf.key, a.tabs()
+	a.tabCache = now
+	return now.list
 }
 
 func (a *app) refreshShelf() {
-	rev, held, hides, old := a.shelfRev(), a.shelfHeld(), a.hidesNSFW(), a.cache
-	if rev.library != 0 && old.rev == rev && old.shelf == a.shelf && old.picking == a.picking && old.held == held && old.hides == hides {
+	rev, held, old := a.shelfRev(), a.shelfHeld(), a.cache
+	if rev.library != 0 && old.rev == rev && old.shelf == a.shelf && old.picking == a.picking && old.held == held {
 		return
 	}
 	a.validateShelfKey()
 	same := old.rev.library != 0 && old.shelf == a.shelf && old.picking == a.picking
-	next := shelfCache{rev: rev, shelf: a.shelf, picking: a.picking, held: held, hides: hides, tabs: a.tabs()}
+	next := shelfCache{rev: rev, shelf: a.shelf, picking: a.picking, held: held}
 	if same && held {
 		next.visible = a.heldCovers(old.visible)
 	} else {

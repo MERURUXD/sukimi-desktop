@@ -38,7 +38,10 @@ func Run() {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
-	var dial *connect.Dialer
+	var (
+		active *app
+		dial   *connect.Dialer
+	)
 	// A system widget URL can arrive before the window on cold start. Queue it and deliver it on the UI thread after window creation.
 	links := make(chan string, 8)
 	mygo.App.OnOpenURL(func(u string) {
@@ -62,6 +65,7 @@ func Run() {
 			a.dial = cfg.localDialer(dir)
 			a.widgets, reloadWidget = openWidgets(dir)
 		}
+		active = a
 		dial = a.dial
 		a.setAppearance = mygo.Theme.SetSource
 		a.sysLangs = mygo.App.PreferredLanguages()
@@ -237,11 +241,18 @@ func Run() {
 		prepareStorage(cfg, dir, func() { launch(dir, cfg, keys) })
 	})
 	err := mygo.App.Run()
-	if dial != nil {
-		stopLocal(dial)
-	}
+	shutdownAfterRun(active, dial)
 	if err != nil {
 		log.Fatal(err)
+	}
+}
+
+// shutdownAfterRun ensures the active session context is canceled before shutting down embedded Shiki,
+// even when the event loop exits without running finishQuit.
+func shutdownAfterRun(a *app, dial *connect.Dialer) {
+	a.stopSession()
+	if dial != nil {
+		stopLocal(dial)
 	}
 }
 

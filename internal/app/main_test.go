@@ -514,6 +514,13 @@ func (h *harness) typeInto(label, text string) {
 	typeKeys(h.tt, text)
 }
 
+// hasNamed reports whether an element has this accessible name. HasText does not
+// find a name put together from the texts inside, as a shelf's with its count.
+func (h *harness) hasNamed(name string) bool {
+	_, ok := h.tt.AccessNamed(name)
+	return ok
+}
+
 func (h *harness) click(label string) {
 	h.t.Helper()
 	if err := h.tt.Click(label); err != nil {
@@ -1020,8 +1027,8 @@ func TestLibraryCategoriesAndSearch(t *testing.T) {
 	// Fake library IDs modulo 3 determine category (zero goes to the default), and modulo 4 determines unread count.
 	following := zh.LibraryCategoryTab(4, "在追")
 	completed := zh.LibraryCategoryTab(4, "完结")
-	for _, tab := range []string{zh.LibraryAllTab(12), zh.LibraryCategoryTab(4, zh.LibraryDefaultCategory()), following, completed} {
-		if !h.tt.HasText(tab) {
+	for _, tab := range []string{zh.LibraryCategoryTab(4, zh.LibraryDefaultCategory()), following, completed} {
+		if !h.hasNamed(tab) {
 			t.Errorf("category %q is missing; visible text: %q", tab, h.tt.Texts())
 		}
 	}
@@ -1035,7 +1042,7 @@ func TestLibraryCategoriesAndSearch(t *testing.T) {
 			t.Errorf("unexpected title %s in Following", m.title)
 		}
 	}
-	h.click(zh.LibraryAllTab(12))
+	h.click(zh.NavLibrary())
 	h.until("All", func() bool { return len(h.a.visible) == 12 })
 	h.search("乙作者")
 	h.until("search by author", func() bool { return len(h.a.visible) == 4 })

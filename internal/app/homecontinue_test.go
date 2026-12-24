@@ -13,6 +13,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -182,7 +183,7 @@ func TestContinueShots(t *testing.T) {
 	save(h, "empty-half-dark-1100")
 }
 
-// When Also Reading has five works, exclude the current work. Small covers stay inside the card padding in both the narrowest half-width compact layout and the two-column layout.
+// When Also Reading has five works, exclude the current work. Small covers stay inside the card padding in both the narrowest half-width compact layout and the two-column layout, capping two-column thumbnails to what fits beside the action buttons.
 func TestHomeQueueMinisFitNarrowestCards(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -203,6 +204,15 @@ func TestHomeQueueMinisFitNarrowestCards(t *testing.T) {
 			card, _ := h.tt.Find(zh.HomeModuleContinue())
 			right := card.X + card.W - homeCardPad
 			cur := h.a.homePage.cur % len(h.a.homePage.reads)
+			wantShown := len(h.a.homePage.reads) - 1
+			if contTierFor(card.W) == contTwo {
+				g := plainGeoFor(card.W, contTwo, wantShown)
+				wantShown = contShelfMaxThumbs(g.infoW, zh, 1)
+				if wantShown <= 0 {
+					t.Fatalf("expected at least one thumbnail in narrowest two-column Chinese card (infoW=%v)", g.infoW)
+				}
+			}
+			otherIdx := 0
 			for i, x := range h.a.homePage.reads {
 				m := h.a.homeManga(x)
 				r, ok := h.tt.Find(zh.HomeSwitchManga(m.title))
@@ -212,6 +222,14 @@ func TestHomeQueueMinisFitNarrowestCards(t *testing.T) {
 					}
 					continue
 				}
+				if otherIdx >= wantShown {
+					if ok {
+						t.Errorf("In card %v, overflow title %s should be hidden beyond maxThumbs=%d, got %v", card, m.title, wantShown, r)
+					}
+					otherIdx++
+					continue
+				}
+				otherIdx++
 				if !ok || r.X < card.X || r.X+r.W > right || r.Y+r.H > card.Y+card.H {
 					t.Errorf("In card %v, title %s has its mini cover at %v (found=%v)", card, m.title, r, ok)
 				}
@@ -563,4 +581,123 @@ func TestHomeContinueCoverKeyboardAccess(t *testing.T) {
 			t.Errorf("activating spine button also opened detail page: %+v", h.a.detail.m)
 		}
 	})
+}
+
+func TestContShelfMaxThumbs(t *testing.T) {
+	for _, loc := range []string{"zh-Hans", "en"} {
+		msgs := locales.In(loc)
+		if got := contShelfMaxThumbs(120, msgs, 1); got != 0 {
+			t.Errorf("locale=%s narrow infoW=120 got %d, want 0", loc, got)
+		}
+		if got := contShelfMaxThumbs(plainGeoFor(816, contTwo, 4).infoW, msgs, 1); got != homeReads-1 {
+			t.Errorf("locale=%s wide contTwo cardW=816 got %d, want %d", loc, got, homeReads-1)
+		}
+		prev := -1
+		for cardW := float32(640); cardW < 1000; cardW += 4 {
+			got := contShelfMaxThumbs(plainGeoFor(cardW, contTwo, 4).infoW, msgs, 1)
+			if got < 0 || got > homeReads-1 {
+				t.Fatalf("locale=%s cardW=%v out of range: %d", loc, cardW, got)
+			}
+			if got < prev {
+				t.Fatalf("locale=%s cardW=%v decreased from %d to %d", loc, cardW, prev, got)
+			}
+			prev = got
+		}
+	}
+	// Enlarged text scale shrinks available room cleanly to 0 rather than returning negative counts.
+	if got := contShelfMaxThumbs(plainGeoFor(640, contTwo, 4).infoW, locales.In("en"), 1.5); got != 0 {
+		t.Errorf("en textScale=1.5 at cardW=640 got %d, want 0", got)
+	}
+}
+
+func TestHomeContinueTwoColumnThumbsDoNotOverlapDetails(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.Mangas, h.fake.Chapters = 9, 4
+	h.tt.Resize(1100, 720)
+	h.connect()
+	h.until("Home", h.homeLoaded)
+	if got := len(h.a.homePage.reads); got != homeReads {
+		t.Fatalf("Continue Reading has %d works, want %d", got, homeReads)
+	}
+
+	for _, loc := range []string{"zh-Hans", "en"} {
+		msgs := locales.In(loc)
+		h.tt.SetLocale(loc)
+		for _, dark := range []bool{false, true} {
+			h.tt.SetDark(dark)
+			themeName := "light"
+			if dark {
+				themeName = "dark"
+			}
+			for _, winW := range []float32{924, 980, 1100} {
+				name := loc + "/" + themeName + "/" + strconv.Itoa(int(winW)) + "x720"
+				t.Run(name, func(t *testing.T) {
+					h.tt.Resize(winW, 720)
+					h.tt.Frame()
+
+					card, ok := h.tt.Find(msgs.HomeModuleContinue())
+					if !ok {
+						t.Fatalf("missing Continue Reading card %q", msgs.HomeModuleContinue())
+					}
+					tier := contTierFor(card.W)
+					if tier != contTwo {
+						t.Fatalf("card width %v gave tier %v, want contTwo", card.W, tier)
+					}
+					g := plainGeoFor(card.W, tier, len(h.a.homePage.reads)-1)
+
+					cur := h.a.homePage.cur % len(h.a.homePage.reads)
+					lead := h.a.homeManga(h.a.homePage.reads[cur])
+					detailsLabel := msgs.HomeMangaDetails(lead.title)
+					var details ui.Rect
+					foundDetails := false
+					for _, a := range h.tt.AccessAll() {
+						if a.Role == ui.RoleButton && a.Name == detailsLabel && a.Bounds.H <= ctrlH+4 {
+							details = a.Bounds
+							foundDetails = true
+							break
+						}
+					}
+					if !foundDetails {
+						t.Fatalf("missing Details button %q", detailsLabel)
+					}
+
+					var shown []ui.Rect
+					for i, x := range h.a.homePage.reads {
+						if i == cur {
+							continue
+						}
+						m := h.a.homeManga(x)
+						if a, ok := h.tt.AccessByRole(ui.RoleButton, msgs.HomeSwitchManga(m.title)); ok {
+							shown = append(shown, a.Bounds)
+						}
+					}
+
+					if winW >= 1100 && len(shown) != homeReads-1 {
+						t.Errorf("wide two-column window (%v) showed %d thumbnails, want all %d", winW, len(shown), homeReads-1)
+					}
+					if len(shown) == 0 {
+						return
+					}
+
+					leftThumb := shown[0]
+					for _, r := range shown[1:] {
+						if r.X < leftThumb.X {
+							leftThumb = r
+						}
+					}
+					detailsRight := details.X + details.W
+					if detailsRight >= leftThumb.X {
+						t.Errorf("leftmost thumbnail %+v overlaps Details button %+v (overlap=%.1fpx, infoW=%.1f, shown=%d)",
+							leftThumb, details, detailsRight-leftThumb.X, g.infoW, len(shown))
+					}
+					infoRight := card.X + g.pad + g.infoW
+					for _, r := range shown {
+						if r.X < card.X+g.pad-0.5 || r.X+r.W > infoRight+0.5 {
+							t.Errorf("thumbnail %+v outside info column [%.1f..%.1f]", r, card.X+g.pad, infoRight)
+						}
+					}
+				})
+			}
+		}
+	}
 }

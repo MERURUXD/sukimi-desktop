@@ -1843,7 +1843,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 
 	view := a.readerStage(bg, func() {
 		ui.Box().Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) {
-			a.scale = p.Scale()
+			a.noteScale(p.Scale())
 			r.accelerated = p.Accelerated()
 		})
 		ui.DynamicOn(live(func() string {

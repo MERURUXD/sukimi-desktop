@@ -48,7 +48,14 @@ type shelfPicker struct {
 	tall map[shelfKey]bool // Rows that have had a note keep its room, so losing it moves nothing.
 
 	// Reasons for failed changes, shown on their rows. Creating a shelf uses the zero key.
-	failed map[shelfKey]func(locales.Messages) string
+	failed   map[shelfKey]func(locales.Messages) string
+	announce func(string)
+}
+
+func (p *shelfPicker) say(text string) {
+	if p.announce != nil && text != "" {
+		p.announce(text)
+	}
 }
 
 func (a *app) newShelfPicker(t shelfTargets) *shelfPicker {
@@ -62,18 +69,39 @@ func (a *app) newShelfPicker(t shelfTargets) *shelfPicker {
 	return p
 }
 
+func shelfTapAnnouncement(m locales.Messages, tap shelfTap) string {
+	n := len(tap.ids)
+	if n == 0 {
+		return ""
+	}
+	if tap.on {
+		return m.ShelfPut(n, tap.name)
+	}
+	return m.ShelfTaken(n, tap.name)
+}
+
 func (a *app) tapPickedShelf(p *shelfPicker, key shelfKey) {
 	delete(p.failed, key)
-	picked, _ := a.bookshelf(key)
-	name := picked.label(a.messages())
-	a.tapShelf(key, p.shelfTargets, func(on bool, err error) {
+	a.tapShelf(key, p.shelfTargets, func(tap shelfTap, said bool, err error) {
+		if err == nil {
+			if !said && p.isOpen() {
+				p.say(shelfTapAnnouncement(a.messages(), tap))
+			}
+			return
+		}
 		_, ok := a.bookshelf(key)
 		if !ok || !p.isOpen() {
-			a.failShelfTap(shelfTap{key: key, name: name, on: on}, err)
+			a.failShelfTap(tap, err)
 			return
 		}
 		p.failed[key] = func(m locales.Messages) string {
 			return errorDetail(m, err)
+		}
+		m := a.messages()
+		if tap.on {
+			p.say(m.ShelfPutFailed(tap.name, errorDetail(m, err)))
+		} else {
+			p.say(m.ShelfTakeFailed(tap.name, errorDetail(m, err)))
 		}
 	})
 }
@@ -82,6 +110,7 @@ func (a *app) createPickedShelf(p *shelfPicker) {
 	name := strings.TrimSpace(p.query)
 	if name == "" {
 		p.naming = true
+		p.say(a.messages().ShelfNewNeedsName())
 		return
 	}
 	if p.making != "" {
@@ -101,6 +130,8 @@ func (a *app) createPickedShelf(p *shelfPicker) {
 			a.fail(m.ShelfNewFailed(errorDetail(m, err)))
 		default:
 			p.failed[shelfKey{}] = func(m locales.Messages) string { return m.ShelfNewFailed(errorDetail(m, err)) }
+			m := a.messages()
+			p.say(m.ShelfNewFailed(errorDetail(m, err)))
 		}
 	})
 }
@@ -119,6 +150,7 @@ func (a *app) openShelfSettings() {
 // shelfRow is what a menu row shows besides the shelf's name and icon.
 type shelfRow struct {
 	on     bool
+	mixed  bool
 	note   string
 	action string // What a tap does, where a tick alone does not tell.
 	bad    bool
@@ -131,6 +163,7 @@ func (a *app) shelfRow(m locales.Messages, p *shelfPicker, key shelfKey) shelfRo
 	}
 	n := a.onShelfCount(b, p.shelfTargets)
 	row := shelfRow{on: len(p.ids) > 0 && n == len(p.ids)}
+	row.mixed = n > 0 && !row.on
 	switch {
 	case n > 0 && !row.on:
 		row.note = m.LibraryAlreadyInCategories(n)
@@ -247,7 +280,13 @@ type shelfMenuKeys struct {
 	step  func(d int)
 	enter func()
 	focus func()
+	tab   func(back bool)
 	input ui.Element // The search field, which has the focus.
+}
+
+type recentChip struct {
+	el  ui.Element
+	tap func()
 }
 
 // shelfMenuBody fills a menu panel. dismiss closes the menu, and repeats
@@ -255,21 +294,46 @@ type shelfMenuKeys struct {
 func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Point, bool) bool) shelfMenuKeys {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	p.announce = c.Announce
 	hi := ui.NewSignal(p.hi)
 	ring := ui.NewSignal(false) // Focus stays in the search field, so keyboard moves draw their own ring.
+	onChip := ui.NewSignal(false)
+	var rows []ui.Element
+	var taps []func()
+	var chips []recentChip
+	var search ui.Element
+	chipFocused := func() bool {
+		return slices.ContainsFunc(chips, func(ch recentChip) bool { return ch.el.Valid() && ch.el.Focused() })
+	}
+	syncActive := func() {
+		if !search.Valid() {
+			return
+		}
+		if i := hi.Peek(); i >= 0 && i < len(rows) && rows[i].Valid() && !onChip.Peek() && !chipFocused() {
+			search.ActiveDescendant(rows[i])
+		} else {
+			search.ActiveDescendant(ui.Element{})
+		}
+	}
 	setHi := func(i int, byKey bool) {
 		p.hi = i
 		hi.Set(i)
 		ring.Set(byKey && i >= 0)
+		syncActive()
 	}
-	var rows []ui.Element
-	var taps []func()
-	var search ui.Element
+	clearActive := func() {
+		onChip.Set(true)
+		syncActive()
+	}
 	keys := shelfMenuKeys{
 		step: func(d int) {
 			n, i := len(taps), hi.Peek()
 			if n == 0 {
 				return
+			}
+			onChip.Set(false)
+			if search.Valid() && !search.Focused() {
+				search.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 			if i < 0 && d < 0 {
 				i = n
@@ -281,6 +345,12 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 			}
 		},
 		enter: func() {
+			for _, ch := range chips {
+				if ch.el.Valid() && ch.el.Focused() {
+					ch.tap()
+					return
+				}
+			}
 			if i := hi.Peek(); i >= 0 && i < len(taps) {
 				taps[i]()
 			}
@@ -288,6 +358,39 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 		focus: func() {
 			if search.Valid() {
 				search.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		},
+		tab: func(back bool) {
+			var order []ui.Element
+			if search.Valid() {
+				order = append(order, search)
+			}
+			for _, ch := range chips {
+				if ch.el.Valid() {
+					order = append(order, ch.el)
+				}
+			}
+			if len(order) == 0 {
+				return
+			}
+			cur := slices.IndexFunc(order, func(el ui.Element) bool { return el.Focused() })
+			var next int
+			switch {
+			case cur < 0 && back:
+				next = len(order) - 1
+			case cur < 0:
+				next = 0
+			case back:
+				next = (cur - 1 + len(order)) % len(order)
+			default:
+				next = (cur + 1) % len(order)
+			}
+			if next > 0 {
+				clearActive()
+				order[next].Focus(ui.FocusOptions{FocusVisible: true})
+				order[next].ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+			} else {
+				order[next].Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
 			}
 		},
 	}
@@ -298,8 +401,16 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 		ui.Column().Style(s.Padding(menuPad-1, menuPad-1, 0, menuPad-1), s.NoShrink(true)).Children(func() {
 			row, in := kitTextInput(&p.query, kitInputOpts{Search: true, Label: m.ShelfSearch(), Placeholder: m.ShelfSearch()})
 			row.Style(s.Radius(menuItemR))
+			in.Role(ui.RoleComboBox).HasPopup(ui.PopupMenu).Expanded(true)
+			in.AutoComplete(ui.AutoCompleteList)
 			in.AutoFocus()
 			in.OnSubmit(func() { keys.enter() })
+			in.OnFocus(func(focused bool) {
+				if focused {
+					onChip.Set(false)
+					syncActive()
+				}
+			})
 			search = in.Element
 		})
 		last := p.query
@@ -316,21 +427,29 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 			}
 			setHi(i, true)
 		})
+		noMatch := false
 		menuScrollbar(ui.ScrollView().Style(s.Shrink(1)), menuPad-1).Children(func() {
-			ui.Column().Role(ui.RoleMenu).Label(m.ShelfPutOn()).Style(s.Padding(menuPad - 1)).Children(func() {
+			menuList := ui.Column().Role(ui.RoleMenu).Label(m.ShelfPutOn()).Style(s.Padding(menuPad - 1))
+			search.Controls(menuList)
+			menuList.Children(func() {
 				ui.Show(live(func() bool { return len(p.recent) > 0 && strings.TrimSpace(p.query) == "" }), func() {
-					a.recentShelfChips(p, keys.focus)
+					chips = a.recentShelfChips(p, keys.focus, clearActive)
+					ui.OnCleanup(func() {
+						chips = nil
+						onChip.Set(false)
+						syncActive()
+					})
 				})
 				ui.DynamicOn(live(func() string { return fmt.Sprintf("%#v", a.shelfMenuItems(m, p)) }), func(string) {
 					rows, taps = nil, nil
 					add := func(key, label string, tap func(), fill func(hot func() bool)) ui.Element {
 						i := len(taps)
-						hot := func() bool { return hi.Get() == i }
+						hot := func() bool { return !onChip.Get() && hi.Get() == i }
 						var at ui.Point
 						var pressed bool
 						tap = act(tap)
 						taps = append(taps, tap)
-						row := ui.ButtonBase().Key(key).Label(label).TabStop(false).Style(
+						row := ui.ButtonBase().Key(key).Label(label).TabStop(false).AccessSelected(hot).Style(
 							s.MinHeight(menuItemH), s.Padding(5, menuRowX), s.Gap(menuRowX), s.Radius(menuItemR), s.Align(s.Center), s.Justify(s.Start),
 							s.Background(func() s.Color {
 								if hot() {
@@ -367,18 +486,22 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 						rows = append(rows, row)
 						return row
 					}
+					hasEmpty := false
 					for _, it := range a.shelfMenuItems(m, p) {
 						switch it.kind {
 						case shelfMenuCaption:
 							shelfMenuNote(it.label).Style(s.Padding(8, menuRowX, 4, menuRowX))
 						case shelfMenuEmpty:
-							shelfMenuNote(it.label).Style(s.FontSize(fontBody), s.Padding(8, menuRowX))
+							hasEmpty = true
+							shelfMenuNote(it.label).Role(ui.RoleStatus).Style(s.FontSize(fontBody), s.Padding(8, menuRowX))
 						case shelfMenuGap:
 							ui.Box().Style(s.Height(menuGap))
 						case shelfMenuShelf:
 							state := live(func() shelfRow { return a.shelfRow(m, p, it.key) })
 							add(it.key.String(), it.label, func() { a.tapPickedShelf(p, it.key) }, func(hot func() bool) { shelfMenuRowBody(p, it, state, hot) }).
+								Role(ui.RoleMenuItemCheckBox).
 								Checked(func() bool { return state().on }).
+								AccessMixed(func() bool { return state().mixed }).
 								Description(func() string {
 									st := state()
 									return joinNonEmpty(m.LibraryListSeparator(), st.note, st.action)
@@ -389,12 +512,18 @@ func (a *app) shelfMenuBody(p *shelfPicker, dismiss func(), repeats func(ui.Poin
 							add("manage-shelves", it.label, func() {
 								dismiss()
 								a.openShelfSettings()
-							}, func(hot func() bool) { shelfMenuLabel(iconSettings2, hot, it.label, 400, nil) })
+							}, func(hot func() bool) { shelfMenuLabel(iconSettings2, hot, it.label, 400, nil) }).Role(ui.RoleMenuItem)
 						}
 					}
 					if hi.Peek() >= len(taps) {
 						setHi(-1, false)
+					} else {
+						syncActive()
 					}
+					if hasEmpty && !noMatch && strings.TrimSpace(p.query) != "" {
+						p.say(m.ShelfNoMatch())
+					}
+					noMatch = hasEmpty
 				})
 			})
 		})
@@ -408,9 +537,10 @@ func shelfMenuNote[V ui.StringValue](text V) ui.Element {
 }
 
 // recentShelfChips offers the shelves used last as a shortcut to rows further down.
-func (a *app) recentShelfChips(p *shelfPicker, done func()) {
+func (a *app) recentShelfChips(p *shelfPicker, onPointerDone, onFocus func()) []recentChip {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	var out []recentChip
 	shelfMenuNote(m.ShelfRecent()).Style(s.Padding(6, menuRowX, 6, menuRowX))
 	ui.Row().Style(s.Gap(6), s.Wrap(true), s.Padding(0, menuRowX, 4, menuRowX)).Children(func() {
 		for _, key := range p.recent {
@@ -420,12 +550,29 @@ func (a *app) recentShelfChips(p *shelfPicker, done func()) {
 			}
 			on := live(func() bool { return a.shelfRow(m, p, key).on })
 			chip := filterChip(b.label(m), func() chipState { return chipIs(on())() }, chipOpts{})
-			chip.TabStop(false).OnClick(act(func() {
-				a.tapPickedShelf(p, key)
-				done()
-			}))
+			var pressed bool
+			tap := act(func() { a.tapPickedShelf(p, key) })
+			chip.OnFocus(func(focused bool) {
+				if focused {
+					onFocus()
+				}
+			})
+			chip.OnPointer(func(e ui.PointerEvent) {
+				if e.Kind == ui.PointerPress && e.Button == 0 {
+					pressed = true
+				}
+			})
+			chip.OnClick(func() {
+				tap()
+				if pressed {
+					pressed = false
+					onPointerDone()
+				}
+			})
+			out = append(out, recentChip{el: chip, tap: tap})
 		}
 	})
+	return out
 }
 
 // shelfMenuLabel draws the icon and name of a row, and its note underneath.
@@ -517,7 +664,7 @@ func (a *app) shelfMenuCreateRow(p *shelfPicker, it shelfMenuItem, add func(key,
 				})
 			})
 		})
-	}).Description(note)
+	}).Role(ui.RoleMenuItem).Description(note)
 }
 
 // shelfMenuButton opens the shelf menu from b, which grows into it.
@@ -530,8 +677,12 @@ func (a *app) shelfMenuButton(key string, b ui.Element, at s.Anchor, src popSour
 	})
 	var keys shelfMenuKeys
 	src.reopen, src.modal = m.press, true
-	src.onTab = func(bool) { keys.focus() }
-	popMorph(b, &m.open, &m.motion, src, menuR, func() ui.Placement { return morphPlacement(b, at) }, func(p ui.Element) {
+	src.onTab = func(back bool) {
+		if keys.tab != nil {
+			keys.tab(back)
+		}
+	}
+	popMorph(b, &m.open, &m.motion, src, menuR, func() ui.Placement { return morphPlacement(&m.motion, b, at) }, func(p ui.Element) {
 		p.Label(locales.In(c.Locale()).ShelfPutOn()).Style(s.Width(shelfMenuW), s.MaxHeight(shelfMenuMaxH))
 		ui.OnCleanup(func() {
 			if !m.open && m.motion.closed() && a.menus[key] == m {
@@ -573,8 +724,8 @@ func (a *app) shelfPanel(m, parent *popMenu) {
 			return true
 		})
 		// Without these the parent would act on keys pressed while nothing in the menu has focus.
-		panel.OverlayShortcut(0, ui.KeyTab, keys.focus)
-		panel.OverlayShortcut(ui.Shift, ui.KeyTab, keys.focus)
+		panel.OverlayShortcut(0, ui.KeyTab, func() { keys.tab(false) })
+		panel.OverlayShortcut(ui.Shift, ui.KeyTab, func() { keys.tab(true) })
 		panel.OverlayShortcut(0, ui.KeyDown, func() { keys.step(1) })
 		panel.OverlayShortcut(0, ui.KeyUp, func() { keys.step(-1) })
 		panel.OverlayShortcut(0, ui.KeyEnter, keys.enter)

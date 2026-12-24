@@ -20,6 +20,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 )
 
 // Fix read dates so running across midnight cannot move fixtures to a different day.
@@ -647,4 +649,129 @@ func TestHomeWeekDayColumnReportsChecked(t *testing.T) {
 	}
 	h.click(label(1))
 	h.until("switch to yesterday", func() bool { return slices.Equal(checked(), []int{1}) })
+}
+
+func TestHomeWeekHeaderFitsNarrowWidths(t *testing.T) {
+	heavyTest(t)
+	const (
+		longShelfID    = 42
+		emptyShelfID   = 43
+		longShelfName  = "Weekend Reading Collection"
+		emptyShelfName = "Empty Long Custom Shelf Name"
+	)
+	cases := []struct {
+		name    string
+		width   int
+		half    bool
+		locale  string
+		shelfID int
+	}{
+		{name: "full-860-zh", width: 860, locale: "zh-Hans", shelfID: longShelfID},
+		{name: "full-860-en", width: 860, locale: "en", shelfID: longShelfID},
+		{name: "half-1100-zh", width: 1100, half: true, locale: "zh-Hans", shelfID: longShelfID},
+		{name: "half-1100-en", width: 1100, half: true, locale: "en", shelfID: longShelfID},
+		{name: "half-1100-en-empty-shelf", width: 1100, half: true, locale: "en", shelfID: emptyShelfID},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := weekHarness(t, tc.width, 720)
+			h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
+			if tc.half {
+				h.a.cfg.Home = home.Layout{Size: map[string]home.Span{"week": home.Half}}
+			}
+			h.connect()
+			h.tt.SetLocale(tc.locale)
+			h.tt.Frame()
+			msgs := locales.In(tc.locale)
+			h.until("this week loaded", func() bool {
+				return h.weekLoaded() && h.a.marksReady(marks.Favorite) &&
+					h.tt.HasText(msgs.CommonSectionGroup(msgs.HomeModuleWeek()))
+			})
+			act(func() {
+				h.a.shelfDefs.loaded = true
+				h.a.shelfDefs.list = []backend.CategoryDetail{
+					{Category: backend.Category{ID: 1, Name: "Fav"}, Order: 1},
+					{Category: backend.Category{ID: longShelfID, Name: longShelfName}, Order: 2},
+					{Category: backend.Category{ID: emptyShelfID, Name: emptyShelfName}, Order: 3},
+				}
+				h.a.shelfDefs.rev++
+				if card := h.a.libraryCard(1); card != nil {
+					card.categories = append(card.categories, longShelfID)
+				}
+				h.a.setWeekShelf(shelfKey{kind: shelfCategory, id: int64(tc.shelfID)})
+			})()
+			h.tt.Advance(time.Second)
+			h.tt.Frame()
+
+			titleLabel := msgs.CommonSectionGroup(msgs.HomeModuleWeek())
+			bodyRect, ok := h.tt.Find(msgs.HomeModuleWeek())
+			if !ok {
+				t.Fatalf("missing week body %q; texts=%q", msgs.HomeModuleWeek(), h.tt.Texts())
+			}
+			cardRight := bodyRect.X + bodyRect.W - homeCardPad
+			wantTitleW := shapeText(msgs.HomeModuleWeek(), style.Of(style.FontSize(fontHead), style.FontWeight(600)), 0).Width
+			stats := home.WeekDayStats(h.a.weekLanes(h.a.homePage))[h.a.homePage.week.day]
+			checkHeader := func() {
+				t.Helper()
+				titleRect, ok := h.tt.Find(titleLabel)
+				if !ok {
+					t.Fatalf("missing week title %q; texts=%q", titleLabel, h.tt.Texts())
+				}
+				if titleRect.W < wantTitleW-1 {
+					t.Errorf("title crushed: got W=%.1f, want >= %.1f (rect=%v, cardRight=%.1f)", titleRect.W, wantTitleW-1, titleRect, cardRight)
+				}
+				pickerRect, ok := h.tt.Find(msgs.HomeWeekPickShelf())
+				if !ok {
+					t.Fatalf("missing shelf picker %q; texts=%q", msgs.HomeWeekPickShelf(), h.tt.Texts())
+				}
+				if pickerRect.X+pickerRect.W > cardRight+0.5 {
+					t.Errorf("shelf picker overflows card right: picker=%v cardRight=%.1f", pickerRect, cardRight)
+				}
+				if pickerRect.X < titleRect.X+titleRect.W-0.5 {
+					t.Errorf("shelf picker overlaps title: title=%v picker=%v", titleRect, pickerRect)
+				}
+				target := h.a.homePage.week.filter
+				if target == "" {
+					target = home.LaneUpdates
+				}
+				actionLabel := h.a.weekLaneAction(msgs, target)
+				actionRect, ok := h.tt.Find(actionLabel)
+				if !ok {
+					t.Fatalf("missing expand button %q; texts=%q", actionLabel, h.tt.Texts())
+				}
+				if actionRect.X+actionRect.W > cardRight+0.5 {
+					t.Errorf("expand button overflows card right: action=%v cardRight=%.1f", actionRect, cardRight)
+				}
+				for _, id := range []string{home.LaneFavorite, home.LaneUpdates, home.LaneRecent} {
+					if !slicesContainsLane(h.a.weekLanes(h.a.homePage), id) {
+						continue
+					}
+					lbl := msgs.HomeWeekFilterLabel(h.a.weekLaneFull(msgs, id), stats.For(id))
+					r, ok := h.tt.Find(lbl)
+					if !ok {
+						t.Errorf("missing legend chip %q; texts=%q", lbl, h.tt.Texts())
+						continue
+					}
+					if r.X+r.W > cardRight+0.5 {
+						t.Errorf("legend chip %q overflows card right: rect=%v cardRight=%.1f", lbl, r, cardRight)
+					}
+					if r.X < titleRect.X+titleRect.W-0.5 {
+						t.Errorf("legend chip %q overlaps title: title=%v chip=%v", lbl, titleRect, r)
+					}
+				}
+			}
+			checkHeader()
+
+			// Focusing a legend filter in narrow half-width must also keep the header inside cardRight.
+			if tc.half && tc.shelfID == longShelfID {
+				lbl := msgs.HomeWeekFilterLabel(h.a.weekLaneFull(msgs, home.LaneFavorite), stats.For(home.LaneFavorite))
+				h.click(lbl)
+				h.tt.MoveTo(ui.Point{X: 1, Y: 1})
+				h.tt.Advance(time.Second)
+				h.tt.Frame()
+				checkHeader()
+			}
+		})
+	}
 }

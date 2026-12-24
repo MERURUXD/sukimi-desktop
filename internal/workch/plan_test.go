@@ -31,7 +31,7 @@ func (w *world) update(primary int, missing []int, srcs ...Source) {
 			if c.Scanlator != "" {
 				name += "|" + c.Scanlator
 			}
-			r := Ref{s.Manga, c.ID}
+			r := Ref{Manga: s.Manga, Chapter: c.ID}
 			w.refs[name], w.names[r] = r, name
 		}
 	}
@@ -132,14 +132,14 @@ func TestPlanSingleSourceIsSourceOrder(t *testing.T) {
 
 	// Compare by source chapter ID to distinguish entries both named "第2话". Going backward also follows source order.
 	for i := range names {
-		at := Ref{1, 1001 + i}
+		at := Ref{Manga: 1, Chapter: 1001 + i}
 		p := Start(w.u, at)
 		n := PlanNext(w.u, p, at)
-		if i+1 < len(names) && (n.Kind != Go || n.Step.Ref != Ref{1, 1002 + i}) || i+1 == len(names) && n.Kind != End {
+		if i+1 < len(names) && (n.Kind != Go || n.Step.Ref != Ref{Manga: 1, Chapter: 1002 + i}) || i+1 == len(names) && n.Kind != End {
 			t.Errorf("Unexpected result after entry %d: %s", i, w.show(n))
 		}
 		prev, ok := PlanPrev(w.u, p, at)
-		if i > 0 && (!ok || prev.Ref != Ref{1, 1000 + i}) || i == 0 && ok {
+		if i > 0 && (!ok || prev.Ref != Ref{Manga: 1, Chapter: 1000 + i}) || i == 0 && ok {
 			t.Errorf("Unexpected result before entry %d: %v %v", i, prev, ok)
 		}
 	}
@@ -386,7 +386,7 @@ func TestPlanNoReentryAfterReunify(t *testing.T) {
 		a.Chapters = slices.Clone(a.Chapters)
 		a.Chapters[2].ID = 1099
 		w.update(1, nil, a)
-		if n := PlanNext(w.u, p, Ref{1, 1003}); w.show(n) != "A:第4话" {
+		if n := PlanNext(w.u, p, Ref{Manga: 1, Chapter: 1003}); w.show(n) != "A:第4话" {
 			t.Errorf("After Chapter 3's ID changed: %s, want Chapter 4 on A", w.show(n))
 		}
 	})
@@ -641,8 +641,8 @@ func TestRandomWalksNeverSkipOrRepeat(t *testing.T) {
 	}
 }
 
-// A random single-source walk visits the first version of each row in order and ends. If every row has one version, this is source order:
-// ambiguous entries with equal chapter number and split pattern stay on separate rows grouped at the first occurrence.
+// A random single-source walk visits the first version of each row in order and ends. Unambiguous single-version rows follow source order.
+// The shared alignment package checks grouping order for ambiguous versions.
 func TestRandomSingleSourceIsSourceOrder(t *testing.T) {
 	for seed := range uint64(300) {
 		r := rand.New(rand.NewPCG(seed, 2))
@@ -672,10 +672,10 @@ func TestRandomSingleSourceIsSourceOrder(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Fatalf("Seed %d: walked %v\nWant: %v", seed, got, want)
 		}
-		if single := !slices.ContainsFunc(s.Entries, func(e Entry) bool { return len(e.Versions) > 1 }); single {
+		if single := !slices.ContainsFunc(s.Entries, func(e Entry) bool { return len(e.Versions) > 1 || e.Match == Ambiguous }); single {
 			var order []Ref
-			for _, l := range profileOf(src).locals {
-				order = append(order, refs(l.chs)...)
+			for _, c := range src.Chapters {
+				order = append(order, Ref{Manga: src.Manga, Chapter: c.ID})
 			}
 			if !slices.Equal(got, order) {
 				t.Fatalf("Seed %d: one version per row, but walk order differs from source order", seed)
@@ -746,7 +746,7 @@ func TestPlanConflictAsksWhenStableMissing(t *testing.T) {
 func TestPlanPrevSkipsStepsOnPath(t *testing.T) {
 	a := source(1, "白饭喵喵", "第1话", "第2话", "第2话", "第2话", "第3话")
 	w := newWorld(t, 1, a)
-	v1, v2, v3 := Ref{1, 1002}, Ref{1, 1003}, Ref{1, 1004}
+	v1, v2, v3 := Ref{Manga: 1, Chapter: 1002}, Ref{Manga: 1, Chapter: 1003}, Ref{Manga: 1, Chapter: 1004}
 	p := Start(w.u, v2)
 	n := PlanNext(w.u, p, v2)
 	if n.Step.Ref != v3 {
@@ -798,13 +798,13 @@ func TestPlanKeepsEveryOldID(t *testing.T) {
 	a.Chapters[1].ID = 1099
 	w.update(1, nil, a)
 	s, ok := PlanPrev(w.u, p, w.ref("A:第3话"))
-	if !ok || s.Ref != (Ref{1, 1099}) {
+	if !ok || s.Ref != (Ref{Manga: 1, Chapter: 1099}) {
 		t.Fatalf("Unexpected backward step: %v", s.Ref)
 	}
 	p = p.Enter(w.u, s)
 	a.Chapters[1].ID = 1199
 	w.update(1, nil, a)
-	mid := Ref{1, 1099}
+	mid := Ref{Manga: 1, Chapter: 1099}
 	if n := PlanNext(w.u, p, mid); n.Step.Ref != w.ref("A:第3话") {
 		t.Errorf("Unexpected forward step: %s", w.show(n))
 	}

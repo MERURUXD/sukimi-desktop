@@ -81,6 +81,7 @@ type config struct {
 	// Both preferences are local-only and on by default, matching the web app. "off" disables either one.
 	LaterAutoRemove string `json:"laterAutoRemove,omitempty"`
 	FavoriteFirst   string `json:"favoriteFirst,omitempty"`
+	ShelvesFolded   bool   `json:"shelvesFolded,omitempty"` // The shelves in the sidebar are folded away.
 	// The shelves used last, offered first in the shelf menu. Local only.
 	ShelfRecents  *shelfRecents `json:"shelfRecents,omitempty"`
 	PinnedSources []string      `json:"pinnedSources,omitempty"`
@@ -105,6 +106,7 @@ type config struct {
 	GlassDark    *glassTuning `json:"glassDark,omitempty"`
 	GlassStyle   string       `json:"glassStyle,omitempty"`
 	GlassReflect string       `json:"glassReflect,omitempty"` // Enable Liquid Glass environment reflections by default; "off" disables them.
+	TopBlur      bool         `json:"topBlur,omitempty"`      // Blur content progressively as it scrolls under the top edge.
 	// Normalize the layout on read to handle old and invalid values.
 	Home home.Layout `json:"home,omitzero"`
 	// WeekShelf is the shelf each account's week view sets apart, by homeShelfScope.

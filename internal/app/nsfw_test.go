@@ -97,9 +97,7 @@ func TestNSFWSettingsToggleCategoryAndSource(t *testing.T) {
 	h := nsfwHarness(t, nil)
 	h.openSettings(zh.SettingsTabLook())
 	h.until("marking entry point", func() bool { return h.tt.HasText(zh.SettingsNSFWMarks()) })
-	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 300, false, 0)
-	h.tt.Frame()
-	h.clickSettingControl(zh.LibraryBlurNSFWCovers())
+	clickControl(h, zh.LibraryBlurNSFWCovers())
 	if h.a.cfg.nsfwBlur() {
 		t.Fatal("Blur toggle did not turn off")
 	}

@@ -32507,6 +32507,30 @@ func (msgs Messages) SettingsGlassReflectHint() string {
 	return Catalog.Format(msgs.locale, "settingsGlassReflectHint", nil)
 }
 
+// SettingsTopBlur says "顶部渐进模糊"
+// in the language the app shows.
+func SettingsTopBlur() string {
+	return Catalog.Say("settingsTopBlur", nil)
+}
+
+// SettingsTopBlur says "顶部渐进模糊"
+// in the language of msgs.
+func (msgs Messages) SettingsTopBlur() string {
+	return Catalog.Format(msgs.locale, "settingsTopBlur", nil)
+}
+
+// SettingsTopBlurHint says "内容滚到窗口顶部时逐渐模糊，关闭后只变淡"
+// in the language the app shows.
+func SettingsTopBlurHint() string {
+	return Catalog.Say("settingsTopBlurHint", nil)
+}
+
+// SettingsTopBlurHint says "内容滚到窗口顶部时逐渐模糊，关闭后只变淡"
+// in the language of msgs.
+func (msgs Messages) SettingsTopBlurHint() string {
+	return Catalog.Format(msgs.locale, "settingsTopBlurHint", nil)
+}
+
 // LabNavIcons says "图标"
 // in the language the app shows.
 func LabNavIcons() string {
@@ -39501,6 +39525,18 @@ func ShelfRestored(count int, name string) string {
 // in the language of msgs.
 func (msgs Messages) ShelfRestored(count int, name string) string {
 	return Catalog.Format(msgs.locale, "shelfRestored", map[string]any{"count": count, "name": name})
+}
+
+// ShelfPut says "{count, plural, =1 {已放进「{name}」} other {# 部已放进「{name}」}}"
+// in the language the app shows.
+func ShelfPut(count int, name string) string {
+	return Catalog.Say("shelfPut", map[string]any{"count": count, "name": name})
+}
+
+// ShelfPut says "{count, plural, =1 {已放进「{name}」} other {# 部已放进「{name}」}}"
+// in the language of msgs.
+func (msgs Messages) ShelfPut(count int, name string) string {
+	return Catalog.Format(msgs.locale, "shelfPut", map[string]any{"count": count, "name": name})
 }
 
 // ShelfTaken says "{count, plural, =1 {已移出「{name}」} other {# 部已移出「{name}」}}"

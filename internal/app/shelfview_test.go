@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -14,7 +13,7 @@ import (
 func (f *shelfFixture) tabs() []string {
 	f.a.refreshShelf()
 	var out []string
-	for _, t := range f.a.cache.tabs {
+	for _, t := range f.a.shelfTabs() {
 		out = append(out, t.label(zh))
 	}
 	return out
@@ -61,6 +60,28 @@ func TestTabsFollowTapsBeforeTheServer(t *testing.T) {
 	f.a.selectShelf(onSmart)
 	wantList(t, "covers of the smart shelf", f.covers(), []int{2})
 	wantList(t, "tabs after leaving", f.tabs(), []string{"全部 3", "稍后再看 1", "快追平 1"})
+}
+
+// Without work-level edits, selecting takes grouped works apart, and the sidebar with them.
+func TestTabsFollowSelectingOnOlderServers(t *testing.T) {
+	s := newShelfServer()
+	s.members[testWeeklyShelf] = []int{1, 2}
+	f := newShelfFixture(t, s)
+	a := f.a
+	a.workEditor = nil
+	if i := slices.IndexFunc(a.categories, func(c category) bool { return c.isDefault }); i < 0 {
+		a.categories = append(a.categories, category{id: a.defaultCategory(), isDefault: true})
+	}
+	card := *a.mangaByID(1)
+	card.work = &shelfWork{Work: backend.Work{ID: 1, PrimaryMangaID: 1, MangaIDs: []int{1, 3}}, primary: countOf(&card)}
+	a.shelfWorks = map[int]*manga{1: &card, 3: &card}
+	a.libraryRev++
+	grouped := []string{"全部 2", "周更 2"}
+	wantList(t, "grouped", f.tabs(), grouped)
+	a.togglePicking()
+	wantList(t, "selecting", f.tabs(), []string{"全部 3", "默认 1", "周更 2"})
+	a.togglePicking()
+	wantList(t, "after selecting", f.tabs(), grouped)
 }
 
 // Hiding NSFW works also keeps their shelf out of the tab bar until they are revealed.
@@ -277,36 +298,5 @@ func TestCoverLeavesShelfWhereItWas(t *testing.T) {
 	w.settle()
 	if len(w.a.coverMoves.gone) != 0 || len(w.a.visible) != 2 {
 		t.Fatalf("left behind %+v, showing %d", w.a.coverMoves.gone, len(w.a.visible))
-	}
-}
-
-// The thumb slides on when a tab appears, vanishes or changes its count.
-func TestTabThumbSurvivesNewTabs(t *testing.T) {
-	var m *capsuleMotion
-	names := ui.NewSignal("a 1|bbbb 2|c 3")
-	sel := 0
-	tt := ui.NewTester(func() {
-		m = newCapsuleMotion()
-		ui.DynamicOn(names.Get, func(v string) {
-			labels := strings.Split(v, "|")
-			capsuleTabsWith(&sel, capsuleTabsOpts{TrailingCount: true, Motion: m}, labels...)
-		})
-	}, 600, 200)
-	setPrefs(tt, ui.Preferences{TextScale: 1})
-	tt.Frame()
-	tt.Frame()
-	from := m.x.Peek()
-	sel = 1
-	names.Set("a 1|bbbb 12|c 3")
-	var way []float32
-	for range 90 {
-		tt.Advance(time.Second / 60)
-		tt.Frame()
-		if x := m.x.Peek(); len(way) == 0 || way[len(way)-1] != x {
-			way = append(way, x)
-		}
-	}
-	if len(way) < 5 || way[0] > from+10 || way[len(way)-1] < from+20 {
-		t.Fatalf("the thumb went from %v through %v; it should slide", from, way)
 	}
 }

@@ -1,13 +1,9 @@
 package app
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
-	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
 	"github.com/egoist/mygo/ui"
 )
@@ -99,33 +95,6 @@ func TestEmptySmartShelfOffersItsConditions(t *testing.T) {
 	w.settle()
 	if e := w.a.shelfEditor; e == nil || e.id != smart.key.id {
 		t.Fatalf("editor %+v", e)
-	}
-}
-
-// Tabs that scroll stop short of the button instead of passing under it.
-func TestLibraryShelfButtonClearsScrolledTabs(t *testing.T) {
-	w := libraryShelves(t)
-	for i := range 6 {
-		if _, err := w.s.Admin().CreateShelf(t.Context(), api.SaveShelf{Name: fmt.Sprintf("很长的虚构书架名 %d", i), Match: "all", Position: 10 + i, Rules: []api.ShelfRule{{Field: "unread", Op: "gte", Number: 0}}}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	act(w.a.loadLibrary)()
-	w.until("the shelves", func() bool { return !w.a.busy && len(w.a.cache.tabs) >= 7 })
-	w.tt.Resize(900, 700)
-	w.settle()
-	b, _ := w.tt.AccessNamed(zh.ShelfMenuButton())
-	search, _ := w.tt.AccessNamed(zh.LibrarySearch())
-	if b.Bounds.W < ctrlH || b.Bounds.X+b.Bounds.W > search.Bounds.X {
-		t.Fatalf("the button is at %+v, the search at %+v", b.Bounds, search.Bounds)
-	}
-	if dir := os.Getenv("SUKIMI_SHELF_SHOTS"); dir != "" {
-		savePreviewShot(t, w.tt, filepath.Join(dir, "lib-overflow.png"))
-	}
-	w.click(zh.ShelfMenuButton())
-	w.settle()
-	if !w.menuOpen("library-shelves") {
-		t.Fatal("a tab under the button took the click")
 	}
 }
 

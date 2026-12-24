@@ -151,9 +151,14 @@ func TestCoverAlreadyLoadedDoesNotFade(t *testing.T) {
 	if h.a.browse.open.items[0].image == nil {
 		t.Fatal("The cover was not cached in memory when the source was reopened")
 	}
-	h.tt.Frame()
-	h.tt.Frame() // The size binding updates after a frame. A fade would still be pending because the clock has not moved.
-	if h.tt.FrameRequested() {
+	// Mount the page alone: opening it from Browse has a transition of its own, which would hide a fade.
+	tt := ui.NewTesterWith(func() { h.a.sourceView(h.a.browse.open) }, testerW, 700, ui.TesterOptions{
+		Preferences: ui.Preferences{TextScale: 1},
+		Now:         testerNow(h.tt),
+	})
+	tt.Frame()
+	tt.Frame() // The size binding updates after a frame. A fade would still be pending because the clock has not moved.
+	if tt.FrameRequested() {
 		t.Error("A cover already available on entry should not fade in")
 	}
 }

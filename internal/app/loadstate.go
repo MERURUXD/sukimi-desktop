@@ -28,14 +28,14 @@ func errText(t *ui.Theme) style.Color {
 // Return the Retry button so callers can disable it.
 func failBlock(msg string, retry func()) ui.Element {
 	c := ui.Current()
-	ui.Text(msg).Style(style.FontSize(fontBody))
+	ui.Text(msg).Role(ui.RoleAlert).Style(style.FontSize(fontBody))
 	return softButton(locales.In(c.Locale()).CommonRetry()).OnClick(retry)
 }
 
 // failBlockCentered fits centered empty areas such as popovers or full-page loading views. Center each line of a multiline error.
 func failBlockCentered(msg string, retry func()) ui.Element {
 	c := ui.Current()
-	ui.Text(msg).Style(style.FontSize(fontBody), style.TextAlign(style.Center))
+	ui.Text(msg).Role(ui.RoleAlert).Style(style.FontSize(fontBody), style.TextAlign(style.Center))
 	return softButton(locales.In(c.Locale()).CommonRetry()).OnClick(retry)
 }
 
@@ -43,9 +43,9 @@ func failBlockCentered(msg string, retry func()) ui.Element {
 // Return the first element so each caller can set its own top margin.
 func emptyBlock(title, hint string) ui.Element {
 	if hint == "" {
-		return ui.Text(title).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
+		return ui.Text(title).Role(ui.RoleStatus).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
 	}
-	head := ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(600))
+	head := ui.Text(title).Role(ui.RoleStatus).Style(style.FontSize(fontTitle), style.FontWeight(600))
 	ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 	return head
 }
@@ -54,7 +54,7 @@ func emptyBlock(title, hint string) ui.Element {
 func pageProblem(msg string, retry func()) ui.Element {
 	c := ui.Current()
 	return ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-		ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.MinWidth(0), style.Shrink(1))
+		ui.Text(msg).Role(ui.RoleAlert).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.MinWidth(0), style.Shrink(1))
 		softButton(locales.In(c.Locale()).CommonRetry()).Style(style.NoShrink(true)).OnClick(retry)
 	})
 }
@@ -64,7 +64,7 @@ func problemLine(s string, retry func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Margin(8, 0, 0, 0)).Label(s).Children(func() {
-		ui.Text(s).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Shrink(1), style.MinWidth(0))
+		ui.Text(s).Role(ui.RoleAlert).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Shrink(1), style.MinWidth(0))
 		if retry != nil {
 			linkButton(m.CommonRetry(), retry)
 		}
@@ -76,7 +76,7 @@ func problemLine(s string, retry func()) {
 func cardProblem(msg, label string, retry func()) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	ui.Text(msg).Style(style.FontSize(fontSmall), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
+	ui.Text(msg).Role(ui.RoleAlert).Style(style.FontSize(fontSmall), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 	glassButton(ui.ButtonBase().Key(label).Label(label).Style(style.Height(ctrlH), style.Padding(0, 14), style.Radius(ctrlR), style.NoShrink(true)), t, false).
 		Children(func() {
 			glassText(locales.In(c.Locale()).CommonRetry()).Style(style.FontSize(fontBody), style.SingleLine(true))
