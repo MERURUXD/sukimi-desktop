@@ -3049,6 +3049,7 @@
   "settingsRestoreSheetTitle": "从备份恢复",
   "settingsRestoreStart": "开始恢复",
   "settingsRestoreTracking": "追踪",
+  "settingsRestoreUnconfirmed": "无法确认恢复是否已开始，服务端可能正在恢复。请先查看书库，再决定是否重试",
   "settingsRestoreUnopenable": "无法打开此文件",
   "settingsRightToLeft": "右到左",
   "settingsSave": "保存",

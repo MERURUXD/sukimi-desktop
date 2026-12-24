@@ -4,8 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"io"
+	"net/http"
+	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 
 	"github.com/MERURUXD/shiki/api"
@@ -48,10 +52,70 @@ func (c *confirmation) Options() backend.RestoreOptions { return c.opts }
 type restoreJob struct {
 	s     *Session
 	epoch int
-	id    string
+
+	mu sync.Mutex
+	id string // Empty until found if the answer to the import was lost.
+	// earlier lists the imports that existed before this one, and misses counts the lists it was not in.
+	earlier []string
+	misses  int
 }
 
-func (j *restoreJob) ID() string { return j.id }
+func (j *restoreJob) ID() string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.id
+}
+
+const jobBackupImport = "backup.import"
+
+// restoreLookups bounds how often a lost import is looked for. Shiki reads the file before it lists the job, so the first lists can lack it.
+const restoreLookups = 4
+
+var errRestoreNotListed = errors.New("server does not list the restore yet")
+
+// find returns the job's ID, looking it up if the answer to the import was lost. Shiki runs one import per account at a time.
+func (j *restoreJob) find(ctx context.Context) (string, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.id != "" {
+		return j.id, nil
+	}
+	ids, err := j.s.imports(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, id := range ids {
+		if !slices.Contains(j.earlier, id) {
+			j.id = id
+			return id, nil
+		}
+	}
+	if j.misses++; j.misses < restoreLookups {
+		return "", errRestoreNotListed
+	}
+	return "", backend.ErrNotFound
+}
+
+// imports lists the account's backup imports, newest first.
+func (s *Session) imports(ctx context.Context) ([]string, error) {
+	jobs, err := call(ctx, s, func(c *client.Client) ([]api.Job, error) { return c.Jobs(ctx) })
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, j := range jobs {
+		if j.Kind == jobBackupImport && !j.Shared {
+			ids = append(ids, j.ID)
+		}
+	}
+	return ids, nil
+}
+
+// unanswered reports whether a request may have been carried out although it failed: no reply arrived, or only a proxy's.
+func unanswered(err error) bool {
+	var ce *client.Error
+	return !errors.As(err, &ce) || ce.Status == http.StatusBadGateway || ce.Status == http.StatusGatewayTimeout
+}
 
 // CreateBackup exports the current account's library. The returned count is the number of manga omitted from the .tachibk file because their sources lack a Mihon ID.
 func (s *Session) CreateBackup(ctx context.Context, dst io.Writer) (int, error) {
@@ -103,6 +167,10 @@ func (s *Session) RestoreBackup(ctx context.Context, v backend.ValidatedBackup, 
 	if int64(len(data)) != vb.size || sha256.Sum256(data) != vb.sum {
 		return nil, backend.ErrBackupChanged
 	}
+	earlier, err := s.imports(ctx)
+	if err != nil {
+		return nil, err
+	}
 	job, err := call(ctx, s, func(c *client.Client) (api.Job, error) {
 		if a := cf.opts.SuwayomiAccount; a != nil {
 			return c.ImportBackupAs(ctx, data, int64(*a))
@@ -110,6 +178,9 @@ func (s *Session) RestoreBackup(ctx context.Context, v backend.ValidatedBackup, 
 		return c.ImportBackup(ctx, data)
 	})
 	if err != nil {
+		if ctx.Err() == nil && vb.epoch == s.current() && unanswered(err) {
+			return &restoreJob{s: s, epoch: vb.epoch, earlier: earlier}, nil // RestoreStatus finds out whether it started.
+		}
 		return nil, backupError(err)
 	}
 	return &restoreJob{s: s, epoch: vb.epoch, id: job.ID}, nil
@@ -120,7 +191,11 @@ func (s *Session) RestoreStatus(ctx context.Context, j backend.RestoreJob) (back
 	if job == nil || job.s != s || job.epoch != s.current() {
 		return backend.RestoreStatus{}, backend.ErrBackupSessionChanged
 	}
-	got, err := call(ctx, s, func(c *client.Client) (api.Job, error) { return c.Job(ctx, job.id) })
+	id, err := job.find(ctx)
+	if err != nil {
+		return backend.RestoreStatus{}, err
+	}
+	got, err := call(ctx, s, func(c *client.Client) (api.Job, error) { return c.Job(ctx, id) })
 	if err != nil {
 		return backend.RestoreStatus{}, err
 	}
