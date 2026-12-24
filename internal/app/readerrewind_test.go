@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
 )
@@ -484,5 +485,191 @@ func TestLookBackReturnSupersededClearsReturning(t *testing.T) {
 	h.until("entered chapter 5 page 1", func() bool { return h.chapterNow() == "第 5 话" && h.tt.HasText("1 / 5") })
 	if h.a.reader.rewind == nil {
 		t.Fatal("entering chapter 5 page 1 ended look-back prematurely after superseded return")
+	}
+}
+
+// Reopening at the original page during a look-back (resumeBack) and continuing
+// forward past the original page into the next chapter must dismiss resumeBack,
+// end the look-back, hide the top-bar return button, mark the original chapter
+// ended, and resume writing reading progress.
+func TestLookBackResumeBackAdvanceEndsRewind(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+	ch2, ch5, ch6 := apitest.ChapterID(2, 2), apitest.ChapterID(2, 5), apitest.ChapterID(2, 6)
+	act(func() { h.a.startRewind(step{h.a.reader.d, ch2}) })()
+	h.until("looking back at chapter 2", func() bool { return h.chapterNow() == "第 2 话" && h.a.reader.rewind != nil })
+
+	// Close and reopen chapter 5 at page 4 to enter resumeBack.
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("details", func() bool { return h.a.screen == screenMain })
+	h.settle()
+	h.click(rewindRow)
+	h.until("reopened at chapter 5 page 4 with resumeBack", func() bool {
+		return h.a.screen == screenReader && h.chapterNow() == "第 5 话" && h.tt.HasText("4 / 5") &&
+			h.a.reader.resume.kind == resumeBack && h.a.reader.rewind != nil
+	})
+	writesBefore := progressWrites(h)
+
+	// Advance forward past the original page (page 4 -> page 5) and into chapter 6.
+	h.pageDown(1)
+	h.until("page 5 ends look-back", func() bool {
+		return h.chapterNow() == "第 5 话" && h.tt.HasText("5 / 5") &&
+			h.a.reader.rewind == nil && h.a.reader.resume.kind == resumeNone
+	})
+	if h.tt.HasText(zh.ReaderRewindBackTo("第 5 话")) {
+		t.Fatal("top bar still shows return-to-origin button after advancing past original page")
+	}
+	if _, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); ok {
+		t.Fatal("persisted look-back was not dropped after advancing past original page")
+	}
+	if !h.a.reader.ended[step{h.a.reader.d, ch5}] {
+		t.Fatal("chapter 5 was not marked ended in r.ended after reaching its last page")
+	}
+
+	h.pageDown(1)
+	h.until("entered chapter 6 and wrote progress", func() bool {
+		return h.chapterNow() == "第 6 话" && h.a.reader.rewind == nil &&
+			h.fake.ChapterState(ch5).Read && progressWrites(h) > writesBefore
+	})
+	if h.a.reader.resume.kind != resumeNone {
+		t.Fatalf("resume.kind = %v, want resumeNone", h.a.reader.resume.kind)
+	}
+	if h.tt.HasText(zh.ReaderRewindBackTo("第 5 话")) {
+		t.Fatal("top bar still shows return-to-origin button in chapter 6")
+	}
+	h.pageDown(1)
+	h.until("chapter 6 progress saved", func() bool {
+		return h.fake.ChapterState(ch6).LastPage == 1
+	})
+}
+
+// When the original place is already on the last page of the chapter, reopening
+// into resumeBack and turning directly into the next chapter must end the
+// look-back before leaveChapter runs so the original chapter is marked read.
+func TestLookBackResumeBackLastPageCrossChapter(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 6, 5
+	at := time.Now().Add(-90 * 24 * time.Hour).Unix()
+	for k := 1; k <= 4; k++ {
+		h.fake.SetChapter(apitest.ChapterID(2, k), apitest.Chapter{Order: k, Name: "第 " + string(rune('0'+k)) + " 话", Read: true, LastReadAt: at - 100})
+	}
+	ch2, ch5, ch6 := apitest.ChapterID(2, 2), apitest.ChapterID(2, 5), apitest.ChapterID(2, 6)
+	h.fake.SetChapter(ch5, apitest.Chapter{Order: 5, Name: "第 5 话", LastPage: 4, LastReadAt: at})
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.until("the library", func() bool { return h.tt.HasText("虚构作品 2") })
+	act(func() {
+		if err := h.a.rewindStore().Put(h.a.rewindKey(), 2, rewind.Entry{
+			Origin: rewind.Spot{Manga: 2, Chapter: ch5, Page: 4, Name: "第 5 话"},
+			At:     rewind.Spot{Manga: 2, Chapter: ch2, Page: 0, Name: "第 2 话"},
+		}); err != nil {
+			t.Fatalf("seed rewindStore: %v", err)
+		}
+	})()
+	lastPageRow := zh.DetailChapterRowProgress("第 5 话", zh.DetailPageProgressUnknownTotal(5))
+	h.openReader("虚构作品 2", lastPageRow)
+	h.until("reopened at chapter 5 last page with resumeBack", func() bool {
+		return h.a.screen == screenReader && h.chapterNow() == "第 5 话" && h.tt.HasText("5 / 5") &&
+			h.a.reader.resume.kind == resumeBack && h.a.reader.rewind != nil
+	})
+	if h.fake.ChapterState(ch5).Read {
+		t.Fatal("chapter 5 should still be unread while resumeBack holds the look-back")
+	}
+	writesBefore := progressWrites(h)
+
+	// One forward turn crosses directly from chapter 5's last page into chapter 6.
+	h.pageDown(1)
+	h.until("crossed into chapter 6 with chapter 5 finished", func() bool {
+		return h.chapterNow() == "第 6 话" && h.a.reader.rewind == nil &&
+			h.a.reader.resume.kind == resumeNone && h.fake.ChapterState(ch5).Read &&
+			progressWrites(h) > writesBefore
+	})
+	if !h.a.reader.ended[step{h.a.reader.d, ch5}] {
+		t.Fatal("chapter 5 was not marked ended in r.ended when crossing from its last page")
+	}
+	if _, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); ok {
+		t.Fatal("persisted look-back was not dropped after crossing into chapter 6")
+	}
+	h.pageDown(1)
+	h.until("chapter 6 progress saved", func() bool {
+		return h.fake.ChapterState(ch6).LastPage == 1
+	})
+}
+
+// Jumping from a look-back chapter via the chapter list directly to a chapter
+// ahead of the original chapter must end the look-back without writing progress
+// for the looked-back chapter.
+func TestLookBackJumpAheadOfOriginEndsRewind(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+	ch2, ch6 := apitest.ChapterID(2, 2), apitest.ChapterID(2, 6)
+	unread(h, 2)
+	act(func() { h.a.startRewind(step{h.a.reader.d, ch2}) })()
+	h.until("looking back at chapter 2", func() bool { return h.chapterNow() == "第 2 话" && h.a.reader.rewind != nil })
+	h.settle()
+
+	act(func() { h.a.pickListed(step{h.a.reader.d, ch6}) })()
+	h.until("jumped to chapter 6 and ended look-back", func() bool {
+		return h.chapterNow() == "第 6 话" && h.a.reader.rewind == nil && h.a.reader.resume.kind == resumeNone
+	})
+	if _, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); ok {
+		t.Fatal("persisted look-back was not dropped after jumping ahead of origin")
+	}
+	if h.tt.HasText(zh.ReaderRewindBackTo("第 5 话")) {
+		t.Fatal("top bar still shows return-to-origin button after jumping ahead of origin")
+	}
+	if touched(h, ch2) {
+		t.Fatalf("jumping ahead from look-back wrote progress for chapter 2: %+v", h.fake.Writes())
+	}
+	h.pageDown(1)
+	h.until("chapter 6 progress saved", func() bool {
+		return h.fake.ChapterState(ch6).LastPage == 1
+	})
+}
+
+// Passive layout callbacks (input=false, scrolled=false) and backward paging
+// under resumeBack must not prematurely end the look-back.
+func TestLookBackResumeBackPassiveAndBackwardPreserved(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+	ch2 := apitest.ChapterID(2, 2)
+	act(func() { h.a.startRewind(step{h.a.reader.d, ch2}) })()
+	h.until("looking back at chapter 2", func() bool { return h.chapterNow() == "第 2 话" && h.a.reader.rewind != nil })
+
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("details", func() bool { return h.a.screen == screenMain })
+	h.settle()
+	h.click(rewindRow)
+	h.until("reopened with resumeBack", func() bool {
+		return h.a.screen == screenReader && h.chapterNow() == "第 5 话" &&
+			h.a.reader.resume.kind == resumeBack && h.a.reader.rewind != nil
+	})
+
+	// Passive trackProgress(false) without user scroll must keep resumeBack and rewind.
+	act(func() {
+		h.a.reader.scrolled = false
+		h.a.trackProgress(false)
+	})()
+	if h.a.reader.resume.kind != resumeBack || h.a.reader.rewind == nil {
+		t.Fatalf("passive callback altered state: resume=%v rewind=%+v", h.a.reader.resume.kind, h.a.reader.rewind)
+	}
+
+	// Turning backward within chapter 5 keeps both resumeBack and rewind.
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("turned back to page 3", func() bool { return h.tt.HasText("3 / 5") })
+	if h.a.reader.resume.kind != resumeBack || h.a.reader.rewind == nil {
+		t.Fatalf("backward page turn within origin chapter altered state: resume=%v rewind=%+v", h.a.reader.resume.kind, h.a.reader.rewind)
+	}
+
+	// Turning backward across into chapter 4 dismisses resumeBack but keeps rewind active.
+	h.tt.Key(0, ui.KeyPageUp)
+	h.tt.Key(0, ui.KeyPageUp)
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("turned back into chapter 4", func() bool { return h.chapterNow() == "第 4 话" })
+	if h.a.reader.resume.kind != resumeNone {
+		t.Fatalf("crossing backward into chapter 4 kept resume=%v, want resumeNone", h.a.reader.resume.kind)
+	}
+	if h.a.reader.rewind == nil {
+		t.Fatal("crossing backward into chapter 4 ended look-back")
 	}
 }
