@@ -40,12 +40,12 @@ type endSummary struct {
 }
 
 // endOf counts a unified chapter as read if any version is marked read, as in the detail view; it also counts the current finish provisionally.
-func (r *reader) endOf(last step) endSummary {
+func (r *reader) endOf(last step, unsaved bool) endSummary {
 	var e endSummary
 	for _, vs := range r.workChapters(last) {
 		there := slices.IndexFunc(vs, func(s step) bool { return !s.chapter().missing })
 		switch {
-		case slices.ContainsFunc(vs, func(s step) bool { return s == last && !r.unsaved.has(s.id) || s.chapter().read }):
+		case slices.ContainsFunc(vs, func(s step) bool { return s == last && !unsaved || s.chapter().read }):
 			e.read++
 		case there < 0:
 			// Do not count unread chapters if all versions are missing.
@@ -468,7 +468,7 @@ func (a *app) endView(e *readerEnd) {
 		})
 	}
 
-	sum := ui.NewMemo(live(func() endSummary { return r.endOf(e.last) }))
+	sum := ui.NewMemo(live(func() endSummary { return r.endOf(e.last, a.unsaved.has(e.last.id)) }))
 	stage.Children(func() {
 		a.readerThemed([]style.Attr{style.Align(style.Center)}, func() {
 			ink, muted, fill, _ := a.stripTone(ui.Untrack(c.Theme))
@@ -497,10 +497,10 @@ func (a *app) endView(e *readerEnd) {
 				})
 				// The hidden toolbar cannot show a progress write failure, so report it here.
 				ui.DynamicOn(live(func() string {
-					if len(r.unsaved.writes) == 0 {
+					if len(a.unsaved.writes) == 0 {
 						return ""
 					}
-					return m.ReaderProgressSaveFailed(errorDetail(m, r.unsaved.err))
+					return m.ReaderProgressSaveFailed(errorDetail(m, a.unsaved.err))
 				}), func(msg string) {
 					if msg != "" {
 						problemLine(msg, act(a.retryProgress))

@@ -92,6 +92,7 @@ func (a *app) markLibrary(ids []int, read bool) {
 			}
 			if result != nil {
 				for _, u := range result {
+					a.unsaved.forget(byManga[u.Manga])
 					a.saved(u, byManga[u.Manga], func(ch *chapter) {
 						ch.read = read
 						if !read {

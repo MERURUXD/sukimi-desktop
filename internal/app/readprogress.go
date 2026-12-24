@@ -56,7 +56,11 @@ func (a *app) progress() *progress.Syncer {
 				return nil, err
 			}
 			held = true
-			u, err := s.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()})
+			at := w.At
+			if at == 0 {
+				at = time.Now().Unix()
+			}
+			u, err := s.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: at})
 			if err != nil {
 				return nil, err
 			}
@@ -72,6 +76,7 @@ func (a *app) progress() *progress.Syncer {
 				switch {
 				case err == nil:
 					a.progressSaved(w.Chapter)
+					a.resendProgress(false) // The server is taking writes again.
 					at := a.now.Unix()
 					a.saved(res.(backend.Unread), []int{w.Chapter}, func(c *chapter) {
 						c.lastPage, c.lastReadAt = w.Page, at
@@ -128,16 +133,19 @@ func (a *app) keepUnsentProgress() {
 
 // progressFailed handles a write that neither the server nor a local copy
 // saved. If a newer write is still unsent, fold the read flag into it and
-// wait for that result. Otherwise retain the failure in the open reader, or
-// report it in a toast when the reader is closed.
+// wait for that result. Otherwise keep the write for resendProgress and report
+// it in the open reader, or in a toast when the reader is closed.
 func (a *app) progressFailed(w progress.Write, err error) {
 	if a.progress().Absorb(w) {
 		return
 	}
 	msg := a.messages().ReaderProgressSaveFailed(errorDetail(a.messages(), err))
+	if w.At == 0 {
+		w.At = time.Now().Unix()
+	}
+	a.unsaved.add(w, err)
 	if r := a.reader; r != nil {
 		r.notice = msg
-		r.unsaved.add(w, err)
 		return
 	}
 	a.fail(msg)
@@ -145,15 +153,14 @@ func (a *app) progressFailed(w progress.Write, err error) {
 
 // progressSaved discards a previous write failure for this chapter after the server or the offline copy saves its progress.
 func (a *app) progressSaved(chapter int) {
-	if r := a.reader; r != nil {
-		r.unsaved.take(chapter)
-	}
+	a.unsaved.take(chapter)
 }
 
 // setProgress supersedes an older failed write for the same chapter, but
 // preserves its read flag in the new write.
-func (a *app) setProgress(w progress.Write) {
-	if old, ok := a.reader.unsaved.take(w.Chapter); ok {
+func (a *app) setProgress(s step, w progress.Write) {
+	w.Manga, w.Chapter = s.d.m.id, s.id
+	if old, ok := a.unsaved.take(w.Chapter); ok {
 		w.Read = w.Read || old.Read
 	}
 	a.progress().Set(w)
@@ -163,9 +170,14 @@ func (a *app) setProgress(w progress.Write) {
 // A newer pending write or successful save removes the failure. The completion
 // screen uses this state to offer retry and avoid counting an unsaved finish
 // as read, even if a page turn already cleared the top-bar notice.
+// It outlives the reader but not the session: chapter IDs belong to the account.
 type unsavedProgress struct {
-	writes []progress.Write
-	err    error // Most recent write error.
+	writes  []progress.Write
+	err     error // Most recent write error.
+	sending bool  // resendProgress is reading the server's state.
+	// resent lists chapters already resent after another write succeeded. If that failed too, the next reconnect
+	// or an explicit retry tries again, not every page turn.
+	resent map[int]bool
 }
 
 func (u *unsavedProgress) add(w progress.Write, err error) {
@@ -183,6 +195,11 @@ func (u *unsavedProgress) take(chapter int) (progress.Write, bool) {
 	return w, true
 }
 
+// forget drops failures that an explicit mark has superseded.
+func (u *unsavedProgress) forget(chapters []int) {
+	u.writes = slices.DeleteFunc(u.writes, func(w progress.Write) bool { return slices.Contains(chapters, w.Chapter) })
+}
+
 func (u *unsavedProgress) has(chapter int) bool {
 	return slices.ContainsFunc(u.writes, func(w progress.Write) bool { return w.Chapter == chapter })
 }
@@ -190,13 +207,78 @@ func (u *unsavedProgress) has(chapter int) bool {
 // retryProgress resends the latest failed writes as-is. If they fail again,
 // progressFailed puts them back unless a newer write supersedes them.
 func (a *app) retryProgress() {
-	r, sync := a.reader, a.progress()
-	ws := r.unsaved.writes
-	r.unsaved = unsavedProgress{}
+	sync := a.progress()
+	ws := a.unsaved.writes
+	a.unsaved.writes = nil
 	for _, w := range ws {
 		sync.Set(w)
 	}
 	sync.Flush()
+}
+
+// resendProgress saves writes that failed earlier in the session, including those of chapters the reader has moved past.
+// Like offline replay, it reads the server's state first and only moves progress forward: another device may have read on.
+// It runs when the event stream reconnects (again) and, once per failed chapter, after another write succeeds.
+func (a *app) resendProgress(again bool) {
+	u := &a.unsaved
+	if again {
+		u.resent = nil
+	}
+	if a.conn == nil || u.sending || !slices.ContainsFunc(u.writes, func(w progress.Write) bool { return !u.resent[w.Chapter] }) {
+		return
+	}
+	u.sending = true
+	ws := slices.DeleteFunc(slices.Clone(u.writes), func(w progress.Write) bool { return u.resent[w.Chapter] })
+	s, ctx := a.conn, a.sessionCtx
+	a.later(func() func() {
+		type state struct {
+			page int
+			read bool
+		}
+		known, books := map[int]state{}, map[int]bool{}
+		for _, w := range ws {
+			if _, asked := books[w.Manga]; asked {
+				continue
+			}
+			d, err := s.MangaDetail(ctx, w.Manga, false)
+			books[w.Manga] = err == nil
+			if err != nil {
+				log.Printf("Could not check reading progress before resending it: %v", err)
+				continue
+			}
+			for _, c := range d.Chapters {
+				known[c.ID] = state{c.LastPage, c.Read}
+			}
+		}
+		return func() {
+			u.sending = false
+			if a.libraryWriting {
+				return // An explicit mark is in flight and decides these chapters.
+			}
+			sync := a.progress()
+			for _, w := range ws {
+				// Leave a write superseded meanwhile, or whose title could not be read, as it is.
+				if !books[w.Manga] || !slices.Contains(u.writes, w) {
+					continue
+				}
+				st, ok := known[w.Chapter]
+				if ok {
+					_, ok = replay(offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read}, st.read, st.page)
+				}
+				if !ok {
+					a.progressSaved(w.Chapter) // The server is already at or past this point, or no longer has the chapter.
+					continue
+				}
+				if u.resent == nil {
+					u.resent = map[int]bool{}
+				}
+				u.resent[w.Chapter] = true
+				u.take(w.Chapter)
+				sync.Set(w)
+			}
+			sync.Flush()
+		}
+	})
 }
 
 type progressManga struct {
@@ -385,8 +467,7 @@ func (a *app) trackProgress(input bool) {
 		sync.Clear(ch.id)
 		return
 	}
-	w.Chapter = ch.id
-	a.setProgress(w)
+	a.setProgress(r.cur, w)
 }
 
 type spot struct {
@@ -447,7 +528,7 @@ func (a *app) stripEnds() bool {
 			r.ended = map[step]bool{}
 		}
 		r.ended[s], added = true, true
-		a.setProgress(progress.Write{Chapter: s.id, Page: p.num, Read: true})
+		a.setProgress(s, progress.Write{Page: p.num, Read: true})
 	}
 	return added
 }
@@ -471,8 +552,7 @@ func (a *app) leaveChapter(from, to step) {
 			}
 			r.ended[from] = true
 		}
-		w.Chapter = from.id
-		a.setProgress(w)
+		a.setProgress(from, w)
 	}
 	sync.Flush()
 }
@@ -522,6 +602,7 @@ func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 				failed(err)
 				return
 			}
+			a.unsaved.forget(ids)
 			// A selection in the unified view can span sources. The server returns an unread count for each affected manga.
 			var mangas []int
 			for _, u := range unread {

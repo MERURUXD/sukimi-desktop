@@ -168,7 +168,6 @@ type reader struct {
 	ask           *routeAsk
 	notice        string
 	bookmarkError string
-	unsaved       unsavedProgress
 	// cross holds the current chapter transition and crossSeq changes on each replacement (readercross.go).
 	// ended records local completion from trackProgress or stripEnds for the completion notice, not server acknowledgment. miss holds a failed next-chapter prefetch.
 	// pushed is a pending advance from chapter end, including Continue Reading in strip mode. Leaving the end invalidates it (stillPushed).
