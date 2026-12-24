@@ -244,3 +244,17 @@ func TestSidebarSettingsVideo(t *testing.T) {
 		})
 	}
 }
+
+func TestSettingsOffset(t *testing.T) {
+	general, read, keys := settingsRoute{tab: tabGeneral}, settingsRoute{tab: "read"}, settingsRoute{tab: "read", page: pageReaderKeys}
+	for _, tc := range []struct {
+		from, to settingsRoute
+		x, y     float32
+	}{
+		{settingsRoute{}, read, 0, 0}, {read, read, 0, 0}, {general, read, 0, sideSlideOffset}, {read, general, 0, -sideSlideOffset}, {read, keys, sideSlideOffset, 0}, {keys, read, -sideSlideOffset, 0}, {keys, general, 0, -sideSlideOffset},
+	} {
+		if x, y := settingsOffset(tc.from, tc.to); x != tc.x || y != tc.y {
+			t.Errorf("%v -> %v offset (%v,%v), want (%v,%v)", tc.from, tc.to, x, y, tc.x, tc.y)
+		}
+	}
+}
