@@ -97,6 +97,11 @@ func readExtensionFile(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
+	if info, err := f.Stat(); err != nil {
+		return nil, err
+	} else if info.Size() > maxExtensionFile {
+		return nil, errExtensionFileTooLarge
+	}
 	module, err := io.ReadAll(io.LimitReader(f, maxExtensionFile+1))
 	if err != nil {
 		return nil, err
