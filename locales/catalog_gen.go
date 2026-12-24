@@ -1487,6 +1487,354 @@ func (msgs Messages) BrowseListSeparator() string {
 	return Catalog.Format(msgs.locale, "browseListSeparator", nil)
 }
 
+// LocalShelfTitle says "本地漫画"
+// in the language the app shows.
+func LocalShelfTitle() string {
+	return Catalog.Say("localShelfTitle", nil)
+}
+
+// LocalShelfTitle says "本地漫画"
+// in the language of msgs.
+func (msgs Messages) LocalShelfTitle() string {
+	return Catalog.Format(msgs.locale, "localShelfTitle", nil)
+}
+
+// LocalShelfAll says "全部"
+// in the language the app shows.
+func LocalShelfAll() string {
+	return Catalog.Say("localShelfAll", nil)
+}
+
+// LocalShelfAll says "全部"
+// in the language of msgs.
+func (msgs Messages) LocalShelfAll() string {
+	return Catalog.Format(msgs.locale, "localShelfAll", nil)
+}
+
+// LocalShelfFolders says "漫画文件夹"
+// in the language the app shows.
+func LocalShelfFolders() string {
+	return Catalog.Say("localShelfFolders", nil)
+}
+
+// LocalShelfFolders says "漫画文件夹"
+// in the language of msgs.
+func (msgs Messages) LocalShelfFolders() string {
+	return Catalog.Format(msgs.locale, "localShelfFolders", nil)
+}
+
+// LocalShelfRemote says "服务器目录"
+// in the language the app shows.
+func LocalShelfRemote() string {
+	return Catalog.Say("localShelfRemote", nil)
+}
+
+// LocalShelfRemote says "服务器目录"
+// in the language of msgs.
+func (msgs Messages) LocalShelfRemote() string {
+	return Catalog.Format(msgs.locale, "localShelfRemote", nil)
+}
+
+// LocalShelfPath says "服务器上的目录路径"
+// in the language the app shows.
+func LocalShelfPath() string {
+	return Catalog.Say("localShelfPath", nil)
+}
+
+// LocalShelfPath says "服务器上的目录路径"
+// in the language of msgs.
+func (msgs Messages) LocalShelfPath() string {
+	return Catalog.Format(msgs.locale, "localShelfPath", nil)
+}
+
+// LocalShelfAdd says "添加文件夹"
+// in the language the app shows.
+func LocalShelfAdd() string {
+	return Catalog.Say("localShelfAdd", nil)
+}
+
+// LocalShelfAdd says "添加文件夹"
+// in the language of msgs.
+func (msgs Messages) LocalShelfAdd() string {
+	return Catalog.Format(msgs.locale, "localShelfAdd", nil)
+}
+
+// LocalShelfAddRemote says "添加目录"
+// in the language the app shows.
+func LocalShelfAddRemote() string {
+	return Catalog.Say("localShelfAddRemote", nil)
+}
+
+// LocalShelfAddRemote says "添加目录"
+// in the language of msgs.
+func (msgs Messages) LocalShelfAddRemote() string {
+	return Catalog.Format(msgs.locale, "localShelfAddRemote", nil)
+}
+
+// LocalShelfScanAll says "全部重新扫描"
+// in the language the app shows.
+func LocalShelfScanAll() string {
+	return Catalog.Say("localShelfScanAll", nil)
+}
+
+// LocalShelfScanAll says "全部重新扫描"
+// in the language of msgs.
+func (msgs Messages) LocalShelfScanAll() string {
+	return Catalog.Format(msgs.locale, "localShelfScanAll", nil)
+}
+
+// LocalShelfScan says "重新扫描“{path}”"
+// in the language the app shows.
+func LocalShelfScan(path string) string {
+	return Catalog.Say("localShelfScan", map[string]any{"path": path})
+}
+
+// LocalShelfScan says "重新扫描“{path}”"
+// in the language of msgs.
+func (msgs Messages) LocalShelfScan(path string) string {
+	return Catalog.Format(msgs.locale, "localShelfScan", map[string]any{"path": path})
+}
+
+// LocalShelfRemove says "移除“{path}”"
+// in the language the app shows.
+func LocalShelfRemove(path string) string {
+	return Catalog.Say("localShelfRemove", map[string]any{"path": path})
+}
+
+// LocalShelfRemove says "移除“{path}”"
+// in the language of msgs.
+func (msgs Messages) LocalShelfRemove(path string) string {
+	return Catalog.Format(msgs.locale, "localShelfRemove", map[string]any{"path": path})
+}
+
+// LocalShelfConfirm says "移除"
+// in the language the app shows.
+func LocalShelfConfirm() string {
+	return Catalog.Say("localShelfConfirm", nil)
+}
+
+// LocalShelfConfirm says "移除"
+// in the language of msgs.
+func (msgs Messages) LocalShelfConfirm() string {
+	return Catalog.Format(msgs.locale, "localShelfConfirm", nil)
+}
+
+// LocalShelfKeep says "移除后将停止索引，原文件会保留。"
+// in the language the app shows.
+func LocalShelfKeep() string {
+	return Catalog.Say("localShelfKeep", nil)
+}
+
+// LocalShelfKeep says "移除后将停止索引，原文件会保留。"
+// in the language of msgs.
+func (msgs Messages) LocalShelfKeep() string {
+	return Catalog.Format(msgs.locale, "localShelfKeep", nil)
+}
+
+// LocalShelfEmpty says "还没有本地漫画"
+// in the language the app shows.
+func LocalShelfEmpty() string {
+	return Catalog.Say("localShelfEmpty", nil)
+}
+
+// LocalShelfEmpty says "还没有本地漫画"
+// in the language of msgs.
+func (msgs Messages) LocalShelfEmpty() string {
+	return Catalog.Format(msgs.locale, "localShelfEmpty", nil)
+}
+
+// LocalShelfFormats says "图片文件夹、ZIP 或 CBZ"
+// in the language the app shows.
+func LocalShelfFormats() string {
+	return Catalog.Say("localShelfFormats", nil)
+}
+
+// LocalShelfFormats says "图片文件夹、ZIP 或 CBZ"
+// in the language of msgs.
+func (msgs Messages) LocalShelfFormats() string {
+	return Catalog.Format(msgs.locale, "localShelfFormats", nil)
+}
+
+// LocalShelfOld says "请升级 Shiki 以管理本地漫画。"
+// in the language the app shows.
+func LocalShelfOld() string {
+	return Catalog.Say("localShelfOld", nil)
+}
+
+// LocalShelfOld says "请升级 Shiki 以管理本地漫画。"
+// in the language of msgs.
+func (msgs Messages) LocalShelfOld() string {
+	return Catalog.Format(msgs.locale, "localShelfOld", nil)
+}
+
+// LocalShelfDenied says "仅管理员可管理本地漫画。"
+// in the language the app shows.
+func LocalShelfDenied() string {
+	return Catalog.Say("localShelfDenied", nil)
+}
+
+// LocalShelfDenied says "仅管理员可管理本地漫画。"
+// in the language of msgs.
+func (msgs Messages) LocalShelfDenied() string {
+	return Catalog.Format(msgs.locale, "localShelfDenied", nil)
+}
+
+// LocalShelfDisabled says "服务器未启用本地漫画。"
+// in the language the app shows.
+func LocalShelfDisabled() string {
+	return Catalog.Say("localShelfDisabled", nil)
+}
+
+// LocalShelfDisabled says "服务器未启用本地漫画。"
+// in the language of msgs.
+func (msgs Messages) LocalShelfDisabled() string {
+	return Catalog.Format(msgs.locale, "localShelfDisabled", nil)
+}
+
+// LocalShelfLoadError says "无法读取目录列表"
+// in the language the app shows.
+func LocalShelfLoadError() string {
+	return Catalog.Say("localShelfLoadError", nil)
+}
+
+// LocalShelfLoadError says "无法读取目录列表"
+// in the language of msgs.
+func (msgs Messages) LocalShelfLoadError() string {
+	return Catalog.Format(msgs.locale, "localShelfLoadError", nil)
+}
+
+// LocalShelfDuplicate says "已添加这个文件夹"
+// in the language the app shows.
+func LocalShelfDuplicate() string {
+	return Catalog.Say("localShelfDuplicate", nil)
+}
+
+// LocalShelfDuplicate says "已添加这个文件夹"
+// in the language of msgs.
+func (msgs Messages) LocalShelfDuplicate() string {
+	return Catalog.Format(msgs.locale, "localShelfDuplicate", nil)
+}
+
+// LocalShelfAddError says "无法添加文件夹，请检查路径和读取权限。"
+// in the language the app shows.
+func LocalShelfAddError() string {
+	return Catalog.Say("localShelfAddError", nil)
+}
+
+// LocalShelfAddError says "无法添加文件夹，请检查路径和读取权限。"
+// in the language of msgs.
+func (msgs Messages) LocalShelfAddError() string {
+	return Catalog.Format(msgs.locale, "localShelfAddError", nil)
+}
+
+// LocalShelfRemoteError says "无法添加目录，请检查路径是否在服务器允许的范围内。"
+// in the language the app shows.
+func LocalShelfRemoteError() string {
+	return Catalog.Say("localShelfRemoteError", nil)
+}
+
+// LocalShelfRemoteError says "无法添加目录，请检查路径是否在服务器允许的范围内。"
+// in the language of msgs.
+func (msgs Messages) LocalShelfRemoteError() string {
+	return Catalog.Format(msgs.locale, "localShelfRemoteError", nil)
+}
+
+// LocalShelfRemoveError says "未能确认移除结果，请刷新目录列表。"
+// in the language the app shows.
+func LocalShelfRemoveError() string {
+	return Catalog.Say("localShelfRemoveError", nil)
+}
+
+// LocalShelfRemoveError says "未能确认移除结果，请刷新目录列表。"
+// in the language of msgs.
+func (msgs Messages) LocalShelfRemoveError() string {
+	return Catalog.Format(msgs.locale, "localShelfRemoveError", nil)
+}
+
+// LocalShelfOffline says "无法访问，请检查磁盘和读取权限后重新扫描。"
+// in the language the app shows.
+func LocalShelfOffline() string {
+	return Catalog.Say("localShelfOffline", nil)
+}
+
+// LocalShelfOffline says "无法访问，请检查磁盘和读取权限后重新扫描。"
+// in the language of msgs.
+func (msgs Messages) LocalShelfOffline() string {
+	return Catalog.Format(msgs.locale, "localShelfOffline", nil)
+}
+
+// LocalShelfFailed says "扫描失败，请检查目录后重试。"
+// in the language the app shows.
+func LocalShelfFailed() string {
+	return Catalog.Say("localShelfFailed", nil)
+}
+
+// LocalShelfFailed says "扫描失败，请检查目录后重试。"
+// in the language of msgs.
+func (msgs Messages) LocalShelfFailed() string {
+	return Catalog.Format(msgs.locale, "localShelfFailed", nil)
+}
+
+// LocalShelfScanning says "正在扫描"
+// in the language the app shows.
+func LocalShelfScanning() string {
+	return Catalog.Say("localShelfScanning", nil)
+}
+
+// LocalShelfScanning says "正在扫描"
+// in the language of msgs.
+func (msgs Messages) LocalShelfScanning() string {
+	return Catalog.Format(msgs.locale, "localShelfScanning", nil)
+}
+
+// LocalShelfDone says "{count, plural, other {已处理 {count} 项}}"
+// in the language the app shows.
+func LocalShelfDone(count int) string {
+	return Catalog.Say("localShelfDone", map[string]any{"count": count})
+}
+
+// LocalShelfDone says "{count, plural, other {已处理 {count} 项}}"
+// in the language of msgs.
+func (msgs Messages) LocalShelfDone(count int) string {
+	return Catalog.Format(msgs.locale, "localShelfDone", map[string]any{"count": count})
+}
+
+// LocalShelfBooks says "{count, plural, other {{count} 部漫画}}"
+// in the language the app shows.
+func LocalShelfBooks(count int) string {
+	return Catalog.Say("localShelfBooks", map[string]any{"count": count})
+}
+
+// LocalShelfBooks says "{count, plural, other {{count} 部漫画}}"
+// in the language of msgs.
+func (msgs Messages) LocalShelfBooks(count int) string {
+	return Catalog.Format(msgs.locale, "localShelfBooks", map[string]any{"count": count})
+}
+
+// LocalShelfPartial says "{count, plural, other {{count} 项失败}}"
+// in the language the app shows.
+func LocalShelfPartial(count int) string {
+	return Catalog.Say("localShelfPartial", map[string]any{"count": count})
+}
+
+// LocalShelfPartial says "{count, plural, other {{count} 项失败}}"
+// in the language of msgs.
+func (msgs Messages) LocalShelfPartial(count int) string {
+	return Catalog.Format(msgs.locale, "localShelfPartial", map[string]any{"count": count})
+}
+
+// LocalShelfRefresh says "刷新目录列表"
+// in the language the app shows.
+func LocalShelfRefresh() string {
+	return Catalog.Say("localShelfRefresh", nil)
+}
+
+// LocalShelfRefresh says "刷新目录列表"
+// in the language of msgs.
+func (msgs Messages) LocalShelfRefresh() string {
+	return Catalog.Format(msgs.locale, "localShelfRefresh", nil)
+}
+
 // BrowseLocalSource says "服务端本地文件夹中的漫画"
 // in the language the app shows.
 func BrowseLocalSource() string {

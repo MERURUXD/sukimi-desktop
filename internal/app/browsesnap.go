@@ -20,6 +20,12 @@ func browseSnapVersion(kind backend.Kind) string { return snapVersion(kind, brow
 // takeSources and takeExtensions accept lists and save successful results. Treat returned lists as immutable; set* only reads them.
 func (a *app) takeSources(b *browse, r []backend.Source, err error) {
 	b.setSources(r, err)
+	if err == nil {
+		a.syncLocalSource(b)
+	}
+	if b.pendingLocalSource && a.browse == b {
+		a.loadSources()
+	}
 	if a.search != nil {
 		a.searchSources(a.search) // Global search may be waiting for the source list.
 	}
@@ -64,6 +70,7 @@ func (a *app) showBrowseSnap(b *browse) {
 			}
 			if hasSrc {
 				b.applySourcesSnap(src)
+				a.syncLocalSource(b)
 			}
 			if hasExt {
 				b.applyExtensionsSnap(ext)

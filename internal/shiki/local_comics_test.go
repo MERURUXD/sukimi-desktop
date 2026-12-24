@@ -647,3 +647,75 @@ func TestLocalScanStatusEpochSnapshot(t *testing.T) {
 		t.Fatalf("expected exactly 1 job request, got %d", jobHits)
 	}
 }
+
+func TestLocalShelfResumeAfterRestart(t *testing.T) {
+	data, root := t.TempDir(), t.TempDir()
+	open := func(t *testing.T) *sk.Session {
+		t.Helper()
+		srv, err := shikiserver.New(t.Context(), shikiserver.Options{DataDir: data, Embedded: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := srv.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		se := sk.NewLocal(srv.Handler())
+		if err := se.Restore(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return se
+	}
+	var book, chapter int
+	if !t.Run("read", func(t *testing.T) {
+		se := open(t)
+		page := tinyPNG(t)
+		writeLocalFile(t, root, "Fiction/01.zip", makeCBZ(t, map[string][]byte{"1.png": page, "2.png": page, "10.png": page}))
+		r, err := se.AddLocalRoot(ctx, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		job, err := se.ScanLocalRoot(ctx, r.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st := pollLocalScan(t, se, job); st.Books != 1 {
+			t.Fatalf("scan: %+v", st)
+		}
+		list, err := se.Browse(ctx, backend.BrowseQuery{Source: findLocalSource(t, se).ID, Listing: backend.Popular})
+		if err != nil || len(list.Items) != 1 {
+			t.Fatalf("browse: %+v %v", list, err)
+		}
+		book = list.Items[0].ID
+		if _, err := se.AddToLibrary(ctx, book); err != nil {
+			t.Fatal(err)
+		}
+		d, err := se.MangaDetail(ctx, book, false)
+		if err != nil || len(d.Chapters) != 1 {
+			t.Fatalf("chapters: %+v %v", d, err)
+		}
+		chapter = d.Chapters[0].ID
+		pages, err := se.ChapterPages(ctx, chapter)
+		if err != nil || len(pages) != 3 {
+			t.Fatalf("pages: %v %v", pages, err)
+		}
+		if _, err := se.SaveProgress(ctx, backend.Progress{Chapter: chapter, Page: 1, At: time.Now().Unix()}); err != nil {
+			t.Fatal(err)
+		}
+	}) {
+		return
+	}
+	se := open(t)
+	d, err := se.MangaDetail(ctx, book, false)
+	if err != nil || len(d.Chapters) != 1 || d.Chapters[0].ID != chapter || d.Chapters[0].LastPage != 1 {
+		t.Fatalf("resume: %+v %v", d, err)
+	}
+	pages, err := se.ChapterPages(ctx, chapter)
+	if err != nil || len(pages) != 3 {
+		t.Fatalf("pages after restart: %v %v", pages, err)
+	}
+	if _, err := se.Fetch(ctx, pages[d.Chapters[0].LastPage]); err != nil {
+		t.Fatal(err)
+	}
+}

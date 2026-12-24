@@ -16,11 +16,11 @@ import (
 type source struct {
 	id, name, lang, icon string
 	ext, version         string
-	latest               bool
+	latest, managed      bool
 	rating               backend.ContentRating
 }
 
-func (s source) local() bool { return s.id == "0" }
+func (s source) local() bool { return s.id == "0" || s.managed }
 
 type extension struct {
 	pkg, name, lang, version, icon string // pkg is the server's extension ID.
@@ -34,14 +34,16 @@ type browse struct {
 	extLang langFilter // Language selection filters only installable extensions. Installed extensions stay available for uninstalling.
 	query   string
 
-	sources      []source
-	unavailable  []source
-	exts         []extension
-	srcState     loadState
-	extState     loadState
-	extCached    bool // exts came from a local snapshot (browsesnap.go) and are for display only.
-	extAction    extensionAction
-	actionStatus actionMessage
+	pendingLocalSource bool    // A scan finished during an older directory request.
+	setup              *source // Entry before Shiki creates a source ID. Never part of global search or snapshots.
+	sources            []source
+	unavailable        []source
+	exts               []extension
+	srcState           loadState
+	extState           loadState
+	extCached          bool // exts came from a local snapshot (browsesnap.go) and are for display only.
+	extAction          extensionAction
+	actionStatus       actionMessage
 
 	list   legacyListState
 	bar    pageBar
@@ -102,6 +104,7 @@ func (a *app) loadSources() {
 	if b == nil || s == nil || b.srcState.loading || b.extAction != "" || a.extensionStores != nil && a.extensionStores.action != extensionStoreIdle {
 		return
 	}
+	b.pendingLocalSource = false
 	b.srcState.loading = true
 	a.later(func() func() {
 		r, err := browseSources(ctx, s)
@@ -204,6 +207,9 @@ func (b *browse) sourceLangs() []langCount {
 	for i, s := range b.sources {
 		ls[i] = s.lang
 	}
+	if b.setup != nil {
+		ls = append(ls, b.setup.lang)
+	}
 	return countLangs(ls)
 }
 
@@ -258,12 +264,17 @@ func (b *browse) rows(pins, extLangs []string, nsfw marks.NSFWMarks) []browseRow
 		var pinned []browseRow
 		byLang, nsfwByLang := map[string][]browseRow{}, map[string][]browseRow{}
 		var order, nsfwOrder []string
-		for i := range b.sources {
-			s := &b.sources[i]
+		for i := range len(b.sources) + 1 {
+			s := b.setup
+			if i < len(b.sources) {
+				s = &b.sources[i]
+			} else if s == nil {
+				break
+			}
 			if !langPass(b.srcLang.current(nil), langGroup(s.lang)) {
 				continue
 			}
-			if slices.Contains(pins, s.id) {
+			if s != b.setup && slices.Contains(pins, s.id) {
 				pinned = append(pinned, browseRow{src: s, pin: true})
 				continue
 			}
@@ -617,7 +628,11 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 	row.OnHover(hov.Set)
 	show := func() bool { return hov.Get() || row.FocusWithin() }
 	row.Children(func() {
-		a.iconTile(s.icon, s.name, 36, 8)
+		if s.managed {
+			localFolderIcon()
+		} else {
+			a.iconTile(s.icon, s.name, 36, 8)
+		}
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				name := ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
@@ -629,11 +644,17 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 			if s.ext == "" || strings.EqualFold(strings.TrimSpace(s.ext), strings.TrimSpace(s.name)) {
 				sub = lang
 			}
+			if s.managed {
+				return
+			}
 			if s.local() {
 				sub = m.BrowseLocalSource()
 			}
 			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
+		if s.managed && s.id == localSetupID {
+			return
+		}
 		ui.Show(show, func() {
 			onPageRowHover(func() {
 				link := func(key, label string, kind backend.Listing) {
@@ -641,7 +662,11 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 						Children(func() { ui.Text(label).Style(style.FontSize(fontSmall), style.SingleLine(true)) })
 					l.OnClick(act(func() { a.openSource(*s, kind) }))
 				}
-				link("popular", m.BrowseActionPopular(), backend.Popular)
+				label := m.BrowseActionPopular()
+				if s.managed {
+					label = m.LocalShelfAll()
+				}
+				link("popular", label, backend.Popular)
 				if s.latest {
 					link("latest", m.BrowseActionLatest(), backend.Latest)
 				}

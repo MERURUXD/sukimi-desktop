@@ -104,6 +104,9 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 	listing := m.BrowseActionLatest()
 	if src.pinListing() == backend.Popular {
 		listing = m.BrowseActionPopular()
+		if src.managed {
+			listing = m.LocalShelfAll()
+		}
 	}
 	ui.Column().Key("pin" + src.id).Style(style.Padding(0, 0, 18, 0)).Children(func() {
 		ui.Row().Style(style.Height(32), style.Gap(10), style.Align(style.Center), style.Padding(0, shelfRight, 0, pageLeft+10)).Children(func() {

@@ -178,7 +178,7 @@ func (a *app) sourcesTouchBar(b *browseBar) {
 }
 
 func (a *app) sourcePageTouchBar(b *browseBar, p *sourcePage) {
-	if p.filters.editing {
+	if p.filters.editing || p.folders.open {
 		b.suspend()
 		return
 	}
@@ -196,6 +196,10 @@ func (a *app) sourcePageTouchBar(b *browseBar, p *sourcePage) {
 		})
 	}
 	b.button(m.NavSearch(), p.input != "", func() { p.bar.toSearch(&p.list) })
+	if p.src.managed {
+		b.button(m.LocalShelfFolders(), false, func() { a.openFolders(p, p.bar.stuck(&p.list)) })
+		return
+	}
 	b.button(m.BrowseFilter(), len(p.filters.applied) > 0, func() {
 		p.filterFromIsland = p.bar.stuck(&p.list)
 		p.filterInputs = nil
