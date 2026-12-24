@@ -1124,6 +1124,9 @@ func (a *app) loadPage(i int, look pageLook) {
 								r.openedPage = r.pages[r.index].num
 							}
 						}
+					} else if len(r.pin) > 1 && r.index >= 0 && r.index < len(r.pages) {
+						// Keep a forward-anchored spread at r.index instead of adopting a global chapterSpreads pair that could pull an earlier page back on screen.
+						sp = spreadFrom(r.pages, true, r.cfg.offsetFirst(), r.index)
 					}
 					r.pin = slices.Clone(sp)
 					r.pinEnd = false
