@@ -252,7 +252,7 @@ type searchListRow struct {
 	kind  uint8  // 0=header, 1=library, 2=source group, 3=footer, 4=failed source.
 	hit   *searchHit
 	first bool // First failed row, separated from the results above.
-	gen   int  // Start the library row's horizontal scroll from the beginning for a new search round.
+	gen   int  // Scope result rows to one search round.
 }
 
 func (a *app) searchView() {
@@ -275,18 +275,23 @@ func (a *app) searchView() {
 		var failed []searchListRow
 		for _, h := range groups {
 			if h.state == searchFail {
-				failed = append(failed, searchListRow{key: "fail:" + h.src.id, kind: 4, hit: h, first: len(failed) == 0})
+				failed = append(failed, searchListRow{key: "fail:" + h.src.id, kind: 4, gen: s.gen, hit: h, first: len(failed) == 0})
 				continue
 			}
-			out = append(out, searchListRow{key: "src:" + h.src.id, kind: 2, hit: h})
+			out = append(out, searchListRow{key: "src:" + h.src.id, kind: 2, gen: s.gen, hit: h})
 		}
 		out = append(out, failed...)
-		out = append(out, searchListRow{key: "foot", kind: 3})
+		out = append(out, searchListRow{key: "foot", kind: 3, gen: s.gen})
 		return out
 	}, slices.Equal)
 
 	ui.Box().Style(style.Grow(1)).Children(func() {
-		list := ui.List(rowsMemo.Get, func(r searchListRow) string { return r.key }, func(r searchListRow, _ ui.ListRow) {
+		// Never match a source or footer to the previous query.
+		type rowKey struct {
+			gen int
+			key string
+		}
+		list := ui.List(rowsMemo.Get, func(r searchListRow) rowKey { return rowKey{r.gen, r.key} }, func(r searchListRow, _ ui.ListRow) {
 			switch r.kind {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 12, pageLeft), style.Gap(14)).Children(func() {
@@ -333,6 +338,7 @@ func (a *app) searchView() {
 				a.searchGroup(s, r.hit)
 			}
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		list.MoveAnimation(webSpring(300*time.Millisecond, 0))
 		list.TrackScroll(scroll)
 		s.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
 	})
