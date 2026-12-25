@@ -22,6 +22,7 @@ const (
 type bmThumbEntry struct {
 	bmp     *ui.Bitmap
 	bytes   int
+	px      int
 	seenSeq uint64
 	loading bool
 	failed  bool
@@ -36,6 +37,7 @@ type bmThumbJob struct {
 	chPages   int
 	chName    string
 	chMissing bool
+	maxW      int
 	seq       uint64
 }
 
@@ -455,13 +457,17 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 	existing := c.entries[key]
 	cachedPages := c.cachedChapterPages(chID)
 	if existing == nil {
-		e := &bmThumbEntry{loading: true, seq: seq, cancel: cancel}
+		e := &bmThumbEntry{px: maxW, loading: true, seq: seq, cancel: cancel}
 		c.touchSeen(e)
 		c.entries[key] = e
 	} else {
 		if existing.cancel != nil {
 			existing.cancel()
 		}
+		if existing.px > maxW {
+			maxW = existing.px
+		}
+		existing.px = maxW
 		existing.loading = true
 		c.touchSeen(existing)
 		existing.seq = seq
@@ -544,8 +550,11 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 				c.totalBytes -= cur.bytes
 				cur.bmp = bmp
 				cur.bytes = bmpBytes
+				if maxW > cur.px {
+					cur.px = maxW
+				}
 				c.totalBytes += bmpBytes
-			} else {
+			} else if cur.bmp == nil {
 				c.totalBytes -= cur.bytes
 				if c.totalBytes < 0 {
 					c.totalBytes = 0
@@ -632,8 +641,29 @@ func (a *app) bookmarkThumb(bm detailPageMark) (*ui.Bitmap, bool) {
 	}
 	key := bookmarkmedia.Key{MangaID: bm.manga.m.id, ChapterID: bm.chID, Page: bm.page}
 	c := a.ensureBookmarkThumbs()
+	want := a.bmThumbMaxW()
 	if e := c.entries[key]; e != nil {
 		c.touchSeen(e)
+		// Upgrade in place when the display scale grows; keep the old bitmap visible until the higher-res decode lands.
+		// Never downgrade when scale shrinks, avoiding boundary-drag thrashing.
+		if e.bmp != nil && !e.loading && !e.failed && e.px > 0 && want > e.px && a.sessionCtx != nil {
+			c.seq++
+			seq := c.seq
+			e.loading = true
+			e.seq = seq
+			e.px = want
+			c.queue = append(c.queue, bmThumbJob{
+				key:       key,
+				workID:    workIDForDetail(bm.manga),
+				sourceID:  cmp.Or(bm.manga.sourceID, bm.manga.m.source),
+				chPages:   bm.chPages,
+				chName:    bm.chName,
+				chMissing: bm.chMissing,
+				maxW:      want,
+				seq:       seq,
+			})
+			a.pumpBookmarkThumbs()
+		}
 		return e.bmp, e.loading
 	}
 	if _, failed := c.failed[key]; failed {
@@ -645,7 +675,7 @@ func (a *app) bookmarkThumb(bm detailPageMark) (*ui.Bitmap, bool) {
 	}
 	c.seq++
 	seq := c.seq
-	e := &bmThumbEntry{loading: true, seq: seq}
+	e := &bmThumbEntry{px: want, loading: true, seq: seq}
 	c.touchSeen(e)
 	c.entries[key] = e
 	c.queue = append(c.queue, bmThumbJob{
@@ -655,6 +685,7 @@ func (a *app) bookmarkThumb(bm detailPageMark) (*ui.Bitmap, bool) {
 		chPages:   bm.chPages,
 		chName:    bm.chName,
 		chMissing: bm.chMissing,
+		maxW:      want,
 		seq:       seq,
 	})
 	a.pumpBookmarkThumbs()
@@ -690,7 +721,10 @@ func (a *app) pumpBookmarkThumbs() {
 		pc := &a.pageCache
 		raw := a.readerPageData(job.key.ChapterID, job.key.Page)
 		conn := a.conn
-		maxW := a.bmThumbMaxW()
+		maxW := job.maxW
+		if maxW <= 0 {
+			maxW = a.bmThumbMaxW()
+		}
 		gen := a.gen
 
 		a.bmMediaWork.Add(1)
@@ -776,8 +810,11 @@ func (a *app) pumpBookmarkThumbs() {
 						c.totalBytes -= cur.bytes
 						cur.bmp = bmp
 						cur.bytes = bmpBytes
+						if maxW > cur.px {
+							cur.px = maxW
+						}
 						c.totalBytes += bmpBytes
-					} else {
+					} else if cur.bmp == nil {
 						c.totalBytes -= cur.bytes
 						if c.totalBytes < 0 {
 							c.totalBytes = 0

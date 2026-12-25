@@ -175,9 +175,15 @@ func scoreScale(key string, n, value int, accent, onAccent style.Color, label fu
 	return row
 }
 
+// progressMotion is what a progress card shows, kept across rebuilds.
+type progressMotion struct {
+	roll  digitRoll
+	meter float32
+}
+
 // trackProgressCard emphasizes the chapter number, with total, label, and progress bar alongside increment and decrement controls.
 // With total <= 0, the tracker gave no total: omit the bar and do not infer completion from the app's chapters. limit <= 0 leaves increment uncapped.
-func trackProgressCard(key string, read float64, total, limit int, accent style.Color, step func(delta float64)) ui.Element {
+func trackProgressCard(motion *progressMotion, key string, read float64, total, limit int, accent style.Color, step func(delta float64)) ui.Element {
 	tk := kitTokens()
 	m := locales.In(ui.Current().Locale())
 	card := ui.Column().Key(key).Style(style.Gap(space3), style.Padding(14, 16), style.Radius(radiusLG-rowPadX), style.Background(tk.SurfaceSubtle))
@@ -188,7 +194,7 @@ func trackProgressCard(key string, read float64, total, limit int, accent style.
 		ui.Row().Style(style.Gap(space3), style.Align(style.Center)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Row().Style(style.Gap(6), style.Align(style.Baseline)).Children(func() {
-					ui.Text(strconv.FormatFloat(read, 'f', -1, 64)).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true))
+					rollingText(&motion.roll, strconv.FormatFloat(read, 'f', -1, 64), style.Of(style.FontSize(fontPage), style.FontWeight(style.Bold)), rollOpts{})
 					unit := m.TrackingChaptersUnit()
 					if total > 0 {
 						unit = m.TrackingOfTotal(total)
@@ -212,7 +218,7 @@ func trackProgressCard(key string, read float64, total, limit int, accent style.
 			})
 		})
 		ui.Show(func() bool { return total > 0 }, func() {
-			trackMeter(float32(min(read/float64(total), 1)), accent)
+			trackMeter(&motion.meter, float32(min(read/float64(total), 1)), accent)
 		})
 	})
 	return card
@@ -237,16 +243,16 @@ func stepButton(key, label string, icon *ui.SVG, off bool, do func()) ui.Element
 	return b
 }
 
-// trackMeter is a narrow progress bar tinted by the cover and animated with a spring.
-func trackMeter(value float32, accent style.Color) ui.Element {
+// trackMeter is a narrow progress bar tinted by the cover and animated with a spring. It starts at shown and keeps it up to date, so a rebuild does not grow the bar from zero again.
+func trackMeter(shown *float32, value float32, accent style.Color) ui.Element {
 	tk := kitTokens()
 	bar := ui.Box().Style(style.Height(6), style.Radius(3)).AccessHidden(true)
 	target := min(max(value, 0), 1)
 	goal := ui.NewSignal(target)
-	// Start at zero and set the target from Watch.apply rather than mutating the signal during view construction.
-	cur := ui.NewAnimated(0, ui.Animation{Spring: kitSpringFluid})
+	// Set the target from Watch.apply rather than mutating the signal during view construction.
+	cur := ui.NewAnimated(*shown, ui.Animation{Spring: kitSpringFluid})
 	ui.Watch(goal.Get, func(v, _ float32) { cur.Set(v) })
-	ui.Effect(func() { cur.Get(); bar.Repaint() })
+	ui.Effect(func() { *shown = cur.Get(); bar.Repaint() })
 	bar.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Fill(r, trackColor(p.Theme()), r.H/2)
 		if tk.HighContrast {
@@ -309,19 +315,20 @@ func readingDays(start, finish string) (int, bool) {
 }
 
 // starMeter shows a read-only five-star rating for a ten-point score, clipping the last star to the exact fractional fill.
-func starMeter(score10 float64, size float32, color style.Color, label string) ui.Element {
+// shown is the share of the score lit so far, for stars that fill as the score counts up.
+func starMeter(score10 float64, shown func() float32, size float32, color style.Color, label string) ui.Element {
 	return ui.Row().Style(style.Gap(size / 10)).Label(label).Children(func() {
 		for i := range 5 {
-			fill := float32(min(max(score10/2-float64(i), 0), 1))
+			fill := func() float32 { return clamp01(float32(score10)/2*shown() - float32(i)) }
 			ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true)).Children(func() {
 				ui.Icon(iconStarFill).Style(
 					style.Width(size), style.Height(size), style.TextColor(trackColor(ui.Untrack(ui.Current().Theme))),
 					style.Position(style.Absolute), style.Left(0), style.Top(0),
 				)
-				ui.Show(func() bool { return fill > 0 }, func() {
+				ui.Show(func() bool { return fill() > 0 }, func() {
 					ui.Box().Style(
 						style.Position(style.Absolute), style.Left(0), style.Top(0),
-						style.Width(size*fill), style.Height(size), style.Overflow(style.Clip),
+						style.Width(func() float32 { return size * fill() }), style.Height(size), style.Overflow(style.Clip),
 					).Children(func() {
 						ui.Icon(iconStarFill).Style(
 							style.Position(style.Absolute), style.Left(0), style.Top(0),

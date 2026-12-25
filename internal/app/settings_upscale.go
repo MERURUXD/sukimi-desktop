@@ -236,6 +236,27 @@ func (a *app) readerUpscaleStatus(m locales.Messages) string {
 	if len(sp) == 0 {
 		sp = []int{r.index}
 	}
+	if e := r.stitchedEntryFor(sp); e != nil {
+		switch {
+		case e.upscaleErr != nil:
+			return m.ReaderUpscaleStatusError(e.upscaleErr(m))
+		case e.upscalePending:
+			return m.ReaderUpscaleStatusProcessing()
+		case e.upscaleDone && e.upscaleDecision.Kind == upscale.DecisionAI && e.upscaled != nil:
+			return m.ReaderUpscaleStatusDone(upscaleModelLabel(m, e.upscaleDecision.Model))
+		case e.upscaleDone && e.upscaleDecision.Kind == upscale.DecisionShader:
+			switch e.upscaleDecision.Reason {
+			case upscale.ReasonHighRes:
+				return m.ReaderUpscaleStatusHighRes()
+			case upscale.ReasonTooLarge:
+				return m.ReaderUpscaleStatusTooLarge()
+			case upscale.ReasonNoEngine:
+				return m.ReaderUpscaleStatusNoEngine()
+			default:
+				return m.ReaderUpscaleStatusShaderFallback()
+			}
+		}
+	}
 	for _, idx := range sp {
 		if p := r.pages[idx]; p.upscaleErr != nil {
 			return m.ReaderUpscaleStatusError(p.upscaleErr(m))

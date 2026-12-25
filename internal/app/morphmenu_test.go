@@ -589,3 +589,128 @@ func TestMorphMenuEnterWhileClosingRunsNothing(t *testing.T) {
 		tt.Close()
 	}
 }
+
+// Truncated menu item labels still reveal their full text on hover, but a single Escape
+// must close the menu directly even when opened by keyboard or while the tooltip is visible.
+func TestMorphMenuTruncatedTooltipSingleEscape(t *testing.T) {
+	const longLabel = "虚构超长书架名称用于回归验证下拉菜单截断提示与单次Escape关闭行为不受tooltip图层拦截的测试选项零一号"
+
+	hasTooltip := func(tt *ui.Tester, text string) bool {
+		for _, info := range tt.AccessAll() {
+			if info.Role == ui.RoleTooltip && info.Name == text {
+				return true
+			}
+		}
+		return false
+	}
+
+	makeItems := func(searchable bool) []menuChoice {
+		items := []menuChoice{
+			{label: longLabel, hint: "18", on: true},
+			{label: "短篇", hint: "3"},
+		}
+		if searchable {
+			for i := 3; i <= 16; i++ {
+				items = append(items, menuChoice{label: "普通书架 " + string(rune('A'+i-3))})
+			}
+		}
+		return items
+	}
+
+	for _, searchable := range []bool{false, true} {
+		mode := "short"
+		if searchable {
+			mode = "searchable"
+		}
+		t.Run(mode, func(t *testing.T) {
+			a := &app{}
+			tt := newTester(func() {
+				themeScope(func() {
+					ui.Column().Style(s.Padding(40), s.Align(s.Start)).Children(func() {
+						btn := ui.Button("切换书架")
+						a.choiceMenu("trunc-esc", btn, s.AnchorTopLeft, "书架切换", popSource{glass: true}, makeItems(searchable))
+					})
+				})
+			})
+			defer tt.Close()
+			setPrefs(tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+			tt.Frame()
+
+			// 1. Keyboard open: single Escape must close immediately.
+			if err := tt.Focus("切换书架"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Advance(time.Second)
+			m := a.menus["trunc-esc"]
+			if m == nil || !m.open {
+				t.Fatalf("keyboard open: menu did not open")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Advance(time.Second)
+			tt.Frame()
+			if m.open {
+				t.Errorf("keyboard open: menu stayed open after single Escape")
+			}
+
+			// 2. Hover truncated item until tooltip appears: full name is shown, and single Escape still closes menu.
+			tt.MoveTo(ui.Point{X: 1, Y: 1})
+			tt.Frame()
+			if err := tt.Click("切换书架"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			tt.Frame()
+			if !m.open {
+				t.Fatalf("pointer open: menu did not open")
+			}
+			item, ok := tt.AccessByRole(ui.RoleMenuItem, longLabel)
+			if !ok {
+				t.Fatalf("long menu item %q not found", longLabel)
+			}
+			tt.MoveTo(ui.Point{X: item.Bounds.X + 24, Y: item.Bounds.Y + item.Bounds.H/2})
+			tt.Advance(time.Second)
+			tt.Frame()
+			if !hasTooltip(tt, longLabel) {
+				t.Fatalf("hovering truncated item did not show RoleTooltip %q", longLabel)
+			}
+
+			tt.Key(0, ui.KeyEscape)
+			tt.Advance(time.Second)
+			tt.Frame()
+			if m.open {
+				t.Errorf("hover tooltip visible: menu stayed open after single Escape")
+			}
+			if hasTooltip(tt, longLabel) {
+				t.Errorf("hover tooltip remained visible after menu closed")
+			}
+
+			// 3. In searchable mode, Escape with a non-empty query still clears the query first before closing.
+			if searchable {
+				tt.MoveTo(ui.Point{X: 1, Y: 1})
+				tt.Frame()
+				if err := tt.Click("切换书架"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(time.Second)
+				tt.Frame()
+				tt.Type("虚构")
+				tt.Frame()
+				if m.query != "虚构" {
+					t.Fatalf("search query = %q, want %q", m.query, "虚构")
+				}
+				tt.Key(0, ui.KeyEscape)
+				tt.Frame()
+				if !m.open || m.query != "" {
+					t.Fatalf("first Escape with query: open=%v query=%q, want open=true query=\"\"", m.open, m.query)
+				}
+				tt.Key(0, ui.KeyEscape)
+				tt.Advance(time.Second)
+				tt.Frame()
+				if m.open {
+					t.Errorf("second Escape after clearing query did not close menu")
+				}
+			}
+		})
+	}
+}

@@ -27,6 +27,8 @@ type downloads struct {
 	queue     []download
 	running   bool
 	full      bool // The server has hit its download storage cap; queued chapters will not start.
+	missing   bool // The server finds none of its downloaded files and holds the queue.
+	forgetAsk bool // The user is asked to confirm that they are gone.
 	loaded    bool
 	loading   bool
 	polling   bool
@@ -213,7 +215,8 @@ func (a *app) scheduleDownloads(q *downloads) {
 
 func (a *app) applyDownloads(q *downloads, r backend.DownloadQueue) {
 	q.err, q.loaded = nil, true
-	q.running, q.full = r.Running, r.Full
+	q.running, q.full, q.missing = r.Running, r.Full, r.FilesMissing
+	q.forgetAsk = q.forgetAsk && q.missing
 	was := map[int]bool{}
 	for _, d := range q.queue {
 		if d.state != backend.DownloadFinished {
@@ -230,6 +233,7 @@ func (a *app) applyDownloads(q *downloads, r backend.DownloadQueue) {
 			name: n.Name, pages: n.Pages, progress: n.Progress, state: n.State, tries: n.Tries,
 		})
 	}
+	q.pruneOpen()
 	// An unfinished item completed or left the queue. Refetch Updates for the server's authoritative downloaded flags.
 	if len(was) > 0 {
 		a.updatesDownloadsChanged()
@@ -310,14 +314,41 @@ func (q *downloads) openOf(k dlCell) *ui.Signal[bool] {
 	return s
 }
 
+// pruneOpen removes expanded-state signals for cells no longer present in q.queue.
+func (q *downloads) pruneOpen() {
+	if len(q.open) == 0 {
+		return
+	}
+	if len(q.queue) == 0 {
+		clear(q.open)
+		return
+	}
+	valid := make(map[dlCell]struct{}, len(q.open))
+	for _, d := range q.queue {
+		k := dlCell{section: downloadSectionOf(d.state), manga: d.manga}
+		if k.section == backend.DownloadFailed {
+			k.chapter = d.chapter
+		}
+		if slices.Contains(downloadSections[:], k.section) {
+			valid[k] = struct{}{}
+		}
+	}
+	for k := range q.open {
+		if _, ok := valid[k]; !ok {
+			delete(q.open, k)
+		}
+	}
+}
+
 func (q *downloads) pending() int {
 	n := q.counts()
 	return n[backend.DownloadDownloading] + n[backend.DownloadQueued]
 }
 
-// canToggle reports whether pausing or resuming would affect anything. Failed chapters wait for a retry, not for the queue to resume.
+// canToggle reports whether pausing or resuming would affect anything. Failed chapters wait for a retry, not for the queue to resume,
+// and a queue held for missing files resumes from the notice about them.
 func (q *downloads) canToggle() bool {
-	return q.command == nil && q.loaded && q.pending() > 0
+	return q.command == nil && q.loaded && !q.missing && q.pending() > 0
 }
 
 func (a *app) downloadsView() {
@@ -355,6 +386,16 @@ func (a *app) downloadsView() {
 					}), func(e loadErrKey) {
 						if e.failed {
 							pageProblem(locales.In(c.Locale()).DownloadsQueueLoadFailed(e.text), act(a.loadDownloads))
+						}
+					})
+					ui.DynamicOn(live(func() missingFilesKey {
+						if !q.loaded || !q.missing {
+							return missingFilesKey{}
+						}
+						return missingFilesKey{shown: true, ask: q.forgetAsk, busy: q.command != nil, admin: a.canForgetMissing()}
+					}), func(k missingFilesKey) {
+						if k.shown {
+							a.missingFilesNotice(q, k)
 						}
 					})
 					// The status text and toolbar buttons bind what they show; remaking the bar on
@@ -406,6 +447,49 @@ func (a *app) downloadsView() {
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 		list.TrackScroll(scroll)
 		q.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+	})
+}
+
+type missingFilesKey struct{ shown, ask, busy, admin bool }
+
+func (a *app) canForgetMissing() bool {
+	_, ok := a.conn.(backend.MissingDownloads)
+	return ok && a.admin()
+}
+
+// missingFilesNotice says that the server holds the queue because it finds none of its downloaded files, and lets an admin
+// confirm that they are gone. Everyone can have the server look again.
+func (a *app) missingFilesNotice(q *downloads, k missingFilesKey) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	title, hint := m.DownloadsMissingTitle(), m.DownloadsMissingHint()
+	color := errText(ui.Untrack(c.Theme))
+	switch {
+	case k.ask:
+		title, hint, color = m.DownloadsMissingConfirmTitle(), m.DownloadsMissingConfirmHint(), style.Palette.Text
+	case !k.admin:
+		hint = m.DownloadsMissingHintUser()
+	}
+	ui.Column().Key("downloads-missing").Style(style.Padding(14, 16), style.Gap(12), style.Radius(rowR), style.Background(style.Palette.Surface)).Children(func() {
+		// The text wraps: a confirmation must show everything it will do.
+		ui.Column().Style(style.Gap(4)).Children(func() {
+			ui.Text(title).Role(ui.RoleAlert).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(color))
+			ui.Text(hint).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
+		})
+		ui.Row().Style(style.Gap(8)).Children(func() {
+			if k.ask {
+				softButton(m.CommonCancel()).Disabled(k.busy).OnClick(act(func() { q.forgetAsk = false }))
+				kitButton(m.DownloadsMissingConfirm(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: k.busy}).Key("downloads-missing-confirm").
+					OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadForget}) }))
+				return
+			}
+			softButton(m.DownloadsMissingRecheck()).Key("downloads-missing-recheck").Disabled(k.busy).
+				OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadRecheck}) }))
+			if k.admin {
+				softButton(m.DownloadsMissingForget()).Key("downloads-missing-forget").Disabled(k.busy).
+					OnClick(act(func() { q.forgetAsk = true }))
+			}
+		})
 	})
 }
 
@@ -929,7 +1013,7 @@ func (a *app) downloadsStatus(q *downloads) {
 			}
 			if k := n[backend.DownloadQueued]; k > 0 {
 				parts = append(parts, m.DownloadsStatusQueued(k))
-				if q.full {
+				if q.full && !q.missing {
 					parts = append(parts, m.DownloadsStatusFull())
 				}
 			}

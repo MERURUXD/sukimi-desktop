@@ -223,7 +223,7 @@ func (a *app) coverMangas(yield func(*manga) bool) {
 	if a.detail != nil && a.detail.m != nil && !yield(a.detail.m) {
 		return
 	}
-	if a.reader != nil && a.reader.d.m != nil && !yield(a.reader.d.m) {
+	if a.reader != nil && a.reader.d != nil && a.reader.d.m != nil && !yield(a.reader.d.m) {
 		return
 	}
 	if a.off != nil {
@@ -236,35 +236,79 @@ func (a *app) coverMangas(yield func(*manga) bool) {
 			return
 		}
 	}
-	// Migration builds its own entries for search results, so nothing above holds them.
-	if a.migrationSearch != nil {
-		for _, h := range a.migrationSearch.hits {
-			for _, m := range h.items {
-				if !yield(m) {
-					return
-				}
+	a.viewCoverMangas(yield)
+}
+
+// viewCoverMangas yields non-nil manga pointers held by active browse, search,
+// library-add, and migration views so coverMangas and hasCoverManga share one owner list.
+func (a *app) viewCoverMangas(yield func(*manga) bool) {
+	yieldSlice := func(ms []*manga) bool {
+		for _, m := range ms {
+			if m != nil && !yield(m) {
+				return false
+			}
+		}
+		return true
+	}
+	if a.browse != nil {
+		if a.browse.open != nil && !yieldSlice(a.browse.open.items) {
+			return
+		}
+		for _, r := range a.browse.pins {
+			if r != nil && !yieldSlice(r.items) {
+				return
 			}
 		}
 	}
+	if a.search != nil {
+		for _, h := range a.search.hits {
+			if h != nil && !yieldSlice(h.items) {
+				return
+			}
+		}
+		for _, h := range a.search.order {
+			if h != nil && !yieldSlice(h.items) {
+				return
+			}
+		}
+	}
+	if a.libraryAdd != nil {
+		if a.libraryAdd.target != nil && !yield(a.libraryAdd.target) {
+			return
+		}
+		if !yieldSlice(a.libraryAdd.matches) {
+			return
+		}
+	}
 	if a.migSheet != nil {
-		for _, m := range [...]*manga{a.migSheet.from, a.migSheet.to} {
-			if m != nil && !yield(m) {
+		if a.migSheet.from != nil && !yield(a.migSheet.from) {
+			return
+		}
+		if a.migSheet.to != nil && !yield(a.migSheet.to) {
+			return
+		}
+	}
+	if a.migrationSearch != nil {
+		for _, h := range a.migrationSearch.hits {
+			if h != nil && !yieldSlice(h.items) {
 				return
 			}
 		}
 	}
 	if a.batchMig != nil {
 		for _, it := range a.batchMig.items {
-			// from can outlive its library entry, and to can outlive the hits of a repeated search.
-			for _, m := range [...]*manga{it.from, it.to} {
-				if m != nil && !yield(m) {
-					return
-				}
+			if it == nil {
+				continue
 			}
-			for _, m := range it.hits {
-				if !yield(m) {
-					return
-				}
+			// from can outlive its library entry, and to can outlive the hits of a repeated search.
+			if it.from != nil && !yield(it.from) {
+				return
+			}
+			if it.to != nil && !yield(it.to) {
+				return
+			}
+			if !yieldSlice(it.hits) {
+				return
 			}
 		}
 	}
@@ -297,46 +341,9 @@ func (a *app) hasCoverManga(target *manga) bool {
 	if a.reader != nil && a.reader.d != nil && a.reader.d.m == target {
 		return true
 	}
-	if a.browse != nil {
-		if a.browse.open != nil && slices.Contains(a.browse.open.items, target) {
+	for m := range a.viewCoverMangas {
+		if m == target {
 			return true
-		}
-		for _, r := range a.browse.pins {
-			if r != nil && slices.Contains(r.items, target) {
-				return true
-			}
-		}
-	}
-	if a.search != nil {
-		for _, h := range a.search.hits {
-			if h != nil && slices.Contains(h.items, target) {
-				return true
-			}
-		}
-		for _, h := range a.search.order {
-			if h != nil && slices.Contains(h.items, target) {
-				return true
-			}
-		}
-	}
-	if a.libraryAdd != nil && (a.libraryAdd.target == target || slices.Contains(a.libraryAdd.matches, target)) {
-		return true
-	}
-	if a.migSheet != nil && (a.migSheet.from == target || a.migSheet.to == target) {
-		return true
-	}
-	if a.migrationSearch != nil {
-		for _, h := range a.migrationSearch.hits {
-			if h != nil && slices.Contains(h.items, target) {
-				return true
-			}
-		}
-	}
-	if a.batchMig != nil {
-		for _, it := range a.batchMig.items {
-			if it != nil && (it.from == target || it.to == target || slices.Contains(it.hits, target)) {
-				return true
-			}
 		}
 	}
 	return false

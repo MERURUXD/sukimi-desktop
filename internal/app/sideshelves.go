@@ -123,6 +123,9 @@ func (a *app) navID(c *ui.Context) string {
 // openNav shows the page of a sidebar entry. Beside its shelves, the library's
 // own entry means all of it, unless a detail page kept there is what returns.
 func (a *app) openNav(c *ui.Context, id string) {
+	if a.section == sectionStats && id != sectionStats && a.stats != nil {
+		a.stats.cancelSlice()
+	}
 	for _, r := range a.sideShelfRows() {
 		if shelfNavID(r.key) == id {
 			a.goTo(sectionLib)

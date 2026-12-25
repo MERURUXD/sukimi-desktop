@@ -57,27 +57,6 @@ func TestReadingKeptAcrossOpen(t *testing.T) {
 	}
 }
 
-// An unreadable reading.json prevents opening the directory, preserving it rather than overwriting it on the next write.
-func TestUnreadableReadingNotOverwritten(t *testing.T) {
-	root := t.TempDir()
-	dir := Dir(root, server)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(dir, readingFile)
-	if err := os.WriteFile(path, []byte("{"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_, err := Open(root, server, addr)
-	var index *IndexDecodeError
-	if !errors.As(err, &index) {
-		t.Fatalf("Opening unreadable reading sessions returned %v", err)
-	}
-	if b, _ := os.ReadFile(path); string(b) != "{" {
-		t.Fatalf("The unreadable file was overwritten with %q", b)
-	}
-}
-
 // Deleting the whole offline store also deletes its unreported reading sessions.
 func TestDiscardRemovesReading(t *testing.T) {
 	root := t.TempDir()

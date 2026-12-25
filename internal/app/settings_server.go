@@ -79,8 +79,10 @@ func (a *app) serverConfSettings() {
 	if a.serverConf == nil {
 		a.serverConf = &serverConf{}
 		a.loadServerConf()
+		a.checkServerBackups()
 	} else if a.settingsFresh {
 		a.loadServerConf()
+		a.checkServerBackups()
 	}
 	f := a.serverConf
 	type scKey struct {
@@ -91,8 +93,13 @@ func (a *app) serverConfSettings() {
 		forbidden  bool
 		hasSaveErr bool
 		settings   backend.ServerSettings
+		backups    int
 	}
 	ui.DynamicOn(live(func() scKey {
+		backups := 0
+		if b := a.serverBackups; b != nil {
+			backups = b.rev
+		}
 		return scKey{
 			loaded:     f.loaded,
 			loading:    f.loading,
@@ -101,6 +108,7 @@ func (a *app) serverConfSettings() {
 			forbidden:  errors.Is(f.err, backend.ErrForbidden),
 			hasSaveErr: f.saveErr != nil,
 			settings:   f.settings,
+			backups:    backups,
 		}
 	}), func(_ scKey) {
 		if errors.Is(f.err, backend.ErrForbidden) || !f.loaded {
@@ -188,6 +196,7 @@ func (a *app) serverConfSettings() {
 						func(p *backend.ServerSettingsPatch, n *int) { p.BackupKeep = n })
 				})
 			}
+			a.serverBackupRows(m, v.BackupHours > 0)
 		})
 	})
 }

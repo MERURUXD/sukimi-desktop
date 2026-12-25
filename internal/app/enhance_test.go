@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"fmt"
 	"github.com/egoist/mygo/style"
 	"image"
 	"image/color"
@@ -434,5 +435,52 @@ func TestReaderSettingsReuseEnhancedPage(t *testing.T) {
 	tt.Frame()
 	if got := tt.Image().RGBAAt(7, 8); got != green {
 		t.Fatalf("Stale page after upscale completed: %v", got)
+	}
+}
+
+// Opening and closing the page menu dims the other page and animates glass above both; neither may resample an enhanced page.
+func TestReaderPageMenuReusesEnhancedPages(t *testing.T) {
+	for _, sharp := range []bool{false, true} {
+		t.Run(fmt.Sprintf("sharpen=%v", sharp), func(t *testing.T) {
+			fullEnhance(t)
+			cfg := &config{ReaderEnhance: enhanceAI, ReaderSharpen: sharp, ReaderOffset: "off"}
+			red, green := color.RGBA{R: 200, A: 255}, color.RGBA{G: 200, A: 255}
+			one := page{image: solidBitmap(4, 8, red), upscaled: solidBitmap(8, 16, red), aspect: 0.5}
+			two := page{num: 1, image: solidBitmap(4, 8, green), upscaled: solidBitmap(8, 16, green), aspect: 0.5}
+			r := &reader{cfg: cfg, mode: "ltr", twoUp: true, zoom: 1, viewW: 32, viewH: 32, path: []step{{}}, pages: []page{one, two}}
+			a := &app{cfg: cfg, reader: r}
+			if len(r.spread()) != 2 {
+				t.Fatalf("The test needs a two-page spread, got %v", r.spread())
+			}
+			tt := ui.NewTester(func() { a.pagedView(func() bool { return false }) }, 32, 32)
+			tt.Frame()
+			before, layers := tt.Image(), tt.Stats().Layers
+			left, right := before.RGBAAt(8, 16), before.RGBAAt(24, 16)
+
+			act(func() { a.menu = &popMenu{key: pageMenuKey{page: r.key(two), one: true}} })()
+			tt.Frame()
+			open := tt.Image()
+			if got := open.RGBAAt(8, 16); got == left {
+				t.Errorf("The other page was not dimmed: %v", got)
+			}
+			if got := open.RGBAAt(24, 16); got != right {
+				t.Errorf("The clicked page changed: got %v, want %v", got, right)
+			}
+			if got := tt.Stats().Layers; got != layers {
+				t.Errorf("Opening the page menu rendered %d page layers again", got-layers)
+			}
+
+			act(func() { a.menu = nil })()
+			tt.Frame()
+			if got := tt.Image().RGBAAt(8, 16); got != left {
+				t.Errorf("The dimmed page did not recover: got %v, want %v", got, left)
+			}
+			if got := tt.Stats().Layers; got != layers {
+				t.Errorf("Closing the page menu rendered %d page layers again", got-layers)
+			}
+			if layers == 0 {
+				t.Error("The resting spread should keep its enhanced pages in layers")
+			}
+		})
 	}
 }

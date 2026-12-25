@@ -94,7 +94,7 @@ func (a *app) downloadsTouchBar(b *browseBar) {
 		return
 	}
 	m := a.messages()
-	b.scope(fmt.Sprintf("downloads/%t/%d/%t/%t", q.running, q.revision, q.loaded, q.err != nil))
+	b.scope(fmt.Sprintf("downloads/%t/%t/%d/%t/%t", q.running, q.missing, q.revision, q.loaded, q.err != nil))
 	if q.err != nil {
 		b.button(m.CommonRetry(), false, a.loadDownloads)
 	}
@@ -165,7 +165,7 @@ func (q *downloads) activityProgress(m locales.Messages, n map[backend.DownloadS
 	}
 	if k := n[backend.DownloadQueued]; k > 0 {
 		label := m.DownloadsStatusQueued(k)
-		if q.full {
+		if q.full && !q.missing {
 			label += " · " + m.DownloadsStatusFull()
 		} else if !q.running {
 			label += " · " + m.DownloadsStatusPaused()

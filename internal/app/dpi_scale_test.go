@@ -1,11 +1,17 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"image"
 	"image/color"
 	"math"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/egoist/mygo/ui"
 )
@@ -193,4 +199,373 @@ func TestWantCoverUpgradePreservesBitmapAndSkipsInFlightOrDowngrade(t *testing.T
 	if len(jobs) != 0 {
 		t.Fatalf("downgrade wantCover queued %d jobs, want 0", len(jobs))
 	}
+}
+
+func seedOfflineCoverStore(t *testing.T, root string, hiRes []byte) *offline.Store {
+	t.Helper()
+	st, err := offline.Open(root, suwayomiAccount("https://offline-dpi.example"), "https://offline-dpi.example")
+	if err != nil {
+		t.Fatalf("offline.Open: %v", err)
+	}
+	meta := offline.Manga{
+		ID:     1,
+		Title:  "虚构离线清晰度作品",
+		Author: "虚构作者",
+		Chapters: []offline.Chapter{
+			{ID: 101, Order: 1, Name: "第 1 话", Pages: 1, SavedAt: 1700000001},
+		},
+	}
+	if err := st.PutManga(meta, 1700000001); err != nil {
+		t.Fatalf("PutManga: %v", err)
+	}
+	if err := st.SaveCover(1, hiRes); err != nil {
+		t.Fatalf("SaveCover: %v", err)
+	}
+	return st
+}
+
+func TestOfflineCoverUpgradesOnDPIScaleChange(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	hiRes := encodeSolidPNG(600, 900, color.RGBA{R: 70, G: 140, B: 220, A: 255})
+	st := seedOfflineCoverStore(t, h.a.offlineRoot, hiRes)
+
+	h.tt.SetScale(1)
+	h.tt.Frame()
+	act(func() { h.a.showOffline(st, nil) })()
+	h.tt.Frame()
+
+	h.until("offline cover loaded at 1x", func() bool {
+		return h.a.off != nil && len(h.a.off.shelf) == 1 && h.a.off.shelf[0].m.image != nil
+	})
+	m := h.a.off.shelf[0].m
+	bmp1x := m.image
+	w1, h1 := bmp1x.Size()
+	if w1 != coverThumbW || h1 != 384 {
+		t.Fatalf("1x offline cover size = %dx%d, want %dx384 (scale=%v)", w1, h1, coverThumbW, h.a.scale)
+	}
+
+	// Move window to 2x display while staying on screenOffline.
+	h.tt.SetScale(2)
+	h.tt.Frame()
+	if m.image == nil {
+		t.Fatal("offline cover bitmap was cleared during 2x upgrade; should remain visible to avoid flash")
+	}
+	h.until("offline cover upgraded to 2x", func() bool {
+		if m.image == nil {
+			t.Error("offline cover bitmap became nil while upgrading")
+			return true
+		}
+		w, _ := m.image.Size()
+		return h.a.scale == 2 && w == 2*coverThumbW
+	})
+	bmp2x := m.image
+	w2, h2 := bmp2x.Size()
+	if w2 != 2*coverThumbW || h2 != 768 {
+		t.Fatalf("2x offline cover size = %dx%d, want %dx768 (scale=%v)", w2, h2, 2*coverThumbW, h.a.scale)
+	}
+
+	// Move back to 1x display: must retain the 2x bitmap without downgrading.
+	h.tt.SetScale(1)
+	h.tt.Frame()
+	h.settle()
+	if h.a.scale != 1 {
+		t.Fatalf("scale after moving back to 1x = %v, want 1", h.a.scale)
+	}
+	if m.image != bmp2x {
+		t.Fatal("moving back to 1x replaced the 2x offline cover bitmap")
+	}
+}
+
+func TestOfflineCoverColdStartAt2x(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	hiRes := encodeSolidPNG(600, 900, color.RGBA{R: 110, G: 180, B: 130, A: 255})
+	st := seedOfflineCoverStore(t, h.a.offlineRoot, hiRes)
+
+	// Simulate cold start on a 2x display: first frame reports scale=2 before entering screenOffline.
+	h.a.scale = 0
+	h.tt.SetScale(2)
+	h.tt.Frame()
+	if h.a.scale != 2 {
+		t.Fatalf("cold-start first frame scale = %v, want 2", h.a.scale)
+	}
+
+	act(func() { h.a.showOffline(st, nil) })()
+	h.tt.Frame()
+
+	h.until("offline cover loaded at 2x on cold start", func() bool {
+		return h.a.off != nil && len(h.a.off.shelf) == 1 && h.a.off.shelf[0].m.image != nil
+	})
+	m := h.a.off.shelf[0].m
+	w, hPx := m.image.Size()
+	if w != 2*coverThumbW || hPx != 768 {
+		t.Fatalf("cold-start 2x offline cover size = %dx%d, want %dx768 (coverPx=%d)", w, hPx, 2*coverThumbW, m.coverPx)
+	}
+}
+
+func TestBookmarkThumbUpgradesFromLocalMediaOnDPIScaleIncrease(t *testing.T) {
+	hiRes := encodeSolidPNG(600, 900, color.RGBA{R: 190, G: 95, B: 85, A: 255})
+	var pagesCalls, fetchCalls atomic.Int32
+	conn := newFakeBookmarkConn()
+	conn.chapterPagesFn = func(ctx context.Context, ch int) ([]string, error) {
+		pagesCalls.Add(1)
+		return makeSyntheticChapterPages(ch, 4), nil
+	}
+	conn.fetchFn = func(ctx context.Context, path string) ([]byte, error) {
+		fetchCalls.Add(1)
+		return hiRes, nil
+	}
+
+	rig := newGalleryTestRig(t, conn)
+	rig.a.scale = 1
+	d := makeThumbDetail(701, 7011)
+	bm := detailPageMark{manga: d, chID: 7011, page: 0, chPages: 4, chName: "Ch 7011"}
+
+	if bmp, loading := rig.a.bookmarkThumb(bm); bmp != nil || !loading {
+		t.Fatalf("initial bookmarkThumb = (%v, %v), want (nil, true)", bmp, loading)
+	}
+	rig.waitUntil("1x bookmark thumb loaded", func() bool {
+		bmp, loading := rig.a.bookmarkThumb(bm)
+		return bmp != nil && !loading
+	})
+	bmp1x, _ := rig.a.bookmarkThumb(bm)
+	w1, h1 := bmp1x.Size()
+	if w1 != bmThumbBaseW || h1 != 330 {
+		t.Fatalf("1x bookmark thumb size = %dx%d, want %dx330", w1, h1, bmThumbBaseW)
+	}
+	pagesBefore := pagesCalls.Load()
+	fetchBefore := fetchCalls.Load()
+
+	// Increase scale to 2x: should keep returning bmp1x while upgrading from local bookmarkmedia.
+	rig.a.scale = 2
+	bmpDuring, loadingDuring := rig.a.bookmarkThumb(bm)
+	if bmpDuring != bmp1x {
+		t.Fatal("old bookmark thumb bitmap was not preserved while upgrading")
+	}
+	if !loadingDuring {
+		t.Fatal("bookmarkThumb did not start an upgrade load when scale increased to 2x")
+	}
+	rig.waitUntil("2x bookmark thumb upgraded", func() bool {
+		bmp, loading := rig.a.bookmarkThumb(bm)
+		if bmp == nil || loading {
+			return false
+		}
+		w, _ := bmp.Size()
+		return w == 2*bmThumbBaseW
+	})
+	bmp2x, loadingAfter := rig.a.bookmarkThumb(bm)
+	if loadingAfter {
+		t.Fatal("bookmarkThumb still loading after 2x upgrade settled")
+	}
+	w2, h2 := bmp2x.Size()
+	if w2 != 2*bmThumbBaseW || h2 != 660 {
+		t.Fatalf("2x bookmark thumb size = %dx%d, want %dx660", w2, h2, 2*bmThumbBaseW)
+	}
+	if got := pagesCalls.Load(); got != pagesBefore {
+		t.Fatalf("2x upgrade made %d extra ChapterPages requests, want 0", got-pagesBefore)
+	}
+	if got := fetchCalls.Load(); got != fetchBefore {
+		t.Fatalf("2x upgrade made %d extra Fetch requests, want 0", got-fetchBefore)
+	}
+
+	// Dropping scale back to 1x must keep the 2x bitmap without downgrading.
+	rig.a.scale = 1
+	bmpBack, loadingBack := rig.a.bookmarkThumb(bm)
+	if bmpBack != bmp2x || loadingBack {
+		t.Fatalf("downgrade to 1x returned (%v, %v), want (bmp2x, false)", bmpBack, loadingBack)
+	}
+}
+
+func TestBookmarkThumbUpgradeEdgeCases(t *testing.T) {
+	t.Run("ensureBookmarkOriginalSaved entry upgrades at 2x", func(t *testing.T) {
+		hiRes := encodeSolidPNG(600, 900, color.RGBA{R: 60, G: 160, B: 190, A: 255})
+		var fetchCalls atomic.Int32
+		conn := newFakeBookmarkConn()
+		conn.chapterPagesFn = func(ctx context.Context, ch int) ([]string, error) {
+			return makeSyntheticChapterPages(ch, 4), nil
+		}
+		conn.fetchFn = func(ctx context.Context, path string) ([]byte, error) {
+			fetchCalls.Add(1)
+			return hiRes, nil
+		}
+
+		rig := newGalleryTestRig(t, conn)
+		rig.a.scale = 1
+		d := makeThumbDetail(702, 7021)
+		bm := detailPageMark{manga: d, chID: 7021, page: 0, chPages: 4, chName: "Ch 7021"}
+
+		rig.a.ensureBookmarkOriginalSaved(d, 7021, 0)
+		rig.waitUntil("ensureBookmarkOriginalSaved 1x thumb ready", func() bool {
+			bmp, loading := rig.a.bookmarkThumb(bm)
+			return bmp != nil && !loading
+		})
+		bmp1x, _ := rig.a.bookmarkThumb(bm)
+		if w, _ := bmp1x.Size(); w != bmThumbBaseW {
+			t.Fatalf("1x saved thumb width = %d, want %d", w, bmThumbBaseW)
+		}
+		fetchBefore := fetchCalls.Load()
+
+		rig.a.scale = 2
+		bmpDuring, loadingDuring := rig.a.bookmarkThumb(bm)
+		if bmpDuring != bmp1x || !loadingDuring {
+			t.Fatalf("2x upgrade start = (%v, %v), want (bmp1x, true)", bmpDuring, loadingDuring)
+		}
+		rig.waitUntil("2x saved thumb upgraded", func() bool {
+			bmp, loading := rig.a.bookmarkThumb(bm)
+			if bmp == nil || loading {
+				return false
+			}
+			w, _ := bmp.Size()
+			return w == 2*bmThumbBaseW
+		})
+		if got := fetchCalls.Load(); got != fetchBefore {
+			t.Fatalf("2x upgrade of saved entry made %d extra Fetch requests, want 0", got-fetchBefore)
+		}
+	})
+
+	t.Run("in-flight load does not enqueue duplicate job on scale increase", func(t *testing.T) {
+		hiRes := encodeSolidPNG(600, 900, color.RGBA{R: 130, G: 110, B: 200, A: 255})
+		started := make(chan struct{}, 1)
+		release := make(chan struct{})
+		t.Cleanup(func() {
+			select {
+			case <-release:
+			default:
+				close(release)
+			}
+		})
+
+		conn := newFakeBookmarkConn()
+		conn.chapterPagesFn = func(ctx context.Context, ch int) ([]string, error) {
+			return makeSyntheticChapterPages(ch, 4), nil
+		}
+		conn.fetchFn = func(ctx context.Context, path string) ([]byte, error) {
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			select {
+			case <-release:
+				return hiRes, nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+
+		rig := newGalleryTestRig(t, conn)
+		rig.a.scale = 1
+		d := makeThumbDetail(703, 7031)
+		bm := detailPageMark{manga: d, chID: 7031, page: 0, chPages: 4, chName: "Ch 7031"}
+
+		rig.a.bookmarkThumb(bm)
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for in-flight bookmark fetch to start")
+		}
+
+		// Scale jumps to 2x while 1x load is still in flight: must not enqueue a duplicate job.
+		rig.a.scale = 2
+		if bmp, loading := rig.a.bookmarkThumb(bm); bmp != nil || !loading {
+			t.Fatalf("in-flight bookmarkThumb at 2x = (%v, %v), want (nil, true)", bmp, loading)
+		}
+		if got := len(rig.a.bmThumbs.queue); got != 0 {
+			t.Fatalf("in-flight scale jump queued %d duplicate jobs, want 0", got)
+		}
+		if got := rig.a.bmThumbs.inFlight; got != 1 {
+			t.Fatalf("inFlight = %d, want 1", got)
+		}
+
+		// Finish the 1x load; subsequent call at 2x should now upgrade cleanly.
+		close(release)
+		rig.waitUntil("1x load settled", func() bool {
+			c := rig.a.bmThumbs
+			return c != nil && c.inFlight == 0 && len(c.queue) == 0
+		})
+		bmpDuring, loadingDuring := rig.a.bookmarkThumb(bm)
+		if bmpDuring == nil || !loadingDuring {
+			t.Fatalf("post-1x bookmarkThumb at 2x = (%v, %v), want (non-nil, true)", bmpDuring, loadingDuring)
+		}
+		rig.waitUntil("2x upgrade settled", func() bool {
+			bmp, loading := rig.a.bookmarkThumb(bm)
+			if bmp == nil || loading {
+				return false
+			}
+			w, _ := bmp.Size()
+			return w == 2*bmThumbBaseW
+		})
+	})
+
+	t.Run("upgrade failure retains old bitmap without retry loop", func(t *testing.T) {
+		hiRes := encodeSolidPNG(600, 900, color.RGBA{R: 210, G: 150, B: 60, A: 255})
+		var failFetch atomic.Bool
+		var fetchCalls atomic.Int32
+		conn := newFakeBookmarkConn()
+		conn.chapterPagesFn = func(ctx context.Context, ch int) ([]string, error) {
+			return makeSyntheticChapterPages(ch, 4), nil
+		}
+		conn.fetchFn = func(ctx context.Context, path string) ([]byte, error) {
+			fetchCalls.Add(1)
+			if failFetch.Load() {
+				return nil, errors.New("synthetic fetch failure")
+			}
+			return hiRes, nil
+		}
+
+		rig := newGalleryTestRig(t, conn)
+		rig.a.scale = 1
+		d := makeThumbDetail(704, 7041)
+		bm := detailPageMark{manga: d, chID: 7041, page: 0, chPages: 4, chName: "Ch 7041"}
+		key := bookmarkmedia.Key{MangaID: 704, ChapterID: 7041, Page: 0}
+
+		rig.a.bookmarkThumb(bm)
+		rig.waitUntil("1x thumb loaded", func() bool {
+			bmp, loading := rig.a.bookmarkThumb(bm)
+			return bmp != nil && !loading
+		})
+		bmp1x, _ := rig.a.bookmarkThumb(bm)
+
+		// Remove local original and fail server fetch so the 2x upgrade decode fails.
+		st, err := rig.a.bookmarkMediaStore()
+		if err != nil {
+			t.Fatalf("bookmarkMediaStore: %v", err)
+		}
+		if _, err := st.Delete(key); err != nil {
+			t.Fatalf("st.Delete: %v", err)
+		}
+		failFetch.Store(true)
+
+		rig.a.scale = 2
+		bmpDuring, loadingDuring := rig.a.bookmarkThumb(bm)
+		if bmpDuring != bmp1x || !loadingDuring {
+			t.Fatalf("upgrade attempt = (%v, %v), want (bmp1x, true)", bmpDuring, loadingDuring)
+		}
+		rig.waitUntil("failed upgrade settled", func() bool {
+			c := rig.a.bmThumbs
+			return c != nil && c.inFlight == 0 && len(c.queue) == 0
+		})
+
+		e := rig.a.bmThumbs.entries[key]
+		if e == nil || e.bmp != bmp1x {
+			t.Fatalf("failed upgrade did not preserve old bitmap: entry=%+v", e)
+		}
+		if e.failed {
+			t.Fatal("failed upgrade marked entry.failed = true")
+		}
+		if _, inFailed := rig.a.bmThumbs.failed[key]; inFailed {
+			t.Fatal("failed upgrade added key to cache.failed")
+		}
+
+		// Calling bookmarkThumb again at the same 2x scale must not re-enqueue a retry loop.
+		fetchAfterFail := fetchCalls.Load()
+		bmpAfter, loadingAfter := rig.a.bookmarkThumb(bm)
+		if bmpAfter != bmp1x || loadingAfter {
+			t.Fatalf("post-failure bookmarkThumb = (%v, %v), want (bmp1x, false)", bmpAfter, loadingAfter)
+		}
+		if len(rig.a.bmThumbs.queue) != 0 || rig.a.bmThumbs.inFlight != 0 {
+			t.Fatalf("post-failure bookmarkThumb enqueued retry: queue=%d inFlight=%d", len(rig.a.bmThumbs.queue), rig.a.bmThumbs.inFlight)
+		}
+		if got := fetchCalls.Load(); got != fetchAfterFail {
+			t.Fatalf("post-failure bookmarkThumb triggered %d extra fetches, want 0", got-fetchAfterFail)
+		}
+	})
 }

@@ -901,6 +901,36 @@
       }
     }
   },
+  "@readerStitchAdjusted": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
+  "@readerStitchMerged": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
+  "@readerStitchSoloBefore": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
   "@readerStatusAtPage": {
     "placeholders": {
       "page": {
@@ -1364,6 +1394,7 @@
   "detailBookmarkConfirmPageFailed": "服务端未确认本页书签",
   "detailBookmarkMigrationBusy": "正在迁移，请稍后再改章节书签",
   "detailBookmarkPageSaveFailed": "本页书签保存失败：{detail}，请重试",
+  "detailBookmarkRestoreUnknown": "备份可能还在恢复，重新连接或重新打开应用后才能改页书签",
   "detailBookmarkSavingPage": "正在保存本页书签…",
   "detailBookmarkSyncing": "页书签尚未同步，请稍后再试",
   "detailCategoryWithStatus": "漫画 · {status}",
@@ -1488,6 +1519,9 @@
   "downloadsCommandEnqueueProgress": "正在加入下载队列…",
   "downloadsCommandEnqueueSuccess": "加入下载队列完成",
   "downloadsCommandFailed": "{action}失败：{detail}",
+  "downloadsCommandForget": "清除下载记录",
+  "downloadsCommandForgetProgress": "正在清除下载记录…",
+  "downloadsCommandForgetSuccess": "已清除找不到文件的下载记录",
   "downloadsCommandRemove": "移出下载队列",
   "downloadsCommandRemoveProgress": "正在移出下载队列…",
   "downloadsCommandRemoveSuccess": "移出下载队列完成",
@@ -1519,7 +1553,18 @@
   "downloadsGroupFinished": "最近完成",
   "downloadsGroupQueue": "队列",
   "downloadsItemAccessible": "{title} {chapter}，{state}。按菜单键查看更多操作",
+  "downloadsMissingConfirm": "清除记录",
+  "downloadsMissingConfirmHint": "清除后不能撤销，需要重新下载。如果以后又挂载原来的磁盘，里面没有记录的文件会在服务端下次启动时删除。",
+  "downloadsMissingConfirmTitle": "清除找不到文件的下载记录？",
+  "downloadsMissingForget": "文件已丢失…",
+  "downloadsMissingHint": "存放下载的磁盘可能没有挂载。下载记录都还保留着，挂载后点「重新检查」即可继续。只有确定文件已经丢失时，才清除记录。",
+  "downloadsMissingHintUser": "存放下载的磁盘可能没有挂载。下载记录都还保留着，请让管理员检查服务端的下载目录。",
+  "downloadsMissingRecheck": "重新检查",
+  "downloadsMissingRecheckProgress": "正在检查下载文件…",
+  "downloadsMissingRecheckSuccess": "已找到下载文件，继续下载",
   "downloadsMissingResult": "服务端未返回操作结果",
+  "downloadsMissingStill": "仍然找不到已下载的文件",
+  "downloadsMissingTitle": "服务端找不到已下载的文件，下载已暂停",
   "downloadsMore": "更多",
   "downloadsMoreActions": "更多操作",
   "downloadsMoveAllToTop": "整部置顶",
@@ -2228,7 +2273,8 @@
   "migrationUiStart": "迁移",
   "migrationUiTitle": "迁移到其他来源",
   "migrationUiTrackCount": "追踪 {count, number, ::group-off} 条",
-  "migrationUiServerTransfersAll": "已读、书签、分类与追踪由服务端一并带过去",
+  "migrationUiServerTransfersAll": "已读、书签、分类、追踪、特别关心、稍后再看、标签与敏感标记由服务端一并带过去",
+  "migrationUiServerTransfersCore": "已读、书签、分类与追踪由服务端一并带过去",
   "migrationUiTransfer": "一起带过去",
   "migrationUiUnmatchedHint": "旧版本中部分章节在新来源中找不到，其已读状态和书签无法迁移。",
   "migrationUiVerifyHint": "请先重新读取，确认旧版本是否已移出，再决定是否重试。",
@@ -2281,17 +2327,19 @@
   "offlineReadPages": "读到 {page, number} / {pages, number} 页",
   "offlineReconnect": "重新连接",
   "offlineSaveFailed": "《{title}》{chapter} 未能存到本机：{detail}",
+  "offlineSavePaused": "与服务端的连接已断开，剩余 {count, plural, other {# 话}}等恢复连接后继续存到本机",
   "offlineSavedChapterCount": "{count, plural, other {本机 # 话}}",
   "offlineShelfSummary": "无法连接 {host}，以下是存在本机的 {works, plural, other {# 部}} {chapters, plural, other {# 话}}。阅读进度先记在本机，连接后同步到服务端。",
   "offlineShelfTitle": "离线书架",
   "offlineSizeGB": "{size} GB",
   "offlineSizeMB": "{size} MB",
   "offlineSizeUnderMB": "不到 1 MB",
-  "offlineStorageFull": "本机离线空间已满，读完的副本也已删除；请在「设置 › 下载」中调大上限，或删除部分本机副本",
+  "offlineStorageFull": "本机离线空间已满，读完的副本也已删除；请在「设置 › 存储」中调大上限，或删除部分本机副本",
   "offlineStoreChapterNotListed": "清单中没有此话",
   "offlineStoreChapterNotSaved": "此话未存到本机",
   "offlineStoreEmptyPage": "页面是空的",
   "offlineStoreIndexDecodeFailed": "无法读取离线清单：{detail}",
+  "offlineStoreMangaDamaged": "{folder} 里的离线清单已损坏，请先移走这个文件夹再重试",
   "offlineStoreMangaNotListed": "清单中没有此作品",
   "offlineStoreMoveIntoSelf": "不能移动到离线目录自身之中",
   "offlineStoreMoveStageBlocked": "目标文件夹中已有名为 .offline-moving 的文件或文件夹，请先移走",
@@ -2299,6 +2347,8 @@
   "offlineStoreMoveTargetOccupied": "目标文件夹中已有离线内容",
   "offlineStoreNoLocation": "没有离线保存位置",
   "offlineStoreOpenFailed": "无法打开离线副本：{detail}",
+  "offlineDamagedWorks": "{count, plural, other {# 部作品}}的离线清单已损坏，暂时看不到，详见「设置 › 存储」",
+  "offlineDamagedQueue": "未回传的阅读记录已损坏，无法回传，详见「设置 › 存储」",
   "offlineWorkLabel": "{title}，{count, plural, other {本机 # 话}}",
   "readerAutoCrop": "裁剪边缘",
   "readerAutoNext": "读完自动进下一话",
@@ -2565,6 +2615,10 @@
   "readerStatusLocalMissing": "未存到本机",
   "readerStatusRead": "已读",
   "readerStatusUnread": "未读",
+  "readerStitchAdjusted": "后续第 {first}–{second} 页已自动拼页，当前排布已调整",
+  "readerStitchMerged": "已自动拼接第 {first}–{second} 页",
+  "readerStitchSoloBefore": "下一页（第 {first}–{second} 页）为拼页，本页单独显示",
+  "readerStitchSpreads": "智能拼页（实验性）",
   "readerStrip": "长条",
   "readerStripWidth": "长条宽度",
   "readerSwipeVertical": "两指上下滑动翻页",
@@ -2973,7 +3027,10 @@
   "settingsOfflineLimitHint": "超出时优先删除最早读完的章节",
   "settingsOfflineLocation": "保存位置",
   "settingsOfflineMoveFailed": "离线副本移动失败：{detail}",
-  "settingsOfflineMoveOpenedFailed": "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 下载」中改回原位置",
+  "settingsOfflineMoveOpenedFailed": "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 存储」中改回原位置",
+  "settingsOfflineDamagedWork": "《{title}》的离线清单已损坏，暂时看不到。文件都保留在 {folder}",
+  "settingsOfflineDamagedUnknown": "有一部作品的离线清单已损坏，暂时看不到。文件都保留在 {folder}",
+  "settingsOfflineDamagedQueue": "未回传的阅读记录已损坏，无法回传。原文件已改名为 {file}",
   "settingsOfflineNoDirectory": "找不到可存放离线副本的位置，离线阅读不可用",
   "settingsOfflineOpenUnavailable": "打不开文件夹",
   "settingsOfflinePickTitle": "选离线副本的保存位置",
@@ -3035,6 +3092,8 @@
   "settingsRestoreOpenDialogFailed": "打开对话框失败，请重试",
   "settingsRestorePersonalSettings": "同时恢复我的个人设置",
   "settingsRestorePersonalSettingsHint": "覆盖当前账号的同步、自动下载等设置",
+  "settingsRestorePreferBackup": "以备份为准",
+  "settingsRestorePreferBackupHint": "用备份里的标签、NSFW 标记和阅读设置替换现有的。不选则保留现有的，只补上没有的",
   "settingsRestorePreparing": "正在准备",
   "settingsRestoreProgressFailed": "无法读取恢复进度：{detail}（服务端可能仍在恢复）",
   "settingsRestorePrompt": "从「{name}」恢复？",
@@ -3049,7 +3108,7 @@
   "settingsRestoreSheetTitle": "从备份恢复",
   "settingsRestoreStart": "开始恢复",
   "settingsRestoreTracking": "追踪",
-  "settingsRestoreUnconfirmed": "无法确认恢复是否已开始，服务端可能正在恢复。请先查看书库，再决定是否重试",
+  "settingsRestoreUnconfirmed": "无法确认恢复是否已开始，服务端可能正在恢复。请先查看书库，再决定是否重试。重新连接前不能加减页书签",
   "settingsRestoreUnopenable": "无法打开此文件",
   "settingsRightToLeft": "右到左",
   "settingsSave": "保存",
@@ -3137,6 +3196,8 @@
   "settingsSplitWideHint": "不适用于双页和无缝长条",
   "settingsStartAtLogin": "开机时启动",
   "settingsStartAtLoginMac": "登录时启动",
+  "settingsStitchSpreads": "双页智能拼页（实验性）",
+  "settingsStitchSpreadsHint": "自动识别被拆成两张的跨页并配对合并，统一裁边、超分与渲染",
   "settingsStartAtLoginFailed": "开机启动设置失败：{detail}",
   "settingsStartAtLoginHint": "启动后驻留在托盘，不打开窗口",
   "settingsStartAtLoginHintMac": "启动后驻留在菜单栏，不打开窗口",
@@ -5737,5 +5798,71 @@
   "shelfReasonName": "「{name}」",
   "shelfReasonHide": "因{names}不在首页显示",
   "shelfReasonBlur": "因{names}在列表里模糊封面",
-  "shelfReasonBoth": "因{names}不在首页显示，列表里模糊封面"
+  "shelfReasonBoth": "因{names}不在首页显示，列表里模糊封面",
+  "serverBackupFailedNotice": "服务端的整库备份失败",
+  "@serverBackupDamagedNotice": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverBackupDamagedNotice": "有 {count} 个扩展的文件已损坏，服务端无法备份",
+  "serverBackupShow": "查看",
+  "@serverBackupFailed": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "serverBackupFailed": "上次备份失败（{ago}），原因见服务端日志",
+  "@serverBackupDamaged": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverBackupDamaged": "上次备份失败（{ago}）：{count} 个扩展的文件已损坏，修复后才能备份",
+  "serverBackupRepairedAuto": "扩展已修复，服务端会在一小时内重新备份",
+  "serverBackupRepaired": "扩展已修复，可以重新备份",
+  "serverBackupExtensionDamaged": "从仓库重新获取文件，不影响书库和设置",
+  "serverBackupExtensionDamagedFile": "从文件安装，请选择当时安装的那个文件",
+  "serverBackupExtensionRepaired": "已修复",
+  "serverBackupRepair": "修复",
+  "serverBackupRepairChoose": "选择文件",
+  "@serverBackupRepairAria": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverBackupRepairAria": "{action}：{name}",
+  "serverBackupRepairing": "正在修复…",
+  "@serverBackupRepairFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "serverBackupRepairFailed": "修复失败：{detail}",
+  "serverBackupRepairRepoMismatch": "仓库里没有已安装的这个版本。可卸载后重新安装",
+  "serverBackupRepairFileMismatch": "这个文件与已安装的版本不一致",
+  "@serverBackupRepairOtherPlugin": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "serverBackupRepairOtherPlugin": "所选文件是另一个扩展，已安装为 {id}"
 }

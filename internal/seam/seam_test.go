@@ -1,0 +1,214 @@
+package seam
+
+import (
+	"image"
+	"image/color"
+	"math"
+	"testing"
+)
+
+// makeCanvas builds a synthetic full spread and splits it into two halves with an optional gutter loss (cutPx)
+// and optional JPEG-like noise at the seam.
+func splitSpread(w, h, cutPx int, paint func(x, y int) color.RGBA, rtl bool) (first, second *image.RGBA) {
+	fullW := w*2 + cutPx
+	full := image.NewRGBA(image.Rect(0, 0, fullW, h))
+	for y := range h {
+		for x := range fullW {
+			full.SetRGBA(x, y, paint(x, y))
+		}
+	}
+	left := image.NewRGBA(image.Rect(0, 0, w, h))
+	right := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			left.SetRGBA(x, y, full.RGBAAt(x, y))
+			right.SetRGBA(x, y, full.RGBAAt(w+cutPx+x, y))
+		}
+	}
+	if rtl {
+		return right, left
+	}
+	return left, right
+}
+
+func TestCompareMatchesContinuousHalftoneAndGutterCut(t *testing.T) {
+	// Diagonal bands + halftone checker pattern crossing the center seam, with 2px gutter cut.
+	paint := func(x, y int) color.RGBA {
+		v := 120.0 + 90.0*math.Sin(float64(y)/22.0+float64(x)/48.0)
+		// Add halftone dot modulation so naive 1px MAD would be high.
+		if (x/2+y/2)%2 == 0 {
+			v += 28
+		} else {
+			v -= 28
+		}
+		u := clampU8(v)
+		return color.RGBA{u, u, u, 255}
+	}
+
+	for _, rtl := range []bool{true, false} {
+		first, second := splitSpread(240, 360, 2, paint, rtl)
+		e1, e2 := Extract(first), Extract(second)
+		res := Compare(e1, e2, rtl)
+		if !res.Match {
+			t.Fatalf("rtl=%v: continuous halftone spread not matched: %+v", rtl, res)
+		}
+		// Wrong direction should not match (outer edges have different phase).
+		wrong := Compare(e1, e2, !rtl)
+		if wrong.Match {
+			t.Errorf("rtl=%v: wrong reading direction falsely matched: %+v", rtl, wrong)
+		}
+	}
+}
+
+func TestCompareMatchesHeaderRibbonSpread(t *testing.T) {
+	// Novel-style spread: pure white middle 86%, continuous patterned header/footer ribbons at top & bottom 7%.
+	const w, h = 240, 400
+	paint := func(x, y int) color.RGBA {
+		if y < 28 || y >= h-28 {
+			v := 130.0 + 60.0*math.Sin(float64(y)*0.35) + 15.0*math.Cos(float64(x)*0.12)
+			u := clampU8(v)
+			return color.RGBA{u, u, u, 255}
+		}
+		// Add asymmetric illustration on outer left edge so swapped edges don't match.
+		if x < 40 {
+			return color.RGBA{40, 40, 40, 255}
+		}
+		return color.RGBA{255, 255, 255, 255}
+	}
+	first, second := splitSpread(w, h, 0, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match || !res.HeaderOnly {
+		t.Fatalf("header ribbon spread should match as HeaderOnly: %+v", res)
+	}
+}
+
+func TestCompareRejectsSymmetricDecorativeFrames(t *testing.T) {
+	// Two separate pages sharing an identical left/right ornamental border (like chapter-break bonus sheets).
+	makeFramePage := func(seed int) *image.RGBA {
+		const w, h = 240, 360
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		for y := range h {
+			for x := range w {
+				d := min(x, w-1-x)
+				if d < 24 {
+					// Symmetric filigree stripe on both left and right edges.
+					v := uint8(20)
+					if (d/3+y/12)%2 == 0 {
+						v = 230
+					}
+					img.SetRGBA(x, y, color.RGBA{v, v, v, 255})
+				} else {
+					v := uint8(180 + (seed*30)%50)
+					img.SetRGBA(x, y, color.RGBA{v, v, v, 255})
+				}
+			}
+		}
+		return img
+	}
+	p1, p2 := makeFramePage(1), makeFramePage(2)
+	res := Compare(Extract(p1), Extract(p2), true)
+	if res.Match {
+		t.Fatalf("symmetric decorative frame pages should be rejected: %+v", res)
+	}
+}
+
+func TestCompareRejectsUnrelatedFullBleedPages(t *testing.T) {
+	const w, h = 240, 360
+	p1 := image.NewRGBA(image.Rect(0, 0, w, h))
+	p2 := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			// Page 1: dark top half, white bottom half.
+			if y < h/2 {
+				p1.SetRGBA(x, y, color.RGBA{30, 30, 30, 255})
+			} else {
+				p1.SetRGBA(x, y, color.RGBA{250, 250, 250, 255})
+			}
+			// Page 2: white top half, dark gray bottom half.
+			if y < h/2 {
+				p2.SetRGBA(x, y, color.RGBA{248, 248, 248, 255})
+			} else {
+				p2.SetRGBA(x, y, color.RGBA{70, 70, 70, 255})
+			}
+		}
+	}
+	res := Compare(Extract(p1), Extract(p2), true)
+	if res.Match {
+		t.Fatalf("unrelated full-bleed pages should be rejected: %+v", res)
+	}
+}
+
+func TestCompareRejectsIsoluminantColorMismatch(t *testing.T) {
+	// Same luminance (~128) on both sides, but bright red vs cyan/green on color pages.
+	const w, h = 240, 360
+	p1 := image.NewRGBA(image.Rect(0, 0, w, h))
+	p2 := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			if y < h/2 {
+				p1.SetRGBA(x, y, color.RGBA{220, 90, 90, 255}) // luma ~129
+				p2.SetRGBA(x, y, color.RGBA{60, 175, 70, 255}) // luma ~129
+			} else {
+				p1.SetRGBA(x, y, color.RGBA{90, 90, 220, 255})
+				p2.SetRGBA(x, y, color.RGBA{200, 150, 40, 255})
+			}
+		}
+	}
+	res := Compare(Extract(p1), Extract(p2), true)
+	if res.Match {
+		t.Fatalf("isoluminant mismatched color pages should be rejected: %+v", res)
+	}
+}
+
+func TestCompareRejectsBlankAndWidePages(t *testing.T) {
+	blank := image.NewRGBA(image.Rect(0, 0, 240, 360))
+	for y := range 360 {
+		for x := range 240 {
+			blank.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
+		}
+	}
+	if res := Compare(Extract(blank), Extract(blank), true); res.Match {
+		t.Errorf("blank white pages should not match: %+v", res)
+	}
+
+	wide := image.NewRGBA(image.Rect(0, 0, 400, 300))
+	if res := Compare(Extract(wide), Extract(wide), true); res.Match {
+		t.Errorf("already-wide pages should not match: %+v", res)
+	}
+}
+
+func TestJoinOrderAndHeightCentering(t *testing.T) {
+	first := image.NewRGBA(image.Rect(0, 0, 10, 20))
+	second := image.NewRGBA(image.Rect(0, 0, 12, 22))
+	for y := range 20 {
+		for x := range 10 {
+			first.SetRGBA(x, y, color.RGBA{200, 10, 10, 255})
+		}
+	}
+	for y := range 22 {
+		for x := range 12 {
+			second.SetRGBA(x, y, color.RGBA{10, 20, 200, 255})
+		}
+	}
+
+	// RTL: second on left [0..12), first on right [12..22), height = min(20, 22) = 20.
+	rtlOut := Join(first, second, true)
+	if b := rtlOut.Bounds(); b.Dx() != 22 || b.Dy() != 20 {
+		t.Fatalf("RTL Join bounds = %v, want 22x20", b)
+	}
+	if c := rtlOut.(*image.RGBA).RGBAAt(0, 10); c != (color.RGBA{10, 20, 200, 255}) {
+		t.Errorf("RTL left half color = %v, want second (blue)", c)
+	}
+	if c := rtlOut.(*image.RGBA).RGBAAt(12, 10); c != (color.RGBA{200, 10, 10, 255}) {
+		t.Errorf("RTL right half color = %v, want first (red)", c)
+	}
+
+	// LTR: first on left [0..10), second on right [10..22).
+	ltrOut := Join(first, second, false)
+	if c := ltrOut.(*image.RGBA).RGBAAt(0, 10); c != (color.RGBA{200, 10, 10, 255}) {
+		t.Errorf("LTR left half color = %v, want first (red)", c)
+	}
+	if c := ltrOut.(*image.RGBA).RGBAAt(10, 10); c != (color.RGBA{10, 20, 200, 255}) {
+		t.Errorf("LTR right half color = %v, want second (blue)", c)
+	}
+}

@@ -80,11 +80,7 @@ func (a *app) aboutSettings() {
 		// Embedded Shiki's library, extensions, and downloads use a separate location (%LOCALAPPDATA%), which a full-machine backup or move should include.
 		settingsShow(live(func() bool { return a.dial.LocalDir() != "" && a.cfg != nil && a.cfg.Server == connect.LocalAddr }), func() {
 			settingRow(m.SettingsLocalShikiData(), m.SettingsLocalShikiDataHint(), func() {
-				softButton(m.SettingsActionOpenFolder()).Key("settings-local-shiki-directory").OnClick(act(func() {
-					if a.shell.openPath != nil {
-						a.shell.openPath(a.dial.LocalDir())
-					}
-				}))
+				softButton(m.SettingsActionOpenFolder()).Key("settings-local-shiki-directory").OnClick(act(a.openLocalShikiDirectory))
 			})
 		})
 	})
@@ -92,6 +88,16 @@ func (a *app) aboutSettings() {
 		settingsLink("settings-licenses-open", m.SettingsAboutLicensesTitle(), "", "", func() { a.licensesOpen = true })
 	})
 	a.licensesSheet()
+}
+
+func (a *app) openLocalShikiDirectory() {
+	if a.shell.openPath == nil {
+		a.fail(a.messages().SettingsDataDirUnavailable())
+		return
+	}
+	a.openDirectory(a.dial.LocalDir(), "", func(m locales.Messages, err error) string {
+		return m.SettingsDataDirOpenFailed(errorDetail(m, err))
+	})
 }
 
 // licenseParagraphs splits on blank lines and renders one Text per paragraph rather than a single 57 KB control.

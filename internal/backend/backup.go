@@ -50,6 +50,14 @@ type ValidatedBackup interface {
 	MetaAccounts() []int
 }
 
+// BackupPreference is optionally implemented by a ValidatedBackup. Without
+// it, offer no RestoreOptions.PreferBackup.
+type BackupPreference interface {
+	// CanPreferBackup reports whether the server keeps the account's own
+	// values by default and replaces them only on request.
+	CanPreferBackup() bool
+}
+
 type RestoreConfirmation interface {
 	Options() RestoreOptions
 }
@@ -146,6 +154,10 @@ type RestoreOptions struct {
 	// destination account. Only that account's bookmarks are adopted.
 	// When nil, the server decides based on the accounts in the file.
 	SuwayomiAccount *int
+	// PreferBackup replaces the account's tags, marks, and reader settings
+	// with the backup's where both have a value. Offer it only when the
+	// validation result implements BackupPreference and allows it.
+	PreferBackup bool
 }
 
 type RestoreState string

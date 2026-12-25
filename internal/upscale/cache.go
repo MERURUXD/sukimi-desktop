@@ -16,6 +16,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
 
 const (
@@ -48,15 +49,41 @@ func CacheKey(chapter, page int, model ModelID, contentHash [32]byte) string {
 
 // CacheKeyForModel isolates the output of the Core ML model from existing DirectML entries.
 func CacheKeyForModel(chapter, page int, model ModelID, contentHash [32]byte, installed map[EngineID]bool) string {
-	var variant string
+	return cacheKey(chapter, page, model, contentHash, modelCacheVariant(model, installed))
+}
+
+// StitchedCacheKeyForModel identifies an upscaled spread formed by joining two pages in reading order.
+func StitchedCacheKeyForModel(chapter, page1, page2 int, rtl bool, model ModelID, hash1, hash2 [32]byte, installed map[EngineID]bool) string {
+	h := sha256.New()
+	h.Write([]byte("stitched\x00"))
+	var buf [25]byte
+	binary.BigEndian.PutUint64(buf[0:8], uint64(chapter))
+	binary.BigEndian.PutUint64(buf[8:16], uint64(page1))
+	binary.BigEndian.PutUint64(buf[16:24], uint64(page2))
+	if rtl {
+		buf[24] = 1
+	}
+	h.Write(buf[:])
+	h.Write([]byte(model))
+	h.Write([]byte{0})
+	h.Write(hash1[:])
+	h.Write(hash2[:])
+	if spec, ok := LookupModel(model); ok && spec.CacheRev > 0 {
+		h.Write([]byte{spec.CacheRev})
+	}
+	h.Write([]byte(modelCacheVariant(model, installed)))
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+func modelCacheVariant(model ModelID, installed map[EngineID]bool) string {
 	if installed[EngineCoreML] || installed[EngineCoreMLWaifu] {
 		digest := coreMLEngine.SHA256
 		if model == ModelWaifu2xV3Art {
 			digest = coreMLWaifuEngine.SHA256 + "/" + coreMLWaifuEngine.Version
 		}
-		variant = "coreml/" + coreMLRuntimeVersion + "/" + coreMLModelFormat + "/" + coreMLComputeUnits + "/" + strconv.Itoa(coreMLTile) + "/" + digest
+		return "coreml/" + coreMLRuntimeVersion + "/" + coreMLModelFormat + "/" + coreMLComputeUnits + "/" + strconv.Itoa(coreMLTile) + "/" + digest
 	}
-	return cacheKey(chapter, page, model, contentHash, variant)
+	return ""
 }
 
 func cacheKey(chapter, page int, model ModelID, contentHash [32]byte, variant string) string {
@@ -147,7 +174,7 @@ func (c *Cache) put(key string, write func(io.Writer) error) error {
 		err = write(f)
 	}
 	if err == nil {
-		err = f.Sync()
+		err = storage.SyncFile(f)
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr

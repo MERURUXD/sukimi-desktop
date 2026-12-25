@@ -158,6 +158,7 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 
 // Report a broken stream, reconnect automatically, and flag that changes during the gap may have been missed.
 func TestWatchReconnects(t *testing.T) {
+	t.Cleanup(sk.SetRetryBackoff(15*time.Millisecond, 100*time.Millisecond))
 	s := shikitest.Start(t)
 	front := httptest.NewServer(s.Shiki.Handler())
 	t.Cleanup(front.Close)
@@ -258,7 +259,7 @@ func TestWatchFirstConnectionAfterLoadingReportsAllChanged(t *testing.T) {
 			if !loaded || !c.AllManga || !c.Library {
 				t.Errorf("loaded=%v: reported %+v", loaded, c)
 			}
-		case <-time.After(time.Second):
+		case <-time.After(150 * time.Millisecond):
 			if loaded {
 				t.Error("changes made before the first connection went unreported")
 			}
@@ -281,6 +282,7 @@ func TestSourcesEventIsAChange(t *testing.T) {
 // When status fetching fails after subscribing to /api/v1/events, Watch must cancel and release the old SSE stream
 // before reconnecting so neither server-side connections nor client scanner goroutines accumulate.
 func TestWatchClosesOldSSEStreamOnStatusFailure(t *testing.T) {
+	t.Cleanup(sk.SetRetryBackoff(15*time.Millisecond, 100*time.Millisecond))
 	var sseActive, sseTotal, statusCalls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -328,17 +330,17 @@ func TestWatchClosesOldSSEStreamOnStatusFailure(t *testing.T) {
 		<-done
 	})
 
-	// Backoff for 3 consecutive failures is 1s + 2s + 4s = 7s before the 4th attempt succeeds.
-	deadline := time.Now().Add(15 * time.Second)
+	// Backoff for 3 consecutive failures is 15ms + 30ms + 60ms before the 4th attempt succeeds.
+	deadline := time.Now().Add(5 * time.Second)
 	for jobCount.Load() == 0 {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for Watch to recover after status failures (statusCalls=%d, sseTotal=%d, sseActive=%d)",
 				statusCalls.Load(), sseTotal.Load(), sseActive.Load())
 		}
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
 	}
 
-	time.Sleep(500 * time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
 	if got := sseActive.Load(); got != 1 {
 		t.Fatalf("active SSE connections after recovery = %d, want 1 (total=%d, statusCalls=%d, goroutines=%d vs base=%d)",
 			got, sseTotal.Load(), statusCalls.Load(), runtime.NumGoroutine(), baseGoroutines)

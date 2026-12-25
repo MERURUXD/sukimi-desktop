@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
 
 var (
@@ -574,7 +576,7 @@ func (m *Manager) downloadArchive(ctx context.Context, spec EngineSpec, dst *os.
 			return readErr
 		}
 	}
-	if err := dst.Sync(); err != nil {
+	if err := storage.SyncFile(dst); err != nil {
 		return err
 	}
 	gotSum := hex.EncodeToString(hasher.Sum(nil))

@@ -15,6 +15,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
+	"github.com/MERURUXD/sukimi-desktop/internal/seam"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -48,6 +49,8 @@ type page struct {
 	upscaleRev      uint64
 	upscaleTargetH  int
 	upscaleLook     pageLook
+	edges           *seam.Edges // Compact pre-crop border summary for split-spread detection; retained after bitmap trim.
+	edgesLoading    bool
 }
 
 // step identifies a chapter by its detail and chapter ID. A refreshed chapter list can move its index.
@@ -141,6 +144,9 @@ type reader struct {
 	path  []step
 	pages []page
 	index int
+	// revived counts the reconnects seen (see retryFailedLoads). A load that began before the
+	// latest one may still fail because of the outage, so its failure gets one more try.
+	revived int
 	// Page elements by key; pageAt uses their bounds to find the page under a context click.
 	pageEls map[pageKey][]ui.Element
 	// In-flight chapter loads by join mode. A higher-priority join request upgrades the existing load instead of starting another.
@@ -266,6 +272,12 @@ type reader struct {
 	upscaleView   upscaleViewKey
 	// Increment for each committed crop or filter change, independently of the super-resolution revision.
 	lookRev uint64
+	// Split-spread detection cache and Route A merged bitmaps / upscale state (stitch.go).
+	seams          map[seamKey]seam.Result
+	stitched       map[stitchKey]*stitchedEntry
+	stitchToast    stitchToast
+	stitchToastSeq uint64
+	stitchToasted  map[pageKey]bool
 }
 
 type readerPop uint8
@@ -664,7 +676,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 	}
 	r.fetching[s] = how
 	markReplace()
-	load, ctx := a.pageLoader(), a.readerCtx(r)
+	load, ctx, revived := a.pageLoader(), a.readerCtx(r), r.revived
 	a.later(func() func() {
 		paths, err := load(ctx, s.id)
 		return func() {
@@ -731,6 +743,10 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				}
 				if r.returning != nil && r.returning.Chapter == s.id {
 					r.returning = nil
+				}
+				if how == joinAppend && revived != r.revived {
+					a.fetchChapter(r, s, how)
+					return
 				}
 				a.crossFail(s, how, re, rerouting, err)
 				return
@@ -804,6 +820,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 					}
 				}
 				r.notice = ""
+				r.stitchToast = stitchToast{}
 				r.pushed = false
 				r.pulled = false
 				r.end = nil // The completion view belonged to the old end of the page table.
@@ -917,6 +934,7 @@ func (r *reader) trimBitmaps() {
 			p.clearUpscale()
 		}
 	}
+	r.trimStitched(dlo, dhi, ulo, uhi)
 }
 
 func (a *app) readerMoved() { a.readerShift(true) }
@@ -945,6 +963,8 @@ func (a *app) readerShift(input bool) {
 	a.recheckReadAheadSources()
 	a.holdOpenChapters()
 	a.loadPages()
+	a.ensureWindowEdges()
+	a.prepareStitchedSpreads()
 	a.scheduleReaderUpscale()
 	// While offline, do not prefetch an unsaved chapter. Report its absence only when the reader tries to continue.
 	// Strip mode requires auto-advance to append, and a failed prefetch waits for an explicit retry or a turn past the end.
@@ -956,6 +976,9 @@ func (a *app) readerShift(input bool) {
 		a.confirmEnd(false)
 	}
 	a.settleCross()
+	if input {
+		a.noteForcedSoloForStitch()
+	}
 	r.seek = float64(r.pages[r.index].num + 1)
 	a.trackProgress(input)
 }
@@ -1056,18 +1079,20 @@ func (a *app) loadPage(i int, look pageLook) {
 	p := &r.pages[i]
 	p.loading, p.err = true, nil
 	want, key, base := *p, r.key(*p), r.look
+	needEdges := r.stitching() && p.edges == nil
 	ctx, cancel := context.WithCancel(a.readerCtx(r))
 	l := &pageLoad{want.reload, cancel}
 	if r.loads == nil {
 		r.loads = map[pageKey]*pageLoad{}
 	}
 	r.loads[key] = l
-	read := a.pageReader(r.stepOf(want), want)
+	read, revived := a.pageReader(r.stepOf(want), want), r.revived
 	a.later(func() func() {
 		// Process pages even outside the bitmap window to learn their dimensions and catch decode errors before they are shown.
 		var shown shownPage
+		var edges *seam.Edges
 		process := func(data []byte) (err error) {
-			shown, err = processPage(data, look)
+			shown, edges, err = processPageWithEdges(data, look, needEdges)
 			return err
 		}
 		data, err := want.data, error(nil)
@@ -1111,6 +1136,10 @@ func (a *app) loadPage(i int, look pageLook) {
 				return
 			}
 			if err != nil {
+				if !processing && revived != r.revived {
+					a.loadPages()
+					return
+				}
 				if processing {
 					// Keep only the format and size so the error does not retain image bytes.
 					format, size := sniff(data), len(data)
@@ -1126,7 +1155,12 @@ func (a *app) loadPage(i int, look pageLook) {
 				return
 			}
 			p.aspect, p.width, p.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
+			if edges != nil {
+				p.edges = edges
+				r.updateSeamsAround(k)
+			}
 			if r.double() {
+				prevPin := slices.Clone(r.pin)
 				sp := r.spread()
 				if !slices.Equal(r.pin, sp) {
 					if r.pinEnd && len(r.pin) > 1 {
@@ -1139,9 +1173,13 @@ func (a *app) loadPage(i int, look pageLook) {
 								r.openedPage = r.pages[r.index].num
 							}
 						}
+					} else if len(r.pin) > 1 && r.index >= 0 && r.index < len(r.pages) {
+						// Keep a forward-anchored spread at r.index instead of adopting a global chapterSpreads pair that could pull an earlier page back on screen.
+						sp = spreadFromStitched(r.pages, true, r.cfg.offsetFirst(), r.stitchFn(), r.index)
 					}
 					r.pin = slices.Clone(sp)
 					r.pinEnd = false
+					a.maybeToastStitchRepin(prevPin, sp)
 				} else if r.pinEnd && !slices.ContainsFunc(sp, func(i int) bool { return r.pages[i].orig == 0 }) {
 					r.pinEnd = false
 				}
@@ -1156,6 +1194,8 @@ func (a *app) loadPage(i int, look pageLook) {
 					a.scheduleReaderUpscale()
 				}
 			}
+			a.ensureWindowEdges()
+			a.prepareStitchedSpreads()
 			a.loadPages()
 			a.trackProgress(false) // Once dimensions are known, reassess whether the two-up spread includes the last page.
 		}
@@ -1196,12 +1236,14 @@ func (a *app) retryPage(k pageKey) {
 }
 
 // retryFailedLoads reloads what failed while the server was unreachable: page images and the next-chapter prefetch.
-// Images that arrived but could not be processed, and chapter changes the reader asked for, still wait for a retry.
+// Loads still in flight are retried if they fail. Images that arrived but could not be processed, and chapter changes
+// the reader asked for, still wait for a retry.
 func (a *app) retryFailedLoads() {
 	r := a.reader
 	if r == nil || len(r.pages) == 0 {
 		return
 	}
+	r.revived++
 	failed := false
 	for i := range r.pages {
 		if p := &r.pages[i]; p.err != nil && p.errFetch {
@@ -1295,11 +1337,11 @@ func (r *reader) target(delta int, autoNext bool) turnTarget {
 	t := turnTarget{index: cur[len(cur)-1] + 1}
 	if delta < 0 {
 		t.index = cur[0] - 1
-		if prev := prevOf(r.pages, r.double(), r.cfg.offsetFirst(), cur); prev != nil {
+		if prev := prevOfStitched(r.pages, r.double(), r.cfg.offsetFirst(), r.stitchFn(), cur); prev != nil {
 			t.index, t.pin = prev[0], prev
 		}
 	} else if t.index < len(r.pages) {
-		t.pin = spreadFrom(r.pages, r.double(), r.cfg.offsetFirst(), t.index)
+		t.pin = spreadFromStitched(r.pages, r.double(), r.cfg.offsetFirst(), r.stitchFn(), t.index)
 	}
 	// A turn beyond either end leaves the spread intact. Clamping to the final page could change its two-up pairing.
 	switch {
@@ -1356,7 +1398,7 @@ func (r *reader) double() bool { return r.mode != "strip" && r.twoUp }
 
 // spread returns the displayed page indices. Single-page mode uses only the current index.
 func (r *reader) spread() []int {
-	return pickSpread(r.pages, r.double(), r.cfg.offsetFirst(), r.index, r.pin)
+	return pickSpreadStitched(r.pages, r.double(), r.cfg.offsetFirst(), r.stitchFn(), r.index, r.pin)
 }
 
 func (a *app) show(i int) { a.showSpread(i, nil, 0) }
@@ -1498,6 +1540,11 @@ func (f pageFrame) pageWidth(aspect float32, pages int) float32 {
 // layoutShape estimates an unloaded page's dimensions from the mean of the known pages.
 // This keeps the first page at the shared height while the other page's decode or crop is pending.
 func (r *reader) layoutShape(sp []int, halved bool) (aspect, width float32) {
+	if !halved {
+		if e := r.readyStitched(sp); e != nil && e.aspect > 0 {
+			return e.aspect, float32(e.w)
+		}
+	}
 	var known, missing int
 	for _, i := range sp {
 		p := r.pages[i]
@@ -1523,6 +1570,11 @@ func (r *reader) layoutShape(sp []int, halved bool) (aspect, width float32) {
 }
 
 func (r *reader) shapeOf(sp []int, halved bool) (aspect, width float32) {
+	if !halved {
+		if e := r.readyStitched(sp); e != nil && e.aspect > 0 {
+			return e.aspect, float32(e.w)
+		}
+	}
 	for _, i := range sp {
 		p := r.pages[i]
 		if p.aspect == 0 {
@@ -1896,6 +1948,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		})
 		a.crossCapsule(showBar)
 		a.resumeCapsule(showBar)
+		a.stitchCapsule(showBar)
 		ui.DynamicOn(live(func() *readerEnd { return r.end }), func(e *readerEnd) {
 			if e != nil {
 				a.endKeys()
@@ -2210,46 +2263,103 @@ func (a *app) screenView(find func() (pageScreen, bool), interacting *ui.Memo[bo
 		f := r.frameOf(s.sp, s.halved)
 		return pose, pageFrame{width: f.width * pose.zoom, height: f.height * pose.zoom}
 	}
+	type stitchedState struct {
+		on bool
+		sk stitchKey
+	}
+	stitched := func() stitchedState {
+		epoch.Get()
+		s, ok := find()
+		if !ok || s.halved {
+			return stitchedState{}
+		}
+		sk, ok := r.stitchedKeyFor(s.sp)
+		if !ok || r.readyStitched(s.sp) == nil {
+			return stitchedState{}
+		}
+		return stitchedState{on: true, sk: sk}
+	}
 	ui.Row().Style(style.Position(style.Absolute), style.Dynamic(func() style.Attr {
 		pose, f := shown()
 		return style.Of(style.Left((r.viewW-f.width)/2+pose.x), style.Top((r.viewH-f.height)/2+pose.y), style.Width(f.width), style.Height(f.height))
 	})).Children(func() {
-		ui.For(slots, func(s pageSlot) [2]int { return s.at }, func(sl pageSlot) {
-			box := ui.Box()
-			r.trackPage(sl.at, box)
-			box.Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
-				epoch.Get()
-				if a.pageDimmed(sl.at) {
-					return style.Opacity(dimmedPage)
-				}
-				return style.Opacity(1)
-			}), style.Dynamic(func() style.Attr {
-				_, f := shown()
-				s, _ := find()
-				i := index(sl.at)
-				switch aspect, _ := r.shapeOf(s.sp, s.halved); {
-				case sl.halved:
-					return style.Of(style.Width(f.width), style.Height(f.height))
-				case aspect > 0 && i >= 0:
-					return style.Of(style.Width(f.pageWidth(r.pages[i].aspect, len(s.sp))), style.Height(f.height))
-				default:
-					return style.Of(style.Width(f.pageWidth(0, len(s.sp))), style.Height(f.height))
-				}
-			})).Children(func() {
-				i := index(sl.at)
-				if i < 0 {
-					return
-				}
-				q := r.pages[i]
+		ui.DynamicOn(stitched, func(st stitchedState) {
+			if st.on {
 				fill := style.Of(style.Width(style.Fill), style.Height(style.Fill))
-				switch {
-				case q.image != nil && sl.halved:
-					a.halfImage(q, sl.half, interacting).Style(fill)
-				case q.image != nil:
-					a.pageImage(q, m.ReaderPage(q.num+1), interacting).Style(fill)
-				default:
-					a.pageBody(i)
+				leftKey := pageKey{st.sk.ch, st.sk.num1}
+				rightKey := pageKey{st.sk.ch, st.sk.num2}
+				if st.sk.rtl {
+					leftKey, rightKey = rightKey, leftKey
 				}
+				ui.Box().Style(fill).Children(func() {
+					a.stitchedPageImage(st.sk, m.ReaderPage(st.sk.num1+1), interacting).Style(fill)
+					// Transparent half overlays align with the actual joined/cropped seam so per-page right-click and dimming match the artwork boundary.
+					seamPct := func() float32 {
+						epoch.Get()
+						if e := r.stitched[st.sk]; e != nil && e.seamFrac > 0 && e.seamFrac < 1 {
+							return e.seamFrac * 100
+						}
+						return 50
+					}
+					for idx, k := range []pageKey{leftKey, rightKey} {
+						idx, k := idx, k
+						halfBox := ui.Box().IgnoreInput(true).Style(
+							style.Position(style.Absolute), style.Top(0), style.Bottom(0),
+							style.Dynamic(func() style.Attr {
+								pct := seamPct()
+								if idx == 0 {
+									return style.Of(style.Left(style.Percent(0)), style.Width(style.Percent(pct)))
+								}
+								return style.Of(style.Left(style.Percent(pct)), style.Width(style.Percent(100-pct)))
+							}),
+							style.Dynamic(func() style.Attr {
+								epoch.Get()
+								if a.pageDimmed(k) {
+									return style.Background(style.RGBA(0, 0, 0, 1-dimmedPage))
+								}
+								return style.Background(style.Transparent)
+							}),
+						)
+						r.trackPage(k, halfBox)
+					}
+				})
+				return
+			}
+			ui.For(slots, func(s pageSlot) [2]int { return s.at }, func(sl pageSlot) {
+				box := ui.Box()
+				r.trackPage(sl.at, box)
+				box.Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
+					epoch.Get()
+					// A loaded page dims its own artwork (pageArtView).
+					return dimOpacity(sl.image == nil && a.pageDimmed(sl.at))
+				}), style.Dynamic(func() style.Attr {
+					_, f := shown()
+					s, _ := find()
+					i := index(sl.at)
+					switch aspect, _ := r.shapeOf(s.sp, s.halved); {
+					case sl.halved:
+						return style.Of(style.Width(f.width), style.Height(f.height))
+					case aspect > 0 && i >= 0:
+						return style.Of(style.Width(f.pageWidth(r.pages[i].aspect, len(s.sp))), style.Height(f.height))
+					default:
+						return style.Of(style.Width(f.pageWidth(0, len(s.sp))), style.Height(f.height))
+					}
+				})).Children(func() {
+					i := index(sl.at)
+					if i < 0 {
+						return
+					}
+					q := r.pages[i]
+					fill := style.Of(style.Width(style.Fill), style.Height(style.Fill))
+					switch {
+					case q.image != nil && sl.halved:
+						a.halfImage(q, sl.half, interacting).Style(fill)
+					case q.image != nil:
+						a.pageImage(q, m.ReaderPage(q.num+1), interacting).Style(fill)
+					default:
+						a.pageBody(i)
+					}
+				})
 			})
 		})
 	})
@@ -3248,21 +3358,20 @@ func (a *app) halfImage(p page, half int, interacting *ui.Memo[bool]) ui.Element
 		label = m.ReaderPageSecondHalf(p.num + 1)
 	}
 	return ui.Box().Label(label).Children(func() {
-		a.pageArtView(p, half, interacting, func(k pageArt) {
+		a.pageArtView(p, half, interacting, func(k pageArt) ui.Element {
 			if !k.enhanced {
 				x := float32(1)
 				if k.left {
 					x = 0
 				}
-				ui.Image(k.bmp).Fit(ui.Cover).ObjectPosition(x, 0.5).Style(style.Width(style.Fill), style.Height(style.Fill))
-				return
+				return ui.Image(k.bmp).Fit(ui.Cover).ObjectPosition(x, 0.5).Style(style.Width(style.Fill), style.Height(style.Fill))
 			}
 			bw, bh := k.bmp.Size()
 			src := ui.Rect{W: float32(bw / 2), H: float32(bh)}
 			if !k.left {
 				src.X, src.W = float32(bw/2), float32(bw-bw/2)
 			}
-			drawPageArt(k, src, false)
+			return drawPageArt(k, src, false)
 		})
 	})
 }

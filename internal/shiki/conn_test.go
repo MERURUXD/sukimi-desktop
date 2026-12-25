@@ -2,6 +2,7 @@ package shiki_test
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -358,5 +359,46 @@ func TestMangaDetailMarksMissingChapters(t *testing.T) {
 	}
 	if len(d.Chapters) != 2 || !d.Chapters[0].Missing || d.Chapters[1].Missing {
 		t.Fatalf("Chapters: %+v", d.Chapters)
+	}
+}
+
+func TestMissingDownloads(t *testing.T) {
+	missing, level := true, 26
+	f, se := recordedSession(t, map[string]func(string) any{
+		"GET /api/v1/info":                      func(string) any { return api.ServerInfo{Name: "Shiki", APILevel: level} },
+		"GET /api/v1/downloads":                 answer([]api.Download{}),
+		"GET /api/v1/downloader":                func(string) any { return api.Downloader{Paused: missing, FilesMissing: missing} },
+		"POST /api/v1/manga/summaries":          answer([]api.MangaSummary{}),
+		"POST /api/v1/downloads/forget-missing": func(string) any { missing = false; return api.DownloadsForgotten{Forgotten: 3} },
+	})
+	if q, err := se.DownloadQueue(ctx); err != nil || !q.FilesMissing || q.Running {
+		t.Fatalf("Download queue: %+v, %v", q, err)
+	}
+	if n, err := se.ForgetMissingDownloads(ctx); err != nil || n != 3 {
+		t.Fatalf("Forgot %d, %v", n, err)
+	}
+	if q, err := se.DownloadQueue(ctx); err != nil || q.FilesMissing || !q.Running {
+		t.Fatalf("Download queue after forgetting: %+v, %v", q, err)
+	}
+	if got := f.wrote(); !slices.Contains(got, "POST /api/v1/downloads/forget-missing {}") {
+		t.Fatalf("Requests: %q", got)
+	}
+
+	_, old := recordedSession(t, map[string]func(string) any{"GET /api/v1/info": answer(api.ServerInfo{Name: "Shiki", APILevel: 25})})
+	if _, err := old.ForgetMissingDownloads(ctx); !errors.Is(err, backend.ErrNotSupported) {
+		t.Fatalf("An older server: %v", err)
+	}
+}
+
+func TestResumeWithMissingDownloads(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(api.Error{Code: api.CodeConflict, Message: "files missing"})
+	}))
+	t.Cleanup(ts.Close)
+	se := sk.NewSession(ts.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
+	if err := se.SetDownloading(ctx, true); !errors.Is(err, backend.ErrDownloadsMissing) {
+		t.Fatalf("Resume: %v", err)
 	}
 }

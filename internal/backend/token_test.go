@@ -8,7 +8,13 @@ import (
 	"slices"
 	"sync"
 	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
+
+func init() {
+	storage.SetSkipFileSyncForTest(true)
+}
 
 func TestFileTokens(t *testing.T) {
 	f := FileTokens{Path: filepath.Join(t.TempDir(), "sub", "refresh-token")}

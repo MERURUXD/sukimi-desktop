@@ -9,7 +9,7 @@ import (
 )
 
 // On entry, stagger the cards, count up the summary, grow the chart bars, and scale in calendar cells.
-// Range changes zoom by time, paging slides periods, and metric changes update the chart scale.
+// Range changes zoom by time, paging slides periods, and metric changes update the chart scale. Range changes and paging also roll the summary's digits (numbermotion.go).
 // With reduced motion, swap states directly and only fade the chart and calendar for range changes or paging. Use the Home stats and control timings.
 const (
 	rsCardStep  = 40 * time.Millisecond
@@ -23,7 +23,6 @@ const (
 	rsZoomDur   = 460 * time.Millisecond
 	rsFlipDur   = 340 * time.Millisecond
 	rsMetricDur = 260 * time.Millisecond
-	rsRollDur   = 400 * time.Millisecond
 	rsFadeDur   = 150 * time.Millisecond
 )
 
@@ -220,7 +219,7 @@ func (p *readStatsPage) rsRise(el ui.Element, i int) ui.Element {
 	)
 }
 
-// rsRoll displays the interpolated value for summary item i, from zero on entry or from its prior value on a period change.
+// rsRoll displays the value of summary item i as it counts up from zero on entry.
 func (p *readStatsPage) rsRoll(i int, v float64) float64 {
 	mo := p.motion
 	return rsRollAt(&mo, i, v, p.rsTime())
@@ -234,17 +233,19 @@ func rsRollAt(mo *rsMotion, i int, v float64, now time.Time) float64 {
 	case rsEnter:
 		x := float32(now.Sub(mo.at)-enterRollAt) / float32(enterRoll)
 		return v * float64(statsEase(clamp01(x)))
-	case rsZoom, rsFlip:
-		old := mo.from.figs[i]
-		if old < 0 || now.Sub(mo.at) >= rsRollDur {
-			return v
-		}
-		return old + (v-old)*float64(mo.prog(now, 0, rsRollDur))
 	case rsMetric:
 		// A metric change leaves summary values alone; let the interrupted count-up continue.
 		return rsRollAt(mo.prev, i, v, now)
 	}
 	return v
+}
+
+// rsCounts reports whether the entrance still counts the summary up, also under a metric change that leaves it alone.
+func rsCounts(mo *rsMotion, now time.Time) bool {
+	for mo != nil && mo.kind == rsMetric {
+		mo = mo.prev
+	}
+	return mo != nil && mo.kind == rsEnter && !mo.reduce && mo.running(now)
 }
 
 func rsLerp(a, b, k float32) float32 { return a + (b-a)*k }

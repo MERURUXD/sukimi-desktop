@@ -8,6 +8,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -395,5 +396,84 @@ func TestShelfRuleNumbers(t *testing.T) {
 		if _, ok := (shelfRuleRow{rule: defaultShelfRule(shelves.FieldUnread), num: num}).value(); ok != want {
 			t.Errorf("%q complete = %v, want %v", num, ok, want)
 		}
+	}
+}
+
+func TestShelfEditorTypingClearsStaleState(t *testing.T) {
+	w := manageShelves(t)
+	w.click(zh.ShelfEdit("快追平"))
+	w.settle()
+	e := w.a.shelfEditor
+	if e == nil {
+		t.Fatal("shelf editor did not open")
+	}
+
+	// Make the draft dirty so Escape enters discard confirmation.
+	w.click(zh.ShelfOptionPin())
+	w.settle()
+
+	staleErr := func(m locales.Messages) string {
+		return m.ShelfSaveFailed(e.base.name, m.ShelfErrorBusy())
+	}
+	enterStaleAndAsk := func() {
+		t.Helper()
+		act(func() { e.problem = staleErr })()
+		w.settle()
+		w.tt.Key(0, ui.KeyEscape)
+		w.settle()
+		if e.problem == nil || !e.ask || w.tt.HasText(zh.SettingsActionSave()) || !w.tt.HasText(zh.ShelfEditDiscard("edit")) {
+			t.Fatalf("expected stale problem + discard prompt with hidden save: problem=%v ask=%v texts=%q", e.problem != nil, e.ask, w.tt.Texts())
+		}
+	}
+
+	// 1. Typing in the shelf name input clears stale error and discard confirmation and restores Save.
+	enterStaleAndAsk()
+	w.click(zh.ShelfName())
+	w.tt.Type("A")
+	w.settle()
+	if e.draft.name != "快追平A" {
+		t.Fatalf("name = %q, want %q", e.draft.name, "快追平A")
+	}
+	if e.problem != nil || e.ask || !w.tt.HasText(zh.SettingsActionSave()) || w.tt.HasText(zh.ShelfEditDiscard("edit")) || w.a.shelfEditorOff() {
+		t.Fatalf("typing name left stale state: problem=%v ask=%v off=%v texts=%q", e.problem != nil, e.ask, w.a.shelfEditorOff(), w.tt.Texts())
+	}
+
+	// 2. Typing in the rule number input clears stale error and discard confirmation and restores Save.
+	enterStaleAndAsk()
+	numLabel := zh.ShelfRuleNumber(zh.ShelfRuleField(shelves.FieldUnread))
+	w.click(numLabel)
+	w.tt.Type("0")
+	w.settle()
+	if e.rules[0].num != "50" {
+		t.Fatalf("rule number = %q, want %q", e.rules[0].num, "50")
+	}
+	if e.problem != nil || e.ask || !w.tt.HasText(zh.SettingsActionSave()) || w.tt.HasText(zh.ShelfEditDiscard("edit")) || w.a.shelfEditorOff() {
+		t.Fatalf("typing rule number left stale state: problem=%v ask=%v off=%v texts=%q", e.problem != nil, e.ask, w.a.shelfEditorOff(), w.tt.Texts())
+	}
+
+	// 3. Clearing the rule number input clears stale error and discard confirmation, restores Save visibility,
+	// but keeps Save disabled because the rule is now incomplete.
+	enterStaleAndAsk()
+	w.click(numLabel)
+	w.tt.Key(0, ui.KeyBackspace)
+	w.tt.Key(0, ui.KeyBackspace)
+	w.settle()
+	if e.rules[0].num != "" {
+		t.Fatalf("rule number = %q, want empty", e.rules[0].num)
+	}
+	if e.problem != nil || e.ask || !w.tt.HasText(zh.SettingsActionSave()) || !w.tt.HasText(zh.ShelfRulesUnfinished()) || !w.a.shelfEditorOff() {
+		t.Fatalf("clearing rule number gave wrong state: problem=%v ask=%v off=%v texts=%q", e.problem != nil, e.ask, w.a.shelfEditorOff(), w.tt.Texts())
+	}
+
+	// 4. Typing a valid number re-enables Save and persists the edits.
+	w.tt.Type("7")
+	w.settle()
+	if w.a.shelfEditorOff() {
+		t.Fatalf("expected Save enabled after entering valid number: num=%q", e.rules[0].num)
+	}
+	w.click(zh.SettingsActionSave())
+	w.edited("saved after typing")
+	if got := w.smartRules("快追平A"); len(got) != 1 || got[0].Number != 7 {
+		t.Fatalf("stored rules = %+v, want unread <= 7", got)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -396,5 +397,140 @@ func TestSidebarShelvesUnfoldInTurn(t *testing.T) {
 	w.tt.Frame()
 	if w.hasNamed(first) {
 		t.Fatal("with Reduce Motion the rows should go at once")
+	}
+}
+
+func TestChoiceWidthBounded(t *testing.T) {
+	short := []menuChoice{{label: "短篇", hint: "3", on: true}}
+	if w := choiceWidth(short); w != popMenuW {
+		t.Fatalf("short choiceWidth = %.1f, want %.1f", w, float32(popMenuW))
+	}
+	longLabel := "虚构超长书架名称用于回归验证悬浮岛边界与下拉菜单宽度限制避免裁切搜索筛选和回到顶部按钮并且保持标题栏安全区完整不被侵入的测试收藏夹零一号"
+	long := []menuChoice{
+		{label: "全部", hint: "30", icon: iconLibrary},
+		{label: longLabel, hint: "18", icon: iconLibrary, on: true},
+	}
+	if w := choiceWidth(long); w > 360 {
+		t.Fatalf("long choiceWidth = %.1f, want <= 360", w)
+	}
+}
+
+func TestLibraryIslandLongShelfNameBounded(t *testing.T) {
+	setForTest(t, &macUI, false)
+	const longShelfName = "虚构超长书架名称用于回归验证悬浮岛边界与下拉菜单宽度限制避免裁切搜索筛选和回到顶部按钮并且保持标题栏安全区完整不被侵入的测试收藏夹零一号"
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 30
+	h.fake.SetCategories([]apitest.Category{
+		{ID: 0, Name: "Default", Default: true, Order: 0, IncludeInUpdate: "UNSET"},
+		{ID: 1, Name: longShelfName, Order: 1, IncludeInUpdate: "UNSET"},
+		{ID: 2, Name: "短篇", Order: 2, IncludeInUpdate: "UNSET"},
+	})
+	h.tt.SetTitleBar(ui.TitleBar{Right: 138})
+	h.tt.Resize(860, 720)
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
+
+	// Select the long shelf.
+	act(func() { h.a.selectShelf(shelfKey{kind: shelfCategory, id: 1}) })()
+	h.tt.Advance(time.Second)
+
+	scrollDown := func() {
+		t.Helper()
+		h.tt.Wheel(ui.Point{X: 500, Y: 400}, 0, 600, false, 0)
+		h.tt.Advance(time.Second)
+		h.until("sticky island", h.a.shelfStuck)
+	}
+
+	findInIsland := func(name string) (ui.Rect, bool) {
+		for _, n := range h.tt.AccessAll() {
+			if n.Name == name && n.Bounds.Y >= 0 && n.Bounds.Y <= dragH {
+				return n.Bounds, true
+			}
+		}
+		return ui.Rect{}, false
+	}
+
+	checkIsland := func(scene string, winW float32, expectSwitch bool) {
+		t.Helper()
+		maxRight := winW - max(h.a.capsRoom(), 138) + 1
+		for _, label := range []string{zh.LibrarySearch(), zh.LibraryFilter(), zh.CommonBackToTop()} {
+			r, ok := findInIsland(label)
+			if !ok {
+				t.Fatalf("%s: %q not found in floating island", scene, label)
+			}
+			if r.W < barBtn-1 {
+				t.Errorf("%s: %q width = %.1f, want full %.1f (bounds %+v)", scene, label, r.W, float32(barBtn), r)
+			}
+			if r.X+r.W > maxRight {
+				t.Errorf("%s: %q right edge %.1f exceeds title-bar safe limit %.1f (bounds %+v)", scene, label, r.X+r.W, maxRight, r)
+			}
+		}
+		if expectSwitch {
+			sw, ok := findInIsland(zh.ShelfTabs())
+			if !ok {
+				t.Fatalf("%s: shelf switcher not found in floating island", scene)
+			}
+			if sw.W > 240 {
+				t.Errorf("%s: shelf switcher width = %.1f, want <= 240 (bounds %+v)", scene, sw.W, sw)
+			}
+		}
+	}
+
+	// 1. 860x720 with folded sidebar (switching mode).
+	act(func() { h.a.cfg.ShelvesFolded = true })()
+	h.tt.Advance(time.Second)
+	scrollDown()
+	checkIsland("860x720 folded", 860, true)
+
+	// Open the shelf switcher menu directly from the floating island and verify panel width and trailing hint.
+	sw, ok := findInIsland(zh.ShelfTabs())
+	if !ok {
+		t.Fatal("shelf switcher not found in floating island")
+	}
+	h.tt.ClickAt(ui.Point{X: sw.X + 20, Y: sw.Y + sw.H/2})
+	h.tt.Advance(time.Second)
+	if !h.tt.HasText("短篇") {
+		t.Fatalf("shelf switcher menu did not open: %q", h.tt.Texts())
+	}
+	menu, ok := h.tt.AccessByRole(ui.RoleMenu, zh.ShelfTabs())
+	if !ok {
+		t.Fatalf("shelf switcher RoleMenu not found")
+	}
+	if menu.Bounds.W > popMenuMaxW+1 {
+		t.Errorf("shelf switcher menu width = %.1f, want <= %.1f", menu.Bounds.W, float32(popMenuMaxW))
+	}
+	if item, ok := h.tt.AccessByRole(ui.RoleMenuItem, longShelfName); ok {
+		if item.Bounds.W > popMenuMaxW+1 {
+			t.Errorf("long shelf menu item width = %.1f, want <= %.1f", item.Bounds.W, float32(popMenuMaxW))
+		}
+	}
+	if hint, ok := h.tt.Find("30"); !ok || hint.W <= 0 || hint.X+hint.W > menu.Bounds.X+menu.Bounds.W+1 {
+		t.Errorf("menu trailing hint \"30\" clipped or missing: %+v (menu %+v)", hint, menu.Bounds)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+
+	// 2. 860x720 with unfolded sidebar (!switching mode).
+	act(func() { h.a.cfg.ShelvesFolded = false })()
+	h.tt.Advance(time.Second)
+	checkIsland("860x720 unfolded", 860, false)
+	if cnt, ok := findInIsland(zh.LibraryResultCount(10)); !ok || cnt.W < 20 {
+		t.Errorf("860x720 unfolded: count text missing or crushed: %+v (ok=%v)", cnt, ok)
+	}
+
+	// 3. 860x480 low window (automatically moves shelves to title/island switcher).
+	h.tt.Resize(860, 480)
+	h.tt.Advance(time.Second)
+	if !h.a.shelfStuck() {
+		scrollDown()
+	}
+	checkIsland("860x480 low window", 860, true)
+
+	// 4. Short shelf name stays compact and unaffected.
+	act(func() { h.a.selectShelf(shelfKey{kind: shelfCategory, id: 2}) })()
+	h.tt.Advance(time.Second)
+	scrollDown()
+	if shortSw, ok := findInIsland(zh.ShelfTabs()); !ok || shortSw.W >= islandChoiceMaxW {
+		t.Errorf("short shelf switcher width = %.1f (ok=%v), want < %.1f", shortSw.W, ok, float32(islandChoiceMaxW))
 	}
 }

@@ -716,19 +716,6 @@ func TestRecordPersistsPerManga(t *testing.T) {
 	}
 }
 
-func TestBrokenMangaFileFailsOpen(t *testing.T) {
-	root := t.TempDir()
-	s := open(t, root)
-	s.PutManga(work(), 1)
-	if err := os.WriteFile(filepath.Join(s.mangaDir(7), mangaFile), []byte("{"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	var index *IndexDecodeError
-	if _, err := Open(root, server, addr); !errors.As(err, &index) {
-		t.Fatalf("Broken title index was not reported: %v", err)
-	}
-}
-
 // Cover publication writes a temporary file and renames it so a process exit cannot expose a partial image.
 // A failed rename must not mark the cover as present, expose partial content, or leave a temporary file.
 func TestSaveCoverFailureLeavesNoPartialFile(t *testing.T) {
