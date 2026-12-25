@@ -40,6 +40,17 @@ type zoomName struct {
 	text          string
 	from, to, cur zoomText
 	alpha         float32
+	base          zoomNameBase
+	baseLocked    bool
+	baseSig       *ui.Signal[zoomNameBase]
+	poseSig       *ui.Signal[style.Transform]
+	alphaSig      *ui.Signal[float32]
+}
+
+type zoomNameBase struct {
+	x, y, w, h float32
+	fontSize   float32
+	weight     style.Weight
 }
 
 type zoomCover struct {
@@ -47,6 +58,12 @@ type zoomCover struct {
 	badges        func()
 	from, to, cur zoomRect
 	alpha         float32
+	base          ui.Rect
+	baseLocked    bool
+	baseSig       *ui.Signal[ui.Rect]
+	poseSig       *ui.Signal[style.Transform]
+	alphaSig      *ui.Signal[float32]
+	shadowSig     *ui.Signal[coverShadow]
 }
 
 type zoomText struct {
@@ -253,8 +270,6 @@ func (a *app) sourceZoomView() {
 		if z.start.IsZero() {
 			z.start = c.Now()
 		}
-		// step repaints the parts after move has placed them.
-		step := ui.NewSignal(0)
 		landed := 0
 		ui.OnFrame(func(fr ui.Frame) bool {
 			if a.zoom != z {
@@ -269,14 +284,13 @@ func (a *app) sourceZoomView() {
 			k := clamp01(float32(fr.Now.Sub(z.start)) / float32(flightDuration))
 			landed += b2i(k >= 1)
 			a.moveZoom(z, flightEase(k))
-			step.Update(func(n int) int { return n + 1 })
 			return true
 		})
 		// Covers that change rows pass behind the ones before them.
 		for _, cv := range slices.Backward(z.covers) {
-			a.zoomCoverView(cv, step)
+			a.zoomCoverView(cv)
 		}
-		zoomNameView(z.name, step)
+		zoomNameView(z.name)
 	})
 }
 
@@ -296,6 +310,15 @@ func (a *app) moveZoom(z *sourceZoom, k float32) {
 	n.cur, n.alpha = n.from, 1-k
 	if n.to.r.W > 0 {
 		n.cur, n.alpha = zoomText{lerpRect(n.from.r, n.to.r, k), lerp(n.from.fontSize, n.to.fontSize, k), lerp(n.from.weight, n.to.weight, k)}, 1
+		want := zoomNameBaseFor(n.from, n.to)
+		if !n.baseLocked || want.w != n.base.w || want.h != n.base.h || want.fontSize != n.base.fontSize || want.weight != n.base.weight {
+			n.base, n.baseLocked = want, true
+		}
+	}
+	if n.baseSig != nil {
+		n.baseSig.Set(n.base)
+		n.poseSig.Set(zoomNamePose(n.cur, n.base))
+		n.alphaSig.Set(n.alpha)
 	}
 	for _, cv := range z.covers {
 		if end := a.zoomEnds.covers[zoomCoverKey{z.slot(), cv.m.id}]; end != nil {
@@ -305,19 +328,87 @@ func (a *app) moveZoom(z *sourceZoom, k float32) {
 		}
 		cv.cur, cv.alpha = cv.from, 1-k
 		if cv.to.r.W > 0 {
-			cv.cur, cv.alpha = zoomRect{lerpRect(cv.from.r, cv.to.r, k), cv.from.sh.mix(cv.to.sh, k)}, 1
+			sh := cv.to.sh
+			if cv.from.sh != cv.to.sh {
+				sh = cv.from.sh.mix(cv.to.sh, k)
+			}
+			cv.cur, cv.alpha = zoomRect{lerpRect(cv.from.r, cv.to.r, k), sh}, 1
+			if cv.to.r.H > 0 && (!cv.baseLocked || cv.to.r.W != cv.base.W || cv.to.r.H != cv.base.H) {
+				cv.base, cv.baseLocked = cv.to.r, true
+			}
+		}
+		if cv.baseSig != nil {
+			cv.baseSig.Set(cv.base)
+			cv.shadowSig.Set(cv.cur.sh)
+			cv.poseSig.Set(zoomCoverPose(cv.cur.r, cv.base))
+			cv.alphaSig.Set(cv.alpha)
 		}
 	}
 }
 
-func (a *app) zoomCoverView(cv *zoomCover, step *ui.Signal[int]) {
+func zoomCoverPose(r, base ui.Rect) style.Transform {
+	if base.W <= 0 || base.H <= 0 {
+		return style.Transform{}
+	}
+	x, y := r.X-base.X, r.Y-base.Y
+	sx, sy := r.W/base.W, r.H/base.H
+	if x == 0 && y == 0 && sx == 1 && sy == 1 {
+		return style.Transform{}
+	}
+	return style.Transform{X: x, Y: y, ScaleX: sx, ScaleY: sy}
+}
+
+func zoomNameBaseFor(from, end zoomText) zoomNameBase {
+	// Glyph advances do not scale exactly with size, so leave a fixed slack upper bound instead of resizing every frame.
+	w := end.r.W
+	if from.fontSize > 0 && end.fontSize > 0 && from.fontSize != end.fontSize {
+		w = max(w, from.r.W*end.fontSize/from.fontSize) + 2
+	}
+	return zoomNameBase{
+		x:        end.r.X,
+		y:        end.r.Y,
+		w:        w,
+		h:        end.r.H,
+		fontSize: end.fontSize,
+		weight:   style.Weight(int(end.weight/100+0.5) * 100),
+	}
+}
+
+func zoomNamePose(t zoomText, base zoomNameBase) style.Transform {
+	scale := float32(1)
+	if base.fontSize > 0 && t.fontSize > 0 {
+		scale = t.fontSize / base.fontSize
+	}
+	x, y := t.r.X-base.x, t.r.Y-base.y
+	if x == 0 && y == 0 && scale == 1 {
+		return style.Transform{}
+	}
+	return style.Transform{X: x, Y: y, Scale: scale}
+}
+
+// zoomCoverView lays the cover out once at its destination size and moves and scales it with LivePose so frames do not relayout.
+func (a *app) zoomCoverView(cv *zoomCover) {
+	base := cv.from.r
+	if cv.to.r.W > 0 && cv.to.r.H > 0 {
+		base, cv.baseLocked = cv.to.r, true
+	}
+	cv.base = base
+	cv.baseSig = ui.NewSignal(base)
+	cv.shadowSig = ui.NewSignal(cv.cur.sh)
+	cv.poseSig = ui.NewSignal(zoomCoverPose(cv.cur.r, base))
+	cv.alphaSig = ui.NewSignal(cv.alpha)
+
 	box := ui.Box().IgnoreInput(true).AccessHidden(true).Style(
-		style.Position(style.Absolute), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.Radius(coverR),
+		style.Position(style.Absolute), style.Origin(0, 0), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.Radius(coverR),
 		style.Dynamic(func() style.Attr {
-			step.Get()
-			r := cv.cur.r
-			return style.Of(style.Left(r.X), style.Top(r.Y), style.Width(r.W), style.Height(r.H), style.Opacity(cv.alpha), cv.cur.sh.attr())
+			b := cv.baseSig.Get()
+			return style.Of(style.Left(b.X), style.Top(b.Y), style.Width(b.W), style.Height(b.H))
 		}),
+		style.Dynamic(func() style.Attr {
+			return cv.shadowSig.Get().attr()
+		}),
+		ui.LivePose(cv.poseSig),
+		ui.LiveOpacity(cv.alphaSig),
 	)
 	box.Children(func() {
 		a.flightArt(box, cv.m)
@@ -325,27 +416,30 @@ func (a *app) zoomCoverView(cv *zoomCover, step *ui.Signal[int]) {
 	})
 }
 
-// zoomNameView lays the name out where and as it lands, and only moves and scales it from there. A changing font size
-// would snap each frame's baseline to whole pixels, while MyGo settles scaled text smoothly.
-func zoomNameView(n *zoomName, step *ui.Signal[int]) {
+// zoomNameView lays the name out once where and as it lands, and only moves and scales it from there with LivePose.
+// A changing font size would snap each frame's baseline to whole pixels, while MyGo settles scaled text smoothly.
+func zoomNameView(n *zoomName) {
+	end := n.to
+	if end.r.W <= 0 {
+		end = n.from
+	} else {
+		n.baseLocked = true
+	}
+	n.base = zoomNameBaseFor(n.from, end)
+	n.baseSig = ui.NewSignal(n.base)
+	n.poseSig = ui.NewSignal(zoomNamePose(n.cur, n.base))
+	n.alphaSig = ui.NewSignal(n.alpha)
+
 	ui.Text(n.text).IgnoreInput(true).AccessHidden(true).Style(
 		style.Position(style.Absolute), style.Origin(0, 0), style.SingleLine(true),
 		style.Dynamic(func() style.Attr {
-			step.Get()
-			end, t := n.to, n.cur
-			if end.r.W <= 0 {
-				end = n.from
-			}
-			// Glyph advances do not scale exactly with size, so leave some slack on the way or the name could be cut short.
-			w := end.r.W
-			if t.fontSize != end.fontSize {
-				w = max(w, t.r.W*end.fontSize/t.fontSize) + 2
-			}
+			b := n.baseSig.Get()
 			return style.Of(
-				style.Left(end.r.X), style.Top(end.r.Y), style.Width(w), style.Height(end.r.H),
-				style.X(t.r.X-end.r.X), style.Y(t.r.Y-end.r.Y), style.Scale(t.fontSize/end.fontSize),
-				style.FontSize(end.fontSize), style.FontWeight(style.Weight(int(t.weight/100+0.5)*100)), style.Opacity(n.alpha),
+				style.Left(b.x), style.Top(b.y), style.Width(b.w), style.Height(b.h),
+				style.FontSize(b.fontSize), style.FontWeight(b.weight),
 			)
 		}),
+		ui.LivePose(n.poseSig),
+		ui.LiveOpacity(n.alphaSig),
 	)
 }

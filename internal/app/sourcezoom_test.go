@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -236,6 +237,69 @@ func TestSourceZoomReducedMotion(t *testing.T) {
 	h.click(zh.BrowseViewAllIn("竹林书屋"))
 	if h.a.zoom != nil || h.a.browse.open == nil {
 		t.Fatal("reduced motion should open the page without the transition")
+	}
+}
+
+// Once the destination page lays out, advancing sourceZoom frames must composite via LivePose/LiveOpacity
+// without triggering per-frame layout (Arranged) or restyle (Restyled) on the flying covers and title.
+func TestSourceZoomNoPerFrameRelayout(t *testing.T) {
+	h, _ := zoomHarness(t)
+	defer h.fake.Hold("FetchSourceManga")()
+	h.openPinned()
+	// Let the destination page mount and lock cover/name baselines.
+	h.tt.Advance(16 * time.Millisecond)
+	if h.a.zoom == nil || len(h.a.zoom.covers) == 0 {
+		t.Fatal("sourceZoom is not active with flying covers")
+	}
+	// Before zoomRowDelay (160ms), only sourceZoom is animating: both Arranged and Restyled must stay 0.
+	before := h.tt.Stats()
+	for range 3 {
+		h.tt.Advance(16 * time.Millisecond)
+	}
+	mid := h.tt.Stats()
+	if d := mid.Arranged - before.Arranged; d != 0 {
+		t.Errorf("sourceZoom triggered %d Arranged nodes over 3 animation frames, want 0", d)
+	}
+	if d := mid.Restyled - before.Restyled; d != 0 {
+		t.Errorf("sourceZoom triggered %d Restyled nodes over 3 animation frames, want 0", d)
+	}
+	// Continuing through the rest of the flight must still trigger 0 Arranged nodes.
+	for range 6 {
+		h.tt.Advance(16 * time.Millisecond)
+	}
+	after := h.tt.Stats()
+	if d := after.Arranged - before.Arranged; d != 0 {
+		t.Errorf("sourceZoom triggered %d Arranged nodes over 9 animation frames, want 0", d)
+	}
+}
+
+func TestSourceZoomPoseHelpers(t *testing.T) {
+	// Zero-size baseline must not divide by zero.
+	if p := zoomCoverPose(ui.Rect{X: 10, Y: 20, W: 80, H: 120}, ui.Rect{}); p != (style.Transform{}) {
+		t.Errorf("zero base pose = %+v, want zero", p)
+	}
+	// Landed rect matching baseline returns identity.
+	base := ui.Rect{X: 100, Y: 200, W: 160, H: 240}
+	if p := zoomCoverPose(base, base); p != (style.Transform{}) {
+		t.Errorf("identity cover pose = %+v, want zero", p)
+	}
+	// Translated + scaled rect computes exact offset and scale.
+	cur := ui.Rect{X: 120, Y: 180, W: 80, H: 120}
+	if p := zoomCoverPose(cur, base); p.X != 20 || p.Y != -20 || p.ScaleX != 0.5 || p.ScaleY != 0.5 {
+		t.Errorf("cover pose = %+v, want X=20 Y=-20 ScaleX=0.5 ScaleY=0.5", p)
+	}
+	// Name base locks upper-bound width and target weight; zero fontSize falls back safely.
+	from := zoomText{r: ui.Rect{X: 10, Y: 20, W: 100, H: 24}, fontSize: 16, weight: 500}
+	end := zoomText{r: ui.Rect{X: 40, Y: 60, W: 150, H: 36}, fontSize: 28, weight: 700}
+	nb := zoomNameBaseFor(from, end)
+	if nb.weight != 700 || nb.w <= end.r.W {
+		t.Errorf("name base = %+v, want weight=700 and w > %v", nb, end.r.W)
+	}
+	if p := zoomNamePose(end, nb); p != (style.Transform{}) {
+		t.Errorf("identity name pose = %+v, want zero", p)
+	}
+	if p := zoomNamePose(zoomText{r: ui.Rect{X: 40, Y: 60}}, zoomNameBase{x: 40, y: 60}); p != (style.Transform{}) {
+		t.Errorf("zero fontSize name pose = %+v, want zero", p)
 	}
 }
 
