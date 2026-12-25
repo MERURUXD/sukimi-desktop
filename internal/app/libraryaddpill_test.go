@@ -140,6 +140,70 @@ func TestAddPillRowHoldsStillUntilItLeaves(t *testing.T) {
 	}
 }
 
+// The detail stays while another section shows, but its view and timers are gone. The pill used to miss a removal there and
+// stay hidden for good.
+func TestAddPillFollowsLibraryWhileOutOfSight(t *testing.T) {
+	leave := func(h *harness) { act(func() { h.a.section = sectionStats })(); h.settle() }
+	back := func(h *harness) { act(func() { h.a.section = h.a.detail.host() })(); h.tt.Frame() }
+	t.Run("removed", func(t *testing.T) {
+		for _, unlisted := range []bool{false, true} {
+			h, m := addHarness(t, "虚构新作")
+			shelveUntilAdded(h, m)
+			h.until("library reload", func() bool { return !h.a.busy })
+			h.tt.Advance(4 * time.Second)
+			h.a.detail.shelve.unlisted = unlisted
+			leave(h)
+			act(func() { h.a.droppedFromLibrary([]int{m.id}) })()
+			back(h)
+			if !h.tt.HasExactText(zh.LibraryAddToLibrary()) {
+				t.Fatalf("unlisted=%v: the title left the library but cannot be added again", unlisted)
+			}
+		}
+	})
+	t.Run("expired result", func(t *testing.T) {
+		h, m := addHarness(t, "虚构新作")
+		setPrefs(h.tt, ui.Preferences{TextScale: 1})
+		shelveUntilAdded(h, m)
+		h.tt.Advance(600 * time.Millisecond)
+		leave(h)
+		h.tt.Advance(5 * time.Second)
+		back(h)
+		if h.tt.HasExactText(zh.LibraryAdded()) {
+			t.Fatal("an old result showed again on the way back")
+		}
+	})
+	t.Run("confirmed out of sight", func(t *testing.T) {
+		h, m := addHarness(t, "虚构新作")
+		release := h.fake.Hold("AddLibraryManga")
+		h.click(zh.LibraryAddToLibrary())
+		h.until("saving", func() bool { return h.tt.HasExactText(zh.LibraryAdding()) })
+		leave(h)
+		release()
+		h.until("add to library completed", func() bool { return h.a.inLibrary(m) && h.a.libraryAdd == nil })
+		back(h)
+		if h.tt.HasExactText(zh.LibraryAdded()) || h.tt.HasExactText(zh.LibraryAddToLibrary()) {
+			t.Fatal("the pill came back for an add that finished out of sight")
+		}
+	})
+}
+
+// A server that edits whole works confirms the add before the library lists the entry.
+func TestAddPillWaitsForTheListing(t *testing.T) {
+	h, m := addHarness(t, "虚构新作")
+	act(func() { h.a.shelveAdded(m) })()
+	h.tt.Advance(4 * time.Second)
+	h.tt.Frame()
+	if h.tt.HasExactText(zh.LibraryAddToLibrary()) {
+		t.Fatal("the pill offered the add again before the library was read")
+	}
+	act(h.a.loadLibrary)()
+	h.until("library reload", func() bool { return !h.a.busy })
+	h.settle()
+	if !h.tt.HasExactText(zh.LibraryAddToLibrary()) {
+		t.Fatal("the library was read without the title, yet it cannot be added")
+	}
+}
+
 func TestShelvePosesMeetTheirEnds(t *testing.T) {
 	at := func(v *float64, d float64) float64 {
 		if v == nil {

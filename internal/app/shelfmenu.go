@@ -765,7 +765,7 @@ func (a *app) heroShelves(d *detail) heroShelves {
 	t := shelfTargets{ids: []int{d.m.id}}
 	offered := a.offeredShelves(t)
 	h := heroShelves{quick: a.quickShelves(t), offer: len(offered) > 0}
-	if d.shelve.stage != shelveNone && d.shelve.stage != shelveGone {
+	if stage := a.shelveStage(d); stage != shelveNone && stage != shelveGone {
 		h.quick = nil // Adding brings these, but they wait to take the place of the add pill's result.
 	}
 	for _, b := range offered {
@@ -903,7 +903,7 @@ func (a *app) quickShelfPills(d *detail, layout func() heroActionLayout) {
 						ui.Text(name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true))
 					})
 				})
-				shelveSuccessor(d, pill)
+				a.shelveSuccessor(d, pill)
 				pill.Label(text).Checked(on).Style(s.Dynamic(func() s.Attr {
 					if compact() {
 						return s.Padding(0)

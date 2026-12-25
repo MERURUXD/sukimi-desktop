@@ -298,7 +298,7 @@ func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, adult map[
 		a.marks.adult = adult
 		a.marks.rev++
 	}
-	a.libraryStale = false
+	a.libraryStale, a.libraryListed = false, a.libraryQuery
 	a.restoreLibraryDownloads(mangas, downloadRevision)
 	a.restoreLibraryProgress(mangas, progressRevision)
 	byID := make(map[int][]*manga, len(a.mangas))

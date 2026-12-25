@@ -94,7 +94,7 @@ func (a *app) inLibrary(m *manga) bool {
 func (a *app) heroActions(d *detail, layout func() heroActionLayout) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	a.watchShelve(d)
+	a.resumeShelve(d, c.Now())
 	ui.Show(live(func() bool { return a.addPillShown(d) }), func() {
 		a.addPill(d, func() bool { return layout().addCompact })
 	})

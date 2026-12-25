@@ -41,21 +41,46 @@ const (
 	shelveGone // Hidden for good, even while a slow library refresh has yet to list the entry.
 )
 
-// shelveState belongs to the detail so that a rebuilt pill continues from the same stage.
+// shelveState belongs to the detail so that a rebuilt pill continues from the same stage. The detail outlives its view:
+// switching sections keeps it, so read the stage through shelveStage, which also knows what happened to the library since.
 type shelveState struct {
 	stage  shelveStage
 	landAt time.Time
+	// unlisted means the entry was not in the local library when the add succeeded. A refresh after query brings it.
+	unlisted bool
+	query    int
 }
 
-// shelveAdded starts the pill's landing after the server confirmed adding m.
+// shelveAdded starts the pill's landing after the server confirmed adding m. A detail out of sight skips to the end.
 func (a *app) shelveAdded(m *manga) {
-	if d := a.detail; d != nil && d.m.id == m.id {
-		d.shelve = shelveState{stage: shelveFalling}
+	d := a.detail
+	if d == nil || d.m.id != m.id {
+		return
+	}
+	d.shelve = shelveState{stage: shelveFalling, unlisted: a.libraryCard(m.id) == nil, query: a.libraryQuery}
+	if a.shownDetail() != d {
+		d.shelve.stage = shelveGone
+	}
+}
+
+// shelveStage is the stage of the last add, or shelveNone once its entry is no longer in the library.
+func (a *app) shelveStage(d *detail) shelveStage {
+	st := d.shelve
+	if st.stage == shelveNone || a.libraryCard(d.m.id) != nil || st.unlisted && a.libraryListed <= st.query {
+		return st.stage
+	}
+	return shelveNone
+}
+
+// resumeShelve drops a result whose time ran out while the detail was out of sight, where no timer moves it on.
+func (a *app) resumeShelve(d *detail, now time.Time) {
+	if at := d.shelve.landAt; !at.IsZero() && !now.Before(at.Add(shelveHold)) {
+		d.shelve.stage = shelveGone
 	}
 }
 
 func (a *app) addPillShown(d *detail) bool {
-	switch d.shelve.stage {
+	switch a.shelveStage(d) {
 	case shelveNone:
 		return a.libraryCard(d.m.id) == nil
 	case shelveGone:
@@ -65,20 +90,10 @@ func (a *app) addPillShown(d *detail) bool {
 }
 
 // shelveSuccessor fades in a quick shelf button that takes the place of the pill's result.
-func shelveSuccessor(d *detail, b ui.Element) {
-	if d.shelve.stage == shelveGone {
+func (a *app) shelveSuccessor(d *detail, b ui.Element) {
+	if a.shelveStage(d) == shelveGone {
 		b.Style(style.Enter(style.Opacity(0)), ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 180 * time.Millisecond}}))
 	}
-}
-
-// watchShelve offers the pill again once the entry leaves the library.
-func (a *app) watchShelve(d *detail) {
-	ui.Watch(live(func() bool { return a.libraryCard(d.m.id) != nil }), func(in, was bool) {
-		if was && !in && d.shelve.stage != shelveNone {
-			d.shelve = shelveState{}
-			touch()
-		}
-	})
 }
 
 // addPillBusy reports a pending add that the pill itself shows, rather than the same-title sheet.
@@ -89,10 +104,11 @@ func (a *app) addPillBusy(d *detail) bool {
 
 func (a *app) addPillLabel(d *detail, m locales.Messages) string {
 	phase, _ := a.addingPhase(d.m)
+	stage := a.shelveStage(d)
 	switch {
-	case d.shelve.stage == shelveFalling:
+	case stage == shelveFalling:
 		return m.LibraryAdding()
-	case d.shelve.stage >= shelveLanded:
+	case stage >= shelveLanded:
 		return m.LibraryAdded()
 	case a.addPillBusy(d) && phase == libraryAddChecking:
 		return m.LibraryCheckingAdd()
@@ -119,7 +135,7 @@ func (a *app) addPill(d *detail, compact func() bool) {
 	t := ui.Untrack(c.Theme)
 	messages := locales.In(c.Locale())
 	busy := live(func() bool { return a.addPillBusy(d) })
-	stage := live(func() shelveStage { return d.shelve.stage })
+	stage := live(func() shelveStage { return a.shelveStage(d) })
 	label := live(func() string { return a.addPillLabel(d, messages) })
 	isCompact := func() bool { return compact != nil && compact() }
 	taken := func() bool { return busy() || stage() != shelveNone }
@@ -227,7 +243,7 @@ func (a *app) addPill(d *detail, compact func() bool) {
 				animIcon(iconAddLibrary, addPillGlyph, iconAnimOpts{Hovered: hov.Get})
 			})
 			ui.Show(moving, func() {
-				shelveGlyph(d, lift, busy)
+				a.shelveGlyph(d, lift, busy)
 			})
 			ui.Show(func() bool { return !isCompact() }, func() {
 				text := style.Of(style.FontSize(fontBody), style.FontWeight(500))
@@ -294,16 +310,16 @@ func shelvePoses(lift, sway float64, since time.Duration) (ink, fill map[string]
 }
 
 // shelveGlyph draws the pill's icon from the click until the pill leaves.
-func shelveGlyph(d *detail, lift *ui.Animated, busy func() bool) {
+func (a *app) shelveGlyph(d *detail, lift *ui.Animated, busy func() bool) {
 	c := ui.Current()
 	if ui.Untrack(c.Preferences).ReduceMotion {
-		ui.Show(busy, func() { spinner().Style(style.Width(addPillGlyph), style.Height(addPillGlyph)) }, func() { shelveDrawing(d, nil) })
+		ui.Show(busy, func() { spinner().Style(style.Width(addPillGlyph), style.Height(addPillGlyph)) }, func() { a.shelveDrawing(d, nil) })
 		return
 	}
-	shelveDrawing(d, lift)
+	a.shelveDrawing(d, lift)
 }
 
-func shelveDrawing(d *detail, lift *ui.Animated) {
+func (a *app) shelveDrawing(d *detail, lift *ui.Animated) {
 	var frames [2]*ui.Bitmap
 	el := ui.Box().Style(style.Width(addPillGlyph), style.Height(addPillGlyph), style.NoShrink(true))
 	ui.Effect(func() {
@@ -318,7 +334,7 @@ func shelveDrawing(d *detail, lift *ui.Animated) {
 			return
 		}
 		k, sway, since := 1.0, 0.0, -time.Hour
-		if at := d.shelve.landAt; !at.IsZero() {
+		if at := d.shelve.landAt; !at.IsZero() && a.shelveStage(d) != shelveNone {
 			since = p.Now().Sub(at)
 		}
 		still := lift == nil || kitPainterPrefs(p).ReduceMotion

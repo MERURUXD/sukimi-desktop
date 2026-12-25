@@ -127,6 +127,7 @@ type app struct {
 	stripsUnder          *ui.Signal[int] // Cover strips scrolled under the sidebar.
 	trackSheet           *trackSheet
 	libraryQuery         int
+	libraryListed        int // The libraryQuery whose snapshot was last accepted.
 	removeConfirm        *librarySelection
 	removedLibrary       map[int]bool
 	removeUntil          time.Time

@@ -199,12 +199,13 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 				return
 			}
 			a.libraryAdd = nil
-			a.shelveAdded(op.target)
 			if editor != nil {
+				a.shelveAdded(op.target)
 				a.refreshLibraryEdit([]backend.WorkLibraryTarget{membership})
 				return
 			}
 			a.acceptLibraryManga(libraryManga(added), op.target, downloadRevision)
+			a.shelveAdded(op.target) // After the entry is listed, so a removal shows at once.
 			a.loadLibrary()
 		}
 	})
