@@ -394,14 +394,21 @@ func executeMigrationCleanup(ctx context.Context, s backend.Conn, pair migration
 		return
 	}
 	out.removed = true
-	got, err := readMigrationMarks(ctx, s, pair)
-	if err != nil {
+	if err := checkMigrationWorkLinks(ctx, s, pair); err != nil {
 		out.err = err
 		return
 	}
+	var values map[string]string
+	if len(keys) > 0 {
+		values, err = s.GlobalMetaKeys(ctx, keys)
+		if err != nil {
+			out.err = migrationMarksReadError(markError(err, locales.Messages.MigrationErrorMissingMarks))
+			return
+		}
+	}
 	remaining := make([]string, 0, len(keys))
 	for _, key := range keys {
-		if _, ok := got.values[key]; ok {
+		if _, ok := values[key]; ok {
 			remaining = append(remaining, key)
 		}
 	}
