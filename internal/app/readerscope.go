@@ -266,6 +266,8 @@ func prefName(m locales.Messages, name string) string {
 		return m.ReaderGap()
 	case "offset":
 		return m.ReaderOffsetFirst()
+	case "stitch":
+		return m.ReaderStitchSpreads()
 	case "fit":
 		return m.ReaderFitGroup()
 	case "enhance":

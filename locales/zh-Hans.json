@@ -901,6 +901,36 @@
       }
     }
   },
+  "@readerStitchAdjusted": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
+  "@readerStitchMerged": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
+  "@readerStitchSoloBefore": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
   "@readerStatusAtPage": {
     "placeholders": {
       "page": {
@@ -2585,6 +2615,10 @@
   "readerStatusLocalMissing": "未存到本机",
   "readerStatusRead": "已读",
   "readerStatusUnread": "未读",
+  "readerStitchAdjusted": "后续第 {first}–{second} 页已自动拼页，当前排布已调整",
+  "readerStitchMerged": "已自动拼接第 {first}–{second} 页",
+  "readerStitchSoloBefore": "下一页（第 {first}–{second} 页）为拼页，本页单独显示",
+  "readerStitchSpreads": "智能拼页（实验性）",
   "readerStrip": "长条",
   "readerStripWidth": "长条宽度",
   "readerSwipeVertical": "两指上下滑动翻页",
@@ -3162,6 +3196,8 @@
   "settingsSplitWideHint": "不适用于双页和无缝长条",
   "settingsStartAtLogin": "开机时启动",
   "settingsStartAtLoginMac": "登录时启动",
+  "settingsStitchSpreads": "双页智能拼页（实验性）",
+  "settingsStitchSpreadsHint": "自动识别被拆成两张的跨页并配对合并，统一裁边、超分与渲染",
   "settingsStartAtLoginFailed": "开机启动设置失败：{detail}",
   "settingsStartAtLoginHint": "启动后驻留在托盘，不打开窗口",
   "settingsStartAtLoginHintMac": "启动后驻留在菜单栏，不打开窗口",

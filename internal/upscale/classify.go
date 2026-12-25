@@ -37,13 +37,16 @@ const (
 	ReasonManualAI DecisionReason = "manual_ai"
 )
 
-// RouteRequest provides the inputs for choosing how to upscale one page.
+// RouteRequest provides the inputs for choosing how to upscale one page or stitched spread.
 type RouteRequest struct {
 	Mode      RouteMode
 	Profile   ImageProfile
 	TargetH   int // Target render height in physical pixels, or zero if unknown.
 	Model     ModelID
 	Installed map[EngineID]bool
+	// Stitched marks two pages joined horizontally into one spread.
+	// It doubles the input size budget and evaluates high-res against each half's width.
+	Stitched bool
 }
 
 // Decision describes the selected route, model, and reason.
@@ -77,7 +80,12 @@ func Route(req RouteRequest) Decision {
 	if w <= 0 || h <= 0 {
 		return Decision{Kind: DecisionShader, Reason: ReasonInvalid}
 	}
-	if max(w, h) > MaxInputSide || int64(w)*int64(h) > MaxInputPixels {
+	maxSide, maxPixels := MaxInputSide, int64(MaxInputPixels)
+	if req.Stitched {
+		maxSide *= 2
+		maxPixels *= 2
+	}
+	if max(w, h) > maxSide || int64(w)*int64(h) > maxPixels {
 		return Decision{Kind: DecisionShader, Reason: ReasonTooLarge}
 	}
 
@@ -89,7 +97,11 @@ func Route(req RouteRequest) Decision {
 	if req.Mode == ModeAI {
 		return Decision{Kind: DecisionAI, Model: model, Reason: ReasonManualAI}
 	}
-	if isHighRes(w, h, req.TargetH) {
+	effW := w
+	if req.Stitched {
+		effW = max(1, w/2)
+	}
+	if isHighRes(effW, h, req.TargetH) {
 		return Decision{Kind: DecisionShader, Reason: ReasonHighRes}
 	}
 	return Decision{Kind: DecisionAI, Model: model, Reason: ReasonAutoAI}
