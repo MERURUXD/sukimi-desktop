@@ -304,7 +304,7 @@ func (a *app) submitRestore(ctx context.Context, s *backupView, ctrl *backupCont
 			if errors.Is(err, backend.ErrBackupRestoreUnconfirmed) || errors.Is(err, backend.ErrBackupRestoreResult) {
 				// The server may be restoring without a job to follow. Do not trust anything read before it.
 				a.restoreNotStarted(s, locales.Messages.SettingsRestoreUnconfirmed)
-				a.distrustAllPageMarks()
+				a.blockPageMarkEdits()
 				a.loadLibrary()
 				return
 			}
@@ -746,6 +746,13 @@ func (a *app) restoreSheet(s *backupView) {
 			acc := s.snap.Access
 			// These checkboxes apply only to this restore. Align them with the body text and extend the hover background into the padding.
 			ui.Column().Style(style.Margin(4, -rowPadX, 0, -rowPadX)).Children(func() {
+				// Marks fetched directly from Suwayomi never replace existing ones, so the choice would not hold there.
+				if p, ok := v.(backend.BackupPreference); ok && p.CanPreferBackup() && s.carry == nil {
+					checkRow("settings-restore-prefer-backup", m.SettingsRestorePreferBackup(), m.SettingsRestorePreferBackupHint(),
+						live(func() bool { return s.opts.PreferBackup }),
+						nil,
+						act(func() { s.opts.PreferBackup = !s.opts.PreferBackup }), nil)
+				}
 				if s.ctrl.settings == nil {
 					return
 				}

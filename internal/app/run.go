@@ -71,6 +71,7 @@ func Run() {
 		a.sysLangs = mygo.App.PreferredLanguages()
 		// Apply appearance before showing the window to avoid a flash of the system default.
 		a.applyAppearance()
+		openedAtLogin := mygo.App.WasOpenedAtLogin()
 		win = mygo.NewWindow(chromeWindow(mygo.WindowOptions{
 			Title:     windowTitle(locales.In(mygo.App.Locale()), demo),
 			Width:     1100,
@@ -79,14 +80,15 @@ func Run() {
 			MinHeight: 480,
 			StateKey:  "main",
 			Content:   ui.View(a.view),
-			Hidden:    mygo.App.WasOpenedAtLogin(),
+			Hidden:    openedAtLogin,
 		}))
 		if windowsUI {
+			sanitizeWindowsStartupFullScreen(win, openedAtLogin)
 			watchWindowsBounds(win)
 		}
 		// Track main-window availability on the UI thread so dialogParent can be read safely from background goroutines.
 		var dialogParentVisible atomic.Bool
-		dialogParentVisible.Store(!mygo.App.WasOpenedAtLogin())
+		dialogParentVisible.Store(!openedAtLogin)
 		mygo.App.OnLocaleChanged(func(tag string) {
 			win.SetTitle(windowTitle(locales.In(tag), demo))
 			win.Update(act(a.widgetsFeedback))
@@ -404,4 +406,25 @@ func followMaximize(win *mygo.Window) {
 func followFullScreen(win *mygo.Window, a *app) {
 	win.OnEnterFullScreen(func() { win.Update(touch) })
 	win.OnLeaveFullScreen(func() { win.Update(act(a.onLeaveFullScreen)) })
+}
+
+type startupFullScreenWindow interface {
+	IsFullScreen() bool
+	SetFullScreen(bool)
+	Show()
+}
+
+// sanitizeWindowsStartupFullScreen exits residual fullscreen restored from window-state.json on Windows.
+// Because mygo enters restored fullscreen before showing the window (saving SW_HIDE), exiting fullscreen
+// on a normal launch must explicitly Show() the window so it does not disappear. Silent login launches
+// keep the window hidden until recalled from the tray.
+func sanitizeWindowsStartupFullScreen(win startupFullScreenWindow, openedAtLogin bool) bool {
+	if win == nil || !win.IsFullScreen() {
+		return false
+	}
+	win.SetFullScreen(false)
+	if !openedAtLogin {
+		win.Show()
+	}
+	return true
 }

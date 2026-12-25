@@ -263,6 +263,51 @@ func (b accountsBackup) MetaAccounts() []int { return b.accounts }
 
 func (b accountsBackup) MissingSources() []backend.MissingBackupSource { return b.missing }
 
+// preferBackup is a validation result from a server that keeps existing values unless asked otherwise.
+type preferBackup struct {
+	accountsBackup
+	can bool
+}
+
+func (b preferBackup) CanPreferBackup() bool { return b.can }
+
+// Offer to prefer the backup, unselected, only when the server honors it. Marks moved directly from Suwayomi never replace existing ones, so omit it there.
+func TestRestoreSheetOffersToPreferBackup(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	openSettingsTab(h, "backup")
+	h.until("backup settings", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
+	b := h.a.backupView
+	for _, tc := range []struct {
+		name  string
+		v     backend.ValidatedBackup
+		carry *suwayomiMarks
+		want  bool
+	}{
+		{"supported", preferBackup{can: true}, nil, true},
+		{"older Shiki", preferBackup{}, nil, false},
+		{"Suwayomi", suwayomi.ValidatedBackup{}, nil, false},
+		{"moving from Suwayomi", preferBackup{can: true}, &suwayomiMarks{}, false},
+	} {
+		act(func() { b.validated, b.carry, b.sheet, b.opts = tc.v, tc.carry, true, backend.RestoreOptions{} })()
+		h.until(tc.name+" restore dialog", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+		if _, ok := h.tt.AccessByRole(ui.RoleCheckBox, zh.SettingsRestorePreferBackup()); ok != tc.want {
+			t.Fatalf("%s: option shown = %v, want %v", tc.name, ok, tc.want)
+		}
+		if tc.want {
+			h.click(zh.SettingsRestorePreferBackup())
+			if !b.opts.PreferBackup || b.restoring {
+				t.Fatalf("Selecting the option: %+v restoring=%v", b.opts, b.restoring)
+			}
+			h.click(zh.SettingsRestorePreferBackup())
+			if b.opts.PreferBackup {
+				t.Fatal("clicking again did not clear the selection")
+			}
+		}
+		act(func() { b.sheet = false; b.dropValidated() })()
+		h.until("closed state", func() bool { return !h.tt.HasText(zh.SettingsRestoreStart()) })
+	}
+}
+
 // When the backup has page bookmarks for multiple Suwayomi accounts, confirmation lets the user claim one, with none selected by default.
 // Store the selection in this restore's options. Do not ask with only one account. Report unclaimed page bookmarks after restore.
 func TestRestoreSheetAsksWhichAccountsBookmarks(t *testing.T) {
@@ -455,6 +500,51 @@ func TestUnconfirmedRestoreDistrustsPageMarks(t *testing.T) {
 	if !h.a.restoredSince(mark) {
 		t.Error("page bookmarks read before the restore are still trusted")
 	}
+}
+
+// A restore without a job to follow can still be importing after the lists were read again, so page bookmarks stay locked until a new session.
+func TestUnconfirmedRestoreBlocksPageBookmarkEditsUntilReconnect(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	open := func() *reader {
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		h.until("current details in view", func() bool { return h.a.reader != nil && h.a.reader.d.pageMarksTrusted() && !h.a.reader.d.refreshing })
+		return h.a.reader
+	}
+	r := open()
+	id := r.here().id
+	b := &backupView{ctrl: &backupController{client: &scriptedBackups{submitErr: backend.ErrBackupRestoreUnconfirmed}}, validated: fakeValidated{}, data: []byte("backup")}
+	h.a.backupView = b
+	act(h.a.startRestore)()
+	h.until("submission result", func() bool { return !b.restoring })
+	h.until("bookmarks read again", func() bool { return r.d.pageMarksTrusted() && !r.d.refreshing })
+
+	// The server imports this chapter's bookmarks only after that read.
+	key := apitest.PageBookmarkKey(apitest.UserID)
+	restored := h.fake.ChapterState(id)
+	restored.PageBookmarks = map[string]string{key: "2"}
+	h.fake.SetChapter(id, restored)
+	h.a.togglePageBookmark(r.d, id, 0)
+	h.settle()
+	if n := h.fake.Requests("SetPageBookmarks"); n != 0 || r.bookmarkError != zh.DetailBookmarkRestoreUnknown() {
+		t.Errorf("page bookmark writes = %d, notice = %q; want the edit refused", n, r.bookmarkError)
+	}
+	if st := h.a.pageBookmarkState(zh, r, r.pages[r.index]); st.label != zh.DetailBookmarkRestoreUnknown() {
+		t.Errorf("button label = %q", st.label)
+	}
+	var got bookmarkRemovalResult
+	h.a.removeBookmarkPages([]bookmarkRemovalTarget{{MangaID: r.d.m.id, ChapterID: id, Pages: []int{2}}}, func(res bookmarkRemovalResult) { got = res })
+	h.settle()
+	if len(got.Busy) != 1 || h.fake.Requests("SetPageBookmarks") != 0 {
+		t.Errorf("batch removal = %+v, want it refused", got)
+	}
+
+	h.a.connect()
+	h.until("library after reconnecting", func() bool { return h.a.screen == screenMain && len(h.a.mangas) > 0 && !h.a.busy })
+	r = open()
+	h.a.togglePageBookmark(r.d, id, 0)
+	h.until("page bookmark written", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
 }
 
 // While restore is running, the server can write page bookmarks at any time. Editing the reader's pre-restore list would overwrite them.

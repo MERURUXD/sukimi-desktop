@@ -1,0 +1,33 @@
+package main
+
+// Reach is how far down the blur runs, Wide the standard deviation the taps add at the top edge, both in DIP.
+var Reach float
+var Wide float
+
+// Fragment blurs what scrolls under the top of the window, more the closer it is to the edge.
+// The backdrop comes in with a light blur. The taps widen it toward the edge, and near the end of the reach the blur fades
+// into the sharp content.
+func Fragment(dst vec4, pos vec2) vec4 {
+	t := clamp(pos.y/Reach, 0, 1)
+	// The page's scroll bar runs in the last few DIP before the window's right edge and stays sharp.
+	cover := (1 - smoothstep(0.66, 1, t)) * smoothstep(12, 24, rectSize().x-pos.x)
+	if cover <= 0 {
+		return vec4(0)
+	}
+	spread := Wide * (1 - smoothstep(0, 0.82, t))
+	sum := backdropSample(pos)
+	total := 1.0
+	// A golden-angle spiral covers the disc evenly. Turning the direction by a constant step avoids a sine and cosine per tap.
+	dir := vec2(1, 0)
+	for i := 0; i < 24; i++ {
+		dir = vec2(dir.x*-0.7373689-dir.y*0.6754903, dir.x*0.6754903+dir.y*-0.7373689)
+		q := (float(i) + 0.5) / 24
+		w := exp(-2.2 * q)
+		p := pos + dir*sqrt(q)*2.1*spread
+		// Content does not go on above the window, so mirror the taps that would leave it.
+		p.y = abs(p.y)
+		sum += backdropSample(p) * w
+		total += w
+	}
+	return sum / total * cover
+}

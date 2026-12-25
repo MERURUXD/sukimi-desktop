@@ -11,6 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 )
 
 // Persist reader preference changes immediately and apply them to the reader if it is open.
@@ -192,13 +193,39 @@ func (a *app) reloadChapter() {
 				add[k].reload = r.reloads
 			}
 			r.pages = slices.Replace(r.pages, lo, lo+n, add...)
-			switch {
-			case cur.step == at:
+			r.dropChapterSeams(s.id)
+			if cur.step == at {
 				r.index = lo + min(cur.num, len(add)-1)
-			case r.index >= lo+n:
-				r.index += len(add) - n
+				a.show(r.index)
+				return
 			}
-			a.show(r.index)
+			oldIndex := r.index
+			delta := len(add) - n
+			shifted := r.index >= lo+n
+			if shifted {
+				r.index += delta
+			}
+			for i, idx := range r.pin {
+				if idx >= lo+n {
+					r.pin[i] = idx + delta
+				}
+			}
+			switch {
+			case r.lastVisible >= lo+n:
+				r.lastVisible += delta
+			case r.lastVisible >= lo:
+				r.lastVisible = min(r.lastVisible, lo+len(add)-1)
+			}
+			r.lastVisible = min(max(r.lastVisible, r.index), len(r.pages)-1)
+			if r.mode == "strip" && delta != 0 && shifted {
+				// MyGo's keyed ui.List preserves the top visible row and its intra-page scroll offset across
+				// item changes above it. Only re-aim ScrollTo when the list has not yet laid out at oldIndex
+				// (e.g. a pending jump before layout).
+				if first, last := r.list.Visible(); last < first || first != oldIndex {
+					r.list.ScrollTo(r.index, style.Start)
+				}
+			}
+			a.readerSettled()
 		}
 	})
 }
@@ -322,6 +349,10 @@ func (a *app) setOffsetFirst(on bool) {
 	a.editPrefs(func(c *config) { c.ReaderOffset = onOff(on) }, "offset")
 }
 
+func (a *app) setStitch(on bool) {
+	a.editPrefs(func(c *config) { c.ReaderStitch = on }, "stitch")
+}
+
 func (a *app) setSplit(on bool) {
 	a.editPrefs(func(c *config) { c.ReaderSplit = on }, "split")
 }
@@ -382,6 +413,7 @@ func (a *app) previewFilters(bright, warm int) {
 	r.previewing = true
 	if !r.canPreviewTone() || start && (r.look.bright != 100 || r.look.warm != 0) {
 		a.loadPages()
+		a.prepareStitchedSpreads()
 	}
 }
 
@@ -411,5 +443,6 @@ func (a *app) syncLook() {
 	} else if wasPreview {
 		// Reverting to the original slider value must still restore the pre-preview image.
 		a.loadPages()
+		a.prepareStitchedSpreads()
 	}
 }

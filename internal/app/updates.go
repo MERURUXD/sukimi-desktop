@@ -95,6 +95,37 @@ func (u *updates) openOf(slot string) *ui.Signal[bool] {
 	return s
 }
 
+// pruneUpdatesOpen removes expanded-state signals for slots no longer present in u.rows.
+func (a *app) pruneUpdatesOpen(u *updates) {
+	if u == nil || len(u.open) == 0 {
+		return
+	}
+	if len(u.rows) == 0 {
+		clear(u.open)
+		return
+	}
+	loc := a.now.Location()
+	valid := make(map[string]struct{}, len(u.open))
+	for _, r := range u.rows {
+		date := localDay(time.Unix(r.fetched, 0).In(loc))
+		slot := "upd" + date.Format(time.DateOnly) + "#" + strconv.Itoa(a.updateRowMangaID(r.manga))
+		valid[slot] = struct{}{}
+	}
+	for k := range u.open {
+		if _, ok := valid[k]; !ok {
+			delete(u.open, k)
+		}
+	}
+}
+
+// updateRowMangaID returns the representative manga ID used for an update row's slot key without allocating stray entries.
+func (a *app) updateRowMangaID(mangaID int) int {
+	if card := a.shelfWorks[mangaID]; card != nil && card.work.multi() {
+		return card.id
+	}
+	return mangaID
+}
+
 type updateDay struct {
 	date   time.Time
 	count  int
@@ -279,6 +310,7 @@ func (a *app) loadUpdates(u *updates, next bool, limit int) {
 				u.rows = append(u.rows, rows...)
 			} else {
 				u.rows, u.raw = rows, 0
+				a.pruneUpdatesOpen(u)
 				a.noticeFeed(rows, newest)
 			}
 			u.raw += len(page.Items)

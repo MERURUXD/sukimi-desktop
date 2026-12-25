@@ -31,14 +31,16 @@ func limitedSession(t *testing.T) (*shikitest.Server, *sk.Session) {
 
 // Full-library tracking sync can have thousands of IDs; do not put them all into one query.
 func TestTrackedMangasSplitsLongQuery(t *testing.T) {
+	t.Parallel()
 	_, se := limitedSession(t)
 	lib, err := se.Library(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ids := []int{byTitle(t, lib, "星海").ID}
-	for i := range 6000 {
-		ids = append(ids, 1_000_000+i) // The server treats an unknown title as untracked.
+	// 4200 ten-digit IDs exceed cmd/shiki's 64 KiB MaxHeaderBytes (~71 KiB) if sent unbatched.
+	for i := range 4200 {
+		ids = append(ids, 1_000_000_000+i) // The server treats an unknown title as untracked.
 	}
 	got, err := se.TrackedMangas(ctx, ids)
 	if err != nil || len(got) != 0 {
@@ -48,6 +50,7 @@ func TestTrackedMangasSplitsLongQuery(t *testing.T) {
 
 // Batch metadata lookups too when many keys or long keys would exceed request limits.
 func TestGlobalMetaKeysSplitsLongQuery(t *testing.T) {
+	t.Parallel()
 	_, se := limitedSession(t)
 	var entries []backend.MetaEntry
 	var keys []string

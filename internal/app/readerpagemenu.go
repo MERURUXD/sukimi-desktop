@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -27,6 +28,13 @@ func (a *app) pageDimmed(at pageKey) bool {
 	}
 	k, ok := a.menu.key.(pageMenuKey)
 	return ok && k.one && k.page != at
+}
+
+func dimOpacity(dimmed bool) style.Attr {
+	if dimmed {
+		return style.Opacity(dimmedPage)
+	}
+	return style.Opacity(1)
 }
 
 func (a *app) pageMenuOpen() bool {

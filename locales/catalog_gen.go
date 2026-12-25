@@ -3503,6 +3503,18 @@ func (msgs Messages) DetailBookmarkPageSaveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "detailBookmarkPageSaveFailed", map[string]any{"detail": detail})
 }
 
+// DetailBookmarkRestoreUnknown says "备份可能还在恢复，重新连接或重新打开应用后才能改页书签"
+// in the language the app shows.
+func DetailBookmarkRestoreUnknown() string {
+	return Catalog.Say("detailBookmarkRestoreUnknown", nil)
+}
+
+// DetailBookmarkRestoreUnknown says "备份可能还在恢复，重新连接或重新打开应用后才能改页书签"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarkRestoreUnknown() string {
+	return Catalog.Format(msgs.locale, "detailBookmarkRestoreUnknown", nil)
+}
+
 // DetailBookmarkSavingPage says "正在保存本页书签…"
 // in the language the app shows.
 func DetailBookmarkSavingPage() string {
@@ -4991,6 +5003,42 @@ func (msgs Messages) DownloadsCommandFailed(action string, detail string) string
 	return Catalog.Format(msgs.locale, "downloadsCommandFailed", map[string]any{"action": action, "detail": detail})
 }
 
+// DownloadsCommandForget says "清除下载记录"
+// in the language the app shows.
+func DownloadsCommandForget() string {
+	return Catalog.Say("downloadsCommandForget", nil)
+}
+
+// DownloadsCommandForget says "清除下载记录"
+// in the language of msgs.
+func (msgs Messages) DownloadsCommandForget() string {
+	return Catalog.Format(msgs.locale, "downloadsCommandForget", nil)
+}
+
+// DownloadsCommandForgetProgress says "正在清除下载记录…"
+// in the language the app shows.
+func DownloadsCommandForgetProgress() string {
+	return Catalog.Say("downloadsCommandForgetProgress", nil)
+}
+
+// DownloadsCommandForgetProgress says "正在清除下载记录…"
+// in the language of msgs.
+func (msgs Messages) DownloadsCommandForgetProgress() string {
+	return Catalog.Format(msgs.locale, "downloadsCommandForgetProgress", nil)
+}
+
+// DownloadsCommandForgetSuccess says "已清除找不到文件的下载记录"
+// in the language the app shows.
+func DownloadsCommandForgetSuccess() string {
+	return Catalog.Say("downloadsCommandForgetSuccess", nil)
+}
+
+// DownloadsCommandForgetSuccess says "已清除找不到文件的下载记录"
+// in the language of msgs.
+func (msgs Messages) DownloadsCommandForgetSuccess() string {
+	return Catalog.Format(msgs.locale, "downloadsCommandForgetSuccess", nil)
+}
+
 // DownloadsCommandRemove says "移出下载队列"
 // in the language the app shows.
 func DownloadsCommandRemove() string {
@@ -5363,6 +5411,114 @@ func (msgs Messages) DownloadsItemAccessible(title string, chapter string, state
 	return Catalog.Format(msgs.locale, "downloadsItemAccessible", map[string]any{"title": title, "chapter": chapter, "state": state})
 }
 
+// DownloadsMissingConfirm says "清除记录"
+// in the language the app shows.
+func DownloadsMissingConfirm() string {
+	return Catalog.Say("downloadsMissingConfirm", nil)
+}
+
+// DownloadsMissingConfirm says "清除记录"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingConfirm() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingConfirm", nil)
+}
+
+// DownloadsMissingConfirmHint says "…"
+// in the language the app shows.
+func DownloadsMissingConfirmHint() string {
+	return Catalog.Say("downloadsMissingConfirmHint", nil)
+}
+
+// DownloadsMissingConfirmHint says "…"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingConfirmHint() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingConfirmHint", nil)
+}
+
+// DownloadsMissingConfirmTitle says "清除找不到文件的下载记录？"
+// in the language the app shows.
+func DownloadsMissingConfirmTitle() string {
+	return Catalog.Say("downloadsMissingConfirmTitle", nil)
+}
+
+// DownloadsMissingConfirmTitle says "清除找不到文件的下载记录？"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingConfirmTitle() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingConfirmTitle", nil)
+}
+
+// DownloadsMissingForget says "文件已丢失…"
+// in the language the app shows.
+func DownloadsMissingForget() string {
+	return Catalog.Say("downloadsMissingForget", nil)
+}
+
+// DownloadsMissingForget says "文件已丢失…"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingForget() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingForget", nil)
+}
+
+// DownloadsMissingHint says "…"
+// in the language the app shows.
+func DownloadsMissingHint() string {
+	return Catalog.Say("downloadsMissingHint", nil)
+}
+
+// DownloadsMissingHint says "…"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingHint() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingHint", nil)
+}
+
+// DownloadsMissingHintUser says "存放下载的磁盘可能没有挂载。下载记录都还保留着，请让管理员检查服务端的下载目录。"
+// in the language the app shows.
+func DownloadsMissingHintUser() string {
+	return Catalog.Say("downloadsMissingHintUser", nil)
+}
+
+// DownloadsMissingHintUser says "存放下载的磁盘可能没有挂载。下载记录都还保留着，请让管理员检查服务端的下载目录。"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingHintUser() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingHintUser", nil)
+}
+
+// DownloadsMissingRecheck says "重新检查"
+// in the language the app shows.
+func DownloadsMissingRecheck() string {
+	return Catalog.Say("downloadsMissingRecheck", nil)
+}
+
+// DownloadsMissingRecheck says "重新检查"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingRecheck() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingRecheck", nil)
+}
+
+// DownloadsMissingRecheckProgress says "正在检查下载文件…"
+// in the language the app shows.
+func DownloadsMissingRecheckProgress() string {
+	return Catalog.Say("downloadsMissingRecheckProgress", nil)
+}
+
+// DownloadsMissingRecheckProgress says "正在检查下载文件…"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingRecheckProgress() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingRecheckProgress", nil)
+}
+
+// DownloadsMissingRecheckSuccess says "已找到下载文件，继续下载"
+// in the language the app shows.
+func DownloadsMissingRecheckSuccess() string {
+	return Catalog.Say("downloadsMissingRecheckSuccess", nil)
+}
+
+// DownloadsMissingRecheckSuccess says "已找到下载文件，继续下载"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingRecheckSuccess() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingRecheckSuccess", nil)
+}
+
 // DownloadsMissingResult says "服务端未返回操作结果"
 // in the language the app shows.
 func DownloadsMissingResult() string {
@@ -5373,6 +5529,30 @@ func DownloadsMissingResult() string {
 // in the language of msgs.
 func (msgs Messages) DownloadsMissingResult() string {
 	return Catalog.Format(msgs.locale, "downloadsMissingResult", nil)
+}
+
+// DownloadsMissingStill says "仍然找不到已下载的文件"
+// in the language the app shows.
+func DownloadsMissingStill() string {
+	return Catalog.Say("downloadsMissingStill", nil)
+}
+
+// DownloadsMissingStill says "仍然找不到已下载的文件"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingStill() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingStill", nil)
+}
+
+// DownloadsMissingTitle says "服务端找不到已下载的文件，下载已暂停"
+// in the language the app shows.
+func DownloadsMissingTitle() string {
+	return Catalog.Say("downloadsMissingTitle", nil)
+}
+
+// DownloadsMissingTitle says "服务端找不到已下载的文件，下载已暂停"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingTitle() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingTitle", nil)
 }
 
 // DownloadsMore says "更多"
@@ -13871,16 +14051,28 @@ func (msgs Messages) MigrationUiTrackCount(count int) string {
 	return Catalog.Format(msgs.locale, "migrationUiTrackCount", map[string]any{"count": count})
 }
 
-// MigrationUiServerTransfersAll says "已读、书签、分类与追踪由服务端一并带过去"
+// MigrationUiServerTransfersAll says "已读、书签、分类、追踪、特别关心、稍后再看、标签与敏感标记由服务端一并带过去"
 // in the language the app shows.
 func MigrationUiServerTransfersAll() string {
 	return Catalog.Say("migrationUiServerTransfersAll", nil)
 }
 
-// MigrationUiServerTransfersAll says "已读、书签、分类与追踪由服务端一并带过去"
+// MigrationUiServerTransfersAll says "已读、书签、分类、追踪、特别关心、稍后再看、标签与敏感标记由服务端一并带过去"
 // in the language of msgs.
 func (msgs Messages) MigrationUiServerTransfersAll() string {
 	return Catalog.Format(msgs.locale, "migrationUiServerTransfersAll", nil)
+}
+
+// MigrationUiServerTransfersCore says "已读、书签、分类与追踪由服务端一并带过去"
+// in the language the app shows.
+func MigrationUiServerTransfersCore() string {
+	return Catalog.Say("migrationUiServerTransfersCore", nil)
+}
+
+// MigrationUiServerTransfersCore says "已读、书签、分类与追踪由服务端一并带过去"
+// in the language of msgs.
+func (msgs Messages) MigrationUiServerTransfersCore() string {
+	return Catalog.Format(msgs.locale, "migrationUiServerTransfersCore", nil)
 }
 
 // MigrationUiTransfer says "一起带过去"
@@ -14507,6 +14699,18 @@ func (msgs Messages) OfflineSaveFailed(title string, chapter string, detail stri
 	return Catalog.Format(msgs.locale, "offlineSaveFailed", map[string]any{"title": title, "chapter": chapter, "detail": detail})
 }
 
+// OfflineSavePaused says "与服务端的连接已断开，剩余 {count, plural, other {# 话}}等恢复连接后继续存到本机"
+// in the language the app shows.
+func OfflineSavePaused(count int) string {
+	return Catalog.Say("offlineSavePaused", map[string]any{"count": count})
+}
+
+// OfflineSavePaused says "与服务端的连接已断开，剩余 {count, plural, other {# 话}}等恢复连接后继续存到本机"
+// in the language of msgs.
+func (msgs Messages) OfflineSavePaused(count int) string {
+	return Catalog.Format(msgs.locale, "offlineSavePaused", map[string]any{"count": count})
+}
+
 // OfflineSavedChapterCount says "{count, plural, other {本机 # 话}}"
 // in the language the app shows.
 func OfflineSavedChapterCount(count int) string {
@@ -14639,6 +14843,18 @@ func (msgs Messages) OfflineStoreIndexDecodeFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineStoreIndexDecodeFailed", map[string]any{"detail": detail})
 }
 
+// OfflineStoreMangaDamaged says "{folder} 里的离线清单已损坏，请先移走这个文件夹再重试"
+// in the language the app shows.
+func OfflineStoreMangaDamaged(folder string) string {
+	return Catalog.Say("offlineStoreMangaDamaged", map[string]any{"folder": folder})
+}
+
+// OfflineStoreMangaDamaged says "{folder} 里的离线清单已损坏，请先移走这个文件夹再重试"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreMangaDamaged(folder string) string {
+	return Catalog.Format(msgs.locale, "offlineStoreMangaDamaged", map[string]any{"folder": folder})
+}
+
 // OfflineStoreMangaNotListed says "清单中没有此作品"
 // in the language the app shows.
 func OfflineStoreMangaNotListed() string {
@@ -14721,6 +14937,30 @@ func OfflineStoreOpenFailed(detail string) string {
 // in the language of msgs.
 func (msgs Messages) OfflineStoreOpenFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineStoreOpenFailed", map[string]any{"detail": detail})
+}
+
+// OfflineDamagedWorks says "{count, plural, other {# 部作品}}的离线清单已损坏，暂时看不到，详见「设置 › 存储」"
+// in the language the app shows.
+func OfflineDamagedWorks(count int) string {
+	return Catalog.Say("offlineDamagedWorks", map[string]any{"count": count})
+}
+
+// OfflineDamagedWorks says "{count, plural, other {# 部作品}}的离线清单已损坏，暂时看不到，详见「设置 › 存储」"
+// in the language of msgs.
+func (msgs Messages) OfflineDamagedWorks(count int) string {
+	return Catalog.Format(msgs.locale, "offlineDamagedWorks", map[string]any{"count": count})
+}
+
+// OfflineDamagedQueue says "未回传的阅读记录已损坏，无法回传，详见「设置 › 存储」"
+// in the language the app shows.
+func OfflineDamagedQueue() string {
+	return Catalog.Say("offlineDamagedQueue", nil)
+}
+
+// OfflineDamagedQueue says "未回传的阅读记录已损坏，无法回传，详见「设置 › 存储」"
+// in the language of msgs.
+func (msgs Messages) OfflineDamagedQueue() string {
+	return Catalog.Format(msgs.locale, "offlineDamagedQueue", nil)
 }
 
 // OfflineWorkLabel says "{title}，{count, plural, other {本机 # 话}}"
@@ -17913,6 +18153,54 @@ func ReaderStatusUnread() string {
 // in the language of msgs.
 func (msgs Messages) ReaderStatusUnread() string {
 	return Catalog.Format(msgs.locale, "readerStatusUnread", nil)
+}
+
+// ReaderStitchAdjusted says "后续第 {first}–{second} 页已自动拼页，当前排布已调整"
+// in the language the app shows.
+func ReaderStitchAdjusted(first int, second int) string {
+	return Catalog.Say("readerStitchAdjusted", map[string]any{"first": first, "second": second})
+}
+
+// ReaderStitchAdjusted says "后续第 {first}–{second} 页已自动拼页，当前排布已调整"
+// in the language of msgs.
+func (msgs Messages) ReaderStitchAdjusted(first int, second int) string {
+	return Catalog.Format(msgs.locale, "readerStitchAdjusted", map[string]any{"first": first, "second": second})
+}
+
+// ReaderStitchMerged says "已自动拼接第 {first}–{second} 页"
+// in the language the app shows.
+func ReaderStitchMerged(first int, second int) string {
+	return Catalog.Say("readerStitchMerged", map[string]any{"first": first, "second": second})
+}
+
+// ReaderStitchMerged says "已自动拼接第 {first}–{second} 页"
+// in the language of msgs.
+func (msgs Messages) ReaderStitchMerged(first int, second int) string {
+	return Catalog.Format(msgs.locale, "readerStitchMerged", map[string]any{"first": first, "second": second})
+}
+
+// ReaderStitchSoloBefore says "下一页（第 {first}–{second} 页）为拼页，本页单独显示"
+// in the language the app shows.
+func ReaderStitchSoloBefore(first int, second int) string {
+	return Catalog.Say("readerStitchSoloBefore", map[string]any{"first": first, "second": second})
+}
+
+// ReaderStitchSoloBefore says "下一页（第 {first}–{second} 页）为拼页，本页单独显示"
+// in the language of msgs.
+func (msgs Messages) ReaderStitchSoloBefore(first int, second int) string {
+	return Catalog.Format(msgs.locale, "readerStitchSoloBefore", map[string]any{"first": first, "second": second})
+}
+
+// ReaderStitchSpreads says "智能拼页（实验性）"
+// in the language the app shows.
+func ReaderStitchSpreads() string {
+	return Catalog.Say("readerStitchSpreads", nil)
+}
+
+// ReaderStitchSpreads says "智能拼页（实验性）"
+// in the language of msgs.
+func (msgs Messages) ReaderStitchSpreads() string {
+	return Catalog.Format(msgs.locale, "readerStitchSpreads", nil)
 }
 
 // ReaderStrip says "长条"
@@ -22811,16 +23099,52 @@ func (msgs Messages) SettingsOfflineMoveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveFailed", map[string]any{"detail": detail})
 }
 
-// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 下载」中改回原位置"
+// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 存储」中改回原位置"
 // in the language the app shows.
 func SettingsOfflineMoveOpenedFailed(detail string) string {
 	return Catalog.Say("settingsOfflineMoveOpenedFailed", map[string]any{"detail": detail})
 }
 
-// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 下载」中改回原位置"
+// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 存储」中改回原位置"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineMoveOpenedFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveOpenedFailed", map[string]any{"detail": detail})
+}
+
+// SettingsOfflineDamagedWork says "《{title}》的离线清单已损坏，暂时看不到。文件都保留在 {folder}"
+// in the language the app shows.
+func SettingsOfflineDamagedWork(title string, folder string) string {
+	return Catalog.Say("settingsOfflineDamagedWork", map[string]any{"title": title, "folder": folder})
+}
+
+// SettingsOfflineDamagedWork says "《{title}》的离线清单已损坏，暂时看不到。文件都保留在 {folder}"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineDamagedWork(title string, folder string) string {
+	return Catalog.Format(msgs.locale, "settingsOfflineDamagedWork", map[string]any{"title": title, "folder": folder})
+}
+
+// SettingsOfflineDamagedUnknown says "有一部作品的离线清单已损坏，暂时看不到。文件都保留在 {folder}"
+// in the language the app shows.
+func SettingsOfflineDamagedUnknown(folder string) string {
+	return Catalog.Say("settingsOfflineDamagedUnknown", map[string]any{"folder": folder})
+}
+
+// SettingsOfflineDamagedUnknown says "有一部作品的离线清单已损坏，暂时看不到。文件都保留在 {folder}"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineDamagedUnknown(folder string) string {
+	return Catalog.Format(msgs.locale, "settingsOfflineDamagedUnknown", map[string]any{"folder": folder})
+}
+
+// SettingsOfflineDamagedQueue says "未回传的阅读记录已损坏，无法回传。原文件已改名为 {file}"
+// in the language the app shows.
+func SettingsOfflineDamagedQueue(file string) string {
+	return Catalog.Say("settingsOfflineDamagedQueue", map[string]any{"file": file})
+}
+
+// SettingsOfflineDamagedQueue says "未回传的阅读记录已损坏，无法回传。原文件已改名为 {file}"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineDamagedQueue(file string) string {
+	return Catalog.Format(msgs.locale, "settingsOfflineDamagedQueue", map[string]any{"file": file})
 }
 
 // SettingsOfflineNoDirectory says "找不到可存放离线副本的位置，离线阅读不可用"
@@ -23555,6 +23879,30 @@ func (msgs Messages) SettingsRestorePersonalSettingsHint() string {
 	return Catalog.Format(msgs.locale, "settingsRestorePersonalSettingsHint", nil)
 }
 
+// SettingsRestorePreferBackup says "以备份为准"
+// in the language the app shows.
+func SettingsRestorePreferBackup() string {
+	return Catalog.Say("settingsRestorePreferBackup", nil)
+}
+
+// SettingsRestorePreferBackup says "以备份为准"
+// in the language of msgs.
+func (msgs Messages) SettingsRestorePreferBackup() string {
+	return Catalog.Format(msgs.locale, "settingsRestorePreferBackup", nil)
+}
+
+// SettingsRestorePreferBackupHint says "用备份里的标签、NSFW 标记和阅读设置替换现有的。不选则保留现有的，只补上没有的"
+// in the language the app shows.
+func SettingsRestorePreferBackupHint() string {
+	return Catalog.Say("settingsRestorePreferBackupHint", nil)
+}
+
+// SettingsRestorePreferBackupHint says "用备份里的标签、NSFW 标记和阅读设置替换现有的。不选则保留现有的，只补上没有的"
+// in the language of msgs.
+func (msgs Messages) SettingsRestorePreferBackupHint() string {
+	return Catalog.Format(msgs.locale, "settingsRestorePreferBackupHint", nil)
+}
+
 // SettingsRestorePreparing says "正在准备"
 // in the language the app shows.
 func SettingsRestorePreparing() string {
@@ -23723,13 +24071,13 @@ func (msgs Messages) SettingsRestoreTracking() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreTracking", nil)
 }
 
-// SettingsRestoreUnconfirmed says "无法确认恢复是否已开始，服务端可能正在恢复。请先查看书库，再决定是否重试"
+// SettingsRestoreUnconfirmed says "…"
 // in the language the app shows.
 func SettingsRestoreUnconfirmed() string {
 	return Catalog.Say("settingsRestoreUnconfirmed", nil)
 }
 
-// SettingsRestoreUnconfirmed says "无法确认恢复是否已开始，服务端可能正在恢复。请先查看书库，再决定是否重试"
+// SettingsRestoreUnconfirmed says "…"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreUnconfirmed() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreUnconfirmed", nil)
@@ -24777,6 +25125,30 @@ func SettingsStartAtLoginMac() string {
 // in the language of msgs.
 func (msgs Messages) SettingsStartAtLoginMac() string {
 	return Catalog.Format(msgs.locale, "settingsStartAtLoginMac", nil)
+}
+
+// SettingsStitchSpreads says "双页智能拼页（实验性）"
+// in the language the app shows.
+func SettingsStitchSpreads() string {
+	return Catalog.Say("settingsStitchSpreads", nil)
+}
+
+// SettingsStitchSpreads says "双页智能拼页（实验性）"
+// in the language of msgs.
+func (msgs Messages) SettingsStitchSpreads() string {
+	return Catalog.Format(msgs.locale, "settingsStitchSpreads", nil)
+}
+
+// SettingsStitchSpreadsHint says "自动识别被拆成两张的跨页并配对合并，统一裁边、超分与渲染"
+// in the language the app shows.
+func SettingsStitchSpreadsHint() string {
+	return Catalog.Say("settingsStitchSpreadsHint", nil)
+}
+
+// SettingsStitchSpreadsHint says "自动识别被拆成两张的跨页并配对合并，统一裁边、超分与渲染"
+// in the language of msgs.
+func (msgs Messages) SettingsStitchSpreadsHint() string {
+	return Catalog.Format(msgs.locale, "settingsStitchSpreadsHint", nil)
 }
 
 // SettingsStartAtLoginFailed says "开机启动设置失败：{detail}"
@@ -41025,4 +41397,220 @@ func ShelfReasonBoth(names string) string {
 // in the language of msgs.
 func (msgs Messages) ShelfReasonBoth(names string) string {
 	return Catalog.Format(msgs.locale, "shelfReasonBoth", map[string]any{"names": names})
+}
+
+// ServerBackupFailedNotice says "服务端的整库备份失败"
+// in the language the app shows.
+func ServerBackupFailedNotice() string {
+	return Catalog.Say("serverBackupFailedNotice", nil)
+}
+
+// ServerBackupFailedNotice says "服务端的整库备份失败"
+// in the language of msgs.
+func (msgs Messages) ServerBackupFailedNotice() string {
+	return Catalog.Format(msgs.locale, "serverBackupFailedNotice", nil)
+}
+
+// ServerBackupDamagedNotice says "有 {count} 个扩展的文件已损坏，服务端无法备份"
+// in the language the app shows.
+func ServerBackupDamagedNotice(count int) string {
+	return Catalog.Say("serverBackupDamagedNotice", map[string]any{"count": count})
+}
+
+// ServerBackupDamagedNotice says "有 {count} 个扩展的文件已损坏，服务端无法备份"
+// in the language of msgs.
+func (msgs Messages) ServerBackupDamagedNotice(count int) string {
+	return Catalog.Format(msgs.locale, "serverBackupDamagedNotice", map[string]any{"count": count})
+}
+
+// ServerBackupShow says "查看"
+// in the language the app shows.
+func ServerBackupShow() string {
+	return Catalog.Say("serverBackupShow", nil)
+}
+
+// ServerBackupShow says "查看"
+// in the language of msgs.
+func (msgs Messages) ServerBackupShow() string {
+	return Catalog.Format(msgs.locale, "serverBackupShow", nil)
+}
+
+// ServerBackupFailed says "上次备份失败（{ago}），原因见服务端日志"
+// in the language the app shows.
+func ServerBackupFailed(ago string) string {
+	return Catalog.Say("serverBackupFailed", map[string]any{"ago": ago})
+}
+
+// ServerBackupFailed says "上次备份失败（{ago}），原因见服务端日志"
+// in the language of msgs.
+func (msgs Messages) ServerBackupFailed(ago string) string {
+	return Catalog.Format(msgs.locale, "serverBackupFailed", map[string]any{"ago": ago})
+}
+
+// ServerBackupDamaged says "上次备份失败（{ago}）：{count} 个扩展的文件已损坏，修复后才能备份"
+// in the language the app shows.
+func ServerBackupDamaged(ago string, count int) string {
+	return Catalog.Say("serverBackupDamaged", map[string]any{"ago": ago, "count": count})
+}
+
+// ServerBackupDamaged says "上次备份失败（{ago}）：{count} 个扩展的文件已损坏，修复后才能备份"
+// in the language of msgs.
+func (msgs Messages) ServerBackupDamaged(ago string, count int) string {
+	return Catalog.Format(msgs.locale, "serverBackupDamaged", map[string]any{"ago": ago, "count": count})
+}
+
+// ServerBackupRepairedAuto says "扩展已修复，服务端会在一小时内重新备份"
+// in the language the app shows.
+func ServerBackupRepairedAuto() string {
+	return Catalog.Say("serverBackupRepairedAuto", nil)
+}
+
+// ServerBackupRepairedAuto says "扩展已修复，服务端会在一小时内重新备份"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairedAuto() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairedAuto", nil)
+}
+
+// ServerBackupRepaired says "扩展已修复，可以重新备份"
+// in the language the app shows.
+func ServerBackupRepaired() string {
+	return Catalog.Say("serverBackupRepaired", nil)
+}
+
+// ServerBackupRepaired says "扩展已修复，可以重新备份"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepaired() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepaired", nil)
+}
+
+// ServerBackupExtensionDamaged says "从仓库重新获取文件，不影响书库和设置"
+// in the language the app shows.
+func ServerBackupExtensionDamaged() string {
+	return Catalog.Say("serverBackupExtensionDamaged", nil)
+}
+
+// ServerBackupExtensionDamaged says "从仓库重新获取文件，不影响书库和设置"
+// in the language of msgs.
+func (msgs Messages) ServerBackupExtensionDamaged() string {
+	return Catalog.Format(msgs.locale, "serverBackupExtensionDamaged", nil)
+}
+
+// ServerBackupExtensionDamagedFile says "从文件安装，请选择当时安装的那个文件"
+// in the language the app shows.
+func ServerBackupExtensionDamagedFile() string {
+	return Catalog.Say("serverBackupExtensionDamagedFile", nil)
+}
+
+// ServerBackupExtensionDamagedFile says "从文件安装，请选择当时安装的那个文件"
+// in the language of msgs.
+func (msgs Messages) ServerBackupExtensionDamagedFile() string {
+	return Catalog.Format(msgs.locale, "serverBackupExtensionDamagedFile", nil)
+}
+
+// ServerBackupExtensionRepaired says "已修复"
+// in the language the app shows.
+func ServerBackupExtensionRepaired() string {
+	return Catalog.Say("serverBackupExtensionRepaired", nil)
+}
+
+// ServerBackupExtensionRepaired says "已修复"
+// in the language of msgs.
+func (msgs Messages) ServerBackupExtensionRepaired() string {
+	return Catalog.Format(msgs.locale, "serverBackupExtensionRepaired", nil)
+}
+
+// ServerBackupRepair says "修复"
+// in the language the app shows.
+func ServerBackupRepair() string {
+	return Catalog.Say("serverBackupRepair", nil)
+}
+
+// ServerBackupRepair says "修复"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepair() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepair", nil)
+}
+
+// ServerBackupRepairChoose says "选择文件"
+// in the language the app shows.
+func ServerBackupRepairChoose() string {
+	return Catalog.Say("serverBackupRepairChoose", nil)
+}
+
+// ServerBackupRepairChoose says "选择文件"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairChoose() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairChoose", nil)
+}
+
+// ServerBackupRepairAria says "{action}：{name}"
+// in the language the app shows.
+func ServerBackupRepairAria(action string, name string) string {
+	return Catalog.Say("serverBackupRepairAria", map[string]any{"action": action, "name": name})
+}
+
+// ServerBackupRepairAria says "{action}：{name}"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairAria(action string, name string) string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairAria", map[string]any{"action": action, "name": name})
+}
+
+// ServerBackupRepairing says "正在修复…"
+// in the language the app shows.
+func ServerBackupRepairing() string {
+	return Catalog.Say("serverBackupRepairing", nil)
+}
+
+// ServerBackupRepairing says "正在修复…"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairing() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairing", nil)
+}
+
+// ServerBackupRepairFailed says "修复失败：{detail}"
+// in the language the app shows.
+func ServerBackupRepairFailed(detail string) string {
+	return Catalog.Say("serverBackupRepairFailed", map[string]any{"detail": detail})
+}
+
+// ServerBackupRepairFailed says "修复失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairFailed", map[string]any{"detail": detail})
+}
+
+// ServerBackupRepairRepoMismatch says "仓库里没有已安装的这个版本。可卸载后重新安装"
+// in the language the app shows.
+func ServerBackupRepairRepoMismatch() string {
+	return Catalog.Say("serverBackupRepairRepoMismatch", nil)
+}
+
+// ServerBackupRepairRepoMismatch says "仓库里没有已安装的这个版本。可卸载后重新安装"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairRepoMismatch() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairRepoMismatch", nil)
+}
+
+// ServerBackupRepairFileMismatch says "这个文件与已安装的版本不一致"
+// in the language the app shows.
+func ServerBackupRepairFileMismatch() string {
+	return Catalog.Say("serverBackupRepairFileMismatch", nil)
+}
+
+// ServerBackupRepairFileMismatch says "这个文件与已安装的版本不一致"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairFileMismatch() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairFileMismatch", nil)
+}
+
+// ServerBackupRepairOtherPlugin says "所选文件是另一个扩展，已安装为 {id}"
+// in the language the app shows.
+func ServerBackupRepairOtherPlugin(id string) string {
+	return Catalog.Say("serverBackupRepairOtherPlugin", map[string]any{"id": id})
+}
+
+// ServerBackupRepairOtherPlugin says "所选文件是另一个扩展，已安装为 {id}"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairOtherPlugin(id string) string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairOtherPlugin", map[string]any{"id": id})
 }

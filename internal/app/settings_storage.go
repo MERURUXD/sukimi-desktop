@@ -2,9 +2,12 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -134,6 +137,67 @@ func (a *app) pickStorage(action storageAction, from string) {
 	}()
 }
 
+// prepareOpenDirectory verifies that path is an existing directory before passing it to the OS shell.
+// When root is non-empty and path is a managed subdirectory inside root, it creates path only if root already exists as a directory,
+// avoiding accidental directory creation under unmounted external volumes.
+func prepareOpenDirectory(path, root string) error {
+	if path == "" {
+		return fmt.Errorf("directory path is empty: %w", fs.ErrNotExist)
+	}
+	cleanPath := filepath.Clean(path)
+	if root != "" {
+		cleanRoot := filepath.Clean(root)
+		rel, err := filepath.Rel(cleanRoot, cleanPath)
+		if err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			rootInfo, err := os.Stat(cleanRoot)
+			if err != nil {
+				return err
+			}
+			if !rootInfo.IsDir() {
+				return fmt.Errorf("parent path is not a directory: %w", fs.ErrNotExist)
+			}
+			info, err := os.Stat(cleanPath)
+			if errors.Is(err, fs.ErrNotExist) {
+				return os.MkdirAll(cleanPath, 0o755)
+			}
+			if err != nil {
+				return err
+			}
+			if !info.IsDir() {
+				return fmt.Errorf("target path is not a directory: %w", fs.ErrNotExist)
+			}
+			return nil
+		}
+	}
+	info, err := os.Stat(cleanPath)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("target path is not a directory: %w", fs.ErrNotExist)
+	}
+	return nil
+}
+
+// openDirectory prepares and opens a directory off the UI thread, reporting failures through a.fail.
+func (a *app) openDirectory(path, root string, formatErr func(locales.Messages, error) string) {
+	open := a.shell.openPath
+	if open == nil {
+		return
+	}
+	a.later(func() func() {
+		err := prepareOpenDirectory(path, root)
+		if err == nil {
+			err = open(path)
+		}
+		return func() {
+			if err != nil {
+				a.fail(formatErr(a.messages(), err))
+			}
+		}
+	})
+}
+
 func (a *app) storageSettings() {
 	m := locales.In(ui.Current().Locale())
 	st := &a.storage
@@ -144,17 +208,13 @@ func (a *app) storageSettings() {
 	change := func(label string, kind storageAction, root string) {
 		softButton(label).Disabled(busy).OnClick(act(func() { a.pickStorage(kind, root) }))
 	}
-	row := func(title, path string, extra func()) {
+	row := func(title, path, root string, extra func()) {
 		settingRowLive(title, live(func() string {
 			return st.hint(m, path)
 		}), func() {
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				softButton(m.SettingsActionOpenFolder()).OnClick(act(func() {
-					if a.shell.openPath != nil {
-						if err := a.shell.openPath(path); err != nil {
-							a.fail(storageError(m, err))
-						}
-					}
+					a.openDirectory(path, root, storageError)
 				}))
 				if extra != nil {
 					extra()
@@ -182,9 +242,9 @@ func (a *app) storageSettings() {
 	case pageShikiStorage:
 		if root := a.dial.LocalDir(); root != "" && a.cfg.Server == connect.LocalAddr {
 			settingsSection("", m.SettingsStorageKeep(), func() {
-				row(m.SettingsStorageLibrary(), root, func() { change(m.SettingsStorageMove(), moveShiki, root) })
-				row(m.SettingsStorageDownloads(), filepath.Join(root, "downloads"), nil)
-				row(m.SettingsStorageServer(), filepath.Join(root, "cache", "images"), func() {
+				row(m.SettingsStorageLibrary(), root, "", func() { change(m.SettingsStorageMove(), moveShiki, root) })
+				row(m.SettingsStorageDownloads(), filepath.Join(root, "downloads"), root, nil)
+				row(m.SettingsStorageServer(), filepath.Join(root, "cache", "images"), root, func() {
 					softButton(m.SettingsStorageClearServer()).Disabled(busy).OnClick(act(func() { a.scheduleStorage(&storagePlan{Action: clearShiki, From: root}) }))
 				})
 			})
@@ -193,7 +253,7 @@ func (a *app) storageSettings() {
 		if root := a.imageRoot(); root != "" {
 			settingsSection(m.SettingsStorageCache(), m.SettingsStorageHint(), func() {
 				settingRow(m.SettingsOfflineLocation(), root, func() { change(m.SettingsOfflineChange(), changeImages, root) })
-				row(m.SettingsStorageCovers(), filepath.Join(root, "covers"), func() {
+				row(m.SettingsStorageCovers(), filepath.Join(root, "covers"), root, func() {
 					softButton(m.SettingsUpscaleClearCache()).Disabled(live(func() bool { return st.clearing })).OnClick(act(func() {
 						st.clearing = true
 						a.clearCovers(func(err error) {
@@ -206,7 +266,7 @@ func (a *app) storageSettings() {
 					}))
 				})
 				a.storageLimit(m.SettingsStorageCoverLimit(), true)
-				row(m.SettingsPageCache(), filepath.Join(root, "pages"), func() {
+				row(m.SettingsPageCache(), filepath.Join(root, "pages"), root, func() {
 					softButton(m.SettingsPageCacheClear()).Disabled(live(func() bool { return a.pageCache.busy })).OnClick(act(func() { a.measurePageCache(true) }))
 				})
 				a.storageLimit(m.SettingsStoragePageLimit(), false)
@@ -215,7 +275,7 @@ func (a *app) storageSettings() {
 	case pageAIStorage:
 		if root := a.upscaleCacheRoot(); root != "" {
 			settingsSection("", m.SettingsStorageCurrent()+" "+m.SettingsStorageHint(), func() {
-				row(m.SettingsStorageAI(), filepath.Join(root, "upscale-cache"), func() { change(m.SettingsOfflineChange(), changeAI, root) })
+				row(m.SettingsStorageAI(), filepath.Join(root, "upscale-cache"), root, func() { change(m.SettingsOfflineChange(), changeAI, root) })
 				if a.settingsFresh {
 					a.refreshUpscaleCacheUsage()
 				}

@@ -675,6 +675,9 @@ func (a *app) resetReaderUpscale() {
 		for i := range r.pages {
 			r.pages[i].clearUpscale()
 		}
+		for _, e := range r.stitched {
+			e.clearUpscale()
+		}
 	}
 }
 
@@ -690,6 +693,9 @@ func (a *app) syncReaderUpscale() {
 	}
 	for i := range r.pages {
 		r.pages[i].clearUpscale()
+	}
+	for _, e := range r.stitched {
+		e.clearUpscale()
 	}
 	if isAIEnhance(a.rc().readerEnhance()) {
 		a.scheduleReaderUpscale()
@@ -714,6 +720,16 @@ func (a *app) relookReaderUpscale() {
 			continue
 		}
 		p.clearUpscale()
+	}
+	for sk, e := range r.stitched {
+		if e.upscalePending {
+			continue
+		}
+		if out := a.upscale.unsavedOf(e.upscaleKey); out != nil && e.upscaleDone {
+			a.relookUnsavedStitched(r, sk, e.reload1, e.reload2, out)
+			continue
+		}
+		e.clearUpscale()
 	}
 	a.scheduleReaderUpscale()
 }
@@ -771,24 +787,9 @@ func (a *app) scheduleReaderUpscale() {
 	}
 	lo, hi := r.upscaleWindow()
 	lo, hi = max(0, lo), min(hi, len(r.pages)-1)
+	var priorities map[string]int
 	if a.upscale.sched != nil {
-		priorities := make(map[string]int)
-		// As page dimensions arrive, spread layout may change without a readerMoved notification.
-		first, last := r.shownRange()
-		for i := range r.pages {
-			p := &r.pages[i]
-			if !p.upscalePending {
-				continue
-			}
-			if i < lo || i > hi {
-				p.clearUpscale()
-				continue
-			}
-			if p.upscaleKey != "" {
-				priorities[p.upscaleKey] = pageUpscalePriority(first, last, i)
-			}
-		}
-		a.upscale.sched.SetWindow(priorities)
+		priorities = make(map[string]int)
 	}
 
 	mode := upscale.RouteMode(a.rc().readerEnhance())
@@ -803,7 +804,31 @@ func (a *app) scheduleReaderUpscale() {
 	cacheRoot := a.upscaleCacheRoot()
 	cacheLimit := a.cfg.upscaleCacheLimit()
 
+	// Schedule Route A unified upscaling for confirmed stitched spreads first, then skip those halves below.
+	stitchedPages := a.scheduleStitchedUpscale(lo, hi, priorities, mode, installed, model, look, cache, cacheRoot, cacheLimit)
+	if a.upscale.sched != nil {
+		// As page dimensions arrive, spread layout may change without a readerMoved notification.
+		first, last := r.shownRange()
+		for i := range r.pages {
+			p := &r.pages[i]
+			if !p.upscalePending {
+				continue
+			}
+			if i < lo || i > hi || stitchedPages[i] {
+				p.clearUpscale()
+				continue
+			}
+			if p.upscaleKey != "" {
+				priorities[p.upscaleKey] = pageUpscalePriority(first, last, i)
+			}
+		}
+		a.upscale.sched.SetWindow(priorities)
+	}
+
 	for i := lo; i <= hi; i++ {
+		if stitchedPages[i] {
+			continue
+		}
 		p := &r.pages[i]
 		if p.image == nil || len(p.data) == 0 || p.err != nil {
 			continue

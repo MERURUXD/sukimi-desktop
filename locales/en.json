@@ -425,6 +425,7 @@
   "detailBookmarkConfirmPageFailed": "the server did not confirm this page bookmark",
   "detailBookmarkMigrationBusy": "This title is being migrated. Try changing chapter bookmarks later.",
   "detailBookmarkPageSaveFailed": "Could not save this page bookmark: {detail}. Try again.",
+  "detailBookmarkRestoreUnknown": "The backup may still be restoring. Reconnect or reopen the app to edit page bookmarks.",
   "detailBookmarkSavingPage": "Saving page bookmark…",
   "detailBookmarkSyncing": "Page bookmarks are still syncing. Try again in a moment.",
   "detailCategoryWithStatus": "Manga · {status}",
@@ -549,6 +550,9 @@
   "downloadsCommandEnqueueProgress": "Adding to download queue…",
   "downloadsCommandEnqueueSuccess": "Added to download queue",
   "downloadsCommandFailed": "{action} failed: {detail}",
+  "downloadsCommandForget": "Clear download records",
+  "downloadsCommandForgetProgress": "Clearing download records…",
+  "downloadsCommandForgetSuccess": "Records of missing downloads cleared",
   "downloadsCommandRemove": "Remove from download queue",
   "downloadsCommandRemoveProgress": "Removing from download queue…",
   "downloadsCommandRemoveSuccess": "Removed from download queue",
@@ -580,7 +584,18 @@
   "downloadsGroupFinished": "Recently completed",
   "downloadsGroupQueue": "Queue",
   "downloadsItemAccessible": "{title} {chapter}, {state}. Press the Menu key for more actions.",
+  "downloadsMissingConfirm": "Clear records",
+  "downloadsMissingConfirmHint": "This can't be undone, and you'll need to download the chapters again. If the original disk is mounted later, files without a record are deleted the next time the server starts.",
+  "downloadsMissingConfirmTitle": "Clear records of missing downloads?",
+  "downloadsMissingForget": "Files are gone…",
+  "downloadsMissingHint": "The disk that holds downloads may not be mounted. The download records are kept. Mount the disk and check again to continue. Clear the records only if the files are really gone.",
+  "downloadsMissingHintUser": "The disk that holds downloads may not be mounted. The download records are kept. Ask an admin to check the server's downloads folder.",
+  "downloadsMissingRecheck": "Check again",
+  "downloadsMissingRecheckProgress": "Checking downloaded files…",
+  "downloadsMissingRecheckSuccess": "Downloaded files found. Downloads resumed",
   "downloadsMissingResult": "The server did not return an operation result.",
+  "downloadsMissingStill": "The downloaded files are still missing",
+  "downloadsMissingTitle": "The server can't find any downloaded files, so downloads are paused",
   "downloadsMore": "More",
   "downloadsMoreActions": "More actions",
   "downloadsMoveAllToTop": "Move all to top",
@@ -1289,7 +1304,8 @@
   "migrationUiStart": "Migrate",
   "migrationUiTitle": "Migrate to another source",
   "migrationUiTrackCount": "{count, plural, one {# tracking record} other {# tracking records}}",
-  "migrationUiServerTransfersAll": "The server brings read status, bookmarks, categories and tracking along.",
+  "migrationUiServerTransfersAll": "The server brings read status, bookmarks, categories, tracking, favorites, read later, tags and sensitive marks along.",
+  "migrationUiServerTransfersCore": "The server brings read status, bookmarks, categories and tracking along.",
   "migrationUiTransfer": "Transfer",
   "migrationUiUnmatchedHint": "Read status and bookmarks for unmatched chapters stay with the original.",
   "migrationUiVerifyHint": "Reload the result to check whether the original was removed before retrying.",
@@ -1342,17 +1358,19 @@
   "offlineReadPages": "Read to page {page, number} of {pages, number}",
   "offlineReconnect": "Reconnect",
   "offlineSaveFailed": "Couldn't save \"{title}\" · {chapter} to this computer: {detail}",
+  "offlineSavePaused": "Lost connection to the server. {count, plural, one {# remaining chapter} other {# remaining chapters}} will be saved to this computer when it's back.",
   "offlineSavedChapterCount": "{count, plural, one {# chapter on this computer} other {# chapters on this computer}}",
   "offlineShelfSummary": "Could not connect to {host}. This computer has {works, plural, one {# title} other {# titles}} and {chapters, plural, one {# chapter} other {# chapters}}. Reading progress stays here until you reconnect.",
   "offlineShelfTitle": "Offline shelf",
   "offlineSizeGB": "{size} GB",
   "offlineSizeMB": "{size} MB",
   "offlineSizeUnderMB": "Less than 1 MB",
-  "offlineStorageFull": "The local storage limit was reached and every completed copy has been removed. Raise the limit in Settings › Downloads, or delete some local copies.",
+  "offlineStorageFull": "The local storage limit was reached and every completed copy has been removed. Raise the limit in Settings › Storage, or delete some local copies.",
   "offlineStoreChapterNotListed": "This chapter isn't in the offline catalog.",
   "offlineStoreChapterNotSaved": "This chapter isn't stored on this computer.",
   "offlineStoreEmptyPage": "The page is empty.",
   "offlineStoreIndexDecodeFailed": "Couldn't read the offline catalog: {detail}",
+  "offlineStoreMangaDamaged": "The offline catalog in {folder} is damaged. Move that folder away, then try again.",
   "offlineStoreMangaNotListed": "This manga isn't in the offline catalog.",
   "offlineStoreMoveIntoSelf": "Choose a folder outside the current offline folder.",
   "offlineStoreMoveStageBlocked": "The destination folder already contains a file or folder named .offline-moving. Move it elsewhere first.",
@@ -1360,6 +1378,8 @@
   "offlineStoreMoveTargetOccupied": "The destination folder already contains offline copies.",
   "offlineStoreNoLocation": "No location is available for local copies.",
   "offlineStoreOpenFailed": "Couldn't open offline copies: {detail}",
+  "offlineDamagedWorks": "{count, plural, one {# manga is hidden because its offline catalog is damaged.} other {# manga are hidden because their offline catalogs are damaged.}} See Settings › Storage.",
+  "offlineDamagedQueue": "Reading activity waiting to sync is damaged and can't be sent. See Settings › Storage.",
   "offlineWorkLabel": "{title}, {count, plural, one {# chapter on this computer} other {# chapters on this computer}}",
   "readerAutoCrop": "Crop margins",
   "readerAutoNext": "Advance to the next chapter automatically",
@@ -1626,6 +1646,10 @@
   "readerStatusLocalMissing": "Not saved locally",
   "readerStatusRead": "Read",
   "readerStatusUnread": "Unread",
+  "readerStitchAdjusted": "Pages {first}–{second} auto-stitched; adjusted current spread",
+  "readerStitchMerged": "Auto-stitched pages {first}–{second}",
+  "readerStitchSoloBefore": "Showing page alone before stitched spread {first}–{second}",
+  "readerStitchSpreads": "Auto-stitch spreads (experimental)",
   "readerStrip": "Continuous",
   "readerStripWidth": "Strip width",
   "readerSwipeVertical": "Swipe up or down to turn pages",
@@ -2034,7 +2058,10 @@
   "settingsOfflineLimitHint": "The earliest finished chapters are deleted first.",
   "settingsOfflineLocation": "Save location",
   "settingsOfflineMoveFailed": "The local copies could not be moved: {detail}",
-  "settingsOfflineMoveOpenedFailed": "The local copies were moved, but could not be opened: {detail}. You can change the location back in Settings › Downloads.",
+  "settingsOfflineMoveOpenedFailed": "The local copies were moved, but could not be opened: {detail}. You can change the location back in Settings › Storage.",
+  "settingsOfflineDamagedWork": "The offline catalog for “{title}” is damaged, so it's hidden for now. Its files are still in {folder}.",
+  "settingsOfflineDamagedUnknown": "The offline catalog for one manga is damaged, so it's hidden for now. Its files are still in {folder}.",
+  "settingsOfflineDamagedQueue": "Reading activity waiting to sync is damaged and can't be sent. The original file was renamed to {file}.",
   "settingsOfflineNoDirectory": "No location is available for local copies, so offline reading is unavailable.",
   "settingsOfflineOpenUnavailable": "Could not open the folder.",
   "settingsOfflinePickTitle": "Choose where to save local copies",
@@ -2096,6 +2123,8 @@
   "settingsRestoreOpenDialogFailed": "Could not open the dialog. Try again.",
   "settingsRestorePersonalSettings": "Also restore my personal settings",
   "settingsRestorePersonalSettingsHint": "Replace sync, download, and other settings for the current account",
+  "settingsRestorePreferBackup": "Prefer the backup",
+  "settingsRestorePreferBackupHint": "Replace current tags, NSFW marks, and reader settings with the backup’s. Otherwise keep yours and only fill in what is missing",
   "settingsRestorePreparing": "Preparing",
   "settingsRestoreProgressFailed": "Could not read restore progress: {detail}. The server may still be restoring.",
   "settingsRestorePrompt": "Restore from “{name}”?",
@@ -2110,7 +2139,7 @@
   "settingsRestoreSheetTitle": "Restore from a backup",
   "settingsRestoreStart": "Start restore",
   "settingsRestoreTracking": "Tracking",
-  "settingsRestoreUnconfirmed": "Could not confirm whether the restore started. The server may be restoring now. Check the library before trying again.",
+  "settingsRestoreUnconfirmed": "Could not confirm whether the restore started. The server may be restoring now. Check the library before trying again. Page bookmarks cannot be edited until you reconnect.",
   "settingsRestoreUnopenable": "This file cannot be opened.",
   "settingsRightToLeft": "Right to left",
   "settingsSave": "Save",
@@ -2198,6 +2227,8 @@
   "settingsSplitWideHint": "Not applied in two-page and seamless webtoon modes.",
   "settingsStartAtLogin": "Start with Windows",
   "settingsStartAtLoginMac": "Open at login",
+  "settingsStitchSpreads": "Auto-stitch split spreads (experimental)",
+  "settingsStitchSpreadsHint": "Detect split two-page spreads, keep them paired, and crop, upscale, and render them as one image.",
   "settingsStartAtLoginFailed": "Could not enable startup: {detail}",
   "settingsStartAtLoginHint": "Start in the system tray without opening a window",
   "settingsStartAtLoginHintMac": "Starts in the menu bar without opening a window",
@@ -3157,6 +3188,36 @@
   "settingsRestoreBookmarkAccountNone": "Don’t claim any",
   "settingsRestoreBookmarksUnclaimed": "Page bookmarks from {count, plural, one {# Suwayomi account} other {# Suwayomi accounts}} in the backup didn’t become yours and stay in Shiki under their original accounts. To claim them, restore this backup again and choose an account.",
   "settingsRestoreBookmarksAccountMissing": "The backup has no page bookmarks for Suwayomi account {id}. Other accounts’ bookmarks didn’t become yours and stay in Shiki under their original accounts.",
+  "@readerStitchAdjusted": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
+  "@readerStitchMerged": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
+  "@readerStitchSoloBefore": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
   "@readerCrossFinished": {
     "placeholders": {
       "chapter": {
@@ -4563,5 +4624,23 @@
   "shelfReasonName": "“{name}”",
   "shelfReasonHide": "{names}: not on Home",
   "shelfReasonBlur": "{names}: blurred in lists",
-  "shelfReasonBoth": "{names}: not on Home, blurred in lists"
+  "shelfReasonBoth": "{names}: not on Home, blurred in lists",
+  "serverBackupFailedNotice": "The server could not make its full backup",
+  "serverBackupDamagedNotice": "{count, plural, one {# extension has a damaged file, so the server cannot back up} other {# extensions have damaged files, so the server cannot back up}}",
+  "serverBackupShow": "Show",
+  "serverBackupFailed": "The last backup failed ({ago}). See the server log for the reason.",
+  "serverBackupDamaged": "{count, plural, one {The last backup failed ({ago}): # extension has a damaged file. Repair it to back up again.} other {The last backup failed ({ago}): # extensions have damaged files. Repair them to back up again.}}",
+  "serverBackupRepairedAuto": "Extensions repaired. The server will back up again within an hour.",
+  "serverBackupRepaired": "Extensions repaired. Backups can be made again.",
+  "serverBackupExtensionDamaged": "Fetches the file from its repository again. Your library and settings stay as they are.",
+  "serverBackupExtensionDamagedFile": "Installed from a file. Choose the same file you installed.",
+  "serverBackupExtensionRepaired": "Repaired",
+  "serverBackupRepair": "Repair",
+  "serverBackupRepairChoose": "Choose file",
+  "serverBackupRepairAria": "{action}: {name}",
+  "serverBackupRepairing": "Repairing…",
+  "serverBackupRepairFailed": "Could not repair: {detail}",
+  "serverBackupRepairRepoMismatch": "The repository no longer has the installed version. Uninstall the extension and install it again.",
+  "serverBackupRepairFileMismatch": "This file is not the installed version.",
+  "serverBackupRepairOtherPlugin": "That file is a different extension. It was installed as {id}."
 }

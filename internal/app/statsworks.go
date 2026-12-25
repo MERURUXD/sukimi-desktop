@@ -54,6 +54,7 @@ const statsLogPage = 500
 
 // loadStatsLog fetches sessions and history while leaving the previous rollup visible.
 func (a *app) loadStatsLog(p *readStatsPage, sig statsBookSig) {
+	p.needLog = false
 	p.logGen++
 	gen := p.logGen
 	if p.log == nil {
@@ -81,7 +82,7 @@ func (a *app) loadStatsLog(p *readStatsPage, sig statsBookSig) {
 				sl.more, sl.filled = nil, false
 				sl.fillGen++
 			}
-			if sl := p.slice(); sl != nil {
+			if sl := p.slice(); sl != nil && a.statsVisible() {
 				a.fillStatsSlice(p, sl)
 			}
 		}
@@ -238,7 +239,10 @@ func (a *app) statsWorkMembers(read []int) []int {
 // fillStatsSlice fetches duration for logged works outside a full ranking so their imported time can be included.
 // If the ranking is below its cap, no supplemental requests are needed.
 func (a *app) fillStatsSlice(p *readStatsPage, sl *statsSlice) {
-	if !p.timed || !sl.loaded || sl.filling || sl.filled || len(sl.all) < statsTopAll || p.log == nil || p.log.log == nil {
+	if !a.statsVisible() || !p.timed || !sl.loaded || sl.filled || len(sl.all) < statsTopAll || p.log == nil || p.log.log == nil {
+		return
+	}
+	if sl.filling && sl.fillCtx != nil && sl.fillCtx.Err() == nil {
 		return
 	}
 	rs, ok := a.conn.(backend.ReadingStats)
@@ -277,9 +281,12 @@ func (a *app) fillStatsSlice(p *readStatsPage, sl *statsSlice) {
 		sl.filled = true
 		return
 	}
+	ctx := a.ensureSliceCtx(p)
+	sl.fillSeq++
+	seq := sl.fillSeq
 	sl.filling = true
+	sl.fillCtx = ctx
 	gen, fill := p.gen, sl.fillGen
-	ctx := a.sessionCtx
 	a.later(func() func() {
 		more := make(map[int64]time.Duration, len(asks))
 		var mu sync.Mutex
@@ -288,14 +295,26 @@ func (a *app) fillStatsSlice(p *readStatsPage, sl *statsSlice) {
 		for range min(statsFillJobs, len(asks)) {
 			wg.Go(func() {
 				for k := range next {
+					if ctx.Err() != nil {
+						return
+					}
 					var d time.Duration
 					for _, q := range k.query {
+						if ctx.Err() != nil {
+							return
+						}
 						rep, err := rs.ReadingStats(ctx, q)
 						if err != nil {
+							if ctx.Err() != nil {
+								return
+							}
 							d = 0 // Discard the supplemental total if any request for this work fails; keep the session-derived duration.
 							break
 						}
 						d += rep.Duration
+					}
+					if ctx.Err() != nil {
+						return
 					}
 					mu.Lock()
 					more[k.key] = d
@@ -303,17 +322,26 @@ func (a *app) fillStatsSlice(p *readStatsPage, sl *statsSlice) {
 				}
 			})
 		}
+	feed:
 		for _, k := range asks {
 			if ctx.Err() != nil {
 				break
 			}
-			next <- k
+			select {
+			case <-ctx.Done():
+				break feed
+			case next <- k:
+			}
 		}
 		close(next)
 		wg.Wait()
 		return func() {
+			if sl.fillSeq != seq {
+				return
+			}
 			sl.filling = false
-			if gen != p.gen {
+			sl.fillCtx = nil
+			if gen != p.gen || ctx.Err() != nil || p.slice() != sl {
 				return
 			}
 			if fill != sl.fillGen {

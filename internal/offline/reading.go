@@ -1,8 +1,6 @@
 package offline
 
 import (
-	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -10,17 +8,10 @@ import (
 )
 
 // Unreported reading sessions are stored per account, like pending progress.
-// If this file cannot be decoded, refuse to open the store rather than overwrite
-// data that the server may not yet have.
+// Open sets a damaged file aside rather than overwrite data that the server may
+// not yet have.
 
 const readingFile = "reading.json"
-
-func (s *Store) loadReading() error {
-	if err := readJSON(filepath.Join(s.dir, readingFile), &s.reading); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	return nil
-}
 
 func (s *Store) saveReading(next []backend.ReadingSession) error {
 	if len(next) == 0 {

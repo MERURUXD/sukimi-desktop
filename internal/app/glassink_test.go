@@ -2,10 +2,7 @@ package app
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"image"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -472,20 +469,11 @@ func TestRegularGlassGlyphAccessibilityFallback(t *testing.T) {
 }
 
 func TestReaderIconsUseSharedMotionAndInk(t *testing.T) {
-	files, err := filepath.Glob("reader*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	files = append(files, "bookmarks.go")
-	for _, path := range files {
-		if strings.HasSuffix(path, "_test.go") {
+	for _, cf := range appGoFiles(t, false) {
+		if (!strings.HasPrefix(cf.name, "reader") && cf.name != "bookmarks.go") || !hasAnyNeedle(cf.src, []string{"Icon"}) {
 			continue
 		}
-		fset := token.NewFileSet()
-		file, err := parser.ParseFile(fset, path, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
+		fset, file := cf.parse(t)
 		var stack []ast.Node
 		ast.Inspect(file, func(node ast.Node) bool {
 			if node == nil {

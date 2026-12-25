@@ -131,6 +131,58 @@ func (a *app) prefLine(names []string, label string, control func() func() ui.El
 	}
 }
 
+// prefSliderLine draws an overridable slider in a compact two-row layout so the
+// label, percentage readout, and per-work restore button stay on one line above
+// a full-width slider within readerPanelW.
+func (a *app) prefSliderLine(names []string, label string, readout func(), control func() ui.Element) func() ui.Element {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	type mark struct{ work, over bool }
+	state := live(func() mark {
+		return mark{a.readerScope == scopeWork, a.canPerWork() && a.prefsOverridden(names...)}
+	})
+	var sliderEl ui.Element
+	var restoreBtn ui.Element
+	ui.Column().Key("pref-" + names[0]).Style(style.Gap(2)).Children(func() {
+		ui.Row().Style(style.MinHeight(30), style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.Show(live(func() bool { s := state(); return s.work && s.over }), func() {
+					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.NoShrink(true),
+						style.Background(func() style.Color { return kitTokens().Accent }))
+				})
+				ui.Text(label).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+			})
+			if readout != nil {
+				readout()
+			}
+			ui.Show(live(func() bool { s := state(); return s.work && s.over }), func() {
+				tip := m.ReaderPrefRestore(prefValueText(m, a.cfg, names))
+				restore := kitIconButton(tip, iconHistory, kitButtonOpts{Variant: btnGhost, Size: sizeSM, Tooltip: tip}).Key("restore")
+				restoreBtn = restore
+				restore.OnClick(act(func() {
+					hadFocus := restore.Focused()
+					a.restorePrefs(names...)
+					if hadFocus && sliderEl.Valid() {
+						sliderEl.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				}))
+			})
+		})
+		ui.Row().Style(style.Align(style.Center)).Children(func() {
+			sliderEl = control()
+		})
+		ui.Show(live(func() bool { s := state(); return !s.work && s.over }), func() {
+			ui.DynamicOn(live(func() string { return m.ReaderPrefKept(prefValueText(m, a.rc(), names)) }), panelHint)
+		})
+	})
+	return func() ui.Element {
+		if restoreBtn.Valid() {
+			return restoreBtn
+		}
+		return sliderEl
+	}
+}
+
 // readerScopeFoot summarizes this work's overrides and offers the bulk actions.
 func (a *app) readerScopeFoot() func() ui.Element {
 	if !a.canPerWork() {
@@ -214,6 +266,8 @@ func prefName(m locales.Messages, name string) string {
 		return m.ReaderGap()
 	case "offset":
 		return m.ReaderOffsetFirst()
+	case "stitch":
+		return m.ReaderStitchSpreads()
 	case "fit":
 		return m.ReaderFitGroup()
 	case "enhance":
