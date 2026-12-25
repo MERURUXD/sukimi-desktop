@@ -605,7 +605,7 @@ func TestRepairOfUnsettledChapterSurvivesInterruption(t *testing.T) {
 		if err := stageNew(t, s, "third").Commit(300); err == nil {
 			t.Fatal("Commit succeeded although nothing could be moved")
 		}
-		if s.Has(71) || len(copiesAside(final)) != 1 {
+		if s.Has(71) || len(copiesAside(final)) != 2 { // Both earlier copies.
 			t.Fatalf("Has = %v, copies aside %v", s.Has(71), copiesAside(final))
 		}
 		restore()
@@ -798,4 +798,71 @@ func TestRecoveryPreservesLaterSaveMetadataForIdenticalContent(t *testing.T) {
 	if n, err := s.Expire(250); err != nil || n != 0 || !s.Has(71) {
 		t.Fatalf("Expire(250) = (%d, %v), has=%v; want 0 expired and chapter preserved", n, err, s.Has(71))
 	}
+}
+
+// The staged copy can be the only one left, for example after an older version swept the old one.
+// Stopping a second save before its record is written must not lose it.
+func TestRepairKeepsSoleStagedCopyWhenInterrupted(t *testing.T) {
+	setup := func(t *testing.T) (root string, s *Store, final string) {
+		t.Helper()
+		root, final = interrupted(t, true)
+		if err := os.RemoveAll(final); err != nil {
+			t.Fatal(err)
+		}
+		restore := failRename(t, publishesNext)
+		s = open(t, root)
+		restore()
+		if s.Has(71) || !exists(final+nextMark) {
+			t.Fatalf("Has = %v, next %v", s.Has(71), exists(final+nextMark))
+		}
+		return root, s, final
+	}
+	t.Run("staging fails", func(t *testing.T) {
+		root, s, final := setup(t)
+		w := stageNew(t, s, "third")
+		// The staged pages are fingerprinted before the lock is taken, so remove them after that.
+		t.Cleanup(func() { digestDir = chapterDirDigest })
+		digestDir = func(dir string) (string, int, int64, error) {
+			sum, pages, n, err := chapterDirDigest(dir)
+			if dir == w.tmp {
+				if err := os.RemoveAll(dir); err != nil {
+					t.Error(err)
+				}
+			}
+			return sum, pages, n, err
+		}
+		if err := w.Commit(300); err == nil {
+			t.Fatal("Commit succeeded without its staged pages")
+		}
+		digestDir = chapterDirDigest
+		wantCopy(t, open(t, root), 200, "new")
+		wantSettled(t, final)
+	})
+	t.Run("record cannot be written", func(t *testing.T) {
+		root, s, final := setup(t)
+		record, err := os.ReadFile(final + txnMark)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := stageNew(t, s, "third")
+		if err := os.Rename(final+nextMark, trashPath(final)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(w.tmp, final+nextMark); err != nil {
+			t.Fatal(err)
+		}
+		markTmp(w.tmp, false)
+		if err := os.WriteFile(final+txnMark, record, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		wantCopy(t, open(t, root), 200, "new")
+		wantSettled(t, final)
+	})
+	t.Run("settled", func(t *testing.T) {
+		root, s, final := setup(t)
+		saveChapterAt(t, s, 7, 71, 300, "third")
+		wantCopy(t, s, 300, "third")
+		wantSettled(t, final)
+		wantCopy(t, open(t, root), 300, "third")
+	})
 }

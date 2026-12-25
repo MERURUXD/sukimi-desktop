@@ -979,7 +979,8 @@ func (w *Writer) Commit(now int64) error {
 	// would stall page turns and progress writes. Start over if the old copy moved meanwhile.
 	var pre, post chapterDigest
 	fingerprinted := -1
-	overwrite, replacing := false, false
+	overwrite := false
+	resumed := false // The old copy to go back to is beside the chapter, not in place.
 	s.mu.Lock()
 	for {
 		_, c := s.chapter(w.chapter)
@@ -988,10 +989,10 @@ func (w *Writer) Commit(now int64) error {
 			s.mu.Unlock()
 			return ErrChapterNotListed
 		}
-		overwrite, replacing = false, false
+		overwrite = false
 		if c.Saved() {
 			if _, err := os.Lstat(final); err == nil {
-				overwrite, replacing = true, true
+				overwrite = true
 			} else if errors.Is(err, os.ErrNotExist) {
 				// An unsettled overwrite may still hold usable copies beside the chapter.
 				_, overwrite = readOverwrite(final, w.chapter)
@@ -1018,9 +1019,13 @@ func (w *Writer) Commit(now int64) error {
 		}
 		// A damaged old copy has no fingerprint. Continue an unsettled overwrite from the copy it
 		// started with, so that stays recoverable; without one, replace the damaged copy directly.
+		resumed = false
 		if pre, _ = digestChapter(final); pre.sum == "" {
 			if txn, ok := readOverwrite(final, w.chapter); ok {
-				pre.sum = txn.PreDigest
+				resumed = true
+				if pre, _ = digestChapter(final + nextMark); pre.sum != txn.PostDigest {
+					pre.sum = txn.PreDigest
+				}
 			}
 		}
 		fingerprinted = change
@@ -1053,7 +1058,13 @@ func (w *Writer) Commit(now int64) error {
 
 		// An earlier overwrite may have left its files behind. Replace its record in one step below:
 		// until then it still identifies the copy to go back to.
-		if err := s.trash(nextDir, &trash); err != nil {
+		if resumed {
+			// Its staged copy may be the only complete one. Set it aside under the name recovery searches.
+			if err := os.Rename(nextDir, trashPath(final)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				w.abortLocked()
+				return err
+			}
+		} else if err := s.trash(nextDir, &trash); err != nil {
 			w.abortLocked()
 			return err
 		}
@@ -1078,8 +1089,8 @@ func (w *Writer) Commit(now int64) error {
 			return err
 		}
 		if err := s.saveManga(&nextManga); err != nil {
-			if !replacing {
-				return err // Nothing is in place to go back to, so let the next Open finish this.
+			if resumed {
+				return err // No complete copy is in place, so let the next Open finish this.
 			}
 			// If the record stays, the next Open finishes this overwrite, so report that too.
 			return errors.Join(err, s.discardOverwrite(final, &trash))
@@ -1089,6 +1100,9 @@ func (w *Writer) Commit(now int64) error {
 				// Neither copy is in place. The next Open settles it from the files left on disk.
 				delete(s.saved, w.chapter)
 				s.markUnsettled(w.chapter)
+				return err
+			}
+			if resumed {
 				return err
 			}
 			// The old copy is still in place, for example because a page was open on Windows.
@@ -1568,6 +1582,15 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 			s.markUnsettled(id)
 		}
 	default:
+		// Saving again sets B aside before it replaces the record.
+		if b, _, _ := findAside(final, txn.PostDigest); b != "" {
+			if renameChapter(b, final) == nil {
+				settleB()
+			} else {
+				s.markUnsettled(id)
+			}
+			return
+		}
 		// B is damaged or gone, for example after a power loss. Go back to A if it is still
 		// aside, otherwise the chapter is unavailable until it is saved again.
 		aside, a, asideErr := findAside(final, txn.PreDigest)
