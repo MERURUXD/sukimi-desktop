@@ -760,6 +760,8 @@ func (a *app) view() {
 				a.readerView()
 			}
 		})
+		// Capture the draw-only display scale once at the root so every screen (including offline) stays in sync.
+		ui.Box().IgnoreInput(true).Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) { a.noteScale(p.Scale()) })
 		// Mounted above every screen: the window can be closed from the reader or connect screens too.
 		a.closePromptView()
 		a.toastView()
@@ -846,9 +848,6 @@ func (a *app) mainView() {
 	rootSize := root.Size()
 	var contentFrom, barFrom pageFrom
 	root.Children(func() {
-		// Capture the draw-only scale for cover sizing.
-		ui.Box().IgnoreInput(true).Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) { a.noteScale(p.Scale()) })
-
 		pane := live(func() paneKey {
 			if d := a.shownDetail(); d != nil {
 				return paneKey{detail: d}
