@@ -85,7 +85,6 @@ func TestLoneCompletedForecastShowsStatusPill(t *testing.T) {
 	m := locales.In("zh-Hans")
 	seedLoneForecast(h.a, d, now, forecasts.ReasonCompleted, 26, 19, 12, 5)
 	d.status = backend.StatusCompleted
-	d.touchStrip()
 	bumpEpoch()
 	h.settle()
 	if texts := h.tt.Texts(); !slices.Contains(texts, m.DetailForecastCompleted()) || !slices.Contains(texts, m.DetailForecastFinalChapter("12-14")) || slices.Contains(texts, m.DetailForecastRecentLabel()) {
@@ -105,7 +104,6 @@ func TestLoneForecastWaitsForTimeline(t *testing.T) {
 	seedLoneForecast(h.a, d, now, forecasts.ReasonInsufficientSamples, 11, 5)
 	loading()
 	d.strip = stripMemory{}
-	d.touchStrip()
 	bumpEpoch()
 	h.settle()
 	if _, ok := h.tt.Find(name); ok {
@@ -113,7 +111,6 @@ func TestLoneForecastWaitsForTimeline(t *testing.T) {
 	}
 
 	h.a.timeline.status = timelineFailed
-	d.touchStrip()
 	bumpEpoch()
 	h.settle()
 	if r, ok := h.tt.Find(name); !ok || r.H != ctrlH-2 {
@@ -122,7 +119,6 @@ func TestLoneForecastWaitsForTimeline(t *testing.T) {
 
 	// A later reload keeps the layout already on screen.
 	loading()
-	d.touchStrip()
 	bumpEpoch()
 	h.settle()
 	if r, ok := h.tt.Find(name); !ok || r.H != ctrlH-2 {

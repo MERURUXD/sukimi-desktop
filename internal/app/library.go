@@ -501,9 +501,6 @@ func (a *app) startCoverWorkers() {
 					j.m.palette, j.m.imageStamp, j.m.imagePath = c.palette, j.src.stamp, j.src.path
 					a.replaceCover(j.m, c.bmp, c.size)
 					a.noteOpaque(c)
-					if a.detail != nil && a.detail.m == j.m {
-						a.detail.touchStrip()
-					}
 				})
 			}
 		}()

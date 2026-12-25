@@ -183,16 +183,6 @@ func (a *app) resetUpdateForecasts() {
 		s.smart.writeCancel = nil
 	}
 	a.updateForecasts = nil
-	a.touchActiveDetailStrip()
-}
-
-func (a *app) touchDetailStripForForecast(key forecasts.WorkKey) {
-	if a == nil || a.detail == nil {
-		return
-	}
-	if key.IsZero() || a.detailForecastKey(a.detail) == key {
-		a.detail.touchStrip()
-	}
 }
 
 func (s *updateForecastsState) markUnsupported() {
@@ -526,7 +516,6 @@ func (a *app) loadWorkForecast(key forecasts.WorkKey) {
 		d.status = forecastsFailed
 		d.err = backend.ErrRejected
 		d.retryable = false
-		a.touchDetailStripForForecast(key)
 		return
 	}
 
@@ -535,14 +524,12 @@ func (a *app) loadWorkForecast(key forecasts.WorkKey) {
 		d.status = forecastsUnsupported
 		d.err = nil
 		d.retryable = false
-		a.touchDetailStripForForecast(key)
 		return
 	}
 
 	d.status = forecastsLoading
 	d.err = nil
 	d.retryable = false
-	a.touchDetailStripForForecast(key)
 	reqSeq := d.seq
 	gen := a.gen
 	needProbe := s.support == forecastSupportUnknown
@@ -564,7 +551,6 @@ func (a *app) loadWorkForecast(key forecasts.WorkKey) {
 						return
 					}
 					s.markUnsupported()
-					a.touchDetailStripForForecast(key)
 				}
 			}
 		}
@@ -580,7 +566,6 @@ func (a *app) loadWorkForecast(key forecasts.WorkKey) {
 			if errors.Is(err, context.Canceled) {
 				return
 			}
-			defer a.touchDetailStripForForecast(key)
 			if errors.Is(err, backend.ErrNotSupported) {
 				s.markUnsupported()
 				return
@@ -624,7 +609,6 @@ func (a *app) finishDetailProbeError(s *updateForecastsState, d *forecastDetailS
 	if errors.Is(err, context.Canceled) {
 		return
 	}
-	defer a.touchDetailStripForForecast(d.key)
 	if errors.Is(err, backend.ErrNotSupported) {
 		s.markUnsupported()
 		return
@@ -664,11 +648,9 @@ func (a *app) cancelWorkForecast(key forecasts.WorkKey) {
 		} else {
 			d.status = forecastsReady
 		}
-		a.touchDetailStripForForecast(key)
 		return
 	}
 	d.status = forecastsUnloaded
-	a.touchDetailStripForForecast(key)
 }
 
 func (a *app) loadSmartUpdates() {

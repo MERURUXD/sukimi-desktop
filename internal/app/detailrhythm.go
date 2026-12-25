@@ -133,13 +133,13 @@ func stripRhythmDotAt(i, first int) time.Duration {
 	return 150*time.Millisecond + time.Duration(i-first)*55*time.Millisecond
 }
 
-func (s *stripMemory) rhythmLayout(p *ui.Painter, r releaseRhythm, today time.Time, w float32, locale string, m locales.Messages) *stripRhythmCache {
+func (s *stripMemory) rhythmLayout(p *ui.Painter, r releaseRhythm, today time.Time, w float32, m locales.Messages) *stripRhythmCache {
 	key := stripRhythmCacheKey{
 		rhythm:    r,
 		todayDay:  stripRhythmTodayKey(today),
 		w:         w,
 		textScale: p.Preferences().TextScale,
-		locale:    locale,
+		m:         m,
 	}
 	if s.rhythm.valid && s.rhythm.key == key {
 		return &s.rhythm
@@ -219,9 +219,9 @@ func (s *stripMemory) rhythmLayout(p *ui.Painter, r releaseRhythm, today time.Ti
 }
 
 // paintStripRhythm paints the release track beside the forecast cell.
-func (a *app) paintStripRhythm(p *ui.Painter, rect ui.Rect, clk stripClock, mem *stripMemory, r releaseRhythm, today time.Time, accent style.Color, locale string, m locales.Messages, tk uiTokens) {
+func (a *app) paintStripRhythm(p *ui.Painter, rect ui.Rect, clk stripClock, mem *stripMemory, r releaseRhythm, today time.Time, accent style.Color, m locales.Messages, tk uiTokens) {
 	w := rect.W - 2*rhythmPadX
-	c := mem.rhythmLayout(p, r, today, w, locale, m)
+	c := mem.rhythmLayout(p, r, today, w, m)
 	l := c.layout
 	rail := style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.26)
 	x0, cy := rect.X+rhythmPadX, rect.Y+rect.H/2

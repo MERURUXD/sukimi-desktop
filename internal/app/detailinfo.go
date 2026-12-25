@@ -703,25 +703,16 @@ func countRereadVisits(tl timeline.Timeline) int {
 
 func (a *app) detailOverviewStrip(d *detail) {
 	c := ui.Current()
+	m := locales.In(c.Locale())
 	winSize := c.Size()
-	stripSig := d.stripSignal()
-	ui.DynamicOn(func() stripFace {
-		stripSig.Get()
-		loc := c.Locale()
-		m := locales.In(loc)
-		theme := c.Theme()
-		textScale := c.Preferences().TextScale
-		avail := winSize.Get().Width - pageLeft - 32
-		return ui.Untrack(func() stripFace {
-			f := a.buildStripFaceWith(d, avail, m, textScale, loc)
-			if f.form == stripWide {
-				// The cover's color can arrive after the charts.
-				f.accent, f.onAccent = coverAccent(d.m, theme)
-			}
-			return f
-		})
-	}, func(f stripFace) {
-		m := locales.In(f.locale)
+	ui.DynamicOn(live(func() stripFace {
+		f := a.buildStripFaceWith(d, winSize.Get().Width-pageLeft-32, m, c.Preferences().TextScale)
+		if f.form == stripWide {
+			// The cover's color can arrive after the charts.
+			f.accent, f.onAccent = coverAccent(d.m, c.Theme())
+		}
+		return f
+	}), func(f stripFace) {
 		hasPrimary := f.fc.show || f.cu.show || f.tc.show || (f.bmKey.count > 0 && !f.narrow)
 		hasBmBelow := f.bmKey.count > 0 && f.narrow
 		if !hasPrimary && !hasBmBelow {
@@ -889,7 +880,7 @@ func (a *app) stripForecastCell(d *detail, f stripFace, since time.Time, m local
 	d.bindInfoCell(btn, &d.forecastSheet)
 	today := localDay(a.detailNow())
 	stripCellBody(btn, f, stripForecast, since, tk, content, func(p *ui.Painter, rect ui.Rect, clk stripClock) {
-		a.paintStripRhythm(p, rect, clk, &d.strip, fc.rhythm, today, f.accent, f.locale, m, tk)
+		a.paintStripRhythm(p, rect, clk, &d.strip, fc.rhythm, today, f.accent, m, tk)
 	})
 }
 
@@ -912,7 +903,7 @@ func (a *app) stripTimelineCell(d *detail, f stripFace, since time.Time, m local
 			})
 		}
 	}, func(p *ui.Painter, rect ui.Rect, clk stripClock) {
-		a.paintStripDays(p, rect, clk, &d.strip, tc.days, f.accent, f.locale, m, tk)
+		a.paintStripDays(p, rect, clk, &d.strip, tc.days, f.accent, m, tk)
 	})
 }
 

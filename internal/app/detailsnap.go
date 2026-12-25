@@ -124,7 +124,6 @@ func (s detailSnap) fill(d *detail) {
 			pageMarks: c.PageMarks, lastReadAt: c.LastReadAt, missing: c.Missing,
 		}
 	}
-	d.touchChapters()
 }
 
 func loadDetailSnap(snaps *localsnap.Store, owner backend.Account, kind backend.Kind, id int) (detailSnap, bool) {
@@ -187,7 +186,6 @@ func (a *app) showDetailSnap(d *detail) {
 			// The snapshot may predate bookmark writes or download updates from this session; reapply them before resuming.
 			a.restoreBookmarks(d, 0)
 			a.restoreDetailDownloads(d, 0)
-			a.touchDetailStripFor(d)
 			a.resumeDetail(d)
 		}
 	})
@@ -302,7 +300,6 @@ func (a *app) mergeFreshChapters(d *detail, r backend.MangaDetail, bookmarkRevis
 	d.listed++
 	a.restoreBookmarks(d, bookmarkRevision)
 	a.restoreDetailDownloads(d, downloadRevision)
-	a.touchDetailStripFor(d)
 }
 
 // syncPageBookmarks starts a refresh if none is in flight; an existing snapshot or a previously failed read may leave the list untrusted.
@@ -354,5 +351,4 @@ func (a *app) applyDetail(d *detail, r backend.MangaDetail, bookmarkRevision, do
 	a.offlineSeen(d)
 	a.persistDetail(d)
 	a.resumeDetail(d)
-	a.touchDetailStripFor(d)
 }

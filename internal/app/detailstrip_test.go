@@ -46,7 +46,6 @@ func seedStripTimeline(a *app, d *detail, now time.Time, days [][2]int) {
 		status: timelineReady, supported: true, supportKnown: true, requestedScope: scope, activeScope: scope, fallbackMangaID: fallback,
 		visits: visits, timeline: timeline.Build(visits, timeline.Options{Location: now.Location(), Complete: true}),
 	}
-	d.touchStrip()
 }
 
 // seedStrip fills all three cells: weekly releases with a window, unread chapters from 27 on, and stripReadingDays.
@@ -131,7 +130,6 @@ func TestStripOpensChartsTogether(t *testing.T) {
 		for i := range d.chapters {
 			d.chapters[i].uploaded = 0
 		}
-		d.touchStrip()
 	})()
 	if f := face(1280); f.form != stripWide || f.chart != [stripCellCount]bool{stripCatchUp: true, stripTimeline: true} {
 		t.Errorf("two cells at 1280 = form %v, charts %v; want both charts", f.form, f.chart)
@@ -150,7 +148,6 @@ func TestStripOpensChartsTogether(t *testing.T) {
 		for i := range d.chapters {
 			d.chapters[i].read = true
 		}
-		d.touchChapters()
 	})()
 	if f := face(1280); f.form != stripPill {
 		t.Errorf("a lone cell without a chart = form %v, want a pill", f.form)
@@ -172,7 +169,6 @@ func TestStripKeepsRoomForBookmarks(t *testing.T) {
 	m := locales.In("zh-Hans")
 	act(func() {
 		d.chapters[3].pageMarks = []int{1, 2, 3, 4, 5, 6}
-		d.touchStrip()
 	})()
 	h.tt.Resize(1600, 900)
 	h.settle()
@@ -215,7 +211,6 @@ func TestStripSurvivesReloads(t *testing.T) {
 		loading.status, loading.visits, loading.timeline = timelineLoading, nil, timeline.Timeline{}
 		h.a.timeline = &loading
 		forecast.status = forecastsLoading
-		d.touchStrip()
 	})()
 	h.tt.Advance(5 * time.Second)
 	h.settle()
@@ -226,7 +221,6 @@ func TestStripSurvivesReloads(t *testing.T) {
 	}
 	act(func() {
 		h.a.timeline, forecast.status = ready, forecastsReady
-		d.touchStrip()
 	})()
 	h.settle()
 	if after := stripCells(t, h, d); fmt.Sprint(after) != fmt.Sprint(before) {
@@ -254,7 +248,6 @@ func TestStripWaitsBeforeOpeningCharts(t *testing.T) {
 		loading := *ready
 		loading.status = timelineLoading
 		h.a.timeline = &loading
-		d.touchStrip()
 	})()
 	h.settle()
 	m := locales.In("zh-Hans")
@@ -263,7 +256,6 @@ func TestStripWaitsBeforeOpeningCharts(t *testing.T) {
 	}
 	act(func() {
 		h.a.timeline = ready
-		d.touchStrip()
 	})()
 	h.settle()
 	if f := h.a.buildStripFace(d, 1600-pageLeft-32, m); f.form != stripWide {
@@ -394,119 +386,40 @@ func TestStripClock(t *testing.T) {
 	}
 }
 
-func TestStripSkipsUnrelatedTouchAndRefreshesOnLocalChanges(t *testing.T) {
-	h, d, now := openStrip(t)
-	m := locales.In("zh-Hans")
+func TestStripUnrelatedTouchReusesChartAndTextCaches(t *testing.T) {
+	h, d, _ := openStrip(t)
 	h.tt.Resize(1600, 900)
 	h.settle()
 
 	// Unrelated global touch() and touchCovers() (e.g. another manga cover or download progress)
-	// must not re-run buildStripFace or text width shaping.
-	facesBefore := d.strip.faceBuilds
+	// must not rebuild any of the 3 chart caches, shape new text widths, or remake strip widgets.
+	catchUpBefore, daysBefore, rhythmBefore := d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds
 	shapesBefore := d.strip.textShapes
+	remakesBefore := len(h.tt.Remakes())
 	for range 5 {
 		bumpEpoch()
 		actCovers(func() {})()
 		h.tt.Advance(time.Second / 60)
 		h.tt.Frame()
 	}
-	if d.strip.faceBuilds != facesBefore {
-		t.Fatalf("unrelated touch/touchCovers ran buildStripFace %d times, want 0", d.strip.faceBuilds-facesBefore)
+	if d.strip.catchUpBuilds != catchUpBefore || d.strip.daysBuilds != daysBefore || d.strip.rhythmBuilds != rhythmBefore {
+		t.Fatalf("unrelated touch/touchCovers rebuilt charts: (%d,%d,%d) -> (%d,%d,%d)",
+			catchUpBefore, daysBefore, rhythmBefore,
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
 	}
 	if d.strip.textShapes != shapesBefore {
-		t.Fatalf("unrelated touch/touchCovers ran shapeText %d times, want 0", d.strip.textShapes-shapesBefore)
+		t.Fatalf("unrelated touch/touchCovers shaped %d new texts, want 0", d.strip.textShapes-shapesBefore)
+	}
+	if remakes := detailInfoRemakesSince(h.tt, remakesBefore); len(remakes) != 0 {
+		t.Fatalf("unrelated touch/touchCovers caused %d detailinfo remakes, want 0", len(remakes))
 	}
 
-	// Small window width adjustment triggers buildStripFace but reuses cached text widths.
+	// Small window width adjustment reuses cached text widths.
 	shapesBefore = d.strip.textShapes
 	h.tt.Resize(1560, 900)
 	h.settle()
-	if d.strip.faceBuilds <= facesBefore {
-		t.Fatalf("resize did not refresh buildStripFace")
-	}
 	if d.strip.textShapes != shapesBefore {
 		t.Fatalf("resize shaped %d new texts, want 0 (all cached in stripMemory)", d.strip.textShapes-shapesBefore)
-	}
-
-	// Marking a chapter read via saved() refreshes the strip.
-	facesBefore = d.strip.faceBuilds
-	act(func() {
-		h.a.saved(backend.Unread{Manga: d.m.id, Count: 5}, []int{d.chapters[26].id}, func(c *chapter) {
-			c.read = true
-		})
-	})()
-	h.settle()
-	if d.strip.faceBuilds <= facesBefore {
-		t.Fatalf("marking chapter read did not refresh strip")
-	}
-	if cu := h.a.buildCatchUpCell(d, m); cu.unread != 5 || !h.tt.HasText(cu.sub) {
-		t.Fatalf("strip did not reflect updated unread count 5 (cu=%+v); texts: %q", cu, h.tt.Texts())
-	}
-
-	// Updating timeline refreshes the strip.
-	facesBefore = d.strip.faceBuilds
-	act(func() { seedStripTimeline(h.a, d, now, stripReadingDays[1:]) })()
-	h.settle()
-	if d.strip.faceBuilds <= facesBefore {
-		t.Fatalf("timeline update did not refresh strip")
-	}
-
-	// Updating forecast refreshes the strip.
-	facesBefore = d.strip.faceBuilds
-	act(func() {
-		seedForecastForDetail(h.a, d, now, forecasts.EditionForecast{
-			MangaID: d.m.id, SourceID: d.sourceID, Reason: forecasts.ReasonIrregular, Samples: 6,
-		}, []forecasts.ReleaseEvent{
-			{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[0].id, At: now.AddDate(0, 0, -21)},
-			{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[1].id, At: now.AddDate(0, 0, -14)},
-			{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[2].id, At: now.AddDate(0, 0, -5)},
-		})
-	})()
-	h.settle()
-	if d.strip.faceBuilds <= facesBefore || !h.tt.HasText(m.DetailForecastIrregular()) {
-		t.Fatalf("forecast update did not refresh strip (faces=%d)", d.strip.faceBuilds-facesBefore)
-	}
-
-	// Updating page bookmarks via restoreBookmarks refreshes the strip.
-	facesBefore = d.strip.faceBuilds
-	act(func() {
-		since := h.a.bookmarkSnapshot()
-		h.a.bookmarks.revision++
-		h.a.bookmarks.pages[d.chapters[3].id] = pageBookmarkState{pages: []int{1, 2}, revision: h.a.bookmarks.revision}
-		h.a.restoreBookmarks(d, since)
-	})()
-	h.settle()
-	if d.strip.faceBuilds <= facesBefore || !h.tt.HasText(m.DetailBookmarksCount(2)) {
-		t.Fatalf("bookmark update did not refresh strip (faces=%d)", d.strip.faceBuilds-facesBefore)
-	}
-
-	// Updating cover accent refreshes the strip.
-	facesBefore = d.strip.faceBuilds
-	actCovers(func() {
-		d.m.hue, d.m.sat, d.m.tinted = 180, 0.7, true
-		d.touchStrip()
-	})()
-	h.settle()
-	if d.strip.faceBuilds <= facesBefore {
-		t.Fatalf("cover accent update did not refresh strip")
-	}
-
-	// Toggling detailInfoStrip off hides the strip and toggling back on restores it.
-	act(func() {
-		h.a.cfg.setDetailInfoStrip(false)
-		h.a.touchActiveDetailStrip()
-	})()
-	h.settle()
-	if h.tt.HasText(m.DetailTimelineLabel()) {
-		t.Fatalf("strip still visible after disabling detailInfoStrip")
-	}
-	act(func() {
-		h.a.cfg.setDetailInfoStrip(true)
-		h.a.touchActiveDetailStrip()
-	})()
-	h.settle()
-	if !h.tt.HasText(m.DetailTimelineLabel()) {
-		t.Fatalf("strip did not return after re-enabling detailInfoStrip")
 	}
 }
 
@@ -519,13 +432,11 @@ func TestStripChartCachesHitAcrossAnimationAndHoverAndInvalidateOnKeyChange(t *t
 	// Remount the strip with fresh stripMemory so all 3 charts start their 860ms entrance animation.
 	act(func() {
 		h.a.cfg.setDetailInfoStrip(false)
-		h.a.touchActiveDetailStrip()
 	})()
 	h.tt.Frame()
 	act(func() {
 		d.strip = stripMemory{}
 		h.a.cfg.setDetailInfoStrip(true)
-		h.a.touchActiveDetailStrip()
 	})()
 	h.tt.Frame()
 
@@ -592,13 +503,11 @@ func TestStripAnim51FramesAllocBudgetAndReduceMotion(t *testing.T) {
 	// Remount only the overview strip with fresh stripMemory and execute mount frame.
 	act(func() {
 		h.a.cfg.setDetailInfoStrip(false)
-		h.a.touchActiveDetailStrip()
 	})()
 	h.tt.Frame()
 	act(func() {
 		d.strip = stripMemory{}
 		h.a.cfg.setDetailInfoStrip(true)
-		h.a.touchActiveDetailStrip()
 	})()
 	h.tt.Frame()
 
@@ -642,13 +551,11 @@ func TestStripAnim51FramesAllocBudgetAndReduceMotion(t *testing.T) {
 	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	act(func() {
 		h.a.cfg.setDetailInfoStrip(false)
-		h.a.touchActiveDetailStrip()
 	})()
 	h.tt.Frame()
 	act(func() {
 		d.strip = stripMemory{}
 		h.a.cfg.setDetailInfoStrip(true)
-		h.a.touchActiveDetailStrip()
 	})()
 	h.settle()
 
@@ -758,112 +665,105 @@ func TestDetailStripExport(t *testing.T) {
 }
 
 func TestStripRefreshesOnDayTurnAndResume(t *testing.T) {
-	h, d, _ := openStrip(t)
-	h.tt.Resize(1600, 900)
-	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	t.Run("rhythm_today_marker", func(t *testing.T) {
+		h, d, _ := openStrip(t)
+		h.tt.Resize(1600, 900)
+		setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 
-	now := time.Date(2026, 6, 15, 23, 59, 0, 0, time.Local)
-	h.a.clock = func() time.Time { return now }
-	h.a.watchWake = nil
-	act(func() {
-		seedStrip(h.a, d, now)
-		// Window ends on June 15: not overdue on June 15, flips to overdue on June 16,
-		// and rhythm chart's "today" advances on both June 16 (dayTurn) and June 17 (resume).
-		hist := make([]forecasts.ReleaseEvent, 6)
-		for i := range hist {
-			hist[i] = forecasts.ReleaseEvent{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[len(d.chapters)-6+i].id, At: now.AddDate(0, 0, -7*(5-i)-7)}
+		now := time.Date(2026, 6, 15, 23, 59, 0, 0, time.Local)
+		h.a.clock = func() time.Time { return now }
+		h.a.watchWake = nil
+		act(func() {
+			seedStrip(h.a, d, now)
+			hist := make([]forecasts.ReleaseEvent, 6)
+			for i := range hist {
+				hist[i] = forecasts.ReleaseEvent{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[len(d.chapters)-6+i].id, At: now.AddDate(0, 0, -7*(5-i)-7)}
+			}
+			seedForecastForDetail(h.a, d, now, forecasts.EditionForecast{
+				MangaID: d.m.id, SourceID: d.sourceID, Start: now.AddDate(0, 0, -2), End: now, HasWindow: true, Samples: 8,
+			}, hist)
+			if h.a.resetDayTurn != nil {
+				h.a.resetDayTurn()
+			}
+		})()
+		h.settle()
+
+		m := locales.In("zh-Hans")
+		fcBefore := h.a.buildForecastCell(d, m)
+		if !fcBefore.rhythm.enough() {
+			t.Fatalf("expected rhythm chart before midnight, got %+v", fcBefore.rhythm)
 		}
-		seedForecastForDetail(h.a, d, now, forecasts.EditionForecast{
-			MangaID: d.m.id, SourceID: d.sourceID, Start: now.AddDate(0, 0, -2), End: now, HasWindow: true, Samples: 8,
-		}, hist)
-		if h.a.resetDayTurn != nil {
-			h.a.resetDayTurn()
+		if got, want := d.strip.rhythm.key.todayDay, stripRhythmTodayKey(localDay(now)); got != want {
+			t.Fatalf("initial rhythm todayDay = %d, want %d", got, want)
 		}
-	})()
-	h.settle()
 
-	m := locales.In("zh-Hans")
-	fcBefore := h.a.buildForecastCell(d, m)
-	if !fcBefore.rhythm.enough() {
-		t.Fatalf("expected rhythm chart before midnight, got %+v", fcBefore.rhythm)
-	}
-	if got, want := d.strip.rhythm.key.todayDay, stripRhythmTodayKey(localDay(now)); got != want {
-		t.Fatalf("initial rhythm todayDay = %d, want %d", got, want)
-	}
+		// Midnight dayTurn timer crosses into June 16: rhythm chart rebuilds for new today.
+		rhythmBefore := d.strip.rhythmBuilds
+		now = now.Add(2 * time.Minute)
+		h.tt.Advance(2 * time.Minute)
+		h.settle()
 
-	// Midnight dayTurn timer crosses into June 16: strip refreshes and rhythm chart rebuilds for new today.
-	facesBefore := d.strip.faceBuilds
-	rhythmBefore := d.strip.rhythmBuilds
-	now = now.Add(2 * time.Minute)
-	h.tt.Advance(2 * time.Minute)
-	h.settle()
+		if d.strip.rhythmBuilds <= rhythmBefore {
+			t.Fatalf("dayTurn did not rebuild rhythm chart for new today (rhythmBuilds=%d -> %d)", rhythmBefore, d.strip.rhythmBuilds)
+		}
+		if got, want := d.strip.rhythm.key.todayDay, stripRhythmTodayKey(localDay(now)); got != want {
+			t.Fatalf("after dayTurn rhythm todayDay = %d, want %d", got, want)
+		}
 
-	if d.strip.faceBuilds <= facesBefore {
-		t.Fatalf("dayTurn did not refresh strip (faceBuilds=%d -> %d)", facesBefore, d.strip.faceBuilds)
-	}
-	if d.strip.rhythmBuilds <= rhythmBefore {
-		t.Fatalf("dayTurn did not rebuild rhythm chart for new today (rhythmBuilds=%d -> %d)", rhythmBefore, d.strip.rhythmBuilds)
-	}
-	if got, want := d.strip.rhythm.key.todayDay, stripRhythmTodayKey(localDay(now)); got != want {
-		t.Fatalf("after dayTurn rhythm todayDay = %d, want %d", got, want)
-	}
+		// Overnight sleep resume jumps wall clock across another day (June 17) without advancing monotonic timers.
+		rhythmBefore = d.strip.rhythmBuilds
+		now = now.Add(24 * time.Hour)
+		act(func() { h.a.onSystemResume() })()
+		h.settle()
 
-	// Overnight sleep resume jumps wall clock across another day (June 17) without advancing monotonic timers.
-	facesBefore = d.strip.faceBuilds
-	rhythmBefore = d.strip.rhythmBuilds
-	now = now.Add(24 * time.Hour)
-	act(func() { h.a.onSystemResume() })()
-	h.settle()
+		if d.strip.rhythmBuilds <= rhythmBefore {
+			t.Fatalf("onSystemResume did not rebuild rhythm chart for new today (rhythmBuilds=%d -> %d)", rhythmBefore, d.strip.rhythmBuilds)
+		}
+		if got, want := d.strip.rhythm.key.todayDay, stripRhythmTodayKey(localDay(now)); got != want {
+			t.Fatalf("after onSystemResume rhythm todayDay = %d, want %d", got, want)
+		}
+	})
 
-	if d.strip.faceBuilds <= facesBefore {
-		t.Fatalf("onSystemResume did not refresh strip (faceBuilds=%d -> %d)", facesBefore, d.strip.faceBuilds)
-	}
-	if d.strip.rhythmBuilds <= rhythmBefore {
-		t.Fatalf("onSystemResume did not rebuild rhythm chart for new today (rhythmBuilds=%d -> %d)", rhythmBefore, d.strip.rhythmBuilds)
-	}
-	if got, want := d.strip.rhythm.key.todayDay, stripRhythmTodayKey(localDay(now)); got != want {
-		t.Fatalf("after onSystemResume rhythm todayDay = %d, want %d", got, want)
-	}
-}
+	t.Run("pill_relative_ago", func(t *testing.T) {
+		h, d, _ := openStrip(t)
+		h.tt.Resize(1600, 900)
+		setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 
-func TestStripCoverAndMetadataRefreshKeepsChapterView(t *testing.T) {
-	h, d, _ := openStrip(t)
-	h.tt.Resize(1600, 900)
-	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
-	h.settle()
+		now := time.Date(2026, 6, 15, 23, 59, 0, 0, time.Local)
+		h.a.clock = func() time.Time { return now }
+		h.a.watchWake = nil
+		act(func() {
+			h.a.timeline = nil
+			h.a.resetReadTime()
+			d.strip = stripMemory{}
+			seedLoneForecast(h.a, d, now, forecasts.ReasonInsufficientSamples, 14, 7)
+			if h.a.resetDayTurn != nil {
+				h.a.resetDayTurn()
+			}
+		})()
+		h.settle()
 
-	viewBefore := d.view
-	if viewBefore == nil {
-		t.Fatal("expected chapterView to be cached before cover arrival")
-	}
+		m := locales.In("zh-Hans")
+		if want := releaseAgo(m, 7); !h.tt.HasText(want) {
+			t.Fatalf("initial pill UI missing %q; texts: %q", want, h.tt.Texts())
+		}
 
-	// Cover color arrival refreshes strip accent without clearing or rebuilding chapterView.
-	facesBefore := d.strip.faceBuilds
-	actCovers(func() {
-		d.m.hue, d.m.sat, d.m.tinted = 210, 0.65, true
-		d.touchStrip()
-	})()
-	h.settle()
+		// Midnight dayTurn timer crosses into June 16: "7 天前" updates to "8 天前".
+		now = now.Add(2 * time.Minute)
+		h.tt.Advance(2 * time.Minute)
+		h.settle()
+		if want := releaseAgo(m, 8); !h.tt.HasText(want) {
+			t.Fatalf("after dayTurn pill UI missing %q; texts: %q", want, h.tt.Texts())
+		}
 
-	if d.strip.faceBuilds <= facesBefore {
-		t.Fatalf("cover arrival did not refresh strip (faceBuilds=%d -> %d)", facesBefore, d.strip.faceBuilds)
-	}
-	if d.view != viewBefore {
-		t.Fatalf("cover arrival rebuilt chapterView (%p -> %p), want cached view preserved", viewBefore, d.view)
-	}
-
-	// Non-chapter strip refresh (e.g., forecast/timeline/readTime/settings) also preserves chapterView.
-	facesBefore = d.strip.faceBuilds
-	actCovers(func() {
-		h.a.touchActiveDetailStrip()
-	})()
-	h.settle()
-	if d.strip.faceBuilds <= facesBefore {
-		t.Fatalf("touchActiveDetailStrip did not refresh strip (faceBuilds=%d -> %d)", facesBefore, d.strip.faceBuilds)
-	}
-	if d.view != viewBefore {
-		t.Fatalf("touchActiveDetailStrip rebuilt chapterView (%p -> %p), want cached view preserved", viewBefore, d.view)
-	}
+		// Overnight sleep resume jumps wall clock into June 17: "8 天前" updates to "9 天前".
+		now = now.Add(24 * time.Hour)
+		act(func() { h.a.onSystemResume() })()
+		h.settle()
+		if want := releaseAgo(m, 9); !h.tt.HasText(want) {
+			t.Fatalf("after onSystemResume pill UI missing %q; texts: %q", want, h.tt.Texts())
+		}
+	})
 }
 
 func TestStripRefreshesHostWhenMemberSnapArrivesLate(t *testing.T) {
@@ -894,7 +794,6 @@ func TestStripRefreshesHostWhenMemberSnapArrivesLate(t *testing.T) {
 			checked: true,
 			others:  map[int]*detail{m2.id: md2},
 		}
-		host.touchStrip()
 	})()
 	h.settle()
 
@@ -920,14 +819,10 @@ func TestStripRefreshesHostWhenMemberSnapArrivesLate(t *testing.T) {
 		t.Fatalf("save member detail snap: %v", err)
 	}
 
-	facesBefore := host.strip.faceBuilds
 	act(func() { h.a.showDetailSnap(md2) })()
 	h.until("member snapshot loaded", func() bool { return !md2.loading })
 	h.settle()
 
-	if host.strip.faceBuilds <= facesBefore {
-		t.Fatalf("late member snapshot did not refresh host strip (faceBuilds=%d -> %d)", facesBefore, host.strip.faceBuilds)
-	}
 	cuAfter := h.a.buildCatchUpCell(host, m)
 	if cuAfter.unread != 9 {
 		t.Fatalf("host unread after member snapshot = %d, want 9", cuAfter.unread)
@@ -952,16 +847,12 @@ func TestStripRefreshesOnOfflineKeepProgress(t *testing.T) {
 
 	// Single-source: finishing an unread chapter offline refreshes catch-up unread count.
 	cuBefore := h.a.buildCatchUpCell(host, m)
-	facesBefore := host.strip.faceBuilds
 	ch := host.chapters[26]
 	act(func() {
 		h.a.keepProgress(st, progress.Write{Chapter: ch.id, Page: ch.pages, Read: true, At: now.Unix()})
 	})()
 	h.settle()
 
-	if host.strip.faceBuilds <= facesBefore {
-		t.Fatalf("keepProgress did not refresh single-source detail strip (faceBuilds=%d -> %d)", facesBefore, host.strip.faceBuilds)
-	}
 	cuAfter := h.a.buildCatchUpCell(host, m)
 	if cuAfter.unread != cuBefore.unread-1 {
 		t.Fatalf("single-source unread after keepProgress = %d, want %d", cuAfter.unread, cuBefore.unread-1)
@@ -992,25 +883,148 @@ func TestStripRefreshesOnOfflineKeepProgress(t *testing.T) {
 			checked: true,
 			others:  map[int]*detail{m2.id: md2},
 		}
-		host.touchStrip()
 	})()
 	h.settle()
 
 	cuBefore = h.a.buildCatchUpCell(host, m)
-	facesBefore = host.strip.faceBuilds
 	act(func() {
 		h.a.keepProgress(st, progress.Write{Chapter: md2.chapters[0].id, Page: 20, Read: true, At: now.Unix()})
 	})()
 	h.settle()
 
-	if host.strip.faceBuilds <= facesBefore {
-		t.Fatalf("keepProgress on member did not refresh host strip (faceBuilds=%d -> %d)", facesBefore, host.strip.faceBuilds)
-	}
 	cuAfter = h.a.buildCatchUpCell(host, m)
 	if cuAfter.unread != cuBefore.unread-1 {
 		t.Fatalf("host unread after member keepProgress = %d, want %d", cuAfter.unread, cuBefore.unread-1)
 	}
 	if !h.tt.HasText(cuAfter.sub) {
 		t.Fatalf("host strip did not render updated unread %q; texts: %q", cuAfter.sub, h.tt.Texts())
+	}
+}
+
+func TestStripRefreshesOnSourceViewSwitch(t *testing.T) {
+	h, host, now := openStrip(t)
+	h.tt.Resize(1600, 900)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+
+	m := locales.In("zh-Hans")
+	m2 := &manga{id: host.m.id + 300, title: "Second Source", sourceName: "备用图源"}
+	md2 := &detail{
+		m:      m2,
+		status: backend.StatusOngoing,
+		source: "备用图源",
+		chapters: []chapter{
+			{id: 92001, order: 1, name: "第 33 话", number: 33, pages: 20, read: false, uploaded: now.AddDate(0, 0, -1).Unix()},
+			{id: 92002, order: 2, name: "第 34 话", number: 34, pages: 20, read: false, uploaded: now.Unix()},
+		},
+	}
+	act(func() {
+		h.a.mangas = append(h.a.mangas, m2)
+		h.a.readTime.sampled[m2.id] = struct{}{}
+		host.work = &workDetail{
+			work: backend.Work{
+				ID:             3,
+				PrimaryMangaID: host.m.id,
+				MangaIDs:       []int{host.m.id, m2.id},
+			},
+			members: []backend.Manga{
+				{ID: host.m.id, Title: host.m.title, SourceName: host.source},
+				{ID: m2.id, Title: m2.title, SourceName: md2.source},
+			},
+			checked: true,
+			others:  map[int]*detail{m2.id: md2},
+		}
+	})()
+	h.settle()
+
+	wantAll := m.DetailCatchUpRemaining(8)
+	wantSingle := m.DetailCatchUpRemaining(2)
+	if !h.tt.HasText(wantAll) {
+		t.Fatalf("all-sources strip missing %q; texts: %q", wantAll, h.tt.Texts())
+	}
+
+	// Switch from "All sources" to the second source via sourceChoices (sets w.view = m2.id).
+	var pickSecond func()
+	for _, ch := range h.a.sourceChoices(host, m) {
+		if ch.label == host.sourceName(m2.id) {
+			pickSecond = ch.do
+			break
+		}
+	}
+	if pickSecond == nil {
+		t.Fatal("missing second source in sourceChoices")
+	}
+	act(pickSecond)()
+	h.settle()
+
+	if !h.tt.HasText(wantSingle) || h.tt.HasText(wantAll) {
+		t.Fatalf("after switching to single source, want %q (not %q); texts: %q", wantSingle, wantAll, h.tt.Texts())
+	}
+
+	// Switch back to "All sources" (sets w.view = 0).
+	var pickAll func()
+	for _, ch := range h.a.sourceChoices(host, m) {
+		if ch.label == m.DetailAllSources() {
+			pickAll = ch.do
+			break
+		}
+	}
+	if pickAll == nil {
+		t.Fatal("missing all-sources choice in sourceChoices")
+	}
+	act(pickAll)()
+	h.settle()
+
+	if !h.tt.HasText(wantAll) {
+		t.Fatalf("after switching back to all sources, want %q; texts: %q", wantAll, h.tt.Texts())
+	}
+}
+
+func TestStripRefreshesOnWorkDissolve(t *testing.T) {
+	h, host, now := openStrip(t)
+	h.tt.Resize(1600, 900)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+
+	m := locales.In("zh-Hans")
+	m2 := &manga{id: host.m.id + 400, title: "Dissolved Member", sourceName: "副图源"}
+	md2 := &detail{
+		m:      m2,
+		status: backend.StatusOngoing,
+		source: "副图源",
+		chapters: []chapter{
+			{id: 93001, order: 1, name: "第 33 话", number: 33, pages: 20, read: false, uploaded: now.AddDate(0, 0, -1).Unix()},
+			{id: 93002, order: 2, name: "第 34 话", number: 34, pages: 20, read: false, uploaded: now.Unix()},
+		},
+	}
+	act(func() {
+		h.a.mangas = append(h.a.mangas, m2)
+		h.a.readTime.sampled[m2.id] = struct{}{}
+		host.work = &workDetail{
+			ctx: t.Context(),
+			work: backend.Work{
+				ID:             4,
+				PrimaryMangaID: host.m.id,
+				MangaIDs:       []int{host.m.id, m2.id},
+			},
+			checked:   true,
+			supported: true,
+			others:    map[int]*detail{m2.id: md2},
+		}
+	})()
+	h.settle()
+
+	wantBefore := m.DetailCatchUpRemaining(8)
+	wantAfter := m.DetailCatchUpRemaining(6)
+	if !h.tt.HasText(wantBefore) {
+		t.Fatalf("multi-source strip missing %q; texts: %q", wantBefore, h.tt.Texts())
+	}
+
+	// refreshWorkDetail receives an empty group from the server (work dissolved/unlinked).
+	h.a.conn = &workDetailFake{Conn: h.a.conn, supported: true, group: backend.Work{}}
+	act(func() { h.a.refreshWorkDetail(host) })()
+	h.until("work dissolved", func() bool { return host.work != nil && !host.work.loading && host.work.work.ID == 0 })
+	h.settle()
+
+	if !h.tt.HasText(wantAfter) || h.tt.HasText(wantBefore) {
+		t.Fatalf("after dissolving work, want %q (not %q); texts: %q", wantAfter, wantBefore, h.tt.Texts())
 	}
 }

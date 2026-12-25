@@ -397,7 +397,6 @@ func (a *app) lookSettings() {
 			live(func() bool { return a.cfg.detailInfoStrip() }), nil, func(v bool) {
 				a.cfg.setDetailInfoStrip(v)
 				a.saveConfig()
-				a.touchActiveDetailStrip()
 				if !v {
 					a.detail.closeInfoSheets()
 				} else if d := a.detail; d != nil && d.m != nil && a.conn != nil && a.sessionCtx != nil {

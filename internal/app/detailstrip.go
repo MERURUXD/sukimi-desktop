@@ -66,14 +66,14 @@ type stripMeasureKey struct {
 	text      string
 	attrsKey  stripMeasureAttr
 	textScale float32
-	locale    string
+	m         locales.Messages
 }
 
 type stripCatchUpCacheKey struct {
 	plan      stripCatchUpPlan
 	w         float32
 	textScale float32
-	locale    string
+	m         locales.Messages
 }
 
 type stripCatchUpSegCache struct {
@@ -94,7 +94,7 @@ type stripDaysCacheKey struct {
 	days      stripDays
 	w         float32
 	textScale float32
-	locale    string
+	m         locales.Messages
 }
 
 type stripDayItemCache struct {
@@ -117,7 +117,7 @@ type stripRhythmCacheKey struct {
 	todayDay  int // YYYYMMDD
 	w         float32
 	textScale float32
-	locale    string
+	m         locales.Messages
 }
 
 type stripRhythmGapCache struct {
@@ -157,7 +157,6 @@ type stripMemory struct {
 	textWidths map[stripMeasureKey]float32
 
 	// Lightweight counters used by tests to verify cache hits and zero redundant work.
-	faceBuilds    int
 	textShapes    int
 	catchUpBuilds int
 	daysBuilds    int
@@ -354,11 +353,11 @@ func layoutStripDays(r stripDays, w float32) stripDayLayout {
 	return l
 }
 
-func (s *stripMemory) measureTextWidth(text string, attr stripMeasureAttr, textScale float32, locale string) float32 {
+func (s *stripMemory) measureTextWidth(text string, attr stripMeasureAttr, textScale float32, m locales.Messages) float32 {
 	if text == "" {
 		return 0
 	}
-	k := stripMeasureKey{text: text, attrsKey: attr, textScale: textScale, locale: locale}
+	k := stripMeasureKey{text: text, attrsKey: attr, textScale: textScale, m: m}
 	if s != nil && s.textWidths != nil {
 		if w, ok := s.textWidths[k]; ok {
 			return w
@@ -466,19 +465,15 @@ type stripFace struct {
 	accent, onAccent style.Color
 	todayDay         int // YYYYMMDD local date for relative labels and rhythm chart "today"
 	textScale        float32
-	locale           string
 }
 
 func (a *app) buildStripFace(d *detail, avail float32, m locales.Messages) stripFace {
-	return a.buildStripFaceWith(d, avail, m, 1, "")
+	return a.buildStripFaceWith(d, avail, m, 1)
 }
 
-func (a *app) buildStripFaceWith(d *detail, avail float32, m locales.Messages, textScale float32, locale string) stripFace {
-	if d != nil {
-		d.strip.faceBuilds++
-	}
+func (a *app) buildStripFaceWith(d *detail, avail float32, m locales.Messages, textScale float32) stripFace {
 	if !a.cfg.detailInfoStrip() {
-		return stripFace{textScale: textScale, locale: locale}
+		return stripFace{textScale: textScale}
 	}
 	f := stripFace{
 		fc:        a.buildForecastCell(d, m),
@@ -486,7 +481,6 @@ func (a *app) buildStripFaceWith(d *detail, avail float32, m locales.Messages, t
 		tc:        a.buildTimelineCell(d, m),
 		todayDay:  stripRhythmTodayKey(localDay(a.detailNow())),
 		textScale: textScale,
-		locale:    locale,
 	}
 	_, f.bmKey = a.detailPageBookmarksCached(d)
 	fcLoading, tcLoading := a.stripLoading(d)
@@ -525,7 +519,7 @@ func (a *app) buildStripFaceWith(d *detail, avail float32, m locales.Messages, t
 		stripTimeline: f.tc.show && f.tc.days.enough(),
 	}
 	measure := func(text string, attr stripMeasureAttr) float32 {
-		return d.strip.measureTextWidth(text, attr, textScale, locale)
+		return d.strip.measureTextWidth(text, attr, textScale, m)
 	}
 	if f.fc.show {
 		f.textW[stripForecast] = stripTextWidthWith(measure, f.fc.label, f.fc.value, f.fc.sub, f.fc.hasInfo, 4)
@@ -651,8 +645,8 @@ func stripLabel(p *ui.Painter, l *ui.TextLayout, cx, y float32, c style.Color, k
 	}
 }
 
-func (s *stripMemory) catchUpLayout(p *ui.Painter, plan stripCatchUpPlan, w float32, locale string, m locales.Messages) *stripCatchUpCache {
-	key := stripCatchUpCacheKey{plan: plan, w: w, textScale: p.Preferences().TextScale, locale: locale}
+func (s *stripMemory) catchUpLayout(p *ui.Painter, plan stripCatchUpPlan, w float32, m locales.Messages) *stripCatchUpCache {
+	key := stripCatchUpCacheKey{plan: plan, w: w, textScale: p.Preferences().TextScale, m: m}
 	if s.catchUp.valid && s.catchUp.key == key {
 		return &s.catchUp
 	}
@@ -710,7 +704,7 @@ func (s *stripMemory) catchUpLayout(p *ui.Painter, plan stripCatchUpPlan, w floa
 }
 
 func (a *app) paintStripCatchUp(p *ui.Painter, rect ui.Rect, clk stripClock, mem *stripMemory, f stripFace, m locales.Messages, tk uiTokens) {
-	c := mem.catchUpLayout(p, f.plan, rect.W-2*stripSegPadX, f.locale, m)
+	c := mem.catchUpLayout(p, f.plan, rect.W-2*stripSegPadX, m)
 	segs, rects := c.segs, c.rects
 	x0, y := rect.X+stripSegPadX, rect.Y+(rect.H-stripChartH)/2+stripSegTop
 	step := stripStep(len(segs)-1, 38*time.Millisecond, 220*time.Millisecond)
@@ -749,8 +743,8 @@ func (a *app) paintStripCatchUp(p *ui.Painter, rect ui.Rect, clk stripClock, mem
 	}
 }
 
-func (s *stripMemory) daysLayout(p *ui.Painter, r stripDays, w float32, locale string, m locales.Messages) *stripDaysCache {
-	key := stripDaysCacheKey{days: r, w: w, textScale: p.Preferences().TextScale, locale: locale}
+func (s *stripMemory) daysLayout(p *ui.Painter, r stripDays, w float32, m locales.Messages) *stripDaysCache {
+	key := stripDaysCacheKey{days: r, w: w, textScale: p.Preferences().TextScale, m: m}
 	if s.days.valid && s.days.key == key {
 		return &s.days
 	}
@@ -790,9 +784,9 @@ func (s *stripMemory) daysLayout(p *ui.Painter, r stripDays, w float32, locale s
 	return &s.days
 }
 
-func (a *app) paintStripDays(p *ui.Painter, rect ui.Rect, clk stripClock, mem *stripMemory, r stripDays, accent style.Color, locale string, m locales.Messages, tk uiTokens) {
+func (a *app) paintStripDays(p *ui.Painter, rect ui.Rect, clk stripClock, mem *stripMemory, r stripDays, accent style.Color, m locales.Messages, tk uiTokens) {
 	w := rect.W - 2*stripDayPadX
-	c := mem.daysLayout(p, r, w, locale, m)
+	c := mem.daysLayout(p, r, w, m)
 	l := c.layout
 	x0, base := rect.X+stripDayPadX, rect.Y+(rect.H-stripChartH)/2+stripDayBase
 	sweep := x0 + w*clk.ease(80*time.Millisecond, 340*time.Millisecond)
