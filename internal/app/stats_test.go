@@ -591,10 +591,17 @@ func TestStatsWorksOrigin(t *testing.T) {
 		link := zh.StatsWorksAll(1)
 		before := y(link)
 		h.click(link)
-		h.tt.Advance(55 * time.Millisecond)
+		h.tt.Advance(20 * time.Millisecond)
+		early, _ := h.tt.Find(zh.StatsWorks())
+		h.tt.Advance(35 * time.Millisecond)
 		mid := y(zh.StatsWorks())
 		h.settle()
-		end := y(zh.StatsWorks())
+		rest, _ := h.tt.Find(zh.StatsWorks())
+		end := rest.Y
+		// The entry label and the title have about the same proportions, so neither looks stretched on the way.
+		if k := (early.W / early.H) / (rest.W / rest.H); k < 0.85 || k > 1.15 {
+			t.Errorf("reduce=%v title stretched by %v in flight: %v, at rest %v", reduce, k, early, rest)
+		}
 		if before <= end || reduce && mid != end || !reduce && !(before > mid && mid > end) {
 			t.Fatalf("reduce=%v entry %v -> %v -> %v", reduce, before, mid, end)
 		}

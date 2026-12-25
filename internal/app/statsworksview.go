@@ -225,11 +225,10 @@ func (a *app) rsWorksHead(p *readStatsPage) {
 		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 			kitIconButton(m.StatsWorksBack(), iconBack, kitButtonOpts{Tooltip: m.BrowseSourceBackShortcut(backKeyName)}).
 				Style(style.NoShrink(true)).OnClick(act(a.closeStatsWorks))
-			ui.Row().Style(rsWorksLink(p, wp.origin), style.Gap(12), style.Align(style.Center), style.MinWidth(0), style.Shrink(1)).Children(func() {
-				ui.Text(m.StatsWorks()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.NoShrink(true))
-				ui.Text(live(func() string { return a.rsWorksSummary(m, p) })).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted),
-					style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Margin(6, 0, 0, 0))
-			})
+			// Match the title alone. With the summary in the box, the short entry label would stretch to the width of both.
+			ui.Text(m.StatsWorks()).Style(rsWorksLink(p, wp.origin), style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.NoShrink(true))
+			ui.Text(live(func() string { return a.rsWorksSummary(m, p) })).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted),
+				style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Margin(6, 0, 0, 0))
 		})
 		wp.bar.inFlow(&wp.list, "stats-works-ctrl", func() { a.rsRangeTabs(p) }, func() { a.rsStepper(p) })
 	})
