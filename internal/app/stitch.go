@@ -43,6 +43,8 @@ type stitchedEntry struct {
 	w, h             int
 	aspect           float32
 	origW, origH     int
+	origSeamFrac     float32 // Visual seam X / origW on the uncropped joined image.
+	seamFrac         float32 // Visual seam X / w on the displayed (possibly cropped) image.
 
 	upscaled        *ui.Bitmap
 	upscaleKey      string
@@ -142,15 +144,17 @@ func (r *reader) readyStitched(sp []int) *stitchedEntry {
 	return e
 }
 
-// updateSeamsAround evaluates the seam on both sides of page k using cached edge summaries.
-func (r *reader) updateSeamsAround(k int) {
+// updateSeamsAround evaluates the seam on both sides of page k using cached edge summaries,
+// returning true if any new seam result was added.
+func (r *reader) updateSeamsAround(k int) bool {
 	if !r.stitching() || k < 0 || k >= len(r.pages) {
-		return
+		return false
 	}
 	if r.seams == nil {
 		r.seams = make(map[seamKey]seam.Result)
 	}
 	rtl := r.stitchRTL()
+	added := false
 	for _, i := range []int{k - 1, k} {
 		if i < 0 || i+1 >= len(r.pages) || r.pages[i].step != r.pages[i+1].step {
 			continue
@@ -164,17 +168,24 @@ func (r *reader) updateSeamsAround(k int) {
 			continue
 		}
 		r.seams[sk] = seam.Compare(p1.edges, p2.edges, rtl)
+		added = true
 	}
+	return added
 }
 
-// refreshAllSeams evaluates seams for every adjacent pair that already has edge summaries in the current direction.
-func (r *reader) refreshAllSeams() {
+// refreshAllSeams evaluates seams for every adjacent pair that already has edge summaries in the current direction,
+// returning true if any new seam result was computed.
+func (r *reader) refreshAllSeams() bool {
 	if !r.stitching() {
-		return
+		return false
 	}
+	added := false
 	for i := range r.pages {
-		r.updateSeamsAround(i)
+		if r.updateSeamsAround(i) {
+			added = true
+		}
 	}
+	return added
 }
 
 // dropChapterSeams removes cached seam results and stitched bitmaps for chapter chID after a chapter reload.
@@ -271,11 +282,14 @@ func processPageWithEdges(data []byte, look pageLook, needEdges bool) (shownPage
 }
 
 // ensureWindowEdges lazily extracts border summaries from already-downloaded page bytes in the preload window
-// (for example, when the user enables stitching while reading).
+// (for example, when the user enables stitching while reading) and refreshes seams for the current direction.
 func (a *app) ensureWindowEdges() {
 	r := a.reader
 	if !r.stitching() {
 		return
+	}
+	if r.refreshAllSeams() {
+		a.reconcileStitchedSpread()
 	}
 	lo, hi := r.window()
 	lo, hi = max(0, lo), min(hi, len(r.pages)-1)
@@ -569,6 +583,7 @@ func (a *app) prepareStitchedSpreads() {
 			img2, _, err2 := decodeOrientedImage(d2)
 			var out shownPage
 			var origW, origH int
+			var origSeamFrac, seamFrac float32
 			var err error
 			if err1 != nil {
 				err = err1
@@ -577,7 +592,14 @@ func (a *app) prepareStitchedSpreads() {
 			} else {
 				joined := seam.Join(img1, img2, rtl)
 				origW, origH = joined.Bounds().Dx(), joined.Bounds().Dy()
-				out = processImage(joined, wantLook)
+				leftW := img1.Bounds().Dx()
+				if rtl {
+					leftW = img2.Bounds().Dx()
+				}
+				if origW > 0 {
+					origSeamFrac = float32(leftW) / float32(origW)
+				}
+				out, seamFrac = processStitchedImage(joined, wantLook, origSeamFrac)
 			}
 			return func() {
 				if a.reader != r {
@@ -610,6 +632,8 @@ func (a *app) prepareStitchedSpreads() {
 					e.aspect = float32(out.w) / float32(out.h)
 				}
 				e.origW, e.origH = origW, origH
+				e.origSeamFrac = origSeamFrac
+				e.seamFrac = seamFrac
 				if wantLook == r.look {
 					a.scheduleReaderUpscale()
 				}
@@ -635,11 +659,44 @@ func stitchedTargetPxH(r *reader, i1, i2 int, scale float32) int {
 	return int(math.Round(float64(dispH * scale)))
 }
 
+// processStitchedImage applies look (unified crop + filters) and computes the exact visual seam fraction in the cropped output.
+func processStitchedImage(joined image.Image, look pageLook, origSeamFrac float32) (shownPage, float32) {
+	if origSeamFrac <= 0 || origSeamFrac >= 1 {
+		origSeamFrac = 0.5
+	}
+	if look.plain() {
+		return processImage(joined, look), origSeamFrac
+	}
+	b := joined.Bounds()
+	cropBox := b
+	if look.crop {
+		if box, ok := contentBox(joined); ok {
+			cropBox = box
+		}
+	}
+	seamFrac := origSeamFrac
+	if b.Dx() > 0 && cropBox.Dx() > 0 {
+		seamX := float32(b.Min.X) + origSeamFrac*float32(b.Dx())
+		seamFrac = max(0.05, min(0.95, (seamX-float32(cropBox.Min.X))/float32(cropBox.Dx())))
+	}
+	out := nrgbaOf(joined, cropBox)
+	if look.filtered() {
+		applyFilters(out.Pix, look)
+	}
+	return shownPage{ui.NewBitmap(out), out.Rect.Dx(), out.Rect.Dy(), float32(b.Dx()) / float32(b.Dy())}, seamFrac
+}
+
 // scheduleStitchedUpscale queues unified AI upscaling for stitched spreads in [lo, hi]
 // and returns the set of page indices covered by those stitched spreads so single-page upscaling skips them.
 func (a *app) scheduleStitchedUpscale(lo, hi int, priorities map[string]int, mode upscale.RouteMode, installed map[upscale.EngineID]bool, model upscale.ModelID, look pageLook, cache *upscale.Cache, cacheRoot string, cacheLimit int64) map[int]bool {
 	r := a.reader
 	if !r.stitching() {
+		// Clear pending stitched metadata so jobs dropped by SetWindow can be rescheduled if double-page mode resumes.
+		for _, e := range r.stitched {
+			if e.upscalePending {
+				e.clearUpscale()
+			}
+		}
 		return nil
 	}
 	first, last := r.shownRange()

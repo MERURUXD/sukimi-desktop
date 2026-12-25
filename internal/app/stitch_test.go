@@ -219,7 +219,7 @@ func TestReaderStitchAutoPairsAndMergesCrop(t *testing.T) {
 		t.Errorf("unified auto-crop trimmed too aggressively: got %dx%d", e.w, e.h)
 	}
 
-	// Verify per-page hit testing still resolves both halves of the unified stitched spread (RTL: left=P3, right=P2).
+	// Verify per-page hit testing aligns with the actual cropped seam (asymmetric right margin puts seam > 50% from left).
 	b2, ok2 := r.pageBounds(r.key(r.pages[2]))
 	b3, ok3 := r.pageBounds(r.key(r.pages[3]))
 	if !ok2 || !ok3 {
@@ -227,6 +227,17 @@ func TestReaderStitchAutoPairsAndMergesCrop(t *testing.T) {
 	}
 	if !(b3.X < b2.X) {
 		t.Errorf("RTL stitched bounds should place page 3 left of page 2: b3=%+v b2=%+v", b3, b2)
+	}
+	if !(e.seamFrac > 0.52) {
+		t.Errorf("expected asymmetric right crop to shift seamFrac > 0.52, got %.3f", e.seamFrac)
+	}
+	if ratio := b3.W / (b3.W + b2.W); math.Abs(float64(ratio-e.seamFrac)) > 0.02 {
+		t.Errorf("left hit region ratio = %.3f, want ~%.3f", ratio, e.seamFrac)
+	}
+	// A click just right of 50% (between 50% and the actual ~54% seam) must still hit page 3, not page 2.
+	midRight := b3.X + (b3.W+b2.W)*0.52
+	if hit := r.pageAt(ui.Point{X: midRight, Y: b3.Y + b3.H/2}); hit != 3 {
+		t.Errorf("hit at 52%% (left of actual seam %.1f%%) = page %d, want 3", e.seamFrac*100, hit)
 	}
 	if hit := r.pageAt(ui.Point{X: b3.X + b3.W/2, Y: b3.Y + b3.H/2}); hit != 3 {
 		t.Errorf("hit left half = page %d, want 3", hit)
@@ -444,6 +455,196 @@ func TestReaderStitchLiveAsyncRepinShowsToast(t *testing.T) {
 	if h.tt.HasText(want) {
 		t.Errorf("live repin toast did not dismiss after crossStay")
 	}
+}
+
+func TestReaderStitchInFlightLoadExtractsEdges(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 6
+	h.a.cfg.Reading = "rtl"
+	h.a.cfg.ReaderDouble = true
+	h.a.cfg.ReaderOffset = "on"
+	h.a.cfg.ReaderStitch = false
+
+	const halfW, pageH = 160, 240
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+	p3Started := make(chan struct{})
+	var startOnce sync.Once
+	releaseP3 := make(chan struct{})
+	var releaseOnce sync.Once
+	unlockP3 := func() { releaseOnce.Do(func() { close(releaseP3) }) }
+	defer unlockP3()
+
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1
+		case 3:
+			startOnce.Do(func() { close(p3Started) })
+			<-releaseP3
+			return s2
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话")
+	h.until("page 0..2 loaded while page 3 is in flight", func() bool {
+		r := h.a.reader
+		return h.a.screen == screenReader && r != nil && len(r.pages) == 6 &&
+			r.pages[0].image != nil && r.pages[2].image != nil && r.pages[3].loading
+	})
+	<-p3Started
+
+	// Enable stitching while page 3 is still loading with needEdges=false.
+	act(func() { h.a.setStitch(true) })()
+	h.until("page 2 edges extracted lazily", func() bool {
+		return h.a.reader.pages[2].edges != nil
+	})
+
+	// Finishing the in-flight page 3 load must trigger edge extraction and detect the (2, 3) seam without another turn.
+	unlockP3()
+	h.until("in-flight page 3 extracted edges and detected stitch", func() bool {
+		r := h.a.reader
+		return r.pages[3].edges != nil && r.stitchedAt(2)
+	})
+}
+
+func TestReaderStitchDirectionChangeWhileDoubleOffRefreshesSeams(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 6
+	h.a.cfg.Reading = "rtl"
+	h.a.cfg.ReaderDouble = true
+	h.a.cfg.ReaderOffset = "off"
+	h.a.cfg.ReaderStitch = true
+
+	const halfW, pageH = 160, 240
+	// Build an LTR spread at (2, 3) so it does not match under initial RTL mode.
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, false)
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1
+		case 3:
+			return s2
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话")
+	h.until("edges extracted in RTL mode", func() bool {
+		r := h.a.reader
+		return h.a.screen == screenReader && r != nil && len(r.pages) == 6 &&
+			r.pages[2].edges != nil && r.pages[3].edges != nil
+	})
+	if h.a.reader.stitchedAt(2) {
+		t.Fatalf("LTR spread should not match while in RTL mode")
+	}
+
+	// Leave double-page mode, switch direction to LTR, then re-enter double-page mode.
+	act(func() { h.a.setDouble(false) })()
+	act(func() { h.a.setMode("ltr") })()
+	act(func() { h.a.setDouble(true) })()
+	h.tt.Frame()
+
+	if !h.a.reader.stitchedAt(2) {
+		t.Fatalf("re-entering double-page mode after direction change did not refresh cached seams for LTR")
+	}
+}
+
+type blockingStitchedRunner struct {
+	mu      sync.Mutex
+	started chan struct{}
+	once    sync.Once
+	block   bool
+	blockW  int
+	calls   int
+}
+
+func (r *blockingStitchedRunner) RunBatch(ctx context.Context, _ upscale.ModelID, items []upscale.BatchInput) (map[string]image.Image, error) {
+	res := make(map[string]image.Image, len(items))
+	for _, it := range items {
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(it.Data))
+		if err != nil {
+			return nil, err
+		}
+		r.mu.Lock()
+		r.calls++
+		shouldBlock := r.block && cfg.Width == r.blockW
+		r.mu.Unlock()
+		if shouldBlock {
+			r.once.Do(func() { close(r.started) })
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		res[it.ID] = solidImage(cfg.Width*2, cfg.Height*2, color.RGBA{80, 120, 200, 255})
+	}
+	return res, nil
+}
+
+func TestReaderStitchReschedulesUpscaleAfterLeavingDoublePage(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.cacheRoot = t.TempDir()
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 6
+	h.a.cfg.Reading = "rtl"
+	h.a.cfg.ReaderDouble = true
+	h.a.cfg.ReaderOffset = "on"
+	h.a.cfg.ReaderStitch = true
+	h.a.cfg.ReaderEnhance = enhanceAI
+
+	const halfW, pageH = 120, 180
+	installFakeEngines(t, h.a, t.TempDir())
+	runner := &blockingStitchedRunner{started: make(chan struct{}), block: true, blockW: halfW * 2}
+	h.a.upscale.runner = runner
+
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1
+		case 3:
+			return s2
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话")
+	h.until("seam detected", func() bool {
+		return h.a.reader != nil && h.a.reader.stitchedAt(2)
+	})
+	h.tt.Key(0, ui.KeyPageDown) // [1]
+	h.tt.Key(0, ui.KeyPageDown) // [2, 3]
+	h.until("stitched upscale job started in runner", func() bool {
+		select {
+		case <-runner.started:
+			return true
+		default:
+			return false
+		}
+	})
+
+	// Leaving double-page mode drops the stitched job from Scheduler.SetWindow and must clear upscalePending.
+	act(func() { h.a.setDouble(false) })()
+	h.tt.Frame()
+	for _, e := range h.a.reader.stitched {
+		if e.upscalePending {
+			t.Fatalf("stitched entry still marked upscalePending after leaving double-page mode")
+		}
+	}
+
+	// Re-entering double-page mode must reschedule and complete the stitched upscale instead of staying stuck.
+	runner.mu.Lock()
+	runner.block = false
+	runner.mu.Unlock()
+	act(func() { h.a.setDouble(true) })()
+	h.until("stitched spread upscaled after returning to double-page mode", func() bool {
+		e := h.a.reader.stitchedEntryFor([]int{2, 3})
+		return e != nil && e.upscaleDone && e.upscaled != nil
+	})
 }
 
 // TestReaderStitchShots exports Before/After offscreen reader captures when SUKIMI_STITCH_SHOTS is set.

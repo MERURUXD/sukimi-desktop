@@ -1194,6 +1194,7 @@ func (a *app) loadPage(i int, look pageLook) {
 					a.scheduleReaderUpscale()
 				}
 			}
+			a.ensureWindowEdges()
 			a.prepareStitchedSpreads()
 			a.loadPages()
 			a.trackProgress(false) // Once dimensions are known, reassess whether the two-up spread includes the last page.
@@ -2292,16 +2293,25 @@ func (a *app) screenView(find func() (pageScreen, bool), interacting *ui.Memo[bo
 				}
 				ui.Box().Style(fill).Children(func() {
 					a.stitchedPageImage(st.sk, m.ReaderPage(st.sk.num1+1), interacting).Style(fill)
-					// Transparent half overlays keep per-page right-click hit testing and menu dimming working on the merged spread.
-					for idx, k := range []pageKey{leftKey, rightKey} {
-						k := k
-						leftPct := style.Percent(0)
-						if idx == 1 {
-							leftPct = style.Percent(50)
+					// Transparent half overlays align with the actual joined/cropped seam so per-page right-click and dimming match the artwork boundary.
+					seamPct := func() float32 {
+						epoch.Get()
+						if e := r.stitched[st.sk]; e != nil && e.seamFrac > 0 && e.seamFrac < 1 {
+							return e.seamFrac * 100
 						}
+						return 50
+					}
+					for idx, k := range []pageKey{leftKey, rightKey} {
+						idx, k := idx, k
 						halfBox := ui.Box().IgnoreInput(true).Style(
 							style.Position(style.Absolute), style.Top(0), style.Bottom(0),
-							style.Left(leftPct), style.Width(style.Percent(50)),
+							style.Dynamic(func() style.Attr {
+								pct := seamPct()
+								if idx == 0 {
+									return style.Of(style.Left(style.Percent(0)), style.Width(style.Percent(pct)))
+								}
+								return style.Of(style.Left(style.Percent(pct)), style.Width(style.Percent(100-pct)))
+							}),
 							style.Dynamic(func() style.Attr {
 								epoch.Get()
 								if a.pageDimmed(k) {
