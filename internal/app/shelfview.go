@@ -288,14 +288,14 @@ func (a *app) refreshShelf() {
 		return
 	}
 	a.validateShelfKey()
-	same := old.rev.library != 0 && old.shelf == a.shelf && old.picking == a.picking
+	sameShelf := old.rev.library != 0 && old.shelf.key == a.shelf.key && old.picking == a.picking
 	next := shelfCache{rev: rev, shelf: a.shelf, picking: a.picking, held: held}
-	if same && held {
+	if sameShelf && held && old.shelf == a.shelf {
 		next.visible = a.heldCovers(old.visible)
 	} else {
 		next.visible = a.shelfVisible()
 	}
-	a.moveCovers(old.visible, next.visible, same)
+	a.moveCovers(old.visible, next.visible, sameShelf)
 	a.cache, a.visible = next, next.visible
 }
 
@@ -342,9 +342,7 @@ func (a *app) heldCovers(list []*manga) []*manga {
 	return out
 }
 
-// Covers slide to a new place when what changed is the shelf itself: a work was
-// pinned, put on it or taken off. Another shelf, order, search or window size
-// shows its covers at once.
+// Match covers across changes to the current shelf, including sort and filter.
 const (
 	coverComeFor = 300 * time.Millisecond // How long a tile made for a new cover may still fade in.
 	coverGoFor   = 180 * time.Millisecond
@@ -374,7 +372,8 @@ type tileMark struct{ id, gen int }
 func (a *app) moveCovers(from, to []*manga, same bool) {
 	v := &a.coverMoves
 	v.came = nil
-	if !same {
+	if !same || a.reduceMotion || a.section != sectionLib || a.shownDetail() != nil {
+		v.gone = nil
 		v.gen++
 		return
 	}
@@ -387,9 +386,8 @@ func (a *app) moveCovers(from, to []*manga, same bool) {
 			v.came[id] = true
 		}
 	}
-	if a.reduceMotion || a.section != sectionLib || a.shownDetail() != nil {
-		return
-	}
+	// A quick reversal must not leave a second copy over the returning tile.
+	v.gone = slices.DeleteFunc(v.gone, func(g *goneCover) bool { return is[g.m.id] })
 	for _, m := range from {
 		// A cover still flying back fades where it is instead.
 		if f := a.flight; f != nil && !f.toDetail && f.slot == "" && f.m.id == m.id {
@@ -413,6 +411,8 @@ func coverIDs(list []*manga) map[int]bool {
 func (a *app) resizeCovers(tileW float32) {
 	if a.coverMoves.tileW != tileW {
 		a.coverMoves.tileW = tileW
+		a.coverMoves.gone = nil
+		a.coverMoves.came = nil
 		a.coverMoves.gen++
 	}
 }
