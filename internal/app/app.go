@@ -216,6 +216,7 @@ type app struct {
 	fileDialogs      fileDialogGate
 	suwayomiImport   *suwayomiImport
 	serverConf       *serverConf
+	serverBackups    *serverBackups
 	// dial identifies servers and opens sessions, including embedded Shiki.
 	dial                      *connect.Dialer
 	syncBackend               backend.Sync // nil uses the server's implementation; tests can inject one.
@@ -323,6 +324,7 @@ type app struct {
 	offlineOpenErr error
 	// offlineDamageNoted is the store whose damaged files were already reported.
 	offlineDamageNoted *offline.Store
+	offlineParked      parkedOffline
 	offlineOrphans     offlineOrphans
 	// An empty cacheRoot keeps covers and page images off disk (tests and demos); nil snaps disables local snapshots.
 	cacheRoot string
@@ -460,7 +462,10 @@ func (a *app) resetSession() {
 		a.timeline.cancelInFlight()
 		a.timeline = nil
 	}
-	a.stats = nil
+	if a.stats != nil {
+		a.stats.cancelSlice()
+		a.stats = nil
+	}
 	a.homePage = nil
 	a.barHomeID, a.barChapterID = 0, 0
 	a.search, a.searchInput, a.downloads = nil, "", nil
@@ -484,7 +489,7 @@ func (a *app) resetSession() {
 	a.resetLocalComics()
 	a.stopSyncRunner()
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
-	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts = nil, nil, nil, nil
+	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts, a.serverBackups = nil, nil, nil, nil, nil
 	a.extensionStores = nil
 	// The rows belong to the old server. Any active count or delete keeps the busy lock until it finishes.
 	a.offlineOrphans.items, a.offlineOrphans.confirm = nil, nil
@@ -652,6 +657,7 @@ func (a *app) view() {
 		a.now = currentNow()
 		a.downloadFeedback()
 		a.outageFeedback()
+		a.serverBackupFeedback()
 		a.widgetsFeedback()
 		a.menuBarFeedback()
 		a.shortcutsFeedback(c.Locale())
@@ -724,6 +730,10 @@ func (a *app) view() {
 	})
 
 	themeScope(func() {
+		// On non-macOS platforms, F11 provides a global escape out of fullscreen across every screen.
+		ui.Show(live(func() bool { return !macUI }), func() {
+			ui.Shortcut(0, ui.KeyF11, act(a.exitFullScreen))
+		})
 		// A theme or preference change rebuilds the view. Read keyboard focus from the old sidebar while it still exists and restore it afterward.
 		a.navFocused = a.mainNav.Valid() && a.mainNav.Focused()
 		// Main pages capture session objects such as Home and the download queue.
@@ -763,6 +773,8 @@ func (a *app) view() {
 				a.readerView()
 			}
 		})
+		// Capture the draw-only display scale once at the root so every screen (including offline) stays in sync.
+		ui.Box().IgnoreInput(true).Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) { a.noteScale(p.Scale()) })
 		// Mounted above every screen: the window can be closed from the reader or connect screens too.
 		a.closePromptView()
 		a.toastView()
@@ -773,6 +785,17 @@ func (a *app) view() {
 			}
 		})
 	})
+}
+
+// exitFullScreen leaves any active fullscreen state and clears reader fullscreen ownership.
+func (a *app) exitFullScreen() {
+	if !a.isFullScreen() {
+		return
+	}
+	if a.shell.setFullScreen != nil {
+		a.shell.setFullScreen(false)
+	}
+	a.readerEnteredFull = false
 }
 
 // noteScale records the display scale reported during Draw and notifies the reactive view asynchronously on change.
@@ -849,9 +872,6 @@ func (a *app) mainView() {
 	rootSize := root.Size()
 	var contentFrom, barFrom pageFrom
 	root.Children(func() {
-		// Capture the draw-only scale for cover sizing.
-		ui.Box().IgnoreInput(true).Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) { a.noteScale(p.Scale()) })
-
 		pane := live(func() paneKey {
 			if d := a.shownDetail(); d != nil {
 				return paneKey{detail: d}

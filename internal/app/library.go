@@ -1121,7 +1121,7 @@ func (a *app) floatIsland(key string, show bool, body func()) {
 	}
 	host := ui.Row().Key(key).PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-barPad), style.Right(live(a.capsRoom)), style.Height(barH))
 	host.Children(func() {
-		pill := ui.Row().Key("pill").DragWindow().Style(style.Height(barH), style.MinWidth(0), style.Padding(barPad-1), style.Gap(2), style.Align(style.Center), style.Radius(capsR))
+		pill := ui.Row().Key("pill").DragWindow().Style(style.Height(barH), style.MinWidth(0), style.MaxWidth(style.Fill), style.Shrink(1), style.Padding(barPad-1), style.Gap(2), style.Align(style.Center), style.Radius(capsR))
 		navGlass(pill).Children(body)
 	})
 }
@@ -1144,7 +1144,7 @@ func (a *app) floatIslandLive(key string, show func() bool, body func()) {
 		host := ui.Row().Key(key).PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-barPad), style.Right(live(a.capsRoom)), style.Height(barH))
 		host.Children(func() {
 			pill := ui.Row().Key("pill").DragWindow().IgnoreInput(func() bool { return !show() }).Style(
-				style.Height(barH), style.MinWidth(0), style.Padding(barPad-1), style.Gap(2),
+				style.Height(barH), style.MinWidth(0), style.MaxWidth(style.Fill), style.Shrink(1), style.Padding(barPad-1), style.Gap(2),
 				style.Align(style.Center), style.Radius(capsR), style.Origin(0.5, 0),
 				style.Y(func() float32 { return lerp(-16, 0, p.Get()) }),
 				style.Scale(func() float32 { return lerp(0.95, 1, p.Get()) }),
@@ -1279,6 +1279,12 @@ func barSides(left, right func()) {
 	r.Children(func() { onPage(right) })
 }
 
+const (
+	// Cap floating island labels so long shelf names truncate instead of clipping action buttons or window controls.
+	islandChoiceMaxW = 220
+	islandNameMaxW   = 200
+)
+
 func (a *app) islandChoiceButton(key, label, current string, items []menuChoice) {
 	a.islandChoiceButtonLive(key, label, func() string { return current }, func() []menuChoice { return items })
 }
@@ -1293,7 +1299,8 @@ func (a *app) islandChoiceButtonLive(key, label string, current func() string, i
 		return cm != nil && cm.open
 	})
 	btn := ui.ButtonBase().Key(key).Label(label).Tooltip(label).Style(
-		style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center),
+		style.Height(barBtn), style.MinWidth(0), style.Shrink(1), style.MaxWidth(islandChoiceMaxW), style.Overflow(style.Clip),
+		style.Padding(0, 10, 0, 14), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center),
 		style.Background(func() style.Color {
 			if menuOpen() {
 				return navSelected(t)
@@ -1306,16 +1313,20 @@ func (a *app) islandChoiceButtonLive(key, label string, current func() string, i
 	)
 	btn.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
 	face := func(animated bool) {
-		ui.Text(current).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		txt := ui.Text(current).Style(
+			style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true),
+			style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1),
+		)
 		if animated {
+			txt.TooltipTruncated()
 			animIcon(iconChevronDown, 14, iconAnimOpts{Hovered: hov.Get, Active: menuOpen, Color: glassMuted()})
 			return
 		}
-		ui.Icon(iconChevronDown).Style(style.Width(14), style.Height(14), style.TextColor(glassMuted()))
+		ui.Icon(iconChevronDown).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(glassMuted()))
 	}
 	btn.Children(func() { face(true) })
 	glyph := func() {
-		ui.Row().Style(style.Width(glyphWidth(btn)), style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() { face(false) })
+		ui.Row().Style(style.Width(glyphWidth(btn)), style.Height(barBtn), style.Overflow(style.Clip), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() { face(false) })
 	}
 	a.choiceMenuLive(key, btn, style.AnchorTopStart, label, popSource{hovered: &hovBool, glyph: glyph}, items)
 }
@@ -1323,7 +1334,7 @@ func (a *app) islandChoiceButtonLive(key, label string, current func() string, i
 func islandBackToTop(onTop func()) {
 	c := ui.Current()
 	barDivider()
-	barIcon(locales.In(c.Locale()).CommonBackToTop(), iconArrowUp, 15, false).OnClick(act(onTop))
+	barIcon(locales.In(c.Locale()).CommonBackToTop(), iconArrowUp, 15, false).Style(style.NoShrink(true)).OnClick(act(onTop))
 }
 
 func (a *app) libraryBar() {
@@ -1351,13 +1362,16 @@ func (a *app) libraryIsland() {
 			}
 			return m.LibraryResultCount(len(a.visible))
 		})
-		row := ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center))
+		row := ui.Row().Style(style.Height(barBtn), style.MinWidth(0), style.Shrink(1), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center))
 		row.Children(func() {
-			ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.SingleLine(true))
+			ui.Text(name).TooltipTruncated().Style(
+				style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true),
+				style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1), style.MaxWidth(islandNameMaxW),
+			)
+			ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.SingleLine(true), style.NoShrink(true))
 		})
 	})
-	barIcon(m.LibrarySearch(), iconSearch, 15, a.shelf.query != "").OnClick(act(func() {
+	barIcon(m.LibrarySearch(), iconSearch, 15, a.shelf.query != "").Style(style.NoShrink(true)).OnClick(act(func() {
 		a.shelfBar.toSearch(&a.shelfList)
 	}))
 	a.islandFilterButton()

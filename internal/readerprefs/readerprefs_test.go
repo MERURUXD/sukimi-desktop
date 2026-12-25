@@ -6,7 +6,13 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
+
+func init() {
+	storage.SetSkipFileSyncForTest(true)
+}
 
 var shared = []string{"dir", "mode", "fit"}
 

@@ -19,6 +19,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -30,6 +31,13 @@ import (
 // zh supplies selectors for UI tests that use the catalog's source language.
 // Testers start with the source catalog; the host OS does not have to use Chinese.
 var zh = locales.In("zh-Hans")
+
+func init() {
+	// Skip F_FULLFSYNC barriers on temporary test directories so parallel test
+	// workers do not serialize on macOS APFS disk flushes.
+	storage.SetSkipFileSyncForTest(true)
+	installMemServerTransport()
+}
 
 // harness replaces a window in tests. Queue background results and run
 // them on the test's UI thread, as Window.Update would.
@@ -72,13 +80,13 @@ func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server
 	// every touch notify stale trees and retain memory across tests.
 	resetEpoch()
 	h := &harness{t: t, fake: apitest.New(auth), store: store, wake: make(chan struct{}, 1)}
+	// Use the same starting time for the frame clock and fake server; a zero time uses wall time per request.
+	h.fake.Now = now
 	var handler http.Handler = h.fake
 	if wrap != nil {
 		handler = wrap(handler)
 	}
-	srv := httptest.NewServer(h.downable(handler))
-	t.Cleanup(srv.Close)
-	h.url = srv.URL
+	h.url = startMemServer(t, h.downable(handler))
 	if h.store == nil {
 		h.store = &backend.MemoryTokens{}
 	}
@@ -93,8 +101,6 @@ func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server
 	h.a.landing, h.a.section = sectionLib, sectionLib
 	t.Cleanup(func() { stopApp(h.a) })
 	h.a.bangumiClient = offlineBangumi(t)
-	// Use the same starting time for the frame clock and fake server; a zero time uses wall time per request.
-	h.fake.Now = now
 	h.tt = newTesterAt(h.a.view, h.fake.Now)
 	t.Cleanup(func() {
 		if !t.Failed() {
@@ -183,7 +189,7 @@ var (
 func offlineBangumi(t *testing.T) *bangumi.Client {
 	t.Helper()
 	offlineBangumiOnce.Do(func() {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		closeFn, srvURL := newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.Copy(io.Discard, r.Body)
 			if r.Method != http.MethodPost {
 				http.NotFound(w, r)
@@ -192,9 +198,9 @@ func offlineBangumi(t *testing.T) *bangumi.Client {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"data":[]}`)
 		}))
-		client, err := bangumi.NewClient(srv.URL, srv.Client())
+		client, err := bangumi.NewClient(srvURL, http.DefaultClient)
 		if err != nil {
-			srv.Close()
+			closeFn()
 			offlineBangumiErr = err
 			return
 		}
@@ -293,7 +299,16 @@ func timerSoon(tt *ui.Tester) bool {
 // one is pending so UI timers cannot expire early, before the result arrives.
 func (h *harness) until(what string, cond func() bool) {
 	h.t.Helper()
-	deadline := time.After(5 * time.Second)
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	poll := time.NewTimer(0)
+	if !poll.Stop() {
+		select {
+		case <-poll.C:
+		default:
+		}
+	}
+	defer poll.Stop()
 	var framed time.Time
 	for iter := 0; ; iter++ {
 		fns, touched := h.take()
@@ -314,10 +329,13 @@ func (h *harness) until(what string, cond func() bool) {
 		if cond() {
 			return
 		}
+		poll.Reset(2 * time.Millisecond)
 		select {
 		case <-h.wake:
-		case <-time.After(2 * time.Millisecond):
-		case <-deadline:
+			poll.Stop()
+		case <-poll.C:
+		case <-deadline.C:
+			poll.Stop()
 			h.t.Fatalf("timed out waiting for %s; visible text: %q", what, h.tt.Texts())
 		}
 	}
@@ -528,20 +546,27 @@ func (h *harness) click(label string) {
 	}
 }
 
-func (h *harness) connect() {
+// fillInto clicks label and types text in a single frame. Use it in harness
+// setup helpers; char-by-char focus retention is covered by TestTextFieldsKeepFocusWhileTyping.
+func (h *harness) fillInto(label, text string) {
 	h.t.Helper()
-	// Type the URL in one call to avoid ~20 extra frames per harness; char-by-char focus retention is covered by TestTextFieldsKeepFocusWhileTyping.
-	if err := h.tt.Click(zh.AuthServerAddress()); err != nil {
+	if err := h.tt.Click(label); err != nil {
 		h.t.Fatal(err)
 	}
-	h.tt.Type(h.url)
+	h.tt.Type(text)
 	h.tt.Frame()
+}
+
+func (h *harness) connect() {
+	h.t.Helper()
+	h.fillInto(zh.AuthServerAddress(), h.url)
 	h.click(zh.AuthConnect())
 }
 
 func (h *harness) login(password string) {
-	h.typeInto(zh.AuthUsername(), apitest.Username)
-	h.typeInto(zh.AuthPassword(), password)
+	h.t.Helper()
+	h.fillInto(zh.AuthUsername(), apitest.Username)
+	h.fillInto(zh.AuthPassword(), password)
 	h.clickLoginButton()
 }
 

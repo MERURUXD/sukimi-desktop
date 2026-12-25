@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
 
 var ErrNoToken = errors.New("no saved sign-in token")
@@ -204,7 +206,7 @@ func writeTokenFile(path string, sealed []byte) error {
 	}
 	_, err = f.Write(sealed)
 	if err == nil {
-		err = f.Sync()
+		err = storage.SyncFile(f)
 	}
 	if closeErr := f.Close(); err == nil {
 		err = closeErr

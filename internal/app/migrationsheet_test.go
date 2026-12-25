@@ -3,9 +3,11 @@ package app
 import (
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -302,5 +304,86 @@ func TestMigrationSheetAdaptiveHeight(t *testing.T) {
 				t.Fatalf("preview start button %q rect %+v falls outside 0..%.0f viewport", msg.MigrationUiStart(), br, tc.ht)
 			}
 		})
+	}
+}
+
+func TestMigrationSheetHidesMarkTogglesWhenMigratesAll(t *testing.T) {
+	a := &app{
+		conn: &shikiMigrationStubConn{serverMarks: true},
+	}
+	from := &manga{id: 101, title: "虚构源作", sourceName: "虚构源甲", total: 3}
+	to := &manga{id: 202, title: "虚构目标", sourceName: "虚构源乙", total: 3}
+	a.migSheet = &migrationSheet{open: true, from: from, to: to, fixed: true, options: defaultMigrationOptions()}
+	a.migration = &migrationState{
+		pair:    migrationPair{from: 101, to: 202},
+		phase:   migrationReady,
+		options: defaultMigrationOptions(),
+		preview: migrationPreview{
+			from:        backend.MigrationBook{ID: 101, Title: from.title, InLibrary: true, SourceID: "10", SourceName: from.sourceName, SourceInstalled: true},
+			to:          backend.MigrationBook{ID: 202, Title: to.title, InLibrary: false, SourceID: "20", SourceName: to.sourceName, SourceInstalled: true},
+			later:       true,
+			favorite:    true,
+			serverMarks: true,
+		},
+	}
+	tt := newTester(a.migrationSheetView)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText(zh.MigrationUiServerTransfersAll()) {
+		t.Fatalf("expected server-transfers-all note; texts=%q", tt.Texts())
+	}
+	if slices.Contains(tt.Texts(), zh.MigrationUiReadLater()) {
+		t.Fatalf("MigratesAll sheet should hide Read Later toggle; texts=%q", tt.Texts())
+	}
+	if slices.Contains(tt.Texts(), zh.MigrationUiFavorite()) {
+		t.Fatalf("MigratesAll sheet should hide Favorite toggle; texts=%q", tt.Texts())
+	}
+}
+
+func TestMigrationSheetShowsMarkTogglesOnOlderShiki(t *testing.T) {
+	a := &app{
+		conn: &shikiMigrationStubConn{serverMarks: false},
+	}
+	from := &manga{id: 101, title: "虚构源作", sourceName: "虚构源甲", total: 3}
+	to := &manga{id: 202, title: "虚构目标", sourceName: "虚构源乙", total: 3}
+	a.migSheet = &migrationSheet{open: true, from: from, to: to, fixed: true, options: defaultMigrationOptions()}
+	a.migration = &migrationState{
+		pair:    migrationPair{from: 101, to: 202},
+		phase:   migrationReady,
+		options: defaultMigrationOptions(),
+		preview: migrationPreview{
+			from:        backend.MigrationBook{ID: 101, Title: from.title, InLibrary: true, SourceID: "10", SourceName: from.sourceName, SourceInstalled: true},
+			to:          backend.MigrationBook{ID: 202, Title: to.title, InLibrary: false, SourceID: "20", SourceName: to.sourceName, SourceInstalled: true},
+			later:       true,
+			favorite:    true,
+			serverMarks: false,
+		},
+	}
+	tt := newTester(a.migrationSheetView)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText(zh.MigrationUiServerTransfersCore()) {
+		t.Fatalf("expected server-transfers-core note on older Shiki; texts=%q", tt.Texts())
+	}
+	if !tt.HasText(zh.MigrationUiReadLater()) || !tt.HasText(zh.MigrationUiFavorite()) {
+		t.Fatalf("older Shiki sheet should show Read Later and Favorite toggles; texts=%q", tt.Texts())
+	}
+}
+
+func TestMigrationSheetShowsMarkTogglesWhenNotMigratesAll(t *testing.T) {
+	h := migrationSheetHarness(t)
+	h.fake.SetGlobalMeta("sukimi.later.1.1", "1000")
+	h.fake.SetGlobalMeta("sukimi.favorite.1.1", "1000")
+	s := openMigrationPreview(t, h)
+	if !h.tt.HasText(zh.MigrationUiReadLater()) || !h.tt.HasText(zh.MigrationUiFavorite()) {
+		t.Fatalf("Suwayomi sheet should show Read Later and Favorite toggles; texts=%q", h.tt.Texts())
+	}
+	if !s.options.later || !s.options.favorite {
+		t.Fatalf("expected later and favorite enabled by default: %+v", s.options)
+	}
+	h.click(zh.MigrationUiReadLater())
+	h.click(zh.MigrationUiFavorite())
+	if s.options.later || s.options.favorite {
+		t.Fatalf("clicking Read Later and Favorite chips did not toggle options: %+v", s.options)
 	}
 }

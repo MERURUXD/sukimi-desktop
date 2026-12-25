@@ -293,6 +293,16 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 		}
 		// Keep FocusRing off the host container so rings draw on individual menu items.
 		host := ui.Column().FocusRing(false).TabStop(false).Style(s.Shrink(1), s.MinHeight(0))
+		// Close on Escape before an open item tooltip's layerEscape intercepts the key.
+		// Search inputs handle Escape first to clear a non-empty query before bubbling here.
+		closeMenu := act(func() { m.open = false })
+		host.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEscape && k.Mods == 0 && m.open {
+				closeMenu()
+				return true
+			}
+			return false
+		})
 		if !search {
 			if !m.keyboard {
 				host.AutoFocus()
@@ -493,7 +503,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 								if it.on {
 									weight = 600
 								}
-								ui.Text(it.label).Style(s.FontSize(fontBody), s.FontWeight(weight), s.TextColor(fg), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+								ui.Text(it.label).TooltipTruncated().Style(s.FontSize(fontBody), s.FontWeight(weight), s.TextColor(fg), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 								if it.hint != "" {
 									ui.Text(it.hint).Style(s.FontSize(fontBody), s.TextColor(panelMuted()), s.SingleLine(true), s.NoShrink(true))
 								}

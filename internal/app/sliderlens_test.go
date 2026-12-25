@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
@@ -1237,4 +1238,163 @@ func BenchmarkRegularTabsUniforms(b *testing.B) {
 		v.Float(uRegularTabsLift, 0.6).Bool(uRegularTabsLight, true).Float(uRegularTabsPart, tabsPart)
 		regularTabsValuesPool.Put(v)
 	}
+}
+
+func TestFilterDrillDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
+	bg := s.RGB(20, 20, 20)
+	a := newApp(loadConfig(t.TempDir()), nil, nil)
+	t.Cleanup(func() { stopApp(a) })
+	useGlassStyle(t, glassLiquid)
+	a.filterOpen = true
+
+	var panelEl ui.Element
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
+		c.SetTheme(darkTheme)
+		ui.Box().Style(s.Width(540), s.Height(360), s.Background(bg)).Children(func() {
+			anchor := ui.ButtonBase().Key("filter-anchor").Label("筛选").Style(
+				s.Position(s.Absolute), s.Left(120), s.Top(8), s.Width(32), s.Height(32),
+			)
+			popMorph(anchor, &a.filterOpen, &a.filterMotion, popSource{glass: true, clipOutX: filterLensOut}, sheetR,
+				func() ui.Placement { return ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 8} },
+				func(p ui.Element) {
+					panelEl = p
+					filterPanelBox(p, zh.LibraryFilterLibrary())
+				},
+				func() { a.filterPanel() },
+			)
+		})
+	}, 540, 360, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Advance(800 * time.Millisecond)
+	tt.Frame()
+
+	if !a.filterMotion.lastFrame.Settled {
+		t.Fatal("filter panel popover did not settle")
+	}
+	panelRect := panelEl.Bounds()
+	if math.Abs(float64(panelRect.W-filterPanelW)) > 0.5 {
+		t.Fatalf("filter panel width = %.2f; want %.2f", panelRect.W, filterPanelW)
+	}
+	tabsAcc, okT := tt.AccessByRole(ui.RoleRadioGroup, zh.LibraryFilterReadingProgress())
+	rFirst, okF := tt.Find(zh.LibraryFilterAll())
+	rLast, okL := tt.Find(zh.LibraryFilterCaughtUp())
+	if !okT || !okF || !okL {
+		t.Fatalf("missing reading-progress tabs: group=%v first=%v last=%v texts=%q", okT, okF, okL, tt.Texts())
+	}
+	wantTabsW := filterPanelW - 2*(filterPad+4)
+	if math.Abs(float64(tabsAcc.Bounds.W-wantTabsW)) > 0.5 {
+		t.Fatalf("tabs width = %.2f; want %.2f", tabsAcc.Bounds.W, wantTabsW)
+	}
+	if math.Abs(float64(tabsAcc.Bounds.X-(panelRect.X+filterPad+4))) > 0.5 {
+		t.Fatalf("tabs X = %.2f; want %.2f", tabsAcc.Bounds.X, panelRect.X+filterPad+4)
+	}
+
+	y := rFirst.Y + rFirst.H/2
+	sx := float32(tt.Image().Bounds().Dx()) / 540
+	isBg := func(img *image.RGBA, x, y float32) bool {
+		c := img.RGBAAt(int(x*sx), int(y*sx))
+		return c.R == bg.R && c.G == bg.G && c.B == bg.B
+	}
+
+	// Dragging left past the first item must preserve the lifted lens beyond the panel's left edge.
+	tt.Press(ui.Point{X: rFirst.X + rFirst.W/2, Y: y}, 0)
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: 0, Y: y})
+	tt.Advance(160 * time.Millisecond)
+	imgLeft := tt.Image()
+	for _, dx := range []float32{-4, -2, -1} {
+		if isBg(imgLeft, panelRect.X+dx, y) {
+			t.Errorf("filter panel clipped lifted lens on the left at panel.X%+.0f", dx)
+		}
+	}
+	tt.Release(ui.Point{X: 0, Y: y})
+	tt.Advance(600 * time.Millisecond)
+
+	// Dragging right past the last item must preserve the lifted lens beyond the panel's right edge.
+	tt.ClickAt(ui.Point{X: rLast.X + rLast.W/2, Y: y})
+	tt.Advance(600 * time.Millisecond)
+	tt.Press(ui.Point{X: rLast.X + rLast.W/2, Y: y}, 0)
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: 540, Y: y})
+	tt.Advance(160 * time.Millisecond)
+	imgRight := tt.Image()
+	for _, dx := range []float32{1, 2, 4} {
+		if isBg(imgRight, panelRect.X+panelRect.W+dx, y) {
+			t.Errorf("filter panel clipped lifted lens on the right at panel.Right%+.0f", dx)
+		}
+	}
+	tt.Release(ui.Point{X: 540, Y: y})
+}
+
+func TestTrackEditSheetDoesNotClipChoiceTabsLens(t *testing.T) {
+	bg := s.RGB(20, 20, 20)
+	a := newApp(loadConfig(t.TempDir()), nil, nil)
+	t.Cleanup(func() { stopApp(a) })
+	useGlassStyle(t, glassLiquid)
+
+	tk := backend.Tracker{
+		ID: 1, Name: "虚构追踪",
+		Statuses: []backend.TrackStatus{
+			{Name: "Reading", Value: 1},
+			{Name: "Completed", Value: 2},
+			{Name: "Plan to read", Value: 3},
+		},
+	}
+	rec := backend.Track{
+		ID: 1, MangaID: 1, TrackerID: 1, Title: "虚构作品",
+		Status: 1, LastChapterRead: 3, TotalChapters: 12,
+	}
+	d := &detail{m: &manga{id: 1, title: "虚构作品"}}
+	sh := &trackSheet{open: true, kind: trackSheetEdit, mangaID: 1, trackerID: 1, recordID: 1, status: 0}
+	v := trackView{trackers: []backend.Tracker{tk}, records: []backend.Track{rec}}
+
+	var panelEl ui.Element
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
+		c.SetTheme(darkTheme)
+		ui.Box().Style(s.Width(700), s.Height(520), s.Background(bg)).Children(func() {
+			panelEl = ui.Column().Style(
+				s.Position(s.Absolute), s.Left(90), s.Top(30), s.Width(520), s.MaxHeight(460),
+				s.Padding(20, 12, 20, 12), s.Radius(sheetR), s.Background(bg),
+			).Children(func() {
+				a.editTrackSheet(d, sh, v)
+			})
+		})
+	}, 700, 520, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	panelRect := panelEl.Bounds()
+	rFirst, okF := tt.Find(zh.TrackingStatusReading())
+	if !okF {
+		t.Fatalf("missing first choiceTabs item; texts=%q", tt.Texts())
+	}
+	tabsLeft := panelRect.X + 12 + rowPadX
+	if math.Abs(float64(rFirst.X-(tabsLeft+12))) > 2 {
+		t.Fatalf("first status tab text X = %.2f; want near %.2f", rFirst.X, tabsLeft+12)
+	}
+	y := rFirst.Y + rFirst.H/2
+	sx := float32(tt.Image().Bounds().Dx()) / 700
+	isBg := func(img *image.RGBA, x, y float32) bool {
+		c := img.RGBAAt(int(x*sx), int(y*sx))
+		return c.R == bg.R && c.G == bg.G && c.B == bg.B
+	}
+
+	// Dragging left past the first status item must preserve the lifted lens beyond the old 8-DIP rowPadX clip edge.
+	tt.Press(ui.Point{X: rFirst.X + rFirst.W/2, Y: y}, 0)
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: 0, Y: y})
+	tt.Advance(160 * time.Millisecond)
+	img := tt.Image()
+	for _, dx := range []float32{-9, -11, -13} {
+		if isBg(img, tabsLeft+dx, y) {
+			t.Errorf("track edit sheet clipped choiceTabs lens on the left at tabs.X%+.0f", dx)
+		}
+	}
+	tt.Release(ui.Point{X: 0, Y: y})
 }

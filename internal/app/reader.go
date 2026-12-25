@@ -141,6 +141,9 @@ type reader struct {
 	path  []step
 	pages []page
 	index int
+	// revived counts the reconnects seen (see retryFailedLoads). A load that began before the
+	// latest one may still fail because of the outage, so its failure gets one more try.
+	revived int
 	// Page elements by key; pageAt uses their bounds to find the page under a context click.
 	pageEls map[pageKey][]ui.Element
 	// In-flight chapter loads by join mode. A higher-priority join request upgrades the existing load instead of starting another.
@@ -664,7 +667,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 	}
 	r.fetching[s] = how
 	markReplace()
-	load, ctx := a.pageLoader(), a.readerCtx(r)
+	load, ctx, revived := a.pageLoader(), a.readerCtx(r), r.revived
 	a.later(func() func() {
 		paths, err := load(ctx, s.id)
 		return func() {
@@ -731,6 +734,10 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				}
 				if r.returning != nil && r.returning.Chapter == s.id {
 					r.returning = nil
+				}
+				if how == joinAppend && revived != r.revived {
+					a.fetchChapter(r, s, how)
+					return
 				}
 				a.crossFail(s, how, re, rerouting, err)
 				return
@@ -1062,7 +1069,7 @@ func (a *app) loadPage(i int, look pageLook) {
 		r.loads = map[pageKey]*pageLoad{}
 	}
 	r.loads[key] = l
-	read := a.pageReader(r.stepOf(want), want)
+	read, revived := a.pageReader(r.stepOf(want), want), r.revived
 	a.later(func() func() {
 		// Process pages even outside the bitmap window to learn their dimensions and catch decode errors before they are shown.
 		var shown shownPage
@@ -1111,6 +1118,10 @@ func (a *app) loadPage(i int, look pageLook) {
 				return
 			}
 			if err != nil {
+				if !processing && revived != r.revived {
+					a.loadPages()
+					return
+				}
 				if processing {
 					// Keep only the format and size so the error does not retain image bytes.
 					format, size := sniff(data), len(data)
@@ -1139,6 +1150,9 @@ func (a *app) loadPage(i int, look pageLook) {
 								r.openedPage = r.pages[r.index].num
 							}
 						}
+					} else if len(r.pin) > 1 && r.index >= 0 && r.index < len(r.pages) {
+						// Keep a forward-anchored spread at r.index instead of adopting a global chapterSpreads pair that could pull an earlier page back on screen.
+						sp = spreadFrom(r.pages, true, r.cfg.offsetFirst(), r.index)
 					}
 					r.pin = slices.Clone(sp)
 					r.pinEnd = false
@@ -1196,12 +1210,14 @@ func (a *app) retryPage(k pageKey) {
 }
 
 // retryFailedLoads reloads what failed while the server was unreachable: page images and the next-chapter prefetch.
-// Images that arrived but could not be processed, and chapter changes the reader asked for, still wait for a retry.
+// Loads still in flight are retried if they fail. Images that arrived but could not be processed, and chapter changes
+// the reader asked for, still wait for a retry.
 func (a *app) retryFailedLoads() {
 	r := a.reader
 	if r == nil || len(r.pages) == 0 {
 		return
 	}
+	r.revived++
 	failed := false
 	for i := range r.pages {
 		if p := &r.pages[i]; p.err != nil && p.errFetch {

@@ -92,6 +92,7 @@ func (a *app) nextTrackCommand(id int) {
 				a.saved(u, result.saved, func(ch *chapter) { ch.read = true })
 			}
 			a.nextTrackCommand(id)
+			a.evictTracking(id)
 			a.finishTrackingQuit()
 		}
 	})

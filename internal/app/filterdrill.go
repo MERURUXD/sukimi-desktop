@@ -21,8 +21,10 @@ const (
 	filterPanelTop    float32 = 160 // Vertical space reserved for the window bars and panel margins.
 	filterCapH        float32 = 28  // Height of captions and hint lines.
 	filterGapH        float32 = 8
-	filterPad         float32 = 8  // Inset of each level's rows, which the scroll bar shares.
-	filterHeadH       float32 = 44 // Height of a child level's back and title row.
+	filterPad         float32 = 8                                           // Inset of each level's rows, which the scroll bar shares.
+	filterInsetX      float32 = 4                                           // Horizontal inset inside filterInset so controls align with menu rows.
+	filterLensOut     float32 = max(0, tabsLensRoom-filterPad-filterInsetX) // Extra horizontal room outside the panel for lifted capsuleTabs lenses.
+	filterHeadH       float32 = 44                                          // Height of a child level's back and title row.
 
 	filterDrillIn  float32 = 40 // Incoming offset from the right when drilling in; on return, use -filterDrillOut instead.
 	filterDrillOut float32 = 28
@@ -143,7 +145,8 @@ func (d *filterDrill) view(root func()) {
 		layerMotion = ui.Transition{Animation: filterDrillReduce, Opacity: true}
 	}
 	box := ui.Column().Key("filter-drill").Style(
-		style.Shrink(1), style.MinHeight(0), style.Overflow(style.Clip),
+		style.Shrink(1), style.MinHeight(0),
+		style.ClipInset(style.Inset{Left: -filterLensOut, Right: -filterLensOut}),
 		style.MaxHeight(func() float32 { return filterBodyMaxHeight(win.Get()) }),
 		ui.Animate(&ui.Transition{Animation: filterDrillMotion, Height: true}),
 	)
@@ -194,7 +197,14 @@ func (d *filterDrill) view(root func()) {
 }
 
 func filterScroll(body func()) {
-	menuScrollbar(ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)), filterPad).Children(func() {
+	menuScrollbar(
+		ui.ScrollView().Style(
+			style.Shrink(1), style.MinHeight(0),
+			style.Margin(0, -filterLensOut),
+			style.Padding(0, filterLensOut),
+		),
+		filterPad,
+	).ScrollbarInsets(style.Pad(menuPad, filterLensOut, menuPad, 0)).Children(func() {
 		ui.Column().Style(style.Padding(filterPad)).Children(body)
 	})
 }
@@ -228,7 +238,7 @@ func filterGap() { ui.Box().Style(style.Height(filterGapH), style.NoShrink(true)
 
 // filterInset aligns segmented controls, inputs, and chip groups with row text.
 func filterInset(body func()) {
-	ui.Column().Style(style.Padding(4, 4, filterGapH-4), style.Gap(6)).Children(body)
+	ui.Column().Style(style.Padding(4, filterInsetX, filterGapH-4), style.Gap(6)).Children(body)
 }
 
 // filterRowBase shares the menu row height and uses a subtle background on hover.

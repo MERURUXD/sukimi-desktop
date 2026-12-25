@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strconv"
 	"sync"
@@ -103,7 +102,7 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 		u.blocked[u.ids[k]] = true
 	}
 	inner := s.Shiki.Handler()
-	front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	frontURL := startMemServer(t, h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u.mu.Lock()
 		stop, member := false, false
 		var wait time.Duration
@@ -160,10 +159,7 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 		}
 		inner.ServeHTTP(w, r)
 	})))
-	t.Cleanup(func() {
-		s.Shiki.CloseStreams()
-		front.Close()
-	})
+	t.Cleanup(s.Shiki.CloseStreams)
 	// Set up membership before subscribing so fixture events cannot refresh
 	// the detail while a test measures chapter requests.
 	if len(u.ids) > 1 {
@@ -175,7 +171,7 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 			t.Fatal(err)
 		}
 	}
-	h.url = front.URL
+	h.url = frontURL
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.until("library", func() bool { return h.tt.HasText(book.Manga[0].Title) })

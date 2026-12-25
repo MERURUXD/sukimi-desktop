@@ -338,7 +338,7 @@ func (a *app) generalSettings() {
 			})
 		settingsSub(func() {
 			type copy struct{ label, hint string }
-			ui.DynamicOn(live(func() copy {
+			settingsDynamicOn(live(func() copy {
 				list := a.remindShelves()
 				if onlyFavorites(list) || !a.shelfDefs.loaded {
 					return copy{label: m.SettingsNoticeFavorites()}

@@ -144,7 +144,7 @@ func (a *app) batchControls(b *batchMigration) {
 				ids     string
 				empty   bool
 			}
-			ui.DynamicOn(live(func() targetKey {
+			settingsDynamicOn(live(func() targetKey {
 				var k targetKey
 				if b.srcState.err != nil {
 					k.errText = b.srcState.err(m)

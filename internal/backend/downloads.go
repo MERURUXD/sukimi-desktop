@@ -1,6 +1,9 @@
 package backend
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // DownloadState is the server queue status of a single chapter.
 type DownloadState string
@@ -28,8 +31,20 @@ type Download struct {
 type DownloadQueue struct {
 	Running bool
 	// Full means the server storage cap prevents queued downloads from starting (Shiki only).
-	Full  bool
-	Items []Download
+	Full bool
+	// FilesMissing means the server found none of its downloaded files, as when their disk is not mounted, and holds the queue
+	// until they are back or MissingDownloads confirms that they are gone (Shiki only).
+	FilesMissing bool
+	Items        []Download
+}
+
+// ErrDownloadsMissing means the queue cannot resume because the server still finds none of its downloaded files.
+var ErrDownloadsMissing = errors.New("the downloaded files are still missing on the server")
+
+// MissingDownloads confirms that the files of a queue with FilesMissing are gone. The server then forgets the downloads whose
+// files it cannot find, which cannot be undone, and returns how many. Only admins may do this.
+type MissingDownloads interface {
+	ForgetMissingDownloads(ctx context.Context) (int, error)
 }
 
 // Downloaded reports a chapter's download status after deletion and the remaining downloaded chapter count for its manga.

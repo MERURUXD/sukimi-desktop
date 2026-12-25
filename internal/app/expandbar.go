@@ -19,9 +19,25 @@ var (
 )
 
 const (
-	expandGap  = float32(8)
-	expandBlur = float32(6)
+	expandGap         = float32(8)
+	expandBlur        = float32(6)
+	expandBlurMin     = float32(0.5)
+	expandBlurMinFade = float32(0.05)
 )
+
+// expandBlurRadius clips imperceptible sub-pixel blur and blur on nearly-invisible elements
+// so mygo drops the offscreen blur layer instead of allocating and repainting it each frame.
+func expandBlurRadius(v float32) float32 {
+	a := clamp01(v)
+	if a <= expandBlurMinFade {
+		return 0
+	}
+	r := expandBlur * (1 - a)
+	if r < expandBlurMin {
+		return 0
+	}
+	return r
+}
 
 type expandBarOpts struct {
 	Open func() bool
@@ -66,7 +82,7 @@ func expandBar(o expandBarOpts) (capsule ui.Element) {
 			side := ui.Row().Key("beside").AccessHidden(o.Open).Style(
 				s.Gap(expandGap), s.Align(s.Center), s.NoShrink(true), s.Margin(0, 0, 0, expandGap),
 				s.Opacity(func() float32 { return clamp01(aside.Get()) }),
-				s.Blur(func() float32 { return expandBlur * (1 - clamp01(aside.Get())) }),
+				s.Blur(func() float32 { return expandBlurRadius(aside.Get()) }),
 			)
 			size := side.Size()
 			covered = func() float32 { return size.Get().Width + expandGap }
@@ -92,7 +108,10 @@ func expandBar(o expandBarOpts) (capsule ui.Element) {
 	})
 	bar.Style(s.MinWidth(func() float32 {
 		closed := rest.Get() + covered()
-		return lerp(closed, max(closed, o.Width), clamp01(grow.Get()))
+		if closed >= o.Width {
+			return closed
+		}
+		return lerp(closed, o.Width, clamp01(grow.Get()))
 	}))
 	return capsule
 }
@@ -170,7 +189,7 @@ func searchReveal(value *string, o searchRevealOpts, beside func()) *ui.TextInpu
 			ui.Effect(func() { in.TabStop(!isButton()) })
 			in.Style(
 				s.Opacity(func() float32 { return clamp01(body.Get()) }),
-				s.Blur(func() float32 { return expandBlur * (1 - clamp01(body.Get())) }),
+				s.Blur(func() float32 { return expandBlurRadius(body.Get()) }),
 			)
 			ui.Watch(in.Focused, func(on, _ bool) { open.Set(on) })
 			ui.Box().Key("glyph").PassThrough(true).Style(

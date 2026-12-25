@@ -12,19 +12,71 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
+const maxBangumiMangaCache = 64
+
 type mangaBangumi struct {
 	trackingLoad
-	view    bangumi.MatchView
-	queue   []bangumiRequest
-	running bool
+	view     bangumi.MatchView
+	queue    []bangumiRequest
+	running  bool
+	lastUsed uint64
+}
+
+func (m *mangaBangumi) busy() bool {
+	return m.loading || m.running || len(m.queue) > 0
 }
 
 type bangumiState struct {
 	mangas map[int]*mangaBangumi
+	clock  uint64
 	search trackingLoad
 	query  string
 	items  bangumi.SearchResult
 	notice string
+}
+
+func (b *bangumiState) touch(m *mangaBangumi) {
+	b.clock++
+	m.lastUsed = b.clock
+}
+
+func (a *app) evictBangumi(keep int) {
+	b := a.bangumi
+	if b == nil {
+		return
+	}
+	detailID := a.openDetailMangaID()
+	for len(b.mangas) > maxBangumiMangaCache {
+		var victimID int
+		var victim *mangaBangumi
+		for id, m := range b.mangas {
+			if id == keep || (detailID > 0 && id == detailID) || m == nil || m.busy() {
+				continue
+			}
+			if victim == nil || m.lastUsed < victim.lastUsed {
+				victimID = id
+				victim = m
+			}
+		}
+		if victim == nil {
+			return
+		}
+		delete(b.mangas, victimID)
+	}
+}
+
+func (a *app) mangaBangumi(id int) *mangaBangumi {
+	b := a.bangumiData()
+	m := b.mangas[id]
+	if m == nil {
+		m = &mangaBangumi{}
+		b.mangas[id] = m
+	}
+	b.touch(m)
+	if len(b.mangas) > maxBangumiMangaCache {
+		a.evictBangumi(id)
+	}
+	return m
 }
 
 func (a *app) bangumiData() *bangumiState {
@@ -150,12 +202,7 @@ func (a *app) changeBangumi(mangaID int, title string, action bangumiAction, sub
 	if a.conn == nil || mangaID <= 0 || subjectID < 0 {
 		return
 	}
-	b := a.bangumiData()
-	m := b.mangas[mangaID]
-	if m == nil {
-		m = &mangaBangumi{}
-		b.mangas[mangaID] = m
-	}
+	m := a.mangaBangumi(mangaID)
 	m.version++
 	m.loading, m.message = true, nil
 	m.queue = append(m.queue, bangumiRequest{title: title, action: action, subjectID: subjectID, force: force, version: m.version})
@@ -163,10 +210,12 @@ func (a *app) changeBangumi(mangaID int, title string, action bangumiAction, sub
 }
 
 func (a *app) nextBangumi(mangaID int) {
-	m := a.bangumiData().mangas[mangaID]
-	if m.running || len(m.queue) == 0 {
+	b := a.bangumiData()
+	m := b.mangas[mangaID]
+	if m == nil || m.running || len(m.queue) == 0 {
 		return
 	}
+	b.touch(m)
 	request := m.queue[0]
 	store, err := a.publicBangumiStore()
 	if err != nil {
@@ -224,9 +273,11 @@ func (a *app) nextBangumi(mangaID int) {
 				if view.Match != nil {
 					m.view = view
 				}
+				a.evictBangumi(mangaID)
 				return
 			}
 			m.view, m.loaded = view, true
+			a.evictBangumi(mangaID)
 		}
 	})
 }
@@ -265,10 +316,12 @@ func (a *app) searchBangumi(query string) {
 }
 
 func (a *app) bindBangumiTrack(mangaID, trackerID int) {
-	m := a.bangumiData().mangas[mangaID]
+	b := a.bangumiData()
+	m := b.mangas[mangaID]
 	if m == nil || m.loading || !m.loaded || m.message != nil || m.view.Subject == nil {
 		return
 	}
+	b.touch(m)
 	s := *m.view.Subject
 	a.bindTrack(mangaID, trackerID, strconv.FormatInt(s.ID, 10), []string{s.Name, s.NameCN}, nil)
 }

@@ -2,8 +2,11 @@ package app
 
 import (
 	"context"
+	"runtime"
 	"slices"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -561,4 +564,1087 @@ func TestStatsUntimedCollapsesPlaceholders(t *testing.T) {
 			t.Errorf("untimed stats overview should collapse placeholder column %q", hidden)
 		}
 	}
+}
+
+type statsSliceStubConn struct {
+	backend.Conn
+	onStats func(ctx context.Context, q backend.StatsQuery) (backend.StatsReport, error)
+	onLog   func(ctx context.Context, q backend.ReadingLogQuery) (backend.Page[backend.ReadingEntry], error)
+	onHist  func(ctx context.Context, q backend.ReadsQuery) (backend.Page[backend.Read], error)
+}
+
+func (c *statsSliceStubConn) ReadingStats(ctx context.Context, q backend.StatsQuery) (backend.StatsReport, error) {
+	if c.onStats != nil {
+		return c.onStats(ctx, q)
+	}
+	return backend.StatsReport{}, nil
+}
+
+func (c *statsSliceStubConn) ReadingLog(ctx context.Context, q backend.ReadingLogQuery) (backend.Page[backend.ReadingEntry], error) {
+	if c.onLog != nil {
+		return c.onLog(ctx, q)
+	}
+	return backend.Page[backend.ReadingEntry]{}, nil
+}
+
+func (c *statsSliceStubConn) History(ctx context.Context, q backend.ReadsQuery) (backend.Page[backend.Read], error) {
+	if c.onHist != nil {
+		return c.onHist(ctx, q)
+	}
+	return backend.Page[backend.Read]{}, nil
+}
+
+func syntheticStatsBook(now time.Time, weeks int) *readstats.Book {
+	days := make([]backend.StatsDay, 0, weeks*7)
+	start := now.AddDate(0, 0, -weeks*7)
+	for d := start; !d.After(now); d = d.AddDate(0, 0, 1) {
+		days = append(days, backend.StatsDay{Date: d, Duration: 20 * time.Minute, Chapters: 2, Pages: 30})
+	}
+	return readstats.NewBook(days, now.Location())
+}
+
+func drainPosted(posted chan func()) int {
+	n := 0
+	for {
+		select {
+		case fn := <-posted:
+			fn()
+			n++
+		default:
+			return n
+		}
+	}
+}
+
+func waitPostedUntil(t *testing.T, posted chan func(), desc string, cond func() bool) {
+	t.Helper()
+	deadline := time.NewTimer(3 * time.Second)
+	defer deadline.Stop()
+	for !cond() {
+		select {
+		case fn := <-posted:
+			fn()
+		case <-deadline.C:
+			t.Fatalf("timed out waiting for %s", desc)
+		}
+	}
+}
+
+// Rapidly stepping periods or changing range cancels superseded ReadingStats RPCs
+// and removes canceled slices without recording a bogus error.
+func TestStatsSliceCancelOnStepAndRange(t *testing.T) {
+	now := time.Date(2026, 6, 17, 12, 0, 0, 0, time.UTC)
+	book := syntheticStatsBook(now, 8)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	var (
+		mu       sync.Mutex
+		started  = make(chan int, 8)
+		canceled = make(chan int, 8)
+		release  = make(chan struct{})
+		callSeq  int
+	)
+	stub := &statsSliceStubConn{
+		onStats: func(callCtx context.Context, q backend.StatsQuery) (backend.StatsReport, error) {
+			mu.Lock()
+			callSeq++
+			id := callSeq
+			mu.Unlock()
+			started <- id
+			select {
+			case <-callCtx.Done():
+				canceled <- id
+				return backend.StatsReport{}, callCtx.Err()
+			case <-release:
+				return backend.StatsReport{
+					UniquePages: 10,
+					Top: []backend.StatsWork{{
+						Manga:    backend.Manga{ID: 100 + id, Title: "Synthetic " + strconv.Itoa(id)},
+						Duration: 15 * time.Minute,
+					}},
+				}, nil
+			}
+		},
+	}
+
+	posted := make(chan func(), 32)
+	a := &app{
+		conn:       stub,
+		sessionCtx: ctx,
+		now:        now,
+		screen:     screenMain,
+		section:    sectionStats,
+		post:       func(fn func()) { posted <- fn },
+	}
+	p := &readStatsPage{
+		rng:    readstats.Week,
+		period: readstats.Current(readstats.Week, now, book.First()),
+		placed: true,
+		book:   book,
+		timed:  true,
+	}
+	a.stats = p
+
+	week0Key := p.key()
+	a.loadStatsSlice(p)
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("week 0 ReadingStats did not start")
+	}
+
+	// Step to previous week: week 0 RPC must be canceled immediately.
+	a.stepStats(p, -1)
+	select {
+	case id := <-canceled:
+		if id != 1 {
+			t.Fatalf("expected call 1 canceled, got %d", id)
+		}
+	case <-time.After(500 * time.Millisecond):
+		close(release)
+		t.Fatal("week 0 ReadingStats was not canceled on stepStats")
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		close(release)
+		t.Fatal("week -1 ReadingStats did not start")
+	}
+
+	// Switch to month view: week -1 RPC must be canceled immediately.
+	a.setStatsRange(p, readstats.Month)
+	select {
+	case id := <-canceled:
+		if id != 2 {
+			t.Fatalf("expected call 2 canceled, got %d", id)
+		}
+	case <-time.After(500 * time.Millisecond):
+		close(release)
+		t.Fatal("week -1 ReadingStats was not canceled on setStatsRange")
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		close(release)
+		t.Fatal("month ReadingStats did not start")
+	}
+
+	// Release the active month RPC and drain UI callbacks.
+	close(release)
+	waitPostedUntil(t, posted, "month slice loaded", func() bool {
+		sl := p.slice()
+		return sl != nil && sl.loaded && !sl.loading
+	})
+	drainPosted(posted)
+
+	if sl := p.slices[week0Key]; sl != nil && sl.err != nil {
+		t.Fatalf("canceled slice recorded error: %v", sl.err)
+	}
+	if sl := p.slices[week0Key]; sl != nil {
+		t.Fatalf("canceled incomplete slice should be removed, got %+v", sl)
+	}
+	if sl := p.slice(); sl == nil || !sl.loaded || sl.err != nil {
+		t.Fatalf("active month slice should be loaded cleanly, got %+v", sl)
+	}
+}
+
+// Re-entering the same period after canceling an in-flight request (before the old
+// UI callback drains) replaces p.slices[k] with a new slice; when the old callback
+// runs before the new callback, it must not delete the new slice and the new request
+// must still complete with loaded=true.
+func TestStatsSliceCancelReenterSamePeriodBeforeDrain(t *testing.T) {
+	cases := []struct {
+		name              string
+		returnNilOnCancel bool
+	}{
+		{name: "canceled_error", returnNilOnCancel: false},
+		{name: "canceled_after_success", returnNilOnCancel: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Date(2026, 6, 17, 12, 0, 0, 0, time.UTC)
+			book := syntheticStatsBook(now, 4)
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+
+			var (
+				callSeq  atomic.Int32
+				started1 = make(chan struct{})
+				started2 = make(chan struct{})
+				release2 = make(chan struct{})
+			)
+			stub := &statsSliceStubConn{
+				onStats: func(callCtx context.Context, q backend.StatsQuery) (backend.StatsReport, error) {
+					n := callSeq.Add(1)
+					if n == 1 {
+						close(started1)
+						<-callCtx.Done()
+						if tc.returnNilOnCancel {
+							return backend.StatsReport{
+								UniquePages: 1,
+								Top: []backend.StatsWork{{
+									Manga:    backend.Manga{ID: 101, Title: "Stale Work"},
+									Duration: 5 * time.Minute,
+								}},
+							}, nil
+						}
+						return backend.StatsReport{}, callCtx.Err()
+					}
+					close(started2)
+					select {
+					case <-callCtx.Done():
+						return backend.StatsReport{}, callCtx.Err()
+					case <-release2:
+						return backend.StatsReport{
+							UniquePages: 18,
+							Top: []backend.StatsWork{{
+								Manga:    backend.Manga{ID: 202, Title: "Reentered Work"},
+								Duration: 25 * time.Minute,
+							}},
+						}, nil
+					}
+				},
+			}
+
+			posted := make(chan func(), 16)
+			enqueued := make(chan struct{}, 16)
+			a := &app{
+				conn:       stub,
+				sessionCtx: ctx,
+				now:        now,
+				screen:     screenMain,
+				section:    sectionStats,
+				post: func(fn func()) {
+					posted <- fn
+					enqueued <- struct{}{}
+				},
+			}
+			p := &readStatsPage{
+				rng:      readstats.Week,
+				period:   readstats.Current(readstats.Week, now, book.First()),
+				placed:   true,
+				book:     book,
+				timed:    true,
+				loadedAt: now,
+			}
+			a.stats = p
+
+			k := p.key()
+			a.loadStatsSlice(p)
+			select {
+			case <-started1:
+			case <-time.After(time.Second):
+				t.Fatal("first ReadingStats did not start")
+			}
+			sl1 := p.slices[k]
+			if sl1 == nil {
+				t.Fatal("expected initial slice sl1")
+			}
+
+			// Cancel sl1 (e.g. leaving stats page) and wait until its UI callback is queued,
+			// but do NOT drain it yet.
+			p.cancelSlice()
+			select {
+			case <-enqueued:
+			case <-time.After(time.Second):
+				t.Fatal("stale canceled callback was not enqueued")
+			}
+
+			// Immediately re-enter the same period before sl1's callback runs.
+			a.openStats()
+			select {
+			case <-started2:
+			case <-time.After(time.Second):
+				close(release2)
+				t.Fatal("second ReadingStats did not start on re-enter")
+			}
+			sl2 := p.slices[k]
+			if sl2 == nil || sl2 == sl1 {
+				close(release2)
+				t.Fatalf("expected replacement slice sl2 on key %v, got %p (sl1=%p)", k, sl2, sl1)
+			}
+
+			// Run sl1's stale UI callback BEFORE sl2 finishes: it must not delete sl2.
+			fn1 := <-posted
+			fn1()
+			if p.slices[k] != sl2 {
+				close(release2)
+				t.Fatalf("stale callback deleted replacement slice: p.slices[%v]=%p, want %p", k, p.slices[k], sl2)
+			}
+			if !sl2.loading || sl2.err != nil {
+				close(release2)
+				t.Fatalf("replacement slice disturbed by stale callback: loading=%v err=%v", sl2.loading, sl2.err)
+			}
+
+			// Now let sl2 finish and verify it commits cleanly as loaded=true.
+			close(release2)
+			waitPostedUntil(t, posted, "reentered slice loaded", func() bool {
+				return sl2.loaded && !sl2.loading
+			})
+			if p.slices[k] != sl2 {
+				t.Fatalf("expected p.slices[%v]=sl2 after load, got %p", k, p.slices[k])
+			}
+			if sl2.err != nil || len(sl2.top) != 1 || sl2.top[0].m.title != "Reentered Work" {
+				t.Fatalf("unexpected reentered slice state: err=%v top=%+v", sl2.err, sl2.top)
+			}
+		})
+	}
+}
+
+// Canceling fillStatsSlice aborts worker fan-out and never marks the slice filled=true;
+// returning to the slice resumes fillStatsSlice cleanly.
+func TestStatsFillSliceCancelNeverMarksFilled(t *testing.T) {
+	defer func(n int) { statsTopAll = n }(statsTopAll)
+	statsTopAll = 2
+
+	now := time.Date(2026, 6, 17, 12, 0, 0, 0, time.UTC)
+	book := syntheticStatsBook(now, 4)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	per0 := readstats.Current(readstats.Week, now, book.First())
+	entries := make([]backend.ReadingEntry, 0, 14)
+	for i := 1; i <= 14; i++ {
+		entries = append(entries, backend.ReadingEntry{
+			Manga:   i,
+			Chapter: i * 10,
+			Started: per0.Start.Add(time.Duration(i) * time.Hour),
+			Active:  5 * time.Minute,
+		})
+	}
+	log := buildStatsLog(entries, nil, now.Location())
+
+	var (
+		fillStarted  atomic.Int32
+		fillCanceled atomic.Int32
+		blockFill    atomic.Bool
+	)
+	blockFill.Store(true)
+	firstFillStarted := make(chan struct{})
+	var startOnce sync.Once
+
+	stub := &statsSliceStubConn{
+		onStats: func(callCtx context.Context, q backend.StatsQuery) (backend.StatsReport, error) {
+			if q.MangaID > 0 {
+				fillStarted.Add(1)
+				startOnce.Do(func() { close(firstFillStarted) })
+				if blockFill.Load() {
+					<-callCtx.Done()
+					fillCanceled.Add(1)
+					return backend.StatsReport{}, callCtx.Err()
+				}
+				return backend.StatsReport{Duration: 12 * time.Minute}, nil
+			}
+			// Period ranking query.
+			return backend.StatsReport{
+				Top: []backend.StatsWork{
+					{Manga: backend.Manga{ID: 1, Title: "W1"}, Duration: 30 * time.Minute},
+					{Manga: backend.Manga{ID: 2, Title: "W2"}, Duration: 25 * time.Minute},
+				},
+			}, nil
+		},
+	}
+
+	posted := make(chan func(), 64)
+	a := &app{
+		conn:       stub,
+		sessionCtx: ctx,
+		now:        now,
+		screen:     screenMain,
+		section:    sectionStats,
+		post:       func(fn func()) { posted <- fn },
+	}
+	p := &readStatsPage{
+		rng:    readstats.Week,
+		period: per0,
+		placed: true,
+		book:   book,
+		timed:  true,
+		log:    log,
+	}
+	a.stats = p
+
+	a.loadStatsSlice(p)
+	waitPostedUntil(t, posted, "week 0 ranking loaded", func() bool {
+		sl := p.slice()
+		return sl != nil && sl.loaded
+	})
+	sl0 := p.slice()
+	select {
+	case <-firstFillStarted:
+	case <-time.After(time.Second):
+		t.Fatal("fillStatsSlice workers did not start")
+	}
+
+	// Step to another week while fillStatsSlice is blocked.
+	a.stepStats(p, -1)
+	waitPostedUntil(t, posted, "canceled fill callback", func() bool {
+		return !sl0.filling
+	})
+
+	if fillCanceled.Load() == 0 {
+		t.Fatal("expected fillStatsSlice workers to receive context cancellation")
+	}
+	if sl0.filled {
+		t.Fatal("canceled fillStatsSlice must not mark sl.filled = true")
+	}
+
+	// Unblock fill and step back to week 0: fill must resume and complete.
+	blockFill.Store(false)
+	a.stepStats(p, 1)
+	waitPostedUntil(t, posted, "week 0 refilled", func() bool {
+		return sl0.filled && !sl0.filling
+	})
+	if len(sl0.more) != 12 {
+		t.Fatalf("expected 12 supplemental works filled, got %d", len(sl0.more))
+	}
+}
+
+// Leaving the stats page cancels in-flight slice requests via statsview cleanup,
+// and returning within the 30s cooldown resumes loading seamlessly.
+func TestStatsLeavePageCancelsAndReenterRecovers(t *testing.T) {
+	now := time.Date(2026, 6, 17, 12, 0, 0, 0, time.UTC)
+	book := syntheticStatsBook(now, 4)
+
+	var (
+		blockSlice atomic.Bool
+		bookCalls  atomic.Int32
+		sliceCalls atomic.Int32
+		canceled   = make(chan struct{}, 4)
+		started    = make(chan struct{}, 4)
+	)
+	blockSlice.Store(true)
+
+	stub := &statsSliceStubConn{
+		onStats: func(callCtx context.Context, q backend.StatsQuery) (backend.StatsReport, error) {
+			if q.Since.IsZero() && q.Until.IsZero() {
+				bookCalls.Add(1)
+				return backend.StatsReport{Days: []backend.StatsDay{
+					{Date: now, Duration: 25 * time.Minute, Chapters: 2, Pages: 30},
+					{Date: now.AddDate(0, 0, -7), Duration: 15 * time.Minute, Chapters: 1, Pages: 20},
+				}}, nil
+			}
+			sliceCalls.Add(1)
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			if blockSlice.Load() {
+				<-callCtx.Done()
+				select {
+				case canceled <- struct{}{}:
+				default:
+				}
+				return backend.StatsReport{}, callCtx.Err()
+			}
+			return backend.StatsReport{
+				UniquePages: 18,
+				Top: []backend.StatsWork{{
+					Manga:    backend.Manga{ID: 77, Title: "Recovered Work"},
+					Duration: 25 * time.Minute,
+				}},
+			}, nil
+		},
+	}
+
+	h := newHarnessAt(t, "NONE", nil, "", nil, now)
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
+	act(func() {
+		stub.Conn = h.a.conn
+		h.a.conn = stub
+		h.a.goTo(sectionStats)
+	})()
+	h.until("initial slice ReadingStats started", func() bool {
+		return sliceCalls.Load() >= 1 && h.a.stats != nil && h.a.stats.placed
+	})
+
+	// Leave stats page: readStatsView OnCleanup must cancel the in-flight slice request.
+	act(func() { h.a.goTo(sectionLib) })()
+	h.tt.Frame()
+
+	select {
+	case <-canceled:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("leaving stats page did not cancel in-flight slice ReadingStats")
+	}
+
+	// Re-enter stats page within 30s cooldown: should NOT refetch book, MUST resume slice load.
+	blockSlice.Store(false)
+	act(func() { h.a.goTo(sectionStats) })()
+	h.tt.Frame()
+
+	h.until("stats slice recovered", func() bool {
+		return h.readStatsLoaded() && h.a.stats.slice() != nil && len(h.a.stats.slice().top) == 1
+	})
+	if got := bookCalls.Load(); got != 1 {
+		t.Fatalf("expected 1 book load within cooldown, got %d", got)
+	}
+	if sl := h.a.stats.slice(); sl == nil || sl.err != nil || sl.top[0].m.title != "Recovered Work" {
+		t.Fatalf("unexpected recovered slice: %+v", sl)
+	}
+
+	// Verify resetSession also cancels an in-flight slice request.
+	blockSlice.Store(true)
+	beforeReset := sliceCalls.Load()
+	act(func() {
+		h.a.stats.book = book
+		h.a.stepStats(h.a.stats, -1)
+	})()
+	h.until("stepped slice ReadingStats started", func() bool {
+		return sliceCalls.Load() > beforeReset
+	})
+	act(func() { h.a.resetSession() })()
+	select {
+	case <-canceled:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("resetSession did not cancel in-flight stats slice request")
+	}
+}
+
+// readStatsPage.slices is bounded by LRU capacity, protects the active period,
+// and prunes unreferenced non-library stray entries on eviction and book reload.
+func TestStatsSlicesBoundedLRUAndPruneStrays(t *testing.T) {
+	now := time.Date(2026, 6, 17, 12, 0, 0, 0, time.UTC)
+	book := syntheticStatsBook(now, 25)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	var weekSeq atomic.Int32
+	stub := &statsSliceStubConn{
+		onStats: func(_ context.Context, q backend.StatsQuery) (backend.StatsReport, error) {
+			if q.Since.IsZero() && q.Until.IsZero() {
+				return backend.StatsReport{Days: []backend.StatsDay{
+					{Date: now, Duration: 20 * time.Minute, Chapters: 1, Pages: 10},
+					{Date: now.AddDate(0, 0, -25*7), Duration: 20 * time.Minute, Chapters: 1, Pages: 10},
+				}}, nil
+			}
+			n := int(weekSeq.Add(1))
+			top := make([]backend.StatsWork, 0, 5)
+			for i := 1; i <= 5; i++ {
+				id := n*100 + i
+				top = append(top, backend.StatsWork{
+					Manga:    backend.Manga{ID: id, Title: "Stray " + strconv.Itoa(id), Cover: "/c/" + strconv.Itoa(id)},
+					Duration: time.Duration(10-i) * time.Minute,
+				})
+			}
+			return backend.StatsReport{UniquePages: 20, Top: top}, nil
+		},
+	}
+
+	posted := make(chan func(), 128)
+	a := &app{
+		conn:       stub,
+		sessionCtx: ctx,
+		now:        now,
+		screen:     screenMain,
+		section:    sectionStats,
+		post:       func(fn func()) { posted <- fn },
+	}
+	p := &readStatsPage{
+		rng:    readstats.Week,
+		period: readstats.Current(readstats.Week, now, book.First()),
+		placed: true,
+		book:   book,
+		timed:  true,
+	}
+	a.stats = p
+
+	a.loadStatsSlice(p)
+	waitPostedUntil(t, posted, "initial week", func() bool {
+		return p.slice() != nil && p.slice().loaded
+	})
+
+	for step := range 19 {
+		a.stepStats(p, -1)
+		waitPostedUntil(t, posted, "week "+strconv.Itoa(step+1), func() bool {
+			return p.slice() != nil && p.slice().loaded
+		})
+		if len(p.slices) > 12 {
+			t.Fatalf("step %d: len(p.slices)=%d exceeds bound 12", step+1, len(p.slices))
+		}
+		if p.slices[p.key()] == nil {
+			t.Fatalf("step %d: active period %v was evicted", step+1, p.key())
+		}
+	}
+
+	activeStrays := len(a.activeStrayIDs())
+	if activeStrays > 12*5 {
+		t.Fatalf("activeStrayIDs=%d exceeds bounded cap %d", activeStrays, 12*5)
+	}
+	if len(a.strays) > 12*5 {
+		t.Fatalf("a.strays=%d was not pruned on LRU eviction (want <= %d)", len(a.strays), 12*5)
+	}
+
+	// Reloading the stats book clears slices and prunes strays immediately.
+	a.loadStatsBook(p)
+	waitPostedUntil(t, posted, "book reload", func() bool {
+		return !p.loading && p.slice() != nil && p.slice().loaded
+	})
+	if len(p.slices) != 1 {
+		t.Fatalf("expected 1 slice after book reload, got %d", len(p.slices))
+	}
+	if len(a.strays) > 5 {
+		t.Fatalf("expected strays pruned after book reload, got %d", len(a.strays))
+	}
+}
+
+// Synthetic probe measuring rapid 10x stepStats(-1) + Month switch + leave stats
+// for concurrency, goroutine delta, RPC cancellation, and stray retention.
+func TestStatsSliceCancelAndBoundProbe(t *testing.T) {
+	defer func(n int) { statsTopAll = n }(statsTopAll)
+	statsTopAll = 5
+
+	now := time.Date(2026, 6, 17, 12, 0, 0, 0, time.UTC)
+	book := syntheticStatsBook(now, 20)
+
+	// Build a synthetic reading log with 20 works per week for 20 weeks so every
+	// loaded period triggers fillStatsSlice fan-out for 15 unranked works.
+	var entries []backend.ReadingEntry
+	for w := range 20 {
+		day := now.AddDate(0, 0, -w*7)
+		for i := 1; i <= 20; i++ {
+			id := (w+1)*100 + i
+			entries = append(entries, backend.ReadingEntry{
+				Manga:   id,
+				Chapter: id * 10,
+				Started: day.Add(-time.Duration(i) * time.Minute),
+				Active:  5 * time.Minute,
+			})
+		}
+	}
+	log := buildStatsLog(entries, nil, now.Location())
+
+	var (
+		inFlight     atomic.Int32
+		peakInFlight atomic.Int32
+		rpcStarted   atomic.Int32
+		rpcCompleted atomic.Int32
+		rpcCanceled  atomic.Int32
+		weekSeq      atomic.Int32
+	)
+	updatePeak := func(cur int32) {
+		for {
+			prev := peakInFlight.Load()
+			if cur <= prev || peakInFlight.CompareAndSwap(prev, cur) {
+				return
+			}
+		}
+	}
+
+	stub := &statsSliceStubConn{
+		onStats: func(callCtx context.Context, q backend.StatsQuery) (backend.StatsReport, error) {
+			cur := inFlight.Add(1)
+			updatePeak(cur)
+			defer inFlight.Add(-1)
+			rpcStarted.Add(1)
+
+			delay := 5 * time.Millisecond
+			if q.MangaID > 0 {
+				delay = 25 * time.Millisecond
+			}
+			if err := sleepCtx(callCtx, delay); err != nil {
+				rpcCanceled.Add(1)
+				return backend.StatsReport{}, err
+			}
+			rpcCompleted.Add(1)
+			if q.MangaID > 0 {
+				return backend.StatsReport{Duration: 10 * time.Minute}, nil
+			}
+			n := int(weekSeq.Add(1))
+			top := make([]backend.StatsWork, 0, 5)
+			for i := 1; i <= 5; i++ {
+				id := n*100 + i
+				top = append(top, backend.StatsWork{
+					Manga:    backend.Manga{ID: id, Title: "ProbeStray " + strconv.Itoa(id), Cover: "/c/" + strconv.Itoa(id)},
+					Duration: time.Duration(30-i) * time.Minute,
+				})
+			}
+			return backend.StatsReport{UniquePages: 25, Top: top}, nil
+		},
+	}
+
+	h := newHarnessAt(t, "NONE", nil, "", nil, now)
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
+	var p *readStatsPage
+	act(func() {
+		stub.Conn = h.a.conn
+		h.a.conn = stub
+		p = &readStatsPage{
+			rng:      readstats.Week,
+			period:   readstats.Current(readstats.Week, now, book.First()),
+			placed:   true,
+			book:     book,
+			timed:    true,
+			loadedAt: now,
+			log:      log,
+		}
+		h.a.stats = p
+		h.a.goTo(sectionStats)
+		h.a.loadStatsSlice(p)
+	})()
+	h.tt.Frame()
+
+	// Warm up current week.
+	h.until("warmup", func() bool {
+		return p.slice() != nil && p.slice().loaded && p.slice().filled
+	})
+	rpcStarted.Store(0)
+	rpcCompleted.Store(0)
+	rpcCanceled.Store(0)
+	peakInFlight.Store(0)
+	baseGoroutines := runtime.NumGoroutine()
+	peakGoroutines := baseGoroutines
+
+	drainUI := func() {
+		fns, touched := h.take()
+		for _, fn := range fns {
+			fn()
+		}
+		if len(fns) > 0 {
+			touched()
+		}
+		h.tt.Frame()
+	}
+
+	// Rapidly step 10 weeks back, switch to Month, then leave stats page.
+	for range 10 {
+		act(func() { h.a.stepStats(p, -1) })()
+		time.Sleep(15 * time.Millisecond)
+		drainUI()
+		if g := runtime.NumGoroutine(); g > peakGoroutines {
+			peakGoroutines = g
+		}
+	}
+	act(func() { h.a.setStatsRange(p, readstats.Month) })()
+	time.Sleep(15 * time.Millisecond)
+	drainUI()
+	if g := runtime.NumGoroutine(); g > peakGoroutines {
+		peakGoroutines = g
+	}
+	// Leave stats page: readStatsView OnCleanup must cancel in-flight slice work.
+	act(func() { h.a.goTo(sectionLib) })()
+	drainUI()
+	// Wait for all in-flight RPCs and posted callbacks to settle.
+	deadline := time.Now().Add(5 * time.Second)
+	for (inFlight.Load() > 0 || h.a.inflight.Load() > 0) && time.Now().Before(deadline) {
+		drainUI()
+		time.Sleep(5 * time.Millisecond)
+	}
+	drainUI()
+
+	t.Logf("PROBE goroutinesDelta=+%d peakInFlight=%d rpcStarted=%d rpcCompleted=%d rpcCanceled=%d slices=%d activeStrays=%d straysMap=%d",
+		peakGoroutines-baseGoroutines,
+		peakInFlight.Load(),
+		rpcStarted.Load(),
+		rpcCompleted.Load(),
+		rpcCanceled.Load(),
+		len(p.slices),
+		len(h.a.activeStrayIDs()),
+		len(h.a.strays),
+	)
+
+	if rpcCanceled.Load() == 0 {
+		t.Errorf("expected canceled RPCs on rapid stepping/leave, got 0 (started=%d completed=%d)", rpcStarted.Load(), rpcCompleted.Load())
+	}
+	if len(p.slices) > 12 {
+		t.Errorf("len(p.slices)=%d exceeds bound 12", len(p.slices))
+	}
+	if peakInFlight.Load() > statsFillJobs+2 {
+		t.Errorf("peakInFlight=%d exceeded bounded concurrency %d", peakInFlight.Load(), statsFillJobs+2)
+	}
+}
+
+// When loadStatsBook's callback arrives after the user has left the stats page, it must not
+// start loadStatsSlice, fillStatsSlice, or loadStatsLog. Re-entering within the refresh
+// cooldown via openStats must recover all three without refetching the daily report.
+func TestStatsBookCallbackHiddenSkipsRequestsAndReenterRecovers(t *testing.T) {
+	defer func(n int) { statsTopAll = n }(statsTopAll)
+	statsTopAll = 1
+
+	now := time.Date(2026, 6, 17, 12, 0, 0, 0, time.UTC)
+	per0 := readstats.Current(readstats.Week, now, now.AddDate(0, 0, -14))
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	var (
+		bookStarted = make(chan struct{})
+		releaseBook = make(chan struct{})
+		bookCalls   atomic.Int32
+		sliceCalls  atomic.Int32
+		fillCalls   atomic.Int32
+		logCalls    atomic.Int32
+		histCalls   atomic.Int32
+	)
+	stub := &statsSliceStubConn{
+		onStats: func(_ context.Context, q backend.StatsQuery) (backend.StatsReport, error) {
+			if q.Since.IsZero() && q.Until.IsZero() {
+				if bookCalls.Add(1) == 1 {
+					close(bookStarted)
+					<-releaseBook
+				}
+				return backend.StatsReport{Days: []backend.StatsDay{
+					{Date: now, Duration: 25 * time.Minute, Chapters: 2, Pages: 30},
+					{Date: now.AddDate(0, 0, -7), Duration: 15 * time.Minute, Chapters: 1, Pages: 20},
+				}}, nil
+			}
+			if q.MangaID > 0 {
+				fillCalls.Add(1)
+				return backend.StatsReport{Duration: 9 * time.Minute}, nil
+			}
+			sliceCalls.Add(1)
+			return backend.StatsReport{
+				UniquePages: 18,
+				Top: []backend.StatsWork{{
+					Manga:    backend.Manga{ID: 1, Title: "Ranked 1"},
+					Duration: 25 * time.Minute,
+				}},
+			}, nil
+		},
+		onLog: func(_ context.Context, _ backend.ReadingLogQuery) (backend.Page[backend.ReadingEntry], error) {
+			logCalls.Add(1)
+			return backend.Page[backend.ReadingEntry]{Items: []backend.ReadingEntry{
+				{Manga: 1, Chapter: 10, Started: per0.Start.Add(time.Hour), Active: 25 * time.Minute},
+				{Manga: 2, Chapter: 20, Started: per0.Start.Add(2 * time.Hour), Active: 5 * time.Minute},
+			}}, nil
+		},
+		onHist: func(_ context.Context, _ backend.ReadsQuery) (backend.Page[backend.Read], error) {
+			histCalls.Add(1)
+			return backend.Page[backend.Read]{}, nil
+		},
+	}
+
+	posted := make(chan func(), 32)
+	a := &app{
+		conn:       stub,
+		sessionCtx: ctx,
+		now:        now,
+		screen:     screenMain,
+		section:    sectionStats,
+		post:       func(fn func()) { posted <- fn },
+	}
+	p := &readStatsPage{rng: readstats.Week}
+	a.stats = p
+
+	a.loadStatsBook(p)
+	select {
+	case <-bookStarted:
+	case <-time.After(time.Second):
+		t.Fatal("loadStatsBook did not start")
+	}
+
+	// Leave stats page before loadStatsBook's callback arrives.
+	a.goTo(sectionLib)
+	close(releaseBook)
+	waitPostedUntil(t, posted, "book callback applied while hidden", func() bool {
+		return !p.loading && p.book != nil
+	})
+	// Give any erroneously launched background goroutines a moment to start.
+	time.Sleep(30 * time.Millisecond)
+	drainPosted(posted)
+
+	if got := sliceCalls.Load(); got != 0 {
+		t.Fatalf("expected 0 loadStatsSlice calls while hidden, got %d", got)
+	}
+	if got := fillCalls.Load(); got != 0 {
+		t.Fatalf("expected 0 fillStatsSlice calls while hidden, got %d", got)
+	}
+	if got := logCalls.Load(); got != 0 {
+		t.Fatalf("expected 0 loadStatsLog (ReadingLog) calls while hidden, got %d", got)
+	}
+	if got := histCalls.Load(); got != 0 {
+		t.Fatalf("expected 0 loadStatsLog (History) calls while hidden, got %d", got)
+	}
+
+	// Re-enter stats page within 30s cooldown: openStats must recover slice, log, and fill
+	// without refetching the daily report.
+	a.goTo(sectionStats)
+	a.openStats()
+	waitPostedUntil(t, posted, "recovered slice, log, and fill on re-enter", func() bool {
+		sl := p.slice()
+		return sl != nil && sl.loaded && sl.filled && p.log != nil && p.log.log != nil
+	})
+	if got := bookCalls.Load(); got != 1 {
+		t.Fatalf("expected 1 book call within cooldown, got %d", got)
+	}
+	if got := sliceCalls.Load(); got != 1 {
+		t.Fatalf("expected 1 recovered slice call, got %d", got)
+	}
+	if got := logCalls.Load(); got != 1 {
+		t.Fatalf("expected 1 recovered log call, got %d", got)
+	}
+	if got := fillCalls.Load(); got != 1 {
+		t.Fatalf("expected 1 recovered fill call, got %d", got)
+	}
+
+	// Also verify empty section (a.section == "") is not treated as visible for loadStatsLog -> fillStatsSlice.
+	a.section = ""
+	sl := p.slice()
+	sl.filled, sl.more = false, nil
+	fillBefore := fillCalls.Load()
+	a.loadStatsLog(p, p.sig)
+	waitPostedUntil(t, posted, "loadStatsLog applied with empty section", func() bool {
+		return !p.log.loading
+	})
+	time.Sleep(30 * time.Millisecond)
+	drainPosted(posted)
+	if got := fillCalls.Load(); got != fillBefore {
+		t.Fatalf("expected no fillStatsSlice when a.section is empty, got %d new calls", got-fillBefore)
+	}
+}
+
+// Refreshing the daily report via loadStatsBook must not prune strays (or evict their covers)
+// before the replacement ranking is written, nor when the replacement ranking fails or is canceled.
+func TestStatsBookRefreshDefersPruneStraysUntilNewSliceWrites(t *testing.T) {
+	now := time.Date(2026, 6, 17, 12, 0, 0, 0, time.UTC)
+	book := syntheticStatsBook(now, 4)
+
+	newFixture := func(t *testing.T, onSlice func(ctx context.Context, q backend.StatsQuery) (backend.StatsReport, error)) (*app, *readStatsPage, *manga, *ui.Bitmap, *manga, *ui.Bitmap, chan func()) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+
+		stub := &statsSliceStubConn{
+			onStats: func(callCtx context.Context, q backend.StatsQuery) (backend.StatsReport, error) {
+				if q.Since.IsZero() && q.Until.IsZero() {
+					return backend.StatsReport{Days: []backend.StatsDay{
+						{Date: now, Duration: 25 * time.Minute, Chapters: 2, Pages: 30},
+					}}, nil
+				}
+				return onSlice(callCtx, q)
+			},
+		}
+		posted := make(chan func(), 32)
+		stayBmp := &ui.Bitmap{}
+		goneBmp := &ui.Bitmap{}
+		stay := &manga{id: 501, title: "Stay Stray", path: "/c/501", image: stayBmp}
+		gone := &manga{id: 502, title: "Gone Stray", path: "/c/502", image: goneBmp}
+		a := &app{
+			conn:       stub,
+			sessionCtx: ctx,
+			now:        now,
+			screen:     screenMain,
+			section:    sectionStats,
+			post:       func(fn func()) { posted <- fn },
+			strays:     map[int]*manga{501: stay, 502: gone},
+			covers: map[*ui.Bitmap]*coverUse{
+				stayBmp: {bytes: 1024},
+				goneBmp: {bytes: 1024},
+			},
+			coverBytes: 2048,
+		}
+		per := readstats.Current(readstats.Week, now, book.First())
+		p := &readStatsPage{
+			rng:    readstats.Week,
+			period: per,
+			placed: true,
+			book:   book,
+			timed:  true,
+			slices: map[statsSpan]*statsSlice{
+				{readstats.Week, per.Start.Unix()}: {
+					per:    per,
+					loaded: true,
+					all:    []statsRank{{m: stay, duration: 20 * time.Minute}, {m: gone, duration: 10 * time.Minute}},
+					top:    []statsRank{{m: stay, duration: 20 * time.Minute}, {m: gone, duration: 10 * time.Minute}},
+				},
+			},
+		}
+		a.stats = p
+		return a, p, stay, stayBmp, gone, goneBmp, posted
+	}
+
+	t.Run("prunes_only_after_new_ranking_written", func(t *testing.T) {
+		sliceStarted := make(chan struct{})
+		releaseSlice := make(chan struct{})
+		a, p, stay, stayBmp, _, goneBmp, posted := newFixture(t, func(_ context.Context, _ backend.StatsQuery) (backend.StatsReport, error) {
+			close(sliceStarted)
+			<-releaseSlice
+			return backend.StatsReport{
+				UniquePages: 12,
+				Top: []backend.StatsWork{{
+					Manga:    backend.Manga{ID: 501, Title: "Stay Stray", Cover: "/c/501"},
+					Duration: 22 * time.Minute,
+				}},
+			}, nil
+		})
+
+		a.loadStatsBook(p)
+		waitPostedUntil(t, posted, "book callback applied", func() bool {
+			return !p.loading && p.slice() != nil && p.slice().loading
+		})
+		select {
+		case <-sliceStarted:
+		case <-time.After(time.Second):
+			close(releaseSlice)
+			t.Fatal("replacement loadStatsSlice did not start")
+		}
+
+		// Before the new ranking arrives, neither the still-ranked stray nor its cover may be evicted.
+		if a.strays[501] != stay {
+			close(releaseSlice)
+			t.Fatalf("stray 501 was pruned prematurely while new ranking was in flight")
+		}
+		if a.covers[stayBmp] == nil {
+			close(releaseSlice)
+			t.Fatalf("cover bitmap for stray 501 was evicted prematurely while new ranking was in flight")
+		}
+
+		// Once the new ranking arrives with 501 (and without 502), 501 and its cover are kept while 502 is pruned.
+		close(releaseSlice)
+		waitPostedUntil(t, posted, "new ranking written", func() bool {
+			return p.slice() != nil && p.slice().loaded
+		})
+		if a.strays[501] != stay || stay.image != stayBmp || a.covers[stayBmp] == nil {
+			t.Fatalf("still-ranked stray 501 or its cover was not preserved across refresh: stray=%p image=%p cover=%v",
+				a.strays[501], stay.image, a.covers[stayBmp])
+		}
+		if a.strays[502] != nil || a.covers[goneBmp] != nil {
+			t.Fatalf("dropped stray 502 should be pruned after new ranking writes: stray=%v cover=%v",
+				a.strays[502], a.covers[goneBmp])
+		}
+	})
+
+	t.Run("does_not_prune_on_slice_error", func(t *testing.T) {
+		a, p, stay, stayBmp, _, _, posted := newFixture(t, func(_ context.Context, _ backend.StatsQuery) (backend.StatsReport, error) {
+			return backend.StatsReport{}, context.DeadlineExceeded
+		})
+
+		a.loadStatsBook(p)
+		waitPostedUntil(t, posted, "replacement slice error", func() bool {
+			return !p.loading && p.slice() != nil && p.slice().err != nil
+		})
+		if a.strays[501] != stay || a.covers[stayBmp] == nil {
+			t.Fatalf("stray 501 or its cover was pruned despite replacement ranking error: stray=%p cover=%v",
+				a.strays[501], a.covers[stayBmp])
+		}
+	})
+
+	t.Run("does_not_prune_on_slice_cancel", func(t *testing.T) {
+		sliceStarted := make(chan struct{})
+		a, p, stay, stayBmp, _, _, posted := newFixture(t, func(callCtx context.Context, _ backend.StatsQuery) (backend.StatsReport, error) {
+			close(sliceStarted)
+			<-callCtx.Done()
+			return backend.StatsReport{}, callCtx.Err()
+		})
+
+		a.loadStatsBook(p)
+		waitPostedUntil(t, posted, "book callback applied", func() bool {
+			return !p.loading && p.slice() != nil && p.slice().loading
+		})
+		select {
+		case <-sliceStarted:
+		case <-time.After(time.Second):
+			t.Fatal("replacement loadStatsSlice did not start")
+		}
+		p.cancelSlice()
+		waitPostedUntil(t, posted, "canceled replacement slice removed", func() bool {
+			return p.slice() == nil
+		})
+		if a.strays[501] != stay || a.covers[stayBmp] == nil {
+			t.Fatalf("stray 501 or its cover was pruned despite replacement ranking cancel: stray=%p cover=%v",
+				a.strays[501], a.covers[stayBmp])
+		}
+	})
 }

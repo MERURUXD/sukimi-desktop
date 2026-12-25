@@ -48,6 +48,7 @@ type migrationPreview struct {
 	downloaded      []int
 	tracks          int
 	later, favorite bool
+	serverMarks     bool
 }
 
 type migrationText func(locales.Messages) string
@@ -189,7 +190,7 @@ func (a *app) prepareMigration(from, to int) *migrationState {
 			if err == nil {
 				p = makeMigrationPreview(old, target)
 				if marks, markErr := readMigrationMarks(ctx, s, pair); markErr == nil {
-					p.later, p.favorite = marks.later, marks.favorite
+					p.later, p.favorite, p.serverMarks = marks.later, marks.favorite, marks.serverMarks
 				}
 				if n, trackErr := countMigrationTracks(ctx, s, pair); trackErr == nil {
 					p.tracks = n
