@@ -893,8 +893,8 @@ func (a *app) mainView() {
 			}
 		})
 		a.windowChrome()
-		a.backHint(root, sideRoom, a.backTarget, a.shownDetail) // Slides out from under the sidebar.
-		a.sidebar()                                             // Keep the sidebar above the drag strip so Settings Back remains clickable; empty space can still drag the window.
+		root.OnScroll(a.backHint(sideRoom, a.backTarget, a.shownDetail)) // Slides out from under the sidebar.
+		a.sidebar()                                                      // Keep the sidebar above the drag strip so Settings Back remains clickable; empty space can still drag the window.
 		ui.DynamicOn(pane, func(p paneKey) {
 			from := barFrom.next(p)
 			if p.detail != nil {

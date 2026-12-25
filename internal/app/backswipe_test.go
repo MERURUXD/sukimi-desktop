@@ -142,6 +142,139 @@ func TestBackHintNeedsSystemGesture(t *testing.T) {
 	}
 }
 
+func TestStripSwipeLeavesReader(t *testing.T) {
+	h := readerHarness(t, "strip", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.a.shell.swipesBack = func() bool { return true }
+	r := h.a.reader
+	h.until("first image", func() bool { return r.pages[0].image != nil && h.a.motion == nil })
+
+	h.fingers(0, 120, 5)
+	h.wantHint("scrolling", false, false)
+	h.lift()
+	h.fingers(-90, 0, 6)
+	h.wantHint("swiping back", true, true)
+	h.end(ui.ScrollCanceled)
+	h.tt.Advance(backHintOut + 100*time.Millisecond)
+
+	// An open settings panel keeps the reader where it is.
+	act(func() { r.pop = popSettings })()
+	h.fingers(-90, 0, 6)
+	h.wantHint("with a panel open", false, false)
+	h.lift()
+	h.tt.Key(0, ui.KeyBack)
+	if h.a.motion != nil || h.a.screen != screenReader {
+		t.Fatal("the swipe left the reader from under a panel")
+	}
+	act(func() { r.pop = popNone })()
+
+	h.fingers(-90, 0, 6)
+	h.lift()
+	h.tt.Key(0, ui.KeyBack)
+	h.until("details", func() bool { return h.a.screen == screenMain && h.a.motion == nil })
+}
+
+// Pulling down at the end of the last chapter opens completion, and scrolling up there returns. A sideways swipe does neither, and leaves from both.
+func TestStripSwipeAtTheEnd(t *testing.T) {
+	h := readerHarness(t, "strip", 2, "第 3 话")
+	h.a.shell.swipesBack = func() bool { return true }
+	r := h.a.reader
+	h.stripToEnd()
+	h.until("pull-down hint at the end", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
+	h.stripToEnd()
+	h.fingers(-90, 20, 6)
+	h.wantHint("at the end", true, true)
+	if r.pull.Peek() != 0 {
+		t.Error("a sideways swipe pulled the end")
+	}
+	h.end(ui.ScrollCanceled)
+	h.tt.Advance(backHintOut + 100*time.Millisecond)
+	for range 20 {
+		if r.end == nil {
+			h.tt.Scroll(swipeAt, 0, 60)
+		}
+	}
+	h.until("completion screen", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) })
+	h.fingers(-90, -20, 6)
+	h.wantHint("on the completion screen", true, true)
+	if r.end == nil {
+		t.Fatal("a sideways swipe returned to the last page")
+	}
+	h.lift()
+	h.tt.Key(0, ui.KeyBack)
+	h.until("details", func() bool { return h.a.screen == screenMain })
+}
+
+func TestPagedReaderIgnoresBackKey(t *testing.T) {
+	h, _ := swipeReader(t, "ltr")
+	h.a.shell.swipesBack = func() bool { return true }
+	h.fingers(-90, 0, 6)
+	h.wantHint("turning a page", false, false)
+	h.lift()
+	h.tt.Key(0, ui.KeyBack)
+	if h.a.motion != nil && h.a.motion.exit {
+		t.Fatal("going back left the paged reader")
+	}
+}
+
+// SUKIMI_STRIP_VIDEO names a directory to record a swipe out of the strip reader. It needs ffmpeg.
+func TestStripSwipeVideo(t *testing.T) {
+	dir := os.Getenv("SUKIMI_STRIP_VIDEO")
+	if dir == "" {
+		t.Skip("set SUKIMI_STRIP_VIDEO to record leaving the strip reader")
+	}
+	useGlassStyle(t, glassRegular)
+	fullGlass(t)
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters = 3
+	work := "虚构作品 2"
+	if useDemoData(h.fake, os.Getenv("SUKIMI_DEMO_DATA")) == nil {
+		work = "超时空打工姬！"
+	}
+	h.a.cfg.Reading = "strip"
+	h.a.shell.swipesBack = func() bool { return true }
+	h.tt.Resize(900, 640)
+	h.connect()
+	h.openReader(work, "第 2 话")
+	h.until("page image", func() bool {
+		r := h.a.reader
+		return r != nil && len(r.pages) > 0 && r.pages[r.index].image != nil
+	})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.tt.Advance(4 * time.Second)
+	h.tt.MoveTo(swipeAt)
+	h.tt.Advance(4 * time.Second)
+	frames, n := t.TempDir(), 0
+	shoot := func(count int, dx float32) {
+		for range count {
+			if dx != 0 {
+				h.fingers(dx, 0, 2) // Two 16 ms steps for each video frame.
+			} else {
+				h.tt.Frame()
+				h.tt.Frame()
+			}
+			h.drain("frame", func() bool { return true })
+			writePNG(t, filepath.Join(frames, fmt.Sprintf("%04d.png", n)), h.tt.Image())
+			n++
+		}
+	}
+	shoot(6, 0)
+	shoot(8, -5)
+	shoot(5, 0)
+	h.end(ui.ScrollCanceled)
+	shoot(14, 0)
+	shoot(12, -7)
+	shoot(7, 0)
+	h.lift()
+	h.tt.Key(0, ui.KeyBack)
+	shoot(30, 0)
+	out, err := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", "31.25", "-i", filepath.Join(frames, "%04d.png"),
+		"-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", filepath.Join(dir, "strip-leave.mp4")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("ffmpeg: %v: %s", err, out)
+	}
+}
+
 // SUKIMI_BACK_VIDEO names a directory to record a swipe let go short, one that returns, and one that goes back.
 // Set SUKIMI_DEMO_DATA to the demo assets for real covers.
 func TestBackHintVideo(t *testing.T) {

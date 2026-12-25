@@ -75,9 +75,10 @@ var (
 	backHintLeave  = ui.Animation{Duration: backHintOut, Ease: kitEaseOut}
 )
 
-// backHint watches root for a swipe back and slides a chevron out from left as the fingers move.
-// It fills with the accent once lifting goes back, and empties again if the fingers return. target is nil where there is no page to go back to. work returns the detail whose cover colors the page, or nil for the theme accent.
-func (a *app) backHint(root ui.Element, left float32, target func() func(), work func() *detail) {
+// backHint slides a chevron out from left as a swipe back moves. It fills with the accent once lifting goes back, and empties again
+// if the fingers return. target is nil where there is nothing to go back to. work returns the detail whose cover colors the page,
+// or nil for the theme accent. Give the returned function to OnScroll of the element that spans the page.
+func (a *app) backHint(left float32, target func() func(), work func() *detail) func(ui.ScrollEvent) bool {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	var swipe backSwipe
@@ -129,7 +130,7 @@ func (a *app) backHint(root ui.Element, left float32, target func() func(), work
 		})
 	}
 
-	root.OnScroll(func(ev ui.ScrollEvent) bool {
+	watch := func(ev ui.ScrollEvent) bool {
 		if a.shell.swipesBack == nil {
 			return false
 		}
@@ -148,9 +149,11 @@ func (a *app) backHint(root ui.Element, left float32, target func() func(), work
 			seen.Animate(min(p*1.6, 1), fade(90*time.Millisecond))
 		}
 		return false
-	})
+	}
 
-	ui.Show(shown.Get, func() {
+	// The reader's exit animation starts from a snapshot of the page, which must not carry the hint along.
+	leaving := live(func() bool { return a.motion != nil && a.motion.exit })
+	ui.Show(func() bool { return shown.Get() && !leaving() }, func() {
 		reduce := kitPrefs().ReduceMotion
 		accent, on := t.Accent, t.AccentText
 		if d := work(); d != nil {
@@ -182,4 +185,5 @@ func (a *app) backHint(root ui.Element, left float32, target func() func(), work
 			})
 		})
 	})
+	return watch
 }
