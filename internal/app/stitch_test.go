@@ -1,0 +1,551 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"image/color"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
+	"github.com/egoist/mygo/ui"
+)
+
+func encodeImagePNG(t *testing.T, img image.Image) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode PNG: %v", err)
+	}
+	return buf.Bytes()
+}
+
+// syntheticSplitSpreadPNG creates two PNG halves of one continuous halftone/diagonal spread.
+// Optional white margins on top/bottom and outer edges test unified auto-crop behavior.
+func syntheticSplitSpreadPNG(t *testing.T, halfW, h, topMargin, outerRightMargin int, rtl bool) (first, second []byte) {
+	t.Helper()
+	fullW := halfW * 2
+	full := image.NewRGBA(image.Rect(0, 0, fullW, h))
+	for y := range h {
+		for x := range fullW {
+			if y < topMargin || y >= h-topMargin || x >= fullW-outerRightMargin {
+				full.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
+				continue
+			}
+			v := 115.0 + 85.0*math.Sin(float64(y)/18.0+float64(x)/40.0)
+			if (x/2+y/2)%2 == 0 {
+				v += 24
+			} else {
+				v -= 24
+			}
+			u := uint8(max(0, min(255, math.Round(v))))
+			full.SetRGBA(x, y, color.RGBA{u, u, u, 255})
+		}
+	}
+	left := image.NewRGBA(image.Rect(0, 0, halfW, h))
+	right := image.NewRGBA(image.Rect(0, 0, halfW, h))
+	for y := range h {
+		for x := range halfW {
+			left.SetRGBA(x, y, full.RGBAAt(x, y))
+			right.SetRGBA(x, y, full.RGBAAt(halfW+x, y))
+		}
+	}
+	if rtl {
+		return encodeImagePNG(t, right), encodeImagePNG(t, left)
+	}
+	return encodeImagePNG(t, left), encodeImagePNG(t, right)
+}
+
+// syntheticDistinctPagePNG makes an ordinary manga page whose inner/outer borders do not match other pages.
+func syntheticDistinctPagePNG(t *testing.T, w, h, seed int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			// White outer margin + distinct block pattern inside.
+			if x < 12 || x >= w-12 || y < 12 || y >= h-12 {
+				img.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
+				continue
+			}
+			v := uint8(40 + ((seed*53 + y/20*37) % 170))
+			img.SetRGBA(x, y, color.RGBA{v, v, v, 255})
+		}
+	}
+	return encodeImagePNG(t, img)
+}
+
+func TestSpreadsStitchedKeepsSplitSpreadTogether(t *testing.T) {
+	ps := make([]page, 6)
+	for i := range ps {
+		ps[i] = page{step: 0, num: i, orig: 0.7}
+	}
+	stitch := func(i int) bool { return i == 2 }
+
+	// With offset=true, page 0 is alone; page 1 must also stand alone so (2, 3) stays intact.
+	got := chapterSpreadsStitched(ps, true, true, stitch, 0)
+	want := [][]int{{0}, {1}, {2, 3}, {4, 5}}
+	if !slices.EqualFunc(got, want, slices.Equal) {
+		t.Fatalf("chapterSpreadsStitched = %v, want %v", got, want)
+	}
+
+	// Turning backward from [4, 5] lands on [2, 3], then [1], never splitting [2, 3].
+	if prev := prevOfStitched(ps, true, true, stitch, []int{4, 5}); !slices.Equal(prev, []int{2, 3}) {
+		t.Errorf("prevOf [4 5] = %v, want [2 3]", prev)
+	}
+	if prev := prevOfStitched(ps, true, true, stitch, []int{2, 3}); !slices.Equal(prev, []int{1}) {
+		t.Errorf("prevOf [2 3] = %v, want [1]", prev)
+	}
+
+	// Provisional pin [1, 2] is invalidated once (2, 3) is confirmed stitched.
+	if sp := pickSpreadStitched(ps, true, true, stitch, 2, []int{1, 2}); !slices.Equal(sp, []int{2, 3}) {
+		t.Errorf("pickSpread(i=2, pin=[1 2]) = %v, want [2 3]", sp)
+	}
+	if sp := pickSpreadStitched(ps, true, true, stitch, 1, []int{1, 2}); !slices.Equal(sp, []int{1}) {
+		t.Errorf("pickSpread(i=1, pin=[1 2]) = %v, want [1]", sp)
+	}
+	if sp := pickSpreadStitched(ps, true, true, stitch, 2, []int{2}); !slices.Equal(sp, []int{2, 3}) {
+		t.Errorf("pickSpread(i=2, pin=[2]) = %v, want [2 3]", sp)
+	}
+
+	// Confirmed stitch at page 0 overrides offsetFirst so the opening spread is never split.
+	stitch0 := func(i int) bool { return i == 0 }
+	got0 := chapterSpreadsStitched(ps[:4], true, true, stitch0, 0)
+	want0 := [][]int{{0, 1}, {2, 3}}
+	if !slices.EqualFunc(got0, want0, slices.Equal) {
+		t.Fatalf("chapterSpreadsStitched(stitch0) = %v, want %v", got0, want0)
+	}
+
+	// Edge case: two stitched spreads separated by a single narrow page -> [0,1], [2], [3,4].
+	narrowMid := func(i int) bool { return i == 0 || i == 3 }
+	gotMid := chapterSpreadsStitched(ps[:5], true, false, narrowMid, 0)
+	wantMid := [][]int{{0, 1}, {2}, {3, 4}}
+	if !slices.EqualFunc(gotMid, wantMid, slices.Equal) {
+		t.Fatalf("two stitched spreads around one narrow page = %v, want %v", gotMid, wantMid)
+	}
+	if prev := prevOfStitched(ps[:5], true, false, narrowMid, []int{3, 4}); !slices.Equal(prev, []int{2}) {
+		t.Errorf("prevOf [3 4] = %v, want [2]", prev)
+	}
+	if prev := prevOfStitched(ps[:5], true, false, narrowMid, []int{2}); !slices.Equal(prev, []int{0, 1}) {
+		t.Errorf("prevOf [2] = %v, want [0 1]", prev)
+	}
+
+	// Edge case: earlier stitch adjusts parity, and a later odd-gap stitch still stays intact.
+	ps9 := make([]page, 9)
+	for i := range ps9 {
+		ps9[i] = page{step: 0, num: i, orig: 0.7}
+	}
+	twoOdd := func(i int) bool { return i == 2 || i == 7 }
+	gotOdd := chapterSpreadsStitched(ps9, true, true, twoOdd, 0)
+	wantOdd := [][]int{{0}, {1}, {2, 3}, {4, 5}, {6}, {7, 8}}
+	if !slices.EqualFunc(gotOdd, wantOdd, slices.Equal) {
+		t.Fatalf("two odd-gap stitches = %v, want %v", gotOdd, wantOdd)
+	}
+}
+
+func TestReaderStitchAutoPairsAndMergesCrop(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.cacheRoot = t.TempDir()
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 6
+	h.a.cfg.Reading = "rtl"
+	h.a.cfg.ReaderDouble = true
+	h.a.cfg.ReaderOffset = "on"
+	h.a.cfg.ReaderStitch = true
+	h.a.cfg.ReaderCrop = true
+
+	const halfW, pageH = 160, 240
+	// Asymmetric outer right white margin (24px) + top/bottom white margin (24px):
+	// Route A crops the merged 320x240 spread once, keeping both halves aligned and inner seam untouched.
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 24, 24, true)
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1
+		case 3:
+			return s2
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话")
+	h.until("preload pages decoded and seam detected", func() bool {
+		r := h.a.reader
+		return h.a.screen == screenReader && r != nil && len(r.pages) == 6 && r.stitchedAt(2)
+	})
+
+	r := h.a.reader
+	if got := r.spread(); !slices.Equal(got, []int{0}) {
+		t.Fatalf("initial spread = %v, want [0]", got)
+	}
+
+	// Turn forward: page 1 must stand alone so split spread (2, 3) stays intact, and a toast explains why.
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Frame()
+	if got := r.spread(); !slices.Equal(got, []int{1}) {
+		t.Fatalf("spread after first turn = %v, want [1] (must not steal page 2 from stitched spread)", got)
+	}
+	wantToast := zh.ReaderStitchSoloBefore(3, 4)
+	h.until("solo-before-stitch toast shown", func() bool { return h.tt.HasText(wantToast) })
+	h.tt.Advance(crossStay + time.Second)
+	h.until("stitch toast dismissed after crossStay", func() bool { return !h.tt.HasText(wantToast) })
+
+	// Turn forward again: lands on stitched spread [2, 3] with merged bitmap ready.
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("merged stitched bitmap ready", func() bool {
+		return r.readyStitched([]int{2, 3}) != nil
+	})
+	h.tt.Frame()
+
+	if got := r.spread(); !slices.Equal(got, []int{2, 3}) {
+		t.Fatalf("spread after second turn = %v, want [2 3]", got)
+	}
+	e := r.readyStitched([]int{2, 3})
+	if e == nil || e.image == nil {
+		t.Fatalf("expected ready stitched entry for [2 3]")
+	}
+	// Unified crop trims top/bottom (24px each -> ~192px + margin) and outer right (24px -> ~296px + margin).
+	if e.w >= halfW*2-8 || e.h >= pageH-8 {
+		t.Errorf("expected unified auto-crop to trim outer/top/bottom margins, got %dx%d from %dx%d", e.w, e.h, halfW*2, pageH)
+	}
+	if e.w <= halfW*2-48 || e.h <= pageH-72 {
+		t.Errorf("unified auto-crop trimmed too aggressively: got %dx%d", e.w, e.h)
+	}
+
+	// Verify per-page hit testing still resolves both halves of the unified stitched spread (RTL: left=P3, right=P2).
+	b2, ok2 := r.pageBounds(r.key(r.pages[2]))
+	b3, ok3 := r.pageBounds(r.key(r.pages[3]))
+	if !ok2 || !ok3 {
+		t.Fatalf("expected tracked bounds for both halves of stitched spread: ok2=%v ok3=%v", ok2, ok3)
+	}
+	if !(b3.X < b2.X) {
+		t.Errorf("RTL stitched bounds should place page 3 left of page 2: b3=%+v b2=%+v", b3, b2)
+	}
+	if hit := r.pageAt(ui.Point{X: b3.X + b3.W/2, Y: b3.Y + b3.H/2}); hit != 3 {
+		t.Errorf("hit left half = page %d, want 3", hit)
+	}
+	if hit := r.pageAt(ui.Point{X: b2.X + b2.W/2, Y: b2.Y + b2.H/2}); hit != 2 {
+		t.Errorf("hit right half = page %d, want 2", hit)
+	}
+
+	// Turning backward returns to [1], never splitting [2, 3].
+	h.a.turn(-1)
+	h.tt.Frame()
+	if got := r.spread(); !slices.Equal(got, []int{1}) {
+		t.Errorf("spread after turning back = %v, want [1]", got)
+	}
+}
+
+type recordingUpscaleRunner struct {
+	mu      sync.Mutex
+	sizes   [][2]int
+	keys    []string
+	scale   int
+	returns map[string]int
+}
+
+func (r *recordingUpscaleRunner) RunBatch(_ context.Context, _ upscale.ModelID, items []upscale.BatchInput) (map[string]image.Image, error) {
+	res := make(map[string]image.Image, len(items))
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.returns == nil {
+		r.returns = make(map[string]int)
+	}
+	sc := max(1, r.scale)
+	for _, it := range items {
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(it.Data))
+		if err != nil {
+			return nil, err
+		}
+		r.sizes = append(r.sizes, [2]int{cfg.Width, cfg.Height})
+		r.keys = append(r.keys, it.ID)
+		r.returns[it.ID]++
+		res[it.ID] = solidImage(cfg.Width*sc, cfg.Height*sc, color.RGBA{90, 140, 210, 255})
+	}
+	return res, nil
+}
+
+func TestReaderStitchUnifiedUpscaleRouteA(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.cacheRoot = t.TempDir()
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 6
+	h.a.cfg.Reading = "rtl"
+	h.a.cfg.ReaderDouble = true
+	h.a.cfg.ReaderOffset = "on"
+	h.a.cfg.ReaderStitch = true
+	h.a.cfg.ReaderEnhance = enhanceAI
+
+	installFakeEngines(t, h.a, t.TempDir())
+	runner := &recordingUpscaleRunner{scale: 2}
+	h.a.upscale.runner = runner
+
+	const halfW, pageH = 120, 180
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1
+		case 3:
+			return s2
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话")
+	h.until("seam detected", func() bool {
+		return h.a.reader != nil && h.a.reader.stitchedAt(2)
+	})
+
+	// Navigate to stitched spread [2, 3].
+	h.a.turn(1) // [1]
+	h.a.turn(1) // [2, 3]
+	h.until("stitched spread upscaled as one image", func() bool {
+		e := h.a.reader.stitchedEntryFor([]int{2, 3})
+		return e != nil && e.upscaleDone && e.upscaled != nil
+	})
+
+	e := h.a.reader.stitchedEntryFor([]int{2, 3})
+	uw, uh := e.upscaled.Size()
+	if uw != halfW*4 || uh != pageH*2 {
+		t.Fatalf("upscaled stitched size = %dx%d, want %dx%d", uw, uh, halfW*4, pageH*2)
+	}
+
+	// Verify the runner received the joined 240x180 input for the stitched key.
+	runner.mu.Lock()
+	sawJoined := slices.Contains(runner.sizes, [2]int{halfW * 2, pageH})
+	callsBeforeRelook := runner.returns[e.upscaleKey]
+	runner.mu.Unlock()
+	if !sawJoined {
+		t.Fatalf("expected upscale runner to receive joined %dx%d input, saw %v", halfW*2, pageH, runner.sizes)
+	}
+	if callsBeforeRelook != 1 {
+		t.Fatalf("expected 1 inference call for stitched key, got %d", callsBeforeRelook)
+	}
+
+	// Reader upscale status reflects the stitched entry.
+	if status := h.a.readerUpscaleStatus(zh); status != zh.ReaderUpscaleStatusDone(upscaleModelLabel(zh, e.upscaleDecision.Model)) {
+		t.Errorf("readerUpscaleStatus = %q, want done status", status)
+	}
+
+	// Enabling a filter reprocesses the cached/unsaved upscaled output without triggering new inference.
+	act(func() { h.a.setFilters(80, 0, false, false) })()
+	h.until("stitched spread relooked with brightness filter", func() bool {
+		cur := h.a.reader.stitchedEntryFor([]int{2, 3})
+		return cur != nil && cur.upscaled != nil && cur.upscaleLook.bright == 80
+	})
+	runner.mu.Lock()
+	callsAfterRelook := runner.returns[e.upscaleKey]
+	runner.mu.Unlock()
+	if callsAfterRelook != 1 {
+		t.Errorf("filter change re-ran inference for stitched spread: calls=%d, want 1", callsAfterRelook)
+	}
+
+	// Turning stitching off clears merged entries and restores standard offset pairing.
+	act(func() { h.a.setStitch(false) })()
+	h.tt.Frame()
+	if len(h.a.reader.stitched) != 0 {
+		t.Errorf("expected stitched entries cleared when stitching disabled, got %d", len(h.a.reader.stitched))
+	}
+	if got := h.a.reader.spread(); !slices.Equal(got, []int{1, 2}) {
+		t.Errorf("spread after disabling stitch at index 2 = %v, want [1 2]", got)
+	}
+}
+
+func TestReaderStitchSettingInSettingsAndPanel(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(float32(1200), float32(2400))
+	act(func() { h.a.cfg.ReaderDouble = false; h.a.cfg.ReaderStitch = false })()
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+
+	openSettingsTab(h, "read")
+	why := zh.SettingsNeedsOn(zh.SettingsDoublePage())
+	h.until("stitch setting shown", func() bool { return h.tt.HasText(zh.SettingsStitchSpreads()) })
+	hoverRow(h, zh.SettingsStitchSpreads())
+	h.tt.Advance(2 * time.Second)
+	if !h.tt.HasText(why) {
+		t.Fatalf("disabled stitch setting gave no reason on hover; UI: %q", h.tt.Texts())
+	}
+
+	act(func() { h.a.cfg.ReaderDouble = true })()
+	h.tt.MoveTo(ui.Point{X: 0, Y: 0})
+	h.tt.Advance(time.Second)
+	hoverRow(h, zh.SettingsStitchSpreads())
+	h.tt.Advance(2 * time.Second)
+	if h.tt.HasText(why) {
+		t.Errorf("stitch setting still reports double page disabled after enabling it")
+	}
+}
+
+func TestReaderStitchLiveAsyncRepinShowsToast(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 6
+	h.a.cfg.Reading = "rtl"
+	h.a.cfg.ReaderDouble = true
+	h.a.cfg.ReaderOffset = "on"
+	h.a.cfg.ReaderStitch = true
+
+	const halfW, pageH = 160, 240
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+	releaseP3 := make(chan struct{})
+	var releaseOnce sync.Once
+	unlockP3 := func() { releaseOnce.Do(func() { close(releaseP3) }) }
+	defer unlockP3()
+
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1
+		case 3:
+			<-releaseP3
+			return s2
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话")
+	h.until("page 0..2 loaded while page 3 is held", func() bool {
+		r := h.a.reader
+		return h.a.screen == screenReader && r != nil && len(r.pages) == 6 &&
+			r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil
+	})
+
+	// Turn to page 1 while page 3 is still in flight -> provisional spread [1, 2].
+	h.a.turn(1)
+	h.tt.Frame()
+	r := h.a.reader
+	if got := r.spread(); !slices.Equal(got, []int{1, 2}) {
+		t.Fatalf("provisional spread before page 3 arrives = %v, want [1 2]", got)
+	}
+
+	// Release page 3: (2, 3) stitches -> visible spread shifts live from [1, 2] to [1] with a toast.
+	unlockP3()
+	h.until("live repin to [1] after page 3 stitches with page 2", func() bool {
+		return slices.Equal(r.spread(), []int{1})
+	})
+	h.tt.Frame()
+
+	want := zh.ReaderStitchAdjusted(3, 4)
+	if !h.tt.HasText(want) {
+		t.Fatalf("expected live repin toast %q, UI texts: %q", want, h.tt.Texts())
+	}
+	h.tt.Advance(crossStay + time.Second)
+	if h.tt.HasText(want) {
+		t.Errorf("live repin toast did not dismiss after crossStay")
+	}
+}
+
+// TestReaderStitchShots exports Before/After offscreen reader captures when SUKIMI_STITCH_SHOTS is set.
+func TestReaderStitchShots(t *testing.T) {
+	dir := os.Getenv("SUKIMI_STITCH_SHOTS")
+	if dir == "" {
+		t.Skip("run only when exporting stitch reader screenshots")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const halfW, pageH = 360, 520
+	// Build a visually unmistakable synthetic spread: a large dark circle & diagonal stripes centered across the seam.
+	full := image.NewRGBA(image.Rect(0, 0, halfW*2, pageH))
+	cx, cy := float64(halfW), float64(pageH)/2
+	for y := range pageH {
+		for x := range halfW * 2 {
+			dx, dy := float64(x)-cx, float64(y)-cy
+			dist := math.Hypot(dx, dy)
+			v := 228.0 - 20.0*math.Sin(float64(y)/24.0+float64(x)/48.0)
+			if dist < 170 {
+				v = 72.0 + 42.0*math.Cos(dist/14.0)
+			}
+			if math.Abs(dist-170) < 6 {
+				v = 24
+			}
+			if (x/2+y/2)%2 == 0 {
+				v += 10
+			} else {
+				v -= 10
+			}
+			u := uint8(max(0, min(255, math.Round(v))))
+			full.SetRGBA(x, y, color.RGBA{u, u, u, 255})
+		}
+	}
+	left := image.NewRGBA(image.Rect(0, 0, halfW, pageH))
+	right := image.NewRGBA(image.Rect(0, 0, halfW, pageH))
+	for y := range pageH {
+		for x := range halfW {
+			left.SetRGBA(x, y, full.RGBAAt(x, y))
+			right.SetRGBA(x, y, full.RGBAAt(halfW+x, y))
+		}
+	}
+	s1, s2 := encodeImagePNG(t, right), encodeImagePNG(t, left)
+	other := func(seed int) []byte { return syntheticDistinctPagePNG(t, halfW, pageH, seed) }
+
+	savePNG := func(h *harness, name string) {
+		h.tt.Frame()
+		f, err := os.Create(filepath.Join(dir, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, h.tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run := func(stitch bool) {
+		h := newHarness(t, "NONE", nil, "")
+		h.tt.Resize(1200, 800)
+		h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 6
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderOffset = "on"
+		h.a.cfg.ReaderStitch = stitch
+		h.fake.PageImage = func(_, n int) []byte {
+			switch n {
+			case 2:
+				return s1
+			case 3:
+				return s2
+			default:
+				return other(n + 1)
+			}
+		}
+		h.connect()
+		h.openReader("虚构作品 1", "第 1 话")
+		h.until("pages ready", func() bool {
+			r := h.a.reader
+			if h.a.screen != screenReader || r == nil || len(r.pages) != 6 {
+				return false
+			}
+			if stitch {
+				return r.stitchedAt(2)
+			}
+			return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil
+		})
+		// Let reader entrance animation settle.
+		h.tt.Advance(500 * time.Millisecond)
+		h.tt.Key(0, ui.KeyPageDown)
+		h.tt.Advance(350 * time.Millisecond)
+		if !stitch {
+			savePNG(h, "reader-before-split-broken")
+			return
+		}
+		savePNG(h, "reader-after-solo-toast")
+		h.tt.Key(0, ui.KeyPageDown)
+		h.until("merged spread ready", func() bool { return h.a.reader.readyStitched([]int{2, 3}) != nil })
+		h.tt.Advance(crossStay + time.Second)
+		savePNG(h, "reader-after-stitched-spread")
+	}
+	run(false)
+	run(true)
+}

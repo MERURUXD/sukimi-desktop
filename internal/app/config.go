@@ -36,6 +36,7 @@ type config struct {
 	ReaderAwake         string `json:"readerAwake,omitempty"`    // "off" disables keeping the display awake.
 	ReaderDouble        bool   `json:"readerDouble,omitempty"`   // Show facing pages side by side in paged mode.
 	ReaderOffset        string `json:"readerOffset,omitempty"`   // Keep the first page alone in double-page mode; "off" disables this.
+	ReaderStitch        bool   `json:"readerStitch,omitempty"`   // Experimental: detect split two-page spreads, keep them paired, and process them as one spread.
 	ReaderGap           bool   `json:"readerGap,omitempty"`      // Leave gaps between pages in long-strip mode (continuous vertical reading in the web app).
 	ReaderCrop          bool   `json:"readerCrop,omitempty"`
 	ReaderSplit         bool   `json:"readerSplit,omitempty"`         // Split a wide spread into two views, shown in reading order.

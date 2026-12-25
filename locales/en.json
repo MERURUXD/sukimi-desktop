@@ -1646,6 +1646,10 @@
   "readerStatusLocalMissing": "Not saved locally",
   "readerStatusRead": "Read",
   "readerStatusUnread": "Unread",
+  "readerStitchAdjusted": "Pages {first}–{second} auto-stitched; adjusted current spread",
+  "readerStitchMerged": "Auto-stitched pages {first}–{second}",
+  "readerStitchSoloBefore": "Showing page alone before stitched spread {first}–{second}",
+  "readerStitchSpreads": "Auto-stitch spreads (experimental)",
   "readerStrip": "Continuous",
   "readerStripWidth": "Strip width",
   "readerSwipeVertical": "Swipe up or down to turn pages",
@@ -2223,6 +2227,8 @@
   "settingsSplitWideHint": "Not applied in two-page and seamless webtoon modes.",
   "settingsStartAtLogin": "Start with Windows",
   "settingsStartAtLoginMac": "Open at login",
+  "settingsStitchSpreads": "Auto-stitch split spreads (experimental)",
+  "settingsStitchSpreadsHint": "Detect split two-page spreads, keep them paired, and crop, upscale, and render them as one image.",
   "settingsStartAtLoginFailed": "Could not enable startup: {detail}",
   "settingsStartAtLoginHint": "Start in the system tray without opening a window",
   "settingsStartAtLoginHintMac": "Starts in the menu bar without opening a window",
@@ -3182,6 +3188,36 @@
   "settingsRestoreBookmarkAccountNone": "Don’t claim any",
   "settingsRestoreBookmarksUnclaimed": "Page bookmarks from {count, plural, one {# Suwayomi account} other {# Suwayomi accounts}} in the backup didn’t become yours and stay in Shiki under their original accounts. To claim them, restore this backup again and choose an account.",
   "settingsRestoreBookmarksAccountMissing": "The backup has no page bookmarks for Suwayomi account {id}. Other accounts’ bookmarks didn’t become yours and stay in Shiki under their original accounts.",
+  "@readerStitchAdjusted": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
+  "@readerStitchMerged": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
+  "@readerStitchSoloBefore": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
   "@readerCrossFinished": {
     "placeholders": {
       "chapter": {

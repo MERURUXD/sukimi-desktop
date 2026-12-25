@@ -155,6 +155,7 @@ func (a *app) readerReadingTab() func() ui.Element {
 		a.prefSwitch("double", m.ReaderDoublePage(), live(func() bool { return shown().twoUp }), a.setDouble)
 		ui.Show(live(func() bool { return shown().twoUp }), func() {
 			a.prefSwitch("offset", m.ReaderOffsetFirst(), live(func() bool { return a.pc().offsetFirst() }), a.setOffsetFirst)
+			a.prefSwitch("stitch", m.ReaderStitchSpreads(), live(func() bool { return a.pc().ReaderStitch }), a.setStitch)
 		})
 		fits := readerFitOptions(m)
 		fitLast = a.prefPick([]string{"fit"}, "reader-fit", m.ReaderFitGroup(), func() []option { return fits }, live(func() string { return shown().fit }), a.setFit)

@@ -501,7 +501,7 @@ func (r *reader) current() pageScreen {
 func (r *reader) spreadScreen() pageScreen { return r.screenOf(r.spread(), r.halved(), r.half) }
 
 func (r *reader) screenAt(t turnTarget) pageScreen {
-	return r.screenOf(pickSpread(r.pages, r.double(), r.cfg.offsetFirst(), t.index, t.pin), r.splits(t.index), t.half)
+	return r.screenOf(pickSpreadStitched(r.pages, r.double(), r.cfg.offsetFirst(), r.stitchFn(), t.index, t.pin), r.splits(t.index), t.half)
 }
 
 // screens draws the current screen and, during a swipe, the visible neighboring screen if available.
