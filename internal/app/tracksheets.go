@@ -191,6 +191,13 @@ func (a *app) trackerSheetRow(d *detail, sh *trackSheet, v trackView, tk backend
 	}
 }
 
+// trackBodyLane widens a track sheet scroll view into the panel's right scrollbar lane and reserves
+// tabsLensRoom on the left so lifted choiceTabs lenses are not clipped while keeping content width unchanged.
+func trackBodyLane(top, pad float32) style.Attr {
+	left := max(float32(0), tabsLensRoom-rowPadX)
+	return style.Of(style.Margin(top, -pad, 0, -left), style.Padding(0, pad, 0, left))
+}
+
 func trackScoreText(m locales.Messages, r backend.Track) string {
 	if r.DisplayScore != "" && r.DisplayScore != "0" {
 		return m.TrackingScore(r.DisplayScore)
@@ -229,7 +236,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 			})
 		},
 	})
-	ui.ScrollView().Key("edit-body").Style(style.Shrink(1), style.MinHeight(0), barLane(14, 12)).Children(func() {
+	ui.ScrollView().Key("edit-body").Style(style.Shrink(1), style.MinHeight(0), trackBodyLane(14, 12)).Children(func() {
 		ui.Column().Style(style.Gap(18), style.Padding(0, 0, 2, 0)).Children(func() {
 			if slices.Contains(v.conflicts, tk.ID) {
 				ui.Column().Key("conflict").Style(style.Margin(0, rowPadX)).Children(func() { problemLine(m.TrackingErrorConflict(), nil) })
@@ -572,7 +579,7 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 			open.OnClick(act(func() { c.OpenURL("https://bgm.tv/subject/" + strconv.FormatInt(s.ID, 10)) }))
 		},
 	})
-	ui.ScrollView().Key("bgm-body").Style(style.Shrink(1), style.MinHeight(0), barLane(16, 12)).Children(func() {
+	ui.ScrollView().Key("bgm-body").Style(style.Shrink(1), style.MinHeight(0), trackBodyLane(16, 12)).Children(func() {
 		ui.Column().Style(style.Gap(20)).Children(func() {
 			card := ui.Row().Style(
 				style.Gap(16), style.Align(style.Center), style.Padding(14, 16), style.Margin(0, rowPadX),
