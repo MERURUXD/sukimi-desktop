@@ -33,6 +33,8 @@ type popSource struct {
 	onTab       func(back bool)
 	// focusEnd returns the first (last == false) or last (last == true) focusable control inside a non-menu modal popover.
 	focusEnd func(last bool) ui.Element
+	// clipOutX expands the settled popover clip horizontally beyond the panel edges so lifted capsuleTabs lenses are not cut off.
+	clipOutX float32
 }
 
 // popView holds the inputs for one morph frame.
@@ -242,7 +244,7 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				popLayers(k, view, src, radius)
 			})
 			content := ui.Column().IgnoreInput(live(func() bool { return !*open })).Style(s.Shrink(1), s.MinHeight(0), s.ZIndex(1),
-				s.Dynamic(func() s.Attr { return popBodyStyle(view.Get(), radius) }))
+				s.Dynamic(func() s.Attr { return popBodyStyle(view.Get(), radius, src.clipOutX) }))
 			content.Children(func() {
 				// In reduced-motion mode, close by fading an empty panel: remove content but retain its dimensions.
 				dropped := live(func() bool { return kitPrefs().ReduceMotion && !*open })
@@ -644,7 +646,7 @@ func popMasking(v popView) bool {
 		f.ContentReveal > 0.01 && f.ContentZoom > 0.01 && f.Platter.W > 0
 }
 
-func popBodyStyle(v popView, radius float32) s.Attr {
+func popBodyStyle(v popView, radius, clipOutX float32) s.Attr {
 	f := v.f
 	clip := s.ClipInset(s.Inset{Radius: radius})
 	var ox, oy, zoom, dx, dy, opacity float32 = 0.5, 0.5, 1, 0, 0, 1
@@ -667,6 +669,9 @@ func popBodyStyle(v popView, radius float32) s.Attr {
 		dy = f.Platter.Y + f.Platter.H*0.5 - v.box.H*0.5
 	default:
 		opacity = 0
+	}
+	if f.Settled && clipOutX > 0 {
+		clip = s.ClipInset(s.Inset{Left: -clipOutX, Right: -clipOutX, Radius: radius})
 	}
 	if zoom == 0 {
 		zoom = 1

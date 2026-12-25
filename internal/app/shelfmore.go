@@ -395,10 +395,11 @@ func (a *app) filterButton() {
 	})
 	b.OnClick(press)
 	src := popSource{
-		reopen:  press,
-		glass:   true,
-		modal:   true,
-		hovered: &hov,
+		reopen:   press,
+		glass:    true,
+		modal:    true,
+		clipOutX: filterLensOut,
+		hovered:  &hov,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
 			if n := a.shelf.filter.active(); n > 0 {
@@ -470,9 +471,10 @@ func (a *app) islandFilterButton() {
 	})
 	b.OnClick(press)
 	src := popSource{
-		reopen:  press,
-		modal:   true,
-		hovered: &hovBool,
+		reopen:   press,
+		modal:    true,
+		clipOutX: filterLensOut,
+		hovered:  &hovBool,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
 			if n := a.shelf.filter.active(); n > 0 {
