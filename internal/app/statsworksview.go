@@ -28,6 +28,7 @@ const (
 )
 
 type statsWorksPage struct {
+	origin int
 	filter int
 	sort   int
 	list   legacyListState
@@ -63,7 +64,7 @@ func (a *app) openStatsWorks(p *readStatsPage, filter int) {
 	if !p.timed {
 		sort = statsByChapters
 	}
-	p.works = &statsWorksPage{filter: filter, sort: sort}
+	p.works = &statsWorksPage{origin: filter, filter: filter, sort: sort}
 }
 
 func (a *app) statsWorksOpen() bool {
@@ -224,9 +225,11 @@ func (a *app) rsWorksHead(p *readStatsPage) {
 		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 			kitIconButton(m.StatsWorksBack(), iconBack, kitButtonOpts{Tooltip: m.BrowseSourceBackShortcut(backKeyName)}).
 				Style(style.NoShrink(true)).OnClick(act(a.closeStatsWorks))
-			ui.Text(m.StatsWorks()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.NoShrink(true))
-			ui.Text(live(func() string { return a.rsWorksSummary(m, p) })).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted),
-				style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Margin(6, 0, 0, 0))
+			ui.Row().Style(rsWorksLink(p, wp.origin), style.Gap(12), style.Align(style.Center), style.MinWidth(0), style.Shrink(1)).Children(func() {
+				ui.Text(m.StatsWorks()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.NoShrink(true))
+				ui.Text(live(func() string { return a.rsWorksSummary(m, p) })).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted),
+					style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Margin(6, 0, 0, 0))
+			})
 		})
 		wp.bar.inFlow(&wp.list, "stats-works-ctrl", func() { a.rsRangeTabs(p) }, func() { a.rsStepper(p) })
 	})

@@ -214,7 +214,7 @@ func (a *app) rsDoneGroupView(p *readStatsPage, g rsDoneGroup) ui.Element {
 			hov := ui.NewSignal(false)
 			row.OnHover(hov.Set)
 			row.OnClick(act(func() { a.openStatsWorks(p, filter) })).Children(func() {
-				ui.Text(m.StatsGroupMore(g.more)).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true))
+				ui.Text(m.StatsGroupMore(g.more)).Style(rsWorksLink(p, filter), style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true))
 				animIcon(iconChevronRight, 12, iconAnimOpts{Hovered: hov.Get, Color: ink.muted})
 			})
 		}
@@ -257,7 +257,7 @@ func (a *app) rsWorksAll(p *readStatsPage) {
 		hov := ui.NewSignal(false)
 		row.OnHover(hov.Set)
 		row.OnClick(act(func() { a.openStatsWorks(p, statsShowAll) })).Children(func() {
-			ui.Text(m.StatsWorksAll(n)).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true))
+			ui.Text(m.StatsWorksAll(n)).Style(rsWorksLink(p, statsShowAll), style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true))
 			animIcon(iconChevronRight, 12, iconAnimOpts{Hovered: hov.Get, Color: ink.muted})
 		})
 	})
