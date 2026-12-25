@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // failRename makes overwrite renames matching fail return an error until the returned function runs.
@@ -630,4 +631,171 @@ func TestRepairOfUnsettledChapterSurvivesInterruption(t *testing.T) {
 		}
 		wantSettled(t, final)
 	})
+}
+
+func TestRecoveryPreservesRollbackCopyWhenFingerprintFails(t *testing.T) {
+	t.Run("damaged final with unreadable aside", func(t *testing.T) {
+		root, final := interrupted(t, true)
+		aside := trashPath(final)
+		if err := os.Rename(final, aside); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(final+nextMark, final); err != nil {
+			t.Fatal(err)
+		}
+		writePages(t, final, "ne")
+
+		t.Cleanup(func() { digestDir = chapterDirDigest })
+		digestDir = func(dir string) (string, int, int64, error) {
+			if dir == aside {
+				return "", 0, 0, os.ErrPermission
+			}
+			return chapterDirDigest(dir)
+		}
+		open(t, root)
+		if !exists(aside) || !exists(final+txnMark) {
+			t.Fatalf("Rollback copy or txn was destroyed on read error: aside=%v txn=%v", exists(aside), exists(final+txnMark))
+		}
+		digestDir = chapterDirDigest
+		wantCopy(t, open(t, root), 0, "old", "keep")
+		wantSettled(t, final)
+	})
+
+	t.Run("missing final and next with unreadable aside", func(t *testing.T) {
+		root, final := interrupted(t, true)
+		aside := trashPath(final)
+		if err := os.Rename(final, aside); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.RemoveAll(final + nextMark); err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(func() { digestDir = chapterDirDigest })
+		digestDir = func(dir string) (string, int, int64, error) {
+			if dir == aside {
+				return "", 0, 0, os.ErrPermission
+			}
+			return chapterDirDigest(dir)
+		}
+		s := open(t, root)
+		if !exists(aside) || !exists(final+txnMark) {
+			t.Fatalf("Sole rollback copy or txn was destroyed on read error: aside=%v txn=%v", exists(aside), exists(final+txnMark))
+		}
+		// Writing the manifest must not clear Saved() and cause the next Open to discard the copy.
+		if err := s.Record(Progress{Chapter: 71, Page: 0, At: 300}, true); err != nil {
+			t.Fatal(err)
+		}
+		digestDir = chapterDirDigest
+		wantCopy(t, open(t, root), 0, "old", "keep")
+		wantSettled(t, final)
+	})
+}
+
+func TestConcurrentOpenDoesNotReturnStaleManifest(t *testing.T) {
+	root, final := interrupted(t, false)
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	t.Cleanup(func() {
+		digestDir = chapterDirDigest
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	})
+	hooked := false
+	digestDir = func(dir string) (string, int, int64, error) {
+		if dir == final && !hooked {
+			hooked = true
+			close(entered)
+			select {
+			case <-release:
+			case <-time.After(5 * time.Second):
+			}
+		}
+		return chapterDirDigest(dir)
+	}
+
+	type openRes struct {
+		s   *Store
+		err error
+	}
+	ch1 := make(chan openRes, 1)
+	go func() {
+		s, err := Open(root, server, addr)
+		ch1 <- openRes{s, err}
+	}()
+
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("First Open did not enter recovery")
+	}
+
+	ch2 := make(chan openRes, 1)
+	go func() {
+		s, err := Open(root, server, addr)
+		ch2 <- openRes{s, err}
+	}()
+
+	// Give the second Open time to reach the recovery critical section before releasing the first.
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+
+	var r1, r2 openRes
+	select {
+	case r1 = <-ch1:
+	case <-time.After(5 * time.Second):
+		t.Fatal("First Open timed out")
+	}
+	select {
+	case r2 = <-ch2:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Second Open timed out")
+	}
+	if r1.err != nil || r2.err != nil {
+		t.Fatalf("Open errors: r1=%v r2=%v", r1.err, r2.err)
+	}
+	wantCopy(t, r1.s, 200, "new")
+	wantCopy(t, r2.s, 200, "new")
+	// Recording through the second Store must not persist stale 2-page metadata.
+	if err := r2.s.Record(Progress{Chapter: 71, Page: 0, At: 300}, true); err != nil {
+		t.Fatal(err)
+	}
+	digestDir = chapterDirDigest
+	wantCopy(t, open(t, root), 200, "new")
+	wantSettled(t, final)
+}
+
+func TestRecoveryPreservesLaterSaveMetadataForIdenticalContent(t *testing.T) {
+	root, s, final := savedOld(t)
+	if err := s.Record(Progress{Chapter: 71, Page: 1, Read: true, At: 100}, false); err != nil {
+		t.Fatal(err)
+	}
+	// Interrupted overwrite at timestamp 200 with "new".
+	writePages(t, final+nextMark, "new")
+	mustWriteOverwriteTxn(t, final, final+nextMark, final+txnMark, 71, 200)
+	// Simulate an older release re-downloading the exact same bytes ("new") at timestamp 300,
+	// leaving the unfamiliar .txn and .next behind.
+	if err := os.RemoveAll(final); err != nil {
+		t.Fatal(err)
+	}
+	writePages(t, final, "new")
+	m := clone(s.manga(7))
+	m.Chapters[0].Pages, m.Chapters[0].Bytes, m.Chapters[0].SavedAt, m.Chapters[0].DoneAt = 1, 3, 300, 300
+	if err := s.saveManga(&m); err != nil {
+		t.Fatal(err)
+	}
+
+	s = open(t, root)
+	wantCopy(t, s, 300, "new")
+	_, c := s.chapter(71)
+	if c.DoneAt != 300 {
+		t.Fatalf("DoneAt = %d, want 300", c.DoneAt)
+	}
+	wantSettled(t, final)
+	if n, err := s.Expire(250); err != nil || n != 0 || !s.Has(71) {
+		t.Fatalf("Expire(250) = (%d, %v), has=%v; want 0 expired and chapter preserved", n, err, s.Has(71))
+	}
 }

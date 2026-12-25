@@ -208,11 +208,18 @@ func Open(root string, owner backend.Account, addr string) (*Store, error) {
 	if err := claim(root, owner); err != nil {
 		return nil, err
 	}
-	if err := s.load(); err != nil {
+	if err := func() error {
+		recovering.Lock()
+		defer recovering.Unlock()
+		if err := s.load(); err != nil {
+			return err
+		}
+		// Recover first: a previous copy moved aside by an unfinished overwrite is still needed until then.
+		s.recoverOverwriteTxns()
+		return nil
+	}(); err != nil {
 		return nil, err
 	}
-	// Recover first: a previous copy moved aside by an unfinished overwrite is still needed until then.
-	s.recoverOverwriteTxns()
 	sweepTrash(s.dir)
 	s.dropMissingChapters()
 	s.reindex()
@@ -1387,10 +1394,8 @@ func parseChapterMarkedName(name, mark string) (int, bool) {
 
 // recoverOverwriteTxns reconciles any interrupted chapter overwrite transactions
 // (c<id>.next and c<id>.txn) left by a process crash, without touching active
-// in-process commits, symlinks, or unrelated user files.
+// in-process commits, symlinks, or unrelated user files. The caller must hold recovering.
 func (s *Store) recoverOverwriteTxns() {
-	recovering.Lock()
-	defer recovering.Unlock()
 	var trash []string
 	for _, m := range s.idx.Mangas {
 		dir := s.mangaDir(m.ID)
@@ -1482,11 +1487,20 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 	// Whichever copy ends up under c<id>, the entry in memory must describe it even
 	// if manga.json cannot be written. Keep the record then, so the next Open retries.
 	settleB := func() {
+		c := m.Chapters[ci]
+		savedAt := txn.SavedAt
 		doneAt := int64(0)
-		if c := m.Chapters[ci]; c.Read {
+		if c.Pages == txn.Pages && c.Bytes == txn.Bytes && c.SavedAt > txn.SavedAt {
+			// An older release re-downloaded the exact same content later while leaving the
+			// unfamiliar transaction behind; preserve its newer timestamps.
+			savedAt = c.SavedAt
+			if c.Read {
+				doneAt = cmp.Or(c.DoneAt, c.SavedAt)
+			}
+		} else if c.Read {
 			doneAt = cmp.Or(txn.DoneAt, c.DoneAt, txn.SavedAt)
 		}
-		if s.alignChapter(m, ci, txn.Pages, txn.Bytes, txn.SavedAt, doneAt) == nil {
+		if s.alignChapter(m, ci, txn.Pages, txn.Bytes, savedAt, doneAt) == nil {
 			_ = s.discardOverwrite(final, trash)
 		}
 	}
@@ -1522,7 +1536,11 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 		}
 		// Older versions sweep copies set aside when they open. If A is still there,
 		// c<id> can only be a damaged B.
-		aside, a := findAside(final, txn.PreDigest)
+		aside, a, asideErr := findAside(final, txn.PreDigest)
+		if asideErr != nil {
+			// Could not verify a copy set aside; keep the record and copies for the next Open.
+			return
+		}
 		if aside == "" {
 			_ = s.discardOverwrite(final, trash)
 			return
@@ -1552,13 +1570,13 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 	default:
 		// B is damaged or gone, for example after a power loss. Go back to A if it is still
 		// aside, otherwise the chapter is unavailable until it is saved again.
-		aside, a := findAside(final, txn.PreDigest)
+		aside, a, asideErr := findAside(final, txn.PreDigest)
 		switch {
 		case aside != "" && renameChapter(aside, final) == nil:
 			if alignA(a) == nil {
 				_ = s.discardOverwrite(final, trash)
 			}
-		case aside != "" || hasNext:
+		case aside != "" || asideErr != nil || hasNext:
 			s.markUnsettled(id)
 		default:
 			_ = removeFile(txnPath)
@@ -1576,19 +1594,37 @@ func (s *Store) markUnsettled(chapter int) {
 
 // restoreAside puts back the copy an interrupted overwrite moved aside.
 func restoreAside(final, digest string) (chapterDigest, bool) {
-	path, d := findAside(final, digest)
+	path, d, _ := findAside(final, digest)
 	return d, path != "" && renameChapter(path, final) == nil
 }
 
 // findAside returns the copy moved aside that has the given content. Deleted
-// chapters use the same names, so only an exact match counts.
-func findAside(final, digest string) (string, chapterDigest) {
-	for _, path := range copiesAside(final) {
-		if d, err := digestChapter(path); err == nil && d.sum == digest {
-			return path, d
+// chapters use the same names, so only an exact match counts. Read failures are
+// returned separately so callers do not mistake an unreadable copy for absence.
+func findAside(final, digest string) (string, chapterDigest, error) {
+	dir, name := filepath.Split(final)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", chapterDigest{}, nil
+		}
+		return "", chapterDigest{}, err
+	}
+	var firstErr error
+	for _, e := range entries {
+		if tail, ok := strings.CutPrefix(e.Name(), name+trashMark); !ok || !isDigits(tail) || !e.IsDir() {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		d, err := digestChapter(path)
+		if err == nil && d.sum == digest {
+			return path, d, nil
+		}
+		if err != nil && firstErr == nil {
+			firstErr = err
 		}
 	}
-	return "", chapterDigest{}
+	return "", chapterDigest{}, firstErr
 }
 
 // copiesAside lists the directories moved aside from final.
