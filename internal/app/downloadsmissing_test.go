@@ -112,8 +112,11 @@ func TestMissingDownloadsForgetNeedsConfirmation(t *testing.T) {
 	}
 	h.click(zh.DownloadsMissingForget())
 	h.settle()
+	reads := h.a.libraryQuery
 	h.click(zh.DownloadsMissingConfirm())
 	waitDownload(h, zh.DownloadsCommandForgetSuccess())
+	// No event stream here: the client reloads downloaded flags on its own.
+	h.until("library reload", func() bool { return h.a.libraryQuery > reads && !h.a.busy })
 	h.settle()
 	if _, forgets := c.calls(); forgets != 1 || h.tt.HasText(zh.DownloadsMissingTitle()) || h.a.downloads.forgetAsk {
 		t.Fatalf("forgot %d times; the notice should be gone", forgets)

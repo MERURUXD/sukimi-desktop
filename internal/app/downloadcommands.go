@@ -168,8 +168,13 @@ func (a *app) runDownload(cmd downloadCommand) {
 			}
 			a.savedDownloads(deleted)
 			// A newly queued chapter may finish before the next poll, and deleted chapters need their flags cleared. Refetch Updates.
-			if err == nil && (cmd.kind == downloadEnqueue || cmd.kind == downloadDelete || cmd.kind == downloadForget) {
+			if err == nil && (cmd.kind == downloadEnqueue || cmd.kind == downloadDelete) {
 				a.updatesDownloadsChanged()
+			}
+			if cmd.kind == downloadForget {
+				// The server names no chapters, and its change event reaches only followers with a live stream. A lost response
+				// may still have cleared the records, so reload downloaded flags either way.
+				a.changed(backend.Change{AllManga: true})
 			}
 			if cmd.kind == downloadRecheck && errors.Is(err, backend.ErrDownloadsMissing) {
 				q.notice = locales.Messages.DownloadsMissingStill // The page keeps the problem and its button.
