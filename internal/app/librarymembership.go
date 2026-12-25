@@ -123,6 +123,7 @@ func (a *app) prepareLibraryAdd(target *manga) {
 					if m.id == id {
 						a.acceptLibraryManga(m, target, downloadRevision)
 						a.libraryAdd = nil
+						a.shelveAdded(target)
 						a.loadLibrary()
 						return
 					}
@@ -199,10 +200,12 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 			}
 			a.libraryAdd = nil
 			if editor != nil {
+				a.shelveAdded(op.target)
 				a.refreshLibraryEdit([]backend.WorkLibraryTarget{membership})
 				return
 			}
 			a.acceptLibraryManga(libraryManga(added), op.target, downloadRevision)
+			a.shelveAdded(op.target) // After the entry is listed, so a removal shows at once.
 			a.loadLibrary()
 		}
 	})
@@ -350,6 +353,9 @@ func (a *app) linkLibraryAdd(op *libraryAddition) {
 			}
 			if a.libraryAdd == op {
 				a.libraryAdd = nil
+			}
+			if add { // Linking alone, or retrying a failed link, adds nothing now.
+				a.shelveAdded(target)
 			}
 			m := a.messages()
 			t := ui.Toast{Title: m.LibrarySameTitleLinked(to.title)}

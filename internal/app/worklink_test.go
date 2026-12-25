@@ -242,6 +242,49 @@ func TestSameTitleSheetReopensWhenLinkFailsAfterDismiss(t *testing.T) {
 	}
 }
 
+// The add already happened before the link failed, so retrying the link must not bring the add pill back with a result.
+func TestRetriedWorkLinkDoesNotShowAddResult(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	fresh := apitest.FakeManga(602)
+	fresh.Title = "虛構作品 1"
+	h.fake.SetManga(602, fresh)
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	works := newMemWorks(h.a.conn)
+	works.gate, works.createErr = make(chan struct{}), backend.ErrRejected
+	h.a.conn = works
+	m := h.a.mangaRef(602, fresh.Title, "")
+	h.a.openDetailFrom(m, sectionLib)
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.click(zh.LibraryAddToLibrary())
+	h.until("duplicate title panel", func() bool { return h.tt.HasText(zh.LibrarySameTitleQuestion()) })
+	h.click(zh.LibrarySameTitleLink())
+	op := h.a.libraryAdd
+	if op == nil || op.phase != libraryAddSaving {
+		t.Fatal("clicking Link should start a write")
+	}
+	act(func() { op.sheet = false })() // Press Esc to close the panel while the write is in flight.
+	h.tt.Frame()
+	if h.a.libraryAdd != op {
+		t.Fatal("dismissing the sheet during the write should not cancel the addition")
+	}
+	close(works.gate)
+	h.until("sheet to reopen after a linking failure", func() bool {
+		return op.phase == libraryAddLinkFailed && op.sheet && h.tt.HasText(zh.LibrarySameTitleRetryLink())
+	})
+	act(func() {
+		works.mu.Lock()
+		works.createErr = nil
+		works.mu.Unlock()
+	})()
+	h.click(zh.LibrarySameTitleRetryLink())
+	h.until("link retried", func() bool { return h.a.libraryAdd == nil })
+	h.settle()
+	if h.a.detail.shelve.stage != shelveNone || h.tt.HasExactText(zh.LibraryAdded()) {
+		t.Fatal("retrying the link brought back the add pill")
+	}
+}
+
 func TestWorkLinkTargetsSameLanguageCurrentLast(t *testing.T) {
 	sources := []source{
 		{id: "1", name: "青空漫画", lang: "zh"}, {id: "2", name: "竹林书屋", lang: "zh-Hant"},

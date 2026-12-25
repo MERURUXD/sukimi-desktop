@@ -463,6 +463,8 @@ func labIconLabel(m locales.Messages, name string) string {
 		return m.LabIconNameLayoutTemplate()
 	case "library":
 		return m.LabIconNameLibrary()
+	case "library-plus":
+		return m.LabIconNameLibraryPlus()
 	case "link":
 		return m.LabIconNameLink()
 	case "list":
