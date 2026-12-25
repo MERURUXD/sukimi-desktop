@@ -2118,6 +2118,8 @@
   "settingsRestoreOpenDialogFailed": "Could not open the dialog. Try again.",
   "settingsRestorePersonalSettings": "Also restore my personal settings",
   "settingsRestorePersonalSettingsHint": "Replace sync, download, and other settings for the current account",
+  "settingsRestorePreferBackup": "Prefer the backup",
+  "settingsRestorePreferBackupHint": "Replace current tags, NSFW marks, and reader settings with the backup’s. Otherwise keep yours and only fill in what is missing",
   "settingsRestorePreparing": "Preparing",
   "settingsRestoreProgressFailed": "Could not read restore progress: {detail}. The server may still be restoring.",
   "settingsRestorePrompt": "Restore from “{name}”?",

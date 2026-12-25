@@ -23819,6 +23819,30 @@ func (msgs Messages) SettingsRestorePersonalSettingsHint() string {
 	return Catalog.Format(msgs.locale, "settingsRestorePersonalSettingsHint", nil)
 }
 
+// SettingsRestorePreferBackup says "以备份为准"
+// in the language the app shows.
+func SettingsRestorePreferBackup() string {
+	return Catalog.Say("settingsRestorePreferBackup", nil)
+}
+
+// SettingsRestorePreferBackup says "以备份为准"
+// in the language of msgs.
+func (msgs Messages) SettingsRestorePreferBackup() string {
+	return Catalog.Format(msgs.locale, "settingsRestorePreferBackup", nil)
+}
+
+// SettingsRestorePreferBackupHint says "用备份里的标签、NSFW 标记和阅读设置替换现有的。不选则保留现有的，只补上没有的"
+// in the language the app shows.
+func SettingsRestorePreferBackupHint() string {
+	return Catalog.Say("settingsRestorePreferBackupHint", nil)
+}
+
+// SettingsRestorePreferBackupHint says "用备份里的标签、NSFW 标记和阅读设置替换现有的。不选则保留现有的，只补上没有的"
+// in the language of msgs.
+func (msgs Messages) SettingsRestorePreferBackupHint() string {
+	return Catalog.Format(msgs.locale, "settingsRestorePreferBackupHint", nil)
+}
+
 // SettingsRestorePreparing says "正在准备"
 // in the language the app shows.
 func SettingsRestorePreparing() string {
