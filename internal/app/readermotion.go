@@ -65,10 +65,18 @@ func (a *app) enterFrom(key string) {
 }
 
 func (a *app) entryAt(key string, e ui.Element, radius float32) {
+	if key == "" || !e.Valid() {
+		return
+	}
 	if a.doors == nil {
 		a.doors = map[string]readerDoor{}
 	}
 	a.doors[key] = readerDoor{e, radius}
+	ui.OnCleanup(func() {
+		if cur, ok := a.doors[key]; ok && cur.el == e {
+			delete(a.doors, key)
+		}
+	})
 	a.registerFocusTarget(readerFocusKey(key), readerFocusGroup(key), e)
 }
 

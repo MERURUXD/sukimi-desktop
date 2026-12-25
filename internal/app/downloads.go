@@ -230,6 +230,7 @@ func (a *app) applyDownloads(q *downloads, r backend.DownloadQueue) {
 			name: n.Name, pages: n.Pages, progress: n.Progress, state: n.State, tries: n.Tries,
 		})
 	}
+	q.pruneOpen()
 	// An unfinished item completed or left the queue. Refetch Updates for the server's authoritative downloaded flags.
 	if len(was) > 0 {
 		a.updatesDownloadsChanged()
@@ -308,6 +309,32 @@ func (q *downloads) openOf(k dlCell) *ui.Signal[bool] {
 	s := ui.NewSignal(false)
 	q.open[k] = s
 	return s
+}
+
+// pruneOpen removes expanded-state signals for cells no longer present in q.queue.
+func (q *downloads) pruneOpen() {
+	if len(q.open) == 0 {
+		return
+	}
+	if len(q.queue) == 0 {
+		clear(q.open)
+		return
+	}
+	valid := make(map[dlCell]struct{}, len(q.open))
+	for _, d := range q.queue {
+		k := dlCell{section: downloadSectionOf(d.state), manga: d.manga}
+		if k.section == backend.DownloadFailed {
+			k.chapter = d.chapter
+		}
+		if slices.Contains(downloadSections[:], k.section) {
+			valid[k] = struct{}{}
+		}
+	}
+	for k := range q.open {
+		if _, ok := valid[k]; !ok {
+			delete(q.open, k)
+		}
+	}
 }
 
 func (q *downloads) pending() int {

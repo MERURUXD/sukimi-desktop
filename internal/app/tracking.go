@@ -32,6 +32,8 @@ type trackSearchState struct {
 	items []backend.TrackSearchResult
 }
 
+const maxTrackingMangaCache = 64
+
 type mangaTracking struct {
 	trackingLoad
 	records      []backend.Track
@@ -40,6 +42,19 @@ type mangaTracking struct {
 	running      bool
 	confirmation *trackRemoval
 	result       trackingResult
+	lastUsed     uint64
+}
+
+func (m *mangaTracking) busy() bool {
+	if m.loading || m.running || len(m.queue) > 0 {
+		return true
+	}
+	for _, s := range m.searches {
+		if s != nil && s.loading {
+			return true
+		}
+	}
+	return false
 }
 
 type trackingResult struct {
@@ -55,6 +70,44 @@ type trackingState struct {
 	loggingOut      int // Tracker currently signing out.
 	trackers        []backend.Tracker
 	mangas          map[int]*mangaTracking
+	clock           uint64
+}
+
+func (t *trackingState) touch(m *mangaTracking) {
+	t.clock++
+	m.lastUsed = t.clock
+}
+
+func (a *app) openDetailMangaID() int {
+	if a.detail != nil && a.detail.m != nil {
+		return a.detail.m.id
+	}
+	return 0
+}
+
+func (a *app) evictTracking(keep int) {
+	t := a.tracking
+	if t == nil {
+		return
+	}
+	detailID := a.openDetailMangaID()
+	for len(t.mangas) > maxTrackingMangaCache {
+		var victimID int
+		var victim *mangaTracking
+		for id, m := range t.mangas {
+			if id == keep || (detailID > 0 && id == detailID) || m == nil || m.busy() {
+				continue
+			}
+			if victim == nil || m.lastUsed < victim.lastUsed {
+				victimID = id
+				victim = m
+			}
+		}
+		if victim == nil {
+			return
+		}
+		delete(t.mangas, victimID)
+	}
 }
 
 func (a *app) trackingData() *trackingState {
@@ -66,10 +119,16 @@ func (a *app) trackingData() *trackingState {
 
 func (a *app) mangaTracking(id int) *mangaTracking {
 	t := a.trackingData()
-	if t.mangas[id] == nil {
-		t.mangas[id] = &mangaTracking{searches: map[int]*trackSearchState{}}
+	m := t.mangas[id]
+	if m == nil {
+		m = &mangaTracking{searches: map[int]*trackSearchState{}}
+		t.mangas[id] = m
 	}
-	return t.mangas[id]
+	t.touch(m)
+	if len(t.mangas) > maxTrackingMangaCache {
+		a.evictTracking(id)
+	}
+	return m
 }
 
 // trackerNotice explains why a tracker is unavailable and where to sign in: Settings with backend.TrackerLogins, otherwise the web app.
@@ -168,9 +227,11 @@ func (a *app) loadMangaTracks(id int) {
 			m.loading = false
 			if err != nil {
 				m.message = trackingProblem(err, locales.Messages.TrackingRecordsLoadError)
+				a.evictTracking(id)
 				return
 			}
 			m.records, m.loaded = records, true
+			a.evictTracking(id)
 		}
 	})
 }
