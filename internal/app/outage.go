@@ -17,6 +17,7 @@ func (a *app) liveChanged(up bool) {
 		a.retryReadAhead()
 		a.retryFailedLoads()
 		a.resumeOffline()
+		a.checkServerBackups()
 		return
 	}
 	if !a.wasLive || a.probingOutage || a.outage {
