@@ -47,6 +47,25 @@ func (a *app) offlineSettings() {
 				a.reopenOffline(a.cfg.lastAccount(), false)
 			})
 		})
+		settingsShow(live(func() bool {
+			st := a.offStore()
+			return st != nil && !a.offlineMoving && (len(st.Broken()) > 0 || len(st.SetAside()) > 0)
+		}), func() {
+			for _, b := range a.offStore().Broken() {
+				title := b.Title
+				if w := a.mangaByID(b.ID); title == "" && w != nil {
+					title = w.title
+				}
+				if title == "" {
+					settingsProblem(m.SettingsOfflineDamagedUnknown(b.Folder), nil)
+				} else {
+					settingsProblem(m.SettingsOfflineDamagedWork(title, b.Folder), nil)
+				}
+			}
+			for _, name := range a.offStore().SetAside() {
+				settingsProblem(m.SettingsOfflineDamagedQueue(name), nil)
+			}
+		})
 		settingRowLive(m.SettingsOfflineLocation(), live(func() string { return a.offlineRoot }), func() {
 			ui.Row().Key("offline-dir").Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				softButton(m.SettingsActionOpenFolder()).Disabled(moving).OnClick(act(func() {
@@ -268,6 +287,7 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 				return
 			}
 			a.off, a.offlineOpenErr = &offlineState{store: st}, nil
+			a.noteOfflineDamage(st)
 			// After reattaching the store, replay pending progress and load reading reports that sign-in may have missed during the move.
 			a.syncOffline()
 			a.loadReading()

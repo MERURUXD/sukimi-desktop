@@ -58,6 +58,10 @@ func Orphans(root, addr string, current backend.Instance) ([]Orphan, error) {
 			bad = errors.Join(bad, err) // one unreadable directory should not block the rest
 			continue
 		}
+		if len(st.broken) > 0 {
+			bad = errors.Join(bad, &BrokenMangaError{Folder: st.broken[0].Folder}) // Discard refuses it, so do not offer it
+			continue
+		}
 		// An interrupted Discard leaves metadata for chapters it already moved aside.
 		// Count them so the directory stays listed and removal can be retried.
 		o := Orphan{Owner: rec.Account, Chapters: st.Count() + st.missing, Bytes: st.Usage(), Pending: len(st.Pending())}
@@ -69,13 +73,18 @@ func Orphans(root, addr string, current backend.Instance) ([]Orphan, error) {
 }
 
 // Discard removes the owner's tracked chapter directories and offline metadata.
-// It leaves unrelated files outside those chapter directories in place. Remove
+// It leaves unrelated files outside those chapter directories in place, and
+// removes nothing if a title's manifest is damaged. Remove
 // owner.json last so an interrupted cleanup can still be identified and retried.
 // The caller must ensure no other Store has the directory open.
 func Discard(root string, owner backend.Account, addr string) error {
 	s, err := Open(root, owner, addr)
 	if err != nil {
 		return err
+	}
+	if len(s.broken) > 0 {
+		// Without the manifest, its chapters cannot be told apart from the user's files.
+		return &BrokenMangaError{Folder: s.broken[0].Folder}
 	}
 	var trash []string
 	var bad error

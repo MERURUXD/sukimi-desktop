@@ -110,7 +110,10 @@ func offlineErrorText(m locales.Messages, err error) string {
 
 func offlineStoreErrorDetail(m locales.Messages, err error) (string, bool) {
 	var index *offline.IndexDecodeError
+	var broken *offline.BrokenMangaError
 	switch {
+	case errors.As(err, &broken):
+		return m.OfflineStoreMangaDamaged(broken.Folder), true
 	case errors.As(err, &index):
 		return m.OfflineStoreIndexDecodeFailed(errorDetail(m, index.Unwrap())), true
 	case errors.Is(err, offline.ErrNoLocation):
@@ -224,8 +227,25 @@ func (a *app) saveOfflineLocs(locs []chapterLoc) {
 	var add []offlineJob
 	var seen map[int]struct{}
 	var snapped []*detail
+	var damaged map[int]error // Titles checked in this batch; nil means the title can be saved.
 	for _, l := range locs {
 		d, ch := l.d, l.ch()
+		err, checked := damaged[d.m.id]
+		if !checked {
+			if damaged == nil {
+				damaged = map[int]error{}
+			}
+			err = o.store.CheckManga(d.m.id)
+			damaged[d.m.id] = err
+			if err != nil {
+				// Report once here instead of once for every queued chapter.
+				m := a.messages()
+				a.fail(m.OfflineSaveFailed(d.m.title, ch.name, offlineErrorText(m, err)))
+			}
+		}
+		if err != nil {
+			continue
+		}
 		if o.store.Has(ch.id) || o.hasQueued(ch.id) {
 			continue
 		}
@@ -245,6 +265,11 @@ func (a *app) saveOfflineLocs(locs []chapterLoc) {
 		add = append(add, job)
 	}
 	if len(add) == 0 {
+		for _, err := range damaged {
+			if err != nil {
+				return
+			}
+		}
 		a.say(a.messages().OfflineAlreadySaved())
 		return
 	}
@@ -667,6 +692,7 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 		o.shelf = append(o.shelf, w)
 	}
 	a.conn, a.off = nil, o
+	a.noteOfflineDamage(st)
 	a.syncWidgetStatus()
 	a.screen, a.authProblem = screenOffline, nil
 	a.offlineExpire()
