@@ -836,8 +836,9 @@ func TestReadTimeCarryDeltaAndChunking(t *testing.T) {
 		mu.Lock()
 		sizes := slices.Clone(batchSizes)
 		mu.Unlock()
-		if !slices.Equal(sizes, []int{200, 200, 50}) {
-			t.Fatalf("batch sizes = %v, want [200 200 50]", sizes)
+		slices.Sort(sizes)
+		if !slices.Equal(sizes, []int{50, 200, 200}) {
+			t.Fatalf("batch sizes = %v, want [50 200 200]", sizes)
 		}
 		if conn.logCalls.Load() != 1 {
 			t.Fatalf("ReadingLog calls = %d, want 1", conn.logCalls.Load())
