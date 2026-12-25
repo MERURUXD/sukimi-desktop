@@ -457,7 +457,10 @@ func (a *app) resetSession() {
 		a.timeline.cancelInFlight()
 		a.timeline = nil
 	}
-	a.stats = nil
+	if a.stats != nil {
+		a.stats.cancelSlice()
+		a.stats = nil
+	}
 	a.homePage = nil
 	a.barHomeID, a.barChapterID = 0, 0
 	a.search, a.searchInput, a.downloads = nil, "", nil

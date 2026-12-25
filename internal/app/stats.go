@@ -20,6 +20,8 @@ const (
 	statsTopN = 5
 	// statsFillJobs limits concurrent requests for duration outside the ranking.
 	statsFillJobs = 4
+	// statsMaxSlices caps how many period rankings stay cached in memory.
+	statsMaxSlices = 12
 	// Refresh on return only after this interval to avoid repeated requests during quick navigation.
 	statsRefresh = 30 * time.Second
 )
@@ -43,12 +45,15 @@ type readStatsPage struct {
 	loadedAt time.Time
 	gen      int
 
-	slices map[statsSpan]*statsSlice
-	log    *statsLog // Sessions and history used to summarize reads by work.
-	logGen int
-	sig    statsBookSig    // Daily-report signature; a matching signature avoids another session/history fetch.
-	works  *statsWorksPage // Non-nil while the works list is open.
-	wrows  statsWorksMemo
+	slices      map[statsSpan]*statsSlice
+	sliceCtx    context.Context
+	sliceCancel context.CancelFunc
+	sliceSeq    uint64
+	log         *statsLog // Sessions and history used to summarize reads by work.
+	logGen      int
+	sig         statsBookSig    // Daily-report signature; a matching signature avoids another session/history fetch.
+	works       *statsWorksPage // Non-nil while the works list is open.
+	wrows       statsWorksMemo
 
 	list legacyListState
 	bar  pageBar
@@ -76,11 +81,15 @@ type statsSlice struct {
 	filling bool
 	filled  bool
 	fillGen int
+	fillSeq uint64
+	fillCtx context.Context
 	byWork  bool
 	recent  bool // For history-only backends, rank by recency when the period has no completed chapters.
 	unique  int
 	loading bool
+	loadCtx context.Context
 	loaded  bool
+	used    uint64
 	err     error
 }
 
@@ -107,8 +116,15 @@ func (a *app) openStats() *readStatsPage {
 		p = &readStatsPage{rng: readstats.Week}
 		a.stats = p
 	}
-	if !p.loading && (p.book == nil || a.now.Sub(p.loadedAt) >= statsRefresh) {
-		a.loadStatsBook(p)
+	if !p.loading {
+		if p.book == nil || a.now.Sub(p.loadedAt) >= statsRefresh {
+			a.loadStatsBook(p)
+		} else if p.placed {
+			// Recover a period whose ranking or supplemental fill was canceled when leaving the page.
+			if sl := p.slice(); sl == nil || sl.err == nil {
+				a.loadStatsSlice(p)
+			}
+		}
 	}
 	return p
 }
@@ -120,6 +136,7 @@ func (a *app) statsOffset() time.Duration {
 
 // loadStatsBook fetches the daily report and then replaces the ranking for the selected period.
 func (a *app) loadStatsBook(p *readStatsPage) {
+	p.cancelSlice()
 	p.gen++
 	gen := p.gen
 	p.loading = true
@@ -173,8 +190,13 @@ func (a *app) loadStatsBook(p *readStatsPage) {
 				p.period = readstats.Current(p.rng, a.now, p.book.First())
 				p.placed = true
 			}
+			p.cancelSlice()
+			hadSlices := len(p.slices) > 0
 			p.slices = nil
 			a.loadStatsSlice(p)
+			if hadSlices && a.stats == p {
+				a.pruneStrays()
+			}
 			sig := statsSigOf(rep.Days)
 			if !timed {
 				p.log, p.sig = log, sig
@@ -228,6 +250,79 @@ func (p *readStatsPage) key() statsSpan { return statsSpan{p.period.Range, p.per
 
 func (p *readStatsPage) slice() *statsSlice { return p.slices[p.key()] }
 
+// cancelSlice cancels any in-flight ranking or supplemental duration fill for the active period.
+func (p *readStatsPage) cancelSlice() {
+	if p == nil {
+		return
+	}
+	if p.sliceCancel != nil {
+		p.sliceCancel()
+		p.sliceCancel = nil
+	}
+	p.sliceCtx = nil
+}
+
+func (a *app) resetSliceCtx(p *readStatsPage) context.Context {
+	p.cancelSlice()
+	base := a.sessionCtx
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithCancel(base)
+	p.sliceCtx, p.sliceCancel = ctx, cancel
+	return ctx
+}
+
+func (a *app) ensureSliceCtx(p *readStatsPage) context.Context {
+	if p.sliceCtx != nil && p.sliceCtx.Err() == nil {
+		return p.sliceCtx
+	}
+	return a.resetSliceCtx(p)
+}
+
+func (p *readStatsPage) touchSlice(sl *statsSlice) {
+	if sl == nil {
+		return
+	}
+	p.sliceSeq++
+	sl.used = p.sliceSeq
+}
+
+// evictStatsSlices bounds cached period slices using LRU eviction while always preserving keep.
+func (a *app) evictStatsSlices(p *readStatsPage, keep statsSpan) {
+	if len(p.slices) <= statsMaxSlices {
+		return
+	}
+	evicted := false
+	for len(p.slices) > statsMaxSlices {
+		var (
+			victim  statsSpan
+			minUsed uint64
+			found   bool
+		)
+		for k, sl := range p.slices {
+			if k == keep {
+				continue
+			}
+			var u uint64
+			if sl != nil {
+				u = sl.used
+			}
+			if !found || u < minUsed {
+				victim, minUsed, found = k, u, true
+			}
+		}
+		if !found {
+			break
+		}
+		delete(p.slices, victim)
+		evicted = true
+	}
+	if evicted {
+		a.pruneStrays()
+	}
+}
+
 // loadStatsSlice loads the selected period's ranking, reusing a loaded or in-flight slice until a daily-report refresh invalidates it.
 func (a *app) loadStatsSlice(p *readStatsPage) {
 	if !p.placed {
@@ -237,13 +332,22 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 	if p.slices == nil {
 		p.slices = map[statsSpan]*statsSlice{}
 	}
-	if sl := p.slices[k]; sl != nil && (sl.loaded || sl.loading) {
-		a.fillStatsSlice(p, sl)
-		return
+	if sl := p.slices[k]; sl != nil {
+		if sl.loaded {
+			p.touchSlice(sl)
+			a.fillStatsSlice(p, sl)
+			return
+		}
+		if sl.loading && sl.loadCtx != nil && sl.loadCtx.Err() == nil {
+			p.touchSlice(sl)
+			return
+		}
 	}
 	per := p.period
 	sl := &statsSlice{per: per}
 	p.slices[k] = sl
+	p.touchSlice(sl)
+	a.evictStatsSlices(p, k)
 	if !p.timed {
 		a.rankReads(p, sl, per)
 		return
@@ -253,9 +357,11 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 		sl.loaded = true
 		return
 	}
+	ctx := a.resetSliceCtx(p)
 	sl.loading = true
+	sl.loadCtx = ctx
 	gen := p.gen
-	ctx, off := a.sessionCtx, a.statsOffset()
+	off := a.statsOffset()
 	a.later(func() func() {
 		rep, err := rs.ReadingStats(ctx, backend.StatsQuery{Since: per.Start, Until: per.End, Offset: off, Top: statsTopAll})
 		return func() {
@@ -263,8 +369,17 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 				return
 			}
 			sl.loading = false
+			sl.loadCtx = nil
 			if err != nil {
+				if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+					delete(p.slices, k)
+					return
+				}
 				sl.err = err
+				return
+			}
+			if ctx.Err() != nil || p.slice() != sl {
+				delete(p.slices, k)
 				return
 			}
 			sl.err, sl.loaded = nil, true
@@ -361,6 +476,7 @@ func (a *app) setStatsRange(p *readStatsPage, r readstats.Range) {
 	if p.placed && r != readstats.All {
 		at = rsAnchor(p.period, a.now)
 	}
+	p.cancelSlice()
 	p.period = readstats.Current(r, at, first)
 	a.loadStatsSlice(p)
 	if p.book != nil && p.placed && p.works == nil {
@@ -377,6 +493,7 @@ func (a *app) stepStats(p *readStatsPage, dir int) {
 	}
 	a.rsWorksMove(p)
 	from := p.rsShotOf()
+	p.cancelSlice()
 	p.period = p.period.Step(dir)
 	a.loadStatsSlice(p)
 	if p.works == nil {
