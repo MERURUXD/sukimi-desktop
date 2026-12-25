@@ -1,0 +1,299 @@
+package offline
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// failRename makes overwrite renames matching fail return an error until the returned function runs.
+func failRename(t *testing.T, fail func(from, to string) bool) func() {
+	t.Helper()
+	renameChapter = func(from, to string) error {
+		if fail(from, to) {
+			return os.ErrPermission
+		}
+		return os.Rename(from, to)
+	}
+	restore := func() { renameChapter = os.Rename }
+	t.Cleanup(restore)
+	return restore
+}
+
+func publishesNext(from, _ string) bool { return strings.HasSuffix(from, nextMark) }
+
+func restoresAside(from, _ string) bool { return strings.Contains(from, trashMark) }
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+func wantCopy(t *testing.T, s *Store, savedAt int64, pages ...string) {
+	t.Helper()
+	var usage int64
+	for i, want := range pages {
+		if b, err := s.Page(71, i); err != nil || string(b) != want {
+			t.Fatalf("Page %d = (%q, %v), want %q", i, b, err, want)
+		}
+		usage += int64(len(want))
+	}
+	if _, err := s.Page(71, len(pages)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Page %d exists past the end: %v", len(pages), err)
+	}
+	_, c := s.chapter(71)
+	if !s.Has(71) || s.Pages(71) != len(pages) || s.Usage() != usage || savedAt != 0 && c.SavedAt != savedAt {
+		t.Fatalf("Entry: has=%v pages=%d usage=%d savedAt=%d; want %d pages, %d bytes, savedAt %d", s.Has(71), s.Pages(71), s.Usage(), c.SavedAt, len(pages), usage, savedAt)
+	}
+}
+
+func savedOld(t *testing.T) (root string, s *Store, final string) {
+	t.Helper()
+	root = t.TempDir()
+	s = open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapterAt(t, s, 7, 71, 100, "old", "keep")
+	return root, s, s.chapterDir(7, 71)
+}
+
+// interrupted leaves an overwrite of old/keep by new right after its record was written.
+func interrupted(t *testing.T, manifestSaved bool) (root, final string) {
+	t.Helper()
+	root, s, final := savedOld(t)
+	writePages(t, final+nextMark, "new")
+	mustWriteOverwriteTxn(t, final, final+nextMark, final+txnMark, 71, 200)
+	if manifestSaved {
+		m := clone(s.manga(7))
+		m.Chapters[0].Pages, m.Chapters[0].Bytes, m.Chapters[0].SavedAt = 1, 3, 200
+		if err := s.saveManga(&m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root, final
+}
+
+func writePages(t *testing.T, dir string, pages ...string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range pages {
+		if err := os.WriteFile(filepath.Join(dir, pageName(i)), []byte(p), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func stageNew(t *testing.T, s *Store, pages ...string) *Writer {
+	t.Helper()
+	w, err := s.Begin(7, 71)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range pages {
+		if err := w.Add([]byte(p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return w
+}
+
+func wantSettled(t *testing.T, final string) {
+	t.Helper()
+	left, err := filepath.Glob(final + ".*")
+	if err != nil || len(left) > 0 {
+		t.Fatalf("Leftover files %v, %v", left, err)
+	}
+}
+
+func TestRecoveryKeepsOldCopyWhenPublishingFails(t *testing.T) {
+	for _, manifestSaved := range []bool{false, true} {
+		root, final := interrupted(t, manifestSaved)
+		restore := failRename(t, publishesNext)
+		wantCopy(t, open(t, root), 0, "old", "keep")
+		restore()
+		wantCopy(t, open(t, root), 200, "new")
+		wantSettled(t, final)
+	}
+}
+
+// When neither copy can be moved into place, both must survive and the chapter must not look readable.
+func TestRecoveryKeepsBothCopiesWhenNothingCanBeMoved(t *testing.T) {
+	root, final := interrupted(t, true)
+	restore := failRename(t, func(from, to string) bool { return publishesNext(from, to) || restoresAside(from, to) })
+	for range 2 {
+		s := open(t, root)
+		if s.Has(71) || s.Pages(71) != 0 {
+			t.Fatalf("Unavailable chapter is reported as saved with %d pages", s.Pages(71))
+		}
+		aside, _ := filepath.Glob(final + trashMark + "*")
+		if len(aside) != 1 || !exists(final+nextMark) || !exists(final+txnMark) {
+			t.Fatalf("A copy was destroyed: aside %v, next %v, record %v", aside, exists(final+nextMark), exists(final+txnMark))
+		}
+		// Writing the manifest must not turn the chapter into a deleted one.
+		if err := s.Record(Progress{Chapter: 71, Page: 0, At: 300}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restore()
+	wantCopy(t, open(t, root), 200, "new")
+	wantSettled(t, final)
+}
+
+func TestRecoveryDescribesPublishedCopyWhenManifestCannotBeSaved(t *testing.T) {
+	root, final := interrupted(t, false)
+	restore := blockFile(t, filepath.Join(filepath.Dir(filepath.Dir(final)), ownerFile))
+	wantCopy(t, open(t, root), 200, "new")
+	if !exists(final + txnMark) {
+		t.Fatal("Record was dropped before the manifest was saved")
+	}
+	restore()
+	wantCopy(t, open(t, root), 200, "new")
+	wantSettled(t, final)
+}
+
+// A power loss can truncate the new copy after its record was written.
+func TestRecoveryReturnsToOldCopyWhenNewOneIsDamaged(t *testing.T) {
+	for _, aside := range []bool{false, true} {
+		root, final := interrupted(t, true)
+		writePages(t, final+nextMark, "bad")
+		if aside {
+			if err := os.Rename(final, trashPath(final)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		wantCopy(t, open(t, root), 0, "old", "keep")
+		wantSettled(t, final)
+		wantCopy(t, open(t, root), 0, "old", "keep")
+	}
+}
+
+func TestCommitKeepsOldCopyWhenSwapFails(t *testing.T) {
+	root, s, final := savedOld(t)
+	restore := failRename(t, publishesNext)
+	if err := stageNew(t, s, "new").Commit(200); err == nil {
+		t.Fatal("Commit succeeded although the new copy could not be published")
+	}
+	wantCopy(t, s, 100, "old", "keep")
+	wantSettled(t, final)
+	wantCopy(t, open(t, root), 100, "old", "keep")
+
+	restore = failRename(t, func(from, to string) bool { return publishesNext(from, to) || restoresAside(from, to) })
+	if err := stageNew(t, s, "new").Commit(200); err == nil {
+		t.Fatal("Commit succeeded although the new copy could not be published")
+	}
+	aside, _ := filepath.Glob(final + trashMark + "*")
+	if len(aside) != 1 || s.Has(71) {
+		t.Fatalf("Old copy aside: %v, Has = %v; want one copy, false", aside, s.Has(71))
+	}
+	restore()
+	wantCopy(t, open(t, root), 200, "new")
+	wantSettled(t, final)
+}
+
+// Without its record the staged copy is worthless, but a record without the copy cannot roll forward.
+func TestDiscardOverwriteKeepsNextWhileRecordRemains(t *testing.T) {
+	root, final := interrupted(t, false)
+	s := &Store{dir: filepath.Dir(filepath.Dir(final))}
+	restore := blockFile(t, final+txnMark)
+	var trash []string
+	if err := s.discardOverwrite(final, &trash); err == nil || len(trash) > 0 || !exists(final+nextMark) {
+		t.Fatalf("discardOverwrite = %v, moved %v", err, trash)
+	}
+	restore()
+	wantCopy(t, open(t, root), 200, "new")
+}
+
+func TestCommitReplacesLeftoversOfFailedOverwrite(t *testing.T) {
+	root, s, final := savedOld(t)
+	writePages(t, final+nextMark, "stale")
+	mustWriteOverwriteTxn(t, final, final+nextMark, final+txnMark, 71, 150)
+	saveChapterAt(t, s, 7, 71, 200, "new")
+	wantCopy(t, s, 200, "new")
+	wantSettled(t, final)
+	wantCopy(t, open(t, root), 200, "new")
+}
+
+func TestDeleteDropsUnfinishedOverwrite(t *testing.T) {
+	root, s, final := savedOld(t)
+	saveChapterAt(t, s, 7, 72, 100, "other")
+	manifest := filepath.Join(s.mangaDir(7), mangaFile)
+	writePages(t, final+nextMark, "new")
+	mustWriteOverwriteTxn(t, final, final+nextMark, final+txnMark, 71, 200)
+	before, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(71); err != nil {
+		t.Fatal(err)
+	}
+	wantSettled(t, final)
+	// As if the process ended before Delete saved the manifest.
+	if err := os.WriteFile(manifest, before, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if s = open(t, root); s.Has(71) {
+		t.Fatal("Deleted chapter came back from an unfinished overwrite")
+	}
+}
+
+// Saving again is how a reader repairs a copy with a missing page.
+func TestCommitReplacesDamagedCopy(t *testing.T) {
+	root, s, final := savedOld(t)
+	if err := os.Remove(filepath.Join(final, pageName(0))); err != nil {
+		t.Fatal(err)
+	}
+	saveChapterAt(t, s, 7, 71, 200, "new")
+	wantCopy(t, s, 200, "new")
+	wantSettled(t, final)
+	wantCopy(t, open(t, root), 200, "new")
+}
+
+func TestCommitFingerprintsWithoutHoldingTheLock(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		meet func(t *testing.T, s *Store)
+	}{
+		{"idle", func(*testing.T, *Store) {}},
+		{"deleted meanwhile", func(t *testing.T, s *Store) {
+			if err := s.Delete(71); err != nil {
+				t.Error(err)
+			}
+		}},
+		{"replaced meanwhile", func(t *testing.T, s *Store) { saveChapterAt(t, s, 7, 71, 150, "mid") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, s, final := savedOld(t)
+			t.Cleanup(func() { digestDir = chapterDirDigest })
+			calls, met := 0, false
+			digestDir = func(dir string) (string, int, int64, error) {
+				calls++
+				if !s.mu.TryLock() {
+					t.Error("Store is locked while a chapter is being read")
+				} else {
+					s.mu.Unlock()
+				}
+				sum, pages, n, err := chapterDirDigest(dir)
+				if dir == final && !met {
+					met = true
+					tc.meet(t, s)
+				}
+				return sum, pages, n, err
+			}
+			if err := stageNew(t, s, "new").Commit(200); err != nil {
+				t.Fatal(err)
+			}
+			if !met {
+				t.Fatalf("Old copy was never read in %d calls", calls)
+			}
+			wantCopy(t, s, 200, "new")
+			wantSettled(t, final)
+			digestDir = chapterDirDigest
+			wantCopy(t, open(t, root), 200, "new")
+		})
+	}
+}

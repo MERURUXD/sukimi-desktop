@@ -112,6 +112,11 @@ type Store struct {
 	saved map[int]int // Maps chapter ID to manga ID for stored chapters only.
 	// missing counts chapters listed on disk as saved when Open found no directory for them.
 	missing int
+	// unsettled marks chapters whose verified new copy Open could not move into place. The manifest keeps
+	// them so the next Open can retry, but they are unavailable until then.
+	unsettled map[int]bool
+	// changes counts moves of each chapter's directory so Commit can fingerprint the old copy without mu.
+	changes map[int]int
 	// writing counts active Writers per title. A first download may not have a
 	// saved chapter yet, but cleanup must still keep its manifest and directory.
 	writing map[int]int
@@ -167,14 +172,8 @@ func tryClaimPaths(paths ...string) bool {
 }
 
 func releasePaths(paths ...string) {
-	activeTmpMu.Lock()
-	defer activeTmpMu.Unlock()
 	for _, p := range paths {
-		if activeTmp[p] <= 1 {
-			delete(activeTmp, p)
-		} else {
-			activeTmp[p]--
-		}
+		markTmp(p, false)
 	}
 }
 
@@ -205,11 +204,12 @@ func Open(root string, owner backend.Account, addr string) (*Store, error) {
 	if err := claim(root, owner); err != nil {
 		return nil, err
 	}
-	sweepTrash(s.dir)
 	if err := s.load(); err != nil {
 		return nil, err
 	}
+	// Recover first: a previous copy moved aside by an unfinished overwrite is still needed until then.
 	s.recoverOverwriteTxns()
+	sweepTrash(s.dir)
 	s.dropMissingChapters()
 	s.reindex()
 	s.sweepOrphanChapters()
@@ -346,7 +346,7 @@ func (s *Store) dropMissingChapters() {
 	for _, m := range s.idx.Mangas {
 		var gone []int
 		for i, c := range m.Chapters {
-			if c.Saved() && dirGone(s.chapterDir(m.ID, c.ID)) {
+			if c.Saved() && !s.unsettled[c.ID] && dirGone(s.chapterDir(m.ID, c.ID)) {
 				gone = append(gone, i)
 			}
 		}
@@ -383,7 +383,7 @@ func (s *Store) reindex() {
 	s.saved = map[int]int{}
 	for _, m := range s.idx.Mangas {
 		for _, c := range m.Chapters {
-			if c.Saved() {
+			if c.Saved() && !s.unsettled[c.ID] {
 				s.saved[c.ID] = m.ID
 			}
 		}
@@ -655,6 +655,9 @@ func (s *Store) Has(chapter int) bool {
 func (s *Store) Pages(chapter int) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, ok := s.saved[chapter]; !ok {
+		return 0
+	}
 	if _, c := s.chapter(chapter); c != nil {
 		return c.Pages
 	}
@@ -913,6 +916,21 @@ func chapterDirDigest(dir string) (string, int, int64, error) {
 	return hex.EncodeToString(h.Sum(nil)), len(entries), totalBytes, nil
 }
 
+// chapterDigest identifies the content of one chapter directory.
+type chapterDigest struct {
+	sum   string
+	pages int
+	bytes int64
+}
+
+// digestDir lets tests act while a chapter is being read.
+var digestDir = chapterDirDigest
+
+func digestChapter(dir string) (chapterDigest, error) {
+	sum, pages, bytes, err := digestDir(dir)
+	return chapterDigest{sum, pages, bytes}, err
+}
+
 // Commit publishes a staged chapter. now is local Unix time in seconds.
 func (w *Writer) Commit(now int64) error {
 	if w.pages == 0 {
@@ -920,20 +938,60 @@ func (w *Writer) Commit(now int64) error {
 		return ErrNoPages
 	}
 	s := w.s
+	final := s.chapterDir(w.manga, w.chapter)
 	var trash []string
 	defer func() {
 		if len(trash) > 0 {
 			removeTrash(trash)
 		}
 	}()
+
+	// Fingerprint both copies without holding the lock: reading two whole chapters
+	// would stall page turns and progress writes. Start over if the old copy moved meanwhile.
+	var pre, post chapterDigest
+	fingerprinted := -1
+	overwrite := false
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	m, c := s.chapter(w.chapter)
-	if c == nil {
-		w.abortLocked()
-		return ErrChapterNotListed
+	for {
+		_, c := s.chapter(w.chapter)
+		if c == nil {
+			w.abortLocked()
+			s.mu.Unlock()
+			return ErrChapterNotListed
+		}
+		overwrite = false
+		if c.Saved() {
+			if _, err := os.Lstat(final); err == nil {
+				overwrite = true
+			} else if !errors.Is(err, os.ErrNotExist) {
+				w.abortLocked()
+				s.mu.Unlock()
+				return err
+			}
+		}
+		change := s.changes[w.chapter]
+		if !overwrite || change == fingerprinted {
+			break
+		}
+		s.mu.Unlock()
+		if post.sum == "" {
+			var err error
+			if post, err = digestChapter(w.tmp); err == nil && (post.pages != w.pages || post.bytes != w.bytes) {
+				err = fmt.Errorf("staged chapter mismatch: got %d pages (%d bytes), want %d pages (%d bytes)", post.pages, post.bytes, w.pages, w.bytes)
+			}
+			if err != nil {
+				w.Abort()
+				return err
+			}
+		}
+		// A damaged old copy has no fingerprint; pre stays empty and the copy is replaced directly.
+		pre, _ = digestChapter(final)
+		fingerprinted = change
+		s.mu.Lock()
 	}
-	final := s.chapterDir(w.manga, w.chapter)
+	defer s.mu.Unlock()
+
+	m, _ := s.chapter(w.chapter)
 	nextManga := clone(m)
 	ci := slices.IndexFunc(nextManga.Chapters, func(ch Chapter) bool { return ch.ID == w.chapter })
 	nc := &nextManga.Chapters[ci]
@@ -941,18 +999,9 @@ func (w *Writer) Commit(now int64) error {
 	if nc.Read {
 		nc.DoneAt = now
 	}
+	s.touch(w.chapter)
 
-	useOverwriteTxn := false
-	if c.Saved() {
-		if _, err := os.Lstat(final); err == nil {
-			useOverwriteTxn = true
-		} else if !errors.Is(err, os.ErrNotExist) {
-			w.abortLocked()
-			return err
-		}
-	}
-
-	if useOverwriteTxn {
+	if overwrite && pre.sum != "" {
 		// Overwrite via a write-ahead transaction (c<id>.next + c<id>.txn) so the
 		// committed copy stays at c<id> with zero manga.json schema changes, while
 		// any mid-overwrite crash verifies pre/post digests before rolling forward.
@@ -967,21 +1016,11 @@ func (w *Writer) Commit(now int64) error {
 			markTmp(final, false)
 		}()
 
-		preDigest, _, _, err := chapterDirDigest(final)
-		if err != nil {
+		// An earlier overwrite that failed in this session may have left its files behind.
+		if err := s.discardOverwrite(final, &trash); err != nil {
 			w.abortLocked()
 			return err
 		}
-		postDigest, postPages, postBytes, err := chapterDirDigest(w.tmp)
-		if err != nil {
-			w.abortLocked()
-			return err
-		}
-		if postPages != w.pages || postBytes != w.bytes {
-			w.abortLocked()
-			return fmt.Errorf("staged chapter mismatch: got %d pages (%d bytes), want %d pages (%d bytes)", postPages, postBytes, w.pages, w.bytes)
-		}
-
 		if err := os.Rename(w.tmp, nextDir); err != nil {
 			w.abortLocked()
 			return err
@@ -995,36 +1034,27 @@ func (w *Writer) Commit(now int64) error {
 			Bytes:      nc.Bytes,
 			SavedAt:    nc.SavedAt,
 			DoneAt:     nc.DoneAt,
-			PreDigest:  preDigest,
-			PostDigest: postDigest,
+			PreDigest:  pre.sum,
+			PostDigest: post.sum,
 		}
 		if err := writeJSON(txnPath, txn); err != nil {
 			_ = s.trash(nextDir, &trash)
 			return err
 		}
 		if err := s.saveManga(&nextManga); err != nil {
-			_ = removeFile(txnPath)
-			_ = s.trash(nextDir, &trash)
+			_ = s.discardOverwrite(final, &trash)
 			return err
 		}
-		if err := s.trash(final, &trash); err != nil {
-			// Old final could not be moved aside (e.g. open file handle on Windows);
-			// revert manga.json to keep disk and memory consistent with the old copy.
-			if s.saveManga(m) == nil {
-				_ = removeFile(txnPath)
-				_ = s.trash(nextDir, &trash)
+		if err := swapOverwrite(final, &trash); err != nil {
+			if _, statErr := os.Lstat(final); statErr != nil {
+				// Neither copy is in place. The next Open settles it from the files left on disk.
+				delete(s.saved, w.chapter)
+				return err
 			}
-			return err
-		}
-		if err := os.Rename(nextDir, final); err != nil {
-			// Try to restore the old copy and revert manifest; if restoration fails,
-			// leave txnPath + nextDir so the next Open can roll forward cleanly.
-			if len(trash) > 0 && os.Rename(trash[len(trash)-1], final) == nil {
-				trash = trash[:len(trash)-1]
-				if s.saveManga(m) == nil {
-					_ = removeFile(txnPath)
-					_ = s.trash(nextDir, &trash)
-				}
+			// The old copy is still in place, for example because a page was open on Windows.
+			// Revert manga.json to match it; if that fails, the next Open rolls forward.
+			if s.saveManga(m) == nil {
+				_ = s.discardOverwrite(final, &trash)
 			}
 			return err
 		}
@@ -1037,26 +1067,69 @@ func (w *Writer) Commit(now int64) error {
 	// Keep final protected until the manifest records this chapter (or rollback finishes) so a concurrent Open cannot sweep it.
 	markTmp(final, true)
 	defer markTmp(final, false)
-	orphan, err := publishDir(w.tmp, final)
-	if orphan != "" {
-		markTmp(orphan, false)
-		trash = append(trash, orphan)
-	}
+	old, err := publishDir(w.tmp, final)
 	if err != nil {
 		// Unregister and discard a failed stage so future cleanup will not treat it as active.
 		w.abortLocked()
 		return err
 	}
+	if old != "" {
+		defer markTmp(old, false)
+	}
 	w.releaseLocked()
 	markTmp(w.tmp, false)
 
 	if err := s.saveManga(&nextManga); err != nil {
-		// Roll back the newly published directory while final is still protected by markTmp.
-		_ = s.trash(final, &trash)
+		// Roll back the newly published directory while final and old are still protected by markTmp.
+		if s.trash(final, &trash) == nil && old != "" {
+			// Try to restore the previous copy; if that fails, leave old as .del for the next Open.
+			_ = os.Rename(old, final)
+		}
 		return err
 	}
 	*m = nextManga
 	s.saved[w.chapter] = w.manga
+	if old != "" {
+		trash = append(trash, old)
+	}
+	// Drop what an earlier unfinished overwrite left; it no longer applies to this copy.
+	_ = s.discardOverwrite(final, &trash)
+	return nil
+}
+
+// touch records that a chapter's directory is about to move. The caller must hold Store.mu.
+func (s *Store) touch(chapter int) {
+	if s.changes == nil {
+		s.changes = map[int]int{}
+	}
+	s.changes[chapter]++
+}
+
+// discardOverwrite drops an unfinished overwrite of final. The record goes first:
+// without its .next, a remaining record could no longer be rolled forward.
+func (s *Store) discardOverwrite(final string, trash *[]string) error {
+	if err := removeFile(final + txnMark); err != nil {
+		return err
+	}
+	return s.trash(final+nextMark, trash)
+}
+
+// renameChapter moves chapter copies during an overwrite; tests replace it to fail single steps.
+var renameChapter = os.Rename
+
+// swapOverwrite replaces final with its staged .next copy. On failure it puts the
+// old copy back, or leaves it aside for the next Open, and never adds it to trash.
+func swapOverwrite(final string, trash *[]string) error {
+	old := trashPath(final)
+	markTmp(old, true)
+	defer markTmp(old, false)
+	if err := renameChapter(final, old); err != nil {
+		return err
+	}
+	if err := renameChapter(final+nextMark, final); err != nil {
+		return errors.Join(err, renameChapter(old, final))
+	}
+	*trash = append(*trash, old)
 	return nil
 }
 
@@ -1183,6 +1256,14 @@ func sweepTrash(dir string) {
 		inner, _ := os.ReadDir(path)
 		for _, c := range inner {
 			cp := filepath.Join(path, c.Name())
+			// Keep the previous copy of an overwrite that recovery could not settle.
+			if base, _, ok := strings.Cut(c.Name(), trashMark); ok {
+				if _, ok := parseChapterDirName(base); ok {
+					if _, err := os.Lstat(filepath.Join(path, base+txnMark)); err == nil {
+						continue
+					}
+				}
+			}
 			// Skip a registered staging path, even when its name matches a cleanup pattern.
 			if (markedChapterTrash(c.Name()) || markedName(c.Name(), "c", tmpMark)) && !liveTmp(cp) {
 				found = append(found, cp)
@@ -1303,7 +1384,7 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 	finalInfo, finalErr := os.Lstat(final)
 	hasFinal := finalErr == nil && finalInfo.IsDir()
 
-	// Case 1: uncommitted .next without .txn -> sweep .next, keep final and manga.json.
+	// No record: the overwrite never started, so only the staged copy is left over.
 	if !hasTxn {
 		if hasNext {
 			_ = s.trash(nextDir, trash)
@@ -1311,123 +1392,129 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 		return
 	}
 
-	// Case 2: unparseable, missing strong digests, or invalid .txn -> never overwrite
-	// final or edit manga.json; clean up invalid artifacts only when final exists so
-	// the sole copy on disk is never destroyed.
+	// Invalid record: change nothing it describes. Clean up only while c<id> exists,
+	// so the sole copy on disk is never destroyed.
 	var txn chapterOverwriteTxn
 	if err := readJSON(txnPath, &txn); err != nil || !txn.valid(id) {
 		if hasFinal {
-			_ = removeFile(txnPath)
-			if hasNext {
-				_ = s.trash(nextDir, trash)
-			}
+			_ = s.discardOverwrite(final, trash)
 		}
 		return
 	}
 
-	// Case 3: explicitly deleted in manga.json -> discard stale txn and .next without resurrecting.
+	// The chapter was deleted since, by a version that does not know the record.
 	ci := slices.IndexFunc(m.Chapters, func(ch Chapter) bool { return ch.ID == id })
 	if ci < 0 || !m.Chapters[ci].Saved() {
-		_ = removeFile(txnPath)
-		if hasNext {
-			_ = s.trash(nextDir, trash)
-		}
+		_ = s.discardOverwrite(final, trash)
 		return
+	}
+
+	// B is the copy being published and A the one it replaces. A third content under
+	// c<id> was written by an older version after the interruption and always wins.
+	isB := func(d chapterDigest, err error) bool {
+		return err == nil && d == chapterDigest{txn.PostDigest, txn.Pages, txn.Bytes}
+	}
+	nextIsB := hasNext && isB(digestChapter(nextDir))
+	var cur chapterDigest
+	var curErr error
+	if hasFinal {
+		cur, curErr = digestChapter(final)
+	}
+	// Whichever copy ends up under c<id>, the entry in memory must describe it even
+	// if manga.json cannot be written. Keep the record then, so the next Open retries.
+	settleB := func() {
+		doneAt := int64(0)
+		if c := m.Chapters[ci]; c.Read {
+			doneAt = cmp.Or(txn.DoneAt, c.DoneAt, txn.SavedAt)
+		}
+		if s.alignChapter(m, ci, txn.Pages, txn.Bytes, txn.SavedAt, doneAt) == nil {
+			_ = s.discardOverwrite(final, trash)
+		}
+	}
+	alignA := func(a chapterDigest) error {
+		c := m.Chapters[ci]
+		return s.alignChapter(m, ci, a.pages, a.bytes, c.SavedAt, c.DoneAt)
 	}
 
 	switch {
-	case hasNext && hasFinal:
-		// Case 4: both .next and final exist.
-		nextDigest, nextPages, nextBytes, err := chapterDirDigest(nextDir)
-		if err != nil || nextPages != txn.Pages || nextBytes != txn.Bytes || nextDigest != txn.PostDigest {
-			// .next is incomplete or corrupted; never overwrite final or edit manga.json.
-			_ = removeFile(txnPath)
-			_ = s.trash(nextDir, trash)
-			return
+	case hasFinal && curErr != nil:
+		// Unreadable or unexpected c<id>: leave it, and keep a verified B beside it.
+		if !nextIsB {
+			_ = s.discardOverwrite(final, trash)
 		}
-		finalDigest, finalPages, finalBytes, err := chapterDirDigest(final)
-		if err != nil {
-			// Conservative: leave unreadable/unexpected final and manga.json untouched.
-			return
+	case hasFinal && isB(cur, nil):
+		settleB()
+	case hasFinal && cur.sum == txn.PreDigest && nextIsB:
+		if swapOverwrite(final, trash) == nil {
+			settleB()
+		} else if _, err := os.Lstat(final); err == nil {
+			_ = alignA(cur)
+		} else {
+			s.markUnsettled(id)
 		}
-		switch {
-		case finalDigest == txn.PostDigest && finalPages == txn.Pages && finalBytes == txn.Bytes:
-			// final already holds B; sweep redundant .next and align manga.json if needed.
-			_ = s.trash(nextDir, trash)
-			if err := s.reconcileOverwriteManifest(m, ci, txn); err != nil {
-				return
-			}
-			_ = removeFile(txnPath)
-		case finalDigest == txn.PreDigest:
-			// final is verified as pre-overwrite A; safely roll forward to B.
-			if err := s.trash(final, trash); err != nil {
-				return
-			}
-			if err := os.Rename(nextDir, final); err != nil {
-				return
-			}
-			if err := s.reconcileOverwriteManifest(m, ci, txn); err != nil {
-				return
-			}
-			_ = removeFile(txnPath)
-		default:
-			// final matches neither PreDigest nor PostDigest (e.g. older #406 wrote a
-			// newer version C, even with identical SavedAt/pages/bytes). Preserve final
-			// and manga.json untouched and discard the stale transaction.
-			_ = removeFile(txnPath)
-			_ = s.trash(nextDir, trash)
+	case hasFinal && cur.sum == txn.PreDigest:
+		if alignA(cur) == nil {
+			_ = s.discardOverwrite(final, trash)
 		}
-
-	case hasNext && !hasFinal:
-		// Case 5 (CrashAfterFinalTrashedBeforeNextRenamed): roll forward only when .next
-		// matches PostDigest; otherwise leave the sole copy on disk untouched.
-		nextDigest, nextPages, nextBytes, err := chapterDirDigest(nextDir)
-		if err != nil || nextPages != txn.Pages || nextBytes != txn.Bytes || nextDigest != txn.PostDigest {
-			return
+	case hasFinal:
+		_ = s.discardOverwrite(final, trash)
+	case nextIsB:
+		if renameChapter(nextDir, final) == nil {
+			settleB()
+		} else if a, ok := restoreAside(final, txn.PreDigest); ok {
+			_ = alignA(a)
+		} else {
+			s.markUnsettled(id)
 		}
-		if err := os.Rename(nextDir, final); err != nil {
-			return
+	case hasNext:
+		// B is damaged, for example by a power loss. Go back to A if it is still aside,
+		// otherwise keep the only copy there is.
+		if a, ok := restoreAside(final, txn.PreDigest); ok && alignA(a) == nil {
+			_ = s.discardOverwrite(final, trash)
 		}
-		if err := s.reconcileOverwriteManifest(m, ci, txn); err != nil {
-			return
-		}
-		_ = removeFile(txnPath)
-
-	case !hasNext && hasFinal:
-		// Case 6 (CrashAfterNextRenamedBeforeTxnRemoved or subsequent #406 rewrite C):
-		// only reconcile manga.json when final matches PostDigest; otherwise keep final
-		// and manga.json completely untouched and remove the stale .txn.
-		finalDigest, finalPages, finalBytes, err := chapterDirDigest(final)
-		if err == nil && finalPages == txn.Pages && finalBytes == txn.Bytes && finalDigest == txn.PostDigest {
-			if err := s.reconcileOverwriteManifest(m, ci, txn); err != nil {
-				return
-			}
-		}
-		_ = removeFile(txnPath)
-
 	default:
-		// Case 7 (!hasNext && !hasFinal): drop stale .txn.
 		_ = removeFile(txnPath)
 	}
 }
 
-func (s *Store) reconcileOverwriteManifest(m *Manga, ci int, txn chapterOverwriteTxn) error {
-	c := m.Chapters[ci]
-	doneAt := int64(0)
-	if c.Read {
-		doneAt = cmp.Or(txn.DoneAt, c.DoneAt, txn.SavedAt)
+// markUnsettled is called during Open, before the saved index is built.
+func (s *Store) markUnsettled(chapter int) {
+	if s.unsettled == nil {
+		s.unsettled = map[int]bool{}
 	}
-	if c.Pages == txn.Pages && c.Bytes == txn.Bytes && c.SavedAt == txn.SavedAt && c.DoneAt == doneAt {
+	s.unsettled[chapter] = true
+	s.missing++
+}
+
+// restoreAside puts back the copy an interrupted overwrite moved aside. Deleted
+// chapters use the same names, so accept only the exact content being replaced.
+func restoreAside(final, digest string) (chapterDigest, bool) {
+	dir, name := filepath.Split(final)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		tail, ok := strings.CutPrefix(e.Name(), name+trashMark)
+		if !ok || !isDigits(tail) || !e.IsDir() {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		if d, err := digestChapter(path); err == nil && d.sum == digest {
+			return d, renameChapter(path, final) == nil
+		}
+	}
+	return chapterDigest{}, false
+}
+
+// alignChapter makes a chapter's entry describe the copy on disk. Memory changes
+// even if saving fails, so page counts always match the pages that can be read.
+func (s *Store) alignChapter(m *Manga, ci, pages int, bytes, savedAt, doneAt int64) error {
+	next := clone(m)
+	c := &next.Chapters[ci]
+	c.Pages, c.Bytes, c.SavedAt, c.DoneAt = pages, bytes, savedAt, doneAt
+	if *c == m.Chapters[ci] {
 		return nil
 	}
-	nextManga := clone(m)
-	nc := &nextManga.Chapters[ci]
-	nc.Pages, nc.Bytes, nc.SavedAt, nc.DoneAt = txn.Pages, txn.Bytes, txn.SavedAt, doneAt
-	if err := s.saveManga(&nextManga); err != nil {
-		return err
-	}
-	*m = nextManga
-	return nil
+	*m = next
+	return s.saveManga(m)
 }
 
 // sweepOrphanChapters removes unindexed c<id> directories under loaded m<id>
@@ -1482,10 +1569,7 @@ func (s *Store) sweepOrphanChapters() {
 				}
 			}
 			for _, cand := range cands {
-				if freshSaved[cand.id] {
-					continue
-				}
-				if activeTmp[cand.path] > 0 {
+				if freshSaved[cand.id] || activeTmp[cand.path] > 0 {
 					continue
 				}
 				_ = s.trash(cand.path, &trash)
@@ -1509,7 +1593,14 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 				if _, ok := targets[c.ID]; !ok || !c.Saved() {
 					continue
 				}
-				if err := s.trash(s.chapterDir(m.ID, c.ID), trash); err != nil {
+				s.touch(c.ID)
+				final := s.chapterDir(m.ID, c.ID)
+				// Drop an unfinished overwrite first, or an exit before the manifest is saved would bring the chapter back.
+				err := s.discardOverwrite(final, trash)
+				if err == nil {
+					err = s.trash(final, trash)
+				}
+				if err != nil {
 					if first == nil {
 						first = err
 					}
