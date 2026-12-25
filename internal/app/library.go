@@ -1056,25 +1056,7 @@ type (
 
 func (a *app) pageScrim(section string) {
 	listScrim := func(bar *pageBar, list *legacyListState) {
-		stamp := live(func() topBlurStamp {
-			c := ui.Current()
-			s := list.state()
-			win := c.Size().Get()
-			return topBlurStamp{
-				scrollY:    s.Y(),
-				scrollMaxY: s.MaxY(),
-				winW:       win.Width,
-				winH:       win.Height,
-				scale:      c.Scale().Get(),
-				dark:       c.Theme().Dark,
-				topBlur:    a.cfg.TopBlur,
-				glassRev:   glassRev,
-				flight:     a.flight != nil,
-				zoom:       a.zoom != nil,
-				shift:      a.shift != nil,
-			}
-		})
-		topEdgeScrim("list-scrim", live(func() bool { return bar.stuck(list) }), live(func() bool { return a.cfg.TopBlur }), stamp)
+		topEdgeScrim("list-scrim", live(func() bool { return bar.stuck(list) }), live(func() bool { return a.cfg.TopBlur }))
 	}
 	switch section {
 	case sectionLib:

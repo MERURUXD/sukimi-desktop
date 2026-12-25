@@ -39,28 +39,13 @@ func topBlurShown(p *ui.Painter) bool {
 	return (p.Accelerated() || glassShaderOnCPU) && !prefs.ReduceTransparency && !prefs.HighContrast
 }
 
-// topBlurStamp captures the inputs that can change the pixels under the top blur strip.
-// Watching it lets list-scrim-blur stay clean on stationary frames while repainting immediately on invalidation.
-type topBlurStamp struct {
-	scrollY, scrollMaxY float32
-	winW, winH          float32
-	scale               float32
-	dark                bool
-	topBlur             bool
-	glassRev            int
-	flight, zoom, shift bool
-}
-
-// onTopBlurDraw is an optional test hook invoked when list-scrim-blur records topBlurShader.Draw.
-var onTopBlurDraw func()
-
 // topEdgeScrim covers the top edge while show reports true. blur adds the progressive blur.
-// stamp tracks inputs that invalidate the blurred strip so stationary frames reuse the prior draw.
-func topEdgeScrim(key string, show, blur func() bool, stamp func() topBlurStamp) {
+func topEdgeScrim(key string, show, blur func() bool) {
+	reduce := kitPrefs().ReduceMotion
 	alpha := ui.NewAnimated(boolF(ui.Untrack(show)), topScrimFade)
 	ui.Watch(show, func(v, _ bool) {
 		target := boolF(v)
-		if kitPrefs().ReduceMotion {
+		if reduce {
 			alpha.Jump(target)
 		} else {
 			alpha.Set(target)
@@ -69,22 +54,14 @@ func topEdgeScrim(key string, show, blur func() bool, stamp func() topBlurStamp)
 	opacity := func() float32 { return clamp01(alpha.Get()) }
 	// Reading the backdrop splits the frame's GPU pass, so the blur is there only while it shows.
 	ui.Show(func() bool { return blur() && (show() || alpha.Get() > 0.002) }, func() {
-		blurBox := ui.Box().Key(key+"-blur").IgnoreInput(true).Style(
+		ui.Box().Key(key+"-blur").IgnoreInput(true).Style(
 			style.Position(style.Absolute), style.Top(0), style.Left(sideRoom), style.Right(0), style.Height(topBlurH),
 			style.Opacity(opacity),
 		).Draw(func(p *ui.Painter, r ui.Rect) {
 			if topBlurShown(p) {
-				if onTopBlurDraw != nil {
-					onTopBlurDraw()
-				}
 				topBlurShader.Draw(p, r, shader.Options{BackdropBlur: topBlurBase, Values: topBlurValues})
 			}
 		})
-		if stamp != nil {
-			ui.Watch(stamp, func(_, _ topBlurStamp) {
-				blurBox.Repaint()
-			})
-		}
 	})
 	bg := style.Palette.Background
 	ui.Box().Key(key).IgnoreInput(true).Style(
