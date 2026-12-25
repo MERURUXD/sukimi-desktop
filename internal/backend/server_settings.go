@@ -1,6 +1,9 @@
 package backend
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // ServerConfig is shared Shiki server configuration. Only administrators can read or write it;
 // other users get ErrForbidden. It is an optional Conn capability.
@@ -38,4 +41,25 @@ type ServerSettingsPatch struct {
 	Proxy                                                    *string
 	PluginFakeIP                                             *bool
 	BackupHours, BackupKeep                                  *int
+}
+
+// ServerBackups reports the server's own full backups and repairs the plugins that stop them. It is an optional Conn capability for administrators.
+type ServerBackups interface {
+	// ServerBackupFailure returns why the last backup failed, or nil when none has failed since the last good one or the server cannot tell.
+	ServerBackupFailure(ctx context.Context) (*BackupFailure, error)
+	// RepairExtension fetches a damaged plugin's file again from its repository. The server takes only the installed bytes or a newer version.
+	RepairExtension(ctx context.Context, id string) error
+}
+
+// BackupFailure is a full server backup that was not made.
+type BackupFailure struct {
+	At time.Time
+	// Damaged lists the plugins whose files were missing or damaged then. It is empty when something else went wrong.
+	Damaged []DamagedExtension
+}
+
+type DamagedExtension struct {
+	ID, Name string
+	// FromFile means the plugin was installed from a file, so only that file repairs it (see ExtensionUploads).
+	FromFile bool
 }

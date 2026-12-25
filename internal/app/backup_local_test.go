@@ -59,6 +59,9 @@ func TestBuiltInShikiRestoresBackup(t *testing.T) {
 				t.Fatalf("The %s confirmation listed an option Shiki does not support: %s", when, gone)
 			}
 		}
+		if !h.tt.HasText(zh.SettingsRestorePreferBackup()) {
+			t.Fatalf("The %s confirmation did not offer to prefer the backup", when)
+		}
 		h.click(zh.SettingsRestoreStart())
 		h.until(when+"restore completion", func() bool { return h.tt.HasText(zh.SettingsRestoreComplete()) })
 		origins, err := h.a.conn.Origins(t.Context())

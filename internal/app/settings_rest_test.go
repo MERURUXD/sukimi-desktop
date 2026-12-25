@@ -263,6 +263,51 @@ func (b accountsBackup) MetaAccounts() []int { return b.accounts }
 
 func (b accountsBackup) MissingSources() []backend.MissingBackupSource { return b.missing }
 
+// preferBackup is a validation result from a server that keeps existing values unless asked otherwise.
+type preferBackup struct {
+	accountsBackup
+	can bool
+}
+
+func (b preferBackup) CanPreferBackup() bool { return b.can }
+
+// Offer to prefer the backup, unselected, only when the server honors it. Marks moved directly from Suwayomi never replace existing ones, so omit it there.
+func TestRestoreSheetOffersToPreferBackup(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	openSettingsTab(h, "backup")
+	h.until("backup settings", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
+	b := h.a.backupView
+	for _, tc := range []struct {
+		name  string
+		v     backend.ValidatedBackup
+		carry *suwayomiMarks
+		want  bool
+	}{
+		{"supported", preferBackup{can: true}, nil, true},
+		{"older Shiki", preferBackup{}, nil, false},
+		{"Suwayomi", suwayomi.ValidatedBackup{}, nil, false},
+		{"moving from Suwayomi", preferBackup{can: true}, &suwayomiMarks{}, false},
+	} {
+		act(func() { b.validated, b.carry, b.sheet, b.opts = tc.v, tc.carry, true, backend.RestoreOptions{} })()
+		h.until(tc.name+" restore dialog", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+		if _, ok := h.tt.AccessByRole(ui.RoleCheckBox, zh.SettingsRestorePreferBackup()); ok != tc.want {
+			t.Fatalf("%s: option shown = %v, want %v", tc.name, ok, tc.want)
+		}
+		if tc.want {
+			h.click(zh.SettingsRestorePreferBackup())
+			if !b.opts.PreferBackup || b.restoring {
+				t.Fatalf("Selecting the option: %+v restoring=%v", b.opts, b.restoring)
+			}
+			h.click(zh.SettingsRestorePreferBackup())
+			if b.opts.PreferBackup {
+				t.Fatal("clicking again did not clear the selection")
+			}
+		}
+		act(func() { b.sheet = false; b.dropValidated() })()
+		h.until("closed state", func() bool { return !h.tt.HasText(zh.SettingsRestoreStart()) })
+	}
+}
+
 // When the backup has page bookmarks for multiple Suwayomi accounts, confirmation lets the user claim one, with none selected by default.
 // Store the selection in this restore's options. Do not ask with only one account. Report unclaimed page bookmarks after restore.
 func TestRestoreSheetAsksWhichAccountsBookmarks(t *testing.T) {

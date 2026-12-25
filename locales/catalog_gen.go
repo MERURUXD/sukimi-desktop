@@ -23819,6 +23819,30 @@ func (msgs Messages) SettingsRestorePersonalSettingsHint() string {
 	return Catalog.Format(msgs.locale, "settingsRestorePersonalSettingsHint", nil)
 }
 
+// SettingsRestorePreferBackup says "以备份为准"
+// in the language the app shows.
+func SettingsRestorePreferBackup() string {
+	return Catalog.Say("settingsRestorePreferBackup", nil)
+}
+
+// SettingsRestorePreferBackup says "以备份为准"
+// in the language of msgs.
+func (msgs Messages) SettingsRestorePreferBackup() string {
+	return Catalog.Format(msgs.locale, "settingsRestorePreferBackup", nil)
+}
+
+// SettingsRestorePreferBackupHint says "用备份里的标签、NSFW 标记和阅读设置替换现有的。不选则保留现有的，只补上没有的"
+// in the language the app shows.
+func SettingsRestorePreferBackupHint() string {
+	return Catalog.Say("settingsRestorePreferBackupHint", nil)
+}
+
+// SettingsRestorePreferBackupHint says "用备份里的标签、NSFW 标记和阅读设置替换现有的。不选则保留现有的，只补上没有的"
+// in the language of msgs.
+func (msgs Messages) SettingsRestorePreferBackupHint() string {
+	return Catalog.Format(msgs.locale, "settingsRestorePreferBackupHint", nil)
+}
+
 // SettingsRestorePreparing says "正在准备"
 // in the language the app shows.
 func SettingsRestorePreparing() string {
@@ -41289,4 +41313,220 @@ func ShelfReasonBoth(names string) string {
 // in the language of msgs.
 func (msgs Messages) ShelfReasonBoth(names string) string {
 	return Catalog.Format(msgs.locale, "shelfReasonBoth", map[string]any{"names": names})
+}
+
+// ServerBackupFailedNotice says "服务端的整库备份失败"
+// in the language the app shows.
+func ServerBackupFailedNotice() string {
+	return Catalog.Say("serverBackupFailedNotice", nil)
+}
+
+// ServerBackupFailedNotice says "服务端的整库备份失败"
+// in the language of msgs.
+func (msgs Messages) ServerBackupFailedNotice() string {
+	return Catalog.Format(msgs.locale, "serverBackupFailedNotice", nil)
+}
+
+// ServerBackupDamagedNotice says "有 {count} 个扩展的文件已损坏，服务端无法备份"
+// in the language the app shows.
+func ServerBackupDamagedNotice(count int) string {
+	return Catalog.Say("serverBackupDamagedNotice", map[string]any{"count": count})
+}
+
+// ServerBackupDamagedNotice says "有 {count} 个扩展的文件已损坏，服务端无法备份"
+// in the language of msgs.
+func (msgs Messages) ServerBackupDamagedNotice(count int) string {
+	return Catalog.Format(msgs.locale, "serverBackupDamagedNotice", map[string]any{"count": count})
+}
+
+// ServerBackupShow says "查看"
+// in the language the app shows.
+func ServerBackupShow() string {
+	return Catalog.Say("serverBackupShow", nil)
+}
+
+// ServerBackupShow says "查看"
+// in the language of msgs.
+func (msgs Messages) ServerBackupShow() string {
+	return Catalog.Format(msgs.locale, "serverBackupShow", nil)
+}
+
+// ServerBackupFailed says "上次备份失败（{ago}），原因见服务端日志"
+// in the language the app shows.
+func ServerBackupFailed(ago string) string {
+	return Catalog.Say("serverBackupFailed", map[string]any{"ago": ago})
+}
+
+// ServerBackupFailed says "上次备份失败（{ago}），原因见服务端日志"
+// in the language of msgs.
+func (msgs Messages) ServerBackupFailed(ago string) string {
+	return Catalog.Format(msgs.locale, "serverBackupFailed", map[string]any{"ago": ago})
+}
+
+// ServerBackupDamaged says "上次备份失败（{ago}）：{count} 个扩展的文件已损坏，修复后才能备份"
+// in the language the app shows.
+func ServerBackupDamaged(ago string, count int) string {
+	return Catalog.Say("serverBackupDamaged", map[string]any{"ago": ago, "count": count})
+}
+
+// ServerBackupDamaged says "上次备份失败（{ago}）：{count} 个扩展的文件已损坏，修复后才能备份"
+// in the language of msgs.
+func (msgs Messages) ServerBackupDamaged(ago string, count int) string {
+	return Catalog.Format(msgs.locale, "serverBackupDamaged", map[string]any{"ago": ago, "count": count})
+}
+
+// ServerBackupRepairedAuto says "扩展已修复，服务端会在一小时内重新备份"
+// in the language the app shows.
+func ServerBackupRepairedAuto() string {
+	return Catalog.Say("serverBackupRepairedAuto", nil)
+}
+
+// ServerBackupRepairedAuto says "扩展已修复，服务端会在一小时内重新备份"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairedAuto() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairedAuto", nil)
+}
+
+// ServerBackupRepaired says "扩展已修复，可以重新备份"
+// in the language the app shows.
+func ServerBackupRepaired() string {
+	return Catalog.Say("serverBackupRepaired", nil)
+}
+
+// ServerBackupRepaired says "扩展已修复，可以重新备份"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepaired() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepaired", nil)
+}
+
+// ServerBackupExtensionDamaged says "从仓库重新获取文件，不影响书库和设置"
+// in the language the app shows.
+func ServerBackupExtensionDamaged() string {
+	return Catalog.Say("serverBackupExtensionDamaged", nil)
+}
+
+// ServerBackupExtensionDamaged says "从仓库重新获取文件，不影响书库和设置"
+// in the language of msgs.
+func (msgs Messages) ServerBackupExtensionDamaged() string {
+	return Catalog.Format(msgs.locale, "serverBackupExtensionDamaged", nil)
+}
+
+// ServerBackupExtensionDamagedFile says "从文件安装，请选择当时安装的那个文件"
+// in the language the app shows.
+func ServerBackupExtensionDamagedFile() string {
+	return Catalog.Say("serverBackupExtensionDamagedFile", nil)
+}
+
+// ServerBackupExtensionDamagedFile says "从文件安装，请选择当时安装的那个文件"
+// in the language of msgs.
+func (msgs Messages) ServerBackupExtensionDamagedFile() string {
+	return Catalog.Format(msgs.locale, "serverBackupExtensionDamagedFile", nil)
+}
+
+// ServerBackupExtensionRepaired says "已修复"
+// in the language the app shows.
+func ServerBackupExtensionRepaired() string {
+	return Catalog.Say("serverBackupExtensionRepaired", nil)
+}
+
+// ServerBackupExtensionRepaired says "已修复"
+// in the language of msgs.
+func (msgs Messages) ServerBackupExtensionRepaired() string {
+	return Catalog.Format(msgs.locale, "serverBackupExtensionRepaired", nil)
+}
+
+// ServerBackupRepair says "修复"
+// in the language the app shows.
+func ServerBackupRepair() string {
+	return Catalog.Say("serverBackupRepair", nil)
+}
+
+// ServerBackupRepair says "修复"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepair() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepair", nil)
+}
+
+// ServerBackupRepairChoose says "选择文件"
+// in the language the app shows.
+func ServerBackupRepairChoose() string {
+	return Catalog.Say("serverBackupRepairChoose", nil)
+}
+
+// ServerBackupRepairChoose says "选择文件"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairChoose() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairChoose", nil)
+}
+
+// ServerBackupRepairAria says "{action}：{name}"
+// in the language the app shows.
+func ServerBackupRepairAria(action string, name string) string {
+	return Catalog.Say("serverBackupRepairAria", map[string]any{"action": action, "name": name})
+}
+
+// ServerBackupRepairAria says "{action}：{name}"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairAria(action string, name string) string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairAria", map[string]any{"action": action, "name": name})
+}
+
+// ServerBackupRepairing says "正在修复…"
+// in the language the app shows.
+func ServerBackupRepairing() string {
+	return Catalog.Say("serverBackupRepairing", nil)
+}
+
+// ServerBackupRepairing says "正在修复…"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairing() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairing", nil)
+}
+
+// ServerBackupRepairFailed says "修复失败：{detail}"
+// in the language the app shows.
+func ServerBackupRepairFailed(detail string) string {
+	return Catalog.Say("serverBackupRepairFailed", map[string]any{"detail": detail})
+}
+
+// ServerBackupRepairFailed says "修复失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairFailed", map[string]any{"detail": detail})
+}
+
+// ServerBackupRepairRepoMismatch says "仓库里没有已安装的这个版本。可卸载后重新安装"
+// in the language the app shows.
+func ServerBackupRepairRepoMismatch() string {
+	return Catalog.Say("serverBackupRepairRepoMismatch", nil)
+}
+
+// ServerBackupRepairRepoMismatch says "仓库里没有已安装的这个版本。可卸载后重新安装"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairRepoMismatch() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairRepoMismatch", nil)
+}
+
+// ServerBackupRepairFileMismatch says "这个文件与已安装的版本不一致"
+// in the language the app shows.
+func ServerBackupRepairFileMismatch() string {
+	return Catalog.Say("serverBackupRepairFileMismatch", nil)
+}
+
+// ServerBackupRepairFileMismatch says "这个文件与已安装的版本不一致"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairFileMismatch() string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairFileMismatch", nil)
+}
+
+// ServerBackupRepairOtherPlugin says "所选文件是另一个扩展，已安装为 {id}"
+// in the language the app shows.
+func ServerBackupRepairOtherPlugin(id string) string {
+	return Catalog.Say("serverBackupRepairOtherPlugin", map[string]any{"id": id})
+}
+
+// ServerBackupRepairOtherPlugin says "所选文件是另一个扩展，已安装为 {id}"
+// in the language of msgs.
+func (msgs Messages) ServerBackupRepairOtherPlugin(id string) string {
+	return Catalog.Format(msgs.locale, "serverBackupRepairOtherPlugin", map[string]any{"id": id})
 }
