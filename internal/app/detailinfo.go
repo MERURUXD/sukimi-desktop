@@ -917,6 +917,7 @@ func (a *app) stripBookmarksCell(d *detail, bms []detailPageMark, capCount int, 
 	} else {
 		btn.Style(style.NoShrink(true))
 	}
+	previews := make(bookmarkPreviews)
 	btn.Children(func() {
 		ui.Column().Style(style.Gap(2), style.NoShrink(true)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
@@ -937,7 +938,7 @@ func (a *app) stripBookmarksCell(d *detail, bms []detailPageMark, capCount int, 
 				more = len(bms) - shown
 			}
 			for _, bm := range bms[:shown] {
-				a.miniBookmarkTile(d, bm, m, tk)
+				a.miniBookmarkTile(d, bm, m, tk, previews)
 			}
 			if more > 0 {
 				ui.Box().Style(
@@ -950,10 +951,10 @@ func (a *app) stripBookmarksCell(d *detail, bms []detailPageMark, capCount int, 
 			}
 		})
 	})
-	d.bindInfoCell(btn, &d.bookmarksSheet)
+	d.bindInfoOrigin(btn, &d.bookmarksSheet, &previews)
 }
 
-func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, m locales.Messages, tk uiTokens) {
+func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, m locales.Messages, tk uiTokens, previews bookmarkPreviews) {
 	box := ui.Box().Style(
 		style.Width(38), style.Height(48), style.Radius(radiusSM-2), style.Overflow(style.Clip),
 		style.Background(tk.SurfaceElevated), style.BorderWidth(1), style.BorderColor(tk.Hairline),
@@ -965,6 +966,13 @@ func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, m locales.Messages,
 			return bmThumbView{bmp: bmp, loading: loading, reduceMotion: a.reduceMotion}
 		}), func(v bmThumbView) {
 			if v.bmp != nil {
+				id := bm.previewID()
+				previews[id] = bookmarkPreview{box, v.bmp}
+				ui.OnCleanup(func() {
+					if previews[id].tile == box && previews[id].bmp == v.bmp {
+						delete(previews, id)
+					}
+				})
 				img := ui.Image(v.bmp).Fit(ui.Cover).Style(
 					style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
 				)
@@ -1021,7 +1029,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 	openDialog(&d.forecastSheet, func(backdrop, panel ui.Element) {
 		onBack(func() { d.forecastSheet = false })
 		tk := kitTokens()
-		reveal := d.infoSheetEnter(&d.forecastSheet, backdrop, panel, sheetDim(t))
+		reveal := d.infoSheetEnter(&d.forecastSheet, backdrop, panel, sheetDim(t), nil)
 		panelGlass(panel.Style(
 			style.Width(sheetWidthFunc(winSize, 440, 300)), style.MaxHeight(sheetMaxHeightFunc(winSize, 580, 280)),
 			style.Padding(18, 20, 16, 20), style.Radius(sheetR),
@@ -2266,7 +2274,7 @@ func (a *app) catchUpSheet(d *detail) {
 	openDialog(&d.catchUpSheet, func(backdrop, panel ui.Element) {
 		onBack(func() { d.catchUpSheet = false })
 		tk := kitTokens()
-		reveal := d.infoSheetEnter(&d.catchUpSheet, backdrop, panel, sheetDim(t))
+		reveal := d.infoSheetEnter(&d.catchUpSheet, backdrop, panel, sheetDim(t), nil)
 		panelGlass(panel.Style(
 			style.Width(sheetWidthFunc(winSize, 540, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 660, 300)),
 			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
@@ -3341,7 +3349,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 	openDialog(&d.timelineSheet, func(backdrop, panel ui.Element) {
 		onBack(func() { d.timelineSheet = false })
 		tk := kitTokens()
-		reveal := d.infoSheetEnter(&d.timelineSheet, backdrop, panel, sheetDim(t))
+		reveal := d.infoSheetEnter(&d.timelineSheet, backdrop, panel, sheetDim(t), nil)
 		panelGlass(panel.Style(
 			style.Width(sheetWidthFunc(winSize, 600, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 680, 320)),
 			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
@@ -4707,7 +4715,8 @@ func (a *app) detailBookmarksSheet(d *detail) {
 	openDialog(&d.bookmarksSheet, func(backdrop, panel ui.Element) {
 		onBack(func() { d.bookmarksSheet = false })
 		tk := kitTokens()
-		reveal := d.infoSheetEnter(&d.bookmarksSheet, backdrop, panel, sheetDim(t))
+		flights := a.bookmarkFlights(d, backdrop, panel)
+		reveal := d.infoSheetEnter(&d.bookmarksSheet, backdrop, panel, sheetDim(t), flights)
 		panelGlass(panel.Style(
 			style.Width(sheetWidthFunc(winSize, 620, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 640, 320)),
 			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
@@ -4748,7 +4757,8 @@ func (a *app) detailBookmarksSheet(d *detail) {
 					}
 				}
 
-				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
+				viewport := ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20))
+				viewport.Children(func() {
 					ui.Column().Style(style.Gap(16)).Children(func() {
 						for _, g := range groups {
 							ui.Column().Style(style.Gap(8)).Children(func() {
@@ -4775,7 +4785,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 													return bmThumbView{bmp: bmp, loading: loading, reduceMotion: a.reduceMotion}
 												}), func(v bmThumbView) {
 													if v.bmp != nil {
-														img := ui.Image(v.bmp).Fit(ui.Cover).Style(
+														img := a.bookmarkPanelImage(d, flights, bm, frame, viewport, v.bmp).Style(
 															style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
 														)
 														a.nsfwImageLive(img, d.m, func() bool { return false })
