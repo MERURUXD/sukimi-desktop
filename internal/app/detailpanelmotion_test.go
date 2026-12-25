@@ -2,9 +2,11 @@ package app
 
 import (
 	"image"
+	"image/color"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -87,6 +89,93 @@ func TestDetailPanelReducedMotion(t *testing.T) {
 	h.settle()
 	if d.anyInfoSheet() {
 		t.Fatal("Escape did not close the panel")
+	}
+}
+
+func TestBookmarkThumbFlight(t *testing.T) {
+	h, d, _ := openTestDetail(t, 6)
+	h.tt.Resize(1200, 800)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	for i := range 2 {
+		d.chapters[i].pages = 20
+		d.chapters[i].pageMarks = []int{3}
+	}
+	// Unclassified works stay blurred, and blurred thumbnails do not fly.
+	h.until("cover classification", func() bool { return !h.a.nsfwBlurred(d.m) })
+	marks := h.a.detailPageBookmarks(d)
+	if len(marks) != 2 {
+		t.Fatalf("got %d bookmarks", len(marks))
+	}
+	colors := []color.RGBA{{245, 12, 120, 255}, {18, 220, 90, 255}}
+	cache := h.a.ensureBookmarkThumbs()
+	for i, bm := range marks {
+		key := bookmarkmedia.Key{MangaID: d.m.id, ChapterID: bm.chID, Page: bm.page}
+		cache.entries[key] = &bmThumbEntry{bmp: solidBitmap(90, 120, colors[i])}
+	}
+	bumpEpoch()
+	h.tt.Frame()
+	h.settle()
+	label := zh.DetailForecastAccessible(zh.DetailBookmarksLabel(), zh.DetailBookmarksCount(2))
+	h.click(label)
+	src := d.strip.origin
+	if src.previews == nil || len(*src.previews) != 2 {
+		t.Fatal("missing preview tiles")
+	}
+	// Early on, the panel's own cards are still nearly transparent.
+	for range 2 {
+		h.tt.Advance(20 * time.Millisecond)
+	}
+	mid := h.tt.Image()
+	panel, ok := h.tt.AccessByRole(ui.RoleDialog, zh.DetailBookmarksLabel())
+	if !ok {
+		t.Fatal("missing bookmark panel")
+	}
+	h.settle()
+	end, _ := h.tt.AccessByRole(ui.RoleDialog, zh.DetailBookmarksLabel())
+	start := src.cell.Bounds()
+	k := (panel.Bounds.H - start.H) / (end.Bounds.H - start.H)
+	if k <= 0 || k >= 1 {
+		t.Fatalf("missing intermediate frame: %v", k)
+	}
+	for i, bm := range marks {
+		tile := (*src.previews)[bm.previewID()].tile.Bounds()
+		target, ok := h.tt.Find(zh.DetailBookmarksThumbCaption(bm.chTitle, bm.page+1))
+		if !ok {
+			t.Fatalf("missing card %d", i)
+		}
+		dest := ui.Rect{X: target.X + 4, Y: target.Y + 4, W: 116, H: 156}
+		at := lerpRect(tile, dest, k).Center()
+		// The backdrop is still fading in. Check each page's distinct hue.
+		got := mid.RGBAAt(int(at.X), int(at.Y))
+		contrast := int(got.R) - int(got.G)
+		if i == 0 && contrast < 150 || i == 1 && contrast > -150 {
+			t.Errorf("bookmark %d at %v, progress %v: got %v, want %v", i, at, k, got, colors[i])
+		}
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	for range 3 {
+		h.tt.Advance(20 * time.Millisecond)
+	}
+	closing := h.tt.Image()
+	// The leaving panel is squashed towards the strip cell, but a thumbnail on its way back keeps its proportions.
+	var box image.Rectangle
+	for y := range closing.Rect.Dy() {
+		for x := range closing.Rect.Dx() {
+			c := closing.RGBAAt(x, y)
+			if int(c.G)-int(c.R) > 40 {
+				box = box.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	if box.Dx() < 40 {
+		t.Fatalf("second thumbnail vanished on close: %v", box)
+	}
+	if k := float32(box.Dx()) / float32(box.Dy()); k < 0.65 || k > 0.9 {
+		t.Errorf("second thumbnail squashed with the panel on close: %v, ratio %v", box, k)
+	}
+	h.settle()
+	if d.bookmarksSheet || !h.tt.HasText(zh.DetailBookmarksLabel()) {
+		t.Fatal("did not return to the bookmark strip")
 	}
 }
 
