@@ -799,3 +799,71 @@ func TestRecoveryPreservesLaterSaveMetadataForIdenticalContent(t *testing.T) {
 		t.Fatalf("Expire(250) = (%d, %v), has=%v; want 0 expired and chapter preserved", n, err, s.Has(71))
 	}
 }
+
+func TestResaveUnsettledPreservesPriorNextOnStageFailure(t *testing.T) {
+	setupSoleNext := func(t *testing.T) (string, *Store, string) {
+		t.Helper()
+		root, s, final := savedOld(t)
+		restore := failRename(t, func(from, to string) bool { return publishesNext(from, to) || restoresAside(from, to) })
+		if err := stageNew(t, s, "sole-b").Commit(200); err == nil {
+			t.Fatal("overwrite unexpectedly succeeded")
+		}
+		restore()
+		// Remove the moved-aside A so c71.next ("sole-b") is the sole recoverable copy.
+		for _, aside := range copiesAside(final) {
+			if err := os.RemoveAll(aside); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if exists(final) || !exists(final+nextMark) || !exists(final+txnMark) {
+			t.Fatalf("expected unsettled state with sole .next copy: final=%v next=%v txn=%v",
+				exists(final), exists(final+nextMark), exists(final+txnMark))
+		}
+		return root, s, final
+	}
+
+	t.Run("RenameToNextFailsRestoresPriorNext", func(t *testing.T) {
+		root, s, final := setupSoleNext(t)
+		restore := failRename(t, func(from, to string) bool {
+			return to == final+nextMark && strings.Contains(from, tmpMark)
+		})
+		if err := stageNew(t, s, "new-c", "page2").Commit(300); err == nil {
+			t.Fatal("resave unexpectedly succeeded when staging to .next failed")
+		}
+		restore()
+
+		s = open(t, root)
+		wantCopy(t, s, 200, "sole-b")
+		wantSettled(t, final)
+	})
+
+	t.Run("RenameToNextAndRestoreFailStillRecoversPriorNext", func(t *testing.T) {
+		root, s, final := setupSoleNext(t)
+		restore := failRename(t, func(from, to string) bool {
+			return to == final+nextMark && (strings.Contains(from, tmpMark) || strings.Contains(from, trashMark))
+		})
+		if err := stageNew(t, s, "new-c", "page2").Commit(300); err == nil {
+			t.Fatal("resave unexpectedly succeeded when staging to .next failed")
+		}
+		restore()
+
+		s = open(t, root)
+		wantCopy(t, s, 200, "sole-b")
+		wantSettled(t, final)
+	})
+
+	t.Run("CrashAfterStagingNewNextBeforeTxnRewriteRecoversPriorNext", func(t *testing.T) {
+		root, _, final := setupSoleNext(t)
+		// Simulate crash after moving prior .next aside to c71.del* and staging new C
+		// at c71.next, before c71.txn is rewritten.
+		asideB := trashPath(final)
+		if err := os.Rename(final+nextMark, asideB); err != nil {
+			t.Fatal(err)
+		}
+		writePages(t, final+nextMark, "new-c", "page2")
+
+		s := open(t, root)
+		wantCopy(t, s, 200, "sole-b")
+		wantSettled(t, final)
+	})
+}

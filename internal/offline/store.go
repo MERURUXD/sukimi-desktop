@@ -1051,13 +1051,26 @@ func (w *Writer) Commit(now int64) error {
 			markTmp(nextDir, false)
 		}()
 
-		// An earlier overwrite may have left its files behind. Replace its record in one step below:
-		// until then it still identifies the copy to go back to.
-		if err := s.trash(nextDir, &trash); err != nil {
+		// An earlier overwrite may have left its staged copy behind. Keep it aside
+		// under a c<id>.del* name (outside trash) until the new .next and .txn are
+		// both in place, so a crash or rename failure before then can still recover it.
+		var oldNext string
+		if _, err := os.Lstat(nextDir); err == nil {
+			oldNext = trashPath(final)
+			markTmp(oldNext, true)
+			defer markTmp(oldNext, false)
+			if err := os.Rename(nextDir, oldNext); err != nil {
+				w.abortLocked()
+				return err
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
 			w.abortLocked()
 			return err
 		}
-		if err := os.Rename(w.tmp, nextDir); err != nil {
+		if err := renameChapter(w.tmp, nextDir); err != nil {
+			if oldNext != "" {
+				_ = renameChapter(oldNext, nextDir)
+			}
 			w.abortLocked()
 			return err
 		}
@@ -1075,7 +1088,13 @@ func (w *Writer) Commit(now int64) error {
 		}
 		if err := writeJSON(txnPath, txn); err != nil {
 			_ = s.trash(nextDir, &trash)
+			if oldNext != "" {
+				_ = renameChapter(oldNext, nextDir)
+			}
 			return err
+		}
+		if oldNext != "" {
+			trash = append(trash, oldNext)
 		}
 		if err := s.saveManga(&nextManga); err != nil {
 			if !replacing {
@@ -1534,10 +1553,31 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 			}
 			return
 		}
+		var asideBErr error
+		if curErr != nil {
+			var asideB string
+			var b chapterDigest
+			asideB, b, asideBErr = findAside(final, txn.PostDigest)
+			if asideB != "" && isB(b, nil) {
+				damaged := trashPath(final)
+				if renameChapter(final, damaged) != nil {
+					return
+				}
+				if renameChapter(asideB, final) != nil {
+					if renameChapter(damaged, final) != nil {
+						s.markUnsettled(id)
+					}
+					return
+				}
+				*trash = append(*trash, damaged)
+				settleB()
+				return
+			}
+		}
 		// Older versions sweep copies set aside when they open. If A is still there,
 		// c<id> can only be a damaged B.
 		aside, a, asideErr := findAside(final, txn.PreDigest)
-		if asideErr != nil {
+		if asideErr != nil || (aside == "" && asideBErr != nil) {
 			// Could not verify a copy set aside; keep the record and copies for the next Open.
 			return
 		}
@@ -1568,15 +1608,21 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 			s.markUnsettled(id)
 		}
 	default:
-		// B is damaged or gone, for example after a power loss. Go back to A if it is still
-		// aside, otherwise the chapter is unavailable until it is saved again.
+		// B is damaged or gone, for example after a power loss, or a re-save moved
+		// it aside before updating the record. Recover B or A if still aside,
+		// otherwise the chapter is unavailable until it is saved again.
+		asideB, b, asideBErr := findAside(final, txn.PostDigest)
+		if asideB != "" && isB(b, nil) && renameChapter(asideB, final) == nil {
+			settleB()
+			return
+		}
 		aside, a, asideErr := findAside(final, txn.PreDigest)
 		switch {
 		case aside != "" && renameChapter(aside, final) == nil:
 			if alignA(a) == nil {
 				_ = s.discardOverwrite(final, trash)
 			}
-		case aside != "" || asideErr != nil || hasNext:
+		case asideB != "" || asideBErr != nil || aside != "" || asideErr != nil || hasNext:
 			s.markUnsettled(id)
 		default:
 			_ = removeFile(txnPath)
