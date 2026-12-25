@@ -68,7 +68,7 @@ func TestBookmarksChapterMenuFilterAndEmptyState(t *testing.T) {
 			})
 			bookmarkMenu(t, h, row, m.DetailRemoveChapterBookmark())
 			h.until("removing the bookmark shows the empty state", func() bool {
-				return h.tt.HasText(m.DetailNoChapterBookmarks()) && h.tt.HasText(m.DetailChapterFilterBookmarked(0))
+				return h.tt.HasText(m.DetailNoChapterBookmarks()) && h.tt.HasText(detailChapterFilterLabel(m, 3, 0))
 			})
 			after := h.fake.ChapterState(id)
 			if after.Bookmarked {
@@ -121,7 +121,7 @@ func TestBookmarksMultiSelectAndRetry(t *testing.T) {
 	}
 	h.click(zh.DetailRemoveBookmarks())
 	h.until("bookmarks removed for the selected chapters", func() bool {
-		return h.tt.HasText(zh.DetailChapterFilterBookmarked(0)) && h.tt.HasText(zh.DetailAddBookmarks())
+		return h.tt.HasText(detailChapterFilterLabel(zh, 3, 0)) && h.tt.HasText(zh.DetailAddBookmarks())
 	})
 }
 

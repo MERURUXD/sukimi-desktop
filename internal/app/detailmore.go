@@ -52,21 +52,7 @@ func (a *app) tagRow(d *detail) {
 				}
 			})
 		})
-		edit := ui.ButtonBase().Key("edittags").Label(m.DetailEditTags()).Tooltip(m.DetailEditTags()).Style(
-			style.Width(24), style.Height(24), style.Radius(12), style.Align(style.Center), style.Justify(style.Center),
-			style.NoShrink(true), style.Background(fillColor(t)),
-			style.Hover(style.Background(style.RGBA(128, 128, 128, 0.24))),
-		)
-		editHov := ui.NewSignal(false)
-		edit.OnHover(editHov.Set)
-		edit.Children(func() { animIcon(iconPencil, 11, iconAnimOpts{Hovered: editHov.Get}) })
-		edit.OnClick(act(func() {
-			d.tags = tagEditor{open: true}
-			if !a.marksReady(marks.Tags) {
-				a.loadMarks(marks.Tags)
-			}
-		}))
-		ui.Show(live(func() bool { return d.source != "" }), func() {
+		ui.Show(live(func() bool { return d.source != "" && !d.work.multi() }), func() {
 			ui.Text(m.DetailFrom()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true), style.Margin(0, 0, 0, 6))
 			src := ui.ButtonBase().Key("source").Label(live(func() string { return m.DetailOpenSource(d.source) })).Disabled(live(func() bool { return d.sourceID == "" })).Style(
 				style.Height(24), style.NoShrink(true), style.Align(style.Center),
@@ -129,6 +115,21 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 			a.openMigration(from)
 		}})
 	}
+	if d.work.multi() && d.sourceID != "" {
+		items = append(items, menuItem{label: m.DetailOpenSource(d.source), icon: iconBrowse, do: func() {
+			if d.from != "" {
+				a.dropDetail()
+			}
+			a.section = sectionBrowse
+			a.openSource(source{id: d.sourceID, name: d.source}, backend.Popular)
+		}})
+	}
+	items = append(items, menuItem{label: m.DetailEditTags(), icon: iconPencil, do: func() {
+		d.tags = tagEditor{open: true}
+		if !a.marksReady(marks.Tags) {
+			a.loadMarks(marks.Tags)
+		}
+	}})
 	items = append(items, a.nsfwMenuItem(d.m)...)
 	if len(items) > 0 {
 		items = append(items, menuItem{separator: true})

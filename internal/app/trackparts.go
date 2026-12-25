@@ -114,7 +114,7 @@ func scoreScale(key string, n, value int, accent, onAccent style.Color, label fu
 		for i := 1; i <= n; i++ {
 			i := i
 			cell := ui.ButtonBase().Key(key+"-"+strconv.Itoa(i)).Label(label(i)).Role(ui.RoleRadio).
-				Selected(live(func() bool { return i == value })).
+				AccessSelected(live(func() bool { return i == value })).
 				Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Align(style.Center), style.Justify(style.Center), ui.Animate(&kitColorTransition))
 			const end, mid = 16, 5
 			switch i {

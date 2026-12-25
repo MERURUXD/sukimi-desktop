@@ -168,7 +168,7 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 		}
 		return out
 	}
-	if got := labels(); !slices.Equal(got, []string{zh.DetailMigrate(), zh.LibraryMarkNSFW(), "", zh.DetailRefresh(), zh.DetailOpenInBrowser(), "", zh.DetailRemoveLibrary()}) {
+	if got := labels(); !slices.Equal(got, []string{zh.DetailMigrate(), zh.DetailEditTags(), zh.LibraryMarkNSFW(), "", zh.DetailRefresh(), zh.DetailOpenInBrowser(), "", zh.DetailRemoveLibrary()}) {
 		t.Fatalf("More menu for a work in the library: %q", got)
 	}
 	h.tt.Key(0, ui.KeyEscape)
@@ -180,7 +180,7 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 	h.until("detail page for a work outside the library", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	h.click(zh.DetailMoreActions())
-	if got := labels(); !slices.Equal(got, []string{zh.LibraryMarkNSFW(), "", zh.DetailRefresh(), zh.DetailOpenInBrowser()}) {
+	if got := labels(); !slices.Equal(got, []string{zh.DetailEditTags(), zh.LibraryMarkNSFW(), "", zh.DetailRefresh(), zh.DetailOpenInBrowser()}) {
 		t.Fatalf("More menu for a work outside the library: %q", got)
 	}
 }

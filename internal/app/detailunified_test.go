@@ -325,7 +325,7 @@ func TestDetailUnifiedCountsVersionsAndSources(t *testing.T) {
 		return v.mode == listSource && len(v.lines) == 30 && u.tt.HasText(zh.DetailSourcePicker("纸上书店")) &&
 			u.tt.HasText(zh.DetailChapterSummary(30, 30)) && !u.tt.HasText(zh.DetailOnlyIn("纸上书店"))
 	})
-	u.click(zh.DetailChapterFilterBookmarked(0))
+	u.click(detailChapterFilterLabel(zh, 3, 0))
 	u.until("no-bookmarks message without a spinner when the filter matches nothing", func() bool {
 		return u.tt.HasText(zh.DetailNoChapterBookmarks()) && !u.tt.HasText(zh.CommonLoading())
 	})
@@ -1365,5 +1365,32 @@ func TestDetailUnifiedReplacedUploadKeepsProgress(t *testing.T) {
 				t.Error("old upload is gone from the row")
 			}
 		})
+	}
+}
+
+// A work with several sources names none beside its tags, since the chapter list spans them all. More opens the preferred one.
+func TestDetailMoreHoldsTagEditorAndSource(t *testing.T) {
+	src := func(name, title string) unifiedSource {
+		return unifiedSource{source: name, title: title, chapters: numbered("第%d话", 1, 3)}
+	}
+	u := newUnifiedHarness(t, unifiedBook(src("竹林书屋", "潮汐"), src("纸上书店", "潮汐 重制")))
+	if u.tt.HasText(zh.DetailFrom()) {
+		t.Fatal("A work with several sources should not name one beside its tags")
+	}
+	u.click(zh.DetailMoreActions())
+	u.until("more menu", func() bool {
+		return u.tt.HasText(zh.DetailEditTags()) && u.tt.HasText(zh.DetailOpenSource("竹林书屋"))
+	})
+	u.click(zh.DetailOpenSource("竹林书屋"))
+	u.until("source page", func() bool { return u.a.section == sectionBrowse && u.a.openBrowse().open != nil })
+
+	one := newUnifiedHarness(t, unifiedBook(src("竹林书屋", "潮汐")))
+	if !one.tt.HasText(zh.DetailFrom()) {
+		t.Fatal("A work with one source should name it beside its tags")
+	}
+	for _, it := range one.a.detailMoreItems(one.a.detail, nil, zh) {
+		if it.label == zh.DetailOpenSource("竹林书屋") {
+			t.Fatal("The source link beside the tags should not repeat in the menu")
+		}
 	}
 }

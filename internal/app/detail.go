@@ -90,7 +90,6 @@ type detail struct {
 	score          scoreRoll
 	shelve         shelveState
 	readRoll       digitRoll // chapters read, in the Bangumi header
-	stepRoll       digitRoll // the same count between the quick bar's buttons
 	pickRoll       digitRoll
 	tags           tagEditor
 	filter         int

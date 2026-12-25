@@ -240,6 +240,20 @@ func capsuleTabsWidth(sz kitSize, labels []string) float32 {
 	return need
 }
 
+// capsuleTabsCountWidth is capsuleTabsWidth for labels drawn with TrailingCount.
+func capsuleTabsCountWidth(sz kitSize, labels []string) float32 {
+	names := make([]string, len(labels))
+	counts := float32(0)
+	for i, s := range labels {
+		name, count := splitTrailingCount(s)
+		names[i] = name
+		if count != "" {
+			counts += tabsCountGap + shapeText(count, style.Of(style.FontSize(fontSmall), style.FontWeight(style.Weight(tabsMetricsFor(sz).fontWeight))), 0).Width
+		}
+	}
+	return capsuleTabsWidth(sz, names) + counts
+}
+
 const (
 	capsuleHoldDelay     = 100 * time.Millisecond // Hold an unselected segment this long to grow a glass lens at the pointer.
 	capsuleDragThreshold = float32(4)             // Begin direct manipulation after this much horizontal movement.

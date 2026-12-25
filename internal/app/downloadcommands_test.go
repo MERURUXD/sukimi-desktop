@@ -347,7 +347,7 @@ func TestDownloadDeleteFailureAndDetailCounts(t *testing.T) {
 		t.Fatal("Deletion affected a chapter other than the target")
 	}
 	h.click(zh.NavLibrary())
-	h.until("download state updates in the detail view", func() bool { return h.tt.HasText(zh.DetailChapterFilterDownloaded(0)) })
+	h.until("download state updates in the detail view", func() bool { return h.tt.HasText(detailChapterFilterLabel(zh, 2, 0)) })
 }
 
 func TestDownloadUnreadEmptyDoesNotWrite(t *testing.T) {
