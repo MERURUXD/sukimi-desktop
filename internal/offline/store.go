@@ -1068,7 +1068,7 @@ func (w *Writer) Commit(now int64) error {
 			w.abortLocked()
 			return err
 		}
-		if err := os.Rename(w.tmp, nextDir); err != nil {
+		if err := renameChapter(w.tmp, nextDir); err != nil {
 			w.abortLocked()
 			return err
 		}
@@ -1548,10 +1548,31 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 			}
 			return
 		}
+		var asideBErr error
+		if curErr != nil {
+			var asideB string
+			var b chapterDigest
+			asideB, b, asideBErr = findAside(final, txn.PostDigest)
+			if asideB != "" && isB(b, nil) {
+				damaged := trashPath(final)
+				if renameChapter(final, damaged) != nil {
+					return
+				}
+				if renameChapter(asideB, final) != nil {
+					if renameChapter(damaged, final) != nil {
+						s.markUnsettled(id)
+					}
+					return
+				}
+				*trash = append(*trash, damaged)
+				settleB()
+				return
+			}
+		}
 		// Older versions sweep copies set aside when they open. If A is still there,
 		// c<id> can only be a damaged B.
 		aside, a, asideErr := findAside(final, txn.PreDigest)
-		if asideErr != nil {
+		if asideErr != nil || (aside == "" && asideBErr != nil) {
 			// Could not verify a copy set aside; keep the record and copies for the next Open.
 			return
 		}
@@ -1582,24 +1603,21 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 			s.markUnsettled(id)
 		}
 	default:
-		// Saving again sets B aside before it replaces the record.
-		if b, _, _ := findAside(final, txn.PostDigest); b != "" {
-			if renameChapter(b, final) == nil {
-				settleB()
-			} else {
-				s.markUnsettled(id)
-			}
+		// B is damaged or gone, for example after a power loss, or a re-save moved
+		// it aside before updating the record. Recover B or A if still aside,
+		// otherwise the chapter is unavailable until it is saved again.
+		asideB, b, asideBErr := findAside(final, txn.PostDigest)
+		if asideB != "" && isB(b, nil) && renameChapter(asideB, final) == nil {
+			settleB()
 			return
 		}
-		// B is damaged or gone, for example after a power loss. Go back to A if it is still
-		// aside, otherwise the chapter is unavailable until it is saved again.
 		aside, a, asideErr := findAside(final, txn.PreDigest)
 		switch {
 		case aside != "" && renameChapter(aside, final) == nil:
 			if alignA(a) == nil {
 				_ = s.discardOverwrite(final, trash)
 			}
-		case aside != "" || asideErr != nil || hasNext:
+		case asideB != "" || asideBErr != nil || aside != "" || asideErr != nil || hasNext:
 			s.markUnsettled(id)
 		default:
 			_ = removeFile(txnPath)
