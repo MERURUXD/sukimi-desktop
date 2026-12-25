@@ -5003,6 +5003,42 @@ func (msgs Messages) DownloadsCommandFailed(action string, detail string) string
 	return Catalog.Format(msgs.locale, "downloadsCommandFailed", map[string]any{"action": action, "detail": detail})
 }
 
+// DownloadsCommandForget says "清除下载记录"
+// in the language the app shows.
+func DownloadsCommandForget() string {
+	return Catalog.Say("downloadsCommandForget", nil)
+}
+
+// DownloadsCommandForget says "清除下载记录"
+// in the language of msgs.
+func (msgs Messages) DownloadsCommandForget() string {
+	return Catalog.Format(msgs.locale, "downloadsCommandForget", nil)
+}
+
+// DownloadsCommandForgetProgress says "正在清除下载记录…"
+// in the language the app shows.
+func DownloadsCommandForgetProgress() string {
+	return Catalog.Say("downloadsCommandForgetProgress", nil)
+}
+
+// DownloadsCommandForgetProgress says "正在清除下载记录…"
+// in the language of msgs.
+func (msgs Messages) DownloadsCommandForgetProgress() string {
+	return Catalog.Format(msgs.locale, "downloadsCommandForgetProgress", nil)
+}
+
+// DownloadsCommandForgetSuccess says "已清除找不到文件的下载记录"
+// in the language the app shows.
+func DownloadsCommandForgetSuccess() string {
+	return Catalog.Say("downloadsCommandForgetSuccess", nil)
+}
+
+// DownloadsCommandForgetSuccess says "已清除找不到文件的下载记录"
+// in the language of msgs.
+func (msgs Messages) DownloadsCommandForgetSuccess() string {
+	return Catalog.Format(msgs.locale, "downloadsCommandForgetSuccess", nil)
+}
+
 // DownloadsCommandRemove says "移出下载队列"
 // in the language the app shows.
 func DownloadsCommandRemove() string {
@@ -5375,6 +5411,114 @@ func (msgs Messages) DownloadsItemAccessible(title string, chapter string, state
 	return Catalog.Format(msgs.locale, "downloadsItemAccessible", map[string]any{"title": title, "chapter": chapter, "state": state})
 }
 
+// DownloadsMissingConfirm says "清除记录"
+// in the language the app shows.
+func DownloadsMissingConfirm() string {
+	return Catalog.Say("downloadsMissingConfirm", nil)
+}
+
+// DownloadsMissingConfirm says "清除记录"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingConfirm() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingConfirm", nil)
+}
+
+// DownloadsMissingConfirmHint says "…"
+// in the language the app shows.
+func DownloadsMissingConfirmHint() string {
+	return Catalog.Say("downloadsMissingConfirmHint", nil)
+}
+
+// DownloadsMissingConfirmHint says "…"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingConfirmHint() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingConfirmHint", nil)
+}
+
+// DownloadsMissingConfirmTitle says "清除找不到文件的下载记录？"
+// in the language the app shows.
+func DownloadsMissingConfirmTitle() string {
+	return Catalog.Say("downloadsMissingConfirmTitle", nil)
+}
+
+// DownloadsMissingConfirmTitle says "清除找不到文件的下载记录？"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingConfirmTitle() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingConfirmTitle", nil)
+}
+
+// DownloadsMissingForget says "文件已丢失…"
+// in the language the app shows.
+func DownloadsMissingForget() string {
+	return Catalog.Say("downloadsMissingForget", nil)
+}
+
+// DownloadsMissingForget says "文件已丢失…"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingForget() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingForget", nil)
+}
+
+// DownloadsMissingHint says "…"
+// in the language the app shows.
+func DownloadsMissingHint() string {
+	return Catalog.Say("downloadsMissingHint", nil)
+}
+
+// DownloadsMissingHint says "…"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingHint() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingHint", nil)
+}
+
+// DownloadsMissingHintUser says "存放下载的磁盘可能没有挂载。下载记录都还保留着，请让管理员检查服务端的下载目录。"
+// in the language the app shows.
+func DownloadsMissingHintUser() string {
+	return Catalog.Say("downloadsMissingHintUser", nil)
+}
+
+// DownloadsMissingHintUser says "存放下载的磁盘可能没有挂载。下载记录都还保留着，请让管理员检查服务端的下载目录。"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingHintUser() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingHintUser", nil)
+}
+
+// DownloadsMissingRecheck says "重新检查"
+// in the language the app shows.
+func DownloadsMissingRecheck() string {
+	return Catalog.Say("downloadsMissingRecheck", nil)
+}
+
+// DownloadsMissingRecheck says "重新检查"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingRecheck() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingRecheck", nil)
+}
+
+// DownloadsMissingRecheckProgress says "正在检查下载文件…"
+// in the language the app shows.
+func DownloadsMissingRecheckProgress() string {
+	return Catalog.Say("downloadsMissingRecheckProgress", nil)
+}
+
+// DownloadsMissingRecheckProgress says "正在检查下载文件…"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingRecheckProgress() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingRecheckProgress", nil)
+}
+
+// DownloadsMissingRecheckSuccess says "已找到下载文件，继续下载"
+// in the language the app shows.
+func DownloadsMissingRecheckSuccess() string {
+	return Catalog.Say("downloadsMissingRecheckSuccess", nil)
+}
+
+// DownloadsMissingRecheckSuccess says "已找到下载文件，继续下载"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingRecheckSuccess() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingRecheckSuccess", nil)
+}
+
 // DownloadsMissingResult says "服务端未返回操作结果"
 // in the language the app shows.
 func DownloadsMissingResult() string {
@@ -5385,6 +5529,30 @@ func DownloadsMissingResult() string {
 // in the language of msgs.
 func (msgs Messages) DownloadsMissingResult() string {
 	return Catalog.Format(msgs.locale, "downloadsMissingResult", nil)
+}
+
+// DownloadsMissingStill says "仍然找不到已下载的文件"
+// in the language the app shows.
+func DownloadsMissingStill() string {
+	return Catalog.Say("downloadsMissingStill", nil)
+}
+
+// DownloadsMissingStill says "仍然找不到已下载的文件"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingStill() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingStill", nil)
+}
+
+// DownloadsMissingTitle says "服务端找不到已下载的文件，下载已暂停"
+// in the language the app shows.
+func DownloadsMissingTitle() string {
+	return Catalog.Say("downloadsMissingTitle", nil)
+}
+
+// DownloadsMissingTitle says "服务端找不到已下载的文件，下载已暂停"
+// in the language of msgs.
+func (msgs Messages) DownloadsMissingTitle() string {
+	return Catalog.Format(msgs.locale, "downloadsMissingTitle", nil)
 }
 
 // DownloadsMore says "更多"
@@ -14519,6 +14687,18 @@ func (msgs Messages) OfflineSaveFailed(title string, chapter string, detail stri
 	return Catalog.Format(msgs.locale, "offlineSaveFailed", map[string]any{"title": title, "chapter": chapter, "detail": detail})
 }
 
+// OfflineSavePaused says "与服务端的连接已断开，剩余 {count, plural, other {# 话}}等恢复连接后继续存到本机"
+// in the language the app shows.
+func OfflineSavePaused(count int) string {
+	return Catalog.Say("offlineSavePaused", map[string]any{"count": count})
+}
+
+// OfflineSavePaused says "与服务端的连接已断开，剩余 {count, plural, other {# 话}}等恢复连接后继续存到本机"
+// in the language of msgs.
+func (msgs Messages) OfflineSavePaused(count int) string {
+	return Catalog.Format(msgs.locale, "offlineSavePaused", map[string]any{"count": count})
+}
+
 // OfflineSavedChapterCount says "{count, plural, other {本机 # 话}}"
 // in the language the app shows.
 func OfflineSavedChapterCount(count int) string {
@@ -22859,13 +23039,13 @@ func (msgs Messages) SettingsOfflineMoveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveFailed", map[string]any{"detail": detail})
 }
 
-// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 下载」中改回原位置"
+// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 存储」中改回原位置"
 // in the language the app shows.
 func SettingsOfflineMoveOpenedFailed(detail string) string {
 	return Catalog.Say("settingsOfflineMoveOpenedFailed", map[string]any{"detail": detail})
 }
 
-// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 下载」中改回原位置"
+// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 存储」中改回原位置"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineMoveOpenedFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveOpenedFailed", map[string]any{"detail": detail})
