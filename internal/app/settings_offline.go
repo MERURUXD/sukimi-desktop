@@ -68,11 +68,7 @@ func (a *app) offlineSettings() {
 		})
 		settingRowLive(m.SettingsOfflineLocation(), live(func() string { return a.offlineRoot }), func() {
 			ui.Row().Key("offline-dir").Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-				softButton(m.SettingsActionOpenFolder()).Disabled(moving).OnClick(act(func() {
-					if err := a.openOfflineDir(); err != nil {
-						a.fail(settingsErrorMessage(m, err))
-					}
-				}))
+				softButton(m.SettingsActionOpenFolder()).Disabled(moving).OnClick(act(a.openOfflineDir))
 				softButton(m.SettingsOfflineChange()).Disabled(locked).OnClick(act(func() {
 					if err := a.pickOfflineDir(); err != nil {
 						a.fail(settingsErrorMessage(m, err))
@@ -252,11 +248,12 @@ func backendName(k backend.Kind) string {
 	return "Suwayomi"
 }
 
-func (a *app) openOfflineDir() error {
+func (a *app) openOfflineDir() {
 	if a.shell.openPath == nil {
-		return newSettingError(settingsErrOfflineOpen)
+		a.fail(settingsErrorMessage(a.messages(), newSettingError(settingsErrOfflineOpen)))
+		return
 	}
-	return a.shell.openPath(a.offlineRoot)
+	a.openDirectory(a.offlineRoot, "", settingsErrorMessage)
 }
 
 // reopenOffline reattaches the store after a directory move. When connected, use the current account, which may have changed during the move.
