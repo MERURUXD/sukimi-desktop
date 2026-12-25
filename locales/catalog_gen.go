@@ -14519,6 +14519,18 @@ func (msgs Messages) OfflineSaveFailed(title string, chapter string, detail stri
 	return Catalog.Format(msgs.locale, "offlineSaveFailed", map[string]any{"title": title, "chapter": chapter, "detail": detail})
 }
 
+// OfflineSavePaused says "与服务端的连接已断开，剩余 {count, plural, other {# 话}}等恢复连接后继续存到本机"
+// in the language the app shows.
+func OfflineSavePaused(count int) string {
+	return Catalog.Say("offlineSavePaused", map[string]any{"count": count})
+}
+
+// OfflineSavePaused says "与服务端的连接已断开，剩余 {count, plural, other {# 话}}等恢复连接后继续存到本机"
+// in the language of msgs.
+func (msgs Messages) OfflineSavePaused(count int) string {
+	return Catalog.Format(msgs.locale, "offlineSavePaused", map[string]any{"count": count})
+}
+
 // OfflineSavedChapterCount says "{count, plural, other {本机 # 话}}"
 // in the language the app shows.
 func OfflineSavedChapterCount(count int) string {

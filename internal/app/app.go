@@ -323,6 +323,7 @@ type app struct {
 	offlineOpenErr error
 	// offlineDamageNoted is the store whose damaged files were already reported.
 	offlineDamageNoted *offline.Store
+	offlineParked      parkedOffline
 	offlineOrphans     offlineOrphans
 	// An empty cacheRoot keeps covers and page images off disk (tests and demos); nil snaps disables local snapshots.
 	cacheRoot string
