@@ -6,10 +6,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/shikitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -551,4 +556,263 @@ func TestStopSessionIdempotentAndConcurrentSafe(t *testing.T) {
 	}
 	// Calling again after already stopped must remain a safe no-op.
 	a.stopSession()
+}
+
+func startShikiBlockingProgressServer(t *testing.T) (*shikitest.Server, *httptest.Server, *atomic.Bool, chan struct{}, func()) {
+	t.Helper()
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), shikiBook())
+	var blockWrites atomic.Bool
+	writeStarted := make(chan struct{}, 8)
+	unblockWrites := make(chan struct{})
+	var unblockOnce sync.Once
+	release := func() { unblockOnce.Do(func() { close(unblockWrites) }) }
+	next := s.Shiki.Handler()
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if blockWrites.Load() && r.Method == http.MethodPatch && strings.HasPrefix(r.URL.Path, "/api/v1/chapters") {
+			select {
+			case writeStarted <- struct{}{}:
+			default:
+			}
+			<-unblockWrites
+		}
+		next.ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() {
+		blockWrites.Store(false)
+		release()
+		s.Shiki.CloseStreams()
+		front.CloseClientConnections()
+		front.Close()
+	})
+	return s, front, &blockWrites, writeStarted, release
+}
+
+func TestFinishQuitKeepsUnsentOfflineProgressAndReplays(t *testing.T) {
+	_, front, blockWrites, writeStarted, releaseWrites := startShikiBlockingProgressServer(t)
+
+	h := newHarness(t, "NONE", nil, "")
+	h.url = front.URL
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("live updates connected", func() bool { return h.a.live && h.a.offStore() != nil })
+	h.click("星海")
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading && !h.a.detail.refreshing })
+
+	d, st := h.a.detail, h.a.offStore()
+	var chID int
+	for _, c := range d.chapters {
+		if !c.read {
+			chID = c.id
+			break
+		}
+	}
+	if chID == 0 {
+		t.Fatal("the fake work has no unread chapter")
+	}
+	if err := st.PutManga(offlineManga(d), 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := st.Begin(d.m.id, chID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		if err := w.Add([]byte("page")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Commit(1); err != nil {
+		t.Fatal(err)
+	}
+	if !st.Has(chID) {
+		t.Fatalf("expected chapter %d to be stored offline", chID)
+	}
+
+	oldDelay := progressDelay
+	progressDelay = time.Hour
+	t.Cleanup(func() { progressDelay = oldDelay })
+	setQuitWait(t, 20*time.Millisecond)
+
+	blockWrites.Store(true)
+	f := &fakeShell{}
+	f.install(h.a)
+	owner := st.Owner()
+	var pendingAtQuit []offline.Progress
+	var reopenedPendingAtQuit []offline.Progress
+	var reopenErr error
+	baseQuit := h.a.shell.quit
+	h.a.shell.quit = func() {
+		pendingAtQuit = st.Pending()
+		reopened, err := offline.Open(h.a.offlineRoot, owner, h.url)
+		if err != nil {
+			reopenErr = err
+		} else {
+			reopenedPendingAtQuit = reopened.Pending()
+		}
+		baseQuit()
+	}
+
+	h.post(func() {
+		h.a.progress().Set(progress.Write{Manga: d.m.id, Chapter: chID, Page: 2, Read: true})
+		if h.a.readyToQuit() {
+			t.Error("readyToQuit returned true with a blocked progress write in flight")
+		}
+	})
+	h.until("progress write reached server", func() bool { return len(writeStarted) > 0 })
+	h.until("quit after timeout", func() bool { return f.quits == 1 })
+
+	if reopenErr != nil {
+		t.Fatalf("reopening offline store at quit failed: %v", reopenErr)
+	}
+	if len(pendingAtQuit) != 1 || pendingAtQuit[0].Chapter != chID || pendingAtQuit[0].Page != 2 || !pendingAtQuit[0].Read {
+		t.Fatalf("in-memory store Pending() at quit = %+v, want chapter %d page 2 read=true", pendingAtQuit, chID)
+	}
+	if len(reopenedPendingAtQuit) != 1 || reopenedPendingAtQuit[0].Chapter != chID || reopenedPendingAtQuit[0].Page != 2 || !reopenedPendingAtQuit[0].Read {
+		t.Fatalf("reopened store Pending() at quit = %+v, want chapter %d page 2 read=true", reopenedPendingAtQuit, chID)
+	}
+
+	// Unblock writes and simulate a fresh startup sharing the same offline root to verify replay.
+	blockWrites.Store(false)
+	releaseWrites()
+
+	h2 := newHarness(t, "NONE", nil, "")
+	h2.a.offlineRoot = h.a.offlineRoot
+	h2.url = front.URL
+	h2.connect()
+	h2.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h2.until("reconnected with offline store", func() bool { return h2.a.live && h2.a.offStore() != nil })
+	h2.post(h2.a.syncOffline)
+	h2.until("queued progress settled after reconnect", func() bool {
+		return len(h2.a.offStore().Pending()) == 0 && h2.a.inflight.Load() == 0
+	})
+
+	detail, err := h2.a.conn.MangaDetail(h2.a.sessionCtx, d.m.id, false)
+	if err != nil {
+		t.Fatalf("fetching manga detail after replay: %v", err)
+	}
+	var found bool
+	for _, c := range detail.Chapters {
+		if c.ID == chID {
+			found = true
+			if c.LastPage != 2 || !c.Read {
+				t.Fatalf("server chapter %d after replay = (page %d, read %v), want (page 2, read true)", chID, c.LastPage, c.Read)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("chapter %d missing from server detail after replay", chID)
+	}
+	reopenedAfter, err := offline.Open(h.a.offlineRoot, owner, h.url)
+	if err != nil {
+		t.Fatalf("reopening offline store after replay: %v", err)
+	}
+	if p := reopenedAfter.Pending(); len(p) != 0 {
+		t.Fatalf("reopened store Pending() after replay = %+v, want empty", p)
+	}
+}
+
+func TestFinishQuitUnsentProgressEdgeCases(t *testing.T) {
+	t.Run("online_only_chapter_not_persisted", func(t *testing.T) {
+		_, front, blockWrites, writeStarted, _ := startShikiBlockingProgressServer(t)
+
+		h := newHarness(t, "NONE", nil, "")
+		h.url = front.URL
+		h.connect()
+		h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+		h.until("live updates connected", func() bool { return h.a.live && h.a.offStore() != nil })
+		h.click("星海")
+		h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading && !h.a.detail.refreshing })
+
+		d, st := h.a.detail, h.a.offStore()
+		var chID int
+		for _, c := range d.chapters {
+			if !c.read {
+				chID = c.id
+				break
+			}
+		}
+		if st.Has(chID) {
+			t.Fatalf("expected chapter %d not to be stored offline", chID)
+		}
+
+		oldDelay := progressDelay
+		progressDelay = time.Hour
+		t.Cleanup(func() { progressDelay = oldDelay })
+		setQuitWait(t, 20*time.Millisecond)
+
+		blockWrites.Store(true)
+		f := &fakeShell{}
+		f.install(h.a)
+		owner := st.Owner()
+		var pendingAtQuit []offline.Progress
+		var reopenedPendingAtQuit []offline.Progress
+		var reopenErr error
+		baseQuit := h.a.shell.quit
+		h.a.shell.quit = func() {
+			pendingAtQuit = st.Pending()
+			reopened, err := offline.Open(h.a.offlineRoot, owner, h.url)
+			if err != nil {
+				reopenErr = err
+			} else {
+				reopenedPendingAtQuit = reopened.Pending()
+			}
+			baseQuit()
+		}
+
+		h.post(func() {
+			h.a.progress().Set(progress.Write{Manga: d.m.id, Chapter: chID, Page: 2, Read: true})
+			if h.a.readyToQuit() {
+				t.Error("readyToQuit returned true with a blocked progress write in flight")
+			}
+		})
+		h.until("progress write reached server", func() bool { return len(writeStarted) > 0 })
+		h.until("quit after timeout", func() bool { return f.quits == 1 })
+
+		if reopenErr != nil {
+			t.Fatalf("reopening offline store at quit failed: %v", reopenErr)
+		}
+		if len(pendingAtQuit) != 0 || len(reopenedPendingAtQuit) != 0 {
+			t.Fatalf("online-only chapter persisted at quit: live=%+v reopened=%+v", pendingAtQuit, reopenedPendingAtQuit)
+		}
+	})
+
+	t.Run("normal_flush_leaves_pending_empty", func(t *testing.T) {
+		h := newReplayHarness(t)
+		oldDelay := progressDelay
+		progressDelay = time.Hour
+		t.Cleanup(func() { progressDelay = oldDelay })
+		setQuitWait(t, time.Hour)
+
+		f := &fakeShell{}
+		f.install(h.a)
+		var pendingAtQuit []offline.Progress
+		baseQuit := h.a.shell.quit
+		h.a.shell.quit = func() {
+			pendingAtQuit = h.a.offStore().Pending()
+			baseQuit()
+		}
+
+		h.post(func() {
+			h.a.progress().Set(progress.Write{Manga: h.a.detail.m.id, Chapter: h.chapter, Page: 1})
+			if h.a.readyToQuit() {
+				t.Error("readyToQuit returned true with a progress write pending")
+			}
+		})
+		h.until("quit after normal flush", func() bool { return f.quits == 1 })
+		if len(pendingAtQuit) != 0 {
+			t.Fatalf("normal flush left pending entries at quit: %+v", pendingAtQuit)
+		}
+	})
+
+	t.Run("nil_syncer_and_nil_store", func(t *testing.T) {
+		a := newApp(&config{}, nil, func(fn func()) { fn() })
+		a.quitting = quitFlushing
+		f := &fakeShell{}
+		f.install(a)
+		a.finishQuit()
+		if a.quitting != quitDone || f.quits != 1 {
+			t.Fatalf("after finishQuit with nil syncer/store: quitting=%v quits=%d", a.quitting, f.quits)
+		}
+	})
 }

@@ -124,6 +124,7 @@ func (a *app) finishQuit() {
 	}
 	a.quitting = quitDone
 	a.persistOpenDetails()
+	a.keepUnsentProgress()
 	a.stopSession()
 	a.closeUpscale()
 	// MyGo drops a Relaunch whose quit was deferred for the flush, so ask again now that quitting is done.
