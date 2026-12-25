@@ -3,6 +3,7 @@ package app
 import (
 	"math"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -178,7 +179,7 @@ func TestStatsRangeMotion(t *testing.T) {
 	}
 }
 
-// On interruption, bars, calendar cells, and overview numbers continue from what is currently drawn, not the previous targets.
+// On interruption, bars and calendar cells continue from what is currently drawn, not the previous targets.
 func TestStatsInterruptedMotionContinues(t *testing.T) {
 	h, _ := statsHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
@@ -197,7 +198,6 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 	type look struct {
 		bars []rsBarDraw
 		cal  []rsCalEl
-		roll float64
 	}
 	seen := func(at time.Time) look {
 		var l look
@@ -216,15 +216,11 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 					l.cal = append(l.cal, e)
 				}
 			}
-			l.roll = p.rsRoll(1, rsRaws(p)[1])
 		})()
 		return l
 	}
 	same := func(name string, got, want look) {
 		t.Helper()
-		if got.roll != want.roll {
-			t.Errorf("%s: completed count jumped from %v to %v", name, want.roll, got.roll)
-		}
 		if len(got.bars) != len(want.bars) {
 			t.Fatalf("%s: rendered %d bars after interruption, %d before", name, len(got.bars), len(want.bars))
 		}
@@ -283,6 +279,51 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 	h.tt.Frame()
 	if p.rsMoving() || clock().Before(p.busy) {
 		t.Error("Still animating after the interrupted transition finished")
+	}
+}
+
+// The summary counts up on entry and rolls its digits when the period changes, from the number on screen even if the count is cut short.
+func TestStatsFiguresRoll(t *testing.T) {
+	h, _ := statsHarness(t)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.connect()
+	h.until("Home", h.homeLoaded)
+	act(func() { h.a.goTo(sectionStats) })()
+	h.until("Statistics page", h.readStatsLoaded)
+	p := h.a.stats
+	const done = 1
+	h.tt.Advance(enterRollAt + enterRoll/4)
+	target := rsRaws(p)[done]
+	shown := p.rsRoll(done, target)
+	if shown <= 0 || shown >= target {
+		t.Fatalf("A quarter into the entrance the count is %v of %v, want it on its way", shown, target)
+	}
+	if p.figRolls[done].text != "" {
+		t.Fatal("The entrance should count up, not roll digits")
+	}
+
+	act(func() { h.a.setStatsRange(p, readstats.Year) })()
+	from := strconv.Itoa(int(math.Round(p.motion.from.figs[done])))
+	h.tt.Frame()
+	r := &p.figRolls[done]
+	want := strconv.Itoa(int(rsRaws(p)[done]))
+	if from == want {
+		t.Fatalf("The fixture needs a different count for the year, both are %s", want)
+	}
+	if r.text != want || r.at.IsZero() {
+		t.Fatalf("Changing the range should roll from %s to %s, got %+v", from, want, r)
+	}
+	units := r.parts[len(r.parts)-1]
+	if got := strconv.Itoa((int(units.from)%10 + 10) % 10); got != from[len(from)-1:] {
+		t.Errorf("The units start at %s, but %s was on screen", got, from)
+	}
+
+	// A metric change leaves the summary alone.
+	at := r.at
+	act(func() { h.a.setStatsMetric(p, 1) })()
+	h.tt.Advance(2 * time.Second)
+	if r.at != at {
+		t.Error("Changing the chart metric restarted the summary's roll")
 	}
 }
 

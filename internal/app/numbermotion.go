@@ -21,7 +21,7 @@ const (
 
 	digitRollDur  = 380 * time.Millisecond
 	digitRollRise = 0.6 // Distance between two digits of a column, in line heights.
-	digitRollRoom = 0.2 // How far moving digits may leave the line on either side.
+	digitRollRoom = 4   // How far moving digits may leave the line, in DIPs. Text above and below a large number sits this close.
 	// A rebuild replaces a number within one frame. After a longer absence it is a new appearance and starts at rest.
 	digitRollGap = 100 * time.Millisecond
 )
@@ -200,7 +200,7 @@ func rollParts(s string, measure func(string) float32) (parts []rollPart) {
 }
 
 // show moves to s from whatever is on screen at now. Texts without the same structure, or with the same numbers, change at once.
-func (r *digitRoll) show(s string, now time.Time, measure func(string) float32) {
+func (r *digitRoll) show(s string, now time.Time, measure func(string) float32, o rollOpts) {
 	if s == r.text {
 		return
 	}
@@ -223,6 +223,9 @@ func (r *digitRoll) show(s string, now time.Time, measure func(string) float32) 
 			dirs[i], moves = 1, true
 		case b < a:
 			dirs[i], moves = -1, true
+		}
+		if dirs[i] != 0 && (o.Up || o.Down) {
+			dirs[i] = 1 - 2*b2i(o.Down)
 		}
 	}
 	if !moves {
@@ -324,8 +327,7 @@ func (r *digitRoll) paint(p *ui.Painter, box ui.Rect, l *ui.TextLayout, ink styl
 			p.Text(t, x, box.Y+l.Lines[0].Baseline-t.Lines[0].Baseline+dy, fadeColor(ink, alpha))
 		}
 	}
-	room := l.Height * digitRollRoom
-	p.Clip(ui.Rect{X: box.X, Y: box.Y - room, W: box.W, H: box.H + 2*room}, 0, func() {
+	p.Clip(ui.Rect{X: box.X, Y: box.Y - digitRollRoom, W: box.W, H: box.H + 2*digitRollRoom}, 0, func() {
 		for _, part := range r.parts {
 			alpha := rsLerp(part.a0, part.a1, k)
 			switch {
@@ -355,13 +357,35 @@ type rollOpts struct {
 	Muted    bool
 	Centered bool // The text is centered in a box of its own width.
 	Fixed    bool // The layout decides the width, so the text does not ease it.
+	Up, Down bool // Overrides the direction, for a text whose unit changes along with its number.
+}
+
+// rollMeasure measures runs between digits, which keeps the spaces that a run has at its ends.
+func rollMeasure(attr style.Attr) func(string) float32 {
+	pair := shapeText("00", attr, 0).Width
+	return func(s string) float32 {
+		if s == "0" {
+			return pair / 2
+		}
+		return shapeText("0"+s+"0", attr, 0).Width - pair
+	}
+}
+
+func (r *digitRoll) stale(now time.Time) bool { return r.views == 0 && now.Sub(r.gone) > digitRollGap }
+
+// startFrom has a roll that shows nothing yet take over a number that was shown by other means.
+func (r *digitRoll) startFrom(text string, attr style.Attr) {
+	if now := ui.Current().Now(); r.stale(now) {
+		*r = digitRoll{gone: now}
+		r.show(text, now, rollMeasure(attr), rollOpts{})
+	}
 }
 
 // rollingText shows text and rolls the digits that differ from what r showed last. r must outlive rebuilds of the view.
 func rollingText(r *digitRoll, text string, attr style.Attr, o rollOpts) ui.Element {
 	c := ui.Current()
 	now := c.Now()
-	if r.views == 0 && now.Sub(r.gone) > digitRollGap {
+	if r.stale(now) {
 		*r = digitRoll{}
 	}
 	r.views++
@@ -370,14 +394,7 @@ func rollingText(r *digitRoll, text string, attr style.Attr, o rollOpts) ui.Elem
 		r.gone = c.Now()
 	})
 	attr = style.Of(attr, style.FontFeatures("tnum"))
-	pair := shapeText("00", attr, 0).Width
-	// Measuring between digits keeps the spaces that a run has at its ends.
-	r.show(text, now, func(s string) float32 {
-		if s == "0" {
-			return pair / 2
-		}
-		return shapeText("0"+s+"0", attr, 0).Width - pair
-	})
+	r.show(text, now, rollMeasure(attr), o)
 	var width func(time.Time) float32
 	if r.resizes && !o.Fixed {
 		width = r.width

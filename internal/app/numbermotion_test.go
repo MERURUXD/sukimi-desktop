@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/readstats"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -44,11 +45,11 @@ func TestDigitRollDirections(t *testing.T) {
 		{from: "未评分", to: "8 分", still: true, turns: []float32{0}},
 	} {
 		var r digitRoll
-		r.show(tc.from, start, measure)
+		r.show(tc.from, start, measure, rollOpts{})
 		if !r.at.IsZero() {
 			t.Fatalf("%q should first appear at rest", tc.from)
 		}
-		r.show(tc.to, start, measure)
+		r.show(tc.to, start, measure, rollOpts{})
 		if r.at.IsZero() != tc.still {
 			t.Errorf("%q to %q: still = %v, want %v", tc.from, tc.to, r.at.IsZero(), tc.still)
 		}
@@ -69,14 +70,14 @@ func TestDigitRollContinuesWhenInterrupted(t *testing.T) {
 	measure := func(s string) float32 { return float32(len(s)) }
 	start := time.Unix(1_000_000, 0)
 	var r digitRoll
-	r.show("8", start, measure)
+	r.show("8", start, measure, rollOpts{})
 	now := start
 	for _, next := range []string{"9", "10", "11", "10", "9"} {
-		r.show(next, now, measure)
+		r.show(next, now, measure, rollOpts{})
 		now = now.Add(60 * time.Millisecond)
 		pos, width := rollPos(&r, now), r.width(now)
 		var after = r
-		after.show(map[bool]string{true: "12", false: "8"}[len(next) == 2], now, measure)
+		after.show(map[bool]string{true: "12", false: "8"}[len(next) == 2], now, measure, rollOpts{})
 		if got := rollPos(&after, now); !near(got[len(got)-1], pos[len(pos)-1]) {
 			t.Fatalf("after %s the units jump from %v to %v", next, pos[len(pos)-1], got[len(got)-1])
 		}
@@ -100,6 +101,20 @@ func TestDigitRollRestsOnItsText(t *testing.T) {
 	tt.Frame()
 	if math.Abs(float64(rolled-plain)) > 1.5 {
 		t.Fatalf("The parts end %v wide in total but the texts are %v, so they would jump on settling", rolled, plain)
+	}
+}
+
+// From 45 minutes to 1.2 hours the number falls while the time grows.
+func TestDigitRollFollowsGivenDirection(t *testing.T) {
+	measure := func(s string) float32 { return float32(len(s)) }
+	start := time.Unix(1_000_000, 0)
+	var r digitRoll
+	r.show("45", start, measure, rollOpts{})
+	r.show("1.2", start, measure, rollOpts{Up: true})
+	for _, p := range r.parts {
+		if p.digit && p.to < p.from {
+			t.Errorf("%+v rolls down, want up", p)
+		}
 	}
 }
 
@@ -298,6 +313,75 @@ func TestMovingTextReduceMotion(t *testing.T) {
 	}
 }
 
+// Export an MP4 preview of the statistics page at normal speed: the entrance, then paging and range changes both ways.
+// Requires SUKIMI_NUMBER_SHOTS; uses fictional data only.
+func TestStatsNumberMotionExport(t *testing.T) {
+	dir := os.Getenv("SUKIMI_NUMBER_SHOTS")
+	if dir == "" {
+		t.Skip("run only when exporting number motion videos")
+	}
+	h, _ := statsHarness(t)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.tt.Resize(1240, 720)
+	h.connect()
+	h.until("Home", h.homeLoaded)
+	act(func() { h.a.goTo(sectionStats) })()
+	h.until("Statistics page", h.readStatsLoaded)
+	p := h.a.stats
+	h.tt.Advance(2 * time.Second)
+	rec := recordFrames(t, h, filepath.Join(dir, "stats.mp4"))
+	act(func() { h.a.goTo(sectionHome) })()
+	rec.run(300 * time.Millisecond)
+	act(func() { h.a.goTo(sectionStats); p.enter = true })()
+	rec.run(1500 * time.Millisecond)
+	for _, step := range []func(){
+		func() { h.a.stepStats(p, -1) }, func() { h.a.stepStats(p, 1) },
+		func() { h.a.setStatsRange(p, readstats.Month) }, func() { h.a.setStatsRange(p, readstats.Year) }, func() { h.a.setStatsRange(p, readstats.Week) },
+	} {
+		act(step)()
+		rec.run(900 * time.Millisecond)
+	}
+	rec.finish()
+}
+
+// frameRecorder saves one Tester frame per picture, which keeps normal speed.
+type frameRecorder struct {
+	t         *testing.T
+	h         *harness
+	path, dir string
+	n         int
+}
+
+func recordFrames(t *testing.T, h *harness, path string) *frameRecorder {
+	return &frameRecorder{t: t, h: h, path: path, dir: t.TempDir()}
+}
+
+func (r *frameRecorder) run(dur time.Duration) {
+	r.t.Helper()
+	for range int(dur / (16 * time.Millisecond)) {
+		f, err := os.Create(filepath.Join(r.dir, fmt.Sprintf("%04d.png", r.n)))
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		if err := png.Encode(f, r.h.tt.Image()); err != nil {
+			r.t.Fatal(err)
+		}
+		f.Close()
+		r.n++
+		r.h.drain("frame", func() bool { return true })
+		r.h.tt.Frame()
+	}
+}
+
+func (r *frameRecorder) finish() {
+	r.t.Helper()
+	cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", "62.5",
+		"-i", filepath.Join(r.dir, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", r.path)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		r.t.Fatalf("ffmpeg: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+}
+
 // Export an MP4 preview at normal speed: the rating's entrance, stepping the progress both ways, and selecting chapters.
 // Requires SUKIMI_NUMBER_SHOTS, and SUKIMI_NUMBER_ONLY picks one theme. Glass is the simplified offscreen one; its real shader takes seconds a frame here.
 func TestNumberMotionExport(t *testing.T) {
@@ -319,50 +403,30 @@ func TestNumberMotionExport(t *testing.T) {
 		h.tt.Resize(1240, 720)
 		h.settle()
 		d := h.a.detail
-		frames, n := t.TempDir(), 0
-		const refresh = 16 * time.Millisecond // One Tester frame per picture keeps normal speed.
-		rec := func(dur time.Duration) {
-			for range int(dur / refresh) {
-				f, err := os.Create(filepath.Join(frames, fmt.Sprintf("%04d.png", n)))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := png.Encode(f, h.tt.Image()); err != nil {
-					t.Fatal(err)
-				}
-				f.Close()
-				n++
-				h.drain("frame", func() bool { return true })
-				h.tt.Frame()
-			}
-		}
+		rec := recordFrames(t, h, filepath.Join(dir, name+".mp4"))
 		act(func() { h.a.detail = nil })()
 		h.tt.Advance(time.Second)
-		rec(300 * time.Millisecond)
+		rec.run(300 * time.Millisecond)
 		act(func() { d.opened, d.score, h.a.detail = time.Time{}, scoreRoll{}, d })()
-		rec(1500 * time.Millisecond)
+		rec.run(1500 * time.Millisecond)
 		for _, label := range []string{zh.TrackingIncrement(), zh.TrackingIncrement(), zh.TrackingIncrement(), zh.TrackingDecrement(), zh.TrackingDecrement()} {
 			h.click(label)
-			rec(550 * time.Millisecond)
+			rec.run(550 * time.Millisecond)
 		}
 		act(d.togglePicking)()
-		rec(500 * time.Millisecond)
+		rec.run(500 * time.Millisecond)
 		for i := range 11 {
 			act(func() { d.picked[d.chapters[i].id] = true })()
-			rec(200 * time.Millisecond)
+			rec.run(200 * time.Millisecond)
 		}
-		rec(600 * time.Millisecond)
+		rec.run(600 * time.Millisecond)
 		act(d.togglePicking)()
 		act(func() { h.a.openTrackSheet(trackSheetBgmInfo, d.m.id, 0, 0) })()
-		rec(1200 * time.Millisecond)
+		rec.run(1200 * time.Millisecond)
 		act(func() { h.a.openTrackSheet(trackSheetEdit, d.m.id, 1, 5) })()
-		rec(700 * time.Millisecond)
+		rec.run(700 * time.Millisecond)
 		h.click(zh.TrackingIncrement())
-		rec(700 * time.Millisecond)
-		cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", "62.5",
-			"-i", filepath.Join(frames, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", filepath.Join(dir, name+".mp4"))
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("ffmpeg: %v: %s", err, strings.TrimSpace(string(out)))
-		}
+		rec.run(700 * time.Millisecond)
+		rec.finish()
 	}
 }
