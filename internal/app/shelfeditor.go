@@ -644,7 +644,7 @@ func (a *app) shelfEditorName(m locales.Messages, e *shelfEditor, off func() boo
 			iconBtn = b
 			row, in := kitTextInput(&e.draft.name, kitInputOpts{Label: m.ShelfName(), Placeholder: m.ShelfName(), DisabledFn: off})
 			row.Style(style.Grow(1))
-			in.OnSubmit(act(a.saveShelfEditor)).AutoFocus()
+			in.OnChange(act(e.edited)).OnSubmit(act(a.saveShelfEditor)).AutoFocus()
 		})
 		shelfFold(live(func() bool { return e.icons }), func() {
 			ui.Column().Style(style.Padding(10, 0, 0, 0)).OnKey(func(ev ui.KeyEvent) bool {
@@ -827,7 +827,7 @@ func (a *app) shelfRuleRest(m locales.Messages, e *shelfEditor, r *shelfRuleRow,
 		row, in := kitTextInput(&r.num, kitInputOpts{Size: sizeSM, Width: shelfNumW, Label: m.ShelfRuleNumber(m.ShelfRuleField(field)), DisabledFn: off,
 			InvalidFn: live(func() bool { _, ok := r.value(); return !ok })})
 		row.Style(style.Radius(shelfWordR), style.Height(shelfWordH))
-		in.OnSubmit(act(a.saveShelfEditor))
+		in.OnChange(act(e.edited)).OnSubmit(act(a.saveShelfEditor))
 		in.OnKey(func(ev ui.KeyEvent) bool {
 			step := int64(b2i(ev.Key == ui.KeyUp) - b2i(ev.Key == ui.KeyDown))
 			if v, ok := r.value(); ok && step != 0 && ev.Mods == 0 {
