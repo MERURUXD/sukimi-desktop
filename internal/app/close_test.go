@@ -816,3 +816,222 @@ func TestFinishQuitUnsentProgressEdgeCases(t *testing.T) {
 		}
 	})
 }
+
+func setupOfflineChapterForQuit(t *testing.T, frontURL string) (*harness, *detail, *offline.Store, int) {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	h.url = frontURL
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("live updates connected", func() bool { return h.a.live && h.a.offStore() != nil })
+	h.click("星海")
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading && !h.a.detail.refreshing })
+
+	d, st := h.a.detail, h.a.offStore()
+	var chID int
+	for _, c := range d.chapters {
+		if !c.read {
+			chID = c.id
+			break
+		}
+	}
+	if chID == 0 {
+		t.Fatal("the fake work has no unread chapter")
+	}
+	if err := st.PutManga(offlineManga(d), 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := st.Begin(d.m.id, chID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		if err := w.Add([]byte("page")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Commit(1); err != nil {
+		t.Fatal(err)
+	}
+	if !st.Has(chID) {
+		t.Fatalf("expected chapter %d to be stored offline", chID)
+	}
+	return h, d, st, chID
+}
+
+func TestFinishQuitLateDoneFailurePreservesNewerPage(t *testing.T) {
+	_, front, blockWrites, writeStarted, _ := startShikiBlockingProgressServer(t)
+	h, d, st, chID := setupOfflineChapterForQuit(t, front.URL)
+
+	oldDelay := progressDelay
+	progressDelay = time.Hour
+	t.Cleanup(func() { progressDelay = oldDelay })
+	setQuitWait(t, 20*time.Millisecond)
+
+	blockWrites.Store(true)
+	f := &fakeShell{}
+	f.install(h.a)
+	owner := st.Owner()
+	revBefore := h.a.progressSnapshot()
+
+	var firstDoneRan atomic.Bool
+	var firstDoneErr error
+	var turnReleased bool
+	var reopenedPending []offline.Progress
+	var reopenErr error
+
+	h.post(func() {
+		sync := h.a.progress()
+		origDone := sync.Done
+		sync.Done = func(w progress.Write, res any, err error) {
+			origDone(w, res, err)
+			if firstDoneRan.CompareAndSwap(false, true) {
+				firstDoneErr = err
+				select {
+				case h.a.progressLock() <- struct{}{}:
+					h.a.progressLock().release()
+					turnReleased = true
+				default:
+				}
+				reopened, openErr := offline.Open(h.a.offlineRoot, owner, h.url)
+				if openErr != nil {
+					reopenErr = openErr
+				} else {
+					reopenedPending = reopened.Pending()
+				}
+			}
+		}
+		// Start an older write in flight, then queue a newer page for the same chapter.
+		sync.Set(progress.Write{Manga: d.m.id, Chapter: chID, Page: 1})
+		sync.Flush()
+	})
+	h.until("older in-flight write reached server", func() bool { return len(writeStarted) > 0 })
+
+	h.post(func() {
+		h.a.progress().Set(progress.Write{Manga: d.m.id, Chapter: chID, Page: 3})
+		if h.a.readyToQuit() {
+			t.Error("readyToQuit returned true with a blocked progress write in flight")
+		}
+	})
+	h.until("quit after timeout", func() bool { return f.quits == 1 })
+	h.until("late Done failure ran and syncer drained", func() bool {
+		return firstDoneRan.Load() && !h.a.syncer.Pending()
+	})
+
+	if firstDoneErr == nil {
+		t.Fatal("expected the canceled in-flight write to fail in Done")
+	}
+	if !turnReleased {
+		t.Fatal("progressTurn was not released after late Done failure")
+	}
+	if got := h.a.progressSnapshot(); got != revBefore {
+		t.Fatalf("progressChanges.revision changed after quitDone: got %d, want %d", got, revBefore)
+	}
+	if len(h.a.unsaved.writes) != 0 {
+		t.Fatalf("unsaved writes mutated after quitDone: %+v", h.a.unsaved.writes)
+	}
+	if reopenErr != nil {
+		t.Fatalf("reopening offline store failed: %v", reopenErr)
+	}
+	if len(reopenedPending) != 1 || reopenedPending[0].Chapter != chID || reopenedPending[0].Page != 3 || reopenedPending[0].Read {
+		t.Fatalf("reopened store Pending() after late Done failure = %+v, want chapter %d page 3 read=false", reopenedPending, chID)
+	}
+}
+
+func TestFinishQuitLateDoneSuccessPreservesNewerPage(t *testing.T) {
+	_, front, _, _, _ := startShikiBlockingProgressServer(t)
+	h, d, st, chID := setupOfflineChapterForQuit(t, front.URL)
+
+	oldDelay := progressDelay
+	progressDelay = time.Hour
+	t.Cleanup(func() { progressDelay = oldDelay })
+	setQuitWait(t, 20*time.Millisecond)
+
+	f := &fakeShell{}
+	f.install(h.a)
+	owner := st.Owner()
+	revBefore := h.a.progressSnapshot()
+
+	firstDoneReady := make(chan struct{}, 1)
+	allowFirstDone := make(chan struct{})
+	var releaseFirstDoneOnce sync.Once
+	releaseFirstDone := func() { releaseFirstDoneOnce.Do(func() { close(allowFirstDone) }) }
+	t.Cleanup(releaseFirstDone)
+
+	var gated atomic.Bool
+	var firstDoneRan atomic.Bool
+	var firstDoneErr error
+	var turnReleased bool
+	var reopenedPending []offline.Progress
+	var reopenErr error
+
+	h.post(func() {
+		sync := h.a.progress()
+		origPost := sync.Post
+		sync.Post = func(fn func()) {
+			if gated.CompareAndSwap(false, true) {
+				firstDoneReady <- struct{}{}
+				<-allowFirstDone
+			}
+			origPost(fn)
+		}
+		origDone := sync.Done
+		sync.Done = func(w progress.Write, res any, err error) {
+			origDone(w, res, err)
+			if firstDoneRan.CompareAndSwap(false, true) {
+				firstDoneErr = err
+				select {
+				case h.a.progressLock() <- struct{}{}:
+					h.a.progressLock().release()
+					turnReleased = true
+				default:
+				}
+				reopened, openErr := offline.Open(h.a.offlineRoot, owner, h.url)
+				if openErr != nil {
+					reopenErr = openErr
+				} else {
+					reopenedPending = reopened.Pending()
+				}
+			}
+		}
+		// Start an older write that succeeds on the server, but hold its Done dispatch until after finishQuit.
+		sync.Set(progress.Write{Manga: d.m.id, Chapter: chID, Page: 1})
+		sync.Flush()
+	})
+	h.until("older in-flight write succeeded on server", func() bool { return len(firstDoneReady) > 0 })
+
+	h.post(func() {
+		h.a.progress().Set(progress.Write{Manga: d.m.id, Chapter: chID, Page: 3})
+		if h.a.readyToQuit() {
+			t.Error("readyToQuit returned true with a progress write in flight")
+		}
+	})
+	h.until("quit after timeout", func() bool { return f.quits == 1 })
+
+	// Release the already-succeeded older write's Done after a.quitting == quitDone.
+	releaseFirstDone()
+	h.until("late Done success ran and syncer drained", func() bool {
+		return firstDoneRan.Load() && !h.a.syncer.Pending()
+	})
+
+	if firstDoneErr != nil {
+		t.Fatalf("expected the older in-flight write to succeed in Done, got err=%v", firstDoneErr)
+	}
+	if !turnReleased {
+		t.Fatal("progressTurn was not released after late Done success")
+	}
+	if got := h.a.progressSnapshot(); got != revBefore {
+		t.Fatalf("progressChanges.revision changed after quitDone: got %d, want %d", got, revBefore)
+	}
+	for _, c := range d.chapters {
+		if c.id == chID && c.lastPage != 0 {
+			t.Fatalf("chapter %d lastPage mutated in UI after quitDone: got %d, want 0", chID, c.lastPage)
+		}
+	}
+	if reopenErr != nil {
+		t.Fatalf("reopening offline store failed: %v", reopenErr)
+	}
+	if len(reopenedPending) != 1 || reopenedPending[0].Chapter != chID || reopenedPending[0].Page != 3 || reopenedPending[0].Read {
+		t.Fatalf("reopened store Pending() after late Done success = %+v, want chapter %d page 3 read=false", reopenedPending, chID)
+	}
+}
