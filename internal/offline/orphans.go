@@ -90,8 +90,11 @@ func Discard(root string, owner backend.Account, addr string) error {
 	var bad error
 	for _, m := range s.idx.Mangas {
 		for _, c := range m.Chapters {
+			final := s.chapterDir(m.ID, c.ID)
+			// An overwrite that Open could not settle still has copies beside the chapter.
+			bad = errors.Join(bad, s.dropOverwrite(final, &trash))
 			if c.Saved() {
-				bad = errors.Join(bad, s.trash(s.chapterDir(m.ID, c.ID), &trash))
+				bad = errors.Join(bad, s.trash(final, &trash))
 			}
 		}
 	}
