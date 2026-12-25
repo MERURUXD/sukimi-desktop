@@ -28,17 +28,26 @@ func TestPlanMetadata(t *testing.T) {
 		want  MetadataPlan
 	}{
 		{
-			name: "保留目标标记，入库前复制手动放行，迁移后清理旧清单",
+			name: "保留目标标记，旧放行不清除目标的敏感标记，迁移后清理旧清单",
 			metas: map[string]string{
 				"sukimi.nsfw.m.11": "0", "sukimi.nsfw.m.22": "1", "sukimi.nsfw.c.11": "1",
 				"sukimi.later.11": "00123", "sukimi.favorite.11": "111", "sukimi.favorite.22": "222",
 			},
 			opts: MetadataOptions{Later: true, Favorite: true},
 			want: MetadataPlan{
-				BeforeLibrary: map[string]string{"sukimi.nsfw.m.22": "0"},
-				Set:           map[string]string{"sukimi.later.22": "00123"},
-				Remove:        []string{"sukimi.later.11", "sukimi.favorite.11"},
+				Set:    map[string]string{"sukimi.later.22": "00123"},
+				Remove: []string{"sukimi.later.11", "sukimi.favorite.11"},
 			},
+		},
+		{
+			name:  "目标没有标记时，入库前复制手动放行",
+			metas: map[string]string{"sukimi.nsfw.m.11": "0"},
+			want:  MetadataPlan{BeforeLibrary: map[string]string{"sukimi.nsfw.m.22": "0"}},
+		},
+		{
+			name:  "旧作品敏感时覆盖目标的放行",
+			metas: map[string]string{"sukimi.nsfw.m.11": "1", "sukimi.nsfw.m.22": "0"},
+			want:  MetadataPlan{BeforeLibrary: map[string]string{"sukimi.nsfw.m.22": "1"}},
 		},
 		{
 			name: "保留旧漫画时不清理旧键，标签与手动标记不受清单开关影响",

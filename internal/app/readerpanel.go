@@ -441,7 +441,7 @@ func (a *app) bookmarkChips() func() ui.Element {
 			if st.trusted {
 				panelHint(m.ReaderBookmarkHint())
 			} else {
-				panelHint(untrustedPageMarks(m, st.ch.d))
+				panelHint(a.untrustedPageMarks(m, st.ch.d))
 			}
 			return
 		}

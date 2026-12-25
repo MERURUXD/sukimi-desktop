@@ -12,6 +12,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/MERURUXD/sukimi-desktop/internal/readerprefs"
 	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
@@ -320,7 +321,9 @@ type app struct {
 	offlineMoving  bool
 	// offlineOpenErr records the last failure to open local copies and is cleared on success.
 	offlineOpenErr error
-	offlineOrphans offlineOrphans
+	// offlineDamageNoted is the store whose damaged files were already reported.
+	offlineDamageNoted *offline.Store
+	offlineOrphans     offlineOrphans
 	// An empty cacheRoot keeps covers and page images off disk (tests and demos); nil snaps disables local snapshots.
 	cacheRoot string
 	// releaseMemory returns freed memory to the system shortly; nil in tests.

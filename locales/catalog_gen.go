@@ -3503,6 +3503,18 @@ func (msgs Messages) DetailBookmarkPageSaveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "detailBookmarkPageSaveFailed", map[string]any{"detail": detail})
 }
 
+// DetailBookmarkRestoreUnknown says "备份可能还在恢复，重新连接或重新打开应用后才能改页书签"
+// in the language the app shows.
+func DetailBookmarkRestoreUnknown() string {
+	return Catalog.Say("detailBookmarkRestoreUnknown", nil)
+}
+
+// DetailBookmarkRestoreUnknown says "备份可能还在恢复，重新连接或重新打开应用后才能改页书签"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarkRestoreUnknown() string {
+	return Catalog.Format(msgs.locale, "detailBookmarkRestoreUnknown", nil)
+}
+
 // DetailBookmarkSavingPage says "正在保存本页书签…"
 // in the language the app shows.
 func DetailBookmarkSavingPage() string {
@@ -14807,6 +14819,18 @@ func (msgs Messages) OfflineStoreIndexDecodeFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineStoreIndexDecodeFailed", map[string]any{"detail": detail})
 }
 
+// OfflineStoreMangaDamaged says "{folder} 里的离线清单已损坏，请先移走这个文件夹再重试"
+// in the language the app shows.
+func OfflineStoreMangaDamaged(folder string) string {
+	return Catalog.Say("offlineStoreMangaDamaged", map[string]any{"folder": folder})
+}
+
+// OfflineStoreMangaDamaged says "{folder} 里的离线清单已损坏，请先移走这个文件夹再重试"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreMangaDamaged(folder string) string {
+	return Catalog.Format(msgs.locale, "offlineStoreMangaDamaged", map[string]any{"folder": folder})
+}
+
 // OfflineStoreMangaNotListed says "清单中没有此作品"
 // in the language the app shows.
 func OfflineStoreMangaNotListed() string {
@@ -14889,6 +14913,30 @@ func OfflineStoreOpenFailed(detail string) string {
 // in the language of msgs.
 func (msgs Messages) OfflineStoreOpenFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineStoreOpenFailed", map[string]any{"detail": detail})
+}
+
+// OfflineDamagedWorks says "{count, plural, other {# 部作品}}的离线清单已损坏，暂时看不到，详见「设置 › 存储」"
+// in the language the app shows.
+func OfflineDamagedWorks(count int) string {
+	return Catalog.Say("offlineDamagedWorks", map[string]any{"count": count})
+}
+
+// OfflineDamagedWorks says "{count, plural, other {# 部作品}}的离线清单已损坏，暂时看不到，详见「设置 › 存储」"
+// in the language of msgs.
+func (msgs Messages) OfflineDamagedWorks(count int) string {
+	return Catalog.Format(msgs.locale, "offlineDamagedWorks", map[string]any{"count": count})
+}
+
+// OfflineDamagedQueue says "未回传的阅读记录已损坏，无法回传，详见「设置 › 存储」"
+// in the language the app shows.
+func OfflineDamagedQueue() string {
+	return Catalog.Say("offlineDamagedQueue", nil)
+}
+
+// OfflineDamagedQueue says "未回传的阅读记录已损坏，无法回传，详见「设置 › 存储」"
+// in the language of msgs.
+func (msgs Messages) OfflineDamagedQueue() string {
+	return Catalog.Format(msgs.locale, "offlineDamagedQueue", nil)
 }
 
 // OfflineWorkLabel says "{title}，{count, plural, other {本机 # 话}}"
@@ -22979,16 +23027,52 @@ func (msgs Messages) SettingsOfflineMoveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveFailed", map[string]any{"detail": detail})
 }
 
-// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 下载」中改回原位置"
+// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 存储」中改回原位置"
 // in the language the app shows.
 func SettingsOfflineMoveOpenedFailed(detail string) string {
 	return Catalog.Say("settingsOfflineMoveOpenedFailed", map[string]any{"detail": detail})
 }
 
-// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 下载」中改回原位置"
+// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 存储」中改回原位置"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineMoveOpenedFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveOpenedFailed", map[string]any{"detail": detail})
+}
+
+// SettingsOfflineDamagedWork says "《{title}》的离线清单已损坏，暂时看不到。文件都保留在 {folder}"
+// in the language the app shows.
+func SettingsOfflineDamagedWork(title string, folder string) string {
+	return Catalog.Say("settingsOfflineDamagedWork", map[string]any{"title": title, "folder": folder})
+}
+
+// SettingsOfflineDamagedWork says "《{title}》的离线清单已损坏，暂时看不到。文件都保留在 {folder}"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineDamagedWork(title string, folder string) string {
+	return Catalog.Format(msgs.locale, "settingsOfflineDamagedWork", map[string]any{"title": title, "folder": folder})
+}
+
+// SettingsOfflineDamagedUnknown says "有一部作品的离线清单已损坏，暂时看不到。文件都保留在 {folder}"
+// in the language the app shows.
+func SettingsOfflineDamagedUnknown(folder string) string {
+	return Catalog.Say("settingsOfflineDamagedUnknown", map[string]any{"folder": folder})
+}
+
+// SettingsOfflineDamagedUnknown says "有一部作品的离线清单已损坏，暂时看不到。文件都保留在 {folder}"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineDamagedUnknown(folder string) string {
+	return Catalog.Format(msgs.locale, "settingsOfflineDamagedUnknown", map[string]any{"folder": folder})
+}
+
+// SettingsOfflineDamagedQueue says "未回传的阅读记录已损坏，无法回传。原文件已改名为 {file}"
+// in the language the app shows.
+func SettingsOfflineDamagedQueue(file string) string {
+	return Catalog.Say("settingsOfflineDamagedQueue", map[string]any{"file": file})
+}
+
+// SettingsOfflineDamagedQueue says "未回传的阅读记录已损坏，无法回传。原文件已改名为 {file}"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineDamagedQueue(file string) string {
+	return Catalog.Format(msgs.locale, "settingsOfflineDamagedQueue", map[string]any{"file": file})
 }
 
 // SettingsOfflineNoDirectory says "找不到可存放离线副本的位置，离线阅读不可用"
@@ -23891,13 +23975,13 @@ func (msgs Messages) SettingsRestoreTracking() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreTracking", nil)
 }
 
-// SettingsRestoreUnconfirmed says "无法确认恢复是否已开始，服务端可能正在恢复。请先查看书库，再决定是否重试"
+// SettingsRestoreUnconfirmed says "…"
 // in the language the app shows.
 func SettingsRestoreUnconfirmed() string {
 	return Catalog.Say("settingsRestoreUnconfirmed", nil)
 }
 
-// SettingsRestoreUnconfirmed says "无法确认恢复是否已开始，服务端可能正在恢复。请先查看书库，再决定是否重试"
+// SettingsRestoreUnconfirmed says "…"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreUnconfirmed() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreUnconfirmed", nil)

@@ -25,7 +25,7 @@ const (
 )
 
 var (
-	errBookmarkRestoreRunning = errors.New("bookmark gallery: backup restore is running")
+	errBookmarkRestoreRunning = errors.New("bookmark gallery: backup restore may be running")
 	errBookmarkChapterPending = errors.New("bookmark gallery: chapter bookmark write already pending")
 	errBookmarkChapterMissing = errors.New("bookmark gallery: chapter not found in fresh manga detail")
 	errBookmarkAccountUnknown = errors.New("bookmark gallery: page bookmarks account unknown")
@@ -1026,7 +1026,7 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 		finish()
 		return
 	}
-	if a.restoreRunning() {
+	if a.restoreMayWrite() {
 		for _, g := range grouped {
 			for _, ch := range g.chapters {
 				res.Busy = append(res.Busy, bookmarkChapterRemovalResult{
@@ -1229,7 +1229,7 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 					stepDone()
 					return
 				}
-				if a.restoreRunning() || a.restoredSince(restore) {
+				if a.restoreMayWrite() || a.restoredSince(restore) {
 					for _, ch := range fg.chapters {
 						a.releaseChapterPending(ch.chapterID)
 						res.Busy = append(res.Busy, bookmarkChapterRemovalResult{
