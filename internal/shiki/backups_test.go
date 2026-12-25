@@ -2,14 +2,19 @@ package shiki_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/shiki/client"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -346,5 +351,93 @@ func TestRestoreThatNeverArrivedIsGivenUp(t *testing.T) {
 		if err == nil || n > 10 {
 			t.Fatalf("look %d for a restore that never arrived: %v", n, err)
 		}
+	}
+}
+
+// Restoring an old backup keeps marks and reader settings changed since, unless the user prefers the backup.
+// Servers that always replace them must not be offered the choice.
+func TestRestoreKeepsNewerValuesUnlessBackupIsPreferred(t *testing.T) {
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), shikitest.Backup{
+		Sources: []shikitest.Source{{Name: "虚构源", SourceID: 42}},
+		Manga:   []shikitest.Manga{{Source: 42, URL: "/comic/甲", Title: "甲", Favorite: true}},
+	})
+	var level atomic.Int64
+	level.Store(api.Level)
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/info" {
+			s.Shiki.Handler().ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(api.ServerInfo{AuthRequired: true, APILevel: int(level.Load())})
+	}))
+	t.Cleanup(front.Close)
+	session := func() *sk.Session {
+		t.Helper()
+		se := sk.NewSession(front.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+		if err := se.Login(ctx, shikitest.AdminName, shikitest.AdminPassword); err != nil {
+			t.Fatal(err)
+		}
+		return se
+	}
+	to := session()
+	lib, err := to.Library(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mid := byTitle(t, lib, "甲").ID
+	mark := api.MetaKey{Scope: "global", Key: "sukimi.nsfw.m." + strconv.Itoa(mid)}
+	mode := api.MetaKey{Scope: "manga", Target: int64(mid), Key: "sukimi.reader.mode"}
+	set := func(nsfw, reader string) {
+		t.Helper()
+		if err := s.Admin().SetMeta(ctx, api.MetaEntry{MetaKey: mark, Value: nsfw}, api.MetaEntry{MetaKey: mode, Value: reader}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("0", "old")
+	var file bytes.Buffer
+	if _, err := to.CreateBackup(ctx, &file); err != nil {
+		t.Fatal(err)
+	}
+	set("1", "new")
+
+	for _, tc := range []struct {
+		prefer       bool
+		nsfw, reader string
+	}{{false, "1", "new"}, {true, "0", "old"}} {
+		v, err := to.ValidateBackup(ctx, bytes.NewReader(file.Bytes()), "old.tachibk")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p, ok := v.(backend.BackupPreference); !ok || !p.CanPreferBackup() {
+			t.Fatal("the choice is not offered on a current server")
+		}
+		job, err := to.RestoreBackup(ctx, v, bytes.NewReader(file.Bytes()), to.ConfirmRestore(v, backend.RestoreOptions{PreferBackup: tc.prefer}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "restore to finish", func() bool {
+			st, err := to.RestoreStatus(ctx, job)
+			if err != nil || st.Terminal() && !st.Succeeded() {
+				t.Fatalf("restore = %+v, %v", st, err)
+			}
+			return st.Terminal()
+		})
+		for key, want := range map[api.MetaKey]string{mark: tc.nsfw, mode: tc.reader} {
+			got, err := s.Admin().Meta(ctx, client.MetaQuery{Scope: key.Scope, Keys: []string{key.Key}})
+			if err != nil || len(got) != 1 || got[0].Value != want {
+				t.Errorf("prefer backup %v: %s = %+v, %v, want %q", tc.prefer, key.Key, got, err, want)
+			}
+		}
+	}
+
+	level.Store(27)
+	v, err := session().ValidateBackup(ctx, bytes.NewReader(file.Bytes()), "old.tachibk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := v.(backend.BackupPreference); ok && p.CanPreferBackup() {
+		t.Fatal("offered the choice on a server that always replaces the values")
 	}
 }

@@ -116,6 +116,9 @@ type Store struct {
 	open map[int]bool
 	// reading holds unreported reading sessions (see reading.go).
 	reading []backend.ReadingSession
+	// broken and setAside record damaged files found by Open (see damage.go).
+	broken   []BrokenManga
+	setAside []string
 }
 
 // Track temporary files and directories that are still being written across
@@ -236,10 +239,10 @@ func (s *Store) load() error {
 	case !errors.Is(err, os.ErrNotExist):
 		return err
 	}
-	if err := readJSON(filepath.Join(s.dir, pendingFile), &s.idx.Pending); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if s.idx.Pending, err = loadQueue[Progress](s, pendingFile); err != nil {
 		return err
 	}
-	if err := s.loadReading(); err != nil {
+	if s.reading, err = loadQueue[backend.ReadingSession](s, readingFile); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(s.dir)
@@ -254,16 +257,21 @@ func (s *Store) load() error {
 		if _, err := fmt.Sscanf(e.Name(), "m%d", &id); err != nil || e.Name() != fmt.Sprintf("m%d", id) {
 			continue
 		}
-		m := &Manga{}
-		switch err := readJSON(filepath.Join(s.dir, e.Name(), mangaFile), m); {
+		m, err := s.readManga(id)
+		var damaged *IndexDecodeError
+		switch {
 		case errors.Is(err, os.ErrNotExist):
 			continue // An incomplete c<id>.tmp alone does not count as a manifest entry.
+		case errors.As(err, &damaged):
+			s.skipBroken(id, err)
+			continue
 		case err != nil:
 			return err
 		}
 		s.idx.Mangas = append(s.idx.Mangas, m)
 	}
 	slices.SortFunc(s.idx.Mangas, func(a, b *Manga) int { return a.Seq - b.Seq })
+	slices.SortFunc(s.broken, func(a, b BrokenManga) int { return a.ID - b.ID })
 	return nil
 }
 
@@ -481,6 +489,9 @@ func clone(m *Manga) Manga {
 func (s *Store) PutManga(in Manga, now int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.checkManga(in.ID); err != nil {
+		return err
+	}
 	old := s.manga(in.ID)
 	next := clone(&in)
 	if old != nil {

@@ -12,6 +12,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/MERURUXD/sukimi-desktop/internal/readerprefs"
 	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
@@ -215,6 +216,7 @@ type app struct {
 	fileDialogs      fileDialogGate
 	suwayomiImport   *suwayomiImport
 	serverConf       *serverConf
+	serverBackups    *serverBackups
 	// dial identifies servers and opens sessions, including embedded Shiki.
 	dial                      *connect.Dialer
 	syncBackend               backend.Sync // nil uses the server's implementation; tests can inject one.
@@ -320,7 +322,10 @@ type app struct {
 	offlineMoving  bool
 	// offlineOpenErr records the last failure to open local copies and is cleared on success.
 	offlineOpenErr error
-	offlineOrphans offlineOrphans
+	// offlineDamageNoted is the store whose damaged files were already reported.
+	offlineDamageNoted *offline.Store
+	offlineParked      parkedOffline
+	offlineOrphans     offlineOrphans
 	// An empty cacheRoot keeps covers and page images off disk (tests and demos); nil snaps disables local snapshots.
 	cacheRoot string
 	// releaseMemory returns freed memory to the system shortly; nil in tests.
@@ -481,7 +486,7 @@ func (a *app) resetSession() {
 	a.resetLocalComics()
 	a.stopSyncRunner()
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
-	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts = nil, nil, nil, nil
+	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts, a.serverBackups = nil, nil, nil, nil, nil
 	a.extensionStores = nil
 	// The rows belong to the old server. Any active count or delete keeps the busy lock until it finishes.
 	a.offlineOrphans.items, a.offlineOrphans.confirm = nil, nil
@@ -649,6 +654,7 @@ func (a *app) view() {
 		a.now = currentNow()
 		a.downloadFeedback()
 		a.outageFeedback()
+		a.serverBackupFeedback()
 		a.widgetsFeedback()
 		a.menuBarFeedback()
 		a.shortcutsFeedback(c.Locale())

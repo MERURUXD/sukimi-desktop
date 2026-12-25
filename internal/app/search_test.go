@@ -457,3 +457,58 @@ func TestSearchLongNamesAndErrorsKeepActionsInViewport(t *testing.T) {
 		return h.a.section == sectionBrowse && h.a.browse != nil && h.a.browse.open != nil
 	})
 }
+
+func TestSearchGroupReflow(t *testing.T) {
+	for _, reduce := range []bool{false, true} {
+		h := newHarness(t, "NONE", nil, "")
+		a := &searchHit{src: source{id: "1", name: "竹林书屋", lang: "zh"}}
+		b := &searchHit{src: source{id: "2", name: "星河漫画", lang: "zh"}}
+		s := &search{q: "星空", hits: []*searchHit{a, b}}
+		h.a.search = s
+		h.a.browse = &browse{srcState: loadState{loaded: true}}
+		h.tt = newTester(h.a.searchView)
+		h.tt.Resize(1200, 900)
+		setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: reduce})
+		h.tt.Frame()
+		h.settle()
+		y := func() float32 {
+			el, ok := h.tt.Find(b.src.name)
+			if !ok {
+				t.Fatal("missing second source")
+			}
+			return el.Y
+		}
+		before := y()
+		act(func() {
+			b.state = searchOK
+			b.items = []*manga{{id: 1, title: "星空纪事"}}
+			s.order = append(s.order, b)
+		})()
+		h.tt.Frame()
+		h.tt.Advance(60 * time.Millisecond)
+		h.tt.Frame()
+		mid := y()
+		h.tt.Advance(245 * time.Millisecond)
+		h.tt.Frame()
+		landed := y()
+		h.settle()
+		end := y()
+		if landed != end {
+			t.Fatalf("source still moving after 305ms: %v -> %v", landed, end)
+		}
+		if before <= end || reduce && mid != end || !reduce && !(before > mid && mid > end) {
+			t.Fatalf("reduce=%t source moved %v -> %v -> %v", reduce, before, mid, end)
+		}
+		// Reusing source IDs across queries must not carry over their old positions.
+		act(func() {
+			s.gen++
+			s.q = "云海"
+			s.order = nil
+			s.hits = []*searchHit{{src: a.src}, {src: b.src}}
+		})()
+		h.tt.Frame()
+		if got := y(); got != before {
+			t.Fatalf("new search started at %v, want %v", got, before)
+		}
+	}
+}

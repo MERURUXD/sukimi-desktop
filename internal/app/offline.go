@@ -28,6 +28,12 @@ type offlineState struct {
 	done    int
 	total   int
 
+	// While the server is unreachable the queue waits instead of failing chapter by chapter; see offlinequeue.go.
+	paused  bool
+	probing bool
+	noticed bool // The pause was announced and no chapter has been saved since.
+	recheck *time.Timer
+
 	shelf []offlineWork
 	open  *detail
 	note  catalogError
@@ -77,6 +83,12 @@ type offlineJob struct {
 	title, name    string
 	cover          coverSrc
 	snapshot       *offline.Manga // Only the first job for each detail in a new batch carries its snapshot, avoiding duplicate manifest writes.
+
+	// A job that waited out an outage writes listing, shared by its batch, only if the manifest no longer lists the chapter.
+	// Rewriting it unconditionally could replace progress made since the job was queued.
+	waited  bool
+	listing *offline.Manga
+	tries   int // Attempts cut off by the connection.
 }
 
 type offlineWork struct {
@@ -110,7 +122,10 @@ func offlineErrorText(m locales.Messages, err error) string {
 
 func offlineStoreErrorDetail(m locales.Messages, err error) (string, bool) {
 	var index *offline.IndexDecodeError
+	var broken *offline.BrokenMangaError
 	switch {
+	case errors.As(err, &broken):
+		return m.OfflineStoreMangaDamaged(broken.Folder), true
 	case errors.As(err, &index):
 		return m.OfflineStoreIndexDecodeFailed(errorDetail(m, index.Unwrap())), true
 	case errors.Is(err, offline.ErrNoLocation):
@@ -223,9 +238,26 @@ func (a *app) saveOfflineLocs(locs []chapterLoc) {
 	}
 	var add []offlineJob
 	var seen map[int]struct{}
-	var snapped []*detail
+	snaps := map[*detail]*offline.Manga{}
+	var damaged map[int]error // Titles checked in this batch; nil means the title can be saved.
 	for _, l := range locs {
 		d, ch := l.d, l.ch()
+		err, checked := damaged[d.m.id]
+		if !checked {
+			if damaged == nil {
+				damaged = map[int]error{}
+			}
+			err = o.store.CheckManga(d.m.id)
+			damaged[d.m.id] = err
+			if err != nil {
+				// Report once here instead of once for every queued chapter.
+				m := a.messages()
+				a.fail(m.OfflineSaveFailed(d.m.title, ch.name, offlineErrorText(m, err)))
+			}
+		}
+		if err != nil {
+			continue
+		}
 		if o.store.Has(ch.id) || o.hasQueued(ch.id) {
 			continue
 		}
@@ -237,25 +269,41 @@ func (a *app) saveOfflineLocs(locs []chapterLoc) {
 		}
 		seen[ch.id] = struct{}{}
 		job := offlineJob{manga: d.m.id, chapter: ch.id, title: d.m.title, name: ch.name, cover: d.m.coverSrc()}
-		if !slices.Contains(snapped, d) {
-			snapped = append(snapped, d)
+		if snaps[d] == nil {
 			snap := offlineManga(d)
-			job.snapshot = &snap
+			snaps[d], job.snapshot = &snap, &snap
 		}
+		job.listing, job.waited = snaps[d], o.paused
 		add = append(add, job)
 	}
 	if len(add) == 0 {
+		for _, err := range damaged {
+			if err != nil {
+				return
+			}
+		}
 		a.say(a.messages().OfflineAlreadySaved())
 		return
 	}
 	o.enqueue(add)
+	if o.paused {
+		a.noteOfflinePaused(o)
+		a.probeOffline(o)
+		return
+	}
 	a.pumpOffline()
 }
 
 // Save one chapter at a time because requesting its page list can trigger a server-side fetch from the source.
 func (a *app) pumpOffline() {
 	o := a.off
-	if o == nil || o.running || len(o.jobs) == 0 || a.conn == nil {
+	if o == nil || o.running || o.paused || a.conn == nil {
+		return
+	}
+	for len(o.jobs) > 0 && o.jobs[0].waited && o.store.Has(o.jobs[0].chapter) {
+		o.finishHead() // The attempt interrupted by a reconnect finished after all.
+	}
+	if len(o.jobs) == 0 {
 		return
 	}
 	o.running, o.done, o.total = true, 0, 0
@@ -267,21 +315,39 @@ func (a *app) pumpOffline() {
 			}
 		})
 	}
+	probe := a.offlineProbe()
 	a.later(func() func() {
 		err := storeChapter(ctx, s, disk, st, job, limit, step)
+		// The error alone cannot tell an unreachable server from one bad chapter, so ask the server.
+		down := err != nil && !errors.Is(err, errOfflineFull) && probe(ctx) != nil
 		return func() {
 			if a.off != o {
 				return
 			}
 			o.running = false
+			if down || connectionCut(err) {
+				o.jobs[0].tries++
+				if o.jobs[0].tries < offlineTries {
+					if down {
+						a.pauseOffline(o)
+					}
+					a.pumpOffline()
+					return
+				}
+			}
 			o.finishHead()
-			if err != nil {
+			if err == nil {
+				o.noticed = false
+			} else {
 				m := a.messages()
 				a.fail(m.OfflineSaveFailed(job.title, job.name, offlineErrorText(m, err)))
 				if errors.Is(err, errOfflineFull) {
 					o.clearJobs() // Drop the rest of the queue on a full store to avoid one error per chapter.
 				} else if len(o.jobs) > 0 && o.jobs[0].snapshot == nil {
 					o.jobs[0].snapshot = job.snapshot // Pass the snapshot to the next job if it has none; this job may have failed before updating the manifest.
+				}
+				if down && len(o.jobs) > 0 {
+					a.pauseOffline(o)
 				}
 			}
 			a.pumpOffline()
@@ -299,8 +365,15 @@ func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st
 	if err != nil {
 		return err
 	}
-	if job.snapshot != nil {
-		if err := st.PutManga(*job.snapshot, time.Now().Unix()); err != nil {
+	snap := job.snapshot
+	if job.waited {
+		snap = nil
+		if st.MangaOf(job.chapter) != job.manga {
+			snap = job.listing
+		}
+	}
+	if snap != nil {
+		if err := st.PutManga(*snap, time.Now().Unix()); err != nil {
 			return err
 		}
 	}
@@ -667,6 +740,7 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 		o.shelf = append(o.shelf, w)
 	}
 	a.conn, a.off = nil, o
+	a.noteOfflineDamage(st)
 	a.syncWidgetStatus()
 	a.screen, a.authProblem = screenOffline, nil
 	a.offlineExpire()

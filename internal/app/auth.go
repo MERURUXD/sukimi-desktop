@@ -37,6 +37,7 @@ func (a *app) connect() {
 	if a.screen == screenOffline {
 		shelf = a.off
 	}
+	a.parkOffline()
 	a.resetSession()
 	a.off = shelf
 	a.server, a.busy = addr, true
@@ -201,6 +202,22 @@ func (a *app) noteOfflineOpen(err error) {
 	}
 }
 
+// noteOfflineDamage reports once per opened store the files it had to skip.
+// Settings › Storage names them.
+func (a *app) noteOfflineDamage(st *offline.Store) {
+	if a.offlineDamageNoted == st {
+		return
+	}
+	a.offlineDamageNoted = st
+	m := a.messages()
+	if n := len(st.Broken()); n > 0 {
+		a.fail(m.OfflineDamagedWorks(n))
+	}
+	if len(st.SetAside()) > 0 {
+		a.fail(m.OfflineDamagedQueue())
+	}
+}
+
 // useAccount installs the session account and its offline store, and records
 // the account for offline fallback. If the storage root changed during auth,
 // drop the old store handle without deleting files. Reopen once migration permits it.
@@ -217,6 +234,7 @@ func (a *app) useAccount(acct backend.Account, st *offline.Store, root string, o
 		a.noteOfflineOpen(openErr)
 	case a.off == nil || a.off.store != st:
 		a.off = &offlineState{store: st}
+		a.noteOfflineDamage(st)
 	}
 	if st != nil {
 		a.offlineOpenErr = nil
@@ -225,6 +243,7 @@ func (a *app) useAccount(acct backend.Account, st *offline.Store, root string, o
 		a.cfg.Account = &acct
 		a.saveConfig()
 	}
+	a.unparkOffline()
 }
 
 // tooOldProblem asks for an upgrade without comparing Shiki version strings, since development builds report dev.
@@ -391,6 +410,7 @@ const noticeExpired = "login-expired"
 
 func (a *app) signOut() {
 	a.resetSession()
+	a.offlineParked = parkedOffline{}
 	err := a.conn.SignOut()
 	a.dropSnaps()
 	a.screen = screenLogin
@@ -408,6 +428,7 @@ func (a *app) signOut() {
 
 func (a *app) changeServer() {
 	a.resetSession()
+	a.offlineParked = parkedOffline{}
 	a.clearWidgets()
 	// Discard unsubmitted credentials so the next server does not inherit them.
 	a.conn, a.off, a.account, a.username, a.password = nil, nil, backend.Account{}, "", ""

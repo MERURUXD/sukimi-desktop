@@ -289,15 +289,15 @@ func TestPinnedCoverSlidesAcrossRows(t *testing.T) {
 		t.Fatalf("the cover ended at %+v, want %+v", got, first)
 	}
 
-	// Another order shows its covers in place at once.
+	before := w.at("虚构作品 14")
 	act(func() { w.a.shelf.desc = true })()
 	w.step()
-	last := w.at("虚构作品 14")
+	start := w.at("虚构作品 14")
 	w.settle()
-	if got := w.at("虚构作品 14"); got != last {
-		t.Fatalf("sorting moved a cover from %+v to %+v", last, got)
+	if end := w.at("虚构作品 14"); end.Y >= before.Y || start.Y < (before.Y+end.Y)/2 {
+		t.Fatalf("sort jumped: %v -> %v -> %v", before, start, end)
 	}
-	// So does a resize.
+	// A resize still lays out the new grid immediately.
 	w.tt.Resize(1200, 1400)
 	w.step()
 	wide := w.at("虚构作品 09")
@@ -348,5 +348,33 @@ func TestCoverLeavesShelfWhereItWas(t *testing.T) {
 	w.settle()
 	if len(w.a.coverMoves.gone) != 0 || len(w.a.visible) != 2 {
 		t.Fatalf("left behind %+v, showing %d", w.a.coverMoves.gone, len(w.a.visible))
+	}
+}
+
+func TestShelfQueryReversal(t *testing.T) {
+	w := newCoverHarness(t)
+	before := w.at("虚构作品 12")
+	act(func() { w.a.shelf.query = "作品 1" })()
+	w.step()
+	if len(w.a.coverMoves.gone) == 0 || w.at("虚构作品 12").Y < before.Y/2 {
+		t.Fatal("query replaced the grid immediately")
+	}
+	act(func() { w.a.shelf.query = "" })()
+	w.step()
+	if len(w.a.coverMoves.gone) != 0 {
+		t.Fatal("stale covers after reversal")
+	}
+	w.settle()
+	if got := w.at("虚构作品 12"); got != before {
+		t.Fatalf("cover landed at %v, want %v", got, before)
+	}
+	setPrefs(w.tt, ui.Preferences{TextScale: 1, ReduceMotion: true})
+	w.settle()
+	act(func() { w.a.shelf.query = "作品 1" })()
+	w.step()
+	first := w.at("虚构作品 12")
+	w.settle()
+	if first.Y >= before.Y || first != w.at("虚构作品 12") || len(w.a.coverMoves.gone) != 0 {
+		t.Fatal("reduced motion did not settle immediately")
 	}
 }
