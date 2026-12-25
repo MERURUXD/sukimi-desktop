@@ -180,12 +180,12 @@ type catchUpCellState struct {
 }
 
 func (a *app) buildCatchUpCell(d *detail, m locales.Messages) catchUpCellState {
-	est, ok := a.detailWorkReadingEstimate(d, "")
-	if !ok || est.Duration <= 0 {
-		return catchUpCellState{}
-	}
 	unread := a.unreadCountForCatchUp(d)
 	if unread <= 0 {
+		return catchUpCellState{}
+	}
+	est, ok := a.detailWorkReadingEstimate(d, "")
+	if !ok || est.Duration <= 0 {
 		return catchUpCellState{}
 	}
 	return catchUpCellState{

@@ -528,7 +528,7 @@ func TestDetailOverviewStripEnglish(t *testing.T) {
 		d.chapters[i].lastPage = 0
 		d.chapters[i].read = false
 	}
-	d.touchStrip()
+	d.touchChapters()
 	bumpEpoch()
 	h.settle()
 

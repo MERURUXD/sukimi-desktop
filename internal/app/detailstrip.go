@@ -464,6 +464,7 @@ type stripFace struct {
 	chart  [stripCellCount]bool
 
 	accent, onAccent style.Color
+	todayDay         int // YYYYMMDD local date for relative labels and rhythm chart "today"
 	textScale        float32
 	locale           string
 }
@@ -479,7 +480,14 @@ func (a *app) buildStripFaceWith(d *detail, avail float32, m locales.Messages, t
 	if !a.cfg.detailInfoStrip() {
 		return stripFace{textScale: textScale, locale: locale}
 	}
-	f := stripFace{fc: a.buildForecastCell(d, m), cu: a.buildCatchUpCell(d, m), tc: a.buildTimelineCell(d, m), textScale: textScale, locale: locale}
+	f := stripFace{
+		fc:        a.buildForecastCell(d, m),
+		cu:        a.buildCatchUpCell(d, m),
+		tc:        a.buildTimelineCell(d, m),
+		todayDay:  stripRhythmTodayKey(localDay(a.detailNow())),
+		textScale: textScale,
+		locale:    locale,
+	}
 	_, f.bmKey = a.detailPageBookmarksCached(d)
 	fcLoading, tcLoading := a.stripLoading(d)
 	settled := d.strip.settle(&f.fc, &f.tc, fcLoading, tcLoading)

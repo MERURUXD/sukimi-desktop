@@ -665,8 +665,9 @@ func (a *app) view() {
 	// Refresh at midnight: relative day labels, date groups, and the Home week start read a.now through revision-based bindings.
 	// Without the refresh, an open page would keep using the date on which it was mounted.
 	var cancelDayTurn func()
+	var scheduleDayTurn func()
 	var dayTurn func()
-	dayTurn = func() {
+	scheduleDayTurn = func() {
 		if cancelDayTurn != nil {
 			cancelDayTurn()
 			cancelDayTurn = nil
@@ -679,6 +680,10 @@ func (a *app) view() {
 		}
 		cancelDayTurn = c.After(wait, act(dayTurn))
 	}
+	dayTurn = func() {
+		scheduleDayTurn()
+		a.touchActiveDetailStrip()
+	}
 	a.resetDayTurn = dayTurn
 	ui.OnCleanup(func() {
 		if cancelDayTurn != nil {
@@ -687,7 +692,7 @@ func (a *app) view() {
 		}
 		a.resetDayTurn = nil
 	})
-	dayTurn()
+	scheduleDayTurn()
 	// Revert the library removal prompt at its deadline without waiting for an unrelated redraw.
 	var disarm func()
 	ui.Watch(live(func() time.Time { return a.removeUntil }), func(until, _ time.Time) {

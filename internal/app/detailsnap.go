@@ -124,7 +124,7 @@ func (s detailSnap) fill(d *detail) {
 			pageMarks: c.PageMarks, lastReadAt: c.LastReadAt, missing: c.Missing,
 		}
 	}
-	d.touchStrip()
+	d.touchChapters()
 }
 
 func loadDetailSnap(snaps *localsnap.Store, owner backend.Account, kind backend.Kind, id int) (detailSnap, bool) {
@@ -187,6 +187,7 @@ func (a *app) showDetailSnap(d *detail) {
 			// The snapshot may predate bookmark writes or download updates from this session; reapply them before resuming.
 			a.restoreBookmarks(d, 0)
 			a.restoreDetailDownloads(d, 0)
+			a.touchDetailStripFor(d)
 			a.resumeDetail(d)
 		}
 	})

@@ -72,6 +72,7 @@ func (a *app) refreshDayTurn() {
 		return
 	}
 	a.now = a.wallNow()
+	a.touchActiveDetailStrip()
 }
 
 func (a *app) resumeTimers() {

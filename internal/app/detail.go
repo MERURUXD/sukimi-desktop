@@ -419,7 +419,7 @@ func (d *detail) fill(r backend.MangaDetail) {
 			d.chapters[i].pageMarks = kept[n.ID]
 		}
 	}
-	d.touchStrip()
+	d.touchChapters()
 }
 
 func (d *detail) stripSignal() *ui.Signal[uint64] {
@@ -429,12 +429,20 @@ func (d *detail) stripSignal() *ui.Signal[uint64] {
 	return d.stripVer
 }
 
+// touchStrip notifies the overview strip to rebuild without invalidating the cached chapterView.
+// Use this for strip-only inputs (cover accent, forecast, timeline, read speed, settings, day turn).
 func (d *detail) touchStrip() {
+	if d != nil && d.stripVer != nil {
+		d.stripVer.Update(func(n uint64) uint64 { return n + 1 })
+	}
+}
+
+// touchChapters invalidates the cached chapterView and notifies the overview strip.
+// Use this only when chapter state or membership changes.
+func (d *detail) touchChapters() {
 	if d != nil {
 		d.view = nil
-		if d.stripVer != nil {
-			d.stripVer.Update(func(n uint64) uint64 { return n + 1 })
-		}
+		d.touchStrip()
 	}
 }
 
@@ -446,13 +454,13 @@ func (a *app) touchActiveDetailStrip() {
 
 func (a *app) touchDetailStripFor(d *detail) {
 	if d != nil {
-		d.touchStrip()
+		d.touchChapters()
 	}
 	if a == nil || a.detail == nil || a.detail == d {
 		return
 	}
 	if d == nil || (d.m != nil && slices.Contains(a.detailMemberIDs(a.detail), d.m.id)) {
-		a.detail.touchStrip()
+		a.detail.touchChapters()
 	}
 }
 

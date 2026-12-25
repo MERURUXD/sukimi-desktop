@@ -526,9 +526,11 @@ func (a *app) keepProgress(st *offline.Store, w progress.Write) {
 		ds = append(ds, a.off.open)
 	}
 	for _, d := range ds {
-		applyChapterChange(d, []int{w.Chapter}, w.At, func(c *chapter) {
+		if applyChapterChange(d, []int{w.Chapter}, w.At, func(c *chapter) {
 			c.lastPage, c.read, c.lastReadAt = w.Page, c.read || w.Read, p.At
-		})
+		}) {
+			a.touchDetailStripFor(d)
+		}
 	}
 }
 
