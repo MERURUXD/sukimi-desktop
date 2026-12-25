@@ -34,6 +34,8 @@ type bookmarkState struct {
 	pagesDistrusted map[int]uint64
 	// allPagesDistrusted applies the same fence to every title after a backup restore finishes.
 	allPagesDistrusted uint64
+	// restoreUnknown means the server may be running a restore the app cannot follow (see blockPageMarkEdits).
+	restoreUnknown bool
 	// pagesIdle holds callbacks waiting for already-issued page-bookmark writes to settle (see afterPageWrites).
 	pagesIdle []func()
 }
@@ -185,7 +187,7 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 	}
 	// A page-bookmark write replaces the entire list. Editing a snapshot or fallback list could drop bookmarks added elsewhere.
 	if !a.pageMarksWritable(d) {
-		a.bookmarkNotice(d, untrustedPageMarks(a.messages(), d))
+		a.bookmarkNotice(d, a.untrustedPageMarks(a.messages(), d))
 		// Do not refresh solely because a restore is running: that result may precede the restore's writes. Refresh live details when the restore finishes.
 		if !d.pageMarksTrusted() {
 			a.syncPageBookmarks(d)
@@ -305,6 +307,19 @@ func (a *app) distrustAllPageMarks() {
 	a.markBookmarkGalleryStale()
 }
 
+// blockPageMarkEdits stops page-bookmark edits for the rest of the session. The app cannot tell when a restore whose
+// start was not confirmed ends, and a list read while it runs may lack bookmarks it has yet to import.
+func (a *app) blockPageMarkEdits() {
+	a.distrustAllPageMarks()
+	a.bookmarks.restoreUnknown = true
+}
+
+// restoreMayWrite reports whether a restore could be changing page bookmarks on the server.
+func (a *app) restoreMayWrite() bool {
+	a.bookmarkSnapshot()
+	return a.restoreRunning() || a.bookmarks.restoreUnknown
+}
+
 // restoredSince reports whether a restore has finished since the marker captured by restoreMark.
 func (a *app) restoredSince(mark uint64) bool {
 	a.bookmarkSnapshot()
@@ -324,14 +339,17 @@ func (a *app) refetchLivePageMarks() {
 	}
 }
 
-// pageMarksWritable requires a trusted list and no active restore, which could write server bookmarks at any time.
+// pageMarksWritable requires a trusted list and no possibly active restore, which could write server bookmarks at any time.
 // Block full-list edits during the restore, then let distrustAllPageMarks refresh live details afterward.
 func (a *app) pageMarksWritable(d *detail) bool {
-	return d.pageMarksTrusted() && !a.restoreRunning()
+	return d.pageMarksTrusted() && !a.restoreMayWrite()
 }
 
 // untrustedPageMarks explains why the list is not writable.
-func untrustedPageMarks(m locales.Messages, d *detail) string {
+func (a *app) untrustedPageMarks(m locales.Messages, d *detail) string {
+	if a.bookmarks.restoreUnknown {
+		return m.DetailBookmarkRestoreUnknown()
+	}
 	if d.pageMarksUnknown {
 		return m.DetailBookmarkAccountUnavailable()
 	}
@@ -377,7 +395,7 @@ func (a *app) pageBookmarkState(m locales.Messages, r *reader, p page) pageBookm
 	}
 	// Keep showing the last known mark when the list is untrusted, but replace the add/remove label with the reason writes are blocked.
 	if !a.pageMarksWritable(s.d) {
-		b.label = untrustedPageMarks(m, s.d)
+		b.label = a.untrustedPageMarks(m, s.d)
 	}
 	if b.pending = a.bookmarks.pages[s.id].pending; b.pending {
 		b.label = m.DetailBookmarkSavingPage()

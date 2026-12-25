@@ -3503,6 +3503,18 @@ func (msgs Messages) DetailBookmarkPageSaveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "detailBookmarkPageSaveFailed", map[string]any{"detail": detail})
 }
 
+// DetailBookmarkRestoreUnknown says "备份可能还在恢复，重新连接或重新打开应用后才能改页书签"
+// in the language the app shows.
+func DetailBookmarkRestoreUnknown() string {
+	return Catalog.Say("detailBookmarkRestoreUnknown", nil)
+}
+
+// DetailBookmarkRestoreUnknown says "备份可能还在恢复，重新连接或重新打开应用后才能改页书签"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarkRestoreUnknown() string {
+	return Catalog.Format(msgs.locale, "detailBookmarkRestoreUnknown", nil)
+}
+
 // DetailBookmarkSavingPage says "正在保存本页书签…"
 // in the language the app shows.
 func DetailBookmarkSavingPage() string {
@@ -23795,13 +23807,13 @@ func (msgs Messages) SettingsRestoreTracking() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreTracking", nil)
 }
 
-// SettingsRestoreUnconfirmed says "无法确认恢复是否已开始，服务端可能正在恢复。请先查看书库，再决定是否重试"
+// SettingsRestoreUnconfirmed says "…"
 // in the language the app shows.
 func SettingsRestoreUnconfirmed() string {
 	return Catalog.Say("settingsRestoreUnconfirmed", nil)
 }
 
-// SettingsRestoreUnconfirmed says "无法确认恢复是否已开始，服务端可能正在恢复。请先查看书库，再决定是否重试"
+// SettingsRestoreUnconfirmed says "…"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreUnconfirmed() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreUnconfirmed", nil)
