@@ -654,6 +654,7 @@ func (a *app) view() {
 		a.now = currentNow()
 		a.downloadFeedback()
 		a.outageFeedback()
+		a.serverBackupFeedback()
 		a.widgetsFeedback()
 		a.menuBarFeedback()
 		a.shortcutsFeedback(c.Locale())

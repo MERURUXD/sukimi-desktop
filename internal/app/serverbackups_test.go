@@ -217,6 +217,32 @@ func TestRepairSaysWhenRepositoryLacksTheVersion(t *testing.T) {
 	}
 }
 
+// A notice that waits for the user goes away by itself once its problem is gone.
+func TestServerBackupNoticeClears(t *testing.T) {
+	for name, clear := range map[string]func(*harness, *backupServer){
+		"good backup": func(h *harness, s *backupServer) {
+			s.set(func() { s.failure = nil })
+			act(h.a.checkServerBackups)()
+		},
+		"repaired": func(h *harness, s *backupServer) {
+			act(func() { h.a.repairExtension(h.a.serverBackups.failure.Damaged[0]) })()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &backupServer{failure: damaged(time.Now(), "nebula")}
+			h := backupHarness(t, s, true)
+			notice := func() bool { return h.tt.HasText(zh.ServerBackupDamagedNotice(1)) }
+			h.until("notice", notice)
+			clear(h, s)
+			h.until("notice taken back", func() bool { h.tt.Advance(time.Second); return !notice() })
+			// The same damage in a later backup is news again.
+			s.set(func() { s.failure = damaged(time.Now().Add(time.Hour), "nebula") })
+			act(h.a.checkServerBackups)()
+			h.until("second notice", notice)
+		})
+	}
+}
+
 // The built-in server can fail its first backup after the session starts, and no event tells.
 func TestServerBackupFailureFoundLater(t *testing.T) {
 	old := serverBackupsPoll

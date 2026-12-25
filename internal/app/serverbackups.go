@@ -26,6 +26,7 @@ type serverBackups struct {
 	loading, polling bool
 	failure          *backend.BackupFailure
 	noticed          string // The damage the user was already told about; other failures are "-".
+	settled          bool   // Nothing is left to report, so serverBackupFeedback has to take the notice back.
 	// repairing is the plugin being repaired, or whose file is being chosen. repaired and problems describe this failure's plugins.
 	repairing string
 	repaired  map[string]bool
@@ -40,6 +41,7 @@ func (b *serverBackups) take(f *backend.BackupFailure) {
 	b.rev++
 }
 
+// damage identifies what is left to repair.
 func (b *serverBackups) damage() string {
 	if b.failure == nil {
 		return ""
@@ -49,7 +51,9 @@ func (b *serverBackups) damage() string {
 	}
 	var ids []string
 	for _, e := range b.failure.Damaged {
-		ids = append(ids, e.ID)
+		if !b.repaired[e.ID] {
+			ids = append(ids, e.ID)
+		}
 	}
 	slices.Sort(ids)
 	return strings.Join(ids, "\n")
@@ -105,13 +109,14 @@ func (a *app) noticeServerBackups(b *serverBackups) {
 	if d == b.noticed || d != "" && a.screen == screenReader {
 		return
 	}
-	b.noticed = d
+	b.noticed, b.settled = d, d == ""
 	if d == "" || a.section == sectionSettings && a.settingsTab == tabServer {
 		return
 	}
 	m := a.messages()
 	title := m.ServerBackupFailedNotice()
-	if n := len(b.failure.Damaged); n > 0 {
+	if len(b.failure.Damaged) > 0 {
+		n := strings.Count(d, "\n") + 1
 		title = m.ServerBackupDamagedNotice(n)
 	}
 	a.toast(ui.Toast{ID: serverBackupToast, Title: title, Type: toastError, Timeout: -1, Action: m.ServerBackupShow(), OnAction: func() {
@@ -119,6 +124,18 @@ func (a *app) noticeServerBackups(b *serverBackups) {
 			a.section, a.settingsTab, a.settingsPage = sectionSettings, tabServer, ""
 		}
 	}})
+}
+
+// serverBackupFeedback takes back a notice, shown or still queued, once the server backed up or every plugin is repaired.
+func (a *app) serverBackupFeedback() {
+	c := ui.Current()
+	b := a.serverBackups
+	if b == nil || !b.settled {
+		return
+	}
+	b.settled = false
+	a.toasts = slices.DeleteFunc(a.toasts, func(t ui.Toast) bool { return t.ID == serverBackupToast })
+	c.CloseToast(serverBackupToast)
 }
 
 // repairExtension puts a damaged plugin's file back. Repeating it is safe, so a failed repair can be tried again.
@@ -218,6 +235,8 @@ func (a *app) finishRepair(b *serverBackups, id string, problem catalogError) {
 		b.problems[id] = problem
 	} else {
 		b.repaired[id] = true
+		b.noticed = b.damage() // The page already shows the rest.
+		b.settled = b.noticed == ""
 	}
 	b.rev++
 }
