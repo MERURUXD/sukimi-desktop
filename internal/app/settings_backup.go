@@ -746,6 +746,13 @@ func (a *app) restoreSheet(s *backupView) {
 			acc := s.snap.Access
 			// These checkboxes apply only to this restore. Align them with the body text and extend the hover background into the padding.
 			ui.Column().Style(style.Margin(4, -rowPadX, 0, -rowPadX)).Children(func() {
+				// Marks fetched directly from Suwayomi never replace existing ones, so the choice would not hold there.
+				if p, ok := v.(backend.BackupPreference); ok && p.CanPreferBackup() && s.carry == nil {
+					checkRow("settings-restore-prefer-backup", m.SettingsRestorePreferBackup(), m.SettingsRestorePreferBackupHint(),
+						live(func() bool { return s.opts.PreferBackup }),
+						nil,
+						act(func() { s.opts.PreferBackup = !s.opts.PreferBackup }), nil)
+				}
 				if s.ctrl.settings == nil {
 					return
 				}
