@@ -180,12 +180,12 @@ type catchUpCellState struct {
 }
 
 func (a *app) buildCatchUpCell(d *detail, m locales.Messages) catchUpCellState {
-	est, ok := a.detailWorkReadingEstimate(d, "")
-	if !ok || est.Duration <= 0 {
-		return catchUpCellState{}
-	}
 	unread := a.unreadCountForCatchUp(d)
 	if unread <= 0 {
+		return catchUpCellState{}
+	}
+	est, ok := a.detailWorkReadingEstimate(d, "")
+	if !ok || est.Duration <= 0 {
 		return catchUpCellState{}
 	}
 	return catchUpCellState{
@@ -706,7 +706,7 @@ func (a *app) detailOverviewStrip(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	ui.DynamicOn(live(func() stripFace {
-		f := a.buildStripFace(d, winSize.Get().Width-pageLeft-32, m)
+		f := a.buildStripFaceWith(d, winSize.Get().Width-pageLeft-32, m, c.Preferences().TextScale)
 		if f.form == stripWide {
 			// The cover's color can arrive after the charts.
 			f.accent, f.onAccent = coverAccent(d.m, c.Theme())
@@ -817,7 +817,7 @@ func (a *app) stripCatchUpCell(d *detail, f stripFace, since time.Time, m locale
 			ui.Icon(iconChevron).Style(style.Width(12), style.Height(12), style.TextColor(tk.InkMuted), style.NoShrink(true))
 		})
 	}, func(p *ui.Painter, rect ui.Rect, clk stripClock) {
-		a.paintStripCatchUp(p, rect, clk, f, m, tk)
+		a.paintStripCatchUp(p, rect, clk, &d.strip, f, m, tk)
 	})
 }
 
@@ -880,7 +880,7 @@ func (a *app) stripForecastCell(d *detail, f stripFace, since time.Time, m local
 	d.bindInfoCell(btn, &d.forecastSheet)
 	today := localDay(a.detailNow())
 	stripCellBody(btn, f, stripForecast, since, tk, content, func(p *ui.Painter, rect ui.Rect, clk stripClock) {
-		a.paintStripRhythm(p, rect, clk, fc.rhythm, today, f.accent, m, tk)
+		a.paintStripRhythm(p, rect, clk, &d.strip, fc.rhythm, today, f.accent, m, tk)
 	})
 }
 
@@ -903,7 +903,7 @@ func (a *app) stripTimelineCell(d *detail, f stripFace, since time.Time, m local
 			})
 		}
 	}, func(p *ui.Painter, rect ui.Rect, clk stripClock) {
-		a.paintStripDays(p, rect, clk, tc.days, f.accent, m, tk)
+		a.paintStripDays(p, rect, clk, &d.strip, tc.days, f.accent, m, tk)
 	})
 }
 
@@ -1717,9 +1717,7 @@ func fillCircle(p *ui.Painter, cx, cy, r float32, c style.Color) {
 	if r <= 0 || c.A == 0 {
 		return
 	}
-	var path ui.Path
-	path.Circle(cx, cy, r)
-	p.FillPath(&path, c)
+	p.Fill(ui.Rect{X: cx - r, Y: cy - r, W: 2 * r, H: 2 * r}, c, r)
 }
 
 func strokeCircle(p *ui.Painter, cx, cy, r, width float32, c style.Color) {

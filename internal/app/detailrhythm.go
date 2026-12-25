@@ -124,11 +124,28 @@ func releaseAgo(m locales.Messages, days int) string {
 	}
 }
 
-// paintStripRhythm paints the release track beside the forecast cell.
-func (a *app) paintStripRhythm(p *ui.Painter, rect ui.Rect, clk stripClock, r releaseRhythm, today time.Time, accent style.Color, m locales.Messages, tk uiTokens) {
-	w := rect.W - 2*rhythmPadX
+func stripRhythmTodayKey(today time.Time) int {
+	y, mo, d := today.Date()
+	return y*10000 + int(mo)*100 + d
+}
+
+func stripRhythmDotAt(i, first int) time.Duration {
+	return 150*time.Millisecond + time.Duration(i-first)*55*time.Millisecond
+}
+
+func (s *stripMemory) rhythmLayout(p *ui.Painter, r releaseRhythm, today time.Time, w float32, m locales.Messages) *stripRhythmCache {
+	key := stripRhythmCacheKey{
+		rhythm:    r,
+		todayDay:  stripRhythmTodayKey(today),
+		w:         w,
+		textScale: p.Preferences().TextScale,
+		m:         m,
+	}
+	if s.rhythm.valid && s.rhythm.key == key {
+		return &s.rhythm
+	}
+	s.rhythmBuilds++
 	small, strong := stripTextAttrs(false), stripTextAttrs(true)
-	rail := style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.26)
 	labelW := p.ShapeText("00-00", strong, 0).Width
 	l, ok := rhythmLayout{}, false
 	if w < rhythmRoomyW {
@@ -137,6 +154,76 @@ func (a *app) paintStripRhythm(p *ui.Painter, rect ui.Rect, clk stripClock, r re
 	if !ok {
 		l, _ = layoutReleaseRhythm(r, w, labelW)
 	}
+
+	var gaps []stripRhythmGapCache
+	relGapEnd := float32(0)
+	for i := l.first + 1; i < r.n; i++ {
+		gap := p.ShapeText(m.DetailForecastDays(r.ago[i-1]-r.ago[i]), small, 0)
+		if l.x[i]-l.x[i-1] >= gap.Width+2*rhythmLabelGap {
+			relX := (l.x[i] + l.x[i-1] - gap.Width) / 2
+			relGapEnd = relX + gap.Width
+			gaps = append(gaps, stripRhythmGapCache{layout: gap, relX: relX})
+		}
+	}
+
+	// The newest date matters most, then today, then older dates; a label that would touch a placed one is left out.
+	type span struct{ from, to float32 }
+	var placed []span
+	var labels []stripRhythmLabelCache
+	todayText := p.ShapeText(m.DetailForecastToday(), small, 0)
+	place := func(ly *ui.TextLayout, relCX float32, idx int, isLast, isToday bool) bool {
+		at := span{relCX - ly.Width/2, relCX + ly.Width/2}
+		for _, o := range placed {
+			if at.from < o.to+rhythmLabelGap && at.to > o.from-rhythmLabelGap {
+				return false
+			}
+		}
+		placed = append(placed, at)
+		labels = append(labels, stripRhythmLabelCache{
+			layout:  ly,
+			relCX:   relCX,
+			idx:     idx,
+			isLast:  isLast,
+			isToday: isToday,
+		})
+		return true
+	}
+	last := r.n - 1
+	lastLayout := p.ShapeText(formatDateMD(today.AddDate(0, 0, -r.ago[last])), strong, 0)
+	place(lastLayout, l.x[last], last, true, false)
+	if r.ago[last] > 0 {
+		if !place(todayText, l.todayX, -1, false, true) && l.todayX-todayText.Width/2 >= relGapEnd+rhythmLabelGap {
+			labels = append(labels, stripRhythmLabelCache{
+				layout:  todayText,
+				relCX:   l.todayX,
+				idx:     -1,
+				isToday: true,
+				above:   true,
+			})
+		}
+	}
+	for i := last - 1; i >= l.first; i-- {
+		ly := p.ShapeText(formatDateMD(today.AddDate(0, 0, -r.ago[i])), small, 0)
+		place(ly, l.x[i], i, false, false)
+	}
+
+	s.rhythm = stripRhythmCache{
+		valid:     true,
+		key:       key,
+		layout:    l,
+		todayText: todayText,
+		gaps:      gaps,
+		labels:    labels,
+	}
+	return &s.rhythm
+}
+
+// paintStripRhythm paints the release track beside the forecast cell.
+func (a *app) paintStripRhythm(p *ui.Painter, rect ui.Rect, clk stripClock, mem *stripMemory, r releaseRhythm, today time.Time, accent style.Color, m locales.Messages, tk uiTokens) {
+	w := rect.W - 2*rhythmPadX
+	c := mem.rhythmLayout(p, r, today, w, m)
+	l := c.layout
+	rail := style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.26)
 	x0, cy := rect.X+rhythmPadX, rect.Y+rect.H/2
 	last := r.n - 1
 	lastX, todayX := x0+l.x[last], x0+l.todayX
@@ -144,9 +231,6 @@ func (a *app) paintStripRhythm(p *ui.Painter, rect ui.Rect, clk stripClock, r re
 	gapK := clk.ease(340*time.Millisecond, 220*time.Millisecond)
 	todayK := clk.ease(340*time.Millisecond, 260*time.Millisecond)
 	winK := clk.ease(460*time.Millisecond, 260*time.Millisecond)
-	dotAt := func(i int) time.Duration {
-		return 150*time.Millisecond + time.Duration(i-l.first)*55*time.Millisecond
-	}
 
 	p.Line(x0, cy, min(lastX, sweep), cy, 1.5, rail)
 	end := todayX
@@ -157,46 +241,29 @@ func (a *app) paintStripRhythm(p *ui.Painter, rect ui.Rect, clk stripClock, r re
 		drawDashedLine(p, lastX, cy, end, cy, 1.5, rail, 3, 3)
 	}
 
-	gapEnd := x0
-	for i := l.first + 1; i < r.n; i++ {
-		gap := p.ShapeText(m.DetailForecastDays(r.ago[i-1]-r.ago[i]), small, 0)
-		if l.x[i]-l.x[i-1] >= gap.Width+2*rhythmLabelGap {
-			x := x0 + (l.x[i]+l.x[i-1]-gap.Width)/2
-			gapEnd = x + gap.Width
-			p.Text(gap, x, cy-gap.Height-6+4*(1-gapK), fadeColor(tk.InkMuted, gapK))
-		}
+	for _, g := range c.gaps {
+		p.Text(g.layout, x0+g.relX, cy-g.layout.Height-6+4*(1-gapK), fadeColor(tk.InkMuted, gapK))
 	}
 
-	// The newest date matters most, then today, then older dates; a label that would touch a placed one is left out.
-	type span struct{ from, to float32 }
-	var placed []span
 	// Digits and Chinese come from different fonts, so share a baseline rather than a top edge.
-	todayText := p.ShapeText(m.DetailForecastToday(), small, 0)
-	baseY := cy + 8 + todayText.Lines[0].Baseline
-	label := func(text string, attrs style.Attr, cx float32, c style.Color, k float32) bool {
-		s := p.ShapeText(text, attrs, 0)
-		at := span{cx - s.Width/2, cx + s.Width/2}
-		for _, o := range placed {
-			if at.from < o.to+rhythmLabelGap && at.to > o.from-rhythmLabelGap {
-				return false
-			}
-		}
-		placed = append(placed, at)
-		stripLabel(p, s, cx, baseY, c, k)
-		return true
-	}
-	date := func(i int, attrs style.Attr, c style.Color) {
-		label(formatDateMD(today.AddDate(0, 0, -r.ago[i])), attrs, x0+l.x[i], c, clk.ease(dotAt(i), 200*time.Millisecond))
-	}
-	date(last, strong, tk.Ink)
+	baseY := cy + 8 + c.todayText.Lines[0].Baseline
 	if r.ago[last] > 0 {
 		p.Line(todayX, cy-6*todayK, todayX, cy+6*todayK, 2, fadeColor(tk.InkMuted, todayK))
-		if !label(m.DetailForecastToday(), small, todayX, tk.InkMuted, todayK) && todayX-todayText.Width/2 >= gapEnd+rhythmLabelGap {
-			p.Text(todayText, todayX-todayText.Width/2, cy-todayText.Height-6, fadeColor(tk.InkMuted, todayK))
-		}
 	}
-	for i := last - 1; i >= l.first; i-- {
-		date(i, small, tk.InkMuted)
+	for _, lbl := range c.labels {
+		if lbl.above {
+			p.Text(lbl.layout, x0+lbl.relCX-lbl.layout.Width/2, cy-lbl.layout.Height-6, fadeColor(tk.InkMuted, todayK))
+			continue
+		}
+		col := tk.InkMuted
+		if lbl.isLast {
+			col = tk.Ink
+		}
+		k := todayK
+		if !lbl.isToday {
+			k = clk.ease(stripRhythmDotAt(lbl.idx, l.first), 200*time.Millisecond)
+		}
+		stripLabel(p, lbl.layout, x0+lbl.relCX, baseY, col, k)
 	}
 
 	if r.hasWin {
@@ -208,10 +275,10 @@ func (a *app) paintStripRhythm(p *ui.Painter, rect ui.Rect, clk stripClock, r re
 		p.Border(band, fadeColor(accent, 0.85*winK), 1, 7)
 	}
 	for i := l.first; i < last; i++ {
-		fillCircle(p, x0+l.x[i], cy, 4*clk.pop(dotAt(i), 200*time.Millisecond), tk.InkMuted)
+		fillCircle(p, x0+l.x[i], cy, 4*clk.pop(stripRhythmDotAt(i, l.first), 200*time.Millisecond), tk.InkMuted)
 	}
 	if clk.pulse > 0 {
 		fillCircle(p, lastX, cy, 6+7*clk.halo, fadeColor(accent, 0.3*clk.pulse))
 	}
-	fillCircle(p, lastX, cy, 6*clk.pop(dotAt(last), 200*time.Millisecond), accent)
+	fillCircle(p, lastX, cy, 6*clk.pop(stripRhythmDotAt(last, l.first), 200*time.Millisecond), accent)
 }

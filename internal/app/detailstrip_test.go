@@ -7,11 +7,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/forecasts"
+	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/MERURUXD/sukimi-desktop/internal/timeline"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
@@ -163,7 +167,9 @@ func TestStripOpensChartsTogether(t *testing.T) {
 func TestStripKeepsRoomForBookmarks(t *testing.T) {
 	h, d, _ := openStrip(t)
 	m := locales.In("zh-Hans")
-	act(func() { d.chapters[3].pageMarks = []int{1, 2, 3, 4, 5, 6} })()
+	act(func() {
+		d.chapters[3].pageMarks = []int{1, 2, 3, 4, 5, 6}
+	})()
 	h.tt.Resize(1600, 900)
 	h.settle()
 	if f := h.a.buildStripFace(d, 1600-pageLeft-32, m); f.form != stripEven {
@@ -213,7 +219,9 @@ func TestStripSurvivesReloads(t *testing.T) {
 			t.Errorf("%q left while its data was reloading", want)
 		}
 	}
-	act(func() { h.a.timeline, forecast.status = ready, forecastsReady })()
+	act(func() {
+		h.a.timeline, forecast.status = ready, forecastsReady
+	})()
 	h.settle()
 	if after := stripCells(t, h, d); fmt.Sprint(after) != fmt.Sprint(before) {
 		t.Errorf("cells after the reload = %v, want %v", after, before)
@@ -246,7 +254,9 @@ func TestStripWaitsBeforeOpeningCharts(t *testing.T) {
 	if f := h.a.buildStripFace(d, 1600-pageLeft-32, m); f.form != stripEven || !f.fc.show || !f.cu.show {
 		t.Errorf("while the timeline loads = form %v, forecast %v, catch-up %v; want both cells in an even row", f.form, f.fc.show, f.cu.show)
 	}
-	act(func() { h.a.timeline = ready })()
+	act(func() {
+		h.a.timeline = ready
+	})()
 	h.settle()
 	if f := h.a.buildStripFace(d, 1600-pageLeft-32, m); f.form != stripWide {
 		t.Errorf("after the timeline arrives = form %v, want charts", f.form)
@@ -376,6 +386,195 @@ func TestStripClock(t *testing.T) {
 	}
 }
 
+func TestStripUnrelatedTouchReusesChartAndTextCaches(t *testing.T) {
+	h, d, _ := openStrip(t)
+	h.tt.Resize(1600, 900)
+	h.settle()
+
+	// Unrelated global touch() and touchCovers() (e.g. another manga cover or download progress)
+	// must not rebuild any of the 3 chart caches, shape new text widths, or remake strip widgets.
+	catchUpBefore, daysBefore, rhythmBefore := d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds
+	shapesBefore := d.strip.textShapes
+	remakesBefore := len(h.tt.Remakes())
+	for range 5 {
+		bumpEpoch()
+		actCovers(func() {})()
+		h.tt.Advance(time.Second / 60)
+		h.tt.Frame()
+	}
+	if d.strip.catchUpBuilds != catchUpBefore || d.strip.daysBuilds != daysBefore || d.strip.rhythmBuilds != rhythmBefore {
+		t.Fatalf("unrelated touch/touchCovers rebuilt charts: (%d,%d,%d) -> (%d,%d,%d)",
+			catchUpBefore, daysBefore, rhythmBefore,
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+	if d.strip.textShapes != shapesBefore {
+		t.Fatalf("unrelated touch/touchCovers shaped %d new texts, want 0", d.strip.textShapes-shapesBefore)
+	}
+	if remakes := detailInfoRemakesSince(h.tt, remakesBefore); len(remakes) != 0 {
+		t.Fatalf("unrelated touch/touchCovers caused %d detailinfo remakes, want 0", len(remakes))
+	}
+
+	// Small window width adjustment reuses cached text widths.
+	shapesBefore = d.strip.textShapes
+	h.tt.Resize(1560, 900)
+	h.settle()
+	if d.strip.textShapes != shapesBefore {
+		t.Fatalf("resize shaped %d new texts, want 0 (all cached in stripMemory)", d.strip.textShapes-shapesBefore)
+	}
+}
+
+func TestStripChartCachesHitAcrossAnimationAndHoverAndInvalidateOnKeyChange(t *testing.T) {
+	h, d, _ := openStrip(t)
+	h.tt.Resize(1600, 900)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+	h.settle()
+
+	// Remount the strip with fresh stripMemory so all 3 charts start their 860ms entrance animation.
+	act(func() {
+		h.a.cfg.setDetailInfoStrip(false)
+	})()
+	h.tt.Frame()
+	act(func() {
+		d.strip = stripMemory{}
+		h.a.cfg.setDetailInfoStrip(true)
+	})()
+	h.tt.Frame()
+
+	if d.strip.catchUpBuilds != 1 || d.strip.daysBuilds != 1 || d.strip.rhythmBuilds != 1 {
+		t.Fatalf("initial chart builds = (%d, %d, %d), want (1, 1, 1)",
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+
+	// Step through 20 animation frames and hover over each cell; caches must hit every frame.
+	for range 20 {
+		h.tt.Advance(time.Second / 60)
+		h.tt.Frame()
+	}
+	cells := stripCells(t, h, d)
+	for _, r := range cells {
+		h.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		h.tt.Advance(time.Second / 60)
+		h.tt.Frame()
+	}
+	if d.strip.catchUpBuilds != 1 || d.strip.daysBuilds != 1 || d.strip.rhythmBuilds != 1 {
+		t.Fatalf("after animation+hover chart builds = (%d, %d, %d), want (1, 1, 1)",
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+
+	// Width change invalidates all 3 chart caches once.
+	h.tt.Resize(1700, 900)
+	h.tt.Advance(time.Second / 60)
+	h.tt.Frame()
+	if d.strip.catchUpBuilds != 2 || d.strip.daysBuilds != 2 || d.strip.rhythmBuilds != 2 {
+		t.Fatalf("after resize chart builds = (%d, %d, %d), want (2, 2, 2)",
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+
+	// TextScale change invalidates all 3 chart caches once.
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1.25})
+	h.tt.Advance(time.Second / 60)
+	h.tt.Frame()
+	if d.strip.catchUpBuilds != 3 || d.strip.daysBuilds != 3 || d.strip.rhythmBuilds != 3 {
+		t.Fatalf("after TextScale change chart builds = (%d, %d, %d), want (3, 3, 3)",
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+
+	// Locale change invalidates all 3 chart caches once.
+	h.tt.SetLocale("en")
+	h.tt.Advance(time.Second / 60)
+	h.tt.Frame()
+	if d.strip.catchUpBuilds != 4 || d.strip.daysBuilds != 4 || d.strip.rhythmBuilds != 4 {
+		t.Fatalf("after Locale change chart builds = (%d, %d, %d), want (4, 4, 4)",
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+}
+
+func TestStripAnim51FramesAllocBudgetAndReduceMotion(t *testing.T) {
+	// Measure pure 51-frame entrance animation at 1600x900 @ 2x.
+	h, d, _ := openStrip(t)
+	h.tt.SetScale(2)
+	h.tt.Resize(1600, 900)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+	h.settle()
+	// Let any unrelated page-level animations (e.g. tracking spinner) settle out of the way.
+	h.tt.Advance(2 * time.Second)
+	h.settle()
+
+	// Remount only the overview strip with fresh stripMemory and execute mount frame.
+	act(func() {
+		h.a.cfg.setDetailInfoStrip(false)
+	})()
+	h.tt.Frame()
+	act(func() {
+		d.strip = stripMemory{}
+		h.a.cfg.setDetailInfoStrip(true)
+	})()
+	h.tt.Frame()
+
+	remakesBefore := len(h.tt.Remakes())
+	statsBefore := h.tt.Stats()
+	runtime.GC()
+	var msBefore, msAfter runtime.MemStats
+	runtime.ReadMemStats(&msBefore)
+	const frames = 51
+	for range frames {
+		h.tt.Advance(time.Second / 60)
+	}
+	runtime.ReadMemStats(&msAfter)
+	statsAfter := h.tt.Stats()
+
+	bytesPerFrame := float64(msAfter.TotalAlloc-msBefore.TotalAlloc) / frames
+	kibPerFrame := bytesPerFrame / 1024
+	allocsPerFrame := float64(msAfter.Mallocs-msBefore.Mallocs) / frames
+	meas := statsAfter.Measured - statsBefore.Measured
+	arr := statsAfter.Arranged - statsBefore.Arranged
+	shaped := statsAfter.Shaped - statsBefore.Shaped
+	remakes := detailInfoRemakesSince(h.tt, remakesBefore)
+	t.Logf("detailStrip_anim51f_anim@2x: %.2f KiB/f, %.1f allocs/f, Meas=%d, Arr=%d, Shaped=%d, remakes=%d, chartBuilds=(%d,%d,%d)",
+		kibPerFrame, allocsPerFrame, meas, arr, shaped, len(remakes), d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+
+	if kibPerFrame >= 5.0 {
+		t.Errorf("detailStrip_anim51f_anim@2x allocated %.2f KiB/f, want < 5.0 KiB/f", kibPerFrame)
+	}
+	if meas != 0 || arr != 0 {
+		t.Errorf("detailStrip_anim51f_anim@2x had Meas=%d, Arr=%d, want 0, 0", meas, arr)
+	}
+	if len(remakes) != 0 {
+		t.Errorf("detailStrip_anim51f_anim@2x had %d detailinfo remakes, want 0", len(remakes))
+	}
+	if d.strip.catchUpBuilds != 1 || d.strip.daysBuilds != 1 || d.strip.rhythmBuilds != 1 {
+		t.Errorf("chart builds during 51f anim = (%d, %d, %d), want (1, 1, 1)",
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+
+	// ReduceMotion=true control group: zero animation repaints and 0.0 KiB/f after mount.
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	act(func() {
+		h.a.cfg.setDetailInfoStrip(false)
+	})()
+	h.tt.Frame()
+	act(func() {
+		d.strip = stripMemory{}
+		h.a.cfg.setDetailInfoStrip(true)
+	})()
+	h.settle()
+
+	statsBefore = h.tt.Stats()
+	runtime.GC()
+	runtime.ReadMemStats(&msBefore)
+	for range frames {
+		h.tt.Advance(time.Second / 60)
+	}
+	runtime.ReadMemStats(&msAfter)
+	statsAfter = h.tt.Stats()
+	rmKiB := float64(msAfter.TotalAlloc-msBefore.TotalAlloc) / frames / 1024
+	rmPainted := statsAfter.Painted - statsBefore.Painted
+	t.Logf("detailStrip_reduceMotion@2x: %.2f KiB/f, Painted=%d", rmKiB, rmPainted)
+	if rmKiB > 0.5 || rmPainted != 0 {
+		t.Errorf("ReduceMotion=true allocated %.2f KiB/f, Painted=%d; want ~0 KiB/f and Painted=0", rmKiB, rmPainted)
+	}
+}
+
 // Export the overview strip as screenshots and as 30fps MP4 previews of its entrance, at normal speed.
 // Requires SUKIMI_DETAIL_STRIP_SHOTS; uses fictional data only.
 func TestDetailStripExport(t *testing.T) {
@@ -462,5 +661,370 @@ func TestDetailStripExport(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("ffmpeg %s: %v: %s", tc.name, err, out)
 		}
+	}
+}
+
+func TestStripRefreshesOnDayTurnAndResume(t *testing.T) {
+	t.Run("rhythm_today_marker", func(t *testing.T) {
+		h, d, _ := openStrip(t)
+		h.tt.Resize(1600, 900)
+		setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+
+		now := time.Date(2026, 6, 15, 23, 59, 0, 0, time.Local)
+		h.a.clock = func() time.Time { return now }
+		h.a.watchWake = nil
+		act(func() {
+			seedStrip(h.a, d, now)
+			hist := make([]forecasts.ReleaseEvent, 6)
+			for i := range hist {
+				hist[i] = forecasts.ReleaseEvent{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[len(d.chapters)-6+i].id, At: now.AddDate(0, 0, -7*(5-i)-7)}
+			}
+			seedForecastForDetail(h.a, d, now, forecasts.EditionForecast{
+				MangaID: d.m.id, SourceID: d.sourceID, Start: now.AddDate(0, 0, -2), End: now, HasWindow: true, Samples: 8,
+			}, hist)
+			if h.a.resetDayTurn != nil {
+				h.a.resetDayTurn()
+			}
+		})()
+		h.settle()
+
+		m := locales.In("zh-Hans")
+		fcBefore := h.a.buildForecastCell(d, m)
+		if !fcBefore.rhythm.enough() {
+			t.Fatalf("expected rhythm chart before midnight, got %+v", fcBefore.rhythm)
+		}
+		if got, want := d.strip.rhythm.key.todayDay, stripRhythmTodayKey(localDay(now)); got != want {
+			t.Fatalf("initial rhythm todayDay = %d, want %d", got, want)
+		}
+
+		// Midnight dayTurn timer crosses into June 16: rhythm chart rebuilds for new today.
+		rhythmBefore := d.strip.rhythmBuilds
+		now = now.Add(2 * time.Minute)
+		h.tt.Advance(2 * time.Minute)
+		h.settle()
+
+		if d.strip.rhythmBuilds <= rhythmBefore {
+			t.Fatalf("dayTurn did not rebuild rhythm chart for new today (rhythmBuilds=%d -> %d)", rhythmBefore, d.strip.rhythmBuilds)
+		}
+		if got, want := d.strip.rhythm.key.todayDay, stripRhythmTodayKey(localDay(now)); got != want {
+			t.Fatalf("after dayTurn rhythm todayDay = %d, want %d", got, want)
+		}
+
+		// Overnight sleep resume jumps wall clock across another day (June 17) without advancing monotonic timers.
+		rhythmBefore = d.strip.rhythmBuilds
+		now = now.Add(24 * time.Hour)
+		act(func() { h.a.onSystemResume() })()
+		h.settle()
+
+		if d.strip.rhythmBuilds <= rhythmBefore {
+			t.Fatalf("onSystemResume did not rebuild rhythm chart for new today (rhythmBuilds=%d -> %d)", rhythmBefore, d.strip.rhythmBuilds)
+		}
+		if got, want := d.strip.rhythm.key.todayDay, stripRhythmTodayKey(localDay(now)); got != want {
+			t.Fatalf("after onSystemResume rhythm todayDay = %d, want %d", got, want)
+		}
+	})
+
+	t.Run("pill_relative_ago", func(t *testing.T) {
+		h, d, _ := openStrip(t)
+		h.tt.Resize(1600, 900)
+		setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+
+		now := time.Date(2026, 6, 15, 23, 59, 0, 0, time.Local)
+		h.a.clock = func() time.Time { return now }
+		h.a.watchWake = nil
+		act(func() {
+			h.a.timeline = nil
+			h.a.resetReadTime()
+			d.strip = stripMemory{}
+			seedLoneForecast(h.a, d, now, forecasts.ReasonInsufficientSamples, 14, 7)
+			if h.a.resetDayTurn != nil {
+				h.a.resetDayTurn()
+			}
+		})()
+		h.settle()
+
+		m := locales.In("zh-Hans")
+		if want := releaseAgo(m, 7); !h.tt.HasText(want) {
+			t.Fatalf("initial pill UI missing %q; texts: %q", want, h.tt.Texts())
+		}
+
+		// Midnight dayTurn timer crosses into June 16: "7 天前" updates to "8 天前".
+		now = now.Add(2 * time.Minute)
+		h.tt.Advance(2 * time.Minute)
+		h.settle()
+		if want := releaseAgo(m, 8); !h.tt.HasText(want) {
+			t.Fatalf("after dayTurn pill UI missing %q; texts: %q", want, h.tt.Texts())
+		}
+
+		// Overnight sleep resume jumps wall clock into June 17: "8 天前" updates to "9 天前".
+		now = now.Add(24 * time.Hour)
+		act(func() { h.a.onSystemResume() })()
+		h.settle()
+		if want := releaseAgo(m, 9); !h.tt.HasText(want) {
+			t.Fatalf("after onSystemResume pill UI missing %q; texts: %q", want, h.tt.Texts())
+		}
+	})
+}
+
+func TestStripRefreshesHostWhenMemberSnapArrivesLate(t *testing.T) {
+	h, host, now := openStrip(t)
+	h.tt.Resize(1600, 900)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+
+	// Pick a second library manga as a member of the host's multi-source work, initially still loading.
+	var m2 *manga
+	for _, cand := range h.a.mangas {
+		if cand.id != host.m.id {
+			m2 = cand
+			break
+		}
+	}
+	if m2 == nil {
+		t.Fatal("expected a second library manga in harness")
+	}
+	md2 := &detail{m: m2, loading: true}
+	act(func() {
+		h.a.readTime.sampled[m2.id] = struct{}{}
+		host.work = &workDetail{
+			work: backend.Work{
+				ID:             1,
+				PrimaryMangaID: host.m.id,
+				MangaIDs:       []int{host.m.id, m2.id},
+			},
+			checked: true,
+			others:  map[int]*detail{m2.id: md2},
+		}
+	})()
+	h.settle()
+
+	m := locales.In("zh-Hans")
+	if cuBefore := h.a.buildCatchUpCell(host, m); cuBefore.show {
+		t.Fatalf("expected catch-up cell hidden while member md2 is loading, got %+v", cuBefore)
+	}
+
+	// Persist a snapshot for member m2 with 3 additional unread chapters beyond host's 32.
+	if h.a.snaps == nil {
+		h.a.snaps = localsnap.Open(t.TempDir())
+	}
+	snapDetail := &detail{
+		m:      m2,
+		status: backend.StatusOngoing,
+		chapters: []chapter{
+			{id: 90001, order: 1, name: "第 33 话", number: 33, pages: 20, read: false, uploaded: now.AddDate(0, 0, -1).Unix()},
+			{id: 90002, order: 2, name: "第 34 话", number: 34, pages: 20, read: false, uploaded: now.Unix()},
+			{id: 90003, order: 3, name: "第 35 话", number: 35, pages: 20, read: false, uploaded: now.Unix()},
+		},
+	}
+	if err := h.a.snaps.Save(h.a.snaps.Ticket(), detailSnapName(m2.id), h.a.account, detailSnapVersion(h.a.kind()), snapOfDetail(snapDetail)); err != nil {
+		t.Fatalf("save member detail snap: %v", err)
+	}
+
+	act(func() { h.a.showDetailSnap(md2) })()
+	h.until("member snapshot loaded", func() bool { return !md2.loading })
+	h.settle()
+
+	cuAfter := h.a.buildCatchUpCell(host, m)
+	if cuAfter.unread != 9 {
+		t.Fatalf("host unread after member snapshot = %d, want 9", cuAfter.unread)
+	}
+	if !h.tt.HasText(cuAfter.sub) {
+		t.Fatalf("host strip did not render updated unread count %q; texts: %q", cuAfter.sub, h.tt.Texts())
+	}
+}
+
+func TestStripRefreshesOnOfflineKeepProgress(t *testing.T) {
+	h, host, now := openStrip(t)
+	h.tt.Resize(1600, 900)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+
+	st, err := offline.Open(t.TempDir(), h.a.account, "https://offline-strip.example")
+	if err != nil {
+		t.Fatalf("offline.Open: %v", err)
+	}
+	h.settle()
+
+	m := locales.In("zh-Hans")
+
+	// Single-source: finishing an unread chapter offline refreshes catch-up unread count.
+	cuBefore := h.a.buildCatchUpCell(host, m)
+	ch := host.chapters[26]
+	act(func() {
+		h.a.keepProgress(st, progress.Write{Chapter: ch.id, Page: ch.pages, Read: true, At: now.Unix()})
+	})()
+	h.settle()
+
+	cuAfter := h.a.buildCatchUpCell(host, m)
+	if cuAfter.unread != cuBefore.unread-1 {
+		t.Fatalf("single-source unread after keepProgress = %d, want %d", cuAfter.unread, cuBefore.unread-1)
+	}
+	if !h.tt.HasText(cuAfter.sub) {
+		t.Fatalf("strip did not render updated single-source unread %q; texts: %q", cuAfter.sub, h.tt.Texts())
+	}
+
+	// Multi-source: finishing a member's unread chapter offline also refreshes the host strip.
+	m2 := &manga{id: host.m.id + 200, title: "Offline Member"}
+	md2 := &detail{
+		m:      m2,
+		status: backend.StatusOngoing,
+		chapters: []chapter{
+			{id: 91001, order: 1, name: "第 33 话", number: 33, pages: 20, read: false, uploaded: now.Unix()},
+			{id: 91002, order: 2, name: "第 34 话", number: 34, pages: 20, read: false, uploaded: now.Unix()},
+		},
+	}
+	act(func() {
+		h.a.mangas = append(h.a.mangas, m2)
+		h.a.readTime.sampled[m2.id] = struct{}{}
+		host.work = &workDetail{
+			work: backend.Work{
+				ID:             2,
+				PrimaryMangaID: host.m.id,
+				MangaIDs:       []int{host.m.id, m2.id},
+			},
+			checked: true,
+			others:  map[int]*detail{m2.id: md2},
+		}
+	})()
+	h.settle()
+
+	cuBefore = h.a.buildCatchUpCell(host, m)
+	act(func() {
+		h.a.keepProgress(st, progress.Write{Chapter: md2.chapters[0].id, Page: 20, Read: true, At: now.Unix()})
+	})()
+	h.settle()
+
+	cuAfter = h.a.buildCatchUpCell(host, m)
+	if cuAfter.unread != cuBefore.unread-1 {
+		t.Fatalf("host unread after member keepProgress = %d, want %d", cuAfter.unread, cuBefore.unread-1)
+	}
+	if !h.tt.HasText(cuAfter.sub) {
+		t.Fatalf("host strip did not render updated unread %q; texts: %q", cuAfter.sub, h.tt.Texts())
+	}
+}
+
+func TestStripRefreshesOnSourceViewSwitch(t *testing.T) {
+	h, host, now := openStrip(t)
+	h.tt.Resize(1600, 900)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+
+	m := locales.In("zh-Hans")
+	m2 := &manga{id: host.m.id + 300, title: "Second Source", sourceName: "备用图源"}
+	md2 := &detail{
+		m:      m2,
+		status: backend.StatusOngoing,
+		source: "备用图源",
+		chapters: []chapter{
+			{id: 92001, order: 1, name: "第 33 话", number: 33, pages: 20, read: false, uploaded: now.AddDate(0, 0, -1).Unix()},
+			{id: 92002, order: 2, name: "第 34 话", number: 34, pages: 20, read: false, uploaded: now.Unix()},
+		},
+	}
+	act(func() {
+		h.a.mangas = append(h.a.mangas, m2)
+		h.a.readTime.sampled[m2.id] = struct{}{}
+		host.work = &workDetail{
+			work: backend.Work{
+				ID:             3,
+				PrimaryMangaID: host.m.id,
+				MangaIDs:       []int{host.m.id, m2.id},
+			},
+			members: []backend.Manga{
+				{ID: host.m.id, Title: host.m.title, SourceName: host.source},
+				{ID: m2.id, Title: m2.title, SourceName: md2.source},
+			},
+			checked: true,
+			others:  map[int]*detail{m2.id: md2},
+		}
+	})()
+	h.settle()
+
+	wantAll := m.DetailCatchUpRemaining(8)
+	wantSingle := m.DetailCatchUpRemaining(2)
+	if !h.tt.HasText(wantAll) {
+		t.Fatalf("all-sources strip missing %q; texts: %q", wantAll, h.tt.Texts())
+	}
+
+	// Switch from "All sources" to the second source via sourceChoices (sets w.view = m2.id).
+	var pickSecond func()
+	for _, ch := range h.a.sourceChoices(host, m) {
+		if ch.label == host.sourceName(m2.id) {
+			pickSecond = ch.do
+			break
+		}
+	}
+	if pickSecond == nil {
+		t.Fatal("missing second source in sourceChoices")
+	}
+	act(pickSecond)()
+	h.settle()
+
+	if !h.tt.HasText(wantSingle) || h.tt.HasText(wantAll) {
+		t.Fatalf("after switching to single source, want %q (not %q); texts: %q", wantSingle, wantAll, h.tt.Texts())
+	}
+
+	// Switch back to "All sources" (sets w.view = 0).
+	var pickAll func()
+	for _, ch := range h.a.sourceChoices(host, m) {
+		if ch.label == m.DetailAllSources() {
+			pickAll = ch.do
+			break
+		}
+	}
+	if pickAll == nil {
+		t.Fatal("missing all-sources choice in sourceChoices")
+	}
+	act(pickAll)()
+	h.settle()
+
+	if !h.tt.HasText(wantAll) {
+		t.Fatalf("after switching back to all sources, want %q; texts: %q", wantAll, h.tt.Texts())
+	}
+}
+
+func TestStripRefreshesOnWorkDissolve(t *testing.T) {
+	h, host, now := openStrip(t)
+	h.tt.Resize(1600, 900)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+
+	m := locales.In("zh-Hans")
+	m2 := &manga{id: host.m.id + 400, title: "Dissolved Member", sourceName: "副图源"}
+	md2 := &detail{
+		m:      m2,
+		status: backend.StatusOngoing,
+		source: "副图源",
+		chapters: []chapter{
+			{id: 93001, order: 1, name: "第 33 话", number: 33, pages: 20, read: false, uploaded: now.AddDate(0, 0, -1).Unix()},
+			{id: 93002, order: 2, name: "第 34 话", number: 34, pages: 20, read: false, uploaded: now.Unix()},
+		},
+	}
+	act(func() {
+		h.a.mangas = append(h.a.mangas, m2)
+		h.a.readTime.sampled[m2.id] = struct{}{}
+		host.work = &workDetail{
+			ctx: t.Context(),
+			work: backend.Work{
+				ID:             4,
+				PrimaryMangaID: host.m.id,
+				MangaIDs:       []int{host.m.id, m2.id},
+			},
+			checked:   true,
+			supported: true,
+			others:    map[int]*detail{m2.id: md2},
+		}
+	})()
+	h.settle()
+
+	wantBefore := m.DetailCatchUpRemaining(8)
+	wantAfter := m.DetailCatchUpRemaining(6)
+	if !h.tt.HasText(wantBefore) {
+		t.Fatalf("multi-source strip missing %q; texts: %q", wantBefore, h.tt.Texts())
+	}
+
+	// refreshWorkDetail receives an empty group from the server (work dissolved/unlinked).
+	h.a.conn = &workDetailFake{Conn: h.a.conn, supported: true, group: backend.Work{}}
+	act(func() { h.a.refreshWorkDetail(host) })()
+	h.until("work dissolved", func() bool { return host.work != nil && !host.work.loading && host.work.work.ID == 0 })
+	h.settle()
+
+	if !h.tt.HasText(wantAfter) || h.tt.HasText(wantBefore) {
+		t.Fatalf("after dissolving work, want %q (not %q); texts: %q", wantAfter, wantBefore, h.tt.Texts())
 	}
 }
