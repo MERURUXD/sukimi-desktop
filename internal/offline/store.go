@@ -112,11 +112,9 @@ type Store struct {
 	saved map[int]int // Maps chapter ID to manga ID for stored chapters only.
 	// missing counts chapters listed on disk as saved when Open found no directory for them.
 	missing int
-	// unsettled marks chapters whose verified new copy Open could not move into place. The manifest keeps
-	// them so the next Open can retry, but they are unavailable until then.
+	// unsettled marks chapters whose overwrite Open could not settle. The manifest keeps
+	// them so the next Open can retry or Discard can reclaim them, while they stay unavailable.
 	unsettled map[int]bool
-	// changes counts moves of each chapter's directory so Commit can fingerprint the old copy without mu.
-	changes map[int]int
 	// writing counts active Writers per title. A first download may not have a
 	// saved chapter yet, but cleanup must still keep its manifest and directory.
 	writing map[int]int
@@ -134,7 +132,22 @@ type Store struct {
 var (
 	activeTmpMu sync.Mutex
 	activeTmp   = map[string]int{}
+	// pathChanges counts moves of a chapter directory across all Store instances
+	// in this process so Commit can detect changes made by a concurrent Open.
+	pathChanges = map[string]uint64{}
 )
+
+func pathChange(path string) uint64 {
+	activeTmpMu.Lock()
+	defer activeTmpMu.Unlock()
+	return pathChanges[path]
+}
+
+func bumpPathChange(path string) {
+	activeTmpMu.Lock()
+	defer activeTmpMu.Unlock()
+	pathChanges[path]++
+}
 
 func liveTmp(path string) bool {
 	activeTmpMu.Lock()
@@ -947,9 +960,15 @@ func (w *Writer) Commit(now int64) error {
 	}()
 
 	// Fingerprint both copies without holding the lock: reading two whole chapters
-	// would stall page turns and progress writes. Start over if the old copy moved meanwhile.
+	// would stall page turns and progress writes. Keep final registered in activeTmp
+	// across fingerprinting and commit so a concurrent Open cannot recover or sweep
+	// it out from under us, and start over if an already-running move changed it.
+	markTmp(final, true)
+	defer markTmp(final, false)
+
 	var pre, post chapterDigest
-	fingerprinted := -1
+	var fingerprinted uint64
+	haveFingerprint := false
 	overwrite := false
 	s.mu.Lock()
 	for {
@@ -969,8 +988,8 @@ func (w *Writer) Commit(now int64) error {
 				return err
 			}
 		}
-		change := s.changes[w.chapter]
-		if !overwrite || change == fingerprinted {
+		change := pathChange(final)
+		if !overwrite || (haveFingerprint && change == fingerprinted) {
 			break
 		}
 		s.mu.Unlock()
@@ -987,6 +1006,7 @@ func (w *Writer) Commit(now int64) error {
 		// A damaged old copy has no fingerprint; pre stays empty and the copy is replaced directly.
 		pre, _ = digestChapter(final)
 		fingerprinted = change
+		haveFingerprint = true
 		s.mu.Lock()
 	}
 	defer s.mu.Unlock()
@@ -999,7 +1019,7 @@ func (w *Writer) Commit(now int64) error {
 	if nc.Read {
 		nc.DoneAt = now
 	}
-	s.touch(w.chapter)
+	bumpPathChange(final)
 
 	if overwrite && pre.sum != "" {
 		// Overwrite via a write-ahead transaction (c<id>.next + c<id>.txn) so the
@@ -1007,13 +1027,11 @@ func (w *Writer) Commit(now int64) error {
 		// any mid-overwrite crash verifies pre/post digests before rolling forward.
 		nextDir := final + nextMark
 		txnPath := final + txnMark
-		markTmp(final, true)
 		markTmp(nextDir, true)
 		markTmp(txnPath, true)
 		defer func() {
 			markTmp(txnPath, false)
 			markTmp(nextDir, false)
-			markTmp(final, false)
 		}()
 
 		// An earlier overwrite that failed in this session may have left its files behind.
@@ -1064,9 +1082,8 @@ func (w *Writer) Commit(now int64) error {
 		return nil
 	}
 
-	// Keep final protected until the manifest records this chapter (or rollback finishes) so a concurrent Open cannot sweep it.
-	markTmp(final, true)
-	defer markTmp(final, false)
+	// final is already protected by markTmp(final, true) above until the manifest
+	// records this chapter (or rollback finishes) so a concurrent Open cannot sweep it.
 	old, err := publishDir(w.tmp, final)
 	if err != nil {
 		// Unregister and discard a failed stage so future cleanup will not treat it as active.
@@ -1097,14 +1114,6 @@ func (w *Writer) Commit(now int64) error {
 	return nil
 }
 
-// touch records that a chapter's directory is about to move. The caller must hold Store.mu.
-func (s *Store) touch(chapter int) {
-	if s.changes == nil {
-		s.changes = map[int]int{}
-	}
-	s.changes[chapter]++
-}
-
 // discardOverwrite drops an unfinished overwrite of final. The record goes first:
 // without its .next, a remaining record could no longer be rolled forward.
 func (s *Store) discardOverwrite(final string, trash *[]string) error {
@@ -1120,6 +1129,7 @@ var renameChapter = os.Rename
 // swapOverwrite replaces final with its staged .next copy. On failure it puts the
 // old copy back, or leaves it aside for the next Open, and never adds it to trash.
 func swapOverwrite(final string, trash *[]string) error {
+	bumpPathChange(final)
 	old := trashPath(final)
 	markTmp(old, true)
 	defer markTmp(old, false)
@@ -1396,8 +1406,12 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 	// so the sole copy on disk is never destroyed.
 	var txn chapterOverwriteTxn
 	if err := readJSON(txnPath, &txn); err != nil || !txn.valid(id) {
-		if hasFinal {
+		ci := slices.IndexFunc(m.Chapters, func(ch Chapter) bool { return ch.ID == id })
+		switch {
+		case hasFinal:
 			_ = s.discardOverwrite(final, trash)
+		case ci >= 0 && m.Chapters[ci].Saved() && hasNext:
+			s.markUnsettled(id)
 		}
 		return
 	}
@@ -1438,9 +1452,12 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 
 	switch {
 	case hasFinal && curErr != nil:
-		// Unreadable or unexpected c<id>: leave it, and keep a verified B beside it.
+		// Unreadable or unexpected c<id>: leave it, and keep a verified B beside it
+		// while marking the chapter unsettled so the UI does not treat c<id> as readable.
 		if !nextIsB {
 			_ = s.discardOverwrite(final, trash)
+		} else {
+			s.markUnsettled(id)
 		}
 	case hasFinal && isB(cur, nil):
 		settleB()
@@ -1459,6 +1476,7 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 	case hasFinal:
 		_ = s.discardOverwrite(final, trash)
 	case nextIsB:
+		bumpPathChange(final)
 		if renameChapter(nextDir, final) == nil {
 			settleB()
 		} else if a, ok := restoreAside(final, txn.PreDigest); ok {
@@ -1468,9 +1486,14 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 		}
 	case hasNext:
 		// B is damaged, for example by a power loss. Go back to A if it is still aside,
-		// otherwise keep the only copy there is.
-		if a, ok := restoreAside(final, txn.PreDigest); ok && alignA(a) == nil {
-			_ = s.discardOverwrite(final, trash)
+		// otherwise keep the only copy there is and mark it unsettled so manifest writes
+		// cannot unlist the chapter and sweep .next on the next Open.
+		if a, ok := restoreAside(final, txn.PreDigest); ok {
+			if alignA(a) == nil {
+				_ = s.discardOverwrite(final, trash)
+			}
+		} else {
+			s.markUnsettled(id)
 		}
 	default:
 		_ = removeFile(txnPath)
@@ -1498,6 +1521,7 @@ func restoreAside(final, digest string) (chapterDigest, bool) {
 		}
 		path := filepath.Join(dir, e.Name())
 		if d, err := digestChapter(path); err == nil && d.sum == digest {
+			bumpPathChange(final)
 			return d, renameChapter(path, final) == nil
 		}
 	}
@@ -1593,8 +1617,8 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 				if _, ok := targets[c.ID]; !ok || !c.Saved() {
 					continue
 				}
-				s.touch(c.ID)
 				final := s.chapterDir(m.ID, c.ID)
+				bumpPathChange(final)
 				// Drop an unfinished overwrite first, or an exit before the manifest is saved would bring the chapter back.
 				err := s.discardOverwrite(final, trash)
 				if err == nil {

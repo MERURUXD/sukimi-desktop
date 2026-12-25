@@ -89,11 +89,42 @@ func Discard(root string, owner backend.Account, addr string) error {
 	var trash []string
 	var bad error
 	for _, m := range s.idx.Mangas {
+		dir := s.mangaDir(m.ID)
+		entries, err := os.ReadDir(dir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			bad = errors.Join(bad, err)
+		}
+		var asideTrash []string
+		var extraIDs []int
+		seen := map[int]bool{}
 		for _, c := range m.Chapters {
 			if c.Saved() {
-				bad = errors.Join(bad, s.trash(s.chapterDir(m.ID, c.ID), &trash))
+				seen[c.ID] = true
+				final := s.chapterDir(m.ID, c.ID)
+				bad = errors.Join(bad, s.discardOverwrite(final, &trash), s.trash(final, &trash))
 			}
 		}
+		for _, e := range entries {
+			if e.IsDir() && markedChapterTrash(e.Name()) {
+				asideTrash = append(asideTrash, filepath.Join(dir, e.Name()))
+				continue
+			}
+			var id int
+			var ok bool
+			if e.Type().IsRegular() {
+				id, ok = parseChapterMarkedName(e.Name(), txnMark)
+			} else if e.IsDir() {
+				id, ok = parseChapterMarkedName(e.Name(), nextMark)
+			}
+			if ok && !seen[id] {
+				seen[id] = true
+				extraIDs = append(extraIDs, id)
+			}
+		}
+		for _, id := range extraIDs {
+			bad = errors.Join(bad, s.discardOverwrite(s.chapterDir(m.ID, id), &trash))
+		}
+		trash = append(trash, asideTrash...)
 	}
 	if err := errors.Join(bad, removeTrash(trash)); err != nil {
 		return err
