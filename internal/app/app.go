@@ -185,6 +185,7 @@ type app struct {
 	filterDraft                        shelfFilter
 	picking                            bool
 	picked                             map[int]bool
+	pickRoll                           digitRoll
 	sysLangs                           []string // Preferred system languages seed the extension filter; empty in tests.
 
 	extensionStores *extensionStores

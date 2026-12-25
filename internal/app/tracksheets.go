@@ -241,7 +241,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 			if slices.Contains(v.conflicts, tk.ID) {
 				ui.Column().Key("conflict").Style(style.Margin(0, rowPadX)).Children(func() { problemLine(m.TrackingErrorConflict(), nil) })
 			}
-			trackProgressCard("progress", rec.LastChapterRead, rec.TotalChapters, rec.TotalChapters, accent, func(delta float64) {
+			trackProgressCard(&sh.progress, "progress", rec.LastChapterRead, rec.TotalChapters, rec.TotalChapters, accent, func(delta float64) {
 				n := math.Max(0, math.Floor(rec.LastChapterRead)+delta)
 				a.updateTrack(d.m.id, rec.ID, trackPatch{lastChapterRead: &n})
 			}).Style(style.Margin(0, rowPadX)).Label(m.TrackingProgress() + " " + trackProgressCounter(m, rec))
@@ -600,10 +600,10 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 					return
 				}
 				score := strconv.FormatFloat(s.Rating.Score, 'f', 1, 64)
-				ui.Text(score).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.NoShrink(true))
+				rollingScore(&sh.score, s.Rating.Score, style.Of(style.FontSize(fontPage), style.FontWeight(style.Bold))).Style(style.NoShrink(true))
 				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-						starMeter(s.Rating.Score, 16, accent, m.TrackingBangumiScore(score))
+						starMeter(s.Rating.Score, sh.score.value01(), 16, accent, m.TrackingBangumiScore(score))
 						ui.Show(func() bool {
 							n := int(math.Round(s.Rating.Score))
 							return n >= 1 && n <= 10
