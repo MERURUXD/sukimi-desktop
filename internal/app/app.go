@@ -216,6 +216,7 @@ type app struct {
 	fileDialogs      fileDialogGate
 	suwayomiImport   *suwayomiImport
 	serverConf       *serverConf
+	serverBackups    *serverBackups
 	// dial identifies servers and opens sessions, including embedded Shiki.
 	dial                      *connect.Dialer
 	syncBackend               backend.Sync // nil uses the server's implementation; tests can inject one.
@@ -485,7 +486,7 @@ func (a *app) resetSession() {
 	a.resetLocalComics()
 	a.stopSyncRunner()
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
-	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts = nil, nil, nil, nil
+	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts, a.serverBackups = nil, nil, nil, nil, nil
 	a.extensionStores = nil
 	// The rows belong to the old server. Any active count or delete keeps the busy lock until it finishes.
 	a.offlineOrphans.items, a.offlineOrphans.confirm = nil, nil
@@ -653,6 +654,7 @@ func (a *app) view() {
 		a.now = currentNow()
 		a.downloadFeedback()
 		a.outageFeedback()
+		a.serverBackupFeedback()
 		a.widgetsFeedback()
 		a.menuBarFeedback()
 		a.shortcutsFeedback(c.Locale())

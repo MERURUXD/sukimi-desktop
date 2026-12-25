@@ -5761,5 +5761,71 @@
   "shelfReasonName": "「{name}」",
   "shelfReasonHide": "因{names}不在首页显示",
   "shelfReasonBlur": "因{names}在列表里模糊封面",
-  "shelfReasonBoth": "因{names}不在首页显示，列表里模糊封面"
+  "shelfReasonBoth": "因{names}不在首页显示，列表里模糊封面",
+  "serverBackupFailedNotice": "服务端的整库备份失败",
+  "@serverBackupDamagedNotice": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverBackupDamagedNotice": "有 {count} 个扩展的文件已损坏，服务端无法备份",
+  "serverBackupShow": "查看",
+  "@serverBackupFailed": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "serverBackupFailed": "上次备份失败（{ago}），原因见服务端日志",
+  "@serverBackupDamaged": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverBackupDamaged": "上次备份失败（{ago}）：{count} 个扩展的文件已损坏，修复后才能备份",
+  "serverBackupRepairedAuto": "扩展已修复，服务端会在一小时内重新备份",
+  "serverBackupRepaired": "扩展已修复，可以重新备份",
+  "serverBackupExtensionDamaged": "从仓库重新获取文件，不影响书库和设置",
+  "serverBackupExtensionDamagedFile": "从文件安装，请选择当时安装的那个文件",
+  "serverBackupExtensionRepaired": "已修复",
+  "serverBackupRepair": "修复",
+  "serverBackupRepairChoose": "选择文件",
+  "@serverBackupRepairAria": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverBackupRepairAria": "{action}：{name}",
+  "serverBackupRepairing": "正在修复…",
+  "@serverBackupRepairFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "serverBackupRepairFailed": "修复失败：{detail}",
+  "serverBackupRepairRepoMismatch": "仓库里没有已安装的这个版本。可卸载后重新安装",
+  "serverBackupRepairFileMismatch": "这个文件与已安装的版本不一致",
+  "@serverBackupRepairOtherPlugin": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "serverBackupRepairOtherPlugin": "所选文件是另一个扩展，已安装为 {id}"
 }
