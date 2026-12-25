@@ -297,3 +297,102 @@ func TestCommitFingerprintsWithoutHoldingTheLock(t *testing.T) {
 		})
 	}
 }
+
+func TestUnsettledChapterIsNotListedAsSaved(t *testing.T) {
+	root, final := interrupted(t, true)
+	failRename(t, func(from, to string) bool { return publishesNext(from, to) || restoresAside(from, to) })
+	s := open(t, root)
+	if got := s.Mangas(); len(got) != 0 {
+		t.Fatalf("Title without a readable chapter is listed: %+v", got)
+	}
+	saveChapterAt(t, s, 7, 72, 100, "other")
+	got := s.Mangas()
+	if len(got) != 1 || got[0].Chapters[0].Saved() || !got[0].Chapters[1].Saved() {
+		t.Fatalf("Mangas = %+v, want only chapter 72 saved", got)
+	}
+
+	if err := Discard(root, server, addr); err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Dir(final)) {
+		left, _ := filepath.Glob(filepath.Join(filepath.Dir(final), "*"))
+		t.Fatalf("Discard left %v", left)
+	}
+}
+
+func TestRecoveryKeepsOldCopyAsideWhenItCannotBeRestored(t *testing.T) {
+	root, final := interrupted(t, true)
+	writePages(t, final+nextMark, "bad")
+	if err := os.Rename(final, trashPath(final)); err != nil {
+		t.Fatal(err)
+	}
+	restore := failRename(t, restoresAside)
+	s := open(t, root)
+	if err := s.Record(Progress{Chapter: 71, Page: 0, At: 300}, true); err != nil {
+		t.Fatal(err)
+	}
+	restore()
+	wantCopy(t, open(t, root), 0, "old", "keep")
+	wantSettled(t, final)
+}
+
+// The manifest decides whether a damaged chapter directory may be replaced by the verified new copy.
+func TestRecoveryWithDamagedChapterDirectory(t *testing.T) {
+	for _, manifestSaved := range []bool{false, true} {
+		root, final := interrupted(t, manifestSaved)
+		if err := os.Remove(filepath.Join(final, pageName(0))); err != nil {
+			t.Fatal(err)
+		}
+		s := open(t, root)
+		wantSettled(t, final)
+		if manifestSaved {
+			wantCopy(t, s, 200, "new")
+		} else if b, err := s.Page(71, 1); err != nil || string(b) != "keep" || s.Pages(71) != 2 {
+			t.Fatalf("Old copy was changed: page 1 = (%q, %v), %d pages", b, err, s.Pages(71))
+		}
+	}
+}
+
+func TestInvalidRecordIsRemovedOnceChapterIsUnlisted(t *testing.T) {
+	root, final := interrupted(t, true)
+	if err := os.WriteFile(final+txnMark, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(final, trashPath(final)); err != nil {
+		t.Fatal(err)
+	}
+	s := open(t, root)
+	if err := s.Record(Progress{Chapter: 71, Page: 0, At: 300}, true); err != nil {
+		t.Fatal(err)
+	}
+	s = open(t, root)
+	wantSettled(t, final)
+	saveChapterAt(t, s, 7, 71, 400, "again")
+	wantCopy(t, open(t, root), 400, "again")
+}
+
+// Another Store opening the directory must not settle leftovers while Commit relies on the old copy.
+func TestCommitExcludesConcurrentRecovery(t *testing.T) {
+	root, s, final := savedOld(t)
+	writePages(t, final+nextMark, "stale")
+	mustWriteOverwriteTxn(t, final, final+nextMark, final+txnMark, 71, 150)
+	w := stageNew(t, s, "new")
+	t.Cleanup(func() { digestDir = chapterDirDigest })
+	opened := false
+	digestDir = func(dir string) (string, int, int64, error) {
+		sum, pages, n, err := chapterDirDigest(dir)
+		if dir == final && !opened {
+			opened = true
+			open(t, root)
+			if b, err := os.ReadFile(filepath.Join(final, pageName(0))); string(b) != "old" {
+				t.Errorf("Old copy was replaced during Commit: %q, %v", b, err)
+			}
+		}
+		return sum, pages, n, err
+	}
+	if err := w.Commit(200); err != nil || !opened {
+		t.Fatalf("Commit = %v, opened %v", err, opened)
+	}
+	wantCopy(t, s, 200, "new")
+	wantSettled(t, final)
+}

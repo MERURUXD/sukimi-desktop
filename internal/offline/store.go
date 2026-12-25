@@ -136,6 +136,10 @@ var (
 	activeTmp   = map[string]int{}
 )
 
+// recovering is held while an Open settles interrupted overwrites. Commit registers
+// its chapter first and then waits here, so no Store moves that chapter during it.
+var recovering sync.Mutex
+
 func liveTmp(path string) bool {
 	activeTmpMu.Lock()
 	defer activeTmpMu.Unlock()
@@ -675,14 +679,28 @@ func (s *Store) Page(chapter, n int) ([]byte, error) {
 	return os.ReadFile(filepath.Join(s.chapterDir(manga, chapter), pageName(n)))
 }
 
+// available reports whether a chapter is saved and its pages are in place. An
+// overwrite that could not be settled leaves the entry saved but unavailable.
+func (s *Store) available(c Chapter) bool {
+	_, ok := s.saved[c.ID]
+	return ok && c.Saved()
+}
+
 func (s *Store) Mangas() []Manga {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []Manga
 	for _, m := range s.idx.Mangas {
-		if slices.ContainsFunc(m.Chapters, Chapter.Saved) {
-			out = append(out, clone(m))
+		if !slices.ContainsFunc(m.Chapters, s.available) {
+			continue
 		}
+		c := clone(m)
+		for i := range c.Chapters {
+			if ch := &c.Chapters[i]; ch.Saved() && !s.available(*ch) {
+				ch.Pages, ch.Bytes, ch.SavedAt, ch.DoneAt = 0, 0, 0, 0
+			}
+		}
+		out = append(out, c)
 	}
 	return out
 }
@@ -946,6 +964,13 @@ func (w *Writer) Commit(now int64) error {
 		}
 	}()
 
+	// Keep final protected until the manifest records this chapter (or rollback finishes) so a concurrent
+	// Open neither sweeps nor recovers it. Wait for a recovery that claimed it before that.
+	markTmp(final, true)
+	defer markTmp(final, false)
+	recovering.Lock()
+	recovering.Unlock()
+
 	// Fingerprint both copies without holding the lock: reading two whole chapters
 	// would stall page turns and progress writes. Start over if the old copy moved meanwhile.
 	var pre, post chapterDigest
@@ -1007,13 +1032,11 @@ func (w *Writer) Commit(now int64) error {
 		// any mid-overwrite crash verifies pre/post digests before rolling forward.
 		nextDir := final + nextMark
 		txnPath := final + txnMark
-		markTmp(final, true)
 		markTmp(nextDir, true)
 		markTmp(txnPath, true)
 		defer func() {
 			markTmp(txnPath, false)
 			markTmp(nextDir, false)
-			markTmp(final, false)
 		}()
 
 		// An earlier overwrite that failed in this session may have left its files behind.
@@ -1042,8 +1065,8 @@ func (w *Writer) Commit(now int64) error {
 			return err
 		}
 		if err := s.saveManga(&nextManga); err != nil {
-			_ = s.discardOverwrite(final, &trash)
-			return err
+			// If the record stays, the next Open finishes this overwrite, so report that too.
+			return errors.Join(err, s.discardOverwrite(final, &trash))
 		}
 		if err := swapOverwrite(final, &trash); err != nil {
 			if _, statErr := os.Lstat(final); statErr != nil {
@@ -1053,10 +1076,10 @@ func (w *Writer) Commit(now int64) error {
 			}
 			// The old copy is still in place, for example because a page was open on Windows.
 			// Revert manga.json to match it; if that fails, the next Open rolls forward.
-			if s.saveManga(m) == nil {
-				_ = s.discardOverwrite(final, &trash)
+			if saveErr := s.saveManga(m); saveErr != nil {
+				return errors.Join(err, saveErr)
 			}
-			return err
+			return errors.Join(err, s.discardOverwrite(final, &trash))
 		}
 		_ = removeFile(txnPath)
 		*m = nextManga
@@ -1064,9 +1087,6 @@ func (w *Writer) Commit(now int64) error {
 		return nil
 	}
 
-	// Keep final protected until the manifest records this chapter (or rollback finishes) so a concurrent Open cannot sweep it.
-	markTmp(final, true)
-	defer markTmp(final, false)
 	old, err := publishDir(w.tmp, final)
 	if err != nil {
 		// Unregister and discard a failed stage so future cleanup will not treat it as active.
@@ -1334,6 +1354,8 @@ func parseChapterMarkedName(name, mark string) (int, bool) {
 // (c<id>.next and c<id>.txn) left by a process crash, without touching active
 // in-process commits, symlinks, or unrelated user files.
 func (s *Store) recoverOverwriteTxns() {
+	recovering.Lock()
+	defer recovering.Unlock()
 	var trash []string
 	for _, m := range s.idx.Mangas {
 		dir := s.mangaDir(m.ID)
@@ -1392,20 +1414,21 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 		return
 	}
 
-	// Invalid record: change nothing it describes. Clean up only while c<id> exists,
-	// so the sole copy on disk is never destroyed.
+	// The chapter was deleted since, by a version that does not know the record, or
+	// earlier recovery found no usable copy and a later write unlisted it.
+	ci := slices.IndexFunc(m.Chapters, func(ch Chapter) bool { return ch.ID == id })
+	if ci < 0 || !m.Chapters[ci].Saved() {
+		_ = s.discardOverwrite(final, trash)
+		return
+	}
+
+	// Invalid record: change nothing it describes. Clean up only while c<id> exists.
+	// Without c<id> no other file can be verified; they go once the chapter is unlisted.
 	var txn chapterOverwriteTxn
 	if err := readJSON(txnPath, &txn); err != nil || !txn.valid(id) {
 		if hasFinal {
 			_ = s.discardOverwrite(final, trash)
 		}
-		return
-	}
-
-	// The chapter was deleted since, by a version that does not know the record.
-	ci := slices.IndexFunc(m.Chapters, func(ch Chapter) bool { return ch.ID == id })
-	if ci < 0 || !m.Chapters[ci].Saved() {
-		_ = s.discardOverwrite(final, trash)
 		return
 	}
 
@@ -1438,9 +1461,16 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 
 	switch {
 	case hasFinal && curErr != nil:
-		// Unreadable or unexpected c<id>: leave it, and keep a verified B beside it.
-		if !nextIsB {
+		// c<id> is damaged or holds unexpected files. If manga.json already lists B, no older version
+		// has written here since, so a verified B may replace it. Otherwise leave c<id> as it was.
+		c := m.Chapters[ci]
+		listsB := c.Pages == txn.Pages && c.Bytes == txn.Bytes && c.SavedAt == txn.SavedAt
+		if !nextIsB || !listsB {
 			_ = s.discardOverwrite(final, trash)
+		} else if swapOverwrite(final, trash) == nil {
+			settleB()
+		} else if _, err := os.Lstat(final); err != nil {
+			s.markUnsettled(id)
 		}
 	case hasFinal && isB(cur, nil):
 		settleB()
@@ -1461,15 +1491,18 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 	case nextIsB:
 		if renameChapter(nextDir, final) == nil {
 			settleB()
-		} else if a, ok := restoreAside(final, txn.PreDigest); ok {
+		} else if a, _ := restoreAside(final, txn.PreDigest); a.sum != "" {
 			_ = alignA(a)
 		} else {
 			s.markUnsettled(id)
 		}
 	case hasNext:
 		// B is damaged, for example by a power loss. Go back to A if it is still aside,
-		// otherwise keep the only copy there is.
-		if a, ok := restoreAside(final, txn.PreDigest); ok && alignA(a) == nil {
+		// otherwise the chapter counts as missing and can be saved again.
+		a, err := restoreAside(final, txn.PreDigest)
+		if err != nil {
+			s.markUnsettled(id)
+		} else if a.sum != "" && alignA(a) == nil {
 			_ = s.discardOverwrite(final, trash)
 		}
 	default:
@@ -1488,20 +1521,30 @@ func (s *Store) markUnsettled(chapter int) {
 
 // restoreAside puts back the copy an interrupted overwrite moved aside. Deleted
 // chapters use the same names, so accept only the exact content being replaced.
-func restoreAside(final, digest string) (chapterDigest, bool) {
-	dir, name := filepath.Split(final)
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		tail, ok := strings.CutPrefix(e.Name(), name+trashMark)
-		if !ok || !isDigits(tail) || !e.IsDir() {
-			continue
-		}
-		path := filepath.Join(dir, e.Name())
+// The digest is empty if there is no such copy, or if moving it failed.
+func restoreAside(final, digest string) (chapterDigest, error) {
+	for _, path := range copiesAside(final) {
 		if d, err := digestChapter(path); err == nil && d.sum == digest {
-			return d, renameChapter(path, final) == nil
+			if err := renameChapter(path, final); err != nil {
+				return chapterDigest{}, err
+			}
+			return d, nil
 		}
 	}
-	return chapterDigest{}, false
+	return chapterDigest{}, nil
+}
+
+// copiesAside lists the directories moved aside from final.
+func copiesAside(final string) []string {
+	dir, name := filepath.Split(final)
+	entries, _ := os.ReadDir(dir)
+	var out []string
+	for _, e := range entries {
+		if tail, ok := strings.CutPrefix(e.Name(), name+trashMark); ok && isDigits(tail) && e.IsDir() {
+			out = append(out, filepath.Join(dir, e.Name()))
+		}
+	}
+	return out
 }
 
 // alignChapter makes a chapter's entry describe the copy on disk. Memory changes
