@@ -13,7 +13,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/forecasts"
-	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/MERURUXD/sukimi-desktop/internal/timeline"
@@ -803,9 +802,7 @@ func TestStripRefreshesHostWhenMemberSnapArrivesLate(t *testing.T) {
 	}
 
 	// Persist a snapshot for member m2 with 3 additional unread chapters beyond host's 32.
-	if h.a.snaps == nil {
-		h.a.snaps = localsnap.Open(t.TempDir())
-	}
+	h.useSnaps()
 	snapDetail := &detail{
 		m:      m2,
 		status: backend.StatusOngoing,

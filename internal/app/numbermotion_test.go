@@ -159,6 +159,7 @@ func openTrackedDetail(t *testing.T) *harness {
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
 	h.until("rating", func() bool { return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText("7.2") })
+	h.until("tracking", func() bool { return h.a.trackingData().loaded && len(h.a.mangaTracking(1).records) == 1 })
 	return h
 }
 

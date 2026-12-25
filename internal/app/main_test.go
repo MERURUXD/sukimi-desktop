@@ -134,6 +134,8 @@ func stopApp(a *app) {
 	a.bangumiWork.Wait()
 	a.bmMediaWork.Wait()
 	a.coverWork.Wait()
+	// A Load runs behind every queued snapshot write.
+	a.snaps.Load("", backend.Account{}, "", new(any))
 }
 
 // settleBangumi waits for public rating requests in the current session.
