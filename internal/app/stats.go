@@ -372,14 +372,18 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 			sl.loadCtx = nil
 			if err != nil {
 				if errors.Is(err, context.Canceled) || ctx.Err() != nil {
-					delete(p.slices, k)
+					if p.slices[k] == sl {
+						delete(p.slices, k)
+					}
 					return
 				}
 				sl.err = err
 				return
 			}
 			if ctx.Err() != nil || p.slice() != sl {
-				delete(p.slices, k)
+				if p.slices[k] == sl {
+					delete(p.slices, k)
+				}
 				return
 			}
 			sl.err, sl.loaded = nil, true

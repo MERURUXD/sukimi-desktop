@@ -748,6 +748,148 @@ func TestStatsSliceCancelOnStepAndRange(t *testing.T) {
 	}
 }
 
+// Re-entering the same period after canceling an in-flight request (before the old
+// UI callback drains) replaces p.slices[k] with a new slice; when the old callback
+// runs before the new callback, it must not delete the new slice and the new request
+// must still complete with loaded=true.
+func TestStatsSliceCancelReenterSamePeriodBeforeDrain(t *testing.T) {
+	cases := []struct {
+		name              string
+		returnNilOnCancel bool
+	}{
+		{name: "canceled_error", returnNilOnCancel: false},
+		{name: "canceled_after_success", returnNilOnCancel: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Date(2026, 6, 17, 12, 0, 0, 0, time.UTC)
+			book := syntheticStatsBook(now, 4)
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+
+			var (
+				callSeq  atomic.Int32
+				started1 = make(chan struct{})
+				started2 = make(chan struct{})
+				release2 = make(chan struct{})
+			)
+			stub := &statsSliceStubConn{
+				onStats: func(callCtx context.Context, q backend.StatsQuery) (backend.StatsReport, error) {
+					n := callSeq.Add(1)
+					if n == 1 {
+						close(started1)
+						<-callCtx.Done()
+						if tc.returnNilOnCancel {
+							return backend.StatsReport{
+								UniquePages: 1,
+								Top: []backend.StatsWork{{
+									Manga:    backend.Manga{ID: 101, Title: "Stale Work"},
+									Duration: 5 * time.Minute,
+								}},
+							}, nil
+						}
+						return backend.StatsReport{}, callCtx.Err()
+					}
+					close(started2)
+					select {
+					case <-callCtx.Done():
+						return backend.StatsReport{}, callCtx.Err()
+					case <-release2:
+						return backend.StatsReport{
+							UniquePages: 18,
+							Top: []backend.StatsWork{{
+								Manga:    backend.Manga{ID: 202, Title: "Reentered Work"},
+								Duration: 25 * time.Minute,
+							}},
+						}, nil
+					}
+				},
+			}
+
+			posted := make(chan func(), 16)
+			enqueued := make(chan struct{}, 16)
+			a := &app{
+				conn:       stub,
+				sessionCtx: ctx,
+				now:        now,
+				section:    sectionStats,
+				post: func(fn func()) {
+					posted <- fn
+					enqueued <- struct{}{}
+				},
+			}
+			p := &readStatsPage{
+				rng:      readstats.Week,
+				period:   readstats.Current(readstats.Week, now, book.First()),
+				placed:   true,
+				book:     book,
+				timed:    true,
+				loadedAt: now,
+			}
+			a.stats = p
+
+			k := p.key()
+			a.loadStatsSlice(p)
+			select {
+			case <-started1:
+			case <-time.After(time.Second):
+				t.Fatal("first ReadingStats did not start")
+			}
+			sl1 := p.slices[k]
+			if sl1 == nil {
+				t.Fatal("expected initial slice sl1")
+			}
+
+			// Cancel sl1 (e.g. leaving stats page) and wait until its UI callback is queued,
+			// but do NOT drain it yet.
+			p.cancelSlice()
+			select {
+			case <-enqueued:
+			case <-time.After(time.Second):
+				t.Fatal("stale canceled callback was not enqueued")
+			}
+
+			// Immediately re-enter the same period before sl1's callback runs.
+			a.openStats()
+			select {
+			case <-started2:
+			case <-time.After(time.Second):
+				close(release2)
+				t.Fatal("second ReadingStats did not start on re-enter")
+			}
+			sl2 := p.slices[k]
+			if sl2 == nil || sl2 == sl1 {
+				close(release2)
+				t.Fatalf("expected replacement slice sl2 on key %v, got %p (sl1=%p)", k, sl2, sl1)
+			}
+
+			// Run sl1's stale UI callback BEFORE sl2 finishes: it must not delete sl2.
+			fn1 := <-posted
+			fn1()
+			if p.slices[k] != sl2 {
+				close(release2)
+				t.Fatalf("stale callback deleted replacement slice: p.slices[%v]=%p, want %p", k, p.slices[k], sl2)
+			}
+			if !sl2.loading || sl2.err != nil {
+				close(release2)
+				t.Fatalf("replacement slice disturbed by stale callback: loading=%v err=%v", sl2.loading, sl2.err)
+			}
+
+			// Now let sl2 finish and verify it commits cleanly as loaded=true.
+			close(release2)
+			waitPostedUntil(t, posted, "reentered slice loaded", func() bool {
+				return sl2.loaded && !sl2.loading
+			})
+			if p.slices[k] != sl2 {
+				t.Fatalf("expected p.slices[%v]=sl2 after load, got %p", k, p.slices[k])
+			}
+			if sl2.err != nil || len(sl2.top) != 1 || sl2.top[0].m.title != "Reentered Work" {
+				t.Fatalf("unexpected reentered slice state: err=%v top=%+v", sl2.err, sl2.top)
+			}
+		})
+	}
+}
+
 // Canceling fillStatsSlice aborts worker fan-out and never marks the slice filled=true;
 // returning to the slice resumes fillStatsSlice cleanly.
 func TestStatsFillSliceCancelNeverMarksFilled(t *testing.T) {
