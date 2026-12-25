@@ -267,7 +267,7 @@ func (a *app) catchUp() {
 			was := a.job != nil && a.job.running
 			a.jobChanged(jobOf(j))
 			// Let running checks finish normally and do not repeat completion already handled by jobChanged.
-			if u := a.updates; u != nil && !was && !j.Running && at != u.lastCheck {
+			if u := a.updates; u != nil && !was && !j.Running && at != u.feedCheck {
 				a.roundEnded()
 			}
 		}

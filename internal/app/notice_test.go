@@ -176,6 +176,32 @@ func TestChapterNoticeQuietWhenFocusedOrOff(t *testing.T) {
 	h.until("reminder", func() bool { return len(*sent) == 1 })
 }
 
+// A check that finishes while the first list and check time are loading must not count as shown unless the list includes its chapters.
+func TestChapterNoticeCheckTimeNeverOutrunsList(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters = 3, 5
+	h.fake.Now = testerNow(h.tt)
+	release := h.fake.Hold("LastUpdate")
+	defer release()
+	h.connect()
+	h.until("check time requested", func() bool {
+		waiting, _ := h.fake.Held("LastUpdate")
+		return waiting == 1 && len(h.a.mangas) == 3
+	})
+	// Give a list requested alongside the check time the chance to arrive without the new chapter.
+	for range 25 {
+		time.Sleep(2 * time.Millisecond)
+		h.drain("view", func() bool { return true })
+	}
+	h.fake.NewChapter(apitest.ChapterID(3, 1))
+	release()
+	h.until("check time", func() bool { return h.a.updates.lastCheck > 0 })
+	h.a.catchUp()
+	h.until("new chapter listed", func() bool {
+		return slices.ContainsFunc(h.a.updates.rows, func(r update) bool { return r.id == apitest.ChapterID(3, 1) })
+	})
+}
+
 func TestChapterNoticeBaselineResetsOnNewServer(t *testing.T) {
 	h, sent := noticeHarness(t, 3)
 	old := h.a.cfg.NoticeSince

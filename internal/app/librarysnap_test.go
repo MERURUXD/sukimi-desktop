@@ -17,11 +17,9 @@ func snapHarness(t *testing.T, auth string) *harness {
 	return h
 }
 
-// useSnaps creates a temporary snapshot directory. Before deleting it, wait for queued writes with a Load behind them.
+// useSnaps creates a temporary snapshot directory. stopApp waits for queued writes before it is deleted.
 func (h *harness) useSnaps() {
-	snaps := openSnaps(h.t.TempDir())
-	h.a.snaps = snaps
-	h.t.Cleanup(func() { snaps.Load("", backend.Account{}, "", new(any)) })
+	h.a.snaps = openSnaps(h.t.TempDir())
 }
 
 func (h *harness) snapSaved() bool {

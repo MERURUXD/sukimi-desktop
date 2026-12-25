@@ -50,6 +50,7 @@ type updates struct {
 	gen       int
 	lastCheck int64 // Unix seconds; zero means unknown.
 	checkGen  int   // Only the last dispatched "last checked" request may update the timestamp.
+	feedCheck int64 // Check time read before requesting the applied list, so the list includes that check; catchUp compares against it.
 	opening   int
 	list      legacyListState
 	lines     []feedLine
@@ -185,8 +186,7 @@ func (a *app) jobChanged(j updateJob) {
 
 func (a *app) roundEnded() {
 	if u := a.updates; u != nil {
-		a.loadUpdates(u, false, max(updatesPage, u.raw))
-		a.loadLastCheck(u)
+		a.loadCheckedUpdates(u, max(updatesPage, u.raw))
 	}
 	a.loadLibrary()
 	a.homeStale()
@@ -252,9 +252,8 @@ func (a *app) openUpdates() *updates {
 		return "foot"
 	}
 	a.updates = u
-	a.loadUpdates(u, false, updatesPage)
+	a.loadCheckedUpdates(u, updatesPage)
 	a.showUpdatesSnap(u)
-	a.loadLastCheck(u)
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		j, err := s.UpdateStatus(ctx)
@@ -269,6 +268,16 @@ func (a *app) openUpdates() *updates {
 
 // loadUpdates fetches limit rows from the start when next is false, or continues from the saved cursor.
 func (a *app) loadUpdates(u *updates, next bool, limit int) {
+	a.fetchUpdates(u, next, limit, false)
+}
+
+// loadCheckedUpdates reloads the list together with the last check time. Read the time first: requested side by side, it could belong to a check
+// that finished after the list was read, and catchUp would then take that check as already shown and never announce its chapters.
+func (a *app) loadCheckedUpdates(u *updates, limit int) {
+	a.fetchUpdates(u, false, limit, true)
+}
+
+func (a *app) fetchUpdates(u *updates, next bool, limit int, withCheck bool) {
 	if !next {
 		u.gen++
 		u.stale = false
@@ -280,9 +289,24 @@ func (a *app) loadUpdates(u *updates, next bool, limit int) {
 	if next {
 		cursor = u.next
 	}
+	if withCheck {
+		u.checkGen++
+	}
+	checkGen := u.checkGen
 	a.later(func() func() {
+		var at int64
+		checked := false
+		if withCheck {
+			// The list is still useful without the time, so a failure here does not stop it.
+			var checkErr error
+			at, checkErr = s.LastUpdate(ctx)
+			checked = checkErr == nil
+		}
 		page, err := s.Updates(ctx, backend.UpdatesQuery{Cursor: cursor, Limit: limit})
 		return func() {
+			if checked && checkGen == u.checkGen {
+				u.lastCheck = at
+			}
 			if gen != u.gen {
 				return
 			}
@@ -294,6 +318,9 @@ func (a *app) loadUpdates(u *updates, next bool, limit int) {
 			}
 			u.err = nil
 			u.errNext = false
+			if checked {
+				u.feedCheck = at
+			}
 			var rows []update
 			var newest int64
 			for _, n := range page.Items {
@@ -335,20 +362,6 @@ func (a *app) updatesDownloadsChanged() {
 	} else {
 		u.stale = true
 	}
-}
-
-func (a *app) loadLastCheck(u *updates) {
-	u.checkGen++
-	gen := u.checkGen
-	s, ctx := a.conn, a.sessionCtx
-	a.later(func() func() {
-		at, err := s.LastUpdate(ctx)
-		return func() {
-			if err == nil && gen == u.checkGen {
-				u.lastCheck = at
-			}
-		}
-	})
 }
 
 func (a *app) checkUpdates() {
