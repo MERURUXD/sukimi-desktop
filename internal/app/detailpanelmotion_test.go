@@ -100,6 +100,8 @@ func TestBookmarkThumbFlight(t *testing.T) {
 		d.chapters[i].pages = 20
 		d.chapters[i].pageMarks = []int{3}
 	}
+	// Unclassified works stay blurred, and blurred thumbnails do not fly.
+	h.until("cover classification", func() bool { return !h.a.nsfwBlurred(d.m) })
 	marks := h.a.detailPageBookmarks(d)
 	if len(marks) != 2 {
 		t.Fatalf("got %d bookmarks", len(marks))
@@ -119,7 +121,8 @@ func TestBookmarkThumbFlight(t *testing.T) {
 	if src.previews == nil || len(*src.previews) != 2 {
 		t.Fatal("missing preview tiles")
 	}
-	for range 5 {
+	// Early on, the panel's own cards are still nearly transparent.
+	for range 2 {
 		h.tt.Advance(20 * time.Millisecond)
 	}
 	mid := h.tt.Image()
@@ -154,18 +157,21 @@ func TestBookmarkThumbFlight(t *testing.T) {
 		h.tt.Advance(20 * time.Millisecond)
 	}
 	closing := h.tt.Image()
-	// A second-row thumbnail should still be moving above the fading panel.
-	visible := 0
-	for y := int(start.Y + start.H); y < int(end.Bounds.Y+end.Bounds.H); y++ {
-		for x := int(end.Bounds.X); x < int(end.Bounds.X+end.Bounds.W); x++ {
+	// The leaving panel is squashed towards the strip cell, but a thumbnail on its way back keeps its proportions.
+	var box image.Rectangle
+	for y := range closing.Rect.Dy() {
+		for x := range closing.Rect.Dx() {
 			c := closing.RGBAAt(x, y)
-			if int(c.G)-int(c.R) > 80 {
-				visible++
+			if int(c.G)-int(c.R) > 40 {
+				box = box.Union(image.Rect(x, y, x+1, y+1))
 			}
 		}
 	}
-	if visible < 500 {
-		t.Errorf("second thumbnail vanished on close: %d pixels", visible)
+	if box.Dx() < 40 {
+		t.Fatalf("second thumbnail vanished on close: %v", box)
+	}
+	if k := float32(box.Dx()) / float32(box.Dy()); k < 0.65 || k > 0.9 {
+		t.Errorf("second thumbnail squashed with the panel on close: %v, ratio %v", box, k)
 	}
 	h.settle()
 	if d.bookmarksSheet || !h.tt.HasText(zh.DetailBookmarksLabel()) {
