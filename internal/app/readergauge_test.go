@@ -61,6 +61,40 @@ func TestGaugeFollowsStripWidth(t *testing.T) {
 	}
 }
 
+// The readout and app-wide notices share the bottom center, and notices draw above the reader.
+func TestGaugeStaysClearOfNotices(t *testing.T) {
+	h, _ := swipeReader(t, "ltr")
+	const first, second = "虚构通知甲", "虚构通知乙"
+	bounds := func(text string) ui.Rect {
+		t.Helper()
+		n, ok := h.tt.Find(text)
+		if !ok {
+			t.Fatalf("%q is not shown: %q", text, h.tt.Texts())
+		}
+		return n
+	}
+	clear := func(when string, notices ...string) {
+		t.Helper()
+		g := bounds(zh.ReaderZoomPercent(150))
+		for _, n := range notices {
+			if b := bounds(n); b.Y+b.H > g.Y+g.H/2-gaugeH/2 { // g is the text inside the readout's pill.
+				t.Errorf("%s: notice %q at %v covers the zoom at %v", when, n, b, g)
+			}
+		}
+	}
+	h.a.sayFor(first, time.Minute)
+	h.a.sayFor(second, time.Minute)
+	h.tt.Advance(time.Second)
+	h.tt.Pinch(swipeAt, 1.5)
+	h.tt.Advance(gaugeStay * 3 / 4)
+	clear("zooming under notices", first, second)
+	h.tt.Advance(gaugeStay + time.Second)
+	const high = 700 // The harness window.
+	if b, want := bounds(second), high-max(h.a.bottomFloor(), 8)-12; b.Y+b.H != want {
+		t.Errorf("after the zoom the notice ends at %v, want %v", b.Y+b.H, want)
+	}
+}
+
 // SUKIMI_GAUGE_VIDEO names a directory to record pinching in to the limit and back out. It needs ffmpeg.
 func TestGaugeVideo(t *testing.T) {
 	dir := os.Getenv("SUKIMI_GAUGE_VIDEO")

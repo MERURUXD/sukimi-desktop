@@ -12,6 +12,11 @@ import (
 // gaugeStay is how long the readout stays after the last pinch or modifier-wheel step; neither reports its end.
 const gaugeStay = 900 * time.Millisecond
 
+const (
+	gaugeH   = 32
+	gaugeGap = 8 // Between the readout and a notice above it.
+)
+
 // zoomGauge drives the brief readout of the paged zoom or the strip width while the user changes it.
 type zoomGauge struct {
 	seq   uint64 // Increments on each step so the readout restarts its timer.
@@ -21,6 +26,17 @@ type zoomGauge struct {
 
 func (r *reader) noteGauge(before, after float64) {
 	r.gauge = zoomGauge{seq: r.gauge.seq + 1, on: true, limit: before == after}
+}
+
+func (r *reader) gaugeShown() bool { return r.gauge.on && r.end == nil }
+
+// gaugeRoom is the extra height notices leave for the readout, which sits where they normally do.
+// It is not part of bottomFloor because the readout itself is placed on that floor.
+func (a *app) gaugeRoom() float32 {
+	if a.screen == screenReader && a.reader != nil && a.reader.gaugeShown() {
+		return gaugeH + gaugeGap
+	}
+	return 0
 }
 
 // gaugeView shows the current value above the bottom bar. Changes made elsewhere, such as the settings slider or a double-click, do not show it.
@@ -43,7 +59,7 @@ func (a *app) gaugeView(r *reader) {
 	})
 	ui.OnCleanup(stop)
 
-	ui.Show(live(func() bool { return r.gauge.on && r.end == nil }), func() {
+	ui.Show(live(r.gaugeShown), func() {
 		bump := ui.NewAnimated(1, ui.Snappy)
 		ui.Watch(live(func() bool { return r.gauge.limit }), func(on, _ bool) {
 			if on {
@@ -57,7 +73,7 @@ func (a *app) gaugeView(r *reader) {
 			ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 150 * time.Millisecond}}),
 		).IgnoreInput(true).AccessHidden(true).Children(func() {
 			navGlass(ui.Box()).Style(
-				style.Height(32), style.Padding(0, 14), style.Radius(16), style.Align(style.Center), style.Justify(style.Center),
+				style.Height(gaugeH), style.Padding(0, 14), style.Radius(gaugeH/2), style.Align(style.Center), style.Justify(style.Center),
 				ui.LivePose(ui.AnimatedPose{Scale: bump}),
 			).Children(func() {
 				ui.Text(live(func() string {

@@ -173,6 +173,7 @@ func (a *app) toastView() {
 		}
 	})
 
+	gauge := live(a.gaugeRoom)
 	ui.ToastViewportBase(func(v ui.Element) {
 		// Keep a fixed, window-sized viewport so old rows can move smoothly. Empty regions must pass input through.
 		// MyGo's toast layer is above other overlays. Give open menus room so lower menu items stay clickable.
@@ -192,7 +193,7 @@ func (a *app) toastView() {
 				}
 				return edge
 			})),
-			s.PaddingBottom(func() float32 { return max(a.bottomFloor(), 8) + 12 }),
+			s.PaddingBottom(func() float32 { return max(a.bottomFloor(), 8) + 12 + gauge() }),
 			s.Align(s.Center), s.Gap(8),
 		)
 	}, func(p ui.ToastParts) {
