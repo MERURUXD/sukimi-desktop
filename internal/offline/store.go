@@ -1413,8 +1413,7 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 		return
 	}
 
-	// The chapter was deleted since, by a version that does not know the record, or
-	// earlier recovery found no usable copy and a later write unlisted it.
+	// The chapter was deleted since, by a version that does not know the record.
 	ci := slices.IndexFunc(m.Chapters, func(ch Chapter) bool { return ch.ID == id })
 	if ci < 0 || !m.Chapters[ci].Saved() {
 		_ = s.discardOverwrite(final, trash)
@@ -1422,11 +1421,13 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 	}
 
 	// Invalid record: change nothing it describes. Clean up only while c<id> exists.
-	// Without c<id> no other file can be verified; they go once the chapter is unlisted.
+	// Otherwise keep the copies beside it, which cannot be verified, until the chapter is saved again.
 	var txn chapterOverwriteTxn
 	if err := readJSON(txnPath, &txn); err != nil || !txn.valid(id) {
 		if hasFinal {
 			_ = s.discardOverwrite(final, trash)
+		} else {
+			s.markUnsettled(id)
 		}
 		return
 	}
@@ -1459,18 +1460,6 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 	}
 
 	switch {
-	case hasFinal && curErr != nil:
-		// c<id> is damaged or holds unexpected files. If manga.json already lists B, no older version
-		// has written here since, so a verified B may replace it. Otherwise leave c<id> as it was.
-		c := m.Chapters[ci]
-		listsB := c.Pages == txn.Pages && c.Bytes == txn.Bytes && c.SavedAt == txn.SavedAt
-		if !nextIsB || !listsB {
-			_ = s.discardOverwrite(final, trash)
-		} else if swapOverwrite(final, trash) == nil {
-			settleB()
-		} else if _, err := os.Lstat(final); err != nil {
-			s.markUnsettled(id)
-		}
 	case hasFinal && isB(cur, nil):
 		settleB()
 	case hasFinal && cur.sum == txn.PreDigest && nextIsB:
@@ -1486,26 +1475,58 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 			_ = s.discardOverwrite(final, trash)
 		}
 	case hasFinal:
-		_ = s.discardOverwrite(final, trash)
+		// Either a third content, or a damaged copy. A verified B is better than an incomplete chapter.
+		if curErr != nil && nextIsB {
+			if swapOverwrite(final, trash) == nil {
+				settleB()
+			} else if _, err := os.Lstat(final); err != nil {
+				s.markUnsettled(id)
+			}
+			return
+		}
+		// Older versions sweep copies set aside when they open. If A is still there,
+		// c<id> can only be a damaged B.
+		aside, a := findAside(final, txn.PreDigest)
+		if aside == "" {
+			_ = s.discardOverwrite(final, trash)
+			return
+		}
+		damaged := trashPath(final)
+		if renameChapter(final, damaged) != nil {
+			return
+		}
+		if renameChapter(aside, final) != nil {
+			if renameChapter(damaged, final) != nil {
+				s.markUnsettled(id)
+			}
+			return
+		}
+		*trash = append(*trash, damaged)
+		if alignA(a) == nil {
+			_ = s.discardOverwrite(final, trash)
+		}
 	case nextIsB:
 		if renameChapter(nextDir, final) == nil {
 			settleB()
-		} else if a, _ := restoreAside(final, txn.PreDigest); a.sum != "" {
+		} else if a, ok := restoreAside(final, txn.PreDigest); ok {
 			_ = alignA(a)
 		} else {
 			s.markUnsettled(id)
 		}
-	case hasNext:
-		// B is damaged, for example by a power loss. Go back to A if it is still aside,
-		// otherwise the chapter counts as missing and can be saved again.
-		a, err := restoreAside(final, txn.PreDigest)
-		if err != nil {
-			s.markUnsettled(id)
-		} else if a.sum != "" && alignA(a) == nil {
-			_ = s.discardOverwrite(final, trash)
-		}
 	default:
-		_ = removeFile(txnPath)
+		// B is damaged or gone, for example after a power loss. Go back to A if it is still
+		// aside, otherwise the chapter is unavailable until it is saved again.
+		aside, a := findAside(final, txn.PreDigest)
+		switch {
+		case aside != "" && renameChapter(aside, final) == nil:
+			if alignA(a) == nil {
+				_ = s.discardOverwrite(final, trash)
+			}
+		case aside != "" || hasNext:
+			s.markUnsettled(id)
+		default:
+			_ = removeFile(txnPath)
+		}
 	}
 }
 
@@ -1514,21 +1535,24 @@ func (s *Store) markUnsettled(chapter int) {
 		s.unsettled = map[int]bool{}
 	}
 	s.unsettled[chapter] = true
+	s.missing++
 }
 
-// restoreAside puts back the copy an interrupted overwrite moved aside. Deleted
-// chapters use the same names, so accept only the exact content being replaced.
-// The digest is empty if there is no such copy, or if moving it failed.
-func restoreAside(final, digest string) (chapterDigest, error) {
+// restoreAside puts back the copy an interrupted overwrite moved aside.
+func restoreAside(final, digest string) (chapterDigest, bool) {
+	path, d := findAside(final, digest)
+	return d, path != "" && renameChapter(path, final) == nil
+}
+
+// findAside returns the copy moved aside that has the given content. Deleted
+// chapters use the same names, so only an exact match counts.
+func findAside(final, digest string) (string, chapterDigest) {
 	for _, path := range copiesAside(final) {
 		if d, err := digestChapter(path); err == nil && d.sum == digest {
-			if err := renameChapter(path, final); err != nil {
-				return chapterDigest{}, err
-			}
-			return d, nil
+			return path, d
 		}
 	}
-	return chapterDigest{}, nil
+	return "", chapterDigest{}
 }
 
 // copiesAside lists the directories moved aside from final.

@@ -336,24 +336,26 @@ func TestRecoveryKeepsOldCopyAsideWhenItCannotBeRestored(t *testing.T) {
 	wantSettled(t, final)
 }
 
-// The manifest decides whether a damaged chapter directory may be replaced by the verified new copy.
-func TestRecoveryWithDamagedChapterDirectory(t *testing.T) {
+// A verified new copy is better than a chapter directory with missing pages.
+func TestRecoveryReplacesDamagedChapterDirectory(t *testing.T) {
 	for _, manifestSaved := range []bool{false, true} {
 		root, final := interrupted(t, manifestSaved)
 		if err := os.Remove(filepath.Join(final, pageName(0))); err != nil {
 			t.Fatal(err)
 		}
-		s := open(t, root)
-		wantSettled(t, final)
-		if manifestSaved {
-			wantCopy(t, s, 200, "new")
-		} else if b, err := s.Page(71, 1); err != nil || string(b) != "keep" || s.Pages(71) != 2 {
-			t.Fatalf("Old copy was changed: page 1 = (%q, %v), %d pages", b, err, s.Pages(71))
+		restore := failRename(t, publishesNext)
+		open(t, root)
+		if !exists(final+nextMark) || !exists(final+txnMark) {
+			t.Fatal("Verified copy was dropped although it could not be moved")
 		}
+		restore()
+		wantCopy(t, open(t, root), 200, "new")
+		wantSettled(t, final)
 	}
 }
 
-func TestInvalidRecordIsRemovedOnceChapterIsUnlisted(t *testing.T) {
+// Without a readable record nothing beside the chapter can be verified, so keep it all until the chapter is saved again.
+func TestInvalidRecordKeepsCopiesUntilChapterIsSavedAgain(t *testing.T) {
 	root, final := interrupted(t, true)
 	if err := os.WriteFile(final+txnMark, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -366,9 +368,37 @@ func TestInvalidRecordIsRemovedOnceChapterIsUnlisted(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = open(t, root)
-	wantSettled(t, final)
+	if s.Has(71) || len(copiesAside(final)) != 1 || !exists(final+nextMark) {
+		t.Fatalf("Has = %v, copies aside %v, next %v", s.Has(71), copiesAside(final), exists(final+nextMark))
+	}
 	saveChapterAt(t, s, 7, 71, 400, "again")
 	wantCopy(t, open(t, root), 400, "again")
+	wantSettled(t, final)
+}
+
+// The new copy can be damaged after it was moved into place, while the old one is still aside.
+func TestRecoveryReturnsToOldCopyWhenPublishedOneIsDamaged(t *testing.T) {
+	for name, page := range map[string]string{"truncated": "ne", "empty": ""} {
+		t.Run(name, func(t *testing.T) {
+			root, final := interrupted(t, true)
+			if err := os.Rename(final, trashPath(final)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(final+nextMark, final); err != nil {
+				t.Fatal(err)
+			}
+			writePages(t, final, page)
+			restore := failRename(t, restoresAside)
+			open(t, root)
+			if len(copiesAside(final)) == 0 {
+				t.Fatal("Old copy was destroyed")
+			}
+			restore()
+			wantCopy(t, open(t, root), 0, "old", "keep")
+			wantSettled(t, final)
+			wantCopy(t, open(t, root), 0, "old", "keep")
+		})
+	}
 }
 
 // Another Store opening the directory must not settle leftovers while Commit relies on the old copy.
@@ -395,4 +425,131 @@ func TestCommitExcludesConcurrentRecovery(t *testing.T) {
 	}
 	wantCopy(t, s, 200, "new")
 	wantSettled(t, final)
+}
+
+func TestCommitClaimsFinalDuringFingerprintAgainstConcurrentOpen(t *testing.T) {
+	root, s, final := savedOld(t)
+	writePages(t, final+nextMark, "mid")
+	mustWriteOverwriteTxn(t, final, final+nextMark, final+txnMark, 71, 150)
+
+	t.Cleanup(func() { digestDir = chapterDirDigest })
+	opened := false
+	digestDir = func(dir string) (string, int, int64, error) {
+		sum, pages, n, err := chapterDirDigest(dir)
+		if dir == final && !opened {
+			opened = true
+			// Concurrent Open must not swap final while Commit is fingerprinting it.
+			_ = open(t, root)
+		}
+		return sum, pages, n, err
+	}
+	if err := stageNew(t, s, "new").Commit(200); err != nil {
+		t.Fatal(err)
+	}
+	if !opened {
+		t.Fatal("Concurrent Open hook did not run during final fingerprinting")
+	}
+	wantCopy(t, s, 200, "new")
+	wantSettled(t, final)
+	digestDir = chapterDirDigest
+	wantCopy(t, open(t, root), 200, "new")
+}
+
+func TestRecoveryMarksInvalidTxnWithoutFinalUnsettled(t *testing.T) {
+	root, _, final := savedOld(t)
+	if err := os.Rename(final, final+nextMark); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(final+txnMark, []byte("{corrupt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		s := open(t, root)
+		if s.Has(71) || s.Pages(71) != 0 {
+			t.Fatalf("Unsettled chapter reported as saved: has=%v pages=%d", s.Has(71), s.Pages(71))
+		}
+		if s.missing == 0 {
+			t.Fatal("Unsettled chapter was not counted in missing")
+		}
+		if !exists(filepath.Join(final+nextMark, pageName(0))) || !exists(final+txnMark) {
+			t.Fatal("Sole .next copy or invalid .txn was removed")
+		}
+		if err := s.Record(Progress{Chapter: 71, Page: 0, At: 300}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRecoveryMarksCorruptNextWithoutFinalOrAsideUnsettled(t *testing.T) {
+	root, final := interrupted(t, true)
+	if err := os.RemoveAll(final); err != nil {
+		t.Fatal(err)
+	}
+	writePages(t, final+nextMark, "bad")
+
+	for range 2 {
+		s := open(t, root)
+		if s.Has(71) || s.Pages(71) != 0 {
+			t.Fatalf("Chapter with missing final and corrupt .next reported as saved: has=%v pages=%d", s.Has(71), s.Pages(71))
+		}
+		if s.missing == 0 {
+			t.Fatal("Unsettled chapter was not counted in missing")
+		}
+		if !exists(filepath.Join(final+nextMark, pageName(0))) || !exists(final+txnMark) {
+			t.Fatal("Sole .next copy was destroyed after manifest write")
+		}
+		// Writing the manifest must not clear Saved() and cause the next Open to discard .next.
+		if err := s.Record(Progress{Chapter: 71, Page: 0, At: 300}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestDiscardRemovesUnsettledOverwriteArtifacts(t *testing.T) {
+	t.Run("unsettled corrupt next and retained aside", func(t *testing.T) {
+		root, final := interrupted(t, true)
+		aside := trashPath(final)
+		if err := os.Rename(final, aside); err != nil {
+			t.Fatal(err)
+		}
+		writePages(t, final+nextMark, "bad")
+		writePages(t, aside, "bad-aside")
+		// Leave the directory unsettled on Open (corrupt .next + retained aside .del + .txn).
+		s := open(t, root)
+		if s.Has(71) {
+			t.Fatal("Expected unsettled chapter")
+		}
+		if !exists(aside) || !exists(final+nextMark) || !exists(final+txnMark) {
+			t.Fatal("Expected unsettled artifacts to remain after Open")
+		}
+
+		if err := Discard(root, server, addr); err != nil {
+			t.Fatalf("Discard failed on unsettled overwrite: %v", err)
+		}
+		if exists(Dir(root, server)) {
+			left, _ := filepath.Glob(filepath.Join(Dir(root, server), "*", "*"))
+			t.Fatalf("Discard left account directory behind: %v", left)
+		}
+	})
+
+	t.Run("damaged final with verified next", func(t *testing.T) {
+		root, final := interrupted(t, false)
+		if err := os.Remove(filepath.Join(final, pageName(0))); err != nil {
+			t.Fatal(err)
+		}
+		failRename(t, publishesNext)
+		open(t, root)
+		if !exists(final+nextMark) || !exists(final+txnMark) {
+			t.Fatal("Expected verified .next and .txn to remain after Open")
+		}
+
+		if err := Discard(root, server, addr); err != nil {
+			t.Fatalf("Discard failed on damaged final with verified next: %v", err)
+		}
+		if exists(Dir(root, server)) {
+			left, _ := filepath.Glob(filepath.Join(Dir(root, server), "*", "*"))
+			t.Fatalf("Discard left account directory behind: %v", left)
+		}
+	})
 }

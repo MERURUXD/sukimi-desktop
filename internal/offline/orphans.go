@@ -64,7 +64,7 @@ func Orphans(root, addr string, current backend.Instance) ([]Orphan, error) {
 		}
 		// An interrupted Discard leaves metadata for chapters it already moved aside.
 		// Count them so the directory stays listed and removal can be retried.
-		o := Orphan{Owner: rec.Account, Chapters: st.Count() + st.missing + len(st.unsettled), Bytes: st.Usage(), Pending: len(st.Pending())}
+		o := Orphan{Owner: rec.Account, Chapters: st.Count() + st.missing, Bytes: st.Usage(), Pending: len(st.Pending())}
 		if o.Chapters > 0 || o.Pending > 0 {
 			out = append(out, o)
 		}
