@@ -162,6 +162,7 @@ func (a *app) heroCover(d *detail) ui.Element {
 	cover := heroShadow(t).on(ui.ButtonBase().Key("cover").Label(m.DetailZoomCover()).Style(
 		style.Width(coverW), style.Height(coverH), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
 	))
+	cover.Style(style.When(live(func() bool { return d.coverAway }), style.Opacity(0)))
 	cover.OnHover(hov.Set)
 	cover.Children(func() {
 		ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
@@ -213,11 +214,8 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	white := style.Hex("#ffffff")
-	ui.Watch(live(func() bool { return d.zoom }), func(open, _ bool) {
-		if !open {
-			d.full = nil
-		}
-	})
+	big := ui.NewSignal(ui.Rect{})
+	a.coverZoomPicture(d, big)
 	openDialog(&d.zoom, func(backdrop, panel ui.Element) {
 		// The scrim is dark in both themes, so the controls on it are too.
 		theme := darkTheme
@@ -229,7 +227,16 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 				b.Style(style.Background(style.RGBA(255, 255, 255, 0.14)))
 			}
 		}
-		sheetEnter(backdrop, panel, 0.72)
+		// The scrim and the cover come from coverZoomPicture; only the controls fade here.
+		if !kitPrefs().ReduceMotion {
+			shown := ui.NewAnimated(0, popInFade)
+			ui.OnFrame(func(ui.Frame) bool {
+				shown.Set(1)
+				return false
+			})
+			panel.Style(style.Opacity(shown.Get))
+			backdrop.Style(sheetExit)
+		}
 		panel.Label(m.DetailZoomedCover())
 		ui.Themed(theme).Style(style.Background(style.Transparent), style.Gap(18), style.Align(style.Center)).Children(func() {
 			ch := func() float32 {
@@ -239,18 +246,15 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 				}
 				return max(200, min(680, h-160))
 			}
-			img := ui.Image(live(func() ui.ImageSource {
-				if d.full != nil {
-					return d.full
-				}
-				return a.cover(d.m)
-			})).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) }))
-			a.nsfwImage(img, d.m, true).Style(
+			// Room for the picture, which coverZoomPicture draws below this dialog.
+			ui.Box().Role(ui.RoleImage).Label(live(func() string { return m.DetailCoverOf(d.name()) })).Style(
 				style.Width(func() style.Length { return style.Px(ch() * 3 / 4) }),
 				style.Height(func() style.Length { return style.Px(ch()) }),
-				style.Radius(coverR),
-				style.Shadow(style.BoxShadow{X: 0, Y: 30, Blur: 80, Color: style.RGBA(0, 0, 0, 0.5)}),
-			)
+			).Draw(func(_ *ui.Painter, r ui.Rect) {
+				if r != big.Peek() {
+					c.Post(func() { big.Set(r) })
+				}
+			})
 			ui.Row().Style(style.Gap(10)).Children(func() {
 				for _, x := range []struct {
 					action coverZoomAction

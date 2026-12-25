@@ -102,6 +102,7 @@ type detail struct {
 	realURL        string
 	coverNotice    actionMessage
 	zoom           bool
+	coverAway      bool // The enlarged cover is up or on its way, so the page's own is hidden.
 	full           *ui.Bitmap
 	picking        bool
 	picked         map[int]bool // keyed by chapterLine.key.id; in a single-source list this is the chapter ID
