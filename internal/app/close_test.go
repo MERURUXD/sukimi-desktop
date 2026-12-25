@@ -947,6 +947,13 @@ func TestFinishQuitLateDoneSuccessPreservesNewerPage(t *testing.T) {
 	t.Cleanup(func() { progressDelay = oldDelay })
 	setQuitWait(t, 20*time.Millisecond)
 
+	// The server echoes the successful write as a live change, and the detail refresh it triggers rightly shows page 1.
+	// Let earlier changes settle, then hold back later ones so that only Done could move lastPage.
+	h.until("earlier live changes settled", func() bool { return !h.a.changes.armed && !d.refreshing })
+	oldChangeDelay := changeDelay
+	changeDelay = time.Hour
+	t.Cleanup(func() { changeDelay = oldChangeDelay })
+
 	f := &fakeShell{}
 	f.install(h.a)
 	owner := st.Owner()
