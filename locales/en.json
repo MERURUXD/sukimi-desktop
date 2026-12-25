@@ -1674,6 +1674,7 @@
   "readerUpscaleStatusTooLarge": "Image too large; using crisp scaling",
   "readerWarmth": "Warmth",
   "readerWidthPercent": "Width {percent}%",
+  "readerZoomPercent": "Zoom {percent}%",
   "settingsAutoDownloadGroup": "Automatic downloads",
   "settingsBackTo": "Back to {tab}",
   "settingsConfigSaveFailed": "Couldn't save settings on this computer: {detail}",
