@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -495,4 +496,373 @@ func TestMigrationPreviewCountsTracksForNewTargetSites(t *testing.T) {
 	if m.preview.tracks == 0 {
 		t.Fatalf("the original has a link for a tracker absent from the destination, but preview found nothing to copy: %d", m.preview.tracks)
 	}
+}
+
+type shikiMigrationStubConn struct {
+	backend.Conn
+	backend.Works
+	books          map[int]backend.MigrationBook
+	meta           map[string]string
+	linkedWorks    map[int]backend.Work
+	migrateErr     error
+	serverMarks    bool
+	serverMarksErr error
+	metaReadErr    error
+	metaDeleteErr  error
+	metaReads      int
+	metaWrites     int
+	metaDeletes    int
+	migrateCalls   int
+	lastMigrateOpt backend.MigrateOptions
+}
+
+var (
+	_ backend.Works          = (*shikiMigrationStubConn)(nil)
+	_ backend.MigrationMarks = (*shikiMigrationStubConn)(nil)
+)
+
+func (s *shikiMigrationStubConn) MigratesAll() bool { return true }
+
+func (s *shikiMigrationStubConn) ServerMigratesMarks(context.Context) (bool, error) {
+	if s.serverMarksErr != nil {
+		return false, s.serverMarksErr
+	}
+	return s.serverMarks, nil
+}
+
+func (s *shikiMigrationStubConn) MigrationBook(_ context.Context, id int, _ bool) (backend.MigrationBook, error) {
+	b, ok := s.books[id]
+	if !ok {
+		return backend.MigrationBook{}, backend.ErrNotFound
+	}
+	return b, nil
+}
+
+func (s *shikiMigrationStubConn) Library(_ context.Context) (backend.Library, error) {
+	var out backend.Library
+	for _, b := range s.books {
+		if b.InLibrary {
+			out.Manga = append(out.Manga, backend.Manga{ID: b.ID, Title: b.Title, InLibrary: true})
+		}
+	}
+	return out, nil
+}
+
+func (s *shikiMigrationStubConn) GlobalMetaKeys(_ context.Context, keys []string) (map[string]string, error) {
+	s.metaReads++
+	if s.metaReadErr != nil {
+		return nil, s.metaReadErr
+	}
+	out := make(map[string]string, len(keys))
+	for _, k := range keys {
+		if v, ok := s.meta[k]; ok {
+			out[k] = v
+		}
+	}
+	return out, nil
+}
+
+func (s *shikiMigrationStubConn) SetGlobalMeta(_ context.Context, entries []backend.MetaEntry) error {
+	s.metaWrites++
+	if s.meta == nil {
+		s.meta = map[string]string{}
+	}
+	for _, e := range entries {
+		s.meta[e.Key] = e.Value
+	}
+	return nil
+}
+
+func (s *shikiMigrationStubConn) DeleteGlobalMeta(_ context.Context, keys []string) error {
+	s.metaDeletes++
+	if s.metaDeleteErr != nil {
+		return s.metaDeleteErr
+	}
+	for _, k := range keys {
+		delete(s.meta, k)
+	}
+	return nil
+}
+
+func (s *shikiMigrationStubConn) WorkForManga(_ context.Context, mangaID int) (backend.Work, error) {
+	if w, ok := s.linkedWorks[mangaID]; ok {
+		return w, nil
+	}
+	return backend.Work{}, backend.ErrNotFound
+}
+
+func (s *shikiMigrationStubConn) Migrate(_ context.Context, from, to int, opts backend.MigrateOptions, step func(backend.MigrateStep)) (backend.MigrateResult, error) {
+	s.migrateCalls++
+	s.lastMigrateOpt = opts
+	step(backend.MigrateAddTarget)
+	out := backend.MigrateResult{Attempted: true, RemoveAttempted: !opts.KeepOld}
+	if s.migrateErr != nil {
+		return out, s.migrateErr
+	}
+	dst := s.books[to]
+	dst.InLibrary = true
+	s.books[to] = dst
+	if !opts.KeepOld {
+		src := s.books[from]
+		src.InLibrary = false
+		s.books[from] = src
+		out.Removed = true
+	}
+	out.TracksAttempted = true
+	return out, nil
+}
+
+func newShikiMigrationStub() *shikiMigrationStubConn {
+	return &shikiMigrationStubConn{
+		serverMarks: true,
+		books: map[int]backend.MigrationBook{
+			101: {ID: 101, Title: "虚构源作", InLibrary: true, SourceID: "10", SourceName: "虚构源甲", SourceInstalled: true},
+			202: {ID: 202, Title: "虚构目标", InLibrary: false, SourceID: "20", SourceName: "虚构源乙", SourceInstalled: true},
+		},
+		meta: map[string]string{
+			marks.PersonalKey(marks.Later, 101):    "1000",
+			marks.PersonalKey(marks.Favorite, 101): "1000",
+			marks.PersonalKey(marks.Tags, 101):     `{"add":["Action"],"hide":[]}`,
+			marks.PersonalKey(marks.NSFW, 101):     "0",
+			marks.PersonalKey(marks.NSFW, 202):     "1",
+		},
+	}
+}
+
+func TestShikiMigrationSkipsClientMarkPrewriteAndPreservesRollback(t *testing.T) {
+	pair := migrationPair{from: 101, to: 202}
+
+	t.Run("failure does not prewrite or corrupt target marks and retries cleanly", func(t *testing.T) {
+		stub := newShikiMigrationStub()
+		stub.migrateErr = &backend.ServerError{Kind: backend.ErrRejected, Detail: "bad request"}
+
+		res := executeMigration(t.Context(), stub, pair, defaultMigrationOptions(), func(migrationText) {})
+		if res.err == nil {
+			t.Fatal("expected migration error")
+		}
+		if stub.metaReads != 0 || stub.metaWrites != 0 || stub.metaDeletes != 0 {
+			t.Fatalf("MigratesAll failure touched global meta: reads=%d writes=%d deletes=%d",
+				stub.metaReads, stub.metaWrites, stub.metaDeletes)
+		}
+		if res.cleanupKeys != nil || res.marks != nil {
+			t.Fatalf("expected nil cleanupKeys and marks; got cleanupKeys=%v marks=%v", res.cleanupKeys, res.marks)
+		}
+		if got := stub.meta[marks.PersonalKey(marks.NSFW, 202)]; got != "1" {
+			t.Fatalf("target manual NSFW 1 was overwritten: got %q", got)
+		}
+		for _, feature := range []string{marks.Later, marks.Favorite, marks.Tags} {
+			if _, ok := stub.meta[marks.PersonalKey(feature, 202)]; ok {
+				t.Fatalf("failed migration left orphaned %s mark on target", feature)
+			}
+		}
+
+		var rec migrationRecovery
+		rec.record(res)
+		if rec.sourceRemoved || rec.removeAttempted || rec.cleanupKeys != nil {
+			t.Fatalf("failed Shiki migration should retry executeMigration, not cleanup: %+v", rec)
+		}
+
+		// Retry after clearing server error should succeed without client meta writes or deletes.
+		stub.migrateErr = nil
+		retryRes := executeMigration(t.Context(), stub, pair, defaultMigrationOptions(), func(migrationText) {})
+		if retryRes.err != nil {
+			t.Fatalf("retry failed: %v", retryRes.err)
+		}
+		if stub.migrateCalls != 2 {
+			t.Fatalf("expected 2 Migrate calls across failure + retry; got %d", stub.migrateCalls)
+		}
+		if stub.metaReads != 0 || stub.metaWrites != 0 || stub.metaDeletes != 0 {
+			t.Fatalf("MigratesAll retry touched global meta: reads=%d writes=%d deletes=%d",
+				stub.metaReads, stub.metaWrites, stub.metaDeletes)
+		}
+		if retryRes.cleanupKeys != nil || retryRes.marks != nil {
+			t.Fatalf("expected nil cleanupKeys and marks on retry; got cleanupKeys=%v marks=%v",
+				retryRes.cleanupKeys, retryRes.marks)
+		}
+	})
+
+	t.Run("success with keepOld skips client mark writes and deletes", func(t *testing.T) {
+		stub := newShikiMigrationStub()
+		opts := defaultMigrationOptions()
+		opts.keepOld = true
+
+		res := executeMigration(t.Context(), stub, pair, opts, func(migrationText) {})
+		if res.err != nil {
+			t.Fatalf("keepOld migration failed: %v", res.err)
+		}
+		if stub.metaReads != 0 || stub.metaWrites != 0 || stub.metaDeletes != 0 {
+			t.Fatalf("MigratesAll keepOld touched global meta: reads=%d writes=%d deletes=%d",
+				stub.metaReads, stub.metaWrites, stub.metaDeletes)
+		}
+		if !stub.lastMigrateOpt.KeepOld {
+			t.Fatal("expected KeepOld=true passed to backend Migrate")
+		}
+	})
+
+	t.Run("linked work pre-check still rejects before Migrate", func(t *testing.T) {
+		for _, linkedID := range []int{pair.from, pair.to} {
+			stub := newShikiMigrationStub()
+			stub.linkedWorks = map[int]backend.Work{linkedID: {ID: 77}}
+
+			res := executeMigration(t.Context(), stub, pair, defaultMigrationOptions(), func(migrationText) {})
+			if !errors.Is(res.err, backend.ErrRejected) {
+				t.Fatalf("linked manga %d: got err=%v; want ErrRejected", linkedID, res.err)
+			}
+			if stub.migrateCalls != 0 {
+				t.Fatalf("linked manga %d should be rejected before Migrate; got %d calls", linkedID, stub.migrateCalls)
+			}
+			if stub.metaReads != 0 || stub.metaWrites != 0 || stub.metaDeletes != 0 {
+				t.Fatalf("linked manga %d touched global meta: reads=%d writes=%d deletes=%d",
+					linkedID, stub.metaReads, stub.metaWrites, stub.metaDeletes)
+			}
+		}
+	})
+
+	t.Run("older server without mark migration keeps client write and cleanup", func(t *testing.T) {
+		stub := newShikiMigrationStub()
+		stub.serverMarks = false
+
+		res := executeMigration(t.Context(), stub, pair, defaultMigrationOptions(), func(migrationText) {})
+		if res.err != nil {
+			t.Fatalf("legacy Shiki migration failed: %v", res.err)
+		}
+		if stub.metaReads != 1 || stub.metaWrites == 0 || stub.metaDeletes != 1 {
+			t.Fatalf("expected client mark read/write/cleanup on older server; got reads=%d writes=%d deletes=%d",
+				stub.metaReads, stub.metaWrites, stub.metaDeletes)
+		}
+		if got := stub.meta[marks.PersonalKey(marks.NSFW, 202)]; got != "1" {
+			t.Fatalf("target manual NSFW 1 should be preserved: got %q", got)
+		}
+		for _, feature := range []string{marks.Later, marks.Favorite, marks.Tags} {
+			if stub.meta[marks.PersonalKey(feature, 202)] == "" {
+				t.Fatalf("expected %s mark written to target on older server", feature)
+			}
+			if _, ok := stub.meta[marks.PersonalKey(feature, 101)]; ok {
+				t.Fatalf("expected %s mark cleaned from source on older server", feature)
+			}
+		}
+	})
+
+	t.Run("API level check failure stops migration before Migrate", func(t *testing.T) {
+		stub := newShikiMigrationStub()
+		stub.serverMarksErr = errors.New("info unavailable")
+
+		res := executeMigration(t.Context(), stub, pair, defaultMigrationOptions(), func(migrationText) {})
+		if res.err == nil {
+			t.Fatal("expected error when ServerMigratesMarks fails")
+		}
+		if stub.migrateCalls != 0 {
+			t.Fatalf("Migrate should not run when API level check fails; got %d calls", stub.migrateCalls)
+		}
+		if stub.metaReads != 0 || stub.metaWrites != 0 || stub.metaDeletes != 0 {
+			t.Fatalf("failed API level check should not touch meta: reads=%d writes=%d deletes=%d",
+				stub.metaReads, stub.metaWrites, stub.metaDeletes)
+		}
+	})
+
+	t.Run("cleanup retry deletes residual source marks even after server upgrades to serverMarks=true", func(t *testing.T) {
+		stub := newShikiMigrationStub()
+		stub.serverMarks = false
+		stub.metaDeleteErr = errors.New("temporary delete failure")
+
+		first := executeMigration(t.Context(), stub, pair, defaultMigrationOptions(), func(migrationText) {})
+		if first.err == nil {
+			t.Fatal("expected cleanup error on first migration")
+		}
+		var rec migrationRecovery
+		rec.record(first)
+		if !rec.sourceRemoved || len(rec.cleanupKeys) == 0 {
+			t.Fatalf("expected recovery state with sourceRemoved and cleanupKeys; got %+v", rec)
+		}
+		for _, feature := range []string{marks.Later, marks.Favorite, marks.Tags} {
+			if _, ok := stub.meta[marks.PersonalKey(feature, 101)]; !ok {
+				t.Fatalf("expected residual source %s mark before cleanup retry", feature)
+			}
+		}
+		wantTarget := map[string]string{
+			marks.PersonalKey(marks.Later, 202):    stub.meta[marks.PersonalKey(marks.Later, 202)],
+			marks.PersonalKey(marks.Favorite, 202): stub.meta[marks.PersonalKey(marks.Favorite, 202)],
+			marks.PersonalKey(marks.Tags, 202):     stub.meta[marks.PersonalKey(marks.Tags, 202)],
+			marks.PersonalKey(marks.NSFW, 202):     stub.meta[marks.PersonalKey(marks.NSFW, 202)],
+		}
+
+		// Simulate server upgrading to API level >= 25 before the user retries cleanup.
+		stub.serverMarks = true
+		stub.metaDeleteErr = nil
+		writesBefore := stub.metaWrites
+		deletesBefore := stub.metaDeletes
+
+		cleanup := executeMigrationCleanup(t.Context(), stub, pair, rec.cleanupKeys, func(migrationText) {})
+		if cleanup.err != nil {
+			t.Fatalf("cleanup retry failed: %v", cleanup.err)
+		}
+		if stub.metaDeletes != deletesBefore+1 {
+			t.Fatalf("expected DeleteGlobalMeta called on cleanup retry; got %d -> %d", deletesBefore, stub.metaDeletes)
+		}
+		if stub.metaWrites != writesBefore {
+			t.Fatalf("cleanup retry should not write marks; got %d -> %d", writesBefore, stub.metaWrites)
+		}
+		for _, feature := range []string{marks.Later, marks.Favorite, marks.Tags} {
+			if _, ok := stub.meta[marks.PersonalKey(feature, 101)]; ok {
+				t.Fatalf("residual source %s mark was not deleted after cleanup retry", feature)
+			}
+		}
+		for k, want := range wantTarget {
+			if got := stub.meta[k]; got != want {
+				t.Fatalf("target mark %s changed during cleanup retry: got %q, want %q", k, got, want)
+			}
+		}
+		rec.record(cleanup)
+		if rec.sourceRemoved || rec.cleanupKeys != nil {
+			t.Fatalf("expected recovery cleared after successful cleanup; got %+v", rec)
+		}
+	})
+
+	t.Run("cleanup retry preserves cleanupKeys when reading marks fails and skips request when keys empty", func(t *testing.T) {
+		stub := newShikiMigrationStub()
+		stub.serverMarks = false
+		stub.metaDeleteErr = errors.New("temporary delete failure")
+
+		first := executeMigration(t.Context(), stub, pair, defaultMigrationOptions(), func(migrationText) {})
+		if first.err == nil {
+			t.Fatal("expected cleanup error on first migration")
+		}
+		var rec migrationRecovery
+		rec.record(first)
+		wantKeys := slices.Clone(rec.cleanupKeys)
+		if !rec.sourceRemoved || len(wantKeys) == 0 {
+			t.Fatalf("expected recovery state with cleanupKeys; got %+v", rec)
+		}
+
+		stub.serverMarks = true
+		stub.metaDeleteErr = nil
+		stub.metaReadErr = errors.New("meta read failed")
+		deletesBefore := stub.metaDeletes
+
+		failed := executeMigrationCleanup(t.Context(), stub, pair, rec.cleanupKeys, func(migrationText) {})
+		if failed.err == nil {
+			t.Fatal("expected error when GlobalMetaKeys fails during cleanup")
+		}
+		if failed.cleanupKeys != nil {
+			t.Fatalf("expected nil result.cleanupKeys on read failure so recovery keeps prior keys; got %v", failed.cleanupKeys)
+		}
+		if stub.metaDeletes != deletesBefore {
+			t.Fatalf("cleanup should not delete when reading marks fails; got %d -> %d", deletesBefore, stub.metaDeletes)
+		}
+		rec.record(failed)
+		if !rec.sourceRemoved || !slices.Equal(rec.cleanupKeys, wantKeys) {
+			t.Fatalf("expected recovery to preserve sourceRemoved and cleanupKeys=%v; got %+v", wantKeys, rec)
+		}
+
+		// Empty keys should not issue a GlobalMetaKeys request.
+		stub.metaReadErr = nil
+		readsBefore := stub.metaReads
+		empty := executeMigrationCleanup(t.Context(), stub, pair, nil, func(migrationText) {})
+		if empty.err != nil {
+			t.Fatalf("empty cleanup failed: %v", empty.err)
+		}
+		if stub.metaReads != readsBefore {
+			t.Fatalf("empty cleanup keys should not call GlobalMetaKeys; got %d -> %d", readsBefore, stub.metaReads)
+		}
+	})
 }
