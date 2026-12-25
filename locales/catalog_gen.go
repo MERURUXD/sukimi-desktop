@@ -15671,6 +15671,18 @@ func (msgs Messages) ReaderKeepAwake() string {
 	return Catalog.Format(msgs.locale, "readerKeepAwake", nil)
 }
 
+// ReaderFirstChapter says "已经是第一话"
+// in the language the app shows.
+func ReaderFirstChapter() string {
+	return Catalog.Say("readerFirstChapter", nil)
+}
+
+// ReaderFirstChapter says "已经是第一话"
+// in the language of msgs.
+func (msgs Messages) ReaderFirstChapter() string {
+	return Catalog.Format(msgs.locale, "readerFirstChapter", nil)
+}
+
 // ReaderLastChapter says "已经是最后一话"
 // in the language the app shows.
 func ReaderLastChapter() string {

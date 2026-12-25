@@ -2408,6 +2408,7 @@
   "readerJumpToBookmark": "跳到书签第 {page} 页",
   "readerJumpToPage": "跳到第 {page} 页",
   "readerKeepAwake": "阅读时屏幕常亮",
+  "readerFirstChapter": "已经是第一话",
   "readerLastChapter": "已经是最后一话",
   "readerRouteMenu": "来源与版本",
   "readerRouteSwitchVersion": "换个版本",

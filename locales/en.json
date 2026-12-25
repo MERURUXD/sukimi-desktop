@@ -1439,6 +1439,7 @@
   "readerJumpToBookmark": "Go to bookmark on page {page}",
   "readerJumpToPage": "Go to page {page}",
   "readerKeepAwake": "Keep the screen on while reading",
+  "readerFirstChapter": "This is the first chapter.",
   "readerLastChapter": "This is the last chapter.",
   "readerRouteMenu": "Sources and versions",
   "readerRouteSwitchVersion": "Switch version",
