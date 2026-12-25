@@ -112,7 +112,7 @@ type Store struct {
 	saved map[int]int // Maps chapter ID to manga ID for stored chapters only.
 	// missing counts chapters listed on disk as saved when Open found no directory for them.
 	missing int
-	// unsettled marks chapters whose verified new copy Open could not move into place. The manifest keeps
+	// unsettled marks chapters left without a copy in place by a failed overwrite. The manifest keeps
 	// them so the next Open can retry, but they are unavailable until then.
 	unsettled map[int]bool
 	// changes counts moves of each chapter's directory so Commit can fingerprint the old copy without mu.
@@ -387,7 +387,7 @@ func (s *Store) reindex() {
 	s.saved = map[int]int{}
 	for _, m := range s.idx.Mangas {
 		for _, c := range m.Chapters {
-			if c.Saved() && !s.unsettled[c.ID] {
+			if s.available(c) {
 				s.saved[c.ID] = m.ID
 			}
 		}
@@ -681,10 +681,7 @@ func (s *Store) Page(chapter, n int) ([]byte, error) {
 
 // available reports whether a chapter is saved and its pages are in place. An
 // overwrite that could not be settled leaves the entry saved but unavailable.
-func (s *Store) available(c Chapter) bool {
-	_, ok := s.saved[c.ID]
-	return ok && c.Saved()
-}
+func (s *Store) available(c Chapter) bool { return c.Saved() && !s.unsettled[c.ID] }
 
 func (s *Store) Mangas() []Manga {
 	s.mu.Lock()
@@ -1072,6 +1069,7 @@ func (w *Writer) Commit(now int64) error {
 			if _, statErr := os.Lstat(final); statErr != nil {
 				// Neither copy is in place. The next Open settles it from the files left on disk.
 				delete(s.saved, w.chapter)
+				s.markUnsettled(w.chapter)
 				return err
 			}
 			// The old copy is still in place, for example because a page was open on Windows.
@@ -1109,6 +1107,7 @@ func (w *Writer) Commit(now int64) error {
 	}
 	*m = nextManga
 	s.saved[w.chapter] = w.manga
+	delete(s.unsettled, w.chapter)
 	if old != "" {
 		trash = append(trash, old)
 	}
@@ -1510,13 +1509,11 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 	}
 }
 
-// markUnsettled is called during Open, before the saved index is built.
 func (s *Store) markUnsettled(chapter int) {
 	if s.unsettled == nil {
 		s.unsettled = map[int]bool{}
 	}
 	s.unsettled[chapter] = true
-	s.missing++
 }
 
 // restoreAside puts back the copy an interrupted overwrite moved aside. Deleted
@@ -1651,6 +1648,7 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 				}
 				c.Pages, c.Bytes, c.SavedAt, c.DoneAt = 0, 0, 0, 0
 				delete(s.saved, c.ID)
+				delete(s.unsettled, c.ID)
 				if changed == nil {
 					changed = make(map[*Manga]bool)
 				}

@@ -187,7 +187,7 @@ func TestCommitKeepsOldCopyWhenSwapFails(t *testing.T) {
 		t.Fatal("Commit succeeded although the new copy could not be published")
 	}
 	aside, _ := filepath.Glob(final + trashMark + "*")
-	if len(aside) != 1 || s.Has(71) {
+	if len(aside) != 1 || s.Has(71) || len(s.Mangas()) != 0 {
 		t.Fatalf("Old copy aside: %v, Has = %v; want one copy, false", aside, s.Has(71))
 	}
 	restore()
