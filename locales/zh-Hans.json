@@ -3057,6 +3057,8 @@
   "settingsRestoreOpenDialogFailed": "打开对话框失败，请重试",
   "settingsRestorePersonalSettings": "同时恢复我的个人设置",
   "settingsRestorePersonalSettingsHint": "覆盖当前账号的同步、自动下载等设置",
+  "settingsRestorePreferBackup": "以备份为准",
+  "settingsRestorePreferBackupHint": "用备份里的标签、NSFW 标记和阅读设置替换现有的。不选则保留现有的，只补上没有的",
   "settingsRestorePreparing": "正在准备",
   "settingsRestoreProgressFailed": "无法读取恢复进度：{detail}（服务端可能仍在恢复）",
   "settingsRestorePrompt": "从「{name}」恢复？",
