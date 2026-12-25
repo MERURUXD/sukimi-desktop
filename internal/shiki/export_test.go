@@ -23,6 +23,13 @@ func ProbeUntimed(ctx context.Context, base string) (backend.ServerInfo, error) 
 	return probe(ctx, remote(base)())
 }
 
+// SetRetryBackoff overrides Watch's reconnect backoff for tests and returns a function that restores it.
+func SetRetryBackoff(first, max time.Duration) func() {
+	oldFirst, oldMax := retryFirst, retryMax
+	retryFirst, retryMax = first, max
+	return func() { retryFirst, retryMax = oldFirst, oldMax }
+}
+
 // SelfTracked queries a batch for direct entry bindings without checking work membership.
 func (s *Session) SelfTracked(ctx context.Context, manga []int) ([]int, error) {
 	return s.boundOf(ctx, manga, map[int]bool{})

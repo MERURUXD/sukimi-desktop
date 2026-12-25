@@ -78,12 +78,8 @@ func shikiRead(t *testing.T, c *client.Client, manga, chapter int) bool {
 // onShiki points the harness at a wrapper in front of real Shiki. h.down can still simulate a disconnect.
 func (h *harness) onShiki(s *shikitest.Server) {
 	h.t.Helper()
-	front := httptest.NewServer(h.downable(s.Shiki.Handler()))
-	h.t.Cleanup(func() {
-		s.Shiki.CloseStreams()
-		front.Close()
-	})
-	h.url = front.URL
+	h.url = startMemServer(h.t, h.downable(s.Shiki.Handler()))
+	h.t.Cleanup(s.Shiki.CloseStreams)
 }
 
 func (h *harness) shikiLogin(name, password string) {
@@ -96,8 +92,8 @@ func (h *harness) shikiLogin(name, password string) {
 func (h *harness) submitShikiLogin(name, password string) {
 	h.t.Helper()
 	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin && !h.a.busy })
-	h.typeInto(zh.AuthUsername(), name)
-	h.typeInto(zh.AuthPassword(), password)
+	h.fillInto(zh.AuthUsername(), name)
+	h.fillInto(zh.AuthPassword(), password)
 	h.clickLoginButton()
 }
 

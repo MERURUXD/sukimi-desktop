@@ -2,11 +2,8 @@ package app
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -24,22 +21,13 @@ func TestTypographyRules(t *testing.T) {
 		"groupHead":     true,
 	}
 
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
 	sectionHeadFound := false
 
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+	for _, cf := range appGoFiles(t, false) {
+		if !hasAnyNeedle(cf.src, []string{"fontSize", "FontSize", "Label", "sectionHead", "feedDayHead", "settingsGroup", "groupHead"}) {
 			continue
 		}
-		f, err := parser.ParseFile(fset, filepath.Clean(name), nil, 0)
-		if err != nil {
-			t.Fatalf("could not parse %s: %v", name, err)
-		}
+		fset, f := cf.parse(t)
 		for _, decl := range f.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
 			if !ok {

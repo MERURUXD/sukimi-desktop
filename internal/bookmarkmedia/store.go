@@ -915,7 +915,7 @@ func (s *Store) writeAtomicViaStaging(finalPath string, data []byte) error {
 		cleanup()
 		return err
 	}
-	if err := f.Sync(); err != nil {
+	if err := storage.SyncFile(f); err != nil {
 		cleanup()
 		return err
 	}
@@ -1012,7 +1012,7 @@ func (s *Store) writeUniqueFileAtomic(destDir, stem, ext string, data []byte) (s
 		_ = f.Close()
 		return "", err
 	}
-	if err := f.Sync(); err != nil {
+	if err := storage.SyncFile(f); err != nil {
 		_ = f.Close()
 		return "", err
 	}

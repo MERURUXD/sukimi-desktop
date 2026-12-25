@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
@@ -20,6 +21,7 @@ import (
 // After a server restart changes the API level, reconnecting the event stream must use the new capabilities.
 // Do not reuse the level discovered at sign-in and call endpoints absent on the older version.
 func TestReconnectReprobesAPILevel(t *testing.T) {
+	t.Cleanup(sk.SetRetryBackoff(15*time.Millisecond, 100*time.Millisecond))
 	s := shikitest.Start(t)
 	var level atomic.Int64
 	level.Store(api.Level)

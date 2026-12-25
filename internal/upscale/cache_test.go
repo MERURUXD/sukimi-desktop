@@ -12,7 +12,12 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
+
+func init() {
+	storage.SetSkipFileSyncForTest(true)
+}
 
 func TestCacheRoundTripIsolationAndTrim(t *testing.T) {
 	root := t.TempDir()
