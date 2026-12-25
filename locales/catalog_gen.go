@@ -27995,18 +27995,6 @@ func (msgs Messages) TrackingMatching() string {
 	return Catalog.Format(msgs.locale, "trackingMatching", nil)
 }
 
-// TrackingMore says "更多"
-// in the language the app shows.
-func TrackingMore() string {
-	return Catalog.Say("trackingMore", nil)
-}
-
-// TrackingMore says "更多"
-// in the language of msgs.
-func (msgs Messages) TrackingMore() string {
-	return Catalog.Format(msgs.locale, "trackingMore", nil)
-}
-
 // TrackingMyScore says "我的评分"
 // in the language the app shows.
 func TrackingMyScore() string {

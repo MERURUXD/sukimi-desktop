@@ -194,7 +194,7 @@ func (l *labState) chartsPage() {
 }
 
 func (l *labState) chartsPageBody(c *ui.Context, m locales.Messages, ch *labChartData, canvas style.Color) {
-	l.labSpecimen(m.LabChartsRating(), "bgmRating · ratingMeta", func() {
+	l.labSpecimen(m.LabChartsRating(), "bgmRating · bgmDistribution · ratingMeta", func() {
 		ui.Row().Children(func() {
 			capsuleTabs(&ch.ratingIdx, m.LabChartsRatingMine(), m.LabChartsRatingPublic(), m.LabChartsRatingNone())
 		})
@@ -255,7 +255,9 @@ func (l *labState) chartsRating(ch *labChartData) {
 	}
 	// The More action needs a host detail for the Bangumi panel. The lab has none, so ignore pointer input on this specimen.
 	ui.Column().Key("chart-rating").Style(style.Width(asideW)).IgnoreInput(true).Children(func() {
-		l.host.bgmRating(&detail{m: ch.works[0]}, trackView{subject: s, bgmRecord: mine})
+		d, v := &detail{m: ch.works[0]}, trackView{subject: s, bgmRecord: mine}
+		l.host.bgmRating(d, v)
+		l.host.bgmDistribution(d, v)
 	})
 	ui.Text(locales.In(c.Locale()).LabChartsRatingInertHint()).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted))
 }

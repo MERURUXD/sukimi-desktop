@@ -59,7 +59,7 @@ func TestTrackPanelGuessThenBindAndScore(t *testing.T) {
 	h.click(zh.TrackingScore("8"))
 	h.until("rate", func() bool {
 		r := h.a.mangaTracking(1).records
-		return len(r) == 1 && r[0].Score == 8 && h.tt.HasText("8 · "+zh.TrackingRatingWord(8))
+		return len(r) == 1 && r[0].Score == 8 && h.tt.HasText(zh.TrackingRatingWord(8))
 	})
 }
 
@@ -240,15 +240,14 @@ func TestTrackPanelRefreshRecord(t *testing.T) {
 	})
 }
 
-// Align rows to common edges: the first star's ink to the pane's left edge and the Details and More arrow ink to its right edge,
-// matching the full-width distribution chart. Measure rendered pixels because padding in the star and arrow glyphs would otherwise inset them.
+// Align rows to common edges: the chart's bars span the pane, and the arrows of the header and the site's rating end at its right edge.
+// Measure the arrows' rendered pixels because padding in the glyphs would otherwise inset them.
 func TestTrackPanelBangumiEdgesAlign(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3, Score: 9, DisplayScore: "9"}})
 	act(func() { h.a.loadMangaTracks(1) })()
 	h.until("linked status", func() bool {
-		_, chart := h.tt.Find(zh.TrackingDistributionMine(9))
-		return h.tt.HasText(zh.TrackingDetails()) && chart
+		return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingBangumiDetails())
 	})
 	h.settle()
 	find := func(label string) ui.Rect {
@@ -260,15 +259,13 @@ func TestTrackPanelBangumiEdgesAlign(t *testing.T) {
 		return r
 	}
 	aside := find(zh.TrackingBangumiAndTracking())
-	chart := find(zh.TrackingDistributionMine(9))
+	first, last := find(zh.TrackingScore("1")), find(zh.TrackingScore("10"))
 	left, right := aside.X, aside.X+aside.W
-	if math.Abs(float64(chart.X-left)) > 0.5 || math.Abs(float64(chart.X+chart.W-right)) > 0.5 {
-		t.Fatalf("Distribution chart should fill the sidebar width: sidebar %v, chart %v", aside, chart)
+	// Each column holds half of the gap on either side of its bar.
+	if math.Abs(float64(first.X+1.5-left)) > 0.5 || math.Abs(float64(last.X+last.W-1.5-right)) > 0.5 {
+		t.Fatalf("The rating chart should fill the sidebar width: sidebar %v, first %v, last %v", aside, first, last)
 	}
 	img := h.tt.Image()
-	if x, ok := inkEdge(img, find(zh.TrackingMyScore()), left, -1); !ok || math.Abs(float64(x-left)) > 1.5 {
-		t.Fatalf("Left edge of the star stroke at %.1f should align with the sidebar's left edge at %.1f", x, left)
-	}
 	for _, label := range []string{zh.TrackingBgmEntry(), zh.TrackingBangumiDetails()} {
 		b := find(label)
 		b.W += 12 // The arrow icon box extends past the button's right edge, so measure a little farther out.
@@ -317,86 +314,117 @@ func absDiff(a, b uint8) int {
 	return int(b - a)
 }
 
-func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
+func TestRatingChartHoverAndPendingScore(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, TotalChapters: 3, Score: 7, DisplayScore: "7"}})
 	h.a.loadMangaTracks(1)
-	scoreText := func(n int) string { return strconv.Itoa(n) + " · " + zh.TrackingRatingWord(n) }
-	h.until("linked status", func() bool { return h.tt.HasText(scoreText(7)) })
+	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingRatingWord(7)) && h.tt.HasText("8.5") })
+	act(func() {
+		h.a.bangumiData().mangas[1].view.Subject.Rating.Counts = [10]int{4: 4, 5: 8, 6: 9, 7: 10, 8: 2, 9: 3}
+	})()
 	away := func() { h.tt.MoveTo(ui.Point{X: 4, Y: 4}); h.settle() }
 	away()
-	assertHalfScoreStar(t, h.tt)
 
-	// Hover over the right half of the fourth star to preview a score of 8 without changing the record.
-	r, ok := h.tt.Find(zh.TrackingScore("8"))
-	if !ok {
-		t.Fatal("Could not find the half-star for score 8")
+	// Every score has a button from the top of the chart to its number, including those with no votes, and the columns leave no gap.
+	var prev ui.Rect
+	for n := 1; n <= 10; n++ {
+		r, ok := h.tt.Find(zh.TrackingScore(strconv.Itoa(n)))
+		if !ok || r.H < 40 {
+			t.Fatalf("score %d: button %v, found %v", n, r, ok)
+		}
+		if n > 1 && math.Abs(float64(prev.X+prev.W-r.X)) > 0.5 {
+			t.Fatalf("scores %d and %d leave a gap: %v, %v", n-1, n, prev, r)
+		}
+		prev = r
 	}
-	h.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+
+	// Hovering above the short bar of score 9 previews it without changing the record.
+	r, _ := h.tt.Find(zh.TrackingScore("9"))
+	h.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + 2})
 	h.settle()
-	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 7 {
-		t.Fatalf("Hover should only preview score 8; visible text %q", h.tt.Texts())
+	if !h.tt.HasText(zh.TrackingRatingWord(9)) || h.a.mangaTracking(1).records[0].Score != 7 {
+		t.Fatalf("Hover should only preview score 9; visible text %q", h.tt.Texts())
 	}
 	away()
-	if !h.tt.HasText(scoreText(7)) {
-		t.Fatalf("Leaving the star should restore score 7; visible text %q", h.tt.Texts())
+	if !h.tt.HasText(zh.TrackingRatingWord(7)) {
+		t.Fatalf("Leaving the chart should restore score 7; visible text %q", h.tt.Texts())
+	}
+
+	// Clicking the current score changes nothing; only the editor clears it.
+	h.click(zh.TrackingScore("7"))
+	if q := h.a.mangaTracking(1).queue; len(q) != 0 {
+		t.Fatalf("Clicking the current score queued %+v", q)
 	}
 
 	// Click to show the new score immediately without waiting for the server.
 	release := h.fake.Hold("UpdateTrack")
 	h.click(zh.TrackingScore("8"))
 	away()
-	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 7 {
+	if !h.tt.HasText(zh.TrackingRatingWord(8)) || h.a.mangaTracking(1).records[0].Score != 7 {
 		t.Fatalf("Score 8 should be shown while the update is pending; visible text %q", h.tt.Texts())
 	}
 	release()
-	h.until("saved", func() bool { return h.a.mangaTracking(1).records[0].Score == 8 && h.tt.HasText(scoreText(8)) })
+	h.until("saved", func() bool {
+		return h.a.mangaTracking(1).records[0].Score == 8 && h.tt.HasText(zh.TrackingRatingWord(8))
+	})
 
 	// Revert to the original score on save failure.
 	release = h.fake.Hold("UpdateTrack")
 	h.click(zh.TrackingScore("4"))
 	away()
-	if !h.tt.HasText(scoreText(4)) {
+	if !h.tt.HasText(zh.TrackingRatingWord(4)) {
 		t.Fatalf("Score 4 should be shown while the update is pending; visible text %q", h.tt.Texts())
 	}
 	h.fake.SetFailWrites(true)
 	release()
-	h.until("go back", func() bool { return len(h.a.mangaTracking(1).queue) == 0 && h.tt.HasText(scoreText(8)) })
+	h.until("go back", func() bool {
+		return len(h.a.mangaTracking(1).queue) == 0 && h.tt.HasText(zh.TrackingRatingWord(8))
+	})
 	if h.a.mangaTracking(1).records[0].Score != 8 {
 		t.Fatal("The tracking record should not change on a failed save")
 	}
+	// The failure message below must not push the column past the cover.
+	h.settle()
+	aside, _ := h.tt.Find(zh.TrackingBangumiAndTracking())
+	if aside.H > coverH+1 {
+		t.Fatalf("With the failure message the sidebar is %.1f tall, more than the cover's %.1f", aside.H, float32(coverH))
+	}
 }
 
-func assertHalfScoreStar(t *testing.T, tt *ui.Tester) {
-	t.Helper()
-	full, okFull := tt.Find(zh.TrackingScore("5"))
-	half, okHalf := tt.Find(zh.TrackingScore("7"))
-	if !okFull || !okHalf {
-		t.Fatal("Could not find the drawing areas for score 7 and the neighboring full star")
+// The public entry may be missing or have no votes; a linked entry can still be rated.
+func TestRatingChartWithoutVotes(t *testing.T) {
+	h := trackPanelHarness(t, fakeTrackers[:1])
+	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1}})
+	h.a.loadMangaTracks(1)
+	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText("8.5") })
+	act(func() { h.a.bangumiData().mangas[1].view.Subject = nil })()
+	h.settle()
+	if h.tt.HasText("8.5") || !h.tt.HasText(zh.TrackingUnrated()) {
+		t.Fatalf("Without the public entry only the user's rating should remain; visible text %q", h.tt.Texts())
 	}
-	img := tt.Image()
-	pixel := func(v float32) int { return int(math.Round(float64(v))) }
-	fullX, halfX, top := pixel(full.X), pixel(half.X), pixel(half.Y)
-	halfWidth, height := pixel(half.W), pixel(half.H)
-	accent := img.RGBAAt(fullX+halfWidth, top+height/2)
-	isFilled := func(x, y int) bool {
-		col := img.RGBAAt(x, y)
-		return max(absDiff(col.R, accent.R), absDiff(col.G, accent.G), absDiff(col.B, accent.B)) <= 4
-	}
-	solid, mismatch := 0, 0
-	for y := top; y < top+height; y++ {
-		for x := 0; x < 2*halfWidth; x++ {
-			want := x < halfWidth && isFilled(fullX+x, y)
-			if want {
-				solid++
-			}
-			if isFilled(halfX+x, y) != want {
-				mismatch++
-			}
+	h.click(zh.TrackingScore("6"))
+	h.until("saved", func() bool { return h.a.mangaTracking(1).records[0].Score == 6 })
+}
+
+// Without a linked entry, or on a scale without ten steps, the chart only shows the distribution.
+func TestRatingChartNeedsLinkedTenPointScale(t *testing.T) {
+	h := trackPanelHarness(t, fakeTrackers[:1])
+	h.until("site rating", func() bool { return h.tt.HasText("8.5") })
+	viewOnly := func(when string) {
+		t.Helper()
+		h.settle()
+		if _, ok := h.tt.Find(zh.TrackingScore("8")); ok {
+			t.Fatalf("%s, the chart should not offer scores", when)
 		}
 	}
-	if solid == 0 || mismatch > 4 {
-		t.Fatalf("Half-star fill should match the left half of a full star; %d pixels differ (left half of the full star has %d solid pixels)", mismatch, solid)
+	viewOnly("Before linking")
+	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, Score: 8}})
+	h.a.loadMangaTracks(1)
+	h.until("linked", func() bool { _, ok := h.tt.Find(zh.TrackingScore("8")); return ok })
+	act(func() { h.a.trackingData().trackers[0].Scores = []string{"0", "50", "100"} })()
+	viewOnly("On another scale")
+	if _, ok := h.tt.Find(zh.TrackingDistributionMine(8)); !ok {
+		t.Fatal("The view-only chart should still mark the user's score")
 	}
 }
 
@@ -440,81 +468,27 @@ func TestTrackProgressUnknownTotalNotMarkedDone(t *testing.T) {
 	}
 }
 
-// When only Bangumi is signed in and the work is linked, the site's rating follows the personal rating without a gap.
-// Center the bottom quick actions on the Continue Reading button row. The stepper updates optimistically and reverts on failure.
-func TestTrackPanelBangumiOnlyQuickBarAndTightRating(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.fake.Chapters = 3
-	h.fake.SetTrackers(fakeTrackers[:1])
-	fakeRichBangumi(t, h)
-	h.tt.Resize(float32(1400), float32(900))
-	h.connect()
-	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.click("虚构作品 1")
-	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
-	h.fake.SetTracks([]apitest.Track{{
-		ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海",
-		Status: 1, LastChapterRead: 3, TotalChapters: 0, Score: 8, DisplayScore: "8",
-	}})
+// The site's rating ends the sidebar level with the action row when nothing follows it. Progress is edited from Details.
+func TestTrackPanelBangumiOnlyEndsWithSiteRating(t *testing.T) {
+	h := trackPanelHarness(t, fakeTrackers[:1])
+	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 3, Score: 8, DisplayScore: "8"}})
 	h.a.loadMangaTracks(1)
-	h.until("Bangumi-only account linked", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText("7.2") })
+	h.until("linked", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText("8.5") })
 	h.settle()
-
-	find := func(label string) ui.Rect {
-		t.Helper()
-		r, ok := h.tt.Find(label)
-		if !ok {
-			t.Fatalf("Could not find %q; visible text %q", label, h.tt.Texts())
-		}
-		return r
+	site, ok := h.tt.Find(zh.TrackingBangumiDetails())
+	read, ok2 := h.tt.Find(zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话"))
+	if !ok || !ok2 {
+		t.Fatalf("Missing the site rating or the action row; visible text %q", h.tt.Texts())
 	}
-	aside := find(zh.TrackingBangumiAndTracking())
-	stars := find(zh.TrackingMyScore())
-	site := find(zh.TrackingBangumiDetails())
-	// Show the site rating directly below the stars, not pushed to the bottom by a Spacer with a gap of over 100 px.
-	if gap := site.Y - (stars.Y + stars.H); gap > 36 {
-		t.Fatalf("Gap between personal and site ratings is too large at %.1f px (stars=%v, site=%v)", gap, stars, site)
+	if d := (site.Y + site.H/2) - (read.Y + read.H/2); math.Abs(float64(d)) > 1 {
+		t.Fatalf("Center lines of the site rating and the action row differ by %.1f px", d)
 	}
-	// Show the compact collection distribution bars without exceeding the hero height.
-	colLabel := zh.TrackingCollections() + " " + zh.TrackingCollectionsTotal("154")
-	col := find(colLabel)
-	if col.Y+col.H > aside.Y+aside.H+1 {
-		t.Fatalf("Compact collection distribution bars overflow the sidebar height: col=%v, aside=%v", col, aside)
-	}
-	// Center the bottom quick-action bar on the Continue Reading button row.
-	readBtn := find(zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话"))
-	pushBtn := find(zh.TrackingPush())
-	extBtn := find(zh.TrackingOpenBangumi())
-	if d := (pushBtn.Y + pushBtn.H/2) - (readBtn.Y + readBtn.H/2); math.Abs(float64(d)) > 1 {
-		t.Fatalf("Center lines of the bottom quick-action bar and the left action row differ by %.1f px", d)
-	}
-	if math.Abs(float64((extBtn.X+extBtn.W)-(aside.X+aside.W))) > 1 {
-		t.Fatalf("Right edge of the bottom quick-action bar at %.1f is not aligned with the sidebar's right edge at %.1f", extBtn.X+extBtn.W, aside.X+aside.W)
-	}
-
-	// With an unknown total, + is not capped by the three local chapters. Show four immediately and keep it once saved.
-	release := h.fake.Hold("UpdateTrack")
-	h.click(zh.TrackingIncrement())
-	if !h.tt.HasText(zh.TrackingReadTo("4")) || !h.tt.HasText(zh.TrackingCounter("4")) {
-		t.Fatalf("Incrementing should optimistically show 4 chapters while the request is pending; visible text %q", h.tt.Texts())
-	}
-	release()
-	h.until("progress persisted", func() bool {
-		r := h.a.mangaTracking(1).records
-		return len(r) == 1 && r[0].LastChapterRead == 4
-	})
-
-	// Revert to the previous chapter count if the write fails.
-	release = h.fake.Hold("UpdateTrack")
-	h.click(zh.TrackingDecrement())
 	if !h.tt.HasText(zh.TrackingReadTo("3")) {
-		t.Fatalf("Decrementing should show 3 chapters while the request is pending; visible text %q", h.tt.Texts())
+		t.Fatalf("The header should show the progress; visible text %q", h.tt.Texts())
 	}
-	h.fake.SetFailWrites(true)
-	release()
-	h.until("count rolled back to 4 chapters after failure", func() bool {
-		return len(h.a.mangaTracking(1).queue) == 0 && h.tt.HasText(zh.TrackingReadTo("4"))
-	})
+	if _, ok := h.tt.Find(zh.TrackingIncrement()); ok {
+		t.Fatal("The sidebar should leave stepping the progress to Details")
+	}
 }
 
 // View-only tracking sheets have one way out, the header's close button, and no footer Done that reads like saving.

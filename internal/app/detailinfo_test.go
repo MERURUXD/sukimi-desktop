@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -398,8 +399,8 @@ func TestDetailCatchUpButtonAndChapterEstimates(t *testing.T) {
 	if !h.tt.HasText(inProgWant) {
 		t.Errorf("missing in-progress estimate %q; visible text: %q", inProgWant, h.tt.Texts())
 	}
-	if !h.tt.HasText(m.DetailRead()) {
-		t.Errorf("read chapter should still show %q", m.DetailRead())
+	if slices.Contains(h.tt.Texts(), m.DetailRead()) {
+		t.Errorf("a read chapter's dimmed row should not also say %q", m.DetailRead())
 	}
 	// Verify hero Continue Reading button remains intact without a squeezed catch-up button beside it.
 	if !h.tt.HasText(m.CommonContinueReading()) {

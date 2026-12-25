@@ -134,7 +134,7 @@ func TestDetailTrackRowOpensWholePanel(t *testing.T) {
 	}
 	h.click(trackRowLabel())
 	h.settle()
-	for _, label := range []string{zh.TrackingBgmEntry(), zh.TrackingBangumiDetails(), zh.TrackingPush(), zh.TrackingMyScore()} {
+	for _, label := range []string{zh.TrackingBgmEntry(), zh.TrackingBangumiDetails(), zh.TrackingScore("8"), zh.TrackingMyScore()} {
 		if !h.shows(label) {
 			t.Fatalf("Tracking panel did not contain %q; visible text %q", label, h.tt.Texts())
 		}

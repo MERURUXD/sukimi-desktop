@@ -161,17 +161,21 @@ func (a *app) compactChapterWidths(d *detail, v *chapterView, m locales.Messages
 	return progW, dateW
 }
 
+// detailChapterFilterLabel names a filter with its count. An empty filter keeps its place but shows no zero.
 func detailChapterFilterLabel(m locales.Messages, filter, count int) string {
+	label := m.DetailChapterFilterAll(count)
 	switch filter {
 	case 1:
-		return m.DetailChapterFilterUnread(count)
+		label = m.DetailChapterFilterUnread(count)
 	case 2:
-		return m.DetailChapterFilterDownloaded(count)
+		label = m.DetailChapterFilterDownloaded(count)
 	case 3:
-		return m.DetailChapterFilterBookmarked(count)
-	default:
-		return m.DetailChapterFilterAll(count)
+		label = m.DetailChapterFilterBookmarked(count)
 	}
+	if count == 0 {
+		label, _ = splitTrailingCount(label)
+	}
+	return label
 }
 
 // chapterNumText formats the number column: a number for whole or decimal chapters, a number and part for splits (including an unresolved final part), a volume label or an extra/prologue label when appropriate, and no label when unrecognized.
@@ -251,10 +255,7 @@ func (a *app) chapterHead(d *detail) {
 			f.summary = m.DetailChapterSummary(v.counts[0], v.counts[1])
 		}
 		need := 12 + shapeText(m.DetailChaptersHeading(), style.Of(style.FontSize(fontHead), style.FontWeight(600)), 0).Width +
-			capsuleTabsWidth(sizeMD, filterNames(f.counts)) + 2*ctrlH + 4*10
-		if f.summary != "" {
-			need += 10
-		}
+			capsuleTabsCountWidth(sizeMD, filterNames(f.counts)) + 2*ctrlH + 4*10
 		if f.multi {
 			f.source = m.DetailAllSources()
 			f.sources = len(d.work.work.MangaIDs)
@@ -263,8 +264,18 @@ func (a *app) chapterHead(d *detail) {
 			}
 			need += sourcePillWidth(f.source, f.sources) + 10
 		}
-		// If the title, tabs, and buttons will not fit on one line, wrap the filter tabs onto a second row.
-		f.tight = need > winSize.Get().Width-pageLeft-32
+		// Drop the count first, as the All tab has one too, unless it reports sources still loading.
+		// If the title, tabs, and buttons still do not fit on one line, wrap the filter tabs onto a second row.
+		room := winSize.Get().Width - pageLeft - 32
+		if f.summary != "" {
+			w := 10 + shapeText(f.summary, style.Of(style.FontSize(fontSmall), style.FontFeatures("tnum")), 0).Width
+			if need <= room && need+w > room && !v.partial {
+				f.summary = ""
+			} else {
+				need += w
+			}
+		}
+		f.tight = need > room
 		return f
 	}), func(f face) {
 		actions := func() {
@@ -688,7 +699,11 @@ func (a *app) chapterRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 			chapterMarks(m, f)
 			p := ui.Column().Style(style.Width(f.progW), style.Gap(4), style.NoShrink(true))
 			p.Children(func() {
-				text := ui.Text(prog).Style(style.FontSize(fontSmall), style.SingleLine(true))
+				shown := prog
+				if f.read && !f.inProgress && !f.next {
+					shown = "" // The dimmed row without a dot says so, and so does the row's label.
+				}
+				text := ui.Text(shown).Style(style.FontSize(fontSmall), style.SingleLine(true))
 				if f.next && !f.inProgress {
 					text.Style(style.FontWeight(600))
 				} else {

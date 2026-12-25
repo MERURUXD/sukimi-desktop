@@ -127,10 +127,11 @@ func TestDetailEnglishViewAndActions(t *testing.T) {
 		"3 chapters · 2 unread",
 		"All 3",
 		"Unread 2",
-		"Downloaded 0",
-		"Bookmarked 0",
+		"Downloaded",
+		"Bookmarked",
 		"Continue reading · 第 2 话",
 		"第 3 话 · Unread",
+		"第 1 话 · Read",
 		"第 2 话 · Read to page 3",
 	} {
 		if !h.tt.HasText(want) {

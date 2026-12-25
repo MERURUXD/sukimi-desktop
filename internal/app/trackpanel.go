@@ -157,7 +157,7 @@ func (a *app) loadTrackPanel(mangaID int) {
 }
 
 type asideFlags struct {
-	bindable, manual, noLogin, others, quickBar, showCollection bool
+	bindable, manual, noLogin, others, rateable bool
 }
 
 func (a *app) asideFlags(v trackView) asideFlags {
@@ -166,12 +166,11 @@ func (a *app) asideFlags(v trackView) asideFlags {
 	f.manual = v.bgmRecord == nil && v.sure
 	f.noLogin = a.trackingData().loaded && len(v.trackers) == 0
 	f.others = len(v.trackers) > 0 && (len(v.trackers) > 1 || v.bgm == nil)
-	f.quickBar = v.bgmRecord != nil && !f.others
-	f.showCollection = !(f.bindable && f.manual && f.others)
+	f.rateable = v.bgmRecord != nil && tenPointScores(v.bgm.Scores)
 	return f
 }
 
-// trackAside rebuilds three sections independently so unrelated updates do not restart star or distribution animations.
+// trackAside rebuilds three sections independently so unrelated updates do not replay the distribution's entrance.
 func (a *app) trackAside(d *detail) {
 	c := ui.Current()
 	id := d.m.id
@@ -197,35 +196,48 @@ func (a *app) trackAside(d *detail) {
 		})
 		ui.DynamicOn(live(func() string {
 			v := a.trackView(id)
-			if v.subject == nil {
+			f := a.asideFlags(v)
+			if v.subject == nil && !f.rateable {
 				return ""
 			}
-			record := 0
+			record, subject := 0, bangumi.Subject{}
 			if v.bgmRecord != nil {
 				record = v.bgmRecord.ID
 			}
-			return fmt.Sprint(*v.subject, a.asideFlags(v).showCollection, record)
-		}), func(string) {
-			v := a.trackView(id)
-			if v.subject == nil {
+			if v.subject != nil {
+				subject = *v.subject
+			}
+			return fmt.Sprint(v.subject != nil, subject, f.rateable, record)
+		}), func(key string) {
+			if key == "" {
 				return
 			}
-			ui.Column().Style(style.Gap(12)).Children(func() {
+			v := a.trackView(id)
+			if a.asideFlags(v).rateable {
+				// The site's rating ends the column, level with the Continue reading button.
+				ui.Column().Style(style.Grow(1), style.NoShrink(true), style.Gap(8)).Children(func() {
+					a.ratingChart(d, v)
+					if v.subject != nil {
+						ui.Spacer().Style(style.Margin(-8, 0, 0, 0))
+						a.bgmRating(d, v)
+					}
+				})
+				return
+			}
+			ui.Column().Style(style.Gap(8)).Children(func() {
 				a.bgmRating(d, v)
-				if a.asideFlags(v).showCollection {
-					a.bgmCollectionMini(d, v.subject.Collection)
-				}
+				a.bgmDistribution(d, v)
 			})
 		})
 		ui.DynamicOn(live(func() string { return a.asideFootKey(id) }), func(string) { a.asideFoot(d) })
 	})
 }
 
-// asideHeadKey covers what rebuilds the whole header. A linked entry follows its progress, status, and score by itself, since a rebuild would light the stars from empty again.
+// asideHeadKey covers what rebuilds the whole header. A linked entry follows its progress and status by itself, so the count keeps rolling.
 func (a *app) asideHeadKey(id int) string {
 	v := a.trackView(id)
 	if r := v.bgmRecord; r != nil {
-		return fmt.Sprint(r.ID, r.TrackerID, v.bgm.Scores)
+		return fmt.Sprint(r.ID, r.TrackerID)
 	}
 	name := ""
 	if v.subject != nil {
@@ -255,11 +267,7 @@ func (a *app) asideFootKey(id int) string {
 	if v.bgm != nil {
 		bgm = v.bgm.ID
 	}
-	var read float64
-	if v.bgmRecord != nil {
-		read = a.displayTrackChapter(id, *v.bgmRecord)
-	}
-	return fmt.Sprint(a.asideFlags(v), v.trackers, v.records, bgm, subject, read, mt.running, len(mt.queue), a.asideMessages(id))
+	return fmt.Sprint(a.asideFlags(v), v.trackers, v.records, bgm, subject, mt.running, a.asideMessages(id))
 }
 
 func (a *app) asideFoot(d *detail) {
@@ -336,9 +344,6 @@ func (a *app) asideFoot(d *detail) {
 	case f.others:
 		pin()
 		a.otherTrackersRow(d, v)
-	case f.quickBar:
-		pin()
-		a.bgmQuickBar(d, v, mt)
 	}
 	for _, s := range a.asideMessages(id) {
 		if s != "" {
@@ -418,149 +423,6 @@ func (a *app) bgmBoundHead(d *detail, v trackView) {
 				}))
 			})
 		})
-		ui.Show(func() bool { return tenPointScores(v.bgm.Scores) }, func() {
-			a.bgmStarRow(d, v, r)
-		})
-	})
-}
-
-func (a *app) bgmStarRow(d *detail, v trackView, r backend.Track) {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
-	score := int(math.Round(r.Score))
-	if p, ok := a.pendingTrackScore(d.m.id, r.ID); ok {
-		score = p
-	}
-	accent, _ := coverAccent(d.m, t)
-	reduce := kitPrefs().ReduceMotion
-	preview := ui.NewSignal(0)
-	pressed := ui.NewSignal(0)
-	st := &starMotion{shown: score, from: -1}
-	fills, pops := newStarAnims()
-	pressScale := make([]*ui.Animated, 5)
-	litAnim := make([]*ui.Animated, 5)
-	for i := range 5 {
-		pressScale[i] = ui.NewAnimated(1, starPressMotion)
-		litAnim[i] = ui.NewAnimated(1, starPreviewMotion)
-	}
-	scoreLive := live(func() int {
-		s := int(math.Round(r.Score))
-		if p, ok := a.pendingTrackScore(d.m.id, r.ID); ok {
-			s = p
-		}
-		// r is a snapshot. Re-read the current record from trackView on epoch updates; queued score edits take precedence.
-		if rec := a.trackView(d.m.id).bgmRecord; rec != nil {
-			s = int(math.Round(rec.Score))
-			if p, ok := a.pendingTrackScore(d.m.id, rec.ID); ok {
-				s = p
-			}
-		}
-		return s
-	})
-	drive := func() {
-		sc := scoreLive()
-		shown := st.target(sc, preview.Get())
-		for i := range 5 {
-			st.drive(fills[i], pops[i], i, starFillFor(shown, i))
-			squeeze := float32(1)
-			if pr := pressed.Get(); pr > 0 && (pr-1)/2 == i && !reduce {
-				squeeze = starPressScale
-			}
-			pressScale[i].Animate(squeeze, starPressMotion)
-			lit := float32(1)
-			if pv := preview.Get(); pv > 0 && pv != sc {
-				lit = starPreviewOpacity
-			}
-			litAnim[i].Animate(lit, starPreviewMotion)
-		}
-	}
-	ui.Watch(scoreLive, func(_, _ int) { drive() })
-	ui.Watch(preview.Get, func(_, _ int) { drive() })
-	ui.Watch(pressed.Get, func(_, _ int) { drive() })
-	ui.Untrack(func() struct{} { drive(); return struct{}{} })
-
-	ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-		stars := ui.Row().Style(style.Gap(starGap), style.Margin(0, 0, 0, -starInset)).Label(locales.In(c.Locale()).TrackingMyScore())
-		stars.OnHover(func(in bool) {
-			if !in {
-				preview.Set(0)
-			}
-		})
-		stars.OnPointerMove(func(x, _ float32) {
-			preview.Set(starHoverValue(x))
-		})
-		stars.Children(func() {
-			for i := 0; i < 5; i++ {
-				i := i
-				star := ui.Box().Style(
-					style.Width(starSize), style.Height(starSize), style.Origin(0.5, 0.5),
-					style.Scale(func() float32 { return pressScale[i].Get() }),
-				)
-				star.Children(func() {
-					ui.Icon(iconStar).Style(
-						style.Width(starSize), style.Height(starSize), style.Opacity(0.35),
-						style.Position(style.Absolute), style.Left(0), style.Top(0),
-					)
-					ui.Box().Style(
-						style.Position(style.Absolute), style.Left(0), style.Top(0),
-						style.Width(func() float32 { return starSize * fills[i].Get() }),
-						style.Height(starSize), style.Overflow(style.Clip),
-					).Children(func() {
-						// Pin the icon as the clipping width changes; otherwise it would recenter within the container.
-						ui.Icon(iconStarFill).Style(
-							style.Position(style.Absolute), style.Left(0), style.Top(0),
-							style.Width(starSize), style.Height(starSize), style.TextColor(accent),
-							style.Opacity(litAnim[i].Get), style.Origin(0.5, 0.5),
-							style.Scale(func() float32 { return pops[i].Get() }),
-						)
-					})
-					for half := 1; half <= 2; half++ {
-						half := half
-						val := i*2 + half
-						b := ui.ButtonBase().Key("star-"+strconv.Itoa(val)).Label(locales.In(c.Locale()).TrackingScore(strconv.Itoa(val))).Style(
-							style.Position(style.Absolute), style.Top(0),
-							style.Width(starSize/2), style.Height(starSize),
-						)
-						if half == 1 {
-							b.Style(style.Left(0))
-						} else {
-							b.Style(style.Right(0))
-						}
-						b.OnPress(func(down bool) {
-							if down {
-								pressed.Set(val)
-							} else if pressed.Peek() == val {
-								pressed.Set(0)
-							}
-						})
-						b.OnClick(act(func() {
-							sc := scoreLive()
-							next := strconv.Itoa(val)
-							if sc == val {
-								next = "0"
-							}
-							a.updateTrack(d.m.id, r.ID, trackPatch{score: &next})
-						}))
-					}
-				})
-			}
-		})
-		fillText(func(w float32) string {
-			scoreLive()
-			preview.Get()
-			shown := st.shown
-			if shown > 0 && shown <= 10 {
-				n := strconv.Itoa(shown)
-				return firstFit(w, style.FontSize(fontBody), n+" · "+locales.In(c.Locale()).TrackingRatingWord(shown), n)
-			}
-			return locales.In(c.Locale()).TrackingUnrated()
-		}, style.FontSize(fontBody), style.TextColor(func() style.Color {
-			scoreLive()
-			if preview.Get() > 0 || st.shown != scoreLive() {
-				return style.Palette.TextMuted
-			}
-			return style.Palette.Text
-		}))
 	})
 }
 
@@ -588,7 +450,7 @@ func (a *app) pendingTrackScore(mangaID, recordID int) (int, bool) {
 	return 0, false
 }
 
-// The five-star control expects 11 choices representing integer steps from 0 through 10, ascending or descending.
+// The rating chart expects 11 choices representing integer steps from 0 through 10, ascending or descending.
 func tenPointScores(scores []string) bool {
 	if len(scores) != 11 {
 		return false
@@ -644,243 +506,92 @@ func (a *app) bgmGuessHead(d *detail, v trackView) {
 	})
 }
 
+// bgmRating sums up the site's rating on one line, which opens the entry's details.
 func (a *app) bgmRating(d *detail, v trackView) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
 	s := v.subject
-	m := locales.In(c.Locale())
-	mine := live(func() int {
-		r := v.bgmRecord
-		if r == nil {
-			return 0
-		}
-		if p, ok := a.pendingTrackScore(d.m.id, r.ID); ok {
-			return p
-		}
-		// Use the latest value only for the same record; the component lab may supply a record not in trackView.
-		if now := a.trackView(d.m.id).bgmRecord; now != nil && now.ID == r.ID {
-			r = now
-		}
-		return int(math.Round(r.Score))
-	})
-	ui.Column().Style(style.Gap(8)).Children(func() {
-		ui.Row().Style(style.Gap(8), style.Align(style.Baseline)).Children(func() {
-			ui.Text(locales.In(c.Locale()).TrackingSiteRating()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
-			scoreStyle := style.Of(style.FontSize(fontHead), style.FontWeight(style.Bold))
-			if s.Rating.HasScore() {
-				rollingScore(&d.score, s.Rating.Score, scoreStyle)
-			} else {
-				ui.Text("—").Style(scoreStyle, style.SingleLine(true))
+	hov := ui.NewSignal(false)
+	row := ui.ButtonBase().Key("bgm-info").Label(m.TrackingBangumiDetails()).Style(
+		style.Height(ctrlH), style.NoShrink(true), style.Padding(0, rowPadX), style.Margin(0, -rowPadX), style.Gap(8), style.Radius(rowR), style.Align(style.Center),
+		style.Background(func() style.Color {
+			if hov.Get() {
+				return fillColor(t)
 			}
-			full := ratingMeta(m, s.Rating, false)
-			short, _, _ := strings.Cut(full, " · ")
-			fillText(func(w float32) string { return firstFit(w, style.FontSize(fontSmall), full, short) },
-				style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
-			moreLink(locales.In(c.Locale()).TrackingMore(), locales.In(c.Locale()).TrackingBangumiDetails(), act(func() {
-				a.openTrackSheet(trackSheetBgmInfo, d.m.id, 0, 0)
-			}))
-		})
-		peak := slices.Max(s.Rating.Counts[:])
-		aria := func() string {
-			if n := mine(); n > 0 {
-				return m.TrackingDistributionMine(n)
-			}
-			return m.TrackingDistribution()
-		}
-		ui.Column().Label(aria).Children(func() {
-			ui.Row().Style(style.Height(distH), style.Gap(3), style.Align(style.End)).Children(func() {
-				for i, n := range s.Rating.Counts {
-					h := float32(distMinH)
-					if peak > 0 {
-						h = max(distMinH, float32(n)/float32(peak)*distH)
-					}
-					distBar(i, h, func() style.Color {
-						if mine() == i+1 {
-							return t.Text
-						}
-						return trackColor(t)
-					}, true)
-				}
-			})
-			ui.Row().Style(style.Gap(3), style.Margin(4, 0, 0, 0)).Children(func() {
-				for i := range s.Rating.Counts {
-					// A translated "You" label can be wider than one column. Let it extend on either side rather than clipping it.
-					ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Justify(style.Center)).Children(func() {
-						ui.Text(func() string {
-							switch {
-							case mine() == i+1:
-								return m.TrackingYou()
-							case i == 0 || i == 4 || i == 9:
-								return strconv.Itoa(i + 1)
-							}
-							return ""
-						}).Style(style.FontSize(fontSmall), style.SingleLine(true), style.NoShrink(true),
-							style.Dynamic(func() style.Attr {
-								if mine() == i+1 {
-									return style.FontWeight(600)
-								}
-								return style.TextColor(style.Palette.TextMuted)
-							}))
-					})
-				}
-			})
-		})
-	})
-}
-
-// bgmCollectionMini shows the two largest counts and a compact bar with the same colors as the entry sheet's shareBar.
-func (a *app) bgmCollectionMini(d *detail, col bangumi.Collection) {
-	sum := col.Wish + col.Doing + col.Collect + col.OnHold + col.Dropped
-	if sum <= 0 {
-		return
-	}
-	t := ui.Untrack(ui.Current().Theme)
-	tk := kitTokens()
-	m := locales.In(ui.Current().Locale())
-	accent, _ := coverAccent(d.m, t)
-	segs := collectionSegs(m, col, accent, t.Dark)
-	total := m.TrackingCollectionsTotal(shortCount(m, sum))
-	prefs := kitPrefs()
-	box := ui.Column().Style(style.Gap(5)).Label(m.TrackingCollections() + " " + total)
-	boxW := box.Size()
-	// As space runs out, show only the largest category, then only the total.
-	fits := func() int {
-		w := boxW.Get().Width
-		if w <= 0 {
-			return 2
-		}
-		text := style.Of(style.FontSize(fontSmall))
-		for n := 2; n > 0; n-- {
-			used := shapeText(total, text, 0).Width
-			for _, s := range topShareSegs(segs, n) {
-				used += 10 + 6 + 4 + shapeText(s.name, text, 0).Width + 4 + shapeText(shortCount(m, s.n), text, 0).Width
-			}
-			if used <= w {
-				return n
-			}
-		}
-		return 0
-	}
-	box.Children(func() {
-		bar := ui.Box().Style(style.Height(5)).AccessHidden(true)
-		var grow *ui.Animated
-		if prefs.ReduceMotion {
-			grow = ui.NewAnimated(1, ui.Animation{Spring: kitSpringFluid})
+			return style.Transparent
+		}),
+	)
+	row.OnHover(hov.Set)
+	row.Children(func() {
+		ui.Text(m.TrackingSiteRating()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+		scoreStyle := style.Of(style.FontSize(fontHead), style.FontWeight(style.Bold))
+		if s.Rating.HasScore() {
+			rollingScore(&d.score, s.Rating.Score, scoreStyle)
 		} else {
-			goal := ui.NewSignal(float32(1))
-			grow = ui.NewAnimated(0, ui.Animation{Spring: kitSpringFluid})
-			ui.Watch(goal.Get, func(v, _ float32) { grow.Set(v) })
+			ui.Text("—").Style(scoreStyle, style.SingleLine(true))
 		}
-		ui.Effect(func() { grow.Get(); bar.Repaint() })
-		bar.Draw(func(p *ui.Painter, r ui.Rect) {
-			const gap = 2
-			g := min(max(grow.Peek(), 0), 1)
-			var shown []shareSeg
-			for _, s := range segs {
-				if s.n > 0 {
-					shown = append(shown, s)
-				}
-			}
-			free := r.W - gap*float32(len(shown)-1)
-			x := r.X
-			for i, s := range shown {
-				w := max(free*float32(s.n)/float32(sum), 2) * g
-				radii := [4]float32{1.5, 1.5, 1.5, 1.5}
-				if i == 0 {
-					radii[0], radii[3] = r.H/2, r.H/2
-				}
-				if i == len(shown)-1 {
-					radii[1], radii[2] = r.H/2, r.H/2
-				}
-				p.FillRadii(ui.Rect{X: x, Y: r.Y, W: w, H: r.H}, radii, s.tint)
-				x += w + gap
-			}
-		})
-		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.DynamicOn(fits, func(n int) {
-				for _, s := range topShareSegs(segs, n) {
-					ui.Row().Style(style.Gap(4), style.Align(style.Center), style.MinWidth(0)).Children(func() {
-						ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(s.tint), style.NoShrink(true))
-						ui.Text(s.name).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.MinWidth(0))
-						ui.Text(shortCount(m, s.n)).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
-					})
-				}
-			})
-			ui.Spacer()
-			ui.Text(total).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
-		})
+		full := ratingMeta(m, s.Rating, false)
+		short, _, _ := strings.Cut(full, " · ")
+		fillText(func(w float32) string { return firstFit(w, style.FontSize(fontSmall), full, short) },
+			style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+		chevronEnd(hov.Get, style.Palette.TextMuted)
 	})
+	row.OnClick(act(func() { a.openTrackSheet(trackSheetBgmInfo, d.m.id, 0, 0) }))
 }
 
-// topShareSegs picks up to limit categories with the largest nonzero counts but preserves the bar's left-to-right order.
-func topShareSegs(segs []shareSeg, limit int) []shareSeg {
-	var idx []int
-	for i, s := range segs {
-		if s.n > 0 {
-			idx = append(idx, i)
+// bgmDistribution is the view-only chart, for entries that are not linked or whose scale has no ten steps.
+func (a *app) bgmDistribution(d *detail, v trackView) {
+	t := ui.Untrack(ui.Current().Theme)
+	s := v.subject
+	m := locales.In(ui.Current().Locale())
+	mine := live(func() int { return 0 })
+	if v.bgmRecord != nil {
+		mine = a.liveTrackScore(d, *v.bgmRecord)
+	}
+	peak := slices.Max(s.Rating.Counts[:])
+	aria := func() string {
+		if n := mine(); n > 0 {
+			return m.TrackingDistributionMine(n)
 		}
+		return m.TrackingDistribution()
 	}
-	slices.SortStableFunc(idx, func(a, b int) int { return segs[b].n - segs[a].n })
-	if len(idx) > limit {
-		idx = idx[:limit]
-	}
-	slices.Sort(idx)
-	out := make([]shareSeg, len(idx))
-	for i, k := range idx {
-		out[i] = segs[k]
-	}
-	return out
-}
-
-// bgmQuickBar appears when Bangumi is the only tracker shown. It lines up with the Continue reading button on the left
-// and offers chapter stepping, pushing local progress, and opening the Bangumi entry.
-func (a *app) bgmQuickBar(d *detail, v trackView, mt *mangaTracking) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	tk := kitTokens()
-	r := *v.bgmRecord
-	read := a.displayTrackChapter(d.m.id, r)
-	r.LastChapterRead = read
-	step := func(delta float64) {
-		n := math.Max(0, math.Floor(read)+delta)
-		if r.TotalChapters > 0 {
-			n = min(n, float64(r.TotalChapters))
-		}
-		a.updateTrack(d.m.id, r.ID, trackPatch{lastChapterRead: &n})
-	}
-	atMax := r.TotalChapters > 0 && read >= float64(r.TotalChapters)
-	pushing := mt.running && len(mt.queue) > 0 && mt.queue[0].kind == trackPush
-	targetURL := r.URL
-	if targetURL == "" && v.subject != nil {
-		targetURL = "https://bgm.tv/subject/" + strconv.FormatInt(v.subject.ID, 10)
-	}
-	ui.Row().Style(style.Height(ctrlH), style.Gap(8), style.Align(style.Center)).Children(func() {
-		pill := navGlass(ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Height(ctrlH), style.Radius(ctrlR), style.Padding(0, 3), style.Align(style.Center)))
-		if tk.HighContrast {
-			pill.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
-		}
-		pill.Children(func() {
-			kitIconButton(m.TrackingDecrement(), iconMinus, kitButtonOpts{
-				Variant: btnGhost, Size: sizeSM, Disabled: read <= 0,
-			}).Key("bgm-dec").OnClick(act(func() { step(-1) }))
-			rollingText(&d.stepRoll, trackProgressCounter(m, r), style.Of(style.FontSize(fontBody), style.FontWeight(600)), rollOpts{Centered: true, Fixed: true}).Style(
-				style.Grow(1), style.MinWidth(0), style.TextAlign(style.Center),
-			)
-			kitIconButton(m.TrackingIncrement(), iconPlus, kitButtonOpts{
-				Variant: btnGhost, Size: sizeSM, Disabled: atMax,
-			}).Key("bgm-inc").OnClick(act(func() { step(1) }))
-		})
-		kitIconButton(m.TrackingPush(), iconPush, kitButtonOpts{
-			Variant: btnGlass, Size: sizeMD, Loading: pushing, Disabled: mt.running,
-		}).Key("bgm-push").OnClick(act(func() { a.pushTrackProgress(d.m.id) }))
-		ui.Show(func() bool { return targetURL != "" }, func() {
-			kitIconButton(m.TrackingOpenBangumi(), iconExternal, kitButtonOpts{
-				Variant: btnGlass, Size: sizeMD,
-			}).Key("bgm-ext").OnClick(act(func() {
-				if err := openMangaURL(targetURL, c.OpenURL); err != nil {
-					mt.result.message = trackingProblem(err, nil)
+	ui.Column().Label(aria).Children(func() {
+		ui.Row().Style(style.Height(distH), style.Gap(3), style.Align(style.End)).Children(func() {
+			for i, n := range s.Rating.Counts {
+				h := float32(distMinH)
+				if peak > 0 {
+					h = max(distMinH, float32(n)/float32(peak)*distH)
 				}
-			}))
+				distBar(i, h, func() style.Color {
+					if mine() == i+1 {
+						return t.Text
+					}
+					return trackColor(t)
+				}, true)
+			}
+		})
+		ui.Row().Style(style.Gap(3), style.Margin(4, 0, 0, 0)).Children(func() {
+			for i := range s.Rating.Counts {
+				// A translated "You" label can be wider than one column. Let it extend on either side rather than clipping it.
+				ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Justify(style.Center)).Children(func() {
+					ui.Text(func() string {
+						switch {
+						case mine() == i+1:
+							return m.TrackingYou()
+						case i == 0 || i == 4 || i == 9:
+							return strconv.Itoa(i + 1)
+						}
+						return ""
+					}).Style(style.FontSize(fontSmall), style.SingleLine(true), style.NoShrink(true),
+						style.Dynamic(func() style.Attr {
+							if mine() == i+1 {
+								return style.FontWeight(600)
+							}
+							return style.TextColor(style.Palette.TextMuted)
+						}))
+				})
+			}
 		})
 	})
 }

@@ -58,6 +58,7 @@ func TestTagSheetEditsAndSaves(t *testing.T) {
 	h.click("虚构作品 2")
 	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
+	h.click(zh.DetailMoreActions())
 	h.click(zh.DetailEditTags())
 	h.until("panel", func() bool { return h.tt.HasText(zh.LibraryMyTags()) })
 	act(func() { h.a.detail.tags.input = "  治愈  系 " })()
@@ -193,6 +194,7 @@ func TestTagSaveUnconfirmedNotice(t *testing.T) {
 			h.click("虚构作品 2")
 			h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 			h.settle()
+			h.click(m.DetailMoreActions())
 			h.click(m.DetailEditTags())
 			h.until("tag editor", func() bool { return h.tt.HasText(m.LibraryMyTags()) })
 			reads := h.fake.Requests("GlobalMetasByKeys")
@@ -241,6 +243,7 @@ func TestTagSheetRetriesFailedLoad(t *testing.T) {
 	h.settle()
 	l := h.a.marks.loads[marks.Tags]
 	l.ok, l.err = false, func(locales.Messages) string { return "断网（测试）" }
+	h.click(zh.DetailMoreActions())
 	h.click(zh.DetailEditTags())
 	h.until("reload succeeded", func() bool { return h.a.marksReady(marks.Tags) && h.tt.HasText(zh.LibraryMyTags()) })
 }
@@ -385,6 +388,7 @@ func TestTagSheetTypingKeepsFocus(t *testing.T) {
 	h.click("虚构作品 2")
 	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
+	h.click(zh.DetailMoreActions())
 	h.click(zh.DetailEditTags())
 	h.until("panel", func() bool { return h.tt.HasText(zh.LibraryMyTags()) })
 	if err := h.tt.Click(zh.LibraryAddTag()); err != nil {

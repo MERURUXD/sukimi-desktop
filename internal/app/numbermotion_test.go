@@ -179,30 +179,36 @@ func TestDetailScoreCountsUpOnce(t *testing.T) {
 	}
 }
 
-// The quick bar rebuilds as the write starts and again as it returns. The roll must go on through both.
-func TestTrackStepRollSurvivesRebuilds(t *testing.T) {
+// The sidebar's foot rebuilds as the write starts and again as it returns. The roll must go on through both.
+func TestTrackReadRollSurvivesRebuilds(t *testing.T) {
 	h := openTrackedDetail(t)
 	h.settle()
 	d := h.a.detail
-	if d.stepRoll.text != zh.TrackingCounterTotal("8", 24) || !d.stepRoll.at.IsZero() {
-		t.Fatalf("The counter should first show at rest, got %+v", d.stepRoll)
+	if d.readRoll.text != zh.TrackingReadToTotal("8", 24) || !d.readRoll.at.IsZero() {
+		t.Fatalf("The count should first show at rest, got %+v", d.readRoll)
 	}
-	h.click(zh.TrackingIncrement())
-	at := d.stepRoll.at
-	if at.IsZero() || d.readRoll.at.IsZero() {
-		t.Fatal("Stepping should roll the counter and the header together")
+	stepTracked(h, 9)
+	at := d.readRoll.at
+	if at.IsZero() {
+		t.Fatal("Stepping should roll the header's count")
 	}
 	h.until("progress persisted", func() bool {
 		r := h.a.mangaTracking(1).records
 		return len(h.a.mangaTracking(1).queue) == 0 && len(r) == 1 && r[0].LastChapterRead == 9
 	})
 	h.settle()
-	if d.stepRoll.at != at {
+	if d.readRoll.at != at {
 		t.Fatal("Rebuilding with the same count restarted or dropped the roll")
 	}
-	if d.stepRoll.views != 1 {
-		t.Fatalf("One counter is on screen, but %d views are counted", d.stepRoll.views)
+	if d.readRoll.views != 1 {
+		t.Fatalf("One counter is on screen, but %d views are counted", d.readRoll.views)
 	}
+}
+
+// stepTracked edits the linked entry's progress, as the editor's stepper does.
+func stepTracked(h *harness, read float64) {
+	act(func() { h.a.updateTrack(1, 5, trackPatch{lastChapterRead: &read}) })()
+	h.tt.Frame()
 }
 
 func TestPickBarStartsAtRest(t *testing.T) {
@@ -245,39 +251,39 @@ func TestTrackEditSheetMeterKeepsItsPlace(t *testing.T) {
 	}
 }
 
-// The star row is the one element that must not be made again while the entry's progress or status changes: it lights from empty.
-func TestTrackStepKeepsStars(t *testing.T) {
+// The rating chart must not be made again while the entry's progress or status changes: its bars would grow from nothing.
+func TestTrackStepKeepsRatingChart(t *testing.T) {
 	h := openTrackedDetail(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Advance(2 * time.Second)
-	stars := func() string {
+	bars := func() string {
 		r, ok := h.tt.Find(zh.TrackingMyScore())
 		if !ok {
-			t.Fatal("star row missing")
+			t.Fatal("rating chart missing")
 		}
 		img := h.tt.Image()
 		k := float32(img.Rect.Dx()) / 1400
 		var out strings.Builder
-		for x := r.X; x < r.X+4*(starSize+starGap); x += 2 { // The four lit stars, through the middle.
-			fmt.Fprint(&out, img.RGBAAt(int(x*k), int((r.Y+r.H/2)*k)))
+		for x := r.X; x < r.X+r.W; x += 2 { // Along the lower half of the bars.
+			fmt.Fprint(&out, img.RGBAAt(int(x*k), int((r.Y+r.H-ratingNumH-ratingNumGap-2)*k)))
 		}
 		return out.String()
 	}
-	lit := stars()
-	h.click(zh.TrackingIncrement())
-	if stars() != lit {
-		t.Error("Stepping the progress lit the stars again")
+	grown := bars()
+	stepTracked(h, 9)
+	if bars() != grown {
+		t.Error("Stepping the progress grew the bars again")
 	}
 	if !h.tt.HasText(zh.TrackingReadToTotal("9", 24)) {
 		t.Errorf("The header should follow the step; visible text %q", h.tt.Texts())
 	}
 	h.until("progress persisted", func() bool { return len(h.a.mangaTracking(1).queue) == 0 })
 	h.tt.Advance(2 * time.Second)
-	lit = stars() // The backdrop has drifted meanwhile.
+	grown = bars() // The backdrop has drifted meanwhile.
 	act(func() { h.a.mangaTracking(1).records[0].Status = 2 })()
 	h.tt.Frame()
-	if stars() != lit {
-		t.Error("A status change lit the stars again")
+	if bars() != grown {
+		t.Error("A status change grew the bars again")
 	}
 	if name := trackStatusName(zh, *h.a.trackView(1).bgm, 2); !h.tt.HasText(name) {
 		t.Errorf("The header should show the status %q; visible text %q", name, h.tt.Texts())

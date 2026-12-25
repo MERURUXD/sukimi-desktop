@@ -209,10 +209,7 @@ func TestComponentLabCharts(t *testing.T) {
 	}
 	more, ok := tt.Find(zh.TrackingBangumiDetails())
 	if !ok {
-		more, ok = tt.Find(zh.TrackingMore())
-	}
-	if !ok {
-		t.Fatalf("Could not find %q in the rating distribution", zh.TrackingMore())
+		t.Fatalf("Could not find %q in the rating distribution", zh.TrackingBangumiDetails())
 	}
 	tt.ClickAt(ui.Point{X: more.X + more.W/2, Y: more.Y + more.H/2})
 	tt.Frame()
@@ -490,9 +487,9 @@ func TestComponentLabTracking(t *testing.T) {
 	td := lab.trackData
 
 	// Pointer interaction is disabled in the tracking strip, so More cannot open a panel.
-	more, ok := tt.Find(zh.TrackingMore())
+	more, ok := tt.Find(zh.TrackingBangumiDetails())
 	if !ok {
-		t.Fatalf("Could not find %q on the tracking bar", zh.TrackingMore())
+		t.Fatalf("Could not find %q on the tracking bar", zh.TrackingBangumiDetails())
 	}
 	tt.ClickAt(ui.Point{X: more.X + more.W/2, Y: more.Y + more.H/2})
 	tt.Frame()
