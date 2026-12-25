@@ -291,6 +291,7 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 			// After reattaching the store, replay pending progress and load reading reports that sign-in may have missed during the move.
 			a.syncOffline()
 			a.loadReading()
+			a.unparkOffline()
 		})
 	}()
 }

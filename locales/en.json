@@ -1342,6 +1342,7 @@
   "offlineReadPages": "Read to page {page, number} of {pages, number}",
   "offlineReconnect": "Reconnect",
   "offlineSaveFailed": "Couldn't save \"{title}\" · {chapter} to this computer: {detail}",
+  "offlineSavePaused": "Lost connection to the server. {count, plural, one {# remaining chapter} other {# remaining chapters}} will be saved to this computer when it's back.",
   "offlineSavedChapterCount": "{count, plural, one {# chapter on this computer} other {# chapters on this computer}}",
   "offlineShelfSummary": "Could not connect to {host}. This computer has {works, plural, one {# title} other {# titles}} and {chapters, plural, one {# chapter} other {# chapters}}. Reading progress stays here until you reconnect.",
   "offlineShelfTitle": "Offline shelf",

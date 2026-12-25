@@ -2281,6 +2281,7 @@
   "offlineReadPages": "读到 {page, number} / {pages, number} 页",
   "offlineReconnect": "重新连接",
   "offlineSaveFailed": "《{title}》{chapter} 未能存到本机：{detail}",
+  "offlineSavePaused": "与服务端的连接已断开，剩余 {count, plural, other {# 话}}等恢复连接后继续存到本机",
   "offlineSavedChapterCount": "{count, plural, other {本机 # 话}}",
   "offlineShelfSummary": "无法连接 {host}，以下是存在本机的 {works, plural, other {# 部}} {chapters, plural, other {# 话}}。阅读进度先记在本机，连接后同步到服务端。",
   "offlineShelfTitle": "离线书架",
