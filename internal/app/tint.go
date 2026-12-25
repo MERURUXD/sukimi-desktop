@@ -108,7 +108,9 @@ const (
 	flowSampleGrid = 48
 	maxFlowLuma    = 0.72
 	minFlowGap     = 0.1
-	flowSpeed      = 0.5 // Match the web app's CoverFlow speed of 0.5.
+	flowSpeed      = 0.75 // Colors visibly trade places within seconds without drawing the eye from the text.
+	maxFlowChroma  = 0.13 // Keeps blends inside sRGB, as clipping them would shift their lightness.
+	flowChroma     = 1.15 // Makes up for the saturation lost to the page showing through.
 )
 
 // colors and weights use square-root normalization and are sorted by ascending brightness.
@@ -306,56 +308,95 @@ func capFlowRGB(rgb [3]float64) [3]float64 {
 	return rgb
 }
 
-func flowCenters(flowTime, asp float32) (p01, p23 [4]float32) {
-	t := float64(flowTime) * 0.26
-	hx, hy := float64(asp)*0.5, 0.5
-	p01 = [4]float32{
-		float32((math.Sin(t*0.9)*0.7 - 0.3) * hx),
-		float32((math.Cos(t*0.7)*0.7 + 0.2) * hy),
-		float32((math.Cos(t*0.6+1.0)*0.7 + 0.35) * hx),
-		float32((math.Sin(t*0.8+2.0)*0.7 + 0.25) * hy),
-	}
-	p23 = [4]float32{
-		float32((math.Sin(t*0.5+4.0)*0.7 + 0.3) * hx),
-		float32((math.Cos(t*0.9+1.0)*0.7 - 0.3) * hy),
-		float32((math.Cos(t*0.8+3.0)*0.7 - 0.35) * hx),
-		float32((math.Sin(t*0.55+5.0)*0.7 - 0.25) * hy),
-	}
-	return p01, p23
+// flowLook is how a backdrop is laid over its page.
+type flowLook struct {
+	alpha float32
+	dark  bool
+	full  bool // Fill the whole box instead of dissolving toward its bottom edge.
 }
 
-// Keep the CPU fallback formula aligned with flowShader.
-func paintFlowCPU(img *image.RGBA, pal flowPalette, flowTime, asp float32) {
+// flowInk is the palette in OKLab, where blends of distant hues do not turn gray as they do in sRGB. Lightness is squeezed into a band that suits
+// the theme, so a black cover does not dirty a light page and a white one does not wash out light text.
+func flowInk(pal flowPalette, dark bool) (ink [4][3]float32) {
+	lo, hi := 0.84, 0.95
+	if dark {
+		lo, hi = 0.28, 0.48
+	}
+	for i, c := range pal.colors {
+		l, a, b := toOKLab(float64(c[0]), float64(c[1]), float64(c[2]))
+		k := min(flowChroma, maxFlowChroma/max(math.Hypot(a, b), 1e-6))
+		ink[i] = [3]float32{float32(lo + (hi-lo)*min(max(l, 0), 1)), float32(a * k), float32(b * k)}
+	}
+	return ink
+}
+
+func toOKLab(r, g, b float64) (l, m, s float64) {
+	r, g, b = math.Pow(r, 2.2), math.Pow(g, 2.2), math.Pow(b, 2.2)
+	x := math.Cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*b)
+	y := math.Cbrt(0.2119034982*r + 0.6806995451*g + 0.1073969566*b)
+	z := math.Cbrt(0.0883024619*r + 0.2817188376*g + 0.6299787005*b)
+	return 0.2104542553*x + 0.7936177850*y - 0.0040720468*z,
+		1.9779984951*x - 2.4285922050*y + 0.4505937099*z,
+		0.0259040371*x + 0.7827717662*y - 0.8086757660*z
+}
+
+func fromOKLab(l, a, b float64) (float64, float64, float64) {
+	x := l + 0.3963377774*a + 0.2158037573*b
+	y := l - 0.1055613458*a - 0.0638541728*b
+	z := l - 0.0894841775*a - 1.2914855480*b
+	x, y, z = x*x*x, y*y*y, z*z*z
+	gamma := func(v float64) float64 { return math.Pow(min(max(v, 0), 1), 1/2.2) }
+	return gamma(4.0767416621*x - 3.3077115913*y + 0.2309699292*z),
+		gamma(-1.2684380046*x + 2.6097574011*y - 0.3413193965*z),
+		gamma(-0.0041960863*x - 0.7034186147*y + 1.7076147010*z)
+}
+
+// flowAtPoint is the CPU twin of flowShader. x and y are in units of the box height, from its top left; the color is not premultiplied.
+func flowAtPoint(ink *[4][3]float32, weights *[4]float32, look flowLook, t, x, y float64) (r, g, b, alpha float64) {
+	qx, qy := x*1.5, y*1.5
+	for i := 1.0; i <= 4; i++ {
+		qx += 0.55 / i * math.Sin(i*1.3*qy+t*0.9+i*1.9)
+		qy += 0.45 / i * math.Cos(i*1.1*qx-t*0.7+i*2.7)
+	}
+	phase := [4]float64{qx*1.1 + qy*0.5 + t*0.3, qy*1.4 - qx*0.6 + 1.7, qx*0.8 - qy*1.2 + 3.4 - t*0.4, -qx*1.3 - qy*0.4 + 5.1}
+	var lab [3]float64
+	var sum float64
+	for i, ph := range phase {
+		w := 0.5 + 0.5*math.Sin(ph)
+		w = float64(weights[i]) * (w*w*w + 0.02)
+		sum += w
+		for k := range lab {
+			lab[k] += float64(ink[i][k]) * w
+		}
+	}
+	fold := 0.5 + 0.5*math.Sin(qx*1.7+qy*1.2)
+	fold *= fold
+	r, g, b = fromOKLab(lab[0]/sum+(fold-0.4)*0.07, lab[1]/sum, lab[2]/sum)
+	alpha = float64(look.alpha)
+	if !look.full {
+		edge := y + 0.09*math.Sin(qx*0.9+t*0.5) + 0.05*math.Sin(x*2.3-t*0.8)
+		k := min(max((edge-0.24)/(0.86-0.24), 0), 1)
+		alpha *= (1 - k*k*(3-2*k)) * (0.8 + 0.2*fold)
+	}
+	return r, g, b, alpha
+}
+
+func paintFlowCPU(img *image.RGBA, pal flowPalette, flowTime, asp float32, look flowLook) {
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
 	if w <= 0 || h <= 0 {
 		return
 	}
-	t := float64(flowTime) * 0.26
-	p01, p23 := flowCenters(flowTime, asp)
-	px := [4]float64{float64(p01[0]), float64(p01[2]), float64(p23[0]), float64(p23[2])}
-	py := [4]float64{float64(p01[1]), float64(p01[3]), float64(p23[1]), float64(p23[3])}
+	ink := flowInk(pal, look.dark)
 	for iy := range h {
-		yNorm := (0.5 - (float64(iy)+0.5)/float64(h))
+		y := (float64(iy) + 0.5) / float64(h)
 		for ix := range w {
-			xNorm := (((float64(ix)+0.5)/float64(w) - 0.5) * float64(asp))
-			qx := xNorm + 0.16*(math.Sin(yNorm*2.1+t*1.3)+math.Sin(yNorm*3.7-t*0.9+xNorm))
-			qy := yNorm + 0.16*(math.Cos(xNorm*1.8-t*1.1)+math.Sin(xNorm*3.1+t*0.7-yNorm))
-			var cr, cg, cb, wSum float64
-			for i := range 4 {
-				dx, dy := qx-px[i], qy-py[i]
-				wi := float64(pal.weights[i]) / (dx*dx + dy*dy + 0.03)
-				wi *= wi
-				cr += float64(pal.colors[i][0]) * wi
-				cg += float64(pal.colors[i][1]) * wi
-				cb += float64(pal.colors[i][2]) * wi
-				wSum += wi
-			}
+			x := (float64(ix) + 0.5) / float64(w) * float64(asp)
+			cr, cg, cb, ca := flowAtPoint(&ink, &pal.weights, look, float64(flowTime), x, y)
 			off := img.PixOffset(b.Min.X+ix, b.Min.Y+iy)
-			img.Pix[off+0] = uint8(min(max(cr/wSum, 0), 1)*255 + 0.5)
-			img.Pix[off+1] = uint8(min(max(cg/wSum, 0), 1)*255 + 0.5)
-			img.Pix[off+2] = uint8(min(max(cb/wSum, 0), 1)*255 + 0.5)
-			img.Pix[off+3] = 255
+			for k, v := range [4]float64{cr * ca, cg * ca, cb * ca, ca} { // image.RGBA is premultiplied.
+				img.Pix[off+k] = uint8(min(max(v, 0), 1)*255 + 0.5)
+			}
 		}
 	}
 }
@@ -363,7 +404,8 @@ func paintFlowCPU(img *image.RGBA, pal flowPalette, flowTime, asp float32) {
 // Test switch to force flowShader's CPU path.
 var flowShaderOnCPU = false
 
-// Match CoverFlow.tsx: inverse-distance weighting across four centers, with hash dithering on the last line to reduce 8-bit banding.
+// A sheet of light: each round of sines bends the coordinates the next one reads, which folds four slow waves of color into silk. It dissolves
+// into the page along a drifting edge, and always before the bottom of the box. Hash dithering hides 8-bit banding. Keep flowAtPoint the same.
 var flowShader = shader.MustCompile(`package main
 
 var C0 vec3
@@ -371,10 +413,9 @@ var C1 vec3
 var C2 vec3
 var C3 vec3
 var K vec4
-var P01 vec4
-var P23 vec4
 var Time float
 var Alpha float
+var Full float
 
 func hash(p vec2) float {
 	p3 := fract(vec3(p.x, p.y, p.x) * 0.1031)
@@ -382,49 +423,80 @@ func hash(p vec2) float {
 	return fract((p3.x + p3.y) * p3.z)
 }
 
+func rgb(c vec3) vec3 {
+	x := c.x + 0.3963377774*c.y + 0.2158037573*c.z
+	y := c.x - 0.1055613458*c.y - 0.0638541728*c.z
+	z := c.x - 0.0894841775*c.y - 1.2914855480*c.z
+	x = x * x * x
+	y = y * y * y
+	z = z * z * z
+	v := vec3(
+		4.0767416621*x-3.3077115913*y+0.2309699292*z,
+		-1.2684380046*x+2.6097574011*y-0.3413193965*z,
+		-0.0041960863*x-0.7034186147*y+1.7076147010*z,
+	)
+	return pow(clamp(v, vec3(0.0), vec3(1.0)), vec3(1.0/2.2))
+}
+
 func Fragment(dst vec4, pos vec2) vec4 {
 	sz := rectSize()
 	if sz.x <= 0 || sz.y <= 0 || Alpha <= 0 {
 		return vec4(0)
 	}
-	p := vec2((pos.x-0.5*sz.x)/sz.y, (0.5*sz.y-pos.y)/sz.y)
-	t := Time * 0.26
+	p := pos / sz.y
+	t := Time
+	q := p * 1.5
+	for n := 1; n <= 4; n++ {
+		i := float(n)
+		q.x += 0.55 / i * sin(i*1.3*q.y+t*0.9+i*1.9)
+		q.y += 0.45 / i * cos(i*1.1*q.x-t*0.7+i*2.7)
+	}
+	fold := 0.5 + 0.5*sin(q.x*1.7+q.y*1.2)
+	fold = fold * fold
+	a := Alpha
+	if Full < 0.5 {
+		edge := p.y + 0.09*sin(q.x*0.9+t*0.5) + 0.05*sin(p.x*2.3-t*0.8)
+		a *= (1.0 - smoothstep(0.24, 0.86, edge)) * (0.8 + 0.2*fold)
+	}
+	if a <= 0.0 {
+		return vec4(0)
+	}
 
-	q := p + 0.16*vec2(
-		sin(p.y*2.1+t*1.3)+sin(p.y*3.7-t*0.9+p.x),
-		cos(p.x*1.8-t*1.1)+sin(p.x*3.1+t*0.7-p.y),
-	)
+	w := vec4(0.5) + 0.5*sin(vec4(
+		q.x*1.1+q.y*0.5+t*0.3,
+		q.y*1.4-q.x*0.6+1.7,
+		q.x*0.8-q.y*1.2+3.4-t*0.4,
+		-q.x*1.3-q.y*0.4+5.1,
+	))
+	w = K * (w*w*w + vec4(0.02))
+	lab := (C0*w.x + C1*w.y + C2*w.z + C3*w.w) / (w.x + w.y + w.z + w.w)
+	lab.x += (fold - 0.4) * 0.07
 
-	d0 := dot(q-P01.xy, q-P01.xy)
-	d1 := dot(q-P01.zw, q-P01.zw)
-	d2 := dot(q-P23.xy, q-P23.xy)
-	d3 := dot(q-P23.zw, q-P23.zw)
-	w := K / (vec4(d0, d1, d2, d3) + vec4(0.03))
-	w = w * w
-	col := (C0*w.x + C1*w.y + C2*w.z + C3*w.w) / (w.x + w.y + w.z + w.w)
-
-	col += (hash(dst.xy+fract(Time)*61.0) - 0.5) * (2.0 / 255.0)
-	col = clamp(col, vec3(0.0), vec3(1.0))
-	return vec4(col*Alpha, Alpha)
+	col := rgb(lab) * a
+	col += (hash(dst.xy+fract(Time)*61.0) - 0.5) * (2.0 / 255.0) * min(a*8.0, 1.0)
+	return vec4(clamp(col, vec3(0.0), vec3(a)), a)
 }
 `)
 
-func paintFlowShader(p *ui.Painter, box ui.Rect, pal flowPalette, flowTime, alpha float32) {
-	if box.W <= 0 || box.H <= 0 || alpha <= 0 {
+func paintFlowShader(p *ui.Painter, box ui.Rect, pal flowPalette, flowTime float32, look flowLook) {
+	if box.W <= 0 || box.H <= 0 || look.alpha <= 0 {
 		return
 	}
-	p01, p23 := flowCenters(flowTime, box.W/box.H)
+	ink := flowInk(pal, look.dark)
+	full := float32(0)
+	if look.full {
+		full = 1
+	}
 	opts := shader.Options{
 		Uniforms: map[string]any{
-			"C0":    pal.colors[0][:],
-			"C1":    pal.colors[1][:],
-			"C2":    pal.colors[2][:],
-			"C3":    pal.colors[3][:],
+			"C0":    ink[0][:],
+			"C1":    ink[1][:],
+			"C2":    ink[2][:],
+			"C3":    ink[3][:],
 			"K":     pal.weights[:],
-			"P01":   p01[:],
-			"P23":   p23[:],
 			"Time":  flowTime,
-			"Alpha": alpha,
+			"Alpha": look.alpha,
+			"Full":  full,
 		},
 	}
 	if len(glassTestClips) > 0 {

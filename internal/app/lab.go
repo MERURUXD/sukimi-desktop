@@ -556,12 +556,13 @@ func (l *labState) backdropLayer() {
 			}).Start()
 			box.Draw(func(p *ui.Painter, r ui.Rect) {
 				t := ft.Peek()
+				look := flowLook{alpha: 1, dark: ui.Untrack(c.Theme).Dark, full: true}
 				if p.Accelerated() || flowShaderOnCPU {
-					paintFlowShader(p, r, l.samplePal, t, 1)
+					paintFlowShader(p, r, l.samplePal, t, look)
 					return
 				}
 				img := image.NewRGBA(image.Rect(0, 0, 192, 120))
-				paintFlowCPU(img, l.samplePal, t, max(r.W/max(r.H, 1), 0.5))
+				paintFlowCPU(img, l.samplePal, t, max(r.W/max(r.H, 1), 0.5), look)
 				bmp := ui.NewBitmap(img)
 				p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{})
 			})
