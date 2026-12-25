@@ -103,6 +103,7 @@ var prefFields = []prefField{
 	boolPref("double", func(c *config) bool { return c.ReaderDouble }, func(c *config, on bool) { c.ReaderDouble = on }),
 	boolPref("gap", func(c *config) bool { return c.ReaderGap }, func(c *config, on bool) { c.ReaderGap = on }),
 	boolPref("offset", (*config).offsetFirst, func(c *config, on bool) { c.ReaderOffset = onOff(on) }),
+	boolPref("stitch", func(c *config) bool { return c.ReaderStitch }, func(c *config, on bool) { c.ReaderStitch = on }),
 	optionPref("fit", readerFits, (*config).readerFit, func(c *config, v string) { c.ReaderFit = v }),
 	optionPref("enhance", readerEnhances, (*config).readerEnhance, func(c *config, v string) {
 		if c.ReaderEnhance == enhanceSharpen {
@@ -387,6 +388,11 @@ func (a *app) syncReaderPrefs() {
 			} else {
 				r.clampPan()
 			}
+			if r.stitching() {
+				r.refreshAllSeams()
+				r.pin = nil
+				r.pinEnd = false
+			}
 			a.readerSettled()
 		}
 		if fit {
@@ -398,6 +404,8 @@ func (a *app) syncReaderPrefs() {
 		a.showSpread(r.index, r.pin, 0) // Recompute dimensions and progress for the new spread.
 	case old.offsetFirst() != now.offsetFirst():
 		a.show(r.index)
+	case old.ReaderStitch != now.ReaderStitch:
+		a.syncReaderStitch()
 	}
 	a.syncLook()
 	if old.readerEnhance() != now.readerEnhance() {

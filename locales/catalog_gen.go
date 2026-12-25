@@ -18155,6 +18155,54 @@ func (msgs Messages) ReaderStatusUnread() string {
 	return Catalog.Format(msgs.locale, "readerStatusUnread", nil)
 }
 
+// ReaderStitchAdjusted says "后续第 {first}–{second} 页已自动拼页，当前排布已调整"
+// in the language the app shows.
+func ReaderStitchAdjusted(first int, second int) string {
+	return Catalog.Say("readerStitchAdjusted", map[string]any{"first": first, "second": second})
+}
+
+// ReaderStitchAdjusted says "后续第 {first}–{second} 页已自动拼页，当前排布已调整"
+// in the language of msgs.
+func (msgs Messages) ReaderStitchAdjusted(first int, second int) string {
+	return Catalog.Format(msgs.locale, "readerStitchAdjusted", map[string]any{"first": first, "second": second})
+}
+
+// ReaderStitchMerged says "已自动拼接第 {first}–{second} 页"
+// in the language the app shows.
+func ReaderStitchMerged(first int, second int) string {
+	return Catalog.Say("readerStitchMerged", map[string]any{"first": first, "second": second})
+}
+
+// ReaderStitchMerged says "已自动拼接第 {first}–{second} 页"
+// in the language of msgs.
+func (msgs Messages) ReaderStitchMerged(first int, second int) string {
+	return Catalog.Format(msgs.locale, "readerStitchMerged", map[string]any{"first": first, "second": second})
+}
+
+// ReaderStitchSoloBefore says "下一页（第 {first}–{second} 页）为拼页，本页单独显示"
+// in the language the app shows.
+func ReaderStitchSoloBefore(first int, second int) string {
+	return Catalog.Say("readerStitchSoloBefore", map[string]any{"first": first, "second": second})
+}
+
+// ReaderStitchSoloBefore says "下一页（第 {first}–{second} 页）为拼页，本页单独显示"
+// in the language of msgs.
+func (msgs Messages) ReaderStitchSoloBefore(first int, second int) string {
+	return Catalog.Format(msgs.locale, "readerStitchSoloBefore", map[string]any{"first": first, "second": second})
+}
+
+// ReaderStitchSpreads says "智能拼页（实验性）"
+// in the language the app shows.
+func ReaderStitchSpreads() string {
+	return Catalog.Say("readerStitchSpreads", nil)
+}
+
+// ReaderStitchSpreads says "智能拼页（实验性）"
+// in the language of msgs.
+func (msgs Messages) ReaderStitchSpreads() string {
+	return Catalog.Format(msgs.locale, "readerStitchSpreads", nil)
+}
+
 // ReaderStrip says "长条"
 // in the language the app shows.
 func ReaderStrip() string {
@@ -25077,6 +25125,30 @@ func SettingsStartAtLoginMac() string {
 // in the language of msgs.
 func (msgs Messages) SettingsStartAtLoginMac() string {
 	return Catalog.Format(msgs.locale, "settingsStartAtLoginMac", nil)
+}
+
+// SettingsStitchSpreads says "双页智能拼页（实验性）"
+// in the language the app shows.
+func SettingsStitchSpreads() string {
+	return Catalog.Say("settingsStitchSpreads", nil)
+}
+
+// SettingsStitchSpreads says "双页智能拼页（实验性）"
+// in the language of msgs.
+func (msgs Messages) SettingsStitchSpreads() string {
+	return Catalog.Format(msgs.locale, "settingsStitchSpreads", nil)
+}
+
+// SettingsStitchSpreadsHint says "自动识别被拆成两张的跨页并配对合并，统一裁边、超分与渲染"
+// in the language the app shows.
+func SettingsStitchSpreadsHint() string {
+	return Catalog.Say("settingsStitchSpreadsHint", nil)
+}
+
+// SettingsStitchSpreadsHint says "自动识别被拆成两张的跨页并配对合并，统一裁边、超分与渲染"
+// in the language of msgs.
+func (msgs Messages) SettingsStitchSpreadsHint() string {
+	return Catalog.Format(msgs.locale, "settingsStitchSpreadsHint", nil)
 }
 
 // SettingsStartAtLoginFailed says "开机启动设置失败：{detail}"

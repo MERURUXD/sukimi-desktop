@@ -522,6 +522,10 @@ func (a *app) readSettings() {
 				live(func() bool { return cf.offsetFirst() }), nil,
 				live(func() string { return needsOn(m, cf.ReaderDouble, m.SettingsDoublePage()) }),
 				a.setOffsetFirst)
+			settingSwitchWhy("settings-reader-stitch", m.SettingsStitchSpreads(), m.SettingsStitchSpreadsHint(),
+				live(func() bool { return cf.ReaderStitch }), nil,
+				live(func() string { return needsOn(m, cf.ReaderDouble, m.SettingsDoublePage()) }),
+				a.setStitch)
 		})
 		settingSwitchKey("settings-reader-gap", m.SettingsPageGap(), "", live(func() bool { return cf.ReaderGap }), nil, a.setGap)
 		settingSwitchKey("settings-reader-crop", m.SettingsCrop(), m.SettingsCropHint(), live(func() bool { return cf.ReaderCrop }), nil, a.setCrop)

@@ -193,6 +193,7 @@ func (a *app) reloadChapter() {
 				add[k].reload = r.reloads
 			}
 			r.pages = slices.Replace(r.pages, lo, lo+n, add...)
+			r.dropChapterSeams(s.id)
 			if cur.step == at {
 				r.index = lo + min(cur.num, len(add)-1)
 				a.show(r.index)
@@ -348,6 +349,10 @@ func (a *app) setOffsetFirst(on bool) {
 	a.editPrefs(func(c *config) { c.ReaderOffset = onOff(on) }, "offset")
 }
 
+func (a *app) setStitch(on bool) {
+	a.editPrefs(func(c *config) { c.ReaderStitch = on }, "stitch")
+}
+
 func (a *app) setSplit(on bool) {
 	a.editPrefs(func(c *config) { c.ReaderSplit = on }, "split")
 }
@@ -408,6 +413,7 @@ func (a *app) previewFilters(bright, warm int) {
 	r.previewing = true
 	if !r.canPreviewTone() || start && (r.look.bright != 100 || r.look.warm != 0) {
 		a.loadPages()
+		a.prepareStitchedSpreads()
 	}
 }
 
@@ -437,5 +443,6 @@ func (a *app) syncLook() {
 	} else if wasPreview {
 		// Reverting to the original slider value must still restore the pre-preview image.
 		a.loadPages()
+		a.prepareStitchedSpreads()
 	}
 }
