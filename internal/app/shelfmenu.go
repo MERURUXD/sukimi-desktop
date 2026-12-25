@@ -765,6 +765,9 @@ func (a *app) heroShelves(d *detail) heroShelves {
 	t := shelfTargets{ids: []int{d.m.id}}
 	offered := a.offeredShelves(t)
 	h := heroShelves{quick: a.quickShelves(t), offer: len(offered) > 0}
+	if d.shelve.stage != shelveNone && d.shelve.stage != shelveGone {
+		h.quick = nil // Adding brings these, but they wait to take the place of the add pill's result.
+	}
 	for _, b := range offered {
 		if a.allOnShelf(b, t) {
 			h.count++
@@ -778,7 +781,7 @@ const (
 	heroPillPadR = 15
 	heroPillGap  = 7
 
-	addPillGlyph = 14
+	addPillGlyph = 16
 	addPillPadL  = 14
 	addPillPadR  = 16
 )
@@ -806,14 +809,15 @@ type heroActionLayout struct {
 
 var heroUnfolded = heroActionLayout{quickLimit: maxQuickShelves}
 
-// heroSideWidth is the room the buttons beside "continue reading" take, with the gap before each.
+// heroSideWidth is the room the buttons beside "continue reading" take, with the gap before each. "Add to library" counts
+// with its resting text, so the row does not fold and unfold while the add runs; heroSideGrowth is what its other texts need.
 func (a *app) heroSideWidth(d *detail, m locales.Messages, lay heroActionLayout) float32 {
 	h := a.heroShelves(d)
 	w := float32(36 + 8)
-	if a.libraryCard(d.m.id) == nil {
+	if a.addPillShown(d) {
 		label := ""
 		if !lay.addCompact {
-			label = a.addPillLabel(d.m, m)
+			label = m.LibraryAddToLibrary()
 		}
 		w += heroAddPillWidth(label) + 8
 	}
@@ -883,12 +887,12 @@ func (a *app) quickShelfPills(d *detail, layout func() heroActionLayout) {
 	compact := func() bool { return layout().quickCompact }
 	ui.DynamicOn(live(func() string {
 		var sig strings.Builder
-		for _, b := range a.quickShelves(t()) {
+		for _, b := range a.heroShelves(d).quick {
 			fmt.Fprintf(&sig, "%s %q %s\n", b.key, b.label(m), b.icon)
 		}
 		return sig.String()
 	}), func(string) {
-		for i, b := range a.quickShelves(t()) {
+		for i, b := range a.heroShelves(d).quick {
 			ui.Show(func() bool { return i < layout().quickLimit }, func() {
 				on := live(func() bool { return a.allOnShelf(b, t()) })
 				name := b.label(m)
@@ -899,6 +903,7 @@ func (a *app) quickShelfPills(d *detail, layout func() heroActionLayout) {
 						ui.Text(name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true))
 					})
 				})
+				shelveSuccessor(d, pill)
 				pill.Label(text).Checked(on).Style(s.Dynamic(func() s.Attr {
 					if compact() {
 						return s.Padding(0)

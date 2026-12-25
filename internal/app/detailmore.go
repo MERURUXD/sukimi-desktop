@@ -94,8 +94,9 @@ func (a *app) inLibrary(m *manga) bool {
 func (a *app) heroActions(d *detail, layout func() heroActionLayout) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Show(live(func() bool { return a.libraryCard(d.m.id) == nil }), func() {
-		a.addPill(d.m, func() bool { return layout().addCompact })
+	a.watchShelve(d)
+	ui.Show(live(func() bool { return a.addPillShown(d) }), func() {
+		a.addPill(d, func() bool { return layout().addCompact })
 	})
 	a.quickShelfPills(d, layout)
 	a.shelfPill(d)

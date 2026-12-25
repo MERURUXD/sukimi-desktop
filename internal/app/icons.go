@@ -117,16 +117,17 @@ func linePaletteFor(ink, bg style.Color) lineicon.RenderColors {
 
 // Navigation and window controls.
 var (
-	iconHome      = registerLineIcon("home", lineicon.VariantOutline)
-	iconLibrary   = registerLineIcon("library", lineicon.VariantOutline)
-	iconUpdates   = registerLineIcon("bell", lineicon.VariantOutline)
-	iconHistory   = registerLineIcon("history", lineicon.VariantOutline)
-	iconStats     = registerLineIcon("chart-bar", lineicon.VariantOutline)
-	iconBrowse    = registerLineIcon("compass", lineicon.VariantOutline)
-	iconDownloads = registerLineIcon("download", lineicon.VariantOutline)
-	iconSettings  = registerLineIcon("settings", lineicon.VariantOutline)
-	iconSearch    = registerLineIcon("search", lineicon.VariantOutline)
-	iconServer    = registerLineIcon("server", lineicon.VariantOutline)
+	iconHome       = registerLineIcon("home", lineicon.VariantOutline)
+	iconLibrary    = registerLineIcon("library", lineicon.VariantOutline)
+	iconAddLibrary = registerLineIcon("library-plus", lineicon.VariantOutline)
+	iconUpdates    = registerLineIcon("bell", lineicon.VariantOutline)
+	iconHistory    = registerLineIcon("history", lineicon.VariantOutline)
+	iconStats      = registerLineIcon("chart-bar", lineicon.VariantOutline)
+	iconBrowse     = registerLineIcon("compass", lineicon.VariantOutline)
+	iconDownloads  = registerLineIcon("download", lineicon.VariantOutline)
+	iconSettings   = registerLineIcon("settings", lineicon.VariantOutline)
+	iconSearch     = registerLineIcon("search", lineicon.VariantOutline)
+	iconServer     = registerLineIcon("server", lineicon.VariantOutline)
 
 	iconMinimize = registerLineIcon("minus", lineicon.VariantOutline)
 	iconMaximize = registerLineIcon("square", lineicon.VariantOutline)

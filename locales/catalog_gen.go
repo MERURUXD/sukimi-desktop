@@ -9575,6 +9575,18 @@ func (msgs Messages) LibraryAddToLibrary() string {
 	return Catalog.Format(msgs.locale, "libraryAddToLibrary", nil)
 }
 
+// LibraryAdded says "已加入书库"
+// in the language the app shows.
+func LibraryAdded() string {
+	return Catalog.Say("libraryAdded", nil)
+}
+
+// LibraryAdded says "已加入书库"
+// in the language of msgs.
+func (msgs Messages) LibraryAdded() string {
+	return Catalog.Format(msgs.locale, "libraryAdded", nil)
+}
+
 // LibraryAdding says "正在加入…"
 // in the language the app shows.
 func LibraryAdding() string {
@@ -34125,6 +34137,18 @@ func LabIconNameLibrary() string {
 // in the language of msgs.
 func (msgs Messages) LabIconNameLibrary() string {
 	return Catalog.Format(msgs.locale, "labIconNameLibrary", nil)
+}
+
+// LabIconNameLibraryPlus says "加入书库"
+// in the language the app shows.
+func LabIconNameLibraryPlus() string {
+	return Catalog.Say("labIconNameLibraryPlus", nil)
+}
+
+// LabIconNameLibraryPlus says "加入书库"
+// in the language of msgs.
+func (msgs Messages) LabIconNameLibraryPlus() string {
+	return Catalog.Format(msgs.locale, "labIconNameLibraryPlus", nil)
 }
 
 // LabIconNameLink says "链接"

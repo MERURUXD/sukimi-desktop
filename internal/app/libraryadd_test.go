@@ -15,6 +15,11 @@ import (
 
 func addHarness(t *testing.T, title string) (*harness, *manga) {
 	t.Helper()
+	return addHarnessCover(t, title, "")
+}
+
+func addHarnessCover(t *testing.T, title, cover string) (*harness, *manga) {
+	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 3
 	fresh := apitest.FakeManga(602)
@@ -22,7 +27,7 @@ func addHarness(t *testing.T, title string) (*harness, *manga) {
 	h.fake.SetManga(602, fresh)
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
-	m := h.a.mangaRef(602, title, "")
+	m := h.a.mangaRef(602, title, cover)
 	h.a.openDetailFrom(m, sectionLib)
 	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
@@ -34,7 +39,7 @@ func TestDetailAddWithoutSameTitleWritesDirectly(t *testing.T) {
 	h.click(zh.LibraryAddToLibrary())
 	h.until("add to library completed", func() bool { return h.a.inLibrary(m) && h.a.libraryAdd == nil })
 	h.settle()
-	if h.tt.HasText(zh.LibraryAddToLibrary()) || h.tt.HasText(zh.LibrarySameTitleTitle()) || h.fake.Requests("AddLibraryManga") != 1 {
+	if h.tt.HasExactText(zh.LibraryAddToLibrary()) || h.tt.HasText(zh.LibrarySameTitleTitle()) || h.fake.Requests("AddLibraryManga") != 1 {
 		t.Fatalf("without a duplicate title, expected one direct write and the In Library state; visible text: %q", h.tt.Texts())
 	}
 }

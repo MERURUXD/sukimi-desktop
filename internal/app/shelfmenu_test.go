@@ -580,7 +580,7 @@ func TestDetailHeroReadButtonNoOverflow(t *testing.T) {
 		}
 		buttons := []btn{{name: "detail-read", rect: readRect}}
 		if w.a.libraryCard(w.a.detail.m.id) == nil {
-			lbl := w.a.addPillLabel(w.a.detail.m, m)
+			lbl := w.a.addPillLabel(w.a.detail, m)
 			if r, found := w.tt.Find(lbl); !found {
 				t.Errorf("%s: add button %q not found", tag, lbl)
 			} else {

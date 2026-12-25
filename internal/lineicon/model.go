@@ -15,8 +15,8 @@ import (
 )
 
 // icons_data.json holds the icons-line definitions of Kubai Icons 0.31.1 unchanged, except that fx is always an array and
-// unused metadata is dropped. Four icons have no upstream counterpart and are drawn here on the same keylines, so redraw
-// them when upstream changes its keylines: window-restore, sort-asc, sort-desc, and archive-restore.
+// unused metadata is dropped. Five icons have no upstream counterpart and are drawn here on the same keylines, so redraw
+// them when upstream changes its keylines: window-restore, sort-asc, sort-desc, archive-restore, and library-plus.
 //
 //go:embed icons_data.json
 var iconsDataJSON []byte

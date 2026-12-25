@@ -88,6 +88,7 @@ type detail struct {
 	bookmarksSheet bool
 	strip          stripMemory
 	score          scoreRoll
+	shelve         shelveState
 	readRoll       digitRoll // chapters read, in the Bangumi header
 	stepRoll       digitRoll // the same count between the quick bar's buttons
 	pickRoll       digitRoll
@@ -980,7 +981,8 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 							return minW
 						}
 						// Past the last fold, clip the verb rather than push "more" out of the row.
-						return min(minW, max(w-a.heroSideWidth(d, m, layout()), 0))
+						lay := layout()
+						return min(minW, max(w-a.heroSideWidth(d, m, lay)-a.heroSideGrowth(d, m, lay), 0))
 					}),
 				)
 				read.OnHover(readHov.Set)

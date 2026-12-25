@@ -123,6 +123,7 @@ func (a *app) prepareLibraryAdd(target *manga) {
 					if m.id == id {
 						a.acceptLibraryManga(m, target, downloadRevision)
 						a.libraryAdd = nil
+						a.shelveAdded(target)
 						a.loadLibrary()
 						return
 					}
@@ -198,6 +199,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 				return
 			}
 			a.libraryAdd = nil
+			a.shelveAdded(op.target)
 			if editor != nil {
 				a.refreshLibraryEdit([]backend.WorkLibraryTarget{membership})
 				return
@@ -350,6 +352,9 @@ func (a *app) linkLibraryAdd(op *libraryAddition) {
 			}
 			if a.libraryAdd == op {
 				a.libraryAdd = nil
+			}
+			if add { // Linking alone, or retrying a failed link, adds nothing now.
+				a.shelveAdded(target)
 			}
 			m := a.messages()
 			t := ui.Toast{Title: m.LibrarySameTitleLinked(to.title)}
