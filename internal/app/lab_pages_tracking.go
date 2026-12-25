@@ -24,6 +24,7 @@ type labTrackData struct {
 	// Specimen interactions update local state only.
 	partScore, partStars int
 	partRead             float64
+	partProgress         progressMotion
 	partStatus           int
 }
 
@@ -200,8 +201,8 @@ func (l *labState) trackPartsSpecimen(td *labTrackData) {
 			score := func(i int) string { return m.TrackingScore(strconv.Itoa(i)) }
 			scoreScale("lab-score10", 10, td.partScore, accent, onAccent, score, func(i int) { td.partScore = i })
 			scoreScale("lab-score5", 5, td.partStars, accent, onAccent, score, func(i int) { td.partStars = i })
-			trackProgressCard("lab-progress", td.partRead, 96, 96, accent, func(delta float64) { td.partRead = max(0, min(96, td.partRead+delta)) })
-			trackProgressCard("lab-progress-open", 12, 0, 0, accent, func(float64) {})
+			trackProgressCard(&td.partProgress, "lab-progress", td.partRead, 96, 96, accent, func(delta float64) { td.partRead = max(0, min(96, td.partRead+delta)) })
+			trackProgressCard(new(progressMotion), "lab-progress-open", 12, 0, 0, accent, func(float64) {})
 			trackDateSpan("2025-03-14", "2025-11-02")
 			trackDateSpan("2025-03-14", "")
 			trackDateSpan("", "")
@@ -209,7 +210,7 @@ func (l *labState) trackPartsSpecimen(td *labTrackData) {
 				for _, s := range []float64{9.6, 8.4, 6.1, 3.0} {
 					label := strconv.FormatFloat(s, 'f', 1, 64)
 					ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-						starMeter(s, 16, accent, m.TrackingBangumiScore(label))
+						starMeter(s, func() float32 { return 1 }, 16, accent, m.TrackingBangumiScore(label))
 						ui.Text(label).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
 					})
 				}

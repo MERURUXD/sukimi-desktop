@@ -37,6 +37,8 @@ type trackSheet struct {
 	status    int
 	private   bool
 	open      bool
+	score     scoreRoll
+	progress  progressMotion
 }
 
 var trackStatusNames = map[string]func(locales.Messages) string{
@@ -219,11 +221,11 @@ func (a *app) trackAside(d *detail) {
 	})
 }
 
-// asideHeadKey covers the header's rendered content but excludes the score, which the stars observe independently.
+// asideHeadKey covers what rebuilds the whole header. A linked entry follows its progress, status, and score by itself, since a rebuild would light the stars from empty again.
 func (a *app) asideHeadKey(id int) string {
 	v := a.trackView(id)
 	if r := v.bgmRecord; r != nil {
-		return fmt.Sprint(r.ID, r.TrackerID, r.Status, a.displayTrackChapter(id, *r), r.TotalChapters, v.bgm.Statuses, v.bgm.Scores)
+		return fmt.Sprint(r.ID, r.TrackerID, v.bgm.Scores)
 	}
 	name := ""
 	if v.subject != nil {
@@ -360,43 +362,61 @@ func (a *app) publicMessage(id int) string {
 func (a *app) bgmBoundHead(d *detail, v trackView) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
 	r := *v.bgmRecord
-	r.LastChapterRead = a.displayTrackChapter(d.m.id, r)
+	// Keep the last record shown if it goes away; the header is about to be replaced then.
+	current := func() backend.Track {
+		if now := a.trackView(d.m.id).bgmRecord; now != nil && now.ID == r.ID {
+			r = *now
+		}
+		rec := r
+		rec.LastChapterRead = a.displayTrackChapter(d.m.id, rec)
+		return rec
+	}
+	statusName := live(func() string {
+		tk := *v.bgm
+		if now := a.trackView(d.m.id).bgm; now != nil {
+			tk = *now
+		}
+		return trackStatusName(m, tk, current().Status)
+	})
 	ui.Column().Style(style.Gap(10)).Children(func() {
-		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-			bgmBadge(28)
-			m := locales.In(c.Locale())
-			status := trackStatusName(m, *v.bgm, r.Status)
-			body := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
-			bodyW := body.Size()
-			// Move the status to the progress row if the sidebar is too narrow for the chip.
-			need := shapeText("Bangumi", style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width +
-				6 + shapeText(status, style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 0).Width + 16
-			chip := func() bool { w := bodyW.Get().Width; return status != "" && (w <= 0 || need <= w) }
-			body.Children(func() {
-				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-					ui.Text("Bangumi").Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-					ui.Show(chip, func() {
-						ui.Text(status).Style(
-							style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted),
-							style.Height(18), style.Padding(0, 8), style.Radius(9), style.Background(fillColor(t)),
-							style.Align(style.Center), style.Justify(style.Center), style.SingleLine(true),
-						)
+		ui.DynamicOn(statusName, func(status string) {
+			ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+				bgmBadge(28)
+				body := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
+				bodyW := body.Size()
+				// Move the status to the progress row if the sidebar is too narrow for the chip.
+				need := shapeText("Bangumi", style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width +
+					6 + shapeText(status, style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 0).Width + 16
+				chip := func() bool { w := bodyW.Get().Width; return status != "" && (w <= 0 || need <= w) }
+				body.Children(func() {
+					ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+						ui.Text("Bangumi").Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+						ui.Show(chip, func() {
+							ui.Text(status).Style(
+								style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted),
+								style.Height(18), style.Padding(0, 8), style.Radius(9), style.Background(fillColor(t)),
+								style.Align(style.Center), style.Justify(style.Center), style.SingleLine(true),
+							)
+						})
+					})
+					progress := style.Of(style.FontSize(fontBody))
+					ui.DynamicOn(live(func() string {
+						w, r := bodyW.Get().Width, current()
+						if status != "" && !chip() {
+							counter := trackProgressCounter(m, r)
+							return firstFit(w, progress, status+" · "+counter, counter)
+						}
+						return firstFit(w, progress, readToText(m, r), trackProgressCounter(m, r))
+					}), func(text string) {
+						rollingText(&d.readRoll, text, progress, rollOpts{Muted: true, Fixed: true})
 					})
 				})
-				progress := style.Of(style.FontSize(fontBody))
-				ui.Text(func() string {
-					w := bodyW.Get().Width
-					if status != "" && !chip() {
-						counter := trackProgressCounter(m, r)
-						return firstFit(w, progress, status+" · "+counter, counter)
-					}
-					return firstFit(w, progress, readToText(m, r), trackProgressCounter(m, r))
-				}).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				moreLink(locales.In(c.Locale()).TrackingDetails(), locales.In(c.Locale()).TrackingBgmEntry(), act(func() {
+					a.openTrackSheet(trackSheetEdit, d.m.id, r.TrackerID, r.ID)
+				}))
 			})
-			moreLink(locales.In(c.Locale()).TrackingDetails(), locales.In(c.Locale()).TrackingBgmEntry(), act(func() {
-				a.openTrackSheet(trackSheetEdit, d.m.id, r.TrackerID, r.ID)
-			}))
 		})
 		ui.Show(func() bool { return tenPointScores(v.bgm.Scores) }, func() {
 			a.bgmStarRow(d, v, r)
@@ -646,11 +666,12 @@ func (a *app) bgmRating(d *detail, v trackView) {
 	ui.Column().Style(style.Gap(8)).Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Baseline)).Children(func() {
 			ui.Text(locales.In(c.Locale()).TrackingSiteRating()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
-			score := "—"
+			scoreStyle := style.Of(style.FontSize(fontHead), style.FontWeight(style.Bold))
 			if s.Rating.HasScore() {
-				score = strconv.FormatFloat(s.Rating.Score, 'f', 1, 64)
+				rollingScore(&d.score, s.Rating.Score, scoreStyle)
+			} else {
+				ui.Text("—").Style(scoreStyle, style.SingleLine(true))
 			}
-			ui.Text(score).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.SingleLine(true))
 			full := ratingMeta(m, s.Rating, false)
 			short, _, _ := strings.Cut(full, " · ")
 			fillText(func(w float32) string { return firstFit(w, style.FontSize(fontSmall), full, short) },
@@ -842,9 +863,8 @@ func (a *app) bgmQuickBar(d *detail, v trackView, mt *mangaTracking) {
 			kitIconButton(m.TrackingDecrement(), iconMinus, kitButtonOpts{
 				Variant: btnGhost, Size: sizeSM, Disabled: read <= 0,
 			}).Key("bgm-dec").OnClick(act(func() { step(-1) }))
-			ui.Text(trackProgressCounter(m, r)).Style(
-				style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"),
-				style.Grow(1), style.MinWidth(0), style.TextAlign(style.Center), style.SingleLine(true),
+			rollingText(&d.stepRoll, trackProgressCounter(m, r), style.Of(style.FontSize(fontBody), style.FontWeight(600)), rollOpts{Centered: true, Fixed: true}).Style(
+				style.Grow(1), style.MinWidth(0), style.TextAlign(style.Center),
 			)
 			kitIconButton(m.TrackingIncrement(), iconPlus, kitButtonOpts{
 				Variant: btnGhost, Size: sizeSM, Disabled: atMax,

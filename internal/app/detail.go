@@ -87,6 +87,10 @@ type detail struct {
 	timelineSheet  bool
 	bookmarksSheet bool
 	strip          stripMemory
+	score          scoreRoll
+	readRoll       digitRoll // chapters read, in the Bangumi header
+	stepRoll       digitRoll // the same count between the quick bar's buttons
+	pickRoll       digitRoll
 	tags           tagEditor
 	filter         int
 	asc            bool

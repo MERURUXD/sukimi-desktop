@@ -877,7 +877,7 @@ type shelfPickAction struct {
 	bind       func(b ui.Element, glyph func()) // Sets up a button that opens a menu instead of run. glyph draws its contents for the morph.
 }
 
-func pickBar(w, widest float32, count int, allPicked bool, all, exit func(), actions []shelfPickAction) {
+func pickBar(roll *digitRoll, w, widest float32, count int, allPicked bool, all, exit func(), actions []shelfPickAction) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	unit := m.LibraryUnitTitles()
@@ -894,7 +894,7 @@ func pickBar(w, widest float32, count int, allPicked bool, all, exit func(), act
 		labels = append(labels, action.label)
 	}
 	text := selectionBarText{status, selectLabel, m.LibrarySelectionActions(), m.LibraryExitSelection(), m.LibraryExitSelectionShortcut()}
-	selectionBar(w, widest, text, all, exit, labels, func(compact bool) {
+	selectionBar(roll, w, widest, text, all, exit, labels, func(compact bool) {
 		for _, action := range actions {
 			action := action
 			b := barAction(action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact)
@@ -914,7 +914,7 @@ type selectionBarText struct {
 }
 
 // selectionBar is the bottom glass toolbar for library and detail multi-select. It shows status, Select All, actions, and Exit, with icons-only actions if space is tight.
-func selectionBar(w, widest float32, text selectionBarText, all, exit func(), labels []string, actions func(compact bool)) {
+func selectionBar(roll *digitRoll, w, widest float32, text selectionBarText, all, exit func(), labels []string, actions func(compact bool)) {
 	barW := min(widest, max(w-sideRoom-2*edge, 240))
 	compact := pickBarNeedsCompact(barW, widest, text.status, text.toggle, labels)
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
@@ -923,7 +923,7 @@ func selectionBar(w, widest float32, text selectionBarText, all, exit func(), la
 		style.Height(barH), style.Padding(barPad-1), style.Gap(6), style.Align(style.Center), style.Radius(barH/2),
 	)
 	navGlass(bar).Children(func() {
-		ui.Text(text.status).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true), style.Margin(0, 6, 0, 12))
+		rollingText(roll, text.status, style.Of(style.FontSize(fontBody), style.FontWeight(600)), rollOpts{}).Style(style.NoShrink(true), style.Margin(0, 6, 0, 12))
 		softButton(text.toggle).OnClick(act(all))
 		ui.Spacer()
 		actions(compact)
@@ -1035,7 +1035,7 @@ func (a *app) shelfPickBar(w float32) {
 	c := ui.Current()
 	ids, allPicked := a.shelfPicked()
 	a.raiseFloor(20 + barH)
-	pickBar(w, 1240, len(ids), allPicked, func() {
+	pickBar(&a.pickRoll, w, 1240, len(ids), allPicked, func() {
 		a.picked = map[int]bool{}
 		if !allPicked {
 			for _, m := range a.visible {

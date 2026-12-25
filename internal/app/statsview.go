@@ -390,17 +390,38 @@ func rsFigureView(p *readStatsPage, i int, f rsFigure) {
 		ui.Row().Style(style.Gap(4), style.Align(style.Baseline)).Children(func() {
 			var value ui.Element
 			if f.show != nil && f.raw >= 0 {
-				value = ui.Text(func() string { return f.show(p.rsRoll(i, f.raw)) })
+				value = p.rsFigureValue(i, f)
 			} else {
-				value = ui.Text(f.value)
+				value = ui.Text(f.value).Style(rsFigureStyle, style.SingleLine(true))
 			}
-			value.Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+			value.Style(style.NoShrink(true))
 			if f.unit != "" {
 				ui.Text(f.unit).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 			}
 		})
 		ui.Text(f.note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.Height(16))
 	})
+}
+
+var rsFigureStyle = style.Of(style.FontSize(fontPage), style.FontWeight(style.Bold), style.FontFeatures("tnum"))
+
+// rsFigureValue counts summary item i up on entry and rolls its digits when the period changes.
+func (p *readStatsPage) rsFigureValue(i int, f rsFigure) ui.Element {
+	now := ui.Untrack(p.rsTime)
+	if rsCounts(&p.motion, now) {
+		return ui.Text(func() string { return f.show(p.rsRoll(i, f.raw)) }).Style(rsFigureStyle, style.SingleLine(true))
+	}
+	r, old := &p.figRolls[i], p.motion.from.figs[i]
+	o := rollOpts{}
+	if k := p.motion.kind; (k == rsZoom || k == rsFlip) && p.motion.running(now) && old >= 0 {
+		// The unit can change along with the number, as from 45 minutes to 1.2 hours, so the direction comes from the raw values.
+		if o.Down = f.raw < old; !o.Down {
+			o.Up = f.raw > old
+		}
+		// Nothing has rolled here yet if the entrance counted the figure up. Start from the number it reached.
+		r.startFrom(f.show(old), rsFigureStyle)
+	}
+	return rollingText(r, f.value, rsFigureStyle, o)
 }
 
 func rsDecimal(v float64) string {

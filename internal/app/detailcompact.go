@@ -1,7 +1,6 @@
 package app
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -12,7 +11,8 @@ import (
 // When three columns do not fit, collapse the right column into an info row with the rating and current user's status. Open it for the full column.
 
 type trackRowFace struct {
-	score, meta, mine string // An empty score means no entry was matched.
+	score, meta, mine string  // An empty score means no entry was matched.
+	rating            float64 // Zero without a score to count up to.
 	expired           bool
 }
 
@@ -22,7 +22,8 @@ func (a *app) trackRowFace(d *detail, m locales.Messages) trackRowFace {
 	if v.subject != nil {
 		out.score = "—"
 		if v.subject.Rating.HasScore() {
-			out.score = strconv.FormatFloat(v.subject.Rating.Score, 'f', 1, 64)
+			out.rating = v.subject.Rating.Score
+			out.score = scoreText(out.rating)
 		}
 		out.meta = ratingMeta(m, v.subject.Rating, false)
 	}
@@ -101,7 +102,11 @@ func (a *app) trackRow(d *detail, shape heroShape) {
 			}
 			row.Children(func() {
 				bgmBadge(20)
-				ui.Text(name).Style(nameStyle, style.SingleLine(true), style.NoShrink(true))
+				if f.rating > 0 {
+					rollingScore(&d.score, f.rating, nameStyle).Style(style.NoShrink(true))
+				} else {
+					ui.Text(name).Style(nameStyle, style.SingleLine(true), style.NoShrink(true))
+				}
 				ui.Show(func() bool { return meta() != "" }, func() {
 					ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				})
