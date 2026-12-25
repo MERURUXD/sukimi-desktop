@@ -122,7 +122,7 @@ func TestStatsPageFromHistory(t *testing.T) {
 	if rows := h.a.statsWorks(p); len(rows) != 2 || rows[0].chapters+rows[1].chapters != 3 || rows[0].duration != 0 || rows[0].rereads != 0 {
 		t.Fatalf("This week's titles: %+v", rows)
 	}
-	act(func() { h.a.openStatsWorks(p, statsShowAll) })()
+	act(func() { h.a.openStatsWorks(p, statsShowAll, "") })()
 	h.tt.Frame()
 	if p.works.sort != statsByChapters || slices.Contains(h.tt.Texts(), zh.StatsMetricTime()) {
 		t.Errorf("Title list without durations: sort=%d; visible text %q", p.works.sort, h.tt.Texts())
@@ -169,8 +169,8 @@ func TestStatsTicksFollowRange(t *testing.T) {
 	}
 }
 
-// Finishing the same chapter twice counts as one reread. Both completion/reread and the work list group by work; open the all-works list and press Escape to return.
-func TestShikiStatsWorks(t *testing.T) {
+func statsWorksHarness(t *testing.T) *harness {
+	t.Helper()
 	s := shikitest.Start(t)
 	admin := s.Admin()
 	s.Import(admin, shikiBook())
@@ -199,6 +199,13 @@ func TestShikiStatsWorks(t *testing.T) {
 	h.click(zh.NavStats())
 	p := h.a.stats
 	h.until("manga table", func() bool { return h.readStatsLoaded() && p.log != nil && p.log.log != nil })
+	return h
+}
+
+// Finishing the same chapter twice counts as one reread. Both completion/reread and the work list group by work; open the all-works list and press Escape to return.
+func TestShikiStatsWorks(t *testing.T) {
+	h := statsWorksHarness(t)
+	p := h.a.stats
 	rows := h.a.statsWorks(p)
 	if len(rows) != 1 || rows[0].chapters != 3 || rows[0].rereads != 1 || rows[0].duration != 15*time.Minute || rows[0].m.title != "星海" {
 		t.Fatalf("Works table: %+v", rows)
@@ -400,7 +407,7 @@ func TestShikiStatsWithoutDurations(t *testing.T) {
 	if by != rsTopByChapters || len(top) != 2 || top[0].m.title != "星海" || top[0].chapters != 3 {
 		t.Fatalf("Most Read: %v %+v", by, top)
 	}
-	act(func() { h.a.openStatsWorks(p, statsShowAll) })()
+	act(func() { h.a.openStatsWorks(p, statsShowAll, "") })()
 	h.until("manga page", func() bool { return h.tt.HasText(zh.StatsWorks()) })
 	if p.works.sort != statsByTime {
 		t.Fatalf("Sort order: %d", p.works.sort)
@@ -563,6 +570,77 @@ func TestStatsUntimedCollapsesPlaceholders(t *testing.T) {
 		if h.tt.HasText(hidden) {
 			t.Errorf("untimed stats overview should collapse placeholder column %q", hidden)
 		}
+	}
+}
+
+func TestStatsWorksOrigin(t *testing.T) {
+	h := statsWorksHarness(t)
+	p := h.a.stats
+	for _, reduce := range []bool{false, true} {
+		setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: reduce})
+		act(func() { p.list.jump(1, style.End) })()
+		h.tt.Frame()
+		h.settle()
+		y := func(label string) float32 {
+			r, ok := h.tt.Find(label)
+			if !ok {
+				t.Fatalf("missing %s", label)
+			}
+			return r.Y
+		}
+		link := zh.StatsWorksAll(1)
+		before := y(link)
+		h.click(link)
+		h.tt.Advance(20 * time.Millisecond)
+		early, _ := h.tt.Find(zh.StatsWorks())
+		h.tt.Advance(35 * time.Millisecond)
+		mid := y(zh.StatsWorks())
+		h.settle()
+		rest, _ := h.tt.Find(zh.StatsWorks())
+		end := rest.Y
+		// The entry label and the title have about the same proportions, so neither looks stretched on the way.
+		if k := (early.W / early.H) / (rest.W / rest.H); k < 0.85 || k > 1.15 {
+			t.Errorf("reduce=%v title stretched by %v in flight: %v, at rest %v", reduce, k, early, rest)
+		}
+		if before <= end || reduce && mid != end || !reduce && !(before > mid && mid > end) {
+			t.Fatalf("reduce=%v entry %v -> %v -> %v", reduce, before, mid, end)
+		}
+		act(func() { p.works.filter = statsShowDone })()
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyEscape)
+		h.tt.Frame()
+		h.settle()
+		if got := y(link); got != before {
+			t.Fatalf("return landed at %v, want %v", got, before)
+		}
+		h.click(link)
+		h.tt.Advance(45 * time.Millisecond)
+		h.tt.Key(0, ui.KeyEscape)
+		h.settle()
+		if p.works != nil || y(link) != before {
+			t.Fatal("interrupted navigation lost the origin")
+		}
+	}
+}
+
+// All-time completion and ranking can both open the unfiltered list.
+func TestStatsAllWorksDistinctOrigins(t *testing.T) {
+	h := statsWorksHarness(t)
+	p := h.a.stats
+	rows := h.a.statsWorks(p)
+	h.tt = newTester(func() {
+		ui.Column().Children(func() {
+			h.a.rsWorksAll(p)
+			h.a.rsDoneGroupView(p, rsDoneGroup{filter: statsShowAll, works: rows, more: 1})
+		})
+	})
+	h.tt.Frame()
+	h.click(zh.StatsWorksAll(len(rows)))
+	first := p.works.origin
+	h.a.closeStatsWorks()
+	h.click(zh.StatsGroupMore(1))
+	if p.works.origin == first || p.works.filter != statsShowAll {
+		t.Fatalf("indistinguishable all-works links: %q and %q", first, p.works.origin)
 	}
 }
 

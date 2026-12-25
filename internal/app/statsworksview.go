@@ -28,6 +28,7 @@ const (
 )
 
 type statsWorksPage struct {
+	origin string
 	filter int
 	sort   int
 	list   legacyListState
@@ -58,12 +59,12 @@ func (wp *statsWorksPage) pos(key int64, i int, now time.Time) rsWorkPos {
 	return rsWorkPos{rsLerp(old.y, float32(i), k), rsLerp(old.o, 1, k)}
 }
 
-func (a *app) openStatsWorks(p *readStatsPage, filter int) {
+func (a *app) openStatsWorks(p *readStatsPage, filter int, origin string) {
 	sort := statsByTime
 	if !p.timed {
 		sort = statsByChapters
 	}
-	p.works = &statsWorksPage{filter: filter, sort: sort}
+	p.works = &statsWorksPage{origin: origin, filter: filter, sort: sort}
 }
 
 func (a *app) statsWorksOpen() bool {
@@ -224,7 +225,8 @@ func (a *app) rsWorksHead(p *readStatsPage) {
 		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 			kitIconButton(m.StatsWorksBack(), iconBack, kitButtonOpts{Tooltip: m.BrowseSourceBackShortcut(backKeyName)}).
 				Style(style.NoShrink(true)).OnClick(act(a.closeStatsWorks))
-			ui.Text(m.StatsWorks()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.NoShrink(true))
+			// Match the title alone. With the summary in the box, the short entry label would stretch to the width of both.
+			ui.Text(m.StatsWorks()).Style(rsWorksLink(p, wp.origin), style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.NoShrink(true))
 			ui.Text(live(func() string { return a.rsWorksSummary(m, p) })).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted),
 				style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Margin(6, 0, 0, 0))
 		})

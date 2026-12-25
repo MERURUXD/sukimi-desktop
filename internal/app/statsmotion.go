@@ -267,3 +267,16 @@ func rsAnchor(per readstats.Period, now time.Time) time.Time {
 	}
 	return per.End.AddDate(0, 0, -1)
 }
+
+// Match the entry that opened the list, even after changing its filter.
+type rsWorksOrigin struct {
+	page *readStatsPage
+	key  string
+}
+
+func rsWorksLink(p *readStatsPage, key string) style.Attr {
+	return ui.Animate(&ui.Transition{
+		Match: rsWorksOrigin{p, key}, ScaleContent: true,
+		Animation: ui.Animation{Duration: 300 * time.Millisecond, Ease: flightEase},
+	})
+}
