@@ -41,6 +41,7 @@ func seedReadPaceForDetail(a *app, mangaID int) {
 		sampled: map[int]struct{}{mangaID: {}},
 		rev:     a.readTime.rev + 1,
 	}
+	a.touchActiveDetailStrip()
 }
 
 func seedForecastForDetail(a *app, d *detail, now time.Time, ed forecasts.EditionForecast, hist []forecasts.ReleaseEvent) {
@@ -59,6 +60,7 @@ func seedForecastForDetail(a *app, d *detail, now time.Time, ed forecasts.Editio
 	}
 	entry.loadedAt = now
 	s.touchDetail(entry)
+	d.touchStrip()
 }
 
 func seedTimelineForDetail(a *app, d *detail, now time.Time) {
@@ -114,6 +116,7 @@ func seedTimelineForDetail(a *app, d *detail, now time.Time) {
 		visits:          visits,
 		timeline:        timeline.Build(visits, timeline.Options{Location: loc, Complete: false}),
 	}
+	d.touchStrip()
 }
 
 func openTestDetail(t *testing.T, chapters int) (*harness, *detail, time.Time) {
@@ -168,6 +171,7 @@ func TestDetailOverviewStripStates(t *testing.T) {
 	}, hist)
 	seedTimelineForDetail(h.a, d, now)
 	d.chapters[1].pageMarks = []int{2, 8}
+	d.touchStrip()
 	bumpEpoch()
 	h.settle()
 
@@ -217,6 +221,7 @@ func TestDetailOverviewStripStates(t *testing.T) {
 
 	// Completed state hides prediction.
 	d.status = backend.StatusCompleted
+	d.touchStrip()
 	bumpEpoch()
 	h.settle()
 
@@ -455,6 +460,7 @@ func TestDetailInfoSheetsOpenAndClose(t *testing.T) {
 	})
 	seedTimelineForDetail(h.a, d, now)
 	d.chapters[0].pageMarks = []int{3}
+	d.touchStrip()
 	bumpEpoch()
 	h.settle()
 
@@ -522,6 +528,7 @@ func TestDetailOverviewStripEnglish(t *testing.T) {
 		d.chapters[i].lastPage = 0
 		d.chapters[i].read = false
 	}
+	d.touchStrip()
 	bumpEpoch()
 	h.settle()
 
@@ -1194,6 +1201,7 @@ func TestDetailCatchUpWorkOnlyNoGlobalFallback(t *testing.T) {
 			sampled: map[int]struct{}{d.m.id: {}, 999: {}},
 			rev:     h.a.readTime.rev + 1,
 		}
+		d.touchStrip()
 		bumpEpoch()
 		h.settle()
 	}
@@ -1237,6 +1245,7 @@ func TestDetailCatchUpWorkOnlyNoGlobalFallback(t *testing.T) {
 	for i := range d.chapters {
 		d.chapters[i].pages = 12
 	}
+	d.touchStrip()
 	bumpEpoch()
 	h.settle()
 	if !h.tt.HasText(m.DetailCatchUpCellValue(rsDuration(m, 6*time.Minute))) {
@@ -1821,6 +1830,7 @@ func TestDetailBookmarkThumbsAutoSaveBackfillAndDelete(t *testing.T) {
 	// 3. Pre-existing bookmark (not yet in bookmarkmedia) auto-downloads and persists when displayed.
 	keyOld := bookmarkmedia.Key{MangaID: d.m.id, ChapterID: d.chapters[1].id, Page: 2}
 	d.chapters[1].pageMarks = []int{2}
+	d.touchStrip()
 	bumpEpoch()
 	h.settle()
 	h.until("existing bookmark backfilled to bookmarkmedia and decoded", func() bool {
@@ -3139,6 +3149,7 @@ func TestCatchUpPlanDimmedBarContrast(t *testing.T) {
 func TestDetailMiniBookmarkTileUsesCatalogShortPage(t *testing.T) {
 	h, d, _ := openTestDetail(t, 4)
 	d.chapters[0].pageMarks = []int{2}
+	d.touchStrip()
 	bumpEpoch()
 	h.settle()
 

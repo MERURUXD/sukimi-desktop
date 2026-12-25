@@ -58,6 +58,7 @@ type readTimeStore struct {
 
 func (a *app) resetReadTime() {
 	a.readTime = readTimeStore{}
+	a.touchActiveDetailStrip()
 }
 
 // markReadTimeStale bumps the invalidation revision so active estimates refresh
@@ -191,6 +192,7 @@ func (a *app) loadReadTime(extraIDs ...int) {
 						cur.state = stateForSamples(merged)
 						cur.stale = cur.rev != startRev
 					}
+					a.touchActiveDetailStrip()
 				}
 			})
 			return
@@ -214,6 +216,7 @@ func (a *app) loadReadTime(extraIDs ...int) {
 		st.sampled = nil
 		st.inFlight = nil
 		st.deltaInFlight = false
+		a.touchActiveDetailStrip()
 		return
 	}
 	st.seq++
@@ -282,6 +285,7 @@ func (a *app) loadReadTime(extraIDs ...int) {
 				// Keep stale when ReadingLog failed so dropped recent titles refresh later.
 				cur.stale = cur.rev != startRev || logErr != nil
 			}
+			a.touchActiveDetailStrip()
 		}
 	})
 }

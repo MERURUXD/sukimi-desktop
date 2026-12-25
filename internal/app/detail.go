@@ -87,6 +87,7 @@ type detail struct {
 	timelineSheet  bool
 	bookmarksSheet bool
 	strip          stripMemory
+	stripVer       *ui.Signal[uint64]
 	tags           tagEditor
 	filter         int
 	asc            bool
@@ -417,6 +418,41 @@ func (d *detail) fill(r backend.MangaDetail) {
 		if kept != nil {
 			d.chapters[i].pageMarks = kept[n.ID]
 		}
+	}
+	d.touchStrip()
+}
+
+func (d *detail) stripSignal() *ui.Signal[uint64] {
+	if d.stripVer == nil {
+		d.stripVer = ui.NewSignal[uint64](0)
+	}
+	return d.stripVer
+}
+
+func (d *detail) touchStrip() {
+	if d != nil {
+		d.view = nil
+		if d.stripVer != nil {
+			d.stripVer.Update(func(n uint64) uint64 { return n + 1 })
+		}
+	}
+}
+
+func (a *app) touchActiveDetailStrip() {
+	if a != nil && a.detail != nil {
+		a.detail.touchStrip()
+	}
+}
+
+func (a *app) touchDetailStripFor(d *detail) {
+	if d != nil {
+		d.touchStrip()
+	}
+	if a == nil || a.detail == nil || a.detail == d {
+		return
+	}
+	if d == nil || (d.m != nil && slices.Contains(a.detailMemberIDs(a.detail), d.m.id)) {
+		a.detail.touchStrip()
 	}
 }
 

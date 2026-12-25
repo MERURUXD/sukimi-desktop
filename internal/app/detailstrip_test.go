@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -42,6 +43,7 @@ func seedStripTimeline(a *app, d *detail, now time.Time, days [][2]int) {
 		status: timelineReady, supported: true, supportKnown: true, requestedScope: scope, activeScope: scope, fallbackMangaID: fallback,
 		visits: visits, timeline: timeline.Build(visits, timeline.Options{Location: now.Location(), Complete: true}),
 	}
+	d.touchStrip()
 }
 
 // seedStrip fills all three cells: weekly releases with a window, unread chapters from 27 on, and stripReadingDays.
@@ -126,6 +128,7 @@ func TestStripOpensChartsTogether(t *testing.T) {
 		for i := range d.chapters {
 			d.chapters[i].uploaded = 0
 		}
+		d.touchStrip()
 	})()
 	if f := face(1280); f.form != stripWide || f.chart != [stripCellCount]bool{stripCatchUp: true, stripTimeline: true} {
 		t.Errorf("two cells at 1280 = form %v, charts %v; want both charts", f.form, f.chart)
@@ -144,6 +147,7 @@ func TestStripOpensChartsTogether(t *testing.T) {
 		for i := range d.chapters {
 			d.chapters[i].read = true
 		}
+		d.touchStrip()
 	})()
 	if f := face(1280); f.form != stripPill {
 		t.Errorf("a lone cell without a chart = form %v, want a pill", f.form)
@@ -163,7 +167,10 @@ func TestStripOpensChartsTogether(t *testing.T) {
 func TestStripKeepsRoomForBookmarks(t *testing.T) {
 	h, d, _ := openStrip(t)
 	m := locales.In("zh-Hans")
-	act(func() { d.chapters[3].pageMarks = []int{1, 2, 3, 4, 5, 6} })()
+	act(func() {
+		d.chapters[3].pageMarks = []int{1, 2, 3, 4, 5, 6}
+		d.touchStrip()
+	})()
 	h.tt.Resize(1600, 900)
 	h.settle()
 	if f := h.a.buildStripFace(d, 1600-pageLeft-32, m); f.form != stripEven {
@@ -205,6 +212,7 @@ func TestStripSurvivesReloads(t *testing.T) {
 		loading.status, loading.visits, loading.timeline = timelineLoading, nil, timeline.Timeline{}
 		h.a.timeline = &loading
 		forecast.status = forecastsLoading
+		d.touchStrip()
 	})()
 	h.tt.Advance(5 * time.Second)
 	h.settle()
@@ -213,7 +221,10 @@ func TestStripSurvivesReloads(t *testing.T) {
 			t.Errorf("%q left while its data was reloading", want)
 		}
 	}
-	act(func() { h.a.timeline, forecast.status = ready, forecastsReady })()
+	act(func() {
+		h.a.timeline, forecast.status = ready, forecastsReady
+		d.touchStrip()
+	})()
 	h.settle()
 	if after := stripCells(t, h, d); fmt.Sprint(after) != fmt.Sprint(before) {
 		t.Errorf("cells after the reload = %v, want %v", after, before)
@@ -240,13 +251,17 @@ func TestStripWaitsBeforeOpeningCharts(t *testing.T) {
 		loading := *ready
 		loading.status = timelineLoading
 		h.a.timeline = &loading
+		d.touchStrip()
 	})()
 	h.settle()
 	m := locales.In("zh-Hans")
 	if f := h.a.buildStripFace(d, 1600-pageLeft-32, m); f.form != stripEven || !f.fc.show || !f.cu.show {
 		t.Errorf("while the timeline loads = form %v, forecast %v, catch-up %v; want both cells in an even row", f.form, f.fc.show, f.cu.show)
 	}
-	act(func() { h.a.timeline = ready })()
+	act(func() {
+		h.a.timeline = ready
+		d.touchStrip()
+	})()
 	h.settle()
 	if f := h.a.buildStripFace(d, 1600-pageLeft-32, m); f.form != stripWide {
 		t.Errorf("after the timeline arrives = form %v, want charts", f.form)
@@ -373,6 +388,280 @@ func TestStripClock(t *testing.T) {
 		if !got.still {
 			t.Errorf("after the entrance = %+v, want it settled", got)
 		}
+	}
+}
+
+func TestStripSkipsUnrelatedTouchAndRefreshesOnLocalChanges(t *testing.T) {
+	h, d, now := openStrip(t)
+	m := locales.In("zh-Hans")
+	h.tt.Resize(1600, 900)
+	h.settle()
+
+	// Unrelated global touch() and touchCovers() (e.g. another manga cover or download progress)
+	// must not re-run buildStripFace or text width shaping.
+	facesBefore := d.strip.faceBuilds
+	shapesBefore := d.strip.textShapes
+	for range 5 {
+		bumpEpoch()
+		actCovers(func() {})()
+		h.tt.Advance(time.Second / 60)
+		h.tt.Frame()
+	}
+	if d.strip.faceBuilds != facesBefore {
+		t.Fatalf("unrelated touch/touchCovers ran buildStripFace %d times, want 0", d.strip.faceBuilds-facesBefore)
+	}
+	if d.strip.textShapes != shapesBefore {
+		t.Fatalf("unrelated touch/touchCovers ran shapeText %d times, want 0", d.strip.textShapes-shapesBefore)
+	}
+
+	// Small window width adjustment triggers buildStripFace but reuses cached text widths.
+	shapesBefore = d.strip.textShapes
+	h.tt.Resize(1560, 900)
+	h.settle()
+	if d.strip.faceBuilds <= facesBefore {
+		t.Fatalf("resize did not refresh buildStripFace")
+	}
+	if d.strip.textShapes != shapesBefore {
+		t.Fatalf("resize shaped %d new texts, want 0 (all cached in stripMemory)", d.strip.textShapes-shapesBefore)
+	}
+
+	// Marking a chapter read via saved() refreshes the strip.
+	facesBefore = d.strip.faceBuilds
+	act(func() {
+		h.a.saved(backend.Unread{Manga: d.m.id, Count: 5}, []int{d.chapters[26].id}, func(c *chapter) {
+			c.read = true
+		})
+	})()
+	h.settle()
+	if d.strip.faceBuilds <= facesBefore {
+		t.Fatalf("marking chapter read did not refresh strip")
+	}
+	if cu := h.a.buildCatchUpCell(d, m); cu.unread != 5 || !h.tt.HasText(cu.sub) {
+		t.Fatalf("strip did not reflect updated unread count 5 (cu=%+v); texts: %q", cu, h.tt.Texts())
+	}
+
+	// Updating timeline refreshes the strip.
+	facesBefore = d.strip.faceBuilds
+	act(func() { seedStripTimeline(h.a, d, now, stripReadingDays[1:]) })()
+	h.settle()
+	if d.strip.faceBuilds <= facesBefore {
+		t.Fatalf("timeline update did not refresh strip")
+	}
+
+	// Updating forecast refreshes the strip.
+	facesBefore = d.strip.faceBuilds
+	act(func() {
+		seedForecastForDetail(h.a, d, now, forecasts.EditionForecast{
+			MangaID: d.m.id, SourceID: d.sourceID, Reason: forecasts.ReasonIrregular, Samples: 6,
+		}, []forecasts.ReleaseEvent{
+			{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[0].id, At: now.AddDate(0, 0, -21)},
+			{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[1].id, At: now.AddDate(0, 0, -14)},
+			{MangaID: d.m.id, SourceID: d.sourceID, ChapterID: d.chapters[2].id, At: now.AddDate(0, 0, -5)},
+		})
+	})()
+	h.settle()
+	if d.strip.faceBuilds <= facesBefore || !h.tt.HasText(m.DetailForecastIrregular()) {
+		t.Fatalf("forecast update did not refresh strip (faces=%d)", d.strip.faceBuilds-facesBefore)
+	}
+
+	// Updating page bookmarks via restoreBookmarks refreshes the strip.
+	facesBefore = d.strip.faceBuilds
+	act(func() {
+		since := h.a.bookmarkSnapshot()
+		h.a.bookmarks.revision++
+		h.a.bookmarks.pages[d.chapters[3].id] = pageBookmarkState{pages: []int{1, 2}, revision: h.a.bookmarks.revision}
+		h.a.restoreBookmarks(d, since)
+	})()
+	h.settle()
+	if d.strip.faceBuilds <= facesBefore || !h.tt.HasText(m.DetailBookmarksCount(2)) {
+		t.Fatalf("bookmark update did not refresh strip (faces=%d)", d.strip.faceBuilds-facesBefore)
+	}
+
+	// Updating cover accent refreshes the strip.
+	facesBefore = d.strip.faceBuilds
+	actCovers(func() {
+		d.m.hue, d.m.sat, d.m.tinted = 180, 0.7, true
+		d.touchStrip()
+	})()
+	h.settle()
+	if d.strip.faceBuilds <= facesBefore {
+		t.Fatalf("cover accent update did not refresh strip")
+	}
+
+	// Toggling detailInfoStrip off hides the strip and toggling back on restores it.
+	act(func() {
+		h.a.cfg.setDetailInfoStrip(false)
+		h.a.touchActiveDetailStrip()
+	})()
+	h.settle()
+	if h.tt.HasText(m.DetailTimelineLabel()) {
+		t.Fatalf("strip still visible after disabling detailInfoStrip")
+	}
+	act(func() {
+		h.a.cfg.setDetailInfoStrip(true)
+		h.a.touchActiveDetailStrip()
+	})()
+	h.settle()
+	if !h.tt.HasText(m.DetailTimelineLabel()) {
+		t.Fatalf("strip did not return after re-enabling detailInfoStrip")
+	}
+}
+
+func TestStripChartCachesHitAcrossAnimationAndHoverAndInvalidateOnKeyChange(t *testing.T) {
+	h, d, _ := openStrip(t)
+	h.tt.Resize(1600, 900)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+	h.settle()
+
+	// Remount the strip with fresh stripMemory so all 3 charts start their 860ms entrance animation.
+	act(func() {
+		h.a.cfg.setDetailInfoStrip(false)
+		h.a.touchActiveDetailStrip()
+	})()
+	h.tt.Frame()
+	act(func() {
+		d.strip = stripMemory{}
+		h.a.cfg.setDetailInfoStrip(true)
+		h.a.touchActiveDetailStrip()
+	})()
+	h.tt.Frame()
+
+	if d.strip.catchUpBuilds != 1 || d.strip.daysBuilds != 1 || d.strip.rhythmBuilds != 1 {
+		t.Fatalf("initial chart builds = (%d, %d, %d), want (1, 1, 1)",
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+
+	// Step through 20 animation frames and hover over each cell; caches must hit every frame.
+	for range 20 {
+		h.tt.Advance(time.Second / 60)
+		h.tt.Frame()
+	}
+	cells := stripCells(t, h, d)
+	for _, r := range cells {
+		h.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		h.tt.Advance(time.Second / 60)
+		h.tt.Frame()
+	}
+	if d.strip.catchUpBuilds != 1 || d.strip.daysBuilds != 1 || d.strip.rhythmBuilds != 1 {
+		t.Fatalf("after animation+hover chart builds = (%d, %d, %d), want (1, 1, 1)",
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+
+	// Width change invalidates all 3 chart caches once.
+	h.tt.Resize(1700, 900)
+	h.tt.Advance(time.Second / 60)
+	h.tt.Frame()
+	if d.strip.catchUpBuilds != 2 || d.strip.daysBuilds != 2 || d.strip.rhythmBuilds != 2 {
+		t.Fatalf("after resize chart builds = (%d, %d, %d), want (2, 2, 2)",
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+
+	// TextScale change invalidates all 3 chart caches once.
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1.25})
+	h.tt.Advance(time.Second / 60)
+	h.tt.Frame()
+	if d.strip.catchUpBuilds != 3 || d.strip.daysBuilds != 3 || d.strip.rhythmBuilds != 3 {
+		t.Fatalf("after TextScale change chart builds = (%d, %d, %d), want (3, 3, 3)",
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+
+	// Locale change invalidates all 3 chart caches once.
+	h.tt.SetLocale("en")
+	h.tt.Advance(time.Second / 60)
+	h.tt.Frame()
+	if d.strip.catchUpBuilds != 4 || d.strip.daysBuilds != 4 || d.strip.rhythmBuilds != 4 {
+		t.Fatalf("after Locale change chart builds = (%d, %d, %d), want (4, 4, 4)",
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+}
+
+func TestStripAnim51FramesAllocBudgetAndReduceMotion(t *testing.T) {
+	// Measure pure 51-frame entrance animation at 1600x900 @ 2x.
+	h, d, _ := openStrip(t)
+	h.tt.SetScale(2)
+	h.tt.Resize(1600, 900)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+	h.settle()
+	// Let any unrelated page-level animations (e.g. tracking spinner) settle out of the way.
+	h.tt.Advance(2 * time.Second)
+	h.settle()
+
+	// Remount only the overview strip with fresh stripMemory and execute mount frame.
+	act(func() {
+		h.a.cfg.setDetailInfoStrip(false)
+		h.a.touchActiveDetailStrip()
+	})()
+	h.tt.Frame()
+	act(func() {
+		d.strip = stripMemory{}
+		h.a.cfg.setDetailInfoStrip(true)
+		h.a.touchActiveDetailStrip()
+	})()
+	h.tt.Frame()
+
+	remakesBefore := len(h.tt.Remakes())
+	statsBefore := h.tt.Stats()
+	runtime.GC()
+	var msBefore, msAfter runtime.MemStats
+	runtime.ReadMemStats(&msBefore)
+	const frames = 51
+	for range frames {
+		h.tt.Advance(time.Second / 60)
+	}
+	runtime.ReadMemStats(&msAfter)
+	statsAfter := h.tt.Stats()
+
+	bytesPerFrame := float64(msAfter.TotalAlloc-msBefore.TotalAlloc) / frames
+	kibPerFrame := bytesPerFrame / 1024
+	allocsPerFrame := float64(msAfter.Mallocs-msBefore.Mallocs) / frames
+	meas := statsAfter.Measured - statsBefore.Measured
+	arr := statsAfter.Arranged - statsBefore.Arranged
+	shaped := statsAfter.Shaped - statsBefore.Shaped
+	remakes := detailInfoRemakesSince(h.tt, remakesBefore)
+	t.Logf("detailStrip_anim51f_anim@2x: %.2f KiB/f, %.1f allocs/f, Meas=%d, Arr=%d, Shaped=%d, remakes=%d, chartBuilds=(%d,%d,%d)",
+		kibPerFrame, allocsPerFrame, meas, arr, shaped, len(remakes), d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+
+	if kibPerFrame >= 5.0 {
+		t.Errorf("detailStrip_anim51f_anim@2x allocated %.2f KiB/f, want < 5.0 KiB/f", kibPerFrame)
+	}
+	if meas != 0 || arr != 0 {
+		t.Errorf("detailStrip_anim51f_anim@2x had Meas=%d, Arr=%d, want 0, 0", meas, arr)
+	}
+	if len(remakes) != 0 {
+		t.Errorf("detailStrip_anim51f_anim@2x had %d detailinfo remakes, want 0", len(remakes))
+	}
+	if d.strip.catchUpBuilds != 1 || d.strip.daysBuilds != 1 || d.strip.rhythmBuilds != 1 {
+		t.Errorf("chart builds during 51f anim = (%d, %d, %d), want (1, 1, 1)",
+			d.strip.catchUpBuilds, d.strip.daysBuilds, d.strip.rhythmBuilds)
+	}
+
+	// ReduceMotion=true control group: zero animation repaints and 0.0 KiB/f after mount.
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	act(func() {
+		h.a.cfg.setDetailInfoStrip(false)
+		h.a.touchActiveDetailStrip()
+	})()
+	h.tt.Frame()
+	act(func() {
+		d.strip = stripMemory{}
+		h.a.cfg.setDetailInfoStrip(true)
+		h.a.touchActiveDetailStrip()
+	})()
+	h.settle()
+
+	statsBefore = h.tt.Stats()
+	runtime.GC()
+	runtime.ReadMemStats(&msBefore)
+	for range frames {
+		h.tt.Advance(time.Second / 60)
+	}
+	runtime.ReadMemStats(&msAfter)
+	statsAfter = h.tt.Stats()
+	rmKiB := float64(msAfter.TotalAlloc-msBefore.TotalAlloc) / frames / 1024
+	rmPainted := statsAfter.Painted - statsBefore.Painted
+	t.Logf("detailStrip_reduceMotion@2x: %.2f KiB/f, Painted=%d", rmKiB, rmPainted)
+	if rmKiB > 0.5 || rmPainted != 0 {
+		t.Errorf("ReduceMotion=true allocated %.2f KiB/f, Painted=%d; want ~0 KiB/f and Painted=0", rmKiB, rmPainted)
 	}
 }
 

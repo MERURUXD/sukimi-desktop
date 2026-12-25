@@ -343,7 +343,9 @@ func (a *app) savedAt(u backend.Unread, ids []int, past int64, change func(*chap
 		}
 		open = true
 		d.m.unread = u.Count
-		applyChapterChange(d, ids, past, change)
+		if applyChapterChange(d, ids, past, change) {
+			a.touchDetailStripFor(d)
+		}
 		// Page turns save progress periodically. Defer persisting the active reader's detail snapshot until the reader closes.
 		if a.readerDetail() != d {
 			a.persistDetail(d)

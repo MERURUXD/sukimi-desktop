@@ -117,6 +117,7 @@ func setupDetailInfoPerfFixture(t *testing.T, chapters, bookmarkCount int) (*har
 		seq:             1,
 		timeline:        timeline.Build(visits, timeline.Options{Location: loc, Complete: false}),
 	}
+	d.touchStrip()
 	bumpEpoch()
 	h.settle()
 	return h, d, now

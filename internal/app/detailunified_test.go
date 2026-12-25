@@ -807,10 +807,16 @@ func TestDetailNarrowColumnAlignmentAndNoTruncation(t *testing.T) {
 			sameYearDate := chapterDate(m, u.line("4").versions[0].ch().uploaded, time.Now())
 			// Clear forecast state while locating the row date so Tester.Find does not hit the overview strip's "Last updated" label in English.
 			savedForecasts := u.a.updateForecasts
-			act(func() { u.a.updateForecasts = nil })()
+			act(func() {
+				u.a.updateForecasts = nil
+				u.a.touchActiveDetailStrip()
+			})()
 			u.settle()
 			sameR, ok := u.tt.Find(sameYearDate)
-			act(func() { u.a.updateForecasts = savedForecasts })()
+			act(func() {
+				u.a.updateForecasts = savedForecasts
+				u.a.touchActiveDetailStrip()
+			})()
 			u.settle()
 			if !ok {
 				t.Fatalf("%s %s: missing same-year date %q", mode, locale, sameYearDate)

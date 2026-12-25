@@ -49,6 +49,7 @@ func (a *app) bookmarkSnapshot() uint64 {
 
 func (a *app) restoreBookmarks(d *detail, since uint64) {
 	a.bookmarkSnapshot()
+	pagesChanged := false
 	for i := range d.chapters {
 		ch := &d.chapters[i]
 		if saved := a.bookmarks.chapters[ch.id]; saved.revision > since {
@@ -56,10 +57,14 @@ func (a *app) restoreBookmarks(d *detail, since uint64) {
 		}
 		if saved := a.bookmarks.pages[ch.id]; saved.revision > since {
 			ch.pageMarks = slices.Clone(saved.pages)
+			pagesChanged = true
 		}
 	}
 	if d.m != nil && max(a.bookmarks.pagesDistrusted[d.m.id], a.bookmarks.allPagesDistrusted) > since {
 		d.pageMarksStale = true
+	}
+	if pagesChanged {
+		a.touchDetailStripFor(d)
 	}
 }
 

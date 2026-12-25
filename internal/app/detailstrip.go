@@ -55,6 +55,94 @@ const (
 	stripCellCount
 )
 
+type stripMeasureAttr uint8
+
+const (
+	stripMeasureSmall stripMeasureAttr = iota
+	stripMeasureValue
+)
+
+type stripMeasureKey struct {
+	text      string
+	attrsKey  stripMeasureAttr
+	textScale float32
+	locale    string
+}
+
+type stripCatchUpCacheKey struct {
+	plan      stripCatchUpPlan
+	w         float32
+	textScale float32
+	locale    string
+}
+
+type stripCatchUpSegCache struct {
+	dur  *ui.TextLayout
+	name *ui.TextLayout
+}
+
+type stripCatchUpCache struct {
+	valid bool
+	key   stripCatchUpCacheKey
+	segs  []catchUpSeg
+	rects []catchUpSegRect
+	full  bool
+	items []stripCatchUpSegCache
+}
+
+type stripDaysCacheKey struct {
+	days      stripDays
+	w         float32
+	textScale float32
+	locale    string
+}
+
+type stripDayItemCache struct {
+	gap      *ui.TextLayout
+	chapters *ui.TextLayout
+	date     *ui.TextLayout
+}
+
+type stripDaysCache struct {
+	valid  bool
+	key    stripDaysCacheKey
+	layout stripDayLayout
+	most   int
+	barW   float32
+	items  [stripDayMax]stripDayItemCache
+}
+
+type stripRhythmCacheKey struct {
+	rhythm    releaseRhythm
+	todayDay  int // YYYYMMDD
+	w         float32
+	textScale float32
+	locale    string
+}
+
+type stripRhythmGapCache struct {
+	layout *ui.TextLayout
+	relX   float32
+}
+
+type stripRhythmLabelCache struct {
+	layout  *ui.TextLayout
+	relCX   float32
+	idx     int
+	isLast  bool
+	isToday bool
+	above   bool
+}
+
+type stripRhythmCache struct {
+	valid     bool
+	key       stripRhythmCacheKey
+	layout    rhythmLayout
+	todayText *ui.TextLayout
+	gaps      []stripRhythmGapCache
+	labels    []stripRhythmLabelCache
+}
+
 // stripMemory survives rebuilds of the strip for as long as the detail stays open.
 type stripMemory struct {
 	origin  infoOrigin
@@ -62,6 +150,18 @@ type stripMemory struct {
 	fc      forecastCellState
 	tc      timelineCellState
 	enterAt [stripCellCount]time.Time // when each chart first appeared; it never plays its entrance again
+
+	catchUp    stripCatchUpCache
+	days       stripDaysCache
+	rhythm     stripRhythmCache
+	textWidths map[stripMeasureKey]float32
+
+	// Lightweight counters used by tests to verify cache hits and zero redundant work.
+	faceBuilds    int
+	textShapes    int
+	catchUpBuilds int
+	daysBuilds    int
+	rhythmBuilds  int
 }
 
 // settle reports whether the first answers for the forecast and the reading timeline are in, and keeps the last cells while either one reloads.
@@ -254,14 +354,39 @@ func layoutStripDays(r stripDays, w float32) stripDayLayout {
 	return l
 }
 
-// stripTextWidth is the width a cell needs for its three lines of text, padding included.
-func stripTextWidth(label, value, sub string, chevron bool, gap float32) float32 {
-	small := stripTextAttrs(false)
-	head := 13 + 6 + shapeText(label, small, 0).Width
-	body := shapeText(value, stripValueAttrs, 0).Width
+func (s *stripMemory) measureTextWidth(text string, attr stripMeasureAttr, textScale float32, locale string) float32 {
+	if text == "" {
+		return 0
+	}
+	k := stripMeasureKey{text: text, attrsKey: attr, textScale: textScale, locale: locale}
+	if s != nil && s.textWidths != nil {
+		if w, ok := s.textWidths[k]; ok {
+			return w
+		}
+	}
+	attrs := stripValueAttrs
+	if attr == stripMeasureSmall {
+		attrs = stripTextAttrs(false)
+	}
+	w := shapeText(text, attrs, 0).Width
+	if s != nil {
+		s.textShapes++
+		if s.textWidths == nil {
+			s.textWidths = make(map[stripMeasureKey]float32, 16)
+		} else if len(s.textWidths) >= 64 {
+			clear(s.textWidths)
+		}
+		s.textWidths[k] = w
+	}
+	return w
+}
+
+func stripTextWidthWith(measure func(string, stripMeasureAttr) float32, label, value, sub string, chevron bool, gap float32) float32 {
+	head := 13 + 6 + measure(label, stripMeasureSmall)
+	body := measure(value, stripMeasureValue)
 	foot := float32(0)
 	if sub != "" {
-		foot = shapeText(sub, small, 0).Width
+		foot = measure(sub, stripMeasureSmall)
 	}
 	if chevron {
 		foot += 12
@@ -272,16 +397,34 @@ func stripTextWidth(label, value, sub string, chevron bool, gap float32) float32
 	return float32(math.Ceil(float64(24 + max(head, body, foot))))
 }
 
-// stripBookmarksWidth is the width of the bookmark cell when it shares the row.
-func stripBookmarksWidth(count int, m locales.Messages) float32 {
-	small := stripTextAttrs(false)
+func stripBookmarksWidthWith(measure func(string, stripMeasureAttr) float32, count int, m locales.Messages) float32 {
 	text := max(
-		13+6+shapeText(m.DetailBookmarksLabel(), small, 0).Width,
-		shapeText(m.DetailBookmarksCount(count), stripValueAttrs, 0).Width,
-		shapeText(m.DetailBookmarksAll(), small, 0).Width+2+12,
+		13+6+measure(m.DetailBookmarksLabel(), stripMeasureSmall),
+		measure(m.DetailBookmarksCount(count), stripMeasureValue),
+		measure(m.DetailBookmarksAll(), stripMeasureSmall)+2+12,
 	)
 	tiles := float32(min(count, stripThumbCapW))
 	return float32(math.Ceil(float64(24 + text + 12 + tiles*38 + (tiles-1)*6)))
+}
+
+// stripTextWidth is the width a cell needs for its three lines of text, padding included.
+func stripTextWidth(label, value, sub string, chevron bool, gap float32) float32 {
+	return stripTextWidthWith(func(text string, attr stripMeasureAttr) float32 {
+		if attr == stripMeasureValue {
+			return shapeText(text, stripValueAttrs, 0).Width
+		}
+		return shapeText(text, stripTextAttrs(false), 0).Width
+	}, label, value, sub, chevron, gap)
+}
+
+// stripBookmarksWidth is the width of the bookmark cell when it shares the row.
+func stripBookmarksWidth(count int, m locales.Messages) float32 {
+	return stripBookmarksWidthWith(func(text string, attr stripMeasureAttr) float32 {
+		if attr == stripMeasureValue {
+			return shapeText(text, stripValueAttrs, 0).Width
+		}
+		return shapeText(text, stripTextAttrs(false), 0).Width
+	}, count, m)
 }
 
 // stripChartWidth is the width each chart gets once the fixed parts of a row of width avail are placed, or 0 without a chart.
@@ -321,13 +464,22 @@ type stripFace struct {
 	chart  [stripCellCount]bool
 
 	accent, onAccent style.Color
+	textScale        float32
+	locale           string
 }
 
 func (a *app) buildStripFace(d *detail, avail float32, m locales.Messages) stripFace {
-	if !a.cfg.detailInfoStrip() {
-		return stripFace{}
+	return a.buildStripFaceWith(d, avail, m, 1, "")
+}
+
+func (a *app) buildStripFaceWith(d *detail, avail float32, m locales.Messages, textScale float32, locale string) stripFace {
+	if d != nil {
+		d.strip.faceBuilds++
 	}
-	f := stripFace{fc: a.buildForecastCell(d, m), cu: a.buildCatchUpCell(d, m), tc: a.buildTimelineCell(d, m)}
+	if !a.cfg.detailInfoStrip() {
+		return stripFace{textScale: textScale, locale: locale}
+	}
+	f := stripFace{fc: a.buildForecastCell(d, m), cu: a.buildCatchUpCell(d, m), tc: a.buildTimelineCell(d, m), textScale: textScale, locale: locale}
 	_, f.bmKey = a.detailPageBookmarksCached(d)
 	fcLoading, tcLoading := a.stripLoading(d)
 	settled := d.strip.settle(&f.fc, &f.tc, fcLoading, tcLoading)
@@ -364,18 +516,21 @@ func (a *app) buildStripFace(d *detail, avail float32, m locales.Messages) strip
 		stripCatchUp:  f.cu.show && f.plan.enough(),
 		stripTimeline: f.tc.show && f.tc.days.enough(),
 	}
+	measure := func(text string, attr stripMeasureAttr) float32 {
+		return d.strip.measureTextWidth(text, attr, textScale, locale)
+	}
 	if f.fc.show {
-		f.textW[stripForecast] = stripTextWidth(f.fc.label, f.fc.value, f.fc.sub, f.fc.hasInfo, 4)
+		f.textW[stripForecast] = stripTextWidthWith(measure, f.fc.label, f.fc.value, f.fc.sub, f.fc.hasInfo, 4)
 	}
 	if f.cu.show {
-		f.textW[stripCatchUp] = stripTextWidth(m.DetailCatchUpTitle(), f.cu.value, f.cu.sub, true, 3)
+		f.textW[stripCatchUp] = stripTextWidthWith(measure, m.DetailCatchUpTitle(), f.cu.value, f.cu.sub, true, 3)
 	}
 	if f.tc.show {
-		f.textW[stripTimeline] = stripTextWidth(m.DetailTimelineLabel(), f.tc.value, f.tc.sub, f.tc.sub != "", 3)
+		f.textW[stripTimeline] = stripTextWidthWith(measure, m.DetailTimelineLabel(), f.tc.value, f.tc.sub, f.tc.sub != "", 3)
 	}
 	bookmarksW := float32(0)
 	if bookmarks {
-		bookmarksW = stripBookmarksWidth(f.bmKey.count, m)
+		bookmarksW = stripBookmarksWidthWith(measure, f.bmKey.count, m)
 	}
 	const inset = 2 * (6 + 1) // strip padding and glass border
 	switch {
@@ -468,13 +623,17 @@ func stripStep(n int, most, spread time.Duration) time.Duration {
 	return min(most, spread/time.Duration(max(n, 1)))
 }
 
-var stripValueAttrs = style.Of(style.FontSize(fontBody), style.FontWeight(style.Bold), style.FontFeatures("tnum"))
+var (
+	stripValueAttrs  = style.Of(style.FontSize(fontBody), style.FontWeight(style.Bold), style.FontFeatures("tnum"))
+	stripSmallAttrs  = style.Of(style.FontSize(fontSmall), style.FontFeatures("tnum"))
+	stripStrongAttrs = style.Of(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"))
+)
 
 func stripTextAttrs(strong bool) style.Attr {
 	if strong {
-		return style.Of(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"))
+		return stripStrongAttrs
 	}
-	return style.Of(style.FontSize(fontSmall), style.FontFeatures("tnum"))
+	return stripSmallAttrs
 }
 
 // stripLabel centers text on cx with its baseline at y. Digits and Chinese come from different fonts, so labels share a baseline rather than a top edge.
@@ -484,18 +643,70 @@ func stripLabel(p *ui.Painter, l *ui.TextLayout, cx, y float32, c style.Color, k
 	}
 }
 
-func (a *app) paintStripCatchUp(p *ui.Painter, rect ui.Rect, clk stripClock, f stripFace, m locales.Messages, tk uiTokens) {
-	segs, rects := layoutStripCatchUp(f.plan, rect.W-2*stripSegPadX)
+func (s *stripMemory) catchUpLayout(p *ui.Painter, plan stripCatchUpPlan, w float32, locale string, m locales.Messages) *stripCatchUpCache {
+	key := stripCatchUpCacheKey{plan: plan, w: w, textScale: p.Preferences().TextScale, locale: locale}
+	if s.catchUp.valid && s.catchUp.key == key {
+		return &s.catchUp
+	}
+	s.catchUpBuilds++
+	segs, rects := layoutStripCatchUp(plan, w)
+	// One naming style for the whole row: full titles only when all of them fit.
+	full := true
+	titleLayouts := make([]*ui.TextLayout, len(segs))
+	for i, seg := range segs {
+		if !seg.isTail {
+			tl := p.ShapeText(seg.title, stripTextAttrs(seg.next), 0)
+			titleLayouts[i] = tl
+			if tl.Width > rects[i].w {
+				full = false
+			}
+		}
+	}
+	items := make([]stripCatchUpSegCache, len(segs))
+	strong := stripTextAttrs(true)
+	for i, seg := range segs {
+		var durLayout *ui.TextLayout
+		if l := p.ShapeText(formatEstShort(m, seg.dur), strong, 0); l.Width+8 <= rects[i].w {
+			durLayout = l
+		} else if seg.dur >= time.Minute && seg.dur < time.Hour {
+			if l := p.ShapeText(strconv.Itoa(int(math.Round(seg.dur.Minutes()))), strong, 0); l.Width+8 <= rects[i].w {
+				durLayout = l
+			}
+		}
+		var nameLayout *ui.TextLayout
+		switch {
+		case seg.isTail:
+			if l := p.ShapeText(m.DetailCatchUpMoreChapters(seg.chapterCount), stripTextAttrs(seg.next), 0); l.Width <= rects[i].w+stripSegGap {
+				nameLayout = l
+			}
+		case full:
+			if tl := titleLayouts[i]; tl != nil && tl.Width <= rects[i].w+stripSegGap {
+				nameLayout = tl
+			}
+		default:
+			if l := p.ShapeText(seg.label, stripTextAttrs(seg.next), 0); l.Width <= rects[i].w+stripSegGap {
+				nameLayout = l
+			}
+		}
+		items[i] = stripCatchUpSegCache{dur: durLayout, name: nameLayout}
+	}
+	s.catchUp = stripCatchUpCache{
+		valid: true,
+		key:   key,
+		segs:  segs,
+		rects: rects,
+		full:  full,
+		items: items,
+	}
+	return &s.catchUp
+}
+
+func (a *app) paintStripCatchUp(p *ui.Painter, rect ui.Rect, clk stripClock, mem *stripMemory, f stripFace, m locales.Messages, tk uiTokens) {
+	c := mem.catchUpLayout(p, f.plan, rect.W-2*stripSegPadX, f.locale, m)
+	segs, rects := c.segs, c.rects
 	x0, y := rect.X+stripSegPadX, rect.Y+(rect.H-stripChartH)/2+stripSegTop
 	step := stripStep(len(segs)-1, 38*time.Millisecond, 220*time.Millisecond)
 
-	// One naming style for the whole row: full titles only when all of them fit.
-	full := true
-	for i, s := range segs {
-		if !s.isTail && p.ShapeText(s.title, stripTextAttrs(s.next), 0).Width > rects[i].w {
-			full = false
-		}
-	}
 	for i, s := range segs {
 		at := 80*time.Millisecond + time.Duration(i)*step
 		shown, text := clk.ease(at, 240*time.Millisecond), clk.ease(at+120*time.Millisecond, 240*time.Millisecond)
@@ -520,56 +731,81 @@ func (a *app) paintStripCatchUp(p *ui.Painter, rect ui.Rect, clk stripClock, f s
 			p.Border(box, fadeColor(f.accent, 0.3*shown), 1, 7)
 		}
 
-		options := []string{formatEstShort(m, s.dur)}
-		if s.dur >= time.Minute && s.dur < time.Hour {
-			options = append(options, strconv.Itoa(int(math.Round(s.dur.Minutes()))))
+		item := c.items[i]
+		if l := item.dur; l != nil {
+			stripLabel(p, l, cx, y+(stripSegH-l.Height)/2+l.Lines[0].Baseline, inside, text)
 		}
-		for _, o := range options {
-			if l := p.ShapeText(o, stripTextAttrs(true), 0); l.Width+8 <= box.W {
-				stripLabel(p, l, cx, y+(stripSegH-l.Height)/2+l.Lines[0].Baseline, inside, text)
-				break
-			}
-		}
-		name := s.label
-		switch {
-		case s.isTail:
-			name = m.DetailCatchUpMoreChapters(s.chapterCount)
-		case full:
-			name = s.title
-		}
-		if l := p.ShapeText(name, stripTextAttrs(s.next), 0); l.Width <= box.W+stripSegGap {
+		if l := item.name; l != nil {
 			stripLabel(p, l, cx, y+stripSegH+18, below, text)
 		}
 	}
 }
 
-func (a *app) paintStripDays(p *ui.Painter, rect ui.Rect, clk stripClock, r stripDays, accent style.Color, m locales.Messages, tk uiTokens) {
-	w := rect.W - 2*stripDayPadX
+func (s *stripMemory) daysLayout(p *ui.Painter, r stripDays, w float32, locale string, m locales.Messages) *stripDaysCache {
+	key := stripDaysCacheKey{days: r, w: w, textScale: p.Preferences().TextScale, locale: locale}
+	if s.days.valid && s.days.key == key {
+		return &s.days
+	}
+	s.daysBuilds++
 	l := layoutStripDays(r, w)
-	x0, base := rect.X+stripDayPadX, rect.Y+(rect.H-stripChartH)/2+stripDayBase
-	sweep := x0 + w*clk.ease(80*time.Millisecond, 340*time.Millisecond)
 	barW := min(max(l.unit*0.56, 6), 28)
-	step := stripStep(r.n-l.first, 45*time.Millisecond, 260*time.Millisecond)
 	most := stripDayMin
 	for i := l.first; i < r.n; i++ {
 		most = max(most, r.days[i].chapters)
 	}
-
-	from := x0
-	solid := func(to float32) {
-		if to = min(to, sweep); to > from {
-			p.Line(from, base+0.5, to, base+0.5, 1, fadeColor(tk.Ink, 0.22))
+	var items [stripDayMax]stripDayItemCache
+	small := stripTextAttrs(false)
+	gapMaxW := stripGapUnits*l.unit + l.unit - barW - 2*rhythmLabelGap
+	for i := l.first; i < r.n; i++ {
+		day := r.days[i]
+		var gapLayout *ui.TextLayout
+		if i > l.first && day.gap >= timelineGapThreshold {
+			if t := p.ShapeText(m.DetailForecastDays(day.gap), small, 0); t.Width <= gapMaxW {
+				gapLayout = t
+			}
+		}
+		attrs := stripTextAttrs(i == r.n-1)
+		items[i] = stripDayItemCache{
+			gap:      gapLayout,
+			chapters: p.ShapeText(m.DetailTimelineChaptersValue(day.chapters), attrs, 0),
+			date:     p.ShapeText(day.date, attrs, 0),
 		}
 	}
+	s.days = stripDaysCache{
+		valid:  true,
+		key:    key,
+		layout: l,
+		most:   most,
+		barW:   barW,
+		items:  items,
+	}
+	return &s.days
+}
+
+func (a *app) paintStripDays(p *ui.Painter, rect ui.Rect, clk stripClock, mem *stripMemory, r stripDays, accent style.Color, locale string, m locales.Messages, tk uiTokens) {
+	w := rect.W - 2*stripDayPadX
+	c := mem.daysLayout(p, r, w, locale, m)
+	l := c.layout
+	x0, base := rect.X+stripDayPadX, rect.Y+(rect.H-stripChartH)/2+stripDayBase
+	sweep := x0 + w*clk.ease(80*time.Millisecond, 340*time.Millisecond)
+	barW := c.barW
+	step := stripStep(r.n-l.first, 45*time.Millisecond, 260*time.Millisecond)
+	most := c.most
+	lineCol := fadeColor(tk.Ink, 0.22)
+
+	from := x0
 	for i := l.first; i < r.n; i++ {
 		day, left := r.days[i], x0+l.x[i]
+		item := c.items[i]
 		if i > l.first && day.gap >= timelineGapThreshold {
 			gapFrom := left - stripGapUnits*l.unit
-			solid(gapFrom)
+			if to := min(gapFrom, sweep); to > from {
+				p.Line(from, base+0.5, to, base+0.5, 1, lineCol)
+			}
 			if to := min(left, sweep); to > gapFrom {
 				drawDashedLine(p, gapFrom, base+0.5, to, base+0.5, 1, fadeColor(tk.Ink, 0.4), 3, 3)
 			}
-			if t := p.ShapeText(m.DetailForecastDays(day.gap), stripTextAttrs(false), 0); t.Width <= left-gapFrom+l.unit-barW-2*rhythmLabelGap {
+			if t := item.gap; t != nil {
 				stripLabel(p, t, (gapFrom+left)/2, base-7, tk.InkMuted, clk.ease(340*time.Millisecond, 220*time.Millisecond))
 			}
 			from = left
@@ -591,10 +827,12 @@ func (a *app) paintStripDays(p *ui.Painter, rect ui.Rect, clk stripClock, r stri
 			p.Fill(bar, barColor, min(4, h/2))
 		}
 		text := clk.ease(at+120*time.Millisecond, 220*time.Millisecond)
-		stripLabel(p, p.ShapeText(m.DetailTimelineChaptersValue(day.chapters), stripTextAttrs(latest), 0), cx, base-h-5, textColor, text)
-		stripLabel(p, p.ShapeText(day.date, stripTextAttrs(latest), 0), cx, base+16, textColor, text)
+		stripLabel(p, item.chapters, cx, base-h-5, textColor, text)
+		stripLabel(p, item.date, cx, base+16, textColor, text)
 	}
-	solid(x0 + w)
+	if to := min(x0+w, sweep); to > from {
+		p.Line(from, base+0.5, to, base+0.5, 1, lineCol)
+	}
 }
 
 // stripPillCell is the lone cell of a strip that has nothing to draw. A stacked cell would leave the rest of the panel blank.

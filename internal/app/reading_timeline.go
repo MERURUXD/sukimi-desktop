@@ -160,11 +160,13 @@ func (a *app) loadTimeline(scope timelineScope, r timelineRange, fallbackMangaID
 	if !scope.valid() {
 		t.status = timelineFailed
 		t.err = detailOf(backend.ErrRejected)
+		a.touchActiveDetailStrip()
 		return
 	}
 	if a.conn == nil || a.sessionCtx == nil {
 		t.status = timelineFailed
 		t.err = detailOf(backend.ErrNoToken)
+		a.touchActiveDetailStrip()
 		return
 	}
 	src, ok := a.conn.(backend.ReadingTimeline)
@@ -172,6 +174,7 @@ func (a *app) loadTimeline(scope timelineScope, r timelineRange, fallbackMangaID
 		t.supported, t.supportKnown = false, true
 		t.workQuerySupported, t.workQueryKnown = false, true
 		t.status = timelineUnsupported
+		a.touchActiveDetailStrip()
 		return
 	}
 
@@ -186,11 +189,13 @@ func (a *app) loadTimeline(scope timelineScope, r timelineRange, fallbackMangaID
 			degraded = true
 		} else {
 			t.status = timelineUnsupported
+			a.touchActiveDetailStrip()
 			return
 		}
 	}
 
 	t.status = timelineLoading
+	a.touchActiveDetailStrip()
 	seq := t.seq
 	gen := a.gen
 	needProbe := !t.supportKnown
@@ -218,6 +223,7 @@ func (a *app) loadTimeline(scope timelineScope, r timelineRange, fallbackMangaID
 						t.supported, t.supportKnown = false, true
 						t.workQuerySupported, t.workQueryKnown = false, true
 						t.status = timelineUnsupported
+						a.touchActiveDetailStrip()
 					}
 				}
 				return func() {
@@ -227,6 +233,7 @@ func (a *app) loadTimeline(scope timelineScope, r timelineRange, fallbackMangaID
 					t.cancel = nil
 					t.status = timelineFailed
 					t.err = detailOf(err)
+					a.touchActiveDetailStrip()
 				}
 			}
 			if !ok {
@@ -238,6 +245,7 @@ func (a *app) loadTimeline(scope timelineScope, r timelineRange, fallbackMangaID
 					t.supported, t.supportKnown = false, true
 					t.workQuerySupported, t.workQueryKnown = false, true
 					t.status = timelineUnsupported
+					a.touchActiveDetailStrip()
 				}
 			}
 		}
@@ -282,6 +290,7 @@ func (a *app) loadTimeline(scope timelineScope, r timelineRange, fallbackMangaID
 			if gen != a.gen || a.timeline != t || seq != t.seq {
 				return
 			}
+			defer a.touchActiveDetailStrip()
 			t.cancel = nil
 			t.supported, t.supportKnown = supported, true
 			t.workQuerySupported, t.workQueryKnown = workSupported, workKnown
@@ -345,6 +354,7 @@ func (a *app) loadMoreTimeline() {
 	t.cancelInFlight()
 	t.status = timelineLoadingMore
 	t.err = nil
+	a.touchActiveDetailStrip()
 	seq := t.seq
 	gen := a.gen
 	cursor := t.next
@@ -371,6 +381,7 @@ func (a *app) loadMoreTimeline() {
 			if gen != a.gen || a.timeline != t || seq != t.seq {
 				return
 			}
+			defer a.touchActiveDetailStrip()
 			t.cancel = nil
 			if err != nil {
 				if errors.Is(err, backend.ErrNotSupported) {

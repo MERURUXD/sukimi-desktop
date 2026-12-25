@@ -130,6 +130,7 @@ func setupDetailInfoA11yFixture(t *testing.T) (*harness, *detail, time.Time) {
 
 	// Page bookmark for bookmarks sheet.
 	d.chapters[0].pageMarks = []int{3}
+	d.touchStrip()
 
 	bumpEpoch()
 	h.settle()
