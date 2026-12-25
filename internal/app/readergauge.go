@@ -12,6 +12,10 @@ import (
 // gaugeStay is how long the readout stays after the last pinch or modifier-wheel step; neither reports its end.
 const gaugeStay = 900 * time.Millisecond
 
+// gaugeRetry is the pause after which pushing against the limit counts as another try. A pinch reports many steps a second,
+// so answering each of them would keep restarting the bump.
+const gaugeRetry = 200 * time.Millisecond
+
 const (
 	gaugeH   = 32
 	gaugeGap = 8 // Between the readout and a notice above it.
@@ -50,7 +54,15 @@ func (a *app) gaugeView(r *reader) {
 			cancel = nil
 		}
 	}
+	bump := ui.NewAnimated(1, ui.Snappy)
+	var last time.Time
+	var limited bool
 	ui.Watch(live(func() uint64 { return r.gauge.seq }), func(_, _ uint64) {
+		now := c.Now()
+		if r.gauge.limit && (!limited || now.Sub(last) >= gaugeRetry) {
+			bump.Play([]ui.Keyframe{{Value: 1}, {Value: 1.12, At: 90 * time.Millisecond}, {Value: 1, At: 260 * time.Millisecond}})
+		}
+		last, limited = now, r.gauge.limit
 		stop()
 		cancel = c.After(gaugeStay, act(func() {
 			cancel = nil
@@ -60,12 +72,6 @@ func (a *app) gaugeView(r *reader) {
 	ui.OnCleanup(stop)
 
 	ui.Show(live(r.gaugeShown), func() {
-		bump := ui.NewAnimated(1, ui.Snappy)
-		ui.Watch(live(func() bool { return r.gauge.limit }), func(on, _ bool) {
-			if on {
-				bump.Play([]ui.Keyframe{{Value: 1}, {Value: 1.12, At: 90 * time.Millisecond}, {Value: 1, At: 260 * time.Millisecond}})
-			}
-		})
 		ui.Row().Style(
 			style.Position(style.Absolute), style.Left(0), style.Right(0), style.Justify(style.Center),
 			style.Bottom(func() float32 { return max(a.bottomFloor(), 8) + 12 }),

@@ -61,6 +61,42 @@ func TestGaugeFollowsStripWidth(t *testing.T) {
 	}
 }
 
+// Each separate push against the limit bumps the readout once; one long pinch does not keep it shaking.
+func TestGaugeBumpsOncePerPush(t *testing.T) {
+	h, _ := swipeReader(t, "ltr")
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	width := func() float32 {
+		t.Helper()
+		b, ok := h.tt.Find(zh.ReaderZoomPercent(500))
+		if !ok {
+			t.Fatalf("the zoom is not shown: %q", h.tt.Texts())
+		}
+		return b.W
+	}
+	h.tt.Pinch(swipeAt, 10)
+	h.tt.Advance(gaugeStay / 2)
+	rest := width()
+	push := func(when string, bumps bool) {
+		t.Helper()
+		h.tt.Pinch(swipeAt, 1.2)
+		h.tt.Advance(80 * time.Millisecond)
+		if got := width() > rest*1.03; got != bumps {
+			t.Errorf("%s: bumped %v, want %v (width %v, at rest %v)", when, got, bumps, width(), rest)
+		}
+	}
+	push("reaching the limit", true)
+	for range 4 {
+		h.tt.Advance(20 * time.Millisecond)
+		h.tt.Pinch(swipeAt, 1.2)
+	}
+	h.tt.Advance(100 * time.Millisecond)
+	push("still pinching", false)
+	h.tt.Advance(gaugeRetry + 100*time.Millisecond)
+	push("trying again", true)
+	h.tt.Advance(3 * gaugeStay)
+	push("after the readout left", true)
+}
+
 // The readout and app-wide notices share the bottom center, and notices draw above the reader.
 func TestGaugeStaysClearOfNotices(t *testing.T) {
 	h, _ := swipeReader(t, "ltr")
