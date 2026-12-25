@@ -207,14 +207,15 @@ func (a *app) rsDoneGroupView(p *readStatsPage, g rsDoneGroup) ui.Element {
 		}
 		if g.more > 0 {
 			filter := g.filter
-			row := ui.ButtonBase().Key("done-more:"+strconv.Itoa(filter)).Label(m.StatsGroupMore(g.more)).Style(
+			key := "done-more:" + strconv.Itoa(filter)
+			row := ui.ButtonBase().Key(key).Label(m.StatsGroupMore(g.more)).Style(
 				style.Gap(2), style.Align(style.Center), style.Radius(6), style.Padding(2, 6), style.Margin(0, -6), style.AlignSelf(style.Start),
 				style.Hover(style.Background(rowHover)),
 			)
 			hov := ui.NewSignal(false)
 			row.OnHover(hov.Set)
-			row.OnClick(act(func() { a.openStatsWorks(p, filter) })).Children(func() {
-				ui.Text(m.StatsGroupMore(g.more)).Style(rsWorksLink(p, filter), style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true))
+			row.OnClick(act(func() { a.openStatsWorks(p, filter, key) })).Children(func() {
+				ui.Text(m.StatsGroupMore(g.more)).Style(rsWorksLink(p, key), style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true))
 				animIcon(iconChevronRight, 12, iconAnimOpts{Hovered: hov.Get, Color: ink.muted})
 			})
 		}
@@ -250,14 +251,15 @@ func (a *app) rsWorksAll(p *readStatsPage) {
 		if n == 0 {
 			return
 		}
-		row := ui.ButtonBase().Key("stats-works-all").Label(m.StatsWorksAll(n)).Style(
+		const key = "stats-works-all"
+		row := ui.ButtonBase().Key(key).Label(m.StatsWorksAll(n)).Style(
 			style.Gap(2), style.Align(style.Center), style.Radius(6), style.Padding(4, 6), style.Margin(-4, -6), style.AlignSelf(style.Start),
 			style.Hover(style.Background(rowHover)),
 		)
 		hov := ui.NewSignal(false)
 		row.OnHover(hov.Set)
-		row.OnClick(act(func() { a.openStatsWorks(p, statsShowAll) })).Children(func() {
-			ui.Text(m.StatsWorksAll(n)).Style(rsWorksLink(p, statsShowAll), style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true))
+		row.OnClick(act(func() { a.openStatsWorks(p, statsShowAll, key) })).Children(func() {
+			ui.Text(m.StatsWorksAll(n)).Style(rsWorksLink(p, key), style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true))
 			animIcon(iconChevronRight, 12, iconAnimOpts{Hovered: hov.Get, Color: ink.muted})
 		})
 	})

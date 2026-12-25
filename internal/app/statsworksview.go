@@ -28,7 +28,7 @@ const (
 )
 
 type statsWorksPage struct {
-	origin int
+	origin string
 	filter int
 	sort   int
 	list   legacyListState
@@ -59,12 +59,12 @@ func (wp *statsWorksPage) pos(key int64, i int, now time.Time) rsWorkPos {
 	return rsWorkPos{rsLerp(old.y, float32(i), k), rsLerp(old.o, 1, k)}
 }
 
-func (a *app) openStatsWorks(p *readStatsPage, filter int) {
+func (a *app) openStatsWorks(p *readStatsPage, filter int, origin string) {
 	sort := statsByTime
 	if !p.timed {
 		sort = statsByChapters
 	}
-	p.works = &statsWorksPage{origin: filter, filter: filter, sort: sort}
+	p.works = &statsWorksPage{origin: origin, filter: filter, sort: sort}
 }
 
 func (a *app) statsWorksOpen() bool {

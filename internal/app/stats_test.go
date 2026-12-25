@@ -119,7 +119,7 @@ func TestStatsPageFromHistory(t *testing.T) {
 	if rows := h.a.statsWorks(p); len(rows) != 2 || rows[0].chapters+rows[1].chapters != 3 || rows[0].duration != 0 || rows[0].rereads != 0 {
 		t.Fatalf("This week's titles: %+v", rows)
 	}
-	act(func() { h.a.openStatsWorks(p, statsShowAll) })()
+	act(func() { h.a.openStatsWorks(p, statsShowAll, "") })()
 	h.tt.Frame()
 	if p.works.sort != statsByChapters || slices.Contains(h.tt.Texts(), zh.StatsMetricTime()) {
 		t.Errorf("Title list without durations: sort=%d; visible text %q", p.works.sort, h.tt.Texts())
@@ -404,7 +404,7 @@ func TestShikiStatsWithoutDurations(t *testing.T) {
 	if by != rsTopByChapters || len(top) != 2 || top[0].m.title != "星海" || top[0].chapters != 3 {
 		t.Fatalf("Most Read: %v %+v", by, top)
 	}
-	act(func() { h.a.openStatsWorks(p, statsShowAll) })()
+	act(func() { h.a.openStatsWorks(p, statsShowAll, "") })()
 	h.until("manga page", func() bool { return h.tt.HasText(zh.StatsWorks()) })
 	if p.works.sort != statsByTime {
 		t.Fatalf("Sort order: %d", p.works.sort)
@@ -610,5 +610,26 @@ func TestStatsWorksOrigin(t *testing.T) {
 		if p.works != nil || y(link) != before {
 			t.Fatal("interrupted navigation lost the origin")
 		}
+	}
+}
+
+// All-time completion and ranking can both open the unfiltered list.
+func TestStatsAllWorksDistinctOrigins(t *testing.T) {
+	h := statsWorksHarness(t)
+	p := h.a.stats
+	rows := h.a.statsWorks(p)
+	h.tt = newTester(func() {
+		ui.Column().Children(func() {
+			h.a.rsWorksAll(p)
+			h.a.rsDoneGroupView(p, rsDoneGroup{filter: statsShowAll, works: rows, more: 1})
+		})
+	})
+	h.tt.Frame()
+	h.click(zh.StatsWorksAll(len(rows)))
+	first := p.works.origin
+	h.a.closeStatsWorks()
+	h.click(zh.StatsGroupMore(1))
+	if p.works.origin == first || p.works.filter != statsShowAll {
+		t.Fatalf("indistinguishable all-works links: %q and %q", first, p.works.origin)
 	}
 }
