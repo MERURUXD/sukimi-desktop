@@ -305,6 +305,17 @@ func settingsShow(cond func() bool, body func()) {
 	})
 }
 
+// settingsDynamicOn wraps ui.DynamicOn and restores the current nesting and bare-row state when the dynamic subtree rebuilds later.
+func settingsDynamicOn[T comparable](read func() T, body func(T)) {
+	depth, bare := settingsDepth, settingsBareDepth
+	ui.DynamicOn(read, func(v T) {
+		d, b := settingsDepth, settingsBareDepth
+		settingsDepth, settingsBareDepth = depth, bare
+		defer func() { settingsDepth, settingsBareDepth = d, b }()
+		body(v)
+	})
+}
+
 func (o settingOpts) dimmed() bool {
 	return o.off != nil && o.off() || o.why != nil && o.why() != ""
 }

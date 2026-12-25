@@ -1017,3 +1017,118 @@ func TestRotatedElementsDoNotClip(t *testing.T) {
 		}
 	})
 }
+
+// settingsSub and settingsBare propagate nesting and bare-row state via package-level counters during synchronous builds.
+// Direct ui.DynamicOn, ui.Show, or ui.Dynamic calls inside their closures lose that context on later rebuilds; use settingsDynamicOn or settingsShow instead.
+func TestSettingsSubAndBarePreserveDynamicContext(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") || name == "lab.go" || strings.HasPrefix(name, "lab_") || name == "settings_kit.go" {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("could not parse %s: %v", name, err)
+		}
+		for _, msg := range checkSettingsDynamicContext(fset, f) {
+			t.Error(msg)
+		}
+	}
+
+	t.Run("rejects raw ui dynamic calls inside settingsSub and settingsBare", func(t *testing.T) {
+		const src = `package app
+import "github.com/egoist/mygo/ui"
+func bad(cond func() bool, read func() int, body func()) {
+	settingsSub(func() {
+		ui.DynamicOn(read, func(int) { body() })
+		ui.Show(cond, body)
+		ui.Dynamic(body)
+	})
+	settingsBare(func() {
+		ui.DynamicOn[int](read, func(int) { body() })
+		ui.Show(cond, body)
+		ui.Dynamic(body)
+	})
+}
+func ok(cond func() bool, read func() int, body func()) {
+	ui.DynamicOn(read, func(int) { body() })
+	ui.Show(cond, body)
+	ui.Dynamic(body)
+	settingsSub(func() {
+		settingsDynamicOn(read, func(int) { body() })
+		settingsShow(cond, body)
+	})
+	settingsBare(func() {
+		settingsDynamicOn(read, func(int) { body() })
+		settingsShow(cond, body)
+	})
+}
+`
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, "synthetic_settings_dynamic.go", src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		errs := checkSettingsDynamicContext(fset, f)
+		if len(errs) != 6 {
+			t.Fatalf("expected 6 dynamic-context errors, got %d: %v", len(errs), errs)
+		}
+	})
+}
+
+func checkSettingsDynamicContext(fset *token.FileSet, f *ast.File) []string {
+	var errs []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		id, ok := call.Fun.(*ast.Ident)
+		if !ok || (id.Name != "settingsSub" && id.Name != "settingsBare") {
+			return true
+		}
+		for _, arg := range call.Args {
+			ast.Inspect(arg, func(inner ast.Node) bool {
+				ic, ok := inner.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				pkg, name := unwrapSelectorCall(ic)
+				if pkg != "ui" {
+					return true
+				}
+				switch name {
+				case "DynamicOn", "Dynamic":
+					errs = append(errs, fmt.Sprintf("%s: use settingsDynamicOn instead of ui.%s inside %s so nesting and bare-row context are preserved across rebuilds", fset.Position(ic.Pos()), name, id.Name))
+				case "Show":
+					errs = append(errs, fmt.Sprintf("%s: use settingsShow instead of ui.Show inside %s so nesting and bare-row context are preserved across rebuilds", fset.Position(ic.Pos()), id.Name))
+				}
+				return true
+			})
+		}
+		return false
+	})
+	return errs
+}
+
+func unwrapSelectorCall(call *ast.CallExpr) (pkg, name string) {
+	fun := call.Fun
+	switch x := fun.(type) {
+	case *ast.IndexExpr:
+		fun = x.X
+	case *ast.IndexListExpr:
+		fun = x.X
+	}
+	sel, ok := fun.(*ast.SelectorExpr)
+	if !ok {
+		return "", ""
+	}
+	if id, ok := sel.X.(*ast.Ident); ok {
+		pkg = id.Name
+	}
+	return pkg, sel.Sel.Name
+}
