@@ -730,6 +730,10 @@ func (a *app) view() {
 	})
 
 	themeScope(func() {
+		// On non-macOS platforms, F11 provides a global escape out of fullscreen across every screen.
+		ui.Show(live(func() bool { return !macUI }), func() {
+			ui.Shortcut(0, ui.KeyF11, act(a.exitFullScreen))
+		})
 		// A theme or preference change rebuilds the view. Read keyboard focus from the old sidebar while it still exists and restore it afterward.
 		a.navFocused = a.mainNav.Valid() && a.mainNav.Focused()
 		// Main pages capture session objects such as Home and the download queue.
@@ -781,6 +785,17 @@ func (a *app) view() {
 			}
 		})
 	})
+}
+
+// exitFullScreen leaves any active fullscreen state and clears reader fullscreen ownership.
+func (a *app) exitFullScreen() {
+	if !a.isFullScreen() {
+		return
+	}
+	if a.shell.setFullScreen != nil {
+		a.shell.setFullScreen(false)
+	}
+	a.readerEnteredFull = false
 }
 
 // noteScale records the display scale reported during Draw and notifies the reactive view asynchronously on change.

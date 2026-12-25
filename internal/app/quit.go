@@ -71,6 +71,8 @@ func (a *app) readyToQuit() bool {
 		run(a.shell.hideMenuBar)
 		return false
 	}
+	// Release reader-owned fullscreen before exiting or hiding so mygo does not persist fullScreen: true.
+	a.leaveFullScreen()
 	if a.syncer != nil {
 		a.syncer.Flush()
 	}
@@ -161,6 +163,10 @@ func (a *app) allowClose() bool {
 	}
 	if a.syncer != nil {
 		a.syncer.Flush()
+	}
+	if !macUI {
+		// On Windows, Hide() only calls SW_HIDE without leaving fullscreen, so a later tray quit would persist fullScreen: true.
+		a.leaveFullScreen()
 	}
 	run(a.shell.hide)
 	return false
