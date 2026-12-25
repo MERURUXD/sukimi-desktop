@@ -251,7 +251,7 @@ type pageArt struct {
 }
 
 // pageArtView draws in the current state. A negative half means the whole page; otherwise it selects the corresponding half of a wide page.
-func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw func(pageArt)) {
+func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw func(pageArt) ui.Element) {
 	c := ui.Current()
 	r := a.reader
 	at := r.key(p)
@@ -278,38 +278,56 @@ func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw fun
 		} else if !r.previewing && mode != enhanceOff && (interacting == nil || !interacting.Get()) {
 			// Skip per-frame Lanczos sampling and CAS sharpening during gesture-following and preview.
 			k.enhanced, k.sharp = true, a.rc().readerSharpen()
-			// Reuse the filtered pixels behind the moving panel. A new bitmap or
-			// filter still replaces the layer, and closing settings releases it.
-			k.cached = r.pop == popSettings
+			// Reuse the filtered pixels under menus, panels, and bars that animate or dim the page.
+			// A resting spread keeps its layer: caching only while an overlay is open would resample
+			// the page on both opening and closing. A zoomed page or a strip row (nil interacting) can be
+			// far larger than the viewport, so those only pay for a layer behind the settings panel.
+			k.cached = r.pop == popSettings || interacting != nil && r.fitsLayer()
 		}
 		if half >= 0 {
 			k.left = (half == 0) == r.firstHalfLeft()
 		}
 		return k
-	}, draw)
+	}, func(k pageArt) {
+		// Dim the artwork itself: opacity on an ancestor would paint a cached layer again.
+		draw(k).Style(style.Dynamic(func() style.Attr {
+			epoch.Get()
+			return dimOpacity(interacting != nil && a.pageDimmed(at))
+		}))
+	})
+}
+
+// fitsLayer reports whether the whole spread is small enough to keep in layers. Fitting to width overflows a little and still qualifies.
+func (r *reader) fitsLayer() bool {
+	w, h := r.shownSize()
+	return w*h <= 1.5*r.viewW*r.viewH
 }
 
 // drawPageArt draws the processed page or half. With an empty src, fit the entire image into the frame without changing its aspect ratio.
-func drawPageArt(k pageArt, src ui.Rect, contain bool) {
-	box := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(painter *ui.Painter, r ui.Rect) {
-		paintEnhancedImage(painter, r, k.bmp, src, contain, k.tone)
-	})
-	if k.cached {
-		box.Cache()
+func drawPageArt(k pageArt, src ui.Rect, contain bool) ui.Element {
+	art := func() ui.Element {
+		box := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(painter *ui.Painter, r ui.Rect) {
+			paintEnhancedImage(painter, r, k.bmp, src, contain, k.tone)
+		})
+		if k.sharp {
+			box.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
+		}
+		return box
 	}
-	if k.sharp {
-		box.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
+	if !k.cached {
+		return art()
 	}
+	// Cache outside the effect so that the layer holds the sharpened pixels too.
+	return ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { art() }).Cache()
 }
 
 func (a *app) pageImage(p page, label string, interacting *ui.Memo[bool]) ui.Element {
 	return ui.Box().Label(label).Children(func() {
-		a.pageArtView(p, -1, interacting, func(k pageArt) {
+		a.pageArtView(p, -1, interacting, func(k pageArt) ui.Element {
 			if !k.enhanced {
-				ui.Image(k.bmp).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
-				return
+				return ui.Image(k.bmp).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
 			}
-			drawPageArt(k, ui.Rect{}, true)
+			return drawPageArt(k, ui.Rect{}, true)
 		})
 	})
 }

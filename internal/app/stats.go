@@ -63,6 +63,7 @@ type readStatsPage struct {
 
 	clock    *rsClock
 	motion   rsMotion
+	figRolls [5]digitRoll
 	busy     time.Time // Keep the animation clock ticking until this deadline.
 	moving   time.Time // Suppress hover tooltips until the range change, page turn, or metric change settles. Entrance is excluded.
 	enter    bool      // Defer the entrance animation until data arrives.

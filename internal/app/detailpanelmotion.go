@@ -13,11 +13,12 @@ type infoOrigin struct {
 	cell    ui.Element
 	open    *bool
 	mounted *ui.Signal[bool]
+	home    *ui.Animated // opacity of the cell in the strip, fading back in as its sheet lands
 }
 
 func (d *detail) bindInfoCell(cell ui.Element, open *bool) {
-	src := infoOrigin{cell, open, ui.NewSignal(true)}
-	cell.Style(ui.Animate(&ui.Transition{Match: src})).OnClick(act(func() {
+	src := infoOrigin{cell, open, ui.NewSignal(true), ui.NewAnimated(1, infoCellReturn)}
+	cell.Style(ui.LiveOpacity(src.home), ui.Animate(&ui.Transition{Match: src})).OnClick(act(func() {
 		d.strip.origin = src
 		d.openInfoSheet(open)
 	}))
@@ -29,7 +30,11 @@ func (d *detail) bindInfoCell(cell ui.Element, open *bool) {
 	})
 }
 
-var infoSheetMove = ui.Animation{Duration: 340 * time.Millisecond, Ease: flightEase}
+var (
+	infoSheetMove = ui.Animation{Duration: 340 * time.Millisecond, Ease: flightEase}
+	// The sheet leaves over 260 ms. The cell waits until it is nearly home, so the two never read as separate copies.
+	infoCellReturn = ui.Animation{Delay: 120 * time.Millisecond, Duration: 160 * time.Millisecond, Ease: kitEaseInOut}
+)
 
 // Match takes the actual cell bounds from the frame before the dialog
 // mounts. The modal keeps its normal layout, focus scope and exit lifetime.
@@ -60,7 +65,7 @@ func (d *detail) infoSheetEnter(open *bool, back, panel ui.Element, dim float32)
 	// surface. Reveal the resting glass only as the content comes in.
 	ui.Box().IgnoreInput(true).AccessHidden(true).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Radius(sheetR),
 		style.Background(style.Palette.Surface), ui.LiveOpacity(func() float32 { return 1 - fade.Get() }))
-	infoCellFace(src.cell, panel, fade)
+	infoCellFace(src, panel, fade)
 	return ui.LiveOpacity(fade)
 }
 
@@ -69,7 +74,7 @@ func infoSheetPose(from, to ui.Rect) style.Transform {
 }
 
 // Hold the source pixels in the moving layer only. The cell stays mounted
-// for focus restoration and paints normally again once the sheet settles.
+// for focus restoration, but its place in the strip is empty until the sheet closes.
 type infoCellCapture struct {
 	snap *ui.Canvas
 	size ui.Point
@@ -91,11 +96,18 @@ func (s *infoCellCapture) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bi
 
 // Carry the actual label, numbers and miniature chart together. Capture just
 // the clicked cell for one paint, without another live copy of its controls.
-func infoCellFace(cell, panel ui.Element, fade *ui.Animated) {
+// The effect paints nothing, so it also keeps the cell out of the strip while
+// the sheet is open. Cleanup runs as the sheet starts to leave.
+func infoCellFace(src infoOrigin, panel ui.Element, fade *ui.Animated) {
+	shot := &infoCellCapture{}
+	src.home.Jump(1) // Reopening can interrupt the return; capture the cell at full strength.
+	src.cell.Effect(shot)
+	ui.OnCleanup(func() {
+		src.cell.Effect(nil)
+		src.home.Jump(0)
+		src.home.Set(1)
+	})
 	ui.Show(func() bool { return fade.Get() < 1 }, func() {
-		shot := &infoCellCapture{}
-		cell.Effect(shot)
-		ui.OnCleanup(func() { cell.Effect(nil) })
 		ui.Box().IgnoreInput(true).AccessHidden(true).Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Bottom(0),
 			ui.LiveOpacity(func() float32 { return 1 - fade.Get() })).Draw(func(p *ui.Painter, r ui.Rect) {
 			if shot.snap == nil {

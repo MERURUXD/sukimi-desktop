@@ -88,6 +88,10 @@ type detail struct {
 	bookmarksSheet bool
 	strip          stripMemory
 	stripVer       *ui.Signal[uint64]
+	score          scoreRoll
+	readRoll       digitRoll // chapters read, in the Bangumi header
+	stepRoll       digitRoll // the same count between the quick bar's buttons
+	pickRoll       digitRoll
 	tags           tagEditor
 	filter         int
 	asc            bool

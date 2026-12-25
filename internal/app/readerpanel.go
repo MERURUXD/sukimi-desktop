@@ -395,8 +395,11 @@ func (a *app) preloadStepper(double func() bool) {
 			}
 			return m.ReaderDecreasePreload()
 		}), "−", -1, live(func() bool { return a.cfg.readerPreload() > preloadMin }))
-		ui.Text(live(func() string { return strconv.Itoa(a.cfg.readerPreload()) })).
-			Style(style.Width(24), style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
+		var roll digitRoll
+		ui.DynamicOn(live(a.cfg.readerPreload), func(n int) {
+			rollingText(&roll, strconv.Itoa(n), style.Of(style.FontSize(fontBody), style.FontWeight(700)), rollOpts{Centered: true, Fixed: true}).
+				Style(style.Width(24), style.TextAlign(style.Center))
+		})
 		step("preload-inc", live(func() string {
 			if double() {
 				return m.ReaderIncreasePreloadScreen()

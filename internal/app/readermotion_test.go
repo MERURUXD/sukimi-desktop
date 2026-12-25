@@ -19,8 +19,11 @@ func motionHarness(t *testing.T) *harness {
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
 	h.click("虚构作品 2")
-	h.until("manga details", func() bool {
-		return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	// The cover tints the detail backdrop, sidebar included. Wait for it while motion is still off:
+	// one that lands later fades the tint in between a test's own image and the transition snapshot.
+	h.until("manga details and backdrop", func() bool {
+		d := h.a.detail
+		return d != nil && !d.loading && d.m.image != nil && h.tt.HasText(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	})
 	h.settle()
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})

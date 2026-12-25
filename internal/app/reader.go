@@ -2235,10 +2235,8 @@ func (a *app) screenView(find func() (pageScreen, bool), interacting *ui.Memo[bo
 			r.trackPage(sl.at, box)
 			box.Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
 				epoch.Get()
-				if a.pageDimmed(sl.at) {
-					return style.Opacity(dimmedPage)
-				}
-				return style.Opacity(1)
+				// A loaded page dims its own artwork (pageArtView).
+				return dimOpacity(sl.image == nil && a.pageDimmed(sl.at))
 			}), style.Dynamic(func() style.Attr {
 				_, f := shown()
 				s, _ := find()
@@ -3264,21 +3262,20 @@ func (a *app) halfImage(p page, half int, interacting *ui.Memo[bool]) ui.Element
 		label = m.ReaderPageSecondHalf(p.num + 1)
 	}
 	return ui.Box().Label(label).Children(func() {
-		a.pageArtView(p, half, interacting, func(k pageArt) {
+		a.pageArtView(p, half, interacting, func(k pageArt) ui.Element {
 			if !k.enhanced {
 				x := float32(1)
 				if k.left {
 					x = 0
 				}
-				ui.Image(k.bmp).Fit(ui.Cover).ObjectPosition(x, 0.5).Style(style.Width(style.Fill), style.Height(style.Fill))
-				return
+				return ui.Image(k.bmp).Fit(ui.Cover).ObjectPosition(x, 0.5).Style(style.Width(style.Fill), style.Height(style.Fill))
 			}
 			bw, bh := k.bmp.Size()
 			src := ui.Rect{W: float32(bw / 2), H: float32(bh)}
 			if !k.left {
 				src.X, src.W = float32(bw/2), float32(bw-bw/2)
 			}
-			drawPageArt(k, src, false)
+			return drawPageArt(k, src, false)
 		})
 	})
 }

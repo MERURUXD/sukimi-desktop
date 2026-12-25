@@ -102,7 +102,18 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 		u.blocked[u.ids[k]] = true
 	}
 	inner := s.Shiki.Handler()
+	// A first subscription that connects after the library was read reports everything as changed, in case an event
+	// was missed in between. That would reload every member at an arbitrary point in the test, so hold the library
+	// until the app is subscribed.
+	subscribed := make(chan struct{})
 	frontURL := startMemServer(t, h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/library" {
+			select {
+			case <-subscribed:
+			case <-r.Context().Done():
+				return
+			}
+		}
 		u.mu.Lock()
 		stop, member := false, false
 		var wait time.Duration
@@ -173,8 +184,10 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 	}
 	h.url = frontURL
 	h.connect()
-	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("library", func() bool { return h.tt.HasText(book.Manga[0].Title) })
+	h.submitShikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("live updates connected", func() bool { return h.a.live })
+	close(subscribed)
+	h.until("library", func() bool { return h.a.screen == screenMain && !h.a.busy && h.tt.HasText(book.Manga[0].Title) })
 	h.click(book.Manga[0].Title)
 	h.until("details and chapters for each source", func() bool {
 		d := h.a.detail
