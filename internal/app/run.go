@@ -165,6 +165,9 @@ func Run() {
 			saveCover: mygo.Dialog.Save,
 		}
 		a.shell.touchBar = openTouchBar(win)
+		if macUI {
+			a.shell.swipesBack = systemSwipesBack
+		}
 		mygo.App.OnNotificationClick(func(id string) {
 			win.Update(act(func() { a.noticeClicked(id) }))
 		})

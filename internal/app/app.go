@@ -124,6 +124,7 @@ type app struct {
 	libraryAdd           *libraryAddition
 	closeAsk             *closeAsk
 	modalCount           int
+	backHinted           backHintState
 	stripsUnder          *ui.Signal[int] // Cover strips scrolled under the sidebar.
 	trackSheet           *trackSheet
 	libraryQuery         int
@@ -842,22 +843,7 @@ func (a *app) mainView() {
 
 	ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 	ui.Shortcut(0, ui.KeyEscape, act(a.mainEscape))
-	onBack(func() {
-		switch {
-		case a.section == sectionSettings:
-			a.settingsBackStep()
-		case a.shownDetail() != nil:
-			if d := a.shownDetail(); d.anyInfoSheet() {
-				d.closeInfoSheets()
-			} else if !d.sheet && !d.zoom {
-				a.closeDetail()
-			}
-		case a.section == sectionBrowse && a.browse != nil && a.browse.open != nil:
-			a.closeSource()
-		case a.statsWorksOpen():
-			a.closeStatsWorks()
-		}
-	})
+	onBack(func() { run(a.backTarget()) })
 
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	ui.Effect(func() {
@@ -907,7 +893,8 @@ func (a *app) mainView() {
 			}
 		})
 		a.windowChrome()
-		a.sidebar() // Keep the sidebar above the drag strip so Settings Back remains clickable; empty space can still drag the window.
+		root.OnScroll(a.backHint(sideRoom, a.backTarget, a.shownDetail)) // Slides out from under the sidebar.
+		a.sidebar()                                                      // Keep the sidebar above the drag strip so Settings Back remains clickable; empty space can still drag the window.
 		ui.DynamicOn(pane, func(p paneKey) {
 			from := barFrom.next(p)
 			if p.detail != nil {
@@ -938,6 +925,27 @@ func (a *app) mainView() {
 	if watchBar != nil {
 		watchBar()
 	}
+}
+
+// backTarget returns what going back does on the main screen now, or nil when there is nothing to go back to.
+func (a *app) backTarget() func() {
+	d := a.shownDetail()
+	switch {
+	case a.section == sectionSettings:
+		return a.settingsBackStep
+	case d != nil && d.anyInfoSheet():
+		return d.closeInfoSheets
+	case d != nil:
+		if d.sheet || d.zoom {
+			return nil
+		}
+		return a.closeDetail
+	case a.section == sectionBrowse && a.browse != nil && a.browse.open != nil:
+		return a.closeSource
+	case a.statsWorksOpen():
+		return a.closeStatsWorks
+	}
+	return nil
 }
 
 func (a *app) sectionView(section string) {

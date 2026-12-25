@@ -1929,6 +1929,18 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		return held
 	}
 
+	// A strip only scrolls down, so a sideways swipe is free to leave the reader. Paged modes turn pages with it.
+	leave := func() func() {
+		if a.reader != r || r.mode != "strip" || a.motion != nil || a.closeAsk != nil || !a.readerKeysFree(r) {
+			return nil
+		}
+		return a.closeReader
+	}
+	ui.Show(live(func() bool { return r.mode == "strip" }), func() {
+		ui.Shortcut(0, ui.KeyBack, act(func() { run(leave()) }))
+	})
+	var swiped func(ui.ScrollEvent) bool
+
 	view := a.readerStage(bg, func() {
 		ui.Box().Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) {
 			a.noteScale(p.Scale())
@@ -2024,9 +2036,11 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				})
 			})
 		})
+		swiped = a.backHint(0, leave, func() *detail { return r.d })
 		// Keep the chapter-choice panel independent of toolbar auto-hide.
 		a.routeSheet(r)
 	})
+	view.OnScroll(swiped)
 	view.OnPointerMove(func(x, y float32) {
 		if a.motion.entering() {
 			return
@@ -2452,9 +2466,15 @@ func (a *app) stripView() {
 			// Scrolling within one tall image still counts as reading even if visible page indices do not change.
 			a.readingSeen(true)
 			// Give modified wheel input to zoom first, even at the bottom of the strip.
-			if a.stripScroll(ev) || a.stripPull(ev, c.Now()) {
+			if a.stripScroll(ev) {
 				touch()
 				return true
+			}
+			if a.stripPull(ev, c.Now()) {
+				touch()
+				// The list is at its end and cannot move down anyway. Taking the scroll would also cancel a sideways swipe
+				// whose first movement slipped down a little.
+				return ev.DY <= 0
 			}
 			return false
 		})

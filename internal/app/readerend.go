@@ -357,8 +357,8 @@ func (a *app) stripPull(ev ui.ScrollEvent, now time.Time) bool {
 	case ev.Momentum || !a.pullable():
 		r.pull.Set(0)
 		return false
-	case ev.DY <= 0 && pull == 0:
-		return false
+	case pull == 0 && ev.DY <= max(ev.DX, -ev.DX):
+		return false // Not pulling down: scrolling back, or a sideways swipe that leaves the reader.
 	}
 	if now.Sub(r.pullAt) >= swipeQuiet {
 		pull = 0
@@ -460,6 +460,9 @@ func (a *app) endView(e *readerEnd) {
 		stage.OnScroll(func(ev ui.ScrollEvent) bool {
 			if ev.Momentum {
 				return true
+			}
+			if max(ev.DX, -ev.DX) >= max(ev.DY, -ev.DY) {
+				return false // A sideways swipe leaves the reader.
 			}
 			if back = min(back+ev.DY, 0); back <= -swipeLock {
 				act(a.unfinish)()

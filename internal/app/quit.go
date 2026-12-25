@@ -41,6 +41,7 @@ type shell struct {
 	setFullScreen func(bool)
 	fullScreen    func() bool
 	touchBar      touchBarHost // Nil when no Touch Bar is available.
+	swipesBack    func() bool  // Whether a two-finger swipe goes back now; nil where the platform has no such gesture.
 }
 
 func run(fn func()) {

@@ -810,6 +810,12 @@ func (a *app) offlineView() {
 			}
 		})
 	})
+	backTarget := func() func() {
+		if a.off == nil || a.off.open == nil {
+			return nil
+		}
+		return func() { a.off.open = nil }
+	}
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(t.Background))
 	rootSize := root.Size()
 	root.Children(func() {
@@ -841,6 +847,12 @@ func (a *app) offlineView() {
 			})
 		})
 		a.windowChrome()
+		root.OnScroll(a.backHint(0, backTarget, func() *detail {
+			if a.off == nil {
+				return nil
+			}
+			return a.off.open
+		}))
 	})
 }
 
