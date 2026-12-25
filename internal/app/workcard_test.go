@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -70,7 +69,7 @@ func newWorkShelf(t *testing.T, book shikitest.Backup, groups ...[]int) *workShe
 	// so hold library reads until the app reports the stream as connected.
 	subscribed := make(chan struct{})
 	release := sync.OnceFunc(func() { close(subscribed) })
-	front := httptest.NewServer(h.downable(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	h.url = startMemServer(t, h.downable(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v1/library" {
 			select {
 			case <-subscribed:
@@ -85,9 +84,7 @@ func newWorkShelf(t *testing.T, book shikitest.Backup, groups ...[]int) *workShe
 	t.Cleanup(func() {
 		release()
 		s.Shiki.CloseStreams()
-		front.Close()
 	})
-	h.url = front.URL
 	h.connect()
 	h.submitShikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.until("push stream connected", func() bool { return h.a.live })

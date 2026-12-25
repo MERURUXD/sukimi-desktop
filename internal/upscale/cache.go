@@ -16,6 +16,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
 
 const (
@@ -147,7 +148,7 @@ func (c *Cache) put(key string, write func(io.Writer) error) error {
 		err = write(f)
 	}
 	if err == nil {
-		err = f.Sync()
+		err = storage.SyncFile(f)
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr

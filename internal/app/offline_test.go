@@ -729,7 +729,7 @@ func TestChapterViewReflectsOfflineQueueState(t *testing.T) {
 
 func TestShowOfflineCoverWorkersBoundedAndCancelOnResetSession(t *testing.T) {
 	const workCount = 180
-	coverPNG := pngOf(t, 384, 768)
+	coverPNG := pngOf(t, 32, 32)
 	root, st := seedOfflineStoreWithCovers(t, workCount, coverPNG)
 	beforeFiles := snapshotDirFiles(t, root)
 

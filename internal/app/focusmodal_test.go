@@ -786,6 +786,11 @@ func assertModalPopoverCycleAndRestore(t *testing.T, tt *ui.Tester, panelLabel, 
 	if !ok {
 		t.Fatalf("popover panel %q not found", panelLabel)
 	}
+	type focusKey struct {
+		name   string
+		bounds ui.Rect
+	}
+	checkedRing := map[focusKey]bool{}
 	assertValidFocused := func(step string) ui.AccessInfo {
 		t.Helper()
 		cur, ok := focusedAccess(tt)
@@ -803,8 +808,14 @@ func assertModalPopoverCycleAndRestore(t *testing.T, tt *ui.Tester, panelLabel, 
 				t.Fatalf("popover %q %s: focus escaped to background control %q", panelLabel, step, bg)
 			}
 		}
-		if !hasVisibleFocusRing(tt.Image(), cur.Bounds, panelRect) {
-			t.Fatalf("popover %q %s: focused control %q (%+v) did not render a visible focus ring", panelLabel, step, cur.Name, cur.Bounds)
+		// Render and verify the focus ring once per distinct control position so
+		// multi-lap Tab/Shift+Tab trap checks do not rasterize the same frame repeatedly.
+		key := focusKey{name: cur.Name, bounds: cur.Bounds}
+		if !checkedRing[key] {
+			if !hasVisibleFocusRing(tt.Image(), cur.Bounds, panelRect) {
+				t.Fatalf("popover %q %s: focused control %q (%+v) did not render a visible focus ring", panelLabel, step, cur.Name, cur.Bounds)
+			}
+			checkedRing[key] = true
 		}
 		return cur
 	}

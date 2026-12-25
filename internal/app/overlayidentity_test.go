@@ -2,10 +2,7 @@ package app
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"image"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -92,20 +89,13 @@ func TestOverlaysAreKeyed(t *testing.T) {
 	// MyGO 1.0 uses AttachTo for overlays instead of Popover.
 	entry := map[string][]string{"DialogBase": {"openDialog"}, "Dialog": {"openDialog"}, "Modal": {"openDialog"},
 		"PopoverBase": {"popMorph"}, "Popover": {"popMorph"}, "AttachTo": {"popMorph", "popPanel"}}
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
+	needles := []string{"DialogBase", "Dialog", "Modal", "PopoverBase", "Popover", "AttachTo"}
 	seen := 0
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
+	for _, cf := range appGoFiles(t, false) {
+		if !hasAnyNeedle(cf.src, needles) {
 			continue
 		}
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatalf("could not parse %s: %v", name, err)
-		}
+		fset, f := cf.parse(t)
 		for _, decl := range f.Decls {
 			ast.Inspect(decl, func(n ast.Node) bool {
 				// Check call sites only; symbols such as ui.Modal may be referenced for other reasons.

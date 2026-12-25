@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"go/ast"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"unicode"
 
@@ -18,23 +20,99 @@ import (
 	"golang.org/x/image/font/sfnt"
 )
 
+type cachedGoFile struct {
+	name string
+	src  []byte
+	once sync.Once
+	fset *token.FileSet
+	file *ast.File
+	err  error
+}
+
+func (f *cachedGoFile) parse(t *testing.T) (*token.FileSet, *ast.File) {
+	t.Helper()
+	f.once.Do(func() {
+		f.fset = token.NewFileSet()
+		f.file, f.err = parser.ParseFile(f.fset, f.name, f.src, 0)
+	})
+	if f.err != nil {
+		t.Fatalf("could not parse %s: %v", f.name, f.err)
+	}
+	return f.fset, f.file
+}
+
+var (
+	appSrcFilesOnce  sync.Once
+	appSrcFiles      []*cachedGoFile
+	appSrcFilesErr   error
+	appTestFilesOnce sync.Once
+	appTestFiles     []*cachedGoFile
+	appTestFilesErr  error
+)
+
+// appGoFiles returns cached raw sources (and lazily parsed ASTs) for non-test
+// or test Go files in internal/app.
+func appGoFiles(t *testing.T, tests bool) []*cachedGoFile {
+	t.Helper()
+	load := func(once *sync.Once, dst *[]*cachedGoFile, dstErr *error) []*cachedGoFile {
+		once.Do(func() {
+			files, err := filepath.Glob("*.go")
+			if err != nil {
+				*dstErr = err
+				return
+			}
+			var out []*cachedGoFile
+			for _, name := range files {
+				if strings.HasSuffix(name, "_test.go") != tests {
+					continue
+				}
+				src, err := os.ReadFile(name)
+				if err != nil {
+					*dstErr = err
+					return
+				}
+				out = append(out, &cachedGoFile{name: name, src: src})
+			}
+			*dst = out
+		})
+		if *dstErr != nil {
+			t.Fatal(*dstErr)
+		}
+		return *dst
+	}
+	if tests {
+		return load(&appTestFilesOnce, &appTestFiles, &appTestFilesErr)
+	}
+	return load(&appSrcFilesOnce, &appSrcFiles, &appSrcFilesErr)
+}
+
+func hasAnyNeedle(src []byte, needles []string) bool {
+	if len(needles) == 0 {
+		return true
+	}
+	for _, s := range needles {
+		if bytes.Contains(src, []byte(s)) {
+			return true
+		}
+	}
+	return false
+}
+
 // eachCall visits every call in app package source files: test files only when tests is true, otherwise non-test files only.
 // fnName is the enclosing top-level function name, or empty outside a function.
 func eachCall(t *testing.T, tests bool, fn func(pos token.Position, fnName string, call *ast.CallExpr)) {
 	t.Helper()
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") != tests {
+	eachCallMatching(t, tests, nil, fn)
+}
+
+// eachCallMatching skips parsing files whose raw bytes contain none of needles.
+func eachCallMatching(t *testing.T, tests bool, needles []string, fn func(pos token.Position, fnName string, call *ast.CallExpr)) {
+	t.Helper()
+	for _, cf := range appGoFiles(t, tests) {
+		if !hasAnyNeedle(cf.src, needles) {
 			continue
 		}
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatalf("could not parse %s: %v", name, err)
-		}
+		fset, f := cf.parse(t)
 		for _, decl := range f.Decls {
 			fnName := ""
 			if fd, ok := decl.(*ast.FuncDecl); ok {
@@ -64,7 +142,7 @@ func selectorCall(call *ast.CallExpr) (pkg, name string) {
 // Check only arguments that receive visible text. Skip application data, errors, tests, lab examples, and internal identifiers such as keys.
 // Review variables, concatenations, and formatted text along the call chain.
 func TestVisibleTextUsesCatalog(t *testing.T) {
-	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
+	eachCallMatching(t, false, []string{"Text", "Button", "Badge", "Label", "Tooltip", "Placeholder", "glassText"}, func(pos token.Position, _ string, call *ast.CallExpr) {
 		file := filepath.Base(pos.Filename)
 		if file == "lab.go" || strings.HasPrefix(file, "lab_") || len(call.Args) == 0 {
 			return
@@ -147,7 +225,7 @@ func TestGlassAvoidsPageMutedInk(t *testing.T) {
 
 // Package-level ui.ShapeText lacks the theme font and measures the system font, which previously placed segment text too low.
 func TestShapeTextUsesAppFont(t *testing.T) {
-	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+	eachCallMatching(t, false, []string{"ShapeText"}, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		if pkg, name := selectorCall(call); pkg == "ui" && name == "ShapeText" && fnName != "shapeText" {
 			t.Errorf("%s: measure text with shapeText instead of ui.ShapeText", pos)
 		}
@@ -157,7 +235,7 @@ func TestShapeTextUsesAppFont(t *testing.T) {
 // MyGO's Tester shares package state for text layout and window buttons, so running tests in parallel within one process races.
 // testall speeds up the suite by sharding across processes.
 func TestRootTestsAreNotParallel(t *testing.T) {
-	eachCall(t, true, func(pos token.Position, _ string, call *ast.CallExpr) {
+	eachCallMatching(t, true, []string{"Parallel"}, func(pos token.Position, _ string, call *ast.CallExpr) {
 		if _, name := selectorCall(call); name == "Parallel" && len(call.Args) == 0 {
 			t.Errorf("%s: app tests cannot use t.Parallel(); use testall sharding for speed", pos)
 		}
@@ -166,16 +244,11 @@ func TestRootTestsAreNotParallel(t *testing.T) {
 
 // Use setForTest for shader switches. A direct assignment restored only at the end leaks on an earlier Fatal.
 func TestShaderSwitchesRestore(t *testing.T) {
-	files, err := filepath.Glob("*_test.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	for _, name := range files {
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatalf("could not parse %s: %v", name, err)
+	for _, cf := range appGoFiles(t, true) {
+		if !hasAnyNeedle(cf.src, []string{"ShaderOnCPU", "glassTestClips"}) {
+			continue
 		}
+		fset, f := cf.parse(t)
 		ast.Inspect(f, func(n ast.Node) bool {
 			assign, ok := n.(*ast.AssignStmt)
 			if !ok {
@@ -193,7 +266,7 @@ func TestShaderSwitchesRestore(t *testing.T) {
 
 // Use onBack for Back. Shortcuts vary by OS; a macOS text field does not receive a hardcoded Alt+Left.
 func TestBackShortcutsUseOnBack(t *testing.T) {
-	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+	eachCallMatching(t, false, []string{"KeyBack"}, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		if _, name := selectorCall(call); name != "OnShortcut" || len(call.Args) != 3 {
 			return
 		}
@@ -324,7 +397,7 @@ func isNilIdent(e ast.Expr) bool {
 
 // Use spinner for consistent loading indicators (Kubai's loader icon); ui.Spinner is MyGO's built-in twelve-spoke spinner.
 func TestSpinnersUseKubaiLoader(t *testing.T) {
-	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
+	eachCallMatching(t, false, []string{"Spinner"}, func(pos token.Position, _ string, call *ast.CallExpr) {
 		if pkg, name := selectorCall(call); pkg == "ui" && name == "Spinner" {
 			t.Errorf("%s uses ui.Spinner directly; use spinner for loading indicators", pos)
 		}
@@ -332,7 +405,7 @@ func TestSpinnersUseKubaiLoader(t *testing.T) {
 }
 
 func TestSwitchesUseToggle(t *testing.T) {
-	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+	eachCallMatching(t, false, []string{"Switch"}, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		pkg, name := selectorCall(call)
 		if pkg != "ui" || name != "Switch" && name != "SwitchBase" {
 			return
@@ -345,7 +418,7 @@ func TestSwitchesUseToggle(t *testing.T) {
 
 // Use slider for numeric inputs so Liquid Glass refraction or the magnifying lens follows the app's material style.
 func TestSlidersUseSlider(t *testing.T) {
-	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+	eachCallMatching(t, false, []string{"Slider"}, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		pkg, name := selectorCall(call)
 		if pkg != "ui" || name != "Slider" && name != "SliderBase" {
 			return
@@ -358,7 +431,7 @@ func TestSlidersUseSlider(t *testing.T) {
 
 // Use kitTextInput for consistent appearance and height. The sign-in page is separately designed as a large form with 48-unit controls.
 func TestTextInputsUseKit(t *testing.T) {
-	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+	eachCallMatching(t, false, []string{"TextInput", "TextArea", "NumberInput", "DecimalInput", "DateInput"}, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		pkg, name := selectorCall(call)
 		field := strings.HasPrefix(name, "TextInput") || strings.HasPrefix(name, "TextArea") ||
 			name == "NumberInput" || name == "DecimalInput" || name == "DateInput"
@@ -372,7 +445,7 @@ func TestTextInputsUseKit(t *testing.T) {
 // Use solidFace or a primary kitButton for solid buttons. A hand-written accent Background lacks hover and pressed feedback,
 // and AccentHover is barely distinguishable in dark mode (#f5f5f5 to #fff).
 func TestSolidButtonsUseSolidFace(t *testing.T) {
-	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
+	eachCallMatching(t, false, []string{"Background"}, func(pos token.Position, _ string, call *ast.CallExpr) {
 		if _, name := selectorCall(call); name != "Background" || len(call.Args) != 1 {
 			return
 		}
@@ -483,7 +556,7 @@ func TestLocaleTextIsInEmbeddedFonts(t *testing.T) {
 
 // Server and local images can both be unexpectedly large. Use decodeImage for standard-library full-image decoding to check the pixel limit first.
 func TestImageDecodeGoesThroughLimit(t *testing.T) {
-	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+	eachCallMatching(t, false, []string{"Decode"}, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		if pkg, name := selectorCall(call); pkg == "image" && name == "Decode" && fnName != "decodeImage" {
 			t.Errorf("%s calls image.Decode directly; use decodeImage", pos)
 		}
@@ -494,19 +567,11 @@ func TestImageDecodeGoesThroughLimit(t *testing.T) {
 // Passing a function as a value, for example to readCover, also counts. Check selectors, not just calls.
 func TestBitmapDecodeGoesThroughLimit(t *testing.T) {
 	allowed := map[string]bool{"decodePage": true, "makeCover": true}
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
+	for _, cf := range appGoFiles(t, false) {
+		if !hasAnyNeedle(cf.src, []string{"Decode"}) {
 			continue
 		}
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatalf("could not parse %s: %v", name, err)
-		}
+		fset, f := cf.parse(t)
 		for _, decl := range f.Decls {
 			fnName := ""
 			if fd, ok := decl.(*ast.FuncDecl); ok {
@@ -539,19 +604,11 @@ func TestStoredErrorsFollowLocale(t *testing.T) {
 		// Persisted user preference ("off" / ""), not a localized UI string.
 		"config.ChapterNotice": true,
 	}
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
+	for _, cf := range appGoFiles(t, false) {
+		if !hasAnyNeedle(cf.src, []string{"struct", "later"}) {
 			continue
 		}
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatalf("could not parse %s: %v", name, err)
-		}
+		fset, f := cf.parse(t)
 		for _, v := range storedLocaleFieldViolations(fset, f, allowed) {
 			t.Error(v)
 		}
@@ -936,7 +993,7 @@ func laterLocaleCaptureViolations(fset *token.FileSet, f *ast.File) []string {
 // updates page clipped so, and scrolling the page fell to about 30 fps. A
 // rotated element rounds what it holds instead (an image's own Radius).
 func TestRotatedElementsDoNotClip(t *testing.T) {
-	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
+	eachCallMatching(t, false, []string{"Rotate"}, func(pos token.Position, _ string, call *ast.CallExpr) {
 		if _, name := selectorCall(call); name != "Style" {
 			return
 		}
