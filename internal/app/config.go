@@ -12,6 +12,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
 
 // config lives in the data directory's config.json. The backend.FileKeyring stores encrypted authentication tokens separately under tokens/, scoped by server.
@@ -315,7 +316,7 @@ func (c *config) save() error {
 	}
 	_, err = f.Write(b)
 	if err == nil {
-		err = f.Sync()
+		err = storage.SyncFile(f)
 	}
 	if closeErr := f.Close(); err == nil {
 		err = closeErr

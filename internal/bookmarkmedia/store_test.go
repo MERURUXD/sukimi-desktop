@@ -19,6 +19,10 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
 
+func init() {
+	storage.SetSkipFileSyncForTest(true)
+}
+
 var (
 	fakeJPEG = []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01}
 	fakePNG  = append([]byte("\x89PNG\r\n\x1a\n"), []byte("fictional-png-payload")...)

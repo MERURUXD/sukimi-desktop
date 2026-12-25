@@ -62,33 +62,81 @@ var (
 )
 
 // uninstrumented lists dependencies that race runs compile without -race.
-// They spend most of a race run in tight loops: MyGo's software renderer, image
-// and source parsing in the standard library, and SQLite, whose memory is
-// outside the Go heap and so invisible to the detector anyway. This repository
-// and the rest of MyGo, including ui, stay instrumented.
+// They spend most of a race run in tight loops or in-process test fixtures:
+// MyGo's software renderer and vector/SVG/shader utilities, image and source
+// parsing, the in-process Shiki test server, and SQLite, whose memory is
+// outside the Go heap and so invisible to the detector anyway. This repository,
+// Shiki's client, and the rest of MyGo, including ui, stay instrumented.
 //
 // A package may be listed only if it hands data between goroutines with
 // channels, mutexes or WaitGroups. Uninstrumented atomics do not tell the
 // detector about the ordering they create, so a package that shares data
-// through them, itself or through reflect's caches, causes false reports.
-// modernc.org/libc and encoding/json both do.
+// through them, itself, through sync.Map (whose generic HashTrieMap methods
+// would be deduplicated across the binary), or through reflect's caches,
+// causes false reports. modernc.org/libc, encoding/json, and archive/zip do.
 var uninstrumented = []string{
 	"compress/flate",
+	"compress/gzip",
+	"compress/zlib",
+	"github.com/MERURUXD/shiki",
+	"github.com/MERURUXD/shiki/api",
+	"github.com/MERURUXD/shiki/internal/auth",
+	"github.com/MERURUXD/shiki/internal/backup",
+	"github.com/MERURUXD/shiki/internal/backup/mihon",
+	"github.com/MERURUXD/shiki/internal/chapteralias",
+	"github.com/MERURUXD/shiki/internal/chapternum",
+	"github.com/MERURUXD/shiki/internal/datadir",
+	"github.com/MERURUXD/shiki/internal/events",
+	"github.com/MERURUXD/shiki/internal/fsutil",
+	"github.com/MERURUXD/shiki/internal/hanzi",
+	"github.com/MERURUXD/shiki/internal/httpapi",
+	"github.com/MERURUXD/shiki/internal/jobs",
+	"github.com/MERURUXD/shiki/internal/model",
+	"github.com/MERURUXD/shiki/internal/store",
+	"github.com/MERURUXD/shiki/internal/store/storetest",
+	"github.com/MERURUXD/shiki/shikitest",
+	"github.com/MERURUXD/shiki/workch",
+	"github.com/egoist/mygo/internal/gamut",
+	"github.com/egoist/mygo/internal/gridlayout",
 	"github.com/egoist/mygo/internal/raster",
 	"github.com/egoist/mygo/internal/scene",
+	"github.com/egoist/mygo/internal/shaderir",
 	"github.com/egoist/mygo/internal/shaderir/interp",
+	"github.com/egoist/mygo/internal/shaderir/msl",
+	"github.com/egoist/mygo/internal/surface",
+	"github.com/egoist/mygo/internal/svg",
+	"github.com/egoist/mygo/internal/vec",
+	"github.com/egoist/mygo/internal/widecolor",
 	"github.com/egoist/mygo/plugins/glass",
 	"github.com/egoist/mygo/ui/shader",
+	"github.com/go-text/typesetting/internal/unicodedata",
+	"github.com/go-text/typesetting/language",
+	"github.com/go-text/typesetting/segmenter",
 	"go/ast",
 	"go/parser",
 	"go/scanner",
+	"golang.org/x/image/bmp",
+	"golang.org/x/image/draw",
+	"golang.org/x/image/font",
+	"golang.org/x/image/font/opentype",
+	"golang.org/x/image/font/sfnt",
+	"golang.org/x/image/riff",
+	"golang.org/x/image/vector",
+	"golang.org/x/image/vp8",
+	"golang.org/x/image/vp8l",
+	"golang.org/x/image/webp",
+	"google.golang.org/protobuf/encoding/protowire",
 	"hash/adler32",
 	"hash/crc32",
 	"image",
 	"image/color",
 	"image/draw",
+	"image/gif",
+	"image/internal/imageutil",
 	"image/jpeg",
 	"image/png",
+	"modernc.org/mathutil",
+	"modernc.org/memory",
 	"modernc.org/sqlite/lib",
 	"strconv",
 	"unicode/utf8",
@@ -139,7 +187,7 @@ func main() {
 			if len(others) == 0 {
 				return
 			}
-			cmd := exec.Command("go", append(append(append([]string{"test"}, raceArgs...), shortArgs...), others...)...)
+			cmd := exec.Command("go", append(append(append([]string{"test", "-ldflags=-w"}, raceArgs...), shortArgs...), others...)...)
 			cmd.Env = testEnv
 			otherOut, otherErr = cmd.CombinedOutput()
 		})
@@ -151,7 +199,9 @@ func main() {
 	}
 	defer os.RemoveAll(dir)
 	bin := filepath.Join(dir, "app.test.exe")
-	build := exec.Command("go", append(append([]string{"test", "-c", "-o", bin}, raceArgs...), "./"+appDir)...)
+	// Omit DWARF from the disposable test binary to speed up linking; Go stack
+	// traces and race reports use pclntab and keep full file and line info.
+	build := exec.Command("go", append(append([]string{"test", "-c", "-ldflags=-w", "-o", bin}, raceArgs...), "./"+appDir)...)
 	build.Env, build.Stdout, build.Stderr = testEnv, os.Stdout, os.Stderr
 	if err := build.Run(); err != nil {
 		wg.Wait()
@@ -167,12 +217,7 @@ func main() {
 	}
 	times := loadTimes()
 	workers := max(1, min(*shards, len(names)))
-	batchCount := workers
-	if len(names) > workers*4 {
-		// Each process warms its own caches, so more batches cost more than they balance.
-		batchCount = min(len(names), workers*2)
-	}
-	groups := balance(names, times, batchCount)
+	groups := balance(names, times, workers)
 
 	// With several workers, limit threads per worker unless the caller already set GOMAXPROCS.
 	shardEnv := testEnv
@@ -320,8 +365,11 @@ func listTests(bin, filter string) []string {
 	return names
 }
 
-// balance assigns the slowest tests first to the batch with the least estimated work.
-func balance(names []string, times map[string]float64, n int) [][]string {
+// balance assigns the slowest tests first into batches with tapering target
+// weights when there are enough tests for multiple waves. Starting with larger
+// waves keeps per-process cache warmup low, while smaller tail waves let fast
+// cores absorb remaining work on asymmetric (P+E) CPUs without tail stalls.
+func balance(names []string, times map[string]float64, workers int) [][]string {
 	cost := func(name string) float64 {
 		if s, ok := times[name]; ok {
 			return s
@@ -339,14 +387,32 @@ func balance(names []string, times map[string]float64, n int) [][]string {
 		}
 		return strings.Compare(a, b)
 	})
-	n = max(1, min(n, len(sorted)))
+	workers = max(1, min(workers, len(sorted)))
+	n := workers
+	if len(sorted) > workers*4 {
+		n = min(len(sorted), workers*3)
+	}
+	weights := make([]float64, n)
+	for i := range n {
+		switch i / workers {
+		case 0:
+			weights[i] = 1.0
+		case 1:
+			weights[i] = 0.5
+		default:
+			weights[i] = 0.25
+		}
+	}
 	groups := make([][]string, n)
 	load := make([]float64, n)
 	for _, name := range sorted {
 		i := 0
-		for j := range load {
-			if load[j] < load[i] {
+		bestRatio := load[0] / weights[0]
+		for j := 1; j < n; j++ {
+			ratio := load[j] / weights[j]
+			if ratio < bestRatio || (ratio == bestRatio && load[j] < load[i]) {
 				i = j
+				bestRatio = ratio
 			}
 		}
 		groups[i] = append(groups[i], name)

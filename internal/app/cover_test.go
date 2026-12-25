@@ -302,7 +302,8 @@ func TestTrimCoversEvictsOfflineShelfAndOpenDetail(t *testing.T) {
 		coverH    = 768
 		coverSize = 4 * coverW * coverH // 1.125 MiB per cover; 220 works = 247.50 MiB > 192 MiB budget
 	)
-	coverPNG := pngOf(t, coverW, coverH)
+	// Use a small valid PNG on disk; eviction accounting uses coverSize explicitly while reload still decodes a real cover.
+	coverPNG := pngOf(t, 16, 16)
 	root, st := seedOfflineStoreWithCovers(t, workCount, coverPNG)
 	beforeFiles := snapshotDirFiles(t, root)
 

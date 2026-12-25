@@ -290,3 +290,22 @@ func TestCorruptCopy(t *testing.T) {
 	missing(t, to)
 	intact(t, from, "shiki.db")
 }
+
+func TestSyncFile(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "sync-*")
+	must(t, err)
+	must(t, SyncFile(f))
+	must(t, f.Close())
+	// Default production mode calls f.Sync() and surfaces errors on a closed descriptor.
+	if err := SyncFile(f); err == nil {
+		t.Fatal("SyncFile on closed file succeeded; expected f.Sync() error")
+	}
+	restore := SetSkipFileSyncForTest(true)
+	if err := SyncFile(f); err != nil {
+		t.Fatalf("SyncFile with skip enabled returned %v; want nil", err)
+	}
+	restore()
+	if err := SyncFile(f); err == nil {
+		t.Fatal("SyncFile after restore succeeded on closed file; expected f.Sync() error")
+	}
+}

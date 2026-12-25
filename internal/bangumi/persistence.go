@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"unicode/utf8"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
 
 var ErrPersistence = errors.New("Bangumi cache read or write failed")
@@ -124,7 +126,7 @@ func replaceFile(path string, data []byte) error {
 		file.Close()
 		return err
 	}
-	if err := file.Sync(); err != nil {
+	if err := storage.SyncFile(file); err != nil {
 		file.Close()
 		return err
 	}

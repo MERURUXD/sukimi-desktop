@@ -17,7 +17,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
+
+func init() {
+	storage.SetSkipFileSyncForTest(true)
+}
 
 type fakeClock struct {
 	mu sync.Mutex

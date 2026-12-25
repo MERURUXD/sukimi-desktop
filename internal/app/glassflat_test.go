@@ -49,40 +49,44 @@ func TestFlatGlassMatchesBackdropGlass(t *testing.T) {
 }
 
 // The sidebar paints its body flat over a bare page and reads the backdrop only for its reflection, which must look the same as reading it for all of the panel.
-func TestBareSidebarMatchesBackdropGlass(t *testing.T) {
+func TestBareSidebarMatchesBackdropGlassLight(t *testing.T) {
+	testBareSidebarMatchesBackdropGlass(t, false, 2)
+}
+
+func TestBareSidebarMatchesBackdropGlassDark(t *testing.T) {
+	testBareSidebarMatchesBackdropGlass(t, true, 1.25)
+}
+
+func testBareSidebarMatchesBackdropGlass(t *testing.T, dark bool, scale float32) {
+	t.Helper()
 	heavyTest(t)
 	fullGlass(t)
 	useGlassStyle(t, glassRegular)
 	const w, h = sideRoom + 80, 160
-	for _, tc := range []struct {
-		dark  bool
-		scale float32
-	}{{false, 2}, {true, 1.25}} {
-		page := appTheme(tc.dark, false).Background
-		render := func(bare bool) []uint8 {
-			tt := ui.NewTesterWith(func() {
-				ui.Current().SetThemes(appTheme(false, false), appTheme(true, false))
-				ui.Box().Style(style.Width(w), style.Height(h), style.Background(page)).Children(func() {
-					for i, c := range []style.Color{style.RGB(230, 40, 40), style.RGB(40, 90, 230), style.RGB(250, 220, 60)} {
-						ui.Box().Style(style.Position(style.Absolute), style.Left(pageLeft), style.Top(float32(10+i*50)), style.Width(60), style.Height(36), style.Background(c))
-					}
-					side := ui.Box().Style(style.Position(style.Absolute), style.Left(edge), style.Top(edge), style.Bottom(edge), style.Width(sideW), style.Radius(chromeR))
-					sidebarGlassWhen(side, func() bool { return bare })
-				})
-			}, w, h, ui.TesterOptions{Dark: tc.dark})
-			defer tt.Close()
-			tt.SetScale(tc.scale)
-			tt.Frame()
-			return tt.Image().Pix
-		}
-		want, got := render(false), render(true)
-		worst := 0
-		for i := range want {
-			worst = max(worst, absInt(int(want[i])-int(got[i])))
-		}
-		if worst > 1 {
-			t.Errorf("dark=%v scale=%v: the bare sidebar differs from backdrop glass by up to %d levels", tc.dark, tc.scale, worst)
-		}
+	page := appTheme(dark, false).Background
+	render := func(bare bool) []uint8 {
+		tt := ui.NewTesterWith(func() {
+			ui.Current().SetThemes(appTheme(false, false), appTheme(true, false))
+			ui.Box().Style(style.Width(w), style.Height(h), style.Background(page)).Children(func() {
+				for i, c := range []style.Color{style.RGB(230, 40, 40), style.RGB(40, 90, 230), style.RGB(250, 220, 60)} {
+					ui.Box().Style(style.Position(style.Absolute), style.Left(pageLeft), style.Top(float32(10+i*50)), style.Width(60), style.Height(36), style.Background(c))
+				}
+				side := ui.Box().Style(style.Position(style.Absolute), style.Left(edge), style.Top(edge), style.Bottom(edge), style.Width(sideW), style.Radius(chromeR))
+				sidebarGlassWhen(side, func() bool { return bare })
+			})
+		}, w, h, ui.TesterOptions{Dark: dark})
+		defer tt.Close()
+		tt.SetScale(scale)
+		tt.Frame()
+		return tt.Image().Pix
+	}
+	want, got := render(false), render(true)
+	worst := 0
+	for i := range want {
+		worst = max(worst, absInt(int(want[i])-int(got[i])))
+	}
+	if worst > 1 {
+		t.Errorf("dark=%v scale=%v: the bare sidebar differs from backdrop glass by up to %d levels", dark, scale, worst)
 	}
 }
 

@@ -166,14 +166,16 @@ func TestNSFWSingleMigrationCoversRespectBlurPendingRevealAndReset(t *testing.T)
 	}
 	fromCover := coverRectLeftOfText(fromTextRect, 14, 36, 48)
 	toCover := coverRectLeftOfText(toTextRect, 14, 36, 48)
-	assertSplitCoverBlurred(t, h.tt.Image(), fromCover, true, "single migration preview source (NSFW blur)")
-	assertSplitCoverBlurred(t, h.tt.Image(), toCover, true, "single migration preview target (NSFW blur)")
+	img := h.tt.Image()
+	assertSplitCoverBlurred(t, img, fromCover, true, "single migration preview source (NSFW blur)")
+	assertSplitCoverBlurred(t, img, toCover, true, "single migration preview target (NSFW blur)")
 
 	// Turning blur mode off clears both covers.
 	act(func() { h.a.cfg.setNSFWBlur(false) })()
 	h.tt.Advance(time.Second)
-	assertSplitCoverBlurred(t, h.tt.Image(), fromCover, false, "single migration preview source (blur off)")
-	assertSplitCoverBlurred(t, h.tt.Image(), toCover, false, "single migration preview target (blur off)")
+	img = h.tt.Image()
+	assertSplitCoverBlurred(t, img, fromCover, false, "single migration preview source (blur off)")
+	assertSplitCoverBlurred(t, img, toCover, false, "single migration preview target (blur off)")
 
 	// Re-enabling blur + nsfwPending locks blur even for an unmarked cover.
 	act(func() {
@@ -181,8 +183,9 @@ func TestNSFWSingleMigrationCoversRespectBlurPendingRevealAndReset(t *testing.T)
 		h.a.marks.loads[marks.NSFW].ok = false
 	})()
 	h.tt.Frame()
-	assertSplitCoverBlurred(t, h.tt.Image(), fromCover, true, "single migration preview source (nsfwPending)")
-	assertSplitCoverBlurred(t, h.tt.Image(), toCover, true, "single migration preview target (nsfwPending)")
+	img = h.tt.Image()
+	assertSplitCoverBlurred(t, img, fromCover, true, "single migration preview source (nsfwPending)")
+	assertSplitCoverBlurred(t, img, toCover, true, "single migration preview target (nsfwPending)")
 
 	// Shift+H reveals while pending, and resetSession clears nsfwRevealed on account switch.
 	h.tt.Key(ui.Shift, ui.KeyH)
@@ -241,8 +244,9 @@ func TestNSFWBatchMigrationCoversRespectBlurPendingRevealAndReset(t *testing.T) 
 	srcCover := coverRectInRow(srcRowRect, 0, 36, 48)
 	candCover := coverRectInRow(candRowRect, rowPadX, 30, 40)
 
-	assertSplitCoverBlurred(t, h.tt.Image(), srcCover, true, "batch migration source row (NSFW blur)")
-	assertSplitCoverBlurred(t, h.tt.Image(), candCover, true, "batch migration candidate row (NSFW blur)")
+	img := h.tt.Image()
+	assertSplitCoverBlurred(t, img, srcCover, true, "batch migration source row (NSFW blur)")
+	assertSplitCoverBlurred(t, img, candCover, true, "batch migration candidate row (NSFW blur)")
 
 	// Pending state locks blur immediately even if explicit marks are cleared.
 	act(func() {
@@ -251,14 +255,16 @@ func TestNSFWBatchMigrationCoversRespectBlurPendingRevealAndReset(t *testing.T) 
 		h.a.marks.loads[marks.NSFW].ok = false
 	})()
 	h.tt.Frame()
-	assertSplitCoverBlurred(t, h.tt.Image(), srcCover, true, "batch migration source row (nsfwPending)")
-	assertSplitCoverBlurred(t, h.tt.Image(), candCover, true, "batch migration candidate row (nsfwPending)")
+	img = h.tt.Image()
+	assertSplitCoverBlurred(t, img, srcCover, true, "batch migration source row (nsfwPending)")
+	assertSplitCoverBlurred(t, img, candCover, true, "batch migration candidate row (nsfwPending)")
 
 	// Shift+H temporarily reveals both source and candidate covers.
 	h.tt.Key(ui.Shift, ui.KeyH)
 	h.tt.Advance(time.Second)
-	assertSplitCoverBlurred(t, h.tt.Image(), srcCover, false, "batch migration source row (Shift+H reveal)")
-	assertSplitCoverBlurred(t, h.tt.Image(), candCover, false, "batch migration candidate row (Shift+H reveal)")
+	img = h.tt.Image()
+	assertSplitCoverBlurred(t, img, srcCover, false, "batch migration source row (Shift+H reveal)")
+	assertSplitCoverBlurred(t, img, candCover, false, "batch migration candidate row (Shift+H reveal)")
 
 	// Session reset clears nsfwRevealed so the next account cannot inherit temporary reveal.
 	h.a.resetSession()
