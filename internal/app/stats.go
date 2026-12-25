@@ -49,9 +49,12 @@ type readStatsPage struct {
 	sliceCtx    context.Context
 	sliceCancel context.CancelFunc
 	sliceSeq    uint64
+	needPrune   bool
 	log         *statsLog // Sessions and history used to summarize reads by work.
 	logGen      int
-	sig         statsBookSig    // Daily-report signature; a matching signature avoids another session/history fetch.
+	sig         statsBookSig    // Daily-report signature last applied to log; a matching signature avoids another session/history fetch.
+	bookSig     statsBookSig    // Latest daily-report signature from loadStatsBook, used when openStats recovers a skipped log load.
+	needLog     bool            // loadStatsBook saw a needed log refresh while the stats page was hidden.
 	works       *statsWorksPage // Non-nil while the works list is open.
 	wrows       statsWorksMemo
 
@@ -110,6 +113,11 @@ type statsRead struct {
 	read         bool
 }
 
+// statsVisible reports whether the stats page is currently mounted and visible without a detail overlay.
+func (a *app) statsVisible() bool {
+	return a.screen == screenMain && a.section == sectionStats && a.shownDetail() == nil
+}
+
 func (a *app) openStats() *readStatsPage {
 	p := a.stats
 	if p == nil {
@@ -120,9 +128,13 @@ func (a *app) openStats() *readStatsPage {
 		if p.book == nil || a.now.Sub(p.loadedAt) >= statsRefresh {
 			a.loadStatsBook(p)
 		} else if p.placed {
-			// Recover a period whose ranking or supplemental fill was canceled when leaving the page.
+			// Recover a period whose ranking or supplemental fill was canceled when leaving the page,
+			// as well as a reading log skipped when loadStatsBook finished while hidden.
 			if sl := p.slice(); sl == nil || sl.err == nil {
 				a.loadStatsSlice(p)
+			}
+			if p.timed && (p.needLog || p.log == nil || (!p.log.loading && p.log.err == nil && p.sig != p.bookSig)) {
+				a.loadStatsLog(p, p.bookSig)
 			}
 		}
 	}
@@ -191,17 +203,21 @@ func (a *app) loadStatsBook(p *readStatsPage) {
 				p.placed = true
 			}
 			p.cancelSlice()
-			hadSlices := len(p.slices) > 0
+			p.needPrune = p.needPrune || len(p.slices) > 0
 			p.slices = nil
-			a.loadStatsSlice(p)
-			if hadSlices && a.stats == p {
-				a.pruneStrays()
-			}
 			sig := statsSigOf(rep.Days)
+			p.bookSig = sig
 			if !timed {
-				p.log, p.sig = log, sig
-			} else if p.log == nil || p.log.err != nil || p.sig != sig {
-				a.loadStatsLog(p, sig)
+				p.log, p.sig, p.needLog = log, sig, false
+			}
+			if a.statsVisible() {
+				a.loadStatsSlice(p)
+				if timed && (p.log == nil || p.log.err != nil || p.sig != sig) {
+					p.needLog = false
+					a.loadStatsLog(p, sig)
+				}
+			} else if timed && (p.log == nil || p.log.err != nil || p.sig != sig) {
+				p.needLog = true
 			}
 		}
 	})
@@ -323,6 +339,13 @@ func (a *app) evictStatsSlices(p *readStatsPage, keep statsSpan) {
 	}
 }
 
+func (a *app) pruneStatsStrays(p *readStatsPage) {
+	if p.needPrune && a.stats == p {
+		p.needPrune = false
+		a.pruneStrays()
+	}
+}
+
 // loadStatsSlice loads the selected period's ranking, reusing a loaded or in-flight slice until a daily-report refresh invalidates it.
 func (a *app) loadStatsSlice(p *readStatsPage) {
 	if !p.placed {
@@ -350,11 +373,13 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 	a.evictStatsSlices(p, k)
 	if !p.timed {
 		a.rankReads(p, sl, per)
+		a.pruneStatsStrays(p)
 		return
 	}
 	rs, ok := a.conn.(backend.ReadingStats)
 	if !ok {
 		sl.loaded = true
+		a.pruneStatsStrays(p)
 		return
 	}
 	ctx := a.resetSliceCtx(p)
@@ -392,8 +417,11 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 				sl.all = append(sl.all, statsRank{m: a.laterRef(libraryManga(w.Manga)), workID: w.WorkID, duration: w.Duration})
 			}
 			sl.top = sl.all[:min(len(sl.all), statsTopN)]
+			a.pruneStatsStrays(p)
 			a.startCoverWorkers()
-			a.fillStatsSlice(p, sl)
+			if a.statsVisible() {
+				a.fillStatsSlice(p, sl)
+			}
 		}
 	})
 }
@@ -520,7 +548,7 @@ func (a *app) retryStats(p *readStatsPage) {
 		return
 	}
 	if p.log != nil && p.log.err != nil {
-		a.loadStatsLog(p, p.sig)
+		a.loadStatsLog(p, p.bookSig)
 	}
 	if sl := p.slice(); sl != nil && sl.err != nil {
 		delete(p.slices, p.key())

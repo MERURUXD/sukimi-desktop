@@ -54,6 +54,7 @@ const statsLogPage = 500
 
 // loadStatsLog fetches sessions and history while leaving the previous rollup visible.
 func (a *app) loadStatsLog(p *readStatsPage, sig statsBookSig) {
+	p.needLog = false
 	p.logGen++
 	gen := p.logGen
 	if p.log == nil {
@@ -81,7 +82,7 @@ func (a *app) loadStatsLog(p *readStatsPage, sig statsBookSig) {
 				sl.more, sl.filled = nil, false
 				sl.fillGen++
 			}
-			if sl := p.slice(); sl != nil && (a.section == "" || (a.section == sectionStats && a.shownDetail() == nil)) {
+			if sl := p.slice(); sl != nil && a.statsVisible() {
 				a.fillStatsSlice(p, sl)
 			}
 		}
@@ -238,7 +239,7 @@ func (a *app) statsWorkMembers(read []int) []int {
 // fillStatsSlice fetches duration for logged works outside a full ranking so their imported time can be included.
 // If the ranking is below its cap, no supplemental requests are needed.
 func (a *app) fillStatsSlice(p *readStatsPage, sl *statsSlice) {
-	if !p.timed || !sl.loaded || sl.filled || len(sl.all) < statsTopAll || p.log == nil || p.log.log == nil {
+	if !a.statsVisible() || !p.timed || !sl.loaded || sl.filled || len(sl.all) < statsTopAll || p.log == nil || p.log.log == nil {
 		return
 	}
 	if sl.filling && sl.fillCtx != nil && sl.fillCtx.Err() == nil {
