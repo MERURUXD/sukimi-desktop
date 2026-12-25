@@ -118,9 +118,10 @@ type detail struct {
 }
 
 type flowCacheKey struct {
-	pal flowPalette
-	t   float32
-	asp float32
+	pal  flowPalette
+	t    float32
+	asp  float32
+	look flowLook
 }
 
 type detailReadAction uint8
@@ -784,8 +785,15 @@ func (a *app) detailHero(d *detail) {
 	})
 }
 
+// The backdrop lights the hero only: it has dissolved before the chapter list, which stays on the plain page color.
+const flowH = dragH + 16 + coverH + 56
+
+func detailFlowLook(dark bool) flowLook {
+	return flowLook{alpha: pickAlpha(dark, 0.72, 0.8), dark: dark}
+}
+
 // Attach the backdrop directly to the page transition so MyGO can finish its exit animation after the content unmounts.
-func (a *app) detailBackdrop(h float32) {
+func (a *app) detailBackdrop() {
 	c := ui.Current()
 	d := a.detail
 	if d == nil {
@@ -793,21 +801,12 @@ func (a *app) detailBackdrop(h float32) {
 	}
 	t := ui.Untrack(c.Theme)
 	scroll := d.list.state()
-	winSize := c.Size()
 	ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
 		box := ui.Box().IgnoreInput(true).Style(
 			style.Position(style.Absolute), style.Left(0), style.Right(0), style.Overflow(style.Clip),
 			style.Top(func() float32 { return -scroll.Y() }),
-			style.Height(func() style.Length {
-				hh := winSize.Get().Height
-				if hh <= 0 {
-					hh = h
-				}
-				return style.Px(max(hh, 400))
-			}),
-		).Mask(ui.Mask{Image: ui.LinearGradient{
-			Angle: 180, Start: 0.05, End: 1, From: style.RGBA(0, 0, 0, 1), To: style.Transparent,
-		}})
+			style.Height(flowH),
+		)
 		reduce := kitPrefs().ReduceMotion
 		if !reduce {
 			box.Style(
@@ -816,7 +815,6 @@ func (a *app) detailBackdrop(h float32) {
 			)
 		}
 		box.Children(func() {
-			alpha := pickAlpha(t.Dark, 0.6, 0.5)
 			fill := style.Of(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0))
 			ui.Show(live(func() bool { return d.m.palette.ok }), func() {
 				active, hidden := c.WindowActive(), c.WindowHidden()
@@ -833,22 +831,27 @@ func (a *app) detailBackdrop(h float32) {
 					} else {
 						d.flowAt = time.Time{}
 					}
-					paintFlow(p, rect, d, d.m.palette, float32(d.flowTime), alpha)
+					paintFlow(p, rect, d, d.m.palette, float32(d.flowTime), detailFlowLook(ui.Untrack(c.Theme).Dark))
 				})
 				// A paused draw does not request frames, so repaint on state changes to restart it.
 				ui.Effect(func() {
 					epoch.Get()
 					active.Get()
 					hidden.Get()
+					c.Theme()
 					scroll.Y()
 					flow.Repaint()
 				})
 			})
 			ui.Show(live(func() bool { return !d.m.palette.ok }), func() {
-				ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(
-					style.Position(style.Absolute), style.Top(-160), style.Left(-120), style.Right(-120), style.Bottom(-160),
-					style.Opacity(alpha), style.Blur(90),
-				)
+				ui.Box().Style(fill).Mask(ui.Mask{Image: ui.LinearGradient{
+					Angle: 180, Start: 0.05, End: 0.95, From: style.RGBA(0, 0, 0, 1), To: style.Transparent,
+				}}).Children(func() {
+					ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(
+						style.Position(style.Absolute), style.Top(-160), style.Left(-120), style.Right(-120), style.Bottom(-160),
+						style.Opacity(pickAlpha(t.Dark, 0.6, 0.5)), style.Blur(90),
+					)
+				})
 			})
 		})
 	})
@@ -859,21 +862,21 @@ const (
 	flowCPUH = 40
 )
 
-func paintFlow(p *ui.Painter, box ui.Rect, d *detail, pal flowPalette, flowTime, alpha float32) {
-	if box.W <= 0 || box.H <= 0 || alpha <= 0 {
+func paintFlow(p *ui.Painter, box ui.Rect, d *detail, pal flowPalette, flowTime float32, look flowLook) {
+	if box.W <= 0 || box.H <= 0 || look.alpha <= 0 {
 		return
 	}
 	if p.Accelerated() || flowShaderOnCPU {
-		paintFlowShader(p, box, pal, flowTime, alpha)
+		paintFlowShader(p, box, pal, flowTime, look)
 		return
 	}
 	asp := box.W / box.H
-	key := flowCacheKey{pal: pal, t: flowTime, asp: asp}
+	key := flowCacheKey{pal: pal, t: flowTime, asp: asp, look: look}
 	if d.flowBmp == nil || d.flowKey != key {
 		if d.flowImg == nil {
 			d.flowImg = image.NewRGBA(image.Rect(0, 0, flowCPUW, flowCPUH))
 		}
-		paintFlowCPU(d.flowImg, pal, flowTime, asp)
+		paintFlowCPU(d.flowImg, pal, flowTime, asp, look)
 		if d.flowBmp == nil {
 			d.flowBmp = ui.NewBitmap(d.flowImg)
 		} else {
@@ -881,8 +884,7 @@ func paintFlow(p *ui.Painter, box ui.Rect, d *detail, pal flowPalette, flowTime,
 		}
 		d.flowKey = key
 	}
-	tint := style.RGBA(255, 255, 255, min(max(alpha, 0), 1))
-	p.ImageRegion(d.flowBmp, ui.Rect{}, box, ui.ImageOptions{Tint: tint})
+	p.ImageRegion(d.flowBmp, ui.Rect{}, box, ui.ImageOptions{})
 }
 
 func (a *app) detailInfo(d *detail, shape heroShape) {

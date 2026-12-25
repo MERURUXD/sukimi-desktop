@@ -2,11 +2,14 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -423,7 +426,7 @@ func TestDetailFlowShaderOnCPU(t *testing.T) {
 	render := func(ft float32) *image.RGBA {
 		tt := ui.NewTester(func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#0b0b0d"))).Draw(func(p *ui.Painter, box ui.Rect) {
-				paintFlowShader(p, box, pal, ft, 0.6)
+				paintFlowShader(p, box, pal, ft, flowLook{alpha: 0.6, dark: true})
 			})
 		}, float32(120), float32(80))
 		tt.Frame()
@@ -445,7 +448,79 @@ func TestDetailFlowShaderOnCPU(t *testing.T) {
 	}
 }
 
+// Muted text sits straight on the backdrop, so even covers of a single extreme color must leave it readable.
+func TestDetailFlowKeepsTextReadable(t *testing.T) {
+	const w, h = 96, 40
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for _, theme := range []*ui.Theme{lightTheme, darkTheme} {
+		page := theme.Background
+		worst, cover := 21.0, color.RGBA{}
+		for i := range 27 {
+			c := color.RGBA{uint8(i % 3 * 127), uint8(i / 3 % 3 * 127), uint8(i / 9 * 127), 255}
+			solid := image.NewUniform(c)
+			src := image.NewRGBA(image.Rect(0, 0, 8, 8))
+			draw.Draw(src, src.Bounds(), solid, image.Point{}, draw.Src)
+			pal := coverPalette(src)
+			for ft := range 12 {
+				paintFlowCPU(img, pal, float32(ft)*2.5, 1280.0/flowH, detailFlowLook(theme.Dark))
+				for k := 0; k < len(img.Pix); k += 4 {
+					if k/4/w*flowH/h < dragH+16 {
+						continue // Above the text there are only glass controls.
+					}
+					px, under := img.Pix[k:k+4], 255-int(img.Pix[k+3])
+					got := s.RGB(px[0]+uint8(int(page.R)*under/255), px[1]+uint8(int(page.G)*under/255), px[2]+uint8(int(page.B)*under/255))
+					if r := contrastRatio(theme.TextMuted, got); r < worst {
+						worst, cover = r, c
+					}
+				}
+			}
+		}
+		t.Logf("dark=%v: lowest contrast %.2f with cover %v", theme.Dark, worst, cover)
+		if worst < 3 {
+			t.Errorf("dark=%v: muted text contrast falls to %.2f with cover %v", theme.Dark, worst, cover)
+		}
+	}
+}
+
+// The CPU fallback and the shader are written twice, so compare what they put on the page.
+func TestDetailFlowCPUMatchesShader(t *testing.T) {
+	setForTest(t, &flowShaderOnCPU, true)
+	pal := flowPalette{
+		colors:  [4][3]float32{{0.05, 0.06, 0.2}, {0.7, 0.25, 0.3}, {0.2, 0.65, 0.6}, {0.9, 0.8, 0.3}},
+		weights: [4]float32{0.4, 0.2, 0.25, 0.15},
+		ok:      true,
+	}
+	const w, h = 128, 80
+	for _, look := range []flowLook{{alpha: 0.72, dark: true}, {alpha: 0.8}, {alpha: 1, full: true}} {
+		page := uint8(255)
+		if look.dark {
+			page = 0
+		}
+		tt := ui.NewTester(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(page, page, page))).Draw(func(p *ui.Painter, box ui.Rect) {
+				paintFlowShader(p, box, pal, 7.3, look)
+			})
+		}, float32(w), float32(h))
+		tt.Frame()
+		got := tt.Image()
+		want := image.NewRGBA(image.Rect(0, 0, w, h))
+		paintFlowCPU(want, pal, 7.3, float32(w)/h, look)
+		for y := range h {
+			for x := range w {
+				g, c := got.RGBAAt(x, y), want.RGBAAt(x, y)
+				under := int(page) * (255 - int(c.A)) / 255
+				for k, d := range [3]int{int(g.R) - int(c.R) - under, int(g.G) - int(c.G) - under, int(g.B) - int(c.B) - under} {
+					if d < -4 || d > 4 {
+						t.Fatalf("%+v: channel %d at (%d,%d) differs by %d", look, k, x, y, d)
+					}
+				}
+			}
+		}
+	}
+}
+
 // Capture the detail backdrop and its settings toggle: SUKIMI_UI_ARTIFACTS=/path/to/output go test ./internal/app -run DetailBackdropVisual
+// SUKIMI_DEMO_DATA and SUKIMI_DEMO_WORK pick a demo cover. SUKIMI_DEMO_VIDEO=dark or light also records it at normal speed, which needs ffmpeg.
 func TestDetailBackdropVisual(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {
@@ -456,15 +531,17 @@ func TestDetailBackdropVisual(t *testing.T) {
 	}
 	h := newHarness(t, "NONE", nil, "")
 	target := "虚构作品 1"
-	if err := useDemoData(h.fake, demoDataDir); err == nil {
-		target = "超时空打工姬！"
+	if err := useDemoData(h.fake, cmp.Or(os.Getenv("SUKIMI_DEMO_DATA"), demoDataDir)); err == nil {
+		target = cmp.Or(os.Getenv("SUKIMI_DEMO_WORK"), "超时空打工姬！")
 	}
+	h.fake.Chapters = 12
 	h.tt.Resize(float32(1280), float32(800))
 	h.connect()
 	h.until("cover", func() bool { return len(h.a.mangas) > 0 && h.a.mangas[0].image != nil })
 	h.click(target)
 	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
+	h.until("the cover's palette", func() bool { return h.a.detail.m.palette.ok })
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Advance(600 * time.Millisecond)
 
@@ -500,6 +577,30 @@ func TestDetailBackdropVisual(t *testing.T) {
 	h.tt.Frame()
 	save("detail-flow-light-t1", true)
 
+	if theme := os.Getenv("SUKIMI_DEMO_VIDEO"); theme != "" {
+		setForTest(t, &flowShaderOnCPU, true)
+		h.tt.SetDark(theme == "dark")
+		h.tt.Advance(time.Second)
+		frames, n := t.TempDir(), 0
+		rec := func(dur time.Duration) {
+			for range int(dur / (32 * time.Millisecond)) {
+				writePNG(t, filepath.Join(frames, fmt.Sprintf("%04d.png", n)), h.tt.Image())
+				n++
+				h.tt.Advance(32 * time.Millisecond)
+			}
+		}
+		rec(8 * time.Second)
+		for _, dy := range []float32{420, -600} {
+			h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, dy, false, 0)
+			rec(time.Second)
+		}
+		out, err := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", "31.25", // Each frame is 32 ms.
+			"-i", filepath.Join(frames, "%04d.png"), "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", filepath.Join(dir, "detail-flow-"+theme+".mp4")).CombinedOutput()
+		if err != nil {
+			t.Fatalf("ffmpeg: %v: %s", err, out)
+		}
+	}
+
 	h.openSettings(zh.SettingsTabLook())
 	h.tt.Advance(300 * time.Millisecond)
 	save("settings-look-flow-switch", false)
@@ -517,8 +618,12 @@ func TestDetailBackdropFade(t *testing.T) {
 	enter := strength(100)
 	h.tt.Advance(time.Second)
 	full := strength(100)
-	bottom := h.tt.Image().Bounds().Dy() - 1
-	lower, end := strength(bottom*3/4), strength(bottom)
+	lower, end := strength(flowH/2), strength(flowH-1)
+	for y := flowH; y < h.tt.Image().Bounds().Dy(); y += 8 {
+		if got := strength(y); got != 0 {
+			t.Fatalf("The backdrop reaches the chapter list: color difference %d at y=%d", got, y)
+		}
+	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(60 * time.Millisecond)
 	exit := strength(100)

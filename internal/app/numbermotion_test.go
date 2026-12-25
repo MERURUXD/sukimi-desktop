@@ -255,6 +255,7 @@ func TestTrackEditSheetMeterKeepsItsPlace(t *testing.T) {
 // The rating chart must not be made again while the entry's progress or status changes: its bars would grow from nothing.
 func TestTrackStepKeepsRatingChart(t *testing.T) {
 	h := openTrackedDetail(t)
+	h.a.cfg.setFlowBackdrop(false) // The bars are translucent, so the drifting backdrop would change their pixels.
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Advance(2 * time.Second)
 	bars := func() string {
@@ -280,7 +281,7 @@ func TestTrackStepKeepsRatingChart(t *testing.T) {
 	}
 	h.until("progress persisted", func() bool { return len(h.a.mangaTracking(1).queue) == 0 })
 	h.tt.Advance(2 * time.Second)
-	grown = bars() // The backdrop has drifted meanwhile.
+	grown = bars()
 	act(func() { h.a.mangaTracking(1).records[0].Status = 2 })()
 	h.tt.Frame()
 	if bars() != grown {

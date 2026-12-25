@@ -883,7 +883,7 @@ func (a *app) mainView() {
 
 		ui.DynamicOn(pane, func(p paneKey) {
 			if p.detail != nil {
-				a.detailBackdrop(ui.Untrack(rootSize.Get).Height)
+				a.detailBackdrop()
 			}
 		})
 		ui.Column().Key("content").Role(ui.RoleMain).Label(locales.In(ui.Current().Locale()).NavMainContent()).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
