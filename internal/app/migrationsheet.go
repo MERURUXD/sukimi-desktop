@@ -381,10 +381,10 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 		if p.tracks > 0 && !all {
 			items = append(items, item{"tracks", msg.MigrationUiTrackCount(p.tracks), &o.tracks})
 		}
-		if p.later {
+		if p.later && !all {
 			items = append(items, item{"later", msg.MigrationUiReadLater(), &o.later})
 		}
-		if p.favorite {
+		if p.favorite && !all {
 			items = append(items, item{"favorite", msg.MigrationUiFavorite(), &o.favorite})
 		}
 		group := func(title string, body func()) {

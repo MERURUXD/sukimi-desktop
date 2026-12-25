@@ -464,6 +464,216 @@ func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
 	}
 }
 
+// End-to-end in-process Shiki migration test verifying that the client does not prewrite or delete global meta,
+// failed server migration preserves target manual NSFW "1" and leaves no orphaned marks, and retry succeeds cleanly.
+func TestShikiMigrationEndToEndMarksRollbackAndRetry(t *testing.T) {
+	s := shikitest.Start(t)
+	book := shikiBook()
+	book.Sources = append(book.Sources, shikitest.Source{Name: "另一个图源", SourceID: 4343})
+	book.Manga[0].Chapters[2].Read = true
+	moved := book.Manga[0]
+	moved.Source, moved.URL, moved.Title, moved.Favorite = 4343, "/n/star", "星海（新）", false
+	moved.Chapters = slices.Clone(moved.Chapters)
+	for i := range moved.Chapters {
+		moved.Chapters[i].URL, moved.Chapters[i].Read = "/n"+moved.Chapters[i].URL[2:], false
+	}
+	book.Manga = append(book.Manga, moved)
+	s.Import(s.Admin(), book)
+
+	admin := s.Admin()
+	lib, err := admin.Library(t.Context())
+	if err != nil || len(lib.Entries) != 1 {
+		t.Fatalf("Unexpected initial Shiki library: %+v, %v", lib, err)
+	}
+	fromID := int(lib.Entries[0].Manga.ID)
+	toID := fromID + 1
+	d, err := admin.Manga(t.Context(), int64(toID))
+	if err != nil || d.Manga.Title != "星海（新）" || d.InLibrary {
+		t.Fatalf("Unexpected target manga %d: %+v, %v", toID, d, err)
+	}
+
+	h := newHarness(t, "NONE", nil, "")
+	var failMigrate atomic.Bool
+	failMigrate.Store(true)
+	var recordMeta atomic.Bool
+	var mu sync.Mutex
+	var metaWrites []string
+	var migrateCalls atomic.Int32
+	migrate := regexp.MustCompile(`^/api/v1/manga/\d+/migrate$`)
+	detail := regexp.MustCompile(`^/api/v1/manga/\d+$`)
+	refresh := regexp.MustCompile(`^/api/v1/manga/\d+/refresh$`)
+	front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if recordMeta.Load() && r.Method != http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/meta") {
+			mu.Lock()
+			metaWrites = append(metaWrites, r.Method+" "+r.URL.Path)
+			mu.Unlock()
+		}
+		switch {
+		case migrate.MatchString(r.URL.Path):
+			migrateCalls.Add(1)
+			if failMigrate.Load() {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = io.WriteString(w, `{"error":"simulated migration failure"}`)
+				return
+			}
+			// Simulate Shiki's server-side atomic MigrateManga transaction: move library membership and migrate marks
+			// while keeping target manual NSFW "1" and source NSFW "0".
+			if err := admin.AddToLibrary(r.Context(), int64(toID)); err != nil {
+				t.Errorf("server add target: %v", err)
+			}
+			if err := admin.RemoveFromLibrary(r.Context(), int64(fromID)); err != nil {
+				t.Errorf("server remove source: %v", err)
+			}
+			for key, val := range map[string]string{
+				marks.PersonalKey(marks.Later, toID):    "1000",
+				marks.PersonalKey(marks.Favorite, toID): "1000",
+				marks.PersonalKey(marks.Tags, toID):     `{"add":["Action"],"hide":[]}`,
+			} {
+				if err := admin.SetMeta(r.Context(), api.MetaEntry{MetaKey: api.MetaKey{Scope: "global", Key: key}, Value: val}); err != nil {
+					t.Errorf("server set migrated meta %s: %v", key, err)
+				}
+			}
+			for _, feature := range []string{marks.Later, marks.Favorite, marks.Tags} {
+				if err := admin.DeleteMeta(r.Context(), api.MetaKey{Scope: "global", Key: marks.PersonalKey(feature, fromID)}); err != nil {
+					t.Errorf("server clean source meta %s: %v", feature, err)
+				}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(api.MigrateResult{MangaID: int64(fromID), TargetID: int64(toID), Matched: 3, MarkedRead: 1})
+		case r.Method == http.MethodGet && detail.MatchString(r.URL.Path), refresh.MatchString(r.URL.Path):
+			// Mark imported fictional sources as available so migration validation accepts them.
+			get := r.Clone(r.Context())
+			get.Method, get.URL.Path, get.Body = http.MethodGet, strings.TrimSuffix(r.URL.Path, "/refresh"), http.NoBody
+			rec := httptest.NewRecorder()
+			s.Shiki.Handler().ServeHTTP(rec, get)
+			var md api.MangaDetail
+			if err := json.Unmarshal(rec.Body.Bytes(), &md); err != nil || rec.Code != http.StatusOK {
+				t.Errorf("Unexpected details: %d %s", rec.Code, rec.Body)
+			}
+			md.Source.Available = true
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(md)
+		default:
+			s.Shiki.Handler().ServeHTTP(w, r)
+		}
+	})))
+	t.Cleanup(func() {
+		s.Shiki.CloseStreams()
+		front.Close()
+	})
+	h.url = front.URL
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("library", func() bool { return h.a.mangaByID(fromID) != nil })
+
+	// Seed source marks (later, favorite, tags, nsfw="0") and target manual nsfw="1".
+	if err := h.a.conn.SetGlobalMeta(t.Context(), []backend.MetaEntry{
+		{Key: marks.PersonalKey(marks.Later, fromID), Value: "1000"},
+		{Key: marks.PersonalKey(marks.Favorite, fromID), Value: "1000"},
+		{Key: marks.PersonalKey(marks.Tags, fromID), Value: `{"add":["Action"],"hide":[]}`},
+		{Key: marks.PersonalKey(marks.NSFW, fromID), Value: "0"},
+		{Key: marks.PersonalKey(marks.NSFW, toID), Value: "1"},
+	}); err != nil {
+		t.Fatalf("seed marks: %v", err)
+	}
+
+	// Verify preview sheet hides later/favorite chips even when source has both marks.
+	from := h.a.mangaByID(fromID)
+	to := h.a.mangaRef(toID, "星海（新）", "")
+	h.a.openMigrationTo(from, to)
+	h.until("migration preview", func() bool {
+		return h.a.migration != nil && h.a.migration.phase == migrationReady && h.tt.HasText(zh.MigrationUiServerTransfersAll())
+	})
+	if h.tt.HasText(zh.MigrationUiReadLater()) || h.tt.HasText(zh.MigrationUiFavorite()) {
+		t.Fatalf("Shiki preview should hide later/favorite chips; texts=%q", h.tt.Texts())
+	}
+
+	// Attempt 1: server returns 400 Bad Request; client must not write meta and target must stay intact.
+	recordMeta.Store(true)
+	h.click(zh.MigrationUiStart())
+	h.until("failed migration", func() bool {
+		return h.a.migration != nil && h.a.migration.phase == migrationFailed && !h.a.migrationActive()
+	})
+	mu.Lock()
+	gotMetaWrites := slices.Clone(metaWrites)
+	mu.Unlock()
+	if len(gotMetaWrites) != 0 {
+		t.Fatalf("failed Shiki migration issued client meta writes: %v", gotMetaWrites)
+	}
+	if h.a.migration.sourceRemoved || len(h.a.migration.cleanupKeys) != 0 {
+		t.Fatalf("failed Shiki migration recorded unexpected recovery state: sourceRemoved=%t cleanupKeys=%v",
+			h.a.migration.sourceRemoved, h.a.migration.cleanupKeys)
+	}
+
+	afterFailTarget, err := admin.Manga(t.Context(), int64(toID))
+	if err != nil || afterFailTarget.InLibrary {
+		t.Fatalf("target should remain out of library after failed migration: inLibrary=%t err=%v", afterFailTarget.InLibrary, err)
+	}
+	nsfwMeta, err := h.a.conn.GlobalMeta(t.Context(), marks.Prefix(marks.NSFW))
+	if err != nil || nsfwMeta[marks.PersonalKey(marks.NSFW, toID)] != "1" {
+		t.Fatalf("target manual NSFW 1 was corrupted after failed migration: %v (err=%v)", nsfwMeta, err)
+	}
+	for _, feature := range []string{marks.Later, marks.Favorite, marks.Tags} {
+		got, err := h.a.conn.GlobalMeta(t.Context(), marks.Prefix(feature))
+		if err != nil {
+			t.Fatalf("read %s marks: %v", feature, err)
+		}
+		if _, leaked := got[marks.PersonalKey(feature, toID)]; leaked {
+			t.Fatalf("failed Shiki migration left orphaned %s mark on target: %v", feature, got)
+		}
+	}
+
+	// Attempt 2: retry must re-run Migrate directly (not cleanup) without client meta writes.
+	failMigrate.Store(false)
+	h.click(zh.CommonRetry())
+	h.until("retry preview ready", func() bool {
+		return h.a.migration != nil && h.a.migration.phase == migrationReady
+	})
+	h.click(zh.MigrationUiStart())
+	h.until("retry migration completed", func() bool {
+		return h.a.migration != nil && h.a.migration.phase == migrationDone && !h.a.migrationActive()
+	})
+	h.until("marks reloaded", func() bool {
+		return h.a.markTimes(marks.Later)[toID] > 0 && h.a.markTimes(marks.Favorite)[toID] > 0
+	})
+	if migrateCalls.Load() != 2 {
+		t.Fatalf("expected 2 migrate requests across failure + retry; got %d", migrateCalls.Load())
+	}
+	mu.Lock()
+	gotMetaWrites = slices.Clone(metaWrites)
+	mu.Unlock()
+	if len(gotMetaWrites) != 0 {
+		t.Fatalf("successful Shiki migration issued client meta writes: %v", gotMetaWrites)
+	}
+
+	// Verify final state: target in library with migrated marks & NSFW "1", source removed with NSFW "0" kept.
+	finalFrom, err := admin.Manga(t.Context(), int64(fromID))
+	if err != nil || finalFrom.InLibrary {
+		t.Fatalf("source should be removed from library: inLibrary=%t err=%v", finalFrom.InLibrary, err)
+	}
+	finalTo, err := admin.Manga(t.Context(), int64(toID))
+	if err != nil || !finalTo.InLibrary {
+		t.Fatalf("target should be in library: inLibrary=%t err=%v", finalTo.InLibrary, err)
+	}
+	nsfwMeta, err = h.a.conn.GlobalMeta(t.Context(), marks.Prefix(marks.NSFW))
+	if err != nil || nsfwMeta[marks.PersonalKey(marks.NSFW, toID)] != "1" || nsfwMeta[marks.PersonalKey(marks.NSFW, fromID)] != "0" {
+		t.Fatalf("unexpected NSFW marks after migration: %v (err=%v)", nsfwMeta, err)
+	}
+	for _, feature := range []string{marks.Later, marks.Favorite, marks.Tags} {
+		got, err := h.a.conn.GlobalMeta(t.Context(), marks.Prefix(feature))
+		if err != nil {
+			t.Fatalf("read %s marks: %v", feature, err)
+		}
+		if got[marks.PersonalKey(feature, toID)] == "" {
+			t.Fatalf("expected %s mark migrated to target %d: %v", feature, toID, got)
+		}
+		if _, stale := got[marks.PersonalKey(feature, fromID)]; stale {
+			t.Fatalf("expected server to clean source %s mark on %d: %v", feature, fromID, got)
+		}
+	}
+}
+
 // shikiRepos provides stub responses for Shiki repositories. Real Shiki adds repositories by fetching a signed index over HTTPS,
 // so intercept /api/v1/repos and extension installs in front of it.
 type shikiRepos struct {

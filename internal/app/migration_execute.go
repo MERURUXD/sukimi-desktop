@@ -17,26 +17,38 @@ type migrationMarks struct {
 	later, favorite bool
 }
 
-func readMigrationMarks(ctx context.Context, s backend.Conn, pair migrationPair) (migrationMarks, error) {
-	if works, ok := s.(backend.Works); ok {
-		for _, entry := range []struct {
-			id     int
-			linked catalogError
-		}{
-			{pair.from, locales.Messages.MigrationErrorOriginalLinked},
-			{pair.to, locales.Messages.MigrationErrorTargetLinked},
-		} {
-			work, err := works.WorkForManga(ctx, entry.id)
-			if errors.Is(err, backend.ErrNotSupported) {
-				break
-			}
-			if err != nil && !errors.Is(err, backend.ErrNotFound) {
-				return migrationMarks{}, migrationMarksReadError(err)
-			}
-			if work.ID != 0 {
-				return migrationMarks{}, catalogErrorWithCause{entry.linked, backend.ErrRejected}
-			}
+func checkMigrationWorkLinks(ctx context.Context, s backend.Conn, pair migrationPair) error {
+	works, ok := s.(backend.Works)
+	if !ok {
+		return nil
+	}
+	for _, entry := range []struct {
+		id     int
+		linked catalogError
+	}{
+		{pair.from, locales.Messages.MigrationErrorOriginalLinked},
+		{pair.to, locales.Messages.MigrationErrorTargetLinked},
+	} {
+		work, err := works.WorkForManga(ctx, entry.id)
+		if errors.Is(err, backend.ErrNotSupported) {
+			break
 		}
+		if err != nil && !errors.Is(err, backend.ErrNotFound) {
+			return migrationMarksReadError(err)
+		}
+		if work.ID != 0 {
+			return catalogErrorWithCause{entry.linked, backend.ErrRejected}
+		}
+	}
+	return nil
+}
+
+func readMigrationMarks(ctx context.Context, s backend.Conn, pair migrationPair) (migrationMarks, error) {
+	if err := checkMigrationWorkLinks(ctx, s, pair); err != nil {
+		return migrationMarks{}, err
+	}
+	if s.MigratesAll() {
+		return migrationMarks{}, nil
 	}
 	values, err := s.GlobalMetaKeys(ctx, migration.MetadataKeys(pair.from, pair.to))
 	if err != nil {
@@ -266,16 +278,6 @@ func executeMigration(ctx context.Context, s backend.Conn, pair migrationPair, o
 		out.err = err
 		return
 	}
-	meta := migration.PlanMetadata(pair.from, pair.to, got.values, migration.MetadataOptions{Later: opts.later, Favorite: opts.favorite, KeepOld: opts.keepOld})
-	out.cleanupKeys = slices.Clone(meta.Remove)
-	for _, warning := range meta.Warnings {
-		switch warning {
-		case migration.OriginalTagsInvalid:
-			out.warnings = append(out.warnings, locales.Messages.MigrationOriginalTagsInvalid)
-		case migration.TargetTagsInvalid:
-			out.warnings = append(out.warnings, locales.Messages.MigrationTargetTagsInvalid)
-		}
-	}
 	run := func(name migrationText, action func() error) bool {
 		if err := ctx.Err(); err != nil {
 			out.err = err
@@ -289,15 +291,29 @@ func executeMigration(ctx context.Context, s backend.Conn, pair migrationPair, o
 		}
 		return true
 	}
-	// Write destination marks before the backend move. Otherwise a failed mark write after source removal would leave them only on the removed entry.
-	// Delete old marks only after removal of the old library entry is confirmed.
-	if len(meta.BeforeLibrary) > 0 && !run(locales.Messages.MigrationCopyAgeRating, func() error { return setMigrationMarks(ctx, s, meta.BeforeLibrary) }) {
-		return
+	// Backends where MigratesAll is true transfer and roll back entry marks atomically on the server.
+	var meta migration.MetadataPlan
+	if !s.MigratesAll() {
+		meta = migration.PlanMetadata(pair.from, pair.to, got.values, migration.MetadataOptions{Later: opts.later, Favorite: opts.favorite, KeepOld: opts.keepOld})
+		out.cleanupKeys = slices.Clone(meta.Remove)
+		for _, warning := range meta.Warnings {
+			switch warning {
+			case migration.OriginalTagsInvalid:
+				out.warnings = append(out.warnings, locales.Messages.MigrationOriginalTagsInvalid)
+			case migration.TargetTagsInvalid:
+				out.warnings = append(out.warnings, locales.Messages.MigrationTargetTagsInvalid)
+			}
+		}
+		// Write destination marks before the backend move. Otherwise a failed mark write after source removal would leave them only on the removed entry.
+		// Delete old marks only after removal of the old library entry is confirmed.
+		if len(meta.BeforeLibrary) > 0 && !run(locales.Messages.MigrationCopyAgeRating, func() error { return setMigrationMarks(ctx, s, meta.BeforeLibrary) }) {
+			return
+		}
+		if len(meta.Set) > 0 && !run(locales.Messages.MigrationCopyMarks, func() error { return setMigrationMarks(ctx, s, meta.Set) }) {
+			return
+		}
+		out.marks = meta.Set
 	}
-	if len(meta.Set) > 0 && !run(locales.Messages.MigrationCopyMarks, func() error { return setMigrationMarks(ctx, s, meta.Set) }) {
-		return
-	}
-	out.marks = meta.Set
 	categories := slices.Clone(p.shelves)
 	if opts.categories {
 		categories = append(categories, p.categories...)
@@ -334,7 +350,7 @@ func executeMigration(ctx context.Context, s backend.Conn, pair migrationPair, o
 		out.err = migrateError(err)
 		return
 	}
-	if out.removed && len(meta.Remove) > 0 {
+	if !s.MigratesAll() && out.removed && len(meta.Remove) > 0 {
 		run(locales.Messages.MigrationCleanupMarkers, func() error { return removeMigrationMarks(ctx, s, meta.Remove) })
 	}
 	return
