@@ -493,7 +493,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 								if it.on {
 									weight = 600
 								}
-								ui.Text(it.label).Style(s.FontSize(fontBody), s.FontWeight(weight), s.TextColor(fg), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+								ui.Text(it.label).TooltipTruncated().Style(s.FontSize(fontBody), s.FontWeight(weight), s.TextColor(fg), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 								if it.hint != "" {
 									ui.Text(it.hint).Style(s.FontSize(fontBody), s.TextColor(panelMuted()), s.SingleLine(true), s.NoShrink(true))
 								}

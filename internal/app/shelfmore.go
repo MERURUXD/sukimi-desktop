@@ -441,7 +441,7 @@ func (a *app) islandFilterButton() {
 	var hovBool bool
 	on := live(func() bool { return a.shelf.filter.active() > 0 || (a.filterFromIsland && a.filterOpen) })
 	b := ui.ButtonBase().Key("island-filter").Label(label).Tooltip(label).Style(
-		style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
+		style.Width(barBtn), style.Height(barBtn), style.NoShrink(true), style.Radius(barBtn/2),
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Background(func() style.Color {
 			if on() {

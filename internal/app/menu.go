@@ -52,15 +52,16 @@ func (it menuItem) opens() bool { return it.sub != nil || it.shelves != nil }
 // Share web .opt geometry across context, choice, and reader menus: outer radius 24, inset 12, and row radius 12.
 // Keep padding close to the outer radius. Too little padding forces tighter corners and a cramped menu.
 const (
-	menuR     = 24
-	menuPad   = 12
-	menuItemR = menuR - menuPad
-	menuItemH = 36
-	menuRowX  = 12 // Horizontal item padding and icon-label gap.
-	menuIconW = 15
-	menuMarkW = 13 // Trailing check and submenu-arrow size.
-	menuMaxH  = 360
-	popMenuW  = 220
+	menuR       = 24
+	menuPad     = 12
+	menuItemR   = menuR - menuPad
+	menuItemH   = 36
+	menuRowX    = 12 // Horizontal item padding and icon-label gap.
+	menuIconW   = 15
+	menuMarkW   = 13 // Trailing check and submenu-arrow size.
+	menuMaxH    = 360
+	popMenuW    = 220
+	popMenuMaxW = 340
 	// subLeave keeps a submenu open briefly while the pointer crosses intervening items diagonally.
 	subLeave = 300 * time.Millisecond
 )
@@ -467,7 +468,7 @@ func menuWidth(items []menuItem) float32 {
 	return width
 }
 
-// choiceWidth fits the longest item plus its trailing note or tick, and is at least popMenuW.
+// choiceWidth fits the longest item plus its trailing note or tick, bounded between popMenuW and popMenuMaxW.
 func choiceWidth(items []menuChoice) float32 {
 	padding := float32(2*menuPad + 2*menuRowX)
 	if slices.ContainsFunc(items, func(it menuChoice) bool { return it.icon != nil }) {
@@ -484,7 +485,7 @@ func choiceWidth(items []menuChoice) float32 {
 		}
 		width = max(width, w)
 	}
-	return width
+	return min(width, popMenuMaxW)
 }
 
 // In the icon column, nil retains only the slot. Hover or keyboard highlight plays the item's icon animation.
