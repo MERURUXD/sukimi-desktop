@@ -202,7 +202,7 @@ func (a *app) noteOfflineOpen(err error) {
 }
 
 // noteOfflineDamage reports once per opened store the files it had to skip.
-// Settings › Downloads names them.
+// Settings › Storage names them.
 func (a *app) noteOfflineDamage(st *offline.Store) {
 	if a.offlineDamageNoted == st {
 		return

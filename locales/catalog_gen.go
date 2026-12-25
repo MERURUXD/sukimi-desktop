@@ -14735,25 +14735,25 @@ func (msgs Messages) OfflineStoreOpenFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineStoreOpenFailed", map[string]any{"detail": detail})
 }
 
-// OfflineDamagedWorks says "{count, plural, other {# 部作品}}的离线清单已损坏，暂时看不到，详见「设置 › 下载」"
+// OfflineDamagedWorks says "{count, plural, other {# 部作品}}的离线清单已损坏，暂时看不到，详见「设置 › 存储」"
 // in the language the app shows.
 func OfflineDamagedWorks(count int) string {
 	return Catalog.Say("offlineDamagedWorks", map[string]any{"count": count})
 }
 
-// OfflineDamagedWorks says "{count, plural, other {# 部作品}}的离线清单已损坏，暂时看不到，详见「设置 › 下载」"
+// OfflineDamagedWorks says "{count, plural, other {# 部作品}}的离线清单已损坏，暂时看不到，详见「设置 › 存储」"
 // in the language of msgs.
 func (msgs Messages) OfflineDamagedWorks(count int) string {
 	return Catalog.Format(msgs.locale, "offlineDamagedWorks", map[string]any{"count": count})
 }
 
-// OfflineDamagedQueue says "未回传的阅读记录已损坏，无法回传，详见「设置 › 下载」"
+// OfflineDamagedQueue says "未回传的阅读记录已损坏，无法回传，详见「设置 › 存储」"
 // in the language the app shows.
 func OfflineDamagedQueue() string {
 	return Catalog.Say("offlineDamagedQueue", nil)
 }
 
-// OfflineDamagedQueue says "未回传的阅读记录已损坏，无法回传，详见「设置 › 下载」"
+// OfflineDamagedQueue says "未回传的阅读记录已损坏，无法回传，详见「设置 › 存储」"
 // in the language of msgs.
 func (msgs Messages) OfflineDamagedQueue() string {
 	return Catalog.Format(msgs.locale, "offlineDamagedQueue", nil)
