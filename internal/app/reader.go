@@ -2255,6 +2255,11 @@ func (a *app) pagedView(showTurn func() bool) {
 				turnZone(zones, first, showTurn)
 			}
 		})
+		a.edgeHintView(func() float32 {
+			frame.Get()
+			off, _ := r.shift(c.Now(), a.reduceMotion)
+			return off
+		})
 	})
 }
 
