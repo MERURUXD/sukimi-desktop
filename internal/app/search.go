@@ -338,7 +338,7 @@ func (a *app) searchView() {
 				a.searchGroup(s, r.hit)
 			}
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
-		list.MoveAnimation(webSpring(300*time.Millisecond, 0))
+		list.MoveAnimation(ui.Animation{Duration: 300 * time.Millisecond, Ease: kitEaseOut})
 		list.TrackScroll(scroll)
 		s.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
 	})

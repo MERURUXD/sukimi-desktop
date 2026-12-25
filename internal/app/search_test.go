@@ -488,8 +488,14 @@ func TestSearchGroupReflow(t *testing.T) {
 		h.tt.Advance(60 * time.Millisecond)
 		h.tt.Frame()
 		mid := y()
+		h.tt.Advance(245 * time.Millisecond)
+		h.tt.Frame()
+		landed := y()
 		h.settle()
 		end := y()
+		if landed != end {
+			t.Fatalf("source still moving after 305ms: %v -> %v", landed, end)
+		}
 		if before <= end || reduce && mid != end || !reduce && !(before > mid && mid > end) {
 			t.Fatalf("reduce=%t source moved %v -> %v -> %v", reduce, before, mid, end)
 		}
