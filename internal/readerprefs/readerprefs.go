@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
 
 // FileName is the store's file name inside the config directory.
@@ -171,7 +172,7 @@ func (s *Store) Save() error {
 	}
 	_, err = f.Write(b)
 	if err == nil {
-		err = f.Sync()
+		err = storage.SyncFile(f)
 	}
 	if closeErr := f.Close(); err == nil {
 		err = closeErr

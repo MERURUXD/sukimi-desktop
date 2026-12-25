@@ -395,10 +395,11 @@ func (a *app) filterButton() {
 	})
 	b.OnClick(press)
 	src := popSource{
-		reopen:  press,
-		glass:   true,
-		modal:   true,
-		hovered: &hov,
+		reopen:   press,
+		glass:    true,
+		modal:    true,
+		clipOutX: filterLensOut,
+		hovered:  &hov,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
 			if n := a.shelf.filter.active(); n > 0 {
@@ -441,7 +442,7 @@ func (a *app) islandFilterButton() {
 	var hovBool bool
 	on := live(func() bool { return a.shelf.filter.active() > 0 || (a.filterFromIsland && a.filterOpen) })
 	b := ui.ButtonBase().Key("island-filter").Label(label).Tooltip(label).Style(
-		style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
+		style.Width(barBtn), style.Height(barBtn), style.NoShrink(true), style.Radius(barBtn/2),
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Background(func() style.Color {
 			if on() {
@@ -470,9 +471,10 @@ func (a *app) islandFilterButton() {
 	})
 	b.OnClick(press)
 	src := popSource{
-		reopen:  press,
-		modal:   true,
-		hovered: &hovBool,
+		reopen:   press,
+		modal:    true,
+		clipOutX: filterLensOut,
+		hovered:  &hovBool,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
 			if n := a.shelf.filter.active(); n > 0 {

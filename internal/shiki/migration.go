@@ -45,7 +45,19 @@ func (s *Session) MigrationBook(ctx context.Context, id int, fromSource bool) (b
 	return out, nil
 }
 
+// Server-side mark migration was added during API level 24 without bumping the level,
+// so only API level 25 and above guarantee that Migrate transfers entry-level marks.
+const migrationMarksAPILevel = 25
+
+var _ backend.MigrationMarks = (*Session)(nil)
+
 func (s *Session) MigratesAll() bool { return true }
+
+func (s *Session) ServerMigratesMarks(ctx context.Context) (bool, error) {
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	return err == nil && level >= migrationMarksAPILevel, err
+}
 
 // Migrate delegates copying library membership, categories, tracking, chapter state, and metadata to Shiki, matching by chapter number.
 // The server runs the move in one transaction and keeps shared downloads. Only KeepOld is used.

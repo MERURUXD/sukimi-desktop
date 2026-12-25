@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -302,7 +303,8 @@ func TestTrimCoversEvictsOfflineShelfAndOpenDetail(t *testing.T) {
 		coverH    = 768
 		coverSize = 4 * coverW * coverH // 1.125 MiB per cover; 220 works = 247.50 MiB > 192 MiB budget
 	)
-	coverPNG := pngOf(t, coverW, coverH)
+	// Use a small valid PNG on disk; eviction accounting uses coverSize explicitly while reload still decodes a real cover.
+	coverPNG := pngOf(t, 16, 16)
 	root, st := seedOfflineStoreWithCovers(t, workCount, coverPNG)
 	beforeFiles := snapshotDirFiles(t, root)
 
@@ -434,4 +436,284 @@ func TestTrimCoversEvictsOfflineShelfAndOpenDetail(t *testing.T) {
 		t.Fatal("coverLoading should be false once offline cover bitmap has loaded")
 	}
 	assertDirFilesUnchanged(t, root, beforeFiles)
+}
+
+func TestCoverViewOwnersTrackedAcrossAllViews(t *testing.T) {
+	one := func() *ui.Bitmap { return ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1, 1))) }
+	type holder struct {
+		name string
+		m    *manga
+	}
+	seedViews := func(a *app) []holder {
+		browseOpen := &manga{id: 1001, title: "虚构浏览列表", path: "/c/1001"}
+		browsePin := &manga{id: 1002, title: "虚构置顶行", path: "/c/1002"}
+		searchHitM := &manga{id: 1003, title: "虚构搜索命中", path: "/c/1003"}
+		searchOrderM := &manga{id: 1004, title: "虚构搜索排序", path: "/c/1004"}
+		libAddTarget := &manga{id: 1005, title: "虚构入库目标", path: "/c/1005"}
+		libAddMatch := &manga{id: 1006, title: "虚构同名匹配", path: "/c/1006"}
+		migFrom := &manga{id: 1007, title: "虚构迁移源", path: "/c/1007"}
+		migTo := &manga{id: 1008, title: "虚构迁移目标", path: "/c/1008"}
+		migSearch := &manga{id: 1009, title: "虚构迁移搜索", path: "/c/1009"}
+		batchFrom := &manga{id: 1010, title: "虚构批量源", path: "/c/1010"}
+		batchTo := &manga{id: 1011, title: "虚构批量目标", path: "/c/1011"}
+		batchHit := &manga{id: 1012, title: "虚构批量候选", path: "/c/1012"}
+
+		a.browse = &browse{
+			open: &sourcePage{items: []*manga{browseOpen}},
+			pins: map[string]*pinRow{"pin-1": {items: []*manga{browsePin}}},
+		}
+		a.search = &search{
+			hits:  []*searchHit{{items: []*manga{searchHitM}}},
+			order: []*searchHit{{items: []*manga{searchOrderM}}},
+		}
+		a.libraryAdd = &libraryAddition{
+			target:  libAddTarget,
+			matches: []*manga{libAddMatch},
+		}
+		a.migSheet = &migrationSheet{from: migFrom, to: migTo}
+		a.migrationSearch = &migrationSearch{hits: []*searchHit{{items: []*manga{migSearch}}}}
+		a.batchMig = &batchMigration{items: []*batchItem{{from: batchFrom, to: batchTo, hits: []*manga{batchHit}}}}
+
+		return []holder{
+			{"browse.open", browseOpen},
+			{"browse.pins", browsePin},
+			{"search.hits", searchHitM},
+			{"search.order", searchOrderM},
+			{"libraryAdd.target", libAddTarget},
+			{"libraryAdd.matches", libAddMatch},
+			{"migSheet.from", migFrom},
+			{"migSheet.to", migTo},
+			{"migrationSearch.hits", migSearch},
+			{"batchMig.from", batchFrom},
+			{"batchMig.to", batchTo},
+			{"batchMig.hits", batchHit},
+		}
+	}
+
+	t.Run("pruneStrays_and_trimCovers_keep_active_and_opaque", func(t *testing.T) {
+		a := newApp(&config{}, nil, func(fn func()) { fn() })
+		t.Cleanup(a.stop)
+		a.now = time.Unix(1_700_000_000, 0)
+
+		holders := seedViews(a)
+		const eachSize = 1 << 20 // 1 MiB each; 12 MiB total << 128 MiB budget
+		for _, h := range holders {
+			if !a.hasCoverManga(h.m) {
+				t.Fatalf("%s: hasCoverManga = false, want true", h.name)
+			}
+			bmp := one()
+			h.m.requested, h.m.coverPx = true, 256
+			a.replaceCover(h.m, bmp, eachSize)
+			a.noteOpaque(decodedCover{bmp: bmp, opaque: true})
+		}
+
+		// Seed an unrelated stray so pruneStrays triggers trimCovers().
+		a.strays = map[int]*manga{9999: {id: 9999, title: "虚构过期条目"}}
+		a.pruneStrays()
+		a.trimCovers()
+
+		wantBytes := len(holders) * eachSize
+		if a.coverBytes != wantBytes {
+			t.Errorf("a.coverBytes = %d, want %d after pruneStrays+trimCovers", a.coverBytes, wantBytes)
+		}
+		for _, h := range holders {
+			if h.m.image == nil {
+				t.Errorf("%s: active cover was unexpectedly cleared", h.name)
+				continue
+			}
+			if a.covers[h.m.image] == nil {
+				t.Errorf("%s: active cover dropped from a.covers accounting", h.name)
+			}
+			if !a.coverOpaque(h.m)() {
+				t.Errorf("%s: coverOpaque = false, want true", h.name)
+			}
+		}
+	})
+
+	t.Run("over_budget_evicts_and_preserves_retained_opaque", func(t *testing.T) {
+		a := newApp(&config{}, nil, func(fn func()) { fn() })
+		t.Cleanup(a.stop)
+		a.now = time.Unix(1_700_000_000, 0)
+
+		holders := seedViews(a)
+		const eachSize = 16 << 20 // 16 MiB each; 12 * 16 = 192 MiB > 128 MiB budget
+		for i, h := range holders {
+			// Advance only 10ms per cover so all 12 stay within coverKeep during loading.
+			a.now = time.Unix(1_700_000_000, 0).Add(time.Duration(i) * 10 * time.Millisecond)
+			bmp := one()
+			h.m.requested, h.m.coverPx = true, 256
+			a.replaceCover(h.m, bmp, eachSize)
+			a.noteOpaque(decodedCover{bmp: bmp, opaque: true})
+		}
+
+		// Advance past coverKeep and trim.
+		a.now = a.now.Add(coverKeep + time.Second)
+		a.trimCovers()
+
+		var retained, evicted int
+		for _, h := range holders {
+			if h.m.image != nil {
+				retained++
+				if a.covers[h.m.image] == nil {
+					t.Errorf("%s: retained cover missing from a.covers", h.name)
+				}
+				if !a.coverOpaque(h.m)() {
+					t.Errorf("%s: retained cover lost coverOpaque=true", h.name)
+				}
+			} else {
+				evicted++
+				if h.m.requested || h.m.coverPx != 0 {
+					t.Errorf("%s: evicted cover did not reset requested=%v coverPx=%d", h.name, h.m.requested, h.m.coverPx)
+				}
+			}
+		}
+		if evicted == 0 {
+			t.Fatalf("expected old covers to be evicted over budget, got evicted=0 retained=%d", retained)
+		}
+		if a.coverBytes > coverBudget*3/4 {
+			t.Errorf("a.coverBytes = %d, want <= %d (coverBudget*3/4)", a.coverBytes, coverBudget*3/4)
+		}
+		if want := retained * eachSize; a.coverBytes != want {
+			t.Errorf("a.coverBytes = %d, want %d (%d retained * %d)", a.coverBytes, want, retained, eachSize)
+		}
+	})
+
+	t.Run("replaceCover_recognizes_shared_bitmap_owner", func(t *testing.T) {
+		const (
+			sharedSize = 2 << 20
+			newSize    = 1 << 20
+		)
+		cases := []struct {
+			name string
+			set  func(a *app, other *manga)
+		}{
+			{"browse.open", func(a *app, o *manga) { a.browse = &browse{open: &sourcePage{items: []*manga{o}}} }},
+			{"browse.pins", func(a *app, o *manga) { a.browse = &browse{pins: map[string]*pinRow{"p": {items: []*manga{o}}}} }},
+			{"search.hits", func(a *app, o *manga) { a.search = &search{hits: []*searchHit{{items: []*manga{o}}}} }},
+			{"search.order", func(a *app, o *manga) { a.search = &search{order: []*searchHit{{items: []*manga{o}}}} }},
+			{"libraryAdd.target", func(a *app, o *manga) { a.libraryAdd = &libraryAddition{target: o} }},
+			{"libraryAdd.matches", func(a *app, o *manga) { a.libraryAdd = &libraryAddition{matches: []*manga{o}} }},
+			{"migSheet.from", func(a *app, o *manga) { a.migSheet = &migrationSheet{from: o} }},
+			{"migSheet.to", func(a *app, o *manga) { a.migSheet = &migrationSheet{to: o} }},
+			{"migrationSearch.hits", func(a *app, o *manga) { a.migrationSearch = &migrationSearch{hits: []*searchHit{{items: []*manga{o}}}} }},
+			{"batchMig.from", func(a *app, o *manga) { a.batchMig = &batchMigration{items: []*batchItem{{from: o}}} }},
+			{"batchMig.to", func(a *app, o *manga) { a.batchMig = &batchMigration{items: []*batchItem{{to: o}}} }},
+			{"batchMig.hits", func(a *app, o *manga) { a.batchMig = &batchMigration{items: []*batchItem{{hits: []*manga{o}}}} }},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				a := newApp(&config{}, nil, func(fn func()) { fn() })
+				t.Cleanup(a.stop)
+				a.now = time.Unix(1_700_000_000, 0)
+
+				shared := one()
+				lib := &manga{id: 1, title: "虚构书库条目", image: shared}
+				other := &manga{id: 2, title: "虚构视图共享条目", image: shared}
+				a.mangas = []*manga{lib}
+				tc.set(a, other)
+				a.coverLanded(shared, sharedSize)
+				a.noteOpaque(decodedCover{bmp: shared, opaque: true})
+
+				replacement := one()
+				a.replaceCover(lib, replacement, newSize)
+
+				if a.covers[shared] == nil {
+					t.Fatalf("%s: shared bitmap was prematurely removed from a.covers", tc.name)
+				}
+				if want := sharedSize + newSize; a.coverBytes != want {
+					t.Fatalf("%s: a.coverBytes = %d, want %d", tc.name, a.coverBytes, want)
+				}
+				if !a.coverOpaque(other)() {
+					t.Errorf("%s: shared bitmap lost coverOpaque=true on remaining holder", tc.name)
+				}
+			})
+		}
+	})
+
+	t.Run("nil_entries_safe", func(t *testing.T) {
+		a := newApp(&config{}, nil, func(fn func()) { fn() })
+		t.Cleanup(a.stop)
+		a.now = time.Unix(1_700_000_000, 0)
+
+		a.reader = &reader{d: nil}
+		a.browse = &browse{
+			open: nil,
+			pins: map[string]*pinRow{"nil": nil, "items": {items: []*manga{nil}}},
+		}
+		a.search = &search{
+			hits:  []*searchHit{nil, {items: []*manga{nil}}},
+			order: []*searchHit{nil, {items: []*manga{nil}}},
+		}
+		a.libraryAdd = &libraryAddition{target: nil, matches: []*manga{nil}}
+		a.migSheet = &migrationSheet{from: nil, to: nil}
+		a.migrationSearch = &migrationSearch{hits: []*searchHit{nil, {items: []*manga{nil}}}}
+		a.batchMig = &batchMigration{items: []*batchItem{nil, {from: nil, to: nil, hits: []*manga{nil}}}}
+
+		if a.hasCoverManga(&manga{id: 42}) {
+			t.Fatal("hasCoverManga returned true for unrelated manga")
+		}
+		if a.hasCoverOwner(one()) {
+			t.Fatal("hasCoverOwner returned true for unowned bitmap")
+		}
+		a.trimCovers()
+	})
+}
+
+func TestTrimCoversViewOwnersBudgetEscapeHeap(t *testing.T) {
+	const (
+		coverCount = 36
+		dim        = 1024 // 1024x1024 RGBA = 4 MiB per cover; 36 covers = 144 MiB > 128 MiB budget
+		coverSize  = 4 * dim * dim
+	)
+	a := newApp(&config{}, nil, func(fn func()) { fn() })
+	t.Cleanup(a.stop)
+	a.now = time.Unix(1_700_000_000, 0)
+
+	warmMS := doubleGC()
+
+	matches := make([]*manga, coverCount)
+	a.libraryAdd = &libraryAddition{matches: matches}
+	for i := range coverCount {
+		m := &manga{id: 5000 + i, title: fmt.Sprintf("虚构同名作品 %d", i), path: fmt.Sprintf("/c/%d", 5000+i), requested: true, coverPx: dim}
+		matches[i] = m
+		// Keep timestamps within coverKeep while seeding so all 36 load before idle eviction.
+		a.now = time.Unix(1_700_000_000, 0).Add(time.Duration(i) * 10 * time.Millisecond)
+		img := image.NewRGBA(image.Rect(0, 0, dim, dim))
+		bmp := ui.NewBitmap(img)
+		a.replaceCover(m, bmp, coverSize)
+		a.noteOpaque(decodedCover{bmp: bmp, opaque: true})
+	}
+
+	a.now = a.now.Add(coverKeep + time.Second)
+	a.trimCovers()
+	afterMS := doubleGC()
+
+	var retained, evicted, opaqueCount int
+	for _, m := range matches {
+		if m.image != nil {
+			retained++
+			if a.coverOpaque(m)() {
+				opaqueCount++
+			}
+		} else {
+			evicted++
+		}
+	}
+	t.Logf("view-owners 144 MiB probe: warmHeap=%d KiB afterHeap=%d KiB delta=%+d KiB coverBytes=%d MiB retained=%d evicted=%d opaque=%d",
+		warmMS.HeapAlloc>>10, afterMS.HeapAlloc>>10, (int64(afterMS.HeapAlloc)-int64(warmMS.HeapAlloc))>>10,
+		a.coverBytes>>20, retained, evicted, opaqueCount)
+
+	if evicted == 0 {
+		t.Fatalf("expected over-budget view covers to be evicted, got evicted=0 retained=%d coverBytes=%d", retained, a.coverBytes)
+	}
+	if a.coverBytes > coverBudget*3/4 {
+		t.Fatalf("a.coverBytes = %d MiB, want <= %d MiB", a.coverBytes>>20, (coverBudget*3/4)>>20)
+	}
+	if want := retained * coverSize; a.coverBytes != want {
+		t.Fatalf("a.coverBytes = %d, want %d (%d retained)", a.coverBytes, want, retained)
+	}
+	if opaqueCount != retained {
+		t.Fatalf("opaque tracked count = %d, want %d (all retained covers)", opaqueCount, retained)
+	}
+	runtime.KeepAlive(a)
 }

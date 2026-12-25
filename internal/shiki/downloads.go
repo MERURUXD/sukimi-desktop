@@ -53,7 +53,7 @@ func (s *Session) DownloadQueue(ctx context.Context) (backend.DownloadQueue, err
 	for _, m := range sums {
 		covers[int(m.Manga.ID)] = m.Manga.Cover
 	}
-	out := backend.DownloadQueue{Running: !d.Paused, Full: d.Full, Items: make([]backend.Download, len(q))}
+	out := backend.DownloadQueue{Running: !d.Paused, Full: d.Full, FilesMissing: d.FilesMissing, Items: make([]backend.Download, len(q))}
 	for i, x := range q {
 		out.Items[i] = backend.Download{Chapter: int(x.ChapterID), Manga: int(x.MangaID), Title: x.MangaTitle,
 			Cover: covers[int(x.MangaID)], SourceID: strconv.FormatInt(x.SourceID, 10), Name: x.ChapterName,
@@ -125,7 +125,17 @@ func (s *Session) MoveDownload(ctx context.Context, chapter, to int) error {
 }
 
 func (s *Session) SetDownloading(ctx context.Context, running bool) error {
-	return do(ctx, s, func(c *client.Client) error { return c.SetDownloadsPaused(ctx, !running) })
+	err := do(ctx, s, func(c *client.Client) error { return c.SetDownloadsPaused(ctx, !running) })
+	if running && client.IsCode(err, api.CodeConflict) {
+		return backend.ErrDownloadsMissing
+	}
+	return err
+}
+
+const missingDownloadsAPILevel = 26
+
+func (s *Session) ForgetMissingDownloads(ctx context.Context) (int, error) {
+	return callAtAPILevel(ctx, s, missingDownloadsAPILevel, func(c *client.Client) (int, error) { return c.ForgetMissingDownloads(ctx) })
 }
 
 // DeleteDownloads reports removed copies and omits chapters unknown to the server.

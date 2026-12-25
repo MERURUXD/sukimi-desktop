@@ -214,7 +214,7 @@ func (s *Session) LastUpdate(ctx context.Context) (int64, error) {
 }
 
 // Back off before reconnecting after a dropped stream, increasing the delay up to retryMax.
-const (
+var (
 	retryFirst = time.Second
 	retryMax   = 30 * time.Second
 )

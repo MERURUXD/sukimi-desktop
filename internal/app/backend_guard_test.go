@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -42,6 +43,35 @@ func TestOnlyConnectImportsBackendImplementations(t *testing.T) {
 					t.Errorf("%s imports %s directly: use internal/backend for the UI and internal/connect to open a session", path, dir)
 				}
 			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Production files must never call storage.SetSkipFileSyncForTest; only tests may skip fsync barriers.
+func TestProductionCodeDoesNotSkipFileSync(t *testing.T) {
+	err := fs.WalkDir(os.DirFS(repoRoot), ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path != "." && strings.HasPrefix(d.Name(), ".") || path == "build" || path == "docs" {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == "internal/storage/sync.go" {
+			return nil
+		}
+		src, err := os.ReadFile(repoPath(path))
+		if err != nil {
+			return err
+		}
+		if bytes.Contains(src, []byte("SetSkipFileSyncForTest")) {
+			t.Errorf("%s references SetSkipFileSyncForTest outside tests", path)
 		}
 		return nil
 	})

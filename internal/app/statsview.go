@@ -41,7 +41,10 @@ func (a *app) readStatsView() {
 	back := p.toDetail
 	p.toDetail = false
 	a.rsStartClock(p, c)
-	ui.OnCleanup(func() { p.toDetail = a.detail != nil })
+	ui.OnCleanup(func() {
+		p.toDetail = a.detail != nil
+		p.cancelSlice()
+	})
 	if !back {
 		p.enter = true
 		if p.book != nil && !p.book.Empty() {

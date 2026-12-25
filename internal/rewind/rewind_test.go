@@ -5,7 +5,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
+
+func init() {
+	storage.SetSkipFileSyncForTest(true)
+}
 
 func TestPutGetDropAcrossReopen(t *testing.T) {
 	dir := t.TempDir()

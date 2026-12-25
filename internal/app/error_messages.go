@@ -130,14 +130,15 @@ func domainErrorDetail(m locales.Messages, err error) string {
 		return m.ErrorNetworkTimeout()
 	case errors.Is(err, context.Canceled):
 		return m.ErrorRequestCanceled()
-	case errors.As(err, &urlErr) || errors.As(err, &netErr) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
-		return m.ErrorNetworkUnavailable()
-	case errors.As(err, &syntaxErr) || errors.As(err, &unmarshalErr):
-		return m.ErrorInvalidResponse()
+	// Check filesystem errors before net.Error because syscall.Errno implements net.Error.
 	case errors.Is(err, fs.ErrPermission):
 		return m.ErrorPermissionDenied()
 	case errors.Is(err, fs.ErrNotExist):
 		return m.ErrorPathNotFound()
+	case errors.As(err, &urlErr) || errors.As(err, &netErr) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		return m.ErrorNetworkUnavailable()
+	case errors.As(err, &syntaxErr) || errors.As(err, &unmarshalErr):
+		return m.ErrorInvalidResponse()
 	// Keep specific errors higher priority than these confirmation fallbacks.
 	case errors.Is(err, backend.ErrMetaUnconfirmed):
 		return m.ErrorMetaUnconfirmed()

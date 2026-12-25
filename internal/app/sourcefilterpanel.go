@@ -61,6 +61,7 @@ func (a *app) sourceFilterButton(p *sourcePage) {
 	ui.Show(live(func() bool { return !p.filterFromIsland }), func() {
 		var focusEnd func(last bool) ui.Element
 		popSrc := src
+		popSrc.clipOutX = filterLensOut
 		popSrc.focusEnd = func(last bool) ui.Element {
 			if focusEnd != nil {
 				return focusEnd(last)
@@ -142,6 +143,7 @@ func (a *app) islandSourceFilterButton(p *sourcePage) {
 	ui.Show(live(func() bool { return p.filterFromIsland }), func() {
 		var focusEnd func(last bool) ui.Element
 		popSrc := src
+		popSrc.clipOutX = filterLensOut
 		popSrc.focusEnd = func(last bool) ui.Element {
 			if focusEnd != nil {
 				return focusEnd(last)

@@ -83,6 +83,7 @@ func (a *app) showUpdatesSnap(u *updates) {
 		return func() {
 			if a.updates == u {
 				u.applySnap(s)
+				a.pruneUpdatesOpen(u)
 			}
 		}
 	})

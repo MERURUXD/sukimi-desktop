@@ -1,6 +1,12 @@
 package app
 
 import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -402,4 +408,517 @@ func TestTwoUpToggleOffsetAndDoubleRepinsSpread(t *testing.T) {
 	if !slices.Equal(r.pin, []int{0, 1}) {
 		t.Errorf("r.pin after re-enabling twoUp = %v, want [0 1]", r.pin)
 	}
+}
+
+// tintedPagePNG creates a synthetic PNG page with a distinct solid fill and border
+// so individual pages in a two-up spread are visually distinguishable in offscreen captures.
+func tintedPagePNG(t *testing.T, w, h int, fill, border color.RGBA) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			if x < 6 || x >= w-6 || y < 6 || y >= h-6 {
+				img.SetRGBA(x, y, border)
+			} else {
+				img.SetRGBA(x, y, fill)
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// maybeSaveTwoUpShot writes an offscreen PNG when SUKIMI_TWOUP_SHOT_DIR is set.
+func maybeSaveTwoUpShot(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	dir := os.Getenv("SUKIMI_TWOUP_SHOT_DIR")
+	if dir == "" {
+		return
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", dir, err)
+	}
+	f, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatalf("create shot %s: %v", name, err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, tt.Image()); err != nil {
+		t.Fatalf("encode shot %s: %v", name, err)
+	}
+}
+
+// TestTwoUpForwardSpreadAsyncWidePageRepinsFromAnchor verifies that when a forward-anchored
+// two-up spread (pinEnd=false) is invalidated by its second page decoding as wide after an
+// earlier page also decoded as wide, loadPage recomputes locally from r.index instead of
+// falling back to global chapterSpreads and pulling an already-read page back on screen.
+func TestTwoUpForwardSpreadAsyncWidePageRepinsFromAnchor(t *testing.T) {
+	cases := []struct {
+		name         string
+		reading      string
+		offset       string
+		fwdKey       ui.Key
+		backKey      ui.Key
+		initSpread   []int
+		turns        int
+		targetSpread []int
+		earlierWide  int
+		secondWide   int
+		wantAnchor   int
+		wantBack     []int
+		wantNext     []int
+		captureShot  bool
+	}{
+		{
+			name:         "ltr offset=off",
+			reading:      "ltr",
+			offset:       "off",
+			fwdKey:       ui.KeyRight,
+			backKey:      ui.KeyLeft,
+			initSpread:   []int{0, 1},
+			turns:        1,
+			targetSpread: []int{2, 3},
+			earlierWide:  0,
+			secondWide:   3,
+			wantAnchor:   2,
+			wantBack:     []int{1},
+			wantNext:     []int{3},
+			captureShot:  true,
+		},
+		{
+			name:         "rtl offset=off",
+			reading:      "rtl",
+			offset:       "off",
+			fwdKey:       ui.KeyLeft,
+			backKey:      ui.KeyRight,
+			initSpread:   []int{0, 1},
+			turns:        1,
+			targetSpread: []int{2, 3},
+			earlierWide:  0,
+			secondWide:   3,
+			wantAnchor:   2,
+			wantBack:     []int{1},
+			wantNext:     []int{3},
+		},
+		{
+			name:         "ltr offset=on",
+			reading:      "ltr",
+			offset:       "on",
+			fwdKey:       ui.KeyRight,
+			backKey:      ui.KeyLeft,
+			initSpread:   []int{0},
+			turns:        2,
+			targetSpread: []int{3, 4},
+			earlierWide:  1,
+			secondWide:   4,
+			wantAnchor:   3,
+			wantBack:     []int{2},
+			wantNext:     []int{4},
+		},
+		{
+			name:         "rtl offset=on",
+			reading:      "rtl",
+			offset:       "on",
+			fwdKey:       ui.KeyLeft,
+			backKey:      ui.KeyRight,
+			initSpread:   []int{0},
+			turns:        2,
+			targetSpread: []int{3, 4},
+			earlierWide:  1,
+			secondWide:   4,
+			wantAnchor:   3,
+			wantBack:     []int{2},
+			wantNext:     []int{4},
+		},
+	}
+
+	pageColors := []color.RGBA{
+		{R: 0x3b, G: 0x82, B: 0xf6, A: 0xff}, // P0 blue
+		{R: 0xef, G: 0x44, B: 0x44, A: 0xff}, // P1 red (must not be pulled back)
+		{R: 0x10, G: 0xb9, B: 0x81, A: 0xff}, // P2 green (anchor)
+		{R: 0xf5, G: 0x9e, B: 0x0b, A: 0xff}, // P3 amber
+		{R: 0x8b, G: 0x5c, B: 0xf6, A: 0xff}, // P4 purple
+		{R: 0x64, G: 0x74, B: 0x8b, A: 0xff}, // P5 slate
+	}
+	border := color.RGBA{R: 0x11, G: 0x18, B: 0x27, A: 0xff}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 2, 2, 6
+			h.a.cfg.Reading, h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = tc.reading, true, tc.offset
+
+			portraits := make([][]byte, 6)
+			wides := make([][]byte, 6)
+			for i := range 6 {
+				portraits[i] = tintedPagePNG(t, 120, 180, pageColors[i], border)
+				wides[i] = tintedPagePNG(t, 240, 140, pageColors[i], border)
+			}
+			ch1 := apitest.ChapterID(2, 1)
+
+			releaseEarlier := make(chan struct{})
+			releaseSecond := make(chan struct{})
+			var onceEarlier, onceSecond sync.Once
+			unlockEarlier := func() { onceEarlier.Do(func() { close(releaseEarlier) }) }
+			unlockSecond := func() { onceSecond.Do(func() { close(releaseSecond) }) }
+			defer unlockEarlier()
+			defer unlockSecond()
+
+			h.fake.PageImage = func(ch, n int) []byte {
+				if ch == ch1 && n == tc.earlierWide {
+					<-releaseEarlier
+					return wides[n]
+				}
+				if ch == ch1 && n == tc.secondWide {
+					<-releaseSecond
+					return wides[n]
+				}
+				if n >= 0 && n < len(portraits) {
+					return portraits[n]
+				}
+				return portraits[0]
+			}
+
+			h.connect()
+			zh := locales.In("zh-Hans")
+			h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+			h.until("chapter 1 opened", func() bool {
+				r := h.a.reader
+				return h.a.screen == screenReader && r != nil && len(r.pages) >= 6
+			})
+
+			r := h.a.reader
+			if got := r.spread(); !slices.Equal(got, tc.initSpread) {
+				t.Fatalf("initial spread = %v, want %v", got, tc.initSpread)
+			}
+
+			// Normal forward page turns establish the forward-anchored spread with pinEnd=false.
+			for range tc.turns {
+				h.tt.Key(0, tc.fwdKey)
+				h.tt.Frame()
+			}
+			h.until("anchor page decoded", func() bool {
+				return r.pages[tc.wantAnchor].image != nil
+			})
+			if got := r.spread(); !slices.Equal(got, tc.targetSpread) {
+				t.Fatalf("spread after forward turns = %v, want %v", got, tc.targetSpread)
+			}
+			if !slices.Equal(r.pin, tc.targetSpread) {
+				t.Fatalf("r.pin after forward turns = %v, want %v", r.pin, tc.targetSpread)
+			}
+			if r.pinEnd {
+				t.Fatalf("r.pinEnd after forward turns = true, want false")
+			}
+
+			// 1. Earlier page decodes as wide: pinned spread must remain stable.
+			unlockEarlier()
+			h.until("earlier wide page decoded", func() bool {
+				return r.pages[tc.earlierWide].orig > wideAspect
+			})
+			h.tt.Frame()
+			if got := r.spread(); !slices.Equal(got, tc.targetSpread) {
+				t.Fatalf("spread after earlier P%d wide = %v, want %v", tc.earlierWide, got, tc.targetSpread)
+			}
+
+			// 2. Second page of current spread decodes as wide: must repin locally to [wantAnchor].
+			unlockSecond()
+			h.until("second wide page decoded", func() bool {
+				return r.pages[tc.secondWide].orig > wideAspect
+			})
+			h.tt.Frame()
+
+			if tc.captureShot {
+				if name := os.Getenv("SUKIMI_TWOUP_SHOT_NAME"); name != "" {
+					maybeSaveTwoUpShot(t, h.tt, name)
+				}
+			}
+
+			wantSingle := []int{tc.wantAnchor}
+			if got := r.spread(); !slices.Equal(got, wantSingle) {
+				t.Fatalf("spread after P%d wide = %v, want %v", tc.secondWide, got, wantSingle)
+			}
+			if !slices.Equal(r.pin, wantSingle) {
+				t.Errorf("r.pin after P%d wide = %v, want %v", tc.secondWide, r.pin, wantSingle)
+			}
+			if r.pinEnd {
+				t.Errorf("r.pinEnd after P%d wide = true, want false", tc.secondWide)
+			}
+			if r.index != tc.wantAnchor {
+				t.Errorf("r.index after P%d wide = %d, want %d", tc.secondWide, r.index, tc.wantAnchor)
+			}
+			if r.seek != float64(tc.wantAnchor+1) {
+				t.Errorf("r.seek after P%d wide = %v, want %d", tc.secondWide, r.seek, tc.wantAnchor+1)
+			}
+			if r.tracked != (spot{num: tc.wantAnchor, end: false}) {
+				t.Errorf("r.tracked = %+v, want {num:%d end:false}", r.tracked, tc.wantAnchor)
+			}
+
+			// Verify persisted chapter progress matches the anchor page.
+			h.a.progress().Flush()
+			h.until("progress flushed", func() bool {
+				return h.fake.ChapterState(ch1).LastPage == tc.wantAnchor
+			})
+
+			// Verify subsequent backward turn does not skip the preceding page.
+			h.tt.Key(0, tc.backKey)
+			h.tt.Frame()
+			if got := r.spread(); !slices.Equal(got, tc.wantBack) {
+				t.Errorf("spread after backward turn = %v, want %v", got, tc.wantBack)
+			}
+			if r.index != tc.wantBack[0] {
+				t.Errorf("r.index after backward turn = %d, want %d", r.index, tc.wantBack[0])
+			}
+
+			// Verify forward turns return to anchor and then advance to the wide second page.
+			h.tt.Key(0, tc.fwdKey)
+			h.tt.Frame()
+			if got := r.spread(); !slices.Equal(got, wantSingle) {
+				t.Errorf("spread after forward back to anchor = %v, want %v", got, wantSingle)
+			}
+			h.tt.Key(0, tc.fwdKey)
+			h.tt.Frame()
+			if got := r.spread(); !slices.Equal(got, tc.wantNext) {
+				t.Errorf("spread after forward to wide page = %v, want %v", got, tc.wantNext)
+			}
+			if r.index != tc.wantNext[0] {
+				t.Errorf("r.index after forward to wide page = %d, want %d", r.index, tc.wantNext[0])
+			}
+		})
+	}
+}
+
+// TestTwoUpForwardSpreadAsyncWideControls covers reverse decode order (P3 before P0),
+// anchor-page wide decode (P2 after P0), and single-page release controls for forward
+// two-up spreads.
+func TestTwoUpForwardSpreadAsyncWideControls(t *testing.T) {
+	t.Run("reverse order P3 then P0", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 2, 2, 6
+		h.a.cfg.Reading, h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = "ltr", true, "off"
+
+		portrait := pagePNG(t, 100, 160)
+		wide := pagePNG(t, 160, 100)
+		ch1 := apitest.ChapterID(2, 1)
+
+		releaseP0, releaseP3 := make(chan struct{}), make(chan struct{})
+		var onceP0, onceP3 sync.Once
+		unlockP0 := func() { onceP0.Do(func() { close(releaseP0) }) }
+		unlockP3 := func() { onceP3.Do(func() { close(releaseP3) }) }
+		defer unlockP0()
+		defer unlockP3()
+
+		h.fake.PageImage = func(ch, n int) []byte {
+			if ch == ch1 && n == 0 {
+				<-releaseP0
+				return wide
+			}
+			if ch == ch1 && n == 3 {
+				<-releaseP3
+				return wide
+			}
+			return portrait
+		}
+
+		h.connect()
+		zh := locales.In("zh-Hans")
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		h.until("chapter 1 opened", func() bool { return h.a.screen == screenReader && h.a.reader != nil })
+
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+		r := h.a.reader
+		h.until("P2 decoded", func() bool { return r.pages[2].image != nil })
+
+		unlockP3()
+		h.until("P3 wide decoded", func() bool { return r.pages[3].orig > wideAspect })
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{2}) || !slices.Equal(r.pin, []int{2}) || r.index != 2 {
+			t.Fatalf("after P3 wide: spread=%v pin=%v index=%d, want [2] [2] 2", got, r.pin, r.index)
+		}
+
+		unlockP0()
+		h.until("P0 wide decoded", func() bool { return r.pages[0].orig > wideAspect })
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{2}) || !slices.Equal(r.pin, []int{2}) || r.index != 2 {
+			t.Fatalf("after P0 wide: spread=%v pin=%v index=%d, want [2] [2] 2", got, r.pin, r.index)
+		}
+
+		h.tt.Key(0, ui.KeyLeft)
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{1}) {
+			t.Errorf("backward turn = %v, want [1]", got)
+		}
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{3}) {
+			t.Errorf("forward turn to P3 = %v, want [3]", got)
+		}
+	})
+
+	t.Run("anchor P2 wide after earlier P0 wide", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 2, 2, 6
+		h.a.cfg.Reading, h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = "ltr", true, "off"
+
+		portrait := pagePNG(t, 100, 160)
+		wide := pagePNG(t, 160, 100)
+		ch1 := apitest.ChapterID(2, 1)
+
+		releaseP0, releaseP2 := make(chan struct{}), make(chan struct{})
+		var onceP0, onceP2 sync.Once
+		unlockP0 := func() { onceP0.Do(func() { close(releaseP0) }) }
+		unlockP2 := func() { onceP2.Do(func() { close(releaseP2) }) }
+		defer unlockP0()
+		defer unlockP2()
+
+		h.fake.PageImage = func(ch, n int) []byte {
+			if ch == ch1 && n == 0 {
+				<-releaseP0
+				return wide
+			}
+			if ch == ch1 && n == 2 {
+				<-releaseP2
+				return wide
+			}
+			return portrait
+		}
+
+		h.connect()
+		zh := locales.In("zh-Hans")
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		h.until("chapter 1 opened", func() bool { return h.a.screen == screenReader && h.a.reader != nil })
+
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+		r := h.a.reader
+		h.until("P3 decoded", func() bool { return r.pages[3].image != nil })
+
+		unlockP0()
+		h.until("P0 wide decoded", func() bool { return r.pages[0].orig > wideAspect })
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{2, 3}) {
+			t.Fatalf("after P0 wide: spread=%v, want [2 3]", got)
+		}
+
+		unlockP2()
+		h.until("P2 wide decoded", func() bool { return r.pages[2].orig > wideAspect })
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{2}) || !slices.Equal(r.pin, []int{2}) || r.index != 2 {
+			t.Fatalf("after P2 wide: spread=%v pin=%v index=%d, want [2] [2] 2", got, r.pin, r.index)
+		}
+
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{3, 4}) {
+			t.Errorf("forward turn after wide P2 = %v, want [3 4]", got)
+		}
+		h.tt.Key(0, ui.KeyLeft)
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{2}) {
+			t.Errorf("backward turn to wide P2 = %v, want [2]", got)
+		}
+		h.tt.Key(0, ui.KeyLeft)
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{1}) {
+			t.Errorf("backward turn to P1 = %v, want [1]", got)
+		}
+	})
+
+	t.Run("only P0 wide keeps pinned [2 3]", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 2, 2, 6
+		h.a.cfg.Reading, h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = "ltr", true, "off"
+
+		portrait := pagePNG(t, 100, 160)
+		wide := pagePNG(t, 160, 100)
+		ch1 := apitest.ChapterID(2, 1)
+
+		releaseP0 := make(chan struct{})
+		var onceP0 sync.Once
+		unlockP0 := func() { onceP0.Do(func() { close(releaseP0) }) }
+		defer unlockP0()
+
+		h.fake.PageImage = func(ch, n int) []byte {
+			if ch == ch1 && n == 0 {
+				<-releaseP0
+				return wide
+			}
+			return portrait
+		}
+
+		h.connect()
+		zh := locales.In("zh-Hans")
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		h.until("chapter 1 opened", func() bool { return h.a.screen == screenReader && h.a.reader != nil })
+
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+		r := h.a.reader
+		h.until("P2 and P3 decoded", func() bool { return r.pages[2].image != nil && r.pages[3].image != nil })
+
+		unlockP0()
+		h.until("P0 wide decoded", func() bool { return r.pages[0].orig > wideAspect })
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{2, 3}) || !slices.Equal(r.pin, []int{2, 3}) || r.index != 2 {
+			t.Fatalf("after only P0 wide: spread=%v pin=%v index=%d, want [2 3] [2 3] 2", got, r.pin, r.index)
+		}
+	})
+
+	t.Run("only P3 wide splits to [2]", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 2, 2, 6
+		h.a.cfg.Reading, h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = "ltr", true, "off"
+
+		portrait := pagePNG(t, 100, 160)
+		wide := pagePNG(t, 160, 100)
+		ch1 := apitest.ChapterID(2, 1)
+
+		releaseP3 := make(chan struct{})
+		var onceP3 sync.Once
+		unlockP3 := func() { onceP3.Do(func() { close(releaseP3) }) }
+		defer unlockP3()
+
+		h.fake.PageImage = func(ch, n int) []byte {
+			if ch == ch1 && n == 3 {
+				<-releaseP3
+				return wide
+			}
+			return portrait
+		}
+
+		h.connect()
+		zh := locales.In("zh-Hans")
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		h.until("chapter 1 opened", func() bool { return h.a.screen == screenReader && h.a.reader != nil })
+
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+		r := h.a.reader
+		h.until("P2 decoded", func() bool { return r.pages[2].image != nil })
+
+		unlockP3()
+		h.until("P3 wide decoded", func() bool { return r.pages[3].orig > wideAspect })
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{2}) || !slices.Equal(r.pin, []int{2}) || r.index != 2 {
+			t.Fatalf("after only P3 wide: spread=%v pin=%v index=%d, want [2] [2] 2", got, r.pin, r.index)
+		}
+
+		h.tt.Key(0, ui.KeyLeft)
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{0, 1}) {
+			t.Errorf("backward turn with portrait P0 = %v, want [0 1]", got)
+		}
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{3}) {
+			t.Errorf("forward turn to wide P3 = %v, want [3]", got)
+		}
+	})
 }

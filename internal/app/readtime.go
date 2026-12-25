@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -11,9 +13,16 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 )
 
-// readTimeBatchSize caps manga IDs per ReadingSamples RPC so large libraries
-// stay bounded per request.
-const readTimeBatchSize = 200
+const (
+	// readTimeBatchSize caps manga IDs per ReadingSamples RPC so large libraries
+	// stay bounded per request.
+	readTimeBatchSize = 200
+	// readTimeFetchWorkers bounds concurrent ReadingSamples batch RPCs.
+	readTimeFetchWorkers = 4
+	// detailChapterIndexThreshold switches multi-source chapter lookups from linear
+	// scan to a lazy per-member map once a source exceeds this many chapters.
+	detailChapterIndexThreshold = 32
+)
 
 // readTimeState models the lifecycle of the account-scoped reading-pace index.
 type readTimeState uint8
@@ -154,8 +163,24 @@ func (a *app) loadReadTime(extraIDs ...int) {
 			st.deltaInFlight = true
 			st.inFlight = idSet(deltaIDs)
 			reqIDs := slices.Clone(deltaIDs)
+			baseSamples := slices.Clone(st.samples)
 			a.later(func() func() {
 				got, err := fetchReadingSamples(ctx, s, reqIDs)
+				var (
+					merged []readspeed.Sample
+					idx    *readspeed.Index
+					state  readTimeState
+				)
+				if err == nil {
+					added := convertSamples(got)
+					if len(baseSamples)+len(added) > 0 {
+						merged = make([]readspeed.Sample, 0, len(baseSamples)+len(added))
+						merged = append(merged, baseSamples...)
+						merged = append(merged, added...)
+					}
+					idx = readspeed.NewIndex(merged)
+					state = stateForSamples(merged)
+				}
 				return func() {
 					if gen != a.gen || seq != a.readTime.seq {
 						return
@@ -177,9 +202,8 @@ func (a *app) loadReadTime(extraIDs ...int) {
 						cur.index, cur.samples, cur.sampled = nil, nil, nil
 						cur.err, cur.stale = err, true
 					default:
-						merged := append(slices.Clone(cur.samples), convertSamples(got)...)
 						cur.samples = merged
-						cur.index = readspeed.NewIndex(merged)
+						cur.index = idx
 						if cur.sampled == nil {
 							cur.sampled = make(map[int]struct{}, len(reqIDs))
 						}
@@ -189,7 +213,7 @@ func (a *app) loadReadTime(extraIDs ...int) {
 							}
 						}
 						cur.err = nil
-						cur.state = stateForSamples(merged)
+						cur.state = state
 						cur.stale = cur.rev != startRev
 					}
 					a.touchActiveDetailStrip()
@@ -255,6 +279,18 @@ func (a *app) loadReadTime(extraIDs ...int) {
 		} else if logErr != nil {
 			err = logErr
 		}
+		var (
+			out     []readspeed.Sample
+			idx     *readspeed.Index
+			sampled map[int]struct{}
+			state   readTimeState
+		)
+		if err == nil {
+			out = convertSamples(got)
+			idx = readspeed.NewIndex(out)
+			sampled = idSet(reqIDs)
+			state = stateForSamples(out)
+		}
 		return func() {
 			if gen != a.gen || seq != a.readTime.seq {
 				return
@@ -276,12 +312,11 @@ func (a *app) loadReadTime(extraIDs ...int) {
 				cur.index, cur.samples, cur.sampled = nil, nil, nil
 				cur.err, cur.stale = err, true
 			default:
-				out := convertSamples(got)
 				cur.samples = out
-				cur.index = readspeed.NewIndex(out)
-				cur.sampled = idSet(reqIDs)
+				cur.index = idx
+				cur.sampled = sampled
 				cur.err = nil
-				cur.state = stateForSamples(out)
+				cur.state = state
 				// Keep stale when ReadingLog failed so dropped recent titles refresh later.
 				cur.stale = cur.rev != startRev || logErr != nil
 			}
@@ -297,14 +332,64 @@ func fetchReadingSamples(ctx context.Context, s backend.ReadingSamples, ids []in
 	if len(ids) <= readTimeBatchSize {
 		return s.ReadingSamples(ctx, ids)
 	}
-	var all []backend.ReadingSample
-	for i := 0; i < len(ids); i += readTimeBatchSize {
-		end := min(i+readTimeBatchSize, len(ids))
-		got, err := s.ReadingSamples(ctx, ids[i:end])
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, got...)
+	batches := (len(ids) + readTimeBatchSize - 1) / readTimeBatchSize
+	workers := min(readTimeFetchWorkers, batches)
+	batchCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	results := make([][]backend.ReadingSample, batches)
+	var (
+		next     atomic.Int64
+		mu       sync.Mutex
+		firstErr error
+		wg       sync.WaitGroup
+	)
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				b := int(next.Add(1) - 1)
+				if b >= batches {
+					return
+				}
+				if batchCtx.Err() != nil {
+					return
+				}
+				start := b * readTimeBatchSize
+				end := min(start+readTimeBatchSize, len(ids))
+				got, err := s.ReadingSamples(batchCtx, ids[start:end])
+				if err != nil {
+					mu.Lock()
+					if firstErr == nil {
+						firstErr = err
+						cancel()
+					}
+					mu.Unlock()
+					return
+				}
+				results[b] = got
+			}
+		}()
+	}
+	wg.Wait()
+
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	total := 0
+	for _, r := range results {
+		total += len(r)
+	}
+	if total == 0 {
+		return nil, nil
+	}
+	all := make([]backend.ReadingSample, 0, total)
+	for _, r := range results {
+		all = append(all, r...)
 	}
 	return all, nil
 }
@@ -458,22 +543,70 @@ func detailWorkInput(d *detail, mode string) (readspeed.WorkInput, bool) {
 		if len(u.Sequences) == 0 || u.Partial {
 			return readspeed.WorkInput{}, false
 		}
-		byRef := map[workch.Ref]readspeed.ChapterInput{}
+		type memberChapterLookup struct {
+			mangaID int
+			d       *detail
+			byID    map[int]int
+		}
+		var membersBuf [4]memberChapterLookup
+		members := membersBuf[:0]
+		lookupMember := func(mangaID int) (*memberChapterLookup, bool) {
+			for i := range members {
+				if members[i].mangaID == mangaID {
+					return &members[i], true
+				}
+			}
+			md := d.member(mangaID)
+			if detailUnavailable(md) {
+				return nil, false
+			}
+			var byID map[int]int
+			if len(md.chapters) > detailChapterIndexThreshold {
+				byID = make(map[int]int, len(md.chapters))
+				for i, c := range md.chapters {
+					// Keep the first occurrence to match slices.IndexFunc semantics.
+					if _, dup := byID[c.id]; !dup {
+						byID[c.id] = i
+					}
+				}
+			}
+			members = append(members, memberChapterLookup{
+				mangaID: mangaID,
+				d:       md,
+				byID:    byID,
+			})
+			return &members[len(members)-1], true
+		}
+
+		capHint := 0
+		for _, seq := range u.Sequences {
+			capHint += len(seq.Entries)
+		}
+		byRef := make(map[workch.Ref]readspeed.ChapterInput, capHint)
 		for _, seq := range u.Sequences {
 			for _, e := range seq.Entries {
 				for _, ref := range e.Versions {
 					if _, exists := byRef[ref]; exists {
 						continue
 					}
-					md := d.member(ref.Manga)
-					if detailUnavailable(md) {
+					ml, ok := lookupMember(ref.Manga)
+					if !ok {
 						return readspeed.WorkInput{}, false
 					}
-					idx := md.indexOf(ref.Chapter)
-					if idx < 0 {
-						return readspeed.WorkInput{}, false
+					var idx int
+					if ml.byID != nil {
+						var found bool
+						idx, found = ml.byID[ref.Chapter]
+						if !found {
+							return readspeed.WorkInput{}, false
+						}
+					} else {
+						idx = ml.d.indexOf(ref.Chapter)
+						if idx < 0 {
+							return readspeed.WorkInput{}, false
+						}
 					}
-					c := md.chapters[idx]
+					c := ml.d.chapters[idx]
 					byRef[ref] = readspeed.ChapterInput{
 						ID:       c.id,
 						Pages:    c.pages,

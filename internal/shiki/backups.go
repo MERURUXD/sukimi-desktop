@@ -21,6 +21,9 @@ import (
 // maxBackup matches Shiki's upload limit. The client sends the whole file from memory, so reject oversized files before reading them.
 const maxBackup = 256 << 20
 
+// Older servers always replace the account's values with the backup's.
+const backupPreferenceAPILevel = 28
+
 var _ backend.Backups = (*Session)(nil)
 
 // validated keeps the file size and digest, not its contents. Restore rereads the file and checks both against the validation result.
@@ -33,6 +36,7 @@ type validated struct {
 	sources  []backend.MissingBackupSource
 	trackers []backend.MissingBackupTracker
 	accounts []int
+	prefer   bool
 }
 
 func (v *validated) Name() string                                    { return v.name }
@@ -40,6 +44,7 @@ func (v *validated) Size() int64                                     { return v.
 func (v *validated) MissingSources() []backend.MissingBackupSource   { return v.sources }
 func (v *validated) MissingTrackers() []backend.MissingBackupTracker { return v.trackers }
 func (v *validated) MetaAccounts() []int                             { return v.accounts }
+func (v *validated) CanPreferBackup() bool                           { return v.prefer }
 
 type confirmation struct {
 	v    *validated
@@ -127,12 +132,16 @@ func (s *Session) ValidateBackup(ctx context.Context, file io.ReadSeeker, name s
 	if err != nil {
 		return nil, err
 	}
-	epoch := s.current()
-	got, err := call(ctx, s, func(c *client.Client) (api.BackupValidation, error) { return c.ValidateBackup(ctx, data) })
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
 	if err != nil {
 		return nil, backupError(err)
 	}
-	v := &validated{s: s, epoch: epoch, name: name, size: int64(len(data)), sum: sha256.Sum256(data)}
+	got, err := callOn(s, c, epoch, func(c *client.Client) (api.BackupValidation, error) { return c.ValidateBackup(ctx, data) })
+	if err != nil {
+		return nil, backupError(err)
+	}
+	v := &validated{s: s, epoch: epoch, name: name, size: int64(len(data)), sum: sha256.Sum256(data), prefer: level >= backupPreferenceAPILevel}
 	for _, m := range got.MissingSources {
 		v.sources = append(v.sources, backend.MissingBackupSource{ID: strconv.FormatInt(m.MihonID, 10), Name: m.Name})
 	}
@@ -145,7 +154,7 @@ func (s *Session) ValidateBackup(ctx context.Context, file io.ReadSeeker, name s
 	return v, nil
 }
 
-// ConfirmRestore keeps the full options; Shiki uses only SuwayomiAccount when submitting the restore.
+// ConfirmRestore keeps the full options; Shiki uses only SuwayomiAccount and PreferBackup when submitting the restore.
 func (s *Session) ConfirmRestore(v backend.ValidatedBackup, options backend.RestoreOptions) backend.RestoreConfirmation {
 	vb, _ := v.(*validated)
 	return &confirmation{v: vb, opts: options}
@@ -172,10 +181,12 @@ func (s *Session) RestoreBackup(ctx context.Context, v backend.ValidatedBackup, 
 		return nil, err
 	}
 	job, err := call(ctx, s, func(c *client.Client) (api.Job, error) {
+		opts := client.ImportOptions{PreferBackup: cf.opts.PreferBackup}
 		if a := cf.opts.SuwayomiAccount; a != nil {
-			return c.ImportBackupAs(ctx, data, int64(*a))
+			account := int64(*a)
+			opts.MetaAccount = &account
 		}
-		return c.ImportBackup(ctx, data)
+		return c.ImportBackupWith(ctx, data, opts)
 	})
 	if err != nil {
 		if ctx.Err() == nil && vb.epoch == s.current() && unanswered(err) {

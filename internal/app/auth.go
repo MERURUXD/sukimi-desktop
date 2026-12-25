@@ -37,6 +37,7 @@ func (a *app) connect() {
 	if a.screen == screenOffline {
 		shelf = a.off
 	}
+	a.parkOffline()
 	a.resetSession()
 	a.off = shelf
 	a.server, a.busy = addr, true
@@ -242,6 +243,7 @@ func (a *app) useAccount(acct backend.Account, st *offline.Store, root string, o
 		a.cfg.Account = &acct
 		a.saveConfig()
 	}
+	a.unparkOffline()
 }
 
 // tooOldProblem asks for an upgrade without comparing Shiki version strings, since development builds report dev.
@@ -408,6 +410,7 @@ const noticeExpired = "login-expired"
 
 func (a *app) signOut() {
 	a.resetSession()
+	a.offlineParked = parkedOffline{}
 	err := a.conn.SignOut()
 	a.dropSnaps()
 	a.screen = screenLogin
@@ -425,6 +428,7 @@ func (a *app) signOut() {
 
 func (a *app) changeServer() {
 	a.resetSession()
+	a.offlineParked = parkedOffline{}
 	a.clearWidgets()
 	// Discard unsubmitted credentials so the next server does not inherit them.
 	a.conn, a.off, a.account, a.username, a.password = nil, nil, backend.Account{}, "", ""

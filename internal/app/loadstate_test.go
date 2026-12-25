@@ -2,12 +2,8 @@ package app
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"math"
-	"os"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -27,20 +23,11 @@ func TestErrTextContrast(t *testing.T) {
 
 // Use errText for errors instead of the theme's Danger directly; Danger lacks contrast on light backgrounds.
 func TestErrTextOnly(t *testing.T) {
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+	for _, cf := range appGoFiles(t, false) {
+		if !hasAnyNeedle(cf.src, []string{"Danger"}) {
 			continue
 		}
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
+		fset, f := cf.parse(t)
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok || len(call.Args) != 1 {

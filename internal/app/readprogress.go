@@ -39,7 +39,7 @@ func (a *app) progressLock() progressTurn {
 }
 
 // progress captures the connection and context for this session. After a
-// reset, old completions cannot update progress in the new session.
+// reset or finished quit, old completions cannot update progress or offline state.
 func (a *app) progress() *progress.Syncer {
 	if a.syncer != nil {
 		return a.syncer
@@ -72,7 +72,7 @@ func (a *app) progress() *progress.Syncer {
 				held = false
 				defer turn.release()
 			}
-			if gen == a.gen {
+			if gen == a.gen && a.quitting != quitDone {
 				st := a.offStore()
 				switch {
 				case err == nil:

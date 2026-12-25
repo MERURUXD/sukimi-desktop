@@ -278,3 +278,93 @@ func TestSearchRevealVideo(t *testing.T) {
 		}
 	}
 }
+
+func measureExpandBar36f(t *testing.T, reduceMotion bool) ui.Stats {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 12
+	h.tt.Resize(1280, 800)
+	h.tt.SetScale(2)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: reduceMotion, TextScale: 1})
+	h.connect()
+	h.until("library", func() bool { return len(h.a.visible) == 12 })
+	h.tt.Advance(time.Second)
+
+	center := h.rect(zh.LibrarySearch()).Center()
+	before := h.tt.Stats()
+	h.tt.ClickAt(center)
+	for range 18 {
+		h.tt.Frame()
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	for range 18 {
+		h.tt.Frame()
+	}
+	after := h.tt.Stats()
+	return ui.Stats{
+		Frames:   after.Frames - before.Frames,
+		Made:     after.Made - before.Made,
+		Measured: after.Measured - before.Measured,
+		Arranged: after.Arranged - before.Arranged,
+		Shaped:   after.Shaped - before.Shaped,
+		Painted:  after.Painted - before.Painted,
+		Reused:   after.Reused - before.Reused,
+		Moved:    after.Moved - before.Moved,
+		Bindings: after.Bindings - before.Bindings,
+		Hovers:   after.Hovers - before.Hovers,
+		Restyled: after.Restyled - before.Restyled,
+		Layers:   after.Layers - before.Layers,
+	}
+}
+
+func TestExpandBlurRadius(t *testing.T) {
+	cases := []struct {
+		name string
+		v    float32
+		want float32
+	}{
+		{"negative", -0.2, 0},
+		{"zero", 0, 0},
+		{"below_fade_cutoff", 0.04, 0},
+		{"at_fade_cutoff", expandBlurMinFade, 0},
+		{"above_fade_cutoff", 0.1, expandBlur * 0.9},
+		{"midpoint", 0.5, expandBlur * 0.5},
+		{"just_above_blur_min", 0.9, expandBlur * 0.1},
+		{"below_blur_min", 0.95, 0},
+		{"near_one", 0.99, 0},
+		{"one", 1, 0},
+		{"above_one", 1.2, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := expandBlurRadius(tc.v)
+			if diff := got - tc.want; diff < -1e-4 || diff > 1e-4 {
+				t.Errorf("expandBlurRadius(%v) = %v, want %v", tc.v, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSearchRevealAnimationWorkBudget(t *testing.T) {
+	anim := measureExpandBar36f(t, false)
+	rm := measureExpandBar36f(t, true)
+	af := float64(max(anim.Frames, 1))
+	rf := float64(max(rm.Frames, 1))
+	t.Logf("anim@2x (%df): Meas/f=%.2f Arr/f=%.2f Restyle/f=%.2f Bind/f=%.2f Paint/f=%.2f Layers/f=%.2f",
+		anim.Frames, float64(anim.Measured)/af, float64(anim.Arranged)/af, float64(anim.Restyled)/af, float64(anim.Bindings)/af, float64(anim.Painted)/af, float64(anim.Layers)/af)
+	t.Logf("reduceMotion@2x (%df): Meas/f=%.2f Arr/f=%.2f Restyle/f=%.2f Bind/f=%.2f Paint/f=%.2f Layers/f=%.2f",
+		rm.Frames, float64(rm.Measured)/rf, float64(rm.Arranged)/rf, float64(rm.Restyled)/rf, float64(rm.Bindings)/rf, float64(rm.Painted)/rf, float64(rm.Layers)/rf)
+
+	if got := float64(anim.Bindings) / af; got >= 10.0 {
+		t.Errorf("anim Bindings/f = %.2f, want < 10.0 (bar.MinWidth should not subscribe to grow when closed >= o.Width)", got)
+	}
+	if anim.Layers > 20 {
+		t.Errorf("anim Layers = %d over %d frames (%.2f/f), want <= 20 (blur threshold should clip near-zero and faded layers)", anim.Layers, anim.Frames, float64(anim.Layers)/af)
+	}
+	if rm.Layers != 0 {
+		t.Errorf("reduceMotion Layers = %d, want 0", rm.Layers)
+	}
+	if rm.Frames > 4 {
+		t.Errorf("reduceMotion Frames = %d, want <= 4", rm.Frames)
+	}
+}

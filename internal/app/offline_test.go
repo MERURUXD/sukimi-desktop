@@ -83,7 +83,7 @@ func TestSavedChapterIsReadFromThisComputer(t *testing.T) {
 
 func TestSaveFailureLeavesNoCopy(t *testing.T) {
 	h, id := offlineHarness(t)
-	h.down.Store(true)
+	h.fake.SetFailOperation("ChapterPages", true)
 	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
 	h.until("error notice", func() bool {
 		return !h.a.offlineQueued(id) && h.shownText(zh.OfflineSaveFailed("虚构作品 2", "第 3 话", "")) != ""
@@ -568,7 +568,7 @@ func TestOfflineQueueIndexInvalidatesAfterCompletionFailureAndFull(t *testing.T)
 	}
 
 	// 2. Single-job failure removes the failed head from the index, preserves snapshot handoff, and lets the chapter be re-queued.
-	h.down.Store(true)
+	h.fake.SetFailOperation("ChapterPages", true)
 	act(func() { h.a.saveOffline(h.a.detail, []int{2}) })()
 	h.until("failed save cleared from queue", func() bool {
 		return !h.a.off.running && !h.a.offlineQueued(id3)
@@ -729,7 +729,7 @@ func TestChapterViewReflectsOfflineQueueState(t *testing.T) {
 
 func TestShowOfflineCoverWorkersBoundedAndCancelOnResetSession(t *testing.T) {
 	const workCount = 180
-	coverPNG := pngOf(t, 384, 768)
+	coverPNG := pngOf(t, 32, 32)
 	root, st := seedOfflineStoreWithCovers(t, workCount, coverPNG)
 	beforeFiles := snapshotDirFiles(t, root)
 

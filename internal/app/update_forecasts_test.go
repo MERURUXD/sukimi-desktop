@@ -425,7 +425,7 @@ func TestUpdateForecastDetailWorkAndMangaIDCollisionSafety(t *testing.T) {
 
 func TestSmartUpdatesLifecycleSettingsInvalidationAndManualRefresh(t *testing.T) {
 	var serverEnabled atomic.Bool
-	writeEntered := make(chan struct{})
+	writeEntered := make(chan struct{}, 1) // Buffered: the write may start before the test waits for it.
 	writeRelease := make(chan struct{})
 	var failNextWrite atomic.Bool
 
