@@ -22,6 +22,8 @@ const (
 	downloadRemove
 	downloadTop
 	downloadDelete
+	downloadRecheck // Resume, after the server's downloaded files went missing.
+	downloadForget  // Confirm that they are gone.
 )
 
 // ids holds chapter IDs except for downloadUnread, which resolves manga IDs to chapters before enqueueing.
@@ -48,6 +50,8 @@ func (cmd downloadCommand) label(m locales.Messages) string {
 		m.DownloadsCommandRemove(),
 		m.DownloadsCommandTop(),
 		m.DownloadsCommandDelete(),
+		m.DownloadsMissingRecheck(),
+		m.DownloadsCommandForget(),
 	}[cmd.kind]
 }
 
@@ -61,6 +65,8 @@ func (cmd downloadCommand) progress(m locales.Messages) string {
 		m.DownloadsCommandRemoveProgress(),
 		m.DownloadsCommandTopProgress(),
 		m.DownloadsCommandDeleteProgress(),
+		m.DownloadsMissingRecheckProgress(),
+		m.DownloadsCommandForgetProgress(),
 	}[cmd.kind]
 }
 
@@ -74,6 +80,8 @@ func (cmd downloadCommand) success(m locales.Messages) string {
 		m.DownloadsCommandRemoveSuccess(),
 		m.DownloadsCommandTopSuccess(),
 		m.DownloadsCommandDeleteSuccess(),
+		m.DownloadsMissingRecheckSuccess(),
+		m.DownloadsCommandForgetSuccess(),
 	}[cmd.kind]
 }
 
@@ -125,8 +133,12 @@ func (a *app) runDownload(cmd downloadCommand) {
 	if a.downloadBusy() || a.migrationActive() {
 		return
 	}
-	if cmd.kind != downloadStart && cmd.kind != downloadStop && len(cmd.ids) == 0 && len(cmd.works) == 0 {
-		return
+	switch cmd.kind {
+	case downloadStart, downloadStop, downloadRecheck, downloadForget:
+	default:
+		if len(cmd.ids) == 0 && len(cmd.works) == 0 {
+			return
+		}
 	}
 	if a.downloads == nil {
 		a.downloads = &downloads{}
@@ -156,10 +168,12 @@ func (a *app) runDownload(cmd downloadCommand) {
 			}
 			a.savedDownloads(deleted)
 			// A newly queued chapter may finish before the next poll, and deleted chapters need their flags cleared. Refetch Updates.
-			if err == nil && (cmd.kind == downloadEnqueue || cmd.kind == downloadDelete) {
+			if err == nil && (cmd.kind == downloadEnqueue || cmd.kind == downloadDelete || cmd.kind == downloadForget) {
 				a.updatesDownloadsChanged()
 			}
-			if err != nil {
+			if cmd.kind == downloadRecheck && errors.Is(err, backend.ErrDownloadsMissing) {
+				q.notice = locales.Messages.DownloadsMissingStill // The page keeps the problem and its button.
+			} else if err != nil {
 				q.actionErr, q.failed = detailOf(err), &cmd
 			} else if cmd.kind == downloadUnread && count == 0 {
 				q.notice = locales.Messages.DownloadsNoUnreadChapters
@@ -211,7 +225,14 @@ func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand) (
 				err = s.MoveDownload(ctx, ids[i], 0)
 			}
 		}
-	case downloadStart:
+	case downloadForget:
+		c, ok := s.(backend.MissingDownloads)
+		if !ok {
+			return nil, 0, catalogError(locales.Messages.DownloadsOperationUnsupported)
+		}
+		n, err := c.ForgetMissingDownloads(ctx)
+		return nil, n, downloadResultError(err)
+	case downloadStart, downloadRecheck:
 		err = s.SetDownloading(ctx, true)
 	case downloadStop:
 		err = s.SetDownloading(ctx, false)
@@ -227,6 +248,9 @@ func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand) (
 func downloadResultError(err error) error {
 	if errors.Is(err, backend.ErrIncomplete) {
 		return catalogError(locales.Messages.DownloadsMissingResult)
+	}
+	if errors.Is(err, backend.ErrDownloadsMissing) {
+		return catalogErrorWithCause{locales.Messages.DownloadsMissingStill, err}
 	}
 	return err
 }
@@ -247,14 +271,17 @@ func (a *app) downloadFeedback() {
 		if q.failed != nil {
 			action = q.failed.label(m)
 			failed, gen := *q.failed, a.gen
-			t.Action, t.OnAction = m.DownloadsRetryAction(), func() {
-				if a.gen == gen && a.downloads == q {
-					a.runDownload(failed)
+			// Forgetting records needs a new confirmation on the page each time.
+			if failed.kind != downloadForget {
+				t.Action, t.OnAction = m.DownloadsRetryAction(), func() {
+					if a.gen == gen && a.downloads == q {
+						a.runDownload(failed)
+					}
 				}
 			}
 		}
 		t.Title, t.Type, t.Timeout = m.DownloadsCommandFailed(action, q.actionErr(m)), toastError, failLife
-		if q.failed != nil {
+		if t.OnAction != nil {
 			t.Timeout = -1 // Keep the retry available until the user acts.
 		}
 	case q.notice != nil:
