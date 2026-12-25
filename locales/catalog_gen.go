@@ -18491,6 +18491,18 @@ func (msgs Messages) ReaderWidthPercent(percent int) string {
 	return Catalog.Format(msgs.locale, "readerWidthPercent", map[string]any{"percent": percent})
 }
 
+// ReaderZoomPercent says "缩放 {percent}%"
+// in the language the app shows.
+func ReaderZoomPercent(percent int) string {
+	return Catalog.Say("readerZoomPercent", map[string]any{"percent": percent})
+}
+
+// ReaderZoomPercent says "缩放 {percent}%"
+// in the language of msgs.
+func (msgs Messages) ReaderZoomPercent(percent int) string {
+	return Catalog.Format(msgs.locale, "readerZoomPercent", map[string]any{"percent": percent})
+}
+
 // SettingsAutoDownloadGroup says "自动下载"
 // in the language the app shows.
 func SettingsAutoDownloadGroup() string {

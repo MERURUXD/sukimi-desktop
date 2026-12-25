@@ -230,6 +230,7 @@ type reader struct {
 	click            pageClick
 	glide            zoomGlide
 	swipe            pageSwipe
+	gauge            zoomGauge
 	wheelAcc         float32
 	wheelAt          time.Time
 
@@ -1642,6 +1643,7 @@ func (a *app) stripScroll(ev ui.ScrollEvent) bool {
 	if !isZoomMods(ev.Mods) || ev.Momentum {
 		return true
 	}
+	before := r.stripWidth
 	switch {
 	case ev.DY < 0:
 		r.stripWidth += 10
@@ -1651,12 +1653,18 @@ func (a *app) stripScroll(ev ui.ScrollEvent) bool {
 		return false
 	}
 	r.stripWidth = min(stripMax, max(stripMin, r.stripWidth))
+	r.noteGauge(before, r.stripWidth)
 	return true
 }
 
 func (a *app) stripPinch(p ui.Pinch) {
+	if p.Scale == 1 {
+		return
+	}
 	r := a.reader
+	before := r.stripWidth
 	r.stripWidth = min(stripMax, max(stripMin, r.stripWidth*float64(p.Scale)))
+	r.noteGauge(before, r.stripWidth)
 }
 
 const (
@@ -1949,6 +1957,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		a.crossCapsule(showBar)
 		a.resumeCapsule(showBar)
 		a.stitchCapsule(showBar)
+		a.gaugeView(r)
 		ui.DynamicOn(live(func() *readerEnd { return r.end }), func(e *readerEnd) {
 			if e != nil {
 				a.endKeys()
@@ -2107,6 +2116,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	zoomInput := ui.NewSignal(false)
 	var cancelZoom func()
 	noteZoom := func(before float32) {
+		r.noteGauge(float64(before), float64(r.zoom))
 		if r.zoom == before || a.rc().readerEnhance() == enhanceOff {
 			return
 		}
@@ -2129,7 +2139,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	stage.OnScroll(func(ev ui.ScrollEvent) bool {
 		before := r.zoom
 		took := a.pagedScroll(ev, c.Now())
-		if isZoomMods(ev.Mods) && !ev.Momentum {
+		if isZoomMods(ev.Mods) && !ev.Momentum && ev.DY != 0 && r.end == nil {
 			noteZoom(before)
 		}
 		a.readingSeen(true)
@@ -2143,6 +2153,9 @@ func (a *app) pagedView(showTurn func() bool) {
 		now := c.Now()
 		a.yieldSwipe(now)
 		r.settleGlide(now)
+		if p.Scale == 1 {
+			return
+		}
 		before := r.zoom
 		r.zoomAt(p.X, p.Y, p.Scale)
 		noteZoom(before)

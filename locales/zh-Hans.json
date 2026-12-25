@@ -994,6 +994,13 @@
       }
     }
   },
+  "@readerZoomPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "@settingsNSFWMarkedCount": {
     "placeholders": {
       "count": {
@@ -2643,6 +2650,7 @@
   "readerUpscaleStatusTooLarge": "原图尺寸过大，仅做清晰缩放",
   "readerWarmth": "暖色",
   "readerWidthPercent": "宽度 {percent}%",
+  "readerZoomPercent": "缩放 {percent}%",
   "settingsAutoDownloadGroup": "自动下载",
   "settingsBackTo": "返回「{tab}」",
   "settingsConfigSaveFailed": "设置无法保存到本机：{detail}",
