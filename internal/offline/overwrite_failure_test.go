@@ -553,3 +553,81 @@ func TestDiscardRemovesUnsettledOverwriteArtifacts(t *testing.T) {
 		}
 	})
 }
+
+// Saving a chapter again while its earlier overwrite is unsettled must leave a complete copy after every step.
+func TestRepairOfUnsettledChapterSurvivesInterruption(t *testing.T) {
+	unsettled := func(t *testing.T) (string, *Store, string, func()) {
+		t.Helper()
+		root, final := interrupted(t, true)
+		restore := failRename(t, func(from, to string) bool { return publishesNext(from, to) || restoresAside(from, to) })
+		s := open(t, root)
+		if s.Has(71) || len(copiesAside(final)) != 1 {
+			t.Fatalf("Has = %v, copies aside %v", s.Has(71), copiesAside(final))
+		}
+		return root, s, final, restore
+	}
+
+	t.Run("settled", func(t *testing.T) {
+		root, s, final, restore := unsettled(t)
+		restore()
+		saveChapterAt(t, s, 7, 71, 300, "third", "copy")
+		wantCopy(t, s, 300, "third", "copy")
+		wantSettled(t, final)
+		if len(s.Mangas()) != 1 {
+			t.Fatal("Repaired chapter is not listed")
+		}
+		wantCopy(t, open(t, root), 300, "third", "copy")
+	})
+	t.Run("interrupted after publishing", func(t *testing.T) {
+		root, s, final, restore := unsettled(t)
+		restore()
+		var record []byte
+		var asideCopy string
+		renameChapter = func(from, to string) error {
+			if publishesNext(from, to) {
+				record, _ = os.ReadFile(final + txnMark)
+				asideCopy = copiesAside(final)[0]
+			}
+			return os.Rename(from, to)
+		}
+		saveChapterAt(t, s, 7, 71, 300, "third")
+		// As if the process ended before the record and the old copy were removed.
+		if err := os.WriteFile(final+txnMark, record, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		writePages(t, asideCopy, "old", "keep")
+		wantCopy(t, open(t, root), 300, "third")
+		wantSettled(t, final)
+	})
+	t.Run("not published", func(t *testing.T) {
+		root, s, final, restore := unsettled(t)
+		if err := stageNew(t, s, "third").Commit(300); err == nil {
+			t.Fatal("Commit succeeded although nothing could be moved")
+		}
+		if s.Has(71) || len(copiesAside(final)) != 1 {
+			t.Fatalf("Has = %v, copies aside %v", s.Has(71), copiesAside(final))
+		}
+		restore()
+		wantCopy(t, open(t, root), 300, "third")
+		wantSettled(t, final)
+	})
+	t.Run("manifest not saved", func(t *testing.T) {
+		root, s, final, restore := unsettled(t)
+		restore()
+		unblock := blockFile(t, filepath.Join(filepath.Dir(final), mangaFile))
+		if err := stageNew(t, s, "third").Commit(300); err == nil {
+			t.Fatal("Commit succeeded without saving the manifest")
+		}
+		unblock()
+		wantCopy(t, open(t, root), 300, "third")
+		wantSettled(t, final)
+	})
+	t.Run("deleted", func(t *testing.T) {
+		_, s, final, _ := unsettled(t)
+		saveChapterAt(t, s, 7, 72, 100, "other")
+		if err := s.Delete(71); err != nil {
+			t.Fatal(err)
+		}
+		wantSettled(t, final)
+	})
+}
