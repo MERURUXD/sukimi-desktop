@@ -368,6 +368,7 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 		var items []item
 		// For a backend that copies everything, replace those options with an explanatory note.
 		all := a.conn.MigratesAll()
+		serverMarks := p.serverMarks
 		if n := len(p.chapters.Read); n > 0 && !all {
 			items = append(items, item{"read", msg.MigrationUiReadCount(n), &o.read})
 		}
@@ -381,10 +382,10 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 		if p.tracks > 0 && !all {
 			items = append(items, item{"tracks", msg.MigrationUiTrackCount(p.tracks), &o.tracks})
 		}
-		if p.later && !all {
+		if p.later && !serverMarks {
 			items = append(items, item{"later", msg.MigrationUiReadLater(), &o.later})
 		}
-		if p.favorite && !all {
+		if p.favorite && !serverMarks {
 			items = append(items, item{"favorite", msg.MigrationUiFavorite(), &o.favorite})
 		}
 		group := func(title string, body func()) {
@@ -396,7 +397,11 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 		if len(items) > 0 || all {
 			group(msg.MigrationUiTransfer(), func() {
 				if all {
-					ui.Text(msg.MigrationUiServerTransfersAll()).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
+					note := msg.MigrationUiServerTransfersCore()
+					if serverMarks {
+						note = msg.MigrationUiServerTransfersAll()
+					}
+					ui.Text(note).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
 				}
 				if len(items) == 0 {
 					return

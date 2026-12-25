@@ -505,6 +505,8 @@ type shikiMigrationStubConn struct {
 	meta           map[string]string
 	linkedWorks    map[int]backend.Work
 	migrateErr     error
+	serverMarks    bool
+	serverMarksErr error
 	metaReads      int
 	metaWrites     int
 	metaDeletes    int
@@ -512,9 +514,19 @@ type shikiMigrationStubConn struct {
 	lastMigrateOpt backend.MigrateOptions
 }
 
-var _ backend.Works = (*shikiMigrationStubConn)(nil)
+var (
+	_ backend.Works          = (*shikiMigrationStubConn)(nil)
+	_ backend.MigrationMarks = (*shikiMigrationStubConn)(nil)
+)
 
 func (s *shikiMigrationStubConn) MigratesAll() bool { return true }
+
+func (s *shikiMigrationStubConn) ServerMigratesMarks(context.Context) (bool, error) {
+	if s.serverMarksErr != nil {
+		return false, s.serverMarksErr
+	}
+	return s.serverMarks, nil
+}
 
 func (s *shikiMigrationStubConn) MigrationBook(_ context.Context, id int, _ bool) (backend.MigrationBook, error) {
 	b, ok := s.books[id]
@@ -594,6 +606,7 @@ func (s *shikiMigrationStubConn) Migrate(_ context.Context, from, to int, opts b
 
 func newShikiMigrationStub() *shikiMigrationStubConn {
 	return &shikiMigrationStubConn{
+		serverMarks: true,
 		books: map[int]backend.MigrationBook{
 			101: {ID: 101, Title: "虚构源作", InLibrary: true, SourceID: "10", SourceName: "虚构源甲", SourceInstalled: true},
 			202: {ID: 202, Title: "虚构目标", InLibrary: false, SourceID: "20", SourceName: "虚构源乙", SourceInstalled: true},
@@ -694,6 +707,48 @@ func TestShikiMigrationSkipsClientMarkPrewriteAndPreservesRollback(t *testing.T)
 				t.Fatalf("linked manga %d touched global meta: reads=%d writes=%d deletes=%d",
 					linkedID, stub.metaReads, stub.metaWrites, stub.metaDeletes)
 			}
+		}
+	})
+
+	t.Run("older server without mark migration keeps client write and cleanup", func(t *testing.T) {
+		stub := newShikiMigrationStub()
+		stub.serverMarks = false
+
+		res := executeMigration(t.Context(), stub, pair, defaultMigrationOptions(), func(migrationText) {})
+		if res.err != nil {
+			t.Fatalf("legacy Shiki migration failed: %v", res.err)
+		}
+		if stub.metaReads != 1 || stub.metaWrites == 0 || stub.metaDeletes != 1 {
+			t.Fatalf("expected client mark read/write/cleanup on older server; got reads=%d writes=%d deletes=%d",
+				stub.metaReads, stub.metaWrites, stub.metaDeletes)
+		}
+		if got := stub.meta[marks.PersonalKey(marks.NSFW, 202)]; got != "1" {
+			t.Fatalf("target manual NSFW 1 should be preserved: got %q", got)
+		}
+		for _, feature := range []string{marks.Later, marks.Favorite, marks.Tags} {
+			if stub.meta[marks.PersonalKey(feature, 202)] == "" {
+				t.Fatalf("expected %s mark written to target on older server", feature)
+			}
+			if _, ok := stub.meta[marks.PersonalKey(feature, 101)]; ok {
+				t.Fatalf("expected %s mark cleaned from source on older server", feature)
+			}
+		}
+	})
+
+	t.Run("API level check failure stops migration before Migrate", func(t *testing.T) {
+		stub := newShikiMigrationStub()
+		stub.serverMarksErr = errors.New("info unavailable")
+
+		res := executeMigration(t.Context(), stub, pair, defaultMigrationOptions(), func(migrationText) {})
+		if res.err == nil {
+			t.Fatal("expected error when ServerMigratesMarks fails")
+		}
+		if stub.migrateCalls != 0 {
+			t.Fatalf("Migrate should not run when API level check fails; got %d calls", stub.migrateCalls)
+		}
+		if stub.metaReads != 0 || stub.metaWrites != 0 || stub.metaDeletes != 0 {
+			t.Fatalf("failed API level check should not touch meta: reads=%d writes=%d deletes=%d",
+				stub.metaReads, stub.metaWrites, stub.metaDeletes)
 		}
 	})
 }

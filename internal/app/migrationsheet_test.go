@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -308,7 +309,7 @@ func TestMigrationSheetAdaptiveHeight(t *testing.T) {
 
 func TestMigrationSheetHidesMarkTogglesWhenMigratesAll(t *testing.T) {
 	a := &app{
-		conn: &shikiMigrationStubConn{},
+		conn: &shikiMigrationStubConn{serverMarks: true},
 	}
 	from := &manga{id: 101, title: "虚构源作", sourceName: "虚构源甲", total: 3}
 	to := &manga{id: 202, title: "虚构目标", sourceName: "虚构源乙", total: 3}
@@ -318,10 +319,11 @@ func TestMigrationSheetHidesMarkTogglesWhenMigratesAll(t *testing.T) {
 		phase:   migrationReady,
 		options: defaultMigrationOptions(),
 		preview: migrationPreview{
-			from:     backend.MigrationBook{ID: 101, Title: from.title, InLibrary: true, SourceID: "10", SourceName: from.sourceName, SourceInstalled: true},
-			to:       backend.MigrationBook{ID: 202, Title: to.title, InLibrary: false, SourceID: "20", SourceName: to.sourceName, SourceInstalled: true},
-			later:    true,
-			favorite: true,
+			from:        backend.MigrationBook{ID: 101, Title: from.title, InLibrary: true, SourceID: "10", SourceName: from.sourceName, SourceInstalled: true},
+			to:          backend.MigrationBook{ID: 202, Title: to.title, InLibrary: false, SourceID: "20", SourceName: to.sourceName, SourceInstalled: true},
+			later:       true,
+			favorite:    true,
+			serverMarks: true,
 		},
 	}
 	tt := newTester(a.migrationSheetView)
@@ -330,11 +332,41 @@ func TestMigrationSheetHidesMarkTogglesWhenMigratesAll(t *testing.T) {
 	if !tt.HasText(zh.MigrationUiServerTransfersAll()) {
 		t.Fatalf("expected server-transfers-all note; texts=%q", tt.Texts())
 	}
-	if tt.HasText(zh.MigrationUiReadLater()) {
+	if slices.Contains(tt.Texts(), zh.MigrationUiReadLater()) {
 		t.Fatalf("MigratesAll sheet should hide Read Later toggle; texts=%q", tt.Texts())
 	}
-	if tt.HasText(zh.MigrationUiFavorite()) {
+	if slices.Contains(tt.Texts(), zh.MigrationUiFavorite()) {
 		t.Fatalf("MigratesAll sheet should hide Favorite toggle; texts=%q", tt.Texts())
+	}
+}
+
+func TestMigrationSheetShowsMarkTogglesOnOlderShiki(t *testing.T) {
+	a := &app{
+		conn: &shikiMigrationStubConn{serverMarks: false},
+	}
+	from := &manga{id: 101, title: "虚构源作", sourceName: "虚构源甲", total: 3}
+	to := &manga{id: 202, title: "虚构目标", sourceName: "虚构源乙", total: 3}
+	a.migSheet = &migrationSheet{open: true, from: from, to: to, fixed: true, options: defaultMigrationOptions()}
+	a.migration = &migrationState{
+		pair:    migrationPair{from: 101, to: 202},
+		phase:   migrationReady,
+		options: defaultMigrationOptions(),
+		preview: migrationPreview{
+			from:        backend.MigrationBook{ID: 101, Title: from.title, InLibrary: true, SourceID: "10", SourceName: from.sourceName, SourceInstalled: true},
+			to:          backend.MigrationBook{ID: 202, Title: to.title, InLibrary: false, SourceID: "20", SourceName: to.sourceName, SourceInstalled: true},
+			later:       true,
+			favorite:    true,
+			serverMarks: false,
+		},
+	}
+	tt := newTester(a.migrationSheetView)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText(zh.MigrationUiServerTransfersCore()) {
+		t.Fatalf("expected server-transfers-core note on older Shiki; texts=%q", tt.Texts())
+	}
+	if !tt.HasText(zh.MigrationUiReadLater()) || !tt.HasText(zh.MigrationUiFavorite()) {
+		t.Fatalf("older Shiki sheet should show Read Later and Favorite toggles; texts=%q", tt.Texts())
 	}
 }
 

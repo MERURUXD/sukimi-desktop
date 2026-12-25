@@ -14051,16 +14051,28 @@ func (msgs Messages) MigrationUiTrackCount(count int) string {
 	return Catalog.Format(msgs.locale, "migrationUiTrackCount", map[string]any{"count": count})
 }
 
-// MigrationUiServerTransfersAll says "已读、书签、分类与追踪由服务端一并带过去"
+// MigrationUiServerTransfersAll says "已读、书签、分类、追踪、特别关心、稍后再看、标签与敏感标记由服务端一并带过去"
 // in the language the app shows.
 func MigrationUiServerTransfersAll() string {
 	return Catalog.Say("migrationUiServerTransfersAll", nil)
 }
 
-// MigrationUiServerTransfersAll says "已读、书签、分类与追踪由服务端一并带过去"
+// MigrationUiServerTransfersAll says "已读、书签、分类、追踪、特别关心、稍后再看、标签与敏感标记由服务端一并带过去"
 // in the language of msgs.
 func (msgs Messages) MigrationUiServerTransfersAll() string {
 	return Catalog.Format(msgs.locale, "migrationUiServerTransfersAll", nil)
+}
+
+// MigrationUiServerTransfersCore says "已读、书签、分类与追踪由服务端一并带过去"
+// in the language the app shows.
+func MigrationUiServerTransfersCore() string {
+	return Catalog.Say("migrationUiServerTransfersCore", nil)
+}
+
+// MigrationUiServerTransfersCore says "已读、书签、分类与追踪由服务端一并带过去"
+// in the language of msgs.
+func (msgs Messages) MigrationUiServerTransfersCore() string {
+	return Catalog.Format(msgs.locale, "migrationUiServerTransfersCore", nil)
 }
 
 // MigrationUiTransfer says "一起带过去"

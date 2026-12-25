@@ -15,6 +15,15 @@ import (
 type migrationMarks struct {
 	values          map[string]string
 	later, favorite bool
+	serverMarks     bool
+}
+
+func serverMigratesMarks(ctx context.Context, s backend.Conn) (bool, error) {
+	m, ok := s.(backend.MigrationMarks)
+	if !ok {
+		return false, nil
+	}
+	return m.ServerMigratesMarks(ctx)
 }
 
 func checkMigrationWorkLinks(ctx context.Context, s backend.Conn, pair migrationPair) error {
@@ -47,8 +56,12 @@ func readMigrationMarks(ctx context.Context, s backend.Conn, pair migrationPair)
 	if err := checkMigrationWorkLinks(ctx, s, pair); err != nil {
 		return migrationMarks{}, err
 	}
-	if s.MigratesAll() {
-		return migrationMarks{}, nil
+	serverMarks, err := serverMigratesMarks(ctx, s)
+	if err != nil {
+		return migrationMarks{}, migrationMarksReadError(err)
+	}
+	if serverMarks {
+		return migrationMarks{serverMarks: true}, nil
 	}
 	values, err := s.GlobalMetaKeys(ctx, migration.MetadataKeys(pair.from, pair.to))
 	if err != nil {
@@ -291,9 +304,9 @@ func executeMigration(ctx context.Context, s backend.Conn, pair migrationPair, o
 		}
 		return true
 	}
-	// Backends where MigratesAll is true transfer and roll back entry marks atomically on the server.
+	// Servers that support mark migration transfer and roll back entry marks atomically inside Migrate.
 	var meta migration.MetadataPlan
-	if !s.MigratesAll() {
+	if !got.serverMarks {
 		meta = migration.PlanMetadata(pair.from, pair.to, got.values, migration.MetadataOptions{Later: opts.later, Favorite: opts.favorite, KeepOld: opts.keepOld})
 		out.cleanupKeys = slices.Clone(meta.Remove)
 		for _, warning := range meta.Warnings {
@@ -350,7 +363,7 @@ func executeMigration(ctx context.Context, s backend.Conn, pair migrationPair, o
 		out.err = migrateError(err)
 		return
 	}
-	if !s.MigratesAll() && out.removed && len(meta.Remove) > 0 {
+	if !got.serverMarks && out.removed && len(meta.Remove) > 0 {
 		run(locales.Messages.MigrationCleanupMarkers, func() error { return removeMigrationMarks(ctx, s, meta.Remove) })
 	}
 	return
