@@ -76,8 +76,8 @@ var (
 )
 
 // backHint watches root for a swipe back and slides a chevron out from left as the fingers move.
-// It fills with the accent once lifting goes back, and empties again if the fingers return. target is nil where there is no page to go back to.
-func (a *app) backHint(root ui.Element, left float32, target func() func()) {
+// It fills with the accent once lifting goes back, and empties again if the fingers return. target is nil where there is no page to go back to. work returns the detail whose cover colors the page, or nil for the theme accent.
+func (a *app) backHint(root ui.Element, left float32, target func() func(), work func() *detail) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	var swipe backSwipe
@@ -153,7 +153,7 @@ func (a *app) backHint(root ui.Element, left float32, target func() func()) {
 	ui.Show(shown.Get, func() {
 		reduce := kitPrefs().ReduceMotion
 		accent, on := t.Accent, t.AccentText
-		if d := a.shownDetail(); d != nil {
+		if d := work(); d != nil {
 			accent, on = coverAccent(d.m, t)
 		}
 		ui.Column().Key("backHint").IgnoreInput(true).AccessHidden(true).Style(

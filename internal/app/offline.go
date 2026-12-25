@@ -847,7 +847,12 @@ func (a *app) offlineView() {
 			})
 		})
 		a.windowChrome()
-		a.backHint(root, 0, backTarget)
+		a.backHint(root, 0, backTarget, func() *detail {
+			if a.off == nil {
+				return nil
+			}
+			return a.off.open
+		})
 	})
 }
 
