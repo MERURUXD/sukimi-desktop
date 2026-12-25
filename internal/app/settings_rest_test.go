@@ -457,6 +457,51 @@ func TestUnconfirmedRestoreDistrustsPageMarks(t *testing.T) {
 	}
 }
 
+// A restore without a job to follow can still be importing after the lists were read again, so page bookmarks stay locked until a new session.
+func TestUnconfirmedRestoreBlocksPageBookmarkEditsUntilReconnect(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	open := func() *reader {
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		h.until("current details in view", func() bool { return h.a.reader != nil && h.a.reader.d.pageMarksTrusted() && !h.a.reader.d.refreshing })
+		return h.a.reader
+	}
+	r := open()
+	id := r.here().id
+	b := &backupView{ctrl: &backupController{client: &scriptedBackups{submitErr: backend.ErrBackupRestoreUnconfirmed}}, validated: fakeValidated{}, data: []byte("backup")}
+	h.a.backupView = b
+	act(h.a.startRestore)()
+	h.until("submission result", func() bool { return !b.restoring })
+	h.until("bookmarks read again", func() bool { return r.d.pageMarksTrusted() && !r.d.refreshing })
+
+	// The server imports this chapter's bookmarks only after that read.
+	key := apitest.PageBookmarkKey(apitest.UserID)
+	restored := h.fake.ChapterState(id)
+	restored.PageBookmarks = map[string]string{key: "2"}
+	h.fake.SetChapter(id, restored)
+	h.a.togglePageBookmark(r.d, id, 0)
+	h.settle()
+	if n := h.fake.Requests("SetPageBookmarks"); n != 0 || r.bookmarkError != zh.DetailBookmarkRestoreUnknown() {
+		t.Errorf("page bookmark writes = %d, notice = %q; want the edit refused", n, r.bookmarkError)
+	}
+	if st := h.a.pageBookmarkState(zh, r, r.pages[r.index]); st.label != zh.DetailBookmarkRestoreUnknown() {
+		t.Errorf("button label = %q", st.label)
+	}
+	var got bookmarkRemovalResult
+	h.a.removeBookmarkPages([]bookmarkRemovalTarget{{MangaID: r.d.m.id, ChapterID: id, Pages: []int{2}}}, func(res bookmarkRemovalResult) { got = res })
+	h.settle()
+	if len(got.Busy) != 1 || h.fake.Requests("SetPageBookmarks") != 0 {
+		t.Errorf("batch removal = %+v, want it refused", got)
+	}
+
+	h.a.connect()
+	h.until("library after reconnecting", func() bool { return h.a.screen == screenMain && len(h.a.mangas) > 0 && !h.a.busy })
+	r = open()
+	h.a.togglePageBookmark(r.d, id, 0)
+	h.until("page bookmark written", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
+}
+
 // While restore is running, the server can write page bookmarks at any time. Editing the reader's pre-restore list would overwrite them.
 // Wait until restore completes and fresh server bookmarks are loaded before editing.
 func TestRestoreRunningBlocksPageBookmarkEdits(t *testing.T) {

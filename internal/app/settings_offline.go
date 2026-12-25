@@ -2,6 +2,7 @@ package app
 
 import (
 	"log"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -45,6 +46,25 @@ func (a *app) offlineSettings() {
 			settingsProblem(m.OfflineStoreOpenFailed(offlineErrorText(m, a.offlineOpenErr)), func() {
 				a.reopenOffline(a.cfg.lastAccount(), false)
 			})
+		})
+		settingsShow(live(func() bool {
+			st := a.offStore()
+			return st != nil && !a.offlineMoving && (len(st.Broken()) > 0 || len(st.SetAside()) > 0)
+		}), func() {
+			for _, b := range a.offStore().Broken() {
+				title := b.Title
+				if w := a.mangaByID(b.ID); title == "" && w != nil {
+					title = w.title
+				}
+				if title == "" {
+					settingsProblem(m.SettingsOfflineDamagedUnknown(b.Folder), nil)
+				} else {
+					settingsProblem(m.SettingsOfflineDamagedWork(title, b.Folder), nil)
+				}
+			}
+			for _, name := range a.offStore().SetAside() {
+				settingsProblem(m.SettingsOfflineDamagedQueue(name), nil)
+			}
 		})
 		settingRowLive(m.SettingsOfflineLocation(), live(func() string { return a.offlineRoot }), func() {
 			ui.Row().Key("offline-dir").Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
@@ -267,6 +287,7 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 				return
 			}
 			a.off, a.offlineOpenErr = &offlineState{store: st}, nil
+			a.noteOfflineDamage(st)
 			// After reattaching the store, replay pending progress and load reading reports that sign-in may have missed during the move.
 			a.syncOffline()
 			a.loadReading()
@@ -343,6 +364,8 @@ func (a *app) startOfflineMove(to string) {
 	go func() {
 		var cleanup func() error
 		var err error
+		// MoveRoot reports success without moving anything when there is no offline directory yet.
+		_, missing := os.Lstat(filepath.Join(from, "offline"))
 		if insideStorage(to, local) || insideStorage(to, plugins) {
 			err = offline.ErrMoveTargetBlocked
 		} else {
@@ -356,10 +379,21 @@ func (a *app) startOfflineMove(to string) {
 				a.fail(m.SettingsOfflineMoveFailed(offlineErrorText(m, err)))
 			} else {
 				// A successful move switches the configured path before reopening the store. An open failure does not roll back the path.
+				prev := a.cfg.OfflineDir
 				a.offlineRoot, a.cfg.OfflineDir = to, to
 				a.refreshStorageIfShown()
 				// A failed config save leaves the old path for the next launch. After a copy with deferred cleanup, keep the original directory until the new path is saved.
+				// After a rename nothing remains at the old path, so move the directory back. If nothing was moved, any data at the
+				// new path was already there and must stay; only return to the old path.
 				saved := a.saveConfig()
+				if cleanup == nil && !saved {
+					if missing == nil {
+						a.returnOfflineRoot(from, prev, to, owner)
+						return
+					}
+					a.offlineRoot, a.cfg.OfflineDir = from, prev
+					a.refreshStorageIfShown()
+				}
 				if cleanup != nil && !saved {
 					log.Printf("Could not save settings; keeping the old offline directory")
 				} else if cleanup != nil {
@@ -370,7 +404,36 @@ func (a *app) startOfflineMove(to string) {
 					}()
 				}
 			}
-			a.reopenOffline(owner, err == nil)
+			a.reopenOffline(owner, err == nil && a.offlineRoot == to)
+			a.finishMigrationQuit()
+		})
+	}()
+}
+
+// returnOfflineRoot undoes a rename from from to to whose new path could not be saved. prev is the configured path before the move.
+// If the directory cannot be moved back, keep using it at the new location for this run; a later successful save records that path.
+// Restore the configured path first: another setting saved meanwhile must not record a location that is being emptied.
+func (a *app) returnOfflineRoot(from, prev, to string, owner backend.Account) {
+	a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving = from, prev, true
+	a.inflight.Add(1)
+	go func() {
+		cleanup, err := moveOfflineRoot(to, from)
+		a.post(func() {
+			a.inflight.Add(-1)
+			a.offlineMoving = false
+			if err != nil {
+				log.Printf("Could not move the offline directory back: %v", err)
+				a.offlineRoot, a.cfg.OfflineDir = to, to
+				a.saveConfig()
+			} else if cleanup != nil {
+				go func() {
+					if err := cleanup(); err != nil {
+						log.Printf("Could not fully remove the unused offline directory: %v", err)
+					}
+				}()
+			}
+			a.refreshStorageIfShown()
+			a.reopenOffline(owner, err != nil)
 			a.finishMigrationQuit()
 		})
 	}()

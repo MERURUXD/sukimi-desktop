@@ -66,7 +66,8 @@ func PlanMetadata(from, to int, metas map[string]string, opts MetadataOptions) M
 		return MetadataPlan{}
 	}
 	plan := MetadataPlan{Set: make(map[string]string)}
-	if value := metas[metaNSFW.key(from)]; value == "0" || value == "1" {
+	// A title marked sensitive on either side stays sensitive: never let the original's allow override clear the destination's mark.
+	if value := metas[metaNSFW.key(from)]; value == "1" || value == "0" && metas[metaNSFW.key(to)] != "1" {
 		plan.BeforeLibrary = map[string]string{metaNSFW.key(to): value}
 	}
 	for _, mark := range []struct {

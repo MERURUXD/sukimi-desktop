@@ -57,6 +57,7 @@ const (
 
 // stripMemory survives rebuilds of the strip for as long as the detail stays open.
 type stripMemory struct {
+	origin  infoOrigin
 	settled bool
 	fc      forecastCellState
 	tc      timelineCellState
@@ -654,5 +655,5 @@ func (a *app) stripPill(d *detail, f stripFace, m locales.Messages, tk uiTokens)
 	if c.tooltip != "" {
 		btn.Tooltip(c.tooltip)
 	}
-	btn.Children(body).OnClick(act(func() { d.openInfoSheet(c.open) }))
+	d.bindInfoCell(btn.Children(body), c.open)
 }
