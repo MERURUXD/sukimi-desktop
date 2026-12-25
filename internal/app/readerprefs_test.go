@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -475,5 +477,136 @@ func TestReaderSettingsTabHeight(t *testing.T) {
 	panelTab(h, zh.ReaderTabReading())
 	if y := footer(); y != short {
 		t.Fatalf("Reduced motion left footer at %v, want %v", y, short)
+	}
+}
+
+// Per-work Brightness and Warmth overrides in the reader panel keep single-line labels,
+// full-height visible restore buttons, keyboard focus return on restore, and global-scope kept hints.
+func TestReaderPanelFilterSlidersPerWorkLayout(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.settle()
+
+	act(func() {
+		h.a.readerScope = scopeWork
+		h.a.readerTab = 1
+		h.a.setFilters(80, 25, false, false)
+		h.a.reader.pop = popSettings
+	})()
+	h.tt.Frame()
+	h.settle()
+
+	shotPrefix := os.Getenv("SUKIMI_SLIDER_SHOT_PREFIX")
+
+	type viewCase struct {
+		w, h   float32
+		locale string
+		dark   bool
+	}
+	cases := []viewCase{
+		{860, 720, "zh-Hans", false},
+		{860, 720, "zh-Hans", true},
+		{860, 720, "en", false},
+		{860, 720, "en", true},
+		{1100, 720, "zh-Hans", false},
+		{1100, 720, "en", true},
+	}
+
+	for _, tc := range cases {
+		h.tt.Resize(tc.w, tc.h)
+		h.tt.SetLocale(tc.locale)
+		h.tt.SetDark(tc.dark)
+		h.tt.Frame()
+		h.settle()
+
+		m := locales.In(tc.locale)
+		if shotPrefix != "" && tc.w == 860 {
+			theme := "light"
+			if tc.dark {
+				theme = "dark"
+			}
+			saveShot(t, h, fmt.Sprintf("%s-%s-%s-860x720.png", shotPrefix, tc.locale, theme))
+		}
+
+		tabsRect, ok := h.tt.Find(m.ReaderTabPicture())
+		if !ok {
+			t.Fatalf("%+v: missing picture tab", tc)
+		}
+		footerRect, ok := h.tt.Find(m.ReaderWorkOverrides(2))
+		if !ok {
+			t.Fatalf("%+v: missing per-work overrides footer", tc)
+		}
+
+		for _, item := range []struct {
+			name  string
+			label string
+		}{
+			{"bright", m.ReaderBrightness()},
+			{"warm", m.ReaderWarmth()},
+		} {
+			labelRect, ok := h.tt.Find(item.label)
+			if !ok {
+				t.Fatalf("%+v: missing %s label %q", tc, item.name, item.label)
+			}
+			if labelRect.W < 60 || labelRect.H >= 26 {
+				t.Errorf("%+v: %s label %q crushed or wrapped: W=%.1f H=%.1f (want W>=60, H<26)",
+					tc, item.name, item.label, labelRect.W, labelRect.H)
+			}
+
+			sl, ok := h.tt.AccessByRole(ui.RoleSlider, item.label)
+			if !ok {
+				t.Fatalf("%+v: missing %s slider %q", tc, item.name, item.label)
+			}
+			if sl.Bounds.W < 200 {
+				t.Errorf("%+v: %s slider too narrow: W=%.1f (want W>=200)", tc, item.name, sl.Bounds.W)
+			}
+
+			restoreTip := m.ReaderPrefRestore(prefValueText(m, h.a.cfg, []string{item.name}))
+			btn, ok := h.tt.AccessByRole(ui.RoleButton, restoreTip)
+			if !ok {
+				t.Fatalf("%+v: missing %s restore button %q", tc, item.name, restoreTip)
+			}
+			if btn.Bounds.W < 29 || btn.Bounds.H < 29 {
+				t.Errorf("%+v: %s restore button clipped: W=%.1f H=%.1f (want 30x30)",
+					tc, item.name, btn.Bounds.W, btn.Bounds.H)
+			}
+			if btn.Bounds.Y < tabsRect.Y+tabsRect.H || btn.Bounds.Y+btn.Bounds.H > footerRect.Y {
+				t.Errorf("%+v: %s restore button outside scroll viewport: btn=[%.1f, %.1f], viewport=[%.1f, %.1f]",
+					tc, item.name, btn.Bounds.Y, btn.Bounds.Y+btn.Bounds.H, tabsRect.Y+tabsRect.H, footerRect.Y)
+			}
+		}
+	}
+
+	// Verify global scope still shows the kept-override hint directly below the slider.
+	h.tt.Resize(860, 720)
+	h.tt.SetLocale("zh-Hans")
+	h.tt.SetDark(false)
+	h.tt.Frame()
+	h.click(zh.ReaderScopeGlobal())
+	h.tt.Frame()
+	keptBright := zh.ReaderPrefKept(prefValueText(zh, h.a.rc(), []string{"bright"}))
+	if !h.tt.HasText(keptBright) {
+		t.Fatalf("Global scope did not show kept-override hint %q", keptBright)
+	}
+
+	// Switch back to work scope and verify keyboard Enter on restore returns focus to the slider.
+	h.click(zh.ReaderScopeWorkCount(2))
+	h.tt.Frame()
+	restoreBright := zh.ReaderPrefRestore(prefValueText(zh, h.a.cfg, []string{"bright"}))
+	if err := h.tt.Focus(restoreBright); err != nil {
+		t.Fatalf("focus bright restore button %q: %v", restoreBright, err)
+	}
+	h.tt.Frame()
+	h.tt.Key(0, ui.KeyEnter)
+	h.tt.Frame()
+	if h.a.prefsOverridden("bright") {
+		t.Fatal("Restoring brightness did not clear per-work override")
+	}
+	cur, ok := focusedAccess(h.tt)
+	if !ok {
+		t.Fatal("Focus was lost after restoring brightness")
+	}
+	if cur.Role != ui.RoleSlider || cur.Name != zh.ReaderBrightness() {
+		t.Fatalf("Focus after restoring brightness moved to %v %q; want slider %q", cur.Role, cur.Name, zh.ReaderBrightness())
 	}
 }

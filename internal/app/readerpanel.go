@@ -470,41 +470,50 @@ func panelSwitch(label string, on func() bool, set func(bool)) ui.Element {
 	return el
 }
 
-// Filter percentage slider shared by the popup and Settings.
+func commitSlider(label string, v *float64, lo, hi float64, preview, commit func()) ui.Element {
+	dragging, dirty := false, false
+	sl := slider(v, lo, hi, ui.SliderOptions{Step: 5}).Label(label)
+	finish := func() {
+		dragging = false
+		if dirty {
+			dirty = false
+			act(commit)()
+		}
+	}
+	ui.OnCleanup(finish)
+	sl.OnPointer(func(e ui.PointerEvent) {
+		switch e.Kind {
+		case ui.PointerPress:
+			dragging = e.Button == 0
+		case ui.PointerRelease, ui.PointerCancel:
+			finish()
+		}
+	})
+	sl.OnChange(act(func() {
+		if !dragging {
+			commit() // Keyboard and accessibility actions have no pointer-release event.
+			return
+		}
+		dirty = true
+		if preview != nil {
+			preview()
+		}
+	}))
+	return sl
+}
+
+func percentReadout(v *float64) ui.Element {
+	return ui.Text(live(func() string { return fmt.Sprintf("%d%%", int(*v)) })).
+		Style(style.Width(40), style.TextAlign(style.End), style.FontSize(fontSmall), style.NoShrink(true),
+			style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.FontFeatures("tnum"))
+}
+
+// Filter percentage slider used in Settings.
 func percentSlider(label string, v *float64, lo, hi float64, preview, commit func()) ui.Element {
 	var sl ui.Element
 	ui.Row().Key(label).Style(style.Gap(12), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-		dragging, dirty := false, false
-		sl = slider(v, lo, hi, ui.SliderOptions{Step: 5}).Label(label).Style(style.Width(150))
-		finish := func() {
-			dragging = false
-			if dirty {
-				dirty = false
-				act(commit)()
-			}
-		}
-		ui.OnCleanup(finish)
-		sl.OnPointer(func(e ui.PointerEvent) {
-			switch e.Kind {
-			case ui.PointerPress:
-				dragging = e.Button == 0
-			case ui.PointerRelease, ui.PointerCancel:
-				finish()
-			}
-		})
-		sl.OnChange(act(func() {
-			if !dragging {
-				commit() // Keyboard and accessibility actions have no pointer-release event.
-				return
-			}
-			dirty = true
-			if preview != nil {
-				preview()
-			}
-		}))
-		ui.Text(live(func() string { return fmt.Sprintf("%d%%", int(*v)) })).
-			Style(style.Width(40), style.TextAlign(style.End), style.FontSize(fontSmall),
-				style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.FontFeatures("tnum"))
+		sl = commitSlider(label, v, lo, hi, preview, commit).Style(style.Width(150))
+		percentReadout(v)
 	})
 	return sl
 }
@@ -520,9 +529,10 @@ func (a *app) filterControls() {
 		}
 	}
 	row := func(name, label string, v *float64, lo, hi float64) {
-		a.prefLine([]string{name}, label, func() func() ui.Element {
-			el := percentSlider(label, v, lo, hi, preview, set)
-			return func() ui.Element { return el }
+		a.prefSliderLine([]string{name}, label, func() {
+			percentReadout(v)
+		}, func() ui.Element {
+			return commitSlider(label, v, lo, hi, preview, set).Key(label).Style(style.Grow(1), style.MinWidth(0))
 		})
 	}
 	row("bright", m.ReaderBrightness(), &r.bright, 30, 100)
