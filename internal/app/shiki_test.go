@@ -1282,10 +1282,14 @@ func TestShikiRepositoryKeyChange(t *testing.T) {
 		f.changed = change
 	})
 	h.post(func() { h.a.section = sectionBrowse })
-	h.until("extension list", func() bool {
-		return h.a.browse != nil && h.a.browse.extState.loaded && len(h.a.browse.exts) == 1 && !h.a.extensionLocked()
+	// Start the install in the same callback that sees the list unlocked: a queued reload could lock it again before a posted call runs.
+	h.until("install started", func() bool {
+		if h.a.browse == nil || !h.a.browse.extState.loaded || len(h.a.browse.exts) != 1 || h.a.extensionLocked() {
+			return false
+		}
+		act(func() { h.a.changeExtension("fiction.star", extensionInstall) })()
+		return true
 	})
-	h.post(func() { h.a.changeExtension("fiction.star", extensionInstall) })
 	h.until("install failure mentioning the key change", func() bool {
 		return strings.Contains(h.a.browse.actionStatus.text(zh), zh.ErrorStoreKeyChanged())
 	})
