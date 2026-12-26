@@ -14,6 +14,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
+	"github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
 // replayHarness opens the details of an in-process Shiki work whose first unread chapter has a local copy.
@@ -502,9 +503,9 @@ func TestMarkUnreadSameChapterSerializesWithSyncOffline(t *testing.T) {
 	}
 }
 
-// blockingSaveConn embeds backend.Conn and pauses the next SaveProgress call on a barrier while forwarding all calls to the real in-process Shiki connection.
+// blockingSaveConn embeds *shiki.Session and pauses the next SaveProgress call on a barrier while forwarding all calls and optional interfaces to the real in-process Shiki connection.
 type blockingSaveConn struct {
-	backend.Conn
+	*shiki.Session
 	block   atomic.Bool
 	entered chan struct{}
 	release chan struct{}
@@ -522,7 +523,7 @@ func (c *blockingSaveConn) SaveProgress(ctx context.Context, p backend.Progress)
 			return backend.Unread{}, ctx.Err()
 		}
 	}
-	return c.Conn.SaveProgress(ctx, p)
+	return c.Session.SaveProgress(ctx, p)
 }
 
 func pickLinesForIDs(v *chapterView, ids ...int) []*chapterLine {
@@ -667,7 +668,7 @@ func TestMarkUnreadWinsOverBlockedSyncOfflineReplay(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newReplayHarness(t)
 			bc := &blockingSaveConn{
-				Conn:    h.a.conn,
+				Session: h.a.conn.(*shiki.Session),
 				entered: make(chan struct{}, 1),
 				release: make(chan struct{}),
 			}
@@ -717,7 +718,7 @@ func TestMarkUnreadWinsOverBlockedSyncOfflineReplay(t *testing.T) {
 func TestMarkReadWinsOverBlockedSyncOfflineReplay(t *testing.T) {
 	h := newReplayHarness(t)
 	bc := &blockingSaveConn{
-		Conn:    h.a.conn,
+		Session: h.a.conn.(*shiki.Session),
 		entered: make(chan struct{}, 1),
 		release: make(chan struct{}),
 	}
@@ -789,7 +790,7 @@ func TestMarkSameStateWithoutPendingSendsNoRemoteRequest(t *testing.T) {
 
 // Remote mark failures preserve retry semantics for failed writes, and canceled lock waits never leak libraryWriting in either read or unread direction.
 func TestMarkBoundaryFailureAndCancelReadAndUnread(t *testing.T) {
-	t.Run("remote failure mark read keeps changed pending and drops same", func(t *testing.T) {
+	t.Run("remote failure mark read keeps pending for both changed and same", func(t *testing.T) {
 		h := newReplayHarness(t)
 		d := h.a.detail
 		sameCh := h.chapter
@@ -809,8 +810,12 @@ func TestMarkBoundaryFailureAndCancelReadAndUnread(t *testing.T) {
 		h.until("failed mark read finished", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
 
 		p := h.a.offStore().Pending()
-		if len(p) != 1 || p[0].Chapter != changeCh {
-			t.Fatalf("pending after remote mark-read failure = %+v, want only changed chapter %d", p, changeCh)
+		got := map[int]bool{}
+		for _, item := range p {
+			got[item.Chapter] = true
+		}
+		if len(p) != 2 || !got[changeCh] || !got[sameCh] {
+			t.Fatalf("pending after remote mark-read failure = %+v, want both %d and %d retained", p, changeCh, sameCh)
 		}
 	})
 
@@ -855,4 +860,104 @@ func TestMarkBoundaryFailureAndCancelReadAndUnread(t *testing.T) {
 			t.Fatalf("pending after canceled mark read = %+v, want chapter %d retained", p, h.chapter)
 		}
 	})
+}
+
+// Marking read after keepProgress marked a chapter locally read (while the server is still unread) must write the chapter to the server before clearing the pending queue.
+func TestMarkReadAfterKeepProgressWritesServerAndClearsQueue(t *testing.T) {
+	h := newReplayHarness(t)
+	d := h.a.detail
+	sameCh := h.chapter
+	otherCh := secondChapterID(t, d, sameCh)
+
+	h.post(func() {
+		h.a.keepProgress(h.a.offStore(), progress.Write{
+			Manga:   d.m.id,
+			Chapter: sameCh,
+			Page:    3,
+			Read:    true,
+			At:      time.Now().Unix(),
+		})
+	})
+	h.until("keepProgress applied locally and queued", func() bool {
+		return d.chapters[d.indexOf(sameCh)].read && len(h.a.offStore().Pending()) == 1
+	})
+	if _, read := h.serverChapter(sameCh); read {
+		t.Fatal("precondition failed: chapter should still be unread on the server")
+	}
+
+	h.post(func() {
+		v := h.a.chapterView(d)
+		picked := pickLinesForIDs(v, sameCh, otherCh)
+		if len(picked) != 2 {
+			t.Errorf("picked %d lines, want 2", len(picked))
+			return
+		}
+		s := h.a.scopeOf(v, picked)
+		h.a.markIDs(d, s.read, true)
+	})
+	h.until("mark read finished", func() bool {
+		return !h.a.libraryWriting && h.a.inflight.Load() == 0 && d.chapters[d.indexOf(otherCh)].read
+	})
+
+	if p := h.a.offStore().Pending(); len(p) != 0 {
+		t.Fatalf("pending after mark read = %+v, want empty", p)
+	}
+	h.post(h.a.syncOffline)
+	h.until("replay finished", func() bool { return h.a.inflight.Load() == 0 })
+	for _, id := range []int{sameCh, otherCh} {
+		if _, read := h.serverChapter(id); !read {
+			t.Fatalf("chapter %d server read = false after mark read + replay, want true", id)
+		}
+	}
+}
+
+// When MarkChapters fails during mark read after keepProgress, the chapter's queued completion must stay in Pending() so a later replay still marks it read on the server.
+func TestMarkReadAfterKeepProgressFailureKeepsQueue(t *testing.T) {
+	h := newReplayHarness(t)
+	d := h.a.detail
+	sameCh := h.chapter
+	otherCh := secondChapterID(t, d, sameCh)
+
+	h.post(func() {
+		h.a.keepProgress(h.a.offStore(), progress.Write{
+			Manga:   d.m.id,
+			Chapter: sameCh,
+			Page:    3,
+			Read:    true,
+			At:      time.Now().Unix(),
+		})
+	})
+	h.until("keepProgress applied locally and queued", func() bool {
+		return d.chapters[d.indexOf(sameCh)].read && len(h.a.offStore().Pending()) == 1
+	})
+
+	h.failMark.Store(true)
+	h.post(func() {
+		v := h.a.chapterView(d)
+		picked := pickLinesForIDs(v, sameCh, otherCh)
+		if len(picked) != 2 {
+			t.Errorf("picked %d lines, want 2", len(picked))
+			return
+		}
+		s := h.a.scopeOf(v, picked)
+		h.a.markIDs(d, s.read, true)
+	})
+	h.until("failed mark read finished", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+
+	p := h.a.offStore().Pending()
+	if len(p) != 1 || p[0].Chapter != sameCh || !p[0].Read {
+		t.Fatalf("pending after failed mark read = %+v, want queued read completion for chapter %d", p, sameCh)
+	}
+	if _, read := h.serverChapter(sameCh); read {
+		t.Fatal("chapter should remain unread on server while MarkChapters failed")
+	}
+
+	h.failMark.Store(false)
+	h.post(h.a.syncOffline)
+	h.until("queued progress replayed", func() bool {
+		return len(h.a.offStore().Pending()) == 0 && h.a.inflight.Load() == 0
+	})
+	if _, read := h.serverChapter(sameCh); !read {
+		t.Fatal("chapter is still unread on server after replaying preserved queue")
+	}
 }

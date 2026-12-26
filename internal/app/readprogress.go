@@ -681,7 +681,6 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 			same = append(same, d.chapters[i].id)
 		}
 	}
-	a.unsaved.forget(same) // Already as marked: nothing to write, but a failed write must not change it later.
 	a.markChapterIDsWithSame(ids, same, read, func(err error) {
 		if a.shows(d) {
 			a.fail(a.messages().ReaderMarkFailed(errorDetail(a.messages(), err)))
@@ -696,24 +695,43 @@ func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 
 func (a *app) markChapterIDsWithSame(ids, same []int, read bool, failed func(error)) {
 	replays, store := a.replayState(), a.offStore()
+	pending := a.pendingOfflineSet()
+	var writeSame map[int]bool
+	if read {
+		for _, id := range same {
+			if pending[id] || a.unsaved.has(id) {
+				if writeSame == nil {
+					writeSame = make(map[int]bool)
+				}
+				writeSame[id] = true
+			}
+		}
+	}
 	if len(ids) == 0 {
 		if len(same) == 0 {
 			return
 		}
-		pending := a.pendingOfflineSet()
-		needWork := false
-		for _, id := range same {
-			if pending[id] || replays.pending(id) {
-				needWork = true
-				break
+		needWork := len(writeSame) > 0
+		if !needWork {
+			for _, id := range same {
+				if pending[id] || replays.pending(id) {
+					needWork = true
+					break
+				}
 			}
 		}
 		if !needWork {
+			if !read {
+				a.unsaved.forget(same) // Already unread locally: nothing to write, but a failed write must not overwrite it later.
+			}
 			return
 		}
 	}
 	if !a.startLibraryWrite() {
 		return
+	}
+	if !read && len(same) > 0 {
+		a.unsaved.forget(same) // Already unread locally: drop failed in-memory writes so resend will not overwrite it later.
 	}
 	appliedSnap := replays.snapshotApplied(same)
 	s, ctx, gen, turn := a.conn, a.sessionCtx, a.gen, a.progressLock()
@@ -725,7 +743,9 @@ func (a *app) markChapterIDsWithSame(ids, same []int, read bool, failed func(err
 		if err == nil {
 			writeIDs = ids
 			for _, id := range same {
-				if replays.savedAfter(id, appliedSnap[id]) {
+				// A chapter shown as read can lead the server solely through queued or unsaved progress:
+				// write it to the server before forgetting its offline record, and retain the queue on failure.
+				if replays.savedAfter(id, appliedSnap[id]) || writeSame[id] {
 					writeIDs = append(writeIDs, id)
 				} else {
 					sameOnly = append(sameOnly, id)
@@ -738,7 +758,7 @@ func (a *app) markChapterIDsWithSame(ids, same []int, read bool, failed func(err
 				switch {
 				case err == nil:
 					drop := writeIDs
-					if len(sameOnly) > 0 {
+					if !read && len(sameOnly) > 0 {
 						drop = append(slices.Clone(writeIDs), sameOnly...)
 					}
 					if len(drop) > 0 {
@@ -746,8 +766,8 @@ func (a *app) markChapterIDsWithSame(ids, same []int, read bool, failed func(err
 							log.Printf("Could not drop superseded offline progress: %v", ferr)
 						}
 					}
-				case len(sameOnly) > 0 && ctx.Err() == nil:
-					// Remote mark failed: keep writeIDs queued for retry, but still drop already-matching chapters.
+				case !read && len(sameOnly) > 0 && ctx.Err() == nil:
+					// Remote unread mark failed: keep writeIDs queued for retry, but still drop already-unread chapters.
 					if ferr := store.Forget(sameOnly...); ferr != nil {
 						log.Printf("Could not drop superseded offline progress: %v", ferr)
 					}

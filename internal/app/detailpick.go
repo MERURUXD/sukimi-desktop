@@ -70,7 +70,7 @@ type lineScope struct {
 	download, save               []int // Use the representative; skip rows already satisfying the operation.
 	stored                       []int // All versions with an offline copy.
 	bookmark, unbookmark         []int // Add to the representative; remove from every bookmarked version.
-	rows, unreadRows             int
+	rows, readRows, unreadRows   int
 	allBookmarked, allStored     bool
 	anyOfflineWait, extraUnreads bool
 }
@@ -156,7 +156,6 @@ func (a *app) markIDs(d *detail, ids []int, read bool) {
 			same = append(same, ch.id)
 		}
 	}
-	a.unsaved.forget(same) // Already as marked: nothing to write, but a failed write must not change it later.
 	a.markChapterIDsWithSame(change, same, read, func(err error) {
 		if a.shows(d) {
 			a.fail(a.messages().ReaderMarkFailed(errorDetail(a.messages(), err)))
