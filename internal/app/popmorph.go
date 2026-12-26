@@ -35,6 +35,8 @@ type popSource struct {
 	focusEnd func(last bool) ui.Element
 	// clipOutX expands the settled popover clip horizontally beyond the panel edges so lifted capsuleTabs lenses are not cut off.
 	clipOutX float32
+	// press lets a menu's held press move the panel.
+	press *menuPress
 }
 
 // popView holds the inputs for one morph frame.
@@ -240,6 +242,9 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			start := m.shown
 			start.stale = resumed
 			view := ui.NewSignal(start)
+			if src.press != nil {
+				src.press.mount(p, func() float32 { return clamp01(view.Get().f.ContentReveal) })
+			}
 			ui.DynamicOn(func() popLayerKey { return popLayerKeyFor(view.Get(), src) }, func(k popLayerKey) {
 				popLayers(k, view, src, radius)
 			})

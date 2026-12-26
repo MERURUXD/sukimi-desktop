@@ -191,6 +191,11 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 	c := ui.Current()
 	src.reopen = m.press
 	src.modal = true
+	press := &menuPress{
+		open:    func() bool { return m.open },
+		elastic: func() bool { return m.motion.phase == popOpen },
+	}
+	src.press = press
 	var onTab func(back bool)
 	src.onTab = func(back bool) {
 		if onTab != nil {
@@ -260,6 +265,24 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 				hiRing.Set(true)
 			} else {
 				focusItem(cur, ui.FocusOptions{FocusVisible: true})
+			}
+		}
+		press.highlight = func(k int) {
+			m.hi = k
+			hi.Set(k)
+			switch {
+			case search:
+				hiRing.Set(false)
+			case k >= 0:
+				focusItem(k, ui.FocusOptions{PreventScroll: true, NoRing: true})
+			}
+		}
+		press.choose = func(k int, at ui.Point) {
+			shown := shownOf()
+			list := getItems()
+			// A jittery repeat of the opening click can end on a neighboring row.
+			if k < len(shown) && shown[k] < len(list) && !m.repeatsOpening(c.Now(), at, true) {
+				choose(list[shown[k]])
 			}
 		}
 		enter := func() {
@@ -357,7 +380,9 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 					hiRing.Set(next >= 0)
 				}
 			})
-			menuScrollbar(ui.ScrollView().Style(s.Shrink(1)), menuPad-1).Children(func() {
+			scroll := ui.ScrollView().Style(s.Shrink(1))
+			press.rowAt = func(at ui.Point) int { return menuRowAt(itemEls, scroll, at) }
+			menuScrollbar(scroll, menuPad-1).Children(func() {
 				list := ui.Column().Role(ui.RoleMenu).Label(label).Style(s.Padding(menuPad - 1))
 				if !search {
 					list.FocusGroup(ui.Vertical)
@@ -467,6 +492,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 									clickAt, hasClick = e.Window, true
 								}
 							})
+							press.row(k, item)
 							item.OnClick(func() {
 								if !m.repeatsOpening(c.Now(), clickAt, hasClick) {
 									if i >= 0 && i < len(latestItems) {
