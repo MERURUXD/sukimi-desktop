@@ -118,3 +118,48 @@ func TestMenuHoldsItsGlassButtonStill(t *testing.T) {
 		t.Fatal("the menu did not open")
 	}
 }
+
+// Menus size themselves by their button, which is still swollen as a click opens them.
+func TestSwollenButtonKeepsItsMeasuredSize(t *testing.T) {
+	h := newButtonHarness(t, false)
+	rest := h.el.LayoutBounds()
+	h.tt.Press(rest.Center(), 0)
+	h.tt.Advance(time.Second)
+	var m popMotion
+	m.sawButton(h.el)
+	if w := glyphWidth(h.el); m.buttonH != rest.H || w != s.Px(rest.W) {
+		t.Errorf("held, the button measures %v by %.2f, want %.2f by %.2f", w, m.buttonH, rest.W, rest.H)
+	}
+}
+
+func TestFingerStillScrollsFromATappedGlassButton(t *testing.T) {
+	var el ui.Element
+	clicks := 0
+	tt := ui.NewTesterWith(func() {
+		ui.ScrollView().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100))).Children(func() {
+			ui.Box().Style(s.Height(1200), s.NoShrink(true)).Children(func() {
+				el = glassIconButton("close", "测试按钮", iconClose, 36, 12).OnClick(func() { clicks++ })
+				el.Style(s.Position(s.Absolute), s.Left(100), s.Top(250))
+			})
+		})
+	}, 400, 400, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	at := el.LayoutBounds().Center()
+	tt.FingerDown(at)
+	tt.FingerUp(at)
+	tt.Advance(time.Second)
+	if clicks != 1 {
+		t.Fatalf("the tap clicked %d times", clicks)
+	}
+	top := el.LayoutBounds().Y
+	tt.FingerDown(at)
+	for i := range 10 {
+		tt.FingerMove(ui.Point{X: at.X, Y: at.Y - float32(i+1)*12})
+		tt.Frame()
+	}
+	if got := el.LayoutBounds().Y; got > top-60 {
+		t.Errorf("a finger swiping from the button moved the page by %.0f", top-got)
+	}
+	tt.FingerCancel()
+}

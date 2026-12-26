@@ -630,7 +630,7 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 
 // glyphWidth is the width of the glyph standing in for button b. A button rebuilt during its morph has none until layout; its proxy box does.
 func glyphWidth(b ui.Element) s.Length {
-	if w := b.Bounds().W; w > 0 {
+	if w := b.LayoutBounds().W; w > 0 {
 		return s.Px(w)
 	}
 	return s.Fill

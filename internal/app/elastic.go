@@ -97,6 +97,7 @@ const (
 type buttonPress struct {
 	elasticPose
 	down, hears bool
+	finger      bool
 	pins        int // Panels attached to the button follow where it shows, so it rests while one is open.
 	at          time.Time
 	seq         int
@@ -113,6 +114,11 @@ func elasticButton(b ui.Element) {
 	bp.attach(b)
 	buttonPresses[b] = bp
 	ui.OnCleanup(func() { delete(buttonPresses, b) })
+	b.ObserveInput(func(e ui.InputEvent) {
+		if e.Kind == ui.InputPointerDown {
+			bp.finger = e.Pointer == ui.PointerTouch
+		}
+	})
 	b.OnPress(bp.press)
 }
 
@@ -129,8 +135,8 @@ func (bp *buttonPress) press(down bool) {
 	bp.down, bp.at = true, bp.c.Now()
 	bp.seq++
 	bp.lift.Set(1)
-	if !bp.hears {
-		// OnPointer keeps a finger from scrolling the page by the button, so add it only once the button is pressed.
+	if !bp.hears && !bp.finger {
+		// OnPointer keeps a finger from scrolling the page by the button, so add it only once a mouse or pen presses it.
 		bp.hears = true
 		bp.el.OnPointer(func(e ui.PointerEvent) {
 			if bp.down && e.Kind == ui.PointerMove && e.Pointer != ui.PointerTouch {

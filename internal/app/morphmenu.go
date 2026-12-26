@@ -204,7 +204,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 	}
 	popMorph(b, &m.open, &m.motion, src, menuR, func() ui.Placement { return morphPlacement(&m.motion, b, at) }, func(p ui.Element) {
 		p.Label(label).Style(
-			s.Width(func() s.Length { return s.Px(max(width(), b.Bounds().W)) }),
+			s.Width(func() s.Length { return s.Px(max(width(), b.LayoutBounds().W)) }),
 			s.MaxHeight(menuMaxH),
 		)
 		// Delete the menu on panel cleanup after contraction. With reduced motion, content may unmount before the panel.
