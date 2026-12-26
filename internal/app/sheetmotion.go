@@ -80,7 +80,10 @@ func openDialog[T *bool | *ui.Signal[bool]](open T, fn func(backdrop, panel ui.E
 	}
 	blockBrowseBar(sig.Get)
 	trackModalDialog(sig.Get)
-	ui.DialogBase(sig, fn)
+	ui.DialogBase(sig, func(backdrop, panel ui.Element) {
+		onBack(func() { sig.Set(false) })
+		fn(backdrop, panel)
+	})
 }
 
 // Attach the exit fade to backdrop so its child panel fades together with it.

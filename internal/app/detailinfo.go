@@ -1027,7 +1027,6 @@ func (a *app) forecastBasisSheet(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	openDialog(&d.forecastSheet, func(backdrop, panel ui.Element) {
-		onBack(func() { d.forecastSheet = false })
 		tk := kitTokens()
 		reveal := d.infoSheetEnter(&d.forecastSheet, backdrop, panel, sheetDim(t), nil)
 		panelGlass(panel.Style(
@@ -2270,7 +2269,6 @@ func (a *app) catchUpSheet(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	openDialog(&d.catchUpSheet, func(backdrop, panel ui.Element) {
-		onBack(func() { d.catchUpSheet = false })
 		tk := kitTokens()
 		reveal := d.infoSheetEnter(&d.catchUpSheet, backdrop, panel, sheetDim(t), nil)
 		panelGlass(panel.Style(
@@ -3345,7 +3343,6 @@ func (a *app) readingTimelineSheet(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	openDialog(&d.timelineSheet, func(backdrop, panel ui.Element) {
-		onBack(func() { d.timelineSheet = false })
 		tk := kitTokens()
 		reveal := d.infoSheetEnter(&d.timelineSheet, backdrop, panel, sheetDim(t), nil)
 		panelGlass(panel.Style(
@@ -4711,7 +4708,6 @@ func (a *app) detailBookmarksSheet(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	openDialog(&d.bookmarksSheet, func(backdrop, panel ui.Element) {
-		onBack(func() { d.bookmarksSheet = false })
 		tk := kitTokens()
 		flights := a.bookmarkFlights(d, backdrop, panel)
 		reveal := d.infoSheetEnter(&d.bookmarksSheet, backdrop, panel, sheetDim(t), flights)

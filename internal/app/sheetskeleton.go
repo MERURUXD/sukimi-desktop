@@ -72,7 +72,9 @@ func openSheet(open *bool, spec sheetSpec) {
 	openSheetOn(bridgeBool(open), spec)
 }
 
-// openSheetOn needs spec.onClose.
+// openSheetOn needs spec.onClose for the header close button. Esc, backdrop
+// click, and onBack all close via sig.Set(false) inside openDialog, so callers
+// passing *ui.Signal[bool] should intercept closure via ui.Watch(sig.Get, ...).
 func openSheetOn(sig *ui.Signal[bool], spec sheetSpec) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
