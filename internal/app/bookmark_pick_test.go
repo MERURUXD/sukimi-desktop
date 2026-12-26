@@ -93,6 +93,12 @@ func TestPickBookmarks(t *testing.T) {
 	if got := b.picks(); !slices.Equal(got, []bookmarkmedia.Key{first, third}) {
 		t.Errorf("another click left %v", got)
 	}
+	// A refresh of a list that is all there must not hold this up.
+	b.a.markBookmarkGalleryStale()
+	b.a.openBookmarkPage(false)
+	if b.a.bookmarkGallery.state != bookmarkGalleryLoading {
+		t.Fatal("no refresh is under way")
+	}
 	groups := b.a.buildBookmarkPage(h).groups
 	act(func() { b.a.pickBookmarks(h, groups[1].key) })()
 	if got := b.picks(); !slices.Equal(got, []bookmarkmedia.Key{first, third, fourth}) {
@@ -145,6 +151,14 @@ func TestPickAllLoadsRest(t *testing.T) {
 		t.Fatal("the fixture has a single part")
 	}
 	b.startPicking()
+	set := func(fail bool) { b.mu.Lock(); b.fail = fail; b.mu.Unlock() }
+	set(true)
+	b.click(zh.DetailSelectAll())
+	b.until("failure", func() bool { return b.a.bookmarkGallery.state == bookmarkGalleryFailed && b.stage(pickChoosing)() })
+	if b.settle(); len(b.picks()) != 0 {
+		t.Error("a part of the pages was picked as if it were all")
+	}
+	set(false)
 	b.click(zh.DetailSelectAll())
 	b.until("all bookmarks", b.stage(pickChoosing))
 	b.settle()

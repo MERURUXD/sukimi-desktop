@@ -127,6 +127,9 @@ func (a *app) pickBookmarks(h *history, group string) {
 		}
 	default:
 		p.stage, p.rest = pickLoading, group
+		if open {
+			a.retryBookmarkPage() // If the last attempt to load more failed.
+		}
 		a.pickLoadedBookmarks(h)
 	}
 }
@@ -149,21 +152,17 @@ func (a *app) pickLoadedBookmarks(h *history) {
 	if p == nil || p.stage != pickLoading || g == nil {
 		return
 	}
-	switch g.state {
-	case bookmarkGalleryLoading, bookmarkGalleryLoadingMore, bookmarkGalleryUnloaded:
-		return
-	case bookmarkGalleryFailed:
-		if g.errMore || len(g.raw) == 0 || g.hasMore {
+	items, open, ok := a.bookmarksIn(h, p.rest)
+	if ok && open && g.next != "" {
+		switch g.state {
+		case bookmarkGalleryFailed:
 			p.stage = pickChoosing
 			m := a.messages()
 			a.fail(m.GalleryLoadFailed(errorDetail(m, g.err)))
-			return
-		}
-	}
-	items, open, ok := a.bookmarksIn(h, p.rest)
-	if ok && open && g.next != "" {
-		if !g.stale { // Otherwise the page is about to reload the list.
-			a.loadBookmarkGallery(g.filter, true)
+		case bookmarkGalleryReady:
+			if !g.stale { // Otherwise the page is about to reload the list.
+				a.loadBookmarkGallery(g.filter, true)
+			}
 		}
 		return
 	}
