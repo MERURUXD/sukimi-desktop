@@ -64,8 +64,18 @@ func TestShikiInstallsExtensionFromFile(t *testing.T) {
 	h.tt.Frame()
 	h.until("extension list", func() bool { b := h.a.browse; return b != nil && b.extState.loaded && b.srcState.loaded })
 	h.tt.Resize(860, 700)
-	act(func() { h.a.browse.tab = 1 })()
+	// Open the tab while the list reloads: the button must come back with the list.
+	h.until("list idle", func() bool { return !h.a.extensionLocked() })
+	act(func() { h.a.browse.tab, h.a.browse.extState.loading = 1, true })()
 	h.tt.Frame()
+	if node, ok := h.tt.AccessNamed(zh.BrowseExtensionFromFile()); !ok || !node.Disabled {
+		t.Fatalf("File button during a reload: found %v, disabled %v", ok, node.Disabled)
+	}
+	act(func() { h.a.browse.extState.loading = false })()
+	h.tt.Frame()
+	if node, ok := h.tt.AccessNamed(zh.BrowseExtensionFromFile()); !ok || node.Disabled {
+		t.Fatalf("File button after a reload: found %v, disabled %v", ok, node.Disabled)
+	}
 
 	var pick []string
 	h.a.shell.openFile = func(o mygo.OpenDialogOptions) ([]string, error) {
@@ -75,7 +85,13 @@ func TestShikiInstallsExtensionFromFile(t *testing.T) {
 		return pick, nil
 	}
 	b := h.a.browse
-	h.click(zh.BrowseExtensionFromFile())
+	// A background reload of the list disables the button until it is back.
+	choose := func() {
+		t.Helper()
+		h.until("file button enabled", func() bool { return !h.a.extensionLocked() })
+		h.click(zh.BrowseExtensionFromFile())
+	}
+	choose()
 	h.until("selection cleared", func() bool { return b.extAction == "" })
 	if len(sent()) != 0 || b.actionStatus.text(zh) != "" {
 		t.Fatalf("After cancellation, sent %q and showed notice %q", sent(), b.actionStatus.text(zh))
@@ -91,7 +107,7 @@ func TestShikiInstallsExtensionFromFile(t *testing.T) {
 	}
 	f.Close()
 	pick = []string{big}
-	h.click(zh.BrowseExtensionFromFile())
+	choose()
 	h.until("file size limit notice", func() bool { return b.extAction == "" && b.actionStatus.text(zh) != "" })
 	if len(sent()) != 0 || b.actionStatus.text(zh) != zh.BrowseExtensionFileTooLarge() {
 		t.Fatalf("Uploaded %d oversized files; notice %q", len(sent()), b.actionStatus.text(zh))
@@ -102,7 +118,7 @@ func TestShikiInstallsExtensionFromFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	pick = []string{path}
-	h.click(zh.BrowseExtensionFromFile())
+	choose()
 	h.until("installed status", func() bool { return b.extAction == "" && b.actionStatus.text(zh) != zh.BrowseExtensionFileTooLarge() })
 	if got := sent(); len(got) != 1 || got[0] != "application/wasm \x00asm fictional module" {
 		t.Fatalf("Upload: %q", got)

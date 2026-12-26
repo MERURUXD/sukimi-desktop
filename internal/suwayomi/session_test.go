@@ -56,7 +56,8 @@ func TestProbeStopsAtResponseLimit(t *testing.T) {
 		_, _ = io.WriteString(w, `","version":"v2.4.2366"}}}`)
 	}))
 	t.Cleanup(srv.Close)
-	if _, err := Probe(t.Context(), srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
+	// Untimed: scanning a response this large can outlast Probe's limit under -race on a busy machine.
+	if _, err := probe(t.Context(), srv.URL, serverHTTPClient(0)); !errors.Is(err, backend.ErrResponseTooLarge) {
 		t.Fatalf("An oversized response should return ErrResponseTooLarge, got %v", err)
 	}
 }

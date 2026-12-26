@@ -192,13 +192,16 @@ func TestComponentLabCharts(t *testing.T) {
 		t.Fatalf("wanted the page to change to %q; got %q", labCharts, lab.page)
 	}
 	for _, s := range []string{
-		zh.LabChartsRating(), "8.4",
+		zh.LabChartsRating(),
 		homeModuleTitle(zh, "stats"), zh.HomeStatsBasis(),
 		homeModuleTitle(zh, "week"), homeModuleTitle(zh, "month"),
 	} {
 		if !tt.HasText(s) {
 			t.Fatalf("Charts page is missing %q", s)
 		}
+	}
+	if !tt.HasExactText("8.4") {
+		t.Fatal("Charts page is missing the score")
 	}
 	if _, ok := tt.Find(zh.TrackingYou()); !ok {
 		t.Fatalf("Rating distribution should show %q when the user has rated the title", zh.TrackingYou())
@@ -229,7 +232,8 @@ func TestComponentLabCharts(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if _, ok := tt.Find("—"); !ok || tt.HasText("8.4") {
+	// Match the score whole: the sidebar's page build time can also contain 8.4.
+	if _, ok := tt.Find("—"); !ok || tt.HasExactText("8.4") {
 		t.Fatal("Expected a dash instead of a score when there are no ratings")
 	}
 

@@ -251,8 +251,16 @@ func TestTouchBarGPUPreviewReusesBitmap(t *testing.T) {
 // Use the same staleness check as browseIntent: call pushBrowseBar first, then compare revisions.
 func (f *fakeTouchBar) tap(label string) {
 	f.h.t.Helper()
+	f.deliver(label, func() touchbar.Intent { return f.browseTap(label) }, func() {})
+}
+
+// deliver sends the intent built from the latest pushed state, rebuilding it
+// when a newer revision has made it stale. landed runs right after the intent,
+// before anything else can push another revision.
+func (f *fakeTouchBar) deliver(what string, build func() touchbar.Intent, landed func()) {
+	f.h.t.Helper()
 	for range 5 {
-		in := f.browseTap(label)
+		in := build()
 		handled, dropped := false, false
 		f.h.post(act(func() {
 			if l := f.h.a.touchBar; f.h.a.screen == screenMain && l != nil && l.browse != nil {
@@ -260,6 +268,9 @@ func (f *fakeTouchBar) tap(label string) {
 				dropped = in.Text != l.last.BrowseID
 			}
 			f.intent(in)
+			if !dropped {
+				landed()
+			}
 			handled = true
 		}))
 		f.h.until("tap delivered", func() bool { return handled })
@@ -267,7 +278,7 @@ func (f *fakeTouchBar) tap(label string) {
 			return
 		}
 	}
-	f.h.t.Fatalf("Touch Bar kept republishing controls, so %q could not be tapped", label)
+	f.h.t.Fatalf("Touch Bar kept republishing controls, so %q could not be delivered", what)
 }
 
 func (f *fakeTouchBar) browseTap(label string) touchbar.Intent {
@@ -326,21 +337,28 @@ func TestTouchBarChapterPreviewAndCommit(t *testing.T) {
 	h, f := touchBarHarness(t, "rtl")
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("return to details", func() bool { return h.a.screen == screenMain && f.last().BrowseID != "" && len(f.last().Controls) > 2 })
-	s := f.last()
-	for i, c := range s.Controls {
-		if c.Kind != "track" {
-			continue
+	var label string
+	scrub := func(kind touchbar.Kind) func() touchbar.Intent {
+		return func() touchbar.Intent {
+			s := f.last()
+			for i, c := range s.Controls {
+				if c.Kind == "track" {
+					pos := (c.Current + 1) % c.Total
+					label = c.Labels[pos]
+					return touchbar.Intent{Kind: kind, Text: s.BrowseID, Value: i, Position: pos}
+				}
+			}
+			t.Fatal("Chapter scrubber was not shown")
+			return touchbar.Intent{}
 		}
-		pos := (c.Current + 1) % c.Total
-		in := touchbar.Intent{Kind: touchbar.BrowsePreview, Text: s.BrowseID, Value: i, Position: pos}
-		f.send(in)
-		h.until("preview chapter", func() bool { return h.a.barPreview.Get() == c.Labels[pos] && h.a.barChapterID == 0 })
-		in.Kind = touchbar.Browse
-		f.send(in)
-		h.until("detail view remains open after locating the chapter", func() bool { return h.a.barPreview.Get() == "" && h.a.barChapterID != 0 && h.a.screen == screenMain })
-		return
 	}
-	t.Fatal("Chapter scrubber was not shown")
+	f.deliver("chapter preview", scrub(touchbar.BrowsePreview), func() {
+		if got := h.a.barPreview.Peek(); label == "" || got != label || h.a.barChapterID != 0 {
+			t.Errorf("preview = %q with chapter %d chosen; want %q and none", got, h.a.barChapterID, label)
+		}
+	})
+	f.deliver("chapter choice", scrub(touchbar.Browse), func() {})
+	h.until("detail view remains open after locating the chapter", func() bool { return h.a.barPreview.Get() == "" && h.a.barChapterID != 0 && h.a.screen == screenMain })
 }
 
 func barControlIndex(t *testing.T, b *browseBar, label string) int {
