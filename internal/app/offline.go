@@ -8,6 +8,7 @@ import (
 	"log"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -355,6 +356,81 @@ func (a *app) pumpOffline() {
 	})
 }
 
+const offlinePageFetchWorkers = 4
+
+type fetchedChapterPage struct {
+	idx  int
+	data []byte
+	err  error
+}
+
+// fetchAndWriteChapterPages prefetches pages within a bounded sliding window of at most
+// offlinePageFetchWorkers in-flight/buffered pages and writes them to w strictly in index order.
+// All worker goroutines exit before this function returns so the caller can safely call w.Abort.
+func fetchAndWriteChapterPages(ctx context.Context, s backend.Conn, w *offline.Writer, paths []string, step func(done, total int)) error {
+	workers := min(offlinePageFetchWorkers, len(paths))
+	fetchCtx, cancel := context.WithCancel(ctx)
+	jobs := make(chan int, workers)
+	results := make(chan fetchedChapterPage, workers)
+
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for idx := range jobs {
+				if err := fetchCtx.Err(); err != nil {
+					results <- fetchedChapterPage{idx: idx, err: err}
+					continue
+				}
+				data, err := s.Fetch(fetchCtx, paths[idx])
+				results <- fetchedChapterPage{idx: idx, data: data, err: err}
+			}
+		}()
+	}
+	defer func() {
+		cancel()
+		close(jobs)
+		wg.Wait()
+	}()
+
+	ready := make([]fetchedChapterPage, workers)
+	hasReady := make([]bool, workers)
+	nextDispatch, nextWrite := 0, 0
+	for nextDispatch < workers {
+		jobs <- nextDispatch
+		nextDispatch++
+	}
+
+	for nextWrite < len(paths) {
+		slot := nextWrite % workers
+		for !hasReady[slot] {
+			res := <-results
+			sSlot := res.idx % workers
+			ready[sSlot] = res
+			hasReady[sSlot] = true
+		}
+		res := ready[slot]
+		ready[slot] = fetchedChapterPage{}
+		hasReady[slot] = false
+
+		err := res.err
+		if err == nil {
+			err = w.Add(res.data)
+		}
+		if err != nil {
+			return offlinePageError{page: nextWrite + 1, cause: err}
+		}
+		nextWrite++
+		step(nextWrite, len(paths))
+		if nextDispatch < len(paths) {
+			jobs <- nextDispatch
+			nextDispatch++
+		}
+	}
+	return nil
+}
+
 // Cleanup after deletion, expiration, or replay can prune a work that has no saved chapters. Begin registers the writer that protects it.
 // Make room and fetch the page list first, then write the snapshot just before Begin. Save the cover only after Begin succeeds.
 func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
@@ -387,16 +463,21 @@ func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st
 			st.SaveCover(job.manga, data)
 		}
 	}
-	for i, p := range paths {
-		data, err := s.Fetch(ctx, p)
-		if err == nil {
-			err = w.Add(data)
+	if len(paths) <= 1 {
+		for i, p := range paths {
+			data, err := s.Fetch(ctx, p)
+			if err == nil {
+				err = w.Add(data)
+			}
+			if err != nil {
+				w.Abort()
+				return offlinePageError{page: i + 1, cause: err}
+			}
+			step(i+1, len(paths))
 		}
-		if err != nil {
-			w.Abort()
-			return offlinePageError{page: i + 1, cause: err}
-		}
-		step(i+1, len(paths))
+	} else if err := fetchAndWriteChapterPages(ctx, s, w, paths, step); err != nil {
+		w.Abort()
+		return err
 	}
 	if err := w.Commit(time.Now().Unix()); err != nil {
 		return err
