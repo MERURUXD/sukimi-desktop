@@ -864,15 +864,16 @@ func heroPill(key string, on func() bool, body func(hov func() bool)) ui.Element
 	b := ui.ButtonBase().Key(key).Style(
 		s.Height(36), s.MinWidth(36), s.Radius(18), s.Gap(heroPillGap), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 	)
+	elasticButton(b)
 	if on == nil {
-		tintedGlassButton(b, s.Color{})
+		glassFace(b, s.Color{})
 	} else {
 		ui.Effect(func() {
 			var tint s.Color
 			if on() {
 				tint = heroOnTint(t)
 			}
-			tintedGlassButton(b, tint)
+			glassFace(b, tint)
 		})
 	}
 	b.OnHover(hov.Set)

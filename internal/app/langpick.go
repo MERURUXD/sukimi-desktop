@@ -123,6 +123,7 @@ func langPicker(f *langFilter, def func() []string, counts func() []langCount, o
 	// Keep just the icon on the morphing trigger because the caption has no matching element in the expanded panel. Include selected languages in the accessible label.
 	b := iconPill("", iconGlobe).Label(labelOf).Style(s.Width(ctrlH), s.Height(ctrlH), s.NoShrink(true), s.Background(s.Transparent), s.BorderWidth(1), s.BorderColor(s.Transparent))
 	ground := flatGround
+	elasticButton(b)
 	ui.Effect(func() {
 		g := liquid{interactive: true, role: glassClear, ground: ground}
 		if narrowed() {

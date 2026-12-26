@@ -760,7 +760,7 @@ func (a *app) detailBarPill(d *detail, t *ui.Theme) {
 						animIcon(iconPlay, 11, iconAnimOpts{Hovered: readHov.Get, Color: k.on})
 						ui.Text(k.verb).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(k.on))
 					}).OnClick(act(click))
-					solidFace(read, k.accent, barBtn/2)
+					readFace(read, k.accent, barBtn/2)
 					a.entryAt(entryBar, read, barBtn/2)
 				}
 			})
@@ -1072,7 +1072,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 						})
 					}
 				}).OnClick(act(click))
-				solidFace(read, k.accent, 18)
+				readFace(read, k.accent, 18)
 				a.entryAt(entryHero, read, 18)
 			}
 		})

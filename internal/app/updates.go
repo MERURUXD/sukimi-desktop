@@ -1160,7 +1160,7 @@ func (a *app) updatesCheck() {
 	)
 	check.OnHover(checkHov.Set)
 	ui.Show(running, func() {
-		glassButton(check, t, false).Style(style.Background(style.Transparent))
+		glassFace(check, style.Transparent).Style(style.Background(style.Transparent))
 	})
 	ui.Show(live(func() bool { return !running() }), func() {
 		solidFace(check, t.Accent, ctrlR)

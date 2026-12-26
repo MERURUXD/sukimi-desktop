@@ -62,10 +62,12 @@ func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
 	if on {
 		tint = glassOnTint(t)
 	}
-	return tintedGlassButton(b, tint)
+	elasticButton(b)
+	return glassFace(b, tint)
 }
 
-func tintedGlassButton(b ui.Element, tint style.Color) ui.Element {
+// glassFace is the look of a glass button alone, for a material that changes. Wire elasticButton once beside it.
+func glassFace(b ui.Element, tint style.Color) ui.Element {
 	g := liquid{interactive: true, role: glassClear, tint: tint, ground: flatGround}
 	return b.Material(g).Style(style.Background(style.Transparent), style.BorderWidth(1), style.BorderColor(style.Transparent))
 }
@@ -73,7 +75,14 @@ func tintedGlassButton(b ui.Element, tint style.Color) ui.Element {
 // glassToggle is a glassButton whose material follows its on state.
 func glassToggle(b ui.Element, t *ui.Theme, on func() bool) ui.Element {
 	ground := flatGround
-	ui.Effect(func() { onFlat(ground, func() { glassButton(b, t, on()) }) })
+	elasticButton(b)
+	ui.Effect(func() {
+		tint := style.Transparent
+		if on() {
+			tint = glassOnTint(t)
+		}
+		onFlat(ground, func() { glassFace(b, tint) })
+	})
 	return b
 }
 

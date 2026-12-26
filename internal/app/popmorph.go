@@ -35,6 +35,8 @@ type popSource struct {
 	focusEnd func(last bool) ui.Element
 	// clipOutX expands the settled popover clip horizontally beyond the panel edges so lifted capsuleTabs lenses are not cut off.
 	clipOutX float32
+	// press lets a menu's held press move the panel.
+	press *menuPress
 }
 
 // popView holds the inputs for one morph frame.
@@ -113,6 +115,7 @@ func (pane *popPane) dismissNested(box ui.Rect) {
 // while content with scroll and focus state is built once and follows frames through style bindings.
 func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius float32, place func() ui.Placement, panel func(p ui.Element), body func()) {
 	ui.Show(popPlaceable(anchor, m, live(func() bool { return *open || !m.closed() })), func() {
+		ui.OnCleanup(pinButton(anchor))
 		ui.AttachTo(anchor, place(), func(p ui.Element) {
 			panel(p)
 			pane := &popPane{window: ui.Current(), motion: m, open: open, anchor: anchor}
@@ -240,6 +243,9 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			start := m.shown
 			start.stale = resumed
 			view := ui.NewSignal(start)
+			if src.press != nil {
+				src.press.mount(p, func() float32 { return clamp01(view.Get().f.ContentReveal) })
+			}
 			ui.DynamicOn(func() popLayerKey { return popLayerKeyFor(view.Get(), src) }, func(k popLayerKey) {
 				popLayers(k, view, src, radius)
 			})
@@ -624,7 +630,7 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 
 // glyphWidth is the width of the glyph standing in for button b. A button rebuilt during its morph has none until layout; its proxy box does.
 func glyphWidth(b ui.Element) s.Length {
-	if w := b.Bounds().W; w > 0 {
+	if w := b.LayoutBounds().W; w > 0 {
 		return s.Px(w)
 	}
 	return s.Fill
