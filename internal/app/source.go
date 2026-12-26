@@ -477,9 +477,9 @@ func (a *app) sourceBar(p *sourcePage) {
 	ui.Show(func() bool { return !stuck() }, func() {
 		backHov := ui.NewSignal(false)
 		back := glassButton(ui.ButtonBase().Key("source-back").Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).Style(
-			style.Position(style.Absolute), style.Left(pageLeft),
-			// Scroll this control with the header's title row.
-			style.Top(func() float32 { return shelfTop + 2 - p.list.state().Y() }),
+			style.Position(style.Absolute), style.Left(pageLeft), style.Top(shelfTop+2),
+			// Scroll this control with the header's title row without invalidating layout.
+			style.Y(func() float32 { return -p.list.state().Y() }),
 			style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center),
 			style.Opacity(p.bar.fade),
 		), ui.Untrack(c.Theme), false)

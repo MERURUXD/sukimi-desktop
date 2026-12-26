@@ -431,12 +431,85 @@ func (a *app) workSheetTitle(d *detail, m locales.Messages) string {
 	return m.WorkSources()
 }
 
+func mixHashString(h uint64, s string) uint64 {
+	h = mixHashUint64(h, uint64(len(s)))
+	for i := 0; i < len(s); i++ {
+		h = mixHashUint64(h, uint64(s[i]))
+	}
+	return h
+}
+
 func (a *app) workSourcesView(d *detail, m locales.Messages) {
 	w := d.work
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	ui.Dynamic(func() {
-		epoch.Get()
+	type workSourcesKey struct {
+		actionProblem     string
+		loadingUnchecked  bool
+		loadProblem       string
+		supported         bool
+		workID            int64
+		primaryID         int
+		currentID         int
+		activitySupported bool
+		linking           int
+		listHash          uint64
+	}
+	ui.DynamicOn(live(func() workSourcesKey {
+		k := workSourcesKey{
+			loadingUnchecked:  w.loading && !w.checked,
+			supported:         w.supported,
+			workID:            w.work.ID,
+			primaryID:         w.work.PrimaryMangaID,
+			currentID:         d.m.id,
+			activitySupported: w.activitySupported,
+			linking:           w.linking,
+		}
+		if w.actionErr != nil {
+			k.actionProblem = w.actionErr(m)
+		}
+		if w.loadErr != nil {
+			k.loadProblem = errorDetail(m, w.loadErr)
+		}
+		if k.loadingUnchecked || k.loadProblem != "" || !k.supported {
+			return k
+		}
+		var h uint64 = 14695981039346656037
+		members := workSheetMembers(w)
+		h = mixHashUint64(h, uint64(len(members)))
+		hashSummary := func(sum backend.Manga) {
+			h = mixHashUint64(h, uint64(sum.ID))
+			h = mixHashString(h, sum.Title)
+			h = mixHashString(h, sum.SourceID)
+			h = mixHashString(h, sum.SourceName)
+			h = mixHashUint64(h, uint64(sum.Chapters))
+			h = mixHashUint64(h, uint64(sum.Unread))
+			h = mixHashString(h, sum.Cover)
+			h = mixHashString(h, sum.CoverVersion)
+			if sum.Title != "" {
+				h = mixHashString(h, a.workSourceMeta(d, sum.ID, m))
+			}
+		}
+		if len(members) == 0 {
+			hashSummary(a.workCurrentSummary(d))
+		}
+		for _, sum := range members {
+			hashSummary(sum)
+		}
+		if len(members) <= 1 {
+			cands := a.workSameTitleCandidates(d)
+			h = mixHashUint64(h, uint64(len(cands)))
+			for _, cand := range cands {
+				h = mixHashUint64(h, uint64(cand.id))
+				h = mixHashString(h, cand.title)
+				h = mixHashString(h, cand.source)
+				h = mixHashString(h, cand.sourceName)
+				h = mixHashUint64(h, uint64(cand.total))
+			}
+		}
+		k.listHash = h
+		return k
+	}), func(workSourcesKey) {
 		if w.actionErr != nil {
 			problemLine(w.actionErr(m), nil)
 		}
@@ -759,15 +832,29 @@ func (a *app) workUnlinkView(d *detail, m locales.Messages) {
 func (a *app) workPickView(d *detail, m locales.Messages) {
 	w := d.work
 	ui.Text(m.WorkLastReadUnavailable()).Style(style.FontSize(fontBody), style.Margin(0, 8))
-	ui.Dynamic(func() {
-		epoch.Get()
+	ui.DynamicOn(live(func() string {
 		if w.actionErr != nil {
-			problemLine(w.actionErr(m), nil)
+			return w.actionErr(m)
+		}
+		return ""
+	}), func(msg string) {
+		if msg != "" {
+			problemLine(msg, nil)
 		}
 	})
 	workList(func() {
-		ui.Dynamic(func() {
-			epoch.Get()
+		ui.DynamicOn(live(func() uint64 {
+			var h uint64 = 14695981039346656037
+			members := workSheetMembers(w)
+			h = mixHashUint64(h, uint64(len(members)))
+			for _, sum := range members {
+				h = mixHashUint64(h, uint64(sum.ID))
+				h = mixHashString(h, sum.Title)
+				h = mixHashString(h, sum.SourceName)
+				h = mixHashString(h, sum.SourceID)
+			}
+			return h
+		}), func(uint64) {
 			for _, sum := range workSheetMembers(w) {
 				workSourceButton(sum.ID, workMemberTitle(sum, m), workSourceName(sum.SourceName, sum.SourceID), sum.Title == "", act(func() {
 					a.readWorkSource(d, sum)
@@ -1055,8 +1142,55 @@ func (a *app) loadWorkActivity(d *detail, activity *workActivity) {
 
 func (a *app) workActivityView(d *detail, m locales.Messages) {
 	w := d.work
-	ui.Dynamic(func() {
-		epoch.Get()
+	type workActivityKey struct {
+		present        bool
+		notSupported   bool
+		loading        bool
+		loaded         bool
+		cursor         string
+		statsProblem   string
+		historyProblem string
+		stats          backend.WorkReadingSummary
+		itemsHash      uint64
+	}
+	ui.DynamicOn(live(func() workActivityKey {
+		activity := w.activity
+		if activity == nil {
+			return workActivityKey{}
+		}
+		k := workActivityKey{
+			present:      true,
+			notSupported: errors.Is(activity.historyErr, backend.ErrNotSupported),
+			loading:      activity.loading,
+			loaded:       activity.loaded,
+			cursor:       activity.cursor,
+			stats:        activity.stats,
+		}
+		if activity.statsErr != nil {
+			k.statsProblem = errorDetail(m, activity.statsErr)
+		}
+		if activity.historyErr != nil {
+			k.historyProblem = errorDetail(m, activity.historyErr)
+		}
+		if k.notSupported {
+			return k
+		}
+		var h uint64 = 14695981039346656037
+		h = mixHashUint64(h, uint64(len(activity.items)))
+		for _, r := range activity.items {
+			name := r.Manga.SourceName
+			if i := slices.IndexFunc(w.members, func(sum backend.Manga) bool { return sum.ID == r.Manga.ID }); i >= 0 {
+				name = w.members[i].SourceName
+			}
+			info := joinNonEmpty(" · ", r.Manga.Title, workSourceName(name, r.Manga.SourceID), chapterDate(m, r.Chapter.LastReadAt, a.now))
+			h = mixHashUint64(h, uint64(r.Manga.ID))
+			h = mixHashUint64(h, uint64(r.Chapter.ID))
+			h = mixHashString(h, r.Chapter.Name)
+			h = mixHashString(h, info)
+		}
+		k.itemsHash = h
+		return k
+	}), func(workActivityKey) {
 		activity := w.activity
 		if activity == nil {
 			return

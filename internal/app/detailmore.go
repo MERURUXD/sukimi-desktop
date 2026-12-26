@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -35,8 +37,9 @@ func (a *app) tagRow(d *detail) {
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Gap(6), style.Margin(6, 0, 0, 0), style.Align(style.Center)).Children(func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
-			ui.Dynamic(func() {
-				epoch.Get()
+			ui.DynamicOn(live(func() string {
+				return strings.Join(a.shownTags(d.m.id, d.genres), "\x00")
+			}), func(string) {
 				for _, g := range a.shownTags(d.m.id, d.genres) {
 					g := g
 					b := ui.ButtonBase().Key("tag"+g).Label(m.DetailTagSearch(g)).Style(
