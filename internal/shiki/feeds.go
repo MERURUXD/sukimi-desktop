@@ -158,9 +158,14 @@ func (s *Session) MangaSummaries(ctx context.Context, ids []int) ([]backend.Mang
 }
 
 func (s *Session) summaries(ctx context.Context, ids []int) ([]api.MangaSummary, error) {
+	c, epoch := s.conn()
+	return s.summariesOn(ctx, c, epoch, ids)
+}
+
+func (s *Session) summariesOn(ctx context.Context, c *client.Client, epoch int, ids []int) ([]api.MangaSummary, error) {
 	var sums []api.MangaSummary
 	for chunk := range slices.Chunk(ids, api.MaxBatch) {
-		got, err := call(ctx, s, func(c *client.Client) ([]api.MangaSummary, error) { return c.MangaSummaries(ctx, ids64(chunk)...) })
+		got, err := callOn(s, c, epoch, func(c *client.Client) ([]api.MangaSummary, error) { return c.MangaSummaries(ctx, ids64(chunk)...) })
 		if err != nil {
 			return nil, err
 		}
@@ -286,11 +291,16 @@ func (s *Session) watchOnce(ctx context.Context, c *client.Client, w backend.Wat
 	// Reset the backoff only after it survives retryMax, so repeated short connections do not reload the library once a second.
 	since := time.Now()
 	missed := !*first || w.Loaded != nil && w.Loaded()
-	if !*first {
-		// Reconnects can follow a server restart or upgrade. Drop the cached API capabilities on reconnect,
-		// so subsequent calls re-probe instead of assuming features from the previous server version.
+	if !*first || missed {
 		s.mu.Lock()
-		s.capability = nil
+		if !*first {
+			// Reconnects can follow a server restart or upgrade. Drop the cached API capabilities on reconnect,
+			// so subsequent calls re-probe instead of assuming features from the previous server version.
+			s.capability = nil
+		}
+		// Drop cached download covers on reconnect or catch-up because manga cover events may have been missed.
+		s.downloadCovers = nil
+		s.downloadCoversGen++
 		s.mu.Unlock()
 	}
 	w.Live(true)
@@ -330,8 +340,11 @@ func (s *Session) follow(ctx context.Context, events <-chan api.Event, w backend
 			w.Job(jobOf(running))
 			continue
 		}
-		if ch, ok := changeOf(ev); ok && w.Changed != nil {
-			w.Changed(ch)
+		if ch, ok := changeOf(ev); ok {
+			s.invalidateDownloadCovers(ch)
+			if w.Changed != nil {
+				w.Changed(ch)
+			}
 		}
 	}
 	return nil

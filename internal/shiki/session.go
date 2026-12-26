@@ -182,11 +182,18 @@ type Session struct {
 	names map[int64]string
 
 	capability *apiCapability
+	// downloadCovers caches mangaID -> cover URL for DownloadQueue within the current sign-in epoch,
+	// bounded by downloadCoverCacheCap and invalidated on SignOut, SSE reconnect, and manga change events.
+	downloadCovers      map[int]string
+	downloadCoversEpoch int
+	downloadCoversGen   uint64
 	// readingCtx bounds in-flight ReadingTimeline calls (probe and request)
 	// to the current sign-in epoch. SignOut and ChangePassword cancel and replace it.
 	readingCtx    context.Context
 	cancelReading context.CancelFunc
 }
+
+const downloadCoverCacheCap = 2048
 
 // NewSession connects to remote Shiki. A non-nil onSignedOut runs in a background goroutine when an authenticated session first becomes invalid, not on explicit SignOut.
 func NewSession(base string, auth backend.AuthKind, store backend.TokenStore, onSignedOut func()) *Session {
@@ -396,6 +403,9 @@ func (s *Session) SignOut() error {
 	cancelReading := s.resetReadingCtxLocked()
 	s.epoch++
 	s.c, s.user, s.admin, s.lost = s.newClient(s.epoch), 0, false, false
+	s.downloadCovers = nil
+	s.downloadCoversEpoch = s.epoch
+	s.downloadCoversGen++
 	err := s.store.Clear()
 	s.mu.Unlock()
 	cancelReading()
@@ -422,4 +432,20 @@ func (s *Session) CurrentUser(ctx context.Context) (int, error) {
 		return 0, backend.ErrAccountUnknown
 	}
 	return int(u.ID), nil
+}
+
+func (s *Session) invalidateDownloadCovers(ch backend.Change) {
+	if !ch.AllManga && len(ch.Manga) == 0 {
+		return
+	}
+	s.mu.Lock()
+	s.downloadCoversGen++
+	if ch.AllManga {
+		s.downloadCovers = nil
+	} else {
+		for _, id := range ch.Manga {
+			delete(s.downloadCovers, id)
+		}
+	}
+	s.mu.Unlock()
 }
