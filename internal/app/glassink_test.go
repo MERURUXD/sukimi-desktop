@@ -454,6 +454,8 @@ func TestRegularGlassGlyphAccessibilityFallback(t *testing.T) {
 					if !ok {
 						t.Fatal("Could not find the accessibility fallback icon")
 					}
+					// Judge the glass around the icon, inside its lit edge.
+					r = ui.Rect{X: r.X + 6, Y: r.Y + 6, W: r.W - 12, H: r.H - 12}
 					base := cropDIP(tt, 180, r.X, r.Y, r.W, r.H)
 					visible.Set(true)
 					tt.Frame()

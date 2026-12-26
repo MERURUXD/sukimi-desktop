@@ -1033,7 +1033,7 @@ func (a *app) offlineWorkView(d *detail) {
 						style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Margin(14, 0, 0, 0), style.AlignSelf(style.Start), style.Align(style.Center),
 					)
 					readBtn.OnHover(readHov.Set)
-					solidFace(readBtn, accent, 18)
+					readFace(readBtn, accent, 18)
 					readBtn.Children(func() {
 						animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: on})
 						ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))

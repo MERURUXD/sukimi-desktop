@@ -69,6 +69,7 @@ func TestGlassButtonQuickClickShows(t *testing.T) {
 	if most < buttonSwell/2 || h.clicks != 1 {
 		t.Errorf("a quick click swelled the button by %.1f in %d clicks", most, h.clicks)
 	}
+	h.tt.MoveTo(ui.Point{X: 20, Y: 20}) // Under the pointer it would stay a little swollen.
 	h.tt.Advance(2 * time.Second)
 	if got := h.el.Bounds(); !rectNear(got, rest, 0.1) {
 		t.Errorf("the button stays at %v, want %v", got, rest)

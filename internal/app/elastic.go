@@ -89,6 +89,7 @@ const (
 	buttonSwell    = 6
 	buttonSwellMax = 0.14
 	buttonPullMax  = 12
+	buttonHover    = 0.5 // Share of the held swelling under a resting pointer.
 	// A quick click still swells this long before it springs back, or it would show nothing.
 	buttonTapRise = 130 * time.Millisecond
 )
@@ -97,6 +98,7 @@ const (
 type buttonPress struct {
 	elasticPose
 	down, hears bool
+	over        bool
 	finger      bool
 	pins        int // Panels attached to the button follow where it shows, so it rests while one is open.
 	at          time.Time
@@ -148,6 +150,26 @@ func (bp *buttonPress) press(down bool) {
 	}
 }
 
+// hover follows the pointer over the button. The material reports it, as callers set their own OnHover.
+func (bp *buttonPress) hover(over bool) {
+	if bp.over == over {
+		return
+	}
+	bp.over = over
+	// A press and its short rise after a click settle by themselves.
+	if !bp.down && bp.c.Now().Sub(bp.at) >= buttonTapRise {
+		bp.settle()
+	}
+}
+
+// settle returns the button to rest, which is a little swollen under the pointer.
+func (bp *buttonPress) settle() {
+	bp.elasticPose.settle()
+	if bp.over && !bp.finger && bp.pins == 0 && !kitPrefs().ReduceMotion {
+		bp.lift.Set(buttonHover)
+	}
+}
+
 func (bp *buttonPress) release() {
 	bp.down = false
 	bp.x.Set(0)
@@ -177,5 +199,14 @@ func pinButton(b ui.Element) func() {
 	bp.lift.Jump(0)
 	bp.x.Jump(0)
 	bp.y.Jump(0)
-	return func() { bp.pins-- }
+	return func() {
+		bp.pins--
+		if bp.over {
+			bp.c.Post(func() {
+				if bp.pins == 0 && !bp.down && bp.el.Valid() {
+					bp.settle()
+				}
+			})
+		}
+	}
 }
