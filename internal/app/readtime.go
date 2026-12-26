@@ -19,6 +19,9 @@ const (
 	readTimeBatchSize = 200
 	// readTimeFetchWorkers bounds concurrent ReadingSamples batch RPCs.
 	readTimeFetchWorkers = 4
+	// readTimeMaxExtraIDs caps non-baseline incremental manga entries retained
+	// in readTimeStore so long browsing sessions stay bounded in memory.
+	readTimeMaxExtraIDs = 64
 	// detailChapterIndexThreshold switches multi-source chapter lookups from linear
 	// scan to a lazy per-member map once a source exceeds this many chapters.
 	detailChapterIndexThreshold = 32
@@ -62,10 +65,21 @@ type readTimeStore struct {
 	sampled       map[int]struct{}
 	inFlight      map[int]struct{}
 	deltaInFlight bool
+	cancel        context.CancelFunc
+	pendingExtra  []int
+	extraOrder    []int
 	workOnlyCache workOnlySnapCache
 }
 
+func (st *readTimeStore) cancelInFlight() {
+	if st.cancel != nil {
+		st.cancel()
+		st.cancel = nil
+	}
+}
+
 func (a *app) resetReadTime() {
+	a.readTime.cancelInFlight()
 	a.readTime = readTimeStore{}
 }
 
@@ -96,9 +110,11 @@ func (a *app) ensureReadTime(extraIDs ...int) {
 	}
 	st := &a.readTime
 	if _, ok := a.conn.(backend.ReadingSamples); !ok {
+		st.cancelInFlight()
 		st.state = readTimeUnsupported
 		st.index, st.samples, st.err, st.stale = nil, nil, nil, false
 		st.sampled, st.inFlight, st.deltaInFlight = nil, nil, false
+		st.pendingExtra, st.extraOrder = nil, nil
 		return
 	}
 	switch st.state {
@@ -108,11 +124,20 @@ func (a *app) ensureReadTime(extraIDs ...int) {
 		if coversAllIDs(st.inFlight, extraIDs) {
 			return
 		}
-		if st.deltaInFlight && coversAllIDs(st.sampled, extraIDs) {
+		if st.deltaInFlight {
+			if coversAllIDs(st.sampled, extraIDs) {
+				st.extraOrder = touchExtraOrder(st.extraOrder, extraIDs)
+				return
+			}
+		} else {
+			if missing := missingFromSet(st.inFlight, extraIDs); len(missing) > 0 {
+				st.pendingExtra = mergeUniqueIDs(st.pendingExtra, missing)
+			}
 			return
 		}
 	case readTimeReady, readTimeEmpty:
 		if !st.stale && coversAllIDs(st.sampled, extraIDs) {
+			st.extraOrder = touchExtraOrder(st.extraOrder, extraIDs)
 			return
 		}
 	}
@@ -125,6 +150,7 @@ func (a *app) retryReadTime(extraIDs ...int) {
 	if a.readTime.state == readTimeUnsupported {
 		return
 	}
+	a.readTime.pendingExtra = nil
 	a.loadReadTime(extraIDs...)
 }
 
@@ -137,10 +163,12 @@ func (a *app) loadReadTime(extraIDs ...int) {
 	st := &a.readTime
 	s, ok := a.conn.(backend.ReadingSamples)
 	if !ok {
+		st.cancelInFlight()
 		st.seq++
 		st.state = readTimeUnsupported
 		st.index, st.samples, st.err, st.stale = nil, nil, nil, false
 		st.sampled, st.inFlight, st.deltaInFlight = nil, nil, false
+		st.pendingExtra, st.extraOrder = nil, nil
 		return
 	}
 
@@ -154,9 +182,11 @@ func (a *app) loadReadTime(extraIDs ...int) {
 			deltaIDs = mergeUniqueIDs(idSlice(st.inFlight), deltaIDs)
 		}
 		if len(deltaIDs) > 0 {
+			st.cancelInFlight()
 			st.seq++
 			gen, seq, startRev := a.gen, st.seq, st.rev
-			ctx := a.sessionCtx
+			ctx, cancel := context.WithCancel(a.sessionCtx)
+			st.cancel = cancel
 			st.state = readTimeLoading
 			st.err = nil
 			st.deltaInFlight = true
@@ -164,6 +194,7 @@ func (a *app) loadReadTime(extraIDs ...int) {
 			reqIDs := slices.Clone(deltaIDs)
 			baseSamples := slices.Clone(st.samples)
 			a.later(func() func() {
+				defer cancel()
 				got, err := fetchReadingSamples(ctx, s, reqIDs)
 				var (
 					merged []readspeed.Sample
@@ -185,12 +216,14 @@ func (a *app) loadReadTime(extraIDs ...int) {
 						return
 					}
 					cur := &a.readTime
+					cur.cancel = nil
 					cur.inFlight = nil
 					cur.deltaInFlight = false
 					switch {
 					case errors.Is(err, backend.ErrNotSupported):
 						cur.state = readTimeUnsupported
 						cur.index, cur.samples, cur.sampled = nil, nil, nil
+						cur.pendingExtra, cur.extraOrder = nil, nil
 						cur.err, cur.stale = nil, false
 					case errors.Is(err, context.Canceled):
 						// Preserve the existing baseline index; only mark stale.
@@ -199,10 +232,9 @@ func (a *app) loadReadTime(extraIDs ...int) {
 					case err != nil:
 						cur.state = readTimeFailed
 						cur.index, cur.samples, cur.sampled = nil, nil, nil
+						cur.pendingExtra, cur.extraOrder = nil, nil
 						cur.err, cur.stale = err, true
 					default:
-						cur.samples = merged
-						cur.index = idx
 						if cur.sampled == nil {
 							cur.sampled = make(map[int]struct{}, len(reqIDs))
 						}
@@ -211,6 +243,14 @@ func (a *app) loadReadTime(extraIDs ...int) {
 								cur.sampled[id] = struct{}{}
 							}
 						}
+						cur.extraOrder = appendExtraOrder(cur.extraOrder, reqIDs)
+						if evicted := a.evictExtraReadTimeIDs(cur); len(evicted) > 0 {
+							merged = filterSamplesOut(merged, evicted)
+							idx = readspeed.NewIndex(merged)
+							state = stateForSamples(merged)
+						}
+						cur.samples = merged
+						cur.index = idx
 						cur.err = nil
 						cur.state = state
 						cur.stale = cur.rev != startRev
@@ -226,9 +266,14 @@ func (a *app) loadReadTime(extraIDs ...int) {
 	if st.state == readTimeLoading && len(st.inFlight) > 0 {
 		carried = idSlice(st.inFlight)
 	}
+	if len(st.pendingExtra) > 0 {
+		carried = mergeUniqueIDs(carried, st.pendingExtra)
+		st.pendingExtra = nil
+	}
 	ids := a.readTimeCandidateIDs(mergeUniqueIDs(carried, extraIDs))
 	rl, _ := a.conn.(backend.ReadingLog)
 	if len(ids) == 0 && rl == nil {
+		st.cancelInFlight()
 		st.seq++
 		st.state = readTimeEmpty
 		st.index = readspeed.NewIndex(nil)
@@ -238,18 +283,24 @@ func (a *app) loadReadTime(extraIDs ...int) {
 		st.sampled = nil
 		st.inFlight = nil
 		st.deltaInFlight = false
+		st.pendingExtra = nil
+		st.extraOrder = nil
 		return
 	}
+	st.cancelInFlight()
 	st.seq++
 	gen, seq, startRev := a.gen, st.seq, st.rev
-	ctx := a.sessionCtx
+	ctx, cancel := context.WithCancel(a.sessionCtx)
+	st.cancel = cancel
 	st.state = readTimeLoading
 	st.err = nil
 	st.deltaInFlight = false
 	st.inFlight = idSet(ids)
+	st.pendingExtra = nil
 
 	baseIDs := slices.Clone(ids)
 	a.later(func() func() {
+		defer cancel()
 		reqIDs := baseIDs
 		var logErr error
 		if rl != nil {
@@ -293,29 +344,38 @@ func (a *app) loadReadTime(extraIDs ...int) {
 				return
 			}
 			cur := &a.readTime
+			cur.cancel = nil
 			cur.inFlight = nil
 			cur.deltaInFlight = false
+			pending := cur.pendingExtra
+			cur.pendingExtra = nil
 			switch {
 			case errors.Is(err, backend.ErrNotSupported):
 				cur.state = readTimeUnsupported
-				cur.index, cur.samples, cur.sampled = nil, nil, nil
+				cur.index, cur.samples, cur.sampled, cur.extraOrder = nil, nil, nil, nil
 				cur.err, cur.stale = nil, false
 			case errors.Is(err, context.Canceled):
 				cur.state = readTimeUnloaded
-				cur.index, cur.samples, cur.sampled = nil, nil, nil
+				cur.index, cur.samples, cur.sampled, cur.extraOrder = nil, nil, nil, nil
 				cur.err, cur.stale = nil, true
 			case err != nil:
 				cur.state = readTimeFailed
-				cur.index, cur.samples, cur.sampled = nil, nil, nil
+				cur.index, cur.samples, cur.sampled, cur.extraOrder = nil, nil, nil, nil
 				cur.err, cur.stale = err, true
 			default:
 				cur.samples = out
 				cur.index = idx
 				cur.sampled = sampled
+				cur.extraOrder = nil
 				cur.err = nil
 				cur.state = state
 				// Keep stale when ReadingLog failed so dropped recent titles refresh later.
 				cur.stale = cur.rev != startRev || logErr != nil
+				if len(pending) > 0 && !cur.stale {
+					if missing := missingFromSet(cur.sampled, pending); len(missing) > 0 {
+						a.ensureReadTime(missing...)
+					}
+				}
 			}
 		}
 	})
@@ -881,4 +941,101 @@ func coversAllIDs(set map[int]struct{}, ids []int) bool {
 		}
 	}
 	return true
+}
+
+func (a *app) liveDetailIDSet() map[int]struct{} {
+	details := a.liveDetails()
+	if len(details) == 0 {
+		return nil
+	}
+	var active map[int]struct{}
+	add := func(id int) {
+		if id <= 0 {
+			return
+		}
+		if active == nil {
+			active = make(map[int]struct{}, len(details))
+		}
+		active[id] = struct{}{}
+	}
+	for _, d := range details {
+		if d.m != nil {
+			add(d.m.id)
+		}
+		if d.work != nil {
+			for _, id := range d.work.work.MangaIDs {
+				add(id)
+			}
+		}
+	}
+	return active
+}
+
+func appendExtraOrder(order []int, ids []int) []int {
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		if idx := slices.Index(order, id); idx >= 0 {
+			order = append(order[:idx], order[idx+1:]...)
+		}
+		order = append(order, id)
+	}
+	return order
+}
+
+func touchExtraOrder(order []int, ids []int) []int {
+	if len(order) == 0 || len(ids) == 0 {
+		return order
+	}
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		if idx := slices.Index(order, id); idx >= 0 && idx < len(order)-1 {
+			order = append(order[:idx], order[idx+1:]...)
+			order = append(order, id)
+		}
+	}
+	return order
+}
+
+func (a *app) evictExtraReadTimeIDs(st *readTimeStore) map[int]struct{} {
+	if len(st.extraOrder) <= readTimeMaxExtraIDs {
+		return nil
+	}
+	active := a.liveDetailIDSet()
+	excess := len(st.extraOrder) - readTimeMaxExtraIDs
+	var evicted map[int]struct{}
+	kept := st.extraOrder[:0]
+	for _, id := range st.extraOrder {
+		if excess > 0 {
+			if _, isActive := active[id]; !isActive {
+				if evicted == nil {
+					evicted = make(map[int]struct{}, excess)
+				}
+				evicted[id] = struct{}{}
+				delete(st.sampled, id)
+				excess--
+				continue
+			}
+		}
+		kept = append(kept, id)
+	}
+	clear(st.extraOrder[len(kept):])
+	st.extraOrder = kept
+	return evicted
+}
+
+func filterSamplesOut(samples []readspeed.Sample, drop map[int]struct{}) []readspeed.Sample {
+	if len(samples) == 0 || len(drop) == 0 {
+		return samples
+	}
+	out := make([]readspeed.Sample, 0, len(samples))
+	for _, s := range samples {
+		if _, ok := drop[s.Manga]; !ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }

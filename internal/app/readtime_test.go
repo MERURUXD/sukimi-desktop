@@ -722,7 +722,7 @@ func TestReadTimeReadingLogErrors(t *testing.T) {
 }
 
 func TestReadTimeCarryDeltaAndChunking(t *testing.T) {
-	// M10a: Superseding full load carries extraA when ensureReadTime(extraB) runs mid-flight.
+	// M10a: Superseding full load carries extraA when loadReadTime(extraB) runs mid-flight.
 	t.Run("superseding full load carries pending ids", func(t *testing.T) {
 		a, posted := newReadTimeTestApp()
 		defer a.stop()
@@ -748,7 +748,7 @@ func TestReadTimeCarryDeltaAndChunking(t *testing.T) {
 
 		a.ensureReadTime(101)
 		<-firstEntered
-		a.ensureReadTime(202)
+		a.loadReadTime(202)
 		cb2 := waitPosted(t, posted)
 		cb2()
 		close(releaseFirst)
@@ -844,4 +844,430 @@ func TestReadTimeCarryDeltaAndChunking(t *testing.T) {
 			t.Fatalf("ReadingLog calls = %d, want 1", conn.logCalls.Load())
 		}
 	})
+}
+
+func TestReadTimeFullLoadQueuesExtraAndCapsConcurrency(t *testing.T) {
+	a, posted := newReadTimeTestApp()
+	defer a.stop()
+
+	const libraryCount = 450
+	for i := 1; i <= libraryCount; i++ {
+		a.mangas = append(a.mangas, &manga{id: i, unread: 1, total: 5})
+	}
+
+	var (
+		inFlight        atomic.Int32
+		peakConcurrent  atomic.Int32
+		totalReqIDs     atomic.Int64
+		canceledCalls   atomic.Int32
+		firstBatchReady = make(chan struct{})
+		firstOnce       sync.Once
+		mu              sync.Mutex
+		reqs            [][]int
+	)
+
+	conn := &fakeReadTimeConn{
+		logFn: func(ctx context.Context, _ backend.ReadingLogQuery) (backend.Page[backend.ReadingEntry], error) {
+			select {
+			case <-time.After(10 * time.Millisecond):
+				return backend.Page[backend.ReadingEntry]{}, nil
+			case <-ctx.Done():
+				canceledCalls.Add(1)
+				return backend.Page[backend.ReadingEntry]{}, ctx.Err()
+			}
+		},
+		samplesFn: func(ctx context.Context, ids []int) ([]backend.ReadingSample, error) {
+			cur := inFlight.Add(1)
+			defer inFlight.Add(-1)
+			for {
+				prev := peakConcurrent.Load()
+				if cur <= prev || peakConcurrent.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			totalReqIDs.Add(int64(len(ids)))
+			mu.Lock()
+			reqs = append(reqs, slices.Clone(ids))
+			mu.Unlock()
+			firstOnce.Do(func() { close(firstBatchReady) })
+
+			select {
+			case <-time.After(30 * time.Millisecond):
+			case <-ctx.Done():
+				canceledCalls.Add(1)
+				return nil, ctx.Err()
+			}
+
+			out := make([]backend.ReadingSample, 0, len(ids))
+			for _, id := range ids {
+				if id == 1 || id >= 10000 {
+					out = append(out, sampleBatch(id, readspeed.Paged, 20*time.Second, 20)...)
+				}
+			}
+			return out, nil
+		},
+	}
+	a.conn = conn
+
+	// Start initial full load (450 library works -> 3 batches).
+	a.ensureReadTime()
+	select {
+	case <-firstBatchReady:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for initial ReadingSamples batch")
+	}
+
+	// Simulate rapid detail opens of 8 unsampled non-library titles while full load is in flight.
+	extraIDs := []int{10001, 10002, 10003, 10004, 10005, 10006, 10007, 10008}
+	for _, id := range extraIDs {
+		a.ensureReadTime(id)
+	}
+
+	// Drain all posted UI callbacks until the store settles.
+	callbacks := 0
+	discarded := 0
+	deadline := time.After(5 * time.Second)
+	for {
+		var idle <-chan time.Time
+		if a.readTime.state == readTimeReady && inFlight.Load() == 0 {
+			idle = time.After(50 * time.Millisecond)
+		}
+		select {
+		case fn := <-posted:
+			callbacks++
+			seqBefore := a.readTime.seq
+			stateBefore := a.readTime.state
+			fn()
+			if a.readTime.seq == seqBefore && a.readTime.state == stateBefore && stateBefore == readTimeLoading {
+				discarded++
+			}
+		case <-idle:
+			goto done
+		case <-deadline:
+			t.Fatalf("timed out draining callbacks (callbacks=%d state=%v)", callbacks, a.readTime.state)
+		}
+	}
+done:
+	t.Logf("metrics: logCalls=%d samplesCalls=%d peakConcurrent=%d totalReqIDs=%d canceled=%d callbacks=%d discarded=%d",
+		conn.logCalls.Load(), conn.samplesCalls.Load(), peakConcurrent.Load(), totalReqIDs.Load(), canceledCalls.Load(), callbacks, discarded)
+
+	if got := conn.logCalls.Load(); got != 1 {
+		t.Errorf("ReadingLog calls = %d, want 1", got)
+	}
+	if got := peakConcurrent.Load(); got > readTimeFetchWorkers {
+		t.Errorf("peak concurrent ReadingSamples RPCs = %d, exceeds readTimeFetchWorkers (%d)", got, readTimeFetchWorkers)
+	}
+	// 3 batches for 450 library works + 1 merged delta batch for the 8 queued non-library works = 4 calls.
+	if got := conn.samplesCalls.Load(); got != 4 {
+		t.Errorf("ReadingSamples calls = %d, want 4 (3 full batches + 1 merged delta)", got)
+	}
+	for _, id := range extraIDs {
+		if _, ok := a.readTime.sampled[id]; !ok {
+			t.Errorf("queued extra ID %d missing from sampled set", id)
+		}
+		if snap, ok := a.readTimeSnapshot([]int{id}, readspeed.Paged); !ok || !snap.HasPace {
+			t.Errorf("extra ID %d snapshot not ready: (%+v, %v)", id, snap, ok)
+		}
+	}
+}
+
+func TestReadTimeCancelSupersedingDeltaAndReset(t *testing.T) {
+	t.Run("superseding delta cancels previous delta ctx and merges ids", func(t *testing.T) {
+		a, posted := newReadTimeTestApp()
+		defer a.stop()
+		a.mangas = []*manga{{id: 1, unread: 1, total: 5}}
+
+		firstDeltaStarted := make(chan struct{})
+		firstDeltaCanceled := make(chan struct{})
+		var deltaCall atomic.Int32
+		var mu sync.Mutex
+		var deltaReqs [][]int
+
+		a.conn = &fakeReadTimeConn{
+			samplesFn: func(ctx context.Context, ids []int) ([]backend.ReadingSample, error) {
+				if slices.Contains(ids, 1) {
+					return sampleBatch(1, readspeed.Paged, 30*time.Second, 20), nil
+				}
+				mu.Lock()
+				deltaReqs = append(deltaReqs, slices.Clone(ids))
+				mu.Unlock()
+				if deltaCall.Add(1) == 1 {
+					close(firstDeltaStarted)
+					select {
+					case <-ctx.Done():
+						close(firstDeltaCanceled)
+						return nil, ctx.Err()
+					case <-time.After(3 * time.Second):
+						return sampleBatch(ids[0], readspeed.Paged, 20*time.Second, 20), nil
+					}
+				}
+				var out []backend.ReadingSample
+				for _, id := range ids {
+					out = append(out, sampleBatch(id, readspeed.Paged, 15*time.Second, 20)...)
+				}
+				return out, nil
+			},
+		}
+
+		// Initial full load.
+		a.ensureReadTime()
+		waitPosted(t, posted)()
+
+		// Start delta 1 for non-library ID 5001.
+		a.ensureReadTime(5001)
+		select {
+		case <-firstDeltaStarted:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for first delta to start")
+		}
+
+		// Supersede with non-library ID 5002 -> must cancel delta 1's ctx and merge [5001, 5002].
+		a.ensureReadTime(5002)
+		select {
+		case <-firstDeltaCanceled:
+		case <-time.After(3 * time.Second):
+			t.Fatal("superseded delta request ctx was not canceled")
+		}
+
+		// Drain both callbacks (canceled delta 1 + completed delta 2).
+		waitPosted(t, posted)()
+		waitPosted(t, posted)()
+
+		mu.Lock()
+		gotReqs := slices.Clone(deltaReqs)
+		mu.Unlock()
+		if len(gotReqs) != 2 {
+			t.Fatalf("delta requests = %v, want 2 calls", gotReqs)
+		}
+		if !slices.Contains(gotReqs[1], 5001) || !slices.Contains(gotReqs[1], 5002) {
+			t.Fatalf("merged delta request = %v, want both 5001 and 5002", gotReqs[1])
+		}
+		if a.readTime.state != readTimeReady {
+			t.Fatalf("state = %v, want readTimeReady", a.readTime.state)
+		}
+	})
+
+	t.Run("resetReadTime cancels in-flight full load and clears pendingExtra", func(t *testing.T) {
+		a, posted := newReadTimeTestApp()
+		defer a.stop()
+		a.mangas = []*manga{{id: 1, unread: 1, total: 5}}
+
+		started := make(chan struct{})
+		canceled := make(chan struct{})
+		var startOnce, cancelOnce sync.Once
+		a.conn = &fakeReadTimeConn{
+			samplesFn: func(ctx context.Context, _ []int) ([]backend.ReadingSample, error) {
+				startOnce.Do(func() { close(started) })
+				select {
+				case <-ctx.Done():
+					cancelOnce.Do(func() { close(canceled) })
+					return nil, ctx.Err()
+				case <-time.After(3 * time.Second):
+					return sampleBatch(1, readspeed.Paged, 30*time.Second, 20), nil
+				}
+			},
+		}
+
+		a.ensureReadTime()
+		select {
+		case <-started:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for full load to start")
+		}
+		a.ensureReadTime(9001)
+		a.resetReadTime()
+
+		select {
+		case <-canceled:
+		case <-time.After(3 * time.Second):
+			t.Fatal("resetReadTime did not cancel in-flight ctx")
+		}
+		waitPosted(t, posted)()
+		if a.readTime.state != readTimeUnloaded {
+			t.Fatalf("state = %v, want readTimeUnloaded", a.readTime.state)
+		}
+	})
+
+	t.Run("failed full load clears pendingExtra without auto-retry", func(t *testing.T) {
+		a, posted := newReadTimeTestApp()
+		defer a.stop()
+		a.mangas = []*manga{{id: 1, unread: 1, total: 5}}
+
+		started := make(chan struct{})
+		release := make(chan struct{})
+		var calls atomic.Int32
+		conn := &fakeReadTimeConn{
+			samplesFn: func(_ context.Context, _ []int) ([]backend.ReadingSample, error) {
+				if calls.Add(1) == 1 {
+					close(started)
+					<-release
+					return nil, errors.New("boom")
+				}
+				return sampleBatch(1, readspeed.Paged, 20*time.Second, 20), nil
+			},
+		}
+		a.conn = conn
+
+		a.ensureReadTime()
+		select {
+		case <-started:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for full load to start")
+		}
+		a.ensureReadTime(9002)
+		close(release)
+		waitPosted(t, posted)()
+
+		if a.readTime.state != readTimeFailed {
+			t.Fatalf("state = %v, want readTimeFailed", a.readTime.state)
+		}
+		if got := conn.samplesCalls.Load(); got != 1 {
+			t.Fatalf("failed full load should not auto-trigger pending delta, got %d calls", got)
+		}
+		if len(a.readTime.pendingExtra) != 0 {
+			t.Fatalf("pendingExtra = %v, want empty after failure", a.readTime.pendingExtra)
+		}
+	})
+
+	t.Run("retryReadTime mid-flight cancels old ctx and clears pendingExtra", func(t *testing.T) {
+		a, posted := newReadTimeTestApp()
+		defer a.stop()
+		a.mangas = []*manga{{id: 1, unread: 1, total: 5}}
+
+		started := make(chan struct{})
+		canceled := make(chan struct{})
+		var calls atomic.Int32
+		var mu sync.Mutex
+		var reqs [][]int
+		a.conn = &fakeReadTimeConn{
+			samplesFn: func(ctx context.Context, ids []int) ([]backend.ReadingSample, error) {
+				mu.Lock()
+				reqs = append(reqs, slices.Clone(ids))
+				mu.Unlock()
+				if calls.Add(1) == 1 {
+					close(started)
+					select {
+					case <-ctx.Done():
+						close(canceled)
+						return nil, ctx.Err()
+					case <-time.After(3 * time.Second):
+						return sampleBatch(1, readspeed.Paged, 30*time.Second, 20), nil
+					}
+				}
+				return sampleBatch(1, readspeed.Paged, 15*time.Second, 20), nil
+			},
+		}
+
+		a.ensureReadTime()
+		select {
+		case <-started:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for full load to start")
+		}
+		a.ensureReadTime(9003)
+		a.retryReadTime()
+
+		select {
+		case <-canceled:
+		case <-time.After(3 * time.Second):
+			t.Fatal("retryReadTime did not cancel in-flight ctx")
+		}
+		waitPosted(t, posted)()
+		waitPosted(t, posted)()
+
+		if a.readTime.state != readTimeReady {
+			t.Fatalf("state = %v, want readTimeReady", a.readTime.state)
+		}
+		if len(a.readTime.pendingExtra) != 0 {
+			t.Fatalf("pendingExtra = %v, want empty after retryReadTime", a.readTime.pendingExtra)
+		}
+		mu.Lock()
+		second := slices.Clone(reqs[1])
+		mu.Unlock()
+		if slices.Contains(second, 9003) {
+			t.Fatalf("retryReadTime should not carry cleared pendingExtra 9003: got %v", second)
+		}
+	})
+}
+
+func TestReadTimeExtraCacheCapAndStaleConvergence(t *testing.T) {
+	a, posted := newReadTimeTestApp()
+	defer a.stop()
+
+	const baseCount = 20
+	for i := 1; i <= baseCount; i++ {
+		a.mangas = append(a.mangas, &manga{id: i, unread: 1, total: 5})
+	}
+
+	conn := &fakeReadTimeConn{
+		samplesFn: func(_ context.Context, ids []int) ([]backend.ReadingSample, error) {
+			out := make([]backend.ReadingSample, 0, len(ids)*2)
+			for _, id := range ids {
+				out = append(out,
+					backend.ReadingSample{Manga: id, Session: readspeed.SessionID(readspeed.Paged), Active: 200 * time.Second, Pages: 10, PageCount: 20},
+					backend.ReadingSample{Manga: id, Session: readspeed.SessionID(readspeed.Paged), Active: 200 * time.Second, Pages: 10, PageCount: 20},
+				)
+			}
+			return out, nil
+		},
+	}
+	a.conn = conn
+
+	// Baseline full load.
+	a.ensureReadTime()
+	waitPosted(t, posted)()
+	if len(a.readTime.sampled) != baseCount {
+		t.Fatalf("baseline sampled = %d, want %d", len(a.readTime.sampled), baseCount)
+	}
+
+	// Open an active multi-source non-library detail (members 20001 and 20002) first,
+	// so it is the oldest extra entry and must NOT be evicted while open.
+	a.detail = &detail{
+		m: &manga{id: 20001},
+		work: &workDetail{
+			work: backend.Work{ID: 77, MangaIDs: []int{20001, 20002}},
+		},
+	}
+	a.ensureReadTime(20001, 20002)
+	waitPosted(t, posted)()
+
+	// Load 100 more sequential non-library titles.
+	for i := 1; i <= 100; i++ {
+		a.ensureReadTime(30000 + i)
+		waitPosted(t, posted)()
+	}
+
+	t.Logf("after 102 non-library delta loads: sampled=%d samples=%d extraOrder=%d",
+		len(a.readTime.sampled), len(a.readTime.samples), len(a.readTime.extraOrder))
+
+	if len(a.readTime.extraOrder) > readTimeMaxExtraIDs {
+		t.Errorf("extraOrder grew to %d, want <= %d", len(a.readTime.extraOrder), readTimeMaxExtraIDs)
+	}
+	if len(a.readTime.sampled) > baseCount+readTimeMaxExtraIDs {
+		t.Errorf("sampled grew to %d, want <= %d (base %d + cap %d)", len(a.readTime.sampled), baseCount+readTimeMaxExtraIDs, baseCount, readTimeMaxExtraIDs)
+	}
+	if len(a.readTime.samples) > (baseCount+readTimeMaxExtraIDs)*2 {
+		t.Errorf("samples slice grew to %d, want <= %d", len(a.readTime.samples), (baseCount+readTimeMaxExtraIDs)*2)
+	}
+	// Active multi-source detail members must still be present despite being the oldest extra entries.
+	for _, activeID := range []int{20001, 20002} {
+		if _, ok := a.readTime.sampled[activeID]; !ok {
+			t.Errorf("active detail member %d was evicted", activeID)
+		}
+	}
+
+	// Close the detail, mark stale, and refresh -> cache must converge back to baseline only.
+	a.detail = nil
+	a.markReadTimeStale()
+	a.ensureReadTime()
+	waitPosted(t, posted)()
+	if len(a.readTime.extraOrder) != 0 {
+		t.Errorf("after stale full refresh, extraOrder = %d, want 0", len(a.readTime.extraOrder))
+	}
+	if len(a.readTime.sampled) != baseCount {
+		t.Errorf("after stale full refresh, sampled = %d, want baseline %d", len(a.readTime.sampled), baseCount)
+	}
+	if len(a.readTime.samples) != baseCount*2 {
+		t.Errorf("after stale full refresh, samples = %d, want baseline %d", len(a.readTime.samples), baseCount*2)
+	}
 }
