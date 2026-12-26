@@ -232,6 +232,10 @@ type bookmarkGallery struct {
 	// thumbnail arrives. wide is what the grid goes by. It follows sizes only on the way in, see arrangeBookmarkSpreads,
 	// so that a page never takes another room while it shows.
 	sizes, wide map[bookmarkmedia.Key]bool
+	// paired tells which pages are half of a split spread. They are wide only while the reader joins those.
+	paired      map[bookmarkmedia.Key]bool
+	spreads     map[bookmarkmedia.Key]*bookmarkSpread
+	spreadSlots chan struct{}
 
 	removeOps int
 
@@ -308,6 +312,7 @@ type bookmarkGalleryFetchResult struct {
 	meta       map[int]bookmarkMangaMeta
 	metaFailed map[int]bool
 	sizes      map[bookmarkmedia.Key]bool
+	paired     map[bookmarkmedia.Key]bool
 	next       string
 	err        error
 }
@@ -521,6 +526,7 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 		atLeast = len(g.raw)
 	}
 	media, _ := a.bookmarkMediaStore()
+	mates := a.bookmarkMateStore()
 	sizes := maps.Clone(g.sizes)
 	if sizes == nil {
 		sizes = map[bookmarkmedia.Key]bool{}
@@ -531,6 +537,7 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 		res := fetchBookmarkGalleryBatch(reqCtx, conn, filter, cursor, seenSnapshot, knownMeta, !more, atLeast)
 		if res.err == nil {
 			res.sizes = widePages(reqCtx, media, res.items, sizes)
+			res.paired = pairedPages(mates, res.items)
 		}
 		return func() {
 			if gen != a.gen || g != a.bookmarkGallery || seq != g.seq {
@@ -596,12 +603,15 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 				g.sizes = map[bookmarkmedia.Key]bool{}
 			}
 			maps.Copy(g.sizes, res.sizes)
-			wide := map[bookmarkmedia.Key]bool{}
+			for key := range res.paired {
+				if _, known := g.paired[key]; !known {
+					a.pairBookmark(key, true)
+				}
+			}
+			wide := a.bookmarkRooms()
 			for key := range g.seen {
 				if _, had := before[key]; had && a.bookmarksOpen() {
 					wide[key] = g.wide[key] // Pages on screen keep the room they have.
-				} else {
-					wide[key] = g.sizes[key]
 				}
 			}
 			g.wide = wide
@@ -708,6 +718,24 @@ func fetchBookmarkGalleryBatch(
 		metaFailed: metaFailed,
 		next:       next,
 	}
+}
+
+// pairedPages tells for which items the other half of a spread is stored. A half stored for the page after next counts
+// too; comparing the pages, once they show, settles that.
+func pairedPages(mates *bookmarkmedia.Store, items []backend.PageBookmark) map[bookmarkmedia.Key]bool {
+	if mates == nil {
+		return nil
+	}
+	out := map[bookmarkmedia.Key]bool{}
+	for _, it := range items {
+		key := bookmarkKeyOf(it)
+		for _, by := range []int{-1, 1} {
+			if _, ok := mates.Lookup(bookmarkNeighbor(key, by)); ok {
+				out[key] = true
+			}
+		}
+	}
+	return out
 }
 
 // widePages adds the pages of items kept on this device to known, with whether they are wider than tall.
