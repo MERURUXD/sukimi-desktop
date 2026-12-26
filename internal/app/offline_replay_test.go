@@ -5,11 +5,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/MERURUXD/shiki/shikitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 )
@@ -498,4 +500,359 @@ func TestMarkUnreadSameChapterSerializesWithSyncOffline(t *testing.T) {
 	if page, read := h.server(); page != 0 || read {
 		t.Fatalf("server state after concurrent replay = (page=%d, read=%v), want (page=0, read=false)", page, read)
 	}
+}
+
+// blockingSaveConn embeds backend.Conn and pauses the next SaveProgress call on a barrier while forwarding all calls to the real in-process Shiki connection.
+type blockingSaveConn struct {
+	backend.Conn
+	block   atomic.Bool
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (c *blockingSaveConn) SaveProgress(ctx context.Context, p backend.Progress) (backend.Unread, error) {
+	if c.block.CompareAndSwap(true, false) {
+		select {
+		case c.entered <- struct{}{}:
+		default:
+		}
+		select {
+		case <-c.release:
+		case <-ctx.Done():
+			return backend.Unread{}, ctx.Err()
+		}
+	}
+	return c.Conn.SaveProgress(ctx, p)
+}
+
+func pickLinesForIDs(v *chapterView, ids ...int) []*chapterLine {
+	want := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	var picked []*chapterLine
+	for _, l := range v.chapterLines() {
+		for _, loc := range l.versions {
+			if want[loc.ch().id] {
+				picked = append(picked, l)
+				break
+			}
+		}
+	}
+	return picked
+}
+
+func secondChapterID(t *testing.T, d *detail, exclude int) int {
+	t.Helper()
+	for _, c := range d.chapters {
+		if c.id != exclude {
+			return c.id
+		}
+	}
+	t.Fatal("expected a second chapter in the fake work")
+	return 0
+}
+
+// Mixed multi-select via chapterView -> scopeOf -> markUnread -> markIDs must include chapters whose server snapshot is unread but that have queued offline completion.
+func TestMarkUnreadMixedSelectionViaScopeOf(t *testing.T) {
+	h := newReplayHarness(t)
+	d := h.a.detail
+	sameCh := h.chapter
+	changeCh := secondChapterID(t, d, sameCh)
+
+	h.storeCopy(changeCh)
+	h.post(func() { h.a.markChapterIDs([]int{changeCh}, true, func(err error) { t.Error(err) }) })
+	h.until("changed chapter marked read", func() bool {
+		return !h.a.libraryWriting && h.a.inflight.Load() == 0 && d.chapters[d.indexOf(changeCh)].read
+	})
+
+	h.queueChapter(sameCh, offline.Progress{Page: 3, Read: true, At: time.Now().Unix()})
+
+	done := false
+	h.post(func() {
+		v := h.a.chapterView(d)
+		picked := pickLinesForIDs(v, changeCh, sameCh)
+		if len(picked) != 2 {
+			t.Errorf("picked %d lines, want 2", len(picked))
+			return
+		}
+		s := h.a.scopeOf(v, picked)
+		h.a.markUnread(d, s, func() { done = true })
+	})
+	h.until("mixed selection markUnread finished", func() bool {
+		return done && !h.a.libraryWriting && h.a.inflight.Load() == 0
+	})
+	if p := h.a.offStore().Pending(); len(p) != 0 {
+		t.Fatalf("superseded progress is still queued after scopeOf->markUnread: %+v", p)
+	}
+	h.post(h.a.syncOffline)
+	h.until("replay finished", func() bool { return h.a.inflight.Load() == 0 })
+	h.settle()
+	for _, id := range []int{changeCh, sameCh} {
+		if page, read := h.serverChapter(id); page != 0 || read {
+			t.Fatalf("chapter %d server state = (page=%d, read=%v), want (page=0, read=false)", id, page, read)
+		}
+		c := d.chapters[d.indexOf(id)]
+		if c.lastPage != 0 || c.read {
+			t.Fatalf("chapter %d cached state = (lastPage=%d, read=%v), want (lastPage=0, read=false)", id, c.lastPage, c.read)
+		}
+	}
+}
+
+// Mixed multi-select mark-read via chapterView -> scopeOf -> markIDs must drop queued offline progress on already-read chapters without breaking single-row context menus.
+func TestMarkReadMixedSelectionViaScopeOf(t *testing.T) {
+	h := newReplayHarness(t)
+	d := h.a.detail
+	sameCh := h.chapter
+	changeCh := secondChapterID(t, d, sameCh)
+
+	h.storeCopy(changeCh)
+	h.post(func() { h.a.markChapterIDs([]int{sameCh}, true, func(err error) { t.Error(err) }) })
+	h.until("same chapter marked read", func() bool {
+		return !h.a.libraryWriting && h.a.inflight.Load() == 0 && d.chapters[d.indexOf(sameCh)].read
+	})
+
+	h.queueChapter(sameCh, offline.Progress{Page: 2, Read: false, At: time.Now().Unix()})
+
+	h.post(func() {
+		v := h.a.chapterView(d)
+		// Single-row context menu on an already-read chapter with pending progress must still offer Mark Unread.
+		single := pickLinesForIDs(v, sameCh)
+		if len(single) != 1 {
+			t.Errorf("single line count = %d, want 1", len(single))
+			return
+		}
+		items := h.a.lineMenuItems(d, single[0].key, h.a.messages())
+		if len(items) == 0 || items[0].label != h.a.messages().DetailMarkUnread() {
+			t.Errorf("context menu first item = %q, want %q", items[0].label, h.a.messages().DetailMarkUnread())
+		}
+		picked := pickLinesForIDs(v, changeCh, sameCh)
+		if len(picked) != 2 {
+			t.Errorf("picked %d lines, want 2", len(picked))
+			return
+		}
+		s := h.a.scopeOf(v, picked)
+		h.a.markIDs(d, s.read, true)
+	})
+	h.until("mixed selection markRead finished", func() bool {
+		return !h.a.libraryWriting && h.a.inflight.Load() == 0 && d.chapters[d.indexOf(changeCh)].read
+	})
+	if p := h.a.offStore().Pending(); len(p) != 0 {
+		t.Fatalf("superseded progress is still queued after scopeOf->markRead: %+v", p)
+	}
+	h.post(h.a.syncOffline)
+	h.until("replay finished", func() bool { return h.a.inflight.Load() == 0 })
+	h.settle()
+	for _, id := range []int{changeCh, sameCh} {
+		if _, read := h.serverChapter(id); !read {
+			t.Fatalf("chapter %d server read = false, want true", id)
+		}
+		if c := d.chapters[d.indexOf(id)]; !c.read {
+			t.Fatalf("chapter %d cached read = false, want true", id)
+		}
+	}
+}
+
+// When syncOffline already holds progressLock and is blocked inside SaveProgress, a later explicit mark unread must win on server, local cache, and pending queue.
+func TestMarkUnreadWinsOverBlockedSyncOfflineReplay(t *testing.T) {
+	for name, trigger := range map[string]func(h *replayHarness){
+		"markChapters": func(h *replayHarness) {
+			d := h.a.detail
+			h.a.markChapters(d, []int{d.indexOf(h.chapter)}, false)
+		},
+		"markIDs": func(h *replayHarness) {
+			h.a.markIDs(h.a.detail, []int{h.chapter}, false)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newReplayHarness(t)
+			bc := &blockingSaveConn{
+				Conn:    h.a.conn,
+				entered: make(chan struct{}, 1),
+				release: make(chan struct{}),
+			}
+			var releaseOnce sync.Once
+			release := func() { releaseOnce.Do(func() { close(bc.release) }) }
+			t.Cleanup(release)
+
+			h.post(func() { h.a.conn = bc })
+			h.settle()
+			h.queue(offline.Progress{Page: 3, Read: true, At: time.Now().Unix()})
+
+			bc.block.Store(true)
+			h.post(h.a.syncOffline)
+			h.until("syncOffline entered SaveProgress", func() bool { return len(bc.entered) > 0 })
+
+			// UI snapshot is still page 0 / unread while syncOffline holds progressLock in SaveProgress.
+			d := h.a.detail
+			if c := d.chapters[d.indexOf(h.chapter)]; c.read || c.lastPage != 0 {
+				t.Fatalf("unexpected UI snapshot before mark: (page=%d, read=%v)", c.lastPage, c.read)
+			}
+
+			h.post(func() { trigger(h) })
+			h.until("explicit mark queued waiting for progressLock", func() bool {
+				return h.a.inflight.Load() >= 2
+			})
+
+			release()
+			h.until("replay and explicit mark finished", func() bool {
+				return !h.a.libraryWriting && h.a.inflight.Load() == 0
+			})
+			h.settle()
+
+			if p := h.a.offStore().Pending(); len(p) != 0 {
+				t.Fatalf("pending after reverse race = %+v, want empty", p)
+			}
+			if page, read := h.server(); page != 0 || read {
+				t.Fatalf("server state after reverse race = (page=%d, read=%v), want (page=0, read=false)", page, read)
+			}
+			if c := d.chapters[d.indexOf(h.chapter)]; c.lastPage != 0 || c.read {
+				t.Fatalf("cached state after reverse race = (lastPage=%d, read=%v), want (lastPage=0, read=false)", c.lastPage, c.read)
+			}
+		})
+	}
+}
+
+// When syncOffline holds progressLock inside a partial-page SaveProgress, a later explicit mark read must win on server, local cache, and pending queue.
+func TestMarkReadWinsOverBlockedSyncOfflineReplay(t *testing.T) {
+	h := newReplayHarness(t)
+	bc := &blockingSaveConn{
+		Conn:    h.a.conn,
+		entered: make(chan struct{}, 1),
+		release: make(chan struct{}),
+	}
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(bc.release) }) }
+	t.Cleanup(release)
+
+	h.post(func() { h.a.conn = bc })
+	h.settle()
+	h.queue(offline.Progress{Page: 2, Read: false, At: time.Now().Unix()})
+
+	bc.block.Store(true)
+	h.post(h.a.syncOffline)
+	h.until("syncOffline entered SaveProgress", func() bool { return len(bc.entered) > 0 })
+
+	d := h.a.detail
+	h.post(func() { h.a.markIDs(d, []int{h.chapter}, true) })
+	h.until("explicit mark read queued waiting for progressLock", func() bool {
+		return h.a.libraryWriting && h.a.inflight.Load() >= 2
+	})
+
+	release()
+	h.until("replay and explicit mark read finished", func() bool {
+		return !h.a.libraryWriting && h.a.inflight.Load() == 0
+	})
+	h.settle()
+
+	if p := h.a.offStore().Pending(); len(p) != 0 {
+		t.Fatalf("pending after mark read reverse race = %+v, want empty", p)
+	}
+	if _, read := h.server(); !read {
+		t.Fatal("server state after mark read reverse race is unread, want read")
+	}
+	if c := d.chapters[d.indexOf(h.chapter)]; !c.read {
+		t.Fatal("cached state after mark read reverse race is unread, want read")
+	}
+}
+
+// Ordinary same-state marks with no pending progress and no replay contention must not send redundant remote MarkChapters requests.
+func TestMarkSameStateWithoutPendingSendsNoRemoteRequest(t *testing.T) {
+	for _, read := range []bool{false, true} {
+		name := "unread"
+		if read {
+			name = "read"
+		}
+		t.Run(name, func(t *testing.T) {
+			h := newReplayHarness(t)
+			d := h.a.detail
+			if read {
+				h.post(func() { h.a.markChapterIDs([]int{h.chapter}, true, func(err error) { t.Error(err) }) })
+				h.until("chapter marked read", func() bool {
+					return !h.a.libraryWriting && h.a.inflight.Load() == 0 && d.chapters[d.indexOf(h.chapter)].read
+				})
+			}
+			h.markRequests.Store(0)
+			h.post(func() {
+				h.a.markChapters(d, []int{d.indexOf(h.chapter)}, read)
+				h.a.markIDs(d, []int{h.chapter}, read)
+			})
+			h.until("ordinary same-state mark idle", func() bool {
+				return !h.a.libraryWriting && h.a.inflight.Load() == 0
+			})
+			if got := h.markRequests.Load(); got != 0 {
+				t.Fatalf("remote MarkChapters requests = %d, want 0 for ordinary same-state %s mark", got, name)
+			}
+		})
+	}
+}
+
+// Remote mark failures preserve retry semantics for failed writes, and canceled lock waits never leak libraryWriting in either read or unread direction.
+func TestMarkBoundaryFailureAndCancelReadAndUnread(t *testing.T) {
+	t.Run("remote failure mark read keeps changed pending and drops same", func(t *testing.T) {
+		h := newReplayHarness(t)
+		d := h.a.detail
+		sameCh := h.chapter
+		changeCh := secondChapterID(t, d, sameCh)
+
+		h.storeCopy(changeCh)
+		h.post(func() { h.a.markChapterIDs([]int{sameCh}, true, func(err error) { t.Error(err) }) })
+		h.until("same chapter marked read", func() bool {
+			return !h.a.libraryWriting && h.a.inflight.Load() == 0 && d.chapters[d.indexOf(sameCh)].read
+		})
+		now := time.Now().Unix()
+		h.queueChapter(sameCh, offline.Progress{Page: 2, Read: false, At: now})
+		h.queueChapter(changeCh, offline.Progress{Page: 1, Read: false, At: now})
+
+		h.failMark.Store(true)
+		h.post(func() { h.a.markIDs(d, []int{changeCh, sameCh}, true) })
+		h.until("failed mark read finished", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+
+		p := h.a.offStore().Pending()
+		if len(p) != 1 || p[0].Chapter != changeCh {
+			t.Fatalf("pending after remote mark-read failure = %+v, want only changed chapter %d", p, changeCh)
+		}
+	})
+
+	t.Run("cancel during lock wait for pure same-state unread does not leak libraryWriting", func(t *testing.T) {
+		h := newReplayHarness(t)
+		d := h.a.detail
+		h.queue(offline.Progress{Page: 3, Read: true, At: time.Now().Unix()})
+
+		turn := h.a.progressLock()
+		if err := turn.take(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { turn.release() })
+
+		h.post(func() { h.a.markIDs(d, []int{h.chapter}, false) })
+		h.until("mark queued waiting on lock", func() bool { return h.a.inflight.Load() > 0 })
+		h.a.stopSession()
+		h.until("canceled mark finished", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+
+		if p := h.a.offStore().Pending(); len(p) != 1 || p[0].Chapter != h.chapter {
+			t.Fatalf("pending after canceled turn = %+v, want chapter %d retained", p, h.chapter)
+		}
+	})
+
+	t.Run("cancel during lock wait for mark read does not leak libraryWriting", func(t *testing.T) {
+		h := newReplayHarness(t)
+		d := h.a.detail
+		h.queue(offline.Progress{Page: 1, Read: false, At: time.Now().Unix()})
+
+		turn := h.a.progressLock()
+		if err := turn.take(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { turn.release() })
+
+		h.post(func() { h.a.markIDs(d, []int{h.chapter}, true) })
+		h.until("libraryWriting acquired for mark read", func() bool { return h.a.libraryWriting })
+		h.a.stopSession()
+		h.until("canceled mark read finished", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+
+		if p := h.a.offStore().Pending(); len(p) != 1 || p[0].Chapter != h.chapter {
+			t.Fatalf("pending after canceled mark read = %+v, want chapter %d retained", p, h.chapter)
+		}
+	})
 }
