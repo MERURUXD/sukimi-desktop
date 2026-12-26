@@ -389,7 +389,7 @@ func (a *app) browseView() {
 			list := ui.List(rowsMemo.Get, func(r browseListRow) browseRowKey { return r.key }, func(r browseListRow, _ ui.ListRow) {
 				switch r.kind {
 				case 0:
-					ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+					ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 0, 0)), style.Gap(14)).Children(func() {
 						pageTitle(m.BrowseTitle(), "")
 						ui.DynamicOn(live(func() loadErrKey {
 							state, hasStale := b.tabLoadState()
@@ -424,7 +424,7 @@ func (a *app) browseView() {
 						noSrcLang bool
 						admin     bool
 					}
-					ui.Column().Style(style.Padding(40, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
+					ui.Column().Style(style.Padding(a.pagePad(40, shelfRight, 64, 0)), style.Align(style.Center), style.Gap(12)).Children(func() {
 						ui.DynamicOn(live(func() footKey {
 							state, hasStale := b.tabLoadState()
 							switch {
@@ -492,15 +492,15 @@ func (a *app) browseView() {
 								}
 							}
 							title := browseGroupTitle(m, k.group)
-							sectionHead(title, strconv.Itoa(k.count), right).Label(title).Style(style.Padding(26, shelfRight, 6, pageLeft+10))
+							sectionHead(title, strconv.Itoa(k.count), right).Label(title).Style(style.Padding(a.pagePad(26, shelfRight, 6, 10)))
 						case 2:
 							s := k.src
-							ui.Column().Style(style.Padding(0, shelfRight, 2, pageLeft)).Children(func() {
+							ui.Column().Style(style.Padding(a.pagePad(0, shelfRight, 2, 0))).Children(func() {
 								a.sourceRow(m, b, &s)
 							})
 						case 3:
 							e := k.ext
-							ui.Column().Style(style.Padding(0, shelfRight, 2, pageLeft)).Children(func() {
+							ui.Column().Style(style.Padding(a.pagePad(0, shelfRight, 2, 0))).Children(func() {
 								a.extRow(m, &e)
 							})
 						}

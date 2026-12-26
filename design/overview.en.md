@@ -25,7 +25,8 @@ apply. Update the guidelines and related checks once a design is settled.
   the glass limits its own tone to keep that ink readable. Small glass
   controls carry a soft lit edge, never a drawn border. Leave room for native window controls. Draw the top-edge fade
   and optional blur above page content and below the sidebar, window buttons,
-  and floating bars.
+  and floating bars. The sidebar folds to a rail of icons that keep their
+  places. Take page margins from `a.pageLeft()` and `a.sideRoom()`, which follow it.
 - **Keep copy useful.** Use action labels that say what happens. Add help text
   for input format, scope, exceptions, or consequences rather than repeating
   the label. Give icon-only controls accessible names and tooltips. Keep

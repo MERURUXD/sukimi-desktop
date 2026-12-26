@@ -2045,7 +2045,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				})
 			})
 		})
-		swiped = a.backHint(0, leave, func() *detail { return r.d })
+		swiped = a.backHint(noSide, leave, func() *detail { return r.d })
 		// Keep the chapter-choice panel independent of toolbar auto-hide.
 		a.routeSheet(r)
 	})

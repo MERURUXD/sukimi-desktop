@@ -109,7 +109,7 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 		}
 	}
 	ui.Column().Key("pin" + src.id).Style(style.Padding(0, 0, 18, 0)).Children(func() {
-		ui.Row().Style(style.Height(32), style.Gap(10), style.Align(style.Center), style.Padding(0, shelfRight, 0, pageLeft+10)).Children(func() {
+		ui.Row().Style(style.Height(32), style.Gap(10), style.Align(style.Center), style.Padding(a.pagePad(0, shelfRight, 0, 10))).Children(func() {
 			a.iconTile(src.icon, src.name, 24, 6)
 			name := ui.Text(src.name).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 			a.zoomingName(src.id, zoomRow, name, fontTitle, float32(style.Bold))
@@ -151,13 +151,13 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 		ui.DynamicOn(modeOf, func(md mode) {
 			switch md {
 			case pinFailed:
-				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, shelfRight, 12, pageLeft)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(a.pagePad(10, shelfRight, 12, 0))).Children(func() {
 					ui.Box().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(stripCoverH)).Children(func() {
 						problemLine(r.err(m), func() { a.loadPinRow(b, src, r) })
 					})
 				})
 			case pinEmpty:
-				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, shelfRight, 12, pageLeft)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(a.pagePad(10, shelfRight, 12, 0))).Children(func() {
 					ui.Box().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(stripCoverH)).Children(func() {
 						emptyBlock(m.BrowseSourceEmpty(), "")
 					})

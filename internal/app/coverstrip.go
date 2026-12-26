@@ -49,13 +49,13 @@ func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 		track := ui.Row().Label(label).Style(
 			style.Overflow(style.ScrollX), style.Gap(stripTileGap), style.Align(style.Start),
 			// Leave vertical room for hover lift and shadows so the scroll container does not clip them.
-			style.Padding(10, shelfRight, 12, pageLeft),
+			style.Padding(a.pagePad(10, shelfRight, 12, 0)),
 		)
 		// Hide the horizontal scrollbar so it cannot draw under the sidebar. Mouse users can use the arrows or Shift-wheel.
 		track.TrackScroll(scroll).Scrollbars(false)
 		track.Children(tiles)
 		step := func(dir float32) {
-			w := wrapSize.Get().Width - pageLeft - shelfRight
+			w := wrapSize.Get().Width - a.pageLeft() - shelfRight
 			x := max(0, min(scroll.X()+dir*max(w*0.8, stripTileW), scroll.MaxX()))
 			if a.reduceMotion {
 				scroll.ScrollTo(x, 0)
@@ -75,7 +75,7 @@ func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 				btn.OnClick(act(func() { step(dir) }))
 			})
 		}
-		arrow("prev", iconBack, m.BrowsePinRowBack(name), style.Left(pageLeft-ctrlH/2), func() bool { return scroll.X() > 1 }, -1)
+		arrow("prev", iconBack, m.BrowsePinRowBack(name), style.Left(func() float32 { return a.pageLeft() - ctrlH/2 }), func() bool { return scroll.X() > 1 }, -1)
 		arrow("next", iconChevronRight, m.BrowsePinRowMore(name), style.Right(20), func() bool { return scroll.X() < scroll.MaxX()-1 }, 1)
 	})
 }

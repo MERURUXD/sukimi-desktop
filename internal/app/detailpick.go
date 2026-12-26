@@ -341,7 +341,7 @@ func (a *app) chapterPickBar(d *detail, w float32) {
 		actionLabels = append(actionLabels, localLabel)
 	}
 	a.raiseFloor(20 + barH)
-	detailPickBar(&d.pickRoll, w, 760, len(picked), status, allPicked, func() {
+	detailPickBar(a.sideRoom, &d.pickRoll, w, 760, len(picked), status, allPicked, func() {
 		d.picked = map[int]bool{}
 		if !allPicked {
 			for _, l := range lines {

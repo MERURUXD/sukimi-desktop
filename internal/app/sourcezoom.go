@@ -187,7 +187,7 @@ func (a *app) startSourceZoom(p *sourcePage, enter bool) {
 		}
 		for i, o := range pin.items {
 			j := slices.IndexFunc(p.items, func(m *manga) bool { return m.id == o.id })
-			if j < 0 || !a.browse.onScreen(pin.tileAt(i)) {
+			if j < 0 || !a.besideSidebar(pin.tileAt(a.pageLeft(), i)) {
 				continue
 			}
 			m := p.items[j]
@@ -198,7 +198,7 @@ func (a *app) startSourceZoom(p *sourcePage, enter bool) {
 			from := end.at()
 			if cv := old.cover(m.id); cv != nil {
 				from = cv.cur
-			} else if !a.browse.onScreen(from.r) {
+			} else if !a.besideSidebar(from.r) {
 				continue
 			}
 			z.covers = append(z.covers, &zoomCover{m: m, badges: end.badges, from: from, cur: from, alpha: 1})
@@ -209,8 +209,8 @@ func (a *app) startSourceZoom(p *sourcePage, enter bool) {
 
 // tileAt is where the strip shows cover i. Only the horizontal place is real: it answers whether scrolling has moved the
 // cover out of view, also while the strip is not mounted.
-func (r *pinRow) tileAt(i int) ui.Rect {
-	return ui.Rect{X: pageLeft + float32(i)*(stripTileW+stripTileGap) - r.state().X(), W: stripTileW, H: stripCoverH}
+func (r *pinRow) tileAt(left float32, i int) ui.Rect {
+	return ui.Rect{X: left + float32(i)*(stripTileW+stripTileGap) - r.state().X(), W: stripTileW, H: stripCoverH}
 }
 
 // riseWithZoom brings in a card of the page being entered from below, each row after the one above it, unless its cover
@@ -227,9 +227,10 @@ func (a *app) riseWithZoom(card ui.Element, m *manga, row int) {
 	rise(card, since, zoomRowDelay+time.Duration(max(row-1, 0))*zoomRowStagger, zoomRowRise)
 }
 
-// onScreen reports whether any of r shows beside the sidebar.
-func (b *browse) onScreen(r ui.Rect) bool {
-	return r.W > 0 && r.X+r.W > sideRoom && r.X < b.win.Width && r.Y+r.H > 0 && r.Y < b.win.Height
+// besideSidebar reports whether any of r shows beside the sidebar.
+func (a *app) besideSidebar(r ui.Rect) bool {
+	b := a.browse
+	return r.W > 0 && r.X+r.W > a.sideRoom() && r.X < b.win.Width && r.Y+r.H > 0 && r.Y < b.win.Height
 }
 
 func (a *app) sourceZoomView() {

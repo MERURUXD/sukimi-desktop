@@ -40,8 +40,9 @@ type shell struct {
 	keepAwake     func() (release func())
 	setFullScreen func(bool)
 	fullScreen    func() bool
-	touchBar      touchBarHost // Nil when no Touch Bar is available.
-	swipesBack    func() bool  // Whether a two-finger swipe goes back now; nil where the platform has no such gesture.
+	windowLights  func(alpha float32) // Fades the macOS window buttons; nil elsewhere.
+	touchBar      touchBarHost        // Nil when no Touch Bar is available.
+	swipesBack    func() bool         // Whether a two-finger swipe goes back now; nil where the platform has no such gesture.
 }
 
 func run(fn func()) {

@@ -223,7 +223,7 @@ func (a *app) homeView() {
 			}
 		})
 		p.viewport.Children(func() {
-			ui.Column().Style(style.Padding(shelfTop, shelfRight, homeBottom, pageLeft)).Children(func() {
+			ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, homeBottom, 0))).Children(func() {
 				a.homeTitle()
 				ui.Dynamic(func() {
 					epoch.Get()
@@ -234,7 +234,7 @@ func (a *app) homeView() {
 					if bw <= 0 {
 						bw = winSize.Get().Width
 					}
-					return max(bw-pageLeft-shelfRight, 0)
+					return max(bw-a.pageLeft()-shelfRight, 0)
 				})
 				p.homeEditButton()
 			})

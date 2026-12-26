@@ -323,7 +323,7 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 	})
 }
 
-func detailPickBar(roll *digitRoll, w, widest float32, count int, status string, allPicked bool, all, exit func(), actions func(none, compact bool), actionLabels ...string) {
+func detailPickBar(side func() float32, roll *digitRoll, w, widest float32, count int, status string, allPicked bool, all, exit func(), actions func(none, compact bool), actionLabels ...string) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	if count == 0 || status == "" {
@@ -334,7 +334,7 @@ func detailPickBar(roll *digitRoll, w, widest float32, count int, status string,
 		label = m.DetailSelectNone()
 	}
 	text := selectionBarText{status, label, m.DetailPickActions(), m.DetailExitSelect(), m.DetailExitSelectTooltip()}
-	selectionBar(roll, w, widest, text, all, exit, actionLabels, func(compact bool) { actions(count == 0, compact) })
+	selectionBar(side, roll, w, widest, text, all, exit, actionLabels, func(compact bool) { actions(count == 0, compact) })
 }
 
 func pickCorners(above, below bool) []float32 {

@@ -96,7 +96,7 @@ func (a *app) openSource(s source, kind backend.Listing) {
 		// titles just after they are shown.
 		_, p.requestKey = p.query()
 		p.items, p.inLib, p.page, p.more = slices.Clone(r.items), maps.Clone(r.inLib), 1, r.more
-		p.cols = tileCols(b.win.Width - pageLeft - shelfRight)
+		p.cols = tileCols(b.win.Width - a.pageLeft() - shelfRight)
 	}
 	a.startSourceZoom(p, true)
 	b.open = p
@@ -231,7 +231,7 @@ func (a *app) sourceView(p *sourcePage) {
 		if bw <= 0 {
 			bw = winSize.Get().Width
 		}
-		if w := bw - pageLeft - shelfRight; w > 0 {
+		if w := bw - a.pageLeft() - shelfRight; w > 0 {
 			p.cols = tileCols(w)
 		}
 		cols := max(p.cols, 1)
@@ -257,7 +257,7 @@ func (a *app) sourceView(p *sourcePage) {
 		list := ui.List(rowsMemo.Get, func(r sourceListRow) int { return r.key }, func(r sourceListRow, _ ui.ListRow) {
 			switch r.kind {
 			case 0:
-				ui.Column().Style(style.Padding(shelfTop, shelfRight, 20, pageLeft), style.Gap(14)).Children(func() {
+				ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 20, 0)), style.Gap(14)).Children(func() {
 					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 						ui.Box().Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
 						name := ui.Text(p.src.name).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0))
@@ -275,7 +275,7 @@ func (a *app) sourceView(p *sourcePage) {
 					p.bar.inFlow(&p.list, "source-ctrl", func() { a.sourceTabs(p) }, func() { a.sourceTools(p) })
 				})
 			case 2:
-				ui.Column().Style(style.Padding(16, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
+				ui.Column().Style(style.Padding(a.pagePad(16, shelfRight, 64, 0)), style.Align(style.Center), style.Gap(12)).Children(func() {
 					ui.Dynamic(func() {
 						epoch.Get()
 						switch {
@@ -300,7 +300,7 @@ func (a *app) sourceView(p *sourcePage) {
 					mark cardMark
 				}
 				cols := max(r.cols, 1)
-				ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start)).Children(func() {
+				ui.Row().Style(style.Gap(tileGapX), style.Padding(a.pagePad(0, shelfRight, tileGapY, 0)), style.Align(style.Start)).Children(func() {
 					for k := range cols {
 						i := r.idx*cols + k
 						ui.DynamicOn(live(func() card {
@@ -477,7 +477,7 @@ func (a *app) sourceBar(p *sourcePage) {
 	ui.Show(func() bool { return !stuck() }, func() {
 		backHov := ui.NewSignal(false)
 		back := glassButton(ui.ButtonBase().Key("source-back").Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).Style(
-			style.Position(style.Absolute), style.Left(pageLeft), style.Top(shelfTop+2),
+			style.Position(style.Absolute), style.Left(a.pageLeft), style.Top(shelfTop+2),
 			// Scroll this control with the header's title row without invalidating layout.
 			style.Y(func() float32 { return -p.list.state().Y() }),
 			style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center),

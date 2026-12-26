@@ -12,7 +12,7 @@ import (
 )
 
 // The sidebar lists the shelves under its sections and is the one place to
-// switch them. Folded, or in a window too low for the list, the library's title
+// switch them, also folded to a rail. With the list folded, or in a window too low for the list, the library's title
 // and floating bar switch shelves instead, so there is always exactly one way.
 
 const (
@@ -188,6 +188,8 @@ type navRowOpts struct {
 	id     string
 	label  string // What the row shows.
 	name   func() string
+	more   func() string // What the row counts, for the rail's tooltip.
+	cut    bool          // The label does not fit beside the count.
 	motion *navMotion
 	glyph  func(ui.Element)
 	body   func()
@@ -198,10 +200,27 @@ func (a *app) navRow(c *ui.Context, t *ui.Theme, sel *ui.Signal[string], o navRo
 	on := func() bool { return sel.Get() == o.id }
 	hov := ui.NewSignal(false)
 	item := ui.SidebarItem(o.id, nil, o.label).Style(
-		style.Height(navRowH), style.Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap),
+		style.Width(a.sideRowW), style.Height(navRowH), style.Padding(func() style.Edges {
+			const left = 12 + navGlyphSize + navGlyphGap
+			return style.Pad(0, min(12, a.sideRowW()-left), 0, left)
+		}),
 		style.Gap(navGlyphGap), style.Radius(itemR),
 		style.Checked(style.Background(style.Transparent)),
+		style.TextColor(func() style.Color { return t.Text.Alpha(a.sideInk()) }),
 	)
+	item.Tooltip(live(func() string {
+		more := ""
+		if o.more != nil {
+			more = o.more()
+		}
+		switch {
+		case !a.sideOpen() && more != "":
+			return locales.In(c.Locale()).NavRailTip(o.label, more)
+		case !a.sideOpen() || o.cut:
+			return o.label
+		}
+		return ""
+	})).TooltipPlacement(railTip)
 	if o.name != nil {
 		item.Label(o.name)
 	}
@@ -219,7 +238,7 @@ func (a *app) navRow(c *ui.Context, t *ui.Theme, sel *ui.Signal[string], o navRo
 		if o.glyph != nil {
 			o.glyph(g)
 		}
-		ui.Show(on, func() { rowSlide("主导航", navSelected(t), itemR) })
+		ui.Show(on, func() { rowSlideAt("主导航", navSelected(t), itemR, false) })
 		if o.body != nil {
 			o.body()
 		}
@@ -239,13 +258,13 @@ func (a *app) sideShelfHead(c *ui.Context, t *ui.Theme) {
 	m := locales.In(c.Locale())
 	s := &a.sideShelf
 	open := live(func() bool { return !a.cfg.ShelvesFolded })
-	ui.Row().Key("side-shelf-head").Style(style.Height(sideHeadH), style.NoShrink(true), style.Align(style.Center), style.Padding(4, 6, 0, 0)).Children(func() {
+	ui.Row().Key("side-shelf-head").Style(style.Height(sideHeadH), style.NoShrink(true), style.Align(style.Center), style.Padding(4, 6, 0, 0), style.Opacity(a.sideInk)).IgnoreInput(live(func() bool { return !a.sideOpen() })).Children(func() {
 		title := func() {
 			ui.Text(m.ShelfTabs()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true))
 		}
-		foldable := live(func() bool { return len(a.sideShelfRows()) > 0 })
+		foldable := live(func() bool { return a.sideTextShown() && len(a.sideShelfRows()) > 0 })
 		ui.Show(func() bool { return !foldable() }, func() {
-			ui.Box().Style(style.Padding(0, 12)).Children(title)
+			ui.Show(live(a.sideTextShown), func() { ui.Box().Style(style.Padding(0, 12)).Children(title) })
 		})
 		ui.Show(foldable, func() {
 			hov := ui.NewSignal(false)
@@ -262,7 +281,7 @@ func (a *app) sideShelfHead(c *ui.Context, t *ui.Theme) {
 			})
 		})
 		ui.Spacer()
-		ui.Show(live(a.managesShelves), func() { a.sideShelfMore(t, m) })
+		ui.Show(live(func() bool { return a.sideTextShown() && a.managesShelves() }), func() { a.sideShelfMore(t, m) })
 	})
 }
 
@@ -344,6 +363,7 @@ func (a *app) sideShelfRow(c *ui.Context, t *ui.Theme, sel *ui.Signal[string], r
 		return tab{}
 	}
 	name := live(func() string { return cur().name(m) })
+	plain := r.icon == shelfIcon("")
 	reduce := kitPrefs().ReduceMotion
 	place := func() (n, last int) {
 		rows := a.sideShelfRows()
@@ -385,19 +405,24 @@ func (a *app) sideShelfRow(c *ui.Context, t *ui.Theme, sel *ui.Signal[string], r
 			motion: &navMotion{whole: shelfSVG(r.icon, false)},
 			glyph: func(g ui.Element) {
 				g.Style(style.Scale(func() float32 { return lerp(sideGlyphSmall, 1, glyph.Get()) }))
+				if plain {
+					g.Style(style.Opacity(func() float32 { return 1 - a.railInk() }))
+				}
 			},
+			more: live(func() string { return m.LibraryResultCount(cur().count) }),
+			cut:  shapeText(label, style.FontSize(fontBody), 0).Width > sideShelfNameW,
 			body: func() {
 				ui.Text(live(func() string { return strconv.Itoa(cur().count) })).Style(
-					style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.FontFeatures("tnum"), style.NoShrink(true))
+					style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.FontFeatures("tnum"), style.NoShrink(true), style.Opacity(a.sideInk))
+				if plain {
+					a.railInitial(t, label)
+				}
 			},
 		})
 		row.Style(
 			style.Y(func() float32 { return -rise * (1 - pose.Get()) }),
 			style.Opacity(func() float32 { return clamp01(fade.Get()) }),
 		)
-		if shapeText(label, style.FontSize(fontBody), 0).Width > sideShelfNameW {
-			row.Tooltip(name)
-		}
 	})
 }
 

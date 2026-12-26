@@ -217,8 +217,8 @@ func (a *app) awayView(w float32) {
 				if ww <= 0 {
 					ww = w
 				}
-				barW := min(420, max(ww-sideRoom-2*edge, 120))
-				left := sideRoom + max(0, (ww-sideRoom-barW)/2)
+				barW := min(420, max(ww-a.sideRoom()-2*edge, 120))
+				left := a.sideRoom() + max(0, (ww-a.sideRoom()-barW)/2)
 				bottom := float32(20)
 				if f := a.bottomFloor(); f > 0 {
 					bottom = f + 12
