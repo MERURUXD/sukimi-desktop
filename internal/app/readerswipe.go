@@ -180,7 +180,7 @@ func (r *reader) neighbor(off float32, vertical bool) (pageScreen, bool) {
 	if r.end != nil {
 		return r.spreadScreen(), delta < 0
 	}
-	t := r.target(delta, r.cfg.autoNext())
+	t := r.target(delta, r.allowAutoNext(delta, r.cfg.autoNext()))
 	if t.past > 0 && r.swipe.preview != nil {
 		return completionScreen(r.swipe.preview), true
 	}

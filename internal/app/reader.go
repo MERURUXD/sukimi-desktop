@@ -1272,8 +1272,7 @@ func (a *app) turn(delta int) {
 		return
 	}
 	r.notice, r.bookmarkError = "", ""
-	// If auto-advance held at the last page, another forward turn explicitly requests continuation.
-	autoNext := a.cfg.autoNext() || delta > 0 && r.cross.kind == crossHeld
+	autoNext := r.allowAutoNext(delta, a.cfg.autoNext())
 	from := r.here()
 	t := r.target(delta, autoNext)
 	switch {
@@ -1317,6 +1316,12 @@ type turnTarget struct {
 	half  int
 	past  int
 	held  bool
+}
+
+// allowAutoNext reports whether a turn in delta may cross into the next chapter.
+// If auto-advance held at the last page, another forward turn explicitly requests continuation.
+func (r *reader) allowAutoNext(delta int, autoNext bool) bool {
+	return autoNext || delta > 0 && r.cross.kind == crossHeld
 }
 
 // target computes a turn without changing state, so a trackpad gesture can preview the same neighboring spread.

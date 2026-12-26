@@ -790,3 +790,104 @@ func TestHighResWheelCompletionAndStaleSwipe(t *testing.T) {
 		}
 	})
 }
+
+// With auto-advance off and the next chapter prefetched, the first forward swipe at the chapter end resists without
+// previewing and enters crossHeld; once held, a second forward swipe previews the next chapter's first screen 1:1
+// and settles smoothly into it on release. Backward swipes and unprefetched ends stay unaffected.
+func TestSwipeCrossHeldPreviewsNextChapter(t *testing.T) {
+	t.Run("prefetched next chapter previews once held", func(t *testing.T) {
+		h, r := swipeReader(t, "ltr")
+		act(func() {
+			h.a.setAutoNext(false)
+			h.a.show(2)
+		})()
+		h.until("last page with next chapter prefetched", func() bool {
+			return h.at("第 1 话", "3 / 3") && len(r.path) > 1 && len(r.pages) > 3 && r.pages[3].image != nil
+		})
+		h.tt.Advance(swipeSettle)
+
+		// First forward swipe (not yet held): no neighbor preview and rubber-band resistance applies.
+		h.fingers(400, 0, 10)
+		if _, ok := r.neighbor(-400, false); ok {
+			t.Fatal("First forward swipe before crossHeld should not preview the next chapter")
+		}
+		if off, _ := r.shift(testerNow(h.tt), false); off <= -350 {
+			t.Errorf("First forward swipe before crossHeld did not resist: %v", off)
+		}
+		if ss := r.screens(testerNow(h.tt), false); len(ss) != 1 {
+			t.Fatalf("First forward swipe before crossHeld rendered a neighbor screen: %+v", ss)
+		}
+		h.lift()
+		h.tt.Advance(swipeSettle)
+		if !h.at("第 1 话", "3 / 3") || r.cross.kind != crossHeld {
+			t.Fatalf("First forward swipe did not hold on chapter 1 last page: index=%d cross=%v", r.index, r.cross.kind)
+		}
+
+		// Backward swipe while held is unaffected and previews page 2 of chapter 1.
+		h.fingers(-300, 0, 10)
+		if n, ok := r.neighbor(300, false); !ok || n.sp[0] != 1 {
+			t.Fatalf("Backward swipe while held did not preview previous page: ok=%v screen=%+v", ok, n)
+		}
+		h.end(ui.ScrollCanceled)
+		h.tt.Advance(swipeSettle)
+
+		// Second forward swipe while held: previews chapter 2 page 1 with 1:1 tracking (no resistance).
+		h.fingers(400, 0, 10)
+		n, ok := r.neighbor(-400, false)
+		if !ok || len(n.sp) == 0 || r.pages[n.sp[0]].step != 1 || r.pages[n.sp[0]].num != 0 {
+			t.Fatalf("Forward swipe while crossHeld did not preview chapter 2 page 1: ok=%v screen=%+v", ok, n)
+		}
+		if off, _ := r.shift(testerNow(h.tt), false); !near(off, -400) {
+			t.Errorf("Forward swipe while crossHeld resisted instead of tracking 1:1: got %v want -400", off)
+		}
+		if ss := r.screens(testerNow(h.tt), false); len(ss) != 2 || ss[1].k != 1 || r.pages[ss[1].sp[0]].step != 1 {
+			t.Fatalf("Forward swipe while crossHeld did not render two screens with chapter 2: %+v", ss)
+		}
+		if _, ok := r.edgeHintNow(); ok {
+			t.Error("Edge hint should not appear when the prefetched next chapter is previewed")
+		}
+
+		// Releasing settles smoothly onto chapter 2 page 1 with chapter 1 last page retained as outgoing screen.
+		was := r.current().id
+		h.lift()
+		if !h.at("第 2 话", "1 / 3") {
+			t.Fatalf("Releasing forward swipe while crossHeld did not enter chapter 2 page 1: index=%d", r.index)
+		}
+		if off, moving := r.shift(testerNow(h.tt), false); !moving || off <= 0 {
+			t.Errorf("Slide did not continue from preview position into chapter 2: off=%v moving=%v", off, moving)
+		}
+		if ss := r.screens(testerNow(h.tt), false); len(ss) != 2 || ss[1].id != was {
+			t.Errorf("Outgoing chapter 1 screen was not retained during settle: %+v", ss)
+		}
+		h.tt.Advance(swipeSettle)
+
+		// Backward swipe from chapter 2 page 1 still previews and returns to chapter 1 last page.
+		h.fingers(-400, 0, 10)
+		if ss := r.screens(testerNow(h.tt), false); len(ss) != 2 || ss[1].id != was {
+			t.Fatalf("Backward swipe from chapter 2 did not preview chapter 1 last page: %+v", ss)
+		}
+		h.lift()
+		if !h.at("第 1 话", "3 / 3") {
+			t.Fatalf("Backward swipe from chapter 2 did not return to chapter 1 last page: index=%d", r.index)
+		}
+	})
+
+	t.Run("unprefetched next chapter still resists when held", func(t *testing.T) {
+		h, r := lastPageWithoutNext(t, "ltr")
+		act(func() { h.a.setAutoNext(false) })()
+		h.fingers(r.stride(false)*0.5, 0, 5)
+		h.lift()
+		h.tt.Advance(swipeSettle)
+		if r.cross.kind != crossHeld {
+			t.Fatalf("First swipe did not enter crossHeld: %v", r.cross.kind)
+		}
+		h.fingers(400, 0, 10)
+		if _, ok := r.neighbor(-400, false); ok {
+			t.Fatal("Unprefetched next chapter should not report a neighbor screen while held")
+		}
+		if off, _ := r.shift(testerNow(h.tt), false); off <= -350 {
+			t.Errorf("Unprefetched next chapter should still resist while held: %v", off)
+		}
+		h.end(ui.ScrollCanceled)
+	})
+}
