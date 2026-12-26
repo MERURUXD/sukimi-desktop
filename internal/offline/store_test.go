@@ -689,6 +689,173 @@ func TestMoveRootOwnedResidualMarkerAfterCrash(t *testing.T) {
 	if err := cleanup2(); err != nil {
 		t.Fatalf("cleanup2 failed: %v", err)
 	}
+
+	// A subsequent same-volume move strips any stale residual ownership marker.
+	renameRoot = os.Rename
+	if _, err := MarkCopyOwner(to2); err != nil {
+		t.Fatal(err)
+	}
+	to3 := t.TempDir()
+	if cleanup3, token3, err := MoveRootOwned(to2, to3); err != nil || cleanup3 != nil || token3 != "" {
+		t.Fatalf("same-volume MoveRootOwned(to2, to3) = (cleanup=%v, token=%q, err=%v)", cleanup3 != nil, token3, err)
+	}
+	if _, err := os.Stat(filepath.Join(to3, "offline", copyOwnerMark)); !os.IsNotExist(err) {
+		t.Fatalf("same-volume rename should strip stale copy-owner marker, stat err = %v", err)
+	}
+}
+
+func TestMoveRootOwnedCleanupAbortsWhenDestinationMissingOrReplaced(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		removeDest     bool
+		replaceDest    bool
+		writeWrongMark bool
+		wantErr        error
+	}{
+		{name: "missing_destination", removeDest: true, wantErr: os.ErrNotExist},
+		{name: "replaced_destination_no_marker", replaceDest: true, wantErr: os.ErrNotExist},
+		{name: "replaced_destination_wrong_marker", replaceDest: true, writeWrongMark: true, wantErr: ErrMoveOwnerMismatch},
+		{name: "unreplaced_destination_control"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			renameRoot = func(string, string) error { return errors.New("跨卷") }
+			t.Cleanup(func() { renameRoot = os.Rename })
+
+			from, to := t.TempDir(), t.TempDir()
+			s := open(t, from)
+			s.PutManga(work(), 1)
+			saveChapter(t, s, 7, 71, "moved")
+
+			cleanup, token, err := MoveRootOwned(from, to)
+			if err != nil || cleanup == nil || token == "" {
+				t.Fatalf("MoveRootOwned returned cleanup=%v token=%q err=%v", cleanup != nil, token, err)
+			}
+			if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
+				t.Fatalf("Read copied chapter from destination: %q, %v", b, err)
+			}
+
+			dst := filepath.Join(to, "offline")
+			aside := filepath.Join(t.TempDir(), "moved-aside")
+			marker := filepath.Join(dst, "foreign-marker.txt")
+			if tc.removeDest || tc.replaceDest {
+				if err := os.Rename(dst, aside); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.replaceDest {
+				if err := os.Mkdir(dst, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(marker, []byte("foreign-data"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if tc.writeWrongMark {
+					if _, err := MarkCopyOwner(to); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+
+			err = cleanup()
+			if tc.wantErr == nil {
+				if err != nil {
+					t.Fatalf("control cleanup failed: %v", err)
+				}
+				if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
+					t.Fatalf("control cleanup should remove from/offline, stat err = %v", err)
+				}
+				if _, err := os.Stat(filepath.Join(dst, copyOwnerMark)); !os.IsNotExist(err) {
+					t.Fatalf("control cleanup should clear copyOwnerMark, stat err = %v", err)
+				}
+				if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
+					t.Fatalf("control read after cleanup: %q, %v", b, err)
+				}
+				return
+			}
+
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("cleanup() = %v; want error matching %v", err, tc.wantErr)
+			}
+			if b, err := open(t, from).Page(71, 0); err != nil || string(b) != "moved" {
+				t.Fatalf("from/offline must remain intact when cleanup aborts: %q, %v", b, err)
+			}
+			if tc.replaceDest {
+				data, err := os.ReadFile(marker)
+				if err != nil || string(data) != "foreign-data" {
+					t.Fatalf("foreign marker must remain untouched: data=%q err=%v", data, err)
+				}
+			}
+		})
+	}
+}
+
+func TestMoveRootOwnedRemoveOwnedCopyTOCTOU(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		swapAfterVerify bool
+	}{
+		{name: "swapped_after_verify_before_delete", swapAfterVerify: true},
+		{name: "unreplaced_control", swapAfterVerify: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			renameRoot = func(string, string) error { return errors.New("跨卷") }
+			t.Cleanup(func() { renameRoot = os.Rename })
+
+			from, to := t.TempDir(), t.TempDir()
+			s := open(t, from)
+			s.PutManga(work(), 1)
+			saveChapter(t, s, 7, 71, "moved")
+
+			_, token, err := MoveRootOwned(from, to)
+			if err != nil || token == "" {
+				t.Fatalf("MoveRootOwned failed: token=%q err=%v", token, err)
+			}
+
+			dst := filepath.Join(to, "offline")
+			aside := filepath.Join(t.TempDir(), "swapped-copy")
+			foreignMarker := filepath.Join(dst, "foreign-marker.txt")
+			if tc.swapAfterVerify {
+				beforeRemoveOwnedCopy = func(root string) {
+					if root != to {
+						return
+					}
+					if err := os.Rename(dst, aside); err != nil {
+						t.Errorf("swap rename failed: %v", err)
+						return
+					}
+					if err := os.Mkdir(dst, 0o755); err != nil {
+						t.Errorf("swap mkdir failed: %v", err)
+						return
+					}
+					if err := os.WriteFile(foreignMarker, []byte("keep-foreign"), 0o644); err != nil {
+						t.Errorf("swap write marker failed: %v", err)
+					}
+				}
+				t.Cleanup(func() { beforeRemoveOwnedCopy = nil })
+			}
+
+			err = RemoveOwnedCopy(to, token)
+			if tc.swapAfterVerify {
+				if !errors.Is(err, ErrMoveOwnerMismatch) {
+					t.Fatalf("RemoveOwnedCopy after TOCTOU swap = %v; want ErrMoveOwnerMismatch", err)
+				}
+				data, err := os.ReadFile(foreignMarker)
+				if err != nil || string(data) != "keep-foreign" {
+					t.Fatalf("foreign marker must survive TOCTOU swap: data=%q err=%v", data, err)
+				}
+			} else {
+				if err != nil {
+					t.Fatalf("control RemoveOwnedCopy failed: %v", err)
+				}
+				if _, err := os.Stat(dst); !os.IsNotExist(err) {
+					t.Fatalf("control RemoveOwnedCopy should remove to/offline, stat err = %v", err)
+				}
+			}
+			if b, err := open(t, from).Page(71, 0); err != nil || string(b) != "moved" {
+				t.Fatalf("from/offline must remain intact: %q, %v", b, err)
+			}
+		})
+	}
 }
 
 func TestCopyTreeFallback(t *testing.T) {

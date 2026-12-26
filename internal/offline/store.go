@@ -2056,6 +2056,8 @@ func moveRoot(from, to string, markOwner bool) (cleanup func() error, ownerToken
 	}
 	os.Remove(dst) // an empty destination directory would block the rename
 	if renameRoot(src, dst) == nil {
+		// Drop any stale ownership marker carried over from an earlier interrupted cross-volume move.
+		_ = os.Remove(filepath.Join(dst, copyOwnerMark))
 		return nil, "", nil
 	}
 	stage := filepath.Join(to, movingDir)
@@ -2094,11 +2096,12 @@ func moveRoot(from, to string, markOwner bool) (cleanup func() error, ownerToken
 	}
 	os.Remove(filepath.Join(dst, stageMark))
 	return func() error {
-		var markErr error
 		if token != "" {
-			markErr = ClearCopyOwner(to, token)
+			if err := ClearCopyOwner(to, token); err != nil {
+				return err
+			}
 		}
-		return errors.Join(markErr, os.RemoveAll(src))
+		return os.RemoveAll(src)
 	}, token, nil
 }
 
@@ -2142,29 +2145,57 @@ func MarkCopyOwner(root string) (string, error) {
 	return token, nil
 }
 
-// VerifyCopyOwner confirms that <root>/offline is a real directory containing a
-// regular copy-owner marker file whose contents match token.
-func VerifyCopyOwner(root, token string) error {
+// beforeRemoveOwnedCopy is a test hook invoked after openVerifiedCopyRoot has
+// opened and verified the destination directory handle and before its contents
+// are deleted.
+var beforeRemoveOwnedCopy func(root string)
+
+func openVerifiedCopyRoot(root, token string) (*os.Root, os.FileInfo, error) {
 	if root == "" || token == "" {
-		return ErrMoveOwnerMismatch
+		return nil, nil, ErrMoveOwnerMismatch
 	}
 	dst := filepath.Join(root, "offline")
 	fi, err := os.Lstat(dst)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	if !fi.IsDir() {
-		return ErrMoveOwnerMismatch
+		return nil, nil, ErrMoveOwnerMismatch
 	}
-	markPath := filepath.Join(dst, copyOwnerMark)
-	mfi, err := os.Lstat(markPath)
+	dir, err := os.OpenRoot(dst)
+	if err != nil {
+		return nil, nil, err
+	}
+	dirInfo, err := dir.Stat(".")
+	if err != nil {
+		_ = dir.Close()
+		return nil, nil, err
+	}
+	if !os.SameFile(fi, dirInfo) {
+		_ = dir.Close()
+		return nil, nil, ErrMoveOwnerMismatch
+	}
+	if err := verifyCopyOwnerInRoot(dir, token); err != nil {
+		_ = dir.Close()
+		return nil, nil, err
+	}
+	return dir, dirInfo, nil
+}
+
+func verifyCopyOwnerInRoot(dir *os.Root, token string) error {
+	mfi, err := dir.Lstat(copyOwnerMark)
 	if err != nil {
 		return err
 	}
 	if !mfi.Mode().IsRegular() || mfi.Size() != int64(len(token)) {
 		return ErrMoveOwnerMismatch
 	}
-	got, err := os.ReadFile(markPath)
+	f, err := dir.Open(copyOwnerMark)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	got, err := io.ReadAll(io.LimitReader(f, int64(len(token))+1))
 	if err != nil {
 		return err
 	}
@@ -2174,16 +2205,119 @@ func VerifyCopyOwner(root, token string) error {
 	return nil
 }
 
-// ClearCopyOwner removes the copy-owner marker from <root>/offline if it still
-// matches token. Missing or non-matching markers are left untouched.
+// VerifyCopyOwner confirms that <root>/offline is a real directory containing a
+// regular copy-owner marker file whose contents match token.
+func VerifyCopyOwner(root, token string) error {
+	dir, _, err := openVerifiedCopyRoot(root, token)
+	if err != nil {
+		return err
+	}
+	return dir.Close()
+}
+
+// ClearCopyOwner verifies that <root>/offline still matches token via an opened
+// *os.Root handle and removes the copy-owner marker through that handle.
+// Missing, mismatched, symlinked, or unreadable targets return an error so
+// callers do not proceed to delete the source directory.
 func ClearCopyOwner(root, token string) error {
-	if err := VerifyCopyOwner(root, token); err != nil {
+	dir, _, err := openVerifiedCopyRoot(root, token)
+	if err != nil {
+		return err
+	}
+	removeErr := dir.Remove(copyOwnerMark)
+	closeErr := dir.Close()
+	return errors.Join(removeErr, closeErr)
+}
+
+// RemoveOwnedCopy verifies that <root>/offline is a real directory holding a
+// matching copy-owner token via an opened *os.Root handle, deletes its contents
+// strictly through that handle, and finally removes the empty directory itself
+// with a non-recursive os.Remove. If <root>/offline is swapped concurrently for
+// another directory, handle-based removal only touches the originally verified
+// directory and the final non-recursive os.Remove refuses to delete a foreign
+// replacement directory.
+func RemoveOwnedCopy(root, token string) error {
+	dir, dirInfo, err := openVerifiedCopyRoot(root, token)
+	if err != nil {
+		return err
+	}
+	if beforeRemoveOwnedCopy != nil {
+		beforeRemoveOwnedCopy(root)
+	}
+	cleanErr := removeRootContents(dir)
+	closeErr := dir.Close()
+	if cleanErr != nil || closeErr != nil {
+		return errors.Join(cleanErr, closeErr)
+	}
+	dst := filepath.Join(root, "offline")
+	fi, err := os.Lstat(dst)
+	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	if err := os.Remove(filepath.Join(root, "offline", copyOwnerMark)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err != nil {
+		return err
+	}
+	if !fi.IsDir() || !os.SameFile(dirInfo, fi) {
+		return ErrMoveOwnerMismatch
+	}
+	if err := os.Remove(dst); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
+}
+
+func removeRootContents(dir *os.Root) error {
+	f, err := dir.Open(".")
+	if err != nil {
+		return err
+	}
+	entries, readErr := f.ReadDir(-1)
+	closeErr := f.Close()
+	if readErr != nil || closeErr != nil {
+		return errors.Join(readErr, closeErr)
+	}
+	var firstErr error
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() {
+			info, err := dir.Lstat(name)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			if info.IsDir() {
+				sub, err := dir.OpenRoot(name)
+				if errors.Is(err, os.ErrNotExist) {
+					continue
+				}
+				if err != nil {
+					if firstErr == nil {
+						firstErr = err
+					}
+					continue
+				}
+				subErr := removeRootContents(sub)
+				subCloseErr := sub.Close()
+				if err := errors.Join(subErr, subCloseErr); err != nil {
+					if firstErr == nil {
+						firstErr = err
+					}
+					continue
+				}
+			}
+		}
+		if err := dir.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	return firstErr
 }
 
 // clearStage removes an abandoned marked stage, but refuses to delete an unmarked directory.

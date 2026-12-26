@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -21,8 +22,8 @@ var openOffline = offline.Open
 // Tests can replace moveOfflineRoot to simulate a cross-volume move with deferred cleanup and ownership proof.
 var moveOfflineRoot = offline.MoveRootOwned
 
-// Tests can replace removeOfflineDir to simulate cleanup failures or observe async removal.
-var removeOfflineDir = os.RemoveAll
+// Tests can replace removeOfflineCopy to simulate cleanup failures, TOCTOU swaps, or observe async removal.
+var removeOfflineCopy = offline.RemoveOwnedCopy
 
 // Offline reading settings are stored in local configuration only.
 func (a *app) offlineSettings() {
@@ -408,11 +409,8 @@ func (a *app) startOfflineMove(to string) {
 					a.finishMigrationQuit()
 					return
 				} else if cleanup != nil {
-					go func() {
-						if err := cleanup(); err != nil {
-							log.Printf("Could not fully remove the old offline directory: %v", err)
-						}
-					}()
+					a.finishCrossVolumeMove(from, prev, to, owner, cleanup)
+					return
 				}
 			}
 			a.reopenOffline(owner, err == nil && a.offlineRoot == to)
@@ -450,26 +448,58 @@ func (a *app) returnOfflineRoot(from, prev, to string, owner backend.Account) {
 	}()
 }
 
+// finishCrossVolumeMove runs the deferred source cleanup after a cross-volume
+// move's configuration has been saved, keeping offlineMoving and inflight
+// active until cleanup completes. If the destination is missing or no longer
+// matches this migration's ownership marker, cleanup leaves from/offline intact
+// and we roll back memory, saved config, and mounted store to from.
+func (a *app) finishCrossVolumeMove(from, prev, to string, owner backend.Account, cleanup func() error) {
+	a.offlineMoving = true
+	a.inflight.Add(1)
+	go func() {
+		err := cleanup()
+		a.post(func() {
+			a.inflight.Add(-1)
+			a.offlineMoving = false
+			if err != nil && (errors.Is(err, offline.ErrMoveOwnerMismatch) || errors.Is(err, os.ErrNotExist)) {
+				log.Printf("Moved offline destination is no longer valid; rolling back to %q: %v", from, err)
+				a.offlineRoot, a.cfg.OfflineDir = from, prev
+				a.saveConfig()
+				a.refreshStorageIfShown()
+				a.fail(a.messages().SettingsOfflineMoveFailed(offlineErrorText(a.messages(), err)))
+				a.reopenOffline(owner, false)
+				a.finishMigrationQuit()
+				return
+			}
+			if err != nil {
+				log.Printf("Could not fully remove the old offline directory: %v", err)
+			}
+			a.refreshStorageIfShown()
+			a.reopenOffline(owner, a.offlineRoot == to)
+			a.finishMigrationQuit()
+		})
+	}()
+}
+
 // discardCopiedOfflineRoot rolls back a cross-volume copy whose new path could not be saved.
 // The original directory at from is still intact, so restore the configured path first,
-// verify that to/offline still carries this migration's ownership token before removing it,
+// verify and remove to/offline strictly through an owned directory handle,
 // and reopen at from even if verification or removal fails.
 func (a *app) discardCopiedOfflineRoot(from, prev, to, ownerToken string, owner backend.Account) {
 	a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving = from, prev, true
 	a.refreshStorageIfShown()
 	a.inflight.Add(1)
 	go func() {
-		var err error
-		if verifyErr := offline.VerifyCopyOwner(to, ownerToken); verifyErr != nil {
-			log.Printf("Skipping removal of the unused offline copy: %v", verifyErr)
-		} else {
-			err = removeOfflineDir(filepath.Join(to, "offline"))
-		}
+		err := removeOfflineCopy(to, ownerToken)
 		a.post(func() {
 			a.inflight.Add(-1)
 			a.offlineMoving = false
 			if err != nil {
-				log.Printf("Could not remove the unused offline copy: %v", err)
+				if errors.Is(err, offline.ErrMoveOwnerMismatch) || errors.Is(err, os.ErrNotExist) {
+					log.Printf("Skipping removal of the unused offline copy: %v", err)
+				} else {
+					log.Printf("Could not remove the unused offline copy: %v", err)
+				}
 			}
 			a.refreshStorageIfShown()
 			a.reopenOffline(owner, false)
