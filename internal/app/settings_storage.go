@@ -104,7 +104,7 @@ func (a *app) scheduleStorage(p *storagePlan) {
 }
 
 func (a *app) pickStorage(action storageAction, from string) {
-	if a.storage.checking || a.cfg.StoragePlan != nil || a.offlineMoving || a.offlinePicking {
+	if a.storage.checking || a.cfg.StoragePlan != nil || a.offlineMoving || a.offlineCleaning || a.offlinePicking {
 		return
 	}
 	m := a.messages()
@@ -204,7 +204,9 @@ func (a *app) storageSettings() {
 	if a.settingsFresh {
 		a.scanStorage()
 	}
-	busy := live(func() bool { return st.checking || a.cfg.StoragePlan != nil || a.offlineMoving || a.offlinePicking })
+	busy := live(func() bool {
+		return st.checking || a.cfg.StoragePlan != nil || a.offlineMoving || a.offlineCleaning || a.offlinePicking
+	})
 	change := func(label string, kind storageAction, root string) {
 		softButton(label).Disabled(busy).OnClick(act(func() { a.pickStorage(kind, root) }))
 	}

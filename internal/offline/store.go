@@ -2014,21 +2014,35 @@ func (s *Store) expire(before int64, trash *[]string) (int, error) {
 // Run the returned cleanup only after saving the new location in configuration,
 // so an interrupted cleanup cannot leave the configuration pointing at a partial copy.
 func MoveRoot(from, to string) (cleanup func() error, err error) {
-	cleanup, _, err = moveRoot(from, to, false)
-	return cleanup, err
+	confirm, _, err := moveRoot(from, to, false)
+	if err != nil || confirm == nil {
+		return nil, err
+	}
+	return func() error {
+		removeOld, err := confirm()
+		if err != nil {
+			return err
+		}
+		if removeOld != nil {
+			return removeOld()
+		}
+		return nil
+	}, nil
 }
 
 // MoveRootOwned relocates the offline directory like MoveRoot, and for
 // cross-volume copies writes a unique per-migration ownership token into the
 // published destination directory. Callers must pass the returned ownerToken to
-// VerifyCopyOwner before discarding an unsaved destination copy; running the
-// returned cleanup removes the marker from the destination and deletes the old
-// source directory.
-func MoveRootOwned(from, to string) (cleanup func() error, ownerToken string, err error) {
+// VerifyCopyOwner or RemoveOwnedCopy before discarding an unsaved destination
+// copy. After saving the new path in configuration, callers invoke confirm to
+// verify and clear the destination's ownership marker; only when confirm
+// succeeds does it return removeOld to delete the old source directory in the
+// background while the new location is already open.
+func MoveRootOwned(from, to string) (confirm func() (removeOld func() error, err error), ownerToken string, err error) {
 	return moveRoot(from, to, true)
 }
 
-func moveRoot(from, to string, markOwner bool) (cleanup func() error, ownerToken string, err error) {
+func moveRoot(from, to string, markOwner bool) (confirm func() (removeOld func() error, err error), ownerToken string, err error) {
 	src, dst := filepath.Join(from, "offline"), filepath.Join(to, "offline")
 	if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
 		return nil, "", nil
@@ -2095,13 +2109,13 @@ func moveRoot(from, to string, markOwner bool) (cleanup func() error, ownerToken
 		return nil, "", err
 	}
 	os.Remove(filepath.Join(dst, stageMark))
-	return func() error {
+	return func() (func() error, error) {
 		if token != "" {
 			if err := ClearCopyOwner(to, token); err != nil {
-				return err
+				return nil, err
 			}
 		}
-		return os.RemoveAll(src)
+		return func() error { return os.RemoveAll(src) }, nil
 	}, token, nil
 }
 

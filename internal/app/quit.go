@@ -97,8 +97,8 @@ func (a *app) readyToQuit() bool {
 	a.mbClosed()
 	run(a.shell.hide)
 	run(a.shell.hideMenuBar)
-	// Do not time out an active migration, including offline folder moves. Interrupting it costs more than waiting, and completion resumes shutdown.
-	if !a.migrationActive() && !a.offlineMoving {
+	// Do not time out an active migration, including offline folder moves and background cleanup. Interrupting it costs more than waiting, and completion resumes shutdown.
+	if !a.migrationActive() && !a.offlineMoving && !a.offlineCleaning {
 		a.scheduleQuitDeadline()
 	}
 	return false
@@ -122,7 +122,7 @@ func (a *app) finishMigrationQuit() {
 func (a *app) finishQuit() {
 	// Cache removal also has no timeout; cacheJob resumes shutdown on completion.
 	// An update install also has no timeout: its signing step may wait on a keychain prompt, and its completion resumes shutdown.
-	if a.quitting != quitFlushing || a.migrationActive() || a.offlineMoving || a.cacheJobsActive() || a.updateBusy() {
+	if a.quitting != quitFlushing || a.migrationActive() || a.offlineMoving || a.offlineCleaning || a.cacheJobsActive() || a.updateBusy() {
 		return
 	}
 	a.quitting = quitDone

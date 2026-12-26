@@ -43,7 +43,7 @@ func (a *app) offlineSettings() {
 	})
 	moving := live(func() bool { return a.offlineMoving })
 	locked := live(func() bool {
-		return a.offlineMoving || a.offlinePicking || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil
+		return a.offlineMoving || a.offlineCleaning || a.offlinePicking || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil
 	})
 	settingsLiveSection(m.SettingsOfflineReading(), note, moving, func() {
 		settingsShow(live(func() bool { return a.offlineOpenErr != nil && a.offStore() == nil && !a.offlineMoving }), func() {
@@ -307,7 +307,7 @@ func (a *app) activeOfflineRoot() string {
 
 // Block directory changes while offline saves are queued, so they cannot keep writing to the old location.
 func (a *app) pickOfflineDir() error {
-	if a.offlineMoving || a.offlinePicking || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil {
+	if a.offlineMoving || a.offlineCleaning || a.offlinePicking || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil {
 		return nil
 	}
 	if o := a.off; o != nil && len(o.jobs) > 0 {
@@ -342,7 +342,7 @@ func (a *app) pickOfflineDir() error {
 			if a.quitting != quitRunning {
 				return
 			}
-			if a.offlineMoving || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil {
+			if a.offlineMoving || a.offlineCleaning || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil {
 				return
 			}
 			if o := a.off; o != nil && len(o.jobs) > 0 {
@@ -364,7 +364,7 @@ func (a *app) startOfflineMove(to string) {
 	// Use post rather than later: record the move result even if the session changes, or configuration could still point to the old directory.
 	a.inflight.Add(1)
 	go func() {
-		var cleanup func() error
+		var confirm func() (func() error, error)
 		var ownerToken string
 		var err error
 		// MoveRoot reports success without moving anything when there is no offline directory yet.
@@ -372,7 +372,7 @@ func (a *app) startOfflineMove(to string) {
 		if insideStorage(to, local) || insideStorage(to, plugins) {
 			err = offline.ErrMoveTargetBlocked
 		} else {
-			cleanup, ownerToken, err = moveOfflineRoot(from, to)
+			confirm, ownerToken, err = moveOfflineRoot(from, to)
 		}
 		a.post(func() {
 			a.inflight.Add(-1)
@@ -389,7 +389,7 @@ func (a *app) startOfflineMove(to string) {
 				// After a rename nothing remains at the old path, so move the directory back. If nothing was moved, any data at the
 				// new path was already there and must stay; only return to the old path.
 				saved := a.saveConfig()
-				if cleanup == nil && !saved {
+				if confirm == nil && !saved {
 					if missing == nil {
 						a.returnOfflineRoot(from, prev, to, owner)
 						return
@@ -397,7 +397,7 @@ func (a *app) startOfflineMove(to string) {
 					a.offlineRoot, a.cfg.OfflineDir = from, prev
 					a.refreshStorageIfShown()
 				}
-				if cleanup != nil && !saved {
+				if confirm != nil && !saved {
 					log.Printf("Could not save settings; keeping the old offline directory")
 					if ownerToken != "" && missing == nil && filepath.Clean(to) != filepath.Clean(from) {
 						a.discardCopiedOfflineRoot(from, prev, to, ownerToken, owner)
@@ -408,8 +408,8 @@ func (a *app) startOfflineMove(to string) {
 					a.reopenOffline(owner, false)
 					a.finishMigrationQuit()
 					return
-				} else if cleanup != nil {
-					a.finishCrossVolumeMove(from, prev, to, owner, cleanup)
+				} else if confirm != nil {
+					a.finishCrossVolumeMove(from, prev, to, owner, confirm)
 					return
 				}
 			}
@@ -426,7 +426,7 @@ func (a *app) returnOfflineRoot(from, prev, to string, owner backend.Account) {
 	a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving = from, prev, true
 	a.inflight.Add(1)
 	go func() {
-		cleanup, _, err := moveOfflineRoot(to, from)
+		confirm, _, err := moveOfflineRoot(to, from)
 		a.post(func() {
 			a.inflight.Add(-1)
 			a.offlineMoving = false
@@ -434,9 +434,13 @@ func (a *app) returnOfflineRoot(from, prev, to string, owner backend.Account) {
 				log.Printf("Could not move the offline directory back: %v", err)
 				a.offlineRoot, a.cfg.OfflineDir = to, to
 				a.saveConfig()
-			} else if cleanup != nil {
+			} else if confirm != nil {
 				go func() {
-					if err := cleanup(); err != nil {
+					removeOld, err := confirm()
+					if err == nil && removeOld != nil {
+						err = removeOld()
+					}
+					if err != nil {
 						log.Printf("Could not fully remove the unused offline directory: %v", err)
 					}
 				}()
@@ -448,52 +452,83 @@ func (a *app) returnOfflineRoot(from, prev, to string, owner backend.Account) {
 	}()
 }
 
-// finishCrossVolumeMove runs the deferred source cleanup after a cross-volume
-// move's configuration has been saved, keeping offlineMoving and inflight
-// active until cleanup completes. If the destination is missing or no longer
-// matches this migration's ownership marker, cleanup leaves from/offline intact
-// and we roll back memory, saved config, and mounted store to from.
-func (a *app) finishCrossVolumeMove(from, prev, to string, owner backend.Account, cleanup func() error) {
+// finishCrossVolumeMove completes a cross-volume move in two steps after the
+// new path has been saved:
+//  1. Verify and clear the destination's ownership marker (fast). If the
+//     destination is missing or no longer matches this migration, from/offline
+//     is untouched and we roll back memory, saved config, and mounted store to from.
+//  2. Once confirmed, immediately reopen the store at to so offline content is
+//     usable right away, then delete from/offline in the background while
+//     holding offlineCleaning and inflight to block overlapping moves and quit.
+func (a *app) finishCrossVolumeMove(from, prev, to string, owner backend.Account, confirm func() (func() error, error)) {
 	a.offlineMoving = true
 	a.inflight.Add(1)
 	go func() {
-		err := cleanup()
+		removeOld, err := confirm()
 		a.post(func() {
 			a.inflight.Add(-1)
 			a.offlineMoving = false
 			if err != nil && (errors.Is(err, offline.ErrMoveOwnerMismatch) || errors.Is(err, os.ErrNotExist)) {
 				log.Printf("Moved offline destination is no longer valid; rolling back to %q: %v", from, err)
 				a.offlineRoot, a.cfg.OfflineDir = from, prev
-				a.saveConfig()
+				rollbackSaved := a.saveConfig()
 				a.refreshStorageIfShown()
-				a.fail(a.messages().SettingsOfflineMoveFailed(offlineErrorText(a.messages(), err)))
+				m := a.messages()
+				a.fail(m.SettingsOfflineMoveFailed(offlineErrorText(m, err)))
+				if !rollbackSaved {
+					log.Printf("Could not save the rolled-back offline path %q; configuration still points at %q", from, to)
+					a.fail(m.SettingsOfflineMoveRollbackSaveFailed())
+				}
 				a.reopenOffline(owner, false)
 				a.finishMigrationQuit()
 				return
 			}
 			if err != nil {
-				log.Printf("Could not fully remove the old offline directory: %v", err)
+				log.Printf("Could not clear the offline move ownership marker: %v", err)
+				a.refreshStorageIfShown()
+				a.reopenOffline(owner, a.offlineRoot == to)
+				a.finishMigrationQuit()
+				return
 			}
 			a.refreshStorageIfShown()
 			a.reopenOffline(owner, a.offlineRoot == to)
-			a.finishMigrationQuit()
+			if removeOld == nil {
+				a.finishMigrationQuit()
+				return
+			}
+			a.offlineCleaning = true
+			a.inflight.Add(1)
+			go func() {
+				err := removeOld()
+				a.post(func() {
+					a.inflight.Add(-1)
+					a.offlineCleaning = false
+					if err != nil {
+						log.Printf("Could not fully remove the old offline directory: %v", err)
+					}
+					a.refreshStorageIfShown()
+					a.finishMigrationQuit()
+				})
+			}()
 		})
 	}()
 }
 
 // discardCopiedOfflineRoot rolls back a cross-volume copy whose new path could not be saved.
-// The original directory at from is still intact, so restore the configured path first,
-// verify and remove to/offline strictly through an owned directory handle,
-// and reopen at from even if verification or removal fails.
+// The original directory at from is still intact, so restore the configured path and reopen
+// at from immediately, then verify and remove to/offline in the background while holding
+// offlineCleaning and inflight to block overlapping moves and quit.
 func (a *app) discardCopiedOfflineRoot(from, prev, to, ownerToken string, owner backend.Account) {
-	a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving = from, prev, true
+	a.offlineRoot, a.cfg.OfflineDir = from, prev
+	a.offlineCleaning = true
 	a.refreshStorageIfShown()
+	a.reopenOffline(owner, false)
 	a.inflight.Add(1)
 	go func() {
 		err := removeOfflineCopy(to, ownerToken)
 		a.post(func() {
 			a.inflight.Add(-1)
-			a.offlineMoving = false
+			a.offlineCleaning = false
 			if err != nil {
 				if errors.Is(err, offline.ErrMoveOwnerMismatch) || errors.Is(err, os.ErrNotExist) {
 					log.Printf("Skipping removal of the unused offline copy: %v", err)
@@ -502,7 +537,6 @@ func (a *app) discardCopiedOfflineRoot(from, prev, to, ownerToken string, owner 
 				}
 			}
 			a.refreshStorageIfShown()
-			a.reopenOffline(owner, false)
 			a.finishMigrationQuit()
 		})
 	}()

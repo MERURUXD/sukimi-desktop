@@ -14891,6 +14891,18 @@ func (msgs Messages) OfflineStoreMoveIntoSelf() string {
 	return Catalog.Format(msgs.locale, "offlineStoreMoveIntoSelf", nil)
 }
 
+// OfflineStoreMoveOwnerMismatch says "目标文件夹中的离线内容在移动过程中发生变化"
+// in the language the app shows.
+func OfflineStoreMoveOwnerMismatch() string {
+	return Catalog.Say("offlineStoreMoveOwnerMismatch", nil)
+}
+
+// OfflineStoreMoveOwnerMismatch says "目标文件夹中的离线内容在移动过程中发生变化"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreMoveOwnerMismatch() string {
+	return Catalog.Format(msgs.locale, "offlineStoreMoveOwnerMismatch", nil)
+}
+
 // OfflineStoreMoveStageBlocked says "目标文件夹中已有名为 .offline-moving 的文件或文件夹，请先移走"
 // in the language the app shows.
 func OfflineStoreMoveStageBlocked() string {
@@ -23145,6 +23157,18 @@ func SettingsOfflineMoveOpenedFailed(detail string) string {
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineMoveOpenedFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveOpenedFailed", map[string]any{"detail": detail})
+}
+
+// SettingsOfflineMoveRollbackSaveFailed says "离线目录已恢复到原位置，但无法保存设置，下次启动可能仍指向新位置。可在「设置 …"
+// in the language the app shows.
+func SettingsOfflineMoveRollbackSaveFailed() string {
+	return Catalog.Say("settingsOfflineMoveRollbackSaveFailed", nil)
+}
+
+// SettingsOfflineMoveRollbackSaveFailed says "离线目录已恢复到原位置，但无法保存设置，下次启动可能仍指向新位置。可在「设置 …"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineMoveRollbackSaveFailed() string {
+	return Catalog.Format(msgs.locale, "settingsOfflineMoveRollbackSaveFailed", nil)
 }
 
 // SettingsOfflineDamagedWork says "《{title}》的离线清单已损坏，暂时看不到。文件都保留在 {folder}"

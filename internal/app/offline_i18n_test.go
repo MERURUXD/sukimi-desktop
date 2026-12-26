@@ -79,6 +79,7 @@ func TestOfflineStorageErrorsFollowLocale(t *testing.T) {
 		{offlinePageError{page: 2, cause: offline.ErrEmptyPage}, "Page 2: The page is empty.", "第 2 页：页面是空的"},
 		{offline.ErrChapterNotListed, "This chapter isn't in the offline catalog.", "清单中没有此话"},
 		{offline.ErrNoPages, "This chapter has no pages.", "此话没有页面"},
+		{offline.ErrMoveOwnerMismatch, "The offline copies in the destination folder changed during the move.", "目标文件夹中的离线内容在移动过程中发生变化"},
 		{offlinePageError{page: 3, cause: system}, "Page 3: " + system.Error(), "第 3 页：" + system.Error()},
 		{system, system.Error(), system.Error()},
 	} {

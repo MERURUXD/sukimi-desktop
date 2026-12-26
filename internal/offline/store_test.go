@@ -632,15 +632,23 @@ func TestMoveRootOwnedMarksVerifiesAndClearsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Successful cleanup removes the ownership marker from to/offline and removes from/offline.
-	if err := cleanup(); err != nil {
-		t.Fatalf("cleanup failed: %v", err)
+	// Successful confirm clears the ownership marker from to/offline without yet deleting from/offline;
+	// running the returned removeOld then deletes from/offline.
+	removeOld, err := cleanup()
+	if err != nil || removeOld == nil {
+		t.Fatalf("confirm failed: removeOld=%v err=%v", removeOld != nil, err)
 	}
 	if _, err := os.Stat(filepath.Join(dst, copyOwnerMark)); !os.IsNotExist(err) {
-		t.Fatalf("copy ownership marker remained after cleanup: %v", err)
+		t.Fatalf("copy ownership marker remained after confirm: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(from, "offline")); err != nil {
+		t.Fatalf("from/offline should still exist until removeOld runs: %v", err)
+	}
+	if err := removeOld(); err != nil {
+		t.Fatalf("removeOld failed: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
-		t.Fatalf("old offline directory remained after cleanup: %v", err)
+		t.Fatalf("old offline directory remained after removeOld: %v", err)
 	}
 	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
 		t.Fatalf("Read after MoveRootOwned cleanup: %q, %v", b, err)
@@ -686,8 +694,12 @@ func TestMoveRootOwnedResidualMarkerAfterCrash(t *testing.T) {
 	if err := VerifyCopyOwner(to2, token2); err != nil {
 		t.Fatalf("fresh token2 should verify new destination copy: %v", err)
 	}
-	if err := cleanup2(); err != nil {
-		t.Fatalf("cleanup2 failed: %v", err)
+	removeOld2, err := cleanup2()
+	if err != nil || removeOld2 == nil {
+		t.Fatalf("confirm2 failed: removeOld=%v err=%v", removeOld2 != nil, err)
+	}
+	if err := removeOld2(); err != nil {
+		t.Fatalf("removeOld2 failed: %v", err)
 	}
 
 	// A subsequent same-volume move strips any stale residual ownership marker.
@@ -756,16 +768,19 @@ func TestMoveRootOwnedCleanupAbortsWhenDestinationMissingOrReplaced(t *testing.T
 				}
 			}
 
-			err = cleanup()
+			removeOld, err := cleanup()
 			if tc.wantErr == nil {
-				if err != nil {
-					t.Fatalf("control cleanup failed: %v", err)
-				}
-				if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
-					t.Fatalf("control cleanup should remove from/offline, stat err = %v", err)
+				if err != nil || removeOld == nil {
+					t.Fatalf("control confirm failed: removeOld=%v err=%v", removeOld != nil, err)
 				}
 				if _, err := os.Stat(filepath.Join(dst, copyOwnerMark)); !os.IsNotExist(err) {
-					t.Fatalf("control cleanup should clear copyOwnerMark, stat err = %v", err)
+					t.Fatalf("control confirm should clear copyOwnerMark, stat err = %v", err)
+				}
+				if err := removeOld(); err != nil {
+					t.Fatalf("control removeOld failed: %v", err)
+				}
+				if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
+					t.Fatalf("control removeOld should remove from/offline, stat err = %v", err)
 				}
 				if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
 					t.Fatalf("control read after cleanup: %q, %v", b, err)
@@ -774,7 +789,10 @@ func TestMoveRootOwnedCleanupAbortsWhenDestinationMissingOrReplaced(t *testing.T
 			}
 
 			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("cleanup() = %v; want error matching %v", err, tc.wantErr)
+				t.Fatalf("confirm() = %v; want error matching %v", err, tc.wantErr)
+			}
+			if removeOld != nil {
+				t.Fatal("confirm() must return nil removeOld when destination verification fails")
 			}
 			if b, err := open(t, from).Page(71, 0); err != nil || string(b) != "moved" {
 				t.Fatalf("from/offline must remain intact when cleanup aborts: %q, %v", b, err)
