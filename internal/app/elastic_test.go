@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"testing"
 	"time"
 
@@ -162,4 +163,31 @@ func TestFingerStillScrollsFromATappedGlassButton(t *testing.T) {
 		t.Errorf("a finger swiping from the button moved the page by %.0f", top-got)
 	}
 	tt.FingerCancel()
+}
+
+// The light hover wash takes a capsule to the color of the page, where nobody would see it swell.
+func TestHeldGlassButtonStandsOutInLight(t *testing.T) {
+	for _, reduce := range []bool{false, true} {
+		h := newButtonHarness(t, reduce)
+		h.tt.SetDark(false)
+		h.tt.MoveTo(ui.Point{X: 20, Y: 20})
+		face := func() color.Color {
+			h.tt.Advance(time.Second)
+			img := h.tt.Image()
+			k := float32(img.Bounds().Dx()) / 600
+			return img.At(int(215*k), int(138*k))
+		}
+		rest := face()
+		h.tt.MoveTo(h.el.LayoutBounds().Center())
+		over := face()
+		h.tt.Press(h.el.LayoutBounds().Center(), 0)
+		held := face()
+		h.tt.Release(h.el.LayoutBounds().Center())
+		if over == rest {
+			t.Fatal("the hover wash does not show")
+		}
+		if want := map[bool]color.Color{false: rest, true: over}[reduce]; held != want {
+			t.Errorf("reduced motion %v: the held face is %v, want %v (rest %v, hovered %v)", reduce, held, want, rest, over)
+		}
+	}
 }

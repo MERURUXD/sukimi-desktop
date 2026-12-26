@@ -52,6 +52,10 @@ func (g *liquidTouch) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32
 	frame := g.liquid
 	frame.grow = g.press.at(press, 150*time.Millisecond, now, jump)
 	frame.hover = g.over.at(over, 120*time.Millisecond, now, jump)
+	if !jump && !p.Theme().Dark {
+		// The light wash darkens a capsule to about the color of the page, which would hide its swelling.
+		frame.hover *= 1 - frame.grow
+	}
 	if g.press.moving() || g.over.moving() {
 		p.RepaintNext()
 	}
