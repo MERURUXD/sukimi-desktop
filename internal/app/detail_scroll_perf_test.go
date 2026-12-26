@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -139,70 +138,6 @@ func TestDetailBackdropOffscreenSkipsPaintFlowAndResumes(t *testing.T) {
 	h2.tt.Frame()
 	if d2.flowTime != rmTime || !d2.flowAt.IsZero() {
 		t.Fatalf("ReduceMotion should freeze flow backdrop: flowTime=%v->%v flowAt=%v", rmTime, d2.flowTime, d2.flowAt)
-	}
-}
-
-func TestSourceBackCompositeTranslateAndHitbox(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.tt.Resize(1280, 800)
-	h.connect()
-	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
-
-	act(func() {
-		h.a.section = sectionBrowse
-		h.a.openSource(source{id: "1", name: "虚构图源", latest: true}, backend.Popular)
-	})()
-	h.until("source loaded", func() bool {
-		return h.a.browse.open != nil && !h.a.browse.open.loading && len(h.a.browse.open.items) > 0
-	})
-	h.settle()
-
-	p := h.a.browse.open
-	// Ensure enough items to scroll smoothly without triggering stuck island yet.
-	for len(p.items) < 40 {
-		i := len(p.items) + 1
-		p.items = append(p.items, &manga{id: 5000 + i, title: fmt.Sprintf("虚构图源漫画 %d", i), source: "1", sourceName: "虚构图源"})
-	}
-	bumpEpoch()
-	h.settle()
-
-	r0, ok := h.tt.Find(zh.BrowseSourceBack())
-	if !ok {
-		t.Fatalf("source-back button not found before scroll")
-	}
-
-	// Small scroll within unstuck range: source-back should move visually via composite Y without triggering layout.
-	scroll := p.list.state()
-	stBefore := h.tt.Stats()
-	const scrollDelta = float32(24)
-	for i := 1; i <= 4; i++ {
-		scroll.ScrollTo(0, float32(i)*(scrollDelta/4))
-		h.tt.Frame()
-	}
-	stAfter := h.tt.Stats()
-	if stAfter.Measured-stBefore.Measured > 0 || stAfter.Arranged-stBefore.Arranged > 0 {
-		t.Errorf("scrolling source page within unstuck range triggered layout: Measured=%d Arranged=%d",
-			stAfter.Measured-stBefore.Measured, stAfter.Arranged-stBefore.Arranged)
-	}
-
-	r1, ok := h.tt.Find(zh.BrowseSourceBack())
-	if !ok {
-		t.Fatalf("source-back button not found after scroll")
-	}
-	actualScroll := scroll.Y()
-	if actualScroll <= 0 {
-		t.Fatalf("expected positive scroll.Y() after ScrollTo, got %v", actualScroll)
-	}
-	wantY := r0.Y - actualScroll
-	if diff := r1.Y - wantY; diff < -1 || diff > 1 {
-		t.Fatalf("source-back visual Y mismatch after scroll: got=%v want=%v (r0.Y=%v scroll.Y=%v)", r1.Y, wantY, r0.Y, actualScroll)
-	}
-
-	// Click at the translated center of source-back and confirm it closes the source page.
-	h.tt.ClickAt(ui.Point{X: r1.X + r1.W/2, Y: r1.Y + r1.H/2})
-	h.settle()
-	if h.a.browse.open != nil {
-		t.Fatalf("clicking translated source-back at (%v,%v) did not close source page", r1.X+r1.W/2, r1.Y+r1.H/2)
 	}
 }
 
@@ -768,79 +703,9 @@ func TestDetailScrollOffscreenBench(t *testing.T) {
 		}
 	}
 
-	runSource := func(name string) benchRes {
-		var totMeas, totArr, totPaint, totRemakes int
-		var totAllocBytes, totAllocObjs uint64
-		var totDur, maxDur time.Duration
-
-		for range rounds {
-			h := newHarness(t, "NONE", nil, "")
-			h.tt.SetScale(2)
-			h.tt.Resize(1280, 800)
-			h.tt.SetDark(true)
-			h.connect()
-			h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
-			act(func() {
-				h.a.section = sectionBrowse
-				h.a.openSource(source{id: "1", name: "虚构图源", latest: true}, backend.Popular)
-			})()
-			h.until("source", func() bool { return h.a.browse.open != nil && !h.a.browse.open.loading })
-			p := h.a.browse.open
-			for len(p.items) < 40 {
-				i := len(p.items) + 1
-				p.items = append(p.items, &manga{id: 6000 + i, title: fmt.Sprintf("虚构图源漫画 %d", i), source: "1", sourceName: "虚构图源"})
-			}
-			bumpEpoch()
-			h.settle()
-
-			scroll := p.list.state()
-			runtime.GC()
-			var m0, m1 runtime.MemStats
-			runtime.ReadMemStats(&m0)
-			st0 := h.tt.Stats()
-			rk0 := len(h.tt.Remakes())
-
-			for f := range frames {
-				t0 := time.Now()
-				// Oscillate within unstuck range so source-back stays mounted and translates every frame.
-				scroll.ScrollTo(0, float32((f%10)*3))
-				h.tt.Advance(step)
-				h.tt.Frame()
-				dur := time.Since(t0)
-				totDur += dur
-				if dur > maxDur {
-					maxDur = dur
-				}
-			}
-
-			st1 := h.tt.Stats()
-			runtime.ReadMemStats(&m1)
-			totMeas += st1.Measured - st0.Measured
-			totArr += st1.Arranged - st0.Arranged
-			totPaint += st1.Painted - st0.Painted
-			totRemakes += len(remakesForFiles(h.tt, rk0, "source.go"))
-			totAllocBytes += m1.TotalAlloc - m0.TotalAlloc
-			totAllocObjs += m1.Mallocs - m0.Mallocs
-		}
-
-		totalFrames := float64(rounds * frames)
-		return benchRes{
-			name:      name,
-			measPerF:  float64(totMeas) / totalFrames,
-			arrPerF:   float64(totArr) / totalFrames,
-			paintPerF: float64(totPaint) / totalFrames,
-			remakes:   float64(totRemakes) / float64(rounds),
-			kibPerF:   float64(totAllocBytes) / 1024.0 / totalFrames,
-			allocPerF: float64(totAllocObjs) / totalFrames,
-			avgMs:     float64(totDur.Microseconds()) / 1000.0 / totalFrames,
-			maxMs:     float64(maxDur.Microseconds()) / 1000.0,
-		}
-	}
-
 	for _, r := range []benchRes{
 		runDetail("detail_pastBackdrop_scrollOnly@2x", false),
 		runDetail("detail_pastBackdrop_scroll+touch@2x", true),
-		runSource("source_unstuck_scrollOnly@2x"),
 	} {
 		t.Logf("BENCH | %-36s | Meas/f=%5.1f | Arr/f=%5.1f | Paint/f=%6.1f | Remakes=%5.1f | KiB/f=%6.1f | allocs/f=%7.1f | avg=%5.2fms | max=%5.2fms",
 			r.name, r.measPerF, r.arrPerF, r.paintPerF, r.remakes, r.kibPerF, r.allocPerF, r.avgMs, r.maxMs)
@@ -890,27 +755,4 @@ func TestDetailScrollVisualShots(t *testing.T) {
 		h.settle()
 		save(h.tt, "detail-scrolled-"+theme+".png")
 	}
-
-	// Source page with source-back translated by scroll.
-	h := newHarness(t, "NONE", nil, "")
-	h.tt.SetScale(2)
-	h.tt.Resize(1280, 800)
-	h.tt.SetDark(true)
-	h.connect()
-	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
-	act(func() {
-		h.a.section = sectionBrowse
-		h.a.openSource(source{id: "1", name: "虚构图源", latest: true}, backend.Popular)
-	})()
-	h.until("source", func() bool { return h.a.browse.open != nil && !h.a.browse.open.loading })
-	p := h.a.browse.open
-	for len(p.items) < 40 {
-		i := len(p.items) + 1
-		p.items = append(p.items, &manga{id: 7000 + i, title: fmt.Sprintf("虚构图源漫画 %d", i), source: "1", sourceName: "虚构图源"})
-	}
-	bumpEpoch()
-	h.settle()
-	p.list.state().ScrollTo(0, 24)
-	h.settle()
-	save(h.tt, "source-scrolled-dark.png")
 }

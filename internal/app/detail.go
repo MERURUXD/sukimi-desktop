@@ -234,7 +234,7 @@ type replacedUploads struct {
 }
 
 type detailReadBtnKey struct {
-	locale     string
+	messages   locales.Messages
 	kind       uint8 // 0=none, 1=workRead, 2=workRetry, 3=chapter
 	chapterIdx int
 	chapterID  int
@@ -244,9 +244,8 @@ type detailReadBtnKey struct {
 	on         style.Color
 }
 
-func (a *app) detailReadBtnKey(d *detail, locale string, t *ui.Theme) detailReadBtnKey {
-	m := locales.In(locale)
-	k := detailReadBtnKey{locale: locale}
+func (a *app) detailReadBtnKey(d *detail, m locales.Messages, t *ui.Theme) detailReadBtnKey {
+	k := detailReadBtnKey{messages: m}
 	if w := d.work; w != nil {
 		if w.work.ID != 0 {
 			k.kind, k.verb = 1, m.CommonContinueReading()
@@ -267,7 +266,7 @@ func (a *app) detailReadBtnKey(d *detail, locale string, t *ui.Theme) detailRead
 			k.chapter = d.chapters[i].name
 		}
 	}
-	if k.kind != 0 {
+	if k.kind != 0 && t != nil {
 		k.accent, k.on = coverAccent(d.m, t)
 	}
 	return k
@@ -287,21 +286,8 @@ func (a *app) detailReadClick(d *detail, k detailReadBtnKey, entry string) func(
 }
 
 func (a *app) detailReadTarget(d *detail, m locales.Messages, entry string) (verb, chapter string, click func()) {
-	if w := d.work; w != nil {
-		if w.work.ID != 0 {
-			return m.CommonContinueReading(), "", func() { a.startWorkRead(d, 0, 0, entry) }
-		}
-		if !w.checked {
-			if w.loadErr != nil {
-				return m.CommonRetry(), m.WorkSources(), func() { a.openWorkSources(d) }
-			}
-			return "", "", nil
-		}
-	}
-	if i, action := d.nextToRead(a.offlineHas); i >= 0 {
-		return detailReadLabel(m, action), d.chapters[i].name, func() { a.openChapter(d, i, entry) }
-	}
-	return "", "", nil
+	k := a.detailReadBtnKey(d, m, nil)
+	return k.verb, k.chapter, a.detailReadClick(d, k, entry)
 }
 
 func detailReadButtonLabel(m locales.Messages, verb, chapter string) string {
@@ -751,9 +737,9 @@ func (a *app) detailBarPill(d *detail, t *ui.Theme) {
 				})
 			})
 			ui.Text(live(func() string { return d.name() })).PassThrough(true).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(detailBarTitleW), style.Margin(0, 6, 0, 0))
-			ui.DynamicOn(live(func() detailReadBtnKey { return a.detailReadBtnKey(d, c.Locale(), t) }), func(k detailReadBtnKey) {
+			ui.DynamicOn(live(func() detailReadBtnKey { return a.detailReadBtnKey(d, locales.In(c.Locale()), t) }), func(k detailReadBtnKey) {
 				if click := a.detailReadClick(d, k, entryBar); click != nil {
-					msg := locales.In(k.locale)
+					msg := k.messages
 					readHov := ui.NewSignal(false)
 					read := ui.ButtonBase().Label(detailReadButtonLabel(msg, k.verb, k.chapter)).Style(style.Height(barBtn), style.Padding(0, 16), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center))
 					hidden := func() bool { return d.dockReadProgress() == 0 }
@@ -1043,9 +1029,9 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 		return a.heroLayout(d, m, w-read)
 	})
 	actions.Children(func() {
-		ui.DynamicOn(live(func() detailReadBtnKey { return a.detailReadBtnKey(d, c.Locale(), t) }), func(k detailReadBtnKey) {
+		ui.DynamicOn(live(func() detailReadBtnKey { return a.detailReadBtnKey(d, locales.In(c.Locale()), t) }), func(k detailReadBtnKey) {
 			if click := a.detailReadClick(d, k, entryHero); click != nil {
-				msg := locales.In(k.locale)
+				msg := k.messages
 				readHov := ui.NewSignal(false)
 				minW := heroReadWidth(k.verb)
 				read := ui.ButtonBase().Key("detail-read").Label(detailReadButtonLabel(msg, k.verb, k.chapter)).Style(
