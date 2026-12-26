@@ -1271,3 +1271,209 @@ func TestReadTimeExtraCacheCapAndStaleConvergence(t *testing.T) {
 		t.Errorf("after stale full refresh, samples = %d, want baseline %d", len(a.readTime.samples), baseCount*2)
 	}
 }
+
+func TestReadTimePendingExtraPreservedWhenStaleOrLogErr(t *testing.T) {
+	t.Run("markReadTimeStale mid-flight still loads pendingExtra without looping", func(t *testing.T) {
+		a, posted := newReadTimeTestApp()
+		defer a.stop()
+		a.mangas = []*manga{{id: 1, unread: 1, total: 5}}
+
+		started := make(chan struct{})
+		release := make(chan struct{})
+		var calls atomic.Int32
+		conn := &fakeReadTimeConn{
+			samplesFn: func(_ context.Context, ids []int) ([]backend.ReadingSample, error) {
+				if calls.Add(1) == 1 {
+					close(started)
+					<-release
+				}
+				var out []backend.ReadingSample
+				for _, id := range ids {
+					out = append(out, sampleBatch(id, readspeed.Paged, 20*time.Second, 20)...)
+				}
+				return out, nil
+			},
+		}
+		a.conn = conn
+
+		a.ensureReadTime()
+		select {
+		case <-started:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for initial full load to start")
+		}
+
+		// Queue non-library ID while full load is in flight, then mark stale before completion.
+		a.ensureReadTime(5001)
+		a.markReadTimeStale()
+		close(release)
+
+		// First callback finishes stale full load and must schedule follow-up load for 5001.
+		waitPosted(t, posted)()
+		if a.readTime.state != readTimeLoading {
+			t.Fatalf("after stale full load with pendingExtra, state = %v, want readTimeLoading", a.readTime.state)
+		}
+
+		// Second callback finishes follow-up load covering 5001 and fresh baseline.
+		waitPosted(t, posted)()
+		if a.readTime.state != readTimeReady {
+			t.Fatalf("final state = %v, want readTimeReady", a.readTime.state)
+		}
+		if a.readTime.stale {
+			t.Fatal("expected stale=false after follow-up full load")
+		}
+		if _, ok := a.readTime.sampled[5001]; !ok {
+			t.Fatalf("queued ID 5001 missing from sampled: %v", a.readTime.sampled)
+		}
+		if got := conn.samplesCalls.Load(); got != 2 {
+			t.Fatalf("samplesCalls = %d, want 2 (no repeated reloads)", got)
+		}
+		select {
+		case <-posted:
+			t.Fatal("unexpected extra reload queued after pendingExtra settled")
+		default:
+		}
+	})
+
+	t.Run("ReadingLog error still loads pendingExtra without looping", func(t *testing.T) {
+		a, posted := newReadTimeTestApp()
+		defer a.stop()
+		a.mangas = []*manga{{id: 1, unread: 1, total: 5}}
+
+		started := make(chan struct{})
+		release := make(chan struct{})
+		var calls atomic.Int32
+		conn := &fakeReadTimeConn{
+			logFn: func(context.Context, backend.ReadingLogQuery) (backend.Page[backend.ReadingEntry], error) {
+				return backend.Page[backend.ReadingEntry]{}, errors.New("reading log unavailable")
+			},
+			samplesFn: func(_ context.Context, ids []int) ([]backend.ReadingSample, error) {
+				if calls.Add(1) == 1 {
+					close(started)
+					<-release
+				}
+				var out []backend.ReadingSample
+				for _, id := range ids {
+					out = append(out, sampleBatch(id, readspeed.Paged, 20*time.Second, 20)...)
+				}
+				return out, nil
+			},
+		}
+		a.conn = conn
+
+		a.ensureReadTime()
+		select {
+		case <-started:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for initial full load to start")
+		}
+
+		a.ensureReadTime(5002)
+		close(release)
+
+		// First callback completes with logErr != nil (stale=true) and must still load 5002.
+		waitPosted(t, posted)()
+		if a.readTime.state != readTimeLoading {
+			t.Fatalf("after logErr full load with pendingExtra, state = %v, want readTimeLoading", a.readTime.state)
+		}
+
+		// Second callback completes with 5002 sampled and stops even though ReadingLog still fails.
+		waitPosted(t, posted)()
+		if a.readTime.state != readTimeReady {
+			t.Fatalf("final state = %v, want readTimeReady", a.readTime.state)
+		}
+		if !a.readTime.stale {
+			t.Fatal("expected stale=true while ReadingLog continues to fail")
+		}
+		if _, ok := a.readTime.sampled[5002]; !ok {
+			t.Fatalf("queued ID 5002 missing from sampled: %v", a.readTime.sampled)
+		}
+		if got := conn.samplesCalls.Load(); got != 2 {
+			t.Fatalf("samplesCalls = %d, want 2 (must not loop on persistent ReadingLog error)", got)
+		}
+		if got := conn.logCalls.Load(); got != 2 {
+			t.Fatalf("logCalls = %d, want 2", got)
+		}
+		select {
+		case <-posted:
+			t.Fatal("unexpected extra reload queued after persistent ReadingLog error")
+		default:
+		}
+	})
+}
+
+func TestReadTimeEvictionProtectsHomeContinueReading(t *testing.T) {
+	a, posted := newReadTimeTestApp()
+	defer a.stop()
+
+	const baseCount = 20
+	for i := 1; i <= baseCount; i++ {
+		a.mangas = append(a.mangas, &manga{id: i, unread: 1, total: 5})
+	}
+
+	const homeNonLibID = 25001
+	a.conn = &fakeReadTimeConn{
+		samplesFn: func(_ context.Context, ids []int) ([]backend.ReadingSample, error) {
+			var out []backend.ReadingSample
+			for _, id := range ids {
+				if id == homeNonLibID {
+					// Distinct slow work-specific pace (60s/page) vs baseline (10s/page).
+					out = append(out, sampleBatch(id, readspeed.Paged, 60*time.Second, 20)...)
+				} else {
+					out = append(out, sampleBatch(id, readspeed.Paged, 10*time.Second, 20)...)
+				}
+			}
+			return out, nil
+		},
+	}
+
+	// Baseline full load covers library IDs 1..20.
+	a.ensureReadTime()
+	waitPosted(t, posted)()
+
+	// Home "Continue Reading" shows a non-library title, delta-loaded as the oldest extra entry.
+	hr := homeRead{
+		Reading: home.Reading{
+			Manga: homeNonLibID,
+			Target: home.Target{
+				Chapter: home.Chapter{ID: 1, Pages: 20, LastPage: 10},
+			},
+		},
+	}
+	a.homePage = &homePage{reads: []homeRead{hr}}
+	a.ensureReadTime(homeNonLibID)
+	waitPosted(t, posted)()
+
+	beforeEst, ok := a.continueReadingEstimate(hr)
+	if !ok {
+		t.Fatal("expected continueReadingEstimate to succeed before eviction")
+	}
+
+	// Browse 100 more non-library titles to trigger extra-cache eviction past readTimeMaxExtraIDs.
+	for i := 1; i <= 100; i++ {
+		a.ensureReadTime(30000 + i)
+		waitPosted(t, posted)()
+	}
+
+	if _, ok := a.readTime.sampled[homeNonLibID]; !ok {
+		t.Fatalf("home Continue Reading ID %d was evicted from sampled", homeNonLibID)
+	}
+	afterEst, ok := a.continueReadingEstimate(hr)
+	if !ok {
+		t.Fatal("expected continueReadingEstimate to succeed after eviction")
+	}
+	if afterEst.Chapter.Duration != beforeEst.Chapter.Duration {
+		t.Fatalf("continueReadingEstimate changed after eviction: got %v, want %v (work-specific pace lost)", afterEst.Chapter.Duration, beforeEst.Chapter.Duration)
+	}
+	if len(a.readTime.extraOrder) > readTimeMaxExtraIDs {
+		t.Fatalf("extraOrder = %d, want <= %d", len(a.readTime.extraOrder), readTimeMaxExtraIDs)
+	}
+
+	// Once removed from homePage.reads, the oldest entry can be evicted normally.
+	a.homePage.reads = nil
+	a.ensureReadTime(30101)
+	waitPosted(t, posted)()
+	if _, ok := a.readTime.sampled[homeNonLibID]; ok {
+		t.Fatalf("expected ID %d to be evicted once removed from homePage.reads", homeNonLibID)
+	}
+}

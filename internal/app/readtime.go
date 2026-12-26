@@ -371,7 +371,7 @@ func (a *app) loadReadTime(extraIDs ...int) {
 				cur.state = state
 				// Keep stale when ReadingLog failed so dropped recent titles refresh later.
 				cur.stale = cur.rev != startRev || logErr != nil
-				if len(pending) > 0 && !cur.stale {
+				if len(pending) > 0 {
 					if missing := missingFromSet(cur.sampled, pending); len(missing) > 0 {
 						a.ensureReadTime(missing...)
 					}
@@ -943,34 +943,6 @@ func coversAllIDs(set map[int]struct{}, ids []int) bool {
 	return true
 }
 
-func (a *app) liveDetailIDSet() map[int]struct{} {
-	details := a.liveDetails()
-	if len(details) == 0 {
-		return nil
-	}
-	var active map[int]struct{}
-	add := func(id int) {
-		if id <= 0 {
-			return
-		}
-		if active == nil {
-			active = make(map[int]struct{}, len(details))
-		}
-		active[id] = struct{}{}
-	}
-	for _, d := range details {
-		if d.m != nil {
-			add(d.m.id)
-		}
-		if d.work != nil {
-			for _, id := range d.work.work.MangaIDs {
-				add(id)
-			}
-		}
-	}
-	return active
-}
-
 func appendExtraOrder(order []int, ids []int) []int {
 	for _, id := range ids {
 		if id <= 0 {
@@ -1004,13 +976,13 @@ func (a *app) evictExtraReadTimeIDs(st *readTimeStore) map[int]struct{} {
 	if len(st.extraOrder) <= readTimeMaxExtraIDs {
 		return nil
 	}
-	active := a.liveDetailIDSet()
+	protected := idSet(a.readTimeCandidateIDs(nil))
 	excess := len(st.extraOrder) - readTimeMaxExtraIDs
 	var evicted map[int]struct{}
 	kept := st.extraOrder[:0]
 	for _, id := range st.extraOrder {
 		if excess > 0 {
-			if _, isActive := active[id]; !isActive {
+			if _, keep := protected[id]; !keep {
 				if evicted == nil {
 					evicted = make(map[int]struct{}, excess)
 				}
