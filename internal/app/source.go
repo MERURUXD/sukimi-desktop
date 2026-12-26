@@ -390,10 +390,10 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 	adding := live(func() bool { _, on := a.addingPhase(m); return on })
 	_ = addingNow
 
-	badges := func() {
-		ui.Show(inLibLive, func() { cardMarkBadge(msgs.BrowseInLibrary(), "", iconCheck) })
+	badges := func(bc badgeCover) {
+		ui.Show(inLibLive, func() { bc.mark(msgs.BrowseInLibrary(), "", iconCheck) })
 		if mark.work != "" {
-			cardMarkBadge(msgs.WorkLinked(), msgs.BrowseLinkedWork(mark.work), iconVersions)
+			bc.mark(msgs.WorkLinked(), msgs.BrowseLinkedWork(mark.work), iconVersions)
 		}
 	}
 	var coverEl ui.Element
@@ -410,13 +410,12 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 					ui.Text(string([]rune(m.title)[0])).Style(style.FontSize(fontPage), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Opacity(0.4))
 				})
 			})
-			badges()
+			bc := a.badgesOn(cover, m, hover)
+			badges(bc)
 			ui.Show(func() bool { return !workInLibrary() && (hover() || adding()) }, func() {
-				add := ui.ButtonBase().Key("add-library").Label(msgs.BrowseAddToLibrary()).Tooltip(msgs.BrowseAddToLibrary()).Disabled(adding).Style(
-					style.Position(style.Absolute), style.Right(8), style.Top(8), style.Width(30), style.Height(30), style.Radius(15),
-					style.Align(style.Center), style.Justify(style.Center),
-					style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(style.Hex("#ffffff")),
-				)
+				add := bc.face(ui.ButtonBase().Key("add-library").Label(msgs.BrowseAddToLibrary()).Tooltip(msgs.BrowseAddToLibrary()).Disabled(adding).Style(
+					style.Width(30), style.Height(30), style.Radius(15),
+				), true, false)
 				addHov := ui.NewSignal(false)
 				add.OnHover(addHov.Set)
 				add.Children(func() {
@@ -446,21 +445,6 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 		a.openDetailFromCover(m, a.section, feedFlight{slot: slot, from: coverEl.Bounds(), r: coverR, sh: getSh()})
 	}))
 	return card
-}
-
-// cardMarkBadge sits at the cover's top left. Its background keeps the label legible on light art; a nonempty tip adds a tooltip.
-func cardMarkBadge(text, tip string, icon *ui.SVG) {
-	badge := ui.Row().Style(
-		style.Position(style.Absolute), style.Left(8), style.Top(8), style.Height(22), style.Padding(0, 8), style.Gap(4), style.Radius(11), style.Align(style.Center),
-		style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(style.Hex("#ffffff")),
-	)
-	if tip != "" {
-		badge.Tooltip(tip)
-	}
-	badge.Children(func() {
-		ui.Icon(icon).Style(style.Width(11), style.Height(11))
-		ui.Text(text).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Hex("#ffffff")))
-	})
 }
 
 func (a *app) sourceBar(p *sourcePage) {

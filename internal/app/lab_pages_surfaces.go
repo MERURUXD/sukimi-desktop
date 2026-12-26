@@ -193,7 +193,7 @@ func (l *labState) cardsPage() {
 				ui.Text(m.LabCardsPickHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			})
 
-			// More than one source shows a source-count badge at bottom right; the unread tooltip explains counting by unified chapters.
+			// More than one source shows a source count in the bottom left capsule; the unread tooltip explains counting by unified chapters.
 			titles := []struct {
 				title, sub string
 				fav        bool
@@ -219,18 +219,8 @@ func (l *labState) cardsPage() {
 							ui.Image(l.sampleCovers[i%len(l.sampleCovers)]).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 							if l.cardsPicking {
 								pickDot(picked, 8)
-							} else if item.fav || item.dl > 0 {
-								ui.Column().Style(s.Position(s.Absolute), s.Right(8), s.Top(8), s.Gap(4)).Children(func() {
-									if item.fav {
-										coverBadge(m.LibraryFavoriteBadge(), iconFavorite)
-									}
-									if item.dl > 0 {
-										coverBadge(m.LibraryDownloadedBadge(), iconDownloaded)
-									}
-								})
-							}
-							if !l.cardsPicking && item.sources > 1 {
-								sourcesBadge(m.LibraryWorkSources(item.sources), item.sources)
+							} else {
+								l.badgesOn(cover, i).states(m, func() bool { return item.fav }, func() bool { return item.dl > 0 }, item.sources)
 							}
 						})
 						liftCover(cover, live(func() bool { return !l.cardsPicking && tileHov.Get() }))

@@ -1,0 +1,43 @@
+package main
+
+// The glass of a cover badge. It samples a small blurred copy of the cover, so nothing here reads the backdrop.
+
+var Cover vec2  // The cover's size, in DIPs.
+var Origin vec2 // The badge's top left corner on the cover, in DIPs.
+var Mix float   // 0 paints Solid, 1 the glass.
+var Solid vec4
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	half := rectSize() / 2
+	r := half.y
+	q := pos - half
+	// A capsule: the distance to the segment between its two centers.
+	near := vec2(q.x-clamp(q.x, r-half.x, half.x-r), q.y)
+	l := length(near)
+	d := l - r
+	cover := clamp(0.5-d*pixelScale(), 0, 1)
+	n := near / max(l, 0.001)
+
+	// The edge bends the picture inward, as a thick rim does.
+	at := Origin + pos - n*9*smoothstep(-7, 0, d)
+	size := image0Size()
+	// Fit the copy as ui.Cover fits the picture itself.
+	k := max(Cover.x/size.x, Cover.y/size.y)
+	t := clamp((at-Cover/2)/k+size/2, vec2(0.5), size-0.5)
+	s := image0Sample(t)
+	c := s.rgb + vec3(0.5)*(1-s.a)
+
+	weights := vec3(0.2126, 0.7152, 0.0722)
+	c = clamp(mix(vec3(dot(c, weights)), c, 1.35), vec3(0), vec3(1))
+	// Dim bright covers and keep their hue. White text has at least 4.5:1 over what remains of any color.
+	c *= min(1, 0.5/max(dot(c, weights), 0.001))
+	c = mix(vec3(0.09, 0.09, 0.11), c, 0.72)
+
+	// Light from the top left, and a faint return at the bottom right.
+	line := smoothstep(-1.1, -0.35, d)
+	lit := dot(n, vec2(-0.45, -0.893))
+	c += vec3(line * (0.09 + 0.26*max(lit, 0) + 0.1*max(-lit, 0)))
+
+	c = mix(Solid.rgb, c, Mix)
+	return vec4(c, 1) * cover
+}

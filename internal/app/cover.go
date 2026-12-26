@@ -25,7 +25,8 @@ const (
 type coverUse struct {
 	seen   time.Time
 	bytes  int
-	opaque bool // Every pixel is solid, so nothing under the image can show.
+	opaque bool       // Every pixel is solid, so nothing under the image can show.
+	frost  *ui.Bitmap // The small blurred copy that badge glass samples, nil if the decoder gave no pixels to blur.
 }
 
 // Match the web CoverImg motion: sweep a diagonal shimmer over the placeholder, then fade in the arriving cover.
@@ -201,10 +202,10 @@ func (a *app) coverOpaque(m *manga) func() bool {
 	})
 }
 
-// noteOpaque records whether the cover just stored hides what is under it.
+// noteOpaque records whether the cover just stored hides what is under it, and its copy for badge glass.
 func (a *app) noteOpaque(c decodedCover) {
 	if u := a.covers[c.bmp]; u != nil {
-		u.opaque = c.opaque
+		u.opaque, u.frost = c.opaque, c.frost
 	}
 }
 
@@ -421,6 +422,7 @@ func makeCover(data []byte, maxW int) (decodedCover, error) {
 	thumb := scaledThumb(img, maxW)
 	b := thumb.Bounds()
 	c.bmp, c.size, c.opaque = ui.NewBitmap(thumb), 4*b.Dx()*b.Dy(), thumb.Opaque()
+	c.frost = coverFrost(thumb)
 	return c, nil
 }
 

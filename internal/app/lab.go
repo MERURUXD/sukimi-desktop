@@ -144,6 +144,7 @@ type labState struct {
 	cardsPicking bool
 	cardsPicked  map[int]bool
 	sampleCovers []*ui.Bitmap
+	sampleFrosts []*ui.Bitmap // The copies of sampleCovers that badge glass samples.
 	// chapterSamples creates fictional chapter-list specimens once, retaining expansion, filtering, and selection state.
 	chapterSamples map[string]*detail
 	samplePal      flowPalette
@@ -266,7 +267,7 @@ func newLabState(post func(func())) *labState {
 		l.dark = th == "dark"
 	}
 	l.materialIdx = pick(glassStyles, strings.ToLower(strings.TrimSpace(os.Getenv("SUKIMI_LAB_MATERIAL"))))
-	l.sampleCovers = makeLabSampleCovers()
+	l.sampleCovers, l.sampleFrosts = makeLabSampleCovers()
 	return l
 }
 
@@ -1026,8 +1027,13 @@ func (l *labState) labSpecimenOn(fill style.Color, title, spec string, body func
 	})
 }
 
+// badgesOn gives a specimen's badges sample cover i, drawn in el.
+func (l *labState) badgesOn(el ui.Element, i int) badgeCover {
+	return badgeCover{el, func() *ui.Bitmap { return l.sampleFrosts[i%len(l.sampleFrosts)] }}
+}
+
 // makeLabSampleCovers generates six stylized manga covers with diagonal composition and saturated color blocks for card and backdrop previews.
-func makeLabSampleCovers() []*ui.Bitmap {
+func makeLabSampleCovers() (covers, frosts []*ui.Bitmap) {
 	palettes := [][3][3]uint8{
 		{{24, 34, 62}, {68, 126, 214}, {238, 174, 92}},
 		{{44, 20, 38}, {188, 66, 108}, {246, 204, 152}},
@@ -1036,7 +1042,6 @@ func makeLabSampleCovers() []*ui.Bitmap {
 		{{52, 28, 20}, {218, 108, 64}, {248, 222, 136}},
 		{{24, 28, 34}, {96, 110, 128}, {230, 232, 238}},
 	}
-	out := make([]*ui.Bitmap, 0, len(palettes))
 	const w, h = 150, 200
 	for idx, pal := range palettes {
 		img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -1070,7 +1075,7 @@ func makeLabSampleCovers() []*ui.Bitmap {
 				img.Pix[off+3] = 255
 			}
 		}
-		out = append(out, ui.NewBitmap(img))
+		covers, frosts = append(covers, ui.NewBitmap(img)), append(frosts, coverFrost(img))
 	}
-	return out
+	return covers, frosts
 }
