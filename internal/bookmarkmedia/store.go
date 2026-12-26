@@ -191,6 +191,9 @@ type Store struct {
 	publishExport func(oldPath, newPath string) error
 }
 
+// Root returns the directory under root that holds the images of every account.
+func Root(root string) string { return filepath.Join(root, rootDirName) }
+
 // Dir returns the isolated storage directory for ownerKey under root, or "" if
 // either argument is empty or whitespace.
 func Dir(root, ownerKey string) string {

@@ -47,13 +47,15 @@ func (a *app) bookmarkJoins(mangaID int, workID int64) (rtl, on bool) {
 	return mode == "rtl", c.ReaderStitch && mode != "strip"
 }
 
+func bookmarkMateRoot(root string) string { return filepath.Join(root, bookmarkSpreadDir) }
+
 // bookmarkMateStore keeps the other halves apart from the bookmarked originals, which only hold pages someone chose.
 func (a *app) bookmarkMateStore() *bookmarkmedia.Store {
 	root := a.bookmarkMediaRoot()
 	if root == "" {
 		return nil
 	}
-	root = filepath.Join(root, bookmarkSpreadDir)
+	root = bookmarkMateRoot(root)
 	owner := a.offlineOwner().Key()
 	dir := bookmarkmedia.Dir(root, owner)
 	if dir == "" {
