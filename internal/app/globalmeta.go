@@ -184,10 +184,6 @@ func (a *app) markPending(feature string, id int) bool {
 	return a.marks.user != nil && a.marks.pending[a.personalPendingKey(feature, id)]
 }
 
-func (a *app) setMark(feature string, id int, value string, done func(error)) {
-	a.writeMarks(feature, []int{id}, []string{value}, done)
-}
-
 // Deleting an already absent key is a success.
 func (a *app) deleteMarks(feature string, ids []int, done func(error)) {
 	a.writeMarks(feature, ids, nil, done)

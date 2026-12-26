@@ -206,19 +206,6 @@ func (m *readerMotion) shade(k float32) (page, face float32) {
 	return 1, 1 - clamp01(k/0.3)
 }
 
-// Put this layer inside the frame so the frame's rounded clip applies to it.
-func (m *readerMotion) faceLayer(alpha float32, bmp func() (*ui.Bitmap, ui.Rect)) {
-	door := m.door
-	ui.Box().Key("face").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Opacity(alpha)).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
-		b, src := bmp()
-		if b == nil || door.W == 0 {
-			return
-		}
-		h := door.H * r.W / door.W
-		p.ImageRegion(b, src, ui.Rect{X: r.X, Y: r.Y + (r.H-h)/2, W: r.W, H: h}, ui.ImageOptions{})
-	})
-}
-
 func (a *app) readerCover(w, h float32) {
 	c := ui.Current()
 	winSize := c.Size()

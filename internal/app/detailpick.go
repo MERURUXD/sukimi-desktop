@@ -70,7 +70,7 @@ type lineScope struct {
 	download, save               []int // Use the representative; skip rows already satisfying the operation.
 	stored                       []int // All versions with an offline copy.
 	bookmark, unbookmark         []int // Add to the representative; remove from every bookmarked version.
-	rows, readRows, unreadRows   int
+	rows, unreadRows             int
 	allBookmarked, allStored     bool
 	anyOfflineWait, extraUnreads bool
 }

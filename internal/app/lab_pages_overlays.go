@@ -296,8 +296,6 @@ func (l *labState) feedbackPage() {
 	})
 }
 
-type labSpringKey int
-
 func (l *labState) motionPage() {
 	c := ui.Current()
 	tk := kitTokens()

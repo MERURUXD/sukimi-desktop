@@ -265,14 +265,6 @@ func pick(opts []option, value string) int {
 	return max(0, slices.IndexFunc(opts, func(o option) bool { return o.value == value }))
 }
 
-func labels(opts []option) []string {
-	out := make([]string, len(opts))
-	for i, o := range opts {
-		out[i] = o.label
-	}
-	return out
-}
-
 // renameConfig preserves an unreadable config. Tests can replace it to simulate a rename failure.
 var renameConfig = os.Rename
 

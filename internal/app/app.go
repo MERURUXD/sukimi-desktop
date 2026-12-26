@@ -59,10 +59,9 @@ type app struct {
 	quitting      quitState
 	atLogin       bool
 
-	screen  screen
-	server  string
-	busy    bool
-	message string
+	screen screen
+	server string
+	busy   bool
 
 	info backend.ServerInfo
 	conn backend.Conn

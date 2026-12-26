@@ -406,16 +406,6 @@ func stripBookmarksWidthWith(measure func(string, stripMeasureAttr) float32, cou
 	return float32(math.Ceil(float64(24 + text + 12 + tiles*38 + (tiles-1)*6)))
 }
 
-// stripTextWidth is the width a cell needs for its three lines of text, padding included.
-func stripTextWidth(label, value, sub string, chevron bool, gap float32) float32 {
-	return stripTextWidthWith(func(text string, attr stripMeasureAttr) float32 {
-		if attr == stripMeasureValue {
-			return shapeText(text, stripValueAttrs, 0).Width
-		}
-		return shapeText(text, stripTextAttrs(false), 0).Width
-	}, label, value, sub, chevron, gap)
-}
-
 // stripBookmarksWidth is the width of the bookmark cell when it shares the row.
 func stripBookmarksWidth(count int, m locales.Messages) float32 {
 	return stripBookmarksWidthWith(func(text string, attr stripMeasureAttr) float32 {

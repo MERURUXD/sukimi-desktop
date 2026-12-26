@@ -128,8 +128,6 @@ func kitCard(opts kitCardOpts, body func()) ui.Element {
 	return col.Children(body)
 }
 
-type kitProgressKey struct{}
-
 // kitProgressBar treats values from 0 to 1 as determinate and negative values as indeterminate shimmer.
 func kitProgressBar(value float32, height float32) ui.Element {
 	return kitProgressBarImpl(value, nil, height)
@@ -189,8 +187,6 @@ func kitProgressBarImpl(initV float32, liveV func() float32, height float32) ui.
 	})
 	return bar
 }
-
-type kitSkeletonKey struct{}
 
 // kitSkeleton uses a diagonal GPU sweep, falling back to a neutral static fill when motion is reduced.
 func kitSkeleton(w, h, radius float32) ui.Element {

@@ -649,19 +649,6 @@ func (a *app) detailReadingEstimate(d *detail, mode string) (readspeed.WorkEstim
 	return snap.EstimateWork(in)
 }
 
-// detailChapterEstimate returns the total reading estimate for one chapter size.
-func (a *app) detailChapterEstimate(d *detail, pages int, mode string) (readspeed.WorkEstimate, bool) {
-	ids := a.detailMemberIDs(d)
-	if len(ids) == 0 {
-		return readspeed.WorkEstimate{}, false
-	}
-	snap, ok := a.readTimeSnapshot(ids, mode)
-	if !ok {
-		return readspeed.WorkEstimate{}, false
-	}
-	return snap.EstimateChapter(pages)
-}
-
 // detailWorkReadingEstimate returns the whole-work catch-up estimate for the
 // detail page using only samples belonging to this work.
 func (a *app) detailWorkReadingEstimate(d *detail, mode string) (readspeed.WorkEstimate, bool) {
@@ -690,24 +677,6 @@ func (a *app) detailWorkChapterRemaining(d *detail, ch chapter, mode string) (re
 		return readspeed.WorkEstimate{}, false
 	}
 	snap, ok := a.readTimeWorkOnlySnapshot(ids, mode)
-	if !ok {
-		return readspeed.WorkEstimate{}, false
-	}
-	return snap.EstimateChapterRemaining(readspeed.ChapterInput{
-		ID:       ch.id,
-		Pages:    ch.pages,
-		LastPage: ch.lastPage,
-		Read:     ch.read,
-	}, -1)
-}
-
-// detailChapterRemaining returns the remaining reading time for a chapter row.
-func (a *app) detailChapterRemaining(d *detail, ch chapter, mode string) (readspeed.WorkEstimate, bool) {
-	ids := a.detailMemberIDs(d)
-	if len(ids) == 0 {
-		return readspeed.WorkEstimate{}, false
-	}
-	snap, ok := a.readTimeSnapshot(ids, mode)
 	if !ok {
 		return readspeed.WorkEstimate{}, false
 	}

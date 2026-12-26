@@ -120,8 +120,6 @@ func (r *scoreRoll) value01() func() float32 {
 // rollKey is the place of a part within a text: the index of its run, then for digits the power of ten, and -1 for the decimal point.
 type rollKey struct{ run, place int }
 
-const rollPoint = -1
-
 // rollPart is one digit column or one run of plain text.
 type rollPart struct {
 	key      rollKey

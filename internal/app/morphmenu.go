@@ -183,10 +183,6 @@ func menuChoices(items []menuItem) []menuChoice {
 	return out
 }
 
-func (a *app) menuPanel(m *choiceMenu, key string, b ui.Element, at s.Anchor, label string, src popSource, width float32, items []menuChoice) {
-	a.menuPanelLive(m, key, b, at, label, src, func() float32 { return width }, func() []menuChoice { return items })
-}
-
 func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor, label string, src popSource, width func() float32, getItems func() []menuChoice) {
 	c := ui.Current()
 	src.reopen = m.press

@@ -501,11 +501,6 @@ func choiceWidth(items []menuChoice) float32 {
 	return min(width, popMenuMaxW)
 }
 
-// In the icon column, nil retains only the slot. Hover or keyboard highlight plays the item's icon animation.
-func menuIcon(host ui.Element, icon *ui.SVG, fg style.Color, active bool) {
-	menuIconLive(nil, icon, fg, func() bool { return active })
-}
-
 func menuIconLive(hovered func() bool, icon *ui.SVG, fg style.Color, active func() bool) {
 	if icon == nil {
 		ui.Box().Style(style.Width(menuIconW), style.Height(menuIconW), style.NoShrink(true))

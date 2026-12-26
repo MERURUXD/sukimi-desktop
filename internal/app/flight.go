@@ -69,8 +69,6 @@ func (s coverShadow) mix(o coverShadow, k float32) coverShadow {
 // Match the web app's spring-fast motion, 350 ms with little overshoot.
 var liftSpring = webSpring(350*time.Millisecond, 0.04)
 
-type liftKey struct{}
-
 // liftCover springs a hovered cover upward with its shadow. Its return function reads the visible shadow for flight matching.
 func liftCover(cover ui.Element, on func() bool) func() coverShadow {
 	k := ui.NewAnimated(float32(b2i(ui.Untrack(on))), liftSpring)
@@ -262,13 +260,4 @@ func rise(e ui.Element, since time.Time, delay time.Duration, dy float32) {
 	if dy != 0 {
 		e.Style(style.Y(func() float32 { return dy * (1 - v.Get()) }))
 	}
-}
-
-func riseProgress(since time.Time, delay time.Duration) float32 {
-	c := ui.Current()
-	k := float32(c.Now().Sub(since)-delay) / float32(riseDuration)
-	if since.IsZero() || k >= 1 || kitPrefs().ReduceMotion {
-		return 1
-	}
-	return flightEase(max(k, 0))
 }

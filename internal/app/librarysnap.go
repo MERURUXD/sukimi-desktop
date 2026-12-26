@@ -1,8 +1,6 @@
 package app
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"log"
 	"os"
 	"path/filepath"
@@ -30,12 +28,6 @@ func (a *app) kind() backend.Kind {
 
 // snapVersion namespaces snapshots by backend kind so switching backend at the same address does not read the old kind's snapshot.
 func snapVersion(kind backend.Kind, format string) string { return string(kind) + "." + format }
-
-// queryVersion hashes the query text. Reject older snapshots after query changes, since new fields would otherwise decode as zero values.
-func queryVersion(op string) string {
-	sum := sha256.Sum256([]byte(op))
-	return hex.EncodeToString(sum[:8])
-}
 
 // openSnaps opens the snapshot directory under root and removes the obsolete root\library.json.
 func openSnaps(root string) *localsnap.Store {

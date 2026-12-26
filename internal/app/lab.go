@@ -150,16 +150,15 @@ type labState struct {
 	flowStart      time.Time
 
 	// Overlays
-	popOpen        bool
-	popMotion      popMotion
-	popFilterTab   int
-	popOnlyUnread  bool
-	popZoom        float64
-	sheetOpen      bool
-	sheetChecks    [4]bool
-	dialogOpen     bool
-	dialogChoice   string
-	lastOverlayMsg string
+	popOpen       bool
+	popMotion     popMotion
+	popFilterTab  int
+	popOnlyUnread bool
+	popZoom       float64
+	sheetOpen     bool
+	sheetChecks   [4]bool
+	dialogOpen    bool
+	dialogChoice  string
 
 	// Feedback
 	progressVal float64
@@ -175,7 +174,6 @@ type labState struct {
 	// Motion
 	springFired   bool
 	slideTab      int
-	slideRow      int
 	morphScrub    float64
 	lensScrub     float64
 	lensZoom      float64

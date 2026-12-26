@@ -219,15 +219,6 @@ const (
 	coverQueue   = 64
 )
 
-// seconds normalizes Suwayomi's numeric timestamps for pages that still read GraphQL results directly.
-func seconds(s string, ms bool) int64 {
-	n, _ := strconv.ParseInt(s, 10, 64)
-	if ms {
-		n /= 1000
-	}
-	return n
-}
-
 func (a *app) loadLibrary() {
 	if a.libraryWriting {
 		// Replay the reload after the write so the return-to-window check is not lost.
@@ -406,13 +397,6 @@ func keepCovers(old, fresh []*manga) {
 			m.palette = o.palette
 		}
 	}
-}
-
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }
 
 type coverJob struct {
@@ -1047,11 +1031,6 @@ func unreadLineText(label string, hasUnread bool) ui.Element {
 var (
 	islandSpring = webSpring(320*time.Millisecond, 0.08)
 	islandFade   = ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}
-)
-
-type (
-	islandSlideKey struct{}
-	islandAlphaKey struct{}
 )
 
 func (a *app) pageScrim(section string) {

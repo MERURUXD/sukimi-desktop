@@ -741,15 +741,3 @@ func (h *harness) weekCovered() bool {
 	}
 	return true
 }
-
-func (h *harness) cellLabel(prefix string) string {
-	h.t.Helper()
-	for _, s := range h.tt.Texts() {
-		if strings.HasPrefix(s, prefix) &&
-			(strings.HasSuffix(s, zh.HomeShowAll()) || strings.HasSuffix(s, zh.HomeExpanded())) {
-			return s
-		}
-	}
-	h.t.Fatalf("No cell starting with %q; visible text: %q", prefix, h.tt.Texts())
-	return ""
-}
