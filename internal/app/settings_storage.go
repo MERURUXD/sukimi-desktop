@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
@@ -66,6 +67,7 @@ func (a *app) scanStorage() {
 	if a.cfg.Server != connect.LocalAddr {
 		local = ""
 	}
+	bookmarks := bookmarkStorage(a.bookmarkMediaRoot())
 	a.later(func() func() {
 		sizes := map[string]int64{}
 		add := func(path string) { sizes[path] = storageUsage(path) }
@@ -77,6 +79,9 @@ func (a *app) scanStorage() {
 		}
 		if offline != "" {
 			add(filepath.Join(offline, "offline"))
+		}
+		for _, path := range bookmarks {
+			add(path)
 		}
 		if images != "" {
 			add(filepath.Join(images, "covers"))
@@ -110,6 +115,7 @@ func (a *app) pickStorage(action storageAction, from string) {
 	m := a.messages()
 	dialog := a.openDialog()
 	protected := protectedStorage(a.dial.LocalDir(), a.offlineRoot, a.cacheRoot, a.imageRoot(), a.upscaleCacheRoot())
+	protected = append(protected, bookmarkStorage(a.bookmarkMediaRoot())...)
 	a.storage.checking = true
 	gen := a.gen
 	a.inflight.Add(1)
@@ -251,6 +257,13 @@ func (a *app) storageSettings() {
 				})
 			})
 		}
+	case pageBookmarkStorage:
+		if root := a.bookmarkMediaRoot(); root != "" {
+			settingsSection("", m.SettingsStorageBookmarksHint(), func() {
+				row(m.SettingsStorageOriginals(), bookmarkmedia.Root(root), root, nil)
+				row(m.SettingsStorageMates(), bookmarkMateRoot(root), root, nil)
+			})
+		}
 	case pageImageStorage:
 		if root := a.imageRoot(); root != "" {
 			settingsSection(m.SettingsStorageCache(), m.SettingsStorageHint(), func() {
@@ -332,6 +345,9 @@ func (a *app) storageOverview(m locales.Messages) {
 			link(pageOfflineStorage, m.SettingsOfflineReading(), filepath.Join(a.offlineRoot, "offline"))
 		} else {
 			settingsNote(m.SettingsOfflineNoDirectory())
+		}
+		if paths := bookmarkStorage(a.bookmarkMediaRoot()); len(paths) > 0 {
+			link(pageBookmarkStorage, m.SettingsStorageBookmarks(), paths...)
 		}
 	})
 	if root := a.imageRoot(); root != "" {

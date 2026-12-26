@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
@@ -80,6 +81,7 @@ func (c *config) applyStorage(ctx context.Context, dir string) error {
 			return storage.ErrUnsafe
 		}
 		roots := protectedStorage(c.shikiRoot(dir), offlineRoot(c, false, dir), cacheRoot(), c.ImageDir, c.UpscaleDir)
+		roots = append(roots, bookmarkStorage(dir)...)
 		target, err := checkStorageTarget(p.To, roots)
 		if err != nil {
 			return err
@@ -166,6 +168,14 @@ func protectedStorage(local, offline, cache, images, ai string) []string {
 		ai = cache
 	}
 	return []string{local, filepath.Join(offline, "offline"), filepath.Join(cache, "upscale-plugins"), filepath.Join(images, "covers"), filepath.Join(images, "pages"), filepath.Join(ai, "upscale-cache")}
+}
+
+// bookmarkStorage lists the folders under root that hold the originals of bookmarked pages and the other halves of spreads.
+func bookmarkStorage(root string) []string {
+	if root == "" {
+		return nil
+	}
+	return []string{bookmarkmedia.Root(root), bookmarkMateRoot(root)}
 }
 
 func checkStorageTarget(to string, protected []string) (string, error) {

@@ -26015,6 +26015,54 @@ func (msgs Messages) SettingsStorageAccess() string {
 	return Catalog.Format(msgs.locale, "settingsStorageAccess", nil)
 }
 
+// SettingsStorageBookmarks says "页书签图片"
+// in the language the app shows.
+func SettingsStorageBookmarks() string {
+	return Catalog.Say("settingsStorageBookmarks", nil)
+}
+
+// SettingsStorageBookmarks says "页书签图片"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageBookmarks() string {
+	return Catalog.Format(msgs.locale, "settingsStorageBookmarks", nil)
+}
+
+// SettingsStorageBookmarksHint says "…"
+// in the language the app shows.
+func SettingsStorageBookmarksHint() string {
+	return Catalog.Say("settingsStorageBookmarksHint", nil)
+}
+
+// SettingsStorageBookmarksHint says "…"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageBookmarksHint() string {
+	return Catalog.Format(msgs.locale, "settingsStorageBookmarksHint", nil)
+}
+
+// SettingsStorageOriginals says "书签原图"
+// in the language the app shows.
+func SettingsStorageOriginals() string {
+	return Catalog.Say("settingsStorageOriginals", nil)
+}
+
+// SettingsStorageOriginals says "书签原图"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageOriginals() string {
+	return Catalog.Format(msgs.locale, "settingsStorageOriginals", nil)
+}
+
+// SettingsStorageMates says "拼页的另一半"
+// in the language the app shows.
+func SettingsStorageMates() string {
+	return Catalog.Say("settingsStorageMates", nil)
+}
+
+// SettingsStorageMates says "拼页的另一半"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageMates() string {
+	return Catalog.Format(msgs.locale, "settingsStorageMates", nil)
+}
+
 // SettingsStorageCache says "可重建缓存"
 // in the language the app shows.
 func SettingsStorageCache() string {
