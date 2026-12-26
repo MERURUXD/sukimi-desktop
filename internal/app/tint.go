@@ -59,7 +59,29 @@ func coverAccent(m *manga, t *ui.Theme) (accent, onAccent style.Color) {
 	if t.Dark {
 		return hsl(m.hue, min(m.sat+0.25, 0.9), 0.76), style.Hex("#111111")
 	}
-	return hsl(m.hue, min(m.sat+0.15, 0.8), 0.32), style.Hex("#ffffff")
+	sat, l := min(m.sat+0.15, 0.8), float32(0.32)
+	accent = hsl(m.hue, sat, l)
+	// Yellow, green and cyan look far brighter than other hues of the same lightness.
+	for luminanceOf(accent) > maxLightAccentLuma {
+		l -= 0.005
+		accent = hsl(m.hue, sat, l)
+	}
+	return accent, style.Hex("#ffffff")
+}
+
+// maxLightAccentLuma keeps a light theme's cover color at 5.2:1 under white text, and so at 4.5:1 as text on the page.
+const maxLightAccentLuma = 1.05/5.2 - 0.05
+
+// luminanceOf is the relative luminance WCAG contrast is computed from.
+func luminanceOf(c style.Color) float64 {
+	lin := func(v uint8) float64 {
+		x := float64(v) / 255
+		if x <= 0.04045 {
+			return x / 12.92
+		}
+		return math.Pow((x+0.055)/1.055, 2.4)
+	}
+	return 0.2126*lin(c.R) + 0.7152*lin(c.G) + 0.0722*lin(c.B)
 }
 
 func coverWash(m *manga, t *ui.Theme) style.Color {

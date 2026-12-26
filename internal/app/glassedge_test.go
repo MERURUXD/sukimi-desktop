@@ -46,7 +46,7 @@ func TestDyedReadButtonContrast(t *testing.T) {
 				sa := lum([3]float64{float64(accent.R) / 255, float64(accent.G) / 255, float64(accent.B) / 255})
 				solid := (max(sa, b) + 0.05) / (min(sa, b) + 0.05)
 				t.Logf("dark=%v bg=%d hue=%.0f: glass %.2f, solid %.2f", dark, bg, hue, got, solid)
-				if got < min(4.5, solid*0.9) {
+				if got < 4.5 {
 					t.Errorf("dark=%v bg=%d hue=%.0f: contrast %.2f, solid fill has %.2f", dark, bg, hue, got, solid)
 				}
 			}
@@ -141,5 +141,26 @@ func TestGlassEdgeShowsColorfulNeighbor(t *testing.T) {
 			t.Errorf("%s: the edge beside a red button is %d redder than the far one", name, near-far)
 		}
 		tt.Close()
+	}
+}
+
+// Cover colors carry button labels and serve as text on the page, whatever the hue.
+func TestCoverAccentContrast(t *testing.T) {
+	for _, th := range []*ui.Theme{lightTheme, darkTheme} {
+		for hue := float32(0); hue < 360; hue += 5 {
+			for _, sat := range []float32{0.1, 0.4, 0.7, 1} {
+				accent, on := coverAccent(&manga{hue: hue, sat: sat, tinted: true}, th)
+				if got := contrastRatio(accent, on); got < 4.5 {
+					t.Errorf("dark=%v hue=%.0f sat=%.1f: label contrast %.2f", th.Dark, hue, sat, got)
+				}
+				if got := contrastRatio(accent, th.Background); got < 4.5 {
+					t.Errorf("dark=%v hue=%.0f sat=%.1f: contrast on the page %.2f", th.Dark, hue, sat, got)
+				}
+			}
+		}
+	}
+	// A color that already reads well stays as it was.
+	if got, _ := coverAccent(&manga{hue: 225, sat: 0.7, tinted: true}, lightTheme); got != hsl(225, 0.8, 0.32) {
+		t.Errorf("a readable blue changed to %v", got)
 	}
 }
