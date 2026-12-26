@@ -90,6 +90,20 @@ func (a *app) foldEnds(full float32) (to, other float32) {
 	return to, max(to-sideW+railW, 0)
 }
 
+// foldLerp is what f says for the room of a resting sidebar, room wide, and on the way there between that and what it says
+// for the room on the other side.
+func (a *app) foldLerp(room float32, f func(w float32) float32) float32 {
+	to, open := f(room), boolF(a.sideOpen())
+	if a.sidePose == nil {
+		return to
+	}
+	left := absFloat32(a.sideWidth()-lerp(railW, sideW, open)) / (sideW - railW)
+	if left == 0 {
+		return to
+	}
+	return lerp(to, f(max(room+lerp(railW, sideW, open)-lerp(sideW, railW, open), 0)), min(left, 1))
+}
+
 // gridPlace keeps a list of tile rows at the item it shows on top when another number of columns deals the items out over
 // other rows. A list stays with the key of its top row, so the row that takes the item takes that key too.
 type gridPlace struct{ cols, item, shift int }

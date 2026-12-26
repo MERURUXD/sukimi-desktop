@@ -274,9 +274,14 @@ type rsWorksOrigin struct {
 	key  string
 }
 
-func rsWorksLink(p *readStatsPage, key string) style.Attr {
-	return ui.Animate(&ui.Transition{
-		Match: rsWorksOrigin{p, key}, ScaleContent: true,
-		Animation: ui.Animation{Duration: 300 * time.Millisecond, Ease: flightEase},
+func (a *app) rsWorksLink(p *readStatsPage, key string) style.Attr {
+	return style.Dynamic(func() style.Attr {
+		if a.sidePose != nil && a.sidePose.Get() != boolF(a.sideOpen()) {
+			return style.Of() // Its card, made anew, already takes it along.
+		}
+		return ui.Animate(&ui.Transition{
+			Match: rsWorksOrigin{p, key}, ScaleContent: true,
+			Animation: ui.Animation{Duration: 300 * time.Millisecond, Ease: flightEase},
+		})
 	})
 }

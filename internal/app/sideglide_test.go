@@ -6,7 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -242,7 +244,7 @@ func TestSidebarFoldVideo(t *testing.T) {
 	if dir == "" {
 		t.Skip("set SUKIMI_FOLD_VIDEO to record the sidebar")
 	}
-	for _, page := range []string{sectionLib, sectionUpdate, sectionHistory, sectionHome, sectionBrowse, sectionDownload, "detail"} {
+	for _, page := range []string{sectionLib, sectionUpdate, sectionHistory, sectionHome, sectionBrowse, sectionDownload, "detail", sectionStats, "works"} {
 		t.Run(page, func(t *testing.T) {
 			h := newHarness(t, "NONE", nil, "")
 			if err := useDemoData(h.fake, os.Getenv("SUKIMI_DEMO_DATA")); err != nil {
@@ -250,7 +252,8 @@ func TestSidebarFoldVideo(t *testing.T) {
 			}
 			h.fake.Now = testerNow(h.tt)
 			h.tt.Resize(1100, 720)
-			if page == sectionHome {
+			if page == sectionHome || page == sectionStats || page == "works" {
+				h.tt.Resize(1040, 1100)
 				if w, _ := strconv.Atoi(os.Getenv("SUKIMI_FOLD_WIDTH")); w > 0 {
 					h.tt.Resize(float32(w), 1500)
 				}
@@ -268,10 +271,16 @@ func TestSidebarFoldVideo(t *testing.T) {
 				case sectionBrowse:
 					h.a.goTo(sectionBrowse)
 					h.a.openSource(source{id: "1", name: "虚构图源", latest: true}, backend.Popular)
+				case "works":
+					h.a.goTo(sectionStats)
 				default:
 					h.a.goTo(page)
 				}
 			})()
+			if page == "works" {
+				h.until("stats", h.readStatsLoaded)
+				act(func() { h.a.openStatsWorks(h.a.stats, statsShowAll, "") })()
+			}
 			for range 40 {
 				h.drain("page", func() bool { return true })
 				h.tt.Advance(50 * time.Millisecond)
@@ -509,6 +518,152 @@ func TestHomeSmallPrintGlidesWithSidebar(t *testing.T) {
 				}
 			}
 			h.settle()
+		}
+	}
+}
+
+// The statistics follow the sidebar without a jump: the days under the chart stay, and cards that go side by side glide
+// there.
+func TestStatsGlideWithSidebar(t *testing.T) {
+	h := statsWorksHarness(t)
+	h.tt.Resize(1040, 1100)
+	h.settle()
+	h.motionOn()
+	h.settle()
+	find := func(name string) ui.Rect {
+		n, ok := h.tt.AccessNamed(name)
+		if !ok {
+			t.Fatalf("no %q in %q", name, h.tt.Texts())
+		}
+		return n.Bounds
+	}
+	ticks := func() (n int) {
+		for _, x := range h.tt.Texts() {
+			if x == zh.HomeWeekdayNarrow(time.Date(2024, 1, 3, 0, 0, 0, 0, time.Local)) {
+				n++
+			}
+		}
+		return n
+	}
+	days := ticks()
+	if days == 0 {
+		t.Fatalf("no days in %q", h.tt.Texts())
+	}
+	cards := []string{zh.StatsCalendar(), zh.StatsTop(), zh.StatsDone()}
+	for range 2 {
+		prev, first := map[string]ui.Rect{}, map[string]ui.Rect{}
+		for _, k := range cards {
+			prev[k] = find(k)
+			first[k] = prev[k]
+		}
+		h.tt.Key(ui.Ctrl, ui.KeyB)
+		for i := range 45 {
+			h.tt.Frame()
+			if got := ticks(); got != days {
+				t.Fatalf("in frame %d there are %d days, want %d", i, got, days)
+			}
+			for _, k := range cards {
+				now := find(k)
+				for _, d := range []float32{now.X - prev[k].X, now.Y - prev[k].Y, now.W - prev[k].W, now.H - prev[k].H} {
+					if absFloat32(d) > 60 {
+						t.Fatalf("in frame %d %s goes from %v to %v", i, k, prev[k], now)
+					}
+				}
+				prev[k] = now
+			}
+		}
+		h.settle()
+		if top := zh.StatsTop(); absFloat32(find(top).X-first[top].X) < 100 {
+			t.Fatal("the ranking did not move beside the calendar, or back")
+		}
+	}
+}
+
+// The list of works brings its columns in, and the lines of its filters, without a jump.
+func TestStatsWorksGlideWithSidebar(t *testing.T) {
+	h := statsWorksHarness(t)
+	h.until("works", func() bool { return len(h.a.statsWorks(h.a.stats)) > 0 })
+	act(func() { h.a.openStatsWorks(h.a.stats, statsShowAll, "") })()
+	for _, width := range []float32{940, 1040} {
+		h.tt.Resize(width, 1100)
+		h.settle()
+		h.motionOn()
+		h.settle()
+		row := func() ui.Rect {
+			ws := h.a.rsWorksShown(h.a.stats)
+			for _, n := range h.tt.AccessAll() {
+				if n.Role == ui.RoleButton && strings.HasPrefix(n.Name, ws[0].m.title+" ") {
+					return n.Bounds
+				}
+			}
+			t.Fatalf("no row in %q", h.tt.Texts())
+			return ui.Rect{}
+		}
+		done := func() ui.Rect {
+			n, ok := h.tt.AccessNamed(zh.StatsFigChapters())
+			if !ok {
+				t.Fatalf("no column in %q", h.tt.Texts())
+			}
+			return n.Bounds
+		}
+		shared := func() bool { return slices.Contains(h.tt.Texts(), zh.StatsColShare()) }
+		had := shared()
+		for range 2 {
+			r, d := row(), done()
+			h.tt.Key(ui.Ctrl, ui.KeyB)
+			for i := range 60 {
+				h.tt.Frame()
+				r2, d2 := row(), done()
+				if absFloat32(r2.Y-r.Y) > 12 || absFloat32(d2.X-d.X) > 40 {
+					t.Fatalf("at %v, in frame %d the row goes from %v to %v, the column from %v to %v", width, i, r, r2, d, d2)
+				}
+				r, d = r2, d2
+			}
+			h.settle()
+			if shared() == had {
+				t.Fatalf("at %v the columns stay as they are", width)
+			}
+			had = !had
+		}
+	}
+}
+
+// Home's statistics keep one card as weeks come and go: its heatmap ends at the same distance from the card's edge or
+// changes by less than a week in a frame.
+func TestHomeStatsGlideWithSidebar(t *testing.T) {
+	h, _ := statsHarness(t)
+	h.connect()
+	h.until("stats", h.statsLoaded)
+	for _, width := range []float32{1360, 1900} {
+		h.tt.Resize(width, 1500)
+		h.settle()
+		h.motionOn()
+		h.settle()
+		heat := func() ui.Rect {
+			for _, n := range h.tt.AccessAll() {
+				if n.Role == ui.RoleImage && strings.Contains(n.Name, zh.HomeStatsHeatAria("")) {
+					return n.Bounds
+				}
+			}
+			t.Fatalf("no heatmap in %q", h.tt.Texts())
+			return ui.Rect{}
+		}
+		for range 2 {
+			prev := heat()
+			first := prev
+			h.tt.Key(ui.Ctrl, ui.KeyB)
+			for i := range 45 {
+				h.tt.Frame()
+				now := heat()
+				if d := absFloat32(now.W - prev.W); d > 14 {
+					t.Fatalf("at %v, in frame %d the heatmap goes from %v to %v", width, i, prev, now)
+				}
+				prev = now
+			}
+			h.settle()
+			if heat().W == first.W {
+				t.Fatalf("at %v the heatmap keeps its weeks", width)
+			}
 		}
 	}
 }

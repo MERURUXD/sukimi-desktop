@@ -47,6 +47,7 @@ type homePage struct {
 	// and it says whether their covers glide there. In a card that moves itself they do not, but crossfade with the rest.
 	folding    map[string]bool
 	tileGlides glides[string]
+	statsEnds  [2]float32 // As the sidebar moves, the room the statistics go to and the one on the other side. Else none.
 	contCovers *contCovers
 	contGlow   contGlow
 	rebuilds   int // Tests bump it to rebuild every card and compare it with what the signatures kept.

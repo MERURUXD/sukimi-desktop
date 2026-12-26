@@ -11,8 +11,7 @@ import (
 
 // The completion and rereading card shows completed and repeat chapters, then groups newly started, caught-up, finished, and reread works.
 const (
-	rsDoneGroupN    = 3   // Number of works shown per group.
-	rsDoneFourMin   = 700 // Show four groups on one row if wide enough, otherwise two per row.
+	rsDoneGroupN    = 3 // Number of works shown per group.
 	rsDoneCoverW    = 24
 	rsDoneCoverH    = 32
 	rsDoneBarH      = 8
@@ -83,10 +82,13 @@ func (a *app) rsDoneOf(p *readStatsPage) rsDoneState {
 	return s
 }
 
-func (a *app) rsDone(p *readStatsPage, cw float32) ui.Element {
+// rsDone shows four groups on one row if wide enough, otherwise two per row. With regroup it has just gone from one to the other.
+func (a *app) rsDone(p *readStatsPage, form rsForm, regroup bool) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	card := rsCard("stats-done")
+	card := a.rsGlide(p, "done", rsCard("stats-done"))
+	// On its way to another height it may have more than it shows.
+	card.Style(style.When(func() bool { return a.sidePose != nil && a.sidePose.Get() != boolF(a.sideOpen()) }, style.Overflow(style.Clip)))
 	card.Role(ui.RoleGroup).Label(m.StatsDone()).Children(func() {
 		ui.DynamicOn(live(func() rsWorksSig { return a.rsWorksSigOf(p) }), func(rsWorksSig) {
 			s := a.rsDoneOf(p)
@@ -109,16 +111,23 @@ func (a *app) rsDone(p *readStatsPage, cw float32) ui.Element {
 			if p.timed && s.chapters > 0 {
 				rsDoneBar(m, s.chapters-s.rereads, s.rereads)
 			}
-			cols := 2
-			if cw >= rsDoneFourMin {
-				cols = 4
+			cols := 4
+			if form.low {
+				cols = 2
 			}
 			const gap = 16
-			inner := cw - 2*rsCardPadX
-			colW := (inner - gap*float32(cols-1)) / float32(cols)
-			ui.Row().Style(style.Wrap(true), style.Gap(gap), style.Align(style.Start)).Children(func() {
-				for _, g := range s.groups {
-					a.rsDoneGroupView(p, g).Style(style.Width(colW))
+			rows := ui.Column().Style(style.Gap(gap))
+			if regroup {
+				fadeIn(rows, contSwapAnim)
+				regroup = false
+			}
+			rows.Children(func() {
+				for i := 0; i < len(s.groups); i += cols {
+					ui.Row().Style(style.Gap(gap), style.Align(style.Start)).Children(func() {
+						for _, g := range s.groups[i : i+cols] {
+							a.rsDoneGroupView(p, g).Style(style.Grow(1), style.Basis(0))
+						}
+					})
 				}
 			})
 		})
@@ -215,7 +224,7 @@ func (a *app) rsDoneGroupView(p *readStatsPage, g rsDoneGroup) ui.Element {
 			hov := ui.NewSignal(false)
 			row.OnHover(hov.Set)
 			row.OnClick(act(func() { a.openStatsWorks(p, filter, key) })).Children(func() {
-				ui.Text(m.StatsGroupMore(g.more)).Style(rsWorksLink(p, key), style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true))
+				ui.Text(m.StatsGroupMore(g.more)).Style(a.rsWorksLink(p, key), style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true))
 				animIcon(iconChevronRight, 12, iconAnimOpts{Hovered: hov.Get, Color: ink.muted})
 			})
 		}
@@ -259,7 +268,7 @@ func (a *app) rsWorksAll(p *readStatsPage) {
 		hov := ui.NewSignal(false)
 		row.OnHover(hov.Set)
 		row.OnClick(act(func() { a.openStatsWorks(p, statsShowAll, key) })).Children(func() {
-			ui.Text(m.StatsWorksAll(n)).Style(rsWorksLink(p, key), style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true))
+			ui.Text(m.StatsWorksAll(n)).Style(a.rsWorksLink(p, key), style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true))
 			animIcon(iconChevronRight, 12, iconAnimOpts{Hovered: hov.Get, Color: ink.muted})
 		})
 	})

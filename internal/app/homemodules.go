@@ -124,9 +124,7 @@ var homeModules = []homeModule{
 	}},
 	// Month shares Week's update data and is hidden by default to avoid two full-width update modules.
 	{id: "month", span: home.Full, off: true, block: (*app).monthBlock},
-	{id: "stats", span: home.Half, block: (*app).statsBlock, form: func(_ *app, _ *homePage, w float32) homeForm {
-		return formOf(true, statsFigures(w+2*homeCardPad), " ", statsSide(w))
-	}},
+	{id: "stats", span: home.Half, block: (*app).statsBlock},
 	{id: "stale", span: home.Half, block: (*app).staleBlock, form: tileForm},
 	{id: "later", span: home.Full, block: (*app).laterBlock, form: tileForm},
 	{id: "random", span: home.Half, block: (*app).randomBlock, form: tileForm},
@@ -169,6 +167,7 @@ func (a *app) homeCards(p *homePage, full float32) (_ []homeCard, h float32, dea
 		dealt = (home.HalfW(to) < to) != (home.HalfW(other) < other)
 	}
 	p.folding = map[string]bool{}
+	p.statsEnds = [2]float32{}
 	// Several cards pick from the whole library; group it at most once for all of them.
 	p.library = sync.OnceValue(func() workGroups { return a.groupLibrary(a.homeHidden) })
 	defer func() { p.library = nil }()
@@ -202,6 +201,8 @@ func (a *app) homeCards(p *homePage, full float32) (_ []homeCard, h float32, dea
 				w, form = inner(to), end
 				form.halved = half && home.HalfW(to) < to
 				p.folding[id] = !(dealt && half)
+			} else if id == "stats" {
+				p.statsEnds = [2]float32{inner(to), inner(other)}
 			}
 		}
 		b, ok := m.block(a, p, w)

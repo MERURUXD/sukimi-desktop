@@ -108,7 +108,10 @@ func TestHomeResidualStatFigureLabels(t *testing.T) {
 	var a app
 	s := home.Stats{First: time.Date(2026, time.January, 1, 12, 0, 0, 0, time.UTC), Month: time.November}
 	s.WeekDone, s.WeekWorks, s.Streak, s.YearDone = 1, []int{1, 2}, 1, 1234
-	tt := newTester(func() { c := ui.Current(); a.statsFigureRow(s, func() float32 { return 1 }, statsColors(c.Theme()), 6) })
+	tt := newTester(func() {
+		c := ui.Current()
+		a.statsFigureRow(s, func() float32 { return 1 }, statsColors(c.Theme()), func(int) float32 { return 1 })
+	})
 	tt.SetLocale("en")
 	assertHomeResidualLabels(t, tt,
 		"Finished this week 1 chapter", "Read this week 2 titles", "Current streak 1 day",

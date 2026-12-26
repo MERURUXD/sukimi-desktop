@@ -19,9 +19,11 @@ const (
 	rsCardPadX   = 20
 	rsCardGap    = 16
 	rsSideMin    = 760 // Minimum card-area width for side-by-side calendar and ranking.
+	rsLowMax     = 700
+	rsTightMax   = 440
 	rsCalW       = 282 // Calendar width in the side-by-side layout.
 	rsChartH     = 160
-	rsChartLow   = 140 // Chart height for cards narrower than 700.
+	rsChartLow   = 140 // Chart height for cards narrower than rsLowMax.
 	rsChartTop   = 24  // Top inset for the plot's upper line, leaving space for the scale label.
 	rsTickH      = 18
 	rsTickGap    = 6
@@ -82,8 +84,10 @@ func (a *app) rsMainView(p *readStatsPage) {
 				a.rsHead(p)
 				return
 			}
-			ui.DynamicOn(live(func() rsSig { return a.rsSigOf(c, p, max(width()-a.pageLeft()-shelfRight, 200)) }), func(sig rsSig) {
-				a.rsBody(p, sig.w)
+			rest := func() float32 { return max(a.pageRoom(width()), 200) }
+			room := a.rowRoom(rest, func(w float32) int { return rsFormOf(w).id() })
+			ui.DynamicOn(live(func() rsSig { return a.rsSigOf(c, p, rsFormOf(rest())) }), func(sig rsSig) {
+				a.rsBody(p, sig.form, room)
 			})
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 		list.TrackScroll(scroll)
@@ -98,9 +102,40 @@ func (a *app) rsMainView(p *readStatsPage) {
 	})
 }
 
+// rsForm tells apart the layouts the cards have at different widths. As the sidebar moves, the page goes at once to the
+// form it ends up in, its cards gliding there. In one form all follows the width without being made anew.
+type rsForm struct {
+	low      bool // Narrow cards: fewer summary figures and works groups in a row, and a lower chart.
+	side     bool // Calendar and ranking side by side.
+	tightTop bool // Less room for the ranking's values.
+}
+
+func rsFormOf(cw float32) rsForm {
+	return rsForm{low: cw < rsLowMax, side: cw >= rsSideMin, tightTop: cw < rsTightMax}
+}
+
+func (f rsForm) id() int {
+	n := 0
+	for i, on := range []bool{f.low, f.side, f.tightTop} {
+		if on {
+			n |= 1 << i
+		}
+	}
+	return n
+}
+
+// rsGlide has a card take over from the one before it in another form.
+func (a *app) rsGlide(p *readStatsPage, key string, card ui.Element) ui.Element {
+	if p.glides == nil {
+		p.glides = glides[string]{}
+	}
+	p.glides.add(a, key, card)
+	return card
+}
+
 // rsSig captures the inputs that rebuild the body so unrelated updates do not interrupt local state such as hover.
 type rsSig struct {
-	w       float32
+	form    rsForm
 	rng     readstats.Range
 	start   int64
 	today   int64
@@ -114,9 +149,9 @@ type rsSig struct {
 	dark    bool
 }
 
-func (a *app) rsSigOf(c *ui.Context, p *readStatsPage, w float32) rsSig {
+func (a *app) rsSigOf(c *ui.Context, p *readStatsPage, form rsForm) rsSig {
 	s := rsSig{
-		w: float32(math.Floor(float64(w))), rng: p.rng, start: p.period.Start.Unix(),
+		form: form, rng: p.rng, start: p.period.Start.Unix(),
 		today: readstats.Midnight(a.now, a.now.Location()).Unix(), book: p.book, timed: p.timed,
 		loading: p.loading, failed: p.err != nil, dark: c.Theme().Dark,
 	}
@@ -249,46 +284,52 @@ func (a *app) rsPeriodLabelOf(m locales.Messages, per readstats.Period, placed b
 	return m.StatsAllTime()
 }
 
-func (a *app) rsBody(p *readStatsPage, cw float32) {
+func (a *app) rsBody(p *readStatsPage, form rsForm, room func() float32) {
+	ui.Row().Style(style.Padding(a.pagePad(22, 0, 40, 0))).Children(func() {
+		ui.Column().Style(style.Width(room), style.NoShrink(true), style.Gap(rsCardGap)).Children(func() { a.rsCards(p, form, room) })
+	})
+}
+
+func (a *app) rsCards(p *readStatsPage, form rsForm, room func() float32) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Column().Style(style.Padding(a.pagePad(22, shelfRight, 40, 0)), style.Gap(rsCardGap)).Children(func() {
-		if p.book == nil {
-			switch {
-			case p.err != nil:
-				ui.Column().Style(style.Gap(14), style.Align(style.Start)).Children(func() {
-					failBlock(homeStatsErrorMessage(m, p.err), act(func() { a.retryStats(p) }))
-				})
-			default:
-				ui.Row().Style(style.Height(120), style.Justify(style.Center), style.Align(style.Center)).Children(func() { spinner() })
-			}
-			return
-		}
-		if p.err != nil {
-			pageProblem(homeStatsErrorMessage(m, p.err), act(func() { a.retryStats(p) }))
-		}
-		if p.book.Empty() {
-			ui.Column().Style(style.Gap(6), style.Padding(24, 0)).Children(func() { emptyBlock(m.StatsEmpty(), "") })
-			return
-		}
-		if p.enter {
-			p.enter = false
-			p.rsPlay(rsEnter, 0, rsShot{})
-		}
-		a.rsOverview(p, cw)
-		a.rsTrend(p, cw)
-		if cw >= rsSideMin {
-			p.rsRise(ui.Row(), 3).Style(style.Gap(rsCardGap), style.Align(style.Stretch)).Children(func() {
-				a.rsCalendar(p, rsCalW, true).Style(style.NoShrink(true))
-				a.rsRanking(p, cw-rsCalW-2*rsCardPadX-rsCardGap).Style(style.Grow(1), style.MinWidth(0))
+	regroup := a.sideMoving() && p.form.low != form.low
+	p.form = form
+	if p.book == nil {
+		switch {
+		case p.err != nil:
+			ui.Column().Style(style.Gap(14), style.Align(style.Start)).Children(func() {
+				failBlock(homeStatsErrorMessage(m, p.err), act(func() { a.retryStats(p) }))
 			})
-			p.rsRise(a.rsDone(p, cw), 4)
-			return
+		default:
+			ui.Row().Style(style.Height(120), style.Justify(style.Center), style.Align(style.Center)).Children(func() { spinner() })
 		}
-		p.rsRise(a.rsCalendar(p, cw-2*rsCardPadX, false), 3)
-		p.rsRise(a.rsRanking(p, cw-2*rsCardPadX), 4)
-		p.rsRise(a.rsDone(p, cw), 5)
-	})
+		return
+	}
+	if p.err != nil {
+		pageProblem(homeStatsErrorMessage(m, p.err), act(func() { a.retryStats(p) }))
+	}
+	if p.book.Empty() {
+		ui.Column().Style(style.Gap(6), style.Padding(24, 0)).Children(func() { emptyBlock(m.StatsEmpty(), "") })
+		return
+	}
+	if p.enter {
+		p.enter = false
+		p.rsPlay(rsEnter, 0, rsShot{})
+	}
+	a.rsOverview(p, form, regroup)
+	a.rsTrend(p, form)
+	if form.side {
+		p.rsRise(ui.Row(), 3).Style(style.Gap(rsCardGap), style.Align(style.Stretch)).Children(func() {
+			a.rsCalendar(p, func() float32 { return rsCalW }, true).Style(style.NoShrink(true))
+			a.rsRanking(p, form).Style(style.Grow(1), style.MinWidth(0))
+		})
+		p.rsRise(a.rsDone(p, form, regroup), 4)
+		return
+	}
+	p.rsRise(a.rsCalendar(p, func() float32 { return room() - 2*rsCardPadX }, false), 3)
+	p.rsRise(a.rsRanking(p, form), 4)
+	p.rsRise(a.rsDone(p, form, regroup), 5)
 }
 
 func rsCard(key string) ui.Element {
@@ -349,21 +390,25 @@ type rsFigure struct {
 }
 
 // rsFigureCols uses three plus two items rather than leaving one alone when five no longer fit.
-func rsFigureCols(cw float32) int {
-	if cw < 700 {
+func rsFigureCols(form rsForm) int {
+	if form.low {
 		return 3
 	}
 	return 5
 }
 
-func (a *app) rsOverview(p *readStatsPage, cw float32) {
+func (a *app) rsOverview(p *readStatsPage, form rsForm, regroup bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	figs := a.rsFigures(m, p)
-	cols := max(1, min(rsFigureCols(cw), len(figs)))
-	p.rsRise(rsCard("stats-overview"), 1).Role(ui.RoleGroup).Label(a.rsPeriodLabel(m, p)).Children(func() {
+	cols := max(1, min(rsFigureCols(form), len(figs)))
+	p.rsRise(a.rsGlide(p, "overview", rsCard("stats-overview")), 1).Role(ui.RoleGroup).Label(a.rsPeriodLabel(m, p)).Children(func() {
 		for i := 0; i < len(figs); i += cols {
-			ui.Row().Style(style.Gap(16)).Children(func() {
+			row := ui.Row().Style(style.Gap(16))
+			if regroup && len(figs) > rsFigureCols(rsForm{low: true}) {
+				fadeIn(row, contSwapAnim)
+			}
+			row.Children(func() {
 				for j := i; j < i+cols; j++ {
 					if j >= len(figs) {
 						ui.Box().Style(style.Grow(1), style.Basis(0))
