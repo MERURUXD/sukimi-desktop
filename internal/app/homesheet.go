@@ -109,6 +109,7 @@ func (a *app) homeSheet(p *homePage) {
 				enter := popIn(panel, menuEnterScale, 0, menuExit)
 				panel.Style(mygostyle.Opacity(func() float32 { return enter.Get() * shown.Get() }))
 				// Bind arrows to the modal overlay because the arrow becomes disabled and loses focus at the end of the style list.
+				onBack(close)
 				panel.OverlayShortcut(0, ui.KeyEscape, close)
 				panel.OverlayShortcut(0, ui.KeyLeft, func() { pick(curStyleIdx() - 1) })
 				panel.OverlayShortcut(0, ui.KeyRight, func() { pick(curStyleIdx() + 1) })

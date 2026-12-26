@@ -578,7 +578,6 @@ func (a *app) shelfEditorSheet() {
 			onClose: act(func() { a.closeShelfEditor() }),
 			body:    func() { a.shelfEditorBody(m, e, pane) },
 			setup: func(_, panel ui.Element) {
-				onBack(func() { a.closeShelfEditor() })
 				panel.Style(style.Width(func() float32 { return shelfEditorW + pane.width() }))
 			},
 		})
