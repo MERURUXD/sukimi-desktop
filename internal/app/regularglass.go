@@ -114,6 +114,7 @@ func onPageRowHover(build func()) { onFlat(pageRowHoverColor(ui.Untrack(ui.Curre
 func onPageRow(b ui.Element, t *ui.Theme, hovered func() bool) ui.Element {
 	page, hover := t.Background, pageRowHoverColor(t)
 	applied, hasApplied := flatGround, flatGround.A != 0
+	elasticButton(b)
 	ui.Effect(func() {
 		ground := page
 		if hovered() {
@@ -123,7 +124,7 @@ func onPageRow(b ui.Element, t *ui.Theme, hovered func() bool) ui.Element {
 			return
 		}
 		applied, hasApplied = ground, true
-		onFlat(ground, func() { glassButton(b, t, false) })
+		onFlat(ground, func() { glassFace(b, style.Transparent) })
 	})
 	return b
 }

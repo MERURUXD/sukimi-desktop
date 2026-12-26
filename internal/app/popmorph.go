@@ -115,6 +115,7 @@ func (pane *popPane) dismissNested(box ui.Rect) {
 // while content with scroll and focus state is built once and follows frames through style bindings.
 func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius float32, place func() ui.Placement, panel func(p ui.Element), body func()) {
 	ui.Show(popPlaceable(anchor, m, live(func() bool { return *open || !m.closed() })), func() {
+		ui.OnCleanup(pinButton(anchor))
 		ui.AttachTo(anchor, place(), func(p ui.Element) {
 			panel(p)
 			pane := &popPane{window: ui.Current(), motion: m, open: open, anchor: anchor}

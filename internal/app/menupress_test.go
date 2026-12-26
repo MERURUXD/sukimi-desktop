@@ -325,96 +325,147 @@ func drawPressCursor(img *image.RGBA, at ui.Point, held bool, scale float32) {
 	}
 }
 
-// SUKIMI_PRESS_VIDEO names a directory to record the library's sort menu held, pulled around, let go and slid over.
-// It needs ffmpeg. Set SUKIMI_DEMO_DATA to the demo assets for real covers.
-func TestMenuPressVideo(t *testing.T) {
+// pressFilm drives a pointer over the library and records it, two Tester frames a picture.
+type pressFilm struct {
+	*harness
+	dir, theme, frames string
+	n                  int
+	pos                ui.Point
+	held               bool
+}
+
+// SUKIMI_PRESS_VIDEO names a directory to record the menu and button press videos, SUKIMI_PRESS_DARK picks the dark theme.
+// They need ffmpeg. Set SUKIMI_DEMO_DATA to the demo assets for real covers.
+func newPressFilm(t *testing.T) *pressFilm {
+	t.Helper()
 	dir := os.Getenv("SUKIMI_PRESS_VIDEO")
 	if dir == "" {
-		t.Skip("set SUKIMI_PRESS_VIDEO to record the menu press video")
+		t.Skip("set SUKIMI_PRESS_VIDEO to record the press videos")
 	}
 	dark := os.Getenv("SUKIMI_PRESS_DARK") != ""
-	name := pickString(dark, "dark", "light")
 	useGlassStyle(t, glassRegular)
 	fullGlass(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 12
 	_ = useDemoData(h.fake, os.Getenv("SUKIMI_DEMO_DATA"))
-	h.tt.Resize(900, 600)
+	h.tt.Resize(760, 440)
 	h.tt.SetDark(dark)
 	h.connect()
 	h.until("covers", func() bool { return len(h.a.mangas) > 0 && h.a.mangas[0].image != nil })
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	f := &pressFilm{harness: h, dir: dir, theme: pickString(dark, "dark", "light"), frames: t.TempDir(), pos: ui.Point{X: 420, Y: 380}}
+	f.pump()
+	return f
+}
+
+func (f *pressFilm) pump() {
 	for range 20 {
-		h.drain("pump", func() bool { return true })
-		h.tt.Advance(100 * time.Millisecond)
+		f.drain("pump", func() bool { return true })
+		f.tt.Advance(100 * time.Millisecond)
 		time.Sleep(20 * time.Millisecond)
 	}
-	frames := t.TempDir()
-	n := 0
-	pos := ui.Point{X: 600, Y: 420}
-	held := false
-	rest := func(k int) {
-		for range k {
-			h.tt.Frame()
-			f, err := os.Create(filepath.Join(frames, fmt.Sprintf("%04d.png", n)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			img := h.tt.Image()
-			drawPressCursor(img, pos, held, float32(img.Bounds().Dx())/900)
-			enc := png.Encoder{CompressionLevel: png.BestSpeed}
-			if err := enc.Encode(f, img); err != nil {
-				t.Fatal(err)
-			}
-			f.Close()
-			n++
+}
+
+func (f *pressFilm) rest(pictures int) {
+	for range pictures {
+		f.tt.Frame()
+		f.tt.Frame()
+		out, err := os.Create(filepath.Join(f.frames, fmt.Sprintf("%04d.png", f.n)))
+		if err != nil {
+			f.t.Fatal(err)
 		}
-	}
-	glide := func(to ui.Point, k int) {
-		from := pos
-		for i := range k {
-			u := ui.EaseInOut(float32(i+1) / float32(k))
-			pos = ui.Point{X: from.X + (to.X-from.X)*u, Y: from.Y + (to.Y-from.Y)*u}
-			h.tt.MoveTo(pos)
-			rest(1)
+		img := f.tt.Image()
+		drawPressCursor(img, f.pos, f.held, float32(img.Bounds().Dx())/760)
+		enc := png.Encoder{CompressionLevel: png.BestSpeed}
+		if err := enc.Encode(out, img); err != nil {
+			f.t.Fatal(err)
 		}
+		out.Close()
+		f.n++
 	}
-	press := func() { held = true; h.tt.Press(pos, 0) }
-	release := func() { held = false; h.tt.Release(pos) }
-	spot := func(label string) ui.Point {
-		a, ok := h.tt.AccessNamed(label)
-		if !ok {
-			t.Fatalf("missing %q", label)
-		}
-		return a.Bounds.Center()
+}
+
+func (f *pressFilm) glide(to ui.Point, pictures int) {
+	from := f.pos
+	for i := range pictures {
+		u := ui.EaseInOut(float32(i+1) / float32(pictures))
+		f.pos = ui.Point{X: from.X + (to.X-from.X)*u, Y: from.Y + (to.Y-from.Y)*u}
+		f.tt.MoveTo(f.pos)
+		f.rest(1)
 	}
-	btn := spot(zh.LibrarySort())
-	glide(btn, 24)
-	press()
-	rest(4)
-	release()
-	rest(48)
-	first, last := spot(zh.LibrarySortAdded()), spot(zh.LibrarySortUpdated())
-	glide(first, 16)
-	press()
-	rest(28)
-	glide(last, 28)
-	for _, to := range []ui.Point{{X: last.X, Y: last.Y + 260}, {X: last.X - 330, Y: last.Y}, {X: last.X, Y: 6}, {X: 890, Y: last.Y}} {
-		glide(to, 28)
-		rest(8)
+}
+
+func (f *pressFilm) press()   { f.held = true; f.tt.Press(f.pos, 0) }
+func (f *pressFilm) release() { f.held = false; f.tt.Release(f.pos) }
+
+func (f *pressFilm) spot(label string) ui.Point {
+	f.t.Helper()
+	n, ok := f.tt.AccessNamed(label)
+	if !ok {
+		f.t.Fatalf("missing %q", label)
 	}
-	release()
-	rest(44)
-	glide(first, 24)
-	press()
-	rest(20)
-	glide(last, 28)
-	rest(10)
-	release()
-	rest(68)
-	out := filepath.Join(dir, "menu-press-"+name+".mp4")
-	if b, err := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", "62.5", "-i", filepath.Join(frames, "%04d.png"),
+	return n.Bounds.Center()
+}
+
+func (f *pressFilm) save(name string) {
+	out := filepath.Join(f.dir, name+"-"+f.theme+".mp4")
+	if b, err := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", "31.25", "-i", filepath.Join(f.frames, "%04d.png"),
 		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", out).CombinedOutput(); err != nil {
-		t.Fatalf("ffmpeg: %v: %s", err, b)
+		f.t.Fatalf("ffmpeg: %v: %s", err, b)
 	}
+}
+
+func TestMenuPressVideo(t *testing.T) {
+	f := newPressFilm(t)
+	f.glide(f.spot(zh.LibrarySort()), 10)
+	f.press()
+	f.rest(2)
+	f.release()
+	f.rest(20)
+	added, name := f.spot(zh.LibrarySortAdded()), f.spot(zh.LibrarySortTitle())
+	f.glide(added, 8)
+	f.press()
+	f.rest(12)
+	f.glide(name, 10)
+	for _, to := range []ui.Point{{X: name.X, Y: 436}, {X: name.X - 260, Y: name.Y}, {X: 756, Y: name.Y}} {
+		f.glide(to, 12)
+		f.rest(4)
+	}
+	f.release()
+	f.rest(18)
+	f.glide(added, 10)
+	f.press()
+	f.rest(8)
+	f.glide(name, 10)
+	f.rest(4)
+	f.release()
+	f.rest(26)
+	f.save("menu-press")
+}
+
+func TestButtonPressVideo(t *testing.T) {
+	f := newPressFilm(t)
+	filter := f.spot(zh.LibraryFilter())
+	f.glide(filter, 10)
+	f.press()
+	f.rest(14)
+	for _, to := range []ui.Point{{X: filter.X, Y: filter.Y + 150}, {X: filter.X + 90, Y: filter.Y + 90}} {
+		f.glide(to, 10)
+		f.rest(4)
+	}
+	f.release()
+	f.rest(16)
+	f.glide(f.spot(zh.LibrarySort()), 10)
+	f.press()
+	f.rest(14)
+	f.glide(ui.Point{X: f.pos.X - 140, Y: f.pos.Y + 20}, 10)
+	f.rest(4)
+	f.release()
+	f.rest(16)
+	f.glide(f.spot(zh.LibrarySort()), 10)
+	f.press()
+	f.rest(2)
+	f.release()
+	f.rest(24)
+	f.save("button-press")
 }

@@ -1,26 +1,13 @@
 package app
 
-import (
-	"time"
-
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-)
+import "github.com/egoist/mygo/ui"
 
 const (
-	menuSwell    = 11   // Total growth of a held menu's longer side, in DIP.
-	menuSwellMax = 0.08 // Keeps a short menu's text from growing too much.
+	menuSwell    = 11 // Total growth of a held menu's longer side, in DIP.
+	menuSwellMax = 0.08
 	menuPullMax  = 30
-	menuPullEdge = 4 // Room kept between a pulled menu and the window edge.
-	// Half of a pull stretches the menu and the rest carries it along: the pulled side moves the whole way, the far one half as far.
-	menuPullStretch = 0.5
 	// Swelling moves the rows under a still pointer, so only a pointer that itself moved this far leaves its row.
 	menuSlideSlop = 4
-)
-
-var (
-	menuSwellSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.35}}
-	menuPullSpring  = ui.Animation{Spring: ui.SpringOptions{Duration: 130 * time.Millisecond}}
 )
 
 // menuPress is one mouse press held on a menu: the panel swells, stretches after a pointer pulled past its edges, and the
@@ -33,10 +20,7 @@ type menuPress struct {
 	highlight func(row int)      // -1 clears the highlight.
 	choose    func(row int, at ui.Point)
 
-	c          *ui.Context
-	panel      ui.Element
-	reveal     func() float32
-	lift, x, y *ui.Animated
+	elasticPose
 
 	held, moves bool
 	slid        bool // The pointer left where it pressed.
@@ -47,32 +31,10 @@ type menuPress struct {
 // mount lets the press move panel. reveal, when set, fades the pose out as the menu closes, so the button it shrinks into
 // takes over exactly in place.
 func (mp *menuPress) mount(panel ui.Element, reveal func() float32) {
-	mp.c, mp.panel, mp.reveal = ui.Current(), panel, reveal
 	mp.held = false
-	mp.lift = ui.NewAnimated(0, menuSwellSpring)
-	mp.x, mp.y = ui.NewAnimated(0, menuSwellSpring), ui.NewAnimated(0, menuSwellSpring)
-	panel.Style(ui.LivePose(mp.pose))
+	mp.elasticPose = elasticPose{swell: menuSwell, swellMax: menuSwellMax, pullMax: menuPullMax, reveal: reveal}
+	mp.attach(panel)
 }
-
-func (mp *menuPress) pose() s.Transform {
-	lift, x, y := mp.lift.Get(), mp.x.Get(), mp.y.Get()
-	if mp.reveal != nil {
-		k := mp.reveal()
-		lift, x, y = lift*k, x*k, y*k
-	}
-	b := mp.panel.LayoutBounds()
-	if (lift == 0 && x == 0 && y == 0) || b.W <= 0 || b.H <= 0 {
-		return s.Transform{}
-	}
-	grow := 1 + lift*menuSwellFor(b)
-	return s.Transform{
-		X: x * (1 - menuPullStretch/2), Y: y * (1 - menuPullStretch/2),
-		ScaleX: grow * (1 + menuPullStretch*max(x, -x)/b.W),
-		ScaleY: grow * (1 + menuPullStretch*max(y, -y)/b.H),
-	}
-}
-
-func menuSwellFor(b ui.Rect) float32 { return min(menuSwellMax, menuSwell/max(b.W, b.H)) }
 
 // row wires the element of row i.
 func (mp *menuPress) row(i int, el ui.Element) {
@@ -150,30 +112,6 @@ func (mp *menuPress) pointer(i int, e ui.PointerEvent) {
 		mp.held = false
 		mp.settle()
 	}
-}
-
-func (mp *menuPress) settle() {
-	mp.lift.Set(0)
-	mp.x.Set(0)
-	mp.y.Set(0)
-}
-
-// pull stretches the panel by how far at lies outside its resting box, never past the window edge.
-func (mp *menuPress) pull(at ui.Point) {
-	b, win := mp.panel.LayoutBounds(), mp.c.Size().Peek()
-	limit := min(menuPullMax, 0.2*min(b.W, b.H))
-	along := func(p, lo, size, end float32) float32 {
-		half := size * menuSwellFor(b) / 2
-		switch {
-		case p < lo:
-			return rubberband(p-lo, min(limit, lo-half-menuPullEdge))
-		case p > lo+size:
-			return rubberband(p-lo-size, min(limit, end-lo-size-half-menuPullEdge))
-		}
-		return 0
-	}
-	mp.x.Animate(along(at.X, b.X, b.W, win.Width), menuPullSpring)
-	mp.y.Animate(along(at.Y, b.Y, b.H, win.Height), menuPullSpring)
 }
 
 // menuRowAt finds the row under at, ignoring rows scrolled out of view.
