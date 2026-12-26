@@ -75,18 +75,19 @@ func sideFoldKey() (ui.Modifiers, ui.Key, string) {
 }
 
 func (a *app) toggleSidebar() {
-	switch {
-	case a.section == sectionSettings:
-		return
-	case a.sidePeek: // Open only for the search field.
-		a.sidePeek = false
-		if a.mainNav.Valid() {
-			a.mainNav.Focus()
-		}
+	if a.section == sectionSettings {
 		return
 	}
-	a.cfg.SidebarFolded = !a.cfg.SidebarFolded
-	a.saveConfig()
+	if a.sidePeek { // Open only for the search field.
+		a.sidePeek = false
+	} else {
+		a.cfg.SidebarFolded = !a.cfg.SidebarFolded
+		a.saveConfig()
+	}
+	// The rail hides the search field, which must not go on taking keys.
+	if !a.sideOpen() && a.sideTyping != nil && a.sideTyping() && a.mainNav.Valid() {
+		a.mainNav.Focus()
+	}
 }
 
 // sideFoldButton stays in the top row and only slides sideways. Settings leaves it out, and the theme switch beside it does not move.

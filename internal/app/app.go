@@ -93,6 +93,7 @@ type app struct {
 	sidePose       *ui.Animated  // The sidebar between folded and open; see sidefold.go.
 	sidePeek       bool          // Open while the search field is in use, though folded.
 	sideHover      func(in bool) // The pointer over the sidebar, for peekToSearch.
+	sideTyping     func() bool   // The sidebar's search field has the focus.
 	landing        string
 	pendingLink    *deepLink // A sukimi:// link received before entering the main screen.
 	mbOpen         bool      // While the menu panel is open, keep polling downloads at the active rate even if the window is in the background.

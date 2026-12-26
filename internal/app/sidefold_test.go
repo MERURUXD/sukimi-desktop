@@ -178,6 +178,28 @@ func TestRailOpensForSearch(t *testing.T) {
 	}
 }
 
+// Folding takes the focus from the search field, which would otherwise take keys unseen.
+func TestFoldingLeavesSearch(t *testing.T) {
+	w, _, _ := filedShelves(t)
+	onMac(w.harness)
+	w.settle()
+	w.tt.ClickAt(ui.Point{X: edge + sideW/2, Y: w.row(zh.NavHome()).Y - 60})
+	w.tt.Type("潮汐")
+	if w.a.searchInput != "潮汐" {
+		t.Fatalf("typed %q", w.a.searchInput)
+	}
+	w.tt.MoveTo(ui.Point{X: 700, Y: 400})
+	w.tt.Key(ui.Ctrl|ui.Super, ui.KeyS)
+	w.settle()
+	if w.a.sideOpen() || !w.a.cfg.SidebarFolded {
+		t.Fatalf("open %v, folded %v", w.a.sideOpen(), w.a.cfg.SidebarFolded)
+	}
+	w.tt.Type("之间")
+	if w.a.searchInput != "潮汐" {
+		t.Errorf("the hidden field took %q", w.a.searchInput)
+	}
+}
+
 // The page follows the sidebar's edge, also when the user turns back halfway.
 func TestSidebarTurnsBackHalfway(t *testing.T) {
 	w, _, _ := filedShelves(t)
