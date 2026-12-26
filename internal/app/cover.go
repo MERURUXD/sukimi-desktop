@@ -252,8 +252,11 @@ func (a *app) viewCoverMangas(yield func(*manga) bool) {
 		if a.browse.open != nil && !yieldSlice(a.browse.open.items) {
 			return
 		}
-		for _, r := range a.browse.pins {
-			if r != nil && !yieldSlice(r.items) {
+		for id, r := range a.browse.pins {
+			if r == nil || !a.isPinned(id) {
+				continue
+			}
+			if !yieldSlice(r.items) {
 				return
 			}
 		}

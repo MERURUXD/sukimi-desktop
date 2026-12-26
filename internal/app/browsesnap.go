@@ -22,6 +22,9 @@ func (a *app) takeSources(b *browse, r []backend.Source, err error) {
 	b.setSources(r, err)
 	if err == nil {
 		a.syncLocalSource(b)
+		if a.browse == b {
+			a.pruneBrowsePins(b)
+		}
 	}
 	if b.pendingLocalSource && a.browse == b {
 		a.loadSources()

@@ -681,6 +681,7 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 func (a *app) togglePin(id string) {
 	if i := slices.Index(a.cfg.PinnedSources, id); i >= 0 {
 		a.cfg.PinnedSources = slices.Delete(a.cfg.PinnedSources, i, i+1)
+		a.dropPinRow(a.browse, id)
 	} else {
 		a.cfg.PinnedSources = append(a.cfg.PinnedSources, id)
 	}

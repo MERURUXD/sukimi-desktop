@@ -458,6 +458,7 @@ func TestCoverViewOwnersTrackedAcrossAllViews(t *testing.T) {
 		batchTo := &manga{id: 1011, title: "虚构批量目标", path: "/c/1011"}
 		batchHit := &manga{id: 1012, title: "虚构批量候选", path: "/c/1012"}
 
+		a.cfg.PinnedSources = []string{"pin-1"}
 		a.browse = &browse{
 			open: &sourcePage{items: []*manga{browseOpen}},
 			pins: map[string]*pinRow{"pin-1": {items: []*manga{browsePin}}},
@@ -588,7 +589,10 @@ func TestCoverViewOwnersTrackedAcrossAllViews(t *testing.T) {
 			set  func(a *app, other *manga)
 		}{
 			{"browse.open", func(a *app, o *manga) { a.browse = &browse{open: &sourcePage{items: []*manga{o}}} }},
-			{"browse.pins", func(a *app, o *manga) { a.browse = &browse{pins: map[string]*pinRow{"p": {items: []*manga{o}}}} }},
+			{"browse.pins", func(a *app, o *manga) {
+				a.cfg.PinnedSources = []string{"p"}
+				a.browse = &browse{pins: map[string]*pinRow{"p": {items: []*manga{o}}}}
+			}},
 			{"search.hits", func(a *app, o *manga) { a.search = &search{hits: []*searchHit{{items: []*manga{o}}}} }},
 			{"search.order", func(a *app, o *manga) { a.search = &search{order: []*searchHit{{items: []*manga{o}}}} }},
 			{"libraryAdd.target", func(a *app, o *manga) { a.libraryAdd = &libraryAddition{target: o} }},
@@ -636,6 +640,7 @@ func TestCoverViewOwnersTrackedAcrossAllViews(t *testing.T) {
 		a.now = time.Unix(1_700_000_000, 0)
 
 		a.reader = &reader{d: nil}
+		a.cfg.PinnedSources = []string{"nil", "items"}
 		a.browse = &browse{
 			open: nil,
 			pins: map[string]*pinRow{"nil": nil, "items": {items: []*manga{nil}}},
