@@ -587,6 +587,110 @@ func TestMoveRootAcrossVolumesStagesCopy(t *testing.T) {
 	}
 }
 
+func TestMoveRootOwnedMarksVerifiesAndClearsOwner(t *testing.T) {
+	renameRoot = func(string, string) error { return errors.New("跨卷") }
+	t.Cleanup(func() { renameRoot = os.Rename })
+
+	from, to := t.TempDir(), t.TempDir()
+	s := open(t, from)
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "moved")
+
+	cleanup, token, err := MoveRootOwned(from, to)
+	if err != nil || cleanup == nil || token == "" {
+		t.Fatalf("MoveRootOwned returned cleanup=%v token=%q err=%v", cleanup != nil, token, err)
+	}
+	if _, err := os.Stat(filepath.Join(to, "offline", stageMark)); !os.IsNotExist(err) {
+		t.Errorf("staging marker remained in offline after moving: %v", err)
+	}
+	if err := VerifyCopyOwner(to, token); err != nil {
+		t.Fatalf("VerifyCopyOwner failed for freshly published copy: %v", err)
+	}
+	if err := VerifyCopyOwner(to, ""); !errors.Is(err, ErrMoveOwnerMismatch) {
+		t.Fatalf("VerifyCopyOwner with empty token = %v; want ErrMoveOwnerMismatch", err)
+	}
+	if err := VerifyCopyOwner(to, "wrong-token"); !errors.Is(err, ErrMoveOwnerMismatch) {
+		t.Fatalf("VerifyCopyOwner with wrong token = %v; want ErrMoveOwnerMismatch", err)
+	}
+
+	// Replacing to/offline with a symlink pointing to the published copy must fail verification.
+	aside := filepath.Join(t.TempDir(), "published-copy")
+	dst := filepath.Join(to, "offline")
+	if err := os.Rename(dst, aside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(aside, dst); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyCopyOwner(to, token); !errors.Is(err, ErrMoveOwnerMismatch) {
+		t.Fatalf("VerifyCopyOwner on symlinked offline dir = %v; want ErrMoveOwnerMismatch", err)
+	}
+	if err := os.Remove(dst); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(aside, dst); err != nil {
+		t.Fatal(err)
+	}
+
+	// Successful cleanup removes the ownership marker from to/offline and removes from/offline.
+	if err := cleanup(); err != nil {
+		t.Fatalf("cleanup failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dst, copyOwnerMark)); !os.IsNotExist(err) {
+		t.Fatalf("copy ownership marker remained after cleanup: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
+		t.Fatalf("old offline directory remained after cleanup: %v", err)
+	}
+	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
+		t.Fatalf("Read after MoveRootOwned cleanup: %q, %v", b, err)
+	}
+}
+
+func TestMoveRootOwnedResidualMarkerAfterCrash(t *testing.T) {
+	renameRoot = func(string, string) error { return errors.New("跨卷") }
+	t.Cleanup(func() { renameRoot = os.Rename })
+
+	from, to := t.TempDir(), t.TempDir()
+	s := open(t, from)
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "moved")
+
+	// Simulate a crash right after publish: neither cleanup nor rollback runs, leaving copyOwnerMark in to/offline.
+	_, token1, err := MoveRootOwned(from, to)
+	if err != nil || token1 == "" {
+		t.Fatalf("MoveRootOwned failed: token=%q err=%v", token1, err)
+	}
+	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
+		t.Fatalf("Store read with residual marker failed: %q, %v", b, err)
+	}
+	if _, err := Orphans(to, "https://offline.example", open(t, to).Owner().Instance); err != nil {
+		t.Fatalf("Orphans scan with residual marker failed: %v", err)
+	}
+	// Retrying into the crash-left destination must report ErrMoveTargetOccupied rather than deleting it.
+	if _, _, err := MoveRootOwned(from, to); !errors.Is(err, ErrMoveTargetOccupied) {
+		t.Fatalf("retrying MoveRootOwned into residual target = %v; want ErrMoveTargetOccupied", err)
+	}
+	// Moving onward from a directory containing a stale marker generates a new distinct token.
+	to2 := t.TempDir()
+	cleanup2, token2, err := MoveRootOwned(to, to2)
+	if err != nil || cleanup2 == nil || token2 == "" {
+		t.Fatalf("MoveRootOwned(to, to2) failed: token=%q err=%v", token2, err)
+	}
+	if token2 == token1 {
+		t.Fatal("subsequent MoveRootOwned must generate a distinct ownership token")
+	}
+	if err := VerifyCopyOwner(to2, token1); !errors.Is(err, ErrMoveOwnerMismatch) {
+		t.Fatalf("stale token1 must not verify new destination copy: %v", err)
+	}
+	if err := VerifyCopyOwner(to2, token2); err != nil {
+		t.Fatalf("fresh token2 should verify new destination copy: %v", err)
+	}
+	if err := cleanup2(); err != nil {
+		t.Fatalf("cleanup2 failed: %v", err)
+	}
+}
+
 func TestCopyTreeFallback(t *testing.T) {
 	src, dst := filepath.Join(t.TempDir(), "offline"), filepath.Join(t.TempDir(), "offline")
 	os.MkdirAll(filepath.Join(src, "k", "m1", "c2"), 0o755)

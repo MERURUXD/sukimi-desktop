@@ -21,6 +21,7 @@ package offline
 
 import (
 	"cmp"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -51,6 +52,7 @@ var (
 	ErrMoveTargetBlocked  = errors.New("destination already contains a non-directory entry named offline")
 	ErrMoveStageBlocked   = errors.New("destination already contains a file or directory named .offline-moving")
 	ErrMoveIntoSelf       = errors.New("cannot move offline data into its own directory")
+	ErrMoveOwnerMismatch  = errors.New("destination offline directory does not match this migration")
 )
 
 type IndexDecodeError struct{ cause error }
@@ -2012,67 +2014,177 @@ func (s *Store) expire(before int64, trash *[]string) (int, error) {
 // Run the returned cleanup only after saving the new location in configuration,
 // so an interrupted cleanup cannot leave the configuration pointing at a partial copy.
 func MoveRoot(from, to string) (cleanup func() error, err error) {
+	cleanup, _, err = moveRoot(from, to, false)
+	return cleanup, err
+}
+
+// MoveRootOwned relocates the offline directory like MoveRoot, and for
+// cross-volume copies writes a unique per-migration ownership token into the
+// published destination directory. Callers must pass the returned ownerToken to
+// VerifyCopyOwner before discarding an unsaved destination copy; running the
+// returned cleanup removes the marker from the destination and deletes the old
+// source directory.
+func MoveRootOwned(from, to string) (cleanup func() error, ownerToken string, err error) {
+	return moveRoot(from, to, true)
+}
+
+func moveRoot(from, to string, markOwner bool) (cleanup func() error, ownerToken string, err error) {
 	src, dst := filepath.Join(from, "offline"), filepath.Join(to, "offline")
 	if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, "", nil
 	}
 	// Only an empty target directory is safe to replace, not a file, link, or unreadable directory.
 	if fi, err := os.Lstat(dst); err == nil {
 		if !fi.IsDir() {
-			return nil, ErrMoveTargetBlocked
+			return nil, "", ErrMoveTargetBlocked
 		}
 		entries, err := os.ReadDir(dst)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if len(entries) > 0 {
-			return nil, ErrMoveTargetOccupied
+			return nil, "", ErrMoveTargetOccupied
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+		return nil, "", err
 	}
 	if rel, err := filepath.Rel(src, dst); err == nil && !strings.HasPrefix(rel, "..") {
-		return nil, ErrMoveIntoSelf
+		return nil, "", ErrMoveIntoSelf
 	}
 	if err := os.MkdirAll(to, 0o755); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	os.Remove(dst) // an empty destination directory would block the rename
 	if renameRoot(src, dst) == nil {
-		return nil, nil
+		return nil, "", nil
 	}
 	stage := filepath.Join(to, movingDir)
 	if err := clearStage(stage); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	// Mark the stage before copying so a later retry can distinguish it from user data.
 	if err := os.Mkdir(stage, 0o755); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := os.WriteFile(filepath.Join(stage, stageMark), nil, 0o644); err != nil {
 		os.RemoveAll(stage)
-		return nil, err
+		return nil, "", err
 	}
 	if err := copyTree(src, stage); err != nil {
 		os.RemoveAll(stage)
-		return nil, err
+		return nil, "", err
+	}
+	// Drop any stale ownership marker copied from src before writing a fresh token for this move.
+	_ = os.Remove(filepath.Join(stage, copyOwnerMark))
+	var token string
+	if markOwner {
+		token, err = newMoveToken()
+		if err != nil {
+			os.RemoveAll(stage)
+			return nil, "", err
+		}
+		if err := writeCopyOwnerMark(stage, token); err != nil {
+			os.RemoveAll(stage)
+			return nil, "", err
+		}
 	}
 	if err := os.Rename(stage, dst); err != nil {
 		os.RemoveAll(stage)
-		return nil, err
+		return nil, "", err
 	}
 	os.Remove(filepath.Join(dst, stageMark))
-	return func() error { return os.RemoveAll(src) }, nil
+	return func() error {
+		var markErr error
+		if token != "" {
+			markErr = ClearCopyOwner(to, token)
+		}
+		return errors.Join(markErr, os.RemoveAll(src))
+	}, token, nil
 }
 
 // renameRoot moves the directory on one volume; tests can fail it to exercise the copy fallback.
 var renameRoot = os.Rename
 
 // movingDir is the copy stage. stageMark identifies a stage created by MoveRoot.
+// copyOwnerMark identifies a published cross-volume copy as belonging to a
+// specific MoveRootOwned transaction until the caller saves config or rolls back.
 const (
-	movingDir = ".offline-moving"
-	stageMark = ".sukimi-moving"
+	movingDir     = ".offline-moving"
+	stageMark     = ".sukimi-moving"
+	copyOwnerMark = ".sukimi-move-owner"
 )
+
+func newMoveToken() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+func writeCopyOwnerMark(dir, token string) error {
+	markPath := filepath.Join(dir, copyOwnerMark)
+	_ = os.Remove(markPath)
+	return os.WriteFile(markPath, []byte(token), 0o600)
+}
+
+// MarkCopyOwner generates a unique migration ownership token and writes it into
+// <root>/offline so VerifyCopyOwner can later confirm the directory still
+// belongs to this migration.
+func MarkCopyOwner(root string) (string, error) {
+	token, err := newMoveToken()
+	if err != nil {
+		return "", err
+	}
+	if err := writeCopyOwnerMark(filepath.Join(root, "offline"), token); err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+// VerifyCopyOwner confirms that <root>/offline is a real directory containing a
+// regular copy-owner marker file whose contents match token.
+func VerifyCopyOwner(root, token string) error {
+	if root == "" || token == "" {
+		return ErrMoveOwnerMismatch
+	}
+	dst := filepath.Join(root, "offline")
+	fi, err := os.Lstat(dst)
+	if err != nil {
+		return err
+	}
+	if !fi.IsDir() {
+		return ErrMoveOwnerMismatch
+	}
+	markPath := filepath.Join(dst, copyOwnerMark)
+	mfi, err := os.Lstat(markPath)
+	if err != nil {
+		return err
+	}
+	if !mfi.Mode().IsRegular() || mfi.Size() != int64(len(token)) {
+		return ErrMoveOwnerMismatch
+	}
+	got, err := os.ReadFile(markPath)
+	if err != nil {
+		return err
+	}
+	if string(got) != token {
+		return ErrMoveOwnerMismatch
+	}
+	return nil
+}
+
+// ClearCopyOwner removes the copy-owner marker from <root>/offline if it still
+// matches token. Missing or non-matching markers are left untouched.
+func ClearCopyOwner(root, token string) error {
+	if err := VerifyCopyOwner(root, token); err != nil {
+		return nil
+	}
+	if err := os.Remove(filepath.Join(root, "offline", copyOwnerMark)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
 
 // clearStage removes an abandoned marked stage, but refuses to delete an unmarked directory.
 func clearStage(stage string) error {
