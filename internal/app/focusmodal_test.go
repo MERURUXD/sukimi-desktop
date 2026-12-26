@@ -610,8 +610,11 @@ func TestPopMenuOutsideClickPassesThroughAndPointerSubmenu(t *testing.T) {
 	}
 	tt.Press(ui.Point{X: subEntry.X + subEntry.W/2, Y: subEntry.Y + subEntry.H/2}, 0)
 	tt.Frame()
+	// Let go outside the menu: on a sibling the release would choose it.
+	outside := ui.Point{X: 990, Y: 690}
+	tt.MoveTo(outside)
+	tt.Release(outside)
 	tt.MoveTo(ui.Point{X: subEntry.X + subEntry.W/2, Y: subEntry.Y - 12})
-	tt.Release(ui.Point{X: subEntry.X + subEntry.W/2, Y: subEntry.Y - 12})
 	tt.Frame()
 	tt.Advance(subLeave + 50*time.Millisecond)
 	tt.Frame()

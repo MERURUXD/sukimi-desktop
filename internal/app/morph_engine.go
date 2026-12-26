@@ -351,7 +351,7 @@ type popMotion struct {
 
 // sawButton records the trigger's height. Call it before a click can rebuild the trigger.
 func (m *popMotion) sawButton(b ui.Element) {
-	if h := b.Bounds().H; h > 0 {
+	if h := b.LayoutBounds().H; h > 0 {
 		m.buttonH = h
 	}
 }
