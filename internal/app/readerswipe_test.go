@@ -429,6 +429,163 @@ func TestModifierZoomTakesOverSwipe(t *testing.T) {
 	}
 }
 
+func TestYieldSwipeResetsAxisForOrthogonalPan(t *testing.T) {
+	t.Run("horizontal swipe yielded by pinch allows bidirectional vertical pan", func(t *testing.T) {
+		h, r := swipeReader(t, "ltr")
+		h.fingers(120, 0, 6)
+		if !r.swipe.following() || r.swipe.axis != axisX {
+			t.Fatalf("Expected horizontal swipe following: kind=%v axis=%v", r.swipe.kind, r.swipe.axis)
+		}
+		h.tt.Pinch(swipeAt, 3)
+		h.tt.Frame()
+		if r.swipe.kind != swipePan || r.swipe.axis != axisFree {
+			t.Fatalf("yieldSwipe did not transition to free pan: kind=%v axis=%v", r.swipe.kind, r.swipe.axis)
+		}
+		if r.zoom < 2.5 {
+			t.Fatalf("Expected pinch zoom to enlarge page: zoom=%v", r.zoom)
+		}
+
+		// Orthogonal drag (positive DY) must immediately pan vertically.
+		y0 := r.panY
+		h.fingers(0, 120, 4)
+		y1 := r.panY
+		if y1 >= y0 {
+			t.Fatalf("Positive orthogonal vertical drag after horizontal yield did not pan: panY %v→%v", y0, y1)
+		}
+
+		// Reverse orthogonal drag (negative DY) must immediately pan back.
+		h.fingers(0, -180, 6)
+		y2 := r.panY
+		if y2 <= y1 {
+			t.Fatalf("Negative orthogonal vertical drag after horizontal yield did not pan: panY %v→%v", y1, y2)
+		}
+
+		// Original axis (horizontal) panning must still work.
+		x0 := r.panX
+		h.fingers(100, 0, 4)
+		if r.panX == x0 {
+			t.Fatalf("Horizontal drag after yield did not pan: panX %v→%v", x0, r.panX)
+		}
+
+		h.lift()
+		if r.index != 0 {
+			t.Fatalf("Lifting after yielded swipe turned the page: %d", r.index)
+		}
+	})
+
+	t.Run("horizontal swipe yielded by modifier wheel allows orthogonal vertical pan", func(t *testing.T) {
+		h, r := swipeReader(t, "ltr")
+		h.fingers(120, 0, 6)
+		if !r.swipe.following() || r.swipe.axis != axisX {
+			t.Fatalf("Expected horizontal swipe following: kind=%v axis=%v", r.swipe.kind, r.swipe.axis)
+		}
+		for range 5 {
+			h.tt.Wheel(swipeAt, 0, -1, false, zoomMods())
+		}
+		h.tt.Frame()
+		if r.swipe.kind != swipePan || r.swipe.axis != axisFree {
+			t.Fatalf("Modifier-wheel yieldSwipe did not transition to free pan: kind=%v axis=%v", r.swipe.kind, r.swipe.axis)
+		}
+
+		y0 := r.panY
+		h.fingers(0, 120, 4)
+		y1 := r.panY
+		if y1 >= y0 {
+			t.Fatalf("Positive vertical drag after modifier-wheel yield did not pan: panY %v→%v", y0, y1)
+		}
+		h.fingers(0, -180, 6)
+		if r.panY <= y1 {
+			t.Fatalf("Negative vertical drag after modifier-wheel yield did not pan: panY %v→%v", y1, r.panY)
+		}
+
+		h.lift()
+		if r.index != 0 {
+			t.Fatalf("Lifting after modifier-wheel yielded swipe turned the page: %d", r.index)
+		}
+	})
+
+	t.Run("vertical swipe yielded by pinch allows bidirectional horizontal pan", func(t *testing.T) {
+		h, r := swipeReader(t, "ltr")
+		act(func() { h.a.setSwipeVertical(true) })()
+		h.fingers(0, 120, 6)
+		if !r.swipe.following() || r.swipe.axis != axisY {
+			t.Fatalf("Expected vertical swipe following: kind=%v axis=%v", r.swipe.kind, r.swipe.axis)
+		}
+		h.tt.Pinch(swipeAt, 3)
+		h.tt.Frame()
+		if r.swipe.kind != swipePan || r.swipe.axis != axisFree {
+			t.Fatalf("yieldSwipe did not transition vertical swipe to free pan: kind=%v axis=%v", r.swipe.kind, r.swipe.axis)
+		}
+
+		// Orthogonal drag (positive DX) must immediately pan horizontally.
+		x0 := r.panX
+		h.fingers(120, 0, 4)
+		x1 := r.panX
+		if x1 >= x0 {
+			t.Fatalf("Positive orthogonal horizontal drag after vertical yield did not pan: panX %v→%v", x0, x1)
+		}
+
+		// Reverse orthogonal drag (negative DX) must immediately pan back.
+		h.fingers(-180, 0, 6)
+		x2 := r.panX
+		if x2 <= x1 {
+			t.Fatalf("Negative orthogonal horizontal drag after vertical yield did not pan: panX %v→%v", x1, x2)
+		}
+
+		// Original axis (vertical) panning must still work.
+		y0 := r.panY
+		h.fingers(0, 100, 4)
+		if r.panY == y0 {
+			t.Fatalf("Vertical drag after yield did not pan: panY %v→%v", y0, r.panY)
+		}
+
+		h.lift()
+		if r.index != 0 {
+			t.Fatalf("Lifting after yielded vertical swipe turned the page: %d", r.index)
+		}
+	})
+
+	t.Run("zooming back to base zoom after yield does not revert to swipePage", func(t *testing.T) {
+		h, r := swipeReader(t, "ltr")
+		h.fingers(120, 0, 6)
+		h.tt.Pinch(swipeAt, 2)
+		h.tt.Pinch(swipeAt, 0.5)
+		h.tt.Frame()
+		if r.zoom != 1 {
+			t.Fatalf("Expected zoom to return to 1, got %v", r.zoom)
+		}
+		if r.swipe.kind != swipePan || r.swipe.axis != axisFree {
+			t.Fatalf("Expected gesture to remain free swipePan at base zoom: kind=%v axis=%v", r.swipe.kind, r.swipe.axis)
+		}
+		h.fingers(400, 0, 8)
+		h.lift()
+		if r.index != 0 {
+			t.Fatalf("Dragging after zooming back to 1 in the same gesture turned the page: %d", r.index)
+		}
+	})
+
+	t.Run("non-overflowing orthogonal axis stays clamped after yield", func(t *testing.T) {
+		h, r := swipeReader(t, "ltr")
+		act(func() { h.a.setSwipeVertical(true) })()
+		h.fingers(0, 120, 6)
+		// Slight zoom: vertically overflows, horizontally still fits in viewport.
+		h.tt.Pinch(swipeAt, 1.2)
+		h.tt.Frame()
+		w, _ := r.shownSize()
+		if w > r.viewW+0.5 {
+			t.Fatalf("Expected page width to fit viewport at 1.2x: shownW=%v viewW=%v", w, r.viewW)
+		}
+		h.fingers(120, 0, 4)
+		if r.panX != 0 {
+			t.Fatalf("Non-overflowing horizontal axis was not clamped to 0: panX=%v", r.panX)
+		}
+		h.lift()
+		if r.index != 0 {
+			t.Fatalf("Lifting after clamped orthogonal drag turned the page: %d", r.index)
+		}
+	})
+}
+
 // On chained flicks, finishing the previous slide when a new turn starts keeps the offset within one spread and avoids exposing a blank screen.
 func TestChainedFlicksStayWithinOneScreen(t *testing.T) {
 	h, r := swipeReader(t, "ltr")

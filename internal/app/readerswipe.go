@@ -430,7 +430,7 @@ func (a *app) yieldSwipe(now time.Time) {
 	if off, _ := r.shift(now, a.reduceMotion); off != 0 {
 		s.from, s.at, s.slideY, s.out = off/r.stride(s.vertical()), now, s.vertical(), shownScreen{}
 	}
-	s.kind, s.drag = swipePan, 0
+	s.kind, s.axis, s.drag = swipePan, axisFree, 0
 }
 
 // scrollPan returns whether the image moved. At base zoom, map vertical-only scroll to horizontal reading direction if the image fits vertically.
