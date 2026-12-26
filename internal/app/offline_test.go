@@ -1,13 +1,21 @@
 package app
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"image/color"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1121,5 +1129,522 @@ func BenchmarkOfflineShelfOffscreen(b *testing.B) {
 				b.ReportMetric(kibPerFrame, "KiB/frame")
 			})
 		}
+	}
+}
+
+type storeChapterTestConn struct {
+	benchConn
+	pagesFn func(ctx context.Context, chapter int) ([]string, error)
+	fetchFn func(ctx context.Context, path string) ([]byte, error)
+}
+
+func (c *storeChapterTestConn) ChapterPages(ctx context.Context, chapter int) ([]string, error) {
+	return c.pagesFn(ctx, chapter)
+}
+
+func (c *storeChapterTestConn) Fetch(ctx context.Context, path string) ([]byte, error) {
+	return c.fetchFn(ctx, path)
+}
+
+func assertNoOfflineTmpDirs(t *testing.T, root string) {
+	t.Helper()
+	var leftover []string
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if strings.Contains(d.Name(), ".tmp-") {
+			leftover = append(leftover, path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk offline root %s: %v", root, err)
+	}
+	if len(leftover) > 0 {
+		t.Fatalf("found leftover staging directories: %v", leftover)
+	}
+}
+
+func syntheticChapterPage(chapter, page, size int) []byte {
+	buf := make([]byte, size)
+	header := fmt.Sprintf("ch=%d;p=%04d;", chapter, page)
+	copy(buf, header)
+	for i := len(header); i < size; i++ {
+		buf[i] = byte((chapter*31 + page*17 + i) & 0xff)
+	}
+	return buf
+}
+
+func TestStoreChapterConcurrentEquivalence(t *testing.T) {
+	const maxWorkers = offlinePageFetchWorkers
+
+	t.Run("EmptyChapter_0Pages", func(t *testing.T) {
+		root := t.TempDir()
+		st, err := offline.Open(root, suwayomiAccount("https://store-empty.example"), "https://store-empty.example")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fetchCalls atomic.Int32
+		conn := &storeChapterTestConn{
+			pagesFn: func(context.Context, int) ([]string, error) { return nil, nil },
+			fetchFn: func(context.Context, string) ([]byte, error) {
+				fetchCalls.Add(1)
+				return nil, errors.New("unexpected fetch")
+			},
+		}
+		snap := offline.Manga{
+			ID:       1,
+			Title:    "虚构空章作品",
+			Chapters: []offline.Chapter{{ID: 101, Order: 1, Name: "第 1 话"}},
+		}
+		var steps int
+		err = storeChapter(context.Background(), conn, nil, st, offlineJob{
+			manga: 1, chapter: 101, snapshot: &snap,
+		}, 1<<30, func(int, int) { steps++ })
+		if !errors.Is(err, errReaderNoPages) {
+			t.Fatalf("empty chapter err = %v; want errReaderNoPages", err)
+		}
+		if fetchCalls.Load() != 0 || steps != 0 || st.Has(101) {
+			t.Fatalf("empty chapter should not fetch or save: fetchCalls=%d steps=%d has=%v", fetchCalls.Load(), steps, st.Has(101))
+		}
+		assertNoOfflineTmpDirs(t, root)
+	})
+
+	t.Run("SinglePage_1Page", func(t *testing.T) {
+		root := t.TempDir()
+		st, err := offline.Open(root, suwayomiAccount("https://store-single.example"), "https://store-single.example")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := syntheticChapterPage(101, 0, 2048)
+		conn := &storeChapterTestConn{
+			pagesFn: func(context.Context, int) ([]string, error) { return []string{"/p/0"}, nil },
+			fetchFn: func(_ context.Context, path string) ([]byte, error) {
+				if path != "/p/0" {
+					return nil, fmt.Errorf("unexpected path %q", path)
+				}
+				return want, nil
+			},
+		}
+		snap := offline.Manga{
+			ID:       1,
+			Title:    "虚构单页作品",
+			Chapters: []offline.Chapter{{ID: 101, Order: 1, Name: "第 1 话"}},
+		}
+		var steps [][2]int
+		err = storeChapter(context.Background(), conn, nil, st, offlineJob{
+			manga: 1, chapter: 101, snapshot: &snap,
+		}, 1<<30, func(done, total int) {
+			steps = append(steps, [2]int{done, total})
+		})
+		if err != nil {
+			t.Fatalf("single-page storeChapter failed: %v", err)
+		}
+		if !st.Has(101) || st.Pages(101) != 1 {
+			t.Fatalf("single-page chapter not stored properly: has=%v pages=%d", st.Has(101), st.Pages(101))
+		}
+		got, err := st.Page(101, 0)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("single-page content mismatch: err=%v len=%d wantLen=%d", err, len(got), len(want))
+		}
+		if !slices.Equal(steps, [][2]int{{1, 1}}) {
+			t.Fatalf("single-page progress = %v; want [[1 1]]", steps)
+		}
+		assertNoOfflineTmpDirs(t, root)
+	})
+
+	t.Run("MultiPage_30Pages_BoundedConcurrencyAndOrder", func(t *testing.T) {
+		const pageCount = 30
+		root := t.TempDir()
+		st, err := offline.Open(root, suwayomiAccount("https://store-multi.example"), "https://store-multi.example")
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths := make([]string, pageCount)
+		wantPages := make([][]byte, pageCount)
+		pathIdx := make(map[string]int, pageCount)
+		for i := range pageCount {
+			paths[i] = fmt.Sprintf("/p/%d", i)
+			pathIdx[paths[i]] = i
+			wantPages[i] = syntheticChapterPage(201, i, 4096)
+		}
+
+		var inFlight, maxInFlight atomic.Int32
+		conn := &storeChapterTestConn{
+			pagesFn: func(context.Context, int) ([]string, error) { return paths, nil },
+			fetchFn: func(ctx context.Context, path string) ([]byte, error) {
+				cur := inFlight.Add(1)
+				for {
+					prev := maxInFlight.Load()
+					if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
+						break
+					}
+				}
+				defer inFlight.Add(-1)
+
+				idx := pathIdx[path]
+				// Vary latency so later pages finish before earlier ones, exercising ordered writes.
+				delay := time.Duration(4+((pageCount-idx)%4)*3) * time.Millisecond
+				select {
+				case <-time.After(delay):
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+				return wantPages[idx], nil
+			},
+		}
+		snap := offline.Manga{
+			ID:       2,
+			Title:    "虚构多页作品",
+			Chapters: []offline.Chapter{{ID: 201, Order: 1, Name: "第 1 话"}},
+		}
+		var steps [][2]int
+		err = storeChapter(context.Background(), conn, nil, st, offlineJob{
+			manga: 2, chapter: 201, snapshot: &snap,
+		}, 1<<30, func(done, total int) {
+			steps = append(steps, [2]int{done, total})
+		})
+		if err != nil {
+			t.Fatalf("30-page storeChapter failed: %v", err)
+		}
+		if !st.Has(201) || st.Pages(201) != pageCount {
+			t.Fatalf("30-page chapter not stored properly: has=%v pages=%d", st.Has(201), st.Pages(201))
+		}
+		for i := range pageCount {
+			got, err := st.Page(201, i)
+			if err != nil {
+				t.Fatalf("read page %d: %v", i, err)
+			}
+			if !bytes.Equal(got, wantPages[i]) {
+				t.Fatalf("page %d byte mismatch (len=%d want=%d)", i, len(got), len(wantPages[i]))
+			}
+		}
+		if len(steps) != pageCount {
+			t.Fatalf("progress count = %d; want %d", len(steps), pageCount)
+		}
+		for i, s := range steps {
+			if s != [2]int{i + 1, pageCount} {
+				t.Fatalf("progress[%d] = %v; want [%d %d]", i, s, i+1, pageCount)
+			}
+		}
+		gotMax := int(maxInFlight.Load())
+		if gotMax <= 1 {
+			t.Fatalf("expected concurrent page prefetch (>1), got max in-flight = %d", gotMax)
+		}
+		if gotMax > maxWorkers {
+			t.Fatalf("max in-flight fetches = %d; exceeds bounded limit %d", gotMax, maxWorkers)
+		}
+		assertNoOfflineTmpDirs(t, root)
+	})
+
+	t.Run("MidChapterFailure_Page7FetchAndEmptyPage", func(t *testing.T) {
+		const pageCount = 20
+		errPage7 := errors.New("synthetic fetch failure on page 7")
+		errPage8 := errors.New("synthetic earlier failure on page 8")
+
+		for _, tc := range []struct {
+			name      string
+			emptyPage bool
+			wantCause error
+		}{
+			{"fetch_error_page7_even_when_page8_fails_first", false, errPage7},
+			{"empty_page_on_page7", true, offline.ErrEmptyPage},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				root := t.TempDir()
+				st, err := offline.Open(root, suwayomiAccount("https://store-fail.example"), "https://store-fail.example")
+				if err != nil {
+					t.Fatal(err)
+				}
+				paths := make([]string, pageCount)
+				pathIdx := make(map[string]int, pageCount)
+				for i := range pageCount {
+					paths[i] = fmt.Sprintf("/p/%d", i)
+					pathIdx[paths[i]] = i
+				}
+
+				var inFlight atomic.Int32
+				conn := &storeChapterTestConn{
+					pagesFn: func(context.Context, int) ([]string, error) { return paths, nil },
+					fetchFn: func(ctx context.Context, path string) ([]byte, error) {
+						inFlight.Add(1)
+						defer inFlight.Add(-1)
+						idx := pathIdx[path]
+						switch idx {
+						case 6: // 1-based page 7
+							select {
+							case <-time.After(12 * time.Millisecond):
+							case <-ctx.Done():
+								return nil, ctx.Err()
+							}
+							if tc.emptyPage {
+								return []byte{}, nil
+							}
+							return nil, errPage7
+						case 7: // 1-based page 8 fails earlier than page 7
+							return nil, errPage8
+						case 8, 9: // in-flight pages behind page 7
+							select {
+							case <-time.After(120 * time.Millisecond):
+								return syntheticChapterPage(301, idx, 1024), nil
+							case <-ctx.Done():
+								return nil, ctx.Err()
+							}
+						default:
+							return syntheticChapterPage(301, idx, 1024), nil
+						}
+					},
+				}
+				snap := offline.Manga{
+					ID:       3,
+					Title:    "虚构失败作品",
+					Chapters: []offline.Chapter{{ID: 301, Order: 1, Name: "第 1 话"}},
+				}
+				err = storeChapter(context.Background(), conn, nil, st, offlineJob{
+					manga: 3, chapter: 301, snapshot: &snap,
+				}, 1<<30, func(int, int) {})
+
+				var pageErr offlinePageError
+				if !errors.As(err, &pageErr) {
+					t.Fatalf("expected offlinePageError, got %T (%v)", err, err)
+				}
+				if pageErr.page != 7 {
+					t.Fatalf("reported failing page = %d; want 7 (err=%v)", pageErr.page, err)
+				}
+				if !errors.Is(err, tc.wantCause) {
+					t.Fatalf("failing page cause = %v; want %v", err, tc.wantCause)
+				}
+				if inFlight.Load() != 0 {
+					t.Fatalf("workers still in-flight after storeChapter returned: %d", inFlight.Load())
+				}
+				if st.Has(301) {
+					t.Fatal("failed chapter must not be committed")
+				}
+				assertNoOfflineTmpDirs(t, root)
+			})
+		}
+	})
+
+	t.Run("ContextCancel_AbortCleanAndNoGoroutineLeak", func(t *testing.T) {
+		const pageCount = 30
+		root := t.TempDir()
+		st, err := offline.Open(root, suwayomiAccount("https://store-cancel.example"), "https://store-cancel.example")
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths := make([]string, pageCount)
+		pathIdx := make(map[string]int, pageCount)
+		for i := range pageCount {
+			paths[i] = fmt.Sprintf("/p/%d", i)
+			pathIdx[paths[i]] = i
+		}
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		var inFlight atomic.Int32
+		startedSlow := make(chan struct{}, 1)
+		conn := &storeChapterTestConn{
+			pagesFn: func(context.Context, int) ([]string, error) { return paths, nil },
+			fetchFn: func(ctx context.Context, path string) ([]byte, error) {
+				inFlight.Add(1)
+				defer inFlight.Add(-1)
+				idx := pathIdx[path]
+				if idx >= 4 {
+					select {
+					case startedSlow <- struct{}{}:
+					default:
+					}
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}
+				return syntheticChapterPage(401, idx, 1024), nil
+			},
+		}
+		snap := offline.Manga{
+			ID:       4,
+			Title:    "虚构取消作品",
+			Chapters: []offline.Chapter{{ID: 401, Order: 1, Name: "第 1 话"}},
+		}
+
+		runtime.GC()
+		beforeG := runtime.NumGoroutine()
+
+		errCh := make(chan error, 1)
+		go func() {
+			errCh <- storeChapter(ctx, conn, nil, st, offlineJob{
+				manga: 4, chapter: 401, snapshot: &snap,
+			}, 1<<30, func(int, int) {})
+		}()
+
+		select {
+		case <-startedSlow:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for slow fetch to start")
+		}
+		cancelStart := time.Now()
+		cancel()
+
+		var gotErr error
+		select {
+		case gotErr = <-errCh:
+		case <-time.After(3 * time.Second):
+			t.Fatal("storeChapter did not return promptly after context cancel")
+		}
+		if !errors.Is(gotErr, context.Canceled) {
+			t.Fatalf("canceled storeChapter err = %v; want context.Canceled", gotErr)
+		}
+		if elapsed := time.Since(cancelStart); elapsed > 500*time.Millisecond {
+			t.Fatalf("storeChapter took %v after cancel; expected prompt abort", elapsed)
+		}
+		if inFlight.Load() != 0 {
+			t.Fatalf("workers still in-flight after cancel: %d", inFlight.Load())
+		}
+		if st.Has(401) {
+			t.Fatal("canceled chapter must not be committed")
+		}
+		assertNoOfflineTmpDirs(t, root)
+
+		deadline := time.Now().Add(time.Second)
+		for runtime.NumGoroutine() > beforeG+2 && time.Now().Before(deadline) {
+			runtime.Gosched()
+			time.Sleep(5 * time.Millisecond)
+		}
+		if afterG := runtime.NumGoroutine(); afterG > beforeG+2 {
+			t.Fatalf("possible goroutine leak after cancel: before=%d after=%d", beforeG, afterG)
+		}
+	})
+}
+
+type storeChapterBenchConn struct {
+	benchConn
+	client *http.Client
+	base   string
+	pages  map[int][]string
+}
+
+func (c *storeChapterBenchConn) ChapterPages(_ context.Context, chapter int) ([]string, error) {
+	return c.pages[chapter], nil
+}
+
+func (c *storeChapterBenchConn) Fetch(ctx context.Context, path string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unexpected status %d", resp.StatusCode)
+	}
+	return io.ReadAll(resp.Body)
+}
+
+func BenchmarkStoreChapter(b *testing.B) {
+	const pageSize = 150 << 10 // 150 KiB synthetic page
+	payload := syntheticChapterPage(1, 0, pageSize)
+
+	cases := []struct {
+		name     string
+		chapters int
+		pages    int
+		rtt      time.Duration
+	}{
+		{"Empty_1ch_0p_0ms", 1, 0, 0},
+		{"Minimal_1ch_1p_0ms", 1, 1, 0},
+		{"Typical_1ch_30p_0ms", 1, 30, 0},
+		{"Typical_1ch_30p_50ms", 1, 30, 50 * time.Millisecond},
+		{"Typical_5ch_30p_50ms", 5, 30, 50 * time.Millisecond},
+		{"Stress_1ch_120p_50ms", 1, 120, 50 * time.Millisecond},
+		{"Stress_10ch_50p_50ms", 10, 50, 50 * time.Millisecond},
+	}
+
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.rtt > 0 {
+					select {
+					case <-time.After(tc.rtt):
+					case <-r.Context().Done():
+						return
+					}
+				}
+				w.Header().Set("Content-Type", "application/octet-stream")
+				_, _ = w.Write(payload)
+			}))
+			defer srv.Close()
+
+			tr := srv.Client().Transport.(*http.Transport).Clone()
+			tr.MaxIdleConnsPerHost = 16
+			client := &http.Client{Transport: tr}
+			defer client.CloseIdleConnections()
+
+			pagesByChapter := make(map[int][]string, tc.chapters)
+			chapters := make([]offline.Chapter, tc.chapters)
+			chapterIDs := make([]int, tc.chapters)
+			for c := range tc.chapters {
+				id := 1000 + c + 1
+				chapterIDs[c] = id
+				chapters[c] = offline.Chapter{ID: id, Order: c + 1, Name: fmt.Sprintf("第 %d 话", c+1)}
+				if tc.pages > 0 {
+					ps := make([]string, tc.pages)
+					for p := range tc.pages {
+						ps[p] = fmt.Sprintf("/c/%d/p/%d", id, p)
+					}
+					pagesByChapter[id] = ps
+				}
+			}
+			conn := &storeChapterBenchConn{client: client, base: srv.URL, pages: pagesByChapter}
+			snap := offline.Manga{ID: 1, Title: "虚构基准作品", Chapters: chapters}
+
+			st, err := offline.Open(b.TempDir(), suwayomiAccount("https://bench.example"), "https://bench.example")
+			if err != nil {
+				b.Fatal(err)
+			}
+			if tc.pages > 0 {
+				if err := st.PutManga(snap, 1); err != nil {
+					b.Fatal(err)
+				}
+			}
+
+			step := func(int, int) {}
+			ctx := context.Background()
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				for _, id := range chapterIDs {
+					err := storeChapter(ctx, conn, nil, st, offlineJob{
+						manga: 1, chapter: id,
+					}, 1<<40, step)
+					if tc.pages == 0 {
+						if !errors.Is(err, errReaderNoPages) {
+							b.Fatalf("empty chapter err = %v; want errReaderNoPages", err)
+						}
+					} else if err != nil {
+						b.Fatalf("storeChapter(%d) failed: %v", id, err)
+					}
+				}
+				if tc.pages > 0 {
+					b.StopTimer()
+					if err := st.Delete(chapterIDs...); err != nil {
+						b.Fatal(err)
+					}
+					if err := st.PutManga(snap, 1); err != nil {
+						b.Fatal(err)
+					}
+					b.StartTimer()
+				}
+			}
+			b.StopTimer()
+			if tc.pages > 0 && b.Elapsed() > 0 {
+				totalPages := float64(b.N * tc.chapters * tc.pages)
+				b.ReportMetric(totalPages/b.Elapsed().Seconds(), "pages/s")
+			}
+		})
 	}
 }
