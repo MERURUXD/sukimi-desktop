@@ -160,6 +160,31 @@ func TestMenuPressBackOnFirstRowChoosesOnce(t *testing.T) {
 	}
 }
 
+// Swelling moves the row boundaries under a pointer that stays still.
+func TestMenuPressStillPointerKeepsItsRow(t *testing.T) {
+	for _, c := range []struct {
+		row  int
+		edge float32 // Which side of the row's center to press, just inside its boundary.
+	}{{0, 1}, {3, -1}, {0, -1}, {3, 1}} {
+		h := newPressMenu(t, 4, false)
+		n, _ := h.tt.AccessNamed(fmt.Sprintf("虚构选项 %02d", c.row+1))
+		at := n.Bounds.Center()
+		at.Y += c.edge * (n.Bounds.H/2 - 0.5)
+		h.tt.Press(at, 0)
+		h.tt.Advance(time.Second)
+		at.X++
+		h.tt.MoveTo(at)
+		if hi := h.menu().hi; hi != c.row {
+			t.Errorf("row %d pressed at its edge highlights %d", c.row, hi)
+		}
+		h.tt.Release(at)
+		h.tt.Frame()
+		if h.picked != c.row || h.runs != 1 {
+			t.Errorf("row %d pressed at its edge ran row %d, %d times", c.row, h.picked, h.runs)
+		}
+	}
+}
+
 func TestMenuPressEscapeWhileHeld(t *testing.T) {
 	h := newPressMenu(t, 4, false)
 	h.tt.Press(h.row(0), 0)
@@ -240,6 +265,41 @@ func TestContextMenuPress(t *testing.T) {
 	if *picked != "remove" || a.menu != nil {
 		t.Errorf("sliding to the last row chose %q", *picked)
 	}
+}
+
+// Sliding over a submenu row does not open it, but a key can while the button is held. The parent then rests.
+func TestContextMenuRestsUnderSubmenuOpenedWhileHeld(t *testing.T) {
+	a, tt, _ := subMenuTester(t)
+	if err := tt.RightClick("目标行"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	at := func(name string) ui.Rect {
+		n, ok := tt.AccessNamed(name)
+		if !ok {
+			t.Fatalf("missing %q", name)
+		}
+		return n.Bounds
+	}
+	rest := at("打开")
+	tt.Press(rest.Center(), 0)
+	tt.Advance(500 * time.Millisecond)
+	tt.MoveTo(at("整理").Center())
+	tt.Advance(500 * time.Millisecond)
+	if a.menu.child != nil {
+		t.Fatal("sliding over a submenu row opened it before the release")
+	}
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if a.menu.child == nil {
+		t.Fatal("Right did not open the submenu")
+	}
+	tt.MoveTo(ui.Point{X: rest.X + 60, Y: 550})
+	tt.Advance(2 * time.Second)
+	if got := at("打开"); !rectNear(got, rest, 0.1) {
+		t.Errorf("the parent moved under its submenu: %v, at rest %v", got, rest)
+	}
+	tt.CancelPress()
 }
 
 // drawPressCursor marks the pointer, larger while it presses.

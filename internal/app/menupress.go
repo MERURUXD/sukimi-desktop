@@ -14,6 +14,8 @@ const (
 	menuPullEdge = 4 // Room kept between a pulled menu and the window edge.
 	// Half of a pull stretches the menu and the rest carries it along: the pulled side moves the whole way, the far one half as far.
 	menuPullStretch = 0.5
+	// Swelling moves the rows under a still pointer, so only a pointer that itself moved this far leaves its row.
+	menuSlideSlop = 4
 )
 
 var (
@@ -27,7 +29,7 @@ var (
 type menuPress struct {
 	rowAt     func(ui.Point) int // The row under a window point, or -1.
 	open      func() bool        // Whether the menu still takes input.
-	elastic   func() bool        // Whether a press starting now may move the panel.
+	elastic   func() bool        // Whether a press may move the panel now.
 	highlight func(row int)      // -1 clears the highlight.
 	choose    func(row int, at ui.Point)
 
@@ -37,6 +39,8 @@ type menuPress struct {
 	lift, x, y *ui.Animated
 
 	held, moves bool
+	slid        bool // The pointer left where it pressed.
+	at          ui.Point
 	from, over  int
 }
 
@@ -93,6 +97,7 @@ func (mp *menuPress) pointer(i int, e ui.PointerEvent) {
 			return
 		}
 		mp.held, mp.from, mp.over = true, i, i
+		mp.slid, mp.at = false, e.Window
 		mp.moves = !kitPrefs().ReduceMotion && mp.elastic()
 		if mp.moves {
 			mp.lift.Set(1)
@@ -106,6 +111,16 @@ func (mp *menuPress) pointer(i int, e ui.PointerEvent) {
 	case ui.PointerMove:
 		if !mp.open() {
 			return
+		}
+		if dx, dy := e.Window.X-mp.at.X, e.Window.Y-mp.at.Y; dx*dx+dy*dy > menuSlideSlop*menuSlideSlop {
+			mp.slid = true
+		}
+		if !mp.slid {
+			return
+		}
+		if mp.moves && !mp.elastic() {
+			mp.moves = false // A key opened a submenu meanwhile.
+			mp.settle()
 		}
 		if mp.moves {
 			mp.pull(e.Window)
@@ -121,8 +136,14 @@ func (mp *menuPress) pointer(i int, e ui.PointerEvent) {
 		at := mp.rowAt(e.Window)
 		mp.held = false
 		mp.settle()
-		// The row the press began on gets a click of its own.
-		if at >= 0 && at != i && mp.open() {
+		// MyGo clicks the row the press began on if the pointer is still over it.
+		if at == i || !mp.open() {
+			return
+		}
+		if !mp.slid {
+			at = i
+		}
+		if at >= 0 {
 			mp.choose(at, e.Window)
 		}
 	case ui.PointerCancel:
