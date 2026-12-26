@@ -82,14 +82,6 @@ func readerEnhanceOption(m locales.Messages, mode string) option {
 	}
 }
 
-func readerEnhanceOptions(m locales.Messages) []option {
-	opts := make([]option, 0, len(readerEnhances))
-	for _, o := range readerEnhances {
-		opts = append(opts, readerEnhanceOption(m, o.value))
-	}
-	return opts
-}
-
 // readerEnhanceOptionsFor chooses enhancement options based on installed plugins.
 // Hide AI enhancements when the base engine is absent, except for an active option so it can still be changed.
 func readerEnhanceOptionsFor(m locales.Messages, installed map[upscale.EngineID]bool, current string) []option {

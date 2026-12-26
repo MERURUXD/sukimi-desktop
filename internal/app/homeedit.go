@@ -43,12 +43,6 @@ func (p *homePage) startHomeEdit() {
 // Animate cards into their new slots on reorder or resize; jump directly with reduced motion.
 var homeSlide = webSpring(420*time.Millisecond, 0.12)
 
-type (
-	homeSlideX struct{}
-	homeSlideY struct{}
-	homeSlideW struct{}
-)
-
 func (a *app) homeTitle() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -236,8 +230,6 @@ var (
 	homeSlotMove = webSpring(300*time.Millisecond, 0.12)
 	homeWobble   = ui.Animation{Duration: homeBeat, Ease: ui.EaseInOut}
 )
-
-type homeSlideH struct{}
 
 type homeGesture int
 

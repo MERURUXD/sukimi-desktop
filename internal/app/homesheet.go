@@ -28,11 +28,6 @@ const (
 	homeSheetMinScale = 0.3
 )
 
-type (
-	homeSheetScale struct{}
-	homeSheetWidth struct{}
-)
-
 func (p *homePage) openSheet(id string) {
 	p.sheet, p.adding = id, false
 	p.week.closeTray()

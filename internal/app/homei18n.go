@@ -144,17 +144,6 @@ func homeEmptyHintText(m locales.Messages, id string) string {
 	return ""
 }
 
-func homeLaneName(m locales.Messages, lane home.Lane) string {
-	switch lane.ID {
-	case home.LaneFavorite:
-		return m.HomeLaneFavorite()
-	case home.LaneRecent:
-		return m.HomeLaneRecent()
-	default:
-		return m.HomeLaneUpdates()
-	}
-}
-
 func homeLaneAction(m locales.Messages, id string) string {
 	switch id {
 	case home.LaneFavorite:
@@ -164,13 +153,6 @@ func homeLaneAction(m locales.Messages, id string) string {
 	default:
 		return m.HomeGoUpdates()
 	}
-}
-
-func homeLaneTotal(m locales.Messages, lane home.Lane) string {
-	if lane.Kind == home.Reads {
-		return m.HomeWorks(lane.Mangas())
-	}
-	return m.HomeChapters(lane.ChaptersTotal())
 }
 
 func homeCellSub(m locales.Messages, lane home.Lane, day int) string {
@@ -215,17 +197,6 @@ func homeWeekDayName(m locales.Messages, date time.Time, offset int) string {
 		return m.FormatYesterday()
 	default:
 		return m.HomeWeekdayShort(date)
-	}
-}
-
-func homeWeekDayShort(m locales.Messages, date time.Time, offset int) string {
-	switch offset {
-	case 0:
-		return m.HomeWeekTodayShort()
-	case 1:
-		return m.HomeWeekYesterdayShort()
-	default:
-		return m.HomeWeekdayNarrow(date)
 	}
 }
 

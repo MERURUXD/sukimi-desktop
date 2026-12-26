@@ -38,8 +38,6 @@ const (
 	coverFadeIn = 400 * time.Millisecond
 )
 
-type coverInKey struct{ id int }
-
 // coverLoading requires a cover path, no failure, and an active cover worker queue.
 // Offline covers keep a static placeholder rather than a shimmer, and without workers or after failure we also avoid a perpetual shimmer.
 func (a *app) coverLoading(m *manga) bool {

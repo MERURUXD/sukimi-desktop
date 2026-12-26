@@ -37,12 +37,6 @@ type kitButtonOpts struct {
 	Shrink     bool          // Allow shrinking and visual truncation while retaining the full accessible label. Default width follows the text.
 }
 
-type (
-	kitHoverKey struct{}
-	kitPressKey struct{}
-	kitCheckKey struct{}
-)
-
 func kitButton(text string, opts kitButtonOpts) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)

@@ -284,13 +284,6 @@ func (a *app) ensureBookmarkThumbs() *bmThumbCache {
 	return a.bmThumbs
 }
 
-func (a *app) bookmarkThumbRev() uint64 {
-	if a.bmThumbs == nil {
-		return 0
-	}
-	return a.bmThumbs.rev
-}
-
 func (a *app) resetBookmarkThumbs() {
 	c := a.bmThumbs
 	if c == nil {

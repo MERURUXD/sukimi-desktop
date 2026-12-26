@@ -40,12 +40,6 @@ const (
 	weekEnterFade  = 220 * time.Millisecond
 )
 
-var (
-	weekPillSlide = webSpring(320*time.Millisecond, 0.12)
-	weekRailEase  = ui.Animation{Duration: 300 * time.Millisecond, Ease: flightEase}
-	weekFadeAnim  = ui.Animation{Duration: 180 * time.Millisecond, Ease: flightEase}
-)
-
 type weekPalette struct {
 	fav, upd, rec       style.Color
 	slotOff, pill, ring style.Color
@@ -145,9 +139,6 @@ type homeWeek struct {
 	popCell          ui.Rect    // Selected cell's bounds in the month body.
 	popAt, popView   ui.Rect    // Cell and visible Home area bounds in window coordinates, measured together.
 	popOwner         string
-	stackAt          map[weekCoverMatch]stackFrom
-	tileAt           map[weekCoverMatch]ui.Rect
-	backFrom         map[weekCoverMatch]ui.Rect
 
 	month     home.Month
 	monthKey  weekLanesKey
@@ -162,18 +153,11 @@ type weekRailDrag struct {
 	source string
 }
 
-type weekBarHover struct {
-	day, lastDay   int
-	kind, lastKind home.WeekCat
-	leftAt         time.Time
-}
-
 func (w *homeWeek) trayOpen() bool { return !w.monthTray.IsZero() }
 
 func (w *homeWeek) closeTray() {
 	if w.trayOpen() || w.popSlot != "" {
 		w.moves++
-		w.backFrom, w.tileAt = w.tileAt, nil
 	}
 	w.monthTray, w.popSlot = time.Time{}, ""
 }
@@ -182,10 +166,8 @@ func (w *homeWeek) setMonthTray(day time.Time) {
 	if !day.IsZero() {
 		w.popOwner = "month"
 		w.moves++
-		w.tileAt, w.backFrom = nil, nil
 	} else if w.trayOpen() {
 		w.moves++
-		w.backFrom, w.tileAt = w.tileAt, nil
 	}
 	w.monthTray = day
 }
@@ -761,12 +743,6 @@ func weekDayHeroSummary(m locales.Messages, s home.WeekDayCounts, filter string)
 	return strings.Join(parts, " · ")
 }
 
-type (
-	weekDayPillX   struct{}
-	weekTipX       struct{}
-	weekHoverGrowK struct{ day int }
-)
-
 func (a *app) weekBarChart(p *homePage, lanes []home.Lane, days [home.WeekDays]home.Day, stats [home.WeekDays]home.WeekDayCounts, slots [home.WeekDays][]home.WeekCat, chartW, chartH float32, mini bool) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -1223,10 +1199,9 @@ func (a *app) weekError(p *homePage, retry string) {
 	cardProblem(homeWeekErrorMessage(locales.In(c.Locale()), p.week.err), retry, a.homeStale)
 }
 
-func weekToday(t *ui.Theme) style.Color    { return weekInk(t, 0.06, 0.04) }
-func weekSelected(t *ui.Theme) style.Color { return weekInk(t, 0.16, 0.09) }
-func weekFaint(t *ui.Theme) style.Color    { return weekInk(t, 0.34, 0.34) }
-func weekSoft(t *ui.Theme) style.Color     { return weekInk(t, 0.08, 0.05) }
+func weekToday(t *ui.Theme) style.Color { return weekInk(t, 0.06, 0.04) }
+func weekFaint(t *ui.Theme) style.Color { return weekInk(t, 0.34, 0.34) }
+func weekSoft(t *ui.Theme) style.Color  { return weekInk(t, 0.08, 0.05) }
 
 func weekInk(t *ui.Theme, inDark, inLight float32) style.Color {
 	if t.Dark {
@@ -1242,8 +1217,6 @@ func readVeil(t *ui.Theme) style.Color {
 	k.A = 140
 	return k
 }
-
-type weekFanKey struct{}
 
 func boolF(b bool) float32 {
 	if b {
@@ -1392,13 +1365,9 @@ type weekPopup struct {
 	kind                           home.LaneKind
 	entries                        []home.Entry
 	anchor                         ui.Rect // Cell bounds relative to the module body.
-	flip                           bool
-	motion                         weekMotion
-	match                          func(manga int) any
 }
 
-// A press on a tray trigger is handled by the cell itself, not as an outside press.
-func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, trigger bool) {
+func (a *app) weekPop(p *homePage, d weekPopup, bodyW float32) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	w := &p.week
@@ -1447,30 +1416,21 @@ func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, 
 			weekIconButton("laneAction", action, action, iconArrowUpRight).OnClick(act(func() { g.do(a) }))
 			weekIconButton("close", msgs.HomeCloseTray(), msgs.HomeCloseTrayShortcut(), iconClose).OnClick(act(w.closeTray))
 		})
-		group := func(name string, entries []home.Entry, top float32, first int) {
+		group := func(name string, entries []home.Entry, top float32) {
 			ui.Column().Style(style.Margin(top, 0, 0, 0), style.NoShrink(true)).Children(func() {
 				if name != "" {
 					ui.Text(name).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(panelMuted()), style.Margin(0, 0, 12, 0), style.SingleLine(true))
 				}
 				tiles := a.weekTiles(p, d.kind, entries)
-				if d.flip {
-					for i := range tiles {
-						x := &tiles[i]
-						x.motion, x.order = d.motion, first+i
-						if d.match != nil {
-							x.match, x.wk = d.match(x.m.id), w
-						}
-					}
-				}
 				a.weekTileGrid(d.slot, tiles, cols, popTileGap, popRowGap)
 			})
 		}
 		groups := func() {
 			if len(open) > 0 && len(done) > 0 {
-				group(msgs.HomeWeekUnfinishedGroup(len(open)), open, 0, 0)
-				group(msgs.HomeWeekFinishedGroup(len(done)), done, popGroupY, len(open))
+				group(msgs.HomeWeekUnfinishedGroup(len(open)), open, 0)
+				group(msgs.HomeWeekFinishedGroup(len(done)), done, popGroupY)
 			} else {
-				group("", d.entries, 0, 0)
+				group("", d.entries, 0)
 			}
 		}
 		if scroll {

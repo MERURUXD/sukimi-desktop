@@ -17,8 +17,6 @@ import (
 // Playback does not rebuild layout or views. Rasterize at current device scale into a reused ui.Bitmap.
 // Release that temporary bitmap when playback settles. ReduceMotion stops playback and restores the static icon immediately.
 
-type iconAnimKey struct{}
-
 type iconAnimState struct {
 	hovered, active bool
 	playSeq         uint64

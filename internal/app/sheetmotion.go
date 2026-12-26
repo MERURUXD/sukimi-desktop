@@ -29,9 +29,6 @@ func fadeExit(d time.Duration) style.Attr {
 	return style.Of(style.Exit(style.Opacity(0)), ui.Animate(&ui.Transition{Opacity: true, ExitDuration: d}))
 }
 
-type popInKey struct{}
-type popInFadeKey struct{}
-
 func sheetDim(t *ui.Theme) float32 { return pickAlpha(t.Dark, 0.35, 0.18) }
 
 // Scale around e's center. ReduceMotion skips the full transition, including the fade. Return fade-in progress.

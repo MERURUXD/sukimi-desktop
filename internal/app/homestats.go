@@ -54,7 +54,6 @@ const (
 var (
 	heatHoverGrow = webSpring(180*time.Millisecond, 0.12)
 	heatTipSlide  = webSpring(220*time.Millisecond, 0.08)
-	heatTipFade   = ui.Animation{Duration: 160 * time.Millisecond, Ease: flightEase}
 )
 
 // Tests can lower the history page size to exercise pagination.

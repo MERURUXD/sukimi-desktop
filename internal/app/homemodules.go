@@ -190,11 +190,6 @@ type homeTile struct {
 	badge string
 	bar   bool
 	pct   int
-	// Tray animation: a match key flies in from the stack; other tiles enter in order.
-	match  any
-	wk     *homeWeek
-	motion weekMotion
-	order  int
 }
 
 // The single cover row has 204 of 250 body units left after its two text lines; covers are at most 153 by 204.

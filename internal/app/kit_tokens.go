@@ -58,7 +58,6 @@ var (
 	kitEaseInOut = ui.CubicBezier(0.4, 0, 0.2, 1)
 
 	kitColorTransition = ui.Transition{Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: kitEaseOut}, Colors: true}
-	kitFastTransition  = ui.Transition{Animation: ui.Animation{Duration: 110 * time.Millisecond, Ease: kitEaseOut}, Colors: true}
 
 	kitSpringSnappy = ui.SpringOptions{Duration: 200 * time.Millisecond, Bounce: 0.10}
 	kitSpringFluid  = ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.12}

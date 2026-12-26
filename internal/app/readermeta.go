@@ -23,9 +23,6 @@ var readerMetaValid = map[string][]string{
 	"fit":  {"screen", "width", "height", "original"},
 }
 
-// Apply direction before mode, which depends on it.
-var readerMetaFields = []string{"dir", "mode", "fit"}
-
 // readerMetaKey includes the desktop device type when per-device storage is enabled.
 func readerMetaKey(field string, perDevice bool) string {
 	if perDevice {
@@ -47,11 +44,6 @@ func (c *config) layout() layout {
 	return layout{mode: c.reading(), dir: c.pagedDir(), twoUp: c.ReaderDouble, gap: c.ReaderGap, fit: c.readerFit()}
 }
 
-func (c *config) setLayout(l layout) {
-	c.PagedDir, c.Reading = l.dir, l.mode
-	c.ReaderDouble, c.ReaderGap, c.ReaderFit = l.twoUp, l.gap, l.fit
-}
-
 // fields maps layouts to web-app names: single or double page, and continuous vertical with gaps or seamless Webtoon.
 func (l layout) fields() map[string]string {
 	mode := "single"
@@ -64,25 +56,6 @@ func (l layout) fields() map[string]string {
 		mode = "double"
 	}
 	return map[string]string{"mode": mode, "dir": l.dir, "fit": l.fit}
-}
-
-func (l *layout) apply(field, value string) {
-	switch field {
-	case "dir":
-		l.dir = value
-		if l.mode != "strip" {
-			l.mode = value
-		}
-	case "mode":
-		switch value {
-		case "single", "double":
-			l.mode, l.twoUp = l.dir, value == "double"
-		case "vertical", "webtoon":
-			l.mode, l.gap = "strip", value == "vertical"
-		}
-	case "fit":
-		l.fit = value
-	}
 }
 
 // rememberLayout reports whether per-work settings were on before this device kept its own.

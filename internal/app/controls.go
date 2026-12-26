@@ -286,44 +286,12 @@ const (
 	togglePart    = float32(1.8)
 )
 
-type capsuleDragKey struct{}
-
-type capsuleDragState struct {
-	init        bool
-	prevSel     int
-	lastTrackW  float32
-	dragging    bool
-	moved       bool
-	grabActive  bool
-	budding     bool
-	pressIdx    int
-	pressTime   time.Time
-	startPX     float32
-	startPY     float32
-	grabRatio   float32
-	dragTargetX float32
-	dragTargetW float32
-	pillX       float32
-	pillW       float32
-	lastX       float32
-	lastW       float32
-	traveling   bool
-	landedAt    time.Time
-	landPos     ui.Point
-	lastLightPX float32
-	lastLightPY float32
-	hasLightPos bool
-}
-
-type toggleDragKey struct{}
-
 type toggleDragState struct {
 	dragging bool
 	moved    bool
 	startOn  bool
 	startPX  float32
 	dragPos  float32
-	rawOver  float32 // Pointer travel past either switch endpoint, in DIP.
 }
 
 // rubberband maps overshoot smoothly into (-limit, +limit): initially responsive but bounded as the drag continues.

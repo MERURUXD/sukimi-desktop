@@ -234,12 +234,6 @@ func (a *app) toggleTheme(dark, reduceMotion bool, origin ui.Point) {
 
 func (a *app) followsSystem() bool { return pick(appearances, a.cfg.Appearance) == 0 }
 
-type (
-	toggleHoverKey struct{}
-	togglePressKey struct{}
-	toggleMoonKey  struct{}
-)
-
 // Use a no-overshoot spring to keep the crescent cutout stable.
 var toggleMorph = ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond}}
 
