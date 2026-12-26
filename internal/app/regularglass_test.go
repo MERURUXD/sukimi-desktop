@@ -97,11 +97,15 @@ func checkRegularButtonRim(t *testing.T, dark bool, bg uint8) {
 		if !dark && value(center)-int(bg) < 7 {
 			t.Errorf("Width %d: light button body %d is too close to background %d", width, value(center), bg)
 		}
-		// On a uniform background, neither the circular button nor the capsule should form separate bright spots at the ends of the vertical axis.
-		for _, p := range []image.Point{top, bottom} {
-			if value(p)-value(center) > 6 || value(p)-value(side) > 3 {
-				t.Errorf("Width %d, edge %v: luminance %d, side %d, center %d", width, p, value(p), value(side), value(center))
+		up, down, mid := value(top), value(bottom), value(center)
+		if dark {
+			// Light comes from above: the top edge glints, the bottom one echoes it, and neither turns into a white border.
+			if up-mid < 15 || up-mid > 70 || down-mid < 6 || down >= up {
+				t.Errorf("Width %d: dark button is %d inside with a top edge of %d and a bottom edge of %d", width, mid, up, down)
 			}
+		} else if up >= mid-6 || down >= mid-6 || down > up || value(side) < 200 {
+			// White cannot stand out here, so a soft hairline marks the outline.
+			t.Errorf("Width %d: light button is %d inside with edges of %d, %d and %d", width, mid, up, down, value(side))
 		}
 	}
 }

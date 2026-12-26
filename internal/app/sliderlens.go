@@ -88,7 +88,7 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	if kind == sliderLensRegular {
 		platter := ui.Rect{W: box.W, H: box.H}
 		zoom := params.zoom * opt
-		sh := glassShape{platter: platter, radii: [4]float32{rad, rad, rad, rad}, role: glassClear, styleMix: 1, lensZoom: zoom / (1 + zoom)}
+		sh := glassShape{platter: platter, radii: [4]float32{rad, rad, rad, rad}, role: glassClear, styleMix: 1, lensZoom: zoom / (1 + zoom), lens: true}
 		var tint [4]float32
 		if !dark {
 			// Increase resting thumb contrast against the nearly white light-mode track.

@@ -262,6 +262,10 @@ func drawRegularGlassClipped(p *ui.Painter, area, clip ui.Rect, sh glassShape, s
 		padR = max(padR, (sh.platter.X+sh.platter.W+56)-(sample.X+sample.W))
 	}
 	flat := sh.ground.A == 255
+	if sh.mirrorsNeighbors() && size < 64 && !ambient {
+		padL, padR = max(padL, mirrorPad+mergePad), max(padR, mirrorPad+mergePad)
+		padT, padB = max(padT, mirrorPad+mergePad), max(padB, mirrorPad+mergePad)
+	}
 	edge := flat && ambient
 	if edge {
 		// Only this strip shows the reflection, so read the backdrop for it alone and paint the rest flat.
@@ -319,11 +323,12 @@ func (u *regularUniformSet) fill(v *shader.Values, sh glassShape, sample ui.Rect
 		Vec4(u.platterTint, plTint[0], plTint[1], plTint[2], plTint[3]).
 		Vec4(u.dropTint, drTint[0], drTint[1], drTint[2], drTint[3]).
 		Vec4(u.state, mix, alpha, float32(b2i(sh.role == glassAmbient)), float32(b2i(ambient))).
-		Float(u.lensZoom, sh.lensZoom).Float(u.panel, panel).Vec2(u.bridge, dropSize, localBlur).Float(u.sigma, sigma).Float(u.size, size).Bool(u.light, light)
+		Float(u.lensZoom, sh.lensZoom).Float(u.panel, panel).Vec2(u.bridge, dropSize, localBlur).Float(u.sigma, sigma).Float(u.size, size).Bool(u.light, light).
+		Vec3(u.edge, float32(b2i(!sh.lens)), float32(b2i(sh.mirrorsNeighbors())), float32(b2i(sh.dye)))
 }
 
 type regularUniformSet struct {
-	lensZoom, panel, platter, radii, drop, dropRadius, merge, state, platterTint, dropTint, bridge, sigma, size, light shader.Uniform
+	lensZoom, panel, platter, radii, drop, dropRadius, merge, state, platterTint, dropTint, bridge, sigma, size, light, edge shader.Uniform
 }
 
 func newRegularUniforms(sh *shader.Shader) regularUniformSet {
@@ -342,5 +347,6 @@ func newRegularUniforms(sh *shader.Shader) regularUniformSet {
 		sigma:       sh.Uniform("Sigma"),
 		size:        sh.Uniform("Size"),
 		light:       sh.Uniform("Light"),
+		edge:        sh.Uniform("Edge"),
 	}
 }
