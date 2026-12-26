@@ -35,11 +35,24 @@ func (a *app) tagRow(d *detail) {
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Gap(6), style.Margin(6, 0, 0, 0), style.Align(style.Center)).Children(func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
-			ui.Dynamic(func() {
-				epoch.Get()
+			type tagRowKey struct {
+				locale   string
+				count    int
+				tagsHash uint64
+			}
+			ui.DynamicOn(live(func() tagRowKey {
+				tags := a.shownTags(d.m.id, d.genres)
+				var h uint64 = 14695981039346656037
+				h = mixHashUint64(h, uint64(len(tags)))
+				for _, g := range tags {
+					h = mixHashString(h, g)
+				}
+				return tagRowKey{locale: c.Locale(), count: len(tags), tagsHash: h}
+			}), func(k tagRowKey) {
+				msg := locales.In(k.locale)
 				for _, g := range a.shownTags(d.m.id, d.genres) {
 					g := g
-					b := ui.ButtonBase().Key("tag"+g).Label(m.DetailTagSearch(g)).Style(
+					b := ui.ButtonBase().Key("tag"+g).Label(msg.DetailTagSearch(g)).Style(
 						style.Height(24), style.Padding(0, 10), style.Radius(12), style.NoShrink(true),
 						style.Align(style.Center), style.Background(fillColor(t)),
 						style.Hover(style.Background(style.RGBA(128, 128, 128, 0.24))),

@@ -308,21 +308,56 @@ func (a *app) chapterHead(d *detail) {
 			actions()
 		}).Style(style.Padding(0, 0, 12, 12))
 	})
-	ui.Dynamic(func() {
-		epoch.Get()
+	type chapterHeadStatusKey struct {
+		locale      string
+		failedCount int
+		hasLines    bool
+		waitProblem string
+		waitIsSelf  bool
+		loading     bool
+		partial     bool
+		total       int
+		filter      int
+	}
+	ui.DynamicOn(live(func() chapterHeadStatusKey {
+		loc := c.Locale()
+		msg := locales.In(loc)
 		v := a.chapterView(d)
-		if len(v.failed) > 0 {
-			pageProblem(m.DetailMembersFailed(len(v.failed)), act(func() { a.loadMembers(d) })).Style(style.Margin(0, 0, 12, 12))
+		k := chapterHeadStatusKey{
+			locale:      loc,
+			failedCount: len(v.failed),
+			hasLines:    len(v.lines) > 0,
 		}
-		if len(v.lines) > 0 {
+		if k.hasLines {
+			return k
+		}
+		if v.waiting != nil && v.waiting.err != nil && !v.waiting.refreshing {
+			k.waitProblem = v.waiting.err(msg)
+			k.waitIsSelf = v.waiting == d
+			return k
+		}
+		k.loading = v.loading
+		if k.loading {
+			return k
+		}
+		k.partial = v.partial
+		k.total = v.counts[0]
+		k.filter = d.filter
+		return k
+	}), func(k chapterHeadStatusKey) {
+		msg := locales.In(k.locale)
+		if k.failedCount > 0 {
+			pageProblem(msg.DetailMembersFailed(k.failedCount), act(func() { a.loadMembers(d) })).Style(style.Margin(0, 0, 12, 12))
+		}
+		if k.hasLines {
 			return
 		}
 		switch {
-		case v.waiting != nil && v.waiting.err != nil && !v.waiting.refreshing:
+		case k.waitProblem != "":
 			ui.Column().Style(style.Gap(10), style.Padding(20, 12), style.Align(style.Start)).Children(func() {
-				failBlock(v.waiting.err(m), act(func() {
+				failBlock(k.waitProblem, act(func() {
 					// loadMembers skips the detail's own entry, so retry that one directly.
-					if v.waiting == d {
+					if k.waitIsSelf {
 						a.refreshDetail(d)
 					} else {
 						a.loadMembers(d)
@@ -330,25 +365,25 @@ func (a *app) chapterHead(d *detail) {
 				}))
 			})
 			return
-		case v.loading:
-			ui.Box().Style(style.Padding(20, 12)).Children(func() { spinner().Label(m.CommonLoading()) })
+		case k.loading:
+			ui.Box().Style(style.Padding(20, 12)).Children(func() { spinner().Label(msg.CommonLoading()) })
 			return
 		}
 		var empty string
 		switch {
-		case v.counts[0] == 0 && v.partial:
+		case k.total == 0 && k.partial:
 			// Loaded members have no chapters, but some members are still unaccounted for. Suppress the global no-chapters message.
 			return
-		case v.counts[0] == 0:
-			empty = m.DetailNoChapters()
-		case d.filter == 1:
-			empty = m.DetailAllRead()
-		case d.filter == 2:
-			empty = m.DetailNoDownloadedChapters()
-		case d.filter == 3:
-			empty = m.DetailNoChapterBookmarks()
+		case k.total == 0:
+			empty = msg.DetailNoChapters()
+		case k.filter == 1:
+			empty = msg.DetailAllRead()
+		case k.filter == 2:
+			empty = msg.DetailNoDownloadedChapters()
+		case k.filter == 3:
+			empty = msg.DetailNoChapterBookmarks()
 		default:
-			empty = m.DetailNoChapters()
+			empty = msg.DetailNoChapters()
 		}
 		ui.Text(empty).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(20, 12))
 	})

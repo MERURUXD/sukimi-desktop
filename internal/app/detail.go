@@ -233,22 +233,61 @@ type replacedUploads struct {
 	by    map[int]int
 }
 
-func (a *app) detailReadTarget(d *detail, m locales.Messages, entry string) (verb, chapter string, click func()) {
+type detailReadBtnKey struct {
+	messages   locales.Messages
+	kind       uint8 // 0=none, 1=workRead, 2=workRetry, 3=chapter
+	chapterIdx int
+	chapterID  int
+	verb       string
+	chapter    string
+	accent     style.Color
+	on         style.Color
+}
+
+func (a *app) detailReadBtnKey(d *detail, m locales.Messages, t *ui.Theme) detailReadBtnKey {
+	k := detailReadBtnKey{messages: m}
 	if w := d.work; w != nil {
 		if w.work.ID != 0 {
-			return m.CommonContinueReading(), "", func() { a.startWorkRead(d, 0, 0, entry) }
-		}
-		if !w.checked {
+			k.kind, k.verb = 1, m.CommonContinueReading()
+		} else if !w.checked {
 			if w.loadErr != nil {
-				return m.CommonRetry(), m.WorkSources(), func() { a.openWorkSources(d) }
+				k.kind, k.verb, k.chapter = 2, m.CommonRetry(), m.WorkSources()
+			} else {
+				return k
 			}
-			return "", "", nil
 		}
 	}
-	if i, action := d.nextToRead(a.offlineHas); i >= 0 {
-		return detailReadLabel(m, action), d.chapters[i].name, func() { a.openChapter(d, i, entry) }
+	if k.kind == 0 {
+		if i, action := d.nextToRead(a.offlineHas); i >= 0 {
+			k.kind = 3
+			k.chapterIdx = i
+			k.chapterID = d.chapters[i].id
+			k.verb = detailReadLabel(m, action)
+			k.chapter = d.chapters[i].name
+		}
 	}
-	return "", "", nil
+	if k.kind != 0 && t != nil {
+		k.accent, k.on = coverAccent(d.m, t)
+	}
+	return k
+}
+
+func (a *app) detailReadClick(d *detail, k detailReadBtnKey, entry string) func() {
+	switch k.kind {
+	case 1:
+		return func() { a.startWorkRead(d, 0, 0, entry) }
+	case 2:
+		return func() { a.openWorkSources(d) }
+	case 3:
+		idx := k.chapterIdx
+		return func() { a.openChapter(d, idx, entry) }
+	}
+	return nil
+}
+
+func (a *app) detailReadTarget(d *detail, m locales.Messages, entry string) (verb, chapter string, click func()) {
+	k := a.detailReadBtnKey(d, m, nil)
+	return k.verb, k.chapter, a.detailReadClick(d, k, entry)
 }
 
 func detailReadButtonLabel(m locales.Messages, verb, chapter string) string {
@@ -585,9 +624,10 @@ func (a *app) detailView() {
 	box.Children(func() {
 		a.detailList(d)
 		ui.Show(live(func() bool { return d.picking }), func() {
-			ui.Dynamic(func() {
-				epoch.Get()
-				a.chapterPickBar(d, boxSize.Get().Width)
+			ui.DynamicOn(live(func() chapterPickBarKey {
+				return a.chapterPickBarKey(d, boxSize.Get().Width, c.Locale())
+			}), func(k chapterPickBarKey) {
+				a.chapterPickBar(d, float32(k.width))
 			})
 		})
 	})
@@ -700,20 +740,19 @@ func (a *app) detailBarPill(d *detail, t *ui.Theme) {
 				})
 			})
 			ui.Text(live(func() string { return d.name() })).PassThrough(true).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(detailBarTitleW), style.Margin(0, 6, 0, 0))
-			ui.Dynamic(func() {
-				epoch.Get()
-				if verb, chapter, click := a.detailReadTarget(d, m, entryBar); click != nil {
-					accent, on := coverAccent(d.m, t)
+			ui.DynamicOn(live(func() detailReadBtnKey { return a.detailReadBtnKey(d, locales.In(c.Locale()), t) }), func(k detailReadBtnKey) {
+				if click := a.detailReadClick(d, k, entryBar); click != nil {
+					msg := k.messages
 					readHov := ui.NewSignal(false)
-					read := ui.ButtonBase().Label(detailReadButtonLabel(m, verb, chapter)).Style(style.Height(barBtn), style.Padding(0, 16), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center))
+					read := ui.ButtonBase().Label(detailReadButtonLabel(msg, k.verb, k.chapter)).Style(style.Height(barBtn), style.Padding(0, 16), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center))
 					hidden := func() bool { return d.dockReadProgress() == 0 }
 					read.IgnoreInput(hidden).AccessHidden(hidden).Style(ui.LiveOpacity(d.dockReadProgress))
 					read.OnHover(readHov.Set)
 					read.Children(func() {
-						animIcon(iconPlay, 11, iconAnimOpts{Hovered: readHov.Get, Color: on})
-						ui.Text(verb).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(on))
+						animIcon(iconPlay, 11, iconAnimOpts{Hovered: readHov.Get, Color: k.on})
+						ui.Text(k.verb).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(k.on))
 					}).OnClick(act(click))
-					readFace(read, accent, barBtn/2)
+					readFace(read, k.accent, barBtn/2)
 					a.entryAt(entryBar, read, barBtn/2)
 				}
 			})
@@ -806,8 +845,8 @@ func (a *app) detailBackdrop() {
 	scroll := d.list.state()
 	ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
 		box := ui.Box().IgnoreInput(true).Style(
-			style.Position(style.Absolute), style.Left(0), style.Right(0), style.Overflow(style.Clip),
-			style.Top(func() float32 { return -scroll.Y() }),
+			style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Overflow(style.Clip),
+			style.Y(func() float32 { return -scroll.Y() }),
 			style.Height(flowH),
 		)
 		reduce := kitPrefs().ReduceMotion
@@ -823,9 +862,13 @@ func (a *app) detailBackdrop() {
 				active, hidden := c.WindowActive(), c.WindowHidden()
 				flow := ui.Box().Style(fill)
 				flow.Draw(func(p *ui.Painter, rect ui.Rect) {
+					if rect.H <= scroll.Y() {
+						d.flowAt = time.Time{}
+						return
+					}
 					now := p.Now()
 					// Freeze animation when the window is not active or the backdrop is out of view; resume from the same point.
-					if a.cfg.flowBackdrop() && !reduce && active.Peek() && !hidden.Peek() && rect.H > scroll.Y() {
+					if a.cfg.flowBackdrop() && !reduce && active.Peek() && !hidden.Peek() {
 						if !d.flowAt.IsZero() && now.After(d.flowAt) {
 							d.flowTime += min(now.Sub(d.flowAt).Seconds(), 0.1) * flowSpeed
 						}
@@ -836,13 +879,31 @@ func (a *app) detailBackdrop() {
 					}
 					paintFlow(p, rect, d, d.m.palette, float32(d.flowTime), detailFlowLook(ui.Untrack(c.Theme).Dark))
 				})
-				// A paused draw does not request frames, so repaint on state changes to restart it.
-				ui.Effect(func() {
+				// A paused draw does not request frames, so repaint only when visible state changes.
+				type flowEffectKey struct {
+					visible bool
+					flowOn  bool
+					active  bool
+					hidden  bool
+					dark    bool
+					pal     flowPalette
+				}
+				flowState := ui.NewMemo(func() flowEffectKey {
 					epoch.Get()
-					active.Get()
-					hidden.Get()
-					c.Theme()
-					scroll.Y()
+					return flowEffectKey{
+						visible: scroll.Y() < flowH,
+						flowOn:  a.cfg.flowBackdrop(),
+						active:  active.Get(),
+						hidden:  hidden.Get(),
+						dark:    c.Theme().Dark,
+						pal:     d.m.palette,
+					}
+				})
+				ui.Effect(func() {
+					if !flowState.Get().visible {
+						d.flowAt = time.Time{}
+						return
+					}
 					flow.Repaint()
 				})
 			})
@@ -971,13 +1032,12 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 		return a.heroLayout(d, m, w-read)
 	})
 	actions.Children(func() {
-		ui.Dynamic(func() {
-			epoch.Get()
-			if verb, chapter, click := a.detailReadTarget(d, m, entryHero); click != nil {
-				accent, on := coverAccent(d.m, t)
+		ui.DynamicOn(live(func() detailReadBtnKey { return a.detailReadBtnKey(d, locales.In(c.Locale()), t) }), func(k detailReadBtnKey) {
+			if click := a.detailReadClick(d, k, entryHero); click != nil {
+				msg := k.messages
 				readHov := ui.NewSignal(false)
-				minW := heroReadWidth(verb)
-				read := ui.ButtonBase().Key("detail-read").Label(detailReadButtonLabel(m, verb, chapter)).Style(
+				minW := heroReadWidth(k.verb)
+				read := ui.ButtonBase().Key("detail-read").Label(detailReadButtonLabel(msg, k.verb, k.chapter)).Style(
 					style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Align(style.Center),
 					style.Overflow(style.Clip), style.Shrink(1),
 					style.MinWidth(func() float32 {
@@ -987,25 +1047,25 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 						}
 						// Past the last fold, clip the verb rather than push "more" out of the row.
 						lay := layout()
-						return min(minW, max(w-a.heroSideWidth(d, m, lay)-a.heroSideGrowth(d, m, lay), 0))
+						return min(minW, max(w-a.heroSideWidth(d, msg, lay)-a.heroSideGrowth(d, msg, lay), 0))
 					}),
 				)
 				read.OnHover(readHov.Set)
 				read.Children(func() {
-					animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: on})
-					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true), style.NoShrink(true))
-					if chapter != "" {
+					animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: k.on})
+					ui.Text(k.verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(k.on), style.SingleLine(true), style.NoShrink(true))
+					if k.chapter != "" {
 						// Hide the visual chapter title when there is too little room to show useful text. Keep it in the button's accessible name.
-						need := heroReadWidth(verb) + 8 + min(shapeText(chapter, style.FontSize(fontBody), 0).Width, heroChapterMin) + a.heroSideWidth(d, m, heroUnfolded)
-						ui.Show(func() bool {
+						baseNeed := heroReadWidth(k.verb) + 8 + min(shapeText(k.chapter, style.FontSize(fontBody), 0).Width, heroChapterMin)
+						ui.Show(live(func() bool {
 							w := actionsSize.Get().Width
-							return w <= 0 || w >= need
-						}, func() {
-							ui.Text(chapter).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220), style.MinWidth(0), style.Shrink(1))
+							return w <= 0 || w >= baseNeed+a.heroSideWidth(d, msg, heroUnfolded)
+						}), func() {
+							ui.Text(k.chapter).Style(style.FontSize(fontBody), style.TextColor(k.on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220), style.MinWidth(0), style.Shrink(1))
 						})
 					}
 				}).OnClick(act(click))
-				readFace(read, accent, 18)
+				readFace(read, k.accent, 18)
 				a.entryAt(entryHero, read, 18)
 			}
 		})

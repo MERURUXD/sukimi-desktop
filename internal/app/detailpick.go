@@ -224,10 +224,85 @@ func (a *app) keepItems(d *detail, s lineScope, m locales.Messages) []menuItem {
 	return items
 }
 
+type chapterPickBarKey struct {
+	locale               string
+	width                int
+	unified              bool
+	pickedCount          int
+	allPicked            bool
+	hasOffline           bool
+	deleteLocal          bool
+	deleteLocalConfirmed bool
+	allBookmarked        bool
+	anyOfflineWait       bool
+	extraUnreads         bool
+	unreadArmed          bool
+	downloadBusy         bool
+	bookmarkPending      bool
+	idsHash              uint64
+}
+
+func mixHashUint64(h, v uint64) uint64 {
+	h ^= v
+	return h * 1099511628211
+}
+
+func mixHashIntSlice(h uint64, ids []int) uint64 {
+	h = mixHashUint64(h, uint64(len(ids)))
+	for _, id := range ids {
+		h = mixHashUint64(h, uint64(id))
+	}
+	return h
+}
+
+func (a *app) chapterPickBarKey(d *detail, w float32, locale string) chapterPickBarKey {
+	v := a.chapterView(d)
+	lines := v.chapterLines()
+	var picked []*chapterLine
+	allPicked := len(lines) > 0
+	var h uint64 = 14695981039346656037
+	h = mixHashUint64(h, uint64(len(lines)))
+	for _, l := range lines {
+		h = mixHashUint64(h, uint64(l.key.id))
+		if d.picked[l.key.id] {
+			picked = append(picked, l)
+			h = mixHashUint64(h, 1)
+		} else {
+			allPicked = false
+			h = mixHashUint64(h, 0)
+		}
+	}
+	s := a.scopeOf(v, picked)
+	h = mixHashIntSlice(h, s.read)
+	h = mixHashIntSlice(h, s.unread)
+	h = mixHashIntSlice(h, s.download)
+	h = mixHashIntSlice(h, s.stored)
+	h = mixHashIntSlice(h, s.save)
+	h = mixHashIntSlice(h, s.bookmark)
+	h = mixHashIntSlice(h, s.unbookmark)
+	return chapterPickBarKey{
+		locale:               locale,
+		width:                int(w + 0.5),
+		unified:              v.mode == listUnified,
+		pickedCount:          len(picked),
+		allPicked:            allPicked,
+		hasOffline:           a.off != nil,
+		deleteLocal:          s.allStored,
+		deleteLocalConfirmed: s.allStored && a.offlineDeleteConfirmed(s.stored),
+		allBookmarked:        s.allBookmarked,
+		anyOfflineWait:       s.anyOfflineWait,
+		extraUnreads:         s.extraUnreads,
+		unreadArmed:          d.unreadArmed(s.unread, a),
+		downloadBusy:         a.downloadBusy(),
+		bookmarkPending:      a.bookmarkIDsPending(append(slices.Clone(s.bookmark), s.unbookmark...)),
+		idsHash:              h,
+	}
+}
+
 func (a *app) chapterPickBar(d *detail, w float32) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	v := a.chapterView(d)
+	v := ui.Untrack(func() *chapterView { return a.chapterView(d) })
 	lines := v.chapterLines()
 	var picked []*chapterLine
 	allPicked := len(lines) > 0

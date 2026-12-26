@@ -431,59 +431,139 @@ func (a *app) workSheetTitle(d *detail, m locales.Messages) string {
 	return m.WorkSources()
 }
 
+func mixHashString(h uint64, s string) uint64 {
+	h = mixHashUint64(h, uint64(len(s)))
+	for i := 0; i < len(s); i++ {
+		h = mixHashUint64(h, uint64(s[i]))
+	}
+	return h
+}
+
 func (a *app) workSourcesView(d *detail, m locales.Messages) {
 	w := d.work
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	ui.Dynamic(func() {
-		epoch.Get()
+	type workSourcesKey struct {
+		locale            string
+		title             string
+		actionProblem     string
+		loadingUnchecked  bool
+		loadProblem       string
+		supported         bool
+		workID            int64
+		primaryID         int
+		currentID         int
+		activitySupported bool
+		linking           int
+		listHash          uint64
+	}
+	ui.DynamicOn(live(func() workSourcesKey {
+		loc := c.Locale()
+		msg := locales.In(loc)
+		k := workSourcesKey{
+			locale:            loc,
+			title:             d.m.title,
+			loadingUnchecked:  w.loading && !w.checked,
+			supported:         w.supported,
+			workID:            w.work.ID,
+			primaryID:         w.work.PrimaryMangaID,
+			currentID:         d.m.id,
+			activitySupported: w.activitySupported,
+			linking:           w.linking,
+		}
 		if w.actionErr != nil {
-			problemLine(w.actionErr(m), nil)
+			k.actionProblem = w.actionErr(msg)
+		}
+		if w.loadErr != nil {
+			k.loadProblem = errorDetail(msg, w.loadErr)
+		}
+		if k.loadingUnchecked || k.loadProblem != "" || !k.supported {
+			return k
+		}
+		var h uint64 = 14695981039346656037
+		members := workSheetMembers(w)
+		h = mixHashUint64(h, uint64(len(members)))
+		hashSummary := func(sum backend.Manga) {
+			h = mixHashUint64(h, uint64(sum.ID))
+			h = mixHashString(h, sum.Title)
+			h = mixHashString(h, sum.SourceID)
+			h = mixHashString(h, sum.SourceName)
+			h = mixHashUint64(h, uint64(sum.Chapters))
+			h = mixHashUint64(h, uint64(sum.Unread))
+			h = mixHashString(h, sum.Cover)
+			h = mixHashString(h, sum.CoverVersion)
+			if sum.Title != "" {
+				h = mixHashString(h, a.workSourceMeta(d, sum.ID, msg))
+			}
+		}
+		if len(members) == 0 {
+			hashSummary(a.workCurrentSummary(d))
+		}
+		for _, sum := range members {
+			hashSummary(sum)
+		}
+		if len(members) <= 1 {
+			cands := a.workSameTitleCandidates(d)
+			h = mixHashUint64(h, uint64(len(cands)))
+			for _, cand := range cands {
+				h = mixHashUint64(h, uint64(cand.id))
+				h = mixHashString(h, cand.title)
+				h = mixHashString(h, cand.source)
+				h = mixHashString(h, cand.sourceName)
+				h = mixHashUint64(h, uint64(cand.total))
+			}
+		}
+		k.listHash = h
+		return k
+	}), func(k workSourcesKey) {
+		msg := locales.In(k.locale)
+		if w.actionErr != nil {
+			problemLine(w.actionErr(msg), nil)
 		}
 		switch {
 		case w.loading && !w.checked:
-			spinner().Label(m.CommonLoading())
+			spinner().Label(msg.CommonLoading())
 		case w.loadErr != nil:
-			problemLine(m.WorkLoadFailed(errorDetail(m, w.loadErr)), act(func() { a.refreshWorkDetail(d) }))
+			problemLine(msg.WorkLoadFailed(errorDetail(msg, w.loadErr)), act(func() { a.refreshWorkDetail(d) }))
 		case !w.supported:
-			panelEmpty(m.WorkUnavailable(), "")
+			panelEmpty(msg.WorkUnavailable(), "")
 		default:
 			members := workSheetMembers(w)
 			multi := len(members) > 1
 			if multi {
-				ui.Text(m.WorkSourcesCount(len(members))).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(-6, 8, 0, 8))
+				ui.Text(msg.WorkSourcesCount(len(members))).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(-6, 8, 0, 8))
 			}
 			workList(func() {
 				if len(members) == 0 {
-					a.workSourceRow(d, a.workCurrentSummary(d), m)
+					a.workSourceRow(d, a.workCurrentSummary(d), msg)
 				}
 				for _, sum := range members {
-					a.workSourceRow(d, sum, m)
+					a.workSourceRow(d, sum, msg)
 				}
 				if !multi {
 					if candidates := a.workSameTitleCandidates(d); len(candidates) > 0 {
-						workLinkLabel(m.WorkMaybeSame())
+						workLinkLabel(msg.WorkMaybeSame())
 						for _, cand := range candidates {
-							a.workCandidateRow(d, cand, m)
+							a.workCandidateRow(d, cand, msg)
 						}
 					}
 				}
 			})
 			if multi {
-				workAddRow(m.WorkLinkMore(), act(func() { a.startWorkLink(d) }))
+				workAddRow(msg.WorkLinkMore(), act(func() { a.startWorkLink(d) }))
 			} else {
-				workAddRow(m.WorkSearchOtherSources(), act(func() { a.startWorkLink(d) }))
-				ui.Text(m.WorkLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(panelMuted()), style.Margin(0, 8))
+				workAddRow(msg.WorkSearchOtherSources(), act(func() { a.startWorkLink(d) }))
+				ui.Text(msg.WorkLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(panelMuted()), style.Margin(0, 8))
 			}
 			// A group with one member can still be dissolved.
 			if w.work.ID != 0 {
 				ui.Box().Style(style.Height(1), style.Background(kitTokens().Border), style.Margin(0, 8))
 				ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
 					if w.activitySupported {
-						kitButton(m.WorkActivity(), kitButtonOpts{Variant: btnLink, Icon: iconHistory}).OnClick(act(func() { a.showWorkActivity(d) }))
+						kitButton(msg.WorkActivity(), kitButtonOpts{Variant: btnLink, Icon: iconHistory}).OnClick(act(func() { a.showWorkActivity(d) }))
 					}
 					ui.Spacer()
-					workDangerLink(m.WorkDissolve(), errText(t), func() { w.mode = workSheetDissolve })
+					workDangerLink(msg.WorkDissolve(), errText(t), func() { w.mode = workSheetDissolve })
 				})
 			}
 		}
@@ -758,18 +838,44 @@ func (a *app) workUnlinkView(d *detail, m locales.Messages) {
 
 func (a *app) workPickView(d *detail, m locales.Messages) {
 	w := d.work
+	c := ui.Current()
 	ui.Text(m.WorkLastReadUnavailable()).Style(style.FontSize(fontBody), style.Margin(0, 8))
-	ui.Dynamic(func() {
-		epoch.Get()
+	type workPickErrKey struct {
+		locale  string
+		problem string
+	}
+	ui.DynamicOn(live(func() workPickErrKey {
+		loc := c.Locale()
+		k := workPickErrKey{locale: loc}
 		if w.actionErr != nil {
-			problemLine(w.actionErr(m), nil)
+			k.problem = w.actionErr(locales.In(loc))
+		}
+		return k
+	}), func(k workPickErrKey) {
+		if k.problem != "" {
+			problemLine(k.problem, nil)
 		}
 	})
 	workList(func() {
-		ui.Dynamic(func() {
-			epoch.Get()
+		type workPickListKey struct {
+			locale   string
+			listHash uint64
+		}
+		ui.DynamicOn(live(func() workPickListKey {
+			var h uint64 = 14695981039346656037
+			members := workSheetMembers(w)
+			h = mixHashUint64(h, uint64(len(members)))
+			for _, sum := range members {
+				h = mixHashUint64(h, uint64(sum.ID))
+				h = mixHashString(h, sum.Title)
+				h = mixHashString(h, sum.SourceName)
+				h = mixHashString(h, sum.SourceID)
+			}
+			return workPickListKey{locale: c.Locale(), listHash: h}
+		}), func(k workPickListKey) {
+			msg := locales.In(k.locale)
 			for _, sum := range workSheetMembers(w) {
-				workSourceButton(sum.ID, workMemberTitle(sum, m), workSourceName(sum.SourceName, sum.SourceID), sum.Title == "", act(func() {
+				workSourceButton(sum.ID, workMemberTitle(sum, msg), workSourceName(sum.SourceName, sum.SourceID), sum.Title == "", act(func() {
 					a.readWorkSource(d, sum)
 				}))
 			}
@@ -1055,27 +1161,80 @@ func (a *app) loadWorkActivity(d *detail, activity *workActivity) {
 
 func (a *app) workActivityView(d *detail, m locales.Messages) {
 	w := d.work
-	ui.Dynamic(func() {
-		epoch.Get()
+	c := ui.Current()
+	type workActivityKey struct {
+		locale         string
+		present        bool
+		notSupported   bool
+		loading        bool
+		loaded         bool
+		cursor         string
+		statsProblem   string
+		historyProblem string
+		stats          backend.WorkReadingSummary
+		itemsHash      uint64
+	}
+	ui.DynamicOn(live(func() workActivityKey {
+		loc := c.Locale()
+		msg := locales.In(loc)
+		activity := w.activity
+		if activity == nil {
+			return workActivityKey{locale: loc}
+		}
+		k := workActivityKey{
+			locale:       loc,
+			present:      true,
+			notSupported: errors.Is(activity.historyErr, backend.ErrNotSupported),
+			loading:      activity.loading,
+			loaded:       activity.loaded,
+			cursor:       activity.cursor,
+			stats:        activity.stats,
+		}
+		if activity.statsErr != nil {
+			k.statsProblem = errorDetail(msg, activity.statsErr)
+		}
+		if activity.historyErr != nil {
+			k.historyProblem = errorDetail(msg, activity.historyErr)
+		}
+		if k.notSupported {
+			return k
+		}
+		var h uint64 = 14695981039346656037
+		h = mixHashUint64(h, uint64(len(activity.items)))
+		for _, r := range activity.items {
+			name := r.Manga.SourceName
+			if i := slices.IndexFunc(w.members, func(sum backend.Manga) bool { return sum.ID == r.Manga.ID }); i >= 0 {
+				name = w.members[i].SourceName
+			}
+			info := joinNonEmpty(" · ", r.Manga.Title, workSourceName(name, r.Manga.SourceID), chapterDate(msg, r.Chapter.LastReadAt, a.now))
+			h = mixHashUint64(h, uint64(r.Manga.ID))
+			h = mixHashUint64(h, uint64(r.Chapter.ID))
+			h = mixHashString(h, r.Chapter.Name)
+			h = mixHashString(h, info)
+		}
+		k.itemsHash = h
+		return k
+	}), func(k workActivityKey) {
+		msg := locales.In(k.locale)
 		activity := w.activity
 		if activity == nil {
 			return
 		}
 		switch {
 		case errors.Is(activity.historyErr, backend.ErrNotSupported):
-			panelEmpty(m.WorkActivityUnavailable(), "")
+			panelEmpty(msg.WorkActivityUnavailable(), "")
 		default:
 			if activity.statsErr != nil {
-				problemLine(m.WorkLoadFailed(errorDetail(m, activity.statsErr)), act(func() { a.showWorkActivity(d) }))
+				problemLine(msg.WorkLoadFailed(errorDetail(msg, activity.statsErr)), act(func() { a.showWorkActivity(d) }))
 			} else if activity.loaded {
 				totals := activity.stats
-				metrics := []string{m.WorkActivityChapters(totals.ChaptersRead)}
+				metrics := []string{msg.WorkActivityChapters(totals.ChaptersRead)}
 				if totals.Sessions > 0 {
-					ui.Text(m.WorkActivityTime(workDuration(totals.Duration))).Style(style.FontSize(fontBody), style.Margin(0, 8))
-					metrics = append(metrics, m.WorkActivitySessions(totals.Sessions))
+					ui.Text(msg.WorkActivityTime(workDuration(totals.Duration))).Style(style.FontSize(fontBody), style.Margin(0, 8))
+					metrics = append(metrics, msg.WorkActivitySessions(totals.Sessions))
 				}
 				if totals.SessionsWithPages > 0 {
-					metrics = append(metrics, m.WorkActivityPages(int(totals.UniquePages)))
+					metrics = append(metrics, msg.WorkActivityPages(int(totals.UniquePages)))
 				}
 				ui.Text(strings.Join(metrics, " · ")).
 					Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(0, 8))
@@ -1087,20 +1246,20 @@ func (a *app) workActivityView(d *detail, m locales.Messages) {
 						if i := slices.IndexFunc(w.members, func(sum backend.Manga) bool { return sum.ID == r.Manga.ID }); i >= 0 {
 							name = w.members[i].SourceName
 						}
-						info := joinNonEmpty(" · ", r.Manga.Title, workSourceName(name, r.Manga.SourceID), chapterDate(m, r.Chapter.LastReadAt, a.now))
+						info := joinNonEmpty(" · ", r.Manga.Title, workSourceName(name, r.Manga.SourceID), chapterDate(msg, r.Chapter.LastReadAt, a.now))
 						workSourceButton(r.Chapter.ID, r.Chapter.Name, info, false, act(func() { a.startWorkRead(d, r.Manga.ID, r.Chapter.ID, entryHero) }))
 					}
 				})
 			}
 			switch {
 			case activity.loading:
-				spinner().Label(m.CommonLoading())
+				spinner().Label(msg.CommonLoading())
 			case activity.historyErr != nil:
-				problemLine(m.WorkLoadFailed(errorDetail(m, activity.historyErr)), act(func() { a.loadWorkActivity(d, activity) }))
+				problemLine(msg.WorkLoadFailed(errorDetail(msg, activity.historyErr)), act(func() { a.loadWorkActivity(d, activity) }))
 			case len(activity.items) == 0:
-				panelEmpty(m.WorkNoHistory(), "")
+				panelEmpty(msg.WorkNoHistory(), "")
 			case activity.cursor != "":
-				softPill(m.WorkMoreHistory()).OnClick(act(func() { a.loadWorkActivity(d, activity) }))
+				softPill(msg.WorkMoreHistory()).OnClick(act(func() { a.loadWorkActivity(d, activity) }))
 			}
 		}
 	})
