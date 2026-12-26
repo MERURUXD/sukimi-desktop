@@ -2581,6 +2581,18 @@ func (a *app) stripView() {
 	})
 	lst.Style(style.Width(style.Fill), style.Height(style.Fill))
 	lst.TrackScroll(r.list.state())
+	// On macOS, a list with focus inside it takes Page Up and Page Down to scroll itself before window shortcuts run.
+	// Focus lands there after an end-block button is used, so turn pages here instead. turn also leaves the completion screen.
+	pageKey := func(delta int) func() {
+		return act(func() {
+			if a.readerKeysFree(r) {
+				a.turn(delta)
+				a.readingSeen(true)
+			}
+		})
+	}
+	lst.OnShortcut(0, ui.KeyPageDown, pageKey(1))
+	lst.OnShortcut(0, ui.KeyPageUp, pageKey(-1))
 	contrast := live(func() bool { _ = c.Preferences(); return kitPrefs().HighContrast })
 	lst.ScrollbarStyle(readerScrollbar(ui.Untrack(contrast)))
 	ui.Watch(contrast, func(on, _ bool) { lst.ScrollbarStyle(readerScrollbar(on)) })

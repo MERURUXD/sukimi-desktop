@@ -424,8 +424,16 @@ func TestStripOnAskAutoNextOffEdgeActionsAndPageDown(t *testing.T) {
 	u.tt.Key(0, ui.KeyEscape)
 	u.until("candidate panel closed before PageUp", func() bool { return r.ask == nil })
 
+	// Focus is back on the Continue button inside the list. PageUp must still turn a page like Up, not scroll the list by a viewport.
 	u.tt.Key(0, ui.KeyPageUp)
 	u.until("PageUp moves off the bottom", func() bool { return !r.seesEnd() || r.index < last })
+	paged := r.list.state().Y()
+	scrollToBottom()
+	u.tt.Key(0, ui.KeyUp)
+	u.until("Up moves off the bottom", func() bool { return !r.seesEnd() || r.index < last })
+	if turned := r.list.state().Y(); paged != turned {
+		t.Fatalf("PageUp with focus in the list scrolled to %v, want the page turn's %v", paged, turned)
+	}
 
 	scrollToBottom()
 	u.tt.Key(0, ui.KeyPageDown)
@@ -435,4 +443,12 @@ func TestStripOnAskAutoNextOffEdgeActionsAndPageDown(t *testing.T) {
 	if r.cross.kind == crossHeld {
 		t.Fatalf("repeated PageDown on strip onAsk should not write crossHeld, got %v", r.cross.kind)
 	}
+
+	// With focus still in the list, PageUp must also leave the completion screen above it.
+	u.tt.Key(0, ui.KeyEscape)
+	u.until("candidate panel closed before completion", func() bool { return r.ask == nil })
+	act(func() { u.a.finish(r.path[len(r.path)-1]) })()
+	u.until("completion screen", func() bool { return r.end != nil })
+	u.tt.Key(0, ui.KeyPageUp)
+	u.until("PageUp leaves the completion screen", func() bool { return r.end == nil })
 }
