@@ -20,12 +20,50 @@ const (
 
 var coverZoomShadow = coverShadow{30, 80, 0.5}
 
-// coverZoomPicture draws the scrim and the picture. Call it before openDialog, to be below the dialog. big is where the
-// dialog has room for the picture.
+// zoomFlight is a picture of the page that enlarges to the middle of the window and goes back.
+type zoomFlight struct {
+	open    func() bool
+	covered func() bool // Whether the picture on the page may lie partly under the floating bar.
+	away    func(bool)  // Told when the page is to hide its own picture, and when to show it again.
+	closed  func()      // Called once the picture is back.
+	from    func() (r ui.Rect, radius float32, sh coverShadow)
+	body    func()
+	posed   func(r ui.Rect, p float32) // Optional: told where the picture is drawn, and how far it is on its way.
+	fresh   bool                       // Made to open, so it starts on the page even though open already holds.
+}
+
 func (a *app) coverZoomPicture(d *detail, big ui.Reader[ui.Rect]) {
 	t := ui.Untrack(ui.Current().Theme)
-	open := live(func() bool { return d.zoom })
+	zoomPicture(zoomFlight{
+		open:    live(func() bool { return d.zoom }),
+		covered: func() bool { return ui.Untrack(d.list.state().Y) > 0 },
+		away:    func(v bool) { d.coverAway = v },
+		closed:  func() { d.full = nil },
+		from: func() (ui.Rect, float32, coverShadow) {
+			r := d.heroEl.Bounds()
+			return r, coverR * r.W / coverW, heroShadow(t)
+		},
+		body: func() {
+			img := ui.Image(live(func() ui.ImageSource {
+				if d.full != nil {
+					return d.full
+				}
+				return a.cover(d.m)
+			})).Fit(ui.Cover)
+			a.nsfwImage(img.Element, d.m, true).Style(style.Width(style.Fill), style.Height(style.Fill))
+		},
+	}, big)
+}
+
+// zoomPicture draws the scrim and the picture. Call it before openDialog, to be below the dialog. big is where the
+// dialog has room for the picture.
+func zoomPicture(f zoomFlight, big ui.Reader[ui.Rect]) {
+	open := f.open
 	k := ui.NewAnimated(boolF(ui.Untrack(open)), coverZoomAnim)
+	if f.fresh && !kitPrefs().ReduceMotion {
+		k = ui.NewAnimated(0, coverZoomAnim)
+		k.Set(1)
+	}
 	up := ui.NewSignal(ui.Untrack(open))
 	ui.Watch(open, func(v, _ bool) {
 		if v {
@@ -39,19 +77,18 @@ func (a *app) coverZoomPicture(d *detail, big ui.Reader[ui.Rect]) {
 	})
 	ui.Watch(up.Get, func(v, _ bool) {
 		if !v {
-			d.full = nil
+			f.closed()
 		}
 	})
-	covered := func() bool { return ui.Untrack(d.list.state().Y) > 0 }
 	away := func() bool {
-		return up.Get() && !kitPrefs().ReduceMotion && (k.Get() > coverZoomEdge || !covered())
+		return up.Get() && !kitPrefs().ReduceMotion && (k.Get() > coverZoomEdge || !f.covered())
 	}
-	d.coverAway = ui.Untrack(away)
+	f.away(ui.Untrack(away))
 	ui.Watch(away, func(v, _ bool) {
-		d.coverAway = v
+		f.away(v)
 		touch()
 	})
-	ui.OnCleanup(func() { d.coverAway = false })
+	ui.OnCleanup(func() { f.away(false) })
 
 	// The overlay is there before the dialog opens, though empty: layers stack in the order they are made, and one made
 	// as the dialog opens could end up dimming its controls.
@@ -77,21 +114,27 @@ func (a *app) coverZoomPicture(d *detail, big ui.Reader[ui.Rect]) {
 				style.Position(style.Absolute), style.Overflow(style.Clip),
 				style.Dynamic(func() style.Attr {
 					p, to := clamp01(k.Get()), big.Get()
-					if to.W <= 0 && p > 0 {
-						return style.Opacity(0)
+					if to.W <= 0 { // The dialog is not laid out yet. The page may hide its own picture already, so hold its place.
+						if to, _, _ = f.from(); to.W <= 0 {
+							return style.Opacity(0)
+						}
+						p = 0
 					}
 					r, radius, sh, alpha := to, float32(coverR), coverZoomShadow, float32(1)
-					if from := d.heroEl.Bounds(); p < 1 {
+					if from, fromR, fromSh := f.from(); p < 1 {
 						if from.W > 0 {
 							r = lerpRect(from, to, p)
-							radius = lerp(coverR*from.W/coverW, coverR, p)
-							sh = heroShadow(t).mix(coverZoomShadow, p)
-							if covered() {
+							radius = lerp(fromR, coverR, p)
+							sh = fromSh.mix(coverZoomShadow, p)
+							if f.covered() {
 								alpha = clamp01(p / coverZoomEdge)
 							}
 						} else {
 							alpha = p
 						}
+					}
+					if f.posed != nil {
+						f.posed(r, p)
 					}
 					return style.Of(
 						style.Left(r.X), style.Top(r.Y), style.Width(r.W), style.Height(r.H),
@@ -99,15 +142,7 @@ func (a *app) coverZoomPicture(d *detail, big ui.Reader[ui.Rect]) {
 					)
 				}),
 			)
-			box.Children(func() {
-				img := ui.Image(live(func() ui.ImageSource {
-					if d.full != nil {
-						return d.full
-					}
-					return a.cover(d.m)
-				})).Fit(ui.Cover)
-				a.nsfwImage(img.Element, d.m, true).Style(style.Width(style.Fill), style.Height(style.Fill))
-			})
+			box.Children(f.body)
 		})
 	})
 }

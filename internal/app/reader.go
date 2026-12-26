@@ -601,6 +601,7 @@ func (a *app) enterReader(r *reader) {
 	a.dropMotion()
 	if a.screen == screenMain && !a.reduceMotion && a.shift == nil {
 		a.motion = &readerMotion{screenShot: screenShot{taken: a.markDoor}}
+		a.bookmarkZoomDoor(a.motion)
 	}
 	a.reader, a.screen = r, screenReader
 	a.syncAwake()

@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"maps"
 	"path"
 	"path/filepath"
@@ -224,6 +226,11 @@ type bookmarkGallery struct {
 	hasMore    bool
 	stale      bool
 	err        error
+	errMore    bool // err came from loading further pages, not the list itself.
+	rev        int  // Changes with raw and meta, for views that keep what they built.
+	// wide tells which pages are wider than tall. Sizes are only read while a list loads, from the originals kept on this
+	// device, so that a page never takes another room in the grid while it shows.
+	wide map[bookmarkmedia.Key]bool
 
 	removeOps int
 
@@ -299,6 +306,7 @@ type bookmarkGalleryFetchResult struct {
 	items      []backend.PageBookmark
 	meta       map[int]bookmarkMangaMeta
 	metaFailed map[int]bool
+	wide       map[bookmarkmedia.Key]bool
 	next       string
 	err        error
 }
@@ -506,10 +514,29 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 	} else {
 		seenSnapshot = map[bookmarkmedia.Key]struct{}{}
 	}
+	// A refresh reads as far as the list already goes; a shorter one would drop the page someone returns to.
+	atLeast := 0
+	if !more {
+		atLeast = len(g.raw)
+	}
+	media, _ := a.bookmarkMediaStore()
+	wide := maps.Clone(g.wide)
+	if wide == nil {
+		wide = map[bookmarkmedia.Key]bool{}
+	}
+	if a.bookmarksShown() {
+		// Pages on screen keep the room they have.
+		for key := range g.seen {
+			wide[key] = wide[key]
+		}
+	}
 
 	a.later(func() func() {
 		defer cancel()
-		res := fetchBookmarkGalleryBatch(reqCtx, conn, filter, cursor, seenSnapshot, knownMeta, !more)
+		res := fetchBookmarkGalleryBatch(reqCtx, conn, filter, cursor, seenSnapshot, knownMeta, !more, atLeast)
+		if res.err == nil {
+			res.wide = widePages(reqCtx, media, res.items, wide)
+		}
 		return func() {
 			if gen != a.gen || g != a.bookmarkGallery || seq != g.seq {
 				return
@@ -530,7 +557,7 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 					g.next = ""
 				default:
 					g.state = bookmarkGalleryFailed
-					g.err = res.err
+					g.err, g.errMore = res.err, more
 					g.stale = true
 				}
 				return
@@ -569,10 +596,15 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 				g.seen[key] = struct{}{}
 				g.raw = append(g.raw, it)
 			}
+			g.wide = res.wide
+			g.rev++
 			g.next = res.next
 			g.hasMore = res.next != ""
 			g.err = nil
 			g.stale = false
+			if !more {
+				a.clearFailedBookmarkThumbs()
+			}
 			if len(g.raw) == 0 && !g.hasMore {
 				g.state = bookmarkGalleryEmpty
 			} else {
@@ -590,6 +622,7 @@ func fetchBookmarkGalleryBatch(
 	seen map[bookmarkmedia.Key]struct{},
 	knownMeta map[int]struct{},
 	checkSupport bool,
+	atLeast int,
 ) bookmarkGalleryFetchResult {
 	pb, ok := conn.(backend.PageBookmarks)
 	if !ok {
@@ -605,7 +638,8 @@ func fetchBookmarkGalleryBatch(
 		}
 	}
 
-	want := filter.pageSize()
+	limit := filter.pageSize()
+	want := max(limit, atLeast)
 	cursor := startCursor
 	seenCursors := map[string]struct{}{}
 	if cursor != "" {
@@ -622,7 +656,7 @@ func fetchBookmarkGalleryBatch(
 			WorkID:  filter.WorkID,
 			MangaID: filter.MangaID,
 			Cursor:  cursor,
-			Limit:   want,
+			Limit:   limit,
 		})
 		if err != nil {
 			return bookmarkGalleryFetchResult{err: err}
@@ -666,6 +700,30 @@ func fetchBookmarkGalleryBatch(
 		metaFailed: metaFailed,
 		next:       next,
 	}
+}
+
+// widePages adds the pages of items kept on this device to known, with whether they are wider than tall.
+func widePages(ctx context.Context, st *bookmarkmedia.Store, items []backend.PageBookmark, known map[bookmarkmedia.Key]bool) map[bookmarkmedia.Key]bool {
+	if st == nil {
+		return known
+	}
+	for _, it := range items {
+		if ctx.Err() != nil {
+			break
+		}
+		key := bookmarkKeyOf(it)
+		if _, ok := known[key]; ok {
+			continue
+		}
+		data, _, err := st.OpenImage(key)
+		if err != nil {
+			continue
+		}
+		if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
+			known[key] = cfg.Width > cfg.Height
+		}
+	}
+	return known
 }
 
 // fetchMissingBookmarkMeta batch-fetches MangaSummaries once per unique MangaID
@@ -1281,6 +1339,7 @@ func (a *app) pruneRemovedBookmarks(mangaID, chapterID int, pages []int) {
 		_, rm := drop[bookmarkKeyOf(it)]
 		return rm
 	})
+	g.rev++
 	if g.state == bookmarkGalleryReady && len(g.raw) == 0 && !g.hasMore {
 		g.state = bookmarkGalleryEmpty
 	}

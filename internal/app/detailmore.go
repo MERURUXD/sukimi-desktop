@@ -223,16 +223,16 @@ func (a *app) loadFullCover(d *detail) {
 	})
 }
 
-func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
+// zoomDialog holds the controls of an enlarged picture, which zoomPicture draws below them. size is the room the picture
+// gets, reported to big once laid out.
+func zoomDialog[T *bool | *ui.Signal[bool]](open T, label string, big *ui.Signal[ui.Rect], size func() (w, h float32), picture func() string, controls func(face func(ui.Element))) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	white := style.Hex("#ffffff")
-	big := ui.NewSignal(ui.Rect{})
-	a.coverZoomPicture(d, big)
-	openDialog(&d.zoom, func(backdrop, panel ui.Element) {
+	openDialog(open, func(backdrop, panel ui.Element) {
 		// The scrim is dark in both themes, so the controls on it are too.
 		theme := darkTheme
-		coverButton := func(b ui.Element) {
+		face := func(b ui.Element) {
 			b.Style(style.TextColor(white))
 			if glassStyleNow == glassRegular {
 				glassButton(b, theme, false)
@@ -240,7 +240,7 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 				b.Style(style.Background(style.RGBA(255, 255, 255, 0.14)))
 			}
 		}
-		// The scrim and the cover come from coverZoomPicture; only the controls fade here.
+		// The scrim and the picture come from zoomPicture; only the controls fade here.
 		if !kitPrefs().ReduceMotion {
 			shown := ui.NewAnimated(0, popInFade)
 			ui.OnFrame(func(ui.Frame) bool {
@@ -250,77 +250,105 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 			panel.Style(style.Opacity(shown.Get))
 			backdrop.Style(sheetExit)
 		}
-		panel.Label(m.DetailZoomedCover())
+		panel.Label(label)
 		ui.Themed(theme).Style(style.Background(style.Transparent), style.Gap(18), style.Align(style.Center)).Children(func() {
-			ch := func() float32 {
-				h := boxSize.Get().Height
-				if h <= 0 {
-					h = 720
-				}
-				return max(200, min(680, h-160))
-			}
-			// Room for the picture, which coverZoomPicture draws below this dialog.
-			ui.Box().Role(ui.RoleImage).Label(live(func() string { return m.DetailCoverOf(d.name()) })).Style(
-				style.Width(func() style.Length { return style.Px(ch() * 3 / 4) }),
-				style.Height(func() style.Length { return style.Px(ch()) }),
+			// Room for the picture, which zoomPicture draws below this dialog.
+			ui.Box().Role(ui.RoleImage).Label(picture).Style(
+				style.Width(func() style.Length { w, _ := size(); return style.Px(w) }),
+				style.Height(func() style.Length { _, h := size(); return style.Px(h) }),
 			).Draw(func(_ *ui.Painter, r ui.Rect) {
 				if r != big.Peek() {
 					c.Post(func() { big.Set(r) })
 				}
 			})
-			ui.Row().Style(style.Gap(10)).Children(func() {
-				for _, x := range []struct {
-					action coverZoomAction
-					label  string
-					icon   *ui.SVG
-				}{
-					{coverZoomSave, m.DetailSaveImage(), iconDownloaded},
-					{coverZoomCopy, m.DetailCopyImage(), iconCopy},
-				} {
-					x := x
-					key := "cover-save"
-					if x.action == coverZoomCopy {
-						key = "cover-copy"
-					}
-					b := ui.ButtonBase().Key(key).Label(x.label).Style(
-						style.Height(36), style.Padding(0, 16), style.Gap(7), style.Radius(18),
-						style.Align(style.Center),
-					)
-					coverButton(b)
-					hov := ui.NewSignal(false)
-					b.OnHover(hov.Set)
-					b.Children(func() {
-						animIcon(x.icon, 14, iconAnimOpts{Hovered: hov.Get, Color: white})
-						ui.Text(x.label).Style(style.FontSize(fontBody), style.TextColor(white))
-					})
-					b.OnClick(act(func() {
-						s, ctx := a.conn, a.sessionCtx
-						actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(msg actionMessage) { d.coverNotice = msg }, saveDialog: a.saveDialog(saveKindImage)}
-						if x.action == coverZoomSave {
-							actions.save(d.name(), d.m.path)
-						} else {
-							actions.copy(c, d.m.path)
-						}
-					}))
-				}
-			})
-			ui.Show(live(func() bool { return d.coverNotice != nil }), func() {
-				ui.Text(live(func() string { return d.coverNotice.text(locales.In(c.Locale())) })).Style(style.FontSize(fontBody), style.TextColor(white))
-			})
+			controls(face)
 			closeHov := ui.NewSignal(false)
 			closeBtn := ui.ButtonBase().Key("zoomclose").Label(m.DetailCloseEsc()).Tooltip(m.DetailCloseEsc()).Style(
 				style.Position(style.Absolute), style.Top(0), style.Right(-barBtn-16),
 				style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
 				style.Align(style.Center), style.Justify(style.Center),
 			)
-			coverButton(closeBtn)
+			face(closeBtn)
 			closeBtn.OnHover(closeHov.Set)
 			closeBtn.Children(func() {
 				animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: white})
 			})
-			closeBtn.OnClick(act(func() { d.zoom = false }))
+			closeBtn.OnClick(act(func() {
+				switch o := any(open).(type) {
+				case *bool:
+					*o = false
+				case *ui.Signal[bool]:
+					o.Set(false)
+				}
+			}))
 		})
 	})
+}
+
+// zoomHeight is how tall an enlarged picture may be in a window h high.
+func zoomHeight(h float32) float32 {
+	if h <= 0 {
+		h = 720
+	}
+	return max(200, min(680, h-160))
+}
+
+func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	white := style.Hex("#ffffff")
+	big := ui.NewSignal(ui.Rect{})
+	a.coverZoomPicture(d, big)
+	size := func() (w, h float32) {
+		h = zoomHeight(boxSize.Get().Height)
+		return h * 3 / 4, h
+	}
+	zoomDialog(&d.zoom, m.DetailZoomedCover(), big, size, live(func() string { return m.DetailCoverOf(d.name()) }), func(face func(ui.Element)) {
+		ui.Row().Style(style.Gap(10)).Children(func() {
+			for _, x := range []struct {
+				action coverZoomAction
+				label  string
+				icon   *ui.SVG
+			}{
+				{coverZoomSave, m.DetailSaveImage(), iconDownloaded},
+				{coverZoomCopy, m.DetailCopyImage(), iconCopy},
+			} {
+				key := "cover-save"
+				if x.action == coverZoomCopy {
+					key = "cover-copy"
+				}
+				zoomButton(key, x.label, x.icon, face).OnClick(act(func() {
+					s, ctx := a.conn, a.sessionCtx
+					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(msg actionMessage) { d.coverNotice = msg }, saveDialog: a.saveDialog(saveKindImage)}
+					if x.action == coverZoomSave {
+						actions.save(d.name(), d.m.path)
+					} else {
+						actions.copy(c, d.m.path)
+					}
+				}))
+			}
+		})
+		ui.Show(live(func() bool { return d.coverNotice != nil }), func() {
+			ui.Text(live(func() string { return d.coverNotice.text(locales.In(c.Locale())) })).Style(style.FontSize(fontBody), style.TextColor(white))
+		})
+	})
+}
+
+// zoomButton is a labeled button under an enlarged picture.
+func zoomButton[S ui.StringValue](key string, label S, icon *ui.SVG, face func(ui.Element)) ui.Element {
+	white := style.Hex("#ffffff")
+	b := ui.ButtonBase().Key(key).Label(label).Style(
+		style.Height(36), style.Padding(0, 16), style.Gap(7), style.Radius(18),
+		style.Align(style.Center), style.NoShrink(true),
+	)
+	face(b)
+	hov := ui.NewSignal(false)
+	b.OnHover(hov.Set)
+	b.Children(func() {
+		animIcon(icon, 14, iconAnimOpts{Hovered: hov.Get, Color: white})
+		ui.Text(label).Style(style.FontSize(fontBody), style.TextColor(white), style.SingleLine(true))
+	})
+	return b
 }
 
 func detailPickBar(side func() float32, roll *digitRoll, w, widest float32, count int, status string, allPicked bool, all, exit func(), actions func(none, compact bool), actionLabels ...string) {

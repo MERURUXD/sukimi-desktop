@@ -4647,5 +4647,68 @@
   "serverBackupRepairFailed": "Could not repair: {detail}",
   "serverBackupRepairRepoMismatch": "The repository no longer has the installed version. Uninstall the extension and install it again.",
   "serverBackupRepairFileMismatch": "This file is not the installed version.",
-  "serverBackupRepairOtherPlugin": "That file is a different extension. It was installed as {id}."
+  "serverBackupRepairOtherPlugin": "That file is a different extension. It was installed as {id}.",
+  "historyContents": "History view",
+  "historyTabReading": "Reading",
+  "historyTabBookmarks": "Page bookmarks",
+  "galleryArrange": "Arrange by",
+  "galleryByTime": "By date",
+  "galleryByWork": "By title",
+  "@galleryPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryPages": "{count, plural, one {# page} other {# pages}}",
+  "galleryNoDate": "No date",
+  "galleryEmptyHint": "Press B while reading to add one",
+  "@galleryLoadFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryLoadFailed": "Could not load page bookmarks: {detail}",
+  "@galleryRefreshFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryRefreshFailed": "Could not refresh page bookmarks. Showing the last loaded pages: {detail}",
+  "gallerySourceUnavailable": "Source unavailable",
+  "galleryNoImage": "This page’s image is unavailable",
+  "@galleryItemLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryItemLabel": "{title}, {place}. View larger image",
+  "galleryZoomed": "Enlarged page bookmark",
+  "galleryReadHere": "Read from here",
+  "@galleryRemovePage": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemovePage": "Remove bookmark on page {page, number, ::group-off}",
+  "@galleryRemoved": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemoved": "Removed bookmark on page {page, number, ::group-off}"
 }
