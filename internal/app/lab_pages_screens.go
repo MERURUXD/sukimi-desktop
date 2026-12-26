@@ -184,7 +184,7 @@ func (l *labState) screensPage() {
 		a := sd.host
 		ui.Column().Style(s.MaxWidth(560), s.Gap(feedGapY)).IgnoreInput(true).Children(func() {
 			for _, g := range sd.updRows {
-				ui.Row().Key("lab-upd-" + strconv.Itoa(g[0])).Children(func() { a.updateRowView(sd.upd, sd.updDay, g, sd.favs, sd.updDay) })
+				ui.Row().Key("lab-upd-" + strconv.Itoa(g[0])).Children(func() { a.updateRowView(sd.upd, sd.updDay, g, sd.favs, sd.updDay, glides[string]{}) })
 			}
 		})
 		l.screensInertNote()

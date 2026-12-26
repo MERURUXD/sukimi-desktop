@@ -143,6 +143,7 @@ type app struct {
 	visible              []*manga
 	shelfList            legacyListState
 	shelfCols            int
+	shelfPlace           gridPlace
 	shelfBar             pageBar
 	sideShelf            sideShelfState
 	tabCache             tabCache

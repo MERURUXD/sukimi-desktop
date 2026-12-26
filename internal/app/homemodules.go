@@ -39,7 +39,36 @@ type homeModule struct {
 	bare   bool        // Draw a custom background without the shared solid fill or title row.
 	styles []homeStyle // The first style is the default; extra styles enable the widget editor.
 	block  func(a *app, p *homePage, w float32) (b homeBlock, ok bool)
+	// form tells apart the layouts a card has at different widths. Nil means it has one.
+	form func(a *app, p *homePage, w float32) homeForm
 }
+
+// homeForm is one of the layouts of a card. Going from one to another, covers glide to their places; with fades the
+// whole card crossfades instead.
+type homeForm struct {
+	id     string
+	fades  bool
+	halved bool // Half of the page wide.
+}
+
+func formOf(fades bool, parts ...any) homeForm {
+	return homeForm{id: fmt.Sprint(parts...), fades: fades}
+}
+
+func tileForm(_ *app, _ *homePage, w float32) homeForm { return formOf(false, homeTileCount(w)) }
+
+func (m homeModule) formAt(a *app, p *homePage, w float32) homeForm {
+	if m.form == nil {
+		return homeForm{}
+	}
+	return m.form(a, p, w)
+}
+
+// folds reports whether the moving sidebar takes a card to another form.
+func (p *homePage) folds(id string) bool { _, ok := p.folding[id]; return ok }
+
+// homeGliding reports whether a card made now takes over from one in another form, as the sidebar moves.
+func (a *app) homeGliding(p *homePage, id string) bool { return p.folding[id] && a.sideMoving() }
 
 // homeStyle's ID is stored in the layout; the empty default ID is omitted.
 type homeStyle struct{ id string }
@@ -89,15 +118,21 @@ func homeCardKey(p *homePage, k homeCard, locale string) string {
 }
 
 var homeModules = []homeModule{
-	{id: "continue", span: home.Full, bare: true, block: (*app).continueBlock, styles: contStyles},
-	{id: "week", span: home.Full, block: (*app).weekBlock},
+	{id: "continue", span: home.Full, bare: true, block: (*app).continueBlock, form: (*app).contForm, styles: contStyles},
+	{id: "week", span: home.Full, block: (*app).weekBlock, form: func(_ *app, _ *homePage, w float32) homeForm {
+		return formOf(true, w < weekCompactAt)
+	}},
 	// Month shares Week's update data and is hidden by default to avoid two full-width update modules.
 	{id: "month", span: home.Full, off: true, block: (*app).monthBlock},
-	{id: "stats", span: home.Half, block: (*app).statsBlock},
-	{id: "stale", span: home.Half, block: (*app).staleBlock},
-	{id: "later", span: home.Full, block: (*app).laterBlock},
-	{id: "random", span: home.Half, block: (*app).randomBlock},
-	{id: "downloads", span: home.Half, block: (*app).downloadsBlock},
+	{id: "stats", span: home.Half, block: (*app).statsBlock, form: func(_ *app, _ *homePage, w float32) homeForm {
+		return formOf(true, statsFigures(w+2*homeCardPad), " ", statsSide(w))
+	}},
+	{id: "stale", span: home.Half, block: (*app).staleBlock, form: tileForm},
+	{id: "later", span: home.Full, block: (*app).laterBlock, form: tileForm},
+	{id: "random", span: home.Half, block: (*app).randomBlock, form: tileForm},
+	{id: "downloads", span: home.Half, block: (*app).downloadsBlock, form: func(_ *app, _ *homePage, w float32) homeForm {
+		return formOf(true, homeDLFit(w))
+	}},
 }
 
 func homeDefaults() home.Default {
@@ -120,10 +155,20 @@ type homeCard struct {
 	mod   homeModule
 	cell  home.Cell
 	block homeBlock
+	form  homeForm
 	empty bool // Whether this empty module is only present for editing.
 }
 
-func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
+// homeCards also reports whether half-width cards go to sit side by side, or below each other, as the sidebar moves. The
+// cards then have the places they end up with, and the height is that of the sidebar's place on the way.
+func (a *app) homeCards(p *homePage, full float32) (_ []homeCard, h float32, dealt bool) {
+	moving := a.sideMoving() && !p.editing
+	to, other := full, full
+	if moving {
+		to, other = a.foldEnds(full)
+		dealt = (home.HalfW(to) < to) != (home.HalfW(other) < other)
+	}
+	p.folding = map[string]bool{}
 	// Several cards pick from the whole library; group it at most once for all of them.
 	p.library = sync.OnceValue(func() workGroups { return a.groupLibrary(a.homeHidden) })
 	defer func() { p.library = nil }()
@@ -138,15 +183,29 @@ func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
 		if !ok {
 			continue
 		}
-		inner := full
-		if span(id) == home.Half {
-			inner = home.HalfW(full)
+		half := span(id) == home.Half
+		inner := func(full float32) float32 {
+			if half {
+				full = home.HalfW(full)
+			}
+			if !m.bare {
+				full -= 2 * homeCardPad
+			}
+			return max(full, 0)
 		}
-		if !m.bare {
-			inner -= 2 * homeCardPad
+		w := inner(full)
+		form := m.formAt(a, p, w)
+		form.halved = half && home.HalfW(full) < full
+		if moving {
+			end := m.formAt(a, p, inner(to))
+			if dealt && half || end != m.formAt(a, p, inner(other)) {
+				w, form = inner(to), end
+				form.halved = half && home.HalfW(to) < to
+				p.folding[id] = !(dealt && half)
+			}
 		}
-		b, ok := m.block(a, p, max(inner, 0))
-		card := homeCard{mod: m, block: b}
+		b, ok := m.block(a, p, w)
+		card := homeCard{mod: m, block: b, form: form}
 		if !ok {
 			if !p.editing {
 				continue
@@ -157,7 +216,14 @@ func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
 		blocks[id] = card
 		ids = append(ids, id)
 	}
+	if dealt {
+		full = to
+	}
 	cells, h := home.Place(ids, span, full)
+	if dealt {
+		_, was := home.Place(ids, span, other)
+		h = lerp(h, was, min(absFloat32(a.sideWidth()-lerp(railW, sideW, boolF(a.sideOpen())))/(sideW-railW), 1))
+	}
 	out := make([]homeCard, len(cells))
 	for i, cell := range cells {
 		k := blocks[cell.ID]
@@ -167,7 +233,7 @@ func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
 		}
 		out[i] = k
 	}
-	return out, h
+	return out, h, dealt
 }
 
 func homeAllButton(key, label string, onClick func()) {
@@ -210,10 +276,14 @@ func homeTileWidth(w float32, n int) float32 {
 var homeSwapAnim = ui.Animation{Duration: 260 * time.Millisecond, Ease: flightEase}
 
 // Only random picks change the batch key. Old tiles drop and fade before new tiles rise in sequence.
-func (a *app) homeTileRow(module string, tiles []homeTile, n int, w float32, batch int) {
+func (a *app) homeTileRow(p *homePage, module string, tiles []homeTile, n int, w float32, batch int) {
 	c := ui.Current()
 	tw := homeTileWidth(w, n)
-	swap := module == "random" && !ui.Untrack(c.Preferences).ReduceMotion
+	gliding := a.homeGliding(p, module)
+	swap := module == "random" && !gliding && !ui.Untrack(c.Preferences).ReduceMotion
+	if p.tileGlides == nil {
+		p.tileGlides = glides[string]{}
+	}
 	ui.Row().Role(ui.RoleList).Style(s.Gap(homeTileGap), s.Align(s.Start)).Children(func() {
 		for i, x := range tiles {
 			slot := module + ":" + strconv.Itoa(x.m.id)
@@ -221,13 +291,19 @@ func (a *app) homeTileRow(module string, tiles []homeTile, n int, w float32, bat
 				slot = module + "#" + strconv.Itoa(batch) + ":" + strconv.Itoa(x.m.id)
 			}
 			tile := a.homeCoverTile(slot, x, tw)
-			if swap {
+			mark, fresh := p.tileGlides.mark(gliding, slot)
+			if !swap {
+				tile.Style(ui.Animate(&ui.Transition{Match: mark, Opacity: gliding && fresh, ClipInset: true, Animation: sideFold}))
+				if gliding && fresh {
+					tile.Style(s.Enter(s.Opacity(0)))
+				}
+			} else {
 				an := homeSwapAnim
 				an.Delay = time.Duration(i) * 30 * time.Millisecond
 				tile.Style(
 					s.Enter(s.Y(8), s.Opacity(0)),
 					s.Exit(s.Y(8), s.Opacity(0)),
-					ui.Animate(&ui.Transition{Animation: an, Colors: true, Opacity: true, Pose: true, AfterExits: true}),
+					ui.Animate(&ui.Transition{Match: mark, Animation: an, Colors: true, Opacity: true, Pose: true, AfterExits: true}),
 				)
 			}
 		}
@@ -256,7 +332,7 @@ func (a *app) homeCoverTile(slot string, x homeTile, w float32) ui.Element {
 	active := func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }
 	lifted := func() bool { return hov.Get() || menuOpen() }
 	tile.Children(func() {
-		cover = ui.Box().Style(s.Width(w), s.Height(w*4/3), s.Radius(coverR), s.Overflow(s.Clip), s.Background(s.Palette.Surface))
+		cover = ui.Box().Style(s.Width(s.Fill), s.AspectRatio(3.0/4), s.Radius(coverR), s.Overflow(s.Clip), s.Background(s.Palette.Surface))
 		cover.Children(func() {
 			a.coverArtLive(cover, m, active, "")
 		})
@@ -453,7 +529,7 @@ func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	msgs := a.messages()
 	return homeBlock{
 		meta: msgs.HomeHalfwayStale(home.StaleDays),
-		body: func() { a.homeTileRow("stale", tiles, n, w, 0) },
+		body: func() { a.homeTileRow(p, "stale", tiles, n, w, 0) },
 		sig:  homeTilesSig(tiles, w),
 	}, true
 }
@@ -482,7 +558,7 @@ func (a *app) staleTiles(p *homePage, n int) []homeTile {
 	return tiles
 }
 
-func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
+func (a *app) laterBlock(p *homePage, w float32) (homeBlock, bool) {
 	msgs := a.messages()
 	items := slices.DeleteFunc(slices.Clone(a.laterItems()), a.homeHidden)
 	if len(items) == 0 {
@@ -503,7 +579,7 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 	return homeBlock{
 		meta:   msgs.HomeWorks(len(items)),
 		action: func() { homeAllButton("laterAll", label, func() { a.openShelf(key) }) },
-		body:   func() { a.homeTileRow("later", tiles, n, w, 0) },
+		body:   func() { a.homeTileRow(p, "later", tiles, n, w, 0) },
 		sig:    homeTilesSig(tiles, w, label),
 	}, true
 }
@@ -527,7 +603,7 @@ func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 	}
 	b := homeBlock{
 		meta: msgs.HomeEmptyRandom(),
-		body: func() { a.homeTileRow("random", tiles, n, w, batch) },
+		body: func() { a.homeTileRow(p, "random", tiles, n, w, batch) },
 		sig:  homeTilesSig(tiles, w, batch, len(works) > n),
 	}
 	if len(works) > n {

@@ -41,18 +41,20 @@ func feedColsFor(w float32) int {
 	return min(feedColsMax, max(1, int((w+feedGapX)/(feedCellMin+feedGapX))))
 }
 
-// feedColsIn uses the list width. Before its first layout, estimate from the window to avoid rendering the wrong column count for a frame.
-func (a *app) feedColsIn(box, win ui.Reader[ui.Size]) int {
-	w := box.Get().Width
-	if w <= 0 {
-		w = win.Get().Width
-	}
-	return feedColsFor(w - a.pageLeft() - shelfRight)
+// listRoom is the room of a list's rows. Before its first layout, estimate from the window to avoid rendering the wrong column count for a frame.
+func (a *app) listRoom(box, win ui.Reader[ui.Size]) func() float32 {
+	return ui.NewMemo(live(func() float32 {
+		w := box.Get().Width
+		if w <= 0 {
+			w = win.Get().Width
+		}
+		return max(a.pageRoom(w), 0)
+	})).Get
 }
 
 // Align cells at the top so expanding one does not stretch its neighbors. Pad an incomplete final row with equal-width placeholders.
-func (a *app) feedRow(line feedLine, cols int, cell func(i int)) {
-	ui.Row().Style(style.Gap(feedGapX), style.Padding(a.pagePad(0, shelfRight, feedGapY, 0)), style.Align(style.Start)).Children(func() {
+func (a *app) feedRow(line feedLine, cols int, room func() float32, cell func(i int)) {
+	a.pageRow(room, feedGapX, feedGapY, func() {
 		for k := 0; k < cols; k++ {
 			if i := line.from + k; i < line.to {
 				cell(i)

@@ -37,6 +37,7 @@ type history struct {
 	query       string
 	list        legacyListState
 	lines       []feedLine
+	place       feedPlace
 	bar         pageBar
 	search      ui.Element
 	opening     int
@@ -261,12 +262,25 @@ func (a *app) historyView() {
 	boxSize := box.Size()
 	winSize := c.Size()
 	// Subscribe to the column count rather than raw widths; a width correction after layout need not rebuild rows if the count stays the same.
-	colCount := ui.NewMemo(func() int { return a.feedColsIn(boxSize, winSize) })
+	room := a.listRoom(boxSize, winSize)
+	colCount := ui.NewMemo(func() int { return feedColsFor(room()) })
+	rowW := a.rowRoom(room, feedColsFor)
+	cells := glides[string]{}
 
 	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
 		epoch.Get()
 		b := a.buildHistory(h)
 		cols := colCount.Get()
+		keys := func(ln feedLine) (out []string) {
+			if ln.from >= 0 && ln.day < len(b.days) {
+				g := b.days[ln.day]
+				for _, e := range g.entries[min(ln.from, len(g.entries)):min(ln.to, len(g.entries))] {
+					out = append(out, g.date.Format(time.DateOnly)+"#"+strconv.Itoa(e.r.manga))
+				}
+			}
+			return out
+		}
+		h.place.hold(cols, topLine(&h.list, 1, h.lines, keys))
 		sizes := make([]int, len(b.days))
 		for i, g := range b.days {
 			sizes[i] = len(g.entries)
@@ -280,8 +294,7 @@ func (a *app) historyView() {
 				out = append(out, historyListRow{key: "d" + g.date.Format(time.DateOnly), kind: 1, line: ln})
 				continue
 			}
-			key := g.date.Format(time.DateOnly) + "#" + strconv.Itoa(g.entries[ln.from].r.manga)
-			out = append(out, historyListRow{key: key, kind: 2, line: ln})
+			out = append(out, historyListRow{key: h.place.key(keys(ln)), kind: 2, line: ln})
 		}
 		out = append(out, historyListRow{key: "foot", kind: 3})
 		return out
@@ -386,14 +399,14 @@ func (a *app) historyView() {
 			default:
 				// Rows remake only when what they show changes; covers and opening state bind their own.
 				ui.DynamicOn(colCount.Get, func(cols int) {
-					a.feedRow(r.line, cols, func(j int) {
+					a.feedRow(r.line, cols, rowW, func(j int) {
 						ui.DynamicOn(live(func() historyCellKey { return a.historyCellKey(m, h, r.line.day, j) }), func(k historyCellKey) {
 							if k.m == nil {
 								return
 							}
 							b := a.buildHistory(h)
 							g := b.days[r.line.day]
-							a.historyRowView(h, g.date, g.entries[j], a.now)
+							a.historyRowView(h, g.date, g.entries[j], a.now, cells)
 						})
 					})
 				})
@@ -401,6 +414,7 @@ func (a *app) historyView() {
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 		list.TrackScroll(scroll)
 		h.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+		h.list.first = func() int { f, _ := list.Visible(); return f }
 		h.list.visible = func() (int, int) {
 			f, e := list.Visible()
 			if e > f {
@@ -465,7 +479,7 @@ func (a *app) historyCellKey(msg locales.Messages, h *history, day, j int) histo
 	return historyCellKey{m: m, r: *r, more: e.more, day: label}
 }
 
-func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time.Time) {
+func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time.Time, cells glides[string]) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	r := e.r
@@ -474,7 +488,9 @@ func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time
 	stat := readStat(msg, r)
 	at := time.Unix(r.at, 0).In(now.Location()).Format("15:04")
 	slot := "his" + day.Format(time.DateOnly) + "#" + strconv.Itoa(r.manga)
-	feedCell(slot).Children(func() {
+	cell := feedCell(slot)
+	cells.add(a, slot, cell)
+	cell.Children(func() {
 		hov := ui.NewSignal(false)
 		// Use RoleListItem rather than RoleButton because RoleButton is presentational in MyGo and hides nested cover/action buttons from assistive technology.
 		row := feedHead(ui.Row()).Focusable().Role(ui.RoleListItem)

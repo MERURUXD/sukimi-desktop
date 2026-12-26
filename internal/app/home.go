@@ -43,7 +43,13 @@ type homePage struct {
 	drag        homeDrag
 	scroll      *ui.ScrollState
 	viewport    ui.Element // Home scroll viewport, whose visible bounds determine the calendar popup placement.
-	rebuilds    int        // Tests bump it to rebuild every card and compare it with what the signatures kept.
+	// folding has the cards the moving sidebar takes to another form. They are laid out once, for the room they end up with,
+	// and it says whether their covers glide there. In a card that moves itself they do not, but crossfade with the rest.
+	folding    map[string]bool
+	tileGlides glides[string]
+	contCovers *contCovers
+	contGlow   contGlow
+	rebuilds   int // Tests bump it to rebuild every card and compare it with what the signatures kept.
 
 	// library groups the library by work, at most once, while homeCards builds a frame. It is nil otherwise.
 	library func() workGroups

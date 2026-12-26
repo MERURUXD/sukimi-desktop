@@ -94,7 +94,8 @@ func (a *app) homeModule(id string) (homeModule, bool) {
 	if static {
 		m = homeModuleByID(id)
 	} else if ok {
-		m.block = func(a *app, _ *homePage, w float32) (homeBlock, bool) { return a.shelfBlock(b, w) }
+		m.block = func(a *app, p *homePage, w float32) (homeBlock, bool) { return a.shelfBlock(p, b, w) }
+		m.form = tileForm
 	}
 	if ok {
 		m.title = b.label(a.messages())
@@ -155,7 +156,7 @@ func shelfWorksMeta(m locales.Messages, works, unread int) string {
 	return joinDot(m.HomeWorks(works), m.HomeWorksUnread(unread))
 }
 
-func (a *app) shelfBlock(b bookshelf, w float32) (homeBlock, bool) {
+func (a *app) shelfBlock(p *homePage, b bookshelf, w float32) (homeBlock, bool) {
 	works, unread := a.homeShelfWorks(b)
 	if len(works) == 0 {
 		return homeBlock{}, false
@@ -177,7 +178,7 @@ func (a *app) shelfBlock(b bookshelf, w float32) (homeBlock, bool) {
 	return homeBlock{
 		meta:   shelfWorksMeta(msgs, len(works), unread),
 		action: func() { homeAllButton("shelfAll", label, func() { a.openShelf(b.key) }) },
-		body:   func() { a.homeTileRow(a.homeShelfID(b.key), tiles, n, w, 0) },
+		body:   func() { a.homeTileRow(p, a.homeShelfID(b.key), tiles, n, w, 0) },
 		sig:    homeTilesSig(tiles, w, label),
 	}, true
 }

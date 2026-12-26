@@ -266,6 +266,7 @@ type homeFrame struct {
 	cards []homeCard
 	h     float32
 	full  float32
+	dealt bool // The cards go to these places with the sidebar.
 }
 
 // homeGrid keeps each module's card mounted to preserve the drag, hold timer, focus, and displacement animation.
@@ -281,7 +282,7 @@ func (a *app) homeGrid(p *homePage, width func() float32) {
 		contentEpoch.Get()
 		full := fullW.Get()
 		p.full = full
-		cards, h := a.homeCards(p, full)
+		cards, h, dealt := a.homeCards(p, full)
 		if d.gesture == homeSizing && !p.editing {
 			// Cancel pending width changes when edit mode ends so a later pointer release cannot commit them.
 			d.end()
@@ -291,7 +292,7 @@ func (a *app) homeGrid(p *homePage, width func() float32) {
 			p.shown = append(p.shown, k.mod.id)
 		}
 		cards, h = a.homeLive(d, cards, h, full)
-		return &homeFrame{cards, h, full}
+		return &homeFrame{cards, h, full, dealt}
 	}, func(x, y *homeFrame) bool { return x == y })
 	ids := ui.NewMemoFunc(func() []string {
 		var out []string
@@ -334,7 +335,12 @@ func (a *app) homeGrid(p *homePage, width func() float32) {
 
 	grid := ui.Box().Key("homeGrid").Style(
 		style.Width(style.Fill), style.Height(func() float32 { return frame.Get().h }),
-		ui.Animate(&ui.Transition{Animation: homeSlide, Height: true}),
+		style.Dynamic(func() style.Attr {
+			if frame.Get(); a.sideMoving() {
+				return style.Of() // Besides, a card does not glide within a box that is changing size on its own.
+			}
+			return ui.Animate(&ui.Transition{Animation: homeSlide, Height: true})
+		}),
 	)
 	grid.Children(func() {
 		lifted := func() (homeCard, bool) {
@@ -489,6 +495,12 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 			case sizing():
 				return style.Of()
 			}
+			if a.sideMoving() && !p.editing {
+				if frame.Get().dealt {
+					return ui.Animate(&ui.Transition{Animation: sideFold, Position: true, Width: true})
+				}
+				return style.Of() // The page's width changes with each frame, and a spring would trail behind the sidebar.
+			}
 			motion := homeSlide
 			if b := beat.Get(); b != 0 {
 				motion = homeWobble
@@ -521,6 +533,12 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 		}),
 		style.When(func() bool { return !cur().mod.bare },
 			style.Padding(homeCardPad), style.Gap(homeHeadGap), style.Background(homeCardColor(t))),
+		// Laid out for the room it ends up with, a card may be wider than it shows.
+		style.When(func() bool {
+			cur()
+			return a.sidePose != nil && a.sidePose.Get() != boolF(a.sideOpen()) && p.folds(id)
+		},
+			style.Overflow(style.Clip)),
 	)
 	a.homeHold(p, d, grid, card, m)
 	a.rowMenu(card, "card:"+id, msgs.HomeModuleActionsQuoted(title), func() []menuItem { cur(); return a.homeCardMenu(p, m, at, n) })
@@ -544,15 +562,38 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 			// Disable card content input in edit mode so any press on the card can begin a drag.
 			homeCardFace(k.mod, k.block, p.editing)
 		}
-		ui.DynamicOn(live(func() string {
-			k := cur()
-			if sizing() {
-				return strconv.Itoa(int(width()))
+		// The last layer goes at once, unless it fades out. Which it is shows only as it goes.
+		var leaving *ui.Transition
+		ui.DynamicOn(live(func() homeForm {
+			form := cur().form
+			if leaving != nil && a.sideMoving() && p.folds(id) && (form.fades || !p.folding[id]) {
+				leaving.ExitDuration = 0
 			}
-			return homeCardKey(p, k, c.Locale())
-		}), func(string) {
-			// Rebuild on the card's key, or the current integer width while resizing. Do not track layout reads inside.
-			ui.Untrack(func() bool { face(); return true })
+			return form
+		}), func(homeForm) {
+			pad := float32(homeCardPad)
+			if ui.Untrack(cur).mod.bare {
+				pad = 0
+			}
+			// Out of the flow, so that one form can go as the next comes.
+			layer := ui.Column().Style(style.Position(style.Absolute), style.Left(pad), style.Top(pad), style.Right(pad), style.Bottom(pad), style.Gap(homeHeadGap))
+			if leaving != nil && leaving.ExitDuration == 0 {
+				layer.Style(style.Enter(style.Opacity(0)))
+			}
+			leaving = &ui.Transition{Animation: contSwapAnim, Opacity: true, ExitDuration: -1}
+			layer.Style(style.Exit(style.Opacity(0)), ui.Animate(leaving))
+			layer.Children(func() {
+				ui.DynamicOn(live(func() string {
+					k := cur()
+					if sizing() {
+						return strconv.Itoa(int(width()))
+					}
+					return homeCardKey(p, k, c.Locale())
+				}), func(string) {
+					// Rebuild on the card's key, or the current integer width while resizing. Do not track layout reads inside.
+					ui.Untrack(func() bool { face(); return true })
+				})
+			})
 		})
 		// Keep the handle mounted during a press; only rebuild its chrome when visibility or span changes.
 		ui.DynamicOn(func() home.Span {

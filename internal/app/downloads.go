@@ -359,13 +359,10 @@ func (a *app) downloadsView() {
 	box := ui.Box().Style(style.Grow(1))
 	boxSize, winSize := box.Size(), c.Size()
 	// Subscribe only to the column count so a width change that keeps the same count does not rebuild rows.
-	cols := ui.NewMemo(func() int {
-		w := boxSize.Get().Width
-		if w <= 0 {
-			w = winSize.Get().Width
-		}
-		return dlColsFor(w - a.pageLeft() - shelfRight)
-	})
+	room := a.listRoom(boxSize, winSize)
+	cols := ui.NewMemo(func() int { return dlColsFor(room()) })
+	rowW := a.rowRoom(room, dlColsFor)
+	cells := glides[dlCell]{}
 	rowsMemo := ui.NewMemoFunc(func() []downloadListRow {
 		epoch.Get()
 		q.listCols = cols.Get()
@@ -435,10 +432,11 @@ func (a *app) downloadsView() {
 				a.downloadSectionHead(q, r)
 			default:
 				// Align cell tops so expanding one work leaves its neighbors alone. Pad the last row to keep equal column widths.
-				ui.Row().Style(style.Gap(feedGapX), style.Padding(a.pagePad(0, shelfRight, 2, 0)), style.Align(style.Start)).Children(func() {
+				a.pageRow(rowW, feedGapX, 2, func() {
 					for _, k := range r.cells[:r.cols] {
 						cell := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
 						if k != (dlCell{}) {
+							cells.add(a, k, cell)
 							cell.Key(k).Children(func() { a.downloadCell(q, k) })
 						}
 					}
