@@ -8,8 +8,12 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
+	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
@@ -475,5 +479,375 @@ func TestTrackingMalformedResponsesPreserveCacheAndNeverReplayWrites(t *testing.
 				}
 			}
 		})
+	}
+}
+
+type trackingProbeStats struct {
+	total          atomic.Int64
+	inFlight       atomic.Int64
+	peakInFlight   atomic.Int64
+	canceled       atomic.Int64
+	completed      atomic.Int64
+	peakGoroutines atomic.Int64
+}
+
+func (s *trackingProbeStats) recordEnter() {
+	s.total.Add(1)
+	cur := s.inFlight.Add(1)
+	for {
+		peak := s.peakInFlight.Load()
+		if cur <= peak || s.peakInFlight.CompareAndSwap(peak, cur) {
+			break
+		}
+	}
+	g := int64(runtime.NumGoroutine())
+	for {
+		peak := s.peakGoroutines.Load()
+		if g <= peak || s.peakGoroutines.CompareAndSwap(peak, g) {
+			break
+		}
+	}
+}
+
+func (s *trackingProbeStats) recordLeave(canceled bool) {
+	s.inFlight.Add(-1)
+	if canceled {
+		s.canceled.Add(1)
+	} else {
+		s.completed.Add(1)
+	}
+}
+
+type trackingProbeConn struct {
+	backend.Conn
+	loadStats   trackingProbeStats
+	searchStats trackingProbeStats
+	loadStarted chan int
+	searchStart chan string
+	release     chan struct{}
+}
+
+func newTrackingProbeConn(t *testing.T, base backend.Conn) *trackingProbeConn {
+	t.Helper()
+	c := &trackingProbeConn{
+		Conn:        base,
+		loadStarted: make(chan int, 256),
+		searchStart: make(chan string, 256),
+		release:     make(chan struct{}),
+	}
+	t.Cleanup(func() { c.closeRelease() })
+	return c
+}
+
+func (c *trackingProbeConn) closeRelease() {
+	select {
+	case <-c.release:
+	default:
+		close(c.release)
+	}
+}
+
+func (c *trackingProbeConn) Tracks(ctx context.Context, mangaID int) ([]backend.Track, error) {
+	c.loadStats.recordEnter()
+	c.loadStarted <- mangaID
+	select {
+	case <-ctx.Done():
+		c.loadStats.recordLeave(true)
+		return nil, ctx.Err()
+	case <-c.release:
+		c.loadStats.recordLeave(false)
+		return []backend.Track{{ID: mangaID * 10, TrackerID: 1, MangaID: mangaID, RemoteID: strconv.Itoa(mangaID), Title: "虚构作品"}}, nil
+	}
+}
+
+func (c *trackingProbeConn) SearchTracker(ctx context.Context, trackerID int, query string) ([]backend.TrackSearchResult, error) {
+	c.searchStats.recordEnter()
+	c.searchStart <- query
+	select {
+	case <-ctx.Done():
+		c.searchStats.recordLeave(true)
+		return nil, ctx.Err()
+	case <-c.release:
+		c.searchStats.recordLeave(false)
+		return []backend.TrackSearchResult{{RemoteID: query, Title: query}}, nil
+	}
+}
+
+func waitChan[T any](t *testing.T, ch <-chan T, desc string) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(2 * time.Second):
+		t.Fatalf("Timed out waiting for %s", desc)
+		var zero T
+		return zero
+	}
+}
+
+func TestTrackingDetailSwitchCancelsStaleLoadsAndDedupesSameManga(t *testing.T) {
+	h := trackingHarness(t)
+	probe := newTrackingProbeConn(t, h.a.conn)
+	h.a.conn = probe
+	h.a.tracking.mangas = map[int]*mangaTracking{}
+
+	start := time.Now()
+	const switchCount = 15
+	for id := 1; id <= switchCount; id++ {
+		h.a.showDetail(&manga{id: id, title: "虚构漫画-" + strconv.Itoa(id)})
+		waitChan(t, probe.loadStarted, "loadMangaTracks start")
+	}
+	// Trigger 5 duplicate loads on the active manga (both via showDetail and loadTrackPanel).
+	active := &manga{id: switchCount, title: "虚构漫画-" + strconv.Itoa(switchCount)}
+	for i := 0; i < 3; i++ {
+		h.a.showDetail(active)
+	}
+	for i := 0; i < 2; i++ {
+		h.a.loadTrackPanel(switchCount)
+	}
+
+	// Wait briefly for any stale cancellations or duplicate requests to propagate.
+	h.until("stale loads canceled", func() bool {
+		return probe.loadStats.canceled.Load() == switchCount-1 && probe.loadStats.inFlight.Load() == 1
+	})
+	inFlightBeforeRelease := probe.loadStats.inFlight.Load()
+	peakInFlight := probe.loadStats.peakInFlight.Load()
+	canceled := probe.loadStats.canceled.Load()
+	total := probe.loadStats.total.Load()
+	peakG := probe.loadStats.peakGoroutines.Load()
+
+	probe.closeRelease()
+	h.until("active tracking loaded and all RPCs drained", func() bool {
+		return probe.loadStats.inFlight.Load() == 0 && h.a.mangaTracking(switchCount).loaded && !h.a.mangaTracking(switchCount).loading
+	})
+	elapsed := time.Since(start)
+	t.Logf("PERF_LOADS total=%d inFlightBeforeRelease=%d peakInFlight=%d canceled=%d completed=%d peakG=%d elapsed=%s",
+		total, inFlightBeforeRelease, peakInFlight, canceled, probe.loadStats.completed.Load(), peakG, elapsed)
+
+	if total != switchCount {
+		t.Fatalf("total load requests = %d, want %d (duplicate same-manga triggers were not deduplicated)", total, switchCount)
+	}
+	if canceled != switchCount-1 {
+		t.Fatalf("canceled load requests = %d, want %d (stale detail switches did not cancel old loads)", canceled, switchCount-1)
+	}
+	if inFlightBeforeRelease != 1 {
+		t.Fatalf("inFlightBeforeRelease = %d, want 1", inFlightBeforeRelease)
+	}
+	for id := 1; id < switchCount; id++ {
+		m := h.a.tracking.mangas[id]
+		if m == nil {
+			continue
+		}
+		if m.loading {
+			t.Fatalf("manga %d still marked loading after cancellation", id)
+		}
+		if m.message != nil {
+			t.Fatalf("manga %d got UI error message after cancellation: %q", id, m.message.text(zh))
+		}
+	}
+}
+
+func TestTrackingSearchCancelOnOverwriteClearAndSheetClose(t *testing.T) {
+	h := trackingHarness(t)
+	probe := newTrackingProbeConn(t, h.a.conn)
+	h.a.conn = probe
+
+	start := time.Now()
+	const searchCount = 10
+	for i := 1; i <= searchCount; i++ {
+		q := "虚构查询-" + strconv.Itoa(i)
+		h.a.searchTracker(1, 1, q)
+		waitChan(t, probe.searchStart, "searchTracker start")
+		if i > 1 {
+			wantCanceled := int64(i - 1)
+			h.until("previous search canceled", func() bool {
+				return probe.searchStats.canceled.Load() >= wantCanceled && probe.searchStats.inFlight.Load() == 1
+			})
+		}
+	}
+	inFlightBeforeRelease := probe.searchStats.inFlight.Load()
+	peakInFlight := probe.searchStats.peakInFlight.Load()
+	canceled := probe.searchStats.canceled.Load()
+	total := probe.searchStats.total.Load()
+	peakG := probe.searchStats.peakGoroutines.Load()
+
+	probe.closeRelease()
+	h.until("final search completed and all RPCs drained", func() bool {
+		st := h.a.mangaTracking(1).searches[1]
+		return probe.searchStats.inFlight.Load() == 0 && st != nil && !st.loading && st.loaded
+	})
+	elapsed := time.Since(start)
+	t.Logf("PERF_SEARCH total=%d inFlightBeforeRelease=%d peakInFlight=%d canceled=%d completed=%d peakG=%d elapsed=%s",
+		total, inFlightBeforeRelease, peakInFlight, canceled, probe.searchStats.completed.Load(), peakG, elapsed)
+
+	if canceled != searchCount-1 {
+		t.Fatalf("canceled searches = %d, want %d", canceled, searchCount-1)
+	}
+	if inFlightBeforeRelease != 1 {
+		t.Fatalf("inFlightBeforeRelease = %d, want 1", inFlightBeforeRelease)
+	}
+	st := h.a.mangaTracking(1).searches[1]
+	if st.message != nil || len(st.items) != 1 || st.items[0].Title != "虚构查询-10" {
+		t.Fatalf("unexpected final search state: msg=%v items=%+v", st.message, st.items)
+	}
+
+	// Clearing query must cancel in-flight search without writing an error message.
+	probe2 := newTrackingProbeConn(t, h.a.conn)
+	h.a.conn = probe2
+	h.a.searchTracker(1, 1, "待清空")
+	waitChan(t, probe2.searchStart, "clearable search start")
+	h.a.searchTracker(1, 1, "   ")
+	h.until("cleared search canceled", func() bool { return probe2.searchStats.inFlight.Load() == 0 })
+	if probe2.searchStats.canceled.Load() != 1 {
+		t.Fatalf("clearing query canceled = %d, want 1", probe2.searchStats.canceled.Load())
+	}
+	if st := h.a.mangaTracking(1).searches[1]; st.loading || st.message != nil {
+		t.Fatalf("cleared search left dirty state: loading=%v msg=%v", st.loading, st.message)
+	}
+
+	// Unavailable tracker must also cancel any prior in-flight search on that tracker.
+	h.a.searchTracker(1, 1, "过期前搜索")
+	waitChan(t, probe2.searchStart, "pre-expire search start")
+	h.a.tracking.trackers[0].TokenExpired = true
+	h.a.searchTracker(1, 1, "过期后搜索")
+	h.until("unavailable tracker canceled prior search", func() bool { return probe2.searchStats.inFlight.Load() == 0 })
+	if probe2.searchStats.canceled.Load() != 2 {
+		t.Fatalf("unavailable tracker canceled = %d, want 2", probe2.searchStats.canceled.Load())
+	}
+	h.a.tracking.trackers[0].TokenExpired = false
+
+	// Replacing trackSheetSearch via openTrackSheet must cancel the old sheet's search.
+	h.a.openTrackerSearch(&detail{m: &manga{id: 1, title: "旧面板"}}, 1)
+	waitChan(t, probe2.searchStart, "sheet search start")
+	h.a.openTrackSheet(trackSheetAll, 1, 0, 0)
+	h.until("replaced sheet search canceled", func() bool { return probe2.searchStats.inFlight.Load() == 0 })
+	if probe2.searchStats.canceled.Load() != 3 {
+		t.Fatalf("replacing trackSheetSearch canceled = %d, want 3", probe2.searchStats.canceled.Load())
+	}
+
+	// Closing trackSheetSearch via UI watch (sh.open = false) must cancel the in-flight search.
+	h.a.screen = screenMain
+	h.a.showDetail(h.a.mangas[0])
+	touch()
+	h.tt.Frame()
+	h.a.openTrackerSearch(h.a.detail, 1)
+	touch()
+	h.tt.Frame()
+	waitChan(t, probe2.searchStart, "mounted sheet search start")
+	act(func() { h.a.trackSheet.open = false })()
+	h.until("closed sheet search canceled", func() bool {
+		return h.a.trackSheet == nil && probe2.searchStats.inFlight.Load() == 0
+	})
+	if probe2.searchStats.canceled.Load() != 4 {
+		t.Fatalf("closing trackSheetSearch canceled = %d, want 4", probe2.searchStats.canceled.Load())
+	}
+	if st := h.a.mangaTracking(1).searches[1]; st.loading || st.message != nil {
+		t.Fatalf("closed search left dirty state: loading=%v msg=%v", st.loading, st.message)
+	}
+}
+
+func TestTrackingExplicitRefreshCancelsStaleLoadAndPreservesWriteQueue(t *testing.T) {
+	h := trackingHarness(t)
+	baseConn := h.a.conn
+	probe := newTrackingProbeConn(t, baseConn)
+	h.a.conn = probe
+	h.a.tracking.mangas = map[int]*mangaTracking{}
+
+	h.a.showDetail(h.a.mangas[0])
+	waitChan(t, probe.loadStarted, "initial load start")
+
+	// Regular loadMangaTracks deduplicates while loading.
+	h.a.loadMangaTracks(1)
+	if probe.loadStats.total.Load() != 1 {
+		t.Fatalf("loadMangaTracks did not deduplicate in-flight load: total=%d", probe.loadStats.total.Load())
+	}
+
+	// Server change notification triggers reloadMangaTracks, canceling the stale load and starting a new one.
+	h.a.changes.Change = backend.Change{Manga: []int{1}}
+	h.a.applyChanges()
+	waitChan(t, probe.loadStarted, "reloaded load start")
+	h.until("stale load canceled on server change", func() bool {
+		return probe.loadStats.canceled.Load() == 1 && probe.loadStats.inFlight.Load() == 1
+	})
+
+	// Explicit reloadMangaTracks (used by migration settle) also cancels and restarts.
+	h.a.reloadMangaTracks(1)
+	waitChan(t, probe.loadStarted, "second reload start")
+	h.until("second stale load canceled", func() bool {
+		return probe.loadStats.canceled.Load() == 2 && probe.loadStats.inFlight.Load() == 1
+	})
+
+	probe.closeRelease()
+	h.until("reloaded tracking settled", func() bool {
+		return probe.loadStats.inFlight.Load() == 0 && h.a.mangaTracking(1).loaded && !h.a.mangaTracking(1).loading
+	})
+
+	// Restore real fake server connection to verify write queue is never canceled by detail switch or reload.
+	h.a.conn = baseConn
+	h.fake.SetTracks([]apitest.Track{fakeTrack(11, 1, 1)})
+	h.a.reloadMangaTracks(1)
+	h.until("real tracks loaded", func() bool { return !h.a.mangaTracking(1).loading })
+
+	ready, release := gateDownloadResponse(t, h, "UpdateTrack")
+	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(7.0)})
+	waitGatedResponse(t, ready)
+
+	// Switching away and requesting reload must not cancel or bypass the active write queue.
+	h.a.showDetail(&manga{id: 2, title: "虚构漫画-2"})
+	h.a.reloadMangaTracks(1)
+	if !h.a.mangaTracking(1).running {
+		t.Fatal("active write queue was interrupted by detail switch or reload")
+	}
+	close(release)
+	waitTracking(h)
+	if got := readServerTrack(t, h, 1, 11).LastChapterRead; got != 7 {
+		t.Fatalf("write queue did not finish after detail switch: lastChapterRead=%v, want 7", got)
+	}
+}
+
+func TestTrackingResetAndEvictCancelInFlightRequests(t *testing.T) {
+	h := trackingHarness(t)
+	probe := newTrackingProbeConn(t, h.a.conn)
+	h.a.conn = probe
+	h.a.tracking.mangas = map[int]*mangaTracking{}
+
+	// 1. resetTracking (via resetSession) cancels both in-flight load and search.
+	h.a.loadMangaTracks(1)
+	waitChan(t, probe.loadStarted, "load before reset")
+	h.a.searchTracker(1, 1, "重置前")
+	waitChan(t, probe.searchStart, "search before reset")
+
+	h.a.resetSession()
+	h.until("resetTracking canceled all in-flight RPCs", func() bool {
+		return probe.loadStats.inFlight.Load() == 0 && probe.searchStats.inFlight.Load() == 0
+	})
+	if h.a.tracking != nil {
+		t.Fatal("a.tracking was not cleared by resetSession")
+	}
+	if probe.loadStats.canceled.Load() != 1 || probe.searchStats.canceled.Load() != 1 {
+		t.Fatalf("resetTracking canceled loads=%d searches=%d, want 1 and 1",
+			probe.loadStats.canceled.Load(), probe.searchStats.canceled.Load())
+	}
+
+	// 2. Rapidly switching across more than maxTrackingMangaCache titles must allow evictTracking to reclaim idle canceled entries.
+	h2 := trackingHarness(t)
+	probe2 := newTrackingProbeConn(t, h2.a.conn)
+	h2.a.conn = probe2
+	h2.a.tracking.mangas = map[int]*mangaTracking{}
+
+	const totalTitles = maxTrackingMangaCache + 10
+	for id := 1; id <= totalTitles; id++ {
+		h2.a.showDetail(&manga{id: id, title: "虚构漫画-" + strconv.Itoa(id)})
+		waitChan(t, probe2.loadStarted, "evict switch load start")
+	}
+	h2.until("stale loads canceled across cache limit", func() bool {
+		return probe2.loadStats.canceled.Load() == totalTitles-1 && probe2.loadStats.inFlight.Load() == 1
+	})
+	probe2.closeRelease()
+	h2.until("final title loaded and cache evicted", func() bool {
+		return probe2.loadStats.inFlight.Load() == 0 && h2.a.mangaTracking(totalTitles).loaded
+	})
+	if got := len(h2.a.tracking.mangas); got > maxTrackingMangaCache {
+		t.Fatalf("tracking cache size = %d, want <= %d (canceled entries blocked eviction)", got, maxTrackingMangaCache)
 	}
 }

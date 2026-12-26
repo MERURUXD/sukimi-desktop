@@ -731,6 +731,9 @@ func chipButton(label string, do func()) {
 }
 
 func (a *app) openTrackSheet(kind trackSheetKind, mangaID, trackerID, recordID int) {
+	if prev := a.trackSheet; prev != nil {
+		a.cancelTrackSheetSearch(prev)
+	}
 	sh := &trackSheet{kind: kind, mangaID: mangaID, trackerID: trackerID, recordID: recordID, open: true}
 	if kind == trackSheetEdit {
 		v := a.trackView(mangaID)

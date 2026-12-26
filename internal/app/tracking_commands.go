@@ -47,6 +47,7 @@ func (a *app) enqueueTrack(id int, command trackCommand) {
 		return
 	}
 	m := a.mangaTracking(id)
+	m.cancelLoad()
 	m.version++
 	m.loading = false
 	m.queue = append(m.queue, command)

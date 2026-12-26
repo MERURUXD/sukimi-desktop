@@ -38,6 +38,9 @@ func (a *app) trackSheetsView() {
 		if sh := a.trackSheet; sh != nil && d != nil && sh.mangaID == d.m.id {
 			return trackSheetRef{d, sh}
 		}
+		if sh := a.trackSheet; sh != nil {
+			a.cancelTrackSheetSearch(sh)
+		}
 		a.trackSheet = nil
 		return trackSheetRef{}
 	}), func(ref trackSheetRef) {
@@ -48,6 +51,7 @@ func (a *app) trackSheetsView() {
 		t := ui.Untrack(c.Theme)
 		ui.Watch(live(func() bool { return sh.open }), func(open, was bool) {
 			if was && !open && a.trackSheet == sh {
+				a.cancelTrackSheetSearch(sh)
 				a.trackSheet = nil
 				touch()
 			}

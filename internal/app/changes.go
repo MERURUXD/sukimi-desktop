@@ -121,7 +121,7 @@ func (a *app) applyChanges() {
 		// Page bookmarks are part of chapter metadata.
 		a.detailChanged(d)
 		if t := a.trackingData().mangas[d.m.id]; t != nil && (t.loaded || t.loading) {
-			a.loadMangaTracks(d.m.id)
+			a.reloadMangaTracks(d.m.id)
 		}
 	}
 	if d := a.detail; d != nil && d.work != nil && (ch.Library || ch.AllManga ||
