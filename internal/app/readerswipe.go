@@ -352,7 +352,7 @@ func (a *app) lockSwipe(now time.Time) {
 		if r.end == nil && r.seesEnd() {
 			last := r.path[len(r.path)-1]
 			if r.onward(last).kind == onEnd && a.endState(last) == endKnown {
-				s.preview = &readerEnd{last: last}
+				s.preview = r.newEnd(last)
 			}
 		}
 		s.kind = swipePage

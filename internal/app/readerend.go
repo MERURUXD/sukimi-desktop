@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -24,10 +25,16 @@ const (
 )
 
 type readerEnd struct {
-	last step
+	last   step
+	extras []workch.Step
 	// spent is total reading time; hide the statistics row if it is unavailable (for example, with Suwayomi).
 	spent time.Duration
 	timed bool
+}
+
+// newEnd builds a completion state with extras populated strictly from trailing extras after last.
+func (r *reader) newEnd(last step) *readerEnd {
+	return &readerEnd{last: last, extras: r.onward(last).next.Extras}
 }
 
 // endSummary is computed from current read state. Earlier chapters count as read once their completion writes succeed;
@@ -224,8 +231,10 @@ func (a *app) finish(last step) {
 	}
 	e := r.swipe.preview
 	if e == nil || e.last != last {
-		e = &readerEnd{last: last}
+		e = r.newEnd(last)
 	}
+	// readerSettled calls followRoute, which may replace r.hint with the transition into last; preserve trailing extras on r.hint too.
+	a.noteExtras(last, e.extras)
 	r.stopSlide()
 	r.end, r.cross, r.pushed, r.pulled = e, crossing{}, false, false
 	r.pull.Set(0)
@@ -498,6 +507,13 @@ func (a *app) endView(e *readerEnd) {
 							OnClick(act(func() { a.readEnd(s.first) }))
 					})
 				})
+				if len(e.extras) > 0 {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MaxWidth(560), style.MinWidth(0)).Children(func() {
+						ui.Text(m.ReaderRouteExtras()).Style(style.FontSize(fontSmall), style.TextColor(muted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1)).TooltipTruncated()
+						kitButton(m.ReaderRouteExtrasShow(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Label: m.ReaderRouteExtrasOpen()}).
+							OnClick(act(func() { a.askRoute(e.last, askExtras, e.extras) }))
+					})
+				}
 				// The hidden toolbar cannot show a progress write failure, so report it here.
 				ui.DynamicOn(live(func() string {
 					if len(a.unsaved.writes) == 0 {
