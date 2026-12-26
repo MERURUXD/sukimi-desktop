@@ -512,7 +512,7 @@ func (a *app) resetSession() {
 	a.tagOriginals = nil
 	a.progressChanges = progressChanges{}
 	a.metaWrites, a.layoutIndex = metaWriter{}, nil
-	a.tracking = nil
+	a.resetTracking()
 	a.closeTrackerLogin()
 	a.changes = pendingChanges{}
 	a.bangumi = nil

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -28,14 +29,31 @@ func trackingProblem(err error, wrap func(locales.Messages, string) string) acti
 
 type trackSearchState struct {
 	trackingLoad
-	query string
-	items []backend.TrackSearchResult
+	query        string
+	items        []backend.TrackSearchResult
+	searchCancel context.CancelFunc
+}
+
+func (s *trackSearchState) cancelSearch() {
+	if s == nil {
+		return
+	}
+	active := s.loading || s.searchCancel != nil
+	if s.searchCancel != nil {
+		s.searchCancel()
+		s.searchCancel = nil
+	}
+	if active {
+		s.loading = false
+		s.version++
+	}
 }
 
 const maxTrackingMangaCache = 64
 
 type mangaTracking struct {
 	trackingLoad
+	loadCancel   context.CancelFunc
 	records      []backend.Track
 	searches     map[int]*trackSearchState
 	queue        []trackCommand
@@ -43,6 +61,49 @@ type mangaTracking struct {
 	confirmation *trackRemoval
 	result       trackingResult
 	lastUsed     uint64
+}
+
+func (m *mangaTracking) cancelLoad() {
+	if m == nil {
+		return
+	}
+	active := m.loading || m.loadCancel != nil
+	if m.loadCancel != nil {
+		m.loadCancel()
+		m.loadCancel = nil
+	}
+	if active {
+		m.loading = false
+		m.version++
+	}
+}
+
+func (m *mangaTracking) cancelSearch(trackerID int) {
+	if m == nil {
+		return
+	}
+	if s := m.searches[trackerID]; s != nil {
+		s.cancelSearch()
+	}
+}
+
+func (m *mangaTracking) cancelAllSearches() {
+	if m == nil {
+		return
+	}
+	for _, s := range m.searches {
+		if s != nil {
+			s.cancelSearch()
+		}
+	}
+}
+
+func (m *mangaTracking) cancelRequests() {
+	if m == nil {
+		return
+	}
+	m.cancelLoad()
+	m.cancelAllSearches()
 }
 
 func (m *mangaTracking) busy() bool {
@@ -108,6 +169,49 @@ func (a *app) evictTracking(keep int) {
 		}
 		delete(t.mangas, victimID)
 	}
+}
+
+func (a *app) trackingContext() (context.Context, context.CancelFunc) {
+	parent := a.sessionCtx
+	if parent == nil {
+		parent = context.Background()
+	}
+	return context.WithCancel(parent)
+}
+
+func (a *app) cancelMangaTracking(id int) {
+	if a.tracking == nil || id <= 0 {
+		return
+	}
+	if m := a.tracking.mangas[id]; m != nil {
+		m.cancelRequests()
+	}
+}
+
+func (a *app) cancelTrackerSearch(mangaID, trackerID int) {
+	if a.tracking == nil || mangaID <= 0 {
+		return
+	}
+	if m := a.tracking.mangas[mangaID]; m != nil {
+		m.cancelSearch(trackerID)
+	}
+}
+
+func (a *app) cancelTrackSheetSearch(sh *trackSheet) {
+	if sh != nil && sh.kind == trackSheetSearch {
+		a.cancelTrackerSearch(sh.mangaID, sh.trackerID)
+	}
+}
+
+func (a *app) resetTracking() {
+	if a.tracking != nil {
+		for _, m := range a.tracking.mangas {
+			if m != nil {
+				m.cancelRequests()
+			}
+		}
+	}
+	a.tracking = nil
 }
 
 func (a *app) trackingData() *trackingState {
@@ -202,6 +306,14 @@ func (a *app) loadTrackers() {
 }
 
 func (a *app) loadMangaTracks(id int) {
+	a.loadMangaTracksWith(id, false)
+}
+
+func (a *app) reloadMangaTracks(id int) {
+	a.loadMangaTracksWith(id, true)
+}
+
+func (a *app) loadMangaTracksWith(id int, force bool) {
 	if a.conn == nil || id <= 0 {
 		return
 	}
@@ -209,11 +321,20 @@ func (a *app) loadMangaTracks(id int) {
 	if m.running || len(m.queue) > 0 {
 		return
 	}
+	if m.loading {
+		if !force {
+			return
+		}
+		m.cancelLoad()
+	}
+	ctx, cancel := a.trackingContext()
+	m.loadCancel = cancel
 	m.version++
 	v := m.version
 	m.loading, m.message = true, nil
-	s, ctx := a.conn, a.sessionCtx
+	s := a.conn
 	a.later(func() func() {
+		defer cancel()
 		sc, err := trackScopeOf(ctx, s, id)
 		var records []backend.Track
 		if err == nil {
@@ -224,6 +345,7 @@ func (a *app) loadMangaTracks(id int) {
 			if m.version != v {
 				return
 			}
+			m.loadCancel = nil
 			m.loading = false
 			if err != nil {
 				m.message = trackingProblem(err, locales.Messages.TrackingRecordsLoadError)
@@ -246,6 +368,7 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 		search = &trackSearchState{}
 		m.searches[trackerID] = search
 	}
+	search.cancelSearch()
 	search.version++
 	v := search.version
 	search.query = strings.TrimSpace(query)
@@ -258,21 +381,27 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 		search.message = trackingProblem(err, nil)
 		return
 	}
+	ctx, cancel := a.trackingContext()
+	search.searchCancel = cancel
 	search.loading = true
-	q, s, ctx := search.query, a.conn, a.sessionCtx
+	q, s := search.query, a.conn
 	a.later(func() func() {
+		defer cancel()
 		items, err := s.SearchTracker(ctx, trackerID, q)
 		err = incomplete(err, locales.Messages.TrackingErrorMissingSearchResults)
 		return func() {
 			if search.version != v {
 				return
 			}
+			search.searchCancel = nil
 			search.loading = false
 			if err != nil {
 				search.message = trackingProblem(err, locales.Messages.TrackingSearchError)
+				a.evictTracking(mangaID)
 				return
 			}
 			search.items, search.loaded = items, true
+			a.evictTracking(mangaID)
 		}
 	})
 }

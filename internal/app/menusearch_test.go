@@ -35,7 +35,7 @@ func TestTrackScoreMenuSearch(t *testing.T) {
 	h := trackPanelHarness(t, []apitest.Tracker{{ID: 2, Name: "AniList", IsLoggedIn: true, Scores: scores,
 		Statuses: []apitest.TrackStatus{{Name: "Reading", Value: 1}}}})
 	h.fake.SetTracks([]apitest.Track{{ID: 6, TrackerID: 2, MangaID: 1, RemoteID: "21", Title: "Kakuu Sakuhin", Status: 1, TotalChapters: 3}})
-	act(func() { h.a.loadMangaTracks(1) })()
+	act(func() { h.a.reloadMangaTracks(1) })()
 	// The sheet closes itself when its tracker is unknown, so wait for the tracker list as well as the record.
 	h.until("linked status", func() bool { return h.a.trackingData().loaded && len(h.a.mangaTracking(1).records) == 1 })
 	act(func() { h.a.openTrackSheet(trackSheetEdit, 1, 2, 6) })()

@@ -126,7 +126,7 @@ func TestTrackingBangumiBoundSubjectWinsOverManualNoMatchAndExpiredLogin(t *test
 	bound.RemoteID = "8"
 	h.fake.SetTracks([]apitest.Track{bound})
 	h.a.loadTrackers()
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("Bangumi tracking record linked", func() bool { return !h.a.tracking.loading && !h.a.mangaTracking(1).loading })
 	h.a.loadBangumi(1, "不要标题搜索", false)
 	waitBangumi(h, 1)
@@ -141,7 +141,7 @@ func TestTrackingBangumiBoundSubjectWinsOverManualNoMatchAndExpiredLogin(t *test
 func TestTrackingBangumiBindingCannotUseOldSubjectWhileChangingMatch(t *testing.T) {
 	h := trackingHarness(t)
 	h.fake.SetTracks(nil)
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("tracking link cleared", func() bool { return !h.a.mangaTracking(1).loading })
 	fakePublicBangumi(t, h, nil)
 	h.a.setBangumiMatch(1, 7)

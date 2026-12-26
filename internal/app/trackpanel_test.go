@@ -100,7 +100,7 @@ func TestTrackPanelEditAndUnbind(t *testing.T) {
 	heavyTest(t)
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 1, TotalChapters: 3}})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingReadToTotal("1", 3)) })
 	h.click(zh.TrackingBgmEntry())
 	h.until("edit mode", func() bool { return h.tt.HasText(zh.TrackingPush()) })
@@ -121,7 +121,7 @@ func TestTrackPanelIncrementPastSourceCount(t *testing.T) {
 	heavyTest(t)
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 3}})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) && len(h.a.mangaTracking(1).records) == 1 })
 	h.click(zh.TrackingBgmEntry())
 	h.until("edit mode", func() bool { return h.tt.HasText(zh.TrackingPush()) })
@@ -170,7 +170,7 @@ func TestTrackPanelVisual(t *testing.T) {
 	hOnly.click("虚构作品 1")
 	hOnly.until("manga details", func() bool { return hOnly.a.detail != nil && !hOnly.a.detail.loading })
 	hOnly.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 21, TotalChapters: 0, Score: 8, DisplayScore: "8"}})
-	hOnly.a.loadMangaTracks(1)
+	hOnly.a.reloadMangaTracks(1)
 	hOnly.until("Bangumi-only account linked", func() bool { return hOnly.tt.HasText(zh.TrackingDetails()) && hOnly.tt.HasText("7.2") })
 	saveShot(t, hOnly, "track-bgm-only-light.png")
 	hOnly.tt.SetDark(true)
@@ -192,7 +192,7 @@ func TestTrackPanelVisual(t *testing.T) {
 	h.until("suggested entry found", func() bool { return h.tt.HasText(zh.TrackingConfirmAndBind()) })
 	saveShot(t, h, "track-guess.png")
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3, Score: 9, DisplayScore: "9"}})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
 	saveShot(t, h, "track-bound.png")
 	h.click(zh.TrackingBgmEntry())
@@ -228,7 +228,7 @@ func TestTrackPanelRefreshRecord(t *testing.T) {
 	heavyTest(t)
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 1, TotalChapters: 3}})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingReadToTotal("1", 3)) })
 	h.click(zh.TrackingBgmEntry())
 	h.until("edit mode", func() bool { return h.tt.HasText(zh.TrackingRefreshRecord()) })
@@ -245,7 +245,7 @@ func TestTrackPanelRefreshRecord(t *testing.T) {
 func TestTrackPanelBangumiEdgesAlign(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3, Score: 9, DisplayScore: "9"}})
-	act(func() { h.a.loadMangaTracks(1) })()
+	act(func() { h.a.reloadMangaTracks(1) })()
 	h.until("linked status", func() bool {
 		return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingBangumiDetails())
 	})
@@ -317,7 +317,7 @@ func absDiff(a, b uint8) int {
 func TestRatingChartHoverAndPendingScore(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, TotalChapters: 3, Score: 7, DisplayScore: "7"}})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingRatingWord(7)) && h.tt.HasText("8.5") })
 	act(func() {
 		h.a.bangumiData().mangas[1].view.Subject.Rating.Counts = [10]int{4: 4, 5: 8, 6: 9, 7: 10, 8: 2, 9: 3}
@@ -395,7 +395,7 @@ func TestRatingChartHoverAndPendingScore(t *testing.T) {
 func TestRatingChartWithoutVotes(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers[:1])
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1}})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText("8.5") })
 	act(func() { h.a.bangumiData().mangas[1].view.Subject = nil })()
 	h.settle()
@@ -419,7 +419,7 @@ func TestRatingChartNeedsLinkedTenPointScale(t *testing.T) {
 	}
 	viewOnly("Before linking")
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, Score: 8}})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("linked", func() bool { _, ok := h.tt.Find(zh.TrackingScore("8")); return ok })
 	act(func() { h.a.trackingData().trackers[0].Scores = []string{"0", "50", "100"} })()
 	viewOnly("On another scale")
@@ -447,7 +447,7 @@ func TestTrackPanelAsideBottomMeetsActionRow(t *testing.T) {
 		t.Fatalf("Before linking, the center lines of the Also Tracked On row and the action row differ by %.1f px", d)
 	}
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, TotalChapters: 3, Score: 6, DisplayScore: "6"}})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
 	h.settle()
 	if d := center(footer) - center(readLabel); math.Abs(float64(d)) > 1 {
@@ -459,7 +459,7 @@ func TestTrackProgressUnknownTotalNotMarkedDone(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	// The local source has three chapters, but the tracker has TotalChapters == 0, meaning unknown. Three read chapters must not show as fully read.
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 3, TotalChapters: 0}})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
 	h.click(zh.TrackingBgmEntry())
 	h.until("edit panel open", func() bool { return h.tt.HasText(zh.TrackingTotalUnknown()) })
@@ -472,7 +472,7 @@ func TestTrackProgressUnknownTotalNotMarkedDone(t *testing.T) {
 func TestTrackPanelBangumiOnlyEndsWithSiteRating(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers[:1])
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 3, Score: 8, DisplayScore: "8"}})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("linked", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText("8.5") })
 	h.settle()
 	site, ok := h.tt.Find(zh.TrackingBangumiDetails())
@@ -505,7 +505,7 @@ func TestTrackViewSheetsCloseOnlyFromHeader(t *testing.T) {
 	h.click("虚构作品 1")
 	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3, Score: 9, DisplayScore: "9"}})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
 
 	h.until("Bangumi subject loaded", func() bool { return h.tt.HasText(zh.TrackingBangumiDetails()) })

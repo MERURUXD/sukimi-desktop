@@ -51,7 +51,7 @@ func narrowHarness(t *testing.T) *harness {
 	h.click("虚构作品 1")
 	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 24, Score: 8, DisplayScore: "8"}})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText("7.2") })
 	return h
 }
@@ -187,7 +187,7 @@ func TestDetailStackVisual(t *testing.T) {
 	h.fake.SetTrackers(fakeTrackers)
 	h.fake.SetTracks(nil)
 	h.a.loadTrackers()
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("unlinked status", func() bool { return len(h.a.mangaTracking(1).records) == 0 && len(h.a.trackingData().trackers) == 3 })
 	saveShot(t, h, "stack-1064-en-guess.png")
 	h.widen(narrowestWindow)

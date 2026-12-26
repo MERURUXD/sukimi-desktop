@@ -324,6 +324,9 @@ func (a *app) showDetail(m *manga) *detail {
 			old.cancelLoad()
 		}
 		old.cancelWorkDetail()
+		if old.m != nil && old.m.id != m.id {
+			a.cancelMangaTracking(old.m.id)
+		}
 	}
 	a.detail = d
 	a.barChapterID = 0

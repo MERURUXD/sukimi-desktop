@@ -366,7 +366,7 @@ func (a *app) settleMigration(m *migrationState, result migrationResult, dl, pro
 	if result.tracksAttempted && a.tracking != nil {
 		if t := a.tracking.mangas[m.pair.to]; t != nil {
 			t.loaded = false
-			a.loadMangaTracks(m.pair.to)
+			a.reloadMangaTracks(m.pair.to)
 		}
 	}
 	if len(result.readIDs()) > 0 {
