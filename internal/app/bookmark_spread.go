@@ -22,7 +22,9 @@ const (
 
 // bookmarkSpread is what is known about the spread a bookmarked page belongs to.
 type bookmarkSpread struct {
+	it      BookmarkGalleryItem
 	rtl     bool
+	asking  bool       // The enlarged picture waits for the comparison under way.
 	checked bool       // The pages at hand were compared once.
 	bmp     *ui.Bitmap // The joined thumbnail; nil if the page stands alone, as far as known.
 	left    bool       // The bookmarked page is the left half.
@@ -174,7 +176,7 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 		if sp != nil && sp.cancel != nil {
 			sp.cancel()
 		}
-		sp = &bookmarkSpread{rtl: rtl}
+		sp = &bookmarkSpread{it: it, rtl: rtl}
 		g.spreads[key] = sp
 	}
 	if sp.cancel != nil {
@@ -189,6 +191,7 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 	thumbs, session, conn, gen := a.ensureBookmarkThumbs(), a.sessionCtx, a.conn, a.gen
 	cached := thumbs.cachedChapterPages(key.ChapterID)
 	fetch = fetch && conn != nil && !it.ChapterMissing
+	sp.asking = done != nil
 	maxW, slots, full := 2*a.bmThumbMaxW(), g.spreadSlots, done != nil
 
 	a.bmMediaWork.Add(1)
@@ -282,7 +285,7 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 			if gen != a.gen || g != a.bookmarkGallery || g.spreads[key] != sp || sp.seq != seq {
 				return
 			}
-			sp.cancel, sp.checked = nil, true
+			sp.cancel, sp.asking, sp.checked = nil, false, true
 			if thumb != nil {
 				sp.bmp, sp.left = thumb, found.left
 				a.pairBookmark(key, true)
@@ -296,6 +299,24 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 			touch()
 		}
 	})
+}
+
+// recheckBookmarkSpreads compares the bookmarked pages beside key again, now that its original is stored. Those found
+// alone, or still being compared, may have missed it.
+func (a *app) recheckBookmarkSpreads(key bookmarkmedia.Key) {
+	g := a.bookmarkGallery
+	if g == nil {
+		return
+	}
+	for _, by := range []int{-1, 1} {
+		sp := g.spreads[bookmarkNeighbor(key, by)]
+		if sp == nil || sp.bmp != nil || sp.asking {
+			continue
+		}
+		if rtl, on := a.bookmarkJoins(sp.it.MangaID, sp.it.WorkID); on && rtl == sp.rtl {
+			a.findBookmarkSpread(sp.it, rtl, false, nil)
+		}
+	}
 }
 
 // pairBookmark notes that a page is half of a spread. The grid makes room for it on the next way in.

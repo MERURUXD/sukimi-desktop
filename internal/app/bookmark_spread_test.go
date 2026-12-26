@@ -19,9 +19,9 @@ import (
 
 // spreadBookmarks has bookmarks on page 8 of a chapter, whose pages 8 and 9 are the halves of a spread, and on pages
 // that stand alone. Spreads are joined, right to left. asked counts the images the server sent, by page of that chapter.
-func spreadBookmarks(t *testing.T) (b *bookmarkHarness, asked func(page int) int) {
+func spreadBookmarks(t *testing.T, more ...bookmarkMark) (b *bookmarkHarness, asked func(page int) int) {
 	t.Helper()
-	b = newBookmarkHarness(t, bookmarkTitles, decemberMarks())
+	b = newBookmarkHarness(t, bookmarkTitles, append(decemberMarks(), more...))
 	first, second := syntheticSplitSpreadPNG(t, 300, 430, 0, 0, true)
 	var mu sync.Mutex
 	count := map[int]int{}
@@ -140,6 +140,46 @@ func TestBookmarkZoomUnfoldsSpread(t *testing.T) {
 	b.pictures()
 	if got := b.picture(b.key(0, 4, 7)); got.W < was.W*1.8 {
 		t.Errorf("the spread is %v wide on the next visit, the page was %v", got.W, was.W)
+	}
+}
+
+// With both halves bookmarked, the one that arrives first finds no other half yet. It is compared again once that is here,
+// without leaving its place empty meanwhile.
+func TestBookmarkSpreadFindsLaterHalf(t *testing.T) {
+	for _, late := range []int{7, 8} {
+		b, _ := spreadBookmarks(t, bookmarkMark{0, 4, 8, time.Date(2026, 12, 23, 9, 0, 0, 0, time.Local)})
+		hold := make(chan struct{})
+		release := sync.OnceFunc(func() { close(hold) })
+		t.Cleanup(release)
+		base := b.image
+		b.image = func(work, ch, page int) []byte {
+			if work == 0 && ch == 4 && page == late {
+				<-hold
+			}
+			return base(work, ch, page)
+		}
+		b.openHistory()
+		b.click(zh.HistoryTabBookmarks())
+		early := b.key(0, 4, 15-late)
+		spread := func(page int) *bookmarkSpread { return b.a.bookmarkGallery.spreads[b.key(0, 4, page)] }
+		b.until("first check", func() bool {
+			b.tt.Frame()
+			sp := b.a.bookmarkGallery.spreads[early]
+			return sp != nil && sp.checked
+		})
+		if spread(early.Page).bmp != nil {
+			t.Fatal("joined with a page that has not arrived")
+		}
+		release()
+		b.until("both spreads", func() bool {
+			b.tt.Frame()
+			if !spread(early.Page).checked {
+				t.Fatal("the page left its place while it was compared again")
+			}
+			sp := spread(late)
+			return spread(early.Page).bmp != nil && sp != nil && sp.bmp != nil
+		})
+		b.pictures()
 	}
 }
 

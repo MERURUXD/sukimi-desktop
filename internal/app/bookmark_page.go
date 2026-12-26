@@ -125,6 +125,7 @@ func (a *app) bookmarkPictureLanded(key bookmarkmedia.Key, bmp *ui.Bitmap) {
 		}
 		g.sizes[key] = bitmapRatio(bmp) > 1
 	}
+	a.recheckBookmarkSpreads(key)
 	if h := a.history; h != nil && h.marks.zoom != nil && h.marks.zoom.it.Key == key {
 		a.loadBookmarkZoom(h, h.marks.zoom)
 	}
