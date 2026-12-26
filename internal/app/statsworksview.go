@@ -22,6 +22,7 @@ const (
 	rsWorkTimeW   = 92
 	rsWorkDoneW   = 64
 	rsWorkRecentW = 76
+	rsWorkGap     = 12
 	rsWorkInsetX  = 12 // Inset each row within the card; an additional 8 units inside the row leave room for its hover fill.
 	rsWorkMove    = 280 * time.Millisecond
 	rsWorksWide   = 760 // On wide layouts, show relative-length bars and the last-read column.
@@ -114,8 +115,6 @@ type rsWorkItem struct {
 	rank  int
 	frac  float32
 	timed bool
-	wide  bool
-	barW  float32
 }
 
 const (
@@ -140,6 +139,28 @@ func rsWorkBarW(cw float32) float32 {
 	return 100
 }
 
+// rsWorkCells are the widths of the columns that depend on the room. The sidebar brings them in and out by its own progress,
+// so the rows need not be made anew.
+type rsWorkCells struct{ wide, barW func() float32 }
+
+func (a *app) rsWorkCellsOf(room func() float32) rsWorkCells {
+	return rsWorkCells{
+		wide: live(func() float32 { return a.foldLerp(room(), func(w float32) float32 { return boolF(w >= rsWorksWide) }) }),
+		barW: live(func() float32 { return a.foldLerp(room(), rsWorkBarW) }),
+	}
+}
+
+// cell shows a column of the given width, as far as it is in.
+func (x rsWorkCells) cell(width func() float32, fill func()) {
+	ui.Show(func() bool { return x.wide() > 0 }, func() {
+		ui.Row().Style(style.Width(func() float32 { return width() * x.wide() }), style.NoShrink(true), style.Overflow(style.Clip), style.Opacity(x.wide),
+			// The row's gap comes in with it.
+			style.Margin(func() style.Edges { return style.Pad(0, 0, 0, (x.wide()-1)*rsWorkGap) })).Children(fill)
+	})
+}
+
+func rsWorkRecent() float32 { return rsWorkRecentW }
+
 func (a *app) rsWorksView(p *readStatsPage) {
 	c := ui.Current()
 	wp := p.works
@@ -152,19 +173,18 @@ func (a *app) rsWorksView(p *readStatsPage) {
 		if w <= 0 {
 			w = winSize.Get().Width
 		}
-		return max(w-a.pageLeft()-shelfRight, 200)
+		return max(a.pageRoom(w), 200)
 	}
+	cells := a.rsWorkCellsOf(cw)
 	items := live(func() []rsWorkItem {
-		w := cw()
-		wide := w >= rsWorksWide
 		out := []rsWorkItem{{kind: rsWorkHead}, {kind: rsWorkTools, timed: p.timed}}
 		shown := a.rsWorksShown(p)
 		if len(shown) > 0 {
-			out = append(out, rsWorkItem{kind: rsWorkCols, timed: p.timed, wide: wide, barW: rsWorkBarW(w)})
+			out = append(out, rsWorkItem{kind: rsWorkCols, timed: p.timed})
 		}
 		fracs := rsWorkFracs(shown, p.timed && wp.sort != statsByChapters)
 		for i, x := range shown {
-			out = append(out, rsWorkItem{kind: rsWorkRow, w: x, rank: i + 1, timed: p.timed, wide: wide, barW: rsWorkBarW(w), frac: fracs[i]})
+			out = append(out, rsWorkItem{kind: rsWorkRow, w: x, rank: i + 1, timed: p.timed, frac: fracs[i]})
 		}
 		return append(out, rsWorkItem{kind: rsWorkFoot})
 	})
@@ -176,9 +196,9 @@ func (a *app) rsWorksView(p *readStatsPage) {
 			case rsWorkTools:
 				a.rsWorksTools(p, it.timed)
 			case rsWorkCols:
-				a.rsWorksCols(it)
+				a.rsWorksCols(it, cells)
 			case rsWorkRow:
-				a.rsWorkRowView(p, it)
+				a.rsWorkRowView(p, it, cells)
 			default:
 				a.rsWorksFoot(p)
 			}
@@ -226,7 +246,7 @@ func (a *app) rsWorksHead(p *readStatsPage) {
 			kitIconButton(m.StatsWorksBack(), iconBack, kitButtonOpts{Tooltip: m.BrowseSourceBackShortcut(backKeyName)}).
 				Style(style.NoShrink(true)).OnClick(act(a.closeStatsWorks))
 			// Match the title alone. With the summary in the box, the short entry label would stretch to the width of both.
-			ui.Text(m.StatsWorks()).Style(rsWorksLink(p, wp.origin), style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.NoShrink(true))
+			ui.Text(m.StatsWorks()).Style(a.rsWorksLink(p, wp.origin), style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.NoShrink(true))
 			ui.Text(live(func() string { return a.rsWorksSummary(m, p) })).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted),
 				style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Margin(6, 0, 0, 0))
 		})
@@ -280,13 +300,16 @@ func (a *app) rsWorksTools(p *readStatsPage, timed bool) {
 			k.all, k.filter = p.rng == readstats.All, wp.filter
 			return k
 		}), func(k chips) {
-			ui.Row().Role(ui.RoleGroup).Label(m.StatsWorksFilter()).Style(style.Gap(6), style.Wrap(true), style.Shrink(1), style.MinWidth(0)).Children(func() {
+			rsWrapBox(func() ui.Element {
+				return ui.Row().Role(ui.RoleGroup).Label(m.StatsWorksFilter()).Style(style.Gap(6), style.Wrap(true), style.NoShrink(true))
+			}, func() {
 				for i, label := range labels {
 					// Keep All and the selected filter available. Hide other empty filters and omit newly started in the all-time view.
 					if i != statsShowAll && i != k.filter && (k.n[i] == 0 || i == statsShowNew && k.all) {
 						continue
 					}
 					filterChip(label, chipIs(i == k.filter), chipOpts{Count: strconv.Itoa(k.n[i])}).Key("works-filter-" + strconv.Itoa(i)).
+						Style(ui.Animate(&ui.Transition{Animation: contSwapAnim, Position: true})).
 						OnClick(act(func() {
 							if wp.filter != i {
 								a.rsWorksMove(p)
@@ -316,6 +339,31 @@ func (a *app) rsWorksTools(p *readStatsPage, timed bool) {
 	})
 }
 
+// rsWrapBox holds a wrapping row. As a width that changes gives it more or fewer lines, its height glides, so that what is
+// below does not jump. A Height transition would do so too, but keeps the row's items from gliding to their new lines.
+func rsWrapBox(row func() ui.Element, items func()) {
+	box := ui.Column().Style(style.Shrink(1), style.MinWidth(0))
+	box.Children(func() {
+		r := row()
+		size := r.Size()
+		h := ui.NewAnimated(0, contSwapAnim)
+		ui.Watch(func() float32 { return size.Get().Height }, func(now, was float32) {
+			if was <= 0 {
+				h.Jump(now)
+				return
+			}
+			h.Set(now)
+		})
+		box.Style(style.Dynamic(func() style.Attr {
+			if v := h.Get(); v > 0 {
+				return style.Height(v)
+			}
+			return style.Of()
+		}))
+		r.Children(items)
+	})
+}
+
 func indexOf(xs []int, v int) int {
 	for i, x := range xs {
 		if x == v {
@@ -325,7 +373,7 @@ func indexOf(xs []int, v int) int {
 	return -1
 }
 
-func (a *app) rsWorksCols(it rsWorkItem) {
+func (a *app) rsWorksCols(it rsWorkItem, cells rsWorkCells) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	muted := func(text string, w float32) {
@@ -335,26 +383,24 @@ func (a *app) rsWorksCols(it rsWorkItem) {
 		}
 	}
 	ui.Box().Style(a.rsWorksCard(), style.Padding(0, rsWorkInsetX)).Children(func() {
-		ui.Row().IgnoreInput(true).Style(style.Height(26), style.Gap(12), style.Align(style.Center), style.Padding(0, 8),
+		ui.Row().IgnoreInput(true).Style(style.Height(26), style.Gap(rsWorkGap), style.Align(style.Center), style.Padding(0, 8),
 			style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border)).Children(func() {
 			muted("#", rsWorkRankW)
 			ui.Text(m.StatsColWork()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1),
 				style.Margin(0, 0, 0, rsWorkCoverW+12))
-			if it.wide {
-				ui.Text(m.StatsColShare()).Style(style.Width(it.barW), style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
-			}
+			cells.cell(cells.barW, func() {
+				ui.Text(m.StatsColShare()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+			})
 			if it.timed {
 				muted(m.StatsMetricTime(), rsWorkTimeW)
 			}
 			muted(m.StatsFigChapters(), rsWorkDoneW)
-			if it.wide {
-				muted(m.StatsColRecent(), rsWorkRecentW)
-			}
+			cells.cell(rsWorkRecent, func() { muted(m.StatsColRecent(), rsWorkRecentW) })
 		})
 	})
 }
 
-func (a *app) rsWorkRowView(p *readStatsPage, it rsWorkItem) {
+func (a *app) rsWorkRowView(p *readStatsPage, it rsWorkItem, cells rsWorkCells) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ink := statsColors(ui.Untrack(c.Theme))
@@ -378,7 +424,7 @@ func (a *app) rsWorkRowView(p *readStatsPage, it rsWorkItem) {
 	ui.Box().Style(a.rsWorksCard(), style.Padding(1, rsWorkInsetX)).Children(func() {
 		slot := "work:" + strconv.FormatInt(w.key, 10)
 		row := ui.ButtonBase().Key(slot).Label(spoken).Style(
-			style.Height(rsWorkRowH), style.Gap(12), style.Align(style.Center), style.Radius(12), style.Padding(0, 8),
+			style.Height(rsWorkRowH), style.Gap(rsWorkGap), style.Align(style.Center), style.Radius(12), style.Padding(0, 8),
 			style.Hover(style.Background(rowHover)),
 			ui.LivePose(func() style.Transform { return style.Transform{Y: dy()} }), ui.LiveOpacity(op),
 		)
@@ -399,14 +445,14 @@ func (a *app) rsWorkRowView(p *readStatsPage, it rsWorkItem) {
 					ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
 				}
 			})
-			if it.wide {
-				ui.Box().Style(style.Width(it.barW), style.Height(4), style.Radius(2), style.Background(ink.track), style.NoShrink(true)).
+			cells.cell(cells.barW, func() {
+				ui.Box().Style(style.Grow(1), style.Height(4), style.Radius(2), style.Background(ink.track)).
 					Draw(func(pt *ui.Painter, r ui.Rect) {
 						if it.frac > 0 {
 							pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: max(r.H, r.W*it.frac), H: r.H}, ink.soft, 2)
 						}
 					})
-			}
+			})
 			cell := func(text string, width float32, col style.Color) {
 				ui.Text(text).Style(style.Width(width), style.TextAlign(style.End), style.FontSize(fontBody), style.TextColor(col),
 					style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
@@ -419,10 +465,10 @@ func (a *app) rsWorkRowView(p *readStatsPage, it rsWorkItem) {
 				cell(timeText, rsWorkTimeW, col)
 			}
 			cell(done, rsWorkDoneW, style.Palette.Text)
-			if it.wide {
+			cells.cell(rsWorkRecent, func() {
 				ui.Text(a.rsDate(m, w.last)).Style(style.Width(rsWorkRecentW), style.TextAlign(style.End), style.FontSize(fontSmall),
 					style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
-			}
+			})
 		})
 	})
 }

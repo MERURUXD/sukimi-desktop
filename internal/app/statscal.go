@@ -431,12 +431,15 @@ func rsCalYear(per readstats.Period) int {
 	return -1
 }
 
-func (a *app) rsCalendar(p *readStatsPage, calW float32, side bool) ui.Element {
+func (a *app) rsCalendar(p *readStatsPage, calW func() float32, side bool) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ink := statsColors(ui.Untrack(c.Theme))
 	per := p.period
-	card := rsCard("stats-calendar").Style(style.Width(calW + 2*rsCardPadX))
+	card := a.rsGlide(p, "calendar", rsCard("stats-calendar"))
+	if side {
+		card.Style(style.Width(rsCalW + 2*rsCardPadX))
+	}
 	var title, note string
 	switch per.Range {
 	case readstats.Week, readstats.Month:
@@ -461,7 +464,6 @@ func (a *app) rsCalendar(p *readStatsPage, calW float32, side bool) ui.Element {
 	card.Role(ui.RoleGroup).Label(m.StatsCalendar()).Children(func() {
 		rsCardHead(title, "", nil)
 		a.rsCalBoard(m, p, calW, side, ink, strings.TrimSpace(title+" "+note))
-		ui.Spacer()
 		ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Height(16)).Children(func() {
 			ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true), style.Grow(1), style.MinWidth(0), style.Margin(0, 8, 0, 0))
 			ui.Text(m.HomeStatsLess()).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.Margin(0, 2, 0, 0), style.NoShrink(true))
@@ -613,33 +615,58 @@ func (a *app) rsCalChain(m locales.Messages, p *readStatsPage, g rsCalGeo, mons 
 	return ch
 }
 
+// rsCalScene is what the board shows at one width.
+type rsCalScene struct {
+	w      float32
+	g      rsCalGeo
+	ch     []rsCalLevel
+	steady []rsCalEl
+	keys   []string
+}
+
 // rsCalBoard moves cells by identity during a range change, slides different calendar pages, and reveals cells left to right on entry.
-func (a *app) rsCalBoard(m locales.Messages, p *readStatsPage, calW float32, side bool, ink statsInk, aria string) {
+func (a *app) rsCalBoard(m locales.Messages, p *readStatsPage, calW func() float32, side bool, ink statsInk, aria string) {
 	now := ui.Current().Now()
 	all := readstats.Current(readstats.All, a.now, p.book.First())
-	g := rsCalGeom(calW, all.Start.Year(), all.End.Year()-all.Start.Year())
+	geom := func(w float32) rsCalGeo { return rsCalGeom(w, all.Start.Year(), all.End.Year()-all.Start.Year()) }
 	loc := a.now.Location()
-	mons := a.rsCalMonthsOf(p, g)
-	ch := a.rsCalChain(m, p, g, mons, ink, now)
-	mo := ch[0].mo
-	Lb := ch[0].Lb
-	height := func(t time.Time) float32 {
-		if side {
-			return g.fixH()
+	mons := a.rsCalMonthsOf(p, geom(rsCalW))
+	mo := p.motion
+	// The sidebar changes the width in each frame. The height needs the scene too, for the width it goes to.
+	scenes := [2]*rsCalScene{}
+	scene := func(slot int, w float32) *rsCalScene {
+		if s := scenes[slot]; s != nil && s.w == w {
+			return s
 		}
-		return rsCalHeight(ch, 0, t)
+		if s := scenes[1-slot]; s != nil && s.w == w {
+			scenes[slot] = s
+			return s
+		}
+		s := &rsCalScene{w: w, g: geom(w)}
+		s.ch = a.rsCalChain(m, p, s.g, mons, ink, now)
+		s.steady = rsCalSteady(s.ch[0].Lb, &s.keys)
+		scenes[slot] = s
+		return s
 	}
-	var hStyle style.Attr
-	if side || !now.Before(p.busy) {
-		hStyle = style.Height(height(now))
-	} else {
-		hStyle = style.Height(func() float32 { return height(p.rsTime()) })
+	height := func() float32 {
+		if side {
+			return geom(rsCalW).fixH()
+		}
+		return rsCalHeight(scene(0, max(calW(), 1)).ch, 0, p.rsTime())
 	}
-	box := ui.Box().Key("board").Style(style.Width(calW), hStyle).Role(ui.RoleImage).Label(aria)
-	var keys []string
-	steady := rsCalSteady(Lb, &keys)
+	// The board takes the card's height as that glides.
+	box := ui.Box().Key("board").Style(style.Width(style.Fill), style.Basis(height), style.Grow(1), style.MinHeight(0), style.Margin(0, 0, 14, 0)).
+		Role(ui.RoleImage).Label(aria)
+	size := box.Size()
+	shown := func() *rsCalScene {
+		w := size.Get().Width
+		if w <= 0 {
+			w = max(calW(), 1)
+		}
+		return scene(1, w)
+	}
 	hv := ui.NewSignal(-1)
-	box.OnPointerMove(func(px, py float32) { hv.Set(rsCalHit(steady, px, py)) })
+	box.OnPointerMove(func(px, py float32) { hv.Set(rsCalHit(ui.Untrack(shown).steady, px, py)) })
 	box.OnHover(func(in bool) {
 		if !in {
 			hv.Set(-1)
@@ -648,7 +675,7 @@ func (a *app) rsCalBoard(m locales.Messages, p *readStatsPage, calW float32, sid
 	ui.Watch(hv.Get, func(_, _ int) { box.Repaint() })
 	box.Draw(func(pt *ui.Painter, r ui.Rect) {
 		t := pt.Now()
-		els, settled := rsCalFrame(ch, 0, t, calW)
+		els, settled := rsCalFrame(scene(1, max(r.W, 1)).ch, 0, t, r.W)
 		hot := -1
 		if settled && !p.rsMovingAt(t) {
 			hot = hv.Peek()
@@ -670,7 +697,7 @@ func (a *app) rsCalBoard(m locales.Messages, p *readStatsPage, calW float32, sid
 				return last
 			}
 			rsTip(func() string {
-				key := keys[at()]
+				key := shown().keys[at()]
 				var b readstats.Bucket
 				if key[0] == 'd' {
 					d, err := time.ParseInLocation("20060102", key[1:], loc)
@@ -683,9 +710,9 @@ func (a *app) rsCalBoard(m locales.Messages, p *readStatsPage, calW float32, sid
 				}
 				return rsBucketDate(m, b) + " · " + rsBucketDetail(m, b, -1)
 			}, func() float32 {
-				e := steady[at()]
+				e := shown().steady[at()]
 				return e.x + e.w/2
-			}, func() float32 { return steady[at()].y }, func() float32 { return calW })
+			}, func() float32 { return shown().steady[at()].y }, func() float32 { return size.Get().Width })
 		})
 	})
 }

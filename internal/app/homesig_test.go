@@ -123,7 +123,7 @@ func TestHomeCardsHaveSignatures(t *testing.T) {
 		if editing {
 			p = &homePage{editing: true}
 		}
-		cards, _ := h.a.homeCards(p, 1200)
+		cards, _, _ := h.a.homeCards(p, 1200)
 		if len(cards) != len(homeModules) {
 			t.Fatalf("laid out %d cards, want %d", len(cards), len(homeModules))
 		}
@@ -275,7 +275,7 @@ func TestHomeShelfCardFollowsShelf(t *testing.T) {
 	if !w.tt.HasText(zh.HomeShelfAll("快看完")) || w.tt.HasText(zh.HomeShelfAll("快追平")) {
 		t.Errorf("the card kept the old shelf name: %q", w.tt.Texts())
 	}
-	cards, _ := w.a.homeCards(w.a.homePage, 1200)
+	cards, _, _ := w.a.homeCards(w.a.homePage, 1200)
 	for _, k := range cards {
 		if k.block.sig == nil {
 			t.Errorf("card %s has no signature", k.mod.id)

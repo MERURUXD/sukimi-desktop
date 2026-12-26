@@ -190,7 +190,7 @@ func homeLibraryApp(works int) *app {
 func TestHomeCardsDoNotAllocatePerWork(t *testing.T) {
 	allocs := func(works int) float64 {
 		a, p := homeLibraryApp(works), &homePage{seed: "s"}
-		cards, _ := a.homeCards(p, 1200)
+		cards, _, _ := a.homeCards(p, 1200)
 		shown := map[string]bool{}
 		for _, k := range cards {
 			shown[k.mod.id] = true

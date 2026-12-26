@@ -358,7 +358,9 @@ type coverMoves struct {
 	cameAt time.Time
 	tiles  map[int]ui.Element // The covers on screen.
 	gone   []*goneCover
-	tileW  float32
+	room   float32 // The width of the grid.
+	cols   int
+	open   bool // Whether that is beside an open sidebar.
 }
 
 // goneCover fades out where it was, over the covers closing the gap.
@@ -407,13 +409,30 @@ func coverIDs(list []*manga) map[int]bool {
 	return out
 }
 
-// resizeCovers stops covers from sliding when a new tile width lays them out again.
-func (a *app) resizeCovers(tileW float32) {
-	if a.coverMoves.tileW != tileW {
-		a.coverMoves.tileW = tileW
-		a.coverMoves.gone = nil
-		a.coverMoves.came = nil
-		a.coverMoves.gen++
+// resizeCovers is called with the width of the grid and its number of columns. A resized window lays its covers out again
+// at once. Beside a moving sidebar they glide, and those it makes room for fade in.
+func (a *app) resizeCovers(room float32, cols int) {
+	v := &a.coverMoves
+	if v.room == room && v.cols == cols {
+		return
+	}
+	turned := v.room > 0 && v.open != a.sideOpen()
+	dealt := v.cols != cols
+	v.room, v.cols, v.open = room, cols, a.sideOpen()
+	v.gone, v.came = nil, nil
+	switch {
+	case !dealt:
+		// The tiles stay and only change their size. A new generation would reach them late, and part them from those of
+		// the next change.
+	case !turned || a.reduceMotion:
+		v.gen++
+	default:
+		v.came, v.cameAt = map[int]bool{}, a.now
+		for _, m := range a.visible {
+			if _, ok := v.tiles[m.id]; !ok {
+				v.came[m.id] = true
+			}
+		}
 	}
 }
 
@@ -434,8 +453,12 @@ func (a *app) slideCover(tile, cover ui.Element, m *manga) {
 		tile.Style(style.Enter(style.Opacity(0), style.Scale(coverSmall)))
 	}
 	gen := live(func() int { return v.gen })
+	motion := ui.Animation{Spring: coverMoveSpring}
+	if a.sideMoving() {
+		motion = sideFold
+	}
 	tile.Style(style.Dynamic(func() style.Attr {
-		return ui.Animate(&ui.Transition{Match: tileMark{m.id, gen()}, Opacity: comes, Pose: comes, Animation: ui.Animation{Spring: coverMoveSpring}})
+		return ui.Animate(&ui.Transition{Match: tileMark{m.id, gen()}, Opacity: comes, Pose: comes, Animation: motion})
 	}))
 }
 

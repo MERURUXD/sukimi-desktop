@@ -25,6 +25,18 @@ const (
 	contThree                   // Large cover with the remaining works shown as upright spines.
 )
 
+// contForm has the ticket crossfade: its perforated edge belongs to one width.
+func (a *app) contForm(p *homePage, w float32) homeForm {
+	if a.homeStyleOf("continue", contStyles) == "ticket" {
+		return formOf(true, "ticket", ticketTierFor(w))
+	}
+	tier, thumbs := contTierFor(w), 0
+	if others := len(p.reads) - 1; tier == contTwo && others > 0 {
+		thumbs = min(others, contShelfMaxThumbs(plainGeoFor(w, tier, others).infoW, a.messages(), 1))
+	}
+	return formOf(false, tier, " ", thumbs)
+}
+
 func contTierFor(w float32) contTier {
 	switch {
 	case w >= 1000:
@@ -211,8 +223,16 @@ func plainGeoFor(w float32, tier contTier, others int) plainGeo {
 
 func (a *app) contCard(p *homePage, w float32) {
 	c := ui.Current()
-	covers := &contCovers{}
+	gliding := a.homeGliding(p, "continue")
+	if p.contCovers == nil || !gliding {
+		p.contCovers = &contCovers{}
+	}
+	covers := p.contCovers
+	covers.gliding = func() bool { return a.homeGliding(p, "continue") }
 	tier := contTierFor(w)
+	// Only the compact card's heading looks different.
+	covers.refit = gliding && (tier == contCompact) != (covers.tier == contCompact)
+	covers.tier = tier
 	others := max(len(p.reads)-1, 0)
 	g := plainGeoFor(w, tier, others)
 	card := ui.Column().Key("contCard").Style(style.Grow(1), style.Radius(chromeR), style.Overflow(style.Clip), style.Background(homeCardColor(ui.Untrack(c.Theme))))
@@ -232,7 +252,7 @@ func (a *app) contCard(p *homePage, w float32) {
 		if tier == contThree && others > 0 {
 			swapped(func(r homeRead, m *manga) {
 				a.contInfo(covers, p, r, m, g, tier)
-				a.contShelfHead(p, g)
+				covers.appear(a.contShelfHead(p, g))
 			})
 			a.contDeck(covers, p, g)
 			return
@@ -320,18 +340,30 @@ func contAuraColors(m *manga, t *ui.Theme) (style.Color, style.Color) {
 	return c1, c2
 }
 
+// contGlow is where the glow behind the cover shows, in the card's units.
+type contGlow struct{ x, y, r1, r2 float32 }
+
+func (g contGlow) to(b contGlow, k float32) contGlow {
+	return contGlow{lerp(g.x, b.x, k), lerp(g.y, b.y, k), lerp(g.r1, b.r1, k), lerp(g.r2, b.r2, k)}
+}
+
 // contAura keeps the cover-tinted glow behind the cover and away from the left-hand text.
 func (a *app) contAura(p *homePage, m *manga, w float32, cov coverFrame, tier contTier) {
 	c := ui.Current()
 	bg := ui.Box().Key("contAura").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.ZIndex(-1)).IgnoreInput(true)
 	t1, t2 := contAuraColors(m, ui.Untrack(c.Theme))
 	a1, a2 := p.contColor(contShadeAuraA, t1), p.contColor(contShadeAuraB, t2)
-	cx := (cov.x + cov.w/2) / max(w, 1)
-	cy := (cov.y + cov.h/2) / home.CardH
-	r1, r2 := float32(340), float32(260)
+	at := contGlow{cov.x + cov.w/2, cov.y + cov.h/2, 340, 260}
 	if tier == contCompact {
-		r1, r2 = 210, 160
+		at.r1, at.r2 = 210, 160
 	}
+	from, k := at, ui.NewAnimated(1, sideFold)
+	if a.homeGliding(p, "continue") && p.contGlow.r1 > 0 {
+		from = p.contGlow
+		k.Jump(0)
+		k.Set(1)
+	}
+	ui.Watch(k.Get, func(float32, float32) { bg.Repaint() })
 	glow := func(pt *ui.Painter, r ui.Rect, at ui.Point, radius float32, col style.Color) {
 		pt.FillRadialGradient(r, ui.RadialGradient{
 			Center: at, Radius: radius, Oklab: true,
@@ -339,8 +371,11 @@ func (a *app) contAura(p *homePage, m *manga, w float32, cov coverFrame, tier co
 		}, 0)
 	}
 	bg.Draw(func(pt *ui.Painter, r ui.Rect) {
-		glow(pt, r, ui.Point{X: cx, Y: cy}, r1, ui.Untrack(a1))
-		glow(pt, r, ui.Point{X: min(cx+0.12, 0.96), Y: min(cy+0.14, 0.92)}, r2, ui.Untrack(a2))
+		g := from.to(at, k.Peek())
+		p.contGlow = g
+		cx, cy := g.x/max(r.W, 1), g.y/max(r.H, 1)
+		glow(pt, r, ui.Point{X: cx, Y: cy}, g.r1, ui.Untrack(a1))
+		glow(pt, r, ui.Point{X: min(cx+0.12, 0.96), Y: min(cy+0.14, 0.92)}, g.r2, ui.Untrack(a2))
 	})
 	repaint := func(style.Color, style.Color) { bg.Repaint() }
 	ui.Watch(a1, repaint)
@@ -377,10 +412,33 @@ func (a *app) contBackdrop(m *manga, w, coverX float32, veil ui.LinearGradient) 
 type coverFrame struct{ x, y, w, h, r, inset float32 }
 
 // Scope matches to a single card build. A resize rebuilds the card, so only
-// switching works within it can move a thumbnail to the lead position.
+// switching works within it can move a thumbnail to the lead position, and the
+// sidebar taking the card to another form, which hands them on.
 type contCovers struct {
-	lead   ui.Element
-	radius float32
+	lead    ui.Element
+	radius  float32
+	gliding func() bool
+	tier    contTier
+	refit   bool    // The card comes from, or goes to, the compact form.
+	infoW   float32 // The width the text beside the cover shows with, or 0.
+}
+
+// handed reports whether the card is taking over from its other form.
+func (covers *contCovers) handed() bool { return covers.gliding != nil && covers.gliding() }
+
+// motion is how the parts of the card move: with the sidebar if it brought them here.
+func (covers *contCovers) motion(rest ui.Animation) ui.Animation {
+	if covers.handed() {
+		return sideFold
+	}
+	return rest
+}
+
+// appear fades in what the card's other form does not have.
+func (covers *contCovers) appear(e ui.Element) {
+	if covers.handed() {
+		fadeIn(e, sideFold)
+	}
 }
 
 type contMatch struct {
@@ -388,10 +446,23 @@ type contMatch struct {
 	id   int
 }
 
+// contPart is a part of the card that the next form has too.
+type contPart struct {
+	card *contCovers
+	name string
+	id   int
+}
+
+// moves takes a part of the card to its place in the next form.
+func (covers *contCovers) moves(part string, m *manga) style.Attr {
+	// Naming nothing would animate all that paints, so name what no part uses.
+	return ui.Animate(&ui.Transition{Match: contPart{covers, part, m.id}, ClipInset: true, Animation: sideFold})
+}
+
 func (covers *contCovers) art(id int, radius float32) ui.Element {
 	box := ui.Box().IgnoreInput(true).Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(radius), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
 	if !kitPrefs().ReduceMotion {
-		box.Style(ui.Animate(&ui.Transition{Match: contMatch{covers, id}, Position: true, Size: true, ScaleContent: true, Animation: webSpring(380*time.Millisecond, 0.06)}))
+		box.Style(ui.Animate(&ui.Transition{Match: contMatch{covers, id}, Position: true, Size: true, ScaleContent: true, Animation: covers.motion(webSpring(380*time.Millisecond, 0.06))}))
 	}
 	return box
 }
@@ -442,13 +513,26 @@ func (a *app) contCover(covers *contCovers, m *manga, f coverFrame) {
 func (a *app) contInfo(covers *contCovers, p *homePage, r homeRead, m *manga, g plainGeo, tier contTier) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
+	// What is at the end of the line stays beside the cover as that moves.
+	infoW := func() float32 { return g.infoW }
+	if from := covers.infoW; from > 0 && covers.handed() {
+		k := ui.NewAnimated(0, sideFold)
+		k.Set(1)
+		infoW = func() float32 {
+			covers.infoW = lerp(from, g.infoW, k.Get())
+			return covers.infoW
+		}
+	}
+	covers.infoW = ui.Untrack(infoW)
 	ui.Column().Style(style.Position(style.Absolute), style.Left(g.pad), style.Top(g.pad), style.Bottom(g.pad), style.Width(g.infoW), style.Justify(style.SpaceBetween)).Children(func() {
 		head := ui.Column().Key("contHead:" + strconv.Itoa(m.id)).Style(style.MinWidth(0))
-		if !ui.Untrack(c.Preferences).ReduceMotion {
+		if covers.refit {
+			fadeIn(head, contSwapAnim)
+		} else if !ui.Untrack(c.Preferences).ReduceMotion {
 			head.Style(style.Enter(style.Y(6), style.Opacity(0)), ui.Animate(&ui.Transition{Animation: contSwapAnim, Pose: true, Opacity: true, ExitDuration: -1}))
 		}
 		head.Children(func() {
-			ui.Row().Style(style.Gap(8), style.Align(style.Baseline)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Baseline), style.Width(infoW)).Children(func() {
 				eyebrow(msgs.HomeContinueRead(homeAgo(msgs, r.at, a.now.Unix())))
 				ui.Spacer()
 				ui.Text(msgs.HomeUnreadChapters(r.unread)).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
@@ -458,15 +542,19 @@ func (a *app) contInfo(covers *contCovers, p *homePage, r homeRead, m *manga, g 
 				ui.Text(meta).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Margin(6, 0, 0, 0))
 			}
 		})
-		a.contBookmark(p, r, m, false)
-		ui.Row().Style(style.Gap(10), style.Align(style.End)).Children(func() {
-			a.contButtons(covers, p, r, m, false)
-			if tier == contTwo && len(p.reads) > 1 {
+		// The spines' form has all this at the same places. The compact one does not, so there it moves.
+		mark := a.contBookmark(p, r, m, false)
+		buttons := ui.Row().Style(style.Gap(10), style.Align(style.End)).Children(func() { a.contButtons(covers, p, r, m, false) })
+		if tier == contTwo {
+			mark.Style(covers.moves("bookmark", m))
+			buttons.Style(covers.moves("buttons", m))
+			if len(p.reads) > 1 {
 				if maxThumbs := contShelfMaxThumbs(g.infoW, msgs, ui.Untrack(c.Preferences).TextScale); maxThumbs > 0 {
-					a.contShelfRow(covers, p, maxThumbs)
+					// Out of the flow: taller than the buttons, it would push the bookmark up.
+					a.contShelfRow(covers, p, maxThumbs).Style(style.Position(style.Absolute), style.Right(0), style.Bottom(0))
 				}
 			}
-		})
+		}
 	})
 }
 
@@ -475,9 +563,12 @@ func (a *app) contCompact(covers *contCovers, p *homePage, r homeRead, m *manga,
 	msgs := locales.In(c.Locale())
 	ui.Column().Style(style.Grow(1), style.Padding(homeCardPad), style.Justify(style.SpaceBetween), style.MinWidth(0)).Children(func() {
 		head := ui.Column().Key("contHead:"+strconv.Itoa(m.id)).Style(style.Height(contSmallCoverH), style.Padding(0, contSmallCoverW+16, 0, 0), style.MinWidth(0))
-		if !ui.Untrack(c.Preferences).ReduceMotion {
+		if covers.refit {
+			fadeIn(head, contSwapAnim)
+		} else if !ui.Untrack(c.Preferences).ReduceMotion {
 			head.Style(style.Enter(style.Y(6), style.Opacity(0)), ui.Animate(&ui.Transition{Animation: contSwapAnim, Pose: true, Opacity: true, ExitDuration: -1}))
 		}
+		covers.infoW = 0
 		head.Children(func() {
 			eyebrow(msgs.HomeContinueRead(homeAgo(msgs, r.at, a.now.Unix()))).Style(style.Margin(2, 0, 0, 0))
 			ui.Text(m.title).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.MaxLines(2), style.MinWidth(0), style.Margin(6, 0, 0, 0))
@@ -487,9 +578,11 @@ func (a *app) contCompact(covers *contCovers, p *homePage, r homeRead, m *manga,
 			ui.Box().Style(style.Grow(1))
 			ui.Text(msgs.HomeUnreadChapters(r.unread)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
 		})
-		a.contBookmark(p, r, m, true)
+		a.contBookmark(p, r, m, true).Style(covers.moves("bookmark", m))
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-			a.contButtons(covers, p, r, m, w < contCompactTightW)
+			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true), covers.moves("buttons", m)).Children(func() {
+				a.contButtons(covers, p, r, m, w < contCompactTightW)
+			})
 			if len(p.reads) > 1 {
 				a.contMinis(covers, p)
 			}
@@ -712,13 +805,13 @@ func contShelfMaxThumbs(infoW float32, msgs locales.Messages, textScale float32)
 }
 
 // contShelfRow places recognizable covers beside the button in the two-column layout. An unread dot and a hover title supplement each cover.
-func (a *app) contShelfRow(covers *contCovers, p *homePage, maxThumbs int) {
+func (a *app) contShelfRow(covers *contCovers, p *homePage, maxThumbs int) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	cur := p.cur % len(p.reads)
-	ui.Column().Style(style.Grow(1), style.Gap(6), style.Align(style.End), style.MinWidth(0)).Label(msgs.HomeAlsoReading()).Children(func() {
-		ui.Text(msgs.HomeAlsoReading()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+	return ui.Column().Style(style.Gap(6), style.Align(style.End), style.MinWidth(0)).Label(msgs.HomeAlsoReading()).Children(func() {
+		covers.appear(ui.Text(msgs.HomeAlsoReading()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)))
 		ui.Row().Style(style.Gap(contThumbGap)).Children(func() {
 			shown := 0
 			for i, x := range p.reads {
@@ -746,12 +839,16 @@ func (a *app) contShelfRow(covers *contCovers, p *homePage, maxThumbs int) {
 					b.Children(func() { a.contMovingThumb(covers, m) })
 					b.OnClick(act(func() { p.cur = i }))
 					if x.unread > 0 {
-						ui.Box().Style(
+						dot := ui.Box().Style(
 							style.Position(style.Absolute), style.Top(-4), style.Right(-4), style.Width(12), style.Height(12), style.Radius(6),
 							style.Background(homeCardColor(t)), style.Align(style.Center), style.Justify(style.Center),
 						).IgnoreInput(true).Children(func() {
 							ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(style.Palette.Text))
 						})
+						if covers.handed() {
+							// It sits still where the cover is only going.
+							fadeIn(dot, ui.Animation{Duration: 200 * time.Millisecond, Delay: 360 * time.Millisecond, Ease: flightEase})
+						}
 					}
 				})
 			}
@@ -806,11 +903,11 @@ func contSpineRects(g plainGeo, otherIDs []int, hoverID int) map[int]ui.Rect {
 	return out
 }
 
-func (a *app) contShelfHead(p *homePage, g plainGeo) {
+func (a *app) contShelfHead(p *homePage, g plainGeo) ui.Element {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	at := p.cur % len(p.reads)
-	ui.Row().Style(style.Position(style.Absolute), style.Left(g.shelfX), style.Top(g.pad), style.Width(g.shelfW), style.Align(style.Baseline)).Label(msgs.HomeAlsoReading()).Children(func() {
+	return ui.Row().Style(style.Position(style.Absolute), style.Left(g.shelfX), style.Top(g.pad), style.Width(g.shelfW), style.Align(style.Baseline)).Label(msgs.HomeAlsoReading()).Children(func() {
 		eyebrow(msgs.HomeAlsoReading())
 		ui.Spacer()
 		ui.Text(strconv.Itoa(at+1)+" / "+strconv.Itoa(len(p.reads))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
@@ -882,7 +979,12 @@ func (a *app) contDeck(covers *contCovers, p *homePage, g plainGeo) {
 			style.Hover(style.Y(-4)),
 		)
 		if motion {
-			item.Style(ui.Animate(&ui.Transition{Animation: contDeckSpring, Position: true, Size: true, Pose: true, Opacity: true}))
+			item.Style(style.Dynamic(func() style.Attr {
+				if a.sidePose != nil {
+					a.sidePose.Get()
+				}
+				return ui.Animate(&ui.Transition{Match: contMatch{covers, m.id}, Animation: covers.motion(contDeckSpring), Position: true, Size: true, Pose: true, Opacity: true})
+			}))
 		}
 		item.OnHover(func(in bool) {
 			hov.Set(in)

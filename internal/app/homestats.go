@@ -287,7 +287,8 @@ func (a *app) statsBlock(p *homePage, w float32) (homeBlock, bool) {
 			ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() { a.statsError(p) })
 		}}, true
 	}
-	b := homeBlock{meta: meta, sig: func() string { return a.statsSig(p, w) }, body: func() { a.statsView(p, w) }}
+	room := a.statsRoomOf(p, w)
+	b := homeBlock{meta: meta, sig: func() string { return a.statsSig(p, room) }, body: func() { a.statsView(p, room) }}
 	if st.err != nil {
 		b.action = func() { a.statsError(p) }
 	}
@@ -295,11 +296,11 @@ func (a *app) statsBlock(p *homePage, w float32) (homeBlock, bool) {
 }
 
 // statsSig covers the works shown at rest. The heatmap's tooltip looks its works up when it opens.
-func (a *app) statsSig(p *homePage, w float32) string {
+func (a *app) statsSig(p *homePage, room statsRoom) string {
 	st := &p.stats
 	s := a.homeStatsSum(p)
 	var g homeSig
-	g.add(w, st.sumRev, st.enterAt)
+	g.add(room, st.sumRev, st.enterAt)
 	if st.err != nil {
 		g.add(homeStatsErrorMessage(a.messages(), st.err))
 	}
@@ -307,7 +308,7 @@ func (a *app) statsSig(p *homePage, w float32) string {
 	for _, m := range works {
 		g.manga(m)
 	}
-	if statsSide(w) {
+	if statsSide(max(room.to, room.other)) {
 		works, _, _ := a.statTopWorks(s)
 		for _, m := range works {
 			g.manga(m)
@@ -423,7 +424,26 @@ func watchRoll(roll func() float32, box ui.Element) {
 	}
 }
 
-func (a *app) statsView(p *homePage, w float32) {
+// statsRoom is the room of the card's content. As the sidebar moves, what depends on the room by steps lies between
+// what it is at either end, as the room itself does.
+type statsRoom struct{ w, to, other float32 }
+
+func (a *app) statsRoomOf(p *homePage, w float32) statsRoom {
+	if e := p.statsEnds; e[0] > 0 && a.sideMoving() {
+		return statsRoom{w, e[0], e[1]}
+	}
+	return statsRoom{w, w, w}
+}
+
+func (x statsRoom) mix(f func(w float32) float32) float32 {
+	to, other := f(x.to), f(x.other)
+	if x.to == x.other {
+		return to
+	}
+	return lerp(to, other, clamp01((x.w-x.to)/(x.other-x.to)))
+}
+
+func (a *app) statsView(p *homePage, room statsRoom) {
 	c := ui.Current()
 	at := p.stats.enterAt
 	roll := ui.NewSignal(statsRoll(c, at))
@@ -434,15 +454,17 @@ func (a *app) statsView(p *homePage, w float32) {
 			return v < 1
 		})
 	}
-	a.statsBody(p, w, roll.Get)
+	a.statsBody(p, room, roll.Get)
 }
 
-func (a *app) statsBody(p *homePage, w float32, roll func() float32) {
+func (a *app) statsBody(p *homePage, room statsRoom, roll func() float32) {
 	c := ui.Current()
 	s := a.homeStatsSum(p)
 	ink := statsColors(ui.Untrack(c.Theme))
 	m := locales.In(c.Locale())
-	weeks := heatWeeks(w)
+	weeks := heatWeeks(room.to)
+	heatW := room.mix(func(w float32) float32 { return heatWidth(heatWeeks(w)) })
+	side := room.mix(func(w float32) float32 { return boolF(statsSide(w)) })
 	from := (home.HeatWeeks - weeks) * 7
 	done := s.Done(from)
 	span := m.HomeStatsRangeWeeks(weeks)
@@ -450,15 +472,17 @@ func (a *app) statsBody(p *homePage, w float32, roll func() float32) {
 		span = m.HomeStatsRangeYear()
 	}
 	ui.Column().Style(style.Gap(statsGap)).Children(func() {
-		a.statsFigureRow(s, roll, ink, statsFigures(w+2*homeCardPad))
+		a.statsFigureRow(s, roll, ink, func(rank int) float32 {
+			return room.mix(func(w float32) float32 { return boolF(rank <= statsFigures(w+2*homeCardPad)) })
+		})
 		ui.Row().Style(style.Height(heatH)).Children(func() {
 			heatDayLabels(s, ink)
-			a.heatMap(p, &s, weeks, ink, span)
-			if statsSide(w) {
-				a.statsTop(s, roll, ink)
+			a.heatMap(p, &s, max(weeks, heatWeeks(room.other)), heatW, ink, span)
+			if side > 0 {
+				a.statsTop(s, side, roll, ink)
 			}
 		})
-		ui.Row().Style(style.Height(heatMonthH), style.Width(heatLabelX+heatWidth(weeks)), style.Shrink(1), style.Padding(0, 0, 0, heatLabelX), style.Gap(4), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Height(heatMonthH), style.Width(heatLabelX+heatW), style.Shrink(1), style.Padding(0, 0, 0, heatLabelX), style.Gap(4), style.Align(style.Center)).Children(func() {
 			ui.Text(func() string { return m.HomeStatsRangeRead(span, statsRolled(done, roll())) }).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 			ui.Text(m.HomeStatsLess()).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.Margin(0, 2, 0, 0))
 			for _, x := range ink.cell {
@@ -469,7 +493,8 @@ func (a *app) statsBody(p *homePage, w float32, roll func() float32) {
 	})
 }
 
-func (a *app) statsFigureRow(s home.Stats, roll func() float32, ink statsInk, count int) {
+// shows is how far the figure of a rank is in, from 0 to 1.
+func (a *app) statsFigureRow(s home.Stats, roll func() float32, ink statsInk, shows func(rank int) float32) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	week := s.Heat[(home.HeatWeeks-1)*7:]
@@ -498,16 +523,18 @@ func (a *app) statsFigureRow(s home.Stats, roll func() float32, ink statsInk, co
 	}
 	ui.Row().Style(style.Height(statsFigH), style.Gap(statsFigGap)).Children(func() {
 		for _, f := range figs {
-			if f.rank > count {
+			k := shows(f.rank)
+			if k <= 0 {
 				continue
 			}
-			statFigureView(f, roll, ink)
+			// The gap before it comes in with it.
+			statFigureView(f, roll, ink).Style(style.Grow(k), style.Opacity(k), style.Margin(0, 0, 0, (k-1)*statsFigGap))
 		}
 	})
 }
 
-func statFigureView(f statFigure, roll func() float32, ink statsInk) {
-	ui.Column().Key("fig:"+strconv.Itoa(f.rank)).Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(4), style.Overflow(style.Clip)).Label(f.aria).Children(func() {
+func statFigureView(f statFigure, roll func() float32, ink statsInk) ui.Element {
+	return ui.Column().Key("fig:"+strconv.Itoa(f.rank)).Style(style.Basis(0), style.MinWidth(0), style.Gap(4), style.Overflow(style.Clip)).Label(f.aria).Children(func() {
 		ui.Text(f.label).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true))
 		ui.Row().Style(style.Height(26), style.Gap(8), style.Align(style.End)).Children(func() {
 			ui.Row().Style(style.Gap(3), style.Align(style.Baseline), style.NoShrink(true)).Children(func() {
@@ -647,20 +674,20 @@ func heatDayLabels(s home.Stats, ink statsInk) {
 	})
 }
 
-// One Draw call avoids laying out 371 elements per frame. Anchor the latest week on the right and clip older weeks first.
-func (a *app) heatMap(p *homePage, s *home.Stats, weeks int, ink statsInk, span string) {
+// One Draw call avoids laying out 371 elements per frame. The map is width wide, less than its weeks while the sidebar moves. Anchor the latest week on the right and clip older weeks first.
+func (a *app) heatMap(p *homePage, s *home.Stats, weeks int, width float32, ink statsInk, span string) {
 	full := heatWidth(weeks)
 	hidden := home.HeatWeeks - weeks
 	heat := s.Heat
 	c := ui.Current()
-	box := ui.Box().Key("heat").Style(style.Width(full), style.Shrink(1), style.MinWidth(0), style.Height(heatH)).
+	box := ui.Box().Key("heat").Style(style.Width(width), style.Shrink(1), style.MinWidth(0), style.Height(heatH)).
 		Role(ui.RoleImage).Label(locales.In(c.Locale()).HomeStatsHeatAria(span))
 	boxSize := box.Size()
 	boxW := func() float32 {
 		if w := boxSize.Get().Width; w > 0 {
 			return w
 		}
-		return full
+		return width
 	}
 	hvSig := ui.NewSignal(-1)
 	box.OnPointerMove(func(px, py float32) {
@@ -785,7 +812,11 @@ func heatMonths(s *home.Stats, hidden, weeks int, left float32, ink statsInk) {
 			if d.Day() != 1 {
 				continue
 			}
-			ui.Text(homeMonthShort(m, d)).Key("month:"+strconv.Itoa(col)).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true), style.Position(style.Absolute), style.Left(left+float32(col*heatStep)), style.Top(0))
+			x := left + float32(col*heatStep)
+			if x <= -heatStep {
+				continue
+			}
+			ui.Text(homeMonthShort(m, d)).Key("month:"+strconv.Itoa(col)).Style(style.Opacity(clamp01(1+x/heatStep)), style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true), style.Position(style.Absolute), style.Left(x), style.Top(0))
 		}
 	}
 }
@@ -843,7 +874,8 @@ func (a *app) heatTip(s *home.Stats, day func() int, hidden int, boxW func() flo
 	})
 }
 
-func (a *app) statsTop(s home.Stats, roll func() float32, ink statsInk) {
+// in is how far the list is in, from 0 to 1.
+func (a *app) statsTop(s home.Stats, in float32, roll func() float32, ink statsInk) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	works, reps, count := a.statTopWorks(s)
@@ -851,7 +883,7 @@ func (a *app) statsTop(s home.Stats, roll func() float32, ink statsInk) {
 	for _, id := range reps {
 		most = max(most, count[id])
 	}
-	ui.Column().Key("statsTop").Style(style.Grow(1), style.MinWidth(0), style.Margin(0, 0, 0, statsSideGap), style.Gap(10)).Role(ui.RoleGroup).Label(msgs.HomeStatsTop()).Children(func() {
+	ui.Column().Key("statsTop").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Margin(0, 0, 0, statsSideGap*in), style.Opacity(in), style.Gap(10)).Role(ui.RoleGroup).Label(msgs.HomeStatsTop()).Children(func() {
 		ui.Row().Style(style.Height(heatMonthH), style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text(msgs.HomeStatsTop()).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 			ui.Text(msgs.HomeStatsTopTotal(s.TopWorks)).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true))

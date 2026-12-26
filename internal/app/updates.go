@@ -54,6 +54,7 @@ type updates struct {
 	opening   int
 	list      legacyListState
 	lines     []feedLine
+	place     feedPlace
 	bar       pageBar
 
 	// Use date#work ID so a newly fetched first chapter does not reset the expanded state.
@@ -859,12 +860,25 @@ func (a *app) updatesView() {
 	boxSize := box.Size()
 	winSize := c.Size()
 	// Subscribe to the column count rather than raw widths; a width correction after layout need not rebuild rows if the count stays the same.
-	colCount := ui.NewMemo(func() int { return a.feedColsIn(boxSize, winSize) })
+	room := a.listRoom(boxSize, winSize)
+	colCount := ui.NewMemo(func() int { return feedColsFor(room()) })
+	rowW := a.rowRoom(room, feedColsFor)
+	cells := glides[string]{}
 
 	rowsMemo := ui.NewMemoFunc(func() []updateListRow {
 		epoch.Get()
 		_, days := a.updateDays(u)
 		cols := colCount.Get()
+		keys := func(ln feedLine) (out []string) {
+			if ln.from >= 0 && ln.day < len(days) {
+				d := days[ln.day]
+				for _, g := range d.groups[min(ln.from, len(d.groups)):min(ln.to, len(d.groups))] {
+					out = append(out, d.date.Format(time.DateOnly)+"#"+strconv.Itoa(u.rows[g[0]].manga))
+				}
+			}
+			return out
+		}
+		u.place.hold(cols, topLine(&u.list, u.lead(), u.lines, keys))
 		sizes := make([]int, len(days))
 		for i, d := range days {
 			sizes[i] = len(d.groups)
@@ -881,9 +895,7 @@ func (a *app) updatesView() {
 				out = append(out, updateListRow{key: "d" + d.date.Format(time.DateOnly), kind: 2, line: ln})
 				continue
 			}
-			first := u.rows[d.groups[ln.from][0]]
-			key := d.date.Format(time.DateOnly) + "#" + strconv.Itoa(first.manga)
-			out = append(out, updateListRow{key: key, kind: 3, line: ln})
+			out = append(out, updateListRow{key: u.place.key(keys(ln)), kind: 3, line: ln})
 		}
 		out = append(out, updateListRow{key: "foot", kind: 4})
 		return out
@@ -980,14 +992,14 @@ func (a *app) updatesView() {
 				})
 			default:
 				ui.DynamicOn(colCount.Get, func(cols int) {
-					a.feedRow(r.line, cols, func(j int) {
+					a.feedRow(r.line, cols, rowW, func(j int) {
 						ui.DynamicOn(live(func() updateCellKey { return a.updateCellKey(m, u, r.line.day, j) }), func(k updateCellKey) {
 							if k.m == nil {
 								return
 							}
 							favs, days := a.updateDays(u)
 							d := days[r.line.day]
-							a.updateRowView(u, d.date, d.groups[j], favs, a.now)
+							a.updateRowView(u, d.date, d.groups[j], favs, a.now, cells)
 						})
 					})
 				})
@@ -995,6 +1007,7 @@ func (a *app) updatesView() {
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 		list.TrackScroll(scroll)
 		u.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+		u.list.first = func() int { f, _ := list.Visible(); return f }
 		u.list.visible = func() (int, int) {
 			f, e := list.Visible()
 			if e > f {
@@ -1177,7 +1190,7 @@ func (a *app) updatesCheck() {
 	}).OnClick(act(a.checkUpdates))
 }
 
-func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bool, now time.Time) {
+func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bool, now time.Time, cells glides[string]) {
 	c := ui.Current()
 	first := u.rows[g[0]]
 	day := feedDayLabel(locales.In(c.Locale()), date, now, false)
@@ -1185,7 +1198,9 @@ func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bo
 	slot := "upd" + date.Format(time.DateOnly) + "#" + strconv.Itoa(m.id)
 	at := time.Unix(first.fetched, 0).In(now.Location()).Format("15:04")
 	fav := favs[m.id]
-	feedCell(slot).Children(func() {
+	cell := feedCell(slot)
+	cells.add(a, slot, cell)
+	cell.Children(func() {
 		if len(g) == 1 {
 			a.updateSingle(u, day, first, m, title, slot, at, fav)
 		} else {

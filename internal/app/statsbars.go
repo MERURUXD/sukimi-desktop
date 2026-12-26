@@ -1,7 +1,6 @@
 package app
 
 import (
-	"math"
 	"strconv"
 	"time"
 
@@ -609,12 +608,16 @@ func (a *app) rsChart(m locales.Messages, p *readStatsPage, ch []rsBarLevel, h f
 		return
 	}
 	mo := p.motion
-	box := ui.Box().Key("chart").Style(style.Height(h), style.Width(style.Fill)).Role(ui.RoleImage).Label(aria)
+	box := ui.Box().Key("chart").Style(style.Basis(h), style.Grow(1), style.MinHeight(0), style.Width(style.Fill)).Role(ui.RoleImage).Label(aria)
 	size := box.Size()
-	plotTop, plotBottom := float32(rsChartTop), h-rsTickH-rsTickGap
-	H := plotBottom - plotTop
+	// The card's height glides as the sidebar brings it to another form, so the plot takes what there is.
+	const plotTop = float32(rsChartTop)
+	bottomOf := func(h float32) float32 { return h - rsTickH - rsTickGap }
 	slot := func(w float32) float32 { return w / float32(n) }
-	barTop := func(i int) float32 { return plotBottom - cur.height(i, H) }
+	barTop := func(i int) float32 {
+		bottom := bottomOf(size.Get().Height)
+		return bottom - cur.height(i, bottom-plotTop)
+	}
 	hv := ui.NewSignal(-1)
 	box.OnPointerMove(func(px, _ float32) {
 		w := ui.Untrack(size.Get).Width
@@ -631,6 +634,8 @@ func (a *app) rsChart(m locales.Messages, p *readStatsPage, ch []rsBarLevel, h f
 	})
 	ui.Watch(hv.Get, func(_, _ int) { box.Repaint() })
 	box.Draw(func(pt *ui.Painter, r ui.Rect) {
+		plotBottom := bottomOf(r.H)
+		H := plotBottom - plotTop
 		for x := r.X; x < r.X+r.W; x += 8 {
 			pt.Fill(ui.Rect{X: x, Y: r.Y + plotTop, W: min(4, r.X+r.W-x), H: 1}, ink.faint, 0)
 		}
@@ -670,18 +675,14 @@ func (a *app) rsChart(m locales.Messages, p *readStatsPage, ch []rsBarLevel, h f
 			})
 		}
 		axis(cur.axis, axisIn)
-		ticks := ui.Box().Key("ticks").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(h-rsTickH),
+		ticks := ui.Box().Key("ticks").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0),
 			style.Height(rsTickH), style.Overflow(style.Clip)).IgnoreInput(true)
 		ticks.Children(func() {
-			ui.DynamicOn(func() float32 { return float32(math.Floor(float64(size.Get().Width))) }, func(w float32) {
-				if w <= 0 {
-					return
-				}
-				if old != nil && (mo.kind == rsZoom || mo.kind == rsFlip) {
-					ui.Show(func() bool { return mo.running(p.rsTime()) }, func() { a.rsTicks(m, p, old, true, g, pg, w, ink) })
-				}
-				a.rsTicks(m, p, cur, false, g, pg, w, ink)
-			})
+			w := func() float32 { return size.Get().Width }
+			if old != nil && (mo.kind == rsZoom || mo.kind == rsFlip) {
+				ui.Show(func() bool { return mo.running(p.rsTime()) }, func() { a.rsTicks(m, p, old, true, g, pg, w, ink) })
+			}
+			a.rsTicks(m, p, cur, false, g, pg, w, ink)
 		})
 		ui.Show(func() bool { return hv.Get() >= 0 && !p.rsMoving() }, func() {
 			last := ui.Untrack(hv.Get)
@@ -717,8 +718,8 @@ func rsTickAtCut(prev *rsMotion, g *rsRelation, cut time.Time, x float32) (float
 	return x, 1
 }
 
-// rsTicks renders one set of ticks, moving and fading them with the viewport during a transition.
-func (a *app) rsTicks(m locales.Messages, p *readStatsPage, s *rsBars, old bool, g, pg *rsRelation, w float32, ink statsInk) {
+// rsTicks renders one set of ticks at their shares of the width, which is known only once laid out, moving and fading them with the viewport during a transition.
+func (a *app) rsTicks(m locales.Messages, p *readStatsPage, s *rsBars, old bool, g, pg *rsRelation, w func() float32, ink statsInk) {
 	n := len(s.bs)
 	mo := p.motion
 	place := func(x float32) (float32, float32) {
@@ -762,7 +763,7 @@ func (a *app) rsTicks(m locales.Messages, p *readStatsPage, s *rsBars, old bool,
 			key = "old" + key
 		}
 		ui.Text(label).Key(key).Style(
-			style.Position(style.Absolute), style.Left(x*w-30), style.Width(60), style.Top(0),
+			style.Position(style.Absolute), style.Left(style.Percent(x*100)), style.Margin(0, 0, 0, -30), style.Width(60), style.Top(0),
 			style.FontSize(fontSmall), style.TextColor(ink.muted), style.TextAlign(style.Center), style.SingleLine(true), style.FontFeatures("tnum"),
 			ui.LiveOpacity(func() float32 {
 				_, o := place(x)
@@ -770,7 +771,7 @@ func (a *app) rsTicks(m locales.Messages, p *readStatsPage, s *rsBars, old bool,
 			}),
 			ui.LivePose(func() style.Transform {
 				nx, _ := place(x)
-				return style.Transform{X: (nx - x) * w}
+				return style.Transform{X: (nx - x) * w()}
 			}),
 		)
 	}

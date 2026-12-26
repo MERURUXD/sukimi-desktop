@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"image"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -1057,11 +1058,35 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 					if k.chapter != "" {
 						// Hide the visual chapter title when there is too little room to show useful text. Keep it in the button's accessible name.
 						baseNeed := heroReadWidth(k.verb) + 8 + min(shapeText(k.chapter, style.FontSize(fontBody), 0).Width, heroChapterMin)
-						ui.Show(live(func() bool {
+						fits := live(func() bool {
 							w := actionsSize.Get().Width
 							return w <= 0 || w >= baseNeed+a.heroSideWidth(d, msg, heroUnfolded)
-						}), func() {
-							ui.Text(k.chapter).Style(style.FontSize(fontBody), style.TextColor(k.on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220), style.MinWidth(0), style.Shrink(1))
+						})
+						// The sidebar making or taking that room, the button grows and shrinks with the title.
+						open := ui.NewAnimated(boolF(ui.Untrack(fits)), contSwapAnim)
+						ui.Watch(fits, func(on, _ bool) {
+							if a.sideMoving() {
+								open.Set(boolF(on))
+							} else {
+								open.Jump(boolF(on))
+							}
+						})
+						chapterW := min(float32(math.Ceil(float64(shapeText(k.chapter, style.FontSize(fontBody), 0).Width*kitPrefs().TextScale))), 220)
+						ui.Show(live(func() bool { return fits() || open.Get() > 0 }), func() {
+							ui.Row().Style(
+								style.MinWidth(0), style.Shrink(1), style.Overflow(style.Clip),
+								style.Width(func() float32 { return chapterW * open.Get() }),
+								// Closed, it takes its gap back too.
+								style.Dynamic(func() style.Attr { return style.Margin(0, 0, 0, -8*(1-open.Get())) }),
+								style.Opacity(func() float32 { return 0.7 * open.Get() }),
+							).Children(func() {
+								ui.Text(k.chapter).Style(style.FontSize(fontBody), style.TextColor(k.on), style.SingleLine(true), style.MinWidth(func() float32 {
+									if open.Get() < 1 {
+										return chapterW // Cut it off rather than have its ellipsis run along.
+									}
+									return 0
+								}))
+							})
 						})
 					}
 				}).OnClick(act(click))

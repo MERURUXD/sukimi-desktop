@@ -582,11 +582,10 @@ func tileCols(w float32) int {
 }
 
 type shelfListRow struct {
-	key   int
-	kind  uint8 // 0=header, 1=empty, 2=tiles, 3=footer
-	idx   int   // tile row index (0-based)
-	cols  int
-	tileW float32
+	key  int
+	kind uint8 // 0=header, 1=empty, 2=tiles, 3=footer
+	idx  int   // tile row index (0-based)
+	cols int
 }
 
 func (a *app) hasShelfItems() bool {
@@ -634,22 +633,19 @@ func (a *app) libraryView() {
 		scroll := a.shelfList.state()
 		a.coverMoves.gen++ // A rebuilt list, as on a theme change, shows its covers at once.
 
+		room := a.listRoom(boxSize, winSize)
+		rowW := a.rowRoom(room, tileCols)
+
 		rowsMemo := ui.NewMemoFunc(func() []shelfListRow {
 			epoch.Get()
 			a.refreshShelf()
-			bw := boxSize.Get().Width
-			if bw <= 0 {
-				bw = winSize.Get().Width
-			}
-			if w := bw - a.pageLeft() - shelfRight; w > 0 {
+			w := room()
+			if w > 0 {
 				a.shelfCols = tileCols(w)
 			}
 			cols := max(a.shelfCols, 1)
-			tileW := float32(0)
-			if w := bw - a.pageLeft() - shelfRight; w > 0 {
-				tileW = max((w-float32(cols-1)*tileGapX)/float32(cols), 0)
-			}
-			a.resizeCovers(tileW)
+			a.shelfPlace.deal(cols, a.shelfList.top()-1)
+			a.resizeCovers(w, cols)
 			out := make([]shelfListRow, 0, 4+(len(a.visible)+cols-1)/cols)
 			out = append(out, shelfListRow{key: 0, kind: 0})
 			if len(a.visible) == 0 {
@@ -657,7 +653,7 @@ func (a *app) libraryView() {
 			} else {
 				nRows := (len(a.visible) + cols - 1) / cols
 				for r := range nRows {
-					out = append(out, shelfListRow{key: r + 1, kind: 2, idx: r, cols: cols, tileW: tileW})
+					out = append(out, shelfListRow{key: a.shelfPlace.key(r), kind: 2, idx: r, cols: cols})
 				}
 			}
 			out = append(out, shelfListRow{key: -2, kind: 3})
@@ -730,16 +726,17 @@ func (a *app) libraryView() {
 						return style.Px(16)
 					})))
 				default:
-					ui.Row().Style(style.Gap(tileGapX), style.Padding(a.pagePad(0, shelfRight, tileGapY, 0)), style.Align(style.Start)).Children(func() {
+					a.pageRow(rowW, tileGapX, tileGapY, func() {
 						cols := max(r.cols, 1)
 						for k := range cols {
-							a.shelfSlot(r.idx*cols+k, r.tileW)
+							a.shelfSlot(r.idx*cols + k)
 						}
 					})
 				}
 			}).Style(style.Width(style.Fill), style.Height(style.Fill))
 			list.TrackScroll(scroll)
 			a.shelfList.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+			a.shelfList.first = func() int { f, _ := list.Visible(); return f }
 		})
 	})
 }
@@ -785,7 +782,7 @@ type tileFace struct {
 	since time.Time
 }
 
-func (a *app) shelfSlot(i int, tileW float32) {
+func (a *app) shelfSlot(i int) {
 	c := ui.Current()
 	var back *flight
 	ui.DynamicOn(live(func() tileFace {
@@ -809,11 +806,11 @@ func (a *app) shelfSlot(i int, tileW float32) {
 			ui.Box().Style(style.Grow(1), style.Basis(0))
 			return
 		}
-		a.shelfTile(face.m, face.since, tileW)
+		a.shelfTile(face.m, face.since)
 	})
 }
 
-func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
+func (a *app) shelfTile(m *manga, since time.Time) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	key := "tile" + strconv.Itoa(m.id)
@@ -847,11 +844,7 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 				return style.Of(style.BorderWidth(0))
 			}),
 		)
-		if tileW > 0 {
-			cover.Style(style.Height(tileW * 4 / 3))
-		} else {
-			cover.Style(style.AspectRatio(3.0 / 4))
-		}
+		cover.Style(style.AspectRatio(3.0 / 4)) // Follows a tile that is still changing its width.
 		coverEl = cover
 		cover.Children(func() {
 			a.coverArtGrid(cover, m, func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }, m.title, live(func() bool { return !a.picking && !hov.Get() && !menuOpen() }))

@@ -73,7 +73,7 @@ func TestHomeKeepsShelvesOfOtherAccounts(t *testing.T) {
 	if a.homeShelfID(onWeekly) == weekly {
 		t.Fatal("accounts share the ID")
 	}
-	cards, _ := a.homeCards(&homePage{editing: true}, 1000)
+	cards, _, _ := a.homeCards(&homePage{editing: true}, 1000)
 	for _, k := range cards {
 		if k.mod.id == weekly {
 			t.Fatal("shows a shelf of another account")

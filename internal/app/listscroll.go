@@ -13,6 +13,15 @@ type legacyListState struct {
 	scroll  *ui.ScrollState
 	jump    func(int, style.Alignment)
 	visible func() (int, int)
+	first   func() int // The row on top, without the guesses Visible makes.
+}
+
+// top is the row on top of the list, or 0 before it shows. It subscribes to nothing.
+func (l *legacyListState) top() int {
+	if l.first == nil {
+		return 0
+	}
+	return ui.Untrack(l.first)
 }
 
 func (l *legacyListState) state() *ui.ScrollState {

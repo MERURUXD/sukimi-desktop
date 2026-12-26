@@ -61,6 +61,9 @@ type readStatsPage struct {
 	list legacyListState
 	bar  pageBar
 
+	glides glides[string] // The cards, taken over as the sidebar brings the page to another form.
+	form   rsForm
+
 	clock    *rsClock
 	motion   rsMotion
 	figRolls [5]digitRoll

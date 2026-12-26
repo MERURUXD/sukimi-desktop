@@ -44,6 +44,7 @@ type sourcePage struct {
 	filterFromIsland bool
 	filterGen        int // Bump when resetting the draft so filter controls rebuild with the new values.
 	cols             int
+	place            gridPlace
 }
 
 func (p *sourcePage) kind() backend.Listing {
@@ -96,7 +97,7 @@ func (a *app) openSource(s source, kind backend.Listing) {
 		// titles just after they are shown.
 		_, p.requestKey = p.query()
 		p.items, p.inLib, p.page, p.more = slices.Clone(r.items), maps.Clone(r.inLib), 1, r.more
-		p.cols = tileCols(b.win.Width - a.pageLeft() - shelfRight)
+		p.cols = tileCols(a.pageRoom(b.win.Width))
 	}
 	a.startSourceZoom(p, true)
 	b.open = p
@@ -225,21 +226,22 @@ func (a *app) sourceView(p *sourcePage) {
 	winSize := c.Size()
 	scroll := p.list.state()
 
+	room := a.listRoom(boxSize, winSize)
+	rowW := a.rowRoom(room, tileCols)
+	cells := glides[int]{}
+
 	rowsMemo := ui.NewMemoFunc(func() []sourceListRow {
 		epoch.Get()
-		bw := boxSize.Get().Width
-		if bw <= 0 {
-			bw = winSize.Get().Width
-		}
-		if w := bw - a.pageLeft() - shelfRight; w > 0 {
+		if w := room(); w > 0 {
 			p.cols = tileCols(w)
 		}
 		cols := max(p.cols, 1)
+		p.place.deal(cols, p.list.top()-1)
 		nRows := (len(p.items) + cols - 1) / cols
 		out := make([]sourceListRow, 0, 2+nRows)
 		out = append(out, sourceListRow{key: 0, kind: 0})
 		for r := range nRows {
-			out = append(out, sourceListRow{key: r + 1, kind: 1, idx: r, cols: cols})
+			out = append(out, sourceListRow{key: p.place.key(r), kind: 1, idx: r, cols: cols})
 		}
 		out = append(out, sourceListRow{key: -1, kind: 2})
 		return out
@@ -300,7 +302,7 @@ func (a *app) sourceView(p *sourcePage) {
 					mark cardMark
 				}
 				cols := max(r.cols, 1)
-				ui.Row().Style(style.Gap(tileGapX), style.Padding(a.pagePad(0, shelfRight, tileGapY, 0)), style.Align(style.Start)).Children(func() {
+				a.pageRow(rowW, tileGapX, tileGapY, func() {
 					for k := range cols {
 						i := r.idx*cols + k
 						ui.DynamicOn(live(func() card {
@@ -314,7 +316,9 @@ func (a *app) sourceView(p *sourcePage) {
 								ui.Box().Style(style.Grow(1), style.Basis(0))
 								return
 							}
-							a.riseWithZoom(a.coverCard(cd.item, sourceSlot, cd.mark, "", 2), cd.item, r.idx)
+							card := a.coverCard(cd.item, sourceSlot, cd.mark, "", 2)
+							cells.add(a, cd.item.id, card)
+							a.riseWithZoom(card, cd.item, r.idx)
 						})
 					}
 				})
@@ -322,6 +326,7 @@ func (a *app) sourceView(p *sourcePage) {
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 		list.TrackScroll(scroll)
 		p.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+		p.list.first = func() int { f, _ := list.Visible(); return f }
 		p.list.visible = func() (int, int) {
 			f, e := list.Visible()
 			if e > f {

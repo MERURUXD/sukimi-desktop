@@ -42,14 +42,14 @@ func rsValue(b readstats.Bucket, metric int) float64 {
 	return b.Duration.Minutes()
 }
 
-func (a *app) rsTrend(p *readStatsPage, cw float32) {
+func (a *app) rsTrend(p *readStatsPage, form rsForm) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ink := statsColors(ui.Untrack(c.Theme))
 	per := p.period
 	title := rsTrendTitle(m, per.Range)
 	h := float32(rsChartH)
-	if cw < 700 {
+	if form.low {
 		h = rsChartLow
 	}
 	mo := p.motion
@@ -57,7 +57,7 @@ func (a *app) rsTrend(p *readStatsPage, cw float32) {
 	if mo.kind == rsZoom && mo.running(c.Now()) {
 		oldTitle = rsTrendTitle(m, mo.from.per.Range)
 	}
-	p.rsRise(rsCard("stats-trend"), 2).Children(func() {
+	p.rsRise(a.rsGlide(p, "trend", rsCard("stats-trend")), 2).Children(func() {
 		rsCardHeadWith(func() { p.rsCrossTitle(oldTitle, title, rsZoomDur) }, "", func() {
 			if !p.timed {
 				return
@@ -206,16 +206,16 @@ func (a *app) rsDayBucket(p *readStatsPage, d time.Time) readstats.Bucket {
 
 // Most-read ranking.
 
-func (a *app) rsRanking(p *readStatsPage, innerW float32) ui.Element {
+func (a *app) rsRanking(p *readStatsPage, form rsForm) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ink := statsColors(ui.Untrack(c.Theme))
 	sl := p.slice()
 	valueW := float32(130)
-	if innerW < 400 {
+	if form.tightTop {
 		valueW = 92
 	}
-	card := rsCard("stats-top")
+	card := a.rsGlide(p, "top", rsCard("stats-top"))
 	// Without recorded duration, wait for the reading log before ranking; rebuild when it becomes available.
 	card.Role(ui.RoleGroup).Label(m.StatsTop()).Children(func() {
 		ui.DynamicOn(live(func() rsWorksSig { return a.rsWorksSigOf(p) }), func(rsWorksSig) {
