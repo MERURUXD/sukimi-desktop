@@ -418,6 +418,13 @@ func makeCover(data []byte, maxW int) (decodedCover, error) {
 		c.opaque = decodeErr == nil // Only JPEG carries the orientation read above, and JPEG has no alpha.
 		return c, nil
 	}
+	thumb := scaledThumb(img, maxW)
+	b := thumb.Bounds()
+	c.bmp, c.size, c.opaque = ui.NewBitmap(thumb), 4*b.Dx()*b.Dy(), thumb.Opaque()
+	return c, nil
+}
+
+func scaledThumb(img image.Image, maxW int) *image.RGBA {
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
 	// Cap the height so extremely tall images do not retain excessive pixel memory after scaling.
@@ -431,6 +438,5 @@ func makeCover(data []byte, maxW int) (decodedCover, error) {
 	} else {
 		xdraw.CatmullRom.Scale(thumb, thumb.Bounds(), img, b, xdraw.Src, nil)
 	}
-	c.bmp, c.size, c.opaque = ui.NewBitmap(thumb), 4*w*h, thumb.Opaque()
-	return c, nil
+	return thumb
 }

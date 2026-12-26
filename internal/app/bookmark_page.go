@@ -93,10 +93,28 @@ func (a *app) bookmarksOpen() bool {
 // arrangeBookmarkSpreads gives pages the room their size asks for. Call it on the way to the bookmarks, not on the way
 // back from a page read from there, whose place must not move.
 func (a *app) arrangeBookmarkSpreads() {
-	if g := a.bookmarkGallery; g != nil && !maps.Equal(g.wide, g.sizes) {
-		g.wide = maps.Clone(g.sizes)
+	g := a.bookmarkGallery
+	if g == nil {
+		return
+	}
+	if rooms := a.bookmarkRooms(); !maps.Equal(g.wide, rooms) {
+		g.wide = rooms
 		g.rev++
 	}
+}
+
+// bookmarkRooms tells which of the loaded pages want two columns.
+func (a *app) bookmarkRooms() map[bookmarkmedia.Key]bool {
+	g := a.bookmarkGallery
+	out := map[bookmarkmedia.Key]bool{}
+	for _, it := range g.raw {
+		key := bookmarkKeyOf(it)
+		out[key] = g.sizes[key]
+		if g.paired[key] && !out[key] {
+			_, out[key] = a.bookmarkJoins(key.MangaID, it.WorkID)
+		}
+	}
+	return out
 }
 
 // bookmarkPictureLanded follows a thumbnail. Its original has been stored by then, where it can be.
@@ -107,6 +125,7 @@ func (a *app) bookmarkPictureLanded(key bookmarkmedia.Key, bmp *ui.Bitmap) {
 		}
 		g.sizes[key] = bitmapRatio(bmp) > 1
 	}
+	a.recheckBookmarkSpreads(key)
 	if h := a.history; h != nil && h.marks.zoom != nil && h.marks.zoom.it.Key == key {
 		a.loadBookmarkZoom(h, h.marks.zoom)
 	}
@@ -527,7 +546,24 @@ func bitmapRatio(b *ui.Bitmap) float32 {
 	return float32(w) / float32(h)
 }
 
+// bookmarkItemThumb is the picture of a page in the grid: the spread it belongs to, if that is joined.
 func (a *app) bookmarkItemThumb(it BookmarkGalleryItem) (*ui.Bitmap, bool) {
+	bmp, loading := a.bookmarkPageThumb(it)
+	if bmp == nil {
+		return nil, loading
+	}
+	if sp := a.bookmarkSpreadOf(it); sp != nil {
+		if sp.bmp != nil {
+			return sp.bmp, false
+		}
+		if !sp.checked {
+			return nil, true // Rather than show the page alone and then swap it.
+		}
+	}
+	return bmp, loading
+}
+
+func (a *app) bookmarkPageThumb(it BookmarkGalleryItem) (*ui.Bitmap, bool) {
 	return a.bookmarkThumbOf(bmThumbJob{
 		key: it.Key, workID: it.WorkID, sourceID: it.SourceID, chName: it.ChapterName, chMissing: it.ChapterMissing,
 		wide: a.bookmarkGallery != nil && a.bookmarkGallery.wide[it.Key], onlyShown: true,

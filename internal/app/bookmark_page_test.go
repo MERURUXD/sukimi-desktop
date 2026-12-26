@@ -200,6 +200,8 @@ func (b *bookmarkHarness) openHistory() {
 		g := b.a.bookmarkGallery
 		return g != nil && g.state != bookmarkGalleryUnloaded && g.state != bookmarkGalleryLoading
 	})
+	// Until the marks are known, works that may have to be hidden stay away.
+	b.until("sensitive marks", func() bool { return !b.a.homeHidePending() })
 	b.settle()
 }
 
@@ -743,26 +745,8 @@ func TestBookmarkPageVideo(t *testing.T) {
 	away := ui.Point{X: 1279, Y: 819}
 	b.tt.MoveTo(away)
 	b.settle()
-	frames := filepath.Join(t.TempDir(), "frames")
-	if err := os.MkdirAll(frames, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	const fps = 60
-	n := 0
-	record := func(d time.Duration) {
-		for range int(d * fps / time.Second) {
-			var buf bytes.Buffer
-			if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&buf, b.tt.Image()); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(frames, fmt.Sprintf("%04d.png", n)), buf.Bytes(), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			n++
-			b.drain("frame", func() bool { return true })
-			b.tt.Advance(time.Second / fps)
-		}
-	}
+	v := newBookmarkVideo(b)
+	record := v.record
 	it := b.a.buildBookmarkPage(b.a.history).groups[0].items[3]
 	open := func() {
 		b.click(zh.GalleryItemLabel(it.Title, bookmarkPlace(zh, it)))
@@ -784,10 +768,43 @@ func TestBookmarkPageVideo(t *testing.T) {
 		act(b.a.toggleSidebar)()
 		record(800 * time.Millisecond)
 	}
-	out := filepath.Join(dir, "bookmark-gallery.mp4")
-	cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", strconv.Itoa(fps),
-		"-i", filepath.Join(frames, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", out)
+	v.save(filepath.Join(dir, "bookmark-gallery.mp4"))
+}
+
+// bookmarkVideo records the window frame by frame, to play at normal speed.
+type bookmarkVideo struct {
+	b      *bookmarkHarness
+	frames string
+	n      int
+}
+
+const bookmarkVideoFPS = 60
+
+func newBookmarkVideo(b *bookmarkHarness) *bookmarkVideo {
+	return &bookmarkVideo{b: b, frames: b.t.TempDir()}
+}
+
+func (v *bookmarkVideo) record(d time.Duration) {
+	v.b.t.Helper()
+	for range int(d * bookmarkVideoFPS / time.Second) {
+		var buf bytes.Buffer
+		if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&buf, v.b.tt.Image()); err != nil {
+			v.b.t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(v.frames, fmt.Sprintf("%04d.png", v.n)), buf.Bytes(), 0o644); err != nil {
+			v.b.t.Fatal(err)
+		}
+		v.n++
+		v.b.drain("frame", func() bool { return true })
+		v.b.tt.Advance(time.Second / bookmarkVideoFPS)
+	}
+}
+
+func (v *bookmarkVideo) save(out string) {
+	v.b.t.Helper()
+	cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", strconv.Itoa(bookmarkVideoFPS),
+		"-i", filepath.Join(v.frames, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", out)
 	if msg, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("ffmpeg: %v: %s", err, msg)
+		v.b.t.Fatalf("ffmpeg: %v: %s", err, msg)
 	}
 }

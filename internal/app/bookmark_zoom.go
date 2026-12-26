@@ -13,8 +13,10 @@ type bookmarkZoom struct {
 	open    bool
 	opening bool // The reader was asked for.
 	full    *ui.Bitmap
-	at      ui.Rect // Where the picture is drawn.
-	shown   float32 // How far it is on its way there.
+	spread  *ui.Bitmap // The spread the page is half of, at full size.
+	joining bool       // The other half is being looked for.
+	at      ui.Rect    // Where the picture is drawn.
+	shown   float32    // How far it is on its way there.
 }
 
 func (a *app) zoomBookmark(h *history, it BookmarkGalleryItem) {
@@ -23,9 +25,19 @@ func (a *app) zoomBookmark(h *history, it BookmarkGalleryItem) {
 	a.loadBookmarkZoom(h, z)
 }
 
-// loadBookmarkZoom reads the original. While the thumbnail is still being fetched there may be none; it is read again
+// loadBookmarkZoom reads the original, and the spread it belongs to if the reader joins those. While the thumbnail is still being fetched there may be none; it is read again
 // once that lands.
 func (a *app) loadBookmarkZoom(h *history, z *bookmarkZoom) {
+	if rtl, on := a.bookmarkJoins(z.it.MangaID, z.it.WorkID); on && z.spread == nil && !z.joining {
+		if bmp, _ := a.bookmarkPageThumb(z.it); bmp != nil { // So the original is stored.
+			z.joining = true
+			a.findBookmarkSpread(z.it, rtl, true, func(bmp *ui.Bitmap) {
+				if z.joining = false; a.history == h && h.marks.zoom == z {
+					z.spread = bmp
+				}
+			})
+		}
+	}
 	if z.full != nil {
 		return
 	}
@@ -50,12 +62,32 @@ func (a *app) loadBookmarkZoom(h *history, z *bookmarkZoom) {
 	})
 }
 
-func (a *app) bookmarkZoomImage(z *bookmarkZoom) *ui.Bitmap {
+// bookmarkZoomSpread is the joined spread at the best size at hand, or nil if the page shows alone, and whether the page
+// is its left half.
+func (a *app) bookmarkZoomSpread(z *bookmarkZoom) (*ui.Bitmap, bool) {
+	sp := a.bookmarkSpreadOf(z.it)
+	if sp == nil || sp.bmp == nil {
+		return nil, false
+	}
+	if z.spread != nil {
+		return z.spread, sp.left
+	}
+	return sp.bmp, sp.left
+}
+
+func (a *app) bookmarkZoomPage(z *bookmarkZoom) *ui.Bitmap {
 	if z.full != nil {
 		return z.full
 	}
-	bmp, _ := a.bookmarkItemThumb(z.it)
+	bmp, _ := a.bookmarkPageThumb(z.it)
 	return bmp
+}
+
+func (a *app) bookmarkZoomImage(z *bookmarkZoom) *ui.Bitmap {
+	if bmp, _ := a.bookmarkZoomSpread(z); bmp != nil {
+		return bmp
+	}
+	return a.bookmarkZoomPage(z)
 }
 
 // closeBookmarkZoom sends the picture back, and drops a reader still on its way.
@@ -94,6 +126,16 @@ func (a *app) bookmarkZoomView(h *history) {
 		mg, entry := a.bookmarkManga(z.it), bookmarkEntry(z.it.Key)
 		image := live(func() *ui.Bitmap { return a.bookmarkZoomImage(z) })
 		big := ui.NewSignal(ui.Rect{})
+		// A spread found while the page shows alone unfolds from it.
+		joined := live(func() bool { bmp, _ := a.bookmarkZoomSpread(z); return bmp != nil })
+		unfold := ui.NewAnimated(boolF(ui.Untrack(joined)), coverZoomAnim)
+		ui.Watch(joined, func(on, _ bool) {
+			if kitPrefs().ReduceMotion {
+				unfold.Jump(boolF(on))
+				return
+			}
+			unfold.Set(boolF(on))
+		})
 		open := bridgeBool(&z.open)
 		zoomPicture(zoomFlight{
 			open:    open.Get,
@@ -117,12 +159,19 @@ func (a *app) bookmarkZoomView(h *history) {
 			posed: func(r ui.Rect, p float32) { z.at, z.shown = r, p },
 			body: func() {
 				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(darkTheme.Surface)).Children(func() {
-					ui.DynamicOn(func() bool { return image() != nil }, func(has bool) {
-						if !has {
+					type face struct{ has, spread, left bool }
+					ui.DynamicOn(live(func() face {
+						bmp, left := a.bookmarkZoomSpread(z)
+						return face{image() != nil, bmp != nil, left}
+					}), func(f face) {
+						if !f.has {
 							bookmarkBlank(false, m, darkTheme.TextMuted)
 							return
 						}
 						img := ui.Image(live(func() ui.ImageSource { return a.bookmarkZoomImage(z) })).Fit(ui.Cover)
+						if f.spread { // While it unfolds, the half that was there stays in view.
+							img.ObjectPosition(boolF(!f.left), 0.5)
+						}
 						a.nsfwImage(img.Element, mg, true).Style(style.Width(style.Fill), style.Height(style.Fill))
 					})
 				})
@@ -140,9 +189,13 @@ func (a *app) bookmarkZoomView(h *history) {
 			if win.Width > 0 {
 				w = max(200, win.Width-2*(barBtn+16+24)) // The close button stands beside the picture.
 			}
-			ratio := max(bitmapRatio(image()), bookmarkMinRatio)
-			if image() == nil {
-				ratio = bookmarkRatio
+			epoch.Get()
+			ratio := float32(bookmarkRatio)
+			if bmp := a.bookmarkZoomPage(z); bmp != nil {
+				ratio = max(bitmapRatio(bmp), bookmarkMinRatio)
+			}
+			if bmp, _ := a.bookmarkZoomSpread(z); bmp != nil {
+				ratio = lerp(ratio, bitmapRatio(bmp), unfold.Get())
 			}
 			if h*ratio > w {
 				h = w / ratio

@@ -435,6 +435,8 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 		SourceID: cmp.Or(d.sourceID, d.m.source),
 	}
 	raw := a.readerPageData(chID, page)
+	mate, mateData := a.readerMate(chID, page)
+	mates := a.bookmarkMateStore()
 	off := a.offStore()
 	disk := a.pageDisk()
 	pc := &a.pageCache
@@ -523,6 +525,9 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 			if !alreadySaved {
 				_, _, _ = st.SaveContext(reqCtx, key, meta, data)
 			}
+			if mates != nil && len(mateData) > 0 {
+				_, _, _ = mates.SaveContext(reqCtx, bookmarkmedia.Key{MangaID: key.MangaID, ChapterID: chID, Page: mate}, bookmarkmedia.Meta{WorkID: meta.WorkID, SourceID: meta.SourceID}, mateData)
+			}
 			if cover, err := makeCover(data, maxW); err == nil {
 				bmp, bmpBytes = cover.bmp, cover.size
 			}
@@ -550,6 +555,10 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 					cur.px = maxW
 				}
 				c.totalBytes += bmpBytes
+				if len(mateData) > 0 {
+					a.dropBookmarkSpreads([]bookmarkmedia.Key{key})
+					a.pairBookmark(key, true)
+				}
 				a.bookmarkPictureLanded(key, bmp)
 			} else if cur.bmp == nil {
 				c.totalBytes -= cur.bytes
@@ -581,6 +590,8 @@ func (a *app) deleteBookmarkMediaForPages(mangaID, chID int, pages ...int) {
 		return
 	}
 	a.evictBookmarkThumbs(keys...)
+	a.dropBookmarkSpreads(keys)
+	mates := a.bookmarkMateStore()
 	st, _ := a.bookmarkMediaStore()
 	if st != nil {
 		a.cancelBookmarkOriginalSaves(keys...)
@@ -610,6 +621,9 @@ func (a *app) deleteBookmarkMediaForPages(mangaID, chID int, pages ...int) {
 				<-prev
 			}
 			_, _ = st.Delete(keys...)
+			if mates != nil {
+				_, _ = mates.Delete(bookmarkMateKeys(keys)...)
+			}
 			return func() {
 				if a.bmPendingDeletes != nil {
 					for _, k := range keys {
