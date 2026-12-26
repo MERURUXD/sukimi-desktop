@@ -42,17 +42,17 @@ func feedColsFor(w float32) int {
 }
 
 // feedColsIn uses the list width. Before its first layout, estimate from the window to avoid rendering the wrong column count for a frame.
-func feedColsIn(box, win ui.Reader[ui.Size]) int {
+func (a *app) feedColsIn(box, win ui.Reader[ui.Size]) int {
 	w := box.Get().Width
 	if w <= 0 {
 		w = win.Get().Width
 	}
-	return feedColsFor(w - pageLeft - shelfRight)
+	return feedColsFor(w - a.pageLeft() - shelfRight)
 }
 
 // Align cells at the top so expanding one does not stretch its neighbors. Pad an incomplete final row with equal-width placeholders.
-func feedRow(line feedLine, cols int, cell func(i int)) {
-	ui.Row().Style(style.Gap(feedGapX), style.Padding(0, shelfRight, feedGapY, pageLeft), style.Align(style.Start)).Children(func() {
+func (a *app) feedRow(line feedLine, cols int, cell func(i int)) {
+	ui.Row().Style(style.Gap(feedGapX), style.Padding(a.pagePad(0, shelfRight, feedGapY, 0)), style.Align(style.Start)).Children(func() {
 		for k := 0; k < cols; k++ {
 			if i := line.from + k; i < line.to {
 				cell(i)

@@ -312,6 +312,18 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 			openSub(idx, true)
 		}
 	}))
+	press := &menuPress{
+		rowAt: func(at ui.Point) int { return menuRowAt(items, panel, at) },
+		open:  func() bool { return a.menu != nil && (parent == nil || parent.child == m) },
+		// A submenu hangs off one of the rows and would be dragged along.
+		elastic:   func() bool { return m.child == nil },
+		highlight: setHi,
+		choose: func(i int, _ ui.Point) {
+			setHi(i)
+			act(func() { enter(false) })()
+		},
+	}
+	press.mount(panel, nil)
 	panel.Children(func() {
 		for i, it := range m.items {
 			i, it := i, it
@@ -386,6 +398,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 					}
 				}
 			})
+			press.row(i, item)
 			item.OnKey(func(ui.KeyEvent) bool {
 				byPtr = false
 				return false
@@ -486,11 +499,6 @@ func choiceWidth(items []menuChoice) float32 {
 		width = max(width, w)
 	}
 	return min(width, popMenuMaxW)
-}
-
-// In the icon column, nil retains only the slot. Hover or keyboard highlight plays the item's icon animation.
-func menuIcon(host ui.Element, icon *ui.SVG, fg style.Color, active bool) {
-	menuIconLive(nil, icon, fg, func() bool { return active })
 }
 
 func menuIconLive(hovered func() bool, icon *ui.SVG, fg style.Color, active func() bool) {

@@ -59,10 +59,9 @@ type app struct {
 	quitting      quitState
 	atLogin       bool
 
-	screen  screen
-	server  string
-	busy    bool
-	message string
+	screen screen
+	server string
+	busy   bool
 
 	info backend.ServerInfo
 	conn backend.Conn
@@ -90,6 +89,10 @@ type app struct {
 	section        string
 	mainNav        ui.Element // Sidebar icons choose their colors from the sidebar focus state.
 	navFocused     bool
+	sidePose       *ui.Animated  // The sidebar between folded and open; see sidefold.go.
+	sidePeek       bool          // Open while the search field is in use, though folded.
+	sideHover      func(in bool) // The pointer over the sidebar, for peekToSearch.
+	sideTyping     func() bool   // The sidebar's search field has the focus.
 	landing        string
 	pendingLink    *deepLink // A sukimi:// link received before entering the main screen.
 	mbOpen         bool      // While the menu panel is open, keep polling downloads at the active rate even if the window is in the background.
@@ -734,6 +737,12 @@ func (a *app) view() {
 		}
 	})
 
+	a.startSidePose()
+	ui.Effect(func() {
+		epoch.Get()
+		a.syncWindowLights()
+	})
+
 	themeScope(func() {
 		// On non-macOS platforms, F11 provides a global escape out of fullscreen across every screen.
 		ui.Show(live(func() bool { return !macUI }), func() {
@@ -845,6 +854,14 @@ func (a *app) mainView() {
 
 	ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 	ui.Shortcut(0, ui.KeyEscape, act(a.mainEscape))
+	ui.DynamicOn(live(func() bool { return macUI }), func(bool) {
+		mods, key, _ := sideFoldKey()
+		ui.Shortcut(mods, key, act(func() {
+			if !a.hasActiveModal() && !a.anyMenuOpen() {
+				a.toggleSidebar()
+			}
+		}))
+	})
 	onBack(func() { run(a.backTarget()) })
 
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
@@ -895,8 +912,8 @@ func (a *app) mainView() {
 			}
 		})
 		a.windowChrome()
-		root.OnScroll(a.backHint(sideRoom, a.backTarget, a.shownDetail)) // Slides out from under the sidebar.
-		a.sidebar()                                                      // Keep the sidebar above the drag strip so Settings Back remains clickable; empty space can still drag the window.
+		root.OnScroll(a.backHint(a.sideRoom, a.backTarget, a.shownDetail)) // Slides out from under the sidebar.
+		a.sidebar()                                                        // Keep the sidebar above the drag strip so Settings Back remains clickable; empty space can still drag the window.
 		ui.DynamicOn(pane, func(p paneKey) {
 			from := barFrom.next(p)
 			if p.detail != nil {

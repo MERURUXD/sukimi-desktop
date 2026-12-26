@@ -84,6 +84,7 @@ type config struct {
 	LaterAutoRemove string `json:"laterAutoRemove,omitempty"`
 	FavoriteFirst   string `json:"favoriteFirst,omitempty"`
 	ShelvesFolded   bool   `json:"shelvesFolded,omitempty"` // The shelves in the sidebar are folded away.
+	SidebarFolded   bool   `json:"sidebarFolded,omitempty"` // The sidebar is folded to a rail of icons.
 	// The shelves used last, offered first in the shelf menu. Local only.
 	ShelfRecents  *shelfRecents `json:"shelfRecents,omitempty"`
 	PinnedSources []string      `json:"pinnedSources,omitempty"`
@@ -262,14 +263,6 @@ func (c *config) offlineLimit() int64 {
 
 func pick(opts []option, value string) int {
 	return max(0, slices.IndexFunc(opts, func(o option) bool { return o.value == value }))
-}
-
-func labels(opts []option) []string {
-	out := make([]string, len(opts))
-	for i, o := range opts {
-		out[i] = o.label
-	}
-	return out
 }
 
 // renameConfig preserves an unreadable config. Tests can replace it to simulate a rename failure.

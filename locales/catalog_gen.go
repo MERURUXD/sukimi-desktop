@@ -7271,18 +7271,6 @@ func (msgs Messages) HomeEmptyWeek() string {
 	return Catalog.Format(msgs.locale, "homeEmptyWeek", nil)
 }
 
-// HomeExpanded says "已展开"
-// in the language the app shows.
-func HomeExpanded() string {
-	return Catalog.Say("homeExpanded", nil)
-}
-
-// HomeExpanded says "已展开"
-// in the language of msgs.
-func (msgs Messages) HomeExpanded() string {
-	return Catalog.Format(msgs.locale, "homeExpanded", nil)
-}
-
 // HomeFinishEditing says "完成编辑首页"
 // in the language the app shows.
 func HomeFinishEditing() string {
@@ -8169,18 +8157,6 @@ func HomeRetryWeek() string {
 // in the language of msgs.
 func (msgs Messages) HomeRetryWeek() string {
 	return Catalog.Format(msgs.locale, "homeRetryWeek", nil)
-}
-
-// HomeShowAll says "点开看全部"
-// in the language the app shows.
-func HomeShowAll() string {
-	return Catalog.Say("homeShowAll", nil)
-}
-
-// HomeShowAll says "点开看全部"
-// in the language of msgs.
-func (msgs Messages) HomeShowAll() string {
-	return Catalog.Format(msgs.locale, "homeShowAll", nil)
 }
 
 // HomeSize says "大小"
@@ -9323,18 +9299,6 @@ func (msgs Messages) HomeWeekSlotScale(count int) string {
 	return Catalog.Format(msgs.locale, "homeWeekSlotScale", map[string]any{"count": count})
 }
 
-// HomeWeekTodayShort says "今"
-// in the language the app shows.
-func HomeWeekTodayShort() string {
-	return Catalog.Say("homeWeekTodayShort", nil)
-}
-
-// HomeWeekTodayShort says "今"
-// in the language of msgs.
-func (msgs Messages) HomeWeekTodayShort() string {
-	return Catalog.Format(msgs.locale, "homeWeekTodayShort", nil)
-}
-
 // HomeWeekTooltipTitlesMore says "{titles} 等 {count, number} 部"
 // in the language the app shows.
 func HomeWeekTooltipTitlesMore(titles string, count int) string {
@@ -9369,18 +9333,6 @@ func HomeWeekWorksScrollLabel() string {
 // in the language of msgs.
 func (msgs Messages) HomeWeekWorksScrollLabel() string {
 	return Catalog.Format(msgs.locale, "homeWeekWorksScrollLabel", nil)
-}
-
-// HomeWeekYesterdayShort says "昨"
-// in the language the app shows.
-func HomeWeekYesterdayShort() string {
-	return Catalog.Say("homeWeekYesterdayShort", nil)
-}
-
-// HomeWeekYesterdayShort says "昨"
-// in the language of msgs.
-func (msgs Messages) HomeWeekYesterdayShort() string {
-	return Catalog.Format(msgs.locale, "homeWeekYesterdayShort", nil)
 }
 
 // HomeWeekdayNarrow says "{date, date, ::EEEEE}"
@@ -14337,6 +14289,54 @@ func NavSettingsTabs() string {
 // in the language of msgs.
 func (msgs Messages) NavSettingsTabs() string {
 	return Catalog.Format(msgs.locale, "navSettingsTabs", nil)
+}
+
+// NavRailTip says "{name} · {detail}"
+// in the language the app shows.
+func NavRailTip(name string, detail string) string {
+	return Catalog.Say("navRailTip", map[string]any{"name": name, "detail": detail})
+}
+
+// NavRailTip says "{name} · {detail}"
+// in the language of msgs.
+func (msgs Messages) NavRailTip(name string, detail string) string {
+	return Catalog.Format(msgs.locale, "navRailTip", map[string]any{"name": name, "detail": detail})
+}
+
+// NavSidebarFold says "收起侧栏"
+// in the language the app shows.
+func NavSidebarFold() string {
+	return Catalog.Say("navSidebarFold", nil)
+}
+
+// NavSidebarFold says "收起侧栏"
+// in the language of msgs.
+func (msgs Messages) NavSidebarFold() string {
+	return Catalog.Format(msgs.locale, "navSidebarFold", nil)
+}
+
+// NavSidebarShortcut says "{name}（{shortcut}）"
+// in the language the app shows.
+func NavSidebarShortcut(name string, shortcut string) string {
+	return Catalog.Say("navSidebarShortcut", map[string]any{"name": name, "shortcut": shortcut})
+}
+
+// NavSidebarShortcut says "{name}（{shortcut}）"
+// in the language of msgs.
+func (msgs Messages) NavSidebarShortcut(name string, shortcut string) string {
+	return Catalog.Format(msgs.locale, "navSidebarShortcut", map[string]any{"name": name, "shortcut": shortcut})
+}
+
+// NavSidebarUnfold says "展开侧栏"
+// in the language the app shows.
+func NavSidebarUnfold() string {
+	return Catalog.Say("navSidebarUnfold", nil)
+}
+
+// NavSidebarUnfold says "展开侧栏"
+// in the language of msgs.
+func (msgs Messages) NavSidebarUnfold() string {
+	return Catalog.Format(msgs.locale, "navSidebarUnfold", nil)
 }
 
 // NavStats says "统计"

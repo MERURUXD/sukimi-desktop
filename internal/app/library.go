@@ -219,15 +219,6 @@ const (
 	coverQueue   = 64
 )
 
-// seconds normalizes Suwayomi's numeric timestamps for pages that still read GraphQL results directly.
-func seconds(s string, ms bool) int64 {
-	n, _ := strconv.ParseInt(s, 10, 64)
-	if ms {
-		n /= 1000
-	}
-	return n
-}
-
 func (a *app) loadLibrary() {
 	if a.libraryWriting {
 		// Replay the reload after the write so the return-to-window check is not lost.
@@ -406,13 +397,6 @@ func keepCovers(old, fresh []*manga) {
 			m.palette = o.palette
 		}
 	}
-}
-
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }
 
 type coverJob struct {
@@ -616,7 +600,7 @@ func (a *app) libraryView() {
 
 	hasAny := live(a.hasShelfItems)
 	ui.Show(func() bool { return !hasAny() }, func() {
-		ui.Column().Style(style.Grow(1), style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(16)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Padding(a.pagePad(shelfTop, shelfRight, 0, 0)), style.Gap(16)).Children(func() {
 			pageTitle(m.LibraryTitle(), "")
 			ui.DynamicOn(live(func() int {
 				switch {
@@ -657,12 +641,12 @@ func (a *app) libraryView() {
 			if bw <= 0 {
 				bw = winSize.Get().Width
 			}
-			if w := bw - pageLeft - shelfRight; w > 0 {
+			if w := bw - a.pageLeft() - shelfRight; w > 0 {
 				a.shelfCols = tileCols(w)
 			}
 			cols := max(a.shelfCols, 1)
 			tileW := float32(0)
-			if w := bw - pageLeft - shelfRight; w > 0 {
+			if w := bw - a.pageLeft() - shelfRight; w > 0 {
 				tileW = max((w-float32(cols-1)*tileGapX)/float32(cols), 0)
 			}
 			a.resizeCovers(tileW)
@@ -684,7 +668,7 @@ func (a *app) libraryView() {
 			list := ui.List(rowsMemo.Get, func(r shelfListRow) int { return r.key }, func(r shelfListRow, _ ui.ListRow) {
 				switch r.kind {
 				case 0:
-					ui.Column().Style(style.Padding(shelfTop, shelfRight, 20, pageLeft), style.Gap(14)).Children(func() {
+					ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 20, 0)), style.Gap(14)).Children(func() {
 						a.libraryHead()
 						ui.Show(live(func() bool { return a.libraryErr != nil && !a.busy }), func() {
 							pageProblem(a.libraryErr(m), act(a.loadLibrary))
@@ -708,7 +692,7 @@ func (a *app) libraryView() {
 							empty = m.ShelfEmpty(a.shelfViewName(m))
 						}
 						if noLibrary {
-							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(60, shelfRight, 0, pageLeft)).Children(func() {
+							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(a.pagePad(60, shelfRight, 0, 0))).Children(func() {
 								ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
 								softButton(m.LibraryEmptyAction()).OnClick(act(func() { a.section = sectionBrowse }))
 							})
@@ -717,7 +701,7 @@ func (a *app) libraryView() {
 							if a.shelf.query != "" && a.shelf.filter == (shelfFilter{}) {
 								clearLabel = m.CommonClearSearch()
 							}
-							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(60, shelfRight, 0, pageLeft)).Children(func() {
+							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(a.pagePad(60, shelfRight, 0, 0))).Children(func() {
 								ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
 								softButton(clearLabel).OnClick(act(func() {
 									if a.shelf.filter == (shelfFilter{}) {
@@ -730,7 +714,7 @@ func (a *app) libraryView() {
 								}))
 							})
 						} else {
-							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(60, shelfRight, 0, pageLeft)).Children(func() {
+							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(a.pagePad(60, shelfRight, 0, 0))).Children(func() {
 								ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
 								if edit != "" {
 									softButton(edit).Key("shelf-empty-edit").OnClick(act(func() { a.editShelfInLibrary(a.shelf.key) }))
@@ -746,7 +730,7 @@ func (a *app) libraryView() {
 						return style.Px(16)
 					})))
 				default:
-					ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start)).Children(func() {
+					ui.Row().Style(style.Gap(tileGapX), style.Padding(a.pagePad(0, shelfRight, tileGapY, 0)), style.Align(style.Start)).Children(func() {
 						cols := max(r.cols, 1)
 						for k := range cols {
 							a.shelfSlot(r.idx*cols+k, r.tileW)
@@ -1049,14 +1033,9 @@ var (
 	islandFade   = ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}
 )
 
-type (
-	islandSlideKey struct{}
-	islandAlphaKey struct{}
-)
-
 func (a *app) pageScrim(section string) {
 	listScrim := func(bar *pageBar, list *legacyListState) {
-		topEdgeScrim("list-scrim", live(func() bool { return bar.stuck(list) }), live(func() bool { return a.cfg.TopBlur }))
+		topEdgeScrim("list-scrim", a.sideRoom, live(func() bool { return bar.stuck(list) }), live(func() bool { return a.cfg.TopBlur }))
 	}
 	switch section {
 	case sectionLib:
@@ -1101,7 +1080,7 @@ func (a *app) floatIsland(key string, show bool, body func()) {
 	if !show {
 		return
 	}
-	host := ui.Row().Key(key).PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-barPad), style.Right(live(a.capsRoom)), style.Height(barH))
+	host := ui.Row().Key(key).PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return a.pageLeft() - barPad }), style.Right(live(a.capsRoom)), style.Height(barH))
 	host.Children(func() {
 		pill := ui.Row().Key("pill").DragWindow().Style(style.Height(barH), style.MinWidth(0), style.MaxWidth(style.Fill), style.Shrink(1), style.Padding(barPad-1), style.Gap(2), style.Align(style.Center), style.Radius(capsR))
 		navGlass(pill).Children(body)
@@ -1123,7 +1102,7 @@ func (a *app) floatIslandLive(key string, show func() bool, body func()) {
 		}
 	})
 	ui.Show(func() bool { return show() || p.Get() > 0.002 || alpha.Get() > 0.002 }, func() {
-		host := ui.Row().Key(key).PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-barPad), style.Right(live(a.capsRoom)), style.Height(barH))
+		host := ui.Row().Key(key).PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return a.pageLeft() - barPad }), style.Right(live(a.capsRoom)), style.Height(barH))
 		host.Children(func() {
 			pill := ui.Row().Key("pill").DragWindow().IgnoreInput(func() bool { return !show() }).Style(
 				style.Height(barH), style.MinWidth(0), style.MaxWidth(style.Fill), style.Shrink(1), style.Padding(barPad-1), style.Gap(2),

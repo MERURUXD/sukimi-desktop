@@ -206,14 +206,6 @@ func (a *app) reportVisit(now time.Time, end bool) {
 	a.sendReading()
 }
 
-func (st *readingState) sessions() []backend.ReadingSession {
-	out := make([]backend.ReadingSession, len(st.outbox))
-	for i, e := range st.outbox {
-		out[i] = e.s
-	}
-	return out
-}
-
 // readingStore returns only the offline store belonging to this reading account, not another account on the same server.
 func (a *app) readingStore() *offline.Store {
 	st := a.offStore()

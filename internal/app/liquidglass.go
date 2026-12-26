@@ -22,21 +22,24 @@ type liquid struct {
 	role        glassRole
 	reflect     *glassReflectParams // Component Lab per-element reflection override.
 	ground      mygostyle.Color     // The opaque color under the element, when known (see onFlat).
+	dye         bool                // The tint colors the glass itself (see readFace).
 	calm        *ui.Memo[bool]      // While true, an interactive element does not answer the pointer, as an open field.
 }
 
 // AttachMaterial gives each interactive glass element its own hover and press tweens.
-func (g liquid) AttachMaterial(ui.Element) ui.Material {
+func (g liquid) AttachMaterial(el ui.Element) ui.Material {
 	g.rev = glassRev
 	if !g.interactive {
 		return g
 	}
-	return &liquidTouch{liquid: g}
+	return &liquidTouch{liquid: g, el: el}
 }
 
 type liquidTouch struct {
 	liquid
 	press, over tween
+	el          ui.Element
+	hovered     bool
 }
 
 func (g *liquidTouch) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
@@ -49,9 +52,20 @@ func (g *liquidTouch) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32
 		over = 1
 	}
 	now, jump := p.Now(), kitPainterPrefs(p).ReduceMotion
+	if on := over > 0 && !jump; on != g.hovered {
+		g.hovered = on
+		if bp := buttonPresses[g.el]; bp != nil {
+			bp.c.Post(func() { bp.hover(on) })
+		}
+	}
 	frame := g.liquid
 	frame.grow = g.press.at(press, 150*time.Millisecond, now, jump)
 	frame.hover = g.over.at(over, 120*time.Millisecond, now, jump)
+	if !jump && !p.Theme().Dark {
+		// The light wash darkens a capsule to about the color of the page, which would hide its swelling.
+		// Most of it is gone under a resting pointer already, as the button swells there too.
+		frame.hover *= 0.3 * (1 - frame.grow)
+	}
 	if g.press.moving() || g.over.moving() {
 		p.RepaintNext()
 	}
@@ -108,6 +122,8 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 		paintSolid(p, box, radii, g.interactive, g.tint, g.hover)
 	case style == glassMygo:
 		paintStandardGlassSingle(p, box, radii, g.hover, g.tint)
+	case g.dye && !p.Accelerated() && !glassShaderOnCPU:
+		paintSolid(p, box, radii, g.interactive, g.tint, g.hover) // The cheap glass would wash the color out.
 	case !p.Accelerated() && !glassShaderOnCPU:
 		paintGlassCheap(p, box, radii, glassLookFor(p.Theme().Dark, style), g.hover, g.tint)
 	default:
@@ -116,7 +132,7 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 		shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
 		paintLiquidGlass(p, area, glassShape{
 			platter: shape, radii: radii, platterTint: g.tint, alpha: 1, frost: style == glassFrost,
-			role: g.role, styleMix: 1, reflect: g.reflect, ground: g.ground,
+			role: g.role, styleMix: 1, reflect: g.reflect, ground: g.ground, dye: g.dye,
 		}, glassLookFor(p.Theme().Dark, style), g.hover)
 	}
 }
@@ -414,6 +430,8 @@ type glassShape struct {
 	externalGlass bool
 	reflect       *glassReflectParams
 	ground        mygostyle.Color // Paint over this color instead of reading the backdrop. Regular glass only.
+	lens          bool            // A slider or tab lens, which has no lit edge.
+	dye           bool            // The platter's tint colors the glass itself.
 	bare          bool            // Leave out the reflection of what lies beside the shape.
 }
 

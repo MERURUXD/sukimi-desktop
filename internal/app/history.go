@@ -261,7 +261,7 @@ func (a *app) historyView() {
 	boxSize := box.Size()
 	winSize := c.Size()
 	// Subscribe to the column count rather than raw widths; a width correction after layout need not rebuild rows if the count stays the same.
-	colCount := ui.NewMemo(func() int { return feedColsIn(boxSize, winSize) })
+	colCount := ui.NewMemo(func() int { return a.feedColsIn(boxSize, winSize) })
 
 	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
 		epoch.Get()
@@ -308,7 +308,7 @@ func (a *app) historyView() {
 		list := ui.List(rowsMemo.Get, func(r historyListRow) string { return r.key }, func(r historyListRow, _ ui.ListRow) {
 			switch r.kind {
 			case 0:
-				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+				ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 0, 0)), style.Gap(14)).Children(func() {
 					pageTitle(m.NavHistory(), "")
 					ui.DynamicOn(live(func() loadErrKey {
 						if h.loading || h.err == nil || h.errNext || len(h.rows) == 0 {
@@ -380,13 +380,13 @@ func (a *app) historyView() {
 					return dayHead{}
 				}), func(hd dayHead) {
 					if hd.label != "" {
-						sectionHead(hd.label, hd.count, nil).Style(style.Padding(30, shelfRight, 10, pageLeft+feedPad))
+						sectionHead(hd.label, hd.count, nil).Style(style.Padding(a.pagePad(30, shelfRight, 10, feedPad)))
 					}
 				})
 			default:
 				// Rows remake only when what they show changes; covers and opening state bind their own.
 				ui.DynamicOn(colCount.Get, func(cols int) {
-					feedRow(r.line, cols, func(j int) {
+					a.feedRow(r.line, cols, func(j int) {
 						ui.DynamicOn(live(func() historyCellKey { return a.historyCellKey(m, h, r.line.day, j) }), func(k historyCellKey) {
 							if k.m == nil {
 								return
@@ -414,7 +414,7 @@ func (a *app) historyView() {
 func (a *app) historyFoot(h *history, b historyBuild) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Column().Style(style.Padding(32, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
+	ui.Column().Style(style.Padding(a.pagePad(32, shelfRight, 64, 0)), style.Align(style.Center), style.Gap(12)).Children(func() {
 		switch {
 		case h.loading:
 			spinner()

@@ -222,12 +222,13 @@ func (a *app) addPill(d *detail, compact func() bool) {
 			}),
 		)
 		size = b.Size()
+		elasticButton(b)
 		ui.Effect(func() {
 			var tint style.Color
 			if stage() >= shelveLanded {
 				tint = heroOnTint(t)
 			}
-			tintedGlassButton(b, tint)
+			glassFace(b, tint)
 		})
 		b.Tooltip(func() string {
 			if isCompact() {

@@ -264,7 +264,7 @@ func (a *app) settingsView() {
 			key, title, view = tab.id+"/"+a.settingsPage, page.label(m), page.view
 		}
 		ui.ScrollView().Key("settings-"+key).Style(style.Width(style.Fill), style.Height(style.Fill), enter).Children(func() {
-			ui.Column().Style(style.Padding(shelfTop, shelfRight, 64, pageLeft)).Children(func() {
+			ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 64, 0))).Children(func() {
 				settingsTitle(title, tab.label(m), sub, act(func() { a.settingsPage = "" }))
 				settingsColumn(func() {
 					a.settingsFresh = a.settingsSeen != key

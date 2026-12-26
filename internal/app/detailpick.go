@@ -70,7 +70,7 @@ type lineScope struct {
 	download, save               []int // Use the representative; skip rows already satisfying the operation.
 	stored                       []int // All versions with an offline copy.
 	bookmark, unbookmark         []int // Add to the representative; remove from every bookmarked version.
-	rows, readRows, unreadRows   int
+	rows, unreadRows             int
 	allBookmarked, allStored     bool
 	anyOfflineWait, extraUnreads bool
 }
@@ -295,7 +295,7 @@ func (a *app) chapterPickBar(d *detail, w float32) {
 		actionLabels = append(actionLabels, localLabel)
 	}
 	a.raiseFloor(20 + barH)
-	detailPickBar(&d.pickRoll, w, 760, len(picked), status, allPicked, func() {
+	detailPickBar(a.sideRoom, &d.pickRoll, w, 760, len(picked), status, allPicked, func() {
 		d.picked = map[int]bool{}
 		if !allPicked {
 			for _, l := range lines {

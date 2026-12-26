@@ -97,14 +97,6 @@ func (c *stubForecastConn) UpdateLibrary(ctx context.Context) (backend.UpdateJob
 	return backend.UpdateJob{Running: false, Total: 1}, nil
 }
 
-func (c *stubForecastConn) queries() []backend.UpdateForecastQuery {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	out := make([]backend.UpdateForecastQuery, len(c.seenQueries))
-	copy(out, c.seenQueries)
-	return out
-}
-
 type plainNoForecastConn struct {
 	backend.Conn
 }

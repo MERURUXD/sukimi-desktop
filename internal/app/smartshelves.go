@@ -102,20 +102,6 @@ func (a *app) setSmartShelfDurationFunc(fn shelves.WorkDurationFunc) {
 	}
 }
 
-// refreshSmartShelfViews re-evaluates client-side estimatedMinutes rules
-// against the current workDuration hook using the latest server snapshot.
-func (a *app) refreshSmartShelfViews() {
-	s := a.smartShelves
-	if s == nil || len(s.raw) == 0 {
-		return
-	}
-	fn := s.workDuration
-	if fn == nil {
-		fn = shelves.UnknownWorkDuration
-	}
-	s.setViews(shelves.BuildViews(s.raw, fn))
-}
-
 func (s *smartShelvesState) setViews(views []shelves.ShelfView, byID map[int64]shelves.ShelfView) {
 	s.views, s.byID = views, byID
 	s.rev++

@@ -200,6 +200,7 @@ var (
 	iconShelves     = iconLabLayers
 	iconLink        = registerLineIcon("link", lineicon.VariantOutline)
 	iconCircle      = registerLineIcon("circle", lineicon.VariantOutline)
+	iconSidebar     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M9 4V20"/></svg>`))
 	iconMore        = registerLineIcon("more-horizontal", lineicon.VariantOutline)
 	iconEye         = registerLineIcon("eye", lineicon.VariantOutline)
 	iconEyeOff      = registerLineIcon("eye-off", lineicon.VariantOutline)

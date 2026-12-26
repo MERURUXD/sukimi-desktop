@@ -436,16 +436,6 @@ func (a *app) markBookmarkGalleryStale() {
 	}
 }
 
-func (a *app) setBookmarkGalleryGroupBy(by bookmarkGalleryGroupBy) {
-	g := a.ensureBookmarkGallery()
-	g.groupBy = by
-}
-
-func (a *app) setBookmarkGallerySort(order bookmarkGallerySort) {
-	g := a.ensureBookmarkGallery()
-	g.sortBy = order
-}
-
 func (a *app) cancelBookmarkGalleryLoad() {
 	g := a.bookmarkGallery
 	if g == nil {
@@ -461,17 +451,6 @@ func (a *app) cancelBookmarkGalleryLoad() {
 	} else {
 		g.state = bookmarkGalleryUnloaded
 	}
-}
-
-func (a *app) openBookmarkGallery(filter bookmarkGalleryFilter) *bookmarkGallery {
-	g := a.ensureBookmarkGallery()
-	scopeChanged := !g.filter.sameScope(filter)
-	if g.state == bookmarkGalleryUnloaded || g.stale || scopeChanged {
-		if g.state != bookmarkGalleryLoading || scopeChanged {
-			a.loadBookmarkGallery(filter, false)
-		}
-	}
-	return g
 }
 
 func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {

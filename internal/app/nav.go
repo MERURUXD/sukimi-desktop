@@ -50,12 +50,18 @@ func navTheme(t *ui.Theme) *ui.Theme {
 func (a *app) sidebar() {
 	c := ui.Current()
 	side, hasLights := sideFrame("sidebar")
+	side.Style(style.Width(a.sideWidth))
 	sideSize := side.Size()
+	side.OnHover(func(in bool) {
+		if a.sideHover != nil {
+			a.sideHover(in)
+		}
+	})
 	sidebarGlassWhen(side, live(a.sideBare)).Children(func() {
 		inSettings := live(func() bool { return a.section == sectionSettings })
-		// The theme switch stays put while the lists slide. Beside the macOS window controls both lists share its row;
-		// otherwise each list's top row keeps an empty slot for it and the switch floats over that slot.
-		ui.Show(hasLights, func() { sideTopRow(nil, a.themeToggle) })
+		// The theme switch and the fold button stay put while the lists slide. Beside the macOS window controls both
+		// lists share their row; otherwise each list's top row keeps an empty slot and the buttons float over it.
+		ui.Show(hasLights, func() { sideTopRow(nil, toggleSlot) })
 		var from sideFrom
 		ui.Column().Key("side-pane").Style(style.Grow(1), style.Overflow(style.ClipX)).Children(func() {
 			ui.DynamicOn(inSettings, func(on bool) {
@@ -74,7 +80,7 @@ func (a *app) sidebar() {
 				ui.Column().Key("side-main").Style(style.Grow(1), enter).Children(func() {
 					ui.Show(func() bool { return !hasLights() }, func() {
 						sideTopRow(func() {
-							ui.Text("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Height(32), style.PaddingTop(6))
+							ui.Text("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Height(32), style.PaddingTop(6), style.SingleLine(true), style.Opacity(a.sideInk))
 						}, toggleSlot)
 					})
 					a.globalSearch()
@@ -82,12 +88,16 @@ func (a *app) sidebar() {
 				})
 			})
 		})
-		ui.Show(func() bool { return !hasLights() }, func() {
-			// Match sideFrame's 12 px top padding and sideTopRow's centering and right padding.
+		// Match sideFrame's top padding and sideTopRow's centering and right padding.
+		top := func() float32 { return sideTop(hasLights()) + (32-toggleSize)/2 }
+		foldable := func() bool { return !inSettings() }
+		ui.Show(live(a.sideTextShown), func() {
 			ui.Box().Key("side-toggle").Style(
-				style.Position(style.Absolute), style.Top(12+(32-toggleSize)/2), style.Right(10),
-			).Children(a.themeToggle)
+				style.Position(style.Absolute), style.Top(top), style.Right(sideTopPad),
+				style.Opacity(a.sideInk),
+			).IgnoreInput(func() bool { return !live(a.sideOpen)() }).Children(a.themeToggle)
 		})
+		ui.Show(foldable, func() { a.sideFoldButton(top) })
 	})
 }
 
@@ -109,14 +119,18 @@ func sideFrame(key string) (side ui.Element, hasLights func() bool) {
 	side = ui.Column().Key(key).DragWindow().Style(
 		style.Position(style.Absolute), style.Top(edge), style.Left(edge), style.Bottom(edge),
 		style.Width(sideW), style.Radius(chromeR),
-		style.PaddingTop(func() float32 {
-			if hasLights() {
-				return barH/2 - 16
-			}
-			return 12
-		}),
+		style.PaddingTop(func() float32 { return sideTop(hasLights()) }),
 	)
 	return side, hasLights
+}
+
+const sideTopPad = 10 // Right of the sidebar's top row.
+
+func sideTop(lights bool) float32 {
+	if lights {
+		return barH/2 - 16
+	}
+	return 12
 }
 
 // toggleSlot holds the theme switch's place in a sliding top row; the switch itself is drawn above the lists.
@@ -126,13 +140,34 @@ func toggleSlot() {
 
 // sideTopRow places head on the left and the theme switch on the right. Pass nil for head when macOS window controls occupy the left side.
 func sideTopRow(head, toggle func()) {
-	ui.Row().Style(style.Height(32), style.Padding(0, 10, 0, 18), style.Align(style.Center)).Children(func() {
+	ui.Row().Style(style.Height(32), style.Padding(0, sideTopPad, 0, 18), style.Align(style.Center)).Children(func() {
 		if head != nil {
 			head()
 		}
 		ui.Spacer()
 		toggle()
 	})
+}
+
+// peekToSearch opens a folded sidebar while its search field is in use. It folds again once the field has lost the focus
+// and the pointer is gone, so that nothing moves under a click.
+func (a *app) peekToSearch(row ui.Element, in *ui.TextInputElement) {
+	var over bool
+	settle := func() {
+		if peek := a.cfg.SidebarFolded && (in.Focused() || over && a.sidePeek); peek != a.sidePeek {
+			a.sidePeek = peek
+			touch()
+		}
+	}
+	row.OnPointer(func(e ui.PointerEvent) {
+		if e.Kind == ui.PointerPress && e.Button == 0 && !a.sideOpen() {
+			in.Focus() // The rail shows only the field's icon.
+		}
+	})
+	ui.Watch(in.Focused, func(_, _ bool) { settle() })
+	a.sideHover = func(on bool) { over = on; settle() }
+	a.sideTyping = in.Focused
+	ui.OnCleanup(func() { a.sidePeek, a.sideHover, a.sideTyping = false, nil, nil })
 }
 
 func (a *app) globalSearch() {
@@ -153,7 +188,15 @@ func (a *app) globalSearch() {
 		}),
 	}
 	row, in := kitTextInput(&a.searchInput, o)
-	row.Role(ui.RoleSearch).Label(m.NavSearchAll()).Style(style.Margin(10, navInset-1, 4, navInset-1))
+	row.Role(ui.RoleSearch).Label(m.NavSearchAll()).Style(style.Margin(10, navInset-1, 4, navInset-1), style.Overflow(style.ClipX))
+	row.Tooltip(live(func() string {
+		if a.sideOpen() {
+			return ""
+		}
+		return m.NavSearchAll()
+	})).TooltipPlacement(railTip)
+	in.Style(style.Opacity(a.sideInk))
+	a.peekToSearch(row, in)
 	in.OnSubmit(act(a.startSearch))
 	if a.barSearch != nil {
 		ui.Watch(a.barSearch.Get, func(want, _ bool) {
@@ -253,32 +296,38 @@ func (a *app) nav(sig *ui.Signal[string], key, label string, fallbackH func() fl
 func (a *app) serverStatus(t *ui.Theme, gear bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(8, 0, 0, 4)).Children(func() {
+	online := func() string {
+		if a.live {
+			return m.NavLiveOnline()
+		}
+		return m.NavLiveOffline()
+	}
+	light := live(func() style.Color {
+		if a.live {
+			return t.Success
+		}
+		return t.TextMuted
+	})
+	row := ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(8, 0, 0, 4))
+	if gear {
+		row.Style(style.Width(a.sideRowW), style.PaddingRight(func() float32 { return min(32+10, a.sideRowW()-4) }))
+	}
+	row.Children(func() {
 		srvHov := ui.NewSignal(false)
 		srvBox := ui.Box().Key("nav-server").Style(
 			style.Width(30), style.Height(30), style.Radius(15),
 			style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-			style.Background(fillColor(t)),
+			style.Background(fillColor(t)), style.Opacity(a.sideInk),
 		)
 		srvBox.OnHover(srvHov.Set)
 		srvBox.Children(func() {
 			animIcon(iconServer, 15, iconAnimOpts{Hovered: srvHov.Get})
 		})
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1), style.Overflow(style.ClipX), style.Opacity(a.sideInk)).Children(func() {
 			ui.Text(live(func() string { return serverHost(m, a.server) })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 			ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(live(func() style.Color {
-					if a.live {
-						return t.Success
-					}
-					return t.TextMuted
-				})))
-				ui.Text(live(func() string {
-					if a.live {
-						return m.NavLiveOnline()
-					}
-					return m.NavLiveOffline()
-				})).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true))
+				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(light))
+				ui.Text(live(online)).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true))
 			})
 		})
 		if !gear {
@@ -286,18 +335,30 @@ func (a *app) serverStatus(t *ui.Theme, gear bool) {
 		}
 		gearHov := ui.NewSignal(false)
 		on := live(func() bool { return a.section == sectionSettings })
-		item := ui.SidebarItem(sectionSettings, nil, "").Label(m.NavSettings()).Tooltip(m.NavSettings()).Style(
-			style.Width(32), style.Height(32), style.Padding(0, 0, 0, 8), style.Gap(0), style.Radius(16),
-			style.Background(func() style.Color {
-				if on() {
-					return navSelected(t)
+		// It slides from the end of the row to the middle of the rail.
+		ui.Row().PassThrough(true).Style(
+			style.Position(style.Absolute), style.Top(8), style.Bottom(0), style.Align(style.Center),
+			style.Right(func() float32 { return lerp((railW-2*navInset-32)/2, 0, a.sideK()) }),
+		).Children(func() {
+			item := ui.SidebarItem(sectionSettings, nil, "").Label(m.NavSettings()).Tooltip(live(func() string {
+				if a.sideOpen() {
+					return m.NavSettings()
 				}
-				return style.Transparent
-			}),
-		)
-		item.OnHover(gearHov.Set)
-		item.Children(func() {
-			navGlyphLive(t, gearHov.Get, motionSettings, 8, (32-navGlyphSize)/2, on, func() bool { return a.mainNav.Valid() && a.mainNav.Focused() })
+				return m.NavRailTip(m.NavSettings(), online())
+			})).TooltipPlacement(railTip).Style(
+				style.Width(32), style.Height(32), style.Padding(0, 0, 0, 8), style.Gap(0), style.Radius(16),
+				style.Background(func() style.Color {
+					if on() {
+						return navSelected(t)
+					}
+					return style.Transparent
+				}),
+			)
+			item.OnHover(gearHov.Set)
+			item.Children(func() {
+				navGlyphLive(t, gearHov.Get, motionSettings, 8, (32-navGlyphSize)/2, on, func() bool { return a.mainNav.Valid() && a.mainNav.Focused() })
+				a.railDotAt(32-railDot-1, 32-railDot-1, light)
+			})
 		})
 	})
 }
@@ -313,15 +374,35 @@ func serverHost(m locales.Messages, addr string) string {
 func (a *app) navList(t *ui.Theme, sel *ui.Signal[string]) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	unread := func() string {
+		if a.updates == nil {
+			return ""
+		}
+		switch k, more := a.updates.unread(); {
+		case more:
+			return m.NavUnreadUpdatesMore(k)
+		case k > 0:
+			return m.NavUnreadUpdates(k)
+		}
+		return ""
+	}
+	pending := func() string {
+		if a.downloads == nil || a.downloads.pending() == 0 {
+			return ""
+		}
+		return m.NavPendingDownloads(a.downloads.pending())
+	}
+	news := map[string]func() string{sectionUpdate: unread, sectionDownload: pending}
+	dot := func() style.Color { return t.Text }
 	for _, n := range navItems {
 		n := n
 		switch n.section {
 		case sectionHome:
-			navGroup(t, m.NavReadingGroup())
+			navGroup(t, m.NavReadingGroup()).Style(style.SingleLine(true), style.Opacity(a.sideInk))
 		case sectionBrowse:
-			navGroup(t, m.NavDiscoverGroup())
+			navGroup(t, m.NavDiscoverGroup()).Style(style.SingleLine(true), style.Opacity(a.sideInk))
 		}
-		a.navRow(c, t, sel, navRowOpts{id: n.section, label: n.label(m), motion: n.motion, body: func() {
+		a.navRow(c, t, sel, navRowOpts{id: n.section, label: n.label(m), more: news[n.section], motion: n.motion, body: func() {
 			if n.section == sectionUpdate {
 				ui.Show(live(func() bool {
 					if a.updates == nil {
@@ -340,16 +421,8 @@ func (a *app) navList(t *ui.Theme, sel *ui.Signal[string]) {
 							s += "+"
 						}
 						return s
-					})).Label(live(func() string {
-						if a.updates == nil {
-							return ""
-						}
-						k, more := a.updates.unread()
-						if more {
-							return m.NavUnreadUpdatesMore(k)
-						}
-						return m.NavUnreadUpdates(k)
-					}))
+					})).Label(live(unread)).Style(style.Opacity(a.sideInk))
+					a.railDotAt(railDotX, railDotY, dot)
 				})
 			}
 			if n.section == sectionDownload {
@@ -359,12 +432,8 @@ func (a *app) navList(t *ui.Theme, sel *ui.Signal[string]) {
 							return ""
 						}
 						return strconv.Itoa(a.downloads.pending())
-					})).Label(live(func() string {
-						if a.downloads == nil {
-							return ""
-						}
-						return m.NavPendingDownloads(a.downloads.pending())
-					})).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.FontFeatures("tnum"))
+					})).Label(live(pending)).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.FontFeatures("tnum"), style.Opacity(a.sideInk))
+					a.railDotAt(railDotX, railDotY, dot)
 				})
 			}
 		}})

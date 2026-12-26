@@ -618,41 +618,6 @@ func (a *app) finishDetailProbeError(s *updateForecastsState, d *forecastDetailS
 	d.retryable = isForecastRetryable(err)
 }
 
-func (a *app) retryWorkForecast(key forecasts.WorkKey) {
-	a.loadWorkForecast(key)
-}
-
-func (a *app) cancelWorkForecast(key forecasts.WorkKey) {
-	s := a.updateForecasts
-	if s == nil {
-		return
-	}
-	d := s.details[key]
-	if d == nil {
-		return
-	}
-	if d.cancel != nil {
-		d.cancel()
-		d.cancel = nil
-	}
-	d.seq++
-	if d.status != forecastsLoading {
-		return
-	}
-	d.err = nil
-	d.retryable = false
-	if !d.loadedAt.IsZero() {
-		d.stale = true
-		if len(d.summary.History) == 0 && len(d.summary.Editions) == 0 {
-			d.status = forecastsEmpty
-		} else {
-			d.status = forecastsReady
-		}
-		return
-	}
-	d.status = forecastsUnloaded
-}
-
 func (a *app) loadSmartUpdates() {
 	s := a.ensureUpdateForecasts()
 	sm := &s.smart
@@ -877,14 +842,6 @@ func (a *app) retrySmartUpdatesSave() {
 		return
 	}
 	a.setSmartUpdates(s.smart.lastDesired)
-}
-
-func (a *app) cancelSmartUpdates() {
-	s := a.updateForecasts
-	if s == nil {
-		return
-	}
-	s.smart.abandonRead()
 }
 
 // abandonRead cancels any in-flight SmartUpdates read and, if one was loading,

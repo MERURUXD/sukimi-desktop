@@ -11,7 +11,7 @@ import (
 const (
 	edge     = 12
 	sideW    = 216
-	sideRoom = edge + sideW
+	sideRoom = edge + sideW // With the sidebar open, as pageLeft. Pages follow app.sideRoom and app.pageLeft.
 	pageLeft = sideRoom + 24
 	barH     = 44 // Shared height of top-level floating bars, aligned with the window controls.
 	barBtn   = 36

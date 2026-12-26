@@ -129,7 +129,7 @@ func (l *labState) composeDetail() {
 					ui.Text(verb).Style(s.FontSize(fontBody), s.FontWeight(600), s.TextColor(on))
 					ui.Text(ch).Style(s.FontSize(fontBody), s.TextColor(on), s.Opacity(0.7), s.SingleLine(true), s.MaxWidth(220))
 				}).OnClick(act(func() { l.logEvent("Read") }))
-				solidFace(read, accent, 18)
+				readFace(read, accent, 18)
 				iconPill(l.copy("已在书库", "已在书库", "已在书库中", "In library"), iconLibraryCheck)
 				iconPill(l.copy("稍后再看", "稍后再看", "加入稍后再看", "Later"), iconClockPlus)
 				iconPill(l.copy("更多", "更多操作", "更多操作", "More"), iconMore)

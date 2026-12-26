@@ -82,7 +82,7 @@ func (a *app) rsMainView(p *readStatsPage) {
 				a.rsHead(p)
 				return
 			}
-			ui.DynamicOn(live(func() rsSig { return a.rsSigOf(c, p, width()) }), func(sig rsSig) {
+			ui.DynamicOn(live(func() rsSig { return a.rsSigOf(c, p, max(width()-a.pageLeft()-shelfRight, 200)) }), func(sig rsSig) {
 				a.rsBody(p, sig.w)
 			})
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
@@ -129,7 +129,7 @@ func (a *app) rsSigOf(c *ui.Context, p *readStatsPage, w float32) rsSig {
 func (a *app) rsHead(p *readStatsPage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	p.rsRise(ui.Column(), 0).Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+	p.rsRise(ui.Column(), 0).Style(style.Padding(a.pagePad(shelfTop, shelfRight, 0, 0)), style.Gap(14)).Children(func() {
 		pageTitle(m.StatsTitle(), "")
 		p.bar.inFlow(&p.list, "stats-ctrl", func() { a.rsRangeTabs(p) }, func() { a.rsStepper(p) })
 	})
@@ -249,11 +249,10 @@ func (a *app) rsPeriodLabelOf(m locales.Messages, per readstats.Period, placed b
 	return m.StatsAllTime()
 }
 
-func (a *app) rsBody(p *readStatsPage, w float32) {
+func (a *app) rsBody(p *readStatsPage, cw float32) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	cw := max(w-pageLeft-shelfRight, 200)
-	ui.Column().Style(style.Padding(22, shelfRight, 40, pageLeft), style.Gap(rsCardGap)).Children(func() {
+	ui.Column().Style(style.Padding(a.pagePad(22, shelfRight, 40, 0)), style.Gap(rsCardGap)).Children(func() {
 		if p.book == nil {
 			switch {
 			case p.err != nil:

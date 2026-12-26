@@ -628,10 +628,10 @@ func (a *app) detailList(d *detail) {
 				a.detailOverviewStrip(d)
 			})
 		case 1:
-			head := ui.Column().Style(style.Padding(24, 32, 0, pageLeft)).Children(func() { a.chapterHead(d) })
+			head := ui.Column().Style(style.Padding(a.pagePad(24, 32, 0, 0))).Children(func() { a.chapterHead(d) })
 			rise(head, d.opened, 2*riseStep, 10)
 		case 2:
-			ui.Row().Style(style.Padding(0, 32, 0, pageLeft)).Children(func() { a.chapterLineRow(d, r.line, c.Now, compact.Get) })
+			ui.Row().Style(style.Padding(a.pagePad(0, 32, 0, 0))).Children(func() { a.chapterLineRow(d, r.line, c.Now, compact.Get) })
 		default:
 			a.detailFooter(d, c.Now())
 		}
@@ -651,7 +651,7 @@ func (a *app) detailBar() {
 	}
 	t := ui.Untrack(c.Theme)
 
-	room := ui.Row().PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-10), style.Right(live(a.capsRoom)), style.Height(barH))
+	room := ui.Row().PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return a.pageLeft() - 10 }), style.Right(live(a.capsRoom)), style.Height(barH))
 	room.Children(func() {
 		a.detailBarPill(d, t)
 	})
@@ -710,7 +710,7 @@ func (a *app) detailBarPill(d *detail, t *ui.Theme) {
 						animIcon(iconPlay, 11, iconAnimOpts{Hovered: readHov.Get, Color: on})
 						ui.Text(verb).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(on))
 					}).OnClick(act(click))
-					solidFace(read, accent, barBtn/2)
+					readFace(read, accent, barBtn/2)
 					a.entryAt(entryBar, read, barBtn/2)
 				}
 			})
@@ -729,7 +729,7 @@ type heroShape struct {
 
 func (a *app) detailHero(d *detail) {
 	winSize := ui.Current().Size()
-	ui.Column().Style(style.Padding(dragH+16, 32, 0, pageLeft)).Children(func() {
+	ui.Column().Style(style.Padding(a.pagePad(dragH+16, 32, 0, 0))).Children(func() {
 		row := ui.Row().Style(style.Height(coverH), style.Align(style.Stretch))
 		rowSize := row.Size()
 		// Estimate from window width until the row is measured, so the first frame does not animate in from the wrong layout.
@@ -737,7 +737,7 @@ func (a *app) detailHero(d *detail) {
 			if w := rowSize.Get().Width; w > 0 {
 				return w
 			}
-			return winSize.Get().Width - pageLeft - 32
+			return winSize.Get().Width - a.pageLeft() - 32
 		}
 		// Keep the aside at least as wide as in the narrowest three-column layout while it collapses.
 		columns := func() (gap, aside float32) { return heroColumns(max(avail(), heroMinW)) }
@@ -754,7 +754,7 @@ func (a *app) detailHero(d *detail) {
 		row.Children(func() {
 			cover := a.heroCover(d)
 			d.heroEl = cover
-			d.dockHero(cover, false)
+			a.dockHero(d, cover, false)
 			a.flyingTo(d.m, true, "", cover, nil)
 			info := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4), style.MarginLeft(func() float32 {
 				gap, _ := columns()
@@ -900,7 +900,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 	})).TooltipTruncated().Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	name := live(func() string { return d.name() })
 	title := ui.Text(name).TooltipTruncated().Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
-	d.dockHero(title, true)
+	a.dockHero(d, title, true)
 	ui.Show(live(func() bool { return d.author != "" }), func() {
 		accent, _ := coverAccent(d.m, t)
 		ui.Text(live(func() string { return d.author })).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(accent), style.SingleLine(true))
@@ -1002,7 +1002,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 						})
 					}
 				}).OnClick(act(click))
-				solidFace(read, accent, 18)
+				readFace(read, accent, 18)
 				a.entryAt(entryHero, read, 18)
 			}
 		})

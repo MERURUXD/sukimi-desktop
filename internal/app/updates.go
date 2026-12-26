@@ -859,7 +859,7 @@ func (a *app) updatesView() {
 	boxSize := box.Size()
 	winSize := c.Size()
 	// Subscribe to the column count rather than raw widths; a width correction after layout need not rebuild rows if the count stays the same.
-	colCount := ui.NewMemo(func() int { return feedColsIn(boxSize, winSize) })
+	colCount := ui.NewMemo(func() int { return a.feedColsIn(boxSize, winSize) })
 
 	rowsMemo := ui.NewMemoFunc(func() []updateListRow {
 		epoch.Get()
@@ -910,7 +910,7 @@ func (a *app) updatesView() {
 		list := ui.List(rowsMemo.Get, func(r updateListRow) string { return r.key }, func(r updateListRow, _ ui.ListRow) {
 			switch r.kind {
 			case 0:
-				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+				ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 0, 0)), style.Gap(14)).Children(func() {
 					pageTitle(m.NavUpdates(), "")
 					ui.DynamicOn(live(func() loadErrKey {
 						if u.loading || u.err == nil || u.errNext {
@@ -954,7 +954,7 @@ func (a *app) updatesView() {
 					}
 					return footState{}
 				}), func(s footState) {
-					foot := ui.Column().Style(style.Padding(28, shelfRight, 64, pageLeft+feedPad), style.Align(style.Start))
+					foot := ui.Column().Style(style.Padding(a.pagePad(28, shelfRight, 64, feedPad)), style.Align(style.Start))
 					foot.Children(func() {
 						switch {
 						case s.loading:
@@ -975,12 +975,12 @@ func (a *app) updatesView() {
 					return dayHead{}
 				}), func(h dayHead) {
 					if h.label != "" {
-						sectionHead(h.label, h.count, nil).Style(style.Padding(30, shelfRight, 10, pageLeft+feedPad))
+						sectionHead(h.label, h.count, nil).Style(style.Padding(a.pagePad(30, shelfRight, 10, feedPad)))
 					}
 				})
 			default:
 				ui.DynamicOn(colCount.Get, func(cols int) {
-					feedRow(r.line, cols, func(j int) {
+					a.feedRow(r.line, cols, func(j int) {
 						ui.DynamicOn(live(func() updateCellKey { return a.updateCellKey(m, u, r.line.day, j) }), func(k updateCellKey) {
 							if k.m == nil {
 								return
@@ -1007,7 +1007,7 @@ func (a *app) updatesView() {
 
 func (a *app) updatesNote(u *updates) {
 	c := ui.Current()
-	note := ui.Column().Style(style.Padding(56, shelfRight, 0, pageLeft+feedPad))
+	note := ui.Column().Style(style.Padding(a.pagePad(56, shelfRight, 0, feedPad)))
 	if u.err != nil {
 		note.Children(func() { a.loadFailed(u) })
 		return
@@ -1160,7 +1160,7 @@ func (a *app) updatesCheck() {
 	)
 	check.OnHover(checkHov.Set)
 	ui.Show(running, func() {
-		glassButton(check, t, false).Style(style.Background(style.Transparent))
+		glassFace(check, style.Transparent).Style(style.Background(style.Transparent))
 	})
 	ui.Show(live(func() bool { return !running() }), func() {
 		solidFace(check, t.Accent, ctrlR)

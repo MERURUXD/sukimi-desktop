@@ -183,14 +183,15 @@ func menuChoices(items []menuItem) []menuChoice {
 	return out
 }
 
-func (a *app) menuPanel(m *choiceMenu, key string, b ui.Element, at s.Anchor, label string, src popSource, width float32, items []menuChoice) {
-	a.menuPanelLive(m, key, b, at, label, src, func() float32 { return width }, func() []menuChoice { return items })
-}
-
 func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor, label string, src popSource, width func() float32, getItems func() []menuChoice) {
 	c := ui.Current()
 	src.reopen = m.press
 	src.modal = true
+	press := &menuPress{
+		open:    func() bool { return m.open },
+		elastic: func() bool { return m.motion.phase == popOpen },
+	}
+	src.press = press
 	var onTab func(back bool)
 	src.onTab = func(back bool) {
 		if onTab != nil {
@@ -199,7 +200,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 	}
 	popMorph(b, &m.open, &m.motion, src, menuR, func() ui.Placement { return morphPlacement(&m.motion, b, at) }, func(p ui.Element) {
 		p.Label(label).Style(
-			s.Width(func() s.Length { return s.Px(max(width(), b.Bounds().W)) }),
+			s.Width(func() s.Length { return s.Px(max(width(), b.LayoutBounds().W)) }),
 			s.MaxHeight(menuMaxH),
 		)
 		// Delete the menu on panel cleanup after contraction. With reduced motion, content may unmount before the panel.
@@ -260,6 +261,24 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 				hiRing.Set(true)
 			} else {
 				focusItem(cur, ui.FocusOptions{FocusVisible: true})
+			}
+		}
+		press.highlight = func(k int) {
+			m.hi = k
+			hi.Set(k)
+			switch {
+			case search:
+				hiRing.Set(false)
+			case k >= 0:
+				focusItem(k, ui.FocusOptions{PreventScroll: true, NoRing: true})
+			}
+		}
+		press.choose = func(k int, at ui.Point) {
+			shown := shownOf()
+			list := getItems()
+			// A jittery repeat of the opening click can end on a neighboring row.
+			if k < len(shown) && shown[k] < len(list) && !m.repeatsOpening(c.Now(), at, true) {
+				choose(list[shown[k]])
 			}
 		}
 		enter := func() {
@@ -357,7 +376,9 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 					hiRing.Set(next >= 0)
 				}
 			})
-			menuScrollbar(ui.ScrollView().Style(s.Shrink(1)), menuPad-1).Children(func() {
+			scroll := ui.ScrollView().Style(s.Shrink(1))
+			press.rowAt = func(at ui.Point) int { return menuRowAt(itemEls, scroll, at) }
+			menuScrollbar(scroll, menuPad-1).Children(func() {
 				list := ui.Column().Role(ui.RoleMenu).Label(label).Style(s.Padding(menuPad - 1))
 				if !search {
 					list.FocusGroup(ui.Vertical)
@@ -467,6 +488,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 									clickAt, hasClick = e.Window, true
 								}
 							})
+							press.row(k, item)
 							item.OnClick(func() {
 								if !m.repeatsOpening(c.Now(), clickAt, hasClick) {
 									if i >= 0 && i < len(latestItems) {

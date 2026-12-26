@@ -136,7 +136,6 @@ func (a *app) monthGrid(p *homePage, mon home.Month, w float32) {
 	m := locales.In(c.Locale())
 	g := monthGeomOf(w)
 	open, isOpen := p.week.openMonthDay(mon)
-	pressed := false
 	monthDate := mon.Days[0].Date
 	for _, day := range mon.Days {
 		if day.InMonth {
@@ -151,9 +150,7 @@ func (a *app) monthGrid(p *homePage, mon home.Month, w float32) {
 			ui.Text(m.HomeWeekdayShort(mon.Days[i].Date)).Style(style.Position(style.Absolute), style.Left(g.cell(i).X+6), style.Top(0), style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		}
 		for i, d := range mon.Days {
-			if a.monthCell(p, d, g, i, isOpen && open == i, body, w) {
-				pressed = true
-			}
+			a.monthCell(p, d, g, i, isOpen && open == i, body, w)
 		}
 		if g.side {
 			a.monthSide(p, mon, g)
@@ -166,14 +163,14 @@ func (a *app) monthGrid(p *homePage, mon home.Month, w float32) {
 			title: m.HomeWeekPopupTitle(homeDateLong(m, d.Date), m.HomeLaneUpdates()), meta: homeUpdatesMeta(m, d.Entries),
 			slot: monthSlot(d.Date),
 			lane: home.LaneUpdates, kind: home.Updates, entries: d.Entries, owner: "month", anchor: g.cell(open),
-		}, body, w, pressed)
+		}, w)
 	})
 }
 
 func monthSlot(day time.Time) string { return "month:" + day.Format("0102") }
 
 // body and bodyW are the calendar body and its width, used by placePop when a popup opens.
-func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open bool, body ui.Element, bodyW float32) bool {
+func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open bool, body ui.Element, bodyW float32) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
@@ -219,7 +216,7 @@ func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open b
 			cell.Style(style.Background(weekToday(t)))
 		}
 		cell.Children(num)
-		return false
+		return
 	}
 	hov := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(label).Expanded(open).Style(
@@ -287,7 +284,6 @@ func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open b
 			p.week.placePop(monthSlot(d.Date), body, p.viewport, g.cell(i), need)
 		}
 	}))
-	return false
 }
 
 // In a wide card, show the month's most updated titles beside the calendar, with bars scaled to the top count.

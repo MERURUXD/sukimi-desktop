@@ -14,6 +14,7 @@ var Size float
 var Panel float
 var Light bool
 var LensZoom float
+var Edge vec3 // 1 or 0 each: lit edge, neighbor colors in it, dyed glass
 
 func readScene(p vec2) vec3 {
 	return backdropSample(p).rgb
@@ -81,6 +82,76 @@ func textRoom(tone float) float {
 	}
 	return tone - max(0.0, tone-0.34) + 0.15*(1.0-exp(-max(0.0, tone-0.34)/0.15))
 }
+// mirrorAt gathers colorful neighbors outside the outline, facing n, for a point depth inside it. The result holds their
+// average color and how much of the view they fill. Samples count by the color they have beyond own, so neither the gap
+// before a neighbor nor a page of one tint dilutes or fakes it.
+func mirrorAt(p vec2, n vec2, depth float, own vec3) vec4 {
+	e := p + n*depth
+	t := vec2(-n.y, n.x)
+	sum := vec4(0)
+	for i := 0; i < 3; i++ {
+		r := 5.0 + 8.0*float(i)
+		w := 0.26 - 0.05*float(i)
+		for j := -3; j < 4; j++ {
+			// Many close directions, so the glow fades around the outline instead of breaking into rays.
+			a := float(j) * 0.27
+			dir := n*cos(a) + t*sin(a)
+			s := readScene(e + dir*r)
+			seen := smoothstep(0.08, 0.34, length((s-vec3(level(s)))-own)) * w * exp(-a*a*1.6)
+			sum += vec4(s*seen, seen)
+		}
+	}
+	return vec4(sum.rgb/max(sum.a, 0.001), clamp(sum.a, 0.0, 1.0))
+}
+
+// finishEdge lights the edge of a small control. It runs over the tint, so selected and dyed glass keep the same rim.
+func finishEdge(c vec3, p vec2, n vec2, depth float, size float) vec3 {
+	k := 1.0 - smoothstep(64.0, 88.0, size)
+	if k <= 0.0 || Edge.x <= 0.0 {
+		return c
+	}
+	dyed := Edge.z > 0.5
+	glint := vec3(1.0)
+	// Gone before the pre-blur sets in at 64 DIP, so a button growing into a menu loses it smoothly.
+	near := Edge.y * (1.0 - smoothstep(48.0, 64.0, size))
+	if near > 0.0 && depth < 14.0 {
+		a := mirrorAt(p, n, depth, c-vec3(level(c)))
+		seen := a.a * near * (1.0 - smoothstep(7.0, 14.0, depth))
+		hue := a.rgb
+		if Light {
+			// A deep color would read as dirt on near-white glass.
+			hue = mix(vec3(1), hue, 0.62)
+		}
+		c = mix(c, hue, seen*(0.14*exp(-depth/4.5)+0.14*exp(-depth/1.6)))
+		glint = mix(glint, mix(hue, vec3(1), 0.25), 0.45*seen)
+	}
+	if dyed {
+		// Dyed glass gathers light at its lower side and darkens slightly toward its outline.
+		v := clamp((p.y-Platter.y)/max(1.0, Platter.w), 0.0, 1.0)
+		c = mix(c, vec3(1.0), 0.07*v*v)
+		c *= 1.0 - 0.09*exp(-depth/3.5)*(1.0-0.6*v)
+	}
+	rim := k
+	lit := dot(n, vec2(-0.5, -0.866))
+	key := pow(max(lit, 0.0), 1.6)
+	echo := pow(max(-lit, 0.0), 2.4)
+	shine := 0.16 + 0.84*key + 0.28*echo
+	if Light && !dyed {
+		// White on near-white glass shows only against a dark line, so the hairline carries the outline.
+		hair := 1.0 - smoothstep(0.45, 1.05, depth)
+		c *= 1.0 - rim*(0.11-0.04*key)*hair
+		line := smoothstep(0.45, 1.05, depth) * (1.0 - smoothstep(1.5, 2.6, depth))
+		c = mix(c, glint, rim*0.65*shine*line)
+	} else {
+		line := 1.0 - smoothstep(0.40, 1.15, depth)
+		gain := 0.24
+		if dyed {
+			gain = 0.32
+		}
+		c = mix(c, glint, rim*shine*(gain*line+0.03*exp(-depth/3.0)))
+	}
+	return clamp(c, vec3(0), vec3(1))
+}
 func Fragment(dst vec4, pos vec2) vec4 {
 	info := fieldInfo(pos)
 	d := -info.x
@@ -94,6 +165,9 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	wash := mix(mix(dt, pt, State.x), pt, info.w)
 	// 弹层在遮罩或分组透明度动画中单独合成。空背景上用透射层，避免将透明黑映射成实色。
 	if Size <= 64.0 && backdropAt(pos).a < 0.001 {
+		if Edge.z > 0.5 && wash.a > 0.0 {
+			return vec4(wash.rgb/wash.a, 1.0) * (aa * State.y)
+		}
 		opacity := 0.145
 		if Light {
 			opacity = 0.46
@@ -297,7 +371,18 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			}
 		}
 	}
-	c = clamp(c*(1.0-wash.a)+wash.rgb, vec3(0), vec3(1))
+	if Edge.z > 0.5 && wash.a > 0.0 {
+		// Dyed glass keeps its color and takes only the backdrop's light and dark. On the page it matches the solid fill,
+		// and what passes below pushes it away from its ink: darker under white text, lighter under black.
+		rest := 0.22
+		if Light {
+			rest = 0.97
+		}
+		c = clamp(wash.rgb/wash.a+(c-vec3(rest))*0.30, vec3(0), vec3(1))
+	} else {
+		c = clamp(c*(1.0-wash.a)+wash.rgb, vec3(0), vec3(1))
+	}
+	c = finishEdge(c, pos, n, depth, size)
 	aa *= State.y
 	return vec4(c*aa, aa)
 }

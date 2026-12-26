@@ -706,7 +706,7 @@ func (a *app) detailOverviewStrip(d *detail) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	ui.DynamicOn(live(func() stripFace {
-		f := a.buildStripFaceWith(d, winSize.Get().Width-pageLeft-32, m, c.Preferences().TextScale)
+		f := a.buildStripFaceWith(d, winSize.Get().Width-a.pageLeft()-32, m, c.Preferences().TextScale)
 		if f.form == stripWide {
 			// The cover's color can arrive after the charts.
 			f.accent, f.onAccent = coverAccent(d.m, c.Theme())
@@ -720,7 +720,7 @@ func (a *app) detailOverviewStrip(d *detail) {
 		}
 		tk := kitTokens()
 		since := d.strip.enter(f, c.Now())
-		wrap := ui.Column().Style(style.Padding(16, 32, 0, pageLeft), style.Gap(space2))
+		wrap := ui.Column().Style(style.Padding(a.pagePad(16, 32, 0, 0)), style.Gap(space2))
 		wrap.Children(func() {
 			if hasPrimary && f.form == stripPill {
 				pill := ui.Row().Key("detail-overview-strip").Style(style.AlignSelf(style.Start), style.Radius(ctrlH/2))

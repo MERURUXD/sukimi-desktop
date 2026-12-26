@@ -40,7 +40,7 @@ func topBlurShown(p *ui.Painter) bool {
 }
 
 // topEdgeScrim covers the top edge while show reports true. blur adds the progressive blur.
-func topEdgeScrim(key string, show, blur func() bool) {
+func topEdgeScrim(key string, side func() float32, show, blur func() bool) {
 	reduce := kitPrefs().ReduceMotion
 	alpha := ui.NewAnimated(boolF(ui.Untrack(show)), topScrimFade)
 	ui.Watch(show, func(v, _ bool) {
@@ -55,7 +55,7 @@ func topEdgeScrim(key string, show, blur func() bool) {
 	// Reading the backdrop splits the frame's GPU pass, so the blur is there only while it shows.
 	ui.Show(func() bool { return blur() && (show() || alpha.Get() > 0.002) }, func() {
 		ui.Box().Key(key+"-blur").IgnoreInput(true).Style(
-			style.Position(style.Absolute), style.Top(0), style.Left(sideRoom), style.Right(0), style.Height(topBlurH),
+			style.Position(style.Absolute), style.Top(0), style.Left(side), style.Right(0), style.Height(topBlurH),
 			style.Opacity(opacity),
 		).Draw(func(p *ui.Painter, r ui.Rect) {
 			if topBlurShown(p) {

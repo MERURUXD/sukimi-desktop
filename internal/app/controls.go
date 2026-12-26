@@ -62,10 +62,12 @@ func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
 	if on {
 		tint = glassOnTint(t)
 	}
-	return tintedGlassButton(b, tint)
+	elasticButton(b)
+	return glassFace(b, tint)
 }
 
-func tintedGlassButton(b ui.Element, tint style.Color) ui.Element {
+// glassFace is the look of a glass button alone, for a material that changes. Wire elasticButton once beside it.
+func glassFace(b ui.Element, tint style.Color) ui.Element {
 	g := liquid{interactive: true, role: glassClear, tint: tint, ground: flatGround}
 	return b.Material(g).Style(style.Background(style.Transparent), style.BorderWidth(1), style.BorderColor(style.Transparent))
 }
@@ -73,7 +75,14 @@ func tintedGlassButton(b ui.Element, tint style.Color) ui.Element {
 // glassToggle is a glassButton whose material follows its on state.
 func glassToggle(b ui.Element, t *ui.Theme, on func() bool) ui.Element {
 	ground := flatGround
-	ui.Effect(func() { onFlat(ground, func() { glassButton(b, t, on()) }) })
+	elasticButton(b)
+	ui.Effect(func() {
+		tint := style.Transparent
+		if on() {
+			tint = glassOnTint(t)
+		}
+		onFlat(ground, func() { glassFace(b, tint) })
+	})
 	return b
 }
 
@@ -277,44 +286,12 @@ const (
 	togglePart    = float32(1.8)
 )
 
-type capsuleDragKey struct{}
-
-type capsuleDragState struct {
-	init        bool
-	prevSel     int
-	lastTrackW  float32
-	dragging    bool
-	moved       bool
-	grabActive  bool
-	budding     bool
-	pressIdx    int
-	pressTime   time.Time
-	startPX     float32
-	startPY     float32
-	grabRatio   float32
-	dragTargetX float32
-	dragTargetW float32
-	pillX       float32
-	pillW       float32
-	lastX       float32
-	lastW       float32
-	traveling   bool
-	landedAt    time.Time
-	landPos     ui.Point
-	lastLightPX float32
-	lastLightPY float32
-	hasLightPos bool
-}
-
-type toggleDragKey struct{}
-
 type toggleDragState struct {
 	dragging bool
 	moved    bool
 	startOn  bool
 	startPX  float32
 	dragPos  float32
-	rawOver  float32 // Pointer travel past either switch endpoint, in DIP.
 }
 
 // rubberband maps overshoot smoothly into (-limit, +limit): initially responsive but bounded as the drag continues.

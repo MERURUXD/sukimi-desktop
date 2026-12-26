@@ -174,10 +174,6 @@ func (s *localComicsState) scan(rootID string) *localScanState {
 	return s.scans[rootID]
 }
 
-func (s *localComicsState) removingRoot(id string) bool {
-	return s != nil && s.removing[id]
-}
-
 func (s *localComicsState) effectivePollInterval() time.Duration {
 	if s != nil && s.pollInterval > 0 {
 		return s.pollInterval
