@@ -26,16 +26,29 @@ func categoriesOf(cats []api.Category, meta map[int64]map[string]string) []backe
 
 // Categories gets counts from library membership. Whether the default category is updated comes from personal settings.
 func (s *Session) Categories(ctx context.Context) ([]backend.CategoryDetail, error) {
-	lib, err := call(ctx, s, func(c *client.Client) (api.Library, error) { return c.Library(ctx) })
-	if err != nil {
-		return nil, err
-	}
-	settings, err := call(ctx, s, func(c *client.Client) (api.UserSettings, error) { return c.Settings(ctx) })
-	if err != nil {
-		return nil, err
-	}
-	meta, err := s.categoryMeta(ctx)
-	if err != nil {
+	c, epoch := s.conn()
+	var (
+		lib      api.Library
+		settings api.UserSettings
+		meta     map[int64]map[string]string
+	)
+	if err := s.runConcurrentOn(ctx, epoch,
+		func(reqCtx context.Context) error {
+			var err error
+			lib, err = callOn(s, c, epoch, func(c *client.Client) (api.Library, error) { return c.Library(reqCtx) })
+			return err
+		},
+		func(reqCtx context.Context) error {
+			var err error
+			settings, err = callOn(s, c, epoch, func(c *client.Client) (api.UserSettings, error) { return c.Settings(reqCtx) })
+			return err
+		},
+		func(reqCtx context.Context) error {
+			var err error
+			meta, err = s.categoryMetaOn(reqCtx, c, epoch)
+			return err
+		},
+	); err != nil {
 		return nil, err
 	}
 	count := map[int]int{}

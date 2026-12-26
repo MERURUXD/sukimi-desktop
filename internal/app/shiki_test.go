@@ -1283,7 +1283,7 @@ func TestShikiRepositoryKeyChange(t *testing.T) {
 	})
 	h.post(func() { h.a.section = sectionBrowse })
 	h.until("extension list", func() bool {
-		return h.a.browse != nil && h.a.browse.extState.loaded && len(h.a.browse.exts) == 1
+		return h.a.browse != nil && h.a.browse.extState.loaded && len(h.a.browse.exts) == 1 && !h.a.extensionLocked()
 	})
 	h.post(func() { h.a.changeExtension("fiction.star", extensionInstall) })
 	h.until("install failure mentioning the key change", func() bool {

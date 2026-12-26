@@ -13,17 +13,28 @@ import (
 // MigrationBook includes delisted chapters because they may carry reading records that can still be matched by chapter number.
 // Unread and downloaded counts cover only chapters currently listed by the source, as in the library.
 func (s *Session) MigrationBook(ctx context.Context, id int, fromSource bool) (backend.MigrationBook, error) {
-	d, err := call(ctx, s, func(c *client.Client) (api.MangaDetail, error) {
-		if fromSource {
-			return c.RefreshManga(ctx, int64(id))
-		}
-		return c.Manga(ctx, int64(id))
-	})
-	if err != nil {
-		return backend.MigrationBook{}, err
-	}
-	meta, err := s.categoryMeta(ctx)
-	if err != nil {
+	c, epoch := s.conn()
+	var (
+		d    api.MangaDetail
+		meta map[int64]map[string]string
+	)
+	if err := s.runConcurrentOn(ctx, epoch,
+		func(reqCtx context.Context) error {
+			var err error
+			d, err = callOn(s, c, epoch, func(c *client.Client) (api.MangaDetail, error) {
+				if fromSource {
+					return c.RefreshManga(reqCtx, int64(id))
+				}
+				return c.Manga(reqCtx, int64(id))
+			})
+			return err
+		},
+		func(reqCtx context.Context) error {
+			var err error
+			meta, err = s.categoryMetaOn(reqCtx, c, epoch)
+			return err
+		},
+	); err != nil {
 		return backend.MigrationBook{}, err
 	}
 	out := backend.MigrationBook{ID: int(d.Manga.ID), Title: d.Manga.Title, InLibrary: d.InLibrary,
