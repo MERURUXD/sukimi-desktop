@@ -222,6 +222,9 @@ func (a *app) finish(last step) {
 	if r.rt != nil && r.hint.at == last {
 		extras = r.hint.extras
 	}
+	if len(extras) == 0 && r.swipe.preview != nil && r.swipe.preview.last == last {
+		extras = r.swipe.preview.extras
+	}
 	// Strip mode tracks the topmost visible page, which can still be in the preceding chapter when the entire short final chapter is in view.
 	// Move to the last page and settle its progress so the detail view and completion count agree.
 	if r.mode == "strip" && r.here() != last {

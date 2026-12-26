@@ -9,8 +9,6 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -920,29 +918,6 @@ func TestReaderRoutePastEndPreservesOtherSourceExtras(t *testing.T) {
 	pressKey(ui.KeyPageDown)
 	u.until("completion screen opens", func() bool { return u.a.reader.end != nil })
 
-	if shotDir := os.Getenv("SUKIMI_END_EXTRAS_SHOTS"); shotDir != "" {
-		if err := os.MkdirAll(shotDir, 0o755); err != nil {
-			t.Fatalf("mkdir %s: %v", shotDir, err)
-		}
-		save := func(name string, dark bool) {
-			u.tt.SetDark(dark)
-			u.tt.Frame()
-			f, err := os.Create(filepath.Join(shotDir, name+".png"))
-			if err != nil {
-				t.Fatalf("create shot %s: %v", name, err)
-			}
-			if err := png.Encode(f, u.tt.Image()); err != nil {
-				f.Close()
-				t.Fatalf("encode shot %s: %v", name, err)
-			}
-			f.Close()
-		}
-		save("end-light", false)
-		save("end-dark", true)
-		u.tt.SetDark(false)
-		u.tt.Frame()
-	}
-
 	if got := len(u.a.reader.shownHint().extras); got != 1 {
 		t.Fatalf("shownHint().extras = %d on completion screen, want 1", got)
 	}
@@ -1091,5 +1066,48 @@ func TestReaderRoutePastEndExtrasEdgeCases(t *testing.T) {
 		if u.tt.HasText(zh.ReaderRouteExtras()) {
 			t.Fatalf("no-extras completion screen unexpectedly showed extras prompt; texts=%q", u.tt.Texts())
 		}
+	})
+
+	t.Run("swipe-preview-finish-syncs-hint-extras", func(t *testing.T) {
+		u := routeHarness(t, bamboo("第1话", "第2话"), paper("第 1 话", "第 2 话", "番外 后日谈"))
+		u.readAt(0, "第2话")
+		for range routePages - 1 {
+			u.tt.Key(0, ui.KeyPageDown)
+			u.tt.Frame()
+		}
+		u.until("on last page of Chapter 2 with end confirmed", func() bool {
+			r := u.a.reader
+			if r == nil || len(r.path) == 0 {
+				return false
+			}
+			last := r.path[len(r.path)-1]
+			return u.reading(0, "第2话", routePages) && u.a.endState(last) == endKnown
+		})
+
+		// Simulate trackpad swipe locking a completion preview and finishing directly without calling pastEnd.
+		act(func() {
+			r := u.a.reader
+			r.hint = routeHint{}
+			now := time.Now()
+			u.a.swipeScroll(ui.ScrollEvent{Phase: ui.ScrollBegan}, now)
+			u.a.swipeScroll(ui.ScrollEvent{Phase: ui.ScrollMoved, DX: -swipeLock - 4}, now.Add(time.Millisecond))
+			if r.swipe.preview == nil || len(r.swipe.preview.extras) != 1 {
+				t.Fatalf("lockSwipe preview.extras = %v, want 1 extra", r.swipe.preview)
+			}
+			last := r.path[len(r.path)-1]
+			u.a.finish(last)
+		})()
+		u.until("completion screen opens with extras synced to hint", func() bool {
+			r := u.a.reader
+			return r.end != nil && len(r.end.extras) == 1 && len(r.shownHint().extras) == 1
+		})
+
+		// Turning back with PageUp returns to the last page with shownHint().extras preserved.
+		u.tt.Key(0, ui.KeyPageUp)
+		u.tt.Frame()
+		u.until("returned to last page with swipe extras hint visible", func() bool {
+			return u.a.reader.end == nil && u.reading(0, "第2话", routePages) &&
+				len(u.a.reader.shownHint().extras) == 1 && u.tt.HasText(zh.ReaderRouteExtras())
+		})
 	})
 }
