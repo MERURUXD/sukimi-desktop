@@ -139,6 +139,9 @@ func (a *app) openNav(c *ui.Context, id string) {
 	if _, list := a.sideShelves(c); id == sectionLib && list && !kept && a.shelf.key != allShelves {
 		a.selectShelf(allShelves)
 	}
+	if id == sectionHistory && a.section != id && (a.detail == nil || a.detail.host() != id) {
+		a.arrangeBookmarkSpreads()
+	}
 	a.section = id
 }
 

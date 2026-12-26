@@ -20,13 +20,21 @@ type bookmarkZoom struct {
 func (a *app) zoomBookmark(h *history, it BookmarkGalleryItem) {
 	z := &bookmarkZoom{it: it, open: true}
 	h.marks.zoom = z
+	a.loadBookmarkZoom(h, z)
+}
+
+// loadBookmarkZoom reads the original. While the thumbnail is still being fetched there may be none; it is read again
+// once that lands.
+func (a *app) loadBookmarkZoom(h *history, z *bookmarkZoom) {
+	if z.full != nil {
+		return
+	}
 	st, _ := a.bookmarkMediaStore()
 	if st == nil {
 		return
 	}
-	// The thumbnail came from the same picture and stored it.
 	a.later(func() func() {
-		data, _, err := st.OpenImage(it.Key)
+		data, _, err := st.OpenImage(z.it.Key)
 		if err != nil {
 			return nil
 		}
@@ -35,7 +43,7 @@ func (a *app) zoomBookmark(h *history, it BookmarkGalleryItem) {
 			return nil
 		}
 		return func() {
-			if a.history == h && h.marks.zoom == z {
+			if a.history == h && h.marks.zoom == z && z.full == nil {
 				z.full = bmp
 			}
 		}

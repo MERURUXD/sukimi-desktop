@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"strconv"
 	"time"
 
@@ -82,6 +83,33 @@ func bookmarkLost(it BookmarkGalleryItem) bool { return !it.SourceAvailable || i
 
 func (a *app) bookmarksShown() bool {
 	return a.history != nil && a.history.marks.on && a.screen == screenMain && a.section == sectionHistory
+}
+
+// bookmarksOpen is bookmarksShown, or that they are what the reader or a work was opened from and leads back to.
+func (a *app) bookmarksOpen() bool {
+	return a.history != nil && a.history.marks.on && a.section == sectionHistory
+}
+
+// arrangeBookmarkSpreads gives pages the room their size asks for. Call it on the way to the bookmarks, not on the way
+// back from a page read from there, whose place must not move.
+func (a *app) arrangeBookmarkSpreads() {
+	if g := a.bookmarkGallery; g != nil && !maps.Equal(g.wide, g.sizes) {
+		g.wide = maps.Clone(g.sizes)
+		g.rev++
+	}
+}
+
+// bookmarkPictureLanded follows a thumbnail. Its original has been stored by then, where it can be.
+func (a *app) bookmarkPictureLanded(key bookmarkmedia.Key, bmp *ui.Bitmap) {
+	if g := a.bookmarkGallery; g != nil {
+		if g.sizes == nil {
+			g.sizes = map[bookmarkmedia.Key]bool{}
+		}
+		g.sizes[key] = bitmapRatio(bmp) > 1
+	}
+	if h := a.history; h != nil && h.marks.zoom != nil && h.marks.zoom.it.Key == key {
+		a.loadBookmarkZoom(h, h.marks.zoom)
+	}
 }
 
 // openBookmarkPage loads the bookmarks if they are missing or out of date. After a failure only entering the page tries
@@ -242,7 +270,9 @@ func (a *app) showBookmarks(h *history, on bool) {
 	if h.marks.on == on {
 		return
 	}
-	h.marks.on = on
+	if h.marks.on = on; on {
+		a.arrangeBookmarkSpreads()
+	}
 	h.bar.scrollTop(&h.list)
 	touch()
 }

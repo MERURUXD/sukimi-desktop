@@ -41,6 +41,7 @@ type bookmarkHarness struct {
 	mu    sync.Mutex
 	fail  bool // The bookmark list cannot be read.
 	noImg bool
+	hold  chan struct{}                   // Page images wait for it to close.
 	lost  map[int]bool                    // Works whose source is unavailable.
 	image func(work, ch, page int) []byte // Optional.
 	lists int
@@ -106,7 +107,7 @@ func newBookmarkHarness(t *testing.T, titles []string, marks []bookmarkMark) *bo
 
 func (b *bookmarkHarness) serve(w http.ResponseWriter, r *http.Request, inner http.Handler, at map[string]time.Time) {
 	b.mu.Lock()
-	fail, noImg, picture := b.fail, b.noImg, b.image
+	fail, noImg, picture, hold := b.fail, b.noImg, b.image, b.hold
 	b.mu.Unlock()
 	switch {
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/page-bookmarks"):
@@ -154,6 +155,13 @@ func (b *bookmarkHarness) serve(w http.ResponseWriter, r *http.Request, inner ht
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte("[" + strings.Join(items, ",") + "]"))
 			return
+		}
+		if hold != nil {
+			select {
+			case <-hold:
+			case <-r.Context().Done():
+				return
+			}
 		}
 		n, _ := strconv.Atoi(parts[2])
 		if picture != nil {
@@ -492,6 +500,82 @@ func TestBookmarksOfHiddenWorksStayAway(t *testing.T) {
 	}
 }
 
+// A spread is only known once its picture arrives. It keeps its room while it shows, also on the way back from the
+// reader, and takes two columns the next time the bookmarks are opened.
+func TestBookmarkSpreadWidensOnNextVisit(t *testing.T) {
+	for name, revisit := range map[string]func(b *bookmarkHarness){
+		"tab": func(b *bookmarkHarness) {
+			b.click(zh.HistoryTabReading())
+			b.settle()
+			b.click(zh.HistoryTabBookmarks())
+		},
+		"section": func(b *bookmarkHarness) {
+			b.click(zh.NavUpdates())
+			b.settle()
+			b.click(zh.NavHistory())
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBookmarkHarness(t, bookmarkTitles, decemberMarks())
+			page := image.NewRGBA(image.Rect(0, 0, 300, 430))
+			b.image = func(work, ch, n int) []byte {
+				if work == 0 && ch == 4 && n == 7 {
+					return spreadPicture(page, page)
+				}
+				return nil
+			}
+			b.tt.Resize(1280, 820)
+			b.openBookmarks()
+			spread, next := b.key(0, 4, 7), b.key(1, 2, 3)
+			was, beside := b.picture(spread), b.picture(next)
+			if name == "tab" { // A refresh reads the size as well; without one only the picture's arrival tells it.
+				act(b.a.markBookmarkGalleryStale)()
+				b.until("refresh", func() bool { return b.a.bookmarkGallery.state == bookmarkGalleryReady && !b.a.bookmarkGallery.stale })
+				b.settle()
+			}
+			b.click(b.label("雾港灯塔", 4, 7))
+			b.settle()
+			b.click(zh.GalleryReadHere())
+			b.until("reader", func() bool { return b.a.screen == screenReader })
+			b.settle()
+			b.tt.MoveTo(ui.Point{X: 1279, Y: 819})
+			b.tt.Key(0, ui.KeyEscape)
+			b.until("back", func() bool { return b.a.screen == screenMain })
+			b.settle()
+			if got := b.picture(next); got != beside {
+				t.Errorf("the pages moved while they showed: from %v to %v", beside, got)
+			}
+			revisit(b)
+			b.pictures()
+			if got := b.picture(spread); got.W < was.W*1.8 {
+				t.Errorf("the spread is %v wide on the next visit, was %v", got.W, was.W)
+			}
+		})
+	}
+}
+
+// A page enlarged before its picture has arrived turns sharp once it does.
+func TestBookmarkZoomWaitsForOriginal(t *testing.T) {
+	b := newBookmarkHarness(t, bookmarkTitles, decemberMarks())
+	hold := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	t.Cleanup(release)
+	b.hold = hold
+	b.openHistory()
+	b.click(zh.HistoryTabBookmarks())
+	b.settle()
+	b.click(b.label("雾港灯塔", 4, 7))
+	b.settle()
+	if z := b.a.history.marks.zoom; z == nil || z.full != nil {
+		t.Fatalf("the picture arrived early: %+v", z)
+	}
+	release()
+	b.until("original", func() bool { return b.a.history.marks.zoom.full != nil })
+	if w, _ := b.a.history.marks.zoom.full.Size(); w != 300 {
+		t.Errorf("the enlarged page is %d pixels wide, want the original's 300", w)
+	}
+}
+
 func TestBookmarkLayoutKeepsSpreadsWhole(t *testing.T) {
 	var g bookmarkGroup
 	for i := range 6 {
@@ -566,14 +650,12 @@ func demoBookmarks(t *testing.T) *bookmarkHarness {
 	return b
 }
 
-// openWide opens the bookmarks twice: a spread is known once its original is stored, and takes its room the next time.
+// openWide opens the bookmarks twice: a spread is known once its picture is there, and takes its room the next time.
 func (b *bookmarkHarness) openWide() {
 	b.t.Helper()
 	b.openBookmarks()
 	b.click(zh.HistoryTabReading())
 	b.settle()
-	act(b.a.markBookmarkGalleryStale)()
-	b.until("reload", func() bool { return b.a.bookmarkGallery.state == bookmarkGalleryReady && !b.a.bookmarkGallery.stale })
 	b.click(zh.HistoryTabBookmarks())
 	b.pictures()
 }

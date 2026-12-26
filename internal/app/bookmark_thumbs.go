@@ -550,6 +550,7 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 					cur.px = maxW
 				}
 				c.totalBytes += bmpBytes
+				a.bookmarkPictureLanded(key, bmp)
 			} else if cur.bmp == nil {
 				c.totalBytes -= cur.bytes
 				if c.totalBytes < 0 {
@@ -838,6 +839,7 @@ func (a *app) pumpBookmarkThumbs() {
 							cur.px = maxW
 						}
 						c.totalBytes += bmpBytes
+						a.bookmarkPictureLanded(job.key, bmp)
 					} else if cur.bmp == nil {
 						c.totalBytes -= cur.bytes
 						if c.totalBytes < 0 {

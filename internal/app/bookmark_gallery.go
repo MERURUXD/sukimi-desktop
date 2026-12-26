@@ -228,9 +228,10 @@ type bookmarkGallery struct {
 	err        error
 	errMore    bool // err came from loading further pages, not the list itself.
 	rev        int  // Changes with raw and meta, for views that keep what they built.
-	// wide tells which pages are wider than tall. Sizes are only read while a list loads, from the originals kept on this
-	// device, so that a page never takes another room in the grid while it shows.
-	wide map[bookmarkmedia.Key]bool
+	// sizes tells which pages are wider than tall, as far as known: from the originals kept on this device, or once a
+	// thumbnail arrives. wide is what the grid goes by. It follows sizes only on the way in, see arrangeBookmarkSpreads,
+	// so that a page never takes another room while it shows.
+	sizes, wide map[bookmarkmedia.Key]bool
 
 	removeOps int
 
@@ -306,7 +307,7 @@ type bookmarkGalleryFetchResult struct {
 	items      []backend.PageBookmark
 	meta       map[int]bookmarkMangaMeta
 	metaFailed map[int]bool
-	wide       map[bookmarkmedia.Key]bool
+	sizes      map[bookmarkmedia.Key]bool
 	next       string
 	err        error
 }
@@ -520,22 +521,16 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 		atLeast = len(g.raw)
 	}
 	media, _ := a.bookmarkMediaStore()
-	wide := maps.Clone(g.wide)
-	if wide == nil {
-		wide = map[bookmarkmedia.Key]bool{}
-	}
-	if a.bookmarksShown() {
-		// Pages on screen keep the room they have.
-		for key := range g.seen {
-			wide[key] = wide[key]
-		}
+	sizes := maps.Clone(g.sizes)
+	if sizes == nil {
+		sizes = map[bookmarkmedia.Key]bool{}
 	}
 
 	a.later(func() func() {
 		defer cancel()
 		res := fetchBookmarkGalleryBatch(reqCtx, conn, filter, cursor, seenSnapshot, knownMeta, !more, atLeast)
 		if res.err == nil {
-			res.wide = widePages(reqCtx, media, res.items, wide)
+			res.sizes = widePages(reqCtx, media, res.items, sizes)
 		}
 		return func() {
 			if gen != a.gen || g != a.bookmarkGallery || seq != g.seq {
@@ -563,6 +558,7 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 				return
 			}
 
+			before := maps.Clone(g.seen)
 			if !more {
 				g.meta = map[int]bookmarkMangaMeta{}
 				g.metaFailed = map[int]bool{}
@@ -596,7 +592,19 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 				g.seen[key] = struct{}{}
 				g.raw = append(g.raw, it)
 			}
-			g.wide = res.wide
+			if g.sizes == nil {
+				g.sizes = map[bookmarkmedia.Key]bool{}
+			}
+			maps.Copy(g.sizes, res.sizes)
+			wide := map[bookmarkmedia.Key]bool{}
+			for key := range g.seen {
+				if _, had := before[key]; had && a.bookmarksOpen() {
+					wide[key] = g.wide[key] // Pages on screen keep the room they have.
+				} else {
+					wide[key] = g.sizes[key]
+				}
+			}
+			g.wide = wide
 			g.rev++
 			g.next = res.next
 			g.hasMore = res.next != ""
