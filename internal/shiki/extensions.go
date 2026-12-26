@@ -23,18 +23,35 @@ func (s *Session) Sources(ctx context.Context) ([]backend.Source, error) {
 
 // Privacy settings must include sources imported from backups and sources whose plugins were removed.
 func (s *Session) SourceDirectory(ctx context.Context) ([]backend.Source, error) {
-	sources, err := call(ctx, s, func(c *client.Client) ([]api.Source, error) { return c.Sources(ctx) })
-	if err != nil {
+	c, epoch := s.conn()
+	var (
+		sources []api.Source
+		plugins []api.Plugin
+	)
+	if err := s.runConcurrentOn(ctx, epoch,
+		func(reqCtx context.Context) error {
+			var err error
+			sources, err = callOn(s, c, epoch, func(c *client.Client) ([]api.Source, error) { return c.Sources(reqCtx) })
+			return err
+		},
+		func(reqCtx context.Context) error {
+			got, err := callOn(s, c, epoch, func(c *client.Client) ([]api.Plugin, error) { return c.Plugins(reqCtx) })
+			if err != nil {
+				// Only administrators can see plugin versions. Leave the version unset when unavailable without cancelling Sources.
+				if client.IsCode(err, api.CodeForbidden) {
+					return nil
+				}
+				return err
+			}
+			plugins = got
+			return nil
+		},
+	); err != nil {
 		return nil, err
 	}
-	// Only administrators can see plugin versions. Leave the version unset when unavailable.
-	versions := map[string]string{}
-	if plugins, err := call(ctx, s, func(c *client.Client) ([]api.Plugin, error) { return c.Plugins(ctx) }); err == nil {
-		for _, p := range plugins {
-			versions[p.ID] = p.Version
-		}
-	} else if !client.IsCode(err, api.CodeForbidden) {
-		return nil, err
+	versions := make(map[string]string, len(plugins))
+	for _, p := range plugins {
+		versions[p.ID] = p.Version
 	}
 	var out []backend.Source
 	for _, src := range sources {
@@ -47,12 +64,23 @@ func (s *Session) SourceDirectory(ctx context.Context) ([]backend.Source, error)
 // Extensions lists installed plugins and uninstalled repository entries. Its ID is the plugin ID and does not change after installation.
 // Deduplicate plugins across repositories and install from the first repository that lists the plugin.
 func (s *Session) Extensions(ctx context.Context) ([]backend.Extension, error) {
-	plugins, err := call(ctx, s, func(c *client.Client) ([]api.Plugin, error) { return c.Plugins(ctx) })
-	if err != nil {
-		return nil, err
-	}
-	repos, err := call(ctx, s, func(c *client.Client) ([]api.Repo, error) { return c.Repos(ctx) })
-	if err != nil {
+	c, epoch := s.conn()
+	var (
+		plugins []api.Plugin
+		repos   []api.Repo
+	)
+	if err := s.runConcurrentOn(ctx, epoch,
+		func(reqCtx context.Context) error {
+			var err error
+			plugins, err = callOn(s, c, epoch, func(c *client.Client) ([]api.Plugin, error) { return c.Plugins(reqCtx) })
+			return err
+		},
+		func(reqCtx context.Context) error {
+			var err error
+			repos, err = callOn(s, c, epoch, func(c *client.Client) ([]api.Repo, error) { return c.Repos(reqCtx) })
+			return err
+		},
+	); err != nil {
 		return nil, err
 	}
 	var out []backend.Extension
@@ -204,27 +232,58 @@ func (s *Session) SourceSettings(ctx context.Context, source string) (backend.So
 	if err != nil {
 		return backend.SourceSettings{}, err
 	}
-	sources, err := call(ctx, s, func(c *client.Client) ([]api.Source, error) { return c.Sources(ctx) })
-	if err != nil {
+	c, epoch := s.conn()
+	var (
+		found       api.Source
+		settings    []backend.Setting
+		settingsErr error
+	)
+	if err := s.runConcurrentOn(ctx, epoch,
+		func(reqCtx context.Context) error {
+			sources, err := callOn(s, c, epoch, func(c *client.Client) ([]api.Source, error) { return c.Sources(reqCtx) })
+			if err != nil {
+				return err
+			}
+			i := slices.IndexFunc(sources, func(x api.Source) bool { return x.ID == src })
+			if i < 0 {
+				return backend.ErrIncomplete
+			}
+			found = sources[i]
+			return nil
+		},
+		func(reqCtx context.Context) error {
+			got, err := s.settingsOn(reqCtx, c, epoch, src)
+			if err != nil {
+				// Defer NotFound until Sources completes so a missing source still reports ErrIncomplete rather than ErrNotFound.
+				if client.IsCode(err, api.CodeNotFound) {
+					settingsErr = err
+					return nil
+				}
+				return err
+			}
+			settings = got
+			return nil
+		},
+	); err != nil {
 		return backend.SourceSettings{}, err
 	}
-	i := slices.IndexFunc(sources, func(x api.Source) bool { return x.ID == src })
-	if i < 0 {
-		return backend.SourceSettings{}, backend.ErrIncomplete
+	if settingsErr != nil {
+		return backend.SourceSettings{}, settingsErr
 	}
-	settings, err := s.settings(ctx, src)
-	if err != nil {
-		return backend.SourceSettings{}, err
-	}
-	login := make([]backend.Setting, len(sources[i].Login))
-	for k, f := range sources[i].Login {
+	login := make([]backend.Setting, len(found.Login))
+	for k, f := range found.Login {
 		login[k] = backend.Setting{ID: f.Key, Key: f.Key, Type: f.Type, Name: f.Name, Summary: f.Summary, Value: f.Default}
 	}
-	return backend.SourceSettings{Name: sources[i].Name, Settings: settings, Login: login}, nil
+	return backend.SourceSettings{Name: found.Name, Settings: settings, Login: login}, nil
 }
 
 func (s *Session) settings(ctx context.Context, src int64) ([]backend.Setting, error) {
-	got, err := call(ctx, s, func(c *client.Client) ([]api.Setting, error) { return c.SourceSettings(ctx, src) })
+	c, epoch := s.conn()
+	return s.settingsOn(ctx, c, epoch, src)
+}
+
+func (s *Session) settingsOn(ctx context.Context, c *client.Client, epoch int, src int64) ([]backend.Setting, error) {
+	got, err := callOn(s, c, epoch, func(c *client.Client) ([]api.Setting, error) { return c.SourceSettings(ctx, src) })
 	if err != nil {
 		return nil, err
 	}

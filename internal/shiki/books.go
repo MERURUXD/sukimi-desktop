@@ -5,7 +5,6 @@ import (
 	"log"
 	"slices"
 	"strconv"
-	"sync"
 	"time"
 
 	"github.com/MERURUXD/shiki/api"
@@ -45,62 +44,30 @@ func buildLibrary(lib api.Library, meta map[int64]map[string]string, names map[i
 // concurrently under a shared session epoch. A failure in the primary request or category metadata cancels sibling
 // requests immediately; non-cancel source name failures degrade to cached names without cancelling siblings.
 func fetchWithLibraryContext[T any](ctx context.Context, s *Session, c *client.Client, epoch int, fetch func(context.Context, *client.Client) (T, error)) (T, map[int64]map[string]string, map[int64]string, error) {
-	reqCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
 	var (
-		errMu    sync.Mutex
-		firstErr error
+		mainVal T
+		meta    map[int64]map[string]string
+		names   map[int64]string
 	)
-	recordErr := func(err error) {
-		if err == nil {
-			return
-		}
-		errMu.Lock()
-		if firstErr == nil {
-			firstErr = err
-		}
-		errMu.Unlock()
-		cancel()
-	}
-
-	var (
-		meta  map[int64]map[string]string
-		names map[int64]string
-		wg    sync.WaitGroup
-	)
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		m, err := s.categoryMetaOn(reqCtx, c, epoch)
-		if err != nil {
-			recordErr(err)
-			return
-		}
-		meta = m
-	}()
-	go func() {
-		defer wg.Done()
-		n, err := s.sourceNamesOn(reqCtx, c, epoch)
-		if err != nil {
-			recordErr(err)
-			return
-		}
-		names = n
-	}()
-
-	mainVal, err := callOn(s, c, epoch, func(c *client.Client) (T, error) { return fetch(reqCtx, c) })
-	if err != nil {
-		recordErr(err)
-	}
-	wg.Wait()
-	if s.current() != epoch {
+	if err := s.runConcurrentOn(ctx, epoch,
+		func(reqCtx context.Context) error {
+			var err error
+			mainVal, err = callOn(s, c, epoch, func(c *client.Client) (T, error) { return fetch(reqCtx, c) })
+			return err
+		},
+		func(reqCtx context.Context) error {
+			var err error
+			meta, err = s.categoryMetaOn(reqCtx, c, epoch)
+			return err
+		},
+		func(reqCtx context.Context) error {
+			var err error
+			names, err = s.sourceNamesOn(reqCtx, c, epoch)
+			return err
+		},
+	); err != nil {
 		var zero T
-		return zero, nil, nil, backend.ErrNoToken
-	}
-	if firstErr != nil {
-		var zero T
-		return zero, nil, nil, firstErr
+		return zero, nil, nil, err
 	}
 	return mainVal, meta, names, nil
 }
@@ -332,21 +299,34 @@ func (s *Session) ChaptersOf(ctx context.Context, manga []int) ([]backend.Chapte
 }
 
 func (s *Session) AddToLibrary(ctx context.Context, id int) (backend.Manga, error) {
-	sums, err := call(ctx, s, func(c *client.Client) ([]api.MangaSummary, error) {
-		if err := c.AddToLibrary(ctx, int64(id)); err != nil {
-			return nil, err
-		}
-		return c.MangaSummaries(ctx, int64(id))
-	})
-	if err != nil {
+	c, epoch := s.conn()
+	if _, err := callOn(s, c, epoch, func(c *client.Client) (struct{}, error) {
+		return struct{}{}, c.AddToLibrary(ctx, int64(id))
+	}); err != nil {
+		return backend.Manga{}, err
+	}
+	var (
+		sums  []api.MangaSummary
+		names map[int64]string
+	)
+	if err := s.runConcurrentOn(ctx, epoch,
+		func(reqCtx context.Context) error {
+			var err error
+			sums, err = callOn(s, c, epoch, func(c *client.Client) ([]api.MangaSummary, error) {
+				return c.MangaSummaries(reqCtx, int64(id))
+			})
+			return err
+		},
+		func(reqCtx context.Context) error {
+			var err error
+			names, err = s.sourceNamesOn(reqCtx, c, epoch)
+			return err
+		},
+	); err != nil {
 		return backend.Manga{}, err
 	}
 	if len(sums) != 1 || sums[0].Manga.ID != int64(id) || !sums[0].InLibrary {
 		return backend.Manga{}, backend.ErrIncomplete
-	}
-	names, err := s.sourceNames(ctx)
-	if err != nil {
-		return backend.Manga{}, err
 	}
 	m := mangaOf(sums[0], names)
 	if m.AddedAt == 0 {
@@ -361,24 +341,42 @@ func (s *Session) RemoveFromLibrary(ctx context.Context, ids []int) error {
 
 // ChangeCategories rereads the library after writing because Shiki does not return the resulting categories in the write response.
 func (s *Session) ChangeCategories(ctx context.Context, manga, add, remove []int) ([]backend.MangaCategories, error) {
-	err := do(ctx, s, func(c *client.Client) error {
-		return c.ChangeCategories(ctx, api.ChangeCategories{MangaIDs: ids64(manga), Add: ids64(add), Remove: ids64(remove)})
-	})
-	if err != nil {
+	c, epoch := s.conn()
+	if _, err := callOn(s, c, epoch, func(c *client.Client) (struct{}, error) {
+		return struct{}{}, c.ChangeCategories(ctx, api.ChangeCategories{MangaIDs: ids64(manga), Add: ids64(add), Remove: ids64(remove)})
+	}); err != nil {
 		return nil, err
 	}
-	lib, err := call(ctx, s, func(c *client.Client) (api.Library, error) { return c.Library(ctx) })
-	if err != nil {
+	var (
+		lib  api.Library
+		meta map[int64]map[string]string
+	)
+	if err := s.runConcurrentOn(ctx, epoch,
+		func(reqCtx context.Context) error {
+			var err error
+			lib, err = callOn(s, c, epoch, func(c *client.Client) (api.Library, error) { return c.Library(reqCtx) })
+			return err
+		},
+		func(reqCtx context.Context) error {
+			var err error
+			meta, err = s.categoryMetaOn(reqCtx, c, epoch)
+			return err
+		},
+	); err != nil {
 		return nil, err
 	}
-	meta, err := s.categoryMeta(ctx)
-	if err != nil {
-		return nil, err
+	want := make(map[int]struct{}, len(manga))
+	for _, id := range manga {
+		want[id] = struct{}{}
 	}
+	presets := presetsOf(lib.Categories)
 	var out []backend.MangaCategories
+	if len(manga) > 0 {
+		out = make([]backend.MangaCategories, 0, len(manga))
+	}
 	for _, e := range lib.Entries {
-		if slices.Contains(manga, int(e.Manga.ID)) {
-			out = append(out, backend.MangaCategories{Manga: int(e.Manga.ID), Categories: memberOf(e.Categories, meta, presetsOf(lib.Categories))})
+		if _, ok := want[int(e.Manga.ID)]; ok {
+			out = append(out, backend.MangaCategories{Manga: int(e.Manga.ID), Categories: memberOf(e.Categories, meta, presets)})
 		}
 	}
 	if len(out) != len(manga) {

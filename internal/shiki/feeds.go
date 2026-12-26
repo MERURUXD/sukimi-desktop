@@ -74,11 +74,15 @@ func readOf(e api.HistoryEntry) backend.Read {
 
 // RecentReads enriches history with manga summaries and Shiki's first unread chapter (last unread in source order, excluding unavailable chapters; see minAPILevel).
 func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
-	h, err := call(ctx, s, func(c *client.Client) (api.HistoryPage, error) {
+	c, epoch := s.conn()
+	h, err := callOn(s, c, epoch, func(c *client.Client) (api.HistoryPage, error) {
 		return c.ChapterHistory(ctx, "", backend.RecentReadsLimit)
 	})
 	if err != nil {
 		return nil, err
+	}
+	if len(h.Entries) == 0 {
+		return []backend.Read{}, nil
 	}
 	var ids []int
 	for _, e := range h.Entries {
@@ -86,12 +90,22 @@ func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
 			ids = append(ids, int(e.Manga.ID))
 		}
 	}
-	sums, err := s.summaries(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	names, err := s.sourceNames(ctx)
-	if err != nil {
+	var (
+		sums  []api.MangaSummary
+		names map[int64]string
+	)
+	if err := s.runConcurrentOn(ctx, epoch,
+		func(reqCtx context.Context) error {
+			var err error
+			sums, err = s.summariesOn(reqCtx, c, epoch, ids)
+			return err
+		},
+		func(reqCtx context.Context) error {
+			var err error
+			names, err = s.sourceNamesOn(reqCtx, c, epoch)
+			return err
+		},
+	); err != nil {
 		return nil, err
 	}
 	out := make([]backend.Read, len(h.Entries))
@@ -112,12 +126,25 @@ func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
 
 // Updates relies on Shiki to exclude each manga's initial fetch; the update response has no AddedAt.
 func (s *Session) Updates(ctx context.Context, q backend.UpdatesQuery) (backend.Page[backend.Update], error) {
-	u, err := call(ctx, s, func(c *client.Client) (api.UpdatesPage, error) { return c.Updates(ctx, q.Cursor, feedLimit(q.Limit)) })
-	if err != nil {
-		return backend.Page[backend.Update]{}, err
-	}
-	names, err := s.sourceNames(ctx)
-	if err != nil {
+	c, epoch := s.conn()
+	var (
+		u     api.UpdatesPage
+		names map[int64]string
+	)
+	if err := s.runConcurrentOn(ctx, epoch,
+		func(reqCtx context.Context) error {
+			var err error
+			u, err = callOn(s, c, epoch, func(c *client.Client) (api.UpdatesPage, error) {
+				return c.Updates(reqCtx, q.Cursor, feedLimit(q.Limit))
+			})
+			return err
+		},
+		func(reqCtx context.Context) error {
+			var err error
+			names, err = s.sourceNamesOn(reqCtx, c, epoch)
+			return err
+		},
+	); err != nil {
 		return backend.Page[backend.Update]{}, err
 	}
 	page := backend.Page[backend.Update]{Items: make([]backend.Update, 0, len(u.Entries)), Next: u.Next, Total: -1}
@@ -142,12 +169,23 @@ func (s *Session) MangaSummaries(ctx context.Context, ids []int) ([]backend.Mang
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	sums, err := s.summaries(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	names, err := s.sourceNames(ctx)
-	if err != nil {
+	c, epoch := s.conn()
+	var (
+		sums  []api.MangaSummary
+		names map[int64]string
+	)
+	if err := s.runConcurrentOn(ctx, epoch,
+		func(reqCtx context.Context) error {
+			var err error
+			sums, err = s.summariesOn(reqCtx, c, epoch, ids)
+			return err
+		},
+		func(reqCtx context.Context) error {
+			var err error
+			names, err = s.sourceNamesOn(reqCtx, c, epoch)
+			return err
+		},
+	); err != nil {
 		return nil, err
 	}
 	out := make([]backend.Manga, len(sums))
@@ -158,9 +196,14 @@ func (s *Session) MangaSummaries(ctx context.Context, ids []int) ([]backend.Mang
 }
 
 func (s *Session) summaries(ctx context.Context, ids []int) ([]api.MangaSummary, error) {
+	c, epoch := s.conn()
+	return s.summariesOn(ctx, c, epoch, ids)
+}
+
+func (s *Session) summariesOn(ctx context.Context, c *client.Client, epoch int, ids []int) ([]api.MangaSummary, error) {
 	var sums []api.MangaSummary
 	for chunk := range slices.Chunk(ids, api.MaxBatch) {
-		got, err := call(ctx, s, func(c *client.Client) ([]api.MangaSummary, error) { return c.MangaSummaries(ctx, ids64(chunk)...) })
+		got, err := callOn(s, c, epoch, func(c *client.Client) ([]api.MangaSummary, error) { return c.MangaSummaries(ctx, ids64(chunk)...) })
 		if err != nil {
 			return nil, err
 		}

@@ -313,6 +313,52 @@ func do(ctx context.Context, s *Session, fn func(*client.Client) error) error {
 	return err
 }
 
+// runConcurrentOn executes tasks concurrently under a shared session epoch with first-error sibling cancellation.
+// Each task receives a derived cancellable context and should bind its calls to the same (c, epoch).
+// After all tasks return, a superseded session epoch always reports backend.ErrNoToken.
+func (s *Session) runConcurrentOn(ctx context.Context, epoch int, tasks ...func(context.Context) error) error {
+	if len(tasks) == 0 {
+		return nil
+	}
+	reqCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		errMu    sync.Mutex
+		firstErr error
+	)
+	recordErr := func(err error) {
+		if err == nil {
+			return
+		}
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		errMu.Unlock()
+		cancel()
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(len(tasks) - 1)
+	for _, task := range tasks[1:] {
+		go func() {
+			defer wg.Done()
+			if err := task(reqCtx); err != nil {
+				recordErr(err)
+			}
+		}()
+	}
+	if err := tasks[0](reqCtx); err != nil {
+		recordErr(err)
+	}
+	wg.Wait()
+	if s.current() != epoch {
+		return backend.ErrNoToken
+	}
+	return firstErr
+}
+
 func (s *Session) current() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
