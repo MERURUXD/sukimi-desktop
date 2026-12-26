@@ -1,8 +1,13 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"os"
 	"slices"
+	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -275,5 +280,471 @@ func TestBrowsePinnedRowFailureKeepsRetryInViewport(t *testing.T) {
 	}
 	if _, ok := h.tt.AccessNamed(zh.BrowseCardOpenLabel(r.items[0].title)); !ok {
 		t.Fatal("cover strip card not rendered after pinned row recovered from error")
+	}
+}
+
+type pinBrowseFuncConn struct {
+	backend.Conn
+	browse func(context.Context, backend.BrowseQuery) (backend.Page[backend.Manga], error)
+}
+
+func (c *pinBrowseFuncConn) Kind() backend.Kind { return "" }
+
+func (c *pinBrowseFuncConn) Browse(ctx context.Context, q backend.BrowseQuery) (backend.Page[backend.Manga], error) {
+	return c.browse(ctx, q)
+}
+
+func newQueuedPinTestApp(t *testing.T, conn backend.Conn) (*app, func(int)) {
+	t.Helper()
+	var (
+		mu      sync.Mutex
+		pending []func()
+		posted  = make(chan struct{}, 64)
+	)
+	a := newApp(&config{}, nil, func(fn func()) {
+		mu.Lock()
+		pending = append(pending, fn)
+		mu.Unlock()
+		select {
+		case posted <- struct{}{}:
+		default:
+		}
+	})
+	t.Cleanup(a.stop)
+	a.conn = conn
+	a.now = time.Unix(1_700_000_000, 0)
+	a.browse = &browse{srcState: loadState{loaded: true}}
+
+	drain := func(want int) {
+		t.Helper()
+		done := 0
+		deadline := time.After(5 * time.Second)
+		for done < want {
+			mu.Lock()
+			if len(pending) > 0 {
+				fn := pending[0]
+				pending = pending[1:]
+				mu.Unlock()
+				fn()
+				done++
+				continue
+			}
+			mu.Unlock()
+			select {
+			case <-posted:
+			case <-deadline:
+				t.Fatalf("timed out waiting for %d UI callbacks (got %d)", want, done)
+			}
+		}
+	}
+	return a, drain
+}
+
+func TestBrowsePinUnpinReclaimsRowsStraysCoversAndHeap(t *testing.T) {
+	const (
+		warmupRounds = 2
+		cycleRounds  = 20
+		itemsPerSrc  = 10
+		coverW       = 128
+		coverH       = 192 // 128*192*4 = 98,304 B (~96 KiB) per cover; 20*10 = ~19.2 MB
+	)
+
+	var nextID atomic.Int64
+	conn := &pinBrowseFuncConn{
+		browse: func(ctx context.Context, q backend.BrowseQuery) (backend.Page[backend.Manga], error) {
+			base := int(nextID.Add(itemsPerSrc)) - itemsPerSrc + 50_000
+			items := make([]backend.Manga, itemsPerSrc)
+			for i := range itemsPerSrc {
+				id := base + i
+				items[i] = backend.Manga{
+					ID:    id,
+					Title: "虚构固定作品 " + strconv.Itoa(id),
+					Cover: "/cover/" + strconv.Itoa(id),
+				}
+			}
+			return backend.Page[backend.Manga]{Items: items}, nil
+		},
+	}
+	a, drain := newQueuedPinTestApp(t, conn)
+
+	runCycle := func(idx int) {
+		src := source{id: "pin-src-" + strconv.Itoa(idx), name: "虚构图源 " + strconv.Itoa(idx), latest: true}
+		a.togglePin(src.id)
+		r := a.pinRowOf(a.browse, src)
+		drain(1)
+		if len(r.items) != itemsPerSrc {
+			t.Fatalf("round %d: loaded %d items, want %d", idx, len(r.items), itemsPerSrc)
+		}
+		for _, m := range r.items {
+			bmp, sz := syntheticCoverBitmap(coverW, coverH)
+			m.requested = true
+			a.replaceCover(m, bmp, sz)
+		}
+		a.togglePin(src.id)
+	}
+
+	for i := range warmupRounds {
+		runCycle(i)
+	}
+	a.pruneStrays()
+	a.trimCovers()
+	a.now = a.now.Add(5 * time.Minute)
+	a.trimCovers()
+	warmMS := doubleGC()
+
+	for i := range cycleRounds {
+		runCycle(warmupRounds + i)
+	}
+	a.pruneStrays()
+	a.trimCovers()
+	a.now = a.now.Add(5 * time.Minute)
+	a.trimCovers()
+	idleMS := doubleGC()
+
+	heapDelta := int64(idleMS.HeapAlloc) - int64(warmMS.HeapAlloc)
+	t.Logf("after %d pin/unpin cycles + 5m idle GC: pins=%d strays=%d covers=%d coverBytes=%d (%.2f MiB) heapDelta=%+d B (%.2f MiB)",
+		cycleRounds, len(a.browse.pins), len(a.strays), len(a.covers), a.coverBytes, float64(a.coverBytes)/(1<<20), heapDelta, float64(heapDelta)/(1<<20))
+
+	if len(a.browse.pins) != 0 {
+		t.Errorf("len(a.browse.pins) = %d, want 0", len(a.browse.pins))
+	}
+	if len(a.strays) != 0 {
+		t.Errorf("len(a.strays) = %d, want 0", len(a.strays))
+	}
+	if len(a.covers) != 0 {
+		t.Errorf("len(a.covers) = %d, want 0", len(a.covers))
+	}
+	if a.coverBytes != 0 {
+		t.Errorf("a.coverBytes = %d, want 0", a.coverBytes)
+	}
+	const maxAllowedDelta = 8 << 20
+	if heapDelta > maxAllowedDelta {
+		t.Errorf("HeapAlloc grew by %+d B (%.2f MiB) after idle GC, want <= %d B", heapDelta, float64(heapDelta)/(1<<20), maxAllowedDelta)
+	}
+}
+
+func TestBrowsePinUnpinCancelsInFlightLoadAndDropsOrphan(t *testing.T) {
+	t.Run("cancels_in_flight_context", func(t *testing.T) {
+		started := make(chan struct{}, 1)
+		var sourceCanceled atomic.Int32
+		conn := &pinBrowseFuncConn{
+			browse: func(ctx context.Context, q backend.BrowseQuery) (backend.Page[backend.Manga], error) {
+				started <- struct{}{}
+				select {
+				case <-ctx.Done():
+					sourceCanceled.Add(1)
+					return backend.Page[backend.Manga]{}, ctx.Err()
+				case <-time.After(500 * time.Millisecond):
+					items := make([]backend.Manga, 10)
+					for i := range items {
+						items[i] = backend.Manga{ID: 61000 + i, Title: "迟到作品 " + strconv.Itoa(i), Cover: "/c/" + strconv.Itoa(i)}
+					}
+					return backend.Page[backend.Manga]{Items: items}, nil
+				}
+			},
+		}
+		a, drain := newQueuedPinTestApp(t, conn)
+		src := source{id: "src-inflight", name: "在途图源", latest: true}
+		a.togglePin(src.id)
+		r := a.pinRowOf(a.browse, src)
+
+		select {
+		case <-started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for Browse to start")
+		}
+
+		// Unpin while loadPinRow is in-flight.
+		a.togglePin(src.id)
+		drain(1)
+
+		t.Logf("in-flight unpin: sourceCanceled=%d orphanedRowItems=%d pins=%d strays=%d",
+			sourceCanceled.Load(), len(r.items), len(a.browse.pins), len(a.strays))
+
+		if sourceCanceled.Load() != 1 {
+			t.Errorf("sourceCanceled = %d, want 1", sourceCanceled.Load())
+		}
+		if len(r.items) != 0 {
+			t.Errorf("orphanedRowItems = %d, want 0", len(r.items))
+		}
+		if len(a.browse.pins) != 0 {
+			t.Errorf("len(a.browse.pins) = %d, want 0", len(a.browse.pins))
+		}
+		if len(a.strays) != 0 {
+			t.Errorf("len(a.strays) = %d, want 0", len(a.strays))
+		}
+	})
+
+	t.Run("drops_late_success_callback_after_unpin", func(t *testing.T) {
+		conn := &pinBrowseFuncConn{
+			browse: func(ctx context.Context, q backend.BrowseQuery) (backend.Page[backend.Manga], error) {
+				items := make([]backend.Manga, 10)
+				for i := range items {
+					items[i] = backend.Manga{ID: 62000 + i, Title: "已返回但回调晚到 " + strconv.Itoa(i), Cover: "/c/" + strconv.Itoa(i)}
+				}
+				return backend.Page[backend.Manga]{Items: items}, nil
+			},
+		}
+		a, drain := newQueuedPinTestApp(t, conn)
+		src := source{id: "src-late", name: "晚到回调图源", latest: true}
+		a.togglePin(src.id)
+		r := a.pinRowOf(a.browse, src)
+
+		// Unpin before the already-completed Browse callback is drained on UI thread.
+		a.togglePin(src.id)
+		drain(1)
+
+		if len(r.items) != 0 {
+			t.Errorf("orphanedRowItems = %d, want 0", len(r.items))
+		}
+		if len(a.browse.pins) != 0 {
+			t.Errorf("len(a.browse.pins) = %d, want 0", len(a.browse.pins))
+		}
+		if len(a.strays) != 0 {
+			t.Errorf("len(a.strays) = %d, want 0", len(a.strays))
+		}
+	})
+}
+
+func TestBrowseTakeSourcesPrunesRemovedPinsAndPreservesOnError(t *testing.T) {
+	started := make(chan struct{}, 1)
+	var goneCanceled atomic.Int32
+	conn := &pinBrowseFuncConn{
+		browse: func(ctx context.Context, q backend.BrowseQuery) (backend.Page[backend.Manga], error) {
+			if q.Source == "src-gone" {
+				started <- struct{}{}
+				select {
+				case <-ctx.Done():
+					goneCanceled.Add(1)
+					return backend.Page[backend.Manga]{}, ctx.Err()
+				case <-time.After(500 * time.Millisecond):
+					return backend.Page[backend.Manga]{Items: []backend.Manga{{ID: 63002, Title: "已卸载图源作品"}}}, nil
+				}
+			}
+			return backend.Page[backend.Manga]{Items: []backend.Manga{{ID: 63001, Title: "保留图源作品", Cover: "/c/63001"}}}, nil
+		},
+	}
+	a, drain := newQueuedPinTestApp(t, conn)
+
+	keepSrc := source{id: "src-keep", name: "保留图源", latest: true}
+	goneSrc := source{id: "src-gone", name: "已卸载图源", latest: true}
+	unavailSrc := source{id: "src-unavail", name: "失效图源", latest: true}
+
+	a.togglePin(keepSrc.id)
+	a.togglePin(goneSrc.id)
+	a.togglePin(unavailSrc.id)
+
+	keepRow := a.pinRowOf(a.browse, keepSrc)
+	drain(1)
+	keepBmp, keepSz := syntheticCoverBitmap(64, 96)
+	keepRow.items[0].requested = true
+	a.replaceCover(keepRow.items[0], keepBmp, keepSz)
+
+	// Seed an unavailable pinned row with an item and cover.
+	unavailM := a.strayFrom(a.mangaRef(63003, "失效图源作品", "/c/63003"), unavailSrc.id)
+	unavailBmp, unavailSz := syntheticCoverBitmap(64, 96)
+	unavailM.requested = true
+	a.replaceCover(unavailM, unavailBmp, unavailSz)
+	a.browse.pins[unavailSrc.id] = &pinRow{items: []*manga{unavailM}}
+
+	// Start in-flight load for src-gone.
+	a.pinRowOf(a.browse, goneSrc)
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for src-gone Browse to start")
+	}
+
+	// Error refresh must NOT delete existing b.pins or cancel in-flight requests.
+	a.takeSources(a.browse, nil, errors.New("synthetic transient error"))
+	if len(a.browse.pins) != 3 {
+		t.Fatalf("error takeSources mutated b.pins: len=%d, want 3", len(a.browse.pins))
+	}
+	if goneCanceled.Load() != 0 {
+		t.Fatalf("error takeSources unexpectedly canceled in-flight pin load")
+	}
+
+	// Successful refresh removes src-gone and marks src-unavail as Unavailable.
+	a.takeSources(a.browse, []backend.Source{
+		{ID: keepSrc.id, Name: keepSrc.name, Latest: true},
+		{ID: unavailSrc.id, Name: unavailSrc.name, Latest: true, Unavailable: true},
+	}, nil)
+	drain(1)
+
+	if goneCanceled.Load() != 1 {
+		t.Errorf("goneCanceled = %d, want 1", goneCanceled.Load())
+	}
+	if len(a.browse.pins) != 1 || a.browse.pins[keepSrc.id] != keepRow {
+		t.Errorf("b.pins after takeSources = %v, want only %q", a.browse.pins, keepSrc.id)
+	}
+	if a.strays[63001] == nil || a.covers[keepBmp] == nil || a.coverBytes != keepSz {
+		t.Errorf("kept pinned source lost state: stray=%v cover=%v coverBytes=%d (want %d)",
+			a.strays[63001] != nil, a.covers[keepBmp] != nil, a.coverBytes, keepSz)
+	}
+	if a.strays[63002] != nil || a.strays[63003] != nil || a.covers[unavailBmp] != nil {
+		t.Errorf("removed/unavailable sources not pruned: stray63002=%v stray63003=%v unavailCover=%v",
+			a.strays[63002] != nil, a.strays[63003] != nil, a.covers[unavailBmp] != nil)
+	}
+}
+
+func TestBrowsePinRapidUnpinRepinDropsStaleCallback(t *testing.T) {
+	firstStarted := make(chan struct{}, 1)
+	releaseFirst := make(chan struct{})
+	var calls atomic.Int32
+
+	conn := &pinBrowseFuncConn{
+		browse: func(ctx context.Context, q backend.BrowseQuery) (backend.Page[backend.Manga], error) {
+			n := calls.Add(1)
+			if n == 1 {
+				firstStarted <- struct{}{}
+				// Simulate a backend that finishes with stale data despite cancellation before callback runs.
+				<-releaseFirst
+				return backend.Page[backend.Manga]{
+					Items: []backend.Manga{{ID: 64001, Title: "旧请求作品", Cover: "/c/64001"}},
+				}, nil
+			}
+			return backend.Page[backend.Manga]{
+				Items: []backend.Manga{{ID: 64002, Title: "新请求作品", Cover: "/c/64002"}},
+			}, nil
+		},
+	}
+	a, drain := newQueuedPinTestApp(t, conn)
+	src := source{id: "src-race", name: "竞态图源", latest: true}
+
+	// Pin #1 and start in-flight load #1.
+	a.togglePin(src.id)
+	row1 := a.pinRowOf(a.browse, src)
+	select {
+	case <-firstStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for first Browse")
+	}
+
+	// Rapidly unpin and re-pin, creating a new *pinRow and starting load #2.
+	a.togglePin(src.id)
+	a.togglePin(src.id)
+	row2 := a.pinRowOf(a.browse, src)
+	if row2 == row1 {
+		t.Fatal("expected a fresh *pinRow after unpin + re-pin")
+	}
+
+	// Let load #2 complete first.
+	drain(1)
+	if len(row2.items) != 1 || row2.items[0].id != 64002 {
+		t.Fatalf("row2 items = %+v, want [64002]", row2.items)
+	}
+
+	// Now release load #1's stale response and drain its late UI callback.
+	close(releaseFirst)
+	drain(1)
+
+	if a.browse.pins[src.id] != row2 {
+		t.Fatalf("b.pins[%q] was overwritten", src.id)
+	}
+	if len(row2.items) != 1 || row2.items[0].id != 64002 {
+		t.Errorf("row2 items polluted by stale callback: %+v", row2.items)
+	}
+	if len(row1.items) != 0 {
+		t.Errorf("stale row1 received items: %+v", row1.items)
+	}
+	if a.strays[64001] != nil {
+		t.Errorf("stale item 64001 leaked into a.strays")
+	}
+	if a.strays[64002] == nil {
+		t.Errorf("fresh item 64002 missing from a.strays")
+	}
+}
+
+func TestBrowsePinUnpinProtectsOfflineAndOtherActiveViews(t *testing.T) {
+	a := newApp(&config{}, nil, func(fn func()) { fn() })
+	t.Cleanup(a.stop)
+	a.now = time.Unix(1_700_000_000, 0)
+	a.browse = &browse{srcState: loadState{loaded: true}}
+
+	makeCoveredStray := func(id int) (*manga, *ui.Bitmap, int) {
+		m := a.strayFrom(a.mangaRef(id, "虚构作品 "+strconv.Itoa(id), "/c/"+strconv.Itoa(id)), "src-shared")
+		bmp, sz := syntheticCoverBitmap(48, 64)
+		m.requested = true
+		a.replaceCover(m, bmp, sz)
+		return m, bmp, sz
+	}
+
+	// Offline copy in a.off.
+	offM := &manga{id: 65001, title: "离线漫画", path: "/c/65001"}
+	offBmp, offSz := syntheticCoverBitmap(48, 64)
+	offM.requested = true
+	a.off = &offlineState{shelf: []offlineWork{{m: offM}}}
+	a.replaceCover(offM, offBmp, offSz)
+
+	// Library manga.
+	libM := &manga{id: 65002, title: "书架漫画", path: "/c/65002"}
+	libBmp, libSz := syntheticCoverBitmap(48, 64)
+	libM.requested = true
+	a.mangas = []*manga{libM}
+	a.replaceCover(libM, libBmp, libSz)
+
+	// Shared with detail, reader, search.
+	detailM, detailBmp, detailSz := makeCoveredStray(65003)
+	a.detail = &detail{m: detailM}
+	readerM, readerBmp, readerSz := makeCoveredStray(65004)
+	a.reader = &reader{d: &detail{m: readerM}}
+	searchM, searchBmp, searchSz := makeCoveredStray(65005)
+	a.search = &search{hits: []*searchHit{{items: []*manga{searchM}}}}
+
+	// Pin-only item.
+	pinOnlyM, pinOnlyBmp, _ := makeCoveredStray(65006)
+
+	a.cfg.PinnedSources = []string{"src-shared"}
+	a.browse.pins = map[string]*pinRow{
+		"src-shared": {items: []*manga{libM, detailM, readerM, searchM, pinOnlyM}},
+	}
+
+	// Unpin src-shared.
+	a.togglePin("src-shared")
+
+	if a.strays[pinOnlyM.id] != nil || a.covers[pinOnlyBmp] != nil {
+		t.Errorf("pin-only item was not reclaimed: stray=%v cover=%v", a.strays[pinOnlyM.id] != nil, a.covers[pinOnlyBmp] != nil)
+	}
+	wantBytes := offSz + libSz + detailSz + readerSz + searchSz
+	if a.coverBytes != wantBytes {
+		t.Errorf("a.coverBytes = %d, want %d", a.coverBytes, wantBytes)
+	}
+	if len(a.off.shelf) != 1 || a.off.shelf[0].m != offM || offM.image != offBmp || a.covers[offBmp] == nil {
+		t.Errorf("offline copy was affected by unpin")
+	}
+	for _, tc := range []struct {
+		name string
+		m    *manga
+		bmp  *ui.Bitmap
+	}{
+		{"library", libM, libBmp},
+		{"detail", detailM, detailBmp},
+		{"reader", readerM, readerBmp},
+		{"search", searchM, searchBmp},
+	} {
+		if tc.m.image != tc.bmp || a.covers[tc.bmp] == nil {
+			t.Errorf("%s cover was affected by unpin", tc.name)
+		}
+	}
+	for _, id := range []int{detailM.id, readerM.id, searchM.id} {
+		if a.strays[id] == nil {
+			t.Errorf("active view stray %d was mistakenly pruned", id)
+		}
+	}
+
+	// Defensive fallback: an orphaned entry in a.browse.pins whose ID is not in
+	// a.cfg.PinnedSources must not protect strays/covers or pass hasCoverManga.
+	orphanM, orphanBmp, _ := makeCoveredStray(65007)
+	a.browse.pins["src-orphan"] = &pinRow{items: []*manga{orphanM}}
+	a.pruneStrays()
+	a.trimCovers()
+	if a.strays[orphanM.id] != nil {
+		t.Errorf("orphaned pinRow stray was not pruned by defensive fallback")
+	}
+	if a.covers[orphanBmp] != nil {
+		t.Errorf("orphaned pinRow cover was not trimmed by defensive fallback")
+	}
+	if a.hasCoverManga(orphanM) {
+		t.Errorf("hasCoverManga returned true for orphaned unpinned row item")
 	}
 }

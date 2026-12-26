@@ -193,6 +193,7 @@ func TestStraysPruneProtectsActiveViewReferences(t *testing.T) {
 	a.laterList.items = []*manga{laterM}
 
 	pinM, pinBmp := makeStray(8004)
+	a.cfg.PinnedSources = []string{"src-pin"}
 	a.browse.pins = map[string]*pinRow{"src-pin": {items: []*manga{pinM}}}
 
 	searchM, searchBmp := makeStray(8005)

@@ -24,10 +24,61 @@ type pinRow struct {
 	err     catalogError
 	gen     int
 	at      time.Time // Time of the last successful fetch.
+	cancel  context.CancelFunc
 	stripState
 }
 
 const pinRowStale = 15 * time.Minute
+
+func (a *app) isPinned(id string) bool {
+	return a.cfg != nil && slices.Contains(a.cfg.PinnedSources, id)
+}
+
+// dropPinRow cancels any in-flight request for id, deletes its browse.pins entry,
+// and triggers stray/cover reclamation without touching offline copies.
+func (a *app) dropPinRow(b *browse, id string) {
+	if b == nil {
+		return
+	}
+	r, ok := b.pins[id]
+	if !ok {
+		return
+	}
+	if r != nil && r.cancel != nil {
+		r.cancel()
+		r.cancel = nil
+	}
+	delete(b.pins, id)
+	a.pruneStrays()
+	a.trimCovers()
+}
+
+// pruneBrowsePins removes pinned rows whose sources are no longer available or no longer pinned.
+func (a *app) pruneBrowsePins(b *browse) {
+	if b == nil || len(b.pins) == 0 {
+		return
+	}
+	valid := make(map[string]bool, len(b.sources))
+	for _, s := range b.sources {
+		valid[s.id] = true
+	}
+	pruned := false
+	for id, r := range b.pins {
+		if valid[id] && a.isPinned(id) {
+			continue
+		}
+		if r != nil && r.cancel != nil {
+			r.cancel()
+			r.cancel = nil
+		}
+		delete(b.pins, id)
+		pruned = true
+	}
+	if pruned {
+		a.pruneStrays()
+		a.trimCovers()
+	}
+}
 
 // pinListing prefers Latest and falls back to Popular for sources without a Latest listing.
 func (s source) pinListing() backend.Listing {
@@ -55,6 +106,10 @@ func (a *app) pinRowOf(b *browse, s source) *pinRow {
 }
 
 func (a *app) loadPinRow(b *browse, s source, r *pinRow) {
+	if r.cancel != nil {
+		r.cancel()
+		r.cancel = nil
+	}
 	if a.conn == nil || a.sessionCtx == nil {
 		r.loading, r.err = false, locales.Messages.BrowseConnectBeforeBrowse
 		return
@@ -63,18 +118,22 @@ func (a *app) loadPinRow(b *browse, s source, r *pinRow) {
 	gen := r.gen
 	r.loading, r.err = true, nil
 	q := backend.BrowseQuery{Source: s.id, Listing: s.pinListing(), Cursor: "1"}
-	conn, ctx := a.conn, a.sessionCtx
+	rowCtx, rowCancel := context.WithCancel(a.sessionCtx)
+	r.cancel = rowCancel
+	conn := a.conn
 	a.later(func() func() {
-		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+		ctx, cancel := context.WithTimeout(rowCtx, sourceTimeout)
 		defer cancel()
+		defer rowCancel()
 		res, err := conn.Browse(ctx, q)
 		if errors.Is(err, backend.ErrIncomplete) {
 			err = catalogError(locales.Messages.BrowseSourceResponseIncomplete)
 		}
 		return func() {
-			if gen != r.gen || a.browse != b {
+			if gen != r.gen || a.browse != b || b.pins[s.id] != r || !a.isPinned(s.id) {
 				return
 			}
+			r.cancel = nil
 			r.loading = false
 			if err != nil {
 				if len(r.items) == 0 {

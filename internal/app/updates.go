@@ -552,8 +552,8 @@ func (a *app) activeStrayIDs() map[int]bool {
 				mark(m)
 			}
 		}
-		for _, r := range a.browse.pins {
-			if r == nil {
+		for id, r := range a.browse.pins {
+			if r == nil || !a.isPinned(id) {
 				continue
 			}
 			for _, m := range r.items {
