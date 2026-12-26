@@ -22,7 +22,7 @@ const (
 	edgeUnsure            // It is not yet known whether another chapter exists.
 	edgeChecking          // Refreshing the chapter list to check whether there is a next chapter.
 	edgeEnd               // Confirmed end: pull beyond it to open the completion view.
-	edgeDone              // A next chapter must be chosen from candidates; only describe the chapter just read.
+	edgeDone              // A next chapter must be chosen from candidates; offer Continue reading to open candidates.
 )
 
 // stripEdge is the render state below a chapter's last page. Rebuild that part of the row only when this value changes.
@@ -88,6 +88,8 @@ func (a *app) edgeAfter(i int) stripEdge {
 		default:
 			e.kind, e.list = edgeUnsure, true
 		}
+	case onAsk:
+		e.kind = edgeDone
 	default:
 		e.kind = edgeDone
 	}
@@ -100,6 +102,13 @@ func (a *app) stripGo(to step) {
 	r.list.ScrollToEnd()
 	r.pushed = true
 	a.fetchChapter(r, to, joinAppendGo)
+}
+
+// stripAsk re-evaluates onward from from and opens the candidate sheet only if a choice is still required.
+func (a *app) stripAsk(from step) {
+	if o := a.reader.onward(from); o.kind == onAsk {
+		a.stopAt(from, o, true)
+	}
 }
 
 // stripRetry retries a failed fetch with its original join mode, or rechecks missing or stale chapter lists when the outcome is uncertain.
@@ -285,7 +294,10 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 				})
 			})
 		case edgeDone:
-			line(finished)
+			block(finished, func() {
+				button(m.ReaderCrossContinueAny(), btnPrimary, iconArrowRight, func() { a.stripAsk(e.from) })
+				button(m.ReaderBackToDetail(), btnSecondary, nil, a.readerToDetail)
+			})
 		}
 	})
 }

@@ -350,3 +350,89 @@ func TestStripOfflineAutoNextOffHoldsThenFails(t *testing.T) {
 			h.tt.HasText(zh.ReaderCrossFailed("第 2 话"))
 	})
 }
+
+// In strip mode with auto-advance off, reaching a multi-source conflict (onAsk) must render interactive
+// Continue and Back to Details buttons registered as edge controls, open the candidate panel when clicking
+// Continue without triggering a stray page turn, and open the candidate panel directly on the first PageDown
+// without writing an invisible crossHeld state (including after dismissing, turning back with PageUp, and returning).
+func TestStripOnAskAutoNextOffEdgeActionsAndPageDown(t *testing.T) {
+	parts := append(numbered("第 %d 话", 1, 26), "第 27 话 上", "第 27 话 下")
+	parts = append(parts, numbered("第 %d 话", 28, 30)...)
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 30)...), paper(parts...))
+	u.a.cfg.Reading = "strip"
+	u.a.cfg.ReaderAutoNext = "off"
+	u.readAt(0, "第27话")
+	r := u.a.reader
+
+	scrollToBottom := func() {
+		t.Helper()
+		u.until("scroll to bottom", func() bool {
+			r.list.ScrollToEnd()
+			u.tt.Frame()
+			s := r.list.state()
+			return s.MaxY() > 0 && r.seesEnd() && r.lastVisible == len(r.pages)-1
+		})
+	}
+	scrollToBottom()
+
+	last := len(r.pages) - 1
+	if got := u.a.edgeAfter(last).kind; got != edgeDone {
+		t.Fatalf("expected edgeDone at onAsk boundary, got %v", got)
+	}
+	u.until("end block shows Continue and Back to Details buttons", func() bool {
+		return len(r.edgeEls) > 0 &&
+			u.tt.HasText(zh.ReaderCrossContinueAny()) &&
+			u.tt.HasText(zh.ReaderBackToDetail())
+	})
+
+	btnRect, ok := u.tt.Find(zh.ReaderCrossContinueAny())
+	if !ok {
+		t.Fatalf("expected %q button in strip end block", zh.ReaderCrossContinueAny())
+	}
+	btnCenter := ui.Point{X: btnRect.X + btnRect.W/2, Y: btnRect.Y + btnRect.H/2}
+	if !r.onEdgeControls(btnCenter) {
+		t.Fatalf("Continue button center %v should be registered in r.edgeControls", btnCenter)
+	}
+
+	// Clicking Continue opens the candidate panel without changing page index.
+	beforeIdx := r.index
+	u.tt.ClickAt(btnCenter)
+	u.until("candidate panel opened via Continue button", func() bool {
+		return r.ask != nil && u.tt.HasText(zh.ReaderRouteAskConflict())
+	})
+	if r.index != beforeIdx {
+		t.Fatalf("clicking Continue should not trigger a stray page turn: index %d -> %d", beforeIdx, r.index)
+	}
+	if r.cross.kind == crossHeld {
+		t.Fatalf("expected no crossHeld after clicking Continue, got %v", r.cross.kind)
+	}
+
+	// Dismiss the candidate panel with Escape.
+	u.tt.Key(0, ui.KeyEscape)
+	u.until("candidate panel closed", func() bool { return r.ask == nil })
+
+	// Pressing PageDown directly at the bottom must open the candidate panel on the first press without writing crossHeld.
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("candidate panel opened directly on first PageDown", func() bool {
+		return r.ask != nil && u.tt.HasText(zh.ReaderRouteAskConflict())
+	})
+	if r.cross.kind == crossHeld {
+		t.Fatalf("first PageDown on strip onAsk should not write invisible crossHeld, got %v", r.cross.kind)
+	}
+
+	// Dismiss, press PageUp to go back, scroll back to the bottom, and press PageDown again: panel must reopen reliably.
+	u.tt.Key(0, ui.KeyEscape)
+	u.until("candidate panel closed before PageUp", func() bool { return r.ask == nil })
+
+	u.tt.Key(0, ui.KeyPageUp)
+	u.until("PageUp moves off the bottom", func() bool { return !r.seesEnd() || r.index < last })
+
+	scrollToBottom()
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("candidate panel reopens reliably after PageUp and returning to bottom", func() bool {
+		return r.ask != nil && u.tt.HasText(zh.ReaderRouteAskConflict())
+	})
+	if r.cross.kind == crossHeld {
+		t.Fatalf("repeated PageDown on strip onAsk should not write crossHeld, got %v", r.cross.kind)
+	}
+}

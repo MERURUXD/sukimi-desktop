@@ -97,6 +97,8 @@ func (a *app) pastEnd(autoNext bool) {
 		a.reachEnd(last)
 	case o.kind != onGo && o.kind != onAsk:
 		a.stopAt(last, o, true)
+	case o.kind == onAsk && r.mode == "strip":
+		a.stopAt(last, o, true)
 	case !autoNext:
 		a.cross(crossing{kind: crossHeld, from: last, to: o.to})
 	case o.kind == onAsk:
