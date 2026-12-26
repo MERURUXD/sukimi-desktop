@@ -167,6 +167,9 @@ func Run() {
 		a.shell.touchBar = openTouchBar(win)
 		if macUI {
 			a.shell.swipesBack = systemSwipesBack
+			lights := win.NativeHandle()
+			a.shell.windowLights = func(alpha float32) { setWindowLights(lights, alpha) }
+			a.syncWindowLights() // The view was built before there was a shell.
 		}
 		mygo.App.OnNotificationClick(func(id string) {
 			win.Update(act(func() { a.noticeClicked(id) }))

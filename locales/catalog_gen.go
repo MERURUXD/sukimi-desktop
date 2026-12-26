@@ -14339,6 +14339,54 @@ func (msgs Messages) NavSettingsTabs() string {
 	return Catalog.Format(msgs.locale, "navSettingsTabs", nil)
 }
 
+// NavRailTip says "{name} · {detail}"
+// in the language the app shows.
+func NavRailTip(name string, detail string) string {
+	return Catalog.Say("navRailTip", map[string]any{"name": name, "detail": detail})
+}
+
+// NavRailTip says "{name} · {detail}"
+// in the language of msgs.
+func (msgs Messages) NavRailTip(name string, detail string) string {
+	return Catalog.Format(msgs.locale, "navRailTip", map[string]any{"name": name, "detail": detail})
+}
+
+// NavSidebarFold says "收起侧栏"
+// in the language the app shows.
+func NavSidebarFold() string {
+	return Catalog.Say("navSidebarFold", nil)
+}
+
+// NavSidebarFold says "收起侧栏"
+// in the language of msgs.
+func (msgs Messages) NavSidebarFold() string {
+	return Catalog.Format(msgs.locale, "navSidebarFold", nil)
+}
+
+// NavSidebarShortcut says "{name}（{shortcut}）"
+// in the language the app shows.
+func NavSidebarShortcut(name string, shortcut string) string {
+	return Catalog.Say("navSidebarShortcut", map[string]any{"name": name, "shortcut": shortcut})
+}
+
+// NavSidebarShortcut says "{name}（{shortcut}）"
+// in the language of msgs.
+func (msgs Messages) NavSidebarShortcut(name string, shortcut string) string {
+	return Catalog.Format(msgs.locale, "navSidebarShortcut", map[string]any{"name": name, "shortcut": shortcut})
+}
+
+// NavSidebarUnfold says "展开侧栏"
+// in the language the app shows.
+func NavSidebarUnfold() string {
+	return Catalog.Say("navSidebarUnfold", nil)
+}
+
+// NavSidebarUnfold says "展开侧栏"
+// in the language of msgs.
+func (msgs Messages) NavSidebarUnfold() string {
+	return Catalog.Format(msgs.locale, "navSidebarUnfold", nil)
+}
+
 // NavStats says "统计"
 // in the language the app shows.
 func NavStats() string {

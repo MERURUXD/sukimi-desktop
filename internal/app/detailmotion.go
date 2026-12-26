@@ -31,7 +31,7 @@ func (d *detail) dockExpansion() float32 {
 	return clamp01((d.list.state().Y() - detailDockEnd) / (detailReadEnd - detailDockEnd))
 }
 
-func (d *detail) dockHero(el ui.Element, title bool) {
+func (a *app) dockHero(d *detail, el ui.Element, title bool) {
 	docked := func() bool { return d.dockProgress() == 1 }
 	el.AccessHidden(docked).IgnoreInput(docked).Style(
 		style.When(docked, style.Opacity(0)),
@@ -42,7 +42,7 @@ func (d *detail) dockHero(el ui.Element, title bool) {
 				return style.Transform{}
 			}
 			b := el.LayoutBounds()
-			x := float32(pageLeft - 10 + barPad + barBtn + 10)
+			x := float32(a.pageLeft() - 10 + barPad + barBtn + 10)
 			y := float32(edge + barPad)
 			scale := float32(dockCoverW) / float32(coverW)
 			if title {
