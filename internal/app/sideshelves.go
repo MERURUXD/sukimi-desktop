@@ -54,6 +54,7 @@ type sideShelfState struct {
 	toggled    time.Time // When the list was last folded or unfolded.
 	base       int       // The first row in view then, which moves first.
 	fold, more ui.Element
+	list       ui.Element
 }
 
 func (s *sideShelfState) state() *ui.ScrollState {
@@ -252,16 +253,16 @@ func (a *app) navRow(c *ui.Context, t *ui.Theme, sel *ui.Signal[string], o navRo
 func (a *app) sideShelfGroup(t *ui.Theme, sel *ui.Signal[string]) {
 	c := ui.Current()
 	ui.Show(live(func() bool { head, _ := a.sideShelves(c); return head }), func() {
-		a.sideShelfHead(c, t)
+		a.railGroup(func() ui.Element { return a.sideShelfHead(c, t) })
 		a.sideShelfList(c, t, sel)
 	})
 }
 
-func (a *app) sideShelfHead(c *ui.Context, t *ui.Theme) {
+func (a *app) sideShelfHead(c *ui.Context, t *ui.Theme) ui.Element {
 	m := locales.In(c.Locale())
 	s := &a.sideShelf
 	open := live(func() bool { return !a.cfg.ShelvesFolded })
-	ui.Row().Key("side-shelf-head").Style(style.Height(sideHeadH), style.NoShrink(true), style.Align(style.Center), style.Padding(4, 6, 0, 0), style.Opacity(a.sideInk)).IgnoreInput(live(func() bool { return !a.sideOpen() })).Children(func() {
+	return ui.Row().Key("side-shelf-head").Style(style.Height(sideHeadH), style.NoShrink(true), style.Align(style.Center), style.Padding(4, 6, 0, 0), style.Opacity(a.sideInk)).IgnoreInput(live(func() bool { return !a.sideOpen() })).Children(func() {
 		title := func() {
 			ui.Text(m.ShelfTabs()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true))
 		}
@@ -326,11 +327,26 @@ func (a *app) sideShelfList(c *ui.Context, t *ui.Theme, sel *ui.Signal[string]) 
 		stay.Animate(0, ui.Animation{Duration: sideInFor + time.Duration(last)*sideInStep, Ease: ui.Linear, NonMotion: true})
 	})
 	ui.Show(func() bool { return open() || stay.Get() > 0 }, func() {
-		list := ui.ScrollView().Key("side-shelves").TrackScroll(scroll).IgnoreInput(func() bool { return !open() }).AccessHidden(func() bool { return !open() }).
+		list := ui.ScrollView().Key("side-shelves").Ref(&s.list).TrackScroll(scroll).IgnoreInput(func() bool { return !open() }).AccessHidden(func() bool { return !open() }).
 			Style(style.Shrink(1), style.MinHeight(0), style.Gap(navRowGap), barLane(0, navInset-1))
 		menuScrollbar(list, navInset-1)
 		size := list.Size()
 		fadeEdges(list, func() float32 { return size.Get().Height }, scroll)
+		// The open sidebar has less room for the list than the rail. A selected row in view stays in view as it shrinks.
+		ui.Watch(func() float32 { return size.Get().Height }, func(view, was float32) {
+			if view <= 0 || view >= was {
+				return
+			}
+			rows, id := a.sideShelfRows(), sel.Peek()
+			i := slices.IndexFunc(rows, func(r sideShelf) bool { return shelfNavID(r.key) == id })
+			y := scroll.Y()
+			if i < 0 || float32(i*sideShelfPitch+navRowH) <= y || float32(i*sideShelfPitch) >= y+was {
+				return
+			}
+			if to := sideShelfReveal(y, i, len(rows), view); to != y {
+				scroll.ScrollTo(0, to)
+			}
+		})
 		ui.Watch(sel.Get, func(id, _ string) {
 			rows := a.sideShelfRows()
 			i := slices.IndexFunc(rows, func(r sideShelf) bool { return shelfNavID(r.key) == id })

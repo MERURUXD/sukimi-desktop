@@ -401,10 +401,14 @@ func (a *app) navList(t *ui.Theme, sel *ui.Signal[string]) {
 		switch n.section {
 		case sectionHome:
 			// NoWrap keeps the line height as the rail cuts the text. MyGo sizes a SingleLine text by the glyphs still
-			// showing, so losing a taller fallback font would shift the entries below.
-			navGroup(t, m.NavReadingGroup()).Style(style.NoWrap(true), style.Opacity(a.sideInk))
+			// showing, so losing a taller fallback font would make the entries below jump.
+			a.railGroup(func() ui.Element {
+				return navGroup(t, m.NavReadingGroup()).Style(style.NoWrap(true), style.Opacity(a.sideInk))
+			})
 		case sectionBrowse:
-			navGroup(t, m.NavDiscoverGroup()).Style(style.NoWrap(true), style.Opacity(a.sideInk))
+			a.railGroup(func() ui.Element {
+				return navGroup(t, m.NavDiscoverGroup()).Style(style.NoWrap(true), style.Opacity(a.sideInk))
+			})
 		}
 		a.navRow(c, t, sel, navRowOpts{id: n.section, label: n.label(m), more: news[n.section], motion: n.motion, body: func() {
 			if n.section == sectionUpdate {

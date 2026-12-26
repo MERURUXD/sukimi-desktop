@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/egoist/mygo/ui"
 )
@@ -52,7 +54,17 @@ func TestSidebarFoldKeepsSettingsBesideLocalServer(t *testing.T) {
 	}
 }
 
-// Folding takes the text away and leaves every entry in its place. The page moves over, and the choice is kept.
+// railSearch is where the rail shows the search field's icon.
+func (h *harness) railSearch() ui.Point {
+	h.t.Helper()
+	n, ok := h.tt.AccessByRole(ui.RoleSearch, zh.NavSearchAll())
+	if !ok {
+		h.t.Fatalf("no search field in %q", h.tt.Texts())
+	}
+	return ui.Point{X: edge + railW/2, Y: n.Bounds.Y + n.Bounds.H/2}
+}
+
+// Folding takes the text away and closes the groups up. The page moves over, and the choice is kept.
 func TestSidebarFoldsToRail(t *testing.T) {
 	w, weekly, _ := filedShelves(t)
 	w.tt.Resize(1100, 720)
@@ -68,8 +80,23 @@ func TestSidebarFoldsToRail(t *testing.T) {
 	w.settle()
 	for i, r := range rows {
 		b := w.row(r)
-		if b.X != open[i].X || b.Y != open[i].Y || b.H != open[i].H || b.W != railW-2*navInset {
+		if b.X != open[i].X || b.Y >= open[i].Y || b.H != open[i].H || b.W != railW-2*navInset {
 			t.Errorf("%s went from %+v to %+v", r, open[i], b)
+		}
+	}
+	const next, group = sideShelfPitch, sideShelfPitch + railGroupH + navRowGap
+	for _, p := range []struct {
+		above, below string
+		pitch        float32
+	}{
+		{zh.NavHome(), zh.NavLibrary(), next},
+		{zh.NavStats(), zh.NavBrowse(), group},
+		{zh.NavBrowse(), zh.NavDownloads(), next},
+		{zh.NavDownloads(), "周更 2", group},
+		{"周更 2", "短篇 1", next},
+	} {
+		if d := w.row(p.below).Y - w.row(p.above).Y; absFloat32(d-p.pitch) > 0.01 {
+			t.Errorf("%s is %v below %s, want %v", p.below, d, p.above, p.pitch)
 		}
 	}
 	gear := w.row(zh.NavSettings())
@@ -102,6 +129,64 @@ func TestSidebarFoldsToRail(t *testing.T) {
 	}
 	if now, _ := w.tt.Find(zh.LibraryTitle()); now.X != title.X {
 		t.Errorf("unfolded, the title is at %+v, want %+v", now, title)
+	}
+}
+
+// The groups close up and open along with the sidebar, never the other way or in a jump, and the settings stay.
+func TestRailGroupsMoveWithSidebar(t *testing.T) {
+	w, _, _ := filedShelves(t)
+	setPrefs(w.tt, ui.Preferences{TextScale: 1})
+	w.tt.Resize(1100, 720)
+	w.settle()
+	settings := w.row(zh.NavSettings()).Y
+	for _, dir := range []float32{-1, 1} { // Folding moves them up.
+		from := w.row("短篇 1").Y
+		w.tt.Key(ui.Ctrl, ui.KeyB)
+		for at := from; ; {
+			w.tt.Advance(16 * time.Millisecond)
+			now := w.row("短篇 1").Y
+			if d := (now - at) * dir; d < -0.01 || d > 20 {
+				t.Fatalf("direction %v: the last shelf went from %v to %v in a frame", dir, at, now)
+			}
+			if y := w.row(zh.NavSettings()).Y; absFloat32(y-settings) > 0.01 {
+				t.Fatalf("the settings moved from %v to %v", settings, y)
+			}
+			if at = now; !w.a.sideMoving() {
+				break
+			}
+		}
+		if d := (w.row("短篇 1").Y - from) * dir; d < 3*(sideHeadH-railGroupH)-10 {
+			t.Errorf("direction %v: the last shelf moved by %v", dir, d)
+		}
+	}
+}
+
+// The rail has more room for the shelves than the open sidebar, which must not hide the one chosen at its end.
+func TestUnfoldingKeepsShelfInView(t *testing.T) {
+	w, _, _ := filedShelves(t)
+	for i := range 14 {
+		if _, err := w.s.Admin().CreateShelf(t.Context(), api.SaveShelf{Name: fmt.Sprintf("虚构 %02d", i), Match: "all", Position: 10 + i, Rules: []api.ShelfRule{{Field: "unread", Op: "gte", Number: 0}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	act(w.a.loadLibrary)()
+	w.until("the shelves", func() bool { return !w.a.busy && len(w.a.shelfTabs()) >= 17 })
+	w.tt.Resize(860, 700)
+	w.foldSidebar()
+	list := func() ui.Rect { return w.a.sideShelf.list.Bounds() }
+	// The last row that the rail shows clear of the fade.
+	var name string
+	for i := range 14 {
+		n := fmt.Sprintf("虚构 %02d 1", i)
+		if b := w.row(n); b.Y+b.H <= list().Y+list().H-sideFadeH {
+			name = n
+		}
+	}
+	w.clickRow(name)
+	w.tt.MoveTo(ui.Point{X: 600, Y: 5})
+	w.foldSidebar() // Back open.
+	if b := w.row(name); w.selected() != name || b.Y < list().Y || b.Y+b.H > list().Y+list().H-sideFadeH+0.5 {
+		t.Errorf("%q is at %+v in the list at %+v, with %q selected", name, b, list(), w.selected())
 	}
 }
 
@@ -167,7 +252,7 @@ func TestSettingsOpensFoldedSidebar(t *testing.T) {
 func TestRailOpensForSearch(t *testing.T) {
 	w, _, _ := filedShelves(t)
 	w.foldSidebar()
-	w.tt.ClickAt(ui.Point{X: edge + railW/2, Y: w.row(zh.NavHome()).Y - 60})
+	w.tt.ClickAt(w.railSearch())
 	w.settle()
 	if !w.a.sidePeek || w.a.pageLeft() != pageLeft || !w.a.cfg.SidebarFolded {
 		t.Fatalf("search: peek %v, page at %v", w.a.sidePeek, w.a.pageLeft())
@@ -188,7 +273,7 @@ func TestRailOpensForSearch(t *testing.T) {
 		t.Fatal("the sidebar stayed open")
 	}
 	// The button ends it too.
-	w.tt.ClickAt(ui.Point{X: edge + railW/2, Y: w.row(zh.NavHome()).Y - 60})
+	w.tt.ClickAt(w.railSearch())
 	w.settle()
 	w.click(zh.NavSidebarFold())
 	w.settle()

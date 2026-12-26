@@ -10,13 +10,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The sidebar folds to a rail of its icons. Every icon keeps its place, so
-// folding only takes the text away, and the page takes the room.
+// The sidebar folds to a rail of its icons, and the page takes the room. The icons keep their order and spacing, and
+// close up where a group's heading was: a short line in its place still tells the groups apart.
 
 const (
 	railW       = 56
 	sidePageGap = pageLeft - sideRoom // Between the sidebar and the page.
 	railDot     = 7
+	railGroupH  = 12 // What a group's heading takes in the rail, with its line in the middle.
+	railLineW   = 18
 )
 
 // sideFold moves the sidebar, and the page beside it, between open and folded.
@@ -118,6 +120,35 @@ func (a *app) sideFoldButton(top func() float32) {
 
 // railTip puts a rail's tooltips beside it, off the icons above and below.
 var railTip = ui.Placement{Side: ui.SideRight, Align: style.Center, Offset: 10}
+
+// railGroup holds a group's heading, which gives way to a line in the rail.
+func (a *app) railGroup(head func() ui.Element) {
+	box := ui.Column().Style(style.NoShrink(true), style.Justify(style.Center)) // The text fades out where the line comes in.
+	box.Children(func() {
+		e := head()
+		e.Style(style.NoShrink(true))
+		size := e.Size()
+		box.Style(style.Dynamic(func() style.Attr {
+			k := a.sideK()
+			if k >= 1 { // The heading's own height, which depends on the font.
+				return style.Of()
+			}
+			return style.Height(lerp(railGroupH, size.Get().Height, k))
+		}))
+		ui.Row().IgnoreInput(true).AccessHidden(true).Style(
+			style.Position(style.Absolute), style.Left(12+(navGlyphSize-float32(railLineW))/2), style.Top(0), style.Bottom(0), // On the icons' axis.
+			style.Align(style.Center), style.Opacity(a.railInk),
+		).Children(func() {
+			ui.Box().Style(style.Width(railLineW), style.Height(1), style.Background(func() style.Color {
+				tk := kitTokens()
+				if tk.HighContrast {
+					return tk.InkSecondary
+				}
+				return tk.InkSecondary.Alpha(0.45)
+			}))
+		})
+	})
+}
 
 // The corner of a navigation icon, for its dot.
 const (
