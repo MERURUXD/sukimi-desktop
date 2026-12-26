@@ -976,7 +976,14 @@ func TestReaderRoutePastEndExtrasEdgeCases(t *testing.T) {
 			u.tt.Key(0, ui.KeyPageDown)
 			u.tt.Frame()
 		}
-		u.until("on last page of Chapter 2", func() bool { return u.reading(0, "第2话", routePages) })
+		u.until("on last page of Chapter 2 with end confirmed", func() bool {
+			r := u.a.reader
+			if r == nil || len(r.path) == 0 {
+				return false
+			}
+			last := r.path[len(r.path)-1]
+			return u.reading(0, "第2话", routePages) && u.a.endState(last) == endKnown
+		})
 
 		// endPending: must show loading capsule, stay out of completion, and still record extras.
 		act(func() {
@@ -1030,15 +1037,25 @@ func TestReaderRoutePastEndExtrasEdgeCases(t *testing.T) {
 			r := u.a.reader
 			return u.a.endState(r.path[len(r.path)-1]) == endKnown
 		})
-		act(func() { u.a.pastEnd(true) })()
+		var aligned step
+		var hintExtras int
+		act(func() {
+			u.a.pastEnd(true)
+			r := u.a.reader
+			aligned = r.here()
+			hintExtras = len(r.shownHint().extras)
+		})()
 		u.until("strip completion screen opens", func() bool { return u.a.reader.end != nil })
 		r := u.a.reader
 		last := r.path[len(r.path)-1]
-		if r.here() != last {
-			t.Fatalf("strip finish did not align r.here() to last: got %v, want %v", r.here(), last)
+		if aligned != last {
+			t.Fatalf("strip finish did not align r.here() to last: got %v, want %v", aligned, last)
 		}
-		if got := len(r.shownHint().extras); got != 1 {
-			t.Fatalf("strip shownHint().extras = %d, want 1", got)
+		if hintExtras != 1 {
+			t.Fatalf("strip shownHint().extras = %d, want 1", hintExtras)
+		}
+		if got := len(r.end.extras); got != 1 {
+			t.Fatalf("strip end.extras = %d, want 1", got)
 		}
 		if !u.tt.HasText(zh.ReaderRouteExtras()) {
 			t.Fatalf("strip completion screen missing extras prompt %q; texts=%q", zh.ReaderRouteExtras(), u.tt.Texts())
