@@ -293,9 +293,9 @@ func (a *app) homeTileRow(p *homePage, module string, tiles []homeTile, n int, w
 			tile := a.homeCoverTile(slot, x, tw)
 			mark, fresh := p.tileGlides.mark(gliding, slot)
 			if !swap {
-				tile.Style(ui.Animate(&ui.Transition{Match: mark, Opacity: gliding && fresh, ClipInset: true, Animation: sideFold}))
+				tile.Style(ui.Animate(&ui.Transition{Match: mark, ClipInset: true, Animation: sideFold}))
 				if gliding && fresh {
-					tile.Style(s.Enter(s.Opacity(0)))
+					fadeIn(tile, sideFold)
 				}
 			} else {
 				an := homeSwapAnim

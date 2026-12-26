@@ -72,6 +72,13 @@ func (g glides[K]) mark(moving bool, key K) (*glideMark, bool) {
 	return mark, fresh
 }
 
+// fadeIn fades e in. An Enter would not: it is for what is made in an element that was there before.
+func fadeIn(e ui.Element, an ui.Animation) {
+	k := ui.NewAnimated(0, an)
+	k.Set(1)
+	e.Style(style.Opacity(k.Get))
+}
+
 // foldEnds are the widths a room now full wide has with the sidebar at rest: where it goes, and on the other side.
 func (a *app) foldEnds(full float32) (to, other float32) {
 	open := a.sideOpen()

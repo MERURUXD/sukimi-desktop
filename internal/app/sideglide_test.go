@@ -456,3 +456,59 @@ func TestHomeCardsDealtWithSidebar(t *testing.T) {
 		}
 	}
 }
+
+// The small print of Continue Reading does not jump as the card goes to another form: from two columns to the spines it
+// keeps its height, and from the compact card it moves.
+func TestHomeSmallPrintGlidesWithSidebar(t *testing.T) {
+	for _, c := range []struct {
+		width float32
+		most  float32 // In a frame, up or down.
+	}{{880, 6}, {1240, 0.5}} {
+		h := homeHarness(t)
+		h.connect()
+		h.until("home", h.homeLoaded)
+		h.tt.Resize(c.width, 900)
+		h.settle()
+		h.motionOn()
+		h.settle()
+		r, _ := h.a.homePage.current()
+		g := progressOf(r)
+		where := map[string]string{
+			"page":   zh.HomePageAndUnknown(g.page),
+			"button": zh.CommonContinueReading(),
+		}
+		if c.width > 1000 {
+			where["unread"] = zh.HomeUnreadChapters(r.unread) // The compact card has it elsewhere.
+		}
+		at := func(s string) ui.Rect {
+			var low ui.Rect // The card's heading has the button's words, above it.
+			for _, n := range h.tt.AccessAll() {
+				if n.Name == s && n.Bounds.Y >= low.Y && n.Bounds.Y < 500 {
+					low = n.Bounds
+				}
+			}
+			if low.H == 0 {
+				t.Fatalf("no %q in %q", s, h.tt.Texts())
+			}
+			return low
+		}
+		for range 2 {
+			prev := map[string]ui.Rect{}
+			for k, s := range where {
+				prev[k] = at(s)
+			}
+			h.tt.Key(ui.Ctrl, ui.KeyB)
+			for i := range 45 {
+				h.tt.Frame()
+				for k, s := range where {
+					now := at(s)
+					if absFloat32(now.Y-prev[k].Y) > c.most || absFloat32(now.X-prev[k].X) > 60 {
+						t.Fatalf("at %v, in frame %d the %s goes from %v to %v", c.width, i, k, prev[k], now)
+					}
+					prev[k] = now
+				}
+			}
+			h.settle()
+		}
+	}
+}
