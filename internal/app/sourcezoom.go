@@ -44,7 +44,7 @@ type zoomName struct {
 
 type zoomCover struct {
 	m             *manga
-	badges        func()
+	badges        func(badgeCover)
 	from, to, cur zoomRect
 	alpha         float32
 }
@@ -83,7 +83,7 @@ type zoomCoverKey struct {
 type zoomCoverEnd struct {
 	el     ui.Element
 	sh     func() coverShadow
-	badges func()
+	badges func(badgeCover)
 }
 
 func (e *zoomCoverEnd) at() zoomRect { return zoomRect{e.el.Bounds(), e.sh()} }
@@ -137,7 +137,7 @@ func (a *app) zoomingName(src, place string, el ui.Element, size, weight float32
 	}
 }
 
-func (a *app) zoomingCover(m *manga, slot string, el ui.Element, sh func() coverShadow, badges func()) {
+func (a *app) zoomingCover(m *manga, slot string, el ui.Element, sh func() coverShadow, badges func(badgeCover)) {
 	if slot != sourceSlot && !strings.HasPrefix(slot, pinSlot("")) {
 		return
 	}
@@ -322,7 +322,7 @@ func (a *app) zoomCoverView(cv *zoomCover, step *ui.Signal[int]) {
 	)
 	box.Children(func() {
 		a.flightArt(box, cv.m)
-		cv.badges()
+		cv.badges(a.badgesOn(box, cv.m, nil))
 	})
 }
 

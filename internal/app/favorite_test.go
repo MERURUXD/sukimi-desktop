@@ -193,7 +193,7 @@ func TestFavoriteAwayRecordsLeaveAndReloadsOnReturn(t *testing.T) {
 	h.until("Notification after reload", func() bool { return h.fake.Requests("Library") > loads && h.a.awayState.shown == 1 })
 }
 
-// Library covers get a star at the top right, and the sort menu can disable pinning favorite works first.
+// Library covers get a star at the bottom left, and the sort menu can disable pinning favorite works first.
 func TestFavoriteBadgeAndFirstSwitch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetGlobalMeta(favoriteKey(3), "1800000000")

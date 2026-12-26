@@ -131,7 +131,7 @@ func tidesBook() shikitest.Backup {
 	return withHistory(b, 3, 0, 1_779_000_000_000)
 }
 
-// Multi-source cards show a source count at the bottom right. Single-source cards are unchanged. The unread count first uses the most recently read source (「青空漫画」, 8 of 12 read).
+// Multi-source cards show a source count at the bottom left. Single-source cards are unchanged. The unread count first uses the most recently read source (「青空漫画」, 8 of 12 read).
 // The tooltip names that source. Once details computes the unified view, the card uses the merged count: 1–9 are read on some source, 10–12 remain, and volumes use incompatible numbering and are excluded.
 // The tooltip then shows how many sources were merged. A single-source card has no tooltip explanation.
 func TestLibraryWorkCardMarkAndUnread(t *testing.T) {

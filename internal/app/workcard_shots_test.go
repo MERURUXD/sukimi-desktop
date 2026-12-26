@@ -12,7 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// shotCover is a fictional cover with a vertical top-to-bottom gradient and a spot at the upper left. The bottom-right source count badge lies over bottom.
+// shotCover is a fictional cover with a vertical top-to-bottom gradient and a spot at the upper left. The bottom-left badges lie over bottom.
 func shotCover(top, bottom, spot color.RGBA) *ui.Bitmap {
 	const w, h = 150, 200
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -61,7 +61,7 @@ func TestLibraryWorkShots(t *testing.T) {
 	w.until("NSFW marks applied", w.a.nsfwKnown)
 
 	covers := map[string]*ui.Bitmap{
-		// The lower-right badge must be legible on both light and dark covers.
+		// The badges must be legible on both light and dark covers.
 		"潮汐之间": shotCover(color.RGBA{236, 228, 214, 255}, color.RGBA{252, 250, 245, 255}, color.RGBA{214, 170, 120, 255}),
 		"长夜行":  shotCover(color.RGBA{46, 52, 74, 255}, color.RGBA{14, 16, 24, 255}, color.RGBA{230, 196, 110, 255}),
 		"群星之歌": shotCover(color.RGBA{60, 90, 160, 255}, color.RGBA{120, 160, 220, 255}, color.RGBA{240, 220, 150, 255}),

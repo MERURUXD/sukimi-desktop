@@ -128,7 +128,7 @@ func (l *labState) workLinkSpecimens() {
 		t := ui.Untrack(c.Theme)
 		panel(func() { a.sameTitleLinkBody(ld.same, m, t) })
 	})
-	l.labSpecimen(m.LabBrowseCardMarks(), "cardMarkOf · cardMarkBadge", func() { l.browseMarkCards(m) })
+	l.labSpecimen(m.LabBrowseCardMarks(), "cardMarkOf · badgeCover.mark", func() { l.browseMarkCards(m) })
 }
 
 // workUnlinkSpecimen shows selection of a new preferred source before unlinking, and confirmation before dissolving a group.
@@ -178,9 +178,9 @@ func (l *labState) browseMarkCards(m locales.Messages) {
 					ui.Image(l.sampleCovers[i%len(l.sampleCovers)]).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 					switch {
 					case cd.mark.inLib:
-						cardMarkBadge(m.BrowseInLibrary(), "", iconCheck)
+						l.badgesOn(cover, i).mark(m.BrowseInLibrary(), "", iconCheck)
 					case cd.mark.work != "":
-						cardMarkBadge(m.WorkLinked(), m.BrowseLinkedWork(cd.mark.work), iconVersions)
+						l.badgesOn(cover, i).mark(m.WorkLinked(), m.BrowseLinkedWork(cd.mark.work), iconVersions)
 					}
 				})
 				ui.Text(cd.title).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true))

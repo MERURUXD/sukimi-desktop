@@ -433,6 +433,7 @@ type decodedCover struct {
 	tinted   bool
 	palette  flowPalette
 	opaque   bool
+	frost    *ui.Bitmap
 }
 
 // Reuse workers for the session; resetSession cancels their context when the session changes.
@@ -847,7 +848,8 @@ func (a *app) shelfTile(m *manga, since time.Time) {
 		cover.Style(style.AspectRatio(3.0 / 4)) // Follows a tile that is still changing its width.
 		coverEl = cover
 		cover.Children(func() {
-			a.coverArtGrid(cover, m, func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }, m.title, live(func() bool { return !a.picking && !hov.Get() && !menuOpen() }))
+			reveal := func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }
+			a.coverArtGrid(cover, m, reveal, m.title, live(func() bool { return !a.picking && !hov.Get() && !menuOpen() }))
 			ui.Show(live(func() bool { return a.picking }), func() {
 				pickDotLive(picked, 8)
 			})
@@ -857,15 +859,11 @@ func (a *app) shelfTile(m *manga, since time.Time) {
 					return a.onShelf(bookshelf{key: shelfKey{kind: shelfFavorite}}, m.id) == shelves.MatchYes && a.favoriteInLibrary(m.id)
 				})
 				dl := live(func() bool { return m.downloaded > 0 })
-				ui.Show(func() bool { return fav() || dl() }, func() {
-					ui.Column().Style(style.Position(style.Absolute), style.Right(8), style.Top(8), style.Gap(4)).Children(func() {
-						ui.Show(fav, func() { coverBadge(msgs.LibraryFavoriteBadge(), iconFavorite) })
-						ui.Show(dl, func() { coverBadge(msgs.LibraryDownloadedBadge(), iconDownloaded) })
-					})
-				})
+				sources := 0
 				if w := m.work; w.multi() {
-					sourcesBadge(msgs.LibraryWorkSources(len(w.MangaIDs)), len(w.MangaIDs))
+					sources = len(w.MangaIDs)
 				}
+				a.badgesOn(cover, m, reveal).states(msgs, fav, dl, sources)
 			})
 		})
 		a.slideCover(tile, cover, m)
@@ -911,26 +909,6 @@ func (a *app) shelfTile(m *manga, since time.Time) {
 	if !since.IsZero() && a.flight != nil && a.flight.m.id != m.id {
 		rise(tile, since, 0, 0)
 	}
-}
-
-func coverBadge(label string, icon *ui.SVG) {
-	ui.Box().Label(label).Style(
-		style.Width(22), style.Height(22), style.Radius(11),
-		style.Align(style.Center), style.Justify(style.Center),
-		style.Background(style.RGBA(0, 0, 0, 0.42)), style.TextColor(style.Hex("#ffffff")),
-	).Children(func() { ui.Icon(icon).Style(style.Width(12), style.Height(12)) })
-}
-
-// Match the browse page's in-library badge background so the count remains legible on light covers.
-func sourcesBadge(label string, count int) {
-	ui.Row().Label(label).Tooltip(label).Style(
-		style.Position(style.Absolute), style.Right(8), style.Bottom(8), style.Height(22), style.Padding(0, 8), style.Gap(4), style.Radius(11), style.Align(style.Center),
-		style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(style.Hex("#ffffff")),
-	).Children(func() {
-		ui.Icon(iconVersions).Style(style.Width(12), style.Height(12))
-		// The row label already includes the count; do not announce the number a second time.
-		ui.Text(strconv.Itoa(count)).AccessHidden(true).Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(style.Hex("#ffffff")))
-	})
 }
 
 func pickDot(on bool, inset float32) {
