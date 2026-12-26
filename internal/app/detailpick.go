@@ -128,7 +128,7 @@ func (a *app) markIDs(d *detail, ids []int, read bool) {
 		}
 	}
 	a.unsaved.forget(same) // Already as marked: nothing to write, but a failed write must not change it later.
-	a.markChapterIDs(change, read, func(err error) {
+	a.markChapterIDsWithSame(change, same, read, func(err error) {
 		if a.shows(d) {
 			a.fail(a.messages().ReaderMarkFailed(errorDetail(a.messages(), err)))
 		}

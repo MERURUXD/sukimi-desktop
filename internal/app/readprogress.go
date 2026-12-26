@@ -585,7 +585,7 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 		}
 	}
 	a.unsaved.forget(same) // Already as marked: nothing to write, but a failed write must not change it later.
-	a.markChapterIDs(ids, read, func(err error) {
+	a.markChapterIDsWithSame(ids, same, read, func(err error) {
 		if a.shows(d) {
 			a.fail(a.messages().ReaderMarkFailed(errorDetail(a.messages(), err)))
 		}
@@ -594,7 +594,31 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 
 // markChapterIDs marks chapters read or unread, clearing page positions when marking unread. Update caches on success, and sync trackers when marking read.
 func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
-	if len(ids) == 0 || !a.startLibraryWrite() {
+	a.markChapterIDsWithSame(ids, nil, read, failed)
+}
+
+func (a *app) markChapterIDsWithSame(ids, same []int, read bool, failed func(error)) {
+	if len(ids) == 0 {
+		if len(same) == 0 {
+			return
+		}
+		ctx, turn, store := a.sessionCtx, a.progressLock(), a.offStore()
+		if store == nil {
+			return
+		}
+		a.later(func() func() {
+			// Serialize with offline replay so queued progress for already-matching chapters cannot undo the explicit mark.
+			if turn.take(ctx) == nil {
+				if err := store.Forget(same...); err != nil {
+					log.Printf("Could not drop superseded offline progress: %v", err)
+				}
+				turn.release()
+			}
+			return nil
+		})
+		return
+	}
+	if !a.startLibraryWrite() {
 		return
 	}
 	s, ctx, gen, turn, store := a.conn, a.sessionCtx, a.gen, a.progressLock(), a.offStore()
@@ -603,9 +627,21 @@ func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 		err := turn.take(ctx)
 		if err == nil {
 			unread, err = s.MarkChapters(ctx, ids, read)
-			if err == nil && store != nil {
-				if err := store.Forget(ids...); err != nil {
-					log.Printf("Could not drop superseded offline progress: %v", err)
+			if store != nil {
+				switch {
+				case err == nil:
+					drop := ids
+					if len(same) > 0 {
+						drop = append(slices.Clone(ids), same...)
+					}
+					if ferr := store.Forget(drop...); ferr != nil {
+						log.Printf("Could not drop superseded offline progress: %v", ferr)
+					}
+				case len(same) > 0 && ctx.Err() == nil:
+					// Remote mark failed: keep ids queued for retry, but still drop already-matching chapters.
+					if ferr := store.Forget(same...); ferr != nil {
+						log.Printf("Could not drop superseded offline progress: %v", ferr)
+					}
 				}
 			}
 			turn.release()

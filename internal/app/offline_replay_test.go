@@ -18,13 +18,15 @@ import (
 // hold keeps the next detail responses back, already computed, until release closes.
 type replayHarness struct {
 	*harness
-	chapter int
-	hold    atomic.Bool
-	noUser  atomic.Bool // Fail account lookups while the rest of the server still answers.
-	dropped atomic.Bool // The first event stream already ended; later ones stay up.
-	held    chan struct{}
-	release chan struct{}
-	streams chan struct{} // Closing it ends the event streams opened so far.
+	chapter      int
+	hold         atomic.Bool
+	noUser       atomic.Bool // Fail account lookups while the rest of the server still answers.
+	dropped      atomic.Bool // The first event stream already ended; later ones stay up.
+	failMark     atomic.Bool // Fail chapter mark writes.
+	markRequests atomic.Int32
+	held         chan struct{}
+	release      chan struct{}
+	streams      chan struct{} // Closing it ends the event streams opened so far.
 }
 
 func newReplayHarness(t *testing.T) *replayHarness {
@@ -36,6 +38,13 @@ func newReplayHarness(t *testing.T) *replayHarness {
 	detail := regexp.MustCompile(`^/api/v1/manga/\d+$`)
 	next := s.Shiki.Handler()
 	front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPatch && r.URL.Path == "/api/v1/chapters/state" {
+			h.markRequests.Add(1)
+			if h.failMark.Load() {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+		}
 		if h.noUser.Load() && r.URL.Path == "/api/v1/me" {
 			w.WriteHeader(http.StatusBadGateway)
 			return
@@ -123,17 +132,47 @@ func (h *replayHarness) save(w progress.Write) {
 
 func (h *replayHarness) server() (page int, read bool) {
 	h.t.Helper()
+	return h.serverChapter(h.chapter)
+}
+
+func (h *replayHarness) serverChapter(chapterID int) (page int, read bool) {
+	h.t.Helper()
 	r, err := h.a.conn.MangaDetail(h.a.sessionCtx, h.a.detail.m.id, false)
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	for _, c := range r.Chapters {
-		if c.ID == h.chapter {
+		if c.ID == chapterID {
 			return c.LastPage, c.Read
 		}
 	}
 	h.t.Fatal("chapter missing on the server")
 	return 0, false
+}
+
+func (h *replayHarness) storeCopy(chapterID int) {
+	h.t.Helper()
+	d, st := h.a.detail, h.a.offStore()
+	w, err := st.Begin(d.m.id, chapterID)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	for range 4 {
+		if err := w.Add([]byte("page")); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	if err := w.Commit(1); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *replayHarness) queueChapter(chapterID int, p offline.Progress) {
+	h.t.Helper()
+	p.Chapter = chapterID
+	if err := h.a.offStore().Record(p, true); err != nil {
+		h.t.Fatal(err)
+	}
 }
 
 // Progress kept during an outage must reach the server when the connection recovers, without a restart.
@@ -283,5 +322,180 @@ func TestLibraryMarkDropsQueuedCompletion(t *testing.T) {
 	h.until("replay finished", func() bool { return h.a.inflight.Load() == 0 })
 	if _, read := h.server(); read {
 		t.Fatal("a completion queued earlier marked the chapter read again")
+	}
+}
+
+// Marking a chapter unread from detail view must also drop queued offline progress when the server snapshot is already unread.
+func TestMarkUnreadSameChapterDropsQueuedCompletion(t *testing.T) {
+	for name, trigger := range map[string]func(h *replayHarness){
+		"markChapters": func(h *replayHarness) {
+			d := h.a.detail
+			h.a.markChapters(d, []int{d.indexOf(h.chapter)}, false)
+		},
+		"markIDs": func(h *replayHarness) {
+			h.a.markIDs(h.a.detail, []int{h.chapter}, false)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newReplayHarness(t)
+			h.queue(offline.Progress{Page: 3, Read: true, At: time.Now().Unix()})
+			h.markRequests.Store(0)
+			h.post(func() { trigger(h) })
+			h.until("mark cleanup finished", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+			if got := h.markRequests.Load(); got != 0 {
+				t.Fatalf("remote MarkChapters requests = %d, want 0 for same-state chapter", got)
+			}
+			if p := h.a.offStore().Pending(); len(p) != 0 {
+				t.Fatalf("superseded progress is still queued after %s: %+v", name, p)
+			}
+			h.post(h.a.syncOffline)
+			h.until("replay finished", func() bool { return h.a.inflight.Load() == 0 })
+			if page, read := h.server(); page != 0 || read {
+				t.Fatalf("server state = (page=%d, read=%v), want (page=0, read=false)", page, read)
+			}
+		})
+	}
+}
+
+// Marking a mixed batch of changed and already-matching chapters must clear queued progress for both.
+func TestMarkUnreadMixedBatchDropsSameAndChangedPending(t *testing.T) {
+	for name, trigger := range map[string]func(h *replayHarness, changeCh, sameCh int){
+		"markChapters": func(h *replayHarness, changeCh, sameCh int) {
+			d := h.a.detail
+			h.a.markChapters(d, []int{d.indexOf(changeCh), d.indexOf(sameCh)}, false)
+		},
+		"markIDs": func(h *replayHarness, changeCh, sameCh int) {
+			h.a.markIDs(h.a.detail, []int{changeCh, sameCh}, false)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newReplayHarness(t)
+			d := h.a.detail
+			sameCh, changeCh := h.chapter, 0
+			for _, c := range d.chapters {
+				if c.id != sameCh {
+					changeCh = c.id
+					break
+				}
+			}
+			if changeCh == 0 {
+				t.Fatal("expected a second chapter in the fake work")
+			}
+			h.storeCopy(changeCh)
+			h.post(func() { h.a.markChapterIDs([]int{changeCh}, true, func(err error) { t.Error(err) }) })
+			h.until("changed chapter marked read", func() bool {
+				return !h.a.libraryWriting && h.a.inflight.Load() == 0 && d.chapters[d.indexOf(changeCh)].read
+			})
+			now := time.Now().Unix()
+			h.queueChapter(sameCh, offline.Progress{Page: 3, Read: true, At: now})
+			h.queueChapter(changeCh, offline.Progress{Page: 2, Read: true, At: now})
+
+			h.post(func() { trigger(h, changeCh, sameCh) })
+			h.until("mixed batch marked unread", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+			if p := h.a.offStore().Pending(); len(p) != 0 {
+				t.Fatalf("superseded progress is still queued after %s: %+v", name, p)
+			}
+			h.post(h.a.syncOffline)
+			h.until("replay finished", func() bool { return h.a.inflight.Load() == 0 })
+			for _, id := range []int{sameCh, changeCh} {
+				if page, read := h.serverChapter(id); page != 0 || read {
+					t.Fatalf("chapter %d server state = (page=%d, read=%v), want (page=0, read=false)", id, page, read)
+				}
+			}
+		})
+	}
+}
+
+// When a remote mark fails on a mixed batch, pending offline progress for changed chapters stays queued while already-matching chapters are still dropped.
+func TestMarkUnreadMixedBatchRemoteFailureKeepsChangedPendingDropsSame(t *testing.T) {
+	h := newReplayHarness(t)
+	d := h.a.detail
+	sameCh, changeCh := h.chapter, 0
+	for _, c := range d.chapters {
+		if c.id != sameCh {
+			changeCh = c.id
+			break
+		}
+	}
+	if changeCh == 0 {
+		t.Fatal("expected a second chapter in the fake work")
+	}
+	h.storeCopy(changeCh)
+	h.post(func() { h.a.markChapterIDs([]int{changeCh}, true, func(err error) { t.Error(err) }) })
+	h.until("changed chapter marked read", func() bool {
+		return !h.a.libraryWriting && h.a.inflight.Load() == 0 && d.chapters[d.indexOf(changeCh)].read
+	})
+	now := time.Now().Unix()
+	h.queueChapter(sameCh, offline.Progress{Page: 3, Read: true, At: now})
+	h.queueChapter(changeCh, offline.Progress{Page: 2, Read: true, At: now})
+
+	h.failMark.Store(true)
+	h.post(func() { h.a.markIDs(d, []int{changeCh, sameCh}, false) })
+	h.until("failed mark finished", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+
+	p := h.a.offStore().Pending()
+	if len(p) != 1 || p[0].Chapter != changeCh {
+		t.Fatalf("pending after remote mark failure = %+v, want only changed chapter %d", p, changeCh)
+	}
+}
+
+// Marking already-matching chapters when the offline store is disabled must complete safely without remote requests.
+func TestMarkSameChapterWithoutOfflineStore(t *testing.T) {
+	h := newReplayHarness(t)
+	d := h.a.detail
+	h.post(func() {
+		h.a.off = nil
+		h.markRequests.Store(0)
+		h.a.markChapters(d, []int{d.indexOf(h.chapter)}, false)
+		h.a.markIDs(d, []int{h.chapter}, false)
+	})
+	h.until("mark completed", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+	if got := h.markRequests.Load(); got != 0 {
+		t.Fatalf("remote MarkChapters requests = %d, want 0", got)
+	}
+}
+
+// Canceling the session while waiting for the progress lock must clear libraryWriting and leave queued progress untouched.
+func TestMarkUnreadCanceledTurnDoesNotLeakLibraryWriting(t *testing.T) {
+	h := newReplayHarness(t)
+	d := h.a.detail
+	h.post(func() { h.a.markChapterIDs([]int{h.chapter}, true, func(err error) { t.Error(err) }) })
+	h.until("chapter marked read", func() bool {
+		return !h.a.libraryWriting && h.a.inflight.Load() == 0 && d.chapters[d.indexOf(h.chapter)].read
+	})
+	h.queue(offline.Progress{Page: 3, Read: true, At: time.Now().Unix()})
+
+	turn := h.a.progressLock()
+	if err := turn.take(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { turn.release() })
+
+	h.post(func() { h.a.markIDs(d, []int{h.chapter}, false) })
+	h.until("libraryWriting acquired", func() bool { return h.a.libraryWriting })
+	h.a.stopSession()
+	h.until("canceled mark finished", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+
+	if p := h.a.offStore().Pending(); len(p) != 1 || p[0].Chapter != h.chapter {
+		t.Fatalf("pending after canceled turn = %+v, want chapter %d retained", p, h.chapter)
+	}
+}
+
+// Dropping queued progress for a same-state chapter must serialize with a concurrent offline replay under progressLock.
+func TestMarkUnreadSameChapterSerializesWithSyncOffline(t *testing.T) {
+	h := newReplayHarness(t)
+	h.queue(offline.Progress{Page: 3, Read: true, At: time.Now().Unix()})
+	h.hold.Store(true)
+	h.post(h.a.syncOffline)
+	h.until("replay waiting for details", func() bool { return len(h.held) > 0 })
+	h.hold.Store(false)
+
+	d := h.a.detail
+	h.post(func() { h.a.markChapters(d, []int{d.indexOf(h.chapter)}, false) })
+	h.until("same-state pending dropped", func() bool { return len(h.a.offStore().Pending()) == 0 })
+	close(h.release)
+	h.until("replay finished", func() bool { return h.a.inflight.Load() == 0 })
+	if page, read := h.server(); page != 0 || read {
+		t.Fatalf("server state after concurrent replay = (page=%d, read=%v), want (page=0, read=false)", page, read)
 	}
 }
