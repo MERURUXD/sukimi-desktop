@@ -133,36 +133,59 @@ func TestSwollenButtonKeepsItsMeasuredSize(t *testing.T) {
 	}
 }
 
-func TestFingerStillScrollsFromATappedGlassButton(t *testing.T) {
-	var el ui.Element
-	clicks := 0
-	tt := ui.NewTesterWith(func() {
-		ui.ScrollView().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100))).Children(func() {
-			ui.Box().Style(s.Height(1200), s.NoShrink(true)).Children(func() {
-				el = glassIconButton("close", "测试按钮", iconClose, 36, 12).OnClick(func() { clicks++ })
-				el.Style(s.Position(s.Absolute), s.Left(100), s.Top(250))
+func TestFingerScrollsFromAPressedGlassButton(t *testing.T) {
+	for _, first := range []ui.PointerType{ui.PointerTouch, ui.PointerMouse, ui.PointerPen} {
+		var el ui.Element
+		clicks := 0
+		tt := ui.NewTesterWith(func() {
+			ui.ScrollView().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100))).Children(func() {
+				ui.Box().Style(s.Height(1200), s.NoShrink(true)).Children(func() {
+					el = glassIconButton("close", "测试按钮", iconClose, 36, 12).OnClick(func() { clicks++ })
+					el.Style(s.Position(s.Absolute), s.Left(100), s.Top(250))
+				})
 			})
-		})
-	}, 400, 400, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
-	t.Cleanup(tt.Close)
-	tt.Frame()
-	at := el.LayoutBounds().Center()
-	tt.FingerDown(at)
-	tt.FingerUp(at)
-	tt.Advance(time.Second)
-	if clicks != 1 {
-		t.Fatalf("the tap clicked %d times", clicks)
-	}
-	top := el.LayoutBounds().Y
-	tt.FingerDown(at)
-	for i := range 10 {
-		tt.FingerMove(ui.Point{X: at.X, Y: at.Y - float32(i+1)*12})
+		}, 400, 400, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
+		t.Cleanup(tt.Close)
 		tt.Frame()
+		at := el.LayoutBounds().Center()
+		if first == ui.PointerTouch {
+			tt.FingerDown(at)
+			tt.FingerUp(at)
+		} else {
+			tt.UsePointer(first, 0.5)
+			tt.Press(at, 0)
+			tt.Advance(300 * time.Millisecond)
+			held := el.Bounds()
+			tt.MoveTo(ui.Point{X: at.X + 80, Y: at.Y})
+			tt.Advance(300 * time.Millisecond)
+			if el.Bounds().X <= held.X {
+				t.Errorf("pointer %v: the button does not follow a pull", first)
+			}
+			tt.MoveTo(at)
+			tt.Release(at)
+		}
+		tt.Advance(time.Second)
+		if clicks != 1 {
+			t.Fatalf("pointer %v: the press clicked %d times", first, clicks)
+		}
+		top := el.LayoutBounds().Y
+		tt.FingerDown(at)
+		for i := range 10 {
+			tt.FingerMove(ui.Point{X: at.X, Y: at.Y - float32(i+1)*12})
+			tt.Frame()
+		}
+		if got := el.LayoutBounds().Y; got > top-60 {
+			t.Errorf("pointer %v: a finger swiping from the button moved the page by %.0f", first, top-got)
+		}
+		tt.FingerUp(ui.Point{X: at.X, Y: at.Y - 120})
+		tt.Advance(time.Second)
+		if clicks != 1 {
+			t.Errorf("pointer %v: the swipe clicked the button", first)
+		}
+		if got, want := el.Bounds(), el.LayoutBounds(); !rectNear(got, want, 0.1) {
+			t.Errorf("pointer %v: after the swipe the button shows at %v, want %v", first, got, want)
+		}
 	}
-	if got := el.LayoutBounds().Y; got > top-60 {
-		t.Errorf("a finger swiping from the button moved the page by %.0f", top-got)
-	}
-	tt.FingerCancel()
 }
 
 // The light hover wash takes a capsule to the color of the page, where nobody would see it swell.

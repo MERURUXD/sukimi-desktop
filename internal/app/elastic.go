@@ -119,6 +119,8 @@ func elasticButton(b ui.Element) {
 			bp.finger = e.Pointer == ui.PointerTouch
 		}
 	})
+	// OnPointer cannot be taken off again, and would keep a finger from scrolling the page by a round button for good.
+	b.DragAxis(s.Horizontal)
 	b.OnPress(bp.press)
 }
 
@@ -136,7 +138,7 @@ func (bp *buttonPress) press(down bool) {
 	bp.seq++
 	bp.lift.Set(1)
 	if !bp.hears && !bp.finger {
-		// OnPointer keeps a finger from scrolling the page by the button, so add it only once a mouse or pen presses it.
+		// An element with OnPointer is pressed at once as a finger lands to scroll, so add it only for a mouse or pen.
 		bp.hears = true
 		bp.el.OnPointer(func(e ui.PointerEvent) {
 			if bp.down && e.Kind == ui.PointerMove && e.Pointer != ui.PointerTouch {
