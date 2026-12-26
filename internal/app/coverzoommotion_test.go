@@ -25,9 +25,17 @@ func coverZoomHarness(t *testing.T) (*harness, *detail) {
 	d := h.a.detail
 	h.motionOn()
 	h.until("the page's cover", func() bool { return d.m.image != nil })
+	untilCoverClear(h)
 	act(func() { d.m.image = zoomTestCover() })()
 	h.settle()
 	return h, d
+}
+
+// untilCoverClear waits for the marks: until they are known every cover is blurred, and settle does not run the callback
+// that brings them.
+func untilCoverClear(h *harness) {
+	h.t.Helper()
+	h.until("cover classification", func() bool { return !h.a.nsfwBlurred(h.a.detail.m) })
 }
 
 func zoomTestCover() *ui.Bitmap {
@@ -239,6 +247,7 @@ func TestCoverZoomExport(t *testing.T) {
 			h.tt.SetDark(theme == "dark")
 			h.tt.Resize(1280, 800)
 			h.motionOn()
+			untilCoverClear(h)
 			act(func() { d.m.image = ui.NewBitmap(makeSeaCoverImage()) })()
 			h.settle()
 			frames, n := t.TempDir(), 0
