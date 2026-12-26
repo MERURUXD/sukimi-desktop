@@ -323,11 +323,13 @@ func (a *app) serverStatus(t *ui.Theme, gear bool) {
 		srvBox.Children(func() {
 			animIcon(iconServer, 15, iconAnimOpts{Hovered: srvHov.Get})
 		})
+		// Open, a long name ends in an ellipsis. Folding, the lines keep their height as they are cut (see navList).
+		cut := func() bool { return gear && a.sideK() < 1 }
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1), style.Overflow(style.ClipX), style.Opacity(a.sideInk)).Children(func() {
-			ui.Text(live(func() string { return serverHost(m, a.server) })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(live(func() string { return serverHost(m, a.server) })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.NoWrap(cut))
 			ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
 				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(light))
-				ui.Text(live(online)).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true))
+				ui.Text(live(online)).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true), style.NoWrap(cut))
 			})
 		})
 		if !gear {
