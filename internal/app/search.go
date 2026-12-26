@@ -294,7 +294,7 @@ func (a *app) searchView() {
 		list := ui.List(rowsMemo.Get, func(r searchListRow) rowKey { return rowKey{r.gen, r.key} }, func(r searchListRow, _ ui.ListRow) {
 			switch r.kind {
 			case 0:
-				ui.Column().Style(style.Padding(shelfTop, shelfRight, 12, pageLeft), style.Gap(14)).Children(func() {
+				ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 12, 0)), style.Gap(14)).Children(func() {
 					ui.Text(live(func() string { return m.BrowseSearchTitle(s.q) })).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
 					s.bar.inFlow(&s.list, "search-ctrl", func() { a.searchStatus(s) }, func() { a.searchLang(s, false) })
 				})
@@ -305,7 +305,7 @@ func (a *app) searchView() {
 					}
 				})
 			case 3:
-				ui.Column().Style(style.Padding(20, shelfRight, 64, pageLeft)).Children(func() {
+				ui.Column().Style(style.Padding(a.pagePad(20, shelfRight, 64, 0))).Children(func() {
 					ui.Dynamic(func() {
 						epoch.Get()
 						groups, _, none := s.shown()
@@ -414,7 +414,7 @@ func (a *app) searchGroup(s *search, h *searchHit) {
 		})
 	}
 	ui.Column().Style(style.Padding(16, 0, 0, 0)).Children(func() {
-		ui.Column().Style(style.Padding(0, shelfRight, 0, pageLeft)).Children(func() {
+		ui.Column().Style(style.Padding(a.pagePad(0, shelfRight, 0, 0))).Children(func() {
 			ui.DynamicOn(headOf, func(hd head) {
 				var right func()
 				if hd.all {
@@ -479,7 +479,7 @@ func (a *app) searchFailedRow(s *search, h *searchHit, first bool) {
 	if first {
 		top = 24
 	}
-	ui.Column().Style(style.Padding(top, shelfRight, 0, pageLeft)).Children(func() {
+	ui.Column().Style(style.Padding(a.pagePad(top, shelfRight, 0, 0))).Children(func() {
 		ui.Row().Style(style.Height(44), style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Text(h.src.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(220), style.NoShrink(true))
 			if h.err != nil {

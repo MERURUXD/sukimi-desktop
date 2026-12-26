@@ -847,7 +847,7 @@ func (a *app) offlineView() {
 			})
 		})
 		a.windowChrome()
-		root.OnScroll(a.backHint(0, backTarget, func() *detail {
+		root.OnScroll(a.backHint(noSide, backTarget, func() *detail {
 			if a.off == nil {
 				return nil
 			}

@@ -308,7 +308,7 @@ func (l *labState) downloadsSpecimen(sd *labScreenData) {
 				switch r.kind {
 				case 1:
 					// Cancel the page margins normally applied to section headings because the specimen has none.
-					ui.Column().Key(r.key()).Style(s.Margin(-14, -shelfRight, 0, -pageLeft)).Children(func() { a.downloadSectionHead(q, r) })
+					ui.Column().Key(r.key()).Style(s.Margin(-14, -shelfRight, 0, -a.pageLeft())).Children(func() { a.downloadSectionHead(q, r) })
 				case 2:
 					ui.Row().Key(r.key()).Style(s.Gap(feedGapX), s.Align(s.Start)).Children(func() {
 						for _, k := range r.cells[:r.cols] {

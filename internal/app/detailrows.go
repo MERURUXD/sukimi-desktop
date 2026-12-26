@@ -266,7 +266,7 @@ func (a *app) chapterHead(d *detail) {
 		}
 		// Drop the count first, as the All tab has one too, unless it reports sources still loading.
 		// If the title, tabs, and buttons still do not fit on one line, wrap the filter tabs onto a second row.
-		room := winSize.Get().Width - pageLeft - 32
+		room := winSize.Get().Width - a.pageLeft() - 32
 		if f.summary != "" {
 			w := 10 + shapeText(f.summary, style.Of(style.FontSize(fontSmall), style.FontFeatures("tnum")), 0).Width
 			if need <= room && need+w > room && !v.partial {
@@ -899,6 +899,6 @@ func (a *app) detailFooter(d *detail, now time.Time) {
 		if d.picking {
 			bottom = 100 // Leave room for the bottom multi-selection action bar.
 		}
-		return style.Padding(18, 32, bottom, pageLeft+12)
+		return style.Padding(a.pagePad(18, 32, bottom, 12))
 	}))
 }

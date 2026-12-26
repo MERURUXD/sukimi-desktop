@@ -189,7 +189,7 @@ func (a *app) toastView() {
 			s.PaddingRight(edge),
 			s.PaddingLeft(live(func() float32 {
 				if a.screen == screenMain {
-					return sideRoom + edge
+					return a.sideRoom() + edge
 				}
 				return edge
 			})),

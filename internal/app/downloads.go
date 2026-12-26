@@ -364,7 +364,7 @@ func (a *app) downloadsView() {
 		if w <= 0 {
 			w = winSize.Get().Width
 		}
-		return dlColsFor(w - pageLeft - shelfRight)
+		return dlColsFor(w - a.pageLeft() - shelfRight)
 	})
 	rowsMemo := ui.NewMemoFunc(func() []downloadListRow {
 		epoch.Get()
@@ -376,7 +376,7 @@ func (a *app) downloadsView() {
 		list := ui.List(rowsMemo.Get, downloadListRow.key, func(r downloadListRow, _ ui.ListRow) {
 			switch r.kind {
 			case 0:
-				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+				ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 0, 0)), style.Gap(14)).Children(func() {
 					pageTitle(m.DownloadsTitle(), "")
 					ui.DynamicOn(live(func() loadErrKey {
 						if q.err == nil || !q.loaded || q.loading {
@@ -407,7 +407,7 @@ func (a *app) downloadsView() {
 					kind   uint8 // 0=none, 1=spinner, 2=empty, 3=failed
 					failed loadErrKey
 				}
-				ui.Column().Style(style.Padding(32, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(8)).Children(func() {
+				ui.Column().Style(style.Padding(a.pagePad(32, shelfRight, 64, 0)), style.Align(style.Center), style.Gap(8)).Children(func() {
 					ui.DynamicOn(live(func() footState {
 						switch {
 						case !q.loaded && q.loading:
@@ -435,7 +435,7 @@ func (a *app) downloadsView() {
 				a.downloadSectionHead(q, r)
 			default:
 				// Align cell tops so expanding one work leaves its neighbors alone. Pad the last row to keep equal column widths.
-				ui.Row().Style(style.Gap(feedGapX), style.Padding(0, shelfRight, 2, pageLeft), style.Align(style.Start)).Children(func() {
+				ui.Row().Style(style.Gap(feedGapX), style.Padding(a.pagePad(0, shelfRight, 2, 0)), style.Align(style.Start)).Children(func() {
 					for _, k := range r.cells[:r.cols] {
 						cell := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
 						if k != (dlCell{}) {
@@ -512,7 +512,7 @@ func (a *app) downloadSectionHead(q *downloads, r downloadListRow) {
 	}
 	onPage(func() {
 		sectionHead(downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
-			Style(style.Padding(22, shelfRight+10, 4, pageLeft+10))
+			Style(style.Padding(a.pagePad(22, shelfRight+10, 4, 10)))
 	})
 }
 

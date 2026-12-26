@@ -87,7 +87,7 @@ func (a *app) homeBar() {
 			a.raiseFloor(homeBarBottom + barH)
 			// Center the toolbar within the content area without intercepting input on its wrapper.
 			ui.Row().Key("homeBar").PassThrough(true).Style(
-				style.Position(style.Absolute), style.Left(sideRoom), style.Right(0), style.Bottom(homeBarBottom),
+				style.Position(style.Absolute), style.Left(a.sideRoom), style.Right(0), style.Bottom(homeBarBottom),
 				style.Justify(style.Center),
 			).Children(func() {
 				bar := ui.Row().Style(style.Height(barH), style.Padding(barPad-1), style.Gap(6), style.Align(style.Center), style.Radius(barH/2))
@@ -147,7 +147,7 @@ func (a *app) homeAddPanel(p *homePage) {
 					style.Left(func() float32 {
 						w := winSize.Get().Width
 						pw := min(float32(homeAddW), max(w-2*edge, 220))
-						centered := sideRoom + max((w-sideRoom-pw)/2, 0)
+						centered := a.sideRoom() + max((w-a.sideRoom()-pw)/2, 0)
 						return max(float32(edge), min(centered, w-pw-edge))
 					}),
 					style.Width(func() float32 {

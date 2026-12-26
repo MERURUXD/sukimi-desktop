@@ -78,7 +78,7 @@ var (
 // backHint slides a chevron out from left as a swipe back moves. It fills with the accent once lifting goes back, and empties again
 // if the fingers return. target is nil where there is nothing to go back to. work returns the detail whose cover colors the page,
 // or nil for the theme accent. Give the returned function to OnScroll of the element that spans the page.
-func (a *app) backHint(left float32, target func() func(), work func() *detail) func(ui.ScrollEvent) bool {
+func (a *app) backHint(left func() float32, target func() func(), work func() *detail) func(ui.ScrollEvent) bool {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	var swipe backSwipe
@@ -160,7 +160,7 @@ func (a *app) backHint(left float32, target func() func(), work func() *detail) 
 			accent, on = coverAccent(d.m, t)
 		}
 		ui.Column().Key("backHint").IgnoreInput(true).AccessHidden(true).Style(
-			style.Position(style.Absolute), style.Left(left+backHintGap), style.Top(0), style.Bottom(0), style.Justify(style.Center),
+			style.Position(style.Absolute), style.Left(func() float32 { return left() + backHintGap }), style.Top(0), style.Bottom(0), style.Justify(style.Center),
 		).Children(func() {
 			chip := navGlass(ui.Box()).Style(
 				style.Width(backHintD), style.Height(backHintD), style.Radius(backHintD/2),
