@@ -480,3 +480,68 @@ func TestBookmarkPickShots(t *testing.T) {
 		v.save(filepath.Join(out, "bookmark-pick.mp4"))
 	})
 }
+
+// The pages of a chapter are asked for once at most, however many of them are exported.
+func TestExportAsksForPagesOnce(t *testing.T) {
+	var marks []bookmarkMark
+	for i := range 5 {
+		marks = append(marks, bookmarkMark{0, 3, 2 * i, bookmarkNow().Add(-time.Duration(i) * time.Hour)})
+	}
+	for name, want := range map[string]int{"known": 0, "unknown": 1} {
+		t.Run(name, func(t *testing.T) {
+			b := newBookmarkHarness(t, bookmarkTitles, marks)
+			b.tt.Resize(1280, 820)
+			b.openBookmarks()
+			st, _ := b.a.bookmarkMediaStore()
+			for _, m := range marks {
+				if _, err := st.Delete(b.key(m.work, m.ch, m.page)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if name == "unknown" {
+				clear(b.a.bmThumbs.chPages)
+			}
+			b.mu.Lock()
+			b.pageLists = 0
+			b.mu.Unlock()
+			b.startPicking()
+			b.click(zh.DetailSelectAll())
+			b.settle()
+			dir := t.TempDir()
+			b.exportTo(dir)
+			b.click(zh.GalleryExport())
+			b.until("export", b.stage(pickExported))
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			if n := len(fileNames(t, dir)); n != len(marks) || b.pageLists != want {
+				t.Errorf("%d files after %d requests for the pages", n, b.pageLists)
+			}
+		})
+	}
+}
+
+// A half that went out with its other half is not left over when the export stops before its turn.
+func TestStopExportCountsJoinedHalf(t *testing.T) {
+	b, _ := spreadBookmarks(t, bookmarkMark{0, 4, 8, time.Date(2026, 12, 1, 9, 0, 0, 0, time.Local)})
+	b.openBookmarks()
+	st, _ := b.a.bookmarkMediaStore()
+	blocked := b.key(1, 2, 3)
+	if _, err := st.Delete(blocked); err != nil {
+		t.Fatal(err)
+	}
+	hold := make(chan struct{})
+	t.Cleanup(sync.OnceFunc(func() { close(hold) }))
+	b.mu.Lock()
+	b.hold = hold
+	b.mu.Unlock()
+	b.startPicking(b.key(0, 4, 7), blocked, b.key(0, 4, 8))
+	b.exportTo(t.TempDir())
+	b.click(zh.GalleryExport())
+	b.until("spread", func() bool { return b.stage(pickExporting)() && b.a.history.marks.pick.done == 1 })
+	b.settle()
+	b.click(zh.GalleryExportStop())
+	b.until("stop", b.stage(pickExported))
+	if got := b.picks(); !slices.Equal(got, []bookmarkmedia.Key{blocked}) {
+		t.Errorf("left: %v", got)
+	}
+}

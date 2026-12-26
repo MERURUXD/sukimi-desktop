@@ -103,12 +103,22 @@ func (a *app) exportBookmarks(items []BookmarkGalleryItem, dir string, progress 
 		picked[it.Key] = true
 	}
 	src, m, gen := a.bookmarkPages(), a.messages(), a.gen
+	// The page lists of chapters. A known one may be out of date, one asked for here is not.
+	lists, asked := map[int][]string{}, map[int]bool{}
+	for _, it := range items {
+		if _, ok := lists[it.ChapterID]; !ok {
+			lists[it.ChapterID] = src.thumbs.cachedChapterPages(it.ChapterID)
+		}
+	}
 	a.later(func() func() {
 		defer cancel()
 		var res bookmarkExportResult
+		covered := map[bookmarkmedia.Key]bool{} // By the picture of their other half.
 		finish := func(from int) func() {
 			for _, it := range items[from:] {
-				res.left = append(res.left, it.Key)
+				if !covered[it.Key] {
+					res.left = append(res.left, it.Key)
+				}
 			}
 			return func() { done(res) }
 		}
@@ -128,13 +138,22 @@ func (a *app) exportBookmarks(items []BookmarkGalleryItem, dir string, progress 
 			if len(fetched) >= 8 {
 				clear(fetched)
 			}
-			b := src.remote(ctx, k, it.ChapterName, nil)
+			var b []byte
+			if pages := lists[k.ChapterID]; len(pages) > 0 {
+				b = src.remote(ctx, k, it.ChapterName, pages)
+			}
+			if b == nil && !asked[k.ChapterID] && ctx.Err() == nil {
+				asked[k.ChapterID] = true
+				if pages, _ := src.thumbs.fetchChapterPages(src.session, ctx, src.conn, k.ChapterID, src.work); len(pages) > 0 {
+					lists[k.ChapterID] = pages
+					b = src.remote(ctx, k, it.ChapterName, pages)
+				}
+			}
 			if ctx.Err() == nil {
 				fetched[k] = b
 			}
 			return b
 		}
-		covered := map[bookmarkmedia.Key]bool{} // By the picture of their other half.
 		for i, it := range items {
 			if ctx.Err() != nil {
 				res.stopped = true
@@ -150,6 +169,7 @@ func (a *app) exportBookmarks(items []BookmarkGalleryItem, dir string, progress 
 					res.missed = append(res.missed, it.Key)
 				} else {
 					name := savePageName(m, it.Title, it.ChapterName, it.Page+1)
+					mate := it.Key // Whose picture the file has too, if it is another.
 					if halves[i].join {
 						sp, ok := joinBookmarkSpread(it.Page, halves[i].rtl, func(n int) []byte { return read(it, n) })
 						if ctx.Err() != nil { // A half may be missing only for that.
@@ -158,9 +178,8 @@ func (a *app) exportBookmarks(items []BookmarkGalleryItem, dir string, progress 
 						}
 						var buf bytes.Buffer
 						if ok && png.Encode(&buf, sp.img) == nil {
-							data = buf.Bytes()
+							data, mate = buf.Bytes(), bookmarkNeighbor(it.Key, sp.mate-it.Page)
 							name = saveSpreadName(m, it.Title, it.ChapterName, min(it.Page, sp.mate)+1, max(it.Page, sp.mate)+1)
-							covered[bookmarkNeighbor(it.Key, sp.mate-it.Page)] = true
 						}
 					}
 					if _, err := bookmarkmedia.WriteExport(dir, safeFileName(name, m.ReaderPageFilenameFallback()), imageExt(data), data); err != nil {
@@ -168,6 +187,7 @@ func (a *app) exportBookmarks(items []BookmarkGalleryItem, dir string, progress 
 						return finish(i)
 					}
 					res.files++
+					covered[mate] = true
 				}
 			}
 			if progress != nil {

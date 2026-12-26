@@ -36,18 +36,19 @@ type bookmarkMark struct {
 
 type bookmarkHarness struct {
 	*harness
-	s     *shikitest.Server
-	ids   []int
-	chs   [][]int // By work, oldest first.
-	mu    sync.Mutex
-	fail  bool // The bookmark list cannot be read.
-	noImg bool
-	hold  chan struct{}                   // Page images wait for it to close.
-	lost  map[int]bool                    // Works whose source is unavailable.
-	image func(work, ch, page int) []byte // Optional.
-	deny  int                             // Changes to the bookmarks of this chapter fail.
-	lists int
-	reads []string // Progress writes that reached the server.
+	s         *shikitest.Server
+	ids       []int
+	chs       [][]int // By work, oldest first.
+	mu        sync.Mutex
+	fail      bool // The bookmark list cannot be read.
+	noImg     bool
+	hold      chan struct{}                   // Page images wait for it to close.
+	lost      map[int]bool                    // Works whose source is unavailable.
+	image     func(work, ch, page int) []byte // Optional.
+	deny      int                             // Changes to the bookmarks of this chapter fail.
+	lists     int
+	pageLists int      // Requests for the pages of a chapter.
+	reads     []string // Progress writes that reached the server.
 }
 
 const bookmarkTestPages = 24
@@ -159,6 +160,9 @@ func (b *bookmarkHarness) serve(w http.ResponseWriter, r *http.Request, inner ht
 			return
 		}
 		if len(parts) == 2 {
+			b.mu.Lock()
+			b.pageLists++
+			b.mu.Unlock()
 			var items []string
 			for n := range bookmarkTestPages {
 				items = append(items, fmt.Sprintf(`{"index":%d,"url":"/api/v1/chapters/%d/pages/%d"}`, n, ch, n))
