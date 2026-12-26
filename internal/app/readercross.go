@@ -94,6 +94,7 @@ func (a *app) pastEnd(autoNext bool) {
 	last := r.path[len(r.path)-1]
 	switch o := r.onward(last); {
 	case o.kind == onEnd:
+		a.noteExtras(last, o.next.Extras)
 		a.reachEnd(last)
 	case o.kind != onGo && o.kind != onAsk:
 		a.stopAt(last, o, true)

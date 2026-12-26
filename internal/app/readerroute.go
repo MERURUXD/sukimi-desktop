@@ -343,14 +343,24 @@ func (a *app) stepNext() {
 	}
 }
 
+// noteExtras records trailing or intervening other-source extras for s while preserving any existing source-switch hint on s.
+func (a *app) noteExtras(s step, extras []workch.Step) {
+	if len(extras) == 0 {
+		return
+	}
+	r := a.reader
+	h := routeHint{at: s}
+	if r.rt != nil && r.hint.at == s {
+		h = r.hint
+	}
+	h.extras = extras
+	a.setHint(h)
+}
+
 // stopAt handles a choice, a wait, or the end. past identifies a turn past the last page rather than Next Chapter or Skip Duplicate.
 func (a *app) stopAt(s step, o onward, past bool) {
 	r, m := a.reader, a.messages()
-	if len(o.next.Extras) > 0 {
-		h := r.shownHint()
-		h.at, h.extras = s, o.next.Extras
-		a.setHint(h)
-	}
+	a.noteExtras(s, o.next.Extras)
 	// In strip mode, the end block handles a turn past the last page. Use the toolbar for other actions, when that block may be offscreen.
 	say := func(c crossing, notice string) {
 		if r.mode == "strip" && !past {
@@ -448,6 +458,10 @@ func (a *app) pickRoute(ask *routeAsk, c workch.Step) {
 	to, ok := rt.at(c.Ref)
 	if !ok {
 		return
+	}
+	if r.end != nil {
+		r.end = nil
+		a.readingResume() // If navigation fails, the reader is still on the last page.
 	}
 	u := rt.unified()
 	// Project through ask.at without mutating r.rt.path yet; reroute installs the result only if loading to succeeds.

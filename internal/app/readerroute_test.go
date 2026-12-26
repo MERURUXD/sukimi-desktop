@@ -9,6 +9,8 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -892,4 +894,202 @@ func TestReaderRouteStripExtrasDetourAndProjectedFrom(t *testing.T) {
 	if got := u2.a.reader.ask.from; got != u2.ids[1] {
 		t.Fatalf("askRoute.from = %d, want projected stable source %d (source B)", got, u2.ids[1])
 	}
+}
+
+// Advancing past the last page of the final main chapter when another source has trailing extras
+// must preserve routeHint.extras and surface the extras entry on the completion screen.
+func TestReaderRoutePastEndPreservesOtherSourceExtras(t *testing.T) {
+	u := routeHarness(t, bamboo("第1话", "第2话", "第3话"), paper("第 1 话", "第 2 话", "第 3 话", "番外 尾声"))
+	pressKey := func(k ui.Key) {
+		u.tt.Key(0, k)
+		u.tt.Frame()
+	}
+	u.readAt(0, "第3话")
+	for range routePages - 1 {
+		pressKey(ui.KeyPageDown)
+	}
+	u.until("on last page of Chapter 3 with end confirmed", func() bool {
+		r := u.a.reader
+		if r == nil || len(r.path) == 0 {
+			return false
+		}
+		last := r.path[len(r.path)-1]
+		return u.reading(0, "第3话", routePages) && u.a.endState(last) == endKnown
+	})
+
+	pressKey(ui.KeyPageDown)
+	u.until("completion screen opens", func() bool { return u.a.reader.end != nil })
+
+	if shotDir := os.Getenv("SUKIMI_END_EXTRAS_SHOTS"); shotDir != "" {
+		if err := os.MkdirAll(shotDir, 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", shotDir, err)
+		}
+		save := func(name string, dark bool) {
+			u.tt.SetDark(dark)
+			u.tt.Frame()
+			f, err := os.Create(filepath.Join(shotDir, name+".png"))
+			if err != nil {
+				t.Fatalf("create shot %s: %v", name, err)
+			}
+			if err := png.Encode(f, u.tt.Image()); err != nil {
+				f.Close()
+				t.Fatalf("encode shot %s: %v", name, err)
+			}
+			f.Close()
+		}
+		save("end-light", false)
+		save("end-dark", true)
+		u.tt.SetDark(false)
+		u.tt.Frame()
+	}
+
+	if got := len(u.a.reader.shownHint().extras); got != 1 {
+		t.Fatalf("shownHint().extras = %d on completion screen, want 1", got)
+	}
+	if !u.tt.HasText(zh.ReaderRouteExtras()) {
+		t.Fatalf("completion screen missing extras prompt %q; texts=%q", zh.ReaderRouteExtras(), u.tt.Texts())
+	}
+	if _, ok := u.tt.Find(zh.ReaderRouteExtrasOpen()); !ok {
+		t.Fatalf("completion screen missing extras button %q; texts=%q", zh.ReaderRouteExtrasOpen(), u.tt.Texts())
+	}
+
+	// Turning back with PageUp returns to the last page with the extras hint pill intact.
+	pressKey(ui.KeyPageUp)
+	u.until("returned to last page with extras hint visible", func() bool {
+		return u.a.reader.end == nil && u.reading(0, "第3话", routePages) &&
+			len(u.a.reader.shownHint().extras) == 1 && u.tt.HasText(zh.ReaderRouteExtras())
+	})
+
+	// Return to the completion screen and open the extra directly from it.
+	pressKey(ui.KeyPageDown)
+	u.until("completion screen reopens", func() bool { return u.a.reader.end != nil })
+	u.click(zh.ReaderRouteExtrasOpen())
+	u.until("extras sheet opens from completion screen", func() bool {
+		return u.a.reader.ask != nil && u.a.reader.ask.open && u.tt.HasText(zh.ReaderRouteExtrasTitle())
+	})
+	u.click("番外 尾声 · 纸上书店")
+	u.until("extra chapter loads and exits completion screen", func() bool {
+		return u.a.reader.end == nil && u.reading(1, "番外 尾声", 1)
+	})
+
+	// Finishing the extra chapter reaches completion without repeating the extras prompt.
+	for range routePages - 1 {
+		pressKey(ui.KeyPageDown)
+	}
+	u.until("on last page of extra with end confirmed", func() bool {
+		r := u.a.reader
+		if r == nil || len(r.path) == 0 {
+			return false
+		}
+		last := r.path[len(r.path)-1]
+		return u.reading(1, "番外 尾声", routePages) && u.a.endState(last) == endKnown
+	})
+	pressKey(ui.KeyPageDown)
+	u.until("completion screen opens after extra", func() bool { return u.a.reader.end != nil })
+	if u.tt.HasText(zh.ReaderRouteExtras()) {
+		t.Fatalf("completion screen after finishing extra should not show extras prompt; texts=%q", u.tt.Texts())
+	}
+}
+
+// Verify pastEnd with trailing extras handles endPending/endUnknown without premature completion,
+// aligns r.here() in strip mode without losing extras, and keeps no-extras works unchanged.
+func TestReaderRoutePastEndExtrasEdgeCases(t *testing.T) {
+	t.Run("pending-and-unknown-do-not-finish", func(t *testing.T) {
+		u := routeHarness(t, bamboo("第1话", "第2话"), paper("第 1 话", "第 2 话", "番外 后日谈"))
+		u.readAt(0, "第2话")
+		for range routePages - 1 {
+			u.tt.Key(0, ui.KeyPageDown)
+			u.tt.Frame()
+		}
+		u.until("on last page of Chapter 2", func() bool { return u.reading(0, "第2话", routePages) })
+
+		// endPending: must show loading capsule, stay out of completion, and still record extras.
+		act(func() {
+			r := u.a.reader
+			r.hint = routeHint{}
+			r.path[len(r.path)-1].d.refreshing = true
+			u.a.pastEnd(true)
+		})()
+		u.settle()
+		if u.a.reader.end != nil {
+			t.Fatal("endPending entered completion screen prematurely")
+		}
+		if u.a.reader.cross.kind != crossLoading {
+			t.Fatalf("endPending cross.kind = %v, want crossLoading", u.a.reader.cross.kind)
+		}
+		if got := len(u.a.reader.shownHint().extras); got != 1 {
+			t.Fatalf("endPending shownHint().extras = %d, want 1", got)
+		}
+
+		// endUnknown: must show unsure capsule, stay out of completion, and still record extras.
+		act(func() {
+			r := u.a.reader
+			last := r.path[len(r.path)-1]
+			last.d.refreshing = false
+			delete(r.endAsked, last.d)
+			r.hint = routeHint{}
+			u.a.pastEnd(true)
+		})()
+		u.settle()
+		if u.a.reader.end != nil {
+			t.Fatal("endUnknown entered completion screen prematurely")
+		}
+		if u.a.reader.cross.kind != crossUnsure {
+			t.Fatalf("endUnknown cross.kind = %v, want crossUnsure", u.a.reader.cross.kind)
+		}
+		if got := len(u.a.reader.shownHint().extras); got != 1 {
+			t.Fatalf("endUnknown shownHint().extras = %d, want 1", got)
+		}
+	})
+
+	t.Run("strip-mode-aligns-here-and-keeps-extras", func(t *testing.T) {
+		u := routeHarness(t, bamboo("第1话", "第2话", "第3话"), paper("第 1 话", "第 2 话", "第 3 话", "番外 尾声"))
+		u.a.cfg.Reading = "strip"
+		u.readAt(0, "第2话")
+		u.until("Chapter 3 prefetched while focus stays on Chapter 2", func() bool {
+			r := u.a.reader
+			return len(r.path) == 2 && r.here().chapter().name == "第2话" && r.path[1].chapter().name == "第3话" && len(r.fetching) == 0
+		})
+		act(func() { u.a.confirmEnd(false) })()
+		u.until("end confirmed for prefetched Chapter 3", func() bool {
+			r := u.a.reader
+			return u.a.endState(r.path[len(r.path)-1]) == endKnown
+		})
+		act(func() { u.a.pastEnd(true) })()
+		u.until("strip completion screen opens", func() bool { return u.a.reader.end != nil })
+		r := u.a.reader
+		last := r.path[len(r.path)-1]
+		if r.here() != last {
+			t.Fatalf("strip finish did not align r.here() to last: got %v, want %v", r.here(), last)
+		}
+		if got := len(r.shownHint().extras); got != 1 {
+			t.Fatalf("strip shownHint().extras = %d, want 1", got)
+		}
+		if !u.tt.HasText(zh.ReaderRouteExtras()) {
+			t.Fatalf("strip completion screen missing extras prompt %q; texts=%q", zh.ReaderRouteExtras(), u.tt.Texts())
+		}
+	})
+
+	t.Run("no-extras-unchanged", func(t *testing.T) {
+		u := routeHarness(t, bamboo("第1话", "第2话"), paper("第 1 话", "第 2 话"))
+		u.readAt(0, "第2话")
+		for range routePages - 1 {
+			u.tt.Key(0, ui.KeyPageDown)
+			u.tt.Frame()
+		}
+		u.until("on last page of Chapter 2 with end confirmed", func() bool {
+			r := u.a.reader
+			if r == nil || len(r.path) == 0 {
+				return false
+			}
+			last := r.path[len(r.path)-1]
+			return u.reading(0, "第2话", routePages) && u.a.endState(last) == endKnown
+		})
+		u.tt.Key(0, ui.KeyPageDown)
+		u.tt.Frame()
+		u.until("completion screen opens", func() bool { return u.a.reader.end != nil })
+		if u.tt.HasText(zh.ReaderRouteExtras()) {
+			t.Fatalf("no-extras completion screen unexpectedly showed extras prompt; texts=%q", u.tt.Texts())
+		}
+	})
 }

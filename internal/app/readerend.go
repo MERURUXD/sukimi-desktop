@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -24,7 +25,8 @@ const (
 )
 
 type readerEnd struct {
-	last step
+	last   step
+	extras []workch.Step
 	// spent is total reading time; hide the statistics row if it is unavailable (for example, with Suwayomi).
 	spent time.Duration
 	timed bool
@@ -216,15 +218,24 @@ func (a *app) reachEnd(last step) {
 // finish opens the completion view and requests a reading-time total for the work or its single source.
 func (a *app) finish(last step) {
 	r := a.reader
+	var extras []workch.Step
+	if r.rt != nil && r.hint.at == last {
+		extras = r.hint.extras
+	}
 	// Strip mode tracks the topmost visible page, which can still be in the preceding chapter when the entire short final chapter is in view.
 	// Move to the last page and settle its progress so the detail view and completion count agree.
 	if r.mode == "strip" && r.here() != last {
 		r.index = len(r.pages) - 1
 		a.readerSettled()
 	}
+	// readerSettled calls followRoute, which may replace r.hint with the transition into last; restore trailing extras after aligning r.here().
+	a.noteExtras(last, extras)
 	e := r.swipe.preview
 	if e == nil || e.last != last {
 		e = &readerEnd{last: last}
+	}
+	if h := r.shownHint(); len(h.extras) > 0 {
+		e.extras = h.extras
 	}
 	r.stopSlide()
 	r.end, r.cross, r.pushed, r.pulled = e, crossing{}, false, false
@@ -366,7 +377,9 @@ func (a *app) stripPull(ev ui.ScrollEvent, now time.Time) bool {
 	pull, r.pullAt = max(0, pull+ev.DY), now
 	r.pull.Set(pull)
 	if pull >= r.pullFull() {
-		a.finish(r.path[len(r.path)-1])
+		last := r.path[len(r.path)-1]
+		a.noteExtras(last, r.onward(last).next.Extras)
+		a.finish(last)
 	}
 	return true
 }
@@ -498,6 +511,13 @@ func (a *app) endView(e *readerEnd) {
 							OnClick(act(func() { a.readEnd(s.first) }))
 					})
 				})
+				if len(e.extras) > 0 {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MaxWidth(560), style.MinWidth(0)).Children(func() {
+						ui.Text(m.ReaderRouteExtras()).Style(style.FontSize(fontSmall), style.TextColor(muted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1)).TooltipTruncated()
+						kitButton(m.ReaderRouteExtrasShow(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Label: m.ReaderRouteExtrasOpen()}).
+							OnClick(act(func() { a.askRoute(e.last, askExtras, e.extras) }))
+					})
+				}
 				// The hidden toolbar cannot show a progress write failure, so report it here.
 				ui.DynamicOn(live(func() string {
 					if len(a.unsaved.writes) == 0 {
