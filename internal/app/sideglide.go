@@ -45,13 +45,16 @@ func (a *app) pageRow(room func() float32, gap, bottom float32, cells func()) {
 }
 
 // glides gives the cells of one grid the identity by which a cell made anew takes over from the one before it. Only a
-// moving sidebar hands it on: cells made for other reasons show at their places at once.
+// moving sidebar hands it on, or whoever calls glide: cells made for other reasons show at their places at once.
 type glides[K comparable] map[K]*glideMark
 
 type glideMark struct{ _ byte } // Not empty: pointers to empty values may be equal.
 
 func (g glides[K]) add(a *app, key K, cell ui.Element) {
-	moving := a.sideMoving()
+	g.glide(a.sideMoving(), key, cell)
+}
+
+func (g glides[K]) glide(moving bool, key K, cell ui.Element) {
 	mark, fresh := g.mark(moving, key)
 	appears := moving && fresh
 	if appears {

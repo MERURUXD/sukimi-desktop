@@ -1,0 +1,480 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// Several page bookmarks can be picked to remove or export them together. The bar at the bottom leads through it: what it
+// shows is the stage of the bookmarkPick.
+
+const (
+	pickChoosing   uint8 = iota
+	pickLoading          // The rest of the list is being fetched, to be picked.
+	pickConfirming       // Removal was asked for.
+	pickRemoving
+	pickRemoved // Some could not be removed. Those are still picked.
+	pickFolder  // The system asks where to export to.
+	pickExporting
+	pickExported // As far as possible, see out.
+)
+
+const bookmarkBarW = 620
+
+type bookmarkPick struct {
+	stage  uint8
+	on     map[bookmarkmedia.Key]bool
+	anchor bookmarkmedia.Key // Where a range picked with Shift starts.
+	rest   string            // The group to pick once it is loaded; empty for all.
+	roll   digitRoll
+	run    int // Counts the actions, as a result can follow another without a frame between them.
+	total  int // Pages the running or last action is about.
+	done   int // Those it is through with.
+	dir    string
+	stop   context.CancelFunc
+	out    bookmarkExportResult
+}
+
+// busy reports whether the picked pages must stay as they are.
+func (p *bookmarkPick) busy() bool {
+	return p.stage == pickRemoving || p.stage == pickFolder || p.stage == pickExporting
+}
+
+func (a *app) togglePickingBookmarks(h *history) {
+	switch p := h.marks.pick; {
+	case p == nil:
+		h.marks.pick = &bookmarkPick{on: map[bookmarkmedia.Key]bool{}}
+	case !p.busy():
+		h.marks.pick = nil
+	}
+}
+
+// bookmarkPickBack is one step back: out of the question, or of picking.
+func (a *app) bookmarkPickBack(h *history) {
+	if p := h.marks.pick; p.stage == pickConfirming || p.stage == pickLoading {
+		p.stage = pickChoosing
+		return
+	}
+	a.togglePickingBookmarks(h)
+}
+
+// shownBookmarks are the bookmarks of the page in the order they show. Hidden works are not among them.
+func (a *app) shownBookmarks(h *history) []BookmarkGalleryItem {
+	var out []BookmarkGalleryItem
+	for _, g := range a.buildBookmarkPage(h).groups {
+		out = append(out, g.items...)
+	}
+	return out
+}
+
+// pickedBookmarks returns the picked bookmarks that show, and whether nothing is left to pick.
+func (a *app) pickedBookmarks(h *history) (out []BookmarkGalleryItem, all bool) {
+	shown := a.shownBookmarks(h)
+	for _, it := range shown {
+		if h.marks.pick.on[it.Key] {
+			out = append(out, it)
+		}
+	}
+	return out, len(out) > 0 && len(out) == len(shown) && !a.bookmarkGallery.hasMore
+}
+
+func (a *app) pickBookmark(h *history, key bookmarkmedia.Key, shift bool) {
+	p := h.marks.pick
+	if p.busy() || p.stage == pickLoading {
+		return
+	}
+	p.stage = pickChoosing
+	shown := a.shownBookmarks(h)
+	at := func(k bookmarkmedia.Key) int {
+		return slices.IndexFunc(shown, func(it BookmarkGalleryItem) bool { return it.Key == k })
+	}
+	if from, to := at(p.anchor), at(key); shift && from >= 0 && to >= 0 {
+		for _, it := range shown[min(from, to) : max(from, to)+1] {
+			p.on[it.Key] = true
+		}
+	} else {
+		p.on[key] = !p.on[key]
+	}
+	p.anchor = key
+}
+
+func allPicked(p *bookmarkPick, items []BookmarkGalleryItem) bool {
+	return len(items) > 0 && !slices.ContainsFunc(items, func(it BookmarkGalleryItem) bool { return !p.on[it.Key] })
+}
+
+// pickBookmarks picks a group, or all with an empty name, or none of them if they already are. What has not been loaded
+// yet is fetched first.
+func (a *app) pickBookmarks(h *history, group string) {
+	p := h.marks.pick
+	if p.busy() || p.stage == pickLoading {
+		return
+	}
+	p.stage = pickChoosing
+	items, open, ok := a.bookmarksIn(h, group)
+	switch {
+	case !ok:
+	case !open && allPicked(p, items):
+		for _, it := range items {
+			delete(p.on, it.Key)
+		}
+	default:
+		p.stage, p.rest = pickLoading, group
+		if open {
+			a.retryBookmarkPage() // If the last attempt to load more failed.
+		}
+		a.pickLoadedBookmarks(h)
+	}
+}
+
+func (a *app) bookmarksIn(h *history, group string) (items []BookmarkGalleryItem, open, ok bool) {
+	if group == "" {
+		return a.shownBookmarks(h), a.bookmarkGallery.hasMore, true
+	}
+	for _, g := range a.buildBookmarkPage(h).groups {
+		if g.key == group {
+			return g.items, g.open, true
+		}
+	}
+	return nil, false, false
+}
+
+// pickLoadedBookmarks goes on with pickLoading: it fetches the next part, or picks the pages if none is missing.
+func (a *app) pickLoadedBookmarks(h *history) {
+	p, g := h.marks.pick, a.bookmarkGallery
+	if p == nil || p.stage != pickLoading || g == nil {
+		return
+	}
+	items, open, ok := a.bookmarksIn(h, p.rest)
+	if ok && open && g.next != "" {
+		switch g.state {
+		case bookmarkGalleryFailed:
+			p.stage = pickChoosing
+			m := a.messages()
+			a.fail(m.GalleryLoadFailed(errorDetail(m, g.err)))
+		case bookmarkGalleryReady:
+			if !g.stale { // Otherwise the page is about to reload the list.
+				a.loadBookmarkGallery(g.filter, true)
+			}
+		}
+		return
+	}
+	for _, it := range items {
+		p.on[it.Key] = true
+	}
+	p.stage = pickChoosing
+}
+
+func (a *app) removePickedBookmarks(h *history) {
+	p := h.marks.pick
+	items, _ := a.pickedBookmarks(h)
+	if p.busy() {
+		return
+	}
+	if len(items) == 0 { // They went away meanwhile.
+		p.stage = pickChoosing
+		return
+	}
+	p.run++
+	p.stage, p.total = pickRemoving, len(items)
+	type chapter struct{ manga, id int }
+	at, targets := map[chapter]int{}, []bookmarkRemovalTarget(nil)
+	for _, it := range items {
+		c := chapter{it.MangaID, it.ChapterID}
+		i, ok := at[c]
+		if !ok {
+			i = len(targets)
+			at[c] = i
+			targets = append(targets, bookmarkRemovalTarget{MangaID: it.MangaID, ChapterID: it.ChapterID})
+		}
+		targets[i].Pages = append(targets[i].Pages, it.Page)
+	}
+	a.removeBookmarkPages(targets, func(res bookmarkRemovalResult) {
+		if a.history != h || h.marks.pick != p {
+			return
+		}
+		m := a.messages()
+		p.on = map[bookmarkmedia.Key]bool{}
+		for _, r := range slices.Concat(res.Failed, res.Busy) {
+			for _, page := range targets[at[chapter{r.MangaID, r.ChapterID}]].Pages {
+				p.on[bookmarkmedia.Key{MangaID: r.MangaID, ChapterID: r.ChapterID, Page: page}] = true
+			}
+		}
+		if p.done = p.total - len(p.on); len(p.on) == 0 {
+			h.marks.pick = nil
+			a.say(m.GalleryRemovedPages(p.total))
+			return
+		}
+		p.stage = pickRemoved
+		if len(res.Failed) > 0 {
+			a.fail(pageBookmarkError(m, res.Failed[0].Err))
+		} else {
+			a.fail(m.DetailBookmarkSyncing())
+		}
+	})
+}
+
+// chooseExportFolder asks for a folder. done gets none if the question was dismissed or could not be asked.
+func (a *app) chooseExportFolder(done func(dir string)) {
+	dialog, title := a.openDialog(), a.messages().GalleryExportFolder()
+	a.later(func() func() {
+		dirs, err := dialog(mygo.OpenDialogOptions{Title: title, Directory: true})
+		return func() {
+			dir := ""
+			switch m := a.messages(); {
+			case errors.Is(err, errFileDialogBusy):
+				a.fail(m.CommonFileDialogBusy())
+			case err != nil:
+				a.fail(m.SettingsRestoreOpenDialogFailed())
+			case len(dirs) > 0:
+				dir = dirs[0]
+			}
+			done(dir)
+		}
+	})
+}
+
+func (a *app) exportPickedBookmarks(h *history) {
+	p := h.marks.pick
+	if items, _ := a.pickedBookmarks(h); p.busy() || len(items) == 0 {
+		return
+	}
+	p.stage = pickFolder
+	a.chooseExportFolder(func(dir string) {
+		if a.history != h || h.marks.pick != p {
+			return
+		}
+		if p.stage = pickChoosing; dir != "" {
+			a.exportPickedTo(h, dir)
+		}
+	})
+}
+
+func (a *app) exportPickedTo(h *history, dir string) {
+	p := h.marks.pick
+	items, _ := a.pickedBookmarks(h)
+	if p.busy() || len(items) == 0 {
+		return
+	}
+	p.run++
+	p.stage, p.dir, p.total, p.done = pickExporting, dir, len(items), 0
+	p.stop = a.exportBookmarks(items, dir, func(done int) { p.done = done }, func(res bookmarkExportResult) {
+		if a.history != h || h.marks.pick != p {
+			return
+		}
+		p.stage, p.stop, p.out = pickExported, nil, res
+		if rest := slices.Concat(res.missed, res.left); len(rest) > 0 {
+			p.on = map[bookmarkmedia.Key]bool{}
+			for _, k := range rest {
+				p.on[k] = true
+			}
+		}
+	})
+}
+
+// exportBookmark exports a single page, without picking.
+func (a *app) exportBookmark(it BookmarkGalleryItem) {
+	a.chooseExportFolder(func(dir string) {
+		if dir == "" {
+			return
+		}
+		a.exportBookmarks([]BookmarkGalleryItem{it}, dir, nil, func(res bookmarkExportResult) {
+			switch m := a.messages(); {
+			case res.dirErr != nil:
+				a.toast(ui.Toast{Title: m.GalleryExportFolderFailed(), Type: toastError, Timeout: failLife, Action: m.GalleryExportOtherFolder(), OnAction: func() { a.exportBookmark(it) }})
+			case res.files == 0:
+				a.fail(m.GalleryNoImage())
+			default:
+				a.sayAction(m.GalleryExported(res.files), m.SettingsActionOpenFolder(), 0, func() { a.openDirectory(dir, "", storageError) })
+			}
+		})
+	})
+}
+
+func (a *app) bookmarkPickButton(h *history) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	picking := live(func() bool { return h.marks.pick != nil })
+	b := kitIconButton(m.LibraryMultiSelect(), iconMulti, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Toggle: true, DisabledFn: live(func() bool {
+		if p := h.marks.pick; p != nil {
+			return p.busy()
+		}
+		return len(a.buildBookmarkPage(h).groups) == 0
+	})}).Checked(picking).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
+	glassToggle(b, ui.Untrack(c.Theme), picking)
+	b.OnClick(act(func() { a.togglePickingBookmarks(h) }))
+}
+
+// bookmarkGroupPick is the button of a group's head. It is taller than the head, which must not grow for it.
+func (a *app) bookmarkGroupPick(h *history, group string) {
+	m := locales.In(ui.Current().Locale())
+	ui.Show(live(func() bool { return h.marks.pick != nil }), func() {
+		softButtonLive(live(func() string {
+			if p := h.marks.pick; p != nil {
+				if items, open, _ := a.bookmarksIn(h, group); !open && allPicked(p, items) {
+					return m.DetailSelectNone()
+				}
+			}
+			return m.DetailSelectAll()
+		})).Key("pick-"+group).Style(style.Height(28), style.Margin(-6, 0), style.NoShrink(true)).OnClick(act(func() {
+			if h.marks.pick != nil {
+				a.pickBookmarks(h, group)
+			}
+		}))
+	})
+}
+
+type bookmarkBarKey struct {
+	p            *bookmarkPick
+	stage        uint8
+	run          int
+	count, total int
+	all          bool
+	width        float32
+}
+
+func (a *app) bookmarkPickBar(h *history, w float32) {
+	c := ui.Current()
+	size := c.Size()
+	ui.Show(live(func() bool {
+		p := h.marks.pick
+		return p != nil && h.marks.on && (p.busy() || len(a.buildBookmarkPage(h).groups) > 0)
+	}), func() {
+		a.raiseFloor(20 + barH)
+		width := func() float32 {
+			if now := size.Get().Width; now > 0 {
+				return now
+			}
+			return w
+		}
+		m := locales.In(c.Locale())
+		bar := selectionShell(a.sideRoom, width, bookmarkBarW, m.LibrarySelectionActions(), func(barW func() float32) {
+			ui.DynamicOn(live(func() bookmarkBarKey {
+				p := h.marks.pick
+				if p == nil {
+					return bookmarkBarKey{}
+				}
+				k := bookmarkBarKey{p: p, stage: p.stage, run: p.run, total: p.total}
+				if p.stage == pickChoosing || p.stage == pickFolder || p.stage == pickConfirming {
+					items, all := a.pickedBookmarks(h)
+					k.count, k.all, k.width = len(items), all, barW()
+				}
+				return k
+			}), func(k bookmarkBarKey) {
+				if k.p != nil {
+					a.bookmarkBarStage(h, k)
+				}
+			})
+		})
+		tr := &ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 220 * time.Millisecond, Ease: kitEaseOut}, ExitDuration: 140 * time.Millisecond}
+		enter := style.Of(style.Opacity(0))
+		if !kitPrefs().ReduceMotion {
+			tr.Pose = true
+			enter = style.Of(enter, style.Y(14))
+		}
+		bar.Style(style.Enter(enter), style.Exit(enter), ui.Animate(tr))
+	})
+}
+
+func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
+	m, p := locales.In(ui.Current().Locale()), k.p
+	// Handlers of a bar on its way out must not reach what came after it.
+	do := func(f func()) func() {
+		return act(func() {
+			if h.marks.pick == p && p.stage == k.stage {
+				f()
+			}
+		})
+	}
+	note := func(text string, weight int) {
+		ui.Text(text).Role(ui.RoleStatus).Style(style.FontSize(fontBody), style.FontWeight(weight), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Margin(0, 6, 0, 12), style.FontFeatures("tnum"))
+	}
+	button := func(key, label string, variant kitButtonVariant, f func()) ui.Element {
+		return kitButton(label, kitButtonOpts{Variant: variant, Size: sizeSM}).Key(key).Style(style.NoShrink(true)).OnClick(do(f))
+	}
+	exit := func() {
+		selectionExit(m.LibraryExitSelection(), m.LibraryExitSelectionShortcut(), do(func() { a.togglePickingBookmarks(h) }))
+	}
+	openFolder := func() {
+		button("open-folder", m.SettingsActionOpenFolder(), btnGlass, func() { a.openDirectory(p.dir, "", storageError) })
+	}
+	switch k.stage {
+	case pickChoosing, pickFolder:
+		toggle := m.DetailSelectAll()
+		if k.all {
+			toggle = m.DetailSelectNone()
+		}
+		status := m.GallerySelected(k.count)
+		labels := []string{m.GalleryExport(), m.GalleryRemove()}
+		none := k.count == 0 || k.stage == pickFolder
+		selectionTools(&p.roll, status, toggle, do(func() { a.pickBookmarks(h, "") }), func() {
+			compact := pickBarNeedsCompact(k.width, bookmarkBarW, status, toggle, labels)
+			barAction("export", labels[0], iconPush, false, none, compact).OnClick(do(func() { a.exportPickedBookmarks(h) }))
+			barAction("remove", labels[1], iconBookmarkOutline, true, none, compact).OnClick(do(func() { p.stage = pickConfirming }))
+		})
+		exit()
+	case pickLoading:
+		note(m.GalleryLoadingRest(), 600)
+		ui.Spacer()
+		exit()
+	case pickConfirming:
+		note(m.GalleryRemoveNote(), 400)
+		ui.Spacer()
+		button("back", m.SettingsActionBack(), btnGlass, func() { a.bookmarkPickBack(h) }).AutoFocus()
+		button("confirm", m.GalleryRemoveConfirm(k.count), btnDanger, func() { a.removePickedBookmarks(h) })
+	case pickRemoving:
+		note(m.GalleryRemoving(k.total), 600)
+	case pickRemoved:
+		text := m.GalleryRemovePartly(p.done, p.total-p.done)
+		if p.done == 0 {
+			text = m.GalleryRemoveNone(p.total)
+		}
+		note(text, 600)
+		ui.Spacer()
+		button("retry", m.CommonRetry(), btnGlass, func() { a.removePickedBookmarks(h) })
+		exit()
+	case pickExporting:
+		// Progress changes too often to roll its digits.
+		ui.Text(live(func() string { return m.GalleryExporting(p.done, k.total) })).Role(ui.RoleStatus).
+			Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true), style.Margin(0, 6, 0, 12))
+		kitProgressBarLive(live(func() float32 { return float32(p.done) / float32(max(k.total, 1)) }), 4)
+		button("stop", m.GalleryExportStop(), btnGlass, func() {
+			if p.stop != nil {
+				p.stop()
+			}
+		})
+	case pickExported:
+		out := p.out
+		text := m.GalleryExported(out.files)
+		switch {
+		case out.dirErr != nil:
+			text = m.GalleryExportFolderFailed()
+		case out.stopped:
+			text = m.GalleryExportStopped(out.files)
+		case len(out.missed) > 0 && out.files > 0:
+			text = m.GalleryExportPartly(out.files, len(out.missed))
+		case len(out.missed) > 0:
+			text = m.GalleryExportMissed(len(out.missed))
+		}
+		note(text, 600)
+		ui.Spacer()
+		if out.dirErr != nil {
+			button("other-folder", m.GalleryExportOtherFolder(), btnGlass, func() { a.exportPickedBookmarks(h) })
+		} else {
+			if len(out.missed) > 0 && !out.stopped {
+				button("retry", m.CommonRetry(), btnGlass, func() { a.exportPickedTo(h, p.dir) })
+			}
+			if out.files > 0 {
+				openFolder()
+			}
+		}
+		exit()
+	}
+}

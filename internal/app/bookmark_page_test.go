@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -35,17 +36,19 @@ type bookmarkMark struct {
 
 type bookmarkHarness struct {
 	*harness
-	s     *shikitest.Server
-	ids   []int
-	chs   [][]int // By work, oldest first.
-	mu    sync.Mutex
-	fail  bool // The bookmark list cannot be read.
-	noImg bool
-	hold  chan struct{}                   // Page images wait for it to close.
-	lost  map[int]bool                    // Works whose source is unavailable.
-	image func(work, ch, page int) []byte // Optional.
-	lists int
-	reads []string // Progress writes that reached the server.
+	s         *shikitest.Server
+	ids       []int
+	chs       [][]int // By work, oldest first.
+	mu        sync.Mutex
+	fail      bool // The bookmark list cannot be read.
+	noImg     bool
+	hold      chan struct{}                   // Page images wait for it to close.
+	lost      map[int]bool                    // Works whose source is unavailable.
+	image     func(work, ch, page int) []byte // Optional.
+	deny      int                             // Changes to the bookmarks of this chapter fail.
+	lists     int
+	pageLists int      // Requests for the pages of a chapter.
+	reads     []string // Progress writes that reached the server.
 }
 
 const bookmarkTestPages = 24
@@ -108,7 +111,16 @@ func newBookmarkHarness(t *testing.T, titles []string, marks []bookmarkMark) *bo
 func (b *bookmarkHarness) serve(w http.ResponseWriter, r *http.Request, inner http.Handler, at map[string]time.Time) {
 	b.mu.Lock()
 	fail, noImg, picture, hold := b.fail, b.noImg, b.image, b.hold
+	deny := b.deny
 	b.mu.Unlock()
+	if deny != 0 && r.Method != http.MethodGet && strings.Contains(r.URL.Path, "/meta") {
+		body, _ := io.ReadAll(r.Body)
+		if strings.Contains(r.URL.String()+string(body), strconv.Itoa(deny)) {
+			http.Error(w, `{"code":"internal","message":"fixture"}`, http.StatusInternalServerError)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+	}
 	switch {
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/page-bookmarks"):
 		b.mu.Lock()
@@ -148,6 +160,9 @@ func (b *bookmarkHarness) serve(w http.ResponseWriter, r *http.Request, inner ht
 			return
 		}
 		if len(parts) == 2 {
+			b.mu.Lock()
+			b.pageLists++
+			b.mu.Unlock()
 			var items []string
 			for n := range bookmarkTestPages {
 				items = append(items, fmt.Sprintf(`{"index":%d,"url":"/api/v1/chapters/%d/pages/%d"}`, n, ch, n))

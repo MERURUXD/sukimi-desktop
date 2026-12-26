@@ -1003,6 +1003,7 @@ func (a *app) sectionBar(section string, width float32) {
 		a.updatesBar()
 	case sectionHistory:
 		a.historyBar()
+		a.bookmarkPickBar(a.history, width)
 	case sectionStats:
 		a.readStatsBar()
 	case sectionBrowse:
@@ -1028,6 +1029,8 @@ func (a *app) mainEscape() {
 	switch {
 	case a.section == sectionLib && a.picking:
 		a.togglePicking()
+	case a.bookmarksShown() && a.history.marks.pick != nil:
+		a.bookmarkPickBack(a.history)
 	case a.section == sectionHome && a.homePage != nil && a.homePage.drag.gesture == homeLifted:
 		a.homePage.drag.gesture = homeSpent // Esc returns the currently dragged item to its original position.
 	case a.section == sectionHome && a.homePage != nil && a.homePage.editing && !a.homePage.adding && a.homePage.sheet == "":

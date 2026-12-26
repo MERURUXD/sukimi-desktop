@@ -5943,5 +5943,128 @@
       }
     }
   },
-  "galleryRemoved": "已取消第 {page, number, ::group-off} 页书签"
+  "galleryRemoved": "已取消第 {page, number, ::group-off} 页书签",
+  "@gallerySelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gallerySelected": "已选 {count, number, ::group-off} 页",
+  "galleryLoadingRest": "正在载入其余书签…",
+  "galleryExport": "导出…",
+  "galleryExportPage": "导出图片…",
+  "galleryRemove": "取消书签",
+  "galleryRemoveNote": "本机保存的原图也会删除",
+  "@galleryRemoveConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemoveConfirm": "取消 {count, number, ::group-off} 页书签",
+  "@galleryRemoving": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemoving": "正在取消 {count, number, ::group-off} 页书签…",
+  "@galleryRemovedPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemovedPages": "已取消 {count, number, ::group-off} 页书签",
+  "@galleryRemovePartly": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemovePartly": "已取消 {done, number, ::group-off} 页，{failed, number, ::group-off} 页没有成功",
+  "@galleryRemoveNone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemoveNone": "{count, number, ::group-off} 页没有成功",
+  "galleryExportFolder": "选择导出位置",
+  "@galleryExporting": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExporting": "正在导出 {done, number, ::group-off} / {total, number, ::group-off}",
+  "galleryExportStop": "停止",
+  "@galleryExported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExported": "已导出 {count, number, ::group-off} 张",
+  "@galleryExportPartly": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportPartly": "已导出 {done, number, ::group-off} 张，{count, number, ::group-off} 页取不到图片",
+  "@galleryExportMissed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportMissed": "{count, number, ::group-off} 页取不到图片",
+  "@galleryExportStopped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportStopped": "已停止，导出了 {count, number, ::group-off} 张",
+  "galleryExportFolderFailed": "这个文件夹无法写入",
+  "galleryExportOtherFolder": "换个文件夹",
+  "@gallerySpreadName": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "chapter": {
+        "type": "String"
+      },
+      "first": {
+        "type": "int"
+      },
+      "last": {
+        "type": "int"
+      }
+    }
+  },
+  "gallerySpreadName": "{title} {chapter} 第{first, number, ::group-off}–{last, number, ::group-off}页"
 }

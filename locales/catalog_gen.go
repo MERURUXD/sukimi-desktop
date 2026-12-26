@@ -41938,3 +41938,255 @@ func GalleryRemoved(page int) string {
 func (msgs Messages) GalleryRemoved(page int) string {
 	return Catalog.Format(msgs.locale, "galleryRemoved", map[string]any{"page": page})
 }
+
+// GallerySelected says "已选 {count, number, ::group-off} 页"
+// in the language the app shows.
+func GallerySelected(count int) string {
+	return Catalog.Say("gallerySelected", map[string]any{"count": count})
+}
+
+// GallerySelected says "已选 {count, number, ::group-off} 页"
+// in the language of msgs.
+func (msgs Messages) GallerySelected(count int) string {
+	return Catalog.Format(msgs.locale, "gallerySelected", map[string]any{"count": count})
+}
+
+// GalleryLoadingRest says "正在载入其余书签…"
+// in the language the app shows.
+func GalleryLoadingRest() string {
+	return Catalog.Say("galleryLoadingRest", nil)
+}
+
+// GalleryLoadingRest says "正在载入其余书签…"
+// in the language of msgs.
+func (msgs Messages) GalleryLoadingRest() string {
+	return Catalog.Format(msgs.locale, "galleryLoadingRest", nil)
+}
+
+// GalleryExport says "导出…"
+// in the language the app shows.
+func GalleryExport() string {
+	return Catalog.Say("galleryExport", nil)
+}
+
+// GalleryExport says "导出…"
+// in the language of msgs.
+func (msgs Messages) GalleryExport() string {
+	return Catalog.Format(msgs.locale, "galleryExport", nil)
+}
+
+// GalleryExportPage says "导出图片…"
+// in the language the app shows.
+func GalleryExportPage() string {
+	return Catalog.Say("galleryExportPage", nil)
+}
+
+// GalleryExportPage says "导出图片…"
+// in the language of msgs.
+func (msgs Messages) GalleryExportPage() string {
+	return Catalog.Format(msgs.locale, "galleryExportPage", nil)
+}
+
+// GalleryRemove says "取消书签"
+// in the language the app shows.
+func GalleryRemove() string {
+	return Catalog.Say("galleryRemove", nil)
+}
+
+// GalleryRemove says "取消书签"
+// in the language of msgs.
+func (msgs Messages) GalleryRemove() string {
+	return Catalog.Format(msgs.locale, "galleryRemove", nil)
+}
+
+// GalleryRemoveNote says "本机保存的原图也会删除"
+// in the language the app shows.
+func GalleryRemoveNote() string {
+	return Catalog.Say("galleryRemoveNote", nil)
+}
+
+// GalleryRemoveNote says "本机保存的原图也会删除"
+// in the language of msgs.
+func (msgs Messages) GalleryRemoveNote() string {
+	return Catalog.Format(msgs.locale, "galleryRemoveNote", nil)
+}
+
+// GalleryRemoveConfirm says "取消 {count, number, ::group-off} 页书签"
+// in the language the app shows.
+func GalleryRemoveConfirm(count int) string {
+	return Catalog.Say("galleryRemoveConfirm", map[string]any{"count": count})
+}
+
+// GalleryRemoveConfirm says "取消 {count, number, ::group-off} 页书签"
+// in the language of msgs.
+func (msgs Messages) GalleryRemoveConfirm(count int) string {
+	return Catalog.Format(msgs.locale, "galleryRemoveConfirm", map[string]any{"count": count})
+}
+
+// GalleryRemoving says "正在取消 {count, number, ::group-off} 页书签…"
+// in the language the app shows.
+func GalleryRemoving(count int) string {
+	return Catalog.Say("galleryRemoving", map[string]any{"count": count})
+}
+
+// GalleryRemoving says "正在取消 {count, number, ::group-off} 页书签…"
+// in the language of msgs.
+func (msgs Messages) GalleryRemoving(count int) string {
+	return Catalog.Format(msgs.locale, "galleryRemoving", map[string]any{"count": count})
+}
+
+// GalleryRemovedPages says "已取消 {count, number, ::group-off} 页书签"
+// in the language the app shows.
+func GalleryRemovedPages(count int) string {
+	return Catalog.Say("galleryRemovedPages", map[string]any{"count": count})
+}
+
+// GalleryRemovedPages says "已取消 {count, number, ::group-off} 页书签"
+// in the language of msgs.
+func (msgs Messages) GalleryRemovedPages(count int) string {
+	return Catalog.Format(msgs.locale, "galleryRemovedPages", map[string]any{"count": count})
+}
+
+// GalleryRemovePartly says "已取消 {done, number, ::group-off} 页，{failed, number, ::group-off} 页没有成功"
+// in the language the app shows.
+func GalleryRemovePartly(done int, failed int) string {
+	return Catalog.Say("galleryRemovePartly", map[string]any{"done": done, "failed": failed})
+}
+
+// GalleryRemovePartly says "已取消 {done, number, ::group-off} 页，{failed, number, ::group-off} 页没有成功"
+// in the language of msgs.
+func (msgs Messages) GalleryRemovePartly(done int, failed int) string {
+	return Catalog.Format(msgs.locale, "galleryRemovePartly", map[string]any{"done": done, "failed": failed})
+}
+
+// GalleryRemoveNone says "{count, number, ::group-off} 页没有成功"
+// in the language the app shows.
+func GalleryRemoveNone(count int) string {
+	return Catalog.Say("galleryRemoveNone", map[string]any{"count": count})
+}
+
+// GalleryRemoveNone says "{count, number, ::group-off} 页没有成功"
+// in the language of msgs.
+func (msgs Messages) GalleryRemoveNone(count int) string {
+	return Catalog.Format(msgs.locale, "galleryRemoveNone", map[string]any{"count": count})
+}
+
+// GalleryExportFolder says "选择导出位置"
+// in the language the app shows.
+func GalleryExportFolder() string {
+	return Catalog.Say("galleryExportFolder", nil)
+}
+
+// GalleryExportFolder says "选择导出位置"
+// in the language of msgs.
+func (msgs Messages) GalleryExportFolder() string {
+	return Catalog.Format(msgs.locale, "galleryExportFolder", nil)
+}
+
+// GalleryExporting says "正在导出 {done, number, ::group-off} / {total, number, ::group-off}"
+// in the language the app shows.
+func GalleryExporting(done int, total int) string {
+	return Catalog.Say("galleryExporting", map[string]any{"done": done, "total": total})
+}
+
+// GalleryExporting says "正在导出 {done, number, ::group-off} / {total, number, ::group-off}"
+// in the language of msgs.
+func (msgs Messages) GalleryExporting(done int, total int) string {
+	return Catalog.Format(msgs.locale, "galleryExporting", map[string]any{"done": done, "total": total})
+}
+
+// GalleryExportStop says "停止"
+// in the language the app shows.
+func GalleryExportStop() string {
+	return Catalog.Say("galleryExportStop", nil)
+}
+
+// GalleryExportStop says "停止"
+// in the language of msgs.
+func (msgs Messages) GalleryExportStop() string {
+	return Catalog.Format(msgs.locale, "galleryExportStop", nil)
+}
+
+// GalleryExported says "已导出 {count, number, ::group-off} 张"
+// in the language the app shows.
+func GalleryExported(count int) string {
+	return Catalog.Say("galleryExported", map[string]any{"count": count})
+}
+
+// GalleryExported says "已导出 {count, number, ::group-off} 张"
+// in the language of msgs.
+func (msgs Messages) GalleryExported(count int) string {
+	return Catalog.Format(msgs.locale, "galleryExported", map[string]any{"count": count})
+}
+
+// GalleryExportPartly says "已导出 {done, number, ::group-off} 张，{count, number, ::group-off} 页取不到图片"
+// in the language the app shows.
+func GalleryExportPartly(done int, count int) string {
+	return Catalog.Say("galleryExportPartly", map[string]any{"done": done, "count": count})
+}
+
+// GalleryExportPartly says "已导出 {done, number, ::group-off} 张，{count, number, ::group-off} 页取不到图片"
+// in the language of msgs.
+func (msgs Messages) GalleryExportPartly(done int, count int) string {
+	return Catalog.Format(msgs.locale, "galleryExportPartly", map[string]any{"done": done, "count": count})
+}
+
+// GalleryExportMissed says "{count, number, ::group-off} 页取不到图片"
+// in the language the app shows.
+func GalleryExportMissed(count int) string {
+	return Catalog.Say("galleryExportMissed", map[string]any{"count": count})
+}
+
+// GalleryExportMissed says "{count, number, ::group-off} 页取不到图片"
+// in the language of msgs.
+func (msgs Messages) GalleryExportMissed(count int) string {
+	return Catalog.Format(msgs.locale, "galleryExportMissed", map[string]any{"count": count})
+}
+
+// GalleryExportStopped says "已停止，导出了 {count, number, ::group-off} 张"
+// in the language the app shows.
+func GalleryExportStopped(count int) string {
+	return Catalog.Say("galleryExportStopped", map[string]any{"count": count})
+}
+
+// GalleryExportStopped says "已停止，导出了 {count, number, ::group-off} 张"
+// in the language of msgs.
+func (msgs Messages) GalleryExportStopped(count int) string {
+	return Catalog.Format(msgs.locale, "galleryExportStopped", map[string]any{"count": count})
+}
+
+// GalleryExportFolderFailed says "这个文件夹无法写入"
+// in the language the app shows.
+func GalleryExportFolderFailed() string {
+	return Catalog.Say("galleryExportFolderFailed", nil)
+}
+
+// GalleryExportFolderFailed says "这个文件夹无法写入"
+// in the language of msgs.
+func (msgs Messages) GalleryExportFolderFailed() string {
+	return Catalog.Format(msgs.locale, "galleryExportFolderFailed", nil)
+}
+
+// GalleryExportOtherFolder says "换个文件夹"
+// in the language the app shows.
+func GalleryExportOtherFolder() string {
+	return Catalog.Say("galleryExportOtherFolder", nil)
+}
+
+// GalleryExportOtherFolder says "换个文件夹"
+// in the language of msgs.
+func (msgs Messages) GalleryExportOtherFolder() string {
+	return Catalog.Format(msgs.locale, "galleryExportOtherFolder", nil)
+}
+
+// GallerySpreadName says "{title} {chapter} 第{first, number, ::group-off}–{last, number, ::group-off}页"
+// in the language the app shows.
+func GallerySpreadName(title string, chapter string, first int, last int) string {
+	return Catalog.Say("gallerySpreadName", map[string]any{"title": title, "chapter": chapter, "first": first, "last": last})
+}
+
+// GallerySpreadName says "{title} {chapter} 第{first, number, ::group-off}–{last, number, ::group-off}页"
+// in the language of msgs.
+func (msgs Messages) GallerySpreadName(title string, chapter string, first int, last int) string {
+	return Catalog.Format(msgs.locale, "gallerySpreadName", map[string]any{"title": title, "chapter": chapter, "first": first, "last": last})
+}

@@ -189,10 +189,9 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 	ctx, cancel := context.WithCancel(a.sessionCtx)
 	sp.cancel = cancel
 
-	mates, off, disk, pc := a.bookmarkMateStore(), a.offStore(), a.pageDisk(), &a.pageCache
-	thumbs, session, conn, gen := a.ensureBookmarkThumbs(), a.sessionCtx, a.conn, a.gen
-	cached := thumbs.cachedChapterPages(key.ChapterID)
-	fetch = fetch && conn != nil && !it.ChapterMissing
+	src, gen := a.bookmarkPages(), a.gen
+	cached := src.thumbs.cachedChapterPages(key.ChapterID)
+	fetch = fetch && src.conn != nil && !it.ChapterMissing
 	sp.asking = done != nil
 	maxW, slots, full := 2*a.bmThumbMaxW(), g.spreadSlots, done != nil
 
@@ -200,23 +199,7 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 	a.later(func() func() {
 		defer a.bmMediaWork.Done()
 		defer cancel()
-		local := func(n int) []byte {
-			k := bookmarkNeighbor(key, n-key.Page)
-			if b, _, err := st.OpenImage(k); err == nil {
-				return b
-			}
-			if mates != nil && n != key.Page {
-				if b, _, err := mates.OpenImage(k); err == nil {
-					return b
-				}
-			}
-			if off != nil {
-				if b, err := off.Page(key.ChapterID, n); err == nil {
-					return b
-				}
-			}
-			return nil
-		}
+		local := func(n int) []byte { return src.local(bookmarkNeighbor(key, n-key.Page), n != key.Page) }
 		read := func(n int) []byte {
 			if ctx.Err() != nil {
 				return nil
@@ -231,23 +214,7 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 				if b := local(n); len(b) > 0 || n == key.Page {
 					return b
 				}
-				pages := cached
-				if len(pages) == 0 {
-					pages, _ = thumbs.fetchChapterPages(session, ctx, conn, key.ChapterID, &a.bmMediaWork)
-				}
-				if n < 0 || n >= len(pages) || pages[n] == "" {
-					return nil
-				}
-				if disk != nil {
-					if b, ok := pc.get(disk, pageCacheKey(key.MangaID, key.ChapterID, n), pageCacheVersion(len(pages), it.ChapterName)); ok {
-						return b
-					}
-				}
-				b, err := conn.Fetch(ctx, pages[n])
-				if err != nil {
-					return nil
-				}
-				return b
+				return src.remote(ctx, bookmarkNeighbor(key, n-key.Page), it.ChapterName, cached)
 			}
 			// The pages on both sides are always needed, so ask for them at once.
 			var beside [2][]byte
@@ -276,8 +243,8 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 				if full {
 					whole = ui.NewBitmap(found.img)
 				}
-				if mates != nil {
-					_, _, _ = mates.SaveContext(ctx, bookmarkNeighbor(key, found.mate-key.Page), bookmarkmedia.Meta{WorkID: it.WorkID, SourceID: it.SourceID}, found.mateData)
+				if src.mates != nil {
+					_, _, _ = src.mates.SaveContext(ctx, bookmarkNeighbor(key, found.mate-key.Page), bookmarkmedia.Meta{WorkID: it.WorkID, SourceID: it.SourceID}, found.mateData)
 				}
 			}
 			<-slots

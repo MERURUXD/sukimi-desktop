@@ -915,30 +915,42 @@ type selectionBarText struct {
 
 // selectionBar is the bottom glass toolbar for library and detail multi-select. It shows status, Select All, actions, and Exit, with icons-only actions if space is tight.
 func selectionBar(side func() float32, roll *digitRoll, w, widest float32, text selectionBarText, all, exit func(), labels []string, actions func(compact bool)) {
-	barW := func() float32 { return min(widest, max(w-side()-2*edge, 240)) }
-	compact := func() bool { return pickBarNeedsCompact(barW(), widest, text.status, text.toggle, labels) }
-	left := func() float32 { return side() + max(0, (w-side()-barW())/2) }
-	bar := ui.Row().Key("pickbar").Label(text.label).Style(
+	selectionShell(side, func() float32 { return w }, widest, text.label, func(barW func() float32) {
+		selectionTools(roll, text.status, text.toggle, act(all), func() {
+			ui.DynamicOn(func() bool { return pickBarNeedsCompact(barW(), widest, text.status, text.toggle, labels) }, actions)
+		})
+		selectionExit(text.exit, text.exitTip, act(exit))
+	})
+}
+
+// selectionShell is the glass of the bar, centered beside the sidebar in a window of width w.
+func selectionShell(side, w func() float32, widest float32, label string, body func(barW func() float32)) ui.Element {
+	barW := func() float32 { return min(widest, max(w()-side()-2*edge, 240)) }
+	left := func() float32 { return side() + max(0, (w()-side()-barW())/2) }
+	bar := ui.Row().Key("pickbar").Label(label).Style(
 		style.Position(style.Absolute), style.Left(left), style.Bottom(20), style.Width(barW),
 		style.Height(barH), style.Padding(barPad-1), style.Gap(6), style.Align(style.Center), style.Radius(barH/2),
 	)
-	navGlass(bar).Children(func() {
-		rollingText(roll, text.status, style.Of(style.FontSize(fontBody), style.FontWeight(600)), rollOpts{}).Style(style.NoShrink(true), style.Margin(0, 6, 0, 12))
-		softButton(text.toggle).OnClick(act(all))
-		ui.Spacer()
-		ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() { ui.DynamicOn(compact, actions) })
-		exitHov := ui.NewSignal(false)
-		exitB := ui.ButtonBase().Key("exit").Label(text.exit).Tooltip(text.exitTip).Style(
-			style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
-			style.Align(style.Center), style.Justify(style.Center), style.Margin(0, 0, 0, 4),
-			style.Hover(style.Background(rowHover)),
-		)
-		exitB.OnHover(exitHov.Set)
-		exitB.Children(func() {
-			animIcon(iconClose, 13, iconAnimOpts{Hovered: exitHov.Get})
-		})
-		exitB.OnClick(act(exit))
-	})
+	return navGlass(bar).Children(func() { body(barW) })
+}
+
+func selectionTools(roll *digitRoll, status, toggle string, all, actions func()) {
+	rollingText(roll, status, style.Of(style.FontSize(fontBody), style.FontWeight(600)), rollOpts{}).Style(style.NoShrink(true), style.Margin(0, 6, 0, 12))
+	softButton(toggle).OnClick(all)
+	ui.Spacer()
+	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(actions)
+}
+
+func selectionExit(label, tip string, exit func()) {
+	hov := ui.NewSignal(false)
+	b := ui.ButtonBase().Key("exit").Label(label).Tooltip(tip).Style(
+		style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2), style.NoShrink(true),
+		style.Align(style.Center), style.Justify(style.Center), style.Margin(0, 0, 0, 4),
+		style.Hover(style.Background(rowHover)),
+	)
+	b.OnHover(hov.Set)
+	b.Children(func() { animIcon(iconClose, 13, iconAnimOpts{Hovered: hov.Get}) })
+	b.OnClick(exit)
 }
 
 func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.Element {
