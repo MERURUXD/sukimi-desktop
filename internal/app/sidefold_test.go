@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,6 +35,23 @@ func (h *harness) row(name string) ui.Rect {
 	return n.Bounds
 }
 
+// The built-in server's name is cut in the open sidebar and falls back to a taller font.
+func TestSidebarFoldKeepsSettingsBesideLocalServer(t *testing.T) {
+	w, _, _ := filedShelves(t)
+	w.tt.Resize(1100, 720)
+	act(func() { w.a.server = connect.LocalAddr })()
+	w.settle()
+	if !w.tt.HasText(zh.ServerLocal()) {
+		t.Fatalf("the sidebar does not name the built-in server: %q", w.tt.Texts())
+	}
+	open := w.row(zh.NavSettings())
+	w.click(zh.NavSidebarFold())
+	w.settle()
+	if got := w.row(zh.NavSettings()); got.Y != open.Y || got.H != open.H {
+		t.Errorf("the settings went from %+v to %+v", open, got)
+	}
+}
+
 // Folding takes the text away and leaves every entry in its place. The page moves over, and the choice is kept.
 func TestSidebarFoldsToRail(t *testing.T) {
 	w, weekly, _ := filedShelves(t)
@@ -44,6 +62,7 @@ func TestSidebarFoldsToRail(t *testing.T) {
 	for _, r := range rows {
 		open = append(open, w.row(r))
 	}
+	settings := w.row(zh.NavSettings())
 	title, _ := w.tt.Find(zh.LibraryTitle())
 	w.click(zh.NavSidebarFold())
 	w.settle()
@@ -54,8 +73,8 @@ func TestSidebarFoldsToRail(t *testing.T) {
 		}
 	}
 	gear := w.row(zh.NavSettings())
-	if mid := gear.X + gear.W/2; mid != edge+railW/2 {
-		t.Errorf("the settings are at %+v", gear)
+	if mid := gear.X + gear.W/2; mid != edge+railW/2 || gear.Y != settings.Y {
+		t.Errorf("the settings went from %+v to %+v", settings, gear)
 	}
 	for _, gone := range []string{zh.ShelfMenuButton(), zh.CommonSectionGroup(zh.ShelfTabs()), zh.ThemeSwitchDark(), zh.NavSidebarFold()} {
 		if w.hasNamed(gone) {
