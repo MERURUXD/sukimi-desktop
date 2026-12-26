@@ -21,6 +21,9 @@ var openOffline = offline.Open
 // Tests can replace moveOfflineRoot to simulate a cross-volume move with deferred cleanup.
 var moveOfflineRoot = offline.MoveRoot
 
+// Tests can replace removeOfflineDir to simulate cleanup failures or observe async removal.
+var removeOfflineDir = os.RemoveAll
+
 // Offline reading settings are stored in local configuration only.
 func (a *app) offlineSettings() {
 	c := ui.Current()
@@ -394,6 +397,15 @@ func (a *app) startOfflineMove(to string) {
 				}
 				if cleanup != nil && !saved {
 					log.Printf("Could not save settings; keeping the old offline directory")
+					if missing == nil && filepath.Clean(to) != filepath.Clean(from) {
+						a.discardCopiedOfflineRoot(from, prev, to, owner)
+						return
+					}
+					a.offlineRoot, a.cfg.OfflineDir = from, prev
+					a.refreshStorageIfShown()
+					a.reopenOffline(owner, false)
+					a.finishMigrationQuit()
+					return
 				} else if cleanup != nil {
 					go func() {
 						if err := cleanup(); err != nil {
@@ -432,6 +444,28 @@ func (a *app) returnOfflineRoot(from, prev, to string, owner backend.Account) {
 			}
 			a.refreshStorageIfShown()
 			a.reopenOffline(owner, err != nil)
+			a.finishMigrationQuit()
+		})
+	}()
+}
+
+// discardCopiedOfflineRoot rolls back a cross-volume copy whose new path could not be saved.
+// The original directory at from is still intact, so restore the configured path first, remove the orphaned copy at to,
+// and reopen at from even if removing the destination copy fails.
+func (a *app) discardCopiedOfflineRoot(from, prev, to string, owner backend.Account) {
+	a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving = from, prev, true
+	a.refreshStorageIfShown()
+	a.inflight.Add(1)
+	go func() {
+		err := removeOfflineDir(filepath.Join(to, "offline"))
+		a.post(func() {
+			a.inflight.Add(-1)
+			a.offlineMoving = false
+			if err != nil {
+				log.Printf("Could not remove the unused offline copy: %v", err)
+			}
+			a.refreshStorageIfShown()
+			a.reopenOffline(owner, false)
 			a.finishMigrationQuit()
 		})
 	}()
