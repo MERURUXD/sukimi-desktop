@@ -529,12 +529,13 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 
 func TestUpdatesSingleChapterReadsDirectly(t *testing.T) {
 	h := updatesHarness(t, 1)
-	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", "", "", testerNow(h.tt).Unix() - 60, false, false})
+	at := testerNow(h.tt).Unix() - 60 // Read once: the test clock follows real time and may cross a minute before the check.
+	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", "", "", at, false, false})
 	if !h.tt.HasText("第 4 话") || h.tt.HasText(zh.UpdatesGroupSummary("第 4 话", 1)) {
 		t.Fatalf("The single chapter was not shown directly; visible text: %q", h.tt.Texts())
 	}
 	if !slices.ContainsFunc(h.tt.Texts(), func(s string) bool {
-		return s == "虚构图源 · "+time.Unix(testerNow(h.tt).Unix()-60, 0).Format("15:04")
+		return s == "虚构图源 · "+time.Unix(at, 0).Format("15:04")
 	}) {
 		t.Errorf("The third row is missing the source and time; visible text: %q", h.tt.Texts())
 	}

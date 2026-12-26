@@ -920,7 +920,7 @@ func (a *app) extensionActions(b *browse) {
 			button(m.BrowseExtensionRepositories(), iconRepo, nil).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
 			ui.Show(live(a.canUploadExtension), func() {
 				onPage(func() {
-					button(m.BrowseExtensionFromFile(), iconFilePlus, a.extensionLocked).OnClick(act(a.pickExtensionFile))
+					button(m.BrowseExtensionFromFile(), iconFilePlus, live(a.extensionLocked)).OnClick(act(a.pickExtensionFile))
 				})
 			})
 		})

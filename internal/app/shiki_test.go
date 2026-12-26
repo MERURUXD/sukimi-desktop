@@ -1337,6 +1337,8 @@ func TestShikiHidesAdminOnlyActionsForUsers(t *testing.T) {
 	if slices.Contains(h.tt.Texts(), zh.BrowseExtensionsTab(0)) {
 		t.Fatal("A regular user could see the extensions segment")
 	}
+	// The event stream connecting may reload the list, which shows a spinner meanwhile.
+	h.until("empty source list", func() bool { return h.tt.HasText(zh.BrowseNoSourcesTitle()) })
 	if !h.tt.HasText(zh.BrowseNoSourcesBodyUser()) {
 		t.Error("When no sources existed, a regular user was still told to install extensions")
 	}

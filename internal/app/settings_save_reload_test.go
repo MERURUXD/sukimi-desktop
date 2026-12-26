@@ -573,7 +573,7 @@ func TestBackupSettingsReenterInteractiveWhileRefreshing(t *testing.T) {
 	scrollInto(h, zh.SettingsManga())
 	clickControl(h, zh.SettingsManga())
 	h.until("backup toggle accepted while refresh still in-flight", func() bool {
-		return s.saving == string(settingsGroupBackupIncludes)
+		return s.loading && (s.saving == string(settingsGroupBackupIncludes) || writeCount.Load() > writesBefore) // The save may finish before this first looks.
 	})
 
 	blockRead.Store(false)
@@ -631,7 +631,7 @@ func TestLibSrcSettingsReenterInteractiveWhileRefreshing(t *testing.T) {
 	scrollInto(h, zh.SettingsKCEF())
 	clickControl(h, zh.SettingsKCEF())
 	h.until("source toggle accepted while refresh still in-flight", func() bool {
-		return s.saving == string(settingsGroupSources)
+		return s.loading && (s.saving == string(settingsGroupSources) || writeCount.Load() > writesBefore) // The save may finish before this first looks.
 	})
 	blockRead.Store(false)
 	close(releaseRead)
@@ -666,7 +666,7 @@ func TestLibSrcSettingsReenterInteractiveWhileRefreshing(t *testing.T) {
 	scrollInto(h, zh.SettingsSkipUnread())
 	clickControl(h, zh.SettingsSkipUnread())
 	h.until("library toggle accepted while refresh still in-flight", func() bool {
-		return s.saving == string(settingsGroupCheck)
+		return s.loading && (s.saving == string(settingsGroupCheck) || writeCount.Load() > writesBefore) // The save may finish before this first looks.
 	})
 	blockRead.Store(false)
 	close(releaseRead2)

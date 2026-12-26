@@ -18,11 +18,18 @@ import (
 // generic HashTrieMap methods would be compiled without -race and deduplicated
 // across the binary, breaking sync.Map synchronization in reflect and json.
 func TestUninstrumentedPackagesAreAppDependencies(t *testing.T) {
-	out, err := exec.Command("go", "list", "-deps", "-test", appPkg).Output()
-	if err != nil {
-		t.Fatal(err)
+	// Some are built for one platform only, such as the Metal shader compiler.
+	// Race flags for a package outside the build are ignored.
+	var deps []string
+	for _, goos := range []string{"darwin", "windows"} {
+		cmd := exec.Command("go", "list", "-deps", "-test", appPkg)
+		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH=arm64", "CGO_ENABLED=0")
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		deps = append(deps, strings.Fields(string(out))...)
 	}
-	deps := strings.Fields(string(out))
 	for _, pkg := range uninstrumented {
 		if !slices.Contains(deps, pkg) {
 			t.Errorf("%s is not a dependency of the app tests; update uninstrumented", pkg)

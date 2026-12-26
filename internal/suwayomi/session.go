@@ -100,8 +100,12 @@ func sameOriginURL(a, b *url.URL) bool {
 }
 
 func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
+	return probe(ctx, base, serverHTTPClient(15*time.Second))
+}
+
+func probe(ctx context.Context, base string, hc *http.Client) (backend.ServerInfo, error) {
 	base = strings.TrimRight(base, "/")
-	c := gqlClient(base+"/api/graphql", bearer{serverHTTPClient(15 * time.Second), ""})
+	c := gqlClient(base+"/api/graphql", bearer{hc, ""})
 	about, err := AboutServer(ctx, c)
 	if err != nil {
 		if isHTTPStatus(err, http.StatusUnauthorized) {
