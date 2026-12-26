@@ -632,7 +632,7 @@ func (a *app) syncOffline() {
 	if st == nil || s == nil || st.Owner() != a.account {
 		return
 	}
-	gen, turn := a.gen, a.progressLock()
+	gen, turn, replays := a.gen, a.progressLock(), a.replayState()
 	// send reports whether the server accepted a completion. Check the queue under the write turn: a reader save may have superseded p meanwhile.
 	send := func(p offline.Progress, w progress.Write) (int, bool) {
 		if turn.take(ctx) != nil {
@@ -642,10 +642,13 @@ func (a *app) syncOffline() {
 		if !st.Queued(p) {
 			return 0, false
 		}
+		replays.begin(w.Chapter)
 		u, err := s.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 		if err != nil {
+			replays.abort(w.Chapter)
 			return 0, false
 		}
+		seq := replays.savedWrite(w.Chapter)
 		st.Settle(p)
 		// Post before giving up the turn so the UI applies results in the order the server did.
 		a.post(func() {
@@ -656,6 +659,7 @@ func (a *app) syncOffline() {
 				c.lastPage, c.lastReadAt = w.Page, p.At
 				c.read = c.read || w.Read
 			})
+			replays.markApplied(w.Chapter, seq)
 		})
 		return u.Manga, w.Read
 	}

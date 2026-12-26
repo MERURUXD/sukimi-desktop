@@ -242,6 +242,7 @@ type app struct {
 	themeOverride     string // Run-only appearance override when the preference is to follow the system.
 	syncer            *progress.Syncer
 	progressTurn      progressTurn
+	replayTrack       *replayTracker
 	unsaved           unsavedProgress // Progress writes that failed and are not superseded.
 	updatePoll        int             // Update-check polling generation; see pollUpdates.
 	reader            *reader
@@ -447,6 +448,7 @@ func (a *app) resetSession() {
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
 	a.unsaved = unsavedProgress{}
 	a.progressTurn = nil // An old write may still hold it; the new session starts its own.
+	a.replayTrack = nil
 	a.detail, a.flight, a.zoom, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, nil, nil, false, false
 	a.resetUpdateForecasts()
 	// Release the reader's chapter holds when the session closes the reader.
