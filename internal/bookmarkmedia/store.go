@@ -836,6 +836,12 @@ func (s *Store) Export(key Key, destDir, suggestedName string) (string, error) {
 	return s.writeUniqueFileAtomic(absDest, stem, entry.Ext, data)
 }
 
+// WriteExport writes data into the existing folder destDir as stem plus ext, or with a number appended if that name is
+// taken. The file only ever appears with complete content.
+func WriteExport(destDir, stem, ext string, data []byte) (string, error) {
+	return new(Store).writeUniqueFileAtomic(destDir, stem, ext, data)
+}
+
 func (s *Store) recordPath(rec record) (string, error) {
 	if !isSafeStoredName(rec.File) {
 		return "", ErrCorrupt

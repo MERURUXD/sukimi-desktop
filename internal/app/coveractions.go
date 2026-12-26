@@ -221,17 +221,25 @@ func cleanFileChars(s string) string {
 	return name
 }
 
-// savePageName keeps the page number by trimming one rune from whichever of the title or chapter name occupies more bytes.
+func savePageName(m locales.Messages, title, chapter string, page int) string {
+	return fitPageName(title, chapter, func(title, chapter string) string { return m.ReaderSaveName(title, chapter, page) })
+}
+
+func saveSpreadName(m locales.Messages, title, chapter string, first, last int) string {
+	return fitPageName(title, chapter, func(title, chapter string) string { return m.GallerySpreadName(title, chapter, first, last) })
+}
+
+// fitPageName keeps the page number by trimming one rune from whichever of the title or chapter name occupies more bytes.
 // Trimming the finished name from the end can collapse different pages within a chapter into one filename.
 // Cutting away the whole title first can instead make two titles with the same long chapter name collide.
-func savePageName(m locales.Messages, title, chapter string, page int) string {
+func fitPageName(title, chapter string, join func(title, chapter string) string) string {
 	fits := func(name string) bool {
 		return utf8.RuneCountInString(name) <= 80 && len(name) <= safeNameBytes
 	}
 	// Cap the inputs before shortening the combined name. A piece longer than the whole filename budget cannot fit,
 	// and bounding each input keeps the rune-by-rune loop from growing quadratically with arbitrarily long server titles.
 	title, chapter = clipName(title), clipName(chapter)
-	name := m.ReaderSaveName(title, chapter, page)
+	name := join(title, chapter)
 	for !fits(name) && (title != "" || chapter != "") {
 		part := &title
 		if len(chapter) > len(title) {
@@ -239,7 +247,7 @@ func savePageName(m locales.Messages, title, chapter string, page int) string {
 		}
 		_, size := utf8.DecodeLastRuneInString(*part)
 		*part = (*part)[:len(*part)-size]
-		name = m.ReaderSaveName(title, chapter, page)
+		name = join(title, chapter)
 	}
 	return name
 }

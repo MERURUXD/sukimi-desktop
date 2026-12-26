@@ -257,6 +257,11 @@ func (a *app) historyView() {
 			touch() // Show the loading state immediately.
 		}
 		a.openBookmarkPage(false)
+		if p := h.marks.pick; p != nil && p.stage == pickLoading {
+			if a.pickLoadedBookmarks(h); p.stage != pickLoading {
+				touch()
+			}
+		}
 	})
 	a.bookmarkZoomView(h)
 	c := ui.Current()

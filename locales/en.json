@@ -4714,5 +4714,128 @@
       }
     }
   },
-  "galleryRemoved": "Removed bookmark on page {page, number, ::group-off}"
+  "galleryRemoved": "Removed bookmark on page {page, number, ::group-off}",
+  "@gallerySelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gallerySelected": "{count, plural, one {# page selected} other {# pages selected}}",
+  "galleryLoadingRest": "Loading the rest…",
+  "galleryExport": "Export…",
+  "galleryExportPage": "Export image…",
+  "galleryRemove": "Remove bookmarks",
+  "galleryRemoveNote": "Also deletes saved originals",
+  "@galleryRemoveConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemoveConfirm": "{count, plural, one {Remove # bookmark} other {Remove # bookmarks}}",
+  "@galleryRemoving": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemoving": "{count, plural, one {Removing # bookmark…} other {Removing # bookmarks…}}",
+  "@galleryRemovedPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemovedPages": "{count, plural, one {Removed # bookmark} other {Removed # bookmarks}}",
+  "@galleryRemovePartly": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemovePartly": "Removed {done, number, ::group-off}. {failed, number, ::group-off} could not be removed",
+  "@galleryRemoveNone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemoveNone": "{count, plural, one {# bookmark could not be removed} other {# bookmarks could not be removed}}",
+  "galleryExportFolder": "Choose where to export",
+  "@galleryExporting": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExporting": "Exporting {done, number, ::group-off} of {total, number, ::group-off}",
+  "galleryExportStop": "Stop",
+  "@galleryExported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExported": "{count, plural, one {Exported # image} other {Exported # images}}",
+  "@galleryExportPartly": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportPartly": "Exported {done, number, ::group-off}. {count, plural, one {# page is unavailable} other {# pages are unavailable}}",
+  "@galleryExportMissed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportMissed": "{count, plural, one {# page is unavailable} other {# pages are unavailable}}",
+  "@galleryExportStopped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportStopped": "{count, plural, one {Stopped after # image} other {Stopped after # images}}",
+  "galleryExportFolderFailed": "This folder is not writable",
+  "galleryExportOtherFolder": "Choose another folder",
+  "@gallerySpreadName": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "chapter": {
+        "type": "String"
+      },
+      "first": {
+        "type": "int"
+      },
+      "last": {
+        "type": "int"
+      }
+    }
+  },
+  "gallerySpreadName": "{title} {chapter} pages {first, number, ::group-off}–{last, number, ::group-off}"
 }

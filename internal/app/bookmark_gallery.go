@@ -1376,6 +1376,9 @@ func (a *app) pruneRemovedBookmarks(mangaID, chapterID int, pages []int) {
 		return rm
 	})
 	g.rev++
+	if a.bookmarksShown() && !a.reduceMotion {
+		a.history.marks.closeUp = a.now.Add(sideFold.Duration)
+	}
 	if g.state == bookmarkGalleryReady && len(g.raw) == 0 && !g.hasMore {
 		g.state = bookmarkGalleryEmpty
 	}
