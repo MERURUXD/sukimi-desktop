@@ -22,6 +22,17 @@ func homeEditHarness(t *testing.T) *harness {
 	return h
 }
 
+// untilHomeEditCards waits for the cards that tests measure before edit mode. Week Updates and Reading Statistics load
+// independently and take no slot outside edit mode until ready, so Haven't read in a while alone may still be in the
+// Reading Statistics cell.
+func (h *harness) untilHomeEditCards() {
+	h.t.Helper()
+	h.until("Home cards", func() bool {
+		return h.weekLoaded() && h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale())) &&
+			h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
+	})
+}
+
 func (h *harness) enterHomeEdit() {
 	h.t.Helper()
 	h.until("Home", func() bool {
@@ -196,12 +207,7 @@ func TestHomeEditJigglesWithMotion(t *testing.T) {
 	h := homeEditHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.connect()
-	// Week Updates and Reading Statistics load independently and do not occupy slots outside edit mode until ready.
-	// Wait for both or the resting position may be missing or later shifted by Week Updates.
-	h.until("Home", func() bool {
-		return h.weekLoaded() && h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale())) &&
-			h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
-	})
+	h.untilHomeEditCards()
 	h.settle()
 	still, ok := h.tt.Find(zh.HomeModuleStats())
 	if !ok {
@@ -278,9 +284,7 @@ func TestHomeLongPressLiftsCard(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
-	h.until("Home", func() bool {
-		return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale()))
-	})
+	h.untilHomeEditCards()
 	before := h.homeOrder()
 	// Press the title; covers and buttons inside the card can handle their own presses.
 	head, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStale()))
@@ -440,13 +444,34 @@ func TestHomeEditShots(t *testing.T) {
 	}
 }
 
+// Reading Statistics can arrive after its neighbor is drawn. The neighbor uses the free cell until then and yields it afterward.
+func TestHomeLateStatsTakesItsCell(t *testing.T) {
+	h := homeEditHarness(t)
+	release := h.fake.Hold("ReadStats")
+	defer release()
+	h.connect()
+	h.until("Home without Reading stats", func() bool {
+		return h.weekLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale()))
+	})
+	if h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats())) {
+		t.Fatal("Reading stats was drawn before its history arrived")
+	}
+	early, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStale()))
+	release()
+	h.untilHomeEditCards()
+	h.settle()
+	stats, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStats()))
+	stale, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStale()))
+	if stats.X != early.X || stats.Y != early.Y || stale.Y != stats.Y || stale.X <= stats.X {
+		t.Errorf("Reading stats did not take its cell back: early stale %+v, stats %+v, stale %+v", early, stats, stale)
+	}
+}
+
 func TestHomeEditMovesResizesAndPersists(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
-	h.until("Home", func() bool {
-		return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale()))
-	})
+	h.untilHomeEditCards()
 	stale, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStale()))
 	stats, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStats()))
 	if stale.Y != stats.Y || stale.X <= stats.X {
