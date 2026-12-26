@@ -115,7 +115,7 @@ func TestTrackerErrorsLocaleRoundTrip(t *testing.T) {
 		}
 		return data
 	})
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.a.searchTracker(1, 1, "星")
 	mt := h.a.mangaTracking(1)
 	h.until("tracking record and search requests complete", func() bool { return !mt.loading && !mt.searches[1].loading })

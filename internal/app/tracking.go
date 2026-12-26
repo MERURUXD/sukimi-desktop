@@ -167,7 +167,6 @@ func (a *app) evictTracking(keep int) {
 		if victim == nil {
 			return
 		}
-		victim.cancelRequests()
 		delete(t.mangas, victimID)
 	}
 }

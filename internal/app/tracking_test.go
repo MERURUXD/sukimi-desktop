@@ -131,7 +131,7 @@ func TestTrackingManualQueuePreservesIntentAndAutoNeverRewinds(t *testing.T) {
 func TestTrackingBindUsesServerSearchAndChineseFallback(t *testing.T) {
 	h := trackingHarness(t)
 	h.fake.SetTracks(nil)
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("clear links", func() bool { return !h.a.mangaTracking(1).loading })
 	h.fake.SetTrackSearch(1, "中文星海", []apitest.TrackSearch{{ID: 7, RemoteID: "9007199254740993", Title: "虚构星海"}})
 	h.a.bindTrack(1, 1, "9007199254740993", []string{"原名", " 原名 ", "中文星海"}, nil)
@@ -294,7 +294,7 @@ func TestTrackingQueriesCannotOverwriteWritesOrLatestSearch(t *testing.T) {
 	h := trackingHarness(t)
 	applied := countPostedResults(h)
 	ready, release := gateDownloadResponse(t, h, "MangaTracks")
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	waitGatedResponse(t, ready)
 	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(5.0)})
 	waitTracking(h)
@@ -346,7 +346,7 @@ func TestTrackingExpiredLoginPreservesReadableBindings(t *testing.T) {
 	other.IsLoggedIn = false
 	h.fake.SetTrackers([]apitest.Tracker{tracker, other})
 	h.a.loadTrackers()
-	h.a.loadMangaTracks(1)
+	h.a.reloadMangaTracks(1)
 	h.until("Bindings for an expired service still readable", func() bool { return !h.a.tracking.loading && !h.a.mangaTracking(1).loading })
 	h.a.updateTrack(1, 11, trackPatch{status: new(2)})
 	h.a.fetchTrack(1, 11)
@@ -449,7 +449,7 @@ func TestTrackingMalformedResponsesPreserveCacheAndNeverReplayWrites(t *testing.
 					t.Fatal("A malformed response cleared the tracker list")
 				}
 			case "MangaTracks":
-				h.a.loadMangaTracks(1)
+				h.a.reloadMangaTracks(1)
 				h.until("invalid record response", func() bool { return !h.a.mangaTracking(1).loading })
 				if len(h.a.mangaTracking(1).records) != 2 || h.a.mangaTracking(1).message.text(zh) == "" {
 					t.Fatal("A malformed response cleared linked records")
