@@ -399,6 +399,292 @@ func TestDetailAndWorkKeyedDynamicOnIsolatesTouchAndUpdatesOnChange(t *testing.T
 	_ = marks.TagEdit{}
 }
 
+func TestDetailPickBarExtraUnreadsRebuildsAndConfirms(t *testing.T) {
+	h, d, now := openTestDetail(t, 4)
+	h.tt.Resize(1280, 800)
+	h.tt.SetDark(true)
+
+	// Set up a unified multi-source detail where chapter 1 is read on d, and another member initially has no chapters loaded.
+	d.chapters = []chapter{
+		{id: 101, order: 1, name: "第 1 话", number: 1, read: true, lastReadAt: now.Unix()},
+		{id: 102, order: 2, name: "第 2 话", number: 2, read: true, lastReadAt: now.Unix()},
+	}
+	other := &detail{
+		m: &manga{id: 902, title: d.m.title, source: "2", sourceName: "虚构图源乙"},
+	}
+	w := &workDetail{
+		supported: true,
+		checked:   true,
+		work:      backend.Work{ID: 77, PrimaryMangaID: d.m.id, MangaIDs: []int{d.m.id, 902}},
+		members: []backend.Manga{
+			{ID: d.m.id, Title: d.m.title, SourceID: "1", SourceName: "虚构图源甲", Chapters: 2},
+			{ID: 902, Title: d.m.title, SourceID: "2", SourceName: "虚构图源乙", Chapters: 1},
+		},
+		others: map[int]*detail{902: other},
+	}
+	act(func() {
+		d.work = w
+		d.togglePicking()
+		d.picked[101] = true
+	})()
+	h.settle()
+
+	kBefore := h.a.chapterPickBarKey(d, 1280, "zh-Hans")
+	if kBefore.extraUnreads {
+		t.Fatalf("expected extraUnreads=false before second member chapter loads")
+	}
+
+	// Simulate second member loading a matching read version of chapter 1 while pick bar is open.
+	act(func() {
+		other.chapters = []chapter{
+			{id: 201, order: 1, name: "第 1 话", number: 1, read: true, lastReadAt: now.Unix()},
+		}
+		d.view = nil
+	})()
+	h.tt.Frame()
+
+	kAfter := h.a.chapterPickBarKey(d, 1280, "zh-Hans")
+	if !kAfter.extraUnreads {
+		t.Fatalf("expected extraUnreads=true after second member chapter loads")
+	}
+	if kAfter == kBefore {
+		t.Fatalf("chapterPickBarKey did not change when extraUnreads flipped to true")
+	}
+
+	// Clicking mark-unread must trigger the two-step confirmation instead of clearing read flags immediately.
+	if err := h.tt.Click(zh.DetailMarkUnread()); err != nil {
+		t.Fatalf("click mark-unread: %v", err)
+	}
+	h.tt.Frame()
+	if !d.chapters[0].read || !other.chapters[0].read {
+		t.Fatalf("first click on mark-unread skipped confirmation and cleared read state")
+	}
+	if len(d.unreadArm) != 2 {
+		t.Fatalf("expected unreadArm to hold 2 versions after first click, got %v", d.unreadArm)
+	}
+	if _, ok := h.tt.Find(zh.DetailConfirmMarkUnread()); !ok {
+		t.Errorf("expected mark-unread button to switch to confirmation label %q", zh.DetailConfirmMarkUnread())
+	}
+}
+
+func TestWorkSourcesViewUpdatesOnTitleChange(t *testing.T) {
+	h, d, _ := openTestDetail(t, 4)
+	h.tt.Resize(1280, 800)
+	h.tt.SetDark(true)
+
+	// Candidate shares the same Simplified/Traditional normalized titleKey, but differs in plainTitleKey -> shows variant badge.
+	d.m.title = "虚构作品"
+	cand := &manga{id: 950, title: "虛構作品", source: "2", sourceName: "虚构图源乙", total: 10}
+	w := &workDetail{
+		supported: true,
+		checked:   true,
+		open:      true,
+		mode:      workSheetSources,
+		work:      backend.Work{ID: 77, PrimaryMangaID: d.m.id, MangaIDs: []int{d.m.id}},
+		members: []backend.Manga{
+			{ID: d.m.id, Title: "固定成员标题", SourceID: "1", SourceName: "虚构图源甲", Chapters: 4},
+		},
+	}
+	act(func() { h.a.detail = nil })()
+	h.tt.Frame()
+	act(func() {
+		h.a.mangas = append(h.a.mangas, cand)
+		d.work = w
+		h.a.detail = d
+	})()
+	h.settle()
+
+	if !h.tt.HasText(zh.WorkVariantTitle()) {
+		t.Fatalf("expected %q badge when d.m.title differs from candidate title", zh.WorkVariantTitle())
+	}
+
+	// Updating d.m.title to match candidate's exact title must refresh workSourcesView and clear the variant badge.
+	act(func() {
+		d.m.title = cand.title
+	})()
+	h.tt.Frame()
+	if h.tt.HasText(zh.WorkVariantTitle()) {
+		t.Errorf("workSourcesView did not refresh after d.m.title changed to match candidate")
+	}
+}
+
+func TestTagRowDistinguishesNulAndGrouping(t *testing.T) {
+	h, d, _ := openTestDetail(t, 4)
+	h.tt.Resize(1280, 800)
+	h.tt.SetDark(true)
+
+	act(func() { d.genres = []string{"a\x00b"} })()
+	h.settle()
+	if _, ok := h.tt.Find(zh.DetailTagSearch("a\x00b")); !ok {
+		t.Fatalf("expected initial tag containing NUL byte")
+	}
+
+	// ["a", "b"] would collide with ["a\x00b"] under strings.Join(..., "\x00").
+	act(func() { d.genres = []string{"a", "b"} })()
+	h.tt.Frame()
+	if _, ok := h.tt.Find(zh.DetailTagSearch("a")); !ok {
+		t.Errorf("tagRow did not rebuild for [\"a\", \"b\"]: missing tag \"a\"")
+	}
+	if _, ok := h.tt.Find(zh.DetailTagSearch("b")); !ok {
+		t.Errorf("tagRow did not rebuild for [\"a\", \"b\"]: missing tag \"b\"")
+	}
+	if _, ok := h.tt.Find(zh.DetailTagSearch("a\x00b")); ok {
+		t.Errorf("tagRow still rendered stale tag \"a\\x00b\"")
+	}
+
+	// Same count (2) but different NUL boundary grouping.
+	act(func() { d.genres = []string{"a\x00", "b"} })()
+	h.tt.Frame()
+	if _, ok := h.tt.Find(zh.DetailTagSearch("a\x00")); !ok {
+		t.Errorf("tagRow did not rebuild for [\"a\\x00\", \"b\"]")
+	}
+	act(func() { d.genres = []string{"a", "\x00b"} })()
+	h.tt.Frame()
+	if _, ok := h.tt.Find(zh.DetailTagSearch("\x00b")); !ok {
+		t.Errorf("tagRow did not rebuild for [\"a\", \"\\x00b\"]")
+	}
+}
+
+func TestDetailAndWorkKeyedDynamicOnUpdatesOnLocaleSwitch(t *testing.T) {
+	h, d, _ := openTestDetail(t, 20)
+	h.tt.Resize(1280, 800)
+	h.tt.SetDark(true)
+	seedDetailBackdropCover(d)
+	for i := range d.chapters {
+		d.chapters[i].read = false
+		d.chapters[i].lastPage = 0
+		d.chapters[i].lastReadAt = 0
+	}
+	d.lastRead = 0
+	d.genres = []string{"动作"}
+	act(func() {
+		d.filter = 3 // empty bookmarks state for chapterHeadStatusKey
+		d.togglePicking()
+		d.picked[d.chapters[0].id] = true
+	})()
+	h.settle()
+
+	en := locales.In("en")
+	ch0Name := d.chapters[0].name
+
+	// Verify initial zh-Hans labels before switching locale in-place.
+	if _, ok := h.tt.Find(zh.DetailTagSearch("动作")); !ok {
+		t.Fatalf("expected initial zh tag label")
+	}
+	if !h.tt.HasText(zh.DetailNoChapterBookmarks()) {
+		t.Fatalf("expected initial zh chapterHead empty label")
+	}
+	if !h.tt.HasText(zh.DetailMarkRead()) {
+		t.Fatalf("expected initial zh chapterPickBar label")
+	}
+	if _, ok := h.tt.Find(detailReadButtonLabel(zh, zh.DetailReadStart(), ch0Name)); !ok {
+		t.Fatalf("expected initial zh hero read button label")
+	}
+
+	// Switch locale to English while detail page, tagRow, chapterHead, and chapterPickBar remain mounted.
+	h.tt.SetLocale("en")
+	h.tt.Frame()
+	if _, ok := h.tt.Find(en.DetailTagSearch("动作")); !ok {
+		t.Errorf("tagRow did not update accessible label on locale switch to en")
+	}
+	if !h.tt.HasText(en.DetailNoChapterBookmarks()) {
+		t.Errorf("chapterHead empty state did not update on locale switch to en")
+	}
+	if !h.tt.HasText(en.DetailMarkRead()) {
+		t.Errorf("chapterPickBar did not update on locale switch to en")
+	}
+	if _, ok := h.tt.Find(detailReadButtonLabel(en, en.DetailReadStart(), ch0Name)); !ok {
+		t.Errorf("hero read button did not update on locale switch to en")
+	}
+
+	// Scroll past backdrop to verify detailBarPill read button also updates on locale switch back to zh-Hans.
+	act(func() {
+		d.togglePicking()
+		d.filter = 0
+	})()
+	h.settle()
+	d.list.state().ScrollTo(0, flowH+140)
+	h.settle()
+	if _, ok := h.tt.Find(detailReadButtonLabel(en, en.DetailReadStart(), ch0Name)); !ok {
+		t.Fatalf("expected en detailBarPill read button when scrolled")
+	}
+	h.tt.SetLocale("zh-Hans")
+	h.tt.Frame()
+	if _, ok := h.tt.Find(detailReadButtonLabel(zh, zh.DetailReadStart(), ch0Name)); !ok {
+		t.Errorf("detailBarPill read button did not update on locale switch to zh-Hans")
+	}
+
+	// Mount workDetailSheet in zh-Hans and test live locale switching across workSourcesView, workPickView, workActivityView.
+	w := &workDetail{
+		supported:         true,
+		checked:           true,
+		activitySupported: true,
+		open:              true,
+		mode:              workSheetSources,
+		work:              backend.Work{ID: 77, PrimaryMangaID: d.m.id, MangaIDs: []int{d.m.id, 902}},
+		members: []backend.Manga{
+			{ID: d.m.id, Title: d.m.title, SourceID: "1", SourceName: "虚构图源甲", Chapters: 20},
+			{ID: 902, Title: "", SourceID: "2", SourceName: "虚构图源乙"},
+		},
+	}
+	act(func() { h.a.detail = nil })()
+	h.tt.Frame()
+	act(func() {
+		d.work = w
+		h.a.detail = d
+	})()
+	h.settle()
+
+	if !h.tt.HasText(zh.WorkSourcesCount(2)) {
+		t.Fatalf("expected initial zh workSourcesView count")
+	}
+	h.tt.SetLocale("en")
+	h.tt.Frame()
+	if !h.tt.HasText(en.WorkSourcesCount(2)) {
+		t.Errorf("workSourcesView did not update on locale switch to en")
+	}
+
+	// workPickView: test both actionErr and missing-title member row across locale switch.
+	act(func() {
+		w.mode = workSheetChooseRead
+		w.actionErr = locales.Messages.WorkSelectedReadUnavailable
+	})()
+	h.settle()
+	if !h.tt.HasText(en.WorkSelectedReadUnavailable()) || !h.tt.HasText(en.WorkMissingSource("902")) {
+		t.Fatalf("expected en workPickView error and missing source text")
+	}
+	h.tt.SetLocale("zh-Hans")
+	h.tt.Frame()
+	if !h.tt.HasText(zh.WorkSelectedReadUnavailable()) {
+		t.Errorf("workPickView actionErr did not update on locale switch to zh-Hans")
+	}
+	if !h.tt.HasText(zh.WorkMissingSource("902")) {
+		t.Errorf("workPickView member list did not update on locale switch to zh-Hans")
+	}
+
+	// workActivityView: test empty history & stats across locale switch.
+	act(func() {
+		w.mode = workSheetActivity
+		w.activity = &workActivity{
+			workID: 77,
+			loaded: true,
+			stats:  backend.WorkReadingSummary{ChaptersRead: 3, Sessions: 1, Duration: 5 * time.Minute},
+		}
+	})()
+	h.settle()
+	if !h.tt.HasText(zh.WorkNoHistory()) {
+		t.Fatalf("expected zh WorkNoHistory() before locale switch")
+	}
+	h.tt.SetLocale("en")
+	h.tt.Frame()
+	if !h.tt.HasText(en.WorkNoHistory()) {
+		t.Errorf("workActivityView did not update WorkNoHistory() on locale switch to en")
+	}
+	if !h.tt.HasText(en.WorkActivityTime(workDuration(5 * time.Minute))) {
+		t.Errorf("workActivityView did not update stats on locale switch to en")
+	}
+}
+
 func TestDetailScrollOffscreenBench(t *testing.T) {
 	heavyTest(t)
 	const (

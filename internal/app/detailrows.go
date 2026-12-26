@@ -309,6 +309,7 @@ func (a *app) chapterHead(d *detail) {
 		}).Style(style.Padding(0, 0, 12, 12))
 	})
 	type chapterHeadStatusKey struct {
+		locale      string
 		failedCount int
 		hasLines    bool
 		waitProblem string
@@ -319,8 +320,11 @@ func (a *app) chapterHead(d *detail) {
 		filter      int
 	}
 	ui.DynamicOn(live(func() chapterHeadStatusKey {
+		loc := c.Locale()
+		msg := locales.In(loc)
 		v := a.chapterView(d)
 		k := chapterHeadStatusKey{
+			locale:      loc,
 			failedCount: len(v.failed),
 			hasLines:    len(v.lines) > 0,
 		}
@@ -328,7 +332,7 @@ func (a *app) chapterHead(d *detail) {
 			return k
 		}
 		if v.waiting != nil && v.waiting.err != nil && !v.waiting.refreshing {
-			k.waitProblem = v.waiting.err(m)
+			k.waitProblem = v.waiting.err(msg)
 			k.waitIsSelf = v.waiting == d
 			return k
 		}
@@ -341,8 +345,9 @@ func (a *app) chapterHead(d *detail) {
 		k.filter = d.filter
 		return k
 	}), func(k chapterHeadStatusKey) {
+		msg := locales.In(k.locale)
 		if k.failedCount > 0 {
-			pageProblem(m.DetailMembersFailed(k.failedCount), act(func() { a.loadMembers(d) })).Style(style.Margin(0, 0, 12, 12))
+			pageProblem(msg.DetailMembersFailed(k.failedCount), act(func() { a.loadMembers(d) })).Style(style.Margin(0, 0, 12, 12))
 		}
 		if k.hasLines {
 			return
@@ -361,7 +366,7 @@ func (a *app) chapterHead(d *detail) {
 			})
 			return
 		case k.loading:
-			ui.Box().Style(style.Padding(20, 12)).Children(func() { spinner().Label(m.CommonLoading()) })
+			ui.Box().Style(style.Padding(20, 12)).Children(func() { spinner().Label(msg.CommonLoading()) })
 			return
 		}
 		var empty string
@@ -370,15 +375,15 @@ func (a *app) chapterHead(d *detail) {
 			// Loaded members have no chapters, but some members are still unaccounted for. Suppress the global no-chapters message.
 			return
 		case k.total == 0:
-			empty = m.DetailNoChapters()
+			empty = msg.DetailNoChapters()
 		case k.filter == 1:
-			empty = m.DetailAllRead()
+			empty = msg.DetailAllRead()
 		case k.filter == 2:
-			empty = m.DetailNoDownloadedChapters()
+			empty = msg.DetailNoDownloadedChapters()
 		case k.filter == 3:
-			empty = m.DetailNoChapterBookmarks()
+			empty = msg.DetailNoChapterBookmarks()
 		default:
-			empty = m.DetailNoChapters()
+			empty = msg.DetailNoChapters()
 		}
 		ui.Text(empty).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(20, 12))
 	})

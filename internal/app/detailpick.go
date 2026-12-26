@@ -225,6 +225,7 @@ func (a *app) keepItems(d *detail, s lineScope, m locales.Messages) []menuItem {
 }
 
 type chapterPickBarKey struct {
+	locale               string
 	width                int
 	unified              bool
 	pickedCount          int
@@ -233,6 +234,8 @@ type chapterPickBarKey struct {
 	deleteLocal          bool
 	deleteLocalConfirmed bool
 	allBookmarked        bool
+	anyOfflineWait       bool
+	extraUnreads         bool
 	unreadArmed          bool
 	downloadBusy         bool
 	bookmarkPending      bool
@@ -252,7 +255,7 @@ func mixHashIntSlice(h uint64, ids []int) uint64 {
 	return h
 }
 
-func (a *app) chapterPickBarKey(d *detail, w float32) chapterPickBarKey {
+func (a *app) chapterPickBarKey(d *detail, w float32, locale string) chapterPickBarKey {
 	v := a.chapterView(d)
 	lines := v.chapterLines()
 	var picked []*chapterLine
@@ -278,6 +281,7 @@ func (a *app) chapterPickBarKey(d *detail, w float32) chapterPickBarKey {
 	h = mixHashIntSlice(h, s.bookmark)
 	h = mixHashIntSlice(h, s.unbookmark)
 	return chapterPickBarKey{
+		locale:               locale,
 		width:                int(w + 0.5),
 		unified:              v.mode == listUnified,
 		pickedCount:          len(picked),
@@ -286,6 +290,8 @@ func (a *app) chapterPickBarKey(d *detail, w float32) chapterPickBarKey {
 		deleteLocal:          s.allStored,
 		deleteLocalConfirmed: s.allStored && a.offlineDeleteConfirmed(s.stored),
 		allBookmarked:        s.allBookmarked,
+		anyOfflineWait:       s.anyOfflineWait,
+		extraUnreads:         s.extraUnreads,
 		unreadArmed:          d.unreadArmed(s.unread, a),
 		downloadBusy:         a.downloadBusy(),
 		bookmarkPending:      a.bookmarkIDsPending(append(slices.Clone(s.bookmark), s.unbookmark...)),

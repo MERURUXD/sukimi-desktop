@@ -234,6 +234,7 @@ type replacedUploads struct {
 }
 
 type detailReadBtnKey struct {
+	locale     string
 	kind       uint8 // 0=none, 1=workRead, 2=workRetry, 3=chapter
 	chapterIdx int
 	chapterID  int
@@ -243,8 +244,9 @@ type detailReadBtnKey struct {
 	on         style.Color
 }
 
-func (a *app) detailReadBtnKey(d *detail, m locales.Messages, t *ui.Theme) detailReadBtnKey {
-	var k detailReadBtnKey
+func (a *app) detailReadBtnKey(d *detail, locale string, t *ui.Theme) detailReadBtnKey {
+	m := locales.In(locale)
+	k := detailReadBtnKey{locale: locale}
 	if w := d.work; w != nil {
 		if w.work.ID != 0 {
 			k.kind, k.verb = 1, m.CommonContinueReading()
@@ -634,7 +636,7 @@ func (a *app) detailView() {
 		a.detailList(d)
 		ui.Show(live(func() bool { return d.picking }), func() {
 			ui.DynamicOn(live(func() chapterPickBarKey {
-				return a.chapterPickBarKey(d, boxSize.Get().Width)
+				return a.chapterPickBarKey(d, boxSize.Get().Width, c.Locale())
 			}), func(k chapterPickBarKey) {
 				a.chapterPickBar(d, float32(k.width))
 			})
@@ -749,10 +751,11 @@ func (a *app) detailBarPill(d *detail, t *ui.Theme) {
 				})
 			})
 			ui.Text(live(func() string { return d.name() })).PassThrough(true).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(detailBarTitleW), style.Margin(0, 6, 0, 0))
-			ui.DynamicOn(live(func() detailReadBtnKey { return a.detailReadBtnKey(d, m, t) }), func(k detailReadBtnKey) {
+			ui.DynamicOn(live(func() detailReadBtnKey { return a.detailReadBtnKey(d, c.Locale(), t) }), func(k detailReadBtnKey) {
 				if click := a.detailReadClick(d, k, entryBar); click != nil {
+					msg := locales.In(k.locale)
 					readHov := ui.NewSignal(false)
-					read := ui.ButtonBase().Label(detailReadButtonLabel(m, k.verb, k.chapter)).Style(style.Height(barBtn), style.Padding(0, 16), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center))
+					read := ui.ButtonBase().Label(detailReadButtonLabel(msg, k.verb, k.chapter)).Style(style.Height(barBtn), style.Padding(0, 16), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center))
 					hidden := func() bool { return d.dockReadProgress() == 0 }
 					read.IgnoreInput(hidden).AccessHidden(hidden).Style(ui.LiveOpacity(d.dockReadProgress))
 					read.OnHover(readHov.Set)
@@ -1040,11 +1043,12 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 		return a.heroLayout(d, m, w-read)
 	})
 	actions.Children(func() {
-		ui.DynamicOn(live(func() detailReadBtnKey { return a.detailReadBtnKey(d, m, t) }), func(k detailReadBtnKey) {
+		ui.DynamicOn(live(func() detailReadBtnKey { return a.detailReadBtnKey(d, c.Locale(), t) }), func(k detailReadBtnKey) {
 			if click := a.detailReadClick(d, k, entryHero); click != nil {
+				msg := locales.In(k.locale)
 				readHov := ui.NewSignal(false)
 				minW := heroReadWidth(k.verb)
-				read := ui.ButtonBase().Key("detail-read").Label(detailReadButtonLabel(m, k.verb, k.chapter)).Style(
+				read := ui.ButtonBase().Key("detail-read").Label(detailReadButtonLabel(msg, k.verb, k.chapter)).Style(
 					style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Align(style.Center),
 					style.Overflow(style.Clip), style.Shrink(1),
 					style.MinWidth(func() float32 {
@@ -1054,7 +1058,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 						}
 						// Past the last fold, clip the verb rather than push "more" out of the row.
 						lay := layout()
-						return min(minW, max(w-a.heroSideWidth(d, m, lay)-a.heroSideGrowth(d, m, lay), 0))
+						return min(minW, max(w-a.heroSideWidth(d, msg, lay)-a.heroSideGrowth(d, msg, lay), 0))
 					}),
 				)
 				read.OnHover(readHov.Set)
@@ -1066,7 +1070,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 						baseNeed := heroReadWidth(k.verb) + 8 + min(shapeText(k.chapter, style.FontSize(fontBody), 0).Width, heroChapterMin)
 						ui.Show(live(func() bool {
 							w := actionsSize.Get().Width
-							return w <= 0 || w >= baseNeed+a.heroSideWidth(d, m, heroUnfolded)
+							return w <= 0 || w >= baseNeed+a.heroSideWidth(d, msg, heroUnfolded)
 						}), func() {
 							ui.Text(k.chapter).Style(style.FontSize(fontBody), style.TextColor(k.on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220), style.MinWidth(0), style.Shrink(1))
 						})
