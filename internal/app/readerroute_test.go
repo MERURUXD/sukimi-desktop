@@ -1067,8 +1067,82 @@ func TestReaderRoutePastEndExtrasEdgeCases(t *testing.T) {
 			t.Fatalf("no-extras completion screen unexpectedly showed extras prompt; texts=%q", u.tt.Texts())
 		}
 	})
+}
 
-	t.Run("swipe-preview-finish-syncs-hint-extras", func(t *testing.T) {
+// Trackpad swipe and keyboard page turns into the completion screen must stay consistent:
+// entering-chapter extras from before the final chapter must not leak onto the completion screen,
+// while trailing extras after the final chapter must appear for both interactions.
+func TestReaderRoutePastEndSwipeKeyboardConsistency(t *testing.T) {
+	t.Run("entering-extras-without-trailing", func(t *testing.T) {
+		// Source B has an extra between Chapter 2 and Chapter 3, but no trailing extra after Chapter 3.
+		u := routeHarness(t, bamboo("第1话", "第2话", "第3话"), paper("第 1 话", "第 2 话", "番外 夏日祭", "第 3 话"))
+		u.readAt(0, "第2话")
+		u.click(zh.ReaderNextChapter())
+		u.until("entered Chapter 3 with entering-chapter extra hint", func() bool {
+			return u.reading(0, "第3话", 1) && len(u.a.reader.shownHint().extras) == 1
+		})
+		for range routePages - 1 {
+			u.tt.Key(0, ui.KeyPageDown)
+			u.tt.Frame()
+		}
+		u.until("on last page of Chapter 3 with end confirmed", func() bool {
+			r := u.a.reader
+			if r == nil || len(r.path) == 0 {
+				return false
+			}
+			last := r.path[len(r.path)-1]
+			return u.reading(0, "第3话", routePages) && u.a.endState(last) == endKnown
+		})
+
+		// Trackpad swipe forward renders preview then commits completion; neither should show extras.
+		setPrefs(u.tt, ui.Preferences{TextScale: 1})
+		dx := float32(u.a.reader.nextSide(false)) * 500
+		u.fingers(dx, 0, 5)
+		preview := u.a.reader.swipe.preview
+		if preview == nil {
+			t.Fatal("expected swipe preview on last page")
+		}
+		if len(preview.extras) != 0 {
+			t.Fatalf("swipe preview.extras = %d, want 0", len(preview.extras))
+		}
+		u.lift()
+		u.tt.Advance(swipeSettle + 50*time.Millisecond)
+		u.tt.Frame()
+		u.until("trackpad swipe opens completion screen", func() bool { return u.a.reader.end != nil })
+		if u.a.reader.end != preview {
+			t.Fatal("trackpad swipe did not reuse preview readerEnd")
+		}
+		if len(u.a.reader.end.extras) != 0 {
+			t.Fatalf("trackpad swipe end.extras = %d, want 0", len(u.a.reader.end.extras))
+		}
+		if u.tt.HasText(zh.ReaderRouteExtras()) {
+			t.Fatalf("trackpad swipe completion screen unexpectedly showed extras prompt; texts=%q", u.tt.Texts())
+		}
+		if _, ok := u.tt.Find(zh.ReaderRouteExtrasOpen()); ok {
+			t.Fatal("trackpad swipe completion screen unexpectedly showed extras button")
+		}
+
+		// Return to last page (entering extra hint remains intact), then enter completion via keyboard.
+		u.tt.Key(0, ui.KeyPageUp)
+		u.tt.Frame()
+		u.until("returned to last page with entering extra hint intact", func() bool {
+			return u.a.reader.end == nil && u.reading(0, "第3话", routePages) && len(u.a.reader.shownHint().extras) == 1
+		})
+		u.tt.Key(0, ui.KeyPageDown)
+		u.tt.Frame()
+		u.until("keyboard turn opens completion screen", func() bool { return u.a.reader.end != nil })
+		if len(u.a.reader.end.extras) != 0 {
+			t.Fatalf("keyboard end.extras = %d, want 0", len(u.a.reader.end.extras))
+		}
+		if u.tt.HasText(zh.ReaderRouteExtras()) {
+			t.Fatalf("keyboard completion screen unexpectedly showed extras prompt; texts=%q", u.tt.Texts())
+		}
+		if _, ok := u.tt.Find(zh.ReaderRouteExtrasOpen()); ok {
+			t.Fatal("keyboard completion screen unexpectedly showed extras button")
+		}
+	})
+
+	t.Run("swipe-and-keyboard-both-show-trailing-extras", func(t *testing.T) {
 		u := routeHarness(t, bamboo("第1话", "第2话"), paper("第 1 话", "第 2 话", "番外 后日谈"))
 		u.readAt(0, "第2话")
 		for range routePages - 1 {
@@ -1084,30 +1158,46 @@ func TestReaderRoutePastEndExtrasEdgeCases(t *testing.T) {
 			return u.reading(0, "第2话", routePages) && u.a.endState(last) == endKnown
 		})
 
-		// Simulate trackpad swipe locking a completion preview and finishing directly without calling pastEnd.
-		act(func() {
+		// Trackpad swipe forward renders preview with trailing extras and commits completion.
+		setPrefs(u.tt, ui.Preferences{TextScale: 1})
+		dx := float32(u.a.reader.nextSide(false)) * 500
+		u.fingers(dx, 0, 5)
+		preview := u.a.reader.swipe.preview
+		if preview == nil || len(preview.extras) != 1 {
+			t.Fatalf("swipe preview.extras = %v, want 1 extra", preview)
+		}
+		if !u.tt.HasText(zh.ReaderRouteExtras()) {
+			t.Fatalf("swipe preview missing extras prompt %q; texts=%q", zh.ReaderRouteExtras(), u.tt.Texts())
+		}
+		u.lift()
+		u.tt.Advance(swipeSettle + 50*time.Millisecond)
+		u.tt.Frame()
+		u.until("trackpad swipe opens completion screen with extras entry", func() bool {
 			r := u.a.reader
-			r.hint = routeHint{}
-			now := time.Now()
-			u.a.swipeScroll(ui.ScrollEvent{Phase: ui.ScrollBegan}, now)
-			u.a.swipeScroll(ui.ScrollEvent{Phase: ui.ScrollMoved, DX: -swipeLock - 4}, now.Add(time.Millisecond))
-			if r.swipe.preview == nil || len(r.swipe.preview.extras) != 1 {
-				t.Fatalf("lockSwipe preview.extras = %v, want 1 extra", r.swipe.preview)
-			}
-			last := r.path[len(r.path)-1]
-			u.a.finish(last)
-		})()
-		u.until("completion screen opens with extras synced to hint", func() bool {
-			r := u.a.reader
-			return r.end != nil && len(r.end.extras) == 1 && len(r.shownHint().extras) == 1
+			return r.end != nil && len(r.end.extras) == 1 && len(r.shownHint().extras) == 1 && u.tt.HasText(zh.ReaderRouteExtras())
 		})
+		if u.a.reader.end != preview {
+			t.Fatal("trackpad swipe did not reuse preview readerEnd")
+		}
+		if _, ok := u.tt.Find(zh.ReaderRouteExtrasOpen()); !ok {
+			t.Fatalf("trackpad swipe completion screen missing extras button %q; texts=%q", zh.ReaderRouteExtrasOpen(), u.tt.Texts())
+		}
 
-		// Turning back with PageUp returns to the last page with shownHint().extras preserved.
+		// Turning back with PageUp preserves shownHint().extras; keyboard turn also shows the extras entry.
 		u.tt.Key(0, ui.KeyPageUp)
 		u.tt.Frame()
 		u.until("returned to last page with swipe extras hint visible", func() bool {
 			return u.a.reader.end == nil && u.reading(0, "第2话", routePages) &&
 				len(u.a.reader.shownHint().extras) == 1 && u.tt.HasText(zh.ReaderRouteExtras())
 		})
+		u.tt.Key(0, ui.KeyPageDown)
+		u.tt.Frame()
+		u.until("keyboard turn opens completion screen with extras entry", func() bool {
+			r := u.a.reader
+			return r.end != nil && len(r.end.extras) == 1 && u.tt.HasText(zh.ReaderRouteExtras())
+		})
+		if _, ok := u.tt.Find(zh.ReaderRouteExtrasOpen()); !ok {
+			t.Fatalf("keyboard completion screen missing extras button %q; texts=%q", zh.ReaderRouteExtrasOpen(), u.tt.Texts())
+		}
 	})
 }

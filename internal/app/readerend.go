@@ -32,6 +32,11 @@ type readerEnd struct {
 	timed bool
 }
 
+// newEnd builds a completion state with extras populated strictly from trailing extras after last.
+func (r *reader) newEnd(last step) *readerEnd {
+	return &readerEnd{last: last, extras: r.onward(last).next.Extras}
+}
+
 // endSummary is computed from current read state. Earlier chapters count as read once their completion writes succeed;
 // the view updates if those writes finish while it is open.
 type endSummary struct {
@@ -218,28 +223,18 @@ func (a *app) reachEnd(last step) {
 // finish opens the completion view and requests a reading-time total for the work or its single source.
 func (a *app) finish(last step) {
 	r := a.reader
-	var extras []workch.Step
-	if r.rt != nil && r.hint.at == last {
-		extras = r.hint.extras
-	}
-	if len(extras) == 0 && r.swipe.preview != nil && r.swipe.preview.last == last {
-		extras = r.swipe.preview.extras
-	}
 	// Strip mode tracks the topmost visible page, which can still be in the preceding chapter when the entire short final chapter is in view.
 	// Move to the last page and settle its progress so the detail view and completion count agree.
 	if r.mode == "strip" && r.here() != last {
 		r.index = len(r.pages) - 1
 		a.readerSettled()
 	}
-	// readerSettled calls followRoute, which may replace r.hint with the transition into last; restore trailing extras after aligning r.here().
-	a.noteExtras(last, extras)
 	e := r.swipe.preview
 	if e == nil || e.last != last {
-		e = &readerEnd{last: last}
+		e = r.newEnd(last)
 	}
-	if h := r.shownHint(); len(h.extras) > 0 {
-		e.extras = h.extras
-	}
+	// readerSettled calls followRoute, which may replace r.hint with the transition into last; preserve trailing extras on r.hint too.
+	a.noteExtras(last, e.extras)
 	r.stopSlide()
 	r.end, r.cross, r.pushed, r.pulled = e, crossing{}, false, false
 	r.pull.Set(0)
@@ -380,9 +375,7 @@ func (a *app) stripPull(ev ui.ScrollEvent, now time.Time) bool {
 	pull, r.pullAt = max(0, pull+ev.DY), now
 	r.pull.Set(pull)
 	if pull >= r.pullFull() {
-		last := r.path[len(r.path)-1]
-		a.noteExtras(last, r.onward(last).next.Extras)
-		a.finish(last)
+		a.finish(r.path[len(r.path)-1])
 	}
 	return true
 }

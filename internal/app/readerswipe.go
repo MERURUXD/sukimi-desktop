@@ -351,8 +351,8 @@ func (a *app) lockSwipe(now time.Time) {
 		r.stopSlide()
 		if r.end == nil && r.seesEnd() {
 			last := r.path[len(r.path)-1]
-			if o := r.onward(last); o.kind == onEnd && a.endState(last) == endKnown {
-				s.preview = &readerEnd{last: last, extras: o.next.Extras}
+			if r.onward(last).kind == onEnd && a.endState(last) == endKnown {
+				s.preview = r.newEnd(last)
 			}
 		}
 		s.kind = swipePage
