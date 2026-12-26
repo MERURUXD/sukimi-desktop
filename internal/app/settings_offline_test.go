@@ -194,7 +194,7 @@ func TestOfflineMoveCrossVolumeConfigNotSavedRollsBackAndRecovers(t *testing.T) 
 	}
 	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
 	runPosts(t, post, "跨卷迁移保存失败后回滚并重开原位置", func() bool {
-		return !a.offlineMoving && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
 	})
 
 	if len(a.toasts) == 0 {
@@ -273,7 +273,9 @@ func TestOfflineMoveCrossVolumeConfigNotSavedMissingSourceKeepsTargetData(t *tes
 		t.Fatal(err)
 	}
 	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
-	runPosts(t, post, "离线目录迁移结果", func() bool { return !a.offlineMoving && a.inflight.Load() == 0 })
+	runPosts(t, post, "离线目录迁移结果", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0
+	})
 
 	if a.offlineRoot != from || a.cfg.OfflineDir != "" {
 		t.Fatalf("location after unsaved move with missing source: root %q, config %q; want root %q, config %q", a.offlineRoot, a.cfg.OfflineDir, from, "")
@@ -370,7 +372,7 @@ func TestOfflineMoveCrossVolumeConfigNotSavedReplacedTargetPreserved(t *testing.
 			}
 			runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
 			runPosts(t, post, "目标被替换后回滚并重开原位置", func() bool {
-				return !a.offlineMoving && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+				return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
 			})
 
 			if removeErr == nil {
@@ -464,7 +466,7 @@ func TestOfflineMoveCrossVolumeConfigNotSavedUnknownOwnershipPreservesTarget(t *
 	}
 	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
 	runPosts(t, post, "归属未知时回滚并保留目标目录", func() bool {
-		return !a.offlineMoving && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
 	})
 
 	if removeCalls.Load() != 0 {
@@ -524,28 +526,23 @@ func TestOfflineMoveCrossVolumeConfigSavedClearsOwnerMarker(t *testing.T) {
 		t.Fatal(err)
 	}
 	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
-	runPosts(t, post, "跨卷迁移保存成功后重开新位置", func() bool {
-		return !a.offlineMoving && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+	runPosts(t, post, "跨卷迁移保存成功后重开新位置并完成旧目录清理", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
 	})
 	select {
 	case <-cleaned:
-	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for source cleanup after successful config save")
+	default:
+		t.Fatal("expected source cleanup to run after successful config save")
 	}
 	if issuedToken == "" {
 		t.Fatal("expected non-empty ownership token from cross-volume move")
 	}
-	// Wait briefly for ClearCopyOwner + os.RemoveAll(src) inside cleanup to finish.
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		_, srcErr := os.Stat(filepath.Join(from, "offline"))
-		verifyErr := offline.VerifyCopyOwner(to, issuedToken)
-		if os.IsNotExist(srcErr) && verifyErr != nil {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+	if _, srcErr := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(srcErr) {
+		t.Fatalf("expected source directory to be removed after successful save, stat err = %v", srcErr)
 	}
-	t.Fatalf("expected source directory and destination ownership marker to be cleared after successful save")
+	if verifyErr := offline.VerifyCopyOwner(to, issuedToken); verifyErr == nil {
+		t.Fatal("expected destination ownership marker to be cleared after successful save")
+	}
 }
 
 // If cleaning up the orphaned destination copy fails (e.g. permission error or file lock), keep memory and mounted store
@@ -589,7 +586,7 @@ func TestOfflineMoveCrossVolumeConfigNotSavedCleanupFailureDegradesSafely(t *tes
 	}
 	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
 	runPosts(t, post, "清理失败后回滚并重开原位置", func() bool {
-		return !a.offlineMoving && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
 	})
 
 	if a.offlineRoot != from || a.cfg.OfflineDir != from {
@@ -788,7 +785,7 @@ func TestOfflineMoveCrossVolumeConfigNotSavedTOCTOUSwapPreservesForeignMarker(t 
 	}
 	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
 	runPosts(t, post, "TOCTOU 替换后回滚并重开原位置", func() bool {
-		return !a.offlineMoving && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
 	})
 
 	if removeErr == nil {
@@ -1039,7 +1036,7 @@ func TestOfflineMoveCrossVolumeNewLocationReadableWhileOldDirRemovalBlocked(t *t
 
 	close(releaseRemoveOld)
 	runPosts(t, post, "旧目录删除完成后释放门控并退出", func() bool {
-		return !a.offlineCleaning && a.inflight.Load() == 0 && quitCalled
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && quitCalled
 	})
 	if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
 		t.Fatalf("old offline directory should be removed after background deletion finishes, stat err = %v", err)
