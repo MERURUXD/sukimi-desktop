@@ -5876,5 +5876,68 @@
       }
     }
   },
-  "serverBackupRepairOtherPlugin": "所选文件是另一个扩展，已安装为 {id}"
+  "serverBackupRepairOtherPlugin": "所选文件是另一个扩展，已安装为 {id}",
+  "historyContents": "历史内容",
+  "historyTabReading": "阅读记录",
+  "historyTabBookmarks": "页书签",
+  "galleryArrange": "排列方式",
+  "galleryByTime": "按时间",
+  "galleryByWork": "按作品",
+  "@galleryPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryPages": "{count, number, ::group-off} 页",
+  "galleryNoDate": "没有添加日期",
+  "galleryEmptyHint": "阅读时按 B 可以添加",
+  "@galleryLoadFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryLoadFailed": "页书签载入失败：{detail}",
+  "@galleryRefreshFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryRefreshFailed": "页书签刷新失败，显示的是上次的内容：{detail}",
+  "gallerySourceUnavailable": "来源不可用",
+  "galleryNoImage": "取不到这一页的图片",
+  "@galleryItemLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryItemLabel": "{title}，{place}，查看大图",
+  "galleryZoomed": "页书签大图",
+  "galleryReadHere": "从这里读",
+  "@galleryRemovePage": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemovePage": "取消第 {page, number, ::group-off} 页书签",
+  "@galleryRemoved": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRemoved": "已取消第 {page, number, ::group-off} 页书签"
 }

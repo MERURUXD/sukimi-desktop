@@ -39,6 +39,7 @@ type history struct {
 	lines       []feedLine
 	place       feedPlace
 	bar         pageBar
+	marks       bookmarkPage // Page bookmarks, the other thing this page shows.
 	search      ui.Element
 	opening     int
 	hiding      bool
@@ -70,7 +71,7 @@ type historyEntry struct {
 
 type historyListRow struct {
 	key  string
-	kind uint8 // 0=head 1=day 2=entries 3=foot
+	kind uint8 // 0=head 1=day 2=entries 3=foot 4=bookmark group 5=bookmarks
 	line feedLine
 }
 
@@ -248,13 +249,16 @@ func faintText(t *ui.Theme) style.Color {
 
 func (a *app) historyView() {
 	h := a.openHistory()
+	a.openBookmarkPage(true)
 	// Consume stale flags while this page is mounted, too: reload after changes to progress or history visibility elsewhere, as in homeView.
 	ui.Watch(epoch.Get, func(_, _ int) {
 		if h.stale && !h.loading && a.history == h {
 			a.openHistory()
 			touch() // Show the loading state immediately.
 		}
+		a.openBookmarkPage(false)
 	})
+	a.bookmarkZoomView(h)
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	scroll := h.list.state()
@@ -266,9 +270,14 @@ func (a *app) historyView() {
 	colCount := ui.NewMemo(func() int { return feedColsFor(room()) })
 	rowW := a.rowRoom(room, feedColsFor)
 	cells := glides[string]{}
+	markCols := ui.NewMemo(func() int { return tileCols(room()) })
+	markW := a.rowRoom(room, tileCols)
 
 	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
 		epoch.Get()
+		if h.marks.on {
+			return a.bookmarkRows(h, markCols.Get())
+		}
 		b := a.buildHistory(h)
 		cols := colCount.Get()
 		keys := func(ln feedLine) (out []string) {
@@ -311,19 +320,31 @@ func (a *app) historyView() {
 	})
 
 	h.list.loadNearEnd(6, func() int {
+		if h.marks.on {
+			return a.morePageBookmarks(h)
+		}
 		if !h.more || h.loading || (h.err != nil && (len(h.rows) == 0 || h.errNext)) {
 			return 0
 		}
 		return 1 + len(h.lines) + 1
-	}, func() { a.loadHistory(h, true) })
+	}, func() {
+		if h.marks.on {
+			a.loadBookmarkGallery(a.bookmarkGallery.filter, true)
+			return
+		}
+		a.loadHistory(h, true)
+	})
 
 	box.Children(func() {
 		list := ui.List(rowsMemo.Get, func(r historyListRow) string { return r.key }, func(r historyListRow, _ ui.ListRow) {
 			switch r.kind {
 			case 0:
 				ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 0, 0)), style.Gap(14)).Children(func() {
-					pageTitle(m.NavHistory(), "")
+					a.historyHead(h)
 					ui.DynamicOn(live(func() loadErrKey {
+						if h.marks.on {
+							return a.bookmarkPageProblem(m)
+						}
 						if h.loading || h.err == nil || h.errNext || len(h.rows) == 0 {
 							return loadErrKey{}
 						}
@@ -332,10 +353,18 @@ func (a *app) historyView() {
 						if !k.failed {
 							return
 						}
+						if h.marks.on {
+							pageProblem(k.text, act(a.retryBookmarkPage))
+							return
+						}
 						msg := locales.In(c.Locale())
 						pageProblem(msg.HistoryLoadFailed(k.text), act(func() { a.loadHistory(h, false) }))
 					})
-					ui.Dynamic(func() {
+					ui.DynamicOn(live(func() bool { return h.marks.on }), func(marks bool) {
+						if marks {
+							return // The head has their only control.
+						}
+						h.bar.run = 0
 						// Do not subscribe this effect to epoch. The tabs write back inside it; rebuilding on each touch would tear down the selection just made.
 						sel := h.seg
 						h.bar.inFlow(&h.list, "history-ctrl", func() {
@@ -362,6 +391,7 @@ func (a *app) historyView() {
 				})
 			case 3:
 				type footState struct {
+					marks   bookmarkFoot
 					loading bool
 					failed  loadErrKey
 					errNext bool
@@ -371,6 +401,8 @@ func (a *app) historyView() {
 				}
 				ui.DynamicOn(live(func() footState {
 					switch {
+					case h.marks.on:
+						return footState{marks: a.bookmarkFootState(h)}
 					case h.loading:
 						return footState{loading: true}
 					case h.err != nil && (len(h.rows) == 0 || h.errNext):
@@ -379,9 +411,17 @@ func (a *app) historyView() {
 						return footState{empty: true, seg: h.seg, query: strings.TrimSpace(h.query)}
 					}
 					return footState{}
-				}), func(footState) {
+				}), func(k footState) {
+					if h.marks.on {
+						a.bookmarkFootView(k.marks)
+						return
+					}
 					a.historyFoot(h, a.buildHistory(h))
 				})
+			case 4:
+				a.bookmarkGroupHead(h, r.line, cells)
+			case 5:
+				a.bookmarkRow(h, r.line, markCols.Get, markW, cells)
 			case 1:
 				type dayHead struct{ label, count string }
 				ui.DynamicOn(live(func() dayHead {
@@ -571,7 +611,15 @@ func (a *app) historyBar() {
 	if h == nil {
 		return
 	}
-	a.floatIslandLive("history-island", live(func() bool { return h.bar.stuck(&h.list) }), func() { a.historyIsland(h) })
+	a.floatIslandLive("history-island", live(func() bool { return h.bar.stuck(&h.list) }), func() {
+		ui.DynamicOn(live(func() bool { return h.marks.on }), func(marks bool) {
+			if marks {
+				a.bookmarkIsland(h)
+				return
+			}
+			a.historyIsland(h)
+		})
+	})
 }
 
 func (a *app) historyIsland(h *history) {

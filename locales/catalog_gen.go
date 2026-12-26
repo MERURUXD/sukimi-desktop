@@ -41674,3 +41674,219 @@ func ServerBackupRepairOtherPlugin(id string) string {
 func (msgs Messages) ServerBackupRepairOtherPlugin(id string) string {
 	return Catalog.Format(msgs.locale, "serverBackupRepairOtherPlugin", map[string]any{"id": id})
 }
+
+// HistoryContents says "历史内容"
+// in the language the app shows.
+func HistoryContents() string {
+	return Catalog.Say("historyContents", nil)
+}
+
+// HistoryContents says "历史内容"
+// in the language of msgs.
+func (msgs Messages) HistoryContents() string {
+	return Catalog.Format(msgs.locale, "historyContents", nil)
+}
+
+// HistoryTabReading says "阅读记录"
+// in the language the app shows.
+func HistoryTabReading() string {
+	return Catalog.Say("historyTabReading", nil)
+}
+
+// HistoryTabReading says "阅读记录"
+// in the language of msgs.
+func (msgs Messages) HistoryTabReading() string {
+	return Catalog.Format(msgs.locale, "historyTabReading", nil)
+}
+
+// HistoryTabBookmarks says "页书签"
+// in the language the app shows.
+func HistoryTabBookmarks() string {
+	return Catalog.Say("historyTabBookmarks", nil)
+}
+
+// HistoryTabBookmarks says "页书签"
+// in the language of msgs.
+func (msgs Messages) HistoryTabBookmarks() string {
+	return Catalog.Format(msgs.locale, "historyTabBookmarks", nil)
+}
+
+// GalleryArrange says "排列方式"
+// in the language the app shows.
+func GalleryArrange() string {
+	return Catalog.Say("galleryArrange", nil)
+}
+
+// GalleryArrange says "排列方式"
+// in the language of msgs.
+func (msgs Messages) GalleryArrange() string {
+	return Catalog.Format(msgs.locale, "galleryArrange", nil)
+}
+
+// GalleryByTime says "按时间"
+// in the language the app shows.
+func GalleryByTime() string {
+	return Catalog.Say("galleryByTime", nil)
+}
+
+// GalleryByTime says "按时间"
+// in the language of msgs.
+func (msgs Messages) GalleryByTime() string {
+	return Catalog.Format(msgs.locale, "galleryByTime", nil)
+}
+
+// GalleryByWork says "按作品"
+// in the language the app shows.
+func GalleryByWork() string {
+	return Catalog.Say("galleryByWork", nil)
+}
+
+// GalleryByWork says "按作品"
+// in the language of msgs.
+func (msgs Messages) GalleryByWork() string {
+	return Catalog.Format(msgs.locale, "galleryByWork", nil)
+}
+
+// GalleryPages says "{count, number, ::group-off} 页"
+// in the language the app shows.
+func GalleryPages(count int) string {
+	return Catalog.Say("galleryPages", map[string]any{"count": count})
+}
+
+// GalleryPages says "{count, number, ::group-off} 页"
+// in the language of msgs.
+func (msgs Messages) GalleryPages(count int) string {
+	return Catalog.Format(msgs.locale, "galleryPages", map[string]any{"count": count})
+}
+
+// GalleryNoDate says "没有添加日期"
+// in the language the app shows.
+func GalleryNoDate() string {
+	return Catalog.Say("galleryNoDate", nil)
+}
+
+// GalleryNoDate says "没有添加日期"
+// in the language of msgs.
+func (msgs Messages) GalleryNoDate() string {
+	return Catalog.Format(msgs.locale, "galleryNoDate", nil)
+}
+
+// GalleryEmptyHint says "阅读时按 B 可以添加"
+// in the language the app shows.
+func GalleryEmptyHint() string {
+	return Catalog.Say("galleryEmptyHint", nil)
+}
+
+// GalleryEmptyHint says "阅读时按 B 可以添加"
+// in the language of msgs.
+func (msgs Messages) GalleryEmptyHint() string {
+	return Catalog.Format(msgs.locale, "galleryEmptyHint", nil)
+}
+
+// GalleryLoadFailed says "页书签载入失败：{detail}"
+// in the language the app shows.
+func GalleryLoadFailed(detail string) string {
+	return Catalog.Say("galleryLoadFailed", map[string]any{"detail": detail})
+}
+
+// GalleryLoadFailed says "页书签载入失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) GalleryLoadFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "galleryLoadFailed", map[string]any{"detail": detail})
+}
+
+// GalleryRefreshFailed says "页书签刷新失败，显示的是上次的内容：{detail}"
+// in the language the app shows.
+func GalleryRefreshFailed(detail string) string {
+	return Catalog.Say("galleryRefreshFailed", map[string]any{"detail": detail})
+}
+
+// GalleryRefreshFailed says "页书签刷新失败，显示的是上次的内容：{detail}"
+// in the language of msgs.
+func (msgs Messages) GalleryRefreshFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "galleryRefreshFailed", map[string]any{"detail": detail})
+}
+
+// GallerySourceUnavailable says "来源不可用"
+// in the language the app shows.
+func GallerySourceUnavailable() string {
+	return Catalog.Say("gallerySourceUnavailable", nil)
+}
+
+// GallerySourceUnavailable says "来源不可用"
+// in the language of msgs.
+func (msgs Messages) GallerySourceUnavailable() string {
+	return Catalog.Format(msgs.locale, "gallerySourceUnavailable", nil)
+}
+
+// GalleryNoImage says "取不到这一页的图片"
+// in the language the app shows.
+func GalleryNoImage() string {
+	return Catalog.Say("galleryNoImage", nil)
+}
+
+// GalleryNoImage says "取不到这一页的图片"
+// in the language of msgs.
+func (msgs Messages) GalleryNoImage() string {
+	return Catalog.Format(msgs.locale, "galleryNoImage", nil)
+}
+
+// GalleryItemLabel says "{title}，{place}，查看大图"
+// in the language the app shows.
+func GalleryItemLabel(title string, place string) string {
+	return Catalog.Say("galleryItemLabel", map[string]any{"title": title, "place": place})
+}
+
+// GalleryItemLabel says "{title}，{place}，查看大图"
+// in the language of msgs.
+func (msgs Messages) GalleryItemLabel(title string, place string) string {
+	return Catalog.Format(msgs.locale, "galleryItemLabel", map[string]any{"title": title, "place": place})
+}
+
+// GalleryZoomed says "页书签大图"
+// in the language the app shows.
+func GalleryZoomed() string {
+	return Catalog.Say("galleryZoomed", nil)
+}
+
+// GalleryZoomed says "页书签大图"
+// in the language of msgs.
+func (msgs Messages) GalleryZoomed() string {
+	return Catalog.Format(msgs.locale, "galleryZoomed", nil)
+}
+
+// GalleryReadHere says "从这里读"
+// in the language the app shows.
+func GalleryReadHere() string {
+	return Catalog.Say("galleryReadHere", nil)
+}
+
+// GalleryReadHere says "从这里读"
+// in the language of msgs.
+func (msgs Messages) GalleryReadHere() string {
+	return Catalog.Format(msgs.locale, "galleryReadHere", nil)
+}
+
+// GalleryRemovePage says "取消第 {page, number, ::group-off} 页书签"
+// in the language the app shows.
+func GalleryRemovePage(page int) string {
+	return Catalog.Say("galleryRemovePage", map[string]any{"page": page})
+}
+
+// GalleryRemovePage says "取消第 {page, number, ::group-off} 页书签"
+// in the language of msgs.
+func (msgs Messages) GalleryRemovePage(page int) string {
+	return Catalog.Format(msgs.locale, "galleryRemovePage", map[string]any{"page": page})
+}
+
+// GalleryRemoved says "已取消第 {page, number, ::group-off} 页书签"
+// in the language the app shows.
+func GalleryRemoved(page int) string {
+	return Catalog.Say("galleryRemoved", map[string]any{"page": page})
+}
+
+// GalleryRemoved says "已取消第 {page, number, ::group-off} 页书签"
+// in the language of msgs.
+func (msgs Messages) GalleryRemoved(page int) string {
+	return Catalog.Format(msgs.locale, "galleryRemoved", map[string]any{"page": page})
+}

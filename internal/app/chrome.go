@@ -104,7 +104,10 @@ func (a *app) dragStrip() {
 			s.Height(live(func() s.Length {
 				// The library's title row starts under the strip and has controls. Scrolled away, its floating bar drags the window.
 				library := a.section == sectionLib && a.shownDetail() == nil && a.hasShelfItems() && !a.shelfStuck()
-				if library || a.section == sectionSettings && a.settingsPage != "" {
+				// So does the title row of the history while it has tabs.
+				h := a.history
+				tabs := a.section == sectionHistory && a.shownDetail() == nil && h != nil && a.showsBookmarkTabs(h) && !h.bar.stuck(&h.list)
+				if library || tabs || a.section == sectionSettings && a.settingsPage != "" {
 					return s.Px(shelfTop)
 				}
 				return s.Px(dragH)

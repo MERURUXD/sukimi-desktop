@@ -39,6 +39,8 @@ type bmThumbJob struct {
 	chMissing bool
 	maxW      int
 	seq       uint64
+	wide      bool // Shown twice as wide as other pages.
+	onlyShown bool // Skipped if no view shows the page any more once its turn comes.
 }
 
 type chPagesFlight struct {
@@ -51,6 +53,7 @@ type chPagesFlight struct {
 type bmThumbCache struct {
 	entries        map[bookmarkmedia.Key]*bmThumbEntry
 	failed         map[bookmarkmedia.Key]uint64
+	shown          map[bookmarkmedia.Key]int // Views showing the page, which keep its thumbnail whatever the budget.
 	totalBytes     int
 	seq            uint64
 	seenSeq        uint64
@@ -547,6 +550,7 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 					cur.px = maxW
 				}
 				c.totalBytes += bmpBytes
+				a.bookmarkPictureLanded(key, bmp)
 			} else if cur.bmp == nil {
 				c.totalBytes -= cur.bytes
 				if c.totalBytes < 0 {
@@ -629,32 +633,43 @@ func (a *app) deleteBookmarkMediaForPages(mangaID, chID int, pages ...int) {
 // Missing entries are queued for background load from bookmarkmedia, reader memory,
 // offline copy, page disk cache, or the active server (backfilling bookmarkmedia).
 func (a *app) bookmarkThumb(bm detailPageMark) (*ui.Bitmap, bool) {
-	if bm.manga == nil || bm.manga.m == nil || bm.manga.m.id <= 0 || bm.chID <= 0 || bm.page < 0 {
+	if bm.manga == nil || bm.manga.m == nil {
 		return nil, false
 	}
-	key := bookmarkmedia.Key{MangaID: bm.manga.m.id, ChapterID: bm.chID, Page: bm.page}
+	return a.bookmarkThumbOf(bmThumbJob{
+		key:       bookmarkmedia.Key{MangaID: bm.manga.m.id, ChapterID: bm.chID, Page: bm.page},
+		workID:    workIDForDetail(bm.manga),
+		sourceID:  cmp.Or(bm.manga.sourceID, bm.manga.m.source),
+		chPages:   bm.chPages,
+		chName:    bm.chName,
+		chMissing: bm.chMissing,
+	})
+}
+
+// bookmarkThumbOf is bookmarkThumb for a page described by job; it fills in the width and sequence itself.
+func (a *app) bookmarkThumbOf(job bmThumbJob) (*ui.Bitmap, bool) {
+	key := job.key
+	if !key.Valid() {
+		return nil, false
+	}
 	c := a.ensureBookmarkThumbs()
-	want := a.bmThumbMaxW()
+	if job.maxW = a.bmThumbMaxW(); job.wide {
+		job.maxW *= 2
+	}
+	enqueue := func() uint64 {
+		c.seq++
+		job.seq = c.seq
+		c.queue = append(c.queue, job)
+		return c.seq
+	}
 	if e := c.entries[key]; e != nil {
 		c.touchSeen(e)
 		// Upgrade in place when the display scale grows; keep the old bitmap visible until the higher-res decode lands.
 		// Never downgrade when scale shrinks, avoiding boundary-drag thrashing.
-		if e.bmp != nil && !e.loading && !e.failed && e.px > 0 && want > e.px && a.sessionCtx != nil {
-			c.seq++
-			seq := c.seq
+		if e.bmp != nil && !e.loading && !e.failed && e.px > 0 && job.maxW > e.px && a.sessionCtx != nil {
 			e.loading = true
-			e.seq = seq
-			e.px = want
-			c.queue = append(c.queue, bmThumbJob{
-				key:       key,
-				workID:    workIDForDetail(bm.manga),
-				sourceID:  cmp.Or(bm.manga.sourceID, bm.manga.m.source),
-				chPages:   bm.chPages,
-				chName:    bm.chName,
-				chMissing: bm.chMissing,
-				maxW:      want,
-				seq:       seq,
-			})
+			e.px = job.maxW
+			e.seq = enqueue()
 			a.pumpBookmarkThumbs()
 		}
 		return e.bmp, e.loading
@@ -666,23 +681,34 @@ func (a *app) bookmarkThumb(bm detailPageMark) (*ui.Bitmap, bool) {
 	if a.sessionCtx == nil {
 		return nil, false
 	}
-	c.seq++
-	seq := c.seq
-	e := &bmThumbEntry{px: want, loading: true, seq: seq}
+	e := &bmThumbEntry{px: job.maxW, loading: true}
 	c.touchSeen(e)
 	c.entries[key] = e
-	c.queue = append(c.queue, bmThumbJob{
-		key:       key,
-		workID:    workIDForDetail(bm.manga),
-		sourceID:  cmp.Or(bm.manga.sourceID, bm.manga.m.source),
-		chPages:   bm.chPages,
-		chName:    bm.chName,
-		chMissing: bm.chMissing,
-		maxW:      want,
-		seq:       seq,
-	})
+	e.seq = enqueue()
 	a.pumpBookmarkThumbs()
 	return nil, true
+}
+
+// showBookmarkThumb keeps the thumbnail of a page while the current view shows it.
+func (a *app) showBookmarkThumb(key bookmarkmedia.Key) {
+	c := a.ensureBookmarkThumbs()
+	if c.shown == nil {
+		c.shown = map[bookmarkmedia.Key]int{}
+	}
+	c.shown[key]++
+	ui.OnCleanup(func() {
+		if c.shown[key]--; c.shown[key] <= 0 {
+			delete(c.shown, key)
+		}
+	})
+}
+
+// clearFailedBookmarkThumbs lets pages that could not be loaded try again.
+func (a *app) clearFailedBookmarkThumbs() {
+	if c := a.bmThumbs; c != nil && len(c.failed) > 0 {
+		clear(c.failed)
+		c.rev++
+	}
 }
 
 func (a *app) pumpBookmarkThumbs() {
@@ -696,6 +722,12 @@ func (a *app) pumpBookmarkThumbs() {
 		c.queue = c.queue[1:]
 		e := c.entries[job.key]
 		if e == nil || e.seq != job.seq {
+			continue
+		}
+		if job.onlyShown && c.shown[job.key] == 0 {
+			if e.loading = false; e.bmp == nil {
+				delete(c.entries, job.key)
+			}
 			continue
 		}
 		c.inFlight++
@@ -807,6 +839,7 @@ func (a *app) pumpBookmarkThumbs() {
 							cur.px = maxW
 						}
 						c.totalBytes += bmpBytes
+						a.bookmarkPictureLanded(job.key, bmp)
 					} else if cur.bmp == nil {
 						c.totalBytes -= cur.bytes
 						if c.totalBytes < 0 {
@@ -841,7 +874,7 @@ func (a *app) trimBookmarkThumbs() {
 		}
 		var candidates []victim
 		for k, e := range c.entries {
-			if e.loading {
+			if e.loading || c.shown[k] > 0 {
 				continue
 			}
 			candidates = append(candidates, victim{key: k, failed: e.failed || e.bmp == nil, seenSeq: e.seenSeq, sz: e.bytes})

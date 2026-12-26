@@ -110,6 +110,11 @@ type readerMotion struct {
 	doorR      float32
 	face       *ui.Canvas
 	faced      ui.Element // The entry currently carrying faceCamera.
+	// On entry from an enlarged picture, which lies over the main view and so is not in its snapshot: the door is fixed at
+	// where the picture was, over its scrim.
+	over bool
+	pic  *ui.Bitmap
+	dim  float32
 }
 
 func (a *app) dropMotion() {
@@ -160,6 +165,9 @@ func (a *app) motionTick() bool {
 // Sample on capture for entry; on exit the main view has just been rebuilt, so resample each frame after returning.
 func (a *app) markDoor() {
 	m := a.motion
+	if m.over && !m.exit {
+		return
+	}
 	d := a.doors[a.entry]
 	r := d.el.Bounds()
 	if r.W <= 0 || r.H <= 0 {
@@ -307,6 +315,9 @@ func (a *app) readerStage(bg func() style.Color, body func()) ui.Element {
 		ui.Box().Key("back").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
 			if m := a.motion; m.entering() && m.snap != nil && r.W == m.size.X && r.H == m.size.Y {
 				p.ImageRegion(m.snap.Bitmap(), ui.Rect{}, r, ui.ImageOptions{})
+				if m.dim > 0 {
+					p.Fill(r, style.RGBA(0, 0, 0, m.dim), 0)
+				}
 			}
 		})
 		ui.Box().Key("frame").Style(
@@ -354,6 +365,13 @@ func (a *app) readerStage(bg func() style.Color, body func()) ui.Element {
 				).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
 					m := a.motion
 					if !m.entering() || m.snap == nil || m.door.W == 0 {
+						return
+					}
+					if m.over {
+						if m.pic != nil {
+							h := m.door.H * r.W / m.door.W
+							p.Image(m.pic, ui.Rect{X: r.X, Y: r.Y + (r.H-h)/2, W: r.W, H: h}, ui.Cover)
+						}
 						return
 					}
 					pw, ph := m.snap.Size()

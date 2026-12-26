@@ -44,6 +44,16 @@ func (a *app) historyTouchBar(b *browseBar) {
 		return
 	}
 	m := a.messages()
+	if h.marks.on {
+		view := a.buildBookmarkPage(h)
+		b.scope(fmt.Sprintf("bookmarks/%d/%d/%v", view.key.rev, view.key.seg, view.key.hide))
+		labels := make([]string, len(view.groups))
+		for i, g := range view.groups {
+			labels[i] = g.label(m, a.now)
+		}
+		activityDays(b, m, &h.list, &h.bar, h.marks.lines, 1, labels)
+		return
+	}
 	view := a.buildHistory(h)
 	b.scope(fmt.Sprintf("history/%d/%d/%d/%d/%s", h.gen, h.rev, h.seg, view.marksRev, view.today))
 	labels := make([]string, len(view.days))
