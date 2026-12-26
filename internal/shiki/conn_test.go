@@ -155,12 +155,16 @@ func TestDownloadQueueSkipsSourcesRequest(t *testing.T) {
 	if !q.Running || !q.Full || !slices.Equal(q.Items, wantItems) {
 		t.Fatalf("Download queue: %+v", q)
 	}
+	got := f.requested()
+	if len(got) == 3 {
+		slices.Sort(got[:2])
+	}
 	wantReqs := []string{
-		"GET /api/v1/downloads",
 		"GET /api/v1/downloader",
+		"GET /api/v1/downloads",
 		"POST /api/v1/manga/summaries",
 	}
-	if got := f.requested(); !slices.Equal(got, wantReqs) {
+	if !slices.Equal(got, wantReqs) {
 		t.Fatalf("Unexpected requests: got %v, want %v", got, wantReqs)
 	}
 	if got, want := f.wrote(), []string{`POST /api/v1/manga/summaries {"ids":[41,42]}`}; !slices.Equal(got, want) {

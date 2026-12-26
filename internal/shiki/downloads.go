@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"sync"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/client"
@@ -29,30 +30,119 @@ func downloadState(s string) backend.DownloadState {
 }
 
 // DownloadQueue reports Running when not paused; Shiki has no separate stopped-but-unpaused state.
-// Fetch covers from manga summaries because the queue does not include them.
+// Fetch Downloads and Downloader concurrently under a shared epoch, then fill covers from the session cache
+// and request manga summaries only for uncached manga IDs.
 func (s *Session) DownloadQueue(ctx context.Context) (backend.DownloadQueue, error) {
-	q, err := call(ctx, s, func(c *client.Client) ([]api.Download, error) { return c.Downloads(ctx) })
-	if err != nil {
-		return backend.DownloadQueue{}, err
+	c, epoch := s.conn()
+	reqCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		errMu    sync.Mutex
+		firstErr error
+	)
+	recordErr := func(err error) {
+		if err == nil {
+			return
+		}
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		errMu.Unlock()
+		cancel()
 	}
-	d, err := call(ctx, s, func(c *client.Client) (api.Downloader, error) { return c.Downloader(ctx) })
+
+	var (
+		d  api.Downloader
+		wg sync.WaitGroup
+	)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		got, err := callOn(s, c, epoch, func(c *client.Client) (api.Downloader, error) { return c.Downloader(reqCtx) })
+		if err != nil {
+			recordErr(err)
+			return
+		}
+		d = got
+	}()
+
+	q, err := callOn(s, c, epoch, func(c *client.Client) ([]api.Download, error) { return c.Downloads(reqCtx) })
 	if err != nil {
-		return backend.DownloadQueue{}, err
+		recordErr(err)
 	}
-	var manga []int
-	for _, x := range q {
-		if !slices.Contains(manga, int(x.MangaID)) {
-			manga = append(manga, int(x.MangaID))
+	wg.Wait()
+	if s.current() != epoch {
+		return backend.DownloadQueue{}, backend.ErrNoToken
+	}
+	if firstErr != nil {
+		return backend.DownloadQueue{}, firstErr
+	}
+
+	var covers map[int]string
+	if len(q) > 0 {
+		seen := make(map[int]struct{})
+		covers = make(map[int]string)
+		var missing []int
+
+		s.mu.Lock()
+		if s.epoch != epoch {
+			s.mu.Unlock()
+			return backend.DownloadQueue{}, backend.ErrNoToken
+		}
+		gen := s.downloadCoversGen
+		cached := s.downloadCovers
+		if s.downloadCoversEpoch != epoch {
+			cached = nil
+		}
+		for _, x := range q {
+			id := int(x.MangaID)
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			seen[id] = struct{}{}
+			if cover, ok := cached[id]; ok {
+				covers[id] = cover
+			} else {
+				missing = append(missing, id)
+			}
+		}
+		s.mu.Unlock()
+
+		if len(missing) > 0 {
+			sums, err := s.summariesOn(ctx, c, epoch, missing)
+			if err != nil {
+				return backend.DownloadQueue{}, err
+			}
+			for _, m := range sums {
+				covers[int(m.Manga.ID)] = m.Manga.Cover
+			}
+			s.mu.Lock()
+			if s.epoch != epoch {
+				s.mu.Unlock()
+				return backend.DownloadQueue{}, backend.ErrNoToken
+			}
+			if s.downloadCoversGen == gen && len(sums) > 0 {
+				if s.downloadCoversEpoch != epoch || len(s.downloadCovers)+len(sums) > downloadCoverCacheCap {
+					s.downloadCovers = nil
+					s.downloadCoversEpoch = epoch
+				}
+				if s.downloadCovers == nil {
+					s.downloadCovers = make(map[int]string, min(len(sums), downloadCoverCacheCap))
+					s.downloadCoversEpoch = epoch
+				}
+				for _, m := range sums {
+					id := int(m.Manga.ID)
+					if _, exists := s.downloadCovers[id]; exists || len(s.downloadCovers) < downloadCoverCacheCap {
+						s.downloadCovers[id] = m.Manga.Cover
+					}
+				}
+			}
+			s.mu.Unlock()
 		}
 	}
-	sums, err := s.summaries(ctx, manga)
-	if err != nil {
-		return backend.DownloadQueue{}, err
-	}
-	covers := map[int]string{}
-	for _, m := range sums {
-		covers[int(m.Manga.ID)] = m.Manga.Cover
-	}
+
 	out := backend.DownloadQueue{Running: !d.Paused, Full: d.Full, FilesMissing: d.FilesMissing, Items: make([]backend.Download, len(q))}
 	for i, x := range q {
 		out.Items[i] = backend.Download{Chapter: int(x.ChapterID), Manga: int(x.MangaID), Title: x.MangaTitle,
