@@ -83,10 +83,12 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 func TestOfflineMoveKeepsOldDirWhenConfigNotSaved(t *testing.T) {
 	from, to := t.TempDir(), t.TempDir()
 	cleaned := make(chan struct{}, 1)
-	moveOfflineRoot = func(string, string) (func() error, error) {
-		return func() error { cleaned <- struct{}{}; return nil }, nil
+	moveOfflineRoot = func(string, string) (func() (func() error, error), string, error) {
+		return func() (func() error, error) {
+			return func() error { cleaned <- struct{}{}; return nil }, nil
+		}, "", nil
 	}
-	t.Cleanup(func() { moveOfflineRoot = offline.MoveRoot })
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
 	// Use a file as the config directory to force saving to fail.
 	blocker := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
@@ -113,6 +115,1024 @@ func TestOfflineMoveKeepsOldDirWhenConfigNotSaved(t *testing.T) {
 	case <-cleaned:
 		t.Fatal("old offline directory was removed even though config was not saved")
 	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// simulateCrossVolumeMove copies from/offline to to/offline like MoveRootOwned's cross-volume fallback,
+// writes a per-migration ownership token into to/offline, and returns a two-step confirm callback.
+func simulateCrossVolumeMove(t *testing.T, cleaned chan<- struct{}) func(string, string) (func() (func() error, error), string, error) {
+	t.Helper()
+	return func(from, to string) (func() (func() error, error), string, error) {
+		src := filepath.Join(from, "offline")
+		if _, err := os.Stat(src); os.IsNotExist(err) {
+			return func() (func() error, error) {
+				return func() error {
+					cleaned <- struct{}{}
+					return nil
+				}, nil
+			}, "", nil
+		}
+		dst := filepath.Join(to, "offline")
+		if err := os.CopyFS(dst, os.DirFS(src)); err != nil {
+			return nil, "", err
+		}
+		token, err := offline.MarkCopyOwner(to)
+		if err != nil {
+			return nil, "", err
+		}
+		return func() (func() error, error) {
+			if err := offline.ClearCopyOwner(to, token); err != nil {
+				return nil, err
+			}
+			return func() error {
+				cleaned <- struct{}{}
+				return os.RemoveAll(src)
+			}, nil
+		}, token, nil
+	}
+}
+
+// If a cross-volume move completes but config saving fails, roll back in-memory paths to the original directory,
+// remove the orphaned copy at the destination, and reopen at the original location so new progress is not lost on restart
+// and retrying the move later does not fail with ErrMoveTargetOccupied.
+func TestOfflineMoveCrossVolumeConfigNotSavedRollsBackAndRecovers(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	addr := "https://offline.example"
+	acct := suwayomiAccount(addr)
+	st, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Record(offline.Progress{Chapter: 71, Page: 4, At: 100}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned := make(chan struct{}, 1)
+	moveOfflineRoot = simulateCrossVolumeMove(t, cleaned)
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+	// Use a file as the config directory to force saving to fail.
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	post := make(chan func(), 4)
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(blocker, "config.json"), Server: addr},
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+	runPosts(t, post, "跨卷迁移保存失败后回滚并重开原位置", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+	})
+
+	if len(a.toasts) == 0 {
+		t.Error("failure to save config should be reported")
+	}
+	select {
+	case <-cleaned:
+		t.Fatal("old offline directory cleanup must not run when config was not saved")
+	default:
+	}
+	if a.offlineRoot != from || a.cfg.OfflineDir != "" {
+		t.Fatalf("location after unsaved cross-volume move: root %q, config %q; want root %q, config %q", a.offlineRoot, a.cfg.OfflineDir, from, "")
+	}
+	if _, err := os.Stat(filepath.Join(from, "offline")); err != nil {
+		t.Fatalf("original offline directory should be preserved: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(to, "offline")); !os.IsNotExist(err) {
+		t.Fatalf("orphaned copy at destination should be removed, stat err = %v", err)
+	}
+
+	// Write new reading progress in the current session; it must land in from and survive a restart reading on-disk config.
+	if err := a.off.store.Record(offline.Progress{Chapter: 71, Page: 9, Read: true, At: 200}, true); err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := restarted.Pending()
+	if len(got) != 1 || got[0].Page != 9 || !got[0].Read {
+		t.Fatalf("after restart opening from, got pending progress %+v; want page=9 read=true", got)
+	}
+
+	// Once config is writable again, retrying MoveRoot(from, to) must succeed instead of failing with ErrMoveTargetOccupied.
+	cleanup, err := offline.MoveRoot(from, to)
+	if err != nil {
+		t.Fatalf("retrying MoveRoot(from, to) failed: %v", err)
+	}
+	if cleanup != nil {
+		if err := cleanup(); err != nil {
+			t.Fatalf("cleanup after retry MoveRoot failed: %v", err)
+		}
+	}
+}
+
+// When from/offline does not exist before a cross-volume move, an unsaved config change must roll back to from
+// without deleting pre-existing data at to/offline.
+func TestOfflineMoveCrossVolumeConfigNotSavedMissingSourceKeepsTargetData(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	existing := filepath.Join(to, "offline", "marker")
+	if err := os.Mkdir(filepath.Dir(existing), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(existing, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned := make(chan struct{}, 1)
+	moveOfflineRoot = simulateCrossVolumeMove(t, cleaned)
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	post := make(chan func(), 4)
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(blocker, "config.json")},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+	runPosts(t, post, "离线目录迁移结果", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0
+	})
+
+	if a.offlineRoot != from || a.cfg.OfflineDir != "" {
+		t.Fatalf("location after unsaved move with missing source: root %q, config %q; want root %q, config %q", a.offlineRoot, a.cfg.OfflineDir, from, "")
+	}
+	data, err := os.ReadFile(existing)
+	if err != nil || string(data) != "keep" {
+		t.Fatalf("pre-existing target data should not be removed: data=%q err=%v", data, err)
+	}
+	select {
+	case <-cleaned:
+		t.Fatal("cleanup must not run when config was not saved")
+	default:
+	}
+}
+
+// If to/offline is replaced by another directory after the cross-volume copy is published and before config saving fails,
+// rollback must keep from/offline and its reading progress, must NEVER call removeOfflineDir on the replacement directory,
+// and retrying MoveRoot(from, to) must return ErrMoveTargetOccupied.
+func TestOfflineMoveCrossVolumeConfigNotSavedReplacedTargetPreserved(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		writeMismatchedTok bool
+	}{
+		{name: "missing_marker"},
+		{name: "mismatched_marker", writeMismatchedTok: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			from, to := t.TempDir(), t.TempDir()
+			addr := "https://offline.example"
+			acct := suwayomiAccount(addr)
+			st, err := offline.Open(from, acct, addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.Record(offline.Progress{Chapter: 71, Page: 4, At: 100}, true); err != nil {
+				t.Fatal(err)
+			}
+
+			cleaned := make(chan struct{}, 1)
+			baseMove := simulateCrossVolumeMove(t, cleaned)
+			publishedCopy := filepath.Join(t.TempDir(), "published-copy")
+			replacementMarker := filepath.Join(to, "offline", "replacement-marker.txt")
+			moveOfflineRoot = func(srcRoot, dstRoot string) (func() (func() error, error), string, error) {
+				confirm, token, err := baseMove(srcRoot, dstRoot)
+				if err != nil {
+					return nil, "", err
+				}
+				// Simulate an external replacement right after publish and before the migration callback runs.
+				dst := filepath.Join(dstRoot, "offline")
+				if err := os.Rename(dst, publishedCopy); err != nil {
+					return nil, "", err
+				}
+				if err := os.Mkdir(dst, 0o755); err != nil {
+					return nil, "", err
+				}
+				if err := os.WriteFile(replacementMarker, []byte("foreign-user-data"), 0o644); err != nil {
+					return nil, "", err
+				}
+				if tc.writeMismatchedTok {
+					if _, err := offline.MarkCopyOwner(dstRoot); err != nil {
+						return nil, "", err
+					}
+				}
+				return confirm, token, nil
+			}
+			t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+			var removeErr error
+			removeOfflineCopy = func(root, tok string) error {
+				removeErr = offline.RemoveOwnedCopy(root, tok)
+				return removeErr
+			}
+			t.Cleanup(func() { removeOfflineCopy = offline.RemoveOwnedCopy })
+
+			blocker := filepath.Join(t.TempDir(), "file")
+			if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			post := make(chan func(), 4)
+			a := &app{
+				offlineRoot: from,
+				cfg:         &config{path: filepath.Join(blocker, "config.json"), Server: addr},
+				off:         &offlineState{store: st},
+				post:        func(apply func()) { post <- apply },
+				shell: shell{
+					openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+				},
+			}
+			if err := a.pickOfflineDir(); err != nil {
+				t.Fatal(err)
+			}
+			runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+			runPosts(t, post, "目标被替换后回滚并重开原位置", func() bool {
+				return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+			})
+
+			if removeErr == nil {
+				t.Fatal("removeOfflineCopy must refuse removal when target ownership does not match")
+			}
+			if a.offlineRoot != from || a.cfg.OfflineDir != "" {
+				t.Fatalf("location after rollback: root %q, config %q; want root %q, config %q", a.offlineRoot, a.cfg.OfflineDir, from, "")
+			}
+			data, err := os.ReadFile(replacementMarker)
+			if err != nil || string(data) != "foreign-user-data" {
+				t.Fatalf("replacement-marker.txt must be preserved: data=%q err=%v", data, err)
+			}
+			if got := a.off.store.Pending(); len(got) != 1 || got[0].Page != 4 {
+				t.Fatalf("original reading progress should be preserved at from; got %+v", got)
+			}
+			if err := a.off.store.Record(offline.Progress{Chapter: 71, Page: 8, At: 200}, true); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := offline.Open(from, acct, addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := reopened.Pending(); len(got) != 1 || got[0].Page != 8 {
+				t.Fatalf("new progress after rollback should persist in from; got %+v", got)
+			}
+			if _, err := offline.MoveRoot(from, to); !errors.Is(err, offline.ErrMoveTargetOccupied) {
+				t.Fatalf("retrying MoveRoot(from, to) with replacement target = %v; want ErrMoveTargetOccupied", err)
+			}
+			select {
+			case <-cleaned:
+				t.Fatal("old offline directory cleanup must not run when config was not saved")
+			default:
+			}
+		})
+	}
+}
+
+// If ownership of to/offline cannot be proven (empty owner token), rollback must preserve to/offline without calling
+// removeOfflineDir, keep from/offline usable, and leave subsequent retries returning ErrMoveTargetOccupied.
+func TestOfflineMoveCrossVolumeConfigNotSavedUnknownOwnershipPreservesTarget(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	addr := "https://offline.example"
+	acct := suwayomiAccount(addr)
+	st, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned := make(chan struct{}, 1)
+	moveOfflineRoot = func(srcRoot, dstRoot string) (func() (func() error, error), string, error) {
+		src, dst := filepath.Join(srcRoot, "offline"), filepath.Join(dstRoot, "offline")
+		if err := os.CopyFS(dst, os.DirFS(src)); err != nil {
+			return nil, "", err
+		}
+		// Return no ownership token so the caller cannot prove ownership of dst.
+		return func() (func() error, error) {
+			return func() error {
+				cleaned <- struct{}{}
+				return os.RemoveAll(src)
+			}, nil
+		}, "", nil
+	}
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+	var removeCalls atomic.Int32
+	removeOfflineCopy = func(root, tok string) error {
+		removeCalls.Add(1)
+		return offline.RemoveOwnedCopy(root, tok)
+	}
+	t.Cleanup(func() { removeOfflineCopy = offline.RemoveOwnedCopy })
+
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	post := make(chan func(), 4)
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(blocker, "config.json"), Server: addr},
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+	runPosts(t, post, "归属未知时回滚并保留目标目录", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+	})
+
+	if removeCalls.Load() != 0 {
+		t.Fatalf("removeOfflineCopy must not be called when ownership is unknown; calls=%d", removeCalls.Load())
+	}
+	if a.offlineRoot != from || a.cfg.OfflineDir != "" {
+		t.Fatalf("location after rollback: root %q, config %q; want root %q, config %q", a.offlineRoot, a.cfg.OfflineDir, from, "")
+	}
+	if _, err := os.Stat(filepath.Join(to, "offline")); err != nil {
+		t.Fatalf("target directory with unknown ownership must be preserved: %v", err)
+	}
+	if _, err := offline.MoveRoot(from, to); !errors.Is(err, offline.ErrMoveTargetOccupied) {
+		t.Fatalf("retrying MoveRoot(from, to) with preserved target = %v; want ErrMoveTargetOccupied", err)
+	}
+	select {
+	case <-cleaned:
+		t.Fatal("old offline directory cleanup must not run when config was not saved")
+	default:
+	}
+}
+
+// On a successful cross-volume move where config saves cleanly, cleanup removes both the old source directory
+// and the temporary ownership marker at the destination.
+func TestOfflineMoveCrossVolumeConfigSavedClearsOwnerMarker(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	addr := "https://offline.example"
+	acct := suwayomiAccount(addr)
+	st, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned := make(chan struct{}, 1)
+	var issuedToken string
+	baseMove := simulateCrossVolumeMove(t, cleaned)
+	moveOfflineRoot = func(srcRoot, dstRoot string) (func() (func() error, error), string, error) {
+		confirm, tok, err := baseMove(srcRoot, dstRoot)
+		issuedToken = tok
+		return confirm, tok, err
+	}
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+	post := make(chan func(), 4)
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(t.TempDir(), "config.json"), Server: addr},
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+	runPosts(t, post, "跨卷迁移保存成功后重开新位置并完成旧目录清理", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+	})
+	select {
+	case <-cleaned:
+	default:
+		t.Fatal("expected source cleanup to run after successful config save")
+	}
+	if issuedToken == "" {
+		t.Fatal("expected non-empty ownership token from cross-volume move")
+	}
+	if _, srcErr := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(srcErr) {
+		t.Fatalf("expected source directory to be removed after successful save, stat err = %v", srcErr)
+	}
+	if verifyErr := offline.VerifyCopyOwner(to, issuedToken); verifyErr == nil {
+		t.Fatal("expected destination ownership marker to be cleared after successful save")
+	}
+}
+
+// If cleaning up the orphaned destination copy fails (e.g. permission error or file lock), keep memory and mounted store
+// pointing to from, release offlineMoving/inflight, and finish any deferred quit without reverting to to.
+func TestOfflineMoveCrossVolumeConfigNotSavedCleanupFailureDegradesSafely(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	addr := "https://offline.example"
+	acct := suwayomiAccount(addr)
+	st, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned := make(chan struct{}, 1)
+	moveOfflineRoot = simulateCrossVolumeMove(t, cleaned)
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+	removeErr := errors.New("permission denied")
+	removeOfflineCopy = func(string, string) error { return removeErr }
+	t.Cleanup(func() { removeOfflineCopy = offline.RemoveOwnedCopy })
+
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	post := make(chan func(), 4)
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(blocker, "config.json"), Server: addr, OfflineDir: from},
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+	runPosts(t, post, "清理失败后回滚并重开原位置", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+	})
+
+	if a.offlineRoot != from || a.cfg.OfflineDir != from {
+		t.Fatalf("after cleanup failure, location should remain at from: root %q, config %q", a.offlineRoot, a.cfg.OfflineDir)
+	}
+	// Recording new progress should still persist to from even though cleaning to/offline failed.
+	if err := a.off.store.Record(offline.Progress{Chapter: 71, Page: 6, At: 150}, true); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reopened.Pending(); len(got) != 1 || got[0].Page != 6 {
+		t.Fatalf("expected progress to land in from after cleanup failure; got %+v", got)
+	}
+	if !a.readyToQuit() {
+		t.Fatal("subsequent quit should not be blocked after cleanup failure completes")
+	}
+	select {
+	case <-cleaned:
+		t.Fatal("old offline directory cleanup must not run when config was not saved")
+	default:
+	}
+}
+
+// While cleaning up the orphaned destination copy after a failed config save, offlineMoving and inflight must gate
+// concurrent directory changes and defer app quit until cleanup completes.
+func TestOfflineMoveCrossVolumeConfigNotSavedCleanupGatesConcurrencyAndQuit(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	addr := "https://offline.example"
+	acct := suwayomiAccount(addr)
+	st, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned := make(chan struct{}, 1)
+	moveOfflineRoot = simulateCrossVolumeMove(t, cleaned)
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+	removeStarted := make(chan string, 1)
+	releaseRemove := make(chan struct{})
+	removeOfflineCopy = func(root, tok string) error {
+		removeStarted <- filepath.Join(root, "offline")
+		<-releaseRemove
+		return offline.RemoveOwnedCopy(root, tok)
+	}
+	t.Cleanup(func() { removeOfflineCopy = offline.RemoveOwnedCopy })
+
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	post := make(chan func(), 4)
+	pickerCalls := 0
+	quitCalled := false
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(blocker, "config.json"), Server: addr, OfflineDir: from},
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) {
+				pickerCalls++
+				return []string{to}, nil
+			},
+			quit: func() { quitCalled = true },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+
+	// Advance until the move callback posts and starts async destination cleanup.
+	var removedPath string
+	for removedPath == "" {
+		select {
+		case apply := <-post:
+			apply()
+		case removedPath = <-removeStarted:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for destination cleanup to start")
+		}
+	}
+	if removedPath != filepath.Join(to, "offline") {
+		t.Fatalf("unexpected cleanup target %q; want %q", removedPath, filepath.Join(to, "offline"))
+	}
+	// During background removal: paths are rolled back, offline store at from is already reopened and readable,
+	// while offlineCleaning and inflight still gate concurrent moves and quit.
+	if a.offlineRoot != from || a.cfg.OfflineDir != from {
+		t.Fatalf("paths should be rolled back before cleanup finishes: root %q, config %q", a.offlineRoot, a.cfg.OfflineDir)
+	}
+	runPosts(t, post, "后台删除目标副本期间原位置离线内容立即可用", func() bool {
+		return !a.offlineMoving && a.offlineCleaning && a.off != nil && a.off.store != nil
+	})
+	if a.activeOfflineRoot() != from || a.inflight.Load() != 1 {
+		t.Fatalf("expected background cleanup to keep from active while holding inflight: active=%q inflight=%d", a.activeOfflineRoot(), a.inflight.Load())
+	}
+	if err := a.off.store.Record(offline.Progress{Chapter: 71, Page: 3, At: 120}, true); err != nil {
+		t.Fatalf("recording progress while background target deletion is blocked failed: %v", err)
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatalf("gated pickOfflineDir returned unexpected error: %v", err)
+	}
+	if pickerCalls != 1 {
+		t.Fatalf("concurrent pickOfflineDir should be ignored during cleanup; pickerCalls=%d", pickerCalls)
+	}
+	if a.readyToQuit() {
+		t.Fatal("quit should be deferred while destination cleanup is in progress")
+	}
+	if quitCalled {
+		t.Fatal("shell.quit must not run before destination cleanup finishes")
+	}
+
+	close(releaseRemove)
+	runPosts(t, post, "清理完成后释放门控并退出", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && quitCalled
+	})
+	if _, err := os.Stat(filepath.Join(to, "offline")); !os.IsNotExist(err) {
+		t.Fatalf("destination copy should be removed after cleanup completes, stat err = %v", err)
+	}
+	// After cleanup finishes, retrying MoveRoot(from, to) must succeed.
+	retryCleanup, err := offline.MoveRoot(from, to)
+	if err != nil {
+		t.Fatalf("retrying MoveRoot(from, to) after cleanup failed: %v", err)
+	}
+	if retryCleanup != nil {
+		if err := retryCleanup(); err != nil {
+			t.Fatalf("cleanup after retry MoveRoot failed: %v", err)
+		}
+	}
+}
+
+// Even if to/offline is swapped out for a foreign directory right as discardCopiedOfflineRoot begins removal,
+// handle-based ownership verification inside offline.RemoveOwnedCopy must preserve the foreign marker,
+// keep from/offline and reading progress intact, and leave retrying MoveRoot returning ErrMoveTargetOccupied.
+func TestOfflineMoveCrossVolumeConfigNotSavedTOCTOUSwapPreservesForeignMarker(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	addr := "https://offline.example"
+	acct := suwayomiAccount(addr)
+	st, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Record(offline.Progress{Chapter: 71, Page: 4, At: 100}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned := make(chan struct{}, 1)
+	moveOfflineRoot = simulateCrossVolumeMove(t, cleaned)
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+	aside := filepath.Join(t.TempDir(), "swapped-copy")
+	foreignMarker := filepath.Join(to, "offline", "replacement-marker.txt")
+	var removeErr error
+	removeOfflineCopy = func(root, tok string) error {
+		dst := filepath.Join(root, "offline")
+		if err := os.Rename(dst, aside); err != nil {
+			return err
+		}
+		if err := os.Mkdir(dst, 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(foreignMarker, []byte("foreign-toctou-data"), 0o644); err != nil {
+			return err
+		}
+		removeErr = offline.RemoveOwnedCopy(root, tok)
+		return removeErr
+	}
+	t.Cleanup(func() { removeOfflineCopy = offline.RemoveOwnedCopy })
+
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	post := make(chan func(), 4)
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(blocker, "config.json"), Server: addr},
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+	runPosts(t, post, "TOCTOU 替换后回滚并重开原位置", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+	})
+
+	if removeErr == nil {
+		t.Fatal("RemoveOwnedCopy must return an error after TOCTOU swap")
+	}
+	data, err := os.ReadFile(foreignMarker)
+	if err != nil || string(data) != "foreign-toctou-data" {
+		t.Fatalf("foreign replacement marker must be preserved after TOCTOU swap: data=%q err=%v", data, err)
+	}
+	if a.offlineRoot != from || a.cfg.OfflineDir != "" {
+		t.Fatalf("location after rollback: root %q, config %q; want root %q, config %q", a.offlineRoot, a.cfg.OfflineDir, from, "")
+	}
+	if got := a.off.store.Pending(); len(got) != 1 || got[0].Page != 4 {
+		t.Fatalf("original reading progress should be preserved at from; got %+v", got)
+	}
+	if _, err := offline.MoveRoot(from, to); !errors.Is(err, offline.ErrMoveTargetOccupied) {
+		t.Fatalf("retrying MoveRoot(from, to) = %v; want ErrMoveTargetOccupied", err)
+	}
+	select {
+	case <-cleaned:
+		t.Fatal("old offline directory cleanup must not run when config was not saved")
+	default:
+	}
+}
+
+// On a cross-volume move where config saves cleanly, if to/offline is missing or replaced before cleanup() runs,
+// cleanup() must abort without deleting from/offline, and the app must roll back memory, saved config, and mounted store to from.
+func TestOfflineMoveCrossVolumeConfigSavedCleanupDestinationInvalidRollsBack(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		replaceDest bool
+	}{
+		{name: "missing_destination", replaceDest: false},
+		{name: "replaced_destination", replaceDest: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			from, to := t.TempDir(), t.TempDir()
+			addr := "https://offline.example"
+			acct := suwayomiAccount(addr)
+			st, err := offline.Open(from, acct, addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.Record(offline.Progress{Chapter: 71, Page: 4, At: 100}, true); err != nil {
+				t.Fatal(err)
+			}
+
+			cleaned := make(chan struct{}, 1)
+			baseMove := simulateCrossVolumeMove(t, cleaned)
+			aside := filepath.Join(t.TempDir(), "moved-aside")
+			foreignMarker := filepath.Join(to, "offline", "replacement-marker.txt")
+			moveOfflineRoot = func(srcRoot, dstRoot string) (func() (func() error, error), string, error) {
+				confirm, tok, err := baseMove(srcRoot, dstRoot)
+				if err != nil {
+					return nil, "", err
+				}
+				return func() (func() error, error) {
+					dst := filepath.Join(dstRoot, "offline")
+					if err := os.Rename(dst, aside); err != nil {
+						return nil, err
+					}
+					if tc.replaceDest {
+						if err := os.Mkdir(dst, 0o755); err != nil {
+							return nil, err
+						}
+						if err := os.WriteFile(foreignMarker, []byte("foreign-saved-path"), 0o644); err != nil {
+							return nil, err
+						}
+					}
+					return confirm()
+				}, tok, nil
+			}
+			t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+			cfgPath := filepath.Join(t.TempDir(), "config.json")
+			post := make(chan func(), 4)
+			a := &app{
+				offlineRoot: from,
+				cfg:         &config{path: cfgPath, Server: addr, OfflineDir: from},
+				off:         &offlineState{store: st},
+				post:        func(apply func()) { post <- apply },
+				shell: shell{
+					openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+				},
+			}
+			if err := a.pickOfflineDir(); err != nil {
+				t.Fatal(err)
+			}
+			runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+			runPosts(t, post, "目标失效后回滚到原位置并重开", func() bool {
+				return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+			})
+
+			select {
+			case <-cleaned:
+				t.Fatal("old offline directory removal must not run when destination verification failed")
+			default:
+			}
+
+			if a.offlineRoot != from || a.cfg.OfflineDir != from {
+				t.Fatalf("location after invalid-destination cleanup rollback: root %q, config %q; want %q", a.offlineRoot, a.cfg.OfflineDir, from)
+			}
+			savedCfg := loadConfig(filepath.Dir(cfgPath))
+			if savedCfg.OfflineDir != from {
+				t.Fatalf("on-disk config OfflineDir = %q; want %q", savedCfg.OfflineDir, from)
+			}
+			if len(a.toasts) == 0 {
+				t.Error("expected user-facing error notice when destination became invalid during cleanup")
+			}
+			if got := a.off.store.Pending(); len(got) != 1 || got[0].Page != 4 {
+				t.Fatalf("original reading progress should be preserved at from; got %+v", got)
+			}
+			if err := a.off.store.Record(offline.Progress{Chapter: 71, Page: 11, Read: true, At: 250}, true); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := offline.Open(from, acct, addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := reopened.Pending(); len(got) != 1 || got[0].Page != 11 || !got[0].Read {
+				t.Fatalf("new progress after rollback should persist in from; got %+v", got)
+			}
+			if tc.replaceDest {
+				data, err := os.ReadFile(foreignMarker)
+				if err != nil || string(data) != "foreign-saved-path" {
+					t.Fatalf("foreign replacement marker must remain untouched: data=%q err=%v", data, err)
+				}
+			}
+		})
+	}
+}
+
+// After a cross-volume move saves config and clears the destination's ownership marker,
+// the new location must reopen and become readable immediately even while deleting the
+// old directory in the background is blocked; background deletion still blocks starting
+// another move and defers app quit until it finishes.
+func TestOfflineMoveCrossVolumeNewLocationReadableWhileOldDirRemovalBlocked(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	addr := "https://offline.example"
+	acct := suwayomiAccount(addr)
+	st, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := st.Begin(7, 71)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("offline-page-0")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Commit(10); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned := make(chan struct{}, 1)
+	baseMove := simulateCrossVolumeMove(t, cleaned)
+	removeOldStarted := make(chan struct{}, 1)
+	releaseRemoveOld := make(chan struct{})
+	moveOfflineRoot = func(srcRoot, dstRoot string) (func() (func() error, error), string, error) {
+		confirm, tok, err := baseMove(srcRoot, dstRoot)
+		if err != nil {
+			return nil, "", err
+		}
+		return func() (func() error, error) {
+			removeOld, err := confirm()
+			if err != nil || removeOld == nil {
+				return removeOld, err
+			}
+			return func() error {
+				removeOldStarted <- struct{}{}
+				<-releaseRemoveOld
+				return removeOld()
+			}, nil
+		}, tok, nil
+	}
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	post := make(chan func(), 8)
+	pickerCalls := 0
+	quitCalled := false
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{path: cfgPath, Server: addr, OfflineDir: from},
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) {
+				pickerCalls++
+				return []string{to}, nil
+			},
+			quit: func() { quitCalled = true },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+
+	// Advance until background deletion of from/offline has started and is blocked.
+	started := false
+	for !started {
+		select {
+		case apply := <-post:
+			apply()
+		case <-removeOldStarted:
+			started = true
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for background removal of old directory to start")
+		}
+	}
+
+	// While old directory deletion is blocked, the store at to must already reopen and serve offline pages.
+	runPosts(t, post, "旧目录删除阻塞期间新位置离线内容已可读", func() bool {
+		return !a.offlineMoving && a.offlineCleaning && a.off != nil && a.off.store != nil
+	})
+	if a.offlineRoot != to || a.activeOfflineRoot() != to {
+		t.Fatalf("expected active offline root at to (%q); got root=%q active=%q", to, a.offlineRoot, a.activeOfflineRoot())
+	}
+	if _, err := os.Stat(filepath.Join(from, "offline")); err != nil {
+		t.Fatalf("from/offline should still be present while removal is blocked: %v", err)
+	}
+	pageData, err := a.off.store.Page(71, 0)
+	if err != nil || string(pageData) != "offline-page-0" {
+		t.Fatalf("reading offline page from new location while old dir removal is blocked: data=%q err=%v", pageData, err)
+	}
+
+	// Background deletion must still block starting another move and defer app quit.
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatalf("gated pickOfflineDir returned unexpected error: %v", err)
+	}
+	if pickerCalls != 1 {
+		t.Fatalf("concurrent pickOfflineDir should be ignored during background cleanup; pickerCalls=%d", pickerCalls)
+	}
+	if a.readyToQuit() {
+		t.Fatal("quit should be deferred while old directory removal is still running")
+	}
+	if quitCalled {
+		t.Fatal("shell.quit must not run before old directory removal finishes")
+	}
+
+	close(releaseRemoveOld)
+	runPosts(t, post, "旧目录删除完成后释放门控并退出", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && quitCalled
+	})
+	if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
+		t.Fatalf("old offline directory should be removed after background deletion finishes, stat err = %v", err)
+	}
+}
+
+// When finishCrossVolumeMove rolls back because the destination became invalid and saving
+// the rolled-back configuration fails again, the user must receive an explicit localized notice
+// (in addition to the localized ErrMoveOwnerMismatch move failure) while from remains open.
+func TestOfflineMoveCrossVolumeRollbackConfigSaveFailureNotifiesUser(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	addr := "https://offline.example"
+	acct := suwayomiAccount(addr)
+	st, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	cfgDir := t.TempDir()
+	cfgPath := filepath.Join(cfgDir, "config.json")
+	blocker := filepath.Join(t.TempDir(), "blocker-file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned := make(chan struct{}, 1)
+	baseMove := simulateCrossVolumeMove(t, cleaned)
+	aside := filepath.Join(t.TempDir(), "moved-aside")
+
+	post := make(chan func(), 8)
+	var a *app
+	moveOfflineRoot = func(srcRoot, dstRoot string) (func() (func() error, error), string, error) {
+		confirm, tok, err := baseMove(srcRoot, dstRoot)
+		if err != nil {
+			return nil, "", err
+		}
+		return func() (func() error, error) {
+			// Replace to/offline with a directory carrying a mismatched owner token so confirm() returns ErrMoveOwnerMismatch.
+			dst := filepath.Join(dstRoot, "offline")
+			if err := os.Rename(dst, aside); err != nil {
+				return nil, err
+			}
+			if err := os.Mkdir(dst, 0o755); err != nil {
+				return nil, err
+			}
+			if _, err := offline.MarkCopyOwner(dstRoot); err != nil {
+				return nil, err
+			}
+			// Force the subsequent rollback saveConfig() to fail by pointing cfg.path under a regular file.
+			a.post(func() { a.cfg.path = filepath.Join(blocker, "config.json") })
+			return confirm()
+		}, tok, nil
+	}
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+	a = &app{
+		offlineRoot: from,
+		cfg:         &config{path: cfgPath, Server: addr, OfflineDir: from},
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			locale:   func() string { return "zh-Hans" },
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+	runPosts(t, post, "回滚写盘失败后提示用户并重开原位置", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+	})
+
+	if a.offlineRoot != from || a.cfg.OfflineDir != from {
+		t.Fatalf("in-memory location should roll back to from: root=%q config=%q", a.offlineRoot, a.cfg.OfflineDir)
+	}
+	zh := a.messages()
+	wantMoveFail := zh.SettingsOfflineMoveFailed(zh.OfflineStoreMoveOwnerMismatch())
+	wantRollbackSaveFail := zh.SettingsOfflineMoveRollbackSaveFailed()
+	var sawMoveFail, sawRollbackSaveFail bool
+	for _, toast := range a.toasts {
+		if toast.Title == wantMoveFail {
+			sawMoveFail = true
+		}
+		if toast.Title == wantRollbackSaveFail {
+			sawRollbackSaveFail = true
+		}
+	}
+	if !sawMoveFail {
+		t.Errorf("expected localized move failure toast %q; got %+v", wantMoveFail, a.toasts)
+	}
+	if !sawRollbackSaveFail {
+		t.Errorf("expected localized rollback config save failure toast %q; got %+v", wantRollbackSaveFail, a.toasts)
 	}
 }
 

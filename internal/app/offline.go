@@ -149,6 +149,8 @@ func offlineStoreErrorDetail(m locales.Messages, err error) (string, bool) {
 		return m.OfflineStoreMoveStageBlocked(), true
 	case errors.Is(err, offline.ErrMoveIntoSelf):
 		return m.OfflineStoreMoveIntoSelf(), true
+	case errors.Is(err, offline.ErrMoveOwnerMismatch):
+		return m.OfflineStoreMoveOwnerMismatch(), true
 	}
 	return "", false
 }
