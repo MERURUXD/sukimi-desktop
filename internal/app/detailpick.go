@@ -70,23 +70,52 @@ type lineScope struct {
 	download, save               []int // Use the representative; skip rows already satisfying the operation.
 	stored                       []int // All versions with an offline copy.
 	bookmark, unbookmark         []int // Add to the representative; remove from every bookmarked version.
-	rows, unreadRows             int
+	rows, readRows, unreadRows   int
 	allBookmarked, allStored     bool
 	anyOfflineWait, extraUnreads bool
 }
 
+func (a *app) pendingOfflineSet() map[int]bool {
+	st := a.offStore()
+	if st == nil {
+		return nil
+	}
+	ps := st.Pending()
+	if len(ps) == 0 {
+		return nil
+	}
+	set := make(map[int]bool, len(ps))
+	for _, p := range ps {
+		set[p.Chapter] = true
+	}
+	return set
+}
+
+func (a *app) hasPendingProgress(chapter int, pending map[int]bool) bool {
+	return pending[chapter] || a.unsaved.has(chapter) || a.replayTrack.pending(chapter)
+}
+
 func (a *app) scopeOf(v *chapterView, lines []*chapterLine) lineScope {
 	s := lineScope{rows: len(lines), allBookmarked: len(lines) > 0, allStored: len(lines) > 0}
+	pending := a.pendingOfflineSet()
 	for _, l := range lines {
 		st := a.lineState(v, l)
 		rep := st.rep.ch()
 		if !st.read {
 			s.read = append(s.read, rep.id)
+			s.readRows++
+		} else {
+			// Include already-read versions that still carry pending/unsaved progress so mark-read drops superseded records without marking unread alternates read.
+			for _, loc := range l.versions {
+				if ch := loc.ch(); ch.read && a.hasPendingProgress(ch.id, pending) {
+					s.read = append(s.read, ch.id)
+				}
+			}
 		}
 		changed := 0
 		for _, loc := range l.versions {
 			ch := loc.ch()
-			if ch.read || ch.lastPage > 0 {
+			if ch.read || ch.lastPage > 0 || a.hasPendingProgress(ch.id, pending) {
 				s.unread = append(s.unread, ch.id)
 				changed++
 			}
@@ -127,8 +156,7 @@ func (a *app) markIDs(d *detail, ids []int, read bool) {
 			same = append(same, ch.id)
 		}
 	}
-	a.unsaved.forget(same) // Already as marked: nothing to write, but a failed write must not change it later.
-	a.markChapterIDs(change, read, func(err error) {
+	a.markChapterIDsWithSame(change, same, read, func(err error) {
 		if a.shows(d) {
 			a.fail(a.messages().ReaderMarkFailed(errorDetail(a.messages(), err)))
 		}
@@ -161,7 +189,7 @@ func (a *app) lineMenuItems(d *detail, key lineKey, m locales.Messages) []menuIt
 	}
 	s := a.scopeOf(v, []*chapterLine{l})
 	items := []menuItem{}
-	if len(s.read) > 0 {
+	if s.readRows > 0 {
 		ids := s.read
 		items = append(items, menuItem{label: m.DetailMarkRead(), icon: iconCheck, do: func() { a.markIDs(d, ids, true) }})
 	} else {

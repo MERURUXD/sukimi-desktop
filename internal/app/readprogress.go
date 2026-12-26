@@ -6,6 +6,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"log"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -36,6 +37,102 @@ func (a *app) progressLock() progressTurn {
 		a.progressTurn = make(progressTurn, 1)
 	}
 	return a.progressTurn
+}
+
+// replayTracker records offline replay writes per chapter so explicit marks can detect when a concurrent
+// replay updated (or is updating) the server ahead of the UI snapshot.
+type replayTracker struct {
+	mu       sync.Mutex
+	inFlight map[int]int
+	saved    map[int]uint64
+	applied  map[int]uint64
+}
+
+func (a *app) replayState() *replayTracker {
+	if a.replayTrack == nil {
+		a.replayTrack = &replayTracker{}
+	}
+	return a.replayTrack
+}
+
+func (r *replayTracker) begin(chapter int) {
+	r.mu.Lock()
+	if r.inFlight == nil {
+		r.inFlight = map[int]int{}
+	}
+	r.inFlight[chapter]++
+	r.mu.Unlock()
+}
+
+func (r *replayTracker) abort(chapter int) {
+	r.mu.Lock()
+	if n := r.inFlight[chapter]; n <= 1 {
+		delete(r.inFlight, chapter)
+	} else {
+		r.inFlight[chapter] = n - 1
+	}
+	r.mu.Unlock()
+}
+
+func (r *replayTracker) savedWrite(chapter int) uint64 {
+	r.mu.Lock()
+	if n := r.inFlight[chapter]; n <= 1 {
+		delete(r.inFlight, chapter)
+	} else {
+		r.inFlight[chapter] = n - 1
+	}
+	if r.saved == nil {
+		r.saved = map[int]uint64{}
+	}
+	r.saved[chapter]++
+	seq := r.saved[chapter]
+	r.mu.Unlock()
+	return seq
+}
+
+func (r *replayTracker) markApplied(chapter int, seq uint64) {
+	r.mu.Lock()
+	if r.applied == nil {
+		r.applied = map[int]uint64{}
+	}
+	if seq > r.applied[chapter] {
+		r.applied[chapter] = seq
+	}
+	r.mu.Unlock()
+}
+
+func (r *replayTracker) pending(chapter int) bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.inFlight[chapter] > 0 || r.saved[chapter] > r.applied[chapter]
+}
+
+func (r *replayTracker) snapshotApplied(chapters []int) map[int]uint64 {
+	if r == nil || len(chapters) == 0 {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.applied) == 0 && len(r.saved) == 0 && len(r.inFlight) == 0 {
+		return nil
+	}
+	snap := make(map[int]uint64, len(chapters))
+	for _, id := range chapters {
+		snap[id] = r.applied[id]
+	}
+	return snap
+}
+
+func (r *replayTracker) savedAfter(chapter int, applied uint64) bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.saved[chapter] > applied
 }
 
 // progress captures the connection and context for this session. After a
@@ -584,8 +681,7 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 			same = append(same, d.chapters[i].id)
 		}
 	}
-	a.unsaved.forget(same) // Already as marked: nothing to write, but a failed write must not change it later.
-	a.markChapterIDs(ids, read, func(err error) {
+	a.markChapterIDsWithSame(ids, same, read, func(err error) {
 		if a.shows(d) {
 			a.fail(a.messages().ReaderMarkFailed(errorDetail(a.messages(), err)))
 		}
@@ -594,18 +690,87 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 
 // markChapterIDs marks chapters read or unread, clearing page positions when marking unread. Update caches on success, and sync trackers when marking read.
 func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
-	if len(ids) == 0 || !a.startLibraryWrite() {
+	a.markChapterIDsWithSame(ids, nil, read, failed)
+}
+
+func (a *app) markChapterIDsWithSame(ids, same []int, read bool, failed func(error)) {
+	replays, store := a.replayState(), a.offStore()
+	pending := a.pendingOfflineSet()
+	var writeSame map[int]bool
+	if read {
+		for _, id := range same {
+			if pending[id] || a.unsaved.has(id) {
+				if writeSame == nil {
+					writeSame = make(map[int]bool)
+				}
+				writeSame[id] = true
+			}
+		}
+	}
+	if len(ids) == 0 {
+		if len(same) == 0 {
+			return
+		}
+		needWork := len(writeSame) > 0
+		if !needWork {
+			for _, id := range same {
+				if pending[id] || replays.pending(id) {
+					needWork = true
+					break
+				}
+			}
+		}
+		if !needWork {
+			if !read {
+				a.unsaved.forget(same) // Already unread locally: nothing to write, but a failed write must not overwrite it later.
+			}
+			return
+		}
+	}
+	if !a.startLibraryWrite() {
 		return
 	}
-	s, ctx, gen, turn, store := a.conn, a.sessionCtx, a.gen, a.progressLock(), a.offStore()
+	if !read && len(same) > 0 {
+		a.unsaved.forget(same) // Already unread locally: drop failed in-memory writes so resend will not overwrite it later.
+	}
+	appliedSnap := replays.snapshotApplied(same)
+	s, ctx, gen, turn := a.conn, a.sessionCtx, a.gen, a.progressLock()
+	ids, same = slices.Clone(ids), slices.Clone(same)
 	a.later(func() func() {
 		var unread []backend.Unread
+		var writeIDs, sameOnly []int
 		err := turn.take(ctx)
 		if err == nil {
-			unread, err = s.MarkChapters(ctx, ids, read)
-			if err == nil && store != nil {
-				if err := store.Forget(ids...); err != nil {
-					log.Printf("Could not drop superseded offline progress: %v", err)
+			writeIDs = ids
+			for _, id := range same {
+				// A chapter shown as read can lead the server solely through queued or unsaved progress:
+				// write it to the server before forgetting its offline record, and retain the queue on failure.
+				if replays.savedAfter(id, appliedSnap[id]) || writeSame[id] {
+					writeIDs = append(writeIDs, id)
+				} else {
+					sameOnly = append(sameOnly, id)
+				}
+			}
+			if len(writeIDs) > 0 {
+				unread, err = s.MarkChapters(ctx, writeIDs, read)
+			}
+			if store != nil {
+				switch {
+				case err == nil:
+					drop := writeIDs
+					if !read && len(sameOnly) > 0 {
+						drop = append(slices.Clone(writeIDs), sameOnly...)
+					}
+					if len(drop) > 0 {
+						if ferr := store.Forget(drop...); ferr != nil {
+							log.Printf("Could not drop superseded offline progress: %v", ferr)
+						}
+					}
+				case !read && len(sameOnly) > 0 && ctx.Err() == nil:
+					// Remote unread mark failed: keep writeIDs queued for retry, but still drop already-unread chapters.
+					if ferr := store.Forget(sameOnly...); ferr != nil {
+						log.Printf("Could not drop superseded offline progress: %v", ferr)
+					}
 				}
 			}
 			turn.release()
@@ -616,14 +781,19 @@ func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 			}
 			a.endLibraryWrite()
 			if err != nil {
-				failed(err)
+				if failed != nil {
+					failed(err)
+				}
 				return
 			}
-			a.unsaved.forget(ids)
+			if len(writeIDs) == 0 {
+				return
+			}
+			a.unsaved.forget(writeIDs)
 			// A selection in the unified view can span sources. The server returns an unread count for each affected manga.
 			var mangas []int
 			for _, u := range unread {
-				a.saved(u, ids, func(c *chapter) {
+				a.saved(u, writeIDs, func(c *chapter) {
 					c.read = read
 					if !read {
 						c.lastPage = 0
