@@ -17,6 +17,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 const (
@@ -262,6 +263,7 @@ type bookmarkGallerySnapshot struct {
 	Removing       bool
 	Err            error
 	MediaErr       error
+	MateMediaErr   error
 	Filter         bookmarkGalleryFilter
 	GroupBy        bookmarkGalleryGroupBy
 	Sort           bookmarkGallerySort
@@ -526,7 +528,7 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 		atLeast = len(g.raw)
 	}
 	media, _ := a.bookmarkMediaStore()
-	mates := a.bookmarkMateStore()
+	mates, _ := a.bookmarkMateStore()
 	sizes := maps.Clone(g.sizes)
 	if sizes == nil {
 		sizes = map[bookmarkmedia.Key]bool{}
@@ -840,7 +842,9 @@ func (a *app) bookmarkGalleryView() bookmarkGallerySnapshot {
 	}
 
 	st, mediaErr := a.bookmarkMediaStore()
+	_, mateMediaErr := a.bookmarkMateStore()
 	snap.MediaErr = mediaErr
+	snap.MateMediaErr = mateMediaErr
 
 	hideNSFW := a.nsfwHides() && !a.nsfwRevealed
 	anyMarkedSource := false
@@ -1534,7 +1538,11 @@ func (a *app) bookmarkMediaStore() (*bookmarkmedia.Store, error) {
 		return nil, bookmarkmedia.ErrNoLocation
 	}
 	if g.media != nil && g.mediaOwner == owner && g.mediaRoot == root {
-		return g.media, g.media.ManifestError()
+		err := g.media.ManifestError()
+		if isRecoverableManifestErr(err) {
+			a.maybeAutoRebuildBookmarkMedia(g.media)
+		}
+		return g.media, err
 	}
 	retireBookmarkMedia(g)
 	if a.bmMediaStores == nil {
@@ -1542,7 +1550,11 @@ func (a *app) bookmarkMediaStore() (*bookmarkmedia.Store, error) {
 	}
 	if st := a.bmMediaStores[dir]; st != nil {
 		g.media, g.mediaOwner, g.mediaRoot = st, owner, root
-		return st, st.ManifestError()
+		err := st.ManifestError()
+		if isRecoverableManifestErr(err) {
+			a.maybeAutoRebuildBookmarkMedia(st)
+		}
+		return st, err
 	}
 	st, err := bookmarkmedia.Open(root, owner)
 	if st == nil {
@@ -1551,7 +1563,254 @@ func (a *app) bookmarkMediaStore() (*bookmarkmedia.Store, error) {
 	}
 	a.bmMediaStores[dir] = st
 	g.media, g.mediaOwner, g.mediaRoot = st, owner, root
-	return st, st.ManifestError()
+	merr := st.ManifestError()
+	if isRecoverableManifestErr(merr) {
+		a.maybeAutoRebuildBookmarkMedia(st)
+	}
+	return st, merr
+}
+
+type bookmarkMediaHealth struct {
+	MainErr        error
+	MateErr        error
+	Recoverable    bool
+	UnsupportedVer bool
+	Unquarantined  bool
+	Rebuilding     bool
+}
+
+type bookmarkMediaBannerKey struct {
+	shown       bool
+	canRebuild  bool
+	rebuilding  bool
+	text        string
+	actionLabel string
+}
+
+func isRecoverableManifestErr(err error) bool {
+	var me *bookmarkmedia.ManifestError
+	return errors.As(err, &me) && me.Quarantined && !me.UnsupportedVer
+}
+
+func isUnsupportedManifestErr(err error) bool {
+	var me *bookmarkmedia.ManifestError
+	return errors.As(err, &me) && me.UnsupportedVer
+}
+
+func isUnquarantinedManifestErr(err error) bool {
+	var me *bookmarkmedia.ManifestError
+	return errors.As(err, &me) && !me.Quarantined && !me.UnsupportedVer
+}
+
+func (a *app) bookmarkMediaHealth() bookmarkMediaHealth {
+	mainSt, mainErr := a.bookmarkMediaStore()
+	mateSt, mateErr := a.bookmarkMateStore()
+	// Ignore ErrNoLocation when no config path or owner is configured.
+	if errors.Is(mainErr, bookmarkmedia.ErrNoLocation) {
+		mainErr = nil
+	}
+	if errors.Is(mateErr, bookmarkmedia.ErrNoLocation) {
+		mateErr = nil
+	}
+	h := bookmarkMediaHealth{
+		MainErr:        mainErr,
+		MateErr:        mateErr,
+		Recoverable:    isRecoverableManifestErr(mainErr) || isRecoverableManifestErr(mateErr),
+		UnsupportedVer: isUnsupportedManifestErr(mainErr) || isUnsupportedManifestErr(mateErr),
+		Unquarantined:  isUnquarantinedManifestErr(mainErr) || isUnquarantinedManifestErr(mateErr),
+	}
+	if mainSt != nil && a.bmMediaRebuilding[mainSt.Dir()] {
+		h.Rebuilding = true
+	}
+	if mateSt != nil && a.bmMediaRebuilding[mateSt.Dir()] {
+		h.Rebuilding = true
+	}
+	return h
+}
+
+func (a *app) bookmarkMediaBanner(m locales.Messages) bookmarkMediaBannerKey {
+	h := a.bookmarkMediaHealth()
+	switch {
+	case h.Recoverable:
+		label := m.BookmarkMediaRebuild()
+		if h.Rebuilding {
+			label = m.BookmarkMediaRebuilding()
+		}
+		return bookmarkMediaBannerKey{
+			shown:       true,
+			canRebuild:  true,
+			rebuilding:  h.Rebuilding,
+			text:        m.BookmarkMediaCorrupt(),
+			actionLabel: label,
+		}
+	case h.UnsupportedVer:
+		return bookmarkMediaBannerKey{
+			shown: true,
+			text:  m.BookmarkMediaUnsupportedVersion(),
+		}
+	case h.Unquarantined:
+		return bookmarkMediaBannerKey{
+			shown: true,
+			text:  m.BookmarkMediaQuarantineFailed(),
+		}
+	default:
+		return bookmarkMediaBannerKey{}
+	}
+}
+
+// maybeAutoRebuildBookmarkMedia triggers at most one background Rebuild per
+// directory when Open quarantined a corrupt manifest, avoiding retry loops on
+// read-only disks while leaving manual rebuild available.
+func (a *app) maybeAutoRebuildBookmarkMedia(st *bookmarkmedia.Store) {
+	if st == nil || st.Dir() == "" || a.post == nil {
+		return
+	}
+	if !isRecoverableManifestErr(st.ManifestError()) {
+		return
+	}
+	dir := st.Dir()
+	if a.bmMediaAutoTried[dir] || a.bmMediaRebuilding[dir] {
+		return
+	}
+	if a.bmMediaAutoTried == nil {
+		a.bmMediaAutoTried = map[string]bool{}
+	}
+	a.bmMediaAutoTried[dir] = true
+	a.startBookmarkMediaRebuild([]*bookmarkmedia.Store{st}, false)
+}
+
+// rebuildBookmarkMediaStores manually rebuilds any current-account bookmark media
+// store whose manifest was quarantined. Unsupported newer versions and manifests
+// that failed to quarantine are never overwritten.
+func (a *app) rebuildBookmarkMediaStores() {
+	mainSt, mainErr := a.bookmarkMediaStore()
+	mateSt, mateErr := a.bookmarkMateStore()
+	var targets []*bookmarkmedia.Store
+	if mainSt != nil && isRecoverableManifestErr(mainErr) {
+		targets = append(targets, mainSt)
+	}
+	if mateSt != nil && isRecoverableManifestErr(mateErr) {
+		targets = append(targets, mateSt)
+	}
+	a.startBookmarkMediaRebuild(targets, true)
+}
+
+func (a *app) startBookmarkMediaRebuild(targets []*bookmarkmedia.Store, manual bool) {
+	if a.post == nil || len(targets) == 0 {
+		return
+	}
+	var pending []*bookmarkmedia.Store
+	seen := map[string]struct{}{}
+	for _, st := range targets {
+		if st == nil {
+			continue
+		}
+		dir := st.Dir()
+		if dir == "" {
+			continue
+		}
+		if _, dup := seen[dir]; dup {
+			continue
+		}
+		if !isRecoverableManifestErr(st.ManifestError()) || a.bmMediaRebuilding[dir] {
+			continue
+		}
+		seen[dir] = struct{}{}
+		pending = append(pending, st)
+	}
+	if len(pending) == 0 {
+		return
+	}
+	if a.bmMediaRebuilding == nil {
+		a.bmMediaRebuilding = map[string]bool{}
+	}
+	dirs := make([]string, 0, len(pending))
+	for _, st := range pending {
+		dir := st.Dir()
+		a.bmMediaRebuilding[dir] = true
+		dirs = append(dirs, dir)
+	}
+	owner := a.offlineOwner().Key()
+	root := a.bookmarkMediaRoot()
+	mateDir := bookmarkmedia.Dir(bookmarkMateRoot(root), owner)
+	gen := a.gen
+	ctx := a.sessionCtx
+
+	a.bmMediaWork.Add(1)
+	a.later(func() func() {
+		defer a.bmMediaWork.Done()
+		var rebuiltAny bool
+		var rebuiltMate *bookmarkmedia.Store
+		var rebuiltCount int
+		var firstErr error
+		for _, st := range pending {
+			if ctx != nil && ctx.Err() != nil {
+				return nil
+			}
+			if !isRecoverableManifestErr(st.ManifestError()) {
+				continue
+			}
+			n, err := st.Rebuild()
+			if err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			rebuiltAny = true
+			rebuiltCount += n
+			if mateDir != "" && st.Dir() == mateDir {
+				rebuiltMate = st
+			}
+		}
+		return func() {
+			if gen != a.gen {
+				return
+			}
+			for _, dir := range dirs {
+				delete(a.bmMediaRebuilding, dir)
+			}
+			if owner != a.offlineOwner().Key() || root != a.bookmarkMediaRoot() {
+				touch()
+				return
+			}
+			if rebuiltAny {
+				a.resetBookmarkThumbs()
+				if g := a.bookmarkGallery; g != nil {
+					for k, sp := range g.spreads {
+						if sp != nil && sp.cancel != nil {
+							sp.cancel()
+						}
+						delete(g.spreads, k)
+					}
+					if rebuiltMate != nil {
+						g.paired = pairedPages(rebuiltMate, g.raw)
+						if !a.bookmarksOpen() {
+							a.arrangeBookmarkSpreads()
+						}
+						if (g.state == bookmarkGalleryLoading || g.state == bookmarkGalleryLoadingMore) && a.conn != nil && a.sessionCtx != nil {
+							a.loadBookmarkGallery(g.filter, false)
+						}
+					}
+					g.rev++
+				}
+				if manual {
+					a.scanStorage()
+				} else {
+					a.refreshStorageIfShown()
+				}
+			}
+			if manual {
+				m := a.messages()
+				if firstErr != nil {
+					a.fail(m.BookmarkMediaRebuildFailed(errorDetail(m, firstErr)))
+				} else if rebuiltAny {
+					a.say(m.BookmarkMediaRebuildDone(rebuiltCount))
+				}
+			}
+			touch()
+		}
+	})
 }
 
 // saveBookmarkOriginal fetches the target page image and persists it in the

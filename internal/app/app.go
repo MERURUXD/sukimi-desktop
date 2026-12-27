@@ -157,6 +157,8 @@ type app struct {
 	coverBytes           int
 	bmThumbs             *bmThumbCache
 	bmMediaStores        map[string]*bookmarkmedia.Store
+	bmMediaRebuilding    map[string]bool
+	bmMediaAutoTried     map[string]bool
 	bmPendingDeletes     map[bmPendingDeleteKey]chan struct{}
 	bmMediaWork          sync.WaitGroup
 	coverWork            sync.WaitGroup // Cover workers of all sessions. A canceled one may still be writing to disk.
@@ -470,6 +472,7 @@ func (a *app) resetSession() {
 	a.syncAwake()
 	a.leaveFullScreen()
 	a.history, a.strays, a.menu, a.menus, a.browse, a.icons = nil, nil, nil, nil, nil, nil
+	a.bmMediaRebuilding, a.bmMediaAutoTried = nil, nil
 	if a.timeline != nil {
 		a.timeline.cancelInFlight()
 		a.timeline = nil

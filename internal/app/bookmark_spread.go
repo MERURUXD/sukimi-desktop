@@ -50,28 +50,34 @@ func (a *app) bookmarkJoins(mangaID int, workID int64) (rtl, on bool) {
 func bookmarkMateRoot(root string) string { return filepath.Join(root, bookmarkSpreadDir) }
 
 // bookmarkMateStore keeps the other halves apart from the bookmarked originals, which only hold pages someone chose.
-func (a *app) bookmarkMateStore() *bookmarkmedia.Store {
+func (a *app) bookmarkMateStore() (*bookmarkmedia.Store, error) {
 	root := a.bookmarkMediaRoot()
 	if root == "" {
-		return nil
+		return nil, bookmarkmedia.ErrNoLocation
 	}
 	root = bookmarkMateRoot(root)
 	owner := a.offlineOwner().Key()
 	dir := bookmarkmedia.Dir(root, owner)
 	if dir == "" {
-		return nil
+		return nil, bookmarkmedia.ErrNoLocation
 	}
 	st := a.bmMediaStores[dir]
 	if st == nil {
-		if st, _ = bookmarkmedia.Open(root, owner); st == nil {
-			return nil
+		var err error
+		st, err = bookmarkmedia.Open(root, owner)
+		if st == nil {
+			return nil, err
 		}
 		if a.bmMediaStores == nil {
 			a.bmMediaStores = map[string]*bookmarkmedia.Store{}
 		}
 		a.bmMediaStores[dir] = st
 	}
-	return st
+	err := st.ManifestError()
+	if isRecoverableManifestErr(err) {
+		a.maybeAutoRebuildBookmarkMedia(st)
+	}
+	return st, err
 }
 
 func bookmarkNeighbor(k bookmarkmedia.Key, by int) bookmarkmedia.Key {

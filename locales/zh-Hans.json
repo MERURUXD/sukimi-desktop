@@ -6049,5 +6049,26 @@
       }
     }
   },
-  "gallerySpreadName": "{title} {chapter} 第{first, number, ::group-off}–{last, number, ::group-off}页"
+  "gallerySpreadName": "{title} {chapter} 第{first, number, ::group-off}–{last, number, ::group-off}页",
+  "bookmarkMediaCorrupt": "页书签本地图片索引已损坏，原图已保留。重建索引即可恢复查看和保存。",
+  "bookmarkMediaUnsupportedVersion": "页书签本地图片索引由更新版本创建，当前仅只读保护。请升级应用后再继续保存或修改。",
+  "bookmarkMediaQuarantineFailed": "页书签本地图片索引已损坏，但无法隔离备份原清单。请检查存储目录权限，当前已禁止覆盖重建以保护数据。",
+  "bookmarkMediaRebuild": "重建索引",
+  "bookmarkMediaRebuilding": "正在重建…",
+  "@bookmarkMediaRebuildDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bookmarkMediaRebuildDone": "{count, plural, other {已重建页书签图片索引（恢复 # 张图片）}}",
+  "@bookmarkMediaRebuildFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "bookmarkMediaRebuildFailed": "重建页书签图片索引失败：{detail}"
 }

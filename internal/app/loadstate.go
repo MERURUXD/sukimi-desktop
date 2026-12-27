@@ -60,9 +60,18 @@ func emptyBlockIn(muted style.Color, title, hint string) ui.Element {
 // pageProblem puts red text and a Retry pill below the page heading. The caller supplies vertical spacing.
 func pageProblem(msg string, retry func()) ui.Element {
 	c := ui.Current()
+	return pageProblemAction(msg, locales.In(c.Locale()).CommonRetry(), false, retry)
+}
+
+// pageProblemAction puts red alert text and an optional action pill below the page heading.
+// Omit action (nil) to render a read-only alert without a button.
+func pageProblemAction(msg, actionLabel string, disabled bool, action func()) ui.Element {
+	c := ui.Current()
 	return ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 		ui.Text(msg).Role(ui.RoleAlert).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.MinWidth(0), style.Shrink(1))
-		softButton(locales.In(c.Locale()).CommonRetry()).Style(style.NoShrink(true)).OnClick(retry)
+		if action != nil && actionLabel != "" {
+			softButton(actionLabel).Style(style.NoShrink(true)).Disabled(disabled).OnClick(action)
+		}
 	})
 }
 

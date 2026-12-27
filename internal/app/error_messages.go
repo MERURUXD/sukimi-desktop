@@ -13,6 +13,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -71,6 +72,17 @@ var localizedDomainErrors = []struct {
 	{bangumi.ErrPersistence, locales.Messages.TrackingErrorBgmCache},
 }
 
+func bookmarkMediaManifestErrorDetail(m locales.Messages, err *bookmarkmedia.ManifestError) string {
+	switch {
+	case err.UnsupportedVer:
+		return m.BookmarkMediaUnsupportedVersion()
+	case err.Quarantined:
+		return m.BookmarkMediaCorrupt()
+	default:
+		return m.BookmarkMediaQuarantineFailed()
+	}
+}
+
 func domainErrorDetail(m locales.Messages, err error) string {
 	if detail, ok := offlineStoreErrorDetail(m, err); ok {
 		return detail
@@ -82,7 +94,10 @@ func domainErrorDetail(m locales.Messages, err error) string {
 	var request *bangumi.RequestError
 	var server *backend.ServerError
 	var changed *backend.StoreKeyChangedError
+	var manifestErr *bookmarkmedia.ManifestError
 	switch {
+	case errors.As(err, &manifestErr) && manifestErr != nil:
+		return bookmarkMediaManifestErrorDetail(m, manifestErr)
 	case errors.As(err, &changed):
 		return m.ErrorStoreKeyChanged()
 	// Preserve the server detail here because it explains the upstream failure
