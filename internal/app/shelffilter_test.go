@@ -178,6 +178,25 @@ func TestFilterSaveNeedsSmartShelves(t *testing.T) {
 	}
 }
 
+// Reading the shelves again keeps the action, with or without shelves. Before the first read nothing is known about them.
+func TestFilterSaveStaysWhileShelvesReload(t *testing.T) {
+	f, _, _ := smartFixture(t)
+	for _, empty := range []bool{false, true} {
+		if empty {
+			f.a.smartShelves.raw = nil
+			f.a.smartShelves.rebuildViews()
+		}
+		f.a.smartShelves.state = smartShelvesLoading
+		if !f.a.savesFilter() {
+			t.Errorf("withdrawn while shelves are read again, empty %v", empty)
+		}
+	}
+	f.a.smartShelves.rev = 0
+	if f.a.savesFilter() {
+		t.Error("offered before the first read")
+	}
+}
+
 // The library stays where the user went while the shelf was being made.
 func TestSavedFilterDoesNotPullBack(t *testing.T) {
 	f, _, _ := smartFixture(t)

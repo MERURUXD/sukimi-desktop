@@ -34,7 +34,7 @@ type smartShelvesState struct {
 	raw   []backend.SmartShelfResult
 	views []shelves.ShelfView
 	byID  map[int64]shelves.ShelfView
-	rev   uint64 // Moves whenever the views are rebuilt.
+	rev   uint64 // Moves whenever the views are rebuilt. Zero until the first read.
 	// outdated holds shelves whose conditions changed after their works were read.
 	outdated map[int64]bool
 	made     madeShelf // The shelf to show in the library once its works are known.
