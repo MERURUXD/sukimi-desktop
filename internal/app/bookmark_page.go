@@ -296,8 +296,11 @@ func (a *app) showBookmarks(h *history, on bool) {
 	}
 	if h.marks.on = on; on {
 		a.arrangeBookmarkSpreads()
-	} else if p := h.marks.pick; p != nil && !p.busy() {
-		h.marks.pick = nil
+	} else {
+		if p := h.marks.pick; p != nil && !p.busy() {
+			h.marks.pick = nil
+		}
+		a.releaseBookmarkSpreads()
 	}
 	h.bar.scrollTop(&h.list)
 	touch()
@@ -576,8 +579,8 @@ func bitmapRatio(b *ui.Bitmap) float32 {
 // bookmarkItemThumb is the picture of a page in the grid: the spread it belongs to, if that is joined.
 func (a *app) bookmarkItemThumb(it BookmarkGalleryItem) (*ui.Bitmap, bool) {
 	bmp, loading := a.bookmarkPageThumb(it)
-	if bmp == nil {
-		return nil, loading
+	if bmp == nil || !a.bookmarksOpen() {
+		return bmp, loading
 	}
 	if sp := a.bookmarkSpreadOf(it); sp != nil {
 		if sp.bmp != nil {

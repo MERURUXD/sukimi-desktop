@@ -234,9 +234,11 @@ type bookmarkGallery struct {
 	// so that a page never takes another room while it shows.
 	sizes, wide map[bookmarkmedia.Key]bool
 	// paired tells which pages are half of a split spread. They are wide only while the reader joins those.
-	paired      map[bookmarkmedia.Key]bool
-	spreads     map[bookmarkmedia.Key]*bookmarkSpread
-	spreadSlots chan struct{}
+	paired        map[bookmarkmedia.Key]bool
+	spreads       map[bookmarkmedia.Key]*bookmarkSpread
+	spreadBytes   int
+	spreadSeenSeq uint64
+	spreadSlots   chan struct{}
 
 	removeOps int
 
@@ -423,6 +425,9 @@ func (a *app) pendingBookmarkDelete(dir string, key bookmarkmedia.Key) <-chan st
 func (a *app) resetBookmarkGallery() {
 	if g := a.bookmarkGallery; g != nil {
 		g.cancelInflightLoad()
+		for k := range g.spreads {
+			g.deleteSpread(k)
+		}
 		retireBookmarkMedia(g)
 		g.mediaStates = nil
 	}
@@ -1777,11 +1782,8 @@ func (a *app) startBookmarkMediaRebuild(targets []*bookmarkmedia.Store, manual b
 			if rebuiltAny {
 				a.resetBookmarkThumbs()
 				if g := a.bookmarkGallery; g != nil {
-					for k, sp := range g.spreads {
-						if sp != nil && sp.cancel != nil {
-							sp.cancel()
-						}
-						delete(g.spreads, k)
+					for k := range g.spreads {
+						g.deleteSpread(k)
 					}
 					if rebuiltMate != nil {
 						g.paired = pairedPages(rebuiltMate, g.raw)

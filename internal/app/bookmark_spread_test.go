@@ -2,10 +2,12 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -443,5 +445,294 @@ func TestBookmarkSpreadCorruptManifestBannerAndRebuild(t *testing.T) {
 	}
 	if !b.a.bookmarkGallery.paired[bmKey] {
 		t.Fatalf("expected %+v to be paired after mate manifest rebuild, got paired=%v", bmKey, b.a.bookmarkGallery.paired)
+	}
+}
+
+func TestBookmarkSpreadTrimBudgetAndLRU(t *testing.T) {
+	a := &app{
+		cfg: &config{ReaderStitch: true, ReaderDouble: true, Reading: "rtl"},
+		bookmarkGallery: &bookmarkGallery{
+			spreads: map[bookmarkmedia.Key]*bookmarkSpread{},
+		},
+		bmThumbs: &bmThumbCache{
+			shown: map[bookmarkmedia.Key]int{},
+		},
+		history: &history{},
+	}
+	g := a.bookmarkGallery
+
+	// Simulate 2x HiDPI spread thumbnails (880x630 RGBA = 2,217,600 bytes each; 12 items = ~25.4 MiB > 16 MiB budget).
+	const (
+		w, h      = 880, 630
+		itemBytes = 4 * w * h
+	)
+	makeBmp := func() *ui.Bitmap {
+		return ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, w, h)))
+	}
+	keyOf := func(page int) bookmarkmedia.Key {
+		return bookmarkmedia.Key{MangaID: 1, ChapterID: 10, Page: page}
+	}
+
+	var keys []bookmarkmedia.Key
+	for i := range 12 {
+		k := keyOf(i)
+		keys = append(keys, k)
+		sp := &bookmarkSpread{
+			it:      BookmarkGalleryItem{Key: k, MangaID: 1, WorkID: 1, SourceID: "src", Page: i},
+			rtl:     true,
+			checked: true,
+		}
+		g.spreads[k] = sp
+		g.touchSpread(sp)
+		g.setSpreadBitmap(sp, makeBmp(), itemBytes)
+	}
+
+	// Protect key 0 (shown), key 1 (in-flight), key 2 (zoomed), and touch key 3 via bookmarkSpreadOf so key 4 is oldest evictable.
+	a.bmThumbs.shown[keys[0]] = 1
+	_, cancel1 := context.WithCancel(context.Background())
+	defer cancel1()
+	g.spreads[keys[1]].cancel = cancel1
+	a.history.marks.zoom = &bookmarkZoom{it: BookmarkGalleryItem{Key: keys[2]}, open: true}
+	if got := a.bookmarkSpreadOf(g.spreads[keys[3]].it); got == nil {
+		t.Fatal("expected bookmarkSpreadOf to hit existing spread")
+	}
+
+	a.trimBookmarkSpreads()
+
+	if g.spreadBytes > bookmarkSpreadBudgetBytes {
+		t.Fatalf("spreadBytes = %d, want <= %d", g.spreadBytes, bookmarkSpreadBudgetBytes)
+	}
+	// Protected entries and recently touched key 3 must survive.
+	for _, keep := range []int{0, 1, 2, 3, 11} {
+		if g.spreads[keys[keep]] == nil || g.spreads[keys[keep]].bmp == nil {
+			t.Fatalf("expected key %d to be retained after LRU trim", keep)
+		}
+	}
+	// Oldest unshown entries (4, 5, 6, 7, 8) must be evicted in LRU order before newer ones.
+	if g.spreads[keys[4]] != nil {
+		t.Fatal("expected oldest evictable key 4 to be evicted")
+	}
+	if g.spreads[keys[5]] != nil {
+		t.Fatal("expected second-oldest evictable key 5 to be evicted")
+	}
+
+	// Verify spreadBytes matches the exact sum of remaining entries.
+	sum := 0
+	for _, sp := range g.spreads {
+		sum += sp.bytes
+	}
+	if g.spreadBytes != sum {
+		t.Fatalf("spreadBytes = %d, sum of remaining = %d", g.spreadBytes, sum)
+	}
+
+	// Add 210 non-spread checked entries and verify LRU trimming to bookmarkSpreadMaxChecked.
+	checkedBase := 100
+	for i := range 210 {
+		k := keyOf(checkedBase + i)
+		sp := &bookmarkSpread{
+			it:      BookmarkGalleryItem{Key: k, MangaID: 1, WorkID: 1, SourceID: "src", Page: checkedBase + i},
+			rtl:     true,
+			checked: true,
+		}
+		g.spreads[k] = sp
+		g.touchSpread(sp)
+	}
+	// Mark oldest checked entry as shown so it is protected.
+	a.bmThumbs.shown[keyOf(checkedBase)] = 1
+	a.trimBookmarkSpreads()
+
+	checkedCount := 0
+	for _, sp := range g.spreads {
+		if sp.checked && sp.bmp == nil {
+			checkedCount++
+		}
+	}
+	if checkedCount > bookmarkSpreadMaxChecked {
+		t.Fatalf("checked non-spread count = %d, want <= %d", checkedCount, bookmarkSpreadMaxChecked)
+	}
+	if g.spreads[keyOf(checkedBase)] == nil {
+		t.Fatal("expected shown checked entry to be retained")
+	}
+	if g.spreads[keyOf(checkedBase+1)] != nil {
+		t.Fatal("expected oldest unshown checked entry to be evicted")
+	}
+	if g.spreads[keyOf(checkedBase+209)] == nil {
+		t.Fatal("expected newest checked entry to be retained")
+	}
+
+	// Dropping all remaining keys must bring spreadBytes cleanly to zero.
+	var allKeys []bookmarkmedia.Key
+	for k := range g.spreads {
+		allKeys = append(allKeys, k)
+	}
+	a.dropBookmarkSpreads(allKeys)
+	if g.spreadBytes != 0 || len(g.spreads) != 0 {
+		t.Fatalf("after dropBookmarkSpreads: spreadBytes=%d len=%d, want 0/0", g.spreadBytes, len(g.spreads))
+	}
+}
+
+func TestBookmarkSpreadReleaseOnLeaveAndRebuild(t *testing.T) {
+	b, asked := spreadBookmarks(t)
+
+	// Seed an offline directory sentinel file that must never be modified.
+	offlineDir := filepath.Join(t.TempDir(), "offline")
+	if err := os.MkdirAll(offlineDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sentinelPath := filepath.Join(offlineDir, "sentinel.txt")
+	const sentinelData = "offline-sentinel-unchanged"
+	if err := os.WriteFile(sentinelPath, []byte(sentinelData), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.a.cfg.OfflineDir = offlineDir
+
+	b.openBookmarks()
+	b.zoomSpread()
+	b.tt.Key(0, ui.KeyEscape)
+	b.tt.Advance(time.Second)
+	b.settle()
+	// Re-enter bookmarks so the paired spread is rendered in the list and cached in g.spreads.
+	b.click(zh.HistoryTabReading())
+	b.settle()
+	b.click(zh.HistoryTabBookmarks())
+	b.pictures()
+
+	g := b.a.bookmarkGallery
+	spreadKey := b.key(0, 4, 7)
+	b.until("spread bitmap cached", func() bool {
+		sp := g.spreads[spreadKey]
+		return sp != nil && sp.bmp != nil && sp.bytes > 0
+	})
+	if !g.paired[spreadKey] {
+		t.Fatal("expected spreadKey to be marked paired")
+	}
+
+	// Stage 1: inflate g.spreads with extra 2x HiDPI bitmaps (~30 MiB) + non-spread checked entries to verify GC reclamation.
+	const (
+		w, h      = 880, 630
+		itemBytes = 4 * w * h
+	)
+	var cancelCalled bool
+	for i := range 14 {
+		k := bookmarkmedia.Key{MangaID: 99, ChapterID: 999, Page: i}
+		sp := &bookmarkSpread{
+			it:      BookmarkGalleryItem{Key: k, MangaID: 99, WorkID: 99, SourceID: "src", Page: i},
+			rtl:     true,
+			checked: true,
+		}
+		if i == 0 {
+			sp.cancel = func() { cancelCalled = true }
+		}
+		g.spreads[k] = sp
+		g.touchSpread(sp)
+		g.setSpreadBitmap(sp, ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, w, h))), itemBytes)
+	}
+	for i := range 40 {
+		k := bookmarkmedia.Key{MangaID: 99, ChapterID: 1000, Page: i}
+		sp := &bookmarkSpread{
+			it:      BookmarkGalleryItem{Key: k, MangaID: 99, WorkID: 99, SourceID: "src", Page: i},
+			rtl:     true,
+			checked: true,
+		}
+		g.spreads[k] = sp
+		g.touchSpread(sp)
+	}
+	if g.spreadBytes < 14*itemBytes {
+		t.Fatalf("expected spreadBytes >= %d, got %d", 14*itemBytes, g.spreadBytes)
+	}
+
+	// Verify active zoom / asking entries are protected during releaseBookmarkSpreads.
+	zoomKey := bookmarkmedia.Key{MangaID: 99, ChapterID: 999, Page: 1}
+	askingKey := bookmarkmedia.Key{MangaID: 99, ChapterID: 999, Page: 2}
+	b.a.history.marks.zoom = &bookmarkZoom{it: BookmarkGalleryItem{Key: zoomKey}, open: true}
+	g.spreads[askingKey].asking = true
+	b.a.releaseBookmarkSpreads()
+	if g.spreads[zoomKey] == nil || g.spreads[zoomKey].bmp == nil {
+		t.Fatal("expected zoomed spread to be protected from releaseBookmarkSpreads")
+	}
+	if g.spreads[askingKey] == nil || g.spreads[askingKey].bmp == nil {
+		t.Fatal("expected asking spread to be protected from releaseBookmarkSpreads")
+	}
+	if !cancelCalled {
+		t.Fatal("expected idle in-flight probe to be canceled on releaseBookmarkSpreads")
+	}
+	b.a.history.marks.zoom = nil
+	g.spreads[askingKey].asking = false
+
+	// Re-populate ~20 MiB to measure Stage 2 heap reclamation cleanly on showBookmarks(h, false).
+	for i := range 10 {
+		k := bookmarkmedia.Key{MangaID: 98, ChapterID: 998, Page: i}
+		sp := &bookmarkSpread{
+			it:      BookmarkGalleryItem{Key: k, MangaID: 98, WorkID: 98, SourceID: "src", Page: i},
+			rtl:     true,
+			checked: true,
+		}
+		g.spreads[k] = sp
+		g.touchSpread(sp)
+		g.setSpreadBitmap(sp, ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, w, h))), itemBytes)
+	}
+	runtime.GC()
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+
+	// Stage 2a: switch away from bookmarks tab via showBookmarks(h, false).
+	act(func() { b.a.showBookmarks(b.a.history, false) })()
+	b.settle()
+	if g.spreadBytes != 0 || len(g.spreads) != 0 {
+		t.Fatalf("after showBookmarks(false): spreadBytes=%d len=%d, want 0/0", g.spreadBytes, len(g.spreads))
+	}
+	if !g.paired[spreadKey] || !g.wide[spreadKey] {
+		t.Fatalf("expected paired/wide layout flags to be preserved, got paired=%v wide=%v", g.paired[spreadKey], g.wide[spreadKey])
+	}
+	runtime.GC()
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if after.HeapAlloc+uint64(5*itemBytes) >= before.HeapAlloc {
+		t.Fatalf("expected HeapAlloc to drop significantly after releasing spread bitmaps: before=%d after=%d", before.HeapAlloc, after.HeapAlloc)
+	}
+
+	// Stage 3: return to bookmarks and verify lossless local rebuild with zero extra server requests.
+	askedBefore := asked(8)
+	act(func() { b.a.showBookmarks(b.a.history, true) })()
+	b.pictures()
+	b.until("rebuilt spread", func() bool {
+		sp := g.spreads[spreadKey]
+		return sp != nil && sp.bmp != nil && sp.bytes > 0
+	})
+	if asked(8) != askedBefore {
+		t.Fatalf("expected lossless local rebuild without fetching page 8, asked went %d -> %d", askedBefore, asked(8))
+	}
+
+	// Stage 2b: leaving sectionHistory via goTo(sectionLib) also releases spreads.
+	act(func() { b.a.goTo(sectionLib) })()
+	b.settle()
+	if g.spreadBytes != 0 || len(g.spreads) != 0 {
+		t.Fatalf("after goTo(sectionLib): spreadBytes=%d len=%d, want 0/0", g.spreadBytes, len(g.spreads))
+	}
+
+	// Stage 2c: re-enter history and leave via openNav to sectionLib.
+	act(func() { b.a.goTo(sectionHistory) })()
+	b.pictures()
+	b.until("rebuilt spread again", func() bool {
+		sp := g.spreads[spreadKey]
+		return sp != nil && sp.bmp != nil
+	})
+	b.click(zh.NavLibrary())
+	b.settle()
+	if g.spreadBytes != 0 || len(g.spreads) != 0 {
+		t.Fatalf("after openNav(sectionLib): spreadBytes=%d len=%d, want 0/0", g.spreadBytes, len(g.spreads))
+	}
+
+	// Verify offline sentinel and persisted bookmark/mate files were never touched.
+	gotSentinel, err := os.ReadFile(sentinelPath)
+	if err != nil || string(gotSentinel) != sentinelData {
+		t.Fatalf("offline sentinel changed or missing: data=%q err=%v", string(gotSentinel), err)
+	}
+	if !b.a.bookmarkMediaHas(spreadKey) {
+		t.Fatal("expected persisted bookmark original to remain on disk")
+	}
+	if !b.mate(0, 4, 8) {
+		t.Fatal("expected persisted mate half in bookmark-spreads to remain on disk")
 	}
 }

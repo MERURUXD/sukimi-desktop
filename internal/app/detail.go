@@ -535,6 +535,9 @@ func (a *app) dropDetail() *detail {
 // goTo opens the section itself rather than its detail; close any detail attached there.
 // Direct sidebar navigation changes section without closing its detail.
 func (a *app) goTo(section string) {
+	if a.section == sectionHistory && section != sectionHistory {
+		a.releaseBookmarkSpreads()
+	}
 	if d := a.detail; d != nil && d.host() == section {
 		a.dropDetail()
 	}
