@@ -333,12 +333,7 @@ func (a *app) reconcileStitchedSpread() {
 	if !r.stitching() {
 		return
 	}
-	prevPin := slices.Clone(r.pin)
-	sp := r.spread()
-	if !slices.Equal(r.pin, sp) {
-		r.pin = slices.Clone(sp)
-		r.pinEnd = false
-		a.maybeToastStitchRepin(prevPin, sp)
+	if a.syncPinnedSpread() {
 		r.trimBitmaps()
 		a.loadPages()
 		a.trackProgress(false)
