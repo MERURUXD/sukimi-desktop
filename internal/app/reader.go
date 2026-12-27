@@ -570,7 +570,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				a.refetchLivePageMarks()
 			}
 			if st.home != nil {
-				r.rt = &route{home: st.home, path: st.path, dupes: map[int]bool{}}
+				r.rt = &route{home: st.home, path: st.path, dupes: map[int]bool{}, local: a.offlineHas}
 				a.setHint(st.hint)
 			}
 			a.loadReaderPace()

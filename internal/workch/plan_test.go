@@ -49,7 +49,7 @@ func (w *world) ref(name string) Ref {
 func (w *world) start(name string) Path { return Start(w.u, w.ref(name)) }
 
 func (w *world) step(s Step) string {
-	return w.names[s.Ref] + [...]string{User: "（选）", Continue: "", Fill: "（补）", Switch: "（换）"}[s.Via]
+	return w.names[s.Ref] + [...]string{User: "（选）", Continue: "", Fill: "（补）", Switch: "（换）", Preferred: "（优先）"}[s.Via]
 }
 
 func (w *world) steps(ss []Step) string {
@@ -543,8 +543,16 @@ func TestPlanOffPath(t *testing.T) {
 // While walking, mark some upcoming rows as duplicate skips, then refresh with another source removed so row positions can change.
 // Do not re-enter any version of a visited or skipped row.
 func TestRandomWalksNeverSkipOrRepeat(t *testing.T) {
-	for seed := range uint64(200) {
+	// Odd runs also prefer random versions, which may change the source but never the row.
+	for run := range uint64(400) {
+		seed := run / 2
 		r := rand.New(rand.NewPCG(seed, 1))
+		var prefer Prefer
+		if run%2 == 1 {
+			prefer = func(vs []Ref) []Ref {
+				return slices.DeleteFunc(slices.Clone(vs), func(v Ref) bool { return (uint64(v.Chapter)*7+uint64(v.Manga)+seed)%3 != 0 })
+			}
+		}
 		srcs := make([]Source, 1+r.IntN(4))
 		for i := range srcs {
 			srcs[i] = randomSource(r, i+1)
@@ -586,7 +594,10 @@ func TestRandomWalksNeverSkipOrRepeat(t *testing.T) {
 						t.Helper()
 						t.Fatalf("Seed %d, start row %d, step %d, current row %d: %s\n%s", seed, start, step, last, fmt.Sprintf(format, args...), show(renderAll(u, srcs...)))
 					}
-					n := PlanNext(u, p, cur)
+					n := PlanNextPreferring(u, p, cur, prefer)
+					if plain := PlanNext(u, p, cur); prefer != nil && plain.Kind != Ask && plain.Kind != End && s.IndexOf(plain.Step.Ref) != s.IndexOf(n.Step.Ref) {
+						fail("preference moved the next row from %d to %d", s.IndexOf(plain.Step.Ref), s.IndexOf(n.Step.Ref))
+					}
 					skipped := map[int]bool{}
 					for _, x := range n.Extras {
 						j := s.IndexOf(x.Ref)
@@ -952,5 +963,54 @@ func TestPlanDetourToEarlierExtra(t *testing.T) {
 	}
 	if r, back := q.Detour(w.u, w.ref("B:番外 夏日祭"), Step{Ref: w.ref("A:第4话"), Via: Continue}); back || len(r.Steps()) != 3 {
 		t.Errorf("Forward extra was not classified as a backward detour: %v, %s", back, w.steps(r.Steps()))
+	}
+}
+
+// preferring prefers the named versions wherever they appear.
+func (w *world) preferring(names ...string) Prefer {
+	want := map[Ref]bool{}
+	for _, n := range names {
+		want[w.ref(n)] = true
+	}
+	return func(vs []Ref) []Ref {
+		return slices.DeleteFunc(slices.Clone(vs), func(v Ref) bool { return !want[v] })
+	}
+}
+
+// A preferred version is taken from any source, and the stable source is kept for rows without one.
+func TestPlanPreferredVersionKeepsStableSource(t *testing.T) {
+	w := newWorld(t, 1, source(1, "甲", numbered("第%d话", 1, 5)...), source(2, "乙", numbered("第%d话", 1, 5)...))
+	prefer := w.preferring("B:第2话", "B:第3话", "A:第5话", "B:第5话")
+	p, at := w.start("A:第1话"), w.ref("A:第1话")
+	var got []string
+	for {
+		n := PlanNextPreferring(w.u, p, at, prefer)
+		got = append(got, w.show(n))
+		if n.Kind != Go && n.Kind != GoNotice {
+			break
+		}
+		if n.Kind == GoNotice && !n.SameRow {
+			t.Errorf("%s should count as another version of the same row", w.show(n))
+		}
+		p, at = p.Enter(w.u, n.Step), n.Step.Ref
+		if p.Stable() != 1 {
+			t.Fatalf("stable source became %d", p.Stable())
+		}
+	}
+	want(t, got, "→B:第2话（优先）", "B:第3话（优先）", "→A:第4话", "A:第5话", "完")
+}
+
+// When the stable source lacks the row, a preferred version settles a choice that would otherwise be asked.
+func TestPlanPreferredVersionFillsGap(t *testing.T) {
+	gap := append(numbered("第%d话", 1, 2), "第4话")
+	w := newWorld(t, 1, source(1, "甲", gap...), source(2, "乙", gap...), source(3, "丙", numbered("第%d话", 1, 4)...), source(4, "丁", numbered("第%d话", 1, 4)...))
+	p := w.start("B:第2话")
+	at := w.ref("B:第2话")
+	if n := PlanNext(w.u, p, at); n.Kind != Ask {
+		t.Fatalf("without a preference: %s", w.show(n))
+	}
+	n := PlanNextPreferring(w.u, p, at, w.preferring("D:第3话"))
+	if w.show(n) != "→D:第3话（补）" || n.SameRow {
+		t.Fatalf("%s, same row %v", w.show(n), n.SameRow)
 	}
 }

@@ -893,6 +893,9 @@ type workReadTarget struct {
 	unavailable bool
 	// after is the chapter just finished. For a multi-source resume, resumeWork chooses the next step instead of using this source's chapterID.
 	after int
+	// begin marks a work with several sources and no reading record: resumeWork may start with a stored version of this chapter from
+	// another source, so chapter has not been checked for readability.
+	begin bool
 }
 
 func (a *app) readWorkSource(d *detail, sum backend.Manga) {
@@ -936,14 +939,18 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 				a.fail(m.WorkContinueFailed(errorDetail(m, err)))
 			case a.progressChanges.mangas[target.manga.ID].revision > progressRevision:
 				a.startWorkRead(d, mangaID, chapterID, entry)
-			case target.after != 0 && w.multi():
+			case (target.after != 0 || target.begin) && w.multi():
 				// Apply the newly resolved detail before planning; the displayed list may not include newly released chapters.
 				if md := d.member(target.manga.ID); md != nil {
 					a.applyDetail(md, target.detail, bookmarkRevision, downloadRevision)
 				}
 				w.reading = true
+				var last workch.Ref
+				if target.after != 0 {
+					last = workch.Ref{Manga: target.manga.ID, Chapter: target.after}
+				}
 				a.resumeWork(&resume{
-					home: d, last: workch.Ref{Manga: target.manga.ID, Chapter: target.after}, from: entry,
+					home: d, last: last, begin: workch.Ref{Manga: target.manga.ID, Chapter: target.chapterID}, from: entry,
 					done:  func() { w.reading = false },
 					open:  func(to step, st readerStart) { a.openWorkStep(d, to, st, entry, valid) },
 					valid: valid,
@@ -953,6 +960,10 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 						})
 					},
 					unsure: func() { a.say(m.WorkResumeUnsure()) },
+				})
+			case target.begin:
+				a.checkWorkReadable(d, target.chapter, target.sourceID, valid, func() { w.reading = false }, func() {
+					a.openWorkTarget(d, target, entry, bookmarkRevision, downloadRevision)
 				})
 			default:
 				a.openWorkTarget(d, target, entry, bookmarkRevision, downloadRevision)
@@ -1026,6 +1037,7 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 		return target, backend.ErrNotFound
 	}
 	var latest backend.WorkChapter
+	pinned := mangaID != 0
 	if mangaID == 0 {
 		latest, err = works.LatestWorkChapter(ctx, group)
 		if err != nil {
@@ -1080,6 +1092,10 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 	// After a completed chapter, defer the availability check until the combined route chooses the next chapter; this source can skip one that another source has.
 	if chapterID == 0 && latest.ChapterID != 0 && (toRead.id != latest.ChapterID || last >= 0 && d.chapters[last].read) && len(group.MangaIDs) > 1 {
 		return workReadTarget{manga: sum, detail: data, chapterID: toRead.id, chapter: toRead, sourceID: sourceID, after: latest.ChapterID}, nil
+	}
+	// Before anything has been read, any source's version of the first chapter will do. An explicit choice of source stands.
+	if !pinned && chapterID == 0 && latest.ChapterID == 0 && !toRead.inProgress() && len(group.MangaIDs) > 1 {
+		return workReadTarget{manga: sum, detail: data, chapterID: toRead.id, chapter: toRead, sourceID: sourceID, begin: true}, nil
 	}
 	if ok, err := readable(ctx, conn, toRead, sourceID, hasLocal); err != nil || !ok {
 		return workReadTarget{unavailable: err == nil}, err

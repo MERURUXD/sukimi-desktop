@@ -434,7 +434,7 @@ type lineState struct {
 func (s lineState) inProgress() bool { return !s.read && s.lastPage > 0 }
 
 func (a *app) lineState(v *chapterView, l *chapterLine) lineState {
-	rep := v.rep(a.openable(l.versions))
+	rep := v.rep(a.openable(l.versions), a.offlineHas)
 	r := rep.ch()
 	st := lineState{rep: rep, missing: r.missing, uploaded: r.uploaded, pages: r.pages}
 	for _, loc := range l.versions {
@@ -468,8 +468,28 @@ func (a *app) openable(vs []chapterLoc) []chapterLoc {
 	return slices.DeleteFunc(slices.Clone(vs), replaced)
 }
 
-// Prefer the most recently read in-progress version, then a version from the most recently read member, then the preferred member, then the first version.
-func (v *chapterView) rep(vs []chapterLoc) chapterLoc {
+// preferredVersions returns the versions to read whatever their source, or none if no version is stored. Once one is stored on the
+// server or this device, take the most recently read in-progress version to keep its page, otherwise every stored version.
+func preferredVersions(vs []chapterLoc, local func(id int) bool) []chapterLoc {
+	var kept []chapterLoc
+	started := -1
+	for i, l := range vs {
+		c := l.ch()
+		if c.downloaded || local != nil && local(c.id) {
+			kept = append(kept, l)
+		}
+		if c.inProgress() && (started < 0 || c.lastReadAt > vs[started].ch().lastReadAt) {
+			started = i
+		}
+	}
+	if len(kept) > 0 && started >= 0 {
+		return []chapterLoc{vs[started]}
+	}
+	return kept
+}
+
+// Prefer the most recently read in-progress version, then stored versions. Among those left, take a version from the most recently read member, then the preferred member, then the first version.
+func (v *chapterView) rep(vs []chapterLoc, local func(id int) bool) chapterLoc {
 	if len(vs) == 1 {
 		return vs[0]
 	}
@@ -481,6 +501,9 @@ func (v *chapterView) rep(vs []chapterLoc) chapterLoc {
 	}
 	if best >= 0 {
 		return vs[best]
+	}
+	if kept := preferredVersions(vs, local); len(kept) > 0 {
+		vs = kept
 	}
 	for _, m := range []int{v.recent, v.primary} {
 		if m == 0 {

@@ -16,6 +16,8 @@ type route struct {
 	path workch.Path
 	// dupes holds chapter IDs skipped as duplicate content; do not save reading progress for them.
 	dupes map[int]bool
+	// local reports chapters with a copy on this device; nil when there is no local store to ask.
+	local func(chapter int) bool
 }
 
 func ref(s step) workch.Ref { return workch.Ref{Manga: s.d.m.id, Chapter: s.id} }
@@ -33,6 +35,22 @@ func (rt *route) at(r workch.Ref) (step, bool) {
 		return step{}, false
 	}
 	return step{md, r.Chapter}, true
+}
+
+// prefer picks the versions to read from any source because they need no download: see preferredVersions.
+// Navigation passes over an upload its source has replaced, so a copy of one does not count.
+func (rt *route) prefer(vs []workch.Ref) []workch.Ref {
+	var locs []chapterLoc
+	for _, v := range vs {
+		if s, ok := rt.at(v); ok && s.d.replacements()[s.id] == 0 {
+			locs = append(locs, chapterLoc{s.d, s.d.indexOf(s.id)})
+		}
+	}
+	var out []workch.Ref
+	for _, l := range preferredVersions(locs, rt.local) {
+		out = append(out, workch.Ref{Manga: l.d.m.id, Chapter: l.ch().id})
+	}
+	return out
 }
 
 // has reports whether s is already on the session path.
@@ -76,14 +94,14 @@ func (rt *route) plan(p workch.Path, s step) onward {
 	if u.Partial && rt.loading() {
 		return onward{kind: onWait}
 	}
-	n := workch.PlanNext(u, p, ref(s))
+	n := workch.PlanNextPreferring(u, p, ref(s), rt.prefer)
 	switch n.Kind {
 	case workch.Go, workch.GoNotice:
 		to, ok := rt.at(n.Step.Ref)
 		if !ok {
 			return onward{kind: onWait}
 		}
-		if u.Partial && (n.Kind == workch.GoNotice || skipsNumber(u, ref(s), n.Step.Ref)) {
+		if u.Partial && (n.Kind == workch.GoNotice && !n.SameRow || skipsNumber(u, ref(s), n.Step.Ref)) {
 			n.Candidates = []workch.Step{n.Step}
 			return onward{kind: onAsk, next: n, ask: askPartial}
 		}
@@ -203,7 +221,7 @@ func (a *app) startRoute() {
 	if r == nil || r.rt != nil || r.home == nil || !r.home.work.multi() || len(r.pages) == 0 {
 		return
 	}
-	r.rt = &route{home: r.home, dupes: map[int]bool{}}
+	r.rt = &route{home: r.home, dupes: map[int]bool{}, local: a.offlineHas}
 	r.rt.path = workch.Start(r.rt.unified(), ref(r.here()))
 	// Discard unread chapters prefetched in single-source order; the route may fill a gap from another source.
 	// fetchChapter discards in-flight append results, including failures, that no longer match the next chapter.
@@ -231,7 +249,7 @@ func (a *app) followRoute() {
 // A tall strip can reach the bottom of a prefetched chapter while the preceding chapter is still the current one.
 //
 // Keep the path unchanged for known steps or chapters outside the page table. For a later chapter, replay the planner
-// from the closest preceding path step; for an earlier chapter, try the backward planner. Record unrecognized steps as user choices.
+// from the closest preceding path step, keeping the version already joined even if a download has finished or gone since; for an earlier chapter, try the backward planner. Record unrecognized steps as user choices.
 // The second result is the forward plan for s, if any, so the reader can surface a source-change hint.
 func (r *reader) routeAt(s step) (workch.Path, workch.Next) {
 	rt := r.rt
@@ -255,7 +273,13 @@ func (r *reader) routeAt(s step) (workch.Path, workch.Next) {
 	var n workch.Next
 	for i := j + 1; i <= k; i++ {
 		at := ref(r.path[i])
-		if n = workch.PlanNext(u, p, ref(r.path[i-1])); (n.Kind == workch.Go || n.Kind == workch.GoNotice) && n.Step.Ref == at {
+		joined := func(vs []workch.Ref) []workch.Ref {
+			if slices.Contains(vs, at) {
+				return []workch.Ref{at}
+			}
+			return nil
+		}
+		if n = workch.PlanNextPreferring(u, p, ref(r.path[i-1]), joined); (n.Kind == workch.Go || n.Kind == workch.GoNotice) && n.Step.Ref == at {
 			p = p.Enter(u, n.Step)
 			continue
 		}
