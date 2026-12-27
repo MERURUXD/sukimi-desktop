@@ -77,3 +77,79 @@ func topEdgeScrim(key string, side func() float32, show, blur func() bool) {
 		}),
 	)
 }
+
+// A picture that fills the window, or nearly so, is drawn above the bars there, but the place on the page it goes back to can
+// lie partly under the floating bar and the top fade. It is drawn twice on the way: above everything, less a strip at the
+// top, and in that strip below the bars, like the covers in flight.
+
+// topPassOver is how far a picture is above the bars at the top, p being how far it is from its place on the page.
+func topPassOver(p float32) float32 {
+	v := clamp01((p - 0.15) / 0.45)
+	return v * v * (3 - 2*v)
+}
+
+// topPass is what mainView draws below the bars, in the strip that passTop leaves out above them.
+type topPass struct {
+	over func() float32
+	body func()
+}
+
+// flatten draws an element as one picture. A mask fades each thing drawn on its own, and would show a shadow through what casts it.
+type flatten struct{}
+
+func (flatten) EffectMargin() ui.Point { return ui.Point{} }
+
+func (flatten) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, _ ui.Point) {
+	p.ImageRegion(content, ui.Rect{}, box, ui.ImageOptions{})
+}
+
+// passTop draws body above the page. In the strip of the floating bar it shows only as much as over tells, and mainView
+// draws it below the bar too, until the view being built goes away.
+func (a *app) passTop(over func() float32, body func()) {
+	under := a.topPass
+	if under == nil { // There is no main view, and so no bar.
+		body()
+		return
+	}
+	h := ui.Current().Size()
+	fill := style.Of(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(style.Fill), style.Height(style.Fill))
+	layer := ui.Box().IgnoreInput(true).AccessHidden(true).Style(fill)
+	var sheet ui.Element
+	layer.Children(func() { sheet = ui.Box().Style(fill).Children(body) })
+	ui.Effect(func() {
+		shown, height := over(), h.Get().Height
+		if shown >= 1 || height <= topBlurH {
+			layer.Mask()
+			sheet.Effect(nil)
+			return
+		}
+		sheet.Effect(flatten{})
+		// The bar is all in the part above dragH.
+		layer.Mask(ui.Mask{Image: ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+			{Color: style.RGBA(0, 0, 0, shown), At: 0},
+			{Color: style.RGBA(0, 0, 0, shown), At: dragH / height},
+			{Color: style.RGBA(0, 0, 0, 1), At: topBlurH / height},
+		}}})
+	})
+	p := &topPass{over, body}
+	under.Set(p)
+	ui.OnCleanup(func() {
+		if under.Peek() == p {
+			under.Set(nil)
+		}
+	})
+}
+
+func (a *app) topPassView() {
+	ui.DynamicOn(a.topPass.Get, func(p *topPass) {
+		if p == nil {
+			return
+		}
+		ui.Show(func() bool { return p.over() < 1 }, func() {
+			ui.Box().Key("topPass").IgnoreInput(true).AccessHidden(true).Style(
+				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(style.Fill), style.Height(topBlurH),
+				style.Overflow(style.Clip),
+			).Children(p.body)
+		})
+	})
+}

@@ -279,6 +279,7 @@ type app struct {
 	barChapterID      int
 	barBlocked        bool
 	barPreview        *ui.Signal[string]
+	topPass           *ui.Signal[*topPass] // Set by mainView.
 	barSearch         *ui.Signal[bool]
 	entry             string // Entry point used to open the reader.
 	entryOrder        int
@@ -854,6 +855,7 @@ func (a *app) hasActiveModal() bool {
 
 // Sections fill the window and make their own room for the sidebar so the cover-tinted detail backdrop can extend behind it.
 func (a *app) mainView() {
+	a.topPass = ui.NewSignal[*topPass](nil).OwnedWrite() // Written as the views that pass come and go.
 	watchBar := a.prepareBrowseBar()
 	type navState struct {
 		section    string
@@ -942,6 +944,7 @@ func (a *app) mainView() {
 		// Covers in flight and in lists share one top fade; the navigation glass is not masked.
 		a.flightView()
 		a.sourceZoomView()
+		a.topPassView()
 		ui.DynamicOn(pane, func(p paneKey) {
 			if p.detail == nil {
 				a.pageScrim(p.section)
