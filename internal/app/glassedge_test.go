@@ -144,6 +144,53 @@ func TestGlassEdgeShowsColorfulNeighbor(t *testing.T) {
 	}
 }
 
+// The color a neighbor leaves in the edge follows the distance between them, so it answers either button swelling.
+func TestGlassEdgeFollowsNeighborSwelling(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	setForTest(t, &glassTestClips, []ui.Rect{{X: 110, Y: 16, W: 44, H: 44}})
+	for _, dark := range []bool{false, true} {
+		th := lightTheme
+		if dark {
+			th = darkTheme
+		}
+		tt := ui.NewTester(func() {
+			ui.Current().SetTheme(th)
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(th.Background)).Children(func() {
+				at := func(x, w float32) ui.Element {
+					return ui.ButtonBase().Style(style.Position(style.Absolute), style.Left(x), style.Top(20), style.Width(w), style.Height(36), style.Radius(18))
+				}
+				readFace(at(20, 110), style.RGB(134, 32, 36), 18)
+				glassButton(at(140, 58), th, false)
+			})
+		}, 240, 76)
+		setPrefs(tt, ui.Preferences{TextScale: 1})
+		tt.SetScale(2)
+		glow := func(p ui.Point) int {
+			tt.MoveTo(p)
+			tt.Advance(time.Second)
+			im, sum := tt.Image(), 0
+			page := im.RGBAAt(8, 8)
+			for x := 135 * 2; x < 152*2; x++ {
+				c := im.RGBAAt(x, 38*2)
+				sum += int(c.R) - int(c.B) - int(page.R) + int(page.B)
+			}
+			return sum
+		}
+		rest := glow(ui.Point{X: 2, Y: 2})
+		beside, own := glow(ui.Point{X: 75, Y: 38}), glow(ui.Point{X: 169, Y: 38})
+		back := glow(ui.Point{X: 2, Y: 2})
+		t.Logf("dark=%v: rest %d, neighbor hovered %d, itself hovered %d, back %d", dark, rest, beside, own, back)
+		if rest <= 0 || beside*100 < rest*115 || own*100 < rest*110 {
+			t.Errorf("dark=%v: the glow is %d at rest, %d with the neighbor swollen and %d swollen itself", dark, rest, beside, own)
+		}
+		if max(back-rest, rest-back) > 4 {
+			t.Errorf("dark=%v: the glow is %d after the pointer left, %d before", dark, back, rest)
+		}
+		tt.Close()
+	}
+}
+
 // Cover colors carry button labels and serve as text on the page, whatever the hue.
 func TestCoverAccentContrast(t *testing.T) {
 	for _, th := range []*ui.Theme{lightTheme, darkTheme} {

@@ -5,7 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// mirrorPad holds the farthest sample (21 DIP) of mirrorAt in regular.kage, as a multiple of 8 DIP to keep the downsampling grid.
+// mirrorPad holds the farthest sample (13 DIP) of mirrorAt in regular.kage, as a multiple of 8 DIP to keep the downsampling grid.
 const mirrorPad = 32
 
 // mirrorsNeighbors tells whether a shape shows colorful neighbors in its edge. Over a known ground there is no backdrop to
