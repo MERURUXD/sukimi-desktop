@@ -44,6 +44,16 @@ func (a *app) historyTouchBar(b *browseBar) {
 		return
 	}
 	m := a.messages()
+	contents := func() {
+		if !a.switchesBookmarks(h) {
+			return
+		}
+		b.panel(m.HistoryContents(), func(p *browseBar) {
+			for _, marks := range []bool{false, true} {
+				p.button(historyPageName(m, marks), marks == h.marks.on, func() { a.showBookmarks(h, marks) })
+			}
+		})
+	}
 	if h.marks.on {
 		view := a.buildBookmarkPage(h)
 		b.scope(fmt.Sprintf("bookmarks/%d/%d/%v", view.key.rev, view.key.seg, view.key.hide))
@@ -52,23 +62,17 @@ func (a *app) historyTouchBar(b *browseBar) {
 			labels[i] = g.label(m, a.now)
 		}
 		activityDays(b, m, &h.list, &h.bar, h.marks.lines, 1, labels)
+		contents()
 		return
 	}
 	view := a.buildHistory(h)
-	b.scope(fmt.Sprintf("history/%d/%d/%d/%d/%s", h.gen, h.rev, h.seg, view.marksRev, view.today))
+	b.scope(fmt.Sprintf("history/%d/%d/%d/%s", h.gen, h.rev, view.marksRev, view.today))
 	labels := make([]string, len(view.days))
 	for i, d := range view.days {
 		labels[i] = feedDayLabel(m, d.date, a.now, true) + " · " + m.HistorySeriesCount(len(d.entries))
 	}
 	activityDays(b, m, &h.list, &h.bar, h.lines, 1, labels)
-	b.panel(m.HistoryRange(), func(p *browseBar) {
-		for i, label := range []string{m.CommonAll(), m.HistoryUnfinished()} {
-			p.button(label, i == h.seg, func() {
-				h.seg = i
-				h.bar.scrollTop(&h.list)
-			})
-		}
-	})
+	contents()
 	b.button(m.HistorySearch(), h.query != "", func() { h.bar.toSearch(&h.list) })
 }
 
