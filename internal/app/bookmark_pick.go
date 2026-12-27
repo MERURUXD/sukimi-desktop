@@ -337,7 +337,7 @@ type bookmarkBarKey struct {
 	run          int
 	count, total int
 	all          bool
-	width        float32
+	compact      bool
 }
 
 func (a *app) bookmarkPickBar(h *history, w float32) {
@@ -355,6 +355,11 @@ func (a *app) bookmarkPickBar(h *history, w float32) {
 			return w
 		}
 		m := locales.In(c.Locale())
+		actionLabels := []string{m.GalleryExport(), m.GalleryRemove()}
+		var haveCompact bool
+		var lastW float32
+		var lastCount int
+		var lastAll, lastCompact bool
 		bar := selectionShell(a.sideRoom, width, bookmarkBarW, m.LibrarySelectionActions(), func(barW func() float32) {
 			ui.DynamicOn(live(func() bookmarkBarKey {
 				p := h.marks.pick
@@ -364,7 +369,19 @@ func (a *app) bookmarkPickBar(h *history, w float32) {
 				k := bookmarkBarKey{p: p, stage: p.stage, run: p.run, total: p.total}
 				if p.stage == pickChoosing || p.stage == pickFolder || p.stage == pickConfirming {
 					items, all := a.pickedBookmarks(h)
-					k.count, k.all, k.width = len(items), all, barW()
+					k.count, k.all = len(items), all
+					if p.stage == pickChoosing || p.stage == pickFolder {
+						bw := barW()
+						if !haveCompact || bw != lastW || k.count != lastCount || all != lastAll {
+							toggle := m.DetailSelectAll()
+							if all {
+								toggle = m.DetailSelectNone()
+							}
+							lastCompact = pickBarNeedsCompact(bw, bookmarkBarW, m.GallerySelected(k.count), toggle, actionLabels)
+							lastW, lastCount, lastAll, haveCompact = bw, k.count, all, true
+						}
+						k.compact = lastCompact
+					}
 				}
 				return k
 			}), func(k bookmarkBarKey) {
@@ -415,9 +432,8 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 		labels := []string{m.GalleryExport(), m.GalleryRemove()}
 		none := k.count == 0 || k.stage == pickFolder
 		selectionTools(&p.roll, status, toggle, do(func() { a.pickBookmarks(h, "") }), func() {
-			compact := pickBarNeedsCompact(k.width, bookmarkBarW, status, toggle, labels)
-			barAction("export", labels[0], iconPush, false, none, compact).OnClick(do(func() { a.exportPickedBookmarks(h) }))
-			barAction("remove", labels[1], iconBookmarkOutline, true, none, compact).OnClick(do(func() { p.stage = pickConfirming }))
+			barAction("export", labels[0], iconPush, false, none, k.compact).OnClick(do(func() { a.exportPickedBookmarks(h) }))
+			barAction("remove", labels[1], iconBookmarkOutline, true, none, k.compact).OnClick(do(func() { p.stage = pickConfirming }))
 		})
 		exit()
 	case pickLoading:
