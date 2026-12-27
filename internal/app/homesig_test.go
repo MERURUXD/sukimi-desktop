@@ -60,7 +60,8 @@ func fullHome(t *testing.T) *harness {
 	t.Helper()
 	setForTest(t, &downloadsPoll, time.Hour)
 	setForTest(t, &downloadsIdlePoll, time.Hour)
-	h := homeHarness(t)
+	now := homeMidweek()
+	h := homeHarnessAt(t, now)
 	h.fake.Mangas = 14
 	for id := 4; id <= 14; id++ {
 		h.fake.SetManga(id, apitest.Manga{Title: "没读过 " + strconv.Itoa(id), Unread: 2, Source: 1, InLibraryAt: 1_700_000_000})
@@ -68,7 +69,7 @@ func fullHome(t *testing.T) *harness {
 			h.fake.SetChapter(apitest.ChapterID(id, k), apitest.Chapter{Order: k, Name: "第 " + strconv.Itoa(k) + " 话"})
 		}
 	}
-	h.fake.SetGlobalMeta(laterKey(5), strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10))
+	h.fake.SetGlobalMeta(laterKey(5), strconv.FormatInt(now.Add(-time.Hour).Unix(), 10))
 	var ids []string
 	for _, m := range homeModules {
 		ids = append(ids, m.id)
