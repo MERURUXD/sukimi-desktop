@@ -248,6 +248,7 @@ type reader struct {
 	// Chapter search text, the last query applied to scrolling, and the matching source indices (newest first; nil without a search).
 	chQuery, chMatched string
 	chShown            []int
+	preview            pagePreview
 	dockTight          bool // The dock's chapter buttons show only icons, leaving room for the progress.
 	// Update seek during reader shifts, not on every frame; a frame update could replace a drag value before OnChange sees it.
 	seek        float64
@@ -1206,6 +1207,14 @@ func decodePage(data []byte) (*ui.Bitmap, error) {
 		return nil, err
 	}
 	return ui.DecodeBitmap(data)
+}
+
+// decodePageScaled is decodePage for a small copy whose longest side is at most maxPx, so a thumbnail does not retain the full page.
+func decodePageScaled(data []byte, maxPx int) (*ui.Bitmap, error) {
+	if err := checkImagePixels(data); err != nil {
+		return nil, err
+	}
+	return ui.DecodeBitmapScaled(data, maxPx)
 }
 
 // readerMediaFormat localizes detected ISO media brands for display.
