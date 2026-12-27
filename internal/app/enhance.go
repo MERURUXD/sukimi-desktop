@@ -221,8 +221,7 @@ func paintEnhancedImage(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, src ui.Rect, c
 	lanczosPool.Put(v)
 }
 
-// arriving reports whether the reader is still opening. The page changes scale on every frame of it, which would resample a filtered
-// layer each time, and an upscaled bitmap would upload midway, so both wait until the page rests.
+// arriving reports whether the reader is still opening. An upscaled page that comes in meanwhile would upload midway, so it waits.
 func (a *app) arriving() bool {
 	m := a.motion
 	return m != nil && !m.exit || m.opening() != nil
@@ -258,7 +257,7 @@ type pageArt struct {
 }
 
 // pageArtView draws in the current state. A negative half means the whole page; otherwise it selects the corresponding half of a wide page.
-func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw func(pageArt) ui.Element) {
+func (a *app) pageArtView(p page, half int, rest *pageRest, draw func(pageArt) ui.Element) {
 	c := ui.Current()
 	r := a.reader
 	at := r.key(p)
@@ -278,19 +277,7 @@ func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw fun
 		if k.bmp == cur.upscaled {
 			look = cur.upscaleLook
 		}
-		// After release, keep filtering the base image until the processed bitmap arrives, avoiding a flash of original colors.
-		if r.canPreviewTone() && look.bright == 100 && look.warm == 0 && (r.bright != 100 || r.warm != 0) {
-			k.tone = pageTone{int(r.bright), int(r.warm)}
-			k.enhanced = true
-		} else if !r.previewing && mode != enhanceOff && !a.arriving() && (interacting == nil || !interacting.Get()) {
-			// Skip per-frame Lanczos sampling and CAS sharpening while opening, during gesture-following and preview.
-			k.enhanced, k.sharp = true, a.rc().readerSharpen()
-			// Reuse the filtered pixels under menus, panels, and bars that animate or dim the page.
-			// A resting spread keeps its layer: caching only while an overlay is open would resample
-			// the page on both opening and closing. A zoomed page or a strip row (nil interacting) can be
-			// far larger than the viewport, so those only pay for a layer behind the settings panel.
-			k.cached = r.pop == popSettings || interacting != nil && r.fitsLayer()
-		}
+		k = a.filterArt(k, look, mode, rest)
 		if half >= 0 {
 			k.left = (half == 0) == r.firstHalfLeft()
 		}
@@ -299,9 +286,28 @@ func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw fun
 		// Dim the artwork itself: opacity on an ancestor would paint a cached layer again.
 		draw(k).Style(style.Dynamic(func() style.Attr {
 			epoch.Get()
-			return dimOpacity(interacting != nil && a.pageDimmed(at))
+			return dimOpacity(rest.paged() && a.pageDimmed(at))
 		}))
 	})
+}
+
+// filterArt decides how the artwork k, processed with look, is sampled. Every page goes through here, and only pages at rest get
+// Lanczos sampling, CAS sharpening and a layer (TestPageFiltersGoThroughRest).
+func (a *app) filterArt(k pageArt, look pageLook, mode string, rest *pageRest) pageArt {
+	r := a.reader
+	// After release, keep filtering the base image until the processed bitmap arrives, avoiding a flash of original colors.
+	if r.canPreviewTone() && look.bright == 100 && look.warm == 0 && (r.bright != 100 || r.warm != 0) {
+		k.tone = pageTone{int(r.bright), int(r.warm)}
+		k.enhanced = true
+	} else if !r.previewing && mode != enhanceOff && rest.atRest() {
+		k.enhanced, k.sharp = true, a.rc().readerSharpen()
+		// Reuse the filtered pixels under menus, panels, and bars that animate or dim the page.
+		// A resting spread keeps its layer: caching only while an overlay is open would resample
+		// the page on both opening and closing. A zoomed page or a strip row can be far larger
+		// than the viewport, so those only pay for a layer behind the settings panel.
+		k.cached = r.pop == popSettings || rest.paged() && r.fitsLayer()
+	}
+	return k
 }
 
 // fitsLayer reports whether the whole spread is small enough to keep in layers. Fitting to width overflows a little and still qualifies.
@@ -328,9 +334,11 @@ func drawPageArt(k pageArt, src ui.Rect, contain bool) ui.Element {
 	return ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { art() }).Cache()
 }
 
-func (a *app) pageImage(p page, label string, interacting *ui.Memo[bool]) ui.Element {
-	return ui.Box().Label(label).Children(func() {
-		a.pageArtView(p, -1, interacting, func(k pageArt) ui.Element {
+func (a *app) pageImage(p page, label string, rest *pageRest) ui.Element {
+	box := ui.Box().Label(label)
+	rest.watch(box)
+	return box.Children(func() {
+		a.pageArtView(p, -1, rest, func(k pageArt) ui.Element {
 			if !k.enhanced {
 				return ui.Image(k.bmp).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
 			}

@@ -283,6 +283,7 @@ func TestSwipeKeepsAIImageAndRestoresFilters(t *testing.T) {
 	r.pages[1].num = 1
 	a := &app{cfg: cfg, reader: r}
 	tt := ui.NewTester(func() { a.pagedView(func() bool { return false }) }, 16, 16)
+	tt.Advance(2 * restDelay)
 	edge := func(img *image.RGBA, x int) color.RGBA { return img.RGBAAt(x, 8) }
 	still := edge(tt.Image(), 7)
 	plain := ui.NewTester(func() {
@@ -302,6 +303,7 @@ func TestSwipeKeepsAIImageAndRestoresFilters(t *testing.T) {
 	act(func() { a.releaseSwipe(testerNow(tt), testerNow(tt), true) })()
 	tt.Frame()
 	tt.Advance(swipeSettle)
+	tt.Advance(2 * restDelay)
 	if got := edge(tt.Image(), 7); got != still {
 		t.Errorf("Filters were not restored after the overscroll settled; got %v, want %v", got, still)
 	}
@@ -358,6 +360,7 @@ func TestZoomKeepsAIImageAndRestoresFilters(t *testing.T) {
 			}
 			a, tt := newView(false)
 			ref, plain := newView(true)
+			tt.Advance(2 * restDelay)
 			still := tt.Image()
 			if bytes.Equal(still.Pix, plain.Image().Pix) {
 				t.Fatal("The test image does not distinguish the two sampling modes")
@@ -377,6 +380,7 @@ func TestZoomKeepsAIImageAndRestoresFilters(t *testing.T) {
 				plain.Frame()
 				check(step)
 				tt.Advance(zoomGlideTime)
+				tt.Advance(2 * restDelay)
 				plain.Advance(zoomGlideTime)
 				if bytes.Equal(tt.Image().Pix, plain.Image().Pix) {
 					t.Errorf("Filters were not restored when %s ended", step)
@@ -454,7 +458,7 @@ func TestReaderPageMenuReusesEnhancedPages(t *testing.T) {
 				t.Fatalf("The test needs a two-page spread, got %v", r.spread())
 			}
 			tt := ui.NewTester(func() { a.pagedView(func() bool { return false }) }, 32, 32)
-			tt.Frame()
+			tt.Advance(2 * restDelay)
 			before, layers := tt.Image(), tt.Stats().Layers
 			left, right := before.RGBAAt(8, 16), before.RGBAAt(24, 16)
 
@@ -484,94 +488,6 @@ func TestReaderPageMenuReusesEnhancedPages(t *testing.T) {
 			}
 		})
 	}
-}
-
-// Panning redraws the page on every event, so it must draw as cheaply as a zoom does: no filters and no layer until it stops.
-func TestPanSkipsFiltersUntilItStops(t *testing.T) {
-	setup := func(t *testing.T) (*app, *ui.Tester, func() bool) {
-		fullEnhance(t)
-		img := image.NewRGBA(image.Rect(0, 0, 8, 8))
-		for y := range 8 {
-			for x := range 8 {
-				img.SetRGBA(x, y, color.RGBA{R: uint8(y%2) * 255, A: 255})
-			}
-		}
-		ai := ui.NewBitmap(img)
-		newView := func(mode string) (*app, *ui.Tester) {
-			cfg := &config{ReaderEnhance: mode, ReaderSharpen: mode != enhanceOff, ReaderOffset: "off"}
-			p := page{image: ai, upscaled: ai, aspect: 1}
-			r := &reader{cfg: cfg, mode: "ltr", zoom: 1.2, viewW: 64, viewH: 64, path: []step{{}}, pages: []page{p, p}}
-			r.pages[1].num = 1
-			a := &app{cfg: cfg, reader: r}
-			return a, ui.NewTester(func() { a.pagedView(func() bool { return false }) }, 64, 64)
-		}
-		a, tt := newView(enhanceAI)
-		ref, plain := newView(enhanceOff)
-		filtered := func() bool {
-			act(func() { ref.reader.panX, ref.reader.panY = a.reader.panX, a.reader.panY })()
-			plain.Frame()
-			return !bytes.Equal(tt.Image().Pix, plain.Image().Pix)
-		}
-		if !filtered() {
-			t.Fatal("The test image does not distinguish the two sampling modes")
-		}
-		return a, tt, filtered
-	}
-	at := ui.Point{X: 32, Y: 32}
-	check := func(t *testing.T, step string, got, want bool) {
-		t.Helper()
-		if got != want {
-			t.Errorf("%s: filters on = %v, want %v", step, got, want)
-		}
-	}
-	scroll := func(tt *ui.Tester, phase ui.ScrollPhase, dy float32) {
-		tt.SendScroll(at, ui.ScrollEvent{DY: dy, Precise: true, Phase: phase})
-	}
-	t.Run("trackpad", func(t *testing.T) {
-		a, tt, filtered := setup(t)
-		scroll(tt, ui.ScrollBegan, 0)
-		check(t, "fingers down", filtered(), true)
-		layers := tt.Stats().Layers
-		for range 5 {
-			scroll(tt, ui.ScrollMoved, 0.3)
-		}
-		if a.reader.panY == 0 {
-			t.Fatal("The gesture did not pan")
-		}
-		check(t, "panning", filtered(), false)
-		if n := tt.Stats().Layers - layers; n != 0 {
-			t.Errorf("Panning rendered %d layers", n)
-		}
-		tt.Advance(time.Second)
-		check(t, "fingers resting", filtered(), false)
-		scroll(tt, ui.ScrollEnded, 0)
-		tt.SendScroll(at, ui.ScrollEvent{DY: 0.3, Precise: true, Momentum: true})
-		check(t, "momentum", filtered(), false)
-		tt.Advance(200 * time.Millisecond)
-		check(t, "stopped", filtered(), true)
-	})
-	t.Run("unphased", func(t *testing.T) {
-		_, tt, filtered := setup(t)
-		tt.Wheel(at, 0, 0.5, true, 0)
-		check(t, "panning", filtered(), false)
-		tt.Advance(200 * time.Millisecond)
-		check(t, "stopped", filtered(), true)
-	})
-	t.Run("drag", func(t *testing.T) {
-		a, tt, filtered := setup(t)
-		tt.Press(at, 0)
-		check(t, "pressed", filtered(), true)
-		tt.MoveTo(ui.Point{X: 32, Y: 28})
-		if a.reader.panY == 0 {
-			t.Fatal("The drag did not pan")
-		}
-		check(t, "dragging", filtered(), false)
-		tt.Advance(time.Second)
-		check(t, "holding still", filtered(), false)
-		tt.Release(ui.Point{X: 32, Y: 28})
-		tt.Advance(200 * time.Millisecond)
-		check(t, "released", filtered(), true)
-	})
 }
 
 // The page scales on every frame of the opening. Filtering it then would render its layer again each time.
