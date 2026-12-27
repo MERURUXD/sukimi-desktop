@@ -380,29 +380,123 @@ func TestTurnBoundaryStripHeld(t *testing.T) {
 	})
 }
 
-func TestTurnBoundaryStripPastStartPreservesScroll(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 3, 400, 900
-	h.a.cfg.Reading = "strip"
-	h.connect()
-	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 1 话", 1) })
-	r := h.a.reader
+func TestTurnBoundaryStripPastStart(t *testing.T) {
+	t.Run("scrolls_to_top", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 3, 400, 900
+		h.a.cfg.Reading = "strip"
+		h.connect()
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		h.until("reader", func() bool {
+			r := h.a.reader
+			return h.a.screen == screenReader && h.reading("第 1 话", 1) && len(r.pages) > 0 && r.pages[0].image != nil
+		})
+		r := h.a.reader
 
-	h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, 120)
-	h.tt.Frame()
-	h.tt.Frame()
-	beforeY := r.list.state().Y()
-	if beforeY <= 0 {
-		t.Fatalf("expected strip scrolled past top, got Y=%v", beforeY)
-	}
+		h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, 400)
+		h.tt.Frame()
+		h.tt.Frame()
+		beforeY := r.list.state().Y()
+		if beforeY <= 0 || r.index != 0 {
+			t.Fatalf("expected strip scrolled partway down page 0, got index=%d Y=%v", r.index, beforeY)
+		}
 
-	h.tt.Key(0, ui.KeyUp)
-	h.tt.Frame()
-	if r.index != 0 {
-		t.Fatalf("expected to stay on index=0, got %d", r.index)
-	}
-	if gotY := r.list.state().Y(); gotY != beforeY {
-		t.Fatalf("strip boundary turn past start jumped scroll Y: got %v, want %v", gotY, beforeY)
-	}
+		h.tt.Key(0, ui.KeyUp)
+		h.tt.Frame()
+		if r.index != 0 {
+			t.Fatalf("expected to stay on index=0, got %d", r.index)
+		}
+		if gotY := r.list.state().Y(); gotY != 0 {
+			t.Fatalf("strip turn backward mid-first-page should scroll back to top: got Y=%v, want 0 (before=%v)", gotY, beforeY)
+		}
+	})
+
+	t.Run("at_top_noop", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 3, 400, 900
+		h.a.cfg.Reading = "strip"
+		h.connect()
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		h.until("reader", func() bool {
+			r := h.a.reader
+			return h.a.screen == screenReader && h.reading("第 1 话", 1) && len(r.pages) > 0 && r.pages[0].image != nil
+		})
+		r := h.a.reader
+		if gotY := r.list.state().Y(); gotY != 0 {
+			t.Fatalf("expected strip initially at top, got Y=%v", gotY)
+		}
+
+		h.tt.Key(0, ui.KeyUp)
+		h.tt.Frame()
+		if r.index != 0 {
+			t.Fatalf("expected to stay on index=0, got %d", r.index)
+		}
+		if gotY := r.list.state().Y(); gotY != 0 {
+			t.Fatalf("strip turn backward at top changed scroll Y: got %v, want 0", gotY)
+		}
+		if r.pulled || len(r.fetching) != 0 {
+			t.Fatalf("strip turn backward at first chapter top should be a no-op: pulled=%v fetching=%v", r.pulled, r.fetching)
+		}
+	})
+
+	t.Run("with_prev_chapter_join_prepend", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 3, 400, 900
+		h.a.cfg.Reading = "strip"
+		h.connect()
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+		h.until("chapter 2 page 1 loaded", func() bool {
+			r := h.a.reader
+			return h.a.screen == screenReader && h.reading("第 2 话", 1) && len(r.pages) > 0 && r.pages[0].image != nil && len(r.fetching) == 0
+		})
+		r := h.a.reader
+
+		// Scroll partway down chapter 2's tall first page; first Up scrolls back to page 1 top without prepending yet.
+		h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, 400)
+		h.tt.Frame()
+		h.tt.Frame()
+		if r.list.state().Y() <= 0 || r.index != 0 {
+			t.Fatalf("expected strip scrolled partway down chapter 2 page 0, got index=%d Y=%v", r.index, r.list.state().Y())
+		}
+
+		h.tt.Key(0, ui.KeyUp)
+		h.tt.Frame()
+		if r.index != 0 || r.list.state().Y() != 0 {
+			t.Fatalf("first Up mid-page should scroll to top of chapter 2 page 0: got index=%d Y=%v", r.index, r.list.state().Y())
+		}
+		if r.pulled || len(r.fetching) != 0 {
+			t.Fatalf("first Up mid-page should not trigger joinPrepend before reaching top: pulled=%v fetching=%v", r.pulled, r.fetching)
+		}
+
+		// Pressing Up at the top triggers joinPrepend for chapter 1.
+		releaseCh1 := h.fake.Hold("ChapterPages")
+		defer releaseCh1()
+
+		h.tt.Key(0, ui.KeyUp)
+		h.until("chapter 1 prepend requested", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.pulled && r.fetching[r.chapterStep(0)] == joinPrepend && waiting == 1
+		})
+		if gotY := r.list.state().Y(); gotY != 0 {
+			t.Fatalf("scroll jumped while waiting for joinPrepend: got Y=%v, want 0", gotY)
+		}
+
+		releaseCh1()
+		h.until("prepended chapter 1 landed on last page and settled", func() bool {
+			return len(r.fetching) == 0 && len(r.path) >= 2 && h.reading("第 1 话", 3) && r.index == 2 && r.pages[2].image != nil
+		})
+		landedY := r.list.state().Y()
+		if landedY <= 0 {
+			t.Fatalf("expected prepended chapter 1 last page to be positioned below page 0, got Y=%v", landedY)
+		}
+		// Advance extra frames to confirm layout settling does not jump away from chapter 1's last page.
+		h.tt.Frame()
+		h.tt.Frame()
+		if !h.reading("第 1 话", 3) || r.index != 2 {
+			t.Fatalf("prepended chapter jumped away from chapter 1 page 3: index=%d", r.index)
+		}
+		if gotY := r.list.state().Y(); gotY != landedY {
+			t.Fatalf("prepended chapter scroll Y jumped after settling: got %v, want %v", gotY, landedY)
+		}
+	})
 }

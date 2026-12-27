@@ -1278,6 +1278,11 @@ func (a *app) turn(delta int) {
 	t := r.target(delta, autoNext)
 	switch {
 	case t.past < 0:
+		// Scroll a tall strip page back to its top before treating the turn as past the start.
+		if r.mode == "strip" && !r.atTop() {
+			r.list.ScrollTo(0, style.Start)
+			return
+		}
 		if prev, ok := r.before(r.path[0]); ok {
 			r.pulled = true
 			a.fetchChapter(r, prev, joinPrepend)

@@ -345,6 +345,11 @@ func (r *reader) dropWait() {
 	}
 }
 
+// atTop uses a small tolerance for fractional scroll positions.
+func (r *reader) atTop() bool {
+	return r.list.state().Y() <= 0.5
+}
+
 // atBottom uses a small tolerance for fractional scroll positions.
 func (r *reader) atBottom() bool {
 	s := r.list.state()
