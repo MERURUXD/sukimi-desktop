@@ -147,8 +147,12 @@ func (a *app) ratingChart(d *detail, v trackView, muted style.Color) {
 						hovered.Set(val)
 					}
 				})
+				col.OnPointerMove(func(_, _ float32) {
+					hovered.Set(val)
+				})
 				col.OnFocus(func(in bool) {
 					if in && col.FocusVisible() {
+						hovered.Set(0)
 						focused.Set(val)
 					} else if focused.Peek() == val {
 						focused.Set(0)

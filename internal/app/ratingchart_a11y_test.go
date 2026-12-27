@@ -232,3 +232,182 @@ func TestRatingChartA11yAndKeyboardNavigation(t *testing.T) {
 		}
 	})
 }
+
+func TestRatingChartKeyboardOverridesStationaryHover(t *testing.T) {
+	setup := func(t *testing.T) *harness {
+		t.Helper()
+		h := trackPanelHarness(t, fakeTrackers)
+		h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, TotalChapters: 3, Score: 8, DisplayScore: "8"}})
+		h.a.reloadMangaTracks(1)
+		h.until("linked rated 8", func() bool {
+			return h.tt.HasText(zh.TrackingRatingWord(8)) && h.tt.HasText(zh.TrackingBangumiDetails())
+		})
+		return h
+	}
+	scoreRect := func(t *testing.T, h *harness, n int) ui.Rect {
+		t.Helper()
+		r, ok := h.tt.Find(zh.TrackingScore(strconv.Itoa(n)))
+		if !ok {
+			t.Fatalf("missing score %d bounds", n)
+		}
+		return r
+	}
+	assertSavedScore := func(t *testing.T, h *harness, want float64, ctx string) {
+		t.Helper()
+		tr := h.a.mangaTracking(1)
+		if len(tr.records) != 1 || tr.records[0].Score != want || len(tr.queue) != 0 {
+			t.Fatalf("%s: record=%+v queue=%+v, want score %.0f with empty queue", ctx, tr.records, tr.queue, want)
+		}
+	}
+
+	t.Run("before Tab entry", func(t *testing.T) {
+		h := setup(t)
+
+		// Leave the pointer stationary over score 3 before Tabbing into the rating chart.
+		r3 := scoreRect(t, h, 3)
+		h.tt.MoveTo(ui.Point{X: r3.X + r3.W/2, Y: r3.Y + r3.H/2})
+		h.tt.Frame()
+		assertRatingChartHeader(t, h.tt, 3)
+
+		if err := h.tt.Focus(zh.TrackingBgmEntry()); err != nil {
+			t.Fatalf("focus preceding control %q: %v", zh.TrackingBgmEntry(), err)
+		}
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyTab)
+		h.tt.Frame()
+		cur, ok := focusedAccess(h.tt)
+		if !ok || cur.Role != ui.RoleRadio || cur.Name != zh.TrackingScore("8") || !cur.Checked {
+			t.Fatalf("Tab entered rating chart on %+v (ok=%v), want checked %q", cur, ok, zh.TrackingScore("8"))
+		}
+		// Keyboard focus must override stationary hover on score 3.
+		assertRatingChartHeader(t, h.tt, 8)
+
+		// Right/Left/End/Home must follow focus without submitting, even while pointer remains on score 3.
+		steps := []struct {
+			key  ui.Key
+			want int
+		}{
+			{ui.KeyRight, 9},
+			{ui.KeyLeft, 8},
+			{ui.KeyLeft, 7},
+			{ui.KeyEnd, 10},
+			{ui.KeyHome, 1},
+		}
+		for _, st := range steps {
+			h.tt.Key(0, st.key)
+			h.tt.Frame()
+			cur, ok = focusedAccess(h.tt)
+			if !ok || cur.Name != zh.TrackingScore(strconv.Itoa(st.want)) {
+				t.Fatalf("key %v focused %+v (ok=%v), want %q", st.key, cur, ok, zh.TrackingScore(strconv.Itoa(st.want)))
+			}
+			assertRatingChartHeader(t, h.tt, st.want)
+		}
+		assertSavedScore(t, h, 8, "keyboard navigation with stationary pointer")
+		assertRatingChartChecked(t, h.tt, 8)
+
+		// Moving the pointer again (within the same column or into another column) restores hover preview.
+		h.tt.MoveTo(ui.Point{X: r3.X + r3.W/2 + 1, Y: r3.Y + r3.H/2})
+		h.tt.Frame()
+		assertRatingChartHeader(t, h.tt, 3)
+
+		r4 := scoreRect(t, h, 4)
+		h.tt.MoveTo(ui.Point{X: r4.X + r4.W/2, Y: r4.Y + r4.H/2})
+		h.tt.Frame()
+		assertRatingChartHeader(t, h.tt, 4)
+
+		// Resuming keyboard navigation overrides the stationary hover on score 4 again.
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+		assertRatingChartHeader(t, h.tt, 2)
+
+		// Single Tab exit without confirming leaves to Bangumi details and restores saved score 8.
+		h.tt.Key(0, ui.KeyTab)
+		h.tt.Frame()
+		if cur, ok = focusedAccess(h.tt); !ok || cur.Role == ui.RoleRadio || cur.Name != zh.TrackingBangumiDetails() {
+			t.Fatalf("single Tab from rating chart focused %+v (ok=%v), want %q", cur, ok, zh.TrackingBangumiDetails())
+		}
+		assertRatingChartHeader(t, h.tt, 8)
+		assertRatingChartChecked(t, h.tt, 8)
+		assertSavedScore(t, h, 8, "Tab exit without confirming")
+
+		// Re-enter, move focus to score 7, and press Escape -> does not change saved score.
+		h.tt.Key(ui.Shift, ui.KeyTab)
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyLeft)
+		h.tt.Frame()
+		assertRatingChartHeader(t, h.tt, 7)
+		h.tt.Key(0, ui.KeyEscape)
+		h.tt.Frame()
+		assertSavedScore(t, h, 8, "Escape with stationary pointer")
+	})
+
+	t.Run("after mouse click", func(t *testing.T) {
+		h := setup(t)
+
+		// Click score 6 so the pointer stays stationary on score 6, then roam with keyboard.
+		h.click(zh.TrackingScore("6"))
+		h.until("score 6 saved", func() bool {
+			tr := h.a.mangaTracking(1)
+			return len(tr.records) == 1 && tr.records[0].Score == 6 && len(tr.queue) == 0
+		})
+		h.tt.Frame()
+		assertRatingChartChecked(t, h.tt, 6)
+		assertRatingChartHeader(t, h.tt, 6)
+
+		// Clicking the already-selected score 6 again is a no-op.
+		h.click(zh.TrackingScore("6"))
+		assertSavedScore(t, h, 6, "re-clicking current score 6")
+
+		// Arrow/Home/End after mouse click must immediately override the stationary hover on score 6.
+		postClickSteps := []struct {
+			key  ui.Key
+			want int
+		}{
+			{ui.KeyLeft, 5},
+			{ui.KeyRight, 6},
+			{ui.KeyRight, 7},
+			{ui.KeyEnd, 10},
+			{ui.KeyHome, 1},
+		}
+		for _, st := range postClickSteps {
+			h.tt.Key(0, st.key)
+			h.tt.Frame()
+			cur, ok := focusedAccess(h.tt)
+			if !ok || cur.Name != zh.TrackingScore(strconv.Itoa(st.want)) {
+				t.Fatalf("post-click key %v focused %+v (ok=%v), want %q", st.key, cur, ok, zh.TrackingScore(strconv.Itoa(st.want)))
+			}
+			assertRatingChartHeader(t, h.tt, st.want)
+		}
+		assertSavedScore(t, h, 6, "post-click keyboard navigation")
+
+		// Moving the pointer to score 9 resumes hover preview, and subsequent keyboard navigation overrides it.
+		r9 := scoreRect(t, h, 9)
+		h.tt.MoveTo(ui.Point{X: r9.X + r9.W/2, Y: r9.Y + r9.H/2})
+		h.tt.Frame()
+		assertRatingChartHeader(t, h.tt, 9)
+
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+		assertRatingChartHeader(t, h.tt, 2)
+
+		// Single Tab exit without confirming leaves to Bangumi details and restores saved score 6.
+		h.tt.Key(0, ui.KeyTab)
+		h.tt.Frame()
+		if cur, ok := focusedAccess(h.tt); !ok || cur.Role == ui.RoleRadio || cur.Name != zh.TrackingBangumiDetails() {
+			t.Fatalf("post-click single Tab focused %+v (ok=%v), want %q", cur, ok, zh.TrackingBangumiDetails())
+		}
+		assertRatingChartHeader(t, h.tt, 6)
+		assertRatingChartChecked(t, h.tt, 6)
+		assertSavedScore(t, h, 6, "post-click Tab exit without confirming")
+
+		// Re-enter, move focus to score 7, and press Escape -> does not change saved score.
+		h.tt.Key(ui.Shift, ui.KeyTab)
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+		assertRatingChartHeader(t, h.tt, 7)
+		h.tt.Key(0, ui.KeyEscape)
+		h.tt.Frame()
+		assertSavedScore(t, h, 6, "post-click Escape")
+	})
+}
