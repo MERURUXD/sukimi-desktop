@@ -79,7 +79,7 @@ func (h *harness) dragCheck(names []string, w, height float32, cols func(room fl
 				if !ok {
 					h.t.Fatalf("%s: %s is gone in frame %d", what, n, i)
 				}
-				if d := rectGap(a, r); d > rectGap(from[n], b)*0.25+4 {
+				if d := rectGap(a, r); d > rectGap(from[n], b)*0.4+4 {
 					h.t.Fatalf("%s: %s jumped from %+v to %+v in frame %d, on the way from %+v to %+v", what, n, a, r, i, from[n], b)
 				}
 				a = r

@@ -84,13 +84,17 @@ func (g glides[K]) mark(moving bool, key K) (*glideMark, bool) {
 	return mark, fresh
 }
 
-// dealMotion is how cells glide to other columns: with the sidebar, or on a spring, which keeps its speed as a window
-// still being resized moves where they go.
+// dealGlide takes cells to other columns as the window is resized. A curve, unlike a spring, is over at its end, with no
+// slow last pixels in the size of the covers. It has to set off at speed: a window still being resized starts it anew in
+// each frame from where the cells are.
+var dealGlide = ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.CubicBezier(0.5, 1, 0.89, 1)}
+
+// dealMotion is how cells glide to other columns, with the sidebar or the window.
 func (a *app) dealMotion() ui.Animation {
 	if a.sideMoving() {
 		return sideFold
 	}
-	return ui.Animation{Spring: coverMoveSpring}
+	return dealGlide
 }
 
 // gridDeal notes when a grid on screen last got another number of columns. It belongs to one view of the grid, so that a
@@ -116,7 +120,7 @@ func (d *gridDeal) deal(cols int) {
 
 // moving reports whether cells made now are on their way to other columns.
 func (d *gridDeal) moving() bool {
-	return !d.a.reduceMotion && !d.at.IsZero() && d.now().Sub(d.at) < coverMoveSpring.Duration
+	return !d.a.reduceMotion && !d.at.IsZero() && d.now().Sub(d.at) < dealGlide.Duration
 }
 
 // fadeIn fades e in. An Enter would not: it is for what is made in an element that was there before.

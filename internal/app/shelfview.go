@@ -360,6 +360,7 @@ type coverMoves struct {
 	gone   []*goneCover
 	room   float32 // The width of the grid.
 	cols   int
+	dealt  bool // The last motion is from another number of columns, not another list of covers.
 }
 
 // goneCover fades out where it was, over the covers closing the gap.
@@ -372,7 +373,7 @@ type tileMark struct{ id, gen int }
 
 func (a *app) moveCovers(from, to []*manga, same bool) {
 	v := &a.coverMoves
-	v.came = nil
+	v.came, v.dealt = nil, false
 	if !same || a.reduceMotion || a.section != sectionLib || a.shownDetail() != nil {
 		v.gone = nil
 		v.gen++
@@ -426,6 +427,7 @@ func (a *app) resizeCovers(room float32, cols int) {
 	case fresh || a.reduceMotion:
 		v.gen++
 	default:
+		v.dealt = true
 		tick() // app.now rests while a window is only resized or scrolled.
 		v.came, v.cameAt = map[int]bool{}, a.now
 		for _, m := range a.visible {
@@ -458,6 +460,9 @@ func (a *app) slideCover(tile, cover ui.Element, m *manga) {
 	}
 	gen := live(func() int { return v.gen })
 	motion := a.dealMotion()
+	if !v.dealt && !a.sideMoving() {
+		motion = ui.Animation{Spring: coverMoveSpring}
+	}
 	tile.Style(style.Dynamic(func() style.Attr {
 		return ui.Animate(&ui.Transition{Match: tileMark{m.id, gen()}, Opacity: comes, Pose: comes, Animation: motion})
 	}))
