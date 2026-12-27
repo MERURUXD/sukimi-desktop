@@ -182,6 +182,11 @@ func searchReveal(value *string, o searchRevealOpts, beside func()) *ui.TextInpu
 			row, in = kitTextInput(value, kitInputOpts{
 				Bare: true, Search: !o.Submitted, Label: o.Label, Placeholder: o.Placeholder,
 				OnEscape: func() {
+					// While a query stays in the field, the closed state is the compact input and button remains AccessHidden.
+					if hasQuery() {
+						ui.Current().Blur()
+						return
+					}
 					button.Focus()
 				},
 			})

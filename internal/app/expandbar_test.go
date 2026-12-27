@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -140,6 +141,135 @@ func TestSearchRevealTabOrder(t *testing.T) {
 	focused("Tab from a query", zh.CommonClearSearch())
 	h.tt.Key(0, ui.KeyTab)
 	focused("Tab from the clear button", zh.LibrarySort())
+}
+
+func TestSearchRevealSubmittedEscapeCollapsesNonEmpty(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(float32(1280), float32(700))
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.post(act(func() {
+		h.a.section = sectionBrowse
+		h.a.openSource(source{id: "1", name: "虚构图源", latest: true}, backend.Popular)
+	}))
+	h.until("source page", func() bool {
+		return h.a.browse != nil && h.a.browse.open != nil && !h.a.browse.open.loading && len(h.a.browse.open.items) > 0
+	})
+	p := h.a.browse.open
+	h.tt.Advance(time.Second)
+
+	searchLabel := zh.BrowseSearchInSource("虚构图源")
+	filterLabel := zh.BrowseFilter()
+	hasAccess := func(label string, role ui.AccessRole) bool {
+		for _, n := range h.tt.AccessAll() {
+			if n.Name == label && n.Role == role {
+				return true
+			}
+		}
+		return false
+	}
+
+	button := h.rect(searchLabel)
+	filter := h.rect(filterLabel)
+	if button.W != ctrlH {
+		t.Fatalf("closed source search is %v wide, want %v", button.W, ctrlH)
+	}
+
+	// Open the submitted search field and enter a non-empty query.
+	h.click(searchLabel)
+	h.tt.Advance(time.Second)
+	if !h.tt.Focused(searchLabel) {
+		t.Fatal("opening source search should focus its field")
+	}
+	typeKeys(h.tt, "abc")
+	h.tt.Advance(time.Second)
+	if p.input != "abc" {
+		t.Fatalf("input = %q, want %q", p.input, "abc")
+	}
+	openField := h.rect(searchLabel)
+	if hasAccess(filterLabel, ui.RoleButton) {
+		t.Fatal("filter button should be AccessHidden while search capsule is open")
+	}
+
+	// Escape during an active IME composition must not blur, collapse, or commit the composition.
+	h.tt.Compose("か", 1)
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	if !h.tt.Focused(searchLabel) || p.input != "abc" {
+		t.Fatalf("Escape while composing blurred or committed: focused=%v input=%q", h.tt.Focused(searchLabel), p.input)
+	}
+	h.tt.Compose("", 0)
+
+	// Escape on a non-empty submitted field blurs and collapses to the compact width while preserving text.
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	if p.input != "abc" {
+		t.Errorf("Escape cleared submitted search input: got %q, want %q", p.input, "abc")
+	}
+	if h.tt.Focused(searchLabel) {
+		t.Fatal("Escape on non-empty submitted search should blur the field and not focus the hidden button")
+	}
+	for _, n := range h.tt.AccessAll() {
+		if n.Focused {
+			t.Errorf("unexpected focused accessible node after blur: %+v", n)
+		}
+	}
+	closedField := h.rect(searchLabel)
+	if closedField.W >= openField.W || closedField.W < 40 || closedField.W > searchRestW || closedField.X+closedField.W > filter.X {
+		t.Errorf("collapsed field %+v should shrink from %+v to compact width left of filter %+v", closedField, openField, filter)
+	}
+	if !hasAccess(filterLabel, ui.RoleButton) {
+		t.Fatal("filter button should return to AccessAll after Escape collapses the search capsule")
+	}
+	if r := h.rect(filterLabel); r != filter {
+		t.Errorf("filter button moved from %+v to %+v", filter, r)
+	}
+
+	// Submit a search, edit the input without submitting, then press Escape: submitted results stay intact.
+	h.click(searchLabel)
+	h.tt.Advance(time.Second)
+	for range len("abc") {
+		h.tt.Key(0, ui.KeyBackspace)
+	}
+	typeKeys(h.tt, "作品 1")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("submitted search", func() bool { return !p.loading && p.searched == "作品 1" && len(p.items) > 0 })
+	reqs := h.fake.Requests("FetchSourceManga")
+	submittedTitles := titles(p.items)
+	typeKeys(h.tt, "2")
+	h.tt.Advance(time.Second)
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	if p.input != "作品 12" || p.searched != "作品 1" {
+		t.Errorf("after Escape: input=%q searched=%q, want %q / %q", p.input, p.searched, "作品 12", "作品 1")
+	}
+	if h.fake.Requests("FetchSourceManga") != reqs || len(p.items) != len(submittedTitles) {
+		t.Errorf("Escape altered submitted search results: reqs=%d (want %d), items=%d (want %d)",
+			h.fake.Requests("FetchSourceManga"), reqs, len(p.items), len(submittedTitles))
+	}
+	if !hasAccess(filterLabel, ui.RoleButton) {
+		t.Fatal("filter button should be accessible after collapsing with a submitted query")
+	}
+
+	// Empty field Escape still collapses to the 36x36 search button and moves focus to it.
+	h.click(searchLabel)
+	h.tt.Advance(time.Second)
+	h.tt.Key(0, ui.KeyEnd)
+	for range len([]rune(p.input)) {
+		h.tt.Key(0, ui.KeyBackspace)
+	}
+	h.tt.Advance(time.Second)
+	if p.input != "" {
+		t.Fatalf("failed to clear input before empty Escape test, got %q", p.input)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	if r := h.rect(searchLabel); r != button {
+		t.Errorf("empty Escape should close back to %+v, got %+v", button, r)
+	}
+	if !h.tt.Focused(searchLabel) || !hasAccess(searchLabel, ui.RoleButton) {
+		t.Fatal("empty Escape should leave focus on the visible search button")
+	}
 }
 
 // Before the capsule has grown over them, the fading buttons must not take a press.

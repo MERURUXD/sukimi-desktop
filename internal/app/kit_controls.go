@@ -372,7 +372,7 @@ type kitInputOpts struct {
 	DisabledFn  func() bool
 	Password    bool
 	Bare        bool   // No surface or glyph: searchReveal draws them around the input.
-	OnEscape    func() // Runs on Escape in an empty field.
+	OnEscape    func() // Runs on Escape when not consumed by Search clearing.
 }
 
 // kitTextInput is the shared borderless capsule input: darken the fill on hover and brighten and outline it on focus.
@@ -503,14 +503,14 @@ func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.T
 		in.Style(s.FontSize(fontBody), s.Grow(1), s.MinWidth(0), s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent))
 		if opts.Search || opts.OnEscape != nil {
 			in.OnKey(func(e ui.KeyEvent) bool {
-				if e.Mods != 0 || e.Key != ui.KeyEscape {
+				if e.Mods != 0 || e.Key != ui.KeyEscape || in.Composing() {
 					return false
 				}
 				if opts.Search && sig.Peek() != "" {
 					clear()
 					return true
 				}
-				if opts.OnEscape != nil && sig.Peek() == "" {
+				if opts.OnEscape != nil {
 					opts.OnEscape()
 					return true
 				}
