@@ -93,18 +93,19 @@ func Clamp(n int) int {
 }
 
 // PlanMulti plans up to Clamp(count) successor chapters starting from cur using
-// workch.PlanNext on a local copy of p. The caller's path p is never mutated.
+// workch.PlanNextPreferring on a local copy of p, with the reader's own preference among versions.
+// The caller's path p is never mutated.
 //
 // Planning stops immediately on:
 //   - workch.End (reported as StopPartial when u.Partial is true)
 //   - workch.Ask (Conflict, Boundary, or Choice)
-//   - u.Partial uncertainty (source switch GoNotice, number gap > 1000, or end with missing members)
+//   - u.Partial uncertainty (source switch GoNotice to a row the stable source lacks, number gap > 1000, or end with missing members)
 //   - intervening extras (len(n.Extras) > 0)
 //   - unresolvable ref (resolve != nil && !resolve(ref), or non-positive chapter ID)
 //   - cycle / duplicate chapter ID
 //
 // A clamped count of 0 yields an empty Window (signaling window clear).
-func PlanMulti(u workch.Unified, p workch.Path, cur workch.Ref, count int, resolve func(workch.Ref) bool) Plan {
+func PlanMulti(u workch.Unified, p workch.Path, cur workch.Ref, count int, prefer workch.Prefer, resolve func(workch.Ref) bool) Plan {
 	limit := Clamp(count)
 	if limit == 0 {
 		return Plan{Window: Window{}, Stop: StopCountReached}
@@ -127,7 +128,7 @@ func PlanMulti(u workch.Unified, p workch.Path, cur workch.Ref, count int, resol
 	at := cur
 
 	for len(win.Chapters) < limit {
-		n := workch.PlanNext(u, localPath, at)
+		n := workch.PlanNextPreferring(u, localPath, at, prefer)
 		if len(n.Extras) > 0 {
 			return Plan{Window: win, Stop: StopExtras, Extras: slices.Clone(n.Extras)}
 		}
@@ -140,7 +141,7 @@ func PlanMulti(u workch.Unified, p workch.Path, cur workch.Ref, count int, resol
 		case workch.Ask:
 			return Plan{Window: win, Stop: StopAsk, Why: n.Why}
 		case workch.Go, workch.GoNotice:
-			if u.Partial && (n.Kind == workch.GoNotice || skipsNumber(u, at, n.Step.Ref)) {
+			if u.Partial && (n.Kind == workch.GoNotice && !n.SameRow || skipsNumber(u, at, n.Step.Ref)) {
 				return Plan{Window: win, Stop: StopPartial}
 			}
 			nextRef := n.Step.Ref

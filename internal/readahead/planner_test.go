@@ -49,7 +49,7 @@ func TestPlanMultiWindowShiftAndIdempotency(t *testing.T) {
 
 	ch10 := workch.Ref{Manga: 1, Chapter: 10}
 	p10 := workch.Start(u, ch10)
-	plan10 := PlanMulti(u, p10, ch10, 3, nil)
+	plan10 := PlanMulti(u, p10, ch10, 3, nil, nil)
 	if plan10.Stop != StopCountReached {
 		t.Fatalf("plan10.Stop = %v; want %v", plan10.Stop, StopCountReached)
 	}
@@ -63,7 +63,7 @@ func TestPlanMultiWindowShiftAndIdempotency(t *testing.T) {
 	}
 
 	// Re-planning the same chapter yields Unchanged: true.
-	plan10Again := PlanMulti(u, p10, ch10, 3, nil)
+	plan10Again := PlanMulti(u, p10, ch10, 3, nil, nil)
 	dSame := Diff(plan10.Window, plan10Again.Window)
 	if !dSame.Unchanged || len(dSame.Added) != 0 || len(dSame.Removed) != 0 {
 		t.Fatalf("Diff(same) = %+v; want Unchanged=true", dSame)
@@ -72,7 +72,7 @@ func TestPlanMultiWindowShiftAndIdempotency(t *testing.T) {
 	// Entering ch 11 shifts window to ch 12-14: only ch 14 is new.
 	ch11 := workch.Ref{Manga: 1, Chapter: 11}
 	p11 := p10.Enter(u, workch.Step{Ref: ch11, Via: workch.Continue})
-	plan11 := PlanMulti(u, p11, ch11, 3, nil)
+	plan11 := PlanMulti(u, p11, ch11, 3, nil, nil)
 	want11 := []int{12, 13, 14}
 	if plan11.Window.Anchor != 11 || !slices.Equal(plan11.Window.Chapters, want11) {
 		t.Fatalf("plan11.Window = %+v; want anchor=11 chapters=%v", plan11.Window, want11)
@@ -90,17 +90,17 @@ func TestPlanMultiZeroAndClamp(t *testing.T) {
 	at := workch.Ref{Manga: 1, Chapter: 1}
 	p := workch.Start(u, at)
 
-	zero := PlanMulti(u, p, at, 0, nil)
+	zero := PlanMulti(u, p, at, 0, nil, nil)
 	if zero.Window.Anchor != 0 || len(zero.Window.Chapters) != 0 || zero.Stop != StopCountReached {
 		t.Fatalf("count=0 plan = %+v; want empty cleared window", zero)
 	}
 
-	neg := PlanMulti(u, p, at, -5, nil)
+	neg := PlanMulti(u, p, at, -5, nil, nil)
 	if neg.Window.Anchor != 0 || len(neg.Window.Chapters) != 0 || neg.Stop != StopCountReached {
 		t.Fatalf("count=-5 plan = %+v; want empty cleared window", neg)
 	}
 
-	big := PlanMulti(u, p, at, 999, nil)
+	big := PlanMulti(u, p, at, 999, nil, nil)
 	if len(big.Window.Chapters) != backend.MaxDownloadAhead || big.Stop != StopCountReached {
 		t.Fatalf("count=999 len=%d stop=%v; want %d %v",
 			len(big.Window.Chapters), big.Stop, backend.MaxDownloadAhead, StopCountReached)
@@ -117,7 +117,7 @@ func TestPlanMultiDoesNotMutatePathWithExistingTail(t *testing.T) {
 	before := slices.Clone(p.Steps())
 	stableBefore := p.Stable()
 
-	plan := PlanMulti(u, p, ch1, 4, nil)
+	plan := PlanMulti(u, p, ch1, 4, nil, nil)
 	if !slices.Equal(plan.Window.Chapters, []int{2, 3, 4, 5}) {
 		t.Fatalf("plan chapters = %v; want [2 3 4 5]", plan.Window.Chapters)
 	}
@@ -133,7 +133,7 @@ func TestPlanMultiStopEnd(t *testing.T) {
 	at := workch.Ref{Manga: 1, Chapter: 10}
 	p := workch.Start(u, at)
 
-	plan := PlanMulti(u, p, at, 5, nil)
+	plan := PlanMulti(u, p, at, 5, nil, nil)
 	if plan.Stop != StopEnd || !slices.Equal(plan.Window.Chapters, []int{11, 12}) {
 		t.Fatalf("plan = %+v; want StopEnd with [11 12]", plan)
 	}
@@ -154,7 +154,7 @@ func TestPlanMultiStopAskReasons(t *testing.T) {
 			}},
 		}, nil)
 		at := workch.Ref{Manga: 1, Chapter: 101}
-		plan := PlanMulti(u, workch.Start(u, at), at, 5, nil)
+		plan := PlanMulti(u, workch.Start(u, at), at, 5, nil, nil)
 		if plan.Stop != StopAsk || plan.Why != workch.Conflict {
 			t.Fatalf("Conflict plan = %+v; want StopAsk/Conflict", plan)
 		}
@@ -188,7 +188,7 @@ func TestPlanMultiStopAskReasons(t *testing.T) {
 			}},
 		}, nil)
 		at := workch.Ref{Manga: 1, Chapter: 101}
-		plan := PlanMulti(u, workch.Start(u, at), at, 5, nil)
+		plan := PlanMulti(u, workch.Start(u, at), at, 5, nil, nil)
 		if plan.Stop != StopAsk || plan.Why != workch.Boundary {
 			t.Fatalf("Boundary plan = %+v; want StopAsk/Boundary", plan)
 		}
@@ -212,7 +212,7 @@ func TestPlanMultiStopAskReasons(t *testing.T) {
 			}},
 		}, nil)
 		at := workch.Ref{Manga: 1, Chapter: 101}
-		plan := PlanMulti(u, workch.Start(u, at), at, 5, nil)
+		plan := PlanMulti(u, workch.Start(u, at), at, 5, nil, nil)
 		if plan.Stop != StopAsk || plan.Why != workch.Choice {
 			t.Fatalf("Choice plan = %+v; want StopAsk/Choice", plan)
 		}
@@ -233,7 +233,7 @@ func TestPlanMultiStopPartial(t *testing.T) {
 			}},
 		}, []int{3}) // member 3 missing -> Partial=true
 		at := workch.Ref{Manga: 1, Chapter: 101}
-		plan := PlanMulti(u, workch.Start(u, at), at, 3, nil)
+		plan := PlanMulti(u, workch.Start(u, at), at, 3, nil, nil)
 		if plan.Stop != StopPartial || len(plan.Window.Chapters) != 0 {
 			t.Fatalf("GoNotice partial plan = %+v; want StopPartial empty", plan)
 		}
@@ -248,7 +248,7 @@ func TestPlanMultiStopPartial(t *testing.T) {
 			}},
 		}, []int{2})
 		at := workch.Ref{Manga: 1, Chapter: 101}
-		plan := PlanMulti(u, workch.Start(u, at), at, 5, nil)
+		plan := PlanMulti(u, workch.Start(u, at), at, 5, nil, nil)
 		if plan.Stop != StopPartial || !slices.Equal(plan.Window.Chapters, []int{102}) {
 			t.Fatalf("NumberGap partial plan = %+v; want StopPartial with [102]", plan)
 		}
@@ -259,7 +259,7 @@ func TestPlanMultiStopPartial(t *testing.T) {
 			{Manga: 1, Title: "T", Chapters: seqChapters(1, 3, 100)},
 		}, []int{2})
 		at := workch.Ref{Manga: 1, Chapter: 101}
-		plan := PlanMulti(u, workch.Start(u, at), at, 5, nil)
+		plan := PlanMulti(u, workch.Start(u, at), at, 5, nil, nil)
 		if plan.Stop != StopPartial || !slices.Equal(plan.Window.Chapters, []int{102, 103}) {
 			t.Fatalf("End partial plan = %+v; want StopPartial with [102 103]", plan)
 		}
@@ -279,7 +279,7 @@ func TestPlanMultiStopExtras(t *testing.T) {
 		}},
 	}, nil)
 	at := workch.Ref{Manga: 1, Chapter: 101}
-	plan := PlanMulti(u, workch.Start(u, at), at, 5, nil)
+	plan := PlanMulti(u, workch.Start(u, at), at, 5, nil, nil)
 	if plan.Stop != StopExtras || len(plan.Extras) == 0 || len(plan.Window.Chapters) != 0 {
 		t.Fatalf("Extras plan = %+v; want StopExtras with extras and no chapters", plan)
 	}
@@ -292,7 +292,7 @@ func TestPlanMultiStopUnavailable(t *testing.T) {
 	at := workch.Ref{Manga: 1, Chapter: 10}
 	p := workch.Start(u, at)
 
-	plan := PlanMulti(u, p, at, 4, func(r workch.Ref) bool {
+	plan := PlanMulti(u, p, at, 4, nil, func(r workch.Ref) bool {
 		return r.Chapter != 12
 	})
 	if plan.Stop != StopUnavailable || !slices.Equal(plan.Window.Chapters, []int{11}) {
@@ -300,11 +300,11 @@ func TestPlanMultiStopUnavailable(t *testing.T) {
 	}
 
 	// Empty path or missing anchor.
-	empty := PlanMulti(u, workch.Path{}, at, 3, nil)
+	empty := PlanMulti(u, workch.Path{}, at, 3, nil, nil)
 	if empty.Stop != StopUnavailable {
 		t.Fatalf("empty path stop = %v; want StopUnavailable", empty.Stop)
 	}
-	missing := PlanMulti(u, p, workch.Ref{Manga: 1, Chapter: 999}, 3, nil)
+	missing := PlanMulti(u, p, workch.Ref{Manga: 1, Chapter: 999}, 3, nil, nil)
 	if missing.Stop != StopUnavailable {
 		t.Fatalf("missing anchor stop = %v; want StopUnavailable", missing.Stop)
 	}
@@ -318,8 +318,8 @@ func TestDiffUnifiedSameLogicalChapter(t *testing.T) {
 
 	ref1 := workch.Ref{Manga: 1, Chapter: 110}
 	ref2 := workch.Ref{Manga: 2, Chapter: 210}
-	plan1 := PlanMulti(u, workch.Start(u, ref1), ref1, 3, nil)
-	plan2 := PlanMulti(u, workch.Start(u, ref2), ref2, 3, nil)
+	plan1 := PlanMulti(u, workch.Start(u, ref1), ref1, 3, nil, nil)
+	plan2 := PlanMulti(u, workch.Start(u, ref2), ref2, 3, nil, nil)
 
 	if !slices.Equal(plan1.Window.Chapters, []int{111, 112, 113}) {
 		t.Fatalf("plan1 chapters = %v; want [111 112 113]", plan1.Window.Chapters)
@@ -336,7 +336,7 @@ func TestDiffUnifiedSameLogicalChapter(t *testing.T) {
 
 	// Moving forward to ch 11 is NOT unchanged.
 	refNext := workch.Ref{Manga: 2, Chapter: 211}
-	planNext := PlanMulti(u, workch.Start(u, refNext), refNext, 3, nil)
+	planNext := PlanMulti(u, workch.Start(u, refNext), refNext, 3, nil, nil)
 	dNext := DiffUnified(u, plan1.Window, planNext.Window)
 	if dNext.Unchanged {
 		t.Fatalf("DiffUnified(ch10->ch11) unexpectedly Unchanged=true")
@@ -387,7 +387,7 @@ func TestPlanMultiPropertyInvariants(t *testing.T) {
 		stepsBefore := slices.Clone(p.Steps())
 		count := rng.Intn(backend.MaxDownloadAhead + 20)
 
-		plan := PlanMulti(u, p, at, count, nil)
+		plan := PlanMulti(u, p, at, count, nil, nil)
 
 		if len(plan.Window.Chapters) > Clamp(count) {
 			t.Fatalf("trial %d: len=%d > Clamp(%d)=%d", trial, len(plan.Window.Chapters), count, Clamp(count))
@@ -404,6 +404,29 @@ func TestPlanMultiPropertyInvariants(t *testing.T) {
 		}
 		if d := Diff(plan.Window, plan.Window); !d.Unchanged {
 			t.Fatalf("trial %d: Diff(w, w) not Unchanged: %+v", trial, d)
+		}
+	}
+}
+
+// Read-ahead must name the versions the reader will open, including downloaded ones from another source, even while a source is unavailable.
+func TestPlanMultiFollowsPreferredVersions(t *testing.T) {
+	var srcs []workch.Source
+	for m := 1; m <= 2; m++ {
+		s := workch.Source{Manga: m, Title: "虚构"}
+		for n := 1; n <= 4; n++ {
+			s.Chapters = append(s.Chapters, workch.Chapter{ID: m*100 + n, Name: fmt.Sprintf("第%d话", n)})
+		}
+		srcs = append(srcs, s)
+	}
+	prefer := func(vs []workch.Ref) []workch.Ref {
+		return slices.DeleteFunc(slices.Clone(vs), func(v workch.Ref) bool { return v.Chapter != 202 })
+	}
+	at := workch.Ref{Manga: 1, Chapter: 101}
+	for _, missing := range [][]int{nil, {3}} {
+		u := workch.Unify(1, srcs, missing)
+		plan := PlanMulti(u, workch.Start(u, at), at, 3, prefer, nil)
+		if want := []int{202, 103, 104}; !slices.Equal(plan.Window.Chapters, want) {
+			t.Errorf("missing %v: %v (stop %v); want %v", missing, plan.Window.Chapters, plan.Stop, want)
 		}
 	}
 }

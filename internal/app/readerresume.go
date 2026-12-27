@@ -1,6 +1,8 @@
 package app
 
 import (
+	"slices"
+
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 )
 
@@ -11,7 +13,8 @@ import (
 // resume holds a Continue Reading request that plans the next chapter before opening the reader.
 type resume struct {
 	home  *detail     // Work detail used for planning: the open detail or a temporary one that loads member lists.
-	last  workch.Ref  // Last completed chapter and its source.
+	last  workch.Ref  // Last completed chapter and its source; zero when nothing has been read yet.
+	begin workch.Ref  // Chapter that single would open. When reading starts or starts over, a stored version of it from another source is opened instead.
 	from  string      // Anchor key for the reader's entry animation.
 	valid func() bool // Whether the original screen and reader request still apply.
 	done  func()      // Called once when the request opens, falls back, or is discarded.
@@ -97,15 +100,15 @@ func (a *app) resumeCheck() {
 	}
 	switch rs.home.work.sources() {
 	case sourcesOne:
-		// The ordinary opener takes ownership of the completion callback.
-		done := rs.done
-		rs.done = func() {}
-		drop()
-		rs.single(done)
+		a.resumeSingle(rs)
 		return
 	case sourcesPending:
 		return
 	case sourcesUnknown:
+		if rs.last == (workch.Ref{}) {
+			a.resumeSingle(rs)
+			return
+		}
 		drop()
 		rs.unsure()
 		return
@@ -113,7 +116,11 @@ func (a *app) resumeCheck() {
 	if !rs.settled() {
 		return
 	}
-	rt := &route{home: rs.home}
+	rt := &route{home: rs.home, local: a.offlineHas}
+	if rs.last == (workch.Ref{}) {
+		a.resumeBegin(rs, rt)
+		return
+	}
 	at, ok := rt.at(rs.last)
 	if !ok {
 		drop()
@@ -124,11 +131,8 @@ func (a *app) resumeCheck() {
 	p := workch.Start(u, rs.last)
 	o := rt.plan(p, at)
 	if o.kind == onEnd {
-		// All sources have reached the end; fall back to the single-source target and hand off the completion callback.
-		done := rs.done
-		rs.done = func() {}
-		drop()
-		rs.single(done)
+		// All sources have reached the end; fall back to the single-source target.
+		a.resumeBegin(rs, rt)
 		return
 	}
 	if o.kind != onGo {
@@ -136,12 +140,45 @@ func (a *app) resumeCheck() {
 		rs.unsure()
 		return
 	}
+	a.resumeOpen(rs, o.to, p.Enter(u, o.next.Step), hintOf(o.to, o.next))
+}
+
+// resumeSingle hands the request to the ordinary opener, which takes ownership of the completion callback.
+func (a *app) resumeSingle(rs *resume) {
+	done := rs.done
+	rs.done = func() {}
+	a.dropResume(rs)
+	rs.single(done)
+}
+
+// resumeBegin opens a stored version of the chapter reading starts at, or that chapter itself through single.
+func (a *app) resumeBegin(rs *resume, rt *route) {
+	u := rt.unified()
+	for _, q := range u.Sequences {
+		i := q.IndexOf(rs.begin)
+		if i < 0 || q.Entries[i].Match == workch.Ambiguous {
+			continue
+		}
+		vs := rt.prefer(q.Entries[i].Versions)
+		if len(vs) == 0 || slices.Contains(vs, rs.begin) {
+			break
+		}
+		if to, ok := rt.at(vs[0]); ok {
+			a.resumeOpen(rs, to, workch.StartPreferred(u, vs[0], rs.begin.Manga), routeHint{})
+			return
+		}
+	}
+	a.resumeSingle(rs)
+}
+
+// resumeOpen opens the chosen chapter with the path that led to it.
+func (a *app) resumeOpen(rs *resume, to step, path workch.Path, hint routeHint) {
 	// Pass the detail to the reader without canceling it here. openReaderAt disposes of the temporary detail if opening fails.
 	a.endResume(rs)
-	st := readerStart{home: rs.home, path: p.Enter(u, o.next.Step), hint: hintOf(o.to, o.next)}
+	st := readerStart{home: rs.home, path: path, hint: hint}
 	if rs.open != nil {
-		rs.open(o.to, st)
+		rs.open(to, st)
 		return
 	}
-	a.openReaderAt(o.to.d, o.to.d.indexOf(o.to.id), rs.from, st)
+	a.openReaderAt(to.d, to.d.indexOf(to.id), rs.from, st)
 }
