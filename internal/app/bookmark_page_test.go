@@ -227,6 +227,25 @@ func (b *bookmarkHarness) openBookmarks() {
 	b.pictures()
 }
 
+// title finds the name of a page in the title row; the sidebar has History too.
+func (h *harness) title(name string) (ui.AccessInfo, bool) {
+	for _, n := range h.tt.AccessAll() {
+		if n.Role == ui.RoleRadio && n.Name == name {
+			return n, true
+		}
+	}
+	return ui.AccessInfo{}, false
+}
+
+func (b *bookmarkHarness) showReading() {
+	b.t.Helper()
+	n, ok := b.title(zh.NavHistory())
+	if !ok {
+		b.t.Fatalf("History is not in the title row: %q", b.tt.Texts())
+	}
+	b.tt.ClickAt(n.Bounds.Center())
+}
+
 func (b *bookmarkHarness) pictures() {
 	b.t.Helper()
 	b.settle()
@@ -292,16 +311,70 @@ func TestBookmarksGroupByMonthAndWork(t *testing.T) {
 	}
 }
 
-// Without bookmarks History keeps its old look, and so it does on a server that cannot list them.
-func TestBookmarkTabsNeedBookmarks(t *testing.T) {
+// The bookmarks have their place in the title before there are any, unless the server cannot list them.
+func TestHistoryTitleHasBookmarks(t *testing.T) {
 	b := newBookmarkHarness(t, bookmarkTitles, nil)
 	b.openHistory()
-	if b.tt.HasText(zh.HistoryTabBookmarks()) {
-		t.Error("the tabs show although there is no bookmark")
+	b.click(zh.HistoryTabBookmarks())
+	b.settle()
+	if !b.a.history.marks.on || !b.tt.HasText(zh.GalleryEmpty()) {
+		t.Errorf("the empty bookmarks do not show: %q", b.tt.Texts())
+	}
+	b.showReading()
+	b.settle()
+	if b.a.history.marks.on || !b.tt.HasText(zh.HistoryEmpty()) {
+		t.Errorf("the title does not lead back to History: %q", b.tt.Texts())
 	}
 	h := historyHarness(t, nil)
-	if h.tt.HasText(zh.HistoryTabBookmarks()) {
-		t.Error("the tabs show on a server without bookmark lists")
+	if _, ok := h.title(zh.HistoryTabBookmarks()); ok || h.tt.HasText(zh.HistoryTabBookmarks()) {
+		t.Error("the bookmarks show on a server without bookmark lists")
+	}
+}
+
+// Neither name moves as the other takes over, and the arrow keys switch as well.
+func TestHistoryTitleKeepsPlace(t *testing.T) {
+	b := newBookmarkHarness(t, bookmarkTitles, decemberMarks())
+	b.openHistory()
+	places := func() [2]ui.Rect {
+		h, _ := b.title(zh.NavHistory())
+		m, _ := b.title(zh.HistoryTabBookmarks())
+		return [2]ui.Rect{h.Bounds, m.Bounds}
+	}
+	was := places()
+	b.click(zh.HistoryTabBookmarks())
+	b.pictures()
+	if got := places(); got != was {
+		t.Errorf("the names moved from %v to %v", was, got)
+	}
+	b.tt.Key(0, ui.KeyLeft)
+	b.settle()
+	if b.a.history.marks.on {
+		t.Error("the arrow key did not lead back to History")
+	}
+}
+
+// Scrolled away, the title leaves a menu in the floating bar.
+func TestHistoryIslandSwitchesPage(t *testing.T) {
+	var marks []bookmarkMark
+	for i := range 40 {
+		marks = append(marks, bookmarkMark{i % 2, i % 40, i % 5, bookmarkNow().Add(-time.Duration(i) * time.Hour)})
+	}
+	b := newBookmarkHarness(t, bookmarkTitles, marks)
+	b.openBookmarks()
+	h := b.a.history
+	b.a.history.list.state().ScrollTo(0, 600)
+	b.settle()
+	b.until("floating bar", func() bool { return h.bar.stuck(&h.list) })
+	b.click(zh.HistoryContents())
+	b.settle()
+	for _, n := range b.tt.AccessAll() {
+		if n.Name == zh.NavHistory() && n.Role == ui.RoleMenuItemCheckBox {
+			b.tt.ClickAt(n.Bounds.Center())
+		}
+	}
+	b.settle()
+	if h.marks.on || h.bar.stuck(&h.list) {
+		t.Errorf("the menu did not lead to the top of History: bookmarks=%v stuck=%v", h.marks.on, h.bar.stuck(&h.list))
 	}
 }
 
@@ -522,7 +595,7 @@ func TestBookmarksOfHiddenWorksStayAway(t *testing.T) {
 func TestBookmarkSpreadWidensOnNextVisit(t *testing.T) {
 	for name, revisit := range map[string]func(b *bookmarkHarness){
 		"tab": func(b *bookmarkHarness) {
-			b.click(zh.HistoryTabReading())
+			b.showReading()
 			b.settle()
 			b.click(zh.HistoryTabBookmarks())
 		},
@@ -671,7 +744,7 @@ func demoBookmarks(t *testing.T) *bookmarkHarness {
 func (b *bookmarkHarness) openWide() {
 	b.t.Helper()
 	b.openBookmarks()
-	b.click(zh.HistoryTabReading())
+	b.showReading()
 	b.settle()
 	b.click(zh.HistoryTabBookmarks())
 	b.pictures()
@@ -698,7 +771,7 @@ func TestBookmarkPageShots(t *testing.T) {
 				}
 			}
 			b.openWide()
-			b.click(zh.HistoryTabReading())
+			b.showReading()
 			b.settle()
 			shot("reading")
 			b.click(zh.HistoryTabBookmarks())

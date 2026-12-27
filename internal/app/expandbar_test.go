@@ -213,7 +213,7 @@ func TestSearchRevealFitsNarrowWindow(t *testing.T) {
 			}
 			check(m.LibrarySearch(), "")
 			h.post(act(func() { h.a.section = sectionHistory }))
-			check(m.HistorySearch(), m.HistoryUnfinished())
+			check(m.HistorySearch(), "")
 		})
 	}
 }

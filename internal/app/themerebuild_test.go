@@ -25,7 +25,8 @@ func TestThemeSwitchKeepsRailSearchHover(t *testing.T) {
 		if !w.a.sideOpen() {
 			t.Fatalf("dark=%v: the search field did not open the rail", dark)
 		}
-		w.click(zh.NavHistory())
+		item, _ := w.tt.AccessByRole(ui.RoleTreeItem, zh.NavHistory()) // The title of the page has the name too.
+		w.tt.ClickAt(item.Bounds.Center())
 		w.settle()
 		if w.a.section != sectionHistory || !w.a.sideOpen() {
 			t.Fatalf("dark=%v: section %q, open %v under the pointer", dark, w.a.section, w.a.sideOpen())
