@@ -6,7 +6,6 @@ import (
 	"log"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -30,6 +29,7 @@ type imageCache struct {
 	workMu sync.Mutex
 	active int
 	idle   chan struct{}
+	onIdle func() // Called without workMu when active reaches 0; may be nil.
 }
 
 func (c *imageCache) startWork() {
@@ -41,11 +41,25 @@ func (c *imageCache) startWork() {
 func (c *imageCache) finishWork() {
 	c.workMu.Lock()
 	c.active--
-	if c.active == 0 && c.idle != nil {
-		close(c.idle)
-		c.idle = nil
+	var onIdle func()
+	if c.active == 0 {
+		if c.idle != nil {
+			close(c.idle)
+			c.idle = nil
+		}
+		onIdle = c.onIdle
 	}
 	c.workMu.Unlock()
+	if onIdle != nil {
+		onIdle()
+	}
+}
+
+func (c *imageCache) activeWork() bool {
+	c.workMu.Lock()
+	n := c.active
+	c.workMu.Unlock()
+	return n > 0
 }
 
 func (c *imageCache) wait() {
@@ -65,46 +79,6 @@ func (c *imageCache) wait() {
 	}
 }
 
-func (c *imageCache) waitUntil(deadline time.Time) bool {
-	c.workMu.Lock()
-	if c.active == 0 {
-		c.workMu.Unlock()
-		return true
-	}
-	remaining := time.Until(deadline)
-	if remaining <= 0 {
-		c.workMu.Unlock()
-		return false
-	}
-	ch := c.idle
-	if ch == nil {
-		ch = make(chan struct{})
-		c.idle = ch
-	}
-	c.workMu.Unlock()
-
-	timer := time.NewTimer(remaining)
-	defer timer.Stop()
-	for {
-		select {
-		case <-ch:
-			c.workMu.Lock()
-			if c.active == 0 {
-				c.workMu.Unlock()
-				return true
-			}
-			ch = c.idle
-			if ch == nil {
-				ch = make(chan struct{})
-				c.idle = ch
-			}
-			c.workMu.Unlock()
-		case <-timer.C:
-			return false
-		}
-	}
-}
-
 type pageCache struct {
 	epoch atomic.Uint64 // Clearing the cache or reloading a chapter advances the write epoch. Older loaders may finish, but their cache writes are skipped.
 	imageCache
@@ -114,17 +88,22 @@ type pageCache struct {
 	busy bool
 }
 
+func (c *pageCache) setOnIdle(fn func()) {
+	c.imageCache.workMu.Lock()
+	c.imageCache.onIdle = fn
+	c.imageCache.workMu.Unlock()
+	c.cover.workMu.Lock()
+	c.cover.onIdle = fn
+	c.cover.workMu.Unlock()
+}
+
+func (c *pageCache) activeWork() bool {
+	return c.imageCache.activeWork() || c.cover.activeWork()
+}
+
 func (c *pageCache) wait() {
 	c.imageCache.wait()
 	c.cover.wait()
-}
-
-func (c *pageCache) waitWithin(limit time.Duration) bool {
-	deadline := time.Now().Add(limit)
-	if !c.imageCache.waitUntil(deadline) {
-		return false
-	}
-	return c.cover.waitUntil(deadline)
 }
 
 func (a *app) pageDisk() *diskcache.Cache {

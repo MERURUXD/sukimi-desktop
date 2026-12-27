@@ -414,64 +414,112 @@ func TestStopAppAndLeaveReaderDrainPageCacheWrites(t *testing.T) {
 	}
 }
 
-// Background trim/clear/limit work must be drained by stopApp and bounded by quitWait on readyToQuit.
+// Background imageCache work must not block readyToQuit on the UI thread:
+// readyToQuit enters quitFlushing immediately, finishes via the event loop once work completes (or after quitWait),
+// and stopApp still waits for full drain.
 func TestStopAppAndQuitDrainBackgroundImageCacheWork(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.useCacheRoot(t.TempDir())
-	h.connect()
+	t.Run("finishes_on_completion_without_blocking_ui", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		f := &fakeShell{}
+		f.install(h.a)
+		h.useCacheRoot(t.TempDir())
+		h.connect()
 
-	pagesDir := filepath.Join(h.a.imageRoot(), "pages")
-	disk := diskcache.Open(h.a.imageRoot(), diskcache.Pages, backend.SuwayomiAt(h.a.server))
-	if err := disk.Put("k", "1", make([]byte, 2<<20)); err != nil {
-		t.Fatal(err)
-	}
-
-	// Block background setImageLimit trim on pageCache.mu.
-	h.a.pageCache.mu.Lock()
-	locked := true
-	unlock := func() {
-		if locked {
-			locked = false
-			h.a.pageCache.mu.Unlock()
+		disk := diskcache.Open(h.a.imageRoot(), diskcache.Pages, backend.SuwayomiAt(h.a.server))
+		if err := disk.Put("k", "1", make([]byte, 2<<20)); err != nil {
+			t.Fatal(err)
 		}
-	}
-	t.Cleanup(unlock)
 
-	if err := h.a.setImageLimit(false, 1); err != nil {
-		t.Fatal(err)
-	}
+		// Block background setImageLimit trim on pageCache.mu.
+		h.a.pageCache.mu.Lock()
+		unlock := sync.OnceFunc(h.a.pageCache.mu.Unlock)
+		t.Cleanup(unlock)
 
-	// readyToQuit must wait for the blocked trim up to quitWait without hanging indefinitely.
-	setForTest(t, &quitWait, 60*time.Millisecond)
-	start := time.Now()
-	if !h.a.readyToQuit() {
-		t.Fatal("readyToQuit returned false with no pending progress/migration writes")
-	}
-	elapsed := time.Since(start)
-	if elapsed < 40*time.Millisecond {
-		t.Fatalf("readyToQuit returned in %v without waiting for active imageCache trim (want >= 40ms bounded by quitWait)", elapsed)
-	}
+		if err := h.a.setImageLimit(false, 1); err != nil {
+			t.Fatal(err)
+		}
 
-	// stopApp must block until the trim goroutine completes once the lock is released.
-	stopDone := make(chan struct{})
-	go func() {
-		stopApp(h.a)
-		close(stopDone)
-	}()
-	select {
-	case <-stopDone:
-		t.Fatal("stopApp returned while setImageLimit trim goroutine was still blocked")
-	case <-time.After(40 * time.Millisecond):
-	}
-	unlock()
-	select {
-	case <-stopDone:
-	case <-time.After(5 * time.Second):
-		t.Fatal("stopApp did not finish after releasing pageCache.mu")
-	}
-	if err := os.RemoveAll(pagesDir); err != nil {
-		t.Fatal(err)
-	}
+		// Use a long quitWait so only work completion can trigger finishQuit, and readyToQuit must not block.
+		setForTest(t, &quitWait, time.Hour)
+		var ready bool
+		returnsPromptly(t, "readyToQuit", unlock, func() { ready = h.a.readyToQuit() })
+		if ready {
+			t.Fatal("readyToQuit returned true while setImageLimit trim was still active")
+		}
+		if h.a.quitting != quitFlushing {
+			t.Fatalf("quitting = %v, want quitFlushing", h.a.quitting)
+		}
+		if f.hidden != 1 || f.quits != 0 {
+			t.Fatalf("hidden=%d quits=%d, want 1, 0", f.hidden, f.quits)
+		}
+
+		// Releasing the lock lets finishWork drop active to 0 and post finishImageCacheQuit -> finishQuit.
+		unlock()
+		h.until("quit after imageCache trim completes", func() bool {
+			return f.quits == 1 && h.a.quitting == quitDone
+		})
+	})
+
+	t.Run("converges_on_quitWait_and_stopApp_drains", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		f := &fakeShell{}
+		f.install(h.a)
+		h.useCacheRoot(t.TempDir())
+		h.connect()
+
+		pagesDir := filepath.Join(h.a.imageRoot(), "pages")
+		disk := diskcache.Open(h.a.imageRoot(), diskcache.Pages, backend.SuwayomiAt(h.a.server))
+		if err := disk.Put("k", "1", make([]byte, 2<<20)); err != nil {
+			t.Fatal(err)
+		}
+
+		// Block background setImageLimit trim on pageCache.mu.
+		h.a.pageCache.mu.Lock()
+		unlock := sync.OnceFunc(h.a.pageCache.mu.Unlock)
+		t.Cleanup(unlock)
+
+		if err := h.a.setImageLimit(false, 1); err != nil {
+			t.Fatal(err)
+		}
+
+		setForTest(t, &quitWait, 60*time.Millisecond)
+		start := time.Now()
+		if h.a.readyToQuit() {
+			t.Fatal("readyToQuit returned true while setImageLimit trim was still active")
+		}
+		if elapsed := time.Since(start); elapsed >= quitWait {
+			t.Fatalf("readyToQuit blocked UI thread for %v (quitWait=%v)", elapsed, quitWait)
+		}
+		if h.a.quitting != quitFlushing {
+			t.Fatalf("quitting = %v, want quitFlushing", h.a.quitting)
+		}
+
+		// Even while the trim remains blocked, scheduleQuitDeadline must converge quit after quitWait.
+		h.until("quit after quitWait deadline", func() bool {
+			return f.quits == 1 && h.a.quitting == quitDone
+		})
+
+		// stopApp must still block until the trim goroutine completes once the lock is released.
+		stopDone := make(chan struct{})
+		go func() {
+			stopApp(h.a)
+			close(stopDone)
+		}()
+		select {
+		case <-stopDone:
+			t.Fatal("stopApp returned while setImageLimit trim goroutine was still blocked")
+		case <-time.After(40 * time.Millisecond):
+		}
+		unlock()
+		select {
+		case <-stopDone:
+		case <-time.After(5 * time.Second):
+			t.Fatal("stopApp did not finish after releasing pageCache.mu")
+		}
+		if err := os.RemoveAll(pagesDir); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 // clearCovers and measurePageCache background goroutines must also drain before stopApp returns,
