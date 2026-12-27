@@ -253,7 +253,7 @@ type app struct {
 	offlineSyncing    bool
 	offlineSyncAgain  bool
 	offlineSyncMu     sync.Mutex
-	offlineSyncGuards map[backend.Account]chan struct{}
+	offlineSyncGuards map[backend.Account]*offlineSyncAccountGuard
 	unsaved           unsavedProgress // Progress writes that failed and are not superseded.
 	updatePoll        int             // Update-check polling generation; see pollUpdates.
 	reader            *reader

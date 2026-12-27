@@ -637,28 +637,40 @@ func replay(p offline.Progress, serverRead bool, serverPage int) (progress.Write
 
 const offlineSyncDetailConcurrency = 4
 
-func (a *app) offlineSyncGuard(account backend.Account) chan struct{} {
+type offlineSyncAccountGuard struct {
+	ch   chan struct{}
+	refs int
+}
+
+func (a *app) retainOfflineSyncGuard(account backend.Account) *offlineSyncAccountGuard {
 	a.offlineSyncMu.Lock()
 	defer a.offlineSyncMu.Unlock()
 	if a.offlineSyncGuards == nil {
-		a.offlineSyncGuards = make(map[backend.Account]chan struct{})
+		a.offlineSyncGuards = make(map[backend.Account]*offlineSyncAccountGuard)
 	}
 	g := a.offlineSyncGuards[account]
 	if g == nil {
-		g = make(chan struct{}, 1)
+		g = &offlineSyncAccountGuard{ch: make(chan struct{}, 1)}
 		a.offlineSyncGuards[account] = g
 	}
+	g.refs++
 	return g
+}
+
+func (a *app) releaseOfflineSyncGuard(account backend.Account, g *offlineSyncAccountGuard) {
+	a.offlineSyncMu.Lock()
+	defer a.offlineSyncMu.Unlock()
+	g.refs--
+	if g.refs == 0 && a.offlineSyncGuards[account] == g {
+		delete(a.offlineSyncGuards, account)
+	}
 }
 
 func (a *app) syncOffline() {
 	st, s, ctx := a.offStore(), a.conn, a.sessionCtx
 	// Replay only to the account that owns the offline store. Reusing an address with a different server or account does not make chapter IDs interchangeable.
-	if st == nil || s == nil || st.Owner() != a.account {
+	if st == nil || s == nil || ctx == nil || st.Owner() != a.account {
 		return
-	}
-	if ctx == nil {
-		ctx = context.Background()
 	}
 	if a.offlineSyncing {
 		a.offlineSyncAgain = true
@@ -666,8 +678,7 @@ func (a *app) syncOffline() {
 	}
 	a.offlineSyncing = true
 	a.offlineSyncAgain = false
-	gen, turn, replays := a.gen, a.progressLock(), a.replayState()
-	guard := a.offlineSyncGuard(a.account)
+	account, gen, turn, replays := a.account, a.gen, a.progressLock(), a.replayState()
 	// send reports whether the server accepted the write (and whether it was a completion). Check the queue under the write turn: a reader save may have superseded p meanwhile.
 	send := func(p offline.Progress, w progress.Write) (int, bool, bool) {
 		if turn.take(ctx) != nil {
@@ -704,15 +715,17 @@ func (a *app) syncOffline() {
 				a.offlineSyncAgain = false
 			}
 		}
+		guard := a.retainOfflineSyncGuard(account)
+		defer a.releaseOfflineSyncGuard(account, guard)
 		select {
-		case guard <- struct{}{}:
+		case guard.ch <- struct{}{}:
 		case <-ctx.Done():
 			return func() {
 				a.offlineSyncing = false
 				a.offlineSyncAgain = false
 			}
 		}
-		defer func() { <-guard }()
+		defer func() { <-guard.ch }()
 		finished := runOfflineSync(ctx, st, s, send)
 		return func() {
 			a.offlineSyncing = false

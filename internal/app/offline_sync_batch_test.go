@@ -801,6 +801,14 @@ func TestOfflineSyncConcurrentReconnectDedupAndCoalesce(t *testing.T) {
 				release()
 				h.waitIdle()
 
+				h.a.offlineSyncMu.Lock()
+				_, hasGuard := h.a.offlineSyncGuards[owner]
+				guardCount := len(h.a.offlineSyncGuards)
+				h.a.offlineSyncMu.Unlock()
+				if hasGuard || guardCount != 0 {
+					t.Fatalf("offlineSyncGuards not drained after coalesced sync: hasOwner=%v len=%d", hasGuard, guardCount)
+				}
+
 				// Verify old p1001 was sent strictly once.
 				var count1001, count1002, count1003 int
 				for _, p := range conn.savedProgress() {
@@ -910,6 +918,123 @@ func TestOfflineSyncConcurrentReconnectDedupAndCoalesce(t *testing.T) {
 		}
 		if got := st.Pending(); len(got) != 0 {
 			t.Fatalf("Pending after reconnect sync = %+v, want empty", got)
+		}
+		h.a.offlineSyncMu.Lock()
+		_, hasOldOwner := h.a.offlineSyncGuards[owner]
+		guardCount := len(h.a.offlineSyncGuards)
+		h.a.offlineSyncMu.Unlock()
+		if hasOldOwner || guardCount != 0 {
+			t.Fatalf("offlineSyncGuards not drained after resetSession reconnect: hasOwner=%v len=%d", hasOldOwner, guardCount)
+		}
+
+		// Switch to a second account and verify old account remains cleaned up while new account
+		// syncs and drains cleanly without leaving map entries behind.
+		owner2 := backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: "sync-bench-instance"}, 2)
+		st2, err := offline.Open(t.TempDir(), owner2, "http://example.invalid")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st2.PutManga(offline.Manga{
+			ID:       2,
+			Title:    "切换账号作品",
+			Chapters: []offline.Chapter{{ID: 2001, Order: 1, Name: "第 1 话"}},
+		}, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := st2.Record(offline.Progress{Chapter: 2001, Page: 2, Read: true, At: 300}, true); err != nil {
+			t.Fatal(err)
+		}
+		enteredOwner2 := make(chan struct{}, 1)
+		releaseOwner2 := make(chan struct{})
+		var releaseOwner2Once sync.Once
+		release2 := func() { releaseOwner2Once.Do(func() { close(releaseOwner2) }) }
+		t.Cleanup(release2)
+		conn2 := &stubSyncConn{
+			details: map[int]backend.MangaDetail{
+				2: {Chapters: []backend.Chapter{{ID: 2001, Pages: 4, Read: false, LastPage: 0}}},
+			},
+			onSaveCtx: func(ctx context.Context, p backend.Progress) {
+				if p.Chapter == 2001 {
+					select {
+					case enteredOwner2 <- struct{}{}:
+					default:
+					}
+					select {
+					case <-releaseOwner2:
+					case <-ctx.Done():
+					}
+				}
+			},
+		}
+		h.do(func() {
+			h.a.resetSession()
+			h.a.account = owner2
+			h.a.conn = conn2
+			h.a.off = &offlineState{store: st2}
+			h.a.syncOffline()
+		})
+		select {
+		case <-enteredOwner2:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for owner2 SaveProgress barrier")
+		}
+		h.a.offlineSyncMu.Lock()
+		_, hasOldDuringSwitch := h.a.offlineSyncGuards[owner]
+		_, hasNewDuringSwitch := h.a.offlineSyncGuards[owner2]
+		h.a.offlineSyncMu.Unlock()
+		if hasOldDuringSwitch || !hasNewDuringSwitch {
+			t.Fatalf("offlineSyncGuards during account switch: hasOld=%v hasNew=%v, want false/true", hasOldDuringSwitch, hasNewDuringSwitch)
+		}
+		release2()
+		h.waitIdle()
+		if got := st2.Pending(); len(got) != 0 {
+			t.Fatalf("owner2 Pending after sync = %+v, want empty", got)
+		}
+		h.a.offlineSyncMu.Lock()
+		guardCountAfterSwitch := len(h.a.offlineSyncGuards)
+		h.a.offlineSyncMu.Unlock()
+		if guardCountAfterSwitch != 0 {
+			t.Fatalf("offlineSyncGuards not empty after account switch drain: len=%d", guardCountAfterSwitch)
+		}
+	})
+
+	t.Run("NilSessionCtxReturnsSafely", func(t *testing.T) {
+		st, details := setupStore(t)
+		wantPending := st.Pending()
+		conn := &stubSyncConn{
+			details: details,
+			onDetailStart: func(int) {
+				t.Error("MangaDetail must not be called when sessionCtx is nil")
+			},
+			onSave: func(backend.Progress) {
+				t.Error("SaveProgress must not be called when sessionCtx is nil")
+			},
+		}
+
+		h := newSyncAppHarness(t, owner, st, conn)
+		var syncing, syncAgain bool
+		var inflight int32
+		h.do(func() {
+			h.a.sessionCtx = nil
+			h.a.syncOffline()
+			syncing = h.a.offlineSyncing
+			syncAgain = h.a.offlineSyncAgain
+			inflight = h.a.inflight.Load()
+		})
+		if syncing || syncAgain || inflight != 0 {
+			t.Fatalf("syncOffline with nil sessionCtx mutated state: syncing=%v syncAgain=%v inflight=%d", syncing, syncAgain, inflight)
+		}
+		h.a.offlineSyncMu.Lock()
+		guardCount := len(h.a.offlineSyncGuards)
+		h.a.offlineSyncMu.Unlock()
+		if guardCount != 0 {
+			t.Fatalf("offlineSyncGuards created for nil sessionCtx: len=%d", guardCount)
+		}
+		if got := conn.savedProgress(); len(got) != 0 {
+			t.Fatalf("savedProgress with nil sessionCtx = %+v, want empty", got)
+		}
+		if got := st.Pending(); !slices.Equal(got, wantPending) {
+			t.Fatalf("Pending modified with nil sessionCtx = %+v, want %+v", got, wantPending)
 		}
 	})
 }
