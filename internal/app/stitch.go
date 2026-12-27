@@ -315,7 +315,8 @@ func (a *app) ensureWindowEdges() {
 					return
 				}
 				r.pages[k].edgesLoading = false
-				if edges == nil {
+				lo, hi := r.window()
+				if edges == nil || k < lo || k > hi {
 					return
 				}
 				r.pages[k].edges = edges
