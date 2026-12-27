@@ -424,6 +424,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		return
 	}
 	if st.opening == nil {
+		a.lead = nil
 		a.enterFrom(from)
 	}
 	ch := d.chapters[i]

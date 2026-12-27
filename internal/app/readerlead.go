@@ -15,7 +15,9 @@ type readerLead struct {
 	z      *bookmarkZoom
 	pic    *ui.Bitmap
 	spread bool // The picture is the joined spread the page is half of.
+	left   bool // The page is its left half.
 	key    pageKey
+	focus  float32 // Where across the picture its place is, if that is only half of it: 0 on the left, 1 on the right.
 
 	from, to ui.Rect // On its way since moved, when the layout turned out otherwise than expected.
 	moved    time.Time
@@ -43,36 +45,44 @@ func (l *readerLead) opacity(now time.Time) float32 {
 }
 
 // leadPlace is where the page of l shows in a window of this size. Until the pages are known it goes by the settings and
-// the shape of the picture.
-func (r *reader) leadPlace(l *readerLead, size ui.Point) ui.Rect {
+// the shape of the picture. That can be half of the picture, which focus tells: a page that splits shows its first half,
+// and of a joined spread only the page itself shows where the reader does not join pages.
+func (r *reader) leadPlace(l *readerLead, size ui.Point) (place ui.Rect, focus float32) {
+	focus = 0.5
 	pw, _ := l.pic.Size()
 	aspect, width := bitmapRatio(l.pic), float32(pw)
 	i := -1
 	if len(r.pages) > 0 {
 		i = r.find(l.key)
 	}
-	if i >= 0 && !l.spread && r.pages[i].aspect > 0 {
+	joined := r.leadJoined(l)
+	if l.spread && !joined {
+		aspect, width = aspect/2, width/2
+		focus = 1 - boolF(l.left)
+	}
+	if i >= 0 && !joined && r.pages[i].aspect > 0 {
 		aspect, width = r.pages[i].aspect, r.pages[i].width
+	}
+	wide := bitmapRatio(l.pic) > wideAspect
+	if i >= 0 && r.pages[i].orig > 0 {
+		wide = pageWide(r.pages[i])
+	}
+	if !l.spread && r.maySplit() && wide {
+		aspect, width = aspect/2, width/2
+		focus = 1 - boolF(r.firstHalfLeft())
 	}
 	if r.mode == "strip" {
 		w, y := size.X*float32(r.stripWidth)/100, float32(0)
 		if r.gap {
 			y = 8
 		}
-		return ui.Rect{X: (size.X - w) / 2, Y: y, W: w, H: w / aspect}
+		return ui.Rect{X: (size.X - w) / 2, Y: y, W: w, H: w / aspect}, focus
 	}
 	if r.viewW == 0 || r.viewH == 0 {
 		r.viewW, r.viewH = size.X, size.Y
 	}
 	total, totalW, before := aspect, width, float32(0)
-	switch {
-	case l.spread:
-	case r.maySplit() && aspect > wideAspect:
-		total, totalW = total/2, totalW/2
-		if !r.firstHalfLeft() {
-			before = -total
-		}
-	case i >= 0:
+	if i >= 0 && !joined {
 		sp := slices.Clone(r.spread())
 		if r.mode == "rtl" {
 			slices.Reverse(sp)
@@ -93,8 +103,11 @@ func (r *reader) leadPlace(l *readerLead, size ui.Point) ui.Rect {
 	}
 	w, h := r.fitSize(total, totalW)
 	x, y := r.homeOf(w, h)
-	return ui.Rect{X: (size.X-w)/2 + x + before*h, Y: (size.Y-h)/2 + y, W: aspect * h, H: h}
+	return ui.Rect{X: (size.X-w)/2 + x + before*h, Y: (size.Y-h)/2 + y, W: aspect * h, H: h}, focus
 }
+
+// leadJoined reports whether the picture is a spread that the reader shows as one too.
+func (r *reader) leadJoined(l *readerLead) bool { return l.spread && r.stitching() }
 
 // leadCovers reports whether the reader still shows the page of l, at rest and as it opened.
 func (r *reader) leadCovers(l *readerLead, now time.Time, reduce bool) bool {
@@ -109,6 +122,9 @@ func (r *reader) leadCovers(l *readerLead, now time.Time, reduce bool) bool {
 		return i >= r.index && i <= max(r.index, r.lastVisible)
 	}
 	_, sliding := r.shift(now, reduce)
+	if r.leadJoined(l) && slices.ContainsFunc(r.spread(), func(j int) bool { return r.pages[j].err != nil }) {
+		return false // The other half tells, and can be tried again.
+	}
 	return !sliding && r.zoom == 1 && r.half == 0 && slices.Contains(r.spread(), i)
 }
 
@@ -116,7 +132,7 @@ func (r *reader) leadLoaded(l *readerLead, now time.Time) bool {
 	if len(r.pages) == 0 {
 		return false
 	}
-	if !l.spread {
+	if !r.leadJoined(l) {
 		return r.pages[r.find(l.key)].image != nil
 	}
 	sp := r.spread()
@@ -151,7 +167,8 @@ func (a *app) tickLead(now time.Time, size ui.Point) {
 		return
 	}
 	opening := a.motion != nil
-	to := r.leadPlace(l, size)
+	to, focus := r.leadPlace(l, size)
+	l.focus = focus
 	jump := l.to.W <= 0 || a.reduceMotion || size != l.size
 	if r.mode == "strip" && !opening {
 		// The list knows better: near its end it cannot scroll the page to the top. From here on the page only scrolls.
@@ -222,15 +239,17 @@ func (a *app) leadLayer(framed bool) {
 				return style.Of(style.Left(r.X), style.Top(r.Y), style.Width(r.W), style.Height(r.H), style.Opacity(l.opacity(now)))
 			}),
 		).Children(func() {
-			ui.Image(l.pic).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+			ui.DynamicOn(func() float32 { tick.Get(); return l.focus }, func(x float32) {
+				ui.Image(l.pic).Fit(ui.Cover).ObjectPosition(x, 0.5).Style(style.Width(style.Fill), style.Height(style.Fill))
+			})
 		})
 	})
 }
 
 // leadFrom returns the picture z enlarges, to open the reader with.
 func (a *app) leadFrom(z *bookmarkZoom) *readerLead {
-	pic, _ := a.bookmarkZoomSpread(z)
-	l := &readerLead{z: z, pic: pic, spread: pic != nil, key: pageKey{z.it.ChapterID, z.it.Page}}
+	pic, left := a.bookmarkZoomSpread(z)
+	l := &readerLead{z: z, pic: pic, spread: pic != nil, left: left, key: pageKey{z.it.ChapterID, z.it.Page}}
 	if pic == nil {
 		l.pic = a.bookmarkZoomPage(z)
 	}

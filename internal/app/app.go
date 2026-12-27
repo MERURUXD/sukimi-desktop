@@ -480,6 +480,7 @@ func (a *app) resetSession() {
 	a.outage, a.probingOutage = false, false
 	a.libraryStale = false
 	a.dropMotion()
+	a.lead = nil // It holds a picture of the old session, and its layer goes before a frame could drop it.
 	a.entry, a.doors = "", nil
 	a.entryOrder, a.entryPos, a.entryHasPos = 0, ui.Point{}, false
 	a.focusTargets, a.focusSeq, a.pendingFocus = nil, nil, nil
