@@ -366,7 +366,7 @@ func TestCrossHeldLongTitlesKeepContinue(t *testing.T) {
 			label := zh.ReaderCrossContinue(c.to)
 			h.until("continue reading offered at the last page", func() bool { return h.tt.HasText(label) })
 			b, _ := h.tt.Find(label)
-			if lo, hi := float32(testerW-crossW)/2, float32(testerW+crossW)/2; b.X < lo || b.X+b.W > hi+0.5 {
+			if lo, hi := float32(testerW-noticeW)/2, float32(testerW+noticeW)/2; b.X < lo || b.X+b.W > hi+0.5 {
 				t.Fatalf("Continue Reading spans %v to %v, outside its pill (%v to %v)", b.X, b.X+b.W, lo, hi)
 			}
 			switch c.name {

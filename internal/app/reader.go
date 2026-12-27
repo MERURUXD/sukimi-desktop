@@ -1888,6 +1888,8 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 	}
 	showTop, showDock := showEdge(topEdge), showEdge(dockEdge)
+	// topW is the last width of the capsule holding Back, kept while the top hides so notices know their place as it returns.
+	topW := ui.NewSignal(float32(barH))
 
 	// Tab enters from the start and Shift+Tab from the end. pendingFocus waits for an edge that is not mounted yet.
 	type barFocusTarget uint8
@@ -1948,7 +1950,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 	ui.Show(live(func() bool { return r.mode == "strip" }), func() {
 		ui.Shortcut(0, ui.KeyBack, act(func() { run(leave()) }))
 	})
-	var swiped func(ui.ScrollEvent) bool
+	var swiped, pageScroll func(ui.ScrollEvent) bool
 
 	view := a.readerStage(bg, func() {
 		ui.Box().Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) {
@@ -1962,14 +1964,12 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			return "paged"
 		}), func(mode string) {
 			if mode == "strip" {
+				pageScroll = nil
 				a.stripView()
 			} else {
-				a.pagedView(showTurn)
+				pageScroll = a.pagedView(showTurn)
 			}
 		})
-		a.crossCapsule(showTop)
-		a.resumeCapsule(showTop)
-		a.stitchCapsule(showTop)
 		a.gaugeView(r)
 		ui.DynamicOn(live(func() *readerEnd { return r.end }), func(e *readerEnd) {
 			if e != nil {
@@ -1983,10 +1983,11 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			ui.Row().Style(
 				style.Position(style.Absolute), style.Left(0), style.Right(0), style.Justify(style.Center),
 				style.Top(func() float32 {
-					if showTop() {
+					w := shapeText(m.ReaderComparingOriginal(), style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 0).Width + 2*14 + 2
+					if showTop() && a.topBlocks(w, topW.Get()) {
 						return edge + barH + 10
 					}
-					return edge
+					return edge + (barH-32)/2
 				}),
 			).IgnoreInput(true).Children(func() {
 				navGlass(ui.Box().Style(style.Height(32), style.Padding(0, 14), style.Radius(16), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
@@ -2007,9 +2008,24 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		ui.Show(showChrome, a.dragStrip)
 		// Mount the top, the dock, then the window controls: Tab follows this order.
 		ui.Show(showTop, func() {
-			top, back := a.readerTop()
+			top, caps, back := a.readerTop()
+			size := caps.Size()
+			ui.Watch(func() float32 { return size.Get().Width }, func(w, _ float32) {
+				if w > 0 {
+					topW.Set(w)
+				}
+			})
 			topFirst = back
 			top.KeepFocus()
+			// The row spans the window behind the notice, so a swipe over either still turns the page.
+			top.OnScroll(func(ev ui.ScrollEvent) bool {
+				if pageScroll == nil {
+					return false
+				}
+				b := top.LayoutBounds()
+				ev.X, ev.Y = ev.X+b.X, ev.Y+b.Y
+				return pageScroll(ev)
+			})
 			top.OnHover(topHover.Set)
 			ui.Watch(top.FocusWithin, func(in, _ bool) { topFocus.Set(in) })
 			takeFocus(barFocusStart, back)
@@ -2018,6 +2034,8 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				topFocus.Set(false)
 			})
 		})
+		// Above the top row, which spans the window and would take the clicks for its buttons.
+		a.readerNotice(showTop, topW)
 		ui.Show(showDock, func() {
 			dock, last := a.readerDock(seeking)
 			dockLast = last
@@ -2097,7 +2115,8 @@ func (a *app) pageBody(i int) {
 	})
 }
 
-func (a *app) pagedView(showTurn func() bool) {
+// pagedView returns its scroll handler, for controls over the page to pass scrolls on to.
+func (a *app) pagedView(showTurn func() bool) func(ui.ScrollEvent) bool {
 	r := a.reader
 	c := ui.Current()
 
@@ -2147,7 +2166,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	})
 
 	stage := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
-	stage.OnScroll(func(ev ui.ScrollEvent) bool {
+	scroll := func(ev ui.ScrollEvent) bool {
 		before := r.zoom
 		took := a.pagedScroll(ev, c.Now())
 		if isZoomMods(ev.Mods) && !ev.Momentum && ev.DY != 0 && r.end == nil {
@@ -2156,7 +2175,8 @@ func (a *app) pagedView(showTurn func() bool) {
 		a.readingSeen(true)
 		touch()
 		return took
-	})
+	}
+	stage.OnScroll(scroll)
 	stage.OnPinch(act1(func(p ui.Pinch) {
 		if r.end != nil {
 			return
@@ -2258,6 +2278,7 @@ func (a *app) pagedView(showTurn func() bool) {
 			return off
 		})
 	})
+	return scroll
 }
 
 // screenView applies zoom and pan only to the current spread; the neighboring swipe preview uses its unzoomed starting corner.

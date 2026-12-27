@@ -204,11 +204,10 @@ type crossView struct {
 	seq      uint64
 }
 
-// crossCapsule centers the paged-mode capsule and moves it below the back button when the top edge is visible.
-func (a *app) crossCapsule(showBar func() bool) {
+// crossTimer clears transition messages that only report.
+func (a *app) crossTimer() {
 	c := ui.Current()
 	r := a.reader
-	m := locales.In(c.Locale())
 
 	// Replacing a transient message restarts crossStay. Clear expired messages in reader state
 	// so a theme or reduced-motion rebuild cannot show them again.
@@ -230,51 +229,15 @@ func (a *app) crossCapsule(showBar func() bool) {
 		}))
 	})
 	ui.OnCleanup(stop)
-	shown := func() bool {
-		epoch.Get()
-		// A look-back note outranks transition notices that only report; hold O hides the top capsule.
-		return r.mode != "strip" && r.end == nil && r.cross.kind != crossNone && !a.motion.entering() && !r.compareOrig &&
-			(r.cross.kind.lasting() || r.resume.kind == resumeNone)
-	}
-
-	reduce := kitPrefs().ReduceMotion
-	place := ui.Row().Style(
-		style.Position(style.Absolute), style.Left(0), style.Right(0), style.Padding(0, 16), style.Justify(style.Center),
-		style.Top(func() float32 {
-			if showBar() {
-				return edge + barH + 8
-			}
-			return edge
-		}),
-	).PassThrough(true)
-	if !reduce {
-		place.Style(ui.Animate(&ui.Transition{Position: true, Animation: ui.Animation{Duration: 320 * time.Millisecond, Ease: kitEaseOut}}))
-	}
-	place.Children(func() {
-		ui.Show(shown, func() {
-			box := ui.Row().Style(
-				style.Height(crossH), style.MaxWidth(crossW), style.MinWidth(0), style.Shrink(1),
-				style.Padding(crossPad), style.Gap(8), style.Radius(crossH/2), style.Align(style.Center),
-			)
-			navGlass(box).PassThrough(true)
-			animateCapsule(box, crossH/2, false)
-			iconStyle, contentStyle := capsuleReveal(box, crossH, crossPad+crossIconMargin)
-			box.Children(func() {
-				ui.DynamicOn(live(func() crossView {
-					x := r.cross
-					return crossView{x.kind, x.from, x.to, x.source, x.list, r.ended[x.from], x.seq}
-				}), func(v crossView) { a.crossBody(m, v, iconStyle, contentStyle) })
-			})
-		})
-	})
 }
 
-const (
-	crossPad        = 4
-	crossIconMargin = 8
-	crossH          = 40
-	crossW          = 560
-)
+// crossShown reports whether the transition message holds the capsule.
+func (a *app) crossShown() bool {
+	r := a.reader
+	// A look-back note outranks transition notices that only report; hold O hides the top capsule.
+	return r.mode != "strip" && r.end == nil && r.cross.kind != crossNone && !a.motion.entering() && !r.compareOrig &&
+		(r.cross.kind.lasting() || r.resume.kind == resumeNone)
+}
 
 // Only the capsule buttons take input. Icons and text let clicks and trackpad gestures pass through,
 // so truncated text cannot show a hover tooltip.
@@ -288,7 +251,7 @@ func (a *app) crossBody(m locales.Messages, v crossView, iconStyle, contentStyle
 		return ui.Text(text).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 	}
 	leading := func(draw func()) {
-		ui.Box().Style(iconStyle, style.Margin(0, 0, 0, crossIconMargin), style.NoShrink(true)).IgnoreInput(true).Children(draw)
+		ui.Box().Style(iconStyle, style.Margin(0, 0, 0, noticeIconMargin), style.NoShrink(true)).IgnoreInput(true).Children(draw)
 	}
 	glyph := func(icon *ui.SVG, col style.Color) {
 		leading(func() { animIcon(icon, toastIconSize, iconAnimOpts{Active: playOnce(), Color: col}) })

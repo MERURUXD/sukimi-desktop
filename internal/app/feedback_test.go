@@ -181,8 +181,8 @@ func checkCapsuleReveal(t *testing.T, readerNotice bool) {
 		height := barH
 		if readerNotice {
 			a.reader = &reader{mode: "ltr"}
-			view = func() { a.crossCapsule(func() bool { return false }) }
-			height = crossH
+			view = func() { a.readerNotice(func() bool { return false }, ui.NewSignal(float32(barH))) }
+			height = noticeH
 		}
 		tt := ui.NewTester(view, 640, 180)
 		setPrefs(tt, ui.Preferences{ReduceMotion: reduced, TextScale: 1})

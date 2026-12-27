@@ -72,8 +72,8 @@ func newReaderEdge(c *ui.Context, since *time.Time, busy, keep func() bool) read
 	return readerEdge{shown: func() bool { return awake.Get() || busy() }, wake: wake}
 }
 
-// readerTop draws Back and, beside it, the return from a look-back, result notices and source-switch hints. It returns the row and Back.
-func (a *app) readerTop() (row, back ui.Element) {
+// readerTop draws Back and, beside it, the return from a look-back, result notices and source-switch hints. It returns the row, the capsule and Back.
+func (a *app) readerTop() (row, caps, back ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	right := live(func() float32 {
@@ -85,7 +85,7 @@ func (a *app) readerTop() (row, back ui.Element) {
 	row = ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return pastLights(edge) }), style.Right(right), style.Height(barH)).DragWindow()
 	row.Children(func() {
 		// Reduce the padding by one to account for the glass border.
-		caps := ui.Row().Style(style.MaxWidth(readerTopMaxW), style.MinWidth(0), style.Shrink(1), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
+		caps = ui.Row().Style(style.MaxWidth(readerTopMaxW), style.MinWidth(0), style.Shrink(1), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
 		navGlass(caps).Children(func() {
 			back = barIcon(m.ReaderBack(), iconBack, 22, false).Style(style.NoShrink(true)).Tooltip(m.ReaderBackShortcut()).OnClick(act(a.closeReader))
 			a.rewindButton(m)
@@ -107,7 +107,7 @@ func (a *app) readerTop() (row, back ui.Element) {
 			a.readerHint(r)
 		})
 	})
-	return row, back
+	return row, caps, back
 }
 
 // readerDock draws the dock and returns it with its last control. Seeking keeps the dock visible when a drag leaves it.

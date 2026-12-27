@@ -9,7 +9,6 @@ import (
 	"log"
 	"math"
 	"slices"
-	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/seam"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
@@ -461,11 +460,10 @@ func stitchToastText(m locales.Messages, t stitchToast) string {
 	}
 }
 
-// stitchCapsule renders a transient top-center glass toast matching crossCapsule when stitching alters double-page pairing.
-func (a *app) stitchCapsule(showBar func() bool) {
+// stitchTimer clears the note shown when stitching alters double-page pairing.
+func (a *app) stitchTimer() {
 	c := ui.Current()
 	r := a.reader
-	m := locales.In(c.Locale())
 
 	var cancel func()
 	stop := func() {
@@ -489,48 +487,23 @@ func (a *app) stitchCapsule(showBar func() bool) {
 	})
 	ui.OnCleanup(stop)
 
-	shown := func() bool {
-		epoch.Get()
-		return r.mode != "strip" && r.end == nil && r.stitchToast.kind != stitchToastNone &&
-			!a.motion.entering() && !r.compareOrig &&
-			r.cross.kind == crossNone && r.resume.kind == resumeNone
-	}
+}
 
-	reduce := kitPrefs().ReduceMotion
-	place := ui.Row().Style(
-		style.Position(style.Absolute), style.Left(0), style.Right(0), style.Padding(0, 16), style.Justify(style.Center),
-		style.Top(func() float32 {
-			if showBar() {
-				return edge + barH + 8
-			}
-			return edge
-		}),
-	).PassThrough(true)
-	if !reduce {
-		place.Style(ui.Animate(&ui.Transition{Position: true, Animation: ui.Animation{Duration: 320 * time.Millisecond, Ease: kitEaseOut}}))
-	}
-	place.Children(func() {
-		ui.Show(shown, func() {
-			box := ui.Row().Style(
-				style.Height(crossH), style.MaxWidth(crossW), style.MinWidth(0), style.Shrink(1),
-				style.Padding(crossPad), style.Gap(8), style.Radius(crossH/2), style.Align(style.Center),
-			)
-			navGlass(box).PassThrough(true)
-			animateCapsule(box, crossH/2, false)
-			iconStyle, contentStyle := capsuleReveal(box, crossH, crossPad+crossIconMargin)
-			box.Children(func() {
-				ui.DynamicOn(live(func() stitchToast { return r.stitchToast }), func(t stitchToast) {
-					ui.Box().Style(iconStyle, style.Margin(0, 0, 0, crossIconMargin), style.NoShrink(true)).IgnoreInput(true).Children(func() {
-						animIcon(iconBookOpen, toastIconSize, iconAnimOpts{Active: playOnce()})
-					})
-					ui.Text(stitchToastText(m, t)).Style(
-						contentStyle, style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true),
-						style.MinWidth(0), style.Shrink(1), style.Margin(0, 8, 0, 0),
-					).IgnoreInput(true)
-				})
-			})
-		})
+func (a *app) stitchShown() bool {
+	r := a.reader
+	return r.mode != "strip" && r.end == nil && r.stitchToast.kind != stitchToastNone &&
+		!a.motion.entering() && !r.compareOrig &&
+		r.cross.kind == crossNone && r.resume.kind == resumeNone
+}
+
+func stitchBody(m locales.Messages, t stitchToast, iconStyle, contentStyle style.Attr) {
+	ui.Box().Style(iconStyle, style.Margin(0, 0, 0, noticeIconMargin), style.NoShrink(true)).IgnoreInput(true).Children(func() {
+		animIcon(iconBookOpen, toastIconSize, iconAnimOpts{Active: playOnce()})
 	})
+	ui.Text(stitchToastText(m, t)).Style(
+		contentStyle, style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true),
+		style.MinWidth(0), style.Shrink(1), style.Margin(0, 8, 0, 0),
+	).IgnoreInput(true)
 }
 
 // prepareStitchedSpreads builds unified cropped/filtered base bitmaps for stitched spreads in the decode window.
