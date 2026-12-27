@@ -142,8 +142,8 @@ func TestReaderHiddenBarsRevealAndReachByTab(t *testing.T) {
 	for range 3 {
 		h.tt.Key(ui.Shift, ui.KeyTab)
 	}
-	if !h.tt.Focused(zh.ReaderJumpToPage(3)) {
-		t.Fatal("Shift+Tab did not skip the disabled Next Chapter button and focus the last page segment")
+	if !h.tt.Focused(zh.ReaderJumpToPage(1)) {
+		t.Fatal("Shift+Tab did not skip the disabled Next Chapter button and enter the page progress focus group")
 	}
 }
 
