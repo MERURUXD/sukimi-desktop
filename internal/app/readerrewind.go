@@ -319,6 +319,27 @@ func (a *app) rewindTargets(m locales.Messages) []menuItem {
 	return out
 }
 
+// maxVisiblePage returns the highest page number currently visible in the
+// active chapter, across the current two-up spread or continuous strip viewport.
+func (r *reader) maxVisiblePage() int {
+	p := r.pages[r.index]
+	maxNum := p.num
+	if r.mode == "strip" {
+		for i := r.index; i <= r.lastVisible && i < len(r.pages); i++ {
+			if q := r.pages[i]; q.step == p.step {
+				maxNum = max(maxNum, q.num)
+			}
+		}
+		return maxNum
+	}
+	for _, i := range r.spread() {
+		if q := r.pages[i]; q.step == p.step {
+			maxNum = max(maxNum, q.num)
+		}
+	}
+	return maxNum
+}
+
 // rewindMoved follows the reader's position; changed reports entering another chapter.
 func (a *app) rewindMoved(input, changed bool) {
 	r := a.reader
@@ -371,7 +392,7 @@ func (a *app) rewindMoved(input, changed bool) {
 			a.scheduleReadAhead()
 			return
 		}
-		if cur.id == e.Origin.Chapter && p.num >= e.Origin.Page {
+		if cur.id == e.Origin.Chapter && r.maxVisiblePage() >= e.Origin.Page {
 			a.landRewind(e.Origin)
 			return
 		}

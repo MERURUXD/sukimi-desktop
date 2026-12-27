@@ -1017,3 +1017,309 @@ func TestGoSpotSameChapterEdgeCases(t *testing.T) {
 		t.Fatalf("overflow-fit goSpot landed at zoom=%v pan=(%v,%v), want 1 (%v,%v)", r.zoom, r.panX, r.panY, wantX, wantY)
 	}
 }
+
+// In two-up mode (both LTR and RTL) with single first page enabled, returning
+// from a look-back onto the last spread [3, 4] when Origin.Page is the second
+// page (4) must land immediately without sticking on the completion screen or
+// writing progress before landing.
+func TestLookBackTwoUpLastSpreadSecondPageLands(t *testing.T) {
+	portrait := pagePNG(t, 100, 160)
+	for _, mode := range []string{"ltr", "rtl"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Chapters, h.fake.Pages = 2, 5
+			at := time.Now().Add(-90 * 24 * time.Hour).Unix()
+			ch1, ch2 := apitest.ChapterID(2, 1), apitest.ChapterID(2, 2)
+			h.fake.SetChapter(ch1, apitest.Chapter{Order: 1, Name: "第 1 话", Read: true, LastReadAt: at - 100})
+			h.fake.SetChapter(ch2, apitest.Chapter{Order: 2, Name: "第 2 话", LastPage: 4, LastReadAt: at})
+			h.fake.PageImage = func(_, _ int) []byte { return portrait }
+			h.a.cfg.Reading, h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = mode, true, "on"
+
+			h.connect()
+			row := zh.DetailChapterRowProgress("第 2 话", zh.DetailPageProgressUnknownTotal(5))
+			h.openReader("虚构作品 2", row)
+			h.until("opened ch2 last spread [3 4] decoded", func() bool {
+				r := h.a.reader
+				return h.a.screen == screenReader && r != nil && h.chapterNow() == "第 2 话" &&
+					len(r.pages) >= 5 && r.pages[3].image != nil && r.pages[4].image != nil
+			})
+			act(func() { h.a.progress().Flush() })()
+			h.until("pre-rewind progress settled", func() bool { return !h.a.progress().Pending() })
+
+			act(func() { h.a.startRewind(step{h.a.reader.d, ch1}) })()
+			h.until("looking back at ch1", func() bool {
+				r := h.a.reader
+				return h.chapterNow() == "第 1 话" && r.rewind != nil && r.rewind.Origin.Page == 4
+			})
+			h.settle()
+			writesBefore := progressWrites(h)
+
+			// Advance through ch1 ([0], [1,2], [3,4]) into ch2 ([0], [1,2]): 4 turns; look-back must remain active with no progress writes.
+			for range 4 {
+				act(func() { h.a.turn(1) })()
+				h.until("spread settled", func() bool { return len(h.a.reader.fetching) == 0 })
+			}
+			h.until("ch2 spread [1 2]", func() bool {
+				r := h.a.reader
+				return h.chapterNow() == "第 2 话" && r.pages[r.index].num == 1
+			})
+			if h.a.reader.rewind == nil {
+				t.Fatal("look-back ended prematurely before reaching origin spread [3 4]")
+			}
+			if got := progressWrites(h); got != writesBefore {
+				t.Fatalf("look-back wrote progress %d times before landing: %+v", got-writesBefore, h.fake.Writes())
+			}
+
+			// One more forward turn lands on ch2 [3, 4], which includes Origin.Page=4.
+			act(func() { h.a.turn(1) })()
+			h.until("landed look-back on ch2 last spread [3 4]", func() bool {
+				r := h.a.reader
+				return h.chapterNow() == "第 2 话" && r.pages[r.index].num == 3 &&
+					r.rewind == nil && r.resume.kind == resumeReturned
+			})
+			if _, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); ok {
+				t.Fatal("persisted look-back was not dropped after landing on [3 4]")
+			}
+
+			// Wait for last spread images to decode, then turn forward into completion screen and back to [3, 4].
+			h.until("ch2 last spread decoded", func() bool {
+				r := h.a.reader
+				sp := r.spread()
+				return len(sp) == 2 && r.pages[sp[0]].orig != 0 && r.pages[sp[1]].orig != 0
+			})
+			act(func() { h.a.turn(1) })()
+			h.until("completion screen shown", func() bool { return h.a.reader.end != nil })
+			if h.a.reader.rewind != nil {
+				t.Fatalf("look-back lingered on completion screen: %+v", h.a.reader.rewind)
+			}
+
+			act(func() { h.a.turn(-1) })()
+			h.until("returned from completion screen to [3 4]", func() bool {
+				r := h.a.reader
+				return r.end == nil && h.chapterNow() == "第 2 话" && r.pages[r.index].num == 3
+			})
+			if h.a.reader.rewind != nil {
+				t.Fatalf("look-back reappeared after backing out of completion screen: %+v", h.a.reader.rewind)
+			}
+		})
+	}
+}
+
+// In two-up mode (LTR and RTL), both the first and second page of a spread
+// (left/right page depending on reading direction) must land an active look-back
+// when that spread becomes visible, and reopening in resumeBack must preserve
+// the look-back without prematurely committing reading progress until the user
+// advances past the origin spread.
+func TestLookBackTwoUpBothSpreadHalvesAndResumeBack(t *testing.T) {
+	portrait := pagePNG(t, 100, 160)
+	cases := []struct {
+		name       string
+		mode       string
+		originPage int // 0-based page inside ch2 (spreads: [0], [1,2], [3,4])
+		spreadHead int // first page number of the spread containing originPage
+		hasNextInC bool
+	}{
+		{name: "ltr_mid_first", mode: "ltr", originPage: 1, spreadHead: 1, hasNextInC: true},
+		{name: "ltr_mid_second", mode: "ltr", originPage: 2, spreadHead: 1, hasNextInC: true},
+		{name: "rtl_mid_first", mode: "rtl", originPage: 1, spreadHead: 1, hasNextInC: true},
+		{name: "rtl_mid_second", mode: "rtl", originPage: 2, spreadHead: 1, hasNextInC: true},
+		{name: "ltr_last_first", mode: "ltr", originPage: 3, spreadHead: 3, hasNextInC: false},
+		{name: "ltr_last_second", mode: "ltr", originPage: 4, spreadHead: 3, hasNextInC: false},
+		{name: "rtl_last_first", mode: "rtl", originPage: 3, spreadHead: 3, hasNextInC: false},
+		{name: "rtl_last_second", mode: "rtl", originPage: 4, spreadHead: 3, hasNextInC: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Chapters, h.fake.Pages = 3, 5
+			at := time.Now().Add(-90 * 24 * time.Hour).Unix()
+			ch1, ch2, ch3 := apitest.ChapterID(2, 1), apitest.ChapterID(2, 2), apitest.ChapterID(2, 3)
+			h.fake.SetChapter(ch1, apitest.Chapter{Order: 1, Name: "第 1 话", Read: true, LastReadAt: at - 100})
+			h.fake.SetChapter(ch2, apitest.Chapter{Order: 2, Name: "第 2 话", LastPage: tc.originPage, LastReadAt: at})
+			h.fake.SetChapter(ch3, apitest.Chapter{Order: 3, Name: "第 3 话", LastReadAt: 0})
+			h.fake.PageImage = func(_, _ int) []byte { return portrait }
+			h.a.cfg.Reading, h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = tc.mode, true, "on"
+
+			h.connect()
+			h.until("library loaded", func() bool { return h.tt.HasText("虚构作品 2") })
+			// 1. Seed a saved look-back at ch1 with Origin at tc.originPage in ch2, then open ch2 into resumeBack.
+			act(func() {
+				if err := h.a.rewindStore().Put(h.a.rewindKey(), 2, rewind.Entry{
+					Origin: rewind.Spot{Manga: 2, Chapter: ch2, Page: tc.originPage, Name: "第 2 话"},
+					At:     rewind.Spot{Manga: 2, Chapter: ch1, Page: 0, Name: "第 1 话"},
+				}); err != nil {
+					t.Fatalf("seed rewindStore: %v", err)
+				}
+			})()
+			writesBefore := progressWrites(h)
+			row := zh.DetailChapterRowProgress("第 2 话", zh.DetailPageProgressUnknownTotal(tc.originPage+1))
+			h.openReader("虚构作品 2", row)
+			h.until("reopened ch2 with resumeBack", func() bool {
+				r := h.a.reader
+				return h.a.screen == screenReader && r != nil && h.chapterNow() == "第 2 话" &&
+					len(r.pages) >= 5 && r.pages[tc.spreadHead].image != nil && r.pages[tc.spreadHead+1].image != nil
+			})
+			h.settle()
+			if h.a.reader.resume.kind != resumeBack || h.a.reader.rewind == nil {
+				t.Fatalf("reopening at page %d lost resumeBack/rewind: resume=%v rewind=%+v", tc.originPage, h.a.reader.resume.kind, h.a.reader.rewind)
+			}
+			if h.fake.ChapterState(ch2).Read {
+				t.Fatalf("ch2 was prematurely marked read while resumeBack held look-back at page %d", tc.originPage)
+			}
+			if got := progressWrites(h); got != writesBefore {
+				t.Fatalf("reopening in resumeBack wrote progress prematurely: %+v", h.fake.Writes())
+			}
+
+			// Turning back one spread and returning to the origin spread keeps resumeBack and writes nothing.
+			act(func() { h.a.turn(-1) })()
+			h.settle()
+			act(func() { h.a.turn(1) })()
+			h.until("back on origin spread", func() bool {
+				r := h.a.reader
+				return h.chapterNow() == "第 2 话" && r.pages[r.index].num == tc.spreadHead
+			})
+			h.settle()
+			if h.a.reader.resume.kind != resumeBack || h.a.reader.rewind == nil {
+				t.Fatalf("returning to origin spread [%d %d] cleared resumeBack/rewind: resume=%v rewind=%+v",
+					tc.spreadHead, tc.spreadHead+1, h.a.reader.resume.kind, h.a.reader.rewind)
+			}
+			if got := progressWrites(h); got != writesBefore {
+				t.Fatalf("turning back and returning to origin spread wrote progress prematurely: %+v", h.fake.Writes())
+			}
+
+			// 2. Advancing past the origin spread clears resumeBack and ends the look-back.
+			act(func() { h.a.turn(1) })()
+			if tc.hasNextInC {
+				h.until("advanced past origin spread within ch2", func() bool {
+					r := h.a.reader
+					return h.chapterNow() == "第 2 话" && r.pages[r.index].num == tc.spreadHead+2 &&
+						r.rewind == nil && r.resume.kind == resumeNone
+				})
+			} else {
+				h.until("advanced past last spread into ch3", func() bool {
+					r := h.a.reader
+					return h.chapterNow() == "第 3 话" && r.rewind == nil && r.resume.kind == resumeNone
+				})
+			}
+
+			// 3. Active look-back landing from ch1 onto the origin spread (fresh harness).
+			h2 := newHarness(t, "NONE", nil, "")
+			h2.fake.Chapters, h2.fake.Pages = 3, 5
+			h2.fake.SetChapter(ch1, apitest.Chapter{Order: 1, Name: "第 1 话", Read: true, LastReadAt: at - 100})
+			h2.fake.SetChapter(ch2, apitest.Chapter{Order: 2, Name: "第 2 话", LastPage: tc.originPage, LastReadAt: at})
+			h2.fake.SetChapter(ch3, apitest.Chapter{Order: 3, Name: "第 3 话", LastReadAt: 0})
+			h2.fake.PageImage = func(_, _ int) []byte { return portrait }
+			h2.a.cfg.Reading, h2.a.cfg.ReaderDouble, h2.a.cfg.ReaderOffset = tc.mode, true, "on"
+
+			h2.connect()
+			h2.openReader("虚构作品 2", row)
+			h2.until("opened ch2 for active landing", func() bool {
+				r := h2.a.reader
+				return h2.a.screen == screenReader && r != nil && h2.chapterNow() == "第 2 话" &&
+					len(r.pages) >= 5 && r.pages[tc.spreadHead].image != nil && r.pages[tc.spreadHead+1].image != nil
+			})
+			act(func() { h2.a.progress().Flush() })()
+			h2.until("pre-rewind progress settled", func() bool { return !h2.a.progress().Pending() })
+			act(func() { h2.a.startRewind(step{h2.a.reader.d, ch1}) })()
+			h2.until("active look-back in ch1", func() bool {
+				r := h2.a.reader
+				return h2.chapterNow() == "第 1 话" && r.rewind != nil && r.rewind.Origin.Page == tc.originPage
+			})
+			h2.settle()
+			writesBefore = progressWrites(h2)
+			// Turn forward through ch1 ([0], [1,2], [3,4]) and into ch2 up to the origin spread.
+			turnsToOrigin := 4 // [0]->[1,2]->[3,4]->ch2[0]->ch2[1,2]
+			if tc.spreadHead == 3 {
+				turnsToOrigin = 5 // one more turn to ch2[3,4]
+			}
+			for stepIdx := range turnsToOrigin {
+				act(func() { h2.a.turn(1) })()
+				h2.until("turn settled", func() bool { return len(h2.a.reader.fetching) == 0 })
+				if stepIdx < turnsToOrigin-1 {
+					if h2.a.reader.rewind == nil {
+						t.Fatalf("active look-back ended prematurely on step %d (ch=%s page=%d)", stepIdx, h2.chapterNow(), h2.a.reader.pages[h2.a.reader.index].num)
+					}
+					if got := progressWrites(h2); got != writesBefore {
+						t.Fatalf("active look-back wrote progress on step %d before landing: before=%d after=%d", stepIdx, writesBefore, got)
+					}
+				}
+			}
+			h2.until("active look-back landed on origin spread", func() bool {
+				r := h2.a.reader
+				return h2.chapterNow() == "第 2 话" && r.pages[r.index].num == tc.spreadHead &&
+					r.rewind == nil && r.resume.kind == resumeReturned
+			})
+		})
+	}
+}
+
+// In continuous strip mode, scrolling so the origin page is visible at or before
+// r.lastVisible (even when r.index is still on an earlier page, or r.lastVisible
+// has already entered the next chapter) must land the look-back.
+func TestLookBackStripMaxVisiblePageLands(t *testing.T) {
+	t.Run("originAtLastVisible", func(t *testing.T) {
+		h := rewindHarness(t, 90*24*time.Hour)
+		h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+		ch4, ch5 := apitest.ChapterID(2, 4), apitest.ChapterID(2, 5)
+		act(func() {
+			h.a.reader.index = 4 // Origin at ch5 last page (4).
+			h.a.startRewind(step{h.a.reader.d, ch4})
+		})()
+		h.until("chapter 4", func() bool { return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil })
+
+		act(func() {
+			r := h.a.reader
+			r.mode = "strip"
+			r.path = []step{{r.d, ch4}, {r.d, ch5}}
+			paths := pageList{paths: []string{"a", "b", "c", "d", "e"}}
+			r.pages = append(pagesOf(0, paths), pagesOf(1, paths)...)
+			// Top visible is ch5 page 2, bottom visible is ch5 page 3 (< Origin.Page 4): must stay active.
+			h.a.readingSeen(true)
+			r.index, r.lastVisible = 5+2, 5+3
+			h.a.trackProgress(false)
+		})()
+		if h.a.reader.rewind == nil {
+			t.Fatal("strip look-back ended before Origin.Page became visible")
+		}
+
+		act(func() {
+			r := h.a.reader
+			// Top visible is ch5 page 3, bottom visible is ch5 page 4 (== Origin.Page 4): must land.
+			h.a.readingSeen(true)
+			r.index, r.lastVisible = 5+3, 5+4
+			h.a.trackProgress(false)
+		})()
+		if h.a.reader.rewind != nil || h.a.reader.resume.kind != resumeReturned {
+			t.Fatalf("strip look-back did not land when Origin.Page was at lastVisible: rewind=%+v resume=%v",
+				h.a.reader.rewind, h.a.reader.resume.kind)
+		}
+	})
+
+	t.Run("lastVisibleInNextChapterStillCountsOriginChapter", func(t *testing.T) {
+		h := rewindHarness(t, 90*24*time.Hour)
+		h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+		ch4, ch5, ch6 := apitest.ChapterID(2, 4), apitest.ChapterID(2, 5), apitest.ChapterID(2, 6)
+		act(func() {
+			h.a.reader.index = 4 // Origin at ch5 last page (4).
+			h.a.startRewind(step{h.a.reader.d, ch4})
+		})()
+		h.until("chapter 4", func() bool { return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil })
+
+		act(func() {
+			r := h.a.reader
+			r.mode = "strip"
+			r.path = []step{{r.d, ch4}, {r.d, ch5}, {r.d, ch6}}
+			paths := pageList{paths: []string{"a", "b", "c", "d", "e"}}
+			r.pages = append(append(pagesOf(0, paths), pagesOf(1, paths)...), pagesOf(2, paths)...)
+			// Top visible is ch5 page 3, bottom visible is ch6 page 0: ch5 page 4 is visible in between.
+			h.a.readingSeen(true)
+			r.index, r.lastVisible = 5+3, 10+0
+			h.a.trackProgress(false)
+		})()
+		if h.a.reader.rewind != nil || h.a.reader.resume.kind != resumeReturned {
+			t.Fatalf("strip look-back did not land when Origin.Page was visible above next chapter: rewind=%+v resume=%v",
+				h.a.reader.rewind, h.a.reader.resume.kind)
+		}
+	})
+}
