@@ -1732,6 +1732,7 @@ func (a *app) startBookmarkMediaRebuild(targets []*bookmarkmedia.Store, manual b
 	}
 	owner := a.offlineOwner().Key()
 	root := a.bookmarkMediaRoot()
+	mateDir := bookmarkmedia.Dir(bookmarkMateRoot(root), owner)
 	gen := a.gen
 	ctx := a.sessionCtx
 
@@ -1739,6 +1740,7 @@ func (a *app) startBookmarkMediaRebuild(targets []*bookmarkmedia.Store, manual b
 	a.later(func() func() {
 		defer a.bmMediaWork.Done()
 		var rebuiltAny bool
+		var rebuiltMate *bookmarkmedia.Store
 		var rebuiltCount int
 		var firstErr error
 		for _, st := range pending {
@@ -1757,6 +1759,9 @@ func (a *app) startBookmarkMediaRebuild(targets []*bookmarkmedia.Store, manual b
 			}
 			rebuiltAny = true
 			rebuiltCount += n
+			if mateDir != "" && st.Dir() == mateDir {
+				rebuiltMate = st
+			}
 		}
 		return func() {
 			if gen != a.gen {
@@ -1778,7 +1783,15 @@ func (a *app) startBookmarkMediaRebuild(targets []*bookmarkmedia.Store, manual b
 						}
 						delete(g.spreads, k)
 					}
-					g.paired = nil
+					if rebuiltMate != nil {
+						g.paired = pairedPages(rebuiltMate, g.raw)
+						if !a.bookmarksOpen() {
+							a.arrangeBookmarkSpreads()
+						}
+						if (g.state == bookmarkGalleryLoading || g.state == bookmarkGalleryLoadingMore) && a.conn != nil && a.sessionCtx != nil {
+							a.loadBookmarkGallery(g.filter, false)
+						}
+					}
 					g.rev++
 				}
 				if manual {

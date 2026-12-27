@@ -417,10 +417,18 @@ func TestBookmarkSpreadCorruptManifestBannerAndRebuild(t *testing.T) {
 		g := b.a.bookmarkGallery
 		return g != nil && g.state != bookmarkGalleryUnloaded && g.state != bookmarkGalleryLoading
 	})
+	b.until("bookmarks tab", func() bool {
+		_, ok := b.tt.Find(zh.HistoryTabBookmarks())
+		return !b.a.homeHidePending() && ok
+	})
 	b.click(zh.HistoryTabBookmarks())
 	b.until("corrupt banner visible", func() bool {
 		return b.tt.HasText(zh.BookmarkMediaCorrupt()) && b.tt.HasText(zh.BookmarkMediaRebuild()) && b.a.inflight.Load() == 0
 	})
+	bmKey := b.key(0, 4, 7)
+	if b.a.bookmarkGallery.paired[bmKey] {
+		t.Fatalf("expected %+v not to be paired while mate manifest is corrupt", bmKey)
+	}
 
 	// Restore permissions and trigger manual rebuild from the gallery banner button.
 	if err := os.Chmod(dir, 0o700); err != nil {
@@ -432,5 +440,8 @@ func TestBookmarkSpreadCorruptManifestBannerAndRebuild(t *testing.T) {
 	})
 	if !b.mate(0, 4, 8) {
 		t.Fatal("expected mate image to be visible after manual rebuild from gallery")
+	}
+	if !b.a.bookmarkGallery.paired[bmKey] {
+		t.Fatalf("expected %+v to be paired after mate manifest rebuild, got paired=%v", bmKey, b.a.bookmarkGallery.paired)
 	}
 }

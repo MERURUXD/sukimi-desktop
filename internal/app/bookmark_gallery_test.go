@@ -222,6 +222,7 @@ func newGalleryTestRig(t *testing.T, conn *fakeBookmarkConn) *galleryTestRig {
 	rig.a = a
 	t.Cleanup(func() {
 		a.resetSession()
+		a.bmMediaWork.Wait()
 	})
 	return rig
 }
@@ -1971,5 +1972,71 @@ func TestBookmarkMediaRebuildStaleSessionCallbackIgnored(t *testing.T) {
 	}
 	if len(rig.a.bmMediaRebuilding) != 0 {
 		t.Fatalf("expected empty bmMediaRebuilding after session switch, got %v", rig.a.bmMediaRebuilding)
+	}
+}
+
+func TestBookmarkMediaRebuildMainStorePreservesPaired(t *testing.T) {
+	conn := newFakeBookmarkConn()
+	conn.pageFn = func(_ context.Context, _ backend.PageBookmarkQuery) (backend.Page[backend.PageBookmark], error) {
+		return backend.Page[backend.PageBookmark]{
+			Items: []backend.PageBookmark{
+				{WorkID: 94, MangaID: 94, ChapterID: 941, ChapterName: "Ch 1", Page: 0},
+			},
+			Total: 1,
+		}, nil
+	}
+	conn.summaryFn = func(_ context.Context, _ []int) ([]backend.Manga, error) {
+		return []backend.Manga{{ID: 94, Title: "MainRebuildKeepsPairs"}}, nil
+	}
+	rig := newGalleryTestRig(t, conn)
+	root := rig.a.bookmarkMediaRoot()
+	mateRoot := bookmarkMateRoot(root)
+	owner := rig.a.offlineOwner().Key()
+
+	mainKey := bookmarkmedia.Key{MangaID: 94, ChapterID: 941, Page: 0}
+	mateKey := bookmarkmedia.Key{MangaID: 94, ChapterID: 941, Page: 1}
+	mainSt, err := bookmarkmedia.Open(root, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := mainSt.Save(mainKey, bookmarkmedia.Meta{Ext: ".png"}, syntheticDistinctPagePNG(t, 64, 64, 5)); err != nil {
+		t.Fatal(err)
+	}
+	mateSt, err := bookmarkmedia.Open(mateRoot, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := mateSt.Save(mateKey, bookmarkmedia.Meta{Ext: ".png"}, syntheticDistinctPagePNG(t, 64, 64, 6)); err != nil {
+		t.Fatal(err)
+	}
+
+	rig.a.loadBookmarkGallery(bookmarkGalleryFilter{}, false)
+	rig.settle()
+	g := rig.a.bookmarkGallery
+	if g == nil || !g.paired[mainKey] {
+		t.Fatalf("expected %+v to be paired before main-only rebuild, got paired=%v", mainKey, g.paired)
+	}
+
+	// Corrupt only the main store manifest, reopen it through the app layer, and trigger auto-rebuild.
+	mainDir := mainSt.Dir()
+	retireBookmarkMedia(g)
+	delete(rig.a.bmMediaStores, mainDir)
+	if err := os.WriteFile(filepath.Join(mainDir, "manifest.json"), []byte(`{"version":1,"entries":[`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reopenedMain, mainErr := rig.a.bookmarkMediaStore()
+	if reopenedMain == nil || !errors.Is(mainErr, bookmarkmedia.ErrManifestCorrupt) {
+		t.Fatalf("expected corrupt main manifest error, got st=%v err=%v", reopenedMain, mainErr)
+	}
+	rig.settle()
+
+	if err := reopenedMain.ManifestError(); err != nil {
+		t.Fatalf("expected main store manifest error cleared after rebuild, got %v", err)
+	}
+	if !reopenedMain.Has(mainKey) {
+		t.Fatalf("expected main store to retain %+v after rebuild", mainKey)
+	}
+	if !g.paired[mainKey] {
+		t.Fatalf("expected existing pairing for %+v to be preserved after main-only rebuild, got paired=%v", mainKey, g.paired)
 	}
 }
