@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -86,9 +87,13 @@ func TestAuthLayoutShots(t *testing.T) {
 	h.a.screen = screenConnect
 	touch()
 	save("connect-wide")
+	h.a.shell.locale = func() string { return "en" }
+	h.tt.SetLocale("en")
+	h.tt.Resize(900, 600)
+	save("welcome-en")
 }
 
-// With SUKIMI_AUTH_SHOTS set, capture the opaque connection page at rest, focused, connecting, and failed in both themes.
+// With SUKIMI_AUTH_SHOTS set, capture the opaque connection page on both steps, connecting and failed, in both themes.
 func TestAuthBookShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_AUTH_SHOTS")
 	if dir == "" {
@@ -115,8 +120,18 @@ func TestAuthBookShots(t *testing.T) {
 			}
 		}
 		h.tt.MoveTo(ui.Point{X: 700, Y: 120})
-		shot("idle")
-		h.click(zh.AuthServerAddress())
+		shot("welcome")
+		h.a.busy = true
+		touch()
+		shot("welcome-busy")
+		h.a.busy, h.a.authProblem = false, locales.Messages.AuthLocalInUse
+		touch()
+		shot("welcome-failed")
+		h.tt.Resize(860, 480)
+		shot("welcome-narrow")
+		h.tt.Resize(900, 600)
+		h.click(zh.AuthUseServer())
+		h.tt.MoveTo(ui.Point{X: 700, Y: 120})
 		shot("focus")
 		h.a.busy = true
 		touch()

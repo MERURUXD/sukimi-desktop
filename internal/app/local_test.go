@@ -5,6 +5,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
+	"github.com/egoist/mygo/ui"
 )
 
 // Selecting local mode on Connect starts embedded Shiki and opens the main UI without sign-in, saving a local address. Switching servers stops it.
@@ -66,10 +67,17 @@ func TestChangeServerFromBuiltInRefillsLastRemote(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.a.dial = connect.NewDialer(t.TempDir())
 	t.Cleanup(func() { stopLocal(h.a.dial) })
+	act(func() {})() // Reload the connection page after swapping its dialer.
+	h.tt.Frame()
+	h.click(zh.AuthUseServer())
 	h.connect()
 	h.until("connection to Suwayomi established", func() bool { return h.a.screen == screenMain && !h.a.busy })
 	act(func() { h.a.changeServer() })()
 	h.tt.Frame()
+	if !h.tt.HasText(zh.AuthServerAddress()) {
+		t.Fatal("changing servers did not open the address form")
+	}
+	h.click(zh.SettingsActionBack())
 	h.click(zh.AuthRunLocal())
 	h.until("open the embedded server", func() bool { return h.a.screen == screenMain && !h.a.busy && h.a.cfg.Server == connect.LocalAddr })
 	act(func() { h.a.changeServer() })()
@@ -95,5 +103,79 @@ func TestBuiltInShikiInUseSaysSo(t *testing.T) {
 	h.until("in-use notice", func() bool { return !h.a.busy && h.tt.HasText(zh.AuthLocalInUse()) })
 	if h.a.screen == screenMain {
 		t.Fatal("The main screen opened even though built-in Shiki could not start")
+	}
+}
+
+// A first launch offers this computer and hides the address form behind a second step. Switching steps moves focus with it.
+func TestFirstLaunchOffersThisComputer(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.dial = connect.NewDialer(t.TempDir())
+	act(func() {})() // Reload the connection page after swapping its dialer.
+	h.tt.Frame()
+	if !h.tt.HasText(zh.AuthWelcomeTitle()) || h.tt.HasText(zh.AuthServerAddress()) {
+		t.Fatalf("first launch shows %q, want only the welcome step", h.tt.Texts())
+	}
+	if h.a.authBook.pose != bookIdle {
+		t.Fatal("the opening screen took focus")
+	}
+	book := h.a.authBook
+
+	h.click(zh.AuthUseServer())
+	h.until("address step", func() bool { return h.tt.HasText(zh.AuthServerAddress()) })
+	typeKeys(h.tt, "abc")
+	if h.a.server != "abc" {
+		t.Fatalf("typing after opening the address step went to %q", h.a.server)
+	}
+	h.a.server = ""
+	h.click(zh.AuthConnect())
+	h.until("empty address prompt", h.a.authFailing)
+
+	h.click(zh.SettingsActionBack())
+	h.until("welcome step", func() bool { return h.tt.HasText(zh.AuthWelcomeTitle()) })
+	if h.a.authProblem != nil {
+		t.Fatal("the address error followed the user back to the welcome step")
+	}
+	if n, ok := h.tt.AccessByRole(ui.RoleButton, zh.AuthUseServer()); !ok || !n.Focused {
+		t.Fatal("going back did not return focus to the button that opened the address step")
+	}
+	if h.a.authBook != book {
+		t.Fatal("switching steps rebuilt the book")
+	}
+}
+
+// A failed attempt stays on the step it started from: embedded Shiki on the welcome step for a retry, a remote server on its address.
+func TestFailedConnectKeepsItsStep(t *testing.T) {
+	dir := t.TempDir()
+	other := connect.NewDialer(dir)
+	t.Cleanup(func() { stopLocal(other) })
+	if _, err := other.Probe(t.Context(), connect.LocalAddr); err != nil {
+		t.Fatal(err)
+	}
+	const remote = "http://127.0.0.1:1"
+	for _, tc := range []struct {
+		name, server string
+		welcome      bool
+	}{{"embedded", connect.LocalAddr, true}, {"remote", remote, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.a.dial = connect.NewDialer(dir)
+			t.Cleanup(func() { stopLocal(h.a.dial) })
+			h.a.cfg.Server, h.a.server = tc.server, tc.server
+			act(h.a.start)() // As on launch with a saved server.
+			h.tt.Frame()
+			if got := h.tt.HasText(zh.AuthWelcomeTitle()); got != tc.welcome {
+				t.Fatalf("welcome step while connecting = %v, want %v", got, tc.welcome)
+			}
+			if tc.welcome && !h.tt.HasText(zh.AuthLocalStarting()) {
+				t.Fatalf("no starting label: %q", h.tt.Texts())
+			}
+			h.until("failure", func() bool { return !h.a.busy && h.a.authProblem != nil })
+			if got := h.tt.HasText(zh.AuthWelcomeTitle()); got != tc.welcome {
+				t.Fatalf("welcome step after failing = %v, want %v", got, tc.welcome)
+			}
+			if !tc.welcome && h.a.server != remote {
+				t.Fatalf("address field = %q, want %q", h.a.server, remote)
+			}
+		})
 	}
 }

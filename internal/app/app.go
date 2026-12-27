@@ -85,7 +85,12 @@ type app struct {
 	authProblem catalogError
 	// authEdited suppresses the form and book's error state once the user edits the input again.
 	authEdited bool
-	authBook   *bookMotion // Book animation for the current authentication form, replaced whenever the form changes.
+	// connectAddr shows the address form on the connection screen instead of the welcome step. It follows the server being connected to,
+	// so a failure appears on the step that started the attempt.
+	connectAddr bool
+	// connectSwitched marks a step change the user made, until the new step is mounted.
+	connectSwitched bool
+	authBook        *bookMotion // Book animation for the current authentication form, replaced whenever the form changes.
 
 	section        string
 	mainNav        ui.Element // Sidebar icons choose their colors from the sidebar focus state.
@@ -354,7 +359,7 @@ type app struct {
 }
 
 func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
-	a := &app{post: post, postCover: post, stripsUnder: ui.NewSignal(0), keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
+	a := &app{post: post, postCover: post, stripsUnder: ui.NewSignal(0), keys: keys, cfg: cfg, server: cfg.Server, connectAddr: cfg.Server != "" && cfg.Server != connect.LocalAddr, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
 	if post != nil {
 		a.pageCache.setOnIdle(func() {
