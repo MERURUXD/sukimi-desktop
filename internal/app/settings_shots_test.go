@@ -139,15 +139,15 @@ func TestSettingsStateShots(t *testing.T) {
 	d := h.a.settingTexts["server-downloads-cap"]
 	d.text = "99999"
 	settingsShot(t, h, dir, "shiki-server-draft-en-860")
-	d.err, d.errText = func(m locales.Messages) string { return m.SettingsMaxSourcesError() }, d.text
+	d.err, d.errText = func(m locales.Messages) string { return m.SettingsErrorCount(m.SettingsServerDownloadsCap()) }, d.text
 	settingsShot(t, h, dir, "shiki-server-draft-error-en-860")
 	d.text, d.err = d.base, nil
 	h.tt.SetLocale("zh-Hans")
 	h.tt.Resize(float32(1100), float32(2400))
 
-	for _, page := range []string{pageReaderKeys, pageNSFWMarks} {
+	for _, page := range []string{pageReaderKeys, pageNSFWMarks, pageShelves, pageOfflineStorage, pageBookmarkStorage} {
 		openSettingsTab(h, settingsPages[page].tab)
-		h.a.openSettingsPage(page)
+		act(func() { h.a.openSettingsPage(page) })()
 		settingsShot(t, h, dir, "page-"+page)
 	}
 	h.a.settingsPage = ""

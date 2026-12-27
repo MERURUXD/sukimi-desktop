@@ -38,7 +38,7 @@ func appliedButFailed(next http.Handler) http.Handler {
 	})
 }
 
-// A Shiki admin can change settings in Settings > Server. Changing a selector writes only that setting; invalid numbers are never sent.
+// A Shiki admin can change settings in Settings > Server. Stepping a number writes only that setting; invalid numbers are never sent.
 // If the server rejects a value, report the error and keep the original value in both places. If it applies the write despite the error, reload and show the server value.
 // Do not offer Retry that would resend the old value.
 func TestShikiServerSettingsForAdmin(t *testing.T) {
@@ -64,7 +64,8 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 	}
 
 	scrollInto(h, zh.SettingsServerDownloadsAtOnce())
-	pickMenu(h, zh.SettingsPickerAria(zh.SettingsServerDownloadsAtOnce(), "3"), "5")
+	h.click(zh.SettingsStepUp(zh.SettingsServerDownloadsAtOnce()))
+	h.click(zh.SettingsStepUp(zh.SettingsServerDownloadsAtOnce()))
 	f := h.a.serverConf
 	h.until("concurrent download count saved", func() bool { return !f.saving && f.settings.DownloadsAtOnce == 5 })
 	want := before
@@ -243,7 +244,7 @@ func TestShikiServerSettingsRefreshFailureKeepsContentAndDraft(t *testing.T) {
 	// While server state is unknown (f.err != nil), editing/saving must remain disabled until reread succeeds.
 	patchesBefore := patchCalls.Load()
 	wantCache := 2048
-	h.a.saveServerConf(backend.ServerSettingsPatch{ImageCacheMiB: &wantCache})
+	h.a.saveServerConf(backend.ServerSettingsPatch{ImageCacheMiB: &wantCache}, nil)
 	h.settle()
 	if patchCalls.Load() != patchesBefore {
 		t.Fatalf("saveServerConf sent PATCH while server state was unknown (f.err != nil)")
