@@ -266,9 +266,8 @@ func (a *app) rsWorksSummary(m locales.Messages, p *readStatsPage) string {
 	return m.StatsWorksSummary(n, s.Chapters)
 }
 
-func (a *app) rsWorksCard() style.Attr {
-	t := ui.Untrack(ui.Current().Theme)
-	return style.Of(style.Margin(a.pagePad(0, shelfRight, 0, 0)), style.Background(homeCardColor(t)))
+func (a *app) rsWorksCard(top, right, bottom, left float32) style.Attr {
+	return style.Of(style.Margin(a.pagePad(0, shelfRight, 0, 0)), kitSolidSurfaceEdges(top, right, bottom, left))
 }
 
 // rsWorksFilters returns filter captions indexed by filter ID.
@@ -281,7 +280,7 @@ func (a *app) rsWorksTools(p *readStatsPage, timed bool) {
 	m := locales.In(c.Locale())
 	wp := p.works
 	labels := rsWorksFilters(m)
-	ui.Row().Style(a.rsWorksCard(), style.Radius(rsCardR, rsCardR, 0, 0), style.Padding(14, rsCardPadX, 10, rsCardPadX),
+	ui.Row().Style(a.rsWorksCard(1, 1, 0, 1), style.Radius(rsCardR, rsCardR, 0, 0), style.Padding(14, rsCardPadX, 10, rsCardPadX),
 		style.Gap(12), style.Align(style.Center)).Children(func() {
 		type chips struct {
 			n      [statsShowCount]int
@@ -382,7 +381,7 @@ func (a *app) rsWorksCols(it rsWorkItem, cells rsWorkCells) {
 			t.Style(style.Width(w), style.TextAlign(style.End))
 		}
 	}
-	ui.Box().Style(a.rsWorksCard(), style.Padding(0, rsWorkInsetX)).Children(func() {
+	ui.Box().Style(a.rsWorksCard(0, 1, 0, 1), style.Padding(0, rsWorkInsetX)).Children(func() {
 		ui.Row().IgnoreInput(true).Style(style.Height(26), style.Gap(rsWorkGap), style.Align(style.Center), style.Padding(0, 8),
 			style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border)).Children(func() {
 			muted("#", rsWorkRankW)
@@ -421,7 +420,7 @@ func (a *app) rsWorkRowView(p *readStatsPage, it rsWorkItem, cells rsWorkCells) 
 	if it.timed {
 		spoken = mg.title + " " + timeText + " " + done
 	}
-	ui.Box().Style(a.rsWorksCard(), style.Padding(1, rsWorkInsetX)).Children(func() {
+	ui.Box().Style(a.rsWorksCard(0, 1, 0, 1), style.Padding(1, rsWorkInsetX)).Children(func() {
 		slot := "work:" + strconv.FormatInt(w.key, 10)
 		row := ui.ButtonBase().Key(slot).Label(spoken).Style(
 			style.Height(rsWorkRowH), style.Gap(rsWorkGap), style.Align(style.Center), style.Radius(12), style.Padding(0, 8),
@@ -530,7 +529,7 @@ func (a *app) rsDate(m locales.Messages, t time.Time) string {
 func (a *app) rsWorksFoot(p *readStatsPage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Column().Style(a.rsWorksCard(), style.Margin(a.pagePad(0, shelfRight, 40, 0)), style.Radius(0, 0, rsCardR, rsCardR),
+	ui.Column().Style(a.rsWorksCard(0, 1, 1, 1), style.Margin(a.pagePad(0, shelfRight, 40, 0)), style.Radius(0, 0, rsCardR, rsCardR),
 		style.Padding(8, rsCardPadX, 16, rsCardPadX), style.Gap(10)).Children(func() {
 		type foot struct {
 			loading, failed bool

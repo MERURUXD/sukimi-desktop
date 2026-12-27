@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	s "github.com/egoist/mygo/style"
@@ -873,5 +874,242 @@ func TestHighContrastShelvesAndEditor(t *testing.T) {
 	}
 	if norm.previewMoreEdge > 15 || hc.previewMoreEdge < 40 {
 		t.Errorf("shelf-preview-more button border mismatch: norm=%d hc=%d", norm.previewMoreEdge, hc.previewMoreEdge)
+	}
+}
+
+// edgeContrast samples along one side of r (side: "top", "bottom", "left", "right")
+// and returns the max RGB channel delta compared against an interior pixel 5 DIP inward.
+func edgeContrast(tt *ui.Tester, r ui.Rect, side string) int {
+	img := tt.Image()
+	b := img.Bounds()
+	clampX := func(x int) int { return min(b.Max.X-1, max(b.Min.X, x)) }
+	clampY := func(y int) int { return min(b.Max.Y-1, max(b.Min.Y, y)) }
+	cx := clampX(int(math.Round(float64(r.X + r.W/2))))
+	cy := clampY(int(math.Round(float64(r.Y + r.H/2))))
+	best := 0
+	switch side {
+	case "top":
+		y0 := int(math.Round(float64(r.Y)))
+		inner := img.RGBAAt(cx, clampY(y0+5))
+		for dy := 0; dy <= 2; dy++ {
+			if d := colorDelta(img.RGBAAt(cx, clampY(y0+dy)), inner); d > best {
+				best = d
+			}
+		}
+	case "bottom":
+		y1 := int(math.Round(float64(r.Y+r.H))) - 1
+		inner := img.RGBAAt(cx, clampY(y1-5))
+		for dy := 0; dy <= 2; dy++ {
+			if d := colorDelta(img.RGBAAt(cx, clampY(y1-dy)), inner); d > best {
+				best = d
+			}
+		}
+	case "left":
+		x0 := int(math.Round(float64(r.X)))
+		inner := img.RGBAAt(clampX(x0+5), cy)
+		for dx := 0; dx <= 2; dx++ {
+			if d := colorDelta(img.RGBAAt(clampX(x0+dx), cy), inner); d > best {
+				best = d
+			}
+		}
+	case "right":
+		x1 := int(math.Round(float64(r.X+r.W))) - 1
+		inner := img.RGBAAt(clampX(x1-5), cy)
+		for dx := 0; dx <= 2; dx++ {
+			if d := colorDelta(img.RGBAAt(clampX(x1-dx), cy), inner); d > best {
+				best = d
+			}
+		}
+	}
+	return best
+}
+
+func TestHighContrastHomeAndStatsSolidCards(t *testing.T) {
+	defer setKitPrefsOverride(kitPrefsOverride{})
+
+	type cardResult struct {
+		kitTop       int
+		frameTop     int
+		bareTop      int
+		contLoadTop  int
+		contCardTop  int
+		contCardBot  int
+		contEmpty    int
+		rsCardTop    int
+		worksTop     int
+		worksLeft    int
+		worksRight   int
+		worksRowSeam int
+		worksFootBot int
+	}
+
+	measure := func(dark, hc bool) cardResult {
+		setKitPrefsOverride(kitPrefsOverride{Active: hc, HighContrast: hc, ReduceMotion: true})
+		var (
+			kitEl      ui.Element
+			frameEl    ui.Element
+			bareEl     ui.Element
+			contLoadEl ui.Element
+			contCardEl ui.Element
+			contEmpEl  ui.Element
+			rsCardEl   ui.Element
+			worksTopEl ui.Element
+			worksRow1  ui.Element
+			worksRow2  ui.Element
+			worksBotEl ui.Element
+		)
+
+		a := &app{now: time.Date(2026, 6, 10, 12, 0, 0, 0, time.Local), cfg: &config{}}
+		m1 := &manga{id: 1, title: "星海旅人", hue: 210, sat: 0.65}
+		m2 := &manga{id: 2, title: "风之书页", hue: 30, sat: 0.60}
+		a.strays = map[int]*manga{1: m1, 2: m2}
+		p := &homePage{
+			loaded: true,
+			reads: []homeRead{{
+				Reading: home.Reading{Manga: 1}, title: m1.title, at: a.now.Add(-time.Hour).Unix(),
+			}},
+		}
+		pLoad := &homePage{loaded: false}
+		pEmpty := &homePage{loaded: true}
+
+		sp := &readStatsPage{
+			works: &statsWorksPage{},
+		}
+		it1 := rsWorkItem{rank: 1, w: statsWork{key: 1, m: m1, chapters: 5}}
+		it2 := rsWorkItem{rank: 2, w: statsWork{key: 2, m: m2, chapters: 3}}
+		cells := rsWorkCells{wide: func() float32 { return 520 }, barW: func() float32 { return 80 }}
+
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			c.SetTheme(appTheme(dark, hc))
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(16), s.Gap(12)).Children(func() {
+				// 1. kitCard reference
+				kitEl = kitCard(kitCardOpts{Kind: cardSurface, Padding: 12, Radius: chromeR}, func() {
+					ui.Box().Style(s.Width(180), s.Height(36))
+				})
+				// 2. homeCardFrame (non-bare and bare)
+				ui.Row().Style(s.Gap(12)).Children(func() {
+					frameEl = ui.Column().Style(s.Width(180), s.Height(64), s.Radius(chromeR))
+					homeCardFrame(frameEl, homeModule{id: "test", bare: false}, ui.Untrack(c.Theme))
+					frameEl.Children(func() { ui.Box().Style(s.Grow(1)) })
+
+					bareEl = ui.Column().Style(s.Width(180), s.Height(64), s.Radius(chromeR))
+					homeCardFrame(bareEl, homeModule{id: "bare", bare: true}, ui.Untrack(c.Theme))
+					bareEl.Children(func() { ui.Box().Style(s.Grow(1)) })
+				})
+				// 3. continueBlock loading state
+				contLoadEl = ui.Column().Style(s.Width(240), s.Height(64))
+				contLoadEl.Children(func() {
+					b, _ := a.continueBlock(pLoad, 240)
+					b.body()
+				})
+				// 4. contCard (with contAura)
+				contCardEl = ui.Column().Style(s.Width(520), s.Height(180))
+				contCardEl.Children(func() {
+					a.contCard(p, 520)
+				})
+				// 5. contEmpty
+				contEmpEl = ui.Column().Style(s.Width(520), s.Height(140))
+				contEmpEl.Children(func() {
+					a.contEmpty(pEmpty, 520)
+				})
+				// 6. rsCard
+				rsCardEl = rsCard("test-rs-card")
+				rsCardEl.Style(s.Width(240), s.Height(64)).Children(func() {
+					ui.Box().Style(s.Grow(1))
+				})
+				// 7. rsWorks virtualized slices: tools + cols + 2 rows + foot
+				ui.Column().Style(s.Width(520)).Children(func() {
+					worksTopEl = ui.Column().Children(func() { a.rsWorksTools(sp, false) })
+					a.rsWorksCols(it1, cells)
+					worksRow1 = ui.Column().Children(func() { a.rsWorkRowView(sp, it1, cells) })
+					worksRow2 = ui.Column().Children(func() { a.rsWorkRowView(sp, it2, cells) })
+					worksBotEl = ui.Column().Children(func() { a.rsWorksFoot(sp) })
+				})
+			})
+		}, float32(600), float32(1100))
+		defer tt.Close()
+		tt.Frame()
+
+		// Account for a.pagePad(0, shelfRight, 0, 0) left/right margins (and bottom 40 on rsWorksFoot).
+		leftPad := a.pageLeft()
+		trimWorks := func(r ui.Rect, botPad float32) ui.Rect {
+			r.X += leftPad
+			r.W -= leftPad + shelfRight
+			r.H -= botPad
+			return r
+		}
+		worksTopBounds := trimWorks(worksTopEl.Bounds(), 0)
+		row1Bounds := trimWorks(worksRow1.Bounds(), 0)
+		row2Bounds := trimWorks(worksRow2.Bounds(), 0)
+		worksBotBounds := trimWorks(worksBotEl.Bounds(), 40)
+
+		// Check seam between row 1 and row 2 at horizontal center: should be solid surface (no horizontal border).
+		img := tt.Image()
+		seamX := int(math.Round(float64(row1Bounds.X + row1Bounds.W/2)))
+		seamY := int(math.Round(float64(row2Bounds.Y)))
+		rowInterior := img.RGBAAt(seamX, seamY+6)
+		seamDelta := 0
+		for dy := -1; dy <= 1; dy++ {
+			if d := colorDelta(img.RGBAAt(seamX, seamY+dy), rowInterior); d > seamDelta {
+				seamDelta = d
+			}
+		}
+
+		return cardResult{
+			kitTop:       topEdgeContrast(tt, kitEl.Bounds()),
+			frameTop:     topEdgeContrast(tt, frameEl.Bounds()),
+			bareTop:      topEdgeContrast(tt, bareEl.Bounds()),
+			contLoadTop:  topEdgeContrast(tt, contLoadEl.Bounds()),
+			contCardTop:  topEdgeContrast(tt, contCardEl.Bounds()),
+			contCardBot:  edgeContrast(tt, contCardEl.Bounds(), "bottom"),
+			contEmpty:    topEdgeContrast(tt, contEmpEl.Bounds()),
+			rsCardTop:    topEdgeContrast(tt, rsCardEl.Bounds()),
+			worksTop:     edgeContrast(tt, worksTopBounds, "top"),
+			worksLeft:    edgeContrast(tt, row1Bounds, "left"),
+			worksRight:   edgeContrast(tt, row1Bounds, "right"),
+			worksRowSeam: seamDelta,
+			worksFootBot: edgeContrast(tt, worksBotBounds, "bottom"),
+		}
+	}
+
+	for _, dark := range []bool{false, true} {
+		norm := measure(dark, false)
+		hc := measure(dark, true)
+
+		if hc.kitTop < 40 {
+			t.Fatalf("dark=%v: kitCard HC baseline expected >=40, got %d", dark, hc.kitTop)
+		}
+
+		checks := []struct {
+			name string
+			norm int
+			hc   int
+		}{
+			{"homeCardFrame", norm.frameTop, hc.frameTop},
+			{"continueBlock(loading)", norm.contLoadTop, hc.contLoadTop},
+			{"contCard(top)", norm.contCardTop, hc.contCardTop},
+			{"contCard(bottom)", norm.contCardBot, hc.contCardBot},
+			{"contEmpty", norm.contEmpty, hc.contEmpty},
+			{"rsCard", norm.rsCardTop, hc.rsCardTop},
+			{"rsWorksTools(top)", norm.worksTop, hc.worksTop},
+			{"rsWorkRowView(left)", norm.worksLeft, hc.worksLeft},
+			{"rsWorkRowView(right)", norm.worksRight, hc.worksRight},
+			{"rsWorksFoot(bottom)", norm.worksFootBot, hc.worksFootBot},
+		}
+		for _, ck := range checks {
+			if ck.norm > 15 {
+				t.Errorf("dark=%v %s: normal mode should be borderless, got edge delta=%d", dark, ck.name, ck.norm)
+			}
+			if ck.hc < 40 {
+				t.Errorf("dark=%v %s: high-contrast mode should draw 1-DIP border (kitCard=%d), got edge delta=%d", dark, ck.name, hc.kitTop, ck.hc)
+			}
+		}
+		if hc.bareTop > 15 {
+			t.Errorf("dark=%v homeCardFrame(bare): should not add solid surface/border, got delta=%d", dark, hc.bareTop)
+		}
+		if hc.worksRowSeam > 15 {
+			t.Errorf("dark=%v rsWorkRowView seam between rows: expected no horizontal border, got delta=%d", dark, hc.worksRowSeam)
+		}
 	}
 }
