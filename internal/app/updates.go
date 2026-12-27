@@ -83,6 +83,7 @@ type updateListRow struct {
 	key  string
 	kind int // 0 head, 1 note, 2 day, 3 items, 4 foot
 	line feedLine
+	cols int // Of the grid, for its rows and headings.
 }
 
 func (u *updates) openOf(slot string) *ui.Signal[bool] {
@@ -872,6 +873,7 @@ func (a *app) updatesView() {
 	winSize := c.Size()
 	// Subscribe to the column count rather than raw widths; a width correction after layout need not rebuild rows if the count stays the same.
 	room := a.listRoom(boxSize, winSize)
+	deal := a.newGridDeal(c)
 	colCount := ui.NewMemo(func() int { return feedColsFor(room()) })
 	rowW := a.rowRoom(room, feedColsFor)
 	cells := glides[string]{}
@@ -889,6 +891,7 @@ func (a *app) updatesView() {
 			}
 			return out
 		}
+		deal.deal(cols)
 		u.place.hold(cols, topLine(&u.list, u.lead(), u.lines, keys))
 		sizes := make([]int, len(days))
 		for i, d := range days {
@@ -903,24 +906,14 @@ func (a *app) updatesView() {
 		for _, ln := range u.lines {
 			d := days[ln.day]
 			if ln.from < 0 {
-				out = append(out, updateListRow{key: "d" + d.date.Format(time.DateOnly), kind: 2, line: ln})
+				out = append(out, updateListRow{key: "d" + d.date.Format(time.DateOnly), kind: 2, line: ln, cols: cols})
 				continue
 			}
-			out = append(out, updateListRow{key: u.place.key(keys(ln)), kind: 3, line: ln})
+			out = append(out, updateListRow{key: u.place.key(keys(ln)), kind: 3, line: ln, cols: cols})
 		}
 		out = append(out, updateListRow{key: "foot", kind: 4})
 		return out
-	}, func(a, b []updateListRow) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i].key != b[i].key || a[i].kind != b[i].kind || a[i].line != b[i].line {
-				return false
-			}
-		}
-		return true
-	})
+	}, slices.Equal)
 
 	u.list.loadNearEnd(6, func() int {
 		if !u.more || u.loading || (u.err != nil && (len(u.rows) == 0 || u.errNext)) {
@@ -998,20 +991,19 @@ func (a *app) updatesView() {
 					return dayHead{}
 				}), func(h dayHead) {
 					if h.label != "" {
-						sectionHead(h.label, h.count, nil).Style(style.Padding(a.pagePad(30, shelfRight, 10, feedPad)))
+						head := sectionHead(h.label, h.count, nil).Style(style.Padding(a.pagePad(30, shelfRight, 10, feedPad)))
+						cells.addDealt(a, deal, r.key, head)
 					}
 				})
 			default:
-				ui.DynamicOn(colCount.Get, func(cols int) {
-					a.feedRow(r.line, cols, rowW, func(j int) {
-						ui.DynamicOn(live(func() updateCellKey { return a.updateCellKey(m, u, r.line.day, j) }), func(k updateCellKey) {
-							if k.m == nil {
-								return
-							}
-							favs, days := a.updateDays(u)
-							d := days[r.line.day]
-							a.updateRowView(u, d.date, d.groups[j], favs, a.now, cells)
-						})
+				a.feedRow(r.line, r.cols, rowW, func(j int) {
+					ui.DynamicOn(live(func() updateCellKey { return a.updateCellKey(m, u, r.line.day, j) }), func(k updateCellKey) {
+						if k.m == nil {
+							return
+						}
+						favs, days := a.updateDays(u)
+						d := days[r.line.day]
+						a.updateRowView(u, d.date, d.groups[j], favs, a.now, cells, deal)
 					})
 				})
 			}
@@ -1201,7 +1193,7 @@ func (a *app) updatesCheck() {
 	}).OnClick(act(a.checkUpdates))
 }
 
-func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bool, now time.Time, cells glides[string]) {
+func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bool, now time.Time, cells glides[string], deal *gridDeal) {
 	c := ui.Current()
 	first := u.rows[g[0]]
 	day := feedDayLabel(locales.In(c.Locale()), date, now, false)
@@ -1210,7 +1202,7 @@ func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bo
 	at := time.Unix(first.fetched, 0).In(now.Location()).Format("15:04")
 	fav := favs[m.id]
 	cell := feedCell(slot)
-	cells.add(a, slot, cell)
+	cells.addDealt(a, deal, slot, cell)
 	cell.Children(func() {
 		if len(g) == 1 {
 			a.updateSingle(u, day, first, m, title, slot, at, fav)

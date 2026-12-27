@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -72,6 +73,7 @@ type historyListRow struct {
 	key  string
 	kind uint8 // 0=head 1=day 2=entries 3=foot 4=bookmark group 5=bookmarks
 	line feedLine
+	cols int // Of the grid, for its rows and headings.
 }
 
 func (a *app) openHistory() *history {
@@ -271,6 +273,7 @@ func (a *app) historyView() {
 	winSize := c.Size()
 	// Subscribe to the column count rather than raw widths; a width correction after layout need not rebuild rows if the count stays the same.
 	room := a.listRoom(boxSize, winSize)
+	deal, markDeal := a.newGridDeal(c), a.newGridDeal(c)
 	colCount := ui.NewMemo(func() int { return feedColsFor(room()) })
 	rowW := a.rowRoom(room, feedColsFor)
 	cells := glides[string]{}
@@ -280,10 +283,15 @@ func (a *app) historyView() {
 	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
 		epoch.Get()
 		if h.marks.on {
-			return a.bookmarkRows(h, markCols.Get())
+			cols := markCols.Get()
+			deal.deal(0)
+			markDeal.deal(cols)
+			return a.bookmarkRows(h, cols)
 		}
 		b := a.buildHistory(h)
 		cols := colCount.Get()
+		markDeal.deal(0)
+		deal.deal(cols)
 		keys := func(ln feedLine) (out []string) {
 			if ln.from >= 0 && ln.day < len(b.days) {
 				g := b.days[ln.day]
@@ -304,24 +312,14 @@ func (a *app) historyView() {
 		for _, ln := range h.lines {
 			g := b.days[ln.day]
 			if ln.from < 0 {
-				out = append(out, historyListRow{key: "d" + g.date.Format(time.DateOnly), kind: 1, line: ln})
+				out = append(out, historyListRow{key: "d" + g.date.Format(time.DateOnly), kind: 1, line: ln, cols: cols})
 				continue
 			}
-			out = append(out, historyListRow{key: h.place.key(keys(ln)), kind: 2, line: ln})
+			out = append(out, historyListRow{key: h.place.key(keys(ln)), kind: 2, line: ln, cols: cols})
 		}
 		out = append(out, historyListRow{key: "foot", kind: 3})
 		return out
-	}, func(a, b []historyListRow) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i].key != b[i].key || a[i].kind != b[i].kind || a[i].line != b[i].line {
-				return false
-			}
-		}
-		return true
-	})
+	}, slices.Equal)
 
 	h.list.loadNearEnd(6, func() int {
 		if h.marks.on {
@@ -409,9 +407,9 @@ func (a *app) historyView() {
 					a.historyFoot(h, a.buildHistory(h))
 				})
 			case 4:
-				a.bookmarkGroupHead(h, r.line, cells)
+				a.bookmarkGroupHead(h, r.line, cells, markDeal)
 			case 5:
-				a.bookmarkRow(h, r.line, markCols.Get, markW, cells)
+				a.bookmarkRow(h, r.line, r.cols, markW, cells, markDeal)
 			case 1:
 				type dayHead struct{ label, count string }
 				ui.DynamicOn(live(func() dayHead {
@@ -423,21 +421,20 @@ func (a *app) historyView() {
 					return dayHead{}
 				}), func(hd dayHead) {
 					if hd.label != "" {
-						sectionHead(hd.label, hd.count, nil).Style(style.Padding(a.pagePad(30, shelfRight, 10, feedPad)))
+						head := sectionHead(hd.label, hd.count, nil).Style(style.Padding(a.pagePad(30, shelfRight, 10, feedPad)))
+						cells.addDealt(a, deal, r.key, head)
 					}
 				})
 			default:
 				// Rows remake only when what they show changes; covers and opening state bind their own.
-				ui.DynamicOn(colCount.Get, func(cols int) {
-					a.feedRow(r.line, cols, rowW, func(j int) {
-						ui.DynamicOn(live(func() historyCellKey { return a.historyCellKey(m, h, r.line.day, j) }), func(k historyCellKey) {
-							if k.m == nil {
-								return
-							}
-							b := a.buildHistory(h)
-							g := b.days[r.line.day]
-							a.historyRowView(h, g.date, g.entries[j], a.now, cells)
-						})
+				a.feedRow(r.line, r.cols, rowW, func(j int) {
+					ui.DynamicOn(live(func() historyCellKey { return a.historyCellKey(m, h, r.line.day, j) }), func(k historyCellKey) {
+						if k.m == nil {
+							return
+						}
+						b := a.buildHistory(h)
+						g := b.days[r.line.day]
+						a.historyRowView(h, g.date, g.entries[j], a.now, cells, deal)
 					})
 				})
 			}
@@ -506,7 +503,7 @@ func (a *app) historyCellKey(msg locales.Messages, h *history, day, j int) histo
 	return historyCellKey{m: m, r: *r, more: e.more, day: label}
 }
 
-func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time.Time, cells glides[string]) {
+func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time.Time, cells glides[string], deal *gridDeal) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	r := e.r
@@ -516,7 +513,7 @@ func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time
 	at := time.Unix(r.at, 0).In(now.Location()).Format("15:04")
 	slot := "his" + day.Format(time.DateOnly) + "#" + strconv.Itoa(r.manga)
 	cell := feedCell(slot)
-	cells.add(a, slot, cell)
+	cells.addDealt(a, deal, slot, cell)
 	cell.Children(func() {
 		hov := ui.NewSignal(false)
 		// Use RoleListItem rather than RoleButton because RoleButton is presentational in MyGo and hides nested cover/action buttons from assistive technology.

@@ -360,7 +360,6 @@ type coverMoves struct {
 	gone   []*goneCover
 	room   float32 // The width of the grid.
 	cols   int
-	open   bool // Whether that is beside an open sidebar.
 }
 
 // goneCover fades out where it was, over the covers closing the gap.
@@ -383,6 +382,7 @@ func (a *app) moveCovers(from, to []*manga, same bool) {
 	for id := range is {
 		if !was[id] {
 			if v.came == nil {
+				tick()
 				v.came, v.cameAt = map[int]bool{}, a.now
 			}
 			v.came[id] = true
@@ -409,24 +409,24 @@ func coverIDs(list []*manga) map[int]bool {
 	return out
 }
 
-// resizeCovers is called with the width of the grid and its number of columns. A resized window lays its covers out again
-// at once. Beside a moving sidebar they glide, and those it makes room for fade in.
+// resizeCovers is called with the width of the grid and its number of columns. Covers dealt out over other columns glide
+// there, and those that get room fade in. A list just made, without a width before, shows its covers at once.
 func (a *app) resizeCovers(room float32, cols int) {
 	v := &a.coverMoves
 	if v.room == room && v.cols == cols {
 		return
 	}
-	turned := v.room > 0 && v.open != a.sideOpen()
-	dealt := v.cols != cols
-	v.room, v.cols, v.open = room, cols, a.sideOpen()
+	fresh, dealt := v.room <= 0, v.cols != cols
+	v.room, v.cols = room, cols
 	v.gone, v.came = nil, nil
 	switch {
 	case !dealt:
 		// The tiles stay and only change their size. A new generation would reach them late, and part them from those of
 		// the next change.
-	case !turned || a.reduceMotion:
+	case fresh || a.reduceMotion:
 		v.gen++
 	default:
+		tick() // app.now rests while a window is only resized or scrolled.
 		v.came, v.cameAt = map[int]bool{}, a.now
 		for _, m := range a.visible {
 			if _, ok := v.tiles[m.id]; !ok {
@@ -448,15 +448,16 @@ func (a *app) slideCover(tile, cover ui.Element, m *manga) {
 			delete(v.tiles, m.id)
 		}
 	})
-	comes := v.came[m.id] && a.now.Sub(v.cameAt) < coverComeFor
+	comes := v.came[m.id]
+	if comes {
+		tick() // Or covers scrolled to long after a resize would fade in too.
+		comes = a.now.Sub(v.cameAt) < coverComeFor
+	}
 	if comes {
 		tile.Style(style.Enter(style.Opacity(0), style.Scale(coverSmall)))
 	}
 	gen := live(func() int { return v.gen })
-	motion := ui.Animation{Spring: coverMoveSpring}
-	if a.sideMoving() {
-		motion = sideFold
-	}
+	motion := a.dealMotion()
 	tile.Style(style.Dynamic(func() style.Attr {
 		return ui.Animate(&ui.Transition{Match: tileMark{m.id, gen()}, Opacity: comes, Pose: comes, Animation: motion})
 	}))

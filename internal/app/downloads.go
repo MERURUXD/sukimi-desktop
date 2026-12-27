@@ -292,7 +292,7 @@ func (q *downloads) listRows(cols int) []downloadListRow {
 		if s == backend.DownloadQueued {
 			count += n[backend.DownloadDownloading]
 		}
-		out = append(out, downloadListRow{kind: 1, state: s, count: count})
+		out = append(out, downloadListRow{kind: 1, state: s, count: count, cols: cols})
 		for j := 0; j < len(cs); j += cols {
 			r := downloadListRow{kind: 2, state: s, cols: cols}
 			copy(r.cells[:], cs[j:min(j+cols, len(cs))])
@@ -360,12 +360,14 @@ func (a *app) downloadsView() {
 	boxSize, winSize := box.Size(), c.Size()
 	// Subscribe only to the column count so a width change that keeps the same count does not rebuild rows.
 	room := a.listRoom(boxSize, winSize)
+	deal := a.newGridDeal(c)
 	cols := ui.NewMemo(func() int { return dlColsFor(room()) })
 	rowW := a.rowRoom(room, dlColsFor)
 	cells := glides[dlCell]{}
 	rowsMemo := ui.NewMemoFunc(func() []downloadListRow {
 		epoch.Get()
 		q.listCols = cols.Get()
+		deal.deal(q.listCols)
 		return q.listRows(q.listCols)
 	}, slices.Equal)
 
@@ -429,14 +431,14 @@ func (a *app) downloadsView() {
 					})
 				})
 			case 1:
-				a.downloadSectionHead(q, r)
+				cells.addDealt(a, deal, dlCell{section: r.state}, a.downloadSectionHead(q, r))
 			default:
 				// Align cell tops so expanding one work leaves its neighbors alone. Pad the last row to keep equal column widths.
 				a.pageRow(rowW, feedGapX, 2, func() {
 					for _, k := range r.cells[:r.cols] {
 						cell := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
 						if k != (dlCell{}) {
-							cells.add(a, k, cell)
+							cells.addDealt(a, deal, k, cell)
 							cell.Key(k).Children(func() { a.downloadCell(q, k) })
 						}
 					}
@@ -491,7 +493,7 @@ func (a *app) missingFilesNotice(q *downloads, k missingFilesKey) {
 	})
 }
 
-func (a *app) downloadSectionHead(q *downloads, r downloadListRow) {
+func (a *app) downloadSectionHead(q *downloads, r downloadListRow) (head ui.Element) {
 	m := locales.In(ui.Current().Locale())
 	var right func()
 	switch {
@@ -509,9 +511,10 @@ func (a *app) downloadSectionHead(q *downloads, r downloadListRow) {
 		}
 	}
 	onPage(func() {
-		sectionHead(downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
+		head = sectionHead(downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
 			Style(style.Padding(a.pagePad(22, shelfRight+10, 4, 10)))
 	})
+	return head
 }
 
 func downloadGroupLabel(m locales.Messages, state backend.DownloadState) string {
