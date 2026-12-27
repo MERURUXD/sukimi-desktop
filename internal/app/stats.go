@@ -70,7 +70,8 @@ type readStatsPage struct {
 	busy     time.Time // Keep the animation clock ticking until this deadline.
 	moving   time.Time // Suppress hover tooltips until the range change, page turn, or metric change settles. Entrance is excluded.
 	enter    bool      // Defer the entrance animation until data arrives.
-	toDetail bool      // Do not replay the entrance after returning from work details.
+	view     latestView
+	toDetail bool // Do not replay the entrance after returning from work details.
 }
 
 type statsSpan struct {

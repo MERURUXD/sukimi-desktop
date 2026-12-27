@@ -103,6 +103,7 @@ type detail struct {
 	realURL        string
 	coverNotice    actionMessage
 	zoom           bool
+	coverZoom      latestView
 	coverAway      bool // The enlarged cover is up or on its way, so the page's own is hidden.
 	full           *ui.Bitmap
 	picking        bool

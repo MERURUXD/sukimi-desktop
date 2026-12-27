@@ -269,7 +269,12 @@ func (a *app) prepareBrowseBar() func() {
 	c := ui.Current()
 	count := ui.NewSignal(0)
 	barBlockers[c] = count
-	ui.OnCleanup(func() { delete(barBlockers, c); a.barBlocked = false })
+	ui.OnCleanup(func() {
+		if barBlockers[c] == count { // Not yet replaced by a rebuilt view.
+			delete(barBlockers, c)
+			a.barBlocked = false
+		}
+	})
 	// Register inputs and dialogs before reading rows that the list has laid out.
 	return func() {
 		type snapshot struct{ version, blocked, first int }
