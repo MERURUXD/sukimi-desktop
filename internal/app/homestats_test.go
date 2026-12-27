@@ -188,14 +188,20 @@ func TestHomeStatsNotFetchedWhileHidden(t *testing.T) {
 func TestHomeStatsEnterRollsOnce(t *testing.T) {
 	h, _ := statsHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	// The card shows, and its entrance starts, as soon as the history arrives, whatever the rest of Home is still loading.
+	// Keep recent reads back so that waiting for all of Home here would always see an entrance already under way.
+	release := h.fake.Hold("RecentReads")
+	defer release()
 	h.connect()
-	h.until("reading stats", func() bool {
-		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
+	h.until("the first frame of the stats card", func() bool {
+		return h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
 	})
 	// The visual counters animate from zero, but accessible labels start at their final values.
 	if !h.tt.HasText(zh.HomeStatsRangeRead(zh.HomeStatsRangeWeeks(34), 0)) || !h.tt.HasText(zh.HomeStatsWeekDoneAria(3)) {
 		t.Fatalf("Unexpected initial text: %q", h.tt.Texts())
 	}
+	release()
+	h.until("the rest of Home", h.statsLoaded)
 	h.tt.Advance(2 * time.Second)
 	if !h.tt.HasText(zh.HomeStatsRangeRead(zh.HomeStatsRangeWeeks(34), 4)) {
 		t.Fatalf("Unexpected text after the entrance animation: %q", h.tt.Texts())

@@ -1087,7 +1087,9 @@ func (a *app) loadPage(i int, look pageLook) {
 	}
 	r.loads[key] = l
 	read, revived := a.pageReader(r.stepOf(want), want), r.revived
+	a.pageWork.Add(1)
 	a.later(func() func() {
+		defer a.pageWork.Done()
 		// Process pages even outside the bitmap window to learn their dimensions and catch decode errors before they are shown.
 		var shown shownPage
 		var edges *seam.Edges

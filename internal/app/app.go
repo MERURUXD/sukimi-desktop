@@ -160,6 +160,7 @@ type app struct {
 	bmPendingDeletes     map[bmPendingDeleteKey]chan struct{}
 	bmMediaWork          sync.WaitGroup
 	coverWork            sync.WaitGroup // Cover workers of all sessions. A canceled one may still be writing to disk.
+	pageWork             sync.WaitGroup // Page loads of all sessions, for the same reason.
 	now                  time.Time
 	front                bool // The window is active and visible; reading sessions pause or resume on this signal.
 	reading              readingState
