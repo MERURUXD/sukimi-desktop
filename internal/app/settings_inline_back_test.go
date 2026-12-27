@@ -7,6 +7,7 @@ import (
 	"github.com/MERURUXD/shiki/shikitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -324,6 +325,87 @@ func TestSettingsInlineEscBack(t *testing.T) {
 				t.Fatal("subpage back arrow left offlineOrphans.confirm open")
 			}
 		})
+
+		t.Run("reclick_current_tab", func(t *testing.T) {
+			// Re-clicking the already-selected tab on a top-level tab must NOT clear drafts.
+			openSettingsTab(h, "library")
+			h.until("category list ready", func() bool {
+				return h.a.categoryManager != nil && h.a.categoryManager.state.loaded && !h.a.categoryRowBusy() && h.tt.HasText("完结")
+			})
+			hoverRow(h, "完结")
+			h.click(zh.SettingsRenameCategory("完结"))
+			h.until("category rename open", func() bool { return h.a.drafts.renameID != 0 })
+			act(func() {
+				h.a.drafts.rename = "保留中的草稿"
+				h.a.tagManage = tagManage{editing: "热血", text: "标签草稿", confirm: "恋爱"}
+			})()
+			h.tt.Frame()
+			h.click(zh.SettingsTabLibrary())
+			h.tt.Frame()
+			if h.a.drafts.renameID == 0 || h.a.drafts.rename != "保留中的草稿" {
+				t.Fatalf("re-clicking current tab cleared category rename draft: id=%d rename=%q", h.a.drafts.renameID, h.a.drafts.rename)
+			}
+			if h.a.tagManage.editing != "热血" || h.a.tagManage.text != "标签草稿" || h.a.tagManage.confirm != "恋爱" {
+				t.Fatalf("re-clicking current tab cleared tagManage: %+v", h.a.tagManage)
+			}
+
+			// Clicking the current tab from a subpage must still return to the parent tab and clear subpage confirm.
+			openSettingsTab(h, "storage")
+			act(func() { h.a.openSettingsPage(pageOfflineStorage) })()
+			h.until("offline page settled", func() bool {
+				return h.tt.HasText(zh.SettingsOfflineReading()) && !h.a.offlineOrphans.busy
+			})
+			owner := backend.Account{Instance: backend.Instance{Kind: backend.Suwayomi, ID: "old-instance"}}
+			act(func() {
+				h.a.offlineOrphans.items = []offline.Orphan{{Owner: owner, Chapters: 2, Bytes: 4096}}
+			})()
+			h.until("orphan row visible", func() bool { return h.tt.HasText(zh.SettingsOfflineOrphan("Suwayomi")) })
+			h.click(zh.SettingsDelete())
+			h.until("orphan confirm open", func() bool { return h.a.offlineOrphans.confirm != nil })
+			h.click(zh.SettingsTabStorage())
+			h.until("returned to storage tab", func() bool { return h.a.settingsTab == "storage" && h.a.settingsPage == "" })
+			if h.a.offlineOrphans.confirm != nil {
+				t.Fatal("clicking current tab from subpage left offlineOrphans.confirm open")
+			}
+		})
+	})
+
+	// 2b. Library tab: tagManage rename (focus outside TextInput) and delete confirm.
+	t.Run("library_tags", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.tt.Resize(float32(testerW), float32(1600))
+		h.fake.SetGlobalMeta(tagsKey(1), `{"add":["热血"]}`)
+		h.connect()
+		h.until("library and tags ready", func() bool {
+			return len(h.a.mangas) == 3 && h.a.marksReady(marks.Tags)
+		})
+
+		t.Run("tagRename_focusOnButton", func(t *testing.T) {
+			openSettingsTab(h, "library")
+			h.until("tag row visible", func() bool { return h.a.marksReady(marks.Tags) && h.tt.HasText("热血") })
+			h.click(zh.LibraryRenameTag("热血"))
+			h.until("tag rename open", func() bool { return h.a.tagManage.editing == "热血" })
+			act(func() { h.a.tagManage.text = "热血草稿" })()
+			h.tt.Frame()
+			// Move focus out of the TextInput onto the Save button.
+			h.tt.Key(0, ui.KeyTab)
+			h.tt.Frame()
+			assertTwoStepEsc(t, h, "library", "", func() bool { return h.a.tagManage.editing != "" }, func() {
+				if h.a.tagManage.text != "" {
+					t.Fatalf("tag rename draft not cleared: %q", h.a.tagManage.text)
+				}
+			})
+		})
+
+		t.Run("tagDeleteConfirm", func(t *testing.T) {
+			openSettingsTab(h, "library")
+			h.until("tag row visible", func() bool { return h.a.marksReady(marks.Tags) && h.tt.HasText("热血") })
+			h.click(zh.LibraryDeleteTagEverywhere("热血"))
+			h.until("tag delete confirm open", func() bool {
+				return h.a.tagManage.confirm == "热血" && h.tt.HasText(zh.LibraryDeleteAgain())
+			})
+			assertTwoStepEsc(t, h, "library", "", func() bool { return h.a.tagManage.confirm != "" }, nil)
+		})
 	})
 
 	// 3. Read tab: layoutIndex.confirm.
@@ -602,6 +684,7 @@ func TestSettingsInlineEscBack(t *testing.T) {
 				h.a.askOut = true
 				v.changing, v.current, v.next, v.again, v.changeErr = true, "cur", "nxt", "nxt", localesTestError
 				v.deleteFor, v.resetFor, v.resetPassword, v.newPassword = 2, 3, "reset-pw", "new-pw"
+				h.a.tagManage = tagManage{editing: "热血", text: "草稿", confirm: "恋爱"}
 				h.a.categoryManager.remove = &cat
 				h.a.drafts.renameID, h.a.drafts.rename, h.a.drafts.renameSent = 99, "草稿", true
 				h.a.extensionStores.remove = &store
@@ -617,11 +700,12 @@ func TestSettingsInlineEscBack(t *testing.T) {
 			t.Helper()
 			if h.a.askOut || v.changing || v.current != "" || v.next != "" || v.again != "" || v.changeErr != nil ||
 				v.deleteFor != 0 || v.resetFor != 0 || v.resetPassword != "" || v.newPassword != "" ||
+				h.a.tagManage != (tagManage{}) ||
 				h.a.categoryManager.remove != nil || h.a.drafts.renameID != 0 || h.a.drafts.rename != "" || h.a.drafts.renameSent ||
 				h.a.extensionStores.remove != nil ||
 				h.a.offlineOrphans.confirm != nil || h.a.layoutIndex.confirm || h.a.localSync.phase != syncReady {
-				t.Fatalf("%s left inline state behind: askOut=%v changing=%v del=%d reset=%d newPw=%q catRem=%v ren=%d storeRem=%v orphan=%v layout=%v sync=%v",
-					where, h.a.askOut, v.changing, v.deleteFor, v.resetFor, v.newPassword,
+				t.Fatalf("%s left inline state behind: askOut=%v changing=%v del=%d reset=%d newPw=%q tag=%+v catRem=%v ren=%d storeRem=%v orphan=%v layout=%v sync=%v",
+					where, h.a.askOut, v.changing, v.deleteFor, v.resetFor, v.newPassword, h.a.tagManage,
 					h.a.categoryManager.remove != nil, h.a.drafts.renameID,
 					h.a.extensionStores.remove != nil,
 					h.a.offlineOrphans.confirm != nil, h.a.layoutIndex.confirm, h.a.localSync.phase)

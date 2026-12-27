@@ -205,6 +205,10 @@ func (a *app) dismissSettingsInline(subpage bool) bool {
 			return true
 		}
 	case "library":
+		if t := &a.tagManage; t.editing != "" || t.confirm != "" {
+			t.editing, t.text, t.confirm = "", "", ""
+			return true
+		}
 		if m := a.categoryManager; m != nil && m.remove != nil {
 			if m.action.idle() {
 				a.cancelCategoryDeletion()
@@ -290,6 +294,7 @@ func (a *app) clearSettingsInline() {
 			v.newPassword = ""
 		}
 	}
+	a.tagManage = tagManage{}
 	if m := a.categoryManager; m != nil && m.remove != nil && m.action.idle() {
 		a.cancelCategoryDeletion()
 	}
