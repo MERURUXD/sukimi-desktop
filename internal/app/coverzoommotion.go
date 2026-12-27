@@ -30,6 +30,7 @@ type zoomFlight struct {
 	from    func() (r ui.Rect, radius float32, sh coverShadow)
 	body    func()
 	posed   func(r ui.Rect, p float32) // Optional: told where the picture is drawn, and how far it is on its way.
+	dimmed  func() bool                // Optional: whether the page is under the full scrim already, as the picture comes from elsewhere.
 	fresh   bool                       // Made to open, so it starts on the page even though open already holds.
 }
 
@@ -110,7 +111,13 @@ func zoomPicture(f zoomFlight, big ui.Reader[ui.Rect]) {
 			})
 			ui.Box().IgnoreInput(true).AccessHidden(true).Style(
 				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(style.Fill), style.Height(style.Fill),
-				style.Background(func() style.Color { return style.RGBA(0, 0, 0, coverZoomDim*clamp01(k.Get())) }),
+				style.Background(func() style.Color {
+					p := clamp01(k.Get())
+					if f.dimmed != nil && f.dimmed() {
+						p = 1
+					}
+					return style.RGBA(0, 0, 0, coverZoomDim*p)
+				}),
 			)
 			box := ui.Box().IgnoreInput(true).AccessHidden(true).Style(
 				style.Position(style.Absolute), style.Overflow(style.Clip),

@@ -289,6 +289,7 @@ type app struct {
 	focusSeq          map[string]int
 	pendingFocus      *focusRequest
 	motion            *readerMotion
+	lead              *readerLead
 	reduceMotion      bool         // Cache the preference each frame because click handlers cannot read Context.
 	afterClick        func(func()) // Tests hold page turns pending double-click detection; nil uses the normal double-click timer.
 	// inflight counts tasks started by later whose result has not yet returned to the UI thread.

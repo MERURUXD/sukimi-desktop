@@ -493,10 +493,22 @@ func (a *app) refreshTimelineIfStale() {
 // an earlier chapter, it reuses #394's rewind look-back protection so the saved
 // reading place is preserved.
 func (a *app) openTimelineVisit(target timeline.Target, from string, done func()) {
-	finish := func() {
+	a.openTimelineVisitWith(target, from, nil, func(bool) {
 		if done != nil {
 			done()
 		}
+	})
+}
+
+// openTimelineVisitWith also shows the reader at once with lead, if there is one. done learns whether the work was loaded.
+func (a *app) openTimelineVisitWith(target timeline.Target, from string, lead *readerLead, done func(loaded bool)) {
+	var opening *reader
+	finish := func() {
+		done(opening == nil || !opening.d.loading)
+	}
+	failed := func() {
+		a.failOpening(opening)
+		finish()
 	}
 	if target.MangaID <= 0 || target.ChapterID <= 0 || a.conn == nil {
 		finish()
@@ -557,20 +569,25 @@ func (a *app) openTimelineVisit(target timeline.Target, from string, done func()
 
 	m := a.strayFrom(a.mangaRef(target.MangaID, "", ""), target.SourceID)
 	gen := a.gen
-	a.detailForReading(m, target.ChapterID, from, finish, func(d *detail) {
+	var begun func(d *detail)
+	if lead != nil {
+		begun = func(d *detail) { opening = a.enterWithLead(d, lead) }
+	}
+	a.detailForReadingWith(m, target.ChapterID, from, begun, failed, func(d *detail) {
 		if gen != a.gen {
-			finish()
+			failed()
 			return
 		}
 		idx := d.indexOf(target.ChapterID)
 		if idx < 0 {
-			finish()
+			failed()
 			return
 		}
 		st := readerStart{
 			alone:          true,
 			landingPage:    target.Page,
 			hasLandingPage: target.HasPage && target.Page >= 0,
+			opening:        opening,
 		}
 		if _, exists := a.rewindStore().Get(a.rewindKey(), d.m.id); !exists {
 			st.lookBack = timelineLookBackOrigin(d, d, idx, target.Page, target.HasPage)

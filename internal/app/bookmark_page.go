@@ -739,11 +739,14 @@ func (a *app) removeBookmark(it BookmarkGalleryItem) {
 
 // readBookmark opens the reader on the bookmarked page without moving the saved reading place. A chapter that is gone
 // leads to the work instead.
-func (a *app) readBookmark(it BookmarkGalleryItem) {
+func (a *app) readBookmark(it BookmarkGalleryItem) { a.readBookmarkWith(it, nil) }
+
+// readBookmarkWith opens the reader at once if lead is the picture to do so with.
+func (a *app) readBookmarkWith(it BookmarkGalleryItem, lead *readerLead) {
 	request := 0
 	target := timeline.Target{MangaID: it.MangaID, SourceID: it.SourceID, ChapterID: it.ChapterID, Page: it.Page, HasPage: true}
-	a.openTimelineVisit(target, bookmarkEntry(it.Key), func() {
-		if request == a.readerRequest && a.readerReqCancel == nil && a.bookmarksShown() && !a.libraryWriting {
+	a.openTimelineVisitWith(target, bookmarkEntry(it.Key), lead, func(loaded bool) {
+		if loaded && request == a.readerRequest && a.readerReqCancel == nil && a.bookmarksShown() && !a.libraryWriting {
 			a.openDetailFrom(a.bookmarkManga(it), sectionHistory)
 		}
 	})
