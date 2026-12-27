@@ -106,7 +106,7 @@ func (flatten) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, _ ui.
 // passTop draws body above the page. In the strip of the floating bar it shows only as much as over tells, and mainView
 // draws it below the bar too, until the view being built goes away.
 func (a *app) passTop(over func() float32, body func()) {
-	under := a.topPass
+	under := a.topPass // Kept for the cleanup, as mainView makes a new one when it is rebuilt.
 	if under == nil { // There is no main view, and so no bar.
 		body()
 		return
@@ -132,7 +132,7 @@ func (a *app) passTop(over func() float32, body func()) {
 		}}})
 	})
 	p := &topPass{over, body}
-	under.Set(p)
+	a.topPass.Set(p)
 	ui.OnCleanup(func() {
 		if under.Peek() == p {
 			under.Set(nil)
