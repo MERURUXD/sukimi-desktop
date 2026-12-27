@@ -117,7 +117,7 @@ func (a *app) bookmarkZoomView(h *history) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	winSize := c.Size()
-	ui.OnCleanup(func() { h.marks.zoom, h.marks.away = nil, "" })
+	h.marks.zoomView.onCleanup(func() { h.marks.zoom, h.marks.away = nil, "" })
 	ui.DynamicOn(live(func() *bookmarkZoom { return h.marks.zoom }), func(z *bookmarkZoom) {
 		if z == nil {
 			return
@@ -139,7 +139,7 @@ func (a *app) bookmarkZoomView(h *history) {
 		open := bridgeBool(&z.open)
 		zoomPicture(zoomFlight{
 			open:    open.Get,
-			fresh:   true,
+			fresh:   z.shown <= 0, // Not when the view was rebuilt around it.
 			covered: func() bool { return ui.Untrack(h.list.state().Y) > 0 },
 			away: func(v bool) {
 				h.marks.away = ""
@@ -147,6 +147,7 @@ func (a *app) bookmarkZoomView(h *history) {
 					h.marks.away = bookmarkItemKey(z.it.Key)
 				}
 			},
+			view: &h.marks.zoomPic,
 			closed: func() {
 				if h.marks.zoom == z {
 					h.marks.zoom = nil

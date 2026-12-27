@@ -514,7 +514,7 @@ func (a *app) endView(e *readerEnd) {
 							OnClick(act(func() { a.askRoute(e.last, askExtras, e.extras) }))
 					})
 				}
-				// The hidden toolbar cannot show a progress write failure, so report it here.
+				// The hidden top edge cannot show a progress write failure, so report it here.
 				ui.DynamicOn(live(func() string {
 					if len(a.unsaved.writes) == 0 {
 						return ""

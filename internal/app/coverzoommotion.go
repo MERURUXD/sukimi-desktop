@@ -25,6 +25,7 @@ type zoomFlight struct {
 	open    func() bool
 	covered func() bool // Whether the picture on the page may lie partly under the floating bar.
 	away    func(bool)  // Told when the page is to hide its own picture, and when to show it again.
+	view    *latestView // Kept with what away changes.
 	closed  func()      // Called once the picture is back.
 	from    func() (r ui.Rect, radius float32, sh coverShadow)
 	body    func()
@@ -38,6 +39,7 @@ func (a *app) coverZoomPicture(d *detail, big ui.Reader[ui.Rect]) {
 		open:    live(func() bool { return d.zoom }),
 		covered: func() bool { return ui.Untrack(d.list.state().Y) > 0 },
 		away:    func(v bool) { d.coverAway = v },
+		view:    &d.coverZoom,
 		closed:  func() { d.full = nil },
 		from: func() (ui.Rect, float32, coverShadow) {
 			r := d.heroEl.Bounds()
@@ -88,7 +90,7 @@ func zoomPicture(f zoomFlight, big ui.Reader[ui.Rect]) {
 		f.away(v)
 		touch()
 	})
-	ui.OnCleanup(func() { f.away(false) })
+	f.view.onCleanup(func() { f.away(false) })
 
 	// The overlay is there before the dialog opens, though empty: layers stack in the order they are made, and one made
 	// as the dialog opens could end up dimming its controls.

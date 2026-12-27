@@ -112,22 +112,24 @@ func TestReaderHiddenBarsRevealAndReachByTab(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("chapter picker closed", func() bool { return h.a.reader.pop == popNone })
 
-	// Clear focus and let the bars hide again, then test Shift+Tab entering the bottom bar.
+	// Clear focus and let the bars hide again, then test Shift+Tab entering the dock from its end.
 	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
 	h.tt.Advance(barIdle + time.Second)
 	if h.tt.HasText(zh.ReaderBack()) {
 		t.Fatal("Bars did not auto-hide before Shift+Tab reveal test")
 	}
 	h.tt.Key(ui.Shift, ui.KeyTab)
-	if !h.tt.HasText(zh.ReaderNextChapter()) || !h.tt.Focused(zh.ReaderNextChapter()) {
-		t.Fatal("Shift+Tab did not reveal bars and focus the last enabled bottom-bar control")
+	if !h.tt.HasText(zh.ReaderBack()) || !h.tt.Focused(zh.ReaderSettings()) {
+		t.Fatal("Shift+Tab did not reveal bars and focus the last dock control")
 	}
+	// Past the page bookmark button.
 	h.tt.Key(ui.Shift, ui.KeyTab)
-	if !h.tt.Focused(zh.ReaderJumpToPage(3)) {
-		t.Fatal("Second Shift+Tab did not move backward from Next Chapter to the last page segment")
+	h.tt.Key(ui.Shift, ui.KeyTab)
+	if !h.tt.Focused(zh.ReaderNextChapter()) {
+		t.Fatal("Shift+Tab did not move backward from Settings to Next Chapter")
 	}
 
-	// On the final chapter in LTR mode, Next Chapter is disabled; Shift+Tab should land on the last enabled bottom control.
+	// On the final chapter in LTR mode, Next Chapter is disabled and Tab skips it.
 	h.click(zh.ReaderNextChapter())
 	h.until("chapter 2", func() bool { return h.at("第 2 话", "1 / 3") })
 	h.click(zh.ReaderNextChapter())
@@ -137,7 +139,9 @@ func TestReaderHiddenBarsRevealAndReachByTab(t *testing.T) {
 	if h.tt.HasText(zh.ReaderBack()) {
 		t.Fatal("Bars did not auto-hide on the final chapter")
 	}
-	h.tt.Key(ui.Shift, ui.KeyTab)
+	for range 3 {
+		h.tt.Key(ui.Shift, ui.KeyTab)
+	}
 	if !h.tt.Focused(zh.ReaderJumpToPage(3)) {
 		t.Fatal("Shift+Tab did not skip the disabled Next Chapter button and focus the last page segment")
 	}

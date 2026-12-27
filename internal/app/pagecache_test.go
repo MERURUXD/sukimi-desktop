@@ -204,6 +204,29 @@ func TestClearPageCacheFromSettings(t *testing.T) {
 	}
 }
 
+// Page loads outlive the session that started them, so removing the cache directory must wait for their disk writes.
+func TestStopWaitsForPageLoads(t *testing.T) {
+	h, _ := pageCacheHarness(t)
+	// Loaders stop at the disk cache until the lock is released.
+	h.a.pageCache.mu.Lock()
+	unlock := sync.OnceFunc(h.a.pageCache.mu.Unlock)
+	defer unlock()
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("page loads started", func() bool { return h.a.reader != nil && len(h.a.reader.loads) > 0 })
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		stopApp(h.a)
+	}()
+	select {
+	case <-stopped:
+		t.Error("The app stopped while page loads could still write to disk")
+	case <-time.After(100 * time.Millisecond):
+	}
+	unlock()
+	<-stopped
+}
+
 // Late downloads started before a reload or clear must not put stale images back in the cache.
 func TestStaleDownloadIsNotCached(t *testing.T) {
 	var c pageCache

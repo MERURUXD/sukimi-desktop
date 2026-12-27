@@ -205,7 +205,7 @@ func (l *labState) screensPage() {
 		})
 		l.screensInertNote()
 	})
-	l.labSpecimen(m.LabScreenReaderBars(), "readerTop · readerModeButtons · readerBottom · chapterButton · pageProgress", func() {
+	l.labSpecimen(m.LabScreenReaderBars(), "readerTop · readerDock · chapterButton · pageProgress", func() {
 		l.readerBarsSpecimen(sd)
 	})
 	l.labSpecimen(m.LabScreenReaderPanels(), "chapterMenuBody · readerSettingsBody", func() {
@@ -325,8 +325,8 @@ func (l *labState) downloadsSpecimen(sd *labScreenData) {
 	l.screensInertNote()
 }
 
-// readerBarsSpecimen positions the reader toolbar and footer over a page, anchored to the specimen instead of the window.
-// Do not reserve space for window buttons on the toolbar's right.
+// readerBarsSpecimen positions the reader's top controls and dock over a page, anchored to the specimen instead of the window.
+// Do not reserve space for window buttons at the top right.
 func (l *labState) readerBarsSpecimen(sd *labScreenData) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -349,8 +349,9 @@ func (l *labState) readerBarsSpecimen(sd *labScreenData) {
 			ui.Row().Style(s.Height(s.Fill), s.Justify(s.Center)).Children(func() {
 				ui.Image(l.sampleCovers[(k+1)%len(l.sampleCovers)]).Fit(ui.Cover).Style(s.Width(195), s.Height(s.Fill))
 			})
-			a.readerTop().Style(s.Left(edge), s.Right(edge))
-			a.readerBottom(ui.NewSignal(false))
+			top, _ := a.readerTop()
+			top.Style(s.Left(edge), s.Right(edge))
+			a.readerDock(ui.NewSignal(false))
 		})
 	})
 	l.readerInertNote()

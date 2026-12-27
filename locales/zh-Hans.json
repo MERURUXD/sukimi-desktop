@@ -832,20 +832,6 @@
       }
     }
   },
-  "@readerPreload": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@readerPreloadScreens": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "@readerProgressSaveFailed": {
     "placeholders": {
       "detail": {
@@ -2593,10 +2579,8 @@
   "readerPaged": "分页",
   "readerPagesLoadFailed": "页面载入失败：{detail}",
   "readerPagesSaved": "{count, plural, other {已保存 # 页}}",
-  "readerPreload": "{count, plural, other {预加载 # 页}}",
   "readerPreloadPages": "预加载页数",
   "readerPreloadScreenCount": "预加载屏数",
-  "readerPreloadScreens": "{count, plural, other {预加载 # 屏}}",
   "readerPreviousChapter": "上一话",
   "readerProgressSaveFailed": "进度保存失败：{detail}",
   "readerRead": "已读",
@@ -2632,7 +2616,6 @@
   "readerStrip": "长条",
   "readerStripWidth": "长条宽度",
   "readerSwipeVertical": "两指上下滑动翻页",
-  "readerSwitchPageDirection": "切换翻页方向",
   "readerTabControls": "操作",
   "readerTabPicture": "画面",
   "readerTabReading": "阅读",

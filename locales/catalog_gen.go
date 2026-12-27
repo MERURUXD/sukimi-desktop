@@ -17807,18 +17807,6 @@ func (msgs Messages) ReaderPagesSaved(count int) string {
 	return Catalog.Format(msgs.locale, "readerPagesSaved", map[string]any{"count": count})
 }
 
-// ReaderPreload says "{count, plural, other {预加载 # 页}}"
-// in the language the app shows.
-func ReaderPreload(count int) string {
-	return Catalog.Say("readerPreload", map[string]any{"count": count})
-}
-
-// ReaderPreload says "{count, plural, other {预加载 # 页}}"
-// in the language of msgs.
-func (msgs Messages) ReaderPreload(count int) string {
-	return Catalog.Format(msgs.locale, "readerPreload", map[string]any{"count": count})
-}
-
 // ReaderPreloadPages says "预加载页数"
 // in the language the app shows.
 func ReaderPreloadPages() string {
@@ -17841,18 +17829,6 @@ func ReaderPreloadScreenCount() string {
 // in the language of msgs.
 func (msgs Messages) ReaderPreloadScreenCount() string {
 	return Catalog.Format(msgs.locale, "readerPreloadScreenCount", nil)
-}
-
-// ReaderPreloadScreens says "{count, plural, other {预加载 # 屏}}"
-// in the language the app shows.
-func ReaderPreloadScreens(count int) string {
-	return Catalog.Say("readerPreloadScreens", map[string]any{"count": count})
-}
-
-// ReaderPreloadScreens says "{count, plural, other {预加载 # 屏}}"
-// in the language of msgs.
-func (msgs Messages) ReaderPreloadScreens(count int) string {
-	return Catalog.Format(msgs.locale, "readerPreloadScreens", map[string]any{"count": count})
 }
 
 // ReaderPreviousChapter says "上一话"
@@ -18273,18 +18249,6 @@ func ReaderSwipeVertical() string {
 // in the language of msgs.
 func (msgs Messages) ReaderSwipeVertical() string {
 	return Catalog.Format(msgs.locale, "readerSwipeVertical", nil)
-}
-
-// ReaderSwitchPageDirection says "切换翻页方向"
-// in the language the app shows.
-func ReaderSwitchPageDirection() string {
-	return Catalog.Say("readerSwitchPageDirection", nil)
-}
-
-// ReaderSwitchPageDirection says "切换翻页方向"
-// in the language of msgs.
-func (msgs Messages) ReaderSwitchPageDirection() string {
-	return Catalog.Format(msgs.locale, "readerSwitchPageDirection", nil)
 }
 
 // ReaderTabControls says "操作"
