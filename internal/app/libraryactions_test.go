@@ -466,10 +466,8 @@ func TestLibraryBulkMarkRefreshesCachedHistory(t *testing.T) {
 	h.a.markLibrary([]int{1}, true)
 	h.until("library marking completed", func() bool { return !h.a.libraryWriting })
 	h.click(zh.NavHistory())
-	h.until("history control", func() bool { return h.tt.HasText(zh.HistoryUnfinished()) })
-	h.click(zh.HistoryUnfinished())
 	h.until("History reloaded", func() bool { return !h.a.history.loading && !h.a.history.stale })
-	if h.tt.HasText("虚构作品 1") {
+	if i := slices.IndexFunc(h.a.history.rows, func(r read) bool { return r.manga == 1 }); i < 0 || !h.a.history.rows[i].done {
 		t.Fatal("History still treated a finished title as unfinished")
 	}
 }

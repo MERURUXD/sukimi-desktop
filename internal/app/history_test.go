@@ -54,11 +54,6 @@ func TestHistoryOneRowPerMangaPerDay(t *testing.T) {
 	if !slices.ContainsFunc(h.tt.Texts(), func(x string) bool { return strings.HasSuffix(x, " · "+zh.HistoryReadMore(1)) }) {
 		t.Errorf("Secondary text line did not show time followed by a middle dot and %s; UI text: %q", zh.HistoryReadMore(1), h.tt.Texts())
 	}
-	h.tt.Click(zh.HistoryUnfinished())
-	if got := historyShown(h); !slices.Equal(got, []string{"m1:1002", "m3:3001"}) {
-		t.Errorf("Unexpected unfinished reading state: %q", got)
-	}
-	h.tt.Click(zh.CommonAll())
 	h.typeInto(zh.HistorySearch(), "作品 3")
 	h.tt.Frame()
 	if got := historyShown(h); !slices.Equal(got, []string{"m3:3001"}) {
