@@ -647,6 +647,192 @@ func TestReaderStitchReschedulesUpscaleAfterLeavingDoublePage(t *testing.T) {
 	})
 }
 
+func bitmapBytes(b *ui.Bitmap) int {
+	if b == nil {
+		return 0
+	}
+	w, h := b.Size()
+	return w * h * 4
+}
+
+func stitchedBitmapBytes(r *reader) (total, oppositeDir, oppositeBytes int) {
+	if r == nil {
+		return 0, 0, 0
+	}
+	rtl := r.stitchRTL()
+	for sk, e := range r.stitched {
+		if e == nil {
+			continue
+		}
+		bytes := bitmapBytes(e.image) + bitmapBytes(e.upscaled)
+		total += bytes
+		if sk.rtl != rtl {
+			oppositeDir++
+			oppositeBytes += bytes
+		}
+	}
+	return total, oppositeDir, oppositeBytes
+}
+
+func TestReaderStitchTrimsStaleBitmaps(t *testing.T) {
+	const halfW, pageH = 120, 180
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+
+	t.Run("mode_and_direction_switch", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.a.cacheRoot = t.TempDir()
+		h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 6
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderOffset = "on"
+		h.a.cfg.ReaderStitch = true
+		h.a.cfg.ReaderEnhance = enhanceAI
+
+		installFakeEngines(t, h.a, t.TempDir())
+		h.a.upscale.runner = &recordingUpscaleRunner{scale: 2}
+
+		h.fake.PageImage = func(_, n int) []byte {
+			switch n {
+			case 2:
+				return s1
+			case 3:
+				return s2
+			default:
+				return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+			}
+		}
+
+		h.connect()
+		h.openReader("虚构作品 1", "第 1 话")
+		h.until("seam detected", func() bool {
+			return h.a.reader != nil && h.a.reader.stitchedAt(2)
+		})
+		h.a.turn(1) // [1]
+		h.a.turn(1) // [2, 3]
+		h.until("stitched spread merged and upscaled", func() bool {
+			e := h.a.reader.stitchedEntryFor([]int{2, 3})
+			return e != nil && e.image != nil && e.upscaleDone && e.upscaled != nil
+		})
+
+		r := h.a.reader
+		initBytes, _, _ := stitchedBitmapBytes(r)
+		t.Logf("baseline stitched entries=%d bytes=%d", len(r.stitched), initBytes)
+		if len(r.stitched) == 0 || initBytes == 0 {
+			t.Fatalf("expected non-empty baseline stitched bitmaps, got entries=%d bytes=%d", len(r.stitched), initBytes)
+		}
+
+		// 1. Double-page -> single-page must drop all stitched entries and bitmaps.
+		act(func() { h.a.setDouble(false) })()
+		h.tt.Frame()
+		singleBytes, _, _ := stitchedBitmapBytes(r)
+		t.Logf("after double->single: entries=%d bytes=%d", len(r.stitched), singleBytes)
+		if len(r.stitched) != 0 || singleBytes != 0 {
+			t.Errorf("double->single retained stitched bitmaps: entries=%d bytes=%d, want 0/0", len(r.stitched), singleBytes)
+		}
+
+		// Re-enter double-page and rebuild stitched spread before testing double->strip.
+		act(func() { h.a.setDouble(true) })()
+		h.until("stitched spread rebuilt after re-entering double-page", func() bool {
+			e := r.stitchedEntryFor([]int{2, 3})
+			return e != nil && e.image != nil && e.upscaleDone && e.upscaled != nil
+		})
+
+		// 2. Double-page -> strip must drop all stitched entries and bitmaps.
+		act(func() { h.a.setMode("strip") })()
+		h.tt.Frame()
+		stripBytes, _, _ := stitchedBitmapBytes(r)
+		t.Logf("after double->strip: entries=%d bytes=%d", len(r.stitched), stripBytes)
+		if len(r.stitched) != 0 || stripBytes != 0 {
+			t.Errorf("double->strip retained stitched bitmaps: entries=%d bytes=%d, want 0/0", len(r.stitched), stripBytes)
+		}
+
+		// Return to RTL double-page and rebuild stitched spread before testing RTL->LTR.
+		act(func() { h.a.setMode("rtl") })()
+		h.until("stitched spread rebuilt in RTL double-page", func() bool {
+			e := r.stitchedEntryFor([]int{2, 3})
+			return e != nil && e.image != nil && e.upscaleDone && e.upscaled != nil
+		})
+
+		// 3. Double-page RTL -> LTR must drop opposite-direction stitched entries and bitmaps.
+		act(func() { h.a.setMode("ltr") })()
+		h.tt.Frame()
+		ltrTotal, oppEntries, oppBytes := stitchedBitmapBytes(r)
+		t.Logf("after RTL->LTR: entries=%d totalBytes=%d oppositeDirEntries=%d oppositeDirBytes=%d", len(r.stitched), ltrTotal, oppEntries, oppBytes)
+		if oppEntries != 0 || oppBytes != 0 {
+			t.Errorf("RTL->LTR retained opposite-direction stitched bitmaps: oppositeEntries=%d oppositeBytes=%d, want 0/0", oppEntries, oppBytes)
+		}
+	})
+
+	t.Run("superseded_single_page_upscale", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.a.cacheRoot = t.TempDir()
+		h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 6
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderOffset = "on"
+		h.a.cfg.ReaderStitch = true
+		h.a.cfg.ReaderEnhance = enhanceAI
+
+		installFakeEngines(t, h.a, t.TempDir())
+		h.a.upscale.runner = &recordingUpscaleRunner{scale: 2}
+
+		releaseP3 := make(chan struct{})
+		var releaseOnce sync.Once
+		unlockP3 := func() { releaseOnce.Do(func() { close(releaseP3) }) }
+		defer unlockP3()
+
+		h.fake.PageImage = func(_, n int) []byte {
+			switch n {
+			case 2:
+				return s1
+			case 3:
+				<-releaseP3
+				return s2
+			default:
+				return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+			}
+		}
+
+		h.connect()
+		h.openReader("虚构作品 1", "第 1 话")
+		h.until("page 2 loaded while page 3 is held", func() bool {
+			r := h.a.reader
+			return h.a.screen == screenReader && r != nil && len(r.pages) == 6 && r.pages[2].image != nil
+		})
+
+		// Move to provisional [1, 2] so page 2 completes single-page AI upscaling before page 3 arrives.
+		h.a.turn(1)
+		h.until("page 2 single-page upscale completed before partner arrives", func() bool {
+			p2 := &h.a.reader.pages[2]
+			return p2.upscaleDone && p2.upscaled != nil
+		})
+		r := h.a.reader
+		p2BytesBefore := bitmapBytes(r.pages[2].upscaled)
+		t.Logf("before partner arrives: p2.upscaled!=nil=%v p2UpscaledBytes=%d", r.pages[2].upscaled != nil, p2BytesBefore)
+
+		// Release partner page 3; seam (2, 3) is confirmed and unified stitched upscale runs.
+		unlockP3()
+		h.until("stitched spread (2, 3) confirmed and upscaled", func() bool {
+			if !r.stitchedAt(2) {
+				return false
+			}
+			e := r.stitchedEntryFor([]int{2, 3})
+			return e != nil && e.upscaleDone && e.upscaled != nil
+		})
+
+		p2BytesAfter := bitmapBytes(r.pages[2].upscaled)
+		stitchedBytesAfter := bitmapBytes(r.stitchedEntryFor([]int{2, 3}).upscaled)
+		t.Logf("after partner stitched upscale: p2.upscaled!=nil=%v p2UpscaledBytes=%d stitchedUpscaledBytes=%d",
+			r.pages[2].upscaled != nil, p2BytesAfter, stitchedBytesAfter)
+		if r.pages[2].upscaled != nil {
+			t.Errorf("superseded single-page p2.upscaled still retained (%d bytes) after stitched spread upscaled", p2BytesAfter)
+		}
+		if r.pages[3].upscaled != nil {
+			t.Errorf("superseded single-page p3.upscaled still retained (%d bytes) after stitched spread upscaled", bitmapBytes(r.pages[3].upscaled))
+		}
+	})
+}
+
 // TestReaderStitchShots exports Before/After offscreen reader captures when SUKIMI_STITCH_SHOTS is set.
 func TestReaderStitchShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_STITCH_SHOTS")
