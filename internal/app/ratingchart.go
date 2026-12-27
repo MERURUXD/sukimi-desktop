@@ -47,9 +47,13 @@ func (a *app) liveTrackScore(d *detail, r backend.Track) func() int {
 
 // ratingChart is the user's rating control: the site's distribution, with a button for each score from its bar to its number.
 // Without votes only the baseline and the numbers remain, so the entry can still be rated.
-func (a *app) ratingChart(d *detail, v trackView) {
+func (a *app) ratingChart(d *detail, v trackView, muted style.Color) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
+	mutedText, mutedTick := style.Palette.TextMuted, t.TextMuted
+	if muted.A > 0 {
+		mutedText, mutedTick = muted, muted
+	}
 	m := locales.In(c.Locale())
 	id, r := d.m.id, *v.bgmRecord
 	score := a.liveTrackScore(d, r)
@@ -99,13 +103,13 @@ func (a *app) ratingChart(d *detail, v trackView) {
 
 	ui.Column().Style(style.Gap(6)).Children(func() {
 		ui.Row().Style(style.Height(28), style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Text(m.TrackingMyScore()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+			ui.Text(m.TrackingMyScore()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(mutedText), style.SingleLine(true), style.NoShrink(true))
 			ui.Text(func() string {
 				if n := shown(); n > 0 {
 					return m.TrackingRatingWord(n)
 				}
 				return m.TrackingUnrated()
-			}).Style(style.Grow(1), style.MinWidth(0), style.TextAlign(style.End), style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			}).Style(style.Grow(1), style.MinWidth(0), style.TextAlign(style.End), style.FontSize(fontBody), style.TextColor(mutedText), style.SingleLine(true))
 			ui.Show(func() bool { return shown() > 0 }, func() {
 				ui.Text(func() string { return strconv.Itoa(shown()) }).Style(
 					style.FontSize(fontHead), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true),
@@ -150,7 +154,7 @@ func (a *app) ratingChart(d *detail, v trackView) {
 					).Children(func() {
 						ui.Text(label).Style(
 							style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true),
-							style.TextColor(tint(val, onAccent, t.Text, t.TextMuted)),
+							style.TextColor(tint(val, onAccent, t.Text, mutedTick)),
 						)
 					})
 				})

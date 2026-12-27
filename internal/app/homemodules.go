@@ -252,6 +252,7 @@ func homeAllButton(key, label string, onClick func()) {
 type homeTile struct {
 	m     *manga
 	sub   string
+	muted s.Color
 	week  bool
 	done  bool
 	badge string
@@ -385,7 +386,11 @@ func (a *app) homeTileView(slot string, x homeTile) {
 		a.registerFocusTarget(detailFocusKey(sectionHome, slot), detailFocusGroup(sectionHome), tile)
 		ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
 			ui.Text(m.title).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true))
-			ui.Text(x.sub).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			subColor := s.Palette.TextMuted
+			if x.muted.A > 0 {
+				subColor = x.muted
+			}
+			ui.Text(x.sub).Style(s.FontSize(fontSmall), s.TextColor(subColor), s.SingleLine(true))
 		})
 	})
 	tile.OnClick(open)

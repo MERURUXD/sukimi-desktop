@@ -27,11 +27,15 @@ const (
 )
 
 // movingText is a text that paint draws until end. paint gets the text's final layout.
-func movingText(text string, attr style.Attr, muted bool, end time.Time, width func(now time.Time) float32, paint func(p *ui.Painter, r ui.Rect, l *ui.TextLayout, ink style.Color)) ui.Element {
+func movingText(text string, attr style.Attr, muted bool, mutedColor style.Color, end time.Time, width func(now time.Time) float32, paint func(p *ui.Painter, r ui.Rect, l *ui.TextLayout, ink style.Color)) ui.Element {
 	c := ui.Current()
 	el := ui.Text(text).Style(attr, style.SingleLine(true))
 	if muted {
-		el.Style(style.TextColor(style.Palette.TextMuted))
+		col := style.Palette.TextMuted
+		if mutedColor.A > 0 {
+			col = mutedColor
+		}
+		el.Style(style.TextColor(col))
 	}
 	if !c.Now().Before(end) || ui.Untrack(c.Preferences).ReduceMotion {
 		return el
@@ -54,6 +58,9 @@ func movingText(text string, attr style.Attr, muted bool, end time.Time, width f
 		ink := p.Theme().Text
 		if muted {
 			ink = p.Theme().TextMuted
+			if mutedColor.A > 0 {
+				ink = mutedColor
+			}
 		}
 		paint(p, r, p.ShapeText(text, attr, 0), ink)
 	})
@@ -98,7 +105,7 @@ func scoreText(score float64) string { return strconv.FormatFloat(score, 'f', 1,
 func rollingScore(r *scoreRoll, score float64, attr style.Attr) ui.Element {
 	r.show(score, ui.Current().Now())
 	attr = style.Of(attr, style.FontFeatures("tnum"))
-	return movingText(scoreText(score), attr, false, r.end(), nil, func(p *ui.Painter, box ui.Rect, _ *ui.TextLayout, ink style.Color) {
+	return movingText(scoreText(score), attr, false, style.Color{}, r.end(), nil, func(p *ui.Painter, box ui.Rect, _ *ui.TextLayout, ink style.Color) {
 		p.Text(p.ShapeText(scoreText(r.value(p.Now())), style.Of(style.Font(appFont), attr), 0), box.X, box.Y, ink)
 	})
 }
@@ -352,10 +359,11 @@ func (r *digitRoll) paint(p *ui.Painter, box ui.Rect, l *ui.TextLayout, ink styl
 }
 
 type rollOpts struct {
-	Muted    bool
-	Centered bool // The text is centered in a box of its own width.
-	Fixed    bool // The layout decides the width, so the text does not ease it.
-	Up, Down bool // Overrides the direction, for a text whose unit changes along with its number.
+	Muted      bool
+	MutedColor style.Color // Optional override when Muted is true (e.g. panelMuted on panelGlass).
+	Centered   bool        // The text is centered in a box of its own width.
+	Fixed      bool        // The layout decides the width, so the text does not ease it.
+	Up, Down   bool        // Overrides the direction, for a text whose unit changes along with its number.
 }
 
 // rollMeasure measures runs between digits, which keeps the spaces that a run has at its ends.
@@ -398,7 +406,7 @@ func rollingText(r *digitRoll, text string, attr style.Attr, o rollOpts) ui.Elem
 		width = r.width
 	}
 	face := style.Of(style.Font(appFont), attr)
-	return movingText(text, attr, o.Muted, r.end(), width, func(p *ui.Painter, box ui.Rect, l *ui.TextLayout, ink style.Color) {
+	return movingText(text, attr, o.Muted, o.MutedColor, r.end(), width, func(p *ui.Painter, box ui.Rect, l *ui.TextLayout, ink style.Color) {
 		r.paint(p, box, l, ink, face, o.Centered)
 	})
 }

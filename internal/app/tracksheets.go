@@ -68,7 +68,7 @@ func (a *app) trackSheetsView() {
 			case trackSheetPanel:
 				panel.Style(style.Width(asideW + 40)).Label(locales.In(c.Locale()).TrackingTitle())
 				sheetHeader(sheetHeaderSpec{title: locales.In(c.Locale()).TrackingTitle(), padX: 8, onClose: act(func() { sh.open = false })})
-				ui.Column().Style(style.Margin(12, rowPadX, 0, rowPadX), style.MinHeight(coverH)).Children(func() { a.trackAside(d) })
+				ui.Column().Style(style.Margin(12, rowPadX, 0, rowPadX), style.MinHeight(coverH)).Children(func() { a.trackAsideIn(d, panelMuted()) })
 			case trackSheetAll:
 				panel.Style(style.Width(440)).Label(locales.In(c.Locale()).TrackingTitle())
 				body(a.allTrackersSheet)
