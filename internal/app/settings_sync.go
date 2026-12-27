@@ -501,7 +501,9 @@ func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, fu
 							return m.SettingsConnecting()
 						}
 						return m.SettingsConnect()
-					}), connFn, a.connectKoSync)
+					}), live(func() bool {
+						return connFn() || strings.TrimSpace(s.koAddr) == "" || strings.TrimSpace(s.koUser) == "" || s.koPass == ""
+					}), a.connectKoSync)
 				})
 			})
 		}

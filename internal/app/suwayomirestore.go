@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
@@ -344,7 +345,7 @@ func (a *app) suwayomiImportSettings(s *backupView) {
 						return m.SettingsSuwayomiImportFetching()
 					}
 					return m.SettingsSuwayomiImportStart()
-				}), off, a.restoreFromSuwayomi)
+				}), live(func() bool { return off() || strings.TrimSpace(f.addr) == "" }), a.restoreFromSuwayomi)
 			})
 		})
 		type importMsg struct {
