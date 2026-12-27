@@ -63,10 +63,11 @@ func (a *app) loadLibSrc() {
 	})
 }
 
-func (a *app) saveLibSrc(group settingsGroup, do func(context.Context, *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error)) {
+// saveLibSrc runs one write. done may be nil. The result is false, and done is never called, when no write can start now.
+func (a *app) saveLibSrc(group settingsGroup, do func(context.Context, *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error), done func(ok bool)) bool {
 	s := a.libSrc
 	if s == nil || !s.loaded || s.reloading() || s.saving != "" || s.err != nil {
-		return
+		return false
 	}
 	s.saving, s.saveErr, s.failed = string(group), nil, ""
 	ctx, ctrl := a.sessionCtx, s.ctrl
@@ -77,6 +78,9 @@ func (a *app) saveLibSrc(group settingsGroup, do func(context.Context, *LibraryS
 				return
 			}
 			s.saving = ""
+			if done != nil {
+				defer done(err == nil)
+			}
 			if err != nil {
 				s.saveErr, s.failed = func(m locales.Messages) string { return settingsSaveErrorMessage(m, err) }, string(group)
 				a.loadLibSrc()
@@ -86,18 +90,19 @@ func (a *app) saveLibSrc(group settingsGroup, do func(context.Context, *LibraryS
 			s.restart = s.restart || r.KCEFRestartRequired
 		}
 	})
+	return true
 }
 
 func (a *app) saveLibSrcGlobal(group settingsGroup, p backend.GlobalLibrarySourceSettingsPatch) {
 	a.saveLibSrc(group, func(ctx context.Context, c *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error) {
 		return c.SaveGlobal(ctx, p)
-	})
+	}, nil)
 }
 
 func (a *app) saveLibSrcPersonal(group settingsGroup, p backend.PersonalLibraryUpdateSettingsPatch) {
 	a.saveLibSrc(group, func(ctx context.Context, c *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error) {
 		return c.SavePersonal(ctx, p)
-	})
+	}, nil)
 }
 
 // libSrcSection builds a library and source settings group. Explain the scope below the heading and place save errors at the top.
@@ -247,41 +252,28 @@ func (a *app) sourceServerSettings() {
 	if s == nil {
 		return
 	}
+	// Rows follow their values live, as in serverConfSettings.
 	type srcState struct {
-		loaded    bool
-		reloading bool
-		hasErr    bool
-		saving    string
-		hasG      bool
-		restart   bool
-		flareOn   bool
-		maxPar    int
-		localPath string
-		flareURL  string
-		flareTO   int
-		flareSess string
-		flareTTL  int
+		loaded  bool
+		hasErr  bool
+		hasG    bool
+		restart bool
+		flareOn bool
+	}
+	global := func() backend.GlobalLibrarySourceSettings {
+		if g := s.settings.Global; g != nil {
+			return *g
+		}
+		return backend.GlobalLibrarySourceSettings{}
 	}
 	ui.DynamicOn(live(func() srcState {
-		st := srcState{loaded: s.loaded, reloading: s.reloading(), hasErr: s.err != nil, saving: s.saving, restart: s.restart}
-		if g := s.settings.Global; g != nil {
-			st.hasG = true
-			st.maxPar = g.MaxSourcesInParallel
-			st.localPath = g.LocalSourcePath
-			st.flareOn = g.FlareSolverr.Enabled
-			st.flareURL = g.FlareSolverr.URL
-			st.flareTO = g.FlareSolverr.Timeout
-			st.flareSess = g.FlareSolverr.SessionName
-			st.flareTTL = g.FlareSolverr.SessionTTL
-		}
-		return st
+		return srcState{loaded: s.loaded, hasErr: s.err != nil, hasG: s.settings.Global != nil, restart: s.restart, flareOn: global().FlareSolverr.Enabled}
 	}), func(_ srcState) {
 		if !libSrcReady(s, m.SettingsSourceSection(), a.loadLibSrc) {
 			return
 		}
 		source := settingsGroupSources
 		g := s.settings.Global
-		off := s.reloading() || s.saving != "" || g == nil || !s.access.CanManageGlobal || s.err != nil
 		offFn := live(func() bool {
 			return s.reloading() || s.saving != "" || s.settings.Global == nil || !s.access.CanManageGlobal || s.err != nil
 		})
@@ -293,16 +285,17 @@ func (a *app) sourceServerSettings() {
 			if g == nil {
 				return // Regular accounts cannot load shared settings; show the explanation without editable controls.
 			}
-			a.settingText("par", m.SettingsMaxSources(), m.SettingsMaxSourcesHint(),
-				strconv.Itoa(g.MaxSourcesInParallel), textOpts{number: true, off: off}, func(v string) error {
-					n, err := parseCount(v, locales.Messages.SettingsSourceCount)
-					if err != nil || n == 0 {
-						return catalogError(locales.Messages.SettingsMaxSourcesError)
-					}
-					return save(source, backend.GlobalLibrarySourceSettingsPatch{MaxSourcesInParallel: &n})
-				})
-			a.settingText("localpath", m.SettingsLocalMangaPath(), m.SettingsLocalMangaPathHint(),
-				g.LocalSourcePath, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
+			a.settingStepper("max-sources", m.SettingsMaxSources(), m.SettingsMaxSourcesHint(), settingStepOpts{
+				min: 1, max: 20, value: func() int { return global().MaxSourcesInParallel },
+				off: func() bool { return s.settings.Global == nil || !s.access.CanManageGlobal || s.err != nil },
+				save: func(n int, done func(bool)) bool {
+					return a.saveLibSrc(source, func(ctx context.Context, c *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error) {
+						return c.SaveGlobal(ctx, backend.GlobalLibrarySourceSettingsPatch{MaxSourcesInParallel: &n})
+					}, done)
+				},
+			})
+			a.settingTextLive("localpath", m.SettingsLocalMangaPath(), m.SettingsLocalMangaPathHint(),
+				func() string { return global().LocalSourcePath }, textOpts{wide: true, placeholder: m.SettingsDefault(), offFn: offFn}, func(v string) error {
 					return save(source, backend.GlobalLibrarySourceSettingsPatch{LocalSourcePath: &v})
 				})
 			settingSwitchKey("settings-kcef", m.SettingsKCEF(), m.SettingsKCEFHint(), live(func() bool { return s.settings.Global != nil && s.settings.Global.KCEFEnabled }), offFn, func(v bool) {
@@ -317,7 +310,6 @@ func (a *app) sourceServerSettings() {
 		}
 
 		flare := settingsGroupFlareSolverr
-		f := g.FlareSolverr
 		fp := func(p backend.FlareSolverrSettingsPatch) error {
 			return save(flare, backend.GlobalLibrarySourceSettingsPatch{FlareSolverrSettingsPatch: p})
 		}
@@ -326,27 +318,27 @@ func (a *app) sourceServerSettings() {
 				live(func() bool { return s.settings.Global != nil && s.settings.Global.FlareSolverr.Enabled }), offFn, func(v bool) {
 					fp(backend.FlareSolverrSettingsPatch{Enabled: &v})
 				})
-			if !f.Enabled {
+			if !g.FlareSolverr.Enabled {
 				return
 			}
 			settingsSub(func() {
-				a.settingText("flare-url", m.SettingsFlareAddress(), "", f.URL, textOpts{wide: true, off: off}, func(v string) error {
+				a.settingTextLive("flare-url", m.SettingsFlareAddress(), "", func() string { return global().FlareSolverr.URL }, textOpts{wide: true, offFn: offFn}, func(v string) error {
 					if !strings.HasPrefix(v, "http://") && !strings.HasPrefix(v, "https://") {
 						return catalogError(locales.Messages.SettingsFlareAddressError)
 					}
 					return fp(backend.FlareSolverrSettingsPatch{URL: &v})
 				})
-				a.settingText("flare-timeout", m.SettingsSettingTimeout(), "", strconv.Itoa(f.Timeout), textOpts{number: true, unit: m.SettingsSecondsUnit(), off: off}, func(v string) error {
+				a.settingTextLive("flare-timeout", m.SettingsSettingTimeout(), "", func() string { return strconv.Itoa(global().FlareSolverr.Timeout) }, textOpts{number: true, unit: m.SettingsSecondsUnit(), offFn: offFn}, func(v string) error {
 					n, err := parseCount(v, locales.Messages.SettingsTimeoutField)
 					if err != nil {
 						return err
 					}
 					return fp(backend.FlareSolverrSettingsPatch{Timeout: &n})
 				})
-				a.settingText("flare-session", m.SettingsSessionName(), "", f.SessionName, textOpts{off: off}, func(v string) error {
+				a.settingTextLive("flare-session", m.SettingsSessionName(), "", func() string { return global().FlareSolverr.SessionName }, textOpts{offFn: offFn}, func(v string) error {
 					return fp(backend.FlareSolverrSettingsPatch{SessionName: &v})
 				})
-				a.settingText("flare-ttl", m.SettingsSessionRetention(), "", strconv.Itoa(f.SessionTTL), textOpts{number: true, unit: m.SettingsMinutesUnit(), off: off}, func(v string) error {
+				a.settingTextLive("flare-ttl", m.SettingsSessionRetention(), "", func() string { return strconv.Itoa(global().FlareSolverr.SessionTTL) }, textOpts{number: true, unit: m.SettingsMinutesUnit(), offFn: offFn}, func(v string) error {
 					n, err := parseCount(v, locales.Messages.SettingsSessionRetention)
 					if err != nil {
 						return err

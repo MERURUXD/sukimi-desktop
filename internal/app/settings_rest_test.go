@@ -169,21 +169,33 @@ func TestSourceSettingsFlareFieldsAndTextSave(t *testing.T) {
 	clickControl(h, zh.SettingsUseFlareSolverr())
 	h.until("details appear", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText(zh.SettingsSessionName()) })
 
-	d := h.a.draftText("par", "6")
+	d := h.a.draftText("flare-timeout", "60")
 	act(func() { d.text = "abc" })()
 	h.tt.Frame()
+	scrollInto(h, zh.SettingsActionSave())
 	h.click(zh.SettingsActionSave())
 	h.tt.Frame()
-	if w := h.lastWrite(s); w["maxSourcesInParallel"] != nil {
+	if w := h.lastWrite(s); w["flareSolverrTimeout"] != nil {
 		t.Fatalf("Invalid number should not have been written: %v", w)
 	}
-	act(func() { d.text = "3" })()
+	act(func() { d.text = "45" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
-	h.until("save number of sources", func() bool { return h.a.libSrc.saving == "" && h.a.libSrc.settings.Global.MaxSourcesInParallel == 3 })
+	h.until("save timeout", func() bool { return h.a.libSrc.saving == "" && h.a.libSrc.settings.Global.FlareSolverr.Timeout == 45 })
 	h.tt.Frame()
 	if hasLabel(h, zh.SettingsActionUndo()) {
 		t.Fatal("Input should not still look modified after saving")
+	}
+
+	less := zh.SettingsStepDown(zh.SettingsMaxSources())
+	scrollInto(h, less)
+	before := h.a.libSrc.settings.Global.MaxSourcesInParallel
+	h.click(less)
+	h.until("save number of sources", func() bool {
+		return h.a.libSrc.saving == "" && h.a.libSrc.settings.Global.MaxSourcesInParallel == before-1
+	})
+	if w := h.lastWrite(s); len(w) != 1 || w["maxSourcesInParallel"] != float64(before-1) {
+		t.Fatalf("Stepping should write only this setting, wrote %v", w)
 	}
 }
 
@@ -815,7 +827,7 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	})
 
 	s := h.a.syncView
-	s.koAddr, s.koUser, s.koPass = "https://ko.example.com", "reader-demo", "demo-ko-pass"
+	act(func() { s.koAddr, s.koUser, s.koPass = "https://ko.example.com", "reader-demo", "demo-ko-pass" })()
 	h.tt.Frame()
 	h.click(zh.SettingsConnect())
 	h.until("connected", func() bool { return h.tt.HasText(zh.SettingsConnected("reader-demo")) })

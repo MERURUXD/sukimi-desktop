@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
@@ -378,39 +377,22 @@ func (a *app) bgSwatchesWithLast() (func() ui.Element, ui.Element) {
 
 // Preload uses the same 1–10 stepper in both surfaces. With double pages, count spreads and adjust the accessible labels.
 func (a *app) preloadStepper(double func() bool) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	ui.Row().Style(
-		style.Height(32), style.Padding(2), style.Radius(16), style.Gap(2), style.Align(style.Center),
-		style.Background(func() style.Color { return fillColor(c.Theme()) }),
-	).Children(func() {
-		step := func(key string, label func() string, glyph string, delta int, can func() bool) {
-			ui.ButtonBase().Key(key).Label(label).Disabled(func() bool { return !can() }).Style(
-				style.Width(28), style.Height(28), style.Radius(14),
-				style.Align(style.Center), style.Justify(style.Center),
-				style.Hover(style.Background(rowHover)),
-				style.Disabled(style.Opacity(0.4)),
-			).OnClick(act(func() { a.setPreload(a.cfg.readerPreload() + delta) })).Children(func() {
-				ui.Text(glyph).Style(style.FontSize(fontBody), style.FontWeight(600))
-			})
-		}
-		step("preload-dec", live(func() string {
+	m := locales.In(ui.Current().Locale())
+	stepper(stepperOpts{
+		key: "preload", min: preloadMin, max: preloadMax, value: live(a.cfg.readerPreload), roll: &digitRoll{},
+		dec: live(func() string {
 			if double() {
 				return m.ReaderDecreasePreloadScreen()
 			}
 			return m.ReaderDecreasePreload()
-		}), "−", -1, live(func() bool { return a.cfg.readerPreload() > preloadMin }))
-		var roll digitRoll
-		ui.DynamicOn(live(a.cfg.readerPreload), func(n int) {
-			rollingText(&roll, strconv.Itoa(n), style.Of(style.FontSize(fontBody), style.FontWeight(700)), rollOpts{Centered: true, Fixed: true}).
-				Style(style.Width(24), style.TextAlign(style.Center))
-		})
-		step("preload-inc", live(func() string {
+		}),
+		inc: live(func() string {
 			if double() {
 				return m.ReaderIncreasePreloadScreen()
 			}
 			return m.ReaderIncreasePreload()
-		}), "+", 1, live(func() bool { return a.cfg.readerPreload() < preloadMax }))
+		}),
+		step: func(delta int) { a.setPreload(a.cfg.readerPreload() + delta) },
 	})
 }
 

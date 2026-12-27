@@ -15,7 +15,7 @@ func (a *app) downloadSettingsView() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	settingsSection("", "", func() {
-		settingsLink("storage", m.SettingsOfflineReading(), m.SettingsTabStorage(), "", func() { a.settingsTab = "storage"; a.openSettingsPage(pageOfflineStorage) })
+		settingsLink("storage", m.SettingsOfflineReading(), m.SettingsOfflineInStorage(), "", func() { a.settingsTab = "storage"; a.openSettingsPage(pageOfflineStorage) })
 	})
 	a.accountDownloadSettings()
 

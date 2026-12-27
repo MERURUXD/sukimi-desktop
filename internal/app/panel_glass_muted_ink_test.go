@@ -43,6 +43,9 @@ func assertTextInkMatches(t *testing.T, img *image.RGBA, winW float32, tt *ui.Te
 	if !ok {
 		t.Fatalf("%s: could not find %q in rendered tree (texts: %q)", label, query, tt.Texts())
 	}
+	// Stacked line boxes sit flush, so a descender of the line above (the g of "Bangumi" in the macOS font) can reach into
+	// this box. Sample only its middle half, which every text crosses and no neighbor reaches.
+	r.Y, r.H = r.Y+r.H/4, r.H/2
 	gotLuma, gotCol := peakInkLuma(img, winW, r, dark)
 	wantLuma := colorLuma(want)
 	avoidLuma := colorLuma(avoid)

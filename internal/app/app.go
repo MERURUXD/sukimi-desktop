@@ -217,6 +217,7 @@ type app struct {
 	libSrc           *libSrcSettings
 	dlSaving         string // Download settings group being saved or whose save failed.
 	settingTexts     map[string]*textDraft
+	settingSteps     map[string]*stepDraft
 	clientUpdate     *aboutUpdate
 	selfUpdate       *selfUpdate
 	relaunchOnQuit   bool // Restart to Update asked for a relaunch once the quit flush ends.
@@ -511,7 +512,7 @@ func (a *app) resetSession() {
 	a.localSync = nil
 	a.resetLocalComics()
 	a.stopSyncRunner()
-	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
+	a.downloadSettings, a.libSrc, a.settingTexts, a.settingSteps, a.syncView, a.backupView = nil, nil, nil, nil, nil, nil
 	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts, a.serverBackups = nil, nil, nil, nil, nil
 	a.extensionStores = nil
 	// The rows belong to the old server. Any active count or delete keeps the busy lock until it finishes.
