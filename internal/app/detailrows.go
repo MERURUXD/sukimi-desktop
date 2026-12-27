@@ -226,11 +226,34 @@ func unifiedSummary(m locales.Messages, v *chapterView) string {
 	return m.DetailUnifiedChapters(v.units)
 }
 
+var onChapterHeadMeasure func()
+
+type chapterHeadMeasureKey struct {
+	locale    string
+	textScale float32
+	counts    [4]int
+	summary   string
+	multi     bool
+	source    string
+	sources   int
+}
+
+type chapterHeadState struct {
+	measure      chapterHeadMeasureKey
+	asc, picking bool
+	partial      bool
+}
+
+type chapterHeadMetrics struct {
+	baseNeed float32
+	summaryW float32
+}
+
 func (a *app) chapterHead(d *detail) {
 	c := ui.Current()
-	m := locales.In(c.Locale())
 	// Rebuild only when rendered content changes. Let the segmented control track its own selection so the slider transition survives.
 	type face struct {
+		locale              string
 		counts              [4]int
 		summary             string
 		multi               bool
@@ -239,45 +262,92 @@ func (a *app) chapterHead(d *detail) {
 		asc, picking, tight bool
 	}
 	winSize := c.Size()
-	filterNames := func(counts [4]int) []string {
+	filterNames := func(m locales.Messages, counts [4]int) []string {
 		names := make([]string, len(counts))
 		for k, count := range counts {
 			names[k] = detailChapterFilterLabel(m, k, count)
 		}
 		return names
 	}
-	ui.DynamicOn(live(func() face {
+	// Separate width-independent chapter state and text measurement from window/sidebar width checks
+	// so sidebar fold frames only run float threshold comparisons instead of reshaping heading text.
+	stateMemo := ui.NewMemo(live(func() chapterHeadState {
+		loc := c.Locale()
+		m := locales.In(loc)
 		v := a.chapterView(d)
-		f := face{counts: v.counts, asc: d.asc, picking: d.picking, multi: d.work.multi()}
-		if v.mode == listUnified {
-			f.summary = unifiedSummary(m, v)
-		} else {
-			f.summary = m.DetailChapterSummary(v.counts[0], v.counts[1])
+		k := chapterHeadMeasureKey{
+			locale:    loc,
+			textScale: c.Preferences().TextScale,
+			counts:    v.counts,
+			multi:     d.work.multi(),
 		}
-		need := 12 + shapeText(m.DetailChaptersHeading(), style.Of(style.FontSize(fontHead), style.FontWeight(600)), 0).Width +
-			capsuleTabsCountWidth(sizeMD, filterNames(f.counts)) + 2*ctrlH + 4*10
-		if f.multi {
-			f.source = m.DetailAllSources()
-			f.sources = len(d.work.work.MangaIDs)
+		if v.mode == listUnified {
+			k.summary = unifiedSummary(m, v)
+		} else {
+			k.summary = m.DetailChapterSummary(v.counts[0], v.counts[1])
+		}
+		if k.multi {
+			k.source = m.DetailAllSources()
+			k.sources = len(d.work.work.MangaIDs)
 			if d.work.view != 0 {
-				f.source, f.sources = d.sourceName(d.work.view), 0
+				k.source, k.sources = d.sourceName(d.work.view), 0
 			}
-			need += sourcePillWidth(f.source, f.sources) + 10
+		}
+		return chapterHeadState{
+			measure: k,
+			asc:     d.asc,
+			picking: d.picking,
+			partial: v.partial,
+		}
+	}))
+	measureKeyMemo := ui.NewMemo(func() chapterHeadMeasureKey {
+		return stateMemo.Get().measure
+	})
+	metricsMemo := ui.NewMemo(func() chapterHeadMetrics {
+		k := measureKeyMemo.Get()
+		if onChapterHeadMeasure != nil {
+			onChapterHeadMeasure()
+		}
+		m := locales.In(k.locale)
+		need := 12 + shapeText(m.DetailChaptersHeading(), style.Of(style.FontSize(fontHead), style.FontWeight(600)), 0).Width +
+			capsuleTabsCountWidth(sizeMD, filterNames(m, k.counts)) + 2*ctrlH + 4*10
+		if k.multi {
+			need += sourcePillWidth(k.source, k.sources) + 10
+		}
+		var summaryW float32
+		if k.summary != "" {
+			summaryW = 10 + shapeText(k.summary, style.Of(style.FontSize(fontSmall), style.FontFeatures("tnum")), 0).Width
+		}
+		return chapterHeadMetrics{baseNeed: need, summaryW: summaryW}
+	})
+	ui.DynamicOn(func() face {
+		st := stateMemo.Get()
+		met := metricsMemo.Get()
+		f := face{
+			locale:  st.measure.locale,
+			counts:  st.measure.counts,
+			summary: st.measure.summary,
+			multi:   st.measure.multi,
+			source:  st.measure.source,
+			sources: st.measure.sources,
+			asc:     st.asc,
+			picking: st.picking,
 		}
 		// Drop the count first, as the All tab has one too, unless it reports sources still loading.
 		// If the title, tabs, and buttons still do not fit on one line, wrap the filter tabs onto a second row.
 		room := winSize.Get().Width - a.pageLeft() - 32
+		need := met.baseNeed
 		if f.summary != "" {
-			w := 10 + shapeText(f.summary, style.Of(style.FontSize(fontSmall), style.FontFeatures("tnum")), 0).Width
-			if need <= room && need+w > room && !v.partial {
+			if need <= room && need+met.summaryW > room && !st.partial {
 				f.summary = ""
 			} else {
-				need += w
+				need += met.summaryW
 			}
 		}
 		f.tight = need > room
 		return f
-	}), func(f face) {
+	}, func(f face) {
+		m := locales.In(f.locale)
 		actions := func() {
 			if f.multi {
 				a.sourcePill(d, f.source, f.sources)
@@ -296,14 +366,14 @@ func (a *app) chapterHead(d *detail) {
 			ui.Column().Style(style.Gap(8), style.Padding(0, 0, 12, 12)).Children(func() {
 				sectionHead(m.DetailChaptersHeading(), f.summary, actions)
 				ui.Row().Style(style.Align(style.Center)).Children(func() {
-					capsuleTabsWith(&d.filter, capsuleTabsOpts{TrailingCount: true, Size: sizeSM}, filterNames(f.counts)...).Label(m.DetailFilterChapters()).
+					capsuleTabsWith(&d.filter, capsuleTabsOpts{TrailingCount: true, Size: sizeSM}, filterNames(m, f.counts)...).Label(m.DetailFilterChapters()).
 						Style(style.NoShrink(true))
 				})
 			})
 			return
 		}
 		sectionHead(m.DetailChaptersHeading(), f.summary, func() {
-			capsuleTabsWith(&d.filter, capsuleTabsOpts{TrailingCount: true, Size: sizeMD}, filterNames(f.counts)...).Label(m.DetailFilterChapters()).
+			capsuleTabsWith(&d.filter, capsuleTabsOpts{TrailingCount: true, Size: sizeMD}, filterNames(m, f.counts)...).Label(m.DetailFilterChapters()).
 				Style(style.NoShrink(true))
 			actions()
 		}).Style(style.Padding(0, 0, 12, 12))
