@@ -892,3 +892,128 @@ func TestLookBackResumeBackPassiveAndBackwardPreserved(t *testing.T) {
 		t.Fatal("crossing backward into chapter 4 ended look-back")
 	}
 }
+
+// Same-chapter returnFromRewind and continueRewind jumps via goSpot must reset
+// zoom, pan, pending boundary wait state, and any open page menu, matching showSpread.
+func TestGoSpotSameChapterResetsZoomMenuAndWait(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	r := h.a.reader
+	ch5 := apitest.ChapterID(2, 5)
+	h.until("page 4 rendered", func() bool { return r.pages[3].image != nil })
+
+	// 1. Same-chapter returnFromRewind: start zoomed/panned on page 1 with page menu open and pushed wait state,
+	// then return to origin on page 4 of the same chapter.
+	h.post(act(func() {
+		h.a.show(0)
+		r.rewind = &rewind.Entry{
+			Origin: rewind.Spot{Manga: r.d.m.id, Chapter: ch5, Page: 3, Name: "第 5 话"},
+			At:     rewind.Spot{Manga: r.d.m.id, Chapter: ch5, Page: 0, Name: "第 5 话"},
+		}
+	}))
+	h.until("page 1 rendered", func() bool { return r.index == 0 && r.pages[0].image != nil })
+
+	h.tt.RightClickAt(h.pageCenter(0))
+	h.until("page menu opened", func() bool { return h.a.pageMenuOpen() })
+
+	h.post(act(func() {
+		r.zoom, r.panX, r.panY = 2.0, 40, 175
+		r.pushed = true
+		h.a.returnFromRewind()
+	}))
+	h.until("returned to page 4", func() bool { return r.index == 3 && r.pages[r.index].num == 3 })
+
+	if r.zoom != 1 || r.panX != 0 || r.panY != 0 {
+		t.Fatalf("returnFromRewind kept stale zoom/pan: zoom=%v pan=(%v,%v), want 1 (0,0)", r.zoom, r.panX, r.panY)
+	}
+	if h.a.pageMenuOpen() {
+		t.Fatal("returnFromRewind left page menu open")
+	}
+	if r.pushed {
+		t.Fatal("returnFromRewind left pending wait state r.pushed=true")
+	}
+	if r.rewind != nil || r.resume.kind != resumeReturned {
+		t.Fatalf("returnFromRewind altered rewind completion state: rewind=%+v resume=%v", r.rewind, r.resume.kind)
+	}
+
+	// 2. Same-chapter continueRewind: zoom/pan on page 4 with page menu open and wait state,
+	// then continue look-back to page 2 of the same chapter while keeping r.rewind.
+	h.tt.RightClickAt(h.pageCenter(3))
+	h.until("page menu reopened", func() bool { return h.a.pageMenuOpen() })
+
+	h.post(act(func() {
+		r.rewind = &rewind.Entry{
+			Origin: rewind.Spot{Manga: r.d.m.id, Chapter: ch5, Page: 3, Name: "第 5 话"},
+			At:     rewind.Spot{Manga: r.d.m.id, Chapter: ch5, Page: 1, Name: "第 5 话"},
+		}
+		r.zoom, r.panX, r.panY = 2.0, -30, 120
+		r.pulled = true
+		h.a.continueRewind()
+	}))
+	h.until("continued to page 2", func() bool { return r.index == 1 && r.pages[r.index].num == 1 })
+
+	if r.zoom != 1 || r.panX != 0 || r.panY != 0 {
+		t.Fatalf("continueRewind kept stale zoom/pan: zoom=%v pan=(%v,%v), want 1 (0,0)", r.zoom, r.panX, r.panY)
+	}
+	if h.a.pageMenuOpen() {
+		t.Fatal("continueRewind left page menu open")
+	}
+	if r.pulled {
+		t.Fatal("continueRewind left pending wait state r.pulled=true")
+	}
+	if r.rewind == nil {
+		t.Fatal("continueRewind should preserve active r.rewind")
+	}
+}
+
+// Same-page goSpot while zoomed must still reset zoom/pan and dismiss the page menu
+// without dropping wait state, and overflow fit modes must land at homePan().
+func TestGoSpotSameChapterEdgeCases(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	r := h.a.reader
+	ch5 := apitest.ChapterID(2, 5)
+	h.until("page 4 rendered", func() bool { return r.pages[3].image != nil })
+
+	// Same-page zoomed jump: i == r.index && r.half == 0.
+	h.tt.RightClickAt(h.pageCenter(3))
+	h.until("page menu opened", func() bool { return h.a.pageMenuOpen() })
+
+	var none *rewind.Spot
+	var samePageDone bool
+	h.post(act(func() {
+		r.zoom, r.panX, r.panY = 2.0, 25, 90
+		r.pushed = true
+		h.a.goSpot(rewind.Spot{Manga: r.d.m.id, Chapter: ch5, Page: 3}, &none)
+		samePageDone = true
+	}))
+	h.until("same-page goSpot ran", func() bool { return samePageDone })
+
+	if r.zoom != 1 || r.panX != 0 || r.panY != 0 {
+		t.Fatalf("same-page goSpot kept stale zoom/pan: zoom=%v pan=(%v,%v), want 1 (0,0)", r.zoom, r.panX, r.panY)
+	}
+	if h.a.pageMenuOpen() {
+		t.Fatal("same-page goSpot left page menu open")
+	}
+	if !r.pushed {
+		t.Fatal("same-page goSpot should not drop wait state when page and half did not change")
+	}
+
+	// Overflow fit mode: resetZoom must land at homePan() rather than hardcoded (0, 0).
+	var wantX, wantY float32
+	h.post(act(func() {
+		r.fit = "width"
+		r.viewW, r.viewH = 800, 600
+		r.pages[0].aspect = 0.5 // 800w => 1600h > 600 viewH, so homePan().y = (1600-600)/2 = 500
+		r.zoom, r.panX, r.panY = 2.0, 123, -45
+		h.a.goSpot(rewind.Spot{Manga: r.d.m.id, Chapter: ch5, Page: 0}, &none)
+		w, ht := r.shownSize()
+		wantX, wantY = r.homeOf(w, ht)
+	}))
+	h.until("jumped to page 1 in width fit", func() bool { return r.index == 0 })
+
+	if wantY <= 0 {
+		t.Fatalf("test setup expected vertical overflow in width fit, got homeOf=(%v,%v)", wantX, wantY)
+	}
+	if r.zoom != 1 || r.panX != wantX || r.panY != wantY {
+		t.Fatalf("overflow-fit goSpot landed at zoom=%v pan=(%v,%v), want 1 (%v,%v)", r.zoom, r.panX, r.panY, wantX, wantY)
+	}
+}
