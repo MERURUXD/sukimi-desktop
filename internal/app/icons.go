@@ -152,7 +152,6 @@ var (
 	iconArrowUpRight   = registerLineIcon("arrow-up-right", lineicon.VariantOutline)
 	iconLocalFolders   = registerLineIcon("folders", lineicon.VariantOutline)
 	iconMigrate        = registerLineIcon("arrow-left-right", lineicon.VariantOutline)
-	iconDir            = iconMigrate
 	iconSortDesc       = registerLineIcon("sort-desc", lineicon.VariantOutline)
 	iconSortAsc        = registerLineIcon("sort-asc", lineicon.VariantOutline)
 	iconFilter         = registerLineIcon("filter", lineicon.VariantOutline)
@@ -175,7 +174,6 @@ var (
 	iconChapters        = registerLineIcon("list", lineicon.VariantOutline)
 	iconMulti           = registerLineIcon("list-checks", lineicon.VariantOutline)
 	iconPaged           = registerLineIcon("rectangle-vertical", lineicon.VariantOutline)
-	iconStrip           = registerLineIcon("gallery-vertical", lineicon.VariantOutline)
 	iconSettings2       = registerLineIcon("sliders", lineicon.VariantOutline)
 	iconShuffle         = registerLineIcon("shuffle", lineicon.VariantOutline)
 	iconOffline         = registerLineIcon("hard-drive-download", lineicon.VariantOutline)
@@ -201,6 +199,9 @@ var (
 	iconLink        = registerLineIcon("link", lineicon.VariantOutline)
 	iconCircle      = registerLineIcon("circle", lineicon.VariantOutline)
 	iconSidebar     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M9 4V20"/></svg>`))
+	// Previous and next chapter without text: a chevron stopping at a bar.
+	iconSkipBack    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4L10 12L18 20M5 4V20"/></svg>`))
+	iconSkipForward = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4L14 12L6 20M19 4V20"/></svg>`))
 	iconMore        = registerLineIcon("more-horizontal", lineicon.VariantOutline)
 	iconEye         = registerLineIcon("eye", lineicon.VariantOutline)
 	iconEyeOff      = registerLineIcon("eye-off", lineicon.VariantOutline)

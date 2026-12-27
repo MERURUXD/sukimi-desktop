@@ -27,7 +27,9 @@ apply. Update the guidelines and related checks once a design is settled.
   and optional blur above page content and below the sidebar, window buttons,
   and floating bars. The sidebar folds to a rail of icons that keep their
   order and spacing, and each group heading shrinks to a short line. Take page
-  margins from `a.pageLeft()` and `a.sideRoom()`, which follow it.
+  margins from `a.pageLeft()` and `a.sideRoom()`, which follow it. The reader
+  keeps its controls in one bottom dock and only Back, window buttons, and
+  notices at the top; the pointer reveals the edge it approaches.
 - **Keep copy useful.** Use action labels that say what happens. Add help text
   for input format, scope, exceptions, or consequences rather than repeating
   the label. Give icon-only controls accessible names and tooltips. Keep
