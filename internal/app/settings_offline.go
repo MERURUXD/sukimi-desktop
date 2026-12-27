@@ -10,6 +10,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -355,11 +356,51 @@ func (a *app) pickOfflineDir() error {
 	return nil
 }
 
+// offlineMoveProtectedRoots returns all managed storage roots that offline data must not move into.
+// The current offline directory is excluded so self-moves continue to be classified as offline.ErrMoveIntoSelf.
+func (a *app) offlineMoveProtectedRoots() []string {
+	roots := make([]string, 0, 9)
+	add := func(path string) {
+		if path != "" {
+			roots = append(roots, path)
+		}
+	}
+	add(a.dial.LocalDir())
+	add(a.upscalePluginRoot())
+	for _, path := range bookmarkStorage(a.bookmarkMediaRoot()) {
+		add(path)
+	}
+	if images := a.imageRoot(); images != "" {
+		add(filepath.Join(images, "covers"))
+		add(filepath.Join(images, "pages"))
+	}
+	if ai := a.upscaleCacheRoot(); ai != "" {
+		add(filepath.Join(ai, "upscale-cache"))
+	}
+	// Whole-directory resets (localsnap.Drop / widgetsnap.Clear on sign-in, sign-out, password change, or server switch)
+	// would remove offline data placed here.
+	add(snapDir(a.cacheRoot))
+	if a.cfg != nil && strings.TrimSpace(a.cfg.path) != "" {
+		add(filepath.Join(filepath.Dir(a.cfg.path), widgetsnap.DirName))
+	}
+	return roots
+}
+
+func isBlockedOfflineMoveTarget(to string, protected []string) bool {
+	dst := filepath.Join(to, "offline")
+	for _, root := range protected {
+		if insideStorage(to, root) || insideStorage(dst, root) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *app) startOfflineMove(to string) {
 	from := a.offlineRoot
 	// Detach the store so new operations cannot obtain it during the move. Connection and sign-in must not reopen it (activeOfflineRoot).
 	owner := a.offlineOwner()
-	local, plugins := a.dial.LocalDir(), a.upscalePluginRoot()
+	protected := a.offlineMoveProtectedRoots()
 	a.offlineMoving, a.off = true, nil
 	// Use post rather than later: record the move result even if the session changes, or configuration could still point to the old directory.
 	a.inflight.Add(1)
@@ -369,8 +410,8 @@ func (a *app) startOfflineMove(to string) {
 		var err error
 		// MoveRoot reports success without moving anything when there is no offline directory yet.
 		_, missing := os.Lstat(filepath.Join(from, "offline"))
-		if insideStorage(to, local) || insideStorage(to, plugins) {
-			err = offline.ErrMoveTargetBlocked
+		if isBlockedOfflineMoveTarget(to, protected) {
+			err = errOfflineMoveManaged
 		} else {
 			confirm, ownerToken, err = moveOfflineRoot(from, to)
 		}

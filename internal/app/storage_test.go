@@ -219,3 +219,44 @@ func TestStorageRejectsPluginAndRedirectedTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInsideStorageSymlinksAndUncreatedSubdirs(t *testing.T) {
+	dir := storageTemp(t)
+	realRoot := filepath.Join(dir, "real-local")
+	if err := os.MkdirAll(realRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	linkRoot := filepath.Join(dir, "link-local")
+	if err := os.Symlink(realRoot, linkRoot); err != nil {
+		t.Skip(err)
+	}
+
+	if !insideStorage(realRoot, linkRoot) {
+		t.Fatal("realRoot should match symlinked root")
+	}
+	if !insideStorage(filepath.Join(realRoot, "not-created", "deep"), linkRoot) {
+		t.Fatal("uncreated subdir under realRoot should match symlinked root")
+	}
+	if !insideStorage(filepath.Join(linkRoot, "not-created", "deep"), realRoot) {
+		t.Fatal("uncreated subdir under symlinked path should match realRoot")
+	}
+	uncreatedProtected := filepath.Join(linkRoot, "covers")
+	if !insideStorage(filepath.Join(realRoot, "covers", "nested"), uncreatedProtected) {
+		t.Fatal("nested path should match uncreated protected root under symlinked parent")
+	}
+	if !insideStorage(filepath.Join(realRoot, "..data"), realRoot) {
+		t.Fatal("subdirectory starting with .. should be treated as inside root")
+	}
+	if !insideStorage(filepath.Join(realRoot, "..data", "sub"), realRoot) {
+		t.Fatal("nested path under ..data should be treated as inside root")
+	}
+	if insideStorage(filepath.Join(dir, "real-local-other"), realRoot) {
+		t.Fatal("sibling with shared prefix must not match root")
+	}
+	if insideStorage(filepath.Join(dir, "real-local-other"), linkRoot) {
+		t.Fatal("sibling with shared prefix must not match symlinked root")
+	}
+	if insideStorage(realRoot, "") || insideStorage("", realRoot) {
+		t.Fatal("empty path or root must never match")
+	}
+}

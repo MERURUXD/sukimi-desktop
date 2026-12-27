@@ -97,7 +97,10 @@ type offlineWork struct {
 	saved int
 }
 
-var errOfflineFull = errors.New("offline storage full")
+var (
+	errOfflineFull        = errors.New("offline storage full")
+	errOfflineMoveManaged = errors.New("cannot move offline data into a managed app directory")
+)
 
 type offlinePageError struct {
 	page  int
@@ -113,6 +116,9 @@ func (e offlinePageError) Unwrap() error { return e.cause }
 func offlineErrorText(m locales.Messages, err error) string {
 	if errors.Is(err, errOfflineFull) {
 		return m.OfflineStorageFull()
+	}
+	if errors.Is(err, errOfflineMoveManaged) {
+		return m.SettingsStorageConflict()
 	}
 	var page offlinePageError
 	if errors.As(err, &page) {
