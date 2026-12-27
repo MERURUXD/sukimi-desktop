@@ -637,13 +637,37 @@ func replay(p offline.Progress, serverRead bool, serverPage int) (progress.Write
 
 const offlineSyncDetailConcurrency = 4
 
+func (a *app) offlineSyncGuard(account backend.Account) chan struct{} {
+	a.offlineSyncMu.Lock()
+	defer a.offlineSyncMu.Unlock()
+	if a.offlineSyncGuards == nil {
+		a.offlineSyncGuards = make(map[backend.Account]chan struct{})
+	}
+	g := a.offlineSyncGuards[account]
+	if g == nil {
+		g = make(chan struct{}, 1)
+		a.offlineSyncGuards[account] = g
+	}
+	return g
+}
+
 func (a *app) syncOffline() {
 	st, s, ctx := a.offStore(), a.conn, a.sessionCtx
 	// Replay only to the account that owns the offline store. Reusing an address with a different server or account does not make chapter IDs interchangeable.
 	if st == nil || s == nil || st.Owner() != a.account {
 		return
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if a.offlineSyncing {
+		a.offlineSyncAgain = true
+		return
+	}
+	a.offlineSyncing = true
+	a.offlineSyncAgain = false
 	gen, turn, replays := a.gen, a.progressLock(), a.replayState()
+	guard := a.offlineSyncGuard(a.account)
 	// send reports whether the server accepted the write (and whether it was a completion). Check the queue under the write turn: a reader save may have superseded p meanwhile.
 	send := func(p offline.Progress, w progress.Write) (int, bool, bool) {
 		if turn.take(ctx) != nil {
@@ -674,12 +698,33 @@ func (a *app) syncOffline() {
 		return u.Manga, w.Read, true
 	}
 	a.later(func() func() {
-		finished := runOfflineSync(ctx, st, s, send)
-		if len(finished) == 0 {
-			return nil
+		if ctx.Err() != nil {
+			return func() {
+				a.offlineSyncing = false
+				a.offlineSyncAgain = false
+			}
 		}
+		select {
+		case guard <- struct{}{}:
+		case <-ctx.Done():
+			return func() {
+				a.offlineSyncing = false
+				a.offlineSyncAgain = false
+			}
+		}
+		defer func() { <-guard }()
+		finished := runOfflineSync(ctx, st, s, send)
 		return func() {
-			a.syncTrackProgressMany(finished)
+			a.offlineSyncing = false
+			if len(finished) > 0 {
+				a.syncTrackProgressMany(finished)
+			}
+			if a.offlineSyncAgain {
+				a.offlineSyncAgain = false
+				if ctx.Err() == nil {
+					a.syncOffline()
+				}
+			}
 		}
 	})
 }
@@ -697,7 +742,9 @@ func runOfflineSync(
 	var toSettle []offline.Progress
 	defer func() {
 		if len(toSettle) > 0 {
-			_ = st.SettleMany(toSettle)
+			if err := st.SettleMany(toSettle); err != nil {
+				log.Printf("Could not settle offline progress: %v", err)
+			}
 		}
 	}()
 	if orphans := byManga[0]; len(orphans) > 0 {
@@ -717,52 +764,8 @@ func runOfflineSync(
 		slices.Sort(mangaIDs)
 	}
 
-	type detailResult struct {
-		detail backend.MangaDetail
-		ok     bool
-	}
-	results := make([]detailResult, len(mangaIDs))
-	if len(mangaIDs) == 1 {
-		if ctx.Err() == nil {
-			if r, err := s.MangaDetail(ctx, mangaIDs[0], false); err == nil {
-				results[0] = detailResult{detail: r, ok: true}
-			}
-		}
-	} else {
-		var nextIdx atomic.Int64
-		workers := min(offlineSyncDetailConcurrency, len(mangaIDs))
-		var wg sync.WaitGroup
-		wg.Add(workers)
-		for range workers {
-			go func() {
-				defer wg.Done()
-				for {
-					if ctx.Err() != nil {
-						return
-					}
-					i := int(nextIdx.Add(1) - 1)
-					if i >= len(mangaIDs) {
-						return
-					}
-					if r, err := s.MangaDetail(ctx, mangaIDs[i], false); err == nil {
-						results[i] = detailResult{detail: r, ok: true}
-					}
-				}
-			}()
-		}
-		wg.Wait()
-	}
-
 	var finished []int
-	for i, manga := range mangaIDs {
-		if ctx.Err() != nil {
-			break
-		}
-		res := results[i]
-		if !res.ok {
-			continue
-		}
-		r := res.detail
+	processManga := func(manga int, r backend.MangaDetail) {
 		ps := byManga[manga]
 		var chapByID map[int]int
 		if len(ps) > 1 {
@@ -811,7 +814,71 @@ func runOfflineSync(
 			}
 		}
 	}
-	return finished
+
+	if len(mangaIDs) == 1 {
+		if ctx.Err() == nil {
+			if r, err := s.MangaDetail(ctx, mangaIDs[0], false); err == nil {
+				processManga(mangaIDs[0], r)
+			}
+		}
+		return finished
+	}
+
+	type detailResult struct {
+		manga  int
+		detail backend.MangaDetail
+	}
+	var nextIdx atomic.Int64
+	workers := min(offlineSyncDetailConcurrency, len(mangaIDs))
+	results := make(chan detailResult, workers)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				if ctx.Err() != nil {
+					return
+				}
+				i := int(nextIdx.Add(1) - 1)
+				if i >= len(mangaIDs) {
+					return
+				}
+				manga := mangaIDs[i]
+				r, err := s.MangaDetail(ctx, manga, false)
+				if err != nil {
+					continue
+				}
+				select {
+				case results <- detailResult{manga: manga, detail: r}:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
+	}
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+
+	for {
+		select {
+		case <-ctx.Done():
+			wg.Wait()
+			return finished
+		case res, ok := <-results:
+			if !ok {
+				wg.Wait()
+				return finished
+			}
+			if ctx.Err() != nil {
+				wg.Wait()
+				return finished
+			}
+			processManga(res.manga, res.detail)
+		}
+	}
 }
 
 func (a *app) home() screen {
