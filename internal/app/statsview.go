@@ -333,8 +333,7 @@ func (a *app) rsCards(p *readStatsPage, form rsForm, room func() float32) {
 }
 
 func rsCard(key string) ui.Element {
-	t := ui.Untrack(ui.Current().Theme)
-	return ui.Column().Key(key).Style(style.Radius(rsCardR), style.Padding(rsCardPadY, rsCardPadX), style.Background(homeCardColor(t)), style.Gap(14))
+	return ui.Column().Key(key).Style(style.Radius(rsCardR), style.Padding(rsCardPadY, rsCardPadX), kitSolidSurface(), style.Gap(14))
 }
 
 func rsCardHead(title, note string, right func()) {

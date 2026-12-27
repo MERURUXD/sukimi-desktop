@@ -97,6 +97,20 @@ type kitCardOpts struct {
 	Gap     float32
 }
 
+// kitSolidSurface returns the standard solid card fill, adding a 1-DIP border in high-contrast mode.
+func kitSolidSurface() s.Attr {
+	return kitSolidSurfaceEdges(1, 1, 1, 1)
+}
+
+// kitSolidSurfaceEdges returns the standard solid card fill and, in high-contrast mode, a per-edge border.
+func kitSolidSurfaceEdges(top, right, bottom, left float32) s.Attr {
+	tk := kitTokens()
+	if !tk.HighContrast || (top <= 0 && right <= 0 && bottom <= 0 && left <= 0) {
+		return s.Background(tk.Surface)
+	}
+	return s.Of(s.Background(tk.Surface), s.BorderWidth(top, right, bottom, left), s.BorderColor(tk.Border))
+}
+
 // kitCard centralizes card radii, insets, and surface hierarchy.
 // Like Home, separate the card from the canvas by a brighter fill and surrounding space, without a border except in high-contrast mode.
 func kitCard(opts kitCardOpts, body func()) ui.Element {
@@ -119,11 +133,11 @@ func kitCard(opts kitCardOpts, body func()) ui.Element {
 		panelGlass(col)
 	case cardSubtle:
 		col.Style(s.Background(tk.SurfaceSubtle))
+		if tk.HighContrast {
+			col.Style(s.BorderWidth(1), s.BorderColor(tk.Border))
+		}
 	default:
-		col.Style(s.Background(tk.Surface))
-	}
-	if opts.Kind != cardGlass && tk.HighContrast {
-		col.Style(s.BorderWidth(1), s.BorderColor(tk.Border))
+		col.Style(kitSolidSurface())
 	}
 	return col.Children(body)
 }
