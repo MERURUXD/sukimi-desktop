@@ -750,3 +750,356 @@ func TestReaderStitchShots(t *testing.T) {
 	run(false)
 	run(true)
 }
+
+func TestReaderStitchMultiChapterEvictsEdges(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(1000, 2000)
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 15, 20
+	h.a.cfg.Reading = "rtl"
+	h.a.cfg.ReaderDouble = true
+	h.a.cfg.ReaderOffset = "off"
+	h.a.cfg.ReaderStitch = true
+	h.a.cfg.ReaderPreload = 1
+
+	const halfW, pageH = 120, 180
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+	distinct := [4][]byte{
+		syntheticDistinctPagePNG(t, halfW, pageH, 1),
+		syntheticDistinctPagePNG(t, halfW, pageH, 2),
+		syntheticDistinctPagePNG(t, halfW, pageH, 3),
+		syntheticDistinctPagePNG(t, halfW, pageH, 4),
+	}
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1
+		case 3:
+			return s2
+		default:
+			return distinct[n%len(distinct)]
+		}
+	}
+
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话")
+	h.until("chapter 1 opened and spread loaded", func() bool {
+		r := h.a.reader
+		return h.a.screen == screenReader && r != nil && len(r.pages) == 20 &&
+			r.pages[0].image != nil && r.pages[1].image != nil
+	})
+
+	// Advance continuously across 10 chapters (until chapter 11 is active).
+	const targetStep = 10
+	for turns := 0; turns < 250; turns++ {
+		r := h.a.reader
+		if r.pages[r.index].step >= targetStep {
+			break
+		}
+		if _, last := r.shownRange(); last >= len(r.pages)-1 {
+			prevLen := len(r.pages)
+			h.until("next chapter appended", func() bool {
+				return len(r.pages) > prevLen
+			})
+		}
+		h.a.turn(1)
+		h.until("current spread decoded", func() bool {
+			r := h.a.reader
+			if r == nil || len(r.pages) == 0 {
+				return false
+			}
+			first, last := r.shownRange()
+			for i := first; i <= last; i++ {
+				if r.pages[i].image == nil {
+					return false
+				}
+			}
+			return true
+		})
+	}
+
+	// Wait for in-flight loads and edge extractions in the current window to settle.
+	h.until("window settled", func() bool {
+		r := h.a.reader
+		if r == nil || h.a.inflight.Load() != 0 {
+			return false
+		}
+		lo, hi := r.window()
+		lo, hi = max(0, lo), min(hi, len(r.pages)-1)
+		for i := lo; i <= hi; i++ {
+			if r.pages[i].loading || r.pages[i].edgesLoading {
+				return false
+			}
+		}
+		return true
+	})
+
+	r := h.a.reader
+	if got := r.pages[r.index].step; got < targetStep {
+		t.Fatalf("advanced only to step %d, want >= %d", got, targetStep)
+	}
+	lo, hi := r.window()
+	var pagesWithData, pagesWithBitmap, pagesWithEdges, outOfWindowEdges, edgesPayloadBytes int
+	for i := range r.pages {
+		p := &r.pages[i]
+		if len(p.data) > 0 {
+			pagesWithData++
+		}
+		if p.image != nil {
+			pagesWithBitmap++
+		}
+		if p.edges != nil {
+			pagesWithEdges++
+			edgesPayloadBytes += 14 * p.edges.H
+			if i < lo || i > hi {
+				outOfWindowEdges++
+			}
+		}
+	}
+	t.Logf("multi-chapter metrics: totalPages=%d window=[%d,%d] pagesWithData=%d pagesWithBitmap=%d pagesWithEdges=%d outOfWindowEdges=%d edgesPayloadBytes=%d estEdges24KB=%dKB len(seams)=%d len(stitched)=%d",
+		len(r.pages), lo, hi, pagesWithData, pagesWithBitmap, pagesWithEdges, outOfWindowEdges, edgesPayloadBytes, pagesWithEdges*24, len(r.seams), len(r.stitched))
+
+	if outOfWindowEdges != 0 {
+		t.Errorf("found %d pages outside window [%d,%d] still retaining page.edges (total pagesWithEdges=%d)",
+			outOfWindowEdges, lo, hi, pagesWithEdges)
+	}
+	winSize := min(hi, len(r.pages)-1) - max(0, lo) + 1
+	if pagesWithEdges > winSize {
+		t.Errorf("pagesWithEdges = %d, want <= window size %d", pagesWithEdges, winSize)
+	}
+
+	act(func() { h.a.leaveReader() })()
+	h.tt.Frame()
+	if h.a.reader != nil {
+		t.Errorf("expected h.a.reader == nil after leaveReader")
+	}
+}
+
+func TestReaderStitchLateAsyncEdgesIgnoredOutsideWindow(t *testing.T) {
+	t.Run("ensureWindowEdges", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 14
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderOffset = "off"
+		h.a.cfg.ReaderStitch = false
+		h.a.cfg.ReaderPreload = 1
+
+		const halfW, pageH = 120, 180
+		s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+		other := syntheticDistinctPagePNG(t, halfW, pageH, 7)
+		h.fake.PageImage = func(_, n int) []byte {
+			switch n {
+			case 0:
+				return s1
+			case 1:
+				return s2
+			default:
+				return other
+			}
+		}
+
+		h.connect()
+		h.openReader("虚构作品 1", "第 1 话")
+		h.until("initial window bytes loaded without edges", func() bool {
+			r := h.a.reader
+			return h.a.screen == screenReader && r != nil && len(r.pages) == 14 &&
+				len(r.pages[0].data) > 0 && len(r.pages[1].data) > 0 && h.a.inflight.Load() == 0
+		})
+
+		r := h.a.reader
+		// Enable stitching to schedule ensureWindowEdges for page 0..hi, then move page 0 outside window before callbacks run.
+		act(func() { h.a.setStitch(true) })()
+		if !r.pages[0].edgesLoading {
+			t.Fatalf("expected page 0 edgesLoading=true after enabling stitch")
+		}
+		for turns := 0; turns < 5; turns++ {
+			h.a.turn(1)
+		}
+		h.until("late ensureWindowEdges callbacks drained", func() bool {
+			return h.a.inflight.Load() == 0
+		})
+
+		lo, hi := r.window()
+		if lo <= 0 {
+			t.Fatalf("expected page 0 outside window [%d,%d]", lo, hi)
+		}
+		if r.pages[0].edgesLoading {
+			t.Errorf("page 0 edgesLoading remained true after out-of-window callback")
+		}
+		if r.pages[0].edges != nil {
+			t.Errorf("page 0 retained edges after late ensureWindowEdges callback outside window [%d,%d]", lo, hi)
+		}
+
+		// Turning back to page 0 must re-extract edges and stitch (0, 1) since edgesLoading was reset.
+		for r.index > 0 {
+			h.a.turn(-1)
+		}
+		h.until("page 0..1 edges rebuilt and stitched on re-entry", func() bool {
+			return r.pages[0].edges != nil && r.pages[1].edges != nil && r.stitchedAt(0)
+		})
+	})
+
+	t.Run("loadPage", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 14
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderOffset = "off"
+		h.a.cfg.ReaderStitch = true
+		h.a.cfg.ReaderPreload = 1
+
+		const halfW, pageH = 120, 180
+		other := syntheticDistinctPagePNG(t, halfW, pageH, 9)
+		p3Started := make(chan struct{})
+		var startOnce sync.Once
+		releaseP3 := make(chan struct{})
+		var releaseOnce sync.Once
+		unlockP3 := func() { releaseOnce.Do(func() { close(releaseP3) }) }
+		defer unlockP3()
+
+		h.fake.PageImage = func(_, n int) []byte {
+			if n == 3 {
+				startOnce.Do(func() { close(p3Started) })
+				<-releaseP3
+			}
+			return other
+		}
+
+		h.connect()
+		h.openReader("虚构作品 1", "第 1 话")
+		h.until("only page 3 load remains in flight", func() bool {
+			r := h.a.reader
+			return h.a.screen == screenReader && r != nil && len(r.pages) == 14 &&
+				r.pages[3].loading && h.a.inflight.Load() == 1
+		})
+		<-p3Started
+
+		// Release page 3 so its loadPage callback is posted, then shift the active spread so page 3 is outside r.window()
+		// before the UI callback runs (without canceling ctx, simulating a callback racing a spread shift).
+		unlockP3()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			h.mu.Lock()
+			queued := len(h.pending)
+			h.mu.Unlock()
+			if queued > 0 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("timed out waiting for page 3 loadPage callback to enqueue")
+			}
+			time.Sleep(time.Millisecond)
+		}
+
+		r := h.a.reader
+		r.index = 10
+		r.pin = []int{10, 11}
+		h.until("late loadPage callback drained", func() bool {
+			return !r.pages[3].loading && h.a.inflight.Load() == 0
+		})
+
+		lo, hi := r.window()
+		if 3 >= lo && 3 <= hi {
+			t.Fatalf("expected page 3 outside window [%d,%d]", lo, hi)
+		}
+		if r.pages[3].data != nil {
+			t.Errorf("page 3 retained data outside window [%d,%d]", lo, hi)
+		}
+		if r.pages[3].edges != nil {
+			t.Errorf("page 3 retained edges after late loadPage callback outside window [%d,%d]", lo, hi)
+		}
+	})
+}
+
+func TestReaderStitchBackNavAndDirectionSwitchRebuildsEdges(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 14
+	h.a.cfg.Reading = "rtl"
+	h.a.cfg.ReaderDouble = true
+	h.a.cfg.ReaderOffset = "off"
+	h.a.cfg.ReaderStitch = true
+	h.a.cfg.ReaderPreload = 1
+
+	const halfW, pageH = 120, 180
+	rtl1, rtl2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+	ltr1, ltr2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, false)
+	other := syntheticDistinctPagePNG(t, halfW, pageH, 11)
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 0:
+			return rtl1
+		case 1:
+			return rtl2
+		case 2:
+			return ltr1
+		case 3:
+			return ltr2
+		default:
+			return other
+		}
+	}
+
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话")
+	h.until("RTL spread (0,1) stitched and (2,3) evaluated", func() bool {
+		r := h.a.reader
+		return h.a.screen == screenReader && r != nil && len(r.pages) == 14 &&
+			r.stitchedAt(0) && r.pages[2].edges != nil && r.pages[3].edges != nil
+	})
+	r := h.a.reader
+	if r.stitchedAt(2) {
+		t.Fatalf("LTR spread (2,3) should not stitch while in RTL mode")
+	}
+
+	// Move forward until pages 0..3 are outside r.window().
+	for {
+		lo, _ := r.window()
+		if lo > 3 {
+			break
+		}
+		h.a.turn(1)
+	}
+	h.until("distant pages settled", func() bool { return h.a.inflight.Load() == 0 })
+
+	for i := 0; i <= 3; i++ {
+		if r.pages[i].edges != nil {
+			t.Errorf("page %d still has edges after leaving window", i)
+		}
+	}
+	// Confirmed RTL seam for (0,1) remains cached in r.seams even after edges are evicted.
+	if !r.stitchedAt(0) {
+		t.Errorf("expected cached RTL seam for (0,1) to remain in r.seams after edge eviction")
+	}
+
+	// Turn back to (0,1): edges rebuild on demand and merged stitched bitmap is ready.
+	for r.index > 0 {
+		h.a.turn(-1)
+	}
+	h.until("RTL spread (0,1) rebuilt after turning back", func() bool {
+		return r.pages[0].edges != nil && r.pages[1].edges != nil && r.readyStitched([]int{0, 1}) != nil
+	})
+	if got := r.spread(); !slices.Equal(got, []int{0, 1}) {
+		t.Errorf("spread after turning back to (0,1) = %v, want [0 1]", got)
+	}
+
+	// Advance away again so pages 0..3 are evicted, switch reading direction to LTR, then turn back to (2,3).
+	for {
+		lo, _ := r.window()
+		if lo > 3 {
+			break
+		}
+		h.a.turn(1)
+	}
+	h.until("evicted again before direction switch", func() bool { return h.a.inflight.Load() == 0 })
+	act(func() { h.a.setMode("ltr") })()
+	for r.index > 2 {
+		h.a.turn(-1)
+	}
+	h.until("LTR spread (2,3) rebuilt and stitched after direction switch", func() bool {
+		return r.pages[2].edges != nil && r.pages[3].edges != nil &&
+			r.stitchedAt(2) && r.readyStitched([]int{2, 3}) != nil
+	})
+	if r.stitchedAt(0) {
+		t.Errorf("RTL spread (0,1) should not stitch while in LTR mode")
+	}
+}

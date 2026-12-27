@@ -47,7 +47,7 @@ type page struct {
 	upscaleRev      uint64
 	upscaleTargetH  int
 	upscaleLook     pageLook
-	edges           *seam.Edges // Compact pre-crop border summary for split-spread detection; retained after bitmap trim.
+	edges           *seam.Edges // Compact pre-crop border summary for split-spread detection; evicted outside r.window() while confirmed seams remain in r.seams.
 	edgesLoading    bool
 }
 
@@ -956,6 +956,7 @@ func (a *app) readerShift(input bool) {
 	for i := range r.pages {
 		if i < lo || i > hi {
 			r.pages[i].data = nil
+			r.pages[i].edges = nil
 		}
 	}
 	r.trimBitmaps()
@@ -1157,7 +1158,7 @@ func (a *app) loadPage(i int, look pageLook) {
 				return
 			}
 			p.aspect, p.width, p.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
-			if edges != nil {
+			if keep && edges != nil {
 				p.edges = edges
 				r.updateSeamsAround(k)
 			}
