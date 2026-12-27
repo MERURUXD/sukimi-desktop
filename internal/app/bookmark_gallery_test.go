@@ -19,6 +19,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type fakeBookmarkConn struct {
@@ -1676,5 +1677,299 @@ func TestAsyncDeleteAbortedAfterResetSession(t *testing.T) {
 	rig.settle()
 	if !st2.Has(k2) {
 		t.Fatal("re-saved k2 after cross-session delete was wiped")
+	}
+}
+
+func TestBookmarkMediaCorruptManifestAutoRecovery(t *testing.T) {
+	conn := newFakeBookmarkConn()
+	rig := newGalleryTestRig(t, conn)
+	root := rig.a.bookmarkMediaRoot()
+	mateRoot := bookmarkMateRoot(root)
+	owner := rig.a.offlineOwner().Key()
+
+	mainKey := bookmarkmedia.Key{MangaID: 91, ChapterID: 911, Page: 0}
+	mateKey := bookmarkmedia.Key{MangaID: 91, ChapterID: 911, Page: 1}
+	mainImg := syntheticDistinctPagePNG(t, 64, 64, 1)
+	mateImg := syntheticDistinctPagePNG(t, 64, 64, 2)
+
+	// Seed both stores with valid images, then truncate both manifests to simulate crash corruption.
+	var mainDir, mateDir string
+	for i, tc := range []struct {
+		root string
+		key  bookmarkmedia.Key
+		data []byte
+	}{
+		{root, mainKey, mainImg},
+		{mateRoot, mateKey, mateImg},
+	} {
+		st, err := bookmarkmedia.Open(tc.root, owner)
+		if err != nil {
+			t.Fatalf("seed open %s: %v", tc.root, err)
+		}
+		if _, _, err := st.Save(tc.key, bookmarkmedia.Meta{Ext: ".png"}, tc.data); err != nil {
+			t.Fatalf("seed save %s: %v", tc.root, err)
+		}
+		if i == 0 {
+			mainDir = st.Dir()
+		} else {
+			mateDir = st.Dir()
+		}
+		if err := os.WriteFile(filepath.Join(st.Dir(), "manifest.json"), []byte(`{"version":1,"entries":[`), 0o600); err != nil {
+			t.Fatalf("corrupt manifest %s: %v", tc.root, err)
+		}
+	}
+
+	// Opening through the app layer should quarantine both manifests and auto-rebuild them.
+	mainSt, mainErr := rig.a.bookmarkMediaStore()
+	if mainSt == nil || !errors.Is(mainErr, bookmarkmedia.ErrManifestCorrupt) {
+		t.Fatalf("expected initial quarantined main error, got st=%v err=%v", mainSt, mainErr)
+	}
+	mateSt, mateErr := rig.a.bookmarkMateStore()
+	if mateSt == nil || !errors.Is(mateErr, bookmarkmedia.ErrManifestCorrupt) {
+		t.Fatalf("expected initial quarantined mate error, got st=%v err=%v", mateSt, mateErr)
+	}
+	rig.settle()
+
+	if err := mainSt.ManifestError(); err != nil {
+		t.Fatalf("expected main store manifest error cleared after auto-rebuild, got %v", err)
+	}
+	if err := mateSt.ManifestError(); err != nil {
+		t.Fatalf("expected mate store manifest error cleared after auto-rebuild, got %v", err)
+	}
+	if snap := rig.a.bookmarkGalleryView(); snap.MediaErr != nil || snap.MateMediaErr != nil {
+		t.Fatalf("expected nil MediaErr/MateMediaErr after auto-rebuild, got main=%v mate=%v", snap.MediaErr, snap.MateMediaErr)
+	}
+
+	// Verify intact originals, preserved .corrupt-* backups, second restart, and restored Save/Delete.
+	for _, tc := range []struct {
+		name string
+		root string
+		dir  string
+		key  bookmarkmedia.Key
+		want []byte
+	}{
+		{"main", root, mainDir, mainKey, mainImg},
+		{"mate", mateRoot, mateDir, mateKey, mateImg},
+	} {
+		reopened, err := bookmarkmedia.Open(tc.root, owner)
+		if err != nil {
+			t.Fatalf("%s second restart Open failed: %v", tc.name, err)
+		}
+		if !reopened.Has(tc.key) {
+			t.Fatalf("%s lost key %+v after rebuild + restart", tc.name, tc.key)
+		}
+		got, _, err := reopened.OpenImage(tc.key)
+		if err != nil || !bytes.Equal(got, tc.want) {
+			t.Fatalf("%s OpenImage mismatch after rebuild: err=%v len=%d", tc.name, err, len(got))
+		}
+		matches, _ := filepath.Glob(filepath.Join(tc.dir, "manifest.json.corrupt-*"))
+		if len(matches) == 0 {
+			t.Fatalf("%s quarantined backup manifest.json.corrupt-* was deleted", tc.name)
+		}
+		extraKey := bookmarkmedia.Key{MangaID: 91, ChapterID: 911, Page: 9}
+		if _, _, err := reopened.SaveContext(t.Context(), extraKey, bookmarkmedia.Meta{Ext: ".png"}, tc.want); err != nil {
+			t.Fatalf("%s SaveContext after recovery failed: %v", tc.name, err)
+		}
+		if deleted, err := reopened.DeleteContext(t.Context(), extraKey); err != nil || deleted != 1 {
+			t.Fatalf("%s DeleteContext after recovery failed: deleted=%d err=%v", tc.name, deleted, err)
+		}
+	}
+}
+
+func TestBookmarkMediaReadOnlyProtectionUnsupportedAndUnquarantined(t *testing.T) {
+	t.Run("UnsupportedVer stays read-only across auto and manual rebuild", func(t *testing.T) {
+		conn := newFakeBookmarkConn()
+		rig := newGalleryTestRig(t, conn)
+		root := rig.a.bookmarkMediaRoot()
+		owner := rig.a.offlineOwner().Key()
+		dir := bookmarkmedia.Dir(root, owner)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		raw := []byte(`{"version":99,"entries":[{"future":true}]}`)
+		manifestPath := filepath.Join(dir, "manifest.json")
+		if err := os.WriteFile(manifestPath, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		st, err := rig.a.bookmarkMediaStore()
+		var me *bookmarkmedia.ManifestError
+		if st == nil || !errors.As(err, &me) || !me.UnsupportedVer || me.Quarantined {
+			t.Fatalf("expected UnsupportedVer ManifestError, got st=%v err=%v", st, err)
+		}
+		// Manual rebuild must refuse to overwrite UnsupportedVer.
+		rig.a.rebuildBookmarkMediaStores()
+		rig.settle()
+
+		gotBytes, err := os.ReadFile(manifestPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(gotBytes, raw) {
+			t.Fatalf("UnsupportedVer manifest was modified: got %q, want %q", gotBytes, raw)
+		}
+		if b := rig.a.bookmarkMediaBanner(zh); !b.shown || b.canRebuild || b.text != zh.BookmarkMediaUnsupportedVersion() {
+			t.Fatalf("unexpected zh banner for UnsupportedVer: %+v", b)
+		}
+		enMsg := locales.In("en")
+		if b := rig.a.bookmarkMediaBanner(enMsg); !b.shown || b.canRebuild || b.text != enMsg.BookmarkMediaUnsupportedVersion() {
+			t.Fatalf("unexpected en banner for UnsupportedVer: %+v", b)
+		}
+	})
+
+	t.Run("Quarantine failure stays read-only without rebuild button", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores chmod 0500 read-only directory permissions")
+		}
+		conn := newFakeBookmarkConn()
+		rig := newGalleryTestRig(t, conn)
+		root := rig.a.bookmarkMediaRoot()
+		owner := rig.a.offlineOwner().Key()
+		dir := bookmarkmedia.Dir(root, owner)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		raw := []byte(`{corrupt-and-locked`)
+		manifestPath := filepath.Join(dir, "manifest.json")
+		if err := os.WriteFile(manifestPath, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+		st, err := rig.a.bookmarkMediaStore()
+		var me *bookmarkmedia.ManifestError
+		if st == nil || !errors.As(err, &me) || me.Quarantined || me.UnsupportedVer {
+			t.Fatalf("expected !Quarantined ManifestError, got st=%v err=%v", st, err)
+		}
+		rig.a.rebuildBookmarkMediaStores()
+		rig.settle()
+
+		gotBytes, err := os.ReadFile(manifestPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(gotBytes, raw) {
+			t.Fatalf("unquarantined manifest was modified: got %q, want %q", gotBytes, raw)
+		}
+		if b := rig.a.bookmarkMediaBanner(zh); !b.shown || b.canRebuild || b.text != zh.BookmarkMediaQuarantineFailed() {
+			t.Fatalf("unexpected zh banner for !Quarantined: %+v", b)
+		}
+	})
+}
+
+func TestBookmarkMediaRebuildIdempotencyAndReentrancy(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores chmod 0500 read-only directory permissions")
+	}
+	conn := newFakeBookmarkConn()
+	rig := newGalleryTestRig(t, conn)
+	root := rig.a.bookmarkMediaRoot()
+	owner := rig.a.offlineOwner().Key()
+	key := bookmarkmedia.Key{MangaID: 92, ChapterID: 921, Page: 0}
+	img := syntheticDistinctPagePNG(t, 64, 64, 3)
+
+	st, err := bookmarkmedia.Open(root, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.Save(key, bookmarkmedia.Meta{Ext: ".png"}, img); err != nil {
+		t.Fatal(err)
+	}
+	dir := st.Dir()
+	if err := os.Remove(filepath.Join(dir, "manifest.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json.corrupt-20261226-120000"), []byte("{bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	// Auto-rebuild runs once and fails due to read-only dir; subsequent opens must not loop.
+	appSt, err := rig.a.bookmarkMediaStore()
+	if appSt == nil || !isRecoverableManifestErr(err) {
+		t.Fatalf("expected recoverable manifest error, got st=%v err=%v", appSt, err)
+	}
+	rig.settle()
+	if !rig.a.bmMediaAutoTried[dir] {
+		t.Fatal("expected bmMediaAutoTried to be recorded")
+	}
+	beforeInflight := rig.a.inflight.Load()
+	_, _ = rig.a.bookmarkMediaStore()
+	_ = rig.a.bookmarkGalleryView()
+	if rig.a.inflight.Load() != beforeInflight {
+		t.Fatal("auto-rebuild retried in a loop after failing once")
+	}
+
+	// Restore permissions and trigger manual rebuild multiple times concurrently/repeatedly.
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rig.a.rebuildBookmarkMediaStores()
+	if !rig.a.bmMediaRebuilding[dir] {
+		t.Fatal("expected bmMediaRebuilding[dir] to guard reentrancy")
+	}
+	// Second immediate call while rebuilding must be a no-op (reentrancy guard).
+	inflightAfterFirst := rig.a.inflight.Load()
+	rig.a.rebuildBookmarkMediaStores()
+	if rig.a.inflight.Load() != inflightAfterFirst {
+		t.Fatalf("reentrant rebuild launched duplicate work: inflight %d -> %d", inflightAfterFirst, rig.a.inflight.Load())
+	}
+	rig.settle()
+
+	if appSt.ManifestError() != nil || !appSt.Has(key) {
+		t.Fatalf("manual rebuild failed to recover store: err=%v has=%v", appSt.ManifestError(), appSt.Has(key))
+	}
+	// Repeating manual rebuild after recovery is an idempotent no-op.
+	rig.a.rebuildBookmarkMediaStores()
+	rig.settle()
+	if !appSt.Has(key) {
+		t.Fatal("idempotent second rebuild lost saved image")
+	}
+}
+
+func TestBookmarkMediaRebuildStaleSessionCallbackIgnored(t *testing.T) {
+	conn := newFakeBookmarkConn()
+	rig := newGalleryTestRig(t, conn)
+	root := rig.a.bookmarkMediaRoot()
+	ownerA := rig.a.offlineOwner().Key()
+	keyA := bookmarkmedia.Key{MangaID: 93, ChapterID: 931, Page: 0}
+	img := syntheticDistinctPagePNG(t, 64, 64, 4)
+
+	stA, err := bookmarkmedia.Open(root, ownerA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := stA.Save(keyA, bookmarkmedia.Meta{Ext: ".png"}, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stA.Dir(), "manifest.json"), []byte("{bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Trigger rebuild for account A, then switch session/account before draining callbacks.
+	_, _ = rig.a.bookmarkMediaStore()
+	rig.a.resetSession()
+	rig.a.conn = conn
+	rig.a.account = backend.AccountOf(rig.a.info.Instance, 99)
+	gB := rig.a.ensureBookmarkGallery()
+	revBefore := gB.rev
+	toastsBefore := len(rig.a.toasts)
+
+	rig.settle()
+
+	if gB.rev != revBefore {
+		t.Fatalf("stale rebuild callback bumped new account gallery rev: %d -> %d", revBefore, gB.rev)
+	}
+	if len(rig.a.toasts) != toastsBefore {
+		t.Fatalf("stale rebuild callback emitted toast into new account: %d -> %d", toastsBefore, len(rig.a.toasts))
+	}
+	if len(rig.a.bmMediaRebuilding) != 0 {
+		t.Fatalf("expected empty bmMediaRebuilding after session switch, got %v", rig.a.bmMediaRebuilding)
 	}
 }

@@ -42190,3 +42190,87 @@ func GallerySpreadName(title string, chapter string, first int, last int) string
 func (msgs Messages) GallerySpreadName(title string, chapter string, first int, last int) string {
 	return Catalog.Format(msgs.locale, "gallerySpreadName", map[string]any{"title": title, "chapter": chapter, "first": first, "last": last})
 }
+
+// BookmarkMediaCorrupt says "页书签本地图片索引已损坏，原图已保留。重建索引即可恢复查看和保存。"
+// in the language the app shows.
+func BookmarkMediaCorrupt() string {
+	return Catalog.Say("bookmarkMediaCorrupt", nil)
+}
+
+// BookmarkMediaCorrupt says "页书签本地图片索引已损坏，原图已保留。重建索引即可恢复查看和保存。"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaCorrupt() string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaCorrupt", nil)
+}
+
+// BookmarkMediaUnsupportedVersion says "页书签本地图片索引由更新版本创建，当前仅只读保护。请升级应用后再继续保存或修改。"
+// in the language the app shows.
+func BookmarkMediaUnsupportedVersion() string {
+	return Catalog.Say("bookmarkMediaUnsupportedVersion", nil)
+}
+
+// BookmarkMediaUnsupportedVersion says "页书签本地图片索引由更新版本创建，当前仅只读保护。请升级应用后再继续保存或修改。"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaUnsupportedVersion() string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaUnsupportedVersion", nil)
+}
+
+// BookmarkMediaQuarantineFailed says "…"
+// in the language the app shows.
+func BookmarkMediaQuarantineFailed() string {
+	return Catalog.Say("bookmarkMediaQuarantineFailed", nil)
+}
+
+// BookmarkMediaQuarantineFailed says "…"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaQuarantineFailed() string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaQuarantineFailed", nil)
+}
+
+// BookmarkMediaRebuild says "重建索引"
+// in the language the app shows.
+func BookmarkMediaRebuild() string {
+	return Catalog.Say("bookmarkMediaRebuild", nil)
+}
+
+// BookmarkMediaRebuild says "重建索引"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaRebuild() string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaRebuild", nil)
+}
+
+// BookmarkMediaRebuilding says "正在重建…"
+// in the language the app shows.
+func BookmarkMediaRebuilding() string {
+	return Catalog.Say("bookmarkMediaRebuilding", nil)
+}
+
+// BookmarkMediaRebuilding says "正在重建…"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaRebuilding() string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaRebuilding", nil)
+}
+
+// BookmarkMediaRebuildDone says "{count, plural, other {已重建页书签图片索引（恢复 # 张图片）}}"
+// in the language the app shows.
+func BookmarkMediaRebuildDone(count int) string {
+	return Catalog.Say("bookmarkMediaRebuildDone", map[string]any{"count": count})
+}
+
+// BookmarkMediaRebuildDone says "{count, plural, other {已重建页书签图片索引（恢复 # 张图片）}}"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaRebuildDone(count int) string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaRebuildDone", map[string]any{"count": count})
+}
+
+// BookmarkMediaRebuildFailed says "重建页书签图片索引失败：{detail}"
+// in the language the app shows.
+func BookmarkMediaRebuildFailed(detail string) string {
+	return Catalog.Say("bookmarkMediaRebuildFailed", map[string]any{"detail": detail})
+}
+
+// BookmarkMediaRebuildFailed says "重建页书签图片索引失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaRebuildFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaRebuildFailed", map[string]any{"detail": detail})
+}

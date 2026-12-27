@@ -365,6 +365,21 @@ func (a *app) historyView() {
 						msg := locales.In(c.Locale())
 						pageProblem(msg.HistoryLoadFailed(k.text), act(func() { a.loadHistory(h, false) }))
 					})
+					ui.DynamicOn(live(func() bookmarkMediaBannerKey {
+						if !h.marks.on {
+							return bookmarkMediaBannerKey{}
+						}
+						return a.bookmarkMediaBanner(locales.In(c.Locale()))
+					}), func(b bookmarkMediaBannerKey) {
+						if !b.shown {
+							return
+						}
+						if b.canRebuild {
+							pageProblemAction(b.text, b.actionLabel, b.rebuilding, act(a.rebuildBookmarkMediaStores))
+							return
+						}
+						pageProblemAction(b.text, "", false, nil)
+					})
 					ui.DynamicOn(live(func() bool { return h.marks.on }), func(marks bool) {
 						if marks {
 							return // The head has their only control.

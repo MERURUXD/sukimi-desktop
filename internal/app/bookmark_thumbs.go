@@ -436,7 +436,7 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 	}
 	raw := a.readerPageData(chID, page)
 	mate, mateData := a.readerMate(chID, page)
-	mates := a.bookmarkMateStore()
+	mates, _ := a.bookmarkMateStore()
 	off := a.offStore()
 	disk := a.pageDisk()
 	pc := &a.pageCache
@@ -591,7 +591,7 @@ func (a *app) deleteBookmarkMediaForPages(mangaID, chID int, pages ...int) {
 	}
 	a.evictBookmarkThumbs(keys...)
 	a.dropBookmarkSpreads(keys)
-	mates := a.bookmarkMateStore()
+	mates, _ := a.bookmarkMateStore()
 	st, _ := a.bookmarkMediaStore()
 	if st != nil {
 		a.cancelBookmarkOriginalSaves(keys...)

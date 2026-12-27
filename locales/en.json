@@ -4837,5 +4837,26 @@
       }
     }
   },
-  "gallerySpreadName": "{title} {chapter} pages {first, number, ::group-off}–{last, number, ::group-off}"
+  "gallerySpreadName": "{title} {chapter} pages {first, number, ::group-off}–{last, number, ::group-off}",
+  "bookmarkMediaCorrupt": "The local page bookmark image index is damaged. Saved originals are still intact; rebuild the index to restore viewing and saving.",
+  "bookmarkMediaUnsupportedVersion": "The local page bookmark image index was created by a newer version and is read-only. Update the app to save or modify images.",
+  "bookmarkMediaQuarantineFailed": "The local page bookmark image index is damaged and could not be backed up. Check folder permissions; rebuilding is disabled to protect existing data.",
+  "bookmarkMediaRebuild": "Rebuild index",
+  "bookmarkMediaRebuilding": "Rebuilding…",
+  "@bookmarkMediaRebuildDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bookmarkMediaRebuildDone": "{count, plural, one {Rebuilt page bookmark image index (# image restored)} other {Rebuilt page bookmark image index (# images restored)}}",
+  "@bookmarkMediaRebuildFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "bookmarkMediaRebuildFailed": "Could not rebuild page bookmark image index: {detail}"
 }

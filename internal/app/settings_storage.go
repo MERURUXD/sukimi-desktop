@@ -260,6 +260,18 @@ func (a *app) storageSettings() {
 	case pageBookmarkStorage:
 		if root := a.bookmarkMediaRoot(); root != "" {
 			settingsSection("", m.SettingsStorageBookmarksHint(), func() {
+				settingsDynamicOn(live(func() bookmarkMediaBannerKey {
+					return a.bookmarkMediaBanner(m)
+				}), func(b bookmarkMediaBannerKey) {
+					if !b.shown {
+						return
+					}
+					if b.canRebuild {
+						settingsProblemAction(b.text, b.actionLabel, b.rebuilding, a.rebuildBookmarkMediaStores)
+						return
+					}
+					settingsProblem(b.text, nil)
+				})
 				row(m.SettingsStorageOriginals(), bookmarkmedia.Root(root), root, nil)
 				row(m.SettingsStorageMates(), bookmarkMateRoot(root), root, nil)
 			})
