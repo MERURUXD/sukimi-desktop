@@ -520,7 +520,7 @@ func (a *app) resumeBody(m locales.Messages, iconStyle, contentStyle style.Attr)
 	}
 }
 
-// rewindButton returns to the original place from the top bar during a look-back.
+// rewindButton returns to the original place from the top edge during a look-back.
 func (a *app) rewindButton(m locales.Messages) {
 	r := a.reader
 	ui.DynamicOn(live(func() rewind.Spot {

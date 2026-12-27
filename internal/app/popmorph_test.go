@@ -434,7 +434,7 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	if !ok {
 		t.Fatal("Could not find the Reader settings button")
 	}
-	gapX, gapY := int(chBtn.X+chBtn.W/2), int(chBtn.Y+chBtn.H+6)
+	gapX, gapY := int(chBtn.X+chBtn.W/2), int(chBtn.Y-12) // Between the dock, whose padding is 8, and the menu 8 above it.
 	aboveX, aboveY := int(setBtn.X+setBtn.W/2), int(setBtn.Y-10)
 	if aboveY < 0 {
 		t.Fatalf("The test point above the settings button is out of bounds: btn=%v", setBtn)
@@ -442,7 +442,7 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	setBtnSample := image.Pt(int(setBtn.X+6), int(setBtn.Y+setBtn.H/2))
 	closedImg := shaderStepClipped(t, h.tt, 0, samplePointClips(image.Pt(gapX, gapY), image.Pt(aboveX, aboveY), setBtnSample)...)
 
-	// The chapter menu slides along the bar with no liquid bridge in the gap below it, keeping the button clear.
+	// The chapter menu slides along the bar with no liquid bridge in the gap above it, keeping the button clear.
 	h.click(zh.ReaderChapters())
 	midCh := shaderStepClipped(t, h.tt, 48*time.Millisecond, samplePointClips(image.Pt(gapX, gapY))...)
 	r := h.a.reader
@@ -452,11 +452,11 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	if r.chMotion.lastFrame.Drop != (ui.Rect{}) || r.chMotion.lastFrame.Merge != 0 {
 		t.Fatalf("Sliding in the chapter menu should not show a droplet or liquid bridge: drop=%v merge=%v", r.chMotion.lastFrame.Drop, r.chMotion.lastFrame.Merge)
 	}
-	if r.chMotion.lastFrame.ContentZoom <= 0.95 || r.chMotion.lastFrame.ContentZoom >= 1.0 || r.chMotion.lastFrame.ContentDY >= 0 {
+	if r.chMotion.lastFrame.ContentZoom <= 0.95 || r.chMotion.lastFrame.ContentZoom >= 1.0 || r.chMotion.lastFrame.ContentDY <= 0 {
 		t.Fatalf("Unexpected slide-in transform for the chapter menu at 48 ms: zoom=%v dy=%v", r.chMotion.lastFrame.ContentZoom, r.chMotion.lastFrame.ContentDY)
 	}
 	if gap := colorGap(midCh.RGBAAt(gapX, gapY), closedImg.RGBAAt(gapX, gapY)); gap > 3 {
-		t.Errorf("The gap below the top bar should remain clear of liquid bridges: closed=%v mid=%v", closedImg.RGBAAt(gapX, gapY), midCh.RGBAAt(gapX, gapY))
+		t.Errorf("The gap above the dock should remain clear of liquid bridges: closed=%v mid=%v", closedImg.RGBAAt(gapX, gapY), midCh.RGBAAt(gapX, gapY))
 	}
 
 	settledCh := shaderStepClipped(t, h.tt, 400*time.Millisecond, chBtn)

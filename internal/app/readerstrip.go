@@ -215,7 +215,7 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 				ui.Box().Style(style.Height(1), style.Grow(1), style.Background(hair))
 			})
 		}
-		// Reserve the bottom bar's wake area below the end block so reaching for its buttons does not bring the bar up over them.
+		// Reserve the dock's wake area below the end block so reaching for its buttons does not bring the dock up over them.
 		block := func(pill func(), below func()) {
 			col := ui.Column().Style(style.Align(style.Center), style.Gap(8), style.Padding(0, 0, barWake, 0), width)
 			r.edgeControls(at, col)
