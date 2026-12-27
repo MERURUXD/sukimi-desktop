@@ -922,3 +922,341 @@ func TestTwoUpForwardSpreadAsyncWideControls(t *testing.T) {
 		}
 	})
 }
+
+// TestTwoUpStitchAsyncPrevJoinPrependKeepsLastPage verifies that turning backward across a
+// chapter boundary via joinPrepend keeps r.pinEnd until the same-chapter preceding page
+// finishes seam evaluation, so an asynchronously detected seam (2, 3) re-anchors on the
+// chapter's last page [4] instead of dropping it or corrupting r.pin.
+func TestTwoUpStitchAsyncPrevJoinPrependKeepsLastPage(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 2, 2, 5
+	h.a.cfg.Reading = "rtl"
+	h.a.cfg.ReaderDouble = true
+	h.a.cfg.ReaderOffset = "on"
+	h.a.cfg.ReaderStitch = true
+
+	const halfW, pageH = 160, 240
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+	ch1 := apitest.ChapterID(2, 1)
+	ch2 := apitest.ChapterID(2, 2)
+
+	releaseP2 := make(chan struct{})
+	var onceP2 sync.Once
+	unlockP2 := func() { onceP2.Do(func() { close(releaseP2) }) }
+	defer unlockP2()
+
+	h.fake.PageImage = func(ch, n int) []byte {
+		if ch == ch1 {
+			switch n {
+			case 2:
+				<-releaseP2
+				return s1
+			case 3:
+				return s2
+			}
+		}
+		return syntheticDistinctPagePNG(t, halfW, pageH, ch*10+n+1)
+	}
+
+	h.connect()
+	zh := locales.In("zh-Hans")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+	h.until("chapter 2 opened at P0", func() bool {
+		return h.a.screen == screenReader && h.tt.HasText("1 / 5")
+	})
+
+	h.a.turn(-1)
+	h.until("chapter 1 prepended and [3 4] decoded", func() bool {
+		r := h.a.reader
+		return r != nil && r.here().id == ch1 && len(r.pages) == 10 &&
+			r.pages[3].image != nil && r.pages[4].image != nil
+	})
+	h.tt.Frame()
+
+	r := h.a.reader
+	if got := r.spread(); !slices.Equal(got, []int{3, 4}) {
+		t.Fatalf("provisional spread before P2 decode = %v, want [3 4]", got)
+	}
+	if !r.pinEnd {
+		t.Errorf("r.pinEnd cleared prematurely before preceding page P2 decoded")
+	}
+
+	unlockP2()
+	h.until("P2 decoded and seam (2, 3) detected", func() bool {
+		return r.pages[2].orig != 0 && r.stitchedAt(2)
+	})
+	h.tt.Frame()
+
+	if got := r.spread(); !slices.Equal(got, []int{4}) {
+		t.Errorf("spread after async prev stitch = %v, want [4]", got)
+	}
+	if !slices.Equal(r.pin, []int{4}) {
+		t.Errorf("r.pin after async prev stitch = %v, want [4]", r.pin)
+	}
+	if r.index != 4 {
+		t.Errorf("r.index after async prev stitch = %d, want 4", r.index)
+	}
+	if r.seek != 5 {
+		t.Errorf("r.seek after async prev stitch = %v, want 5", r.seek)
+	}
+	if r.pinEnd {
+		t.Errorf("r.pinEnd after repin = true, want false")
+	}
+
+	// Turning forward must return directly to chapter 2 page 0, and turning back must land symmetrically on [4].
+	h.a.turn(1)
+	h.until("returned to chapter 2 P0", func() bool {
+		return r.here().id == ch2 && r.pages[r.index].num == 0
+	})
+	h.a.turn(-1)
+	h.until("turned back to chapter 1 last page", func() bool {
+		return r.here().id == ch1
+	})
+	if got := r.spread(); !slices.Equal(got, []int{4}) || !slices.Equal(r.pin, []int{4}) || r.index != 4 || r.seek != 5 {
+		t.Errorf("loaded turn(-1) landed on (spread=%v, pin=%v, index=%d, seek=%v), want ([4], [4], 4, 5)",
+			got, r.pin, r.index, r.seek)
+	}
+}
+
+// TestTwoUpStitchAsyncPrevJumpRepinsAndToasts verifies that jumping onto a spread [3, 4]
+// whose preceding page P2 later decodes and forms stitched spread (2, 3) repins to [2, 3],
+// syncs r.index and r.seek, and shows the merged stitch toast.
+func TestTwoUpStitchAsyncPrevJumpRepinsAndToasts(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 6
+	h.a.cfg.Reading = "rtl"
+	h.a.cfg.ReaderDouble = true
+	h.a.cfg.ReaderOffset = "on"
+	h.a.cfg.ReaderStitch = true
+
+	const halfW, pageH = 160, 240
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+
+	releaseP2 := make(chan struct{})
+	var onceP2 sync.Once
+	unlockP2 := func() { onceP2.Do(func() { close(releaseP2) }) }
+	defer unlockP2()
+
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			<-releaseP2
+			return s1
+		case 3:
+			return s2
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话")
+	h.until("chapter 1 opened", func() bool {
+		r := h.a.reader
+		return h.a.screen == screenReader && r != nil && len(r.pages) == 6
+	})
+
+	h.a.show(3)
+	r := h.a.reader
+	h.until("jumped spread [3 4] decoded", func() bool {
+		return r.pages[3].image != nil && r.pages[4].image != nil
+	})
+	h.tt.Frame()
+
+	if got := r.spread(); !slices.Equal(got, []int{3, 4}) || !slices.Equal(r.pin, []int{3, 4}) {
+		t.Fatalf("initial jumped spread=%v pin=%v, want [3 4] [3 4]", got, r.pin)
+	}
+
+	unlockP2()
+	h.until("P2 decoded and seam (2, 3) detected", func() bool {
+		return r.pages[2].orig != 0 && r.stitchedAt(2)
+	})
+	h.tt.Frame()
+
+	if got := r.spread(); !slices.Equal(got, []int{2, 3}) {
+		t.Errorf("spread after async prev stitch = %v, want [2 3]", got)
+	}
+	if !slices.Equal(r.pin, []int{2, 3}) {
+		t.Errorf("r.pin after async prev stitch = %v, want [2 3]", r.pin)
+	}
+	if r.index != 2 {
+		t.Errorf("r.index after async prev stitch = %d, want 2", r.index)
+	}
+	if r.seek != 3 {
+		t.Errorf("r.seek after async prev stitch = %v, want 3", r.seek)
+	}
+	if r.stitchToast.kind != stitchToastMerged {
+		t.Errorf("r.stitchToast.kind = %v, want stitchToastMerged (%v)", r.stitchToast.kind, stitchToastMerged)
+	}
+}
+
+// TestTwoUpStitchAsyncPrevBoundaries covers edge cases for spreadFromStitched, failed
+// preceding-page loads, chapter-start pinEnd clearing, and reconcileStitchedSpread.
+func TestTwoUpStitchAsyncPrevBoundaries(t *testing.T) {
+	t.Run("spreadFromStitched respects stitch(i-1)", func(t *testing.T) {
+		ps := make([]page, 5)
+		for i := range ps {
+			ps[i] = page{step: 0, num: i, orig: 0.7}
+		}
+		stitch := func(i int) bool { return i == 2 }
+		if got := spreadFromStitched(ps, true, true, stitch, 3); !slices.Equal(got, []int{2, 3}) {
+			t.Errorf("spreadFromStitched(i=3) = %v, want [2 3]", got)
+		}
+		// Also when i is the last page of the chapter and stitch(i-1) holds.
+		stitchLast := func(i int) bool { return i == 3 }
+		if got := spreadFromStitched(ps, true, true, stitchLast, 4); !slices.Equal(got, []int{3, 4}) {
+			t.Errorf("spreadFromStitched(i=4, last page) = %v, want [3 4]", got)
+		}
+	})
+
+	t.Run("failed preceding page clears pinEnd", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 2, 2, 5
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderOffset = "on"
+		h.a.cfg.ReaderStitch = true
+
+		const halfW, pageH = 160, 240
+		ch1 := apitest.ChapterID(2, 1)
+
+		releaseP2 := make(chan struct{})
+		var onceP2 sync.Once
+		unlockP2 := func() { onceP2.Do(func() { close(releaseP2) }) }
+		defer unlockP2()
+
+		h.fake.PageImage = func(ch, n int) []byte {
+			if ch == ch1 && n == 2 {
+				<-releaseP2
+				return []byte("not-a-valid-image")
+			}
+			return syntheticDistinctPagePNG(t, halfW, pageH, ch*10+n+1)
+		}
+
+		h.connect()
+		zh := locales.In("zh-Hans")
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+		h.until("chapter 2 opened at P0", func() bool {
+			return h.a.screen == screenReader && h.tt.HasText("1 / 5")
+		})
+
+		h.a.turn(-1)
+		h.until("chapter 1 prepended and [3 4] decoded", func() bool {
+			r := h.a.reader
+			return r != nil && r.here().id == ch1 && len(r.pages) == 10 &&
+				r.pages[3].image != nil && r.pages[4].image != nil
+		})
+		r := h.a.reader
+		if !r.pinEnd {
+			t.Fatalf("expected r.pinEnd=true while P2 is still loading")
+		}
+
+		unlockP2()
+		h.until("P2 failed to decode", func() bool {
+			return r.pages[2].err != nil
+		})
+		h.tt.Frame()
+
+		if r.pinEnd {
+			t.Errorf("r.pinEnd remained true after preceding page P2 failed to decode")
+		}
+		if got := r.spread(); !slices.Equal(got, []int{3, 4}) || !slices.Equal(r.pin, []int{3, 4}) {
+			t.Errorf("spread=%v pin=%v after P2 failure, want [3 4] [3 4]", got, r.pin)
+		}
+	})
+
+	t.Run("chapter-start joinPrepend clears pinEnd without waiting", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 2, 2, 2
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderOffset = "off"
+		h.a.cfg.ReaderStitch = true
+
+		const halfW, pageH = 160, 240
+		ch1 := apitest.ChapterID(2, 1)
+		ch2 := apitest.ChapterID(2, 2)
+		h.fake.PageImage = func(ch, n int) []byte {
+			return syntheticDistinctPagePNG(t, halfW, pageH, ch*10+n+1)
+		}
+
+		h.connect()
+		zh := locales.In("zh-Hans")
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+		h.until("chapter 2 opened at P0", func() bool {
+			r := h.a.reader
+			return h.a.screen == screenReader && r != nil && r.here().id == ch2 && len(r.pages) == 2
+		})
+
+		h.a.turn(-1)
+		h.until("chapter 1 prepended and [0 1] decoded", func() bool {
+			r := h.a.reader
+			return r != nil && r.here().id == ch1 && len(r.pages) == 4 &&
+				r.pages[0].image != nil && r.pages[1].image != nil
+		})
+		h.tt.Frame()
+
+		r := h.a.reader
+		if r.pinEnd {
+			t.Errorf("r.pinEnd = true for 2-page chapter starting at page 0, want false")
+		}
+		if got := r.spread(); !slices.Equal(got, []int{0, 1}) || !slices.Equal(r.pin, []int{0, 1}) {
+			t.Errorf("spread=%v pin=%v, want [0 1] [0 1]", got, r.pin)
+		}
+	})
+
+	t.Run("reconcileStitchedSpread respects pinEnd and syncs index/seek", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 5
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderOffset = "on"
+		h.a.cfg.ReaderStitch = true
+
+		const halfW, pageH = 160, 240
+		s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+		h.fake.PageImage = func(_, n int) []byte {
+			switch n {
+			case 2:
+				return s1
+			case 3:
+				return s2
+			default:
+				return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+			}
+		}
+
+		h.connect()
+		h.openReader("虚构作品 1", "第 1 话")
+		h.until("seam (2, 3) detected", func() bool {
+			r := h.a.reader
+			return h.a.screen == screenReader && r != nil && len(r.pages) == 5 && r.stitchedAt(2)
+		})
+
+		r := h.a.reader
+		// Simulate a provisional joinPrepend pin [3, 4] with pinEnd=true right when lazy edge extraction reconciles.
+		r.index = 3
+		r.pin = []int{3, 4}
+		r.pinEnd = true
+		r.seek = 4
+		r.turned = false
+
+		h.a.reconcileStitchedSpread()
+
+		if got := r.spread(); !slices.Equal(got, []int{4}) {
+			t.Errorf("spread after reconcileStitchedSpread = %v, want [4]", got)
+		}
+		if !slices.Equal(r.pin, []int{4}) {
+			t.Errorf("r.pin after reconcileStitchedSpread = %v, want [4]", r.pin)
+		}
+		if r.index != 4 {
+			t.Errorf("r.index after reconcileStitchedSpread = %d, want 4", r.index)
+		}
+		if r.seek != 5 {
+			t.Errorf("r.seek after reconcileStitchedSpread = %v, want 5", r.seek)
+		}
+		if r.pinEnd {
+			t.Errorf("r.pinEnd after reconcileStitchedSpread = true, want false")
+		}
+	})
+}

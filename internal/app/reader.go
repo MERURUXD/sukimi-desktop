@@ -1154,6 +1154,11 @@ func (a *app) loadPage(i int, look pageLook) {
 				}
 				first, last := r.shownRange()
 				p.errFetch, p.errShown = !processing, k >= first && k <= last
+				if r.double() && r.pinEnd {
+					if sp := r.spread(); slices.Equal(r.pin, sp) && r.canClearPinEnd(sp) {
+						r.pinEnd = false
+					}
+				}
 				a.loadPages()
 				return
 			}
@@ -1162,31 +1167,7 @@ func (a *app) loadPage(i int, look pageLook) {
 				p.edges = edges
 				r.updateSeamsAround(k)
 			}
-			if r.double() {
-				prevPin := slices.Clone(r.pin)
-				sp := r.spread()
-				if !slices.Equal(r.pin, sp) {
-					if r.pinEnd && len(r.pin) > 1 {
-						if last := r.pin[len(r.pin)-1]; last < len(r.pages) {
-							r.index, r.pin = last, nil
-							sp = r.spread()
-							r.index = sp[0]
-							r.seek = float64(r.pages[r.index].num + 1)
-							if !r.turned {
-								r.openedPage = r.pages[r.index].num
-							}
-						}
-					} else if len(r.pin) > 1 && r.index >= 0 && r.index < len(r.pages) {
-						// Keep a forward-anchored spread at r.index instead of adopting a global chapterSpreads pair that could pull an earlier page back on screen.
-						sp = spreadFromStitched(r.pages, true, r.cfg.offsetFirst(), r.stitchFn(), r.index)
-					}
-					r.pin = slices.Clone(sp)
-					r.pinEnd = false
-					a.maybeToastStitchRepin(prevPin, sp)
-				} else if r.pinEnd && !slices.ContainsFunc(sp, func(i int) bool { return r.pages[i].orig == 0 }) {
-					r.pinEnd = false
-				}
-			}
+			a.syncPinnedSpread()
 			if keep {
 				p.data = data
 			}
@@ -1203,6 +1184,69 @@ func (a *app) loadPage(i int, look pageLook) {
 			a.trackProgress(false) // Once dimensions are known, reassess whether the two-up spread includes the last page.
 		}
 	})
+}
+
+// canClearPinEnd reports whether a provisional joinPrepend spread has enough decoded
+// dimensions and same-chapter preceding seam information to release its last-page anchor.
+func (r *reader) canClearPinEnd(sp []int) bool {
+	if len(sp) == 0 || slices.ContainsFunc(sp, func(i int) bool { return r.pages[i].orig == 0 }) {
+		return false
+	}
+	if !r.stitching() {
+		return true
+	}
+	prev := sp[0] - 1
+	if prev < 0 || r.pages[prev].step != r.pages[sp[0]].step {
+		return true
+	}
+	p := r.pages[prev]
+	if p.err != nil {
+		return true
+	}
+	if _, ok := r.seamResult(prev); ok {
+		return true
+	}
+	return p.orig != 0 && p.edges != nil
+}
+
+// syncPinnedSpread reconciles a pinned two-up spread after page dimensions or seams arrive,
+// returning true if the pinned spread changed.
+func (a *app) syncPinnedSpread() bool {
+	r := a.reader
+	if !r.double() {
+		return false
+	}
+	prevIndex := r.index
+	prevPin := slices.Clone(r.pin)
+	sp := r.spread()
+	if !slices.Equal(r.pin, sp) {
+		if r.pinEnd && len(r.pin) > 1 {
+			if last := r.pin[len(r.pin)-1]; last < len(r.pages) {
+				r.index, r.pin = last, nil
+				sp = r.spread()
+			}
+		} else if len(r.pin) > 1 && r.index >= 0 && r.index < len(r.pages) {
+			// Keep a forward-anchored spread at r.index instead of adopting a global chapterSpreads pair that could pull an earlier page back on screen.
+			sp = spreadFromStitched(r.pages, true, r.cfg.offsetFirst(), r.stitchFn(), r.index)
+		}
+		r.pin = slices.Clone(sp)
+		r.pinEnd = false
+		if len(sp) > 0 {
+			r.index = sp[0]
+			if r.index != prevIndex {
+				r.seek = float64(r.pages[r.index].num + 1)
+				if !r.turned {
+					r.openedPage = r.pages[r.index].num
+				}
+			}
+		}
+		a.maybeToastStitchRepin(prevPin, sp)
+		return true
+	}
+	if r.pinEnd && r.canClearPinEnd(sp) {
+		r.pinEnd = false
+	}
+	return false
 }
 
 func decodePage(data []byte) (*ui.Bitmap, error) {

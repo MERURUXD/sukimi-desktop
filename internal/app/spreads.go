@@ -18,7 +18,13 @@ func spreadFrom(ps []page, double, offset bool, i int) []int {
 }
 
 func spreadFromStitched(ps []page, double, offset bool, stitch func(int) bool, i int) []int {
-	if !double || i+1 >= len(ps) || ps[i+1].step != ps[i].step || pageWide(ps[i]) || pageWide(ps[i+1]) {
+	if !double {
+		return []int{i}
+	}
+	if stitch != nil && i > 0 && ps[i-1].step == ps[i].step && !pageWide(ps[i-1]) && !pageWide(ps[i]) && stitch(i-1) {
+		return []int{i - 1, i}
+	}
+	if i+1 >= len(ps) || ps[i+1].step != ps[i].step || pageWide(ps[i]) || pageWide(ps[i+1]) {
 		return []int{i}
 	}
 	if stitch != nil {
