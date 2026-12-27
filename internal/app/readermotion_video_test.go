@@ -14,7 +14,7 @@ import (
 
 // Export 60 fps videos of opening and closing the reader, in full and turned back on the way. Fictional data only:
 //
-//	SUKIMI_READER_VIDEO=/tmp/reader go test ./internal/app -run '^TestReaderMotionVideo$'
+//	SUKIMI_READER_VIDEO=/tmp/reader go run ./internal/tools/record -run '^TestReaderMotionVideo$'
 func TestReaderMotionVideo(t *testing.T) {
 	dir := os.Getenv("SUKIMI_READER_VIDEO")
 	if dir == "" {

@@ -1,0 +1,38 @@
+package ui
+
+import (
+	"github.com/egoist/mygo/internal/gpu/d3d11"
+	"github.com/egoist/mygo/internal/scene"
+)
+
+type sukimiD3D struct {
+	f    *d3d11.Frames
+	w, h int
+}
+
+func newSukimiGPU() (sukimiGPU, error) { return &sukimiD3D{}, nil }
+
+func (g *sukimiD3D) name() string { return "Direct3D 11 (" + g.f.Name() + ")" }
+
+func (g *sukimiD3D) draw(s *scene.Scene) ([]byte, error) {
+	if g.f == nil || g.w != s.Width || g.h != s.Height {
+		g.release()
+		f, err := d3d11.NewFrames(s.Width, s.Height)
+		if err != nil {
+			return nil, err
+		}
+		g.f, g.w, g.h = f, s.Width, s.Height
+	}
+	if err := g.f.Draw(s); err != nil {
+		return nil, err
+	}
+	pix := make([]byte, 4*g.w*g.h)
+	return pix, g.f.Read(pix, g.w, g.h)
+}
+
+func (g *sukimiD3D) release() {
+	if g.f != nil {
+		g.f.Release()
+		g.f = nil
+	}
+}

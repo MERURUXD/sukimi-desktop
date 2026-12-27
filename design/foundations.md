@@ -84,4 +84,4 @@
 
 按改动选择场景。复用 [TestKitTokenContrast](../internal/app/kit_test.go) 检查指定色对，实际玻璃背景和封面上的文字另验。浮层参考 [TestMenuSurvivesEarlierOneClosing](../internal/app/overlayidentity_test.go)。离屏结果与原生窗口验证分别报告。
 
-改可见动效须用虚构数据录制最终实现。优先用 MyGo Tester 驱动并逐帧导出 MP4，正常速度展示触发前、过渡和落定，双向动效录两个方向。检查成片，交付时附视频并注明离屏或原生录制，视频放仓库外。
+改可见动效须用虚构数据录制最终实现。优先用 MyGo Tester 驱动并逐帧导出 MP4。macOS 和 Windows 上用 `go run ./internal/tools/record -run 测试名` 录制，由 GPU 绘制真实玻璃，画面断言仍用 `testall`。正常速度展示触发前、过渡和落定，双向动效录两个方向。检查成片，交付时附视频并注明离屏或原生录制，视频放仓库外。
