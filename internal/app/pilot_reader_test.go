@@ -215,6 +215,12 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	// Background swatches are under Display; the prefetch stepper is under Controls.
 	tt.Click(m.ReaderTabPicture())
 	tt.Advance(kitSpringSettle.Duration)
+	// The swatches are below the fold.
+	panel, _ := tt.Find(m.ReaderEnhance())
+	for range 6 {
+		tt.Wheel(ui.Point{X: panel.X, Y: panel.Y + panel.H/2}, 0, 120, false, 0)
+		tt.Frame()
+	}
 	tt.Click(m.ReaderBackgroundSwatch(m.ReaderBackgroundBlack()))
 	tt.Frame()
 	if a.rc().readerBg() != "black" {
@@ -253,7 +259,7 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	}
 
 	// 5. Switch to long-strip mode and check rendering, wheel scrolling, and Ctrl/Cmd+wheel width changes.
-	tt.Click(m.ReaderStrip())
+	tt.Key(0, ui.KeyM)
 	until("long-strip mode takes effect", func() bool {
 		return a.reader.mode == "strip"
 	})
@@ -270,18 +276,18 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 		t.Fatalf("Strip list did not scroll down: y=%v", a.reader.list.state().Y())
 	}
 
-	// 6. The toolbar hides when idle and reappears when the pointer reaches the top edge.
+	// 6. The dock hides when idle and reappears when the pointer reaches the bottom edge.
 	tt.MoveTo(ui.Point{X: 600, Y: 400})
 	tt.Frame()
 	tt.Advance(barIdle + 100*time.Millisecond)
 	tt.Frame()
 	if _, ok := tt.Find(m.ReaderSettings()); ok {
-		t.Fatal("Toolbar did not hide after barIdle elapsed")
+		t.Fatal("Dock did not hide after barIdle elapsed")
 	}
-	tt.MoveTo(ui.Point{X: 600, Y: 20})
+	tt.MoveTo(ui.Point{X: 600, Y: a.reader.viewH - 20})
 	tt.Frame()
 	if _, ok := tt.Find(m.ReaderSettings()); !ok {
-		t.Fatal("Moving the pointer to the top edge did not reveal the toolbar")
+		t.Fatal("Moving the pointer to the bottom edge did not reveal the dock")
 	}
 
 	pilotReports(t, tt)

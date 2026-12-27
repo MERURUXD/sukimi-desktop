@@ -1549,14 +1549,15 @@ func joinCacheWorkers(t *testing.T, h *harness, gates ...*ioGate) {
 	})
 }
 
-// useCacheRoot puts the cache in dir and registers a cleanup to join the background usage count and the cover workers before deleting dir.
-// It also runs before restoring the earlier stat hook. Neither is in cacheJobs; only this helper and stopApp wait for them.
+// useCacheRoot puts the cache in dir and registers a cleanup to join the background usage count, cover workers and page loads before deleting dir.
+// It also runs before restoring the earlier stat hook. None of them is in cacheJobs; only this helper and stopApp wait for them.
 func (h *harness) useCacheRoot(dir string) {
 	h.a.cacheRoot = dir
 	h.t.Cleanup(func() {
 		h.a.upscale.cacheScans.Wait()
 		h.a.stop() // Cover workers run until the session ends.
 		h.a.coverWork.Wait()
+		h.a.pageWork.Wait()
 	})
 }
 

@@ -204,8 +204,8 @@ func (a *app) pageSource(p page) func() ([]byte, error) {
 	}
 }
 
-// readerReportMessage posts the background result in the top bar and wakes it if the page menu was used with the bar hidden.
-// The bar can hide normally afterward; discard the result if the reader has changed.
+// readerReportMessage posts the background result beside the back button and wakes the controls if the page menu was used while they were hidden.
+// They can hide normally afterward; discard the result if the reader has changed.
 func (a *app) readerReportMessage(r *reader, msg actionMessage) func() {
 	return func() {
 		if a.reader == r {

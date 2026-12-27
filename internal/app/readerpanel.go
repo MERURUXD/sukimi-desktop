@@ -13,7 +13,10 @@ import (
 
 const (
 	readerPanelW = 320
-	swatchD      = 34
+	readerPanelH = 590 // Fits the Reading tab with two-page options; longer tabs scroll.
+	// What the smallest window leaves above the dock.
+	readerPanelMinH = 390
+	swatchD         = 34
 )
 
 // The reader's settings popup uses the same preferences as Reader Settings. Separate Reading, Image, and Controls into tabs instead of one long scroll.
@@ -28,14 +31,18 @@ func (a *app) readerSettingsBodyWithFocus(focusEnd *func(last bool) ui.Element) 
 		tabLast  func() ui.Element
 		footLast func() ui.Element
 	)
-	ui.Column().Style(style.Padding(panelPad-1), style.Gap(8)).Children(func() {
+	ui.Column().Style(
+		style.Padding(panelPad-1), style.Gap(8),
+		// The panel stands on the dock, so a changing height would move the tabs and the pressed control away from the pointer.
+		// Keep one height, short of the window's top edge; the tab body takes what the footer leaves.
+		style.Height(live(func() float32 { return min(readerPanelH, max(readerPanelMinH, r.viewH-dockFloor-8-edge)) })),
+	).Children(func() {
 		firstEl = a.readerPanelHead()
 		a.readerScopeBar()
 		capsuleTabsWith(&a.readerTab, capsuleTabsOpts{Size: sizeSM, Fill: true}, m.ReaderTabReading(), m.ReaderTabPicture(), m.ReaderTabControls()).
 			Label(m.ReaderSettingsTabs()).Style(style.Margin(0, 0, 2, 0))
 		ui.ScrollView().Style(
-			style.MaxHeight(live(func() float32 { return max(160, r.viewH-340) })), barLane(0, panelPad-1),
-			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: kitSpringSettle.Duration, Ease: kitEaseOut}, Height: true}),
+			style.Grow(1), style.MinHeight(0), barLane(0, panelPad-1),
 		).Children(func() {
 			ui.DynamicOn(live(func() int { return a.readerTab }), func(tab int) {
 				ui.Column().Style(style.Gap(10)).Children(func() {
@@ -113,32 +120,29 @@ func (a *app) readerPanelHead() ui.Element {
 	return peekBtn
 }
 
-// Reading controls page layout, plus mode and direction if the top bar is hidden, per-work settings, and chapter bookmarks.
+// Reading controls mode and direction, page layout, per-work settings, and chapter bookmarks.
 func (a *app) readerReadingTab() func() ui.Element {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	// Values and the controls they reveal follow the scope being edited.
 	shown := func() layout { return a.pc().layout() }
 	var gapLast, fitLast func() ui.Element
-	ui.Show(live(func() bool { return r.topNarrow }), func() {
-		// Put the hidden top-bar toggles here when the top bar is collapsed.
-		modes := []option{{"paged", m.ReaderPaged()}, {"strip", m.ReaderStrip()}}
-		a.prefPick([]string{"strip"}, "reader-mode", m.SettingsReadingMode(), func() []option { return modes }, live(func() string {
-			if shown().mode == "strip" {
-				return "strip"
-			}
-			return "paged"
-		}), func(v string) {
-			if v == "strip" {
-				a.setMode("strip")
-			} else {
-				a.setMode(shown().dir)
-			}
-		})
-		ui.Show(live(func() bool { return shown().mode != "strip" }), func() {
-			dirs := readerDirectionOptions(m)
-			a.prefPick([]string{"dir"}, "reader-direction", m.ReaderPageDirection(), func() []option { return dirs }, live(func() string { return shown().dir }), a.setMode)
-		})
+	modes := []option{{"paged", m.ReaderPaged()}, {"strip", m.ReaderStrip()}}
+	a.prefPick([]string{"strip"}, "reader-mode", m.SettingsReadingMode(), func() []option { return modes }, live(func() string {
+		if shown().mode == "strip" {
+			return "strip"
+		}
+		return "paged"
+	}), func(v string) {
+		if v == "strip" {
+			a.setMode("strip")
+		} else {
+			a.setMode(shown().dir)
+		}
+	})
+	ui.Show(live(func() bool { return shown().mode != "strip" }), func() {
+		dirs := readerDirectionOptions(m)
+		a.prefPick([]string{"dir"}, "reader-direction", m.ReaderPageDirection(), func() []option { return dirs }, live(func() string { return shown().dir }), a.setMode)
 	})
 	ui.Show(live(func() bool { return shown().mode == "strip" }), func() {
 		label := m.ReaderStripWidth()

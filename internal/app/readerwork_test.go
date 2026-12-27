@@ -680,7 +680,7 @@ func TestReaderShortcutsAndToolbarAlwaysTargetCurrentWork(t *testing.T) {
 		}
 	})
 
-	t.Run("combined_overrides_and_toolbar", func(t *testing.T) {
+	t.Run("combined_overrides_and_shortcuts", func(t *testing.T) {
 		h := readerHarness(t, "rtl", 2, row2)
 		globalFit := h.a.cfg.ReaderFit
 		act(func() {
@@ -690,28 +690,28 @@ func TestReaderShortcutsAndToolbarAlwaysTargetCurrentWork(t *testing.T) {
 			h.a.readerScope = scopeGlobal
 		})()
 
-		h.click(zh.ReaderPaged())
+		h.tt.Key(0, ui.KeyM)
 		h.tt.Frame()
 		if h.a.reader.mode != "ltr" || h.a.cfg.Reading != "rtl" {
-			t.Fatalf("Toolbar paged should restore work ltr without changing global: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
+			t.Fatalf("M should restore work ltr without changing global: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
 		}
 
-		h.click(zh.ReaderPageDirection())
+		h.tt.Key(0, ui.KeyD)
 		h.tt.Frame()
 		if h.a.reader.mode != "rtl" || h.a.reader.dir != "rtl" || h.a.cfg.Reading != "rtl" {
-			t.Fatalf("Toolbar direction should flip work to rtl without changing global: mode=%q dir=%q global=%q", h.a.reader.mode, h.a.reader.dir, h.a.cfg.Reading)
+			t.Fatalf("D should flip work to rtl without changing global: mode=%q dir=%q global=%q", h.a.reader.mode, h.a.reader.dir, h.a.cfg.Reading)
 		}
 
-		h.click(zh.ReaderPageDirection())
+		h.tt.Key(0, ui.KeyD)
 		h.tt.Frame()
 		if h.a.reader.mode != "ltr" || h.a.reader.dir != "ltr" || h.a.cfg.Reading != "rtl" {
-			t.Fatalf("Second toolbar direction should flip work back to ltr without changing global: mode=%q dir=%q global=%q", h.a.reader.mode, h.a.reader.dir, h.a.cfg.Reading)
+			t.Fatalf("Second D should flip work back to ltr without changing global: mode=%q dir=%q global=%q", h.a.reader.mode, h.a.reader.dir, h.a.cfg.Reading)
 		}
 
-		h.click(zh.ReaderStrip())
+		h.tt.Key(0, ui.KeyM)
 		h.tt.Frame()
 		if h.a.reader.mode != "strip" || h.a.cfg.Reading != "rtl" {
-			t.Fatalf("Toolbar strip should switch work to strip without changing global: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
+			t.Fatalf("M should switch work to strip without changing global: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
 		}
 
 		h.tt.Key(0, ui.KeyM)
@@ -729,7 +729,7 @@ func TestReaderShortcutsAndToolbarAlwaysTargetCurrentWork(t *testing.T) {
 	})
 }
 
-// Without per-work preference storage (!canPerWork), shortcuts and toolbar buttons
+// Without per-work preference storage (!canPerWork), shortcuts
 // fall back cleanly to editing the global config.
 func TestReaderShortcutsFallbackGlobalWithoutPerWork(t *testing.T) {
 	h := readerHarness(t, "rtl", 2, row2)
@@ -756,16 +756,16 @@ func TestReaderShortcutsFallbackGlobalWithoutPerWork(t *testing.T) {
 		t.Fatalf("M without per-work store should update global Reading to strip: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
 	}
 
-	h.click(zh.ReaderPaged())
+	h.tt.Key(0, ui.KeyM)
 	h.tt.Frame()
 	if h.a.reader.mode != "ltr" || h.a.cfg.Reading != "ltr" {
-		t.Fatalf("Toolbar paged without per-work store should update global Reading to ltr: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
+		t.Fatalf("M back to paged without per-work store should update global Reading to ltr: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
 	}
 
-	h.click(zh.ReaderPageDirection())
+	h.tt.Key(0, ui.KeyD)
 	h.tt.Frame()
 	if h.a.reader.mode != "rtl" || h.a.cfg.Reading != "rtl" {
-		t.Fatalf("Toolbar direction without per-work store should update global Reading to rtl: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
+		t.Fatalf("D again without per-work store should update global Reading to rtl: mode=%q global=%q", h.a.reader.mode, h.a.cfg.Reading)
 	}
 }
 

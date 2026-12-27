@@ -58,6 +58,22 @@ func bridgeOnChange[T comparable](el ui.Element, p *T, sig *ui.Signal[T]) {
 	})
 }
 
+// latestView tells a view apart from the one it replaces. Keep it with the state that outlives both.
+// Rebuilding a view in place, as themeScope does, mounts the new one before cleaning up the old one, whose cleanup would
+// otherwise undo what the new one has just set up.
+type latestView int
+
+// onCleanup runs fn when the view being built goes away, unless a newer one has taken over by then.
+func (v *latestView) onCleanup(fn func()) {
+	*v++
+	mine := *v
+	ui.OnCleanup(func() {
+		if *v == mine {
+			fn()
+		}
+	})
+}
+
 // themeScope rebuilds body on appearance, accessibility preference, or Regular changes because text colors and effects are chosen during construction.
 // That rebuild discards element state such as scroll position.
 func themeScope(body func()) {

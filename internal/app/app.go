@@ -93,6 +93,7 @@ type app struct {
 	sidePeek       bool          // Open while the search field is in use, though folded.
 	sideHover      func(in bool) // The pointer over the sidebar, for peekToSearch.
 	sideTyping     func() bool   // The sidebar's search field has the focus.
+	sideSearch     latestView    // Owns the three above.
 	landing        string
 	pendingLink    *deepLink // A sukimi:// link received before entering the main screen.
 	mbOpen         bool      // While the menu panel is open, keep polling downloads at the active rate even if the window is in the background.
@@ -161,6 +162,7 @@ type app struct {
 	bmPendingDeletes     map[bmPendingDeleteKey]chan struct{}
 	bmMediaWork          sync.WaitGroup
 	coverWork            sync.WaitGroup // Cover workers of all sessions. A canceled one may still be writing to disk.
+	pageWork             sync.WaitGroup // Page loads of all sessions, for the same reason.
 	now                  time.Time
 	front                bool // The window is active and visible; reading sessions pause or resume on this signal.
 	reading              readingState

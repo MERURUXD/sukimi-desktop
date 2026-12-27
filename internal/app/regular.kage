@@ -104,9 +104,18 @@ func mirrorAt(p vec2, n vec2, depth float, own vec3) vec4 {
 	return vec4(sum.rgb/max(sum.a, 0.001), clamp(sum.a, 0.0, 1.0))
 }
 
-// finishEdge lights the edge of a small control. It runs over the tint, so selected and dyed glass keep the same rim.
+// finishEdge lights the edge of a small control or the sidebar. It runs over the tint, so selected and dyed glass keep the same rim.
 func finishEdge(c vec3, p vec2, n vec2, depth float, size float) vec3 {
 	k := 1.0 - smoothstep(64.0, 88.0, size)
+	if State.z > 0.5 {
+		// The open sidebar keeps a softer rim than its rail. The light theme needs more of it: the shoulder light that
+		// wide panels have there would cancel a fainter hairline along the top.
+		open := 0.5
+		if Light {
+			open = 0.7
+		}
+		k = mix(open, 1.0, k)
+	}
 	if k <= 0.0 || Edge.x <= 0.0 {
 		return c
 	}
