@@ -131,7 +131,7 @@ func TestPickBookmarks(t *testing.T) {
 		t.Error("Esc did not end picking")
 	}
 	b.startPicking(first)
-	b.click(zh.HistoryTabReading())
+	b.showReading()
 	b.settle()
 	b.click(zh.HistoryTabBookmarks())
 	if b.settle(); h.marks.pick != nil {

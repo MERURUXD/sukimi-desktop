@@ -33,7 +33,6 @@ type history struct {
 	err         catalogError
 	errNext     bool
 	gen         int
-	seg         int
 	query       string
 	list        legacyListState
 	lines       []feedLine
@@ -51,7 +50,7 @@ type history struct {
 }
 
 type historyBuild struct {
-	rev, seg int
+	rev      int
 	marksRev int
 	query    string
 	today    string
@@ -153,10 +152,10 @@ func (h *history) buildWorks(now time.Time, marksRev int, representative func(in
 	q := strings.ToLower(strings.TrimSpace(h.query))
 	today := now.Format(time.DateOnly)
 	b := h.built
-	if b.today != "" && b.rev == h.rev && b.seg == h.seg && b.marksRev == marksRev && b.query == q && b.today == today {
+	if b.today != "" && b.rev == h.rev && b.marksRev == marksRev && b.query == q && b.today == today {
 		return b
 	}
-	b = historyBuild{rev: h.rev, seg: h.seg, marksRev: marksRev, query: q, today: today}
+	b = historyBuild{rev: h.rev, marksRev: marksRev, query: q, today: today}
 	// day == -1 means the newest entry for this work and day was filtered out, so do not count older chapters for it.
 	type at struct{ day, entry int }
 	seen := map[string]at{}
@@ -173,7 +172,7 @@ func (h *history) buildWorks(now time.Time, marksRev int, representative func(in
 			}
 			continue
 		}
-		if h.seg == 1 && r.done || q != "" && !strings.Contains(strings.ToLower(r.title), q) {
+		if q != "" && !strings.Contains(strings.ToLower(r.title), q) {
 			seen[key] = at{-1, -1}
 			continue
 		}
@@ -380,34 +379,6 @@ func (a *app) historyView() {
 						}
 						pageProblemAction(b.text, "", false, nil)
 					})
-					ui.DynamicOn(live(func() bool { return h.marks.on }), func(marks bool) {
-						if marks {
-							return // The head has their only control.
-						}
-						h.bar.run = 0
-						// Do not subscribe this effect to epoch. The tabs write back inside it; rebuilding on each touch would tear down the selection just made.
-						sel := h.seg
-						h.bar.inFlow(&h.list, "history-ctrl", func() {
-							capsuleTabs(&sel, m.CommonAll(), m.HistoryUnfinished()).Label(m.HistoryRange()).Style(style.NoShrink(true)).OnChange(func() {
-								if sel == h.seg {
-									return
-								}
-								h.seg = sel
-								h.bar.scrollTop(&h.list)
-								touch()
-							})
-							ui.Watch(live(func() int { return h.seg }), func(seg, _ int) {
-								if seg != sel {
-									sel = seg
-									touch()
-								}
-							})
-						}, func() {
-							in := searchReveal(&h.query, searchRevealOpts{Label: m.HistorySearch()}, nil)
-							in.Ref(&h.search)
-							h.bar.claimSearch(&h.list, in)
-						})
-					})
 				})
 			case 3:
 				type footState struct {
@@ -416,7 +387,6 @@ func (a *app) historyView() {
 					failed  loadErrKey
 					errNext bool
 					empty   bool
-					seg     int
 					query   string
 				}
 				ui.DynamicOn(live(func() footState {
@@ -428,7 +398,7 @@ func (a *app) historyView() {
 					case h.err != nil && (len(h.rows) == 0 || h.errNext):
 						return footState{failed: loadErrKey{true, h.err(locales.In(c.Locale()))}, errNext: h.errNext}
 					case a.buildHistory(h).shown == 0:
-						return footState{empty: true, seg: h.seg, query: strings.TrimSpace(h.query)}
+						return footState{empty: true, query: strings.TrimSpace(h.query)}
 					}
 					return footState{}
 				}), func(k footState) {
@@ -501,12 +471,9 @@ func (a *app) historyFoot(h *history, b historyBuild) {
 			}))
 		case b.shown == 0:
 			q := strings.TrimSpace(h.query)
-			title := m.HistoryUnfinishedEmpty()
-			switch {
-			case q != "":
+			title := m.HistoryEmpty()
+			if q != "" {
 				title = m.HistoryNoMatch(q)
-			case h.seg == 0:
-				title = m.HistoryEmpty()
 			}
 			emptyBlock(title, "").Style(style.Margin(32, 0, 0, 0))
 			ui.Show(live(func() bool { return strings.TrimSpace(h.query) != "" }), func() {
@@ -632,6 +599,13 @@ func (a *app) historyBar() {
 		return
 	}
 	a.floatIslandLive("history-island", live(func() bool { return h.bar.stuck(&h.list) }), func() {
+		m := locales.In(ui.Current().Locale())
+		// Outside the part that is remade with the page, whose menu would go before it has closed.
+		ui.Show(live(func() bool { return a.switchesBookmarks(h) }), func() {
+			a.islandChoiceButtonLive("history-contents", m.HistoryContents(),
+				func() string { return historyPageName(m, h.marks.on) },
+				func() []menuChoice { return a.historyPageChoices(m, h) })
+		})
 		ui.DynamicOn(live(func() bool { return h.marks.on }), func(marks bool) {
 			if marks {
 				a.bookmarkIsland(h)
@@ -645,24 +619,6 @@ func (a *app) historyBar() {
 func (a *app) historyIsland(h *history) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	labels := []string{m.CommonAll(), m.HistoryUnfinished()}
-	a.islandChoiceButtonLive("history-range", m.HistoryRange(),
-		func() string { return labels[min(max(h.seg, 0), len(labels)-1)] },
-		func() []menuChoice {
-			items := make([]menuChoice, len(labels))
-			for i, label := range labels {
-				i := i
-				items[i] = menuChoice{
-					label: label,
-					on:    h.seg == i,
-					do: func() {
-						h.seg = i
-						h.bar.scrollTop(&h.list)
-					},
-				}
-			}
-			return items
-		})
 	barIconLive(m.HistorySearch(), iconSearch, 15, func() bool { return h.query != "" }).OnClick(act(func() {
 		h.bar.toSearch(&h.list)
 	}))

@@ -1641,7 +1641,6 @@
   "historyEmpty": "暂无阅读记录",
   "historyEntryLabel": "{title}，{chapter}，{state}，{date} {time}。打开继续阅读",
   "historyFinished": "已读完",
-  "historyUnfinishedEmpty": "暂无未读完的作品",
   "historyHide": "从历史记录移除",
   "historyHiddenCount": "已隐藏 {count, plural, other {# 条}}",
   "historyHideFailed": "无法移除历史记录：{detail}",
@@ -1649,13 +1648,11 @@
   "historyLoadFailed": "历史载入失败：{detail}",
   "historyNoMatch": "没有找到「{query}」",
   "historyOpenTitle": "继续阅读《{title}》",
-  "historyRange": "范围",
   "historyReadMore": "这天还读了 {count, number, ::group-off} 话",
   "historyReadPage": "读到第 {page, number, ::group-off} 页",
   "historyReadProgress": "读到 {page, number, ::group-off} / {total, number, ::group-off} 页",
   "historySearch": "搜索漫画名",
   "historySeriesCount": "{count, number, ::group-off} 部",
-  "historyUnfinished": "未读完",
   "historyUserNotReady": "未取得当前账号，无法移除历史记录",
   "homeAddWidget": "添加小组件",
   "homeAddWidgetTitle": "添加「{title}」",
@@ -5869,9 +5866,8 @@
     }
   },
   "serverBackupRepairOtherPlugin": "所选文件是另一个扩展，已安装为 {id}",
-  "historyContents": "历史内容",
-  "historyTabReading": "阅读记录",
-  "historyTabBookmarks": "页书签",
+  "historyContents": "历史与书签",
+  "historyTabBookmarks": "书签",
   "galleryArrange": "排列方式",
   "galleryByTime": "按时间",
   "galleryByWork": "按作品",
@@ -5884,6 +5880,7 @@
   },
   "galleryPages": "{count, number, ::group-off} 页",
   "galleryNoDate": "没有添加日期",
+  "galleryEmpty": "暂无书签",
   "galleryEmptyHint": "阅读时按 B 可以添加",
   "@galleryLoadFailed": {
     "placeholders": {
@@ -5892,7 +5889,7 @@
       }
     }
   },
-  "galleryLoadFailed": "页书签载入失败：{detail}",
+  "galleryLoadFailed": "书签载入失败：{detail}",
   "@galleryRefreshFailed": {
     "placeholders": {
       "detail": {
@@ -5900,7 +5897,7 @@
       }
     }
   },
-  "galleryRefreshFailed": "页书签刷新失败，显示的是上次的内容：{detail}",
+  "galleryRefreshFailed": "书签刷新失败，显示的是上次的内容：{detail}",
   "gallerySourceUnavailable": "来源不可用",
   "galleryNoImage": "取不到这一页的图片",
   "@galleryItemLabel": {
@@ -5914,7 +5911,7 @@
     }
   },
   "galleryItemLabel": "{title}，{place}，查看大图",
-  "galleryZoomed": "页书签大图",
+  "galleryZoomed": "书签大图",
   "galleryReadHere": "从这里读",
   "@galleryRemovePage": {
     "placeholders": {

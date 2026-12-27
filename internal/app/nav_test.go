@@ -298,12 +298,10 @@ func TestOtherPagesFloatIsland(t *testing.T) {
 	h.tt.Wheel(ui.Point{X: 700, Y: 260}, 0, 400, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("History header sticks again", func() bool { return h.a.history.bar.stuck(&h.a.history.list) })
-	h.click(zh.HistoryRange())
-	h.until("scope menu", func() bool { return h.tt.HasText(zh.HistoryUnfinished()) })
-	h.click(zh.HistoryUnfinished())
+	h.click(zh.CommonBackToTop())
 	h.tt.Advance(time.Second)
-	if h.a.history.seg != 1 || h.a.history.bar.stuck(&h.a.history.list) {
-		t.Fatalf("After switching scope on the History floating bar: seg=%d stuck=%v", h.a.history.seg, h.a.history.bar.stuck(&h.a.history.list))
+	if h.a.history.bar.stuck(&h.a.history.list) {
+		t.Fatal("History bar stayed sticky after clicking Back to Top")
 	}
 
 	// In Browse and Source, scroll the controls out of view, then open Filters from the island and return to top.
