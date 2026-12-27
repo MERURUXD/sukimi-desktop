@@ -121,8 +121,8 @@ func TestReaderShrinksBackToTheRowBeingRead(t *testing.T) {
 	if m.face == nil {
 		t.Error("The collapse animation should capture the destination appearance for drawing inside the frame")
 	}
-	if _, face := m.shade(0); face != 1 {
-		t.Errorf("At the end of the collapse the entire frame should match the destination: %v", face)
+	if ground, page := m.shade(0); ground != 0 || page != 0 {
+		t.Errorf("At the end of the collapse only the destination should be left in the frame: ground %v, page %v", ground, page)
 	}
 	h.tt.Advance(flightDuration)
 	h.tt.Frame()
@@ -265,10 +265,12 @@ func TestReaderMotionInterrupted(t *testing.T) {
 	h.expanding()
 	h.tt.Advance(100 * time.Millisecond)
 	h.tt.Key(0, ui.KeyEscape)
-	if h.a.screen != screenMain || h.a.reader != nil || h.a.motion != nil {
-		t.Fatalf("Esc during expansion should return immediately: screen %v, transition %+v", h.a.screen, h.a.motion)
+	h.shrinking()
+	if h.a.reader != nil {
+		t.Fatal("Esc during expansion should leave the reader at once, however long the frame takes to fold")
 	}
-	h.until("detail page", func() bool { return h.tt.HasText("第 3 话") })
+	h.tt.Advance(flightDuration + 100*time.Millisecond)
+	h.until("detail page", func() bool { return h.a.motion == nil && h.tt.HasText("第 3 话") })
 
 	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.expanding()
@@ -281,6 +283,119 @@ func TestReaderMotionInterrupted(t *testing.T) {
 	h.expanding()
 	h.tt.Advance(flightDuration)
 	h.until("chapter 3", func() bool { return h.a.motion == nil && h.at("第 3 话", "1 / 3") })
+}
+
+// Closing on the way in turns the frame back from where it is, with the page as it shows there.
+func TestReaderMotionTurnsBackInPlace(t *testing.T) {
+	heavyTest(t)
+	h := motionHarness(t)
+	row := zh.DetailChapterRowProgress("第 1 话", zh.DetailRead())
+	h.click(row)
+	in := h.expanding()
+	h.tt.Advance(70 * time.Millisecond)
+	before, _, _, k := in.pose(testerNow(h.tt))
+	if k < 0.1 || k > 0.8 {
+		t.Fatalf("The entry should be under way: %v", k)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	out := h.shrinking()
+	from, _, _, fromK := out.pose(out.start)
+	if want, _, _, wantK := in.pose(out.start); !sameRect(from, want) || !approx32(fromK, wantK, 0.01) {
+		t.Errorf("The exit starts at %v (%v), but the entry had reached %v (%v)", from, fromK, want, wantK)
+	}
+	if from.W < before.W || from.W >= out.size.X {
+		t.Errorf("The exit starts at %v, not on the way in from %v", from, before)
+	}
+	if h.a.reader != nil {
+		t.Error("The reader should be closed while the frame folds")
+	}
+	last, seen := from.W, 0
+	for range 40 {
+		h.tt.Advance(time.Second / 60)
+		if h.a.motion != out {
+			break
+		}
+		r, _, _, _ := out.pose(testerNow(h.tt))
+		if r.W > last+0.01 {
+			t.Fatalf("The frame grew again on its way back: %v after %v", r.W, last)
+		}
+		last, seen = r.W, seen+1
+	}
+	if seen < 10 || h.a.motion != nil {
+		t.Errorf("The exit should run its course: %d frames, transition %v", seen, h.a.motion)
+	}
+	if !approx32(last, out.door.W, 4) {
+		t.Errorf("The frame ended %v wide, the row is %v", last, out.door.W)
+	}
+}
+
+// The page and the entry dissolve inside one opaque frame, in both directions.
+func TestReaderFrameStaysOpaque(t *testing.T) {
+	for _, exit := range []bool{false, true} {
+		m := &readerMotion{exit: exit, door: ui.Rect{X: 100, Y: 100, W: 300, H: 40}}
+		for k := float32(0.2); k <= 1; k += 0.1 {
+			if ground, _ := m.shade(k); ground != 1 {
+				t.Errorf("exit %v: the frame shows the main view through at %v: %v", exit, k, ground)
+			}
+		}
+		if _, page := m.shade(0); page != 0 {
+			t.Errorf("exit %v: the page covers the entry it leaves from: %v", exit, page)
+		}
+		if _, page := m.shade(1); page != 1 {
+			t.Errorf("exit %v: the open reader is %v opaque", exit, page)
+		}
+	}
+}
+
+func TestReaderMotionClosesWhileLoading(t *testing.T) {
+	heavyTest(t)
+	h := newHarness(t, "NONE", nil, "")
+	g := gateOps(t, h)
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	g.arm("ChapterPages")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	g.wait(t, "ChapterPages")
+	h.expanding()
+	h.tt.Advance(flightDuration)
+	h.until("loading reader", func() bool { return h.a.motion == nil && h.tt.HasText(zh.ReaderBack()) })
+	h.tt.Key(0, ui.KeyEscape)
+	g.release("ChapterPages") // Arrives while the exit is on its way.
+	h.shrinking()
+	h.tt.Advance(flightDuration + 100*time.Millisecond)
+	h.until("details", func() bool { return h.a.motion == nil && h.tt.HasText("第 3 话") })
+	if h.a.screen != screenMain || h.a.reader != nil || h.fake.Requests("SaveProgress") != 0 {
+		t.Fatalf("A late page list reopened the reader: screen %v, reader %v", h.a.screen, h.a.reader)
+	}
+}
+
+func TestReaderMotionFromHome(t *testing.T) {
+	heavyTest(t)
+	h := homeHarness(t)
+	h.onlyShelves()
+	h.connect()
+	h.until("Home", h.homeLoaded)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.tt.Frame()
+	r, ok := h.a.homePage.current()
+	if !ok {
+		t.Fatal("Home Continue Reading has no current work")
+	}
+	mg, next := h.a.homeManga(r), "other"
+	if r.Target.Next {
+		next = "next"
+	}
+	label := zh.HomeContinueAction(next, mg.title, r.Target.Chapter.Name)
+	button, ok := h.tt.AccessNamed(label)
+	if !ok {
+		t.Fatal("Continue Reading was missing")
+	}
+	h.click(label)
+	// The press deforms the button a little.
+	if m := h.expanding(); boxGap(rectBox(m.door), rectBox(button.Bounds)) > 1 {
+		t.Errorf("The reader grew out of %v, want the button at %v", m.door, button.Bounds)
+	}
 }
 
 // Set SUKIMI_UI_ARTIFACTS and run go test ./internal/app -run TestReaderMotionArtifacts.

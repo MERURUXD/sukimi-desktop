@@ -1,0 +1,61 @@
+package ui
+
+import (
+	"fmt"
+	"image"
+	"os"
+
+	"github.com/egoist/mygo/internal/scene"
+)
+
+// sukimiGPU draws scenes for Tester.Image, following one Tester at a time:
+// glyph atlases and canvases belong to a Tester.
+type sukimiGPU interface {
+	name() string
+	// draw returns the premultiplied BGRA rows of s.
+	draw(s *scene.Scene) ([]byte, error)
+	release()
+}
+
+var sukimiShots struct {
+	t    *Tester
+	gpu  sukimiGPU
+	told bool
+}
+
+// accelerated has Painter.Accelerated answer as in a window on a GPU.
+func (h *testHost) accelerated() bool { return true }
+
+// Image renders the last frame on the GPU.
+func (t *Tester) Image() *image.RGBA {
+	s := t.h.last
+	if s == nil || s.Width <= 0 || s.Height <= 0 {
+		return t.cpuImage()
+	}
+	r := &sukimiShots
+	if r.t != t {
+		if r.gpu != nil {
+			r.gpu.release()
+			r.gpu = nil
+		}
+		g, err := newSukimiGPU()
+		if err != nil {
+			panic(fmt.Sprintf("record: no GPU to draw on: %v", err))
+		}
+		r.t, r.gpu = t, g
+	}
+	pix, err := r.gpu.draw(s)
+	if err != nil {
+		panic(fmt.Sprintf("record: the GPU could not draw a frame: %v", err))
+	}
+	if !r.told {
+		r.told = true
+		fmt.Fprintf(os.Stderr, "record: drawing with %s\n", r.gpu.name())
+	}
+	for i := 0; i+3 < len(pix); i += 4 {
+		pix[i], pix[i+2] = pix[i+2], pix[i]
+	}
+	out := &image.RGBA{Pix: pix, Stride: 4 * s.Width, Rect: image.Rect(0, 0, s.Width, s.Height)}
+	t.drawPages(out, s)
+	return out
+}

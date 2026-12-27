@@ -1,0 +1,31 @@
+package ui
+
+import (
+	"github.com/egoist/mygo/internal/gpu/metal"
+	"github.com/egoist/mygo/internal/scene"
+)
+
+type sukimiMetal struct{ f *metal.Frames }
+
+func newSukimiGPU() (sukimiGPU, error) {
+	f, err := metal.NewFrames()
+	if err != nil {
+		return nil, err
+	}
+	return sukimiMetal{f}, nil
+}
+
+func (g sukimiMetal) name() string { return "Metal (" + g.f.Name() + ")" }
+
+func (g sukimiMetal) draw(s *scene.Scene) ([]byte, error) {
+	if err := g.f.Draw(s); err != nil {
+		return nil, err
+	}
+	if err := g.f.Wait(); err != nil {
+		return nil, err
+	}
+	pix := make([]byte, 4*s.Width*s.Height)
+	return pix, g.f.Read(pix)
+}
+
+func (g sukimiMetal) release() { g.f.Release() }

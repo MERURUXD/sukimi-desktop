@@ -494,7 +494,7 @@ func (a *app) stitchTimer() {
 func (a *app) stitchShown() bool {
 	r := a.reader
 	return r.mode != "strip" && r.end == nil && r.stitchToast.kind != stitchToastNone &&
-		!a.motion.entering() && !r.compareOrig &&
+		a.motion.opening() == nil && !r.compareOrig &&
 		r.cross.kind == crossNone && r.resume.kind == resumeNone
 }
 

@@ -387,7 +387,7 @@ func (a *app) rewindMoved(input, changed bool) {
 func (a *app) resumeShown() bool {
 	r := a.reader
 	// It steps aside while a popover or the page menu is open, so it neither covers them nor takes their focus.
-	return r.resume.kind != resumeNone && !r.cross.kind.lasting() && r.end == nil && !r.compareOrig && !a.motion.entering() &&
+	return r.resume.kind != resumeNone && !r.cross.kind.lasting() && r.end == nil && !r.compareOrig && a.motion.opening() == nil &&
 		r.pop == popNone && !a.pageMenuOpen()
 }
 
