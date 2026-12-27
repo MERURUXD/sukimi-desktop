@@ -209,9 +209,10 @@ func eitherName(names []string) catalogError {
 }
 
 // savesFilter reports whether the server can store the filter as a smart shelf.
+// Reading the shelves again, as after any change on the server, does not take that away.
 func (a *app) savesFilter() bool {
 	s := a.smartShelves
-	return a.managesShelves() && s != nil && s.supported && (s.state == smartShelvesReady || s.state == smartShelvesEmpty)
+	return a.managesShelves() && s != nil && s.supported && (s.state == smartShelvesReady || s.state == smartShelvesEmpty || s.state == smartShelvesLoading && s.rev != 0)
 }
 
 // saveFilterAsShelf applies the filter and opens a new smart shelf with its conditions.

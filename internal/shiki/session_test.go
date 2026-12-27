@@ -7,6 +7,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -124,6 +127,89 @@ func TestRejectedSessionSignsOutOnce(t *testing.T) {
 	}
 	if _, err := store.Load(); !errors.Is(err, backend.ErrNoToken) {
 		t.Fatal("The local token remained after session expiration")
+	}
+}
+
+// A request of the account that expired can be refused only after the next one signed in on the same session.
+// It must neither sign the new account out, take its saved token, nor be sent again as the new account.
+func TestLateRefusalLeavesTheNextAccountSignedIn(t *testing.T) {
+	t.Run("replayed", func(t *testing.T) { testLateRefusal(t, "/api/v1/library", false) })
+	t.Run("refresh refused", func(t *testing.T) { testLateRefusal(t, "/api/v1/auth/refresh", true) })
+}
+
+// testLateRefusal holds a request of the first account at path until the second has signed in. The request starts before
+// the first account expires, or after it.
+func testLateRefusal(t *testing.T, path string, after bool) {
+	t.Helper()
+	s := shikitest.Start(t)
+	alice := s.AddUser("alice", "alice-pass")
+	s.AddUser("bob", "bob-pass")
+	target, err := url.Parse(s.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	var hold atomic.Value // The path to hold, once.
+	hold.Store("")
+	held, release := make(chan struct{}), make(chan struct{})
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p := r.URL.Path; hold.CompareAndSwap(p, "") {
+			close(held)
+			<-release
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(front.Close)
+	free := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(free)
+
+	store := &backend.MemoryTokens{}
+	signaled := make(chan struct{}, 8)
+	se := sk.NewSession(front.URL, backend.AuthLogin, store, func() { signaled <- struct{}{} })
+	if err := se.Login(ctx, "alice", "alice-pass"); err != nil {
+		t.Fatal(err)
+	}
+	late := make(chan error, 1)
+	start := func() {
+		hold.Store(path)
+		go func() { _, err := se.Library(ctx); late <- err }()
+		<-held
+	}
+	if !after {
+		start()
+	}
+	if err := s.Admin().DeleteUser(ctx, alice); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := se.Me(ctx); !errors.Is(err, backend.ErrNoToken) {
+		t.Fatalf("err = %v", err)
+	}
+	<-signaled
+	if after {
+		start()
+	}
+
+	if err := se.Login(ctx, "bob", "bob-pass"); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	free()
+	if err := <-late; !errors.Is(err, backend.ErrNoToken) {
+		t.Errorf("the expired account's request ended with %v", err)
+	}
+	if got, err := store.Load(); err != nil || got != saved {
+		t.Errorf("the new account's token was lost: %v", err)
+	}
+	if u, err := se.Me(ctx); err != nil || u.Name != "bob" {
+		t.Errorf("signed in as %q, %v", u.Name, err)
+	}
+	select {
+	case <-signaled:
+		t.Error("the new account was reported as expired")
+	case <-time.After(50 * time.Millisecond): // The signal has a goroutine of its own.
 	}
 }
 

@@ -162,7 +162,7 @@ func inProcess(h http.Handler) dial {
 }
 
 // Session connects to Shiki and attempts to persist each rotated refresh token.
-// Sign-out replaces the client; a late rotation from the old client is ignored.
+// Signing in and signing out replace the client, so nothing the old one still has in flight can act for the next account.
 type Session struct {
 	dial     dial
 	auth     backend.AuthKind
@@ -220,6 +220,31 @@ func (s *Session) newClient(epoch int) *client.Client {
 	return c
 }
 
+// signIn runs start on a client of its own, which becomes the session's, with a new epoch, once the server accepts it.
+// After an expiry the previous client may still have requests under way. It would send them again with the new account's
+// token, and their refusal would count against the new account.
+func (s *Session) signIn(start func(*client.Client) error) error {
+	_, from := s.conn()
+	c, epoch := s.dial(), 0 // The first OnSession sets the epoch, before start returns. It stays 0 if the session changed meanwhile.
+	c.OnSession = func(se api.Session) {
+		s.mu.Lock()
+		cancelReading := func() {}
+		if epoch == 0 && s.epoch == from {
+			cancelReading = s.resetReadingCtxLocked()
+			s.epoch++
+			epoch = s.epoch
+			s.c, s.saveErr = c, nil
+		}
+		s.savedLocked(epoch, se)
+		s.mu.Unlock()
+		cancelReading()
+	}
+	if err := start(c); err != nil {
+		return err
+	}
+	return s.takeSaveErr(epoch)
+}
+
 func (s *Session) Kind() backend.Kind { return backend.Shiki }
 
 // saved records the account and refresh token for the current epoch. A failed write is recorded for Login or Restore to report.
@@ -227,6 +252,10 @@ func (s *Session) Kind() backend.Kind { return backend.Shiki }
 func (s *Session) saved(epoch int, se api.Session) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.savedLocked(epoch, se)
+}
+
+func (s *Session) savedLocked(epoch int, se api.Session) {
 	if s.epoch != epoch {
 		return
 	}
@@ -374,17 +403,18 @@ func (s *Session) current() int {
 
 // Login does not retain the password.
 func (s *Session) Login(ctx context.Context, username, password string) error {
-	c, epoch := s.conn()
-	_, err := c.Login(ctx, username, password)
-	switch {
-	case client.IsCode(err, api.CodeUnauthorized):
-		return backend.ErrBadLogin
-	case client.IsCode(err, api.CodeTooManyRequests):
-		return backend.ErrTooManyLogins
-	case err != nil:
-		return serverError(err)
-	}
-	return s.takeSaveErr(epoch)
+	return s.signIn(func(c *client.Client) error {
+		_, err := c.Login(ctx, username, password)
+		switch {
+		case client.IsCode(err, api.CodeUnauthorized):
+			return backend.ErrBadLogin
+		case client.IsCode(err, api.CodeTooManyRequests):
+			return backend.ErrTooManyLogins
+		case err != nil:
+			return serverError(err)
+		}
+		return nil
+	})
 }
 
 func (s *Session) takeSaveErr(epoch int) error {

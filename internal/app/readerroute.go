@@ -308,7 +308,7 @@ func hintOf(at step, n workch.Next) routeHint {
 	return h
 }
 
-// setHint reveals the toolbar for a nonempty hint; the toolbar hides on its normal timer.
+// setHint reveals the controls for a nonempty hint; they hide on their normal timer.
 func (a *app) setHint(h routeHint) {
 	r := a.reader
 	r.hint = h
@@ -361,7 +361,7 @@ func (a *app) noteExtras(s step, extras []workch.Step) {
 func (a *app) stopAt(s step, o onward, past bool) {
 	r, m := a.reader, a.messages()
 	a.noteExtras(s, o.next.Extras)
-	// In strip mode, the end block handles a turn past the last page. Use the toolbar for other actions, when that block may be offscreen.
+	// In strip mode, the end block handles a turn past the last page. Use the notice beside the back button for other actions, when that block may be offscreen.
 	say := func(c crossing, notice string) {
 		if r.mode == "strip" && !past {
 			r.notice = notice

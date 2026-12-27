@@ -16,10 +16,9 @@ func TestReaderEnglishLocale(t *testing.T) {
 		return h.tt.HasText("Back") &&
 			h.tt.HasText("Chapters") &&
 			h.tt.HasText("Previous chapter") &&
-			h.tt.HasText("Next chapter") &&
-			h.tt.HasText("Preload 3 pages")
+			h.tt.HasText("Next chapter")
 	})
-	if !h.tt.HasText("虚构作品 2") || !h.tt.HasText("第 1 话") {
+	if !h.tt.HasText("虚构作品 2 · 第 1 话") {
 		t.Fatalf("fixture title or chapter was translated: %q", h.tt.Texts())
 	}
 
@@ -38,12 +37,6 @@ func TestReaderEnglishPluralsAndErrors(t *testing.T) {
 	h.a.shell.locale = func() string { return "en" }
 	m := h.a.messages()
 
-	if got := m.ReaderPreload(1); got != "Preload 1 page" {
-		t.Fatalf("singular preload: %q", got)
-	}
-	if got := m.ReaderPreload(3); got != "Preload 3 pages" {
-		t.Fatalf("plural preload: %q", got)
-	}
 	if got := m.ReaderPagesSaved(2); got != "Saved 2 pages" {
 		t.Fatalf("plural saved-page count: %q", got)
 	}

@@ -134,6 +134,7 @@ func stopApp(a *app) {
 	a.bangumiWork.Wait()
 	a.bmMediaWork.Wait()
 	a.coverWork.Wait()
+	a.pageWork.Wait()
 	// A Load runs behind every queued snapshot write.
 	a.snaps.Load("", backend.Account{}, "", new(any))
 }
@@ -796,18 +797,25 @@ func TestReaderBarHidesWhenIdle(t *testing.T) {
 		t.Error("moving the pointer across the center revealed the top bar")
 	}
 	viewH := h.a.reader.viewH
-	for _, y := range []float32{barWake - 1, viewH - barWake + 1} {
-		h.tt.MoveTo(ui.Point{X: 500, Y: y})
-		if !h.tt.HasText(zh.ReaderBack()) {
-			t.Errorf("moving the pointer to the edge (y=%v) did not reveal the top bar", y)
+	// Each edge reveals its own controls and leaves the other end of the page clear.
+	for _, e := range []struct {
+		y            float32
+		shown, other string
+	}{
+		{barWake - 1, zh.ReaderBack(), zh.ReaderSettings()},
+		{viewH - barWake + 1, zh.ReaderSettings(), zh.ReaderBack()},
+	} {
+		h.tt.MoveTo(ui.Point{X: 500, Y: e.y})
+		if !h.tt.HasText(e.shown) || h.tt.HasText(e.other) {
+			t.Errorf("moving the pointer to y=%v should reveal only %s; visible text: %q", e.y, e.shown, h.tt.Texts())
 		}
 		h.tt.Advance(barIdle / 2)
-		if !h.tt.HasText(zh.ReaderBack()) {
-			t.Error("top bar disappeared shortly after appearing")
+		if !h.tt.HasText(e.shown) {
+			t.Errorf("%s disappeared shortly after appearing", e.shown)
 		}
 		h.tt.Advance(barIdle)
-		if h.tt.HasText(zh.ReaderBack()) {
-			t.Error("top bar did not hide when the pointer stopped at the edge")
+		if h.tt.HasText(e.shown) {
+			t.Errorf("%s did not hide when the pointer stopped at the edge", e.shown)
 		}
 	}
 }

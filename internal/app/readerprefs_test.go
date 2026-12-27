@@ -170,17 +170,16 @@ func TestReaderShortcutsSwitchModeAndDirection(t *testing.T) {
 	h.until("Previous page with Shift+Space", func() bool { return h.at("第 1 话", "1 / 3") })
 }
 
-// Two-page mode changes preload units from pages to screens in all three places.
+// Two-page mode changes preload units from pages to screens in the reader panel and app settings.
 func TestPreloadWordingFollowsDoublePage(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("single-page preload uses pages", func() bool { return h.tt.HasText(zh.ReaderPreload(3)) })
-	act(func() { h.a.setDouble(true) })()
-	h.until("two-page preload uses screens", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(3)) })
 	h.click(zh.ReaderSettings())
 	panelTab(h, zh.ReaderTabControls())
+	h.until("single-page preload uses pages", func() bool { return h.tt.HasText(zh.ReaderPreloadPages()) })
+	act(func() { h.a.setDouble(true) })()
 	h.until("settings panel uses screens", func() bool { return h.tt.HasText(zh.ReaderPreloadScreenCount()) })
 	panelClick(h, zh.ReaderIncreasePreloadScreen())
-	h.until("four screens preloaded", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(4)) })
+	h.until("four screens preloaded", func() bool { return h.a.reader.preload == 4 })
 	act(h.a.leaveReader)()
 	h.until("back to the detail page", func() bool { return h.a.screen == screenMain })
 	act(func() { h.a.setDouble(true) })() // The reader sets a per-manga override; app settings follow the global default.
@@ -195,7 +194,7 @@ func TestPreloadStepperSaves(t *testing.T) {
 	panelTab(h, zh.ReaderTabControls())
 	h.until("settings panel", func() bool { return h.tt.HasText(zh.ReaderPreloadPages()) })
 	panelClick(h, zh.ReaderIncreasePreload())
-	h.until("Preload count set to 4 pages", func() bool { return h.tt.HasText(zh.ReaderPreload(4)) })
+	h.until("Preload count set to 4 pages", func() bool { return h.a.reader.preload == 4 })
 	if h.a.reader.preload != 4 || savedConfig(h).ReaderPreload != 4 {
 		t.Errorf("The preload count did not change: %d", h.a.reader.preload)
 	}
@@ -434,49 +433,39 @@ func TestReaderPanelPicksKeepPanelOpen(t *testing.T) {
 	saveShot(t, h, "reader-panel-picks.png")
 }
 
-func TestReaderSettingsTabHeight(t *testing.T) {
+// The panel stands on the dock, so its height must not change with the tab or the options shown, or controls would slip from under the pointer.
+func TestReaderSettingsStayPutAcrossTabs(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
-	h.tt.Resize(1000, 960)
+	h.tt.Resize(1000, 860)
 	h.settle()
 	h.click(zh.ReaderSettings())
 	h.until("settings open", func() bool { return h.a.reader.setMotion.phase == popOpen })
 	h.settle()
-	footer := func() float32 {
+	at := func(label string) float32 {
 		t.Helper()
-		rect, ok := h.tt.Find(zh.ReaderWorkFollowsGlobal())
+		rect, ok := h.tt.Find(label)
 		if !ok {
-			t.Fatal("Missing settings footer")
+			t.Fatalf("Missing %q; visible text: %q", label, h.tt.Texts())
 		}
 		return rect.Y
 	}
-	short := footer()
-	panelTab(h, zh.ReaderTabPicture())
-	h.tt.Advance(50 * time.Millisecond)
-	mid := footer()
+	tab, foot := at(zh.ReaderTabPicture()), at(zh.ReaderWorkFollowsGlobal())
+	for _, label := range []string{zh.ReaderTabPicture(), zh.ReaderTabControls(), zh.ReaderTabReading()} {
+		panelTab(h, label)
+		for _, d := range []time.Duration{50 * time.Millisecond, time.Second} {
+			h.tt.Advance(d)
+			if y, f := at(zh.ReaderTabPicture()), at(zh.ReaderWorkFollowsGlobal()); y != tab || f != foot {
+				t.Fatalf("%s moved the tabs from %v to %v and the footer from %v to %v", label, tab, y, foot, f)
+			}
+		}
+	}
+	double := at(zh.ReaderDoublePage())
+	h.click(zh.ReaderDoublePage())
+	h.until("two-page options", func() bool { return h.tt.HasText(zh.ReaderOffsetFirst()) })
 	h.settle()
-	tall := footer()
-	if !(short < mid && mid < tall) {
-		t.Fatalf("Expected gradual expansion: %v -> %v -> %v", short, mid, tall)
-	}
-	panelTab(h, zh.ReaderTabReading())
-	h.tt.Advance(50 * time.Millisecond)
-	back := footer()
-	if !(short < back && back < tall) {
-		t.Fatalf("Expected gradual collapse, got %v", back)
-	}
-	panelTab(h, zh.ReaderTabPicture())
-	if y := footer(); y <= short || y >= tall {
-		t.Fatalf("Reversal jumped to %v", y)
-	}
-	h.settle()
-	if y := footer(); y != tall {
-		t.Fatalf("Reversal ended at %v, want %v", y, tall)
-	}
-	setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: true})
-	panelTab(h, zh.ReaderTabReading())
-	if y := footer(); y != short {
-		t.Fatalf("Reduced motion left footer at %v, want %v", y, short)
+	if y := at(zh.ReaderDoublePage()); y != double {
+		t.Fatalf("Turning on two pages moved its own switch from %v to %v", double, y)
 	}
 }
 

@@ -98,6 +98,74 @@ func TestEmptySmartShelfOffersItsConditions(t *testing.T) {
 	}
 }
 
+// Any change on the server has the shelves read again, and a click may land before the answer or before that of a write.
+// The harness runs answers only in until, so the click here always comes first.
+func TestLibraryShelfDialogsOpenWhileShelvesLoad(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		busy func(w *workShelf, smart bookshelf)
+	}{
+		{"reading", func(w *workShelf, _ bookshelf) {
+			w.a.loadSmartShelves()
+			if w.a.smartShelves.state != smartShelvesLoading {
+				w.t.Error("the shelves are not being read")
+			}
+		}},
+		{"writing", func(w *workShelf, smart bookshelf) {
+			stored, _ := w.a.storedSmartShelf(smart.key.id)
+			def := stored.SmartShelfDefinition
+			def.Name = "快看完"
+			if err := w.a.updateSmartShelf(smart.key.id, stored.Revision, def, nil); err != nil {
+				w.t.Error(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := libraryShelves(t)
+			smart := w.shelf("快追平")
+			w.shelfMenuEmpty(smart)
+			w.until("the shelves at rest", func() bool {
+				return w.a.inflight.Load() == 0 && w.a.smartShelves.state == smartShelvesReady && !w.a.smartShelves.saving
+			})
+			w.settle()
+			act(func() { tc.busy(w, smart) })()
+			w.tt.Frame()
+			w.click(zh.ShelfMenuEdit("快追平"))
+			w.settle()
+			e := w.a.shelfEditor
+			if e == nil || e.id != smart.key.id {
+				t.Fatalf("editor %+v", e)
+			}
+			act(func() { e.draft.icon = "flame"; e.draft.quick = !e.draft.quick })()
+			if !w.a.shelfEditorOff() {
+				t.Fatal("the dialog can save over shelves it has not read")
+			}
+			w.until("the dialog to catch up", func() bool {
+				stored, _ := w.a.storedSmartShelf(e.id)
+				return !w.a.shelfEditorOff() && e.revision == stored.Revision && e.draft.name == stored.Name
+			})
+			if w.a.shelfEditor != e || !e.open || e.problem != nil {
+				t.Fatalf("editor %+v", w.a.shelfEditor)
+			}
+			if tc.name == "writing" && e.draft.name != "快看完" {
+				t.Fatalf("the dialog kept the name %q", e.draft.name)
+			}
+			e.draft = e.base
+			act(func() { w.a.closeShelfEditor() })()
+			w.until("the dialog to close", func() bool { return w.a.shelfEditor == nil })
+
+			w.shelfMenu("")
+			act(func() { tc.busy(w, smart) })()
+			w.tt.Frame()
+			w.click(zh.ShelfMenuNewSmart())
+			w.settle()
+			if e := w.a.shelfEditor; e == nil || e.id != 0 {
+				t.Fatalf("editor for a new shelf %+v", e)
+			}
+		})
+	}
+}
+
 // shelfMenuEmpty selects a smart shelf whose conditions nothing meets.
 func (w *workShelf) shelfMenuEmpty(b bookshelf) {
 	w.t.Helper()

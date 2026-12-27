@@ -225,33 +225,48 @@ func TestWheelTurnsPages(t *testing.T) {
 	h.until("Next page with scroll down", func() bool { return h.at("第 1 话", "2 / 3") })
 }
 
-func TestModeAndDirectionButtonsSave(t *testing.T) {
+// pickReaderMode changes the reading mode in the settings panel and closes it.
+func pickReaderMode(h *harness, from, to string) {
+	h.t.Helper()
+	h.click(zh.ReaderSettings())
+	h.tt.Advance(time.Second)
+	pickMenu(h, zh.SettingsPickerAria(zh.SettingsReadingMode(), from), to)
+	h.tt.Advance(time.Second)
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("settings panel closed", func() bool { return h.a.reader.pop == popNone })
+	h.tt.Advance(time.Second)
+}
+
+func TestModeAndDirectionInPanelSave(t *testing.T) {
+	heavyTest(t)
 	h := readerHarness(t, "rtl", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	// Remember per-work settings in that work's metadata.
 	saved := func(field, want string) func() bool {
 		return func() bool { return h.fake.MangaMeta(2)["sukimi.reader."+field] == want }
 	}
-	h.click(zh.ReaderDirectionRTL())
-	h.until("switch to left to right", func() bool { return h.a.reader.mode == "ltr" && h.tt.HasText(zh.ReaderDirectionLTR()) })
+	h.click(zh.ReaderSettings())
+	h.tt.Advance(time.Second)
+	pickMenu(h, zh.SettingsPickerAria(zh.ReaderPageDirection(), zh.ReaderDirectionRTL()), zh.ReaderDirectionLTR())
+	h.until("switch to left to right", func() bool { return h.a.reader.mode == "ltr" })
 	h.until("reading direction saved", saved("dir", "ltr"))
-	h.click(zh.ReaderStrip())
+	h.tt.Advance(time.Second)
+	pickMenu(h, zh.SettingsPickerAria(zh.SettingsReadingMode(), zh.ReaderPaged()), zh.ReaderStrip())
 	h.until("switch to long strip", func() bool { return h.a.reader.mode == "strip" })
 	h.until("long strip saved", saved("mode", "webtoon"))
-	h.click(zh.ReaderDirectionLTR())
-	h.tt.Frame()
-	if h.a.reader.mode != "strip" {
-		t.Errorf("Pressing a direction button in strip mode changed it to %q", h.a.reader.mode)
+	h.tt.Advance(time.Second)
+	if h.tt.HasText(zh.SettingsPickerAria(zh.ReaderPageDirection(), zh.ReaderDirectionLTR())) {
+		t.Error("Strip mode has no page direction to choose")
 	}
-	h.click(zh.ReaderPaged())
+	pickMenu(h, zh.SettingsPickerAria(zh.SettingsReadingMode(), zh.ReaderStrip()), zh.ReaderPaged())
 	h.until("return to paged mode", func() bool { return h.a.reader.mode == "ltr" })
 	h.until("Saved return to paged mode", saved("mode", "single"))
 }
 
-func TestPagedButtonRemembersDirectionAcrossSessions(t *testing.T) {
+func TestPagedModeRemembersDirectionAcrossSessions(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	id := h.a.reader.d.m.id
-	h.click(zh.ReaderStrip())
+	pickReaderMode(h, zh.ReaderPaged(), zh.ReaderStrip())
 	h.until("switch to long strip", func() bool { return h.a.reader.mode == "strip" })
 	h.until("Layout saved for this title", func() bool { return h.fake.MangaMeta(id)["sukimi.reader.mode"] == "webtoon" })
 	h.tt.Key(0, ui.KeyEscape)
@@ -265,29 +280,47 @@ func TestPagedButtonRemembersDirectionAcrossSessions(t *testing.T) {
 	if h.a.reader.mode != "strip" {
 		t.Fatalf("Reopened in a mode other than strip: %q", h.a.reader.mode)
 	}
-	h.click(zh.ReaderPaged())
+	pickReaderMode(h, zh.ReaderStrip(), zh.ReaderPaged())
 	h.until("return to paged mode", func() bool { return h.a.reader.mode == "ltr" })
 }
 
+// Hovering holds only the edge under the pointer.
 func TestReaderBarsStayWhileHovered(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("bottom bar", func() bool { return h.tt.HasText(zh.ReaderPreload(3)) })
-	for _, label := range []string{zh.ReaderPreload(3), zh.ReaderSettings(), zh.ChromeMinimize()} {
-		r, _ := h.tt.Find(label)
-		h.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-		h.tt.Advance(barIdle + time.Second)
-		if !h.tt.HasText(zh.ReaderBack()) {
-			t.Errorf("The bar hid while the pointer was over %s", label)
+	h.until("dock", func() bool { return h.tt.HasText(zh.ReaderSettings()) })
+	idle := func() {
+		h.tt.MoveTo(ui.Point{X: 500, Y: 400})
+		h.tt.Advance(barIdle / 2)
+	}
+	for _, e := range []struct {
+		y            float32
+		hover        string
+		shown, other string
+	}{
+		{h.a.reader.viewH - 20, "1 / 3", zh.ReaderSettings(), zh.ReaderBack()},
+		{h.a.reader.viewH - 20, zh.ReaderSettings(), zh.ReaderSettings(), zh.ReaderBack()},
+		{20, zh.ReaderBack(), zh.ReaderBack(), zh.ReaderSettings()},
+		{20, zh.ChromeMinimize(), zh.ReaderBack(), zh.ReaderSettings()},
+	} {
+		h.tt.MoveTo(ui.Point{X: 500, Y: e.y})
+		h.tt.Frame()
+		r, ok := h.tt.Find(e.hover)
+		if !ok {
+			t.Fatalf("%s is not shown", e.hover)
 		}
-	}
-	h.tt.MoveTo(ui.Point{X: 500, Y: 400})
-	h.tt.Advance(barIdle / 2)
-	if !h.tt.HasText(zh.ReaderBack()) {
-		t.Error("The bar hid immediately after pointer exit")
-	}
-	h.tt.Advance(barIdle)
-	if h.tt.HasText(zh.ReaderBack()) {
-		t.Error("The bar did not hide with the pointer over the image")
+		h.tt.MoveTo(r.Center())
+		h.tt.Advance(barIdle + time.Second)
+		if !h.tt.HasText(e.shown) || h.tt.HasText(e.other) {
+			t.Errorf("Hovering %s should hold only its own edge; visible text: %q", e.hover, h.tt.Texts())
+		}
+		idle()
+		if !h.tt.HasText(e.shown) {
+			t.Errorf("%s hid immediately after the pointer left %s", e.shown, e.hover)
+		}
+		h.tt.Advance(barIdle)
+		if h.tt.HasText(e.shown) {
+			t.Errorf("%s did not hide with the pointer over the page", e.shown)
+		}
 	}
 }
 
@@ -304,17 +337,17 @@ func TestReaderBarStaysWhileSeeking(t *testing.T) {
 	for _, y := range []float32{400, 300} {
 		h.tt.MoveTo(ui.Point{X: x + 40, Y: y})
 		h.tt.Advance(barIdle + time.Second)
-		if !h.tt.HasText(zh.ReaderBack()) {
+		if !h.tt.HasText(zh.ReaderJumpPage()) {
 			t.Fatalf("The bar hid while dragging the slider to y=%v", y)
 		}
 	}
 	h.tt.Release(ui.Point{X: x + 40, Y: 300})
 	h.tt.Advance(barIdle / 2)
-	if !h.tt.HasText(zh.ReaderBack()) {
+	if !h.tt.HasText(zh.ReaderJumpPage()) {
 		t.Error("The bar hid immediately after releasing the slider")
 	}
 	h.tt.Advance(barIdle)
-	if h.tt.HasText(zh.ReaderBack()) {
+	if h.tt.HasText(zh.ReaderJumpPage()) {
 		t.Error("The bar never hid after releasing the slider")
 	}
 }
@@ -363,11 +396,11 @@ func TestReaderPopoversCloseFirst(t *testing.T) {
 	h.click(zh.ReaderSettings())
 	h.until("settings panel", func() bool { return h.tt.HasText(zh.ReaderFitGroup()) && !h.tt.HasText(current) })
 	h.tt.Advance(barIdle + time.Second)
-	if !h.tt.HasText(zh.ReaderBack()) {
-		t.Error("The top bar hid while the settings panel was open")
+	if !h.tt.HasText(zh.DetailAddPageBookmark()) {
+		t.Error("The dock hid while the settings panel was open")
 	}
 	fire := holdClicks(h)
-	h.tt.ClickAt(ui.Point{X: 900, Y: 400})
+	h.tt.ClickAt(ui.Point{X: 200, Y: 200})
 	fire()
 	if h.tt.HasText(zh.ReaderFitGroup()) {
 		t.Error("Clicking outside did not close the settings panel")
@@ -376,12 +409,12 @@ func TestReaderPopoversCloseFirst(t *testing.T) {
 		t.Error("Clicking outside to close the panel turned the page")
 	}
 	h.tt.Advance(barIdle / 2)
-	if !h.tt.HasText(zh.ReaderBack()) {
-		t.Error("The bar hid immediately after closing the panel")
+	if !h.tt.HasText(zh.DetailAddPageBookmark()) {
+		t.Error("The dock hid immediately after closing the panel")
 	}
 	h.tt.Advance(barIdle)
-	if h.tt.HasText(zh.ReaderBack()) {
-		t.Error("The bar never hid after closing the panel")
+	if h.tt.HasText(zh.DetailAddPageBookmark()) {
+		t.Error("The dock never hid after closing the panel")
 	}
 }
 

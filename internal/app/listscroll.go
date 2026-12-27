@@ -14,6 +14,13 @@ type legacyListState struct {
 	jump    func(int, style.Alignment)
 	visible func() (int, int)
 	first   func() int // The row on top, without the guesses Visible makes.
+	view    latestView
+}
+
+// bind installs the callbacks of the list being built and removes them when its view goes away.
+func (l *legacyListState) bind(jump func(int, style.Alignment), visible func() (int, int)) {
+	l.jump, l.visible = jump, visible
+	l.view.onCleanup(func() { l.jump, l.visible = nil, nil })
 }
 
 // top is the row on top of the list, or 0 before it shows. It subscribes to nothing.
