@@ -401,6 +401,8 @@ type readerStart struct {
 	// sibling editions load (settleTimelineLookBack), for a timeline jump that
 	// found no saved place in its own edition.
 	lookBackLater bool
+	// opening is a reader already shown for this chapter, with its picture from elsewhere.
+	opening *reader
 }
 
 func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
@@ -410,6 +412,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		if h := st.home; h != nil && h != a.detail {
 			h.cancelWorkDetail()
 		}
+		a.failOpening(st.opening)
 	}
 	if i < 0 || i >= len(d.chapters) {
 		abandon()
@@ -420,7 +423,10 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		a.say(m.ReaderLibraryUpdating())
 		return
 	}
-	a.enterFrom(from)
+	if st.opening == nil {
+		a.lead = nil
+		a.enterFrom(from)
+	}
 	ch := d.chapters[i]
 	a.cancelReaderRequest()
 	a.readerRequest++
@@ -435,7 +441,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	// A restore during opening cannot mark this detail for bookmark refresh yet: it is not installed in the reader.
 	restores := a.restoreMark()
 	gen, post := a.gen, a.post
-	var opening *reader
+	opening := st.opening
 	finished := false
 	valid := func() bool {
 		if gen != a.gen || request != a.readerRequest {
@@ -462,7 +468,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		}()
 		timer := time.AfterFunc(readerOpenWait, func() {
 			post(func() {
-				if finished || !valid() || d.indexOf(ch.id) < 0 {
+				if finished || opening != nil || !valid() || d.indexOf(ch.id) < 0 {
 					return
 				}
 				opening = &reader{d: d}
@@ -497,9 +503,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			}
 			if err != nil {
 				abandon()
-				if opening != nil {
-					a.closeReader()
-				}
+				a.failOpening(opening)
 				if !errors.Is(err, context.Canceled) {
 					a.fail(readerLoadMessage(a.messages(), err))
 				}
@@ -509,9 +513,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			i := d.indexOf(ch.id)
 			if i < 0 {
 				abandon()
-				if opening != nil {
-					a.closeReader()
-				}
+				a.failOpening(opening)
 				return
 			}
 			fetched := false
@@ -1759,6 +1761,7 @@ func (a *app) readerView() {
 			a.readerStage(bg, func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).
 					Children(func() { a.readerThemed(nil, func() { spinner().Label(m.CommonLoading()) }) })
+				a.leadLayer(false)
 				ui.Show(live(func() bool { return a.motion.opening() == nil }), func() {
 					a.dragStrip()
 					navGlass(ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return pastLights(edge) }), style.Height(barH), style.Padding(barPad-1), style.Radius(capsR), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
@@ -2022,6 +2025,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				pageScroll = a.pagedView(showTurn)
 			}
 		})
+		a.leadLayer(false)
 		a.gaugeView(r)
 		ui.DynamicOn(live(func() *readerEnd { return r.end }), func(e *readerEnd) {
 			if e != nil {

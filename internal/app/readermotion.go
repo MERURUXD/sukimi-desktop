@@ -439,7 +439,9 @@ func (a *app) readerStage(bg func() style.Color, body func()) ui.Element {
 						return
 					}
 					if m.over {
-						if m.pic != nil {
+						if a.lead != nil { // Drawn above the page.
+							p.Fill(r, p.Theme().Background, 0)
+						} else if m.pic != nil {
 							p.Fill(r, p.Theme().Background, 0)
 							p.Image(m.pic, m.pictureIn(r), ui.Cover)
 						}
@@ -482,6 +484,7 @@ func (a *app) readerStage(bg func() style.Color, body func()) ui.Element {
 				}
 			})
 			sheet.Children(body)
+			a.leadLayer(true)
 		})
 	})
 }
@@ -511,7 +514,7 @@ func (a *app) leaveReader() {
 			r.home.cancelWorkDetail()
 		}
 	}
-	a.reader, a.screen = nil, a.home()
+	a.reader, a.screen, a.lead = nil, a.home(), nil
 	a.pace = paceState{} // Release the closed reader and its pages.
 	a.holdOpenChapters()
 	a.syncAwake()

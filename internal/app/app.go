@@ -289,6 +289,7 @@ type app struct {
 	focusSeq          map[string]int
 	pendingFocus      *focusRequest
 	motion            *readerMotion
+	lead              *readerLead
 	reduceMotion      bool         // Cache the preference each frame because click handlers cannot read Context.
 	afterClick        func(func()) // Tests hold page turns pending double-click detection; nil uses the normal double-click timer.
 	// inflight counts tasks started by later whose result has not yet returned to the UI thread.
@@ -479,6 +480,7 @@ func (a *app) resetSession() {
 	a.outage, a.probingOutage = false, false
 	a.libraryStale = false
 	a.dropMotion()
+	a.lead = nil // It holds a picture of the old session, and its layer goes before a frame could drop it.
 	a.entry, a.doors = "", nil
 	a.entryOrder, a.entryPos, a.entryHasPos = 0, ui.Point{}, false
 	a.focusTargets, a.focusSeq, a.pendingFocus = nil, nil, nil

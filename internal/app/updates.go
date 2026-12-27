@@ -404,6 +404,11 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 // detailForReading loads m's chapter list for a direct reader open. Use a saved snapshot only if it includes chapterID,
 // Then refresh from the server. Otherwise wait for the server. Within the current session, invoke then or failed once; a superseded open invokes failed.
 func (a *app) detailForReading(m *manga, chapterID int, from string, failed func(), then func(d *detail)) {
+	a.detailForReadingWith(m, chapterID, from, nil, failed, then)
+}
+
+// detailForReadingWith calls begun, if any, with the detail about to be loaded.
+func (a *app) detailForReadingWith(m *manga, chapterID int, from string, begun func(d *detail), failed func(), then func(d *detail)) {
 	if a.libraryWriting {
 		a.say(a.messages().UpdatesBusy())
 		failed()
@@ -420,6 +425,10 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 	a.readerReqCancel = reqCancel
 	s, ctx, id := a.conn, reqCtx, m.id
 	snaps, server, cached := a.snaps, a.account, a.inLibrary(m)
+	if begun != nil {
+		d.loading = true // So nothing saves it while it is empty.
+		begun(d)
+	}
 	a.later(func() func() {
 		defer reqCancel()
 		// Open immediately from a snapshot that has the requested chapter; otherwise it may have appeared since the snapshot.
@@ -436,6 +445,7 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 				}
 				a.readerReqCancel = nil
 				snap.fill(d)
+				d.loading = false
 				a.restoreBookmarks(d, 0)
 				a.restoreDetailDownloads(d, 0)
 				then(d)
@@ -457,6 +467,7 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 				return
 			}
 			d.fill(r)
+			d.loading = false
 			a.restoreBookmarks(d, bookmarkRevision)
 			a.restoreDetailDownloads(d, downloadRevision)
 			if d.indexOf(chapterID) < 0 {

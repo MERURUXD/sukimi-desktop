@@ -17,6 +17,7 @@ type bookmarkZoom struct {
 	joining bool       // The other half is being looked for.
 	at      ui.Rect    // Where the picture is drawn.
 	shown   float32    // How far it is on its way there.
+	back    ui.Rect    // Where it returns from after the reader could not open, instead of its place in the list.
 }
 
 func (a *app) zoomBookmark(h *history, it BookmarkGalleryItem) {
@@ -92,7 +93,7 @@ func (a *app) bookmarkZoomImage(z *bookmarkZoom) *ui.Bitmap {
 
 // closeBookmarkZoom sends the picture back, and drops a reader still on its way.
 func (a *app) closeBookmarkZoom(z *bookmarkZoom) {
-	z.open = false
+	z.open, z.back = false, ui.Rect{}
 	if z.opening && a.screen == screenMain && a.readerReqCancel != nil {
 		a.cancelReaderRequest()
 		a.readerRequest++
@@ -155,9 +156,17 @@ func (a *app) bookmarkZoomView(h *history) {
 				touch()
 			},
 			from: func() (ui.Rect, float32, coverShadow) {
+				if z.back.W > 0 {
+					return z.back, 0, coverShadow{}
+				}
 				return a.doors[entry].el.Bounds(), coverR, coverShadow{}
 			},
-			posed: func(r ui.Rect, p float32) { z.at, z.shown = r, p },
+			dimmed: func() bool { return z.back.W > 0 },
+			posed: func(r ui.Rect, p float32) {
+				if z.at, z.shown = r, p; p >= 1 {
+					z.back = ui.Rect{}
+				}
+			},
 			body: func() {
 				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(darkTheme.Surface)).Children(func() {
 					type face struct{ has, spread, left bool }
@@ -224,7 +233,11 @@ func (a *app) bookmarkZoomView(h *history) {
 				}
 				zoomButton("bookmark-read", label, iconPlay, face).Disabled(opening).OnClick(act(func() {
 					z.opening = true
-					a.readBookmark(z.it)
+					var lead *readerLead
+					if !bookmarkLost(z.it) { // That leads to the work instead.
+						lead = a.leadFrom(z)
+					}
+					a.readBookmarkWith(z.it, lead)
 				}))
 			})
 		})
