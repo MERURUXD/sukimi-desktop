@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -92,6 +93,11 @@ func errorDetail(m locales.Messages, err error) string {
 		return ""
 	case localizedError:
 		return e.text(m)
+	case *bookmarkmedia.ManifestError:
+		if e == nil {
+			return ""
+		}
+		return bookmarkMediaManifestErrorDetail(m, e)
 	case interface{ Unwrap() []error }:
 		var parts []string
 		for _, cause := range e.Unwrap() {
