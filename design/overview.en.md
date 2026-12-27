@@ -48,6 +48,11 @@ apply. Update the guidelines and related checks once a design is settled.
   close. Key overlay roots and preserve state underneath them. Motion should
   explain where something came from or went. Reduced motion still commits the
   state and gives essential feedback.
+- **Filter reader pages only at rest.** Lanczos sampling, sharpening, and
+  cached layers stop while a page moves or scales, and return about 80 ms after
+  it settles, judged from [where it shows](../internal/app/pagerest.go) rather
+  than from the gesture. Add new reader gestures, animations, and layouts to
+  the table in [TestMovingPagesAreNotFiltered](../internal/app/pagerest_test.go).
 
 ## Settings
 
