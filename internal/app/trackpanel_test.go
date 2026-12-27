@@ -590,7 +590,7 @@ func TestTrackAllSheetScrollsLongListAndConflicts(t *testing.T) {
 			h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 			h.click("虚构作品 1")
 			h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
-			h.until("tracks loaded", func() bool { return h.a.mangaTracking(1).loaded })
+			h.until("trackers and tracks loaded", func() bool { return h.a.trackingData().loaded && h.a.mangaTracking(1).loaded })
 			h.post(act(func() {
 				mt := h.a.mangaTracking(1)
 				mt.records = slices.Clone(conflictRecords)
@@ -733,7 +733,7 @@ func TestTrackAllSheetVisual(t *testing.T) {
 		h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 		h.click("虚构作品 1")
 		h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
-		h.until("tracks loaded", func() bool { return h.a.mangaTracking(1).loaded })
+		h.until("trackers and tracks loaded", func() bool { return h.a.trackingData().loaded && h.a.mangaTracking(1).loaded })
 		h.post(act(func() {
 			mt := h.a.mangaTracking(1)
 			mt.records = slices.Clone(conflictRecords)
