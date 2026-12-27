@@ -2044,8 +2044,12 @@ func MoveRootOwned(from, to string) (confirm func() (removeOld func() error, err
 
 func moveRoot(from, to string, markOwner bool) (confirm func() (removeOld func() error, err error), ownerToken string, err error) {
 	src, dst := filepath.Join(from, "offline"), filepath.Join(to, "offline")
-	if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
+	srcInfo, err := os.Stat(src)
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, "", nil
+	}
+	if err != nil {
+		return nil, "", err
 	}
 	// Only an empty target directory is safe to replace, not a file, link, or unreadable directory.
 	if fi, err := os.Lstat(dst); err == nil {
@@ -2062,8 +2066,7 @@ func moveRoot(from, to string, markOwner bool) (confirm func() (removeOld func()
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, "", err
 	}
-	realSrc, realDst := resolveExistingPath(src), resolveExistingPath(dst)
-	if rel, err := filepath.Rel(realSrc, realDst); err == nil && (rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))) {
+	if pathWithinDir(dst, srcInfo) {
 		return nil, "", ErrMoveIntoSelf
 	}
 	if err := os.MkdirAll(to, 0o755); err != nil {
@@ -2123,9 +2126,30 @@ func moveRoot(from, to string, markOwner bool) (confirm func() (removeOld func()
 // renameRoot moves the directory on one volume; tests can fail it to exercise the copy fallback.
 var renameRoot = os.Rename
 
-// resolveExistingPath resolves symlinks along the longest existing ancestor of path
+// pathWithinDir reports whether dst resolves to dirInfo or a descendant of it.
+// Resolving symlinks first catches links pointing into dirInfo, while comparing
+// existing ancestors with os.SameFile handles case-insensitive filesystems without
+// falsely rejecting distinct differently-cased paths on case-sensitive disks.
+func pathWithinDir(dst string, dirInfo os.FileInfo) bool {
+	if dirInfo == nil || dst == "" {
+		return false
+	}
+	cur := ResolveExistingPath(dst)
+	for {
+		if fi, err := os.Stat(cur); err == nil && os.SameFile(dirInfo, fi) {
+			return true
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return false
+		}
+		cur = parent
+	}
+}
+
+// ResolveExistingPath resolves symlinks along the longest existing ancestor of path
 // and reattaches any trailing components that do not exist yet.
-func resolveExistingPath(path string) string {
+func ResolveExistingPath(path string) string {
 	if path == "" {
 		return ""
 	}

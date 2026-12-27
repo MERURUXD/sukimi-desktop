@@ -10,6 +10,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
 
@@ -214,39 +215,11 @@ func insideStorage(path, root string) bool {
 	if path == "" || root == "" {
 		return false
 	}
-	resolvedPath := resolveExistingPath(path)
-	resolvedRoot := resolveExistingPath(root)
+	resolvedPath := offline.ResolveExistingPath(path)
+	resolvedRoot := offline.ResolveExistingPath(root)
 	rel, err := filepath.Rel(strings.ToLower(resolvedRoot), strings.ToLower(resolvedPath))
 	if err != nil {
 		return false
 	}
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
-}
-
-// resolveExistingPath resolves symlinks along the longest existing ancestor of path
-// and reattaches any trailing components that do not exist yet.
-func resolveExistingPath(path string) string {
-	if path == "" {
-		return ""
-	}
-	cur := filepath.Clean(path)
-	if abs, err := filepath.Abs(cur); err == nil {
-		cur = abs
-	}
-	fallback := cur
-	var tail []string
-	for {
-		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
-			for i := len(tail) - 1; i >= 0; i-- {
-				resolved = filepath.Join(resolved, tail[i])
-			}
-			return filepath.Clean(resolved)
-		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return fallback
-		}
-		tail = append(tail, filepath.Base(cur))
-		cur = parent
-	}
 }

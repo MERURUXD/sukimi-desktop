@@ -29,13 +29,21 @@ func (a *app) kind() backend.Kind {
 // snapVersion namespaces snapshots by backend kind so switching backend at the same address does not read the old kind's snapshot.
 func snapVersion(kind backend.Kind, format string) string { return string(kind) + "." + format }
 
+// snapDir returns the snapshot directory under root, or "" when root is empty.
+func snapDir(root string) string {
+	if root == "" {
+		return ""
+	}
+	return filepath.Join(root, "snap")
+}
+
 // openSnaps opens the snapshot directory under root and removes the obsolete root\library.json.
 func openSnaps(root string) *localsnap.Store {
 	if root == "" {
 		return nil
 	}
 	os.Remove(filepath.Join(root, "library.json"))
-	return localsnap.Open(filepath.Join(root, "snap"))
+	return localsnap.Open(snapDir(root))
 }
 
 func loadLibrarySnap(snaps *localsnap.Store, owner backend.Account, kind backend.Kind) (backend.Library, bool) {

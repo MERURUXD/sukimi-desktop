@@ -17,6 +17,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 	"github.com/egoist/mygo"
 )
 
@@ -1381,11 +1382,19 @@ func TestOfflineMoveBlocksManagedDirectoriesAndSymlinkedRoots(t *testing.T) {
 		{name: "pages", path: filepath.Join(cacheDir, "pages", "sub")},
 		{name: "upscale-cache", path: filepath.Join(cacheDir, "upscale-cache")},
 		{name: "upscale-plugins", path: filepath.Join(cacheDir, "upscale-plugins")},
+		{name: "snap", path: snapDir(cacheDir)},
+		{name: "snap nested", path: filepath.Join(snapDir(cacheDir), "nested")},
+		{name: "widgets", path: filepath.Join(cfgDir, widgetsnap.DirName)},
+		{name: "widgets nested", path: filepath.Join(cfgDir, widgetsnap.DirName, "nested")},
 		{name: "symlinked local", path: realLocal},
 		{name: "symlinked local nested", path: filepath.Join(realLocal, "uncreated")},
 	}
 
-	wantBlocked := zh.SettingsOfflineMoveFailed(offlineErrorText(zh, offline.ErrMoveTargetBlocked))
+	wantConflict := zh.SettingsOfflineMoveFailed(zh.SettingsStorageConflict())
+	wantFileBlocked := zh.SettingsOfflineMoveFailed(offlineErrorText(zh, offline.ErrMoveTargetBlocked))
+	if wantConflict == wantFileBlocked {
+		t.Fatalf("managed directory conflict notice must differ from file-named-offline notice: %q", wantConflict)
+	}
 	for _, tc := range blockedTargets {
 		t.Run(tc.name, func(t *testing.T) {
 			a.toasts = nil
@@ -1396,8 +1405,8 @@ func TestOfflineMoveBlocksManagedDirectoriesAndSymlinkedRoots(t *testing.T) {
 			if a.offlineRoot != from || a.cfg.OfflineDir != from {
 				t.Fatalf("offline path changed on blocked move: root=%q cfg=%q", a.offlineRoot, a.cfg.OfflineDir)
 			}
-			if len(a.toasts) == 0 || a.toasts[0].Title != wantBlocked {
-				t.Fatalf("toasts = %+v; want %q", a.toasts, wantBlocked)
+			if len(a.toasts) == 0 || a.toasts[0].Title != wantConflict {
+				t.Fatalf("toasts = %+v; want %q", a.toasts, wantConflict)
 			}
 			if _, err := os.Stat(filepath.Join(tc.path, "offline")); !os.IsNotExist(err) {
 				t.Fatalf("blocked target should not receive offline dir: stat err = %v", err)

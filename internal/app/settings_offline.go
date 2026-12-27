@@ -10,6 +10,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -358,7 +359,7 @@ func (a *app) pickOfflineDir() error {
 // offlineMoveProtectedRoots returns all managed storage roots that offline data must not move into.
 // The current offline directory is excluded so self-moves continue to be classified as offline.ErrMoveIntoSelf.
 func (a *app) offlineMoveProtectedRoots() []string {
-	roots := make([]string, 0, 7)
+	roots := make([]string, 0, 9)
 	add := func(path string) {
 		if path != "" {
 			roots = append(roots, path)
@@ -375,6 +376,12 @@ func (a *app) offlineMoveProtectedRoots() []string {
 	}
 	if ai := a.upscaleCacheRoot(); ai != "" {
 		add(filepath.Join(ai, "upscale-cache"))
+	}
+	// Whole-directory resets (localsnap.Drop / widgetsnap.Clear on sign-in, sign-out, password change, or server switch)
+	// would remove offline data placed here.
+	add(snapDir(a.cacheRoot))
+	if a.cfg != nil && strings.TrimSpace(a.cfg.path) != "" {
+		add(filepath.Join(filepath.Dir(a.cfg.path), widgetsnap.DirName))
 	}
 	return roots
 }
@@ -404,7 +411,7 @@ func (a *app) startOfflineMove(to string) {
 		// MoveRoot reports success without moving anything when there is no offline directory yet.
 		_, missing := os.Lstat(filepath.Join(from, "offline"))
 		if isBlockedOfflineMoveTarget(to, protected) {
-			err = offline.ErrMoveTargetBlocked
+			err = errOfflineMoveManaged
 		} else {
 			confirm, ownerToken, err = moveOfflineRoot(from, to)
 		}
