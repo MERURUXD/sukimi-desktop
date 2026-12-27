@@ -145,15 +145,18 @@ type homeWeek struct {
 	monthRev  int // Advances when month changes.
 	monthTray time.Time
 
-	headKey     weekHeadMetricsKey
-	headMetrics weekHeadMetrics
-	headValid   bool
+	headKey        weekHeadMetricsKey
+	headMetrics    weekHeadMetrics
+	headValid      bool
+	headBuilds     int
+	headMetaStr    string
+	headMetaW      float32
+	headMetaValid  bool
+	headMetaBuilds int
 }
 
 type weekHeadMetricsKey struct {
 	title     string
-	meta      string
-	compact   bool
 	lanesRev  int
 	day       int
 	filter    string
@@ -174,7 +177,6 @@ type weekLegendMetric struct {
 
 type weekHeadMetrics struct {
 	titleW  float32
-	metaW   float32
 	metrics []weekLegendMetric
 }
 
@@ -504,8 +506,6 @@ func (a *app) weekHeadLayout(m locales.Messages, wk *homeWeek, lanes []home.Lane
 	shelfOpen := a.weekShelfOpen()
 	mKey := weekHeadMetricsKey{
 		title:     homeModuleTitle(m, "week"),
-		meta:      meta,
-		compact:   compact,
 		lanesRev:  wk.lanesRev,
 		day:       wk.day,
 		filter:    wk.filter,
@@ -515,10 +515,6 @@ func (a *app) weekHeadLayout(m locales.Messages, wk *homeWeek, lanes []home.Lane
 	}
 	if !wk.headValid || wk.headKey != mKey {
 		titleW := weekTextW(mKey.title, style.Of(style.FontSize(fontHead), style.FontWeight(600)))
-		metaW := float32(0)
-		if meta != "" && !compact {
-			metaW = weekTextW(meta, style.Of(style.FontSize(fontSmall), style.FontFeatures("tnum")))
-		}
 		var metrics []weekLegendMetric
 		for _, id := range []string{home.LaneFavorite, home.LaneUpdates, home.LaneRecent} {
 			picker := id == home.LaneFavorite && shelfOpen
@@ -541,11 +537,21 @@ func (a *app) weekHeadLayout(m locales.Messages, wk *homeWeek, lanes []home.Lane
 			metrics = append(metrics, lm)
 		}
 		wk.headKey = mKey
-		wk.headMetrics = weekHeadMetrics{titleW: titleW, metaW: metaW, metrics: metrics}
+		wk.headMetrics = weekHeadMetrics{titleW: titleW, metrics: metrics}
 		wk.headValid = true
+		wk.headBuilds++
 	}
 	titleW := wk.headMetrics.titleW
-	metaW := wk.headMetrics.metaW
+	metaW := float32(0)
+	if meta != "" && !compact {
+		if !wk.headMetaValid || wk.headMetaStr != meta {
+			wk.headMetaStr = meta
+			wk.headMetaW = weekTextW(meta, style.Of(style.FontSize(fontSmall), style.FontFeatures("tnum")))
+			wk.headMetaValid = true
+			wk.headMetaBuilds++
+		}
+		metaW = wk.headMetaW
+	}
 	metrics := wk.headMetrics.metrics
 
 	actionW := float32(32)
@@ -828,8 +834,15 @@ func (a *app) weekBarChart(p *homePage, lanes []home.Lane, days [home.WeekDays]h
 	hvSig := ui.NewSignal(hvState{day: -1})
 
 	chart := ui.Box().Key("weekChart").Style(style.Width(chartW), style.Height(chartH)).Role(ui.RoleGroup).Label(msgs.HomeWeekDayRegionLabel())
-	chart.OnPointerMove(func(px, py float32) {
+	hitAt := func(px, py float32) hvState {
+		w := ui.Untrack(chartW)
+		if w <= 0 || px < 0 || px > w || py < 0 || py > chartH {
+			return hvState{day: -1}
+		}
 		pitch := ui.Untrack(colPitch)
+		if pitch <= 0 {
+			return hvState{day: -1}
+		}
 		col := min(max(int(px/pitch), 0), cols-1)
 		kind := home.WeekCatNone
 		litCount := 0
@@ -845,13 +858,50 @@ func (a *app) weekBarChart(p *homePage, lanes []home.Lane, days [home.WeekDays]h
 				kind = slots[col][idx]
 			}
 		}
-		hvSig.Set(hvState{day: col, kind: kind})
+		return hvState{day: col, kind: kind}
+	}
+	var ptrWinX, ptrWinY float32
+	hasPtr := false
+	chart.OnPointerMove(func(px, py float32) {
+		if b := chart.Bounds(); b.W > 0 && b.H > 0 {
+			ptrWinX, ptrWinY, hasPtr = b.X+px, b.Y+py, true
+		}
+		hvSig.Set(hitAt(px, py))
 	})
 	chart.OnHover(func(in bool) {
 		if !in {
+			hasPtr = false
 			hvSig.Set(hvState{day: -1})
 		}
 	})
+	syncHover := func() {
+		if hvSig.Peek().day < 0 {
+			return
+		}
+		if !hasPtr {
+			hvSig.Set(hvState{day: -1})
+			return
+		}
+		b := chart.Bounds()
+		if b.W <= 0 || b.H <= 0 {
+			hvSig.Set(hvState{day: -1})
+			return
+		}
+		hvSig.Set(hitAt(ptrWinX-b.X, ptrWinY-b.Y))
+	}
+	chartSize := chart.Size()
+	ui.Watch(chartSize.Get, func(sz, old ui.Size) {
+		if sz != old {
+			syncHover()
+		}
+	})
+	if a.sidePose != nil {
+		ui.Watch(a.sidePose.Get, func(v, old float32) {
+			if v != old {
+				syncHover()
+			}
+		})
+	}
 
 	chart.Children(func() {
 		ui.Box().Key("dayPill").Style(
@@ -967,13 +1017,23 @@ func (a *app) weekBarChart(p *homePage, lanes []home.Lane, days [home.WeekDays]h
 
 		ui.DynamicOn(hvSig.Get, func(hv hvState) {
 			if hv.day >= 0 {
-				a.weekBarTooltip(p, lanes, days, stats, hv.day, hv.kind, ui.Untrack(colW), ui.Untrack(colPitch), ui.Untrack(chartW), chartH, true, true, pal)
+				a.weekBarTooltipLive(p, lanes, days, stats, hv.day, hv.kind, colW, colPitch, chartW, chartH, true, true, pal)
 			}
 		})
 	})
 }
 
 func (a *app) weekBarTooltip(p *homePage, lanes []home.Lane, days [home.WeekDays]home.Day, stats [home.WeekDays]home.WeekDayCounts, day int, kind home.WeekCat, colW, colPitch, chartW, chartH float32, shown, on bool, pal weekPalette) {
+	a.weekBarTooltipLive(
+		p, lanes, days, stats, day, kind,
+		func() float32 { return colW },
+		func() float32 { return colPitch },
+		func() float32 { return chartW },
+		chartH, shown, on, pal,
+	)
+}
+
+func (a *app) weekBarTooltipLive(p *homePage, lanes []home.Lane, days [home.WeekDays]home.Day, stats [home.WeekDays]home.WeekDayCounts, day int, kind home.WeekCat, colW, colPitch, chartW func() float32, chartH float32, shown, on bool, pal weekPalette) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	d := days[day]
@@ -981,12 +1041,16 @@ func (a *app) weekBarTooltip(p *homePage, lanes []home.Lane, days [home.WeekDays
 	dayName := homeWeekDayName(msgs, d.Date, day)
 	date := homeDateShort(msgs, d.Date)
 
-	tipW := min(weekTipW, chartW)
-	cx := float32(day)*colPitch + colW/2
-	x := min(max(cx-tipW/2, 0), max(chartW-tipW, 0))
+	tipW := func() float32 { return min(weekTipW, chartW()) }
+	tipLeft := func() float32 {
+		w := chartW()
+		tw := min(weekTipW, w)
+		cx := float32(day)*colPitch() + colW()/2
+		return min(max(cx-tw/2, 0), max(w-tw, 0))
+	}
 
 	tip := ui.Column().Key("weekTip").Style(
-		style.Position(style.Absolute), style.Left(x), style.Width(tipW), style.Bottom(chartH+weekTipGap),
+		style.Position(style.Absolute), style.Left(tipLeft), style.Width(tipW), style.Bottom(chartH+weekTipGap),
 		style.Padding(10-1, 12-1, 10-1, 12-1), style.Gap(6), style.Radius(16), style.ZIndex(5), style.Origin(0.5, 1),
 	).IgnoreInput(true)
 	panelGlass(tip)

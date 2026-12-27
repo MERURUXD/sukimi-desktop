@@ -919,9 +919,15 @@ func (a *app) statsTop(s home.Stats, in func() float32, roll func() float32, ink
 		most = max(most, count[id])
 	}
 	ui.Column().Key("statsTop").Style(
-		style.Grow(1), style.Basis(0), style.MinWidth(0),
+		style.Grow(func() float32 {
+			if in() <= 0 {
+				return 0
+			}
+			return 1
+		}), style.Basis(0), style.MinWidth(0),
 		style.Margin(func() style.Edges { return style.Pad(0, 0, 0, statsSideGap*in()) }),
 		style.Opacity(in), style.Gap(10),
+		style.When(func() bool { return in() <= 0 }, style.Overflow(style.Clip)),
 	).Role(ui.RoleGroup).Label(msgs.HomeStatsTop()).Children(func() {
 		ui.Row().Style(style.Height(heatMonthH), style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text(msgs.HomeStatsTop()).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true), style.Grow(1), style.MinWidth(0))

@@ -89,7 +89,7 @@ func (a *app) downloadsBlock(p *homePage, w float32) (homeBlock, bool) {
 		body: func() {
 			liveW := a.cardInnerW(p, "downloads", w)
 			colW := func() float32 {
-				_, cw := homeDLCols(liveW(), len(shown))
+				cw := min(homeDLColMax, max(0, (liveW()-homeDLColGap*float32(cols-1))/float32(cols)))
 				return cw + 2*homeDLPadX
 			}
 			ui.Row().Role(ui.RoleList).Style(s.Gap(homeDLColGap-2*homeDLPadX), s.Margin(0, -homeDLPadX), s.Align(s.Start)).Children(func() {

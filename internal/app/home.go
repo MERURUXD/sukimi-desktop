@@ -63,6 +63,9 @@ type homePage struct {
 
 	// cardW holds each mounted card's live inner width closure so non-gliding cards track outer width without rebuilding.
 	cardW map[string]*homeCardW
+
+	// locale reads the active window locale when mounted, avoiding ui.Current panics in off-frame callers.
+	locale func() string
 }
 
 type homeCardW struct{ fn func() float32 }
@@ -218,6 +221,7 @@ func (p *homePage) current() (homeRead, bool) {
 func (a *app) homeView() {
 	c := ui.Current()
 	p := a.openHome()
+	p.locale = c.Locale
 	if p.scroll == nil {
 		p.scroll = ui.NewScrollState()
 	}

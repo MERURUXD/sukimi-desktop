@@ -14,6 +14,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -426,5 +427,382 @@ func BenchmarkHomeSideFoldOffscreen(b *testing.B) {
 			b.ReportMetric(medF(func(r roundStats) float64 { return r.p95Ms }), "p95_ms")
 			b.ReportMetric(medF(func(r roundStats) float64 { return r.maxMs }), "max_ms")
 		})
+	}
+}
+
+// TestHomeContinueButtonsTextScaleAndFormAlignment verifies:
+// 1. contButtons uses explicit style.FontSize(fontBody), so real laid-out button widths stay identical across TextScale 1.0/1.25/1.5.
+// 2. contForm, contSig, and rendered contTwo thumbnails stay aligned across locales (zh-Hans/en/ja), TextScale 1.0/1.25/1.5, and bidirectional sidebar fold.
+func TestHomeContinueButtonsTextScaleAndFormAlignment(t *testing.T) {
+	scales := []float32{1.0, 1.25, 1.5}
+	for _, loc := range []string{"zh-Hans", "en", "ja"} {
+		t.Run(loc, func(t *testing.T) {
+			msgs := locales.In(loc)
+			var baseContW, baseDetailW float32
+
+			for _, sc := range scales {
+				a, tt := newHomeSideFoldPerfHarness(t, 1020, 760, 1, false)
+				a.cfg.Home.Hidden = []string{"week", "stats", "stale", "later", "random", "downloads", "month"}
+				tt.SetLocale(loc)
+				tt.SetPreferences(ui.Preferences{TextScale: sc, ReduceMotion: false})
+				touch()
+				tt.Frame()
+				tt.Advance(time.Second)
+				tt.Frame()
+
+				card, ok := tt.Find(msgs.HomeModuleContinue())
+				if !ok {
+					tt.Close()
+					t.Fatalf("scale=%v: missing Continue card %q", sc, msgs.HomeModuleContinue())
+				}
+				if tier := contTierFor(card.W); tier != contTwo {
+					tt.Close()
+					t.Fatalf("scale=%v: cardW=%v tier=%v, want contTwo", sc, card.W, tier)
+				}
+
+				lead := a.homeManga(a.homePage.reads[0])
+				contLabel := msgs.HomeContinueAction("other", lead.title, a.homePage.reads[0].Target.Chapter.Name)
+				detailLabel := msgs.HomeMangaDetails(lead.title)
+				var contRect, detailRect ui.Rect
+				foundCont, foundDetail := false, false
+				for _, acc := range tt.AccessAll() {
+					if acc.Role != ui.RoleButton {
+						continue
+					}
+					if acc.Name == contLabel && acc.Bounds.H <= ctrlH+4 {
+						contRect, foundCont = acc.Bounds, true
+					}
+					if acc.Name == detailLabel && acc.Bounds.H <= ctrlH+4 {
+						detailRect, foundDetail = acc.Bounds, true
+					}
+				}
+				if !foundCont || !foundDetail {
+					tt.Close()
+					t.Fatalf("scale=%v: missing buttons foundCont=%v foundDetail=%v", sc, foundCont, foundDetail)
+				}
+				if sc == 1.0 {
+					baseContW, baseDetailW = contRect.W, detailRect.W
+				} else {
+					if contRect.W != baseContW || detailRect.W != baseDetailW {
+						tt.Close()
+						t.Fatalf("scale=%v: button widths changed (cont=%.2f vs %.2f, detail=%.2f vs %.2f)", sc, contRect.W, baseContW, detailRect.W, baseDetailW)
+					}
+				}
+
+				// Verify rendered thumbnail count matches contForm and contTwoThumbs, with zero overlap.
+				wantThumbs := a.contTwoThumbs(a.homePage, card.W, contTwo, msgs)
+				gotThumbs := 0
+				for i := 1; i < len(a.homePage.reads); i++ {
+					m := a.homeManga(a.homePage.reads[i])
+					if acc, ok := tt.AccessByRole(ui.RoleButton, msgs.HomeSwitchManga(m.title)); ok {
+						gotThumbs++
+						if detailRect.X+detailRect.W >= acc.Bounds.X {
+							tt.Close()
+							t.Fatalf("scale=%v: Details %+v overlaps thumb %+v", sc, detailRect, acc.Bounds)
+						}
+					}
+				}
+				if gotThumbs != wantThumbs {
+					tt.Close()
+					t.Fatalf("scale=%v cardW=%.1f: rendered thumbs=%d, want %d", sc, card.W, gotThumbs, wantThumbs)
+				}
+				wantForm := formOf(false, contTwo, " ", wantThumbs)
+				if gotForm := a.contForm(a.homePage, card.W); gotForm != wantForm {
+					tt.Close()
+					t.Fatalf("scale=%v: contForm=%+v, want %+v", sc, gotForm, wantForm)
+				}
+
+				// Bidirectional sidebar fold (open -> folded -> open):
+				// card rebuild count must match form change (0 if form unchanged, <=1 per direction if form changed).
+				openForm := a.contForm(a.homePage, card.W)
+				before := len(tt.Remakes())
+				tt.Key(ui.Ctrl, ui.KeyB)
+				for range 36 {
+					tt.Frame()
+				}
+				_, foldCards := countCardRemakesSince(tt, before)
+				foldedCard, ok := tt.Find(msgs.HomeModuleContinue())
+				if !ok {
+					tt.Close()
+					t.Fatalf("scale=%v: missing Continue card after fold", sc)
+				}
+				foldedForm := a.contForm(a.homePage, foldedCard.W)
+				wantFoldCards := 0
+				if openForm != foldedForm {
+					wantFoldCards = 1
+				}
+				if foldCards != wantFoldCards {
+					tt.Close()
+					t.Errorf("scale=%v open->fold: cardRemakes=%d, want %d (openForm=%+v foldedForm=%+v)", sc, foldCards, wantFoldCards, openForm, foldedForm)
+				}
+
+				before = len(tt.Remakes())
+				tt.Key(ui.Ctrl, ui.KeyB)
+				for range 36 {
+					tt.Frame()
+				}
+				_, unfoldCards := countCardRemakesSince(tt, before)
+				if unfoldCards != wantFoldCards {
+					tt.Close()
+					t.Errorf("scale=%v fold->open: cardRemakes=%d, want %d (openForm=%+v foldedForm=%+v)", sc, unfoldCards, wantFoldCards, openForm, foldedForm)
+				}
+				tt.Close()
+			}
+		})
+	}
+}
+
+// TestHomeWeekHeadMetricsCacheZeroThrashWhenMetaHidden verifies that when showMeta=false
+// on a non-compact Week card (weekBlock/weekSig pass sum while weekHeaderActions passes ""),
+// neither headMetrics nor headMetaW thrashes across repeated touch() calls and sidebar folds.
+func TestHomeWeekHeadMetricsCacheZeroThrashWhenMetaHidden(t *testing.T) {
+	// Window width 845 with open sidebar puts Week card inner width at ~521 (>= weekCompactAt 520).
+	// Populate all 3 lanes (favorite, updates, recent) so the header summary does not fit (showMeta=false).
+	a, tt := newHomeSideFoldPerfHarness(t, 845, 760, 1, false)
+	defer tt.Close()
+	a.cfg.Home.Hidden = []string{"continue", "stats", "stale", "later", "random", "downloads", "month"}
+	a.homePage.week.reads = []home.WeekRead{
+		{Manga: 50, At: a.now.Unix()},
+		{Manga: 51, At: a.now.Add(-24 * time.Hour).Unix()},
+	}
+	a.homePage.week.readsFull = true
+	a.homePage.week.oldestRead = a.now.Unix()
+	a.homePage.week.rev++
+	a.shell.locale = func() string { return "en" }
+	tt.SetLocale("en")
+	touch()
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+
+	msgs := locales.In("en")
+	card, ok := tt.Find(msgs.HomeModuleWeek())
+	if !ok {
+		t.Fatalf("missing Week card %q", msgs.HomeModuleWeek())
+	}
+	innerW := card.W - 2*homeCardPad
+	if innerW < weekCompactAt {
+		t.Fatalf("expected non-compact Week card (innerW=%.1f >= %d)", innerW, weekCompactAt)
+	}
+	wk := &a.homePage.week
+	lanes := a.weekLanes(a.homePage)
+	stats := home.WeekDayStats(lanes)
+	sum := homeWeekSummary(msgs, lanes, home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now))
+	if sum == "" {
+		t.Fatalf("expected non-empty week summary")
+	}
+	lay := a.weekHeadLayout(msgs, wk, lanes, stats, sum, innerW, false)
+	if lay.showMeta {
+		t.Fatalf("expected showMeta=false at innerW=%.1f (lanes=%d sum=%q titleW=%.1f metaW=%.1f metrics=%+v)", innerW, len(lanes), sum, wk.headMetrics.titleW, wk.headMetaW, wk.headMetrics.metrics)
+	}
+
+	// Repeated touch() + frames and multiple fold/unfold cycles must not re-shape title/legend/meta.
+	baseHeadBuilds := wk.headBuilds
+	baseMetaBuilds := wk.headMetaBuilds
+	for range 8 {
+		touch()
+		tt.Frame()
+	}
+	for range 2 {
+		tt.Key(ui.Ctrl, ui.KeyB)
+		for range 36 {
+			tt.Frame()
+		}
+		tt.Key(ui.Ctrl, ui.KeyB)
+		for range 36 {
+			tt.Frame()
+		}
+	}
+	if wk.headBuilds != baseHeadBuilds {
+		t.Errorf("weekHeadLayout re-shaped title/legend metrics %d times with unchanged data, want 0", wk.headBuilds-baseHeadBuilds)
+	}
+	if wk.headMetaBuilds != baseMetaBuilds {
+		t.Errorf("weekHeadLayout re-shaped metaW %d times with unchanged summary, want 0", wk.headMetaBuilds-baseMetaBuilds)
+	}
+}
+
+// TestHomeWeekBarTooltipTracksLiveGeometryAndSyncsHover verifies that when hovering a compact
+// weekBarChart column and then resizing the window or folding the sidebar without moving the mouse,
+// weekTip stays within chart bounds and synchronizes its position and hovered day/kind.
+func TestHomeWeekBarTooltipTracksLiveGeometryAndSyncsHover(t *testing.T) {
+	a, tt := newHomeSideFoldPerfHarness(t, 700, 760, 1, true)
+	defer tt.Close()
+	a.cfg.Home.Hidden = []string{"continue", "stats", "stale", "later", "random", "downloads", "month"}
+	tt.SetLocale("en")
+	touch()
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+
+	msgs := locales.In("en")
+	chartAcc, ok := tt.AccessByRole(ui.RoleGroup, msgs.HomeWeekDayRegionLabel())
+	if !ok {
+		t.Fatalf("missing weekChart region %q", msgs.HomeWeekDayRegionLabel())
+	}
+	chart := chartAcc.Bounds
+	if chart.W >= weekCompactAt {
+		t.Fatalf("expected compact weekChart width < %d, got %.1f", weekCompactAt, chart.W)
+	}
+
+	// Hover near the right-most column (day 6) at the vertical midpoint of the chart.
+	px := chart.X + chart.W - 8
+	py := chart.Y + chart.H*0.5
+	tt.MoveTo(ui.Point{X: px, Y: py})
+	tt.Frame()
+
+	days := home.Days(a.now)
+	findTipDate := func(day int) (ui.Rect, bool) {
+		dayName := homeWeekDayName(msgs, days[day].Date, day)
+		date := homeDateShort(msgs, days[day].Date)
+		if r, ok := tt.Find(dayName + " " + date); ok {
+			return r, true
+		}
+		return tt.Find(dayName + " · " + date)
+	}
+	tipBefore, ok := findTipDate(home.WeekDays - 1)
+	if !ok {
+		t.Fatalf("expected weekTip for day 6 to appear on hover at (%.1f, %.1f); texts=%q", px, py, tt.Texts())
+	}
+	if tipBefore.X < chart.X-0.5 || tipBefore.X+tipBefore.W > chart.X+chart.W+0.5 {
+		t.Fatalf("initial weekTip text %+v outside chart %+v", tipBefore, chart)
+	}
+
+	// Resize narrower (keeping compact mode) WITHOUT moving the pointer:
+	// the stationary pointer is now outside the shrunken chart, so hover must clear rather than point at a stale column.
+	tt.Resize(600, 760)
+	tt.Frame()
+	tt.Frame()
+	if _, stillOpen := findTipDate(home.WeekDays - 1); stillOpen {
+		t.Errorf("expected weekTip to dismiss when chart shrank away from stationary pointer")
+	}
+
+	// Now hover near the middle column (day 3) and resize wider (still compact) without moving pointer.
+	chartAcc, ok = tt.AccessByRole(ui.RoleGroup, msgs.HomeWeekDayRegionLabel())
+	if !ok {
+		t.Fatalf("missing weekChart after shrink")
+	}
+	chart = chartAcc.Bounds
+	px = chart.X + chart.W*0.5
+	py = chart.Y + chart.H*0.5
+	tt.MoveTo(ui.Point{X: px, Y: py})
+	tt.Frame()
+	if _, ok := findTipDate(3); !ok {
+		t.Fatalf("expected weekTip for day 3 on hover at center; texts=%q", tt.Texts())
+	}
+
+	tt.Resize(720, 760)
+	tt.Frame()
+	tt.Frame()
+	chartAfterAcc, ok := tt.AccessByRole(ui.RoleGroup, msgs.HomeWeekDayRegionLabel())
+	if !ok {
+		t.Fatalf("missing weekChart after widen")
+	}
+	chartAfter := chartAfterAcc.Bounds
+	// Verify the tooltip's day matches the column now under the stationary pointer and stays inside chart bounds.
+	colGap := float32(weekSlotGap)
+	cw := (chartAfter.W - float32(home.WeekDays-1)*colGap) / float32(home.WeekDays)
+	pitch := cw + colGap
+	wantDay := min(max(int((px-chartAfter.X)/pitch), 0), home.WeekDays-1)
+	tipAfter, ok := findTipDate(wantDay)
+	if !ok {
+		t.Fatalf("after resize, expected weekTip to show synced day %d (%q); texts=%q", wantDay, homeDateShort(msgs, days[wantDay].Date), tt.Texts())
+	}
+	if tipAfter.X < chartAfter.X-0.5 || tipAfter.X+tipAfter.W > chartAfter.X+chartAfter.W+0.5 {
+		t.Errorf("resized weekTip %+v outside widened chart %+v", tipAfter, chartAfter)
+	}
+
+	// Also verify sidebar fold keeps tooltip within bounds or cleanly dismisses if pointer leaves chart.
+	tt.Key(ui.Ctrl, ui.KeyB)
+	tt.Frame()
+	tt.Frame()
+	if chartFoldAcc, ok := tt.AccessByRole(ui.RoleGroup, msgs.HomeWeekDayRegionLabel()); ok {
+		chartFold := chartFoldAcc.Bounds
+		for d := range home.WeekDays {
+			if tipFold, ok := findTipDate(d); ok {
+				if tipFold.X < chartFold.X-0.5 || tipFold.X+tipFold.W > chartFold.X+chartFold.W+0.5 {
+					t.Errorf("folded weekTip %+v outside folded chart %+v", tipFold, chartFold)
+				}
+			}
+		}
+	}
+}
+
+// TestHomeDownloadsLiveColumnWidthNeverOverflows verifies that downloadsBlock's live colW
+// divides liveW by the fixed rendered cols count, preventing overflow when liveW narrows below homeDLFit.
+func TestHomeDownloadsLiveColumnWidthNeverOverflows(t *testing.T) {
+	a, tt := newHomeSideFoldPerfHarness(t, 1280, 800, 1, false)
+	defer tt.Close()
+	a.cfg.Home.Hidden = []string{"continue", "week", "stats", "stale", "later", "random", "month"}
+	a.cfg.Home.Size = map[string]home.Span{"downloads": home.Full}
+	queue := make([]download, 0, 8)
+	for i := 1; i <= 8; i++ {
+		queue = append(queue, download{
+			manga:   i,
+			chapter: 100 + i,
+			title:   "Download " + strconv.Itoa(i),
+			name:    "Ch " + strconv.Itoa(i),
+			state:   backend.DownloadQueued,
+			source:  "1",
+		})
+	}
+	a.downloads = &downloads{loaded: true, loading: true, running: true, queue: queue}
+	tt.SetLocale("en")
+	touch()
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+
+	msgs := locales.In("en")
+	if _, ok := tt.Find(msgs.HomeModuleDownloads()); !ok {
+		t.Fatalf("missing Downloads card")
+	}
+	// Fold and unfold across widths near the 2<->1 column threshold (innerW ~ 704).
+	tt.Resize(960, 800)
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyB)
+	for range 36 {
+		tt.Frame()
+		cRect, ok := tt.Find(msgs.HomeModuleDownloads())
+		if !ok {
+			continue
+		}
+		for i := 1; i <= 8; i++ {
+			if row, ok := tt.Find("Download " + strconv.Itoa(i)); ok {
+				if row.X+row.W > cRect.X+cRect.W+1 {
+					t.Fatalf("download row %d %+v overflows card %+v", i, row, cRect)
+				}
+			}
+		}
+	}
+}
+
+// TestHomeStatsHiddenSidePanelTakesZeroWidth verifies that when statsSide(to) != statsSide(other),
+// the mounted-but-hidden statsTop (in() == 0) occupies zero layout width and does not steal room.
+func TestHomeStatsHiddenSidePanelTakesZeroWidth(t *testing.T) {
+	a, tt := newHomeSideFoldPerfHarness(t, 1280, 800, 1, false)
+	defer tt.Close()
+	a.cfg.Home.Hidden = []string{"continue", "week", "stale", "later", "random", "downloads", "month"}
+	a.cfg.Home.Size = map[string]home.Span{"stats": home.Full}
+	tt.SetLocale("en")
+	touch()
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+
+	msgs := locales.In("en")
+	// Fold sidebar (widening stats card across statsSide threshold), then unfold back.
+	// At the final frame of unfolding back to narrow, statsTop must either be unmounted or have 0 width.
+	tt.Resize(1120, 800)
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyB) // fold (wider -> statsSide=true)
+	for range 36 {
+		tt.Frame()
+	}
+	tt.Key(ui.Ctrl, ui.KeyB) // unfold (narrower -> statsSide=false)
+	for range 36 {
+		tt.Frame()
+	}
+	if topAcc, ok := tt.AccessByRole(ui.RoleGroup, msgs.HomeStatsTop()); ok && topAcc.Bounds.W > 0.5 {
+		t.Errorf("hidden statsTop still occupies width %.1f after unfolding to narrow width", topAcc.Bounds.W)
 	}
 }

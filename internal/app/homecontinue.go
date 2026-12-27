@@ -26,15 +26,31 @@ const (
 	contThree                   // Large cover with the remaining works shown as upright spines.
 )
 
+// contMessages returns the active window locale's messages when homePage is mounted, falling back to app messages.
+func (a *app) contMessages(p *homePage) locales.Messages {
+	if p != nil && p.locale != nil {
+		return locales.In(p.locale())
+	}
+	return a.messages()
+}
+
+// contTwoThumbs returns how many two-column shelf thumbnails fit for card width w.
+// contButtons uses explicit style.FontSize(fontBody), which mygo beta16 does not scale with Theme.TextScale.
+func (a *app) contTwoThumbs(p *homePage, w float32, tier contTier, msgs locales.Messages) int {
+	others := len(p.reads) - 1
+	if tier != contTwo || others <= 0 {
+		return 0
+	}
+	return min(others, contShelfMaxThumbs(plainGeoFor(w, tier, others).infoW, msgs, 1))
+}
+
 // contForm has the ticket crossfade: its perforated edge belongs to one width.
 func (a *app) contForm(p *homePage, w float32) homeForm {
 	if a.homeStyleOf("continue", contStyles) == "ticket" {
 		return formOf(true, "ticket", ticketTierFor(w))
 	}
-	tier, thumbs := contTierFor(w), 0
-	if others := len(p.reads) - 1; tier == contTwo && others > 0 {
-		thumbs = min(others, contShelfMaxThumbs(plainGeoFor(w, tier, others).infoW, a.messages(), 1))
-	}
+	tier := contTierFor(w)
+	thumbs := a.contTwoThumbs(p, w, tier, a.contMessages(p))
 	return formOf(false, tier, " ", thumbs)
 }
 
@@ -139,22 +155,14 @@ func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
 
 // contSig covers data captured when building the card. The plain layout tracks p.cur within the card, so its current work is not part of the signature.
 func (a *app) contSig(p *homePage, w float32) string {
-	msgs := a.messages()
-	textScale := float32(1)
-	if c := ui.Current(); c != nil {
-		msgs = locales.In(c.Locale())
-		textScale = ui.Untrack(c.Preferences).TextScale
-	}
+	msgs := a.contMessages(p)
 	st := a.homeStyleOf("continue", contStyles)
 	var b strings.Builder
 	if st == "ticket" {
 		fmt.Fprint(&b, w, st, p.loaded, p.anyRead, a.homeHidePending())
 	} else {
 		tier := contTierFor(w)
-		thumbs := 0
-		if others := len(p.reads) - 1; tier == contTwo && others > 0 {
-			thumbs = min(others, contShelfMaxThumbs(plainGeoFor(w, tier, others).infoW, msgs, textScale))
-		}
+		thumbs := a.contTwoThumbs(p, w, tier, msgs)
 		tight := tier == contCompact && w < contCompactTightW
 		fmt.Fprint(&b, tier, thumbs, tight, st, p.loaded, p.anyRead, a.homeHidePending())
 	}
@@ -584,7 +592,8 @@ func (a *app) contInfo(covers *contCovers, p *homePage, r homeRead, m *manga, ge
 			mark.Style(covers.moves("bookmark", m))
 			buttons.Style(covers.moves("buttons", m))
 			if len(p.reads) > 1 {
-				if maxThumbs := contShelfMaxThumbs(g.infoW, msgs, ui.Untrack(c.Preferences).TextScale); maxThumbs > 0 {
+				// contButtons sets explicit style.FontSize(fontBody), unscaled by Theme.TextScale in mygo beta16.
+				if maxThumbs := contShelfMaxThumbs(g.infoW, msgs, 1); maxThumbs > 0 {
 					// Out of the flow: taller than the buttons, it would push the bookmark up.
 					a.contShelfRow(covers, p, maxThumbs).Style(style.Position(style.Absolute), style.Right(0), style.Bottom(0))
 				}
