@@ -36,6 +36,7 @@ type bookmarkPage struct {
 	pick    *bookmarkPick // While several are being picked.
 	closeUp time.Time     // Until then pages glide to the places of those removed.
 
+	view     latestView // Releases decoded spreads when leaving the history view.
 	zoomView latestView // Clears zoom and away.
 	zoomPic  latestView // Clears away.
 }
@@ -300,7 +301,7 @@ func (a *app) showBookmarks(h *history, on bool) {
 		if p := h.marks.pick; p != nil && !p.busy() {
 			h.marks.pick = nil
 		}
-		a.releaseBookmarkSpreads()
+		a.releaseBookmarkSpreadsIfClosed()
 	}
 	h.bar.scrollTop(&h.list)
 	touch()

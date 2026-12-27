@@ -736,3 +736,267 @@ func TestBookmarkSpreadReleaseOnLeaveAndRebuild(t *testing.T) {
 		t.Fatal("expected persisted mate half in bookmark-spreads to remain on disk")
 	}
 }
+
+func TestBookmarkSpreadReleaseAllLeavePathsAndZoomCleanup(t *testing.T) {
+	b, asked := spreadBookmarks(t)
+	b.openBookmarks()
+	b.zoomSpread()
+	b.tt.Key(0, ui.KeyEscape)
+	b.tt.Advance(time.Second)
+	b.settle()
+	// Re-enter bookmarks so the paired spread is rendered and cached in g.spreads.
+	b.click(zh.HistoryTabReading())
+	b.settle()
+	b.click(zh.HistoryTabBookmarks())
+	b.pictures()
+
+	g := b.a.bookmarkGallery
+	spreadKey := b.key(0, 4, 7)
+	waitSpreadCached := func(label string) {
+		t.Helper()
+		b.until(label, func() bool {
+			sp := g.spreads[spreadKey]
+			return sp != nil && sp.bmp != nil && sp.bytes > 0
+		})
+	}
+	assertReleased := func(label string) {
+		t.Helper()
+		if g.spreadBytes != 0 || len(g.spreads) != 0 {
+			t.Fatalf("%s: spreadBytes=%d len=%d, want 0/0", label, g.spreadBytes, len(g.spreads))
+		}
+		if !g.paired[spreadKey] || !g.wide[spreadKey] {
+			t.Fatalf("%s: expected paired/wide preserved, got paired=%v wide=%v", label, g.paired[spreadKey], g.wide[spreadKey])
+		}
+	}
+	returnToBookmarks := func(label string) {
+		t.Helper()
+		askedBefore := asked(8)
+		act(func() { b.a.goTo(sectionHistory) })()
+		b.pictures()
+		waitSpreadCached(label)
+		if asked(8) != askedBefore {
+			t.Fatalf("%s: expected lossless local rebuild without fetching page 8, asked %d -> %d", label, askedBefore, asked(8))
+		}
+	}
+
+	waitSpreadCached("initial spread cached")
+
+	// 1. Global search leave (startSearch assigns a.section = sectionSearch directly).
+	act(func() {
+		b.a.searchInput = "雾港"
+		b.a.startSearch()
+	})()
+	b.settle()
+	assertReleased("startSearch")
+	askedBefore := asked(8)
+	act(func() { b.a.clearSearch() })()
+	b.pictures()
+	waitSpreadCached("rebuilt after clearSearch")
+	if asked(8) != askedBefore {
+		t.Fatalf("after clearSearch: expected 0 extra fetches for page 8, got %d -> %d", askedBefore, asked(8))
+	}
+
+	// 2. Direct sectionSettings assignment (TouchBar / trackpanel shortcut path).
+	act(func() { b.a.section = sectionSettings })()
+	b.settle()
+	assertReleased("direct sectionSettings")
+	returnToBookmarks("rebuilt after direct sectionSettings")
+
+	// 3. Shelf settings entry (shelfmenu.go: openShelfSettings assigns a.section = sectionSettings).
+	act(func() { b.a.openShelfSettings() })()
+	b.settle()
+	assertReleased("openShelfSettings")
+	returnToBookmarks("rebuilt after openShelfSettings")
+
+	// 4. Leaving sectionHistory from a detail page opened from bookmarks (e.g. trackpanel -> sectionSettings).
+	it, ok := b.a.buildBookmarkPage(b.a.history).item(0, 0)
+	if !ok {
+		t.Fatal("expected bookmark item (0, 0)")
+	}
+	act(func() { b.a.openDetailFrom(b.a.bookmarkManga(it), sectionHistory) })()
+	b.settle()
+	// While on detail hosted by sectionHistory, bookmarksOpen() is still true.
+	if !b.a.bookmarksOpen() {
+		t.Fatal("expected bookmarksOpen() to stay true while viewing detail from bookmarks")
+	}
+	act(func() { b.a.section, b.a.settingsTab = sectionSettings, "tracking" })()
+	b.settle()
+	assertReleased("detail hosted on sectionHistory -> sectionSettings")
+	returnToBookmarks("rebuilt after detail -> sectionSettings")
+
+	// 5. Leaving directly while bookmark zoom overlay is open (marks.zoom != nil):
+	// zoomView.onCleanup must clear marks.zoom and release the zoomed spread bitmap.
+	b.zoomSpread()
+	b.settle()
+	if b.a.history.marks.zoom == nil {
+		t.Fatal("expected bookmark zoom to be active before leaving")
+	}
+	act(func() { b.a.goTo(sectionLib) })()
+	b.settle()
+	if b.a.history.marks.zoom != nil {
+		t.Fatal("expected zoomView cleanup to clear marks.zoom on leave")
+	}
+	assertReleased("leave from active zoom via goTo")
+	returnToBookmarks("rebuilt after zoom leave via goTo")
+
+	// 6. Leaving from active zoom via direct search (startSearch).
+	b.zoomSpread()
+	b.settle()
+	act(func() {
+		b.a.searchInput = "灯塔"
+		b.a.startSearch()
+	})()
+	b.settle()
+	if b.a.history.marks.zoom != nil {
+		t.Fatal("expected zoomView cleanup to clear marks.zoom on startSearch")
+	}
+	assertReleased("leave from active zoom via startSearch")
+	act(func() { b.a.clearSearch() })()
+	b.pictures()
+	waitSpreadCached("rebuilt after zoom leave via startSearch")
+
+	// 7. Rapid leave and re-entry before/across frames must not let stale view cleanup clear the new view.
+	askedBefore = asked(8)
+	act(func() {
+		b.a.section = sectionSettings
+		b.a.section = sectionHistory
+	})()
+	b.settle()
+	if sp := g.spreads[spreadKey]; sp == nil || sp.bmp == nil || g.spreadBytes <= 0 {
+		t.Fatalf("same-frame rapid leave/re-entry cleared active spread: sp=%v spreadBytes=%d", sp, g.spreadBytes)
+	}
+	// Also test leave + 1 frame + immediate re-entry (mounts new historyView cleanly and rebuilds locally).
+	act(func() { b.a.section = sectionSettings })()
+	b.tt.Frame()
+	act(func() { b.a.section = sectionHistory })()
+	b.pictures()
+	waitSpreadCached("rebuilt after 1-frame leave/re-entry")
+	if asked(8) != askedBefore {
+		t.Fatalf("rapid leave/re-entry triggered extra network fetch: %d -> %d", askedBefore, asked(8))
+	}
+
+	// 8. Account switch / resetBookmarkGallery cancels probes and resets gallery cleanly.
+	var resetCanceled bool
+	probeKey := bookmarkmedia.Key{MangaID: 77, ChapterID: 777, Page: 0}
+	g.spreads[probeKey] = &bookmarkSpread{
+		it:     BookmarkGalleryItem{Key: probeKey},
+		rtl:    true,
+		asking: true,
+		cancel: func() { resetCanceled = true },
+	}
+	act(func() {
+		b.a.resetBookmarkGallery()
+		if b.a.bookmarkGallery != nil {
+			t.Fatal("expected resetBookmarkGallery to clear bookmarkGallery immediately")
+		}
+	})()
+	b.settle()
+	if !resetCanceled {
+		t.Fatal("expected resetBookmarkGallery to cancel in-flight spread probes")
+	}
+	if g.spreadBytes != 0 || len(g.spreads) != 0 {
+		t.Fatalf("expected old gallery spreads cleared after reset, got bytes=%d len=%d", g.spreadBytes, len(g.spreads))
+	}
+	if b.a.bookmarkGallery == g {
+		t.Fatal("expected resetBookmarkGallery not to reuse old bookmarkGallery instance")
+	}
+}
+
+func TestBookmarkSpreadInFlightAskingProtectedAndDeferredRelease(t *testing.T) {
+	t.Run("leave_during_asking_defers_release_until_callback", func(t *testing.T) {
+		b, _ := spreadBookmarks(t)
+		b.openBookmarks()
+
+		hold := make(chan struct{})
+		release := sync.OnceFunc(func() { close(hold) })
+		t.Cleanup(release)
+		b.mu.Lock()
+		b.hold = hold
+		b.mu.Unlock()
+
+		spreadKey := b.key(0, 4, 7)
+		g := b.a.bookmarkGallery
+
+		// Open zoom to trigger findBookmarkSpread(..., fetch=true, done!=nil) with sp.asking == true.
+		b.click(b.label("雾港灯塔", 4, 7))
+		b.until("asking in flight", func() bool {
+			sp := g.spreads[spreadKey]
+			return b.a.history.marks.zoom != nil && sp != nil && sp.asking && sp.cancel != nil
+		})
+		// Also seed an idle in-flight probe (sp.cancel != nil, sp.asking == false) that must be canceled on leave.
+		idleKey := bookmarkmedia.Key{MangaID: 88, ChapterID: 888, Page: 1}
+		var idleCanceled bool
+		g.spreads[idleKey] = &bookmarkSpread{
+			it:     BookmarkGalleryItem{Key: idleKey},
+			rtl:    true,
+			cancel: func() { idleCanceled = true },
+		}
+
+		// Leave bookmarks while asking is in flight.
+		act(func() {
+			b.a.searchInput = "雾港"
+			b.a.startSearch()
+		})()
+		b.settle()
+
+		if !idleCanceled {
+			t.Fatal("expected idle in-flight probe (asking=false) to be canceled on leave")
+		}
+		if g.spreads[idleKey] != nil {
+			t.Fatal("expected idle in-flight probe entry to be removed on leave")
+		}
+		if b.a.history.marks.zoom != nil {
+			t.Fatal("expected zoomView cleanup to clear marks.zoom on leave")
+		}
+		// Asking spread must remain protected until its callback completes.
+		sp := g.spreads[spreadKey]
+		if sp == nil || !sp.asking || sp.cancel == nil {
+			t.Fatalf("expected asking spread to stay protected while in flight, got %+v", sp)
+		}
+
+		// Unblock the fetch and let the UI callback run; deferred release must drop the spread bitmap.
+		release()
+		b.until("deferred release after asking", func() bool {
+			return b.a.inflight.Load() == 0 && len(g.spreads) == 0 && g.spreadBytes == 0
+		})
+		if !g.paired[spreadKey] {
+			t.Fatal("expected paired layout mark to be recorded before deferred release")
+		}
+		if !b.mate(0, 4, 8) {
+			t.Fatal("expected mate half to remain persisted on disk")
+		}
+	})
+
+	t.Run("reenter_before_asking_callback_keeps_spread", func(t *testing.T) {
+		b, _ := spreadBookmarks(t)
+		b.openBookmarks()
+
+		hold := make(chan struct{})
+		release := sync.OnceFunc(func() { close(hold) })
+		t.Cleanup(release)
+		b.mu.Lock()
+		b.hold = hold
+		b.mu.Unlock()
+
+		spreadKey := b.key(0, 4, 7)
+		g := b.a.bookmarkGallery
+
+		b.click(b.label("雾港灯塔", 4, 7))
+		b.until("asking in flight", func() bool {
+			sp := g.spreads[spreadKey]
+			return sp != nil && sp.asking && sp.cancel != nil
+		})
+
+		// Leave and rapidly re-enter bookmarks before the asking callback lands.
+		act(func() { b.a.section = sectionSettings })()
+		b.settle()
+		act(func() { b.a.section = sectionHistory })()
+		b.settle()
+
+		release()
+		b.until("spread kept on re-entry", func() bool {
+			sp := g.spreads[spreadKey]
+			return sp != nil && !sp.asking && sp.bmp != nil && g.spreadBytes > 0
+		})
+	})
+}

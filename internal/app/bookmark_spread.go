@@ -331,6 +331,7 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 			if done != nil {
 				done(whole)
 			}
+			a.releaseBookmarkSpreadsIfClosed()
 			touch()
 		}
 	})
@@ -340,7 +341,7 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 // alone, or still being compared, may have missed it.
 func (a *app) recheckBookmarkSpreads(key bookmarkmedia.Key) {
 	g := a.bookmarkGallery
-	if g == nil {
+	if g == nil || !a.bookmarksOpen() {
 		return
 	}
 	for _, by := range []int{-1, 1} {
@@ -462,6 +463,13 @@ func (a *app) releaseBookmarkSpreads() {
 			continue
 		}
 		g.deleteSpread(key)
+	}
+}
+
+// releaseBookmarkSpreadsIfClosed releases decoded spread bitmaps once the bookmarks view is no longer active.
+func (a *app) releaseBookmarkSpreadsIfClosed() {
+	if !a.bookmarksOpen() {
+		a.releaseBookmarkSpreads()
 	}
 }
 

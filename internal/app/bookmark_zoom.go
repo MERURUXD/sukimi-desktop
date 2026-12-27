@@ -117,7 +117,10 @@ func (a *app) bookmarkZoomView(h *history) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	winSize := c.Size()
-	h.marks.zoomView.onCleanup(func() { h.marks.zoom, h.marks.away = nil, "" })
+	h.marks.zoomView.onCleanup(func() {
+		h.marks.zoom, h.marks.away = nil, ""
+		a.releaseBookmarkSpreadsIfClosed()
+	})
 	ui.DynamicOn(live(func() *bookmarkZoom { return h.marks.zoom }), func(z *bookmarkZoom) {
 		if z == nil {
 			return
@@ -152,6 +155,7 @@ func (a *app) bookmarkZoomView(h *history) {
 				if h.marks.zoom == z {
 					h.marks.zoom = nil
 				}
+				a.releaseBookmarkSpreadsIfClosed()
 				touch()
 			},
 			from: func() (ui.Rect, float32, coverShadow) {

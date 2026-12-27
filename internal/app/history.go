@@ -250,6 +250,9 @@ func faintText(t *ui.Theme) style.Color {
 func (a *app) historyView() {
 	h := a.openHistory()
 	a.openBookmarkPage(true)
+	h.marks.view.onCleanup(func() {
+		a.releaseBookmarkSpreadsIfClosed()
+	})
 	// Consume stale flags while this page is mounted, too: reload after changes to progress or history visibility elsewhere, as in homeView.
 	ui.Watch(epoch.Get, func(_, _ int) {
 		if h.stale && !h.loading && a.history == h {

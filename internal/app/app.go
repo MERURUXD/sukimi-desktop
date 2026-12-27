@@ -849,13 +849,19 @@ func (a *app) hasActiveModal() bool {
 func (a *app) mainView() {
 	watchBar := a.prepareBrowseBar()
 	type navState struct {
-		section    string
-		tab        string
-		detailOpen bool
+		section       string
+		tab           string
+		detailOpen    bool
+		bookmarksOpen bool
 	}
 	ui.Watch(live(func() navState {
-		return navState{section: a.section, tab: a.settingsTab, detailOpen: a.shownDetail() != nil}
-	}), func(st, _ navState) {
+		return navState{
+			section:       a.section,
+			tab:           a.settingsTab,
+			detailOpen:    a.shownDetail() != nil,
+			bookmarksOpen: a.bookmarksOpen(),
+		}
+	}), func(st, prev navState) {
 		if st.section != sectionSettings {
 			a.settingsBack = st.section
 			a.settingsSeen = ""
@@ -865,6 +871,9 @@ func (a *app) mainView() {
 		}
 		if p := a.homePage; p != nil && (st.section != sectionHome || st.detailOpen) {
 			p.editing, p.sheet = false, ""
+		}
+		if prev.bookmarksOpen && !st.bookmarksOpen {
+			a.releaseBookmarkSpreads()
 		}
 	})
 
