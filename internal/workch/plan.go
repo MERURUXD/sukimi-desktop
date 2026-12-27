@@ -98,6 +98,11 @@ type mark struct {
 // Start begins a new session at at.
 func Start(u Unified, at Ref) Path { return Path{}.Restart(u, at) }
 
+// StartPreferred begins a new session at at, a preferred version of a row the stable source lists. Reading returns to stable afterwards.
+func StartPreferred(u Unified, at Ref, stable int) Path {
+	return Path{steps: []node{{Step: Step{Ref: at, Via: Preferred}, stable: stable, mark: markOf(u, at)}}}
+}
+
 // Restart starts the path again at at, dropping old steps but retaining explicit skips.
 func (p Path) Restart(u Unified, at Ref) Path {
 	return Path{steps: []node{{Step: Step{Ref: at, Via: User}, stable: at.Manga, mark: markOf(u, at)}}, skips: p.skips}
@@ -267,7 +272,9 @@ func PlanNextPreferring(u Unified, p Path, at Ref, prefer Prefer) Next {
 	case k < 0:
 		return Next{}
 	case k+1 < len(p.steps):
-		return move(at, p.steps[k+1].Step, nil)
+		n := move(at, p.steps[k+1].Step, nil)
+		n.SameRow = sameRow(p.steps[k].Step, n.Step)
+		return n
 	}
 	pl, ok := p.planner(u)
 	if !ok {
@@ -275,13 +282,13 @@ func PlanNextPreferring(u Unified, p Path, at Ref, prefer Prefer) Next {
 	}
 	pl.prefers = prefer
 	n := pl.next()
-	switch n.Step.Via {
-	case Preferred:
-		n.SameRow = true
-	case Continue:
-		n.SameRow = p.steps[len(p.steps)-1].Via == Preferred
-	}
+	n.SameRow = sameRow(p.steps[len(p.steps)-1].Step, n.Step)
 	return n
+}
+
+// sameRow implements Next.SameRow for moving from one step to the next.
+func sameRow(from, to Step) bool {
+	return to.Via == Preferred || to.Via == Continue && from.Via == Preferred
 }
 
 // PlanPrev replays the recorded step before at, or extends the path backward within the first step's source.

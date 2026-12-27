@@ -135,6 +135,8 @@ func TestDownloadedVersionContinueReading(t *testing.T) {
 		if u.a.resuming != nil || u.a.detail.work.reading {
 			t.Fatal("Continue Reading should close after the reader opens")
 		}
+		u.click(zh.ReaderNextChapter())
+		u.until("return to A's Chapter 2", func() bool { return u.reading(0, "第2话", 1) })
 	})
 	t.Run("start without downloads", func(t *testing.T) {
 		u := routeHarness(t, bamboo(numbered("第%d话", 1, 3)...), paper(numbered("第 %d 话", 1, 3)...))

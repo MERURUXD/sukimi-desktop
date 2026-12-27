@@ -1000,6 +1000,21 @@ func TestPlanPreferredVersionKeepsStableSource(t *testing.T) {
 	want(t, got, "→B:第2话（优先）", "B:第3话（优先）", "→A:第4话", "A:第5话", "完")
 }
 
+// Going back and forward again over a preferred version is as certain as the first time.
+func TestPlanPreferredVersionReplay(t *testing.T) {
+	w := newWorld(t, 1, source(1, "甲", numbered("第%d话", 1, 3)...), source(2, "乙", numbered("第%d话", 1, 3)...))
+	prefer := w.preferring("B:第2话")
+	p := w.start("A:第1话")
+	for _, name := range []string{"A:第1话", "B:第2话"} {
+		p = p.Enter(w.u, PlanNextPreferring(w.u, p, w.ref(name), prefer).Step)
+	}
+	for _, name := range []string{"A:第1话", "B:第2话"} {
+		if n := PlanNextPreferring(w.u, p, w.ref(name), prefer); n.Kind != GoNotice || !n.SameRow {
+			t.Errorf("replay from %s: %s, same row %v", name, w.show(n), n.SameRow)
+		}
+	}
+}
+
 // When the stable source lacks the row, a preferred version settles a choice that would otherwise be asked.
 func TestPlanPreferredVersionFillsGap(t *testing.T) {
 	gap := append(numbered("第%d话", 1, 2), "第4话")

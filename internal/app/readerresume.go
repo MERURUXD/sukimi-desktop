@@ -164,7 +164,7 @@ func (a *app) resumeBegin(rs *resume, rt *route) {
 			break
 		}
 		if to, ok := rt.at(vs[0]); ok {
-			a.resumeOpen(rs, to, workch.Start(u, vs[0]), routeHint{})
+			a.resumeOpen(rs, to, workch.StartPreferred(u, vs[0], rs.begin.Manga), routeHint{})
 			return
 		}
 	}
