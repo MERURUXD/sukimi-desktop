@@ -2197,36 +2197,50 @@ func (a *app) pagedView(showTurn func() bool) func(ui.ScrollEvent) bool {
 		}
 	})
 
-	// Pinch and wheel input have no shared end event. Restore filters after a short idle interval.
-	zoomInput := ui.NewSignal(false)
-	var cancelZoom func()
-	noteZoom := func(before float32) {
-		r.noteGauge(float64(before), float64(r.zoom))
-		if r.zoom == before || a.rc().readerEnhance() == enhanceOff {
+	// Zooming and panning draw without filters. A drag or a phased pan lasts until it is released; pinch, wheel and momentum
+	// have no shared end event, so restore filters after a short idle interval.
+	viewInput := ui.NewSignal(false)
+	var cancelIdle func()
+	type viewAt struct {
+		index int
+		pose  zoomPose
+	}
+	view := func() viewAt { return viewAt{r.index, r.pose()} }
+	noteView := func(before viewAt) {
+		now := view()
+		// A page turn resets the view too, but that is not a movement of the page.
+		moved := now.index == before.index && now.pose != before.pose
+		held := r.end == nil && (r.dragging || r.swipe.down && r.swipe.phased && r.swipe.kind == swipePan)
+		if !moved && (held || !viewInput.Peek() || cancelIdle != nil) || a.rc().readerEnhance() == enhanceOff {
 			return
 		}
-		if cancelZoom != nil {
-			cancelZoom()
+		if cancelIdle != nil {
+			cancelIdle()
+			cancelIdle = nil
 		}
-		zoomInput.Set(true)
-		cancelZoom = c.After(80*time.Millisecond, func() {
-			cancelZoom = nil
-			zoomInput.Set(false)
+		viewInput.Set(true)
+		if held {
+			return
+		}
+		cancelIdle = c.After(80*time.Millisecond, func() {
+			cancelIdle = nil
+			viewInput.Set(false)
 		})
 	}
 	ui.OnCleanup(func() {
-		if cancelZoom != nil {
-			cancelZoom()
+		if cancelIdle != nil {
+			cancelIdle()
 		}
 	})
 
 	stage := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
 	scroll := func(ev ui.ScrollEvent) bool {
-		before := r.zoom
+		before := view()
 		took := a.pagedScroll(ev, c.Now())
 		if isZoomMods(ev.Mods) && !ev.Momentum && ev.DY != 0 && r.end == nil {
-			noteZoom(before)
+			r.noteGauge(float64(before.pose.zoom), float64(r.zoom))
 		}
+		noteView(before)
 		a.readingSeen(true)
 		touch()
 		return took
@@ -2242,11 +2256,13 @@ func (a *app) pagedView(showTurn func() bool) func(ui.ScrollEvent) bool {
 		if p.Scale == 1 {
 			return
 		}
-		before := r.zoom
+		before := view()
 		r.zoomAt(p.X, p.Y, p.Scale)
-		noteZoom(before)
+		r.noteGauge(float64(before.pose.zoom), float64(r.zoom))
+		noteView(before)
 	}))
 	stage.OnPointer(func(e ui.PointerEvent) {
+		defer noteView(view())
 		if r.end != nil {
 			return
 		}
@@ -2271,7 +2287,7 @@ func (a *app) pagedView(showTurn func() bool) func(ui.ScrollEvent) bool {
 			now := c.Now()
 			off, _ := r.shift(now, a.reduceMotion)
 			_, zooming := r.shownPose(now)
-			return off != 0 || zooming || zoomInput.Get()
+			return off != 0 || zooming || viewInput.Get()
 		})
 		ids := func() []screenID {
 			ss := shown()

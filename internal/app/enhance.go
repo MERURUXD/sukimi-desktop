@@ -221,8 +221,15 @@ func paintEnhancedImage(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, src ui.Rect, c
 	lanczosPool.Put(v)
 }
 
+// arriving reports whether the reader is still opening. The page changes scale on every frame of it, which would resample a filtered
+// layer each time, and an upscaled bitmap would upload midway, so both wait until the page rests.
+func (a *app) arriving() bool {
+	m := a.motion
+	return m != nil && !m.exit || m.opening() != nil
+}
+
 func (a *app) displayPageBitmap(p page, mode string) *ui.Bitmap {
-	if isAIEnhance(mode) && p.upscaled != nil && a.reader != nil && p.upscaleLook == a.reader.look && (!a.reader.previewing || p.look == a.reader.look) {
+	if isAIEnhance(mode) && p.upscaled != nil && a.reader != nil && !a.arriving() && p.upscaleLook == a.reader.look && (!a.reader.previewing || p.look == a.reader.look) {
 		return p.upscaled
 	}
 	return p.image
@@ -275,8 +282,8 @@ func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw fun
 		if r.canPreviewTone() && look.bright == 100 && look.warm == 0 && (r.bright != 100 || r.warm != 0) {
 			k.tone = pageTone{int(r.bright), int(r.warm)}
 			k.enhanced = true
-		} else if !r.previewing && mode != enhanceOff && (interacting == nil || !interacting.Get()) {
-			// Skip per-frame Lanczos sampling and CAS sharpening during gesture-following and preview.
+		} else if !r.previewing && mode != enhanceOff && !a.arriving() && (interacting == nil || !interacting.Get()) {
+			// Skip per-frame Lanczos sampling and CAS sharpening while opening, during gesture-following and preview.
 			k.enhanced, k.sharp = true, a.rc().readerSharpen()
 			// Reuse the filtered pixels under menus, panels, and bars that animate or dim the page.
 			// A resting spread keeps its layer: caching only while an overlay is open would resample
