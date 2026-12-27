@@ -167,7 +167,7 @@ func (a *app) openFolders(p *sourcePage, island bool) {
 	a.reloadLocalRoots()
 }
 
-func (a *app) folderButton(p *sourcePage, island bool) {
+func (a *app) folderButton(p *sourcePage, island bool) ui.Element {
 	m := locales.In(ui.Current().Locale())
 	f := &p.folders
 	label := m.LocalShelfFolders()
@@ -205,6 +205,7 @@ func (a *app) folderButton(p *sourcePage, island bool) {
 			func() { a.folderPanelBody(m, label, f, &closeBtn, &last) },
 		)
 	})
+	return b
 }
 
 func (a *app) folderPanelBody(m locales.Messages, label string, f *folderPanel, closeBtn, last *ui.Element) {

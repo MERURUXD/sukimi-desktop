@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *app) sourceFilterButton(p *sourcePage) {
+func (a *app) sourceFilterButton(p *sourcePage) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
@@ -76,6 +76,7 @@ func (a *app) sourceFilterButton(p *sourcePage) {
 			func() { a.sourceFilterPanelWithFocus(p, &focusEnd) },
 		)
 	})
+	return b
 }
 
 func (a *app) islandSourceFilterButton(p *sourcePage) {

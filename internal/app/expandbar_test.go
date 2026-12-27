@@ -168,6 +168,14 @@ func TestSearchRevealSubmittedEscapeCollapsesNonEmpty(t *testing.T) {
 		}
 		return false
 	}
+	focusedNode := func() (ui.AccessInfo, bool) {
+		for _, n := range h.tt.AccessAll() {
+			if n.Focused {
+				return n, true
+			}
+		}
+		return ui.AccessInfo{}, false
+	}
 
 	button := h.rect(searchLabel)
 	filter := h.rect(filterLabel)
@@ -175,7 +183,7 @@ func TestSearchRevealSubmittedEscapeCollapsesNonEmpty(t *testing.T) {
 		t.Fatalf("closed source search is %v wide, want %v", button.W, ctrlH)
 	}
 
-	// Open the submitted search field and enter a non-empty query.
+	// 1. Never submitted (p.searched == ""): typing draft "abc" then Escape during IME composition must not blur, revert, or commit.
 	h.click(searchLabel)
 	h.tt.Advance(time.Second)
 	if !h.tt.Focused(searchLabel) {
@@ -183,36 +191,108 @@ func TestSearchRevealSubmittedEscapeCollapsesNonEmpty(t *testing.T) {
 	}
 	typeKeys(h.tt, "abc")
 	h.tt.Advance(time.Second)
-	if p.input != "abc" {
-		t.Fatalf("input = %q, want %q", p.input, "abc")
+	if p.input != "abc" || p.searched != "" {
+		t.Fatalf("input=%q searched=%q, want %q / %q", p.input, p.searched, "abc", "")
 	}
-	openField := h.rect(searchLabel)
 	if hasAccess(filterLabel, ui.RoleButton) {
 		t.Fatal("filter button should be AccessHidden while search capsule is open")
 	}
-
-	// Escape during an active IME composition must not blur, collapse, or commit the composition.
 	h.tt.Compose("か", 1)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
 	if !h.tt.Focused(searchLabel) || p.input != "abc" {
-		t.Fatalf("Escape while composing blurred or committed: focused=%v input=%q", h.tt.Focused(searchLabel), p.input)
+		t.Fatalf("Escape while composing blurred or changed input: focused=%v input=%q", h.tt.Focused(searchLabel), p.input)
 	}
 	h.tt.Compose("", 0)
 
-	// Escape on a non-empty submitted field blurs and collapses to the compact width while preserving text.
+	// Explicit non-composing Escape with no prior submitted query cancels draft to "", collapses to 36x36 button, and focuses it.
+	reqsBefore := h.fake.Requests("FetchSourceManga")
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
-	if p.input != "abc" {
-		t.Errorf("Escape cleared submitted search input: got %q, want %q", p.input, "abc")
+	if p.input != "" || p.searched != "" {
+		t.Errorf("Escape on unsubmitted draft should revert to empty: input=%q searched=%q", p.input, p.searched)
+	}
+	if h.fake.Requests("FetchSourceManga") != reqsBefore {
+		t.Errorf("Escape on unsubmitted draft triggered search request: got %d, want %d", h.fake.Requests("FetchSourceManga"), reqsBefore)
+	}
+	if r := h.rect(searchLabel); r != button {
+		t.Errorf("Escape on unsubmitted draft should close back to %+v, got %+v", button, r)
+	}
+	if !h.tt.Focused(searchLabel) || !hasAccess(searchLabel, ui.RoleButton) {
+		t.Fatal("Escape on unsubmitted draft should move focus to the visible 36x36 search button")
+	}
+	if !hasAccess(filterLabel, ui.RoleButton) {
+		t.Fatal("filter button should return to AccessAll after unsubmitted draft Escape")
+	}
+
+	// 2. Submit query A ("作品 1"), then edit uncommitted draft B ("作品 12"):
+	//    normal blur (outside click and Tab) preserves draft B without issuing a new request.
+	h.tt.Key(0, ui.KeyEnter)
+	h.tt.Advance(time.Second)
+	typeKeys(h.tt, "作品 1")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("submitted search", func() bool { return !p.loading && p.searched == "作品 1" && len(p.items) > 0 })
+	reqs := h.fake.Requests("FetchSourceManga")
+	submittedTitles := titles(p.items)
+	openField := h.rect(searchLabel)
+
+	typeKeys(h.tt, "2")
+	h.tt.Advance(time.Second)
+	if p.input != "作品 12" {
+		t.Fatalf("draft input = %q, want %q", p.input, "作品 12")
+	}
+	// Normal blur via outside click keeps uncommitted draft B.
+	h.tt.ClickAt(ui.Point{X: 900, Y: 680})
+	h.tt.Advance(time.Second)
+	if p.input != "作品 12" || p.searched != "作品 1" {
+		t.Errorf("outside-click blur should preserve draft B: input=%q searched=%q", p.input, p.searched)
+	}
+	if h.fake.Requests("FetchSourceManga") != reqs {
+		t.Errorf("outside-click blur triggered search request: got %d, want %d", h.fake.Requests("FetchSourceManga"), reqs)
+	}
+	// Normal blur via Tab also keeps uncommitted draft B and moves focus to filter.
+	h.click(searchLabel)
+	h.tt.Advance(time.Second)
+	h.tt.Key(0, ui.KeyTab)
+	h.tt.Advance(time.Second)
+	if p.input != "作品 12" || p.searched != "作品 1" {
+		t.Errorf("Tab blur should preserve draft B: input=%q searched=%q", p.input, p.searched)
+	}
+	if !h.tt.Focused(filterLabel) {
+		t.Errorf("Tab from open submitted field should focus %q", filterLabel)
+	}
+
+	// 3. Explicit non-composing Escape on draft B ("作品 12") restores submitted A ("作品 1"),
+	//    collapses to compact width, keeps A's results without a new request, and keeps meaningful toolbar focus & Tab order.
+	h.click(searchLabel)
+	h.tt.Advance(time.Second)
+	if !h.tt.Focused(searchLabel) {
+		t.Fatal("clicking compact field should focus and expand it")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	if p.input != "作品 1" || p.searched != "作品 1" {
+		t.Errorf("Escape on draft B should restore A: input=%q searched=%q, want %q / %q", p.input, p.searched, "作品 1", "作品 1")
+	}
+	fieldVal := ""
+	for _, n := range h.tt.AccessAll() {
+		if n.Name == searchLabel && n.Role == ui.RoleTextField {
+			fieldVal = n.Value
+			break
+		}
+	}
+	if fieldVal != "作品 1" {
+		t.Errorf("collapsed TextField accessible value = %q, want %q", fieldVal, "作品 1")
+	}
+	if h.fake.Requests("FetchSourceManga") != reqs || len(p.items) != len(submittedTitles) {
+		t.Errorf("Escape altered submitted search results: reqs=%d (want %d), items=%d (want %d)",
+			h.fake.Requests("FetchSourceManga"), reqs, len(p.items), len(submittedTitles))
 	}
 	if h.tt.Focused(searchLabel) {
-		t.Fatal("Escape on non-empty submitted search should blur the field and not focus the hidden button")
+		t.Fatal("Escape on non-empty submitted search should blur the field and not focus the hidden search button")
 	}
-	for _, n := range h.tt.AccessAll() {
-		if n.Focused {
-			t.Errorf("unexpected focused accessible node after blur: %+v", n)
-		}
+	if hasAccess(searchLabel, ui.RoleButton) {
+		t.Fatal("hidden search button should stay AccessHidden while compact field holds submitted query")
 	}
 	closedField := h.rect(searchLabel)
 	if closedField.W >= openField.W || closedField.W < 40 || closedField.W > searchRestW || closedField.X+closedField.W > filter.X {
@@ -224,43 +304,56 @@ func TestSearchRevealSubmittedEscapeCollapsesNonEmpty(t *testing.T) {
 	if r := h.rect(filterLabel); r != filter {
 		t.Errorf("filter button moved from %+v to %+v", filter, r)
 	}
-
-	// Submit a search, edit the input without submitting, then press Escape: submitted results stay intact.
-	h.click(searchLabel)
-	h.tt.Advance(time.Second)
-	for range len("abc") {
-		h.tt.Key(0, ui.KeyBackspace)
+	if !h.tt.Focused(filterLabel) {
+		got, ok := focusedNode()
+		t.Fatalf("Escape on non-empty submitted search should move focus to visible %q, got focused=%v (%+v)", filterLabel, ok, got)
 	}
-	typeKeys(h.tt, "作品 1")
-	h.tt.Key(0, ui.KeyEnter)
-	h.until("submitted search", func() bool { return !p.loading && p.searched == "作品 1" && len(p.items) > 0 })
-	reqs := h.fake.Requests("FetchSourceManga")
-	submittedTitles := titles(p.items)
-	typeKeys(h.tt, "2")
+
+	// Verify natural Tab / Shift+Tab navigation after non-empty collapse without accidentally re-expanding the capsule.
+	h.tt.Key(0, ui.KeyTab)
+	h.tt.Advance(time.Second)
+	if h.tt.Focused(searchLabel) {
+		t.Fatal("Tab after non-empty collapse must not re-expand the search capsule")
+	}
+	if r := h.rect(searchLabel); r != closedField {
+		t.Errorf("Tab after non-empty collapse changed collapsed field rect from %+v to %+v", closedField, r)
+	}
+	if n, ok := focusedNode(); !ok || n.Name == filterLabel {
+		t.Errorf("Tab after non-empty collapse should advance focus past %q, got focused=%v (%+v)", filterLabel, ok, n)
+	}
+	h.tt.Key(ui.Shift, ui.KeyTab)
+	h.tt.Advance(time.Second)
+	if !h.tt.Focused(filterLabel) {
+		t.Errorf("Shift+Tab should return focus to %q", filterLabel)
+	}
+
+	// 4. Escape when input already matches submitted A ("作品 1") also collapses to compact state and preserves A.
+	h.click(searchLabel)
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
-	if p.input != "作品 12" || p.searched != "作品 1" {
-		t.Errorf("after Escape: input=%q searched=%q, want %q / %q", p.input, p.searched, "作品 12", "作品 1")
+	if p.input != "作品 1" || p.searched != "作品 1" || h.fake.Requests("FetchSourceManga") != reqs {
+		t.Errorf("Escape on matching submitted query altered state: input=%q searched=%q reqs=%d", p.input, p.searched, h.fake.Requests("FetchSourceManga"))
 	}
-	if h.fake.Requests("FetchSourceManga") != reqs || len(p.items) != len(submittedTitles) {
-		t.Errorf("Escape altered submitted search results: reqs=%d (want %d), items=%d (want %d)",
-			h.fake.Requests("FetchSourceManga"), reqs, len(p.items), len(submittedTitles))
+	if r := h.rect(searchLabel); r != closedField {
+		t.Errorf("Escape on matching submitted query should keep compact rect %+v, got %+v", closedField, r)
 	}
-	if !hasAccess(filterLabel, ui.RoleButton) {
-		t.Fatal("filter button should be accessible after collapsing with a submitted query")
+	if !h.tt.Focused(filterLabel) {
+		t.Errorf("Escape on matching submitted query should focus %q", filterLabel)
 	}
 
-	// Empty field Escape still collapses to the 36x36 search button and moves focus to it.
+	// 5. After submitting an empty query (p.searched == ""), Escape on empty field collapses to 36x36 button and focuses it.
 	h.click(searchLabel)
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEnd)
 	for range len([]rune(p.input)) {
 		h.tt.Key(0, ui.KeyBackspace)
 	}
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("empty submitted search", func() bool { return !p.loading && p.searched == "" })
 	h.tt.Advance(time.Second)
 	if p.input != "" {
-		t.Fatalf("failed to clear input before empty Escape test, got %q", p.input)
+		t.Fatalf("expected empty input after submitting empty search, got %q", p.input)
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
@@ -269,6 +362,32 @@ func TestSearchRevealSubmittedEscapeCollapsesNonEmpty(t *testing.T) {
 	}
 	if !h.tt.Focused(searchLabel) || !hasAccess(searchLabel, ui.RoleButton) {
 		t.Fatal("empty Escape should leave focus on the visible search button")
+	}
+}
+
+// Live search (Submitted: false) keeps its two-step Escape behavior: first Escape clears, second closes to the button.
+func TestSearchRevealLiveEscapeRegression(t *testing.T) {
+	h := searchLibrary(t)
+	button := h.rect(zh.LibrarySearch())
+	h.search("虚构作品 1")
+	h.tt.Advance(time.Second)
+	if h.a.shelf.query != "虚构作品 1" || !h.tt.Focused(zh.LibrarySearch()) {
+		t.Fatalf("unexpected library search state: query=%q focused=%v", h.a.shelf.query, h.tt.Focused(zh.LibrarySearch()))
+	}
+	// First Escape clears the live search query and keeps the field open and focused.
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	if h.a.shelf.query != "" || !h.tt.Focused(zh.LibrarySearch()) {
+		t.Fatalf("first Escape on live search should clear and keep focus: query=%q focused=%v", h.a.shelf.query, h.tt.Focused(zh.LibrarySearch()))
+	}
+	// Second Escape on the now-empty field closes back to the 36x36 search button with focus on it.
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	if r := h.rect(zh.LibrarySearch()); r != button {
+		t.Errorf("second Escape on live search should close to %+v, got %+v", button, r)
+	}
+	if !h.tt.Focused(zh.LibrarySearch()) {
+		t.Fatal("second Escape on live search should leave focus on the search button")
 	}
 }
 

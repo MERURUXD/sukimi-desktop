@@ -560,12 +560,18 @@ func (a *app) sourceTabs(p *sourcePage) {
 func (a *app) sourceTools(p *sourcePage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	in := searchReveal(&p.input, searchRevealOpts{Label: m.BrowseSearchInSource(p.src.name), Submitted: true}, func() {
+	var collapseFocus ui.Element
+	in := searchReveal(&p.input, searchRevealOpts{
+		Label:         m.BrowseSearchInSource(p.src.name),
+		Submitted:     true,
+		Committed:     &p.searched,
+		CollapseFocus: &collapseFocus,
+	}, func() {
 		if p.src.managed {
-			a.folderButton(p, false)
+			collapseFocus = a.folderButton(p, false)
 			return
 		}
-		a.sourceFilterButton(p)
+		collapseFocus = a.sourceFilterButton(p)
 		ui.Show(a.admin, func() {
 			iconPill(m.BrowseSourceSettings(), iconSettings2).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
 				OnClick(act(func() {
