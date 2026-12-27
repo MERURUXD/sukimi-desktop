@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"slices"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -46,6 +47,18 @@ func (v *pagePreview) keep(k thumbKey, b *ui.Bitmap) {
 		delete(v.thumbs, v.recent[0])
 		v.recent = v.recent[1:]
 	}
+}
+
+// dropChapter removes cached preview thumbnails for chapter chID after a chapter reload.
+func (v *pagePreview) dropChapter(chID int) {
+	for k := range v.thumbs {
+		if k.page[0] == chID {
+			delete(v.thumbs, k)
+		}
+	}
+	v.recent = slices.DeleteFunc(v.recent, func(k thumbKey) bool {
+		return k.page[0] == chID
+	})
 }
 
 // previewPage returns the index of the page to preview, or -1 when there is none. Turning into another chapter ends the preview,
