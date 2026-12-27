@@ -67,7 +67,7 @@ func routeHintText(m locales.Messages, h routeHint, name func(int) string) strin
 	if h.from != 0 {
 		to := name(h.at.d.m.id)
 		switch h.via {
-		case workch.Fill:
+		case workch.Fill, workch.Preferred:
 			parts = append(parts, m.ReaderRouteFilled(to))
 		case workch.Continue:
 			parts = append(parts, m.ReaderRouteReturned(to))

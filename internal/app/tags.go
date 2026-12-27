@@ -693,7 +693,7 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 							}
 							a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
 						})
-						cancel := act(func() { tm.editing = "" })
+						cancel := act(func() { tm.editing, tm.text = "", "" })
 						row, in := kitTextInput(&tm.text, kitInputOpts{Size: sizeSM, Label: m.LibraryRenameTag(name)})
 						row.Style(style.Grow(1))
 						in.AutoFocus()

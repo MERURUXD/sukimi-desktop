@@ -41,6 +41,7 @@ func (a *app) connect() {
 	a.resetSession()
 	a.off = shelf
 	a.server, a.busy = addr, true
+	a.connectAddr = addr != connect.LocalAddr
 	ctx, keys := a.sessionCtx, a.keys
 	switched := a.cfg.Server != addr
 	// Offline fallback is only for the last account at this server address,
@@ -433,7 +434,7 @@ func (a *app) changeServer() {
 	// Discard unsubmitted credentials so the next server does not inherit them.
 	a.conn, a.off, a.account, a.username, a.password = nil, nil, backend.Account{}, "", ""
 	a.setupToken, a.password2 = "", ""
-	a.screen = screenConnect
+	a.screen, a.connectAddr = screenConnect, true
 	a.dropLocalAddr()
 }
 
@@ -458,6 +459,11 @@ const (
 )
 
 func (a *app) formFrame(title string, subtitle, body func()) {
+	a.formStage(func() { formContent(300*time.Millisecond, title, subtitle, body) })
+}
+
+// formStage lays out the book beside a form. Content that changes inside it leaves the book in place.
+func (a *app) formStage(content func()) {
 	c := ui.Current()
 	// Edits in the previous form do not count as a response to an error in this one.
 	a.authEdited = false
@@ -496,16 +502,7 @@ func (a *app) formFrame(title string, subtitle, body func()) {
 						style.Padding(56, formRight, 56-formFooter, formGap),
 					).Children(func() {
 						ui.Box().Style(style.Grow(1))
-						ui.Column().Style(style.Width(formW), style.NoShrink(true)).Children(func() {
-							formRise(300*time.Millisecond, func() {
-								ui.Text("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
-							})
-							formRise(360*time.Millisecond, func() {
-								ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.LineHeight(1.25), style.Margin(20, 0, 6, 0))
-							})
-							formRise(420*time.Millisecond, subtitle)
-							formRise(500*time.Millisecond, body)
-						})
+						ui.Column().Style(style.Width(formW), style.NoShrink(true)).Children(content)
 						ui.Box().Style(style.Grow(1), style.MinHeight(16))
 					})
 				})
@@ -529,6 +526,20 @@ func (a *app) formFrame(title string, subtitle, body func()) {
 	}))
 }
 
+// formContent stacks the app name, title, optional subtitle and body, rising in one after another from delay.
+func formContent(delay time.Duration, title string, subtitle, body func()) {
+	formRise(delay, func() {
+		ui.Text("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
+	})
+	formRise(delay+60*time.Millisecond, func() {
+		ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.LineHeight(1.25), style.Margin(20, 0, 6, 0))
+	})
+	if subtitle != nil {
+		formRise(delay+120*time.Millisecond, subtitle)
+	}
+	formRise(delay+200*time.Millisecond, body)
+}
+
 // authFailing reports an unanswered form error, which closes the book and marks the inputs in red.
 func (a *app) authFailing() bool {
 	return a.authProblem != nil && !a.busy && !a.authEdited
@@ -536,11 +547,11 @@ func (a *app) authFailing() bool {
 
 // formRise fades a form section in from below; delay staggers the sections.
 func formRise(delay time.Duration, body func()) {
-	k := ui.Keyframes([]ui.Keyframe{
-		{At: 0, Value: 0},
-		{At: delay, Value: 0},
-		{At: delay + 800*time.Millisecond, Value: 1, Ease: bookRise},
-	})
+	frames := []ui.Keyframe{{At: 0, Value: 0}}
+	if delay > 0 {
+		frames = append(frames, ui.Keyframe{At: delay, Value: 0})
+	}
+	k := ui.Keyframes(append(frames, ui.Keyframe{At: delay + 800*time.Millisecond, Value: 1, Ease: bookRise}))
 	ui.Column().Style(
 		ui.LivePose(func() style.Transform { return style.Transform{Y: 14 * (1 - k.Get())} }),
 		ui.LiveOpacity(k),
@@ -688,27 +699,96 @@ func (a *app) submitSetup() {
 	}
 }
 
+// connectWelcome reports whether the connection screen shows the welcome step. Without a local data directory
+// (for example, in demo mode or when the user directory cannot be found) embedded Shiki cannot run, so only the address form remains.
+func (a *app) connectWelcome() bool {
+	return !a.connectAddr && a.dial.LocalDir() != ""
+}
+
+// showConnectStep switches between the welcome step and the address form. A message about one does not apply to the other.
+func (a *app) showConnectStep(addr bool) {
+	if !a.busy {
+		a.connectAddr, a.connectSwitched, a.authProblem, a.authNotice = addr, true, nil, nil
+	}
+}
+
+// connectView offers this computer first and keeps the server address on a second step.
 func (a *app) connectView() {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	serverSig := bridge(&a.server)
-	busy := live(func() bool { return a.busy })
-	a.formFrame(m.AuthConnectTitle(), func() {
-		ui.Text(m.AuthConnectHint()).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
-	}, func() {
-		a.formInput(m.AuthServerAddress(), m.AuthServerAddressHint(), func() ui.Element {
-			in := ui.TextInput(serverSig).Placeholder("https://suwayomi.example.com").OnSubmit(act(a.submitConnect))
-			return in.Key("server").Disabled(busy)
-		})
-		a.formSubmit(m.AuthConnect(), m.AuthConnecting(), a.submitConnect)
-		// Hide embedded Shiki if no local data directory is available (for example, in demo mode or when the user directory cannot be found).
-		ui.Show(live(func() bool { return a.dial.LocalDir() != "" }), func() {
-			formLink("run-local", m.AuthRunLocal(), busy, func() {
-				a.server = connect.LocalAddr
-				a.submitConnect()
-			})
+	a.formStage(func() {
+		ui.DynamicOn(live(a.connectWelcome), func(welcome bool) {
+			// Only a switch the user made moves focus and skips the opening delay: the opening screen leaves focus alone.
+			delay, switched := 300*time.Millisecond, a.connectSwitched
+			if switched {
+				delay = 0
+			}
+			a.connectSwitched, a.authEdited = false, false
+			if welcome {
+				a.welcomeStep(delay, switched)
+			} else {
+				a.addressStep(delay, switched)
+			}
 		})
 	})
+}
+
+func (a *app) welcomeStep(delay time.Duration, focus bool) {
+	m := locales.In(ui.Current().Locale())
+	busy := live(func() bool { return a.busy })
+	formContent(delay, m.AuthWelcomeTitle(), nil, func() {
+		a.formSubmit(m.AuthRunLocal(), m.AuthLocalStarting(), func() {
+			a.server = connect.LocalAddr
+			a.submitConnect()
+		})
+		b := formSecondary("use-server", m.AuthUseServer(), busy, func() { a.showConnectStep(true) })
+		if focus {
+			b.AutoFocus(ui.FocusOptions{PreventScroll: true})
+		}
+	})
+}
+
+func (a *app) addressStep(delay time.Duration, focus bool) {
+	m := locales.In(ui.Current().Locale())
+	serverSig := bridge(&a.server)
+	busy := live(func() bool { return a.busy })
+	formContent(delay, m.AuthConnectTitle(), func() { formHint(m.AuthConnectHint()) }, func() {
+		a.formInput(m.AuthServerAddress(), m.AuthServerAddressHint(), func() ui.Element {
+			in := ui.TextInput(serverSig).Placeholder("https://suwayomi.example.com").OnSubmit(act(a.submitConnect)).Key("server").Disabled(busy)
+			if focus {
+				in.AutoFocus(ui.FocusOptions{PreventScroll: true})
+			}
+			return in
+		})
+		a.formSubmit(m.AuthConnect(), m.AuthConnecting(), a.submitConnect)
+		ui.Show(live(func() bool { return a.dial.LocalDir() != "" }), func() {
+			formLink("connect-back", m.SettingsActionBack(), busy, func() { a.showConnectStep(false) })
+		})
+	})
+}
+
+// formHint is the muted sentence under a form title.
+func formHint(text string) {
+	ui.Text(text).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
+}
+
+// formSecondary matches formSubmit in size and carries only a light fill, for an alternative that must stay easy to find.
+func formSecondary(key, label string, off func() bool, do func()) ui.Element {
+	t := ui.Untrack(ui.Current().Theme)
+	tk := kitTokens()
+	border := style.Transparent
+	if tk.HighContrast {
+		border = tk.Border
+	}
+	b := ui.ButtonBase().Key(key).Label(label).Disabled(off).Style(
+		style.Height(48), style.Margin(12, 0, 0, 0), style.Radius(24),
+		style.Align(style.Center), style.Justify(style.Center),
+		style.Background(fillColor(t)), style.BorderWidth(1.5), style.BorderColor(border),
+		style.Hover(style.Background(style.Palette.Text.Alpha(0.14))),
+		style.Disabled(style.Opacity(0.5)),
+	)
+	b.Children(func() {
+		ui.Text(label).Style(style.FontSize(fontBody), style.SingleLine(true))
+	})
+	return b.OnClick(act(do))
 }
 
 // formLink renders a secondary action beneath the form.

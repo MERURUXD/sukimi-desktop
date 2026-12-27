@@ -906,7 +906,7 @@ func (a *app) planReadAhead(r *reader, cur step, count int) readahead.Plan {
 	if r.rt != nil {
 		u := r.rt.unified()
 		// Work on a value copy of r.rt.path; PlanMulti never mutates the live path.
-		return readahead.PlanMulti(u, r.rt.path, ref(cur), count, func(rf workch.Ref) bool {
+		return readahead.PlanMulti(u, r.rt.path, ref(cur), count, r.rt.prefer, func(rf workch.Ref) bool {
 			_, ok := r.rt.at(rf)
 			return ok
 		})

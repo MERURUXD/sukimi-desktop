@@ -29351,16 +29351,52 @@ func (msgs Messages) UpdatesViewDetails() string {
 	return Catalog.Format(msgs.locale, "updatesViewDetails", nil)
 }
 
-// AuthRunLocal says "在这台电脑上运行 Shiki"
+// AuthRunLocal says "在这台电脑上使用"
 // in the language the app shows.
 func AuthRunLocal() string {
 	return Catalog.Say("authRunLocal", nil)
 }
 
-// AuthRunLocal says "在这台电脑上运行 Shiki"
+// AuthRunLocal says "在这台电脑上使用"
 // in the language of msgs.
 func (msgs Messages) AuthRunLocal() string {
 	return Catalog.Format(msgs.locale, "authRunLocal", nil)
+}
+
+// AuthWelcomeTitle says "开始使用"
+// in the language the app shows.
+func AuthWelcomeTitle() string {
+	return Catalog.Say("authWelcomeTitle", nil)
+}
+
+// AuthWelcomeTitle says "开始使用"
+// in the language of msgs.
+func (msgs Messages) AuthWelcomeTitle() string {
+	return Catalog.Format(msgs.locale, "authWelcomeTitle", nil)
+}
+
+// AuthLocalStarting says "正在启动…"
+// in the language the app shows.
+func AuthLocalStarting() string {
+	return Catalog.Say("authLocalStarting", nil)
+}
+
+// AuthLocalStarting says "正在启动…"
+// in the language of msgs.
+func (msgs Messages) AuthLocalStarting() string {
+	return Catalog.Format(msgs.locale, "authLocalStarting", nil)
+}
+
+// AuthUseServer says "连接已有服务端"
+// in the language the app shows.
+func AuthUseServer() string {
+	return Catalog.Say("authUseServer", nil)
+}
+
+// AuthUseServer says "连接已有服务端"
+// in the language of msgs.
+func (msgs Messages) AuthUseServer() string {
+	return Catalog.Format(msgs.locale, "authUseServer", nil)
 }
 
 // AuthLocalFailed says "内置 Shiki 启动失败：{detail}"
