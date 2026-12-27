@@ -100,6 +100,7 @@ func animateCapsule(box ui.Element, radius float32, stacked bool) {
 		return
 	}
 	tr.Position, tr.Pose = stacked, true
+	tr.Width = !stacked // A reader notice replacing another resizes the capsule.
 	tr.Animation.Duration, tr.Animation.Ease = 480*time.Millisecond, kitEaseOut
 	tr.ExitDuration = 320 * time.Millisecond
 	pill := s.ClipInset(s.Inset{Left: 50, Right: 50, Percent: true, Radius: radius})
