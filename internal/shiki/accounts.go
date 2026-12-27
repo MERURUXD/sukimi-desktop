@@ -14,12 +14,12 @@ var _ backend.Accounts = (*Session)(nil)
 // Setup follows the sign-in path: log in as the created administrator and persist the refresh token. Persistence failure yields TokenSaveError,
 // but the account was created and the current session remains signed in, unlike Suwayomi Login; the UI can proceed.
 func (s *Session) Setup(ctx context.Context, token, name, password string) error {
-	c, epoch := s.conn()
-	_, err := c.Setup(ctx, name, password, token)
-	if err != nil {
-		return serverError(err)
-	}
-	return s.takeSaveErr(epoch)
+	return s.signIn(func(c *client.Client) error {
+		if _, err := c.Setup(ctx, name, password, token); err != nil {
+			return serverError(err)
+		}
+		return nil
+	})
 }
 
 // A successful ChangePassword invalidates every server session for the account. End this session locally rather than waiting for rejection.
