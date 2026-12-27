@@ -742,8 +742,9 @@ func (a *app) contButtons(covers *contCovers, p *homePage, r homeRead, m *manga,
 	fill, ink := p.contColor(contShadeButton, accent), p.contColor(contShadeButtonText, on)
 	goOn := ui.ButtonBase().Key("continue").Label(label).Style(
 		style.Height(ctrlH), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(ctrlR),
-		style.NoShrink(true), style.Background(fill),
+		style.NoShrink(true),
 	)
+	readFaceLive(goOn, accent, fill, ctrlR)
 	goOn.OnHover(hov.Set)
 	goOn.Children(func() {
 		if !tight {

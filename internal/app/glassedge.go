@@ -14,12 +14,28 @@ func (sh glassShape) mirrorsNeighbors() bool { return !sh.dye && !sh.lens && sh.
 
 // readFace is the look of a cover-colored read button: dyed glass, or a solid fill where glass is off.
 func readFace(b ui.Element, accent style.Color, radius float32) ui.Element {
+	return readFaceLive(b, accent, nil, radius)
+}
+
+// readFaceLive is readFace for a fill on its way to accent, as when the card moves to another work.
+func readFaceLive(b ui.Element, accent style.Color, fill func() style.Color, radius float32) ui.Element {
 	prefs := kitPrefs()
 	if glassStyleNow != glassRegular || prefs.HighContrast || prefs.ReduceTransparency {
-		return solidFace(b, accent, radius)
+		solidFace(b, accent, radius)
+		if fill != nil {
+			b.Style(style.Background(fill))
+		}
+		return b
 	}
 	elasticButton(b)
-	tint := ui.Untrack(ui.Current().Theme).Resolve(accent)
-	g := liquid{interactive: true, role: glassClear, tint: tint, dye: true, ground: flatGround}
-	return b.Material(g).Style(style.Background(style.Transparent))
+	theme, ground := ui.Untrack(ui.Current().Theme), flatGround
+	dye := func(c style.Color) {
+		b.Material(liquid{interactive: true, role: glassClear, tint: theme.Resolve(c), dye: true, ground: ground})
+	}
+	if fill == nil {
+		dye(accent)
+	} else {
+		ui.Effect(func() { dye(fill()) })
+	}
+	return b.Style(style.Background(style.Transparent))
 }

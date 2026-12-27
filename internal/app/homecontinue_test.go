@@ -771,3 +771,33 @@ func TestContinueFlightStartsAtMovingThumbnail(t *testing.T) {
 		})
 	}
 }
+
+// The Home read button answers the pointer as the one on the detail page does.
+func TestHomeContinueButtonSwellsUnderPointer(t *testing.T) {
+	h := homeHarness(t)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.connect()
+	h.until("Home", h.homeLoaded)
+	h.tt.Advance(time.Second)
+	r := h.a.homePage.reads[h.a.homePage.cur]
+	next := "other"
+	if r.Target.Next {
+		next = "next"
+	}
+	label := zh.HomeContinueAction(next, h.a.homeManga(r).title, r.Target.Chapter.Name)
+	rest, ok := h.tt.Find(label)
+	if !ok {
+		t.Fatalf("could not find %q", label)
+	}
+	h.tt.MoveTo(rest.Center())
+	h.tt.Advance(time.Second)
+	over, _ := h.tt.Find(label)
+	if got, want := over.W-rest.W, float32(buttonSwell*buttonHover); got < want-0.3 || got > want+0.3 {
+		t.Errorf("under the pointer the button grew by %.2f, want %.2f", got, want)
+	}
+	h.tt.MoveTo(ui.Point{X: 2, Y: 2})
+	h.tt.Advance(2 * time.Second)
+	if back, _ := h.tt.Find(label); !rectNear(back, rest, 0.1) {
+		t.Errorf("after the pointer left the button is at %v, want %v", back, rest)
+	}
+}
