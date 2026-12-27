@@ -107,7 +107,7 @@ func (flatten) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, _ ui.
 // draws it below the bar too, until the view being built goes away.
 func (a *app) passTop(over func() float32, body func()) {
 	under := a.topPass // Kept for the cleanup, as mainView makes a new one when it is rebuilt.
-	if under == nil { // There is no main view, and so no bar.
+	if under == nil {  // There is no main view, and so no bar.
 		body()
 		return
 	}
