@@ -43,7 +43,7 @@ func (a *app) readStatsView() {
 	back := p.toDetail
 	p.toDetail = false
 	a.rsStartClock(p, c)
-	ui.OnCleanup(func() {
+	p.view.onCleanup(func() {
 		p.toDetail = a.detail != nil
 		p.cancelSlice()
 	})

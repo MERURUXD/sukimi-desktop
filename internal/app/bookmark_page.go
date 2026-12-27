@@ -35,6 +35,9 @@ type bookmarkPage struct {
 	away    string        // The page whose picture is enlarged, and so missing from its place.
 	pick    *bookmarkPick // While several are being picked.
 	closeUp time.Time     // Until then pages glide to the places of those removed.
+
+	zoomView latestView // Clears zoom and away.
+	zoomPic  latestView // Clears away.
 }
 
 type bookmarkBuildKey struct {

@@ -167,7 +167,7 @@ func (a *app) peekToSearch(row ui.Element, in *ui.TextInputElement) {
 	ui.Watch(in.Focused, func(_, _ bool) { settle() })
 	a.sideHover = func(on bool) { over = on; settle() }
 	a.sideTyping = in.Focused
-	ui.OnCleanup(func() { a.sidePeek, a.sideHover, a.sideTyping = false, nil, nil })
+	a.sideSearch.onCleanup(func() { a.sidePeek, a.sideHover, a.sideTyping = false, nil, nil })
 }
 
 func (a *app) globalSearch() {
