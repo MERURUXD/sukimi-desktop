@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -24,6 +26,83 @@ type imageCache struct {
 	mu       diskcache.Guard // Exclude writes and deletions during reads; Windows cannot delete open files.
 	written  int64           // Bytes written toward the next trim trigger, guarded by mu.
 	trimming atomic.Bool
+
+	workMu sync.Mutex
+	active int
+	idle   chan struct{}
+}
+
+func (c *imageCache) startWork() {
+	c.workMu.Lock()
+	c.active++
+	c.workMu.Unlock()
+}
+
+func (c *imageCache) finishWork() {
+	c.workMu.Lock()
+	c.active--
+	if c.active == 0 && c.idle != nil {
+		close(c.idle)
+		c.idle = nil
+	}
+	c.workMu.Unlock()
+}
+
+func (c *imageCache) wait() {
+	for {
+		c.workMu.Lock()
+		if c.active == 0 {
+			c.workMu.Unlock()
+			return
+		}
+		ch := c.idle
+		if ch == nil {
+			ch = make(chan struct{})
+			c.idle = ch
+		}
+		c.workMu.Unlock()
+		<-ch
+	}
+}
+
+func (c *imageCache) waitUntil(deadline time.Time) bool {
+	c.workMu.Lock()
+	if c.active == 0 {
+		c.workMu.Unlock()
+		return true
+	}
+	remaining := time.Until(deadline)
+	if remaining <= 0 {
+		c.workMu.Unlock()
+		return false
+	}
+	ch := c.idle
+	if ch == nil {
+		ch = make(chan struct{})
+		c.idle = ch
+	}
+	c.workMu.Unlock()
+
+	timer := time.NewTimer(remaining)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ch:
+			c.workMu.Lock()
+			if c.active == 0 {
+				c.workMu.Unlock()
+				return true
+			}
+			ch = c.idle
+			if ch == nil {
+				ch = make(chan struct{})
+				c.idle = ch
+			}
+			c.workMu.Unlock()
+		case <-timer.C:
+			return false
+		}
+	}
 }
 
 type pageCache struct {
@@ -33,6 +112,19 @@ type pageCache struct {
 	// Settings usage and busy state are owned by the UI thread.
 	used int64
 	busy bool
+}
+
+func (c *pageCache) wait() {
+	c.imageCache.wait()
+	c.cover.wait()
+}
+
+func (c *pageCache) waitWithin(limit time.Duration) bool {
+	deadline := time.Now().Add(limit)
+	if !c.imageCache.waitUntil(deadline) {
+		return false
+	}
+	return c.cover.waitUntil(deadline)
 }
 
 func (a *app) pageDisk() *diskcache.Cache {
@@ -62,9 +154,18 @@ func (a *app) pageReader(s step, p page) func(context.Context, func([]byte) erro
 	c, root, epoch := &a.pageCache, a.imageRoot(), a.pageCache.epoch.Load()
 	key, version := pageCacheKey(s.d.m.id, ch.id, p.num), pageCacheVersion(p.total, ch.name)
 	return func(ctx context.Context, use func([]byte) error) ([]byte, error) {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if data, ok := c.get(disk, key, version); ok {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			if use(data) == nil {
 				return data, nil
+			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
 			}
 			c.drop(disk, key)
 		}
@@ -72,10 +173,16 @@ func (a *app) pageReader(s step, p page) func(context.Context, func([]byte) erro
 		if err != nil {
 			return nil, err
 		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if err := use(data); err != nil {
 			return data, err
 		}
-		c.put(root, disk, key, version, data, epoch)
+		if ctx.Err() != nil {
+			return data, nil
+		}
+		c.put(ctx, root, disk, key, version, data, epoch)
 		return data, nil
 	}
 }
@@ -93,13 +200,15 @@ func (c *pageCache) drop(disk *diskcache.Cache, key string) {
 }
 
 // Log a disk cache write failure without discarding the page already fetched.
-func (c *pageCache) put(root string, disk *diskcache.Cache, key, version string, data []byte, epoch uint64) {
-	if disk == nil {
+func (c *pageCache) put(ctx context.Context, root string, disk *diskcache.Cache, key, version string, data []byte, epoch uint64) {
+	if disk == nil || ctx != nil && ctx.Err() != nil {
 		return
 	}
+	c.startWork()
+	defer c.finishWork()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.epoch.Load() != epoch {
+	if ctx != nil && ctx.Err() != nil || c.epoch.Load() != epoch {
 		return
 	}
 	if err := disk.Put(key, version, data); err != nil {
@@ -124,7 +233,9 @@ func (c *imageCache) trim(root string, kind diskcache.Kind, limit int64) {
 	if root == "" || !c.trimming.CompareAndSwap(false, true) {
 		return
 	}
+	c.startWork()
 	go func() {
+		defer c.finishWork()
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		defer c.trimming.Store(false)
@@ -154,7 +265,9 @@ func (a *app) measurePageCache(clear bool) {
 		c.epoch.Add(1)
 	}
 	// Use post rather than later: the cache spans servers, so a session change must not discard the measurement or leave busy set.
+	c.startWork()
 	go func() {
+		defer c.finishWork()
 		var err error
 		if clear {
 			c.mu.Lock()

@@ -134,6 +134,7 @@ func stopApp(a *app) {
 	a.bangumiWork.Wait()
 	a.bmMediaWork.Wait()
 	a.coverWork.Wait()
+	a.pageCache.wait()
 	// A Load runs behind every queued snapshot write.
 	a.snaps.Load("", backend.Account{}, "", new(any))
 }

@@ -90,6 +90,7 @@ func (a *app) readyToQuit() bool {
 		a.persistOpenDetails()
 		a.stopSession()
 		a.closeUpscale()
+		a.pageCache.waitWithin(quitWait)
 		return true
 	}
 	a.quitting = quitFlushing
@@ -131,6 +132,7 @@ func (a *app) finishQuit() {
 	a.keepUnsentProgress()
 	a.stopSession()
 	a.closeUpscale()
+	a.pageCache.waitWithin(quitWait)
 	// MyGo drops a Relaunch whose quit was deferred for the flush, so ask again now that quitting is done.
 	if a.relaunchOnQuit && a.shell.relaunch != nil {
 		a.shell.relaunch()
