@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -197,11 +198,14 @@ func TestSearchRevealSubmittedEscapeCollapsesNonEmpty(t *testing.T) {
 	if hasAccess(filterLabel, ui.RoleButton) {
 		t.Fatal("filter button should be AccessHidden while search capsule is open")
 	}
+	reqsComposing := h.fake.Requests("FetchSourceManga")
 	h.tt.Compose("か", 1)
-	h.tt.Key(0, ui.KeyEscape)
+	h.tt.KeyPress(0, ui.KeyEscape)
+	h.tt.KeyRelease(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
-	if !h.tt.Focused(searchLabel) || p.input != "abc" {
-		t.Fatalf("Escape while composing blurred or changed input: focused=%v input=%q", h.tt.Focused(searchLabel), p.input)
+	if !h.tt.Focused(searchLabel) || p.input != "abc" || p.searched != "" || h.fake.Requests("FetchSourceManga") != reqsComposing {
+		t.Fatalf("Escape while composing blurred, changed input, or submitted: focused=%v input=%q searched=%q reqs=%d/%d",
+			h.tt.Focused(searchLabel), p.input, p.searched, h.fake.Requests("FetchSourceManga"), reqsComposing)
 	}
 	h.tt.Compose("", 0)
 
@@ -389,6 +393,161 @@ func TestSearchRevealLiveEscapeRegression(t *testing.T) {
 	if !h.tt.Focused(zh.LibrarySearch()) {
 		t.Fatal("second Escape on live search should leave focus on the search button")
 	}
+}
+
+// Escape while an IME is composing inside kitTextInput must not clear drafts or leak to
+// ancestor menu handlers, filter-drill OverlayShortcuts, or global mainEscape.
+func TestKitTextInputComposingEscapeDoesNotLeak(t *testing.T) {
+	t.Run("menuSearch", func(t *testing.T) {
+		a := &app{}
+		items := make([]menuChoice, 15)
+		for i := range items {
+			items[i] = menuChoice{label: fmt.Sprintf("虚构分类 %d", i+1)}
+		}
+		tt := newTester(func() {
+			themeScope(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(40)).Children(func() {
+					btn := ui.Button("筛选分类")
+					a.choiceMenu("composing-esc-menu", btn, style.AnchorTopLeft, "分类菜单", popSource{glass: true}, items)
+				})
+			})
+		})
+		defer tt.Close()
+		setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+		tt.Frame()
+
+		if err := tt.Focus("筛选分类"); err != nil {
+			t.Fatalf("focus anchor: %v", err)
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Advance(50 * time.Millisecond)
+
+		m := a.menus["composing-esc-menu"]
+		if m == nil || !m.open || !tt.Focused(zh.CommonSearch()) {
+			t.Fatalf("searchable menu did not open with focus on search: open=%v focused=%v", m != nil && m.open, tt.Focused(zh.CommonSearch()))
+		}
+		typeKeys(tt, "虚构")
+		tt.Frame()
+		if m.query != "虚构" {
+			t.Fatalf("menu query = %q, want %q", m.query, "虚构")
+		}
+
+		// Composing Escape reaching the UI engine (KeyPress bypasses Tester.Key's composingKey filter)
+		// must keep the menu open, preserve the draft, and keep focus on menuSearch.
+		tt.Compose("か", 1)
+		tt.KeyPress(0, ui.KeyEscape)
+		tt.KeyRelease(0, ui.KeyEscape)
+		tt.Advance(50 * time.Millisecond)
+		if !m.open {
+			t.Fatal("Escape while composing closed the searchable menu")
+		}
+		if m.query != "虚构" {
+			t.Errorf("Escape while composing altered menu query to %q, want %q", m.query, "虚构")
+		}
+		if !tt.Focused(zh.CommonSearch()) {
+			t.Fatal("Escape while composing moved focus off menuSearch")
+		}
+		tt.Compose("", 0)
+
+		// Non-composing two-step Escape: first clears query, second closes menu.
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if !m.open || m.query != "" || !tt.Focused(zh.CommonSearch()) {
+			t.Fatalf("first non-composing Escape should clear query and keep menu open: open=%v query=%q focused=%v", m.open, m.query, tt.Focused(zh.CommonSearch()))
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		tt.Advance(50 * time.Millisecond)
+		if m.open {
+			t.Fatal("second non-composing Escape should close the menu")
+		}
+	})
+
+	t.Run("filterSearch", func(t *testing.T) {
+		children := make([]map[string]any, 12)
+		for i := range children {
+			children[i] = map[string]any{"__typename": "CheckBoxFilter", "name": fmt.Sprintf("标签 %d", i+1), "checkBoxDefault": false}
+		}
+		h, p := sourcePanelHarnessWith(t, []map[string]any{
+			{"__typename": "GroupFilter", "name": "题材", "filters": children},
+			{"__typename": "SortFilter", "name": "顺序", "values": []string{"编号"}, "sortDefault": nil},
+		})
+		h.click(zh.FilterOpenRow("题材", zh.BrowseFilterAny()))
+		h.until("drilled into group", func() bool { return h.tt.HasText("标签 1") })
+
+		searchLabel := zh.BrowseFilterFind()
+		fieldVal := func() (string, bool) {
+			for _, n := range h.tt.AccessAll() {
+				if n.Name == searchLabel && n.Role == ui.RoleTextField {
+					return n.Value, true
+				}
+			}
+			return "", false
+		}
+		h.click(searchLabel)
+		h.tt.Frame()
+		if !h.tt.Focused(searchLabel) {
+			t.Fatalf("clicking %q should focus filterSearch", searchLabel)
+		}
+		typeKeys(h.tt, "标签 1")
+		h.tt.Frame()
+		if v, ok := fieldVal(); !ok || v != "标签 1" {
+			t.Fatalf("filterSearch value = %q (ok=%v), want %q", v, ok, "标签 1")
+		}
+
+		// Composing Escape reaching the UI engine must not pop the filter drill level, close the panel, or clear the draft.
+		h.tt.Compose("か", 1)
+		h.tt.KeyPress(0, ui.KeyEscape)
+		h.tt.KeyRelease(0, ui.KeyEscape)
+		h.tt.Advance(50 * time.Millisecond)
+		if !p.filters.editing {
+			t.Fatal("Escape while composing closed the filter panel")
+		}
+		if v, ok := fieldVal(); !ok || v != "标签 1" {
+			t.Fatalf("Escape while composing popped filter level or altered draft: value=%q ok=%v", v, ok)
+		}
+		if !h.tt.Focused(searchLabel) {
+			t.Fatal("Escape while composing moved focus off filterSearch")
+		}
+		h.tt.Compose("", 0)
+
+		// Non-composing two-step Escape: first clears query, second pops back to root filter level.
+		h.tt.Key(0, ui.KeyEscape)
+		h.tt.Frame()
+		if v, ok := fieldVal(); !ok || v != "" || !p.filters.editing {
+			t.Fatalf("first non-composing Escape should clear filterSearch and stay in child level: value=%q ok=%v editing=%v", v, ok, p.filters.editing)
+		}
+		h.tt.Key(0, ui.KeyEscape)
+		h.until("returned to root filter level", func() bool { return hasLabel(h, zh.FilterOpenRow("题材", zh.BrowseFilterAny())) })
+		if !p.filters.editing {
+			t.Fatal("second non-composing Escape should pop to root level without closing the panel")
+		}
+	})
+
+	t.Run("mainEscape", func(t *testing.T) {
+		h := searchLibrary(t)
+		h.click(zh.LibraryMultiSelect())
+		h.tt.Frame()
+		if !h.a.picking {
+			t.Fatal("expected library multi-select to be active")
+		}
+		h.search("1")
+		h.tt.Advance(time.Second)
+
+		// Composing Escape reaching the UI engine must not clear query, collapse search, or leak to global mainEscape (which exits picking).
+		h.tt.Compose("か", 1)
+		h.tt.KeyPress(0, ui.KeyEscape)
+		h.tt.KeyRelease(0, ui.KeyEscape)
+		h.tt.Advance(50 * time.Millisecond)
+		if !h.a.picking {
+			t.Fatal("Escape while composing leaked to global mainEscape and exited library multi-select")
+		}
+		if h.a.shelf.query != "1" || !h.tt.Focused(zh.LibrarySearch()) {
+			t.Fatalf("Escape while composing altered search state: query=%q focused=%v", h.a.shelf.query, h.tt.Focused(zh.LibrarySearch()))
+		}
+		h.tt.Compose("", 0)
+	})
 }
 
 // Before the capsule has grown over them, the fading buttons must not take a press.

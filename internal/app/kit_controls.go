@@ -503,8 +503,14 @@ func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.T
 		in.Style(s.FontSize(fontBody), s.Grow(1), s.MinWidth(0), s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent))
 		if opts.Search || opts.OnEscape != nil {
 			in.OnKey(func(e ui.KeyEvent) bool {
-				if e.Mods != 0 || e.Key != ui.KeyEscape || in.Composing() {
+				if e.Mods != 0 || e.Key != ui.KeyEscape {
 					return false
+				}
+				if in.Composing() {
+					// Desktop IME backends filter Escape before KeyPressed reaches ui;
+					// if a KeyPressed still arrives while composing, consume it here so
+					// it does not clear drafts or leak to overlay/global Escape handlers.
+					return true
 				}
 				if opts.Search && sig.Peek() != "" {
 					clear()
