@@ -705,8 +705,8 @@ func TestHomeContinueReaderRestoresFocus(t *testing.T) {
 	h.settle()
 	h.tt.Frame()
 
-	if _, hasDoor := h.a.doors[entryKey(entryHome, m.id)]; hasDoor {
-		t.Fatalf("Home Continue Reading unexpectedly registered a per-manga door key %q, which would alter reader motion", entryKey(entryHome, m.id))
+	if _, hasDoor := h.a.doors[entryKey(entryHome, m.id)]; !hasDoor {
+		t.Fatalf("Home Continue Reading should register the entry it opens the reader from, %q", entryKey(entryHome, m.id))
 	}
 	if !h.tt.Focused(label) {
 		t.Fatalf("closing reader opened from Home Continue Reading did not restore focus to %q", label)

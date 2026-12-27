@@ -236,6 +236,7 @@ type reader struct {
 	stripWidth  float64 // Match ui.Slider's float64 binding.
 	lastVisible int
 
+	arrived  time.Time // When the entry transition ended. Zero if there was none.
 	barSince time.Time // Last time something other than the pointer asked for both edges, such as a result notice.
 	// Each edge of the chrome keeps its own idle clock; see readerEdge.
 	topSince, dockSince time.Time
@@ -1758,7 +1759,7 @@ func (a *app) readerView() {
 			a.readerStage(bg, func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).
 					Children(func() { a.readerThemed(nil, func() { spinner().Label(m.CommonLoading()) }) })
-				ui.Show(live(func() bool { return !a.motion.entering() }), func() {
+				ui.Show(live(func() bool { return a.motion.opening() == nil }), func() {
 					a.dragStrip()
 					navGlass(ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return pastLights(edge) }), style.Height(barH), style.Padding(barPad-1), style.Radius(capsR), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
 						barIcon(m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(act(a.closeReader))
@@ -1863,7 +1864,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		touch()
 	})
 	ui.Watch(epoch.Get, func(_, _ int) {
-		if !a.motion.entering() && isAIEnhance(a.rc().readerEnhance()) && r.viewW > 0 && r.viewH > 0 {
+		if a.motion.opening() == nil && isAIEnhance(a.rc().readerEnhance()) && r.viewW > 0 && r.viewH > 0 {
 			vk := upscaleViewKey{
 				viewW:      r.viewW,
 				viewH:      r.viewH,
@@ -1929,13 +1930,13 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 	ui.OnCleanup(func() { cancelTurn() })
 	showTurn := func() bool {
 		epoch.Get()
-		return r.end == nil && !a.motion.entering() && turnWake.Get()
+		return r.end == nil && a.motion.opening() == nil && turnWake.Get()
 	}
 
 	showEdge := func(l readerEdge) func() bool {
 		return func() bool {
 			epoch.Get()
-			return !a.motion.entering() && r.end == nil && l.shown()
+			return a.motion.opening() == nil && r.end == nil && l.shown()
 		}
 	}
 	showTop, showDock := showEdge(topEdge), showEdge(dockEdge)
@@ -2068,6 +2069,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			})
 			topFirst = back
 			top.KeepFocus()
+			r.arrive(top)
 			// The row spans the window behind the notice, so a swipe over either still turns the page.
 			top.OnScroll(func(ev ui.ScrollEvent) bool {
 				if pageScroll == nil {
@@ -2091,6 +2093,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			dock, last := a.readerDock(seeking)
 			dockLast = last
 			dock.KeepFocus()
+			r.arrive(dock)
 			dock.OnHover(dockHover.Set)
 			ui.Watch(dock.FocusWithin, func(in, _ bool) { dockFocus.Set(in) })
 			takeFocus(barFocusEnd, last)
@@ -2104,6 +2107,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			a.windowButtonsWith(func(caps ui.Element) {
 				caps.OnHover(capsHover.Set)
 				caps.KeepFocus()
+				r.arrive(caps)
 				ui.Watch(caps.FocusWithin, func(in, _ bool) { capsFocus.Set(in) })
 				ui.OnCleanup(func() {
 					capsHover.Set(false)

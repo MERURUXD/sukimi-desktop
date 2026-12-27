@@ -235,7 +235,7 @@ func (a *app) crossTimer() {
 func (a *app) crossShown() bool {
 	r := a.reader
 	// A look-back note outranks transition notices that only report; hold O hides the top capsule.
-	return r.mode != "strip" && r.end == nil && r.cross.kind != crossNone && !a.motion.entering() && !r.compareOrig &&
+	return r.mode != "strip" && r.end == nil && r.cross.kind != crossNone && a.motion.opening() == nil && !r.compareOrig &&
 		(r.cross.kind.lasting() || r.resume.kind == resumeNone)
 }
 
