@@ -419,7 +419,7 @@ func TestTurnBoundaryStripPastStart(t *testing.T) {
 		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 		h.until("reader", func() bool {
 			r := h.a.reader
-			return h.a.screen == screenReader && h.reading("第 1 话", 1) && len(r.pages) > 0 && r.pages[0].image != nil
+			return h.a.screen == screenReader && h.reading("第 1 话", 1) && len(r.pages) > 0 && r.pages[0].image != nil && len(r.fetching) == 0
 		})
 		r := h.a.reader
 		if gotY := r.list.state().Y(); gotY != 0 {
