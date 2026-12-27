@@ -1,6 +1,7 @@
 package app
 
 import (
+	"net/url"
 	"testing"
 
 	"github.com/MERURUXD/shiki/shikitest"
@@ -105,8 +106,57 @@ func TestSettingsInlineEscBack(t *testing.T) {
 			})
 		})
 
+		t.Run("changePassword_preservesOtherPasswords", func(t *testing.T) {
+			openSettingsTab(h, tabServer)
+			h.until("server users ready", func() bool {
+				return h.a.accounts != nil && h.a.accounts.loaded && !h.a.accounts.loading && h.tt.HasText("读者丁")
+			})
+			v := h.a.accounts
+			act(func() {
+				v.changing, v.current, v.next, v.again, v.changeErr = true, "old-1", "new-1", "new-1", localesTestError
+				v.resetFor, v.resetPassword = 2, "keep-reset"
+				v.newPassword = "keep-new"
+			})()
+			h.tt.Frame()
+			// Escape while focused on Save button clears only change-password fields.
+			for range 4 {
+				h.tt.Key(0, ui.KeyTab)
+				h.tt.Frame()
+			}
+			pressEscapeSettings(h)
+			if v.changing || v.current != "" || v.next != "" || v.again != "" || v.changeErr != nil {
+				t.Fatalf("Esc did not clear change-password fields: changing=%v current=%q next=%q again=%q err=%v",
+					v.changing, v.current, v.next, v.again, v.changeErr != nil)
+			}
+			if v.resetFor != 2 || v.resetPassword != "keep-reset" || v.newPassword != "keep-new" {
+				t.Fatalf("Esc cleared unrelated password drafts: resetFor=%d resetPassword=%q newPassword=%q",
+					v.resetFor, v.resetPassword, v.newPassword)
+			}
+
+			// Clicking Cancel in changePasswordRow also clears only its own three fields.
+			act(func() {
+				v.changing, v.current, v.next, v.again = true, "old-2", "new-2", "new-2"
+			})()
+			h.tt.Frame()
+			h.click(zh.CommonCancel())
+			h.tt.Frame()
+			if v.changing || v.current != "" || v.next != "" || v.again != "" {
+				t.Fatalf("Cancel button did not clear change-password fields: changing=%v current=%q next=%q again=%q",
+					v.changing, v.current, v.next, v.again)
+			}
+			if v.resetFor != 2 || v.resetPassword != "keep-reset" || v.newPassword != "keep-new" {
+				t.Fatalf("Cancel button cleared unrelated password drafts: resetFor=%d resetPassword=%q newPassword=%q",
+					v.resetFor, v.resetPassword, v.newPassword)
+			}
+			act(func() { v.resetFor, v.resetPassword, v.newPassword = 0, "", "" })()
+			h.tt.Frame()
+		})
+
 		t.Run("userDelete", func(t *testing.T) {
 			openSettingsTab(h, tabServer)
+			h.until("server users ready", func() bool {
+				return h.a.accounts != nil && h.a.accounts.loaded && !h.a.accounts.loading && h.tt.HasText("读者丁")
+			})
 			hoverRow(h, "读者丁")
 			h.click(zh.SettingsDeleteUser("读者丁"))
 			h.until("user delete confirm", func() bool { return h.a.accounts.deleteFor != 0 })
@@ -115,6 +165,9 @@ func TestSettingsInlineEscBack(t *testing.T) {
 
 		t.Run("userResetPassword_focusOnButton", func(t *testing.T) {
 			openSettingsTab(h, tabServer)
+			h.until("server users ready", func() bool {
+				return h.a.accounts != nil && h.a.accounts.loaded && !h.a.accounts.loading && h.tt.HasText("读者丁")
+			})
 			hoverRow(h, "读者丁")
 			h.click(zh.SettingsResetPassword())
 			h.until("user reset form", func() bool { return h.a.accounts.resetFor != 0 })
@@ -138,7 +191,9 @@ func TestSettingsInlineEscBack(t *testing.T) {
 
 		t.Run("categoryDelete", func(t *testing.T) {
 			openSettingsTab(h, "library")
-			h.until("category list", func() bool { return h.tt.HasText("完结") })
+			h.until("category list ready", func() bool {
+				return h.a.categoryManager != nil && h.a.categoryManager.state.loaded && !h.a.categoryRowBusy() && h.tt.HasText("完结")
+			})
 			hoverRow(h, "完结")
 			h.click(zh.SettingsDeleteCategory("完结"))
 			h.until("category delete confirm", func() bool { return h.a.categoryManager.remove != nil })
@@ -147,7 +202,9 @@ func TestSettingsInlineEscBack(t *testing.T) {
 
 		t.Run("categoryRename_focusOnButton", func(t *testing.T) {
 			openSettingsTab(h, "library")
-			h.until("category list", func() bool { return h.tt.HasText("完结") })
+			h.until("category list ready", func() bool {
+				return h.a.categoryManager != nil && h.a.categoryManager.state.loaded && !h.a.categoryRowBusy() && h.tt.HasText("完结")
+			})
 			hoverRow(h, "完结")
 			h.click(zh.SettingsRenameCategory("完结"))
 			h.until("category rename open", func() bool { return h.a.drafts.renameID != 0 })
@@ -168,7 +225,9 @@ func TestSettingsInlineEscBack(t *testing.T) {
 
 		t.Run("storeRemove", func(t *testing.T) {
 			openSettingsTab(h, "sources")
-			h.until("extension stores", func() bool { return h.tt.HasText("虚构旧仓库") })
+			h.until("extension stores ready", func() bool {
+				return h.a.extensionStores != nil && h.a.extensionStores.state.loaded && !h.a.extensionStores.state.loading && h.tt.HasText("虚构旧仓库")
+			})
 			h.click(zh.SettingsRemoveExtensionTooltip("虚构旧仓库"))
 			h.until("store remove confirm", func() bool { return h.a.extensionStores.remove != nil })
 			assertTwoStepEsc(t, h, "sources", "", func() bool { return h.a.extensionStores.remove != nil }, nil)
@@ -176,12 +235,57 @@ func TestSettingsInlineEscBack(t *testing.T) {
 
 		t.Run("storeKeyChange", func(t *testing.T) {
 			openSettingsTab(h, "sources")
-			h.until("extension stores", func() bool { return h.a.extensionStores != nil && len(h.a.extensionStores.items) > 0 })
+			h.until("extension stores ready", func() bool {
+				return h.a.extensionStores != nil && h.a.extensionStores.state.loaded && !h.a.extensionStores.state.loading && len(h.a.extensionStores.items) > 0
+			})
 			first := h.a.extensionStores.items[0]
 			act(func() {
-				h.a.extensionStores.change = &backend.StoreKeyChange{Store: first.id, Fingerprint: "old-fp", NewFingerprint: "new-fp"}
+				h.a.noteStoreKeyChange(&backend.StoreKeyChangedError{Change: backend.StoreKeyChange{
+					Store: first.id, Fingerprint: first.fingerprint, NewFingerprint: "new-fp",
+				}})
 			})()
 			h.until("store key trust confirm", func() bool { return h.tt.HasText(zh.SettingsExtensionKeyTrust()) })
+			assertTwoStepEsc(t, h, "sources", "", func() bool { return h.a.extensionStores.change != nil }, nil)
+		})
+
+		t.Run("storeKeyChange_preservedAcrossNav", func(t *testing.T) {
+			openSettingsTab(h, "sources")
+			h.until("extension stores ready", func() bool {
+				return h.a.extensionStores != nil && h.a.extensionStores.state.loaded && !h.a.extensionStores.state.loading && len(h.a.extensionStores.items) > 0
+			})
+			first := h.a.extensionStores.items[0]
+			// Simulate encountering a key rotation from Browse, then opening Settings and switching to Sources.
+			act(func() {
+				h.a.goTo(sectionBrowse)
+				h.a.noteStoreKeyChange(&backend.StoreKeyChangedError{Change: backend.StoreKeyChange{
+					Store: first.id, Fingerprint: first.fingerprint, NewFingerprint: "new-fp",
+				}})
+			})()
+			h.tt.Frame()
+			openSettingsTab(h, tabGeneral)
+			h.click(zh.SettingsNavSources())
+			h.until("sources ready with key trust prompt", func() bool {
+				return h.a.settingsTab == "sources" && h.a.extensionStores != nil && !h.a.extensionStores.state.loading && h.tt.HasText(zh.SettingsExtensionKeyTrust())
+			})
+			if h.a.extensionStores.change == nil {
+				t.Fatal("extensionStores.change was cleared before showing Sources tab")
+			}
+			// Switching tabs or leaving Settings must keep extensionStores.change intact.
+			h.click(zh.SettingsTabGeneral())
+			h.until("switched to general", func() bool { return h.a.settingsTab == tabGeneral })
+			if h.a.extensionStores.change == nil {
+				t.Fatal("switching tabs cleared extensionStores.change")
+			}
+			act(h.a.leaveSettings)()
+			h.tt.Frame()
+			if h.a.extensionStores.change == nil {
+				t.Fatal("leaving Settings cleared extensionStores.change")
+			}
+			// Returning to Sources and pressing Esc clears it.
+			openSettingsTab(h, "sources")
+			h.until("sources ready", func() bool {
+				return !h.a.extensionStores.state.loading && h.tt.HasText(zh.SettingsExtensionKeyTrust())
+			})
 			assertTwoStepEsc(t, h, "sources", "", func() bool { return h.a.extensionStores.change != nil }, nil)
 		})
 
@@ -199,6 +303,26 @@ func TestSettingsInlineEscBack(t *testing.T) {
 			h.click(zh.SettingsDelete())
 			h.until("orphan confirm open", func() bool { return h.a.offlineOrphans.confirm != nil })
 			assertTwoStepEsc(t, h, "storage", pageOfflineStorage, func() bool { return h.a.offlineOrphans.confirm != nil }, nil)
+		})
+
+		t.Run("offlineOrphans_backArrow", func(t *testing.T) {
+			openSettingsTab(h, "storage")
+			act(func() { h.a.openSettingsPage(pageOfflineStorage) })()
+			h.until("offline page settled", func() bool {
+				return h.tt.HasText(zh.SettingsOfflineReading()) && !h.a.offlineOrphans.busy
+			})
+			owner := backend.Account{Instance: backend.Instance{Kind: backend.Suwayomi, ID: "old-instance"}}
+			act(func() {
+				h.a.offlineOrphans.items = []offline.Orphan{{Owner: owner, Chapters: 2, Bytes: 4096}}
+			})()
+			h.until("orphan row visible", func() bool { return h.tt.HasText(zh.SettingsOfflineOrphan("Suwayomi")) })
+			h.click(zh.SettingsDelete())
+			h.until("orphan confirm open", func() bool { return h.a.offlineOrphans.confirm != nil })
+			h.click(zh.SettingsBackTo(zh.SettingsTabStorage()))
+			h.until("returned to storage tab", func() bool { return h.a.settingsPage == "" })
+			if h.a.offlineOrphans.confirm != nil {
+				t.Fatal("subpage back arrow left offlineOrphans.confirm open")
+			}
 		})
 	})
 
@@ -237,6 +361,56 @@ func TestSettingsInlineEscBack(t *testing.T) {
 				t.Fatalf("after Escape: sync phase = %v, want syncReady", s.phase)
 			}
 		})
+	})
+
+	// 4b. Tracking tab: trackerLogin Esc (focus outside TextInput) and token-only cleanup on tab switch / leave.
+	t.Run("tracking_login", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.connect()
+		h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+		callback := "http://127.0.0.1:" + freePort(t) + "/tracker/bangumi"
+		f := &fakeTrackerLogins{Conn: h.a.conn, trackers: []backend.Tracker{
+			{ID: 2, Name: "Bangumi", AuthURL: "https://bangumi.example/oauth/authorize?client_id=2&redirect_uri=" + url.QueryEscape(callback)},
+		}}
+		h.a.conn, h.a.tracking = f, nil
+		t.Cleanup(func() { act(h.a.closeTrackerLogin)() })
+
+		openSettingsTab(h, "tracking")
+		h.until("tracking list", func() bool { return h.tt.HasText("Bangumi") })
+		h.click(zh.TrackingLoginTo("Bangumi"))
+		h.until("tracker login listening", func() bool { return h.a.trackerLogin != nil && h.a.trackerLogin.listening })
+		act(func() { h.a.trackerLogin.token = "pasted-token-1" })()
+		h.tt.Frame()
+
+		// Switching tabs or leaving Settings must keep the callback listener alive while clearing the pasted token.
+		h.click(zh.SettingsTabGeneral())
+		h.until("switched to general", func() bool { return h.a.settingsTab == tabGeneral })
+		if h.a.trackerLogin == nil || !h.a.trackerLogin.listening {
+			t.Fatal("switching tabs closed trackerLogin waiting for browser callback")
+		}
+		if h.a.trackerLogin.token != "" {
+			t.Fatalf("switching tabs did not clear pasted token: %q", h.a.trackerLogin.token)
+		}
+
+		openSettingsTab(h, "tracking")
+		h.until("tracking back", func() bool { return h.tt.HasText(zh.CommonCancel()) })
+		act(func() { h.a.trackerLogin.token = "pasted-token-2" })()
+		h.tt.Frame()
+		act(h.a.leaveSettings)()
+		h.tt.Frame()
+		if h.a.trackerLogin == nil || !h.a.trackerLogin.listening {
+			t.Fatal("leaving Settings closed trackerLogin waiting for browser callback")
+		}
+		if h.a.trackerLogin.token != "" {
+			t.Fatalf("leaving Settings did not clear pasted token: %q", h.a.trackerLogin.token)
+		}
+
+		// Re-entering Tracking, moving focus onto Cancel button, and pressing Esc closes trackerLogin.
+		openSettingsTab(h, "tracking")
+		h.until("tracking form visible", func() bool { return h.tt.HasText(zh.CommonCancel()) })
+		h.tt.Key(0, ui.KeyTab)
+		h.tt.Frame()
+		assertTwoStepEsc(t, h, "tracking", "", func() bool { return h.a.trackerLogin != nil }, nil)
 	})
 
 	// 5. Control case: pageShelves keeps shelfRowOpen -> pageShelves -> library priority.
@@ -297,7 +471,9 @@ func TestSettingsInlineEscBack(t *testing.T) {
 
 			// categoryDelete busy
 			openSettingsTab(h, "library")
-			h.until("category list", func() bool { return h.a.categoryManager != nil && len(h.a.categoryManager.visibleItems()) > 0 })
+			h.until("category list ready", func() bool {
+				return h.a.categoryManager != nil && h.a.categoryManager.state.loaded && !h.a.categoryRowBusy() && len(h.a.categoryManager.visibleItems()) > 0
+			})
 			cat := h.a.categoryManager.visibleItems()[0]
 			act(func() {
 				h.a.categoryManager.remove = &cat
@@ -310,7 +486,7 @@ func TestSettingsInlineEscBack(t *testing.T) {
 			}
 			act(func() { h.a.categoryManager.remove, h.a.categoryManager.action = nil, categoryIdle })()
 
-			// categoryRename busy
+			// categoryRename busy (action and loading)
 			act(func() {
 				h.a.drafts.renameID = cat.id
 				h.a.categoryManager.action = categoryRename
@@ -320,11 +496,25 @@ func TestSettingsInlineEscBack(t *testing.T) {
 			if h.a.drafts.renameID != cat.id || h.a.section != sectionSettings {
 				t.Fatalf("Esc bypassed category rename busy: renameID=%d section=%q", h.a.drafts.renameID, h.a.section)
 			}
-			act(func() { h.a.drafts.renameID, h.a.categoryManager.action = 0, categoryIdle })()
+			act(func() {
+				h.a.categoryManager.action = categoryIdle
+				h.a.categoryManager.state.loading = true
+			})()
+			h.tt.Frame()
+			pressEscapeSettings(h)
+			if h.a.drafts.renameID != cat.id || h.a.section != sectionSettings {
+				t.Fatalf("Esc bypassed categoryManager.state.loading: renameID=%d section=%q", h.a.drafts.renameID, h.a.section)
+			}
+			act(func() {
+				h.a.drafts.renameID = 0
+				h.a.categoryManager.state.loading = false
+			})()
 
 			// storeRemove busy
 			openSettingsTab(h, "sources")
-			h.until("extension stores", func() bool { return h.a.extensionStores != nil && len(h.a.extensionStores.items) > 0 })
+			h.until("extension stores ready", func() bool {
+				return h.a.extensionStores != nil && h.a.extensionStores.state.loaded && !h.a.extensionStores.state.loading && len(h.a.extensionStores.items) > 0
+			})
 			store := h.a.extensionStores.items[0]
 			act(func() {
 				h.a.extensionStores.remove = &store
@@ -339,7 +529,7 @@ func TestSettingsInlineEscBack(t *testing.T) {
 
 			// storeKeyChange busy
 			act(func() {
-				h.a.extensionStores.change = &backend.StoreKeyChange{Store: store.id, Fingerprint: "old", NewFingerprint: "new"}
+				h.a.extensionStores.change = &backend.StoreKeyChange{Store: store.id, Fingerprint: store.fingerprint, NewFingerprint: "new"}
 				h.a.extensionStores.action = extensionStoreTrust
 			})()
 			h.tt.Frame()
@@ -391,7 +581,7 @@ func TestSettingsInlineEscBack(t *testing.T) {
 		})
 	})
 
-	// 7. Cleanup on leaveSettings() and sidebar tab switch.
+	// 7. Cleanup on leaveSettings(), goTo(), sidebar click, and sidebar arrow keys.
 	t.Run("cleanup_on_leave_and_tab_switch", func(t *testing.T) {
 		h := shikiSettingsHarness(t)
 		v := h.a.accounts
@@ -399,14 +589,22 @@ func TestSettingsInlineEscBack(t *testing.T) {
 		cat := managedCategory{category: category{id: 99, name: "虚构分类"}}
 		store := extensionStore{id: "st-1", indexURL: "https://fictional.invalid/index.json"}
 
+		act(func() {
+			h.a.openCategoryManager()
+			h.a.openExtensionStores()
+		})()
+		h.until("managers settled", func() bool {
+			return !h.a.categoryManager.state.loading && !h.a.extensionStores.state.loading
+		})
+
 		seedAll := func() {
 			act(func() {
 				h.a.askOut = true
 				v.changing, v.current, v.next, v.again, v.changeErr = true, "cur", "nxt", "nxt", localesTestError
-				v.deleteFor, v.resetFor, v.resetPassword = 2, 3, "reset-pw"
-				h.a.openCategoryManager().remove = &cat
+				v.deleteFor, v.resetFor, v.resetPassword, v.newPassword = 2, 3, "reset-pw", "new-pw"
+				h.a.categoryManager.remove = &cat
 				h.a.drafts.renameID, h.a.drafts.rename, h.a.drafts.renameSent = 99, "草稿", true
-				h.a.openExtensionStores().remove = &store
+				h.a.extensionStores.remove = &store
 				h.a.extensionStores.change = &backend.StoreKeyChange{Store: "st-1", Fingerprint: "a", NewFingerprint: "b"}
 				h.a.offlineOrphans.confirm = &owner
 				h.a.openLayoutIndex().confirm = true
@@ -418,30 +616,51 @@ func TestSettingsInlineEscBack(t *testing.T) {
 		assertAllCleared := func(where string) {
 			t.Helper()
 			if h.a.askOut || v.changing || v.current != "" || v.next != "" || v.again != "" || v.changeErr != nil ||
-				v.deleteFor != 0 || v.resetFor != 0 || v.resetPassword != "" ||
+				v.deleteFor != 0 || v.resetFor != 0 || v.resetPassword != "" || v.newPassword != "" ||
 				h.a.categoryManager.remove != nil || h.a.drafts.renameID != 0 || h.a.drafts.rename != "" || h.a.drafts.renameSent ||
-				h.a.extensionStores.remove != nil || h.a.extensionStores.change != nil ||
+				h.a.extensionStores.remove != nil ||
 				h.a.offlineOrphans.confirm != nil || h.a.layoutIndex.confirm || h.a.localSync.phase != syncReady {
-				t.Fatalf("%s left inline state behind: askOut=%v changing=%v del=%d reset=%d catRem=%v ren=%d storeRem=%v storeChg=%v orphan=%v layout=%v sync=%v",
-					where, h.a.askOut, v.changing, v.deleteFor, v.resetFor,
+				t.Fatalf("%s left inline state behind: askOut=%v changing=%v del=%d reset=%d newPw=%q catRem=%v ren=%d storeRem=%v orphan=%v layout=%v sync=%v",
+					where, h.a.askOut, v.changing, v.deleteFor, v.resetFor, v.newPassword,
 					h.a.categoryManager.remove != nil, h.a.drafts.renameID,
-					h.a.extensionStores.remove != nil, h.a.extensionStores.change != nil,
+					h.a.extensionStores.remove != nil,
 					h.a.offlineOrphans.confirm != nil, h.a.layoutIndex.confirm, h.a.localSync.phase)
+			}
+			if h.a.extensionStores.change == nil {
+				t.Fatalf("%s unexpectedly cleared extensionStores.change", where)
 			}
 		}
 
-		// Leaving Settings clears all non-busy inline states.
+		// Leaving Settings via leaveSettings() clears all non-busy inline states.
 		seedAll()
 		act(h.a.leaveSettings)()
 		h.tt.Frame()
 		assertAllCleared("leaveSettings")
+
+		// Leaving Settings via a.goTo(...) clears all non-busy inline states.
+		openSettingsTab(h, tabServer)
+		seedAll()
+		act(func() { h.a.goTo(sectionDownload) })()
+		h.tt.Frame()
+		assertAllCleared("goTo")
 
 		// Switching tabs via sidebar click clears all non-busy inline states.
 		openSettingsTab(h, tabServer)
 		seedAll()
 		h.click(zh.SettingsTabGeneral())
 		h.until("switched to general", func() bool { return h.a.settingsTab == tabGeneral })
-		assertAllCleared("tab switch")
+		assertAllCleared("tab switch click")
+
+		// Switching tabs via sidebar arrow keys clears all non-busy inline states.
+		h.click(zh.SettingsNavServer())
+		h.until("switched to server", func() bool { return h.a.settingsTab == tabServer })
+		seedAll()
+		// Re-focus the already-selected sidebar item (AutoFocus moved focus into the password input).
+		h.click(zh.SettingsNavServer())
+		h.tt.Frame()
+		h.tt.Key(0, ui.KeyUp)
+		h.until("arrow switched away from server", func() bool { return h.a.settingsTab != tabServer })
+		assertAllCleared("tab switch arrow")
 	})
 }
 

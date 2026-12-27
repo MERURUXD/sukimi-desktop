@@ -839,11 +839,24 @@ func (a *app) mainView() {
 	type navState struct {
 		section    string
 		tab        string
+		page       string
 		detailOpen bool
 	}
 	ui.Watch(live(func() navState {
-		return navState{section: a.section, tab: a.settingsTab, detailOpen: a.shownDetail() != nil}
-	}), func(st, _ navState) {
+		page := ""
+		if _, ok := a.shownSettingsPage(); ok {
+			page = a.settingsPage
+		}
+		return navState{section: a.section, tab: a.shownSettingsTab().id, page: page, detailOpen: a.shownDetail() != nil}
+	}), func(st, prev navState) {
+		if prev.section == sectionSettings {
+			switch {
+			case st.section != sectionSettings || st.tab != prev.tab:
+				a.clearSettingsInline()
+			case prev.page != "" && st.page != prev.page:
+				a.clearSettingsPageInline(prev.page)
+			}
+		}
 		if st.section != sectionSettings {
 			a.settingsBack = st.section
 			a.settingsSeen = ""

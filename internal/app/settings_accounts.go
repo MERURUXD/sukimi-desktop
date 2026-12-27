@@ -30,10 +30,6 @@ type accountsView struct {
 	resetPassword        string
 }
 
-func (v *accountsView) forgetPasswords() {
-	v.current, v.next, v.again, v.newPassword, v.resetPassword = "", "", "", "", ""
-}
-
 func (a *app) accountsState() (*accountsView, backend.Accounts) {
 	accounts, ok := a.conn.(backend.Accounts)
 	if !ok || a.info.Auth != backend.AuthLogin {
@@ -78,7 +74,7 @@ func (a *app) changePasswordRow() {
 				return
 			}
 			v.changing, v.changeErr = false, nil
-			v.forgetPasswords()
+			v.current, v.next, v.again = "", "", ""
 		})
 		submit := act(func() {
 			if v.changeBusy {
