@@ -256,8 +256,8 @@ func (l *labState) chartsRating(ch *labChartData) {
 	// The More action needs a host detail for the Bangumi panel. The lab has none, so ignore pointer input on this specimen.
 	ui.Column().Key("chart-rating").Style(style.Width(asideW)).IgnoreInput(true).Children(func() {
 		d, v := &detail{m: ch.works[0]}, trackView{subject: s, bgmRecord: mine}
-		l.host.bgmRating(d, v)
-		l.host.bgmDistribution(d, v)
+		l.host.bgmRating(d, v, style.Palette.TextMuted)
+		l.host.bgmDistribution(d, v, style.Palette.TextMuted)
 	})
 	ui.Text(locales.In(c.Locale()).LabChartsRatingInertHint()).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted))
 }

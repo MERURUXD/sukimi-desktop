@@ -1422,7 +1422,7 @@ func (a *app) weekPop(p *homePage, d weekPopup, bodyW float32) {
 					ui.Text(name).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(panelMuted()), style.Margin(0, 0, 12, 0), style.SingleLine(true))
 				}
 				tiles := a.weekTiles(p, d.kind, entries)
-				a.weekTileGrid(d.slot, tiles, cols, popTileGap, popRowGap)
+				a.weekTileGrid(d.slot, tiles, cols, popTileGap, popRowGap, panelMuted())
 			})
 		}
 		groups := func() {
@@ -1482,7 +1482,7 @@ func (a *app) weekTiles(p *homePage, kind home.LaneKind, entries []home.Entry) [
 	return tiles
 }
 
-func (a *app) weekTileGrid(slot string, tiles []homeTile, cols int, gapX, gapY float32) {
+func (a *app) weekTileGrid(slot string, tiles []homeTile, cols int, gapX, gapY float32, muted style.Color) {
 	ui.Column().Role(ui.RoleList).Style(style.Gap(gapY)).Children(func() {
 		for r := 0; r < len(tiles); r += cols {
 			ui.Row().Style(style.Gap(gapX), style.Align(style.Start)).Children(func() {
@@ -1491,7 +1491,11 @@ func (a *app) weekTileGrid(slot string, tiles []homeTile, cols int, gapX, gapY f
 						ui.Box().Style(style.Grow(1), style.Basis(0))
 						continue
 					}
-					a.homeTileView(slot+":"+strconv.Itoa(tiles[i].m.id), tiles[i])
+					tile := tiles[i]
+					if muted.A > 0 && tile.muted.A == 0 {
+						tile.muted = muted
+					}
+					a.homeTileView(slot+":"+strconv.Itoa(tile.m.id), tile)
 				}
 			})
 		}
