@@ -1022,3 +1022,210 @@ func TestSyncReaderPrefsPreservesAnchors(t *testing.T) {
 		}
 	})
 }
+
+func TestSyncReaderPrefsBatchChanges(t *testing.T) {
+	t.Run("restore_offset_and_split_reflows_cover_without_stale_pin", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 1, 6
+		h.fake.PageWidth, h.fake.PageHeight = 100, 160
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderOffset = "on"
+		h.a.cfg.ReaderSplit = false
+		h.connect()
+		h.openReader("虚构作品 2", row2)
+		h.until("reader ready", func() bool {
+			return h.a.screen == screenReader && len(h.a.reader.pages) == 6 && h.a.reader.pages[0].image != nil
+		})
+
+		r := h.a.reader
+		act(func() {
+			h.a.setOffsetFirst(false)
+			h.a.setSplit(true)
+		})()
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{0, 1}) {
+			t.Fatalf("initial overridden spread = %v, want [0 1]", got)
+		}
+
+		act(h.a.restoreAllPrefs)()
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{0}) {
+			t.Fatalf("spread after restoreAllPrefs = %v (pin=%v), want [0]", got, r.pin)
+		}
+		if r.index != 0 {
+			t.Fatalf("index after restoreAllPrefs = %d, want 0", r.index)
+		}
+
+		act(func() { h.a.turn(1) })()
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{1, 2}) {
+			t.Fatalf("spread after turn(+1) = %v, want [1 2]", got)
+		}
+
+		act(func() { h.a.turn(-1) })()
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{0}) {
+			t.Fatalf("spread after turn(-1) = %v, want [0]", got)
+		}
+	})
+
+	t.Run("restore_offset_and_stitch_off_clears_toast_and_reflows", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 1, 6
+		h.fake.PageWidth, h.fake.PageHeight = 100, 160
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderOffset = "on"
+		h.a.cfg.ReaderStitch = false
+		h.connect()
+		h.openReader("虚构作品 2", row2)
+		h.until("reader ready", func() bool {
+			return h.a.screen == screenReader && len(h.a.reader.pages) == 6 && h.a.reader.pages[0].image != nil
+		})
+
+		r := h.a.reader
+		act(func() {
+			h.a.setOffsetFirst(false)
+			h.a.setStitch(true)
+			h.a.showStitchToast(stitchToastSoloBefore, 3, 4)
+		})()
+		h.tt.Frame()
+		if r.stitchToast.kind == stitchToastNone {
+			t.Fatal("expected active stitchToast before restoreAllPrefs")
+		}
+
+		act(h.a.restoreAllPrefs)()
+		h.tt.Frame()
+		if r.stitchToast.kind != stitchToastNone {
+			t.Fatalf("stitchToast not cleared after restoreAllPrefs: %+v", r.stitchToast)
+		}
+		if r.stitchToasted != nil || r.stitched != nil {
+			t.Fatalf("stitch state not cleared after restoreAllPrefs: toasted=%v stitched=%v", r.stitchToasted, r.stitched)
+		}
+		if got := r.spread(); !slices.Equal(got, []int{0}) {
+			t.Fatalf("spread after restoreAllPrefs = %v (pin=%v), want [0]", got, r.pin)
+		}
+	})
+
+	t.Run("restore_offset_and_stitch_on_triggers_seam_scan", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.a.cacheRoot = t.TempDir()
+		h.fake.Chapters, h.fake.Pages = 1, 6
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderOffset = "on"
+		h.a.cfg.ReaderStitch = true
+
+		const halfW, pageH = 160, 240
+		s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+		h.fake.PageImage = func(_, n int) []byte {
+			switch n {
+			case 2:
+				return s1
+			case 3:
+				return s2
+			default:
+				return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+			}
+		}
+
+		h.connect()
+		h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+		act(func() {
+			acct := h.a.prefAccount(true)
+			rec := acct.Record(acct.Key(2, 0), true)
+			rec.Put("offset", prefOff)
+			rec.Put("stitch", prefOff)
+		})()
+		h.openReader("虚构作品 2", row2)
+		h.until("reader ready", func() bool {
+			return h.a.screen == screenReader && len(h.a.reader.pages) == 6 && h.a.reader.pages[0].image != nil
+		})
+
+		r := h.a.reader
+		if got := r.spread(); !slices.Equal(got, []int{0, 1}) {
+			t.Fatalf("initial overridden spread = %v, want [0 1]", got)
+		}
+		if r.stitchedAt(2) {
+			t.Fatal("seam should not be active while stitch override is off")
+		}
+
+		act(h.a.restoreAllPrefs)()
+		h.until("seam detected after restoreAllPrefs", func() bool { return r.stitchedAt(2) })
+		h.tt.Frame()
+
+		if got := r.spread(); !slices.Equal(got, []int{0}) {
+			t.Fatalf("spread after restoreAllPrefs = %v (pin=%v), want [0]", got, r.pin)
+		}
+		act(func() { h.a.turn(1) })()
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{1}) {
+			t.Fatalf("spread after turn(+1) = %v, want [1] before stitched [2 3]", got)
+		}
+		act(func() { h.a.turn(1) })()
+		h.tt.Frame()
+		if got := r.spread(); !slices.Equal(got, []int{2, 3}) {
+			t.Fatalf("spread after second turn(+1) = %v, want [2 3]", got)
+		}
+	})
+
+	t.Run("learn_work_applies_offset_split_and_stitch_together", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.a.cacheRoot = t.TempDir()
+		h.fake.Chapters, h.fake.Pages = 1, 6
+		h.a.cfg.Reading = "rtl"
+		h.a.cfg.ReaderDouble = true
+		h.a.cfg.ReaderOffset = "off"
+		h.a.cfg.ReaderSplit = true
+		h.a.cfg.ReaderStitch = false
+
+		const halfW, pageH = 160, 240
+		s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+		h.fake.PageImage = func(_, n int) []byte {
+			switch n {
+			case 2:
+				return s1
+			case 3:
+				return s2
+			default:
+				return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+			}
+		}
+
+		h.connect()
+		h.openReader("虚构作品 2", row2)
+		h.until("reader ready", func() bool {
+			return h.a.screen == screenReader && len(h.a.reader.pages) == 6 && h.a.reader.pages[0].image != nil
+		})
+
+		r := h.a.reader
+		if got := r.spread(); !slices.Equal(got, []int{0, 1}) {
+			t.Fatalf("initial spread = %v, want [0 1]", got)
+		}
+
+		act(func() {
+			rec := h.a.prefAccount(true).Record(readerprefs.WorkKey(11), true)
+			rec.Put("offset", prefOn)
+			rec.Put("split", prefOff)
+			rec.Put("stitch", prefOn)
+			d := r.home
+			if d == nil {
+				d = r.d
+			}
+			prev := d.work
+			d.work = &workDetail{work: backend.Work{ID: 11, MangaIDs: []int{2, 3}}}
+			h.a.learnWork(d)
+			d.work = prev
+		})()
+		h.until("seam detected after learnWork", func() bool { return r.stitchedAt(2) })
+		h.tt.Frame()
+
+		if got := r.spread(); !slices.Equal(got, []int{0}) {
+			t.Fatalf("spread after learnWork = %v (pin=%v), want [0]", got, r.pin)
+		}
+		if r.cfg.ReaderSplit {
+			t.Fatal("ReaderSplit should be off after learnWork")
+		}
+	})
+}
