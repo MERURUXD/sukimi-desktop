@@ -633,6 +633,7 @@ func (a *app) libraryView() {
 		winSize := c.Size()
 		scroll := a.shelfList.state()
 		a.coverMoves.gen++ // A rebuilt list, as on a theme change, shows its covers at once.
+		a.coverMoves.room = 0
 
 		room := a.listRoom(boxSize, winSize)
 		rowW := a.rowRoom(room, tileCols)

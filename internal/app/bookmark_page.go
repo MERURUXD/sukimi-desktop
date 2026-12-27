@@ -262,10 +262,10 @@ func (a *app) bookmarkRows(h *history, cols int) []historyListRow {
 	out = append(out, historyListRow{key: "head", kind: 0})
 	for _, ln := range p.lines {
 		if ln.from < 0 {
-			out = append(out, historyListRow{key: "bg" + b.groups[ln.day].key, kind: 4, line: ln})
+			out = append(out, historyListRow{key: "bg" + b.groups[ln.day].key, kind: 4, line: ln, cols: cols})
 			continue
 		}
-		out = append(out, historyListRow{key: "bm" + p.place.key(keys(ln)), kind: 5, line: ln})
+		out = append(out, historyListRow{key: "bm" + p.place.key(keys(ln)), kind: 5, line: ln, cols: cols})
 	}
 	return append(out, historyListRow{key: "foot", kind: 3})
 }
@@ -507,7 +507,7 @@ func (a *app) bookmarkFootView(k bookmarkFoot) {
 	})
 }
 
-func (a *app) bookmarkGroupHead(h *history, ln feedLine, cells glides[string]) {
+func (a *app) bookmarkGroupHead(h *history, ln feedLine, cells glides[string], deal *gridDeal) {
 	m := locales.In(ui.Current().Locale())
 	type head struct {
 		key, label, count string
@@ -533,7 +533,7 @@ func (a *app) bookmarkGroupHead(h *history, ln feedLine, cells glides[string]) {
 		}
 		ui.Box().Style(style.Padding(a.pagePad(14, shelfRight, 14, 0))).Children(func() {
 			row := ui.Row().Style(style.Gap(10), style.Align(style.Center))
-			cells.glide(a.bookmarksMoving(h), "group "+hd.key, row)
+			cells.glide(a.bookmarksMoving(h, deal), a.bookmarkMotion(h), "group "+hd.key, row)
 			row.Children(func() {
 				if hd.cover != nil {
 					box := ui.Box().AccessHidden(true).Style(style.Width(27), style.Height(36), style.NoShrink(true), style.Radius(radiusSM), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
@@ -547,8 +547,15 @@ func (a *app) bookmarkGroupHead(h *history, ln feedLine, cells glides[string]) {
 }
 
 // bookmarksMoving reports whether pages glide from where they showed to where they are made anew.
-func (a *app) bookmarksMoving(h *history) bool {
-	return a.sideMoving() || a.now.Before(h.marks.closeUp)
+func (a *app) bookmarksMoving(h *history, deal *gridDeal) bool {
+	return a.sideMoving() || deal.moving() || a.now.Before(h.marks.closeUp)
+}
+
+func (a *app) bookmarkMotion(h *history) ui.Animation {
+	if a.now.Before(h.marks.closeUp) {
+		return sideFold
+	}
+	return a.dealMotion()
 }
 
 // bookmarkCellKey is what a cell shows, so that it is remade only when that changes.
@@ -559,37 +566,35 @@ type bookmarkCellKey struct {
 	span, seg    int
 }
 
-func (a *app) bookmarkRow(h *history, ln feedLine, cols func() int, room func() float32, cells glides[string]) {
+func (a *app) bookmarkRow(h *history, ln feedLine, cols int, room func() float32, cells glides[string], deal *gridDeal) {
 	m := locales.In(ui.Current().Locale())
-	ui.DynamicOn(cols, func(cols int) {
-		unit := func() float32 { return max((room()-float32(cols-1)*tileGapX)/float32(cols), 1) }
-		a.pageRow(room, tileGapX, 22, func() {
-			for i := ln.from; i < ln.to; i++ {
-				ui.DynamicOn(live(func() bookmarkCellKey {
-					it, ok := a.buildBookmarkPage(h).item(ln.day, i)
-					if !ok {
-						return bookmarkCellKey{}
-					}
-					return bookmarkCellKey{key: it.Key, title: it.Title, place: bookmarkPlace(m, it), lost: bookmarkLost(it), span: a.bookmarkSpan(it.Key, cols), seg: h.marks.seg}
-				}), func(k bookmarkCellKey) {
-					if it, ok := a.buildBookmarkPage(h).item(ln.day, i); ok && it.Key == k.key {
-						a.bookmarkTile(h, it, i, k.span, unit, cells)
-					}
-				})
-			}
-			ui.DynamicOn(live(func() int {
-				left, b := cols, a.buildBookmarkPage(h)
-				for i := ln.from; i < ln.to; i++ {
-					if it, ok := b.item(ln.day, i); ok {
-						left -= a.bookmarkSpan(it.Key, cols)
-					}
+	unit := func() float32 { return max((room()-float32(cols-1)*tileGapX)/float32(cols), 1) }
+	a.pageRow(room, tileGapX, 22, func() {
+		for i := ln.from; i < ln.to; i++ {
+			ui.DynamicOn(live(func() bookmarkCellKey {
+				it, ok := a.buildBookmarkPage(h).item(ln.day, i)
+				if !ok {
+					return bookmarkCellKey{}
 				}
-				return left
-			}), func(left int) {
-				if left > 0 {
-					ui.Box().Style(bookmarkCellWidth(left))
+				return bookmarkCellKey{key: it.Key, title: it.Title, place: bookmarkPlace(m, it), lost: bookmarkLost(it), span: a.bookmarkSpan(it.Key, cols), seg: h.marks.seg}
+			}), func(k bookmarkCellKey) {
+				if it, ok := a.buildBookmarkPage(h).item(ln.day, i); ok && it.Key == k.key {
+					a.bookmarkTile(h, it, i, k.span, unit, cells, deal)
 				}
 			})
+		}
+		ui.DynamicOn(live(func() int {
+			left, b := cols, a.buildBookmarkPage(h)
+			for i := ln.from; i < ln.to; i++ {
+				if it, ok := b.item(ln.day, i); ok {
+					left -= a.bookmarkSpan(it.Key, cols)
+				}
+			}
+			return left
+		}), func(left int) {
+			if left > 0 {
+				ui.Box().Style(bookmarkCellWidth(left))
+			}
 		})
 	})
 }
@@ -651,7 +656,7 @@ func (a *app) bookmarkManga(it BookmarkGalleryItem) *manga {
 	return a.strayFrom(a.mangaRef(it.MangaID, it.Title, it.cover), it.SourceID)
 }
 
-func (a *app) bookmarkTile(h *history, it BookmarkGalleryItem, at, span int, unit func() float32, cells glides[string]) {
+func (a *app) bookmarkTile(h *history, it BookmarkGalleryItem, at, span int, unit func() float32, cells glides[string], deal *gridDeal) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	id := bookmarkItemKey(it.Key)
@@ -677,7 +682,7 @@ func (a *app) bookmarkTile(h *history, it BookmarkGalleryItem, at, span int, uni
 		}
 		return m.GalleryItemLabel(it.Title, label)
 	}, picked).Key(id+"@"+strconv.Itoa(at)).Style(style.Gap(8), bookmarkCellWidth(span))
-	cells.glide(a.bookmarksMoving(h), id, tile)
+	cells.glide(a.bookmarksMoving(h, deal), a.bookmarkMotion(h), id, tile)
 	tile.OnHover(hov.Set)
 	menu := entryBookmark + id
 	a.rowMenu(tile, menu, m.CommonItemActions(it.Title), func() []menuItem {

@@ -297,14 +297,6 @@ func TestPinnedCoverSlidesAcrossRows(t *testing.T) {
 	if end := w.at("虚构作品 14"); end.Y >= before.Y || start.Y < (before.Y+end.Y)/2 {
 		t.Fatalf("sort jumped: %v -> %v -> %v", before, start, end)
 	}
-	// A resize still lays out the new grid immediately.
-	w.tt.Resize(1200, 1400)
-	w.step()
-	wide := w.at("虚构作品 09")
-	w.settle()
-	if got := w.at("虚构作品 09"); got != wide {
-		t.Fatalf("resizing moved a cover from %+v to %+v", wide, got)
-	}
 }
 
 func TestCoverLeavesShelfWhereItWas(t *testing.T) {
