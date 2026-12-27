@@ -141,6 +141,23 @@ func TestReaderPreviewNeverFetches(t *testing.T) {
 	}
 }
 
+// Moving the window to a display with another scale while a thumbnail decodes must still end with a thumbnail at the new scale.
+func TestReaderPreviewFollowsScaleWhileDecoding(t *testing.T) {
+	heavyTest(t)
+	h := previewReader(t, "ltr", 20, 2, "")
+	r := h.a.reader
+	h.tt.MoveTo(pointAtPage(h, 3))
+	if !r.preview.busy {
+		t.Fatal("The thumbnail did not start decoding")
+	}
+	old := h.a.previewScale()
+	act(func() { h.a.scale = 2.5 })()
+	if h.a.previewScale() == old {
+		t.Fatal("The scale did not change")
+	}
+	h.until("the thumbnail at the new scale", func() bool { return previewThumb(h, 3) != nil })
+}
+
 // Pages read earlier have left memory; their previews come from the disk cache.
 func TestReaderPreviewReadsDiskCache(t *testing.T) {
 	heavyTest(t)

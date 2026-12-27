@@ -94,13 +94,13 @@ func (a *app) localPageBytes(s step, p page) func() []byte {
 
 // loadPreview renders the thumbnail of the previewed page. One runs at a time and the next takes whatever page is wanted by then,
 // so sweeping across the progress does not decode every page on the way.
-func (a *app) loadPreview(scale float32) {
+func (a *app) loadPreview() {
 	r := a.reader
 	k := r.previewPage()
 	if k < 0 || r.preview.busy {
 		return
 	}
-	want := r.thumbKeyOf(k, scale)
+	want := r.thumbKeyOf(k, a.previewScale())
 	if r.preview.thumbs[want] != nil {
 		return
 	}
@@ -108,7 +108,7 @@ func (a *app) loadPreview(scale float32) {
 	had := r.pages[k].data != nil
 	read, ctx := a.localPageBytes(r.stepOf(r.pages[k]), r.pages[k]), a.readerCtx(r)
 	a.later(func() func() {
-		bmp := pageThumb(ctx, read, want.look, scale)
+		bmp := pageThumb(ctx, read, want.look, want.scale)
 		return func() {
 			r.preview.busy = false
 			if a.reader != r {
@@ -117,9 +117,10 @@ func (a *app) loadPreview(scale float32) {
 			if bmp != nil {
 				r.preview.keep(want, bmp)
 			}
-			// Without a thumbnail, try again only for another page or once this one has arrived.
-			if k := r.previewPage(); k >= 0 && (r.thumbKeyOf(k, scale) != want || bmp == nil && !had && r.pages[k].data != nil) {
-				a.loadPreview(scale)
+			// Compare with what is wanted now: the page, filters or display scale may have changed while decoding.
+			// Without a thumbnail, try again only then or once the page has arrived.
+			if k := r.previewPage(); k >= 0 && (r.thumbKeyOf(k, a.previewScale()) != want || bmp == nil && !had && r.pages[k].data != nil) {
+				a.loadPreview()
 			}
 			touch()
 		}
@@ -179,7 +180,7 @@ func (a *app) trackPreview(row ui.Element, rtl bool) {
 		key := pageKey{r.path[cur.step].id, n}
 		if !r.preview.on || r.preview.page != key {
 			r.preview.on, r.preview.page = true, key
-			a.loadPreview(a.previewScale()) // Before drawing, so the preview knows a thumbnail may be coming.
+			a.loadPreview() // Before drawing, so the preview knows a thumbnail may be coming.
 			touch()
 		}
 	})
@@ -240,7 +241,7 @@ func (a *app) previewView(dock ui.Element, progress func() ui.Element, rtl func(
 		}
 		return shown{r.thumbKeyOf(k, a.previewScale()), r.pages[k].data != nil}
 	})
-	ui.Watch(wanted, func(now, _ shown) { a.loadPreview(now.key.scale) })
+	ui.Watch(wanted, func(_, _ shown) { a.loadPreview() })
 	// Keep the last page while fading out.
 	last := -1
 	page := func() int {
