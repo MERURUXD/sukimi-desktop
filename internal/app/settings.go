@@ -137,23 +137,182 @@ func (a *app) shownSettingsPage() (settingsPage, bool) {
 
 func (a *app) openSettingsPage(id string) { a.settingsPage = id }
 
-// settingsBackStep returns from a subpage to its parent tab. From a tab, it exits Settings.
+// settingsBackStep dismisses an open inline confirmation or short form first,
+// then returns from a subpage to its parent tab, or exits Settings from a tab.
 func (a *app) settingsBackStep() {
 	if _, ok := a.shownSettingsPage(); ok {
-		if a.settingsPage == pageShelves {
-			if a.shelfEditor != nil && a.shelfEditor.open {
-				a.closeShelfEditor()
-				return
-			}
-			if a.shelfRowOpen() {
-				a.shelfManage.close() // An open row goes before the page.
-				return
-			}
+		if a.dismissSettingsInline(true) {
+			return
 		}
 		a.settingsPage = ""
 		return
 	}
+	if a.dismissSettingsInline(false) {
+		return
+	}
 	a.leaveSettings()
+}
+
+// dismissSettingsInline cancels an active inline confirmation or short form on
+// the currently visible settings subpage or tab. When a mutation is already in
+// flight it consumes Back without bypassing CancelDisabled or leaving the page.
+func (a *app) dismissSettingsInline(subpage bool) bool {
+	if subpage {
+		switch a.settingsPage {
+		case pageShelves:
+			if a.shelfEditor != nil && a.shelfEditor.open {
+				a.closeShelfEditor()
+				return true
+			}
+			if a.shelfRowOpen() {
+				a.shelfManage.close() // An open row goes before the page.
+				return true
+			}
+		case pageOfflineStorage:
+			if a.offlineOrphans.confirm != nil {
+				if !a.offlineOrphans.busy && !a.offlineMoving {
+					a.offlineOrphans.confirm = nil
+				}
+				return true
+			}
+		}
+		return false
+	}
+
+	switch a.shownSettingsTab().id {
+	case tabServer:
+		if v := a.accounts; v != nil && v.changing {
+			if !v.changeBusy {
+				v.changing, v.changeErr = false, nil
+				v.current, v.next, v.again = "", "", ""
+			}
+			return true
+		}
+		if a.askOut {
+			a.askOut = false
+			return true
+		}
+		if v := a.accounts; v != nil && v.deleteFor != 0 {
+			if !v.busy {
+				v.deleteFor = 0
+			}
+			return true
+		}
+		if v := a.accounts; v != nil && v.resetFor != 0 {
+			if !v.busy {
+				v.resetFor, v.resetPassword = 0, ""
+			}
+			return true
+		}
+	case "library":
+		if t := &a.tagManage; t.editing != "" || t.confirm != "" {
+			t.editing, t.text, t.confirm = "", "", ""
+			return true
+		}
+		if m := a.categoryManager; m != nil && m.remove != nil {
+			if m.action.idle() {
+				a.cancelCategoryDeletion()
+			}
+			return true
+		}
+		if a.drafts.renameID != 0 {
+			if !a.categoryRowBusy() {
+				a.drafts.renameID, a.drafts.rename, a.drafts.renameSent = 0, "", false
+			}
+			return true
+		}
+	case "sources":
+		if e := a.extensionStores; e != nil && e.remove != nil {
+			if e.action == extensionStoreIdle {
+				a.cancelExtensionStoreRemoval()
+			}
+			return true
+		}
+		if e := a.extensionStores; e != nil && e.change != nil {
+			if e.action == extensionStoreIdle {
+				a.cancelStoreKeyChange()
+			}
+			return true
+		}
+	case "read":
+		if x := a.layoutIndex; x != nil && x.confirm {
+			if !a.metaWrites.clearing {
+				x.confirm = false
+			}
+			return true
+		}
+	case "sync":
+		if s := a.localSync; s != nil && s.phase == syncConsent {
+			s.phase = syncReady
+			return true
+		}
+	case "tracking":
+		if a.trackerLogin != nil {
+			a.closeTrackerLogin()
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) categoryRowBusy() bool {
+	if a.libraryWriting {
+		return true
+	}
+	m := a.categoryManager
+	return m != nil && (!m.action.idle() || m.state.loading)
+}
+
+// clearSettingsPageInline resets non-busy inline state owned by a settings subpage.
+func (a *app) clearSettingsPageInline(page string) {
+	switch page {
+	case pageShelves:
+		if a.shelfRowOpen() && !a.shelfManageBusy() {
+			a.shelfManage.close()
+		}
+	case pageOfflineStorage:
+		if !a.offlineOrphans.busy && !a.offlineMoving {
+			a.offlineOrphans.confirm = nil
+		}
+	}
+}
+
+// clearSettingsInline resets all non-busy inline confirmations, short forms,
+// and sensitive drafts when leaving Settings or switching tabs.
+func (a *app) clearSettingsInline() {
+	a.clearSettingsPageInline(pageShelves)
+	a.clearSettingsPageInline(pageOfflineStorage)
+	a.askOut = false
+	if v := a.accounts; v != nil {
+		if !v.changeBusy {
+			v.changing, v.changeErr = false, nil
+			v.current, v.next, v.again = "", "", ""
+		}
+		if !v.busy {
+			v.deleteFor = 0
+			v.resetFor, v.resetPassword = 0, ""
+			v.newPassword = ""
+		}
+	}
+	a.tagManage = tagManage{}
+	if m := a.categoryManager; m != nil && m.remove != nil && m.action.idle() {
+		a.cancelCategoryDeletion()
+	}
+	if a.drafts.renameID != 0 && !a.libraryWriting && (a.categoryManager == nil || a.categoryManager.action.idle()) {
+		a.drafts.renameID, a.drafts.rename, a.drafts.renameSent = 0, "", false
+	}
+	if e := a.extensionStores; e != nil && e.action == extensionStoreIdle && e.remove != nil {
+		a.cancelExtensionStoreRemoval()
+	}
+	if x := a.layoutIndex; x != nil && x.confirm && !a.metaWrites.clearing {
+		x.confirm = false
+	}
+	if s := a.localSync; s != nil && s.phase == syncConsent {
+		s.phase = syncReady
+	}
+	if l := a.trackerLogin; l != nil {
+		l.token = ""
+	}
 }
 
 func (a *app) leaveSettings() {
