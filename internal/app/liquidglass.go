@@ -125,6 +125,9 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	case g.dye && !p.Accelerated() && !glassShaderOnCPU:
 		paintSolid(p, box, radii, g.interactive, g.tint, g.hover) // The cheap glass would wash the color out.
 	case !p.Accelerated() && !glassShaderOnCPU:
+		if g.ground.A == 255 {
+			p.FillRadii(box, radii, g.ground) // An offscreen layer may hold nothing to read.
+		}
 		paintGlassCheap(p, box, radii, glassLookFor(p.Theme().Dark, style), g.hover, g.tint)
 	default:
 		// The outer dark line sits 0.5 DIP outside the box; extend the shader area by glassPad.
