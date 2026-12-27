@@ -257,9 +257,17 @@ func TestBatchMigrationHoldsQueuedAndReopens(t *testing.T) {
 func TestBatchMigrationStopsOnQuit(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	b := readyBatch(t, h)
+	// Quit while the first title is moving; otherwise the batch can reach the second before the stop.
+	release := h.fake.Hold("MigrationTarget")
+	defer release()
 	h.a.startBatch()
+	h.until("first title in progress", func() bool { n, _ := h.fake.Held("MigrationTarget"); return n == 1 })
 	h.a.stopBatchForQuit()
+	release()
 	h.until("operation stopped", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	if b.items[0].state != batchMigrated {
+		t.Fatalf("The title in progress did not finish: %d", b.items[0].state)
+	}
 	if b.items[1].state != batchReady {
 		t.Fatalf("Migration continued with queued titles during quit: %d", b.items[1].state)
 	}
