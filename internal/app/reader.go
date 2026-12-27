@@ -1331,10 +1331,16 @@ func (a *app) turn(delta int) {
 	t := r.target(delta, autoNext)
 	switch {
 	case t.past < 0:
+		// Scroll a tall strip page back to its top before treating the turn as past the start.
+		if r.mode == "strip" && !r.atTop() {
+			r.list.ScrollTo(0, style.Start)
+			return
+		}
 		if prev, ok := r.before(r.path[0]); ok {
 			r.pulled = true
 			a.fetchChapter(r, prev, joinPrepend)
 		}
+		return
 	case t.past > 0:
 		// A turn counts only once the end is visible. Scroll a tall strip page to its bottom first; a loading last page cannot count yet.
 		if !r.seesEnd() {
@@ -1352,7 +1358,7 @@ func (a *app) turn(delta int) {
 	}
 	if t.held {
 		a.cross(crossing{kind: crossHeld, from: from, to: r.path[slices.Index(r.path, from)+1]})
-		if r.mode == "strip" && r.seesEnd() {
+		if r.mode != "strip" && t.index == r.index || r.mode == "strip" && r.seesEnd() {
 			return
 		}
 	}
