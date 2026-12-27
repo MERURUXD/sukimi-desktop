@@ -461,6 +461,23 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 		}
 		return cur().cell.W
 	}
+	innerW := func() float32 {
+		w := width()
+		if !cur().mod.bare {
+			w -= 2 * homeCardPad
+		}
+		return max(w, 0)
+	}
+	if p.cardW == nil {
+		p.cardW = map[string]*homeCardW{}
+	}
+	wRef := &homeCardW{fn: innerW}
+	p.cardW[id] = wRef
+	ui.OnCleanup(func() {
+		if p.cardW[id] == wRef {
+			delete(p.cardW, id)
+		}
+	})
 	title := m.name(msgs)
 	card := ui.Column().Key("card:"+id).Role(ui.RoleGroup).Label(title).Focusable().Style(
 		style.Position(style.Absolute), style.Height(home.CardH), style.Radius(chromeR),

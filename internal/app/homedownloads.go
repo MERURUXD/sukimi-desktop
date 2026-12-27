@@ -33,7 +33,7 @@ func homeDLCols(w float32, rows int) (int, float32) {
 	return n, min(homeDLColMax, (w-homeDLColGap*float32(n-1))/float32(n))
 }
 
-func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
+func (a *app) downloadsBlock(p *homePage, w float32) (homeBlock, bool) {
 	q := a.downloads
 	if q == nil || !q.loaded {
 		return homeBlock{}, false
@@ -49,9 +49,10 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 	if key := a.homeHideKey(); q.homeHide == nil || q.homeHideKey != key {
 		q.homeHide, q.homeHideKey = map[int]bool{}, key
 	}
+	fit := homeDLFit(w)
 	var shown []download
 	for _, d := range rows {
-		if len(shown) == homeDLFit(w)*homeDLPerCol {
+		if len(shown) == fit*homeDLPerCol {
 			break
 		}
 		hidden, ok := q.homeHide[d.manga]
@@ -67,7 +68,7 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 		return homeBlock{}, false
 	}
 	msgs := a.messages()
-	cols, colW := homeDLCols(w, len(shown))
+	cols, _ := homeDLCols(w, len(shown))
 	meta := msgs.HomeDownloadTasks(open)
 	if !q.running {
 		meta += " · " + msgs.HomeDownloadPaused()
@@ -79,16 +80,21 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 		},
 		sig: func() string {
 			var g homeSig
-			g.add(w, q, q.running)
+			g.add(fit, cols, q, q.running)
 			for _, d := range shown {
 				g.add(d, a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source))
 			}
 			return g.String()
 		},
 		body: func() {
+			liveW := a.cardInnerW(p, "downloads", w)
+			colW := func() float32 {
+				_, cw := homeDLCols(liveW(), len(shown))
+				return cw + 2*homeDLPadX
+			}
 			ui.Row().Role(ui.RoleList).Style(s.Gap(homeDLColGap-2*homeDLPadX), s.Margin(0, -homeDLPadX), s.Align(s.Start)).Children(func() {
 				for k := range cols {
-					ui.Column().Style(s.Width(colW+2*homeDLPadX), s.Gap(homeDLRowGap)).Children(func() {
+					ui.Column().Style(s.Width(colW), s.Gap(homeDLRowGap)).Children(func() {
 						for _, d := range shown[k*homeDLPerCol : min((k+1)*homeDLPerCol, len(shown))] {
 							a.homeDownloadRow(q, d)
 						}

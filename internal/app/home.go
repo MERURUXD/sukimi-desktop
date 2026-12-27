@@ -54,7 +54,18 @@ type homePage struct {
 
 	// library groups the library by work, at most once, while homeCards builds a frame. It is nil otherwise.
 	library func() workGroups
+
+	// groupCache reuses groupLibrary across frames while library/marks/shelf/hide revisions are unchanged.
+	groupCacheKey   workGroupsKey
+	groupCacheValid bool
+	groupCache      workGroups
+	groupBuilds     int
+
+	// cardW holds each mounted card's live inner width closure so non-gliding cards track outer width without rebuilding.
+	cardW map[string]*homeCardW
 }
+
+type homeCardW struct{ fn func() float32 }
 
 // Store no manga pointer: Recent Reads can arrive before the library, so resolve the ID through mangaRef each frame.
 type homeRead struct {
