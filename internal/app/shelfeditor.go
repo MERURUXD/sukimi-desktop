@@ -214,15 +214,19 @@ func (a *app) openNewSmartShelf() {
 }
 
 // newShelfInLibrary opens a new smart shelf over the library, which then shows it.
+// Like editShelfInLibrary, it opens while shelves are read or written: only saving waits.
 func (a *app) newShelfInLibrary() {
-	if a.savesFilter() && !a.smartShelves.saving {
+	if a.savesFilter() {
 		a.shelfEditor = a.newShelfEditor()
 		a.shelfEditor.library = true
 	}
 }
 
 // editShelfInLibrary edits a shelf from the library. Only a smart shelf has a
-// dialog of its own, and the others open on the shelf page.
+// dialog of its own, and the others open on the shelf page. The dialog opens on
+// the shelf as last read even while shelves are read again or written, or the
+// click would do nothing: syncShelfEditor brings in what arrives later, and
+// shelfEditorOff keeps the dialog from saving until then.
 func (a *app) editShelfInLibrary(key shelfKey) {
 	b, ok := a.bookshelf(key)
 	if !ok {
@@ -233,7 +237,7 @@ func (a *app) editShelfInLibrary(key shelfKey) {
 		a.openShelfOptions(key)
 		return
 	}
-	if stored, ok := a.storedSmartShelf(key.id); ok && a.savesFilter() && !a.smartShelves.saving {
+	if stored, ok := a.storedSmartShelf(key.id); ok {
 		a.openSmartShelf(b, stored)
 	}
 }
