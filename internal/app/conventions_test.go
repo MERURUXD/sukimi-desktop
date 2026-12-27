@@ -563,10 +563,10 @@ func TestImageDecodeGoesThroughLimit(t *testing.T) {
 	})
 }
 
-// Use decodePage and makeCover for MyGO full-image decoding (such as ui.DecodeBitmap); they check the pixel limit first.
+// Use decodePage, decodePageScaled and makeCover for MyGO full-image decoding (such as ui.DecodeBitmap); they check the pixel limit first.
 // Passing a function as a value, for example to readCover, also counts. Check selectors, not just calls.
 func TestBitmapDecodeGoesThroughLimit(t *testing.T) {
-	allowed := map[string]bool{"decodePage": true, "makeCover": true}
+	allowed := map[string]bool{"decodePage": true, "decodePageScaled": true, "makeCover": true}
 	for _, cf := range appGoFiles(t, false) {
 		if !hasAnyNeedle(cf.src, []string{"Decode"}) {
 			continue

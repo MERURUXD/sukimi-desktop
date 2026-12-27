@@ -148,3 +148,79 @@ func TestReaderDockVideo(t *testing.T) {
 		t.Fatalf("ffmpeg: %v: %s", err, out)
 	}
 }
+
+// SUKIMI_READER_PREVIEW_MEDIA names a directory for screenshots of the page preview.
+func TestReaderPreviewShots(t *testing.T) {
+	dir := os.Getenv("SUKIMI_READER_PREVIEW_MEDIA")
+	if dir == "" {
+		t.Skip("set SUKIMI_READER_PREVIEW_MEDIA to export the page preview")
+	}
+	useGlassStyle(t, glassRegular)
+	h := dockDemo(t)
+	r := h.a.reader
+	shot := func(name string, w, ht float32, page int) {
+		t.Helper()
+		h.tt.Resize(w, ht)
+		for _, mode := range []string{"light", "dark"} {
+			h.tt.SetDark(mode == "dark")
+			h.tt.Frame()
+			previewGo(h, 7)
+			at := pointAtPage(h, page)
+			h.tt.MoveTo(at)
+			if name == "english" {
+				h.tt.SetLocale("en") // This rebuilds the dock under a resting pointer.
+				h.tt.Frame()
+				p := at
+				h.tt.MoveTo(ui.Point{X: p.X, Y: 200})
+				h.tt.MoveTo(p)
+			}
+			h.tt.Frame()
+			h.until("thumbnail", func() bool { return !r.preview.busy })
+			h.tt.Advance(400 * time.Millisecond)
+			writePNG(t, filepath.Join(dir, name+"-"+mode+".png"), h.tt.Image())
+			h.tt.SetLocale("zh-CN")
+		}
+	}
+	shot("loaded", 1280, 860, 8)
+	shot("number", 1280, 860, 18)
+	shot("edge", 860, 480, 6)
+	shot("english", 860, 480, 9)
+}
+
+// TestReaderPreviewVideo records the pointer sweeping the progress into SUKIMI_READER_PREVIEW_MEDIA. It needs ffmpeg.
+func TestReaderPreviewVideo(t *testing.T) {
+	dir := os.Getenv("SUKIMI_READER_PREVIEW_MEDIA")
+	if dir == "" {
+		t.Skip("set SUKIMI_READER_PREVIEW_MEDIA to record the page preview")
+	}
+	useGlassStyle(t, glassRegular)
+	fullGlass(t)
+	h := dockDemo(t)
+	r := h.a.reader
+	h.tt.Resize(800, 560)
+	h.tt.Frame()
+	previewGo(h, 7)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	frames, n := t.TempDir(), 0
+	shoot := func(count int) {
+		for range count {
+			h.tt.Frame()
+			h.until("thumbnail", func() bool { return !r.preview.busy })
+			h.tt.Frame() // Two 16 ms steps for each video frame.
+			writePNG(t, filepath.Join(frames, fmt.Sprintf("%04d.png", n)), h.tt.Image())
+			n++
+		}
+	}
+	shoot(6)
+	for _, p := range []int{4, 5, 6, 7, 8, 9, 10, 11} {
+		h.tt.MoveTo(pointAtPage(h, p))
+		shoot(7)
+	}
+	h.tt.MoveTo(ui.Point{X: 5, Y: 555})
+	shoot(10)
+	out, err := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", "31.25", "-i", filepath.Join(frames, "%04d.png"),
+		"-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", filepath.Join(dir, "page-preview.mp4")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("ffmpeg: %v: %s", err, out)
+	}
+}

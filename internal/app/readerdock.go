@@ -168,6 +168,7 @@ func (a *app) readerDock(seeking *ui.Signal[bool]) (dock, last ui.Element) {
 				OnClick(act(func() { r.toggle(popSettings) }))
 		})
 	})
+	a.previewView(dock, func() ui.Element { return progress }, func() bool { return r.mode == "rtl" })
 	a.chapterMenu(dock, chapters)
 	a.readerSettings(dock, settings)
 	return dock, settings
@@ -401,6 +402,7 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) ui.Element {
 	}
 	// Set direction on the parent before creating the slider; otherwise its hit testing still assumes left-to-right.
 	row := ui.Row().Direction(dir).Style(style.Grow(1), style.MinWidth(0), style.Height(barBtn), style.Gap(3), style.Align(style.Center))
+	a.trackPreview(row, rtl)
 	return row.Children(func() {
 		ui.DynamicOn(live(func() chSpan {
 			p := r.pages[r.index]

@@ -30,6 +30,8 @@ apply. Update the guidelines and related checks once a design is settled.
   margins from `a.pageLeft()` and `a.sideRoom()`, which follow it. The reader
   keeps its controls in one bottom dock and only Back, window buttons, and
   notices at the top; the pointer reveals the edge it approaches.
+  Pointing at the progress previews that page from images already on the
+  device; it never downloads one.
 - **Keep copy useful.** Use action labels that say what happens. Add help text
   for input format, scope, exceptions, or consequences rather than repeating
   the label. Give icon-only controls accessible names and tooltips. Keep
