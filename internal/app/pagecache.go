@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"sync"
 	"sync/atomic"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
@@ -24,6 +25,58 @@ type imageCache struct {
 	mu       diskcache.Guard // Exclude writes and deletions during reads; Windows cannot delete open files.
 	written  int64           // Bytes written toward the next trim trigger, guarded by mu.
 	trimming atomic.Bool
+
+	workMu sync.Mutex
+	active int
+	idle   chan struct{}
+	onIdle func() // Called without workMu when active reaches 0; may be nil.
+}
+
+func (c *imageCache) startWork() {
+	c.workMu.Lock()
+	c.active++
+	c.workMu.Unlock()
+}
+
+func (c *imageCache) finishWork() {
+	c.workMu.Lock()
+	c.active--
+	var onIdle func()
+	if c.active == 0 {
+		if c.idle != nil {
+			close(c.idle)
+			c.idle = nil
+		}
+		onIdle = c.onIdle
+	}
+	c.workMu.Unlock()
+	if onIdle != nil {
+		onIdle()
+	}
+}
+
+func (c *imageCache) activeWork() bool {
+	c.workMu.Lock()
+	n := c.active
+	c.workMu.Unlock()
+	return n > 0
+}
+
+func (c *imageCache) wait() {
+	for {
+		c.workMu.Lock()
+		if c.active == 0 {
+			c.workMu.Unlock()
+			return
+		}
+		ch := c.idle
+		if ch == nil {
+			ch = make(chan struct{})
+			c.idle = ch
+		}
+		c.workMu.Unlock()
+		<-ch
+	}
 }
 
 type pageCache struct {
@@ -33,6 +86,24 @@ type pageCache struct {
 	// Settings usage and busy state are owned by the UI thread.
 	used int64
 	busy bool
+}
+
+func (c *pageCache) setOnIdle(fn func()) {
+	c.imageCache.workMu.Lock()
+	c.imageCache.onIdle = fn
+	c.imageCache.workMu.Unlock()
+	c.cover.workMu.Lock()
+	c.cover.onIdle = fn
+	c.cover.workMu.Unlock()
+}
+
+func (c *pageCache) activeWork() bool {
+	return c.imageCache.activeWork() || c.cover.activeWork()
+}
+
+func (c *pageCache) wait() {
+	c.imageCache.wait()
+	c.cover.wait()
 }
 
 func (a *app) pageDisk() *diskcache.Cache {
@@ -62,9 +133,18 @@ func (a *app) pageReader(s step, p page) func(context.Context, func([]byte) erro
 	c, root, epoch := &a.pageCache, a.imageRoot(), a.pageCache.epoch.Load()
 	key, version := pageCacheKey(s.d.m.id, ch.id, p.num), pageCacheVersion(p.total, ch.name)
 	return func(ctx context.Context, use func([]byte) error) ([]byte, error) {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if data, ok := c.get(disk, key, version); ok {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			if use(data) == nil {
 				return data, nil
+			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
 			}
 			c.drop(disk, key)
 		}
@@ -72,10 +152,16 @@ func (a *app) pageReader(s step, p page) func(context.Context, func([]byte) erro
 		if err != nil {
 			return nil, err
 		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if err := use(data); err != nil {
 			return data, err
 		}
-		c.put(root, disk, key, version, data, epoch)
+		if ctx.Err() != nil {
+			return data, nil
+		}
+		c.put(ctx, root, disk, key, version, data, epoch)
 		return data, nil
 	}
 }
@@ -93,13 +179,15 @@ func (c *pageCache) drop(disk *diskcache.Cache, key string) {
 }
 
 // Log a disk cache write failure without discarding the page already fetched.
-func (c *pageCache) put(root string, disk *diskcache.Cache, key, version string, data []byte, epoch uint64) {
-	if disk == nil {
+func (c *pageCache) put(ctx context.Context, root string, disk *diskcache.Cache, key, version string, data []byte, epoch uint64) {
+	if disk == nil || ctx != nil && ctx.Err() != nil {
 		return
 	}
+	c.startWork()
+	defer c.finishWork()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.epoch.Load() != epoch {
+	if ctx != nil && ctx.Err() != nil || c.epoch.Load() != epoch {
 		return
 	}
 	if err := disk.Put(key, version, data); err != nil {
@@ -124,7 +212,9 @@ func (c *imageCache) trim(root string, kind diskcache.Kind, limit int64) {
 	if root == "" || !c.trimming.CompareAndSwap(false, true) {
 		return
 	}
+	c.startWork()
 	go func() {
+		defer c.finishWork()
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		defer c.trimming.Store(false)
@@ -154,7 +244,9 @@ func (a *app) measurePageCache(clear bool) {
 		c.epoch.Add(1)
 	}
 	// Use post rather than later: the cache spans servers, so a session change must not discard the measurement or leave busy set.
+	c.startWork()
 	go func() {
+		defer c.finishWork()
 		var err error
 		if clear {
 			c.mu.Lock()

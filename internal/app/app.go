@@ -57,6 +57,7 @@ type app struct {
 	shell         shell
 	fpsHUD        bool // SUKIMI_FPS: show the frame rate overlay (fpsmeter.go)
 	quitting      quitState
+	quitWaiting   atomic.Bool
 	atLogin       bool
 
 	screen screen
@@ -354,6 +355,13 @@ type app struct {
 func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
 	a := &app{post: post, postCover: post, stripsUnder: ui.NewSignal(0), keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
+	if post != nil {
+		a.pageCache.setOnIdle(func() {
+			if a.quitWaiting.Load() {
+				a.post(a.finishImageCacheQuit)
+			}
+		})
+	}
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
 	a.prefs = openPrefs(cfg)
 	applyGlassConfig(cfg)

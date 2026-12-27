@@ -93,11 +93,24 @@ func (a *app) readyToQuit() bool {
 		return true
 	}
 	a.quitting = quitFlushing
+	a.quitWaiting.Store(true)
 	a.stopBatchForQuit()
+	if a.reader != nil {
+		a.reader.stopLoads()
+	}
 	// Hide the window and any open menu-bar popover immediately, before background shutdown completes.
 	a.mbClosed()
 	run(a.shell.hide)
 	run(a.shell.hideMenuBar)
+	if !a.quitPending() {
+		// Pending disk-cache work finished while entering quitFlushing before quitWaiting became visible.
+		if a.post != nil {
+			a.post(a.finishImageCacheQuit)
+		} else {
+			a.finishImageCacheQuit()
+		}
+		return false
+	}
 	// Do not time out an active migration, including offline folder moves and background cleanup. Interrupting it costs more than waiting, and completion resumes shutdown.
 	if !a.migrationActive() && !a.offlineMoving && !a.offlineCleaning {
 		a.scheduleQuitDeadline()
@@ -120,6 +133,12 @@ func (a *app) finishMigrationQuit() {
 	a.finishQuit()
 }
 
+func (a *app) finishImageCacheQuit() {
+	if a.quitting == quitFlushing && !a.quitPending() {
+		a.finishQuit()
+	}
+}
+
 func (a *app) finishQuit() {
 	// Cache removal also has no timeout; cacheJob resumes shutdown on completion.
 	// An update install also has no timeout: its signing step may wait on a keychain prompt, and its completion resumes shutdown.
@@ -127,6 +146,7 @@ func (a *app) finishQuit() {
 		return
 	}
 	a.quitting = quitDone
+	a.quitWaiting.Store(false)
 	a.persistOpenDetails()
 	a.keepUnsentProgress()
 	a.stopSession()

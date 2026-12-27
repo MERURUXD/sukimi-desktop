@@ -53,7 +53,9 @@ func (a *app) setImageLimit(covers bool, mb int) error {
 	limit, root := a.imageLimit(covers), a.imageRoot()
 	c.limit.Store(limit)
 	if root != "" {
+		c.startWork()
 		go func() {
+			defer c.finishWork()
 			c.mu.Lock()
 			defer c.mu.Unlock()
 			if c.limit.Load() == limit {
@@ -68,7 +70,9 @@ func (a *app) setImageLimit(covers bool, mb int) error {
 func (a *app) clearCovers(done func(error)) {
 	c, root := &a.pageCache.cover, a.imageRoot()
 	c.mu.Epoch.Add(1)
+	c.startWork()
 	go func() {
+		defer c.finishWork()
 		c.mu.Lock()
 		err := diskcache.Clear(root, diskcache.Covers)
 		c.written = 0
