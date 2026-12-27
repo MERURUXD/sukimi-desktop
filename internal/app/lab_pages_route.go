@@ -23,7 +23,7 @@ func (l *labState) routeSpecimens() {
 		}
 		for _, h := range hints {
 			text := routeHintText(m, h, name)
-			labReaderCaps(d, h.at, func() {
+			labReaderCaps(func() { barIconBase(m.ReaderBack(), iconBack, 22, false).Style(s.NoShrink(true)) }, func() {
 				routeHintPill(func() string { return text }, func() bool { return len(h.extras) > 0 }, act(func() {
 					l.logEvent("Route → " + m.ReaderRouteExtrasShow())
 				}))
@@ -43,8 +43,9 @@ func (l *labState) routeSpecimens() {
 		})
 	})
 	l.labSpecimen(m.LabRouteMenu(), "actionMenu · routeFixItems", func() {
-		at := step{sky, sky.chapters[10].id}
-		labReaderCaps(d, at, func() {
+		labReaderCaps(func() {
+			ui.Text(sky.chapters[10].name).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true), s.Padding(0, 14))
+		}, func() {
 			const key = "lab-route-menu"
 			on := live(func() bool { mm := l.host.menus[key]; return mm != nil && mm.open })
 			b := barIconBaseLive(m.ReaderRouteMenu(), iconVersions, 20, on).Style(s.NoShrink(true))
@@ -63,17 +64,11 @@ func (l *labState) routeSpecimens() {
 	})
 }
 
-// labReaderCaps mimics the reader's left toolbar capsule, with title, chapter, chapter navigation, and an appended tail.
-func labReaderCaps(d *detail, at step, tail func()) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	caps := ui.Row().Style(s.AlignSelf(s.Start), s.MaxWidth(readerLeftMaxW), s.Height(barH), s.Padding(barPad-1), s.Gap(4), s.Radius(capsR), s.Align(s.Center))
+// labReaderCaps mimics a reader capsule: a leading control and an appended tail.
+func labReaderCaps(lead, tail func()) {
+	caps := ui.Row().Style(s.AlignSelf(s.Start), s.MaxWidth(readerTopMaxW), s.Height(barH), s.Padding(barPad-1), s.Gap(4), s.Radius(capsR), s.Align(s.Center))
 	navGlass(caps).Children(func() {
-		ui.Column().Style(s.MinWidth(0), s.Shrink(1), s.Padding(0, 6, 0, 12), s.Gap(1)).Children(func() {
-			ui.Text(d.name()).Style(s.FontSize(fontBody), s.FontWeight(700), s.SingleLine(true))
-			ui.Text(at.chapter().name).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-		})
-		barIconBase(m.ReaderChapters(), iconChapters, 20, false).Style(s.NoShrink(true))
+		lead()
 		tail()
 	})
 }

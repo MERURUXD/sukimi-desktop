@@ -159,7 +159,7 @@ func (a *app) settleCross() {
 
 // crossFail saves background or strip next-chapter failures for the end block and a later turn past the end.
 // A paged request abandoned by leaving the end is already downgraded to background prefetch by fetchChapter.
-// Other paged failures get a retry capsule; backward or jump failures in strip mode use the toolbar.
+// Other paged failures get a retry capsule; backward or jump failures in strip mode use the notice beside the back button.
 func (a *app) crossFail(s step, how int, re rerouted, rerouting bool, err error) {
 	r := a.reader
 	switch {
@@ -204,7 +204,7 @@ type crossView struct {
 	seq      uint64
 }
 
-// crossCapsule centers the paged-mode capsule and moves it below the toolbar when the toolbar is visible.
+// crossCapsule centers the paged-mode capsule and moves it below the back button when the top edge is visible.
 func (a *app) crossCapsule(showBar func() bool) {
 	c := ui.Current()
 	r := a.reader

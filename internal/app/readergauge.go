@@ -43,7 +43,7 @@ func (a *app) gaugeRoom() float32 {
 	return 0
 }
 
-// gaugeView shows the current value above the bottom bar. Changes made elsewhere, such as the settings slider or a double-click, do not show it.
+// gaugeView shows the current value above the dock. Changes made elsewhere, such as the settings slider or a double-click, do not show it.
 func (a *app) gaugeView(r *reader) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
