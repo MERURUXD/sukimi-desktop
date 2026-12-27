@@ -24,6 +24,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,6 +38,9 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	_ "golang.org/x/image/bmp"
+	_ "golang.org/x/image/webp"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/storage"
@@ -571,6 +578,50 @@ func (s *Store) OpenImage(key Key) ([]byte, Entry, error) {
 		return nil, rec.Entry, err
 	}
 	return data, rec.Entry, nil
+}
+
+// ImageConfig decodes only the image header metadata (dimensions and color
+// model) for key without reading the full file or computing its SHA-256 hash.
+// It enforces the same key, path, regular-file, and byte-size checks as
+// OpenImage, returning ErrInvalidKey, ErrNotFound, or ErrCorrupt accordingly.
+func (s *Store) ImageConfig(key Key) (image.Config, error) {
+	if !key.Valid() {
+		return image.Config{}, ErrInvalidKey
+	}
+	s.mu.RLock()
+	rec, ok := s.entries[key]
+	s.mu.RUnlock()
+	if !ok {
+		return image.Config{}, ErrNotFound
+	}
+	path, err := s.recordPath(rec)
+	if err != nil {
+		return image.Config{}, ErrCorrupt
+	}
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return image.Config{}, ErrNotFound
+	}
+	if err != nil {
+		return image.Config{}, err
+	}
+	if !fi.Mode().IsRegular() || fi.Size() != rec.Bytes {
+		return image.Config{}, ErrCorrupt
+	}
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return image.Config{}, ErrNotFound
+	}
+	if err != nil {
+		return image.Config{}, err
+	}
+	defer f.Close()
+
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return image.Config{}, err
+	}
+	return cfg, nil
 }
 
 // List returns matching entries sorted newest SavedAt first, then by MangaID,

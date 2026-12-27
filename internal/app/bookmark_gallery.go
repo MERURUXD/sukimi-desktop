@@ -1,12 +1,10 @@
 package app
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	"maps"
 	"path"
 	"path/filepath"
@@ -753,13 +751,11 @@ func widePages(ctx context.Context, st *bookmarkmedia.Store, items []backend.Pag
 		if _, ok := known[key]; ok {
 			continue
 		}
-		data, _, err := st.OpenImage(key)
+		cfg, err := st.ImageConfig(key)
 		if err != nil {
 			continue
 		}
-		if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
-			known[key] = cfg.Width > cfg.Height
-		}
+		known[key] = cfg.Width > cfg.Height
 	}
 	return known
 }

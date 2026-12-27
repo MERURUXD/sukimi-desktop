@@ -3,9 +3,15 @@ package bookmarkmedia
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/gif"
+	"image/jpeg"
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -121,6 +127,9 @@ func TestSaveValidation(t *testing.T) {
 		}
 		if _, _, err := s.OpenImage(k); !errors.Is(err, ErrInvalidKey) {
 			t.Fatalf("OpenImage(%+v) err = %v, want ErrInvalidKey", k, err)
+		}
+		if _, err := s.ImageConfig(k); !errors.Is(err, ErrInvalidKey) {
+			t.Fatalf("ImageConfig(%+v) err = %v, want ErrInvalidKey", k, err)
 		}
 	}
 
@@ -1040,6 +1049,9 @@ func TestSymlinkInsideFilesRejected(t *testing.T) {
 	if _, _, err := s.OpenImage(key); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("OpenImage on symlink = %v, want ErrCorrupt", err)
 	}
+	if _, err := s.ImageConfig(key); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("ImageConfig on symlink = %v, want ErrCorrupt", err)
+	}
 	st := s.Stats()
 	if st.Count != 1 || st.MissingFiles != 1 || st.TotalBytes != 0 {
 		t.Fatalf("Stats on symlink = %+v, want Count=1 MissingFiles=1 TotalBytes=0", st)
@@ -1683,4 +1695,188 @@ func BenchmarkReadUnderConcurrentWrites(b *testing.B) {
 			b.ReportMetric(float64(benchmarkPercentile(samples, 1.00).Nanoseconds()), "max-ns/op")
 		})
 	}
+}
+
+func encodeTestImage(t *testing.T, format string, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	img.SetRGBA(0, 0, color.RGBA{R: 120, G: 180, B: 240, A: 255})
+	var buf bytes.Buffer
+	switch format {
+	case "png":
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+	case "jpeg":
+		if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 75}); err != nil {
+			t.Fatal(err)
+		}
+	case "gif":
+		if err := gif.Encode(&buf, img, nil); err != nil {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatalf("unsupported format %q", format)
+	}
+	return buf.Bytes()
+}
+
+func TestImageConfig(t *testing.T) {
+	s := openTestStore(t, t.TempDir(), "acct-imgcfg")
+
+	bmpData, err := base64.StdEncoding.DecodeString("Qk06AAAAAAAAADYAAAAoAAAAAQAAAAEAAAABABgAAAAAAAQAAAATCwAAEwsAAAAAAAAAAAAA////AA==")
+	if err != nil {
+		t.Fatal(err)
+	}
+	webpData, err := base64.StdEncoding.DecodeString("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name  string
+		key   Key
+		ext   string
+		data  []byte
+		wantW int
+		wantH int
+	}{
+		{name: "png landscape", key: Key{MangaID: 1, ChapterID: 1, Page: 0}, ext: ".png", data: encodeTestImage(t, "png", 120, 80), wantW: 120, wantH: 80},
+		{name: "jpeg portrait", key: Key{MangaID: 1, ChapterID: 1, Page: 1}, ext: ".jpg", data: encodeTestImage(t, "jpeg", 80, 120), wantW: 80, wantH: 120},
+		{name: "gif square", key: Key{MangaID: 1, ChapterID: 1, Page: 2}, ext: ".gif", data: encodeTestImage(t, "gif", 64, 64), wantW: 64, wantH: 64},
+		{name: "bmp 1x1", key: Key{MangaID: 1, ChapterID: 1, Page: 3}, ext: ".bin", data: bmpData, wantW: 1, wantH: 1},
+		{name: "webp 1x1", key: Key{MangaID: 1, ChapterID: 1, Page: 4}, ext: ".webp", data: webpData, wantW: 1, wantH: 1},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, _, err := s.Save(tc.key, Meta{Ext: tc.ext}, tc.data); err != nil {
+				t.Fatalf("Save: %v", err)
+			}
+			cfg, err := s.ImageConfig(tc.key)
+			if err != nil {
+				t.Fatalf("ImageConfig: %v", err)
+			}
+			if cfg.Width != tc.wantW || cfg.Height != tc.wantH {
+				t.Fatalf("ImageConfig = %dx%d, want %dx%d", cfg.Width, cfg.Height, tc.wantW, tc.wantH)
+			}
+		})
+	}
+
+	t.Run("unknown key", func(t *testing.T) {
+		if _, err := s.ImageConfig(Key{MangaID: 99, ChapterID: 99, Page: 0}); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("ImageConfig(unknown) = %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("missing file", func(t *testing.T) {
+		k := Key{MangaID: 2, ChapterID: 1, Page: 0}
+		if _, _, err := s.Save(k, Meta{Ext: ".png"}, encodeTestImage(t, "png", 32, 16)); err != nil {
+			t.Fatal(err)
+		}
+		storedPath := filepath.Join(s.filesDir(), s.entries[k].File)
+		if err := os.Remove(storedPath); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.ImageConfig(k); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("ImageConfig(missing) = %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("truncated file", func(t *testing.T) {
+		k := Key{MangaID: 2, ChapterID: 1, Page: 1}
+		if _, _, err := s.Save(k, Meta{Ext: ".png"}, encodeTestImage(t, "png", 32, 16)); err != nil {
+			t.Fatal(err)
+		}
+		storedPath := filepath.Join(s.filesDir(), s.entries[k].File)
+		if err := os.Truncate(storedPath, 8); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.ImageConfig(k); !errors.Is(err, ErrCorrupt) {
+			t.Fatalf("ImageConfig(truncated) = %v, want ErrCorrupt", err)
+		}
+	})
+
+	t.Run("corrupt image header", func(t *testing.T) {
+		k := Key{MangaID: 2, ChapterID: 1, Page: 2}
+		if _, _, err := s.Save(k, Meta{Ext: ".bin"}, fakeRaw); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.ImageConfig(k); err == nil {
+			t.Fatalf("ImageConfig(corrupt header) = nil, want decode error")
+		}
+	})
+
+	t.Run("directory replaces file", func(t *testing.T) {
+		k := Key{MangaID: 2, ChapterID: 1, Page: 3}
+		if _, _, err := s.Save(k, Meta{Ext: ".png"}, encodeTestImage(t, "png", 32, 16)); err != nil {
+			t.Fatal(err)
+		}
+		storedPath := filepath.Join(s.filesDir(), s.entries[k].File)
+		if err := os.Remove(storedPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(storedPath, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.ImageConfig(k); !errors.Is(err, ErrCorrupt) {
+			t.Fatalf("ImageConfig(dir) = %v, want ErrCorrupt", err)
+		}
+	})
+
+	t.Run("unsafe stored filename", func(t *testing.T) {
+		k := Key{MangaID: 2, ChapterID: 1, Page: 4}
+		s.mu.Lock()
+		s.entries[k] = record{
+			Entry: Entry{Key: k, Bytes: 10, Ext: ".png"},
+			File:  "../escape.png",
+		}
+		s.mu.Unlock()
+		if _, err := s.ImageConfig(k); !errors.Is(err, ErrCorrupt) {
+			t.Fatalf("ImageConfig(unsafe path) = %v, want ErrCorrupt", err)
+		}
+	})
+
+	t.Run("concurrent read and write", func(t *testing.T) {
+		k := Key{MangaID: 3, ChapterID: 1, Page: 0}
+		imgData := encodeTestImage(t, "png", 64, 32)
+		if _, _, err := s.Save(k, Meta{Ext: ".png"}, imgData); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		errCh := make(chan error, 8)
+		for i := range 4 {
+			wg.Add(1)
+			go func(id int) {
+				defer wg.Done()
+				for range 20 {
+					cfg, err := s.ImageConfig(k)
+					if err != nil && !errors.Is(err, ErrNotFound) {
+						errCh <- fmt.Errorf("reader %d: %w", id, err)
+						return
+					}
+					if err == nil && (cfg.Width != 64 || cfg.Height != 32) {
+						errCh <- fmt.Errorf("reader %d: got %dx%d", id, cfg.Width, cfg.Height)
+						return
+					}
+				}
+			}(i)
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 10 {
+				other := Key{MangaID: 3, ChapterID: 2, Page: i}
+				if _, _, err := s.Save(other, Meta{Ext: ".png"}, imgData); err != nil {
+					errCh <- err
+					return
+				}
+			}
+		}()
+		wg.Wait()
+		close(errCh)
+		for err := range errCh {
+			t.Fatal(err)
+		}
+	})
 }
