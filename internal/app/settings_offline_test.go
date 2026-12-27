@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
+	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
@@ -1311,5 +1313,139 @@ func TestOfflineOpenFailureIsReported(t *testing.T) {
 	runPosts(t, post, "重试打开离线副本", func() bool { return a.off != nil })
 	if a.offlineOpenErr != nil {
 		t.Errorf("a successful open should clear the failure cause: %v", a.offlineOpenErr)
+	}
+}
+
+func TestOfflineMoveBlocksManagedDirectoriesAndSymlinkedRoots(t *testing.T) {
+	base := storageTemp(t)
+	from := filepath.Join(base, "offline-root")
+	cfgDir := filepath.Join(base, "config")
+	cacheDir := filepath.Join(base, "cache")
+	realLocal := filepath.Join(base, "real-local")
+	for _, d := range []string{from, cfgDir, cacheDir, realLocal} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linkLocal := filepath.Join(base, "link-local")
+	if err := os.Symlink(realLocal, linkLocal); err != nil {
+		t.Skip(err)
+	}
+
+	addr := "https://offline.example"
+	acct := suwayomiAccount(addr)
+	st, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 9, Title: "虚构作品", Chapters: []offline.Chapter{{ID: 91, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	payload := make([]byte, 4096)
+	for i := range payload {
+		payload[i] = byte(i%251 + 1)
+	}
+	w, err := st.Begin(9, 91)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add(payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Commit(100); err != nil {
+		t.Fatal(err)
+	}
+
+	post := make(chan func(), 8)
+	a := &app{
+		offlineRoot: from,
+		cacheRoot:   cacheDir,
+		dial:        connect.NewDialer(linkLocal),
+		cfg:         &config{path: filepath.Join(cfgDir, "config.json"), Server: addr, OfflineDir: from},
+		account:     acct,
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+	}
+	if err := a.cfg.save(); err != nil {
+		t.Fatal(err)
+	}
+
+	blockedTargets := []struct {
+		name string
+		path string
+	}{
+		{name: "bookmark-media", path: bookmarkmedia.Root(cfgDir)},
+		{name: "bookmark-media nested", path: filepath.Join(bookmarkmedia.Root(cfgDir), "nested")},
+		{name: "bookmark-spreads", path: bookmarkMateRoot(cfgDir)},
+		{name: "covers", path: filepath.Join(cacheDir, "covers")},
+		{name: "pages", path: filepath.Join(cacheDir, "pages", "sub")},
+		{name: "upscale-cache", path: filepath.Join(cacheDir, "upscale-cache")},
+		{name: "upscale-plugins", path: filepath.Join(cacheDir, "upscale-plugins")},
+		{name: "symlinked local", path: realLocal},
+		{name: "symlinked local nested", path: filepath.Join(realLocal, "uncreated")},
+	}
+
+	wantBlocked := zh.SettingsOfflineMoveFailed(offlineErrorText(zh, offline.ErrMoveTargetBlocked))
+	for _, tc := range blockedTargets {
+		t.Run(tc.name, func(t *testing.T) {
+			a.toasts = nil
+			a.startOfflineMove(tc.path)
+			runPosts(t, post, "等待拦截离线目录迁移", func() bool {
+				return !a.offlineMoving && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+			})
+			if a.offlineRoot != from || a.cfg.OfflineDir != from {
+				t.Fatalf("offline path changed on blocked move: root=%q cfg=%q", a.offlineRoot, a.cfg.OfflineDir)
+			}
+			if len(a.toasts) == 0 || a.toasts[0].Title != wantBlocked {
+				t.Fatalf("toasts = %+v; want %q", a.toasts, wantBlocked)
+			}
+			if _, err := os.Stat(filepath.Join(tc.path, "offline")); !os.IsNotExist(err) {
+				t.Fatalf("blocked target should not receive offline dir: stat err = %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(tc.path, ".offline-moving")); !os.IsNotExist(err) {
+				t.Fatalf("blocked target should not receive .offline-moving: stat err = %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(from, "offline")); err != nil {
+				t.Fatalf("source offline dir should remain intact: %v", err)
+			}
+			if bmUsage := storageUsage(bookmarkmedia.Root(cfgDir)); bmUsage != 0 {
+				t.Fatalf("bookmark-media should not double-count offline data: got %d bytes", bmUsage)
+			}
+		})
+	}
+
+	// Self-move must continue to report ErrMoveIntoSelf instead of ErrMoveTargetBlocked.
+	a.toasts = nil
+	selfTarget := filepath.Join(from, "offline", "nested")
+	a.startOfflineMove(selfTarget)
+	runPosts(t, post, "等待自迁入校验结果", func() bool {
+		return !a.offlineMoving && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+	})
+	wantSelf := zh.SettingsOfflineMoveFailed(offlineErrorText(zh, offline.ErrMoveIntoSelf))
+	if len(a.toasts) == 0 || a.toasts[0].Title != wantSelf {
+		t.Fatalf("self-move toasts = %+v; want %q", a.toasts, wantSelf)
+	}
+
+	// Empty cache/bookmark/local roots must not construct relative paths that block valid moves.
+	validTarget := filepath.Join(base, "valid-target")
+	if err := os.MkdirAll(validTarget, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	minimal := &app{
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(cfgDir, "minimal.json"), Server: addr, OfflineDir: from},
+		account:     acct,
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+	}
+	minimal.startOfflineMove(validTarget)
+	runPosts(t, post, "空托管根目录时允许迁移到合法外部目录", func() bool {
+		return !minimal.offlineMoving && minimal.inflight.Load() == 0 && minimal.offlineRoot == validTarget && minimal.off != nil && minimal.off.store != nil
+	})
+	if len(minimal.toasts) != 0 {
+		t.Fatalf("unexpected error toast on valid move: %+v", minimal.toasts)
+	}
+	if _, err := os.Stat(filepath.Join(validTarget, "offline")); err != nil {
+		t.Fatalf("valid target should contain moved offline dir: %v", err)
 	}
 }

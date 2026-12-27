@@ -2062,7 +2062,8 @@ func moveRoot(from, to string, markOwner bool) (confirm func() (removeOld func()
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, "", err
 	}
-	if rel, err := filepath.Rel(src, dst); err == nil && !strings.HasPrefix(rel, "..") {
+	realSrc, realDst := resolveExistingPath(src), resolveExistingPath(dst)
+	if rel, err := filepath.Rel(realSrc, realDst); err == nil && (rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))) {
 		return nil, "", ErrMoveIntoSelf
 	}
 	if err := os.MkdirAll(to, 0o755); err != nil {
@@ -2121,6 +2122,34 @@ func moveRoot(from, to string, markOwner bool) (confirm func() (removeOld func()
 
 // renameRoot moves the directory on one volume; tests can fail it to exercise the copy fallback.
 var renameRoot = os.Rename
+
+// resolveExistingPath resolves symlinks along the longest existing ancestor of path
+// and reattaches any trailing components that do not exist yet.
+func resolveExistingPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	cur := filepath.Clean(path)
+	if abs, err := filepath.Abs(cur); err == nil {
+		cur = abs
+	}
+	fallback := cur
+	var tail []string
+	for {
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, tail[i])
+			}
+			return filepath.Clean(resolved)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return fallback
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+	}
+}
 
 // movingDir is the copy stage. stageMark identifies a stage created by MoveRoot.
 // copyOwnerMark identifies a published cross-volume copy as belonging to a

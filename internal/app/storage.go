@@ -211,12 +211,42 @@ func checkStorageTarget(to string, protected []string) (string, error) {
 }
 
 func insideStorage(path, root string) bool {
-	if root == "" {
+	if path == "" || root == "" {
 		return false
 	}
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
+	resolvedPath := resolveExistingPath(path)
+	resolvedRoot := resolveExistingPath(root)
+	rel, err := filepath.Rel(strings.ToLower(resolvedRoot), strings.ToLower(resolvedPath))
+	if err != nil {
+		return false
 	}
-	prefix := strings.ToLower(filepath.Clean(root)) + string(os.PathSeparator)
-	return strings.HasPrefix(strings.ToLower(filepath.Clean(path))+string(os.PathSeparator), prefix)
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
+// resolveExistingPath resolves symlinks along the longest existing ancestor of path
+// and reattaches any trailing components that do not exist yet.
+func resolveExistingPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	cur := filepath.Clean(path)
+	if abs, err := filepath.Abs(cur); err == nil {
+		cur = abs
+	}
+	fallback := cur
+	var tail []string
+	for {
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, tail[i])
+			}
+			return filepath.Clean(resolved)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return fallback
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+	}
 }

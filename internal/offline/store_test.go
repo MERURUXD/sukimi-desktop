@@ -511,6 +511,49 @@ func TestMoveRootCarriesCopiesAndRefusesOccupiedTarget(t *testing.T) {
 	}
 }
 
+func TestMoveRootRejectsSymlinkIntoSelfAndDotDotPrefix(t *testing.T) {
+	renameRoot = func(string, string) error { return errors.New("cross-volume") }
+	t.Cleanup(func() { renameRoot = os.Rename })
+
+	from := t.TempDir()
+	s := open(t, from)
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "moved")
+
+	nested := filepath.Join(from, "offline", "nested")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link-into-offline")
+	if err := os.Symlink(nested, link); err != nil {
+		t.Skip(err)
+	}
+
+	if _, err := MoveRoot(from, link); !errors.Is(err, ErrMoveIntoSelf) {
+		t.Fatalf("MoveRoot via symlink into offline subtree = %v; want %v", err, ErrMoveIntoSelf)
+	}
+	if _, err := os.Lstat(filepath.Join(nested, movingDir)); !os.IsNotExist(err) {
+		t.Fatalf("staging dir must not be created on ErrMoveIntoSelf: stat err = %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(nested, "offline")); !os.IsNotExist(err) {
+		t.Fatalf("destination offline dir must not be created on ErrMoveIntoSelf: stat err = %v", err)
+	}
+	if b, err := open(t, from).Page(71, 0); err != nil || string(b) != "moved" {
+		t.Fatalf("source copy after rejecting symlink self-move = %q, %v", b, err)
+	}
+
+	dotDot := filepath.Join(from, "offline", "..data")
+	if err := os.MkdirAll(dotDot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MoveRoot(from, dotDot); !errors.Is(err, ErrMoveIntoSelf) {
+		t.Fatalf("MoveRoot into ..data subdir = %v; want %v", err, ErrMoveIntoSelf)
+	}
+	if _, err := os.Lstat(filepath.Join(dotDot, movingDir)); !os.IsNotExist(err) {
+		t.Fatalf("staging dir must not be created for ..data self-move: stat err = %v", err)
+	}
+}
+
 // An existing file or link named offline at the destination is not an empty directory we may remove.
 func TestMoveRootKeepsUserFileNamedOffline(t *testing.T) {
 	from, to := t.TempDir(), t.TempDir()
