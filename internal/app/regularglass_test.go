@@ -131,6 +131,28 @@ func TestRegularGlassSidebarBase(t *testing.T) {
 	}
 }
 
+// The sidebar keeps its rim when it opens, softer than the rail's. Other panels of that size have none.
+func TestSidebarRimSoftensWhenOpen(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	for _, dark := range []bool{false, true} {
+		bg, sign := uint8(239), -1 // A gray hairline in the light theme, a glint in the dark one.
+		if dark {
+			bg, sign = 24, 1
+		}
+		rim := func(role glassRole, w int) int {
+			edge, inside := image.Pt(20, 150), image.Pt(20+w/2, 150)
+			sampleGlassPoints(t, edge, inside)
+			im := renderGlass(dark, flatBack(style.RGB(bg, bg, bg)), liquid{role: role}, ui.Rect{X: 20, Y: 20, W: float32(w), H: 260})
+			return sign * (int(pixelAt(im, edge.X, edge.Y).R) - int(pixelAt(im, inside.X, inside.Y).R))
+		}
+		rail, open, panel := rim(glassAmbient, railW), rim(glassAmbient, sideW), rim(glassAuto, sideW)
+		if open-panel < 4 || open >= rail {
+			t.Errorf("dark=%v: the open sidebar's rim is %d levels, the rail's %d and a plain panel's %d", dark, open, rail, panel)
+		}
+	}
+}
+
 func TestRegularGlassRolesAndPanelHandoff(t *testing.T) {
 	fullGlass(t)
 	useGlassStyle(t, glassRegular)
