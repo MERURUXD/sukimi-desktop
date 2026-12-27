@@ -105,13 +105,14 @@ type index struct {
 
 // Store manages one account's offline data. Its methods are safe for concurrent use.
 type Store struct {
-	mu    sync.Mutex
-	owner backend.Account
-	addr  string
-	dir   string
-	owned bool // owner.json has been recorded in the directory.
-	idx   index
-	saved map[int]int // Maps chapter ID to manga ID for stored chapters only.
+	mu             sync.Mutex
+	owner          backend.Account
+	addr           string
+	dir            string
+	owned          bool // owner.json has been recorded in the directory.
+	idx            index
+	saved          map[int]int // Maps chapter ID to manga ID for stored chapters only.
+	chapterToManga map[int]int // Maps every indexed chapter ID to its manga ID.
 	// missing counts chapters listed on disk as saved when Open found no directory for them.
 	missing int
 	// unsettled marks chapters left without a copy in place by a failed overwrite. The manifest keeps
@@ -394,12 +395,30 @@ func dirGone(path string) bool {
 
 func (s *Store) reindex() {
 	s.saved = map[int]int{}
+	s.chapterToManga = map[int]int{}
 	for _, m := range s.idx.Mangas {
 		for _, c := range m.Chapters {
+			if _, exists := s.chapterToManga[c.ID]; !exists {
+				s.chapterToManga[c.ID] = m.ID
+			}
 			if s.available(c) {
 				s.saved[c.ID] = m.ID
 			}
 		}
+	}
+}
+
+func (s *Store) updateChapterIndex(mangaID int, oldChapters, newChapters []Chapter) {
+	if s.chapterToManga == nil {
+		s.chapterToManga = make(map[int]int, len(newChapters))
+	}
+	for _, c := range oldChapters {
+		if s.chapterToManga[c.ID] == mangaID {
+			delete(s.chapterToManga, c.ID)
+		}
+	}
+	for _, c := range newChapters {
+		s.chapterToManga[c.ID] = mangaID
 	}
 }
 
@@ -492,9 +511,15 @@ func (s *Store) saveManga(m *Manga) error {
 	return writeJSON(filepath.Join(s.mangaDir(m.ID), mangaFile), m)
 }
 
+// beforeSavePending is a test hook invoked on each atomic pending.json write.
+var beforeSavePending func()
+
 func (s *Store) savePending(next []Progress) error {
 	if err := s.own(); err != nil {
 		return err
+	}
+	if beforeSavePending != nil {
+		beforeSavePending()
 	}
 	return writeJSON(filepath.Join(s.dir, pendingFile), next)
 }
@@ -596,7 +621,9 @@ func (s *Store) PutManga(in Manga, now int64) error {
 		if err := s.saveManga(&next); err != nil {
 			return err
 		}
+		prevChapters := old.Chapters
 		*old = next
+		s.updateChapterIndex(old.ID, prevChapters, old.Chapters)
 		return nil
 	}
 	for _, m := range s.idx.Mangas {
@@ -607,6 +634,7 @@ func (s *Store) PutManga(in Manga, now int64) error {
 		return err
 	}
 	s.idx.Mangas = append(s.idx.Mangas, &next)
+	s.updateChapterIndex(next.ID, nil, next.Chapters)
 	return nil
 }
 
@@ -728,10 +756,7 @@ func (s *Store) HasCover(manga int) bool {
 func (s *Store) MangaOf(chapter int) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if m, _ := s.chapter(chapter); m != nil {
-		return m.ID
-	}
-	return 0
+	return s.chapterToManga[chapter]
 }
 
 func (s *Store) Usage() int64 {
@@ -1817,6 +1842,11 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 			return false
 		}
 		delete(changed, m)
+		for _, c := range m.Chapters {
+			if s.chapterToManga[c.ID] == m.ID {
+				delete(s.chapterToManga, c.ID)
+			}
+		}
 		return true
 	})
 	for m := range changed {
@@ -1919,6 +1949,22 @@ func (s *Store) Pending() []Progress {
 	return slices.Clone(s.idx.Pending)
 }
 
+// PendingByManga returns queued progress grouped by manga ID under a single lock.
+// Entries whose chapter is not in any local manifest are grouped under key 0.
+func (s *Store) PendingByManga() map[int][]Progress {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.idx.Pending) == 0 {
+		return nil
+	}
+	byManga := make(map[int][]Progress)
+	for _, p := range s.idx.Pending {
+		id := s.chapterToManga[p.Chapter]
+		byManga[id] = append(byManga[id], p)
+	}
+	return byManga
+}
+
 // Settle removes the pending record only if it still equals p. A newer
 // record stays in the queue for the next sync.
 func (s *Store) Settle(p Progress) error {
@@ -1929,6 +1975,54 @@ func (s *Store) Settle(p Progress) error {
 		return nil
 	}
 	next := slices.Delete(slices.Clone(s.idx.Pending), i, i+1)
+	var trash []string
+	err := s.savePending(next)
+	if err == nil {
+		s.idx.Pending = next
+		err = s.delete(nil, &trash) // prune manifests retained only for deferred progress
+	}
+	s.mu.Unlock()
+	return errors.Join(err, removeTrash(trash))
+}
+
+// SettleMany removes every pending record that still matches an entry in ps,
+// writing pending.json and pruning unreferenced manifests at most once.
+// Newer records for the same chapters stay in the queue for the next sync.
+func (s *Store) SettleMany(ps []Progress) error {
+	if len(ps) == 0 {
+		return nil
+	}
+	if len(ps) == 1 {
+		return s.Settle(ps[0])
+	}
+	s.mu.Lock()
+	if len(s.idx.Pending) == 0 {
+		s.mu.Unlock()
+		return nil
+	}
+	match := make(map[Progress]struct{}, len(ps))
+	for _, p := range ps {
+		match[p] = struct{}{}
+	}
+	var removed int
+	for _, cur := range s.idx.Pending {
+		if _, ok := match[cur]; ok {
+			removed++
+		}
+	}
+	if removed == 0 {
+		s.mu.Unlock()
+		return nil
+	}
+	// Allocate a non-nil empty slice when all entries are settled so pending.json
+	// marshals as "[]" instead of "null", matching Settle's slices.Delete output.
+	next := make([]Progress, 0, len(s.idx.Pending)-removed)
+	for _, cur := range s.idx.Pending {
+		if _, ok := match[cur]; ok {
+			continue
+		}
+		next = append(next, cur)
+	}
 	var trash []string
 	err := s.savePending(next)
 	if err == nil {
