@@ -127,7 +127,7 @@ func (a *app) browseControls(l *touchBarLink) *browseBar {
 			})
 			for _, t := range settingsTabs {
 				if t.shown(a) {
-					b.button(t.label(m), a.shownSettingsTab().id == t.id, func() { a.settingsTab = t.id; a.settingsPage = "" })
+					b.button(t.label(m), a.shownSettingsTab().id == t.id, func() { a.selectSettingsTab(t.id) })
 				}
 			}
 		}
