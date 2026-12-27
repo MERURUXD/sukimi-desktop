@@ -592,7 +592,7 @@ func TestBookmarkSpreadReleaseOnLeaveAndRebuild(t *testing.T) {
 	b.tt.Advance(time.Second)
 	b.settle()
 	// Re-enter bookmarks so the paired spread is rendered in the list and cached in g.spreads.
-	b.click(zh.HistoryTabReading())
+	b.showReading()
 	b.settle()
 	b.click(zh.HistoryTabBookmarks())
 	b.pictures()
@@ -745,7 +745,7 @@ func TestBookmarkSpreadReleaseAllLeavePathsAndZoomCleanup(t *testing.T) {
 	b.tt.Advance(time.Second)
 	b.settle()
 	// Re-enter bookmarks so the paired spread is rendered and cached in g.spreads.
-	b.click(zh.HistoryTabReading())
+	b.showReading()
 	b.settle()
 	b.click(zh.HistoryTabBookmarks())
 	b.pictures()
