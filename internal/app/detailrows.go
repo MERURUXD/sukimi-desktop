@@ -228,14 +228,17 @@ func unifiedSummary(m locales.Messages, v *chapterView) string {
 
 var onChapterHeadMeasure func()
 
+// chapterHeadMeasureKey captures all inputs that affect chapterHead's measured text widths.
+// Preferences.TextScale is intentionally omitted: chapterHead renders its heading, summary, filter tabs,
+// and source pill with explicit style.FontSize constants, which mygo/ui does not scale by TextScale
+// (TextScale only scales the Theme.FontSize fallback), matching shapeText directly.
 type chapterHeadMeasureKey struct {
-	locale    string
-	textScale float32
-	counts    [4]int
-	summary   string
-	multi     bool
-	source    string
-	sources   int
+	locale  string
+	counts  [4]int
+	summary string
+	multi   bool
+	source  string
+	sources int
 }
 
 type chapterHeadState struct {
@@ -276,10 +279,9 @@ func (a *app) chapterHead(d *detail) {
 		m := locales.In(loc)
 		v := a.chapterView(d)
 		k := chapterHeadMeasureKey{
-			locale:    loc,
-			textScale: c.Preferences().TextScale,
-			counts:    v.counts,
-			multi:     d.work.multi(),
+			locale: loc,
+			counts: v.counts,
+			multi:  d.work.multi(),
 		}
 		if v.mode == listUnified {
 			k.summary = unifiedSummary(m, v)

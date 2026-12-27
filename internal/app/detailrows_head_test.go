@@ -209,12 +209,256 @@ func TestChapterHeadMemoInvalidationRules(t *testing.T) {
 		t.Fatalf("chapterHead heading did not update on locale switch to en")
 	}
 
-	// 6. Changing TextScale invalidates measurement cache once.
+	// 6. Changing TextScale does not re-measure because chapterHead uses explicit style.FontSize constants
+	// that mygo/ui does not scale by Preferences.TextScale.
 	beforeScale := *measures
-	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1.25})
+	for _, sc := range []float32{1.25, 1.5} {
+		setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: sc})
+		h.settle()
+		if got := *measures - beforeScale; got != 0 {
+			t.Fatalf("TextScale=%.2f re-measured %d times, want 0", sc, got)
+		}
+	}
+}
+
+func TestChapterHeadTextScaleAndBreakpointLayout(t *testing.T) {
+	measures := hookChapterHeadMeasures(t)
+	h, d, _ := openTestDetail(t, 20)
+	act(func() {
+		h.a.cfg.setFlowBackdrop(false)
+		h.a.cfg.SidebarFolded = true
+	})()
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.tt.Resize(1400, 800)
 	h.settle()
-	if got := *measures - beforeScale; got != 1 {
-		t.Fatalf("TextScale change re-measured %d times, want 1", got)
+
+	const longSourceName = "极长名称的测试图源站点示例一号 Long Source Name"
+
+	// Part 1: Prove empirically that rendered chapterHead element bounds are invariant across
+	// TextScale 1.0, 1.25, 1.5, and 2.0 (both multi-source "All sources" and single long source,
+	// in zh-Hans and en) and that TextScale changes trigger 0 redundant measurements.
+	act(func() {
+		d.work = &workDetail{
+			supported: true,
+			checked:   true,
+			work:      backend.Work{ID: 88, PrimaryMangaID: d.m.id, MangaIDs: []int{d.m.id, 902}},
+			members: []backend.Manga{
+				{ID: d.m.id, SourceID: d.sourceID, SourceName: longSourceName},
+				{ID: 902, SourceID: "src-2", SourceName: "Second Source"},
+			},
+			view: 0,
+		}
+	})()
+	h.settle()
+
+	type headBoxes struct {
+		head, tabs, src, sort, multi ui.Rect
+	}
+	captureBoxes := func(m locales.Messages, srcLabel string) headBoxes {
+		t.Helper()
+		findReq := func(label string) ui.Rect {
+			r, ok := h.tt.Find(label)
+			if !ok {
+				t.Fatalf("missing element %q", label)
+			}
+			return r
+		}
+		return headBoxes{
+			head:  findReq(m.CommonSectionGroup(m.DetailChaptersHeading())),
+			tabs:  findReq(m.DetailFilterChapters()),
+			src:   findReq(m.DetailSourcePicker(srcLabel)),
+			sort:  findReq(m.DetailSortNewest()),
+			multi: findReq(m.DetailSelect()),
+		}
+	}
+	assertSameRect := func(name string, got, want ui.Rect, scale float32) {
+		t.Helper()
+		diff := func(a, b float32) float32 {
+			if a > b {
+				return a - b
+			}
+			return b - a
+		}
+		if diff(got.W, want.W) > 0.01 || diff(got.H, want.H) > 0.01 {
+			t.Fatalf("%s at TextScale=%.2f: size=(%.2f, %.2f), want (%.2f, %.2f)", name, scale, got.W, got.H, want.W, want.H)
+		}
+	}
+
+	for _, loc := range []string{"zh-Hans", "en"} {
+		m := locales.In(loc)
+		h.tt.SetLocale(loc)
+		for _, viewID := range []int{0, d.m.id} {
+			act(func() { d.work.view = viewID })()
+			setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+			h.settle()
+			srcLabel := m.DetailAllSources()
+			if viewID != 0 {
+				srcLabel = longSourceName
+			}
+			base := captureBoxes(m, srcLabel)
+			beforeScale := *measures
+			for _, sc := range []float32{1.25, 1.5, 2.0} {
+				setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: sc})
+				h.settle()
+				if got := *measures - beforeScale; got != 0 {
+					t.Fatalf("locale=%s view=%d TextScale=%.2f: re-measured %d times, want 0", loc, viewID, sc, got)
+				}
+				cur := captureBoxes(m, srcLabel)
+				assertSameRect(loc+"/head", cur.head, base.head, sc)
+				assertSameRect(loc+"/tabs", cur.tabs, base.tabs, sc)
+				assertSameRect(loc+"/src", cur.src, base.src, sc)
+				assertSameRect(loc+"/sort", cur.sort, base.sort, sc)
+				assertSameRect(loc+"/multi", cur.multi, base.multi, sc)
+			}
+		}
+	}
+
+	// Part 2: Verify exact summary-hide and two-row (tight) breakpoint alignment and zero overflow
+	// across zh-Hans / en, single-source / multi-source / long single source, and TextScale 1.0 / 1.25 / 1.5.
+	type sourceCase struct {
+		name  string
+		multi bool
+		view  int
+	}
+	sourceCases := []sourceCase{
+		{name: "single-source", multi: false, view: 0},
+		{name: "multi-all", multi: true, view: 0},
+		{name: "multi-long-source", multi: true, view: d.m.id},
+	}
+	expectedMetrics := func(m locales.Messages, sc sourceCase) (baseNeed, summaryW float32, summary string, partial bool) {
+		v := h.a.chapterView(d)
+		names := make([]string, len(v.counts))
+		for k, count := range v.counts {
+			names[k] = detailChapterFilterLabel(m, k, count)
+		}
+		baseNeed = 12 + shapeText(m.DetailChaptersHeading(), style.Of(style.FontSize(fontHead), style.FontWeight(600)), 0).Width +
+			capsuleTabsCountWidth(sizeMD, names) + 2*ctrlH + 4*10
+		if sc.multi {
+			src, srcs := m.DetailAllSources(), len(d.work.work.MangaIDs)
+			if sc.view != 0 {
+				src, srcs = longSourceName, 0
+			}
+			baseNeed += sourcePillWidth(src, srcs) + 10
+		}
+		if v.mode == listUnified {
+			summary = unifiedSummary(m, v)
+		} else {
+			summary = m.DetailChapterSummary(v.counts[0], v.counts[1])
+		}
+		if summary != "" {
+			summaryW = 10 + shapeText(summary, style.Of(style.FontSize(fontSmall), style.FontFeatures("tnum")), 0).Width
+		}
+		return baseNeed, summaryW, summary, v.partial
+	}
+
+	for _, loc := range []string{"zh-Hans", "en"} {
+		m := locales.In(loc)
+		h.tt.SetLocale(loc)
+		for _, sc := range sourceCases {
+			act(func() {
+				if !sc.multi {
+					d.work = nil
+				} else {
+					d.work = &workDetail{
+						supported: true,
+						checked:   true,
+						work:      backend.Work{ID: 88, PrimaryMangaID: d.m.id, MangaIDs: []int{d.m.id, 902}},
+						members: []backend.Manga{
+							{ID: d.m.id, SourceID: d.sourceID, SourceName: longSourceName},
+							{ID: 902, SourceID: "src-2", SourceName: "Second Source"},
+						},
+						view: sc.view,
+					}
+				}
+			})()
+			h.settle()
+			baseNeed, summaryW, summary, partial := expectedMetrics(m, sc)
+			pageLeft := h.a.pageLeft()
+
+			for _, scale := range []float32{1.0, 1.25, 1.5} {
+				setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: scale})
+
+				checkAtRoom := func(regime string, targetRoom float32, wantWrapped, wantSummary bool) {
+					winW := float32(int(pageLeft + 32 + targetRoom))
+					if winW < narrowestWindow {
+						return
+					}
+					h.tt.Resize(winW, 720)
+					act(func() { d.list.jump(1, style.Start) })()
+					h.settle()
+
+					head, okH := h.tt.Find(m.CommonSectionGroup(m.DetailChaptersHeading()))
+					tabs, okT := h.tt.Find(m.DetailFilterChapters())
+					sortBtn, okS := h.tt.Find(m.DetailSortNewest())
+					multiBtn, okM := h.tt.Find(m.DetailSelect())
+					if !okH || !okT || !okS || !okM {
+						t.Fatalf("loc=%s case=%s scale=%.2f %s: missing controls (head=%v tabs=%v sort=%v multi=%v)",
+							loc, sc.name, scale, regime, okH, okT, okS, okM)
+					}
+					wrapped := tabs.Y >= sortBtn.Y+sortBtn.H-1
+					if wrapped != wantWrapped {
+						t.Fatalf("loc=%s case=%s scale=%.2f %s (winW=%.0f): wrapped=%v, want %v (tabs.Y=%.1f sort.Y=%.1f)",
+							loc, sc.name, scale, regime, winW, wrapped, wantWrapped, tabs.Y, sortBtn.Y)
+					}
+					hasSummary := h.tt.HasText(summary)
+					if hasSummary != wantSummary {
+						t.Fatalf("loc=%s case=%s scale=%.2f %s (winW=%.0f): hasSummary=%v, want %v (summary=%q)",
+							loc, sc.name, scale, regime, winW, hasSummary, wantSummary, summary)
+					}
+					rightLimit := winW - 32 + 1
+					if multiBtn.X+multiBtn.W > rightLimit {
+						t.Fatalf("loc=%s case=%s scale=%.2f %s: multi button overflows right edge (%.1f > %.1f)",
+							loc, sc.name, scale, regime, multiBtn.X+multiBtn.W, rightLimit)
+					}
+					if tabs.X+tabs.W > rightLimit {
+						t.Fatalf("loc=%s case=%s scale=%.2f %s: filter tabs overflow right edge (%.1f > %.1f)",
+							loc, sc.name, scale, regime, tabs.X+tabs.W, rightLimit)
+					}
+					if !wrapped {
+						if tabs.X < head.X+head.W-1 {
+							t.Fatalf("loc=%s case=%s scale=%.2f %s: tabs overlap heading (tabs.X=%.1f < head.Right=%.1f)",
+								loc, sc.name, scale, regime, tabs.X, head.X+head.W)
+						}
+						if sortBtn.X < tabs.X+tabs.W-1 {
+							t.Fatalf("loc=%s case=%s scale=%.2f %s: sort button overlaps tabs (sort.X=%.1f < tabs.Right=%.1f)",
+								loc, sc.name, scale, regime, sortBtn.X, tabs.X+tabs.W)
+						}
+					}
+				}
+
+				checkAtRoom("single-with-summary", baseNeed+summaryW+12, false, true)
+				if summaryW > 16 {
+					// Partial multi-source loading keeps the loading summary visible and wraps instead of dropping it.
+					checkAtRoom("between-base-and-summary", baseNeed+summaryW*0.5, partial, partial)
+				}
+				checkAtRoom("tight-two-row", baseNeed-12, true, true)
+			}
+		}
+	}
+
+	// Part 3: Sidebar fold/unfold at large TextScale (1.5) still performs 0 chapterHead re-measurements,
+	// both with normal animation (ReduceMotion=false) and immediate mode (ReduceMotion=true).
+	h.tt.SetLocale("en")
+	h.tt.Resize(1280, 800)
+	act(func() { h.a.cfg.SidebarFolded = false })()
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1.5})
+	h.settle()
+	beforeFold := *measures
+	act(h.a.toggleSidebar)()
+	for range 36 {
+		h.tt.Advance(time.Second / 60)
+	}
+	h.settle()
+	if got := *measures - beforeFold; got != 0 {
+		t.Fatalf("sidebar fold at TextScale=1.5 re-measured %d times, want 0", got)
+	}
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1.5})
+	h.settle()
+	beforeRM := *measures
+	act(h.a.toggleSidebar)()
+	h.settle()
+	if got := *measures - beforeRM; got != 0 {
+		t.Fatalf("sidebar unfold at TextScale=1.5 ReduceMotion=true re-measured %d times, want 0", got)
 	}
 }
 
