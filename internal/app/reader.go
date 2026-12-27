@@ -2600,17 +2600,12 @@ func (a *app) stripView() {
 		}
 		a.stripTap(ev)
 	}))
-	r.list.jump = func(i int, al style.Alignment) { lst.ScrollTo(i, al) }
-	r.list.visible = func() (int, int) {
+	r.list.bind(func(i int, al style.Alignment) { lst.ScrollTo(i, al) }, func() (int, int) {
 		f, e := lst.Visible()
 		if e > f {
 			return f, e - 1
 		}
 		return -1, -1
-	}
-	ui.OnCleanup(func() {
-		r.list.jump = nil
-		r.list.visible = nil
 	})
 	if r.index > 0 {
 		target := r.index
@@ -2904,8 +2899,7 @@ func (a *app) chapterMenuBodyWithFocus(focusEnd *func(last bool) ui.Element) {
 			// Each row leaves the right inset itself, so the scroll bar has it to itself.
 			style.Margin(menuPad-1, 0, menuPad-1, menuPad-1),
 		)
-		r.chList.jump = func(row int, al style.Alignment) { lst.ScrollTo(row, al) }
-		ui.OnCleanup(func() { r.chList.jump = nil })
+		r.chList.bind(func(row int, al style.Alignment) { lst.ScrollTo(row, al) }, nil)
 		ui.Watch(live(func() string { return r.chQuery }), func(q, _ string) {
 			if q != r.chMatched {
 				r.chMatched = q
