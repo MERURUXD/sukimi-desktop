@@ -1028,7 +1028,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 	winSize := c.Size()
 	openDialog(&d.forecastSheet, func(backdrop, panel ui.Element) {
 		tk := kitTokens()
-		reveal := d.infoSheetEnter(&d.forecastSheet, backdrop, panel, sheetDim(t), nil)
+		motion := d.infoSheetEnter(&d.forecastSheet, backdrop, panel, sheetDim(t), nil)
 		panelGlass(panel.Style(
 			style.Width(sheetWidthFunc(winSize, 440, 300)), style.MaxHeight(sheetMaxHeightFunc(winSize, 580, 280)),
 			style.Padding(18, 20, 16, 20), style.Radius(sheetR),
@@ -1078,7 +1078,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 			}
 			return k
 		}), func(forecastSheetKey) {
-			ui.Column().Style(reveal, style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
+			motion.content(ui.Column()).Style(style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
 
 				now := a.detailNow()
 				loc := now.Location()
@@ -1137,7 +1137,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 						})
 						ui.Text(title).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.FontFeatures("tnum"))
 					})
-					closeBtn := glassIconButton("forecast-close", m.DetailForecastSheetClose(), iconClose, 30, 12)
+					closeBtn := motion.glass(glassIconButton("forecast-close", m.DetailForecastSheetClose(), iconClose, 30, 12))
 					closeBtn.OnClick(act(func() { d.forecastSheet = false }))
 				})
 
@@ -2270,7 +2270,7 @@ func (a *app) catchUpSheet(d *detail) {
 	winSize := c.Size()
 	openDialog(&d.catchUpSheet, func(backdrop, panel ui.Element) {
 		tk := kitTokens()
-		reveal := d.infoSheetEnter(&d.catchUpSheet, backdrop, panel, sheetDim(t), nil)
+		motion := d.infoSheetEnter(&d.catchUpSheet, backdrop, panel, sheetDim(t), nil)
 		panelGlass(panel.Style(
 			style.Width(sheetWidthFunc(winSize, 540, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 660, 300)),
 			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
@@ -2311,7 +2311,7 @@ func (a *app) catchUpSheet(d *detail) {
 			}
 			return k
 		}), func(k catchUpSheetKey) {
-			ui.Column().Style(reveal, style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
+			motion.content(ui.Column()).Style(style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
 				mode := k.mode
 				ids := a.detailMemberIDs(d)
 				snap, hasSnap := a.readTimeWorkOnlySnapshot(ids, mode)
@@ -2372,7 +2372,7 @@ func (a *app) catchUpSheet(d *detail) {
 							ui.Text(fallbackNote).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
 						}
 					})
-					closeBtn := glassIconButton("catchup-close", m.DetailCatchUpClose(), iconClose, 30, 12)
+					closeBtn := motion.glass(glassIconButton("catchup-close", m.DetailCatchUpClose(), iconClose, 30, 12))
 					closeBtn.OnClick(act(func() { d.catchUpSheet = false }))
 				})
 
@@ -3344,7 +3344,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 	winSize := c.Size()
 	openDialog(&d.timelineSheet, func(backdrop, panel ui.Element) {
 		tk := kitTokens()
-		reveal := d.infoSheetEnter(&d.timelineSheet, backdrop, panel, sheetDim(t), nil)
+		motion := d.infoSheetEnter(&d.timelineSheet, backdrop, panel, sheetDim(t), nil)
 		panelGlass(panel.Style(
 			style.Width(sheetWidthFunc(winSize, 600, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 680, 320)),
 			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
@@ -3404,7 +3404,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 			}
 			return k
 		}), func(timelineSheetKey) {
-			ui.Column().Style(reveal, style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
+			motion.content(ui.Column()).Style(style.Shrink(1), style.MinHeight(0), style.Gap(14)).Children(func() {
 
 				tlState := a.matchingTimeline(d)
 				accent, _ := coverAccent(d.m, t)
@@ -3457,7 +3457,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 							ui.Text(dateSpan).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"))
 						}
 					})
-					closeBtn := glassIconButton("timeline-close", m.DetailTimelineClose(), iconClose, 30, 12)
+					closeBtn := motion.glass(glassIconButton("timeline-close", m.DetailTimelineClose(), iconClose, 30, 12))
 					closeBtn.OnClick(act(func() { d.timelineSheet = false }))
 				})
 
@@ -4709,8 +4709,8 @@ func (a *app) detailBookmarksSheet(d *detail) {
 	winSize := c.Size()
 	openDialog(&d.bookmarksSheet, func(backdrop, panel ui.Element) {
 		tk := kitTokens()
-		flights := a.bookmarkFlights(d, backdrop, panel)
-		reveal := d.infoSheetEnter(&d.bookmarksSheet, backdrop, panel, sheetDim(t), flights)
+		flights := a.bookmarkFlights(d, backdrop)
+		motion := d.infoSheetEnter(&d.bookmarksSheet, backdrop, panel, sheetDim(t), flights)
 		panelGlass(panel.Style(
 			style.Width(sheetWidthFunc(winSize, 620, 320)), style.MaxHeight(sheetMaxHeightFunc(winSize, 640, 320)),
 			style.Padding(20, 20, 18, 20), style.Radius(sheetR),
@@ -4719,12 +4719,12 @@ func (a *app) detailBookmarksSheet(d *detail) {
 			_, key := a.detailPageBookmarksCached(d)
 			return key
 		}), func(bookmarksListKey) {
-			ui.Column().Style(reveal, style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
+			motion.content(ui.Column()).Style(style.Shrink(1), style.MinHeight(0), style.Gap(12)).Children(func() {
 
 				bms := a.detailPageBookmarks(d)
 				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 					ui.Text(m.DetailBookmarksSheetTitle(len(bms))).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
-					closeBtn := glassIconButton("bookmarks-close", m.DetailBookmarksClose(), iconClose, 30, 12)
+					closeBtn := motion.glass(glassIconButton("bookmarks-close", m.DetailBookmarksClose(), iconClose, 30, 12))
 					closeBtn.OnClick(act(func() { d.bookmarksSheet = false }))
 				})
 
