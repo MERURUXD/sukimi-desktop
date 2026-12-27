@@ -122,7 +122,6 @@ func contVeil(t *ui.Theme, a float32) style.Color {
 // continueBlock keeps its slot while loading or empty. The card can still be removed; page-level errors are shown by homeNotice.
 func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
 	return homeBlock{sig: func() string { return a.contSig(p, w) }, body: func() {
-		c := ui.Current()
 		r, ok := p.current()
 		switch {
 		case ok && a.homeStyleOf("continue", contStyles) == "ticket":
@@ -130,7 +129,7 @@ func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
 		case ok:
 			a.contCard(p, w)
 		case !p.loaded || a.homeHidePending():
-			ui.Column().Style(style.Grow(1), style.Radius(chromeR), style.Background(homeCardColor(ui.Untrack(c.Theme))), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
+			ui.Column().Style(style.Grow(1), style.Radius(chromeR), kitSolidSurface(), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
 		default:
 			a.contEmpty(p, w)
 		}
@@ -222,7 +221,6 @@ func plainGeoFor(w float32, tier contTier, others int) plainGeo {
 }
 
 func (a *app) contCard(p *homePage, w float32) {
-	c := ui.Current()
 	gliding := a.homeGliding(p, "continue")
 	if p.contCovers == nil || !gliding {
 		p.contCovers = &contCovers{}
@@ -235,7 +233,7 @@ func (a *app) contCard(p *homePage, w float32) {
 	covers.tier = tier
 	others := max(len(p.reads)-1, 0)
 	g := plainGeoFor(w, tier, others)
-	card := ui.Column().Key("contCard").Style(style.Grow(1), style.Radius(chromeR), style.Overflow(style.Clip), style.Background(homeCardColor(ui.Untrack(c.Theme))))
+	card := ui.Column().Key("contCard").Style(style.Grow(1), style.Radius(chromeR), style.Overflow(style.Clip), kitSolidSurface())
 	// Rebuild the work-specific content by key, but keep the spine stack mounted so a spine can fly into the lead slot.
 	swapped := func(build func(r homeRead, m *manga)) {
 		ui.DynamicOn(live(func() int {
@@ -1070,7 +1068,7 @@ func (a *app) contEmpty(p *homePage, w float32) {
 	if contTierFor(w) == contCompact {
 		gw, gh, right, textW = 84, 112, 32, w-2*contEmptyPad-140
 	}
-	ui.Column().Style(style.Grow(1), style.Radius(chromeR), style.Background(homeCardColor(t)), style.Padding(contEmptyPad), style.Gap(8)).Children(func() {
+	ui.Column().Style(style.Grow(1), style.Radius(chromeR), kitSolidSurface(), style.Padding(contEmptyPad), style.Gap(8)).Children(func() {
 		ui.Box().Style(style.Position(style.Absolute), style.Right(right), style.Top((home.CardH-gh)/2), style.Width(gw), style.Height(gh)).IgnoreInput(true).Children(func() {
 			ghost := contInk(t, 0.04, 0.05)
 			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(coverR), style.Background(ghost),

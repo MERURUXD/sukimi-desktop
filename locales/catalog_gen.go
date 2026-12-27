@@ -19823,13 +19823,13 @@ func (msgs Messages) SettingsChecking() string {
 	return Catalog.Format(msgs.locale, "settingsChecking", nil)
 }
 
-// SettingsCheckingSection says "检查时"
+// SettingsCheckingSection says "检查更新时"
 // in the language the app shows.
 func SettingsCheckingSection() string {
 	return Catalog.Say("settingsCheckingSection", nil)
 }
 
-// SettingsCheckingSection says "检查时"
+// SettingsCheckingSection says "检查更新时"
 // in the language of msgs.
 func (msgs Messages) SettingsCheckingSection() string {
 	return Catalog.Format(msgs.locale, "settingsCheckingSection", nil)
@@ -19967,13 +19967,13 @@ func (msgs Messages) SettingsConversionAddSource() string {
 	return Catalog.Format(msgs.locale, "settingsConversionAddSource", nil)
 }
 
-// SettingsConversionAdvanced says "部分规则含超时或请求头等高级选项，此处只读，请在网页版修改。"
+// SettingsConversionAdvanced says "部分规则含超时或请求头等高级选项，此处只读，请在网页版修改"
 // in the language the app shows.
 func SettingsConversionAdvanced() string {
 	return Catalog.Say("settingsConversionAdvanced", nil)
 }
 
-// SettingsConversionAdvanced says "部分规则含超时或请求头等高级选项，此处只读，请在网页版修改。"
+// SettingsConversionAdvanced says "部分规则含超时或请求头等高级选项，此处只读，请在网页版修改"
 // in the language of msgs.
 func (msgs Messages) SettingsConversionAdvanced() string {
 	return Catalog.Format(msgs.locale, "settingsConversionAdvanced", nil)
@@ -21383,13 +21383,13 @@ func (msgs Messages) SettingsExtensionRefreshFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsExtensionRefreshFailed", map[string]any{"detail": detail})
 }
 
-// SettingsExtensionKeyChangedTitle says "“{name}”的签名公钥已变化"
+// SettingsExtensionKeyChangedTitle says "「{name}」的签名公钥已变化"
 // in the language the app shows.
 func SettingsExtensionKeyChangedTitle(name string) string {
 	return Catalog.Say("settingsExtensionKeyChangedTitle", map[string]any{"name": name})
 }
 
-// SettingsExtensionKeyChangedTitle says "“{name}”的签名公钥已变化"
+// SettingsExtensionKeyChangedTitle says "「{name}」的签名公钥已变化"
 // in the language of msgs.
 func (msgs Messages) SettingsExtensionKeyChangedTitle(name string) string {
 	return Catalog.Format(msgs.locale, "settingsExtensionKeyChangedTitle", map[string]any{"name": name})
@@ -21635,13 +21635,13 @@ func (msgs Messages) SettingsDetailInfoStrip() string {
 	return Catalog.Format(msgs.locale, "settingsDetailInfoStrip", nil)
 }
 
-// SettingsDetailInfoStripHint says "展示更新预测、追平估算、阅读记录与页书签入口。"
+// SettingsDetailInfoStripHint says "展示更新预测、追平估算、阅读记录与页书签入口"
 // in the language the app shows.
 func SettingsDetailInfoStripHint() string {
 	return Catalog.Say("settingsDetailInfoStripHint", nil)
 }
 
-// SettingsDetailInfoStripHint says "展示更新预测、追平估算、阅读记录与页书签入口。"
+// SettingsDetailInfoStripHint says "展示更新预测、追平估算、阅读记录与页书签入口"
 // in the language of msgs.
 func (msgs Messages) SettingsDetailInfoStripHint() string {
 	return Catalog.Format(msgs.locale, "settingsDetailInfoStripHint", nil)
@@ -22643,6 +22643,54 @@ func (msgs Messages) SettingsManga() string {
 	return Catalog.Format(msgs.locale, "settingsManga", nil)
 }
 
+// SettingsOfflineInStorage says "保存位置、占用上限与自动删除，在「存储」中设置"
+// in the language the app shows.
+func SettingsOfflineInStorage() string {
+	return Catalog.Say("settingsOfflineInStorage", nil)
+}
+
+// SettingsOfflineInStorage says "保存位置、占用上限与自动删除，在「存储」中设置"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineInStorage() string {
+	return Catalog.Format(msgs.locale, "settingsOfflineInStorage", nil)
+}
+
+// SettingsStepDown says "减少{name}"
+// in the language the app shows.
+func SettingsStepDown(name string) string {
+	return Catalog.Say("settingsStepDown", map[string]any{"name": name})
+}
+
+// SettingsStepDown says "减少{name}"
+// in the language of msgs.
+func (msgs Messages) SettingsStepDown(name string) string {
+	return Catalog.Format(msgs.locale, "settingsStepDown", map[string]any{"name": name})
+}
+
+// SettingsStepUp says "增加{name}"
+// in the language the app shows.
+func SettingsStepUp(name string) string {
+	return Catalog.Say("settingsStepUp", map[string]any{"name": name})
+}
+
+// SettingsStepUp says "增加{name}"
+// in the language of msgs.
+func (msgs Messages) SettingsStepUp(name string) string {
+	return Catalog.Format(msgs.locale, "settingsStepUp", map[string]any{"name": name})
+}
+
+// SettingsUserPasswordPlaceholder says "密码（至少 {count} 个字符）"
+// in the language the app shows.
+func SettingsUserPasswordPlaceholder(count string) string {
+	return Catalog.Say("settingsUserPasswordPlaceholder", map[string]any{"count": count})
+}
+
+// SettingsUserPasswordPlaceholder says "密码（至少 {count} 个字符）"
+// in the language of msgs.
+func (msgs Messages) SettingsUserPasswordPlaceholder(count string) string {
+	return Catalog.Format(msgs.locale, "settingsUserPasswordPlaceholder", map[string]any{"count": count})
+}
+
 // SettingsMaxSources says "同时请求的来源数"
 // in the language the app shows.
 func SettingsMaxSources() string {
@@ -22653,18 +22701,6 @@ func SettingsMaxSources() string {
 // in the language of msgs.
 func (msgs Messages) SettingsMaxSources() string {
 	return Catalog.Format(msgs.locale, "settingsMaxSources", nil)
-}
-
-// SettingsMaxSourcesError says "来源数要填正整数"
-// in the language the app shows.
-func SettingsMaxSourcesError() string {
-	return Catalog.Say("settingsMaxSourcesError", nil)
-}
-
-// SettingsMaxSourcesError says "来源数要填正整数"
-// in the language of msgs.
-func (msgs Messages) SettingsMaxSourcesError() string {
-	return Catalog.Format(msgs.locale, "settingsMaxSourcesError", nil)
 }
 
 // SettingsMaxSourcesHint says "数值越大越快，但更容易被限流"
@@ -22883,13 +22919,13 @@ func (msgs Messages) SettingsNewChapterNoticeHint() string {
 	return Catalog.Format(msgs.locale, "settingsNewChapterNoticeHint", nil)
 }
 
-// SettingsNoExtensionStores says "尚未添加仓库，「浏览 › 扩展」中将没有可安装的扩展。"
+// SettingsNoExtensionStores says "尚未添加仓库，「浏览 › 扩展」中将没有可安装的扩展"
 // in the language the app shows.
 func SettingsNoExtensionStores() string {
 	return Catalog.Say("settingsNoExtensionStores", nil)
 }
 
-// SettingsNoExtensionStores says "尚未添加仓库，「浏览 › 扩展」中将没有可安装的扩展。"
+// SettingsNoExtensionStores says "尚未添加仓库，「浏览 › 扩展」中将没有可安装的扩展"
 // in the language of msgs.
 func (msgs Messages) SettingsNoExtensionStores() string {
 	return Catalog.Format(msgs.locale, "settingsNoExtensionStores", nil)
@@ -22907,13 +22943,13 @@ func (msgs Messages) SettingsCategoryUpdateIncluded() string {
 	return Catalog.Format(msgs.locale, "settingsCategoryUpdateIncluded", nil)
 }
 
-// SettingsCategoryUpdateDefault says "更新跟随服务器默认设置"
+// SettingsCategoryUpdateDefault says "更新跟随服务端默认设置"
 // in the language the app shows.
 func SettingsCategoryUpdateDefault() string {
 	return Catalog.Say("settingsCategoryUpdateDefault", nil)
 }
 
-// SettingsCategoryUpdateDefault says "更新跟随服务器默认设置"
+// SettingsCategoryUpdateDefault says "更新跟随服务端默认设置"
 // in the language of msgs.
 func (msgs Messages) SettingsCategoryUpdateDefault() string {
 	return Catalog.Format(msgs.locale, "settingsCategoryUpdateDefault", nil)
@@ -23831,13 +23867,13 @@ func (msgs Messages) SettingsRestoreFromFile() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreFromFile", nil)
 }
 
-// SettingsRestoreMergeHint says "备份中的漫画、分类和阅读进度将合并到当前书库，现有内容不会删除。"
+// SettingsRestoreMergeHint says "备份中的漫画、分类和阅读进度将合并到当前书库，现有内容不会删除"
 // in the language the app shows.
 func SettingsRestoreMergeHint() string {
 	return Catalog.Say("settingsRestoreMergeHint", nil)
 }
 
-// SettingsRestoreMergeHint says "备份中的漫画、分类和阅读进度将合并到当前书库，现有内容不会删除。"
+// SettingsRestoreMergeHint says "备份中的漫画、分类和阅读进度将合并到当前书库，现有内容不会删除"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreMergeHint() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreMergeHint", nil)
@@ -24659,13 +24695,13 @@ func (msgs Messages) SettingsServerLive() string {
 	return Catalog.Format(msgs.locale, "settingsServerLive", nil)
 }
 
-// SettingsServerLogin says "需要登录（UI_LOGIN）"
+// SettingsServerLogin says "需要登录"
 // in the language the app shows.
 func SettingsServerLogin() string {
 	return Catalog.Say("settingsServerLogin", nil)
 }
 
-// SettingsServerLogin says "需要登录（UI_LOGIN）"
+// SettingsServerLogin says "需要登录"
 // in the language of msgs.
 func (msgs Messages) SettingsServerLogin() string {
 	return Catalog.Format(msgs.locale, "settingsServerLogin", nil)
@@ -25005,18 +25041,6 @@ func SettingsSkipUnread() string {
 // in the language of msgs.
 func (msgs Messages) SettingsSkipUnread() string {
 	return Catalog.Format(msgs.locale, "settingsSkipUnread", nil)
-}
-
-// SettingsSourceCount says "来源数"
-// in the language the app shows.
-func SettingsSourceCount() string {
-	return Catalog.Say("settingsSourceCount", nil)
-}
-
-// SettingsSourceCount says "来源数"
-// in the language of msgs.
-func (msgs Messages) SettingsSourceCount() string {
-	return Catalog.Format(msgs.locale, "settingsSourceCount", nil)
 }
 
 // SettingsSourceDefaultOff says "默认不标记"
@@ -42153,4 +42177,88 @@ func GallerySpreadName(title string, chapter string, first int, last int) string
 // in the language of msgs.
 func (msgs Messages) GallerySpreadName(title string, chapter string, first int, last int) string {
 	return Catalog.Format(msgs.locale, "gallerySpreadName", map[string]any{"title": title, "chapter": chapter, "first": first, "last": last})
+}
+
+// BookmarkMediaCorrupt says "页书签本地图片索引已损坏，原图已保留。重建索引即可恢复查看和保存。"
+// in the language the app shows.
+func BookmarkMediaCorrupt() string {
+	return Catalog.Say("bookmarkMediaCorrupt", nil)
+}
+
+// BookmarkMediaCorrupt says "页书签本地图片索引已损坏，原图已保留。重建索引即可恢复查看和保存。"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaCorrupt() string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaCorrupt", nil)
+}
+
+// BookmarkMediaUnsupportedVersion says "页书签本地图片索引由更新版本创建，当前仅只读保护。请升级应用后再继续保存或修改。"
+// in the language the app shows.
+func BookmarkMediaUnsupportedVersion() string {
+	return Catalog.Say("bookmarkMediaUnsupportedVersion", nil)
+}
+
+// BookmarkMediaUnsupportedVersion says "页书签本地图片索引由更新版本创建，当前仅只读保护。请升级应用后再继续保存或修改。"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaUnsupportedVersion() string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaUnsupportedVersion", nil)
+}
+
+// BookmarkMediaQuarantineFailed says "…"
+// in the language the app shows.
+func BookmarkMediaQuarantineFailed() string {
+	return Catalog.Say("bookmarkMediaQuarantineFailed", nil)
+}
+
+// BookmarkMediaQuarantineFailed says "…"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaQuarantineFailed() string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaQuarantineFailed", nil)
+}
+
+// BookmarkMediaRebuild says "重建索引"
+// in the language the app shows.
+func BookmarkMediaRebuild() string {
+	return Catalog.Say("bookmarkMediaRebuild", nil)
+}
+
+// BookmarkMediaRebuild says "重建索引"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaRebuild() string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaRebuild", nil)
+}
+
+// BookmarkMediaRebuilding says "正在重建…"
+// in the language the app shows.
+func BookmarkMediaRebuilding() string {
+	return Catalog.Say("bookmarkMediaRebuilding", nil)
+}
+
+// BookmarkMediaRebuilding says "正在重建…"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaRebuilding() string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaRebuilding", nil)
+}
+
+// BookmarkMediaRebuildDone says "{count, plural, other {已重建页书签图片索引（恢复 # 张图片）}}"
+// in the language the app shows.
+func BookmarkMediaRebuildDone(count int) string {
+	return Catalog.Say("bookmarkMediaRebuildDone", map[string]any{"count": count})
+}
+
+// BookmarkMediaRebuildDone says "{count, plural, other {已重建页书签图片索引（恢复 # 张图片）}}"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaRebuildDone(count int) string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaRebuildDone", map[string]any{"count": count})
+}
+
+// BookmarkMediaRebuildFailed says "重建页书签图片索引失败：{detail}"
+// in the language the app shows.
+func BookmarkMediaRebuildFailed(detail string) string {
+	return Catalog.Say("bookmarkMediaRebuildFailed", map[string]any{"detail": detail})
+}
+
+// BookmarkMediaRebuildFailed says "重建页书签图片索引失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) BookmarkMediaRebuildFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "bookmarkMediaRebuildFailed", map[string]any{"detail": detail})
 }

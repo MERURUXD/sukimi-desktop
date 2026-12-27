@@ -176,7 +176,8 @@ func settingLine(left, control func()) ui.Element {
 
 func settingLineWith(o settingOpts, left, control func()) ui.Element {
 	tile := settingsTile().Children(func() {
-		ui.Row().Style(style.Wrap(true), style.GapX(settingsCtrlGap), style.GapY(10), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.GapX(settingsCtrlGap), style.GapY(10), // A wrapping row puts its line at the top of MinHeight, which left short controls such as switches and sliders above the center.
+			style.Align(style.Center), style.AlignContent(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
 			col := ui.Column().Style(style.Grow(1), style.Basis(220), style.MinWidth(0), style.Gap(3)).Children(left)
 			if o.off != nil || o.why != nil {
 				col.Style(style.Opacity(func() float32 {
@@ -266,11 +267,21 @@ func settingsLinkLive(key, label, hint string, value func() string, open func())
 // Wrap retry in act so retries that set state and start background work show their loading and disabled states before completion.
 func settingsProblem(msg string, retry func()) {
 	c := ui.Current()
+	var label string
+	if retry != nil {
+		label = locales.In(c.Locale()).CommonRetry()
+	}
+	settingsProblemAction(msg, label, false, retry)
+}
+
+// settingsProblemAction shows an inline section error with an optional custom action button.
+func settingsProblemAction(msg, actionLabel string, disabled bool, action func()) {
+	c := ui.Current()
 	settingsTile().Children(func() {
 		ui.Row().Style(style.Gap(12), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Label(msg).Children(func() {
 			ui.Text(msg).Role(ui.RoleAlert).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Grow(1), style.Shrink(1), style.MinWidth(0))
-			if retry != nil {
-				softButton(locales.In(c.Locale()).CommonRetry()).Style(style.NoShrink(true)).OnClick(act(retry))
+			if action != nil && actionLabel != "" {
+				softButton(actionLabel).Style(style.NoShrink(true)).Disabled(disabled).OnClick(act(action))
 			}
 		})
 	})

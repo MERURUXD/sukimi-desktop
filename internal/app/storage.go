@@ -10,6 +10,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 )
 
@@ -211,12 +212,14 @@ func checkStorageTarget(to string, protected []string) (string, error) {
 }
 
 func insideStorage(path, root string) bool {
-	if root == "" {
+	if path == "" || root == "" {
 		return false
 	}
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
+	resolvedPath := offline.ResolveExistingPath(path)
+	resolvedRoot := offline.ResolveExistingPath(root)
+	rel, err := filepath.Rel(strings.ToLower(resolvedRoot), strings.ToLower(resolvedPath))
+	if err != nil {
+		return false
 	}
-	prefix := strings.ToLower(filepath.Clean(root)) + string(os.PathSeparator)
-	return strings.HasPrefix(strings.ToLower(filepath.Clean(path))+string(os.PathSeparator), prefix)
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }

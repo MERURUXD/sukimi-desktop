@@ -57,6 +57,7 @@ type app struct {
 	shell         shell
 	fpsHUD        bool // SUKIMI_FPS: show the frame rate overlay (fpsmeter.go)
 	quitting      quitState
+	quitWaiting   atomic.Bool
 	atLogin       bool
 
 	screen screen
@@ -157,6 +158,8 @@ type app struct {
 	coverBytes           int
 	bmThumbs             *bmThumbCache
 	bmMediaStores        map[string]*bookmarkmedia.Store
+	bmMediaRebuilding    map[string]bool
+	bmMediaAutoTried     map[string]bool
 	bmPendingDeletes     map[bmPendingDeleteKey]chan struct{}
 	bmMediaWork          sync.WaitGroup
 	coverWork            sync.WaitGroup // Cover workers of all sessions. A canceled one may still be writing to disk.
@@ -214,6 +217,7 @@ type app struct {
 	libSrc           *libSrcSettings
 	dlSaving         string // Download settings group being saved or whose save failed.
 	settingTexts     map[string]*textDraft
+	settingSteps     map[string]*stepDraft
 	clientUpdate     *aboutUpdate
 	selfUpdate       *selfUpdate
 	relaunchOnQuit   bool // Restart to Update asked for a relaunch once the quit flush ends.
@@ -352,6 +356,13 @@ type app struct {
 func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
 	a := &app{post: post, postCover: post, stripsUnder: ui.NewSignal(0), keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
+	if post != nil {
+		a.pageCache.setOnIdle(func() {
+			if a.quitWaiting.Load() {
+				a.post(a.finishImageCacheQuit)
+			}
+		})
+	}
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
 	a.prefs = openPrefs(cfg)
 	applyGlassConfig(cfg)
@@ -470,6 +481,7 @@ func (a *app) resetSession() {
 	a.syncAwake()
 	a.leaveFullScreen()
 	a.history, a.strays, a.menu, a.menus, a.browse, a.icons = nil, nil, nil, nil, nil, nil
+	a.bmMediaRebuilding, a.bmMediaAutoTried = nil, nil
 	if a.timeline != nil {
 		a.timeline.cancelInFlight()
 		a.timeline = nil
@@ -500,7 +512,7 @@ func (a *app) resetSession() {
 	a.localSync = nil
 	a.resetLocalComics()
 	a.stopSyncRunner()
-	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
+	a.downloadSettings, a.libSrc, a.settingTexts, a.settingSteps, a.syncView, a.backupView = nil, nil, nil, nil, nil, nil
 	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts, a.serverBackups = nil, nil, nil, nil, nil
 	a.extensionStores = nil
 	// The rows belong to the old server. Any active count or delete keeps the busy lock until it finishes.

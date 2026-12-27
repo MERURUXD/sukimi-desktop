@@ -16,6 +16,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -343,5 +344,87 @@ func TestLoginOversizeErrorResponseShowsSizeMessage(t *testing.T) {
 		if got, want := errorDetail(m, err), m.ErrorResponseTooLarge(); got != want {
 			t.Fatalf("message = %q; want %q", got, want)
 		}
+	}
+}
+
+func TestBookmarkMediaManifestErrorDetail(t *testing.T) {
+	zhMsg := locales.In("zh-Hans")
+	enMsg := locales.In("en")
+
+	quarantined := &bookmarkmedia.ManifestError{
+		Path:        "manifest.json.corrupt-1",
+		Quarantined: true,
+		Cause:       errors.New("synthetic corrupt json"),
+	}
+	unsupported := &bookmarkmedia.ManifestError{
+		Path:           "manifest.json",
+		UnsupportedVer: true,
+		Version:        99,
+	}
+	unquarantined := &bookmarkmedia.ManifestError{
+		Path:        "manifest.json",
+		Quarantined: false,
+		Cause:       fs.ErrPermission,
+	}
+
+	cases := []struct {
+		name   string
+		err    error
+		wantZH string
+		wantEN string
+	}{
+		{
+			name:   "direct quarantined",
+			err:    quarantined,
+			wantZH: zhMsg.BookmarkMediaCorrupt(),
+			wantEN: enMsg.BookmarkMediaCorrupt(),
+		},
+		{
+			name:   "direct unsupported version",
+			err:    unsupported,
+			wantZH: zhMsg.BookmarkMediaUnsupportedVersion(),
+			wantEN: enMsg.BookmarkMediaUnsupportedVersion(),
+		},
+		{
+			name:   "direct quarantine failed",
+			err:    unquarantined,
+			wantZH: zhMsg.BookmarkMediaQuarantineFailed(),
+			wantEN: enMsg.BookmarkMediaQuarantineFailed(),
+		},
+		{
+			name:   "wrapped quarantined",
+			err:    fmt.Errorf("open bookmark media: %w", quarantined),
+			wantZH: zhMsg.BookmarkMediaCorrupt(),
+			wantEN: enMsg.BookmarkMediaCorrupt(),
+		},
+		{
+			name:   "wrapped unsupported version",
+			err:    fmt.Errorf("open bookmark media: %w", unsupported),
+			wantZH: zhMsg.BookmarkMediaUnsupportedVersion(),
+			wantEN: enMsg.BookmarkMediaUnsupportedVersion(),
+		},
+		{
+			name:   "wrapped quarantine failed",
+			err:    fmt.Errorf("open bookmark media: %w", unquarantined),
+			wantZH: zhMsg.BookmarkMediaQuarantineFailed(),
+			wantEN: enMsg.BookmarkMediaQuarantineFailed(),
+		},
+		{
+			name:   "joined with other error",
+			err:    errors.Join(errors.New("synthetic outer"), quarantined),
+			wantZH: "synthetic outer\n" + zhMsg.BookmarkMediaCorrupt(),
+			wantEN: "synthetic outer\n" + enMsg.BookmarkMediaCorrupt(),
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := errorDetail(zhMsg, tc.err); got != tc.wantZH {
+				t.Errorf("zh-Hans: errorDetail = %q; want %q", got, tc.wantZH)
+			}
+			if got := errorDetail(enMsg, tc.err); got != tc.wantEN {
+				t.Errorf("en: errorDetail = %q; want %q", got, tc.wantEN)
+			}
+		})
 	}
 }

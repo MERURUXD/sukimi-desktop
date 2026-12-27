@@ -1,9 +1,14 @@
 package app
 
 import (
+	"context"
 	"image"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -229,11 +234,11 @@ func TestStaleDownloadIsNotCached(t *testing.T) {
 	disk := diskcache.Open(root, diskcache.Pages, backend.SuwayomiAt("http://a.test"))
 	before := c.epoch.Load()
 	c.forget(disk, 1, 2, 3)
-	c.put(root, disk, "k", "1", []byte("旧图"), before)
+	c.put(context.Background(), root, disk, "k", "1", []byte("旧图"), before)
 	if _, ok := c.get(disk, "k", "1"); ok {
 		t.Fatal("Download started before reload wrote to the cache")
 	}
-	c.put(root, disk, "k", "1", []byte("新图"), c.epoch.Load())
+	c.put(context.Background(), root, disk, "k", "1", []byte("新图"), c.epoch.Load())
 	if _, ok := c.get(disk, "k", "1"); !ok {
 		t.Fatal("Subsequent download did not write to the cache")
 	}
@@ -248,7 +253,7 @@ func TestPageCacheTrimsWhileWriting(t *testing.T) {
 	root := t.TempDir()
 	disk := diskcache.Open(root, diskcache.Pages, backend.SuwayomiAt("http://a.test"))
 	write := func(n int) {
-		c.put(root, disk, pageCacheKey(1, 2, n), "1", make([]byte, 100), 0)
+		c.put(context.Background(), root, disk, pageCacheKey(1, 2, n), "1", make([]byte, 100), 0)
 	}
 	idle := func() {
 		for deadline := time.Now().Add(5 * time.Second); c.trimming.Load(); time.Sleep(10 * time.Millisecond) {
@@ -266,5 +271,311 @@ func TestPageCacheTrimsWhileWriting(t *testing.T) {
 	idle()
 	if got := diskcache.Usage(root, diskcache.Pages); got > pageCacheLimit {
 		t.Fatalf("Page images occupy %d bytes after writes, want no more than %d", got, pageCacheLimit)
+	}
+}
+
+func countCacheFiles(dir string) int {
+	var n int
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			n++
+		}
+		return nil
+	})
+	return n
+}
+
+// Canceling a page load context before or during decode must not write the page into the disk cache.
+func TestCanceledPageReadDoesNotWriteCache(t *testing.T) {
+	h, _ := pageCacheHarness(t)
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	h.until("page image loaded", h.pagesSettled)
+
+	r := h.a.reader
+	p := r.pages[0]
+	s := r.stepOf(p)
+	pagesDir := filepath.Join(h.a.imageRoot(), "pages")
+	if err := os.RemoveAll(pagesDir); err != nil {
+		t.Fatal(err)
+	}
+
+	read := h.a.pageReader(s, p)
+	ctx, cancel := context.WithCancel(context.Background())
+	_, err := read(ctx, func(data []byte) error {
+		cancel()
+		return nil
+	})
+	if err != nil && ctx.Err() == nil {
+		t.Fatalf("unexpected error before cancel: %v", err)
+	}
+	if got := countCacheFiles(pagesDir); got != 0 {
+		t.Fatalf("canceled page read wrote %d file(s) into pages cache, want 0", got)
+	}
+
+	// Pre-canceled context must also skip caching.
+	canceledCtx, stop := context.WithCancel(context.Background())
+	stop()
+	_, _ = read(canceledCtx, func([]byte) error { return nil })
+	if got := countCacheFiles(pagesDir); got != 0 {
+		t.Fatalf("pre-canceled page read wrote %d file(s) into pages cache, want 0", got)
+	}
+}
+
+// Closing the reader and calling stopApp must not leave background pageCache writes writing into pagesDir after cleanup.
+func TestStopAppAndLeaveReaderDrainPageCacheWrites(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 1, 3
+	img := marginPNG(t, 60, 90, image.Rect(5, 5, 55, 85))
+
+	var fetched atomic.Int32
+	allFetched := make(chan struct{})
+	releaseFetch := make(chan struct{})
+	var closeAllOnce sync.Once
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseFetch) }) }
+	t.Cleanup(release)
+
+	h.fake.PageImage = func(ch, n int) []byte {
+		if fetched.Add(1) >= 3 {
+			closeAllOnce.Do(func() { close(allFetched) })
+		}
+		select {
+		case <-releaseFetch:
+		case <-time.After(5 * time.Second):
+		}
+		return img
+	}
+
+	h.useCacheRoot(t.TempDir())
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+
+	select {
+	case <-allFetched:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for 3 page fetches to start (got %d)", fetched.Load())
+	}
+
+	// Hold pageCache.mu so page puts queue behind the lock, then release fetches so they decode and reach c.put.
+	h.a.pageCache.mu.Lock()
+	locked := true
+	unlock := func() {
+		if locked {
+			locked = false
+			h.a.pageCache.mu.Unlock()
+		}
+	}
+	t.Cleanup(unlock)
+
+	release()
+	// Give the 3 worker goroutines time to decode and reach c.put.
+	time.Sleep(50 * time.Millisecond)
+
+	h.a.leaveReader()
+
+	stopDone := make(chan struct{})
+	go func() {
+		stopApp(h.a)
+		close(stopDone)
+	}()
+
+	// If stopApp returns while pageCache.mu is still held, unlock only after removing pagesDir so any late writes show up.
+	select {
+	case <-stopDone:
+		pagesDir := filepath.Join(h.a.imageRoot(), "pages")
+		if err := os.RemoveAll(pagesDir); err != nil {
+			t.Fatal(err)
+		}
+		unlock()
+		time.Sleep(80 * time.Millisecond)
+		if got := countCacheFiles(pagesDir); got != 0 {
+			t.Fatalf("pages cache received %d file write(s) after leaveReader + stopApp + RemoveAll", got)
+		}
+	case <-time.After(80 * time.Millisecond):
+		// stopApp is properly waiting for in-flight pageCache work; release the lock and verify it drains cleanly.
+		unlock()
+		select {
+		case <-stopDone:
+		case <-time.After(5 * time.Second):
+			t.Fatal("stopApp did not return after releasing pageCache.mu")
+		}
+		pagesDir := filepath.Join(h.a.imageRoot(), "pages")
+		if err := os.RemoveAll(pagesDir); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(50 * time.Millisecond)
+		if got := countCacheFiles(pagesDir); got != 0 {
+			t.Fatalf("pages cache received %d file write(s) after stopApp drained and RemoveAll", got)
+		}
+	}
+}
+
+// Background imageCache work must not block readyToQuit on the UI thread:
+// readyToQuit enters quitFlushing immediately, finishes via the event loop once work completes (or after quitWait),
+// and stopApp still waits for full drain.
+func TestStopAppAndQuitDrainBackgroundImageCacheWork(t *testing.T) {
+	t.Run("finishes_on_completion_without_blocking_ui", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		f := &fakeShell{}
+		f.install(h.a)
+		h.useCacheRoot(t.TempDir())
+		h.connect()
+
+		disk := diskcache.Open(h.a.imageRoot(), diskcache.Pages, backend.SuwayomiAt(h.a.server))
+		if err := disk.Put("k", "1", make([]byte, 2<<20)); err != nil {
+			t.Fatal(err)
+		}
+
+		// Block background setImageLimit trim on pageCache.mu.
+		h.a.pageCache.mu.Lock()
+		unlock := sync.OnceFunc(h.a.pageCache.mu.Unlock)
+		t.Cleanup(unlock)
+
+		if err := h.a.setImageLimit(false, 1); err != nil {
+			t.Fatal(err)
+		}
+
+		// Use a long quitWait so only work completion can trigger finishQuit, and readyToQuit must not block.
+		setForTest(t, &quitWait, time.Hour)
+		var ready bool
+		returnsPromptly(t, "readyToQuit", unlock, func() { ready = h.a.readyToQuit() })
+		if ready {
+			t.Fatal("readyToQuit returned true while setImageLimit trim was still active")
+		}
+		if h.a.quitting != quitFlushing {
+			t.Fatalf("quitting = %v, want quitFlushing", h.a.quitting)
+		}
+		if f.hidden != 1 || f.quits != 0 {
+			t.Fatalf("hidden=%d quits=%d, want 1, 0", f.hidden, f.quits)
+		}
+
+		// Releasing the lock lets finishWork drop active to 0 and post finishImageCacheQuit -> finishQuit.
+		unlock()
+		h.until("quit after imageCache trim completes", func() bool {
+			return f.quits == 1 && h.a.quitting == quitDone
+		})
+	})
+
+	t.Run("converges_on_quitWait_and_stopApp_drains", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		f := &fakeShell{}
+		f.install(h.a)
+		h.useCacheRoot(t.TempDir())
+		h.connect()
+
+		pagesDir := filepath.Join(h.a.imageRoot(), "pages")
+		disk := diskcache.Open(h.a.imageRoot(), diskcache.Pages, backend.SuwayomiAt(h.a.server))
+		if err := disk.Put("k", "1", make([]byte, 2<<20)); err != nil {
+			t.Fatal(err)
+		}
+
+		// Block background setImageLimit trim on pageCache.mu.
+		h.a.pageCache.mu.Lock()
+		unlock := sync.OnceFunc(h.a.pageCache.mu.Unlock)
+		t.Cleanup(unlock)
+
+		if err := h.a.setImageLimit(false, 1); err != nil {
+			t.Fatal(err)
+		}
+
+		setForTest(t, &quitWait, 60*time.Millisecond)
+		start := time.Now()
+		if h.a.readyToQuit() {
+			t.Fatal("readyToQuit returned true while setImageLimit trim was still active")
+		}
+		if elapsed := time.Since(start); elapsed >= quitWait {
+			t.Fatalf("readyToQuit blocked UI thread for %v (quitWait=%v)", elapsed, quitWait)
+		}
+		if h.a.quitting != quitFlushing {
+			t.Fatalf("quitting = %v, want quitFlushing", h.a.quitting)
+		}
+
+		// Even while the trim remains blocked, scheduleQuitDeadline must converge quit after quitWait.
+		h.until("quit after quitWait deadline", func() bool {
+			return f.quits == 1 && h.a.quitting == quitDone
+		})
+
+		// stopApp must still block until the trim goroutine completes once the lock is released.
+		stopDone := make(chan struct{})
+		go func() {
+			stopApp(h.a)
+			close(stopDone)
+		}()
+		select {
+		case <-stopDone:
+			t.Fatal("stopApp returned while setImageLimit trim goroutine was still blocked")
+		case <-time.After(40 * time.Millisecond):
+		}
+		unlock()
+		select {
+		case <-stopDone:
+		case <-time.After(5 * time.Second):
+			t.Fatal("stopApp did not finish after releasing pageCache.mu")
+		}
+		if err := os.RemoveAll(pagesDir); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// clearCovers and measurePageCache background goroutines must also drain before stopApp returns,
+// and offline local pages (p.local == true) must never write into pageCache.
+func TestStopAppDrainsCoverAndMeasureCacheWork(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.useCacheRoot(t.TempDir())
+	h.connect()
+
+	// Block both pageCache.mu (for measurePageCache(true)) and pageCache.cover.mu (for clearCovers).
+	h.a.pageCache.mu.Lock()
+	pageLocked := true
+	unlockPage := func() {
+		if pageLocked {
+			pageLocked = false
+			h.a.pageCache.mu.Unlock()
+		}
+	}
+	t.Cleanup(unlockPage)
+
+	h.a.pageCache.cover.mu.Lock()
+	coverLocked := true
+	unlockCover := func() {
+		if coverLocked {
+			coverLocked = false
+			h.a.pageCache.cover.mu.Unlock()
+		}
+	}
+	t.Cleanup(unlockCover)
+
+	h.a.measurePageCache(true)
+	h.a.clearCovers(nil)
+
+	stopDone := make(chan struct{})
+	go func() {
+		stopApp(h.a)
+		close(stopDone)
+	}()
+
+	select {
+	case <-stopDone:
+		t.Fatal("stopApp returned while measurePageCache and clearCovers were still blocked")
+	case <-time.After(40 * time.Millisecond):
+	}
+
+	unlockPage()
+	select {
+	case <-stopDone:
+		t.Fatal("stopApp returned while clearCovers was still blocked")
+	case <-time.After(40 * time.Millisecond):
+	}
+
+	unlockCover()
+	select {
+	case <-stopDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("stopApp did not finish after releasing pageCache and cover locks")
 	}
 }

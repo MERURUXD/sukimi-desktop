@@ -299,7 +299,7 @@ func TestMovingTextReduceMotion(t *testing.T) {
 		shown := ui.NewSignal(false)
 		tt := ui.NewTester(func() {
 			ui.Show(shown.Get, func() {
-				movingText("7.2", style.FontSize(fontBody), false, ui.Current().Now().Add(200*time.Millisecond), nil,
+				movingText("7.2", style.FontSize(fontBody), false, style.Color{}, ui.Current().Now().Add(200*time.Millisecond), nil,
 					func(*ui.Painter, ui.Rect, *ui.TextLayout, style.Color) { painted++ })
 			})
 		}, 100, 100)

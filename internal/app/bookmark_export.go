@@ -29,8 +29,9 @@ type bookmarkPages struct {
 
 func (a *app) bookmarkPages() bookmarkPages {
 	st, _ := a.bookmarkMediaStore()
+	mates, _ := a.bookmarkMateStore()
 	return bookmarkPages{
-		st: st, mates: a.bookmarkMateStore(), off: a.offStore(), disk: a.pageDisk(), pc: &a.pageCache,
+		st: st, mates: mates, off: a.offStore(), disk: a.pageDisk(), pc: &a.pageCache,
 		thumbs: a.ensureBookmarkThumbs(), conn: a.conn, session: a.sessionCtx, work: &a.bmMediaWork,
 	}
 }

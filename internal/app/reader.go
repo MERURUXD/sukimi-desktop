@@ -47,7 +47,7 @@ type page struct {
 	upscaleRev      uint64
 	upscaleTargetH  int
 	upscaleLook     pageLook
-	edges           *seam.Edges // Compact pre-crop border summary for split-spread detection; retained after bitmap trim.
+	edges           *seam.Edges // Compact pre-crop border summary for split-spread detection; evicted outside r.window() while confirmed seams remain in r.seams.
 	edgesLoading    bool
 }
 
@@ -956,6 +956,7 @@ func (a *app) readerShift(input bool) {
 	for i := range r.pages {
 		if i < lo || i > hi {
 			r.pages[i].data = nil
+			r.pages[i].edges = nil
 		}
 	}
 	r.trimBitmaps()
@@ -1153,39 +1154,20 @@ func (a *app) loadPage(i int, look pageLook) {
 				}
 				first, last := r.shownRange()
 				p.errFetch, p.errShown = !processing, k >= first && k <= last
+				if r.double() && r.pinEnd {
+					if sp := r.spread(); slices.Equal(r.pin, sp) && r.canClearPinEnd(sp) {
+						r.pinEnd = false
+					}
+				}
 				a.loadPages()
 				return
 			}
 			p.aspect, p.width, p.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
-			if edges != nil {
+			if keep && edges != nil {
 				p.edges = edges
 				r.updateSeamsAround(k)
 			}
-			if r.double() {
-				prevPin := slices.Clone(r.pin)
-				sp := r.spread()
-				if !slices.Equal(r.pin, sp) {
-					if r.pinEnd && len(r.pin) > 1 {
-						if last := r.pin[len(r.pin)-1]; last < len(r.pages) {
-							r.index, r.pin = last, nil
-							sp = r.spread()
-							r.index = sp[0]
-							r.seek = float64(r.pages[r.index].num + 1)
-							if !r.turned {
-								r.openedPage = r.pages[r.index].num
-							}
-						}
-					} else if len(r.pin) > 1 && r.index >= 0 && r.index < len(r.pages) {
-						// Keep a forward-anchored spread at r.index instead of adopting a global chapterSpreads pair that could pull an earlier page back on screen.
-						sp = spreadFromStitched(r.pages, true, r.cfg.offsetFirst(), r.stitchFn(), r.index)
-					}
-					r.pin = slices.Clone(sp)
-					r.pinEnd = false
-					a.maybeToastStitchRepin(prevPin, sp)
-				} else if r.pinEnd && !slices.ContainsFunc(sp, func(i int) bool { return r.pages[i].orig == 0 }) {
-					r.pinEnd = false
-				}
-			}
+			a.syncPinnedSpread()
 			if keep {
 				p.data = data
 			}
@@ -1202,6 +1184,69 @@ func (a *app) loadPage(i int, look pageLook) {
 			a.trackProgress(false) // Once dimensions are known, reassess whether the two-up spread includes the last page.
 		}
 	})
+}
+
+// canClearPinEnd reports whether a provisional joinPrepend spread has enough decoded
+// dimensions and same-chapter preceding seam information to release its last-page anchor.
+func (r *reader) canClearPinEnd(sp []int) bool {
+	if len(sp) == 0 || slices.ContainsFunc(sp, func(i int) bool { return r.pages[i].orig == 0 }) {
+		return false
+	}
+	if !r.stitching() {
+		return true
+	}
+	prev := sp[0] - 1
+	if prev < 0 || r.pages[prev].step != r.pages[sp[0]].step {
+		return true
+	}
+	p := r.pages[prev]
+	if p.err != nil {
+		return true
+	}
+	if _, ok := r.seamResult(prev); ok {
+		return true
+	}
+	return p.orig != 0 && p.edges != nil
+}
+
+// syncPinnedSpread reconciles a pinned two-up spread after page dimensions or seams arrive,
+// returning true if the pinned spread changed.
+func (a *app) syncPinnedSpread() bool {
+	r := a.reader
+	if !r.double() {
+		return false
+	}
+	prevIndex := r.index
+	prevPin := slices.Clone(r.pin)
+	sp := r.spread()
+	if !slices.Equal(r.pin, sp) {
+		if r.pinEnd && len(r.pin) > 1 {
+			if last := r.pin[len(r.pin)-1]; last < len(r.pages) {
+				r.index, r.pin = last, nil
+				sp = r.spread()
+			}
+		} else if len(r.pin) > 1 && r.index >= 0 && r.index < len(r.pages) {
+			// Keep a forward-anchored spread at r.index instead of adopting a global chapterSpreads pair that could pull an earlier page back on screen.
+			sp = spreadFromStitched(r.pages, true, r.cfg.offsetFirst(), r.stitchFn(), r.index)
+		}
+		r.pin = slices.Clone(sp)
+		r.pinEnd = false
+		if len(sp) > 0 {
+			r.index = sp[0]
+			if r.index != prevIndex {
+				r.seek = float64(r.pages[r.index].num + 1)
+				if !r.turned {
+					r.openedPage = r.pages[r.index].num
+				}
+			}
+		}
+		a.maybeToastStitchRepin(prevPin, sp)
+		return true
+	}
+	if r.pinEnd && r.canClearPinEnd(sp) {
+		r.pinEnd = false
+	}
+	return false
 }
 
 func decodePage(data []byte) (*ui.Bitmap, error) {
@@ -1286,10 +1331,16 @@ func (a *app) turn(delta int) {
 	t := r.target(delta, autoNext)
 	switch {
 	case t.past < 0:
+		// Scroll a tall strip page back to its top before treating the turn as past the start.
+		if r.mode == "strip" && !r.atTop() {
+			r.list.ScrollTo(0, style.Start)
+			return
+		}
 		if prev, ok := r.before(r.path[0]); ok {
 			r.pulled = true
 			a.fetchChapter(r, prev, joinPrepend)
 		}
+		return
 	case t.past > 0:
 		// A turn counts only once the end is visible. Scroll a tall strip page to its bottom first; a loading last page cannot count yet.
 		if !r.seesEnd() {
@@ -1307,7 +1358,7 @@ func (a *app) turn(delta int) {
 	}
 	if t.held {
 		a.cross(crossing{kind: crossHeld, from: from, to: r.path[slices.Index(r.path, from)+1]})
-		if r.mode == "strip" && r.seesEnd() {
+		if r.mode != "strip" && t.index == r.index || r.mode == "strip" && r.seesEnd() {
 			return
 		}
 	}
@@ -1888,6 +1939,8 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 	}
 	showTop, showDock := showEdge(topEdge), showEdge(dockEdge)
+	// topW is the last width of the capsule holding Back, kept while the top hides so notices know their place as it returns.
+	topW := ui.NewSignal(float32(barH))
 
 	// Tab enters from the start and Shift+Tab from the end. pendingFocus waits for an edge that is not mounted yet.
 	type barFocusTarget uint8
@@ -1948,7 +2001,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 	ui.Show(live(func() bool { return r.mode == "strip" }), func() {
 		ui.Shortcut(0, ui.KeyBack, act(func() { run(leave()) }))
 	})
-	var swiped func(ui.ScrollEvent) bool
+	var swiped, pageScroll func(ui.ScrollEvent) bool
 
 	view := a.readerStage(bg, func() {
 		ui.Box().Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) {
@@ -1962,14 +2015,12 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			return "paged"
 		}), func(mode string) {
 			if mode == "strip" {
+				pageScroll = nil
 				a.stripView()
 			} else {
-				a.pagedView(showTurn)
+				pageScroll = a.pagedView(showTurn)
 			}
 		})
-		a.crossCapsule(showTop)
-		a.resumeCapsule(showTop)
-		a.stitchCapsule(showTop)
 		a.gaugeView(r)
 		ui.DynamicOn(live(func() *readerEnd { return r.end }), func(e *readerEnd) {
 			if e != nil {
@@ -1983,10 +2034,11 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			ui.Row().Style(
 				style.Position(style.Absolute), style.Left(0), style.Right(0), style.Justify(style.Center),
 				style.Top(func() float32 {
-					if showTop() {
+					w := shapeText(m.ReaderComparingOriginal(), style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 0).Width + 2*14 + 2
+					if showTop() && a.topBlocks(w, topW.Get()) {
 						return edge + barH + 10
 					}
-					return edge
+					return edge + (barH-32)/2
 				}),
 			).IgnoreInput(true).Children(func() {
 				navGlass(ui.Box().Style(style.Height(32), style.Padding(0, 14), style.Radius(16), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
@@ -2007,9 +2059,24 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		ui.Show(showChrome, a.dragStrip)
 		// Mount the top, the dock, then the window controls: Tab follows this order.
 		ui.Show(showTop, func() {
-			top, back := a.readerTop()
+			top, caps, back := a.readerTop()
+			size := caps.Size()
+			ui.Watch(func() float32 { return size.Get().Width }, func(w, _ float32) {
+				if w > 0 {
+					topW.Set(w)
+				}
+			})
 			topFirst = back
 			top.KeepFocus()
+			// The row spans the window behind the notice, so a swipe over either still turns the page.
+			top.OnScroll(func(ev ui.ScrollEvent) bool {
+				if pageScroll == nil {
+					return false
+				}
+				b := top.LayoutBounds()
+				ev.X, ev.Y = ev.X+b.X, ev.Y+b.Y
+				return pageScroll(ev)
+			})
 			top.OnHover(topHover.Set)
 			ui.Watch(top.FocusWithin, func(in, _ bool) { topFocus.Set(in) })
 			takeFocus(barFocusStart, back)
@@ -2018,6 +2085,8 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				topFocus.Set(false)
 			})
 		})
+		// Above the top row, which spans the window and would take the clicks for its buttons.
+		a.readerNotice(showTop, topW)
 		ui.Show(showDock, func() {
 			dock, last := a.readerDock(seeking)
 			dockLast = last
@@ -2097,7 +2166,8 @@ func (a *app) pageBody(i int) {
 	})
 }
 
-func (a *app) pagedView(showTurn func() bool) {
+// pagedView returns its scroll handler, for controls over the page to pass scrolls on to.
+func (a *app) pagedView(showTurn func() bool) func(ui.ScrollEvent) bool {
 	r := a.reader
 	c := ui.Current()
 
@@ -2147,7 +2217,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	})
 
 	stage := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
-	stage.OnScroll(func(ev ui.ScrollEvent) bool {
+	scroll := func(ev ui.ScrollEvent) bool {
 		before := r.zoom
 		took := a.pagedScroll(ev, c.Now())
 		if isZoomMods(ev.Mods) && !ev.Momentum && ev.DY != 0 && r.end == nil {
@@ -2156,7 +2226,8 @@ func (a *app) pagedView(showTurn func() bool) {
 		a.readingSeen(true)
 		touch()
 		return took
-	})
+	}
+	stage.OnScroll(scroll)
 	stage.OnPinch(act1(func(p ui.Pinch) {
 		if r.end != nil {
 			return
@@ -2258,6 +2329,7 @@ func (a *app) pagedView(showTurn func() bool) {
 			return off
 		})
 	})
+	return scroll
 }
 
 // screenView applies zoom and pan only to the current spread; the neighboring swipe preview uses its unzoomed starting corner.

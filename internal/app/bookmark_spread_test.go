@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/shikitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/seam"
 	"github.com/egoist/mygo/ui"
@@ -50,7 +51,8 @@ func spreadBookmarks(t *testing.T, more ...bookmarkMark) (b *bookmarkHarness, as
 }
 
 func (b *bookmarkHarness) mate(work, ch, page int) bool {
-	return b.a.bookmarkMateStore().Has(b.key(work, ch, page))
+	st, _ := b.a.bookmarkMateStore()
+	return st != nil && st.Has(b.key(work, ch, page))
 }
 
 func (b *bookmarkHarness) zoomSpread() *ui.Bitmap {
@@ -374,4 +376,72 @@ func TestBookmarkSpreadShots(t *testing.T) {
 	b.tt.Key(0, ui.KeyEscape)
 	v.record(1000 * time.Millisecond)
 	v.save(filepath.Join(dir, "bookmark-spread.mp4"))
+}
+
+func TestBookmarkSpreadCorruptManifestBannerAndRebuild(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores chmod 0500 read-only directory permissions")
+	}
+	b := newBookmarkHarness(t, bookmarkTitles, decemberMarks())
+	b.connect()
+	b.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	b.until("main", func() bool { return b.a.screen == screenMain && b.a.libraryLoaded && !b.a.libraryStale })
+
+	// Seed a mate image in bookmark-spreads, then simulate a quarantined corrupt manifest in a read-only dir.
+	mateRoot := bookmarkMateRoot(b.a.bookmarkMediaRoot())
+	owner := b.a.offlineOwner().Key()
+	st, err := bookmarkmedia.Open(mateRoot, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mateKey := b.key(0, 4, 8)
+	if _, _, err := st.Save(mateKey, bookmarkmedia.Meta{Ext: ".png"}, syntheticDistinctPagePNG(t, 64, 64, 8)); err != nil {
+		t.Fatal(err)
+	}
+	dir := st.Dir()
+	if err := os.Remove(filepath.Join(dir, "manifest.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json.corrupt-20261226-120000"), []byte("{corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	b.tt.SetLocale("zh-Hans")
+	b.click(zh.NavHistory())
+	b.until("history", func() bool { return b.a.history != nil && !b.a.history.loading })
+	b.until("bookmarks", func() bool {
+		g := b.a.bookmarkGallery
+		return g != nil && g.state != bookmarkGalleryUnloaded && g.state != bookmarkGalleryLoading
+	})
+	b.until("bookmarks tab", func() bool {
+		_, ok := b.tt.Find(zh.HistoryTabBookmarks())
+		return !b.a.homeHidePending() && ok
+	})
+	b.click(zh.HistoryTabBookmarks())
+	b.until("corrupt banner visible", func() bool {
+		return b.tt.HasText(zh.BookmarkMediaCorrupt()) && b.tt.HasText(zh.BookmarkMediaRebuild()) && b.a.inflight.Load() == 0
+	})
+	bmKey := b.key(0, 4, 7)
+	if b.a.bookmarkGallery.paired[bmKey] {
+		t.Fatalf("expected %+v not to be paired while mate manifest is corrupt", bmKey)
+	}
+
+	// Restore permissions and trigger manual rebuild from the gallery banner button.
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b.click(zh.BookmarkMediaRebuild())
+	b.until("banner cleared", func() bool {
+		return !b.tt.HasText(zh.BookmarkMediaCorrupt()) && b.a.inflight.Load() == 0
+	})
+	if !b.mate(0, 4, 8) {
+		t.Fatal("expected mate image to be visible after manual rebuild from gallery")
+	}
+	if !b.a.bookmarkGallery.paired[bmKey] {
+		t.Fatalf("expected %+v to be paired after mate manifest rebuild, got paired=%v", bmKey, b.a.bookmarkGallery.paired)
+	}
 }

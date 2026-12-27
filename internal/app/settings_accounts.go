@@ -301,7 +301,7 @@ func (a *app) usersSection() {
 					row.Style(s.Grow(1), s.Basis(160))
 					in.OnSubmit(create)
 					row, in = kitTextInput(&v.newPassword, kitInputOpts{Size: sizeSM, Label: m.AuthPassword(),
-						Placeholder: m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), Password: true, DisabledFn: busyFn})
+						Placeholder: m.SettingsUserPasswordPlaceholder(strconv.Itoa(backend.MinPasswordLen)), Password: true, DisabledFn: busyFn})
 					row.Style(s.Grow(1), s.Basis(160))
 					in.OnSubmit(create)
 				})
@@ -363,7 +363,7 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 				})
 				ui.Text(u.Name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 				field, in := kitTextInput(&v.resetPassword, kitInputOpts{Size: sizeSM, Label: m.SettingsNewPasswordFor(u.Name),
-					Placeholder: m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), Password: true, Disabled: v.busy})
+					Placeholder: m.SettingsUserPasswordPlaceholder(strconv.Itoa(backend.MinPasswordLen)), Password: true, Disabled: v.busy})
 				field.Style(s.Grow(1), s.MinWidth(140))
 				in.OnSubmit(act(reset)).AutoFocus().OnShortcut(0, ui.KeyEscape, cancel)
 				softButton(m.CommonCancel()).Disabled(v.busy).OnClick(cancel)

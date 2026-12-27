@@ -349,7 +349,7 @@ func (l *labState) readerBarsSpecimen(sd *labScreenData) {
 			ui.Row().Style(s.Height(s.Fill), s.Justify(s.Center)).Children(func() {
 				ui.Image(l.sampleCovers[(k+1)%len(l.sampleCovers)]).Fit(ui.Cover).Style(s.Width(195), s.Height(s.Fill))
 			})
-			top, _ := a.readerTop()
+			top, _, _ := a.readerTop()
 			top.Style(s.Left(edge), s.Right(edge))
 			a.readerDock(ui.NewSignal(false))
 		})

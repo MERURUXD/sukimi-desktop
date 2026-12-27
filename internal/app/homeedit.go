@@ -439,7 +439,6 @@ func (a *app) homeBlockAt(p *homePage, k homeCard, w float32) homeBlock {
 
 func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.Memo[*homeFrame], beat *ui.Signal[int], id string) {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	m, _ := a.homeModule(id)
 	// A card animating out is no longer in the current layout; retain its last frame.
@@ -532,7 +531,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 			return style.CursorDefault
 		}),
 		style.When(func() bool { return !cur().mod.bare },
-			style.Padding(homeCardPad), style.Gap(homeHeadGap), style.Background(homeCardColor(t))),
+			style.Padding(homeCardPad), style.Gap(homeHeadGap), kitSolidSurface()),
 		// Laid out for the room it ends up with, a card may be wider than it shows.
 		style.When(func() bool {
 			cur()
@@ -610,9 +609,9 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 }
 
 // homeCardFrame supplies shared padding and a solid fill; bare cards such as Continue Reading draw their own background.
-func homeCardFrame(card ui.Element, m homeModule, t *ui.Theme) {
+func homeCardFrame(card ui.Element, m homeModule, _ *ui.Theme) {
 	if !m.bare {
-		card.Style(style.Padding(homeCardPad), style.Gap(homeHeadGap), style.Background(homeCardColor(t)))
+		card.Style(style.Padding(homeCardPad), style.Gap(homeHeadGap), kitSolidSurface())
 	}
 }
 

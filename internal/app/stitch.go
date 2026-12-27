@@ -9,7 +9,6 @@ import (
 	"log"
 	"math"
 	"slices"
-	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/seam"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
@@ -207,16 +206,22 @@ func (r *reader) dropChapterSeams(chID int) {
 	}
 }
 
-// trimStitched drops merged bitmaps outside the decode window and upscaled bitmaps outside the upscale window.
+// trimStitched drops stitched entries that are outside the window, no longer active for the current
+// mode/direction/pairing, or whose bitmaps fall outside the decode and upscale windows.
 func (r *reader) trimStitched(dlo, dhi, ulo, uhi int) {
 	if len(r.stitched) == 0 {
 		return
 	}
+	if !r.stitching() {
+		r.stitched = nil
+		return
+	}
 	lo, hi := r.window()
+	rtl := r.stitchRTL()
 	for sk, e := range r.stitched {
 		i1 := r.find(pageKey{sk.ch, sk.num1})
 		i2 := r.find(pageKey{sk.ch, sk.num2})
-		if i1 < 0 || i2 < 0 || (i2 < lo || i1 > hi) {
+		if i1 < 0 || i2 < 0 || i2 < lo || i1 > hi || sk.rtl != rtl || !r.stitchedAt(i1) {
 			delete(r.stitched, sk)
 			continue
 		}
@@ -315,7 +320,8 @@ func (a *app) ensureWindowEdges() {
 					return
 				}
 				r.pages[k].edgesLoading = false
-				if edges == nil {
+				lo, hi := r.window()
+				if edges == nil || k < lo || k > hi {
 					return
 				}
 				r.pages[k].edges = edges
@@ -333,12 +339,7 @@ func (a *app) reconcileStitchedSpread() {
 	if !r.stitching() {
 		return
 	}
-	prevPin := slices.Clone(r.pin)
-	sp := r.spread()
-	if !slices.Equal(r.pin, sp) {
-		r.pin = slices.Clone(sp)
-		r.pinEnd = false
-		a.maybeToastStitchRepin(prevPin, sp)
+	if a.syncPinnedSpread() {
 		r.trimBitmaps()
 		a.loadPages()
 		a.trackProgress(false)
@@ -461,11 +462,10 @@ func stitchToastText(m locales.Messages, t stitchToast) string {
 	}
 }
 
-// stitchCapsule renders a transient top-center glass toast matching crossCapsule when stitching alters double-page pairing.
-func (a *app) stitchCapsule(showBar func() bool) {
+// stitchTimer clears the note shown when stitching alters double-page pairing.
+func (a *app) stitchTimer() {
 	c := ui.Current()
 	r := a.reader
-	m := locales.In(c.Locale())
 
 	var cancel func()
 	stop := func() {
@@ -489,48 +489,23 @@ func (a *app) stitchCapsule(showBar func() bool) {
 	})
 	ui.OnCleanup(stop)
 
-	shown := func() bool {
-		epoch.Get()
-		return r.mode != "strip" && r.end == nil && r.stitchToast.kind != stitchToastNone &&
-			!a.motion.entering() && !r.compareOrig &&
-			r.cross.kind == crossNone && r.resume.kind == resumeNone
-	}
+}
 
-	reduce := kitPrefs().ReduceMotion
-	place := ui.Row().Style(
-		style.Position(style.Absolute), style.Left(0), style.Right(0), style.Padding(0, 16), style.Justify(style.Center),
-		style.Top(func() float32 {
-			if showBar() {
-				return edge + barH + 8
-			}
-			return edge
-		}),
-	).PassThrough(true)
-	if !reduce {
-		place.Style(ui.Animate(&ui.Transition{Position: true, Animation: ui.Animation{Duration: 320 * time.Millisecond, Ease: kitEaseOut}}))
-	}
-	place.Children(func() {
-		ui.Show(shown, func() {
-			box := ui.Row().Style(
-				style.Height(crossH), style.MaxWidth(crossW), style.MinWidth(0), style.Shrink(1),
-				style.Padding(crossPad), style.Gap(8), style.Radius(crossH/2), style.Align(style.Center),
-			)
-			navGlass(box).PassThrough(true)
-			animateCapsule(box, crossH/2, false)
-			iconStyle, contentStyle := capsuleReveal(box, crossH, crossPad+crossIconMargin)
-			box.Children(func() {
-				ui.DynamicOn(live(func() stitchToast { return r.stitchToast }), func(t stitchToast) {
-					ui.Box().Style(iconStyle, style.Margin(0, 0, 0, crossIconMargin), style.NoShrink(true)).IgnoreInput(true).Children(func() {
-						animIcon(iconBookOpen, toastIconSize, iconAnimOpts{Active: playOnce()})
-					})
-					ui.Text(stitchToastText(m, t)).Style(
-						contentStyle, style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true),
-						style.MinWidth(0), style.Shrink(1), style.Margin(0, 8, 0, 0),
-					).IgnoreInput(true)
-				})
-			})
-		})
+func (a *app) stitchShown() bool {
+	r := a.reader
+	return r.mode != "strip" && r.end == nil && r.stitchToast.kind != stitchToastNone &&
+		!a.motion.entering() && !r.compareOrig &&
+		r.cross.kind == crossNone && r.resume.kind == resumeNone
+}
+
+func stitchBody(m locales.Messages, t stitchToast, iconStyle, contentStyle style.Attr) {
+	ui.Box().Style(iconStyle, style.Margin(0, 0, 0, noticeIconMargin), style.NoShrink(true)).IgnoreInput(true).Children(func() {
+		animIcon(iconBookOpen, toastIconSize, iconAnimOpts{Active: playOnce()})
 	})
+	ui.Text(stitchToastText(m, t)).Style(
+		contentStyle, style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true),
+		style.MinWidth(0), style.Shrink(1), style.Margin(0, 8, 0, 0),
+	).IgnoreInput(true)
 }
 
 // prepareStitchedSpreads builds unified cropped/filtered base bitmaps for stitched spreads in the decode window.
@@ -691,9 +666,9 @@ func processStitchedImage(joined image.Image, look pageLook, origSeamFrac float3
 func (a *app) scheduleStitchedUpscale(lo, hi int, priorities map[string]int, mode upscale.RouteMode, installed map[upscale.EngineID]bool, model upscale.ModelID, look pageLook, cache *upscale.Cache, cacheRoot string, cacheLimit int64) map[int]bool {
 	r := a.reader
 	if !r.stitching() {
-		// Clear pending stitched metadata so jobs dropped by SetWindow can be rescheduled if double-page mode resumes.
+		// Clear stitched upscale state so stale bitmaps are released and dropped jobs can be rescheduled if double-page mode resumes.
 		for _, e := range r.stitched {
-			if e.upscalePending {
+			if e.upscalePending || e.upscaled != nil || e.upscaleDone || e.upscaleErr != nil {
 				e.clearUpscale()
 			}
 		}
@@ -703,18 +678,15 @@ func (a *app) scheduleStitchedUpscale(lo, hi int, priorities map[string]int, mod
 	rtl := r.stitchRTL()
 	covered := make(map[int]bool)
 
-	// Retain priorities for still-pending stitched spreads in window, and clear stale ones outside [lo, hi].
+	// Retain priorities for still-pending stitched spreads in window, and clear stale ones outside [lo, hi], opposite direction, or no longer stitched.
 	for sk, e := range r.stitched {
-		if !e.upscalePending {
-			continue
-		}
 		i1 := r.find(pageKey{sk.ch, sk.num1})
 		i2 := r.find(pageKey{sk.ch, sk.num2})
 		if i1 < 0 || i2 < 0 || i2 < lo || i1 > hi || sk.rtl != rtl || !r.stitchedAt(i1) {
 			e.clearUpscale()
 			continue
 		}
-		if priorities != nil && e.upscaleKey != "" {
+		if e.upscalePending && priorities != nil && e.upscaleKey != "" {
 			priorities[e.upscaleKey] = min(pageUpscalePriority(first, last, i1), pageUpscalePriority(first, last, i2))
 		}
 	}
@@ -731,11 +703,11 @@ func (a *app) scheduleStitchedUpscale(lo, hi int, priorities map[string]int, mod
 		}
 		covered[i] = true
 		covered[i+1] = true
-		// Drop any in-flight single-page upscale metadata for halves now owned by a stitched spread.
-		if p1.upscalePending {
+		// Drop any in-flight or completed single-page upscale state for halves now owned by a stitched spread.
+		if p1.upscalePending || p1.upscaled != nil || p1.upscaleDone || p1.upscaleErr != nil {
 			p1.clearUpscale()
 		}
-		if p2.upscalePending {
+		if p2.upscalePending || p2.upscaled != nil || p2.upscaleDone || p2.upscaleErr != nil {
 			p2.clearUpscale()
 		}
 
@@ -843,7 +815,7 @@ func (a *app) lookupStitchedUpscale(r *reader, sk stitchKey, rel1, rel2 int, rev
 		if e == nil || i1 < 0 || i2 < 0 || r.pages[i1].reload != rel1 || r.pages[i2].reload != rel2 || e.upscaleRev != rev {
 			return
 		}
-		if lo, hi := r.upscaleWindow(); i2 < lo || i1 > hi || !r.stitching() || !r.stitchedAt(i1) {
+		if lo, hi := r.upscaleWindow(); i2 < lo || i1 > hi || !r.stitching() || sk.rtl != r.stitchRTL() || !r.stitchedAt(i1) {
 			e.clearUpscale()
 			return
 		}
@@ -1002,7 +974,7 @@ func (a *app) finishStitchedUpscaleResult(r *reader, sk stitchKey, rel1, rel2 in
 		}
 		return
 	}
-	if lo, hi := r.upscaleWindow(); i2 < lo || i1 > hi {
+	if lo, hi := r.upscaleWindow(); i2 < lo || i1 > hi || !r.stitching() || sk.rtl != r.stitchRTL() || !r.stitchedAt(i1) {
 		return
 	}
 	if look != r.look && redo != nil {

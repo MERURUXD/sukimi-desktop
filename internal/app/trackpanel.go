@@ -172,6 +172,13 @@ func (a *app) asideFlags(v trackView) asideFlags {
 
 // trackAside rebuilds three sections independently so unrelated updates do not replay the distribution's entrance.
 func (a *app) trackAside(d *detail) {
+	a.trackAsideIn(d, style.Palette.TextMuted)
+}
+
+func (a *app) trackAsideIn(d *detail, muted style.Color) {
+	if !muted.IsSet() {
+		muted = style.Palette.TextMuted
+	}
 	c := ui.Current()
 	id := d.m.id
 	ui.Watch(live(func() bool { return a.mangaTracking(id).loaded && a.bangumiData().mangas[id] == nil }), func(need, _ bool) {
@@ -189,9 +196,9 @@ func (a *app) trackAside(d *detail) {
 	ui.Column().Style(style.Gap(14), style.Grow(1)).Label(locales.In(c.Locale()).TrackingBangumiAndTracking()).Children(func() {
 		ui.DynamicOn(live(func() string { return a.asideHeadKey(id) }), func(string) {
 			if v := a.trackView(id); v.bgmRecord != nil {
-				a.bgmBoundHead(d, v)
+				a.bgmBoundHead(d, v, muted)
 			} else {
-				a.bgmGuessHead(d, v)
+				a.bgmGuessHead(d, v, muted)
 			}
 		})
 		ui.DynamicOn(live(func() string {
@@ -216,20 +223,20 @@ func (a *app) trackAside(d *detail) {
 			if a.asideFlags(v).rateable {
 				// The site's rating ends the column, level with the Continue reading button.
 				ui.Column().Style(style.Grow(1), style.NoShrink(true), style.Gap(8)).Children(func() {
-					a.ratingChart(d, v)
+					a.ratingChart(d, v, muted)
 					if v.subject != nil {
 						ui.Spacer().Style(style.Margin(-8, 0, 0, 0))
-						a.bgmRating(d, v)
+						a.bgmRating(d, v, muted)
 					}
 				})
 				return
 			}
 			ui.Column().Style(style.Gap(8)).Children(func() {
-				a.bgmRating(d, v)
-				a.bgmDistribution(d, v)
+				a.bgmRating(d, v, muted)
+				a.bgmDistribution(d, v, muted)
 			})
 		})
-		ui.DynamicOn(live(func() string { return a.asideFootKey(id) }), func(string) { a.asideFoot(d) })
+		ui.DynamicOn(live(func() string { return a.asideFootKey(id) }), func(string) { a.asideFoot(d, muted) })
 	})
 }
 
@@ -270,7 +277,7 @@ func (a *app) asideFootKey(id int) string {
 	return fmt.Sprint(a.asideFlags(v), v.trackers, v.records, bgm, subject, mt.running, a.asideMessages(id))
 }
 
-func (a *app) asideFoot(d *detail) {
+func (a *app) asideFoot(d *detail, muted style.Color) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	id := d.m.id
@@ -337,7 +344,7 @@ func (a *app) asideFoot(d *detail) {
 		)
 		row.OnHover(hov.Set)
 		row.Children(func() {
-			ui.Text(locales.In(c.Locale()).TrackingNotSignedIn()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.SingleLine(true))
+			ui.Text(locales.In(c.Locale()).TrackingNotSignedIn()).Style(style.FontSize(fontBody), style.TextColor(muted), style.Grow(1), style.SingleLine(true))
 			ui.Text(locales.In(c.Locale()).TrackingGoToSettings()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 			chevronEnd(hov.Get, style.Transparent)
 		}).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "tracking" }))
@@ -347,7 +354,7 @@ func (a *app) asideFoot(d *detail) {
 	}
 	for _, s := range a.asideMessages(id) {
 		if s != "" {
-			ui.Text(s).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Wrap(true), style.Margin(-6, 0, 0, 0))
+			ui.Text(s).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(muted), style.Wrap(true), style.Margin(-6, 0, 0, 0))
 		}
 	}
 }
@@ -364,7 +371,7 @@ func (a *app) publicMessage(id int) string {
 	return ""
 }
 
-func (a *app) bgmBoundHead(d *detail, v trackView) {
+func (a *app) bgmBoundHead(d *detail, v trackView, muted style.Color) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
@@ -400,7 +407,7 @@ func (a *app) bgmBoundHead(d *detail, v trackView) {
 						ui.Text("Bangumi").Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 						ui.Show(chip, func() {
 							ui.Text(status).Style(
-								style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted),
+								style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(muted),
 								style.Height(18), style.Padding(0, 8), style.Radius(9), style.Background(fillColor(t)),
 								style.Align(style.Center), style.Justify(style.Center), style.SingleLine(true),
 							)
@@ -415,12 +422,12 @@ func (a *app) bgmBoundHead(d *detail, v trackView) {
 						}
 						return firstFit(w, progress, readToText(m, r), trackProgressCounter(m, r))
 					}), func(text string) {
-						rollingText(&d.readRoll, text, progress, rollOpts{Muted: true, Fixed: true})
+						rollingText(&d.readRoll, text, progress, rollOpts{Muted: true, MutedColor: muted, Fixed: true})
 					})
 				})
 				moreLink(locales.In(c.Locale()).TrackingDetails(), locales.In(c.Locale()).TrackingBgmEntry(), act(func() {
 					a.openTrackSheet(trackSheetEdit, d.m.id, r.TrackerID, r.ID)
-				}))
+				}), muted)
 			})
 		})
 	})
@@ -471,7 +478,7 @@ func readToText(m locales.Messages, r backend.Track) string {
 	return m.TrackingReadTo(n)
 }
 
-func (a *app) bgmGuessHead(d *detail, v trackView) {
+func (a *app) bgmGuessHead(d *detail, v trackView, muted style.Color) {
 	c := ui.Current()
 	sub := locales.In(c.Locale()).TrackingMatching()
 	switch {
@@ -496,18 +503,18 @@ func (a *app) bgmGuessHead(d *detail, v trackView) {
 		body.Children(func() {
 			ui.Text("Bangumi").Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 			ui.Text(func() string { return firstFit(bodyW.Get().Width, style.FontSize(fontBody), sub, name) }).
-				Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(sub)
+				Style(style.FontSize(fontBody), style.TextColor(muted), style.SingleLine(true)).Tooltip(sub)
 		})
 		link := locales.In(c.Locale()).TrackingChangeMatch()
 		if v.subject == nil {
 			link = locales.In(c.Locale()).TrackingManualSearch()
 		}
-		moreLink(link, locales.In(c.Locale()).TrackingBgmEntryAction(link), act(func() { a.openBgmSearch(d) }))
+		moreLink(link, locales.In(c.Locale()).TrackingBgmEntryAction(link), act(func() { a.openBgmSearch(d) }), muted)
 	})
 }
 
 // bgmRating sums up the site's rating on one line, which opens the entry's details.
-func (a *app) bgmRating(d *detail, v trackView) {
+func (a *app) bgmRating(d *detail, v trackView, muted style.Color) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
@@ -524,7 +531,7 @@ func (a *app) bgmRating(d *detail, v trackView) {
 	)
 	row.OnHover(hov.Set)
 	row.Children(func() {
-		ui.Text(m.TrackingSiteRating()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+		ui.Text(m.TrackingSiteRating()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(muted), style.NoShrink(true))
 		scoreStyle := style.Of(style.FontSize(fontHead), style.FontWeight(style.Bold))
 		if s.Rating.HasScore() {
 			rollingScore(&d.score, s.Rating.Score, scoreStyle)
@@ -534,14 +541,14 @@ func (a *app) bgmRating(d *detail, v trackView) {
 		full := ratingMeta(m, s.Rating, false)
 		short, _, _ := strings.Cut(full, " · ")
 		fillText(func(w float32) string { return firstFit(w, style.FontSize(fontSmall), full, short) },
-			style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
-		chevronEnd(hov.Get, style.Palette.TextMuted)
+			style.FontSize(fontSmall), style.TextColor(muted))
+		chevronEnd(hov.Get, muted)
 	})
 	row.OnClick(act(func() { a.openTrackSheet(trackSheetBgmInfo, d.m.id, 0, 0) }))
 }
 
 // bgmDistribution is the view-only chart, for entries that are not linked or whose scale has no ten steps.
-func (a *app) bgmDistribution(d *detail, v trackView) {
+func (a *app) bgmDistribution(d *detail, v trackView, muted style.Color) {
 	t := ui.Untrack(ui.Current().Theme)
 	s := v.subject
 	m := locales.In(ui.Current().Locale())
@@ -588,7 +595,7 @@ func (a *app) bgmDistribution(d *detail, v trackView) {
 							if mine() == i+1 {
 								return style.FontWeight(600)
 							}
-							return style.TextColor(style.Palette.TextMuted)
+							return style.TextColor(muted)
 						}))
 				})
 			}
@@ -700,13 +707,16 @@ func trackerBadge(name string, size float32) ui.Element {
 
 func bgmBadge(size float32) { trackerBadge("Bangumi", size) }
 
-func moreLink(label, aria string, do func()) {
+func moreLink(label, aria string, do func(), muted style.Color) {
+	if !muted.IsSet() {
+		muted = style.Palette.TextMuted
+	}
 	hov := ui.NewSignal(false)
 	b := ui.ButtonBase().Key("more-"+label).Label(aria).Style(style.Height(24), style.Gap(2), style.NoShrink(true), style.Align(style.Center))
 	b.OnHover(hov.Set)
 	b.Children(func() {
-		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-		chevronEnd(hov.Get, style.Palette.TextMuted)
+		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(muted), style.SingleLine(true))
+		chevronEnd(hov.Get, muted)
 	}).OnClick(do)
 }
 

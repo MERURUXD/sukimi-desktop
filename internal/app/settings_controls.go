@@ -84,7 +84,8 @@ type textOpts struct {
 	wide, number      bool
 	password          bool // Secret field, such as an API key: the caller's save action leaves it unchanged when blank and replaces it only with a new value.
 	off               bool
-	why               string // Disabled reason (see needsOn); any nonempty value also disables editing.
+	offFn             func() bool // Live form of off, for sections that do not rebuild on save. May be nil.
+	why               string      // Disabled reason (see needsOn); any nonempty value also disables editing.
 }
 
 func (a *app) settingText(key, label, hint, value string, o textOpts, save func(string) error) {
@@ -94,11 +95,11 @@ func (a *app) settingText(key, label, hint, value string, o textOpts, save func(
 // settingTextLive reads the draft baseline on demand for sections that do not rebuild on save, so Save and Undo disappear when the draft matches the saved value.
 func (a *app) settingTextLive(key, label, hint string, value func() string, o textOpts, save func(string) error) {
 	c := ui.Current()
-	off := o.off || o.why != ""
+	off := func() bool { return o.off || o.why != "" || o.offFn != nil && o.offFn() }
 	m := locales.In(c.Locale())
 	d := a.draftText(key, value())
 	commit := act(func() {
-		if off || d.text == d.base {
+		if off() || d.text == d.base {
 			return
 		}
 		if err := save(strings.TrimSpace(d.text)); err != nil {
@@ -120,8 +121,8 @@ func (a *app) settingTextLive(key, label, hint string, value func() string, o te
 		w = 180
 	}
 	var offFn func() bool
-	if off {
-		offFn = func() bool { return true }
+	if o.off || o.why != "" || o.offFn != nil {
+		offFn = off
 	}
 	var whyFn func() string
 	if o.why != "" {
@@ -131,7 +132,7 @@ func (a *app) settingTextLive(key, label, hint string, value func() string, o te
 		ui.Row().Key("txt-"+key).Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 			dirty := live(func() bool {
 				a.draftText(key, value())
-				return !off && d.text != d.base
+				return !off() && d.text != d.base
 			})
 			ui.Show(dirty, func() {
 				softButton(m.SettingsActionUndo()).OnClick(act(func() {
@@ -142,7 +143,7 @@ func (a *app) settingTextLive(key, label, hint string, value func() string, o te
 			})
 			_, in := kitTextInput(&d.text, kitInputOpts{
 				Size: sizeSM, Width: w, Label: label, Placeholder: o.placeholder,
-				Unit: o.unit, Password: o.password, Disabled: off,
+				Unit: o.unit, Password: o.password, DisabledFn: live(off),
 				InvalidFn: live(func() bool { return d.err != nil }),
 			})
 			in.OnSubmit(commit)

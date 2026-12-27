@@ -132,11 +132,7 @@ func (a *app) goSpot(sp rewind.Spot, land **rewind.Spot) bool {
 	if r.here().id == sp.Chapter {
 		for i, p := range r.pages {
 			if r.stepOf(p).id == sp.Chapter && p.num == sp.Page {
-				r.index, r.lastVisible, r.pin, r.pinEnd, r.half = i, i, nil, false, 0
-				if r.mode == "strip" {
-					r.list.ScrollTo(i, style.Start)
-				}
-				a.readerShift(true)
+				a.show(i)
 				break
 			}
 		}
@@ -395,13 +391,10 @@ func (a *app) resumeShown() bool {
 		r.pop == popNone && !a.pageMenuOpen()
 }
 
-// resumeCapsule draws the note where the transition capsule goes.
-func (a *app) resumeCapsule(showBar func() bool) {
+// resumeTimer dismisses the note once it is left alone; hover, focus and its menu keep it.
+func (a *app) resumeTimer(capsuleHover, capsuleFocus *ui.Signal[bool]) {
 	c := ui.Current()
 	r := a.reader
-	m := locales.In(c.Locale())
-	capsuleHover := ui.NewSignal(false)
-	capsuleFocus := ui.NewSignal(false)
 	capsuleBusy := func() bool {
 		epoch.Get()
 		menu := a.menus["reader-rewind"]
@@ -439,44 +432,12 @@ func (a *app) resumeCapsule(showBar func() bool) {
 		}))
 	})
 	ui.OnCleanup(stop)
-	place := ui.Row().Style(
-		style.Position(style.Absolute), style.Left(0), style.Right(0), style.Padding(0, 16), style.Justify(style.Center),
-		style.Top(func() float32 {
-			if showBar() {
-				return edge + barH + 8
-			}
-			return edge
-		}),
-	).PassThrough(true)
-	if !kitPrefs().ReduceMotion {
-		place.Style(ui.Animate(&ui.Transition{Position: true, Animation: ui.Animation{Duration: 320 * time.Millisecond, Ease: kitEaseOut}}))
-	}
-	place.Children(func() {
-		ui.Show(live(a.resumeShown), func() {
-			box := ui.Row().Style(
-				style.Height(crossH), style.MaxWidth(crossW), style.MinWidth(0), style.Shrink(1),
-				style.Padding(crossPad), style.Gap(8), style.Radius(crossH/2), style.Align(style.Center),
-			)
-			navGlass(box).PassThrough(true)
-			box.OnHover(capsuleHover.Set)
-			ui.Watch(box.FocusWithin, func(in, _ bool) { capsuleFocus.Set(in) })
-			ui.OnCleanup(func() {
-				capsuleHover.Set(false)
-				capsuleFocus.Set(false)
-			})
-			animateCapsule(box, crossH/2, false)
-			iconStyle, contentStyle := capsuleReveal(box, crossH, crossPad+crossIconMargin)
-			box.Children(func() {
-				ui.DynamicOn(live(func() uint64 { return r.resume.seq }), func(uint64) { a.resumeBody(m, iconStyle, contentStyle) })
-			})
-		})
-	})
 }
 
 func (a *app) resumeBody(m locales.Messages, iconStyle, contentStyle style.Attr) {
 	r := a.reader
 	n := r.resume
-	ui.Box().Style(iconStyle, style.Margin(0, 0, 0, crossIconMargin), style.NoShrink(true)).IgnoreInput(true).Children(func() {
+	ui.Box().Style(iconStyle, style.Margin(0, 0, 0, noticeIconMargin), style.NoShrink(true)).IgnoreInput(true).Children(func() {
 		animIcon(iconHistory, toastIconSize, iconAnimOpts{Active: playOnce()})
 	})
 	say := func(text string, button bool) {
