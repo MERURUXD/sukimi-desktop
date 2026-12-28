@@ -29027,6 +29027,18 @@ func (msgs Messages) UpdatesChecking() string {
 	return Catalog.Format(msgs.locale, "updatesChecking", nil)
 }
 
+// UpdatesCountBadge says "{count, number, ::group-off} 话"
+// in the language the app shows.
+func UpdatesCountBadge(count int) string {
+	return Catalog.Say("updatesCountBadge", map[string]any{"count": count})
+}
+
+// UpdatesCountBadge says "{count, number, ::group-off} 话"
+// in the language of msgs.
+func (msgs Messages) UpdatesCountBadge(count int) string {
+	return Catalog.Format(msgs.locale, "updatesCountBadge", map[string]any{"count": count})
+}
+
 // UpdatesDownload says "下载"
 // in the language the app shows.
 func UpdatesDownload() string {

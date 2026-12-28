@@ -2552,6 +2552,7 @@
   "updatesCheckFailed": "Could not start checking for updates: {detail}",
   "updatesCheckProgress": "Checking: {done, number, ::group-off} / {total, number, ::group-off}",
   "updatesChecking": "Checking…",
+  "updatesCountBadge": "{count, number, ::group-off} ch.",
   "updatesDownload": "Download",
   "updatesDownloadFailed": "Download failed",
   "updatesDownloaded": "Downloaded",

@@ -1078,6 +1078,8 @@ func (a *app) mainEscape() {
 		a.togglePicking()
 	case a.bookmarksShown() && a.history.marks.pick != nil:
 		a.bookmarkPickBack(a.history)
+	case a.section == sectionUpdate && a.updates != nil && a.updates.sheets != nil && a.updates.sheets.anyOpen():
+		a.updates.sheets.shut()
 	case a.section == sectionHome && a.homePage != nil && a.homePage.drag.gesture == homeLifted:
 		a.homePage.drag.gesture = homeSpent // Esc returns the currently dragged item to its original position.
 	case a.section == sectionHome && a.homePage != nil && a.homePage.editing && !a.homePage.adding && a.homePage.sheet == "":

@@ -174,6 +174,13 @@ func (bc badgeCover) mark(text, tip string, icon *ui.SVG) {
 	})
 }
 
+// count is a number at the cover's top left. Screen readers get it from the label of the row or card.
+func (bc badgeCover) count(text string) ui.Element {
+	return bc.face(ui.Row().AccessHidden(true).IgnoreInput(true).Style(style.Height(coverBadgeH), style.Padding(0, 8), style.Radius(coverBadgeH/2)), false, false).Children(func() {
+		ui.Text(text).Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.TextColor(coverBadgeInk))
+	})
+}
+
 // states is the capsule at the cover's bottom left that gathers a library tile's states. It is absent while there are none.
 func (bc badgeCover) states(m locales.Messages, fav, downloaded func() bool, sources int) {
 	ui.Show(func() bool { return fav() || downloaded() || sources > 1 }, func() {
