@@ -2,6 +2,7 @@ package suwayomi
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,13 +24,21 @@ func accountKey(key string, user int) string { return key + "." + strconv.Itoa(u
 // CurrentUser caches a successful lookup until this session ends. A failed lookup is retried next time.
 // A server without the account query uses single-user ID 0, matching the website.
 func (s *Session) CurrentUser(ctx context.Context) (int, error) {
+	return s.currentUserAt(ctx, s.currentEpoch())
+}
+
+func (s *Session) currentUserAt(ctx context.Context, epoch int) (int, error) {
 	s.mu.Lock()
-	epoch, id, known := s.epoch, s.user, s.userKnown && s.userEpoch == s.epoch
+	if s.epoch != epoch {
+		s.mu.Unlock()
+		return 0, backend.ErrNoToken
+	}
+	id, known := s.user, s.userKnown && s.userEpoch == epoch
 	s.mu.Unlock()
 	if known {
 		return id, nil
 	}
-	r, err := CurrentUser(ctx, s)
+	r, err := CurrentUser(ctx, s.clientAt(epoch))
 	switch {
 	case err != nil && legacyServer(err):
 		id = 0
@@ -41,9 +50,11 @@ func (s *Session) CurrentUser(ctx context.Context) (int, error) {
 		id = r.User.Id
 	}
 	s.mu.Lock()
-	if s.epoch == epoch {
-		s.user, s.userEpoch, s.userKnown = id, epoch, true
+	if s.epoch != epoch {
+		s.mu.Unlock()
+		return 0, backend.ErrNoToken
 	}
+	s.user, s.userEpoch, s.userKnown = id, epoch, true
 	s.mu.Unlock()
 	return id, nil
 }
@@ -59,19 +70,33 @@ var missingField = regexp.MustCompile(`(?i)FieldUndefined|Cannot query field|is 
 type account struct {
 	s      *Session
 	ctx    context.Context
+	epoch  int
 	looked bool
 	id     int
 	err    error
 }
 
-func (s *Session) account(ctx context.Context) *account { return &account{s: s, ctx: ctx} }
+func (s *Session) account(ctx context.Context) *account {
+	return s.accountAt(ctx, s.currentEpoch())
+}
+
+func (s *Session) accountAt(ctx context.Context, epoch int) *account {
+	return &account{s: s, ctx: ctx, epoch: epoch}
+}
 
 func (a *account) user() (int, error) {
 	if !a.looked {
 		a.looked = true
-		a.id, a.err = a.s.CurrentUser(a.ctx)
+		a.id, a.err = a.s.currentUserAt(a.ctx, a.epoch)
 	}
 	return a.id, a.err
+}
+
+func (a *account) sessionChanged() bool {
+	if errors.Is(a.err, backend.ErrNoToken) {
+		return true
+	}
+	return a.s != nil && a.s.currentEpoch() != a.epoch
 }
 
 func hasAccountKey(meta map[string]string, key string) bool {
@@ -116,11 +141,12 @@ func (a *account) pageBookmarks(meta map[string]string) ([]int, error) {
 }
 
 func (s *Session) HideHistory(ctx context.Context, chapters []int, at int64) error {
-	user, err := s.CurrentUser(ctx)
+	epoch := s.currentEpoch()
+	user, err := s.currentUserAt(ctx, epoch)
 	if err != nil {
 		return err
 	}
-	_, err = HideHistory(ctx, s, chapters, accountKey(hiddenKey, user), strconv.FormatInt(at, 10))
+	_, err = HideHistory(ctx, s.clientAt(epoch), chapters, accountKey(hiddenKey, user), strconv.FormatInt(at, 10))
 	return err
 }
 
@@ -146,12 +172,13 @@ func (s *Session) SetBookmarks(ctx context.Context, ids []int, bookmarked bool) 
 }
 
 func (s *Session) SetPageBookmarks(ctx context.Context, chapter int, pages []int) error {
-	user, err := s.CurrentUser(ctx)
+	epoch := s.currentEpoch()
+	user, err := s.currentUserAt(ctx, epoch)
 	if err != nil {
 		return err
 	}
 	key, value := accountKey(pageBookmarkKey, user), backend.FormatPageBookmarks(pages)
-	r, err := SetPageBookmarks(ctx, s, chapter, key, value)
+	r, err := SetPageBookmarks(ctx, s.clientAt(epoch), chapter, key, value)
 	if err != nil {
 		return err
 	}

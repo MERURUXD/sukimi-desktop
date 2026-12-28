@@ -45,12 +45,13 @@ func wireMarkKeys(user int, keys []string) []string {
 }
 
 func (s *Session) GlobalMeta(ctx context.Context, prefix string) (map[string]string, error) {
-	user, err := s.CurrentUser(ctx)
+	epoch := s.currentEpoch()
+	user, err := s.currentUserAt(ctx, epoch)
 	if err != nil {
 		return nil, err
 	}
 	wire := WireMarkKey(user, prefix)
-	r, err := GlobalMetas(ctx, s, wire)
+	r, err := GlobalMetas(ctx, s.clientAt(epoch), wire)
 	if err != nil {
 		return nil, err
 	}
@@ -67,11 +68,12 @@ func (s *Session) GlobalMeta(ctx context.Context, prefix string) (map[string]str
 }
 
 func (s *Session) GlobalMetaKeys(ctx context.Context, keys []string) (map[string]string, error) {
-	user, err := s.CurrentUser(ctx)
+	epoch := s.currentEpoch()
+	user, err := s.currentUserAt(ctx, epoch)
 	if err != nil {
 		return nil, err
 	}
-	r, err := GlobalMetasByKeys(ctx, s, wireMarkKeys(user, keys))
+	r, err := GlobalMetasByKeys(ctx, s.clientAt(epoch), wireMarkKeys(user, keys))
 	if err != nil {
 		return nil, err
 	}
@@ -89,13 +91,15 @@ func (s *Session) GlobalMetaKeys(ctx context.Context, keys []string) (map[string
 
 // SetGlobalMeta requires the response to echo every written key and value or returns ErrMetaUnconfirmed.
 func (s *Session) SetGlobalMeta(ctx context.Context, entries []backend.MetaEntry) error {
-	user, err := s.CurrentUser(ctx)
+	epoch := s.currentEpoch()
+	user, err := s.currentUserAt(ctx, epoch)
 	if err != nil {
 		return err
 	}
+	c := s.clientAt(epoch)
 	got := map[string]string{}
 	if len(entries) == 1 {
-		r, err := SetGlobalMeta(ctx, s, WireMarkKey(user, entries[0].Key), entries[0].Value)
+		r, err := SetGlobalMeta(ctx, c, WireMarkKey(user, entries[0].Key), entries[0].Value)
 		if err != nil {
 			return err
 		}
@@ -107,7 +111,7 @@ func (s *Session) SetGlobalMeta(ctx context.Context, entries []backend.MetaEntry
 		for i, e := range entries {
 			metas[i] = MetaInput{Key: WireMarkKey(user, e.Key), Value: e.Value}
 		}
-		r, err := SetGlobalMetas(ctx, s, metas)
+		r, err := SetGlobalMetas(ctx, c, metas)
 		if err != nil {
 			return err
 		}
@@ -127,12 +131,14 @@ func (s *Session) SetGlobalMeta(ctx context.Context, entries []backend.MetaEntry
 
 // DeleteGlobalMeta rereads keys missing from Suwayomi's deletion response to confirm that they are now absent.
 func (s *Session) DeleteGlobalMeta(ctx context.Context, keys []string) error {
-	user, err := s.CurrentUser(ctx)
+	epoch := s.currentEpoch()
+	user, err := s.currentUserAt(ctx, epoch)
 	if err != nil {
 		return err
 	}
+	c := s.clientAt(epoch)
 	wire := wireMarkKeys(user, keys)
-	r, err := DeleteGlobalMetas(ctx, s, wire)
+	r, err := DeleteGlobalMetas(ctx, c, wire)
 	if err != nil {
 		return err
 	}
@@ -151,7 +157,7 @@ func (s *Session) DeleteGlobalMeta(ctx context.Context, keys []string) error {
 	if len(unechoed) == 0 {
 		return nil
 	}
-	left, err := GlobalMetasByKeys(ctx, s, unechoed)
+	left, err := GlobalMetasByKeys(ctx, c, unechoed)
 	if err != nil {
 		return err
 	}
