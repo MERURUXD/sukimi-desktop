@@ -133,8 +133,10 @@ func (c *stubSyncConn) savedProgress() []backend.Progress {
 }
 
 func (c *stubSyncConn) TrackedMangas(ctx context.Context, ids []int) ([]int, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 	}
 	c.mu.Lock()
 	c.trackedCalls = append(c.trackedCalls, slices.Clone(ids))
@@ -998,43 +1000,36 @@ func TestOfflineSyncConcurrentReconnectDedupAndCoalesce(t *testing.T) {
 		}
 	})
 
-	t.Run("NilSessionCtxReturnsSafely", func(t *testing.T) {
+	t.Run("NilSessionCtxFallsBackToBackground", func(t *testing.T) {
 		st, details := setupStore(t)
-		wantPending := st.Pending()
-		conn := &stubSyncConn{
-			details: details,
-			onDetailStart: func(int) {
-				t.Error("MangaDetail must not be called when sessionCtx is nil")
-			},
-			onSave: func(backend.Progress) {
-				t.Error("SaveProgress must not be called when sessionCtx is nil")
-			},
-		}
+		conn := &stubSyncConn{details: details}
 
 		h := newSyncAppHarness(t, owner, st, conn)
-		var syncing, syncAgain bool
-		var inflight int32
 		h.do(func() {
 			h.a.sessionCtx = nil
 			h.a.syncOffline()
+		})
+		h.waitIdle()
+
+		var syncing, syncAgain bool
+		h.do(func() {
 			syncing = h.a.offlineSyncing
 			syncAgain = h.a.offlineSyncAgain
-			inflight = h.a.inflight.Load()
 		})
-		if syncing || syncAgain || inflight != 0 {
-			t.Fatalf("syncOffline with nil sessionCtx mutated state: syncing=%v syncAgain=%v inflight=%d", syncing, syncAgain, inflight)
+		if syncing || syncAgain {
+			t.Fatalf("syncOffline with nil sessionCtx left flags dirty: syncing=%v syncAgain=%v", syncing, syncAgain)
 		}
 		h.a.offlineSyncMu.Lock()
 		guardCount := len(h.a.offlineSyncGuards)
 		h.a.offlineSyncMu.Unlock()
 		if guardCount != 0 {
-			t.Fatalf("offlineSyncGuards created for nil sessionCtx: len=%d", guardCount)
+			t.Fatalf("offlineSyncGuards not drained for nil sessionCtx: len=%d", guardCount)
 		}
-		if got := conn.savedProgress(); len(got) != 0 {
-			t.Fatalf("savedProgress with nil sessionCtx = %+v, want empty", got)
+		if got := conn.savedProgress(); len(got) != 2 {
+			t.Fatalf("savedProgress with nil sessionCtx = %+v, want 2 entries", got)
 		}
-		if got := st.Pending(); !slices.Equal(got, wantPending) {
-			t.Fatalf("Pending modified with nil sessionCtx = %+v, want %+v", got, wantPending)
+		if got := st.Pending(); len(got) != 0 {
+			t.Fatalf("Pending after nil sessionCtx sync = %+v, want empty", got)
 		}
 	})
 }
