@@ -179,7 +179,7 @@ func (a *app) shelfBlock(p *homePage, b bookshelf, w float32) (homeBlock, bool) 
 		meta:   shelfWorksMeta(msgs, len(works), unread),
 		action: func() { homeAllButton("shelfAll", label, func() { a.openShelf(b.key) }) },
 		body:   func() { a.homeTileRow(p, a.homeShelfID(b.key), tiles, n, w, 0) },
-		sig:    homeTilesSig(tiles, w, label),
+		sig:    homeTilesSig(tiles, n, label),
 	}, true
 }
 

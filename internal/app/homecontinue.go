@@ -5,6 +5,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
@@ -25,15 +26,31 @@ const (
 	contThree                   // Large cover with the remaining works shown as upright spines.
 )
 
+// contMessages returns the active window locale's messages when homePage is mounted, falling back to app messages.
+func (a *app) contMessages(p *homePage) locales.Messages {
+	if p != nil && p.locale != nil {
+		return locales.In(p.locale())
+	}
+	return a.messages()
+}
+
+// contTwoThumbs returns how many two-column shelf thumbnails fit for card width w.
+// contButtons uses explicit style.FontSize(fontBody), which mygo beta16 does not scale with Theme.TextScale.
+func (a *app) contTwoThumbs(p *homePage, w float32, tier contTier, msgs locales.Messages) int {
+	others := len(p.reads) - 1
+	if tier != contTwo || others <= 0 {
+		return 0
+	}
+	return min(others, contShelfMaxThumbs(plainGeoFor(w, tier, others).infoW, msgs, 1))
+}
+
 // contForm has the ticket crossfade: its perforated edge belongs to one width.
 func (a *app) contForm(p *homePage, w float32) homeForm {
 	if a.homeStyleOf("continue", contStyles) == "ticket" {
 		return formOf(true, "ticket", ticketTierFor(w))
 	}
-	tier, thumbs := contTierFor(w), 0
-	if others := len(p.reads) - 1; tier == contTwo && others > 0 {
-		thumbs = min(others, contShelfMaxThumbs(plainGeoFor(w, tier, others).infoW, a.messages(), 1))
-	}
+	tier := contTierFor(w)
+	thumbs := a.contTwoThumbs(p, w, tier, a.contMessages(p))
 	return formOf(false, tier, " ", thumbs)
 }
 
@@ -138,10 +155,17 @@ func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
 
 // contSig covers data captured when building the card. The plain layout tracks p.cur within the card, so its current work is not part of the signature.
 func (a *app) contSig(p *homePage, w float32) string {
-	msgs := a.messages()
+	msgs := a.contMessages(p)
 	st := a.homeStyleOf("continue", contStyles)
 	var b strings.Builder
-	fmt.Fprint(&b, w, st, p.loaded, p.anyRead, a.homeHidePending())
+	if st == "ticket" {
+		fmt.Fprint(&b, w, st, p.loaded, p.anyRead, a.homeHidePending())
+	} else {
+		tier := contTierFor(w)
+		thumbs := a.contTwoThumbs(p, w, tier, msgs)
+		tight := tier == contCompact && w < contCompactTightW
+		fmt.Fprint(&b, tier, thumbs, tight, st, p.loaded, p.anyRead, a.homeHidePending())
+	}
 	for _, r := range p.reads {
 		m := a.homeManga(r)
 		r.FirstUnread = nil // A new pointer on every refresh; Target holds what the card shows.
@@ -232,7 +256,8 @@ func (a *app) contCard(p *homePage, w float32) {
 	covers.refit = gliding && (tier == contCompact) != (covers.tier == contCompact)
 	covers.tier = tier
 	others := max(len(p.reads)-1, 0)
-	g := plainGeoFor(w, tier, others)
+	liveW := a.cardInnerW(p, "continue", w)
+	geo := func() plainGeo { return plainGeoFor(liveW(), tier, others) }
 	card := ui.Column().Key("contCard").Style(style.Grow(1), style.Radius(chromeR), style.Overflow(style.Clip), kitSolidSurface())
 	// Rebuild the work-specific content by key, but keep the spine stack mounted so a spine can fly into the lead slot.
 	swapped := func(build func(r homeRead, m *manga)) {
@@ -246,22 +271,22 @@ func (a *app) contCard(p *homePage, w float32) {
 		})
 	}
 	card.Children(func() {
-		swapped(func(_ homeRead, m *manga) { a.contAura(p, m, w, g.cover, tier) })
+		swapped(func(_ homeRead, m *manga) { a.contAura(p, m, func() coverFrame { return geo().cover }, tier) })
 		if tier == contThree && others > 0 {
 			swapped(func(r homeRead, m *manga) {
-				a.contInfo(covers, p, r, m, g, tier)
-				covers.appear(a.contShelfHead(p, g))
+				a.contInfo(covers, p, r, m, geo, tier)
+				covers.appear(a.contShelfHead(p, geo))
 			})
-			a.contDeck(covers, p, g)
+			a.contDeck(covers, p, geo)
 			return
 		}
 		swapped(func(r homeRead, m *manga) {
-			a.contCover(covers, m, g.cover)
+			a.contCoverLive(covers, m, func() coverFrame { return geo().cover })
 			if tier == contCompact {
 				a.contCompact(covers, p, r, m, w)
 				return
 			}
-			a.contInfo(covers, p, r, m, g, tier)
+			a.contInfo(covers, p, r, m, geo, tier)
 		})
 	})
 }
@@ -346,22 +371,30 @@ func (g contGlow) to(b contGlow, k float32) contGlow {
 }
 
 // contAura keeps the cover-tinted glow behind the cover and away from the left-hand text.
-func (a *app) contAura(p *homePage, m *manga, w float32, cov coverFrame, tier contTier) {
+func (a *app) contAura(p *homePage, m *manga, cov func() coverFrame, tier contTier) {
 	c := ui.Current()
 	bg := ui.Box().Key("contAura").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.ZIndex(-1)).IgnoreInput(true)
 	t1, t2 := contAuraColors(m, ui.Untrack(c.Theme))
 	a1, a2 := p.contColor(contShadeAuraA, t1), p.contColor(contShadeAuraB, t2)
-	at := contGlow{cov.x + cov.w/2, cov.y + cov.h/2, 340, 260}
-	if tier == contCompact {
-		at.r1, at.r2 = 210, 160
+	glowAt := func(f coverFrame) contGlow {
+		g := contGlow{f.x + f.w/2, f.y + f.h/2, 340, 260}
+		if tier == contCompact {
+			g.r1, g.r2 = 210, 160
+		}
+		return g
 	}
+	at := glowAt(ui.Untrack(cov))
 	from, k := at, ui.NewAnimated(1, sideFold)
-	if a.homeGliding(p, "continue") && p.contGlow.r1 > 0 {
+	gliding := a.homeGliding(p, "continue")
+	if gliding && p.contGlow.r1 > 0 {
 		from = p.contGlow
 		k.Jump(0)
 		k.Set(1)
 	}
 	ui.Watch(k.Get, func(float32, float32) { bg.Repaint() })
+	if p.cardW["continue"] != nil {
+		ui.Watch(cov, func(coverFrame, coverFrame) { bg.Repaint() })
+	}
 	glow := func(pt *ui.Painter, r ui.Rect, at ui.Point, radius float32, col style.Color) {
 		pt.FillRadialGradient(r, ui.RadialGradient{
 			Center: at, Radius: radius, Oklab: true,
@@ -369,7 +402,8 @@ func (a *app) contAura(p *homePage, m *manga, w float32, cov coverFrame, tier co
 		}, 0)
 	}
 	bg.Draw(func(pt *ui.Painter, r ui.Rect) {
-		g := from.to(at, k.Peek())
+		curAt := glowAt(ui.Untrack(cov))
+		g := from.to(curAt, k.Peek())
 		p.contGlow = g
 		cx, cy := g.x/max(r.W, 1), g.y/max(r.H, 1)
 		glow(pt, r, ui.Point{X: cx, Y: cy}, g.r1, ui.Untrack(a1))
@@ -466,11 +500,18 @@ func (covers *contCovers) art(id int, radius float32) ui.Element {
 }
 
 func (a *app) contCover(covers *contCovers, m *manga, f coverFrame) {
+	a.contCoverLive(covers, m, func() coverFrame { return f })
+}
+
+func (a *app) contCoverLive(covers *contCovers, m *manga, frame func() coverFrame) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
+	f := ui.Untrack(frame)
 	slot := "continue:" + strconv.Itoa(m.id)
 	cover := ui.Box().Key("contCover").Focusable().Role(ui.RoleButton).Label(locales.In(c.Locale()).HomeMangaDetails(m.title)).Style(
-		style.Position(style.Absolute), style.Left(f.x), style.Top(f.y), style.Width(f.w), style.Height(f.h),
+		style.Position(style.Absolute),
+		style.Left(func() float32 { return frame().x }), style.Top(func() float32 { return frame().y }),
+		style.Width(func() float32 { return frame().w }), style.Height(func() float32 { return frame().h }),
 		style.Hover(style.Y(-4)), ui.Animate(&ui.Transition{Animation: contHoverSpring, Pose: true}),
 	)
 	art := func(e ui.Element) ui.Element {
@@ -508,21 +549,25 @@ func (a *app) contCover(covers *contCovers, m *manga, f coverFrame) {
 	}))
 }
 
-func (a *app) contInfo(covers *contCovers, p *homePage, r homeRead, m *manga, g plainGeo, tier contTier) {
+func (a *app) contInfo(covers *contCovers, p *homePage, r homeRead, m *manga, geo func() plainGeo, tier contTier) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
+	g := ui.Untrack(geo)
 	// What is at the end of the line stays beside the cover as that moves.
-	infoW := func() float32 { return g.infoW }
+	infoW := func() float32 {
+		covers.infoW = geo().infoW
+		return covers.infoW
+	}
 	if from := covers.infoW; from > 0 && covers.handed() {
 		k := ui.NewAnimated(0, sideFold)
 		k.Set(1)
 		infoW = func() float32 {
-			covers.infoW = lerp(from, g.infoW, k.Get())
+			covers.infoW = lerp(from, geo().infoW, k.Get())
 			return covers.infoW
 		}
 	}
 	covers.infoW = ui.Untrack(infoW)
-	ui.Column().Style(style.Position(style.Absolute), style.Left(g.pad), style.Top(g.pad), style.Bottom(g.pad), style.Width(g.infoW), style.Justify(style.SpaceBetween)).Children(func() {
+	ui.Column().Style(style.Position(style.Absolute), style.Left(g.pad), style.Top(g.pad), style.Bottom(g.pad), style.Width(func() float32 { return geo().infoW }), style.Justify(style.SpaceBetween)).Children(func() {
 		head := ui.Column().Key("contHead:" + strconv.Itoa(m.id)).Style(style.MinWidth(0))
 		if covers.refit {
 			fadeIn(head, contSwapAnim)
@@ -547,7 +592,8 @@ func (a *app) contInfo(covers *contCovers, p *homePage, r homeRead, m *manga, g 
 			mark.Style(covers.moves("bookmark", m))
 			buttons.Style(covers.moves("buttons", m))
 			if len(p.reads) > 1 {
-				if maxThumbs := contShelfMaxThumbs(g.infoW, msgs, ui.Untrack(c.Preferences).TextScale); maxThumbs > 0 {
+				// contButtons sets explicit style.FontSize(fontBody), unscaled by Theme.TextScale in mygo beta16.
+				if maxThumbs := contShelfMaxThumbs(g.infoW, msgs, 1); maxThumbs > 0 {
 					// Out of the flow: taller than the buttons, it would push the bookmark up.
 					a.contShelfRow(covers, p, maxThumbs).Style(style.Position(style.Absolute), style.Right(0), style.Bottom(0))
 				}
@@ -784,17 +830,33 @@ func (a *app) contMinis(covers *contCovers, p *homePage) {
 	})
 }
 
+type contShelfBtnKey struct {
+	cont, detail string
+	scale        float32
+}
+
+var contShelfBtnCache sync.Map
+
 // contShelfMaxThumbs returns how many two-column thumbnails fit beside the action buttons within infoW.
 func contShelfMaxThumbs(infoW float32, msgs locales.Messages, textScale float32) int {
 	if textScale <= 0 {
 		textScale = 1
 	}
-	contTextW := shapeText(msgs.CommonContinueReading(), style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width * textScale
-	detailTextW := shapeText(msgs.HomeDetails(), style.FontSize(fontBody), 0).Width * textScale
-	contW := float32(16+14+8+18) + float32(math.Ceil(float64(contTextW)))
-	detailW := float32(14+14+2) + float32(math.Ceil(float64(detailTextW)))
+	key := contShelfBtnKey{cont: msgs.CommonContinueReading(), detail: msgs.HomeDetails(), scale: textScale}
+	var widths [2]float32
+	if v, ok := contShelfBtnCache.Load(key); ok {
+		widths = v.([2]float32)
+	} else {
+		contTextW := shapeText(key.cont, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width * textScale
+		detailTextW := shapeText(key.detail, style.Of(style.FontSize(fontBody)), 0).Width * textScale
+		widths = [2]float32{
+			float32(16+14+8+18) + float32(math.Ceil(float64(contTextW))),
+			float32(14+14+2) + float32(math.Ceil(float64(detailTextW))),
+		}
+		contShelfBtnCache.Store(key, widths)
+	}
 	// Reserve both buttons, the 10px row gaps before Details and before the shelf, and a 4px rounding buffer.
-	avail := infoW - contW - 10 - detailW - 10 - 4
+	avail := infoW - widths[0] - 10 - widths[1] - 10 - 4
 	if avail < contThumbW {
 		return 0
 	}
@@ -901,11 +963,12 @@ func contSpineRects(g plainGeo, otherIDs []int, hoverID int) map[int]ui.Rect {
 	return out
 }
 
-func (a *app) contShelfHead(p *homePage, g plainGeo) ui.Element {
+func (a *app) contShelfHead(p *homePage, geo func() plainGeo) ui.Element {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	at := p.cur % len(p.reads)
-	return ui.Row().Style(style.Position(style.Absolute), style.Left(g.shelfX), style.Top(g.pad), style.Width(g.shelfW), style.Align(style.Baseline)).Label(msgs.HomeAlsoReading()).Children(func() {
+	pad := ui.Untrack(geo).pad
+	return ui.Row().Style(style.Position(style.Absolute), style.Left(func() float32 { return geo().shelfX }), style.Top(pad), style.Width(func() float32 { return geo().shelfW }), style.Align(style.Baseline)).Label(msgs.HomeAlsoReading()).Children(func() {
 		eyebrow(msgs.HomeAlsoReading())
 		ui.Spacer()
 		ui.Text(strconv.Itoa(at+1)+" / "+strconv.Itoa(len(p.reads))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
@@ -913,7 +976,7 @@ func (a *app) contShelfHead(p *homePage, g plainGeo) ui.Element {
 }
 
 // contDeck positions the lead cover and the other works' spines together so a selected spine can animate into the lead slot.
-func (a *app) contDeck(covers *contCovers, p *homePage, g plainGeo) {
+func (a *app) contDeck(covers *contCovers, p *homePage, geo func() plainGeo) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
@@ -937,6 +1000,7 @@ func (a *app) contDeck(covers *contCovers, p *homePage, g plainGeo) {
 		hero := func() bool { return at() == i }
 		hov := ui.NewSignal(false)
 		rect := func() ui.Rect {
+			g := geo()
 			cur := at()
 			if cur == i {
 				return ui.Rect{X: g.cover.x, Y: g.cover.y, W: g.cover.w, H: g.cover.h}
@@ -980,6 +1044,9 @@ func (a *app) contDeck(covers *contCovers, p *homePage, g plainGeo) {
 			item.Style(style.Dynamic(func() style.Attr {
 				if a.sidePose != nil {
 					a.sidePose.Get()
+				}
+				if a.sideMoving() && !covers.handed() {
+					return ui.Animate(&ui.Transition{Match: contMatch{covers, m.id}, Animation: contDeckSpring, Pose: true, Opacity: true})
 				}
 				return ui.Animate(&ui.Transition{Match: contMatch{covers, m.id}, Animation: covers.motion(contDeckSpring), Position: true, Size: true, Pose: true, Opacity: true})
 			}))
@@ -1064,9 +1131,18 @@ func (a *app) contEmpty(p *homePage, w float32) {
 	if p.anyRead {
 		title = msgs.HomeCaughtUpTitle()
 	}
-	gw, gh, right, textW := float32(150), float32(200), float32(100), min(460, w-2*contEmptyPad-260)
-	if contTierFor(w) == contCompact {
-		gw, gh, right, textW = 84, 112, 32, w-2*contEmptyPad-140
+	compact := contTierFor(w) == contCompact
+	liveW := a.cardInnerW(p, "continue", w)
+	gw, gh, right := float32(150), float32(200), float32(100)
+	if compact {
+		gw, gh, right = 84, 112, 32
+	}
+	textW := func() float32 {
+		cw := liveW()
+		if compact {
+			return max(cw-2*contEmptyPad-140, 0)
+		}
+		return max(min(460, cw-2*contEmptyPad-260), 0)
 	}
 	ui.Column().Style(style.Grow(1), style.Radius(chromeR), kitSolidSurface(), style.Padding(contEmptyPad), style.Gap(8)).Children(func() {
 		ui.Box().Style(style.Position(style.Absolute), style.Right(right), style.Top((home.CardH-gh)/2), style.Width(gw), style.Height(gh)).IgnoreInput(true).Children(func() {
@@ -1078,7 +1154,7 @@ func (a *app) contEmpty(p *homePage, w float32) {
 			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(coverR), style.Background(contInk(t, 0.07, 0.08)))
 		})
 		eyebrow(msgs.CommonContinueReading())
-		ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.Wrap(true), style.MaxWidth(max(textW, 0)))
+		ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.Wrap(true), style.MaxWidth(textW))
 		ui.Box().Style(style.Grow(1))
 		ui.Row().Style(style.Gap(10)).Children(func() {
 			solidFace(ui.ButtonBase().Key("toLibrary").Label(msgs.HomeGoLibrary()).Style(style.Height(ctrlH), style.Padding(0, 18), style.Radius(ctrlR)), style.Palette.Accent, ctrlR).

@@ -70,6 +70,26 @@ func (p *homePage) folds(id string) bool { _, ok := p.folding[id]; return ok }
 // homeGliding reports whether a card made now takes over from one in another form, as the sidebar moves.
 func (a *app) homeGliding(p *homePage, id string) bool { return p.folding[id] && a.sideMoving() }
 
+// cardInnerW returns a reactive inner width for id. While the card is gliding to another form, it subscribes
+// to a.sidePose so it switches back to the live width once the fold settles, while tracking mid-fold resizes
+// for the active layer and keeping w for an exiting layer (or lab specimens outside homeCardView).
+func (a *app) cardInnerW(p *homePage, id string, w float32) func() float32 {
+	ref := p.cardW[id]
+	if ref == nil {
+		return func() float32 { return w }
+	}
+	buildForm := ui.Untrack(ref.form)
+	return func() float32 {
+		if a.sidePose != nil && a.sidePose.Get() != boolF(a.sideOpen()) && p.folding[id] {
+			if ref.form() == buildForm {
+				return ref.target()
+			}
+			return w
+		}
+		return ref.live()
+	}
+}
+
 // homeStyle's ID is stored in the layout; the empty default ID is omitted.
 type homeStyle struct{ id string }
 
@@ -150,11 +170,12 @@ func homeModuleByID(id string) homeModule {
 }
 
 type homeCard struct {
-	mod   homeModule
-	cell  home.Cell
-	block homeBlock
-	form  homeForm
-	empty bool // Whether this empty module is only present for editing.
+	mod    homeModule
+	cell   home.Cell
+	block  homeBlock
+	form   homeForm
+	innerW float32
+	empty  bool // Whether this empty module is only present for editing.
 }
 
 // homeCards also reports whether half-width cards go to sit side by side, or below each other, as the sidebar moves. The
@@ -168,8 +189,8 @@ func (a *app) homeCards(p *homePage, full float32) (_ []homeCard, h float32, dea
 	}
 	p.folding = map[string]bool{}
 	p.statsEnds = [2]float32{}
-	// Several cards pick from the whole library; group it at most once for all of them.
-	p.library = sync.OnceValue(func() workGroups { return a.groupLibrary(a.homeHidden) })
+	// Several cards pick from the whole library; reuse the cached grouping across frames when revisions are unchanged.
+	p.library = sync.OnceValue(func() workGroups { return a.homeWorkGroups(p) })
 	defer func() { p.library = nil }()
 	l := a.homeLayout()
 	def := a.homeDefaults()
@@ -206,7 +227,7 @@ func (a *app) homeCards(p *homePage, full float32) (_ []homeCard, h float32, dea
 			}
 		}
 		b, ok := m.block(a, p, w)
-		card := homeCard{mod: m, block: b, form: form}
+		card := homeCard{mod: m, block: b, form: form, innerW: w}
 		if !ok {
 			if !p.editing {
 				continue
@@ -231,6 +252,7 @@ func (a *app) homeCards(p *homePage, full float32) (_ []homeCard, h float32, dea
 		k.cell = cell
 		if k.mod.bare && k.empty {
 			k.mod.bare = false
+			k.innerW = max(k.innerW-2*homeCardPad, 0)
 		}
 		out[i] = k
 	}
@@ -280,19 +302,27 @@ var homeSwapAnim = ui.Animation{Duration: 260 * time.Millisecond, Ease: flightEa
 // Only random picks change the batch key. Old tiles drop and fade before new tiles rise in sequence.
 func (a *app) homeTileRow(p *homePage, module string, tiles []homeTile, n int, w float32, batch int) {
 	c := ui.Current()
-	tw := homeTileWidth(w, n)
 	gliding := a.homeGliding(p, module)
 	swap := module == "random" && !gliding && !ui.Untrack(c.Preferences).ReduceMotion
 	if p.tileGlides == nil {
 		p.tileGlides = glides[string]{}
 	}
-	ui.Row().Role(ui.RoleList).Style(s.Gap(homeTileGap), s.Align(s.Start)).Children(func() {
+	liveW := a.cardInnerW(p, module, w)
+	ui.Row().Role(ui.RoleList).Style(
+		s.Gap(homeTileGap), s.Align(s.Start),
+		s.Dynamic(func() s.Attr {
+			if a.sidePose != nil && a.sidePose.Get() != boolF(a.sideOpen()) && p.folding[module] {
+				return s.Of(s.Width(liveW()), s.NoShrink(true))
+			}
+			return s.Width(s.Fill)
+		}),
+	).Children(func() {
 		for i, x := range tiles {
 			slot := module + ":" + strconv.Itoa(x.m.id)
 			if module == "random" {
 				slot = module + "#" + strconv.Itoa(batch) + ":" + strconv.Itoa(x.m.id)
 			}
-			tile := a.homeCoverTile(slot, x, tw)
+			tile := a.homeCoverTile(slot, x)
 			mark, fresh := p.tileGlides.mark(gliding, slot)
 			if !swap {
 				tile.Style(ui.Animate(&ui.Transition{Match: mark, ClipInset: true, Animation: sideFold}))
@@ -309,16 +339,19 @@ func (a *app) homeTileRow(p *homePage, module string, tiles []homeTile, n int, w
 				)
 			}
 		}
+		for range max(0, n-len(tiles)) {
+			ui.Box().IgnoreInput(true).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+		}
 	})
 }
 
-func (a *app) homeCoverTile(slot string, x homeTile, w float32) ui.Element {
+func (a *app) homeCoverTile(slot string, x homeTile) ui.Element {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	m := x.m
 	hov := ui.NewSignal(false)
 	// Label the focusable wrapper so a screen reader can announce it before its cover loads.
-	tile := accessibleWorkCard(m.title).Key(slot).Style(s.Gap(8), s.Width(w), s.NoShrink(true))
+	tile := accessibleWorkCard(m.title).Key(slot).Style(s.Gap(8), s.Grow(1), s.Basis(0), s.MinWidth(0))
 	tile.OnHover(hov.Set)
 	var cover ui.Element
 	var sh func() coverShadow
@@ -431,6 +464,33 @@ type workGroups struct {
 	works  []home.Work
 }
 
+type workGroupsKey struct {
+	libraryRev int
+	hide       homeHideKey
+	marksRev   int
+	shelf      shelfRev
+}
+
+// homeWorkGroups caches groupLibrary by data revisions. Un-versioned fixtures (libraryRev == 0)
+// bypass cross-frame caching so direct mutations remain visible.
+func (a *app) homeWorkGroups(p *homePage) workGroups {
+	key := workGroupsKey{
+		libraryRev: a.libraryRev,
+		hide:       a.homeHideKey(),
+		marksRev:   a.marks.rev,
+		shelf:      a.shelfRev(),
+	}
+	if key.libraryRev != 0 && p.groupCacheValid && p.groupCacheKey == key {
+		return p.groupCache
+	}
+	p.groupBuilds++
+	g := a.groupLibrary(a.homeHidden)
+	if key.libraryRev != 0 {
+		p.groupCacheKey, p.groupCacheValid, p.groupCache = key, true, g
+	}
+	return g
+}
+
 func (g workGroups) pick(keep func(*manga, home.Work) bool) []*manga {
 	var out []*manga
 	for i, m := range g.mangas {
@@ -536,7 +596,7 @@ func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	return homeBlock{
 		meta: msgs.HomeHalfwayStale(home.StaleDays),
 		body: func() { a.homeTileRow(p, "stale", tiles, n, w, 0) },
-		sig:  homeTilesSig(tiles, w),
+		sig:  homeTilesSig(tiles, n),
 	}, true
 }
 
@@ -586,7 +646,7 @@ func (a *app) laterBlock(p *homePage, w float32) (homeBlock, bool) {
 		meta:   msgs.HomeWorks(len(items)),
 		action: func() { homeAllButton("laterAll", label, func() { a.openShelf(key) }) },
 		body:   func() { a.homeTileRow(p, "later", tiles, n, w, 0) },
-		sig:    homeTilesSig(tiles, w, label),
+		sig:    homeTilesSig(tiles, n, label),
 	}, true
 }
 
@@ -610,7 +670,7 @@ func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 	b := homeBlock{
 		meta: msgs.HomeEmptyRandom(),
 		body: func() { a.homeTileRow(p, "random", tiles, n, w, batch) },
-		sig:  homeTilesSig(tiles, w, batch, len(works) > n),
+		sig:  homeTilesSig(tiles, n, batch, len(works) > n),
 	}
 	if len(works) > n {
 		b.action = func() {

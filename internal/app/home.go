@@ -54,6 +54,24 @@ type homePage struct {
 
 	// library groups the library by work, at most once, while homeCards builds a frame. It is nil otherwise.
 	library func() workGroups
+
+	// groupCache reuses groupLibrary across frames while library/marks/shelf/hide revisions are unchanged.
+	groupCacheKey   workGroupsKey
+	groupCacheValid bool
+	groupCache      workGroups
+	groupBuilds     int
+
+	// cardW holds each mounted card's live inner width closure so non-gliding cards track outer width without rebuilding.
+	cardW map[string]*homeCardW
+
+	// locale reads the active window locale when mounted, avoiding ui.Current panics in off-frame callers.
+	locale func() string
+}
+
+type homeCardW struct {
+	live   func() float32
+	target func() float32
+	form   func() homeForm
 }
 
 // Store no manga pointer: Recent Reads can arrive before the library, so resolve the ID through mangaRef each frame.
@@ -207,6 +225,7 @@ func (p *homePage) current() (homeRead, bool) {
 func (a *app) homeView() {
 	c := ui.Current()
 	p := a.openHome()
+	p.locale = c.Locale
 	if p.scroll == nil {
 		p.scroll = ui.NewScrollState()
 	}
