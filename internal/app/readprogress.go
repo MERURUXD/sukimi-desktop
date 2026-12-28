@@ -273,9 +273,11 @@ func (a *app) setProgress(s step, w progress.Write) {
 // as read, even if a page turn already cleared the top-bar notice.
 // It outlives the reader but not the session: chapter IDs belong to the account.
 type unsavedProgress struct {
-	writes  []progress.Write
-	err     error // Most recent write error.
-	sending bool  // resendProgress is reading the server's state.
+	writes        []progress.Write
+	err           error // Most recent write error.
+	sending       bool  // resendProgress is reading the server's state.
+	pendingResend bool  // resendProgress was deferred while libraryWriting was active.
+	pendingAgain  bool  // A deferred resend requested a fresh attempt (again == true).
 	// resent lists chapters already resent after another write succeeded. If that failed too, the next reconnect
 	// or an explicit retry tries again, not every page turn.
 	resent map[int]bool
@@ -326,7 +328,15 @@ func (a *app) resendProgress(again bool) {
 	if again {
 		u.resent = nil
 	}
-	if a.conn == nil || u.sending || !slices.ContainsFunc(u.writes, func(w progress.Write) bool { return !u.resent[w.Chapter] }) {
+	if a.conn == nil || !slices.ContainsFunc(u.writes, func(w progress.Write) bool { return !u.resent[w.Chapter] }) {
+		return
+	}
+	if a.libraryWriting {
+		u.pendingResend = true
+		u.pendingAgain = u.pendingAgain || again
+		return
+	}
+	if u.sending {
 		return
 	}
 	u.sending = true
@@ -354,7 +364,12 @@ func (a *app) resendProgress(again bool) {
 		}
 		return func() {
 			u.sending = false
+			if a.quitting == quitDone {
+				return
+			}
 			if a.libraryWriting {
+				u.pendingResend = true
+				u.pendingAgain = u.pendingAgain || again
 				return // An explicit mark is in flight and decides these chapters.
 			}
 			sync := a.progress()
@@ -379,8 +394,28 @@ func (a *app) resendProgress(again bool) {
 				sync.Set(w)
 			}
 			sync.Flush()
+			if a.quitting == quitFlushing && !a.quitPending() {
+				a.finishQuit()
+			}
 		}
 	})
+}
+
+func (a *app) resumeDeferredResend() {
+	u := &a.unsaved
+	if !u.pendingResend {
+		return
+	}
+	again := u.pendingAgain
+	u.pendingResend = false
+	u.pendingAgain = false
+	if a.quitting == quitDone {
+		return
+	}
+	a.resendProgress(again)
+	if a.quitting == quitFlushing && !a.quitPending() {
+		a.finishQuit()
+	}
 }
 
 type progressManga struct {

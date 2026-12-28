@@ -160,7 +160,7 @@ func (a *app) finishQuit() {
 }
 
 func (a *app) writesPending() bool {
-	return a.syncer != nil && a.syncer.Pending()
+	return a.syncer != nil && a.syncer.Pending() || a.unsaved.sending || a.unsaved.pendingResend
 }
 
 func (a *app) allowClose() bool {
