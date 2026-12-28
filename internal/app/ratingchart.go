@@ -58,9 +58,16 @@ func (a *app) ratingChart(d *detail, v trackView, muted style.Color) {
 	id, r := d.m.id, *v.bgmRecord
 	score := a.liveTrackScore(d, r)
 	accent, onAccent := coverAccent(d.m, t)
-	preview := ui.NewSignal(0)
+	hovered := ui.NewSignal(0)
+	focused := ui.NewSignal(0)
+	preview := func() int {
+		if p := hovered.Get(); p > 0 {
+			return p
+		}
+		return focused.Get()
+	}
 	shown := func() int {
-		if p := preview.Get(); p > 0 {
+		if p := preview(); p > 0 {
 			return p
 		}
 		return score()
@@ -88,14 +95,14 @@ func (a *app) ratingChart(d *detail, v trackView, muted style.Color) {
 		}
 		return max(distMinH, float32(n)/float32(peak)*chartH())
 	}
-	// tint picks a value for the column of score val: the user's score, the one under the pointer, or any other.
-	tint := func(val int, mine, hovered, other style.Color) func() style.Color {
+	// tint picks a value for the column of score val: the user's score, the hovered or focused preview, or any other.
+	tint := func(val int, mine, active, other style.Color) func() style.Color {
 		return func() style.Color {
 			switch {
 			case score() == val:
 				return mine
-			case preview.Get() == val:
-				return hovered
+			case preview() == val:
+				return active
 			}
 			return other
 		}
@@ -116,14 +123,14 @@ func (a *app) ratingChart(d *detail, v trackView, muted style.Color) {
 				)
 			})
 		})
-		row := ui.Row().Key("rating-chart").Role(ui.RoleRadioGroup).Label(m.TrackingMyScore()).Style(
+		row := ui.Row().Key("rating-chart").Role(ui.RoleRadioGroup).Label(m.TrackingMyScore()).FocusGroup(ui.Horizontal).Style(
 			// The columns touch, so the pointer never falls between two scores. Pull their half gaps past the edges.
 			style.Margin(0, -1.5), style.Align(style.Stretch),
 			style.Height(func() float32 { return chartH() + ratingNumGap + ratingNumH }),
 		)
 		row.OnHover(func(in bool) {
 			if !in {
-				preview.Set(0)
+				hovered.Set(0)
 			}
 		})
 		row.Children(func() {
@@ -131,13 +138,24 @@ func (a *app) ratingChart(d *detail, v trackView, muted style.Color) {
 				val := i + 1
 				label := strconv.Itoa(val)
 				col := ui.ButtonBase().Key("rate-"+label).Label(m.TrackingScore(label)).Role(ui.RoleRadio).
-					AccessSelected(func() bool { return score() == val }).Style(
+					Checked(live(func() bool { return score() == val })).Style(
 					style.Direction(style.Vertical), style.Grow(1), style.Basis(0), style.MinWidth(0),
 					style.Padding(0, 1.5), style.Gap(ratingNumGap), style.Align(style.Stretch), style.Justify(style.End),
 				)
 				col.OnHover(func(in bool) {
 					if in {
-						preview.Set(val)
+						hovered.Set(val)
+					}
+				})
+				col.OnPointerMove(func(_, _ float32) {
+					hovered.Set(val)
+				})
+				col.OnFocus(func(in bool) {
+					if in && col.FocusVisible() {
+						hovered.Set(0)
+						focused.Set(val)
+					} else if focused.Peek() == val {
+						focused.Set(0)
 					}
 				})
 				col.Children(func() {
