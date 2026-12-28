@@ -26,15 +26,20 @@ type stepperOpts struct {
 // stepper adjusts a small whole number within a short range. Use a number input for wide ranges and values with units.
 func stepper(o stepperOpts) {
 	c := ui.Current()
+	tk := kitTokens()
 	off := func() bool { return o.off != nil && o.off() }
 	row := ui.Row().Key(o.key).Role(ui.RoleGroup)
 	if o.label != nil {
 		row.Label(o.label)
 	}
 	row.Style(
-		style.Height(32), style.Padding(2), style.Radius(16), style.Gap(2), style.Align(style.Center), style.NoShrink(true),
+		style.MinHeight(32), style.Padding(2), style.Radius(radiusPill), style.Gap(2), style.Align(style.Center), style.NoShrink(true),
 		style.Background(func() style.Color { return fillColor(c.Theme()) }),
-	).Children(func() {
+	)
+	if tk.HighContrast {
+		row.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+	}
+	row.Children(func() {
 		button := func(key string, label func() string, glyph string, delta int, can func() bool) {
 			ui.ButtonBase().Key(o.key+key).Label(label).Disabled(func() bool { return off() || !can() }).Style(
 				style.Width(28), style.Height(28), style.Radius(14),
@@ -48,7 +53,7 @@ func stepper(o stepperOpts) {
 		button("-dec", o.dec, "−", -1, func() bool { return o.value() > o.min })
 		ui.DynamicOn(o.value, func(n int) {
 			rollingText(o.roll, strconv.Itoa(n), style.Of(style.FontSize(fontBody), style.FontWeight(700)), rollOpts{Centered: true, Fixed: true}).
-				Style(style.Width(24), style.TextAlign(style.Center), style.Opacity(func() float32 {
+				Style(style.MinWidth(24), style.Padding(0, 4), style.TextAlign(style.Center), style.Opacity(func() float32 {
 					if off() {
 						return 0.4
 					}
@@ -121,7 +126,7 @@ func (a *app) settingStepper(key, label, hint string, o settingStepOpts) {
 			}
 		})
 		if !d.sending {
-			if o.off() {
+			if o.off != nil && o.off() {
 				d.dirty = false // The server state became unknown; show what was last read.
 				return
 			}
@@ -134,13 +139,17 @@ func (a *app) settingStepper(key, label, hint string, o settingStepOpts) {
 		}
 		d.cancel = c.After(stepSaveDelay, flush)
 	}
-	settingRowWith(label, hint, settingOpts{}, func() {
+	var off func() bool
+	if o.off != nil {
+		off = live(o.off)
+	}
+	settingRowWith(label, hint, settingOpts{off: off}, func() {
 		stepper(stepperOpts{
 			key: "step-" + key, min: o.min, max: o.max, roll: &d.roll,
 			label: live(func() string { return m.SettingsPickerAria(label, strconv.Itoa(shown())) }),
 			dec:   func() string { return m.SettingsStepDown(label) },
 			inc:   func() string { return m.SettingsStepUp(label) },
-			value: live(shown), off: live(o.off),
+			value: live(shown), off: off,
 			step: func(delta int) {
 				d.want, d.dirty = min(max(shown()+delta, o.min), o.max), true
 				arm()
