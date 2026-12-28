@@ -1,0 +1,233 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"testing"
+
+	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/shiki/shikitest"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+)
+
+// pick opens the dropdown of a settings row and takes one of its choices.
+func (h *harness) pick(row, from, to string) {
+	h.t.Helper()
+	h.click(zh.SettingsPickerAria(row, from))
+	h.settle()
+	h.click(to)
+	h.settle()
+}
+
+func TestDownloadScopePage(t *testing.T) {
+	w := manageShelves(t)
+	admin := w.s.Admin()
+	if _, err := admin.CreateShelf(t.Context(), api.SaveShelf{Name: "已经下载", Match: "all", Position: 6,
+		Rules: []api.ShelfRule{{Field: "downloaded", Op: "gte", Number: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	openSettingsTab(w.harness, "downloads")
+	link := func() string {
+		n, _ := w.tt.AccessNamed(zh.SettingsDownloadScope())
+		return n.Value
+	}
+	// Shiki leaves discarded titles out from the start.
+	w.until("the scope", func() bool { return link() == zh.SettingsDownloadScopeExcept() })
+	w.click(zh.SettingsDownloadScope())
+	w.until("the shelves", func() bool {
+		return w.a.settingsPage == pageDownloadScope && w.tt.HasText("周更") && w.tt.HasText(zh.SettingsDownloadScopeSmart()) &&
+			len(w.a.smartShelves.views) == 3
+	})
+	w.settle()
+
+	saved := func(what string) {
+		t.Helper()
+		w.until(what, func() bool { return w.a.dlPolicy.status == dlPolicyReady && w.a.inflight.Load() == 0 })
+		w.settle()
+	}
+	unset, include, exclude := zh.SettingsDownloadScopeUnset(), zh.SettingsDownloadScopeInclude(), zh.SettingsDownloadScopeExclude()
+	w.pick("短篇", unset, exclude)
+	saved("the excluded shelf")
+	w.pick("周更", unset, include)
+	saved("the included shelf")
+	w.pick(zh.SettingsDownloadScopeUnshelved(), unset, exclude)
+	saved("titles without a shelf")
+
+	// A shelf that depends on downloads cannot decide what to download.
+	w.click(zh.SettingsPickerAria(zh.SettingsDownloadScopeSmart(), zh.SettingsDownloadScopeSmartNone()))
+	w.settle()
+	if w.tt.HasText("已经下载") || !w.tt.HasText("快追平") {
+		t.Fatalf("smart shelves on offer: %q", w.tt.Texts())
+	}
+	w.click("快追平")
+	saved("the smart shelf")
+
+	cats, err := admin.Categories(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, c := range cats {
+		got[c.Name] = c.IncludeInDownload
+	}
+	st := shikiSettings(t, admin)
+	if got["周更"] != "include" || got["短篇"] != "exclude" || st.DownloadDefaultCategory != "exclude" || st.AutoDownloadShelfID != w.shelf("快追平").key.id {
+		t.Fatalf("server holds %v, default %q, shelf %d", got, st.DownloadDefaultCategory, st.AutoDownloadShelfID)
+	}
+
+	// Another client removes the chosen shelf: say that it has no effect.
+	id := w.shelf("快追平").key.id
+	if err := admin.DeleteShelf(t.Context(), id, w.a.smartShelves.byID[id].Revision); err != nil {
+		t.Fatal(err)
+	}
+	w.until("the notice", func() bool { return w.tt.HasText(zh.SettingsDownloadScopeSmartBlocked()) })
+	act(func() { w.a.settingsBackStep() })()
+	w.settle()
+	if w.a.settingsPage != "" || link() != zh.SettingsDownloadScopeChosen() {
+		t.Fatalf("back on page %q with scope %q", w.a.settingsPage, link())
+	}
+}
+
+func TestDownloadScopeSummary(t *testing.T) {
+	for _, tc := range []struct {
+		scope backend.DownloadScope
+		want  string
+	}{
+		{backend.DownloadScope{DefaultCategory: backend.InclusionUnset, Categories: map[int]backend.Inclusion{1: backend.InclusionUnset}}, zh.SettingsDownloadScopeAll()},
+		{backend.DownloadScope{Categories: map[int]backend.Inclusion{1: backend.InclusionExclude}}, zh.SettingsDownloadScopeExcept()},
+		{backend.DownloadScope{DefaultCategory: backend.InclusionExclude}, zh.SettingsDownloadScopeExcept()},
+		{backend.DownloadScope{Categories: map[int]backend.Inclusion{1: backend.InclusionExclude, 2: backend.InclusionInclude}}, zh.SettingsDownloadScopeChosen()},
+		{backend.DownloadScope{ShelfID: 4}, zh.SettingsDownloadScopeChosen()},
+		{backend.DownloadScope{Favorites: true}, zh.SettingsDownloadScopeChosen()},
+	} {
+		if got := downloadScopeSummary(zh, tc.scope); got != tc.want {
+			t.Errorf("%+v: %q, want %q", tc.scope, got, tc.want)
+		}
+	}
+}
+
+func TestDownloadScopeFailureOffersReread(t *testing.T) {
+	w := manageShelves(t)
+	openSettingsTab(w.harness, "downloads")
+	act(func() { w.a.openSettingsPage(pageDownloadScope) })()
+	w.until("the scope", func() bool {
+		return w.a.dlPolicy != nil && w.a.dlPolicy.status == dlPolicyReady && w.tt.HasText("周更")
+	})
+	act(func() { w.a.dlPolicy.status, w.a.dlPolicy.err = dlPolicyFailed, backend.ErrServerBusy })()
+	w.settle()
+	if !w.tt.HasText(settingsErrorMessage(zh, backend.ErrServerBusy)) || !w.tt.HasText("周更") {
+		t.Fatalf("a failure must keep the rows and explain itself: %q", w.tt.Texts())
+	}
+	w.click(zh.CommonRetry())
+	w.until("the scope again", func() bool { return w.a.dlPolicy.status == dlPolicyReady && w.a.dlPolicy.err == nil })
+}
+
+// The count outlives the session and drives the window: with 3 ahead, chapter
+// 10 asks for 11 to 13 and chapter 11 for 12 to 14, of which only 14 is new.
+func TestDownloadAheadFollowsSavedCount(t *testing.T) {
+	conn := &fakeDownloadPolicyConn{}
+	e := newPolicyTestEnv(t, conn)
+	e.a.cfg.DownloadAhead = 3
+	e.a.startReadAhead()
+	r := e.newSingleReader(1, []int{10, 11, 12, 13, 14, 15}, 0)
+	for i, want := range []aheadCall{{10, []int{11, 12, 13}}, {11, []int{12, 13, 14}}} {
+		r.cur = step{d: r.d, id: want.anchor}
+		e.a.scheduleReadAhead()
+		e.fireLatestTimer()
+		e.waitUntil("window", func() bool { return e.a.dlPolicy.readAhead.status == raActive && len(conn.getAheadCalls()) == i+1 })
+		if got := conn.getAheadCalls()[i]; got.anchor != want.anchor || !slices.Equal(got.chapters, want.chapters) {
+			t.Fatalf("window %d = %+v, want %+v", i, got, want)
+		}
+	}
+}
+
+func TestDownloadAheadOffByDefault(t *testing.T) {
+	conn := &fakeDownloadPolicyConn{}
+	e := newPolicyTestEnv(t, conn)
+	e.a.startReadAhead()
+	e.newSingleReader(1, []int{10, 11}, 0)
+	e.a.scheduleReadAhead()
+	e.drain()
+	if n := len(conn.getAheadCalls()); n != 0 || len(e.timers) != 0 {
+		t.Fatalf("sent %d windows, armed %d timers", n, len(e.timers))
+	}
+}
+
+// Turning it off after a restart releases the window an earlier run left on
+// the server, which this session has not seen.
+func TestDownloadAheadOffReleasesEarlierWindow(t *testing.T) {
+	conn := &fakeDownloadPolicyConn{}
+	e := newPolicyTestEnv(t, conn)
+	e.a.cfg.DownloadAhead = 1
+	e.a.startReadAhead()
+	e.a.setDownloadAhead(0)
+	e.waitUntil("release", func() bool { return len(conn.getAheadCalls()) == 1 && !e.a.dlPolicy.readAhead.inflight })
+	if got := conn.getAheadCalls()[0]; got.anchor != 0 || len(got.chapters) != 0 {
+		t.Fatalf("release sent %+v", got)
+	}
+	e.a.setDownloadAhead(0)
+	e.drain()
+	if n := len(conn.getAheadCalls()); n != 1 {
+		t.Fatalf("sent %d releases", n)
+	}
+}
+
+func TestAutomaticDownloadAndSmartUpdateSettings(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(float32(testerW), float32(2400))
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("live updates connected", func() bool { return h.a.live })
+
+	openSettingsTab(h, "downloads")
+	h.until("read-ahead", func() bool { return h.tt.HasText(zh.SettingsDownloadAhead()) })
+	for range 3 {
+		h.click(zh.SettingsStepUp(zh.SettingsDownloadAhead()))
+	}
+	h.settle()
+	if n := loadConfig(filepath.Dir(h.a.cfg.path)).downloadAhead(); n != 3 || h.a.dlPolicy.readAhead.count != 3 {
+		t.Fatalf("saved %s ahead, session uses %d", strconv.Itoa(n), h.a.dlPolicy.readAhead.count)
+	}
+
+	openSettingsTab(h, "library")
+	h.until("smart updates", func() bool { return h.tt.HasText(zh.SettingsSmartUpdates()) })
+	h.clickSettingControl(zh.SettingsSmartUpdates())
+	h.until("saved on the server", func() bool { return shikiSettings(t, admin).SmartUpdates && !h.a.smartUpdatesSaving() })
+	off := false
+	if _, err := admin.UpdateSettings(context.Background(), api.UserSettingsPatch{SmartUpdates: &off}); err != nil {
+		t.Fatal(err)
+	}
+	h.until("a change on another device", func() bool { return h.a.updateForecasts.smart.value == smartUpdatesDisabled })
+
+	act(func() { h.a.updateForecasts.smart.saveErr = errors.New("busy") })()
+	h.settle()
+	h.click(zh.CommonRetry())
+	h.until("reread", func() bool {
+		return h.a.updateForecasts.smart.saveErr == nil && h.a.updateForecasts.smart.status == forecastsReady
+	})
+}
+
+// Suwayomi has neither: its settings must not offer them.
+func TestAutomaticDownloadSettingsNeedServerSupport(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(float32(testerW), float32(2400))
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
+	for _, tab := range []string{"downloads", "library"} {
+		openSettingsTab(h, tab)
+		h.settle()
+		for _, text := range []string{zh.SettingsDownloadAhead(), zh.SettingsDownloadScope(), zh.SettingsSmartUpdates()} {
+			if h.tt.HasText(text) {
+				t.Errorf("%s shows %q", tab, text)
+			}
+		}
+	}
+}

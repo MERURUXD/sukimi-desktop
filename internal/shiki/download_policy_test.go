@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/shiki"
 	"github.com/MERURUXD/shiki/api"
@@ -717,5 +718,71 @@ func TestDownloadPolicyCancelMalformedAndSignOut(t *testing.T) {
 		if err := <-ch; !errors.Is(err, backend.ErrNoToken) {
 			t.Fatalf("%s across SignOut err = %v, want ErrNoToken", tc.name, err)
 		}
+	}
+}
+
+// Chapters the user picks outlive delete-after-read, whichever way they were
+// queued. Retrying a failed automatic download does not turn it into a pick.
+func TestPickedDownloadsAreKeptAfterReading(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, downloadPolicyBackup())
+	se := login(t, s, &backend.MemoryTokens{}, nil)
+	if err := admin.SetDownloadsPaused(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	if _, err := admin.UpdateSettings(ctx, api.UserSettingsPatch{DeleteAfterRead: &on}); err != nil {
+		t.Fatal(err)
+	}
+	lib, err := se.Library(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manga := byTitle(t, lib, "潮汐港")
+	detail, err := se.MangaDetail(ctx, manga.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	picked, automatic, unread := detail.Chapters[0].ID, detail.Chapters[1].ID, detail.Chapters[2].ID
+	if err := se.EnqueueDownloads(ctx, []int{picked}); err != nil {
+		t.Fatal(err)
+	}
+	// Queued the way the server queues new chapters.
+	if _, err := admin.EnqueueDownloads(ctx, int64(automatic)); err != nil {
+		t.Fatal(err)
+	}
+	if err := se.RetryDownloads(ctx, []int{automatic}); err != nil {
+		t.Fatal(err)
+	}
+	read := func(chapters ...int) {
+		t.Helper()
+		for _, id := range chapters {
+			if _, err := se.SaveProgress(ctx, backend.Progress{Chapter: id, Page: 1, Read: true, At: time.Now().Unix()}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	queued := func() (out []int) {
+		t.Helper()
+		q, err := se.DownloadQueue(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range q.Items {
+			out = append(out, d.Chapter)
+		}
+		return out
+	}
+	read(picked, automatic)
+	if got := queued(); !slices.Equal(got, []int{picked}) {
+		t.Fatalf("queue after reading = %v, want only the picked chapter %d", got, picked)
+	}
+	if n, err := se.EnqueueUnread(ctx, []int{manga.ID}); err != nil || n != 1 {
+		t.Fatalf("EnqueueUnread = %d, %v", n, err)
+	}
+	read(unread)
+	if got := queued(); !slices.Equal(got, []int{picked, unread}) {
+		t.Fatalf("queue after reading = %v, want %v", got, []int{picked, unread})
 	}
 }

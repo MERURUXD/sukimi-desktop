@@ -145,7 +145,7 @@ func TestSettingsStateShots(t *testing.T) {
 	h.tt.SetLocale("zh-Hans")
 	h.tt.Resize(float32(1100), float32(2400))
 
-	for _, page := range []string{pageReaderKeys, pageNSFWMarks, pageShelves, pageOfflineStorage, pageBookmarkStorage} {
+	for _, page := range []string{pageReaderKeys, pageNSFWMarks, pageShelves, pageDownloadScope, pageOfflineStorage, pageBookmarkStorage} {
 		openSettingsTab(h, settingsPages[page].tab)
 		act(func() { h.a.openSettingsPage(page) })()
 		settingsShot(t, h, dir, "page-"+page)

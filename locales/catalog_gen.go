@@ -18995,6 +18995,210 @@ func (msgs Messages) SettingsDeleteAfterReadHint() string {
 	return Catalog.Format(msgs.locale, "settingsDeleteAfterReadHint", nil)
 }
 
+// SettingsDeleteAfterReadKeptHint says "…"
+// in the language the app shows.
+func SettingsDeleteAfterReadKeptHint() string {
+	return Catalog.Say("settingsDeleteAfterReadKeptHint", nil)
+}
+
+// SettingsDeleteAfterReadKeptHint says "…"
+// in the language of msgs.
+func (msgs Messages) SettingsDeleteAfterReadKeptHint() string {
+	return Catalog.Format(msgs.locale, "settingsDeleteAfterReadKeptHint", nil)
+}
+
+// SettingsDownloadAhead says "阅读时提前下载"
+// in the language the app shows.
+func SettingsDownloadAhead() string {
+	return Catalog.Say("settingsDownloadAhead", nil)
+}
+
+// SettingsDownloadAhead says "阅读时提前下载"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadAhead() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadAhead", nil)
+}
+
+// SettingsDownloadAheadHint says "读到一话时，让服务端先下载后面几话。0 表示关闭，仅这台设备生效"
+// in the language the app shows.
+func SettingsDownloadAheadHint() string {
+	return Catalog.Say("settingsDownloadAheadHint", nil)
+}
+
+// SettingsDownloadAheadHint says "读到一话时，让服务端先下载后面几话。0 表示关闭，仅这台设备生效"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadAheadHint() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadAheadHint", nil)
+}
+
+// SettingsDownloadScope says "下载范围"
+// in the language the app shows.
+func SettingsDownloadScope() string {
+	return Catalog.Say("settingsDownloadScope", nil)
+}
+
+// SettingsDownloadScope says "下载范围"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadScope() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadScope", nil)
+}
+
+// SettingsDownloadScopeAll says "全部作品"
+// in the language the app shows.
+func SettingsDownloadScopeAll() string {
+	return Catalog.Say("settingsDownloadScopeAll", nil)
+}
+
+// SettingsDownloadScopeAll says "全部作品"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadScopeAll() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadScopeAll", nil)
+}
+
+// SettingsDownloadScopeChosen says "仅选定的书架"
+// in the language the app shows.
+func SettingsDownloadScopeChosen() string {
+	return Catalog.Say("settingsDownloadScopeChosen", nil)
+}
+
+// SettingsDownloadScopeChosen says "仅选定的书架"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadScopeChosen() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadScopeChosen", nil)
+}
+
+// SettingsDownloadScopeExcept says "排除部分书架"
+// in the language the app shows.
+func SettingsDownloadScopeExcept() string {
+	return Catalog.Say("settingsDownloadScopeExcept", nil)
+}
+
+// SettingsDownloadScopeExcept says "排除部分书架"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadScopeExcept() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadScopeExcept", nil)
+}
+
+// SettingsDownloadScopeNote says "…"
+// in the language the app shows.
+func SettingsDownloadScopeNote() string {
+	return Catalog.Say("settingsDownloadScopeNote", nil)
+}
+
+// SettingsDownloadScopeNote says "…"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadScopeNote() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadScopeNote", nil)
+}
+
+// SettingsDownloadScopeUnshelved says "未放进书架的作品"
+// in the language the app shows.
+func SettingsDownloadScopeUnshelved() string {
+	return Catalog.Say("settingsDownloadScopeUnshelved", nil)
+}
+
+// SettingsDownloadScopeUnshelved says "未放进书架的作品"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadScopeUnshelved() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadScopeUnshelved", nil)
+}
+
+// SettingsDownloadScopeUnset says "默认"
+// in the language the app shows.
+func SettingsDownloadScopeUnset() string {
+	return Catalog.Say("settingsDownloadScopeUnset", nil)
+}
+
+// SettingsDownloadScopeUnset says "默认"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadScopeUnset() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadScopeUnset", nil)
+}
+
+// SettingsDownloadScopeInclude says "下载"
+// in the language the app shows.
+func SettingsDownloadScopeInclude() string {
+	return Catalog.Say("settingsDownloadScopeInclude", nil)
+}
+
+// SettingsDownloadScopeInclude says "下载"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadScopeInclude() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadScopeInclude", nil)
+}
+
+// SettingsDownloadScopeExclude says "不下载"
+// in the language the app shows.
+func SettingsDownloadScopeExclude() string {
+	return Catalog.Say("settingsDownloadScopeExclude", nil)
+}
+
+// SettingsDownloadScopeExclude says "不下载"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadScopeExclude() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadScopeExclude", nil)
+}
+
+// SettingsDownloadScopeSmart says "按智能书架下载"
+// in the language the app shows.
+func SettingsDownloadScopeSmart() string {
+	return Catalog.Say("settingsDownloadScopeSmart", nil)
+}
+
+// SettingsDownloadScopeSmart says "按智能书架下载"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadScopeSmart() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadScopeSmart", nil)
+}
+
+// SettingsDownloadScopeSmartNone says "不使用"
+// in the language the app shows.
+func SettingsDownloadScopeSmartNone() string {
+	return Catalog.Say("settingsDownloadScopeSmartNone", nil)
+}
+
+// SettingsDownloadScopeSmartNone says "不使用"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadScopeSmartNone() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadScopeSmartNone", nil)
+}
+
+// SettingsDownloadScopeSmartBlocked says "这个书架的条件不能用于自动下载，目前不起作用，请换一个"
+// in the language the app shows.
+func SettingsDownloadScopeSmartBlocked() string {
+	return Catalog.Say("settingsDownloadScopeSmartBlocked", nil)
+}
+
+// SettingsDownloadScopeSmartBlocked says "这个书架的条件不能用于自动下载，目前不起作用，请换一个"
+// in the language of msgs.
+func (msgs Messages) SettingsDownloadScopeSmartBlocked() string {
+	return Catalog.Format(msgs.locale, "settingsDownloadScopeSmartBlocked", nil)
+}
+
+// SettingsSmartUpdates says "智能更新"
+// in the language the app shows.
+func SettingsSmartUpdates() string {
+	return Catalog.Say("settingsSmartUpdates", nil)
+}
+
+// SettingsSmartUpdates says "智能更新"
+// in the language of msgs.
+func (msgs Messages) SettingsSmartUpdates() string {
+	return Catalog.Format(msgs.locale, "settingsSmartUpdates", nil)
+}
+
+// SettingsSmartUpdatesHint says "…"
+// in the language the app shows.
+func SettingsSmartUpdatesHint() string {
+	return Catalog.Say("settingsSmartUpdatesHint", nil)
+}
+
+// SettingsSmartUpdatesHint says "…"
+// in the language of msgs.
+func (msgs Messages) SettingsSmartUpdatesHint() string {
+	return Catalog.Format(msgs.locale, "settingsSmartUpdatesHint", nil)
+}
+
 // SettingsAutoNext says "读完自动进下一话"
 // in the language the app shows.
 func SettingsAutoNext() string {

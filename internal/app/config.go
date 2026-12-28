@@ -32,6 +32,7 @@ type config struct {
 	ReaderBg            string `json:"readerBg,omitempty"`
 	ReaderTap           string `json:"readerTap,omitempty"`
 	ReaderPreload       int    `json:"readerPreload,omitempty"`
+	DownloadAhead       int    `json:"downloadAhead,omitempty"`  // Chapters the server downloads ahead of the one being read.
 	ReaderAutoNext      string `json:"readerAutoNext,omitempty"` // "off" disables automatic chapter advance.
 	ReaderAwake         string `json:"readerAwake,omitempty"`    // "off" disables keeping the display awake.
 	ReaderDouble        bool   `json:"readerDouble,omitempty"`   // Show facing pages side by side in paged mode.

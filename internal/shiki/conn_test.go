@@ -85,6 +85,7 @@ func TestDownloadQueueAndCommands(t *testing.T) {
 		"PUT /api/v1/downloader":        func(b string) any { paused = strings.Contains(b, "true"); return api.Downloader{Paused: paused} },
 		"POST /api/v1/manga/summaries":  answer([]api.MangaSummary{{Manga: api.Manga{ID: 41, Title: "雾港", Cover: "/api/v1/manga/41/cover?v=2"}}}),
 		"GET /api/v1/sources":           answer([]api.Source{}),
+		"GET /api/v1/info":              answer(api.ServerInfo{Name: "shiki"}), // Before retention.
 		"POST /api/v1/downloads":        answer(api.DownloadEnqueued{Queued: 1}),
 		"POST /api/v1/downloads/cancel": answer(nil),
 		"POST /api/v1/downloads/move":   answer(nil),
@@ -183,6 +184,7 @@ func TestEnqueueUnreadOldestFirst(t *testing.T) {
 			ch(4, 1, false, false, false), ch(3, 1, false, true, false), ch(2, 1, false, false, true), ch(1, 1, false, false, false),
 			ch(9, 2, false, false, false), ch(8, 2, true, false, false),
 		}),
+		"GET /api/v1/info":       answer(api.ServerInfo{Name: "shiki"}),
 		"POST /api/v1/downloads": answer(api.DownloadEnqueued{Queued: 2}),
 	})
 	n, err := se.EnqueueUnread(ctx, []int{2, 1})

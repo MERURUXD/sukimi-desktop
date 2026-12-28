@@ -165,12 +165,32 @@ func batches(ctx context.Context, s *Session, ids []int, fn func(*client.Client,
 	return nil
 }
 
+// EnqueueDownloads queues chapters the user picked. Where the server supports
+// it, they are kept from delete-after-read, unlike automatic downloads.
 func (s *Session) EnqueueDownloads(ctx context.Context, chapters []int) error {
 	_, err := s.enqueue(ctx, chapters)
 	return err
 }
 
 func (s *Session) enqueue(ctx context.Context, chapters []int) (int, error) {
+	kept, err := s.DownloadPolicySupported(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if kept {
+		return s.KeepDownloads(ctx, chapters)
+	}
+	return s.enqueueOrdinary(ctx, chapters)
+}
+
+// RetryDownloads requeues failed downloads at the end. The server keeps each
+// one as protected or as disposable as it was, which removing it first would lose.
+func (s *Session) RetryDownloads(ctx context.Context, chapters []int) error {
+	_, err := s.enqueueOrdinary(ctx, chapters)
+	return err
+}
+
+func (s *Session) enqueueOrdinary(ctx context.Context, chapters []int) (int, error) {
 	queued := 0
 	err := batches(ctx, s, chapters, func(c *client.Client, ids []int64) error {
 		n, err := c.EnqueueDownloads(ctx, ids...)

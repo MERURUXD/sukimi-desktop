@@ -111,7 +111,9 @@ func (a *app) saveAccountSettings(group settingsGroup, p backend.SettingsPatch) 
 func (a *app) accountSection(s *accountSettings, group settingsGroup, body func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	settingsBusySection(settingsGroupTitle(m, group), "", live(func() bool { return s.saving == group || (s.loading && s.failed == group) }), func() {
+	settingsBusySection(settingsGroupTitle(m, group), "", live(func() bool {
+		return s.saving == group || s.loading && s.failed == group || group == settingsGroupCheck && a.smartUpdatesSaving()
+	}), func() {
 		switch {
 		case !s.loaded && s.err != nil:
 			settingsProblem(settingsErrorMessage(m, s.err), a.loadAccountSettings)
@@ -146,6 +148,7 @@ func (a *app) accountUpdateSettings() {
 		return
 	}
 	m := locales.In(c.Locale())
+	a.openSmartUpdates()
 	type accKey struct {
 		loaded    bool
 		hasErr    bool
@@ -165,6 +168,7 @@ func (a *app) accountUpdateSettings() {
 			sw("settings-skip-unread-update", m.SettingsSkipUnread(), func() bool { return s.v.UpdateSkipUnread }, func(p *backend.SettingsPatch, b *bool) { p.UpdateSkipUnread = b })
 			sw("settings-skip-not-started", m.SettingsSkipNotStarted(), func() bool { return s.v.UpdateSkipUnstarted }, func(p *backend.SettingsPatch, b *bool) { p.UpdateSkipUnstarted = b })
 			sw("settings-skip-completed", m.SettingsSkipCompleted(), func() bool { return s.v.UpdateSkipCompleted }, func(p *backend.SettingsPatch, b *bool) { p.UpdateSkipCompleted = b })
+			a.smartUpdatesRow(m)
 		})
 	})
 }
@@ -177,7 +181,9 @@ func (a *app) accountDownloadSettings() {
 		return
 	}
 	m := locales.In(c.Locale())
+	a.openDownloadPolicy()
 	type accDLKey struct {
+		policy    bool
 		loaded    bool
 		hasErr    bool
 		reloading bool
@@ -190,6 +196,7 @@ func (a *app) accountDownloadSettings() {
 	}
 	ui.DynamicOn(live(func() accDLKey {
 		return accDLKey{
+			policy:    a.downloadPolicyShown(),
 			loaded:    s.loaded,
 			hasErr:    s.err != nil,
 			reloading: s.reloading(),
@@ -200,13 +207,17 @@ func (a *app) accountDownloadSettings() {
 			skipUnr:   s.v.AutoDownloadSkipUnread,
 			skipReup:  s.v.AutoDownloadIgnoreReuploads,
 		}
-	}), func(_ accDLKey) {
+	}), func(k accDLKey) {
+		deleteHint := m.SettingsDeleteAfterReadHint()
+		if k.policy {
+			deleteHint = m.SettingsDeleteAfterReadKeptHint()
+		}
 		busy := live(func() bool { return s.saving != "" || s.reloading() || s.err != nil })
 		v := s.v
 		group := settingsGroupServerDownloads
 		a.accountSection(s, group, func() {
 			settingsLink("settings-view-download-queue", m.SettingsViewDownloadQueue(), "", "", func() { a.goTo(sectionDownload) })
-			settingSwitchKey("settings-delete-after-read", m.SettingsDeleteAfterRead(), m.SettingsDeleteAfterReadHint(),
+			settingSwitchKey("settings-delete-after-read", m.SettingsDeleteAfterRead(), deleteHint,
 				live(func() bool { return s.v.DeleteAfterRead }), busy, func(on bool) {
 					a.saveAccountSettings(group, backend.SettingsPatch{DeleteAfterRead: &on})
 				})
@@ -247,6 +258,9 @@ func (a *app) accountDownloadSettings() {
 						a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownloadIgnoreReuploads: &on})
 					})
 			})
+			if k.policy {
+				a.downloadPolicyRows(m)
+			}
 		})
 	})
 }
