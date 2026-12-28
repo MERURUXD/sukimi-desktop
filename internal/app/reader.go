@@ -193,19 +193,22 @@ type reader struct {
 	endAsked map[*detail]uint64
 
 	// cur is the chapter receiving progress; a nil detail means tracking has not started. readprogress uses openedPage, openedHalf, turned, and back to interpret navigation.
-	cur         step
-	curTotal    int
-	openedPage  int
-	openedHalf  int
-	turned      bool
-	back        bool
-	landingOnly bool // Read-only landing page (e.g. timeline jump); skip progress writes until the user turns a page or switches chapters.
-	tracked     spot
-	tapX, tapY  float32 // Strip pointer-down position; only a nearby release counts as a tap.
-	tapDown     bool
-	reloading   bool
-	savingPages bool
-	reloads     int
+	cur          step
+	curTotal     int
+	openedPage   int
+	openedHalf   int
+	turned       bool
+	back         bool
+	landingOnly  bool // Read-only landing page (e.g. timeline jump); skip progress writes until the user turns a page or switches chapters.
+	tracked      spot
+	tapX, tapY   float32 // Strip pointer-down position; only a nearby release counts as a tap.
+	tapDown      bool
+	reloading    bool
+	reloadCancel context.CancelFunc
+	reloadStep   step
+	reloadSeq    uint64
+	savingPages  bool
+	reloads      int
 
 	preload     int
 	look        pageLook // Current page processing settings.
@@ -1009,12 +1012,23 @@ func (r *reader) stopLoads() {
 	}
 }
 
+func (r *reader) cancelStaleReload() {
+	if r.reloadCancel == nil || slices.Contains(r.path, r.reloadStep) {
+		return
+	}
+	r.reloadCancel()
+	r.reloadCancel = nil
+	r.reloadStep = step{}
+	r.reloading = false
+}
+
 // cancelStaleLoads stops requests for removed pages, superseded reloads, or
 // pages outside the retention window, and resets loading state for remaining
 // pages so they can reload if visited again. Their results would be discarded
 // anyway, but without cancellation they could continue using resources outside
 // loadLimit and starve prefetch for the current window.
 func (r *reader) cancelStaleLoads() {
+	r.cancelStaleReload()
 	if len(r.loads) == 0 {
 		return
 	}

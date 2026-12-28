@@ -226,10 +226,24 @@ func (c *imageCache) trim(root string, kind diskcache.Kind, limit int64) {
 }
 
 // forget invalidates earlier cache writes and drops the first n cached pages of the chapter being reloaded.
-func (c *pageCache) forget(disk *diskcache.Cache, manga, chapter, n int) {
+func (c *pageCache) forget(ctx context.Context, disk *diskcache.Cache, manga, chapter, n int) {
+	if disk == nil || ctx != nil && ctx.Err() != nil {
+		return
+	}
+	c.startWork()
+	defer c.finishWork()
 	c.epoch.Add(1)
 	for num := range n {
-		c.drop(disk, pageCacheKey(manga, chapter, num))
+		if ctx != nil && ctx.Err() != nil {
+			return
+		}
+		c.mu.Lock()
+		if ctx != nil && ctx.Err() != nil {
+			c.mu.Unlock()
+			return
+		}
+		disk.Drop(pageCacheKey(manga, chapter, num))
+		c.mu.Unlock()
 	}
 }
 

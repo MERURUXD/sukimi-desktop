@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
@@ -165,18 +167,37 @@ func (a *app) reloadChapter() {
 	}
 	s := r.here()
 	r.reloading, r.notice = true, ""
-	load, ctx := a.pageLoader(), a.sessionCtx
-	disk, manga, total := a.pageDisk(), s.d.m.id, r.pages[r.index].total
+	r.reloadSeq++
+	seq := r.reloadSeq
+	ctx, cancel := context.WithCancel(a.readerCtx(r))
+	r.reloadCancel, r.reloadStep = cancel, s
+	load := a.pageLoader()
+	var disk *diskcache.Cache
+	if !r.pages[r.index].local {
+		disk = a.pageDisk()
+	}
+	manga, total := s.d.m.id, r.pages[r.index].total
+	a.pageWork.Add(1)
 	a.later(func() func() {
+		defer a.pageWork.Done()
 		list, err := load(ctx, s.id)
-		if err == nil {
-			a.pageCache.forget(disk, manga, s.id, max(total, len(list.paths)))
+		if err == nil && ctx.Err() == nil && !list.local {
+			a.pageCache.forget(ctx, disk, manga, s.id, max(total, len(list.paths)))
 		}
 		return func() {
+			canceled := ctx.Err() != nil
+			cancel()
 			if a.reader != r {
 				return
 			}
-			r.reloading = false
+			if r.reloadSeq == seq {
+				r.reloading = false
+				r.reloadCancel = nil
+				r.reloadStep = step{}
+			}
+			if canceled {
+				return
+			}
 			if err != nil {
 				r.notice = a.messages().ReaderReloadFailed(errorDetail(a.messages(), err))
 				return
@@ -194,6 +215,7 @@ func (a *app) reloadChapter() {
 			}
 			r.pages = slices.Replace(r.pages, lo, lo+n, add...)
 			r.dropChapterSeams(s.id)
+			r.preview.dropChapter(s.id)
 			if cur.step == at {
 				r.index = lo + min(cur.num, len(add)-1)
 				a.show(r.index)

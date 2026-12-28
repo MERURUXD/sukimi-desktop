@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
-	"github.com/egoist/mygo/ui"
-
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/egoist/mygo/ui"
 )
 
 type pageHits struct {
@@ -233,7 +233,7 @@ func TestStaleDownloadIsNotCached(t *testing.T) {
 	root := t.TempDir()
 	disk := diskcache.Open(root, diskcache.Pages, backend.SuwayomiAt("http://a.test"))
 	before := c.epoch.Load()
-	c.forget(disk, 1, 2, 3)
+	c.forget(context.Background(), disk, 1, 2, 3)
 	c.put(context.Background(), root, disk, "k", "1", []byte("旧图"), before)
 	if _, ok := c.get(disk, "k", "1"); ok {
 		t.Fatal("Download started before reload wrote to the cache")
@@ -577,5 +577,291 @@ func TestStopAppDrainsCoverAndMeasureCacheWork(t *testing.T) {
 	case <-stopDone:
 	case <-time.After(5 * time.Second):
 		t.Fatal("stopApp did not finish after releasing pageCache and cover locks")
+	}
+}
+
+type cancelWatchConn struct {
+	backend.Conn
+	mu       sync.Mutex
+	targetCh int
+	armed    bool
+	started  chan struct{}
+	canceled chan struct{}
+	release  chan struct{}
+}
+
+func (g *cancelWatchConn) arm(ch int) (started, canceled, release chan struct{}) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	started = make(chan struct{})
+	canceled = make(chan struct{})
+	release = make(chan struct{})
+	g.targetCh = ch
+	g.armed = true
+	g.started = started
+	g.canceled = canceled
+	g.release = release
+	return started, canceled, release
+}
+
+func (g *cancelWatchConn) ChapterPages(ctx context.Context, chapter int) ([]string, error) {
+	g.mu.Lock()
+	intercept := g.armed && chapter == g.targetCh
+	var started, canceled, release chan struct{}
+	if intercept {
+		g.armed = false
+		started, canceled, release = g.started, g.canceled, g.release
+	}
+	g.mu.Unlock()
+	if !intercept {
+		return g.Conn.ChapterPages(ctx, chapter)
+	}
+	close(started)
+	select {
+	case <-ctx.Done():
+		close(canceled)
+		return nil, ctx.Err()
+	case <-release:
+		return g.Conn.ChapterPages(ctx, chapter)
+	}
+}
+
+func TestReloadChapterCancelsOnLeaveReaderAndPreservesCache(t *testing.T) {
+	h, hits := pageCacheHarness(t)
+	h.readChapter()
+	ch1 := h.a.reader.here().id
+	pagesDir := filepath.Join(h.a.imageRoot(), "pages")
+	filesBefore := countCacheFiles(pagesDir)
+	if filesBefore < 3 {
+		t.Fatalf("expected at least 3 cached page files, got %d", filesBefore)
+	}
+	hitsBefore := hits.total()
+	epochBefore := h.a.pageCache.epoch.Load()
+
+	watch := &cancelWatchConn{Conn: h.a.conn}
+	h.a.conn = watch
+	started, canceled, release := watch.arm(ch1)
+	defer releaseOnce(t, release)()
+
+	h.post(act(func() { h.a.reloadChapter() }))
+	waitGate(t, h, started, "reload ChapterPages started")
+
+	h.post(act(func() { h.a.leaveReader() }))
+	waitGate(t, h, canceled, "ChapterPages reload canceled after leaveReader")
+	h.a.pageWork.Wait()
+	h.until("inflight drained", func() bool { return h.a.inflight.Load() == 0 })
+
+	if got := h.a.pageCache.epoch.Load(); got != epochBefore {
+		t.Fatalf("pageCache.epoch changed after canceled reload: %d -> %d", epochBefore, got)
+	}
+	if got := countCacheFiles(pagesDir); got != filesBefore {
+		t.Fatalf("pages cache file count changed after canceled reload: %d -> %d", filesBefore, got)
+	}
+
+	// Reopening chapter 1 should still hit the disk cache without re-fetching images.
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader reopened", func() bool { return h.a.screen == screenReader && h.pagesSettled() })
+	if got := hits.total(); got != hitsBefore {
+		t.Fatalf("reopening chapter after canceled reload requested %d extra page(s)", got-hitsBefore)
+	}
+}
+
+func TestReloadChapterCancelsOnChapterSwitchAndPreservesCache(t *testing.T) {
+	h, _ := pageCacheHarness(t)
+	h.readChapter()
+	r := h.a.reader
+	ch1 := r.here().id
+	ch3 := apitest.ChapterID(2, 3)
+	pagesDir := filepath.Join(h.a.imageRoot(), "pages")
+	filesBefore := countCacheFiles(pagesDir)
+	epochBefore := h.a.pageCache.epoch.Load()
+
+	watch := &cancelWatchConn{Conn: h.a.conn}
+	h.a.conn = watch
+	started, canceled, release := watch.arm(ch1)
+	defer releaseOnce(t, release)()
+
+	h.post(act(func() { h.a.reloadChapter() }))
+	waitGate(t, h, started, "ch1 reload started")
+
+	h.post(act(func() { h.a.goChapter(step{r.d, ch3}) }))
+	waitGate(t, h, canceled, "stale ch1 reload canceled after switching to ch3")
+	h.until("ch3 settled", func() bool { return r.here().id == ch3 && !r.reloading && h.pagesSettled() })
+	h.a.pageWork.Wait()
+
+	if r.notice != "" {
+		t.Fatalf("canceled stale reload set notice on new chapter: %q", r.notice)
+	}
+	if got := h.a.pageCache.epoch.Load(); got != epochBefore {
+		t.Fatalf("pageCache.epoch changed after chapter-switch canceled reload: %d -> %d", epochBefore, got)
+	}
+	if got := countCacheFiles(pagesDir); got < filesBefore+3 {
+		t.Fatalf("expected ch1 (%d) and ch3 (3) cached files to be preserved, got %d", filesBefore, got)
+	}
+}
+
+func TestReloadChapterForgetTrackedByQuitAndStopApp(t *testing.T) {
+	t.Run("readyToQuit_enters_quitFlushing_and_finishes_on_unlock", func(t *testing.T) {
+		h, _ := pageCacheHarness(t)
+		f := &fakeShell{}
+		f.install(h.a)
+		h.readChapter()
+
+		h.a.pageCache.mu.Lock()
+		unlock := sync.OnceFunc(h.a.pageCache.mu.Unlock)
+		t.Cleanup(unlock)
+
+		h.post(act(func() { h.a.reloadChapter() }))
+		h.until("pageCache.forget active", func() bool { return h.a.pageCache.activeWork() })
+
+		setForTest(t, &quitWait, time.Hour)
+		var ready bool
+		returnsPromptly(t, "readyToQuit", unlock, func() { ready = h.a.readyToQuit() })
+		if ready {
+			t.Fatal("readyToQuit returned true while pageCache.forget was still active")
+		}
+		if h.a.quitting != quitFlushing {
+			t.Fatalf("quitting = %v, want quitFlushing", h.a.quitting)
+		}
+		if f.quits != 0 {
+			t.Fatalf("quits = %d, want 0 while forget is blocked", f.quits)
+		}
+
+		unlock()
+		h.until("quit completed after forget unlocked", func() bool {
+			return f.quits == 1 && h.a.quitting == quitDone
+		})
+	})
+
+	t.Run("stopApp_waits_for_blocked_forget", func(t *testing.T) {
+		h, _ := pageCacheHarness(t)
+		h.readChapter()
+
+		h.a.pageCache.mu.Lock()
+		unlock := sync.OnceFunc(h.a.pageCache.mu.Unlock)
+		t.Cleanup(unlock)
+
+		h.post(act(func() { h.a.reloadChapter() }))
+		h.until("pageCache.forget active", func() bool { return h.a.pageCache.activeWork() })
+
+		stopDone := make(chan struct{})
+		go func() {
+			stopApp(h.a)
+			close(stopDone)
+		}()
+
+		select {
+		case <-stopDone:
+			t.Fatal("stopApp returned while pageCache.forget was still blocked on pageCache.mu")
+		case <-time.After(60 * time.Millisecond):
+		}
+
+		unlock()
+		select {
+		case <-stopDone:
+		case <-time.After(5 * time.Second):
+			t.Fatal("stopApp did not finish after releasing pageCache.mu")
+		}
+	})
+}
+
+func TestReloadChapterDropsOldPreviewThumbnails(t *testing.T) {
+	h, _ := pageCacheHarness(t)
+	h.readChapter()
+	r := h.a.reader
+	chID := r.here().id
+	otherChID := chID + 999
+
+	bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 8, 8)))
+	old0 := thumbKey{page: pageKey{chID, 0}, reload: 0, scale: 1.5}
+	old1 := thumbKey{page: pageKey{chID, 1}, reload: 0, scale: 1.5}
+	other := thumbKey{page: pageKey{otherChID, 0}, reload: 0, scale: 1.5}
+	r.preview.keep(old0, bmp)
+	r.preview.keep(other, bmp)
+	r.preview.keep(old1, bmp)
+
+	h.post(act(func() { h.a.reloadChapter() }))
+	h.until("reload completed", func() bool { return !r.reloading && h.pagesSettled() })
+
+	for k := range r.preview.thumbs {
+		if k.page[0] == chID && k.reload == 0 {
+			t.Fatalf("stale reload=0 preview thumbnail remained in thumbs: %+v", k)
+		}
+	}
+	for _, k := range r.preview.recent {
+		if k.page[0] == chID && k.reload == 0 {
+			t.Fatalf("stale reload=0 preview thumbnail remained in recent: %+v", k)
+		}
+	}
+	if r.preview.thumbs[other] == nil || !slices.Contains(r.preview.recent, other) {
+		t.Fatal("reloading chapter dropped unrelated chapter preview thumbnail")
+	}
+}
+
+func TestReloadOfflineChapterDoesNotTouchOfflineFiles(t *testing.T) {
+	h, id := offlineHarness(t)
+	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
+
+	snapshotDir := func(root string) map[string][]byte {
+		out := map[string][]byte{}
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				return nil
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			out[rel] = data
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	beforeFiles := snapshotDir(h.a.offlineRoot)
+	if len(beforeFiles) == 0 {
+		t.Fatal("expected offline copy files on disk")
+	}
+	epochBefore := h.a.pageCache.epoch.Load()
+
+	h.click(zh.DetailChapterRowUnread("第 3 话"))
+	h.until("offline reader settled", func() bool {
+		return h.a.screen == screenReader && h.a.reader != nil && h.pagesSettled()
+	})
+	if !h.a.reader.pages[0].local {
+		t.Fatal("expected offline chapter pages to be local")
+	}
+
+	h.post(act(func() { h.a.reloadChapter() }))
+	h.until("offline reload completed", func() bool {
+		return !h.a.reader.reloading && h.pagesSettled()
+	})
+	h.a.pageWork.Wait()
+
+	if got := h.a.pageCache.epoch.Load(); got != epochBefore {
+		t.Fatalf("reloading offline chapter incremented pageCache.epoch: %d -> %d", epochBefore, got)
+	}
+	afterFiles := snapshotDir(h.a.offlineRoot)
+	if len(afterFiles) != len(beforeFiles) {
+		t.Fatalf("offline file count changed during reload: %d -> %d", len(beforeFiles), len(afterFiles))
+	}
+	for rel, want := range beforeFiles {
+		got, ok := afterFiles[rel]
+		if !ok {
+			t.Fatalf("offline file deleted during reload: %s", rel)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("offline file modified during reload: %s", rel)
+		}
 	}
 }
