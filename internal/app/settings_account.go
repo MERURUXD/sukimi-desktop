@@ -25,6 +25,10 @@ type accountSettings struct {
 	again bool
 }
 
+func (s *accountSettings) reloading() bool {
+	return s.loading && s.failed != ""
+}
+
 func (a *app) openAccountSettings() *accountSettings {
 	if _, ok := a.conn.(backend.AccountSettings); !ok {
 		return nil
@@ -48,12 +52,15 @@ func (a *app) loadAccountSettings() {
 		s.again = true
 		return
 	}
-	s.loading = true
+	s.loading, s.err = true, nil
 	s.reads++
 	ctx, writes, reads := a.sessionCtx, s.writes, s.reads
 	a.later(func() func() {
 		v, err := server.AccountSettings(ctx)
 		return func() {
+			if a.accountSettings != s {
+				return
+			}
 			if reads != s.reads {
 				return
 			}
@@ -72,7 +79,7 @@ func (a *app) loadAccountSettings() {
 func (a *app) saveAccountSettings(group settingsGroup, p backend.SettingsPatch) {
 	s := a.accountSettings
 	server, ok := a.conn.(backend.AccountSettings)
-	if s == nil || !ok || !s.loaded || s.saving != "" {
+	if s == nil || !ok || !s.loaded || s.saving != "" || s.reloading() || s.err != nil {
 		return
 	}
 	s.saving, s.failed, s.saveErr = group, "", nil
@@ -81,6 +88,9 @@ func (a *app) saveAccountSettings(group settingsGroup, p backend.SettingsPatch) 
 	a.later(func() func() {
 		v, err := server.SetAccountSettings(ctx, p)
 		return func() {
+			if a.accountSettings != s {
+				return
+			}
 			s.saving = ""
 			again := s.again
 			s.again = false
@@ -101,7 +111,7 @@ func (a *app) saveAccountSettings(group settingsGroup, p backend.SettingsPatch) 
 func (a *app) accountSection(s *accountSettings, group settingsGroup, body func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	settingsBusySection(settingsGroupTitle(m, group), "", live(func() bool { return s.saving == group }), func() {
+	settingsBusySection(settingsGroupTitle(m, group), "", live(func() bool { return s.saving == group || (s.loading && s.failed == group) }), func() {
 		switch {
 		case !s.loaded && s.err != nil:
 			settingsProblem(settingsErrorMessage(m, s.err), a.loadAccountSettings)
@@ -109,6 +119,12 @@ func (a *app) accountSection(s *accountSettings, group settingsGroup, body func(
 		case !s.loaded:
 			settingsLoading()
 			return
+		}
+		showReadErr := group == settingsGroupCheck ||
+			(group == settingsGroupAutoDownload && s.failed == settingsGroupAutoDownload) ||
+			(group == settingsGroupServerDownloads && s.failed != settingsGroupAutoDownload)
+		if showReadErr && s.err != nil {
+			settingsProblem(settingsErrorMessage(m, s.err), a.loadAccountSettings)
 		}
 		ui.DynamicOn(live(func() string {
 			if s.failed == group && s.saving == "" && s.saveErr != nil {
@@ -131,12 +147,14 @@ func (a *app) accountUpdateSettings() {
 	}
 	m := locales.In(c.Locale())
 	type accKey struct {
-		loaded bool
-		hasErr bool
+		loaded    bool
+		hasErr    bool
+		reloading bool
+		failed    settingsGroup
 	}
-	ui.DynamicOn(live(func() accKey { return accKey{s.loaded, s.err != nil} }), func(_ accKey) {
+	ui.DynamicOn(live(func() accKey { return accKey{s.loaded, s.err != nil, s.reloading(), s.failed} }), func(_ accKey) {
 		a.accountSection(s, settingsGroupCheck, func() {
-			busy := live(func() bool { return s.saving != "" })
+			busy := live(func() bool { return s.saving != "" || s.reloading() || s.err != nil })
 			sw := func(key, label string, get func() bool, set func(*backend.SettingsPatch, *bool)) {
 				settingSwitchKey(key, label, "", live(get), busy, func(nv bool) {
 					var p backend.SettingsPatch
@@ -160,26 +178,30 @@ func (a *app) accountDownloadSettings() {
 	}
 	m := locales.In(c.Locale())
 	type accDLKey struct {
-		loaded   bool
-		hasErr   bool
-		saving   settingsGroup
-		autoDL   bool
-		dlLimit  int
-		skipUnr  bool
-		skipReup bool
+		loaded    bool
+		hasErr    bool
+		reloading bool
+		saving    settingsGroup
+		failed    settingsGroup
+		autoDL    bool
+		dlLimit   int
+		skipUnr   bool
+		skipReup  bool
 	}
 	ui.DynamicOn(live(func() accDLKey {
 		return accDLKey{
-			loaded:   s.loaded,
-			hasErr:   s.err != nil,
-			saving:   s.saving,
-			autoDL:   s.v.AutoDownload,
-			dlLimit:  s.v.AutoDownloadLimit,
-			skipUnr:  s.v.AutoDownloadSkipUnread,
-			skipReup: s.v.AutoDownloadIgnoreReuploads,
+			loaded:    s.loaded,
+			hasErr:    s.err != nil,
+			reloading: s.reloading(),
+			saving:    s.saving,
+			failed:    s.failed,
+			autoDL:    s.v.AutoDownload,
+			dlLimit:   s.v.AutoDownloadLimit,
+			skipUnr:   s.v.AutoDownloadSkipUnread,
+			skipReup:  s.v.AutoDownloadIgnoreReuploads,
 		}
 	}), func(_ accDLKey) {
-		busy := live(func() bool { return s.saving != "" })
+		busy := live(func() bool { return s.saving != "" || s.reloading() || s.err != nil })
 		v := s.v
 		group := settingsGroupServerDownloads
 		a.accountSection(s, group, func() {
@@ -203,7 +225,7 @@ func (a *app) accountDownloadSettings() {
 			needsAutoFn := live(func() string { return needsOn(m, s.v.AutoDownload, m.SettingsAutoDownloadChapters()) })
 			settingsSub(func() {
 				a.settingText("dl-limit", m.SettingsAutoDownloadLimit(), m.SettingsAutoDownloadLimitHint(), strconv.Itoa(v.AutoDownloadLimit),
-					textOpts{number: true, unit: m.SettingsChapterUnit(), off: s.saving != "", why: needsAuto}, func(text string) error {
+					textOpts{number: true, unit: m.SettingsChapterUnit(), offFn: busy, why: needsAuto}, func(text string) error {
 						n, err := parseCount(text, locales.Messages.SettingsAutoDownloadLimit)
 						if err != nil {
 							return err
