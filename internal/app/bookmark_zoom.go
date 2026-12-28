@@ -138,7 +138,7 @@ func (a *app) bookmarkZoomView(h *history) {
 			unfold.Set(boolF(on))
 		})
 		open := bridgeBool(&z.open)
-		zoomPicture(zoomFlight{
+		a.zoomPicture(zoomFlight{
 			open:    open.Get,
 			fresh:   z.shown <= 0, // Not when the view was rebuilt around it.
 			covered: func() bool { return ui.Untrack(h.list.state().Y) > 0 },
