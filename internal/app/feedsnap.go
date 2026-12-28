@@ -96,7 +96,7 @@ func (u *updates) applySnap(s updatesSnap) {
 	}
 	u.rows = make([]update, len(s.Rows))
 	for i, r := range s.Rows {
-		u.rows[i] = update{r.ID, r.Manga, r.Name, r.Title, r.Source, r.Cover, r.SourceID, r.Fetched, r.Read, r.Downloaded}
+		u.rows[i] = update{r.ID, r.Manga, r.Name, r.Title, r.Source, r.Cover, r.SourceID, r.Fetched, r.Read, r.Downloaded, 0}
 	}
 	u.raw, u.total, u.more = s.Raw, s.Total, s.More
 	u.rev++

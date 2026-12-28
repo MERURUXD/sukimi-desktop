@@ -51,7 +51,8 @@ func workUpdates(t *testing.T) (*unifiedHarness, []update) {
 	return u, rows
 }
 
-// Group same-day updates from all sources of one work. Use the preferred source's title, list all sources, and label each chapter's source when expanded.
+// Group same-day updates from all sources of one work, and list a chapter that both released once, read because one copy is.
+// Use the preferred source's title, list all sources, and label each chapter's sources when expanded.
 // Keep single-source works as separate rows.
 func TestUpdatesMergeWorkSources(t *testing.T) {
 	u, _ := workUpdates(t)
@@ -60,8 +61,11 @@ func TestUpdatesMergeWorkSources(t *testing.T) {
 		t.Fatalf("Expected two groups, one for the work and one for the single source: %+v", days)
 	}
 	work := days[0].groups[0]
-	if len(work) != 3 || !slices.ContainsFunc(work, func(k int) bool { return u.a.updates.rows[k].manga == u.ids[0] }) {
-		t.Fatalf("The work's group should contain three chapters across two sources: %v", work)
+	if len(work) != 2 || days[0].count != 3 || !slices.ContainsFunc(work, func(k int) bool { return u.a.updates.rows[k].manga == u.ids[0] }) {
+		t.Fatalf("The work's group should contain chapters 12 and 11 once each: %v of %d", work, days[0].count)
+	}
+	if n, _ := u.a.updatesUnread(u.a.updates); n != 2 {
+		t.Errorf("unread = %d, want chapter 12 and the other work", n)
 	}
 	if u.tt.HasText("潮汐 重制") {
 		t.Error("The work's group should not use the title from another source")
@@ -70,13 +74,124 @@ func TestUpdatesMergeWorkSources(t *testing.T) {
 		t.Errorf("The group should list both sources; visible text: %q", u.tt.Texts())
 	}
 	u.expandGroup("潮汐")
-	for _, want := range []string{"纸上书店", "竹林书屋"} {
-		if !slices.ContainsFunc(u.tt.Texts(), func(s string) bool { return len(s) > len(want) && s[:len(want)] == want }) {
-			t.Errorf("After expanding, the chapter should show source %s; visible text: %q", want, u.tt.Texts())
+	rows := u.a.updates.rows
+	for _, want := range []string{
+		joinDot("纸上书店", time.Unix(rows[0].fetched, 0).Format("15:04")),
+		joinDot("竹林书屋、纸上书店", time.Unix(rows[1].fetched, 0).Format("15:04")),
+	} {
+		if !u.tt.HasText(want) {
+			t.Errorf("After expanding, a chapter should show %q; visible text: %q", want, u.tt.Texts())
 		}
 	}
-	u.click(zh.UpdatesNestedLabel("潮汐", "第11话", zh.UpdatesUnread()))
+	if u.tt.HasText(zh.UpdatesNestedLabel("潮汐 重制", "第 11 话", zh.UpdatesRead())) {
+		t.Error("The other source's copy of chapter 11 should not have its own row")
+	}
+	u.click(zh.UpdatesNestedLabel("潮汐", "第11话", zh.UpdatesRead()))
 	u.until("chapter 11 open from source A", func() bool { return u.reading(0, "第11话", 1) })
+}
+
+// Marking a chapter unread clears every copy that has been read; otherwise the row would stay read.
+func TestUpdatesMarkUnreadClearsAllCopies(t *testing.T) {
+	u, rows := workUpdates(t)
+	copies := []int64{int64(rows[1].id), int64(rows[3].id)}
+	read := true
+	if _, err := u.s.Admin().PatchChapters(t.Context(), api.PatchChapters{ChapterIDs: copies, Read: &read}); err != nil {
+		t.Fatal(err)
+	}
+	u.until("server change settled", func() bool { return u.a.inflight.Load() == 0 && !u.a.updates.loading })
+	rows[1].read = true
+	u.setUpdates(rows...)
+	u.expandGroup("潮汐")
+	u.click(zh.UpdatesMarkLabel("潮汐", "第11话", zh.DetailMarkUnreadVersions(2)))
+	u.until("both copies unread", func() bool {
+		a, _, _ := u.state(0, "第11话")
+		b, _, _ := u.state(1, "第 11 话")
+		return !a && !b
+	})
+}
+
+// copiesFeed is a feed of a work with sources 1 and 2, the first preferred.
+func copiesFeed(rows ...update) (*app, *updates) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	a := &app{now: now}
+	g := &backend.WorkMarkGroup{Work: backend.Work{ID: 1, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}}
+	a.marks.personal.groups, a.marks.personal.ready = map[int]*backend.WorkMarkGroup{1: g, 2: g}, true
+	for i := range rows {
+		rows[i].id = i + 1
+		if rows[i].title == "" {
+			rows[i].title = "潮汐"
+		}
+		if rows[i].fetched == 0 {
+			rows[i].fetched = now.Unix()
+		}
+	}
+	return a, &updates{rows: rows}
+}
+
+func TestUpdateCopiesByName(t *testing.T) {
+	for _, tc := range []struct {
+		what   string
+		rows   []update
+		merged bool
+	}{
+		{"number", []update{{manga: 1, name: "第12话"}, {manga: 2, name: "第 12 話"}}, true},
+		{"number and subtitle", []update{{manga: 1, name: "第12话 归途"}, {manga: 2, name: "第 12 话 归途"}}, true},
+		{"volume", []update{{manga: 1, name: "第5卷"}, {manga: 2, name: "第5卷"}}, true},
+		{"named extra", []update{{manga: 1, name: "番外 夏祭"}, {manga: 2, name: "番外 夏祭"}}, true},
+		{"other subtitle", []update{{manga: 1, name: "第12话 归途"}, {manga: 2, name: "第12话 启程"}}, false},
+		{"subtitle on one side", []update{{manga: 1, name: "第12话"}, {manga: 2, name: "第12话 归途"}}, false},
+		{"season in the name", []update{{manga: 1, name: "第3话"}, {manga: 2, name: "第二季 第3话"}}, false},
+		{"season in the title", []update{{manga: 1, name: "第3话"}, {manga: 2, name: "第3话", title: "潮汐 第二季"}}, false},
+		{"part of a chapter", []update{{manga: 1, name: "第12话"}, {manga: 2, name: "第12话 上"}}, false},
+		{"bare extra", []update{{manga: 1, name: "番外"}, {manga: 2, name: "番外"}}, false},
+		{"same source", []update{{manga: 1, name: "第12话"}, {manga: 1, name: "第12话"}}, false},
+		{"repeated in one source", []update{{manga: 1, name: "第12话"}, {manga: 1, name: "第12话"}, {manga: 2, name: "第12话"}}, false},
+		{"not one work", []update{{manga: 1, name: "第12话"}, {manga: 3, name: "第12话"}}, false},
+	} {
+		a, u := copiesFeed(tc.rows...)
+		want := len(tc.rows)
+		if tc.merged {
+			want = 1
+		}
+		_, days := a.updateDays(u)
+		if n, _ := a.updatesUnread(u); n != want || days[0].count != want {
+			t.Errorf("%s: %d unread, %d listed, want %d", tc.what, n, days[0].count, want)
+		}
+	}
+}
+
+// Copies released on different days keep their rows, but share the read state and count as one unread chapter.
+func TestUpdateCopiesAcrossDaysShareRead(t *testing.T) {
+	a, u := copiesFeed(update{manga: 2, name: "第12话"}, update{manga: 1, name: "第12话", fetched: 1})
+	_, days := a.updateDays(u)
+	if n, _ := a.updatesUnread(u); len(days) != 2 || n != 1 {
+		t.Fatalf("%d days, %d unread, want 2 and 1", len(days), n)
+	}
+	u.rows[1].read = true
+	u.rev++
+	if n, _ := a.updatesUnread(u); n != 0 || !a.feedChapterAt(u, 0).read {
+		t.Errorf("%d unread after reading the other day's copy, want 0", n)
+	}
+}
+
+func TestUpdateCopyToOpen(t *testing.T) {
+	for _, tc := range []struct {
+		what        string
+		other, main update
+		want        int
+	}{
+		{"preferred source", update{}, update{}, 1},
+		{"downloaded", update{downloaded: true}, update{}, 2},
+		{"in progress before downloaded", update{downloaded: true}, update{lastPage: 3}, 1},
+		{"finished does not count as in progress", update{downloaded: true}, update{lastPage: 3, read: true}, 2},
+	} {
+		tc.other.manga, tc.other.name, tc.main.manga, tc.main.name = 2, "第12话", 1, "第12话"
+		a, u := copiesFeed(tc.other, tc.main)
+		a.updateDays(u)
+		if got := a.feedChapterAt(u, 0); got.manga != tc.want {
+			t.Errorf("%s: opens source %d, want %d", tc.what, got.manga, tc.want)
+		}
+	}
 }
 
 func TestUpdatesWorkFavoriteFollowsWork(t *testing.T) {

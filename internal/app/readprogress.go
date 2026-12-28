@@ -452,9 +452,9 @@ func (a *app) savedAt(u backend.Unread, ids []int, past int64, change func(*chap
 	if up := a.updates; up != nil {
 		for i := range up.rows {
 			if slices.Contains(ids, up.rows[i].id) {
-				c := chapter{read: up.rows[i].read}
+				c := chapter{read: up.rows[i].read, lastPage: up.rows[i].lastPage}
 				change(&c)
-				up.rows[i].read = c.read
+				up.rows[i].read, up.rows[i].lastPage = c.read, c.lastPage
 				up.rev++
 			}
 		}
