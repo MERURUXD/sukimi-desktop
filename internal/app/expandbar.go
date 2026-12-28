@@ -127,6 +127,10 @@ type searchRevealOpts struct {
 	Placeholder string // Defaults to Label.
 	// Submitted is for a search run by Enter: clearing the text would not undo its results, so there is no clear action.
 	Submitted bool
+	// Committed, when set on a Submitted search, is the last submitted query that Escape restores to when cancelling a draft.
+	Committed *string
+	// CollapseFocus, when valid, takes focus when Escape collapses a non-empty field so keyboard Tab order stays in the toolbar.
+	CollapseFocus *ui.Element
 }
 
 // searchReveal is a page toolbar's search: a button that opens into a field over the controls beside it.
@@ -182,6 +186,18 @@ func searchReveal(value *string, o searchRevealOpts, beside func()) *ui.TextInpu
 			row, in = kitTextInput(value, kitInputOpts{
 				Bare: true, Search: !o.Submitted, Label: o.Label, Placeholder: o.Placeholder,
 				OnEscape: func() {
+					if o.Submitted && o.Committed != nil && *value != *o.Committed {
+						act(func() { *value = *o.Committed })()
+					}
+					// While a query stays in the field, the closed state is the compact input and button remains AccessHidden.
+					if *value != "" {
+						if o.CollapseFocus != nil && o.CollapseFocus.Valid() {
+							o.CollapseFocus.Focus()
+							return
+						}
+						ui.Current().Blur()
+						return
+					}
 					button.Focus()
 				},
 			})
