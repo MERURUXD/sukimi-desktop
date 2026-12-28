@@ -1,14 +1,18 @@
 package shiki_test
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
@@ -429,5 +433,245 @@ func TestLibrarySurvivesSourcesFailure(t *testing.T) {
 	}
 	if got := byTitle(t, lib, "星海").SourceName; got != name {
 		t.Errorf("Source name did not retain the previous value: got %q, want %q", got, name)
+	}
+}
+
+// When /api/v1/sources fails with 401 after the source-name cache is primed,
+// sourceNamesOn must propagate ErrNoToken and cancel sibling requests instead of returning stale cached names.
+func TestSourceNamesPropagatesUnauthorizedAndCancelsSiblings(t *testing.T) {
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), library())
+
+	var (
+		unauthSources   atomic.Bool
+		siblingCanceled atomic.Bool
+		libArrived      = make(chan struct{})
+		closeArrived    sync.Once
+		handlerWG       sync.WaitGroup
+	)
+	h := s.Shiki.Handler()
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if unauthSources.Load() {
+			switch r.URL.Path {
+			case "/api/v1/sources":
+				select {
+				case <-libArrived:
+				case <-r.Context().Done():
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_ = json.NewEncoder(w).Encode(api.Error{Code: api.CodeUnauthorized, Message: "session expired"})
+				return
+			case "/api/v1/auth/refresh":
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_ = json.NewEncoder(w).Encode(api.Error{Code: api.CodeUnauthorized, Message: "session expired"})
+				return
+			case "/api/v1/library":
+				handlerWG.Add(1)
+				defer handlerWG.Done()
+				closeArrived.Do(func() { close(libArrived) })
+				select {
+				case <-r.Context().Done():
+					siblingCanceled.Store(true)
+					return
+				case <-time.After(3 * time.Second):
+				}
+			}
+		}
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(front.Close)
+
+	signaled := make(chan struct{}, 4)
+	se := sk.NewSession(front.URL, backend.AuthLogin, &backend.MemoryTokens{}, func() { signaled <- struct{}{} })
+	if err := se.Login(ctx, shikitest.AdminName, shikitest.AdminPassword); err != nil {
+		t.Fatal(err)
+	}
+
+	// Prime the source-name cache.
+	lib, err := se.Library(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := byTitle(t, lib, "星海").SourceName; got != "虚构图源" {
+		t.Fatalf("primed SourceName = %q, want %q", got, "虚构图源")
+	}
+
+	// Trigger 401 on /api/v1/sources (and /api/v1/auth/refresh) while /api/v1/library is in flight.
+	unauthSources.Store(true)
+	reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err = se.Library(reqCtx)
+	handlerWG.Wait()
+	if !errors.Is(err, backend.ErrNoToken) {
+		t.Fatalf("Library after 401 on /api/v1/sources = %v, want ErrNoToken", err)
+	}
+	if !siblingCanceled.Load() {
+		t.Fatal("401 from sourceNamesOn did not cancel sibling /api/v1/library request")
+	}
+	select {
+	case <-signaled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("onSignedOut was not notified on 401 from /api/v1/sources")
+	}
+}
+
+// Once a session epoch is marked lost by a 401 on another request, a subsequent
+// sourceNamesOn call (even if /api/v1/sources returns 503 or 200) must return ErrNoToken
+// and must not retain or repopulate cached source names.
+func TestSourceNamesRejectsLostSession(t *testing.T) {
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), library())
+
+	var mode atomic.Int32 // 0: normal, 1: /me 401, 2: /sources 503
+	h := s.Shiki.Handler()
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch mode.Load() {
+		case 1:
+			if r.URL.Path == "/api/v1/me" || r.URL.Path == "/api/v1/auth/refresh" {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_ = json.NewEncoder(w).Encode(api.Error{Code: api.CodeUnauthorized, Message: "session expired"})
+				return
+			}
+		case 2:
+			if r.URL.Path == "/api/v1/sources" {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_ = json.NewEncoder(w).Encode(api.Error{Code: api.CodeUnavailable, Message: "directory unavailable"})
+				return
+			}
+		}
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(front.Close)
+
+	se := sk.NewSession(front.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	if err := se.Login(ctx, shikitest.AdminName, shikitest.AdminPassword); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := se.Library(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// Mark the current epoch as lost via 401 on /api/v1/me.
+	mode.Store(1)
+	if _, err := se.Me(ctx); !errors.Is(err, backend.ErrNoToken) {
+		t.Fatalf("Me after 401 = %v, want ErrNoToken", err)
+	}
+
+	// Subsequent Library call where /api/v1/sources returns 503 must still return ErrNoToken.
+	mode.Store(2)
+	if _, err := se.Library(ctx); !errors.Is(err, backend.ErrNoToken) {
+		t.Fatalf("Library on lost session with 503 sources = %v, want ErrNoToken", err)
+	}
+
+	// Even when /api/v1/sources succeeds on a lost session, sourceNamesOn must reject with ErrNoToken.
+	mode.Store(0)
+	if _, err := se.Library(ctx); !errors.Is(err, backend.ErrNoToken) {
+		t.Fatalf("Library on lost session with 200 sources = %v, want ErrNoToken", err)
+	}
+}
+
+// Switching accounts via SignOut, ChangePassword, or direct Login must clear cached source names
+// so a 503 on /api/v1/sources for the next account never leaks the previous account's source names.
+func TestSourceNamesIsolatedAcrossAccountSwitches(t *testing.T) {
+	backupFor := func(sourceName, title string) shikitest.Backup {
+		return shikitest.Backup{
+			Sources: []shikitest.Source{{Name: sourceName, SourceID: 4242}},
+			Manga: []shikitest.Manga{{
+				Source:   4242,
+				URL:      "/m/" + title,
+				Title:    title,
+				Favorite: true,
+			}},
+		}
+	}
+
+	cases := []struct {
+		name     string
+		switchFn func(t *testing.T, se *sk.Session)
+	}{
+		{
+			name: "SignOut",
+			switchFn: func(t *testing.T, se *sk.Session) {
+				if err := se.SignOut(); err != nil {
+					t.Fatal(err)
+				}
+				if err := se.Login(ctx, "bob", "bob-pass"); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name: "ChangePassword",
+			switchFn: func(t *testing.T, se *sk.Session) {
+				if err := se.ChangePassword(ctx, "alice-pass", "alice-new-pass"); err != nil {
+					t.Fatal(err)
+				}
+				if err := se.Login(ctx, "bob", "bob-pass"); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name: "DirectLogin",
+			switchFn: func(t *testing.T, se *sk.Session) {
+				if err := se.Login(ctx, "bob", "bob-pass"); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := shikitest.Start(t)
+			s.AddUser("alice", "alice-pass")
+			s.AddUser("bob", "bob-pass")
+			s.Import(s.Login("alice", "alice-pass"), backupFor("账号A图源", "星海"))
+			s.Import(s.Login("bob", "bob-pass"), backupFor("账号B图源", "雾港"))
+
+			var failSources atomic.Bool
+			h := s.Shiki.Handler()
+			front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if failSources.Load() && r.URL.Path == "/api/v1/sources" {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusServiceUnavailable)
+					_ = json.NewEncoder(w).Encode(api.Error{Code: api.CodeUnavailable, Message: "directory unavailable"})
+					return
+				}
+				h.ServeHTTP(w, r)
+			}))
+			t.Cleanup(front.Close)
+
+			se := sk.NewSession(front.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+			if err := se.Login(ctx, "alice", "alice-pass"); err != nil {
+				t.Fatal(err)
+			}
+
+			// Prime cache as account A.
+			libA, err := se.Library(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := byTitle(t, libA, "星海").SourceName; got != "账号A图源" {
+				t.Fatalf("account A SourceName = %q, want %q", got, "账号A图源")
+			}
+
+			// Switch to account B on the same Session, then fail /api/v1/sources with 503.
+			tc.switchFn(t, se)
+			failSources.Store(true)
+
+			libB, err := se.Library(ctx)
+			if err != nil {
+				t.Fatalf("account B Library with 503 on sources failed: %v", err)
+			}
+			if got := byTitle(t, libB, "雾港").SourceName; got != "" {
+				t.Fatalf("account B leaked previous account source name: got %q, want empty", got)
+			}
+		})
 	}
 }

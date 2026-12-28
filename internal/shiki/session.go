@@ -233,7 +233,7 @@ func (s *Session) signIn(start func(*client.Client) error) error {
 			cancelReading = s.resetReadingCtxLocked()
 			s.epoch++
 			epoch = s.epoch
-			s.c, s.saveErr = c, nil
+			s.c, s.saveErr, s.names = c, nil, nil
 		}
 		s.savedLocked(epoch, se)
 		s.mu.Unlock()
@@ -281,6 +281,7 @@ func (s *Session) fail(epoch int, err error) error {
 	notify := s.epoch == epoch && !s.lost && s.auth == backend.AuthLogin
 	if notify {
 		s.lost = true
+		s.names = nil
 		s.store.Clear()
 	}
 	s.mu.Unlock()
@@ -479,6 +480,7 @@ func (s *Session) SignOut() error {
 	cancelReading := s.resetReadingCtxLocked()
 	s.epoch++
 	s.c, s.user, s.admin, s.lost = s.newClient(s.epoch), 0, false, false
+	s.names = nil
 	s.downloadCovers = nil
 	s.downloadCoversEpoch = s.epoch
 	s.downloadCoversGen++
