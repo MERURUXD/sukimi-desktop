@@ -43,9 +43,8 @@ func TestUpdatesTouchBarDayRows(t *testing.T) {
 
 func TestHistoryTouchBarHiddenAndFilteredDays(t *testing.T) {
 	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
-	h := &history{seg: 1, query: "match", rows: []read{
+	h := &history{query: "match", rows: []read{
 		{manga: 1, title: "match", hidden: true, at: now.Unix()},
-		{manga: 2, title: "match", done: true, at: now.Unix()},
 		{manga: 3, title: "other", at: now.Unix()},
 		{manga: 4, title: "match", at: now.AddDate(0, 0, -1).Unix()},
 	}, lines: feedLayout([]int{1}, 1)}

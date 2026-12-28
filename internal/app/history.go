@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,7 +34,6 @@ type history struct {
 	err         catalogError
 	errNext     bool
 	gen         int
-	seg         int
 	query       string
 	list        legacyListState
 	lines       []feedLine
@@ -51,7 +51,7 @@ type history struct {
 }
 
 type historyBuild struct {
-	rev, seg int
+	rev      int
 	marksRev int
 	query    string
 	today    string
@@ -73,6 +73,7 @@ type historyListRow struct {
 	key  string
 	kind uint8 // 0=head 1=day 2=entries 3=foot 4=bookmark group 5=bookmarks
 	line feedLine
+	cols int // Of the grid, for its rows and headings.
 }
 
 func (a *app) openHistory() *history {
@@ -153,10 +154,10 @@ func (h *history) buildWorks(now time.Time, marksRev int, representative func(in
 	q := strings.ToLower(strings.TrimSpace(h.query))
 	today := now.Format(time.DateOnly)
 	b := h.built
-	if b.today != "" && b.rev == h.rev && b.seg == h.seg && b.marksRev == marksRev && b.query == q && b.today == today {
+	if b.today != "" && b.rev == h.rev && b.marksRev == marksRev && b.query == q && b.today == today {
 		return b
 	}
-	b = historyBuild{rev: h.rev, seg: h.seg, marksRev: marksRev, query: q, today: today}
+	b = historyBuild{rev: h.rev, marksRev: marksRev, query: q, today: today}
 	// day == -1 means the newest entry for this work and day was filtered out, so do not count older chapters for it.
 	type at struct{ day, entry int }
 	seen := map[string]at{}
@@ -173,7 +174,7 @@ func (h *history) buildWorks(now time.Time, marksRev int, representative func(in
 			}
 			continue
 		}
-		if h.seg == 1 && r.done || q != "" && !strings.Contains(strings.ToLower(r.title), q) {
+		if q != "" && !strings.Contains(strings.ToLower(r.title), q) {
 			seen[key] = at{-1, -1}
 			continue
 		}
@@ -272,6 +273,7 @@ func (a *app) historyView() {
 	winSize := c.Size()
 	// Subscribe to the column count rather than raw widths; a width correction after layout need not rebuild rows if the count stays the same.
 	room := a.listRoom(boxSize, winSize)
+	deal, markDeal := a.newGridDeal(c), a.newGridDeal(c)
 	colCount := ui.NewMemo(func() int { return feedColsFor(room()) })
 	rowW := a.rowRoom(room, feedColsFor)
 	cells := glides[string]{}
@@ -281,10 +283,15 @@ func (a *app) historyView() {
 	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
 		epoch.Get()
 		if h.marks.on {
-			return a.bookmarkRows(h, markCols.Get())
+			cols := markCols.Get()
+			deal.deal(0)
+			markDeal.deal(cols)
+			return a.bookmarkRows(h, cols)
 		}
 		b := a.buildHistory(h)
 		cols := colCount.Get()
+		markDeal.deal(0)
+		deal.deal(cols)
 		keys := func(ln feedLine) (out []string) {
 			if ln.from >= 0 && ln.day < len(b.days) {
 				g := b.days[ln.day]
@@ -305,24 +312,14 @@ func (a *app) historyView() {
 		for _, ln := range h.lines {
 			g := b.days[ln.day]
 			if ln.from < 0 {
-				out = append(out, historyListRow{key: "d" + g.date.Format(time.DateOnly), kind: 1, line: ln})
+				out = append(out, historyListRow{key: "d" + g.date.Format(time.DateOnly), kind: 1, line: ln, cols: cols})
 				continue
 			}
-			out = append(out, historyListRow{key: h.place.key(keys(ln)), kind: 2, line: ln})
+			out = append(out, historyListRow{key: h.place.key(keys(ln)), kind: 2, line: ln, cols: cols})
 		}
 		out = append(out, historyListRow{key: "foot", kind: 3})
 		return out
-	}, func(a, b []historyListRow) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i].key != b[i].key || a[i].kind != b[i].kind || a[i].line != b[i].line {
-				return false
-			}
-		}
-		return true
-	})
+	}, slices.Equal)
 
 	h.list.loadNearEnd(6, func() int {
 		if h.marks.on {
@@ -380,34 +377,6 @@ func (a *app) historyView() {
 						}
 						pageProblemAction(b.text, "", false, nil)
 					})
-					ui.DynamicOn(live(func() bool { return h.marks.on }), func(marks bool) {
-						if marks {
-							return // The head has their only control.
-						}
-						h.bar.run = 0
-						// Do not subscribe this effect to epoch. The tabs write back inside it; rebuilding on each touch would tear down the selection just made.
-						sel := h.seg
-						h.bar.inFlow(&h.list, "history-ctrl", func() {
-							capsuleTabs(&sel, m.CommonAll(), m.HistoryUnfinished()).Label(m.HistoryRange()).Style(style.NoShrink(true)).OnChange(func() {
-								if sel == h.seg {
-									return
-								}
-								h.seg = sel
-								h.bar.scrollTop(&h.list)
-								touch()
-							})
-							ui.Watch(live(func() int { return h.seg }), func(seg, _ int) {
-								if seg != sel {
-									sel = seg
-									touch()
-								}
-							})
-						}, func() {
-							in := searchReveal(&h.query, searchRevealOpts{Label: m.HistorySearch()}, nil)
-							in.Ref(&h.search)
-							h.bar.claimSearch(&h.list, in)
-						})
-					})
 				})
 			case 3:
 				type footState struct {
@@ -416,7 +385,6 @@ func (a *app) historyView() {
 					failed  loadErrKey
 					errNext bool
 					empty   bool
-					seg     int
 					query   string
 				}
 				ui.DynamicOn(live(func() footState {
@@ -428,7 +396,7 @@ func (a *app) historyView() {
 					case h.err != nil && (len(h.rows) == 0 || h.errNext):
 						return footState{failed: loadErrKey{true, h.err(locales.In(c.Locale()))}, errNext: h.errNext}
 					case a.buildHistory(h).shown == 0:
-						return footState{empty: true, seg: h.seg, query: strings.TrimSpace(h.query)}
+						return footState{empty: true, query: strings.TrimSpace(h.query)}
 					}
 					return footState{}
 				}), func(k footState) {
@@ -439,9 +407,9 @@ func (a *app) historyView() {
 					a.historyFoot(h, a.buildHistory(h))
 				})
 			case 4:
-				a.bookmarkGroupHead(h, r.line, cells)
+				a.bookmarkGroupHead(h, r.line, cells, markDeal)
 			case 5:
-				a.bookmarkRow(h, r.line, markCols.Get, markW, cells)
+				a.bookmarkRow(h, r.line, r.cols, markW, cells, markDeal)
 			case 1:
 				type dayHead struct{ label, count string }
 				ui.DynamicOn(live(func() dayHead {
@@ -453,21 +421,20 @@ func (a *app) historyView() {
 					return dayHead{}
 				}), func(hd dayHead) {
 					if hd.label != "" {
-						sectionHead(hd.label, hd.count, nil).Style(style.Padding(a.pagePad(30, shelfRight, 10, feedPad)))
+						head := sectionHead(hd.label, hd.count, nil).Style(style.Padding(a.pagePad(30, shelfRight, 10, feedPad)))
+						cells.addDealt(a, deal, r.key, head)
 					}
 				})
 			default:
 				// Rows remake only when what they show changes; covers and opening state bind their own.
-				ui.DynamicOn(colCount.Get, func(cols int) {
-					a.feedRow(r.line, cols, rowW, func(j int) {
-						ui.DynamicOn(live(func() historyCellKey { return a.historyCellKey(m, h, r.line.day, j) }), func(k historyCellKey) {
-							if k.m == nil {
-								return
-							}
-							b := a.buildHistory(h)
-							g := b.days[r.line.day]
-							a.historyRowView(h, g.date, g.entries[j], a.now, cells)
-						})
+				a.feedRow(r.line, r.cols, rowW, func(j int) {
+					ui.DynamicOn(live(func() historyCellKey { return a.historyCellKey(m, h, r.line.day, j) }), func(k historyCellKey) {
+						if k.m == nil {
+							return
+						}
+						b := a.buildHistory(h)
+						g := b.days[r.line.day]
+						a.historyRowView(h, g.date, g.entries[j], a.now, cells, deal)
 					})
 				})
 			}
@@ -501,12 +468,9 @@ func (a *app) historyFoot(h *history, b historyBuild) {
 			}))
 		case b.shown == 0:
 			q := strings.TrimSpace(h.query)
-			title := m.HistoryUnfinishedEmpty()
-			switch {
-			case q != "":
+			title := m.HistoryEmpty()
+			if q != "" {
 				title = m.HistoryNoMatch(q)
-			case h.seg == 0:
-				title = m.HistoryEmpty()
 			}
 			emptyBlock(title, "").Style(style.Margin(32, 0, 0, 0))
 			ui.Show(live(func() bool { return strings.TrimSpace(h.query) != "" }), func() {
@@ -539,7 +503,7 @@ func (a *app) historyCellKey(msg locales.Messages, h *history, day, j int) histo
 	return historyCellKey{m: m, r: *r, more: e.more, day: label}
 }
 
-func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time.Time, cells glides[string]) {
+func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time.Time, cells glides[string], deal *gridDeal) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	r := e.r
@@ -549,7 +513,7 @@ func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time
 	at := time.Unix(r.at, 0).In(now.Location()).Format("15:04")
 	slot := "his" + day.Format(time.DateOnly) + "#" + strconv.Itoa(r.manga)
 	cell := feedCell(slot)
-	cells.add(a, slot, cell)
+	cells.addDealt(a, deal, slot, cell)
 	cell.Children(func() {
 		hov := ui.NewSignal(false)
 		// Use RoleListItem rather than RoleButton because RoleButton is presentational in MyGo and hides nested cover/action buttons from assistive technology.
@@ -632,6 +596,13 @@ func (a *app) historyBar() {
 		return
 	}
 	a.floatIslandLive("history-island", live(func() bool { return h.bar.stuck(&h.list) }), func() {
+		m := locales.In(ui.Current().Locale())
+		// Outside the part that is remade with the page, whose menu would go before it has closed.
+		ui.Show(live(func() bool { return a.switchesBookmarks(h) }), func() {
+			a.islandChoiceButtonLive("history-contents", m.HistoryContents(),
+				func() string { return historyPageName(m, h.marks.on) },
+				func() []menuChoice { return a.historyPageChoices(m, h) })
+		})
 		ui.DynamicOn(live(func() bool { return h.marks.on }), func(marks bool) {
 			if marks {
 				a.bookmarkIsland(h)
@@ -645,24 +616,6 @@ func (a *app) historyBar() {
 func (a *app) historyIsland(h *history) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	labels := []string{m.CommonAll(), m.HistoryUnfinished()}
-	a.islandChoiceButtonLive("history-range", m.HistoryRange(),
-		func() string { return labels[min(max(h.seg, 0), len(labels)-1)] },
-		func() []menuChoice {
-			items := make([]menuChoice, len(labels))
-			for i, label := range labels {
-				i := i
-				items[i] = menuChoice{
-					label: label,
-					on:    h.seg == i,
-					do: func() {
-						h.seg = i
-						h.bar.scrollTop(&h.list)
-					},
-				}
-			}
-			return items
-		})
 	barIconLive(m.HistorySearch(), iconSearch, 15, func() bool { return h.query != "" }).OnClick(act(func() {
 		h.bar.toSearch(&h.list)
 	}))

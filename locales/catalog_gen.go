@@ -6551,18 +6551,6 @@ func (msgs Messages) HistoryFinished() string {
 	return Catalog.Format(msgs.locale, "historyFinished", nil)
 }
 
-// HistoryUnfinishedEmpty says "暂无未读完的作品"
-// in the language the app shows.
-func HistoryUnfinishedEmpty() string {
-	return Catalog.Say("historyUnfinishedEmpty", nil)
-}
-
-// HistoryUnfinishedEmpty says "暂无未读完的作品"
-// in the language of msgs.
-func (msgs Messages) HistoryUnfinishedEmpty() string {
-	return Catalog.Format(msgs.locale, "historyUnfinishedEmpty", nil)
-}
-
 // HistoryHide says "从历史记录移除"
 // in the language the app shows.
 func HistoryHide() string {
@@ -6647,18 +6635,6 @@ func (msgs Messages) HistoryOpenTitle(title string) string {
 	return Catalog.Format(msgs.locale, "historyOpenTitle", map[string]any{"title": title})
 }
 
-// HistoryRange says "范围"
-// in the language the app shows.
-func HistoryRange() string {
-	return Catalog.Say("historyRange", nil)
-}
-
-// HistoryRange says "范围"
-// in the language of msgs.
-func (msgs Messages) HistoryRange() string {
-	return Catalog.Format(msgs.locale, "historyRange", nil)
-}
-
 // HistoryReadMore says "这天还读了 {count, number, ::group-off} 话"
 // in the language the app shows.
 func HistoryReadMore(count int) string {
@@ -6717,18 +6693,6 @@ func HistorySeriesCount(count int) string {
 // in the language of msgs.
 func (msgs Messages) HistorySeriesCount(count int) string {
 	return Catalog.Format(msgs.locale, "historySeriesCount", map[string]any{"count": count})
-}
-
-// HistoryUnfinished says "未读完"
-// in the language the app shows.
-func HistoryUnfinished() string {
-	return Catalog.Say("historyUnfinished", nil)
-}
-
-// HistoryUnfinished says "未读完"
-// in the language of msgs.
-func (msgs Messages) HistoryUnfinished() string {
-	return Catalog.Format(msgs.locale, "historyUnfinished", nil)
 }
 
 // HistoryUserNotReady says "未取得当前账号，无法移除历史记录"
@@ -29351,16 +29315,52 @@ func (msgs Messages) UpdatesViewDetails() string {
 	return Catalog.Format(msgs.locale, "updatesViewDetails", nil)
 }
 
-// AuthRunLocal says "在这台电脑上运行 Shiki"
+// AuthRunLocal says "在这台电脑上使用"
 // in the language the app shows.
 func AuthRunLocal() string {
 	return Catalog.Say("authRunLocal", nil)
 }
 
-// AuthRunLocal says "在这台电脑上运行 Shiki"
+// AuthRunLocal says "在这台电脑上使用"
 // in the language of msgs.
 func (msgs Messages) AuthRunLocal() string {
 	return Catalog.Format(msgs.locale, "authRunLocal", nil)
+}
+
+// AuthWelcomeTitle says "开始使用"
+// in the language the app shows.
+func AuthWelcomeTitle() string {
+	return Catalog.Say("authWelcomeTitle", nil)
+}
+
+// AuthWelcomeTitle says "开始使用"
+// in the language of msgs.
+func (msgs Messages) AuthWelcomeTitle() string {
+	return Catalog.Format(msgs.locale, "authWelcomeTitle", nil)
+}
+
+// AuthLocalStarting says "正在启动…"
+// in the language the app shows.
+func AuthLocalStarting() string {
+	return Catalog.Say("authLocalStarting", nil)
+}
+
+// AuthLocalStarting says "正在启动…"
+// in the language of msgs.
+func (msgs Messages) AuthLocalStarting() string {
+	return Catalog.Format(msgs.locale, "authLocalStarting", nil)
+}
+
+// AuthUseServer says "连接已有服务端"
+// in the language the app shows.
+func AuthUseServer() string {
+	return Catalog.Say("authUseServer", nil)
+}
+
+// AuthUseServer says "连接已有服务端"
+// in the language of msgs.
+func (msgs Messages) AuthUseServer() string {
+	return Catalog.Format(msgs.locale, "authUseServer", nil)
 }
 
 // AuthLocalFailed says "内置 Shiki 启动失败：{detail}"
@@ -41711,37 +41711,25 @@ func (msgs Messages) ServerBackupRepairOtherPlugin(id string) string {
 	return Catalog.Format(msgs.locale, "serverBackupRepairOtherPlugin", map[string]any{"id": id})
 }
 
-// HistoryContents says "历史内容"
+// HistoryContents says "历史与书签"
 // in the language the app shows.
 func HistoryContents() string {
 	return Catalog.Say("historyContents", nil)
 }
 
-// HistoryContents says "历史内容"
+// HistoryContents says "历史与书签"
 // in the language of msgs.
 func (msgs Messages) HistoryContents() string {
 	return Catalog.Format(msgs.locale, "historyContents", nil)
 }
 
-// HistoryTabReading says "阅读记录"
-// in the language the app shows.
-func HistoryTabReading() string {
-	return Catalog.Say("historyTabReading", nil)
-}
-
-// HistoryTabReading says "阅读记录"
-// in the language of msgs.
-func (msgs Messages) HistoryTabReading() string {
-	return Catalog.Format(msgs.locale, "historyTabReading", nil)
-}
-
-// HistoryTabBookmarks says "页书签"
+// HistoryTabBookmarks says "书签"
 // in the language the app shows.
 func HistoryTabBookmarks() string {
 	return Catalog.Say("historyTabBookmarks", nil)
 }
 
-// HistoryTabBookmarks says "页书签"
+// HistoryTabBookmarks says "书签"
 // in the language of msgs.
 func (msgs Messages) HistoryTabBookmarks() string {
 	return Catalog.Format(msgs.locale, "historyTabBookmarks", nil)
@@ -41807,6 +41795,18 @@ func (msgs Messages) GalleryNoDate() string {
 	return Catalog.Format(msgs.locale, "galleryNoDate", nil)
 }
 
+// GalleryEmpty says "暂无书签"
+// in the language the app shows.
+func GalleryEmpty() string {
+	return Catalog.Say("galleryEmpty", nil)
+}
+
+// GalleryEmpty says "暂无书签"
+// in the language of msgs.
+func (msgs Messages) GalleryEmpty() string {
+	return Catalog.Format(msgs.locale, "galleryEmpty", nil)
+}
+
 // GalleryEmptyHint says "阅读时按 B 可以添加"
 // in the language the app shows.
 func GalleryEmptyHint() string {
@@ -41819,25 +41819,25 @@ func (msgs Messages) GalleryEmptyHint() string {
 	return Catalog.Format(msgs.locale, "galleryEmptyHint", nil)
 }
 
-// GalleryLoadFailed says "页书签载入失败：{detail}"
+// GalleryLoadFailed says "书签载入失败：{detail}"
 // in the language the app shows.
 func GalleryLoadFailed(detail string) string {
 	return Catalog.Say("galleryLoadFailed", map[string]any{"detail": detail})
 }
 
-// GalleryLoadFailed says "页书签载入失败：{detail}"
+// GalleryLoadFailed says "书签载入失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) GalleryLoadFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "galleryLoadFailed", map[string]any{"detail": detail})
 }
 
-// GalleryRefreshFailed says "页书签刷新失败，显示的是上次的内容：{detail}"
+// GalleryRefreshFailed says "书签刷新失败，显示的是上次的内容：{detail}"
 // in the language the app shows.
 func GalleryRefreshFailed(detail string) string {
 	return Catalog.Say("galleryRefreshFailed", map[string]any{"detail": detail})
 }
 
-// GalleryRefreshFailed says "页书签刷新失败，显示的是上次的内容：{detail}"
+// GalleryRefreshFailed says "书签刷新失败，显示的是上次的内容：{detail}"
 // in the language of msgs.
 func (msgs Messages) GalleryRefreshFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "galleryRefreshFailed", map[string]any{"detail": detail})
@@ -41879,13 +41879,13 @@ func (msgs Messages) GalleryItemLabel(title string, place string) string {
 	return Catalog.Format(msgs.locale, "galleryItemLabel", map[string]any{"title": title, "place": place})
 }
 
-// GalleryZoomed says "页书签大图"
+// GalleryZoomed says "书签大图"
 // in the language the app shows.
 func GalleryZoomed() string {
 	return Catalog.Say("galleryZoomed", nil)
 }
 
-// GalleryZoomed says "页书签大图"
+// GalleryZoomed says "书签大图"
 // in the language of msgs.
 func (msgs Messages) GalleryZoomed() string {
 	return Catalog.Format(msgs.locale, "galleryZoomed", nil)

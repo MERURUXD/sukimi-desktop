@@ -157,7 +157,7 @@ func (s *Session) Updates(ctx context.Context, q backend.UpdatesQuery) (backend.
 		}
 		page.Items = append(page.Items, backend.Update{
 			Chapter: backend.Chapter{ID: int(ch.ID), Name: ch.Name, FetchedAt: fetched,
-				ChapterState: backend.ChapterState{Read: ch.State.Read, Downloaded: ch.Downloaded}},
+				ChapterState: backend.ChapterState{Read: ch.State.Read, LastPage: ch.State.LastPage, Downloaded: ch.Downloaded}},
 			Manga: backend.Manga{ID: int(mg.ID), Title: mg.Title, Cover: mg.Cover,
 				SourceID: strconv.FormatInt(mg.SourceID, 10), SourceName: names[mg.SourceID]},
 		})

@@ -13,7 +13,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
-	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -35,6 +34,7 @@ type update struct {
 	cover, sourceID     string // Used to attach cover art to update notifications.
 	fetched             int64  // Unix seconds.
 	read, downloaded    bool
+	lastPage            int // Zero in rows restored from a snapshot.
 }
 
 type updates struct {
@@ -65,6 +65,7 @@ type updates struct {
 	builtFavs     map[int]bool
 	builtWorks    map[int]int
 	built         []updateDay
+	copies        [][]int // See updatecopies.go; built together with built.
 
 	days feedDays
 }
@@ -83,6 +84,7 @@ type updateListRow struct {
 	key  string
 	kind int // 0 head, 1 note, 2 day, 3 items, 4 foot
 	line feedLine
+	cols int // Of the grid, for its rows and headings.
 }
 
 func (u *updates) openOf(slot string) *ui.Signal[bool] {
@@ -332,7 +334,7 @@ func (a *app) fetchUpdates(u *updates, next bool, limit int, withCheck bool) {
 					continue
 				}
 				rows = append(rows, update{n.Chapter.ID, n.Manga.ID, n.Chapter.Name, n.Manga.Title, n.Manga.SourceName, n.Manga.Cover, n.Manga.SourceID,
-					fetched, n.Chapter.Read, n.Chapter.Downloaded})
+					fetched, n.Chapter.Read, n.Chapter.Downloaded, n.Chapter.LastPage})
 			}
 			if next {
 				u.rows = append(u.rows, rows...)
@@ -404,6 +406,11 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 // detailForReading loads m's chapter list for a direct reader open. Use a saved snapshot only if it includes chapterID,
 // Then refresh from the server. Otherwise wait for the server. Within the current session, invoke then or failed once; a superseded open invokes failed.
 func (a *app) detailForReading(m *manga, chapterID int, from string, failed func(), then func(d *detail)) {
+	a.detailForReadingWith(m, chapterID, from, nil, failed, then)
+}
+
+// detailForReadingWith calls begun, if any, with the detail about to be loaded.
+func (a *app) detailForReadingWith(m *manga, chapterID int, from string, begun func(d *detail), failed func(), then func(d *detail)) {
 	if a.libraryWriting {
 		a.say(a.messages().UpdatesBusy())
 		failed()
@@ -420,6 +427,10 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 	a.readerReqCancel = reqCancel
 	s, ctx, id := a.conn, reqCtx, m.id
 	snaps, server, cached := a.snaps, a.account, a.inLibrary(m)
+	if begun != nil {
+		d.loading = true // So nothing saves it while it is empty.
+		begun(d)
+	}
 	a.later(func() func() {
 		defer reqCancel()
 		// Open immediately from a snapshot that has the requested chapter; otherwise it may have appeared since the snapshot.
@@ -436,6 +447,7 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 				}
 				a.readerReqCancel = nil
 				snap.fill(d)
+				d.loading = false
 				a.restoreBookmarks(d, 0)
 				a.restoreDetailDownloads(d, 0)
 				then(d)
@@ -457,6 +469,7 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 				return
 			}
 			d.fill(r)
+			d.loading = false
 			a.restoreBookmarks(d, bookmarkRevision)
 			a.restoreDetailDownloads(d, downloadRevision)
 			if d.indexOf(chapterID) < 0 {
@@ -745,11 +758,13 @@ func (a *app) updateWorks() map[int]int {
 }
 
 // build groups chapters by local day and by work when mapped in works, otherwise by manga entry.
+// A chapter that several sources of a work released on the same day is listed once, under its first row.
 func (u *updates) build(now time.Time, favs map[int]bool, works map[int]int) []updateDay {
 	today := now.Format(time.DateOnly)
 	if u.built != nil && u.builtRev == u.rev && u.builtDay == today && maps.Equal(u.builtFavs, favs) && maps.Equal(u.builtWorks, works) {
 		return u.built
 	}
+	u.copies = copiesOf(u.rows, works)
 	out := []updateDay{}
 	for i := 0; i < len(u.rows); {
 		day := localDay(time.Unix(u.rows[i].fetched, 0).In(now.Location()))
@@ -759,7 +774,13 @@ func (u *updates) build(now time.Time, favs map[int]bool, works map[int]int) []u
 		}
 		var groups [][]int
 		at := map[int]int{}
+		count := 0
 		for k := i; k < j; k++ {
+			// The first copy of the day stands for the ones after it.
+			if slices.ContainsFunc(u.copiesAt(k), func(c int) bool { return i <= c && c < k }) {
+				continue
+			}
+			count++
 			id := workOf(works, u.rows[k].manga)
 			if g, ok := at[id]; ok {
 				groups[g] = append(groups[g], k)
@@ -769,7 +790,7 @@ func (u *updates) build(now time.Time, favs map[int]bool, works map[int]int) []u
 			}
 		}
 		slices.SortStableFunc(groups, func(x, y []int) int { return u.rank(x, favs, works) - u.rank(y, favs, works) })
-		out = append(out, updateDay{date: day, count: j - i, groups: groups})
+		out = append(out, updateDay{date: day, count: count, groups: groups})
 		i = j
 	}
 	u.built, u.builtRev, u.builtDay, u.builtFavs, u.builtWorks = out, u.rev, today, favs, works
@@ -784,13 +805,19 @@ func (u *updates) lead() int {
 	return 1
 }
 
+// unread counts each chapter once, however many sources released it. Go through updatesUnread so that copies are current.
 func (u *updates) unread() (n int, more bool) {
-	for _, r := range u.rows {
-		if !r.read {
+	for k, r := range u.rows {
+		if c := u.copiesAt(k); !r.read && (c == nil || c[0] == k && !u.readAt(k)) {
 			n++
 		}
 	}
 	return n, u.more
+}
+
+func (a *app) updatesUnread(u *updates) (n int, more bool) {
+	a.updateDays(u)
+	return u.unread()
 }
 
 // workOf returns the preferred-source manga ID for a grouped library entry, or the entry's own ID otherwise.
@@ -805,7 +832,7 @@ func workOf(works map[int]int, id int) int {
 // rank puts groups with any unread chapter ahead of fully read ones, with favorites first within each tier.
 func (u *updates) rank(g []int, favs map[int]bool, works map[int]int) int {
 	r := 2
-	if slices.ContainsFunc(g, func(k int) bool { return !u.rows[k].read }) {
+	if slices.ContainsFunc(g, func(k int) bool { return !u.readAt(k) }) {
 		r = 0
 	}
 	if !favs[workOf(works, u.rows[g[0]].manga)] {
@@ -861,6 +888,7 @@ func (a *app) updatesView() {
 	winSize := c.Size()
 	// Subscribe to the column count rather than raw widths; a width correction after layout need not rebuild rows if the count stays the same.
 	room := a.listRoom(boxSize, winSize)
+	deal := a.newGridDeal(c)
 	colCount := ui.NewMemo(func() int { return feedColsFor(room()) })
 	rowW := a.rowRoom(room, feedColsFor)
 	cells := glides[string]{}
@@ -878,6 +906,7 @@ func (a *app) updatesView() {
 			}
 			return out
 		}
+		deal.deal(cols)
 		u.place.hold(cols, topLine(&u.list, u.lead(), u.lines, keys))
 		sizes := make([]int, len(days))
 		for i, d := range days {
@@ -892,24 +921,14 @@ func (a *app) updatesView() {
 		for _, ln := range u.lines {
 			d := days[ln.day]
 			if ln.from < 0 {
-				out = append(out, updateListRow{key: "d" + d.date.Format(time.DateOnly), kind: 2, line: ln})
+				out = append(out, updateListRow{key: "d" + d.date.Format(time.DateOnly), kind: 2, line: ln, cols: cols})
 				continue
 			}
-			out = append(out, updateListRow{key: u.place.key(keys(ln)), kind: 3, line: ln})
+			out = append(out, updateListRow{key: u.place.key(keys(ln)), kind: 3, line: ln, cols: cols})
 		}
 		out = append(out, updateListRow{key: "foot", kind: 4})
 		return out
-	}, func(a, b []updateListRow) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i].key != b[i].key || a[i].kind != b[i].kind || a[i].line != b[i].line {
-				return false
-			}
-		}
-		return true
-	})
+	}, slices.Equal)
 
 	u.list.loadNearEnd(6, func() int {
 		if !u.more || u.loading || (u.err != nil && (len(u.rows) == 0 || u.errNext)) {
@@ -987,20 +1006,19 @@ func (a *app) updatesView() {
 					return dayHead{}
 				}), func(h dayHead) {
 					if h.label != "" {
-						sectionHead(h.label, h.count, nil).Style(style.Padding(a.pagePad(30, shelfRight, 10, feedPad)))
+						head := sectionHead(h.label, h.count, nil).Style(style.Padding(a.pagePad(30, shelfRight, 10, feedPad)))
+						cells.addDealt(a, deal, r.key, head)
 					}
 				})
 			default:
-				ui.DynamicOn(colCount.Get, func(cols int) {
-					a.feedRow(r.line, cols, rowW, func(j int) {
-						ui.DynamicOn(live(func() updateCellKey { return a.updateCellKey(m, u, r.line.day, j) }), func(k updateCellKey) {
-							if k.m == nil {
-								return
-							}
-							favs, days := a.updateDays(u)
-							d := days[r.line.day]
-							a.updateRowView(u, d.date, d.groups[j], favs, a.now, cells)
-						})
+				a.feedRow(r.line, r.cols, rowW, func(j int) {
+					ui.DynamicOn(live(func() updateCellKey { return a.updateCellKey(m, u, r.line.day, j) }), func(k updateCellKey) {
+						if k.m == nil {
+							return
+						}
+						favs, days := a.updateDays(u)
+						d := days[r.line.day]
+						a.updateRowView(u, d.date, d.groups[j], favs, a.now, cells, deal)
 					})
 				})
 			}
@@ -1190,7 +1208,7 @@ func (a *app) updatesCheck() {
 	}).OnClick(act(a.checkUpdates))
 }
 
-func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bool, now time.Time, cells glides[string]) {
+func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bool, now time.Time, cells glides[string], deal *gridDeal) {
 	c := ui.Current()
 	first := u.rows[g[0]]
 	day := feedDayLabel(locales.In(c.Locale()), date, now, false)
@@ -1199,10 +1217,10 @@ func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bo
 	at := time.Unix(first.fetched, 0).In(now.Location()).Format("15:04")
 	fav := favs[m.id]
 	cell := feedCell(slot)
-	cells.add(a, slot, cell)
+	cells.addDealt(a, deal, slot, cell)
 	cell.Children(func() {
 		if len(g) == 1 {
-			a.updateSingle(u, day, first, m, title, slot, at, fav)
+			a.updateSingle(u, day, a.feedChapterAt(u, g[0]), m, title, slot, at, fav)
 		} else {
 			a.updateGroup(u, day, g, m, title, slot, at, fav)
 		}
@@ -1241,7 +1259,7 @@ func (a *app) updateCellKey(msg locales.Messages, u *updates, day, j int) update
 	m, title := a.updateRowManga(u.rows[g[0]])
 	var b strings.Builder
 	for _, k := range g {
-		fmt.Fprintf(&b, "%v\n", u.rows[k])
+		fmt.Fprintf(&b, "%v\n", a.feedChapterAt(u, k))
 	}
 	label := d.date.Format(time.DateOnly) + " " + a.now.Location().String() + " " + feedDayLabel(msg, d.date, a.now, false)
 	return updateCellKey{m, title, label, favs[m.id], b.String()}
@@ -1261,11 +1279,13 @@ func (u *updates) errKey(m locales.Messages) loadErrKey {
 }
 
 // groupSources lists distinct chapter source names in encounter order. With only one, omit the source from member rows.
-func groupSources(u *updates, g []int) []string {
+func groupSources(chs []feedChapter) []string {
 	var out []string
-	for _, k := range g {
-		if s := u.rows[k].source; !slices.Contains(out, s) {
-			out = append(out, s)
+	for _, ch := range chs {
+		for _, s := range ch.sources {
+			if !slices.Contains(out, s) {
+				out = append(out, s)
+			}
 		}
 	}
 	return out
@@ -1288,7 +1308,7 @@ func (a *app) updateMenuKeys(e, focus ui.Element, slot, title string, m *manga) 
 	a.rowMenuKeys(e, focus, slot, locales.In(c.Locale()).CommonItemActions(title), a.updateMenuItems(m))
 }
 
-func (a *app) updateSingle(u *updates, day string, ch update, m *manga, title, slot, at string, fav bool) {
+func (a *app) updateSingle(u *updates, day string, ch feedChapter, m *manga, title, slot, at string, fav bool) {
 	c := ui.Current()
 	msg := locales.In(c.Locale())
 	state := msg.UpdatesRead()
@@ -1317,19 +1337,21 @@ func (a *app) updateSingle(u *updates, day string, ch update, m *manga, title, s
 			ui.Show(live(func() bool { return u.opening != ch.id }), func() {
 				feedLine2(ch.name, !ch.read)
 			})
-			feedMeta(joinDot(ch.source, at))
+			feedMeta(joinDot(strings.Join(ch.sources, msg.BrowseListSeparator()), at))
 		})
 		a.updateActions(ch, show)
 	})
-	row.OnClick(act(func() { a.readUpdate(u, ch) }))
-	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
+	row.OnClick(act(func() { a.readUpdate(u, ch.update) }))
+	a.updateEntry(ch, row)
 }
 
 func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot, at string, fav bool) {
 	c := ui.Current()
 	unread := 0
-	for _, k := range g {
-		if !u.rows[k].read {
+	chs := make([]feedChapter, len(g))
+	for i, k := range g {
+		chs[i] = a.feedChapterAt(u, k)
+		if !chs[i].read {
 			unread++
 		}
 	}
@@ -1345,7 +1367,7 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 	if unread > 0 {
 		label = msg.UpdatesGroupUnreadLabel(title, chapters, unread, day, at)
 	}
-	sources := groupSources(u, g)
+	sources := groupSources(chs)
 	menuOpen := a.rowMenuOpen(slot)
 	hov := ui.NewSignal(false)
 	var coverBtn ui.Element
@@ -1404,15 +1426,15 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 			style.Enter(style.Collapse(true)),
 			style.Exit(style.Collapse(true)),
 		)
-		for _, k := range g {
-			a.updateNested(u, day, u.rows[k], len(sources) > 1)
+		for _, ch := range chs {
+			a.updateNested(u, day, ch, len(sources) > 1)
 		}
 		ui.Box().Style(style.Height(8))
 	})
 }
 
 // updateNested renders a chapter within a group, adding its source before the timestamp when the group spans sources.
-func (a *app) updateNested(u *updates, day string, ch update, withSource bool) {
+func (a *app) updateNested(u *updates, day string, ch feedChapter, withSource bool) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	msg := locales.In(c.Locale())
@@ -1452,20 +1474,20 @@ func (a *app) updateNested(u *updates, day string, ch update, withSource bool) {
 			})
 			ui.Show(live(func() bool { return u.opening != ch.id }), func() {
 				if withSource {
-					feedMeta(joinDot(ch.source, at))
+					feedMeta(joinDot(strings.Join(ch.sources, msg.BrowseListSeparator()), at))
 				} else {
 					feedMeta(at)
 				}
 			})
 		})
 		a.updateActions(ch, show)
-	}).OnClick(act(func() { a.readUpdate(u, ch) }))
-	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
+	}).OnClick(act(func() { a.readUpdate(u, ch.update) }))
+	a.updateEntry(ch, row)
 }
 
 // groupSummary lists one chapter name or up to three short ones; otherwise it shows the latest chapter and a count.
 // The dot suffices when all chapters are unread. Show an unread count only when some have been read.
-// Deduplicate matching chapters across sources in the summary only; keep their individual rows and read states.
+// Rows that build could not unite, such as a source's repeated upload of a chapter, still share one name here.
 func groupSummary(msg locales.Messages, u *updates, g []int, unread int) string {
 	var shown []update
 	for _, k := range g {
@@ -1489,14 +1511,11 @@ func groupSummary(msg locales.Messages, u *updates, g []int, unread int) string 
 	return out
 }
 
-// sameChapter matches plain regular chapter numbers across manga entries (for example 「第 N 话」), without a subtitle, season, or volume suffix.
-// This only removes repeats from the summary. Prefer repeating a name over folding new material into an existing chapter.
+// sameChapter reports whether two entries name the same chapter; see copyKeyOf.
 func sameChapter(a, b update) bool {
-	if a.manga == b.manga {
-		return false
-	}
-	x, y := workch.Head(a.title, a.name), workch.Head(b.title, b.name)
-	return x.Kind == workch.Regular && y.Kind == workch.Regular && x.Num == y.Num && x.Rest == "" && y.Rest == ""
+	x, ok := copyKeyOf(a)
+	y, ok2 := copyKeyOf(b)
+	return a.manga != b.manga && ok && ok2 && x == y
 }
 
 const (
@@ -1505,12 +1524,16 @@ const (
 )
 
 // As in the web client, mark read/unread shows on hover or focus but always reserves space. Download stays visible, with progress or a check in its place as applicable.
-func (a *app) updateActions(ch update, hover func() bool) {
+func (a *app) updateActions(ch feedChapter, hover func() bool) {
 	c := ui.Current()
 	msg := locales.In(c.Locale())
 	tip, icon := msg.UpdatesMarkRead(), iconBookCheck
+	ids := []int{ch.id}
 	if ch.read {
-		tip, icon = msg.UpdatesMarkUnread(), iconBookOpen
+		tip, icon, ids = msg.UpdatesMarkUnread(), iconBookOpen, ch.started
+		if len(ids) > 1 {
+			tip = msg.DetailMarkUnreadVersions(len(ids))
+		}
 	}
 	// Include the work and chapter names for screen readers because several rows can expose the same action.
 	mark := feedIconButton("mark", msg.UpdatesMarkLabel(ch.title, ch.name, tip), tip, icon).Disabled(live(func() bool { return a.libraryWriting }))
@@ -1521,7 +1544,7 @@ func (a *app) updateActions(ch update, hover func() bool) {
 		return 0
 	}))
 	mark.OnClick(act(func() {
-		a.markChapterIDs([]int{ch.id}, !ch.read, func(err error) { a.fail(a.messages().UpdatesMarkFailed(errorDetail(a.messages(), err))) })
+		a.markChapterIDs(ids, !ch.read, func(err error) { a.fail(a.messages().UpdatesMarkFailed(errorDetail(a.messages(), err))) })
 	}))
 	ui.Box().Style(style.Width(feedQueueW), style.Height(ctrlH), style.NoShrink(true), style.Align(style.Center), style.Justify(style.End)).Children(func() {
 		// Remade only when the state shown changes, not on each poll of the queue.
@@ -1530,7 +1553,7 @@ func (a *app) updateActions(ch update, hover func() bool) {
 			text         string
 		}
 		ui.DynamicOn(live(func() shown {
-			q := a.queuedDownload(ch.id)
+			q := a.queuedCopy(ch)
 			switch {
 			case q != nil && q.state != backend.DownloadFinished:
 				text := msg.UpdatesQueued()

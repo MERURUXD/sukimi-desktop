@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -282,6 +283,7 @@ func TestSwipeKeepsAIImageAndRestoresFilters(t *testing.T) {
 	r.pages[1].num = 1
 	a := &app{cfg: cfg, reader: r}
 	tt := ui.NewTester(func() { a.pagedView(func() bool { return false }) }, 16, 16)
+	tt.Advance(2 * restDelay)
 	edge := func(img *image.RGBA, x int) color.RGBA { return img.RGBAAt(x, 8) }
 	still := edge(tt.Image(), 7)
 	plain := ui.NewTester(func() {
@@ -301,6 +303,7 @@ func TestSwipeKeepsAIImageAndRestoresFilters(t *testing.T) {
 	act(func() { a.releaseSwipe(testerNow(tt), testerNow(tt), true) })()
 	tt.Frame()
 	tt.Advance(swipeSettle)
+	tt.Advance(2 * restDelay)
 	if got := edge(tt.Image(), 7); got != still {
 		t.Errorf("Filters were not restored after the overscroll settled; got %v, want %v", got, still)
 	}
@@ -357,6 +360,7 @@ func TestZoomKeepsAIImageAndRestoresFilters(t *testing.T) {
 			}
 			a, tt := newView(false)
 			ref, plain := newView(true)
+			tt.Advance(2 * restDelay)
 			still := tt.Image()
 			if bytes.Equal(still.Pix, plain.Image().Pix) {
 				t.Fatal("The test image does not distinguish the two sampling modes")
@@ -376,6 +380,7 @@ func TestZoomKeepsAIImageAndRestoresFilters(t *testing.T) {
 				plain.Frame()
 				check(step)
 				tt.Advance(zoomGlideTime)
+				tt.Advance(2 * restDelay)
 				plain.Advance(zoomGlideTime)
 				if bytes.Equal(tt.Image().Pix, plain.Image().Pix) {
 					t.Errorf("Filters were not restored when %s ended", step)
@@ -453,7 +458,7 @@ func TestReaderPageMenuReusesEnhancedPages(t *testing.T) {
 				t.Fatalf("The test needs a two-page spread, got %v", r.spread())
 			}
 			tt := ui.NewTester(func() { a.pagedView(func() bool { return false }) }, 32, 32)
-			tt.Frame()
+			tt.Advance(2 * restDelay)
 			before, layers := tt.Image(), tt.Stats().Layers
 			left, right := before.RGBAAt(8, 16), before.RGBAAt(24, 16)
 
@@ -482,5 +487,46 @@ func TestReaderPageMenuReusesEnhancedPages(t *testing.T) {
 				t.Error("The resting spread should keep its enhanced pages in layers")
 			}
 		})
+	}
+}
+
+// The page scales on every frame of the opening. Filtering it then would render its layer again each time.
+func TestReaderOpensBeforeFiltering(t *testing.T) {
+	heavyTest(t)
+	fullEnhance(t)
+	h := motionHarness(t)
+	h.a.cfg.ReaderEnhance, h.a.cfg.ReaderSharpen = enhanceAI, true
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.expanding()
+	r := h.a.reader
+	h.until("first page", func() bool { return len(r.pages) > 0 && r.pages[0].image != nil })
+	green := color.RGBA{G: 255, A: 255}
+	act(func() {
+		r.pages[0].upscaled, r.pages[0].upscaleLook, r.pages[0].upscaleDone = solidBitmap(200, 300, green), r.look, true
+		h.a.motion.start = testerNow(h.tt)
+	})()
+	h.tt.Frame()
+	layers, frames := h.tt.Stats().Layers, 0
+	for h.a.motion != nil {
+		if got := h.a.displayPageBitmap(r.pages[0], enhanceAI); got != r.pages[0].image {
+			t.Fatal("The upscaled page replaced the original while opening")
+		}
+		h.tt.Advance(40 * time.Millisecond)
+		frames++
+	}
+	if frames < 5 {
+		t.Fatalf("The opening took only %d frames", frames)
+	}
+	// Landing renders the page's layer, and the controls that come up bring theirs.
+	if n := int(h.tt.Stats().Layers - layers); n >= frames {
+		t.Errorf("Opening rendered %d layers over %d frames", n, frames)
+	}
+	h.tt.Frame()
+	if got := h.a.displayPageBitmap(r.pages[0], enhanceAI); got != r.pages[0].upscaled {
+		t.Error("The upscaled page did not show after opening")
+	}
+	img := h.tt.Image()
+	if got := img.RGBAAt(img.Rect.Dx()/2, img.Rect.Dy()/2); got != green {
+		t.Errorf("After opening, the page center is %v, want the upscaled page %v", got, green)
 	}
 }

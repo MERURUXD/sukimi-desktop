@@ -228,7 +228,7 @@ func (a *app) sourceView(p *sourcePage) {
 
 	room := a.listRoom(boxSize, winSize)
 	rowW := a.rowRoom(room, tileCols)
-	cells := glides[int]{}
+	cells, deal := glides[int]{}, a.newGridDeal(c)
 
 	rowsMemo := ui.NewMemoFunc(func() []sourceListRow {
 		epoch.Get()
@@ -237,6 +237,7 @@ func (a *app) sourceView(p *sourcePage) {
 		}
 		cols := max(p.cols, 1)
 		p.place.deal(cols, p.list.top()-1)
+		deal.deal(cols)
 		nRows := (len(p.items) + cols - 1) / cols
 		out := make([]sourceListRow, 0, 2+nRows)
 		out = append(out, sourceListRow{key: 0, kind: 0})
@@ -317,7 +318,7 @@ func (a *app) sourceView(p *sourcePage) {
 								return
 							}
 							card := a.coverCard(cd.item, sourceSlot, cd.mark, "", 2)
-							cells.add(a, cd.item.id, card)
+							cells.addDealt(a, deal, cd.item.id, card)
 							a.riseWithZoom(card, cd.item, r.idx)
 						})
 					}

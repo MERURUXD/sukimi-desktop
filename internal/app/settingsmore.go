@@ -233,7 +233,12 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 			switch {
 			case pos >= 0 && d.renameID == id:
-				cancel := act(func() { d.renameID, d.renameSent = 0, false })
+				cancel := act(func() {
+					if busy {
+						return
+					}
+					d.renameID, d.rename, d.renameSent = 0, "", false
+				})
 				save := act(func() {
 					d.renameSent = true
 					a.renameCategory(id, d.rename)
@@ -241,7 +246,7 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 				row, in := kitTextInput(&d.rename, kitInputOpts{Size: sizeSM, Label: msgs.SettingsCategoryName(), Disabled: busy})
 				row.Style(style.Grow(1))
 				in.OnSubmit(save).AutoFocus().OnShortcut(0, ui.KeyEscape, cancel)
-				softButton(msgs.CommonCancel()).OnClick(cancel)
+				softButton(msgs.CommonCancel()).Disabled(busy).OnClick(cancel)
 				settingsSolidButtonLive("settings-category-rename-save", func() string { return msgs.SettingsActionSave() },
 					live(func() bool { return busy || strings.TrimSpace(d.rename) == "" }), save)
 			default:

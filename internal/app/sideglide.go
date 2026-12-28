@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -10,6 +11,9 @@ import (
 // As the sidebar folds or opens, a grid that gets another number of columns is laid out once, for the room it ends up with,
 // and its cells glide there from where they showed, on the sidebar's own curve. Laid out for the room of each frame
 // instead, it would jump whenever another column fits. A grid that keeps its columns does follow each frame.
+//
+// A window being resized has no known end. Its grids follow each frame, and glide each time they get another number of
+// columns, a drag turning back or going on taking them over on the way.
 
 // pageRoom is the width a page's content gets in a window of width w once the sidebar rests.
 func (a *app) pageRoom(w float32) float32 {
@@ -51,17 +55,22 @@ type glides[K comparable] map[K]*glideMark
 type glideMark struct{ _ byte } // Not empty: pointers to empty values may be equal.
 
 func (g glides[K]) add(a *app, key K, cell ui.Element) {
-	g.glide(a.sideMoving(), key, cell)
+	g.glide(a.sideMoving(), sideFold, key, cell)
 }
 
-func (g glides[K]) glide(moving bool, key K, cell ui.Element) {
+// addDealt is add for a grid that also glides as the window gives it other columns.
+func (g glides[K]) addDealt(a *app, d *gridDeal, key K, cell ui.Element) {
+	g.glide(a.sideMoving() || d.moving(), a.dealMotion(), key, cell)
+}
+
+func (g glides[K]) glide(moving bool, an ui.Animation, key K, cell ui.Element) {
 	mark, fresh := g.mark(moving, key)
 	appears := moving && fresh
 	if appears {
 		cell.Style(style.Enter(style.Opacity(0)))
 	}
 	// Naming nothing would animate all that paints, so name what no cell uses.
-	cell.Style(ui.Animate(&ui.Transition{Match: mark, Opacity: appears, ClipInset: true, Animation: sideFold}))
+	cell.Style(ui.Animate(&ui.Transition{Match: mark, Opacity: appears, ClipInset: true, Animation: an}))
 }
 
 // mark is the identity of a cell, handed on only while moving, and whether it is a new one.
@@ -73,6 +82,45 @@ func (g glides[K]) mark(moving bool, key K) (*glideMark, bool) {
 		g[key] = mark
 	}
 	return mark, fresh
+}
+
+// dealGlide takes cells to other columns as the window is resized. A curve, unlike a spring, is over at its end, with no
+// slow last pixels in the size of the covers. It has to set off at speed: a window still being resized starts it anew in
+// each frame from where the cells are.
+var dealGlide = ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.CubicBezier(0.5, 1, 0.89, 1)}
+
+// dealMotion is how cells glide to other columns, with the sidebar or the window.
+func (a *app) dealMotion() ui.Animation {
+	if a.sideMoving() {
+		return sideFold
+	}
+	return dealGlide
+}
+
+// gridDeal notes when a grid on screen last got another number of columns. It belongs to one view of the grid, so that a
+// page opened again in another window size shows its cells at once.
+type gridDeal struct {
+	a    *app
+	now  func() time.Time // The window's clock: app.now rests while a window is only resized or scrolled.
+	cols int
+	at   time.Time
+}
+
+func (a *app) newGridDeal(c *ui.Context) *gridDeal { return &gridDeal{a: a, now: c.Now} }
+
+// deal is called with the number of columns as the rows are laid out, or 0 while another grid shows in their place. Rows
+// must hold that number, for the list to make them anew: cells made as the page's size is read, which is once a frame has
+// shown, do not take over from the ones before.
+func (d *gridDeal) deal(cols int) {
+	if d.cols > 0 && cols > 0 && cols != d.cols {
+		d.at = d.now()
+	}
+	d.cols = cols
+}
+
+// moving reports whether cells made now are on their way to other columns.
+func (d *gridDeal) moving() bool {
+	return !d.a.reduceMotion && !d.at.IsZero() && d.now().Sub(d.at) < dealGlide.Duration
 }
 
 // fadeIn fades e in. An Enter would not: it is for what is made in an element that was there before.

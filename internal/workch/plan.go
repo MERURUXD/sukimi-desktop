@@ -14,7 +14,14 @@ const (
 	Fill
 	// Switch adopts this step's source because the stable source has no later unvisited chapter.
 	Switch
+	// Preferred takes another source's version although the stable source lists the same row, for example because it is
+	// downloaded. The stable source stays unchanged.
+	Preferred
 )
+
+// Prefer picks among the versions of one row, in reading order, those to read regardless of source. It returns none when
+// the usual source order applies. Rows in conflict groups are never offered: their versions may differ in content.
+type Prefer func([]Ref) []Ref
 
 // Step is a chapter to enter. After entering a step from PlanNext or PlanPrev, record it with Path.Enter.
 type Step struct {
@@ -61,6 +68,9 @@ type Next struct {
 	// Extras lists intervening specials and prologues without a stable-source version. Offer them rather than entering
 	// them automatically, since they may repeat content. A selected extra before the current chapter can use Detour.
 	Extras []Step
+	// SameRow reports that a source change only picks another version of a row the stable source lists, or returns from one.
+	// Such a change needs no confirmation when some sources are unavailable.
+	SameRow bool
 }
 
 // Path records the route taken in one reading session, in reading order. Transitions use this route, not just the displayed merged list.
@@ -87,6 +97,11 @@ type mark struct {
 
 // Start begins a new session at at.
 func Start(u Unified, at Ref) Path { return Path{}.Restart(u, at) }
+
+// StartPreferred begins a new session at at, a preferred version of a row the stable source lists. Reading returns to stable afterwards.
+func StartPreferred(u Unified, at Ref, stable int) Path {
+	return Path{steps: []node{{Step: Step{Ref: at, Via: Preferred}, stable: stable, mark: markOf(u, at)}}}
+}
 
 // Restart starts the path again at at, dropping old steps but retaining explicit skips.
 func (p Path) Restart(u Unified, at Ref) Path {
@@ -241,25 +256,39 @@ func (p Path) BeforeSwitch(u Unified, at Ref) (Path, Step, bool) {
 // PlanNext replays the recorded step after at, or plans a new step when at is the tail:
 //  1. Find the first unvisited row L. Collect intervening rows without a stable-source version that are not needed to continue (see aside) as Extras; if no L remains, return End.
 //  2. If the stable source is absent from the sequence, ask (Boundary). Within the same conflict group, follow the current source or ask (Conflict).
-//  3. Use the stable source's version of L if available, including when returning from a fill.
+//  3. Use the stable source's version of L if available, including when returning from a fill. PlanNextPreferring takes a preferred version instead.
 //  4. Otherwise ask on a conflict or an uncertain boundary. Fill if the stable source has a later unvisited row; otherwise switch.
 //     Prefer the last fill source, then the sequence's first source. Ask (Choice) if multiple equally suitable sources remain.
 //
 // Stay in the sequence containing at. With one source and one version per row, follow that source's chapter order.
-func PlanNext(u Unified, p Path, at Ref) Next {
+func PlanNext(u Unified, p Path, at Ref) Next { return PlanNextPreferring(u, p, at, nil) }
+
+// PlanNextPreferring is PlanNext with a preference among the versions of the next row. It never changes which row comes next.
+// Among several preferred versions, take the stable source, then the current one, then the usual order for filling a gap.
+func PlanNextPreferring(u Unified, p Path, at Ref, prefer Prefer) Next {
 	p = p.current(u)
 	k := p.index(at)
 	switch {
 	case k < 0:
 		return Next{}
 	case k+1 < len(p.steps):
-		return move(at, p.steps[k+1].Step, nil)
+		n := move(at, p.steps[k+1].Step, nil)
+		n.SameRow = sameRow(p.steps[k].Step, n.Step)
+		return n
 	}
 	pl, ok := p.planner(u)
 	if !ok {
 		return Next{}
 	}
-	return pl.next()
+	pl.prefers = prefer
+	n := pl.next()
+	n.SameRow = sameRow(p.steps[len(p.steps)-1].Step, n.Step)
+	return n
+}
+
+// sameRow implements Next.SameRow for moving from one step to the next.
+func sameRow(from, to Step) bool {
+	return to.Via == Preferred || to.Via == Continue && from.Via == Preferred
 }
 
 // PlanPrev replays the recorded step before at, or extends the path backward within the first step's source.
@@ -382,6 +411,8 @@ type planner struct {
 	fill   int // Source of the latest Fill still on the path, or zero.
 	done   passed
 	lastS  int // Last unvisited row after at with a stable-source version, or -1.
+
+	prefers Prefer
 }
 
 func (p Path) planner(u Unified) (*planner, bool) {
@@ -437,8 +468,16 @@ func (pl *planner) next() Next {
 		}
 		return pl.ask(Conflict)
 	}
-	if v, ok := version(e, pl.stable); ok {
-		return move(pl.cur, Step{Ref: v, Via: Continue}, pl.steps(extras))
+	e.Versions = pl.preferred(e)
+	if _, ok := version(es[l], pl.stable); ok {
+		v := e.Versions[0]
+		for _, m := range []int{pl.stable, pl.cur.Manga, pl.fill, pl.s.Members[0]} {
+			if r, ok := version(e, m); ok {
+				v = r
+				break
+			}
+		}
+		return move(pl.cur, Step{Ref: v, Via: pl.via(l, v)}, pl.steps(extras))
 	}
 	switch {
 	case e.Match == Ambiguous:
@@ -499,6 +538,16 @@ func (pl *planner) solid(l int) bool {
 	return false
 }
 
+// preferred narrows the versions of an unambiguous row to the preferred ones, or keeps them all if there are none.
+func (pl *planner) preferred(e Entry) []Ref {
+	if pl.prefers != nil && e.Match != Ambiguous {
+		if vs := pl.prefers(e.Versions); len(vs) > 0 {
+			return vs
+		}
+	}
+	return e.Versions
+}
+
 // prefer chooses the latest fill source first and the sequence's first source second; otherwise it keeps all available sources.
 func (pl *planner) prefer(e Entry) []int {
 	var srcs []int
@@ -520,10 +569,19 @@ func (pl *planner) via(j int, v Ref) Via {
 	switch {
 	case v.Manga == pl.stable:
 		return Continue
+	case pl.lists(j):
+		return Preferred
 	case pl.lastS > j:
 		return Fill
 	}
 	return Switch
+}
+
+// lists reports whether the stable source has a version of the unambiguous row j.
+func (pl *planner) lists(j int) bool {
+	e := pl.s.Entries[j]
+	_, ok := version(e, pl.stable)
+	return ok && e.Match != Ambiguous
 }
 
 // ask offers unvisited rows through the first whole unit, plus the next stable-source row if it lies farther ahead.
@@ -550,11 +608,12 @@ func (pl *planner) ask(why Why) Next {
 	return Next{Kind: Ask, Why: why, Candidates: pl.steps(rows)}
 }
 
-// steps chooses one version per row: stable source, latest fill source, first sequence source, then the row's first version.
+// steps chooses one version per row, among the preferred ones if any: stable source, latest fill source, first sequence source, then the row's first version.
 func (pl *planner) steps(rows []int) []Step {
 	var out []Step
 	for _, j := range rows {
 		e := pl.s.Entries[j]
+		e.Versions = pl.preferred(e)
 		v := e.Versions[0]
 		for _, m := range []int{pl.stable, pl.fill, pl.s.Members[0]} {
 			if r, ok := version(e, m); ok {

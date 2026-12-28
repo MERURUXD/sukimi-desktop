@@ -292,6 +292,8 @@ func (m *readerMotion) drawFace(p *ui.Painter, r ui.Rect, img *ui.Bitmap, src ui
 	}
 }
 
+// readerCover draws the frame of a reader that closes, above everything on the main view. As it nears its entry it passes
+// under the floating bar and the top fade, where the entry may lie.
 func (a *app) readerCover(w, h float32) {
 	c := ui.Current()
 	winSize := c.Size()
@@ -330,52 +332,65 @@ func (a *app) readerCover(w, h float32) {
 				}),
 			)
 		}
-		ui.Box().Key("readerCover").Style(
-			style.Position(style.Absolute), style.Overflow(style.Clip),
-			style.Dynamic(func() style.Attr {
-				rect, radius, _, k := pose()
-				alpha := float32(1)
-				if m.door.W == 0 {
-					alpha, _ = m.shade(k)
-				}
-				return style.Of(style.Left(rect.X), style.Top(rect.Y), style.Width(rect.W), style.Height(rect.H), style.Radius(radius), style.Opacity(alpha))
+		over := func() float32 {
+			_, _, _, k := pose()
+			if m.door.W == 0 { // It fades out instead.
+				return 1
+			}
+			return topPassOver(k)
+		}
+		a.passTop(over, func() { m.closingFrame(pose, tick) })
+	})
+}
+
+// closingFrame draws the frame that shrinks back to the entry. tick changes with each step of pose.
+func (m *readerMotion) closingFrame(pose func() (ui.Rect, float32, float32, float32), tick ui.Reader[int]) {
+	c := ui.Current()
+	ui.Box().Key("readerCover").Style(
+		style.Position(style.Absolute), style.Overflow(style.Clip),
+		style.Dynamic(func() style.Attr {
+			rect, radius, _, k := pose()
+			alpha := float32(1)
+			if m.door.W == 0 {
+				alpha, _ = m.shade(k)
+			}
+			return style.Of(style.Left(rect.X), style.Top(rect.Y), style.Width(rect.W), style.Height(rect.H), style.Radius(radius), style.Opacity(alpha))
+		}),
+	).IgnoreInput(true).Children(func() {
+		face := ui.Box().Key("face").Style(
+			style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+		).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
+			_, _, _, k := m.pose(c.Now())
+			ground, _ := m.shade(k)
+			if m.door.W == 0 {
+				return
+			}
+			p.Fill(r, p.Theme().Background.Alpha(ground), 0)
+			if m.face != nil {
+				w, h := m.face.Size()
+				m.drawFace(p, r, m.face.Bitmap(), ui.Rect{W: float32(w), H: float32(h)}, k)
+			}
+		})
+		ui.Effect(func() {
+			tick.Get()
+			face.Repaint()
+		})
+		// The rounded clip applies to children, not to this element's own Draw callback.
+		ui.Box().Key("page").Style(
+			style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+			style.Opacity(func() float32 {
+				_, _, _, k := pose()
+				_, page := m.shade(k)
+				return page
 			}),
-		).IgnoreInput(true).Children(func() {
-			face := ui.Box().Key("face").Style(
-				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-			).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
-				_, _, _, k := m.pose(c.Now())
-				ground, _ := m.shade(k)
-				if m.door.W == 0 {
-					return
-				}
-				p.Fill(r, p.Theme().Background.Alpha(ground), 0)
-				if m.face != nil {
-					w, h := m.face.Size()
-					m.drawFace(p, r, m.face.Bitmap(), ui.Rect{W: float32(w), H: float32(h)}, k)
-				}
-			})
-			ui.Effect(func() {
-				tick.Get()
-				face.Repaint()
-			})
-			// The rounded clip applies to children, not to this element's own Draw callback.
-			ui.Box().Key("page").Style(
-				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-				style.Opacity(func() float32 {
-					_, _, _, k := pose()
-					_, page := m.shade(k)
-					return page
-				}),
-			).Draw(func(p *ui.Painter, r ui.Rect) {
-				if m.snap == nil {
-					return
-				}
-				rect, _, zoom, _ := m.pose(c.Now())
-				pw, ph := m.snap.Size()
-				sw, sh := float32(pw)*rect.W/(m.size.X*zoom), float32(ph)*rect.H/(m.size.Y*zoom)
-				p.ImageRegion(m.snap.Bitmap(), ui.Rect{X: (float32(pw) - sw) / 2, Y: (float32(ph) - sh) / 2, W: sw, H: sh}, r, ui.ImageOptions{})
-			})
+		).Draw(func(p *ui.Painter, r ui.Rect) {
+			if m.snap == nil {
+				return
+			}
+			rect, _, zoom, _ := m.pose(c.Now())
+			pw, ph := m.snap.Size()
+			sw, sh := float32(pw)*rect.W/(m.size.X*zoom), float32(ph)*rect.H/(m.size.Y*zoom)
+			p.ImageRegion(m.snap.Bitmap(), ui.Rect{X: (float32(pw) - sw) / 2, Y: (float32(ph) - sh) / 2, W: sw, H: sh}, r, ui.ImageOptions{})
 		})
 	})
 }
@@ -439,7 +454,9 @@ func (a *app) readerStage(bg func() style.Color, body func()) ui.Element {
 						return
 					}
 					if m.over {
-						if m.pic != nil {
+						if a.lead != nil { // Drawn above the page.
+							p.Fill(r, p.Theme().Background, 0)
+						} else if m.pic != nil {
 							p.Fill(r, p.Theme().Background, 0)
 							p.Image(m.pic, m.pictureIn(r), ui.Cover)
 						}
@@ -482,6 +499,7 @@ func (a *app) readerStage(bg func() style.Color, body func()) ui.Element {
 				}
 			})
 			sheet.Children(body)
+			a.leadLayer(true)
 		})
 	})
 }
@@ -511,7 +529,7 @@ func (a *app) leaveReader() {
 			r.home.cancelWorkDetail()
 		}
 	}
-	a.reader, a.screen = nil, a.home()
+	a.reader, a.screen, a.lead = nil, a.home(), nil
 	a.pace = paceState{} // Release the closed reader and its pages.
 	a.holdOpenChapters()
 	a.syncAwake()

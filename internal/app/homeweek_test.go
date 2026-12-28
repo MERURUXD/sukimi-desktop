@@ -121,9 +121,9 @@ func TestHomeWeekHidesEmptyFilters(t *testing.T) {
 }
 
 func TestHomeWeekPriorityOrderOnScreen(t *testing.T) {
-	h := homeHarness(t)
+	now := homeMidweek()
+	h := homeHarnessAt(t, now)
 	h.tt.Resize(float32(1280), float32(1400))
-	now := time.Now().Unix()
 	// Title 1: favorite, updated today, and finished; sorts behind unread and in-progress titles.
 	// Title 2: favorite, not updated today (Added=2 gives all chapters their initial library fetch time), partly read today; sorts before ordinary updates.
 	// Title 3: ordinary update today and unread; sorts after title 2 but before title 1.
@@ -141,7 +141,7 @@ func TestHomeWeekPriorityOrderOnScreen(t *testing.T) {
 	ch2.Read = false
 	ch2.PageCount = 20
 	ch2.LastPage = 2
-	ch2.LastReadAt = now - 60
+	ch2.LastReadAt = now.Add(-time.Minute).Unix()
 	h.fake.SetChapter(apitest.ChapterID(2, 2), ch2)
 
 	ch3 := h.fake.ChapterState(apitest.ChapterID(3, 2))

@@ -679,7 +679,6 @@
   "historyEmpty": "No reading history yet",
   "historyEntryLabel": "{title}, {chapter}, {state}, {date} at {time}. Open to continue reading.",
   "historyFinished": "Finished",
-  "historyUnfinishedEmpty": "No unfinished titles",
   "historyHide": "Remove from history",
   "historyHiddenCount": "{count, plural, one {# entry hidden} other {# entries hidden}}",
   "historyHideFailed": "Could not remove the history entry: {detail}",
@@ -687,13 +686,11 @@
   "historyLoadFailed": "Could not load history: {detail}",
   "historyNoMatch": "No results for “{query}”",
   "historyOpenTitle": "Continue reading {title}",
-  "historyRange": "Reading status",
   "historyReadMore": "{count, plural, one {# more chapter read that day} other {# more chapters read that day}}",
   "historyReadPage": "Read to page {page, number, ::group-off}",
   "historyReadProgress": "Read {page, number, ::group-off} / {total, number, ::group-off} {total, plural, one {page} other {pages}}",
   "historySearch": "Search by title",
   "historySeriesCount": "{count, plural, one {# title} other {# titles}}",
-  "historyUnfinished": "Unfinished",
   "historyUserNotReady": "Reading history can be removed once your account has loaded.",
   "homeAddWidget": "Add widget",
   "homeAddWidgetTitle": "Add “{title}”",
@@ -2579,7 +2576,10 @@
   "updatesRead": "Read",
   "updatesUnread": "Unread",
   "updatesViewDetails": "View manga details",
-  "authRunLocal": "Run Shiki on this computer",
+  "authRunLocal": "Use on this computer",
+  "authWelcomeTitle": "Get started",
+  "authLocalStarting": "Starting…",
+  "authUseServer": "Connect to an existing server",
   "authLocalFailed": "The built-in Shiki could not start: {detail}",
   "authLocalInUse": "The built-in Shiki couldn’t start: another Shiki is using its data folder. Close it and try again.",
   "authLocalTooNew": "The built-in Shiki couldn’t start: its data was written by a newer version of Sukimi. Update Sukimi.",
@@ -4651,9 +4651,8 @@
   "serverBackupRepairRepoMismatch": "The repository no longer has the installed version. Uninstall the extension and install it again.",
   "serverBackupRepairFileMismatch": "This file is not the installed version.",
   "serverBackupRepairOtherPlugin": "That file is a different extension. It was installed as {id}.",
-  "historyContents": "History view",
-  "historyTabReading": "Reading",
-  "historyTabBookmarks": "Page bookmarks",
+  "historyContents": "History and bookmarks",
+  "historyTabBookmarks": "Bookmarks",
   "galleryArrange": "Arrange by",
   "galleryByTime": "By date",
   "galleryByWork": "By title",
@@ -4666,6 +4665,7 @@
   },
   "galleryPages": "{count, plural, one {# page} other {# pages}}",
   "galleryNoDate": "No date",
+  "galleryEmpty": "No bookmarks yet",
   "galleryEmptyHint": "Press B while reading to add one",
   "@galleryLoadFailed": {
     "placeholders": {
@@ -4674,7 +4674,7 @@
       }
     }
   },
-  "galleryLoadFailed": "Could not load page bookmarks: {detail}",
+  "galleryLoadFailed": "Could not load bookmarks: {detail}",
   "@galleryRefreshFailed": {
     "placeholders": {
       "detail": {
@@ -4682,7 +4682,7 @@
       }
     }
   },
-  "galleryRefreshFailed": "Could not refresh page bookmarks. Showing the last loaded pages: {detail}",
+  "galleryRefreshFailed": "Could not refresh bookmarks. Showing the last loaded pages: {detail}",
   "gallerySourceUnavailable": "Source unavailable",
   "galleryNoImage": "This page’s image is unavailable",
   "@galleryItemLabel": {
@@ -4696,7 +4696,7 @@
     }
   },
   "galleryItemLabel": "{title}, {place}. View larger image",
-  "galleryZoomed": "Enlarged page bookmark",
+  "galleryZoomed": "Enlarged bookmark",
   "galleryReadHere": "Read from here",
   "@galleryRemovePage": {
     "placeholders": {

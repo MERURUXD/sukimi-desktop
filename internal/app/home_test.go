@@ -20,7 +20,16 @@ import (
 // Fake server defaults: titles 1 and 3 are unfinished (7 and 21 hours ago). Title 2 is finished and its 2025 library read date puts it in the long-unread widget.
 func homeHarness(t *testing.T) *harness {
 	t.Helper()
-	h := newHarness(t, "NONE", nil, "")
+	return homeHarnessAt(t, time.Now())
+}
+
+// homeMidweek is a Wednesday noon in the middle of a month. The fake server spreads reads over the hours before the
+// clock starts, so there they stay within the current week; early on a Monday they all belong to the week before.
+func homeMidweek() time.Time { return time.Date(2026, time.December, 16, 12, 0, 0, 0, time.Local) }
+
+func homeHarnessAt(t *testing.T, now time.Time) *harness {
+	t.Helper()
+	h := newHarnessAt(t, "NONE", nil, "", nil, now)
 	h.a.landing, h.a.section = sectionHome, sectionHome
 	return h
 }

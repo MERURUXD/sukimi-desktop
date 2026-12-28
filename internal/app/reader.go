@@ -401,6 +401,8 @@ type readerStart struct {
 	// sibling editions load (settleTimelineLookBack), for a timeline jump that
 	// found no saved place in its own edition.
 	lookBackLater bool
+	// opening is a reader already shown for this chapter, with its picture from elsewhere.
+	opening *reader
 }
 
 func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
@@ -410,6 +412,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		if h := st.home; h != nil && h != a.detail {
 			h.cancelWorkDetail()
 		}
+		a.failOpening(st.opening)
 	}
 	if i < 0 || i >= len(d.chapters) {
 		abandon()
@@ -420,7 +423,10 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		a.say(m.ReaderLibraryUpdating())
 		return
 	}
-	a.enterFrom(from)
+	if st.opening == nil {
+		a.lead = nil
+		a.enterFrom(from)
+	}
 	ch := d.chapters[i]
 	a.cancelReaderRequest()
 	a.readerRequest++
@@ -435,7 +441,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	// A restore during opening cannot mark this detail for bookmark refresh yet: it is not installed in the reader.
 	restores := a.restoreMark()
 	gen, post := a.gen, a.post
-	var opening *reader
+	opening := st.opening
 	finished := false
 	valid := func() bool {
 		if gen != a.gen || request != a.readerRequest {
@@ -462,7 +468,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		}()
 		timer := time.AfterFunc(readerOpenWait, func() {
 			post(func() {
-				if finished || !valid() || d.indexOf(ch.id) < 0 {
+				if finished || opening != nil || !valid() || d.indexOf(ch.id) < 0 {
 					return
 				}
 				opening = &reader{d: d}
@@ -497,9 +503,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			}
 			if err != nil {
 				abandon()
-				if opening != nil {
-					a.closeReader()
-				}
+				a.failOpening(opening)
 				if !errors.Is(err, context.Canceled) {
 					a.fail(readerLoadMessage(a.messages(), err))
 				}
@@ -509,9 +513,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			i := d.indexOf(ch.id)
 			if i < 0 {
 				abandon()
-				if opening != nil {
-					a.closeReader()
-				}
+				a.failOpening(opening)
 				return
 			}
 			fetched := false
@@ -570,7 +572,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				a.refetchLivePageMarks()
 			}
 			if st.home != nil {
-				r.rt = &route{home: st.home, path: st.path, dupes: map[int]bool{}}
+				r.rt = &route{home: st.home, path: st.path, dupes: map[int]bool{}, local: a.offlineHas}
 				a.setHint(st.hint)
 			}
 			a.loadReaderPace()
@@ -1759,6 +1761,7 @@ func (a *app) readerView() {
 			a.readerStage(bg, func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).
 					Children(func() { a.readerThemed(nil, func() { spinner().Label(m.CommonLoading()) }) })
+				a.leadLayer(false)
 				ui.Show(live(func() bool { return a.motion.opening() == nil }), func() {
 					a.dragStrip()
 					navGlass(ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return pastLights(edge) }), style.Height(barH), style.Padding(barPad-1), style.Radius(capsR), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
@@ -2022,6 +2025,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				pageScroll = a.pagedView(showTurn)
 			}
 		})
+		a.leadLayer(false)
 		a.gaugeView(r)
 		ui.DynamicOn(live(func() *readerEnd { return r.end }), func(e *readerEnd) {
 			if e != nil {
@@ -2197,35 +2201,34 @@ func (a *app) pagedView(showTurn func() bool) func(ui.ScrollEvent) bool {
 		}
 	})
 
-	// Pinch and wheel input have no shared end event. Restore filters after a short idle interval.
-	zoomInput := ui.NewSignal(false)
-	var cancelZoom func()
-	noteZoom := func(before float32) {
-		r.noteGauge(float64(before), float64(r.zoom))
-		if r.zoom == before || a.rc().readerEnhance() == enhanceOff {
-			return
-		}
-		if cancelZoom != nil {
-			cancelZoom()
-		}
-		zoomInput.Set(true)
-		cancelZoom = c.After(80*time.Millisecond, func() {
-			cancelZoom = nil
-			zoomInput.Set(false)
-		})
+	// Where the current spread shows is known before the frame that moves it, so the first step is already drawn without filters.
+	// A turn starts from another place, which is not a movement of the page.
+	rest := a.newPageRest(false)
+	type place struct {
+		index        int
+		off          float32
+		pose         zoomPose
+		viewW, viewH float32
 	}
-	ui.OnCleanup(func() {
-		if cancelZoom != nil {
-			cancelZoom()
+	ui.Watch(func() place {
+		epoch.Get()
+		frame.Get()
+		off, _ := r.shift(c.Now(), a.reduceMotion)
+		pose, _ := r.shownPose(c.Now())
+		return place{r.index, off, pose, r.viewW, r.viewH}
+	}, func(now, before place) {
+		if now.index == before.index {
+			rest.move()
 		}
 	})
 
 	stage := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
+	rest.watch(stage)
 	scroll := func(ev ui.ScrollEvent) bool {
 		before := r.zoom
 		took := a.pagedScroll(ev, c.Now())
 		if isZoomMods(ev.Mods) && !ev.Momentum && ev.DY != 0 && r.end == nil {
-			noteZoom(before)
+			r.noteGauge(float64(before), float64(r.zoom))
 		}
 		a.readingSeen(true)
 		touch()
@@ -2244,7 +2247,7 @@ func (a *app) pagedView(showTurn func() bool) func(ui.ScrollEvent) bool {
 		}
 		before := r.zoom
 		r.zoomAt(p.X, p.Y, p.Scale)
-		noteZoom(before)
+		r.noteGauge(float64(before), float64(r.zoom))
 	}))
 	stage.OnPointer(func(e ui.PointerEvent) {
 		if r.end != nil {
@@ -2264,15 +2267,6 @@ func (a *app) pagedView(showTurn func() bool) func(ui.ScrollEvent) bool {
 			frame.Get()
 			return r.screens(c.Now(), a.reduceMotion)
 		}
-		// The animation can finish without changing epoch; restore filters on that frame.
-		interacting := ui.NewMemo(func() bool {
-			epoch.Get()
-			frame.Get()
-			now := c.Now()
-			off, _ := r.shift(now, a.reduceMotion)
-			_, zooming := r.shownPose(now)
-			return off != 0 || zooming || zoomInput.Get()
-		})
 		ids := func() []screenID {
 			ss := shown()
 			out := make([]screenID, len(ss))
@@ -2310,7 +2304,7 @@ func (a *app) pagedView(showTurn func() bool) func(ui.ScrollEvent) bool {
 					})
 					return
 				}
-				a.screenView(find, interacting)
+				a.screenView(find, rest)
 			})
 		})
 		ui.DynamicOn(live(func() string {
@@ -2337,7 +2331,7 @@ func (a *app) pagedView(showTurn func() bool) func(ui.ScrollEvent) bool {
 }
 
 // screenView applies zoom and pan only to the current spread; the neighboring swipe preview uses its unzoomed starting corner.
-func (a *app) screenView(find func() (pageScreen, bool), interacting *ui.Memo[bool]) {
+func (a *app) screenView(find func() (pageScreen, bool), rest *pageRest) {
 	r := a.reader
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -2397,7 +2391,7 @@ func (a *app) screenView(find func() (pageScreen, bool), interacting *ui.Memo[bo
 					leftKey, rightKey = rightKey, leftKey
 				}
 				ui.Box().Style(fill).Children(func() {
-					a.stitchedPageImage(st.sk, m.ReaderPage(st.sk.num1+1), interacting).Style(fill)
+					a.stitchedPageImage(st.sk, m.ReaderPage(st.sk.num1+1), rest).Style(fill)
 					// Transparent half overlays align with the actual joined/cropped seam so per-page right-click and dimming match the artwork boundary.
 					seamPct := func() float32 {
 						epoch.Get()
@@ -2458,9 +2452,9 @@ func (a *app) screenView(find func() (pageScreen, bool), interacting *ui.Memo[bo
 					fill := style.Of(style.Width(style.Fill), style.Height(style.Fill))
 					switch {
 					case q.image != nil && sl.halved:
-						a.halfImage(q, sl.half, interacting).Style(fill)
+						a.halfImage(q, sl.half, rest).Style(fill)
 					case q.image != nil:
-						a.pageImage(q, m.ReaderPage(q.num+1), interacting).Style(fill)
+						a.pageImage(q, m.ReaderPage(q.num+1), rest).Style(fill)
 					default:
 						a.pageBody(i)
 					}
@@ -2537,6 +2531,7 @@ func (a *app) stripView() {
 		return out
 	}, slices.Equal)
 	index := r.find
+	rest := a.newPageRest(true)
 
 	lst := ui.List(keys, func(at pageKey) pageKey { return at }, func(at pageKey, _ ui.ListRow) {
 		row := ui.Column().Style(
@@ -2618,7 +2613,7 @@ func (a *app) stripView() {
 					// Register only the actual image regions for the context menu, including both halves; row padding and gutters are not pages.
 					for h := range 2 {
 						if s.image != nil {
-							r.trackPage(at, a.halfImage(p, h, nil).Style(boxStyle(halfAspect)))
+							r.trackPage(at, a.halfImage(p, h, rest).Style(boxStyle(halfAspect)))
 						} else if box := ui.Box().Style(boxStyle(halfAspect)); h == 0 {
 							r.trackPage(at, box)
 							box.Children(func() { a.pageBody(i) }) // Use one loading indicator or error for the entire source page.
@@ -2633,7 +2628,7 @@ func (a *app) stripView() {
 					aspect = 2.0 / 3
 				}
 				if s.image != nil {
-					r.trackPage(at, a.pageImage(p, m.ReaderPage(p.num+1), nil).Style(boxStyle(aspect)))
+					r.trackPage(at, a.pageImage(p, m.ReaderPage(p.num+1), rest).Style(boxStyle(aspect)))
 					return
 				}
 				r.trackPage(at, ui.Box().Style(boxStyle(aspect)).Children(func() { a.pageBody(i) }))
@@ -2649,6 +2644,7 @@ func (a *app) stripView() {
 		})
 	})
 	lst.Style(style.Width(style.Fill), style.Height(style.Fill))
+	rest.watch(lst.Element)
 	lst.TrackScroll(r.list.state())
 	// On macOS, a list with focus inside it takes Page Up and Page Down to scroll itself before window shortcuts run.
 	// Focus lands there after an end-block button is used, so turn pages here instead. turn also leaves the completion screen.
@@ -3051,15 +3047,17 @@ func (a *app) readerSettings(dock, anchor ui.Element) {
 	})
 }
 
-func (a *app) halfImage(p page, half int, interacting *ui.Memo[bool]) ui.Element {
+func (a *app) halfImage(p page, half int, rest *pageRest) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	label := m.ReaderPageFirstHalf(p.num + 1)
 	if half == 1 {
 		label = m.ReaderPageSecondHalf(p.num + 1)
 	}
-	return ui.Box().Label(label).Children(func() {
-		a.pageArtView(p, half, interacting, func(k pageArt) ui.Element {
+	box := ui.Box().Label(label)
+	rest.watch(box)
+	return box.Children(func() {
+		a.pageArtView(p, half, rest, func(k pageArt) ui.Element {
 			if !k.enhanced {
 				x := float32(1)
 				if k.left {

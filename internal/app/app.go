@@ -85,7 +85,12 @@ type app struct {
 	authProblem catalogError
 	// authEdited suppresses the form and book's error state once the user edits the input again.
 	authEdited bool
-	authBook   *bookMotion // Book animation for the current authentication form, replaced whenever the form changes.
+	// connectAddr shows the address form on the connection screen instead of the welcome step. It follows the server being connected to,
+	// so a failure appears on the step that started the attempt.
+	connectAddr bool
+	// connectSwitched marks a step change the user made, until the new step is mounted.
+	connectSwitched bool
+	authBook        *bookMotion // Book animation for the current authentication form, replaced whenever the form changes.
 
 	section        string
 	mainNav        ui.Element // Sidebar icons choose their colors from the sidebar focus state.
@@ -278,6 +283,7 @@ type app struct {
 	barChapterID      int
 	barBlocked        bool
 	barPreview        *ui.Signal[string]
+	topPass           *ui.Signal[*topPass] // Set by mainView.
 	barSearch         *ui.Signal[bool]
 	entry             string // Entry point used to open the reader.
 	entryOrder        int
@@ -288,6 +294,7 @@ type app struct {
 	focusSeq          map[string]int
 	pendingFocus      *focusRequest
 	motion            *readerMotion
+	lead              *readerLead
 	reduceMotion      bool         // Cache the preference each frame because click handlers cannot read Context.
 	afterClick        func(func()) // Tests hold page turns pending double-click detection; nil uses the normal double-click timer.
 	// inflight counts tasks started by later whose result has not yet returned to the UI thread.
@@ -358,7 +365,7 @@ type app struct {
 }
 
 func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
-	a := &app{post: post, postCover: post, stripsUnder: ui.NewSignal(0), keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
+	a := &app{post: post, postCover: post, stripsUnder: ui.NewSignal(0), keys: keys, cfg: cfg, server: cfg.Server, connectAddr: cfg.Server != "" && cfg.Server != connect.LocalAddr, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
 	if post != nil {
 		a.pageCache.setOnIdle(func() {
@@ -479,6 +486,7 @@ func (a *app) resetSession() {
 	a.outage, a.probingOutage = false, false
 	a.libraryStale = false
 	a.dropMotion()
+	a.lead = nil // It holds a picture of the old session, and its layer goes before a frame could drop it.
 	a.entry, a.doors = "", nil
 	a.entryOrder, a.entryPos, a.entryHasPos = 0, ui.Point{}, false
 	a.focusTargets, a.focusSeq, a.pendingFocus = nil, nil, nil
@@ -852,15 +860,29 @@ func (a *app) hasActiveModal() bool {
 
 // Sections fill the window and make their own room for the sidebar so the cover-tinted detail backdrop can extend behind it.
 func (a *app) mainView() {
+	a.topPass = ui.NewSignal[*topPass](nil).OwnedWrite() // Written as the views that pass come and go.
 	watchBar := a.prepareBrowseBar()
 	type navState struct {
 		section    string
 		tab        string
+		page       string
 		detailOpen bool
 	}
 	ui.Watch(live(func() navState {
-		return navState{section: a.section, tab: a.settingsTab, detailOpen: a.shownDetail() != nil}
-	}), func(st, _ navState) {
+		page := ""
+		if _, ok := a.shownSettingsPage(); ok {
+			page = a.settingsPage
+		}
+		return navState{section: a.section, tab: a.shownSettingsTab().id, page: page, detailOpen: a.shownDetail() != nil}
+	}), func(st, prev navState) {
+		if prev.section == sectionSettings {
+			switch {
+			case st.section != sectionSettings || st.tab != prev.tab:
+				a.clearSettingsInline()
+			case prev.page != "" && st.page != prev.page:
+				a.clearSettingsPageInline(prev.page)
+			}
+		}
 		if st.section != sectionSettings {
 			a.settingsBack = st.section
 			a.settingsSeen = ""
@@ -927,6 +949,7 @@ func (a *app) mainView() {
 		// Covers in flight and in lists share one top fade; the navigation glass is not masked.
 		a.flightView()
 		a.sourceZoomView()
+		a.topPassView()
 		ui.DynamicOn(pane, func(p paneKey) {
 			if p.detail == nil {
 				a.pageScrim(p.section)

@@ -997,17 +997,19 @@ func (a *app) finishStitchedUpscaleResult(r *reader, sk stitchKey, rel1, rel2 in
 }
 
 func (a *app) displayStitchedBitmap(e *stitchedEntry, mode string) *ui.Bitmap {
-	if isAIEnhance(mode) && e.upscaled != nil && a.reader != nil && e.upscaleLook == a.reader.look && (!a.reader.previewing || e.look == a.reader.look) {
+	if isAIEnhance(mode) && e.upscaled != nil && a.reader != nil && !a.arriving() && e.upscaleLook == a.reader.look && (!a.reader.previewing || e.look == a.reader.look) {
 		return e.upscaled
 	}
 	return e.image
 }
 
 // stitchedPageImage draws a Route A merged spread as a single bitmap and GPU shader pass so Lanczos3 and CAS never clamp at the seam.
-func (a *app) stitchedPageImage(sk stitchKey, label string, interacting *ui.Memo[bool]) ui.Element {
+func (a *app) stitchedPageImage(sk stitchKey, label string, rest *pageRest) ui.Element {
 	c := ui.Current()
 	r := a.reader
-	return ui.Box().Label(label).Children(func() {
+	box := ui.Box().Label(label)
+	rest.watch(box)
+	return box.Children(func() {
 		ui.DynamicOn(func() pageArt {
 			epoch.Get()
 			e := r.stitched[sk]
@@ -1023,14 +1025,7 @@ func (a *app) stitchedPageImage(sk stitchKey, label string, interacting *ui.Memo
 			if k.bmp == e.upscaled {
 				look = e.upscaleLook
 			}
-			if r.canPreviewTone() && look.bright == 100 && look.warm == 0 && (r.bright != 100 || r.warm != 0) {
-				k.tone = pageTone{int(r.bright), int(r.warm)}
-				k.enhanced = true
-			} else if !r.previewing && mode != enhanceOff && (interacting == nil || !interacting.Get()) {
-				k.enhanced, k.sharp = true, a.rc().readerSharpen()
-				k.cached = r.pop == popSettings || interacting != nil && r.fitsLayer()
-			}
-			return k
+			return a.filterArt(k, look, mode, rest)
 		}, func(k pageArt) {
 			if k.bmp == nil {
 				return

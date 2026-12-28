@@ -30,10 +30,6 @@ type accountsView struct {
 	resetPassword        string
 }
 
-func (v *accountsView) forgetPasswords() {
-	v.current, v.next, v.again, v.newPassword, v.resetPassword = "", "", "", "", ""
-}
-
 func (a *app) accountsState() (*accountsView, backend.Accounts) {
 	accounts, ok := a.conn.(backend.Accounts)
 	if !ok || a.info.Auth != backend.AuthLogin {
@@ -74,8 +70,11 @@ func (a *app) changePasswordRow() {
 			return
 		}
 		cancel := act(func() {
+			if v.changeBusy {
+				return
+			}
 			v.changing, v.changeErr = false, nil
-			v.forgetPasswords()
+			v.current, v.next, v.again = "", "", ""
 		})
 		submit := act(func() {
 			if v.changeBusy {
@@ -342,22 +341,32 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 				Hint:            m.SettingsDeleteUserHint(),
 				ConfirmLabel:    m.SettingsActionDelete(),
 				ConfirmVariant:  btnDanger,
+				CancelDisabled:  v.busy,
 				ConfirmDisabled: v.busy,
-				OnCancel:        func() { v.deleteFor = 0 },
-				OnConfirm:       remove,
+				OnCancel: func() {
+					if !v.busy {
+						v.deleteFor = 0
+					}
+				},
+				OnConfirm: remove,
 			})
 			return
 		}
 		ui.Row().Style(s.MinHeight(settingsRowMinH-2*settingsRowPadY), s.Gap(8), s.Align(s.Center)).Children(func() {
 			switch {
 			case v.resetFor == u.ID:
-				cancel := act(func() { v.resetFor, v.resetPassword = 0, "" })
+				cancel := act(func() {
+					if v.busy {
+						return
+					}
+					v.resetFor, v.resetPassword = 0, ""
+				})
 				ui.Text(u.Name).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 				field, in := kitTextInput(&v.resetPassword, kitInputOpts{Size: sizeSM, Label: m.SettingsNewPasswordFor(u.Name),
 					Placeholder: m.SettingsUserPasswordPlaceholder(strconv.Itoa(backend.MinPasswordLen)), Password: true, Disabled: v.busy})
 				field.Style(s.Grow(1), s.MinWidth(140))
 				in.OnSubmit(act(reset)).AutoFocus().OnShortcut(0, ui.KeyEscape, cancel)
-				softButton(m.CommonCancel()).OnClick(cancel)
+				softButton(m.CommonCancel()).Disabled(v.busy).OnClick(cancel)
 				settingsSolidButtonLive("settings-user-reset-save", func() string { return m.SettingsActionSave() },
 					live(func() bool { return v.busy || v.resetPassword == "" }), reset)
 			default:

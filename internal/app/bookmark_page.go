@@ -262,10 +262,10 @@ func (a *app) bookmarkRows(h *history, cols int) []historyListRow {
 	out = append(out, historyListRow{key: "head", kind: 0})
 	for _, ln := range p.lines {
 		if ln.from < 0 {
-			out = append(out, historyListRow{key: "bg" + b.groups[ln.day].key, kind: 4, line: ln})
+			out = append(out, historyListRow{key: "bg" + b.groups[ln.day].key, kind: 4, line: ln, cols: cols})
 			continue
 		}
-		out = append(out, historyListRow{key: "bm" + p.place.key(keys(ln)), kind: 5, line: ln})
+		out = append(out, historyListRow{key: "bm" + p.place.key(keys(ln)), kind: 5, line: ln, cols: cols})
 	}
 	return append(out, historyListRow{key: "foot", kind: 3})
 }
@@ -278,16 +278,17 @@ func (a *app) morePageBookmarks(h *history) int {
 	return 1 + len(h.marks.lines) + 1
 }
 
-// showsBookmarkTabs reports whether there are bookmarks to switch to. Without any, History looks as it always did.
-func (a *app) showsBookmarkTabs(h *history) bool {
+// switchesBookmarks reports whether the server can list page bookmarks, so that History has them beside it, even if there
+// are none yet.
+func (a *app) switchesBookmarks(h *history) bool {
 	if h.marks.on {
 		return true
 	}
-	g := a.bookmarkGallery
-	if g == nil || g.state == bookmarkGalleryUnsupported {
+	if _, ok := a.conn.(backend.PageBookmarks); !ok {
 		return false
 	}
-	return g.state == bookmarkGalleryFailed || g.hasMore || len(a.buildBookmarkPage(h).groups) > 0
+	g := a.bookmarkGallery
+	return g == nil || g.state != bookmarkGalleryUnsupported
 }
 
 func (a *app) showBookmarks(h *history, on bool) {
@@ -303,41 +304,90 @@ func (a *app) showBookmarks(h *history, on bool) {
 	touch()
 }
 
-// historyHead is the title row. The control of the bookmarks takes the row below where window buttons are at its end.
+func historyPageName(m locales.Messages, marks bool) string {
+	if marks {
+		return m.HistoryTabBookmarks()
+	}
+	return m.NavHistory()
+}
+
+func (a *app) historyPageChoices(m locales.Messages, h *history) []menuChoice {
+	var out []menuChoice
+	for _, marks := range []bool{false, true} {
+		out = append(out, menuChoice{label: historyPageName(m, marks), checkable: true, on: h.marks.on == marks, do: func() { a.showBookmarks(h, marks) }})
+	}
+	return out
+}
+
+// historyHead is the title row, with the tools of the page at its end. Below window buttons at the top right, they take a
+// second row.
 func (a *app) historyHead(h *history) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	arrange := func(inTitle bool) {
-		ui.Show(live(func() bool { return h.marks.on && a.capsRoom() <= shelfRight == inTitle }), func() {
+	tools := func(inTitle bool) {
+		ui.Show(live(func() bool { return a.capsRoom() <= shelfRight == inTitle }), func() {
 			h.bar.run = 0
 			if inTitle {
 				h.bar.run = shelfTop - edge
 			}
-			row := ui.Row().Key("bookmark-ctrl").Style(style.Height(ctrlH), style.Grow(1), style.Justify(style.End), style.Align(style.Center), style.Gap(8))
+			row := ui.Row().Key("history-ctrl").Style(style.Height(ctrlH), style.Grow(1), style.MinWidth(0), style.Gap(stickyGap), style.Align(style.Center))
 			h.bar.dock(&h.list, row)
-			row.Children(func() {
-				a.bookmarkPickButton(h)
-				a.bookmarkArrange(h)
-			})
+			row.Children(func() { barSides(func() {}, func() { a.historyTools(h) }) })
 		})
 	}
 	ui.Row().Style(style.Gap(16), style.Align(style.Center), style.MinHeight(ctrlH)).Children(func() {
-		pageTitle(m.NavHistory(), "").Style(style.NoShrink(true))
-		ui.Show(live(func() bool { return a.showsBookmarkTabs(h) }), func() {
-			sel := b2i(h.marks.on)
-			capsuleTabs(&sel, m.HistoryTabReading(), m.HistoryTabBookmarks()).Label(m.HistoryContents()).Style(style.NoShrink(true)).OnChange(func() {
-				a.showBookmarks(h, sel == 1)
-			})
-			ui.Watch(live(func() bool { return h.marks.on }), func(on, _ bool) {
-				if sel != b2i(on) {
-					sel = b2i(on)
-					touch()
-				}
-			})
+		m := locales.In(ui.Current().Locale())
+		able := live(func() bool { return a.switchesBookmarks(h) })
+		ui.Show(able, func() { a.historyTitles(h) }, func() {
+			pageTitle(m.NavHistory(), "").Style(style.NoShrink(true))
 		})
-		arrange(true)
+		tools(true)
 	})
-	arrange(false)
+	tools(false)
+}
+
+// historyTitles is the page title when there are two pages: both names, the one that does not show being fainter.
+func (a *app) historyTitles(h *history) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	sel := ui.NewSignal(b2i(h.marks.on))
+	parts := ui.SegmentedBase(sel)
+	parts.Group.Label(m.HistoryContents()).Style(style.Gap(18), style.NoShrink(true), style.Align(style.Center)).OnChange(func() {
+		a.showBookmarks(h, sel.Peek() == 1)
+	})
+	ui.Watch(live(func() bool { return h.marks.on }), func(on, _ bool) { sel.Set(b2i(on)) })
+	parts.Group.Children(func() {
+		for i, name := range []string{m.NavHistory(), m.HistoryTabBookmarks()} {
+			seg := parts.Segment().Label(name)
+			hov := ui.NewSignal(false)
+			seg.OnHover(hov.Set)
+			seg.Style(
+				style.Radius(8), style.NoShrink(true),
+				style.TextColor(func() style.Color {
+					if sel.Get() == i || hov.Get() {
+						return c.Theme().Text
+					}
+					return c.Theme().TextMuted
+				}),
+				ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: kitEaseOut}}),
+			)
+			seg.Children(func() {
+				ui.Text(name).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
+			})
+		}
+	})
+}
+
+func (a *app) historyTools(h *history) {
+	m := locales.In(ui.Current().Locale())
+	ui.DynamicOn(live(func() bool { return h.marks.on }), func(marks bool) {
+		if marks {
+			a.bookmarkPickButton(h)
+			a.bookmarkArrange(h)
+			return
+		}
+		in := searchReveal(&h.query, searchRevealOpts{Label: m.HistorySearch()}, nil)
+		in.Ref(&h.search)
+		h.bar.claimSearch(&h.list, in)
+	})
 }
 
 func (a *app) bookmarkArrangeChoices(m locales.Messages, h *history) []menuChoice {
@@ -452,12 +502,12 @@ func (a *app) bookmarkFootView(k bookmarkFoot) {
 		case k.failed.failed:
 			failBlock(k.failed.text, act(a.retryBookmarkPage))
 		case k.empty:
-			emptyBlock(m.DetailBookmarksEmpty(), m.GalleryEmptyHint()).Style(style.Margin(32, 0, 0, 0))
+			emptyBlock(m.GalleryEmpty(), m.GalleryEmptyHint()).Style(style.Margin(32, 0, 0, 0))
 		}
 	})
 }
 
-func (a *app) bookmarkGroupHead(h *history, ln feedLine, cells glides[string]) {
+func (a *app) bookmarkGroupHead(h *history, ln feedLine, cells glides[string], deal *gridDeal) {
 	m := locales.In(ui.Current().Locale())
 	type head struct {
 		key, label, count string
@@ -483,7 +533,7 @@ func (a *app) bookmarkGroupHead(h *history, ln feedLine, cells glides[string]) {
 		}
 		ui.Box().Style(style.Padding(a.pagePad(14, shelfRight, 14, 0))).Children(func() {
 			row := ui.Row().Style(style.Gap(10), style.Align(style.Center))
-			cells.glide(a.bookmarksMoving(h), "group "+hd.key, row)
+			cells.glide(a.bookmarksMoving(h, deal), a.bookmarkMotion(h), "group "+hd.key, row)
 			row.Children(func() {
 				if hd.cover != nil {
 					box := ui.Box().AccessHidden(true).Style(style.Width(27), style.Height(36), style.NoShrink(true), style.Radius(radiusSM), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
@@ -497,8 +547,15 @@ func (a *app) bookmarkGroupHead(h *history, ln feedLine, cells glides[string]) {
 }
 
 // bookmarksMoving reports whether pages glide from where they showed to where they are made anew.
-func (a *app) bookmarksMoving(h *history) bool {
-	return a.sideMoving() || a.now.Before(h.marks.closeUp)
+func (a *app) bookmarksMoving(h *history, deal *gridDeal) bool {
+	return a.sideMoving() || deal.moving() || a.now.Before(h.marks.closeUp)
+}
+
+func (a *app) bookmarkMotion(h *history) ui.Animation {
+	if a.now.Before(h.marks.closeUp) {
+		return sideFold
+	}
+	return a.dealMotion()
 }
 
 // bookmarkCellKey is what a cell shows, so that it is remade only when that changes.
@@ -509,37 +566,35 @@ type bookmarkCellKey struct {
 	span, seg    int
 }
 
-func (a *app) bookmarkRow(h *history, ln feedLine, cols func() int, room func() float32, cells glides[string]) {
+func (a *app) bookmarkRow(h *history, ln feedLine, cols int, room func() float32, cells glides[string], deal *gridDeal) {
 	m := locales.In(ui.Current().Locale())
-	ui.DynamicOn(cols, func(cols int) {
-		unit := func() float32 { return max((room()-float32(cols-1)*tileGapX)/float32(cols), 1) }
-		a.pageRow(room, tileGapX, 22, func() {
-			for i := ln.from; i < ln.to; i++ {
-				ui.DynamicOn(live(func() bookmarkCellKey {
-					it, ok := a.buildBookmarkPage(h).item(ln.day, i)
-					if !ok {
-						return bookmarkCellKey{}
-					}
-					return bookmarkCellKey{key: it.Key, title: it.Title, place: bookmarkPlace(m, it), lost: bookmarkLost(it), span: a.bookmarkSpan(it.Key, cols), seg: h.marks.seg}
-				}), func(k bookmarkCellKey) {
-					if it, ok := a.buildBookmarkPage(h).item(ln.day, i); ok && it.Key == k.key {
-						a.bookmarkTile(h, it, i, k.span, unit, cells)
-					}
-				})
-			}
-			ui.DynamicOn(live(func() int {
-				left, b := cols, a.buildBookmarkPage(h)
-				for i := ln.from; i < ln.to; i++ {
-					if it, ok := b.item(ln.day, i); ok {
-						left -= a.bookmarkSpan(it.Key, cols)
-					}
+	unit := func() float32 { return max((room()-float32(cols-1)*tileGapX)/float32(cols), 1) }
+	a.pageRow(room, tileGapX, 22, func() {
+		for i := ln.from; i < ln.to; i++ {
+			ui.DynamicOn(live(func() bookmarkCellKey {
+				it, ok := a.buildBookmarkPage(h).item(ln.day, i)
+				if !ok {
+					return bookmarkCellKey{}
 				}
-				return left
-			}), func(left int) {
-				if left > 0 {
-					ui.Box().Style(bookmarkCellWidth(left))
+				return bookmarkCellKey{key: it.Key, title: it.Title, place: bookmarkPlace(m, it), lost: bookmarkLost(it), span: a.bookmarkSpan(it.Key, cols), seg: h.marks.seg}
+			}), func(k bookmarkCellKey) {
+				if it, ok := a.buildBookmarkPage(h).item(ln.day, i); ok && it.Key == k.key {
+					a.bookmarkTile(h, it, i, k.span, unit, cells, deal)
 				}
 			})
+		}
+		ui.DynamicOn(live(func() int {
+			left, b := cols, a.buildBookmarkPage(h)
+			for i := ln.from; i < ln.to; i++ {
+				if it, ok := b.item(ln.day, i); ok {
+					left -= a.bookmarkSpan(it.Key, cols)
+				}
+			}
+			return left
+		}), func(left int) {
+			if left > 0 {
+				ui.Box().Style(bookmarkCellWidth(left))
+			}
 		})
 	})
 }
@@ -601,7 +656,7 @@ func (a *app) bookmarkManga(it BookmarkGalleryItem) *manga {
 	return a.strayFrom(a.mangaRef(it.MangaID, it.Title, it.cover), it.SourceID)
 }
 
-func (a *app) bookmarkTile(h *history, it BookmarkGalleryItem, at, span int, unit func() float32, cells glides[string]) {
+func (a *app) bookmarkTile(h *history, it BookmarkGalleryItem, at, span int, unit func() float32, cells glides[string], deal *gridDeal) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	id := bookmarkItemKey(it.Key)
@@ -627,7 +682,7 @@ func (a *app) bookmarkTile(h *history, it BookmarkGalleryItem, at, span int, uni
 		}
 		return m.GalleryItemLabel(it.Title, label)
 	}, picked).Key(id+"@"+strconv.Itoa(at)).Style(style.Gap(8), bookmarkCellWidth(span))
-	cells.glide(a.bookmarksMoving(h), id, tile)
+	cells.glide(a.bookmarksMoving(h, deal), a.bookmarkMotion(h), id, tile)
 	tile.OnHover(hov.Set)
 	menu := entryBookmark + id
 	a.rowMenu(tile, menu, m.CommonItemActions(it.Title), func() []menuItem {
@@ -739,11 +794,14 @@ func (a *app) removeBookmark(it BookmarkGalleryItem) {
 
 // readBookmark opens the reader on the bookmarked page without moving the saved reading place. A chapter that is gone
 // leads to the work instead.
-func (a *app) readBookmark(it BookmarkGalleryItem) {
+func (a *app) readBookmark(it BookmarkGalleryItem) { a.readBookmarkWith(it, nil) }
+
+// readBookmarkWith opens the reader at once if lead is the picture to do so with.
+func (a *app) readBookmarkWith(it BookmarkGalleryItem, lead *readerLead) {
 	request := 0
 	target := timeline.Target{MangaID: it.MangaID, SourceID: it.SourceID, ChapterID: it.ChapterID, Page: it.Page, HasPage: true}
-	a.openTimelineVisit(target, bookmarkEntry(it.Key), func() {
-		if request == a.readerRequest && a.readerReqCancel == nil && a.bookmarksShown() && !a.libraryWriting {
+	a.openTimelineVisitWith(target, bookmarkEntry(it.Key), lead, func(loaded bool) {
+		if loaded && request == a.readerRequest && a.readerReqCancel == nil && a.bookmarksShown() && !a.libraryWriting {
 			a.openDetailFrom(a.bookmarkManga(it), sectionHistory)
 		}
 	})
