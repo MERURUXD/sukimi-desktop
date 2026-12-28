@@ -196,14 +196,47 @@ func TestFeedSheetScrollsIntoView(t *testing.T) {
 	}
 }
 
+// A scroll of the user takes the page from the sheet, however little it goes back.
 func TestFeedSheetScrollGivesWayToUser(t *testing.T) {
-	state := ui.NewScrollState()
-	s := newFeedSheet(false)
-	s.open.Set(true)
-	s.pose.Set(0.5)
-	r := &sheetRoll{sheet: s, from: 0, by: 100, at: 40}
-	if r.step(state) {
-		t.Error("A page scrolled back by the user should not be pulled along")
+	h := sheetHarness(t, 1, 1, 5, 1, 1, 1, 1, 1)
+	h.motionOn()
+	h.settle()
+	state := h.a.updates.list.state()
+	y := func() float32 { return ui.Untrack(state.Y) }
+	h.click(sheetTitle(3))
+	last := y()
+	for range 60 {
+		last = y()
+		h.frames(1)
+		if y()-last > 8 {
+			break
+		}
+	}
+	step := y() - last
+	if step <= 8 {
+		t.Fatalf("The page should come along with the sheet, not by %v", step)
+	}
+	was := y()
+	h.tt.Scroll(ui.Point{X: 600, Y: 60}, 0, -step/2)
+	h.frames(30)
+	if y() >= was {
+		t.Errorf("The page went on from %v to %v after the user scrolled back by %v", was, y(), step/2)
+	}
+}
+
+// The last cell of the page gets its second chapters from a refresh, which leaves the rows of the list as they were.
+func TestFeedSheetScrollsIntoViewAfterRefresh(t *testing.T) {
+	h := sheetHarness(t, 1, 1, 1, 1, 1)
+	h.settle()
+	h.setUpdates(sheetUpdates(h, 1, 1, 1, 1, 5)...)
+	h.tt.Scroll(ui.Point{X: 600, Y: 400}, 0, 5000)
+	h.settle()
+	h.click(sheetTitle(5))
+	h.settle()
+	h.settle()
+	view := h.a.updates.sheets.view.Bounds()
+	if got := h.sheet(5).body.Bounds(); got.Y+got.H > view.Y+view.H-sheetBelow+3 {
+		t.Errorf("The sheet ends at %v, below %v of the window", got.Y+got.H, view.Y+view.H-sheetBelow)
 	}
 }
 

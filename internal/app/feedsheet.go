@@ -81,18 +81,20 @@ func (s *feedSheet) settle(dt time.Duration, still bool) bool {
 type sheetRoll struct {
 	sheet          *feedSheet
 	from, by, pose float32
-	at             float32 // Where the page was in the last frame.
+	to, room       float32 // Where the last frame sent the page, and how far it went at the time.
 }
 
 func (r *sheetRoll) step(scroll *ui.ScrollState) (more bool) {
-	want := r.from + r.by*clamp01((r.sheet.pose.Peek()-r.pose)/max(1-r.pose, 0.001))
-	now := ui.Untrack(scroll.Y)
-	if !r.sheet.open.Peek() || now < r.at-1 || now > max(want, r.at)+1 {
+	now, room := ui.Untrack(scroll.Y), ui.Untrack(scroll.MaxY)
+	// The page may have stopped at its end, which moves as the sheet makes room there. Anywhere else, the user took it.
+	high := min(r.to, room)
+	low := min(high, r.room)
+	if !r.sheet.open.Peek() || now < low-1 || now > high+1 {
 		return false
 	}
-	r.at = now
-	if want > now {
-		scroll.ScrollTo(0, want)
+	r.to, r.room = max(r.from+r.by*clamp01((r.sheet.pose.Peek()-r.pose)/max(1-r.pose, 0.001)), r.to), room
+	if r.to > now {
+		scroll.ScrollTo(0, r.to)
 	}
 	return true
 }
@@ -115,6 +117,13 @@ func newFeedSheets(list *legacyListState, view ui.Element, calm func() bool, all
 	for _, s := range all() {
 		s.pose, s.vel = ui.NewSignal(boolF(s.open.Peek())), 0
 	}
+	// A frame knows where the page was before the scrolls that came with it, so those take the page here.
+	view.OnScroll(func(ev ui.ScrollEvent) bool {
+		if _, dy := ev.Distance(); dy != 0 {
+			fs.roll = nil
+		}
+		return false
+	})
 	fs.loop = ui.OnFrame(func(f ui.Frame) bool {
 		dt := f.Delta
 		if fs.fresh {
@@ -159,7 +168,7 @@ func (fs *feedSheets) changed(s *feedSheet, cell ui.Element, rows float32) {
 		// Where the window is too low for all of it, the title stays in sight below the floating bar.
 		if by := min(at+feedRowH+rows+sheetBelow-view.H, at-dragH-edge); by > 0 && view.H > 0 {
 			y := ui.Untrack(fs.list.state().Y)
-			fs.roll = &sheetRoll{sheet: s, from: y, by: by, pose: min(s.pose.Peek(), 1), at: y}
+			fs.roll = &sheetRoll{sheet: s, from: y, by: by, pose: min(s.pose.Peek(), 1), to: y, room: ui.Untrack(fs.list.state().MaxY)}
 		}
 	}
 	fs.tail, fs.fresh = 2, true

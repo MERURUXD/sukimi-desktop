@@ -940,6 +940,7 @@ func (a *app) updatesView() {
 
 	// The row and the lines below it of each cell that opens, by its slot.
 	sheetRows := ui.NewMemoFunc(func() map[string]int {
+		epoch.Get() // A group can gain its second chapter while the rows stay the same.
 		at := map[string]int{}
 		_, days := a.updateDays(u)
 		for i, r := range rowsMemo.Get() {
