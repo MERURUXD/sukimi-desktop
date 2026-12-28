@@ -27,10 +27,6 @@ type stepperOpts struct {
 func stepper(o stepperOpts) {
 	c := ui.Current()
 	tk := kitTokens()
-	scale := kitPrefs().TextScale
-	if scale <= 0 {
-		scale = 1
-	}
 	off := func() bool { return o.off != nil && o.off() }
 	row := ui.Row().Key(o.key).Role(ui.RoleGroup)
 	if o.label != nil {
@@ -56,7 +52,7 @@ func stepper(o stepperOpts) {
 		}
 		button("-dec", o.dec, "−", -1, func() bool { return o.value() > o.min })
 		ui.DynamicOn(o.value, func(n int) {
-			rollingText(o.roll, strconv.Itoa(n), style.Of(style.FontSize(fontBody*scale), style.FontWeight(700)), rollOpts{Centered: true, Fixed: true}).
+			rollingText(o.roll, strconv.Itoa(n), style.Of(style.FontSize(fontBody), style.FontWeight(700)), rollOpts{Centered: true, Fixed: true}).
 				Style(style.MinWidth(24), style.Padding(0, 4), style.TextAlign(style.Center), style.Opacity(func() float32 {
 					if off() {
 						return 0.4

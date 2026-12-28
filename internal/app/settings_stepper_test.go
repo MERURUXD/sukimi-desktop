@@ -191,13 +191,14 @@ func saveStepperShot(t *testing.T, tt *ui.Tester, name string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("create shot dir %s: %v", dir, err)
 	}
-	f, err := os.Create(filepath.Join(dir, name+".png"))
+	prefix := os.Getenv("SUKIMI_STEPPER_SHOT_PREFIX")
+	f, err := os.Create(filepath.Join(dir, prefix+name+".png"))
 	if err != nil {
-		t.Fatalf("create shot %s: %v", name, err)
+		t.Fatalf("create shot %s: %v", prefix+name, err)
 	}
 	defer f.Close()
 	if err := png.Encode(f, tt.Image()); err != nil {
-		t.Fatalf("encode shot %s: %v", name, err)
+		t.Fatalf("encode shot %s: %v", prefix+name, err)
 	}
 }
 
@@ -395,25 +396,29 @@ func TestSettingStepperDisabledDimsRowWithoutDoubleFade(t *testing.T) {
 
 func TestStepperLargeTextScaleNoOverflow(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		scale float32
-		val   int
+		name    string
+		scale   float32
+		val     int
+		max     int
+		wantPad bool
 	}{
-		{"scale-1.0-single", 1.0, 3},
-		{"scale-1.5-two-digit", 1.5, 20},
-		{"scale-2.0-two-digit", 2.0, 20},
+		{"scale-1.0-single", 1.0, 3, 20, false},
+		{"scale-1.5-two-digit", 1.5, 20, 20, true},
+		{"scale-2.0-two-digit", 2.0, 20, 20, true},
+		{"scale-2.0-three-digit", 2.0, 100, 200, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var roll digitRoll
+			var roll, wideRoll digitRoll
 			valStr := strconv.Itoa(tc.val)
 			decLabel, incLabel := "减少预加载页数", "增加预加载页数"
 			groupLabel := "预加载页数，当前值 " + valStr
+			prefs := ui.Preferences{ReduceMotion: true, TextScale: tc.scale}
 			tt := ui.NewTesterWith(func() {
 				c := ui.Current()
-				c.SetTheme(lightTheme)
+				c.SetTheme(lightTheme.WithPreferences(prefs))
 				tk := kitTokens()
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Background(tk.Canvas)).Children(func() {
-					settingsSection("阅读设置", "大字缩放两位数数值槽位检查", func() {
+					settingsSection("阅读设置", "大字缩放与多位数弹性数值槽位检查", func() {
 						settingRow("预加载页数", "提前加载后续页数上限", func() {
 							stepper(stepperOpts{
 								key:   "scale-step",
@@ -422,33 +427,58 @@ func TestStepperLargeTextScaleNoOverflow(t *testing.T) {
 								inc:   func() string { return incLabel },
 								value: func() int { return tc.val },
 								min:   1,
-								max:   20,
+								max:   tc.max,
 								roll:  &roll,
 								step:  func(int) {},
 							})
 						})
+						if tc.name == "scale-2.0-two-digit" {
+							settingRow("缓存上限页数", "三位数数值下弹性扩展无溢出对照", func() {
+								stepper(stepperOpts{
+									key:   "wide-step",
+									label: func() string { return "缓存上限页数，当前值 100" },
+									dec:   func() string { return "减少缓存上限页数" },
+									inc:   func() string { return "增加缓存上限页数" },
+									value: func() int { return 100 },
+									min:   1,
+									max:   200,
+									roll:  &wideRoll,
+									step:  func(int) {},
+								})
+							})
+						}
 					})
 				})
-			}, 640, 220, ui.TesterOptions{
-				Preferences: ui.Preferences{ReduceMotion: true, TextScale: tc.scale},
+			}, 640, 260, ui.TesterOptions{
+				Preferences: prefs,
 			})
 			tt.SetLocale("zh-Hans")
 			tt.Frame()
-			if tc.scale == 2.0 {
+			if tc.name == "scale-2.0-two-digit" {
 				saveStepperShot(t, tt, "stepper-textscale-2x")
 			}
 
 			valRect, okV := tt.Find(valStr)
 			decRect, okD := tt.Find(decLabel)
 			incRect, okI := tt.Find(incLabel)
-			if !okV || !okD || !okI {
-				t.Fatalf("missing stepper elements: val=%v dec=%v inc=%v", okV, okD, okI)
+			titleRect, okT := tt.Find("预加载页数")
+			if !okV || !okD || !okI || !okT {
+				t.Fatalf("missing stepper elements: val=%v dec=%v inc=%v title=%v", okV, okD, okI, okT)
 			}
 
-			shapedW := shapeText(valStr, s.Of(s.FontSize(fontBody*tc.scale), s.FontWeight(700), s.FontFeatures("tnum")), 0).Width
+			// Verify stepper value stays visually consistent with row title (no unilateral 2x FontSize scaling).
+			if math.Abs(float64(valRect.H-titleRect.H)) > 4.0 {
+				t.Errorf("TextScale=%.1f val=%q: value height=%.2f diverges from row title height=%.2f", tc.scale, valStr, valRect.H, titleRect.H)
+			}
+
+			shapedW := shapeText(valStr, s.Of(s.FontSize(fontBody), s.FontWeight(700), s.FontFeatures("tnum")), 0).Width
 			if valRect.W+0.01 < shapedW {
 				t.Errorf("TextScale=%.1f val=%q: value box width=%.2f DIP < shaped text width=%.2f DIP (overflow=%.2f DIP)",
 					tc.scale, valStr, valRect.W, shapedW, shapedW-valRect.W)
+			}
+			if tc.wantPad && valRect.W+0.5 < shapedW+8 {
+				t.Errorf("TextScale=%.1f val=%q: value box width=%.2f DIP < shaped width + 8 DIP horizontal padding (%.2f DIP)",
+					tc.scale, valStr, valRect.W, shapedW+8)
 			}
 			if decRect.X+decRect.W > valRect.X+0.5 {
 				t.Errorf("TextScale=%.1f: dec button right=%.2f overlaps value left=%.2f", tc.scale, decRect.X+decRect.W, valRect.X)
