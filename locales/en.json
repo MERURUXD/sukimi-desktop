@@ -1718,7 +1718,7 @@
   "settingsDeleteAfterReadHint": "Downloads are shared. A chapter is deleted only when everyone with the manga in their library has read it and nobody has bookmarked it.",
   "settingsDeleteAfterReadKeptHint": "Downloads are shared. A chapter is deleted only when everyone with the manga in their library has read it and nobody has bookmarked it. Chapters you download yourself are kept.",
   "settingsDownloadAhead": "Download ahead while reading",
-  "settingsDownloadAheadHint": "When you open a chapter, the server downloads the next ones. Enter 0 to turn this off. Applies to this device only.",
+  "settingsDownloadAheadHint": "When you open a chapter, the server downloads the next ones. Set to 0 to turn this off. Applies to this device only.",
   "settingsDownloadScope": "What to download",
   "settingsDownloadScopeAll": "All titles",
   "settingsDownloadScopeChosen": "Chosen shelves only",
