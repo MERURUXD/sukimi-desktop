@@ -255,6 +255,10 @@ type app struct {
 	syncer            *progress.Syncer
 	progressTurn      progressTurn
 	replayTrack       *replayTracker
+	offlineSyncing    bool
+	offlineSyncAgain  bool
+	offlineSyncMu     sync.Mutex
+	offlineSyncGuards map[backend.Account]*offlineSyncAccountGuard
 	unsaved           unsavedProgress // Progress writes that failed and are not superseded.
 	updatePoll        int             // Update-check polling generation; see pollUpdates.
 	reader            *reader
@@ -471,6 +475,7 @@ func (a *app) resetSession() {
 	a.unsaved = unsavedProgress{}
 	a.progressTurn = nil // An old write may still hold it; the new session starts its own.
 	a.replayTrack = nil
+	a.offlineSyncing, a.offlineSyncAgain = false, false
 	a.detail, a.flight, a.zoom, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, nil, nil, false, false
 	a.resetUpdateForecasts()
 	// Release the reader's chapter holds when the session closes the reader.

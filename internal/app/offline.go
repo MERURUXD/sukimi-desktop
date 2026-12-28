@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -634,14 +635,54 @@ func replay(p offline.Progress, serverRead bool, serverPage int) (progress.Write
 	return progress.Write{}, false
 }
 
+const offlineSyncDetailConcurrency = 4
+
+type offlineSyncAccountGuard struct {
+	ch   chan struct{}
+	refs int
+}
+
+func (a *app) retainOfflineSyncGuard(account backend.Account) *offlineSyncAccountGuard {
+	a.offlineSyncMu.Lock()
+	defer a.offlineSyncMu.Unlock()
+	if a.offlineSyncGuards == nil {
+		a.offlineSyncGuards = make(map[backend.Account]*offlineSyncAccountGuard)
+	}
+	g := a.offlineSyncGuards[account]
+	if g == nil {
+		g = &offlineSyncAccountGuard{ch: make(chan struct{}, 1)}
+		a.offlineSyncGuards[account] = g
+	}
+	g.refs++
+	return g
+}
+
+func (a *app) releaseOfflineSyncGuard(account backend.Account, g *offlineSyncAccountGuard) {
+	a.offlineSyncMu.Lock()
+	defer a.offlineSyncMu.Unlock()
+	g.refs--
+	if g.refs == 0 && a.offlineSyncGuards[account] == g {
+		delete(a.offlineSyncGuards, account)
+	}
+}
+
 func (a *app) syncOffline() {
 	st, s, ctx := a.offStore(), a.conn, a.sessionCtx
 	// Replay only to the account that owns the offline store. Reusing an address with a different server or account does not make chapter IDs interchangeable.
 	if st == nil || s == nil || st.Owner() != a.account {
 		return
 	}
-	gen, turn, replays := a.gen, a.progressLock(), a.replayState()
-	// send reports whether the server accepted a completion. Check the queue under the write turn: a reader save may have superseded p meanwhile.
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if a.offlineSyncing {
+		a.offlineSyncAgain = true
+		return
+	}
+	a.offlineSyncing = true
+	a.offlineSyncAgain = false
+	account, gen, turn, replays := a.account, a.gen, a.progressLock(), a.replayState()
+	// send reports whether the server accepted a completion. Check the queue and settle under the write turn: a reader save may supersede p before or after the server write.
 	send := func(p offline.Progress, w progress.Write) (int, bool) {
 		if turn.take(ctx) != nil {
 			return 0, false
@@ -657,7 +698,9 @@ func (a *app) syncOffline() {
 			return 0, false
 		}
 		seq := replays.savedWrite(w.Chapter)
-		st.Settle(p)
+		if err := st.Settle(p); err != nil {
+			log.Printf("Could not settle offline progress: %v", err)
+		}
 		// Post before giving up the turn so the UI applies results in the order the server did.
 		a.post(func() {
 			if gen != a.gen {
@@ -672,52 +715,186 @@ func (a *app) syncOffline() {
 		return u.Manga, w.Read
 	}
 	a.later(func() func() {
-		var finished []int
-		byManga := map[int][]offline.Progress{}
-		for _, p := range st.Pending() {
-			id := st.MangaOf(p.Chapter)
-			byManga[id] = append(byManga[id], p)
-		}
-		for manga, ps := range byManga {
-			if manga == 0 { // Drop the matching queued entry if the local manifest can no longer identify its manga; retain any newer update.
-				for _, p := range ps {
-					st.Settle(p)
-				}
-				continue
-			}
-			r, err := s.MangaDetail(ctx, manga, false)
-			if err != nil {
-				continue
-			}
-			for _, p := range ps {
-				k := slices.IndexFunc(r.Chapters, func(n backend.Chapter) bool { return n.ID == p.Chapter })
-				if k < 0 {
-					st.Settle(p)
-					continue
-				}
-				n := r.Chapters[k]
-				w, ok := replay(p, n.Read, n.LastPage)
-				if !ok {
-					st.Settle(p)
-					continue
-				}
-				// For Suwayomi, load the page list if the page count is zero, and keep the progress queued if loading fails. Shiki skips this prerequisite.
-				if n.Pages == 0 && s.Kind() == backend.Suwayomi {
-					if _, err := chapterPages(ctx, s, p.Chapter); err != nil {
-						continue
-					}
-				}
-				if id, read := send(p, w); read && !slices.Contains(finished, id) {
-					finished = append(finished, id)
-				}
+		if ctx.Err() != nil {
+			return func() {
+				a.offlineSyncing = false
+				a.offlineSyncAgain = false
 			}
 		}
+		guard := a.retainOfflineSyncGuard(account)
+		defer a.releaseOfflineSyncGuard(account, guard)
+		select {
+		case guard.ch <- struct{}{}:
+		case <-ctx.Done():
+			return func() {
+				a.offlineSyncing = false
+				a.offlineSyncAgain = false
+			}
+		}
+		defer func() { <-guard.ch }()
+		finished := runOfflineSync(ctx, st, s, send)
 		return func() {
+			a.offlineSyncing = false
 			if len(finished) > 0 {
 				a.syncTrackProgressMany(finished)
 			}
+			if a.offlineSyncAgain {
+				a.offlineSyncAgain = false
+				if ctx.Err() == nil {
+					a.syncOffline()
+				}
+			}
 		}
 	})
+}
+
+func runOfflineSync(
+	ctx context.Context,
+	st *offline.Store,
+	s backend.Conn,
+	send func(offline.Progress, progress.Write) (int, bool),
+) []int {
+	byManga := st.PendingByManga()
+	if len(byManga) == 0 {
+		return nil
+	}
+	var toSettle []offline.Progress
+	defer func() {
+		if len(toSettle) > 0 {
+			if err := st.SettleMany(toSettle); err != nil {
+				log.Printf("Could not settle offline progress: %v", err)
+			}
+		}
+	}()
+	if orphans := byManga[0]; len(orphans) > 0 {
+		// Drop the matching queued entry if the local manifest can no longer identify its manga; retain any newer update.
+		toSettle = append(toSettle, orphans...)
+		delete(byManga, 0)
+	}
+	if len(byManga) == 0 {
+		return nil
+	}
+
+	mangaIDs := make([]int, 0, len(byManga))
+	for manga := range byManga {
+		mangaIDs = append(mangaIDs, manga)
+	}
+	if len(mangaIDs) > 1 {
+		slices.Sort(mangaIDs)
+	}
+
+	var finished []int
+	processManga := func(manga int, r backend.MangaDetail) {
+		ps := byManga[manga]
+		var chapByID map[int]int
+		if len(ps) > 1 {
+			chapByID = make(map[int]int, len(r.Chapters))
+			for idx, n := range r.Chapters {
+				if _, exists := chapByID[n.ID]; !exists {
+					chapByID[n.ID] = idx
+				}
+			}
+		}
+		for _, p := range ps {
+			if ctx.Err() != nil {
+				break
+			}
+			var k int
+			if chapByID != nil {
+				var found bool
+				k, found = chapByID[p.Chapter]
+				if !found {
+					k = -1
+				}
+			} else {
+				k = slices.IndexFunc(r.Chapters, func(n backend.Chapter) bool { return n.ID == p.Chapter })
+			}
+			if k < 0 {
+				toSettle = append(toSettle, p)
+				continue
+			}
+			n := r.Chapters[k]
+			w, ok := replay(p, n.Read, n.LastPage)
+			if !ok {
+				toSettle = append(toSettle, p)
+				continue
+			}
+			// For Suwayomi, load the page list if the page count is zero, and keep the progress queued if loading fails. Shiki skips this prerequisite.
+			if n.Pages == 0 && s.Kind() == backend.Suwayomi {
+				if _, err := chapterPages(ctx, s, p.Chapter); err != nil {
+					continue
+				}
+			}
+			if id, read := send(p, w); read && !slices.Contains(finished, id) {
+				finished = append(finished, id)
+			}
+		}
+	}
+
+	if len(mangaIDs) == 1 {
+		if ctx.Err() == nil {
+			if r, err := s.MangaDetail(ctx, mangaIDs[0], false); err == nil {
+				processManga(mangaIDs[0], r)
+			}
+		}
+		return finished
+	}
+
+	type detailResult struct {
+		manga  int
+		detail backend.MangaDetail
+	}
+	var nextIdx atomic.Int64
+	workers := min(offlineSyncDetailConcurrency, len(mangaIDs))
+	results := make(chan detailResult, workers)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				if ctx.Err() != nil {
+					return
+				}
+				i := int(nextIdx.Add(1) - 1)
+				if i >= len(mangaIDs) {
+					return
+				}
+				manga := mangaIDs[i]
+				r, err := s.MangaDetail(ctx, manga, false)
+				if err != nil {
+					continue
+				}
+				select {
+				case results <- detailResult{manga: manga, detail: r}:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
+	}
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+
+	for {
+		select {
+		case <-ctx.Done():
+			wg.Wait()
+			return finished
+		case res, ok := <-results:
+			if !ok {
+				wg.Wait()
+				return finished
+			}
+			if ctx.Err() != nil {
+				wg.Wait()
+				return finished
+			}
+			processManga(res.manga, res.detail)
+		}
+	}
 }
 
 func (a *app) home() screen {
