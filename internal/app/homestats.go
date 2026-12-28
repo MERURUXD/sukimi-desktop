@@ -723,24 +723,62 @@ func (a *app) heatMap(p *homePage, s *home.Stats, weeks int, width func() float3
 		return width()
 	}
 	hvSig := ui.NewSignal(-1)
-	box.OnPointerMove(func(px, py float32) {
-		left := ui.Untrack(boxW) - full
+	var ptrWinX, ptrWinY float32
+	hasPtr := false
+	hitAt := func(px, py float32) int {
+		w := ui.Untrack(boxW)
+		if px < 0 || py < 0 || px >= w || py >= heatH {
+			return -1
+		}
+		left := w - full
 		col := int((px - left) / heatStep)
 		row := int((py - heatTop) / heatStep)
-		if px >= left && py >= heatTop && col < weeks && row < 7 {
+		if px >= left && py >= heatTop && col >= 0 && col < weeks && row >= 0 && row < 7 {
 			j := (hidden+col)*7 + row
 			if home.HeatLevel(heat[j]) >= 0 {
-				hvSig.Set(j)
-				return
+				return j
 			}
 		}
-		hvSig.Set(-1)
+		return -1
+	}
+	box.OnPointerMove(func(px, py float32) {
+		b := box.Bounds()
+		ptrWinX, ptrWinY, hasPtr = b.X+px, b.Y+py, true
+		hvSig.Set(hitAt(px, py))
 	})
 	box.OnHover(func(in bool) {
 		if !in {
+			hasPtr = false
 			hvSig.Set(-1)
 		}
 	})
+	syncHover := func() {
+		if hvSig.Peek() < 0 {
+			return
+		}
+		if !hasPtr {
+			hvSig.Set(-1)
+			return
+		}
+		b := box.Bounds()
+		if b.W <= 0 || b.H <= 0 {
+			hvSig.Set(-1)
+			return
+		}
+		hvSig.Set(hitAt(ptrWinX-b.X, ptrWinY-b.Y))
+	}
+	ui.Watch(boxSize.Get, func(sz, old ui.Size) {
+		if sz != old {
+			syncHover()
+		}
+	})
+	if a.sidePose != nil {
+		ui.Watch(a.sidePose.Get, func(v, old float32) {
+			if v != old {
+				syncHover()
+			}
+		})
+	}
 	// Grow the hovered cell; the previous cell shrinks from its current animated size.
 	grow := ui.NewAnimated(0, heatHoverGrow)
 	shrink := ui.NewAnimated(0, heatHoverGrow)

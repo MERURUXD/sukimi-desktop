@@ -68,7 +68,11 @@ type homePage struct {
 	locale func() string
 }
 
-type homeCardW struct{ fn func() float32 }
+type homeCardW struct {
+	live   func() float32
+	target func() float32
+	form   func() homeForm
+}
 
 // Store no manga pointer: Recent Reads can arrive before the library, so resolve the ID through mangaRef each frame.
 type homeRead struct {

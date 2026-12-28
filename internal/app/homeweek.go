@@ -156,6 +156,7 @@ type homeWeek struct {
 }
 
 type weekHeadMetricsKey struct {
+	msgs      locales.Messages
 	title     string
 	lanesRev  int
 	day       int
@@ -378,7 +379,7 @@ func (w *homeWeek) toggleFilter(id string, lanes []home.Lane) {
 // History still renders if the independent update fetch fails. Show that error in the header.
 func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	wk := &p.week
-	m := a.messages()
+	m := a.contMessages(p)
 	if !wk.loaded && wk.err == nil {
 		return homeBlock{}, false
 	}
@@ -437,10 +438,7 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 // weekSig covers the selected day's covers one by one. The chart's tooltip looks its titles up when it opens.
 func (a *app) weekSig(p *homePage, lanes []home.Lane, stats [home.WeekDays]home.WeekDayCounts, sum string, w float32, compact bool) string {
 	wk := &p.week
-	msgs := a.messages()
-	if c := ui.Current(); c != nil {
-		msgs = locales.In(c.Locale())
-	}
+	msgs := a.contMessages(p)
 	var lay weekHeadLayout
 	if wk.err == nil && len(lanes) > 0 {
 		lay = a.weekHeadLayout(msgs, wk, lanes, stats, sum, w, compact)
@@ -505,6 +503,7 @@ func (a *app) weekHeadLayout(m locales.Messages, wk *homeWeek, lanes []home.Lane
 	shelf, _ := a.weekShelf()
 	shelfOpen := a.weekShelfOpen()
 	mKey := weekHeadMetricsKey{
+		msgs:      m,
 		title:     homeModuleTitle(m, "week"),
 		lanesRev:  wk.lanesRev,
 		day:       wk.day,

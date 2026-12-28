@@ -70,15 +70,23 @@ func (p *homePage) folds(id string) bool { _, ok := p.folding[id]; return ok }
 // homeGliding reports whether a card made now takes over from one in another form, as the sidebar moves.
 func (a *app) homeGliding(p *homePage, id string) bool { return p.folding[id] && a.sideMoving() }
 
-// cardInnerW returns a reactive inner width for id. While the card is gliding to another form (or rendered outside
-// homeCardView, as in lab specimens), it keeps the fixed build width w.
+// cardInnerW returns a reactive inner width for id. While the card is gliding to another form, it subscribes
+// to a.sidePose so it switches back to the live width once the fold settles, while tracking mid-fold resizes
+// for the active layer and keeping w for an exiting layer (or lab specimens outside homeCardView).
 func (a *app) cardInnerW(p *homePage, id string, w float32) func() float32 {
 	ref := p.cardW[id]
+	if ref == nil {
+		return func() float32 { return w }
+	}
+	buildForm := ui.Untrack(ref.form)
 	return func() float32 {
-		if ref == nil || a.homeGliding(p, id) {
+		if a.sidePose != nil && a.sidePose.Get() != boolF(a.sideOpen()) && p.folding[id] {
+			if ref.form() == buildForm {
+				return ref.target()
+			}
 			return w
 		}
-		return ref.fn()
+		return ref.live()
 	}
 }
 
@@ -162,11 +170,12 @@ func homeModuleByID(id string) homeModule {
 }
 
 type homeCard struct {
-	mod   homeModule
-	cell  home.Cell
-	block homeBlock
-	form  homeForm
-	empty bool // Whether this empty module is only present for editing.
+	mod    homeModule
+	cell   home.Cell
+	block  homeBlock
+	form   homeForm
+	innerW float32
+	empty  bool // Whether this empty module is only present for editing.
 }
 
 // homeCards also reports whether half-width cards go to sit side by side, or below each other, as the sidebar moves. The
@@ -218,7 +227,7 @@ func (a *app) homeCards(p *homePage, full float32) (_ []homeCard, h float32, dea
 			}
 		}
 		b, ok := m.block(a, p, w)
-		card := homeCard{mod: m, block: b, form: form}
+		card := homeCard{mod: m, block: b, form: form, innerW: w}
 		if !ok {
 			if !p.editing {
 				continue
@@ -243,6 +252,7 @@ func (a *app) homeCards(p *homePage, full float32) (_ []homeCard, h float32, dea
 		k.cell = cell
 		if k.mod.bare && k.empty {
 			k.mod.bare = false
+			k.innerW = max(k.innerW-2*homeCardPad, 0)
 		}
 		out[i] = k
 	}
@@ -297,11 +307,12 @@ func (a *app) homeTileRow(p *homePage, module string, tiles []homeTile, n int, w
 	if p.tileGlides == nil {
 		p.tileGlides = glides[string]{}
 	}
+	liveW := a.cardInnerW(p, module, w)
 	ui.Row().Role(ui.RoleList).Style(
 		s.Gap(homeTileGap), s.Align(s.Start),
 		s.Dynamic(func() s.Attr {
 			if a.sidePose != nil && a.sidePose.Get() != boolF(a.sideOpen()) && p.folding[module] {
-				return s.Of(s.Width(w), s.NoShrink(true))
+				return s.Of(s.Width(liveW()), s.NoShrink(true))
 			}
 			return s.Width(s.Fill)
 		}),

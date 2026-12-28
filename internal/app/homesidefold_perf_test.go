@@ -806,3 +806,371 @@ func TestHomeStatsHiddenSidePanelTakesZeroWidth(t *testing.T) {
 		t.Errorf("hidden statsTop still occupies width %.1f after unfolding to narrow width", topAcc.Bounds.W)
 	}
 }
+
+// TestHomeCardInnerWTracksResizeAfterFoldFormChange verifies that after a sidebar fold changes a card's
+// discrete form and settles, subsequent window resizes still update live inner geometry for every card
+// using cardInnerW (continue plain/empty, week compact, downloads, stats) as well as homeTileRow.
+func TestHomeCardInnerWTracksResizeAfterFoldFormChange(t *testing.T) {
+	settle := func(tt *ui.Tester) {
+		for range 45 {
+			tt.Frame()
+		}
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+	}
+
+	t.Run("continue_plain_1280_to_1317", func(t *testing.T) {
+		a, tt := newHomeSideFoldPerfHarness(t, 1280, 800, 1, false)
+		defer tt.Close()
+		msgs := locales.In("zh-Hans")
+
+		// Fold sidebar at 1280 (continue changes form from contTwo -> contThree), wait to settle.
+		tt.Key(ui.Ctrl, ui.KeyB)
+		settle(tt)
+
+		// Widen window to 1317 without rebuilding the card.
+		tt.Resize(1317, 800)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+
+		cardAcc, ok := tt.AccessByRole(ui.RoleGroup, msgs.HomeModuleContinue())
+		if !ok {
+			t.Fatalf("missing continue card after resize")
+		}
+		card := cardAcc.Bounds
+		shelfHead, ok := tt.Find(msgs.HomeAlsoReading())
+		if !ok {
+			t.Fatalf("missing contShelfHead after resize")
+		}
+		heroLabel := msgs.HomeMangaDetails(a.mangas[0].title)
+		heroAcc, ok := tt.AccessByRole(ui.RoleButton, heroLabel)
+		if !ok {
+			t.Fatalf("missing continue lead cover button after resize")
+		}
+		unreadBefore, ok := tt.Find(msgs.HomeUnreadChapters(a.homePage.reads[0].unread))
+		if !ok {
+			t.Fatalf("missing continue unread text after resize")
+		}
+		glowBefore := a.homePage.contGlow
+
+		// Force a clean rebuild at 1317 and compare geometry.
+		a.homePage.rebuilds++
+		touch()
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+
+		shelfHeadRef, ok := tt.Find(msgs.HomeAlsoReading())
+		if !ok {
+			t.Fatalf("missing contShelfHead after rebuild")
+		}
+		heroRefAcc, ok := tt.AccessByRole(ui.RoleButton, heroLabel)
+		if !ok {
+			t.Fatalf("missing continue lead cover button after rebuild")
+		}
+		unreadRef, ok := tt.Find(msgs.HomeUnreadChapters(a.homePage.reads[0].unread))
+		if !ok {
+			t.Fatalf("missing continue unread text after rebuild")
+		}
+		glowRef := a.homePage.contGlow
+
+		if absFloat32(shelfHead.X-shelfHeadRef.X) > 1 {
+			t.Errorf("contShelfHead.X stayed stale after post-fold resize: got %.1f, want %.1f (cardW=%.1f)", shelfHead.X, shelfHeadRef.X, card.W)
+		}
+		if absFloat32(heroAcc.Bounds.X-heroRefAcc.Bounds.X) > 1 {
+			t.Errorf("continue cover X stayed stale after post-fold resize: got %.1f, want %.1f", heroAcc.Bounds.X, heroRefAcc.Bounds.X)
+		}
+		if absFloat32(unreadBefore.X-unreadRef.X) > 1 {
+			t.Errorf("continue infoW unread X stayed stale after post-fold resize: got %.1f, want %.1f", unreadBefore.X, unreadRef.X)
+		}
+		if absFloat32(glowBefore.x-glowRef.x) > 1 {
+			t.Errorf("contAura glow center X stayed stale after post-fold resize: got %.1f, want %.1f", glowBefore.x, glowRef.x)
+		}
+	})
+
+	t.Run("continue_empty", func(t *testing.T) {
+		a, tt := newHomeSideFoldPerfHarness(t, 820, 800, 1, false)
+		defer tt.Close()
+		a.cfg.Home.Hidden = []string{"week", "stats", "stale", "later", "random", "downloads", "month"}
+		a.homePage.reads = nil
+		touch()
+		settle(tt)
+		msgs := locales.In("zh-Hans")
+
+		// Fold sidebar across contCompact -> contTwo threshold, settle, then widen by 60 DIP.
+		tt.Key(ui.Ctrl, ui.KeyB)
+		settle(tt)
+		tt.Resize(880, 800)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+
+		titleBefore, ok := tt.Find(msgs.HomeCaughtUpTitle())
+		if !ok {
+			t.Fatalf("missing contEmpty title after resize")
+		}
+		a.homePage.rebuilds++
+		touch()
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+
+		titleRef, ok := tt.Find(msgs.HomeCaughtUpTitle())
+		if !ok {
+			t.Fatalf("missing contEmpty title after rebuild")
+		}
+		if absFloat32(titleBefore.W-titleRef.W) > 1 || absFloat32(titleBefore.H-titleRef.H) > 1 {
+			t.Errorf("contEmpty title stayed stale after post-fold resize: got %+v, want %+v", titleBefore, titleRef)
+		}
+	})
+
+	t.Run("week_compact", func(t *testing.T) {
+		a, tt := newHomeSideFoldPerfHarness(t, 760, 800, 1, false)
+		defer tt.Close()
+		a.cfg.Home.Hidden = []string{"continue", "stats", "stale", "later", "random", "downloads", "month"}
+		a.cfg.Home.Size = map[string]home.Span{"week": home.Full}
+		a.cfg.SidebarFolded = true
+		touch()
+		settle(tt)
+		msgs := locales.In("zh-Hans")
+
+		// Unfold sidebar: week crosses full -> compact (weekCompactAt=540).
+		tt.Key(ui.Ctrl, ui.KeyB)
+		settle(tt)
+
+		// Widen window by 40 DIP while staying compact.
+		tt.Resize(800, 800)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+
+		chartBefore, ok := tt.AccessByRole(ui.RoleGroup, msgs.HomeWeekDayRegionLabel())
+		if !ok {
+			t.Fatalf("missing compact weekChart after resize")
+		}
+		a.homePage.rebuilds++
+		touch()
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+
+		chartRef, ok := tt.AccessByRole(ui.RoleGroup, msgs.HomeWeekDayRegionLabel())
+		if !ok {
+			t.Fatalf("missing compact weekChart after rebuild")
+		}
+		if absFloat32(chartBefore.Bounds.W-chartRef.Bounds.W) > 1 {
+			t.Errorf("compact weekChart width stayed stale after post-fold resize: got %.1f, want %.1f", chartBefore.Bounds.W, chartRef.Bounds.W)
+		}
+	})
+
+	t.Run("downloads", func(t *testing.T) {
+		a, tt := newHomeSideFoldPerfHarness(t, 960, 800, 1, false)
+		defer tt.Close()
+		a.cfg.Home.Hidden = []string{"continue", "week", "stats", "stale", "later", "random", "month"}
+		a.cfg.Home.Size = map[string]home.Span{"downloads": home.Full}
+		queue := make([]download, 0, 8)
+		for i := 1; i <= 8; i++ {
+			queue = append(queue, download{
+				manga:   i,
+				chapter: 200 + i,
+				title:   "DL Item " + strconv.Itoa(i),
+				name:    "Ch " + strconv.Itoa(i),
+				state:   backend.DownloadQueued,
+				source:  "1",
+			})
+		}
+		a.downloads = &downloads{loaded: true, loading: true, running: true, queue: queue}
+		touch()
+		settle(tt)
+
+		// Fold sidebar at 960 (downloads crosses 1 -> 2 columns), settle, then widen to 1020.
+		tt.Key(ui.Ctrl, ui.KeyB)
+		settle(tt)
+		tt.Resize(1020, 800)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+
+		col2Before, ok := tt.Find("DL Item 5")
+		if !ok {
+			t.Fatalf("missing second-column download item after resize")
+		}
+		a.homePage.rebuilds++
+		touch()
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+
+		col2Ref, ok := tt.Find("DL Item 5")
+		if !ok {
+			t.Fatalf("missing second-column download item after rebuild")
+		}
+		if absFloat32(col2Before.X-col2Ref.X) > 1 {
+			t.Errorf("downloads col 2 X stayed stale after post-fold resize: got %.1f, want %.1f", col2Before.X, col2Ref.X)
+		}
+	})
+
+	t.Run("stats", func(t *testing.T) {
+		a, tt := newHomeSideFoldPerfHarness(t, 1540, 800, 1, false)
+		defer tt.Close()
+		a.cfg.Home.Hidden = []string{"continue", "week", "stale", "later", "random", "downloads", "month"}
+		a.cfg.Home.Size = map[string]home.Span{"stats": home.Full}
+		touch()
+		settle(tt)
+		msgs := locales.In("zh-Hans")
+
+		// Fold sidebar at 1540 (crosses statsSide threshold: open inner < 1340, folded inner >= 1340).
+		tt.Key(ui.Ctrl, ui.KeyB)
+		settle(tt)
+		tt.Resize(1600, 800)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+
+		topBefore, ok := tt.AccessByRole(ui.RoleGroup, msgs.HomeStatsTop())
+		if !ok {
+			t.Fatalf("missing statsTop after fold+resize")
+		}
+		a.homePage.rebuilds++
+		touch()
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+
+		topRef, ok := tt.AccessByRole(ui.RoleGroup, msgs.HomeStatsTop())
+		if !ok {
+			t.Fatalf("missing statsTop after rebuild")
+		}
+		if absFloat32(topBefore.Bounds.X-topRef.Bounds.X) > 1 || absFloat32(topBefore.Bounds.W-topRef.Bounds.W) > 1 {
+			t.Errorf("statsTop stayed stale after post-fold resize: got %+v, want %+v", topBefore.Bounds, topRef.Bounds)
+		}
+	})
+
+	t.Run("tiles_mid_and_post_fold", func(t *testing.T) {
+		a, tt := newHomeSideFoldPerfHarness(t, 1050, 800, 1, false)
+		defer tt.Close()
+		a.cfg.Home.Hidden = []string{"continue", "week", "stats", "later", "random", "downloads", "month"}
+		a.cfg.Home.Size = map[string]home.Span{"stale": home.Full}
+		touch()
+		settle(tt)
+		msgs := locales.In("zh-Hans")
+
+		// Start folding (crosses homeTileCount threshold), then resize mid-fold without crossing another threshold.
+		tt.Key(ui.Ctrl, ui.KeyB)
+		for range 6 {
+			tt.Frame()
+		}
+		// Measure the first tile (at the left edge, unclipped by the card's Overflow(Clip)) so we observe
+		// the true row width during the fold animation.
+		firstTitle := a.mangas[5].title
+		tileBefore, ok := tt.AccessByRole(ui.RoleListItem, firstTitle)
+		if !ok {
+			t.Fatalf("missing first stale tile %q mid-fold before resize", firstTitle)
+		}
+		tt.Resize(1087, 800)
+		tt.Frame()
+		tt.Frame()
+		tileMid, ok := tt.AccessByRole(ui.RoleListItem, firstTitle)
+		if !ok {
+			t.Fatalf("missing first stale tile %q mid-fold after resize", firstTitle)
+		}
+		// Still in the same 6-column form: +37 DIP target width adds 37/6 ≈ 6.17 DIP per tile.
+		wantDelta := float32(37) / float32(homeTileCount(a.pageRoom(1087)-2*homeCardPad))
+		if gotDelta := tileMid.Bounds.W - tileBefore.Bounds.W; absFloat32(gotDelta-wantDelta) > 1 {
+			t.Errorf("homeTileRow mid-fold tile width delta: got %.2f, want %.2f (before=%.2f mid=%.2f)", gotDelta, wantDelta, tileBefore.Bounds.W, tileMid.Bounds.W)
+		}
+
+		// Settle fold, then resize again after fold ends.
+		settle(tt)
+		tt.Resize(1124, 800)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+
+		cardAcc, ok := tt.AccessByRole(ui.RoleGroup, msgs.HomeModuleStale())
+		if !ok {
+			t.Fatalf("missing stale card after post-fold resize")
+		}
+		listAfter, ok := tt.AccessByRole(ui.RoleList, "")
+		if !ok {
+			t.Fatalf("missing tile row list after post-fold resize")
+		}
+		wantAfterW := cardAcc.Bounds.W - 2*homeCardPad
+		if absFloat32(listAfter.Bounds.W-wantAfterW) > 1 {
+			t.Errorf("homeTileRow width after post-fold resize: got %.1f, want %.1f", listAfter.Bounds.W, wantAfterW)
+		}
+	})
+}
+
+// TestHomeStatsHeatMapHoverSyncsOnFoldAndResize verifies that hovering a heatmap cell and then
+// folding the sidebar or shrinking the window updates or clears the tooltip instead of leaving it stale.
+func TestHomeStatsHeatMapHoverSyncsOnFoldAndResize(t *testing.T) {
+	a, tt := newHomeSideFoldPerfHarness(t, 1440, 800, 1, false)
+	defer tt.Close()
+	a.cfg.Home.Hidden = []string{"continue", "week", "stale", "later", "random", "downloads", "month"}
+	a.cfg.Home.Size = map[string]home.Span{"stats": home.Full}
+	tt.SetLocale("en")
+	touch()
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+
+	msgs := locales.In("en")
+	heatAcc, ok := tt.AccessByRole(ui.RoleImage, msgs.HomeStatsHeatAria(msgs.HomeStatsRangeYear()))
+	if !ok {
+		t.Fatalf("missing heatmap element")
+	}
+	heat := heatAcc.Bounds
+	// Hover near the right-most column (today's week) of the heatmap.
+	px := heat.X + heat.W - heatCell/2
+	py := heat.Y + heatTop + heatCell/2
+	tt.MoveTo(ui.Point{X: px, Y: py})
+	tt.Frame()
+
+	hasHeatTip := func() bool {
+		for _, s := range tt.Texts() {
+			if s == msgs.HomeStatsDayNone() || s == msgs.HomeStatsDayRead(2) || strings.HasPrefix(s, msgs.HomeStatsTodayPrefix()) {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasHeatTip() {
+		t.Fatalf("expected heatTip to open on hover at (%.1f, %.1f); texts=%q", px, py, tt.Texts())
+	}
+
+	// Fold sidebar without moving the pointer: the heatmap shifts left with the sidebar,
+	// so the stationary pointer near the old right edge is now outside the heatmap and the tooltip must dismiss.
+	tt.Key(ui.Ctrl, ui.KeyB)
+	for range 45 {
+		tt.Frame()
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	if hasHeatTip() {
+		t.Errorf("expected heatTip to dismiss after sidebar fold shifted heatmap away from stationary pointer; texts=%q", tt.Texts())
+	}
+
+	// Re-hover near the right-most column, then shrink window so stationary pointer is outside the heatmap.
+	heatAcc, ok = tt.AccessByRole(ui.RoleImage, msgs.HomeStatsHeatAria(msgs.HomeStatsRangeYear()))
+	if !ok {
+		t.Fatalf("missing heatmap element after fold")
+	}
+	heat = heatAcc.Bounds
+	px = heat.X + heat.W - heatCell/2
+	py = heat.Y + heatTop + heatCell/2
+	tt.MoveTo(ui.Point{X: px, Y: py})
+	tt.Frame()
+	if !hasHeatTip() {
+		t.Fatalf("expected heatTip to reopen on hover after fold")
+	}
+
+	tt.Resize(700, 800)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if hasHeatTip() {
+		t.Errorf("expected heatTip to dismiss when heatmap shrank away from stationary pointer; texts=%q", tt.Texts())
+	}
+}

@@ -468,10 +468,16 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 		}
 		return max(w, 0)
 	}
+	targetW := func() float32 {
+		if sizing() {
+			return innerW()
+		}
+		return cur().innerW
+	}
 	if p.cardW == nil {
 		p.cardW = map[string]*homeCardW{}
 	}
-	wRef := &homeCardW{fn: innerW}
+	wRef := &homeCardW{live: innerW, target: targetW, form: func() homeForm { return cur().form }}
 	p.cardW[id] = wRef
 	ui.OnCleanup(func() {
 		if p.cardW[id] == wRef {

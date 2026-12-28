@@ -392,7 +392,7 @@ func (a *app) contAura(p *homePage, m *manga, cov func() coverFrame, tier contTi
 		k.Set(1)
 	}
 	ui.Watch(k.Get, func(float32, float32) { bg.Repaint() })
-	if !gliding && p.cardW["continue"] != nil {
+	if p.cardW["continue"] != nil {
 		ui.Watch(cov, func(coverFrame, coverFrame) { bg.Repaint() })
 	}
 	glow := func(pt *ui.Painter, r ui.Rect, at ui.Point, radius float32, col style.Color) {
@@ -562,7 +562,7 @@ func (a *app) contInfo(covers *contCovers, p *homePage, r homeRead, m *manga, ge
 		k := ui.NewAnimated(0, sideFold)
 		k.Set(1)
 		infoW = func() float32 {
-			covers.infoW = lerp(from, g.infoW, k.Get())
+			covers.infoW = lerp(from, geo().infoW, k.Get())
 			return covers.infoW
 		}
 	}

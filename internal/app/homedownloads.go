@@ -27,10 +27,14 @@ func homeDLFit(w float32) int {
 	return max(1, int((w+homeDLColGap)/(homeDLColMin+homeDLColGap)))
 }
 
+func homeDLColWidth(w float32, cols int) float32 {
+	return min(homeDLColMax, max(0, (w-homeDLColGap*float32(cols-1))/float32(cols)))
+}
+
 // Use no more columns than rows require. Share the width up to homeDLColMax per column and align them left.
 func homeDLCols(w float32, rows int) (int, float32) {
 	n := min(homeDLFit(w), max(1, (rows+homeDLPerCol-1)/homeDLPerCol))
-	return n, min(homeDLColMax, (w-homeDLColGap*float32(n-1))/float32(n))
+	return n, homeDLColWidth(w, n)
 }
 
 func (a *app) downloadsBlock(p *homePage, w float32) (homeBlock, bool) {
@@ -89,8 +93,7 @@ func (a *app) downloadsBlock(p *homePage, w float32) (homeBlock, bool) {
 		body: func() {
 			liveW := a.cardInnerW(p, "downloads", w)
 			colW := func() float32 {
-				cw := min(homeDLColMax, max(0, (liveW()-homeDLColGap*float32(cols-1))/float32(cols)))
-				return cw + 2*homeDLPadX
+				return homeDLColWidth(liveW(), cols) + 2*homeDLPadX
 			}
 			ui.Row().Role(ui.RoleList).Style(s.Gap(homeDLColGap-2*homeDLPadX), s.Margin(0, -homeDLPadX), s.Align(s.Start)).Children(func() {
 				for k := range cols {
