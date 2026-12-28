@@ -16,6 +16,8 @@ const (
 	feedRowH    = feedCoverH + 2*feedPad
 	feedCoverR  = 8
 	feedItemR   = feedCoverR + feedPad
+	feedFootT   = 28
+	feedFootH   = feedFootT + 64
 	feedGapX    = 24
 	feedGapY    = 4
 	feedGutter  = 18  // Center the unread dot in the gap between the cover and text.
@@ -76,6 +78,10 @@ func feedHead(e ui.Element) ui.Element {
 
 // slot distinguishes separate cells for the same work on different days when animating its cover.
 func (a *app) feedCover(m *manga, section, slot string) ui.Element {
+	return a.feedCoverBadged(m, section, slot, nil)
+}
+
+func (a *app) feedCoverBadged(m *manga, section, slot string, badges func(bc badgeCover)) ui.Element {
 	c := ui.Current()
 	hov := ui.NewSignal(false)
 	cover := ui.ButtonBase().Key("cover").Label(locales.In(c.Locale()).FeedDetailsFor(m.title)).Tooltip(locales.In(c.Locale()).CommonViewDetails()).Style(
@@ -83,51 +89,17 @@ func (a *app) feedCover(m *manga, section, slot string) ui.Element {
 	)
 	cover.OnHover(hov.Set)
 	show := func() bool { return hov.Get() || cover.Focused() }
-	cover.Children(func() { a.coverArtLive(cover, m, show, "") })
+	cover.Children(func() {
+		a.coverArtLive(cover, m, show, "")
+		if badges != nil {
+			badges(a.badgesOn(cover, m, show))
+		}
+	})
 	a.flyingTo(m, false, slot, cover, nil)
 	a.registerFocusTarget(detailFocusKey(section, slot), detailFocusGroup(section), cover)
 	cover.OnClick(act(func() {
 		a.openDetailFromCover(m, section, feedFlight{slot: slot, from: cover.Bounds(), r: feedCoverR})
 	}))
-	return cover
-}
-
-// feedStack fans two dimmed copies of the cover left around its lower edge for a multi-chapter entry.
-// Rotate left only. The right edge stays inside the cover, away from the unread dot; the left stays within the hover backdrop provided by feedPad.
-func (a *app) feedStack(m *manga, section, slot string) ui.Element {
-	t := ui.Untrack(ui.Current().Theme)
-	// The layers have no clip: a rotated clip is a mask the renderer cannot
-	// shift as the list scrolls, so it rasterized every layer's mask again
-	// each frame, and scrolling the updates page dropped to about 30 fps.
-	// The cover rounds its own corners and crops itself to fit; the shimmer
-	// and the NSFW blur would spill out, so until the plain cover can show
-	// the layers are bare cards.
-	plain := live(func() bool { return a.cover(m) != nil && a.nsfwCoverState(m) == nsfwCoverClear })
-	layer := func(key string, deg, veil float32) {
-		box := ui.Box().Key(key).IgnoreInput(true).Style(
-			style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(feedCoverW), style.Height(feedCoverH),
-			style.Radius(feedCoverR), style.Background(style.Palette.Surface),
-			style.Rotate(deg), style.Origin(0.5, 1),
-		)
-		box.Children(func() {
-			ui.DynamicOn(plain, func(plain bool) {
-				if plain {
-					if art := a.coverArtLive(box, m, func() bool { return false }, ""); art != (ui.Element{}) {
-						art.Style(style.Radius(feedCoverR))
-					}
-				}
-			})
-			// Blend into the page background: darken in dark mode and lighten in light mode.
-			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Radius(feedCoverR), style.Background(t.Background.Alpha(veil)))
-		})
-	}
-	var cover ui.Element
-	ui.Box().Style(style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true)).Children(func() {
-		layer("far", -5, 0.6)
-		layer("near", -2.5, 0.4)
-		// Absolute overlays normally paint above the cover; raise the cover above them.
-		ui.Box().Style(style.ZIndex(1)).Children(func() { cover = a.feedCover(m, section, slot) })
-	})
 	return cover
 }
 
@@ -144,19 +116,20 @@ func feedTitleRow(unread, fav bool, title string, muted bool) {
 	})
 }
 
-func feedGutterDot() {
-	ui.Box().IgnoreInput(true).Style(
+func feedGutterDot() ui.Element {
+	return ui.Box().IgnoreInput(true).Style(
 		style.Position(style.Absolute), style.Left(-(feedGutter+8)/2), style.Top(0), style.Bottom(0), style.Width(8),
 		style.Align(style.Center), style.Justify(style.Center),
 	).Children(func() { unreadDot(true, 8) })
 }
 
 // Unlike the web app, use the dot and text color rather than bold text to distinguish unread items.
-func feedTitle(title string, muted bool) {
+func feedTitle(title string, muted bool) ui.Element {
 	name := ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 	if muted {
 		name.Style(style.TextColor(style.Palette.TextMuted))
 	}
+	return name
 }
 
 func feedLine2(s string, strong bool) {
@@ -168,9 +141,11 @@ func feedLine2(s string, strong bool) {
 
 func feedMeta(s string) {
 	c := ui.Current()
-	ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(func() style.Color {
-		return faintText(c.Theme())
-	}), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
+	feedMetaInk(s, func() style.Color { return faintText(c.Theme()) })
+}
+
+func feedMetaInk(s string, ink func() style.Color) {
+	ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(ink), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
 }
 
 func joinDot(parts ...string) string {

@@ -111,7 +111,7 @@ func (l *labState) screens() *labScreenData {
 	sd.upd.copies = copiesOf(sd.upd.rows, map[int]int{works[1].id: works[2].id, works[2].id: works[2].id})
 	sd.updRows = [][]int{{0}, {1}, {2, 3, 4}, {5}, {7}}
 	sd.favs = map[int]bool{works[4].id: true}
-	sd.upd.open = map[string]*ui.Signal[bool]{"upd" + at.Format(time.DateOnly) + "#" + strconv.Itoa(works[4].id): ui.NewSignal(true)}
+	sd.upd.open = map[string]*feedSheet{host.updateSlot(at, works[4].id): newFeedSheet(true)}
 
 	// Pin one browse source and populate its icon cache with generated covers so no request is needed.
 	sd.sources = []source{
@@ -184,9 +184,15 @@ func (l *labState) screensPage() {
 	})
 	l.labSpecimen(m.LabScreenUpdates(), "updateRowView · updateSingle · updateGroup · updateNested · updateActions", func() {
 		a := sd.host
-		ui.Column().Style(s.MaxWidth(560), s.Gap(feedGapY)).IgnoreInput(true).Children(func() {
+		page := ui.Column().Style(s.MaxWidth(560), s.Gap(feedGapY)).IgnoreInput(true)
+		sd.upd.sheets = newFeedSheets(&sd.upd.list, page, func() bool { return a.reduceMotion }, func() map[string]*feedSheet { return sd.upd.open })
+		page.Children(func() {
 			for _, g := range sd.updRows {
-				ui.Row().Key("lab-upd-" + strconv.Itoa(g[0])).Children(func() {
+				row := ui.Row().Key("lab-upd-" + strconv.Itoa(g[0]))
+				if len(g) > 1 {
+					row.Style(s.Margin(0, 0, sheetHeight(len(g)), 0)) // Show the open sheet clear of the next rows.
+				}
+				row.Children(func() {
 					a.updateRowView(sd.upd, sd.updDay, g, sd.favs, sd.updDay, glides[string]{}, a.newGridDeal(ui.Current()))
 				})
 			}

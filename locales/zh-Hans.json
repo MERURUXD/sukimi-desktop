@@ -3514,6 +3514,7 @@
   "updatesCheckFailed": "检查更新未能开始：{detail}",
   "updatesCheckProgress": "正在检查：{done, number, ::group-off} / {total, number, ::group-off}",
   "updatesChecking": "检查中…",
+  "updatesCountBadge": "{count, number, ::group-off} 话",
   "updatesDownload": "下载",
   "updatesDownloadFailed": "下载失败",
   "updatesDownloaded": "已下载",

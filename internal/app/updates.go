@@ -58,7 +58,8 @@ type updates struct {
 	bar       pageBar
 
 	// Use date#work ID so a newly fetched first chapter does not reset the expanded state.
-	open map[string]*ui.Signal[bool]
+	open   map[string]*feedSheet
+	sheets *feedSheets // Of the view on screen.
 
 	rev, builtRev int
 	builtDay      string
@@ -87,16 +88,23 @@ type updateListRow struct {
 	cols int // Of the grid, for its rows and headings.
 }
 
-func (u *updates) openOf(slot string) *ui.Signal[bool] {
+func (u *updates) openOf(slot string) *ui.Signal[bool] { return u.sheetOf(slot).open }
+
+func (u *updates) sheetOf(slot string) *feedSheet {
 	if u.open == nil {
-		u.open = map[string]*ui.Signal[bool]{}
+		u.open = map[string]*feedSheet{}
 	}
-	if s := u.open[slot]; s != nil {
-		return s
+	s := u.open[slot]
+	if s == nil {
+		s = newFeedSheet(false)
+		u.open[slot] = s
 	}
-	s := ui.NewSignal(false)
-	u.open[slot] = s
 	return s
+}
+
+// updateSlot names the cell of a work on a day.
+func (a *app) updateSlot(date time.Time, manga int) string {
+	return "upd" + date.Format(time.DateOnly) + "#" + strconv.Itoa(a.updateRowMangaID(manga))
 }
 
 // pruneUpdatesOpen removes expanded-state signals for slots no longer present in u.rows.
@@ -112,8 +120,7 @@ func (a *app) pruneUpdatesOpen(u *updates) {
 	valid := make(map[string]struct{}, len(u.open))
 	for _, r := range u.rows {
 		date := localDay(time.Unix(r.fetched, 0).In(loc))
-		slot := "upd" + date.Format(time.DateOnly) + "#" + strconv.Itoa(a.updateRowMangaID(r.manga))
-		valid[slot] = struct{}{}
+		valid[a.updateSlot(date, r.manga)] = struct{}{}
 	}
 	for k := range u.open {
 		if _, ok := valid[k]; !ok {
@@ -892,6 +899,7 @@ func (a *app) updatesView() {
 	colCount := ui.NewMemo(func() int { return feedColsFor(room()) })
 	rowW := a.rowRoom(room, feedColsFor)
 	cells := glides[string]{}
+	u.sheets = newFeedSheets(&u.list, box, func() bool { return a.reduceMotion }, func() map[string]*feedSheet { return u.open })
 
 	rowsMemo := ui.NewMemoFunc(func() []updateListRow {
 		epoch.Get()
@@ -930,6 +938,24 @@ func (a *app) updatesView() {
 		return out
 	}, slices.Equal)
 
+	// The row and the lines below it of each cell that opens, by its slot.
+	sheetRows := ui.NewMemoFunc(func() map[string]int {
+		epoch.Get() // A group can gain its second chapter while the rows stay the same.
+		at := map[string]int{}
+		_, days := a.updateDays(u)
+		for i, r := range rowsMemo.Get() {
+			if r.kind == 3 && r.line.day < len(days) {
+				d := days[r.line.day]
+				for _, g := range d.groups[min(r.line.from, len(d.groups)):min(r.line.to, len(d.groups))] {
+					if len(g) > 1 {
+						at[a.updateSlot(d.date, u.rows[g[0]].manga)] = i
+					}
+				}
+			}
+		}
+		return at
+	}, maps.Equal)
+
 	u.list.loadNearEnd(6, func() int {
 		if !u.more || u.loading || (u.err != nil && (len(u.rows) == 0 || u.errNext)) {
 			return 0
@@ -938,7 +964,7 @@ func (a *app) updatesView() {
 	}, func() { a.loadUpdates(u, true, updatesPage) })
 
 	box.Children(func() {
-		list := ui.List(rowsMemo.Get, func(r updateListRow) string { return r.key }, func(r updateListRow, _ ui.ListRow) {
+		list := ui.List(rowsMemo.Get, func(r updateListRow) string { return r.key }, func(r updateListRow, row ui.ListRow) {
 			switch r.kind {
 			case 0:
 				ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 0, 0)), style.Gap(14)).Children(func() {
@@ -985,8 +1011,9 @@ func (a *app) updatesView() {
 					}
 					return footState{}
 				}), func(s footState) {
-					foot := ui.Column().Style(style.Padding(a.pagePad(28, shelfRight, 64, feedPad)), style.Align(style.Start))
+					foot := ui.Column().Style(style.Padding(a.pagePad(feedFootT, shelfRight, feedFootH-feedFootT, feedPad)), style.Align(style.Start))
 					foot.Children(func() {
+						ui.Box().Style(style.Height(live(func() float32 { return u.sheetTail(rowsMemo.Get(), sheetRows.Get()) })))
 						switch {
 						case s.loading:
 							spinner()
@@ -1011,6 +1038,20 @@ func (a *app) updatesView() {
 					}
 				})
 			default:
+				// An open sheet lies over the rows after its own.
+				row.Element().Style(style.ZIndex(live(func() int {
+					z := 0
+					if _, days := a.updateDays(u); r.line.day < len(days) {
+						d := days[r.line.day]
+						for _, g := range d.groups[min(r.line.from, len(d.groups)):min(r.line.to, len(d.groups))] {
+							// The row is made before its cells: sheetOf has a state to follow already.
+							if len(g) > 1 {
+								z = max(z, u.sheetOf(a.updateSlot(d.date, u.rows[g[0]].manga)).z())
+							}
+						}
+					}
+					return z
+				})))
 				a.feedRow(r.line, r.cols, rowW, func(j int) {
 					ui.DynamicOn(live(func() updateCellKey { return a.updateCellKey(m, u, r.line.day, j) }), func(k updateCellKey) {
 						if k.m == nil {
@@ -1024,6 +1065,15 @@ func (a *app) updatesView() {
 			}
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 		list.TrackScroll(scroll)
+		// A sheet reaches further down than its row, and stays while only that part shows.
+		list.Keep(func() (keep []int) {
+			for slot, s := range u.open {
+				if i, ok := ui.Untrack(sheetRows.Get)[slot]; ok && ui.Untrack(s.shown) {
+					keep = append(keep, i)
+				}
+			}
+			return keep
+		})
 		u.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
 		u.list.first = func() int { f, _ := list.Visible(); return f }
 		u.list.visible = func() (int, int) {
@@ -1034,6 +1084,31 @@ func (a *app) updatesView() {
 			return -1, -1
 		}
 	})
+}
+
+// sheetTail is the room the end of the page needs for the sheets there to scroll into view.
+func (u *updates) sheetTail(rows []updateListRow, at map[string]int) (tail float32) {
+	for slot, i := range at {
+		s := u.sheetOf(slot)
+		if !s.shown() {
+			continue
+		}
+		below := float32(feedFootH)
+		for j := len(rows) - 2; j > i; j-- {
+			if rows[j].kind == 3 {
+				below += feedRowH
+			}
+			if below > sheetRowsH+sheetPad+sheetBelow {
+				break
+			}
+		}
+		need := max(s.rowsH+sheetBelow-below, 0)
+		if !s.open.Get() {
+			need *= clamp01(s.pose.Get())
+		}
+		tail = max(tail, need)
+	}
+	return tail
 }
 
 func (a *app) updatesNote(u *updates) {
@@ -1213,7 +1288,7 @@ func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bo
 	first := u.rows[g[0]]
 	day := feedDayLabel(locales.In(c.Locale()), date, now, false)
 	m, title := a.updateRowManga(first)
-	slot := "upd" + date.Format(time.DateOnly) + "#" + strconv.Itoa(m.id)
+	slot := a.updateSlot(date, first.manga)
 	at := time.Unix(first.fetched, 0).In(now.Location()).Format("15:04")
 	fav := favs[m.id]
 	cell := feedCell(slot)
@@ -1222,7 +1297,7 @@ func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bo
 		if len(g) == 1 {
 			a.updateSingle(u, day, a.feedChapterAt(u, g[0]), m, title, slot, at, fav)
 		} else {
-			a.updateGroup(u, day, g, m, title, slot, at, fav)
+			a.updateGroup(u, cell, day, g, m, title, slot, at, fav)
 		}
 	})
 }
@@ -1339,13 +1414,13 @@ func (a *app) updateSingle(u *updates, day string, ch feedChapter, m *manga, tit
 			})
 			feedMeta(joinDot(strings.Join(ch.sources, msg.BrowseListSeparator()), at))
 		})
-		a.updateActions(ch, show)
+		a.updateActions(ch, show, style.Palette.TextMuted)
 	})
 	row.OnClick(act(func() { a.readUpdate(u, ch.update) }))
 	a.updateEntry(ch, row)
 }
 
-func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot, at string, fav bool) {
+func (a *app) updateGroup(u *updates, cell ui.Element, day string, g []int, m *manga, title, slot, at string, fav bool) {
 	c := ui.Current()
 	unread := 0
 	chs := make([]feedChapter, len(g))
@@ -1355,7 +1430,22 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 			unread++
 		}
 	}
-	open := u.openOf(slot)
+	s := u.sheetOf(slot)
+	open := s.open
+	t := ui.Untrack(c.Theme)
+	// The page's muted inks are too faint on the glass of the sheet.
+	onGlass := func(ink style.Color) func() style.Color {
+		glass := panelMuted()
+		return func() style.Color { return ink.Mix(glass, clamp01(s.pose.Get()*4)) }
+	}
+	muted, faint := onGlass(t.TextMuted), onGlass(faintText(t))
+	dot, titleInk := s.dot(0, unread == 0, t.Text, t.TextMuted)
+	line2 := func(text string) {
+		line := ui.Text(text).Style(style.FontSize(fontBody), style.TextColor(muted), style.SingleLine(true), style.MinWidth(0))
+		if unread > 0 {
+			line.Style(style.TextColor(t.Text))
+		}
+	}
 	msg := locales.In(c.Locale())
 	summary := groupSummary(msg, u, g, unread)
 	chapters := msg.UpdatesChapterCount(len(g))
@@ -1370,73 +1460,70 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 	sources := groupSources(chs)
 	menuOpen := a.rowMenuOpen(slot)
 	hov := ui.NewSignal(false)
-	var coverBtn ui.Element
-	_, parts := accessibleCollapsibleHead(open, label, collapsibleHeadSpec{
-		rowStyle: func(row ui.Element) {
-			row.OnHover(hov.Set)
-			row.Style(
-				style.Radius(feedItemR),
-				style.Background(func() style.Color {
-					if hov.Get() || row.FocusWithin() || menuOpen() {
-						return rowHover
-					}
-					return style.Transparent
-				}),
-			)
-		},
-		triggerStyle: func(trigger ui.Element) {
-			feedHead(trigger)
-			a.updateMenu(trigger, slot, title, m)
-		},
-		triggerBody: func(ui.Element) {
-			// Reserve the exact cover-stack slot for the sibling feedStack rendered in overlay.
-			ui.Box().Style(style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true))
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-				feedTitleRow(unread > 0, fav, title, unread == 0)
-				ui.Show(live(func() bool { return !open.Get() }), func() {
-					feedLine2(summary, unread > 0)
+	head := func() {
+		var coverBtn ui.Element
+		_, parts := accessibleCollapsibleHead(open, label, collapsibleHeadSpec{
+			rowStyle: func(row ui.Element) {
+				row.OnHover(hov.Set)
+				row.Style(
+					style.Radius(feedItemR),
+					style.Background(func() style.Color {
+						if !s.shown() && (hov.Get() || row.FocusWithin() || menuOpen()) {
+							return rowHover
+						}
+						return style.Transparent
+					}),
+				)
+			},
+			triggerStyle: func(trigger ui.Element) {
+				feedHead(trigger)
+				a.updateMenu(trigger, slot, title, m)
+			},
+			triggerBody: func(ui.Element) {
+				// Reserve the exact slot of the sibling cover button rendered in overlay.
+				ui.Box().Style(style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true))
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						dot()
+						if fav {
+							favoriteMark()
+						}
+						feedTitle(title, false).Style(style.TextColor(titleInk))
+					})
+					ui.Show(live(func() bool { return !open.Get() }), func() { line2(summary) })
+					ui.Show(open.Get, func() { line2(expandedSummary) })
+					feedMetaInk(joinDot(strings.Join(sources, msg.BrowseListSeparator()), at), faint)
 				})
-				ui.Show(open.Get, func() {
-					feedLine2(expandedSummary, unread > 0)
+				animIcon(iconChevronDown, 22, iconAnimOpts{
+					Hovered: hov.Get, Active: open.Get, Color: style.Palette.TextMuted,
+				}).Style(
+					style.Width(22), style.Height(22), style.NoShrink(true),
+					style.Rotate(func() float32 { return 180 * s.pose.Get() }),
+				)
+			},
+			overlay: func(ui.Element) {
+				ui.Box().Style(style.Position(style.Absolute), style.Left(feedPad), style.Top((feedRowH-feedCoverH)/2)).Children(func() {
+					coverBtn = a.feedCoverBadged(m, sectionUpdate, slot, func(bc badgeCover) {
+						// The open sheet lists the chapters, and its head says how many.
+						gone := func() float32 { return clamp01(s.pose.Get() * 3) }
+						bc.count(msg.UpdatesCountBadge(len(g))).Style(
+							style.Opacity(func() float32 { return 1 - gone() }), style.Scale(func() float32 { return 1 - gone()/4 }),
+						)
+					})
 				})
-				feedMeta(joinDot(strings.Join(sources, msg.BrowseListSeparator()), at))
-			})
-			animIcon(iconChevronDown, 22, iconAnimOpts{
-				Hovered: hov.Get, Active: open.Get, Color: style.Palette.TextMuted,
-			}).Style(
-				style.Width(22), style.Height(22), style.NoShrink(true),
-				style.Rotate(func() float32 {
-					if open.Get() {
-						return 180
-					}
-					return 0
-				}),
-			)
-		},
-		overlay: func(ui.Element) {
-			ui.Box().Style(style.Position(style.Absolute), style.Left(feedPad), style.Top((feedRowH-feedCoverH)/2)).Children(func() {
-				coverBtn = a.feedStack(m, sectionUpdate, slot)
-			})
-		},
-	})
-	a.updateMenuKeys(coverBtn, parts.Trigger, slot, title, m)
-	parts.Panel(func(panel ui.Element) {
-		panel.Role(ui.RoleList).Style(
-			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}}),
-			style.Enter(style.Collapse(true)),
-			style.Exit(style.Collapse(true)),
-		)
-		for _, ch := range chs {
-			a.updateNested(u, day, ch, len(sources) > 1)
-		}
-		ui.Box().Style(style.Height(8))
-	})
+			},
+		})
+		s.head = parts.Trigger
+		a.updateMenuKeys(coverBtn, parts.Trigger, slot, title, m)
+	}
+	a.feedSheetBox(u.sheets, s, cell, len(chs), head, func(i int) { a.updateNested(u, s, chs[i], len(sources) > 1) })
 }
 
-// updateNested renders a chapter within a group, adding its source before the timestamp when the group spans sources.
-func (a *app) updateNested(u *updates, day string, ch feedChapter, withSource bool) {
+// updateNested renders a chapter within a group's sheet, adding its source before the timestamp when the group spans sources.
+func (a *app) updateNested(u *updates, s *feedSheet, ch feedChapter, withSource bool) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
+	muted := panelMuted()
 	msg := locales.In(c.Locale())
 	state := msg.UpdatesRead()
 	if !ch.read {
@@ -1444,10 +1531,11 @@ func (a *app) updateNested(u *updates, day string, ch feedChapter, withSource bo
 	}
 	at := time.Unix(ch.fetched, 0).Format("15:04")
 	hov := ui.NewSignal(false)
+	dot, ink := s.dot(ch.id, ch.read, t.Text, muted)
 	// Include the work title in the screen-reader label to distinguish chapters with the same name.
 	row := accessibleListItem(msg.UpdatesNestedLabel(ch.title, ch.name, state)).Key(ch.id)
 	row.Style(
-		style.Padding(4, 14, 4, feedPad), style.Gap(feedGutter), style.Radius(feedItemR), style.Align(style.Center), style.Justify(style.Start),
+		style.Height(sheetRowH), style.Padding(0, 4, 0, sheetTextX), style.Radius(sheetRowR), style.Align(style.Center), style.Justify(style.Start),
 		style.Background(func() style.Color {
 			if hov.Get() {
 				return rowHover
@@ -1457,30 +1545,25 @@ func (a *app) updateNested(u *updates, day string, ch feedChapter, withSource bo
 	)
 	row.OnHover(hov.Set)
 	show := func() bool { return hov.Get() || row.FocusWithin() }
+	meta := func(text string) { feedMetaInk(text, func() style.Color { return muted }) }
 	row.Children(func() {
-		ui.Box().Style(style.Width(feedCoverW), style.NoShrink(true))
-		// Keep the chapter name, optional source, and time on one line, aligning the unread dot with the header's gutter.
+		// Keep the chapter name, optional source, and time on one line, with the unread dot in the gutter before them.
 		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
-			if !ch.read {
-				feedGutterDot()
-			}
+			dot()
 			// Let the name take the remaining width so the source and time stay aligned on the right regardless of name length.
-			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.Grow(1))
-			if ch.read {
-				name.Style(style.TextColor(t.TextMuted))
-			}
+			ui.Text(ch.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.Grow(1), style.TextColor(ink))
 			ui.Show(live(func() bool { return u.opening == ch.id }), func() {
-				feedMeta(msg.CommonOpening())
+				meta(msg.CommonOpening())
 			})
 			ui.Show(live(func() bool { return u.opening != ch.id }), func() {
 				if withSource {
-					feedMeta(joinDot(strings.Join(ch.sources, msg.BrowseListSeparator()), at))
+					meta(joinDot(strings.Join(ch.sources, msg.BrowseListSeparator()), at))
 				} else {
-					feedMeta(at)
+					meta(at)
 				}
 			})
 		})
-		a.updateActions(ch, show)
+		a.updateActions(ch, show, muted)
 	}).OnClick(act(func() { a.readUpdate(u, ch.update) }))
 	a.updateEntry(ch, row)
 }
@@ -1524,7 +1607,7 @@ const (
 )
 
 // As in the web client, mark read/unread shows on hover or focus but always reserves space. Download stays visible, with progress or a check in its place as applicable.
-func (a *app) updateActions(ch feedChapter, hover func() bool) {
+func (a *app) updateActions(ch feedChapter, hover func() bool, ink style.Color) {
 	c := ui.Current()
 	msg := locales.In(c.Locale())
 	tip, icon := msg.UpdatesMarkRead(), iconBookCheck
@@ -1536,7 +1619,7 @@ func (a *app) updateActions(ch feedChapter, hover func() bool) {
 		}
 	}
 	// Include the work and chapter names for screen readers because several rows can expose the same action.
-	mark := feedIconButton("mark", msg.UpdatesMarkLabel(ch.title, ch.name, tip), tip, icon).Disabled(live(func() bool { return a.libraryWriting }))
+	mark := feedIconButton("mark", msg.UpdatesMarkLabel(ch.title, ch.name, tip), tip, icon, ink).Disabled(live(func() bool { return a.libraryWriting }))
 	mark.Style(style.Opacity(func() float32 {
 		if hover() || mark.Focused() {
 			return 1
@@ -1571,13 +1654,13 @@ func (a *app) updateActions(ch feedChapter, hover func() bool) {
 		}), func(s shown) {
 			switch {
 			case s.queued:
-				ui.Text(s.text).Style(style.FontSize(fontSmall), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(s.text).Style(style.FontSize(fontSmall), style.FontFeatures("tnum"), style.TextColor(ink), style.SingleLine(true))
 			case s.done:
 				ui.Box().Style(style.Width(ctrlH), style.Height(ctrlH), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-					ui.Icon(iconCircleCheck).Label(msg.UpdatesDownloaded()).Style(style.Width(18), style.Height(18), style.TextColor(style.Palette.TextMuted))
+					ui.Icon(iconCircleCheck).Label(msg.UpdatesDownloaded()).Style(style.Width(18), style.Height(18), style.TextColor(ink))
 				})
 			default:
-				feedIconButton("download", msg.UpdatesEnqueueLabel(ch.title, ch.name), msg.UpdatesDownload(), iconDownloaded).
+				feedIconButton("download", msg.UpdatesEnqueueLabel(ch.title, ch.name), msg.UpdatesDownload(), iconDownloaded, ink).
 					Disabled(live(func() bool { return a.downloadBusy() })).
 					OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadEnqueue, ids: []int{ch.id}}) }))
 			}
@@ -1585,7 +1668,7 @@ func (a *app) updateActions(ch feedChapter, hover func() bool) {
 	})
 }
 
-func feedIconButton(key, label, tip string, icon *ui.SVG) ui.Element {
+func feedIconButton(key, label, tip string, icon *ui.SVG, ink style.Color) ui.Element {
 	hov := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(label).Tooltip(tip).Style(
 		style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
@@ -1598,7 +1681,7 @@ func feedIconButton(key, label, tip string, icon *ui.SVG) ui.Element {
 	)
 	b.OnHover(hov.Set)
 	return b.Children(func() {
-		animIcon(icon, 18, iconAnimOpts{Hovered: hov.Get, Color: style.Palette.TextMuted})
+		animIcon(icon, 18, iconAnimOpts{Hovered: hov.Get, Color: ink})
 	})
 }
 
