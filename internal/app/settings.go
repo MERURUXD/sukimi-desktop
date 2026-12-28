@@ -94,6 +94,7 @@ const (
 	pageReaderKeys      = "reader-keys"
 	pageNSFWMarks       = "nsfw-marks"
 	pageShelves         = "shelves"
+	pageDownloadScope   = "download-scope"
 )
 
 var settingsPages = map[string]settingsPage{
@@ -104,6 +105,7 @@ var settingsPages = map[string]settingsPage{
 	pageAIStorage:       {tab: "storage", label: locales.Messages.SettingsStorageAI, view: (*app).storageSettings},
 	pageReaderKeys:      {tab: "read", label: locales.Messages.SettingsReaderOperations, view: (*app).readerKeysPage},
 	pageShelves:         {tab: "library", label: locales.Messages.SettingsManageShelves, view: (*app).shelvesPage},
+	pageDownloadScope:   {tab: "downloads", label: locales.Messages.SettingsDownloadScope, view: (*app).downloadScopePage},
 	pageNSFWMarks:       {tab: "look", label: locales.Messages.SettingsNSFWMarks, view: (*app).nsfwMarksPage},
 }
 

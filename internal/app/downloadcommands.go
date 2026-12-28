@@ -215,7 +215,9 @@ func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand) (
 	case downloadEnqueue:
 		err = s.EnqueueDownloads(ctx, ids)
 	case downloadRetry:
-		if err = s.DequeueDownloads(ctx, ids); err == nil {
+		if r, ok := s.(backend.DownloadRetrier); ok {
+			err = r.RetryDownloads(ctx, ids)
+		} else if err = s.DequeueDownloads(ctx, ids); err == nil {
 			if err := ctx.Err(); err != nil {
 				return nil, 0, err
 			}

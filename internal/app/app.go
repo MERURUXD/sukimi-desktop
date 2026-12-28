@@ -593,6 +593,7 @@ func (a *app) enterMain(resumed bool) {
 	a.openUpdates() // The sidebar needs its unread badge before the user opens Updates.
 	a.syncWidgets()
 	a.syncRunner()
+	a.startReadAhead()
 }
 
 // Use monochrome accents instead of MyGo's default blue.

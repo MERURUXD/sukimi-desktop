@@ -54,9 +54,16 @@ type Downloaded struct {
 	MangaDownloaded int
 }
 
+// DownloadRetrier is an optional capability to requeue failed downloads in
+// place. Without it, a retry removes them from the queue and adds them again.
+type DownloadRetrier interface {
+	RetryDownloads(ctx context.Context, chapters []int) error
+}
+
 // Downloads exposes the server's download queue. Write operations return ErrIncomplete if the server does not confirm them.
 type Downloads interface {
 	DownloadQueue(ctx context.Context) (DownloadQueue, error)
+	// EnqueueDownloads and EnqueueUnread queue the user's own choices, which a server with DownloadPolicy keeps from automatic cleanup.
 	EnqueueDownloads(ctx context.Context, chapters []int) error
 	// EnqueueUnread queues unread, undownloaded chapters in source order and returns the count. It uses chapters already known to the server without refreshing the source.
 	EnqueueUnread(ctx context.Context, manga []int) (int, error)
