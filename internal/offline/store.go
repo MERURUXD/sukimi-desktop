@@ -1022,7 +1022,7 @@ func (w *Writer) Commit(now int64) error {
 				overwrite = true
 			} else if errors.Is(err, os.ErrNotExist) {
 				// An unsettled overwrite may still hold usable copies beside the chapter.
-				_, overwrite = readOverwrite(final, w.chapter)
+				_, overwrite, _ = readOverwrite(final, w.chapter)
 			} else if !errors.Is(err, os.ErrNotExist) {
 				w.abortLocked()
 				s.mu.Unlock()
@@ -1048,7 +1048,7 @@ func (w *Writer) Commit(now int64) error {
 		// started with, so that stays recoverable; without one, replace the damaged copy directly.
 		resumed = false
 		if pre, _ = digestChapter(final); pre.sum == "" {
-			if txn, ok := readOverwrite(final, w.chapter); ok {
+			if txn, ok, _ := readOverwrite(final, w.chapter); ok {
 				resumed = true
 				if pre, _ = digestChapter(final + nextMark); pre.sum != txn.PostDigest {
 					pre.sum = txn.PreDigest
@@ -1209,10 +1209,19 @@ func (s *Store) dropOverwrite(final string, trash *[]string) error {
 	return nil
 }
 
-func readOverwrite(final string, chapter int) (chapterOverwriteTxn, bool) {
+// readTxn reads an overwrite record; tests replace it to fail the read.
+var readTxn = readJSON
+
+// readOverwrite reports whether final has a valid overwrite record. The error is
+// set only when the record could not be read, which says nothing about its contents.
+func readOverwrite(final string, chapter int) (chapterOverwriteTxn, bool, error) {
 	var txn chapterOverwriteTxn
-	err := readJSON(final+txnMark, &txn)
-	return txn, err == nil && txn.valid(chapter)
+	err := readTxn(final+txnMark, &txn)
+	var invalid *IndexDecodeError
+	if errors.As(err, &invalid) || errors.Is(err, os.ErrNotExist) {
+		return txn, false, nil
+	}
+	return txn, err == nil && txn.valid(chapter), err
 }
 
 // renameChapter moves chapter copies during an overwrite; tests replace it to fail single steps.
@@ -1504,7 +1513,15 @@ func (s *Store) recoverChapterOverwriteTxn(m *Manga, id int, trash *[]string) {
 
 	// Invalid record: change nothing it describes. Clean up only while c<id> exists.
 	// Otherwise keep the copies beside it, which cannot be verified, until the chapter is saved again.
-	txn, ok := readOverwrite(final, id)
+	txn, ok, err := readOverwrite(final, id)
+	if err != nil {
+		// The record may still be valid, and a copy set aside may be the only complete one.
+		// Keep everything for the next Open; sweepTrash spares those copies while the record exists.
+		if !hasFinal {
+			s.markUnsettled(id)
+		}
+		return
+	}
 	if !ok {
 		if hasFinal {
 			_ = s.discardOverwrite(final, trash)
