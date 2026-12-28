@@ -858,17 +858,24 @@ func (a *app) mainView() {
 	a.topPass = ui.NewSignal[*topPass](nil).OwnedWrite() // Written as the views that pass come and go.
 	watchBar := a.prepareBrowseBar()
 	type navState struct {
-		section    string
-		tab        string
-		page       string
-		detailOpen bool
+		section       string
+		tab           string
+		page          string
+		detailOpen    bool
+		bookmarksOpen bool
 	}
 	ui.Watch(live(func() navState {
 		page := ""
 		if _, ok := a.shownSettingsPage(); ok {
 			page = a.settingsPage
 		}
-		return navState{section: a.section, tab: a.shownSettingsTab().id, page: page, detailOpen: a.shownDetail() != nil}
+		return navState{
+			section:       a.section,
+			tab:           a.shownSettingsTab().id,
+			page:          page,
+			detailOpen:    a.shownDetail() != nil,
+			bookmarksOpen: a.bookmarksOpen(),
+		}
 	}), func(st, prev navState) {
 		if prev.section == sectionSettings {
 			switch {
@@ -887,6 +894,9 @@ func (a *app) mainView() {
 		}
 		if p := a.homePage; p != nil && (st.section != sectionHome || st.detailOpen) {
 			p.editing, p.sheet = false, ""
+		}
+		if prev.bookmarksOpen && !st.bookmarksOpen {
+			a.releaseBookmarkSpreads()
 		}
 	})
 

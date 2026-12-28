@@ -1,9 +1,11 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"image"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
@@ -15,9 +17,11 @@ import (
 // matched as the reader matches them, see stitchedAt.
 
 const (
-	bookmarkSpreadMaxThumbs = 24
-	bookmarkSpreadWorkers   = 2 // Each decodes up to four full pages.
-	bookmarkSpreadDir       = "bookmark-spreads"
+	bookmarkSpreadMaxThumbs   = 24
+	bookmarkSpreadMaxChecked  = 128
+	bookmarkSpreadBudgetBytes = 16 << 20
+	bookmarkSpreadWorkers     = 2 // Each decodes up to four full pages.
+	bookmarkSpreadDir         = "bookmark-spreads"
 )
 
 // bookmarkSpread is what is known about the spread a bookmarked page belongs to.
@@ -27,9 +31,54 @@ type bookmarkSpread struct {
 	asking  bool       // The enlarged picture waits for the comparison under way.
 	checked bool       // The pages at hand were compared once.
 	bmp     *ui.Bitmap // The joined thumbnail; nil if the page stands alone, as far as known.
-	left    bool       // The bookmarked page is the left half.
+	bytes   int
+	seenSeq uint64
+	left    bool // The bookmarked page is the left half.
 	seq     uint64
 	cancel  context.CancelFunc
+}
+
+func (g *bookmarkGallery) touchSpread(sp *bookmarkSpread) {
+	if g == nil || sp == nil {
+		return
+	}
+	g.spreadSeenSeq++
+	sp.seenSeq = g.spreadSeenSeq
+}
+
+func (g *bookmarkGallery) setSpreadBitmap(sp *bookmarkSpread, bmp *ui.Bitmap, bytes int) {
+	if g == nil || sp == nil {
+		return
+	}
+	g.spreadBytes -= sp.bytes
+	sp.bmp = bmp
+	if bmp == nil {
+		sp.bytes = 0
+	} else {
+		sp.bytes = max(0, bytes)
+	}
+	g.spreadBytes += sp.bytes
+	if g.spreadBytes < 0 {
+		g.spreadBytes = 0
+	}
+}
+
+func (g *bookmarkGallery) deleteSpread(key bookmarkmedia.Key) {
+	if g == nil {
+		return
+	}
+	if sp := g.spreads[key]; sp != nil {
+		if sp.cancel != nil {
+			sp.cancel()
+			sp.cancel = nil
+		}
+		g.spreadBytes -= sp.bytes
+		if g.spreadBytes < 0 {
+			g.spreadBytes = 0
+		}
+		sp.bmp, sp.bytes = nil, 0
+	}
+	delete(g.spreads, key)
 }
 
 // bookmarkJoins reports whether the reader joins split spreads of a work, and in which direction it reads.
@@ -164,6 +213,9 @@ func (a *app) bookmarkSpreadOf(it BookmarkGalleryItem) *bookmarkSpread {
 		a.findBookmarkSpread(it, rtl, false, nil)
 		sp = g.spreads[it.Key]
 	}
+	if sp != nil {
+		g.touchSpread(sp)
+	}
 	return sp
 }
 
@@ -181,12 +233,13 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 	}
 	sp := g.spreads[key]
 	if sp == nil || sp.rtl != rtl {
-		if sp != nil && sp.cancel != nil {
-			sp.cancel()
+		if sp != nil {
+			g.deleteSpread(key)
 		}
 		sp = &bookmarkSpread{it: it, rtl: rtl}
 		g.spreads[key] = sp
 	}
+	g.touchSpread(sp)
 	if sp.cancel != nil {
 		sp.cancel()
 	}
@@ -241,11 +294,15 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 		}
 		var found joinedSpread
 		var thumb, whole *ui.Bitmap
+		var thumbBytes int
 		select {
 		case slots <- struct{}{}:
 			var ok bool
 			if found, ok = joinBookmarkSpread(key.Page, rtl, read); ok && ctx.Err() == nil {
-				thumb = ui.NewBitmap(scaledThumb(found.img, maxW))
+				scaled := scaledThumb(found.img, maxW)
+				b := scaled.Bounds()
+				thumbBytes = 4 * b.Dx() * b.Dy()
+				thumb = ui.NewBitmap(scaled)
 				if full {
 					whole = ui.NewBitmap(found.img)
 				}
@@ -261,16 +318,20 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 				return
 			}
 			sp.cancel, sp.asking, sp.checked = nil, false, true
+			g.touchSpread(sp)
 			if thumb != nil {
-				sp.bmp, sp.left = thumb, found.left
+				g.setSpreadBitmap(sp, thumb, thumbBytes)
+				sp.left = found.left
 				a.pairBookmark(key, true)
-				a.trimBookmarkSpreads()
 			} else {
+				g.setSpreadBitmap(sp, nil, 0)
 				a.pairBookmark(key, false)
 			}
+			a.trimBookmarkSpreads()
 			if done != nil {
 				done(whole)
 			}
+			a.releaseBookmarkSpreadsIfClosed()
 			touch()
 		}
 	})
@@ -280,7 +341,7 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 // alone, or still being compared, may have missed it.
 func (a *app) recheckBookmarkSpreads(key bookmarkmedia.Key) {
 	g := a.bookmarkGallery
-	if g == nil {
+	if g == nil || !a.bookmarksOpen() {
 		return
 	}
 	for _, by := range []int{-1, 1} {
@@ -306,22 +367,109 @@ func (a *app) pairBookmark(key bookmarkmedia.Key, on bool) {
 	g.paired[key] = on
 }
 
+func (a *app) bookmarkZoomKey() (bookmarkmedia.Key, bool) {
+	if a.history == nil || a.history.marks.zoom == nil {
+		return bookmarkmedia.Key{}, false
+	}
+	return a.history.marks.zoom.it.Key, true
+}
+
 func (a *app) trimBookmarkSpreads() {
-	g, shown := a.bookmarkGallery, a.ensureBookmarkThumbs().shown
-	n := 0
-	for _, sp := range g.spreads {
+	g := a.bookmarkGallery
+	if g == nil || len(g.spreads) == 0 {
+		return
+	}
+	var shown map[bookmarkmedia.Key]int
+	if a.bmThumbs != nil {
+		shown = a.bmThumbs.shown
+	}
+	zoomKey, hasZoom := a.bookmarkZoomKey()
+
+	type victim struct {
+		key     bookmarkmedia.Key
+		seenSeq uint64
+	}
+	var thumbs, checked int
+	var thumbVictims, checkedVictims []victim
+	for key, sp := range g.spreads {
+		if sp == nil {
+			delete(g.spreads, key)
+			continue
+		}
+		evictable := sp.cancel == nil && shown[key] == 0 && !(hasZoom && key == zoomKey)
 		if sp.bmp != nil {
-			n++
+			thumbs++
+			if evictable {
+				thumbVictims = append(thumbVictims, victim{key: key, seenSeq: sp.seenSeq})
+			}
+		} else if sp.checked {
+			checked++
+			if evictable {
+				checkedVictims = append(checkedVictims, victim{key: key, seenSeq: sp.seenSeq})
+			}
 		}
 	}
+
+	sortVictims := func(list []victim) {
+		slices.SortFunc(list, func(x, y victim) int {
+			if c := cmp.Compare(x.seenSeq, y.seenSeq); c != 0 {
+				return c
+			}
+			return cmp.Compare(bookmarkItemKey(x.key), bookmarkItemKey(y.key))
+		})
+	}
+
+	if thumbs > bookmarkSpreadMaxThumbs || g.spreadBytes > bookmarkSpreadBudgetBytes {
+		sortVictims(thumbVictims)
+		for _, v := range thumbVictims {
+			if thumbs <= bookmarkSpreadMaxThumbs && g.spreadBytes <= bookmarkSpreadBudgetBytes {
+				break
+			}
+			g.deleteSpread(v.key)
+			thumbs--
+		}
+	}
+
+	if checked > bookmarkSpreadMaxChecked {
+		sortVictims(checkedVictims)
+		for _, v := range checkedVictims {
+			if checked <= bookmarkSpreadMaxChecked {
+				break
+			}
+			g.deleteSpread(v.key)
+			checked--
+		}
+	}
+}
+
+// releaseBookmarkSpreads drops decoded spread bitmaps and idle probe entries when leaving the bookmarks view, keeping
+// lightweight layout marks (paired, sizes, wide) and never touching persisted bookmark media or offline files.
+func (a *app) releaseBookmarkSpreads() {
+	g := a.bookmarkGallery
+	if g == nil {
+		return
+	}
+	if len(g.spreads) == 0 {
+		g.spreadBytes = 0
+		return
+	}
+	zoomKey, hasZoom := a.bookmarkZoomKey()
 	for key, sp := range g.spreads {
-		if n <= bookmarkSpreadMaxThumbs {
-			return
-		}
-		if sp.bmp != nil && sp.cancel == nil && shown[key] == 0 {
+		if sp == nil {
 			delete(g.spreads, key)
-			n--
+			continue
 		}
+		if (hasZoom && key == zoomKey) || sp.asking {
+			continue
+		}
+		g.deleteSpread(key)
+	}
+}
+
+// releaseBookmarkSpreadsIfClosed releases decoded spread bitmaps once the bookmarks view is no longer active.
+func (a *app) releaseBookmarkSpreadsIfClosed() {
+	if !a.bookmarksOpen() {
+		a.releaseBookmarkSpreads()
 	}
 }
 
@@ -333,10 +481,7 @@ func (a *app) dropBookmarkSpreads(keys []bookmarkmedia.Key) {
 		return
 	}
 	for _, key := range keys {
-		if sp := g.spreads[key]; sp != nil && sp.cancel != nil {
-			sp.cancel()
-		}
-		delete(g.spreads, key)
+		g.deleteSpread(key)
 		delete(g.paired, key)
 	}
 }
