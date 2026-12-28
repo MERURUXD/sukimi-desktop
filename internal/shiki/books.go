@@ -2,6 +2,7 @@ package shiki
 
 import (
 	"context"
+	"errors"
 	"log"
 	"slices"
 	"strconv"
@@ -42,7 +43,7 @@ func buildLibrary(lib api.Library, meta map[int64]map[string]string, names map[i
 
 // fetchWithLibraryContext fetches a primary library endpoint alongside category metadata and source display names
 // concurrently under a shared session epoch. A failure in the primary request or category metadata cancels sibling
-// requests immediately; non-cancel source name failures degrade to cached names without cancelling siblings.
+// requests immediately; non-cancel, non-auth source name failures degrade to cached names without cancelling siblings.
 func fetchWithLibraryContext[T any](ctx context.Context, s *Session, c *client.Client, epoch int, fetch func(context.Context, *client.Client) (T, error)) (T, map[int64]map[string]string, map[int64]string, error) {
 	var (
 		mainVal T
@@ -119,7 +120,7 @@ func mangaOf(sum api.MangaSummary, names map[int64]string) backend.Manga {
 }
 
 // sourceNames fills in display names for entries that carry only a source ID.
-// If the lookup fails while the request is still active, use the last known names or leave the names empty.
+// If a non-auth lookup fails while the request and session are still active, use the last known names or leave the names empty.
 // Missing display names alone should not fail the library, Continue Reading, or download queue.
 func (s *Session) sourceNames(ctx context.Context) (map[int64]string, error) {
 	c, epoch := s.conn()
@@ -132,8 +133,11 @@ func (s *Session) sourceNamesOn(ctx context.Context, c *client.Client, epoch int
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+		if errors.Is(err, backend.ErrNoToken) {
+			return nil, err
+		}
 		s.mu.Lock()
-		if s.epoch != epoch {
+		if s.epoch != epoch || s.lost {
 			s.mu.Unlock()
 			return nil, backend.ErrNoToken
 		}
@@ -147,7 +151,7 @@ func (s *Session) sourceNamesOn(ctx context.Context, c *client.Client, epoch int
 		names[src.ID] = src.Name
 	}
 	s.mu.Lock()
-	if s.epoch != epoch {
+	if s.epoch != epoch || s.lost {
 		s.mu.Unlock()
 		return nil, backend.ErrNoToken
 	}
