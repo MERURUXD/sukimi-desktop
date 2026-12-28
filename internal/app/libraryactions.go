@@ -39,6 +39,10 @@ func (a *app) startLibraryAction() bool {
 func (a *app) endLibraryWrite() {
 	a.libraryWriting = false
 	a.kickShelfWrites()
+	if a.unsaved.pendingResend {
+		// Run after the current callback completes so explicit marks can forget superseded entries first.
+		a.later(func() func() { return a.resumeDeferredResend })
+	}
 	if a.quitting == quitFlushing {
 		// Check once the current callback is done, as it may start follow-up writes such as tracking sync.
 		a.later(func() func() { return a.finishTrackingQuit })

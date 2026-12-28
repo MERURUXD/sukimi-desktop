@@ -1,8 +1,14 @@
 package app
 
 import (
+	"context"
+	"errors"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/MERURUXD/shiki/shikitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
@@ -149,4 +155,461 @@ func TestManualRetryOnlyMovesForward(t *testing.T) {
 	if got := h.fake.ChapterState(ch3).LastPage; got != 2 {
 		t.Fatalf("retry moved chapter 3 back to page %d", got)
 	}
+}
+
+type gatedProgressConn struct {
+	backend.Conn
+
+	mu              sync.Mutex
+	detailTarget    int
+	detailStarted   chan struct{}
+	detailRelease   chan struct{}
+	detailErr       error
+	detailCalls     int
+	chaptersStarted chan struct{}
+	chaptersRelease chan struct{}
+}
+
+func (g *gatedProgressConn) gateDetail(manga int) (started, release chan struct{}) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	started = make(chan struct{})
+	release = make(chan struct{})
+	g.detailTarget = manga
+	g.detailStarted = started
+	g.detailRelease = release
+	return started, release
+}
+
+func (g *gatedProgressConn) setDetailErr(err error) {
+	g.mu.Lock()
+	g.detailErr = err
+	g.mu.Unlock()
+}
+
+func (g *gatedProgressConn) detailCallCount() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.detailCalls
+}
+
+func (g *gatedProgressConn) gateChaptersOf() (started, release chan struct{}) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	started = make(chan struct{})
+	release = make(chan struct{})
+	g.chaptersStarted = started
+	g.chaptersRelease = release
+	return started, release
+}
+
+func (g *gatedProgressConn) MangaDetail(ctx context.Context, id int, refresh bool) (backend.MangaDetail, error) {
+	g.mu.Lock()
+	g.detailCalls++
+	var started, release chan struct{}
+	if g.detailStarted != nil && (g.detailTarget == 0 || g.detailTarget == id) {
+		started, release = g.detailStarted, g.detailRelease
+		g.detailStarted, g.detailRelease = nil, nil
+	}
+	err := g.detailErr
+	g.mu.Unlock()
+	if started != nil {
+		close(started)
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return backend.MangaDetail{}, ctx.Err()
+		}
+	}
+	if err != nil {
+		return backend.MangaDetail{}, err
+	}
+	return g.Conn.MangaDetail(ctx, id, refresh)
+}
+
+func (g *gatedProgressConn) ChaptersOf(ctx context.Context, ids []int) ([]backend.ChapterOf, error) {
+	g.mu.Lock()
+	started, release := g.chaptersStarted, g.chaptersRelease
+	g.chaptersStarted, g.chaptersRelease = nil, nil
+	g.mu.Unlock()
+	if started != nil {
+		close(started)
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return g.Conn.ChaptersOf(ctx, ids)
+}
+
+// Starting an unrelated library write while retryProgress is fetching MangaDetail must be blocked by writesPending
+// rather than overlapping and silently dropping the progress retry.
+func TestProgressRetryNotDroppedByConcurrentLibraryWrite(t *testing.T) {
+	h, ch1 := finishWhileFailing(t)
+	act(h.a.leaveReader)()
+	h.until("reader closed", func() bool { return h.a.reader == nil && !h.a.progress().Pending() })
+	h.fake.SetFailWrites(false)
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	h.a.conn = gate
+	started, release := gate.gateDetail(2)
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	beforeSave := h.fake.Requests("SaveProgress")
+	beforeMark := h.fake.Requests("MarkChapters")
+
+	act(h.a.retryProgress)()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for retryProgress MangaDetail")
+	}
+
+	if !h.a.writesPending() {
+		t.Fatal("expected writesPending() to be true while resendProgress is fetching MangaDetail")
+	}
+
+	// Attempt an unrelated library write (manga 1) while manga 2's retryProgress is in flight.
+	act(func() { h.a.markLibrary([]int{1}, true) })()
+	if h.a.libraryWriting {
+		t.Fatal("expected concurrent markLibrary to be rejected while resendProgress is in flight")
+	}
+	if got := h.fake.Requests("MarkChapters"); got != beforeMark {
+		t.Fatalf("unexpected MarkChapters requests during in-flight resend: %d -> %d", beforeMark, got)
+	}
+
+	unlock()
+	h.until("retryProgress saved chapter 1", func() bool {
+		return h.fake.ChapterState(ch1).Read && len(h.a.unsaved.writes) == 0 && !h.a.writesPending()
+	})
+	if got := h.fake.Requests("SaveProgress"); got <= beforeSave {
+		t.Fatalf("expected SaveProgress to run after releasing MangaDetail, count stayed %d", got)
+	}
+}
+
+// Triggering resendProgress (e.g. reconnect) while an unrelated library write holds libraryWriting
+// must defer the resend until endLibraryWrite completes and then save the failed progress.
+func TestProgressRetryDeferredDuringUnrelatedLibraryWrite(t *testing.T) {
+	h, ch1 := finishWhileFailing(t)
+	act(h.a.leaveReader)()
+	h.until("reader closed", func() bool { return h.a.reader == nil && !h.a.progress().Pending() })
+	h.fake.SetFailWrites(false)
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	h.a.conn = gate
+	started, release := gate.gateChaptersOf()
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	// Start an unrelated library write on manga 1.
+	act(func() { h.a.markLibrary([]int{1}, true) })()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for markLibrary ChaptersOf")
+	}
+	if !h.a.libraryWriting {
+		t.Fatal("expected libraryWriting to be true during markLibrary")
+	}
+
+	// Reconnect / retry arrives while unrelated library write is in flight.
+	act(func() { h.a.resendProgress(true) })()
+	if got := gate.detailCallCount(); got != 0 {
+		t.Fatalf("expected resendProgress to defer MangaDetail while libraryWriting, got %d call(s)", got)
+	}
+
+	unlock()
+	h.until("deferred resend completed after library write", func() bool {
+		return !h.a.libraryWriting && h.fake.ChapterState(ch1).Read && len(h.a.unsaved.writes) == 0 && !h.a.writesPending()
+	})
+}
+
+// When a library write explicitly marks the SAME title unread while resendProgress is deferred,
+// forgetManga runs before the deferred resend and the failed finish must NOT overwrite the explicit mark.
+func TestProgressRetryDeferredDoesNotOverwriteSameTitleExplicitMark(t *testing.T) {
+	h, ch1 := finishWhileFailing(t)
+	act(h.a.leaveReader)()
+	h.until("reader closed", func() bool { return h.a.reader == nil && !h.a.progress().Pending() })
+	h.fake.SetFailWrites(false)
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	h.a.conn = gate
+	started, release := gate.gateChaptersOf()
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	act(func() { h.a.markLibrary([]int{2}, false) })()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for same-title markLibrary")
+	}
+
+	// Reconnect / retry arrives while same-title explicit unread mark is in flight.
+	act(func() { h.a.resendProgress(true) })()
+
+	unlock()
+	h.until("same-title mark and deferred resend settled", func() bool {
+		return !h.a.libraryWriting && !h.a.writesPending() && h.a.inflight.Load() == 0
+	})
+	h.settle()
+	if h.fake.ChapterState(ch1).Read {
+		t.Fatal("deferred resend overwrote same-title explicit unread mark")
+	}
+	if len(h.a.unsaved.writes) != 0 {
+		t.Fatalf("expected unsaved writes to be dropped by explicit mark, got %+v", h.a.unsaved.writes)
+	}
+}
+
+// Verify the same deferred resend recovery on the real in-process Shiki backend.
+func TestProgressRetryDeferredDuringLibraryWriteOnShiki(t *testing.T) {
+	s := shikitest.Start(t)
+	b := shikiBook()
+	b.Manga = append(b.Manga, shikitest.Manga{
+		Source: 4242, URL: "/m/moon", Title: "月海", Favorite: true,
+		Chapters: []shikitest.Chapter{{URL: "/m/moon/1", Name: "第 1 话", ChapterNumber: 1, SourceOrder: 0}},
+	})
+	s.Import(s.Admin(), b)
+
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	if h.a.conn.Kind() != backend.Shiki {
+		t.Fatalf("expected Shiki backend, got %v", h.a.conn.Kind())
+	}
+
+	lib, err := s.Admin().Library(context.Background())
+	if err != nil || len(lib.Entries) != 2 {
+		t.Fatalf("unexpected Shiki library: %+v, %v", lib, err)
+	}
+	var targetManga, otherManga int
+	for _, e := range lib.Entries {
+		if e.Manga.Title == "星海" {
+			targetManga = int(e.Manga.ID)
+		} else {
+			otherManga = int(e.Manga.ID)
+		}
+	}
+	d, err := s.Admin().Manga(context.Background(), int64(targetManga))
+	if err != nil || len(d.Chapters) == 0 {
+		t.Fatalf("unexpected Shiki manga detail: %+v, %v", d, err)
+	}
+	ch1 := int(d.Chapters[len(d.Chapters)-1].ID)
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	h.a.conn = gate
+	started, release := gate.gateChaptersOf()
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	act(func() {
+		h.a.unsaved.add(progress.Write{Manga: targetManga, Chapter: ch1, Page: 2, Read: true, At: 100}, errors.New("offline"))
+		h.a.markLibrary([]int{otherManga}, true)
+	})()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for Shiki markLibrary ChaptersOf")
+	}
+
+	act(func() { h.a.resendProgress(true) })()
+	unlock()
+
+	h.until("Shiki deferred resend saved chapter 1", func() bool {
+		return !h.a.libraryWriting && !h.a.writesPending() && len(h.a.unsaved.writes) == 0 && shikiRead(t, s.Admin(), targetManga, ch1)
+	})
+}
+
+// Liveness: when MangaDetail fails (e.g. server unreachable), sending/pendingResend must clear
+// so subsequent library writes and app quit are never permanently blocked.
+func TestProgressRetryFailureDoesNotBlockLibraryOrQuit(t *testing.T) {
+	h, ch1 := finishWhileFailing(t)
+	act(h.a.leaveReader)()
+	h.until("reader closed", func() bool { return h.a.reader == nil && !h.a.progress().Pending() })
+	h.fake.SetFailWrites(false)
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	gate.setDetailErr(errors.New("server unreachable"))
+	h.a.conn = gate
+
+	act(h.a.retryProgress)()
+	h.until("failed MangaDetail cleared sending", func() bool {
+		return !h.a.unsaved.sending && !h.a.writesPending() && h.a.inflight.Load() == 0
+	})
+	if !h.a.unsaved.has(ch1) {
+		t.Fatal("expected failed write to remain queued for later retry after MangaDetail error")
+	}
+
+	// User must still be able to perform library writes even with an unsaved progress write present.
+	act(func() { h.a.markLibrary([]int{1}, true) })()
+	h.until("library write succeeded after failed resend", func() bool {
+		return !h.a.libraryWriting && !h.a.quitPending() && h.fake.ChapterState(apitest.ChapterID(1, 1)).Read
+	})
+
+	// And app quit must not be blocked when no resend is in flight.
+	f := &fakeShell{}
+	f.install(h.a)
+	var ready bool
+	act(func() { ready = h.a.readyToQuit() })()
+	if !ready || h.a.quitting != quitDone {
+		t.Fatalf("expected immediate quit when resend is not in flight: ready=%v quitting=%v", ready, h.a.quitting)
+	}
+}
+
+// Liveness: if MangaDetail hangs during resendProgress, app quit must still complete within quitWait
+// rather than blocking indefinitely.
+func TestProgressRetryHungMangaDetailDoesNotBlockQuitForever(t *testing.T) {
+	h, _ := finishWhileFailing(t)
+	act(h.a.leaveReader)()
+	h.until("reader closed", func() bool { return h.a.reader == nil && !h.a.progress().Pending() })
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	h.a.conn = gate
+	started, release := gate.gateDetail(2)
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	act(h.a.retryProgress)()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for hung MangaDetail")
+	}
+
+	f := &fakeShell{}
+	f.install(h.a)
+	setForTest(t, &quitWait, 40*time.Millisecond)
+
+	var ready bool
+	act(func() { ready = h.a.readyToQuit() })()
+	if ready || h.a.quitting != quitFlushing {
+		t.Fatalf("expected quitFlushing while MangaDetail is in flight: ready=%v quitting=%v", ready, h.a.quitting)
+	}
+
+	h.until("quit completed via quitWait deadline", func() bool {
+		return f.quits == 1 && h.a.quitting == quitDone
+	})
+}
+
+// Liveness: if MangaDetail fails while quitting (quitFlushing), quit finishes promptly without waiting for quitWait.
+func TestProgressRetryFailureFinishesQuitPromptly(t *testing.T) {
+	h, _ := finishWhileFailing(t)
+	act(h.a.leaveReader)()
+	h.until("reader closed", func() bool { return h.a.reader == nil && !h.a.progress().Pending() })
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	gate.setDetailErr(errors.New("server unreachable"))
+	h.a.conn = gate
+	started, release := gate.gateDetail(2)
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	act(h.a.retryProgress)()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for MangaDetail")
+	}
+
+	f := &fakeShell{}
+	f.install(h.a)
+	setForTest(t, &quitWait, time.Hour)
+
+	var ready bool
+	act(func() { ready = h.a.readyToQuit() })()
+	if ready || h.a.quitting != quitFlushing {
+		t.Fatalf("expected quitFlushing while MangaDetail is in flight: ready=%v quitting=%v", ready, h.a.quitting)
+	}
+
+	unlock()
+	h.until("quit finished immediately after MangaDetail failed", func() bool {
+		return f.quits == 1 && h.a.quitting == quitDone
+	})
+}
+
+// Liveness: when resendProgress is deferred during a same-title explicit mark and quitFlushing starts,
+// clearing unsaved writes in markLibrary lets resumeDeferredResend finish quit promptly without waiting for quitWait.
+func TestProgressRetryDeferredClearedByMarkFinishesQuitPromptly(t *testing.T) {
+	h, _ := finishWhileFailing(t)
+	act(h.a.leaveReader)()
+	h.until("reader closed", func() bool { return h.a.reader == nil && !h.a.progress().Pending() })
+	h.fake.SetFailWrites(false)
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	h.a.conn = gate
+	started, release := gate.gateChaptersOf()
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	act(func() { h.a.markLibrary([]int{2}, false) })()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for markLibrary ChaptersOf")
+	}
+
+	act(func() { h.a.resendProgress(true) })()
+	if !h.a.unsaved.pendingResend {
+		t.Fatal("expected pendingResend to be set while libraryWriting is active")
+	}
+
+	f := &fakeShell{}
+	f.install(h.a)
+	setForTest(t, &quitWait, time.Hour)
+
+	var ready bool
+	act(func() { ready = h.a.readyToQuit() })()
+	if ready || h.a.quitting != quitFlushing {
+		t.Fatalf("expected quitFlushing while markLibrary and pendingResend are active: ready=%v quitting=%v", ready, h.a.quitting)
+	}
+
+	unlock()
+	h.until("quit finished promptly after explicit mark cleared deferred resend", func() bool {
+		return f.quits == 1 && h.a.quitting == quitDone && !h.a.unsaved.pendingResend
+	})
+}
+
+// Defense in depth: even if libraryWriting becomes true while MangaDetail is already in flight,
+// the resendProgress callback records pendingResend and endLibraryWrite recovers it automatically.
+func TestProgressRetryCallbackLibraryWritingOverlapRecoversOnEndLibraryWrite(t *testing.T) {
+	h, ch1 := finishWhileFailing(t)
+	act(h.a.leaveReader)()
+	h.until("reader closed", func() bool { return h.a.reader == nil && !h.a.progress().Pending() })
+	h.fake.SetFailWrites(false)
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	h.a.conn = gate
+	started, release := gate.gateDetail(2)
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	act(h.a.retryProgress)()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for retryProgress MangaDetail")
+	}
+
+	// Simulate a library write holding libraryWriting when MangaDetail returns.
+	act(func() { h.a.libraryWriting = true })()
+	unlock()
+	h.until("callback recorded pendingResend", func() bool {
+		return !h.a.unsaved.sending && h.a.unsaved.pendingResend
+	})
+
+	act(h.a.endLibraryWrite)()
+	h.until("endLibraryWrite resumed and saved chapter 1", func() bool {
+		return !h.a.libraryWriting && !h.a.writesPending() && h.fake.ChapterState(ch1).Read && len(h.a.unsaved.writes) == 0
+	})
 }
