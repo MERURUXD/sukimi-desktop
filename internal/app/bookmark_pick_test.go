@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -543,5 +544,102 @@ func TestStopExportCountsJoinedHalf(t *testing.T) {
 	b.until("stop", b.stage(pickExported))
 	if got := b.picks(); !slices.Equal(got, []bookmarkmedia.Key{blocked}) {
 		t.Errorf("left: %v", got)
+	}
+}
+
+func bookmarkPickRemakesSince(tt *ui.Tester, before int) []ui.Remake {
+	var out []ui.Remake
+	for _, r := range tt.Remakes()[before:] {
+		if r.Remade() && strings.Contains(r.At, "bookmark_pick.go:") {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func hasTooltip(tt *ui.Tester, want string) bool {
+	for _, info := range tt.AccessAll() {
+		if info.Role == ui.RoleTooltip && info.Name == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestBookmarkPickBarCompactKey(t *testing.T) {
+	b := newBookmarkHarness(t, bookmarkTitles, decemberMarks())
+	b.tt.SetScale(2)
+	b.tt.Resize(760, 800)
+	b.openBookmarks()
+	b.motionOn()
+	b.startPicking(b.key(0, 4, 7))
+
+	// At 760x800 with the sidebar expanded, barW is below the compact threshold:
+	// action buttons render icon-only (~41 DIP wide) and expose their label as a tooltip on hover.
+	exp, ok := b.tt.AccessNamed(zh.GalleryExport())
+	if !ok {
+		t.Fatalf("compact export action missing accessible name %q", zh.GalleryExport())
+	}
+	rem, ok := b.tt.AccessNamed(zh.GalleryRemove())
+	if !ok {
+		t.Fatalf("compact remove action missing accessible name %q", zh.GalleryRemove())
+	}
+	if exp.Bounds.W > 50 || rem.Bounds.W > 50 {
+		t.Fatalf("expected compact icon-only action widths (<= 50) at 760x800 with sidebar open, got export=%.1f remove=%.1f", exp.Bounds.W, rem.Bounds.W)
+	}
+	b.tt.MoveTo(exp.Bounds.Center())
+	b.tt.Advance(600 * time.Millisecond)
+	b.tt.Frame()
+	if !hasTooltip(b.tt, zh.GalleryExport()) {
+		t.Errorf("expected compact export button to show tooltip %q on hover", zh.GalleryExport())
+	}
+	b.tt.MoveTo(ui.Point{X: 1, Y: 1})
+	b.settle()
+
+	// Resizing within the compact range must not rebuild the toolbar subtree.
+	before := len(b.tt.Remakes())
+	for _, w := range []float32{740, 720, 700, 730, 760} {
+		b.tt.Resize(w, 800)
+		b.tt.Advance(time.Second / 60)
+		b.tt.Frame()
+	}
+	if remakes := bookmarkPickRemakesSince(b.tt, before); len(remakes) != 0 {
+		t.Errorf("narrow resize within compact range remade bookmark_pick.go %d times: %+v", len(remakes), remakes)
+	}
+
+	// Folding the sidebar at 760x800 crosses the compact threshold once;
+	// the toolbar must rebuild at most once across the 36-frame animation.
+	before = len(b.tt.Remakes())
+	act(b.a.toggleSidebar)()
+	for range 36 {
+		b.tt.Advance(time.Second / 60)
+		b.tt.Frame()
+	}
+	if remakes := bookmarkPickRemakesSince(b.tt, before); len(remakes) > 1 {
+		t.Errorf("sidebar fold at 760x800 remade bookmark_pick.go %d times (want <= 1): %+v", len(remakes), remakes)
+	}
+	exp, ok = b.tt.AccessNamed(zh.GalleryExport())
+	if !ok || exp.Bounds.W <= 60 {
+		t.Fatalf("expected expanded export action with text label after folding sidebar, ok=%v width=%.1f", ok, exp.Bounds.W)
+	}
+	rem, ok = b.tt.AccessNamed(zh.GalleryRemove())
+	if !ok || rem.Bounds.W <= 60 {
+		t.Fatalf("expected expanded remove action with text label after folding sidebar, ok=%v width=%.1f", ok, rem.Bounds.W)
+	}
+
+	// In pickConfirming, barW is unused and folding/expanding the sidebar must not rebuild the bar.
+	b.click(zh.GalleryRemove())
+	b.settle()
+	if !b.stage(pickConfirming)() {
+		t.Fatalf("expected pickConfirming stage")
+	}
+	before = len(b.tt.Remakes())
+	act(b.a.toggleSidebar)()
+	for range 36 {
+		b.tt.Advance(time.Second / 60)
+		b.tt.Frame()
+	}
+	if remakes := bookmarkPickRemakesSince(b.tt, before); len(remakes) != 0 {
+		t.Errorf("sidebar fold in pickConfirming remade bookmark_pick.go %d times (want 0): %+v", len(remakes), remakes)
 	}
 }
