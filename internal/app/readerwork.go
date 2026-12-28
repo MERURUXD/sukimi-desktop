@@ -366,11 +366,12 @@ func (a *app) syncReaderPrefs() {
 	}
 	now := r.cfg
 	l := now.layout()
+	moved := false
 	if l != r.layout {
 		prev := r.layout
 		fit := l.fit != prev.fit
 		strip := l.mode == "strip" || prev.mode == "strip"
-		moved := (l.mode == "strip") != (prev.mode == "strip") ||
+		moved = (l.mode == "strip") != (prev.mode == "strip") ||
 			l.twoUp != prev.twoUp ||
 			strip && (l.gap != prev.gap || l.dir != prev.dir)
 		flipped := !strip && (l.mode != prev.mode || l.dir != prev.dir)
@@ -399,16 +400,23 @@ func (a *app) syncReaderPrefs() {
 			a.resetZoom()
 		}
 	}
-	switch {
-	case old.ReaderSplit != now.ReaderSplit:
-		a.showSpread(r.index, r.pin, 0) // Recompute dimensions and progress for the new spread.
-	case old.offsetFirst() != now.offsetFirst():
-		a.show(r.index)
-	case old.ReaderStitch != now.ReaderStitch:
+	// When multiple prefs change at once (e.g. restoreAllPrefs or learnWork),
+	// offsetFirst reflow takes precedence over preserving the old pin for ReaderSplit,
+	// and ReaderStitch always syncs independently.
+	if !moved {
+		switch {
+		case old.offsetFirst() != now.offsetFirst():
+			a.show(r.index)
+		case old.ReaderSplit != now.ReaderSplit:
+			a.showSpread(r.index, r.pin, 0) // Recompute dimensions and progress for the new spread.
+		}
+	}
+	stitchChanged := old.ReaderStitch != now.ReaderStitch
+	if stitchChanged {
 		a.syncReaderStitch()
 	}
 	a.syncLook()
-	if old.readerEnhance() != now.readerEnhance() {
+	if !stitchChanged && old.readerEnhance() != now.readerEnhance() {
 		a.syncReaderUpscale()
 	}
 }
