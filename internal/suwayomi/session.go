@@ -274,7 +274,11 @@ func (s *Session) setAccess(tok string) {
 }
 
 func (s *Session) MakeRequest(ctx context.Context, req *graphql.Request, resp *graphql.Response) error {
-	tok, epoch, err := s.tokenAndEpoch(ctx)
+	return s.makeRequestAt(ctx, s.currentEpoch(), req, resp)
+}
+
+func (s *Session) makeRequestAt(ctx context.Context, epoch int, req *graphql.Request, resp *graphql.Response) error {
+	tok, err := s.tokenAt(ctx, epoch)
 	if err != nil {
 		return err
 	}
@@ -303,11 +307,32 @@ func (s *Session) MakeRequest(ctx context.Context, req *graphql.Request, resp *g
 	if s.currentEpoch() != epoch {
 		return backend.ErrNoToken
 	}
-	resp.Errors, resp.Extensions = wire.Errors, wire.Extensions
 	if err != nil || len(data) == 0 {
+		resp.Errors, resp.Extensions = wire.Errors, wire.Extensions
 		return err
 	}
-	return json.Unmarshal(data, &resp.Data)
+	if err := json.Unmarshal(data, &resp.Data); err != nil {
+		resp.Errors, resp.Extensions = wire.Errors, wire.Extensions
+		return err
+	}
+	if s.currentEpoch() != epoch {
+		return backend.ErrNoToken
+	}
+	resp.Errors, resp.Extensions = wire.Errors, wire.Extensions
+	return nil
+}
+
+type epochClient struct {
+	s     *Session
+	epoch int
+}
+
+func (c epochClient) MakeRequest(ctx context.Context, req *graphql.Request, resp *graphql.Response) error {
+	return c.s.makeRequestAt(ctx, c.epoch, req, resp)
+}
+
+func (s *Session) clientAt(epoch int) graphql.Client {
+	return epochClient{s: s, epoch: epoch}
 }
 
 func (s *Session) graphQLClient(token string) graphql.Client {
@@ -372,6 +397,24 @@ func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 		return nil, backend.ErrNoToken
 	}
 	return data, err
+}
+
+func (s *Session) tokenAt(ctx context.Context, epoch int) (string, error) {
+	s.mu.Lock()
+	if s.epoch != epoch {
+		s.mu.Unlock()
+		return "", backend.ErrNoToken
+	}
+	if s.auth == backend.AuthNone {
+		s.mu.Unlock()
+		return "", nil
+	}
+	tok, ok := s.access, s.access != "" && s.now().Add(refreshLeeway).Before(s.expires)
+	s.mu.Unlock()
+	if ok {
+		return tok, nil
+	}
+	return s.refreshAt(ctx, tok, epoch)
 }
 
 func (s *Session) tokenAndEpoch(ctx context.Context) (string, int, error) {

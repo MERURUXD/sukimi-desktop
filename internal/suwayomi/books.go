@@ -10,19 +10,28 @@ import (
 func (s *Session) Kind() backend.Kind { return backend.Suwayomi }
 
 func (s *Session) Library(ctx context.Context) (backend.Library, error) {
-	r, err := Library(ctx, s)
+	epoch := s.currentEpoch()
+	r, err := Library(ctx, s.clientAt(epoch))
 	if err != nil {
 		return backend.Library{}, err
 	}
 	if r == nil || r.Categories.Nodes == nil || r.Mangas.Nodes == nil {
 		return backend.Library{}, backend.ErrIncomplete
 	}
-	return s.LibraryOf(ctx, r), nil
+	acct := s.accountAt(ctx, epoch)
+	lib := libraryOf(r, acct)
+	if acct.sessionChanged() {
+		return backend.Library{}, backend.ErrNoToken
+	}
+	return lib, nil
 }
 
 // LibraryOf converts query results into backend types.
 func (s *Session) LibraryOf(ctx context.Context, r *LibraryResponse) backend.Library {
-	acct := s.account(ctx)
+	return libraryOf(r, s.account(ctx))
+}
+
+func libraryOf(r *LibraryResponse, acct *account) backend.Library {
 	lib := backend.Library{
 		Categories: make([]backend.Category, len(r.Categories.Nodes)),
 		Manga:      make([]backend.Manga, len(r.Mangas.Nodes)),
@@ -75,16 +84,23 @@ func mangaOf(n LibraryMangaFields, acct *account) backend.Manga {
 }
 
 func (s *Session) MangaDetail(ctx context.Context, id int, fromSource bool) (backend.MangaDetail, error) {
+	epoch := s.currentEpoch()
+	c := s.clientAt(epoch)
 	if fromSource {
-		if _, err := RefreshMangaDetail(ctx, s, id); err != nil {
+		if _, err := RefreshMangaDetail(ctx, c, id); err != nil {
 			return backend.MangaDetail{}, err
 		}
 	}
-	r, err := MangaDetail(ctx, s, id)
+	r, err := MangaDetail(ctx, c, id)
 	if err != nil {
 		return backend.MangaDetail{}, err
 	}
-	return detailOf(r, s.account(ctx)), nil
+	acct := s.accountAt(ctx, epoch)
+	d := detailOf(r, acct)
+	if acct.sessionChanged() {
+		return backend.MangaDetail{}, backend.ErrNoToken
+	}
+	return d, nil
 }
 
 func detailOf(r *MangaDetailResponse, acct *account) backend.MangaDetail {
@@ -200,14 +216,20 @@ func (s *Session) ChaptersOf(ctx context.Context, manga []int) ([]backend.Chapte
 }
 
 func (s *Session) AddToLibrary(ctx context.Context, id int) (backend.Manga, error) {
-	r, err := AddLibraryManga(ctx, s, id)
+	epoch := s.currentEpoch()
+	r, err := AddLibraryManga(ctx, s.clientAt(epoch), id)
 	if err != nil {
 		return backend.Manga{}, err
 	}
 	if r.UpdateManga == nil || r.UpdateManga.Manga.Id != id || !r.UpdateManga.Manga.User.InLibrary {
 		return backend.Manga{}, backend.ErrIncomplete
 	}
-	return s.MangaOf(ctx, r.UpdateManga.Manga.LibraryMangaFields), nil
+	acct := s.accountAt(ctx, epoch)
+	m := mangaOf(r.UpdateManga.Manga.LibraryMangaFields, acct)
+	if acct.sessionChanged() {
+		return backend.Manga{}, backend.ErrNoToken
+	}
+	return m, nil
 }
 
 func (s *Session) RemoveFromLibrary(ctx context.Context, ids []int) error {

@@ -30,11 +30,12 @@ func (s *Session) History(ctx context.Context, q backend.ReadsQuery) (backend.Pa
 	if q.Since > 0 {
 		return s.readsSince(ctx, q, offset)
 	}
-	r, err := History(ctx, s, q.Limit, offset)
+	epoch := s.currentEpoch()
+	r, err := History(ctx, s.clientAt(epoch), q.Limit, offset)
 	if err != nil {
 		return backend.Page[backend.Read]{}, err
 	}
-	c, acct := r.Chapters, s.account(ctx)
+	c, acct := r.Chapters, s.accountAt(ctx, epoch)
 	page := backend.Page[backend.Read]{Items: make([]backend.Read, len(c.Nodes)), Total: c.TotalCount,
 		Next: nextCursor(offset, len(c.Nodes), c.PageInfo.HasNextPage)}
 	for i, n := range c.Nodes {
@@ -44,15 +45,19 @@ func (s *Session) History(ctx context.Context, q backend.ReadsQuery) (backend.Pa
 			Manga: backend.Manga{ID: n.Manga.Id, Title: n.Manga.Title, Cover: deref(n.Manga.ThumbnailUrl), SourceID: n.Manga.SourceId},
 		}
 	}
+	if acct.sessionChanged() {
+		return backend.Page[backend.Read]{}, backend.ErrNoToken
+	}
 	return page, nil
 }
 
 func (s *Session) readsSince(ctx context.Context, q backend.ReadsQuery, offset int) (backend.Page[backend.Read], error) {
-	r, err := ReadStats(ctx, s, q.Limit, offset, sinceArg(q.Since))
+	epoch := s.currentEpoch()
+	r, err := ReadStats(ctx, s.clientAt(epoch), q.Limit, offset, sinceArg(q.Since))
 	if err != nil {
 		return backend.Page[backend.Read]{}, err
 	}
-	c, acct := r.Chapters, s.account(ctx)
+	c, acct := r.Chapters, s.accountAt(ctx, epoch)
 	page := backend.Page[backend.Read]{Items: make([]backend.Read, len(c.Nodes)), Total: -1,
 		Next: nextCursor(offset, len(c.Nodes), c.PageInfo.HasNextPage)}
 	for i, n := range c.Nodes {
@@ -62,15 +67,19 @@ func (s *Session) readsSince(ctx context.Context, q backend.ReadsQuery, offset i
 			Manga: backend.Manga{ID: n.MangaId},
 		}
 	}
+	if acct.sessionChanged() {
+		return backend.Page[backend.Read]{}, backend.ErrNoToken
+	}
 	return page, nil
 }
 
 func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
-	r, err := RecentReads(ctx, s)
+	epoch := s.currentEpoch()
+	r, err := RecentReads(ctx, s.clientAt(epoch))
 	if err != nil {
 		return nil, err
 	}
-	reads, acct := make([]backend.Read, len(r.Chapters.Nodes)), s.account(ctx)
+	reads, acct := make([]backend.Read, len(r.Chapters.Nodes)), s.accountAt(ctx, epoch)
 	for i, n := range r.Chapters.Nodes {
 		mg := n.Manga
 		x := backend.Read{
@@ -87,6 +96,9 @@ func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
 				ChapterState: backend.ChapterState{LastPage: u.User.LastPageRead, LastReadAt: seconds(u.User.LastReadAt)}}
 		}
 		reads[i] = x
+	}
+	if acct.sessionChanged() {
+		return nil, backend.ErrNoToken
 	}
 	return reads, nil
 }
@@ -136,16 +148,20 @@ func (s *Session) updatesSince(ctx context.Context, q backend.UpdatesQuery, offs
 }
 
 func (s *Session) MangaSummaries(ctx context.Context, ids []int) ([]backend.Manga, error) {
-	r, err := MangasByIds(ctx, s, ids)
+	epoch := s.currentEpoch()
+	r, err := MangasByIds(ctx, s.clientAt(epoch), ids)
 	if err != nil {
 		return nil, err
 	}
 	if r == nil || r.Mangas.Nodes == nil {
 		return nil, backend.ErrIncomplete
 	}
-	out, acct := make([]backend.Manga, len(r.Mangas.Nodes)), s.account(ctx)
+	out, acct := make([]backend.Manga, len(r.Mangas.Nodes)), s.accountAt(ctx, epoch)
 	for i, n := range r.Mangas.Nodes {
 		out[i] = mangaOf(n.LibraryMangaFields, acct)
+	}
+	if acct.sessionChanged() {
+		return nil, backend.ErrNoToken
 	}
 	return out, nil
 }
