@@ -159,6 +159,7 @@ func (a *app) readerDock(seeking *ui.Signal[bool]) (dock, last ui.Element) {
 		ui.Row().Style(style.NoShrink(true), style.Gap(4), style.Align(style.Center)).Children(func() {
 			a.dockBookmark(r)
 			settings = barIconBaseLive(m.ReaderSettings(), iconSettings2, 20, live(func() bool { return r.pop == popSettings })).
+				HasPopup(ui.PopupDialog).Expanded(live(func() bool { return r.pop == popSettings })).
 				Tooltip(live(func() string {
 					if r.setMotion.closed() {
 						return m.ReaderSettings()
@@ -179,12 +180,13 @@ func (a *app) dockChapter(r *reader) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	name := live(func() string { return r.here().chapter().name })
-	full := func() string { return r.d.name() + " · " + name() }
+	full := live(func() string { return r.d.name() + " · " + name() })
 	open := live(func() bool { return r.pop == popChapters })
 	hovered := ui.NewSignal(false)
 	var b ui.Element
 	ui.Row().Label(full).Style(style.NoShrink(true), style.MaxWidth(dockChapterMaxW)).Children(func() {
-		b = ui.ButtonBase().Key("chapters").Label(m.ReaderChapters()).Style(
+		b = ui.ButtonBase().Key("chapters").Label(m.ReaderChapters()).Value(name).Description(full).
+			HasPopup(ui.PopupDialog).Expanded(open).Style(
 			style.Height(barBtn), style.MinWidth(0), style.Shrink(1), style.Padding(0, 10, 0, 14), style.Radius(barBtn/2),
 			style.Background(func() style.Color {
 				if open() {
@@ -218,29 +220,40 @@ func (a *app) dockChapter(r *reader) ui.Element {
 // dockCounter shows the page position. The estimated time left sits under it, within the dock's height, and only when there is enough data.
 func (a *app) dockCounter(r *reader) {
 	m := locales.In(ui.Current().Locale())
-	ui.Column().Style(style.MinWidth(72), style.NoShrink(true), style.Height(barBtn), style.Align(style.Center), style.Justify(style.Center)).
-		Tooltip(live(func() string {
-			pace, ch, up, ok := a.readerRemaining()
-			if !ok {
-				return ""
-			}
-			return readerRemainTip(m, pace, readerMode(r), ch, up)
-		})).
+	pageText := live(func() string {
+		p := r.pages[r.index]
+		counter := strconv.Itoa(p.num + 1)
+		if sp := r.spread(); len(sp) > 1 {
+			counter = fmt.Sprintf("%d-%d", r.pages[sp[0]].num+1, r.pages[sp[len(sp)-1]].num+1)
+		}
+		return fmt.Sprintf("%s / %d", counter, p.total)
+	})
+	remain := live(func() string {
+		if _, ch, _, ok := a.readerRemaining(); ok {
+			return remainText(m, ch)
+		}
+		return ""
+	})
+	tip := live(func() string {
+		pace, ch, up, ok := a.readerRemaining()
+		if !ok {
+			return ""
+		}
+		return readerRemainTip(m, pace, readerMode(r), ch, up)
+	})
+	label := live(func() string {
+		if left := remain(); left != "" {
+			return joinDot(pageText(), left)
+		}
+		return pageText()
+	})
+	// Focusable status node exposes the page counter, chapter remaining time, and (via Tooltip) catch-up tip to keyboard and screen reader users.
+	ui.Column().Focusable().Role(ui.RoleStatus).Label(label).
+		Style(style.MinWidth(72), style.NoShrink(true), style.Height(barBtn), style.Radius(barBtn/2), style.Align(style.Center), style.Justify(style.Center)).
+		Tooltip(tip).
 		Children(func() {
-			ui.Text(live(func() string {
-				p := r.pages[r.index]
-				counter := strconv.Itoa(p.num + 1)
-				if sp := r.spread(); len(sp) > 1 {
-					counter = fmt.Sprintf("%d-%d", r.pages[sp[0]].num+1, r.pages[sp[len(sp)-1]].num+1)
-				}
-				return fmt.Sprintf("%s / %d", counter, p.total)
-			})).Style(style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
-			ui.DynamicOn(live(func() string {
-				if _, ch, _, ok := a.readerRemaining(); ok {
-					return remainText(m, ch)
-				}
-				return ""
-			}), func(left string) {
+			ui.Text(pageText).Style(style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
+			ui.DynamicOn(remain, func(left string) {
 				if left != "" {
 					ui.Text(left).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.SingleLine(true), style.FontFeatures("tnum"))
 				}
@@ -427,33 +440,50 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) ui.Element {
 				})
 				return
 			}
-			for k := sp.lo; k < sp.lo+sp.total; k++ {
-				hovered := ui.NewSignal(false)
-				seg := ui.ButtonBase().Label(m.ReaderJumpToPage(r.pages[k].num+1)).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(barBtn))
-				seg.OnHover(func(in bool) { hovered.Set(in) })
-				seg.OnClick(act(func() { a.show(k) })).Children(func() {
-					ui.Box().Style(style.Grow(1), style.Radius(4), style.Dynamic(func() style.Attr {
-						epoch.Get()
-						t := c.Theme()
-						accent := t.Text
-						if r.d.m.tinted {
-							accent, _ = coverAccent(r.d.m, t)
+			// Keep the focus group and its ReaderJumpPage label on the segmented branch so the >segMax slider keeps a unique label.
+			ui.Row().Direction(dir).Role(ui.RoleGroup).Label(m.ReaderJumpPage()).FocusGroup(ui.Horizontal).
+				Style(style.Grow(1), style.MinWidth(0), style.Height(barBtn), style.Gap(3), style.Align(style.Center)).
+				Children(func() {
+					for k := sp.lo; k < sp.lo+sp.total; k++ {
+						hovered := ui.NewSignal(false)
+						isCur := live(func() bool { return k < len(r.pages) && slices.Contains(r.spread(), k) })
+						seg := ui.ButtonBase().Label(m.ReaderJumpToPage(r.pages[k].num+1)).Checked(isCur).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(barBtn))
+						if ui.Untrack(isCur) {
+							seg.Current(ui.CurrentPage)
 						}
-						if k >= len(r.pages) {
-							return style.Of(style.Height(6), style.Background(trackColor(t)))
-						}
-						s := segOf(k, r.spread(), r.pages[k])
-						h := float32(6)
-						switch {
-						case s == segCurrent:
-							h = 14
-						case hovered.Get():
-							h = 12
-						}
-						return style.Of(style.Height(h), style.Background(segColor(s, t, accent)))
-					}))
+						// Element.Current is non-reactive, so sync it as the active spread changes within the chapter.
+						ui.Watch(isCur, func(now, _ bool) {
+							if now {
+								seg.Current(ui.CurrentPage)
+							} else {
+								seg.Current(ui.CurrentNone)
+							}
+						})
+						seg.OnHover(func(in bool) { hovered.Set(in) })
+						seg.OnClick(act(func() { a.show(k) })).Children(func() {
+							ui.Box().Style(style.Grow(1), style.Radius(4), style.Dynamic(func() style.Attr {
+								epoch.Get()
+								t := c.Theme()
+								accent := t.Text
+								if r.d.m.tinted {
+									accent, _ = coverAccent(r.d.m, t)
+								}
+								if k >= len(r.pages) {
+									return style.Of(style.Height(6), style.Background(trackColor(t)))
+								}
+								s := segOf(k, r.spread(), r.pages[k])
+								h := float32(6)
+								switch {
+								case s == segCurrent:
+									h = 14
+								case hovered.Get():
+									h = 12
+								}
+								return style.Of(style.Height(h), style.Background(segColor(s, t, accent)))
+							}))
+						})
+					}
 				})
-			}
 		})
 	})
 }
