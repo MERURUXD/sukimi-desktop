@@ -248,9 +248,9 @@ func TestOfflineSyncEquivalence(t *testing.T) {
 			t.Fatal("unexpected send on empty queue")
 			return 0, false
 		})
-		finOpt := runOfflineSync(context.Background(), stOpt, connOpt, func(p offline.Progress, w progress.Write) (int, bool, bool) {
+		finOpt := runOfflineSync(context.Background(), stOpt, connOpt, func(p offline.Progress, w progress.Write) (int, bool) {
 			t.Fatal("unexpected send on empty queue")
-			return 0, false, false
+			return 0, false
 		})
 		if len(finBase) != 0 || len(finOpt) != 0 {
 			t.Fatalf("finished mismatch: base=%v opt=%v", finBase, finOpt)
@@ -297,12 +297,13 @@ func TestOfflineSyncEquivalence(t *testing.T) {
 			_ = stBase.Settle(p)
 			return u.Manga, w.Read
 		})
-		finOpt := runOfflineSync(context.Background(), stOpt, connOpt, func(p offline.Progress, w progress.Write) (int, bool, bool) {
+		finOpt := runOfflineSync(context.Background(), stOpt, connOpt, func(p offline.Progress, w progress.Write) (int, bool) {
 			u, err := connOpt.SaveProgress(context.Background(), backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 			if err != nil {
-				return 0, false, false
+				return 0, false
 			}
-			return u.Manga, w.Read, true
+			_ = stOpt.Settle(p)
+			return u.Manga, w.Read
 		})
 
 		if !slices.Equal(finBase, finOpt) {
@@ -463,15 +464,16 @@ func TestOfflineSyncEquivalence(t *testing.T) {
 			_ = stBase.Settle(p)
 			return u.Manga, w.Read
 		})
-		finOpt := runOfflineSync(context.Background(), stOpt, connOpt, func(p offline.Progress, w progress.Write) (int, bool, bool) {
+		finOpt := runOfflineSync(context.Background(), stOpt, connOpt, func(p offline.Progress, w progress.Write) (int, bool) {
 			if !stOpt.Queued(p) {
-				return 0, false, false
+				return 0, false
 			}
 			u, err := connOpt.SaveProgress(context.Background(), backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 			if err != nil {
-				return 0, false, false
+				return 0, false
 			}
-			return u.Manga, w.Read, true
+			_ = stOpt.Settle(p)
+			return u.Manga, w.Read
 		})
 
 		// Streaming MangaDetail consumption may complete independent mangas in any order;
@@ -569,8 +571,8 @@ func TestOfflineSyncBoundedConcurrencyAndCancel(t *testing.T) {
 			releasedOnce.Do(func() { close(release) })
 		}()
 
-		runOfflineSync(context.Background(), st, conn, func(p offline.Progress, w progress.Write) (int, bool, bool) {
-			return 0, false, false
+		runOfflineSync(context.Background(), st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
+			return 0, false
 		})
 		releasedOnce.Do(func() { close(release) })
 
@@ -615,9 +617,9 @@ func TestOfflineSyncBoundedConcurrencyAndCancel(t *testing.T) {
 			},
 		}
 
-		runOfflineSync(ctx, st, conn, func(p offline.Progress, w progress.Write) (int, bool, bool) {
+		runOfflineSync(ctx, st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
 			t.Error("send must not run after context cancellation")
-			return 0, false, false
+			return 0, false
 		})
 
 		if got := len(st.Pending()); got != numMangas {
@@ -780,10 +782,10 @@ func TestOfflineSyncConcurrentReconnectDedupAndCoalesce(t *testing.T) {
 				case <-time.After(5 * time.Second):
 					t.Fatal("timed out waiting for second SaveProgress barrier")
 				}
-				// Confirm p1001 is still queued in store before SettleMany runs.
+				// Confirm sent p1001 was already settled before SaveProgress(1002) started.
 				p1 := offline.Progress{Chapter: 1001, Page: 5, Read: true, At: 100}
-				if !st.Queued(p1) {
-					t.Fatal("expected p1001 to still be queued before SettleMany")
+				if st.Queued(p1) {
+					t.Fatal("expected sent p1001 to be settled before next chapter save")
 				}
 
 				// Record a new progress item while round 1 is in flight and trigger a second syncOffline.
@@ -1034,6 +1036,128 @@ func TestOfflineSyncConcurrentReconnectDedupAndCoalesce(t *testing.T) {
 	})
 }
 
+func TestOfflineSyncOnlineSaveSameChapterBeforeRoundEnds(t *testing.T) {
+	owner := testSyncOwner()
+	st, err := offline.Open(t.TempDir(), owner, "http://example.invalid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{
+		ID:       1,
+		Title:    "在线保存回归作品甲",
+		Chapters: []offline.Chapter{{ID: 1001, Order: 1, Name: "第 1 话"}},
+	}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{
+		ID:       2,
+		Title:    "在线保存回归作品乙",
+		Chapters: []offline.Chapter{{ID: 2001, Order: 1, Name: "第 1 话"}},
+	}, 1); err != nil {
+		t.Fatal(err)
+	}
+	writeTestChapter(t, st, 1, 1001)
+
+	p1 := offline.Progress{Chapter: 1001, Page: 5, Read: true, At: 100}
+	p2 := offline.Progress{Chapter: 2001, Page: 1, Read: false, At: 101}
+	if err := st.Record(p1, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Record(p2, true); err != nil {
+		t.Fatal(err)
+	}
+
+	startedSave1001 := make(chan struct{}, 1)
+	releaseDetail2 := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseDetail2) }) }
+	t.Cleanup(release)
+
+	conn := &stubSyncConn{
+		details: map[int]backend.MangaDetail{
+			1: {Chapters: []backend.Chapter{{ID: 1001, Pages: 6, Read: false, LastPage: 0}}},
+			2: {Chapters: []backend.Chapter{{ID: 2001, Pages: 6, Read: true, LastPage: 6}}},
+		},
+		onDetailCtx: func(ctx context.Context, manga int) {
+			if manga == 2 {
+				select {
+				case <-releaseDetail2:
+				case <-ctx.Done():
+				}
+			}
+		},
+		onSaveCtx: func(_ context.Context, p backend.Progress) {
+			if p.Chapter == 1001 {
+				select {
+				case startedSave1001 <- struct{}{}:
+				default:
+				}
+			}
+		},
+	}
+
+	h := newSyncAppHarness(t, owner, st, conn)
+	var turn progressTurn
+	h.do(func() {
+		turn = h.a.progressLock()
+		h.a.syncOffline()
+	})
+
+	// Wait until send(1001) enters SaveProgress while holding the write turn.
+	select {
+	case <-startedSave1001:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for SaveProgress(1001) to start")
+	}
+
+	// Acquire the write turn right after send(1001) releases it, while MangaDetail(2)
+	// is still blocked so the overall sync round has not finished.
+	takeCtx, cancelTake := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelTake()
+	if err := turn.take(takeCtx); err != nil {
+		t.Fatalf("timed out waiting for send(1001) to release write turn: %v", err)
+	}
+	// p1 must already be settled before send released the write turn.
+	if st.Queued(p1) {
+		turn.release()
+		t.Fatal("expected sent p1001 to be settled before send released write turn")
+	}
+	// Simulate the reader saving the same chapter online with Read: false.
+	if err := st.Record(offline.Progress{Chapter: 1001, Page: 2, Read: false, At: 200}, false); err != nil {
+		turn.release()
+		t.Fatal(err)
+	}
+	turn.release()
+
+	// Only manga 2's unsent entry should remain queued while MangaDetail(2) is blocked.
+	if got := st.Pending(); !slices.Equal(got, []offline.Progress{p2}) {
+		t.Fatalf("Pending before round ends = %+v, want [%+v]", got, p2)
+	}
+
+	release()
+	h.waitIdle()
+
+	// After the round completes (settling manga 2 via SettleMany), queue must be empty.
+	if got := st.Pending(); len(got) != 0 {
+		t.Fatalf("Pending after sync round = %+v, want empty", got)
+	}
+
+	// Simulate another device marking chapter 1001 unread on the server (detail still reports Read: false)
+	// and triggering another syncOffline: no stale Read: true must be replayed.
+	h.do(h.a.syncOffline)
+	h.waitIdle()
+
+	var count1001 int
+	for _, p := range conn.savedProgress() {
+		if p.Chapter == 1001 {
+			count1001++
+		}
+	}
+	if count1001 != 1 {
+		t.Fatalf("chapter 1001 SaveProgress count after second sync = %d, want 1", count1001)
+	}
+}
+
 func TestOfflineSyncSettleManyErrorLogged(t *testing.T) {
 	owner := testSyncOwner()
 	root := t.TempDir()
@@ -1075,8 +1199,8 @@ func TestOfflineSyncSettleManyErrorLogged(t *testing.T) {
 			1: {Chapters: []backend.Chapter{{ID: 1001, Pages: 5, Read: true, LastPage: 5}}},
 		},
 	}
-	runOfflineSync(context.Background(), st, conn, func(p offline.Progress, w progress.Write) (int, bool, bool) {
-		return 0, false, false
+	runOfflineSync(context.Background(), st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
+		return 0, false
 	})
 
 	if !strings.Contains(logBuf.String(), "Could not settle offline progress") {
@@ -1139,13 +1263,14 @@ func TestOfflineSyncStreamingNotBlockedBySlowDetail(t *testing.T) {
 
 		done := make(chan []int, 1)
 		go func() {
-			done <- runOfflineSync(context.Background(), st, conn, func(p offline.Progress, w progress.Write) (int, bool, bool) {
+			done <- runOfflineSync(context.Background(), st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
 				u, err := conn.SaveProgress(context.Background(), backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 				if err != nil {
-					return 0, false, false
+					return 0, false
 				}
+				_ = st.Settle(p)
 				fastSaved <- u.Manga
-				return u.Manga, w.Read, true
+				return u.Manga, w.Read
 			})
 		}()
 
@@ -1197,13 +1322,14 @@ func TestOfflineSyncStreamingNotBlockedBySlowDetail(t *testing.T) {
 
 		done := make(chan []int, 1)
 		go func() {
-			done <- runOfflineSync(ctx, st, conn, func(p offline.Progress, w progress.Write) (int, bool, bool) {
+			done <- runOfflineSync(ctx, st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
 				u, err := conn.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 				if err != nil {
-					return 0, false, false
+					return 0, false
 				}
+				_ = st.Settle(p)
 				fastSaved <- u.Manga
-				return u.Manga, w.Read, true
+				return u.Manga, w.Read
 			})
 		}()
 
@@ -1345,12 +1471,13 @@ func BenchmarkOfflineSync(b *testing.B) {
 					}
 					b.StartTimer()
 				}
-				runOfflineSync(ctx, st, conn, func(p offline.Progress, w progress.Write) (int, bool, bool) {
+				runOfflineSync(ctx, st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
 					u, err := conn.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 					if err != nil {
-						return 0, false, false
+						return 0, false
 					}
-					return u.Manga, w.Read, true
+					_ = st.Settle(p)
+					return u.Manga, w.Read
 				})
 			}
 		})

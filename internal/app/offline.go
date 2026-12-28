@@ -682,22 +682,25 @@ func (a *app) syncOffline() {
 	a.offlineSyncing = true
 	a.offlineSyncAgain = false
 	account, gen, turn, replays := a.account, a.gen, a.progressLock(), a.replayState()
-	// send reports whether the server accepted the write (and whether it was a completion). Check the queue under the write turn: a reader save may have superseded p meanwhile.
-	send := func(p offline.Progress, w progress.Write) (int, bool, bool) {
+	// send reports whether the server accepted a completion. Check the queue and settle under the write turn: a reader save may supersede p before or after the server write.
+	send := func(p offline.Progress, w progress.Write) (int, bool) {
 		if turn.take(ctx) != nil {
-			return 0, false, false
+			return 0, false
 		}
 		defer turn.release()
 		if !st.Queued(p) {
-			return 0, false, false
+			return 0, false
 		}
 		replays.begin(w.Chapter)
 		u, err := s.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 		if err != nil {
 			replays.abort(w.Chapter)
-			return 0, false, false
+			return 0, false
 		}
 		seq := replays.savedWrite(w.Chapter)
+		if err := st.Settle(p); err != nil {
+			log.Printf("Could not settle offline progress: %v", err)
+		}
 		// Post before giving up the turn so the UI applies results in the order the server did.
 		a.post(func() {
 			if gen != a.gen {
@@ -709,7 +712,7 @@ func (a *app) syncOffline() {
 			})
 			replays.markApplied(w.Chapter, seq)
 		})
-		return u.Manga, w.Read, true
+		return u.Manga, w.Read
 	}
 	a.later(func() func() {
 		if ctx.Err() != nil {
@@ -749,7 +752,7 @@ func runOfflineSync(
 	ctx context.Context,
 	st *offline.Store,
 	s backend.Conn,
-	send func(offline.Progress, progress.Write) (int, bool, bool),
+	send func(offline.Progress, progress.Write) (int, bool),
 ) []int {
 	byManga := st.PendingByManga()
 	if len(byManga) == 0 {
@@ -822,11 +825,8 @@ func runOfflineSync(
 					continue
 				}
 			}
-			if id, read, sent := send(p, w); sent {
-				toSettle = append(toSettle, p)
-				if read && !slices.Contains(finished, id) {
-					finished = append(finished, id)
-				}
+			if id, read := send(p, w); read && !slices.Contains(finished, id) {
+				finished = append(finished, id)
 			}
 		}
 	}
