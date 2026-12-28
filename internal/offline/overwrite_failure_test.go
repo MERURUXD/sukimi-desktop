@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -400,6 +401,72 @@ func TestRecoveryReturnsToOldCopyWhenPublishedOneIsDamaged(t *testing.T) {
 			wantCopy(t, open(t, root), 0, "old", "keep")
 		})
 	}
+}
+
+// A record that cannot be read for now is not an invalid one: nothing it may describe can be
+// removed until it is readable again.
+func TestRecoveryKeepsCopiesWhileRecordCannotBeRead(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		prepare func(t *testing.T, final string)
+		has     bool // whether c71 exists while the record is unreadable
+		savedAt int64
+		pages   []string
+	}{
+		{"DamagedNewCopy", func(t *testing.T, final string) {
+			mustRename(t, final, trashPath(final))
+			mustRename(t, final+nextMark, final)
+			if err := os.Truncate(filepath.Join(final, pageName(0)), 0); err != nil {
+				t.Fatal(err)
+			}
+		}, true, 100, []string{"old", "keep"}},
+		{"NoCopyInPlace", func(t *testing.T, final string) {
+			mustRename(t, final, trashPath(final))
+		}, false, 200, []string{"new"}},
+		{"NotSwappedYet", func(*testing.T, string) {}, true, 200, []string{"new"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, final := interrupted(t, false)
+			tc.prepare(t, final)
+			before := dirNames(t, filepath.Dir(final))
+
+			t.Cleanup(func() { readTxn = readJSON })
+			readTxn = func(string, any) error { return os.ErrPermission }
+			for range 2 {
+				s := open(t, root)
+				if s.Has(71) != tc.has {
+					t.Fatalf("Has = %v, want %v", s.Has(71), tc.has)
+				}
+				if after := dirNames(t, filepath.Dir(final)); !slices.Equal(after, before) {
+					t.Fatalf("Files changed while the record was unreadable: %v, want %v", after, before)
+				}
+			}
+
+			readTxn = readJSON
+			wantCopy(t, open(t, root), tc.savedAt, tc.pages...)
+			wantSettled(t, final)
+		})
+	}
+}
+
+func mustRename(t *testing.T, from, to string) {
+	t.Helper()
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func dirNames(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
 }
 
 // Another Store opening the directory must not settle leftovers while Commit relies on the old copy.
