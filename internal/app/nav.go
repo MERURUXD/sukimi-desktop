@@ -380,7 +380,7 @@ func (a *app) navList(t *ui.Theme, sel *ui.Signal[string]) {
 		if a.updates == nil {
 			return ""
 		}
-		switch k, more := a.updates.unread(); {
+		switch k, more := a.updatesUnread(a.updates); {
 		case more:
 			return m.NavUnreadUpdatesMore(k)
 		case k > 0:
@@ -416,14 +416,14 @@ func (a *app) navList(t *ui.Theme, sel *ui.Signal[string]) {
 					if a.updates == nil {
 						return false
 					}
-					k, _ := a.updates.unread()
+					k, _ := a.updatesUnread(a.updates)
 					return k > 0
 				}), func() {
 					ui.Badge(live(func() string {
 						if a.updates == nil {
 							return ""
 						}
-						k, more := a.updates.unread()
+						k, more := a.updatesUnread(a.updates)
 						s := strconv.Itoa(k)
 						if more {
 							s += "+"

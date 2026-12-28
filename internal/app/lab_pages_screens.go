@@ -107,7 +107,9 @@ func (l *labState) screens() *labScreenData {
 		upd(3, 12, "第 12 话 夜航", 300, false, false),
 	}}
 	sd.updDay = at
-	sd.updRows = [][]int{{0}, {1}, {2, 3, 4}, {5, 6}, {7}}
+	// Chapter 31 comes from two sources of one work and shows once.
+	sd.upd.copies = copiesOf(sd.upd.rows, map[int]int{works[1].id: works[2].id, works[2].id: works[2].id})
+	sd.updRows = [][]int{{0}, {1}, {2, 3, 4}, {5}, {7}}
 	sd.favs = map[int]bool{works[4].id: true}
 	sd.upd.open = map[string]*ui.Signal[bool]{"upd" + at.Format(time.DateOnly) + "#" + strconv.Itoa(works[4].id): ui.NewSignal(true)}
 

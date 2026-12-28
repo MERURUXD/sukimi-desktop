@@ -507,7 +507,7 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 	at := testerNow(h.tt).Unix() - 60
 	var rows []update
 	for k := 8; k >= 2; k-- {
-		rows = append(rows, update{apitest.ChapterID(1, k), 1, "第 " + itoa(k) + " 话", "虚构作品 1", "虚构图源", "", "", at, k == 2, false})
+		rows = append(rows, update{apitest.ChapterID(1, k), 1, "第 " + itoa(k) + " 话", "虚构作品 1", "虚构图源", "", "", at, k == 2, false, 0})
 	}
 	h.setUpdates(rows...)
 	if !h.tt.HasText(joinDot(zh.UpdatesGroupSummary("第 8 话", 7), zh.UpdatesGroupUnread(6))) || !h.tt.HasText("7") {
@@ -530,7 +530,7 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 func TestUpdatesSingleChapterReadsDirectly(t *testing.T) {
 	h := updatesHarness(t, 1)
 	at := testerNow(h.tt).Unix() - 60 // Read once: the test clock follows real time and may cross a minute before the check.
-	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", "", "", at, false, false})
+	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", "", "", at, false, false, 0})
 	if !h.tt.HasText("第 4 话") || h.tt.HasText(zh.UpdatesGroupSummary("第 4 话", 1)) {
 		t.Fatalf("The single chapter was not shown directly; visible text: %q", h.tt.Texts())
 	}
