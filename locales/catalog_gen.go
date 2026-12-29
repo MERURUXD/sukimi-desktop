@@ -10247,18 +10247,6 @@ func (msgs Messages) LibraryDelete() string {
 	return Catalog.Format(msgs.locale, "libraryDelete", nil)
 }
 
-// LibraryDeleteAgain says "再点一次删除"
-// in the language the app shows.
-func LibraryDeleteAgain() string {
-	return Catalog.Say("libraryDeleteAgain", nil)
-}
-
-// LibraryDeleteAgain says "再点一次删除"
-// in the language of msgs.
-func (msgs Messages) LibraryDeleteAgain() string {
-	return Catalog.Format(msgs.locale, "libraryDeleteAgain", nil)
-}
-
 // LibraryDeleteTagEverywhere says "从所有作品删除标签「{name}」"
 // in the language the app shows.
 func LibraryDeleteTagEverywhere(name string) string {
@@ -10269,6 +10257,18 @@ func LibraryDeleteTagEverywhere(name string) string {
 // in the language of msgs.
 func (msgs Messages) LibraryDeleteTagEverywhere(name string) string {
 	return Catalog.Format(msgs.locale, "libraryDeleteTagEverywhere", map[string]any{"name": name})
+}
+
+// LibraryDeleteTagPrompt says "从所有作品删除标签「{name}」？"
+// in the language the app shows.
+func LibraryDeleteTagPrompt(name string) string {
+	return Catalog.Say("libraryDeleteTagPrompt", map[string]any{"name": name})
+}
+
+// LibraryDeleteTagPrompt says "从所有作品删除标签「{name}」？"
+// in the language of msgs.
+func (msgs Messages) LibraryDeleteTagPrompt(name string) string {
+	return Catalog.Format(msgs.locale, "libraryDeleteTagPrompt", map[string]any{"name": name})
 }
 
 // LibraryDeselectAll says "全不选"
@@ -34305,6 +34305,18 @@ func LabIconNameFilter() string {
 // in the language of msgs.
 func (msgs Messages) LabIconNameFilter() string {
 	return Catalog.Format(msgs.locale, "labIconNameFilter", nil)
+}
+
+// LabIconNameFolderOutput says "打开文件夹"
+// in the language the app shows.
+func LabIconNameFolderOutput() string {
+	return Catalog.Say("labIconNameFolderOutput", nil)
+}
+
+// LabIconNameFolderOutput says "打开文件夹"
+// in the language of msgs.
+func (msgs Messages) LabIconNameFolderOutput() string {
+	return Catalog.Format(msgs.locale, "labIconNameFolderOutput", nil)
 }
 
 // LabIconNameFolders says "多个文件夹"

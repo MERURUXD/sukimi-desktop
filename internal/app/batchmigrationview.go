@@ -46,17 +46,13 @@ func (a *app) batchMigrationSettings() {
 					sub = m.MigrationBatchCountMissing(s.count)
 				}
 				src := s
-				settingsTile().Key("batch-src-" + src.id).Label(name).Children(func() {
-					ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
-						rowText(name, sub, style.Palette.TextMuted)
-						// A dismissed batch can be reopened to see its progress or results.
-						if held != nil && held.fromID == src.id && !held.open && (held.running() || held.keep) {
-							softButton(m.MigrationBatchShow()).Key("batch-open-" + src.id).Label(m.MigrationBatchShowFull(name)).OnClick(act(func() { a.openBatchMigration(src) }))
-							return
-						}
-						softButton(m.MigrationBatchStartShort()).Key("batch-open-" + src.id).Label(m.MigrationBatchStart(name)).Disabled(busy).OnClick(act(func() { a.openBatchMigration(src) }))
-					})
-				})
+				open := func() { a.openBatchMigration(src) }
+				// A dismissed batch can be reopened to see its progress or results.
+				if held != nil && held.fromID == src.id && !held.open && (held.running() || held.keep) {
+					settingsLink("batch-open-"+src.id, name, sub, m.MigrationBatchShow(), open).Label(m.MigrationBatchShowFull(name))
+					continue
+				}
+				settingsLink("batch-open-"+src.id, name, sub, "", open).Label(m.MigrationBatchStart(name)).Disabled(busy)
 			}
 		})
 	})
@@ -232,14 +228,14 @@ func (a *app) batchRow(b *batchMigration, it *batchItem) {
 				case it.state == batchSearching || it.state == batchMigrating:
 					spinner().Style(style.Width(14), style.Height(14), style.Opacity(0.6))
 				case it.state == batchSearchFailed && !b.running():
-					softButton(m.CommonRetry()).OnClick(act(func() { a.searchBatchItem(b, it) }))
+					settingsTextButtonEnd(m.CommonRetry()).OnClick(act(func() { a.searchBatchItem(b, it) }))
 				case b.phase == batchMatch || b.phase == batchDone:
 					if !b.running() {
 						switch it.state {
 						case batchUnconfirmed:
-							softButton(m.MigrationUiReloadResult()).Key("reload").OnClick(act(func() { a.retryBatchItem(it) }))
+							settingsTextButton(m.MigrationUiReloadResult()).Key("reload").OnClick(act(func() { a.retryBatchItem(it) }))
 						case batchFailed:
-							softButton(m.CommonRetry()).Key("retry").OnClick(act(func() { a.retryBatchItem(it) }))
+							settingsTextButton(m.CommonRetry()).Key("retry").OnClick(act(func() { a.retryBatchItem(it) }))
 						}
 					}
 					if !it.pinned() && (it.state == batchReady || it.state == batchSkipped || it.state == batchFailed) {
@@ -247,7 +243,7 @@ func (a *app) batchRow(b *batchMigration, it *batchItem) {
 						if it.picking {
 							label = m.MigrationBatchCollapse()
 						}
-						softButton(label).OnClick(act(func() { it.picking = !it.picking }))
+						settingsTextButtonEnd(label).OnClick(act(func() { it.picking = !it.picking }))
 					}
 				}
 			})
@@ -269,7 +265,7 @@ func (a *app) batchRow(b *batchMigration, it *batchItem) {
 				ui.Show(live(func() bool { return len(it.hits) == 0 }), func() {
 					settingHint(m.MigrationBatchNoHits())
 				})
-				softButton(m.MigrationBatchSkip()).Style(style.Margin(6, 0, 0, 0)).OnClick(act(func() { a.pickBatchTarget(it, nil) }))
+				settingsTextButton(m.MigrationBatchSkip()).Style(style.Margin(6, 0, 0, 0)).OnClick(act(func() { a.pickBatchTarget(it, nil) }))
 			})
 		})
 	})
@@ -374,9 +370,9 @@ func (a *app) batchFooter(b *batchMigration) {
 					if k.stopping {
 						label = m.MigrationBatchStopping()
 					}
-					softButton(label).Key("batch-stop").Disabled(k.stopping).OnClick(act(a.stopBatch))
+					settingsQuietButton(label).Key("batch-stop").Disabled(k.stopping).OnClick(act(a.stopBatch))
 				case k.searching:
-					softButton(m.MigrationBatchStopSearch()).Key("batch-stop-search").OnClick(act(a.stopBatchSearch))
+					settingsQuietButton(m.MigrationBatchStopSearch()).Key("batch-stop-search").OnClick(act(a.stopBatchSearch))
 					settingsSolidButton("batch-run", m.MigrationBatchRun(k.chosen), true, a.startBatch)
 				case k.phase == batchMatch || k.phase == batchDone:
 					settingsSolidButton("batch-run", m.MigrationBatchRun(k.chosen), k.chosen == 0 || k.searching || k.active, a.startBatch)

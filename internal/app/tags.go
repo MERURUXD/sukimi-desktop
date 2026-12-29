@@ -627,15 +627,14 @@ func tagChip(key, text, label string, off, strong bool) ui.Element {
 
 func (a *app) tagManager() {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	if a.settingsFresh {
 		a.loadMarks(marks.Tags)
 	}
-	settingsSection(m.LibraryTags(), m.LibraryTagsHint(), func() { a.tagRows(t, m) })
+	settingsSection(m.LibraryTags(), m.LibraryTagsHint(), func() { a.tagRows(m) })
 }
 
-func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
+func (a *app) tagRows(m locales.Messages) {
 	// Exclude draft text tm.text from the row key so typing a rename does not rebuild the row and steal focus.
 	rowsKey := live(func() string {
 		if !a.marksReady(marks.Tags) {
@@ -682,7 +681,23 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 		for _, u := range usage {
 			u := u
 			name := u.Name
-			settingsListTile().Key("tag-" + name).Children(func() {
+			tile := settingsListTile().Key("tag-" + name)
+			hovered := ui.NewSignal(false)
+			tile.OnHover(hovered.Set).Children(func() {
+				if tm.confirm == name {
+					settingsConfirmRow(settingsConfirmOpts{
+						Title:        m.LibraryDeleteTagPrompt(name),
+						ConfirmLabel: m.SettingsActionDelete(),
+						ConfirmKey:   "tag-delete-confirm",
+						FocusCancel:  true,
+						OnCancel:     func() { tm.confirm = "" },
+						OnConfirm: func() {
+							tm.confirm = ""
+							a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
+						},
+					})
+					return
+				}
 				ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 					if tm.editing == name {
 						commit := act(func() {
@@ -698,33 +713,18 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 						row.Style(style.Grow(1))
 						in.AutoFocus()
 						in.OnSubmit(commit).OnShortcut(0, ui.KeyEscape, cancel)
-						softButton(m.LibrarySave()).OnClick(commit)
-						softButton(m.LibraryCancel()).OnClick(cancel)
+						settingsQuietButton(m.LibraryCancel()).OnClick(cancel)
+						settingsSolidButton("tag-rename-save", m.LibrarySave(), false, commit)
 						return
 					}
 					ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 						ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
 						ui.Text(m.LibraryTagCount(u.Count)).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()))
 					})
-					iconPill(m.LibraryRenameTag(name), iconPencil).OnClick(act(func() {
-						tm.editing, tm.text, tm.confirm = name, name, ""
-					}))
-					del := m.LibraryDelete()
-					if tm.confirm == name {
-						del = m.LibraryDeleteAgain()
-					}
-					b := softButton(del).Label(m.LibraryDeleteTagEverywhere(name))
-					if tm.confirm == name {
-						b.Style(style.TextColor(dangerText(t)))
-					}
-					b.OnClick(act(func() {
-						if tm.confirm != name {
-							tm.confirm = name
-							return
-						}
-						tm.confirm = ""
-						a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
-					}))
+					settingsRowActions(func() bool { return hovered.Get() || tile.FocusWithin() }, func() {
+						toolButton("rename", m.LibraryRenameTag(name), iconRename, false, func() { tm.editing, tm.text, tm.confirm = name, name, "" })
+						toolButton("delete", m.LibraryDeleteTagEverywhere(name), iconTrash, false, func() { tm.confirm = name })
+					})
 				})
 			})
 		}

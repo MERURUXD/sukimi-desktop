@@ -143,19 +143,17 @@ func (a *app) layoutIndexState() {
 			case a.metaWrites.clearing:
 			case x.confirm:
 				settingsConfirmActions(settingsConfirmOpts{
-					CancelLabel:       m.ReaderCancel(),
-					ConfirmLabel:      m.ReaderClearAll(),
-					ConfirmVariant:    btnGlass,
-					ConfirmVariantSet: true,
-					OnCancel:          func() { x.confirm = false },
-					OnConfirm:         a.clearLayouts,
+					CancelLabel:  m.ReaderCancel(),
+					ConfirmLabel: m.ReaderClearAll(),
+					OnCancel:     func() { x.confirm = false },
+					OnConfirm:    a.clearLayouts,
 				})
 			case x.clearErr != nil:
 				// A failed clear needs a new confirmation before retrying the deletion.
 				// The error stays until then, so canceling keeps the retry offered.
-				softButton(m.ReaderClearAgain()).OnClick(act(func() { x.confirm = true }))
+				settingsQuietButton(m.ReaderClearAgain()).OnClick(act(func() { x.confirm = true }))
 			case n > 0:
-				b := softButton(m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(act(func() { x.confirm, x.cleared = true, false }))
+				b := settingsQuietButton(m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(act(func() { x.confirm, x.cleared = true, false }))
 				if a.metaWrites.busy() && !a.metaWrites.clearing {
 					b.Tooltip(m.ReaderClearBusy())
 				}

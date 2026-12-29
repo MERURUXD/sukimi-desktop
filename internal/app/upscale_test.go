@@ -1080,8 +1080,8 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 	}
 
 	// Clear the AI-derived cache in one action.
-	scrollInto(h, zh.SettingsUpscaleClearCache())
-	h.click(zh.SettingsUpscaleClearCache())
+	scrollInto(h, zh.SettingsUpscaleCacheUsage())
+	clickUpscaleClear(h)
 	h.until("cache cleared", func() bool { return h.a.upscale.cacheBytes == 0 })
 
 	// Uninstall the plugin.
@@ -1377,18 +1377,18 @@ func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 	scanG.shut()
 	returnsPromptly(t, "Settings page opened", scanG.open, func() { h.openSettings(zh.SettingsTabRead()) })
 	h.tt.Frame()
-	if h.tt.HasText(zh.SettingsUpscaleCacheUsage()) || h.tt.HasText(zh.SettingsUpscaleClearCache()) {
+	if h.tt.HasText(zh.SettingsUpscaleCacheUsage()) {
 		t.Fatal("The usage row appeared before usage was measured")
 	}
 	scanG.open()
-	settle("统计出占用", func() bool { return h.tt.HasText(zh.SettingsUpscaleClearCache()) })
-	scrollInto(h, zh.SettingsUpscaleClearCache())
+	settle("统计出占用", func() bool { return h.tt.HasText(zh.SettingsUpscaleCacheUsage()) })
+	scrollInto(h, zh.SettingsUpscaleCacheUsage())
 	settle("统计出占用", func() bool { return h.a.upscale.cacheBytes == want && h.tt.HasText(sizeText(zh, want)) })
 
 	// Clear in the background with the button disabled. An older count started before deletion must not overwrite its result.
 	// Measure the pre-clear usage, hold the result until the clear and UI completion finish, then deliver it.
 	clearG.shut()
-	returnsPromptly(t, "cache cleared", clearG.open, func() { h.click(zh.SettingsUpscaleClearCache()) })
+	returnsPromptly(t, "cache cleared", clearG.open, func() { clickUpscaleClear(h) })
 	if !h.a.upscale.cacheClearing {
 		t.Fatal("Cache clearing should run in the background")
 	}
@@ -1473,8 +1473,8 @@ func TestUpscaleCacheRecountsAfterClear(t *testing.T) {
 	h, cache := cacheHarness(t)
 	h.openSettings(zh.SettingsTabRead())
 	h.until("disk usage computed", func() bool { return h.a.inflight.Load() == 0 && h.a.upscale.cacheMeasured })
-	scrollInto(h, zh.SettingsUpscaleClearCache())
-	h.click(zh.SettingsUpscaleClearCache())
+	scrollInto(h, zh.SettingsUpscaleCacheUsage())
+	clickUpscaleClear(h)
 	h.until("clear completed", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
 	if _, ok := cache.Get("late"); !ok {
 		t.Fatal("Pages stored after the clear should remain in the cache")
@@ -1485,6 +1485,17 @@ func TestUpscaleCacheRecountsAfterClear(t *testing.T) {
 	if h.a.upscale.cacheBytes == 0 {
 		t.Fatal("Usage did not include pages stored after clearing")
 	}
+}
+
+// The page cache row on the same page shows the same text, so find the button by its accessible name.
+func clickUpscaleClear(h *harness) {
+	h.t.Helper()
+	r, ok := buttonNamed(h, zh.SettingsUpscaleClearCache())
+	if !ok {
+		h.t.Fatalf("no button clears the upscale cache; visible text: %q", h.tt.Texts())
+	}
+	h.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	h.tt.Frame()
 }
 
 // progressCount counts progress indicators in the accessibility tree.
@@ -1516,19 +1527,19 @@ func TestUpscaleCacheProbeWithoutEngines(t *testing.T) {
 	h.openSettings(zh.SettingsTabRead())
 	h.until("Usage scan reached the gate", func() bool { return g.arrived.Load() > 0 })
 	h.tt.Frame()
-	if h.tt.HasText(zh.SettingsUpscaleCacheLimit()) || h.tt.HasText(zh.SettingsUpscaleClearCache()) {
+	if h.tt.HasText(zh.SettingsUpscaleCacheLimit()) || h.tt.HasText(zh.SettingsUpscaleCacheUsage()) {
 		t.Fatal("Cache limit and clear controls should be hidden with no plugin installed and usage not yet measured")
 	}
 	if progressCount(h) == 0 {
 		t.Fatal("A loading row should be shown before usage is measured")
 	}
 	g.open()
-	h.until("Remaining cache usage measured", func() bool { return h.a.inflight.Load() == 0 && h.tt.HasText(zh.SettingsUpscaleClearCache()) })
+	h.until("Remaining cache usage measured", func() bool { return h.a.inflight.Load() == 0 && h.tt.HasText(zh.SettingsUpscaleCacheUsage()) })
 	if progressCount(h) != 0 {
 		t.Fatal("The measured usage should replace the loading row")
 	}
-	scrollInto(h, zh.SettingsUpscaleClearCache())
-	h.click(zh.SettingsUpscaleClearCache())
+	scrollInto(h, zh.SettingsUpscaleCacheUsage())
+	clickUpscaleClear(h)
 	h.until("Cache rows hidden after clearing", func() bool {
 		return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing && h.a.upscale.cacheKnown &&
 			!h.tt.HasText(zh.SettingsUpscaleCacheLimit()) && progressCount(h) == 0

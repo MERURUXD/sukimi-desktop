@@ -360,6 +360,7 @@ func TestRemoveLibraryNeedsConfirmAndKeepsDownloadsAndHistory(t *testing.T) {
 	if h.fake.Requests("RemoveLibraryMangas") != 0 {
 		t.Fatal("The title was removed from the library without confirmation")
 	}
+	h.tt.Advance(repeatClickTime)
 	remove(zh.LibraryConfirmRemoveFromLibrary())
 	h.until("manga removed from the library", func() bool { return len(h.a.mangas) == 7 && !h.a.libraryWriting })
 	if h.a.inLibrary(h.a.mangaRef(2, "虚构作品 2", "")) {
@@ -482,6 +483,7 @@ func TestRemoveLibraryUpdatesCachedSourceBadge(t *testing.T) {
 	h.click(zh.DetailMoreActions())
 	h.click(zh.DetailRemoveLibrary())
 	h.click(zh.DetailMoreActions())
+	h.tt.Advance(repeatClickTime)
 	h.click(zh.DetailConfirmRemoveLibrary())
 	h.until("removal completed", func() bool { return !h.a.libraryWriting && h.tt.HasText(zh.LibraryAddToLibrary()) })
 	h.click(zh.BrowseSourceBack())

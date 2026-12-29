@@ -509,10 +509,11 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 			back.AutoFocus()
 		}
 		var confirm ui.Element
-		confirm = button("confirm", m.GalleryRemoveConfirm(k.count), btnDanger, func() {
-			p.restoreFocus = confirm.Valid() && ui.Untrack(confirm.FocusVisible)
-			a.removePickedBookmarks(h)
-		})
+		confirm = onConfirmClick(kitButton(m.GalleryRemoveConfirm(k.count), kitButtonOpts{Variant: btnDanger, Size: sizeSM}).Key("confirm").Style(style.NoShrink(true)),
+			do(func() {
+				p.restoreFocus = confirm.Valid() && ui.Untrack(confirm.FocusVisible)
+				a.removePickedBookmarks(h)
+			}))
 	case pickRemoving:
 		note(m.GalleryRemoving(k.total), 600)
 	case pickRemoved:

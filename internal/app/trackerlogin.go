@@ -242,7 +242,7 @@ func (a *app) trackerLoginPanel(l *trackerLogin) {
 			})
 			row.Style(s.Grow(1))
 			in.OnSubmit(act(a.submitTrackerToken)).OnShortcut(0, ui.KeyEscape, act(a.closeTrackerLogin))
-			softButton(m.CommonCancel()).OnClick(act(a.closeTrackerLogin))
+			settingsQuietButton(m.CommonCancel()).OnClick(act(a.closeTrackerLogin))
 			settingsSolidButtonLive("tracker-login-submit", func() string { return m.TrackingLoginSubmit() },
 				live(func() bool { return l.busy || l.token == "" }), a.submitTrackerToken)
 		})

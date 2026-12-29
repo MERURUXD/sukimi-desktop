@@ -69,7 +69,8 @@ func (m morphSurface) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	}
 
 	style := glassStyleNow
-	solid := style == glassSolid || kitPainterPrefs(p).ReduceTransparency
+	prefs := kitPainterPrefs(p)
+	solid := style == glassSolid || prefs.ReduceTransparency || prefs.HighContrast
 	if !p.Accelerated() && !glassShaderOnCPU {
 		m.paintCPUFallback(p, box, style, solid, platter, platterR, drop, dropR, merge, platterTint, dropTint, platterInter, dropInter, hasDrop, alpha)
 		return
