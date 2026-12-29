@@ -302,10 +302,7 @@ func (a *app) submitRestore(ctx context.Context, s *backupView, ctrl *backupCont
 		return func() {
 			s.dropValidated()
 			if errors.Is(err, backend.ErrBackupRestoreUnconfirmed) || errors.Is(err, backend.ErrBackupRestoreResult) {
-				// The server may be restoring without a job to follow. Do not trust anything read before it.
-				a.restoreNotStarted(s, locales.Messages.SettingsRestoreUnconfirmed)
-				a.blockPageMarkEdits()
-				a.loadLibrary()
+				a.restoreUnconfirmed(s)
 				return
 			}
 			if err != nil {
@@ -315,6 +312,13 @@ func (a *app) submitRestore(ctx context.Context, s *backupView, ctrl *backupCont
 			a.pollRestore(job, carry, 0)
 		}
 	})
+}
+
+// Without a confirmed job, even a completed import could belong to another client.
+func (a *app) restoreUnconfirmed(s *backupView) {
+	a.restoreNotStarted(s, locales.Messages.SettingsRestoreUnconfirmed)
+	a.blockPageMarkEdits()
+	a.loadLibrary()
 }
 
 func (a *app) restoreNotStarted(s *backupView, problem catalogError) {
@@ -338,6 +342,10 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 		return func() {
 			// Report the result in a toast when the backup tab is no longer visible.
 			offPage := !a.backupTabShown()
+			if errors.Is(err, backend.ErrBackupRestoreUnconfirmed) {
+				a.restoreUnconfirmed(s)
+				return
+			}
 			if err != nil {
 				s.problem = func(m locales.Messages) string { return m.SettingsRestoreProgressFailed(backupErrorDetail(m, err)) }
 				if !restoreJobLost(err) {

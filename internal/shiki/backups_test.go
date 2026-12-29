@@ -317,14 +317,11 @@ func TestRestoreIsFollowedAfterItsAnswerIsLost(t *testing.T) {
 	job := submitLibrary(t, to)
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		st, err := to.RestoreStatus(ctx, job)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if st.Terminal() {
-			if !st.Succeeded() {
-				t.Fatalf("restore ended as %+v", st)
-			}
+		if errors.Is(err, backend.ErrBackupRestoreUnconfirmed) {
 			break
+		}
+		if err != nil || st.Terminal() {
+			t.Fatalf("unexpected ownership: %+v, %v", st, err)
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("restore never finished: %+v", st)
@@ -342,7 +339,7 @@ func TestRestoreThatNeverArrivedIsGivenUp(t *testing.T) {
 	job := submitLibrary(t, to)
 	for n := 1; ; n++ {
 		_, err := to.RestoreStatus(ctx, job)
-		if errors.Is(err, backend.ErrNotFound) {
+		if errors.Is(err, backend.ErrBackupRestoreUnconfirmed) {
 			if n == 1 {
 				t.Fatal("gave up on the first look, while the server may still be reading the file")
 			}
@@ -439,5 +436,16 @@ func TestRestoreKeepsNewerValuesUnlessBackupIsPreferred(t *testing.T) {
 	}
 	if p, ok := v.(backend.BackupPreference); ok && p.CanPreferBackup() {
 		t.Fatal("offered the choice on a server that always replaces the values")
+	}
+}
+
+func TestUnansweredRestoreDoesNotClaimAnotherImport(t *testing.T) {
+	s := shikitest.Start(t)
+	to := losingAnswer(t, s, false)
+	job := submitLibrary(t, to)
+	s.Import(s.Admin(), shikitest.Backup{})
+	st, err := to.RestoreStatus(ctx, job)
+	if !errors.Is(err, backend.ErrBackupRestoreUnconfirmed) || st.Succeeded() || job.ID() != "" {
+		t.Fatalf("claimed another import: job=%q status=%+v err=%v", job.ID(), st, err)
 	}
 }
