@@ -44,10 +44,10 @@ func (s *Session) currentUserAt(ctx context.Context, epoch int) (int, error) {
 		id = 0
 	case err != nil:
 		return 0, err
-	case r == nil || r.User.Id < 0:
+	case r == nil || r.User.Id == nil || *r.User.Id < 0:
 		return 0, backend.ErrAccountUnknown
 	default:
-		id = r.User.Id
+		id = *r.User.Id
 	}
 	s.mu.Lock()
 	if s.epoch != epoch {

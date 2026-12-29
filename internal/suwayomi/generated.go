@@ -717,11 +717,11 @@ func (v *CurrentUserResponse) GetUser() CurrentUserUserUserType { return v.User 
 
 // CurrentUserUserUserType includes the requested fields of the GraphQL type UserType.
 type CurrentUserUserUserType struct {
-	Id int `json:"id"`
+	Id *int `json:"id"`
 }
 
 // GetId returns CurrentUserUserUserType.Id, and is useful for accessing the field via an interface.
-func (v *CurrentUserUserUserType) GetId() int { return v.Id }
+func (v *CurrentUserUserUserType) GetId() *int { return v.Id }
 
 // DeleteCategoryDeleteCategoryDeleteCategoryPayload includes the requested fields of the GraphQL type DeleteCategoryPayload.
 type DeleteCategoryDeleteCategoryDeleteCategoryPayload struct {

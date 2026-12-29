@@ -35,6 +35,8 @@ func (f *accountServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "CurrentUser":
 		f.asked++
 		switch f.user {
+		case "missing":
+			fmt.Fprint(w, `{"data":{"user":{}}}`)
 		case "legacy":
 			fmt.Fprint(w, `{"errors":[{"message":"Validation error (FieldUndefined@[user]) : Field 'user' in type 'Query' is undefined"}]}`)
 		case "fail":
@@ -80,6 +82,7 @@ func TestAccountMetaWireKeys(t *testing.T) {
 	ctx := context.Background()
 	for _, c := range []struct{ user, hidden, pages string }{
 		{"3", "suwayomi-web.historyHiddenAt.3=1700", "sukimi.pageBookmarks.3=0,2"},
+		{"0", "suwayomi-web.historyHiddenAt.0=1700", "sukimi.pageBookmarks.0=0,2"},
 		{"legacy", "suwayomi-web.historyHiddenAt.0=1700", "sukimi.pageBookmarks.0=0,2"},
 	} {
 		s, f := accountSession(t, c.user)
@@ -200,6 +203,22 @@ func TestMarkKeysOnWire(t *testing.T) {
 	for _, other := range []string{"sukimi.later.30.42", "sukimi.nsfw.4.m.5", "sukimi.later.42"} {
 		if got, ok := MarkKeyOf(3, other); ok {
 			t.Errorf("accepted a key from another account: %q (%q)", other, got)
+		}
+	}
+}
+
+func TestAccountMetaIncompleteUserIsNotAccountZero(t *testing.T) {
+	for _, value := range []string{"missing", "null"} {
+		s, f := accountSession(t, value)
+		if err := s.SetPageBookmarks(t.Context(), 7, []int{1}); !errors.Is(err, backend.ErrAccountUnknown) {
+			t.Fatalf("%s: got %v", value, err)
+		}
+		f.set("3")
+		if id, err := s.CurrentUser(t.Context()); err != nil || id != 3 {
+			t.Fatalf("retry = %d, %v", id, err)
+		}
+		if _, writes := f.state(); len(writes) != 0 {
+			t.Fatalf("unexpected writes %v", writes)
 		}
 	}
 }
