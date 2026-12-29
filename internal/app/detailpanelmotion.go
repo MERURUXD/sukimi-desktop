@@ -188,30 +188,6 @@ func (mo *infoSheetMotion) content(e ui.Element) ui.Element {
 	return e
 }
 
-// glass keeps a glass button in the contents looking the same in the moving
-// layer, which has no backdrop to read, as over the panel.
-func (mo *infoSheetMotion) glass(b ui.Element) ui.Element {
-	if mo == nil {
-		return b
-	}
-	surface := ui.Untrack(ui.Current().Theme).Surface
-	moving := func() { onFlat(surface, func() { glassFace(b, style.Transparent) }) }
-	if !mo.settled.Peek() {
-		moving()
-	}
-	ui.Watch(mo.settled.Get, func(done, _ bool) {
-		if done {
-			glassFace(b, style.Transparent)
-		}
-	})
-	ui.OnCleanup(func() {
-		if !*mo.open {
-			moving()
-		}
-	})
-	return b
-}
-
 type infoContentEffect struct{ mo *infoSheetMotion }
 
 func (infoContentEffect) EffectMargin() ui.Point { return ui.Point{} }

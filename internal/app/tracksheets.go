@@ -101,7 +101,7 @@ func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
 	m := locales.In(c.Locale())
 	// View-only: the header's close button is the one way out; each row's own actions do the work.
 	sheetHeader(sheetHeaderSpec{title: m.TrackingTitle(), padX: 8, onClose: act(func() { sh.open = false })})
-	ui.ScrollView().Key("all-trackers-body").Style(style.Shrink(1), style.MinHeight(0), barLane(8, 12)).Children(func() {
+	scrollEdge(ui.ScrollView().Key("all-trackers-body").Style(style.Shrink(1), style.MinHeight(0), barLane(8, 12))).Children(func() {
 		ui.Column().Style(style.Gap(2)).Children(func() {
 			for _, tk := range v.trackers {
 				rows := []*backend.Track{v.record(tk.ID)}
@@ -231,7 +231,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 		leading:  func() { trackerBadge(tk.Name, 34) },
 		trailing: func() {
 			ui.Show(func() bool { return rec.URL != "" }, func() {
-				open := glassIconButton("remote", m.TrackingOpenIn(tk.Name), iconExternal, 30, 13)
+				open := sheetIconButton("remote", m.TrackingOpenIn(tk.Name), iconExternal, 13)
 				open.OnClick(act(func() {
 					if err := openMangaURL(rec.URL, c.OpenURL); err != nil {
 						mt.result.message = trackingProblem(err, nil)
@@ -581,7 +581,7 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 			})
 		},
 		trailing: func() {
-			open := glassIconButton("bgm-open", m.TrackingOpenBangumi(), iconExternal, 30, 13)
+			open := sheetIconButton("bgm-open", m.TrackingOpenBangumi(), iconExternal, 13)
 			open.OnClick(act(func() { c.OpenURL("https://bgm.tv/subject/" + strconv.FormatInt(s.ID, 10)) }))
 		},
 	})

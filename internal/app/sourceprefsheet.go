@@ -253,7 +253,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 						_, ok := a.conn.(backend.SourceLogins)
 						return ok && row.kind == sourcePrefSecret && row.set && !dirty()
 					}), func() {
-						softButton(m.BrowseSourcePreferenceClear()).Disabled(off).Key("clear-preference").
+						textButton(m.BrowseSourcePreferenceClear(), kitButtonOpts{}).Disabled(off).Key("clear-preference").
 							OnClick(act(func() {
 								if err := a.clearSourceSecret(i); err != nil {
 									p.validationFailed(err)
@@ -261,7 +261,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 							}))
 					})
 					ui.Show(dirty, func() {
-						softButton(m.BrowseSourcePreferenceUndo()).Key("undo-preference").
+						textButton(m.BrowseSourcePreferenceUndo(), kitButtonOpts{}).Key("undo-preference").
 							OnClick(act(func() {
 								value, _ := row.value.(sourcePreferenceText)
 								row.draft = string(value)

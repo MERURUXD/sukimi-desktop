@@ -88,7 +88,7 @@ func (a *app) sameTitleSheet() {
 				where = m.LibraryThisVersionFromSource(op.target.sourceName)
 			}
 			ui.Text(m.LibrarySameTitleExplanation(where)).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(panelMuted()), style.Margin(8, 8, 14, 8), style.NoShrink(true))
-			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
+			scrollEdge(ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12))).Children(func() {
 				ui.Column().Children(func() {
 					for _, mg := range op.matches {
 						a.sameTitleRow(mg)
@@ -104,10 +104,10 @@ func (a *app) sameTitleSheet() {
 				})).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(14, 8, 0, 8), style.NoShrink(true))
 			})
 			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(18, 8, 0, 8), style.NoShrink(true)).Children(func() {
-				mig := pill(m.LibrarySameTitleMigrate(), iconMigrate).Disabled(saving)
+				mig := kitButton(m.LibrarySameTitleMigrate(), kitButtonOpts{Variant: btnSecondary, Size: sizeMD, Icon: iconMigrate}).Disabled(saving)
 				mig.OnClick(act(func() { a.sameTitleMigrate(op, mig) }))
 				ui.Spacer()
-				softPill(m.LibraryCancel()).Disabled(saving).OnClick(act(a.cancelLibraryAdd))
+				quietButton(m.LibraryCancel(), sizeMD).Disabled(saving).OnClick(act(a.cancelLibraryAdd))
 				accent, on := coverAccent(op.target, t)
 				kitButton("", kitButtonOpts{
 					Variant:  btnPrimary,
@@ -192,11 +192,11 @@ func (a *app) sameTitleLinkBody(op *libraryAddition, m locales.Messages, t *ui.T
 			mig := kitButton(m.LibrarySameTitleMigrateProgress(), kitButtonOpts{Variant: btnLink, DisabledFn: saving})
 			mig.OnClick(act(func() { a.sameTitleMigrate(op, mig) }))
 			ui.Spacer()
-			softPill(m.LibraryOnlyAddToLibrary()).Disabled(saving).OnClick(act(func() { a.confirmLibraryAdd(op) }))
+			quietButton(m.LibraryOnlyAddToLibrary(), sizeMD).Disabled(saving).OnClick(act(func() { a.confirmLibraryAdd(op) }))
 		})
 		ui.Show(live(func() bool { return op.phase == libraryAddLinkFailed }), func() {
 			ui.Spacer()
-			softPill(m.LibrarySameTitleLater()).OnClick(act(a.cancelLibraryAdd))
+			quietButton(m.LibrarySameTitleLater(), sizeMD).OnClick(act(a.cancelLibraryAdd))
 		})
 		kitButton("", kitButtonOpts{
 			Variant:  btnPrimary,
@@ -314,16 +314,6 @@ func sheetHead[V ui.StringValue](title V, close func()) {
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Padding(0, 8), style.NoShrink(true)).Children(func() {
 		ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-		kitIconButton(m.LibraryCloseSheet(), iconClose, kitButtonOpts{
-			Variant: btnGlass,
-			Size:    sizeSM,
-		}).Style(style.Width(30), style.Height(30), style.Radius(15)).OnClick(close)
-	})
-}
-
-func softPill(label string) ui.Element {
-	return kitButton(label, kitButtonOpts{
-		Variant: btnGlass,
-		Size:    sizeMD,
+		sheetCloseButton("", m.LibraryCloseSheet(), close)
 	})
 }

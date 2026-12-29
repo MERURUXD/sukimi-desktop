@@ -1137,8 +1137,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 						})
 						ui.Text(title).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.FontFeatures("tnum"))
 					})
-					closeBtn := motion.glass(glassIconButton("forecast-close", m.DetailForecastSheetClose(), iconClose, 30, 12))
-					closeBtn.OnClick(act(func() { d.forecastSheet = false }))
+					sheetCloseButton("forecast-close", m.DetailForecastSheetClose(), act(func() { d.forecastSheet = false }))
 				})
 
 				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
@@ -2372,8 +2371,7 @@ func (a *app) catchUpSheet(d *detail) {
 							ui.Text(fallbackNote).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
 						}
 					})
-					closeBtn := motion.glass(glassIconButton("catchup-close", m.DetailCatchUpClose(), iconClose, 30, 12))
-					closeBtn.OnClick(act(func() { d.catchUpSheet = false }))
+					sheetCloseButton("catchup-close", m.DetailCatchUpClose(), act(func() { d.catchUpSheet = false }))
 				})
 
 				// The header stays; the figures and charts scroll in a short window.
@@ -3462,8 +3460,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 							ui.Text(dateSpan).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"))
 						}
 					})
-					closeBtn := motion.glass(glassIconButton("timeline-close", m.DetailTimelineClose(), iconClose, 30, 12))
-					closeBtn.OnClick(act(func() { d.timelineSheet = false }))
+					sheetCloseButton("timeline-close", m.DetailTimelineClose(), act(func() { d.timelineSheet = false }))
 				})
 
 				// One scroll view under the header: in a short window the chart would otherwise take
@@ -4732,8 +4729,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 				bms := a.detailPageBookmarks(d)
 				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 					ui.Text(m.DetailBookmarksSheetTitle(len(bms))).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
-					closeBtn := motion.glass(glassIconButton("bookmarks-close", m.DetailBookmarksClose(), iconClose, 30, 12))
-					closeBtn.OnClick(act(func() { d.bookmarksSheet = false }))
+					sheetCloseButton("bookmarks-close", m.DetailBookmarksClose(), act(func() { d.bookmarksSheet = false }))
 				})
 
 				if len(bms) == 0 {

@@ -90,7 +90,7 @@ func (a *app) batchMigrationView() {
 			panelGlass(panel.Style(style.Width(640), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 780, 320)), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(m.MigrationBatchSheetTitle(b.fromName))
 			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
 				ui.Text(m.MigrationBatchSheetTitle(b.fromName)).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-				glassIconButton("batch-close", m.MigrationUiClosePanel(), iconClose, 30, 12).OnClick(act(a.closeBatchMigration))
+				sheetCloseButton("batch-close", m.MigrationUiClosePanel(), act(a.closeBatchMigration))
 			})
 			a.batchControls(b)
 			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(8, 12)).Children(func() {

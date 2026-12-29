@@ -38,6 +38,9 @@ type sheetHeaderSpec struct {
 	badge      func()
 	leading    func()
 	trailing   func()
+	backKey    string
+	backLabel  string
+	onBack     func() // Set on a second level of the same sheet; the back button leads the title.
 	closeKey   string
 	closeLabel string
 	hideClose  bool
@@ -173,13 +176,20 @@ func sheetHeader(spec sheetHeaderSpec) {
 		align = style.Start
 	}
 	ui.Row().Style(style.Gap(12), style.Align(align), style.Padding(0, spec.padX), style.NoShrink(true)).Children(func() {
+		if spec.onBack != nil {
+			label := spec.backLabel
+			if label == "" {
+				label = m.WorkBack()
+			}
+			sheetBackButton(spec.backKey, label, spec.onBack)
+		}
 		if spec.leading != nil {
 			spec.leading()
 		}
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			switch {
 			case spec.titleFn != nil:
-				ui.Text(spec.titleFn).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
+				ui.Text(spec.titleFn).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true)).TooltipTruncated()
 			case spec.title != "":
 				ui.Text(spec.title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true)).TooltipTruncated()
 			}
@@ -197,10 +207,7 @@ func sheetHeader(spec sheetHeaderSpec) {
 			spec.trailing()
 		}
 		if !spec.hideClose && spec.onClose != nil {
-			kitIconButton(closeLabel, iconClose, kitButtonOpts{
-				Variant: btnGlass,
-				Size:    sizeSM,
-			}).Key(closeKey).Style(style.Width(30), style.Height(30), style.Radius(15)).OnClick(spec.onClose)
+			sheetCloseButton(closeKey, closeLabel, spec.onClose)
 		}
 	})
 }
