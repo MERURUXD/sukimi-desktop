@@ -291,6 +291,8 @@ func (a *app) readingSent(e readingEntry, err error) {
 			log.Printf("The server rejected the reading session; dropping the report: %v", err)
 		} else {
 			a.markReadTimeStale()
+			a.markTimelineStale()
+			a.markStatsStale()
 		}
 		if i := slices.IndexFunc(st.outbox, func(o readingEntry) bool { return o.s.ID == e.s.ID }); i >= 0 && st.outbox[i].rev == e.rev {
 			st.outbox = slices.Delete(st.outbox, i, i+1)
@@ -300,15 +302,19 @@ func (a *app) readingSent(e readingEntry, err error) {
 				log.Printf("Could not remove the saved reading session: %v", err)
 			}
 		}
-		if err == nil {
-			a.markTimelineStale()
-		}
 		a.sendReading()
 	default:
 		// Keep the report queued on transient failures. Try again when reporting or reconnecting.
 		log.Printf("Could not send the reading session: %v", err)
 	}
 	if !st.sending {
+		// A later transient failure does not undo earlier confirmations in this batch.
+		if a.quitting == quitRunning {
+			a.refreshVisibleTimeline()
+			if p := a.stats; p != nil && p.stale && a.statsVisible() {
+				a.loadStatsBook(p)
+			}
+		}
 		settled := st.settled
 		st.settled = nil
 		for _, fn := range settled {

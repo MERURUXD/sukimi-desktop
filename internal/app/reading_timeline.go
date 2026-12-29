@@ -326,9 +326,7 @@ func (a *app) loadMoreTimeline() {
 		return
 	}
 	if t.stale {
-		if t.requestedScope.valid() {
-			a.loadTimeline(t.requestedScope, t.dateRange, t.fallbackMangaID)
-		}
+		a.refreshTimelineIfStale()
 		return
 	}
 	if t.next == "" {
@@ -459,21 +457,20 @@ func (a *app) cancelTimeline() {
 	}
 }
 
-// markTimelineStale is called from applyChanges when manga or chapter state changes.
-// An in-flight request may predate the change, so cancel it and revert to a non-loading state.
+// Both server changes and accepted reports invalidate the cursor stream.
 func (a *app) markTimelineStale() {
-	t := a.timeline
-	if t == nil {
+	if t := a.timeline; t != nil {
+		t.stale = true
+		a.cancelTimeline()
+	}
+}
+
+func (a *app) refreshVisibleTimeline() {
+	if a.screen != screenMain || a.reading.sending || !a.cfg.detailInfoStrip() {
 		return
 	}
-	t.stale = true
-	if t.status == timelineLoading || t.status == timelineLoadingMore {
-		t.cancelInFlight()
-		if len(t.visits) > 0 {
-			t.status = timelineReady
-		} else {
-			t.status = timelineUnloaded
-		}
+	if t := a.matchingTimeline(a.shownDetail()); t != nil && t.status != timelineUnsupported {
+		a.refreshTimelineIfStale()
 	}
 }
 

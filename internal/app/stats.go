@@ -42,6 +42,7 @@ type readStatsPage struct {
 	reads    []statsRead // Fallback history for backends without duration support.
 	loading  bool
 	err      error
+	stale    bool
 	loadedAt time.Time
 	gen      int
 
@@ -123,6 +124,22 @@ func (a *app) statsVisible() bool {
 	return a.screen == screenMain && a.section == sectionStats && a.shownDetail() == nil
 }
 
+// A confirmed report supersedes both the daily totals and the independent
+// history/session log, even when the aggregate day signature is unchanged.
+func (a *app) markStatsStale() {
+	p := a.stats
+	if p == nil {
+		return
+	}
+	p.cancelSlice()
+	p.gen++
+	p.logGen++
+	p.loading, p.stale, p.needLog = false, true, true
+	if p.log != nil {
+		p.log.loading = false
+	}
+}
+
 func (a *app) openStats() *readStatsPage {
 	p := a.stats
 	if p == nil {
@@ -130,7 +147,7 @@ func (a *app) openStats() *readStatsPage {
 		a.stats = p
 	}
 	if !p.loading {
-		if p.book == nil || a.now.Sub(p.loadedAt) >= statsRefresh {
+		if p.stale || p.book == nil || a.now.Sub(p.loadedAt) >= statsRefresh {
 			a.loadStatsBook(p)
 		} else if p.placed {
 			// Recover a period whose ranking or supplemental fill was canceled when leaving the page,
@@ -153,10 +170,15 @@ func (a *app) statsOffset() time.Duration {
 
 // loadStatsBook fetches the daily report and then replaces the ranking for the selected period.
 func (a *app) loadStatsBook(p *readStatsPage) {
+	// readingSent will resume a visible request once the batch settles.
+	if a.reading.sending {
+		p.stale = true
+		return
+	}
 	p.cancelSlice()
 	p.gen++
 	gen := p.gen
-	p.loading = true
+	p.loading, p.stale = true, false
 	s, ctx := a.conn, a.sessionCtx
 	off, loc := a.statsOffset(), a.now.Location()
 	a.later(func() func() {
@@ -214,15 +236,14 @@ func (a *app) loadStatsBook(p *readStatsPage) {
 			p.bookSig = sig
 			if !timed {
 				p.log, p.sig, p.needLog = log, sig, false
+			} else if p.log == nil || p.log.err != nil || p.sig != sig {
+				p.needLog = true
 			}
 			if a.statsVisible() {
 				a.loadStatsSlice(p)
-				if timed && (p.log == nil || p.log.err != nil || p.sig != sig) {
-					p.needLog = false
+				if p.needLog {
 					a.loadStatsLog(p, sig)
 				}
-			} else if timed && (p.log == nil || p.log.err != nil || p.sig != sig) {
-				p.needLog = true
 			}
 		}
 	})

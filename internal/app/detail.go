@@ -619,6 +619,7 @@ func (a *app) detailView() {
 	if d == nil {
 		return
 	}
+	a.refreshVisibleTimeline()
 	if d.opened.IsZero() {
 		d.opened = c.Now()
 	}
