@@ -286,3 +286,144 @@ func TestFeedSheetStaysThroughReading(t *testing.T) {
 	h.rectOf(zh.UpdatesNestedLabel(sheetTitle(1), sheetChapter(2), zh.UpdatesRead()))
 	h.rectOf(sheetLabel(1, 1))
 }
+
+// Tabbing through head, cover, and chapters keeps the sheet open; tabbing past the last chapter
+// closes the sheet without stealing focus back to the sheet header.
+func TestFeedSheetTabPastEndShutsWithoutStealingFocus(t *testing.T) {
+	h := sheetHarness(t, 2, 1, 1)
+	h.click(sheetTitle(1))
+	h.settle()
+	s := h.sheet(1)
+	if !s.open.Peek() {
+		t.Fatal("sheet 1 did not open")
+	}
+	if err := h.tt.Focus(sheetTitle(1)); err != nil {
+		t.Fatal(err)
+	}
+	h.settle()
+	if !s.head.Focused() {
+		t.Fatal("expected focus on sheet 1 header")
+	}
+
+	// Tab through internal controls (cover button, chapters, and their trailing actions).
+	// The sheet must remain open while focus is still inside it, and close once focus leaves to the next card.
+	sawCover := false
+	sawChapter := false
+	leftSheet := false
+	for range 20 {
+		h.tt.Key(0, ui.KeyTab)
+		h.settle()
+		if h.tt.Focused(zh.FeedDetailsFor(sheetTitle(1))) {
+			sawCover = true
+		}
+		if h.tt.Focused(sheetLabel(1, 2)) || h.tt.Focused(sheetLabel(1, 1)) {
+			sawChapter = true
+		}
+		if h.tt.Focused(sheetTitle(2)) || h.tt.Focused(zh.FeedDetailsFor(sheetTitle(2))) {
+			leftSheet = true
+			break
+		}
+		if !s.open.Peek() {
+			t.Fatalf("sheet closed prematurely while tabbing inside it (sawCover=%v sawChapter=%v)", sawCover, sawChapter)
+		}
+	}
+	if !sawCover || !sawChapter {
+		t.Fatalf("expected Tab to visit cover and chapter rows before leaving sheet (sawCover=%v sawChapter=%v)", sawCover, sawChapter)
+	}
+	if !leftSheet {
+		t.Fatal("Tab did not advance focus to the next card below the open sheet")
+	}
+	if s.open.Peek() || s.pose.Peek() != 0 {
+		t.Errorf("sheet should shut when Tab leaves it: open=%v pose=%v", s.open.Peek(), s.pose.Peek())
+	}
+	if s.head.Focused() {
+		t.Error("closing on Tab blur must not steal focus back to the sheet header")
+	}
+}
+
+// Pressing Shift+Tab from an open sheet's header shuts the sheet without stealing focus back.
+func TestFeedSheetShiftTabFromHeadShutsWithoutStealingFocus(t *testing.T) {
+	h := sheetHarness(t, 1, 2, 1)
+	h.click(sheetTitle(2))
+	h.settle()
+	s := h.sheet(2)
+	if !s.open.Peek() {
+		t.Fatal("sheet 2 did not open")
+	}
+	if err := h.tt.Focus(sheetTitle(2)); err != nil {
+		t.Fatal(err)
+	}
+	h.settle()
+	if !s.head.Focused() {
+		t.Fatal("expected focus on sheet 2 header")
+	}
+
+	h.tt.Key(ui.Shift, ui.KeyTab)
+	h.settle()
+	if s.open.Peek() || s.pose.Peek() != 0 {
+		t.Errorf("sheet should shut when Shift+Tab leaves its header: open=%v pose=%v", s.open.Peek(), s.pose.Peek())
+	}
+	if s.head.Focused() {
+		t.Error("closing on Shift+Tab blur must not steal focus back to the sheet header")
+	}
+}
+
+// Opening a context menu, manga details, or reader moves focus out of the sheet
+// without triggering blur auto-close.
+func TestFeedSheetBlurGuardsKeepSheetOpen(t *testing.T) {
+	t.Run("context menu", func(t *testing.T) {
+		h := sheetHarness(t, 2, 1)
+		h.click(sheetTitle(1))
+		h.settle()
+		if err := h.tt.Focus(sheetTitle(1)); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.tt.Key(ui.Shift, ui.KeyF10)
+		h.settle()
+		if h.a.menu == nil {
+			t.Fatal("expected context menu to open")
+		}
+		if !h.sheet(1).open.Peek() {
+			t.Error("opening context menu should not auto-close the sheet")
+		}
+		h.tt.Key(0, ui.KeyEscape)
+		h.settle()
+		if h.a.menu != nil {
+			t.Error("Escape should close context menu")
+		}
+		if !h.sheet(1).open.Peek() {
+			t.Error("closing context menu with Escape should keep the sheet open")
+		}
+	})
+
+	t.Run("open detail from cover", func(t *testing.T) {
+		h := sheetHarness(t, 2, 1)
+		h.click(sheetTitle(1))
+		h.settle()
+		if err := h.tt.Focus(zh.FeedDetailsFor(sheetTitle(1))); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.tt.Key(0, ui.KeyEnter)
+		h.until("detail page", func() bool { return h.a.shownDetail() != nil })
+		if !h.sheet(1).open.Peek() {
+			t.Error("opening manga details from cover should not auto-close the sheet")
+		}
+	})
+
+	t.Run("open reader from chapter", func(t *testing.T) {
+		h := sheetHarness(t, 2, 1)
+		h.click(sheetTitle(1))
+		h.settle()
+		if err := h.tt.Focus(sheetLabel(1, 1)); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.tt.Key(0, ui.KeyEnter)
+		h.until("reader", func() bool { return h.a.screen == screenReader })
+		if !h.sheet(1).open.Peek() {
+			t.Error("opening reader from chapter should not auto-close the sheet")
+		}
+	})
+}
