@@ -144,6 +144,7 @@ func (a *app) openSettingsPage(id string) { a.settingsPage = id }
 // settingsBackStep dismisses an open inline confirmation or short form first,
 // then returns from a subpage to its parent tab, or exits Settings from a tab.
 func (a *app) settingsBackStep() {
+	a.menu = nil
 	if _, ok := a.shownSettingsPage(); ok {
 		if a.dismissSettingsInline(true) {
 			return
@@ -320,6 +321,7 @@ func (a *app) clearSettingsInline() {
 }
 
 func (a *app) leaveSettings() {
+	a.menu = nil
 	a.settingsPage = ""
 	a.section = a.settingsBack
 	if a.section == "" || a.section == sectionSettings {

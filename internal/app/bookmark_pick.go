@@ -30,17 +30,21 @@ const (
 const bookmarkBarW = 620
 
 type bookmarkPick struct {
-	stage  uint8
-	on     map[bookmarkmedia.Key]bool
-	anchor bookmarkmedia.Key // Where a range picked with Shift starts.
-	rest   string            // The group to pick once it is loaded; empty for all.
-	roll   digitRoll
-	run    int // Counts the actions, as a result can follow another without a frame between them.
-	total  int // Pages the running or last action is about.
-	done   int // Those it is through with.
-	dir    string
-	stop   context.CancelFunc
-	out    bookmarkExportResult
+	stage        uint8
+	on           map[bookmarkmedia.Key]bool
+	anchor       bookmarkmedia.Key // Where a range picked with Shift starts.
+	rest         string            // The group to pick once it is loaded; empty for all.
+	roll         digitRoll
+	run          int // Counts the actions, as a result can follow another without a frame between them.
+	total        int // Pages the running or last action is about.
+	done         int // Those it is through with.
+	dir          string
+	stop         context.CancelFunc
+	out          bookmarkExportResult
+	focusRemove  bool
+	focusBack    bool
+	restoreFocus bool
+	retryBtn     ui.Element
 }
 
 // busy reports whether the picked pages must stay as they are.
@@ -51,6 +55,7 @@ func (p *bookmarkPick) busy() bool {
 func (a *app) togglePickingBookmarks(h *history) {
 	switch p := h.marks.pick; {
 	case p == nil:
+		h.marks.focusPickBtn = false
 		h.marks.pick = &bookmarkPick{on: map[bookmarkmedia.Key]bool{}}
 	case !p.busy():
 		h.marks.pick = nil
@@ -59,11 +64,21 @@ func (a *app) togglePickingBookmarks(h *history) {
 
 // bookmarkPickBack is one step back: out of the question, or of picking.
 func (a *app) bookmarkPickBack(h *history) {
+	a.bookmarkPickBackStep(h, true)
+}
+
+func (a *app) bookmarkPickBackStep(h *history, restoreFocus bool) {
 	if p := h.marks.pick; p.stage == pickConfirming || p.stage == pickLoading {
+		if restoreFocus && p.stage == pickConfirming {
+			p.focusRemove = true
+		}
 		p.stage = pickChoosing
 		return
 	}
 	a.togglePickingBookmarks(h)
+	if restoreFocus && h.marks.pick == nil && h.marks.pickBtn.Valid() {
+		h.marks.focusPickBtn = true
+	}
 }
 
 // shownBookmarks are the bookmarks of the page in the order they show. Hidden works are not among them.
@@ -209,6 +224,9 @@ func (a *app) removePickedBookmarks(h *history) {
 		}
 		if p.done = p.total - len(p.on); len(p.on) == 0 {
 			h.marks.pick = nil
+			if p.restoreFocus && h.marks.pickBtn.Valid() {
+				h.marks.focusPickBtn = true
+			}
 			a.done(m.GalleryRemovedPages(p.total))
 			return
 		}
@@ -302,27 +320,60 @@ func (a *app) bookmarkPickButton(h *history) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	picking := live(func() bool { return h.marks.pick != nil })
-	b := kitIconButton(m.LibraryMultiSelect(), iconMulti, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Toggle: true, DisabledFn: live(func() bool {
+	disabled := live(func() bool {
 		if p := h.marks.pick; p != nil {
 			return p.busy()
 		}
 		return len(a.buildBookmarkPage(h).groups) == 0
-	})}).Checked(picking).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
+	})
+	b := kitIconButton(m.LibraryMultiSelect(), iconMulti, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Toggle: true, DisabledFn: disabled}).
+		Checked(picking).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
+	b.Ref(&h.marks.pickBtn)
+	ui.Watch(live(func() bool { return h.marks.focusPickBtn && h.marks.pick == nil }), func(want, _ bool) {
+		if !want {
+			return
+		}
+		h.marks.focusPickBtn = false
+		if !a.bookmarksShown() {
+			return
+		}
+		opts := ui.FocusOptions{PreventScroll: true, FocusVisible: true}
+		if b.Valid() && !disabled() {
+			b.AutoFocus(opts)
+			return
+		}
+		if h.marks.arrangeBtn.Valid() {
+			h.marks.arrangeBtn.AutoFocus(opts)
+		} else if h.marks.tabBtn.Valid() {
+			h.marks.tabBtn.AutoFocus(opts)
+		}
+	})
 	glassToggle(b, ui.Untrack(c.Theme), picking)
 	b.OnClick(act(func() { a.togglePickingBookmarks(h) }))
 }
 
 // bookmarkGroupPick is the button of a group's head. It is taller than the head, which must not grow for it.
-func (a *app) bookmarkGroupPick(h *history, group string) {
+func (a *app) bookmarkGroupPick(h *history, group, label string) {
 	m := locales.In(ui.Current().Locale())
 	ui.Show(live(func() bool { return h.marks.pick != nil }), func() {
-		softButtonLive(live(func() string {
+		picked := func() bool {
 			if p := h.marks.pick; p != nil {
 				if items, open, _ := a.bookmarksIn(h, group); !open && allPicked(p, items) {
-					return m.DetailSelectNone()
+					return true
 				}
 			}
+			return false
+		}
+		softButtonLive(live(func() string {
+			if picked() {
+				return m.DetailSelectNone()
+			}
 			return m.DetailSelectAll()
+		})).Label(live(func() string {
+			if picked() {
+				return m.GallerySelectGroupNone(label)
+			}
+			return m.GallerySelectGroupAll(label)
 		})).Key("pick-"+group).Style(style.Height(28), style.Margin(-6, 0), style.NoShrink(true)).OnClick(act(func() {
 			if h.marks.pick != nil {
 				a.pickBookmarks(h, group)
@@ -417,7 +468,14 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 		return kitButton(label, kitButtonOpts{Variant: variant, Size: sizeSM}).Key(key).Style(style.NoShrink(true)).OnClick(do(f))
 	}
 	exit := func() {
-		selectionExit(m.LibraryExitSelection(), m.LibraryExitSelectionShortcut(), do(func() { a.togglePickingBookmarks(h) }))
+		var btn ui.Element
+		btn = selectionExit(m.LibraryExitSelection(), m.LibraryExitSelectionShortcut(), do(func() {
+			visible := btn.Valid() && ui.Untrack(btn.FocusVisible)
+			a.togglePickingBookmarks(h)
+			if visible && h.marks.pick == nil && h.marks.pickBtn.Valid() {
+				h.marks.focusPickBtn = true
+			}
+		}))
 	}
 	openFolder := func() {
 		button("open-folder", m.SettingsActionOpenFolder(), btnSecondary, func() { a.openDirectory(p.dir, "", storageError) })
@@ -433,7 +491,15 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 		none := k.count == 0 || k.stage == pickFolder
 		selectionTools(&p.roll, status, toggle, nil, do(func() { a.pickBookmarks(h, "") }), func() {
 			barAction("export", labels[0], iconPush, false, none, k.compact).OnClick(do(func() { a.exportPickedBookmarks(h) }))
-			barAction("remove", labels[1], iconBookmarkOutline, true, none, k.compact).OnClick(do(func() { p.stage = pickConfirming }))
+			var rm ui.Element
+			rm = barAction("remove", labels[1], iconBookmarkOutline, true, none, k.compact).OnClick(do(func() {
+				p.focusBack = rm.Valid() && ui.Untrack(rm.FocusVisible)
+				p.stage = pickConfirming
+			}))
+			if k.stage == pickChoosing && p.focusRemove {
+				p.focusRemove = false
+				rm.AutoFocus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+			}
 		})
 		exit()
 	case pickLoading:
@@ -443,9 +509,22 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 	case pickConfirming:
 		note(m.GalleryRemoveNote(), 400)
 		ui.Spacer()
-		button("back", m.SettingsActionBack(), btnGhost, func() { a.bookmarkPickBack(h) }).AutoFocus()
-		onConfirmClick(kitButton(m.GalleryRemoveConfirm(k.count), kitButtonOpts{Variant: btnDanger, Size: sizeSM}).Key("confirm").Style(style.NoShrink(true)),
-			do(func() { a.removePickedBookmarks(h) }))
+		var back ui.Element
+		back = button("back", m.SettingsActionBack(), btnGhost, func() {
+			a.bookmarkPickBackStep(h, back.Valid() && ui.Untrack(back.FocusVisible))
+		})
+		if p.focusBack {
+			p.focusBack = false
+			back.AutoFocus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+		} else {
+			back.AutoFocus()
+		}
+		var confirm ui.Element
+		confirm = onConfirmClick(kitButton(m.GalleryRemoveConfirm(k.count), kitButtonOpts{Variant: btnDanger, Size: sizeSM}).Key("confirm").Style(style.NoShrink(true)),
+			do(func() {
+				p.restoreFocus = confirm.Valid() && ui.Untrack(confirm.FocusVisible)
+				a.removePickedBookmarks(h)
+			}))
 	case pickRemoving:
 		note(m.GalleryRemoving(k.total), 600)
 	case pickRemoved:
@@ -455,7 +534,16 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 		}
 		note(text, 600)
 		ui.Spacer()
-		button("retry", m.CommonRetry(), btnSecondary, func() { a.removePickedBookmarks(h) })
+		var retry ui.Element
+		retry = button("retry", m.CommonRetry(), btnSecondary, func() {
+			p.restoreFocus = retry.Valid() && ui.Untrack(retry.FocusVisible)
+			a.removePickedBookmarks(h)
+		})
+		retry.Ref(&p.retryBtn)
+		if p.restoreFocus {
+			p.restoreFocus = false
+			retry.AutoFocus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+		}
 		exit()
 	case pickExporting:
 		// Progress changes too often to roll its digits.

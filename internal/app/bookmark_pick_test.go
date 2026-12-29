@@ -303,7 +303,8 @@ func TestStopBookmarkExport(t *testing.T) {
 	b.tt.Resize(1280, 820)
 	b.openBookmarks()
 	st, _ := b.a.bookmarkMediaStore()
-	if _, err := st.Delete(b.key(1, 2, 3)); err != nil { // So that this one has to be fetched.
+	// Delete both non-first chapters so neither finishes locally while remote fetches are held.
+	if _, err := st.Delete(b.key(1, 2, 3), b.key(0, 1, 2)); err != nil {
 		t.Fatal(err)
 	}
 	hold := make(chan struct{})
@@ -538,7 +539,8 @@ func TestStopExportCountsJoinedHalf(t *testing.T) {
 	b.startPicking(b.key(0, 4, 7), blocked, b.key(0, 4, 8))
 	b.exportTo(t.TempDir())
 	b.click(zh.GalleryExport())
-	b.until("spread", func() bool { return b.stage(pickExporting)() && b.a.history.marks.pick.done == 1 })
+	// Both halves of the spread share a chapter and finish while the other chapter is held.
+	b.until("spread", func() bool { return b.stage(pickExporting)() && b.a.history.marks.pick.done == 2 })
 	b.settle()
 	b.click(zh.GalleryExportStop())
 	b.until("stop", b.stage(pickExported))

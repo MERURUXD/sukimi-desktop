@@ -1329,6 +1329,165 @@ func TestFilterDrillDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
 	tt.Release(ui.Point{X: 540, Y: y})
 }
 
+func TestReaderSettingsDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
+	cases := []struct {
+		name  string
+		dark  bool
+		theme *ui.Theme
+		bg    s.Color
+	}{
+		{name: "dark", dark: true, theme: darkTheme, bg: s.RGB(20, 20, 20)},
+		{name: "light", dark: false, theme: lightTheme, bg: s.RGB(240, 240, 240)},
+	}
+
+	const (
+		winW = 540
+		winH = 720
+	)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newApp(loadConfig(t.TempDir()), nil, nil)
+			t.Cleanup(func() { stopApp(a) })
+			useGlassStyle(t, glassLiquid)
+
+			a.account = backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: "fiction"}, 1)
+			a.readerScope = scopeWork
+			a.readerTab = 0
+			d := &detail{title: "虚构作品", chapters: []chapter{{id: 1, name: "第 1 话"}}}
+			a.reader = &reader{
+				cfg:   a.cfg,
+				d:     d,
+				path:  []step{{d: d, id: 1}},
+				pages: []page{{num: 1, total: 1}},
+				pop:   popSettings,
+				viewH: winH,
+			}
+
+			tt := ui.NewTesterWith(func() {
+				c := ui.Current()
+				c.SetTheme(tc.theme)
+				ui.Box().Style(s.Width(winW), s.Height(winH), s.Background(tc.bg)).Children(func() {
+					dock := ui.Box().Key("reader-dock").Style(
+						s.Position(s.Absolute), s.Left(80), s.Top(winH-60), s.Width(380), s.Height(44),
+					)
+					anchor := ui.ButtonBase().Key("reader-settings-anchor").Label(zh.ReaderSettings()).Style(
+						s.Position(s.Absolute), s.Left(416), s.Top(winH-54), s.Width(32), s.Height(32),
+					)
+					a.readerSettings(dock, anchor)
+				})
+			}, winW, winH, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+			t.Cleanup(tt.Close)
+			tt.SetLocale("zh-Hans")
+			tt.Frame()
+			tt.Advance(800 * time.Millisecond)
+			tt.Frame()
+
+			if !a.reader.setMotion.lastFrame.Settled {
+				t.Fatal("reader settings popover did not settle")
+			}
+			var panelRect ui.Rect
+			var foundPanel bool
+			for _, n := range tt.AccessAll() {
+				if n.Name == zh.ReaderSettings() && math.Abs(float64(n.Bounds.W-readerPanelW)) <= 0.5 {
+					panelRect = n.Bounds
+					foundPanel = true
+					break
+				}
+			}
+			if !foundPanel {
+				t.Fatalf("reader settings panel with width %.0f not found in accessibility tree", float32(readerPanelW))
+			}
+
+			sx := float32(tt.Image().Bounds().Dx()) / winW
+			isBg := func(img *image.RGBA, x, y float32) bool {
+				c := img.RGBAAt(int(x*sx), int(y*sx))
+				return c.R == tc.bg.R && c.G == tc.bg.G && c.B == tc.bg.B
+			}
+
+			groups := []struct {
+				name      string
+				group     string
+				first     string
+				last      string
+				fullWidth bool
+			}{
+				{
+					name:      "scope",
+					group:     zh.ReaderScope(),
+					first:     zh.ReaderScopeWork(),
+					last:      zh.ReaderScopeGlobal(),
+					fullWidth: false,
+				},
+				{
+					name:      "tabs",
+					group:     zh.ReaderSettingsTabs(),
+					first:     zh.ReaderTabReading(),
+					last:      zh.ReaderTabControls(),
+					fullWidth: true,
+				},
+			}
+
+			wantPad := float32(panelPad - 1)
+			wantTabsW := float32(readerPanelW) - 2*wantPad
+			wantRight := panelRect.X + panelRect.W - wantPad
+
+			for _, g := range groups {
+				tabsAcc, okT := tt.AccessByRole(ui.RoleRadioGroup, g.group)
+				rFirst, okF := tt.Find(g.first)
+				rLast, okL := tt.Find(g.last)
+				if !okT || !okF || !okL {
+					t.Fatalf("missing %s segmented control: group=%v first=%v last=%v texts=%q", g.name, okT, okF, okL, tt.Texts())
+				}
+				if g.fullWidth {
+					if math.Abs(float64(tabsAcc.Bounds.W-wantTabsW)) > 0.5 {
+						t.Fatalf("%s tabs width = %.2f; want %.2f", g.name, tabsAcc.Bounds.W, wantTabsW)
+					}
+					if math.Abs(float64(tabsAcc.Bounds.X-(panelRect.X+wantPad))) > 0.5 {
+						t.Fatalf("%s tabs X = %.2f; want %.2f", g.name, tabsAcc.Bounds.X, panelRect.X+wantPad)
+					}
+				} else if math.Abs(float64((tabsAcc.Bounds.X+tabsAcc.Bounds.W)-wantRight)) > 0.5 {
+					t.Fatalf("%s tabs right = %.2f; want %.2f", g.name, tabsAcc.Bounds.X+tabsAcc.Bounds.W, wantRight)
+				}
+
+				y := rFirst.Y + rFirst.H/2
+
+				if g.fullWidth {
+					// Dragging left past the first item must preserve the lifted lens beyond the panel's left edge.
+					tt.Press(ui.Point{X: rFirst.X + rFirst.W/2, Y: y}, 0)
+					tt.Frame()
+					tt.MoveTo(ui.Point{X: 0, Y: y})
+					tt.Advance(160 * time.Millisecond)
+					imgLeft := tt.Image()
+					for _, dx := range []float32{-3, -2, -1} {
+						if isBg(imgLeft, panelRect.X+dx, y) {
+							t.Errorf("%s clipped lifted lens on the left at panel.X%+.0f", g.name, dx)
+						}
+					}
+					tt.Release(ui.Point{X: 0, Y: y})
+					tt.Advance(600 * time.Millisecond)
+				}
+
+				// Dragging right past the last item must preserve the lifted lens beyond the panel's right edge.
+				tt.ClickAt(ui.Point{X: rLast.X + rLast.W/2, Y: y})
+				tt.Advance(600 * time.Millisecond)
+				tt.Press(ui.Point{X: rLast.X + rLast.W/2, Y: y}, 0)
+				tt.Frame()
+				tt.MoveTo(ui.Point{X: winW, Y: y})
+				tt.Advance(160 * time.Millisecond)
+				imgRight := tt.Image()
+				for _, dx := range []float32{1, 2} {
+					if isBg(imgRight, panelRect.X+panelRect.W+dx, y) {
+						t.Errorf("%s clipped lifted lens on the right at panel.Right%+.0f", g.name, dx)
+					}
+				}
+				tt.Release(ui.Point{X: winW, Y: y})
+				tt.Advance(600 * time.Millisecond)
+			}
+		})
+	}
+}
+
 func TestTrackEditSheetDoesNotClipChoiceTabsLens(t *testing.T) {
 	bg := s.RGB(20, 20, 20)
 	a := newApp(loadConfig(t.TempDir()), nil, nil)
