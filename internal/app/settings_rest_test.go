@@ -1099,6 +1099,7 @@ func TestCarryMarksResultSaidOffPage(t *testing.T) {
 func TestUnconfirmedPolledRestoreDoesNotCarryMarks(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
+	h.until("connected library", func() bool { return h.a.screen == screenMain && h.a.conn != nil && !h.a.busy })
 	client := &scriptedBackups{status: func() (backend.RestoreStatus, error) {
 		return backend.RestoreStatus{}, backend.ErrBackupRestoreUnconfirmed
 	}}
