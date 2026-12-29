@@ -12623,6 +12623,18 @@ func (msgs Messages) MigrationBatchPickTarget() string {
 	return Catalog.Format(msgs.locale, "migrationBatchPickTarget", nil)
 }
 
+// MigrationBatchTargetHint says "选好目标来源后自动匹配"
+// in the language the app shows.
+func MigrationBatchTargetHint() string {
+	return Catalog.Say("migrationBatchTargetHint", nil)
+}
+
+// MigrationBatchTargetHint says "选好目标来源后自动匹配"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchTargetHint() string {
+	return Catalog.Format(msgs.locale, "migrationBatchTargetHint", nil)
+}
+
 // MigrationBatchQueued says "等待迁到「{title}」"
 // in the language the app shows.
 func MigrationBatchQueued(title string) string {
@@ -13797,6 +13809,18 @@ func MigrationUiNoSources() string {
 // in the language of msgs.
 func (msgs Messages) MigrationUiNoSources() string {
 	return Catalog.Format(msgs.locale, "migrationUiNoSources", nil)
+}
+
+// MigrationUiNoMatch says "没有找到匹配的作品"
+// in the language the app shows.
+func MigrationUiNoMatch() string {
+	return Catalog.Say("migrationUiNoMatch", nil)
+}
+
+// MigrationUiNoMatch says "没有找到匹配的作品"
+// in the language of msgs.
+func (msgs Messages) MigrationUiNoMatch() string {
+	return Catalog.Format(msgs.locale, "migrationUiNoMatch", nil)
 }
 
 // MigrationUiOpenTarget says "打开新版本"

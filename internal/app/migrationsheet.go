@@ -93,9 +93,9 @@ func (a *app) migrationSheetView() {
 		openDialog(&s.open, func(backdrop, panel ui.Element) {
 			ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 			sheetEnter(backdrop, panel, sheetDim(t))
-			panelGlass(panel.Style(style.Width(600), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 760, 320)), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(locales.In(c.Locale()).MigrationUiTitle())
+			formGlass(panel.Style(style.Width(600), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 760, 320)), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(locales.In(c.Locale()).MigrationUiTitle())
 			ui.DynamicOn(live(func() bool {
-				return s.to != nil && !s.fixed && (a.migration == nil || a.migration.phase != migrationRunning)
+				return s.to != nil && !s.fixed && (a.migration == nil || a.migration.phase != migrationRunning && a.migration.phase != migrationDone)
 			}), func(canBack bool) { a.migrationHead(s, canBack) })
 			ui.DynamicOn(live(func() *manga { return s.to }), func(to *manga) {
 				if to == nil {
@@ -176,7 +176,11 @@ func (a *app) migrationCandidates(s *migrationSheet) {
 			}))
 		})
 	})
-	ui.DynamicOn(live(func() string { return migrationSearchKey(a.migrationSearch) }), func(string) { a.migrationResults(s) })
+	// Held open so the panel does not jump from a spinner to a list.
+	size := c.Size()
+	ui.Column().Style(style.Shrink(1), style.MinHeight(func() float32 { return min(max(size.Get().Height-360, 120), 280) })).Children(func() {
+		ui.DynamicOn(live(func() string { return migrationSearchKey(a.migrationSearch) }), func(string) { a.migrationResults(s) })
+	})
 }
 
 func (a *app) migrationResults(s *migrationSheet) {
@@ -193,16 +197,32 @@ func (a *app) migrationResults(s *migrationSheet) {
 		})
 		return
 	case ms.srcState.loading:
-		spinner().Style(style.Margin(20, 0), style.AlignSelf(style.Center))
+		ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			spinner()
+		})
 		return
 	}
 	none := 0
-	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
+	for _, h := range ms.hits {
+		if h.state == searchNone {
+			none++
+		}
+	}
+	// Nothing to choose from says so where the choices would be.
+	if none == len(ms.hits) {
+		text := msg.MigrationUiNoMatch()
+		if none == 0 {
+			text = msg.MigrationUiNoSources()
+		}
+		ui.Column().Style(style.Grow(1), style.Padding(0, 8), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			panelEmpty(text, "")
+		})
+		return
+	}
+	scrollEdge(ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12))).Children(func() {
 		ui.Column().Style(style.Gap(2)).Children(func() {
 			for _, h := range ms.hits {
 				switch h.state {
-				case searchNone:
-					none++
 				case searchWait:
 					a.migrationSourceRow(h, msg.MigrationUiSearching(), false)
 				case searchFail:
@@ -221,9 +241,6 @@ func (a *app) migrationResults(s *migrationSheet) {
 	note := msg.MigrationUiPreviewHint()
 	if none > 0 {
 		note = msg.MigrationUiNoMatchCount(none, note)
-	}
-	if len(ms.hits) == 0 {
-		note = msg.MigrationUiNoSources()
 	}
 	ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(10, 8, 0, 8))
 }
@@ -351,6 +368,11 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 		return
 	}
 	p := m.preview
+	// A finished migration leaves only what became of it.
+	if m.phase == migrationDone {
+		a.migrationFooter(s, m)
+		return
+	}
 	// The options scroll so the actions stay on the panel in a short window. The left margin
 	// leaves room for the lifted segment lens.
 	lane := max(float32(0), tabsLensRoom-rowPadX)
@@ -525,9 +547,7 @@ func (a *app) migrationFooter(s *migrationSheet, m *migrationState) {
 	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(18, 8, 0, 8)).Children(func() {
 		ui.Spacer()
 		running := m.phase == migrationRunning
-		if m.phase == migrationDone {
-			quietButton(msg.CommonClose(), sizeMD).OnClick(act(a.closeMigrationSheet))
-		} else {
+		if m.phase != migrationDone {
 			quietButton(msg.CommonCancel(), sizeMD).Disabled(live(func() bool { return running })).OnClick(act(a.closeMigrationSheet))
 		}
 		label := live(func() string {

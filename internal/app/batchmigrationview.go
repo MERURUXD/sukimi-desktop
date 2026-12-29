@@ -87,43 +87,63 @@ func (a *app) batchMigrationView() {
 		openDialog(&b.open, func(backdrop, panel ui.Element) {
 			ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 			sheetEnter(backdrop, panel, sheetDim(t))
-			panelGlass(panel.Style(style.Width(640), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 780, 320)), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(m.MigrationBatchSheetTitle(b.fromName))
+			formGlass(panel.Style(style.Width(640), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 780, 320)), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(m.MigrationBatchSheetTitle(b.fromName))
 			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
 				ui.Text(m.MigrationBatchSheetTitle(b.fromName)).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 				sheetCloseButton("batch-close", m.MigrationUiClosePanel(), act(a.closeBatchMigration))
 			})
-			a.batchControls(b)
-			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(8, 12)).Children(func() {
-				// Rebuild only when the ordered membership of either group changes. Progress updates or expanding a row should not reset scrolling.
-				groupKey := live(func() string {
-					pick, rest := b.grouped()
-					var sb strings.Builder
-					for _, it := range pick {
-						sb.WriteString(strconv.Itoa(it.from.id))
-						sb.WriteByte(',')
-					}
-					sb.WriteByte('|')
-					for _, it := range rest {
-						sb.WriteString(strconv.Itoa(it.from.id))
-						sb.WriteByte(',')
-					}
-					return sb.String()
-				})
-				ui.DynamicOn(groupKey, func(string) {
-					pick, rest := b.grouped()
-					if len(pick) > 0 {
-						navGroup(t, m.MigrationBatchPickGroup(len(pick))).Style(style.Padding(4, 8, 4, 8))
-						for _, it := range pick {
-							a.batchRow(b, it)
-						}
-						navGroup(t, m.MigrationBatchRestGroup(len(rest))).Style(style.Padding(16, 8, 4, 8))
-					}
-					for _, it := range rest {
-						a.batchRow(b, it)
-					}
-				})
+			// A short window has room for the list only if the controls scroll away with it.
+			size := c.Size()
+			ui.DynamicOn(live(func() bool { return size.Get().Height < 600 }), func(short bool) {
+				if !short {
+					a.batchControls(b)
+				}
+				a.batchList(b, short)
 			})
 			a.batchFooter(b)
+		})
+	})
+}
+
+// batchList scrolls the works of a batch, led by its controls in a short window.
+func (a *app) batchList(b *batchMigration, controls bool) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	scrollEdge(ui.ScrollView().Key("batch-list").Style(style.Shrink(1), style.MinHeight(0), barLane(8, 12))).Children(func() {
+		if controls {
+			a.batchControls(b)
+		}
+		ui.Show(live(func() bool { return b.phase == batchChoose && b.target == "" && len(b.targets) > 0 }), func() {
+			settingHint(m.MigrationBatchTargetHint()).Style(style.Padding(12, 8, 4, 8))
+		})
+		// Rebuild only when the ordered membership of either group changes. Progress updates or expanding a row should not reset scrolling.
+		groupKey := live(func() string {
+			pick, rest := b.grouped()
+			var sb strings.Builder
+			for _, it := range pick {
+				sb.WriteString(strconv.Itoa(it.from.id))
+				sb.WriteByte(',')
+			}
+			sb.WriteByte('|')
+			for _, it := range rest {
+				sb.WriteString(strconv.Itoa(it.from.id))
+				sb.WriteByte(',')
+			}
+			return sb.String()
+		})
+		ui.DynamicOn(groupKey, func(string) {
+			pick, rest := b.grouped()
+			if len(pick) > 0 {
+				navGroup(t, m.MigrationBatchPickGroup(len(pick))).Style(style.Padding(4, 8, 4, 8))
+				for _, it := range pick {
+					a.batchRow(b, it)
+				}
+				navGroup(t, m.MigrationBatchRestGroup(len(rest))).Style(style.Padding(16, 8, 4, 8))
+			}
+			for _, it := range rest {
+				a.batchRow(b, it)
+			}
 		})
 	})
 }
@@ -265,7 +285,7 @@ func (a *app) batchRow(b *batchMigration, it *batchItem) {
 				ui.Show(live(func() bool { return len(it.hits) == 0 }), func() {
 					settingHint(m.MigrationBatchNoHits())
 				})
-				settingsTextButton(m.MigrationBatchSkip()).Style(style.Margin(6, 0, 0, 0)).OnClick(act(func() { a.pickBatchTarget(it, nil) }))
+				settingsTextButton(m.MigrationBatchSkip()).Style(style.Margin(6, 0, 0, 0), style.AlignSelf(style.Start)).OnClick(act(func() { a.pickBatchTarget(it, nil) }))
 			})
 		})
 	})
@@ -370,16 +390,21 @@ func (a *app) batchFooter(b *batchMigration) {
 					if k.stopping {
 						label = m.MigrationBatchStopping()
 					}
-					settingsQuietButton(label).Key("batch-stop").Disabled(k.stopping).OnClick(act(a.stopBatch))
+					quietButton(label, sizeMD).Key("batch-stop").Disabled(k.stopping).OnClick(act(a.stopBatch))
 				case k.searching:
-					settingsQuietButton(m.MigrationBatchStopSearch()).Key("batch-stop-search").OnClick(act(a.stopBatchSearch))
-					settingsSolidButton("batch-run", m.MigrationBatchRun(k.chosen), true, a.startBatch)
+					quietButton(m.MigrationBatchStopSearch(), sizeMD).Key("batch-stop-search").OnClick(act(a.stopBatchSearch))
+					batchRunButton(m.MigrationBatchRun(k.chosen), true, a.startBatch)
 				case k.phase == batchMatch || k.phase == batchDone:
-					settingsSolidButton("batch-run", m.MigrationBatchRun(k.chosen), k.chosen == 0 || k.searching || k.active, a.startBatch)
+					batchRunButton(m.MigrationBatchRun(k.chosen), k.chosen == 0 || k.searching || k.active, a.startBatch)
 				}
 			})
 		})
 	})
+}
+
+// batchRunButton is as tall as the actions of other panels.
+func batchRunButton(label string, off bool, do func()) {
+	kitButton(label, kitButtonOpts{Variant: btnPrimary, Size: sizeMD, QuietOff: true, Disabled: off}).Key("batch-run").Style(style.Padding(0, 18)).OnClick(act(do))
 }
 
 func withWarnings(m locales.Messages, s string, warnings []migrationText) string {
