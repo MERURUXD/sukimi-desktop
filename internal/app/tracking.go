@@ -414,14 +414,14 @@ type trackPatch struct {
 }
 
 type trackRemoval struct {
-	recordID     int
+	trackTarget
 	deleteRemote bool
 }
 
-func (a *app) askUnbindTrack(mangaID, recordID int) {
+func (a *app) askUnbindTrack(mangaID int, r backend.Track) {
 	m := a.mangaTracking(mangaID)
-	if slices.ContainsFunc(m.records, func(r backend.Track) bool { return r.ID == recordID }) {
-		m.confirmation = &trackRemoval{recordID: recordID}
+	if slices.ContainsFunc(m.records, targetOfTrack(r).matches) {
+		m.confirmation = &trackRemoval{trackTarget: targetOfTrack(r)}
 	}
 }
 
@@ -435,10 +435,10 @@ func (a *app) askDeleteRemoteTrack(mangaID int) {
 		return
 	}
 	for _, r := range m.records {
-		if r.ID == m.confirmation.recordID {
+		if m.confirmation.matches(r) {
 			t, err := usableTracker(a.conn, a.trackingData().trackers, r.TrackerID)
 			if err == nil && t.SupportsDeletion {
-				m.confirmation = &trackRemoval{recordID: r.ID, deleteRemote: true}
+				m.confirmation = &trackRemoval{trackTarget: m.confirmation.trackTarget, deleteRemote: true}
 				return
 			}
 		}
@@ -452,16 +452,22 @@ func (a *app) confirmUnbindTrack(mangaID int, confirmation *trackRemoval) {
 		return
 	}
 	m.confirmation = nil
-	a.enqueueTrack(mangaID, trackCommand{kind: trackUnbind, recordID: confirmation.recordID, deleteRemote: confirmation.deleteRemote})
+	a.enqueueTrack(mangaID, trackCommand{kind: trackUnbind, trackTarget: confirmation.trackTarget, deleteRemote: confirmation.deleteRemote})
 }
 
 func (a *app) bindTrack(mangaID, trackerID int, remoteID string, keywords []string, private *bool) {
-	a.enqueueTrack(mangaID, trackCommand{kind: trackBind, trackerID: trackerID, remoteID: remoteID, keywords: slices.Clone(keywords), private: copyTrackValue(private)})
+	a.enqueueTrack(mangaID, trackCommand{
+		kind:        trackBind,
+		expected:    trackTargets(a.mangaTracking(mangaID).records, trackerID),
+		trackTarget: trackTarget{trackerID: trackerID, remoteID: remoteID},
+		keywords:    slices.Clone(keywords),
+		private:     copyTrackValue(private),
+	})
 }
 
-func (a *app) updateTrack(mangaID, recordID int, patch trackPatch) {
+func (a *app) updateTrack(mangaID int, r backend.Track, patch trackPatch) {
 	patch = trackPatch{copyTrackValue(patch.status), copyTrackValue(patch.lastChapterRead), copyTrackValue(patch.score), copyTrackValue(patch.private)}
-	a.enqueueTrack(mangaID, trackCommand{kind: trackUpdate, recordID: recordID, patch: patch})
+	a.enqueueTrack(mangaID, trackCommand{kind: trackUpdate, trackTarget: targetOfTrack(r), patch: patch})
 }
 
 func copyTrackValue[T any](p *T) *T {
@@ -472,14 +478,14 @@ func copyTrackValue[T any](p *T) *T {
 	return &v
 }
 
-func (a *app) fetchTrack(mangaID, recordID int) {
-	a.enqueueTrack(mangaID, trackCommand{kind: trackFetch, recordID: recordID})
+func (a *app) fetchTrack(mangaID int, r backend.Track) {
+	a.enqueueTrack(mangaID, trackCommand{kind: trackFetch, trackTarget: targetOfTrack(r)})
 }
 
 func (a *app) pushTrackProgress(mangaID int) {
-	a.enqueueTrack(mangaID, trackCommand{kind: trackPush})
+	a.enqueueTrack(mangaID, trackCommand{kind: trackPush, expected: trackTargets(a.mangaTracking(mangaID).records, 0)})
 }
 
 func (a *app) pullTrackProgress(mangaID int) {
-	a.enqueueTrack(mangaID, trackCommand{kind: trackPull})
+	a.enqueueTrack(mangaID, trackCommand{kind: trackPull, expected: trackTargets(a.mangaTracking(mangaID).records, 0)})
 }

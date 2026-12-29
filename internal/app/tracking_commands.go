@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -21,14 +22,40 @@ const (
 	trackPull
 )
 
-type trackCommand struct {
-	kind                trackCommandKind
+// A tracker can replace a binding without changing its local record ID.
+type trackTarget struct {
 	recordID, trackerID int
 	remoteID            string
-	keywords            []string
-	private             *bool
-	deleteRemote        bool
-	patch               trackPatch
+}
+
+func targetOfTrack(r backend.Track) trackTarget {
+	return trackTarget{r.ID, r.TrackerID, r.RemoteID}
+}
+
+func (target trackTarget) matches(r backend.Track) bool {
+	return target == targetOfTrack(r)
+}
+
+// Manual sync covers the displayed bindings. Automatic pushes resolve the current
+// bindings at execution time, including when the detail page was never opened.
+func trackTargets(records []backend.Track, trackerID int) map[trackTarget]int {
+	targets := make(map[trackTarget]int, len(records))
+	for _, r := range records {
+		if trackerID == 0 || r.TrackerID == trackerID {
+			targets[targetOfTrack(r)]++
+		}
+	}
+	return targets
+}
+
+type trackCommand struct {
+	trackTarget
+	expected     map[trackTarget]int
+	kind         trackCommandKind
+	keywords     []string
+	private      *bool
+	deleteRemote bool
+	patch        trackPatch
 }
 
 type trackCommandResult struct {
@@ -122,18 +149,23 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 		return out
 	}
 	out.records, out.loaded = fresh, true
+	if command.expected != nil && !maps.Equal(command.expected, trackTargets(fresh, command.trackerID)) {
+		out.err = catalogError(locales.Messages.TrackingErrorRecordChanged)
+		return out
+	}
 	if command.kind == trackPush || command.kind == trackPull {
 		return syncTrackCommand(ctx, s, mangaID, sc, command.kind, trackers, out)
 	}
 	var record backend.Track
 	if command.kind != trackBind {
-		index := slices.IndexFunc(out.records, func(r backend.Track) bool { return r.ID == command.recordID })
-		if index < 0 {
+		// Single-record endpoints accept only a record ID. A rebind after this read
+		// cannot be excluded without a conditional write on the server.
+		index := slices.IndexFunc(out.records, command.matches)
+		if index < 0 || out.records[index].MangaID != mangaID || command.remoteID == "" {
 			out.err = catalogError(locales.Messages.TrackingErrorRecordChanged)
 			return out
 		}
 		record = out.records[index]
-		command.trackerID = record.TrackerID
 	}
 	tracker, err := usableTracker(s, trackers, command.trackerID)
 	if err != nil {
@@ -216,7 +248,7 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 		r, err := s.UpdateTrack(ctx, record.ID, patch)
 		out.err = incomplete(err, locales.Messages.TrackingErrorUpdateUnconfirmed)
 		if err == nil {
-			out.err = out.accept(r, mangaID, tracker.ID, record.ID, "")
+			out.err = out.accept(r, mangaID, tracker.ID, record.ID, record.RemoteID)
 		}
 	case trackFetch:
 		if sc.byWork() {
@@ -227,7 +259,7 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 		r, err := s.RefreshTrack(ctx, record.ID)
 		out.err = incomplete(err, locales.Messages.TrackingErrorRecordUnconfirmed)
 		if err == nil {
-			out.err = out.accept(r, mangaID, tracker.ID, record.ID, "")
+			out.err = out.accept(r, mangaID, tracker.ID, record.ID, record.RemoteID)
 		}
 	case trackUnbind:
 		if command.deleteRemote && !tracker.SupportsDeletion {

@@ -34,11 +34,11 @@ func ratingChartHeight(others bool, messages int) float32 {
 // liveTrackScore follows the record's score. A queued edit counts before the server confirms it.
 func (a *app) liveTrackScore(d *detail, r backend.Track) func() int {
 	return live(func() int {
-		if p, ok := a.pendingTrackScore(d.m.id, r.ID); ok {
+		if p, ok := a.pendingTrackScore(d.m.id, r); ok {
 			return p
 		}
 		// Use the latest value only for the same record; the component lab may supply a record not in trackView.
-		if now := a.trackView(d.m.id).bgmRecord; now != nil && now.ID == r.ID {
+		if now := a.trackView(d.m.id).bgmRecord; now != nil && targetOfTrack(r).matches(*now) {
 			r = *now
 		}
 		return int(math.Round(r.Score))
@@ -179,7 +179,7 @@ func (a *app) ratingChart(d *detail, v trackView, muted style.Color) {
 				col.OnClick(act(func() {
 					// Clearing stays in the editor, so clicking the current score again cannot drop it.
 					if score() != val {
-						a.updateTrack(id, r.ID, trackPatch{score: &label})
+						a.updateTrack(id, r, trackPatch{score: &label})
 					}
 				}))
 			}

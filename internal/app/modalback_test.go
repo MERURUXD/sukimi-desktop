@@ -101,10 +101,10 @@ func TestModalBackNavigation(t *testing.T) {
 		h.until("suggested match", func() bool { return h.tt.HasText(zh.TrackingConfirmAndBind()) })
 		h.click(zh.TrackingConfirmAndBind())
 		h.until("bound", func() bool { return len(h.a.mangaTracking(1).records) == 1 })
-		recordID := h.a.mangaTracking(1).records[0].ID
+		record := h.a.mangaTracking(1).records[0]
 
 		for _, tr := range modalBackTriggers() {
-			act(func() { h.a.askUnbindTrack(1, recordID) })()
+			act(func() { h.a.askUnbindTrack(1, record) })()
 			h.until("unbind confirm open", func() bool {
 				mt := h.a.mangaTracking(1)
 				return mt.confirmation != nil && h.tt.HasText(zh.TrackingUnbindService("Bangumi"))

@@ -208,7 +208,7 @@ func TestTrackReadRollSurvivesRebuilds(t *testing.T) {
 
 // stepTracked edits the linked entry's progress, as the editor's stepper does.
 func stepTracked(h *harness, read float64) {
-	act(func() { h.a.updateTrack(1, 5, trackPatch{lastChapterRead: &read}) })()
+	act(func() { h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{lastChapterRead: &read}) })()
 	h.tt.Frame()
 }
 

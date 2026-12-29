@@ -166,7 +166,7 @@ func TestWorkTrackDetachedMemberDoesNotWriteProjection(t *testing.T) {
 	f := &detachedTrackFake{newWorkTrackFake(nil, nil)}
 	projected := backend.Track{ID: 1, MangaID: 3, TrackerID: 5, RemoteID: "77"} // Record 1 belongs to member 2.
 	status := 1
-	out := runTrackCommand(context.Background(), f, 3, trackCommand{kind: trackUpdate, recordID: 1, patch: trackPatch{status: &status}},
+	out := runTrackCommand(context.Background(), f, 3, trackCommand{kind: trackUpdate, trackTarget: targetOfTrack(projected), patch: trackPatch{status: &status}},
 		[]backend.Track{projected}, true, []backend.Tracker{workTrackTracker}, true)
 	if out.err == nil || len(out.records) != 0 {
 		t.Fatalf("A projection record was written: %+v, %v", out.records, out.err)
@@ -217,7 +217,7 @@ func TestWorkTrackPullMarksEveryVersion(t *testing.T) {
 func TestWorkTrackBindSendsUnifiedProgress(t *testing.T) {
 	f := newWorkTrackFake(chapterNames(1, 10), chapterNames(1, 30))
 	f.read(2, chapterNames(1, 8)...)
-	out := runTrackCommand(context.Background(), &searchingFake{f}, 1, trackCommand{kind: trackBind, trackerID: 5, remoteID: "77", keywords: []string{"虚构星海"}},
+	out := runTrackCommand(context.Background(), &searchingFake{f}, 1, trackCommand{kind: trackBind, trackTarget: trackTarget{trackerID: 5, remoteID: "77"}, keywords: []string{"虚构星海"}},
 		nil, false, []backend.Tracker{workTrackTracker}, true)
 	if out.err != nil || !slices.Equal(f.bound, []float64{8}) {
 		t.Fatalf("Progress sent on linking %v, error %v", f.bound, out.err)
