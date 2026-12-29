@@ -107,6 +107,13 @@ func (r *reader) ahead(from, to step) bool {
 	return from.d.indexOf(from.id) < to.d.indexOf(to.id)
 }
 
+func (r *reader) sameRow(a, b step) bool {
+	if r.rt != nil {
+		return r.rt.sameRow(a, b)
+	}
+	return a.id == b.id
+}
+
 func (r *reader) stepOf(p page) step { return r.path[p.step] }
 
 func (r *reader) here() step { return r.stepOf(r.pages[r.index]) }
