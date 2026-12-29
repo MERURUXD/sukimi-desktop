@@ -92,7 +92,7 @@ func (a *app) readerPanelHead() ui.Element {
 			// Space only holds a button that takes clicks, so give it a click that does nothing.
 			Key("peek").OnPress(act1(func(down bool) { r.peek = down })).OnClick(func() {})
 		ui.OnCleanup(func() { r.peek = false })
-		ui.DynamicOn(live(func() bool { return r.reloading }), func(reloading bool) {
+		ui.DynamicOn(live(func() bool { return r.activeReload != nil }), func(reloading bool) {
 			label := m.ReaderReloadChapter()
 			if reloading {
 				label = m.ReaderReloading()

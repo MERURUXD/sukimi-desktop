@@ -289,7 +289,7 @@ func TestReloadChapterKeepsPage(t *testing.T) {
 	h.a.reloadChapter()
 	h.until("reload completed", func() bool {
 		r := h.a.reader
-		return !r.reloading && r.pages[1].image != nil && r.pages[1].image != old
+		return r.activeReload == nil && r.pages[1].image != nil && r.pages[1].image != old
 	})
 	if !h.at("第 1 话", "2 / 3") {
 		t.Error("Reloading did not keep the current page")
