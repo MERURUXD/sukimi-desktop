@@ -38,6 +38,13 @@ func (a *app) connect() {
 		shelf = a.off
 	}
 	a.parkOffline()
+	// During an online reconnect the main view can still start work on
+	// the old connection. Retire that work before adopting any result.
+	finishProbe := func() {
+		if a.conn != nil {
+			a.resetSession()
+		}
+	}
 	a.resetSession()
 	a.off = shelf
 	a.server, a.busy = addr, true
@@ -72,6 +79,7 @@ func (a *app) connect() {
 		}
 		if info.TooOld {
 			return func() {
+				finishProbe()
 				a.busy, a.authProblem = false, tooOldProblem(info)
 				a.resumeOfflineCovers(shelf)
 				settleScreen()
@@ -84,6 +92,7 @@ func (a *app) connect() {
 				local, openErr = openShelf(root, last, addr)
 			}
 			return func() {
+				finishProbe()
 				a.busy, a.authProblem = false, connectProblem(err)
 				a.noteOfflineOpen(openErr)
 				switch {
@@ -118,20 +127,21 @@ func (a *app) connect() {
 			local, openErr = openShelf(root, last, addr)
 		}
 		return func() {
+			finishProbe()
 			// Do not attach account data on the sign-in screen. useAccount runs
 			// after session restore or successful sign-in.
 			a.busy, a.info, a.conn, a.off, a.account = false, info, s, nil, backend.Account{}
-			if other {
+			if other || last.Resolved() && acct.Resolved() && acct != last {
 				// Clearing snapshots also resets widget state on the UI thread.
 				// Do it before the new session writes its snapshots and widgets.
 				a.dropSnaps()
-				// The notification baseline uses the old server's clock, and the away timestamp belongs to that server's favorites. Reset both on a switch.
+			}
+			if other {
 				if addr == connect.LocalAddr && a.cfg.Server != connect.LocalAddr {
 					a.cfg.LastRemote = a.cfg.Server
 				}
-				a.cfg.Server, a.cfg.NoticeSince, a.cfg.LeftAt = addr, 0, 0
-				a.cfg.Account = &backend.Account{Instance: info.Instance}
-				a.saveConfig()
+				a.cfg.Server = addr
+				a.rememberAccount(backend.Account{Instance: info.Instance})
 			}
 			switch {
 			case err == nil:
@@ -241,8 +251,7 @@ func (a *app) useAccount(acct backend.Account, st *offline.Store, root string, o
 		a.offlineOpenErr = nil
 	}
 	if acct.Resolved() && a.cfg.lastAccount() != acct {
-		a.cfg.Account = &acct
-		a.saveConfig()
+		a.rememberAccount(acct)
 	}
 	a.unparkOffline()
 }
@@ -378,8 +387,7 @@ func (a *app) signIn(do func(context.Context, backend.Conn) error, problem func(
 				a.dropSnaps()
 				if !acct.Resolved() && a.cfg.lastAccount().Resolved() {
 					// A fresh sign-in may belong to a different user; forget the remembered user until identity lookup succeeds.
-					a.cfg.Account = &backend.Account{Instance: server}
-					a.saveConfig()
+					a.rememberAccount(backend.Account{Instance: server})
 				}
 				a.useAccount(acct, local, root, openErr)
 				a.enterMain(false)
@@ -411,20 +419,34 @@ const noticeExpired = "login-expired"
 
 func (a *app) signOut() {
 	a.resetSession()
-	a.offlineParked = parkedOffline{}
 	err := a.conn.SignOut()
-	a.dropSnaps()
-	a.screen = screenLogin
+	a.forgetAccount()
 	if err != nil {
 		// The saved token may still be used on the next launch. Warn the user
 		// rather than implying that the local token was removed.
 		log.Printf("Could not remove the local token at sign-out: %v", err)
 		a.authProblem = func(m locales.Messages) string { return m.AuthSignOutTokenKept(errorDetail(m, err)) }
 	}
-	// Forget the signed-out user and disable offline fallback until a resolved session enters main again.
-	a.cfg.Account = &backend.Account{Instance: a.info.Instance}
-	a.cfg.OfflineLocked = true
+}
+
+// Notification and away timestamps belong to one account, even when
+// the next user signs in at the same server address.
+func (a *app) rememberAccount(acct backend.Account) {
+	// Legacy Suwayomi configurations have a server and timestamps but no
+	// recorded user. Resolving that identity is not an account switch.
+	if !acct.Resolved() || a.cfg.lastAccount().Resolved() {
+		a.cfg.NoticeSince, a.cfg.LeftAt, a.cfg.LeftUser = 0, 0, 0
+	}
+	a.cfg.Account = &acct
 	a.saveConfig()
+}
+
+func (a *app) forgetAccount() {
+	a.dropSnaps()
+	a.account, a.off, a.offlineParked = backend.Account{}, nil, parkedOffline{}
+	a.screen = screenLogin
+	a.cfg.OfflineLocked = true
+	a.rememberAccount(backend.Account{Instance: a.info.Instance})
 }
 
 func (a *app) changeServer() {

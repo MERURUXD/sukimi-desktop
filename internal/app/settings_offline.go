@@ -272,9 +272,9 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 	if !owner.Resolved() || root == "" {
 		return
 	}
-	go func() {
+	a.later(func() func() {
 		st, err := openOffline(root, owner, addr)
-		a.post(func() {
+		return func() {
 			if a.offlineMoving || a.offlineRoot != root || a.off != nil || (a.conn != nil && a.account != owner) {
 				return
 			}
@@ -294,8 +294,8 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 			a.syncOffline()
 			a.loadReading()
 			a.unparkOffline()
-		})
-	}()
+		}
+	})
 }
 
 // activeOfflineRoot is empty during a move so no caller opens the store until reopenOffline can reattach it.

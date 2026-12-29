@@ -147,12 +147,8 @@ func (a *app) changePasswordRow() {
 // passwordChanged returns this client to sign-in after the server invalidates the account's sessions on all devices.
 func (a *app) passwordChanged() {
 	a.resetSession()
-	a.dropSnaps()
-	a.screen, a.authNotice = screenLogin, locales.Messages.AuthPasswordChanged
-	// As with sign-out, forget the previous user and hide local saved content when disconnected until a resolved session enters main again.
-	a.cfg.Account = &backend.Account{Instance: a.info.Instance}
-	a.cfg.OfflineLocked = true
-	a.saveConfig()
+	a.forgetAccount()
+	a.authNotice = locales.Messages.AuthPasswordChanged
 }
 
 func (a *app) loadUsers() {
