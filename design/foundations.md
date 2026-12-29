@@ -42,7 +42,9 @@
 | 立即生效的开关 / 确认后应用的勾选项 | `toggle` / `checkRow` |
 | 选择当前值 / 执行动作 | [choiceMenu / actionMenu](../internal/app/morphmenu.go) |
 | 切视图 / 并列筛选 | 分段控件 / [filterChip](../internal/app/chips.go) |
-| 输入内容 / 触发常用动作 | [kitTextInput](../internal/app/kit_controls.go) / 浮在画布、封面或面板上用胶囊按钮 `glassButton`，实底的设置卡片里按[设置页规范](settings.md)另选 |
+| 输入内容 / 触发常用动作 | [kitTextInput](../internal/app/kit_controls.go) / 浮在画布或封面上用胶囊按钮 `glassButton`；玻璃弹窗和实底设置卡片里不再叠玻璃，见下文与[设置页规范](settings.md) |
+
+弹窗面板本身是唯一一层玻璃，里面的按钮按轻重选，不带材质：关闭、返回和外部跳转用[无底色图标钮](../internal/app/sheetcontrols.go)，取消和次要动作用弱填充 `quietButton`，撤销、刷新一类低频动作用文字按钮 `textButton`，主要提交用实色 `btnPrimary`。改动即时保存、关闭即完成的面板不放「完成」。
 
 图标含义明确时可单独使用，提供全称提示和读屏名称。含义陌生或容易混淆时显示文字。按钮写动作结果，说明只补填法、范围、例外或不明显的后果。服务端书库条目称「漫画」，详情和按作品保存的偏好用「作品」，章节单位用「话」。
 
