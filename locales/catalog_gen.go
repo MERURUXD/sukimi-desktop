@@ -12251,18 +12251,6 @@ func (msgs Messages) LibraryTagsHint() string {
 	return Catalog.Format(msgs.locale, "libraryTagsHint", nil)
 }
 
-// LibraryTagsLoadFailed says "标签载入失败，重新打开将重试"
-// in the language the app shows.
-func LibraryTagsLoadFailed() string {
-	return Catalog.Say("libraryTagsLoadFailed", nil)
-}
-
-// LibraryTagsLoadFailed says "标签载入失败，重新打开将重试"
-// in the language of msgs.
-func (msgs Messages) LibraryTagsLoadFailed() string {
-	return Catalog.Format(msgs.locale, "libraryTagsLoadFailed", nil)
-}
-
 // LibraryTagsNoMatch says "没有匹配的标签"
 // in the language the app shows.
 func LibraryTagsNoMatch() string {

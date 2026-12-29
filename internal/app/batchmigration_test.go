@@ -925,3 +925,72 @@ func TestBatchMigrationSaysToPickATargetAndScrollsControlsWhenShort(t *testing.T
 		t.Error("a short window kept the controls above the list")
 	}
 }
+
+func TestBatchMigrationTargetSourcesLoadFailureRetry(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.fake.SetFailOperation("Sources", true)
+
+	h.a.screen = screenMain
+	openSettingsTab(h, "sources")
+	var src librarySource
+	for _, s := range h.a.librarySources() {
+		if s.id == "2" {
+			src = s
+			break
+		}
+	}
+	if src.id == "" {
+		t.Fatalf("expected source 2 in library sources, got %+v", h.a.librarySources())
+	}
+	h.click(zh.MigrationBatchStart(src.name))
+	b := h.a.batchMig
+	if b == nil {
+		t.Fatal("expected batch migration sheet to open")
+	}
+	h.until("target sources load failed", func() bool {
+		return b.srcState.err != nil && !b.srcState.loading
+	})
+	h.settle()
+
+	if !h.hasTextLike(zh.MigrationSourcesLoadFailed(""), "") {
+		t.Fatalf("expected target sources load failure message, got %v", h.tt.Texts())
+	}
+	panel, ok := h.tt.AccessByRole(ui.RoleDialog, zh.MigrationBatchSheetTitle(b.fromName))
+	if !ok {
+		t.Fatalf("expected batch migration dialog %q", zh.MigrationBatchSheetTitle(b.fromName))
+	}
+	retryBtn, ok := h.tt.AccessByRole(ui.RoleButton, zh.CommonRetry())
+	if !ok {
+		t.Fatalf("expected Retry button for batch target sources load failure, got %v", h.tt.Texts())
+	}
+	if retryBtn.Bounds.X < panel.Bounds.X || retryBtn.Bounds.Y < panel.Bounds.Y ||
+		retryBtn.Bounds.X+retryBtn.Bounds.W > panel.Bounds.X+panel.Bounds.W ||
+		retryBtn.Bounds.Y+retryBtn.Bounds.H > panel.Bounds.Y+panel.Bounds.H {
+		t.Fatalf("expected Retry button %+v inside batch dialog %+v", retryBtn.Bounds, panel.Bounds)
+	}
+
+	// Retry recovers once Sources succeeds; concurrent calls while loading are ignored.
+	beforeReqs := h.fake.Requests("Sources")
+	h.fake.SetFailOperation("Sources", false)
+	h.tt.ClickAt(ui.Point{X: retryBtn.Bounds.X + retryBtn.Bounds.W/2, Y: retryBtn.Bounds.Y + retryBtn.Bounds.H/2})
+	h.a.loadBatchTargets(b) // Duplicate call while b.srcState.loading is true must be a no-op.
+	h.until("target sources loaded after retry", func() bool {
+		return b.srcState.loaded && b.srcState.err == nil && len(b.targets) > 0 && h.tt.HasText(zh.MigrationBatchTarget())
+	})
+	if got := h.fake.Requests("Sources"); got != beforeReqs+1 {
+		t.Fatalf("expected exactly one Sources request on Retry, before=%d after=%d", beforeReqs, got)
+	}
+
+	// Guard against nil conn, switched/closed sheet, and canceled context.
+	afterReqs := h.fake.Requests("Sources")
+	origConn := h.a.conn
+	h.a.conn = nil
+	h.a.loadBatchTargets(b)
+	h.a.conn = origConn
+	h.a.closeBatchMigration()
+	h.a.loadBatchTargets(b)
+	h.settle()
+	if got := h.fake.Requests("Sources"); got != afterReqs {
+		t.Fatalf("expected guarded loadBatchTargets calls to issue no Sources requests, before=%d after=%d", afterReqs, got)
+	}
+}
