@@ -407,16 +407,136 @@ func TestRecordConfirmedSupersedesPending(t *testing.T) {
 	}
 }
 
-func TestForgetDropsOnlyNamedChapters(t *testing.T) {
+func TestMarkChaptersDropsOnlyNamedChapters(t *testing.T) {
 	s := open(t, t.TempDir())
 	s.PutManga(work(), 1)
 	saveChapter(t, s, 7, 71, "a")
 	keep := Progress{Chapter: 72, Page: 2, At: 10}
-	if err := errors.Join(s.Record(Progress{Chapter: 71, Read: true, At: 10}, true), s.Record(keep, true), s.Forget(71, 999)); err != nil {
+	if err := errors.Join(s.Record(Progress{Chapter: 71, Read: true, At: 10}, true), s.Record(keep, true), s.MarkChapters([]int{71, 999}, false, 20)); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.Pending(); !slices.Equal(got, []Progress{keep}) {
 		t.Fatalf("Pending = %+v, want only %+v", got, keep)
+	}
+}
+
+func TestMarkChaptersPrunesDeferredManifest(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "a")
+	if err := s.Record(Progress{Chapter: 71, Read: true, At: 110}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(71); err != nil || !s.Tracks(7) {
+		t.Fatalf("expected deferred manifest after delete: %v", err)
+	}
+	if err := s.MarkChapters([]int{71}, false, 120); err != nil {
+		t.Fatal(err)
+	}
+	if re := open(t, root); re.Tracks(7) || len(re.Pending()) != 0 {
+		t.Fatal("mark retained a manifest or pending write after the last copy was removed")
+	}
+}
+
+func TestMarkUnreadSurvivesReopenAndCleanup(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int{71, 72} {
+		saveChapter(t, s, 7, id, "a", "b")
+		if err := s.Record(Progress{Chapter: id, Page: 1, Read: true, At: 110}, id == 71); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.MarkChapters([]int{71, 72}, false, 120); err != nil {
+		t.Fatal(err)
+	}
+	s = open(t, root)
+	if ps := s.Pending(); len(ps) != 0 {
+		t.Fatalf("pending after mark = %+v", ps)
+	}
+	for _, c := range s.Mangas()[0].Chapters[:2] {
+		if c.Read || c.LastPage != 0 || c.DoneAt != 0 || c.LastReadAt != 110 {
+			t.Errorf("after marking unread: %+v", c)
+		}
+	}
+	if n, err := s.Expire(150); err != nil || n != 0 {
+		t.Errorf("expired %d unread chapters: %v", n, err)
+	}
+	if s.Trim(1, 0) || !s.Has(71) || !s.Has(72) {
+		t.Fatal("cleanup removed an unread copy")
+	}
+}
+
+func TestMarkChaptersReadKeepsPositionAndFirstCompletion(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "a", "b")
+	if err := s.Record(Progress{Chapter: 71, Page: 1, At: 110}, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, now := range []int64{120, 150} {
+		if err := s.MarkChapters([]int{71, 72}, true, now); err != nil {
+			t.Fatal(err)
+		}
+		s = open(t, root)
+		m := s.Mangas()[0]
+		c := m.Chapters[0]
+		if !c.Read || c.DoneAt != 120 || c.LastPage != 1 || c.LastReadAt != 110 || m.LastRead != 71 || len(s.Pending()) != 0 {
+			t.Fatalf("after marking read at %d: %+v, pending=%v", now, m, s.Pending())
+		}
+		if other := m.Chapters[1]; !other.Read || other.DoneAt != 0 {
+			t.Fatalf("chapter without local pages: %+v", other)
+		}
+	}
+	if n, err := s.Expire(130); err != nil || n != 1 || s.Has(71) {
+		t.Fatalf("expired %d chapters: %v", n, err)
+	}
+}
+
+func TestMarkChaptersWriteFailuresAndRetry(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "a")
+	p := Progress{Chapter: 71, Read: true, At: 110}
+	if err := s.Record(p, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, failure := range []struct {
+		path string
+		want []Progress
+	}{
+		{filepath.Join(s.dir, pendingFile), []Progress{p}},
+		{filepath.Join(s.mangaDir(7), mangaFile), nil},
+	} {
+		restore := blockFile(t, failure.path)
+		err := s.MarkChapters([]int{71}, false, 120)
+		restore()
+		if err == nil {
+			t.Fatalf("mark succeeded despite blocked %s", failure.path)
+		}
+		for _, st := range []*Store{s, open(t, root)} {
+			if !slices.Equal(st.Pending(), failure.want) || !st.Mangas()[0].Chapters[0].Read {
+				t.Fatalf("after blocking %s: pending=%v manga=%+v", failure.path, st.Pending(), st.Mangas())
+			}
+		}
+	}
+	if err := s.MarkChapters([]int{71}, false, 130); err != nil {
+		t.Fatal(err)
+	}
+	if c := open(t, root).Mangas()[0].Chapters[0]; c.Read || c.DoneAt != 0 {
+		t.Fatalf("retry did not repair manifest: %+v", c)
 	}
 }
 
@@ -2037,5 +2157,26 @@ func TestSaveCoverManifestFailurePreservesHasCoverAndRetries(t *testing.T) {
 	}
 	if b, err := s.Cover(7); err != nil || string(b) != "cover-data" {
 		t.Fatalf("Cover after retry = (%q, %v)", b, err)
+	}
+}
+
+func TestRefreshAfterUnreadStartsNewExpirationPeriod(t *testing.T) {
+	s := open(t, t.TempDir())
+	m := work()
+	if err := s.PutManga(m, 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "a")
+	for i, read := range []bool{true, false, true} {
+		m.Chapters[0].Read = read
+		if err := s.PutManga(m, int64(i+10)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := s.Expire(11); err != nil || n != 0 || !s.Has(71) {
+		t.Fatalf("expired %d chapters: %v", n, err)
+	}
+	if c := s.Mangas()[0].Chapters[0]; c.DoneAt != 12 {
+		t.Fatalf("stale completion time %d", c.DoneAt)
 	}
 }
