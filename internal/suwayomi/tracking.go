@@ -15,7 +15,7 @@ var _ backend.Tracking = (*Session)(nil)
 
 // strict treats null tracking responses as unconfirmed because genqlient would otherwise produce zero values
 // that can look successful. Mutations must return their record, except unbind may return null.
-type strict struct{ s *Session }
+type strict struct{ c graphql.Client }
 
 var trackMutations = map[string]string{"BindTrack": "bindTrack", "UpdateTrack": "updateTrack", "FetchTrack": "fetchTrack", "UnbindTrack": "unbindTrack"}
 
@@ -24,7 +24,7 @@ func (c strict) MakeRequest(ctx context.Context, request *graphql.Request, respo
 		return err
 	}
 	var raw json.RawMessage
-	if err := c.s.MakeRequest(ctx, request, &graphql.Response{Data: &raw}); err != nil {
+	if err := c.c.MakeRequest(ctx, request, &graphql.Response{Data: &raw}); err != nil {
 		return err
 	}
 	var fields map[string]json.RawMessage
@@ -59,15 +59,18 @@ func (s *Session) Trackers(ctx context.Context) ([]backend.Tracker, error) {
 	}
 	out := make([]backend.Tracker, len(r.Trackers.Nodes))
 	for i, n := range r.Trackers.Nodes {
-		t := n.TrackerFields
-		statuses := make([]backend.TrackStatus, len(t.Statuses))
-		for j, st := range t.Statuses {
-			statuses[j] = backend.TrackStatus{Value: st.Value, Name: st.Name}
-		}
-		out[i] = backend.Tracker{ID: t.Id, Name: t.Name, LoggedIn: t.IsLoggedIn, TokenExpired: t.IsTokenExpired, Scores: t.Scores, Statuses: statuses,
-			SupportsPrivate: t.SupportsPrivateTracking, SupportsReadingDates: t.SupportsReadingDates, SupportsDeletion: t.SupportsTrackDeletion}
+		out[i] = trackerOf(n.TrackerFields)
 	}
 	return out, nil
+}
+
+func trackerOf(t TrackerFields) backend.Tracker {
+	statuses := make([]backend.TrackStatus, len(t.Statuses))
+	for j, st := range t.Statuses {
+		statuses[j] = backend.TrackStatus{Value: st.Value, Name: st.Name}
+	}
+	return backend.Tracker{ID: t.Id, Name: t.Name, LoggedIn: t.IsLoggedIn, TokenExpired: t.IsTokenExpired, Scores: t.Scores, Statuses: statuses,
+		SupportsPrivate: t.SupportsPrivateTracking, SupportsReadingDates: t.SupportsReadingDates, SupportsDeletion: t.SupportsTrackDeletion}
 }
 
 func (s *Session) Tracks(ctx context.Context, manga int) ([]backend.Track, error) {
@@ -105,7 +108,11 @@ func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 }
 
 func (s *Session) SearchTracker(ctx context.Context, tracker int, query string) ([]backend.TrackSearchResult, error) {
-	r, err := SearchTracker(ctx, strict{s}, tracker, query)
+	return searchTracker(ctx, strict{s}, tracker, query)
+}
+
+func searchTracker(ctx context.Context, client graphql.Client, tracker int, query string) ([]backend.TrackSearchResult, error) {
+	r, err := SearchTracker(ctx, client, tracker, query)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +128,11 @@ func (s *Session) SearchTracker(ctx context.Context, tracker int, query string) 
 }
 
 func (s *Session) BindTrack(ctx context.Context, manga, tracker int, remoteID string, private *bool) (backend.Track, error) {
-	r, err := BindTrack(ctx, strict{s}, manga, tracker, remoteID, private)
+	return bindTrack(ctx, strict{s}, manga, tracker, remoteID, private)
+}
+
+func bindTrack(ctx context.Context, client graphql.Client, manga, tracker int, remoteID string, private *bool) (backend.Track, error) {
+	r, err := BindTrack(ctx, client, manga, tracker, remoteID, private)
 	if err != nil {
 		return backend.Track{}, err
 	}
