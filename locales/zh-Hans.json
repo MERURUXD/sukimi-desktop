@@ -3383,7 +3383,7 @@
   "trackingClearRating": "不评分",
   "trackingCommandFailed": "追踪操作未全部完成：{detail}",
   "trackingConfirmAndBind": "确认并绑定追踪",
-  "trackingConfirmUnbind": "解除与 {service} 的绑定？",
+  "trackingConfirmUnbind": "解除后这部作品不再同步到 {service}，网站上的记录默认保留",
   "trackingCountThousands": "{count}k",
   "trackingCounter": "{chapter} 话",
   "trackingCounterTotal": "{chapter} / {total, number, ::group-off} 话",

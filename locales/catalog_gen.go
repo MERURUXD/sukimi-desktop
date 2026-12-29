@@ -27371,13 +27371,13 @@ func (msgs Messages) TrackingConfirmAndBind() string {
 	return Catalog.Format(msgs.locale, "trackingConfirmAndBind", nil)
 }
 
-// TrackingConfirmUnbind says "解除与 {service} 的绑定？"
+// TrackingConfirmUnbind says "解除后这部作品不再同步到 {service}，网站上的记录默认保留"
 // in the language the app shows.
 func TrackingConfirmUnbind(service string) string {
 	return Catalog.Say("trackingConfirmUnbind", map[string]any{"service": service})
 }
 
-// TrackingConfirmUnbind says "解除与 {service} 的绑定？"
+// TrackingConfirmUnbind says "解除后这部作品不再同步到 {service}，网站上的记录默认保留"
 // in the language of msgs.
 func (msgs Messages) TrackingConfirmUnbind(service string) string {
 	return Catalog.Format(msgs.locale, "trackingConfirmUnbind", map[string]any{"service": service})

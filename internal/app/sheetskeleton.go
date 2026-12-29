@@ -27,6 +27,7 @@ type sheetAction struct {
 	disabled   bool
 	disabledFn func() bool
 	loading    bool
+	autoFocus  bool // Takes the focus as the sheet opens: the safe answer of a confirmation.
 	onClick    func()
 }
 
@@ -41,6 +42,7 @@ type sheetHeaderSpec struct {
 	backKey    string
 	backLabel  string
 	onBack     func() // Set on a second level of the same sheet; the back button leads the title.
+	focusBack  bool   // The back button takes the focus as the level opens.
 	closeKey   string
 	closeLabel string
 	hideClose  bool
@@ -181,7 +183,10 @@ func sheetHeader(spec sheetHeaderSpec) {
 			if label == "" {
 				label = m.WorkBack()
 			}
-			sheetBackButton(spec.backKey, label, spec.onBack)
+			back := sheetBackButton(spec.backKey, label, spec.onBack)
+			if spec.focusBack {
+				back.AutoFocus(ui.FocusOptions{PreventScroll: true})
+			}
 		}
 		if spec.leading != nil {
 			spec.leading()
@@ -255,6 +260,9 @@ func sheetActionButton(a sheetAction) ui.Element {
 	}
 	if a.onClick != nil {
 		b.OnClick(a.onClick)
+	}
+	if a.autoFocus {
+		b.AutoFocus()
 	}
 	return b
 }

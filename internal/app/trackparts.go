@@ -132,17 +132,18 @@ func scoreScale(key string, n, value int, accent, onAccent style.Color, label fu
 					hover.Set(0)
 				}
 			})
+			// Only the score itself is solid; the cells below it are a light wash, and pointing previews the score to set.
 			cell.Style(style.Background(func() style.Color {
 				h := hover.Get()
-				filled := i <= value
-				preview := !filled && i <= h
 				switch {
-				case filled && h > 0 && i > h:
-					return accent.Alpha(0.4)
-				case filled:
+				case i == value:
 					return accent
-				case preview:
-					return accent.Alpha(0.28)
+				case i == h:
+					return accent.Alpha(0.55)
+				case h > 0 && i < h, h == 0 && i < value:
+					return accent.Alpha(0.24)
+				case i < value:
+					return accent.Alpha(0.12)
 				default:
 					return trackColor(c.Theme())
 				}
@@ -152,15 +153,10 @@ func scoreScale(key string, n, value int, accent, onAccent style.Color, label fu
 			}
 			cell.Children(func() {
 				ui.Text(strconv.Itoa(i)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.TextColor(func() style.Color {
-					h := hover.Get()
-					filled := i <= value
-					preview := !filled && i <= h
-					switch {
-					case filled && h > 0 && i > h:
+					switch h := hover.Get(); {
+					case i == value:
 						return onAccent
-					case filled:
-						return onAccent
-					case preview:
+					case i < value, i <= h:
 						return tk.Ink
 					default:
 						return tk.InkSecondary
@@ -181,16 +177,14 @@ type progressMotion struct {
 	meter float32
 }
 
-// trackProgressCard emphasizes the chapter number, with total, label, and progress bar alongside increment and decrement controls.
+// trackProgress emphasizes the chapter number, with total, label, and progress bar alongside a stepper, and under them
+// what else acts on the number (extra, which may be nil).
 // With total <= 0, the tracker gave no total: omit the bar and do not infer completion from the app's chapters. limit <= 0 leaves increment uncapped.
-func trackProgressCard(motion *progressMotion, key string, read float64, total, limit int, accent style.Color, step func(delta float64)) ui.Element {
+func trackProgress(motion *progressMotion, key string, read float64, total, limit int, accent style.Color, step func(delta float64), extra func()) ui.Element {
 	tk := kitTokens()
 	m := locales.In(ui.Current().Locale())
-	card := ui.Column().Key(key).Style(style.Gap(space3), style.Padding(14, 16), style.Radius(radiusLG-rowPadX), style.Background(tk.SurfaceSubtle))
-	if tk.HighContrast {
-		card.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
-	}
-	card.Children(func() {
+	column := ui.Column().Key(key).Style(style.Gap(space3))
+	column.Children(func() {
 		ui.Row().Style(style.Gap(space3), style.Align(style.Center)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Row().Style(style.Gap(6), style.Align(style.Baseline)).Children(func() {
@@ -212,35 +206,27 @@ func trackProgressCard(motion *progressMotion, key string, read float64, total, 
 				}
 				ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true))
 			})
-			ui.Row().Style(style.Gap(space2), style.NoShrink(true)).Children(func() {
-				stepButton(key+"-dec", m.TrackingDecrement(), iconMinus, read <= 0, func() { step(-1) })
-				stepButton(key+"-inc", m.TrackingIncrement(), iconPlus, limit > 0 && read >= float64(limit), func() { step(1) })
+			stepper(stepperOpts{
+				key: key,
+				dec: func() string { return m.TrackingDecrement() },
+				inc: func() string { return m.TrackingIncrement() },
+				can: func(delta int) bool {
+					if delta < 0 {
+						return read > 0
+					}
+					return limit <= 0 || read < float64(limit)
+				},
+				step: func(delta int) { step(float64(delta)) },
 			})
 		})
 		ui.Show(func() bool { return total > 0 }, func() {
 			trackMeter(&motion.meter, float32(min(read/float64(total), 1)), accent)
 		})
+		if extra != nil {
+			extra()
+		}
 	})
-	return card
-}
-
-func stepButton(key, label string, icon *ui.SVG, off bool, do func()) ui.Element {
-	t := ui.Untrack(ui.Current().Theme)
-	hov := ui.NewSignal(false)
-	b := glassButton(ui.ButtonBase().Key(key).Label(label).Tooltip(label).Style(
-		style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR),
-		style.Align(style.Center), style.Justify(style.Center),
-	), t, false)
-	b.Disabled(off)
-	b.OnHover(hov.Set)
-	if off {
-		b.Style(style.Opacity(0.4))
-	}
-	b.Children(func() {
-		animIcon(icon, 16, iconAnimOpts{Hovered: hov.Get, Disabled: off})
-	})
-	b.OnClick(act(do))
-	return b
+	return column
 }
 
 // trackMeter is a narrow progress bar tinted by the cover and animated with a spring. It starts at shown and keeps it up to date, so a rebuild does not grow the bar from zero again.
@@ -266,41 +252,26 @@ func trackMeter(shown *float32, value float32, accent style.Color) ui.Element {
 	return bar
 }
 
-// trackDateSpan shows start and finish dates. If both exist, put the elapsed days between them. Edit dates on the tracker site.
-func trackDateSpan(start, finish string) ui.Element {
+// trackDates reads the start and finish dates on one line, with the days between them when both are set.
+// They are edited on the tracker's site.
+func trackDates(start, finish string) ui.Element {
 	tk := kitTokens()
 	m := locales.In(ui.Current().Locale())
-	tile := func(label, date string) {
-		col := ui.Column().Style(
-			style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2),
-			style.Padding(10, 14), style.Radius(rowR), style.Background(tk.SurfaceSubtle),
-		).Label(label + " " + dateOr(m, date))
-		if tk.HighContrast {
-			col.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
-		}
-		col.Children(func() {
+	date := func(label, date string) {
+		ui.Row().Style(style.Gap(6), style.Align(style.Baseline), style.NoShrink(true)).Label(label + " " + dateOr(m, date)).Children(func() {
 			ui.Text(label).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
-			v := ui.Text(dateOr(m, date)).Style(style.FontSize(fontBody), style.FontFeatures("tnum"), style.SingleLine(true), style.Height(22))
+			v := ui.Text(dateOr(m, date)).Style(style.FontSize(fontBody), style.FontFeatures("tnum"), style.SingleLine(true))
 			if date == "" {
 				v.Style(style.TextColor(tk.InkMuted))
-			} else {
-				v.Style(style.FontWeight(600))
 			}
 		})
 	}
-	return ui.Row().Style(style.Gap(space2), style.Align(style.Center)).Children(func() {
-		tile(m.TrackingDateStart(), start)
-		ui.Column().Style(style.Gap(4), style.Align(style.Center), style.NoShrink(true), style.MinWidth(28)).Children(func() {
-			ui.Show(func() bool {
-				_, ok := readingDays(start, finish)
-				return ok
-			}, func() {
-				days, _ := readingDays(start, finish)
-				ui.Text(m.TrackingDaysSpan(days)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true))
-			})
-			ui.Icon(iconChevron).Style(style.Width(14), style.Height(14), style.TextColor(tk.InkMuted))
-		})
-		tile(m.TrackingDateFinish(), finish)
+	return ui.Row().Style(style.Gap(space4), style.Align(style.Center), style.Wrap(true)).Children(func() {
+		date(m.TrackingDateStart(), start)
+		date(m.TrackingDateFinish(), finish)
+		if days, ok := readingDays(start, finish); ok {
+			ui.Text(m.TrackingDaysSpan(days)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+		}
 	})
 }
 

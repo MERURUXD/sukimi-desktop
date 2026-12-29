@@ -12,12 +12,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const (
+	trackWindowW  float32 = 520
+	trackResultsH float32 = 232 // Four search results: the window holds its height while they come and go.
+)
+
 type trackSheetRef struct {
-	d  *detail
-	sh *trackSheet
+	d   *detail
+	win *trackWindow
 }
 
-// trackSheetsView mounts the dialog for its sheet instance, not for every state change. Rebuilding would lose focus, scroll offset, and open menus.
+// trackSheetsView mounts one dialog for a tracking window and changes its page in place, not for every state change:
+// rebuilding would lose focus, scroll offset, and open menus.
 func (a *app) trackSheetsView() {
 	c := ui.Current()
 	// Key the unlink dialog to the track record. Toggling remote deletion changes the confirmation contents without reopening the dialog.
@@ -36,7 +42,7 @@ func (a *app) trackSheetsView() {
 	ui.DynamicOn(live(func() trackSheetRef {
 		d := a.shownDetail()
 		if sh := a.trackSheet; sh != nil && d != nil && sh.mangaID == d.m.id {
-			return trackSheetRef{d, sh}
+			return trackSheetRef{d, sh.win}
 		}
 		if sh := a.trackSheet; sh != nil {
 			a.cancelTrackSheetSearch(sh)
@@ -44,46 +50,93 @@ func (a *app) trackSheetsView() {
 		a.trackSheet = nil
 		return trackSheetRef{}
 	}), func(ref trackSheetRef) {
-		d, sh := ref.d, ref.sh
-		if sh == nil {
+		d, win := ref.d, ref.win
+		if win == nil {
 			return
 		}
 		t := ui.Untrack(c.Theme)
-		ui.Watch(live(func() bool { return sh.open }), func(open, was bool) {
-			if was && !open && a.trackSheet == sh {
-				a.cancelTrackSheetSearch(sh)
+		ui.Watch(live(func() bool { return win.open }), func(open, was bool) {
+			if was && !open && a.trackSheet != nil && a.trackSheet.win == win {
+				a.cancelTrackSheetSearch(a.trackSheet)
 				a.trackSheet = nil
 				touch()
 			}
 		})
-		openDialog(&sh.open, func(backdrop, panel ui.Element) {
+		openDialog(&win.open, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			panelGlass(panel.Style(style.Padding(20, 12, 20, 12), style.MaxWidth(style.Percent(92)), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 640, 280)), style.Radius(sheetR)))
-			body := func(draw func(*detail, *trackSheet, trackView)) {
-				ui.DynamicOn(live(func() string { return a.trackSheetKey(d.m.id) }), func(string) {
-					draw(d, sh, a.trackView(d.m.id))
-				})
+			var shown *trackSheet
+			page := func() *trackSheet {
+				epoch.Get()
+				if sh := a.trackSheet; sh != nil && sh.win == win {
+					shown = sh
+				}
+				return shown
 			}
-			switch sh.kind {
-			case trackSheetPanel:
-				panel.Style(style.Width(asideW + 40)).Label(locales.In(c.Locale()).TrackingTitle())
-				sheetHeader(sheetHeaderSpec{title: locales.In(c.Locale()).TrackingTitle(), padX: 8, onClose: act(func() { sh.open = false })})
-				ui.Column().Style(style.Margin(12, rowPadX, 0, rowPadX), style.MinHeight(coverH)).Children(func() { a.trackAsideIn(d, panelMuted()) })
-			case trackSheetAll:
-				panel.Style(style.Width(440)).Label(locales.In(c.Locale()).TrackingTitle())
-				body(a.allTrackersSheet)
-			case trackSheetEdit:
-				panel.Style(style.Width(520))
-				body(a.editTrackSheet)
-			case trackSheetSearch, trackSheetBgmSearch:
-				panel.Style(style.Width(540))
-				a.searchTrackSheet(d, sh, a.trackView(d.m.id))
-			case trackSheetBgmInfo:
-				panel.Style(style.Width(520))
-				body(a.bgmInfoSheet)
+			panelGlass(panel.Style(style.Padding(20, 12, 20, 12), style.MaxWidth(style.Percent(92)), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 640, 280)), style.Radius(sheetR),
+				style.Width(func() float32 {
+					if sh := page(); sh != nil && sh.kind == trackSheetPanel {
+						return asideW + 40
+					}
+					return trackWindowW
+				}))).Label(locales.In(c.Locale()).TrackingTitle())
+			if !kitPrefs().ReduceMotion {
+				panel.Style(ui.Animate(&ui.Transition{Animation: drillMotion, Width: true}))
 			}
+			drillBox("track-pages", page, func() bool { return win.returning }, func(layer ui.Element, sh *trackSheet) {
+				a.trackPage(layer, d, sh)
+			}).Style(style.ClipInset(style.Inset{Left: -12, Right: -12, Top: -4, Bottom: -4}))
 		})
 	})
+}
+
+// trackPage fills one page of a tracking window.
+func (a *app) trackPage(layer ui.Element, d *detail, sh *trackSheet) {
+	c := ui.Current()
+	// A page opened from another returns there before the window closes.
+	if sh.from != nil {
+		back := act(a.backTrackSheet)
+		layer.OverlayShortcut(0, ui.KeyEscape, back)
+		layer.OverlayShortcut(0, ui.KeyBack, back)
+		layer.OverlayShortcut(backMods, backKey, back)
+	}
+	body := func(draw func(*detail, *trackSheet, trackView)) {
+		ui.DynamicOn(live(func() string { return a.trackSheetKey(d.m.id) }), func(string) {
+			draw(d, sh, a.trackView(d.m.id))
+		})
+	}
+	switch sh.kind {
+	case trackSheetPanel:
+		a.trackHeader(sh, sheetHeaderSpec{title: locales.In(c.Locale()).TrackingTitle(), padX: 8})
+		ui.Column().Style(style.Margin(12, rowPadX, 0, rowPadX), style.MinHeight(coverH)).Children(func() { a.trackAsideIn(d, panelMuted(), true) })
+	case trackSheetAll:
+		body(a.allTrackersSheet)
+	case trackSheetEdit:
+		body(a.editTrackSheet)
+	case trackSheetSearch, trackSheetBgmSearch:
+		a.searchTrackSheet(d, sh, a.trackView(d.m.id))
+	case trackSheetBgmInfo:
+		body(a.bgmInfoSheet)
+	}
+}
+
+// trackHeader is a tracking page's title bar: back to the page it opened from, if any, and close for the whole window.
+func (a *app) trackHeader(sh *trackSheet, spec sheetHeaderSpec) {
+	spec.onClose = act(func() { sh.win.open = false })
+	if sh.from != nil {
+		spec.onBack, spec.backKey = act(a.backTrackSheet), "track-back"
+		spec.focusBack = sh.fresh && sh.kind != trackSheetSearch && sh.kind != trackSheetBgmSearch
+		if spec.focusBack {
+			sh.fresh = false
+		}
+	}
+	sheetHeader(spec)
+}
+
+func (sh *trackSheet) scrollState() *ui.ScrollState {
+	if sh.scroll == nil {
+		sh.scroll = ui.NewScrollState()
+	}
+	return sh.scroll
 }
 
 // trackSheetKey captures the track data displayed in the sheet.
@@ -100,8 +153,8 @@ func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	// View-only: the header's close button is the one way out; each row's own actions do the work.
-	sheetHeader(sheetHeaderSpec{title: m.TrackingTitle(), padX: 8, onClose: act(func() { sh.open = false })})
-	scrollEdge(ui.ScrollView().Key("all-trackers-body").Style(style.Shrink(1), style.MinHeight(0), barLane(8, 12))).Children(func() {
+	a.trackHeader(sh, sheetHeaderSpec{title: m.TrackingTitle(), padX: 8})
+	scrollEdgeAt(ui.ScrollView().Key("all-trackers-body").Style(style.Shrink(1), style.MinHeight(0), barLane(8, 12)), sh.scrollState()).Children(func() {
 		ui.Column().Style(style.Gap(2)).Children(func() {
 			for _, tk := range v.trackers {
 				rows := []*backend.Track{v.record(tk.ID)}
@@ -123,6 +176,7 @@ func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
 }
 
 // trackerSheetRow represents one tracker. On conflict, show each record separately so the user can unlink the extras.
+// A row that opens a page ends in a chevron; one that binds at once says so instead.
 func (a *app) trackerSheetRow(d *detail, sh *trackSheet, v trackView, tk backend.Tracker, r *backend.Track, conflict bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -133,6 +187,7 @@ func (a *app) trackerSheetRow(d *detail, sh *trackSheet, v trackView, tk backend
 	}
 	sub, actLabel := m.TrackingNotLinked(), m.TrackingSearchAndLink()
 	var do func()
+	opens := true
 	switch {
 	case tk.TokenExpired:
 		sub, actLabel = m.TrackingExpired(), ""
@@ -148,8 +203,8 @@ func (a *app) trackerSheetRow(d *detail, sh *trackSheet, v trackView, tk backend
 		actLabel = ""
 		do = func() { a.openTrackSheet(trackSheetEdit, d.m.id, tk.ID, r.ID) }
 	case isBangumiTracker(tk) && v.subject != nil:
-		actLabel = m.TrackingLink()
-		do = func() { sh.open = false; a.bindBangumiTrack(d.m.id, tk.ID) }
+		actLabel, opens = m.TrackingLink(), false
+		do = func() { sh.win.open = false; a.bindBangumiTrack(d.m.id, tk.ID) }
 	case isBangumiTracker(tk):
 		do = func() { a.openBgmSearch(d) }
 		actLabel = m.TrackingChooseEntry()
@@ -168,6 +223,10 @@ func (a *app) trackerSheetRow(d *detail, sh *trackSheet, v trackView, tk backend
 	)
 	row.Disabled(do == nil)
 	row.OnHover(hov.Set)
+	if sh.refocus && sh.opener == key {
+		sh.refocus = false
+		row.AutoFocus(ui.FocusOptions{PreventScroll: true})
+	}
 	row.Children(func() {
 		op := float32(1)
 		if tk.TokenExpired {
@@ -184,14 +243,17 @@ func (a *app) trackerSheetRow(d *detail, sh *trackSheet, v trackView, tk backend
 			}
 		})
 		ui.Show(func() bool { return actLabel != "" }, func() {
-			ui.Text(actLabel).Style(
-				style.FontSize(fontSmall), style.FontWeight(600), style.Height(26), style.Padding(0, 10),
-				style.Radius(13), style.Background(fillColor(t)), style.Align(style.Center), style.Justify(style.Center),
-			)
+			ui.Text(actLabel).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
+		})
+		ui.Show(func() bool { return do != nil && opens }, func() {
+			chevronEnd(hov.Get, style.Transparent).Style(style.Margin(0))
 		})
 	})
 	if do != nil {
-		row.OnClick(act(do))
+		row.OnClick(act(func() {
+			sh.opener = key
+			do()
+		}))
 	}
 }
 
@@ -215,39 +277,69 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	tk, ok := v.tracker(sh.trackerID)
 	r := v.recordByID(sh.recordID, sh.trackerID)
 	if !ok || r == nil {
-		sh.open = false
+		a.leaveTrackSheet(sh)
 		return
 	}
 	rec := *r
 	m := locales.In(c.Locale())
 	mt := a.mangaTracking(d.m.id)
 	accent, onAccent := coverAccent(d.m, t)
-	close := act(func() { sh.open = false })
-	sheetHeader(sheetHeaderSpec{
+	// A change to the record drops the sync result: it was about the values before.
+	update := func(p trackPatch) {
+		sh.synced = 0
+		a.updateTrack(d.m.id, rec.ID, p)
+	}
+	openRecord := act(func() {
+		if err := openMangaURL(rec.URL, c.OpenURL); err != nil {
+			sh.synced = 0
+			mt.result.message = trackingProblem(err, nil)
+		}
+	})
+	a.trackHeader(sh, sheetHeaderSpec{
 		title:    tk.Name,
 		subtitle: rec.Title,
 		padX:     rowPadX,
-		onClose:  close,
 		leading:  func() { trackerBadge(tk.Name, 34) },
 		trailing: func() {
-			ui.Show(func() bool { return rec.URL != "" }, func() {
-				open := sheetIconButton("remote", m.TrackingOpenIn(tk.Name), iconExternal, 13)
-				open.OnClick(act(func() {
-					if err := openMangaURL(rec.URL, c.OpenURL); err != nil {
-						mt.result.message = trackingProblem(err, nil)
-					}
-				}))
-			})
+			refresh := sheetButtonBase("track-refresh").Disabled(live(func() bool { return mt.running }))
+			headerGlyph(refresh, m.TrackingRefreshRecord(), func(hovered func() bool) {
+				trackSyncGlyph(mt, sh, trackFetch, iconRefresh, hovered)
+			}).OnClick(act(func() { a.startTrackSync(sh, trackFetch, func() { a.fetchTrack(d.m.id, rec.ID) }) }))
+			if rec.URL != "" {
+				sheetIconButton("remote", m.TrackingOpenIn(tk.Name), iconExternal, 13).OnClick(openRecord)
+			}
 		},
 	})
-	ui.ScrollView().Key("edit-body").Style(style.Shrink(1), style.MinHeight(0), trackBodyLane(14, 12)).Children(func() {
+	message := func() {
+		ui.Text(live(func() string { return mt.result.message.text(m) })).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Wrap(true),
+			style.NoShrink(true))
+	}
+	scrollEdgeAt(ui.ScrollView().Key("edit-body").Style(style.Shrink(1), style.MinHeight(0), trackBodyLane(14, 12)), sh.scrollState()).Children(func() {
 		ui.Column().Style(style.Gap(18), style.Padding(0, 0, 2, 0)).Children(func() {
 			if slices.Contains(v.conflicts, tk.ID) {
 				ui.Column().Key("conflict").Style(style.Margin(0, rowPadX)).Children(func() { problemLine(m.TrackingErrorConflict(), nil) })
 			}
-			trackProgressCard(&sh.progress, "progress", rec.LastChapterRead, rec.TotalChapters, rec.TotalChapters, accent, func(delta float64) {
+			trackProgress(&sh.progress, "progress", rec.LastChapterRead, rec.TotalChapters, rec.TotalChapters, accent, func(delta float64) {
 				n := math.Max(0, math.Floor(rec.LastChapterRead)+delta)
-				a.updateTrack(d.m.id, rec.ID, trackPatch{lastChapterRead: &n})
+				update(trackPatch{lastChapterRead: &n})
+			}, func() {
+				// Both directions act on the number above, and their outcome is told here.
+				syncButton := func(label string, kind trackCommandKind, icon *ui.SVG, do func()) {
+					hov := ui.NewSignal(false)
+					w := shapeText(label, style.Of(style.FontSize(fontBody), style.FontWeight(500)), 0).Width
+					b := kitButton(label, kitButtonOpts{
+						Variant: btnSecondary, Size: sizeSM,
+						Lead:       func() { trackSyncGlyph(mt, sh, kind, icon, hov.Get) },
+						DisabledFn: live(func() bool { return mt.running }),
+					}).Style(style.Grow(1), style.Justify(style.Center), style.MinWidth(w+12+14+14+6+1))
+					b.OnHover(hov.Set)
+					b.OnClick(act(func() { a.startTrackSync(sh, kind, do) }))
+				}
+				ui.Row().Style(style.Gap(space2), style.Wrap(true)).Children(func() {
+					syncButton(m.TrackingPull(), trackPull, iconPull, func() { a.pullTrackProgress(d.m.id) })
+					syncButton(m.TrackingPush(), trackPush, iconPush, func() { a.pushTrackProgress(d.m.id) })
+				})
+				ui.Show(live(func() bool { return sh.synced != 0 && mt.result.message != nil }), message)
 			}).Style(style.Margin(0, rowPadX)).Label(m.TrackingProgress() + " " + trackProgressCounter(m, rec))
 			ui.Show(func() bool { return len(tk.Statuses) > 0 }, func() {
 				trackField(m.TrackingStatus(), nil, func() {
@@ -265,19 +357,23 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 							return
 						}
 						value := tk.Statuses[idx].Value
-						a.updateTrack(d.m.id, rec.ID, trackPatch{status: &value})
+						update(trackPatch{status: &value})
 					})
 					choiceTabs("status", &sh.status, names...)
 				})
 			})
 			ui.Show(func() bool { return len(tk.Scores) > 0 }, func() {
-				a.trackScoreField(d, tk, rec, accent, onAccent)
+				a.trackScoreField(tk, rec, accent, onAccent, func(s string) { update(trackPatch{score: &s}) })
 			})
 			ui.Show(func() bool { return tk.SupportsReadingDates }, func() {
 				trackField(m.TrackingDates(), func() {
-					ui.Text(m.TrackingDatesEditOn(tk.Name)).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true), style.MinWidth(0))
+					if rec.URL == "" {
+						ui.Text(m.TrackingDatesEditOn(tk.Name)).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true), style.MinWidth(0))
+						return
+					}
+					textLink("dates-edit", m.TrackingDatesEditOn(tk.Name), openRecord)
 				}, func() {
-					trackDateSpan(rec.StartDate, rec.FinishDate)
+					trackDates(rec.StartDate, rec.FinishDate)
 				})
 			})
 			ui.Show(func() bool { return tk.SupportsPrivate }, func() {
@@ -288,61 +384,71 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 							return
 						}
 						want := on
-						a.updateTrack(d.m.id, rec.ID, trackPatch{private: &want})
+						update(trackPatch{private: &want})
 					})).Label(m.TrackingPrivate())
-				})
-			})
-			trackField(m.TrackingSync(), func() {
-				ui.Show(live(func() bool { return mt.running }), func() {
-					spinner().Style(style.Width(14), style.Height(14), style.Opacity(0.6))
-				})
-			}, func() {
-				syncButton := func(label string, icon *ui.SVG) ui.Element {
-					w := shapeText(label, style.Of(style.FontSize(fontBody), style.FontWeight(500)), 0).Width
-					return kitButton(label, kitButtonOpts{
-						Variant: btnGlass, Size: sizeSM, Icon: icon,
-						DisabledFn: live(func() bool { return mt.running }),
-					}).Style(style.Grow(1), style.MinWidth(w+12+14+14+6+1))
-				}
-				ui.Row().Style(style.Gap(space2), style.Wrap(true)).Children(func() {
-					syncButton(m.TrackingPull(), iconPull).OnClick(act(func() { a.pullTrackProgress(d.m.id) }))
-					syncButton(m.TrackingPush(), iconPush).OnClick(act(func() { a.pushTrackProgress(d.m.id) }))
-					syncButton(m.TrackingRefreshRecord(), iconRefresh).OnClick(act(func() { a.fetchTrack(d.m.id, rec.ID) }))
 				})
 			})
 		})
 	})
-	// Outside the scroll view, so a sync result shows wherever the editor is scrolled.
-	ui.Show(live(func() bool { return mt.result.message != nil }), func() {
-		ui.Text(live(func() string { return mt.result.message.text(m) })).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Wrap(true),
-			style.NoShrink(true), style.Margin(10, rowPadX, 0, rowPadX))
+	// Other commands report here, outside the scroll view, so their failures show wherever the page is scrolled.
+	ui.Show(live(func() bool { return sh.synced == 0 && mt.result.message != nil }), func() {
+		ui.Column().Style(style.Margin(10, rowPadX, 0, rowPadX), style.NoShrink(true)).Children(message)
 	})
+	// Changes are written as they are made, so the header's close button is the one way out.
 	sheetFooter(rowPadX, 18,
 		[]sheetAction{{
 			key:   "unbind",
 			label: m.TrackingUnbind(),
 			kind:  sheetActionDanger,
 			onClick: act(func() {
-				sh.open = false
+				sh.win.open = false
 				a.askUnbindTrack(d.m.id, rec.ID)
 			}),
-		}},
-		[]sheetAction{{
-			key:     "done",
-			label:   m.CommonDone(),
-			kind:    sheetActionPrimary,
-			onClick: close,
-		}},
+		}}, nil,
 	)
+}
+
+// startTrackSync runs a sync or refresh from a page and remembers it, if it was queued, to show its outcome there.
+func (a *app) startTrackSync(sh *trackSheet, kind trackCommandKind, do func()) {
+	do()
+	sh.synced = 0
+	if mt := a.mangaTracking(sh.mangaID); mt.running {
+		sh.synced = kind
+	}
+}
+
+// trackSyncGlyph is a sync button's icon: a spinner while its command runs, then a check if nothing went wrong.
+func trackSyncGlyph(mt *mangaTracking, sh *trackSheet, kind trackCommandKind, icon *ui.SVG, hovered func() bool) {
+	ui.Box().Style(style.Width(14), style.Height(14), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
+		ui.DynamicOn(live(func() int {
+			switch {
+			case sh.synced != kind:
+				return 0
+			case mt.running:
+				return 1
+			case mt.result.message == nil:
+				return 2
+			}
+			return 0
+		}), func(state int) {
+			switch state {
+			case 1:
+				spinner().Style(style.Width(14), style.Height(14))
+			case 2:
+				ui.Icon(iconCheck).Style(style.Width(14), style.Height(14))
+			default:
+				animIcon(icon, 14, iconAnimOpts{Hovered: hovered})
+			}
+		})
+	})
 }
 
 // trackScoreField uses a score scale for integer steps 0 through n. Show the current score, a Bangumi description for ten-point ratings, and Clear rating.
 // Other scales such as percentages keep the searchable dropdown.
-func (a *app) trackScoreField(d *detail, tk backend.Tracker, rec backend.Track, accent, onAccent style.Color) {
+func (a *app) trackScoreField(tk backend.Tracker, rec backend.Track, accent, onAccent style.Color, set func(string)) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	steps := trackScoreSteps(tk.Scores)
-	set := func(s string) { a.updateTrack(d.m.id, rec.ID, trackPatch{score: &s}) }
 	if steps == nil {
 		trackField(m.TrackingRating(), nil, func() {
 			var items []menuChoice
@@ -404,8 +510,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 		tk, _ = v.tracker(sh.trackerID)
 		title = locales.In(c.Locale()).TrackingSearchIn(tk.Name)
 	}
-	close := act(func() { sh.open = false })
-	sheetHeader(sheetHeaderSpec{title: title, padX: 8, onClose: close})
+	a.trackHeader(sh, sheetHeaderSpec{title: title, padX: 8})
 	ui.Show(func() bool { return bgmSearch }, func() {
 		ui.Text(locales.In(c.Locale()).TrackingBgmOnlyRatings()).Style(style.FontSize(fontBody), style.TextColor(panelMuted()), style.Margin(6, 8, 0, 8))
 	})
@@ -420,6 +525,10 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	row, in := kitTextInput(&sh.query, kitInputOpts{Icon: iconSearch, Label: locales.In(c.Locale()).TrackingSearchQuery()})
 	row.Style(style.Margin(12, 8, 8, 8))
 	in.OnSubmit(submit)
+	if sh.fresh {
+		sh.fresh = false
+		in.AutoFocus(ui.FocusOptions{PreventScroll: true})
+	}
 	results := func() (hits []trackHit, loading bool, msg string) {
 		if bgmSearch {
 			b := a.bangumiData()
@@ -450,7 +559,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 		return hits, st.loading, st.message.text(locales.In(c.Locale()))
 	}
 	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
-		ui.Column().Style(style.Gap(2)).Label(locales.In(c.Locale()).TrackingSearchResults()).Children(func() {
+		ui.Column().Style(style.Gap(2), style.MinHeight(trackResultsH)).Label(locales.In(c.Locale()).TrackingSearchResults()).Children(func() {
 			ui.DynamicOn(live(func() string { return fmt.Sprint(results()) }), func(string) {
 				hits, loading, msg := results()
 				switch {
@@ -513,12 +622,12 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 		ok = locales.In(c.Locale()).TrackingUseEntry()
 	}
 	accent, on := coverAccent(d.m, t)
-	sheetFooter(8, 16, nil, []sheetAction{
-		{
-			label:   locales.In(c.Locale()).CommonCancel(),
-			kind:    sheetActionSecondary,
-			onClick: close,
-		},
+	var footer []sheetAction
+	// Opened from another page, the back button already abandons the search.
+	if sh.from == nil {
+		footer = append(footer, sheetAction{label: locales.In(c.Locale()).CommonCancel(), kind: sheetActionSecondary, onClick: act(func() { sh.win.open = false })})
+	}
+	sheetFooter(8, 16, nil, append(footer, []sheetAction{
 		{
 			key:      "search-ok",
 			label:    ok,
@@ -530,7 +639,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 				return loading || sh.pick >= len(hits)
 			}),
 			onClick: act(func() {
-				sh.open = false
+				sh.win.open = false
 				if bgmSearch {
 					a.setBangumiMatch(d.m.id, a.bangumiData().items[sh.pick].ID)
 					return
@@ -543,7 +652,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 				a.bindTrack(d.m.id, sh.trackerID, st.items[sh.pick].RemoteID, []string{st.query}, priv)
 			}),
 		},
-	})
+	}...))
 }
 
 func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
@@ -553,11 +662,10 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 	m := locales.In(c.Locale())
 	s := v.subject
 	if s == nil {
-		sh.open = false
+		a.leaveTrackSheet(sh)
 		return
 	}
 	accent, onAccent := coverAccent(d.m, t)
-	close := act(func() { sh.open = false })
 	alt := ""
 	if s.NameCN != "" && s.Name != s.NameCN {
 		alt = s.Name
@@ -566,26 +674,20 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 	if s.Rating.Rank > 0 {
 		facts = append(facts, m.TrackingRank("#"+strconv.Itoa(s.Rating.Rank)))
 	}
-	sheetHeader(sheetHeaderSpec{
+	a.trackHeader(sh, sheetHeaderSpec{
 		title:    s.DisplayName(),
 		subtitle: alt,
 		padX:     rowPadX,
-		onClose:  close,
+		// Facts read as text: chips here looked like filters to press.
 		badge: func() {
-			ui.Row().Style(style.Gap(6), style.Wrap(true), style.Margin(4, 0, 0, 0)).Children(func() {
-				for _, f := range facts {
-					if f != "" {
-						kitBadge(f, toneNeutral)
-					}
-				}
-			})
+			ui.Text(joinNonEmpty(" · ", facts...)).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 		},
 		trailing: func() {
 			open := sheetIconButton("bgm-open", m.TrackingOpenBangumi(), iconExternal, 13)
 			open.OnClick(act(func() { c.OpenURL("https://bgm.tv/subject/" + strconv.FormatInt(s.ID, 10)) }))
 		},
 	})
-	ui.ScrollView().Key("bgm-body").Style(style.Shrink(1), style.MinHeight(0), trackBodyLane(16, 12)).Children(func() {
+	scrollEdgeAt(ui.ScrollView().Key("bgm-body").Style(style.Shrink(1), style.MinHeight(0), trackBodyLane(16, 12)), sh.scrollState()).Children(func() {
 		ui.Column().Style(style.Gap(20)).Children(func() {
 			card := ui.Row().Style(
 				style.Gap(16), style.Align(style.Center), style.Padding(14, 16), style.Margin(0, rowPadX),
@@ -643,7 +745,7 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 			{
 				label:   m.TrackingWrongTitle(),
 				kind:    sheetActionSecondary,
-				onClick: act(func() { sh.open = false; a.setBangumiMatch(d.m.id, 0) }),
+				onClick: act(func() { sh.win.open = false; a.setBangumiMatch(d.m.id, 0) }),
 			},
 			{
 				key:      "bgm-yes",
@@ -651,7 +753,7 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 				kind:     sheetActionPrimary,
 				accent:   accent,
 				onAccent: onAccent,
-				onClick:  act(func() { sh.open = false; a.bindBangumiTrack(d.m.id, v.bgm.ID) }),
+				onClick:  act(func() { sh.win.open = false; a.bindBangumiTrack(d.m.id, v.bgm.ID) }),
 			},
 		})
 	} else {
@@ -693,8 +795,8 @@ func (a *app) unbindSheet(d *detail, mt *mangaTracking) {
 		label: m.TrackingUnbindService(name),
 		width: 420,
 		header: sheetHeaderSpec{
-			title:      m.TrackingUnbindService(name),
-			closeLabel: m.CommonClose(),
+			title:     m.TrackingUnbindService(name),
+			hideClose: true, // Cancel, Escape and a press outside already abandon it.
 		},
 		onClose: cancel,
 		body: func() {
@@ -713,7 +815,7 @@ func (a *app) unbindSheet(d *detail, mt *mangaTracking) {
 			})
 		},
 		footer: []sheetAction{
-			{label: m.CommonCancel(), kind: sheetActionSecondary, onClick: cancel},
+			{label: m.CommonCancel(), kind: sheetActionSecondary, autoFocus: true, onClick: cancel},
 			{key: "unbind-ok", labelFn: ok, kind: sheetActionDanger, onClick: act(func() { a.confirmUnbindTrack(d.m.id, mt.confirmation) })},
 		},
 	})

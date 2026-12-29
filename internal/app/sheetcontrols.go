@@ -13,6 +13,10 @@ const sheetIconSide = 30
 
 // sheetIconButton is a title bar button with no fill until hovered.
 func sheetIconButton(key, label string, icon *ui.SVG, iconSize float32) ui.Element {
+	return headerIcon(sheetButtonBase(key), label, icon, iconSize)
+}
+
+func sheetButtonBase(key string) ui.Element {
 	tk := kitTokens()
 	b := ui.ButtonBase().Style(style.Width(sheetIconSide), style.Height(sheetIconSide), style.Radius(sheetIconSide/2),
 		style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
@@ -27,7 +31,7 @@ func sheetIconButton(key, label string, icon *ui.SVG, iconSize float32) ui.Eleme
 	if tk.HighContrast {
 		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
 	}
-	return headerIcon(b, label, icon, iconSize)
+	return b
 }
 
 func sheetCloseButton(key, label string, close func()) ui.Element {
@@ -40,6 +44,13 @@ func sheetBackButton(key, label string, back func()) ui.Element {
 
 // headerIcon names an icon-only button and gives it a tooltip for the pointer alone.
 func headerIcon(b ui.Element, label string, icon *ui.SVG, iconSize float32) ui.Element {
+	return headerGlyph(b, label, func(hovered func() bool) {
+		animIcon(icon, iconSize, iconAnimOpts{Hovered: hovered})
+	})
+}
+
+// headerGlyph is headerIcon for a button that draws its own glyph.
+func headerGlyph(b ui.Element, label string, glyph func(hovered func() bool)) ui.Element {
 	hovered := ui.NewSignal(false)
 	b.Label(label)
 	// A keyboard-focus tooltip on an auto-focused header button would take the first Escape press.
@@ -51,19 +62,23 @@ func headerIcon(b ui.Element, label string, icon *ui.SVG, iconSize float32) ui.E
 		return ""
 	})
 	b.OnHover(hovered.Set)
-	b.Children(func() {
-		animIcon(icon, iconSize, iconAnimOpts{Hovered: hovered.Get})
-	})
+	b.Children(func() { glyph(hovered.Get) })
 	return b
 }
 
-// scrollEdge draws a hairline along the top of a sheet body once it has scrolled under the title bar.
-func scrollEdge(view ui.Element) ui.Element {
-	st := ui.NewScrollState()
+// scrollEdge draws a hairline along the top of a sheet body once it has scrolled under the title bar,
+// and along the bottom while more lies below, above the fixed footer.
+func scrollEdge(view ui.Element) ui.Element { return scrollEdgeAt(view, ui.NewScrollState()) }
+
+// scrollEdgeAt is scrollEdge for a body that keeps its place in st.
+func scrollEdgeAt(view ui.Element, st *ui.ScrollState) ui.Element {
 	line := kitTokens().Border
 	return view.TrackScroll(st).DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if st.Y() > 0.5 {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, line, 0)
+		}
+		if st.MaxY()-st.Y() > 0.5 {
+			p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, line, 0)
 		}
 	})
 }
