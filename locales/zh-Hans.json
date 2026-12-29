@@ -2648,7 +2648,6 @@
   "settingsAutoDownloadGroup": "自动下载",
   "settingsBackTo": "返回「{tab}」",
   "settingsConfigSaveFailed": "设置无法保存到本机：{detail}",
-  "settingsAboutLicensesCloseAria": "关闭开源许可",
   "settingsAboutLicensesTitle": "开源许可",
   "settingsAboutUpdateAvailable": "有新版本 {version}，到发布页下载安装包",
   "settingsAboutUpdateCheck": "应用更新",
@@ -3956,6 +3955,8 @@
   "labIconNameChevronsUpDown": "上下折角",
   "labIconNameCircle": "圆形",
   "labIconNameCircleCheck": "完成",
+  "labIconNameCircleAlert": "警告",
+  "labIconNameInfo": "信息",
   "labIconNameClockCheck": "准时",
   "labIconNameClockPlus": "添加时间",
   "labIconNameCompass": "指南针",
@@ -4522,7 +4523,8 @@
   "settingsActionRestartUpdate": "重启并更新",
   "settingsUpdateAutoCheck": "自动检查新版本",
   "settingsUpdateAutoCheckHint": "有新版本时提醒，阅读时不打扰",
-  "updateFound": "有新的 Dev 版本，可在设置 › 关于中获取",
+  "updateFound": "有新的 Dev 版本",
+  "updateShow": "查看",
   "@updateRolledBack": {
     "placeholders": {
       "version": {

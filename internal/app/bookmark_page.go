@@ -791,7 +791,7 @@ func (a *app) removeBookmark(it BookmarkGalleryItem) {
 		case len(res.Busy) > 0:
 			a.fail(m.DetailBookmarkSyncing())
 		default:
-			a.say(m.GalleryRemoved(it.Page + 1))
+			a.done(m.GalleryRemoved(it.Page + 1))
 		}
 	})
 }

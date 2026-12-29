@@ -1075,7 +1075,7 @@ func (a *app) downloadBulkItem(label, confirm string, cmd downloadCommand) menuI
 	return menuItem{label: label, icon: iconTrash, danger: true, do: func() {
 		if !a.downloadArmed(cmd) {
 			a.downloadArm = downloadArm{cmd: cmd, until: a.now.Add(removeArm)}
-			a.sayFor(a.messages().DownloadsConfirmAgain(confirm), removeArm)
+			a.sayArm(a.messages().DownloadsConfirmAgain(confirm), toastDelete)
 			return
 		}
 		if armedJustNow(a.now, a.downloadArm.until) {

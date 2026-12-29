@@ -22,26 +22,23 @@ func modalBackTriggers() []modalBackTrigger {
 }
 
 func TestModalBackNavigation(t *testing.T) {
-	t.Run("openDialog_SettingsLicenses", func(t *testing.T) {
+	t.Run("settingsPage_Licenses", func(t *testing.T) {
 		h := libraryUIHarness(t)
 		h.click(zh.NavSettings())
 		h.until("settings", func() bool { return h.a.section == sectionSettings })
 		h.click(zh.SettingsTabAbout())
 		h.until("about tab", func() bool { return h.a.settingsTab == "about" && h.tt.HasText(zh.SettingsAboutLicensesTitle()) })
 
-		for _, tr := range modalBackTriggers() {
+		for _, tr := range []modalBackTrigger{{name: "KeyBack", key: ui.KeyBack}, {name: "BackShortcut", mods: backMods, key: backKey}} {
 			h.click(zh.SettingsAboutLicensesTitle())
-			h.until("licenses open", func() bool { return h.a.licensesOpen && h.tt.HasText(zh.SettingsAboutLicensesTitle()) })
+			h.until("licenses open", func() bool { return h.a.settingsPage == pageLicenses })
 
 			h.tt.Key(tr.mods, tr.key)
 			h.tt.Frame()
 			h.tt.Frame()
 
-			if h.a.licensesOpen {
-				t.Fatalf("%s did not close openDialog licenses sheet", tr.name)
-			}
-			if h.a.section != sectionSettings || h.a.settingsTab != "about" {
-				t.Fatalf("%s left settings about page: section=%v tab=%q", tr.name, h.a.section, h.a.settingsTab)
+			if h.a.settingsPage != "" || h.a.section != sectionSettings || h.a.settingsTab != "about" {
+				t.Fatalf("%s did not return to the about tab: page=%q section=%v tab=%q", tr.name, h.a.settingsPage, h.a.section, h.a.settingsTab)
 			}
 		}
 	})

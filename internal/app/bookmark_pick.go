@@ -209,7 +209,7 @@ func (a *app) removePickedBookmarks(h *history) {
 		}
 		if p.done = p.total - len(p.on); len(p.on) == 0 {
 			h.marks.pick = nil
-			a.say(m.GalleryRemovedPages(p.total))
+			a.done(m.GalleryRemovedPages(p.total))
 			return
 		}
 		p.stage = pickRemoved

@@ -167,16 +167,6 @@ func TestSourcePreferencesReachTheLastSettingInTheSmallestWindow(t *testing.T) {
 	}
 }
 
-func TestLicensesFitTheSmallestWindow(t *testing.T) {
-	h, _ := serverSettingsHarness(t)
-	h.tt.Resize(minFitW, minFitH)
-	act(func() { h.a.licensesOpen = true })()
-	openSettingsTab(h, "about")
-	h.until("licenses", func() bool { _, ok := h.tt.AccessByRole(ui.RoleDialog, zh.SettingsAboutLicensesTitle()); return ok })
-	h.tt.Advance(time.Second)
-	assertDialogContains(t, h, zh.SettingsAboutLicensesTitle())
-}
-
 // A sync result must show as soon as it arrives, not below the editor's fold.
 func TestTrackSyncResultStaysVisible(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")

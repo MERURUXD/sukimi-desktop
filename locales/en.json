@@ -1679,7 +1679,6 @@
   "settingsAutoDownloadGroup": "Automatic downloads",
   "settingsBackTo": "Back to {tab}",
   "settingsConfigSaveFailed": "Couldn't save settings on this computer: {detail}",
-  "settingsAboutLicensesCloseAria": "Close open-source licenses",
   "settingsAboutLicensesTitle": "Open-source licenses",
   "settingsAboutUpdateAvailable": "Version {version} is available. Download the installer from the release page.",
   "settingsAboutUpdateCheck": "App updates",
@@ -2987,6 +2986,8 @@
   "labIconNameChevronsUpDown": "Up & Down",
   "labIconNameCircle": "Circle",
   "labIconNameCircleCheck": "Circle Check",
+  "labIconNameCircleAlert": "Circle Alert",
+  "labIconNameInfo": "Info",
   "labIconNameClockCheck": "Clock Check",
   "labIconNameClockPlus": "Add Time",
   "labIconNameCompass": "Compass",
@@ -3348,7 +3349,8 @@
   "settingsActionRestartUpdate": "Restart to update",
   "settingsUpdateAutoCheck": "Check for new versions automatically",
   "settingsUpdateAutoCheckHint": "Get a reminder when a new version is out, never while reading",
-  "updateFound": "A new Dev build is available. Get it in Settings › About.",
+  "updateFound": "A new Dev build is available",
+  "updateShow": "View",
   "@updateRolledBack": {
     "placeholders": {
       "version": {

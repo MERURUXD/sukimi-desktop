@@ -509,7 +509,7 @@ func (a *app) formStage(content func()) {
 			})
 		})
 		if a.hasLanguagePicker() {
-			ui.Row().Key("form-language").Style(style.Position(style.Absolute), style.Right(16), style.Bottom(8)).Children(a.formLanguagePicker)
+			ui.Row().Key("form-language").Style(style.Position(style.Absolute), style.Right(16), style.Bottom(8)).Children(func() { a.formLanguagePicker(style.AnchorBottomEnd) })
 		}
 		a.windowChrome()
 	})
@@ -558,8 +558,9 @@ func formRise(delay time.Duration, body func()) {
 	).Children(body)
 }
 
-// formLanguagePicker is muted text at the lower right. It gains a background on hover and opens its menu upward.
-func (a *app) formLanguagePicker() {
+// formLanguagePicker is muted text that gains a background on hover, for the language beside a page's real actions.
+// at is where its menu opens.
+func (a *app) formLanguagePicker(at style.Anchor) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
@@ -575,7 +576,11 @@ func (a *app) formLanguagePicker() {
 	row := func(ink func() style.Color) {
 		ui.Icon(iconGlobe).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(ink))
 		ui.Text(shown).Style(style.FontSize(fontSmall), style.SingleLine(true), style.TextColor(ink))
-		ui.Icon(iconChevronDown).Style(style.Width(10), style.Height(10), style.NoShrink(true), style.Rotate(180), style.TextColor(ink))
+		turn := float32(0)
+		if at == style.AnchorBottomEnd {
+			turn = 180 // The menu opens upward.
+		}
+		ui.Icon(iconChevronDown).Style(style.Width(10), style.Height(10), style.NoShrink(true), style.Rotate(turn), style.TextColor(ink))
 	}
 	b := ui.ButtonBase().Key("display-language").Label(m.SettingsPickerAria(label, shown)).Style(
 		style.Height(28), style.Padding(0, 9, 0, 8), style.Radius(14), style.Gap(5),
@@ -594,7 +599,7 @@ func (a *app) formLanguagePicker() {
 			row(func() style.Color { return style.Palette.Text })
 		})
 	}
-	a.choiceMenu("display-language", b, style.AnchorBottomEnd, label, popSource{hovered: &hovBool, glyph: glyph}, items)
+	a.choiceMenu("display-language", b, at, label, popSource{hovered: &hovBool, glyph: glyph}, items)
 }
 
 func (a *app) formInput(label, hint string, input func() ui.Element) {

@@ -160,7 +160,7 @@ func (a *app) askRemoveLibrary(ids []int) {
 		}) {
 			message = a.messages().LibraryRemoveWorkConfirmation()
 		}
-		a.sayFor(message, removeArm)
+		a.sayArm(message, toastDelete)
 		return
 	}
 	if armedJustNow(a.now, a.removeUntil) {

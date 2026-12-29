@@ -172,7 +172,7 @@ func (a *app) trackerLoginDone(l *trackerLogin, err error, failed catalogError) 
 	case err == nil:
 		a.closeTrackerLogin()
 		a.loadTrackers()
-		a.say(a.messages().TrackingLoginDone(l.name))
+		a.done(a.messages().TrackingLoginDone(l.name))
 	case errors.Is(err, context.Canceled):
 	case errors.Is(err, context.DeadlineExceeded):
 		l.problem = locales.Messages.TrackingLoginTimedOut

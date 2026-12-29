@@ -408,7 +408,7 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 			if err != nil {
 				a.fail(m.WorkUndoFailed(workWriteError(err)(m)))
 			} else {
-				a.say(m.WorkUndone())
+				a.done(m.WorkUndone())
 			}
 			a.reloadPersonalMembership()
 			a.loadLibrary()
