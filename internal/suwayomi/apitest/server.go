@@ -74,8 +74,8 @@ type Server struct {
 	ops        map[string]int
 	imgCount   int
 
-	// Hidden simulates history-removal metadata: chapter ID to read timestamp in seconds at removal, scoped to UserID.
-	Hidden map[int]int64
+	// hiddenHistory simulates history-removal metadata: chapter ID to read timestamp in seconds at removal, scoped to UserID.
+	hiddenHistory map[int]int64
 	// NoUser makes the account query return no signed-in account (ID -1).
 	NoUser bool
 	// Nonempty UserError fails the account query, for example to simulate an older server without user.

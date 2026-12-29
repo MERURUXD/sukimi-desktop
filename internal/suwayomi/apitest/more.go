@@ -50,7 +50,7 @@ func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 			c, at := h[i].c, h[i].at
 			m := f.manga(c.ID / 1000)
 			meta := ""
-			if v, ok := f.Hidden[c.ID]; ok {
+			if v, ok := f.hiddenHistory[c.ID]; ok {
 				meta = fmt.Sprintf(`{"key":%q,"value":"%d"}`, HiddenKey, v)
 			}
 			out = append(out, fmt.Sprintf(`{"id":%d,"name":%q,"pageCount":%d,"user":{"isRead":%t,"lastPageRead":%d,"lastReadAt":"%d"},`+
@@ -126,7 +126,7 @@ func (f *Server) recentReads() string {
 		c, id := r.c, r.c.ID/1000
 		m := f.manga(id)
 		meta := ""
-		if v, ok := f.Hidden[c.ID]; ok {
+		if v, ok := f.hiddenHistory[c.ID]; ok {
 			meta = fmt.Sprintf(`{"key":%q,"value":"%d"}`, HiddenKey, v)
 		}
 		unread, unreadCount := `null`, 0
@@ -156,7 +156,7 @@ func (f *Server) readStats(vars map[string]any) string {
 	var out []string
 	for _, r := range h[min(offset, len(h)):min(offset+first, len(h))] {
 		meta := ""
-		if v, ok := f.Hidden[r.c.ID]; ok {
+		if v, ok := f.hiddenHistory[r.c.ID]; ok {
 			meta = fmt.Sprintf(`{"key":%q,"value":"%d"}`, HiddenKey, v)
 		}
 		out = append(out, fmt.Sprintf(`{"mangaId":%d,"user":{"isRead":%t,"lastReadAt":"%d"},"meta":[%s]}`, r.c.ID/1000, r.c.Read, r.at, meta))

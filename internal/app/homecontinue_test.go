@@ -167,12 +167,7 @@ func TestContinueShots(t *testing.T) {
 		save(h, mode+"-half-1100")
 	}
 	h := homeHarness(t)
-	h.fake.Hidden = map[int]int64{}
-	for m := 1; m <= 3; m++ {
-		for k := 1; k <= 2; k++ {
-			h.fake.Hidden[apitest.ChapterID(m, k)] = time.Now().Add(24 * time.Hour).Unix()
-		}
-	}
+	h.hideHomeHistory(time.Now().Add(24 * time.Hour))
 	h.tt.Resize(float32(1100), float32(900))
 	h.connect()
 	h.until("Home", h.homeLoaded)

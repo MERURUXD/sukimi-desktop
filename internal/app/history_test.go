@@ -81,13 +81,13 @@ func TestHistorySearchEmptyKeepsClearAction(t *testing.T) {
 func TestHistoryRespectsWebHidden(t *testing.T) {
 	far := int64(4_000_000_000)
 	h := historyHarness(t, func(f *apitest.Server) {
-		f.Hidden = map[int]int64{apitest.ChapterID(2, 1): far, apitest.ChapterID(2, 2): far}
+		f.SetHiddenHistory(map[int]int64{apitest.ChapterID(2, 1): far, apitest.ChapterID(2, 2): far})
 	})
 	if got := historyShown(h); !slices.Equal(got, []string{"m1:1002", "m3:3001"}) {
 		t.Errorf("Removed entries are still visible: %q", got)
 	}
 	h = historyHarness(t, func(f *apitest.Server) {
-		f.Hidden = map[int]int64{apitest.ChapterID(2, 2): far}
+		f.SetHiddenHistory(map[int]int64{apitest.ChapterID(2, 2): far})
 		f.NoUser = true
 	})
 	if got := historyShown(h); len(got) != 3 {
