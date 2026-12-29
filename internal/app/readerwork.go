@@ -476,11 +476,32 @@ func (a *app) restoreAllPrefs() {
 		return
 	}
 	touched := slices.Collect(maps.Keys(rec.Set))
+	a.prefsUndoRec, a.prefsUndo = rec, rec.Set
 	rec.Set = nil
 	a.prefsConfirm, a.prefsDone = false, prefsRestored
 	a.savePrefs()
 	a.syncReaderPrefs()
 	a.pushPrefs(touched...)
+}
+
+// canUndoRestore reports whether the last "reset all" was for the work on screen and can still be taken back.
+func (a *app) canUndoRestore() bool {
+	return a.prefsDone == prefsRestored && a.prefsUndoRec != nil && a.readerRecord(false) == a.prefsUndoRec
+}
+
+// undoRestorePrefs gives the work back the overrides the last "reset all" dropped.
+func (a *app) undoRestorePrefs() {
+	if !a.canUndoRestore() {
+		return
+	}
+	rec, names := a.prefsUndoRec, slices.Collect(maps.Keys(a.prefsUndo))
+	for n, v := range a.prefsUndo {
+		rec.Put(n, v)
+	}
+	a.prefsDone, a.prefsUndoRec, a.prefsUndo = "", nil, nil
+	a.savePrefs()
+	a.syncReaderPrefs()
+	a.pushPrefs(names...)
 }
 
 // applyPrefsGlobally makes this work's overrides the global defaults. The
