@@ -83,5 +83,5 @@ func (s *Session) ServerBackupFailure(ctx context.Context) (*backend.BackupFailu
 }
 
 func (s *Session) RepairExtension(ctx context.Context, id string) error {
-	return s.ChangeExtension(ctx, id, backend.UpdateExtension)
+	return s.ChangeExtension(ctx, backend.Extension{ID: id}, backend.UpdateExtension)
 }

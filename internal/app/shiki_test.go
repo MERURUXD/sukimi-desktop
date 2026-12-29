@@ -1288,7 +1288,7 @@ func TestShikiRepositoryKeyChange(t *testing.T) {
 		if h.a.browse == nil || !h.a.browse.extState.loaded || len(h.a.browse.exts) != 1 || h.a.extensionLocked() {
 			return false
 		}
-		act(func() { h.a.changeExtension("fiction.star", extensionInstall) })()
+		act(func() { h.a.changeExtension(h.a.browse.exts[0], extensionInstall) })()
 		return true
 	})
 	h.until("install failure mentioning the key change", func() bool {

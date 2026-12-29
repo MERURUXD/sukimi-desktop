@@ -53,7 +53,7 @@ func TestBrowseSnapShownUntilFreshArrives(t *testing.T) {
 	before := h.fake.Requests("ChangeExtension") + h.fake.Requests("UpgradeExtensions")
 	for _, e := range b.exts {
 		if e.installed {
-			h.a.changeExtension(e.pkg, extensionUninstall)
+			h.a.changeExtension(e, extensionUninstall)
 		}
 	}
 	h.a.upgradeExtensions()
@@ -83,7 +83,7 @@ func TestBrowseSnapLockedWhenRefreshFails(t *testing.T) {
 	before := h.fake.Requests("ChangeExtension")
 	for _, e := range b.exts {
 		if e.installed {
-			h.a.changeExtension(e.pkg, extensionUninstall)
+			h.a.changeExtension(e, extensionUninstall)
 			break
 		}
 	}

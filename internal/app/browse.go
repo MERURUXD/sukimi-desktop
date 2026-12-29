@@ -23,6 +23,7 @@ type source struct {
 func (s source) local() bool { return s.id == "0" || s.managed }
 
 type extension struct {
+	origin                         backend.ExtensionOrigin
 	pkg, name, lang, version, icon string // pkg is the server's extension ID.
 	installed, update              bool
 	rating                         backend.ContentRating
@@ -724,11 +725,11 @@ func (a *app) extRow(m locales.Messages, e *extension) {
 					ui.Text(m.BrowseActionUpdate()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
 				})
 			solidFace(b, style.Palette.Accent, 16)
-			b.OnClick(act(func() { a.changeExtension(e.pkg, extensionUpdate) }))
+			b.OnClick(act(func() { a.changeExtension(*e, extensionUpdate) }))
 			ui.Show(show, func() {
 				onPageRowHover(func() {
 					softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(live(a.extensionLocked)).
-						OnClick(act(func() { a.changeExtension(e.pkg, extensionUninstall) }))
+						OnClick(act(func() { a.changeExtension(*e, extensionUninstall) }))
 				})
 			})
 		case e.installed:
@@ -738,14 +739,14 @@ func (a *app) extRow(m locales.Messages, e *extension) {
 			ui.Show(show, func() {
 				onPageRowHover(func() {
 					softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(live(a.extensionLocked)).
-						OnClick(act(func() { a.changeExtension(e.pkg, extensionUninstall) }))
+						OnClick(act(func() { a.changeExtension(*e, extensionUninstall) }))
 				})
 			})
 		default:
 			onPage(func() {
 				b := softButton(m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(live(a.extensionLocked))
 				onPageRow(b, t, show)
-				b.OnClick(act(func() { a.changeExtension(e.pkg, extensionInstall) }))
+				b.OnClick(act(func() { a.changeExtension(*e, extensionInstall) }))
 			})
 		}
 	})

@@ -185,7 +185,7 @@ func TestExtensionUninstallAllowsRemovedRecordPayload(t *testing.T) {
 		_, _ = io.WriteString(w, `{"data":{"updateExtension":{"extension":null}}}`)
 		return true
 	})
-	h.a.changeExtension("fake.zhulin", extensionUninstall)
+	h.a.changeExtension(extensionFind(t, h.a.browse, "fake.zhulin"), extensionUninstall)
 	extensionDone(h)
 	if h.a.browse.actionStatus.text(zh) != zh.BrowseExtensionDone(string(extensionUninstall)) || extensionFind(t, h.a.browse, "fake.zhulin").installed {
 		t.Fatalf("Empty extension record after uninstall was treated as failure: %q", h.a.browse.actionStatus.text(zh))
@@ -205,14 +205,14 @@ func TestExtensionBusyRejectsDuplicate(t *testing.T) {
 		return false
 	})
 	defer finish()
-	h.a.changeExtension("fake.qingkong", extensionUpdate)
+	h.a.changeExtension(extensionFind(t, h.a.browse, "fake.qingkong"), extensionUpdate)
 	select {
 	case <-started:
 	case <-time.After(3 * time.Second):
 		t.Fatal("Extension request was not sent")
 	}
-	h.a.changeExtension("fake.qingkong", extensionUpdate)
-	h.a.changeExtension("fake.xingsha", extensionInstall)
+	h.a.changeExtension(extensionFind(t, h.a.browse, "fake.qingkong"), extensionUpdate)
+	h.a.changeExtension(extensionFind(t, h.a.browse, "fake.xingsha"), extensionInstall)
 	h.a.upgradeExtensions()
 	if h.a.browse.extAction != extensionUpdate {
 		t.Fatal("Busy state was lost")
@@ -268,7 +268,7 @@ func TestExtensionNullPayloadAndRefreshFailure(t *testing.T) {
 				}
 				return false
 			})
-			h.a.changeExtension("fake.qingkong", extensionUpdate)
+			h.a.changeExtension(extensionFind(t, h.a.browse, "fake.qingkong"), extensionUpdate)
 			extensionDone(h)
 			if text := h.a.browse.actionStatus.text(zh); strings.Contains(text, zh.BrowseExtensionDone(string(extensionUpdate))) && !strings.Contains(text, "未完成") || text == "" {
 				t.Fatalf("Error was displayed as success: %q", text)
@@ -282,7 +282,7 @@ func TestExtensionSessionChangeDropsResult(t *testing.T) {
 	h.a.conn = suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil)
 	h.a.browse = &browse{exts: []extension{{pkg: "fake.qingkong", installed: true, update: true}}}
 	old := h.a.browse
-	h.a.changeExtension("fake.qingkong", extensionUpdate)
+	h.a.changeExtension(extensionFind(t, h.a.browse, "fake.qingkong"), extensionUpdate)
 	select {
 	case <-h.wake:
 	case <-time.After(3 * time.Second):
@@ -305,5 +305,20 @@ func TestExtensionSessionChangeDropsResult(t *testing.T) {
 	h.drain("old callback processed", func() bool { return true })
 	if h.a.browse.actionStatus.text(zh) != "新会话" || len(h.a.browse.exts) != 0 || old.extAction == "" {
 		t.Fatal("Result from the old session was not discarded")
+	}
+}
+
+func TestExtensionInstallRejectsReplacedRow(t *testing.T) {
+	h := extensionHarness(t)
+	row := backend.Extension{ID: "fake.xingsha", Version: "1", Origin: backend.ExtensionOrigin{RepoID: 1, URL: "https://a.invalid", PublicKey: "a"}}
+	selected := extensionsOf([]backend.Extension{row})[0]
+	if selected.origin != row.Origin {
+		t.Fatal("displayed row lost its repository")
+	}
+	row.Origin.RepoID = 2
+	h.a.browse.exts = extensionsOf([]backend.Extension{row})
+	h.a.changeExtension(selected, extensionInstall)
+	if h.a.browse.extAction != "" || h.fake.Requests("ChangeExtension") != 0 {
+		t.Fatal("old row installed a replacement from another repository")
 	}
 }

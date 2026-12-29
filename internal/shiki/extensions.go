@@ -88,6 +88,7 @@ func (s *Session) Extensions(ctx context.Context) ([]backend.Extension, error) {
 	for _, p := range plugins {
 		seen[p.ID] = true
 		e := extensionOf(p.ID, p.Version, p.IconURL, p.Sources)
+		e.Origin.RepoID = p.RepoID
 		e.Installed, e.Update = true, p.Latest != "" && p.Latest != p.Version
 		out = append(out, e)
 	}
@@ -97,7 +98,9 @@ func (s *Session) Extensions(ctx context.Context) ([]backend.Extension, error) {
 				continue
 			}
 			seen[p.ID] = true
-			out = append(out, extensionOf(p.ID, p.Version, p.IconURL, p.Sources))
+			e := extensionOf(p.ID, p.Version, p.IconURL, p.Sources)
+			e.Origin = extensionOrigin(r)
+			out = append(out, e)
 		}
 	}
 	return out, nil
@@ -126,10 +129,14 @@ func extensionOf(id, version, icon string, sources []api.PluginSource) backend.E
 	return e
 }
 
-// errNoRepoListsPlugin means no repository lists the requested plugin, possibly after removing or refreshing a repository. The UI treats it as not found.
-var errNoRepoListsPlugin = &backend.ServerError{Kind: backend.ErrNotFound, Err: errors.New("no repository lists this plugin")}
+func extensionOrigin(r api.Repo) backend.ExtensionOrigin {
+	return backend.ExtensionOrigin{RepoID: r.ID, URL: r.URL, PublicKey: r.PublicKey}
+}
 
-func (s *Session) ChangeExtension(ctx context.Context, id string, action backend.ExtensionAction) error {
+var errExtensionChanged = &backend.ServerError{Kind: backend.ErrRejected, Err: errors.New("extension target changed")}
+
+func (s *Session) ChangeExtension(ctx context.Context, target backend.Extension, action backend.ExtensionAction) error {
+	id := target.ID
 	return do(ctx, s, func(c *client.Client) error {
 		switch action {
 		case backend.InstallExtension:
@@ -137,13 +144,27 @@ func (s *Session) ChangeExtension(ctx context.Context, id string, action backend
 			if err != nil {
 				return err
 			}
-			for _, r := range repos {
-				if slices.ContainsFunc(r.Plugins, func(p api.RepoPlugin) bool { return p.ID == id }) {
-					_, err := c.InstallPlugin(ctx, r.ID, id)
-					return err
-				}
+			// The server refreshes the index during installation. It accepts a repository ID,
+			// but no expected key or version, so this preflight cannot make the write conditional.
+			if target.Origin.RepoID <= 0 || target.Installed || !slices.ContainsFunc(repos, func(r api.Repo) bool {
+				return extensionOrigin(r) == target.Origin && slices.ContainsFunc(r.Plugins, func(p api.RepoPlugin) bool {
+					return p.ID == id && p.Version == target.Version && p.Installed == ""
+				})
+			}) {
+				return errExtensionChanged
 			}
-			return errNoRepoListsPlugin
+			plugins, err := c.Plugins(ctx)
+			if err != nil {
+				return err
+			}
+			if slices.ContainsFunc(plugins, func(p api.Plugin) bool { return p.ID == id }) {
+				return errExtensionChanged
+			}
+			result, err := c.InstallPlugin(ctx, target.Origin.RepoID, id)
+			if err == nil && (result.Plugin.ID != id || result.Plugin.RepoID != target.Origin.RepoID || result.Plugin.Version != target.Version) {
+				return backend.ErrIncomplete
+			}
+			return err
 		case backend.UpdateExtension:
 			_, err := c.UpdatePlugin(ctx, id)
 			return err
@@ -157,7 +178,7 @@ func (s *Session) ChangeExtension(ctx context.Context, id string, action backend
 // UpdateExtensions stops at the first failed update without rolling back successful updates.
 func (s *Session) UpdateExtensions(ctx context.Context, ids []string) error {
 	for _, id := range ids {
-		if err := s.ChangeExtension(ctx, id, backend.UpdateExtension); err != nil {
+		if err := s.ChangeExtension(ctx, backend.Extension{ID: id}, backend.UpdateExtension); err != nil {
 			return err
 		}
 	}
