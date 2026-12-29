@@ -1,11 +1,14 @@
 package app
 
 import (
+	"context"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -313,8 +316,20 @@ func TestGlobalSearchKeepsFocusAcrossUnrelatedUpdates(t *testing.T) {
 	if !h.tt.Focused(label) {
 		t.Fatalf("%s lost focus after an unrelated update", label)
 	}
+	var requests atomic.Int32
+	conn := h.a.conn
+	h.a.conn = &pinBrowseFuncConn{Conn: conn, browse: func(ctx context.Context, q backend.BrowseQuery) (backend.Page[backend.Manga], error) {
+		requests.Add(1)
+		if q.Listing != backend.Search || q.Query != "作品" {
+			t.Errorf("unexpected listing %v, query %q", q.Listing, q.Query)
+		}
+		return conn.Browse(ctx, q)
+	}}
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("open the source page", func() bool { return h.a.section == sectionBrowse })
+	h.until("open the source page", func() bool { return h.a.section == sectionBrowse && h.a.browse.open != nil && !h.a.browse.open.loading })
+	if requests.Load() != 1 {
+		t.Fatalf("View All issued %d requests", requests.Load())
+	}
 }
 
 // If search starts from Library before sources arrive, add language filter options when they do without reopening Search.

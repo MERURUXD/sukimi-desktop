@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -336,5 +337,19 @@ func TestSourcePageEnglishChrome(t *testing.T) {
 		if !h.tt.HasText(want) {
 			t.Errorf("The English source page is missing %q; UI text: %q", want, h.tt.Texts())
 		}
+	}
+}
+
+func TestCanceledSourceDropsQueuedResponse(t *testing.T) {
+	conn := &pinBrowseFuncConn{browse: func(context.Context, backend.BrowseQuery) (backend.Page[backend.Manga], error) {
+		return backend.Page[backend.Manga]{Items: []backend.Manga{{ID: 123, Title: "虚构作品"}}}, nil
+	}}
+	a, drain := newQueuedPinTestApp(t, conn)
+	p := &sourcePage{src: source{id: "1"}}
+	a.loadSourcePage(p, true)
+	p.cancelRequest()
+	drain(1)
+	if p.loading || p.page != 0 || len(p.items) != 0 || p.err != nil {
+		t.Fatal("canceled source accepted a late result")
 	}
 }
