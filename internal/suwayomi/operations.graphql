@@ -315,6 +315,7 @@ query History($first: Int!, $offset: Int!) {
 # 当前账号。没有登录的服务端上可能查不到，查不到时历史不藏任何记录（和网页版一样）。
 query CurrentUser {
   user {
+    # @genqlient(pointer: true)
     id
   }
 }
