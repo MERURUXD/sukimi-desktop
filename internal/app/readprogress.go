@@ -743,7 +743,7 @@ func (a *app) markChapterIDsWithSame(ids, same []int, read bool, failed func(err
 		needWork := len(writeSame) > 0
 		if !needWork {
 			for _, id := range same {
-				if pending[id] || replays.pending(id) {
+				if pending[id] || replays.pending(id) || store != nil && store.MangaOf(id) != 0 {
 					needWork = true
 					break
 				}
@@ -784,22 +784,15 @@ func (a *app) markChapterIDsWithSame(ids, same []int, read bool, failed func(err
 				unread, err = s.MarkChapters(ctx, writeIDs, read)
 			}
 			if store != nil {
-				switch {
-				case err == nil:
-					drop := writeIDs
-					if !read && len(sameOnly) > 0 {
-						drop = append(slices.Clone(writeIDs), sameOnly...)
-					}
-					if len(drop) > 0 {
-						if ferr := store.Forget(drop...); ferr != nil {
-							log.Printf("Could not drop superseded offline progress: %v", ferr)
-						}
-					}
-				case !read && len(sameOnly) > 0 && ctx.Err() == nil:
-					// Remote unread mark failed: keep writeIDs queued for retry, but still drop already-unread chapters.
-					if ferr := store.Forget(sameOnly...); ferr != nil {
-						log.Printf("Could not drop superseded offline progress: %v", ferr)
-					}
+				var confirmed []int
+				if err == nil {
+					confirmed = slices.Concat(ids, same)
+				} else if !read && ctx.Err() == nil {
+					// Only already-unread chapters can discard queued progress after a failed mark.
+					confirmed = sameOnly
+				}
+				if ferr := store.MarkChapters(confirmed, read, time.Now().Unix()); ferr != nil {
+					log.Printf("Could not apply offline chapter marks: %v", ferr)
 				}
 			}
 			turn.release()

@@ -612,7 +612,10 @@ func (s *Store) PutManga(in Manga, now int64) error {
 		}
 	}
 	for i := range next.Chapters {
-		if c := &next.Chapters[i]; c.Saved() && c.Read && c.DoneAt == 0 {
+		c := &next.Chapters[i]
+		if !c.Read {
+			c.DoneAt = 0
+		} else if c.Saved() && c.DoneAt == 0 {
 			c.DoneAt = now // A chapter completed elsewhere gets the local timestamp when that completion is learned.
 		}
 	}
@@ -1951,23 +1954,69 @@ func (s *Store) record(p Progress, queue bool, trash *[]string) error {
 	return nil
 }
 
-// Forget drops queued progress for chapters whose state the server has since
-// been told explicitly, such as by marking them read or unread.
-func (s *Store) Forget(chapters ...int) error {
-	var trash []string
-	s.mu.Lock()
-	next := slices.DeleteFunc(slices.Clone(s.idx.Pending), func(p Progress) bool { return slices.Contains(chapters, p.Chapter) })
-	if len(next) == len(s.idx.Pending) {
-		s.mu.Unlock()
+// MarkChapters mirrors an explicit server mark without creating a reading event.
+// Retire superseded writes first so a later manifest failure cannot replay them.
+func (s *Store) MarkChapters(chapters []int, read bool, now int64) error {
+	if len(chapters) == 0 {
 		return nil
 	}
-	err := s.savePending(next)
-	if err == nil {
-		s.idx.Pending = next
-		err = s.delete(nil, &trash) // prune manifests retained only for deferred progress
+	targets := make(map[int]bool, len(chapters))
+	for _, id := range chapters {
+		targets[id] = true
 	}
+	var trash []string
+	s.mu.Lock()
+	err := s.markChapters(targets, read, now, &trash)
 	s.mu.Unlock()
 	return errors.Join(err, removeTrash(trash))
+}
+
+func (s *Store) markChapters(targets map[int]bool, read bool, now int64, trash *[]string) error {
+	next := slices.DeleteFunc(slices.Clone(s.idx.Pending), func(p Progress) bool { return targets[p.Chapter] })
+	var err error
+	if len(next) != len(s.idx.Pending) {
+		if err := s.savePending(next); err != nil {
+			return err
+		}
+		s.idx.Pending = next
+		err = s.delete(nil, trash)
+	}
+	titles := make(map[int]bool)
+	for id := range targets {
+		titles[s.chapterToManga[id]] = true
+	}
+	for _, m := range s.idx.Mangas {
+		if !titles[m.ID] {
+			continue
+		}
+		var updated Manga
+		for i, c := range m.Chapters {
+			if !targets[c.ID] {
+				continue
+			}
+			if !read {
+				c.LastPage, c.DoneAt = 0, 0
+			} else if c.Saved() && (!c.Read || c.DoneAt == 0) {
+				c.DoneAt = now
+			}
+			c.Read = read
+			if c == m.Chapters[i] {
+				continue
+			}
+			if updated.Chapters == nil {
+				updated = clone(m)
+			}
+			updated.Chapters[i] = c
+		}
+		if updated.Chapters != nil {
+			if e := s.saveManga(&updated); e != nil {
+				err = errors.Join(err, e)
+				continue
+			}
+			*m = updated
+		}
+	}
+	return err
 }
 
 // Queued reports whether p is still the queued progress for its chapter.

@@ -98,8 +98,8 @@ func (a *app) markLibrary(ids []int, read bool) {
 				for i, ch := range states {
 					all[i] = ch.ID
 				}
-				if err := store.Forget(all...); err != nil {
-					log.Printf("Could not drop superseded offline progress: %v", err)
+				if err := store.MarkChapters(all, read, time.Now().Unix()); err != nil {
+					log.Printf("Could not apply offline chapter marks: %v", err)
 				}
 			}
 		}

@@ -210,6 +210,21 @@ func TestReplayDoesNotOverwriteNewerSave(t *testing.T) {
 	}
 }
 
+func (h *replayHarness) checkOfflineMark(id int, read bool, page int) {
+	h.t.Helper()
+	for _, m := range h.a.offStore().Mangas() {
+		for _, c := range m.Chapters {
+			if c.ID == id && c.Saved() {
+				if c.Read != read || c.LastPage != page || (c.DoneAt > 0) != read {
+					h.t.Fatalf("offline chapter = %+v, want read=%v page=%d", c, read, page)
+				}
+				return
+			}
+		}
+	}
+	h.t.Fatalf("missing offline chapter %d", id)
+}
+
 // Marking a chapter unread must not be undone later by a completion queued before it.
 func TestMarkUnreadDropsQueuedCompletion(t *testing.T) {
 	h := newReplayHarness(t)
@@ -219,6 +234,7 @@ func TestMarkUnreadDropsQueuedCompletion(t *testing.T) {
 	h.queue(offline.Progress{Page: 3, Read: true, At: time.Now().Unix()})
 	h.a.markChapterIDs([]int{h.chapter}, false, func(err error) { t.Error(err) })
 	h.until("marked unread", func() bool { return !h.a.libraryWriting })
+	h.checkOfflineMark(h.chapter, false, 0)
 	h.post(h.a.syncOffline)
 	h.until("replay finished", func() bool { return h.a.inflight.Load() == 0 })
 	if _, read := h.server(); read {
@@ -321,10 +337,42 @@ func TestLibraryMarkDropsQueuedCompletion(t *testing.T) {
 	h.queue(offline.Progress{Page: 3, Read: true, At: time.Now().Unix()})
 	h.post(func() { h.a.markLibrary([]int{h.a.detail.m.id}, false) })
 	h.until("title marked unread", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+	h.checkOfflineMark(h.chapter, false, 0)
+	if p := h.a.offStore().Pending(); len(p) != 0 {
+		t.Fatalf("pending after library mark = %+v", p)
+	}
 	h.post(h.a.syncOffline)
 	h.until("replay finished", func() bool { return h.a.inflight.Load() == 0 })
 	if _, read := h.server(); read {
 		t.Fatal("a completion queued earlier marked the chapter read again")
+	}
+}
+
+func TestLibraryMarkReadUpdatesCopiesOnlyAfterSuccess(t *testing.T) {
+	h := newReplayHarness(t)
+	h.queue(offline.Progress{Page: 2, At: 110})
+	for _, fail := range []bool{true, false} {
+		h.failMark.Store(fail)
+		h.post(func() { h.a.markLibrary([]int{h.a.detail.m.id}, true) })
+		h.until("library mark finished", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+		h.checkOfflineMark(h.chapter, !fail, 2)
+		p := h.a.offStore().Pending()
+		if fail && (len(p) != 1 || p[0].Chapter != h.chapter || p[0].Page != 2) || !fail && len(p) != 0 {
+			t.Fatalf("library mark failure=%v, pending=%+v", fail, p)
+		}
+	}
+}
+
+func TestMarkSameUnreadRepairsOfflineCopyWithoutPending(t *testing.T) {
+	h := newReplayHarness(t)
+	if err := h.a.offStore().Record(offline.Progress{Chapter: h.chapter, Read: true, Page: 3, At: 110}, false); err != nil {
+		t.Fatal(err)
+	}
+	h.post(func() { h.a.markIDs(h.a.detail, []int{h.chapter}, false) })
+	h.until("offline mark finished", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+	h.checkOfflineMark(h.chapter, false, 0)
+	if got := h.markRequests.Load(); got != 0 {
+		t.Fatalf("remote mark requests = %d, want none", got)
 	}
 }
 
@@ -435,6 +483,8 @@ func TestMarkUnreadMixedBatchRemoteFailureKeepsChangedPendingDropsSame(t *testin
 	h.failMark.Store(true)
 	h.post(func() { h.a.markIDs(d, []int{changeCh, sameCh}, false) })
 	h.until("failed mark finished", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+	h.checkOfflineMark(sameCh, false, 0)
+	h.checkOfflineMark(changeCh, true, 0)
 
 	p := h.a.offStore().Pending()
 	if len(p) != 1 || p[0].Chapter != changeCh {
@@ -774,6 +824,7 @@ func TestMarkSameStateWithoutPendingSendsNoRemoteRequest(t *testing.T) {
 				})
 			}
 			h.markRequests.Store(0)
+			h.checkOfflineMark(h.chapter, read, 0)
 			h.post(func() {
 				h.a.markChapters(d, []int{d.indexOf(h.chapter)}, read)
 				h.a.markIDs(d, []int{h.chapter}, read)
