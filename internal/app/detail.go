@@ -515,6 +515,7 @@ func (a *app) openDetailFromCover(m *manga, from string, ff feedFlight) {
 }
 
 func (a *app) dropDetail() *detail {
+	a.menu = nil
 	d := a.detail
 	if d != nil {
 		a.detail = nil
