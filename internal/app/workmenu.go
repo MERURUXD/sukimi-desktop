@@ -1,5 +1,7 @@
 package app
 
+import "slices"
+
 // Work context menus share labels, icons, and toggle state across Library, Home, Updates, History, and Browse.
 // Library offers the full menu; other surfaces select applicable actions. Toggles keep their wording and use a check on the right for their active state.
 
@@ -24,12 +26,26 @@ func detailItem(label string, open func()) menuItem {
 	return menuItem{label: label, icon: iconBookOpen, do: open}
 }
 
-// removeItem offers library removal. The first click shows a notice; a second click while it remains performs the removal (askRemoveLibrary).
+// removeItem offers library removal in two steps in place: the first choice turns the item into its
+// confirmation and leaves the menu open, the second removes.
 func (a *app) removeItem(ids []int, label, confirm string) menuItem {
-	if a.removalConfirmed(ids) {
-		label = confirm
+	m := a.messages()
+	note := m.LibraryRemoveKeepsDownloads()
+	if a.workEditor != nil && slices.ContainsFunc(ids, func(id int) bool {
+		card := a.shelfWorks[id]
+		return card != nil && card.work.multi()
+	}) {
+		note = m.LibraryRemoveAllSources()
 	}
-	return menuItem{label: label, icon: iconTrash, danger: true, do: func() { a.askRemoveLibrary(ids) }}
+	return menuItem{label: label, icon: iconTrash, danger: true, confirm: confirm, confirmHint: note,
+		armed: func() bool { return a.removalConfirmed(ids) },
+		do: func() {
+			if a.removalConfirmed(ids) {
+				a.askRemoveLibrary(ids)
+			} else {
+				a.armRemoval(ids)
+			}
+		}}
 }
 
 // tileMenu serves single- and multi-source library cards. Multi-source works also offer Work Sources; less-used organization actions live in a submenu.

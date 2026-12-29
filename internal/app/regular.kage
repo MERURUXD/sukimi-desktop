@@ -15,6 +15,7 @@ var Panel float
 var Light bool
 var LensZoom float
 var Edge vec3 // 1 or 0 each: lit edge, neighbor colors in it, dyed glass
+var Veil vec4 // a form panel's cover, strength in alpha
 
 func readScene(p vec2) vec3 {
 	return backdropSample(p).rgb
@@ -348,6 +349,10 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		chroma *= 1.0 - 0.66*weightPanel
 	}
 	c = vec3(tone) + (c-vec3(y))*chroma
+	if Veil.a > 0.0 {
+		// Under the highlights and the rim, so the panel still reads as glass.
+		c = mix(c, Veil.rgb, Veil.a*weightPanel)
+	}
 	h := max(0.0, depth-0.25)
 	// 小控件在浅灰底上靠主体与背景的明度差区分轮廓，避免固定白边。
 	panel := smoothstep(48.0, 88.0, size)

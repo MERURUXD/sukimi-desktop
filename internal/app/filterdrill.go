@@ -9,9 +9,7 @@ import (
 )
 
 // The library and source filters share this compact panel. Short, fixed options are shown at the root;
-// large or changing sets use a summary row that opens a child menu in place. Returning reverses the transition.
-// The exiting layer leaves layout and stops accepting input; the new layer enters separately.
-// The content height animates too. An interruption starts the next motion from the current positions.
+// large or changing sets use a summary row that opens a child menu in place, moving with drillBox.
 
 const (
 	filterPanelW      float32 = 300
@@ -25,16 +23,9 @@ const (
 	filterInsetX      float32 = 4                                           // Horizontal inset inside filterInset so controls align with menu rows.
 	filterLensOut     float32 = max(0, tabsLensRoom-filterPad-filterInsetX) // Extra horizontal room outside the panel for lifted capsuleTabs lenses.
 	filterHeadH       float32 = 44                                          // Height of a child level's back and title row.
-
-	filterDrillIn  float32 = 40 // Incoming offset from the right when drilling in; on return, use -filterDrillOut instead.
-	filterDrillOut float32 = 28
 )
 
 var (
-	filterDrillMotion = ui.Animation{Duration: kitSpringFluid.Duration, Ease: kitEaseOut}
-	// Fade the outgoing layer faster than it slides, so the two levels' text does not overlap visibly.
-	filterDrillExit   = 110 * time.Millisecond
-	filterDrillReduce = ui.Animation{Duration: 90 * time.Millisecond, Ease: ui.Linear, NonMotion: true}
 	// Briefly show the new check mark before returning from a single-choice level.
 	filterAutoBack = 170 * time.Millisecond
 )
@@ -139,61 +130,26 @@ func (d *filterDrill) view(root func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	win := c.Size()
-	reduce := kitPrefs().ReduceMotion
-	layerMotion := ui.Transition{Animation: filterDrillMotion, Pose: true, Opacity: true, ExitDuration: filterDrillExit}
-	if reduce {
-		layerMotion = ui.Transition{Animation: filterDrillReduce, Opacity: true}
-	}
-	box := ui.Column().Key("filter-drill").Style(
-		style.Shrink(1), style.MinHeight(0),
+	drillBox("filter-drill", d.depth.Get, func() bool { return d.dir < 0 }, func(layer ui.Element, n int) {
+		if n == 0 {
+			filterScroll(root)
+			return
+		}
+		lv := d.stack[n-1]
+		parent := ""
+		if n > 1 {
+			parent = d.stack[n-2].title
+		}
+		// Register child shortcuts after the panel's Escape binding so Escape or Left returns one level. At the root, Escape closes the panel.
+		// A focused text input can handle Left first to move its caret.
+		layer.OverlayShortcut(0, ui.KeyEscape, act(d.pop))
+		layer.OverlayShortcut(0, ui.KeyLeft, act(d.pop))
+		d.backEl = filterLevelHead(m, lv, parent, act(d.pop))
+		filterScroll(lv.body)
+	}).Style(
 		style.ClipInset(style.Inset{Left: -filterLensOut, Right: -filterLensOut}),
 		style.MaxHeight(func() float32 { return filterBodyMaxHeight(win.Get()) }),
-		ui.Animate(&ui.Transition{Animation: filterDrillMotion, Height: true}),
 	)
-	// Choose the exit direction at departure: the current layer moves left on drill-in and right on return.
-	box.ChildExit(style.Dynamic(func() style.Attr {
-		if reduce {
-			return style.Opacity(0)
-		}
-		x := -filterDrillOut
-		if d.dir < 0 {
-			x = filterDrillIn
-		}
-		return style.Of(style.Opacity(0), style.X(x))
-	}))
-	box.Children(func() {
-		ui.DynamicOn(d.depth.Get, func(n int) {
-			from := filterDrillIn
-			if d.dir < 0 {
-				from = -filterDrillOut
-			}
-			enter := style.Enter(style.Opacity(0), style.X(from))
-			if reduce {
-				enter = style.Enter(style.Opacity(0))
-			}
-			layer := ui.Column().Key(n).Style(
-				style.Shrink(1), style.MinHeight(0),
-				enter, style.Exit(style.Opacity(0)), ui.Animate(&layerMotion),
-			)
-			layer.Children(func() {
-				if n == 0 {
-					filterScroll(root)
-					return
-				}
-				lv := d.stack[n-1]
-				parent := ""
-				if n > 1 {
-					parent = d.stack[n-2].title
-				}
-				// Register child shortcuts after the panel's Escape binding so Escape or Left returns one level. At the root, Escape closes the panel.
-				// A focused text input can handle Left first to move its caret.
-				layer.OverlayShortcut(0, ui.KeyEscape, act(d.pop))
-				layer.OverlayShortcut(0, ui.KeyLeft, act(d.pop))
-				d.backEl = filterLevelHead(m, lv, parent, act(d.pop))
-				filterScroll(lv.body)
-			})
-		})
-	})
 }
 
 func filterScroll(body func()) {

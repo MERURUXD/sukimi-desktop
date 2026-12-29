@@ -233,7 +233,7 @@ func (a *app) toggleNSFWReveal() {
 	if a.nsfwRevealed {
 		a.say(m.LibraryNSFWRevealed())
 	} else {
-		a.say(m.LibraryNSFWRestored())
+		a.done(m.LibraryNSFWRestored())
 	}
 }
 

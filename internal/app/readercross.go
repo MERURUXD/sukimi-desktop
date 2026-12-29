@@ -329,7 +329,7 @@ func (a *app) crossBody(m locales.Messages, v crossView, iconStyle, contentStyle
 			reason := crossReason(m, r.cross.err)
 			ui.Text(reason).Style(style.FontSize(fontBody), style.TextColor(glassMuted()), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 		})
-		button(m.CommonRetry(), btnSecondary, nil, a.retryCross)
+		button(m.CommonRetry(), btnPrimary, nil, a.retryCross)
 		button(m.ReaderCrossExit(), btnGhost, nil, a.closeReader)
 	case crossUnsure:
 		glyph(iconRefresh, style.Color{})
@@ -345,7 +345,7 @@ func (a *app) crossBody(m locales.Messages, v crossView, iconStyle, contentStyle
 			button(m.ReaderBackToDetail(), btnSecondary, nil, a.readerToDetail)
 		}, func() {
 			if a.conn != nil {
-				button(m.CommonRetry(), btnSecondary, nil, a.retryCross)
+				button(m.CommonRetry(), btnPrimary, nil, a.retryCross)
 			}
 		})
 	}

@@ -569,12 +569,12 @@ func hasTooltip(tt *ui.Tester, want string) bool {
 func TestBookmarkPickBarCompactKey(t *testing.T) {
 	b := newBookmarkHarness(t, bookmarkTitles, decemberMarks())
 	b.tt.SetScale(2)
-	b.tt.Resize(760, 800)
 	b.openBookmarks()
+	b.tt.Resize(640, 800)
 	b.motionOn()
 	b.startPicking(b.key(0, 4, 7))
 
-	// At 760x800 with the sidebar expanded, barW is below the compact threshold:
+	// At 640x800 with the sidebar expanded, the labelled actions do not fit the bar:
 	// action buttons render icon-only (~41 DIP wide) and expose their label as a tooltip on hover.
 	exp, ok := b.tt.AccessNamed(zh.GalleryExport())
 	if !ok {
@@ -585,7 +585,7 @@ func TestBookmarkPickBarCompactKey(t *testing.T) {
 		t.Fatalf("compact remove action missing accessible name %q", zh.GalleryRemove())
 	}
 	if exp.Bounds.W > 50 || rem.Bounds.W > 50 {
-		t.Fatalf("expected compact icon-only action widths (<= 50) at 760x800 with sidebar open, got export=%.1f remove=%.1f", exp.Bounds.W, rem.Bounds.W)
+		t.Fatalf("expected compact icon-only action widths (<= 50) at 640x800 with sidebar open, got export=%.1f remove=%.1f", exp.Bounds.W, rem.Bounds.W)
 	}
 	b.tt.MoveTo(exp.Bounds.Center())
 	b.tt.Advance(600 * time.Millisecond)
@@ -598,7 +598,7 @@ func TestBookmarkPickBarCompactKey(t *testing.T) {
 
 	// Resizing within the compact range must not rebuild the toolbar subtree.
 	before := len(b.tt.Remakes())
-	for _, w := range []float32{740, 720, 700, 730, 760} {
+	for _, w := range []float32{620, 600, 580, 610, 640} {
 		b.tt.Resize(w, 800)
 		b.tt.Advance(time.Second / 60)
 		b.tt.Frame()

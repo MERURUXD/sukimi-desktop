@@ -27,8 +27,11 @@
 | 连续量、小整数、带单位的值 | 分别用 `percentSlider`、步进器、数字输入。保留当前值与单位。范围在 20 以内的整数用步进器，不用下拉列出数字，存到服务端的用 `settingStepper`，连点合并成一次写入 |
 | 文本或数字草稿 | `settingText`。注明留空或 0 的含义，按项提供默认值，不跨本机、账号和服务端一键重置 |
 | 列表管理 | `settingsListTile`，悬停和键盘焦点都能发现行内操作。组末新增用 `settingsForm` |
-| 打开另一处 | 整行用 `settingsLink`，右侧可带当前值。避免另加「查看」按钮 |
-| 提交或确认 | 次要动作用 `softButton`，每组至多一个提交主按钮 `settingsSolidButton`。难撤销的共用改动先说明影响并确认 |
+| 打开另一处 | 整行用 `settingsLink`，右侧可带当前值。避免另加「查看」按钮。新建要打开面板时也整行可点，行尾用加号 |
+| 打开文件夹 | 整行用 `settingsFolderLink`，行尾是带箭头的文件夹图标，和打开子页的 `›` 区分。一行只放一个操作，已有更改或清理时不再加打开文件夹 |
+| 提交或确认 | 每组至多一个提交主按钮 `settingsSolidButton`。难撤销的共用改动先说明影响并确认 |
+| 次要动作 | 卡片是实底的，里面的按钮不用玻璃。取消、重试、清理、登录、新建和添加用填充按钮 `settingsQuietButton`，文字随状态变化时用 `settingsQuietButtonLive` 固定宽度。更改、退出、刷新、撤销、检查、安装这类低频动作用无底色的 `settingsTextButton`，排在行尾时用 `settingsTextButtonEnd` 对齐文字右缘 |
+| 删除 | 确认按钮用 `btnDanger`，由 `onConfirmClick` 忽略刚出现时的重复点击。确认行会随刷新重建时传 `AskedAt`，从发起确认时计时 |
 
 ## 区分不可用、等待和失败
 

@@ -46,6 +46,7 @@ type shelfEditor struct {
 	rowID       int
 	words       shelfRuleWords
 	icons       bool // The icon choices are unfolded.
+	more        bool // The options are unfolded.
 	busy        bool
 	ask         bool // Asking whether to drop the changes.
 	problem     catalogError
@@ -577,7 +578,7 @@ func (a *app) shelfEditorSheet() {
 		})
 		pane := newShelfPane(e)
 		openSheetOn(open, sheetSpec{
-			key: "shelf-editor", gap: 14,
+			key: "shelf-editor", gap: 14, form: true,
 			header:  sheetHeaderSpec{titleFn: title},
 			onClose: act(func() { a.closeShelfEditor() }),
 			body:    func() { a.shelfEditorBody(m, e, pane) },
@@ -592,18 +593,13 @@ func (a *app) shelfEditorBody(m locales.Messages, e *shelfEditor, pane *shelfPan
 	off := live(func() bool { return e.busy }) // Changes made now would not be in the save, which closes the dialog.
 	refs := &shelfFocusRefs{removeBtns: map[int]ui.Element{}}
 	ui.Row().Style(style.Shrink(1), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
-		ui.ScrollView().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), barLane(0, 12)).Children(func() {
-			ui.Column().Style(style.Gap(14), style.Padding(2, shelfEditorPad)).Children(func() {
+		scrollEdge(ui.ScrollView().Key("shelf-editor-body").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), barLane(0, 12))).Children(func() {
+			// The pane is as tall as this, which leaves room in it for the covers.
+			ui.Column().Style(style.Gap(shelfEditorSpacing(14, 8)), style.Padding(2, shelfEditorPad), style.MinHeight(func() float32 { return shelfPaneMinH * pane.width() / shelfPaneW })).Children(func() {
 				a.shelfEditorName(m, e, off)
 				a.shelfRuleList(m, e, off, refs)
 				a.shelfPreviewView(m, e, pane, off)
-				ui.Column().Style(style.Margin(0, -rowPadX)).Children(func() {
-					check := func(name, label string, on *bool) {
-						checkRow(name, label, "", live(func() bool { return *on }), off, func() { *on = !*on; e.edited() }, nil)
-					}
-					check("shelf-remind", m.ShelfOptionRemind(), &e.draft.remind)
-					shelfDisplayOptions(m, &e.draft, check)
-				})
+				shelfOptions(m, e, off)
 			})
 		})
 		a.shelfPaneView(m, e, pane)
@@ -611,6 +607,74 @@ func (a *app) shelfEditorBody(m locales.Messages, e *shelfEditor, pane *shelfPan
 	a.shelfEditorFooter(m, e, refs)
 	ui.Watch(live(func() uint64 { return e.focus.seq }), func(_, _ uint64) {
 		refs.apply(a, m, e)
+	})
+}
+
+// shelfOptions folds the options away behind the names of those turned on:
+// they change what a shelf does, not what it holds.
+func shelfOptions(m locales.Messages, e *shelfEditor, off func() bool) {
+	tk := kitTokens()
+	on := live(func() string {
+		var names []string
+		for _, o := range []struct {
+			on    bool
+			label func() string
+		}{
+			{e.draft.remind, m.ShelfOptionRemind},
+			{e.draft.pin, m.ShelfOptionPin},
+			{e.draft.quick, m.ShelfOptionQuick},
+			{e.draft.hide, m.ShelfOptionHide},
+			{e.draft.blur, m.ShelfOptionBlur},
+		} {
+			if o.on {
+				names = append(names, o.label())
+			}
+		}
+		if len(names) == 0 {
+			return m.ShelfOptionsNone()
+		}
+		return strings.Join(names, m.BrowseListSeparator())
+	})
+	open := live(func() bool { return e.more })
+	group := ui.Column().Style(style.Margin(0, -rowPadX))
+	group.Children(func() {
+		head := ui.ButtonBase().Key("shelf-options").Label(m.ShelfOptions()).Description(on).Expanded(open).Style(
+			style.MinHeight(52), style.Padding(8, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center), ui.Animate(&kitColorTransition))
+		stateFill(head, style.Transparent, tk.SurfaceHover, tk.SurfacePressed)
+		if tk.HighContrast {
+			head.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+		}
+		// Nothing here waits for the save, so it unfolds even then.
+		head.OnClick(act(func() {
+			e.more = !e.more
+			if e.more {
+				ui.Current().After(shelfFoldGrow.Animation.Duration, func() {
+					group.ScrollIntoView(ui.ScrollIntoViewOptions{Animation: &ui.Animation{Duration: 200 * time.Millisecond, Ease: kitEaseOut}, NearestContainer: true})
+				})
+			}
+		}))
+		head.Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
+				ui.Text(m.ShelfOptions()).Style(style.FontSize(fontBody), style.FontWeight(500))
+				shelfFold(func() bool { return !open() }, func() {
+					ui.Text(on).Style(style.FontSize(fontSmall), style.TextColor(mutedTextColor(tk)))
+				})
+			})
+			ui.Icon(iconChevronDown).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tk.InkMuted),
+				style.Rotate(live(func() float32 {
+					if e.more {
+						return 180
+					}
+					return 0
+				})), ui.Animate(&shelfWordFlow))
+		})
+		shelfFold(open, func() {
+			check := func(name, label string, on *bool) {
+				checkRow(name, label, "", live(func() bool { return *on }), off, func() { *on = !*on; e.edited() }, nil)
+			}
+			check("shelf-remind", m.ShelfOptionRemind(), &e.draft.remind)
+			shelfDisplayOptions(m, &e.draft, check)
+		})
 	})
 }
 
@@ -667,6 +731,18 @@ func (a *app) shelfEditorName(m locales.Messages, e *shelfEditor, off func() boo
 	})
 }
 
+// shelfEditorSpacing is roomy, or tight in a window so short that the count
+// under a few conditions would fall below the fold.
+func shelfEditorSpacing(roomy, tight float32) func() float32 {
+	size := ui.Current().Size()
+	return func() float32 {
+		if size.Get().Height < 560 {
+			return tight
+		}
+		return roomy
+	}
+}
+
 // shelfFold unfolds body in place.
 func shelfFold(open func() bool, body func()) {
 	ui.Column().Style(style.Overflow(style.Clip), ui.Animate(&shelfFoldGrow)).Children(func() { ui.Show(open, body) })
@@ -711,7 +787,7 @@ func (a *app) shelfRuleList(m locales.Messages, e *shelfEditor, off func() bool,
 			if !empty {
 				return
 			}
-			ui.Column().Style(style.Gap(6), style.Padding(6, 0)).Children(func() {
+			ui.Column().Style(style.Gap(2), style.Padding(4, 0), style.Margin(0, -rowPadX)).Children(func() {
 				for _, st := range a.shelfStarters() {
 					a.shelfStarterRow(m, e, st, off)
 				}
@@ -744,8 +820,8 @@ func (a *app) shelfStarterRow(m locales.Messages, e *shelfEditor, st shelfStarte
 	}
 	summary := strings.Join(parts, " · ")
 	b := ui.ButtonBase().Key("shelf-start-"+st.kind).Label(name).Description(summary).Style(
-		style.Gap(12), style.Align(style.Center), style.Padding(8, 14), style.Radius(settingsTileR), style.MinHeight(52),
-		style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)), ui.Animate(&kitColorTransition))
+		style.Gap(12), style.Align(style.Center), style.Padding(8, rowPadX), style.Radius(rowR), style.MinHeight(52), ui.Animate(&kitColorTransition))
+	stateFill(b, style.Transparent, tk.SurfaceHover, tk.SurfacePressed)
 	if tk.HighContrast {
 		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
 	}
@@ -777,7 +853,7 @@ func (a *app) shelfFieldChoices(m locales.Messages, e *shelfEditor, r *shelfRule
 }
 
 func (a *app) shelfRuleLine(m locales.Messages, e *shelfEditor, r *shelfRuleRow, off func() bool, refs *shelfFocusRefs) {
-	line := ui.Row().Key(r.id).Style(style.Gap(4), style.Align(style.Center), style.MinHeight(shelfRuleH), style.Margin(0, 0, 0, -shelfWordPadX),
+	line := ui.Row().Key(r.id).Style(style.Gap(4), style.Align(style.Center), style.MinHeight(shelfEditorSpacing(shelfRuleH, 36)), style.Margin(0, 0, 0, -shelfWordPadX),
 		style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)), ui.Animate(&shelfRuleMove))
 	line.Children(func() {
 		ui.DynamicOn(live(r.known), func(known bool) {
@@ -880,8 +956,8 @@ func shelfPlainWord(text func() string) {
 	ui.Text(text).Style(style.FontSize(fontBody), style.SingleLine(true), style.NoShrink(true), style.Padding(0, shelfTextPadX), ui.Animate(&shelfWordFlow))
 }
 
-// shelfWord is a word of a condition that opens a menu to change it. A dotted
-// line marks what the condition is about, and a fill what it compares with.
+// shelfWord is a word of a condition that opens a menu to change it. A fill
+// marks what it compares with, and a dotted line the other words.
 func (a *app) shelfWord(key, label string, text func() string, kind shelfWordKind, off func() bool, items func() []menuChoice) {
 	m := locales.In(ui.Current().Locale())
 	tk := kitTokens()
@@ -903,7 +979,7 @@ func (a *app) shelfWord(key, label string, text func() string, kind shelfWordKin
 	}
 	b.OnHover(func(in bool) { hov = in })
 	word := func() {
-		if kind == shelfWordField {
+		if kind != shelfWordValue {
 			// Below the text: an underline would cut through Chinese characters.
 			ui.Box().IgnoreInput(true).Style(style.Position(style.Absolute), style.Left(shelfWordPadX), style.Right(shelfWordPadX), style.Bottom(3), style.Height(shelfDotR*2)).
 				Draw(func(p *ui.Painter, r ui.Rect) {
@@ -957,7 +1033,7 @@ func (a *app) shelfEditorFooter(m locales.Messages, e *shelfEditor, refs *shelfF
 	c := ui.Current()
 	tk := kitTokens()
 	ui.DynamicOn(live(func() bool { return e.ask }), func(ask bool) {
-		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(4, shelfEditorPad, 0, shelfEditorPad), style.MinHeight(ctrlH+4), style.NoShrink(true)).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(4, shelfEditorPad, 0, shelfEditorPad), style.MinHeight(36), style.NoShrink(true)).Children(func() {
 			ui.DynamicOn(live(func() shelfEditorNote { return a.shelfEditorNote(m, e) }), func(n shelfEditorNote) {
 				ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
 					if n.wait {
@@ -995,17 +1071,17 @@ func (a *app) shelfEditorFooter(m locales.Messages, e *shelfEditor, refs *shelfF
 				})
 			})
 			if ask {
-				softButton(m.ShelfEditKeep()).Key("shelf-editor-keep").OnClick(act(func() { e.ask = false })).AutoFocus()
-				kitButton(m.ShelfEditDrop(), kitButtonOpts{Variant: btnDanger, Size: sizeSM}).Key("shelf-editor-drop").OnClick(act(func() { e.open = false }))
+				quietButton(m.ShelfEditKeep(), sizeMD).Key("shelf-editor-keep").OnClick(act(func() { e.ask = false })).AutoFocus()
+				kitButton(m.ShelfEditDrop(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}).Key("shelf-editor-drop").OnClick(act(func() { e.open = false }))
 				return
 			}
-			softButton(m.CommonCancel()).Key("shelf-editor-cancel").OnClick(act(func() { a.closeShelfEditor() }))
-			settingsSolidButtonLive("shelf-editor-save", live(func() string {
+			quietButton(m.CommonCancel(), sizeMD).Key("shelf-editor-cancel").OnClick(act(func() { a.closeShelfEditor() }))
+			kitButton("", kitButtonOpts{Variant: btnPrimary, Size: sizeMD, QuietOff: true, DisabledFn: live(a.shelfEditorOff), Text: live(func() string {
 				if e.id == 0 {
 					return m.SettingsCategoryCreate()
 				}
 				return m.SettingsActionSave()
-			}), live(a.shelfEditorOff), a.saveShelfEditor)
+			})}).Key("shelf-editor-save").Style(style.Padding(0, 18)).OnClick(act(a.saveShelfEditor))
 		})
 	})
 }

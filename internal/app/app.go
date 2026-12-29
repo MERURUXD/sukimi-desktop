@@ -139,6 +139,7 @@ type app struct {
 	trackSheet           *trackSheet
 	libraryQuery         int
 	libraryListed        int // The libraryQuery whose snapshot was last accepted.
+	downloadArm          downloadArm
 	removeConfirm        *librarySelection
 	removedLibrary       map[int]bool
 	removeUntil          time.Time
@@ -238,7 +239,6 @@ type app struct {
 	// dial identifies servers and opens sessions, including embedded Shiki.
 	dial                      *connect.Dialer
 	syncBackend               backend.Sync // nil uses the server's implementation; tests can inject one.
-	licensesOpen              bool
 	settingsTab, settingsBack string
 	settingsPage              string // Key in settingsPages for the open subpage; empty shows the section itself.
 	settingsSeen              string
@@ -270,10 +270,12 @@ type app struct {
 	readerScope       int
 	prefsConfirm      bool   // Asking to make this work's settings the global defaults.
 	prefsDone         string // The last bulk action's result, shown in the panel footer until the next edit.
-	windowAway        bool   // The window is minimized or hidden to the tray.
-	windowHidden      bool   // The window is hidden or occluded (e.g. macOS Cmd+H or another Space).
-	systemLocked      bool   // The system screen is locked.
-	systemSuspended   bool   // The system is suspending or asleep.
+	prefsUndoRec      *readerprefs.Record
+	prefsUndo         map[string]string // What the last "reset all" dropped from prefsUndoRec.
+	windowAway        bool              // The window is minimized or hidden to the tray.
+	windowHidden      bool              // The window is hidden or occluded (e.g. macOS Cmd+H or another Space).
+	systemLocked      bool              // The system screen is locked.
+	systemSuspended   bool              // The system is suspending or asleep.
 	resetDayTurn      func()
 	watchWake         chan struct{}
 	lastWakeReconnect time.Time
@@ -532,6 +534,7 @@ func (a *app) resetSession() {
 	a.offlineOrphans.items, a.offlineOrphans.confirm = nil, nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil
+	a.downloadArm = downloadArm{}
 	a.offlineDeleteConfirm = nil
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}

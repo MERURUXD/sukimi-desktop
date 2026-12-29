@@ -70,7 +70,25 @@ func panelGlass(e ui.Element) ui.Element {
 }
 
 func navGlassFor(e ui.Element, role glassRole) ui.Element {
-	return e.Material(liquid{role: role}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent)).FocusRing(false)
+	return glassContainer(e, liquid{role: role})
+}
+
+func glassContainer(e ui.Element, g liquid) ui.Element {
+	return e.Material(g).Style(s.BorderWidth(1), s.BorderColor(s.Transparent)).FocusRing(false)
+}
+
+// formGlass is panelGlass for a large form, whose fields have to read over anything behind it.
+func formGlass(e ui.Element) ui.Element {
+	return glassContainer(e, liquid{role: glassPanel, form: true})
+}
+
+// formVeil is how much of the panel color covers what a form panel's glass shows: enough to lose the shapes behind
+// while keeping a tint of their colors.
+const formVeil = 0.55
+
+// formVeilColor is the cover, in the color of the solid fallback.
+func formVeilColor(t *ui.Theme) s.Color {
+	return homeCardColor(t).Alpha(formVeil)
 }
 
 // sidebarGlass uses navGlass and layers on external reflections when enabled.

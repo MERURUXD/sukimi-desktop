@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -223,7 +225,7 @@ func settingHint[V ui.StringValue](s V) ui.Element {
 	return ui.Text(s).Style(style.FontSize(fontSmall), mutedTextStyle(kitTokens()))
 }
 
-// settingsLink makes the entire row open a subpage, panel, or external destination. The right side shows the current value and a chevron.
+// settingsLink makes the entire row open a subpage or panel. The right side shows the current value and a chevron.
 func settingsLink(key, label, hint, value string, open func()) ui.Element {
 	var text func() string
 	if value != "" {
@@ -232,6 +234,22 @@ func settingsLink(key, label, hint, value string, open func()) ui.Element {
 	return settingsLinkLive(key, label, hint, text, open)
 }
 func settingsLinkLive(key, label, hint string, value func() string, open func()) ui.Element {
+	var text func() string
+	if hint != "" {
+		text = func() string { return hint }
+	}
+	return settingsLinkRow(key, label, text, value, iconChevronRight, open)
+}
+
+// settingsFolderLink makes the entire row open a folder outside the app, which the arrow on its folder icon tells apart from the chevron of a subpage.
+// Use it only when that is the row's sole action.
+func settingsFolderLink(key, label string, hint func() string, open func()) ui.Element {
+	m := locales.In(ui.Current().Locale())
+	// The tooltip doubles as the accessible description, which tells the row opens a folder.
+	return settingsLinkRow(key, label, hint, nil, iconOpenFolder, open).Tooltip(m.SettingsActionOpenFolder())
+}
+
+func settingsLinkRow(key, label string, hint, value func() string, icon *ui.SVG, open func()) ui.Element {
 	tk := kitTokens()
 	settingsSectionRows++
 	hovered := ui.NewSignal(false)
@@ -244,12 +262,13 @@ func settingsLinkLive(key, label, hint string, value func() string, open func())
 		style.Background(tk.Surface),
 		style.Hover(style.Background(tk.Surface.Mix(tk.Ink, 0.04))),
 		style.Pressed(style.Background(tk.Surface.Mix(tk.Ink, 0.08))),
+		style.Disabled(style.Opacity(0.45)),
 		ui.Animate(&kitColorTransition))
 	return b.Children(func() {
 		ui.Row().Style(style.Grow(1), style.GapX(settingsCtrlGap), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 				settingName(label)
-				if hint != "" {
+				if hint != nil {
 					settingHint(hint)
 				}
 			})
@@ -257,7 +276,7 @@ func settingsLinkLive(key, label, hint string, value func() string, open func())
 				if value != nil {
 					ui.Text(value).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.FontFeatures("tnum"), style.SingleLine(true))
 				}
-				animIcon(iconChevronRight, 16, iconAnimOpts{Hovered: hovered.Get, Opacity: 0.6})
+				animIcon(icon, 16, iconAnimOpts{Hovered: hovered.Get, Opacity: 0.6})
 			})
 		})
 	})
@@ -281,7 +300,7 @@ func settingsProblemAction(msg, actionLabel string, disabled bool, action func()
 		ui.Row().Style(style.Gap(12), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Label(msg).Children(func() {
 			ui.Text(msg).Role(ui.RoleAlert).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 			if action != nil && actionLabel != "" {
-				softButton(actionLabel).Style(style.NoShrink(true)).Disabled(disabled).OnClick(act(action))
+				settingsQuietButton(actionLabel).Style(style.NoShrink(true)).Disabled(disabled).OnClick(act(action))
 			}
 		})
 	})
@@ -343,24 +362,54 @@ func settingRowLive(label string, hint func() string, control func()) ui.Element
 
 // settingsConfirmOpts configures an inline confirmation row or action pair inside a settings section.
 type settingsConfirmOpts struct {
-	Title, Hint       string
-	Body              func() // Optional left-side content; when nil, Title and Hint render via rowText.
-	CancelLabel       string // Defaults to CommonCancel().
-	ConfirmLabel      string
-	ConfirmKey        string
-	ConfirmVariant    kitButtonVariant // Defaults to btnDanger when zero and ConfirmVariantSet is false.
-	ConfirmVariantSet bool             // Set true when explicitly selecting btnGlass (the zero value).
-	CancelDisabled    bool
-	ConfirmDisabled   bool
-	OnCancel          func()
-	OnConfirm         func()
+	Title, Hint     string
+	Body            func() // Optional left-side content; when nil, Title and Hint render via rowText.
+	CancelLabel     string // Defaults to CommonCancel().
+	ConfirmLabel    string
+	ConfirmKey      string
+	ConfirmVariant  kitButtonVariant // Defaults to btnDanger when zero: glass is never a confirm button.
+	FocusCancel     bool             // Focus Cancel as the row opens, for lists whose rebuild would otherwise drop the keyboard focus.
+	CancelDisabled  bool
+	ConfirmDisabled bool
+	AskedAt         *time.Time // When the confirmation was asked for. Required where a refresh remakes the row; see onConfirmClickSince.
+	OnCancel        func()
+	OnConfirm       func()
 }
 
 func settingsConfirmVariant(o settingsConfirmOpts) kitButtonVariant {
-	if o.ConfirmVariant == 0 && !o.ConfirmVariantSet {
+	if o.ConfirmVariant == 0 {
 		return btnDanger
 	}
 	return o.ConfirmVariant
+}
+
+// onConfirmClick runs do when b, a button that just replaced the one asking for the confirmation, is clicked.
+// b often sits under the pointer, and MyGo's click count resets on the new element, so the rest of a double click would confirm unseen.
+// Drop pointer clicks until b has shown for the multi-click interval, extending it for rapid repeats. The keyboard and assistive technology confirm at once.
+// The interval counts from when b is made. Where a refresh remakes b, as inside a ui.Dynamic reading epoch, use onConfirmClickSince.
+func onConfirmClick(b ui.Element, do func()) ui.Element {
+	made := ui.Current().Now()
+	return onConfirmClickSince(b, &made, do)
+}
+
+// onConfirmClickSince is onConfirmClick counting the interval from *since. The caller keeps it with the confirmation
+// state and sets it when asking, so that remaking b does not start the interval over.
+func onConfirmClickSince(b ui.Element, since *time.Time, do func()) ui.Element {
+	c := ui.Current()
+	pressed := false
+	return b.OnPointer(func(e ui.PointerEvent) {
+		if e.Kind == ui.PointerPress {
+			pressed = true
+		}
+	}).OnClick(func() {
+		byPointer := pressed
+		pressed = false
+		if now := c.Now(); byPointer && now.Sub(*since) < repeatClickTime {
+			*since = now
+			return
+		}
+		do()
+	})
 }
 
 // settingsConfirmActions renders the Cancel + Confirm button pair directly as children of the caller's row.
@@ -381,12 +430,20 @@ func settingsConfirmActions(o settingsConfirmOpts) {
 			o.OnConfirm()
 		}
 	})
-	softButton(cancelLabel).Disabled(o.CancelDisabled).OnClick(cancel)
+	back := settingsQuietButton(cancelLabel).Disabled(o.CancelDisabled).OnClick(cancel)
+	if o.FocusCancel {
+		back.AutoFocus()
+	}
 	btn := kitButton(o.ConfirmLabel, kitButtonOpts{
 		Variant:  variant,
 		Size:     sizeSM,
 		Disabled: o.ConfirmDisabled,
-	}).OnClick(confirm)
+	})
+	if o.AskedAt != nil {
+		onConfirmClickSince(btn, o.AskedAt, confirm)
+	} else {
+		onConfirmClick(btn, confirm)
+	}
 	if o.ConfirmKey != "" {
 		btn.Key(o.ConfirmKey)
 	}

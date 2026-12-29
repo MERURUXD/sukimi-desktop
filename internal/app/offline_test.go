@@ -453,6 +453,7 @@ func TestBulkDeleteOfflineRequiresConfirm(t *testing.T) {
 	if !h.tt.HasText(zh.DetailConfirmDeleteLocalCopy()) {
 		t.Fatal("first click did not enter the deletion confirmation state")
 	}
+	h.tt.Advance(repeatClickTime)
 	h.click(zh.DetailConfirmDeleteLocalCopy())
 	h.until("local copies removed after the second click", func() bool { return !h.a.offlineHas(id) })
 }

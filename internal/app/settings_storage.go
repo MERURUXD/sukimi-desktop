@@ -13,7 +13,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -213,22 +212,17 @@ func (a *app) storageSettings() {
 	busy := live(func() bool {
 		return st.checking || a.cfg.StoragePlan != nil || a.offlineMoving || a.offlineCleaning || a.offlinePicking
 	})
-	change := func(label string, kind storageAction, root string) {
-		softButton(label).Disabled(busy).OnClick(act(func() { a.pickStorage(kind, root) }))
+	change := func(b ui.Element, kind storageAction, root string) {
+		b.Disabled(busy).OnClick(act(func() { a.pickStorage(kind, root) }))
 	}
-	row := func(title, path, root string, extra func()) {
-		settingRowLive(title, live(func() string {
-			return st.hint(m, path)
-		}), func() {
-			ui.Row().Style(s.Gap(8)).Children(func() {
-				softButton(m.SettingsActionOpenFolder()).OnClick(act(func() {
-					a.openDirectory(path, root, storageError)
-				}))
-				if extra != nil {
-					extra()
-				}
-			})
-		})
+	// Each row has one action: its control, or opening the folder when it has none.
+	row := func(title, path, root string, control func()) {
+		hint := live(func() string { return st.hint(m, path) })
+		if control == nil {
+			settingsFolderLink("folder-"+path, title, hint, func() { a.openDirectory(path, root, storageError) })
+			return
+		}
+		settingRowLive(title, hint, control)
 	}
 	settingsShow(live(func() bool { return a.cfg.StoragePlan != nil }), func() {
 		settingsSection("", "", func() {
@@ -240,7 +234,7 @@ func (a *app) storageSettings() {
 				if p.Action == clearShiki {
 					hint = m.SettingsStorageServer()
 				}
-				settingRow(m.SettingsStoragePending(), hint, func() { softButton(m.CommonCancel()).OnClick(act(func() { a.scheduleStorage(nil) })) })
+				settingRow(m.SettingsStoragePending(), hint, func() { settingsQuietButton(m.CommonCancel()).OnClick(act(func() { a.scheduleStorage(nil) })) })
 			})
 		})
 	})
@@ -250,10 +244,10 @@ func (a *app) storageSettings() {
 	case pageShikiStorage:
 		if root := a.dial.LocalDir(); root != "" && a.cfg.Server == connect.LocalAddr {
 			settingsSection("", m.SettingsStorageKeep(), func() {
-				row(m.SettingsStorageLibrary(), root, "", func() { change(m.SettingsStorageMove(), moveShiki, root) })
+				row(m.SettingsStorageLibrary(), root, "", func() { change(settingsTextButtonEnd(m.SettingsStorageMove()), moveShiki, root) })
 				row(m.SettingsStorageDownloads(), filepath.Join(root, "downloads"), root, nil)
 				row(m.SettingsStorageServer(), filepath.Join(root, "cache", "images"), root, func() {
-					softButton(m.SettingsStorageClearServer()).Disabled(busy).OnClick(act(func() { a.scheduleStorage(&storagePlan{Action: clearShiki, From: root}) }))
+					settingsQuietButton(m.SettingsStorageClearServer()).Disabled(busy).OnClick(act(func() { a.scheduleStorage(&storagePlan{Action: clearShiki, From: root}) }))
 				})
 			})
 		}
@@ -279,9 +273,9 @@ func (a *app) storageSettings() {
 	case pageImageStorage:
 		if root := a.imageRoot(); root != "" {
 			settingsSection(m.SettingsStorageCache(), m.SettingsStorageHint(), func() {
-				settingRow(m.SettingsOfflineLocation(), root, func() { change(m.SettingsOfflineChange(), changeImages, root) })
+				settingRow(m.SettingsOfflineLocation(), root, func() { change(settingsTextButtonEnd(m.SettingsOfflineChange()), changeImages, root) })
 				row(m.SettingsStorageCovers(), filepath.Join(root, "covers"), root, func() {
-					softButton(m.SettingsUpscaleClearCache()).Disabled(live(func() bool { return st.clearing })).OnClick(act(func() {
+					settingsQuietButton(m.SettingsUpscaleClearCache()).Disabled(live(func() bool { return st.clearing })).OnClick(act(func() {
 						st.clearing = true
 						a.clearCovers(func(err error) {
 							st.clearing = false
@@ -294,7 +288,7 @@ func (a *app) storageSettings() {
 				})
 				a.storageLimit(m.SettingsStorageCoverLimit(), true)
 				row(m.SettingsPageCache(), filepath.Join(root, "pages"), root, func() {
-					softButton(m.SettingsPageCacheClear()).Disabled(live(func() bool { return a.pageCache.busy })).OnClick(act(func() { a.measurePageCache(true) }))
+					settingsQuietButton(m.SettingsUpscaleClearCache()).Label(m.SettingsPageCacheClear()).Disabled(live(func() bool { return a.pageCache.busy })).OnClick(act(func() { a.measurePageCache(true) }))
 				})
 				a.storageLimit(m.SettingsStoragePageLimit(), false)
 			})
@@ -302,7 +296,7 @@ func (a *app) storageSettings() {
 	case pageAIStorage:
 		if root := a.upscaleCacheRoot(); root != "" {
 			settingsSection("", m.SettingsStorageCurrent()+" "+m.SettingsStorageHint(), func() {
-				row(m.SettingsStorageAI(), filepath.Join(root, "upscale-cache"), root, func() { change(m.SettingsOfflineChange(), changeAI, root) })
+				row(m.SettingsStorageAI(), filepath.Join(root, "upscale-cache"), root, func() { change(settingsTextButtonEnd(m.SettingsOfflineChange()), changeAI, root) })
 				if a.settingsFresh {
 					a.refreshUpscaleCacheUsage()
 				}
@@ -346,7 +340,7 @@ func (a *app) storageOverview(m locales.Messages) {
 			}
 			return sizeText(m, total)
 		}), func() {
-			softButton(m.SettingsStorageRefresh()).Disabled(live(func() bool { return st.usage == nil })).OnClick(act(a.scanStorage))
+			settingsTextButtonEnd(m.SettingsStorageRefresh()).Disabled(live(func() bool { return st.usage == nil })).OnClick(act(a.scanStorage))
 		})
 	})
 	settingsSection(m.SettingsStorageLocal(), "", func() {

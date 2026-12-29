@@ -247,7 +247,7 @@ func (a *app) folderActions(st *localComicsState, f *folderPanel, m locales.Mess
 	}
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		ui.Show(live(func() bool { return len(st.roots) > 1 }), func() {
-			softButton(m.LocalShelfScanAll()).Disabled(live(func() bool {
+			quietButton(m.LocalShelfScanAll(), sizeSM).Disabled(live(func() bool {
 				if st.busy() {
 					return true
 				}
@@ -319,7 +319,7 @@ func (a *app) folderRow(st *localComicsState, f *folderPanel, r backend.LocalRoo
 		ui.Show(live(func() bool { return f.confirm == id }), func() {
 			ui.Text(m.LocalShelfKeep()).Style(style.Wrap(true), style.FontSize(fontBody))
 			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-				softButton(m.CommonCancel()).OnClick(act(func() { f.confirm = "" }))
+				textButton(m.CommonCancel(), kitButtonOpts{Size: sizeSM}).OnClick(act(func() { f.confirm = "" }))
 				kitButton(m.LocalShelfConfirm(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, DisabledFn: disabled}).OnClick(act(func() { f.confirm = ""; a.removeLocalRoot(id) }))
 			})
 		})
