@@ -14,8 +14,9 @@ const (
 	readerPanelW = 320
 	readerPanelH = 590 // Fits the Reading tab with two-page options; longer tabs scroll.
 	// What the smallest window leaves above the dock.
-	readerPanelMinH = 390
-	swatchD         = 34
+	readerPanelMinH            = 390
+	swatchD                    = 34
+	readerPanelLensOut float32 = max(0, tabsLensRoom-(panelPad-1)) // Extra horizontal room outside the panel for lifted capsuleTabs lenses.
 )
 
 // The reader's settings popup uses the same preferences as Reader Settings. Separate Reading, Image, and Controls into tabs instead of one long scroll.
