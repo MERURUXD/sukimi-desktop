@@ -577,7 +577,7 @@ func (a *app) shelfEditorSheet() {
 		})
 		pane := newShelfPane(e)
 		openSheetOn(open, sheetSpec{
-			key: "shelf-editor", gap: 14,
+			key: "shelf-editor", gap: 14, form: true,
 			header:  sheetHeaderSpec{titleFn: title},
 			onClose: act(func() { a.closeShelfEditor() }),
 			body:    func() { a.shelfEditorBody(m, e, pane) },

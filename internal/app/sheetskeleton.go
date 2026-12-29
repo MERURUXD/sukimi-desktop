@@ -59,6 +59,7 @@ type sheetSpec struct {
 	padY       float32
 	gap        float32
 	radius     float32
+	form       bool // A large form, on formGlass.
 	dim        float32
 	header     sheetHeaderSpec
 	onClose    func()
@@ -122,7 +123,11 @@ func openSheetOn(sig *ui.Signal[bool], spec sheetSpec) {
 		if spec.gap > 0 {
 			panel.Style(style.Gap(spec.gap))
 		}
-		panelGlass(panel)
+		if spec.form {
+			formGlass(panel)
+		} else {
+			panelGlass(panel)
+		}
 		if label := spec.label; label != "" {
 			panel.Label(label)
 		} else if spec.header.title != "" {

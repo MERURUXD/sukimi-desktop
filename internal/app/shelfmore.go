@@ -395,6 +395,7 @@ func (a *app) filterButton() {
 	})
 	b.OnClick(press)
 	src := popSource{
+		form:     true,
 		reopen:   press,
 		glass:    true,
 		modal:    true,
@@ -471,6 +472,7 @@ func (a *app) islandFilterButton() {
 	})
 	b.OnClick(press)
 	src := popSource{
+		form:     true,
 		reopen:   press,
 		modal:    true,
 		clipOutX: filterLensOut,

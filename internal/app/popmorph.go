@@ -37,6 +37,8 @@ type popSource struct {
 	clipOutX float32
 	// press lets a menu's held press move the panel.
 	press *menuPress
+	// form gives the panel formGlass's cover.
+	form bool
 }
 
 // popView holds the inputs for one morph frame.
@@ -469,7 +471,7 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 			if !v.f.Settled && v.f.GlassAlpha <= 0.005 {
 				return nil
 			}
-			return liquid{role: glassPanel, rev: v.rev}
+			return liquid{role: glassPanel, rev: v.rev, form: src.form}
 		}).Style(s.Dynamic(func() s.Attr {
 			v := view.Get()
 			f := v.f
@@ -496,7 +498,7 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 			if v.f.GlassAlpha <= 0.005 {
 				return nil
 			}
-			return liquid{role: glassPanel, rev: v.rev}
+			return liquid{role: glassPanel, rev: v.rev, form: src.form}
 		}).Style(s.Opacity(func() float32 {
 			f := view.Get().f
 			if f.GlassAlpha <= 0.005 {
@@ -509,7 +511,7 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 		}))
 	case popLayerSettled:
 		panelGlass(popWhole(radius)).MaterialFunc(func() ui.Material {
-			return liquid{role: glassPanel, rev: view.Get().rev}
+			return liquid{role: glassPanel, rev: view.Get().rev, form: src.form}
 		})
 	case popLayerMorphing:
 		if !src.glass && src.tint.A > 0 {
@@ -562,6 +564,7 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 			}
 			return morphSurface{
 				role:               glassPanel,
+				form:               src.form,
 				Platter:            rel(f.Platter),
 				PlatterR:           f.PlatterR,
 				Drop:               dropRel,
