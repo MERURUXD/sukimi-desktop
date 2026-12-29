@@ -44,6 +44,7 @@ func (a *app) sourceFilterButton(p *sourcePage) ui.Element {
 	})
 	b.OnClick(press)
 	src := popSource{
+		form:    true,
 		reopen:  press,
 		glass:   true,
 		modal:   true,
@@ -131,6 +132,7 @@ func (a *app) islandSourceFilterButton(p *sourcePage) {
 	})
 	b.OnClick(press)
 	src := popSource{
+		form:    true,
 		reopen:  press,
 		modal:   true,
 		hovered: &hovBool,
