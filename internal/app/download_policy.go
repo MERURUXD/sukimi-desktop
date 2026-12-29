@@ -351,9 +351,13 @@ func (a *app) loadDownloadPolicy() {
 			st.status = dlPolicyReady
 			st.err = nil
 			st.stale = false
-			if st.readAhead.dirty {
+			ra := &st.readAhead
+			if ra.inflight && ra.count > 0 && a.reader != nil {
+				// The pending response may still reflect the previous exclusions.
+				ra.pending = true
+			} else if ra.dirty {
 				a.retryReadAhead()
-			} else if a.reader != nil && (st.readAhead.excluded || len(st.readAhead.unavailable) > 0 || st.readAhead.reason == "excluded") {
+			} else if a.reader != nil && (ra.excluded || len(ra.unavailable) > 0 || ra.reason == "excluded") {
 				a.scheduleReadAhead()
 			}
 		}
@@ -565,10 +569,7 @@ func (a *app) keepDownloads(chapters []int) error {
 				st.status = dlPolicyUnsupported
 			}
 			if queued > 0 {
-				a.quickenDownloads()
-				if q := a.downloads; q != nil && !q.loading {
-					a.loadDownloads()
-				}
+				a.downloadsQueued()
 			}
 		}
 	})
@@ -747,7 +748,7 @@ func (a *app) readAheadDone(st *downloadPolicyState, plan readahead.Plan, chapte
 		}
 	}
 	if win.Queued > 0 {
-		a.quickenDownloads()
+		a.downloadsQueued()
 	}
 	if !current {
 		return

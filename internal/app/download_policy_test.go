@@ -679,6 +679,87 @@ func TestReadAheadRapidSkipCoalescesToLatest(t *testing.T) {
 	}
 }
 
+func TestReadAheadRechecksInFlightWindowAfterScopeReload(t *testing.T) {
+	for _, excluded := range []bool{true, false} {
+		release := make(chan struct{})
+		conn := &fakeDownloadPolicyConn{}
+		e := newPolicyTestEnv(t, conn)
+		started := false
+		conn.aheadFn = func(ctx context.Context, _ int, chapters []int) (backend.DownloadWindow, error) {
+			if len(conn.getAheadCalls()) == 1 {
+				e.a.post(func() { started = true })
+				select {
+				case <-ctx.Done():
+					return backend.DownloadWindow{}, ctx.Err()
+				case <-release:
+				}
+				if excluded {
+					return backend.DownloadWindow{}, nil
+				}
+			}
+			return backend.DownloadWindow{Chapters: chapters}, nil
+		}
+		e.a.setReadAheadCount(2)
+		e.newSingleReader(1, []int{10, 11, 12}, 0)
+		e.a.scheduleReadAhead()
+		e.fireLatestTimer()
+		e.waitUntil("original window requested", func() bool { return started })
+		e.a.invalidateDownloadPolicy(backend.Change{Settings: true})
+		e.waitUntil("new scope loaded", func() bool { return e.a.dlPolicy.status == dlPolicyReady })
+		close(release)
+		e.waitUntil("window settled", func() bool { return e.a.inflight.Load() == 0 })
+		want := 1
+		if excluded {
+			want = 2
+		}
+		ra := &e.a.dlPolicy.readAhead
+		if calls := conn.getAheadCalls(); len(calls) != want || !slices.Equal(ra.lastWindow.Chapters, []int{11, 12}) {
+			t.Fatalf("excluded=%v: calls=%v, final window=%+v", excluded, calls, ra.lastWindow)
+		}
+	}
+}
+
+func (f *fakeDownloadPolicyConn) SetDownloading(context.Context, bool) error { return nil }
+
+func TestReadAheadSupersedesOldQueueSnapshot(t *testing.T) {
+	for _, command := range []bool{false, true} {
+		release := make(chan struct{})
+		conn := &fakeDownloadPolicyConn{}
+		e := newPolicyTestEnv(t, conn)
+		started := false
+		conn.downloadQueueF = func(ctx context.Context) (backend.DownloadQueue, error) {
+			if conn.getQueueCalls() == 1 {
+				e.a.post(func() { started = true })
+				select {
+				case <-ctx.Done():
+					return backend.DownloadQueue{}, ctx.Err()
+				case <-release:
+					return backend.DownloadQueue{}, nil
+				}
+			}
+			return backend.DownloadQueue{Items: []backend.Download{{Chapter: 11, State: backend.DownloadQueued}}}, nil
+		}
+		q := &downloads{loaded: true}
+		e.a.downloads, e.a.section = q, sectionHome
+		if command {
+			e.a.runDownload(downloadCommand{kind: downloadStart})
+		} else {
+			e.a.loadDownloads()
+		}
+		e.waitUntil("old queue snapshot requested", func() bool { return started })
+		e.a.setReadAheadCount(1)
+		e.newSingleReader(1, []int{10, 11}, 0)
+		e.a.scheduleReadAhead()
+		e.fireLatestTimer()
+		e.waitUntil("read-ahead queued", func() bool { return e.a.dlPolicy.readAhead.status == raActive })
+		close(release)
+		e.waitUntil("queue settled", func() bool { return e.a.inflight.Load() == 0 })
+		if n := conn.getQueueCalls(); n != 2 || q.byChapter(11) == nil || q.slow {
+			t.Fatalf("command=%v: queue calls=%d, slow=%v, items=%+v", command, n, q.slow, q.queue)
+		}
+	}
+}
+
 func TestReadAheadPartialFailureAndQuickenDownloads(t *testing.T) {
 	conn := &fakeDownloadPolicyConn{
 		aheadFn: func(_ context.Context, _ int, chs []int) (backend.DownloadWindow, error) {
@@ -687,8 +768,8 @@ func TestReadAheadPartialFailureAndQuickenDownloads(t *testing.T) {
 		},
 	}
 	e := newPolicyTestEnv(t, conn)
-	e.a.downloads = &downloads{polling: true, slow: true}
-	e.a.section = sectionDownload // so downloadsSlow returns false and quickenDownloads triggers
+	e.a.downloads = &downloads{loaded: true, polling: true, slow: true}
+	e.a.section = sectionHome
 	e.a.setReadAheadCount(3)
 	e.newSingleReader(1, []int{10, 11, 12, 13}, 0)
 
@@ -700,7 +781,10 @@ func TestReadAheadPartialFailureAndQuickenDownloads(t *testing.T) {
 	if !slices.Equal(ra.unavailable, []int{12}) || ra.reason != "partial_unavailable" || ra.excluded {
 		t.Fatalf("unexpected partial result: %+v", ra)
 	}
-	e.waitUntil("quickenDownloads refreshed queue", func() bool { return conn.getQueueCalls() > 0 })
+	e.waitUntil("idle queue refreshed", func() bool { return e.a.inflight.Load() == 0 })
+	if n := conn.getQueueCalls(); n != 1 {
+		t.Fatalf("queue calls after read-ahead = %d, want 1", n)
+	}
 
 	// Server returning empty Chapters for non-empty request marks excluded.
 	conn.mu.Lock()

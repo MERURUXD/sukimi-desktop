@@ -146,10 +146,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 	q := a.downloads
 	cmd.ids = slices.Clone(cmd.ids)
 	q.command, q.failed, q.actionErr, q.notice = &cmd, nil, nil, nil
-	// Invalidate old queue snapshots at dispatch so an older poll cannot overwrite command state while the command runs.
-	q.revision++
-	q.pollID++
-	q.polling = false
+	revision := q.invalidateQueue()
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		deleted, count, err := executeDownload(ctx, s, cmd)
@@ -160,12 +157,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 		r, refreshErr := s.DownloadQueue(ctx)
 		return func() {
 			q.command = nil
-			if refreshErr == nil {
-				a.applyDownloads(q, r)
-			}
-			if refreshErr != nil {
-				q.err = detailOf(refreshErr)
-			}
+			a.finishQueueRefresh(q, revision, r, refreshErr)
 			a.savedDownloads(deleted)
 			// A newly queued chapter may finish before the next poll, and deleted chapters need their flags cleared. Refetch Updates.
 			if err == nil && (cmd.kind == downloadEnqueue || cmd.kind == downloadDelete) {
@@ -185,7 +177,6 @@ func (a *app) runDownload(cmd downloadCommand) {
 			} else {
 				q.notice = cmd.success
 			}
-			a.scheduleDownloads(q)
 		}
 	})
 }

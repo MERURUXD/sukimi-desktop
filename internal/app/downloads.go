@@ -163,6 +163,23 @@ func (a *app) quickenDownloads() {
 	}
 }
 
+// Invalidate both scheduled polls and snapshots already being fetched.
+func (q *downloads) invalidateQueue() int {
+	q.revision++
+	q.pollID++
+	q.polling = false
+	return q.revision
+}
+
+// A confirmed enqueue supersedes even an idle queue. An in-flight refresh
+// will pick up the invalidation when it finishes.
+func (a *app) downloadsQueued() {
+	if q := a.downloads; q != nil {
+		q.invalidateQueue()
+		a.loadDownloads()
+	}
+}
+
 func (a *app) loadDownloads() {
 	q := a.downloads
 	if q == nil || q.loading || q.command != nil {
@@ -176,20 +193,24 @@ func (a *app) loadDownloads() {
 		r, err := s.DownloadQueue(ctx)
 		return func() {
 			q.loading = false
-			if revision != q.revision {
-				if q.command == nil && !q.polling {
-					a.loadDownloads()
-				}
-				return
-			}
-			if err != nil {
-				q.err = detailOf(err)
-			} else {
-				a.applyDownloads(q, r)
-			}
-			a.scheduleDownloads(q)
+			a.finishQueueRefresh(q, revision, r, err)
 		}
 	})
+}
+
+func (a *app) finishQueueRefresh(q *downloads, revision int, r backend.DownloadQueue, err error) {
+	if revision != q.revision {
+		if !q.polling {
+			a.loadDownloads()
+		}
+		return
+	}
+	if err != nil {
+		q.err = detailOf(err)
+	} else {
+		a.applyDownloads(q, r)
+	}
+	a.scheduleDownloads(q)
 }
 
 // Keep polling at the interval set by downloadsSlow. Ignore pending callbacks from an old session, queue or poll generation.
