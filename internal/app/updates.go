@@ -180,6 +180,7 @@ func jobOf(j backend.UpdateJob) updateJob { return updateJob{j.Running, j.Done, 
 
 func (a *app) jobChanged(j updateJob) {
 	was := a.job != nil && a.job.running
+	// Each replacement also invalidates older in-flight status reads.
 	a.job = &j
 	if was && !j.running {
 		a.roundEnded()
@@ -211,18 +212,17 @@ func (a *app) pollUpdatesStep(chain int) {
 			if gen != a.gen || chain != a.updatePoll || a.job == nil || !a.job.running {
 				return
 			}
+			before := a.job
 			a.later(func() func() {
 				j, err := s.UpdateStatus(ctx)
 				return func() {
-					if chain != a.updatePoll {
+					if chain != a.updatePoll || a.job == nil || !a.job.running {
 						return
 					}
-					if err != nil || a.job == nil || !a.job.running {
-						a.pollUpdatesStep(chain)
-						return
+					if err == nil && before == a.job {
+						a.jobChanged(jobOf(j))
 					}
-					a.jobChanged(jobOf(j))
-					if j.Running {
+					if a.job.running {
 						a.pollUpdatesStep(chain)
 					}
 				}
@@ -356,12 +356,26 @@ func (a *app) updatesDownloadsChanged() {
 }
 
 func (a *app) checkUpdates() {
+	if a.updateStarting || a.job != nil && a.job.running {
+		return
+	}
+	a.updateStarting = true
+	before := a.job
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		j, err := s.UpdateLibrary(ctx)
 		return func() {
+			a.updateStarting = false
 			if err != nil {
 				a.fail(a.messages().UpdatesCheckFailed(errorDetail(a.messages(), err)))
+				return
+			}
+			if before != a.job {
+				// An idle snapshot can race the start as well as its completion.
+				// Recheck the server instead of resurrecting a completed round.
+				if !a.job.running && j.Running {
+					a.catchUp()
+				}
 				return
 			}
 			a.jobChanged(jobOf(j))

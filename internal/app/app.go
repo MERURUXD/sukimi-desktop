@@ -261,7 +261,8 @@ type app struct {
 	offlineSyncMu     sync.Mutex
 	offlineSyncGuards map[backend.Account]*offlineSyncAccountGuard
 	unsaved           unsavedProgress // Progress writes that failed and are not superseded.
-	updatePoll        int             // Update-check polling generation; see pollUpdates.
+	updateStarting    bool
+	updatePoll        int // Update-check polling generation; see pollUpdates.
 	reader            *reader
 	awakeRelease      func() // Releases the keep-awake request made by the reader.
 	readerEnteredFull bool   // Fullscreen was entered via a reader entry point and should be exited when leaving the reader.
@@ -479,6 +480,7 @@ func (a *app) resetSession() {
 	a.progressTurn = nil // An old write may still hold it; the new session starts its own.
 	a.replayTrack = nil
 	a.offlineSyncing, a.offlineSyncAgain = false, false
+	a.updateStarting = false
 	a.detail, a.flight, a.zoom, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, nil, nil, false, false
 	a.resetUpdateForecasts()
 	// Release the reader's chapter holds when the session closes the reader.
