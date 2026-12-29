@@ -26,15 +26,17 @@ const (
 
 // bookmarkPage is what the History page keeps for its page bookmarks.
 type bookmarkPage struct {
-	on      bool
-	seg     int // 0 by time, 1 by work.
-	lines   []feedLine
-	place   feedPlace
-	built   bookmarkBuild
-	zoom    *bookmarkZoom
-	away    string        // The page whose picture is enlarged, and so missing from its place.
-	pick    *bookmarkPick // While several are being picked.
-	closeUp time.Time     // Until then pages glide to the places of those removed.
+	on           bool
+	seg          int // 0 by time, 1 by work.
+	lines        []feedLine
+	place        feedPlace
+	built        bookmarkBuild
+	zoom         *bookmarkZoom
+	away         string        // The page whose picture is enlarged, and so missing from its place.
+	pick         *bookmarkPick // While several are being picked.
+	pickBtn      ui.Element
+	focusPickBtn bool
+	closeUp      time.Time // Until then pages glide to the places of those removed.
 
 	view     latestView // Releases decoded spreads when leaving the history view.
 	zoomView latestView // Clears zoom and away.
@@ -302,6 +304,7 @@ func (a *app) showBookmarks(h *history, on bool) {
 		if p := h.marks.pick; p != nil && !p.busy() {
 			h.marks.pick = nil
 		}
+		h.marks.focusPickBtn = false
 		a.releaseBookmarkSpreadsIfClosed()
 	}
 	h.bar.scrollTop(&h.list)
@@ -544,7 +547,7 @@ func (a *app) bookmarkGroupHead(h *history, ln feedLine, cells glides[string], d
 					box.Children(func() { a.coverArtLive(box, hd.cover, func() bool { return false }, "") })
 				}
 				sectionHead(hd.label, hd.count, nil).Style(style.MinWidth(0))
-				a.bookmarkGroupPick(h, hd.key)
+				a.bookmarkGroupPick(h, hd.key, hd.label)
 			})
 		})
 	})

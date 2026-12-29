@@ -5955,6 +5955,22 @@
     }
   },
   "gallerySelected": "已选 {count, number, ::group-off} 页",
+  "@gallerySelectGroupAll": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "gallerySelectGroupAll": "全选 {group}",
+  "@gallerySelectGroupNone": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "gallerySelectGroupNone": "全不选 {group}",
   "galleryLoadingRest": "正在载入其余书签…",
   "galleryExport": "导出…",
   "galleryExportPage": "导出图片…",

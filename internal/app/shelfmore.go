@@ -941,7 +941,7 @@ func selectionTools(roll *digitRoll, status, toggle string, all, actions func())
 	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(actions)
 }
 
-func selectionExit(label, tip string, exit func()) {
+func selectionExit(label, tip string, exit func()) ui.Element {
 	hov := ui.NewSignal(false)
 	b := ui.ButtonBase().Key("exit").Label(label).Tooltip(tip).Style(
 		style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2), style.NoShrink(true),
@@ -950,7 +950,7 @@ func selectionExit(label, tip string, exit func()) {
 	)
 	b.OnHover(hov.Set)
 	b.Children(func() { animIcon(iconClose, 13, iconAnimOpts{Hovered: hov.Get}) })
-	b.OnClick(exit)
+	return b.OnClick(exit)
 }
 
 func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.Element {
