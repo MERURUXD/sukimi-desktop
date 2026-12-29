@@ -27,14 +27,21 @@ type Source struct {
 
 // Extension is installed or available to install (Shiki calls it a plugin). The backend defines ID; the UI treats it as an opaque key.
 type Extension struct {
-	ID        string        `json:"id"`
-	Name      string        `json:"name"`
-	Lang      string        `json:"lang,omitempty"`
-	Version   string        `json:"version,omitempty"`
-	Icon      string        `json:"icon,omitempty"`
-	Installed bool          `json:"installed,omitempty"`
-	Update    bool          `json:"update,omitempty"` // The backend reports an update for this installed extension.
-	Rating    ContentRating `json:"rating,omitempty"`
+	// Origin is the live repository selected for installation. Cached rows are display-only.
+	Origin    ExtensionOrigin `json:"-"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Lang      string          `json:"lang,omitempty"`
+	Version   string          `json:"version,omitempty"`
+	Icon      string          `json:"icon,omitempty"`
+	Installed bool            `json:"installed,omitempty"`
+	Update    bool            `json:"update,omitempty"` // The backend reports an update for this installed extension.
+	Rating    ContentRating   `json:"rating,omitempty"`
+}
+
+type ExtensionOrigin struct {
+	RepoID         int64
+	URL, PublicKey string
 }
 
 type ExtensionAction string
@@ -150,7 +157,7 @@ type Extensions interface {
 	Sources(ctx context.Context) ([]Source, error)
 	// Extensions lists installed and available extensions, excluding obsolete entries that are not installed.
 	Extensions(ctx context.Context) ([]Extension, error)
-	ChangeExtension(ctx context.Context, id string, action ExtensionAction) error
+	ChangeExtension(ctx context.Context, target Extension, action ExtensionAction) error
 	// UpdateExtensions updates several extensions. An error may follow a partial update, so reload the listing afterward.
 	UpdateExtensions(ctx context.Context, ids []string) error
 

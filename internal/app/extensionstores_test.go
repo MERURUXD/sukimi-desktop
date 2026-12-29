@@ -285,7 +285,7 @@ func TestExtensionStoreBusyBlocksWritesAndDirectoryLoads(t *testing.T) {
 	h.a.addExtensionStore(newStoreURL, "")
 	h.a.requestExtensionStoreRemoval(primaryStoreURL)
 	h.a.confirmExtensionStoreRemoval()
-	h.a.changeExtension("fake.qingkong", extensionUpdate)
+	h.a.changeExtension(extensionFind(t, h.a.browse, "fake.qingkong"), extensionUpdate)
 	h.a.upgradeExtensions()
 	h.a.loadExtensionStores()
 	h.a.loadSources()

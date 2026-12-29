@@ -61,7 +61,7 @@ func (s *Session) Extensions(ctx context.Context) ([]backend.Extension, error) {
 	return out, nil
 }
 
-func (s *Session) ChangeExtension(ctx context.Context, id string, action backend.ExtensionAction) error {
+func (s *Session) ChangeExtension(ctx context.Context, target backend.Extension, action backend.ExtensionAction) error {
 	yes := true
 	var patch UpdateExtensionPatchInput
 	switch action {
@@ -74,7 +74,7 @@ func (s *Session) ChangeExtension(ctx context.Context, id string, action backend
 	default:
 		return fmt.Errorf("unknown extension action %q", action)
 	}
-	r, err := ChangeExtension(ctx, s, id, patch)
+	r, err := ChangeExtension(ctx, s, target.ID, patch)
 	if err != nil {
 		return err
 	}

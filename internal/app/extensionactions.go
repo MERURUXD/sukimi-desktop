@@ -30,12 +30,12 @@ func (a *app) extensionBusy() bool {
 	return a.browse != nil && a.browse.extensionBusy() || a.extensionStores != nil && a.extensionStores.action != extensionStoreIdle
 }
 
-func (a *app) changeExtension(pkg string, action extensionAction) {
-	a.runExtensionAction(pkg, action, false)
+func (a *app) changeExtension(selected extension, action extensionAction) {
+	a.runExtensionAction(selected, action, false)
 }
 
 func (a *app) upgradeExtensions() {
-	a.runExtensionAction("", extensionUpdate, true)
+	a.runExtensionAction(extension{}, extensionUpdate, true)
 }
 
 func extensionBusyMessage(action extensionAction) actionMessage {
@@ -70,17 +70,24 @@ func (b *browse) finishExtension(action extensionAction, err error, partial bool
 	}
 }
 
-func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
+func (a *app) runExtensionAction(selected extension, action extensionAction, all bool) {
 	b, s, ctx := a.browse, a.conn, a.sessionCtx
 	valid := action == extensionInstall || action == extensionUpdate || action == extensionUninstall
 	if b == nil || s == nil || !valid || a.extensionLocked() {
 		return
 	}
 	var ids []string
+	var target backend.Extension
 	for _, e := range b.exts {
-		if all && e.installed && e.update || !all && e.pkg == pkg && (action == extensionInstall && !e.installed ||
+		if all && e.installed && e.update || !all && e.pkg == selected.pkg && (action == extensionInstall && !e.installed ||
 			action == extensionUpdate && e.installed && e.update ||
 			action == extensionUninstall && e.installed) {
+			if !all {
+				if action == extensionInstall && (selected.origin != e.origin || selected.version != e.version) {
+					return
+				}
+				target = backend.Extension{ID: e.pkg, Origin: e.origin, Version: e.version, Installed: e.installed}
+			}
 			ids = append(ids, e.pkg)
 		}
 	}
@@ -96,7 +103,7 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 				actionErr = newBrowseError(browseErrExtensionsResponse)
 			}
 		} else {
-			actionErr = s.ChangeExtension(ctx, ids[0], action)
+			actionErr = s.ChangeExtension(ctx, target, action)
 			if errors.Is(actionErr, backend.ErrIncomplete) {
 				actionErr = newBrowseError(browseErrExtensionResponse)
 			}
@@ -118,9 +125,14 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 					for _, e := range b.exts {
 						if e.pkg == id {
 							found = true
-							done = action == extensionInstall && e.installed ||
-								action == extensionUpdate && e.installed && !e.update ||
-								action == extensionUninstall && !e.installed
+							switch action {
+							case extensionInstall:
+								done = e.installed && (target.Origin.RepoID == 0 || e.origin.RepoID == target.Origin.RepoID && e.version == target.Version)
+							case extensionUpdate:
+								done = e.installed && !e.update
+							case extensionUninstall:
+								done = !e.installed
+							}
 							break
 						}
 					}
@@ -181,7 +193,7 @@ func extensionsOf(r []backend.Extension) []extension {
 	var out []extension
 	for _, n := range r {
 		out = append(out, extension{
-			pkg: n.ID, name: n.Name, lang: n.Lang, version: n.Version, icon: n.Icon,
+			origin: n.Origin, pkg: n.ID, name: n.Name, lang: n.Lang, version: n.Version, icon: n.Icon,
 			installed: n.Installed, update: n.Update, rating: n.Rating,
 		})
 	}

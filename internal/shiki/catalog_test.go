@@ -103,7 +103,9 @@ func (f *pluginServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.settings["token"] = "虚构令牌"
 		w.WriteHeader(http.StatusNoContent)
-	case "POST /api/v1/plugins", "POST /api/v1/plugins/fiction.star/update":
+	case "POST /api/v1/plugins":
+		reply(api.InstallResult{Plugin: api.Plugin{ID: "fiction.multi", RepoID: 1, Version: "0.3.0"}})
+	case "POST /api/v1/plugins/fiction.star/update":
 		reply(api.InstallResult{})
 	case "DELETE /api/v1/plugins/fiction.star", "DELETE /api/v1/repos/1":
 		w.WriteHeader(http.StatusNoContent)
@@ -231,22 +233,22 @@ func TestExtensionsAndStores(t *testing.T) {
 		t.Fatalf("unexpected uninstalled extensions: %+v", multi)
 	}
 	for _, step := range []struct {
-		id     string
+		target backend.Extension
 		action backend.ExtensionAction
 		sent   string
 	}{
-		{"fiction.multi", backend.InstallExtension, `POST /api/v1/plugins {"repoId":1,"id":"fiction.multi"}`},
-		{"fiction.star", backend.UpdateExtension, "POST /api/v1/plugins/fiction.star/update "},
-		{"fiction.star", backend.UninstallExtension, "DELETE /api/v1/plugins/fiction.star "},
+		{exts[1], backend.InstallExtension, `POST /api/v1/plugins {"repoId":1,"id":"fiction.multi"}`},
+		{exts[0], backend.UpdateExtension, "POST /api/v1/plugins/fiction.star/update "},
+		{exts[0], backend.UninstallExtension, "DELETE /api/v1/plugins/fiction.star "},
 	} {
-		if err := se.ChangeExtension(ctx, step.id, step.action); err != nil {
+		if err := se.ChangeExtension(ctx, step.target, step.action); err != nil {
 			t.Fatal(err)
 		}
 		if got := f.wrote(); got[len(got)-1] != step.sent {
 			t.Fatalf("%s: sent unexpected request %q", step.action, got[len(got)-1])
 		}
 	}
-	if err := se.ChangeExtension(ctx, "nowhere", backend.InstallExtension); err == nil {
+	if err := se.ChangeExtension(ctx, backend.Extension{ID: "nowhere"}, backend.InstallExtension); err == nil {
 		t.Fatal("a plugin not listed in any repository was installed")
 	}
 
