@@ -248,11 +248,18 @@ func (a *app) matchBatch(target string) {
 			continue
 		}
 		*it = batchItem{from: it.from}
-		a.searchBatchItem(b, it)
+		a.fetchBatchItem(b, it)
 	}
 }
 
 func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
+	if b != a.batchMig || b.running() || it.state != batchSearchFailed || !slices.Contains(b.items, it) {
+		return
+	}
+	a.fetchBatchItem(b, it)
+}
+
+func (a *app) fetchBatchItem(b *batchMigration, it *batchItem) {
 	it.state, it.err, it.hits, it.inLib, it.to, it.retryAt = batchSearching, nil, nil, nil, nil, time.Time{}
 	sess, ctx, slots, target := a.conn, b.ctx, b.slots, b.target
 	var targetSrc source
@@ -260,17 +267,7 @@ func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
 		targetSrc = b.targets[i]
 	}
 	q, timeout := it.from.title, searchWaitFor
-	a.later(func() func() {
-		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
-		case <-ctx.Done():
-			return nil
-		}
-		// Cancellation can make both select cases ready; acquiring the slot does not mean the context is still live.
-		if ctx.Err() != nil {
-			return nil
-		}
+	a.queueSearch(ctx, slots, func() func() {
 		var r backend.Page[backend.Manga]
 		var err error
 		for try := 1; ; try++ {
@@ -305,7 +302,7 @@ func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
 			})
 		}
 		return func() {
-			if a.batchMig != b || ctx.Err() != nil {
+			if a.batchMig != b {
 				return
 			}
 			it.retryAt = time.Time{}

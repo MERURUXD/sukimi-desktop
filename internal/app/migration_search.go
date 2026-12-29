@@ -107,21 +107,12 @@ func (a *app) retryMigrationSearch(hit *searchHit) {
 func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
 	sess, ctx, slots := a.conn, s.ctx, s.slots
 	src, q, timeout := hit.src, s.q, searchWaitFor
-	a.later(func() func() {
-		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
-		case <-ctx.Done():
-			return nil
-		}
-		if ctx.Err() != nil {
-			return nil
-		}
+	a.queueSearch(ctx, slots, func() func() {
 		reqCtx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		r, err := sess.Browse(reqCtx, backend.BrowseQuery{Source: src.id, Listing: backend.Search, Query: q})
 		return func() {
-			if a.migrationSearch != s || ctx.Err() != nil {
+			if a.migrationSearch != s {
 				return
 			}
 			switch {
