@@ -49,6 +49,11 @@ apply. Update the guidelines and related checks once a design is settled.
   close. Key overlay roots and preserve state underneath them. Motion should
   explain where something came from or went. Reduced motion still commits the
   state and gives essential feedback.
+- **Keep popups usable.** They fit the smallest window (860×480): title and
+  actions stay, the body scrolls. Confirm in place: the item or button changes
+  its wording, its menu stays open, and a repeated click as it appears does not
+  count. Confirm what cannot be undone or touches many items; where an action
+  can reliably be undone, run it and offer Undo.
 - **Filter reader pages only at rest.** Lanczos sampling, sharpening, and
   cached layers stop while a page moves or scales, and return about 80 ms after
   it settles, judged from [where it shows](../internal/app/pagerest.go) rather
