@@ -167,7 +167,7 @@ func (a *app) startSourceZoom(p *sourcePage, enter bool) {
 			place = zoomIsland
 		}
 	}
-	name := &zoomName{text: p.src.name}
+	name := &zoomName{text: p.src.displayName(a.messages())}
 	if old != nil {
 		name.from = old.name.cur
 	} else if end := a.zoomEnds.names[zoomNameKey{z.src, place}]; end != nil {

@@ -485,8 +485,8 @@ func TestRestoreDistrustsOpenReaderPageMarks(t *testing.T) {
 	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
 	h.until("restore completion", func() bool { return !h.a.backupView.restoring })
 	h.a.togglePageBookmark(r.d, id, 0)
-	if h.a.bookmarks.pages[id].pending || r.bookmarkError != zh.DetailBookmarkSyncing() {
-		t.Fatalf("Did not refetch after restore and wrote back all pre-restore page bookmarks: %q", r.bookmarkError)
+	if h.a.bookmarks.pages[id].pending || r.bookmarkError == nil || r.bookmarkError.text(zh) != zh.DetailBookmarkSyncing() {
+		t.Fatalf("Did not refetch after restore and wrote back all pre-restore page bookmarks: %v", r.bookmarkError)
 	}
 	h.until("refetched post-restore bookmarks", func() bool { return r.d.pageMarksTrusted() && !r.d.refreshing })
 	h.a.togglePageBookmark(r.d, id, 0)
@@ -539,8 +539,8 @@ func TestUnconfirmedRestoreBlocksPageBookmarkEditsUntilReconnect(t *testing.T) {
 	h.fake.SetChapter(id, restored)
 	h.a.togglePageBookmark(r.d, id, 0)
 	h.settle()
-	if n := h.fake.Requests("SetPageBookmarks"); n != 0 || r.bookmarkError != zh.DetailBookmarkRestoreUnknown() {
-		t.Errorf("page bookmark writes = %d, notice = %q; want the edit refused", n, r.bookmarkError)
+	if n := h.fake.Requests("SetPageBookmarks"); n != 0 || r.bookmarkError == nil || r.bookmarkError.text(zh) != zh.DetailBookmarkRestoreUnknown() {
+		t.Errorf("page bookmark writes = %d, notice = %v; want the edit refused", n, r.bookmarkError)
 	}
 	if st := h.a.pageBookmarkState(zh, r, r.pages[r.index]); st.label != zh.DetailBookmarkRestoreUnknown() {
 		t.Errorf("button label = %q", st.label)
@@ -580,8 +580,8 @@ func TestRestoreRunningBlocksPageBookmarkEdits(t *testing.T) {
 	}
 	h.a.togglePageBookmark(r.d, id, 0)
 	h.settle()
-	if h.fake.Requests("SetPageBookmarks") != 0 || r.bookmarkError != zh.DetailBookmarkSyncing() {
-		t.Fatalf("All pre-restore page bookmarks were written back during restore: %q", r.bookmarkError)
+	if h.fake.Requests("SetPageBookmarks") != 0 || r.bookmarkError == nil || r.bookmarkError.text(zh) != zh.DetailBookmarkSyncing() {
+		t.Fatalf("All pre-restore page bookmarks were written back during restore: %v", r.bookmarkError)
 	}
 
 	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
@@ -619,8 +619,8 @@ func TestRestoreDuringReaderOpenDistrustsPageMarks(t *testing.T) {
 	h.until("reader open", func() bool { return h.a.reader != nil && len(h.a.reader.path) > 0 })
 	r := h.a.reader
 	h.a.togglePageBookmark(r.d, id, 0)
-	if h.a.bookmarks.pages[id].pending || r.bookmarkError != zh.DetailBookmarkSyncing() {
-		t.Fatalf("Restore finished while opening the reader, which wrote back all pre-restore page bookmarks: %q", r.bookmarkError)
+	if h.a.bookmarks.pages[id].pending || r.bookmarkError == nil || r.bookmarkError.text(zh) != zh.DetailBookmarkSyncing() {
+		t.Fatalf("Restore finished while opening the reader, which wrote back all pre-restore page bookmarks: %v", r.bookmarkError)
 	}
 	h.until("refetched post-restore bookmarks", func() bool { return h.a.pageMarksWritable(r.d) && !r.d.refreshing })
 	h.a.togglePageBookmark(r.d, id, 0)

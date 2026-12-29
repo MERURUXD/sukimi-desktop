@@ -204,7 +204,7 @@ func TestTrackingBangumiCorruptCacheUsesMemoryWithoutOverwritingFile(t *testing.
 	h.a.loadBangumi(1, "虚构星海", false)
 	waitBangumi(h, 1)
 	data, _ := os.ReadFile(path)
-	if string(data) != "损坏的旧匹配" || h.a.bangumi.notice == "" || h.a.bangumi.mangas[1].view.Subject == nil {
+	if string(data) != "损坏的旧匹配" || h.a.bangumi.notice == nil || h.a.bangumi.mangas[1].view.Subject == nil {
 		t.Fatal("Corruption was not reported or the old file was overwritten")
 	}
 }

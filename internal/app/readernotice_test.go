@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -121,13 +122,15 @@ func TestReaderNoticeStaysBesideTopControls(t *testing.T) {
 func TestReaderNoticeYieldsToWideTopControls(t *testing.T) {
 	h, label := heldNotice(t)
 	hidden := h.noticeY(t, label)
-	act(func() { h.a.reader.notice = strings.Repeat("虚构提示", 20) })()
+	act(func() {
+		h.a.reader.notice = func(locales.Messages) string { return strings.Repeat("虚构提示", 20) }
+	})()
 	h.tt.MoveTo(ui.Point{X: 5, Y: 5})
 	h.tt.Advance(time.Second)
 	if y := h.noticeY(t, label); y < hidden+barH/2 {
 		t.Errorf("the notice stayed at y=%v, under the wide top controls", y)
 	}
-	act(func() { h.a.reader.notice = "" })()
+	act(func() { h.a.reader.notice = nil })()
 	h.tt.Advance(time.Second)
 	if y := h.noticeY(t, label); y != hidden {
 		t.Errorf("the notice is at y=%v after the message went, want %v", y, hidden)

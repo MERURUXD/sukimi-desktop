@@ -863,7 +863,7 @@ func TestReloadChapterSameChapterAndLifecycle(t *testing.T) {
 		unlock()
 		h.until("failed reload finished", func() bool { return !r.reloading })
 
-		if r.notice == "" {
+		if r.notice == nil {
 			t.Errorf("expected reload failure notice to be set")
 		}
 		if r.here().id != ch2 || r.half != 1 {

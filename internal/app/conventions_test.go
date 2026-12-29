@@ -595,24 +595,23 @@ func TestBitmapDecodeGoesThroughLimit(t *testing.T) {
 // Retaining an already localized string or capturing a.messages() before a.later would leave stale text after a language switch.
 func TestStoredErrorsFollowLocale(t *testing.T) {
 	allowed := map[string]bool{
-		// Settings is inaccessible with the reader open, so the toolbar bookmark hint cannot be tested across a language switch there.
-		"reader.bookmarkError": true,
-		// Transient reader top-bar notices are out of scope for the current deferred-translation pass.
-		"reader.notice": true,
-		// Bangumi cache-init notice is out of scope for the current deferred-translation pass.
-		"bangumiState.notice": true,
 		// Persisted user preference ("off" / ""), not a localized UI string.
 		"config.ChapterNotice": true,
 	}
-	for _, cf := range appGoFiles(t, false) {
-		if !hasAnyNeedle(cf.src, []string{"struct", "later"}) {
-			continue
-		}
+	files := appGoFiles(t, false)
+	parsed := make([]*ast.File, 0, len(files))
+	var fsets []*token.FileSet
+	for _, cf := range files {
 		fset, f := cf.parse(t)
-		for _, v := range storedLocaleFieldViolations(fset, f, allowed) {
+		fsets = append(fsets, fset)
+		parsed = append(parsed, f)
+	}
+	asyncFuncs := asyncWrapperFuncs(parsed)
+	for i, f := range parsed {
+		for _, v := range storedLocaleFieldViolations(fsets[i], f, allowed) {
 			t.Error(v)
 		}
-		for _, v := range laterLocaleCaptureViolations(fset, f) {
+		for _, v := range laterLocaleCaptureViolations(fsets[i], f, asyncFuncs) {
 			t.Error(v)
 		}
 	}
@@ -623,6 +622,22 @@ type badStruct struct {
 	notice string
 	coverNotice string
 	saveErr string
+}
+type asyncOpts struct {
+	unsure func()
+}
+func (a *app) clearCovers(done func(error)) {
+	a.later(func() func() {
+		return func() { done(nil) }
+	})
+}
+func (a *app) resumeWork(o *asyncOpts) {
+	a.clearCovers(func(error) {
+		o.unsure()
+	})
+}
+func (a *app) syncRun(fn func()) {
+	fn()
 }
 func (a *app) badLater() {
 	m := a.messages()
@@ -642,6 +657,34 @@ func (a coverActions) badFieldCaptureLater() {
 	m := a.messages
 	a.later(func() func() {
 		return a.notice(m.LibraryCoverSaved())
+	})
+}
+func (a *app) badAsyncCallbackCapture() {
+	m := a.messages()
+	a.clearCovers(func(err error) {
+		a.fail(storageError(m, err))
+	})
+}
+func (a *app) badAsyncStructCallbackCapture() {
+	m := a.messages()
+	a.resumeWork(&asyncOpts{
+		unsure: func() { a.say(m.WorkResumeUnsure()) },
+	})
+}
+func (a *app) goodAsyncCallbackReeval() {
+	m := a.messages()
+	_ = m
+	a.clearCovers(func(err error) {
+		a.fail(storageError(a.messages(), err))
+	})
+	a.resumeWork(&asyncOpts{
+		unsure: func() { a.say(a.messages().WorkResumeUnsure()) },
+	})
+}
+func (a *app) goodSyncClosureCapture() {
+	m := a.messages()
+	a.syncRun(func() {
+		_ = m.LibraryAddFailed("")
 	})
 }
 func (a *app) goodShadowedLater() {
@@ -673,9 +716,10 @@ func (a *app) goodShadowedActionMessageLater() {
 		if len(fieldViolations) != 3 {
 			t.Fatalf("expected 3 stored field violations, got %d: %v", len(fieldViolations), fieldViolations)
 		}
-		laterViolations := laterLocaleCaptureViolations(checkSet, f)
-		if len(laterViolations) != 3 {
-			t.Fatalf("expected 3 a.later locale capture violations, got %d: %v", len(laterViolations), laterViolations)
+		synthAsync := asyncWrapperFuncs([]*ast.File{f})
+		laterViolations := laterLocaleCaptureViolations(checkSet, f, synthAsync)
+		if len(laterViolations) != 5 {
+			t.Fatalf("expected 5 async locale capture violations, got %d: %v", len(laterViolations), laterViolations)
 		}
 	})
 }
@@ -937,12 +981,154 @@ func isActiveLocaleVar(scopes []map[string]bool, name string) bool {
 	return false
 }
 
-func laterLocaleCaptureViolations(fset *token.FileSet, f *ast.File) []string {
+// asyncWrapperFuncs discovers top-level functions and methods that schedule asynchronous work
+// (directly or transitively calling later/bangumiLater) so callbacks passed to them can be checked
+// for stale outer locales.Messages captures without flagging synchronous closures.
+func asyncWrapperFuncs(files []*ast.File) map[string]bool {
+	directCalls := map[string][]string{}
+	hasCallbackParam := map[string]bool{}
+	structHasFunc := map[string]bool{}
+
+	for _, f := range files {
+		for _, decl := range f.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				ts, ok := spec.(*ast.TypeSpec)
+				if !ok {
+					continue
+				}
+				st, ok := ts.Type.(*ast.StructType)
+				if !ok || st.Fields == nil {
+					continue
+				}
+				for _, field := range st.Fields.List {
+					if _, ok := field.Type.(*ast.FuncType); ok {
+						structHasFunc[ts.Name.Name] = true
+						break
+					}
+				}
+			}
+		}
+	}
+
+	isCallbackType := func(expr ast.Expr) bool {
+		if _, ok := expr.(*ast.FuncType); ok {
+			return true
+		}
+		if star, ok := expr.(*ast.StarExpr); ok {
+			expr = star.X
+		}
+		if id, ok := expr.(*ast.Ident); ok && structHasFunc[id.Name] {
+			return true
+		}
+		return false
+	}
+
+	callName := func(call *ast.CallExpr) string {
+		switch fn := call.Fun.(type) {
+		case *ast.Ident:
+			return fn.Name
+		case *ast.SelectorExpr:
+			return fn.Sel.Name
+		}
+		return ""
+	}
+
+	for _, f := range files {
+		for _, decl := range f.Decls {
+			fd, ok := decl.(*ast.FuncDecl)
+			if !ok || fd.Body == nil {
+				continue
+			}
+			name := fd.Name.Name
+			if fd.Type.Params != nil {
+				for _, field := range fd.Type.Params.List {
+					if isCallbackType(field.Type) {
+						hasCallbackParam[name] = true
+						break
+					}
+				}
+			}
+			var calls []string
+			var walkBody func(n ast.Node)
+			walkBody = func(n ast.Node) {
+				if n == nil {
+					return
+				}
+				if _, ok := n.(*ast.FuncLit); ok {
+					return
+				}
+				if _, ok := n.(*ast.GoStmt); ok {
+					calls = append(calls, "later")
+					return
+				}
+				if c, ok := n.(*ast.CallExpr); ok {
+					if cn := callName(c); cn != "" {
+						calls = append(calls, cn)
+					}
+				}
+				ast.Inspect(n, func(child ast.Node) bool {
+					if child == n {
+						return true
+					}
+					walkBody(child)
+					return false
+				})
+			}
+			walkBody(fd.Body)
+			directCalls[name] = append(directCalls[name], calls...)
+		}
+	}
+
+	async := map[string]bool{
+		"later":        true,
+		"bangumiLater": true,
+	}
+	for {
+		changed := false
+		for name, calls := range directCalls {
+			if async[name] {
+				continue
+			}
+			for _, cn := range calls {
+				if async[cn] {
+					async[name] = true
+					changed = true
+					break
+				}
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+
+	out := map[string]bool{}
+	for name := range async {
+		if name != "later" && name != "bangumiLater" && hasCallbackParam[name] {
+			out[name] = true
+		}
+	}
+	return out
+}
+
+func laterLocaleCaptureViolations(fset *token.FileSet, f *ast.File, asyncFuncs map[string]bool) []string {
 	var violations []string
 	checkReturnExpr := func(expr ast.Expr, scopes []map[string]bool) {
 		walkScoped(expr, scopes, false, func(n ast.Node, sc []map[string]bool) bool {
 			if id, ok := n.(*ast.Ident); ok && isActiveLocaleVar(sc, id.Name) {
 				violations = append(violations, fmt.Sprintf("%s references locale catalog %q captured before a.later in returned UI callback/result; evaluate a.messages() on the UI thread instead", fset.Position(id.Pos()), id.Name))
+			}
+			return true
+		})
+	}
+	checkAsyncCallback := func(callee string, fn *ast.FuncLit, outer map[string]bool) {
+		walkScoped(fn, []map[string]bool{outer}, false, func(n ast.Node, sc []map[string]bool) bool {
+			if id, ok := n.(*ast.Ident); ok && isActiveLocaleVar(sc, id.Name) {
+				violations = append(violations, fmt.Sprintf("%s references locale catalog %q captured before async call %s; evaluate a.messages() when the callback runs instead", fset.Position(id.Pos()), id.Name, callee))
 			}
 			return true
 		})
@@ -957,30 +1143,49 @@ func laterLocaleCaptureViolations(fset *token.FileSet, f *ast.File) []string {
 			if !ok {
 				return true
 			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "later" || len(call.Args) != 1 {
-				return true
-			}
-			workFn, ok := call.Args[0].(*ast.FuncLit)
-			if !ok {
+			var callee string
+			switch fn := call.Fun.(type) {
+			case *ast.Ident:
+				callee = fn.Name
+			case *ast.SelectorExpr:
+				callee = fn.Sel.Name
+			default:
 				return true
 			}
 			outer := activeLocaleVars(scopes)
 			if len(outer) == 0 {
 				return true
 			}
-			walkScoped(workFn.Body, []map[string]bool{outer}, false, func(wn ast.Node, wsc []map[string]bool) bool {
-				switch x := wn.(type) {
-				case *ast.FuncLit:
-					return false
-				case *ast.ReturnStmt:
-					for _, res := range x.Results {
-						checkReturnExpr(res, wsc)
-					}
-					return false
+			if (callee == "later" || callee == "bangumiLater") && len(call.Args) == 1 {
+				workFn, ok := call.Args[0].(*ast.FuncLit)
+				if !ok {
+					return true
 				}
+				walkScoped(workFn.Body, []map[string]bool{outer}, false, func(wn ast.Node, wsc []map[string]bool) bool {
+					switch x := wn.(type) {
+					case *ast.FuncLit:
+						return false
+					case *ast.ReturnStmt:
+						for _, res := range x.Results {
+							checkReturnExpr(res, wsc)
+						}
+						return false
+					}
+					return true
+				})
 				return true
-			})
+			}
+			if asyncFuncs[callee] {
+				for _, arg := range call.Args {
+					ast.Inspect(arg, func(an ast.Node) bool {
+						if fn, ok := an.(*ast.FuncLit); ok {
+							checkAsyncCallback(callee, fn, outer)
+							return false
+						}
+						return true
+					})
+				}
+			}
 			return true
 		})
 	}

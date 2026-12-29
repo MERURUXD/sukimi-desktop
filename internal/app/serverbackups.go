@@ -26,7 +26,8 @@ type serverBackups struct {
 	loading, polling bool
 	failure          *backend.BackupFailure
 	noticed          string // The damage the user was already told about; other failures are "-".
-	settled          bool   // Nothing is left to report, so serverBackupFeedback has to take the notice back.
+	toastDamage      string // The damage currently shown by the persistent toast; "" when dismissed, suppressed, or cleared.
+	toastKey         string // Last emitted toast key ("<damage>|<locale>|<title>|<action>") for deduplicating refreshes.
 	// repairing is the plugin being repaired, or whose file is being chosen. repaired and problems describe this failure's plugins.
 	repairing string
 	repaired  map[string]bool
@@ -109,33 +110,66 @@ func (a *app) noticeServerBackups(b *serverBackups) {
 	if d == b.noticed || d != "" && a.screen == screenReader {
 		return
 	}
-	b.noticed, b.settled = d, d == ""
-	if d == "" || a.section == sectionSettings && a.settingsTab == tabServer {
+	b.noticed = d
+	if d == "" {
+		b.toastDamage = ""
 		return
 	}
-	m := a.messages()
-	title := m.ServerBackupFailedNotice()
-	if len(b.failure.Damaged) > 0 {
-		n := strings.Count(d, "\n") + 1
-		title = m.ServerBackupDamagedNotice(n)
+	if a.section == sectionSettings && a.settingsTab == tabServer {
+		return
 	}
-	a.toast(ui.Toast{ID: serverBackupToast, Title: title, Type: toastError, Timeout: -1, Action: m.ServerBackupShow(), OnAction: func() {
-		if a.serverBackups == b && a.screen != screenReader {
-			a.section, a.settingsTab, a.settingsPage = sectionSettings, tabServer, ""
-		}
-	}})
+	b.toastDamage = d
 }
 
-// serverBackupFeedback takes back a notice, shown or still queued, once the server backed up or every plugin is repaired.
+// serverBackupFeedback keeps the persistent backup notice synchronized with the current UI locale,
+// and takes it back once the server backs up or every damaged plugin is repaired.
 func (a *app) serverBackupFeedback() {
 	c := ui.Current()
 	b := a.serverBackups
-	if b == nil || !b.settled {
+	if b == nil {
 		return
 	}
-	b.settled = false
+	if b.toastDamage == "" {
+		if b.toastKey == "" {
+			return
+		}
+		b.toastKey = ""
+		a.toasts = slices.DeleteFunc(a.toasts, func(t ui.Toast) bool { return t.ID == serverBackupToast })
+		c.CloseToast(serverBackupToast)
+		return
+	}
+	d := b.toastDamage
+	locale := c.Locale()
+	m := locales.In(locale)
+	title := m.ServerBackupFailedNotice()
+	if d != "-" {
+		n := strings.Count(d, "\n") + 1
+		title = m.ServerBackupDamagedNotice(n)
+	}
+	action := m.ServerBackupShow()
+	key := d + "|" + locale + "|" + title + "|" + action
+	if key == b.toastKey {
+		return
+	}
+	b.toastKey = key
 	a.toasts = slices.DeleteFunc(a.toasts, func(t ui.Toast) bool { return t.ID == serverBackupToast })
-	c.CloseToast(serverBackupToast)
+	a.toast(ui.Toast{
+		ID:      serverBackupToast,
+		Title:   title,
+		Type:    toastError,
+		Timeout: -1,
+		Action:  action,
+		OnAction: func() {
+			if a.serverBackups == b && a.screen != screenReader {
+				a.section, a.settingsTab, a.settingsPage = sectionSettings, tabServer, ""
+			}
+		},
+		OnClose: func() {
+			if a.serverBackups == b {
+				b.toastDamage, b.toastKey = "", ""
+			}
+		},
+	})
 }
 
 // repairExtension puts a damaged plugin's file back. Repeating it is safe, so a failed repair can be tried again.
@@ -236,7 +270,9 @@ func (a *app) finishRepair(b *serverBackups, id string, problem catalogError) {
 	} else {
 		b.repaired[id] = true
 		b.noticed = b.damage() // The page already shows the rest.
-		b.settled = b.noticed == ""
+		if b.noticed == "" {
+			b.toastDamage = ""
+		}
 	}
 	b.rev++
 }

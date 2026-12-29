@@ -137,7 +137,7 @@ func TestReaderPageMenuResultWakesBar(t *testing.T) {
 	h.tt.RightClickAt(at)
 	h.tt.Frame()
 	h.click(zh.ReaderCopyPage())
-	h.until("copied status", func() bool { return r.notice == zh.ReaderPageCopied() })
+	h.until("copied status", func() bool { return r.notice.text(zh) == zh.ReaderPageCopied() })
 	if !r.barSince.After(hidden) {
 		t.Fatal("Showing the result should reveal the top bar")
 	}

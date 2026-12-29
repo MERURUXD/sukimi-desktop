@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -275,9 +276,9 @@ func TestAsyncCallbacksFollowLocaleSwitch(t *testing.T) {
 
 		h.a.shell.locale = func() string { return "en" }
 		h.tt.SetLocale("en")
-		h.until("page copied notice", func() bool { return r.notice != "" })
-		if r.notice != en.ReaderPageCopied() {
-			t.Fatalf("r.notice = %q, want %q", r.notice, en.ReaderPageCopied())
+		h.until("page copied notice", func() bool { return r.notice != nil })
+		if got := r.notice.text(en); got != en.ReaderPageCopied() {
+			t.Fatalf("r.notice = %q, want %q", got, en.ReaderPageCopied())
 		}
 	})
 
@@ -295,11 +296,12 @@ func TestAsyncCallbacksFollowLocaleSwitch(t *testing.T) {
 
 		h.a.shell.locale = func() string { return "en" }
 		h.tt.SetLocale("en")
-		h.until("page fetch failed notice", func() bool { return r.notice != "" })
+		h.until("page fetch failed notice", func() bool { return r.notice != nil })
 		enPrefix := strings.TrimSpace(en.ReaderPageFetchFailed(1, ""))
 		zhPrefix := strings.TrimSpace(zh.ReaderPageFetchFailed(1, ""))
-		if !strings.Contains(r.notice, enPrefix) || strings.Contains(r.notice, zhPrefix) {
-			t.Fatalf("r.notice = %q, want English prefix %q without Chinese %q", r.notice, enPrefix, zhPrefix)
+		got := r.notice.text(en)
+		if !strings.Contains(got, enPrefix) || strings.Contains(got, zhPrefix) {
+			t.Fatalf("r.notice = %q, want English prefix %q without Chinese %q", got, enPrefix, zhPrefix)
 		}
 	})
 
@@ -316,9 +318,9 @@ func TestAsyncCallbacksFollowLocaleSwitch(t *testing.T) {
 
 		h.a.shell.locale = func() string { return "en" }
 		h.tt.SetLocale("en")
-		h.until("page copy failed notice", func() bool { return r.notice != "" })
-		if r.notice != en.ReaderCopyFailed(1) {
-			t.Fatalf("r.notice = %q, want %q", r.notice, en.ReaderCopyFailed(1))
+		h.until("page copy failed notice", func() bool { return r.notice != nil })
+		if got := r.notice.text(en); got != en.ReaderCopyFailed(1) {
+			t.Fatalf("r.notice = %q, want %q", got, en.ReaderCopyFailed(1))
 		}
 	})
 
@@ -335,9 +337,9 @@ func TestAsyncCallbacksFollowLocaleSwitch(t *testing.T) {
 
 		h.a.shell.locale = func() string { return "en" }
 		h.tt.SetLocale("en")
-		h.until("page saved notice", func() bool { return !r.savingPages && r.notice != "" })
-		if r.notice != en.ReaderPageSaved() {
-			t.Fatalf("r.notice = %q, want %q", r.notice, en.ReaderPageSaved())
+		h.until("page saved notice", func() bool { return !r.savingPages && r.notice != nil })
+		if got := r.notice.text(en); got != en.ReaderPageSaved() {
+			t.Fatalf("r.notice = %q, want %q", got, en.ReaderPageSaved())
 		}
 	})
 
@@ -352,11 +354,12 @@ func TestAsyncCallbacksFollowLocaleSwitch(t *testing.T) {
 
 		h.a.shell.locale = func() string { return "en" }
 		h.tt.SetLocale("en")
-		h.until("page save fetch failed notice", func() bool { return !r.savingPages && r.notice != "" })
+		h.until("page save fetch failed notice", func() bool { return !r.savingPages && r.notice != nil })
 		enPrefix := strings.TrimSpace(en.ReaderPageFetchFailed(1, ""))
 		zhPrefix := strings.TrimSpace(zh.ReaderPageFetchFailed(1, ""))
-		if !strings.Contains(r.notice, enPrefix) || strings.Contains(r.notice, zhPrefix) {
-			t.Fatalf("r.notice = %q, want English prefix %q without Chinese %q", r.notice, enPrefix, zhPrefix)
+		got := r.notice.text(en)
+		if !strings.Contains(got, enPrefix) || strings.Contains(got, zhPrefix) {
+			t.Fatalf("r.notice = %q, want English prefix %q without Chinese %q", got, enPrefix, zhPrefix)
 		}
 	})
 
@@ -370,9 +373,9 @@ func TestAsyncCallbacksFollowLocaleSwitch(t *testing.T) {
 
 		h.a.shell.locale = func() string { return "en" }
 		h.tt.SetLocale("en")
-		h.until("page save dialog failed notice", func() bool { return !r.savingPages && r.notice != "" })
-		if r.notice != en.ReaderSaveDialogFailed() {
-			t.Fatalf("r.notice = %q, want %q", r.notice, en.ReaderSaveDialogFailed())
+		h.until("page save dialog failed notice", func() bool { return !r.savingPages && r.notice != nil })
+		if got := r.notice.text(en); got != en.ReaderSaveDialogFailed() {
+			t.Fatalf("r.notice = %q, want %q", got, en.ReaderSaveDialogFailed())
 		}
 	})
 
@@ -391,9 +394,213 @@ func TestAsyncCallbacksFollowLocaleSwitch(t *testing.T) {
 
 		h.a.shell.locale = func() string { return "en" }
 		h.tt.SetLocale("en")
-		h.until("page save extension notice", func() bool { return !r.savingPages && r.notice != "" })
-		if r.notice != en.ReaderSaveExtension(wantExt) {
-			t.Fatalf("r.notice = %q, want %q", r.notice, en.ReaderSaveExtension(wantExt))
+		h.until("page save extension notice", func() bool { return !r.savingPages && r.notice != nil })
+		if got := r.notice.text(en); got != en.ReaderSaveExtension(wantExt) {
+			t.Fatalf("r.notice = %q, want %q", got, en.ReaderSaveExtension(wantExt))
 		}
 	})
+}
+
+func TestServerBackupToastLocaleRoundTrip(t *testing.T) {
+	en := locales.In("en")
+	s := &backupServer{failure: damaged(time.Now(), "nebula", "local")}
+	h := backupHarness(t, s, true)
+	h.until("server backup toast", func() bool {
+		return h.tt.HasExactText(zh.ServerBackupDamagedNotice(2)) && h.tt.HasExactText(zh.ServerBackupShow())
+	})
+	var pollsBefore int
+	s.set(func() { pollsBefore = s.asked })
+
+	for _, tc := range []struct {
+		tag, wantTitle, staleTitle, wantAction, staleAction string
+	}{
+		{"en", en.ServerBackupDamagedNotice(2), zh.ServerBackupDamagedNotice(2), en.ServerBackupShow(), zh.ServerBackupShow()},
+		{"zh-Hans", zh.ServerBackupDamagedNotice(2), en.ServerBackupDamagedNotice(2), zh.ServerBackupShow(), en.ServerBackupShow()},
+	} {
+		h.a.shell.locale = func() string { return tc.tag }
+		h.tt.SetLocale(tc.tag)
+		h.settle()
+		if !h.tt.HasExactText(tc.wantTitle) || h.tt.HasExactText(tc.staleTitle) {
+			t.Errorf("after switching to %s: want title %q without %q; texts=%q", tc.tag, tc.wantTitle, tc.staleTitle, h.tt.Texts())
+		}
+		if !h.tt.HasExactText(tc.wantAction) || h.tt.HasExactText(tc.staleAction) {
+			t.Errorf("after switching to %s: want action %q without %q; texts=%q", tc.tag, tc.wantAction, tc.staleAction, h.tt.Texts())
+		}
+	}
+
+	s.set(func() {
+		if s.asked != pollsBefore {
+			t.Errorf("locale switch triggered extra ServerBackupFailure polls: got %d, want %d", s.asked, pollsBefore)
+		}
+	})
+
+	// Manually dismissing the toast prevents it from reappearing on later locale switches.
+	h.click(zh.LibraryCloseNotice())
+	h.until("server backup toast closed", func() bool {
+		h.tt.Advance(time.Second)
+		return !h.tt.HasExactText(zh.ServerBackupDamagedNotice(2))
+	})
+	h.a.shell.locale = func() string { return "en" }
+	h.tt.SetLocale("en")
+	h.settle()
+	if h.tt.HasExactText(en.ServerBackupDamagedNotice(2)) || h.tt.HasExactText(zh.ServerBackupDamagedNotice(2)) {
+		t.Errorf("dismissed server backup toast reappeared after locale switch: texts=%q", h.tt.Texts())
+	}
+}
+
+func TestLocalSourceNameLocaleRoundTrip(t *testing.T) {
+	en := locales.In("en")
+	h := localShelfHarness(t)
+	checkLocaleRoundTrip(h, zh.LocalShelfTitle(), en.LocalShelfTitle())
+
+	h.click(zh.BrowseOpenSource(zh.LocalShelfTitle()))
+	h.until("local source page", func() bool { return h.a.browse.open != nil && h.tt.HasExactText(zh.LocalShelfTitle()) })
+	checkLocaleRoundTrip(h, zh.LocalShelfTitle(), en.LocalShelfTitle())
+}
+
+func TestReaderNoticeAndBookmarkErrorLocaleRoundTrip(t *testing.T) {
+	en := locales.In("en")
+	h := pagedReader(t, false)
+	at := h.pageCenter(0)
+	h.settle()
+	h.tt.RightClickAt(at)
+	h.tt.Frame()
+	h.click(zh.ReaderCopyPage())
+	checkLocaleRoundTrip(h, zh.ReaderPageCopied(), en.ReaderPageCopied())
+
+	r := h.a.reader
+	act(func() {
+		r.d.pageMarksStale = true
+		h.a.togglePageBookmark(r.d, r.here().id, 0)
+	})()
+	checkLocaleRoundTrip(h, zh.DetailBookmarkSyncing(), en.DetailBookmarkSyncing())
+}
+
+func TestAsyncWrapperCallbacksFollowLocaleSwitch(t *testing.T) {
+	en := locales.In("en")
+
+	t.Run("clearCovers_failed", func(t *testing.T) {
+		h := libraryUIHarness(t)
+		root := t.TempDir()
+		h.useCacheRoot(root)
+		// Create a non-directory file at "covers" so diskcache.Clear fails when trying to open/clear it,
+		// or block cover cache lock so we can switch locale while clearCovers is in flight.
+		h.a.pageCache.cover.mu.Lock()
+		openSettingsTab(h, "storage")
+		act(func() { h.a.settingsPage = pageImageStorage })()
+		h.settle()
+		h.click(zh.SettingsUpscaleClearCache())
+		h.until("clearCovers started", func() bool { return h.a.storage.clearing })
+
+		// Replace covers with an unremovable/erroring state: point imageRoot to a file path so Clear returns an error.
+		badRoot := filepath.Join(t.TempDir(), "not-a-dir")
+		if err := os.WriteFile(badRoot, []byte("x"), 0o600); err != nil {
+			h.a.pageCache.cover.mu.Unlock()
+			t.Fatal(err)
+		}
+		h.a.pageCache.cover.mu.Unlock()
+		waitPendingCallback(t, h)
+		// Drain the first clear (which succeeded); now test with a blocking lock on a failing root.
+		h.until("first clear done", func() bool { return !h.a.storage.clearing })
+
+		h.useCacheRoot(badRoot)
+		h.a.pageCache.cover.mu.Lock()
+		h.click(zh.SettingsUpscaleClearCache())
+		h.until("second clear started", func() bool { return h.a.storage.clearing })
+		h.a.pageCache.cover.mu.Unlock()
+		waitPendingCallback(t, h)
+
+		h.a.shell.locale = func() string { return "en" }
+		h.tt.SetLocale("en")
+		h.until("clearCovers finished", func() bool { return !h.a.storage.clearing })
+		h.settle()
+		wantEn := h.tt.HasExactText(en.SettingsStorageFailed()) || h.tt.HasExactText(en.SettingsStorageAccess())
+		staleZh := h.tt.HasExactText(zh.SettingsStorageFailed()) || h.tt.HasExactText(zh.SettingsStorageAccess())
+		if !wantEn || staleZh {
+			t.Fatalf("expected English storageError toast without Chinese, got texts: %q", h.tt.Texts())
+		}
+	})
+
+	t.Run("resumeWork_unsure", func(t *testing.T) {
+		a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
+		u := newUnifiedHarness(t, unifiedBook(bamboo(a...), paper(numbered("第 %d 话", 1, 30)...)), 1)
+		u.pages.Store(true)
+		r := u.homeRead(0, "第9话", "第11话")
+		act(func() { u.a.closeDetail() })()
+		u.until("library recognizes the work's multiple sources", func() bool { return u.a.multiWork(u.ids[0]) })
+		u.mu.Lock()
+		u.slow = map[int]time.Duration{u.ids[1]: 200 * time.Millisecond}
+		u.mu.Unlock()
+		p := &homePage{}
+		act(func() { u.a.homeContinue(p, r) })()
+		u.until("resuming work", func() bool { return u.a.resuming != nil })
+
+		u.a.shell.locale = func() string { return "en" }
+		u.tt.SetLocale("en")
+		u.until("unsure notice", func() bool {
+			d := u.a.detail
+			return d != nil && d.m.id == u.ids[0] && u.a.resuming == nil && u.tt.HasExactText(en.WorkResumeUnsure())
+		})
+		if u.tt.HasExactText(zh.WorkResumeUnsure()) {
+			t.Fatalf("unexpected stale Chinese WorkResumeUnsure toast %q, got texts: %q", zh.WorkResumeUnsure(), u.tt.Texts())
+		}
+	})
+
+	t.Run("shelfTap_builtin_name", func(t *testing.T) {
+		s := newShelfServer()
+		for i := range s.defs {
+			if s.defs[i].Preset == backend.PresetFavorite || s.defs[i].Preset == backend.PresetDiscarded {
+				s.defs[i].Name = ""
+			}
+		}
+		f := newShelfFixture(t, s)
+		f.a.shell.locale = func() string { return "zh-Hans" }
+		f.tap(shelfKey{kind: shelfFavorite}, 1)
+		req := f.next(`favorite 1 "900"`)
+		f.a.shell.locale = func() string { return "en" }
+		req.answer <- backend.ErrServerBusy
+		f.idle()
+		n := f.notice()
+		enPrefix := strings.TrimSpace(en.ShelfPutFailed(en.LibraryFavorite(), ""))
+		if !strings.Contains(n.Title, enPrefix) || strings.Contains(n.Title, zh.LibraryFavorite()) {
+			t.Fatalf("failShelfTap title = %q, want English prefix %q without %q", n.Title, enPrefix, zh.LibraryFavorite())
+		}
+
+		f.a.shell.locale = func() string { return "zh-Hans" }
+		f.tap(shelfKey{kind: shelfDiscarded}, 1)
+		req2 := f.next(`change [1] +[13] -[]`)
+		f.a.shell.locale = func() string { return "en" }
+		req2.answer <- nil
+		f.idle()
+		n2 := f.notice()
+		want := en.ShelfDiscarded(1, en.LibraryShelve())
+		if n2.Title != want || strings.Contains(n2.Title, zh.LibraryShelve()) {
+			t.Fatalf("sayShelfTap title = %q, want %q", n2.Title, want)
+		}
+	})
+}
+
+func TestBangumiNoticeLocaleRoundTrip(t *testing.T) {
+	en := locales.In("en")
+	h := trackingHarness(t)
+	fakePublicBangumi(t, h, nil)
+	path := filepath.Join(filepath.Dir(h.a.cfg.path), "bangumi.json")
+	if err := os.WriteFile(path, []byte("not-json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.a.loadBangumi(1, "虚构星海", false)
+	waitBangumi(h, 1)
+	if h.a.bangumi == nil || h.a.bangumi.notice == nil {
+		t.Fatal("expected bangumi.notice to be set for corrupt cache")
+	}
+	zhText := h.a.bangumi.notice.text(zh)
+	enText := h.a.bangumi.notice.text(en)
+	zhPrefix := strings.TrimSpace(zh.TrackingBgmCacheError(""))
+	enPrefix := strings.TrimSpace(en.TrackingBgmCacheError(""))
+	if !strings.Contains(zhText, zhPrefix) || strings.Contains(zhText, enPrefix) {
+		t.Errorf("zh notice = %q, want prefix %q without %q", zhText, zhPrefix, enPrefix)
+	}
+	if !strings.Contains(enText, enPrefix) || strings.Contains(enText, zhPrefix) {
+		t.Errorf("en notice = %q, want prefix %q without %q", enText, enPrefix, zhPrefix)
+	}
 }

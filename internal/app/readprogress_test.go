@@ -182,7 +182,7 @@ func TestProgressFailureIsShown(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("save failure notice", func() bool { return h.a.reader.notice != "" && h.tt.HasText(h.a.reader.notice) })
+	h.until("save failure notice", func() bool { return h.a.reader.notice != nil && h.tt.HasText(h.a.reader.notice.text(zh)) })
 }
 
 func TestMarkChaptersFromDetail(t *testing.T) {

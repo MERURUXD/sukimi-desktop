@@ -166,7 +166,7 @@ func (a *app) reloadChapter() {
 		return
 	}
 	s := r.here()
-	r.reloading, r.notice = true, ""
+	r.reloading, r.notice = true, nil
 	r.reloadSeq++
 	seq := r.reloadSeq
 	ctx, cancel := context.WithCancel(a.readerCtx(r))
@@ -199,7 +199,7 @@ func (a *app) reloadChapter() {
 				return
 			}
 			if err != nil {
-				r.notice = a.messages().ReaderReloadFailed(errorDetail(a.messages(), err))
+				r.notice = func(m locales.Messages) string { return m.ReaderReloadFailed(errorDetail(m, err)) }
 				return
 			}
 			at := slices.Index(r.path, s)

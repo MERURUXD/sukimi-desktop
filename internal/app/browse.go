@@ -22,6 +22,13 @@ type source struct {
 
 func (s source) local() bool { return s.id == "0" || s.managed }
 
+func (s source) displayName(m locales.Messages) string {
+	if s.managed {
+		return m.LocalShelfTitle()
+	}
+	return s.name
+}
+
 type extension struct {
 	pkg, name, lang, version, icon string // pkg is the server's extension ID.
 	installed, update              bool
@@ -615,7 +622,8 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	hov := ui.NewSignal(false)
-	row := accessibleListItem(m.BrowseOpenSource(s.name)).Key("src" + s.id)
+	srcName := s.displayName(m)
+	row := accessibleListItem(m.BrowseOpenSource(srcName)).Key("src" + s.id)
 	row.Style(
 		style.Height(56), style.Padding(0, rowPadX), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {
@@ -631,17 +639,17 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 		if s.managed {
 			localFolderIcon()
 		} else {
-			a.iconTile(s.icon, s.name, 36, 8)
+			a.iconTile(s.icon, srcName, 36, 8)
 		}
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				name := ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+				name := ui.Text(srcName).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 				a.zoomingName(s.id, zoomRow, name, fontBody, 500)
 				ratingTag(m, s.rating)
 			})
 			lang := languageName(m, langGroup(s.lang))
 			sub := m.BrowseSourceSubtitle(lang, s.ext)
-			if s.ext == "" || strings.EqualFold(strings.TrimSpace(s.ext), strings.TrimSpace(s.name)) {
+			if s.ext == "" || strings.EqualFold(strings.TrimSpace(s.ext), strings.TrimSpace(srcName)) {
 				sub = lang
 			}
 			if s.managed {
@@ -658,7 +666,7 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 		ui.Show(show, func() {
 			onPageRowHover(func() {
 				link := func(key, label string, kind backend.Listing) {
-					l := glassButton(ui.ButtonBase().Key(key).Label(m.BrowseOpenSourceAction(s.name, label)).Style(style.Height(28), style.Padding(0, 12), style.Radius(14)), t, false).
+					l := glassButton(ui.ButtonBase().Key(key).Label(m.BrowseOpenSourceAction(srcName, label)).Style(style.Height(28), style.Padding(0, 12), style.Radius(14)), t, false).
 						Children(func() { ui.Text(label).Style(style.FontSize(fontSmall), style.SingleLine(true)) })
 					l.OnClick(act(func() { a.openSource(*s, kind) }))
 				}
@@ -672,7 +680,7 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 				}
 			})
 		})
-		a.pinToggle(m, s.id, s.name, show)
+		a.pinToggle(m, s.id, srcName, show)
 	})
 	row.OnClick(act(func() { a.openSource(*s, backend.Popular) }))
 }

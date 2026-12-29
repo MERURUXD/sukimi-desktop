@@ -959,7 +959,7 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 							a.openWorkTarget(d, target, entry, bookmarkRevision, downloadRevision)
 						})
 					},
-					unsure: func() { a.say(m.WorkResumeUnsure()) },
+					unsure: func() { a.say(a.messages().WorkResumeUnsure()) },
 				})
 			case target.begin:
 				a.checkWorkReadable(d, target.chapter, target.sourceID, valid, func() { w.reading = false }, func() {

@@ -218,7 +218,7 @@ func TestBookmarksPageFailureCanRetry(t *testing.T) {
 	h.fake.SetFailWrites(false)
 	h.click(zh.DetailAddPageBookmark())
 	h.until("retry success", func() bool {
-		return h.tt.HasText(zh.DetailRemovePageBookmark()) && h.a.reader.bookmarkError == "" && !h.tt.HasText(failure)
+		return h.tt.HasText(zh.DetailRemovePageBookmark()) && h.a.reader.bookmarkError == nil && !h.tt.HasText(failure)
 	})
 }
 
@@ -452,7 +452,7 @@ func TestBookmarksUnknownAccountKeepsDetail(t *testing.T) {
 	before := h.fake.Requests("MangaDetail")
 	h.click(zh.DetailBookmarkAccountUnavailable())
 	h.until("notice and reload", func() bool {
-		return h.a.reader.bookmarkError == zh.DetailBookmarkAccountUnavailable() && h.fake.Requests("MangaDetail") > before
+		return h.a.reader.bookmarkError != nil && h.a.reader.bookmarkError.text(zh) == zh.DetailBookmarkAccountUnavailable() && h.fake.Requests("MangaDetail") > before
 	})
 	if h.fake.Requests("SetPageBookmarks") != 0 || h.fake.ChapterState(id).PageBookmarks[apitest.PageBookmarkKey(99)] != "1" {
 		t.Fatal("A page bookmark was written even though the account could not be identified")

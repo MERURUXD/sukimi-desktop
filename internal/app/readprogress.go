@@ -240,7 +240,9 @@ func (a *app) progressFailed(w progress.Write, err error) {
 	if a.progress().Absorb(w) {
 		return
 	}
-	msg := a.messages().ReaderProgressSaveFailed(errorDetail(a.messages(), err))
+	msg := actionMessage(func(m locales.Messages) string {
+		return m.ReaderProgressSaveFailed(errorDetail(m, err))
+	})
 	if w.At == 0 {
 		w.At = time.Now().Unix()
 	}
@@ -249,7 +251,7 @@ func (a *app) progressFailed(w progress.Write, err error) {
 		r.notice = msg
 		return
 	}
-	a.fail(msg)
+	a.fail(msg.text(a.messages()))
 }
 
 // progressSaved discards a previous write failure for this chapter after the server or the offline copy saves its progress.

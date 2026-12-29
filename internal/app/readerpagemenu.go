@@ -209,7 +209,7 @@ func (a *app) pageSource(p page) func() ([]byte, error) {
 func (a *app) readerReportMessage(r *reader, msg actionMessage) func() {
 	return func() {
 		if a.reader == r {
-			r.notice, r.barSince = msg.text(a.messages()), a.now
+			r.notice, r.barSince = msg, a.now
 		}
 	}
 }

@@ -162,7 +162,7 @@ func (a *app) sendLayout(id int) {
 			} else {
 				// Keep the local value on failure; the next open finds it still differs from the server and writes it again.
 				if r := a.reader; r != nil && r.d.m.id == id {
-					r.notice = a.messages().ReaderLayoutSaveFailed(errorDetail(a.messages(), err))
+					r.notice = func(m locales.Messages) string { return m.ReaderLayoutSaveFailed(errorDetail(m, err)) }
 				}
 			}
 			a.sendLayout(id)

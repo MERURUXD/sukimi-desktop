@@ -32,7 +32,7 @@ type bangumiState struct {
 	search trackingLoad
 	query  string
 	items  bangumi.SearchResult
-	notice string
+	notice actionMessage
 }
 
 func (b *bangumiState) touch(m *mangaBangumi) {
@@ -104,7 +104,10 @@ func (a *app) publicBangumiStore() (*bangumi.Store, error) {
 	}
 	store, err := bangumi.NewStore(client, bangumi.StoreOptions{Path: path})
 	if err != nil {
-		a.bangumiData().notice = a.messages().TrackingBgmCacheError(errorDetail(a.messages(), err))
+		cacheErr := err
+		a.bangumiData().notice = func(m locales.Messages) string {
+			return m.TrackingBgmCacheError(errorDetail(m, cacheErr))
+		}
 		store, err = bangumi.NewStore(client, bangumi.StoreOptions{})
 	}
 	if err == nil {

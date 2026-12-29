@@ -190,7 +190,7 @@ func TestLayoutWriteFailureKeepsReading(t *testing.T) {
 	h := readerHarness(t, "rtl", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.fake.SetFailWrites(true)
 	act(func() { h.a.setDouble(true) })()
-	h.until("save failure notice", func() bool { return strings.Contains(h.a.reader.notice, zh.ReaderLayoutSaveFailed("")) })
+	h.until("save failure notice", func() bool { return strings.Contains(h.a.reader.notice.text(zh), zh.ReaderLayoutSaveFailed("")) })
 	if !h.a.reader.twoUp || h.a.metaWrites.busy() {
 		t.Error("After a failed write, the new layout should remain visible and the queue should clear")
 	}
