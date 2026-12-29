@@ -97,7 +97,9 @@ func TestTrackSyncReportsByItsButtons(t *testing.T) {
 	mt := h.a.mangaTracking(1)
 	h.fake.FailTrack(5, "FetchTrack", 1)
 	h.click(zh.TrackingPull())
-	h.until("failure told", func() bool { return !mt.running && mt.result.message != nil && h.tt.HasText(mt.result.message.text(zh)) })
+	h.until("failure told", func() bool {
+		return !mt.running && mt.result.message != nil && h.tt.HasText(mt.result.message.text(zh))
+	})
 	message := mt.result.message.text(zh)
 	push, ok := h.tt.Find(zh.TrackingPush())
 	if !ok {
