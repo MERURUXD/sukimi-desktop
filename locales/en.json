@@ -807,6 +807,7 @@
   "homeReadWorks": "{count, plural, one {Read # title} other {Read # titles}}",
   "homeRemoveFromHome": "Remove from home",
   "homeRemoveModule": "Remove “{name}” from home",
+  "homeLayoutReset": "Layout reset to default",
   "homeResetLayout": "Reset layout",
   "homeResizeModule": "Make “{name}” {width}",
   "homeResizeTooltip": "Make {width}",
@@ -1097,6 +1098,8 @@
   "libraryReadLater": "Read later",
   "libraryRemoveConfirmation": "Click Remove from library again to confirm. Downloaded files will be kept.",
   "libraryRemoveWorkConfirmation": "Click again to remove all sources of the selected works from your library. Downloads and reading progress will be kept.",
+  "libraryRemoveKeepsDownloads": "Keeps downloads",
+  "libraryRemoveAllSources": "All sources",
   "libraryRemoveFailed": "Could not remove from the library: {detail}",
   "libraryRemoveFromLater": "Remove from Read later",
   "libraryRemoveFromLibrary": "Remove from library",
@@ -4748,6 +4751,7 @@
   "galleryExport": "Export…",
   "galleryExportPage": "Export image…",
   "galleryRemove": "Remove bookmarks",
+  "galleryRemoveWithPicture": "With local image",
   "galleryRemoveNote": "Also deletes saved originals",
   "@galleryRemoveConfirm": {
     "placeholders": {

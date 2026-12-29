@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -708,5 +709,26 @@ func TestHomeEditEscDuringResizeEndsIt(t *testing.T) {
 	}
 	if h.a.homeSpan("stats") != home.Half || h.a.cfg.Home.Size != nil {
 		t.Errorf("The width changed after leaving edit mode: %+v", h.a.cfg.Home)
+	}
+}
+
+// Restoring the default arrangement happens at once, so it can be taken back.
+func TestResetHomeLayoutCanBeUndone(t *testing.T) {
+	h := homeEditHarness(t)
+	h.connect()
+	h.enterHomeEdit()
+	act(func() { h.a.toggleHomeSpan("continue") })()
+	h.settle()
+	custom := h.a.cfg.Home
+	h.click(zh.HomeAddWidget())
+	h.click(zh.HomeResetLayout())
+	h.settle()
+	if reflect.DeepEqual(h.a.cfg.Home, custom) {
+		t.Fatal("reset kept the custom layout")
+	}
+	h.click(zh.SettingsUndo())
+	h.settle()
+	if !reflect.DeepEqual(h.a.cfg.Home, custom) {
+		t.Errorf("undo restored %+v; want %+v", h.a.cfg.Home, custom)
 	}
 }

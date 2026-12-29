@@ -450,7 +450,7 @@ func (a *app) tagSheet(d *detail) {
 			title:      m.DetailEditTags(),
 			closeKey:   "tags-close",
 			closeLabel: m.LibraryCloseSheet(),
-			padX:       0,
+			padX:       flushHeader,
 		},
 		onClose: close,
 		body: func() {
@@ -576,7 +576,7 @@ func tagGroup(title, hint string, body func()) {
 		ui.Row().Style(style.Align(style.Baseline)).Children(func() {
 			ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(panelMuted()), style.Grow(1))
 			if hint != "" {
-				ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Opacity(0.7))
+				ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()))
 			}
 		})
 		ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(body)

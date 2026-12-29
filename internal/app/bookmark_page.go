@@ -778,7 +778,9 @@ func (a *app) bookmarkMenu(m locales.Messages, it BookmarkGalleryItem) []menuIte
 		detailItem(m.UpdatesViewDetails(), func() { a.openDetailFrom(a.bookmarkManga(it), sectionHistory) }),
 		{separator: true},
 		{label: m.GalleryExportPage(), icon: iconPush, do: func() { a.exportBookmark(it) }},
-		{label: m.GalleryRemovePage(it.Page + 1), icon: iconBookmarkOutline, danger: true, do: func() { a.removeBookmark(it) }},
+		// The page's saved picture goes with the bookmark and cannot be brought back.
+		a.confirmItem(menuItem{label: m.GalleryRemovePage(it.Page + 1), icon: iconBookmarkOutline, danger: true, do: func() { a.removeBookmark(it) }},
+			m.GalleryRemoveConfirm(1), m.GalleryRemoveWithPicture()),
 	}
 }
 

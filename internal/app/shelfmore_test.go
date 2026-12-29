@@ -845,3 +845,17 @@ func TestShelfFilterOrphanSourceUpdatesWhenAsyncLabelsLoad(t *testing.T) {
 		t.Fatalf("Sources sub-panel should replace raw ID with stray source name; texts: %q", tt.Texts())
 	}
 }
+
+// The bar names its actions whenever the names fit, not only when it is near its widest.
+func TestPickBarNamesActionsThatFit(t *testing.T) {
+	h := shelfHarness(t)
+	h.tt.Resize(1100, 720)
+	h.settle()
+	h.click(zh.LibraryMultiSelect())
+	h.click("虚构作品 2")
+	h.settle()
+	b, ok := h.tt.AccessNamed(zh.LibraryRemoveFromLibrary())
+	if !ok || b.Bounds.W <= 60 {
+		t.Fatalf("remove action has no name on a bar with room for it: ok=%v width=%.1f", ok, b.Bounds.W)
+	}
+}

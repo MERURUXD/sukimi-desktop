@@ -848,9 +848,6 @@ func iconPill(label string, icon *ui.SVG) ui.Element {
 }
 
 func pickBarNeedsCompact(width, widest float32, status, selectAll string, actions []string) bool {
-	if width < widest-60 {
-		return true
-	}
 	statusW := shapeText(status, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width
 	bodyAttr := style.Of(style.FontSize(fontBody))
 	selectW := shapeText(selectAll, bodyAttr, 0).Width

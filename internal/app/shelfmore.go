@@ -583,7 +583,7 @@ func (a *app) filterPanelWithFocus(focusEnd *func(last bool) ui.Element) {
 	emptyDraft := live(func() bool { return *d == (shelfFilter{}) })
 	var apply ui.Element
 	ui.Row().Style(style.Padding(6, menuRowX, menuRowX), style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-		reset := softButton(m.LibraryReset()).Disabled(emptyDraft).Style(style.Opacity(func() float32 {
+		reset := textButton(m.LibraryReset(), kitButtonOpts{Size: sizeSM}).Disabled(emptyDraft).Style(style.Opacity(func() float32 {
 			if emptyDraft() {
 				return 0.58
 			}
@@ -877,6 +877,7 @@ type shelfPickAction struct {
 	disabled   bool
 	run        func()
 	bind       func(b ui.Element, glyph func()) // Sets up a button that opens a menu instead of run. glyph draws its contents for the morph.
+	named      bool                             // Keeps the label showing on a compact bar.
 }
 
 func pickBar(side func() float32, roll *digitRoll, w, widest float32, count int, allPicked bool, all, exit func(), actions []shelfPickAction) {
@@ -899,7 +900,7 @@ func pickBar(side func() float32, roll *digitRoll, w, widest float32, count int,
 	selectionBar(side, roll, w, widest, text, all, exit, labels, func(compact bool) {
 		for _, action := range actions {
 			action := action
-			b := barAction(action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact)
+			b := barAction(action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact && !action.named)
 			if action.bind != nil {
 				action.bind(b, func() { barActionGlyph(b, action.label, action.icon, compact) })
 				continue
@@ -938,7 +939,7 @@ func selectionShell(side, w func() float32, widest float32, label string, body f
 
 func selectionTools(roll *digitRoll, status, toggle string, all, actions func()) {
 	rollingText(roll, status, style.Of(style.FontSize(fontBody), style.FontWeight(600)), rollOpts{}).Style(style.NoShrink(true), style.Margin(0, 6, 0, 12))
-	softButton(toggle).OnClick(all)
+	textButton(toggle, kitButtonOpts{Size: sizeSM}).Style(style.NoShrink(true)).OnClick(all)
 	ui.Spacer()
 	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(actions)
 }
@@ -1095,6 +1096,6 @@ func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction 
 		shelfPickAction{key: "mark-unread", label: m.LibraryBulkMarkUnread(), icon: iconCircle, disabled: writePending, run: func() { a.markLibrary(a.markTargets(ids), false) }},
 		shelfPickAction{key: "download", label: m.LibraryBulkDownloadUnread(), icon: iconDownloaded, disabled: writePending || a.downloadBusy(),
 			run: func() { a.downloadUnread(ids) }},
-		shelfPickAction{key: "remove", label: removeLabel, icon: iconTrash, disabled: writePending, danger: true, run: func() { a.askRemoveLibrary(ids) }},
+		shelfPickAction{key: "remove", label: removeLabel, icon: iconTrash, disabled: writePending, danger: true, named: a.removalConfirmed(ids), run: func() { a.askRemoveLibrary(ids) }},
 	)
 }

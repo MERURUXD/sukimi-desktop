@@ -8087,6 +8087,18 @@ func (msgs Messages) HomeRemoveModule(name string) string {
 	return Catalog.Format(msgs.locale, "homeRemoveModule", map[string]any{"name": name})
 }
 
+// HomeLayoutReset says "已恢复默认排列"
+// in the language the app shows.
+func HomeLayoutReset() string {
+	return Catalog.Say("homeLayoutReset", nil)
+}
+
+// HomeLayoutReset says "已恢复默认排列"
+// in the language of msgs.
+func (msgs Messages) HomeLayoutReset() string {
+	return Catalog.Format(msgs.locale, "homeLayoutReset", nil)
+}
+
 // HomeResetLayout says "恢复默认排列"
 // in the language the app shows.
 func HomeResetLayout() string {
@@ -11565,6 +11577,30 @@ func LibraryRemoveWorkConfirmation() string {
 // in the language of msgs.
 func (msgs Messages) LibraryRemoveWorkConfirmation() string {
 	return Catalog.Format(msgs.locale, "libraryRemoveWorkConfirmation", nil)
+}
+
+// LibraryRemoveKeepsDownloads says "保留下载"
+// in the language the app shows.
+func LibraryRemoveKeepsDownloads() string {
+	return Catalog.Say("libraryRemoveKeepsDownloads", nil)
+}
+
+// LibraryRemoveKeepsDownloads says "保留下载"
+// in the language of msgs.
+func (msgs Messages) LibraryRemoveKeepsDownloads() string {
+	return Catalog.Format(msgs.locale, "libraryRemoveKeepsDownloads", nil)
+}
+
+// LibraryRemoveAllSources says "全部来源"
+// in the language the app shows.
+func LibraryRemoveAllSources() string {
+	return Catalog.Say("libraryRemoveAllSources", nil)
+}
+
+// LibraryRemoveAllSources says "全部来源"
+// in the language of msgs.
+func (msgs Messages) LibraryRemoveAllSources() string {
+	return Catalog.Format(msgs.locale, "libraryRemoveAllSources", nil)
 }
 
 // LibraryRemoveFailed says "无法移出书库：{detail}"
@@ -42249,6 +42285,18 @@ func GalleryRemove() string {
 // in the language of msgs.
 func (msgs Messages) GalleryRemove() string {
 	return Catalog.Format(msgs.locale, "galleryRemove", nil)
+}
+
+// GalleryRemoveWithPicture says "含本机原图"
+// in the language the app shows.
+func GalleryRemoveWithPicture() string {
+	return Catalog.Say("galleryRemoveWithPicture", nil)
+}
+
+// GalleryRemoveWithPicture says "含本机原图"
+// in the language of msgs.
+func (msgs Messages) GalleryRemoveWithPicture() string {
+	return Catalog.Format(msgs.locale, "galleryRemoveWithPicture", nil)
 }
 
 // GalleryRemoveNote says "本机保存的原图也会删除"
