@@ -479,8 +479,8 @@ func (a *app) missingFilesNotice(q *downloads, k missingFilesKey) {
 		ui.Row().Style(style.Gap(8)).Children(func() {
 			if k.ask {
 				softButton(m.CommonCancel()).Disabled(k.busy).OnClick(act(func() { q.forgetAsk = false }))
-				kitButton(m.DownloadsMissingConfirm(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: k.busy}).Key("downloads-missing-confirm").
-					OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadForget}) }))
+				onConfirmClick(kitButton(m.DownloadsMissingConfirm(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: k.busy}).Key("downloads-missing-confirm"),
+					act(func() { a.runDownload(downloadCommand{kind: downloadForget}) }))
 				return
 			}
 			softButton(m.DownloadsMissingRecheck()).Key("downloads-missing-recheck").Disabled(k.busy).
@@ -687,7 +687,7 @@ func (a *app) downloadGroupItems(q *downloads, k dlCell, ref *manga, ids []int) 
 		items := []menuItem{detail}
 		if a.admin() {
 			items = append(items, menuItem{separator: true},
-				menuItem{label: m.DownloadsDeleteChapters(len(ids)), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
+				a.downloadBulkItem(m.DownloadsDeleteChapters(len(ids)), m.DownloadsConfirmDelete(len(ids)), downloadCommand{kind: downloadDelete, ids: ids}))
 		}
 		return items
 	}
@@ -1052,6 +1052,41 @@ func (a *app) downloadsToggleButton(q *downloads, h float32) {
 	}))
 }
 
+// downloadArm is a bulk command chosen once and waiting to be chosen again.
+type downloadArm struct {
+	cmd   downloadCommand
+	until time.Time
+}
+
+// downloadArmed reports whether cmd was asked for within the confirmation window. Chapters that
+// left the set meanwhile are fine; one that joined it was not part of what the user read.
+func (a *app) downloadArmed(cmd downloadCommand) bool {
+	arm := a.downloadArm
+	return a.now.Before(arm.until) && arm.cmd.kind == cmd.kind &&
+		!slices.ContainsFunc(cmd.ids, func(id int) bool { return !slices.Contains(arm.cmd.ids, id) })
+}
+
+// downloadBulkItem is a menu item for a command that drops many chapters at once. Like removal from
+// the library, the first choice shows a notice and a second one, under the confirming label, runs it.
+func (a *app) downloadBulkItem(label, confirm string, cmd downloadCommand) menuItem {
+	if a.downloadArmed(cmd) {
+		label = confirm
+	}
+	return menuItem{label: label, icon: iconTrash, danger: true, do: func() {
+		if !a.downloadArmed(cmd) {
+			a.downloadArm = downloadArm{cmd: cmd, until: a.now.Add(removeArm)}
+			a.sayArm(a.messages().DownloadsConfirmAgain(confirm), toastDelete)
+			return
+		}
+		if armedJustNow(a.now, a.downloadArm.until) {
+			a.downloadArm.until = a.now.Add(removeArm)
+			return
+		}
+		a.downloadArm = downloadArm{}
+		a.runDownload(cmd)
+	}}
+}
+
 // downloadsMoreItems puts the destructive actions last: the menu opens over its button, with the first item under the pointer.
 func (a *app) downloadsMoreItems(q *downloads, m locales.Messages) []menuItem {
 	var items, danger []menuItem
@@ -1060,10 +1095,10 @@ func (a *app) downloadsMoreItems(q *downloads, m locales.Messages) []menuItem {
 	}
 	items = append(items, menuItem{label: m.DownloadsViewDownloaded(), icon: iconLibrary, do: a.showDownloadedLibrary})
 	if ids := q.ids(backend.DownloadQueued); len(ids) > 0 {
-		danger = append(danger, menuItem{label: m.DownloadsClearQueued(len(ids)), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
+		danger = append(danger, a.downloadBulkItem(m.DownloadsClearQueued(len(ids)), m.DownloadsConfirmRemove(len(ids)), downloadCommand{kind: downloadRemove, ids: ids}))
 	}
 	if ids := q.ids(backend.DownloadFinished); len(ids) > 0 && a.admin() {
-		danger = append(danger, menuItem{label: m.DownloadsDeleteFinished(), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
+		danger = append(danger, a.downloadBulkItem(m.DownloadsDeleteFinished(), m.DownloadsConfirmDelete(len(ids)), downloadCommand{kind: downloadDelete, ids: ids}))
 	}
 	if len(danger) > 0 {
 		items = append(append(items, menuItem{separator: true}), danger...)

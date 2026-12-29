@@ -472,12 +472,12 @@ func (a *app) backupSettingsView() {
 			}
 		})
 		settingRow(m.SettingsBackupNow(), m.SettingsBackupNowHint(), func() {
-			softButtonLive(live(func() string {
+			settingsQuietButtonLive(live(func() string {
 				if s.creating {
 					return m.SettingsBackupGenerating()
 				}
 				return m.SettingsBackupDownload()
-			})).Disabled(live(func() bool { return busyFn() || s.loadingWorkPreview })).OnClick(act(a.createBackup))
+			}), m.SettingsBackupGenerating(), m.SettingsBackupDownload()).Disabled(live(func() bool { return busyFn() || s.loadingWorkPreview })).OnClick(act(a.createBackup))
 		})
 		ui.Dynamic(func() {
 			epoch.Get()
@@ -516,12 +516,12 @@ func (a *app) backupSettingsView() {
 			})
 		}, func() {
 			settingRow(m.SettingsRestoreFromFile(), "", func() {
-				softButtonLive(live(func() string {
+				settingsQuietButtonLive(live(func() string {
 					if s.checking {
 						return m.SettingsChecking()
 					}
 					return m.SettingsChooseBackup()
-				})).Disabled(busyFn).OnClick(act(a.pickRestoreFile))
+				}), m.SettingsChecking(), m.SettingsChooseBackup()).Disabled(busyFn).OnClick(act(a.pickRestoreFile))
 			})
 		})
 		ui.DynamicOn(live(func() string {
@@ -691,95 +691,102 @@ func (a *app) restoreSheet(s *backupView) {
 		}
 		openDialog(&s.sheet, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			panelGlass(panel.Style(style.Width(480), style.MaxHeight(560), style.Padding(20), style.Gap(8), style.Radius(sheetR))).Label(m.SettingsRestoreSheetTitle())
+			formGlass(panel.Style(style.Width(480), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 560, 280)), style.Padding(20), style.Gap(8), style.Radius(sheetR))).Label(m.SettingsRestoreSheetTitle())
 			ui.Text(m.SettingsRestorePrompt(v.Name())).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
 			settingHint(m.SettingsRestoreMergeHint())
-			if miss := v.MissingSources(); len(miss) > 0 {
-				ui.Text(m.SettingsMissingSources(len(miss))).Style(style.FontSize(fontBody), style.Margin(8, 0, 0, 0))
-				// Make long source lists scroll so the account picker and action buttons remain accessible in short windows.
-				ui.ScrollView().Style(style.MaxHeight(missingSourcesMaxH), style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
-					ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
-						for _, ms := range miss {
-							name := ms.Name
-							if name == "" {
-								name = ms.ID
-							}
-							ui.Box().Style(style.Height(26), style.Padding(0, 10), style.Radius(13), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t))).Children(func() {
-								ui.Text(name).Style(style.FontSize(fontSmall), style.SingleLine(true))
+			// Only the middle scrolls, so the actions stay reachable in the smallest window. The lane
+			// extends both ways to hold the check rows' hover fill and the scrollbar.
+			ui.ScrollView().Key("restore-body").Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20),
+				style.Margin(0, -20, 0, -rowPadX), style.Padding(0, 20, 0, rowPadX)).Children(func() {
+				ui.Column().Style(style.Gap(8)).Children(func() {
+					if miss := v.MissingSources(); len(miss) > 0 {
+						ui.Text(m.SettingsMissingSources(len(miss))).Style(style.FontSize(fontBody), style.Margin(8, 0, 0, 0))
+						// Cap a long source list so the account picker and options stay near the top.
+						ui.ScrollView().Style(style.MaxHeight(missingSourcesMaxH), style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
+							ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
+								for _, ms := range miss {
+									name := ms.Name
+									if name == "" {
+										name = ms.ID
+									}
+									ui.Box().Style(style.Height(26), style.Padding(0, 10), style.Radius(13), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t))).Children(func() {
+										ui.Text(name).Style(style.FontSize(fontSmall), style.SingleLine(true))
+									})
+								}
 							})
+						})
+					}
+					if miss := v.MissingTrackers(); len(miss) > 0 {
+						names := make([]string, len(miss))
+						for i, ms := range miss {
+							names[i] = ms.Name
+						}
+						settingHint(m.SettingsMissingTrackers(strings.Join(names, ", ")))
+					}
+					// If the backup lists several Suwayomi accounts, leaving the account blank keeps their page bookmarks unclaimed.
+					// When fetching directly from Suwayomi, the source account is already known.
+					if accounts := v.MetaAccounts(); len(accounts) > 1 && s.carry == nil {
+						opts := [][2]string{{"", m.SettingsRestoreBookmarkAccountNone()}}
+						for _, id := range accounts {
+							opts = append(opts, [2]string{strconv.Itoa(id), m.SettingsRestoreBookmarkAccountOption(strconv.Itoa(id))})
+						}
+						settingsBare(func() {
+							a.settingPickLive("restore-meta-account", m.SettingsRestoreBookmarkAccount(), m.SettingsRestoreBookmarkAccountHint(),
+								func() [][2]string { return opts },
+								live(func() string {
+									if id := s.opts.SuwayomiAccount; id != nil {
+										return strconv.Itoa(*id)
+									}
+									return ""
+								}),
+								func() bool { return false },
+								act1(func(v string) {
+									s.opts.SuwayomiAccount = nil
+									if id, err := strconv.Atoi(v); err == nil {
+										s.opts.SuwayomiAccount = &id
+									}
+								}))
+						})
+					}
+					acc := s.snap.Access
+					// These checkboxes apply only to this restore. Align them with the body text and extend the hover background into the padding.
+					ui.Column().Style(style.Margin(4, -rowPadX, 0, -rowPadX)).Children(func() {
+						// Marks fetched directly from Suwayomi never replace existing ones, so the choice would not hold there.
+						if p, ok := v.(backend.BackupPreference); ok && p.CanPreferBackup() && s.carry == nil {
+							checkRow("settings-restore-prefer-backup", m.SettingsRestorePreferBackup(), m.SettingsRestorePreferBackupHint(),
+								live(func() bool { return s.opts.PreferBackup }),
+								nil,
+								act(func() { s.opts.PreferBackup = !s.opts.PreferBackup }), nil)
+						}
+						if s.ctrl.settings == nil {
+							return
+						}
+						hint := m.SettingsRestoreServerSettingsHint()
+						if !acc.CanManageGlobal {
+							hint = m.SettingsSharedReadOnly()
+						}
+						server := checkRow("settings-restore-server-settings", m.SettingsRestoreServerSettings(), hint,
+							live(func() bool { return s.opts.IncludeServerSettings }),
+							func() bool { return !acc.CanManageGlobal },
+							act(func() {
+								if acc.CanManageGlobal {
+									s.opts.IncludeServerSettings = !s.opts.IncludeServerSettings
+								}
+							}), nil)
+						if !acc.CanManageGlobal {
+							server.Style(style.Opacity(0.45))
+						}
+						if !acc.Legacy {
+							checkRow("settings-restore-personal-settings", m.SettingsRestorePersonalSettings(), m.SettingsRestorePersonalSettingsHint(),
+								live(func() bool { return s.opts.IncludeUserSettings }),
+								nil,
+								act(func() { s.opts.IncludeUserSettings = !s.opts.IncludeUserSettings }), nil)
 						}
 					})
 				})
-			}
-			if miss := v.MissingTrackers(); len(miss) > 0 {
-				names := make([]string, len(miss))
-				for i, ms := range miss {
-					names[i] = ms.Name
-				}
-				settingHint(m.SettingsMissingTrackers(strings.Join(names, ", ")))
-			}
-			// If the backup lists several Suwayomi accounts, leaving the account blank keeps their page bookmarks unclaimed.
-			// When fetching directly from Suwayomi, the source account is already known.
-			if accounts := v.MetaAccounts(); len(accounts) > 1 && s.carry == nil {
-				opts := [][2]string{{"", m.SettingsRestoreBookmarkAccountNone()}}
-				for _, id := range accounts {
-					opts = append(opts, [2]string{strconv.Itoa(id), m.SettingsRestoreBookmarkAccountOption(strconv.Itoa(id))})
-				}
-				settingsBare(func() {
-					a.settingPickLive("restore-meta-account", m.SettingsRestoreBookmarkAccount(), m.SettingsRestoreBookmarkAccountHint(),
-						func() [][2]string { return opts },
-						live(func() string {
-							if id := s.opts.SuwayomiAccount; id != nil {
-								return strconv.Itoa(*id)
-							}
-							return ""
-						}),
-						func() bool { return false },
-						act1(func(v string) {
-							s.opts.SuwayomiAccount = nil
-							if id, err := strconv.Atoi(v); err == nil {
-								s.opts.SuwayomiAccount = &id
-							}
-						}))
-				})
-			}
-			acc := s.snap.Access
-			// These checkboxes apply only to this restore. Align them with the body text and extend the hover background into the padding.
-			ui.Column().Style(style.Margin(4, -rowPadX, 0, -rowPadX)).Children(func() {
-				// Marks fetched directly from Suwayomi never replace existing ones, so the choice would not hold there.
-				if p, ok := v.(backend.BackupPreference); ok && p.CanPreferBackup() && s.carry == nil {
-					checkRow("settings-restore-prefer-backup", m.SettingsRestorePreferBackup(), m.SettingsRestorePreferBackupHint(),
-						live(func() bool { return s.opts.PreferBackup }),
-						nil,
-						act(func() { s.opts.PreferBackup = !s.opts.PreferBackup }), nil)
-				}
-				if s.ctrl.settings == nil {
-					return
-				}
-				hint := m.SettingsRestoreServerSettingsHint()
-				if !acc.CanManageGlobal {
-					hint = m.SettingsSharedReadOnly()
-				}
-				server := checkRow("settings-restore-server-settings", m.SettingsRestoreServerSettings(), hint,
-					live(func() bool { return s.opts.IncludeServerSettings }),
-					func() bool { return !acc.CanManageGlobal },
-					act(func() {
-						if acc.CanManageGlobal {
-							s.opts.IncludeServerSettings = !s.opts.IncludeServerSettings
-						}
-					}), nil)
-				if !acc.CanManageGlobal {
-					server.Style(style.Opacity(0.45))
-				}
-				if !acc.Legacy {
-					checkRow("settings-restore-personal-settings", m.SettingsRestorePersonalSettings(), m.SettingsRestorePersonalSettingsHint(),
-						live(func() bool { return s.opts.IncludeUserSettings }),
-						nil,
-						act(func() { s.opts.IncludeUserSettings = !s.opts.IncludeUserSettings }), nil)
-				}
 			})
-			ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Margin(12, 0, 0, 0)).Children(func() {
-				softButton(m.CommonCancel()).OnClick(act(func() {
+			ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Margin(12, 0, 0, 0), style.NoShrink(true)).Children(func() {
+				settingsQuietButton(m.CommonCancel()).OnClick(act(func() {
 					s.sheet = false
 					s.dropValidated()
 				}))

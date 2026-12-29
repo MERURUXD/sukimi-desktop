@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -176,11 +177,13 @@ func (a *app) homeAddPanel(p *homePage) {
 										ui.Text(x.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 										ui.Text(x.hint).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true), style.MinWidth(0))
 									})
-									add := solidFace(ui.ButtonBase().Key("add").Label(m.HomeAddWidgetTitle(x.title)).Style(style.Width(28), style.Height(28), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)), style.Palette.Text, 14)
+									tk := kitTokens()
+									add := ui.ButtonBase().Key("add").Label(m.HomeAddWidgetTitle(x.title)).Style(style.Width(28), style.Height(28), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
+									stateFill(add, tk.SurfaceSubtle, tk.SurfaceSelected, tk.SurfacePressed)
 									addHov := ui.NewSignal(false)
 									add.OnHover(addHov.Set)
 									add.Children(func() {
-										animIcon(iconPlus, 12, iconAnimOpts{Hovered: addHov.Get, Color: style.Palette.Background})
+										animIcon(iconPlus, 12, iconAnimOpts{Hovered: addHov.Get})
 									}).
 										OnClick(act(func() { a.setHomeLayout(home.Restore(a.cfg.Home, a.homeDefaults(), x.id)) }))
 								})
@@ -196,17 +199,9 @@ func (a *app) homeAddPanel(p *homePage) {
 					label: m.HomeResetLayout(),
 					kind:  sheetActionSecondary,
 					onClick: act(func() {
-						a.setHomeLayout(home.Layout{})
+						a.resetHomeLayout()
 						p.adding = false
 					}),
-				},
-			},
-			footer: []sheetAction{
-				{
-					key:     "homeAddDone",
-					label:   m.CommonDone(),
-					kind:    sheetActionPrimary,
-					onClick: close,
 				},
 			},
 		})
@@ -914,4 +909,17 @@ var (
 
 func resizeArc(width, opacity float64) *ui.SVG {
 	return ui.MustParseSVG(fmt.Appendf(nil, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="%g" stroke-opacity="%g" stroke-linecap="round"><path d="M33 13 V20 A13 13 0 0 1 20 33 H13"/></svg>`, width, opacity))
+}
+
+// resetHomeLayout restores the default arrangement and offers the previous one back until Home changes again.
+func (a *app) resetHomeLayout() {
+	old := a.cfg.Home
+	a.setHomeLayout(home.Layout{})
+	reset := a.cfg.Home
+	m := a.messages()
+	a.sayAction(m.HomeLayoutReset(), m.SettingsUndo(), undoLife, func() {
+		if reflect.DeepEqual(a.cfg.Home, reset) {
+			a.setHomeLayout(old)
+		}
+	})
 }

@@ -112,6 +112,8 @@ func TestShelfEditorAsksBeforeDropping(t *testing.T) {
 
 	w.click(zh.ShelfEdit("快追平"))
 	w.settle()
+	w.click(zh.ShelfOptions())
+	w.settle()
 	w.click(zh.ShelfOptionPin())
 	w.settle()
 	for _, asks := range []bool{true, false, true} { // Escape also answers no.
@@ -142,6 +144,8 @@ func TestShelfEditorBackNavigation(t *testing.T) {
 
 	// Dirty editor asks before dropping on KeyBack, Alt+Left/Cmd+[, and settingsBackStep.
 	w.click(zh.ShelfEdit("快追平"))
+	w.settle()
+	w.click(zh.ShelfOptions())
 	w.settle()
 	w.click(zh.ShelfOptionPin())
 	w.settle()
@@ -409,6 +413,8 @@ func TestShelfEditorTypingClearsStaleState(t *testing.T) {
 	}
 
 	// Make the draft dirty so Escape enters discard confirmation.
+	w.click(zh.ShelfOptions())
+	w.settle()
 	w.click(zh.ShelfOptionPin())
 	w.settle()
 
@@ -475,5 +481,28 @@ func TestShelfEditorTypingClearsStaleState(t *testing.T) {
 	w.edited("saved after typing")
 	if got := w.smartRules("快追平A"); len(got) != 1 || got[0].Number != 7 {
 		t.Fatalf("stored rules = %+v, want unread <= 7", got)
+	}
+}
+
+// The options stay folded until asked for, and say which are on while they are.
+func TestShelfEditorFoldsOptions(t *testing.T) {
+	w := manageShelves(t)
+	w.click(zh.ShelfEdit("快追平"))
+	w.settle()
+	if w.tt.HasText(zh.ShelfOptionPin()) || !w.tt.HasText(zh.ShelfOptionsNone()) {
+		t.Fatalf("folded options: %q", w.tt.Texts())
+	}
+	w.click(zh.ShelfOptions())
+	w.settle()
+	w.click(zh.ShelfOptionPin())
+	w.click(zh.ShelfOptionBlur())
+	w.click(zh.ShelfOptions())
+	w.settle()
+	names := zh.ShelfOptionPin() + zh.BrowseListSeparator() + zh.ShelfOptionBlur()
+	if w.tt.HasText(zh.ShelfOptionsNone()) || !w.tt.HasText(names) {
+		t.Fatalf("folded options miss %q: %q", names, w.tt.Texts())
+	}
+	if _, ok := w.tt.AccessNamed(zh.ShelfOptionRemind()); ok {
+		t.Fatal("folded options still take input")
 	}
 }

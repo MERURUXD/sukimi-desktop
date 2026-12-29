@@ -5255,6 +5255,42 @@ func (msgs Messages) DownloadsCommandUnreadSuccess() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandUnreadSuccess", nil)
 }
 
+// DownloadsConfirmAgain says "再次点击「{label}」确认"
+// in the language the app shows.
+func DownloadsConfirmAgain(label string) string {
+	return Catalog.Say("downloadsConfirmAgain", map[string]any{"label": label})
+}
+
+// DownloadsConfirmAgain says "再次点击「{label}」确认"
+// in the language of msgs.
+func (msgs Messages) DownloadsConfirmAgain(label string) string {
+	return Catalog.Format(msgs.locale, "downloadsConfirmAgain", map[string]any{"label": label})
+}
+
+// DownloadsConfirmDelete says "{count, plural, other {确定删除 # 话}}"
+// in the language the app shows.
+func DownloadsConfirmDelete(count int) string {
+	return Catalog.Say("downloadsConfirmDelete", map[string]any{"count": count})
+}
+
+// DownloadsConfirmDelete says "{count, plural, other {确定删除 # 话}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsConfirmDelete(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsConfirmDelete", map[string]any{"count": count})
+}
+
+// DownloadsConfirmRemove says "{count, plural, other {确定移出 # 话}}"
+// in the language the app shows.
+func DownloadsConfirmRemove(count int) string {
+	return Catalog.Say("downloadsConfirmRemove", map[string]any{"count": count})
+}
+
+// DownloadsConfirmRemove says "{count, plural, other {确定移出 # 话}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsConfirmRemove(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsConfirmRemove", map[string]any{"count": count})
+}
+
 // DownloadsDeleteChapter says "删除此话的下载"
 // in the language the app shows.
 func DownloadsDeleteChapter() string {
@@ -8051,6 +8087,18 @@ func (msgs Messages) HomeRemoveModule(name string) string {
 	return Catalog.Format(msgs.locale, "homeRemoveModule", map[string]any{"name": name})
 }
 
+// HomeLayoutReset says "已恢复默认排列"
+// in the language the app shows.
+func HomeLayoutReset() string {
+	return Catalog.Say("homeLayoutReset", nil)
+}
+
+// HomeLayoutReset says "已恢复默认排列"
+// in the language of msgs.
+func (msgs Messages) HomeLayoutReset() string {
+	return Catalog.Format(msgs.locale, "homeLayoutReset", nil)
+}
+
 // HomeResetLayout says "恢复默认排列"
 // in the language the app shows.
 func HomeResetLayout() string {
@@ -10247,18 +10295,6 @@ func (msgs Messages) LibraryDelete() string {
 	return Catalog.Format(msgs.locale, "libraryDelete", nil)
 }
 
-// LibraryDeleteAgain says "再点一次删除"
-// in the language the app shows.
-func LibraryDeleteAgain() string {
-	return Catalog.Say("libraryDeleteAgain", nil)
-}
-
-// LibraryDeleteAgain says "再点一次删除"
-// in the language of msgs.
-func (msgs Messages) LibraryDeleteAgain() string {
-	return Catalog.Format(msgs.locale, "libraryDeleteAgain", nil)
-}
-
 // LibraryDeleteTagEverywhere says "从所有作品删除标签「{name}」"
 // in the language the app shows.
 func LibraryDeleteTagEverywhere(name string) string {
@@ -10269,6 +10305,18 @@ func LibraryDeleteTagEverywhere(name string) string {
 // in the language of msgs.
 func (msgs Messages) LibraryDeleteTagEverywhere(name string) string {
 	return Catalog.Format(msgs.locale, "libraryDeleteTagEverywhere", map[string]any{"name": name})
+}
+
+// LibraryDeleteTagPrompt says "从所有作品删除标签「{name}」？"
+// in the language the app shows.
+func LibraryDeleteTagPrompt(name string) string {
+	return Catalog.Say("libraryDeleteTagPrompt", map[string]any{"name": name})
+}
+
+// LibraryDeleteTagPrompt says "从所有作品删除标签「{name}」？"
+// in the language of msgs.
+func (msgs Messages) LibraryDeleteTagPrompt(name string) string {
+	return Catalog.Format(msgs.locale, "libraryDeleteTagPrompt", map[string]any{"name": name})
 }
 
 // LibraryDeselectAll says "全不选"
@@ -11531,6 +11579,30 @@ func (msgs Messages) LibraryRemoveWorkConfirmation() string {
 	return Catalog.Format(msgs.locale, "libraryRemoveWorkConfirmation", nil)
 }
 
+// LibraryRemoveKeepsDownloads says "保留下载"
+// in the language the app shows.
+func LibraryRemoveKeepsDownloads() string {
+	return Catalog.Say("libraryRemoveKeepsDownloads", nil)
+}
+
+// LibraryRemoveKeepsDownloads says "保留下载"
+// in the language of msgs.
+func (msgs Messages) LibraryRemoveKeepsDownloads() string {
+	return Catalog.Format(msgs.locale, "libraryRemoveKeepsDownloads", nil)
+}
+
+// LibraryRemoveAllSources says "全部来源"
+// in the language the app shows.
+func LibraryRemoveAllSources() string {
+	return Catalog.Say("libraryRemoveAllSources", nil)
+}
+
+// LibraryRemoveAllSources says "全部来源"
+// in the language of msgs.
+func (msgs Messages) LibraryRemoveAllSources() string {
+	return Catalog.Format(msgs.locale, "libraryRemoveAllSources", nil)
+}
+
 // LibraryRemoveFailed says "无法移出书库：{detail}"
 // in the language the app shows.
 func LibraryRemoveFailed(detail string) string {
@@ -12585,6 +12657,18 @@ func MigrationBatchPickTarget() string {
 // in the language of msgs.
 func (msgs Messages) MigrationBatchPickTarget() string {
 	return Catalog.Format(msgs.locale, "migrationBatchPickTarget", nil)
+}
+
+// MigrationBatchTargetHint says "选好目标来源后自动匹配"
+// in the language the app shows.
+func MigrationBatchTargetHint() string {
+	return Catalog.Say("migrationBatchTargetHint", nil)
+}
+
+// MigrationBatchTargetHint says "选好目标来源后自动匹配"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchTargetHint() string {
+	return Catalog.Format(msgs.locale, "migrationBatchTargetHint", nil)
 }
 
 // MigrationBatchQueued says "等待迁到「{title}」"
@@ -13761,6 +13845,18 @@ func MigrationUiNoSources() string {
 // in the language of msgs.
 func (msgs Messages) MigrationUiNoSources() string {
 	return Catalog.Format(msgs.locale, "migrationUiNoSources", nil)
+}
+
+// MigrationUiNoMatch says "没有找到匹配的作品"
+// in the language the app shows.
+func MigrationUiNoMatch() string {
+	return Catalog.Say("migrationUiNoMatch", nil)
+}
+
+// MigrationUiNoMatch says "没有找到匹配的作品"
+// in the language of msgs.
+func (msgs Messages) MigrationUiNoMatch() string {
+	return Catalog.Format(msgs.locale, "migrationUiNoMatch", nil)
 }
 
 // MigrationUiOpenTarget says "打开新版本"
@@ -18489,18 +18585,6 @@ func SettingsConfigSaveFailed(detail string) string {
 // in the language of msgs.
 func (msgs Messages) SettingsConfigSaveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsConfigSaveFailed", map[string]any{"detail": detail})
-}
-
-// SettingsAboutLicensesCloseAria says "关闭开源许可"
-// in the language the app shows.
-func SettingsAboutLicensesCloseAria() string {
-	return Catalog.Say("settingsAboutLicensesCloseAria", nil)
-}
-
-// SettingsAboutLicensesCloseAria says "关闭开源许可"
-// in the language of msgs.
-func (msgs Messages) SettingsAboutLicensesCloseAria() string {
-	return Catalog.Format(msgs.locale, "settingsAboutLicensesCloseAria", nil)
 }
 
 // SettingsAboutLicensesTitle says "开源许可"
@@ -27335,13 +27419,13 @@ func (msgs Messages) TrackingConfirmAndBind() string {
 	return Catalog.Format(msgs.locale, "trackingConfirmAndBind", nil)
 }
 
-// TrackingConfirmUnbind says "解除与 {service} 的绑定？"
+// TrackingConfirmUnbind says "解除后这部作品不再同步到 {service}，网站上的记录默认保留"
 // in the language the app shows.
 func TrackingConfirmUnbind(service string) string {
 	return Catalog.Say("trackingConfirmUnbind", map[string]any{"service": service})
 }
 
-// TrackingConfirmUnbind says "解除与 {service} 的绑定？"
+// TrackingConfirmUnbind says "解除后这部作品不再同步到 {service}，网站上的记录默认保留"
 // in the language of msgs.
 func (msgs Messages) TrackingConfirmUnbind(service string) string {
 	return Catalog.Format(msgs.locale, "trackingConfirmUnbind", map[string]any{"service": service})
@@ -34187,6 +34271,30 @@ func (msgs Messages) LabIconNameCircleCheck() string {
 	return Catalog.Format(msgs.locale, "labIconNameCircleCheck", nil)
 }
 
+// LabIconNameCircleAlert says "警告"
+// in the language the app shows.
+func LabIconNameCircleAlert() string {
+	return Catalog.Say("labIconNameCircleAlert", nil)
+}
+
+// LabIconNameCircleAlert says "警告"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCircleAlert() string {
+	return Catalog.Format(msgs.locale, "labIconNameCircleAlert", nil)
+}
+
+// LabIconNameInfo says "信息"
+// in the language the app shows.
+func LabIconNameInfo() string {
+	return Catalog.Say("labIconNameInfo", nil)
+}
+
+// LabIconNameInfo says "信息"
+// in the language of msgs.
+func (msgs Messages) LabIconNameInfo() string {
+	return Catalog.Format(msgs.locale, "labIconNameInfo", nil)
+}
+
 // LabIconNameClockCheck says "准时"
 // in the language the app shows.
 func LabIconNameClockCheck() string {
@@ -34305,6 +34413,18 @@ func LabIconNameFilter() string {
 // in the language of msgs.
 func (msgs Messages) LabIconNameFilter() string {
 	return Catalog.Format(msgs.locale, "labIconNameFilter", nil)
+}
+
+// LabIconNameFolderOutput says "打开文件夹"
+// in the language the app shows.
+func LabIconNameFolderOutput() string {
+	return Catalog.Say("labIconNameFolderOutput", nil)
+}
+
+// LabIconNameFolderOutput says "打开文件夹"
+// in the language of msgs.
+func (msgs Messages) LabIconNameFolderOutput() string {
+	return Catalog.Format(msgs.locale, "labIconNameFolderOutput", nil)
 }
 
 // LabIconNameFolders says "多个文件夹"
@@ -37439,16 +37559,28 @@ func (msgs Messages) SettingsUpdateAutoCheckHint() string {
 	return Catalog.Format(msgs.locale, "settingsUpdateAutoCheckHint", nil)
 }
 
-// UpdateFound says "有新的 Dev 版本，可在设置 › 关于中获取"
+// UpdateFound says "有新的 Dev 版本"
 // in the language the app shows.
 func UpdateFound() string {
 	return Catalog.Say("updateFound", nil)
 }
 
-// UpdateFound says "有新的 Dev 版本，可在设置 › 关于中获取"
+// UpdateFound says "有新的 Dev 版本"
 // in the language of msgs.
 func (msgs Messages) UpdateFound() string {
 	return Catalog.Format(msgs.locale, "updateFound", nil)
+}
+
+// UpdateShow says "查看"
+// in the language the app shows.
+func UpdateShow() string {
+	return Catalog.Say("updateShow", nil)
+}
+
+// UpdateShow says "查看"
+// in the language of msgs.
+func (msgs Messages) UpdateShow() string {
+	return Catalog.Format(msgs.locale, "updateShow", nil)
 }
 
 // UpdateRolledBack says "{version} 未能正常启动，已恢复到之前的版本"
@@ -37581,6 +37713,18 @@ func ReaderPaceAll() string {
 // in the language of msgs.
 func (msgs Messages) ReaderPaceAll() string {
 	return Catalog.Format(msgs.locale, "readerPaceAll", nil)
+}
+
+// ReaderScopeApply says "应用到"
+// in the language the app shows.
+func ReaderScopeApply() string {
+	return Catalog.Say("readerScopeApply", nil)
+}
+
+// ReaderScopeApply says "应用到"
+// in the language of msgs.
+func (msgs Messages) ReaderScopeApply() string {
+	return Catalog.Format(msgs.locale, "readerScopeApply", nil)
 }
 
 // ReaderScope says "设置范围"
@@ -40847,6 +40991,30 @@ func (msgs Messages) ShelfOptionBlur() string {
 	return Catalog.Format(msgs.locale, "shelfOptionBlur", nil)
 }
 
+// ShelfOptions says "提醒与显示"
+// in the language the app shows.
+func ShelfOptions() string {
+	return Catalog.Say("shelfOptions", nil)
+}
+
+// ShelfOptions says "提醒与显示"
+// in the language of msgs.
+func (msgs Messages) ShelfOptions() string {
+	return Catalog.Format(msgs.locale, "shelfOptions", nil)
+}
+
+// ShelfOptionsNone says "未开启"
+// in the language the app shows.
+func ShelfOptionsNone() string {
+	return Catalog.Say("shelfOptionsNone", nil)
+}
+
+// ShelfOptionsNone says "未开启"
+// in the language of msgs.
+func (msgs Messages) ShelfOptionsNone() string {
+	return Catalog.Format(msgs.locale, "shelfOptionsNone", nil)
+}
+
 // ShelfOptionRemove says "读完后移出"
 // in the language the app shows.
 func ShelfOptionRemove() string {
@@ -42201,6 +42369,18 @@ func GalleryRemove() string {
 // in the language of msgs.
 func (msgs Messages) GalleryRemove() string {
 	return Catalog.Format(msgs.locale, "galleryRemove", nil)
+}
+
+// GalleryRemoveWithPicture says "含本机原图"
+// in the language the app shows.
+func GalleryRemoveWithPicture() string {
+	return Catalog.Say("galleryRemoveWithPicture", nil)
+}
+
+// GalleryRemoveWithPicture says "含本机原图"
+// in the language of msgs.
+func (msgs Messages) GalleryRemoveWithPicture() string {
+	return Catalog.Format(msgs.locale, "galleryRemoveWithPicture", nil)
 }
 
 // GalleryRemoveNote says "本机保存的原图也会删除"

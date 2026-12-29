@@ -198,7 +198,7 @@ func TestTrackPanelVisual(t *testing.T) {
 	h.click(zh.TrackingBgmEntry())
 	h.until("edit mode", func() bool { return h.tt.HasText(zh.TrackingPush()) })
 	saveShot(t, h, "track-edit.png")
-	h.click(zh.CommonDone())
+	h.click(zh.CommonClose())
 	h.until("close editor", func() bool { return h.a.trackSheet == nil })
 	h.click(zh.TrackingBangumiDetails())
 	h.until("entry details", func() bool { return h.tt.HasText(zh.TrackingStatusPlan()) })
@@ -231,7 +231,7 @@ func TestTrackPanelRefreshRecord(t *testing.T) {
 	h.a.reloadMangaTracks(1)
 	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingReadToTotal("1", 3)) })
 	h.click(zh.TrackingBgmEntry())
-	h.until("edit mode", func() bool { return h.tt.HasText(zh.TrackingRefreshRecord()) })
+	h.until("edit mode", func() bool { return h.tt.HasText(zh.TrackingPush()) })
 	h.fake.SetRemoteTrack(apitest.Track{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3})
 	h.click(zh.TrackingRefreshRecord())
 	h.until("reading progress of 2 after refresh", func() bool {

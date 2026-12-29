@@ -360,7 +360,15 @@ func TestRemoveLibraryNeedsConfirmAndKeepsDownloadsAndHistory(t *testing.T) {
 	if h.fake.Requests("RemoveLibraryMangas") != 0 {
 		t.Fatal("The title was removed from the library without confirmation")
 	}
-	remove(zh.LibraryConfirmRemoveFromLibrary())
+	// The menu stays open and the item asks to be chosen again, saying what is kept.
+	if !h.tt.HasText(zh.LibraryConfirmRemoveFromLibrary()) || !h.tt.HasText(zh.LibraryRemoveKeepsDownloads()) || h.tt.HasText(zh.LibraryRemoveConfirmation()) {
+		t.Fatalf("The menu did not turn into its confirmation; visible text: %q", h.tt.Texts())
+	}
+	h.tt.Advance(repeatClickTime)
+	h.click(zh.LibraryConfirmRemoveFromLibrary())
+	if h.a.menu != nil {
+		t.Fatal("The menu stayed open after removing")
+	}
 	h.until("manga removed from the library", func() bool { return len(h.a.mangas) == 7 && !h.a.libraryWriting })
 	if h.a.inLibrary(h.a.mangaRef(2, "虚构作品 2", "")) {
 		t.Fatal("The removed title was still shown in the library")
@@ -481,7 +489,7 @@ func TestRemoveLibraryUpdatesCachedSourceBadge(t *testing.T) {
 	h.settle()
 	h.click(zh.DetailMoreActions())
 	h.click(zh.DetailRemoveLibrary())
-	h.click(zh.DetailMoreActions())
+	h.tt.Advance(repeatClickTime)
 	h.click(zh.DetailConfirmRemoveLibrary())
 	h.until("removal completed", func() bool { return !h.a.libraryWriting && h.tt.HasText(zh.LibraryAddToLibrary()) })
 	h.click(zh.BrowseSourceBack())
@@ -658,4 +666,24 @@ func TestLibraryClearFiltersKeepsSearch(t *testing.T) {
 	h.until("search results retained", func() bool {
 		return h.a.shelf.query == "虚构作品 2" && h.a.shelf.filter == (shelfFilter{}) && len(h.a.visible) == 1
 	})
+}
+
+// The menu's confirmation lapses like the bar's: the item reads as before and the next choice only asks again.
+func TestMenuRemoveConfirmationExpiresInPlace(t *testing.T) {
+	h := shelfHarness(t)
+	if err := h.tt.RightClick("虚构作品 2"); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	h.click(zh.LibraryRemoveFromLibrary())
+	h.tt.Advance(removeArm + 100*time.Millisecond)
+	h.tt.Frame()
+	h.tt.Frame()
+	if h.tt.HasText(zh.LibraryConfirmRemoveFromLibrary()) || h.a.menu == nil {
+		t.Fatalf("The item still asks for confirmation after it lapsed; visible text: %q", h.tt.Texts())
+	}
+	h.click(zh.LibraryRemoveFromLibrary())
+	if h.fake.Requests("RemoveLibraryMangas") != 0 {
+		t.Fatal("The title was removed without a fresh confirmation")
+	}
 }

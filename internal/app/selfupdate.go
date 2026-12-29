@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 // buildChannel is set with -ldflags -X by the Dev Build workflow. A build without a channel only tracks Dev after
@@ -183,6 +184,16 @@ func (a *app) backgroundUpdateCheck() {
 	}
 }
 
+// sayUpdateFound announces a new build with a way to the page that installs it.
+func (a *app) sayUpdateFound() {
+	m := a.messages()
+	a.toast(ui.Toast{ID: m.UpdateFound(), Title: m.UpdateFound(), Action: m.UpdateShow(), Timeout: undoLife, OnAction: func() {
+		if a.screen == screenMain {
+			a.section, a.settingsTab, a.settingsPage = sectionSettings, "about", ""
+		}
+	}})
+}
+
 // checkDevUpdate asks the Dev feed for a newer build. A background check never interrupts: it only updates About and,
 // outside the reader, announces each new build once.
 func (a *app) checkDevUpdate(background bool) {
@@ -220,7 +231,7 @@ func (a *app) checkDevUpdate(background bool) {
 				u.phase, u.offer = updAvailable, offer
 				if background && u.notified != offer.Version() && a.screen != screenReader {
 					u.notified = offer.Version()
-					a.say(a.messages().UpdateFound())
+					a.sayUpdateFound()
 				}
 			}
 		})

@@ -140,6 +140,7 @@ func TestShikiUserManagement(t *testing.T) {
 	hoverRow(h, "读者丙")
 	h.click(zh.SettingsDeleteUser("读者丙"))
 	h.until("deletion confirmation", func() bool { return h.tt.HasText(zh.SettingsDeleteUserPrompt("读者丙")) })
+	h.settle() // Outlast the repeated-click guard.
 	h.click(zh.SettingsActionDelete())
 	h.until("item removed", func() bool { return !h.a.accounts.busy && !h.a.accounts.loading && !h.tt.HasText("读者丙") })
 

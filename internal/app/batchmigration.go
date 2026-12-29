@@ -360,7 +360,7 @@ func (a *app) stopBatchSearch() {
 // batchSearchSettled notifies the user to review the results when the last search finishes with the panel closed.
 func (a *app) batchSearchSettled(b *batchMigration) {
 	if !b.open && !b.searching() {
-		a.say(a.messages().MigrationBatchSearchDone(b.fromName))
+		a.done(a.messages().MigrationBatchSearchDone(b.fromName))
 	}
 }
 

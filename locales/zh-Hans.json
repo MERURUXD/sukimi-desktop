@@ -1,4 +1,11 @@
 {
+  "@downloadsConfirmAgain": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "@@locale": "zh-Hans",
   "@settingsExtensionStoreFingerprint": {
     "placeholders": {
@@ -1533,6 +1540,9 @@
   "downloadsCommandUnread": "下载未读章节",
   "downloadsCommandUnreadProgress": "正在下载未读章节…",
   "downloadsCommandUnreadSuccess": "下载未读章节完成",
+  "downloadsConfirmAgain": "再次点击「{label}」确认",
+  "downloadsConfirmDelete": "{count, plural, other {确定删除 # 话}}",
+  "downloadsConfirmRemove": "{count, plural, other {确定移出 # 话}}",
   "downloadsDeleteChapter": "删除此话的下载",
   "downloadsDeleteChapters": "删除这 {count, plural, other {# 话}}的下载",
   "downloadsDeleteFinished": "删除已下载的章节",
@@ -1766,6 +1776,7 @@
   "homeReadWorks": "读了 {count, number} 部",
   "homeRemoveFromHome": "从首页移除",
   "homeRemoveModule": "从首页移除「{name}」",
+  "homeLayoutReset": "已恢复默认排列",
   "homeResetLayout": "恢复默认排列",
   "homeResizeModule": "「{name}」改成{width}",
   "homeResizeTooltip": "改成{width}",
@@ -1949,8 +1960,8 @@
   "libraryCreateShelfFailed": "创建搁置分类失败",
   "libraryDefaultCategory": "默认",
   "libraryDelete": "删除",
-  "libraryDeleteAgain": "再点一次删除",
   "libraryDeleteTagEverywhere": "从所有作品删除标签「{name}」",
+  "libraryDeleteTagPrompt": "从所有作品删除标签「{name}」？",
   "libraryDeselectAll": "全不选",
   "libraryDownloadUnread": "下载未读章节",
   "libraryDownloadedBadge": "有已下载的章节",
@@ -2056,6 +2067,8 @@
   "libraryReadLater": "稍后再看",
   "libraryRemoveConfirmation": "再次点击「确定移出书库」确认，已下载的文件将保留",
   "libraryRemoveWorkConfirmation": "再次点击将移出所选作品的所有来源，保留下载和阅读进度。",
+  "libraryRemoveKeepsDownloads": "保留下载",
+  "libraryRemoveAllSources": "全部来源",
   "libraryRemoveFailed": "无法移出书库：{detail}",
   "libraryRemoveFromLater": "移出稍后再看",
   "libraryRemoveFromLibrary": "移出书库",
@@ -2144,6 +2157,7 @@
   "migrationBatchNoTargets": "没有可以迁去的来源，先装上目标来源的扩展。",
   "migrationBatchPickGroup": "待选择 {count, number, ::group-off} 部",
   "migrationBatchPickTarget": "选择来源",
+  "migrationBatchTargetHint": "选好目标来源后自动匹配",
   "migrationBatchQueued": "等待迁到「{title}」",
   "migrationBatchRemoveOld": "迁移后移出旧条目",
   "migrationBatchRemoveOldHint": "有已读或书签的话在新来源上按话号对不上时，那一部保留旧条目。",
@@ -2242,6 +2256,7 @@
   "migrationUiNeedConnection": "请先连接服务端",
   "migrationUiNoMatchCount": "另有 {count, number, ::group-off} 个来源未找到。{next}",
   "migrationUiNoSources": "没有其他来源可搜索，可勾选「包括其他语言」后重试",
+  "migrationUiNoMatch": "没有找到匹配的作品",
   "migrationUiOpenTarget": "打开新版本",
   "migrationUiOriginal": "旧版本",
   "migrationUiPreviewFailed": "迁移预览载入失败",
@@ -2636,7 +2651,6 @@
   "settingsAutoDownloadGroup": "自动下载",
   "settingsBackTo": "返回「{tab}」",
   "settingsConfigSaveFailed": "设置无法保存到本机：{detail}",
-  "settingsAboutLicensesCloseAria": "关闭开源许可",
   "settingsAboutLicensesTitle": "开源许可",
   "settingsAboutUpdateAvailable": "有新版本 {version}，到发布页下载安装包",
   "settingsAboutUpdateCheck": "应用更新",
@@ -3373,7 +3387,7 @@
   "trackingClearRating": "不评分",
   "trackingCommandFailed": "追踪操作未全部完成：{detail}",
   "trackingConfirmAndBind": "确认并绑定追踪",
-  "trackingConfirmUnbind": "解除与 {service} 的绑定？",
+  "trackingConfirmUnbind": "解除后这部作品不再同步到 {service}，网站上的记录默认保留",
   "trackingCountThousands": "{count}k",
   "trackingCounter": "{chapter} 话",
   "trackingCounterTotal": "{chapter} / {total, number, ::group-off} 话",
@@ -3944,6 +3958,8 @@
   "labIconNameChevronsUpDown": "上下折角",
   "labIconNameCircle": "圆形",
   "labIconNameCircleCheck": "完成",
+  "labIconNameCircleAlert": "警告",
+  "labIconNameInfo": "信息",
   "labIconNameClockCheck": "准时",
   "labIconNameClockPlus": "添加时间",
   "labIconNameCompass": "指南针",
@@ -3954,6 +3970,7 @@
   "labIconNameEyeOff": "隐藏",
   "labIconNameFilePlus": "新建文档",
   "labIconNameFilter": "筛选",
+  "labIconNameFolderOutput": "打开文件夹",
   "labIconNameFolders": "多个文件夹",
   "labIconNameGalleryVertical": "纵向画廊",
   "labIconNameGlobe": "地球",
@@ -4509,7 +4526,8 @@
   "settingsActionRestartUpdate": "重启并更新",
   "settingsUpdateAutoCheck": "自动检查新版本",
   "settingsUpdateAutoCheckHint": "有新版本时提醒，阅读时不打扰",
-  "updateFound": "有新的 Dev 版本，可在设置 › 关于中获取",
+  "updateFound": "有新的 Dev 版本",
+  "updateShow": "查看",
   "@updateRolledBack": {
     "placeholders": {
       "version": {
@@ -4559,6 +4577,7 @@
   "readerPacePaged": "按你分页阅读的速度估算",
   "readerPaceStrip": "按你长条阅读的速度估算",
   "readerPaceAll": "按你的整体阅读速度估算",
+  "readerScopeApply": "应用到",
   "readerScope": "设置范围",
   "readerScopeWork": "此作品",
   "readerScopeWorkCount": "{count, plural, other {此作品 #}}",
@@ -5746,6 +5765,8 @@
   "shelfOptionQuick": "在详情页显示快捷按钮",
   "shelfOptionHide": "从首页隐藏",
   "shelfOptionBlur": "模糊封面",
+  "shelfOptions": "提醒与显示",
+  "shelfOptionsNone": "未开启",
   "shelfOptionRemove": "读完后移出",
   "shelfRemindGroup": "提醒的书架",
   "shelfOptionRemind": "有新话时提醒",
@@ -5959,6 +5980,7 @@
   "galleryExport": "导出…",
   "galleryExportPage": "导出图片…",
   "galleryRemove": "取消书签",
+  "galleryRemoveWithPicture": "含本机原图",
   "galleryRemoveNote": "本机保存的原图也会删除",
   "@galleryRemoveConfirm": {
     "placeholders": {

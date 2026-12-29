@@ -100,7 +100,7 @@ func (a *app) homeSheet(p *homePage) {
 					top := max(float32(edge), (w.Height-ps.Height)/2)
 					return mygostyle.Of(mygostyle.Width(cw), mygostyle.Left((w.Width-cw)/2), mygostyle.Top(top))
 				}))
-				panelGlass(panel)
+				formGlass(panel)
 				enter := popIn(panel, menuEnterScale, 0, menuExit)
 				panel.Style(mygostyle.Opacity(func() float32 { return enter.Get() * shown.Get() }))
 				// Bind arrows to the modal overlay because the arrow becomes disabled and loses focus at the end of the style list.
@@ -117,11 +117,7 @@ func (a *app) homeSheet(p *homePage) {
 						peek := msgs.HomePeekLayout()
 						kitIconButton(peek, iconEye, kitButtonOpts{Variant: btnGhost, Tooltip: joinDot(peek, msgs.HomePeekLayoutHint())}).
 							Key("homeSheetPeek").OnPress(act1(func(down bool) { p.peek = down })).OnClick(func() {})
-						solidFace(ui.ButtonBase().Key("homeSheetDone").Label(msgs.HomeFinishWidget()).Style(mygostyle.Height(ctrlH), mygostyle.Padding(0, 18), mygostyle.Radius(ctrlR), mygostyle.NoShrink(true)), mygostyle.Palette.Accent, ctrlR).
-							Children(func() {
-								ui.Text(msgs.CommonDone()).Style(mygostyle.FontSize(fontBody), mygostyle.FontWeight(600), mygostyle.TextColor(mygostyle.Palette.AccentText), mygostyle.SingleLine(true))
-							}).
-							OnClick(close)
+						sheetCloseButton("homeSheetDone", msgs.HomeFinishWidget(), close)
 					})
 					// Keep arrows, dots, and size choices mounted so keyboard focus survives state changes and arrow keys remain usable.
 					at := live(curStyleIdx)

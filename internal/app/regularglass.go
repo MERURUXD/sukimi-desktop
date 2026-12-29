@@ -173,7 +173,7 @@ func paintRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rec
 		// Once detached, pre-blur each shape independently so the button samples on its own and keeps its selection and hover tint.
 		r := sh.dropRadius
 		button := glassShape{platter: sh.drop, radii: [4]float32{r, r, r, r}}
-		panel := glassShape{platter: sh.platter, radii: sh.radii, role: sh.role, styleMix: sh.styleMix}
+		panel := glassShape{platter: sh.platter, radii: sh.radii, role: sh.role, styleMix: sh.styleMix, veil: sh.veil}
 		clipFor := func(box ui.Rect) ui.Rect {
 			return intersectClip(area, ui.Rect{X: area.X + box.X - glassPad, Y: area.Y + box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad})
 		}
@@ -325,10 +325,12 @@ func (u *regularUniformSet) fill(v *shader.Values, sh glassShape, sample ui.Rect
 		Vec4(u.state, mix, alpha, float32(b2i(sh.role == glassAmbient)), float32(b2i(ambient))).
 		Float(u.lensZoom, sh.lensZoom).Float(u.panel, panel).Vec2(u.bridge, dropSize, localBlur).Float(u.sigma, sigma).Float(u.size, size).Bool(u.light, light).
 		Vec3(u.edge, float32(b2i(!sh.lens)), float32(b2i(sh.mirrorsNeighbors())), float32(b2i(sh.dye)))
+	veil := straightRGBA(sh.veil)
+	v.Vec4(u.veil, veil[0], veil[1], veil[2], veil[3])
 }
 
 type regularUniformSet struct {
-	lensZoom, panel, platter, radii, drop, dropRadius, merge, state, platterTint, dropTint, bridge, sigma, size, light, edge shader.Uniform
+	lensZoom, panel, platter, radii, drop, dropRadius, merge, state, platterTint, dropTint, bridge, sigma, size, light, edge, veil shader.Uniform
 }
 
 func newRegularUniforms(sh *shader.Shader) regularUniformSet {
@@ -342,6 +344,7 @@ func newRegularUniforms(sh *shader.Shader) regularUniformSet {
 		merge:       sh.Uniform("Merge"),
 		state:       sh.Uniform("State"),
 		platterTint: sh.Uniform("PlatterTint"),
+		veil:        sh.Uniform("Veil"),
 		dropTint:    sh.Uniform("DropTint"),
 		bridge:      sh.Uniform("Bridge"),
 		sigma:       sh.Uniform("Sigma"),
