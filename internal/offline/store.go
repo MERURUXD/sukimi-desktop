@@ -1022,8 +1022,14 @@ func (w *Writer) Commit(now int64) error {
 				overwrite = true
 			} else if errors.Is(err, os.ErrNotExist) {
 				// An unsettled overwrite may still hold usable copies beside the chapter.
-				_, overwrite, _ = readOverwrite(final, w.chapter)
-			} else if !errors.Is(err, os.ErrNotExist) {
+				_, ok, txnErr := readOverwrite(final, w.chapter)
+				if txnErr != nil {
+					w.abortLocked()
+					s.mu.Unlock()
+					return txnErr
+				}
+				overwrite = ok
+			} else {
 				w.abortLocked()
 				s.mu.Unlock()
 				return err
@@ -1048,7 +1054,12 @@ func (w *Writer) Commit(now int64) error {
 		// started with, so that stays recoverable; without one, replace the damaged copy directly.
 		resumed = false
 		if pre, _ = digestChapter(final); pre.sum == "" {
-			if txn, ok, _ := readOverwrite(final, w.chapter); ok {
+			txn, ok, err := readOverwrite(final, w.chapter)
+			if err != nil {
+				w.Abort()
+				return err
+			}
+			if ok {
 				resumed = true
 				if pre, _ = digestChapter(final + nextMark); pre.sum != txn.PostDigest {
 					pre.sum = txn.PreDigest
@@ -1060,7 +1071,8 @@ func (w *Writer) Commit(now int64) error {
 	}
 	defer s.mu.Unlock()
 
-	m, _ := s.chapter(w.chapter)
+	m, c := s.chapter(w.chapter)
+	wasSaved := c.Saved()
 	nextManga := clone(m)
 	ci := slices.IndexFunc(nextManga.Chapters, func(ch Chapter) bool { return ch.ID == w.chapter })
 	nc := &nextManga.Chapters[ci]
@@ -1147,10 +1159,13 @@ func (w *Writer) Commit(now int64) error {
 		return nil
 	}
 
-	// A leftover record here is unreadable. Drop it first, or it would be applied to the new copy.
-	if err := s.discardOverwrite(final, &trash); err != nil {
-		w.abortLocked()
-		return err
+	if !wasSaved {
+		// Drop any leftover overwrite record before publishing a first save,
+		// or a crash after saveManga could apply it to the new copy.
+		if err := s.discardOverwrite(final, &trash); err != nil {
+			w.abortLocked()
+			return err
+		}
 	}
 	old, err := publishDir(w.tmp, final)
 	if err != nil {
@@ -1175,6 +1190,9 @@ func (w *Writer) Commit(now int64) error {
 	*m = nextManga
 	s.saved[w.chapter] = w.manga
 	delete(s.unsettled, w.chapter)
+	if wasSaved {
+		_ = s.discardOverwrite(final, &trash)
+	}
 	trash = append(trash, copiesAside(final)...)
 	return nil
 }
