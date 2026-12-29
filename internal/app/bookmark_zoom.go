@@ -124,12 +124,16 @@ func (a *app) closeBookmarkZoom(z *bookmarkZoom) {
 	z.joining = false
 	if g := a.bookmarkGallery; g != nil {
 		if sp := g.spreads[z.it.Key]; sp != nil && sp.asking {
-			if sp.cancel != nil {
-				sp.cancel()
-				sp.cancel = nil
+			if !sp.checked {
+				g.deleteSpread(z.it.Key)
+			} else {
+				if sp.cancel != nil {
+					sp.cancel()
+					sp.cancel = nil
+				}
+				sp.asking = false
+				sp.seq++
 			}
-			sp.asking = false
-			sp.seq++
 		}
 	}
 	if z.opening && a.screen == screenMain && a.readerReqCancel != nil {

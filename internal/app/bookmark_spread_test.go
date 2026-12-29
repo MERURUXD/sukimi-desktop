@@ -1225,4 +1225,71 @@ func TestBookmarkZoomCancelSpreadFetch(t *testing.T) {
 		}
 		assertOfflineIntact(t, sentinelPath, sentinelData)
 	})
+
+	t.Run("close_zoom_before_initial_local_check_recovers_tile", func(t *testing.T) {
+		b, _ := spreadBookmarks(t)
+		spreadKey := b.key(0, 4, 7)
+
+		// Connect and open History first, then occupy both spreadSlots before switching to Bookmarks
+		// so page 8's initial local comparison is queued with checked=false when zoom is opened and closed.
+		b.openHistory()
+		g := b.a.ensureBookmarkGallery()
+		g.spreads = map[bookmarkmedia.Key]*bookmarkSpread{}
+		g.spreadSlots = make(chan struct{}, bookmarkSpreadWorkers)
+		g.spreadSlots <- struct{}{}
+		g.spreadSlots <- struct{}{}
+		releasedSlots := false
+		releaseSlots := func() {
+			if !releasedSlots {
+				releasedSlots = true
+				<-g.spreadSlots
+				<-g.spreadSlots
+			}
+		}
+		t.Cleanup(releaseSlots)
+
+		b.click(zh.HistoryTabBookmarks())
+		b.pictures()
+		b.until("initial local spread check queued", func() bool {
+			sp := g.spreads[spreadKey]
+			return sp != nil && !sp.checked && !sp.asking && sp.cancel != nil
+		})
+		item := g.spreads[spreadKey].it
+
+		// Open zoom before the initial local comparison completes, then close with Esc.
+		b.click(b.label("雾港灯塔", 4, 7))
+		b.until("zoom asking while still unchecked", func() bool {
+			sp := g.spreads[spreadKey]
+			return b.a.history.marks.zoom != nil && sp != nil && sp.asking && !sp.checked
+		})
+
+		b.tt.Key(0, ui.KeyEscape)
+		b.tt.Advance(time.Second)
+		b.tt.Frame()
+
+		// Free the occupied slots and verify the tile finishes local comparison instead of staying in loading forever.
+		releaseSlots()
+
+		if err := b.drainWithin("unchecked spread recovers via local check", func() bool {
+			bmp, loading := b.a.bookmarkItemThumb(item)
+			sp := g.spreads[spreadKey]
+			return bmp != nil && !loading && sp != nil && sp.checked && !sp.asking && sp.cancel == nil
+		}, 2*time.Second); err != nil {
+			sp := g.spreads[spreadKey]
+			bmp, loading := b.a.bookmarkItemThumb(item)
+			t.Fatalf("expected unchecked spread entry to recover after zoom cancel: %v (sp=%+v bmp=%v loading=%v)", err, sp, bmp != nil, loading)
+		}
+
+		// Sibling check: if an entry was already checked (with an existing result), canceling zoom must preserve it.
+		b.zoomSpread()
+		existingBmp := g.spreads[spreadKey].bmp
+		if existingBmp == nil || !g.spreads[spreadKey].checked {
+			t.Fatal("expected spread entry to be checked with bitmap after zoomSpread")
+		}
+		b.tt.Key(0, ui.KeyEscape)
+		b.settle()
+		if sp := g.spreads[spreadKey]; sp == nil || !sp.checked || sp.bmp != existingBmp {
+			t.Fatalf("expected already-checked spread result to be preserved after zoom close, got %+v", sp)
+		}
+	})
 }
