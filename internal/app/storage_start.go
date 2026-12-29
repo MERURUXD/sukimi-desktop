@@ -98,9 +98,12 @@ func prepareStorageWithHost(cfg *config, dir string, launch func(), host storage
 	m := locales.In(host.Locale())
 	win := host.NewWindow(mygo.WindowOptions{Title: m.SettingsTabStorage(), Width: 520, Height: 200, Content: ui.View(func() {
 		ui.Column().Style(s.Padding(24), s.Gap(16)).Children(func() {
-			ui.Text(m.SettingsStorageWorking())
+			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+				spinner().Style(s.Width(14), s.Height(14), s.NoShrink(true))
+				ui.Text(m.SettingsStorageWorking()).Style(s.MinWidth(0), s.Shrink(1))
+			})
 			if p.Action == moveShiki {
-				softButton(m.CommonCancel()).OnClick(cancel)
+				quietButton(m.CommonCancel(), sizeMD).Style(s.AlignSelf(s.End)).OnClick(cancel)
 			}
 		})
 	})})

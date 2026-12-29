@@ -95,6 +95,7 @@ const (
 	pageNSFWMarks       = "nsfw-marks"
 	pageShelves         = "shelves"
 	pageDownloadScope   = "download-scope"
+	pageLicenses        = "about-licenses"
 )
 
 var settingsPages = map[string]settingsPage{
@@ -107,6 +108,7 @@ var settingsPages = map[string]settingsPage{
 	pageShelves:         {tab: "library", label: locales.Messages.SettingsManageShelves, view: (*app).shelvesPage},
 	pageDownloadScope:   {tab: "downloads", label: locales.Messages.SettingsDownloadScope, view: (*app).downloadScopePage},
 	pageNSFWMarks:       {tab: "look", label: locales.Messages.SettingsNSFWMarks, view: (*app).nsfwMarksPage},
+	pageLicenses:        {tab: "about", label: locales.Messages.SettingsAboutLicensesTitle, view: (*app).licensesPage},
 }
 
 func currentSettingsTab(id string) settingsTab {
@@ -142,6 +144,7 @@ func (a *app) openSettingsPage(id string) { a.settingsPage = id }
 // settingsBackStep dismisses an open inline confirmation or short form first,
 // then returns from a subpage to its parent tab, or exits Settings from a tab.
 func (a *app) settingsBackStep() {
+	a.menu = nil
 	if _, ok := a.shownSettingsPage(); ok {
 		if a.dismissSettingsInline(true) {
 			return
@@ -318,6 +321,7 @@ func (a *app) clearSettingsInline() {
 }
 
 func (a *app) leaveSettings() {
+	a.menu = nil
 	a.settingsPage = ""
 	a.section = a.settingsBack
 	if a.section == "" || a.section == sectionSettings {
@@ -755,7 +759,7 @@ func (a *app) serverSettings() {
 	login := a.info.Auth == backend.AuthLogin
 	settingsSection(m.SettingsServerCurrent(), "", func() {
 		settingRow(m.SettingsServerAddress(), serverHost(m, a.server), func() {
-			softButton(m.SettingsServerChange()).OnClick(act(a.changeServer))
+			settingsTextButtonEnd(m.SettingsServerChange()).OnClick(act(a.changeServer))
 		})
 		settingLine(func() {
 			settingName(m.SettingsServerVersion())
@@ -789,7 +793,7 @@ func (a *app) serverSettings() {
 			a.changePasswordRow()
 			settingRow(m.SettingsSignedIn(), "", func() {
 				ui.Show(live(func() bool { return !a.askOut }), func() {
-					softButton(m.SettingsServerSignOut()).OnClick(act(func() { a.askOut = true }))
+					settingsTextButtonEnd(m.SettingsServerSignOut()).OnClick(act(func() { a.askOut = true }))
 				})
 				ui.Show(live(func() bool { return a.askOut }), func() {
 					ui.Row().Style(style.Gap(8)).Children(func() {

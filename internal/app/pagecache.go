@@ -294,7 +294,7 @@ func (a *app) pageCacheRow() {
 	p := &a.pageCache
 	hint := live(func() string { return m.SettingsPageCacheHint(sizeText(m, p.used), sizeText(m, a.imageLimit(false))) })
 	settingRowLive(m.SettingsPageCache(), hint, func() {
-		softButton(m.SettingsPageCacheClear()).
+		settingsQuietButton(m.SettingsUpscaleClearCache()).Label(m.SettingsPageCacheClear()).
 			Disabled(live(func() bool { return p.busy || p.used == 0 })).
 			OnClick(act(func() { a.measurePageCache(true) }))
 	})

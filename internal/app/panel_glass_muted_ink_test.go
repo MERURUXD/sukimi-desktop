@@ -142,7 +142,7 @@ func TestPanelGlassHelperMutedInk(t *testing.T) {
 				a.section = sectionHome
 				a.detail = d
 				testBoundTrackerFixture(a, d.m.id)
-				a.trackSheet = &trackSheet{kind: trackSheetPanel, mangaID: d.m.id, open: true}
+				a.trackSheet = &trackSheet{kind: trackSheetPanel, mangaID: d.m.id, win: &trackWindow{open: true}}
 
 				const winW, winH = 520, 620
 				tt := ui.NewTesterWith(func() {
@@ -186,7 +186,7 @@ func TestPanelGlassHelperMutedInk(t *testing.T) {
 				a.section = sectionHome
 				a.detail = d
 				testGuessTrackerFixture(a, d.m.id)
-				a.trackSheet = &trackSheet{kind: trackSheetPanel, mangaID: d.m.id, open: true}
+				a.trackSheet = &trackSheet{kind: trackSheetPanel, mangaID: d.m.id, win: &trackWindow{open: true}}
 
 				const winW, winH = 520, 620
 				tt := ui.NewTesterWith(func() {

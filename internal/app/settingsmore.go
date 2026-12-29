@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"math"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -34,8 +35,50 @@ func toolButton(key, label string, icon *ui.SVG, off bool, do func()) {
 	}).Key(key).OnClick(act(do))
 }
 
+// settingsQuietButton is the filled secondary action on a settings card: cancel, retry, clear, or create.
+// Cards are opaque, so glass has nothing to refract there and its weight would follow the chosen glass material.
+func settingsQuietButton(label string) ui.Element {
+	return quietButton(label, sizeSM)
+}
+
+// settingsQuietButtonLive is a settingsQuietButton whose label follows its state. It keeps the width of the widest of labels, so the row does not shift.
+func settingsQuietButtonLive(label func() string, labels ...string) ui.Element {
+	w := float32(0)
+	for _, l := range labels {
+		w = max(w, shapeText(l, style.Of(style.FontSize(fontBody), style.FontWeight(500)), 0).Width)
+	}
+	return kitButton("", kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Text: label}).
+		Style(style.MinWidth(float32(math.Ceil(float64(w)))+28), style.Justify(style.Center))
+}
+
+// settingsTextButton is a low-priority action on a settings card, such as change, refresh, or undo.
+func settingsTextButton(label string) ui.Element {
+	return textButton(label, kitButtonOpts{})
+}
+
+// settingsTextButtonEnd is a settingsTextButton that ends its row: the text, not the hover fill, lines up with the controls of other rows.
+// High contrast draws the edge, so there the edge lines up instead.
+func settingsTextButtonEnd(label string) ui.Element {
+	b := settingsTextButton(label)
+	if !kitPrefs().HighContrast {
+		b.Style(style.Margin(0, -8, 0, 0))
+	}
+	return b
+}
+
+// settingsTextButtonLive is a settingsTextButtonEnd whose label follows its state. While filled, it looks like a settingsQuietButton.
+func settingsTextButtonLive(label func() string, filled func() bool) ui.Element {
+	b := textButton("", kitButtonOpts{Text: label})
+	if !kitPrefs().HighContrast {
+		b.Style(style.Margin(0, -8, 0, 0))
+	}
+	return b.Style(style.When(filled, style.Height(sizeSM.height()), style.Padding(0, 14), style.Radius(sizeSM.radius()),
+		style.Margin(0), style.Background(kitTokens().SurfaceSubtle)))
+}
+
 func settingsSolidButton(key, label string, off bool, do func()) {
 	kitButton(label, kitButtonOpts{
+		QuietOff: true,
 		Variant:  btnPrimary,
 		Size:     sizeSM,
 		Disabled: off,
@@ -48,6 +91,7 @@ func settingsSolidButtonLive(key string, label func() string, off func() bool, d
 		Size:       sizeSM,
 		Text:       label,
 		DisabledFn: off,
+		QuietOff:   true,
 	}).Key(key).Style(style.Padding(0, 16)).OnClick(act(do))
 }
 
@@ -161,7 +205,7 @@ func (a *app) categorySettings() {
 				row, in := kitTextInput(&d.newCat, kitInputOpts{Size: sizeSM, Label: msgs.SettingsNewCategoryName(), Placeholder: msgs.SettingsNewCategoryName(), DisabledFn: busyFn})
 				row.Style(style.Grow(1))
 				in.OnSubmit(act(a.submitNewCategory))
-				softButton(msgs.SettingsCategoryCreate()).Disabled(live(func() bool {
+				settingsQuietButton(msgs.SettingsCategoryCreate()).Disabled(live(func() bool {
 					return m.action != categoryIdle || m.state.loading || a.libraryWriting || strings.TrimSpace(d.newCat) == ""
 				})).OnClick(act(a.submitNewCategory))
 			})
@@ -246,7 +290,7 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 				row, in := kitTextInput(&d.rename, kitInputOpts{Size: sizeSM, Label: msgs.SettingsCategoryName(), Disabled: busy})
 				row.Style(style.Grow(1))
 				in.OnSubmit(save).AutoFocus().OnShortcut(0, ui.KeyEscape, cancel)
-				softButton(msgs.CommonCancel()).Disabled(busy).OnClick(cancel)
+				settingsQuietButton(msgs.CommonCancel()).Disabled(busy).OnClick(cancel)
 				settingsSolidButtonLive("settings-category-rename-save", func() string { return msgs.SettingsActionSave() },
 					live(func() bool { return busy || strings.TrimSpace(d.rename) == "" }), save)
 			default:
@@ -427,12 +471,13 @@ func (a *app) storeForm(e *extensionStores) {
 					} else {
 						repo()
 					}
-					settingsSolidButtonLive("settings-extension-add", live(func() string {
+					settingsQuietButtonLive(live(func() string {
 						if e.action == extensionStoreAdd {
 							return m.SettingsExtensionAdding()
 						}
 						return m.SettingsActionAdd()
-					}), live(func() bool { return busyFn() || emptyFn() }), add)
+					})).Key("settings-extension-add").
+						Disabled(live(func() bool { return busyFn() || emptyFn() })).OnClick(add)
 				})
 				if signed && st.optional {
 					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
@@ -441,7 +486,7 @@ func (a *app) storeForm(e *extensionStores) {
 							note, toggleLabel = m.SettingsExtensionStoreKeyOptional(), m.SettingsExtensionStoreKeyHide()
 						}
 						settingHint(note).Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
-						softButton(toggleLabel).Style(style.NoShrink(true)).OnClick(act(func() {
+						settingsTextButtonEnd(toggleLabel).OnClick(act(func() {
 							// Collapsing manual key entry clears its draft and omits it from later requests.
 							e.showKey, d.repoKey = !e.showKey, ""
 						}))
@@ -519,7 +564,7 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 			if signed {
 				toolButton("refresh", m.SettingsExtensionStoreRefreshTooltip(name), iconRefresh, busy || e.remove != nil, func() { a.refreshExtensionStore(s.id) })
 			}
-			toolButton("remove", m.SettingsRemoveExtensionTooltip(name), iconClose, busy || e.remove != nil, func() { a.requestExtensionStoreRemoval(s.indexURL) })
+			toolButton("remove", m.SettingsRemoveExtensionTooltip(name), iconTrash, busy || e.remove != nil, func() { a.requestExtensionStoreRemoval(s.indexURL) })
 		})
 	})
 }
@@ -621,10 +666,10 @@ func (a *app) trackingSettings() {
 						switch {
 						case !logins || open:
 						case k.LoggedIn && !k.TokenExpired:
-							softButton(m.TrackingLogout()).Disabled(st.loggingOut != 0).Label(m.TrackingLogoutOf(k.Name)).
+							settingsTextButtonEnd(m.TrackingLogout()).Disabled(st.loggingOut != 0).Label(m.TrackingLogoutOf(k.Name)).
 								OnClick(act(func() { a.logoutTracker(k) }))
 						default:
-							softButton(m.TrackingLogin()).Label(m.TrackingLoginTo(k.Name)).
+							settingsQuietButton(m.TrackingLogin()).Label(m.TrackingLoginTo(k.Name)).
 								OnClick(act(func() { a.startTrackerLogin(c.OpenURL, k) }))
 						}
 					})

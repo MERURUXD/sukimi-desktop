@@ -395,6 +395,7 @@ func (a *app) filterButton() {
 	})
 	b.OnClick(press)
 	src := popSource{
+		form:     true,
 		reopen:   press,
 		glass:    true,
 		modal:    true,
@@ -471,6 +472,7 @@ func (a *app) islandFilterButton() {
 	})
 	b.OnClick(press)
 	src := popSource{
+		form:     true,
 		reopen:   press,
 		modal:    true,
 		clipOutX: filterLensOut,
@@ -581,7 +583,7 @@ func (a *app) filterPanelWithFocus(focusEnd *func(last bool) ui.Element) {
 	emptyDraft := live(func() bool { return *d == (shelfFilter{}) })
 	var apply ui.Element
 	ui.Row().Style(style.Padding(6, menuRowX, menuRowX), style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-		reset := softButton(m.LibraryReset()).Disabled(emptyDraft).Style(style.Opacity(func() float32 {
+		reset := textButton(m.LibraryReset(), kitButtonOpts{Size: sizeSM}).Disabled(emptyDraft).Style(style.Opacity(func() float32 {
 			if emptyDraft() {
 				return 0.58
 			}
@@ -875,6 +877,7 @@ type shelfPickAction struct {
 	disabled   bool
 	run        func()
 	bind       func(b ui.Element, glyph func()) // Sets up a button that opens a menu instead of run. glyph draws its contents for the morph.
+	named      bool                             // Keeps the label showing on a compact bar.
 }
 
 func pickBar(side func() float32, roll *digitRoll, w, widest float32, count int, allPicked bool, all, exit func(), actions []shelfPickAction) {
@@ -890,14 +893,18 @@ func pickBar(side func() float32, roll *digitRoll, w, widest float32, count int,
 		selectLabel = m.LibraryDeselectAll()
 	}
 	labels := make([]string, 0, len(actions))
+	var named []string
 	for _, action := range actions {
 		labels = append(labels, action.label)
+		if action.named {
+			named = append(named, action.label)
+		}
 	}
 	text := selectionBarText{status, selectLabel, m.LibrarySelectionActions(), m.LibraryExitSelection(), m.LibraryExitSelectionShortcut()}
-	selectionBar(side, roll, w, widest, text, all, exit, labels, func(compact bool) {
+	selectionBar(side, roll, w, widest, text, all, exit, labels, named, func(compact bool) {
 		for _, action := range actions {
 			action := action
-			b := barAction(action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact)
+			b := barAction(action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact && !action.named)
 			if action.bind != nil {
 				action.bind(b, func() { barActionGlyph(b, action.label, action.icon, compact) })
 				continue
@@ -914,9 +921,17 @@ type selectionBarText struct {
 }
 
 // selectionBar is the bottom glass toolbar for library and detail multi-select. It shows status, Select All, actions, and Exit, with icons-only actions if space is tight.
-func selectionBar(side func() float32, roll *digitRoll, w, widest float32, text selectionBarText, all, exit func(), labels []string, actions func(compact bool)) {
+// named are the labels a compact bar keeps showing; Select All steps aside when they would push Exit off the bar.
+func selectionBar(side func() float32, roll *digitRoll, w, widest float32, text selectionBarText, all, exit func(), labels, named []string, actions func(compact bool)) {
 	selectionShell(side, func() float32 { return w }, widest, text.label, func(barW func() float32) {
-		selectionTools(roll, text.status, text.toggle, act(all), func() {
+		var roomForToggle func() bool
+		if len(named) > 0 {
+			roomForToggle = live(func() bool {
+				return !pickBarNeedsCompact(barW(), widest, text.status, text.toggle, labels) ||
+					barW() >= compactPickBarWidth(text.status, text.toggle, len(labels), named)
+			})
+		}
+		selectionTools(roll, text.status, text.toggle, roomForToggle, act(all), func() {
 			ui.DynamicOn(func() bool { return pickBarNeedsCompact(barW(), widest, text.status, text.toggle, labels) }, actions)
 		})
 		selectionExit(text.exit, text.exitTip, act(exit))
@@ -934,14 +949,20 @@ func selectionShell(side, w func() float32, widest float32, label string, body f
 	return navGlass(bar).Children(func() { body(barW) })
 }
 
-func selectionTools(roll *digitRoll, status, toggle string, all, actions func()) {
+// selectionTools shows Select All while roomForToggle reports true; nil always shows it.
+func selectionTools(roll *digitRoll, status, toggle string, roomForToggle func() bool, all, actions func()) {
 	rollingText(roll, status, style.Of(style.FontSize(fontBody), style.FontWeight(600)), rollOpts{}).Style(style.NoShrink(true), style.Margin(0, 6, 0, 12))
-	softButton(toggle).OnClick(all)
+	button := func() { textButton(toggle, kitButtonOpts{Size: sizeSM}).Style(style.NoShrink(true)).OnClick(all) }
+	if roomForToggle == nil {
+		button()
+	} else {
+		ui.Show(roomForToggle, button)
+	}
 	ui.Spacer()
 	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(actions)
 }
 
-func selectionExit(label, tip string, exit func()) {
+func selectionExit(label, tip string, exit func()) ui.Element {
 	hov := ui.NewSignal(false)
 	b := ui.ButtonBase().Key("exit").Label(label).Tooltip(tip).Style(
 		style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2), style.NoShrink(true),
@@ -950,7 +971,7 @@ func selectionExit(label, tip string, exit func()) {
 	)
 	b.OnHover(hov.Set)
 	b.Children(func() { animIcon(iconClose, 13, iconAnimOpts{Hovered: hov.Get}) })
-	b.OnClick(exit)
+	return b.OnClick(exit)
 }
 
 func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.Element {
@@ -1093,6 +1114,6 @@ func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction 
 		shelfPickAction{key: "mark-unread", label: m.LibraryBulkMarkUnread(), icon: iconCircle, disabled: writePending, run: func() { a.markLibrary(a.markTargets(ids), false) }},
 		shelfPickAction{key: "download", label: m.LibraryBulkDownloadUnread(), icon: iconDownloaded, disabled: writePending || a.downloadBusy(),
 			run: func() { a.downloadUnread(ids) }},
-		shelfPickAction{key: "remove", label: removeLabel, icon: iconTrash, disabled: writePending, danger: true, run: func() { a.askRemoveLibrary(ids) }},
+		shelfPickAction{key: "remove", label: removeLabel, icon: iconTrash, disabled: writePending, danger: true, named: a.removalConfirmed(ids), run: func() { a.askRemoveLibrary(ids) }},
 	)
 }

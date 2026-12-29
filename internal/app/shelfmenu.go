@@ -549,7 +549,7 @@ func (a *app) recentShelfChips(p *shelfPicker, onPointerDone, onFocus func()) []
 				continue
 			}
 			on := live(func() bool { return a.shelfRow(m, p, key).on })
-			chip := filterChip(b.label(m), func() chipState { return chipIs(on())() }, chipOpts{})
+			chip := filterChip(b.label(m), func() chipState { return chipIs(on())() }, chipOpts{}).Style(s.MaxWidth(s.Percent(100)), s.MinWidth(0))
 			var pressed bool
 			tap := act(func() { a.tapPickedShelf(p, key) })
 			chip.OnFocus(func(focused bool) {

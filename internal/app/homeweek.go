@@ -1277,19 +1277,18 @@ func (a *app) weekRailTile(p *homePage, wk *homeWeek, e home.WeekEntry, idx int,
 			if done {
 				ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Background(readVeil(t)))
 			}
-			if badge != "" {
-				ui.Row().Style(style.Position(style.Absolute), style.Top(8), style.Left(8), style.Height(20), style.Padding(0, 8), style.Radius(10), style.Align(style.Center), style.Background(style.Palette.Text)).Children(func() {
-					ui.Text(badge).Style(style.FontSize(fontSmall), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.TextColor(style.Palette.Background), style.SingleLine(true))
-				})
-			}
-			if isFav {
-				ui.Box().Style(style.Position(style.Absolute), style.Top(8), style.Right(8), style.Width(20), style.Height(20), style.Radius(10), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Text)).Children(func() {
-					icon := iconFavorite
+			if badge != "" || isFav {
+				bc := a.badgesOn(cover, m, active)
+				if badge != "" {
+					bc.count(badge)
+				}
+				if isFav {
+					favIcon, favLabel := iconFavorite, msgs.LibraryFavoriteBadge()
 					if b, ok := a.weekShelfNamed(home.LaneFavorite); ok {
-						icon = shelfSVG(b.icon, true)
+						favIcon, favLabel = shelfSVG(b.icon, true), b.label(msgs)
 					}
-					ui.Icon(icon).Style(style.Width(12), style.Height(12), style.TextColor(pal.fav))
-				})
+					bc.state(favLabel, favIcon)
+				}
 			}
 			if hasBar {
 				ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(4), style.Background(style.RGBA(0, 0, 0, 0.3))).Children(func() {
@@ -1529,7 +1528,7 @@ func (a *app) weekPop(p *homePage, d weekPopup, bodyW float32) {
 		style.Width(popW), style.Height(h), style.Padding(popPadT-1, popPadX-1, popPadB-1, popPadX-1),
 		style.Radius(chromeR), style.ZIndex(4),
 	)
-	panelGlass(tray)
+	formGlass(tray)
 	tray.OnPressOutside(act(w.closeTray))
 	ui.Shortcut(0, ui.KeyEscape, act(w.closeTray))
 	tray.Children(func() {

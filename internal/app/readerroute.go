@@ -153,6 +153,33 @@ func (rt *route) ahead(from, to step) bool {
 	return from.d == to.d && from.d.indexOf(from.id) < to.d.indexOf(to.id)
 }
 
+// sameRow reports whether a and b belong to the same non-ambiguous unified row.
+func (rt *route) sameRow(a, b step) bool {
+	ra, rb := ref(a), ref(b)
+	for _, q := range rt.unified().Sequences {
+		i, j := q.IndexOf(ra), q.IndexOf(rb)
+		if i >= 0 && j >= 0 {
+			return i == j && q.Entries[i].Match != workch.Ambiguous
+		}
+	}
+	return false
+}
+
+// reachedRow reports whether to is at or past from in the unified sequence, including ambiguous rows and same-conflict entries.
+func (rt *route) reachedRow(from, to step) bool {
+	if rt.ahead(from, to) {
+		return true
+	}
+	ra, rb := ref(from), ref(to)
+	for _, q := range rt.unified().Sequences {
+		i, j := q.IndexOf(ra), q.IndexOf(rb)
+		if i >= 0 && j >= 0 {
+			return i <= j || (q.Entries[i].Conflict != 0 && q.Entries[i].Conflict == q.Entries[j].Conflict)
+		}
+	}
+	return from.d == to.d && from.d.indexOf(from.id) <= to.d.indexOf(to.id)
+}
+
 // versions returns alternatives in the same unified row or in another row of the same conflict group.
 func (rt *route) versions(s step) []workch.Step {
 	me := ref(s)
@@ -302,6 +329,8 @@ type rerouted struct {
 func (a *app) reroute(to step, re rerouted) {
 	r := a.reader
 	if to == r.here() {
+		r.pushed = false
+		r.pulled = false
 		r.replaceSeq++
 		return
 	}

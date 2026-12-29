@@ -515,6 +515,7 @@ func (a *app) openDetailFromCover(m *manga, from string, ff feedFlight) {
 }
 
 func (a *app) dropDetail() *detail {
+	a.menu = nil
 	d := a.detail
 	if d != nil {
 		a.detail = nil
@@ -1113,8 +1114,7 @@ func (a *app) descSheet(d *detail) {
 		panelGlass(panel.Style(style.Width(560), style.MaxHeight(480), style.Padding(20, 20, 24, 24), style.Gap(8), style.Radius(sheetR))).Label(m.DetailDescriptionAccessible())
 		ui.Row().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
 			ui.Text(live(func() string { return d.name() })).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
-			closeBtn := glassIconButton("description-close", m.DetailCloseDescription(), iconClose, 30, 12)
-			closeBtn.OnClick(act(func() { d.sheet = false }))
+			sheetCloseButton("description-close", m.DetailCloseDescription(), act(func() { d.sheet = false }))
 		})
 		meta := joinNonEmpty(" · ", d.author, strings.Join(a.shownTags(d.m.id, d.genres), " · "))
 		if meta != "" {

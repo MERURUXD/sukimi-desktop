@@ -569,3 +569,305 @@ func TestBookmarkThumbUpgradeEdgeCases(t *testing.T) {
 		}
 	})
 }
+
+func TestBookmarkSpreadUpgradesOnDPIScaleIncrease(t *testing.T) {
+	conn := newFakeBookmarkConn()
+	rig := newGalleryTestRig(t, conn)
+	rig.a.cfg.ReaderStitch = true
+	rig.a.cfg.Reading = "rtl"
+	rig.a.scale = 1
+	rig.a.section = sectionHistory
+	rig.a.history = &history{}
+	rig.a.history.marks.on = true
+	rig.a.bookmarkGallery = &bookmarkGallery{}
+
+	st, err := rig.a.bookmarkMediaStore()
+	if err != nil {
+		t.Fatalf("bookmarkMediaStore: %v", err)
+	}
+	mates, err := rig.a.bookmarkMateStore()
+	if err != nil {
+		t.Fatalf("bookmarkMateStore: %v", err)
+	}
+
+	first, second := syntheticSplitSpreadPNG(t, 600, 860, 0, 0, true)
+	alonePNG := syntheticDistinctPagePNG(t, 600, 860, 3)
+
+	spreadKey := bookmarkmedia.Key{MangaID: 710, ChapterID: 7101, Page: 7}
+	mateKey := bookmarkmedia.Key{MangaID: 710, ChapterID: 7101, Page: 8}
+	aloneKey := bookmarkmedia.Key{MangaID: 710, ChapterID: 7101, Page: 2}
+	meta := bookmarkmedia.Meta{WorkID: 710, SourceID: "src-dpi"}
+
+	if _, _, err := st.Save(spreadKey, meta, first); err != nil {
+		t.Fatalf("save spread original: %v", err)
+	}
+	if _, _, err := mates.Save(mateKey, meta, second); err != nil {
+		t.Fatalf("save spread mate: %v", err)
+	}
+	if _, _, err := st.Save(aloneKey, meta, alonePNG); err != nil {
+		t.Fatalf("save alone original: %v", err)
+	}
+
+	spreadItem := BookmarkGalleryItem{Key: spreadKey, MangaID: 710, WorkID: 710, SourceID: "src-dpi", Page: 7}
+	aloneItem := BookmarkGalleryItem{Key: aloneKey, MangaID: 710, WorkID: 710, SourceID: "src-dpi", Page: 2}
+
+	if sp := rig.a.bookmarkSpreadOf(spreadItem); sp == nil {
+		t.Fatal("initial bookmarkSpreadOf(spreadItem) returned nil")
+	}
+	if al := rig.a.bookmarkSpreadOf(aloneItem); al == nil {
+		t.Fatal("initial bookmarkSpreadOf(aloneItem) returned nil")
+	}
+	rig.waitUntil("1x spread and standalone probes settled", func() bool {
+		sp := rig.a.bookmarkGallery.spreads[spreadKey]
+		al := rig.a.bookmarkGallery.spreads[aloneKey]
+		return sp != nil && sp.checked && sp.cancel == nil && al != nil && al.checked && al.cancel == nil
+	})
+
+	sp := rig.a.bookmarkGallery.spreads[spreadKey]
+	if sp.bmp == nil {
+		t.Fatalf("1x spread probe finished with sp.bmp == nil (paired=%v)", rig.a.bookmarkGallery.paired[spreadKey])
+	}
+	bmp1x := sp.bmp
+	if w, _ := bmp1x.Size(); w != 2*bmThumbBaseW {
+		t.Fatalf("1x spread thumb width = %d, want %d", w, 2*bmThumbBaseW)
+	}
+	al := rig.a.bookmarkGallery.spreads[aloneKey]
+	if al.bmp != nil {
+		t.Fatal("standalone page unexpectedly joined as spread")
+	}
+	aloneSeqBefore := al.seq
+
+	// Move to 2x display: cached 1x spread should upgrade in place while keeping old 1x bitmap visible.
+	rig.a.scale = 2
+	gotDuring := rig.a.bookmarkSpreadOf(spreadItem)
+	if gotDuring != sp || gotDuring.bmp != bmp1x {
+		t.Fatal("old 1x spread bitmap was not preserved while starting 2x upgrade")
+	}
+	if gotDuring.cancel == nil {
+		t.Fatal("bookmarkSpreadOf did not start a 2x upgrade decode when scale increased")
+	}
+	rig.waitUntil("2x spread thumb upgraded", func() bool {
+		cur := rig.a.bookmarkGallery.spreads[spreadKey]
+		if cur == nil || cur.bmp == nil || cur.cancel != nil {
+			return false
+		}
+		w, _ := cur.bmp.Size()
+		return w == 4*bmThumbBaseW
+	})
+	bmp2x := rig.a.bookmarkGallery.spreads[spreadKey].bmp
+	if bmp2x == bmp1x {
+		t.Fatal("spread bitmap did not replace 1x bitmap after 2x upgrade")
+	}
+
+	// Standalone checked page must not be re-probed when scale increases.
+	gotAlone := rig.a.bookmarkSpreadOf(aloneItem)
+	if gotAlone == nil || gotAlone.cancel != nil || gotAlone.seq != aloneSeqBefore {
+		t.Fatalf("standalone page was re-probed on scale increase: cancel=%v seq=%d want %d", gotAlone.cancel != nil, gotAlone.seq, aloneSeqBefore)
+	}
+
+	// Dropping scale back to 1x must keep the 2x spread bitmap without downgrading.
+	rig.a.scale = 1
+	gotBack := rig.a.bookmarkSpreadOf(spreadItem)
+	if gotBack != sp || gotBack.bmp != bmp2x || gotBack.cancel != nil {
+		t.Fatalf("downgrade to 1x did not retain 2x spread bitmap (cancel=%v)", gotBack.cancel != nil)
+	}
+}
+
+func TestBookmarkSpreadUpgradeFailureRetainsOldBitmapWithoutRetryLoop(t *testing.T) {
+	conn := newFakeBookmarkConn()
+	rig := newGalleryTestRig(t, conn)
+	rig.a.cfg.ReaderStitch = true
+	rig.a.cfg.Reading = "rtl"
+	rig.a.scale = 1
+	rig.a.section = sectionHistory
+	rig.a.history = &history{}
+	rig.a.history.marks.on = true
+	rig.a.bookmarkGallery = &bookmarkGallery{}
+
+	st, err := rig.a.bookmarkMediaStore()
+	if err != nil {
+		t.Fatalf("bookmarkMediaStore: %v", err)
+	}
+	mates, err := rig.a.bookmarkMateStore()
+	if err != nil {
+		t.Fatalf("bookmarkMateStore: %v", err)
+	}
+
+	first, second := syntheticSplitSpreadPNG(t, 600, 860, 0, 0, true)
+	spreadKey := bookmarkmedia.Key{MangaID: 711, ChapterID: 7111, Page: 7}
+	mateKey := bookmarkmedia.Key{MangaID: 711, ChapterID: 7111, Page: 8}
+	meta := bookmarkmedia.Meta{WorkID: 711, SourceID: "src-dpi"}
+
+	if _, _, err := st.Save(spreadKey, meta, first); err != nil {
+		t.Fatalf("save spread original: %v", err)
+	}
+	if _, _, err := mates.Save(mateKey, meta, second); err != nil {
+		t.Fatalf("save spread mate: %v", err)
+	}
+
+	spreadItem := BookmarkGalleryItem{Key: spreadKey, MangaID: 711, WorkID: 711, SourceID: "src-dpi", Page: 7}
+	rig.a.bookmarkSpreadOf(spreadItem)
+	rig.waitUntil("1x spread loaded", func() bool {
+		sp := rig.a.bookmarkGallery.spreads[spreadKey]
+		return sp != nil && sp.bmp != nil && sp.cancel == nil
+	})
+	sp := rig.a.bookmarkGallery.spreads[spreadKey]
+	bmp1x := sp.bmp
+
+	// Remove stored mate so local 2x re-decode fails (fetch=false).
+	if _, err := mates.Delete(mateKey); err != nil {
+		t.Fatalf("delete mate: %v", err)
+	}
+
+	rig.a.scale = 2
+	gotDuring := rig.a.bookmarkSpreadOf(spreadItem)
+	if gotDuring != sp || gotDuring.bmp != bmp1x || gotDuring.cancel == nil {
+		t.Fatalf("2x upgrade start failed to preserve 1x bitmap or launch decode (cancel=%v)", gotDuring.cancel != nil)
+	}
+	rig.waitUntil("failed 2x spread upgrade settled", func() bool {
+		cur := rig.a.bookmarkGallery.spreads[spreadKey]
+		return cur != nil && cur.cancel == nil
+	})
+
+	if sp.bmp != bmp1x {
+		t.Fatal("failed 2x spread upgrade cleared old 1x bitmap")
+	}
+	if !rig.a.bookmarkGallery.paired[spreadKey] {
+		t.Fatal("failed 2x spread upgrade cleared paired flag")
+	}
+
+	seqAfterFail := sp.seq
+	gotAfter := rig.a.bookmarkSpreadOf(spreadItem)
+	if gotAfter != sp || gotAfter.bmp != bmp1x || gotAfter.cancel != nil || gotAfter.seq != seqAfterFail {
+		t.Fatalf("post-failure bookmarkSpreadOf at 2x triggered retry loop (cancel=%v seq=%d want %d)", gotAfter.cancel != nil, gotAfter.seq, seqAfterFail)
+	}
+}
+
+func TestBookmarkThumbOnlyShownSkippedUpgradeRetriesOnReenter(t *testing.T) {
+	hiRes := encodeSolidPNG(600, 900, color.RGBA{R: 95, G: 140, B: 210, A: 255})
+	started := make(chan struct{}, bmThumbMaxConcurrent+1)
+	release := make(chan struct{})
+	var holdFetches atomic.Bool
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	})
+
+	conn := newFakeBookmarkConn()
+	conn.chapterPagesFn = func(ctx context.Context, ch int) ([]string, error) {
+		return makeSyntheticChapterPages(ch, 8), nil
+	}
+	conn.fetchFn = func(ctx context.Context, path string) ([]byte, error) {
+		if holdFetches.Load() {
+			started <- struct{}{}
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		return hiRes, nil
+	}
+
+	rig := newGalleryTestRig(t, conn)
+	rig.a.scale = 1
+	c := rig.a.ensureBookmarkThumbs()
+	c.shown = map[bookmarkmedia.Key]int{}
+
+	const total = bmThumbMaxConcurrent + 1
+	keys := make([]bookmarkmedia.Key, total)
+	jobs := make([]bmThumbJob, total)
+	for i := range total {
+		k := bookmarkmedia.Key{MangaID: 712, ChapterID: 7121, Page: i}
+		keys[i] = k
+		c.shown[k] = 1
+		jobs[i] = bmThumbJob{
+			key:       k,
+			workID:    712,
+			sourceID:  "src-dpi",
+			chPages:   8,
+			chName:    "Ch 7121",
+			onlyShown: true,
+		}
+		rig.a.bookmarkThumbOf(jobs[i])
+	}
+	rig.waitUntil("all 1x onlyShown bookmark thumbs loaded", func() bool {
+		for _, j := range jobs {
+			bmp, loading := rig.a.bookmarkThumbOf(j)
+			if bmp == nil || loading {
+				return false
+			}
+		}
+		return true
+	})
+
+	bmp3_1x, _ := rig.a.bookmarkThumbOf(jobs[bmThumbMaxConcurrent])
+	if w, _ := bmp3_1x.Size(); w != bmThumbBaseW {
+		t.Fatalf("card 4 initial 1x width = %d, want %d", w, bmThumbBaseW)
+	}
+
+	// Remove local originals for the first 3 cards so their 2x upgrades occupy all concurrent slots in conn.fetchFn,
+	// forcing card 4's 2x upgrade to sit in the queue.
+	st, err := rig.a.bookmarkMediaStore()
+	if err != nil {
+		t.Fatalf("bookmarkMediaStore: %v", err)
+	}
+	for i := range bmThumbMaxConcurrent {
+		if _, err := st.Delete(keys[i]); err != nil {
+			t.Fatalf("st.Delete(%d): %v", i, err)
+		}
+	}
+	holdFetches.Store(true)
+
+	rig.a.scale = 2
+	for i := range bmThumbMaxConcurrent {
+		if bmp, loading := rig.a.bookmarkThumbOf(jobs[i]); bmp == nil || !loading {
+			t.Fatalf("card %d 2x upgrade start = (%v, %v), want (non-nil, true)", i, bmp, loading)
+		}
+	}
+	for range bmThumbMaxConcurrent {
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for concurrent 2x upgrades to start")
+		}
+	}
+
+	// Enqueue card 4 while all 3 workers are busy, then scroll it out of view before it is dequeued.
+	if bmp, loading := rig.a.bookmarkThumbOf(jobs[bmThumbMaxConcurrent]); bmp != bmp3_1x || !loading {
+		t.Fatalf("card 4 2x queued upgrade = (%v, %v), want (bmp3_1x, true)", bmp, loading)
+	}
+	if len(c.queue) != 1 {
+		t.Fatalf("queue length = %d, want 1", len(c.queue))
+	}
+	delete(c.shown, keys[bmThumbMaxConcurrent])
+
+	// Release the first 3 workers; pumpBookmarkThumbs dequeues card 4 and skips it because shown == 0.
+	close(release)
+	rig.waitUntil("first 3 upgrades finished and card 4 skipped", func() bool {
+		return c.inFlight == 0 && len(c.queue) == 0
+	})
+
+	e3 := c.entries[keys[bmThumbMaxConcurrent]]
+	if e3 == nil || e3.bmp != bmp3_1x || e3.loading {
+		t.Fatalf("skipped card 4 state unexpected: entry=%+v", e3)
+	}
+
+	// Scroll card 4 back into the 2x viewport: it must trigger a fresh 2x upgrade instead of staying stuck at 1x.
+	c.shown[keys[bmThumbMaxConcurrent]] = 1
+	bmpReenter, loadingReenter := rig.a.bookmarkThumbOf(jobs[bmThumbMaxConcurrent])
+	if bmpReenter != bmp3_1x || !loadingReenter {
+		t.Fatalf("re-entered card 4 at 2x = (%v, %v), want (bmp3_1x, true)", bmpReenter, loadingReenter)
+	}
+	rig.waitUntil("re-entered card 4 upgraded to 2x", func() bool {
+		bmp, loading := rig.a.bookmarkThumbOf(jobs[bmThumbMaxConcurrent])
+		if bmp == nil || loading {
+			return false
+		}
+		w, _ := bmp.Size()
+		return w == 2*bmThumbBaseW
+	})
+}

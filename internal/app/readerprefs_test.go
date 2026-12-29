@@ -455,8 +455,16 @@ func TestReaderSettingsStayPutAcrossTabs(t *testing.T) {
 		panelTab(h, label)
 		for _, d := range []time.Duration{50 * time.Millisecond, time.Second} {
 			h.tt.Advance(d)
-			if y, f := at(zh.ReaderTabPicture()), at(zh.ReaderWorkFollowsGlobal()); y != tab || f != foot {
-				t.Fatalf("%s moved the tabs from %v to %v and the footer from %v to %v", label, tab, y, foot, f)
+			if y := at(zh.ReaderTabPicture()); y != tab {
+				t.Fatalf("%s moved the tabs from %v to %v", label, tab, y)
+			}
+			// Controls are global for every title, so the scope switch and its footer are left out there.
+			if label == zh.ReaderTabControls() {
+				if h.tt.HasText(zh.ReaderWorkFollowsGlobal()) || h.tt.HasText(zh.ReaderScopeGlobal()) {
+					t.Fatalf("The controls tab still offers a scope: %q", h.tt.Texts())
+				}
+			} else if f := at(zh.ReaderWorkFollowsGlobal()); f != foot {
+				t.Fatalf("%s moved the footer from %v to %v", label, foot, f)
 			}
 		}
 	}

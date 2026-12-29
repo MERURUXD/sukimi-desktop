@@ -141,7 +141,7 @@ func TestFingerScrollsFromAPressedGlassButton(t *testing.T) {
 		tt := ui.NewTesterWith(func() {
 			ui.ScrollView().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100))).Children(func() {
 				ui.Box().Style(s.Height(1200), s.NoShrink(true)).Children(func() {
-					el = glassIconButton("close", "测试按钮", iconClose, 36, 12).OnClick(func() { clicks++ })
+					el = kitIconButton("测试按钮", iconClose, kitButtonOpts{Size: sizeMD}).Key("close").OnClick(func() { clicks++ })
 					el.Style(s.Position(s.Absolute), s.Left(100), s.Top(250))
 				})
 			})

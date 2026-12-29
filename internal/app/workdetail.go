@@ -28,6 +28,11 @@ const (
 	workSheetActivity
 )
 
+const (
+	workPanelShare float32 = 0.82 // The most of the window's height the source panel takes.
+	workPanelInset float32 = 34   // Its padding and border, which its pages do not have for themselves.
+)
+
 type workDetail struct {
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -50,6 +55,12 @@ type workDetail struct {
 	unlinkPick        int // proposed replacement for the primary after unlinking it
 	activitySupported bool
 	activity          *workActivity
+
+	// The panel's pages change in place; these keep the way back.
+	opener  string          // The control that opened a page from the source list, which takes the focus again on return.
+	refocus bool            // Returned to the list, until opener has the focus again.
+	fresh   bool            // A page just opened from another: its back button takes the focus once.
+	scroll  *ui.ScrollState // The source list's position, kept for the return.
 
 	// Search all sources for entries to link.
 	link       *workLinkSearch
@@ -168,6 +179,7 @@ func (a *app) openWorkSources(d *detail) {
 	w := d.work
 	a.closeWorkLink(d)
 	w.open, w.search = true, ""
+	w.opener, w.refocus, w.fresh, w.scroll = "", false, false, ui.NewScrollState()
 	if !w.loading {
 		a.refreshWorkDetail(d)
 	}
@@ -370,50 +382,96 @@ func (a *app) workDetailSheet(d *detail) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	t := ui.Untrack(c.Theme)
+	win := c.Size()
 	openDialog(&w.open, func(backdrop, panel ui.Element) {
 		backdrop.Key("work-sources")
 		sheetEnter(backdrop, panel, sheetDim(t))
-		panelGlass(panel.Style(style.Width(520), style.MaxWidth(style.Percent(92)), style.MaxHeight(style.Percent(82)), style.Padding(16, 12), style.Gap(12), style.Radius(sheetR))).Label(m.WorkSources())
-		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Show(live(func() bool { return w.mode == workSheetLink || w.mode == workSheetUnlink }), func() {
-				kitIconButton(m.WorkBack(), iconBack, kitButtonOpts{Variant: btnGlass, Size: sizeSM}).
-					Style(style.Width(30), style.Height(30), style.Radius(15)).
-					OnClick(act(func() { a.closeWorkLink(d) }))
-			})
-			ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-				sheetHead(live(func() string { return a.workSheetTitle(d, m) }), act(func() { w.open = false }))
-			})
-		})
-		type content struct {
-			mode    workSheetMode
-			writing bool
+		maxH := func() float32 { return win.Get().Height * workPanelShare }
+		panelGlass(panel.Style(style.Width(520), style.MaxWidth(style.Percent(92)), style.MaxHeight(maxH), style.Padding(16, 12), style.Radius(sheetR))).Label(m.WorkSources())
+		shown, back, moved := w.mode, false, false
+		level := func() workSheetMode {
+			epoch.Get()
+			if w.mode != shown {
+				shown, back, moved = w.mode, w.mode == workSheetSources, true
+				w.fresh, w.refocus = !back, back
+			}
+			return shown
 		}
-		ui.DynamicOn(live(func() content { return content{mode: w.mode, writing: w.writing} }), func(view content) {
-			if view.writing {
-				spinner().Label(m.CommonLoading())
-				return
-			}
-			switch view.mode {
-			case workSheetLink:
-				a.workLinkView(d, m)
-			case workSheetUnlink:
-				a.workUnlinkView(d, m)
-			case workSheetChooseRead:
-				a.workPickView(d, m)
-			case workSheetDissolve:
-				a.workDissolveView(d, m)
-			case workSheetActivity:
-				a.workActivityView(d, m)
-			default:
-				a.workSourcesView(d, m)
-			}
-		})
+		drillBox("work-pages", level, func() bool { return back }, func(layer ui.Element, mode workSheetMode) {
+			// A page keeps its own height while the window changes to it, so it is not squeezed on the way.
+			layer.Style(style.NoShrink(true), style.MaxHeight(func() float32 { return maxH() - workPanelInset }), style.Gap(12))
+			a.workPage(layer, d, mode, moved, m)
+		}).Style(style.ClipInset(style.Inset{Left: -12, Right: -12, Top: -4, Bottom: -4}))
 	})
 }
 
-func (a *app) workSheetTitle(d *detail, m locales.Messages) string {
+// workPage fills one page of the source panel. Every page but the source list leads back to it. Escape goes back too,
+// except on a page the panel opened on: there it closes, as it does on any popup raised by something else.
+func (a *app) workPage(layer ui.Element, d *detail, mode workSheetMode, moved bool, m locales.Messages) {
 	w := d.work
-	switch w.mode {
+	header := sheetHeaderSpec{
+		titleFn:    live(func() string { return a.workSheetTitle(d, mode, m) }),
+		closeLabel: m.LibraryCloseSheet(),
+		onClose:    act(func() { w.open = false }),
+		padX:       8,
+	}
+	if mode != workSheetSources {
+		back := act(func() { a.backWorkSheet(d) })
+		header.onBack, header.backKey = back, "work-back"
+		header.focusBack = w.fresh
+		if header.focusBack {
+			w.fresh = false
+		}
+		if moved {
+			layer.OverlayShortcut(0, ui.KeyEscape, back)
+			layer.OverlayShortcut(0, ui.KeyBack, back)
+			layer.OverlayShortcut(backMods, backKey, back)
+		}
+	}
+	sheetHeader(header)
+	ui.DynamicOn(live(func() bool { return w.writing }), func(writing bool) {
+		if writing {
+			spinner().Label(m.CommonLoading())
+			return
+		}
+		switch mode {
+		case workSheetLink:
+			a.workLinkView(d, m)
+		case workSheetUnlink:
+			a.workUnlinkView(d, m)
+		case workSheetChooseRead:
+			a.workPickView(d, m)
+		case workSheetDissolve:
+			a.workDissolveView(d, m)
+		case workSheetActivity:
+			a.workActivityView(d, m)
+		default:
+			a.workSourcesView(d, m)
+		}
+	})
+}
+
+// backWorkSheet returns to the source list. A source search left behind stops.
+func (a *app) backWorkSheet(d *detail) {
+	switch d.work.mode {
+	case workSheetLink, workSheetUnlink:
+		a.closeWorkLink(d)
+	default:
+		d.work.mode = workSheetSources
+	}
+}
+
+// returnFocus gives b the focus once if it opened the page that was just left.
+func (w *workDetail) returnFocus(b ui.Element, key string) {
+	if w.refocus && w.opener == key {
+		w.refocus = false
+		b.AutoFocus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
+func (a *app) workSheetTitle(d *detail, mode workSheetMode, m locales.Messages) string {
+	w := d.work
+	switch mode {
 	case workSheetLink:
 		return m.WorkLinkSource()
 	case workSheetUnlink:
@@ -423,6 +481,8 @@ func (a *app) workSheetTitle(d *detail, m locales.Messages) string {
 			}
 		}
 		return m.WorkChoosePrimary()
+	case workSheetDissolve:
+		return m.WorkDissolve()
 	case workSheetChooseRead:
 		return m.WorkChooseSource()
 	case workSheetActivity:
@@ -533,7 +593,7 @@ func (a *app) workSourcesView(d *detail, m locales.Messages) {
 			if multi {
 				ui.Text(msg.WorkSourcesCount(len(members))).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(-6, 8, 0, 8))
 			}
-			workList(func() {
+			workList(w.scroll, func() {
 				if len(members) == 0 {
 					a.workSourceRow(d, a.workCurrentSummary(d), msg)
 				}
@@ -549,10 +609,11 @@ func (a *app) workSourcesView(d *detail, m locales.Messages) {
 					}
 				}
 			})
+			link := func() { w.opener = "add"; a.startWorkLink(d) }
 			if multi {
-				workAddRow(msg.WorkLinkMore(), act(func() { a.startWorkLink(d) }))
+				w.returnFocus(workAddRow(msg.WorkLinkMore(), act(link)), "add")
 			} else {
-				workAddRow(msg.WorkSearchOtherSources(), act(func() { a.startWorkLink(d) }))
+				w.returnFocus(workAddRow(msg.WorkSearchOtherSources(), act(link)), "add")
 				ui.Text(msg.WorkLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(panelMuted()), style.Margin(0, 8))
 			}
 			// A group with one member can still be dissolved.
@@ -560,10 +621,12 @@ func (a *app) workSourcesView(d *detail, m locales.Messages) {
 				ui.Box().Style(style.Height(1), style.Background(kitTokens().Border), style.Margin(0, 8))
 				ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
 					if w.activitySupported {
-						kitButton(msg.WorkActivity(), kitButtonOpts{Variant: btnLink, Icon: iconHistory}).OnClick(act(func() { a.showWorkActivity(d) }))
+						b := kitButton(msg.WorkActivity(), kitButtonOpts{Variant: btnLink, Icon: iconHistory})
+						b.OnClick(act(func() { w.opener = "activity"; a.showWorkActivity(d) }))
+						w.returnFocus(b, "activity")
 					}
 					ui.Spacer()
-					workDangerLink(msg.WorkDissolve(), errText(t), func() { w.mode = workSheetDissolve })
+					w.returnFocus(workDangerLink(msg.WorkDissolve(), errText(t), func() { w.opener, w.mode = "dissolve", workSheetDissolve }), "dissolve")
 				})
 			}
 		}
@@ -591,8 +654,13 @@ func workDangerLink(label string, fg style.Color, do func()) ui.Element {
 	return b
 }
 
-func workList(rows func()) {
-	ui.ScrollView().Style(style.Shrink(1), style.MaxHeight(400), barLane(0, 12)).Children(func() {
+// workList scrolls a page's rows. st keeps the position across pages; nil starts at the top.
+func workList(st *ui.ScrollState, rows func()) {
+	if st == nil {
+		st = ui.NewScrollState()
+	}
+	// Out to the panel's edges on both sides, so the lines above and below the rows run its full width.
+	scrollEdgeAt(ui.ScrollView().Style(style.Shrink(1), style.MaxHeight(400), style.Margin(0, -12), style.Padding(0, 12)), st).Children(func() {
 		ui.Column().Style(style.Gap(4), style.Padding(0, 4)).Children(rows)
 	})
 }
@@ -711,7 +779,7 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 				kitButton(m.WorkRead(), kitButtonOpts{Variant: btnPrimary, Size: sizeSM}).Label(m.WorkReadThisSource()).
 					OnClick(act(func() { a.readWorkSource(d, sum) }))
 			} else {
-				kitButton(m.WorkSwitch(), kitButtonOpts{Variant: btnGlass, Size: sizeSM}).
+				kitButton(m.WorkSwitch(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
 					OnClick(act(func() { a.switchWorkSource(d, sum) }))
 			}
 		}
@@ -725,9 +793,13 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 			if !missing {
 				items = append(items, menuItem{label: m.WorkReadThisSource(), icon: iconPlay, do: func() { a.readWorkSource(d, sum) }})
 			}
-			items = append(items, menuItem{label: m.WorkUnlinkSource(), icon: iconLink, danger: true, do: func() { a.unlinkWorkSource(d, sum.ID, 0) }})
+			items = append(items, menuItem{label: m.WorkUnlinkSource(), icon: iconLink, danger: true, do: func() {
+				w.opener = "more-" + strconv.Itoa(sum.ID)
+				a.unlinkWorkSource(d, sum.ID, 0)
+			}})
 			a.openMenuBelow(more, "work-source-"+strconv.Itoa(sum.ID), m.WorkSourceActions(name), items)
 		}))
+		w.returnFocus(more, "more-"+strconv.Itoa(sum.ID))
 	})
 }
 
@@ -754,13 +826,13 @@ func (a *app) workCandidateRow(d *detail, cand *manga, m locales.Messages) {
 			spinner().Label(m.WorkLinking()).Style(style.Width(14), style.Height(14))
 			return
 		}
-		kitButton(m.WorkLink(), kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: w.linking != 0}).
+		kitButton(m.WorkLink(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Disabled: w.linking != 0}).
 			Label(m.WorkLinkNamed(joinNonEmpty(" · ", cand.title, source))).
 			OnClick(act(func() { a.linkWorkCandidate(d, cand, true) }))
 	})
 }
 
-func workAddRow(title string, click func()) {
+func workAddRow(title string, click func()) ui.Element {
 	tk := kitTokens()
 	row := ui.ButtonBase().Key("work-add").Label(title).Style(
 		style.Gap(12), style.Align(style.Center), style.Padding(10, rowPadX), style.Radius(rowR), style.Margin(0, 4),
@@ -775,6 +847,7 @@ func workAddRow(title string, click func()) {
 		ui.Text(title).Style(style.Grow(1), style.MinWidth(0), style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 		animIcon(iconChevron, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.5})
 	}).OnClick(click)
+	return row
 }
 
 func workMemberTitle(sum backend.Manga, m locales.Messages) string {
@@ -802,11 +875,9 @@ func workSourceButton(key int, title, info string, disabled bool, click func()) 
 
 // On confirmation, dissolve the group without deleting its source entries.
 func (a *app) workDissolveView(d *detail, m locales.Messages) {
-	w := d.work
 	ui.Text(m.WorkDissolveHint()).Style(style.Margin(0, 8), style.FontSize(fontBody))
-	ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-		softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
-		kitButton(m.WorkDissolve(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}).OnClick(act(func() { a.dissolveWork(d) }))
+	ui.Row().Style(style.Justify(style.End)).Children(func() {
+		onConfirmClick(kitButton(m.WorkDissolve(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}), act(func() { a.dissolveWork(d) }))
 	})
 }
 
@@ -829,10 +900,9 @@ func (a *app) workUnlinkView(d *detail, m locales.Messages) {
 		}
 	}).Style(style.Gap(2))
 	ui.Text(m.WorkUnlinkKeeps(name)).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(panelMuted()), style.Margin(0, 8))
-	ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-		softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
-		kitButton(m.WorkUnlinkSource(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}).
-			OnClick(act(func() { a.unlinkWorkSource(d, w.unlinkID, w.unlinkPick) }))
+	ui.Row().Style(style.Justify(style.End)).Children(func() {
+		onConfirmClick(kitButton(m.WorkUnlinkSource(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}),
+			act(func() { a.unlinkWorkSource(d, w.unlinkID, w.unlinkPick) }))
 	})
 }
 
@@ -856,7 +926,7 @@ func (a *app) workPickView(d *detail, m locales.Messages) {
 			problemLine(k.problem, nil)
 		}
 	})
-	workList(func() {
+	workList(nil, func() {
 		type workPickListKey struct {
 			locale   string
 			listHash uint64
@@ -881,7 +951,6 @@ func (a *app) workPickView(d *detail, m locales.Messages) {
 			}
 		})
 	})
-	softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
 }
 
 type workReadTarget struct {
@@ -1256,7 +1325,7 @@ func (a *app) workActivityView(d *detail, m locales.Messages) {
 					Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Margin(0, 8))
 			}
 			if len(activity.items) > 0 {
-				workList(func() {
+				workList(nil, func() {
 					for _, r := range activity.items {
 						name := r.Manga.SourceName
 						if i := slices.IndexFunc(w.members, func(sum backend.Manga) bool { return sum.ID == r.Manga.ID }); i >= 0 {
@@ -1275,11 +1344,10 @@ func (a *app) workActivityView(d *detail, m locales.Messages) {
 			case len(activity.items) == 0:
 				panelEmpty(msg.WorkNoHistory(), "")
 			case activity.cursor != "":
-				softPill(msg.WorkMoreHistory()).OnClick(act(func() { a.loadWorkActivity(d, activity) }))
+				textButton(msg.WorkMoreHistory(), kitButtonOpts{}).OnClick(act(func() { a.loadWorkActivity(d, activity) }))
 			}
 		}
 	})
-	softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
 }
 
 func workDuration(elapsed time.Duration) string {

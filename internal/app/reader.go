@@ -107,6 +107,13 @@ func (r *reader) ahead(from, to step) bool {
 	return from.d.indexOf(from.id) < to.d.indexOf(to.id)
 }
 
+func (r *reader) sameRow(a, b step) bool {
+	if r.rt != nil {
+		return r.rt.sameRow(a, b)
+	}
+	return a.id == b.id
+}
+
 func (r *reader) stepOf(p page) step { return r.path[p.step] }
 
 func (r *reader) here() step { return r.stepOf(r.pages[r.index]) }
@@ -669,6 +676,8 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 		if how != joinReplace {
 			return
 		}
+		r.pushed = false
+		r.pulled = false
 		r.replaceSeq++
 		if r.replaceReq == nil {
 			r.replaceReq = map[step]uint64{}
@@ -1517,6 +1526,8 @@ func (r *reader) forward(left bool) int {
 func (a *app) goChapter(s step) {
 	r := a.reader
 	if s == r.here() {
+		r.pushed = false
+		r.pulled = false
 		r.replaceSeq++
 		return
 	}
@@ -2817,7 +2828,7 @@ func barDivider() {
 }
 
 // Sync outside-click and Escape dismissal back to reader state; slide and fade the popover out of the dock.
-func (r *reader) popover(which readerPop, anchor, focusAnchor ui.Element, m *popMotion, radius float32, peek func() bool,
+func (r *reader) popover(which readerPop, anchor, focusAnchor ui.Element, m *popMotion, radius, clipOutX float32, peek func() bool,
 	place func() ui.Placement, panel func(p ui.Element), body func(focusEnd *func(last bool) ui.Element)) {
 	open := r.pop == which
 	lastPop, lastOpen := r.pop, open
@@ -2839,6 +2850,7 @@ func (r *reader) popover(which readerPop, anchor, focusAnchor ui.Element, m *pop
 		focusAnchor: focusAnchor,
 		reopen:      act(func() { r.pop = which }),
 		peek:        peek,
+		clipOutX:    clipOutX,
 		focusEnd: func(last bool) ui.Element {
 			if focusEnd != nil {
 				return focusEnd(last)
@@ -2851,7 +2863,7 @@ func (r *reader) popover(which readerPop, anchor, focusAnchor ui.Element, m *pop
 func (a *app) chapterMenu(dock, anchor ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	r.popover(popChapters, dock, anchor, &r.chMotion, menuR, nil, func() ui.Placement {
+	r.popover(popChapters, dock, anchor, &r.chMotion, menuR, 0, nil, func() ui.Placement {
 		return ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(menuW)).Label(m.ReaderChapterMenu())
@@ -3039,7 +3051,7 @@ func (a *app) readerSettings(dock, anchor ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	peek := live(func() bool { return r.peek && r.pop == popSettings })
-	r.popover(popSettings, dock, anchor, &r.setMotion, sheetR, peek, func() ui.Placement {
+	r.popover(popSettings, dock, anchor, &r.setMotion, sheetR, readerPanelLensOut, peek, func() ui.Placement {
 		return ui.Placement{Side: ui.SideTop, Align: style.End, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(readerPanelW)).Label(m.ReaderSettings())

@@ -290,7 +290,7 @@ func (a *app) damagedExtensionRow(m locales.Messages, b *serverBackups, e backen
 			label = m.ServerBackupRepairChoose()
 		}
 		settingRow(e.Name, hint, func() {
-			softButton(label).Key("repair-" + e.ID).Label(m.ServerBackupRepairAria(label, e.Name)).Disabled(b.repairing != "").
+			settingsQuietButton(label).Key("repair-" + e.ID).Label(m.ServerBackupRepairAria(label, e.Name)).Disabled(b.repairing != "").
 				OnClick(act(func() { a.repairExtension(e) }))
 		})
 	}

@@ -275,7 +275,7 @@ func (a *app) crossBody(m locales.Messages, v crossView, iconStyle, contentStyle
 	case crossFinished:
 		glyph(iconCircleCheck, style.Color{})
 		text(func() {
-			muted(m.ReaderCrossFinished(name(v.from)))
+			ui.Text(m.ReaderCrossFinished(name(v.from))).Style(style.FontSize(fontBody), style.TextColor(glassMuted()), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 			animIcon(iconArrowRight, 14, iconAnimOpts{Color: glassMuted(), Opacity: 0.55, Disabled: true})
 			bold(name(v.to))
 			from()
@@ -325,11 +325,11 @@ func (a *app) crossBody(m locales.Messages, v crossView, iconStyle, contentStyle
 	case crossFailed:
 		glyph(iconUpdates, errText(t))
 		ui.Row().Style(contentStyle, style.Gap(6), style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).IgnoreInput(true).Children(func() {
-			ui.Text(m.ReaderCrossFailed(name(v.to))).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
+			ui.Text(m.ReaderCrossFailed(name(v.to))).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 			reason := crossReason(m, r.cross.err)
 			ui.Text(reason).Style(style.FontSize(fontBody), style.TextColor(glassMuted()), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 		})
-		button(m.CommonRetry(), btnSecondary, nil, a.retryCross)
+		button(m.CommonRetry(), btnPrimary, nil, a.retryCross)
 		button(m.ReaderCrossExit(), btnGhost, nil, a.closeReader)
 	case crossUnsure:
 		glyph(iconRefresh, style.Color{})
@@ -345,7 +345,7 @@ func (a *app) crossBody(m locales.Messages, v crossView, iconStyle, contentStyle
 			button(m.ReaderBackToDetail(), btnSecondary, nil, a.readerToDetail)
 		}, func() {
 			if a.conn != nil {
-				button(m.CommonRetry(), btnSecondary, nil, a.retryCross)
+				button(m.CommonRetry(), btnPrimary, nil, a.retryCross)
 			}
 		})
 	}

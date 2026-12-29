@@ -281,6 +281,7 @@ func (s *Session) fail(epoch int, err error) error {
 	notify := s.epoch == epoch && !s.lost && s.auth == backend.AuthLogin
 	if notify {
 		s.lost = true
+		s.user, s.admin = 0, false
 		s.names = nil
 		s.store.Clear()
 	}
@@ -441,7 +442,7 @@ func (s *Session) Restore(ctx context.Context) error {
 	}
 	c, epoch := s.conn()
 	c.SetSession(api.Session{RefreshToken: tok})
-	if _, err := s.Me(ctx); err != nil {
+	if _, err := s.meOn(ctx, c, epoch); err != nil {
 		return err
 	}
 	return s.takeSaveErr(epoch)
@@ -449,13 +450,23 @@ func (s *Session) Restore(ctx context.Context) error {
 
 // Me fetches the current account and caches its user ID and administrator status.
 func (s *Session) Me(ctx context.Context) (api.User, error) {
-	u, err := call(ctx, s, func(c *client.Client) (api.User, error) { return c.Me(ctx) })
-	if err == nil {
-		s.mu.Lock()
-		s.user, s.admin = u.ID, u.Role == roleAdmin
-		s.mu.Unlock()
+	c, epoch := s.conn()
+	return s.meOn(ctx, c, epoch)
+}
+
+func (s *Session) meOn(ctx context.Context, c *client.Client, epoch int) (api.User, error) {
+	u, err := callOn(s, c, epoch, func(c *client.Client) (api.User, error) { return c.Me(ctx) })
+	if err != nil {
+		return api.User{}, err
 	}
-	return u, err
+	s.mu.Lock()
+	if s.epoch != epoch || s.lost {
+		s.mu.Unlock()
+		return api.User{}, backend.ErrNoToken
+	}
+	s.user, s.admin = u.ID, u.Role == roleAdmin
+	s.mu.Unlock()
+	return u, nil
 }
 
 const roleAdmin = "admin"
@@ -497,12 +508,15 @@ func (s *Session) SignOut() error {
 
 func (s *Session) CurrentUser(ctx context.Context) (int, error) {
 	s.mu.Lock()
-	id := s.user
+	c, epoch, id, lost := s.c, s.epoch, s.user, s.lost
 	s.mu.Unlock()
+	if lost {
+		return 0, backend.ErrNoToken
+	}
 	if id > 0 {
 		return int(id), nil
 	}
-	u, err := s.Me(ctx)
+	u, err := s.meOn(ctx, c, epoch)
 	if err != nil {
 		return 0, err
 	}

@@ -455,7 +455,7 @@ func TestMigrationUnreadableTrackerListKeepsOldTracks(t *testing.T) {
 	h.fake.SetTracks([]apitest.Track{track})
 	var failTrackers atomic.Bool
 	trackingResponses(t, h, func(op string, body []byte) []byte {
-		if op == "Trackers" && failTrackers.Load() {
+		if (op == "Trackers" || op == "MigrationTrackState") && failTrackers.Load() {
 			return []byte(`{"errors":[{"message":"追踪网站读取失败（测试）"}],"data":null}`)
 		}
 		return body

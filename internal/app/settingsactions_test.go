@@ -13,7 +13,7 @@ func TestAboutOpensDataDirectoryAndReportsError(t *testing.T) {
 	h.openSettings(zh.SettingsTabAbout())
 	var called atomic.Int32
 	h.a.shell.openDataDir = func() error { called.Add(1); return errors.New("无法访问（测试）") }
-	h.click(zh.SettingsActionOpenFolder())
+	h.click(zh.SettingsDataDirectory())
 	h.until("Open failure notice", func() bool { return h.shownText(zh.SettingsDataDirOpenFailed("")) != "" })
 	if called.Load() != 1 {
 		t.Fatal("The system open action was not called")
@@ -21,7 +21,7 @@ func TestAboutOpensDataDirectoryAndReportsError(t *testing.T) {
 	h.a.shell.openDataDir = func() error { called.Add(1); return nil }
 	h.tt.Advance(failLife)
 	h.until("Failure notice expired", func() bool { return h.failures() == 0 })
-	h.click(zh.SettingsActionOpenFolder())
+	h.click(zh.SettingsDataDirectory())
 	h.until("retry opening", func() bool { return called.Load() == 2 })
 	if n := h.failures(); n != 0 {
 		t.Fatalf("Still showing %d failure notices after the retry succeeded", n)

@@ -1029,3 +1029,75 @@ func TestPlanPreferredVersionFillsGap(t *testing.T) {
 		t.Fatalf("%s, same row %v", w.show(n), n.SameRow)
 	}
 }
+
+// Starting on a preferred version from another source keeps the stable source when walking backward, then replays forward coherently.
+func TestPlanPrevAfterStartPreferred(t *testing.T) {
+	t.Run("回到稳定来源上一话并连贯顺读", func(t *testing.T) {
+		w := newWorld(t, 1,
+			source(1, "潮汐", numbered("第%d话", 1, 3)...),
+			source(2, "潮汐", numbered("第%d话", 2, 3)...))
+		if len(w.u.Sequences) != 1 {
+			t.Fatalf("Got %d sequences, want 1", len(w.u.Sequences))
+		}
+		p := StartPreferred(w.u, w.ref("B:第2话"), 1)
+
+		prev, ok := PlanPrev(w.u, p, w.ref("B:第2话"))
+		if !ok || prev.Ref != w.ref("A:第1话") {
+			t.Fatalf("PlanPrev from B:第2话 = %v (%v), want A:第1话", prev, ok)
+		}
+		p = p.Enter(w.u, prev)
+		if p.Stable() != 1 {
+			t.Fatalf("Stable source after prepending = %d, want 1", p.Stable())
+		}
+		if _, ok := PlanPrev(w.u, p, w.ref("A:第1话")); ok {
+			t.Error("There is a previous step before A:第1话")
+		}
+		if n := PlanNext(w.u, p, w.ref("A:第1话")); w.show(n) != "→B:第2话（优先）" || !n.SameRow {
+			t.Errorf("Replay forward from A:第1话 = %s (same row %v), want →B:第2话（优先）", w.show(n), n.SameRow)
+		}
+		if n := PlanNext(w.u, p, w.ref("B:第2话")); w.show(n) != "→A:第3话" || !n.SameRow {
+			t.Errorf("Advance forward from B:第2话 = %s (same row %v), want →A:第3话", w.show(n), n.SameRow)
+		}
+	})
+
+	t.Run("稳定来源紧邻前一行缺话时继续向前找", func(t *testing.T) {
+		w := newWorld(t, 1,
+			source(1, "潮汐", "第1话", "第2话", "第4话", "第5话"),
+			source(2, "潮汐", "第2话", "第3话", "第4话", "第5话"))
+		if len(w.u.Sequences) != 1 {
+			t.Fatalf("Got %d sequences, want 1", len(w.u.Sequences))
+		}
+		p := StartPreferred(w.u, w.ref("B:第4话"), 1)
+
+		prev, ok := PlanPrev(w.u, p, w.ref("B:第4话"))
+		if !ok || prev.Ref != w.ref("A:第2话") {
+			t.Fatalf("PlanPrev from B:第4话 = %v (%v), want A:第2话", prev, ok)
+		}
+		p = p.Enter(w.u, prev)
+		prev, ok = PlanPrev(w.u, p, w.ref("A:第2话"))
+		if !ok || prev.Ref != w.ref("A:第1话") {
+			t.Fatalf("PlanPrev from A:第2话 = %v (%v), want A:第1话", prev, ok)
+		}
+		p = p.Enter(w.u, prev)
+		if p.Stable() != 1 {
+			t.Fatalf("Stable source after prepending twice = %d, want 1", p.Stable())
+		}
+		if _, ok := PlanPrev(w.u, p, w.ref("A:第1话")); ok {
+			t.Error("There is a previous step before A:第1话")
+		}
+	})
+
+	t.Run("稳定来源无更早话次返回 false", func(t *testing.T) {
+		w := newWorld(t, 1,
+			source(1, "潮汐", "第2话", "第3话"),
+			source(2, "潮汐", "第1话", "第2话", "第3话"))
+		if len(w.u.Sequences) != 1 {
+			t.Fatalf("Got %d sequences, want 1", len(w.u.Sequences))
+		}
+		p := StartPreferred(w.u, w.ref("B:第2话"), 1)
+
+		if prev, ok := PlanPrev(w.u, p, w.ref("B:第2话")); ok {
+			t.Fatalf("PlanPrev from B:第2话 = %v, want false", prev)
+		}
+	})
+}
