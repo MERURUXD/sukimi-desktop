@@ -29,7 +29,7 @@ type bookmarkState struct {
 	revision uint64
 	chapters map[int]chapterBookmarkState
 	pages    map[int]pageBookmarkState // Keyed by chapter ID.
-	// pagesDistrusted records the last failed or unconfirmed page-bookmark write revision per title.
+	// pagesDistrusted records the last failed write or metadata notification per title.
 	// A fetch that started before that revision may contain the pre-write list, so its page bookmarks cannot be trusted.
 	pagesDistrusted map[int]uint64
 	// allPagesDistrusted applies the same fence to every title after a backup restore finishes.
@@ -38,6 +38,8 @@ type bookmarkState struct {
 	restoreUnknown bool
 	// pagesIdle holds callbacks waiting for already-issued page-bookmark writes to settle (see afterPageWrites).
 	pagesIdle []func()
+	// A metadata notification may precede the acknowledgement of our own write.
+	waitingForPageWrites bool
 }
 
 func (a *app) bookmarkSnapshot() uint64 {
@@ -242,25 +244,30 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 	})
 }
 
+func (b *bookmarkState) pageWritesPending() bool {
+	for _, st := range b.pages {
+		if st.pending {
+			return true
+		}
+	}
+	return false
+}
+
 // afterPageWrites runs fn when issued page-bookmark writes have settled, or immediately if none are pending.
 // A backup restore waits for these writes because a full-list replacement arriving after import could erase restored bookmarks.
 func (a *app) afterPageWrites(fn func()) {
 	a.bookmarkSnapshot()
-	for _, st := range a.bookmarks.pages {
-		if st.pending {
-			a.bookmarks.pagesIdle = append(a.bookmarks.pagesIdle, fn)
-			return
-		}
+	if a.bookmarks.pageWritesPending() {
+		a.bookmarks.pagesIdle = append(a.bookmarks.pagesIdle, fn)
+		return
 	}
 	fn()
 }
 
 // pageWritesSettled runs the waiting callbacks only when the last pending page-bookmark write returns.
 func (a *app) pageWritesSettled() {
-	for _, st := range a.bookmarks.pages {
-		if st.pending {
-			return
-		}
+	if a.bookmarks.pageWritesPending() {
+		return
 	}
 	idle := a.bookmarks.pagesIdle
 	a.bookmarks.pagesIdle = nil
@@ -333,6 +340,54 @@ func (a *app) restoreMark() uint64 {
 	return a.bookmarks.allPagesDistrusted
 }
 
+func (a *app) invalidateReaderPageMarks() {
+	a.bookmarkSnapshot()
+	a.bookmarks.revision++
+	for _, d := range a.liveDetails() {
+		if d.m != nil {
+			a.bookmarks.pagesDistrusted[d.m.id] = a.bookmarks.revision
+			d.pageMarksStale = true
+		}
+	}
+}
+
+func (a *app) readerMetaChanged() {
+	a.invalidateReaderPageMarks()
+	if a.bookmarks.waitingForPageWrites || !a.bookmarks.pageWritesPending() {
+		return
+	}
+	// A read started before acknowledgement could replay our confirmation
+	// over a later remote edit. Fence such reads again when writes settle.
+	a.bookmarks.waitingForPageWrites = true
+	a.afterPageWrites(func() {
+		a.bookmarks.waitingForPageWrites = false
+		a.invalidateReaderPageMarks()
+		if !a.changes.readerMeta {
+			a.refreshReaderPageMarks()
+		}
+	})
+}
+
+func (a *app) refreshReaderPageMarks() {
+	if a.conn == nil || a.bookmarks.waitingForPageWrites || a.restoreMayWrite() {
+		return
+	}
+	for _, h := range a.workHomes() {
+		if h.pageMarksStale {
+			a.syncPageBookmarks(h)
+		}
+		// Use the member queue's concurrency cap. An older in-flight read will
+		// repeat itself when it sees the invalidation revision.
+		a.membersChanged(h, func(id int) bool {
+			d := h.member(id)
+			return d != nil && d.pageMarksStale && !d.refreshing
+		})
+	}
+	if d := a.readerDetail(); d != nil && d.pageMarksStale && !a.shows(d) {
+		a.syncPageBookmarks(d)
+	}
+}
+
 // refetchLivePageMarks marks all live details stale and requests fresh lists.
 func (a *app) refetchLivePageMarks() {
 	for _, d := range a.liveDetails() {
@@ -344,7 +399,7 @@ func (a *app) refetchLivePageMarks() {
 // pageMarksWritable requires a trusted list and no possibly active restore, which could write server bookmarks at any time.
 // Block full-list edits during the restore, then let distrustAllPageMarks refresh live details afterward.
 func (a *app) pageMarksWritable(d *detail) bool {
-	return d.pageMarksTrusted() && !a.restoreMayWrite()
+	return d.pageMarksTrusted() && !a.bookmarks.waitingForPageWrites && !a.restoreMayWrite()
 }
 
 // untrustedPageMarksError returns a deferred error explaining why the list is not writable.
