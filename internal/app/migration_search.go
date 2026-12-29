@@ -138,7 +138,7 @@ func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
 					}
 					m := &manga{
 						id: n.ID, title: n.Title, path: n.Cover, search: strings.ToLower(n.Title),
-						status: n.Status, source: src.id, sourceName: src.name,
+						status: n.Status, source: src.id, sourceName: src.displayName(a.messages()),
 					}
 					hit.items = append(hit.items, m)
 					hit.inLib[n.ID] = n.InLibrary

@@ -195,6 +195,14 @@ func (a *app) retrySearch(s *search, h *searchHit) {
 }
 
 func (s *search) shown() (groups []*searchHit, waiting int, none []string) {
+	groups, waiting, noneHits := s.shownHits()
+	for _, h := range noneHits {
+		none = append(none, h.src.name)
+	}
+	return groups, waiting, none
+}
+
+func (s *search) shownHits() (groups []*searchHit, waiting int, none []*searchHit) {
 	pass := func(h *searchHit) bool {
 		return langPass(s.lang.current(nil), langGroup(h.src.lang))
 	}
@@ -205,7 +213,7 @@ func (s *search) shown() (groups []*searchHit, waiting int, none []string) {
 			continue
 		}
 		if h.state == searchNone {
-			none = append(none, h.src.name)
+			none = append(none, h)
 		} else {
 			groups = append(groups, h)
 			if h.state == searchWait {
@@ -308,9 +316,13 @@ func (a *app) searchView() {
 				ui.Column().Style(style.Padding(a.pagePad(20, shelfRight, 64, 0))).Children(func() {
 					ui.Dynamic(func() {
 						epoch.Get()
-						groups, _, none := s.shown()
+						groups, _, noneHits := s.shownHits()
 						switch {
-						case len(none) > 0:
+						case len(noneHits) > 0:
+							none := make([]string, len(noneHits))
+							for i, h := range noneHits {
+								none[i] = h.src.displayName(m)
+							}
 							ui.Text(m.BrowseNoResults(strings.Join(none, m.BrowseListSeparator()))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
 						case a.sourcesFailed(s):
 							failBlock(a.browse.srcState.err(m), act(a.loadSources)).Style(style.Margin(12, 0, 0, 0))
@@ -359,7 +371,7 @@ func (a *app) searchGroup(s *search, h *searchHit) {
 		}, slices.Equal)
 		items = hits.Get
 	} else {
-		strip, slot, name = &h.stripState, "search:"+h.src.id, h.src.name
+		strip, slot, name = &h.stripState, "search:"+h.src.id, h.src.displayName(m)
 		items = func() []*manga { return h.items }
 	}
 	type head struct {
@@ -480,12 +492,13 @@ func (a *app) searchFailedRow(s *search, h *searchHit, first bool) {
 		top = 24
 	}
 	ui.Column().Style(style.Padding(a.pagePad(top, shelfRight, 0, 0))).Children(func() {
+		name := h.src.displayName(m)
 		ui.Row().Style(style.Height(44), style.Gap(12), style.Align(style.Center)).Children(func() {
-			ui.Text(h.src.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(220), style.NoShrink(true))
+			ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(220), style.NoShrink(true))
 			if h.err != nil {
 				ui.Text(h.err(m)).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 			}
-			softButton(m.CommonRetry()).Key("retry-source").Label(m.BrowseRetrySource(h.src.name)).
+			softButton(m.CommonRetry()).Key("retry-source").Label(m.BrowseRetrySource(name)).
 				OnClick(act(func() { a.retrySearch(s, h) }))
 		})
 	})

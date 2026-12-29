@@ -171,7 +171,7 @@ func (a *app) batchControls(b *batchMigration) {
 				for _, s := range b.targets {
 					sb.WriteString(s.id)
 					sb.WriteByte('\x00')
-					sb.WriteString(s.name)
+					sb.WriteString(s.displayName(m))
 					sb.WriteByte('\x01')
 				}
 				k.ids = sb.String()
@@ -187,7 +187,7 @@ func (a *app) batchControls(b *batchMigration) {
 				default:
 					opts := make([][2]string, 0, len(b.targets)+1)
 					for _, s := range b.targets {
-						opts = append(opts, [2]string{s.id, s.name})
+						opts = append(opts, [2]string{s.id, s.displayName(m)})
 					}
 					if b.target == "" {
 						opts = append([][2]string{{"", m.MigrationBatchPickTarget()}}, opts...)

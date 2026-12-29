@@ -681,6 +681,14 @@ func (a *app) resumeWork(o *asyncOpts) {
 func (a *app) syncRun(fn func()) {
 	fn()
 }
+func (a *app) sameName(fn func()) {
+	a.later(func() func() {
+		return func() { fn() }
+	})
+}
+func sameName(fn func()) {
+	fn()
+}
 func (a *app) badLater() {
 	m := a.messages()
 	a.later(func() func() {
@@ -723,6 +731,18 @@ func (a *app) goodAsyncCallbackReeval() {
 		unsure: func() { a.say(a.messages().WorkResumeUnsure()) },
 	})
 }
+func (a *app) badSameNameMethodCapture() {
+	m := a.messages()
+	a.sameName(func() {
+		_ = m.LibraryAddFailed("")
+	})
+}
+func (a *app) goodSameNameFuncCapture() {
+	m := a.messages()
+	sameName(func() {
+		_ = m.LibraryAddFailed("")
+	})
+}
 func (a *app) goodSyncClosureCapture() {
 	m := a.messages()
 	a.syncRun(func() {
@@ -760,8 +780,8 @@ func (a *app) goodShadowedActionMessageLater() {
 		}
 		synthAsync := asyncWrapperFuncs([]*ast.File{f})
 		laterViolations := laterLocaleCaptureViolations(checkSet, f, synthAsync)
-		if len(laterViolations) != 5 {
-			t.Fatalf("expected 5 async locale capture violations, got %d: %v", len(laterViolations), laterViolations)
+		if len(laterViolations) != 6 {
+			t.Fatalf("expected 6 async locale capture violations, got %d: %v", len(laterViolations), laterViolations)
 		}
 	})
 }
@@ -1023,12 +1043,27 @@ func isActiveLocaleVar(scopes []map[string]bool, name string) bool {
 	return false
 }
 
+type asyncFuncKey struct {
+	method bool
+	name   string
+}
+
+func asyncCallKey(call *ast.CallExpr) (asyncFuncKey, bool) {
+	switch fn := call.Fun.(type) {
+	case *ast.Ident:
+		return asyncFuncKey{method: false, name: fn.Name}, true
+	case *ast.SelectorExpr:
+		return asyncFuncKey{method: true, name: fn.Sel.Name}, true
+	}
+	return asyncFuncKey{}, false
+}
+
 // asyncWrapperFuncs discovers top-level functions and methods that schedule asynchronous work
 // (directly or transitively calling later/bangumiLater) so callbacks passed to them can be checked
 // for stale outer locales.Messages captures without flagging synchronous closures.
-func asyncWrapperFuncs(files []*ast.File) map[string]bool {
-	directCalls := map[string][]string{}
-	hasCallbackParam := map[string]bool{}
+func asyncWrapperFuncs(files []*ast.File) map[asyncFuncKey]bool {
+	directCalls := map[asyncFuncKey][]asyncFuncKey{}
+	hasCallbackParam := map[asyncFuncKey]bool{}
 	structHasFunc := map[string]bool{}
 
 	for _, f := range files {
@@ -1069,32 +1104,22 @@ func asyncWrapperFuncs(files []*ast.File) map[string]bool {
 		return false
 	}
 
-	callName := func(call *ast.CallExpr) string {
-		switch fn := call.Fun.(type) {
-		case *ast.Ident:
-			return fn.Name
-		case *ast.SelectorExpr:
-			return fn.Sel.Name
-		}
-		return ""
-	}
-
 	for _, f := range files {
 		for _, decl := range f.Decls {
 			fd, ok := decl.(*ast.FuncDecl)
 			if !ok || fd.Body == nil {
 				continue
 			}
-			name := fd.Name.Name
+			key := asyncFuncKey{method: fd.Recv != nil, name: fd.Name.Name}
 			if fd.Type.Params != nil {
 				for _, field := range fd.Type.Params.List {
 					if isCallbackType(field.Type) {
-						hasCallbackParam[name] = true
+						hasCallbackParam[key] = true
 						break
 					}
 				}
 			}
-			var calls []string
+			var calls []asyncFuncKey
 			var walkBody func(n ast.Node)
 			walkBody = func(n ast.Node) {
 				if n == nil {
@@ -1104,12 +1129,12 @@ func asyncWrapperFuncs(files []*ast.File) map[string]bool {
 					return
 				}
 				if _, ok := n.(*ast.GoStmt); ok {
-					calls = append(calls, "later")
+					calls = append(calls, asyncFuncKey{method: true, name: "later"})
 					return
 				}
 				if c, ok := n.(*ast.CallExpr); ok {
-					if cn := callName(c); cn != "" {
-						calls = append(calls, cn)
+					if ck, ok := asyncCallKey(c); ok {
+						calls = append(calls, ck)
 					}
 				}
 				ast.Inspect(n, func(child ast.Node) bool {
@@ -1121,23 +1146,23 @@ func asyncWrapperFuncs(files []*ast.File) map[string]bool {
 				})
 			}
 			walkBody(fd.Body)
-			directCalls[name] = append(directCalls[name], calls...)
+			directCalls[key] = append(directCalls[key], calls...)
 		}
 	}
 
-	async := map[string]bool{
-		"later":        true,
-		"bangumiLater": true,
+	async := map[asyncFuncKey]bool{
+		{method: true, name: "later"}:        true,
+		{method: true, name: "bangumiLater"}: true,
 	}
 	for {
 		changed := false
-		for name, calls := range directCalls {
-			if async[name] {
+		for key, calls := range directCalls {
+			if async[key] {
 				continue
 			}
-			for _, cn := range calls {
-				if async[cn] {
-					async[name] = true
+			for _, ck := range calls {
+				if async[ck] {
+					async[key] = true
 					changed = true
 					break
 				}
@@ -1148,16 +1173,16 @@ func asyncWrapperFuncs(files []*ast.File) map[string]bool {
 		}
 	}
 
-	out := map[string]bool{}
-	for name := range async {
-		if name != "later" && name != "bangumiLater" && hasCallbackParam[name] {
-			out[name] = true
+	out := map[asyncFuncKey]bool{}
+	for key := range async {
+		if key.name != "later" && key.name != "bangumiLater" && hasCallbackParam[key] {
+			out[key] = true
 		}
 	}
 	return out
 }
 
-func laterLocaleCaptureViolations(fset *token.FileSet, f *ast.File, asyncFuncs map[string]bool) []string {
+func laterLocaleCaptureViolations(fset *token.FileSet, f *ast.File, asyncFuncs map[asyncFuncKey]bool) []string {
 	var violations []string
 	checkReturnExpr := func(expr ast.Expr, scopes []map[string]bool) {
 		walkScoped(expr, scopes, false, func(n ast.Node, sc []map[string]bool) bool {
@@ -1185,20 +1210,15 @@ func laterLocaleCaptureViolations(fset *token.FileSet, f *ast.File, asyncFuncs m
 			if !ok {
 				return true
 			}
-			var callee string
-			switch fn := call.Fun.(type) {
-			case *ast.Ident:
-				callee = fn.Name
-			case *ast.SelectorExpr:
-				callee = fn.Sel.Name
-			default:
+			key, ok := asyncCallKey(call)
+			if !ok {
 				return true
 			}
 			outer := activeLocaleVars(scopes)
 			if len(outer) == 0 {
 				return true
 			}
-			if (callee == "later" || callee == "bangumiLater") && len(call.Args) == 1 {
+			if key.method && (key.name == "later" || key.name == "bangumiLater") && len(call.Args) == 1 {
 				workFn, ok := call.Args[0].(*ast.FuncLit)
 				if !ok {
 					return true
@@ -1217,11 +1237,11 @@ func laterLocaleCaptureViolations(fset *token.FileSet, f *ast.File, asyncFuncs m
 				})
 				return true
 			}
-			if asyncFuncs[callee] {
+			if asyncFuncs[key] {
 				for _, arg := range call.Args {
 					ast.Inspect(arg, func(an ast.Node) bool {
 						if fn, ok := an.(*ast.FuncLit); ok {
-							checkAsyncCallback(callee, fn, outer)
+							checkAsyncCallback(key.name, fn, outer)
 							return false
 						}
 						return true

@@ -299,15 +299,16 @@ func (a *app) savePages(keys []pageKey) {
 	a.later(func() func() {
 		saved := 0
 		for k, p := range ps {
+			num := p.num
 			data, err := loads[k]()
 			if err != nil {
 				return done(func(m locales.Messages) string {
-					return m.ReaderPageFetchFailed(p.num+1, errorDetail(m, err))
+					return m.ReaderPageFetchFailed(num+1, errorDetail(m, err))
 				})
 			}
 			ext := imageExt(data)
 			path, err := dialog(mygo.SaveDialogOptions{
-				Title: m.ReaderSavePageTitle(p.num + 1), ButtonLabel: m.ReaderSave(),
+				Title: m.ReaderSavePageTitle(num + 1), ButtonLabel: m.ReaderSave(),
 				DefaultPath: safeFileName(names[k], m.ReaderPageFilenameFallback()) + ext,
 				Filters:     []mygo.FileFilter{{Name: m.ReaderImageFiles(), Extensions: []string{strings.TrimPrefix(ext, ".")}}},
 			})
@@ -327,7 +328,7 @@ func (a *app) savePages(keys []pageKey) {
 			}
 			if err := os.WriteFile(path, data, 0o666); err != nil {
 				return done(func(m locales.Messages) string {
-					return m.ReaderSaveWriteFailed(p.num + 1)
+					return m.ReaderSaveWriteFailed(num + 1)
 				})
 			}
 			saved++

@@ -165,7 +165,7 @@ func (a *app) serverBackupFeedback() {
 			}
 		},
 		OnClose: func() {
-			if a.serverBackups == b {
+			if a.serverBackups == b && b.toastKey == key {
 				b.toastDamage, b.toastKey = "", ""
 			}
 		},
@@ -270,8 +270,8 @@ func (a *app) finishRepair(b *serverBackups, id string, problem catalogError) {
 	} else {
 		b.repaired[id] = true
 		b.noticed = b.damage() // The page already shows the rest.
-		if b.noticed == "" {
-			b.toastDamage = ""
+		if b.toastDamage != "" {
+			b.toastDamage = b.noticed
 		}
 	}
 	b.rev++

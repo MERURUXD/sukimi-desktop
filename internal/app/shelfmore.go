@@ -356,8 +356,10 @@ func (a *app) sourceLabel(id string) string {
 	}
 	if a.browse != nil {
 		for _, s := range a.browse.sources {
-			if s.id == id && s.name != "" {
-				return s.name
+			if s.id == id {
+				if name := s.displayName(a.messages()); name != "" {
+					return name
+				}
 			}
 		}
 	}

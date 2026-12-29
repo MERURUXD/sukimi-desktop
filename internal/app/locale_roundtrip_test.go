@@ -435,16 +435,22 @@ func TestServerBackupToastLocaleRoundTrip(t *testing.T) {
 		}
 	})
 
+	// Partial repair updates the persistent toast count instead of leaving the old count behind.
+	act(func() { h.a.finishRepair(h.a.serverBackups, "nebula", nil) })()
+	h.until("server backup toast updated after partial repair", func() bool {
+		return h.tt.HasExactText(zh.ServerBackupDamagedNotice(1)) && !h.tt.HasExactText(zh.ServerBackupDamagedNotice(2))
+	})
+
 	// Manually dismissing the toast prevents it from reappearing on later locale switches.
 	h.click(zh.LibraryCloseNotice())
 	h.until("server backup toast closed", func() bool {
 		h.tt.Advance(time.Second)
-		return !h.tt.HasExactText(zh.ServerBackupDamagedNotice(2))
+		return !h.tt.HasExactText(zh.ServerBackupDamagedNotice(1))
 	})
 	h.a.shell.locale = func() string { return "en" }
 	h.tt.SetLocale("en")
 	h.settle()
-	if h.tt.HasExactText(en.ServerBackupDamagedNotice(2)) || h.tt.HasExactText(zh.ServerBackupDamagedNotice(2)) {
+	if h.tt.HasExactText(en.ServerBackupDamagedNotice(1)) || h.tt.HasExactText(zh.ServerBackupDamagedNotice(1)) {
 		t.Errorf("dismissed server backup toast reappeared after locale switch: texts=%q", h.tt.Texts())
 	}
 }
@@ -457,6 +463,56 @@ func TestLocalSourceNameLocaleRoundTrip(t *testing.T) {
 	h.click(zh.BrowseOpenSource(zh.LocalShelfTitle()))
 	h.until("local source page", func() bool { return h.a.browse.open != nil && h.tt.HasExactText(zh.LocalShelfTitle()) })
 	checkLocaleRoundTrip(h, zh.LocalShelfTitle(), en.LocalShelfTitle())
+
+	t.Run("global_search", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		localSrc := source{id: "local-1", name: "Local", lang: "all", managed: true}
+		h.a.browse = &browse{
+			srcState: loadState{loaded: true},
+			sources:  []source{localSrc},
+		}
+		h.a.search = &search{
+			q: "星海",
+			order: []*searchHit{
+				{
+					src:    localSrc,
+					state:  searchOK,
+					items:  []*manga{{id: 101, title: "星海物语", source: localSrc.id}},
+					status: map[int]backend.MangaStatus{},
+					inLib:  map[int]bool{},
+				},
+			},
+		}
+		act(func() { h.a.screen = screenMain; h.a.section = sectionSearch })()
+		checkLocaleRoundTrip(h, zh.LocalShelfTitle(), en.LocalShelfTitle())
+		if h.tt.HasExactText("Local") {
+			t.Fatalf("managed local source leaked raw backend name %q in search group: %q", "Local", h.tt.Texts())
+		}
+		if got := h.a.sourceLabel(localSrc.id); got != zh.LocalShelfTitle() {
+			t.Fatalf("sourceLabel(%q) = %q, want %q", localSrc.id, got, zh.LocalShelfTitle())
+		}
+
+		// No-result footer also uses displayName(m).
+		act(func() {
+			h.a.search.gen++
+			h.a.search.order = []*searchHit{{src: localSrc, state: searchNone}}
+		})()
+		checkLocaleRoundTrip(h, zh.BrowseNoResults(zh.LocalShelfTitle()), en.BrowseNoResults(en.LocalShelfTitle()))
+
+		// Failed source row also uses displayName(m).
+		act(func() {
+			h.a.search.gen++
+			h.a.search.order = []*searchHit{{
+				src:   localSrc,
+				state: searchFail,
+				err:   func(m locales.Messages) string { return m.BrowseSearchError("boom") },
+			}}
+		})()
+		checkLocaleRoundTrip(h, zh.LocalShelfTitle(), en.LocalShelfTitle())
+		if h.tt.HasExactText("Local") {
+			t.Fatalf("managed local source leaked raw backend name %q in failed search row: %q", "Local", h.tt.Texts())
+		}
+	})
 }
 
 func TestReaderNoticeAndBookmarkErrorLocaleRoundTrip(t *testing.T) {
