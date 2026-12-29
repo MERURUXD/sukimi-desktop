@@ -659,7 +659,8 @@ func workList(st *ui.ScrollState, rows func()) {
 	if st == nil {
 		st = ui.NewScrollState()
 	}
-	scrollEdgeAt(ui.ScrollView().Style(style.Shrink(1), style.MaxHeight(400), barLane(0, 12)), st).Children(func() {
+	// Out to the panel's edges on both sides, so the lines above and below the rows run its full width.
+	scrollEdgeAt(ui.ScrollView().Style(style.Shrink(1), style.MaxHeight(400), style.Margin(0, -12), style.Padding(0, 12)), st).Children(func() {
 		ui.Column().Style(style.Gap(4), style.Padding(0, 4)).Children(rows)
 	})
 }
