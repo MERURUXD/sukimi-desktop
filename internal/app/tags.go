@@ -627,15 +627,14 @@ func tagChip(key, text, label string, off, strong bool) ui.Element {
 
 func (a *app) tagManager() {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	if a.settingsFresh {
 		a.loadMarks(marks.Tags)
 	}
-	settingsSection(m.LibraryTags(), m.LibraryTagsHint(), func() { a.tagRows(t, m) })
+	settingsSection(m.LibraryTags(), m.LibraryTagsHint(), func() { a.tagRows(m) })
 }
 
-func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
+func (a *app) tagRows(m locales.Messages) {
 	// Exclude draft text tm.text from the row key so typing a rename does not rebuild the row and steal focus.
 	rowsKey := live(func() string {
 		if !a.marksReady(marks.Tags) {
@@ -709,19 +708,12 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 					iconPill(m.LibraryRenameTag(name), iconPencil).OnClick(act(func() {
 						tm.editing, tm.text, tm.confirm = name, name, ""
 					}))
-					del := m.LibraryDelete()
-					if tm.confirm == name {
-						del = m.LibraryDeleteAgain()
+					if tm.confirm != name {
+						softButton(m.LibraryDelete()).Label(m.LibraryDeleteTagEverywhere(name)).OnClick(act(func() { tm.confirm = name }))
+						return
 					}
-					b := softButton(del).Label(m.LibraryDeleteTagEverywhere(name))
-					if tm.confirm == name {
-						b.Style(style.TextColor(dangerText(t)))
-					}
-					b.OnClick(act(func() {
-						if tm.confirm != name {
-							tm.confirm = name
-							return
-						}
+					again := kitButton(m.LibraryDeleteAgain(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Label: m.LibraryDeleteTagEverywhere(name)})
+					onConfirmClick(again, act(func() {
 						tm.confirm = ""
 						a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
 					}))

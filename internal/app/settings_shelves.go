@@ -863,8 +863,8 @@ func (a *app) shelfDeleteRow(key shelfKey) {
 	ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 		rowText(m.SettingsCategoryDeletePrompt(b.label(m)), hint, mutedTextColor(tk))
 		softButton(m.CommonCancel()).Key("shelf-delete-cancel").OnClick(act(a.shelfManage.close)).AutoFocus()
-		kitButton(m.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, DisabledFn: live(a.shelfManageOff)}).
-			Key("shelf-delete-confirm").OnClick(act(a.deleteShelf))
+		onConfirmClick(kitButton(m.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, DisabledFn: live(a.shelfManageOff)}).
+			Key("shelf-delete-confirm"), act(a.deleteShelf))
 	})
 }
 

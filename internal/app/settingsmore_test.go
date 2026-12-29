@@ -62,6 +62,7 @@ func TestCategorySettingsCreateRenameMoveToggleDelete(t *testing.T) {
 	hoverRow(h, "以后再读")
 	h.click(zh.SettingsDeleteCategory("以后再读"))
 	h.until("confirmation", func() bool { return h.tt.HasText(zh.SettingsCategoryDeletePrompt("以后再读")) })
+	h.settle() // Outlast the repeated-click guard.
 	h.click(zh.SettingsActionDelete())
 	h.until("delete", func() bool { return !h.tt.HasText("以后再读") && h.a.categoryManager.action == categoryIdle })
 	if n := h.failures(); n != 0 || h.tt.HasText(h.a.categoryManager.actionStatus.text(zh)) {
@@ -119,6 +120,7 @@ func TestExtensionSettingsAddAndRemove(t *testing.T) {
 	h.until("confirmation", func() bool {
 		return h.tt.HasText(zh.SettingsRemoveExtensionPrompt("虚构旧仓库")) && h.tt.HasText(zh.SettingsRemoveExtensionHint())
 	})
+	h.settle() // Outlast the repeated-click guard.
 	h.click(zh.SettingsRemove())
 	h.until("removal", func() bool {
 		return !h.tt.HasText("虚构旧仓库") && h.a.extensionStores.action == extensionStoreIdle

@@ -363,6 +363,27 @@ func settingsConfirmVariant(o settingsConfirmOpts) kitButtonVariant {
 	return o.ConfirmVariant
 }
 
+// onConfirmClick runs do when b, a button that just replaced the one asking for the confirmation, is clicked.
+// b often sits under the pointer, and MyGo's click count resets on the new element, so the rest of a double click would confirm unseen.
+// Drop pointer clicks until b has shown for the multi-click interval, extending it for rapid repeats. The keyboard and assistive technology confirm at once.
+func onConfirmClick(b ui.Element, do func()) ui.Element {
+	c := ui.Current()
+	shown, pressed := c.Now(), false
+	return b.OnPointer(func(e ui.PointerEvent) {
+		if e.Kind == ui.PointerPress {
+			pressed = true
+		}
+	}).OnClick(func() {
+		byPointer := pressed
+		pressed = false
+		if now := c.Now(); byPointer && now.Sub(shown) < repeatClickTime {
+			shown = now
+			return
+		}
+		do()
+	})
+}
+
 // settingsConfirmActions renders the Cancel + Confirm button pair directly as children of the caller's row.
 func settingsConfirmActions(o settingsConfirmOpts) {
 	c := ui.Current()
@@ -382,11 +403,11 @@ func settingsConfirmActions(o settingsConfirmOpts) {
 		}
 	})
 	softButton(cancelLabel).Disabled(o.CancelDisabled).OnClick(cancel)
-	btn := kitButton(o.ConfirmLabel, kitButtonOpts{
+	btn := onConfirmClick(kitButton(o.ConfirmLabel, kitButtonOpts{
 		Variant:  variant,
 		Size:     sizeSM,
 		Disabled: o.ConfirmDisabled,
-	}).OnClick(confirm)
+	}), confirm)
 	if o.ConfirmKey != "" {
 		btn.Key(o.ConfirmKey)
 	}
