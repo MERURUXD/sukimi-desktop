@@ -376,9 +376,7 @@ func (a *app) workDetailSheet(d *detail) {
 		panelGlass(panel.Style(style.Width(520), style.MaxWidth(style.Percent(92)), style.MaxHeight(style.Percent(82)), style.Padding(16, 12), style.Gap(12), style.Radius(sheetR))).Label(m.WorkSources())
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Show(live(func() bool { return w.mode == workSheetLink || w.mode == workSheetUnlink }), func() {
-				kitIconButton(m.WorkBack(), iconBack, kitButtonOpts{Variant: btnGlass, Size: sizeSM}).
-					Style(style.Width(30), style.Height(30), style.Radius(15)).
-					OnClick(act(func() { a.closeWorkLink(d) }))
+				sheetBackButton("", m.WorkBack(), act(func() { a.closeWorkLink(d) }))
 			})
 			ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 				sheetHead(live(func() string { return a.workSheetTitle(d, m) }), act(func() { w.open = false }))
@@ -711,7 +709,7 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 				kitButton(m.WorkRead(), kitButtonOpts{Variant: btnPrimary, Size: sizeSM}).Label(m.WorkReadThisSource()).
 					OnClick(act(func() { a.readWorkSource(d, sum) }))
 			} else {
-				kitButton(m.WorkSwitch(), kitButtonOpts{Variant: btnGlass, Size: sizeSM}).
+				kitButton(m.WorkSwitch(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
 					OnClick(act(func() { a.switchWorkSource(d, sum) }))
 			}
 		}
@@ -754,7 +752,7 @@ func (a *app) workCandidateRow(d *detail, cand *manga, m locales.Messages) {
 			spinner().Label(m.WorkLinking()).Style(style.Width(14), style.Height(14))
 			return
 		}
-		kitButton(m.WorkLink(), kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: w.linking != 0}).
+		kitButton(m.WorkLink(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Disabled: w.linking != 0}).
 			Label(m.WorkLinkNamed(joinNonEmpty(" · ", cand.title, source))).
 			OnClick(act(func() { a.linkWorkCandidate(d, cand, true) }))
 	})
@@ -805,7 +803,7 @@ func (a *app) workDissolveView(d *detail, m locales.Messages) {
 	w := d.work
 	ui.Text(m.WorkDissolveHint()).Style(style.Margin(0, 8), style.FontSize(fontBody))
 	ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-		softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
+		quietButton(m.CommonCancel(), sizeMD).OnClick(act(func() { w.mode = workSheetSources }))
 		kitButton(m.WorkDissolve(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}).OnClick(act(func() { a.dissolveWork(d) }))
 	})
 }
@@ -830,7 +828,7 @@ func (a *app) workUnlinkView(d *detail, m locales.Messages) {
 	}).Style(style.Gap(2))
 	ui.Text(m.WorkUnlinkKeeps(name)).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(panelMuted()), style.Margin(0, 8))
 	ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-		softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
+		quietButton(m.CommonCancel(), sizeMD).OnClick(act(func() { w.mode = workSheetSources }))
 		kitButton(m.WorkUnlinkSource(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}).
 			OnClick(act(func() { a.unlinkWorkSource(d, w.unlinkID, w.unlinkPick) }))
 	})
@@ -881,7 +879,7 @@ func (a *app) workPickView(d *detail, m locales.Messages) {
 			}
 		})
 	})
-	softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
+	quietButton(m.CommonCancel(), sizeMD).OnClick(act(func() { w.mode = workSheetSources }))
 }
 
 type workReadTarget struct {
@@ -1275,11 +1273,11 @@ func (a *app) workActivityView(d *detail, m locales.Messages) {
 			case len(activity.items) == 0:
 				panelEmpty(msg.WorkNoHistory(), "")
 			case activity.cursor != "":
-				softPill(msg.WorkMoreHistory()).OnClick(act(func() { a.loadWorkActivity(d, activity) }))
+				textButton(msg.WorkMoreHistory(), kitButtonOpts{}).OnClick(act(func() { a.loadWorkActivity(d, activity) }))
 			}
 		}
 	})
-	softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
+	quietButton(m.CommonCancel(), sizeMD).OnClick(act(func() { w.mode = workSheetSources }))
 }
 
 func workDuration(elapsed time.Duration) string {

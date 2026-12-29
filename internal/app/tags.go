@@ -477,7 +477,7 @@ func (a *app) tagSheet(d *detail) {
 					a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, name) })
 					d.tags.input = ""
 				}
-				ui.ScrollView().Style(style.Shrink(1), barLane(0, 20)).Children(func() {
+				scrollEdge(ui.ScrollView().Style(style.Shrink(1), barLane(0, 20))).Children(func() {
 					ui.Column().Style(style.Gap(18)).Children(func() {
 						ui.DynamicOn(live(func() string {
 							source, _ := marks.SourceTags(d.genres, marks.TagEdit{})
@@ -528,7 +528,7 @@ func (a *app) tagSheet(d *detail) {
 								}
 							}))
 							empty := live(func() bool { return marks.CleanTag(d.tags.input) == "" })
-							b := softButton(m.LibraryAdd()).Disabled(empty).Style(style.Opacity(func() float32 {
+							b := quietButton(m.LibraryAdd(), sizeSM).Disabled(empty).Style(style.Opacity(func() float32 {
 								if empty() {
 									return 0.4
 								}
@@ -567,15 +567,6 @@ func (a *app) tagSheet(d *detail) {
 					})
 				})
 			})
-		},
-		footerTop: 2,
-		footer: []sheetAction{
-			{
-				key:     "tags-done",
-				label:   m.CommonDone(),
-				kind:    sheetActionPrimary,
-				onClick: close,
-			},
 		},
 	})
 }

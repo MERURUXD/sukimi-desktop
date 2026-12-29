@@ -38,7 +38,7 @@ func toolButton(key, label string, icon *ui.SVG, off bool, do func()) {
 // settingsQuietButton is the filled secondary action on a settings card: cancel, retry, clear, or create.
 // Cards are opaque, so glass has nothing to refract there and its weight would follow the chosen glass material.
 func settingsQuietButton(label string) ui.Element {
-	return kitButton(label, kitButtonOpts{Variant: btnSecondary, Size: sizeSM})
+	return quietButton(label, sizeSM)
 }
 
 // settingsQuietButtonLive is a settingsQuietButton whose label follows its state. It keeps the width of the widest of labels, so the row does not shift.
@@ -51,19 +51,9 @@ func settingsQuietButtonLive(label func() string, labels ...string) ui.Element {
 		Style(style.MinWidth(float32(math.Ceil(float64(w)))+28), style.Justify(style.Center))
 }
 
-// settingsTextButton is a low-priority action on a settings card, such as change, refresh, or undo. It has no fill until hovered.
+// settingsTextButton is a low-priority action on a settings card, such as change, refresh, or undo.
 func settingsTextButton(label string) ui.Element {
-	return settingsTextButtonOf(label, kitButtonOpts{})
-}
-
-func settingsTextButtonOf(label string, o kitButtonOpts) ui.Element {
-	o.Variant, o.Weight = btnLink, 500
-	b := kitButton(label, o)
-	pressSqueeze(b, kitPrefs().ReduceMotion, 0.02)
-	if tk := kitTokens(); tk.HighContrast {
-		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
-	}
-	return b
+	return textButton(label, kitButtonOpts{})
 }
 
 // settingsTextButtonEnd is a settingsTextButton that ends its row: the text, not the hover fill, lines up with the controls of other rows.
@@ -78,7 +68,7 @@ func settingsTextButtonEnd(label string) ui.Element {
 
 // settingsTextButtonLive is a settingsTextButtonEnd whose label follows its state. While filled, it looks like a settingsQuietButton.
 func settingsTextButtonLive(label func() string, filled func() bool) ui.Element {
-	b := settingsTextButtonOf("", kitButtonOpts{Text: label})
+	b := textButton("", kitButtonOpts{Text: label})
 	if !kitPrefs().HighContrast {
 		b.Style(style.Margin(0, -8, 0, 0))
 	}

@@ -116,8 +116,7 @@ func (a *app) migrationHead(s *migrationSheet, canBack bool) {
 	c := ui.Current()
 	ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
 		if canBack {
-			back := glassIconButton("mig-back", locales.In(c.Locale()).MigrationUiChooseDifferent(), iconBack, 30, 14)
-			back.OnClick(act(func() {
+			sheetBackButton("mig-back", locales.In(c.Locale()).MigrationUiChooseDifferent(), act(func() {
 				a.cancelMigration()
 				s.to = nil
 				if a.migrationSearch == nil {
@@ -126,7 +125,7 @@ func (a *app) migrationHead(s *migrationSheet, canBack bool) {
 			}))
 		}
 		ui.Text(locales.In(c.Locale()).MigrationUiTitle()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-		glassIconButton("sheet-close", locales.In(c.Locale()).MigrationUiClosePanel(), iconClose, 30, 12).OnClick(act(a.closeMigrationSheet))
+		sheetCloseButton("sheet-close", locales.In(c.Locale()).MigrationUiClosePanel(), act(a.closeMigrationSheet))
 	})
 }
 
@@ -244,7 +243,7 @@ func (a *app) migrationSourceRow(h *searchHit, note string, failed bool) {
 			}
 		})
 		if failed {
-			softButton(locales.In(c.Locale()).CommonRetry()).OnClick(act(func() { a.retryMigrationSearch(h) }))
+			textButton(locales.In(c.Locale()).CommonRetry(), kitButtonOpts{}).OnClick(act(func() { a.retryMigrationSearch(h) }))
 		} else {
 			spinner().Style(style.Width(14), style.Height(14), style.Opacity(0.6))
 		}
@@ -527,9 +526,9 @@ func (a *app) migrationFooter(s *migrationSheet, m *migrationState) {
 		ui.Spacer()
 		running := m.phase == migrationRunning
 		if m.phase == migrationDone {
-			softPill(msg.CommonClose()).OnClick(act(a.closeMigrationSheet))
+			quietButton(msg.CommonClose(), sizeMD).OnClick(act(a.closeMigrationSheet))
 		} else {
-			softPill(msg.CommonCancel()).Disabled(live(func() bool { return running })).OnClick(act(a.closeMigrationSheet))
+			quietButton(msg.CommonCancel(), sizeMD).Disabled(live(func() bool { return running })).OnClick(act(a.closeMigrationSheet))
 		}
 		label := live(func() string {
 			switch m.phase {
