@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -9,15 +11,17 @@ import (
 // bookmarkZoom is a bookmarked page enlarged over the list, like a cover on the detail page. From there it can go on to
 // fill the window as the reader, or back to its place.
 type bookmarkZoom struct {
-	it      BookmarkGalleryItem
-	open    bool
-	opening bool // The reader was asked for.
-	full    *ui.Bitmap
-	spread  *ui.Bitmap // The spread the page is half of, at full size.
-	joining bool       // The other half is being looked for.
-	at      ui.Rect    // Where the picture is drawn.
-	shown   float32    // How far it is on its way there.
-	back    ui.Rect    // Where it returns from after the reader could not open, instead of its place in the list.
+	it         BookmarkGalleryItem
+	open       bool
+	opening    bool // The reader was asked for.
+	full       *ui.Bitmap
+	fullCancel context.CancelFunc
+	fullSeq    uint64
+	spread     *ui.Bitmap // The spread the page is half of, at full size.
+	joining    bool       // The other half is being looked for.
+	at         ui.Rect    // Where the picture is drawn.
+	shown      float32    // How far it is on its way there.
+	back       ui.Rect    // Where it returns from after the reader could not open, instead of its place in the list.
 }
 
 func (a *app) zoomBookmark(h *history, it BookmarkGalleryItem) {
@@ -29,6 +33,9 @@ func (a *app) zoomBookmark(h *history, it BookmarkGalleryItem) {
 // loadBookmarkZoom reads the original, and the spread it belongs to if the reader joins those. While the thumbnail is still being fetched there may be none; it is read again
 // once that lands.
 func (a *app) loadBookmarkZoom(h *history, z *bookmarkZoom) {
+	if z == nil || !z.open {
+		return
+	}
 	if rtl, on := a.bookmarkJoins(z.it.MangaID, z.it.WorkID); on && z.spread == nil && !z.joining {
 		if bmp, _ := a.bookmarkPageThumb(z.it); bmp != nil { // So the original is stored.
 			z.joining = true
@@ -39,23 +46,35 @@ func (a *app) loadBookmarkZoom(h *history, z *bookmarkZoom) {
 			})
 		}
 	}
-	if z.full != nil {
+	if z.full != nil || z.fullCancel != nil {
 		return
 	}
 	st, _ := a.bookmarkMediaStore()
-	if st == nil {
+	if st == nil || a.sessionCtx == nil {
 		return
 	}
+	z.fullSeq++
+	seq := z.fullSeq
+	ctx, cancel := context.WithCancel(a.sessionCtx)
+	z.fullCancel = cancel
 	a.later(func() func() {
-		data, _, err := st.OpenImage(z.it.Key)
-		if err != nil {
-			return nil
+		defer cancel()
+		var bmp *ui.Bitmap
+		if ctx.Err() == nil {
+			if data, _, err := st.OpenImage(z.it.Key); err == nil && ctx.Err() == nil {
+				if decoded, err := decodePage(data); err == nil && ctx.Err() == nil {
+					bmp = decoded
+				}
+			}
 		}
-		bmp, err := decodePage(data)
-		if err != nil {
-			return nil
-		}
+		canceled := ctx.Err() != nil
 		return func() {
+			if z.fullSeq == seq {
+				z.fullCancel = nil
+			}
+			if canceled || z.fullSeq != seq || bmp == nil {
+				return
+			}
 			if a.history == h && h.marks.zoom == z && z.full == nil {
 				z.full = bmp
 			}
@@ -91,9 +110,28 @@ func (a *app) bookmarkZoomImage(z *bookmarkZoom) *ui.Bitmap {
 	return a.bookmarkZoomPage(z)
 }
 
-// closeBookmarkZoom sends the picture back, and drops a reader still on its way.
+// closeBookmarkZoom sends the picture back, and drops a reader or spread fetch still on its way.
 func (a *app) closeBookmarkZoom(z *bookmarkZoom) {
+	if z == nil {
+		return
+	}
 	z.open, z.back = false, ui.Rect{}
+	if z.fullCancel != nil {
+		z.fullCancel()
+		z.fullCancel = nil
+	}
+	z.fullSeq++
+	z.joining = false
+	if g := a.bookmarkGallery; g != nil {
+		if sp := g.spreads[z.it.Key]; sp != nil && sp.asking {
+			if sp.cancel != nil {
+				sp.cancel()
+				sp.cancel = nil
+			}
+			sp.asking = false
+			sp.seq++
+		}
+	}
 	if z.opening && a.screen == screenMain && a.readerReqCancel != nil {
 		a.cancelReaderRequest()
 		a.readerRequest++
@@ -119,6 +157,9 @@ func (a *app) bookmarkZoomView(h *history) {
 	m := locales.In(c.Locale())
 	winSize := c.Size()
 	h.marks.zoomView.onCleanup(func() {
+		if h.marks.zoom != nil {
+			a.closeBookmarkZoom(h.marks.zoom)
+		}
 		h.marks.zoom, h.marks.away = nil, ""
 		a.releaseBookmarkSpreadsIfClosed()
 	})

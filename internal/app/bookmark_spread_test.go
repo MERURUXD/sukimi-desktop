@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/png"
 	"os"
@@ -10,10 +11,12 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/MERURUXD/shiki/shikitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/seam"
 	"github.com/egoist/mygo/ui"
@@ -641,23 +644,31 @@ func TestBookmarkSpreadReleaseOnLeaveAndRebuild(t *testing.T) {
 		t.Fatalf("expected spreadBytes >= %d, got %d", 14*itemBytes, g.spreadBytes)
 	}
 
-	// Verify active zoom / asking entries are protected during releaseBookmarkSpreads.
+	// Verify only the currently open zoom entry is protected during releaseBookmarkSpreads;
+	// non-zoom asking entries are canceled and released immediately.
 	zoomKey := bookmarkmedia.Key{MangaID: 99, ChapterID: 999, Page: 1}
 	askingKey := bookmarkmedia.Key{MangaID: 99, ChapterID: 999, Page: 2}
+	var askingCanceled bool
 	b.a.history.marks.zoom = &bookmarkZoom{it: BookmarkGalleryItem{Key: zoomKey}, open: true}
 	g.spreads[askingKey].asking = true
+	g.spreads[askingKey].cancel = func() { askingCanceled = true }
 	b.a.releaseBookmarkSpreads()
 	if g.spreads[zoomKey] == nil || g.spreads[zoomKey].bmp == nil {
-		t.Fatal("expected zoomed spread to be protected from releaseBookmarkSpreads")
+		t.Fatal("expected open zoomed spread to be protected from releaseBookmarkSpreads")
 	}
-	if g.spreads[askingKey] == nil || g.spreads[askingKey].bmp == nil {
-		t.Fatal("expected asking spread to be protected from releaseBookmarkSpreads")
+	if !askingCanceled || g.spreads[askingKey] != nil {
+		t.Fatalf("expected non-zoom asking spread to be canceled and released, canceled=%v entry=%v", askingCanceled, g.spreads[askingKey])
 	}
 	if !cancelCalled {
 		t.Fatal("expected idle in-flight probe to be canceled on releaseBookmarkSpreads")
 	}
+	// Closing the zoom (open=false) must also allow releaseBookmarkSpreads to drop its spread entry.
+	b.a.history.marks.zoom.open = false
+	b.a.releaseBookmarkSpreads()
+	if g.spreads[zoomKey] != nil {
+		t.Fatal("expected closed zoomed spread to be released by releaseBookmarkSpreads")
+	}
 	b.a.history.marks.zoom = nil
-	g.spreads[askingKey].asking = false
 
 	// Re-populate ~20 MiB to measure Stage 2 heap reclamation cleanly on showBookmarks(h, false).
 	for i := range 10 {
@@ -903,8 +914,8 @@ func TestBookmarkSpreadReleaseAllLeavePathsAndZoomCleanup(t *testing.T) {
 }
 
 func TestBookmarkSpreadInFlightAskingProtectedAndDeferredRelease(t *testing.T) {
-	t.Run("leave_during_asking_defers_release_until_callback", func(t *testing.T) {
-		b, _ := spreadBookmarks(t)
+	t.Run("leave_during_asking_cancels_and_releases_immediately", func(t *testing.T) {
+		b, asked := spreadBookmarks(t)
 		b.openBookmarks()
 
 		hold := make(chan struct{})
@@ -937,8 +948,13 @@ func TestBookmarkSpreadInFlightAskingProtectedAndDeferredRelease(t *testing.T) {
 			b.a.searchInput = "雾港"
 			b.a.startSearch()
 		})()
-		b.settle()
+		b.tt.Frame()
 
+		if err := b.drainWithin("leave cancels asking spread", func() bool {
+			return b.a.inflight.Load() == 0 && len(g.spreads) == 0 && g.spreadBytes == 0
+		}, 2*time.Second); err != nil {
+			t.Fatalf("expected asking spread to cancel and release immediately on leave: %v", err)
+		}
 		if !idleCanceled {
 			t.Fatal("expected idle in-flight probe (asking=false) to be canceled on leave")
 		}
@@ -948,26 +964,19 @@ func TestBookmarkSpreadInFlightAskingProtectedAndDeferredRelease(t *testing.T) {
 		if b.a.history.marks.zoom != nil {
 			t.Fatal("expected zoomView cleanup to clear marks.zoom on leave")
 		}
-		// Asking spread must remain protected until its callback completes.
-		sp := g.spreads[spreadKey]
-		if sp == nil || !sp.asking || sp.cancel == nil {
-			t.Fatalf("expected asking spread to stay protected while in flight, got %+v", sp)
-		}
 
-		// Unblock the fetch and let the UI callback run; deferred release must drop the spread bitmap.
+		// Unblocking the server must not persist any mate half for the canceled request.
 		release()
-		b.until("deferred release after asking", func() bool {
-			return b.a.inflight.Load() == 0 && len(g.spreads) == 0 && g.spreadBytes == 0
-		})
-		if !g.paired[spreadKey] {
-			t.Fatal("expected paired layout mark to be recorded before deferred release")
+		b.settle()
+		if asked(6)+asked(8) != 0 {
+			t.Fatalf("expected 0 completed neighbor fetches after leave cancel, got p6=%d p8=%d", asked(6), asked(8))
 		}
-		if !b.mate(0, 4, 8) {
-			t.Fatal("expected mate half to remain persisted on disk")
+		if b.mate(0, 4, 8) {
+			t.Fatal("expected canceled leave not to write mate half to disk")
 		}
 	})
 
-	t.Run("reenter_before_asking_callback_keeps_spread", func(t *testing.T) {
+	t.Run("reenter_after_leave_cancel_refetches_on_zoom", func(t *testing.T) {
 		b, _ := spreadBookmarks(t)
 		b.openBookmarks()
 
@@ -987,16 +996,233 @@ func TestBookmarkSpreadInFlightAskingProtectedAndDeferredRelease(t *testing.T) {
 			return sp != nil && sp.asking && sp.cancel != nil
 		})
 
-		// Leave and rapidly re-enter bookmarks before the asking callback lands.
+		// Leave bookmarks while asking is in flight, then re-enter and click the bookmark again.
 		act(func() { b.a.section = sectionSettings })()
-		b.settle()
+		b.tt.Frame()
+		if err := b.drainWithin("leave cancels inflight", func() bool {
+			return b.a.inflight.Load() == 0 && len(g.spreads) == 0
+		}, 2*time.Second); err != nil {
+			t.Fatalf("expected leave to cancel inflight spread fetch: %v", err)
+		}
 		act(func() { b.a.section = sectionHistory })()
 		b.settle()
 
 		release()
-		b.until("spread kept on re-entry", func() bool {
+		b.click(b.label("雾港灯塔", 4, 7))
+		b.until("spread unfolded on re-entry zoom", func() bool {
 			sp := g.spreads[spreadKey]
-			return sp != nil && !sp.asking && sp.bmp != nil && g.spreadBytes > 0
+			return b.a.history.marks.zoom != nil && b.a.history.marks.zoom.spread != nil && sp != nil && !sp.asking && sp.bmp != nil && g.spreadBytes > 0
 		})
+	})
+}
+
+type fetchCancelSpy struct {
+	backend.Conn
+	backend.PageBookmarks
+	started   atomic.Int32
+	canceled  atomic.Int32
+	completed atomic.Int32
+}
+
+func (s *fetchCancelSpy) Fetch(ctx context.Context, path string) ([]byte, error) {
+	s.started.Add(1)
+	data, err := s.Conn.Fetch(ctx, path)
+	if errors.Is(err, context.Canceled) {
+		s.canceled.Add(1)
+	} else if err == nil {
+		s.completed.Add(1)
+	}
+	return data, err
+}
+
+func TestBookmarkZoomCancelSpreadFetch(t *testing.T) {
+	setup := func(t *testing.T) (b *bookmarkHarness, asked func(int) int, spy *fetchCancelSpy, hold chan struct{}, release func(), sentinelPath, sentinelData string) {
+		t.Helper()
+		b, asked = spreadBookmarks(t)
+
+		// Seed offline directory sentinel to verify cancellation never touches OfflineDir.
+		offlineDir := filepath.Join(t.TempDir(), "offline")
+		if err := os.MkdirAll(offlineDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		sentinelPath = filepath.Join(offlineDir, "sentinel.txt")
+		sentinelData = "keep-offline-copy-intact"
+		if err := os.WriteFile(sentinelPath, []byte(sentinelData), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		b.a.cfg.OfflineDir = offlineDir
+
+		b.openBookmarks()
+
+		spy = &fetchCancelSpy{
+			Conn:          b.a.conn,
+			PageBookmarks: b.a.conn.(backend.PageBookmarks),
+		}
+		b.a.conn = spy
+
+		hold = make(chan struct{})
+		release = sync.OnceFunc(func() { close(hold) })
+		t.Cleanup(release)
+		b.mu.Lock()
+		b.hold = hold
+		b.mu.Unlock()
+		return
+	}
+
+	assertOfflineIntact := func(t *testing.T, sentinelPath, sentinelData string) {
+		t.Helper()
+		got, err := os.ReadFile(sentinelPath)
+		if err != nil || string(got) != sentinelData {
+			t.Fatalf("offline sentinel changed or missing: data=%q err=%v", string(got), err)
+		}
+	}
+
+	t.Run("close_zoom_cancels_inflight_spread_and_full_decode", func(t *testing.T) {
+		b, asked, spy, _, release, sentinelPath, sentinelData := setup(t)
+		spreadKey := b.key(0, 4, 7)
+		g := b.a.bookmarkGallery
+
+		baseGoroutines := runtime.NumGoroutine()
+		b.click(b.label("雾港灯塔", 4, 7))
+		b.until("spread asking in flight", func() bool {
+			sp := g.spreads[spreadKey]
+			return b.a.history.marks.zoom != nil && sp != nil && sp.asking && sp.cancel != nil && spy.started.Load() >= 2
+		})
+
+		// Close zoom while remote neighbor fetches are still blocked on hold.
+		closeStart := time.Now()
+		b.tt.Key(0, ui.KeyEscape)
+		b.tt.Advance(time.Second)
+		b.tt.Frame()
+
+		drainErr := b.drainWithin("close zoom cancels inflight", func() bool {
+			return b.a.inflight.Load() == 0 && spy.canceled.Load() >= 2
+		}, 2*time.Second)
+		drainElapsed := time.Since(closeStart)
+
+		sp := g.spreads[spreadKey]
+		stillAsking := sp != nil && sp.asking
+		inflightAfter := b.a.inflight.Load()
+		slotsUsed := len(g.spreadSlots)
+		goroutinesAfter := runtime.NumGoroutine()
+
+		t.Logf("metrics[close_zoom]: stillAsking=%v inflight=%d slotsUsed=%d canceled=%d completed=%d asked6=%d asked8=%d mateOnDisk=%v drainElapsed=%v goroutines=%d->%d",
+			stillAsking, inflightAfter, slotsUsed, spy.canceled.Load(), spy.completed.Load(), asked(6), asked(8), b.mate(0, 4, 8), drainElapsed, baseGoroutines, goroutinesAfter)
+
+		if drainErr != nil {
+			t.Fatalf("expected inflight to drain and fetches to cancel on close zoom: %v (stillAsking=%v inflight=%d canceled=%d completed=%d)",
+				drainErr, stillAsking, inflightAfter, spy.canceled.Load(), spy.completed.Load())
+		}
+		if stillAsking {
+			t.Fatal("expected sp.asking to be false immediately after closing zoom")
+		}
+		if slotsUsed != 0 {
+			t.Fatalf("expected spreadSlots to be empty, got %d", slotsUsed)
+		}
+		if spy.completed.Load() != 0 {
+			t.Fatalf("expected 0 completed remote fetches after close, got %d", spy.completed.Load())
+		}
+
+		// Release hold and verify no stale write lands in bookmark-spreads/.
+		release()
+		b.settle()
+		if b.mate(0, 4, 8) || b.mate(0, 4, 6) {
+			t.Fatal("expected no mate written to bookmark-spreads/ after canceled zoom")
+		}
+		if asked(6)+asked(8) != 0 {
+			t.Fatalf("expected 0 server image completions after cancel, got p6=%d p8=%d", asked(6), asked(8))
+		}
+		assertOfflineIntact(t, sentinelPath, sentinelData)
+	})
+
+	t.Run("leave_bookmarks_cancels_inflight_spread", func(t *testing.T) {
+		b, asked, spy, _, release, sentinelPath, sentinelData := setup(t)
+		spreadKey := b.key(0, 4, 7)
+		g := b.a.bookmarkGallery
+
+		baseGoroutines := runtime.NumGoroutine()
+		b.click(b.label("雾港灯塔", 4, 7))
+		b.until("spread asking in flight", func() bool {
+			sp := g.spreads[spreadKey]
+			return b.a.history.marks.zoom != nil && sp != nil && sp.asking && sp.cancel != nil && spy.started.Load() >= 2
+		})
+
+		// Leave bookmarks directly while zoom is open and spread fetch is in flight.
+		leaveStart := time.Now()
+		act(func() { b.a.goTo(sectionLib) })()
+		b.tt.Frame()
+
+		drainErr := b.drainWithin("leave bookmarks cancels inflight", func() bool {
+			return b.a.inflight.Load() == 0 && spy.canceled.Load() >= 2
+		}, 2*time.Second)
+		drainElapsed := time.Since(leaveStart)
+
+		sp := g.spreads[spreadKey]
+		stillAsking := sp != nil && sp.asking
+		spreadsLen := len(g.spreads)
+		inflightAfter := b.a.inflight.Load()
+		slotsUsed := len(g.spreadSlots)
+		goroutinesAfter := runtime.NumGoroutine()
+
+		t.Logf("metrics[leave_bookmarks]: stillAsking=%v spreadsLen=%d inflight=%d slotsUsed=%d canceled=%d completed=%d asked6=%d asked8=%d mateOnDisk=%v drainElapsed=%v goroutines=%d->%d",
+			stillAsking, spreadsLen, inflightAfter, slotsUsed, spy.canceled.Load(), spy.completed.Load(), asked(6), asked(8), b.mate(0, 4, 8), drainElapsed, baseGoroutines, goroutinesAfter)
+
+		if drainErr != nil {
+			t.Fatalf("expected inflight to drain and fetches to cancel on leave: %v (stillAsking=%v spreadsLen=%d inflight=%d canceled=%d completed=%d)",
+				drainErr, stillAsking, spreadsLen, inflightAfter, spy.canceled.Load(), spy.completed.Load())
+		}
+		if b.a.history.marks.zoom != nil {
+			t.Fatal("expected marks.zoom to be cleared on leave")
+		}
+		if stillAsking || spreadsLen != 0 || g.spreadBytes != 0 {
+			t.Fatalf("expected spreads cleared on leave, got asking=%v len=%d bytes=%d", stillAsking, spreadsLen, g.spreadBytes)
+		}
+		if slotsUsed != 0 {
+			t.Fatalf("expected spreadSlots to be empty, got %d", slotsUsed)
+		}
+
+		release()
+		b.settle()
+		if b.mate(0, 4, 8) || b.mate(0, 4, 6) {
+			t.Fatal("expected no mate written to bookmark-spreads/ after leave")
+		}
+		if asked(6)+asked(8) != 0 {
+			t.Fatalf("expected 0 server image completions after leave cancel, got p6=%d p8=%d", asked(6), asked(8))
+		}
+		assertOfflineIntact(t, sentinelPath, sentinelData)
+	})
+
+	t.Run("rapid_close_and_reopen_same_bookmark_unfolds_cleanly", func(t *testing.T) {
+		b, _, spy, _, release, sentinelPath, sentinelData := setup(t)
+		spreadKey := b.key(0, 4, 7)
+		g := b.a.bookmarkGallery
+
+		b.click(b.label("雾港灯塔", 4, 7))
+		b.until("first asking in flight", func() bool {
+			sp := g.spreads[spreadKey]
+			return b.a.history.marks.zoom != nil && sp != nil && sp.asking && sp.cancel != nil && spy.started.Load() >= 2
+		})
+
+		// Close zoom and immediately reopen the same bookmark before stale callbacks can interfere.
+		b.tt.Key(0, ui.KeyEscape)
+		b.tt.Advance(time.Second)
+		b.tt.Frame()
+		if err := b.drainWithin("first fetch canceled", func() bool {
+			return spy.canceled.Load() >= 2
+		}, 2*time.Second); err != nil {
+			t.Fatalf("expected first fetch to cancel on close: %v", err)
+		}
+
+		release()
+		b.click(b.label("雾港灯塔", 4, 7))
+		b.until("reopened spread unfolded", func() bool {
+			z := b.a.history.marks.zoom
+			sp := g.spreads[spreadKey]
+			return z != nil && z.open && z.spread != nil && sp != nil && !sp.asking && sp.bmp != nil
+		})
+		if !b.mate(0, 4, 8) {
+			t.Fatal("expected reopened spread to persist mate half")
+		}
+		assertOfflineIntact(t, sentinelPath, sentinelData)
 	})
 }

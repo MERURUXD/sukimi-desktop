@@ -72,6 +72,8 @@ func (g *bookmarkGallery) deleteSpread(key bookmarkmedia.Key) {
 			sp.cancel()
 			sp.cancel = nil
 		}
+		sp.asking = false
+		sp.seq++
 		g.spreadBytes -= sp.bytes
 		if g.spreadBytes < 0 {
 			g.spreadBytes = 0
@@ -283,6 +285,9 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 			}
 			wg.Wait()
 			read = func(n int) []byte {
+				if ctx.Err() != nil {
+					return nil
+				}
 				switch n {
 				case key.Page - 1:
 					return beside[0]
@@ -295,23 +300,30 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 		var found joinedSpread
 		var thumb, whole *ui.Bitmap
 		var thumbBytes int
-		select {
-		case slots <- struct{}{}:
-			var ok bool
-			if found, ok = joinBookmarkSpread(key.Page, rtl, read); ok && ctx.Err() == nil {
-				scaled := scaledThumb(found.img, maxW)
-				b := scaled.Bounds()
-				thumbBytes = 4 * b.Dx() * b.Dy()
-				thumb = ui.NewBitmap(scaled)
-				if full {
-					whole = ui.NewBitmap(found.img)
+		if ctx.Err() == nil {
+			select {
+			case slots <- struct{}{}:
+				var ok bool
+				if ctx.Err() == nil {
+					if found, ok = joinBookmarkSpread(key.Page, rtl, read); ok && ctx.Err() == nil {
+						scaled := scaledThumb(found.img, maxW)
+						b := scaled.Bounds()
+						thumbBytes = 4 * b.Dx() * b.Dy()
+						thumb = ui.NewBitmap(scaled)
+						if full {
+							whole = ui.NewBitmap(found.img)
+						}
+						if src.mates != nil && ctx.Err() == nil {
+							_, _, _ = src.mates.SaveContext(ctx, bookmarkNeighbor(key, found.mate-key.Page), bookmarkmedia.Meta{WorkID: it.WorkID, SourceID: it.SourceID}, found.mateData)
+						}
+					}
 				}
-				if src.mates != nil {
-					_, _, _ = src.mates.SaveContext(ctx, bookmarkNeighbor(key, found.mate-key.Page), bookmarkmedia.Meta{WorkID: it.WorkID, SourceID: it.SourceID}, found.mateData)
-				}
+				<-slots
+			case <-ctx.Done():
 			}
-			<-slots
-		case <-ctx.Done():
+		}
+		if ctx.Err() != nil {
+			return nil
 		}
 		return func() {
 			if gen != a.gen || g != a.bookmarkGallery || g.spreads[key] != sp || sp.seq != seq {
@@ -454,12 +466,13 @@ func (a *app) releaseBookmarkSpreads() {
 		return
 	}
 	zoomKey, hasZoom := a.bookmarkZoomKey()
+	zoomOpen := hasZoom && a.history != nil && a.history.marks.zoom != nil && a.history.marks.zoom.open
 	for key, sp := range g.spreads {
 		if sp == nil {
 			delete(g.spreads, key)
 			continue
 		}
-		if (hasZoom && key == zoomKey) || sp.asking {
+		if zoomOpen && key == zoomKey {
 			continue
 		}
 		g.deleteSpread(key)
