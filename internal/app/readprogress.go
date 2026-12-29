@@ -493,11 +493,7 @@ func (a *app) savedAt(u backend.Unread, ids []int, past int64, change func(*chap
 				up.rev++
 			}
 		}
-		up.stale = true
-		if up.loading {
-			up.gen++
-			up.loading = false
-		}
+		up.invalidate()
 	}
 	if h := a.history; h != nil {
 		for i := range h.rows {
@@ -508,11 +504,7 @@ func (a *app) savedAt(u backend.Unread, ids []int, past int64, change func(*chap
 			}
 		}
 		h.rev++
-		h.stale = true
-		if h.loading {
-			h.gen++
-			h.loading = false
-		}
+		h.invalidate()
 	}
 	a.homeStale()
 }

@@ -27,13 +27,8 @@ type read struct {
 }
 
 type history struct {
+	feedPager
 	rows        []read // Newest first in server order, including hidden entries.
-	more        bool
-	next        string // Cursor for the next page.
-	loading     bool
-	err         catalogError
-	errNext     bool
-	gen         int
 	query       string
 	list        legacyListState
 	lines       []feedLine
@@ -44,7 +39,6 @@ type history struct {
 	opening     int
 	hiding      bool
 	pendingUndo []int
-	stale       bool
 
 	rev   int
 	built historyBuild
@@ -92,31 +86,17 @@ func (a *app) openHistory() *history {
 
 // loadHistory starts from the beginning when next is false, or continues from the saved cursor.
 func (a *app) loadHistory(h *history, next bool) {
-	if !next {
-		h.gen++
-		h.stale = false
+	req, ok := h.begin(next)
+	if !ok {
+		return
 	}
-	gen := h.gen
-	h.loading = true
 	s, ctx := a.conn, a.sessionCtx
-	cursor := ""
-	if next {
-		cursor = h.next
-	}
 	a.later(func() func() {
-		page, err := s.History(ctx, backend.ReadsQuery{Cursor: cursor, Limit: historyPage})
+		page, err := s.History(ctx, backend.ReadsQuery{Cursor: req.cursor, Limit: historyPage})
 		return func() {
-			if gen != h.gen {
+			if !h.finish(req, page.Next, err) {
 				return
 			}
-			h.loading = false
-			if err != nil {
-				h.err = detailOf(err)
-				h.errNext = next
-				return
-			}
-			h.err = nil
-			h.errNext = false
 			rows := make([]read, 0, len(page.Items))
 			for _, n := range page.Items {
 				x := read{
@@ -131,8 +111,6 @@ func (a *app) loadHistory(h *history, next bool) {
 			} else {
 				h.rows = rows
 			}
-			h.next = page.Next
-			h.more = page.Next != ""
 			h.rev++
 			if !next {
 				a.saveHistorySnap(h)
@@ -328,7 +306,7 @@ func (a *app) historyView() {
 		if h.marks.on {
 			return a.morePageBookmarks(h)
 		}
-		if !h.more || h.loading || (h.err != nil && (len(h.rows) == 0 || h.errNext)) {
+		if !h.autoAppend(len(h.rows)) {
 			return 0
 		}
 		return 1 + len(h.lines) + 1

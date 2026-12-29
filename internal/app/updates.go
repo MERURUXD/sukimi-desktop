@@ -38,24 +38,19 @@ type update struct {
 }
 
 type updates struct {
-	rows      []update // Server order, excluding chapters fetched with the initial library addition.
-	raw       int      // Raw rows returned so far, including filtered ones; a reload requests at least this many.
-	next      string   // Cursor for the next page.
-	total     int
-	more      bool
-	loading   bool
-	stale     bool
-	err       catalogError
-	errNext   bool
-	gen       int
-	lastCheck int64 // Unix seconds; zero means unknown.
-	checkGen  int   // Only the last dispatched "last checked" request may update the timestamp.
-	feedCheck int64 // Check time read before requesting the applied list, so the list includes that check; catchUp compares against it.
-	opening   int
-	list      legacyListState
-	lines     []feedLine
-	place     feedPlace
-	bar       pageBar
+	feedPager
+	snapshotMore bool     // Partial unread count until a live response arrives.
+	rows         []update // Server order, excluding chapters fetched with the initial library addition.
+	raw          int      // Raw rows returned so far, including filtered ones; a reload requests at least this many.
+	total        int
+	lastCheck    int64 // Unix seconds; zero means unknown.
+	checkGen     int   // Only the last dispatched "last checked" request may update the timestamp.
+	feedCheck    int64 // Check time read before requesting the applied list, so the list includes that check; catchUp compares against it.
+	opening      int
+	list         legacyListState
+	lines        []feedLine
+	place        feedPlace
+	bar          pageBar
 
 	// Use date#work ID so a newly fetched first chapter does not reset the expanded state.
 	open   map[string]*feedSheet
@@ -288,17 +283,11 @@ func (a *app) loadCheckedUpdates(u *updates, limit int) {
 }
 
 func (a *app) fetchUpdates(u *updates, next bool, limit int, withCheck bool) {
-	if !next {
-		u.gen++
-		u.stale = false
+	req, ok := u.begin(next)
+	if !ok {
+		return
 	}
-	gen := u.gen
-	u.loading = true
 	s, ctx := a.conn, a.sessionCtx
-	cursor := ""
-	if next {
-		cursor = u.next
-	}
 	if withCheck {
 		u.checkGen++
 	}
@@ -312,22 +301,14 @@ func (a *app) fetchUpdates(u *updates, next bool, limit int, withCheck bool) {
 			at, checkErr = s.LastUpdate(ctx)
 			checked = checkErr == nil
 		}
-		page, err := s.Updates(ctx, backend.UpdatesQuery{Cursor: cursor, Limit: limit})
+		page, err := s.Updates(ctx, backend.UpdatesQuery{Cursor: req.cursor, Limit: limit})
 		return func() {
 			if checked && checkGen == u.checkGen {
 				u.lastCheck = at
 			}
-			if gen != u.gen {
+			if !u.finish(req, page.Next, err) {
 				return
 			}
-			u.loading = false
-			if err != nil {
-				u.err = detailOf(err)
-				u.errNext = next
-				return
-			}
-			u.err = nil
-			u.errNext = false
 			if checked {
 				u.feedCheck = at
 			}
@@ -351,7 +332,7 @@ func (a *app) fetchUpdates(u *updates, next bool, limit int, withCheck bool) {
 				a.noticeFeed(rows, newest)
 			}
 			u.raw += len(page.Items)
-			u.total, u.next, u.more = page.Total, page.Next, page.Next != ""
+			u.total, u.snapshotMore = page.Total, false
 			u.rev++
 			if !next {
 				a.saveUpdatesSnap(u)
@@ -806,11 +787,13 @@ func (u *updates) build(now time.Time, favs map[int]bool, works map[int]int) []u
 
 // With no rows, reserve a top row for the empty state or error. With rows present, show the error at the bottom instead.
 func (u *updates) lead() int {
-	if len(u.rows) == 0 && (u.err != nil || !u.loading && !u.more) {
+	if len(u.rows) == 0 && (u.err != nil || !u.loading && !u.hasMore()) {
 		return 2
 	}
 	return 1
 }
+
+func (u *updates) hasMore() bool { return u.snapshotMore || u.next != "" }
 
 // unread counts each chapter once, however many sources released it. Go through updatesUnread so that copies are current.
 func (u *updates) unread() (n int, more bool) {
@@ -819,7 +802,7 @@ func (u *updates) unread() (n int, more bool) {
 			n++
 		}
 	}
-	return n, u.more
+	return n, u.hasMore()
 }
 
 func (a *app) updatesUnread(u *updates) (n int, more bool) {
@@ -957,7 +940,7 @@ func (a *app) updatesView() {
 	}, maps.Equal)
 
 	u.list.loadNearEnd(6, func() int {
-		if !u.more || u.loading || (u.err != nil && (len(u.rows) == 0 || u.errNext)) {
+		if !u.autoAppend(len(u.rows)) {
 			return 0
 		}
 		return u.lead() + len(u.lines) + 1

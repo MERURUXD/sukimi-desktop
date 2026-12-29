@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -90,5 +91,47 @@ func TestFeedSnapsNeverReplaceFresh(t *testing.T) {
 	h.applySnap(historySnap{Rows: []readSnap{{ID: 2}, {ID: 3}}})
 	if len(h.rows) != 1 || h.rows[0].id != 1 {
 		t.Fatal("A snapshot replaced fresh History data")
+	}
+}
+
+// A snapshot can indicate a partial badge count, but never contains a live cursor.
+func TestFeedSnapCannotAppendFirstPage(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
+	u := &updates{}
+	hs := &history{}
+	u.applySnap(updatesSnap{Rows: []updateSnap{{ID: 42}}, More: true})
+	hs.applySnap(historySnap{Rows: []readSnap{{ID: 42}}, More: true})
+	if n, partial := u.unread(); n != 1 || !partial {
+		t.Fatalf("snapshot badge: %d, partial %v", n, partial)
+	}
+	now := testerNow(h.tt)
+	offline := errors.New("offline")
+	conn := &scriptedLoadConn{Conn: h.a.conn, updatesErr: offline, historyErr: offline,
+		updatesPage1: fakeUpdatesPage(now, 42, 1, "updates-2"), historyPage1: fakeHistoryPage(now, 42, 1, "history-2"),
+		updatesPage2: fakeUpdatesPage(now, 43, 1, ""), historyPage2: fakeHistoryPage(now, 43, 1, "")}
+	h.a.conn = conn
+	load := func(next bool) {
+		h.a.loadUpdates(u, next, updatesPage)
+		h.a.loadHistory(hs, next)
+		h.until("requests settled", func() bool { return !u.loading && !hs.loading })
+	}
+	load(false)
+	if u.err == nil || hs.err == nil {
+		t.Fatal("missing refresh error")
+	}
+	conn.mu.Lock()
+	conn.historyErr, conn.updatesErr = nil, nil
+	conn.mu.Unlock()
+	load(true)
+	if len(u.rows) != 1 || len(hs.rows) != 1 || u.err == nil || hs.err == nil {
+		t.Fatalf("pagination replaced refresh error or appended first page: updates %d, history %d", len(u.rows), len(hs.rows))
+	}
+	load(false)
+	load(true)
+	if _, more := u.unread(); len(u.rows) != 2 || len(hs.rows) != 2 || u.rows[1].id != 43 || hs.rows[1].id != 43 || more {
+		t.Fatal("retry did not restore live pagination")
 	}
 }
