@@ -682,7 +682,6 @@ func (a *app) bookmarkThumbOf(job bmThumbJob) (*ui.Bitmap, bool) {
 		// Never downgrade when scale shrinks, avoiding boundary-drag thrashing.
 		if e.bmp != nil && !e.loading && !e.failed && e.px > 0 && job.maxW > e.px && a.sessionCtx != nil {
 			e.loading = true
-			e.px = job.maxW
 			e.seq = enqueue()
 			a.pumpBookmarkThumbs()
 		}
@@ -831,6 +830,7 @@ func (a *app) pumpBookmarkThumbs() {
 					bmp, bmpBytes = cover.bmp, cover.size
 				}
 			}
+			canceled := reqCtx.Err() != nil
 			return func() {
 				if gen != a.gen || a.bmThumbs != c {
 					return
@@ -861,6 +861,8 @@ func (a *app) pumpBookmarkThumbs() {
 						}
 						delete(c.entries, job.key)
 						c.markFailed(job.key)
+					} else if !canceled && maxW > cur.px {
+						cur.px = maxW
 					}
 					a.trimBookmarkThumbs()
 					c.rev++
