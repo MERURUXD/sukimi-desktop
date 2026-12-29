@@ -177,6 +177,7 @@ func (fs *feedSheets) changed(s *feedSheet, cell ui.Element, rows float32) {
 
 // feedSheetBox makes the cell of a group: head is its card, and chapter makes the i-th row of the open sheet.
 func (a *app) feedSheetBox(fs *feedSheets, s *feedSheet, cell ui.Element, count int, head func(), chapter func(i int)) {
+	root := ui.Current().Root()
 	rowsH := sheetHeight(count)
 	s.rowsH = rowsH
 	room := func() float32 { return max(s.pose.Get()*rowsH, 0) }
@@ -186,11 +187,21 @@ func (a *app) feedSheetBox(fs *feedSheets, s *feedSheet, cell ui.Element, count 
 			style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0),
 			style.Y(func() float32 { return -sheetLift * clamp01(s.pose.Get()) }),
 		)
+		// Menus of its rows are overlays of the window, and the reader and details open over the page.
+		canDismiss := func() bool {
+			return s.open.Peek() && a.menu == nil && a.screen == screenMain && a.shownDetail() == nil
+		}
 		// It covers what is under it for the pointer too.
 		sheet.OnHover(func(bool) {})
 		sheet.OnPressOutside(func() {
-			// Menus of its rows are overlays of the window, and the reader and details open over the page.
-			if s.open.Peek() && a.menu == nil && a.screen == screenMain && a.shownDetail() == nil {
+			if canDismiss() {
+				s.open.Set(false)
+			}
+		})
+		// Shut without pulling focus back when keyboard focus moves to another control outside the sheet.
+		// Ignore focus clearing to nil (e.g. an inline mark/download button disabling or unmounting on click).
+		sheet.OnFocusLeave(func() {
+			if canDismiss() && root.Valid() && ui.Untrack(root.FocusWithin) {
 				s.open.Set(false)
 			}
 		})
