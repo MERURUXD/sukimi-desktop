@@ -131,7 +131,7 @@ func (a *app) connect() {
 			// Do not attach account data on the sign-in screen. useAccount runs
 			// after session restore or successful sign-in.
 			a.busy, a.info, a.conn, a.off, a.account = false, info, s, nil, backend.Account{}
-			if other || acct.Resolved() && acct != last {
+			if other || last.Resolved() && acct.Resolved() && acct != last {
 				// Clearing snapshots also resets widget state on the UI thread.
 				// Do it before the new session writes its snapshots and widgets.
 				a.dropSnaps()
@@ -432,8 +432,12 @@ func (a *app) signOut() {
 // Notification and away timestamps belong to one account, even when
 // the next user signs in at the same server address.
 func (a *app) rememberAccount(acct backend.Account) {
+	// Legacy Suwayomi configurations have a server and timestamps but no
+	// recorded user. Resolving that identity is not an account switch.
+	if !acct.Resolved() || a.cfg.lastAccount().Resolved() {
+		a.cfg.NoticeSince, a.cfg.LeftAt, a.cfg.LeftUser = 0, 0, 0
+	}
 	a.cfg.Account = &acct
-	a.cfg.NoticeSince, a.cfg.LeftAt, a.cfg.LeftUser = 0, 0, 0
 	a.saveConfig()
 }
 
