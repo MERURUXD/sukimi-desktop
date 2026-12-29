@@ -5757,6 +5757,8 @@
   "shelfOptionQuick": "在详情页显示快捷按钮",
   "shelfOptionHide": "从首页隐藏",
   "shelfOptionBlur": "模糊封面",
+  "shelfOptions": "提醒与显示",
+  "shelfOptionsNone": "未开启",
   "shelfOptionRemove": "读完后移出",
   "shelfRemindGroup": "提醒的书架",
   "shelfOptionRemind": "有新话时提醒",

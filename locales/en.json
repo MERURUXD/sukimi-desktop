@@ -4583,6 +4583,8 @@
   "shelfOptionQuick": "Show a button on the details page",
   "shelfOptionHide": "Hide from Home",
   "shelfOptionBlur": "Blur covers",
+  "shelfOptions": "Alerts and display",
+  "shelfOptionsNone": "None on",
   "shelfOptionRemove": "Remove when finished",
   "shelfRemindGroup": "Notifying shelves",
   "shelfOptionRemind": "Notify about new chapters",
