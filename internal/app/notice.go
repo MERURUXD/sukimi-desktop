@@ -253,6 +253,7 @@ func (a *app) noticeClicked(id string) {
 
 // After reconnecting, compare check timestamps to catch an update check that may have completed while push was disconnected.
 func (a *app) catchUp() {
+	before, round := a.job, a.updatePoll
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		j, err := s.UpdateStatus(ctx)
@@ -264,10 +265,12 @@ func (a *app) catchUp() {
 			return nil
 		}
 		return func() {
-			was := a.job != nil && a.job.running
-			a.jobChanged(jobOf(j))
+			was := before != nil && before.running
+			if a.job == before {
+				a.jobChanged(jobOf(j))
+			}
 			// Let running checks finish normally and do not repeat completion already handled by jobChanged.
-			if u := a.updates; u != nil && !was && !j.Running && at != u.feedCheck {
+			if u := a.updates; u != nil && !was && round == a.updatePoll && !a.job.running && at != u.feedCheck {
 				a.roundEnded()
 			}
 		}

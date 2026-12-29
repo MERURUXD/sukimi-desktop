@@ -1219,3 +1219,31 @@ func TestUpdateForecastInitialWorkLoadChecksLiveDetails(t *testing.T) {
 		t.Fatalf("detail = status:%v stale:%v history:%+v, want refetched chapter 2", d.status, d.stale, d.summary.History)
 	}
 }
+
+func TestCatchUpPreservesNewerUpdateProgress(t *testing.T) {
+	a, drain := newQueuedPinTestApp(t, &stubForecastConn{})
+	a.libraryWriting = true
+	a.job = &updateJob{running: true}
+	a.catchUp()
+	a.jobChanged(updateJob{running: true, done: 3})
+	drain(1)
+	if !a.job.running || a.job.done != 3 || a.libraryPending {
+		t.Fatalf("late reconnect ended active check: %+v", a.job)
+	}
+}
+
+func TestCheckUpdatesCoalescesAndRespectsCompletion(t *testing.T) {
+	c := &stubForecastConn{updateLibFn: func(context.Context) (backend.UpdateJob, error) {
+		return backend.UpdateJob{Running: true}, nil
+	}}
+	a, drain := newQueuedPinTestApp(t, c)
+	a.libraryWriting = true
+	a.checkUpdates()
+	a.checkUpdates()
+	a.jobChanged(updateJob{running: true})
+	a.jobChanged(updateJob{})
+	drain(int(a.inflight.Load()))
+	if c.updateLibCalls.Load() != 1 || a.job.running {
+		t.Fatalf("starts=%d, job after completion=%+v", c.updateLibCalls.Load(), a.job)
+	}
+}
