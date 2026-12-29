@@ -244,7 +244,12 @@ func TestBookmarkFromReaderKeepsOtherHalf(t *testing.T) {
 	b.until("reader", func() bool { return b.a.screen == screenReader && len(b.a.reader.pages) > 0 })
 	r := b.a.reader
 	b.until("joined pages", func() bool { return r.readyStitched(r.spread()) != nil })
-	toggle := func() { act(func() { b.a.togglePageBookmark(r.d, b.chs[0][4], 7) })() }
+	toggle := func() {
+		// The server can echo the removal before the second click. Wait
+		// for the same writable list the reader button requires.
+		b.until("writable page bookmarks", func() bool { return b.a.pageMarksWritable(r.d) })
+		act(func() { b.a.togglePageBookmark(r.d, b.chs[0][4], 7) })()
+	}
 	toggle()
 	b.until("removal", func() bool { return !b.a.bookmarkMediaHas(b.key(0, 4, 7)) })
 	toggle()
