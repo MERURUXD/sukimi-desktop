@@ -73,6 +73,8 @@ func scrollEdge(view ui.Element) ui.Element { return scrollEdgeAt(view, ui.NewSc
 // scrollEdgeAt is scrollEdge for a body that keeps its place in st.
 func scrollEdgeAt(view ui.Element, st *ui.ScrollState) ui.Element {
 	line := kitTokens().Border
+	// The position is known once a frame is shown, after the lines were painted: paint them again when it says otherwise.
+	ui.Watch(func() [2]bool { return [2]bool{st.Y() > 0.5, st.MaxY()-st.Y() > 0.5} }, func(_, _ [2]bool) { view.Repaint() })
 	return view.TrackScroll(st).DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if st.Y() > 0.5 {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, line, 0)
