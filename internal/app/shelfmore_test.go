@@ -849,8 +849,9 @@ func TestShelfFilterOrphanSourceUpdatesWhenAsyncLabelsLoad(t *testing.T) {
 // The bar names its actions whenever the names fit, not only when it is near its widest.
 func TestPickBarNamesActionsThatFit(t *testing.T) {
 	h := shelfHarness(t)
-	h.tt.Resize(1100, 720)
-	h.settle()
+	// Wide enough for all six names, yet short of the bar's full width.
+	h.tt.Resize(1280, 720)
+	h.until("marks", func() bool { return h.a.marksReady(marks.NSFW) })
 	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 2")
 	h.settle()
