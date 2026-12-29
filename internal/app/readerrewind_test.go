@@ -1323,3 +1323,185 @@ func TestLookBackStripMaxVisiblePageLands(t *testing.T) {
 		}
 	})
 }
+
+// In a multi-source work, rewinding from source A's chapter 3 page 2/3 to chapter 2,
+// switching to source B during the look-back, and reading forward into source B's
+// chapter 3 must end the look-back at or past the origin page without jumping back to
+// source A, and record source B's progress and completion through the completion screen.
+func TestLookBackCrossSourceSameRowEndsAtOriginPage(t *testing.T) {
+	u := routeHarness(t, bamboo("第1话", "第2话", "第3话"), paper("第 1 话", "第 2 话", "第 3 话"))
+	u.readAt(0, "第3话")
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("source A chapter 3 page 2", func() bool { return u.reading(0, "第3话", 2) })
+	u.until("pre-rewind progress flushed", u.flushed)
+
+	// Start look-back to source A's chapter 2.
+	aCh2 := step{u.a.detail.member(u.ids[0]), u.a.detail.member(u.ids[0]).chapters[1].id}
+	act(func() { u.a.startRewind(aCh2) })()
+	u.until("looking back at source A chapter 2", func() bool {
+		return u.reading(0, "第2话", 1) && u.a.reader.rewind != nil && u.a.reader.rewind.Origin.Page == 1
+	})
+
+	// Switch to source B's chapter 2 during the look-back.
+	act(func() { u.a.fixRoute(fixVersion) })()
+	u.until("version chooser open", func() bool { return u.a.reader.ask != nil && u.a.reader.ask.kind == askVersion })
+	act(func() { u.a.pickRoute(u.a.reader.ask, u.a.reader.ask.cands[0]) })()
+	u.until("switched to source B chapter 2", func() bool {
+		return u.reading(1, "第 2 话", 1) && u.a.reader.rewind != nil
+	})
+
+	// Read through source B chapter 2 into source B chapter 3 page 1/3 (before origin page 2/3).
+	u.readThrough()
+	u.until("entered source B chapter 3 page 1", func() bool { return u.reading(1, "第 3 话", 1) })
+	if u.a.reader.rewind == nil {
+		t.Fatal("cross-source look-back ended before reaching origin page in source B chapter 3")
+	}
+
+	// Turn to page 2/3 (reaches origin page): look-back must end on source B without jumping back to source A.
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("source B chapter 3 page 2 ends look-back", func() bool {
+		return u.reading(1, "第 3 话", 2) && u.a.reader.rewind == nil && u.a.reader.resume.kind == resumeNone
+	})
+
+	// Turn to page 3/3 and then into the completion screen: source B chapter 3 must be recorded as read.
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("source B chapter 3 page 3", func() bool { return u.reading(1, "第 3 话", 3) })
+	u.until("source B chapter 3 progress flushed", u.flushed)
+	read, lastPage, _ := u.state(1, "第 3 话")
+	if !read || lastPage != 2 {
+		t.Fatalf("source B chapter 3 state = (read=%v, lastPage=%d), want (true, 2)", read, lastPage)
+	}
+
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("completion screen opens with look-back cleared", func() bool {
+		return u.a.reader.end != nil && u.a.reader.rewind == nil && u.a.reader.resume.kind == resumeNone
+	})
+}
+
+// When source B's corresponding chapter has fewer pages than Origin.Page, reaching the
+// final page of source B's chapter must end the look-back instead of staying stuck.
+func TestLookBackCrossSourceShortVersionEndsAtEnd(t *testing.T) {
+	u := routeHarness(t, bamboo("第1话", "第2话", "第3话"), paper("第 1 话", "第 2 话", "第 3 话"))
+	u.readAt(0, "第3话")
+	u.until("source A chapter 3 page 1", func() bool { return u.reading(0, "第3话", 1) })
+
+	aCh2 := step{u.a.detail.member(u.ids[0]), u.a.detail.member(u.ids[0]).chapters[1].id}
+	act(func() {
+		u.a.startRewind(aCh2)
+	})()
+	u.until("looking back at source A chapter 2", func() bool {
+		return u.reading(0, "第2话", 1) && u.a.reader.rewind != nil
+	})
+	// Simulate a longer source A chapter whose saved origin page (4, i.e. 5/6) exceeds source B's 3-page chapter.
+	act(func() { u.a.reader.rewind.Origin.Page = 4 })()
+
+	bCh2 := step{u.a.detail.member(u.ids[1]), u.a.detail.member(u.ids[1]).chapters[1].id}
+	act(func() { u.a.pickChapter(bCh2) })()
+	u.until("switched to source B chapter 2", func() bool { return u.reading(1, "第 2 话", 1) && u.a.reader.rewind != nil })
+
+	u.readThrough()
+	u.until("entered source B chapter 3 page 1", func() bool { return u.reading(1, "第 3 话", 1) })
+	if u.a.reader.rewind == nil {
+		t.Fatal("look-back ended prematurely on page 1 of short source B chapter")
+	}
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("source B chapter 3 page 2", func() bool { return u.reading(1, "第 3 话", 2) })
+	if u.a.reader.rewind == nil {
+		t.Fatal("look-back ended prematurely on page 2 of short source B chapter")
+	}
+
+	// Page 3/3 is atEnd() for source B's 3-page chapter, so the look-back must end and record completion.
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("short source B chapter final page ends look-back", func() bool {
+		return u.reading(1, "第 3 话", 3) && u.a.reader.rewind == nil && u.a.reader.resume.kind == resumeNone
+	})
+	u.until("short source B chapter progress flushed", u.flushed)
+	read, lastPage, _ := u.state(1, "第 3 话")
+	if !read || lastPage != 2 {
+		t.Fatalf("short source B chapter 3 state = (read=%v, lastPage=%d), want (true, 2)", read, lastPage)
+	}
+}
+
+// Ambiguous conflict rows must not trigger sameRow mid-chapter, while advancing past
+// the final page into the completion screen still ends the look-back and marks the chapter read.
+func TestLookBackCrossSourceAmbiguousRowAndCompletionScreen(t *testing.T) {
+	u := routeHarness(t, bamboo("第1话", "第2话", "第3话"), paper("第1话", "第2话", "第3话上", "第3话下"))
+	// Start on source B's "第3话下" (higher sequence index in the same conflict group as source A's "第3话"),
+	// so ahead(origin, source A "第3话") is false.
+	u.readAt(1, "第3话下")
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("source B final part page 2", func() bool { return u.reading(1, "第3话下", 2) })
+
+	bCh2 := step{u.a.detail.member(u.ids[1]), u.a.detail.member(u.ids[1]).chapters[1].id}
+	act(func() { u.a.startRewind(bCh2) })()
+	u.until("looking back at source B chapter 2", func() bool {
+		return u.reading(1, "第2话", 1) && u.a.reader.rewind != nil
+	})
+
+	// Jump to source A's conflicting "第3话" (same conflict group, Match == workch.Ambiguous).
+	aCh3 := step{u.a.detail.member(u.ids[0]), u.a.detail.member(u.ids[0]).chapters[2].id}
+	act(func() { u.a.pickChapter(aCh3) })()
+	u.until("opened source A conflicting chapter 3 page 1", func() bool {
+		return u.reading(0, "第3话", 1) && u.a.reader.rewind != nil
+	})
+
+	// Mid-chapter at page 2/3 (same page index as origin): ambiguous row must NOT end look-back early.
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("source A conflicting chapter 3 page 2", func() bool { return u.reading(0, "第3话", 2) })
+	origin, ok := u.a.reader.rewindStep(u.a.reader.rewind.Origin)
+	if !ok || u.a.reader.sameRow(origin, aCh3) {
+		t.Fatalf("sameRow returned true for ambiguous conflict rows: ok=%v", ok)
+	}
+	if u.a.reader.rewind == nil {
+		t.Fatal("ambiguous conflict row should not trigger sameRow landing mid-chapter")
+	}
+
+	// Advancing to the final page and opening the completion screen must end look-back and mark read.
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("source A conflicting chapter 3 page 3", func() bool { return u.reading(0, "第3话", 3) })
+	act(func() { u.a.finish(aCh3) })()
+	u.until("completion screen clears ambiguous look-back", func() bool {
+		return u.a.reader.end != nil && u.a.reader.rewind == nil && u.a.reader.resume.kind == resumeNone
+	})
+	u.until("ambiguous chapter 3 progress flushed", u.flushed)
+	read, lastPage, _ := u.state(0, "第3话")
+	if !read || lastPage != 2 {
+		t.Fatalf("source A conflicting chapter 3 state = (read=%v, lastPage=%d), want (true, 2)", read, lastPage)
+	}
+}
+
+// Reopening on the final page of the final chapter with resumeBack and turning past the
+// last page into the completion screen must clear the look-back and mark the chapter read.
+func TestLookBackCompletionScreenClearsResumeBack(t *testing.T) {
+	u := routeHarness(t, bamboo("第1话", "第2话", "第3话"), paper("第 1 话", "第 2 话", "第 3 话"))
+	u.readAt(0, "第3话")
+	u.tt.Key(0, ui.KeyPageDown)
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("source A chapter 3 page 3", func() bool { return u.reading(0, "第3话", 3) })
+
+	aCh1 := step{u.a.detail.member(u.ids[0]), u.a.detail.member(u.ids[0]).chapters[0].id}
+	aCh3 := step{u.a.detail.member(u.ids[0]), u.a.detail.member(u.ids[0]).chapters[2].id}
+	act(func() {
+		r := u.a.reader
+		r.rewind = &rewind.Entry{
+			Origin: rewind.Spot{Manga: aCh3.d.m.id, Chapter: aCh3.id, Page: 2, Name: "第3话"},
+			At:     rewind.Spot{Manga: aCh1.d.m.id, Chapter: aCh1.id, Page: 0, Name: "第1话"},
+		}
+		u.a.note(resumeBack)
+		// Reset read state so we can verify completion screen writes it after clearing look-back.
+		i := aCh3.d.indexOf(aCh3.id)
+		aCh3.d.chapters[i].read = false
+		aCh3.d.chapters[i].lastPage = 1
+	})()
+
+	// Turn past the final page into the completion screen via normal input.
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("completion screen clears resumeBack", func() bool {
+		return u.a.reader.end != nil && u.a.reader.rewind == nil && u.a.reader.resume.kind == resumeNone
+	})
+	u.until("final chapter progress flushed", u.flushed)
+	read, lastPage, _ := u.state(0, "第3话")
+	if !read || lastPage != 2 {
+		t.Fatalf("final chapter state = (read=%v, lastPage=%d), want (true, 2)", read, lastPage)
+	}
+}
