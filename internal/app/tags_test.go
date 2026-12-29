@@ -563,3 +563,35 @@ func TestTagSheetLoadFailureRetryAndNoUser(t *testing.T) {
 		return h.a.marksReady(marks.Tags) && h.tt.HasText(zh.LibraryMyTags()) && h.tt.HasText("热血")
 	})
 }
+
+func TestFailedTagReadCannotUndoNewerRefresh(t *testing.T) {
+	for _, original := range []string{"", "old"} {
+		t.Run("previous="+original, func(t *testing.T) {
+			key := tagsKey(1)
+			seed := map[string]string{}
+			if original != "" {
+				seed[key] = `{"add":["old"]}`
+			}
+			h := tagsHarness(t, seed)
+			h.until("initial reads", func() bool { return h.a.inflight.Load() == 0 })
+			ready, release := gateDownloadResponse(t, h, "GlobalMetasByKeys")
+			h.fake.SetFailOperation("SetGlobalMeta", true)
+			h.a.saveTags(map[int]string{1: `{"add":["failed"]}`})
+			h.until("failed edit", func() bool { return !h.a.tagBusy })
+			waitGatedResponse(t, ready)
+			h.fake.SetFailOperation("SetGlobalMeta", false)
+			h.fake.SetGlobalMeta(key, `{"add":["remote"]}`)
+			h.a.loadMarks(marks.Tags)
+			h.until("newer full refresh", func() bool {
+				return !h.a.marks.loads[marks.Tags].busy && slices.Equal(h.a.tagEdit(1).Add, []string{"remote"})
+			})
+			close(release)
+			h.until("late reconciliation applied", func() bool { return h.a.inflight.Load() == 0 })
+			h.a.editTags(1, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "local") })
+			h.until("next edit saved", func() bool { return !h.a.tagBusy })
+			if got, _ := h.fake.GlobalMeta(key); got != `{"add":["remote","local"],"hide":[]}` {
+				t.Fatalf("next edit overwrote another device's tags: %s", got)
+			}
+		})
+	}
+}

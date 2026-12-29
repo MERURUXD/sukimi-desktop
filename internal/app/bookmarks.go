@@ -29,9 +29,12 @@ type bookmarkState struct {
 	revision uint64
 	chapters map[int]chapterBookmarkState
 	pages    map[int]pageBookmarkState // Keyed by chapter ID.
-	// pagesDistrusted records the last failed write or metadata notification per title.
+	// pagesDistrusted records the last failed write per title.
 	// A fetch that started before that revision may contain the pre-write list, so its page bookmarks cannot be trusted.
 	pagesDistrusted map[int]uint64
+	// Meta notifications carry no chapter IDs. Also fence reads for titles
+	// outside liveDetails, including transient gallery removal reads.
+	metaRevision uint64
 	// allPagesDistrusted applies the same fence to every title after a backup restore finishes.
 	allPagesDistrusted uint64
 	// restoreUnknown means the server may be running a restore the app cannot follow (see blockPageMarkEdits).
@@ -49,6 +52,10 @@ func (a *app) bookmarkSnapshot() uint64 {
 	return a.bookmarks.revision
 }
 
+func (b *bookmarkState) pagesInvalidatedSince(id int, since uint64) bool {
+	return max(b.pagesDistrusted[id], b.metaRevision, b.allPagesDistrusted) > since
+}
+
 func (a *app) restoreBookmarks(d *detail, since uint64) {
 	a.bookmarkSnapshot()
 	for i := range d.chapters {
@@ -60,7 +67,7 @@ func (a *app) restoreBookmarks(d *detail, since uint64) {
 			ch.pageMarks = slices.Clone(saved.pages)
 		}
 	}
-	if d.m != nil && max(a.bookmarks.pagesDistrusted[d.m.id], a.bookmarks.allPagesDistrusted) > since {
+	if d.m != nil && a.bookmarks.pagesInvalidatedSince(d.m.id, since) {
 		d.pageMarksStale = true
 	}
 }
@@ -340,19 +347,17 @@ func (a *app) restoreMark() uint64 {
 	return a.bookmarks.allPagesDistrusted
 }
 
-func (a *app) invalidateReaderPageMarks() {
+func (a *app) invalidatePageMarks() {
 	a.bookmarkSnapshot()
 	a.bookmarks.revision++
+	a.bookmarks.metaRevision = a.bookmarks.revision
 	for _, d := range a.liveDetails() {
-		if d.m != nil {
-			a.bookmarks.pagesDistrusted[d.m.id] = a.bookmarks.revision
-			d.pageMarksStale = true
-		}
+		d.pageMarksStale = true
 	}
 }
 
-func (a *app) readerMetaChanged() {
-	a.invalidateReaderPageMarks()
+func (a *app) pageMetaChanged() {
+	a.invalidatePageMarks()
 	if a.bookmarks.waitingForPageWrites || !a.bookmarks.pageWritesPending() {
 		return
 	}
@@ -361,14 +366,14 @@ func (a *app) readerMetaChanged() {
 	a.bookmarks.waitingForPageWrites = true
 	a.afterPageWrites(func() {
 		a.bookmarks.waitingForPageWrites = false
-		a.invalidateReaderPageMarks()
+		a.invalidatePageMarks()
 		if !a.changes.readerMeta {
-			a.refreshReaderPageMarks()
+			a.refreshStalePageMarks()
 		}
 	})
 }
 
-func (a *app) refreshReaderPageMarks() {
+func (a *app) refreshStalePageMarks() {
 	if a.conn == nil || a.bookmarks.waitingForPageWrites || a.restoreMayWrite() {
 		return
 	}

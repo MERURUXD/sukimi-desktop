@@ -29,11 +29,11 @@ func (a *app) changed(ch backend.Change) {
 	p.Library = p.Library || ch.Library
 	p.AllManga = p.AllManga || ch.AllManga
 	p.Meta = p.Meta || ch.Meta
-	if ch.Meta && a.screen == screenReader {
+	if ch.Meta {
 		// Chapter metadata is replaced as a whole. Block edits even during the
 		// coalescing window. Manga events alone include ordinary progress echoes.
 		p.readerMeta = true
-		a.readerMetaChanged()
+		a.pageMetaChanged()
 	}
 	p.Settings = p.Settings || ch.Settings
 	p.Trackers = p.Trackers || ch.Trackers
@@ -67,7 +67,7 @@ func (a *app) applyChanges() {
 	if a.screen == screenReader {
 		if a.changes.readerMeta {
 			a.changes.readerMeta = false
-			a.refreshReaderPageMarks()
+			a.refreshStalePageMarks()
 		}
 		// Read-ahead decisions follow the download scope, so refresh it now
 		// rather than with the backlog.

@@ -2040,3 +2040,51 @@ func TestBookmarkMediaRebuildMainStorePreservesPaired(t *testing.T) {
 		t.Fatalf("expected existing pairing for %+v to be preserved after main-only rebuild, got paired=%v", mainKey, g.paired)
 	}
 }
+
+func TestGalleryRemovalAcrossMetaChange(t *testing.T) {
+	for _, name := range []string{"retained detail", "opening reader", "pending removal"} {
+		t.Run(name, func(t *testing.T) {
+			c := newFakeBookmarkConn()
+			rig := newGalleryTestRig(t, c)
+			a := rig.a
+			a.changes.armed = true // Hold the coalesced reload until after the edit.
+			target := []bookmarkRemovalTarget{{MangaID: 10, ChapterID: 101, Pages: []int{2}}}
+			var result bookmarkRemovalResult
+			remove := func() {
+				a.removeBookmarkPages(target, func(r bookmarkRemovalResult) { result = r })
+			}
+			list := func(pages ...int) backend.MangaDetail {
+				return backend.MangaDetail{Chapters: []backend.Chapter{{ID: 101, PageBookmarks: pages}}}
+			}
+			c.detailFn = func(context.Context, int, bool) (backend.MangaDetail, error) {
+				return list(2), nil
+			}
+			// Deliver Meta before draining any queued detail response.
+			switch name {
+			case "retained detail":
+				a.detail = &detail{m: &manga{id: 10}}
+				a.detail.fill(list(2))
+			case "opening reader":
+				a.detailForReading(&manga{id: 10}, 101, "", func() { t.Fatal("open failed") }, func(d *detail) { a.detail = d })
+			case "pending removal":
+				remove()
+			}
+			a.changed(backend.Change{Meta: true})
+			rig.settle()
+			if name == "pending removal" {
+				if len(c.setMarksCalls) != 0 || len(result.Busy) != 1 || a.bookmarks.pageWritesPending() {
+					t.Fatalf("stale removal: result=%+v writes=%v", result, c.setMarksCalls)
+				}
+			}
+
+			c.detailFn = func(context.Context, int, bool) (backend.MangaDetail, error) {
+				return list(2, 5), nil
+			}
+			remove()
+			rig.settle()
+			if len(result.Succeeded) != 1 || len(c.setMarksCalls) != 1 || !slices.Equal(c.setMarksCalls[0].pages, []int{5}) {
+				t.Fatalf("remote bookmark not preserved: result=%+v writes=%v", result, c.setMarksCalls)
+			}
+		})
+	}
+}

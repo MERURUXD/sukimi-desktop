@@ -1326,7 +1326,7 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 				if !a.pageMarksWritable(transient) {
 					for _, ch := range fg.chapters {
 						a.releaseChapterPending(ch.chapterID)
-						res.Failed = append(res.Failed, bookmarkChapterRemovalResult{
+						res.Busy = append(res.Busy, bookmarkChapterRemovalResult{
 							MangaID:   fg.mangaID,
 							ChapterID: ch.chapterID,
 							Err:       errBookmarkChapterPending,
