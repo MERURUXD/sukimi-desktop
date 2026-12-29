@@ -352,113 +352,121 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 		return
 	}
 	p := m.preview
-	if p.to.ID != 0 {
-		busy := m.phase == migrationRunning
-		text := msg.MigrationUiMatched(p.chapters.Matched)
-		if p.chapters.Matched < len(p.from.Chapters) {
-			text += msg.MigrationUiUnmatchedHint()
-		}
-		ui.Text(text).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.Margin(10, 8, 0, 8))
-		o := &s.options
-		type item struct {
-			key   string
-			label string
-			on    *bool
-		}
-		var items []item
-		// For a backend that copies everything, replace those options with an explanatory note.
-		all := a.conn.MigratesAll()
-		serverMarks := p.serverMarks
-		if n := len(p.chapters.Read); n > 0 && !all {
-			items = append(items, item{"read", msg.MigrationUiReadCount(n), &o.read})
-		}
-		if n := len(p.chapters.Bookmarked); n > 0 && !all {
-			items = append(items, item{"bookmarks", msg.MigrationUiBookmarkCount(n), &o.bookmarks})
-		}
-		// Do not offer the shelved category as an option; migration preserves it, as in the web app.
-		if n := len(p.categories); n > 0 && !all {
-			items = append(items, item{"categories", msg.MigrationUiCategoryCount(n), &o.categories})
-		}
-		if p.tracks > 0 && !all {
-			items = append(items, item{"tracks", msg.MigrationUiTrackCount(p.tracks), &o.tracks})
-		}
-		if p.later && !serverMarks {
-			items = append(items, item{"later", msg.MigrationUiReadLater(), &o.later})
-		}
-		if p.favorite && !serverMarks {
-			items = append(items, item{"favorite", msg.MigrationUiFavorite(), &o.favorite})
-		}
-		group := func(title string, body func()) {
-			ui.Column().Style(style.Gap(8), style.Padding(16, 8, 0, 8)).Children(func() {
-				ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(panelMuted()))
-				body()
-			})
-		}
-		if len(items) > 0 || all {
-			group(msg.MigrationUiTransfer(), func() {
-				if all {
-					note := msg.MigrationUiServerTransfersCore()
-					if serverMarks {
-						note = msg.MigrationUiServerTransfersAll()
-					}
-					ui.Text(note).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
+	// The options scroll so the actions stay on the panel in a short window. The left margin
+	// leaves room for the lifted segment lens.
+	lane := max(float32(0), tabsLensRoom-rowPadX)
+	ui.ScrollView().Key("mig-body").Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12),
+		style.Margin(0, -12, 0, -lane), style.Padding(0, 12, 0, lane)).Children(func() {
+		ui.Column().Children(func() {
+			if p.to.ID != 0 {
+				busy := m.phase == migrationRunning
+				text := msg.MigrationUiMatched(p.chapters.Matched)
+				if p.chapters.Matched < len(p.from.Chapters) {
+					text += msg.MigrationUiUnmatchedHint()
 				}
-				if len(items) == 0 {
-					return
+				ui.Text(text).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.Margin(10, 8, 0, 8))
+				o := &s.options
+				type item struct {
+					key   string
+					label string
+					on    *bool
 				}
-				ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
-					for _, it := range items {
-						it := it
-						ui.DynamicOn(live(func() bool { return *it.on }), func(on bool) {
-							filterChip(it.label, chipIs(on), chipOpts{}).Key(it.key).Disabled(busy).OnClick(act(func() {
-								if !busy {
-									*it.on = !*it.on
-								}
-							}))
+				var items []item
+				// For a backend that copies everything, replace those options with an explanatory note.
+				all := a.conn.MigratesAll()
+				serverMarks := p.serverMarks
+				if n := len(p.chapters.Read); n > 0 && !all {
+					items = append(items, item{"read", msg.MigrationUiReadCount(n), &o.read})
+				}
+				if n := len(p.chapters.Bookmarked); n > 0 && !all {
+					items = append(items, item{"bookmarks", msg.MigrationUiBookmarkCount(n), &o.bookmarks})
+				}
+				// Do not offer the shelved category as an option; migration preserves it, as in the web app.
+				if n := len(p.categories); n > 0 && !all {
+					items = append(items, item{"categories", msg.MigrationUiCategoryCount(n), &o.categories})
+				}
+				if p.tracks > 0 && !all {
+					items = append(items, item{"tracks", msg.MigrationUiTrackCount(p.tracks), &o.tracks})
+				}
+				if p.later && !serverMarks {
+					items = append(items, item{"later", msg.MigrationUiReadLater(), &o.later})
+				}
+				if p.favorite && !serverMarks {
+					items = append(items, item{"favorite", msg.MigrationUiFavorite(), &o.favorite})
+				}
+				group := func(title string, body func()) {
+					ui.Column().Style(style.Gap(8), style.Padding(16, 8, 0, 8)).Children(func() {
+						ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(panelMuted()))
+						body()
+					})
+				}
+				if len(items) > 0 || all {
+					group(msg.MigrationUiTransfer(), func() {
+						if all {
+							note := msg.MigrationUiServerTransfersCore()
+							if serverMarks {
+								note = msg.MigrationUiServerTransfersAll()
+							}
+							ui.Text(note).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
+						}
+						if len(items) == 0 {
+							return
+						}
+						ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
+							for _, it := range items {
+								it := it
+								ui.DynamicOn(live(func() bool { return *it.on }), func(on bool) {
+									filterChip(it.label, chipIs(on), chipOpts{}).Key(it.key).Disabled(busy).OnClick(act(func() {
+										if !busy {
+											*it.on = !*it.on
+										}
+									}))
+								})
+							}
 						})
-					}
-				})
-			})
-		}
-		group(msg.MigrationUiOriginal(), func() {
-			keep := 0
-			if o.keepOld {
-				keep = 1
-			}
-			capsuleTabsWith(&keep, capsuleTabsOpts{Size: sizeSM}, msg.MigrationUiRemove(), msg.MigrationUiKeepBoth()).
-				Label(msg.MigrationUiOriginal()).Style(style.AlignSelf(style.Start)).Disabled(live(func() bool { return busy }))
-			ui.Watch(live(func() int { return keep }), func(idx, _ int) {
-				if busy {
-					return
+					})
 				}
-				want := idx == 1
-				if o.keepOld != want {
-					o.keepOld = want
+				group(msg.MigrationUiOriginal(), func() {
+					keep := 0
 					if o.keepOld {
-						o.deleteDownloads = false
+						keep = 1
 					}
-					touch()
-				}
-			})
-			ui.Show(live(func() bool {
-				return len(p.downloaded) > 0 && !o.keepOld && !all
-			}), func() {
-				label := msg.MigrationUiDeleteDownloads(len(p.downloaded))
-				// Align the checkbox with the group heading; the hover background extends farther left.
-				checkRow("mig-dl", label, "",
-					live(func() bool { return o.deleteDownloads }),
-					live(func() bool { return busy }),
-					act(func() {
+					capsuleTabsWith(&keep, capsuleTabsOpts{Size: sizeSM}, msg.MigrationUiRemove(), msg.MigrationUiKeepBoth()).
+						Label(msg.MigrationUiOriginal()).Style(style.AlignSelf(style.Start)).Disabled(live(func() bool { return busy }))
+					ui.Watch(live(func() int { return keep }), func(idx, _ int) {
 						if busy {
 							return
 						}
-						o.deleteDownloads = !o.deleteDownloads
-					}),
-					nil,
-				).Style(style.Margin(0, -rowPadX))
-			})
+						want := idx == 1
+						if o.keepOld != want {
+							o.keepOld = want
+							if o.keepOld {
+								o.deleteDownloads = false
+							}
+							touch()
+						}
+					})
+					ui.Show(live(func() bool {
+						return len(p.downloaded) > 0 && !o.keepOld && !all
+					}), func() {
+						label := msg.MigrationUiDeleteDownloads(len(p.downloaded))
+						// Align the checkbox with the group heading; the hover background extends farther left.
+						checkRow("mig-dl", label, "",
+							live(func() bool { return o.deleteDownloads }),
+							live(func() bool { return busy }),
+							act(func() {
+								if busy {
+									return
+								}
+								o.deleteDownloads = !o.deleteDownloads
+							}),
+							nil,
+						).Style(style.Margin(0, -rowPadX))
+					})
+				})
+			}
 		})
-	}
+	})
 	a.migrationFooter(s, m)
 }
 
