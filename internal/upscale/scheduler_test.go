@@ -239,3 +239,48 @@ func BenchmarkSchedulerPipeline(b *testing.B) {
 		s.Close()
 	}
 }
+
+func TestSchedulerCoalescesPendingDelivery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := &instantRunner{}
+		s := NewScheduler(r)
+		hold := make(chan struct{})
+		var old, latest []string
+		first := pageJob("first", 0, &old)
+		first.OnDone = func(image.Image, error) { <-hold }
+		s.Submit(first)
+		s.Submit(pageJob("second", 1, &old))
+		synctest.Wait()
+		s.Submit(pageJob("second", 0, &latest))
+		synctest.Wait()
+		close(hold)
+		s.Close()
+		if !slices.Equal(r.started, []string{"first", "second"}) || len(old) != 0 || !slices.Equal(latest, []string{"second"}) {
+			t.Fatalf("started %v, old %v, latest %v", r.started, old, latest)
+		}
+	})
+}
+
+func TestSchedulerResetBeforeDelivery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := NewScheduler(&instantRunner{})
+		hold := make(chan struct{})
+		var done []string
+		first := pageJob("first", 0, &done)
+		first.OnDone = func(image.Image, error) { <-hold }
+		s.Submit(first)
+		s.Submit(pageJob("second", 1, &done))
+		synctest.Wait()
+		s.Reset(2)
+		next := pageJob("second", 0, &done)
+		next.Generation = 2
+		next.Data = []byte("new")
+		s.Submit(next)
+		synctest.Wait()
+		close(hold)
+		s.Close()
+		if !slices.Equal(done, []string{"new"}) {
+			t.Fatalf("delivered %v", done)
+		}
+	})
+}

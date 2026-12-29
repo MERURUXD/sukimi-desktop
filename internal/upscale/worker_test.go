@@ -519,3 +519,84 @@ func TestONNXRunnerRemembersSessionOpenFailure(t *testing.T) {
 		t.Fatalf("after restarting the worker, retry opening once: opens=%d spawns=%d", got, sp)
 	}
 }
+
+// Leave the request pipe unread at each frame boundary. Kill must unblock both directions.
+type stalledWorker struct {
+	*pipeWorkerTransport
+	killed   chan struct{}
+	killOnce sync.Once
+}
+
+func (w *stalledWorker) Kill() {
+	w.killOnce.Do(func() { w.pipeWorkerTransport.Kill(); close(w.killed) })
+}
+
+func TestWorkerBlockedWrites(t *testing.T) {
+	for _, op := range []string{"infer", "cancel", "shutdown"} {
+		t.Run(op, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				requests, input := io.Pipe()
+				output, responses := io.Pipe()
+				tr := &stalledWorker{pipeWorkerTransport: &pipeWorkerTransport{pw: input, pr: output, done: make(chan error, 1)}, killed: make(chan struct{})}
+				go func() {
+					defer responses.Close()
+					defer requests.Close()
+					if op == "cancel" {
+						var hdr workerReqHeader
+						if _, err := readFrame(requests, &hdr); err != nil {
+							t.Error(err)
+						}
+					}
+					<-tr.killed
+					tr.done <- nil
+				}()
+				r := &ONNXRunner{worker: tr, cancelGrace: time.Second}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				done := make(chan error, 1)
+				go func() {
+					if op == "shutdown" {
+						r.Close()
+						done <- nil
+						return
+					}
+					_, err := r.inferOne(ctx, "", "", tileParams{}, []byte("page"))
+					done <- err
+				}()
+				synctest.Wait()
+				cancel()
+				time.Sleep(3 * time.Second)
+				synctest.Wait()
+				select {
+				case err := <-done:
+					if op != "shutdown" && !errors.Is(err, context.Canceled) {
+						t.Fatalf("got %v", err)
+					}
+					if r.worker != nil {
+						t.Fatal("retained blocked worker")
+					}
+				default:
+					t.Error("worker still blocked after grace period")
+					tr.Kill()
+					<-done
+				}
+			})
+		})
+	}
+}
+
+func TestWorkerIgnoresSupersededIdleTimeout(t *testing.T) {
+	tr := newPipeWorkerTransport(nil)
+	r := &ONNXRunner{worker: tr, idleTimeout: time.Hour}
+	defer r.Close()
+	r.runMu.Lock()
+	defer r.runMu.Unlock()
+	r.armIdleTimer()
+	old := r.idleTimer
+	r.stopIdleTimer()
+	r.armIdleTimer()
+	r.expireIdleLocked(old)
+	if r.worker != tr || r.idleTimer == nil {
+		t.Fatal("stale timeout stopped a reused worker")
+	}
+}
