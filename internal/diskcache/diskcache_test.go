@@ -181,3 +181,22 @@ func TestClearDoesNotFollowLinkedDirectory(t *testing.T) {
 		t.Fatal("Clearing the cache followed a symlink and deleted a file outside the cache directory")
 	}
 }
+
+func TestDropRejectedMatchesEpochVersionAndBytes(t *testing.T) {
+	var guard Guard
+	disk := Open(t.TempDir(), Covers, backend.SuwayomiAt("https://a.test")).Guarded(&guard, nil)
+	data := []byte("invalid")
+	if err := disk.Put(p1, "2", data); err != nil {
+		t.Fatal(err)
+	}
+	guard.Epoch.Add(1)
+	if disk.DropRejected(0, p1, "2", data) || disk.DropRejected(1, p1, "1", data) || disk.DropRejected(1, p1, "2", []byte("different")) {
+		t.Fatal("deleted a replacement")
+	}
+	if !disk.DropRejected(1, p1, "2", data) {
+		t.Fatal("failed to remove rejected bytes")
+	}
+	if _, ok := disk.Get(p1, "2"); ok {
+		t.Fatal("rejected bytes remain cached")
+	}
+}

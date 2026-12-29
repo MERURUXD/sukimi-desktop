@@ -501,7 +501,7 @@ func readCover[T any](ctx context.Context, s backend.Conn, disk *diskcache.Cache
 			if v, err := use(data); err == nil {
 				return v, nil
 			}
-			disk.Drop(src.path)
+			src.disk = disk.DropRejected(epoch, src.path, src.stamp, data)
 		}
 	}
 	data, err := s.Fetch(ctx, src.path)
