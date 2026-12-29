@@ -239,7 +239,6 @@ type app struct {
 	// dial identifies servers and opens sessions, including embedded Shiki.
 	dial                      *connect.Dialer
 	syncBackend               backend.Sync // nil uses the server's implementation; tests can inject one.
-	licensesOpen              bool
 	settingsTab, settingsBack string
 	settingsPage              string // Key in settingsPages for the open subpage; empty shows the section itself.
 	settingsSeen              string

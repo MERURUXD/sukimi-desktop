@@ -669,13 +669,13 @@ func TestAboutCheckUpdateAndLicenses(t *testing.T) {
 		return h.tt.HasText(zh.SettingsAboutUpdateAvailable("0.2.0")) && hasLabel(h, zh.SettingsActionDownload())
 	})
 
-	h.click(zh.SettingsAboutLicensesTitle())
-	h.until("open-source licenses", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
 	if len(licenseParagraphs()) < 10 {
 		t.Fatal("License text was not split into paragraphs")
 	}
-	h.click(zh.SettingsAboutLicensesCloseAria())
-	h.until("closed state", func() bool { return !h.a.licensesOpen })
+	h.click(zh.SettingsAboutLicensesTitle())
+	h.until("open-source licenses", func() bool { return h.tt.HasText(licenseParagraphs()[0]) })
+	h.click(zh.SettingsBackTo(zh.SettingsTabAbout()))
+	h.until("the about tab again", func() bool { return h.a.settingsPage == "" && h.tt.HasText(zh.SettingsDataDirectory()) })
 }
 
 type fakeSyncBackend struct {
@@ -881,7 +881,7 @@ func TestSettingsRestVisual(t *testing.T) {
 			}
 		}
 		h.click(zh.SettingsAboutLicensesTitle())
-		h.until("license", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
+		h.until("license", func() bool { return h.a.settingsPage == pageLicenses })
 		saveShot(t, h, "settings-licenses-"+mode+".png")
 	}
 }

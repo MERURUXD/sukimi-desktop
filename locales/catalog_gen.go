@@ -18527,18 +18527,6 @@ func (msgs Messages) SettingsConfigSaveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsConfigSaveFailed", map[string]any{"detail": detail})
 }
 
-// SettingsAboutLicensesCloseAria says "关闭开源许可"
-// in the language the app shows.
-func SettingsAboutLicensesCloseAria() string {
-	return Catalog.Say("settingsAboutLicensesCloseAria", nil)
-}
-
-// SettingsAboutLicensesCloseAria says "关闭开源许可"
-// in the language of msgs.
-func (msgs Messages) SettingsAboutLicensesCloseAria() string {
-	return Catalog.Format(msgs.locale, "settingsAboutLicensesCloseAria", nil)
-}
-
 // SettingsAboutLicensesTitle says "开源许可"
 // in the language the app shows.
 func SettingsAboutLicensesTitle() string {
@@ -34223,6 +34211,30 @@ func (msgs Messages) LabIconNameCircleCheck() string {
 	return Catalog.Format(msgs.locale, "labIconNameCircleCheck", nil)
 }
 
+// LabIconNameCircleAlert says "警告"
+// in the language the app shows.
+func LabIconNameCircleAlert() string {
+	return Catalog.Say("labIconNameCircleAlert", nil)
+}
+
+// LabIconNameCircleAlert says "警告"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCircleAlert() string {
+	return Catalog.Format(msgs.locale, "labIconNameCircleAlert", nil)
+}
+
+// LabIconNameInfo says "信息"
+// in the language the app shows.
+func LabIconNameInfo() string {
+	return Catalog.Say("labIconNameInfo", nil)
+}
+
+// LabIconNameInfo says "信息"
+// in the language of msgs.
+func (msgs Messages) LabIconNameInfo() string {
+	return Catalog.Format(msgs.locale, "labIconNameInfo", nil)
+}
+
 // LabIconNameClockCheck says "准时"
 // in the language the app shows.
 func LabIconNameClockCheck() string {
@@ -37487,16 +37499,28 @@ func (msgs Messages) SettingsUpdateAutoCheckHint() string {
 	return Catalog.Format(msgs.locale, "settingsUpdateAutoCheckHint", nil)
 }
 
-// UpdateFound says "有新的 Dev 版本，可在设置 › 关于中获取"
+// UpdateFound says "有新的 Dev 版本"
 // in the language the app shows.
 func UpdateFound() string {
 	return Catalog.Say("updateFound", nil)
 }
 
-// UpdateFound says "有新的 Dev 版本，可在设置 › 关于中获取"
+// UpdateFound says "有新的 Dev 版本"
 // in the language of msgs.
 func (msgs Messages) UpdateFound() string {
 	return Catalog.Format(msgs.locale, "updateFound", nil)
+}
+
+// UpdateShow says "查看"
+// in the language the app shows.
+func UpdateShow() string {
+	return Catalog.Say("updateShow", nil)
+}
+
+// UpdateShow says "查看"
+// in the language of msgs.
+func (msgs Messages) UpdateShow() string {
+	return Catalog.Format(msgs.locale, "updateShow", nil)
 }
 
 // UpdateRolledBack says "{version} 未能正常启动，已恢复到之前的版本"

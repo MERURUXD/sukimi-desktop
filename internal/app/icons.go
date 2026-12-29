@@ -187,6 +187,8 @@ var (
 	iconCheck       = registerLineIcon("check", lineicon.VariantOutline)
 	iconCheckAll    = registerLineIcon("check-check", lineicon.VariantOutline)
 	iconCircleCheck = registerLineIcon("circle-check", lineicon.VariantOutline)
+	iconCircleAlert = registerLineIcon("circle-alert", lineicon.VariantOutline)
+	iconInfo        = registerLineIcon("info", lineicon.VariantOutline)
 	iconRefresh     = registerLineIcon("sync", lineicon.VariantOutline)
 	iconDownloaded  = iconDownloads
 	iconPull        = iconDownloads
@@ -266,7 +268,7 @@ var appIconGroups = []appIconGroup{
 	{
 		id: "actions",
 		icons: []string{
-			"plus", "check", "check-check", "circle-check", "sync", "upload",
+			"plus", "check", "check-check", "circle-check", "circle-alert", "info", "sync", "upload",
 			"copy", "maximize", "external-link", "globe", "link", "circle",
 			"more-horizontal", "eye", "eye-off", "pencil", "pencil-line",
 			"file-plus", "folders", "trash", "archive", "archive-restore",
