@@ -33,6 +33,7 @@ type Scheduler struct {
 	closed   bool
 	gen, seq uint64
 	queue    map[string]*queuedJob
+	pending  map[string]*queuedJob // Completed, waiting for callback dispatch.
 	active   *queuedJob
 	cancel   context.CancelFunc
 	wake     chan struct{}
@@ -41,7 +42,7 @@ type Scheduler struct {
 }
 
 func NewScheduler(runner Runner) *Scheduler {
-	s := &Scheduler{runner: runner, queue: make(map[string]*queuedJob), wake: make(chan struct{}, 1),
+	s := &Scheduler{runner: runner, queue: make(map[string]*queuedJob), pending: make(map[string]*queuedJob), wake: make(chan struct{}, 1),
 		deliver: make(chan func(), 1), done: make(chan struct{})}
 	delivered := make(chan struct{})
 	go func() {
@@ -67,6 +68,8 @@ func (s *Scheduler) Submit(j Job) {
 	q := s.queue[j.Key]
 	if s.active != nil && s.active.job.Key == j.Key {
 		q = s.active
+	} else if q == nil {
+		q = s.pending[j.Key]
 	}
 	if q != nil {
 		if j.Generation < q.job.Generation {
@@ -78,6 +81,7 @@ func (s *Scheduler) Submit(j Job) {
 			s.preemptLocked()
 			return
 		}
+		delete(s.pending, j.Key)
 		if q == s.active {
 			s.stopLocked()
 		}
@@ -138,9 +142,11 @@ func (s *Scheduler) Reset(gen uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.gen = max(s.gen, gen)
-	for k, q := range s.queue {
-		if q.job.Generation < s.gen {
-			delete(s.queue, k)
+	for _, jobs := range []map[string]*queuedJob{s.queue, s.pending} {
+		for k, q := range jobs {
+			if q.job.Generation < s.gen {
+				delete(jobs, k)
+			}
 		}
 	}
 	if s.active != nil && s.active.job.Generation < s.gen {
@@ -213,14 +219,29 @@ func (s *Scheduler) run(ctx context.Context, q *queuedJob) {
 		return
 	}
 	s.stopLocked()
-	fn := q.job.OnDone
-	s.mu.Unlock()
-	if fn == nil || errors.Is(err, context.Canceled) {
+	if q.job.OnDone == nil || errors.Is(err, context.Canceled) {
+		s.mu.Unlock()
 		return
 	}
+	key := q.job.Key
+	q.job.Data = nil
+	s.pending[key] = q
+	s.mu.Unlock()
 	out, ok := results[q.job.Key]
 	if err == nil && (!ok || out == nil) {
 		err = errors.New("upscale: missing page output")
 	}
-	s.deliver <- func() { fn(out, err) }
+	s.deliver <- func() {
+		s.mu.Lock()
+		if s.pending[key] != q {
+			s.mu.Unlock()
+			return
+		}
+		delete(s.pending, key)
+		fn := q.job.OnDone
+		s.mu.Unlock()
+		if fn != nil {
+			fn(out, err)
+		}
+	}
 }

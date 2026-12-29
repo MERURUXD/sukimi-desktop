@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -396,10 +395,10 @@ func (t *execWorkerTransport) Writer() io.Writer { return t.stdin }
 func (t *execWorkerTransport) Stderr() string    { return t.stderr.String() }
 
 func (t *execWorkerTransport) Kill() {
-	_ = t.stdin.Close()
 	if t.cmd.Process != nil {
 		_ = t.cmd.Process.Kill()
 	}
+	_ = t.stdin.Close()
 }
 
 func (t *execWorkerTransport) Wait() error {
@@ -419,14 +418,12 @@ type ONNXRunner struct {
 	cancelGrace time.Duration
 	spawn       func() (workerTransport, error)
 
-	runMu   sync.Mutex
-	writeMu sync.Mutex
-
-	mu        sync.Mutex
+	// runMu owns the worker from acquisition through the last I/O callback.
+	runMu     sync.Mutex
 	closed    bool
 	worker    workerTransport
 	idleTimer *time.Timer
-	reqSeq    atomic.Uint64
+	reqSeq    uint64
 }
 
 // NewONNXRunner configures a runner that starts a worker from the current executable on demand.
@@ -500,8 +497,6 @@ func (r *ONNXRunner) RunBatch(ctx context.Context, model ModelID, items []BatchI
 }
 
 func (r *ONNXRunner) ensureWorker() (workerTransport, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.closed {
 		return nil, context.Canceled
 	}
@@ -516,28 +511,54 @@ func (r *ONNXRunner) ensureWorker() (workerTransport, error) {
 	return tr, nil
 }
 
-func (r *ONNXRunner) dropWorker(tr workerTransport, kill bool) {
-	r.mu.Lock()
-	if r.worker == tr {
-		r.worker = nil
-	}
-	r.mu.Unlock()
-	if tr == nil {
-		return
-	}
-	if kill {
-		tr.Kill()
-	}
+func (r *ONNXRunner) dropWorker() {
+	tr := r.worker
+	r.worker = nil
+	tr.Kill()
 	_ = tr.Wait()
 }
 
-func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, tp tileParams, data []byte) (image.Image, error) {
-	tr, err := r.ensureWorker()
-	if err != nil {
-		return nil, err
+// Bound the whole cancellation path, including a blocked infer or cancel write.
+// Join the watchdog before reusing the transport for a different request.
+func (r *ONNXRunner) exchange(ctx context.Context, tr workerTransport, hdr workerReqHeader, data []byte, resp *workerRespHeader) (payload []byte, sent bool, err error) {
+	written, done := make(chan struct{}), make(chan struct{})
+	joined := make(chan bool, 1)
+	stop := context.AfterFunc(ctx, func() {
+		grace := r.cancelGrace
+		if grace <= 0 {
+			grace = defaultWorkerCancelGrace
+		}
+		killed := make(chan struct{})
+		timer := time.AfterFunc(grace, func() { tr.Kill(); close(killed) })
+		select {
+		case <-written:
+			_ = writeFrame(tr.Writer(), workerReqHeader{Op: "cancel", ID: hdr.ID}, nil)
+			<-done
+		case <-done:
+		}
+		forced := !timer.Stop()
+		if forced {
+			<-killed
+		}
+		joined <- forced
+	})
+	defer func() {
+		close(done)
+		if !stop() && <-joined {
+			err = ctx.Err()
+		}
+	}()
+	if err := writeFrame(tr.Writer(), hdr, data); err != nil {
+		return nil, false, err
 	}
+	close(written)
+	payload, err = readFrame(tr.Reader(), resp)
+	return payload, true, err
+}
 
-	reqID := r.reqSeq.Add(1)
+func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, tp tileParams, data []byte) (image.Image, error) {
+	r.reqSeq++
+	reqID := r.reqSeq
 	hdr := workerReqHeader{
 		Op:           "infer",
 		ID:           reqID,
@@ -552,71 +573,40 @@ func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, 
 		RawPixels:    true,
 	}
 
-	r.writeMu.Lock()
-	werr := writeFrame(tr.Writer(), hdr, data)
-	r.writeMu.Unlock()
-	if werr != nil {
-		r.dropWorker(tr, true)
-		// The worker may have just exited after idling; try starting it once more.
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
+	var resp workerRespHeader
+	var payload []byte
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		tr, err = r.ensureWorker()
+		tr, err := r.ensureWorker()
 		if err != nil {
 			return nil, err
 		}
-		r.writeMu.Lock()
-		werr = writeFrame(tr.Writer(), hdr, data)
-		r.writeMu.Unlock()
-		if werr != nil {
-			r.dropWorker(tr, true)
-			return nil, fmt.Errorf("upscale: send to onnx worker: %w", werr)
+		var sent bool
+		payload, sent, err = r.exchange(ctx, tr, hdr, data, &resp)
+		if err == nil {
+			break
 		}
-	}
-
-	done := make(chan struct{})
-	cancelDone := make(chan struct{})
-	go func() {
-		defer close(cancelDone)
-		select {
-		case <-done:
-			return
-		case <-ctx.Done():
-			r.writeMu.Lock()
-			_ = writeFrame(tr.Writer(), workerReqHeader{Op: "cancel", ID: reqID}, nil)
-			r.writeMu.Unlock()
-			grace := r.cancelGrace
-			if grace <= 0 {
-				grace = defaultWorkerCancelGrace
-			}
-			timer := time.NewTimer(grace)
-			defer timer.Stop()
-			select {
-			case <-done:
-			case <-timer.C:
-				tr.Kill()
-			}
-		}
-	}()
-
-	var resp workerRespHeader
-	payload, rerr := readFrame(tr.Reader(), &resp)
-	close(done)
-	<-cancelDone
-
-	if rerr != nil {
-		r.dropWorker(tr, true)
-		stderrMsg := summarizeWorkerStderr(tr.Stderr())
+		r.dropWorker()
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if stderrMsg != "" {
-			return nil, fmt.Errorf("upscale: onnx worker exited: %w (%s)", rerr, stderrMsg)
+		if !sent {
+			// Retry only a failed send, never a lost response.
+			if attempt == 0 {
+				continue
+			}
+			return nil, fmt.Errorf("upscale: send to onnx worker: %w", err)
 		}
-		return nil, fmt.Errorf("upscale: onnx worker exited: %w", rerr)
+		stderrMsg := summarizeWorkerStderr(tr.Stderr())
+		if stderrMsg != "" {
+			return nil, fmt.Errorf("upscale: onnx worker exited: %w (%s)", err, stderrMsg)
+		}
+		return nil, fmt.Errorf("upscale: onnx worker exited: %w", err)
 	}
 	if resp.ID != reqID {
-		r.dropWorker(tr, true)
+		r.dropWorker()
 		return nil, fmt.Errorf("upscale: onnx worker protocol mismatch (got %d, want %d)", resp.ID, reqID)
 	}
 	if resp.Canceled {
@@ -632,53 +622,38 @@ func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, 
 }
 
 func (r *ONNXRunner) stopIdleTimer() {
-	r.mu.Lock()
 	if r.idleTimer != nil {
 		r.idleTimer.Stop()
 		r.idleTimer = nil
 	}
-	r.mu.Unlock()
 }
 
 func (r *ONNXRunner) armIdleTimer() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.closed || r.worker == nil || r.idleTimeout <= 0 {
 		return
 	}
-	if r.idleTimer != nil {
-		r.idleTimer.Stop()
-	}
-	r.idleTimer = time.AfterFunc(r.idleTimeout, func() {
-		r.stopWorker(false)
-	})
+	var timer *time.Timer
+	timer = time.AfterFunc(r.idleTimeout, func() { r.runMu.Lock(); defer r.runMu.Unlock(); r.expireIdleLocked(timer) })
+	r.idleTimer = timer
 }
 
-func (r *ONNXRunner) stopWorker(closing bool) {
-	r.runMu.Lock()
-	defer r.runMu.Unlock()
+func (r *ONNXRunner) expireIdleLocked(timer *time.Timer) {
+	// Stop cannot retract a callback already waiting for runMu.
+	if r.idleTimer == timer {
+		r.stopWorkerLocked()
+	}
+}
 
-	r.mu.Lock()
-	if closing {
-		r.closed = true
-	}
-	if r.idleTimer != nil {
-		r.idleTimer.Stop()
-		r.idleTimer = nil
-	}
+func (r *ONNXRunner) stopWorkerLocked() {
+	r.stopIdleTimer()
 	tr := r.worker
 	r.worker = nil
-	r.mu.Unlock()
-
 	if tr == nil {
 		return
 	}
-	r.writeMu.Lock()
-	_ = writeFrame(tr.Writer(), workerReqHeader{Op: "shutdown"}, nil)
-	r.writeMu.Unlock()
-
 	done := make(chan struct{})
 	go func() {
+		_ = writeFrame(tr.Writer(), workerReqHeader{Op: "shutdown"}, nil)
 		_ = tr.Wait()
 		close(done)
 	}()
@@ -693,11 +668,16 @@ func (r *ONNXRunner) stopWorker(closing bool) {
 // StopEngine stops the worker before an ONNX component is removed or reinstalled, releasing Windows file handles.
 func (r *ONNXRunner) StopEngine(id EngineID) {
 	if id == EngineDirectML || id == EngineSpan || id == EngineWaifu || id == EngineAnimeSharpV4 || id == EngineCoreML || id == EngineCoreMLWaifu {
-		r.stopWorker(false)
+		r.runMu.Lock()
+		defer r.runMu.Unlock()
+		r.stopWorkerLocked()
 	}
 }
 
 // Close permanently shuts down the runner and reaps its worker.
 func (r *ONNXRunner) Close() {
-	r.stopWorker(true)
+	r.runMu.Lock()
+	defer r.runMu.Unlock()
+	r.closed = true
+	r.stopWorkerLocked()
 }
