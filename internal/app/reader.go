@@ -671,6 +671,17 @@ const (
 	joinReplace         // Replace the page list and start at a saved in-progress page when available, or the first page.
 )
 
+func (r *reader) discardJump(s step) {
+	if r.rewindPending != nil && r.rewindPending.At.Chapter == s.id {
+		r.rewindPending = nil
+	}
+	for _, spot := range []**rewind.Spot{&r.landing, &r.continuing, &r.returning} {
+		if *spot != nil && (*spot).Chapter == s.id {
+			*spot = nil
+		}
+	}
+}
+
 func (a *app) fetchChapter(r *reader, s step, how int) {
 	markReplace := func() {
 		if how != joinReplace {
@@ -685,7 +696,16 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 		r.replaceReq[s] = r.replaceSeq
 	}
 	if old, ok := r.fetching[s]; ok {
-		r.fetching[s] = max(old, how)
+		// A superseded jump owns no priority over a new boundary turn or prefetch.
+		// Reuse its page list request without inheriting its route or landing.
+		if old == joinReplace && how != joinReplace && r.replaceReq[s] != r.replaceSeq {
+			r.discardJump(s)
+			delete(r.replaceReq, s)
+			delete(r.reroute, s)
+			r.fetching[s] = how
+		} else {
+			r.fetching[s] = max(old, how)
+		}
 		markReplace()
 		return
 	}
@@ -721,22 +741,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				}
 			case joinReplace:
 				if reqSeq != r.replaceSeq {
-					// A superseded jump must not leave its target's pending look-back or landing state for a later jump to consume.
-					if r.rewindPending != nil && r.rewindPending.At.Chapter == s.id {
-						r.rewindPending = nil
-						if r.continuing != nil && r.continuing.Chapter == s.id {
-							r.continuing = nil
-						}
-					}
-					if r.landing != nil && r.landing.Chapter == s.id {
-						r.landing = nil
-						if r.continuing != nil && r.continuing.Chapter == s.id {
-							r.continuing = nil
-						}
-					}
-					if r.returning != nil && r.returning.Chapter == s.id {
-						r.returning = nil
-					}
+					r.discardJump(s)
 					return
 				}
 			}
