@@ -333,20 +333,22 @@ func (a *app) readerCover(w, h float32) {
 			)
 		}
 		over := func() float32 {
-			_, _, _, k := pose()
-			if m.door.W == 0 { // It fades out instead.
+			rect, _, _, k := pose()
+			if m.door.W == 0 || m.door.Y >= topBlurH || rect.Y >= topBlurH {
 				return 1
 			}
 			return topPassOver(k)
 		}
-		a.passTop(over, func() { m.closingFrame(pose, tick) })
+		a.passTop(over, func(masked bool) { m.closingFrame(pose, tick, over, masked) })
 	})
 }
 
 // closingFrame draws the frame that shrinks back to the entry. tick changes with each step of pose.
-func (m *readerMotion) closingFrame(pose func() (ui.Rect, float32, float32, float32), tick ui.Reader[int]) {
+// When masked is true and over() < 1, the frame is flattened before passTop's top mask fades it, so
+// face (background + entry) and the translucent page composite as one picture instead of leaking through each other.
+func (m *readerMotion) closingFrame(pose func() (ui.Rect, float32, float32, float32), tick ui.Reader[int], over func() float32, masked bool) {
 	c := ui.Current()
-	ui.Box().Key("readerCover").Style(
+	frame := ui.Box().Key("readerCover").Style(
 		style.Position(style.Absolute), style.Overflow(style.Clip),
 		style.Dynamic(func() style.Attr {
 			rect, radius, _, k := pose()
@@ -356,7 +358,19 @@ func (m *readerMotion) closingFrame(pose func() (ui.Rect, float32, float32, floa
 			}
 			return style.Of(style.Left(rect.X), style.Top(rect.Y), style.Width(rect.W), style.Height(rect.H), style.Radius(radius), style.Opacity(alpha))
 		}),
-	).IgnoreInput(true).Children(func() {
+	).IgnoreInput(true)
+	if masked {
+		ui.Effect(func() {
+			// Always read pose() so this effect stays reactive even when over() short-circuits.
+			rect, _, _, _ := pose()
+			if over() >= 1 || rect.W <= 0 || rect.H <= 0 {
+				frame.Effect(nil)
+				return
+			}
+			frame.Effect(flatten{})
+		})
+	}
+	frame.Children(func() {
 		face := ui.Box().Key("face").Style(
 			style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
 		).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {

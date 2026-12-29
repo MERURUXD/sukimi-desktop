@@ -90,40 +90,52 @@ func topPassOver(p float32) float32 {
 
 // topPass is what mainView draws below the bars, in the strip that passTop leaves out above them.
 type topPass struct {
-	over func() float32
-	body func()
+	over   func() float32
+	body   func()
+	active bool // True while passTop is masking the upper strip (over() < 1 and height > topBlurH).
 }
 
 // flatten draws an element as one picture. A mask fades each thing drawn on its own, and would show a shadow through what casts it.
-type flatten struct{}
+type flatten struct{ margin ui.Point }
 
-func (flatten) EffectMargin() ui.Point { return ui.Point{} }
+func (f flatten) EffectMargin() ui.Point { return f.margin }
 
-func (flatten) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, _ ui.Point) {
-	p.ImageRegion(content, ui.Rect{}, box, ui.ImageOptions{})
+func (f flatten) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, pad ui.Point) {
+	s := p.Scale()
+	if s <= 0 {
+		s = 1
+	}
+	w, h := content.Size()
+	dst := ui.Rect{
+		X: box.X - pad.X/s,
+		Y: box.Y - pad.Y/s,
+		W: float32(w) / s,
+		H: float32(h) / s,
+	}
+	p.ImageRegion(content, ui.Rect{}, dst, ui.ImageOptions{})
 }
 
 // passTop draws body above the page. In the strip of the floating bar it shows only as much as over tells, and mainView
-// draws it below the bar too, until the view being built goes away.
-func (a *app) passTop(over func() float32, body func()) {
+// draws it below the bar too, until the view being built goes away. masked tells body whether it is building the upper
+// masked instance or the lower clipped instance in topPassView.
+func (a *app) passTop(over func() float32, body func(masked bool)) {
 	under := a.topPass // Kept for the cleanup, as mainView makes a new one when it is rebuilt.
 	if under == nil {  // There is no main view, and so no bar.
-		body()
+		body(false)
 		return
 	}
 	h := ui.Current().Size()
 	fill := style.Of(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(style.Fill), style.Height(style.Fill))
-	layer := ui.Box().IgnoreInput(true).AccessHidden(true).Style(fill)
-	var sheet ui.Element
-	layer.Children(func() { sheet = ui.Box().Style(fill).Children(body) })
+	layer := ui.Box().IgnoreInput(true).AccessHidden(true).Style(fill).Children(func() { body(true) })
+	p := &topPass{over: over, body: func() { body(false) }}
 	ui.Effect(func() {
 		shown, height := over(), h.Get().Height
 		if shown >= 1 || height <= topBlurH {
+			p.active = false
 			layer.Mask()
-			sheet.Effect(nil)
 			return
 		}
-		sheet.Effect(flatten{})
+		p.active = true
 		// The bar is all in the part above dragH.
 		layer.Mask(ui.Mask{Image: ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 			{Color: style.RGBA(0, 0, 0, shown), At: 0},
@@ -131,7 +143,6 @@ func (a *app) passTop(over func() float32, body func()) {
 			{Color: style.RGBA(0, 0, 0, 1), At: topBlurH / height},
 		}}})
 	})
-	p := &topPass{over, body}
 	a.topPass.Set(p)
 	ui.OnCleanup(func() {
 		if under.Peek() == p {
