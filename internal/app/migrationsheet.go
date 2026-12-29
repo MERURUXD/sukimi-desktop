@@ -248,10 +248,11 @@ func (a *app) migrationResults(s *migrationSheet) {
 func (a *app) migrationSourceRow(h *searchHit, note string, failed bool) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
+	msg := locales.In(c.Locale())
 	ui.Row().Key("src-"+h.src.id).Style(style.Height(60), style.Padding(0, rowPadX), style.Gap(12), style.Align(style.Center)).Children(func() {
 		ui.Box().Style(style.Width(36), style.Height(48), style.Radius(miniR), style.Background(fillColor(t)), style.NoShrink(true))
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-			ui.Text(h.src.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(h.src.displayName(msg)).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 			n := ui.Text(note).Style(style.FontSize(fontSmall), style.SingleLine(true))
 			if failed {
 				n.Style(style.TextColor(errText(t)))
@@ -260,7 +261,7 @@ func (a *app) migrationSourceRow(h *searchHit, note string, failed bool) {
 			}
 		})
 		if failed {
-			textButton(locales.In(c.Locale()).CommonRetry(), kitButtonOpts{}).OnClick(act(func() { a.retryMigrationSearch(h) }))
+			textButton(msg.CommonRetry(), kitButtonOpts{}).OnClick(act(func() { a.retryMigrationSearch(h) }))
 		} else {
 			spinner().Style(style.Width(14), style.Height(14), style.Opacity(0.6))
 		}
@@ -270,9 +271,10 @@ func (a *app) migrationSourceRow(h *searchHit, note string, failed bool) {
 func (a *app) migrationHitRow(s *migrationSheet, h *searchHit, m *manga) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	meta := joinNonEmpty(" · ", h.src.name, detailStatusLabel(locales.In(c.Locale()), m.status))
+	msg := locales.In(c.Locale())
+	meta := joinNonEmpty(" · ", h.src.displayName(msg), detailStatusLabel(msg, m.status))
 	hov := ui.NewSignal(false)
-	row := ui.ButtonBase().Key("hit-"+strconv.Itoa(m.id)).Label(locales.In(c.Locale()).MigrationUiPreviewResult(m.title, meta)).Style(
+	row := ui.ButtonBase().Key("hit-"+strconv.Itoa(m.id)).Label(msg.MigrationUiPreviewResult(m.title, meta)).Style(
 		style.Height(60), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {
 			if hov.Get() {

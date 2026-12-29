@@ -90,10 +90,10 @@ func (a *app) readerTop() (row, caps, back ui.Element) {
 			back = barIcon(m.ReaderBack(), iconBack, 22, false).Style(style.NoShrink(true)).Tooltip(m.ReaderBackShortcut()).OnClick(act(a.closeReader))
 			a.rewindButton(m)
 			noticeText := live(func() string {
-				if r.bookmarkError != "" {
-					return r.bookmarkError
+				if r.bookmarkError != nil {
+					return r.bookmarkError.text(m)
 				}
-				return r.notice
+				return r.notice.text(m)
 			})
 			ui.Show(func() bool { return noticeText() != "" }, func() {
 				ui.Row().Style(

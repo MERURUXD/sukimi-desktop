@@ -95,18 +95,18 @@ func (d *detail) chapterIDs(idx []int) []int {
 	return ids
 }
 
-func (a *app) bookmarkNotice(d *detail, msg string) {
+func (a *app) bookmarkNotice(d *detail, msg catalogError) {
 	sameManga := func(other *detail) bool {
 		return other != nil && (other == d || other.m != nil && d.m != nil && other.m.id == d.m.id)
 	}
 	// If the reader for this title is open, report the notice only there rather than leaving a duplicate below after it closes.
 	if r := a.reader; r != nil && sameManga(r.d) {
 		r.bookmarkError = msg
-		if msg != "" {
+		if msg != nil {
 			r.barSince = a.now // Show the bar for the error without pinning it; the next page turn clears the message.
 		}
-	} else {
-		a.fail(msg)
+	} else if msg != nil {
+		a.fail(msg.text(a.messages()))
 	}
 }
 
@@ -135,7 +135,7 @@ func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
 func (a *app) setChapterBookmarks(d *detail, locs []chapterLoc, bookmarked bool) {
 	for _, l := range locs {
 		if l.d.m != nil && a.migrationOwns(l.d.m.id) {
-			a.bookmarkNotice(d, a.messages().DetailBookmarkMigrationBusy())
+			a.bookmarkNotice(d, locales.Messages.DetailBookmarkMigrationBusy)
 			return
 		}
 	}
@@ -153,7 +153,7 @@ func (a *app) setChapterBookmarks(d *detail, locs []chapterLoc, bookmarked bool)
 		state.pending = true
 		a.bookmarks.chapters[id] = state
 	}
-	a.bookmarkNotice(d, "")
+	a.bookmarkNotice(d, nil)
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		err := s.SetBookmarks(ctx, ids, bookmarked)
@@ -172,7 +172,9 @@ func (a *app) setChapterBookmarks(d *detail, locs []chapterLoc, bookmarked bool)
 				a.bookmarks.chapters[id] = state
 			}
 			if err != nil {
-				a.bookmarkNotice(d, a.messages().DetailBookmarkChapterSaveFailed(strings.TrimSpace(errorDetail(a.messages(), err))))
+				a.bookmarkNotice(d, func(m locales.Messages) string {
+					return m.DetailBookmarkChapterSaveFailed(strings.TrimSpace(errorDetail(m, err)))
+				})
 				return
 			}
 			a.syncBookmarks(d, since)
@@ -187,7 +189,7 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 	}
 	// A page-bookmark write replaces the entire list. Editing a snapshot or fallback list could drop bookmarks added elsewhere.
 	if !a.pageMarksWritable(d) {
-		a.bookmarkNotice(d, a.untrustedPageMarks(a.messages(), d))
+		a.bookmarkNotice(d, a.untrustedPageMarksError(d))
 		// Do not refresh solely because a restore is running: that result may precede the restore's writes. Refresh live details when the restore finishes.
 		if !d.pageMarksTrusted() {
 			a.syncPageBookmarks(d)
@@ -210,7 +212,7 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 	}
 	state.pending = true
 	a.bookmarks.pages[id] = state
-	a.bookmarkNotice(d, "")
+	a.bookmarkNotice(d, nil)
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		err := s.SetPageBookmarks(ctx, id, pages)
@@ -226,7 +228,7 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 			defer a.pageWritesSettled()
 			if err != nil {
 				a.distrustPageMarks(d, errors.Is(err, backend.ErrAccountUnknown))
-				a.bookmarkNotice(d, pageBookmarkError(a.messages(), err))
+				a.bookmarkNotice(d, func(m locales.Messages) string { return pageBookmarkError(m, err) })
 				return
 			}
 			a.syncBookmarks(d, since)
@@ -345,15 +347,20 @@ func (a *app) pageMarksWritable(d *detail) bool {
 	return d.pageMarksTrusted() && !a.restoreMayWrite()
 }
 
-// untrustedPageMarks explains why the list is not writable.
-func (a *app) untrustedPageMarks(m locales.Messages, d *detail) string {
+// untrustedPageMarksError returns a deferred error explaining why the list is not writable.
+func (a *app) untrustedPageMarksError(d *detail) catalogError {
 	if a.bookmarks.restoreUnknown {
-		return m.DetailBookmarkRestoreUnknown()
+		return locales.Messages.DetailBookmarkRestoreUnknown
 	}
 	if d.pageMarksUnknown {
-		return m.DetailBookmarkAccountUnavailable()
+		return locales.Messages.DetailBookmarkAccountUnavailable
 	}
-	return m.DetailBookmarkSyncing()
+	return locales.Messages.DetailBookmarkSyncing
+}
+
+// untrustedPageMarks explains why the list is not writable.
+func (a *app) untrustedPageMarks(m locales.Messages, d *detail) string {
+	return a.untrustedPageMarksError(d).text(m)
 }
 
 func pageBookmarkBarButton(key, label string, icon *ui.SVG, size float32, on, disabled bool) ui.Element {

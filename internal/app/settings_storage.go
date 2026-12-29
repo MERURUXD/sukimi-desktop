@@ -280,7 +280,7 @@ func (a *app) storageSettings() {
 						a.clearCovers(func(err error) {
 							st.clearing = false
 							if err != nil {
-								a.fail(storageError(m, err))
+								a.fail(storageError(a.messages(), err))
 							}
 							a.scanStorage()
 						})

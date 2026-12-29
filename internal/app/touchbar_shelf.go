@@ -223,7 +223,7 @@ func (a *app) searchResultsTouchBar(b *browseBar, s *search) {
 	// The search list starts with a header; failed sources have separate rows in its footer.
 	for _, h := range groups {
 		if h.state != searchFail {
-			labels = append(labels, h.src.name)
+			labels = append(labels, h.src.displayName(m))
 			b.scope(h.src.id)
 		}
 	}

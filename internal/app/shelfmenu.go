@@ -74,10 +74,11 @@ func shelfTapAnnouncement(m locales.Messages, tap shelfTap) string {
 	if n == 0 {
 		return ""
 	}
+	name := tap.name.text(m)
 	if tap.on {
-		return m.ShelfPut(n, tap.name)
+		return m.ShelfPut(n, name)
 	}
-	return m.ShelfTaken(n, tap.name)
+	return m.ShelfTaken(n, name)
 }
 
 func (a *app) tapPickedShelf(p *shelfPicker, key shelfKey) {
@@ -98,10 +99,11 @@ func (a *app) tapPickedShelf(p *shelfPicker, key shelfKey) {
 			return errorDetail(m, err)
 		}
 		m := a.messages()
+		name := tap.name.text(m)
 		if tap.on {
-			p.say(m.ShelfPutFailed(tap.name, errorDetail(m, err)))
+			p.say(m.ShelfPutFailed(name, errorDetail(m, err)))
 		} else {
-			p.say(m.ShelfTakeFailed(tap.name, errorDetail(m, err)))
+			p.say(m.ShelfTakeFailed(name, errorDetail(m, err)))
 		}
 	})
 }

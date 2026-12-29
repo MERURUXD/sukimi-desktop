@@ -26,20 +26,18 @@ func (a *app) syncLocalSource(b *browse) {
 	if _, ok := a.conn.(backend.LocalComics); !ok || !a.admin() {
 		return
 	}
-	name := a.messages().LocalShelfTitle()
 	for i := range b.sources {
 		s := &b.sources[i]
 		if !s.managed {
 			continue
 		}
-		s.name = name
 		if p := b.open; p != nil && p.src.id == localSetupID {
 			p.src = *s
 			a.loadSourcePage(p, true)
 		}
 		return
 	}
-	b.setup = &source{id: localSetupID, name: name, lang: "all", managed: true}
+	b.setup = &source{id: localSetupID, lang: "all", managed: true}
 }
 
 func (a *app) refreshLocalShelf() {

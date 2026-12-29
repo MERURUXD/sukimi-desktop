@@ -278,7 +278,7 @@ func (a *app) sourceView(p *sourcePage) {
 				ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 20, 0)), style.Gap(14)).Children(func() {
 					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 						ui.Box().Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
-						name := ui.Text(p.src.name).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0))
+						name := ui.Text(p.src.displayName(m)).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0))
 						a.zoomingName(p.src.id, zoomHeader, name, fontPage, float32(style.Bold))
 						ratingTag(m, p.src.rating)
 						if p.src.managed {
@@ -498,8 +498,9 @@ func (a *app) sourceBar(p *sourcePage) {
 func (a *app) sourceIsland(p *sourcePage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	srcName := p.src.displayName(m)
 	barIcon(m.BrowseSourceBack(), iconBack, 16, false).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).OnClick(act(a.closeSource))
-	name := ui.Text(p.src.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(180), style.Margin(0, 2, 0, 4))
+	name := ui.Text(srcName).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(180), style.Margin(0, 2, 0, 4))
 	a.zoomingName(p.src.id, zoomIsland, name, fontBody, 600)
 	ui.Dynamic(func() {
 		epoch.Get()
@@ -528,7 +529,7 @@ func (a *app) sourceIsland(p *sourcePage) {
 			a.islandChoiceButton("source-tab", m.BrowseSourceList(), curLabel, items)
 		}
 	})
-	barIconLive(m.BrowseSearchInSource(p.src.name), iconSearch, 15, live(func() bool { return p.input != "" })).OnClick(act(func() {
+	barIconLive(m.BrowseSearchInSource(srcName), iconSearch, 15, live(func() bool { return p.input != "" })).OnClick(act(func() {
 		p.bar.toSearch(&p.list)
 	}))
 	if p.src.managed {
@@ -578,7 +579,7 @@ func (a *app) sourceTools(p *sourcePage) {
 	m := locales.In(c.Locale())
 	var collapseFocus ui.Element
 	in := searchReveal(&p.input, searchRevealOpts{
-		Label:         m.BrowseSearchInSource(p.src.name),
+		Label:         m.BrowseSearchInSource(p.src.displayName(m)),
 		Submitted:     true,
 		Committed:     &p.searched,
 		CollapseFocus: &collapseFocus,

@@ -18,7 +18,7 @@ func (h *harness) setShelf(key shelfKey, on bool, ids ...int) {
 	h.t.Helper()
 	act(func() {
 		b, _ := h.a.bookshelf(key)
-		tap := shelfTap{key: key, name: b.label(zh), ids: ids, on: on}
+		tap := shelfTap{key: key, name: func(m locales.Messages) string { return b.label(m) }, ids: ids, on: on}
 		h.a.sendShelfTap(tap, func(err error) {
 			if err != nil {
 				h.a.failShelfTap(tap, err)

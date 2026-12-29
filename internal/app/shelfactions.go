@@ -10,6 +10,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 const (
@@ -153,7 +154,7 @@ func (a *app) allOnShelf(b bookshelf, t shelfTargets) bool {
 // shelfTap is a user's change to one shelf.
 type shelfTap struct {
 	key    shelfKey
-	name   string
+	name   actionMessage
 	ids    []int
 	on     bool
 	joined []int          // Works the change adds to the library.
@@ -199,7 +200,7 @@ func (a *app) tapShelf(key shelfKey, t shelfTargets, done func(tap shelfTap, sai
 	if !ok {
 		return
 	}
-	tap := shelfTap{key: key, name: b.label(a.messages()), on: !a.allOnShelf(b, t), viewed: a.viewsShelf(key), priors: map[int]string{}, moves: len(a.shelfWrites.moves)}
+	tap := shelfTap{key: key, name: func(m locales.Messages) string { return b.label(m) }, on: !a.allOnShelf(b, t), viewed: a.viewsShelf(key), priors: map[int]string{}, moves: len(a.shelfWrites.moves)}
 	for _, id := range t.ids {
 		if (a.onShelf(b, id) == shelves.MatchYes) != tap.on {
 			tap.ids = append(tap.ids, id)
@@ -236,10 +237,11 @@ func (a *app) sendShelfTap(tap shelfTap, done func(error)) {
 
 func (a *app) failShelfTap(tap shelfTap, err error) {
 	m := a.messages()
+	name := tap.name.text(m)
 	if tap.on {
-		a.fail(m.ShelfPutFailed(tap.name, errorDetail(m, err)))
+		a.fail(m.ShelfPutFailed(name, errorDetail(m, err)))
 	} else {
-		a.fail(m.ShelfTakeFailed(tap.name, errorDetail(m, err)))
+		a.fail(m.ShelfTakeFailed(name, errorDetail(m, err)))
 	}
 }
 
@@ -248,16 +250,17 @@ func (a *app) failShelfTap(tap shelfTap, err error) {
 func (a *app) sayShelfTap(tap shelfTap) bool {
 	tap = a.followMoves(tap)
 	m, n := a.messages(), len(tap.ids)
+	name := tap.name.text(m)
 	var text string
 	switch {
 	case len(tap.joined) > 0:
-		text = m.ShelfJoined(len(tap.joined), tap.name)
+		text = m.ShelfJoined(len(tap.joined), name)
 	case tap.key.kind == shelfDiscarded && tap.on:
-		text = m.ShelfDiscarded(n, tap.name)
+		text = m.ShelfDiscarded(n, name)
 	case tap.key.kind == shelfDiscarded:
-		text = m.ShelfRestored(n, tap.name)
+		text = m.ShelfRestored(n, name)
 	case !tap.on && tap.viewed:
-		text = m.ShelfTaken(n, tap.name)
+		text = m.ShelfTaken(n, name)
 	default:
 		return false
 	}
@@ -362,7 +365,7 @@ func (a *app) fillNewShelf(id int, name string, t shelfTargets, done func(error)
 	a.loadLibrary()
 	done(nil)
 
-	tap := shelfTap{key: shelfKey{shelfCategory, int64(id)}, name: name, ids: t.ids, on: true, moves: len(a.shelfWrites.moves)}
+	tap := shelfTap{key: shelfKey{shelfCategory, int64(id)}, name: func(locales.Messages) string { return name }, ids: t.ids, on: true, moves: len(a.shelfWrites.moves)}
 	if b, ok := a.bookshelf(tap.key); ok {
 		tap.joined = slices.DeleteFunc(slices.Clone(t.ids), func(id int) bool { return a.inLibraryFor(b, id) })
 	}

@@ -689,8 +689,8 @@ func TestReloadChapterCancelsOnChapterSwitchAndPreservesCache(t *testing.T) {
 	h.until("ch3 settled", func() bool { return r.here().id == ch3 && !r.reloading && h.pagesSettled() })
 	h.a.pageWork.Wait()
 
-	if r.notice != "" {
-		t.Fatalf("canceled stale reload set notice on new chapter: %q", r.notice)
+	if r.notice != nil {
+		t.Fatalf("canceled stale reload set notice on new chapter: %q", r.notice.text(zh))
 	}
 	if got := h.a.pageCache.mu.Epoch.Load(); got != epochBefore {
 		t.Fatalf("pageCache.epoch changed after chapter-switch canceled reload: %d -> %d", epochBefore, got)

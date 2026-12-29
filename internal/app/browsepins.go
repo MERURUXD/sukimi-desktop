@@ -167,15 +167,16 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 			listing = m.LocalShelfAll()
 		}
 	}
+	srcName := src.displayName(m)
 	ui.Column().Key("pin" + src.id).Style(style.Padding(0, 0, 18, 0)).Children(func() {
 		ui.Row().Style(style.Height(32), style.Gap(10), style.Align(style.Center), style.Padding(a.pagePad(0, shelfRight, 0, 10))).Children(func() {
-			a.iconTile(src.icon, src.name, 24, 6)
-			name := ui.Text(src.name).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
+			a.iconTile(src.icon, srcName, 24, 6)
+			name := ui.Text(srcName).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 			a.zoomingName(src.id, zoomRow, name, fontTitle, float32(style.Bold))
 			ui.Text(joinDot(languageName(m, langGroup(src.lang)), listing)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 			ui.Box().Style(style.Grow(1))
-			a.pinToggle(m, src.id, src.name, func() bool { return true })
-			all := ui.ButtonBase().Key("all").Label(m.BrowseViewAllIn(src.name)).Style(
+			a.pinToggle(m, src.id, srcName, func() bool { return true })
+			all := ui.ButtonBase().Key("all").Label(m.BrowseViewAllIn(srcName)).Style(
 				style.Height(28), style.Padding(0, 4), style.Gap(2), style.Align(style.Center), style.NoShrink(true),
 				style.TextColor(style.Palette.TextMuted),
 			).Children(func() {
@@ -222,7 +223,7 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 					})
 				})
 			default:
-				a.coverStrip(&r.stripState, joinDot(src.name, listing), src.name, func() {
+				a.coverStrip(&r.stripState, joinDot(srcName, listing), srcName, func() {
 					type shape struct {
 						n       int
 						loading bool
@@ -239,7 +240,7 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 							item *manga
 							mark cardMark
 						}
-						stripList(joinDot(src.name, listing), func() {
+						stripList(joinDot(srcName, listing), func() {
 							for i := range sh.n {
 								stripTile(func() {
 									ui.DynamicOn(live(func() card {

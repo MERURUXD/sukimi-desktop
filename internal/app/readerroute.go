@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // For a multi-source work, chapter navigation and prefetch follow the session path
@@ -412,10 +413,10 @@ func (a *app) noteExtras(s step, extras []workch.Step) {
 
 // stopAt handles a choice, a wait, or the end. past identifies a turn past the last page rather than Next Chapter or Skip Duplicate.
 func (a *app) stopAt(s step, o onward, past bool) {
-	r, m := a.reader, a.messages()
+	r := a.reader
 	a.noteExtras(s, o.next.Extras)
 	// In strip mode, the end block handles a turn past the last page. Use the notice beside the back button for other actions, when that block may be offscreen.
-	say := func(c crossing, notice string) {
+	say := func(c crossing, notice actionMessage) {
 		if r.mode == "strip" && !past {
 			r.notice = notice
 			return
@@ -426,11 +427,11 @@ func (a *app) stopAt(s step, o onward, past bool) {
 	case onAsk:
 		a.askRoute(s, o.ask, o.next.Candidates)
 	case onWait:
-		say(crossing{kind: crossLoading, from: s}, m.ReaderRouteLoading())
+		say(crossing{kind: crossLoading, from: s}, locales.Messages.ReaderRouteLoading)
 	case onUnsure:
-		say(crossing{kind: crossUnsure, from: s}, m.ReaderRouteUnsure())
+		say(crossing{kind: crossUnsure, from: s}, locales.Messages.ReaderRouteUnsure)
 	case onEnd:
-		r.notice = m.ReaderLastChapter()
+		r.notice = locales.Messages.ReaderLastChapter
 	}
 }
 

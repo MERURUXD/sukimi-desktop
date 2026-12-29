@@ -177,8 +177,8 @@ type reader struct {
 	unfinished    step
 	hint          routeHint
 	ask           *routeAsk
-	notice        string
-	bookmarkError string
+	notice        actionMessage
+	bookmarkError catalogError
 	// cross holds the current chapter transition and crossSeq changes on each replacement (readercross.go).
 	// ended records local completion from trackProgress or stripEnds for the completion notice, not server acknowledgment. miss holds a failed next-chapter prefetch.
 	// pushed is a pending advance from chapter end, including Continue Reading in strip mode. Leaving the end invalidates it (stillPushed).
@@ -834,7 +834,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 						r.pinEnd = len(sp) > 1
 					}
 				}
-				r.notice = ""
+				r.notice = nil
 				r.stitchToast = stitchToast{}
 				r.pushed = false
 				r.pulled = false
@@ -1351,7 +1351,7 @@ func (a *app) turn(delta int) {
 		}
 		return
 	}
-	r.notice, r.bookmarkError = "", ""
+	r.notice, r.bookmarkError = nil, nil
 	autoNext := r.allowAutoNext(delta, a.cfg.autoNext())
 	from := r.here()
 	t := r.target(delta, autoNext)

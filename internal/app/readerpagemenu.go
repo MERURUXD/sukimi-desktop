@@ -209,7 +209,7 @@ func (a *app) pageSource(p page) func() ([]byte, error) {
 func (a *app) readerReportMessage(r *reader, msg actionMessage) func() {
 	return func() {
 		if a.reader == r {
-			r.notice, r.barSince = msg.text(a.messages()), a.now
+			r.notice, r.barSince = msg, a.now
 		}
 	}
 }
@@ -222,12 +222,13 @@ func (a *app) copyPage(c *ui.Context, k pageKey) {
 		return
 	}
 	p := r.pages[i]
+	num := p.num
 	load := a.pageSource(p)
 	a.later(func() func() {
 		data, err := load()
 		if err != nil {
 			return a.readerReportMessage(r, func(m locales.Messages) string {
-				return m.ReaderPageFetchFailed(p.num+1, errorDetail(m, err))
+				return m.ReaderPageFetchFailed(num+1, errorDetail(m, err))
 			})
 		}
 		img, err := decodeImage(data)
@@ -237,7 +238,7 @@ func (a *app) copyPage(c *ui.Context, k pageKey) {
 		}
 		if err != nil {
 			return a.readerReportMessage(r, func(m locales.Messages) string {
-				return m.ReaderCopyFailed(p.num + 1)
+				return m.ReaderCopyFailed(num + 1)
 			})
 		}
 		clip := transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, out.Bytes())))

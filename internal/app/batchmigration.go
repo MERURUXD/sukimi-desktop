@@ -255,9 +255,9 @@ func (a *app) matchBatch(target string) {
 func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
 	it.state, it.err, it.hits, it.inLib, it.to, it.retryAt = batchSearching, nil, nil, nil, nil, time.Time{}
 	sess, ctx, slots, target := a.conn, b.ctx, b.slots, b.target
-	name := ""
+	var targetSrc source
 	if i := slices.IndexFunc(b.targets, func(s source) bool { return s.id == target }); i >= 0 {
-		name = b.targets[i].name
+		targetSrc = b.targets[i]
 	}
 	q, timeout := it.from.title, searchWaitFor
 	a.later(func() func() {
@@ -320,6 +320,7 @@ func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
 				return
 			}
 			it.state, it.inLib = batchReady, map[int]bool{}
+			name := targetSrc.displayName(a.messages())
 			key := titleKey(it.from.title)
 			var same []*manga
 			for _, n := range r.Items {

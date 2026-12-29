@@ -135,8 +135,8 @@ func TestPageBookmarkWaitsForFreshDetail(t *testing.T) {
 	h.until("reader opened from snapshot", func() bool { return h.a.reader != nil })
 	r := h.a.reader
 	h.a.togglePageBookmark(r.d, r.here().id, 0)
-	if h.fake.Requests("SetPageBookmarks") != 0 || r.bookmarkError != zh.DetailBookmarkSyncing() {
-		t.Fatalf("A page bookmark was written based on stale snapshot data: %q", r.bookmarkError)
+	if h.fake.Requests("SetPageBookmarks") != 0 || r.bookmarkError == nil || r.bookmarkError.text(zh) != zh.DetailBookmarkSyncing() {
+		t.Fatalf("A page bookmark was written based on stale snapshot data: %v", r.bookmarkError)
 	}
 	release()
 	h.until("latest data merged", func() bool { return r.d.fresh })

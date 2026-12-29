@@ -772,7 +772,7 @@ func TestReaderRouteStripConflictPreservesPrefetchedChapter(t *testing.T) {
 	act(func() { u.a.pastEnd(true) })()
 	u.until("conflict sheet reopens", func() bool { return u.a.reader.ask != nil && u.a.reader.ask.open })
 	u.click("第27话上 · 灯塔文库")
-	u.until("failed load settles", func() bool { return len(u.a.reader.fetching) == 0 && u.a.reader.notice != "" })
+	u.until("failed load settles", func() bool { return len(u.a.reader.fetching) == 0 && u.a.reader.notice != nil })
 	if got := routeNames(u); !slices.Equal(got, []string{"第26话"}) {
 		t.Fatalf("failed load polluted route = %v, want [第26话]", got)
 	}

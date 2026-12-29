@@ -72,7 +72,7 @@ func (a *app) sourceFilterButton(p *sourcePage) ui.Element {
 		popMorph(b, &p.filters.editing, &p.filterMotion, popSrc, sheetR,
 			func() ui.Placement { return morphPlacement(&p.filterMotion, b, style.AnchorTopEnd) },
 			func(panel ui.Element) {
-				filterPanelBox(panel, m.BrowseFilterPanel(p.src.name))
+				filterPanelBox(panel, m.BrowseFilterPanel(p.src.displayName(m)))
 			},
 			func() { a.sourceFilterPanelWithFocus(p, &focusEnd) },
 		)
@@ -156,7 +156,7 @@ func (a *app) islandSourceFilterButton(p *sourcePage) {
 		popMorph(b, &p.filters.editing, &p.filterMotion, popSrc, sheetR,
 			func() ui.Placement { return morphPlacement(&p.filterMotion, b, style.AnchorTopStart) },
 			func(panel ui.Element) {
-				filterPanelBox(panel, m.BrowseFilterPanel(p.src.name))
+				filterPanelBox(panel, m.BrowseFilterPanel(p.src.displayName(m)))
 			},
 			func() { a.sourceFilterPanelWithFocus(p, &focusEnd) },
 		)

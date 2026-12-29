@@ -68,13 +68,13 @@ func TestBookmarkErrorInReaderNotRepeated(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("reader", func() bool { return h.a.screen == screenReader && h.a.reader != nil })
-	h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountUnavailable())
-	if h.a.reader.bookmarkError == "" || h.failures() != 0 {
-		t.Fatalf("reader open: top bar %q, bottom failures %d", h.a.reader.bookmarkError, h.failures())
+	h.a.bookmarkNotice(h.a.reader.d, locales.Messages.DetailBookmarkAccountUnavailable)
+	if h.a.reader.bookmarkError == nil || h.failures() != 0 {
+		t.Fatalf("reader open: top bar %v, bottom failures %d", h.a.reader.bookmarkError, h.failures())
 	}
 	d := h.a.reader.d
 	h.a.reader, h.a.screen = nil, screenMain
-	h.a.bookmarkNotice(d, zh.DetailBookmarkAccountUnavailable())
+	h.a.bookmarkNotice(d, locales.Messages.DetailBookmarkAccountUnavailable)
 	if h.failures() != 1 {
 		t.Fatalf("bookmark error with the reader closed should appear at the bottom; got %d notices", h.failures())
 	}
@@ -127,7 +127,7 @@ func TestBookmarkErrorDoesNotPinReaderBar(t *testing.T) {
 	h.openReader("虚构作品 1", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderBack()) })
 	h.tt.Advance(barIdle + time.Second)
-	act(func() { h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountUnavailable()) })()
+	act(func() { h.a.bookmarkNotice(h.a.reader.d, locales.Messages.DetailBookmarkAccountUnavailable) })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.DetailBookmarkAccountUnavailable()) {
 		t.Fatalf("top bar did not show the error; visible text: %q", h.tt.Texts())
@@ -137,7 +137,7 @@ func TestBookmarkErrorDoesNotPinReaderBar(t *testing.T) {
 		t.Error("top bar did not hide after a bookmark error")
 	}
 	h.tt.Key(0, ui.KeyPageDown)
-	if h.a.reader.bookmarkError != "" {
+	if h.a.reader.bookmarkError != nil {
 		t.Error("bookmark error remained after turning the page")
 	}
 }

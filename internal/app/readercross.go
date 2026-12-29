@@ -167,7 +167,7 @@ func (a *app) crossFail(s step, how int, re rerouted, rerouting bool, err error)
 		r.miss = missed{s, err, how}
 		return
 	case r.mode == "strip":
-		r.notice = readerLoadMessage(a.messages(), err)
+		r.notice = func(m locales.Messages) string { return readerLoadMessage(m, err) }
 		return
 	}
 	from := r.here()

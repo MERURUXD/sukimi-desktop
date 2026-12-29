@@ -197,7 +197,7 @@ func (a *app) fetchWorkLinkHit(d *detail, s *workLinkSearch, hit *searchHit) {
 					}
 					m := a.strayFrom(a.mangaRef(n.ID, n.Title, n.Cover), src.id)
 					if m.sourceName == "" {
-						m.sourceName = src.name
+						m.sourceName = src.displayName(a.messages())
 					}
 					hit.items = append(hit.items, m)
 					hit.inLib[n.ID] = n.InLibrary || a.inLibrary(m)
@@ -559,9 +559,10 @@ func (a *app) workLinkResultsView(d *detail, m locales.Messages) {
 		return
 	}
 	for _, g := range groups {
-		label := g.src.name
+		name := g.src.displayName(m)
+		label := name
 		if g.current {
-			label = m.WorkCurrentSourceGroup(g.src.name)
+			label = m.WorkCurrentSourceGroup(name)
 		}
 		workLinkLabel(label)
 		for _, row := range g.rows {
@@ -572,7 +573,7 @@ func (a *app) workLinkResultsView(d *detail, m locales.Messages) {
 	var failed []string
 	for _, h := range s.hits {
 		if h.state == searchFail {
-			failed = append(failed, h.src.name)
+			failed = append(failed, h.src.displayName(m))
 		}
 	}
 	if len(failed) > 0 {
