@@ -33,6 +33,7 @@ type morphSurface struct {
 	DropInteractive    bool
 	ExternalTrigger    bool
 	role               glassRole
+	form               bool // As liquid.form.
 	AnchorMinSide      float32
 	CardMinSide        float32
 	Rev                int
@@ -73,6 +74,10 @@ func (m morphSurface) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	solid := style == glassSolid || prefs.ReduceTransparency || prefs.HighContrast
 	if !p.Accelerated() && !glassShaderOnCPU {
 		m.paintCPUFallback(p, box, style, solid, platter, platterR, drop, dropR, merge, platterTint, dropTint, platterInter, dropInter, hasDrop, alpha)
+		if m.form && !solid && formVeil > 0 {
+			veil := formVeilColor(p.Theme()).Alpha(alpha * min(max(m.StyleMix, 0), 1))
+			p.FillRadii(ui.Rect{X: box.X + platter.X, Y: box.Y + platter.Y, W: platter.W, H: platter.H}, [4]float32{platterR, platterR, platterR, platterR}, veil)
+		}
 		return
 	}
 
@@ -127,7 +132,12 @@ func (m morphSurface) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 			styleMix: m.StyleMix, alpha: alpha, minSide: effMinSide,
 		}, m.Hover)
 	default:
+		var veil mygostyle.Color
+		if m.form {
+			veil = formVeilColor(p.Theme())
+		}
 		paintLiquidGlass(p, area, glassShape{
+			veil:    veil,
 			platter: plSh, radii: radii, drop: drSh, dropRadius: dropR, merge: merge,
 			platterTint: platterTint, dropTint: dropTint,
 			styleMix: m.StyleMix, alpha: alpha, frost: style == glassFrost,

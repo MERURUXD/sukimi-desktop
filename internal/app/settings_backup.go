@@ -691,7 +691,7 @@ func (a *app) restoreSheet(s *backupView) {
 		}
 		openDialog(&s.sheet, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			panelGlass(panel.Style(style.Width(480), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 560, 280)), style.Padding(20), style.Gap(8), style.Radius(sheetR))).Label(m.SettingsRestoreSheetTitle())
+			formGlass(panel.Style(style.Width(480), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 560, 280)), style.Padding(20), style.Gap(8), style.Radius(sheetR))).Label(m.SettingsRestoreSheetTitle())
 			ui.Text(m.SettingsRestorePrompt(v.Name())).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
 			settingHint(m.SettingsRestoreMergeHint())
 			// Only the middle scrolls, so the actions stay reachable in the smallest window. The lane
