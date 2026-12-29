@@ -477,7 +477,9 @@ func (a *app) tagSheet(d *detail) {
 					case state.noUser:
 						ui.Text(m.LibraryTagsNoUser()).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
 					case state.errText != "":
-						problemLine(m.SettingsTagsLoadFailed(state.errText), act(func() { a.loadMarks(marks.Tags) }))
+						settingsBare(func() {
+							settingsProblem(m.SettingsTagsLoadFailed(state.errText), func() { a.loadMarks(marks.Tags) })
+						})
 					default:
 						ui.Text(m.LibraryLoadingTags()).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
 					}

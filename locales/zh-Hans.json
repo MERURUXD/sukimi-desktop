@@ -2123,7 +2123,6 @@
   "libraryTags": "标签",
   "libraryTagsEmpty": "暂无自建标签。可在作品详情的标签行添加。",
   "libraryTagsHint": "改为已有名称时将合并",
-  "libraryTagsLoadFailed": "标签载入失败，重新打开将重试",
   "libraryTagsNoMatch": "没有匹配的标签",
   "libraryTagsNoUser": "未取得当前账号，无法使用标签",
   "libraryTapToHide": "点一下隐藏",
