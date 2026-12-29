@@ -527,7 +527,7 @@ func TestOfflineQueueDeduplicatesPreservesOrderAndSnapshots(t *testing.T) {
 		{d1, 1}, // 102: first queued for d1 -> snapshot
 		{d2, 0}, // 201: first queued for d2 -> snapshot
 		{d1, 1}, // 102: duplicate in batch
-		{d1, 2}, // 103: second queued for d1 -> no snapshot
+		{d1, 2}, // 103: shares the listing with 102
 		{d2, 0}, // 201: duplicate in batch
 	})
 	// Second batch: duplicates against already-queued (102, 201) plus one new chapter (202 -> snapshot for d2 in new batch).
@@ -537,26 +537,23 @@ func TestOfflineQueueDeduplicatesPreservesOrderAndSnapshots(t *testing.T) {
 		{d2, 1}, // 202: new in second batch
 	})
 
-	wantOrder := []struct {
-		manga, chapter int
-		snapshot       bool
-	}{
-		{1, 102, true},
-		{2, 201, true},
-		{1, 103, false},
-		{2, 202, true},
+	wantOrder := []struct{ manga, chapter int }{
+		{1, 102}, {2, 201}, {1, 103}, {2, 202},
 	}
 	if len(a.off.jobs) != len(wantOrder) || len(a.off.queued) != len(wantOrder) {
 		t.Fatalf("queue size mismatch: jobs=%d queued=%d want=%d", len(a.off.jobs), len(a.off.queued), len(wantOrder))
 	}
 	for i, want := range wantOrder {
 		got := a.off.jobs[i]
-		if got.manga != want.manga || got.chapter != want.chapter || (got.snapshot != nil) != want.snapshot {
+		if got.manga != want.manga || got.chapter != want.chapter || got.snapshot == nil || got.snapshot.ID != want.manga {
 			t.Fatalf("job[%d] = {manga:%d chapter:%d snap:%v}; want %+v", i, got.manga, got.chapter, got.snapshot != nil, want)
 		}
 		if !a.offlineQueued(want.chapter) {
 			t.Fatalf("chapter %d should be indexed as queued", want.chapter)
 		}
+	}
+	if a.off.jobs[0].snapshot != a.off.jobs[2].snapshot {
+		t.Fatal("chapters of the same detail should share a listing")
 	}
 	if a.offlineQueued(101) {
 		t.Fatal("already-saved chapter 101 should not be queued")
@@ -576,7 +573,7 @@ func TestOfflineQueueIndexInvalidatesAfterCompletionFailureAndFull(t *testing.T)
 		t.Fatalf("completed queue should be empty: jobs=%d queued=%d", len(h.a.off.jobs), len(h.a.off.queued))
 	}
 
-	// 2. Single-job failure removes the failed head from the index, preserves snapshot handoff, and lets the chapter be re-queued.
+	// 2. Single-job failure removes the failed head from the index and lets the chapter be re-queued.
 	h.fake.SetFailOperation("ChapterPages", true)
 	act(func() { h.a.saveOffline(h.a.detail, []int{2}) })()
 	h.until("failed save cleared from queue", func() bool {
@@ -586,25 +583,16 @@ func TestOfflineQueueIndexInvalidatesAfterCompletionFailureAndFull(t *testing.T)
 		t.Fatalf("failed single job should leave queue empty: jobs=%d queued=%d", len(h.a.off.jobs), len(h.a.off.queued))
 	}
 
-	// 3. Head failure with snapshot handoff and full-store clear drop only head vs entire queue and keep the membership index in sync.
-	snap1 := offlineManga(h.a.detail)
+	// 3. Head failure and full-store clear drop only head vs entire queue and keep the membership index in sync.
 	o := &offlineState{store: h.a.off.store}
 	o.enqueue([]offlineJob{
-		{manga: 2, chapter: id1, snapshot: &snap1},
+		{manga: 2, chapter: id1},
 		{manga: 2, chapter: id2},
 		{manga: 2, chapter: id3},
 	})
-	// Simulate head failure with snapshot handoff to next job.
-	head := o.jobs[0]
 	o.finishHead()
 	if o.hasQueued(id1) || !o.hasQueued(id2) || !o.hasQueued(id3) {
 		t.Fatalf("finishHead should remove only id1: 1=%v 2=%v 3=%v", o.hasQueued(id1), o.hasQueued(id2), o.hasQueued(id3))
-	}
-	if o.jobs[0].snapshot == nil {
-		o.jobs[0].snapshot = head.snapshot
-	}
-	if o.jobs[0].chapter != id2 || o.jobs[0].snapshot != &snap1 {
-		t.Fatalf("snapshot handoff failed: head=%+v", o.jobs[0])
 	}
 	// Simulate errOfflineFull clearing all remaining jobs.
 	o.clearJobs()
@@ -1145,6 +1133,50 @@ func (c *storeChapterTestConn) ChapterPages(ctx context.Context, chapter int) ([
 
 func (c *storeChapterTestConn) Fetch(ctx context.Context, path string) ([]byte, error) {
 	return c.fetchFn(ctx, path)
+}
+
+// The page list can arrive after an explicit unread mark. A queued listing
+// must not make the newly unread copy eligible for quota cleanup again.
+func TestStoreChapterKeepsUnreadMarkDuringPageLoad(t *testing.T) {
+	for _, listed := range []bool{true, false} {
+		root, owner := t.TempDir(), testSyncOwner()
+		st, err := offline.Open(root, owner, "http://example.invalid")
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap := offline.Manga{ID: 1, Chapters: []offline.Chapter{
+			{ID: 11, Order: 1, Read: true}, {ID: 12, Order: 2},
+		}}
+		current := snap
+		if !listed {
+			current.Chapters = current.Chapters[:1]
+		}
+		if err := st.PutManga(current, 1); err != nil {
+			t.Fatal(err)
+		}
+		writeTestChapter(t, st, 1, 11)
+		conn := &storeChapterTestConn{
+			pagesFn: func(context.Context, int) ([]string, error) {
+				return []string{"page"}, st.MarkChapters([]int{11}, false, 2)
+			},
+			fetchFn: func(context.Context, string) ([]byte, error) { return []byte("new"), nil },
+		}
+		job := offlineJob{manga: 1, chapter: 12, snapshot: &snap}
+		err = storeChapter(context.Background(), conn, nil, st, job, st.Usage()+1, func(int, int) {})
+		if !errors.Is(err, errOfflineFull) {
+			t.Fatalf("listed=%v: wanted quota refusal, got %v", listed, err)
+		}
+		re, err := offline.Open(root, owner, "http://example.invalid")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !re.Has(11) || re.Has(12) {
+			t.Fatalf("listed=%v: wrong copy after cleanup: %+v", listed, re.Mangas())
+		}
+		if c := re.Mangas()[0].Chapters[0]; c.Read || c.DoneAt != 0 {
+			t.Fatalf("listed=%v: unread mark lost: %+v", listed, c)
+		}
+	}
 }
 
 func assertNoOfflineTmpDirs(t *testing.T, root string) {

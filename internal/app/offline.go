@@ -84,13 +84,9 @@ type offlineJob struct {
 	manga, chapter int
 	title, name    string
 	cover          coverSrc
-	snapshot       *offline.Manga // Only the first job for each detail in a new batch carries its snapshot, avoiding duplicate manifest writes.
-
-	// A job that waited out an outage writes listing, shared by its batch, only if the manifest no longer lists the chapter.
-	// Rewriting it unconditionally could replace progress made since the job was queued.
-	waited  bool
-	listing *offline.Manga
-	tries   int // Attempts cut off by the connection.
+	snapshot       *offline.Manga // Shared fallback listing for this detail's jobs.
+	waited         bool
+	tries          int // Attempts cut off by the connection.
 }
 
 type offlineWork struct {
@@ -235,7 +231,7 @@ func (a *app) saveOffline(d *detail, idx []int) {
 	a.saveOfflineLocs(locs)
 }
 
-// saveOfflineLocs queues local copies. A unified selection can span sources; the first queued chapter for each member detail carries its snapshot.
+// saveOfflineLocs queues local copies. A unified selection can span sources; jobs from the same detail share one listing.
 func (a *app) saveOfflineLocs(locs []chapterLoc) {
 	o := a.off
 	if a.offlineMoving {
@@ -281,9 +277,9 @@ func (a *app) saveOfflineLocs(locs []chapterLoc) {
 		job := offlineJob{manga: d.m.id, chapter: ch.id, title: d.m.title, name: ch.name, cover: d.m.coverSrc()}
 		if snaps[d] == nil {
 			snap := offlineManga(d)
-			snaps[d], job.snapshot = &snap, &snap
+			snaps[d] = &snap
 		}
-		job.listing, job.waited = snaps[d], o.paused
+		job.snapshot, job.waited = snaps[d], o.paused
 		add = append(add, job)
 	}
 	if len(add) == 0 {
@@ -353,8 +349,6 @@ func (a *app) pumpOffline() {
 				a.fail(m.OfflineSaveFailed(job.title, job.name, offlineErrorText(m, err)))
 				if errors.Is(err, errOfflineFull) {
 					o.clearJobs() // Drop the rest of the queue on a full store to avoid one error per chapter.
-				} else if len(o.jobs) > 0 && o.jobs[0].snapshot == nil {
-					o.jobs[0].snapshot = job.snapshot // Pass the snapshot to the next job if it has none; this job may have failed before updating the manifest.
 				}
 				if down && len(o.jobs) > 0 {
 					a.pauseOffline(o)
@@ -440,8 +434,8 @@ func fetchAndWriteChapterPages(ctx context.Context, s backend.Conn, w *offline.W
 	return nil
 }
 
-// Cleanup after deletion, expiration, or replay can prune a work that has no saved chapters. Begin registers the writer that protects it.
-// Make room and fetch the page list first, then write the snapshot just before Begin. Save the cover only after Begin succeeds.
+// Cleanup after deletion, expiration, or replay can prune a work that has no saved chapters. BeginFromListing registers the writer that protects it.
+// Make room and fetch the page list before creating the writer.
 func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
 	if st.Usage() >= limit && !st.Trim(limit-1, 0) {
 		return errOfflineFull
@@ -450,19 +444,7 @@ func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st
 	if err != nil {
 		return err
 	}
-	snap := job.snapshot
-	if job.waited {
-		snap = nil
-		if st.MangaOf(job.chapter) != job.manga {
-			snap = job.listing
-		}
-	}
-	if snap != nil {
-		if err := st.PutManga(*snap, time.Now().Unix()); err != nil {
-			return err
-		}
-	}
-	w, err := st.Begin(job.manga, job.chapter)
+	w, err := st.BeginFromListing(job.manga, job.chapter, job.snapshot)
 	if err != nil {
 		return err
 	}
@@ -759,6 +741,9 @@ func runOfflineSync(
 	send func(offline.Progress, progress.Write) (int, bool),
 ) []int {
 	byManga := st.PendingByManga()
+	// A missing or damaged manifest cannot prove that the server discarded the chapter.
+	// Leave unmapped writes queued until a restored listing identifies their title.
+	delete(byManga, 0)
 	if len(byManga) == 0 {
 		return nil
 	}
@@ -770,15 +755,6 @@ func runOfflineSync(
 			}
 		}
 	}()
-	if orphans := byManga[0]; len(orphans) > 0 {
-		// Drop the matching queued entry if the local manifest can no longer identify its manga; retain any newer update.
-		toSettle = append(toSettle, orphans...)
-		delete(byManga, 0)
-	}
-	if len(byManga) == 0 {
-		return nil
-	}
-
 	mangaIDs := make([]int, 0, len(byManga))
 	for manga := range byManga {
 		mangaIDs = append(mangaIDs, manga)
