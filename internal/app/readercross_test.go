@@ -1,11 +1,13 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -380,5 +382,185 @@ func TestCrossHeldLongTitlesKeepContinue(t *testing.T) {
 			h.click(label)
 			h.until("reading continued in chapter 2", func() bool { return h.reading(c.to, 1) })
 		})
+	}
+}
+
+// Long chapter names in crossFailed and crossFinished must shrink inside the 560px capsule
+// without overlapping Retry/Exit buttons, crushing the error reason, or pushing the next chapter title out of bounds.
+func TestCrossNoticeLongChapterNamesFitCapsule(t *testing.T) {
+	type localeCase struct {
+		locale    string
+		shortFrom string
+		shortTo   string
+		longFrom  string
+		longTo    string
+	}
+	cases := []localeCase{
+		{
+			locale:    "zh-Hans",
+			shortFrom: "第 1 话",
+			shortTo:   "第 2 话",
+			longFrom:  "第 108 话 虚构漫画超长副标题测试：黄昏回廊中的星辰与钟声以及未完的旅途纪念特别篇",
+			longTo:    "第 109 话 虚构漫画超长下一话副标题测试：黎明港口与风帆启程前的漫长序章特别收录版",
+		},
+		{
+			locale:    "en",
+			shortFrom: "Ch. 1",
+			shortTo:   "Ch. 2",
+			longFrom:  "Chapter 108: Fictional Extra-Long Subtitle Through the Twilight Corridor of Forgotten Lanterns and Endless Echoes",
+			longTo:    "Chapter 109: Fictional Extra-Long Next Chapter Subtitle Beyond the Harbor of Rising Tides and Silver Sails",
+		},
+	}
+	sizes := []struct{ w, h int }{
+		{860, 720},
+		{1100, 720},
+	}
+
+	for _, sz := range sizes {
+		for _, dark := range []bool{false, true} {
+			for _, lc := range cases {
+				themeName := "light"
+				if dark {
+					themeName = "dark"
+				}
+				name := fmt.Sprintf("%s/%s/%dx%d", lc.locale, themeName, sz.w, sz.h)
+				t.Run(name, func(t *testing.T) {
+					resetEpoch()
+					a := &app{screen: screenReader, reader: &reader{mode: "ltr"}}
+					tt := ui.NewTester(func() {
+						a.readerNotice(func() bool { return false }, ui.NewSignal(float32(barH)))
+					}, float32(sz.w), float32(sz.h))
+					defer tt.Close()
+					tt.SetDark(dark)
+					tt.SetLocale(lc.locale)
+					setPrefs(tt, ui.Preferences{TextScale: 1})
+					tt.Frame()
+
+					m := locales.In(lc.locale)
+					capsuleLeft := float32(sz.w-noticeW) / 2
+					capsuleRight := float32(sz.w+noticeW) / 2
+
+					showCross := func(c crossing) {
+						act(func() { a.cross(c) })()
+						tt.Advance(1200 * time.Millisecond)
+						tt.Frame()
+					}
+					findBox := func(text string) ui.Rect {
+						t.Helper()
+						b, ok := tt.Find(text)
+						if !ok {
+							t.Fatalf("missing text %q; UI: %q", text, tt.Texts())
+						}
+						return b
+					}
+
+					// 1. crossFailed with long chapter name.
+					dFailed := &detail{chapters: []chapter{{id: 1, name: lc.shortFrom}, {id: 2, name: lc.longTo}}}
+					showCross(crossing{
+						kind:  crossFailed,
+						from:  step{d: dFailed, id: 1},
+						to:    step{d: dFailed, id: 2},
+						err:   errReaderNoPages,
+						retry: func() {},
+					})
+					titleBox := findBox(m.ReaderCrossFailed(lc.longTo))
+					reasonBox := findBox(m.ReaderNoPages())
+					retryBox := findBox(m.CommonRetry())
+					exitBox := findBox(m.ReaderCrossExit())
+					if titleBox.W <= 0 {
+						t.Errorf("crossFailed long title width = %v, want > 0", titleBox.W)
+					}
+					if reasonBox.W <= 0 {
+						t.Errorf("crossFailed reason width = %v, want > 0", reasonBox.W)
+					}
+					if titleBox.X < capsuleLeft-0.5 {
+						t.Errorf("crossFailed title left = %v < capsuleLeft %v", titleBox.X, capsuleLeft)
+					}
+					if titleBox.X+titleBox.W > retryBox.X+0.5 {
+						t.Errorf("crossFailed title overlaps Retry: title=[%v,%v] retry.X=%v", titleBox.X, titleBox.X+titleBox.W, retryBox.X)
+					}
+					if reasonBox.X+reasonBox.W > retryBox.X+0.5 {
+						t.Errorf("crossFailed reason overlaps Retry: reason=[%v,%v] retry.X=%v", reasonBox.X, reasonBox.X+reasonBox.W, retryBox.X)
+					}
+					if retryBox.W <= 0 || exitBox.W <= 0 {
+						t.Errorf("crossFailed buttons collapsed: retry.W=%v exit.W=%v", retryBox.W, exitBox.W)
+					}
+					if exitBox.X+exitBox.W > capsuleRight+0.5 {
+						t.Errorf("crossFailed Exit overflows capsule: exitRight=%v > capsuleRight=%v", exitBox.X+exitBox.W, capsuleRight)
+					}
+
+					// 2. crossFinished with long previous chapter name and short next chapter name.
+					dFinLongFrom := &detail{chapters: []chapter{{id: 1, name: lc.longFrom}, {id: 2, name: lc.shortTo}}}
+					showCross(crossing{
+						kind: crossFinished,
+						from: step{d: dFinLongFrom, id: 1},
+						to:   step{d: dFinLongFrom, id: 2},
+					})
+					fromBox := findBox(m.ReaderCrossFinished(lc.longFrom))
+					toBox := findBox(lc.shortTo)
+					if fromBox.W <= 0 {
+						t.Errorf("crossFinished(longFrom) from.W = %v, want > 0", fromBox.W)
+					}
+					if toBox.W <= 0 {
+						t.Errorf("crossFinished(longFrom) to.W = %v, want > 0", toBox.W)
+					}
+					if fromBox.X < capsuleLeft-0.5 {
+						t.Errorf("crossFinished(longFrom) from.X = %v < capsuleLeft %v", fromBox.X, capsuleLeft)
+					}
+					if fromBox.X+fromBox.W >= toBox.X {
+						t.Errorf("crossFinished(longFrom) from overlaps to: fromRight=%v >= to.X=%v", fromBox.X+fromBox.W, toBox.X)
+					}
+					if toBox.X+toBox.W > capsuleRight+0.5 {
+						t.Errorf("crossFinished(longFrom) to overflows capsule: toRight=%v > capsuleRight=%v", toBox.X+toBox.W, capsuleRight)
+					}
+
+					// 3. crossFinished when both previous and next chapter names are long.
+					dFinBoth := &detail{chapters: []chapter{{id: 1, name: lc.longFrom}, {id: 2, name: lc.longTo}}}
+					showCross(crossing{
+						kind: crossFinished,
+						from: step{d: dFinBoth, id: 1},
+						to:   step{d: dFinBoth, id: 2},
+					})
+					bothFrom := findBox(m.ReaderCrossFinished(lc.longFrom))
+					bothTo := findBox(lc.longTo)
+					if bothFrom.W <= 0 || bothTo.W <= 0 {
+						t.Errorf("crossFinished(bothLong) collapsed: from.W=%v to.W=%v", bothFrom.W, bothTo.W)
+					}
+					if bothFrom.X+bothFrom.W >= bothTo.X {
+						t.Errorf("crossFinished(bothLong) overlap: fromRight=%v >= to.X=%v", bothFrom.X+bothFrom.W, bothTo.X)
+					}
+					if bothTo.X+bothTo.W > capsuleRight+0.5 {
+						t.Errorf("crossFinished(bothLong) to overflows capsule: toRight=%v > capsuleRight=%v", bothTo.X+bothTo.W, capsuleRight)
+					}
+
+					// 4. Short chapter names in both crossFailed and crossFinished remain intact and unclipped.
+					dShort := &detail{chapters: []chapter{{id: 1, name: lc.shortFrom}, {id: 2, name: lc.shortTo}}}
+					showCross(crossing{
+						kind:  crossFailed,
+						from:  step{d: dShort, id: 1},
+						to:    step{d: dShort, id: 2},
+						err:   errReaderNoPages,
+						retry: func() {},
+					})
+					shortTitle := findBox(m.ReaderCrossFailed(lc.shortTo))
+					shortRetry := findBox(m.CommonRetry())
+					shortExit := findBox(m.ReaderCrossExit())
+					if shortTitle.W <= 0 || shortTitle.X+shortTitle.W > shortRetry.X+0.5 || shortExit.X+shortExit.W > capsuleRight+0.5 {
+						t.Errorf("crossFailed(short) invalid layout: title=%+v retry=%+v exit=%+v capsuleRight=%v", shortTitle, shortRetry, shortExit, capsuleRight)
+					}
+
+					showCross(crossing{
+						kind: crossFinished,
+						from: step{d: dShort, id: 1},
+						to:   step{d: dShort, id: 2},
+					})
+					shortFrom := findBox(m.ReaderCrossFinished(lc.shortFrom))
+					shortTo := findBox(lc.shortTo)
+					if shortFrom.W <= 0 || shortTo.W <= 0 || shortFrom.X+shortFrom.W >= shortTo.X || shortTo.X+shortTo.W > capsuleRight+0.5 {
+						t.Errorf("crossFinished(short) invalid layout: from=%+v to=%+v capsuleRight=%v", shortFrom, shortTo, capsuleRight)
+					}
+				})
+			}
+		}
 	}
 }
