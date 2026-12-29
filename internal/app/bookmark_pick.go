@@ -226,7 +226,7 @@ func (a *app) removePickedBookmarks(h *history) {
 			if p.restoreFocus && h.marks.pickBtn.Valid() {
 				h.marks.focusPickBtn = true
 			}
-			a.say(m.GalleryRemovedPages(p.total))
+			a.done(m.GalleryRemovedPages(p.total))
 			return
 		}
 		p.stage = pickRemoved
@@ -467,7 +467,7 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 		}))
 	}
 	openFolder := func() {
-		button("open-folder", m.SettingsActionOpenFolder(), btnGlass, func() { a.openDirectory(p.dir, "", storageError) })
+		button("open-folder", m.SettingsActionOpenFolder(), btnSecondary, func() { a.openDirectory(p.dir, "", storageError) })
 	}
 	switch k.stage {
 	case pickChoosing, pickFolder:
@@ -478,7 +478,7 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 		status := m.GallerySelected(k.count)
 		labels := []string{m.GalleryExport(), m.GalleryRemove()}
 		none := k.count == 0 || k.stage == pickFolder
-		selectionTools(&p.roll, status, toggle, do(func() { a.pickBookmarks(h, "") }), func() {
+		selectionTools(&p.roll, status, toggle, nil, do(func() { a.pickBookmarks(h, "") }), func() {
 			barAction("export", labels[0], iconPush, false, none, k.compact).OnClick(do(func() { a.exportPickedBookmarks(h) }))
 			var rm ui.Element
 			rm = barAction("remove", labels[1], iconBookmarkOutline, true, none, k.compact).OnClick(do(func() {
@@ -499,7 +499,7 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 		note(m.GalleryRemoveNote(), 400)
 		ui.Spacer()
 		var back ui.Element
-		back = button("back", m.SettingsActionBack(), btnGlass, func() {
+		back = button("back", m.SettingsActionBack(), btnGhost, func() {
 			a.bookmarkPickBackStep(h, back.Valid() && ui.Untrack(back.FocusVisible))
 		})
 		if p.focusBack {
@@ -524,7 +524,7 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 		note(text, 600)
 		ui.Spacer()
 		var retry ui.Element
-		retry = button("retry", m.CommonRetry(), btnGlass, func() {
+		retry = button("retry", m.CommonRetry(), btnSecondary, func() {
 			p.restoreFocus = retry.Valid() && ui.Untrack(retry.FocusVisible)
 			a.removePickedBookmarks(h)
 		})
@@ -534,7 +534,7 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 		ui.Text(live(func() string { return m.GalleryExporting(p.done, k.total) })).Role(ui.RoleStatus).
 			Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true), style.Margin(0, 6, 0, 12))
 		kitProgressBarLive(live(func() float32 { return float32(p.done) / float32(max(k.total, 1)) }), 4)
-		button("stop", m.GalleryExportStop(), btnGlass, func() {
+		button("stop", m.GalleryExportStop(), btnSecondary, func() {
 			if p.stop != nil {
 				p.stop()
 			}
@@ -555,10 +555,10 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 		note(text, 600)
 		ui.Spacer()
 		if out.dirErr != nil {
-			button("other-folder", m.GalleryExportOtherFolder(), btnGlass, func() { a.exportPickedBookmarks(h) })
+			button("other-folder", m.GalleryExportOtherFolder(), btnSecondary, func() { a.exportPickedBookmarks(h) })
 		} else {
 			if len(out.missed) > 0 && !out.stopped {
-				button("retry", m.CommonRetry(), btnGlass, func() { a.exportPickedTo(h, p.dir) })
+				button("retry", m.CommonRetry(), btnSecondary, func() { a.exportPickedTo(h, p.dir) })
 			}
 			if out.files > 0 {
 				openFolder()

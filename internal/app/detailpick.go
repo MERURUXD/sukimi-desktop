@@ -172,7 +172,7 @@ func (d *detail) unreadArmed(ids []int, a *app) bool {
 func (a *app) markUnread(d *detail, s lineScope, done func()) {
 	if s.extraUnreads && !d.unreadArmed(s.unread, a) {
 		d.unreadArm, d.unreadUntil = slices.Clone(s.unread), a.now.Add(removeArm)
-		a.sayFor(a.messages().DetailMarkUnreadVersionsConfirmation(len(s.unread)), removeArm)
+		a.sayArm(a.messages().DetailMarkUnreadVersionsConfirmation(len(s.unread)), toastArm)
 		return
 	}
 	if s.extraUnreads && armedJustNow(a.now, d.unreadUntil) {
@@ -248,7 +248,7 @@ func (a *app) keepItems(d *detail, s lineScope, m locales.Messages) []menuItem {
 		items = append(items, menuItem{label: m.DetailSavingLocallyBusy(), icon: iconOffline})
 	case s.allStored:
 		ids := s.stored
-		items = append(items, menuItem{label: m.DetailDeleteLocalCopy(), icon: iconTrash, do: func() { a.deleteOffline(ids) }})
+		items = append(items, menuItem{label: m.DetailDeleteLocalCopy(), icon: iconTrash, danger: true, do: func() { a.deleteOffline(ids) }})
 	default:
 		ids := s.save
 		items = append(items, menuItem{label: m.DetailSaveLocally(), icon: iconOffline, do: func() { a.saveOfflineLocs(a.locsOf(d, ids)) }})

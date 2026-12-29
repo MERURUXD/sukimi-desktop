@@ -362,7 +362,7 @@ func detailPickBar(side func() float32, roll *digitRoll, w, widest float32, coun
 		label = m.DetailSelectNone()
 	}
 	text := selectionBarText{status, label, m.DetailPickActions(), m.DetailExitSelect(), m.DetailExitSelectTooltip()}
-	selectionBar(side, roll, w, widest, text, all, exit, actionLabels, func(compact bool) { actions(count == 0, compact) })
+	selectionBar(side, roll, w, widest, text, all, exit, actionLabels, nil, func(compact bool) { actions(count == 0, compact) })
 }
 
 func pickCorners(above, below bool) []float32 {

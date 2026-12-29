@@ -845,3 +845,50 @@ func TestShelfFilterOrphanSourceUpdatesWhenAsyncLabelsLoad(t *testing.T) {
 		t.Fatalf("Sources sub-panel should replace raw ID with stray source name; texts: %q", tt.Texts())
 	}
 }
+
+// The bar names its actions whenever the names fit, not only when it is near its widest.
+func TestPickBarNamesActionsThatFit(t *testing.T) {
+	h := shelfHarness(t)
+	// Wide enough for all six names, yet short of the bar's full width.
+	h.tt.Resize(1280, 720)
+	h.until("marks", func() bool { return h.a.marksReady(marks.NSFW) })
+	h.click(zh.LibraryMultiSelect())
+	h.click("虚构作品 2")
+	h.settle()
+	b, ok := h.tt.AccessNamed(zh.LibraryRemoveFromLibrary())
+	if !ok || b.Bounds.W <= 60 {
+		t.Fatalf("remove action has no name on a bar with room for it: ok=%v width=%.1f", ok, b.Bounds.W)
+	}
+}
+
+// The confirmation keeps its name on a compact bar, and must not push Exit off it.
+func TestPickBarConfirmationKeepsExitOnTheBar(t *testing.T) {
+	h := shelfHarness(t)
+	h.until("marks", func() bool { return h.a.marksReady(marks.NSFW) })
+	h.a.shell.locale = func() string { return "en" }
+	h.tt.SetLocale("en")
+	// The smallest window, with all six actions.
+	h.tt.Resize(860, 480)
+	h.settle()
+	m := h.a.messages()
+	h.click(m.LibraryMultiSelect())
+	h.click("虚构作品 2")
+	h.settle()
+	if _, ok := h.tt.AccessNamed(m.LibrarySelectAll()); !ok {
+		t.Fatal("Select all missing before asking to remove")
+	}
+	h.click(m.LibraryRemoveFromLibrary())
+	h.settle()
+	bar, ok := h.tt.AccessNamed(m.LibrarySelectionActions())
+	exit, ok2 := h.tt.AccessNamed(m.LibraryExitSelection())
+	confirm, ok3 := h.tt.AccessNamed(m.LibraryConfirmRemoveFromLibrary())
+	if !ok || !ok2 || !ok3 {
+		t.Fatalf("missing bar parts: bar=%v exit=%v confirm=%v", ok, ok2, ok3)
+	}
+	if exit.Bounds.W < barBtn || exit.Bounds.X+exit.Bounds.W > bar.Bounds.X+bar.Bounds.W {
+		t.Errorf("exit button left the bar: exit %v, bar %v", exit.Bounds, bar.Bounds)
+	}
+	if confirm.Bounds.W <= 60 || confirm.Bounds.X+confirm.Bounds.W > exit.Bounds.X {
+		t.Errorf("confirmation does not fit before exit: confirm %v, exit %v", confirm.Bounds, exit.Bounds)
+	}
+}

@@ -95,6 +95,7 @@ const (
 	pageNSFWMarks       = "nsfw-marks"
 	pageShelves         = "shelves"
 	pageDownloadScope   = "download-scope"
+	pageLicenses        = "about-licenses"
 )
 
 var settingsPages = map[string]settingsPage{
@@ -107,6 +108,7 @@ var settingsPages = map[string]settingsPage{
 	pageShelves:         {tab: "library", label: locales.Messages.SettingsManageShelves, view: (*app).shelvesPage},
 	pageDownloadScope:   {tab: "downloads", label: locales.Messages.SettingsDownloadScope, view: (*app).downloadScopePage},
 	pageNSFWMarks:       {tab: "look", label: locales.Messages.SettingsNSFWMarks, view: (*app).nsfwMarksPage},
+	pageLicenses:        {tab: "about", label: locales.Messages.SettingsAboutLicensesTitle, view: (*app).licensesPage},
 }
 
 func currentSettingsTab(id string) settingsTab {

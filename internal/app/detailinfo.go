@@ -1137,8 +1137,7 @@ func (a *app) forecastBasisSheet(d *detail) {
 						})
 						ui.Text(title).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.FontFeatures("tnum"))
 					})
-					closeBtn := motion.glass(glassIconButton("forecast-close", m.DetailForecastSheetClose(), iconClose, 30, 12))
-					closeBtn.OnClick(act(func() { d.forecastSheet = false }))
+					sheetCloseButton("forecast-close", m.DetailForecastSheetClose(), act(func() { d.forecastSheet = false }))
 				})
 
 				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
@@ -2372,133 +2371,137 @@ func (a *app) catchUpSheet(d *detail) {
 							ui.Text(fallbackNote).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
 						}
 					})
-					closeBtn := motion.glass(glassIconButton("catchup-close", m.DetailCatchUpClose(), iconClose, 30, 12))
-					closeBtn.OnClick(act(func() { d.catchUpSheet = false }))
+					sheetCloseButton("catchup-close", m.DetailCatchUpClose(), act(func() { d.catchUpSheet = false }))
 				})
 
-				// State 1: All chapters read
-				if unread <= 0 {
-					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-						panelEmpty(m.DetailCatchUpAllRead(), m.DetailCatchUpAllReadSub())
-					})
-					return
-				}
+				// The header stays; the figures and charts scroll in a short window.
+				ui.ScrollView().Key("catchup-body").Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
+					ui.Column().Style(style.Gap(14)).Children(func() {
+						// State 1: All chapters read
+						if unread <= 0 {
+							ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
+								panelEmpty(m.DetailCatchUpAllRead(), m.DetailCatchUpAllReadSub())
+							})
+							return
+						}
 
-				// State 2: Insufficient work-only samples (< MinSamples)
-				if !hasPace {
-					have := min(len(allSamples), max(readspeed.MinSamples-1, 0))
-					remain := max(readspeed.MinSamples-have, 1)
-					ui.Column().Style(
-						style.Gap(10), style.Padding(16, 16), style.Radius(14),
-						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
-					).Children(func() {
-						ui.Text(m.DetailCatchUpInsufficientHeading(readspeed.MinSamples)).Style(
-							style.FontSize(fontBody), style.FontWeight(600), style.TextColor(tk.Ink),
-						)
-						ui.Row().Style(style.Gap(6), style.Height(8)).Children(func() {
-							for i := range readspeed.MinSamples {
-								col := style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.10)
-								if i < have {
-									col = accent
+						// State 2: Insufficient work-only samples (< MinSamples)
+						if !hasPace {
+							have := min(len(allSamples), max(readspeed.MinSamples-1, 0))
+							remain := max(readspeed.MinSamples-have, 1)
+							ui.Column().Style(
+								style.Gap(10), style.Padding(16, 16), style.Radius(14),
+								style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
+							).Children(func() {
+								ui.Text(m.DetailCatchUpInsufficientHeading(readspeed.MinSamples)).Style(
+									style.FontSize(fontBody), style.FontWeight(600), style.TextColor(tk.Ink),
+								)
+								ui.Row().Style(style.Gap(6), style.Height(8)).Children(func() {
+									for i := range readspeed.MinSamples {
+										col := style.RGBA(tk.Ink.R, tk.Ink.G, tk.Ink.B, 0.10)
+										if i < have {
+											col = accent
+										}
+										ui.Box().Style(style.Grow(1), style.Height(8), style.Radius(4), style.Background(col))
+									}
+								})
+								ui.Text(m.DetailCatchUpInsufficientBody(have, remain)).Style(
+									style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
+								)
+							})
+							ui.Text(m.DetailCatchUpFootnote()).Style(
+								style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
+								style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
+							)
+							return
+						}
+
+						// State 3 & 4: Work-only pace available (with or without known unread page counts)
+						type catchUpSegsRes struct {
+							segs         []catchUpSeg
+							anyEstimated bool
+						}
+						segRes := ui.Untrack(func() catchUpSegsRes {
+							s, est := a.catchUpSegments(d, snap.Typical, m)
+							return catchUpSegsRes{segs: s, anyEstimated: est}
+						})
+						segs, anyEstimated := segRes.segs, segRes.anyEstimated
+						perSec := max(int(math.Round(snap.Pace.PerPage.Seconds())), 1)
+						perChTxt := "—"
+						if snap.Typical > 0 {
+							perChTxt = formatEstShort(m, time.Duration(snap.Typical)*snap.Pace.PerPage)
+						} else if hasEst && est.Duration > 0 && unread > 0 {
+							perChTxt = formatEstShort(m, est.Duration/time.Duration(unread))
+						}
+						pagesTxt := m.DetailCatchUpPagesUnknown()
+						if hasEst && est.Pages > 0 {
+							if anyEstimated {
+								pagesTxt = m.DetailCatchUpPagesApprox(est.Pages)
+							} else {
+								pagesTxt = m.DetailCatchUpPagesExact(est.Pages)
+							}
+						}
+						stats := [3]struct{ k, v string }{
+							{m.DetailCatchUpStatPerChapter(), perChTxt},
+							{m.DetailCatchUpStatPerPage(), m.DetailCatchUpSecPerPage(perSec)},
+							{m.DetailCatchUpStatPages(), pagesTxt},
+						}
+						ui.Row().Style(
+							style.Radius(radiusMD), style.Padding(10, 4),
+							style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
+							style.Align(style.Stretch),
+						).Children(func() {
+							for i, x := range stats {
+								if i > 0 {
+									ui.Box().Style(style.Width(1), style.Margin(2, 0), style.Background(tk.Hairline), style.NoShrink(true))
 								}
-								ui.Box().Style(style.Grow(1), style.Height(8), style.Radius(4), style.Background(col))
+								ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12), style.Gap(2)).Children(func() {
+									ui.Text(x.k).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+									ui.Text(x.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
+								})
 							}
 						})
-						ui.Text(m.DetailCatchUpInsufficientBody(have, remain)).Style(
+
+						// Card 1: Interactive view-only prefix-cumulative unread plan bar (or unknown-pages note)
+						if hasEst && est.Duration > 0 && len(segs) > 0 {
+							ui.Column().Style(style.Gap(8)).Children(func() {
+								ui.Text(m.DetailCatchUpPlanTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
+								a.catchUpPlanCard(segs, snap.Typical, accent, onAccent, tk, m, enterAt)
+							})
+						} else if !hasEst {
+							ui.Row().Style(
+								style.Padding(12, 14), style.Radius(14),
+								style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
+							).Children(func() {
+								ui.Text(m.DetailCatchUpUnknownPagesNote()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
+							})
+						}
+
+						// Card 2: Recent single-page reading pace chart with median dashed reference line
+						paceSamples := allSamples
+						if snap.Pace.Basis == readspeed.BasisWork {
+							paceSamples = a.workRecentPaceSamples(d, readspeed.BasisWork, mode, 12)
+						}
+						if len(paceSamples) >= 2 {
+							medianSec := max(int(math.Round(snap.Pace.PerPage.Seconds())), 1)
+							ui.Column().Style(style.Gap(8)).Children(func() {
+								ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+									ui.Text(m.DetailCatchUpPaceTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
+									ui.Spacer()
+									ui.Text(m.DetailCatchUpPaceSummary(len(paceSamples), medianSec)).Style(
+										style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true),
+									)
+								})
+								a.catchUpPaceCard(paceSamples, snap.Pace.PerPage, snap.Pace.Basis == readspeed.BasisWorkAll, accent, tk, m, enterAt)
+							})
+						}
+
+						ui.Text(m.DetailCatchUpFootnote()).Style(
 							style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
+							style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
 						)
 					})
-					ui.Text(m.DetailCatchUpFootnote()).Style(
-						style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
-						style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
-					)
-					return
-				}
-
-				// State 3 & 4: Work-only pace available (with or without known unread page counts)
-				type catchUpSegsRes struct {
-					segs         []catchUpSeg
-					anyEstimated bool
-				}
-				segRes := ui.Untrack(func() catchUpSegsRes {
-					s, est := a.catchUpSegments(d, snap.Typical, m)
-					return catchUpSegsRes{segs: s, anyEstimated: est}
 				})
-				segs, anyEstimated := segRes.segs, segRes.anyEstimated
-				perSec := max(int(math.Round(snap.Pace.PerPage.Seconds())), 1)
-				perChTxt := "—"
-				if snap.Typical > 0 {
-					perChTxt = formatEstShort(m, time.Duration(snap.Typical)*snap.Pace.PerPage)
-				} else if hasEst && est.Duration > 0 && unread > 0 {
-					perChTxt = formatEstShort(m, est.Duration/time.Duration(unread))
-				}
-				pagesTxt := m.DetailCatchUpPagesUnknown()
-				if hasEst && est.Pages > 0 {
-					if anyEstimated {
-						pagesTxt = m.DetailCatchUpPagesApprox(est.Pages)
-					} else {
-						pagesTxt = m.DetailCatchUpPagesExact(est.Pages)
-					}
-				}
-				stats := [3]struct{ k, v string }{
-					{m.DetailCatchUpStatPerChapter(), perChTxt},
-					{m.DetailCatchUpStatPerPage(), m.DetailCatchUpSecPerPage(perSec)},
-					{m.DetailCatchUpStatPages(), pagesTxt},
-				}
-				ui.Row().Style(
-					style.Radius(radiusMD), style.Padding(10, 4),
-					style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
-					style.Align(style.Stretch),
-				).Children(func() {
-					for i, x := range stats {
-						if i > 0 {
-							ui.Box().Style(style.Width(1), style.Margin(2, 0), style.Background(tk.Hairline), style.NoShrink(true))
-						}
-						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12), style.Gap(2)).Children(func() {
-							ui.Text(x.k).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
-							ui.Text(x.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
-						})
-					}
-				})
-
-				// Card 1: Interactive view-only prefix-cumulative unread plan bar (or unknown-pages note)
-				if hasEst && est.Duration > 0 && len(segs) > 0 {
-					ui.Column().Style(style.Gap(8)).Children(func() {
-						ui.Text(m.DetailCatchUpPlanTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
-						a.catchUpPlanCard(segs, snap.Typical, accent, onAccent, tk, m, enterAt)
-					})
-				} else if !hasEst {
-					ui.Row().Style(
-						style.Padding(12, 14), style.Radius(14),
-						style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
-					).Children(func() {
-						ui.Text(m.DetailCatchUpUnknownPagesNote()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted))
-					})
-				}
-
-				// Card 2: Recent single-page reading pace chart with median dashed reference line
-				paceSamples := allSamples
-				if snap.Pace.Basis == readspeed.BasisWork {
-					paceSamples = a.workRecentPaceSamples(d, readspeed.BasisWork, mode, 12)
-				}
-				if len(paceSamples) >= 2 {
-					medianSec := max(int(math.Round(snap.Pace.PerPage.Seconds())), 1)
-					ui.Column().Style(style.Gap(8)).Children(func() {
-						ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-							ui.Text(m.DetailCatchUpPaceTitle()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
-							ui.Spacer()
-							ui.Text(m.DetailCatchUpPaceSummary(len(paceSamples), medianSec)).Style(
-								style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true),
-							)
-						})
-						a.catchUpPaceCard(paceSamples, snap.Pace.PerPage, snap.Pace.Basis == readspeed.BasisWorkAll, accent, tk, m, enterAt)
-					})
-				}
-
-				ui.Text(m.DetailCatchUpFootnote()).Style(
-					style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
-					style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
-				)
 			})
 		})
 	})
@@ -3457,155 +3460,157 @@ func (a *app) readingTimelineSheet(d *detail) {
 							ui.Text(dateSpan).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"))
 						}
 					})
-					closeBtn := motion.glass(glassIconButton("timeline-close", m.DetailTimelineClose(), iconClose, 30, 12))
-					closeBtn.OnClick(act(func() { d.timelineSheet = false }))
+					sheetCloseButton("timeline-close", m.DetailTimelineClose(), act(func() { d.timelineSheet = false }))
 				})
 
-				if tlState == nil || tlState.status == timelineLoading || tlState.status == timelineUnloaded {
-					ui.Box().Style(style.Padding(32, 0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-						spinner().Label(m.CommonLoading())
-					})
-					return
-				}
-				switch tlState.status {
-				case timelineFailed:
-					msg := ""
-					if tlState.err != nil {
-						msg = tlState.err(m)
-					}
-					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-						failBlock(msg, act(a.retryTimeline))
-					})
-					return
-				case timelineUnsupported:
-					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-						panelEmpty(m.DetailTimelineUnsupported(), "")
-					})
-					return
-				case timelineEmpty:
-					ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-						panelEmpty(m.DetailTimelineEmpty(), "")
-					})
-					return
-				}
-
-				tl := tlState.timeline
-				totalTxt := "—"
-				if tl.TotalActive > 0 {
-					totalTxt = formatEstShort(m, tl.TotalActive)
-				}
-				avgTxt := "—"
-				if timedCh := timelineTimedChapters(tl); timedCh > 0 && tl.TotalActive > 0 {
-					avgTxt = formatEstShort(m, tl.TotalActive/time.Duration(timedCh))
-				}
-				stats := [4]struct{ k, v string }{
-					{m.DetailTimelineStatTotal(), totalTxt},
-					{m.DetailTimelineStatRead(), m.DetailTimelineChaptersValue(readCount)},
-					{m.DetailTimelineStatDays(), m.DetailTimelineDaysValue(len(tl.Days))},
-					{m.DetailTimelineStatAvg(), avgTxt},
-				}
-				ui.Row().Style(
-					style.Radius(radiusMD), style.Padding(10, 4),
-					style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
-					style.Align(style.Stretch),
-				).Children(func() {
-					for i, x := range stats {
-						if i > 0 {
-							ui.Box().Style(style.Width(1), style.Margin(2, 0), style.Background(tk.Hairline), style.NoShrink(true))
+				// One scroll view under the header: in a short window the chart would otherwise take
+				// all the height and push the day list off the panel.
+				ui.ScrollView().Key("timeline-body").Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
+					ui.Column().Style(style.Gap(14)).Children(func() {
+						if tlState == nil || tlState.status == timelineLoading || tlState.status == timelineUnloaded {
+							ui.Box().Style(style.Padding(32, 0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+								spinner().Label(m.CommonLoading())
+							})
+							return
 						}
-						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12), style.Gap(2)).Children(func() {
-							ui.Text(x.k).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
-							ui.Text(x.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
-						})
-					}
-				})
-
-				// Linked full-work progress track + non-linear reading rhythm bar chart.
-				chIdx := a.chapterOrderMap(d)
-				now := a.detailNow()
-				loc := now.Location()
-				if loc == nil {
-					loc = time.Local
-				}
-				model := a.buildTimelineChartModel(d, tl, chIdx, loc, m)
-				if len(model.bars) >= 1 {
-					ui.Column().Style(style.Gap(8)).Children(func() {
-						ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-							titleTxt := m.DetailTimelineProgressLabel()
-							if len(model.bars) >= 2 {
-								titleTxt = m.DetailTimelineChartTitle()
+						switch tlState.status {
+						case timelineFailed:
+							msg := ""
+							if tlState.err != nil {
+								msg = tlState.err(m)
 							}
-							ui.Text(titleTxt).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
-							if len(model.bars) >= 2 && model.granularity != timelineByDay {
-								gLbl := m.DetailTimelineByWeek()
-								if model.granularity == timelineByMonth {
-									gLbl = m.DetailTimelineByMonth()
+							ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
+								failBlock(msg, act(a.retryTimeline))
+							})
+							return
+						case timelineUnsupported:
+							ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
+								panelEmpty(m.DetailTimelineUnsupported(), "")
+							})
+							return
+						case timelineEmpty:
+							ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
+								panelEmpty(m.DetailTimelineEmpty(), "")
+							})
+							return
+						}
+
+						tl := tlState.timeline
+						totalTxt := "—"
+						if tl.TotalActive > 0 {
+							totalTxt = formatEstShort(m, tl.TotalActive)
+						}
+						avgTxt := "—"
+						if timedCh := timelineTimedChapters(tl); timedCh > 0 && tl.TotalActive > 0 {
+							avgTxt = formatEstShort(m, tl.TotalActive/time.Duration(timedCh))
+						}
+						stats := [4]struct{ k, v string }{
+							{m.DetailTimelineStatTotal(), totalTxt},
+							{m.DetailTimelineStatRead(), m.DetailTimelineChaptersValue(readCount)},
+							{m.DetailTimelineStatDays(), m.DetailTimelineDaysValue(len(tl.Days))},
+							{m.DetailTimelineStatAvg(), avgTxt},
+						}
+						ui.Row().Style(
+							style.Radius(radiusMD), style.Padding(10, 4),
+							style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
+							style.Align(style.Stretch),
+						).Children(func() {
+							for i, x := range stats {
+								if i > 0 {
+									ui.Box().Style(style.Width(1), style.Margin(2, 0), style.Background(tk.Hairline), style.NoShrink(true))
 								}
-								ui.Box().Style(
-									style.Height(18), style.Padding(0, 7), style.Radius(9),
-									style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
-									style.Align(style.Center),
-								).Children(func() {
-									ui.Text(gLbl).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+								ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12), style.Gap(2)).Children(func() {
+									ui.Text(x.k).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+									ui.Text(x.v).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
 								})
 							}
-							ui.Spacer()
-							if len(model.bars) >= 2 && model.hasDur {
-								sel := metric.cur
-								capsuleTabsWith(&sel, capsuleTabsOpts{Size: sizeSM}, m.DetailTimelineMetricChapters(), m.DetailTimelineMetricTime()).
-									Label(m.DetailTimelineMetricAria()).OnChange(func() {
-									if sel != metric.cur {
-										metric.prev = metric.cur
-										metric.cur = sel
-										metric.at = c.Now()
-										touch()
+						})
+
+						// Linked full-work progress track + non-linear reading rhythm bar chart.
+						chIdx := a.chapterOrderMap(d)
+						now := a.detailNow()
+						loc := now.Location()
+						if loc == nil {
+							loc = time.Local
+						}
+						model := a.buildTimelineChartModel(d, tl, chIdx, loc, m)
+						if len(model.bars) >= 1 {
+							ui.Column().Style(style.Gap(8)).Children(func() {
+								ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+									titleTxt := m.DetailTimelineProgressLabel()
+									if len(model.bars) >= 2 {
+										titleTxt = m.DetailTimelineChartTitle()
+									}
+									ui.Text(titleTxt).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkSecondary))
+									if len(model.bars) >= 2 && model.granularity != timelineByDay {
+										gLbl := m.DetailTimelineByWeek()
+										if model.granularity == timelineByMonth {
+											gLbl = m.DetailTimelineByMonth()
+										}
+										ui.Box().Style(
+											style.Height(18), style.Padding(0, 7), style.Radius(9),
+											style.Background(glassInnerTint(tk)), style.BorderWidth(1), style.BorderColor(glassInnerBorder(tk)),
+											style.Align(style.Center),
+										).Children(func() {
+											ui.Text(gLbl).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+										})
+									}
+									ui.Spacer()
+									if len(model.bars) >= 2 && model.hasDur {
+										sel := metric.cur
+										capsuleTabsWith(&sel, capsuleTabsOpts{Size: sizeSM}, m.DetailTimelineMetricChapters(), m.DetailTimelineMetricTime()).
+											Label(m.DetailTimelineMetricAria()).OnChange(func() {
+											if sel != metric.cur {
+												metric.prev = metric.cur
+												metric.cur = sel
+												metric.at = c.Now()
+												touch()
+											}
+										})
 									}
 								})
-							}
-						})
-						a.timelineVisualCard(model, metric, accent, tk, m, enterAt)
-					})
-				}
+								a.timelineVisualCard(model, metric, accent, tk, m, enterAt)
+							})
+						}
 
-				// Scrollable daily visit list (hugs content up to dialog MaxHeight)
-				ui.Column().Style(
-					style.Shrink(1), style.MinHeight(0),
-					style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(8, 0, 0, 0),
-				).Children(func() {
-					ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
-						ui.Column().Style(style.Gap(2)).Children(func() {
-							for i, day := range tl.Days {
-								a.timelineDayRow(d, day, chIdx.byID, m, tk, accent, i > 0)
-							}
-							if len(tl.Undated) > 0 {
-								a.timelineUndatedRow(d, tl.Undated, chIdx.byID, m, tk, accent, len(tl.Days) > 0)
-							}
-							if tlState.next != "" {
-								ui.Row().Style(style.Padding(10, 0, 4, 0), style.Justify(style.Center)).Children(func() {
-									btn := ui.ButtonBase().Key("timeline-load-more").Label(m.DetailTimelineLoadMore()).Style(
-										style.Height(32), style.Padding(0, 14), style.Radius(16),
-										style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)),
-										style.Align(style.Center),
-									)
-									btn.Children(func() {
-										if tlState.status == timelineLoadingMore {
-											spinner().Style(style.Width(13), style.Height(13))
-										} else {
-											ui.Text(m.DetailTimelineLoadMore()).Style(style.FontSize(fontSmall), style.FontWeight(600))
-										}
-									}).OnClick(act(a.loadMoreTimeline))
-								})
-							}
+						// Daily visit list.
+						ui.Column().Style(
+							style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(8, 0, 0, 0),
+						).Children(func() {
+							ui.Column().Style(style.Gap(2)).Children(func() {
+								for i, day := range tl.Days {
+									a.timelineDayRow(d, day, chIdx.byID, m, tk, accent, i > 0)
+								}
+								if len(tl.Undated) > 0 {
+									a.timelineUndatedRow(d, tl.Undated, chIdx.byID, m, tk, accent, len(tl.Days) > 0)
+								}
+								if tlState.next != "" {
+									ui.Row().Style(style.Padding(10, 0, 4, 0), style.Justify(style.Center)).Children(func() {
+										btn := ui.ButtonBase().Key("timeline-load-more").Label(m.DetailTimelineLoadMore()).Style(
+											style.Height(32), style.Padding(0, 14), style.Radius(16),
+											style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)),
+											style.Align(style.Center),
+										)
+										btn.Children(func() {
+											if tlState.status == timelineLoadingMore {
+												spinner().Style(style.Width(13), style.Height(13))
+											} else {
+												ui.Text(m.DetailTimelineLoadMore()).Style(style.FontSize(fontSmall), style.FontWeight(600))
+											}
+										}).OnClick(act(a.loadMoreTimeline))
+									})
+								}
+							})
 						})
+
+						if !tl.FirstReadKnown || len(tl.Undated) > 0 {
+							ui.Text(m.DetailTimelineFootnoteIncomplete()).Style(
+								style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
+								style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
+							)
+						}
 					})
 				})
-
-				if !tl.FirstReadKnown || len(tl.Undated) > 0 {
-					ui.Text(m.DetailTimelineFootnoteIncomplete()).Style(
-						style.FontSize(fontSmall), style.TextColor(tk.InkMuted),
-						style.BorderWidth(1, 0, 0, 0), style.BorderColor(tk.Hairline), style.Padding(10, 0, 0, 0),
-					)
-				}
 			})
 		})
 	})
@@ -4724,8 +4729,7 @@ func (a *app) detailBookmarksSheet(d *detail) {
 				bms := a.detailPageBookmarks(d)
 				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 					ui.Text(m.DetailBookmarksSheetTitle(len(bms))).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
-					closeBtn := motion.glass(glassIconButton("bookmarks-close", m.DetailBookmarksClose(), iconClose, 30, 12))
-					closeBtn.OnClick(act(func() { d.bookmarksSheet = false }))
+					sheetCloseButton("bookmarks-close", m.DetailBookmarksClose(), act(func() { d.bookmarksSheet = false }))
 				})
 
 				if len(bms) == 0 {

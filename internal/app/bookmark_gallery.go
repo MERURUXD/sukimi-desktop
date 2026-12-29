@@ -1803,7 +1803,7 @@ func (a *app) startBookmarkMediaRebuild(targets []*bookmarkmedia.Store, manual b
 				if firstErr != nil {
 					a.fail(m.BookmarkMediaRebuildFailed(errorDetail(m, firstErr)))
 				} else if rebuiltAny {
-					a.say(m.BookmarkMediaRebuildDone(rebuiltCount))
+					a.done(m.BookmarkMediaRebuildDone(rebuiltCount))
 				}
 			}
 			touch()

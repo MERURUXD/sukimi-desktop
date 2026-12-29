@@ -87,7 +87,9 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 		t.Fatal("Metrics that were not collected for a session should not be displayed as zero")
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("work activity closed", func() bool { return !original.work.open })
+	h.until("Escape returns from activity to the sources", func() bool { return original.work.open && original.work.mode == workSheetSources })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("source panel closed", func() bool { return !original.work.open })
 	showSources()
 	pages := 4
 	covered := []api.PageRange{{Start: 0, End: 3}}
@@ -106,6 +108,8 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 		t.Fatalf("Work statistics: %q", h.tt.Texts())
 	}
 
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("back to the sources", func() bool { return original.work.mode == workSheetSources })
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("back to preferred source details", func() bool { return h.a.detail == original && !original.work.open })
 	h.click(zh.CommonContinueReading())
@@ -163,7 +167,8 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 	showSources()
 	h.click(zh.WorkDissolve())
 	h.until("ungroup confirmation", func() bool { return h.tt.HasText(zh.WorkDissolveHint()) })
-	h.click(zh.WorkDissolve())
+	h.tt.Advance(repeatClickTime)
+	confirmDissolve(t, h)
 	h.until("remaining work group disbanded", func() bool {
 		w := h.a.detail.work
 		return w.work.ID == 0 && !w.loading && !w.writing

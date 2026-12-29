@@ -41,7 +41,7 @@ func (a *app) closePromptView() {
 			ui.Text(m.ClosePromptHint()).Style(s.FontSize(fontSmall), s.TextColor(kitTokens().InkSecondary), s.Margin(12, rowPadX, 0, rowPadX))
 			ui.Row().Style(s.Gap(8), s.Margin(18, 8, 0, 8)).Children(func() {
 				ui.Spacer()
-				softPill(m.CommonCancel()).OnClick(act(func() { q.open = false }))
+				quietButton(m.CommonCancel(), sizeMD).OnClick(act(func() { q.open = false }))
 				kitButton("", kitButtonOpts{
 					Variant: btnPrimary,
 					Size:    sizeMD,

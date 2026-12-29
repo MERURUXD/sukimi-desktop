@@ -725,7 +725,7 @@ func TestTrackingSearchCancelOnOverwriteClearAndSheetClose(t *testing.T) {
 		t.Fatalf("replacing trackSheetSearch canceled = %d, want 3", probe2.searchStats.canceled.Load())
 	}
 
-	// Closing trackSheetSearch via UI watch (sh.open = false) must cancel the in-flight search.
+	// Closing trackSheetSearch via UI watch (its window closes) must cancel the in-flight search.
 	h.a.screen = screenMain
 	h.a.showDetail(h.a.mangas[0])
 	touch()
@@ -734,7 +734,7 @@ func TestTrackingSearchCancelOnOverwriteClearAndSheetClose(t *testing.T) {
 	touch()
 	h.tt.Frame()
 	waitChan(t, probe2.searchStart, "mounted sheet search start")
-	act(func() { h.a.trackSheet.open = false })()
+	act(func() { h.a.trackSheet.win.open = false })()
 	h.until("closed sheet search canceled", func() bool {
 		return h.a.trackSheet == nil && probe2.searchStats.inFlight.Load() == 0
 	})
