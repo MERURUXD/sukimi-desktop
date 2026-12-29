@@ -228,6 +228,66 @@ func writeTestChapter(tb testing.TB, st *offline.Store, manga, chapter int) {
 	}
 }
 
+func TestOfflineSyncRetainsProgressUntilManifestRecovery(t *testing.T) {
+	root, owner := t.TempDir(), testSyncOwner()
+	reopen := func() *offline.Store {
+		t.Helper()
+		st, err := offline.Open(root, owner, "http://example.invalid")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	st := reopen()
+	p := offline.Progress{Chapter: 1001, Page: 3, Read: true, At: 20}
+	for _, entry := range []offline.Progress{p, {Chapter: 2001, Page: 1, At: 30}} {
+		id := entry.Chapter / 1000
+		if err := st.PutManga(offline.Manga{ID: id, Chapters: []offline.Chapter{{ID: entry.Chapter}}}, 1); err != nil {
+			t.Fatal(err)
+		}
+		writeTestChapter(t, st, id, entry.Chapter)
+		if err := st.Record(entry, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := filepath.Join(offline.Dir(root, owner), "m1", "manga.json")
+	original, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, []byte(`{"id":1,`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	conn := &stubSyncConn{details: map[int]backend.MangaDetail{
+		1: {Chapters: []backend.Chapter{{ID: 1001, Pages: 4}}},
+		2: {Chapters: []backend.Chapter{{ID: 2001, Pages: 4, Read: true}}},
+	}}
+	syncOnce := func(st *offline.Store) {
+		runOfflineSync(context.Background(), st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
+			u, err := conn.SaveProgress(context.Background(), backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := st.Settle(p); err != nil {
+				t.Fatal(err)
+			}
+			return u.Manga, w.Read
+		})
+	}
+	syncOnce(reopen())
+	if got := reopen().Pending(); !slices.Equal(got, []offline.Progress{p}) || len(conn.savedProgress()) != 0 {
+		t.Fatalf("while damaged: pending=%+v sent=%+v", got, conn.savedProgress())
+	}
+	if err := os.WriteFile(manifest, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	syncOnce(reopen())
+	want := []backend.Progress{{Chapter: 1001, Page: 3, Read: true, At: 20}}
+	if got := reopen().Pending(); len(got) != 0 || !slices.Equal(conn.savedProgress(), want) {
+		t.Fatalf("after repair: pending=%+v sent=%+v", got, conn.savedProgress())
+	}
+}
+
 func TestOfflineSyncEquivalence(t *testing.T) {
 	owner := testSyncOwner()
 
@@ -368,7 +428,7 @@ func TestOfflineSyncEquivalence(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			// Manga 4: orphan chapter 4001 (remove unsaved chapter 4001 via PutManga after queuing).
+			// Manga 4: the refresh omits a pending chapter. Only a server lookup can retire it.
 			if err := st.PutManga(offline.Manga{
 				ID:    4,
 				Title: "孤立章节作品丁",
@@ -402,7 +462,7 @@ func TestOfflineSyncEquivalence(t *testing.T) {
 				{Chapter: 1006, Page: 2, At: 14},             // overwritten during sync -> keep newer
 				{Chapter: 2001, Page: 1, Read: true, At: 15}, // upload succeeds -> settle & prune manga 2
 				{Chapter: 3001, Page: 2, At: 16},             // MangaDetail fails -> keep
-				{Chapter: 4001, Page: 1, At: 17},             // orphan (manga==0) -> settle
+				{Chapter: 4001, Page: 1, At: 17},             // server confirms missing -> settle
 				{Chapter: 5001, Page: 2, At: 18},             // Suwayomi Pages==0, ChapterPages fails -> keep
 				{Chapter: 5002, Page: 3, Read: true, At: 19}, // Suwayomi Pages==0, ChapterPages succeeds -> upload & settle
 			} {
@@ -411,7 +471,7 @@ func TestOfflineSyncEquivalence(t *testing.T) {
 				}
 			}
 
-			// Drop unsaved 4001 from manga 4's manifest so MangaOf(4001) == 0.
+			// Omit unsaved 4001 while its progress still needs replay.
 			if err := st.PutManga(offline.Manga{
 				ID:       4,
 				Title:    "孤立章节作品丁",
@@ -432,6 +492,7 @@ func TestOfflineSyncEquivalence(t *testing.T) {
 						{ID: 1006, Pages: 5, Read: false, LastPage: 0},
 					}},
 					2: {Chapters: []backend.Chapter{{ID: 2001, Pages: 5, Read: false, LastPage: 0}}},
+					4: {Chapters: []backend.Chapter{{ID: 4002, Pages: 5}}},
 					5: {Chapters: []backend.Chapter{
 						{ID: 5001, Pages: 0, Read: false, LastPage: 0},
 						{ID: 5002, Pages: 0, Read: false, LastPage: 0},

@@ -560,6 +560,10 @@ func clone(m *Manga) Manga {
 func (s *Store) PutManga(in Manga, now int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.putManga(in, now)
+}
+
+func (s *Store) putManga(in Manga, now int64) error {
 	if err := s.checkManga(in.ID); err != nil {
 		return err
 	}
@@ -598,8 +602,9 @@ func (s *Store) PutManga(in Manga, now int64) error {
 					c.LastPage, c.Read, c.LastReadAt = o.LastPage, o.Read, o.LastReadAt
 				}
 			}
+			// Even after eviction, replay needs the chapter's title until the server confirms its state.
 			for _, o := range old.Chapters {
-				if o.Saved() {
+				if _, pending := pendingSet[o.ID]; o.Saved() || pending {
 					if _, ok := seen[o.ID]; !ok {
 						next.Chapters = append(next.Chapters, o)
 					}
@@ -799,7 +804,28 @@ type Writer struct {
 // can stage the same chapter without deleting one another's in-progress pages.
 // Commit publishes the completed copy. PutManga must list the chapter first.
 func (s *Store) Begin(manga, chapter int) (*Writer, error) {
+	return s.BeginFromListing(manga, chapter, nil)
+}
+
+// BeginFromListing uses a queued listing only to supply missing chapters.
+// Register the writer under the same lock so cleanup cannot prune the title in between.
+func (s *Store) BeginFromListing(manga, chapter int, listing *Manga) (*Writer, error) {
 	s.mu.Lock()
+	if listing != nil && listing.ID == manga && s.chapterToManga[chapter] == 0 {
+		in := *listing
+		if current := s.manga(manga); current != nil {
+			in = clone(current)
+			for _, c := range listing.Chapters {
+				if s.chapterToManga[c.ID] == 0 {
+					in.Chapters = append(in.Chapters, c)
+				}
+			}
+		}
+		if err := s.putManga(in, time.Now().Unix()); err != nil {
+			s.mu.Unlock()
+			return nil, err
+		}
+	}
 	m, c := s.chapter(chapter)
 	if c == nil || m.ID != manga {
 		s.mu.Unlock()

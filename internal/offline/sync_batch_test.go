@@ -73,6 +73,11 @@ func TestChapterToMangaIndexLifecycle(t *testing.T) {
 	if err := re.Delete(71); err != nil {
 		t.Fatal(err)
 	}
+	// A partial listing after eviction must not sever the last link to the pending chapter.
+	if err := re.PutManga(updated, 40); err != nil {
+		t.Fatal(err)
+	}
+	re = open(t, root)
 	if !re.Tracks(7) || re.MangaOf(71) != 7 {
 		t.Fatalf("manifest should remain while progress is pending: tracks=%v mangaOf71=%d", re.Tracks(7), re.MangaOf(71))
 	}
