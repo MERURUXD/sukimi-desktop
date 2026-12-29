@@ -77,3 +77,29 @@ func TestChoiceChipsPickOne(t *testing.T) {
 		t.Fatalf("Clicking Finished should select only that chip: sel=%d", sel)
 	}
 }
+
+func TestFilterChipConstrainedTruncatesWithoutShrinkingIconOrCount(t *testing.T) {
+	const boxW float32 = 180
+	longLabel := "这是一个非常长的筛选标签名称用于验证受限宽度下的省略截断"
+	tt := newTester(func() {
+		ui.Row().Style(s.Width(boxW), s.Padding(8), s.Wrap(true)).Children(func() {
+			filterChip(longLabel, chipIs(true), chipOpts{Count: "128"}).Style(s.MaxWidth(s.Percent(100)), s.MinWidth(0))
+		})
+	})
+	tt.Frame()
+	tt.Frame()
+	chip, ok := tt.AccessByRole(ui.RoleToggleButton, longLabel)
+	if !ok {
+		t.Fatalf("constrained chip %q not found", longLabel)
+	}
+	if chip.Bounds.X+chip.Bounds.W > boxW-8+0.5 {
+		t.Fatalf("constrained chip overflows container: bounds=%+v maxRight=%.1f", chip.Bounds, boxW-8)
+	}
+	countRect, ok := tt.Find("128")
+	if !ok || countRect.W < 10 {
+		t.Fatalf("count text should not collapse: found=%v rect=%+v", ok, countRect)
+	}
+	if countRect.X+countRect.W > chip.Bounds.X+chip.Bounds.W+0.5 {
+		t.Fatalf("count text overflows chip: count=%+v chip=%+v", countRect, chip.Bounds)
+	}
+}

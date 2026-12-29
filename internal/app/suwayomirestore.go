@@ -305,7 +305,7 @@ func (a *app) carryMarks(carry *suwayomiMarks) {
 				if f.markErr != nil {
 					a.fail(f.markErr(m))
 				} else {
-					a.say(m.SettingsSuwayomiImportMarksDone(plan.Moved, plan.Kept, plan.Unmatched, plan.Unknown))
+					a.done(m.SettingsSuwayomiImportMarksDone(plan.Moved, plan.Kept, plan.Unmatched, plan.Unknown))
 				}
 			}
 			a.loadLibraryMarks(false)

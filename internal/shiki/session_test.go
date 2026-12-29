@@ -2,6 +2,7 @@ package shiki_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/shiki"
+	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -260,5 +262,362 @@ func TestProbeRefusesOldShiki(t *testing.T) {
 	info, err := sk.Probe(ctx, srv.URL)
 	if err != nil || !info.TooOld || info.Instance.Kind != backend.Shiki {
 		t.Fatalf("info = %+v, err = %v", info, err)
+	}
+}
+
+func writeAPIError(w http.ResponseWriter, status int, code, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(api.Error{Code: code, Message: msg})
+}
+
+func writeAPIJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// Once fail marks the current epoch as lost, cached user ID and admin status must be cleared,
+// CurrentUser must return ErrNoToken, and an in-flight Me response must not repopulate them.
+func TestLostSessionClearsUserAndRejectsStaleMe(t *testing.T) {
+	st := newStubAuthServer(t)
+	se := sk.NewSession(st.srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	if err := se.Login(ctx, st.admin.Name, "admin-pass"); err != nil {
+		t.Fatal(err)
+	}
+	if !se.Admin() {
+		t.Fatal("Admin() = false after admin login, want true")
+	}
+	if id, err := se.CurrentUser(ctx); err != nil || id != int(st.admin.ID) {
+		t.Fatalf("CurrentUser() = (%d, %v), want (%d, nil)", id, err, st.admin.ID)
+	}
+
+	// Start an in-flight Me request and pause it before the session is marked lost.
+	st.holdMe.Store(true)
+	meErr := make(chan error, 1)
+	go func() {
+		_, err := se.Me(ctx)
+		meErr <- err
+	}()
+	<-st.meHeld
+
+	// Mark the current epoch as lost via an unauthorized response on another request.
+	st.failAuth.Store(true)
+	if _, err := se.Library(ctx); !errors.Is(err, backend.ErrNoToken) {
+		t.Fatalf("Library() after 401 = %v, want ErrNoToken", err)
+	}
+	if se.Admin() {
+		t.Fatal("Admin() = true after session loss, want false")
+	}
+	if id, err := se.CurrentUser(ctx); !errors.Is(err, backend.ErrNoToken) || id != 0 {
+		t.Fatalf("CurrentUser() after session loss = (%d, %v), want (0, ErrNoToken)", id, err)
+	}
+
+	// Release the stale in-flight Me response (returning 200 admin); it must be discarded without repopulating cache.
+	st.freeMe()
+	if err := <-meErr; !errors.Is(err, backend.ErrNoToken) {
+		t.Fatalf("stale Me() after session loss = %v, want ErrNoToken", err)
+	}
+	if se.Admin() {
+		t.Fatal("Admin() = true after stale Me returned on lost session, want false")
+	}
+	if id, err := se.CurrentUser(ctx); !errors.Is(err, backend.ErrNoToken) || id != 0 {
+		t.Fatalf("CurrentUser() after stale Me on lost session = (%d, %v), want (0, ErrNoToken)", id, err)
+	}
+}
+
+// A Me response from an epoch superseded by SignOut must never write back user ID or admin status.
+func TestMeConcurrentWithSignOutDoesNotPollute(t *testing.T) {
+	var (
+		allowMe  atomic.Bool
+		signalMe atomic.Bool
+	)
+	meEntered := make(chan struct{}, 1)
+	se := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/me":
+			if signalMe.CompareAndSwap(true, false) {
+				meEntered <- struct{}{}
+			}
+			if allowMe.Load() {
+				writeAPIJSON(w, api.User{ID: 42, Name: "fictional-admin", Role: "admin"})
+				return
+			}
+			writeAPIError(w, http.StatusUnauthorized, api.CodeUnauthorized, "signed out")
+		case "/api/v1/auth/logout":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+
+	const rounds = 500
+	for i := range rounds {
+		allowMe.Store(true)
+		if _, err := se.Me(ctx); err != nil {
+			t.Fatalf("round %d: prime Me() = %v", i, err)
+		}
+		signalMe.Store(true)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_, _ = se.Me(ctx)
+		}()
+		<-meEntered
+		allowMe.Store(false)
+		if err := se.SignOut(); err != nil {
+			t.Fatalf("round %d: SignOut() = %v", i, err)
+		}
+		<-done
+
+		if se.Admin() {
+			t.Fatalf("round %d: Admin() = true after SignOut, want false", i)
+		}
+		if id, err := se.CurrentUser(ctx); !errors.Is(err, backend.ErrNoToken) || id != 0 {
+			t.Fatalf("round %d: CurrentUser() = (%d, %v) after SignOut, want (0, ErrNoToken)", i, id, err)
+		}
+	}
+}
+
+type stubAuthServer struct {
+	srv      *httptest.Server
+	holdMe   atomic.Bool
+	failAuth atomic.Bool
+	meHeld   chan struct{}
+	meFree   chan struct{}
+	freeMe   func()
+	admin    api.User
+	reader   api.User
+}
+
+func newStubAuthServer(t *testing.T) *stubAuthServer {
+	t.Helper()
+	st := &stubAuthServer{
+		meHeld: make(chan struct{}, 1),
+		meFree: make(chan struct{}),
+		admin:  api.User{ID: 42, Name: "fictional-admin", Role: "admin"},
+		reader: api.User{ID: 7, Name: "fictional-reader", Role: "user"},
+	}
+	st.freeMe = sync.OnceFunc(func() { close(st.meFree) })
+
+	st.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/auth/login":
+			var req api.Credentials
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			switch req.Name {
+			case st.admin.Name:
+				writeAPIJSON(w, api.Session{AccessToken: "access-admin", RefreshToken: "refresh-admin", User: st.admin})
+			case st.reader.Name:
+				writeAPIJSON(w, api.Session{AccessToken: "access-reader", RefreshToken: "refresh-reader", User: st.reader})
+			default:
+				writeAPIError(w, http.StatusUnauthorized, api.CodeUnauthorized, "bad login")
+			}
+		case "/api/v1/auth/refresh":
+			if st.failAuth.Load() {
+				writeAPIError(w, http.StatusUnauthorized, api.CodeUnauthorized, "session expired")
+				return
+			}
+			var req struct {
+				RefreshToken string `json:"refreshToken"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			switch req.RefreshToken {
+			case "refresh-admin":
+				writeAPIJSON(w, api.Session{AccessToken: "access-admin", RefreshToken: "refresh-admin-2", User: st.admin})
+			case "refresh-reader":
+				writeAPIJSON(w, api.Session{AccessToken: "access-reader", RefreshToken: "refresh-reader-2", User: st.reader})
+			default:
+				writeAPIError(w, http.StatusUnauthorized, api.CodeUnauthorized, "invalid refresh")
+			}
+		case "/api/v1/me":
+			if st.holdMe.CompareAndSwap(true, false) {
+				st.meHeld <- struct{}{}
+				<-st.meFree
+				// Return the user corresponding to the Authorization header even if failAuth was later toggled.
+				switch r.Header.Get("Authorization") {
+				case "Bearer access-admin":
+					writeAPIJSON(w, st.admin)
+				case "Bearer access-reader":
+					writeAPIJSON(w, st.reader)
+				default:
+					writeAPIError(w, http.StatusUnauthorized, api.CodeUnauthorized, "unauthorized")
+				}
+				return
+			}
+			if st.failAuth.Load() {
+				writeAPIError(w, http.StatusUnauthorized, api.CodeUnauthorized, "unauthorized")
+				return
+			}
+			switch r.Header.Get("Authorization") {
+			case "Bearer access-admin":
+				writeAPIJSON(w, st.admin)
+			case "Bearer access-reader":
+				writeAPIJSON(w, st.reader)
+			default:
+				writeAPIError(w, http.StatusUnauthorized, api.CodeUnauthorized, "unauthorized")
+			}
+		case "/api/v1/library":
+			if st.failAuth.Load() {
+				writeAPIError(w, http.StatusUnauthorized, api.CodeUnauthorized, "session expired")
+				return
+			}
+			writeAPIJSON(w, []api.MangaSummary{})
+		case "/api/v1/auth/logout":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(st.srv.Close)
+	t.Cleanup(st.freeMe)
+	return st
+}
+
+// A stale admin Me racing with Login into a non-admin account must return ErrNoToken
+// and never overwrite the new account's user ID or admin privilege.
+func TestMeConcurrentWithAccountSwitchDoesNotPollute(t *testing.T) {
+	t.Run("held", func(t *testing.T) {
+		st := newStubAuthServer(t)
+		se := sk.NewSession(st.srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+		if err := se.Login(ctx, st.admin.Name, "admin-pass"); err != nil {
+			t.Fatal(err)
+		}
+
+		st.holdMe.Store(true)
+		meErr := make(chan error, 1)
+		go func() {
+			_, err := se.Me(ctx)
+			meErr <- err
+		}()
+		<-st.meHeld
+
+		if err := se.Login(ctx, st.reader.Name, "reader-pass"); err != nil {
+			t.Fatal(err)
+		}
+		st.freeMe()
+		if err := <-meErr; !errors.Is(err, backend.ErrNoToken) {
+			t.Fatalf("stale admin Me() = %v, want ErrNoToken", err)
+		}
+		if se.Admin() {
+			t.Fatal("Admin() = true after switching to non-admin, want false")
+		}
+		if id, err := se.CurrentUser(ctx); err != nil || id != int(st.reader.ID) {
+			t.Fatalf("CurrentUser() = (%d, %v), want (%d, nil)", id, err, st.reader.ID)
+		}
+	})
+
+	t.Run("concurrent", func(t *testing.T) {
+		st := newStubAuthServer(t)
+		se := sk.NewSession(st.srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+		const rounds = 200
+		for i := range rounds {
+			if err := se.Login(ctx, st.admin.Name, "admin-pass"); err != nil {
+				t.Fatalf("round %d: admin login = %v", i, err)
+			}
+			start := make(chan struct{})
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				<-start
+				_, _ = se.Me(ctx)
+			}()
+			close(start)
+			if err := se.Login(ctx, st.reader.Name, "reader-pass"); err != nil {
+				t.Fatalf("round %d: reader login = %v", i, err)
+			}
+			<-done
+
+			if se.Admin() {
+				t.Fatalf("round %d: Admin() = true after switching to non-admin, want false", i)
+			}
+			if id, err := se.CurrentUser(ctx); err != nil || id != int(st.reader.ID) {
+				t.Fatalf("round %d: CurrentUser() = (%d, %v), want (%d, nil)", i, id, err, st.reader.ID)
+			}
+		}
+	})
+}
+
+// Restore must bind SetSession, Me, cache writes, and takeSaveErr to the same epoch so a
+// concurrent SignOut or Login causes Restore to fail with ErrNoToken without polluting state.
+func TestRestoreSupersededBySignOutOrLoginDoesNotPollute(t *testing.T) {
+	t.Run("SignOut", func(t *testing.T) {
+		st := newStubAuthServer(t)
+		store := &backend.MemoryTokens{}
+		_ = store.Save("refresh-admin")
+		se := sk.NewSession(st.srv.URL, backend.AuthLogin, store, nil)
+
+		st.holdMe.Store(true)
+		restoreErr := make(chan error, 1)
+		go func() {
+			restoreErr <- se.Restore(ctx)
+		}()
+		<-st.meHeld
+
+		if err := se.SignOut(); err != nil {
+			t.Fatal(err)
+		}
+		st.freeMe()
+		if err := <-restoreErr; !errors.Is(err, backend.ErrNoToken) {
+			t.Fatalf("Restore() superseded by SignOut = %v, want ErrNoToken", err)
+		}
+		if se.Admin() {
+			t.Fatal("Admin() = true after SignOut superseded Restore, want false")
+		}
+		if id, err := se.CurrentUser(ctx); !errors.Is(err, backend.ErrNoToken) || id != 0 {
+			t.Fatalf("CurrentUser() after SignOut superseded Restore = (%d, %v), want (0, ErrNoToken)", id, err)
+		}
+	})
+
+	t.Run("Login", func(t *testing.T) {
+		st := newStubAuthServer(t)
+		store := &backend.MemoryTokens{}
+		_ = store.Save("refresh-admin")
+		se := sk.NewSession(st.srv.URL, backend.AuthLogin, store, nil)
+
+		st.holdMe.Store(true)
+		restoreErr := make(chan error, 1)
+		go func() {
+			restoreErr <- se.Restore(ctx)
+		}()
+		<-st.meHeld
+
+		if err := se.Login(ctx, st.reader.Name, "reader-pass"); err != nil {
+			t.Fatal(err)
+		}
+		st.freeMe()
+		if err := <-restoreErr; !errors.Is(err, backend.ErrNoToken) {
+			t.Fatalf("Restore() superseded by Login = %v, want ErrNoToken", err)
+		}
+		if se.Admin() {
+			t.Fatal("Admin() = true after non-admin Login superseded admin Restore, want false")
+		}
+		if id, err := se.CurrentUser(ctx); err != nil || id != int(st.reader.ID) {
+			t.Fatalf("CurrentUser() after Login superseded Restore = (%d, %v), want (%d, nil)", id, err, st.reader.ID)
+		}
+	})
+}
+
+// No-auth (local) sessions continue caching user ID and admin status within the same epoch.
+func TestNoAuthMeAndCurrentUserStillCache(t *testing.T) {
+	var meCalls atomic.Int32
+	se := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/me" {
+			meCalls.Add(1)
+			writeAPIJSON(w, api.User{ID: 9, Name: "fictional-local", Role: "admin"})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	if err := se.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !se.Admin() {
+		t.Fatal("Admin() = false on local admin session, want true")
+	}
+	if id, err := se.CurrentUser(ctx); err != nil || id != 9 {
+		t.Fatalf("CurrentUser() = (%d, %v), want (9, nil)", id, err)
+	}
+	if n := meCalls.Load(); n != 1 {
+		t.Fatalf("/api/v1/me called %d times, want 1 (cached)", n)
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"sync"
+	"sync/atomic"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/client"
@@ -58,6 +60,9 @@ func (s *Session) Tracks(ctx context.Context, manga int) ([]backend.Track, error
 // Like /works/{id}/tracks, this is determined from member records. Batch the members not already checked
 // through the tracking list endpoint instead of making a separate tracking request for every work.
 func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error) {
+	if len(manga) == 0 {
+		return nil, nil
+	}
 	bound := map[int]bool{}
 	out, err := s.boundOf(ctx, manga, bound)
 	if err != nil {
@@ -104,15 +109,60 @@ func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 	return out, nil
 }
 
+// trackingLookupConcurrency caps concurrent tracking-batch and per-manga work lookups
+// so large syncs and 504 fallbacks finish quickly without saturating the server or reverse proxy.
+const trackingLookupConcurrency = 6
+
 // boundOf batches tracking lookups and adds bound IDs to bound, returning previously unseen IDs in response order.
 func (s *Session) boundOf(ctx context.Context, manga []int, bound map[int]bool) ([]int, error) {
-	var out []int
+	if len(manga) == 0 {
+		return nil, nil
+	}
 	// Batch manga IDs by encoded query length so a full library stays within server and reverse proxy request limits.
+	var first []int
+	var chunks [][]int
 	for chunk := range queryBatches("manga", manga, strconv.Itoa) {
-		got, err := call(ctx, s, func(c *client.Client) ([]api.Track, error) { return c.Tracks(ctx, ids64(chunk)...) })
+		if first == nil {
+			first = chunk
+			continue
+		}
+		if chunks == nil {
+			chunks = [][]int{first, chunk}
+			continue
+		}
+		chunks = append(chunks, chunk)
+	}
+	if first == nil {
+		return nil, nil
+	}
+	if chunks == nil {
+		got, err := call(ctx, s, func(c *client.Client) ([]api.Track, error) { return c.Tracks(ctx, ids64(first)...) })
 		if err != nil {
 			return nil, err
 		}
+		var out []int
+		for _, t := range got {
+			if id := int(t.MangaID); !bound[id] {
+				bound[id] = true
+				out = append(out, id)
+			}
+		}
+		return out, nil
+	}
+
+	results := make([][]api.Track, len(chunks))
+	if err := runBounded(ctx, len(chunks), trackingLookupConcurrency, func(reqCtx context.Context, i int) error {
+		got, err := call(reqCtx, s, func(c *client.Client) ([]api.Track, error) { return c.Tracks(reqCtx, ids64(chunks[i])...) })
+		if err != nil {
+			return err
+		}
+		results[i] = got
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	var out []int
+	for _, got := range results {
 		for _, t := range got {
 			if id := int(t.MangaID); !bound[id] {
 				bound[id] = true
@@ -157,21 +207,101 @@ func (s *Session) worksOf(ctx context.Context, manga []int) (map[int]backend.Wor
 			}
 		}
 	}
+	var missing []int
 	for _, id := range manga {
 		if known[id] {
 			continue
 		}
 		known[id] = true
-		w, err := s.WorkForManga(ctx, id)
+		missing = append(missing, id)
+	}
+	if len(missing) == 0 {
+		return out, nil
+	}
+	if len(missing) == 1 {
+		w, err := s.WorkForManga(ctx, missing[0])
 		if errors.Is(err, backend.ErrNotFound) {
-			continue
+			return out, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		out[id] = w
+		out[missing[0]] = w
+		return out, nil
+	}
+
+	type workSlot struct {
+		work  backend.Work
+		found bool
+	}
+	slots := make([]workSlot, len(missing))
+	if err := runBounded(ctx, len(missing), trackingLookupConcurrency, func(reqCtx context.Context, i int) error {
+		w, err := s.WorkForManga(reqCtx, missing[i])
+		if errors.Is(err, backend.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		slots[i] = workSlot{work: w, found: true}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	for i, id := range missing {
+		if slots[i].found {
+			out[id] = slots[i].work
+		}
 	}
 	return out, nil
+}
+
+// runBounded executes fn for indices [0, n) with at most limit concurrent workers.
+// On the first non-nil error it cancels the shared child context so in-flight requests abort promptly.
+func runBounded(ctx context.Context, n, limit int, fn func(context.Context, int) error) error {
+	reqCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		next     atomic.Int64
+		errMu    sync.Mutex
+		firstErr error
+		wg       sync.WaitGroup
+	)
+	recordErr := func(err error) {
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		errMu.Unlock()
+		cancel()
+	}
+
+	workers := min(n, limit)
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				if reqCtx.Err() != nil {
+					return
+				}
+				i := int(next.Add(1) - 1)
+				if i >= n {
+					return
+				}
+				if err := fn(reqCtx, i); err != nil {
+					recordErr(err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
+	}
+	return ctx.Err()
 }
 
 // libraryWorksTimedOut recognizes a missed deadline while loading the library work list, not a rejected request:

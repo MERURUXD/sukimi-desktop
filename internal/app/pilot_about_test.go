@@ -67,25 +67,9 @@ func TestPilotAbout(t *testing.T) {
 	}
 
 	click(m.SettingsAboutLicensesTitle())
-	tt.Advance(500 * time.Millisecond)
-	if !a.licensesOpen {
-		t.Fatal("Dialog did not open")
+	if a.settingsPage != pageLicenses {
+		t.Fatalf("the licences row opened page %q", a.settingsPage)
 	}
-	click(m.SettingsAboutLicensesCloseAria())
-	tt.Advance(500 * time.Millisecond)
-	want(licenseParagraphs()[0], false)
-
-	// Escape writes back through the signal to the plain field, so the control can be opened again.
-	click(m.SettingsAboutLicensesTitle())
-	tt.Advance(500 * time.Millisecond)
-	tt.Key(0, ui.KeyEscape)
-	tt.Advance(500 * time.Millisecond)
-	if a.licensesOpen {
-		t.Fatal("Open field was still true after Escape")
-	}
-	click(m.SettingsAboutLicensesTitle())
-	tt.Advance(500 * time.Millisecond)
-	want(licenseParagraphs()[0], true)
 	pilotReports(t, tt)
 }
 

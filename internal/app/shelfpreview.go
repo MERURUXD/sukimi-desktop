@@ -28,6 +28,7 @@ const (
 	shelfPaneCols = 3
 	shelfPaneGap  = 12
 	shelfPanePad  = 16
+	shelfPaneMinH = 360
 	shelfPaneTile = float32(shelfPaneW-2*shelfPanePad-(shelfPaneCols-1)*shelfPaneGap) / shelfPaneCols
 	shelfPaneMin  = float32(shelfEditorW+shelfPaneW) / 0.92 // A sheet takes at most this share of the window.
 )

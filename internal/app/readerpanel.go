@@ -14,8 +14,9 @@ const (
 	readerPanelW = 320
 	readerPanelH = 590 // Fits the Reading tab with two-page options; longer tabs scroll.
 	// What the smallest window leaves above the dock.
-	readerPanelMinH = 390
-	swatchD         = 34
+	readerPanelMinH            = 390
+	swatchD                    = 28
+	readerPanelLensOut float32 = max(0, tabsLensRoom-(panelPad-1)) // Extra horizontal room outside the panel for lifted capsuleTabs lenses.
 )
 
 // The reader's settings popup uses the same preferences as Reader Settings. Separate Reading, Image, and Controls into tabs instead of one long scroll.
@@ -37,12 +38,12 @@ func (a *app) readerSettingsBodyWithFocus(focusEnd *func(last bool) ui.Element) 
 		style.Height(live(func() float32 { return min(readerPanelH, max(readerPanelMinH, r.viewH-dockFloor-8-edge)) })),
 	).Children(func() {
 		firstEl = a.readerPanelHead()
-		a.readerScopeBar()
 		capsuleTabsWith(&a.readerTab, capsuleTabsOpts{Size: sizeSM, Fill: true}, m.ReaderTabReading(), m.ReaderTabPicture(), m.ReaderTabControls()).
 			Label(m.ReaderSettingsTabs()).Style(style.Margin(0, 0, 2, 0))
-		ui.ScrollView().Style(
+		a.readerScopeBar()
+		scrollEdge(ui.ScrollView().Style(
 			style.Grow(1), style.MinHeight(0), barLane(0, panelPad-1),
-		).Children(func() {
+		)).Children(func() {
 			ui.DynamicOn(live(func() int { return a.readerTab }), func(tab int) {
 				ui.Column().Style(style.Gap(10)).Children(func() {
 					switch tab {
@@ -145,13 +146,13 @@ func (a *app) readerReadingTab() func() ui.Element {
 	})
 	ui.Show(live(func() bool { return shown().mode == "strip" }), func() {
 		label := m.ReaderStripWidth()
-		panelLine(label, func() {
-			ui.Row().Style(style.Gap(12), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-				slider(&r.stripWidth, stripMin, stripMax, ui.SliderOptions{Step: 5}).Label(label).Style(style.Width(150))
+		ui.Column().Style(style.Gap(2)).Children(func() {
+			panelLine(label, func() {
 				ui.Text(live(func() string { return m.ReaderWidthPercent(int(math.Round(r.stripWidth))) })).
-					Style(style.Width(40), style.TextAlign(style.End), style.FontSize(fontSmall),
+					Style(style.NoShrink(true), style.FontSize(fontSmall), style.SingleLine(true),
 						style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.FontFeatures("tnum"))
 			})
+			slider(&r.stripWidth, stripMin, stripMax, ui.SliderOptions{Step: 5}).Label(label)
 		})
 		gapLast = a.prefSwitch("gap", m.ReaderGap(), live(func() bool { return shown().gap }), a.setGap)
 	}, func() {
@@ -221,31 +222,8 @@ func (a *app) readerPictureTab() func() ui.Element {
 			panelHint(m.ReaderTwoPageSplitHint())
 		}
 	})
-	panelGroup(m.ReaderFilters())
-	a.filterControls()
-	panelGroup(m.ReaderBackground())
-	var lastSwatch ui.Element
-	bgLast := a.prefLine([]string{"bg"}, "", func() func() ui.Element {
-		active, last := a.bgSwatchesWithLast()
-		lastSwatch = last
-		return active
-	})
-	return func() ui.Element {
-		if el := bgLast(); el.Valid() {
-			// If the per-row restore button is mounted, bgLast returns it; otherwise prefer the rightmost swatch.
-			if lastSwatch.Valid() && el != lastSwatch && a.readerScope != scopeWork {
-				return lastSwatch
-			}
-			if a.readerScope == scopeWork && a.canPerWork() && a.prefsOverridden("bg") {
-				return el
-			}
-			if lastSwatch.Valid() {
-				return lastSwatch
-			}
-			return el
-		}
-		return lastSwatch
-	}
+	a.prefLine([]string{"bg"}, "", func() func() ui.Element { return a.bgSwatches() })
+	return a.filterControls()
 }
 
 // Controls covers click-to-turn areas, preload, auto-advance, keep-awake, and vertical touchpad turns in paged mode.
@@ -330,21 +308,31 @@ func (a *app) panelPick(key, label string, getOpts func() []option, value func()
 	return el
 }
 
-func (a *app) bgSwatchesWithLast() (func() ui.Element, ui.Element) {
+// bgSwatches draws the page background row: its name, the current choice and one swatch per choice.
+// It returns the selected swatch.
+func (a *app) bgSwatches() func() ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	type swatch struct {
-		value string
-		el    ui.Element
-	}
-	var swatches []swatch
-	row := ui.Row().Style(style.Gap(10)).Children(func() {
-		for _, o := range readerBgOptions(m) {
+	options := readerBgOptions(m)
+	swatches := map[string]ui.Element{}
+	row := ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Text(m.ReaderBackground()).Style(style.FontSize(fontBody), style.NoShrink(true))
+		ui.Text(live(func() string {
+			for _, o := range options {
+				if o.value == a.pc().readerBg() {
+					return o.label
+				}
+			}
+			return ""
+		})).Style(style.FontSize(fontSmall), style.Grow(1), style.MinWidth(0), style.SingleLine(true),
+			style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
+		for _, o := range options {
 			o := o
 			on := live(func() bool { return a.pc().readerBg() == o.value })
-			b := ui.ButtonBase().Key("背景-"+o.value).Label(m.ReaderBackgroundSwatch(o.label)).Tooltip(o.label).Checked(on).
+			swatches[o.value] = ui.ButtonBase().Key("背景-"+o.value).Label(m.ReaderBackgroundSwatch(o.label)).Tooltip(o.label).Checked(on).
 				Style(
-					style.Width(swatchD), style.Height(swatchD), style.Radius(swatchD/2),
+					style.Width(swatchD), style.Height(swatchD), style.Radius(swatchD/2), style.NoShrink(true),
+					style.Align(style.Center), style.Justify(style.Center),
 					style.Background(func() style.Color { return readerBackground(c.Theme(), o.value) }),
 					style.BorderWidth(2),
 					style.BorderColor(func() style.Color {
@@ -353,26 +341,24 @@ func (a *app) bgSwatchesWithLast() (func() ui.Element, ui.Element) {
 						}
 						return c.Theme().Border
 					}),
-				).OnClick(act(func() { a.setReaderBg(o.value) }))
-			swatches = append(swatches, swatch{value: o.value, el: b})
+				).OnClick(act(func() { a.setReaderBg(o.value) })).Children(func() {
+				ui.Show(on, func() {
+					animIcon(iconCheck, 14, iconAnimOpts{Disabled: true, ColorOf: func() style.Color {
+						if o.value == "black" || o.value == "gray" || (o.value != "white" && c.Theme().Dark) {
+							return style.Hex("#FFFFFF")
+						}
+						return style.Hex("#17171A")
+					}})
+				})
+			})
 		}
 	})
-	var last ui.Element
-	if len(swatches) > 0 {
-		last = swatches[len(swatches)-1].el
-	}
 	return func() ui.Element {
-		cur := a.pc().readerBg()
-		for _, sw := range swatches {
-			if sw.value == cur && sw.el.Valid() {
-				return sw.el
-			}
-		}
-		if len(swatches) > 0 && swatches[0].el.Valid() {
-			return swatches[0].el
+		if el := swatches[a.pc().readerBg()]; el.Valid() {
+			return el
 		}
 		return row
-	}, last
+	}
 }
 
 // Preload uses the same 1–10 stepper in both surfaces. With double pages, count spreads and adjust the accessible labels.
@@ -508,7 +494,8 @@ func percentSlider(label string, v *float64, lo, hi float64, preview, commit fun
 	return sl
 }
 
-func (a *app) filterControls() {
+// filterControls draws the filters under a heading that offers the reset. It returns the last row's control.
+func (a *app) filterControls() func() ui.Element {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	preview := func() { a.previewFilters(int(r.bright), int(r.warm)) }
@@ -525,20 +512,23 @@ func (a *app) filterControls() {
 			return commitSlider(label, v, lo, hi, preview, set).Key(label).Style(style.Grow(1), style.MinWidth(0))
 		})
 	}
+	ui.Row().Style(style.Align(style.End), style.Gap(8)).Children(func() {
+		ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() { panelGroup(m.ReaderFilters()) })
+		ui.Show(live(func() bool { return a.pc().look(false).filtered() }), func() {
+			kitButton(m.ReaderResetFilters(), kitButtonOpts{Variant: btnLink, Size: sizeSM}).OnClick(act(func() {
+				r.bright, r.warm = 100, 0
+				a.setFilters(100, 0, false, false)
+			}))
+		})
+	})
 	row("bright", m.ReaderBrightness(), &r.bright, 30, 100)
 	row("warm", m.ReaderWarmth(), &r.warm, 0, 60)
 	a.prefSwitch("gray", m.ReaderGrayscale(), live(func() bool { return a.pc().ReaderGray }), func(v bool) {
 		cf := a.pc()
 		a.setFilters(cf.bright(), cf.ReaderWarm, v, cf.ReaderInvert)
 	})
-	a.prefSwitch("invert", m.ReaderInvert(), live(func() bool { return a.pc().ReaderInvert }), func(v bool) {
+	return a.prefSwitch("invert", m.ReaderInvert(), live(func() bool { return a.pc().ReaderInvert }), func(v bool) {
 		cf := a.pc()
 		a.setFilters(cf.bright(), cf.ReaderWarm, cf.ReaderGray, v)
-	})
-	ui.Show(live(func() bool { return a.pc().look(false).filtered() }), func() {
-		softButton(m.ReaderResetFilters()).OnClick(act(func() {
-			r.bright, r.warm = 100, 0
-			a.setFilters(100, 0, false, false)
-		}))
 	})
 }

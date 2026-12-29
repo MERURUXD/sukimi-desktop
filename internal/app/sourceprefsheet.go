@@ -38,7 +38,7 @@ func (a *app) sourcePrefsDialog(p *sourcePreferences) {
 		title := live(titleText)
 		openDialog(&a.prefsOpen, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			panelGlass(panel.Style(style.Width(560), style.MaxHeight(640), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(title)
+			formGlass(panel.Style(style.Width(560), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 640, 280)), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(title)
 			sheetHead(title, act(func() { a.prefsOpen = false }))
 			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(8, 12)).Children(func() {
 				ui.Column().Style(style.Padding(0, 8)).Children(func() {
@@ -253,7 +253,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 						_, ok := a.conn.(backend.SourceLogins)
 						return ok && row.kind == sourcePrefSecret && row.set && !dirty()
 					}), func() {
-						softButton(m.BrowseSourcePreferenceClear()).Disabled(off).Key("clear-preference").
+						textButton(m.BrowseSourcePreferenceClear(), kitButtonOpts{}).Disabled(off).Key("clear-preference").
 							OnClick(act(func() {
 								if err := a.clearSourceSecret(i); err != nil {
 									p.validationFailed(err)
@@ -261,7 +261,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 							}))
 					})
 					ui.Show(dirty, func() {
-						softButton(m.BrowseSourcePreferenceUndo()).Key("undo-preference").
+						textButton(m.BrowseSourcePreferenceUndo(), kitButtonOpts{}).Key("undo-preference").
 							OnClick(act(func() {
 								value, _ := row.value.(sourcePreferenceText)
 								row.draft = string(value)

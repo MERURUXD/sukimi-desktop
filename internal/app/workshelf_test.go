@@ -367,13 +367,14 @@ func TestWorkLibraryRemovalFromCardMenu(t *testing.T) {
 	}
 	remove(zh.LibraryRemoveFromLibrary())
 	u.settle()
-	if !u.a.removalConfirmed(u.ids[:1]) || !u.tt.HasText(zh.LibraryRemoveWorkConfirmation()) {
+	if !u.a.removalConfirmed(u.ids[:1]) || !u.tt.HasText(zh.LibraryRemoveAllSources()) {
 		t.Fatalf("Confirmation target %+v, visible text %q", u.a.removeConfirm, u.tt.Texts())
 	}
 	if lib, err := u.s.Admin().Library(t.Context()); err != nil || len(lib.Entries) != 2 {
 		t.Fatal(lib, err)
 	}
-	remove(zh.LibraryConfirmRemoveFromLibrary())
+	u.tt.Advance(repeatClickTime)
+	u.click(zh.LibraryConfirmRemoveFromLibrary())
 	u.until("whole work removed from the library", func() bool { return len(u.a.mangas) == 0 && !u.a.libraryWriting })
 	if lib, err := u.s.Admin().Library(t.Context()); err != nil || len(lib.Entries) != 0 {
 		t.Fatal(lib, err)

@@ -1019,3 +1019,126 @@ func TestRepairOverDamagedDirectoryKeepsStagedCopy(t *testing.T) {
 	wantCopy(t, open(t, root), 200, "new")
 	wantSettled(t, final)
 }
+
+// Retrying Commit while an overwrite record cannot be read must return the read error
+// and leave the record, staged copy, and backup copies untouched so Open can still recover.
+func TestCommitPreservesUnreadableTxnAndBackupCopy(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		prepare  func(t *testing.T, final string)
+		has      bool
+		wantNext bool
+		savedAt  int64
+		pages    []string
+	}{
+		{
+			name: "MissingFinal",
+			prepare: func(t *testing.T, final string) {
+				mustRename(t, final, trashPath(final))
+			},
+			has:      false,
+			wantNext: true,
+			savedAt:  200,
+			pages:    []string{"new"},
+		},
+		{
+			name: "MissingFinalSoleOldBackup",
+			prepare: func(t *testing.T, final string) {
+				mustRename(t, final, trashPath(final))
+				if err := os.Truncate(filepath.Join(final+nextMark, pageName(0)), 0); err != nil {
+					t.Fatal(err)
+				}
+			},
+			has:      false,
+			wantNext: true,
+			savedAt:  100,
+			pages:    []string{"old", "keep"},
+		},
+		{
+			name: "DamagedFinal",
+			prepare: func(t *testing.T, final string) {
+				mustRename(t, final, trashPath(final))
+				mustRename(t, final+nextMark, final)
+				if err := os.Truncate(filepath.Join(final, pageName(0)), 0); err != nil {
+					t.Fatal(err)
+				}
+			},
+			has:      true,
+			wantNext: false,
+			savedAt:  100,
+			pages:    []string{"old", "keep"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, final := interrupted(t, false)
+			tc.prepare(t, final)
+			before := dirNames(t, filepath.Dir(final))
+
+			t.Cleanup(func() { readTxn = readJSON })
+			readTxn = func(string, any) error { return os.ErrPermission }
+
+			s := open(t, root)
+			if s.Has(71) != tc.has {
+				t.Fatalf("Has = %v, want %v", s.Has(71), tc.has)
+			}
+
+			unblock := blockFile(t, filepath.Join(filepath.Dir(final), mangaFile))
+			defer unblock()
+
+			for range 2 {
+				err := stageNew(t, s, "third", "copy").Commit(300)
+				if !errors.Is(err, os.ErrPermission) {
+					t.Fatalf("Commit error = %v, want %v", err, os.ErrPermission)
+				}
+				if !exists(final + txnMark) {
+					t.Fatalf("overwrite record was deleted on unreadable Commit")
+				}
+				if exists(final+nextMark) != tc.wantNext {
+					t.Fatalf("next copy exists = %v, want %v", exists(final+nextMark), tc.wantNext)
+				}
+				if len(copiesAside(final)) != 1 {
+					t.Fatalf("backup copies = %v, want 1", copiesAside(final))
+				}
+				if after := dirNames(t, filepath.Dir(final)); !slices.Equal(after, before) {
+					t.Fatalf("files changed while txn was unreadable: got %v, want %v", after, before)
+				}
+			}
+
+			unblock()
+			readTxn = readJSON
+
+			recovered := open(t, root)
+			if !recovered.Has(71) {
+				t.Fatalf("chapter 71 lost after restoring txn readability")
+			}
+			wantCopy(t, recovered, tc.savedAt, tc.pages...)
+			wantSettled(t, final)
+		})
+	}
+}
+
+// Re-saving an already saved chapter via the non-transactional path must not remove
+// leftover overwrite files before publishDir and saveManga succeed.
+func TestCommitDefersNonTransactionalDiscardForSavedChapter(t *testing.T) {
+	root, final := interrupted(t, false)
+	mustRename(t, final, trashPath(final))
+	if err := os.WriteFile(final+txnMark, []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := open(t, root)
+	unblock := blockFile(t, filepath.Join(filepath.Dir(final), mangaFile))
+	if err := stageNew(t, s, "third", "copy").Commit(300); err == nil {
+		t.Fatal("Commit succeeded while manga.json was blocked")
+	}
+	unblock()
+
+	if !exists(final+txnMark) || !exists(final+nextMark) || len(copiesAside(final)) != 1 {
+		t.Fatalf("failed non-transactional Commit discarded leftover files prematurely: txn=%v next=%v aside=%v",
+			exists(final+txnMark), exists(final+nextMark), copiesAside(final))
+	}
+
+	saveChapterAt(t, s, 7, 71, 300, "third", "copy")
+	wantCopy(t, open(t, root), 300, "third", "copy")
+	wantSettled(t, final)
+}

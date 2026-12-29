@@ -474,7 +474,14 @@ func TestRemoveBookmarkFromMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.settle()
+	// The picture goes with the bookmark, so the item asks to be chosen again in place.
 	b.click(zh.GalleryRemovePage(3))
+	b.settle()
+	if !b.tt.HasText(zh.GalleryRemoveConfirm(1)) || !b.tt.HasText(zh.GalleryRemoveWithPicture()) || !b.shows(b.label("雾港灯塔", 1, 2)) {
+		t.Fatalf("one choice did not leave the menu asking; visible text: %q", b.tt.Texts())
+	}
+	b.tt.Advance(repeatClickTime)
+	b.click(zh.GalleryRemoveConfirm(1))
 	b.until("removal", func() bool { return !b.shows(b.label("雾港灯塔", 1, 2)) })
 	if !b.shows(b.label("雾港灯塔", 4, 7)) {
 		t.Error("another bookmark went along")

@@ -229,6 +229,7 @@ func (a *app) finish(last step) {
 		r.index = len(r.pages) - 1
 		a.readerSettled()
 	}
+	a.finishRewind(last)
 	e := r.swipe.preview
 	if e == nil || e.last != last {
 		e = r.newEnd(last)

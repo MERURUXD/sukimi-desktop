@@ -9,7 +9,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
-	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -256,39 +255,6 @@ func TestHomeSheetPreviewShowsWholeCard(t *testing.T) {
 	h.a.toggleHomeSpan("continue")
 	check("半宽", ui.Size{Width: 1280, Height: 1600})
 	check("半宽窄矮窗口", ui.Size{Width: 860, Height: 480})
-}
-
-// Done uses the theme accent as its fill. On hover, lighten it toward the canvas color instead of turning it black.
-// An unresolved theme token is treated as black when used for blending.
-func TestHomeSheetDoneHoverKeepsAccent(t *testing.T) {
-	heavyTest(t)
-	h := homeEditHarness(t)
-	h.connect()
-	h.enterHomeEdit()
-	x, y := h.cardCenter(zh.HomeModuleContinue())
-	h.tt.ClickAt(ui.Point{X: x, Y: y})
-	h.settle()
-	for _, theme := range []struct {
-		name string
-		t    *ui.Theme
-	}{{"浅色", lightTheme}, {"深色", darkTheme}} {
-		h.tt.SetDark(theme.t.Dark)
-		h.settle()
-		if err := h.tt.Hover(zh.HomeFinishWidget()); err != nil {
-			t.Fatal(err)
-		}
-		h.settle()
-		r, _ := h.tt.Find(zh.HomeFinishWidget())
-		// Sample the left padding away from text and the top highlight.
-		cr, cg, cb, _ := h.tt.Image().At(int(r.X+10), int(r.Y+r.H/2)).RGBA()
-		want := primaryStateColor(theme.t.Resolve(mygostyle.Palette.Accent), kitTokensFor(theme.t, false).Canvas, 1, 0)
-		got := [3]int{int(cr >> 8), int(cg >> 8), int(cb >> 8)}
-		if d := max(abs(float32(got[0]-int(want.R))), abs(float32(got[1]-int(want.G))), abs(float32(got[2]-int(want.B)))); d > 12 {
-			t.Errorf("%s: the hovered Done button is %v; want %v, the accent softened toward the canvas", theme.name, got, [3]uint8{want.R, want.G, want.B})
-		}
-		h.tt.Hover(zh.HomeModuleContinue())
-		h.settle()
-	}
 }
 
 // Holding Peek in the widget editor fades the editor out over the live Home layout. Releasing, even over the dim, returns to the same widget

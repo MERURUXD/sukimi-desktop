@@ -181,6 +181,15 @@ func (bc badgeCover) count(text string) ui.Element {
 	})
 }
 
+// state is a single state icon capsule at the cover's bottom left with a localized label and tooltip.
+func (bc badgeCover) state(label string, icon *ui.SVG) ui.Element {
+	return bc.face(ui.Row().Style(style.Height(coverBadgeH), style.Padding(0, 5), style.Radius(coverBadgeH/2)), false, true).Children(func() {
+		ui.Box().Label(label).Tooltip(label).Children(func() {
+			ui.Icon(icon).Style(style.Width(12), style.Height(12))
+		})
+	})
+}
+
 // states is the capsule at the cover's bottom left that gathers a library tile's states. It is absent while there are none.
 func (bc badgeCover) states(m locales.Messages, fav, downloaded func() bool, sources int) {
 	ui.Show(func() bool { return fav() || downloaded() || sources > 1 }, func() {

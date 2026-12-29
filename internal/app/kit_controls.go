@@ -24,6 +24,7 @@ type kitButtonOpts struct {
 	Size       kitSize
 	Icon       *ui.SVG // Leading icon.
 	TrailIcon  *ui.SVG // Trailing icon, such as an expand arrow.
+	Lead       func()  // Draws the leading slot, 14 DIP square, in place of Icon; for one that changes without a rebuild.
 	On         bool    // Active state tints glass and adds a selected fill to Secondary or Ghost.
 	Toggle     bool    // Expose RoleToggleButton and Checked(On) for toggle controls; keep RoleButton for plain actions.
 	Loading    bool    // Loading displays a spinner and disables clicks.
@@ -63,7 +64,7 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 	case sizeLG:
 		padL, padR, gap = 20, 20, 8
 	}
-	if opts.Icon != nil || opts.Loading {
+	if opts.Icon != nil || opts.Lead != nil || opts.Loading {
 		padL -= 2
 	}
 	if opts.TrailIcon != nil {
@@ -181,6 +182,8 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 	b.Children(func() {
 		if opts.Loading {
 			spinnerColored(fg).Style(style.Width(iconSize), style.Height(iconSize), style.NoShrink(true))
+		} else if opts.Lead != nil {
+			opts.Lead()
 		} else if opts.Icon != nil {
 			op := float32(1)
 			if opts.Variant == btnGhost && !opts.On && !off {
@@ -349,28 +352,19 @@ func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 	return b
 }
 
-// glassIconButton centralizes standalone overlay-header actions, including motion and hit area.
-func glassIconButton(key, label string, icon *ui.SVG, size, iconSize float32) ui.Element {
-	c := ui.Current()
-	hovered := ui.NewSignal(false)
-	b := glassButton(ui.ButtonBase().Key(key).Label(label).Style(
-		style.Width(size), style.Height(size), style.Radius(size/2),
-		style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-	), ui.Untrack(c.Theme), false)
-	// Suppress the keyboard-focus tooltip so an auto-focused header button does
-	// not spawn a RoleTooltip that intercepts the first Escape press. Pointer
-	// hover still reveals the tooltip when not keyboard-focused, and Label
-	// preserves the screen-reader name.
-	b.Tooltip(func() string {
-		if hovered.Get() && !b.FocusVisible() {
-			return label
-		}
-		return ""
-	})
-	b.OnHover(hovered.Set)
-	b.Children(func() {
-		animIcon(icon, iconSize, iconAnimOpts{Hovered: hovered.Get})
-	})
+// quietButton is the filled secondary action of a card or a sheet: cancel, close, retry, add.
+func quietButton(label string, size kitSize) ui.Element {
+	return kitButton(label, kitButtonOpts{Variant: btnSecondary, Size: size})
+}
+
+// textButton is a low-priority action of a card or a sheet, such as refresh or undo. It has no fill until hovered.
+func textButton(label string, o kitButtonOpts) ui.Element {
+	o.Variant, o.Weight = btnLink, 500
+	b := kitButton(label, o)
+	pressSqueeze(b, kitPrefs().ReduceMotion, 0.02)
+	if tk := kitTokens(); tk.HighContrast {
+		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+	}
 	return b
 }
 

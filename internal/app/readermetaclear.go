@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -12,6 +14,7 @@ import (
 
 type layoutIndex struct {
 	confirm, cleared bool
+	askedAt          time.Time // When confirm was set.
 	clearErr         catalogError
 }
 
@@ -145,15 +148,16 @@ func (a *app) layoutIndexState() {
 				settingsConfirmActions(settingsConfirmOpts{
 					CancelLabel:  m.ReaderCancel(),
 					ConfirmLabel: m.ReaderClearAll(),
+					AskedAt:      &x.askedAt,
 					OnCancel:     func() { x.confirm = false },
 					OnConfirm:    a.clearLayouts,
 				})
 			case x.clearErr != nil:
 				// A failed clear needs a new confirmation before retrying the deletion.
 				// The error stays until then, so canceling keeps the retry offered.
-				settingsQuietButton(m.ReaderClearAgain()).OnClick(act(func() { x.confirm = true }))
+				settingsQuietButton(m.ReaderClearAgain()).OnClick(act(func() { x.confirm, x.askedAt = true, c.Now() }))
 			case n > 0:
-				b := settingsQuietButton(m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(act(func() { x.confirm, x.cleared = true, false }))
+				b := settingsQuietButton(m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(act(func() { x.confirm, x.cleared, x.askedAt = true, false, c.Now() }))
 				if a.metaWrites.busy() && !a.metaWrites.clearing {
 					b.Tooltip(m.ReaderClearBusy())
 				}

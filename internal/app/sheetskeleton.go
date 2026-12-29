@@ -27,6 +27,7 @@ type sheetAction struct {
 	disabled   bool
 	disabledFn func() bool
 	loading    bool
+	autoFocus  bool // Takes the focus as the sheet opens: the safe answer of a confirmation.
 	onClick    func()
 }
 
@@ -38,6 +39,10 @@ type sheetHeaderSpec struct {
 	badge      func()
 	leading    func()
 	trailing   func()
+	backKey    string
+	backLabel  string
+	onBack     func() // Set on a second level of the same sheet; the back button leads the title.
+	focusBack  bool   // The back button takes the focus as the level opens.
 	closeKey   string
 	closeLabel string
 	hideClose  bool
@@ -54,6 +59,7 @@ type sheetSpec struct {
 	padY       float32
 	gap        float32
 	radius     float32
+	form       bool // A large form, on formGlass.
 	dim        float32
 	header     sheetHeaderSpec
 	onClose    func()
@@ -117,7 +123,11 @@ func openSheetOn(sig *ui.Signal[bool], spec sheetSpec) {
 		if spec.gap > 0 {
 			panel.Style(style.Gap(spec.gap))
 		}
-		panelGlass(panel)
+		if spec.form {
+			formGlass(panel)
+		} else {
+			panelGlass(panel)
+		}
 		if label := spec.label; label != "" {
 			panel.Label(label)
 		} else if spec.header.title != "" {
@@ -136,8 +146,11 @@ func openSheetOn(sig *ui.Signal[bool], spec sheetSpec) {
 		if hdr.closeLabel == "" {
 			hdr.closeLabel = m.CommonClose()
 		}
-		if hdr.padX == 0 {
+		switch hdr.padX {
+		case 0:
 			hdr.padX = 8
+		case flushHeader:
+			hdr.padX = 0
 		}
 		sheetHeader(hdr)
 
@@ -157,6 +170,9 @@ func openSheetOn(sig *ui.Signal[bool], spec sheetSpec) {
 	})
 }
 
+// flushHeader as a header's padX lines the title up with the sheet's own padding.
+const flushHeader = -1
+
 func sheetHeader(spec sheetHeaderSpec) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -173,13 +189,23 @@ func sheetHeader(spec sheetHeaderSpec) {
 		align = style.Start
 	}
 	ui.Row().Style(style.Gap(12), style.Align(align), style.Padding(0, spec.padX), style.NoShrink(true)).Children(func() {
+		if spec.onBack != nil {
+			label := spec.backLabel
+			if label == "" {
+				label = m.WorkBack()
+			}
+			back := sheetBackButton(spec.backKey, label, spec.onBack)
+			if spec.focusBack {
+				back.AutoFocus(ui.FocusOptions{PreventScroll: true})
+			}
+		}
 		if spec.leading != nil {
 			spec.leading()
 		}
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			switch {
 			case spec.titleFn != nil:
-				ui.Text(spec.titleFn).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
+				ui.Text(spec.titleFn).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true)).TooltipTruncated()
 			case spec.title != "":
 				ui.Text(spec.title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true)).TooltipTruncated()
 			}
@@ -197,10 +223,7 @@ func sheetHeader(spec sheetHeaderSpec) {
 			spec.trailing()
 		}
 		if !spec.hideClose && spec.onClose != nil {
-			kitIconButton(closeLabel, iconClose, kitButtonOpts{
-				Variant: btnGlass,
-				Size:    sizeSM,
-			}).Key(closeKey).Style(style.Width(30), style.Height(30), style.Radius(15)).OnClick(spec.onClose)
+			sheetCloseButton(closeKey, closeLabel, spec.onClose)
 		}
 	})
 }
@@ -248,6 +271,9 @@ func sheetActionButton(a sheetAction) ui.Element {
 	}
 	if a.onClick != nil {
 		b.OnClick(a.onClick)
+	}
+	if a.autoFocus {
+		b.AutoFocus()
 	}
 	return b
 }

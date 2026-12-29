@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -405,4 +406,22 @@ func TestDetailAddSameTitleSheetOverflowShots(t *testing.T) {
 		h.tt.SetDark(false)
 		h.tt.SetLocale("zh-Hans")
 	}
+}
+
+// Only the buttons stay put in a short window; the rest scrolls with the choices, leaving room for more than one.
+func TestSameTitleChoicesKeepRoomInAShortWindow(t *testing.T) {
+	h, _, _ := openSameTitleManyHarness(t, 6, true)
+	h.tt.Resize(860, 480)
+	h.settle()
+	// The second row's visible part: the whole 60 DIP row but for its edge.
+	second := zh.LibraryListSeparator() + "竹林书屋 · " + zh.LibraryChapterCount(12)
+	for _, x := range h.tt.AccessAll() {
+		if strings.HasSuffix(x.Name, second) {
+			if x.Bounds.H < 50 {
+				t.Fatalf("second choice shows %.0f DIP of its row", x.Bounds.H)
+			}
+			return
+		}
+	}
+	t.Fatal("second choice missing")
 }

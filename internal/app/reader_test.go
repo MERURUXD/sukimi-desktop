@@ -928,3 +928,183 @@ func TestTurnBackFromSecondPageCrossesToPreviousChapter(t *testing.T) {
 	h.tt.Key(0, ui.KeyPageUp)
 	h.until("crossed to chapter 1 last page", func() bool { return h.at("第 1 话", "8 / 8") && len(r.fetching) == 0 })
 }
+
+// Initiating a joinReplace chapter jump must immediately cancel any pending boundary turn (r.pushed / r.pulled)
+// so an earlier in-flight adjacent-chapter response cannot hijack the reader or falsely mark the current chapter read.
+func TestFetchChapterJoinReplaceCancelsBoundaryTurn(t *testing.T) {
+	t.Run("forward_joinAppendGo_target_fails", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 3, crossPages
+		h.a.cfg.Reading, h.a.cfg.ReaderPreload = "ltr", preloadMin
+		ch1ID := apitest.ChapterID(2, 1)
+		c1 := h.fake.ChapterState(ch1ID)
+		c1.Read, c1.LastPage = false, 0
+		h.fake.SetChapter(ch1ID, c1)
+		h.connect()
+		// Keep debounced page-arrival writes pending so only an actual chapter leave (Flush) can mark chapter 1 read during this test.
+		h.a.progress().Delay = time.Hour
+		h.openReader("虚构作品 2", "第 1 话")
+		h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 1 话", 1) })
+		r := h.a.reader
+		h.until("chapter 1 loaded", func() bool { return len(r.fetching) == 0 })
+
+		// Hold ChapterPages before advancing past the last page so chapter 2 cannot finish prefetching early.
+		releaseCh2 := h.fake.Hold("ChapterPages")
+		defer releaseCh2()
+		h.pageDown(crossPages)
+		h.until("chapter 2 joinAppendGo held", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.fetching[r.chapterStep(1)] == joinAppendGo && waiting == 1 && h.reading("第 1 话", crossPages)
+		})
+
+		// While chapter 2 is in flight, explicitly pick chapter 3 (joinReplace) and hold it separately.
+		releaseCh3 := h.fake.Hold("ChapterPages")
+		defer releaseCh3()
+		act(func() { h.a.pickChapter(r.chapterStep(2)) })()
+		h.until("chapter 3 joinReplace held", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.fetching[r.chapterStep(2)] == joinReplace && waiting == 2
+		})
+
+		// Chapter 2 returns first; it must downgrade to silent append without hijacking or marking chapter 1 read.
+		releaseCh2()
+		h.until("chapter 2 fetch completed", func() bool { return r.fetching[r.chapterStep(1)] == 0 })
+		h.tt.Frame()
+		if !h.reading("第 1 话", crossPages) {
+			t.Fatalf("in-flight joinAppendGo hijacked reader while joinReplace was pending: got %s page %d", r.here().chapter().name, r.pages[r.index].num+1)
+		}
+		if h.fake.ChapterState(ch1ID).Read {
+			t.Fatal("in-flight joinAppendGo falsely marked chapter 1 read while joinReplace was pending")
+		}
+
+		// Chapter 3 then fails; reader must stay on chapter 1's last page with chapter 3's failure capsule and chapter 1 still unread.
+		h.fake.SetFailOperation("ChapterPages", true)
+		releaseCh3()
+		h.until("chapter 3 failure settled", func() bool { return len(r.fetching) == 0 && h.tt.HasText(zh.ReaderCrossFailed("第 3 话")) })
+		h.tt.Frame()
+		if !h.reading("第 1 话", crossPages) {
+			t.Fatalf("after joinReplace failure, reader did not stay on chapter 1 last page: got %s page %d", r.here().chapter().name, r.pages[r.index].num+1)
+		}
+		if h.fake.ChapterState(ch1ID).Read {
+			t.Fatal("chapter 1 was falsely marked read after joinReplace failure")
+		}
+	})
+
+	t.Run("backward_joinPrepend_target_fails", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 3, crossPages
+		h.a.cfg.Reading, h.a.cfg.ReaderPreload = "ltr", preloadMin
+		h.connect()
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+		h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 2 话", 1) })
+		r := h.a.reader
+		h.until("chapter 2 loaded", func() bool { return len(r.fetching) == 0 })
+
+		releaseCh1 := h.fake.Hold("ChapterPages")
+		defer releaseCh1()
+		h.tt.Key(0, ui.KeyPageUp)
+		h.until("chapter 1 joinPrepend held", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.fetching[r.chapterStep(0)] == joinPrepend && waiting == 1
+		})
+
+		// While chapter 1 prepend is in flight, explicitly pick chapter 3 (joinReplace) and hold it separately.
+		releaseCh3 := h.fake.Hold("ChapterPages")
+		defer releaseCh3()
+		act(func() { h.a.pickChapter(r.chapterStep(2)) })()
+		h.until("chapter 3 joinReplace held", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.fetching[r.chapterStep(2)] == joinReplace && waiting == 2
+		})
+
+		// Chapter 1 returns first; it must be discarded without hijacking the reader.
+		releaseCh1()
+		h.until("chapter 1 fetch completed", func() bool { return r.fetching[r.chapterStep(0)] == 0 })
+		h.tt.Frame()
+		if !h.reading("第 2 话", 1) {
+			t.Fatalf("in-flight joinPrepend hijacked reader while joinReplace was pending: got %s page %d", r.here().chapter().name, r.pages[r.index].num+1)
+		}
+		if len(r.path) != 1 {
+			t.Fatalf("discarded joinPrepend modified path: got len=%d, want 1", len(r.path))
+		}
+
+		// Chapter 3 then fails; reader must stay on chapter 2 page 1 with chapter 3's failure capsule.
+		h.fake.SetFailOperation("ChapterPages", true)
+		releaseCh3()
+		h.until("chapter 3 failure settled", func() bool { return len(r.fetching) == 0 && h.tt.HasText(zh.ReaderCrossFailed("第 3 话")) })
+		h.tt.Frame()
+		if !h.reading("第 2 话", 1) {
+			t.Fatalf("after joinReplace failure, reader did not stay on chapter 2 page 1: got %s page %d", r.here().chapter().name, r.pages[r.index].num+1)
+		}
+	})
+
+	t.Run("upgrade_same_chapter", func(t *testing.T) {
+		h := crossHarness(t)
+		r := h.a.reader
+		releaseCh2 := h.fake.Hold("ChapterPages")
+		defer releaseCh2()
+		h.pageDown(crossPages)
+		h.until("chapter 2 joinAppendGo held", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.fetching[r.chapterStep(1)] == joinAppendGo && waiting == 1 && h.reading("第 1 话", crossPages)
+		})
+
+		// Picking the same adjacent chapter upgrades its in-flight joinAppendGo to joinReplace.
+		act(func() { h.a.pickChapter(r.chapterStep(1)) })()
+		if r.fetching[r.chapterStep(1)] != joinReplace {
+			t.Fatalf("chapter 2 was not upgraded to joinReplace: got %d", r.fetching[r.chapterStep(1)])
+		}
+		if r.pushed || r.pulled {
+			t.Fatalf("upgrading to joinReplace left pushed=%v pulled=%v", r.pushed, r.pulled)
+		}
+
+		releaseCh2()
+		h.until("upgraded chapter 2 landed", func() bool { return h.reading("第 2 话", 1) && len(r.fetching) == 0 })
+		if r.cross.kind != crossJump {
+			t.Fatalf("upgraded chapter 2 cross kind = %v, want crossJump", r.cross.kind)
+		}
+	})
+
+	t.Run("strip_autoNext_off_downgrade_not_hijacked", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 4, 400, 150
+		h.a.cfg.Reading, h.a.cfg.ReaderPreload, h.a.cfg.ReaderAutoNext = "strip", preloadMin, "off"
+		h.connect()
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+		h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 1 话", 1) })
+		r := h.a.reader
+		h.stripToEnd()
+
+		releaseCh2 := h.fake.Hold("ChapterPages")
+		defer releaseCh2()
+		act(func() { h.a.stripGo(r.chapterStep(1)) })()
+		h.until("chapter 2 stripGo held", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.fetching[r.chapterStep(1)] == joinAppendGo && waiting == 1
+		})
+
+		releaseCh3 := h.fake.Hold("ChapterPages")
+		defer releaseCh3()
+		act(func() { h.a.pickChapter(r.chapterStep(2)) })()
+		h.until("chapter 3 joinReplace held", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.fetching[r.chapterStep(2)] == joinReplace && waiting == 2
+		})
+
+		// Chapter 2 returns after r.pushed was cleared; it may append silently below but must not hijack the current chapter.
+		releaseCh2()
+		h.until("chapter 2 fetch completed", func() bool { return r.fetching[r.chapterStep(1)] == 0 })
+		h.tt.Frame()
+		if r.here() != r.chapterStep(0) {
+			t.Fatalf("downgraded joinAppendGo hijacked reader in strip autoNext=off mode: here=%s", r.here().chapter().name)
+		}
+
+		h.fake.SetFailOperation("ChapterPages", true)
+		releaseCh3()
+		h.until("chapter 3 failure settled", func() bool { return len(r.fetching) == 0 })
+		h.tt.Frame()
+		if r.here() != r.chapterStep(0) {
+			t.Fatalf("after chapter 3 failure, reader left chapter 1: here=%s", r.here().chapter().name)
+		}
+	})
+}

@@ -37,6 +37,8 @@ type popSource struct {
 	clipOutX float32
 	// press lets a menu's held press move the panel.
 	press *menuPress
+	// form gives the panel formGlass's cover.
+	form bool
 }
 
 // popView holds the inputs for one morph frame.
@@ -93,6 +95,20 @@ type popPane struct {
 }
 
 var popPanes []*popPane
+
+// hasOpenPopPane reports whether any popMorph popover in win is open.
+// Panes playing their closing animation (*open == false) are excluded so navigation resumes immediately.
+func hasOpenPopPane(win *ui.Context) bool {
+	if win == nil {
+		return false
+	}
+	for _, pane := range popPanes {
+		if pane.window == win && pane.open != nil && *pane.open {
+			return true
+		}
+	}
+	return false
+}
 
 // dismissNested closes same-window popovers whose anchor centers fall inside the parent box so they fade with its content.
 func (pane *popPane) dismissNested(box ui.Rect) {
@@ -469,7 +485,7 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 			if !v.f.Settled && v.f.GlassAlpha <= 0.005 {
 				return nil
 			}
-			return liquid{role: glassPanel, rev: v.rev}
+			return liquid{role: glassPanel, rev: v.rev, form: src.form}
 		}).Style(s.Dynamic(func() s.Attr {
 			v := view.Get()
 			f := v.f
@@ -496,7 +512,7 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 			if v.f.GlassAlpha <= 0.005 {
 				return nil
 			}
-			return liquid{role: glassPanel, rev: v.rev}
+			return liquid{role: glassPanel, rev: v.rev, form: src.form}
 		}).Style(s.Opacity(func() float32 {
 			f := view.Get().f
 			if f.GlassAlpha <= 0.005 {
@@ -509,7 +525,7 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 		}))
 	case popLayerSettled:
 		panelGlass(popWhole(radius)).MaterialFunc(func() ui.Material {
-			return liquid{role: glassPanel, rev: view.Get().rev}
+			return liquid{role: glassPanel, rev: view.Get().rev, form: src.form}
 		})
 	case popLayerMorphing:
 		if !src.glass && src.tint.A > 0 {
@@ -562,6 +578,7 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 			}
 			return morphSurface{
 				role:               glassPanel,
+				form:               src.form,
 				Platter:            rel(f.Platter),
 				PlatterR:           f.PlatterR,
 				Drop:               dropRel,

@@ -24,6 +24,7 @@ type liquid struct {
 	ground      mygostyle.Color     // The opaque color under the element, when known (see onFlat).
 	dye         bool                // The tint colors the glass itself (see readFace).
 	calm        *ui.Memo[bool]      // While true, an interactive element does not answer the pointer, as an open field.
+	form        bool                // A large form panel, which covers more of what its glass shows by formVeil.
 }
 
 // AttachMaterial gives each interactive glass element its own hover and press tweens.
@@ -116,9 +117,13 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 			}
 		}
 	}
-	style := glassStyleNow
+	style, prefs := glassStyleNow, kitPainterPrefs(p)
+	var veil mygostyle.Color
+	if g.form {
+		veil = formVeilColor(p.Theme())
+	}
 	switch {
-	case style == glassSolid || kitPainterPrefs(p).ReduceTransparency:
+	case style == glassSolid || prefs.ReduceTransparency || prefs.HighContrast:
 		paintSolid(p, box, radii, g.interactive, g.tint, g.hover)
 	case style == glassMygo:
 		paintStandardGlassSingle(p, box, radii, g.hover, g.tint)
@@ -129,13 +134,16 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 			p.FillRadii(box, radii, g.ground) // An offscreen layer may hold nothing to read.
 		}
 		paintGlassCheap(p, box, radii, glassLookFor(p.Theme().Dark, style), g.hover, g.tint)
+		if veil.A > 0 {
+			p.FillRadii(box, radii, veil)
+		}
 	default:
 		// The outer dark line sits 0.5 DIP outside the box; extend the shader area by glassPad.
 		area := ui.Rect{X: box.X - glassPad, Y: box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad}
 		shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
 		paintLiquidGlass(p, area, glassShape{
 			platter: shape, radii: radii, platterTint: g.tint, alpha: 1, frost: style == glassFrost,
-			role: g.role, styleMix: 1, reflect: g.reflect, ground: g.ground, dye: g.dye,
+			role: g.role, styleMix: 1, reflect: g.reflect, ground: g.ground, dye: g.dye, veil: veil,
 		}, glassLookFor(p.Theme().Dark, style), g.hover)
 	}
 }
@@ -436,6 +444,7 @@ type glassShape struct {
 	lens          bool            // A slider or tab lens, which has no lit edge.
 	dye           bool            // The platter's tint colors the glass itself.
 	bare          bool            // Leave out the reflection of what lies beside the shape.
+	veil          mygostyle.Color // Covers the panel by its alpha, under the rim light. Zero for all but form panels.
 }
 
 func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover float32) {
@@ -546,6 +555,13 @@ func fillLiquidGlassValues(v *shader.Values, sh glassShape, l glassLook, sample 
 		Bool(uGlassFrostMode, sh.frost).
 		Vec4(uGlassReflectGeom, ref.geom[0], ref.geom[1], ref.geom[2], ref.geom[3]).
 		Vec4(uGlassReflectGain, ref.gain[0], ref.gain[1], ref.gain[2], ref.gain[3])
+	veil := straightRGBA(sh.veil)
+	v.Vec4(uGlassVeil, veil[0], veil[1], veil[2], veil[3])
+}
+
+// straightRGBA is a color as a shader takes it, without premultiplying.
+func straightRGBA(c mygostyle.Color) [4]float32 {
+	return [4]float32{float32(c.R) / 255, float32(c.G) / 255, float32(c.B) / 255, float32(c.A) / 255}
 }
 
 // Compute the target gray for 4.5:1 contrast. Return the gray threshold and whether the text is light.
@@ -677,6 +693,7 @@ var Alpha float
 var FrostMode bool
 var ReflectGeom vec4
 var ReflectGain vec4
+var Veil vec4
 
 ` + glassFieldSource + `
 // snellLens 是深度 d（0 外沿到 1 带的内沿）处的弯折量，外沿为 1：与 mygo plugins/glass 的 lens 同一条曲线
@@ -1079,6 +1096,14 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		activeTint = mix(dropEff, pt, info.w)
 	}
 	c = c*(1.0-activeTint.a) + activeTint.rgb
+	if Veil.a > 0.0 {
+		// A form panel's cover grows with the panel: a button morphing into it keeps its own face.
+		k := Veil.a * clamp(StyleMix, 0.0, 1.0)
+		if hasDrop() {
+			k *= info.w
+		}
+		c = mix(c, Veil.rgb, k)
+	}
 	if Lines.x > 0.0 {
 		c = mix(c, vec3(1.0, 1.0, 1.0), Lines.x*clamp(0.5-(t-0.5)*ps, 0.0, 1.0))
 	}
@@ -1109,6 +1134,7 @@ var (
 	uGlassFrostMode    = glassShader.Uniform("FrostMode")
 	uGlassReflectGeom  = glassShader.Uniform("ReflectGeom")
 	uGlassReflectGain  = glassShader.Uniform("ReflectGain")
+	uGlassVeil         = glassShader.Uniform("Veil")
 
 	glassValuesPool = sync.Pool{New: func() any { return glassShader.NewValues() }}
 )
