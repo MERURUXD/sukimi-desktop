@@ -327,6 +327,16 @@ func TestSettingsPagesUseKit(t *testing.T) {
 		}
 	})
 
+	for _, cf := range appGoFiles(t, false) {
+		if !settingsFiles[filepath.Base(cf.name)] {
+			continue
+		}
+		fset, file := cf.parse(t)
+		for _, msg := range checkSettingsMutedText(fset, file) {
+			t.Error(msg)
+		}
+	}
+
 	t.Run("rejects empty title with busy callback", func(t *testing.T) {
 		const src = `package app
 func bad(busy func() bool, body func()) {
@@ -357,6 +367,52 @@ func ok(title string, busy func() bool, body func()) {
 			t.Fatalf("expected 2 empty-title busy errors, got %d: %v", len(errs), errs)
 		}
 	})
+
+	t.Run("rejects direct TextMuted outside mutedTextColor", func(t *testing.T) {
+		const src = `package app
+func mutedTextColor(tk uiTokens) style.Color {
+	if tk.HighContrast {
+		return tk.InkMuted
+	}
+	return style.Palette.TextMuted
+}
+func bad(t *ui.Theme) {
+	_ = style.Palette.TextMuted
+	_ = s.Palette.TextMuted
+	_ = t.TextMuted
+}
+func ok(tk uiTokens) {
+	_ = mutedTextColor(tk)
+	_ = mutedTextStyle(tk)
+}
+`
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, "synthetic_settings_muted.go", src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		errs := checkSettingsMutedText(fset, f)
+		if len(errs) != 3 {
+			t.Fatalf("expected 3 direct TextMuted errors, got %d: %v", len(errs), errs)
+		}
+	})
+}
+
+// checkSettingsMutedText forbids direct .TextMuted selector accesses in Settings files outside mutedTextColor.
+func checkSettingsMutedText(fset *token.FileSet, file *ast.File) []string {
+	var errs []string
+	for _, decl := range file.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "mutedTextColor" {
+			continue
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "TextMuted" {
+				errs = append(errs, fmt.Sprintf("%s: use mutedTextColor(tk) or mutedTextStyle(tk) in Settings instead of direct .TextMuted", fset.Position(sel.Pos())))
+			}
+			return true
+		})
+	}
+	return errs
 }
 
 func checkSettingsKitCall(pos token.Position, call *ast.CallExpr) string {

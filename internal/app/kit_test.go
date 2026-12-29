@@ -490,6 +490,134 @@ func maxLumaInRect(tt *ui.Tester, r ui.Rect) float64 {
 	return best
 }
 
+// peakInkColorInRect returns the peak text ink RGBA pixel inside r (darkest in light mode, brightest in dark mode).
+func peakInkColorInRect(tt *ui.Tester, r ui.Rect, dark bool) color.RGBA {
+	img := tt.Image()
+	b := img.Bounds()
+	minX := max(b.Min.X, int(math.Floor(float64(r.X))))
+	maxX := min(b.Max.X-1, int(math.Ceil(float64(r.X+r.W))))
+	minY := max(b.Min.Y, int(math.Floor(float64(r.Y))))
+	maxY := min(b.Max.Y-1, int(math.Ceil(float64(r.Y+r.H))))
+	bestLuma := 256.0
+	if dark {
+		bestLuma = -1.0
+	}
+	var best color.RGBA
+	for y := minY; y <= maxY; y++ {
+		for x := minX; x <= maxX; x++ {
+			px := img.RGBAAt(x, y)
+			l := pixelLuma(px)
+			if (dark && l > bestLuma) || (!dark && l < bestLuma) {
+				bestLuma = l
+				best = px
+			}
+		}
+	}
+	return best
+}
+
+func TestSettingsHighContrastMutedTextMatchesSettingRow(t *testing.T) {
+	defer setKitPrefsOverride(kitPrefsOverride{})
+
+	for _, dark := range []bool{false, true} {
+		// High-contrast mode: settingsConfirmRow hint and canvas-level muted text (e.g. About version)
+		// must render with the exact same peak ink color as settingRow hint (tk.InkMuted) and meet contrast targets.
+		setKitPrefsOverride(kitPrefsOverride{Active: true, HighContrast: true})
+		th := appTheme(dark, true)
+		tk := kitTokensFor(th, true)
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			c.SetTheme(th)
+			cur := kitTokens()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(20), s.Gap(8)).Children(func() {
+				ui.Text("ABOUT_VER_HC").Style(s.FontSize(fontBody), mutedTextStyle(cur), s.FontFeatures("tnum"), s.SingleLine(true))
+				settingsColumn(func() {
+					settingsSection("常规", "", func() {
+						settingRow("标准设置项", "ROW_HINT_HC", nil)
+						settingsTile().Children(func() {
+							settingsConfirmRow(settingsConfirmOpts{
+								Title:        "确认移除",
+								Hint:         "CONFIRM_HINT_HC",
+								CancelLabel:  "取消",
+								ConfirmLabel: "移除",
+							})
+						})
+					})
+				})
+			})
+		}, float32(560), float32(360))
+		tt.Frame()
+
+		peakFor := func(label string) color.RGBA {
+			r, ok := tt.Find(label)
+			if !ok {
+				t.Fatalf("dark=%v: could not find %q", dark, label)
+			}
+			return peakInkColorInRect(tt, r, dark)
+		}
+
+		rowInk := peakFor("ROW_HINT_HC")
+		confirmInk := peakFor("CONFIRM_HINT_HC")
+		canvasInk := peakFor("ABOUT_VER_HC")
+
+		if confirmInk != rowInk {
+			t.Errorf("dark=%v: settingsConfirmRow hint peak RGB %+v != settingRow hint %+v", dark, confirmInk, rowInk)
+		}
+		if canvasInk != rowInk {
+			t.Errorf("dark=%v: canvas muted text peak RGB %+v != settingRow hint %+v", dark, canvasInk, rowInk)
+		}
+
+		wantSurface := 10.0
+		if dark {
+			wantSurface = 10.9
+		}
+		if r := contrastRatio(tk.InkMuted, tk.Surface); r < wantSurface {
+			t.Errorf("dark=%v: tk.InkMuted vs Surface contrast %.2f < %.1f", dark, r, wantSurface)
+		}
+		if r := contrastRatio(tk.InkMuted, tk.Canvas); r < 4.5 {
+			t.Errorf("dark=%v: tk.InkMuted vs Canvas contrast %.2f < 4.5", dark, r)
+		}
+
+		// Normal mode: settingsConfirmRow hint must keep Palette.TextMuted (matching settingRow hint).
+		setKitPrefsOverride(kitPrefsOverride{})
+		normTh := appTheme(dark, false)
+		normTT := ui.NewTester(func() {
+			c := ui.Current()
+			c.SetTheme(normTh)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(20), s.Gap(8)).Children(func() {
+				settingsColumn(func() {
+					settingsSection("常规", "", func() {
+						settingRow("标准设置项", "ROW_HINT_NORM", nil)
+						settingsTile().Children(func() {
+							settingsConfirmRow(settingsConfirmOpts{
+								Title:        "确认移除",
+								Hint:         "CONFIRM_HINT_NORM",
+								CancelLabel:  "取消",
+								ConfirmLabel: "移除",
+							})
+						})
+					})
+				})
+			})
+		}, float32(560), float32(300))
+		normTT.Frame()
+
+		normRowRect, ok := normTT.Find("ROW_HINT_NORM")
+		if !ok {
+			t.Fatalf("dark=%v: could not find ROW_HINT_NORM", dark)
+		}
+		normConfirmRect, ok := normTT.Find("CONFIRM_HINT_NORM")
+		if !ok {
+			t.Fatalf("dark=%v: could not find CONFIRM_HINT_NORM", dark)
+		}
+		normRowInk := peakInkColorInRect(normTT, normRowRect, dark)
+		normConfirmInk := peakInkColorInRect(normTT, normConfirmRect, dark)
+		if normConfirmInk != normRowInk {
+			t.Errorf("dark=%v: normal-mode settingsConfirmRow hint peak RGB %+v != settingRow hint %+v", dark, normConfirmInk, normRowInk)
+		}
+	}
+}
+
 func TestNormalModeMutedTextUnchangedAndEmptySectionNoBorder(t *testing.T) {
 	defer setKitPrefsOverride(kitPrefsOverride{})
 

@@ -266,7 +266,8 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 				default:
 					meta += " · " + msgs.SettingsCategoryUpdateDefault()
 				}
-				rowText(name, meta, style.Palette.TextMuted)
+				tk := kitTokens()
+				rowText(name, meta, mutedTextColor(tk))
 				if pos < 0 {
 					return
 				}
@@ -501,19 +502,20 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 			})
 			return
 		}
+		tk := kitTokens()
 		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 					if s.legacy {
 						ui.Box().Style(style.Height(18), style.Padding(0, 7), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Background(fillColor(t))).Children(func() {
-							ui.Text(m.SettingsExtensionLegacy()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+							ui.Text(m.SettingsExtensionLegacy()).Style(style.FontSize(fontSmall), style.FontWeight(600), mutedTextStyle(tk))
 						})
 					}
 				})
-				ui.Text(s.indexURL).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(s.indexURL).Style(style.FontSize(fontSmall), mutedTextStyle(tk), style.SingleLine(true))
 				if s.fingerprint != "" {
-					ui.Text(m.SettingsExtensionStoreFingerprint(s.fingerprint)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+					ui.Text(m.SettingsExtensionStoreFingerprint(s.fingerprint)).Style(style.FontSize(fontSmall), mutedTextStyle(tk), style.SingleLine(true))
 				}
 			})
 			if signed {
@@ -594,9 +596,10 @@ func (a *app) trackingSettings() {
 			if tr.problem != nil {
 				showProblem()
 			}
+			tk := kitTokens()
 			for _, k := range tr.trackers {
 				k := k
-				state, color := m.SettingsTrackingLoggedIn(), style.Palette.TextMuted
+				state, color := m.SettingsTrackingLoggedIn(), mutedTextColor(tk)
 				switch {
 				case k.TokenExpired && logins:
 					state, color = m.TrackingLoginExpired(), errText(t)

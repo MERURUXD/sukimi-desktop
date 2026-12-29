@@ -252,7 +252,8 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 		settingRow(src, "", func() {
 			ui.Column().Style(style.Align(style.End), style.Gap(4), style.NoShrink(true)).Children(func() {
 				ui.Row().Key(rk).Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-					ui.Text(m.SettingsConversionTo()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+					tk := kitTokens()
+					ui.Text(m.SettingsConversionTo()).Style(style.FontSize(fontSmall), mutedTextStyle(tk), style.NoShrink(true))
 					items := make([]menuChoice, 0, len(convTargets))
 					for _, o := range convTargets {
 						o := o

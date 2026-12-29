@@ -51,7 +51,7 @@ func (a *app) checkForUpdate() {
 func (a *app) aboutSettings() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := ui.Untrack(c.Theme)
+	tk := kitTokens()
 	// Keep current app icon, name, and version outside groups and align them with the row text.
 	ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Padding(settingsGroupGap, settingsRowPadX, 0, settingsRowPadX)).Children(func() {
 		icon := ""
@@ -63,7 +63,7 @@ func (a *app) aboutSettings() {
 		}
 		ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
 			ui.Text("Sukimi").Style(style.FontSize(fontHead), style.FontWeight(600), style.SingleLine(true))
-			ui.Text(a.aboutVersion(m)).Style(style.FontSize(fontBody), style.TextColor(t.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+			ui.Text(a.aboutVersion(m)).Style(style.FontSize(fontBody), mutedTextStyle(tk), style.FontFeatures("tnum"), style.SingleLine(true))
 		})
 	})
 	if a.updatesSupported() {
@@ -202,7 +202,8 @@ func (a *app) devUpdateSettings(m locales.Messages) {
 					})
 				})
 				settingsShow(live(func() bool { return a.devUpdateNotes() != "" && a.updater().phase != updDownloading }), func() {
-					ui.Text(live(a.devUpdateNotes)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(4, 0, 0, 0))
+					tk := kitTokens()
+					ui.Text(live(a.devUpdateNotes)).Style(style.FontSize(fontSmall), mutedTextStyle(tk), style.Margin(4, 0, 0, 0))
 				})
 			}, func() {
 				ui.Row().Style(style.Gap(8), style.NoShrink(true), style.Align(style.Center)).Children(func() {
