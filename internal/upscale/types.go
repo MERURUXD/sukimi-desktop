@@ -207,24 +207,6 @@ var defaultModels = []ModelSpec{
 	},
 }
 
-// Engines returns a copy of the supported component list.
-func Engines() []EngineSpec {
-	specs := platformEngines()
-	out := make([]EngineSpec, len(specs))
-	copy(out, specs)
-	return out
-}
-
-// LookupEngine finds a component by ID.
-func LookupEngine(id EngineID) (EngineSpec, bool) {
-	for _, e := range platformEngines() {
-		if e.ID == id {
-			return e, true
-		}
-	}
-	return EngineSpec{}, false
-}
-
 // Models returns a copy of the model presets in lightweight, balanced default, then highest-quality order.
 func Models() []ModelSpec {
 	out := make([]ModelSpec, len(defaultModels))

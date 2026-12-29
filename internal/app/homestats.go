@@ -440,14 +440,6 @@ func (a *app) statsRoomOf(p *homePage, w float32) statsRoom {
 	return statsRoom{w, w, w}
 }
 
-func (x statsRoom) mix(f func(w float32) float32) float32 {
-	to, other := f(x.to), f(x.other)
-	if x.to == x.other {
-		return to
-	}
-	return lerp(to, other, clamp01((x.w-x.to)/(x.other-x.to)))
-}
-
 func (a *app) statsView(p *homePage, room statsRoom) {
 	c := ui.Current()
 	at := p.stats.enterAt

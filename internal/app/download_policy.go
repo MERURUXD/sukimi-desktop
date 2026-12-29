@@ -58,15 +58,6 @@ const (
 	raFailed
 )
 
-// downloadKeepState tracks the most recent explicit KeepDownloads operation.
-type downloadKeepState struct {
-	active  bool
-	queued  int
-	err     error
-	partial bool // True when at least one batch succeeded before a later batch failed.
-	seq     uint64
-}
-
 // readAheadState holds transient read-ahead scheduling state and the last
 // server-confirmed window for the current session.
 type readAheadState struct {
@@ -114,7 +105,7 @@ func (ra *readAheadState) holdsWindow() bool {
 }
 
 // downloadPolicyState coordinates server-executed DownloadScope policy,
-// explicit download retention (KeepDownloads), and client-triggered read-ahead
+// and client-triggered read-ahead
 // windows. Server downloads are distinct from local offline copies
 // (internal/offline) and transient image caches.
 type downloadPolicyState struct {
@@ -127,7 +118,6 @@ type downloadPolicyState struct {
 	stale       bool
 	reloadAgain bool
 
-	keep      downloadKeepState
 	readAhead readAheadState
 }
 
@@ -484,58 +474,6 @@ func (a *app) setCategoryDownload(categoryID int, include backend.Inclusion) err
 			st.scope.Categories = map[int]backend.Inclusion{}
 		}
 		st.scope.Categories[categoryID] = include
-	})
-	return nil
-}
-
-// keepDownloads requests explicit retention for the given chapters on the
-// server, preserving any partial batch count returned alongside an error.
-func (a *app) keepDownloads(chapters []int) error {
-	st := a.downloadPolicy()
-	if st.keep.active {
-		return errDownloadPolicyBusy
-	}
-	if len(chapters) == 0 {
-		st.keep.active = false
-		st.keep.queued = 0
-		st.keep.err = nil
-		st.keep.partial = false
-		return nil
-	}
-	server, ok := a.conn.(backend.DownloadPolicy)
-	if a.conn == nil || !ok || (st.supported != nil && !*st.supported) {
-		st.keep.active = false
-		st.keep.queued = 0
-		st.keep.err = backend.ErrNotSupported
-		st.keep.partial = false
-		return backend.ErrNotSupported
-	}
-	st.keep.seq++
-	st.keep.active = true
-	st.keep.queued = 0
-	st.keep.err = nil
-	st.keep.partial = false
-	seq, ctx := st.keep.seq, a.sessionCtx
-	ids := slices.Clone(chapters)
-	a.later(func() func() {
-		queued, err := server.KeepDownloads(ctx, ids)
-		return func() {
-			if a.dlPolicy != st || seq != st.keep.seq {
-				return
-			}
-			st.keep.active = false
-			st.keep.queued = queued
-			st.keep.err = err
-			st.keep.partial = queued > 0 && err != nil
-			if errors.Is(err, backend.ErrNotSupported) {
-				f := false
-				st.supported = &f
-				st.status = dlPolicyUnsupported
-			}
-			if queued > 0 {
-				a.downloadsQueued()
-			}
-		}
 	})
 	return nil
 }
