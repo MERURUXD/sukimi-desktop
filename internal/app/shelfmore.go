@@ -214,12 +214,14 @@ func (f *shelfFilter) clearTag(name string) {
 }
 
 type shelfFilterMetaKey struct {
-	rev          shelfRev
-	shelf        shelfKey
-	picking      bool
-	noWorkEditor bool
-	nsfwReady    bool
-	nsfwKnown    bool
+	rev            shelfRev
+	shelf          shelfKey
+	picking        bool
+	noWorkEditor   bool
+	nsfwReady      bool
+	nsfwKnown      bool
+	managedLocalID string
+	locale         locales.Messages
 }
 
 type shelfFilterMeta struct {
@@ -256,21 +258,57 @@ type shelfFilterCache struct {
 	sourceRowRebuilds int
 }
 
-func (a *app) shelfFilterMetaKey() shelfFilterMetaKey {
+func (a *app) managedLocalSourceID() string {
+	if a.browse == nil {
+		return ""
+	}
+	for _, s := range a.browse.sources {
+		if s.managed {
+			return s.id
+		}
+	}
+	if a.browse.setup != nil && a.browse.setup.managed {
+		return a.browse.setup.id
+	}
+	return ""
+}
+
+func (a *app) managedLocalSourceName(id string, m locales.Messages) (string, bool) {
+	if a.browse == nil || id == "" {
+		return "", false
+	}
+	for _, s := range a.browse.sources {
+		if s.id == id && s.managed {
+			return s.displayName(m), true
+		}
+	}
+	if s := a.browse.setup; s != nil && s.id == id && s.managed {
+		return s.displayName(m), true
+	}
+	return "", false
+}
+
+func (a *app) shelfFilterMetaKey(msg locales.Messages) shelfFilterMetaKey {
 	return shelfFilterMetaKey{
-		rev:          a.shelfRev(),
-		shelf:        a.shelf.key,
-		picking:      a.picking,
-		noWorkEditor: a.workEditor == nil,
-		nsfwReady:    a.marksReady(marks.NSFW),
-		nsfwKnown:    a.nsfwKnown(),
+		rev:            a.shelfRev(),
+		shelf:          a.shelf.key,
+		picking:        a.picking,
+		noWorkEditor:   a.workEditor == nil,
+		nsfwReady:      a.marksReady(marks.NSFW),
+		nsfwKnown:      a.nsfwKnown(),
+		managedLocalID: a.managedLocalSourceID(),
+		locale:         msg,
 	}
 }
 
 // shelfFilterMeta computes derived shelf pool metadata once per revision key.
 // Un-versioned fixtures (libraryRev == 0) bypass caching so direct mutations remain visible.
 func (a *app) shelfFilterMeta() *shelfFilterMeta {
-	key := a.shelfFilterMetaKey()
+	return a.shelfFilterMetaIn(a.messages())
+}
+
+func (a *app) shelfFilterMetaIn(msg locales.Messages) *shelfFilterMeta {
+	key := a.shelfFilterMetaKey(msg)
 	if key.rev.library != 0 && a.filterMeta.valid && a.filterMeta.meta.key == key {
 		return &a.filterMeta.meta
 	}
@@ -303,11 +341,15 @@ func (a *app) shelfFilterMeta() *shelfFilterMeta {
 		}
 		sourceCounts[m.source]++
 		if m.source != "" {
-			if sourceCounts[m.source] == 1 {
-				sources = append(sources, [2]string{m.source, m.sourceName})
+			name := m.sourceName
+			if localName, ok := a.managedLocalSourceName(m.source, msg); ok {
+				name = localName
 			}
-			if m.sourceName != "" && sourceNames[m.source] == "" {
-				sourceNames[m.source] = m.sourceName
+			if sourceCounts[m.source] == 1 {
+				sources = append(sources, [2]string{m.source, name})
+			}
+			if name != "" && sourceNames[m.source] == "" {
+				sourceNames[m.source] = name
 			}
 		}
 	}
@@ -344,6 +386,13 @@ func (a *app) shelfFilterMeta() *shelfFilterMeta {
 }
 
 func (a *app) sourceLabel(id string) string {
+	return a.sourceLabelIn(a.messages(), id)
+}
+
+func (a *app) sourceLabelIn(msg locales.Messages, id string) string {
+	if name, ok := a.managedLocalSourceName(id, msg); ok {
+		return name
+	}
 	for _, m := range a.mangas {
 		if m.source == id && m.sourceName != "" {
 			return m.sourceName
@@ -357,7 +406,7 @@ func (a *app) sourceLabel(id string) string {
 	if a.browse != nil {
 		for _, s := range a.browse.sources {
 			if s.id == id {
-				if name := s.displayName(a.messages()); name != "" {
+				if name := s.displayName(msg); name != "" {
 					return name
 				}
 			}
@@ -754,7 +803,11 @@ func (a *app) filterTagsLevel(m locales.Messages, d *shelfFilter) filterLevel {
 
 // filterSourceList includes shelf sources and selections no longer represented in the shelf, so the user can still clear them.
 func (a *app) filterSourceList(d *shelfFilter) [][2]string {
-	meta := a.shelfFilterMeta()
+	return a.filterSourceListIn(a.messages(), d)
+}
+
+func (a *app) filterSourceListIn(msg locales.Messages, d *shelfFilter) [][2]string {
+	meta := a.shelfFilterMetaIn(msg)
 	srcs := slices.Clone(meta.sources)
 	if d.sources == "" {
 		return srcs
@@ -762,7 +815,7 @@ func (a *app) filterSourceList(d *shelfFilter) [][2]string {
 	var extra [][2]string
 	for id := range strings.SplitSeq(d.sources, ",") {
 		if id != "" && meta.sourceCounts[id] == 0 {
-			extra = append(extra, [2]string{id, a.sourceLabel(id)})
+			extra = append(extra, [2]string{id, a.sourceLabelIn(msg, id)})
 		}
 	}
 	slices.SortFunc(extra, func(x, y [2]string) int { return naturalCompare(x[1], y[1]) })
@@ -773,7 +826,7 @@ func (a *app) filterSourcesValue(m locales.Messages, d *shelfFilter) (string, bo
 	if d.sources == "" {
 		return m.CommonAll(), false
 	}
-	meta := a.shelfFilterMeta()
+	meta := a.shelfFilterMetaIn(m)
 	vk := shelfFilterValueKey{pool: meta.key, raw: d.sources, locale: m}
 	if meta.key.rev.library != 0 && a.filterMeta.sourcesValue.valid && a.filterMeta.sourcesValue.key == vk {
 		return a.filterMeta.sourcesValue.text, a.filterMeta.sourcesValue.on
@@ -781,11 +834,13 @@ func (a *app) filterSourcesValue(m locales.Messages, d *shelfFilter) (string, bo
 	var text string
 	cacheable := true
 	if n := strings.Count(d.sources, ",") + 1; n == 1 {
-		if name := meta.sourceNames[d.sources]; name != "" {
+		if name, ok := a.managedLocalSourceName(d.sources, m); ok {
+			text = name
+		} else if name := meta.sourceNames[d.sources]; name != "" {
 			text = name
 		} else {
 			// Fallback reads async-loaded strays/browse sources that do not bump libraryRev.
-			text = a.sourceLabel(d.sources)
+			text = a.sourceLabelIn(m, d.sources)
 			cacheable = false
 		}
 	} else {
@@ -797,7 +852,7 @@ func (a *app) filterSourcesValue(m locales.Messages, d *shelfFilter) (string, bo
 	return text, true
 }
 
-func (a *app) missingSourcesKey(sources string, present map[string]int) string {
+func (a *app) missingSourcesKey(msg locales.Messages, sources string, present map[string]int) string {
 	if sources == "" {
 		return ""
 	}
@@ -809,7 +864,7 @@ func (a *app) missingSourcesKey(sources string, present map[string]int) string {
 			}
 			b.WriteString(id)
 			b.WriteByte('\x1f')
-			b.WriteString(a.sourceLabel(id))
+			b.WriteString(a.sourceLabelIn(msg, id))
 		}
 	}
 	return b.String()
@@ -843,14 +898,16 @@ func (a *app) filterSourcesLevel(m locales.Messages, d *shelfFilter) filterLevel
 				n       int
 				missing string
 			}
+			c := ui.Current()
 			ui.DynamicOn(live(func() key {
-				meta := a.shelfFilterMeta()
-				return key{meta.key, len(meta.sources), a.missingSourcesKey(d.sources, meta.sourceCounts)}
-			}), func(key) {
+				msg := locales.In(c.Locale())
+				meta := a.shelfFilterMetaIn(msg)
+				return key{meta.key, len(meta.sources), a.missingSourcesKey(msg, d.sources, meta.sourceCounts)}
+			}), func(k key) {
 				a.filterMeta.sourceRowRebuilds++
-				meta := a.shelfFilterMeta()
+				meta := a.shelfFilterMetaIn(k.meta.locale)
 				counts := meta.sourceCounts
-				for _, sr := range a.filterSourceList(d) {
+				for _, sr := range a.filterSourceListIn(k.meta.locale, d) {
 					sr := sr
 					count := ""
 					if n := counts[sr[0]]; n > 0 {

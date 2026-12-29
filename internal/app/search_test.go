@@ -33,13 +33,16 @@ func TestGlobalSearchGroupsBySource(t *testing.T) {
 		t.Fatalf("Unexpected search state: %q", h.a.section)
 	}
 	groups, _, none := h.a.search.shown()
-	var names []string
+	var names, noneNames []string
 	for _, g := range groups {
 		names = append(names, g.src.name)
 	}
+	for _, hit := range none {
+		noneNames = append(noneNames, hit.src.name)
+	}
 	// The local source 「月見書房」 contains only works outside Library.
-	if !slices.Contains(names, "月見書房") || !slices.Contains(none, "Comic Atlas") {
-		t.Errorf("Unexpected search groups %q, no-result sources %q", names, none)
+	if !slices.Contains(names, "月見書房") || !slices.Contains(noneNames, "Comic Atlas") {
+		t.Errorf("Unexpected search groups %q, no-result sources %q", names, noneNames)
 	}
 	act(func() { h.a.search.list.ScrollToEnd() })()
 	h.tt.Frame()
@@ -75,8 +78,8 @@ func TestGlobalSearchLanguageFilterKeepsWaitingHits(t *testing.T) {
 		},
 	}
 	groups, waiting, none := s.shown()
-	if len(groups) != 2 || groups[0].src.name != "日文结果" || groups[1].src.name != "日文等待" || waiting != 1 || !slices.Equal(none, []string{"日文无结果"}) {
-		t.Fatalf("After filtering languages: groups %v, waiting %d, no-result sources %q", groups, waiting, none)
+	if len(groups) != 2 || groups[0].src.name != "日文结果" || groups[1].src.name != "日文等待" || waiting != 1 || len(none) != 1 || none[0].src.name != "日文无结果" {
+		t.Fatalf("After filtering languages: groups %v, waiting %d, no-result sources %v", groups, waiting, none)
 	}
 }
 

@@ -486,29 +486,30 @@ func (a *app) browseView() {
 						if pos < 1 || pos >= len(rows)-1 {
 							return browseCellKey{}
 						}
-						return browseCellKeyOf(rows[pos].data)
+						return browseCellKeyOf(rows[pos].data, c.Locale())
 					}), func(k browseCellKey) {
+						msg := locales.In(k.locale)
 						switch k.kind {
 						case 1:
 							var right func()
 							if k.all {
 								right = func() {
-									primarySmall("update-all", m.BrowseUpdateAll()).
+									primarySmall("update-all", msg.BrowseUpdateAll()).
 										Disabled(live(a.extensionLocked)).
 										OnClick(act(a.upgradeExtensions))
 								}
 							}
-							title := browseGroupTitle(m, k.group)
+							title := browseGroupTitle(msg, k.group)
 							sectionHead(title, strconv.Itoa(k.count), right).Label(title).Style(style.Padding(a.pagePad(26, shelfRight, 6, 10)))
 						case 2:
 							s := k.src
 							ui.Column().Style(style.Padding(a.pagePad(0, shelfRight, 2, 0))).Children(func() {
-								a.sourceRow(m, b, &s)
+								a.sourceRow(msg, b, &s)
 							})
 						case 3:
 							e := k.ext
 							ui.Column().Style(style.Padding(a.pagePad(0, shelfRight, 2, 0))).Children(func() {
-								a.extRow(m, &e)
+								a.extRow(msg, &e)
 							})
 						}
 					})
@@ -522,22 +523,23 @@ func (a *app) browseView() {
 
 // browseCellKey snapshots what a non-pinned browse list row shows so unrelated touches do not remake it.
 type browseCellKey struct {
-	kind  uint8 // 0=empty, 1=group, 2=source, 3=extension
-	group string
-	count int
-	all   bool
-	src   source
-	ext   extension
+	locale string
+	kind   uint8 // 0=empty, 1=group, 2=source, 3=extension
+	group  string
+	count  int
+	all    bool
+	src    source
+	ext    extension
 }
 
-func browseCellKeyOf(row browseRow) browseCellKey {
+func browseCellKeyOf(row browseRow, locale string) browseCellKey {
 	switch {
 	case row.group != "":
-		return browseCellKey{kind: 1, group: row.group, count: row.count, all: row.all}
+		return browseCellKey{locale: locale, kind: 1, group: row.group, count: row.count, all: row.all}
 	case row.src != nil && !row.pin:
-		return browseCellKey{kind: 2, src: *row.src}
+		return browseCellKey{locale: locale, kind: 2, src: *row.src}
 	case row.ext != nil:
-		return browseCellKey{kind: 3, ext: *row.ext}
+		return browseCellKey{locale: locale, kind: 3, ext: *row.ext}
 	}
 	return browseCellKey{}
 }

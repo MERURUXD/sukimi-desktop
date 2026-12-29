@@ -194,15 +194,7 @@ func (a *app) retrySearch(s *search, h *searchHit) {
 	a.searchOne(s, h)
 }
 
-func (s *search) shown() (groups []*searchHit, waiting int, none []string) {
-	groups, waiting, noneHits := s.shownHits()
-	for _, h := range noneHits {
-		none = append(none, h.src.name)
-	}
-	return groups, waiting, none
-}
-
-func (s *search) shownHits() (groups []*searchHit, waiting int, none []*searchHit) {
+func (s *search) shown() (groups []*searchHit, waiting int, none []*searchHit) {
 	pass := func(h *searchHit) bool {
 		return langPass(s.lang.current(nil), langGroup(h.src.lang))
 	}
@@ -316,7 +308,7 @@ func (a *app) searchView() {
 				ui.Column().Style(style.Padding(a.pagePad(20, shelfRight, 64, 0))).Children(func() {
 					ui.Dynamic(func() {
 						epoch.Get()
-						groups, _, noneHits := s.shownHits()
+						groups, _, noneHits := s.shown()
 						switch {
 						case len(noneHits) > 0:
 							none := make([]string, len(noneHits))

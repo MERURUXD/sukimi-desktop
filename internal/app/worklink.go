@@ -197,7 +197,7 @@ func (a *app) fetchWorkLinkHit(d *detail, s *workLinkSearch, hit *searchHit) {
 					}
 					m := a.strayFrom(a.mangaRef(n.ID, n.Title, n.Cover), src.id)
 					if m.sourceName == "" {
-						m.sourceName = src.displayName(a.messages())
+						m.sourceName = src.name
 					}
 					hit.items = append(hit.items, m)
 					hit.inLib[n.ID] = n.InLibrary || a.inLibrary(m)
@@ -334,8 +334,10 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 			case linkErr != nil:
 				reason := workWriteError(linkErr)
 				if add {
-					name := joinNonEmpty(" · ", cand.title, cand.sourceName)
-					w.actionErr = func(m locales.Messages) string { return m.WorkLinkAddedButFailed(name, reason(m)) }
+					w.actionErr = func(m locales.Messages) string {
+						name := joinNonEmpty(" · ", cand.title, a.workLinkSourceName(w.link, cand, m))
+						return m.WorkLinkAddedButFailed(name, reason(m))
+					}
 				} else {
 					w.actionErr = func(m locales.Messages) string { return m.WorkSaveFailed(reason(m)) }
 				}
@@ -348,7 +350,7 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 				m := a.messages()
 				toast := ui.Toast{
 					ID:      "work-link-" + strconv.Itoa(candidate),
-					Title:   m.WorkLinkedToast(workSourceName(cand.sourceName, cand.source)),
+					Title:   m.WorkLinkedToast(a.workLinkSourceName(w.link, cand, m)),
 					Timeout: workLinkToastLife,
 				}
 				toast.Action, toast.OnAction = m.WorkUndo(), func() { a.undoWorkLink(undo) }
@@ -591,10 +593,26 @@ func workLinkLabel(text string) {
 	ui.Text(text).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(panelMuted()), style.SingleLine(true), style.Margin(10, rowPadX, 4, rowPadX))
 }
 
+func (a *app) workLinkSourceName(s *workLinkSearch, cand *manga, m locales.Messages) string {
+	if s != nil {
+		for _, h := range s.hits {
+			if h.src.id == cand.source {
+				if name := h.src.displayName(m); name != "" {
+					return name
+				}
+			}
+		}
+	}
+	if name, ok := a.managedLocalSourceName(cand.source, m); ok {
+		return name
+	}
+	return workSourceName(cand.sourceName, cand.source)
+}
+
 func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.Messages) {
 	w := d.work
 	cand := row.m
-	source := workSourceName(cand.sourceName, cand.source)
+	source := a.workLinkSourceName(w.link, cand, m)
 	member := slices.Contains(w.work.MangaIDs, cand.id) || w.linked[cand.id]
 	info := source
 	if row.inLib {

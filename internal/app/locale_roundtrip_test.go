@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -511,6 +512,195 @@ func TestLocalSourceNameLocaleRoundTrip(t *testing.T) {
 		checkLocaleRoundTrip(h, zh.LocalShelfTitle(), en.LocalShelfTitle())
 		if h.tt.HasExactText("Local") {
 			t.Fatalf("managed local source leaked raw backend name %q in failed search row: %q", "Local", h.tt.Texts())
+		}
+	})
+
+	t.Run("browse_cell_key_and_accessibility", func(t *testing.T) {
+		localSrc := source{id: "local-1", name: "Local", lang: "all", managed: true}
+		row := browseRow{src: &localSrc}
+		if browseCellKeyOf(row, "zh-Hans") == browseCellKeyOf(row, "en") {
+			t.Fatal("browseCellKeyOf should vary with locale so cached browse rows rebuild on language switch")
+		}
+
+		a := newApp(loadConfig(t.TempDir()), nil, func(func()) {})
+		t.Cleanup(a.stop)
+		a.browse = &browse{
+			srcState: loadState{loaded: true},
+			sources:  []source{localSrc},
+		}
+		// Mount browseView directly without an outer c.Locale() rebuild so browseCellKey's locale tracking is exercised.
+		tt := newTester(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				a.browseView()
+			})
+		})
+		t.Cleanup(tt.Close)
+
+		for _, tc := range []struct {
+			tag       string
+			want      locales.Messages
+			stale     locales.Messages
+			setLocale bool
+		}{
+			{"zh-Hans", zh, en, false},
+			{"en", en, zh, true},
+			{"zh-Hans", zh, en, true},
+		} {
+			if tc.setLocale {
+				a.shell.locale = func() string { return tc.tag }
+				tt.SetLocale(tc.tag)
+			}
+			tt.MoveTo(ui.Point{X: 1, Y: 1})
+			tt.Frame()
+			if !tt.HasExactText(tc.want.LocalShelfTitle()) || tt.HasExactText(tc.stale.LocalShelfTitle()) || tt.HasExactText("Local") {
+				t.Fatalf("locale=%s: want %q without %q or %q; texts=%q", tc.tag, tc.want.LocalShelfTitle(), tc.stale.LocalShelfTitle(), "Local", tt.Texts())
+			}
+			wantOpen := tc.want.BrowseOpenSource(tc.want.LocalShelfTitle())
+			staleOpen := tc.stale.BrowseOpenSource(tc.stale.LocalShelfTitle())
+			r, ok := tt.AccessByRole(ui.RoleListItem, wantOpen)
+			if !ok {
+				t.Fatalf("locale=%s: missing accessible list item %q", tc.tag, wantOpen)
+			}
+			if _, leaked := tt.AccessByRole(ui.RoleListItem, staleOpen); leaked {
+				t.Fatalf("locale=%s: stale accessible list item %q still present", tc.tag, staleOpen)
+			}
+			tt.MoveTo(r.Bounds.Center())
+			tt.Frame()
+			wantAct := tc.want.BrowseOpenSourceAction(tc.want.LocalShelfTitle(), tc.want.LocalShelfAll())
+			if _, ok := tt.AccessByRole(ui.RoleButton, wantAct); !ok {
+				t.Fatalf("locale=%s: missing hover action button %q", tc.tag, wantAct)
+			}
+		}
+	})
+
+	t.Run("shelf_filter_managed_local_source", func(t *testing.T) {
+		a := newApp(loadConfig(t.TempDir()), nil, func(func()) {})
+		t.Cleanup(a.stop)
+		localSrc := source{id: "local-1", name: "Local", lang: "all", managed: true}
+		a.browse = &browse{
+			srcState: loadState{loaded: true},
+			sources:  []source{localSrc},
+		}
+		a.mangas = []*manga{
+			{id: 1, title: "本地样书", source: localSrc.id, sourceName: "Local"},
+			{id: 2, title: "远端样书", source: "s-2", sourceName: "青空漫画"},
+		}
+		a.libraryRev = 1
+
+		for _, tc := range []struct {
+			tag string
+			m   locales.Messages
+		}{
+			{"zh-Hans", zh},
+			{"en", en},
+			{"zh-Hans", zh},
+		} {
+			a.shell.locale = func() string { return tc.tag }
+			want := tc.m.LocalShelfTitle()
+			if got := a.sourceLabel(localSrc.id); got != want {
+				t.Fatalf("locale=%s: sourceLabel(%q) = %q, want %q", tc.tag, localSrc.id, got, want)
+			}
+			meta := a.shelfFilterMeta()
+			if got := meta.sourceNames[localSrc.id]; got != want {
+				t.Fatalf("locale=%s: shelfFilterMeta().sourceNames[%q] = %q, want %q", tc.tag, localSrc.id, got, want)
+			}
+			if !slices.Contains(meta.sources, [2]string{localSrc.id, want}) {
+				t.Fatalf("locale=%s: shelfFilterMeta().sources = %v, want entry {%q, %q}", tc.tag, meta.sources, localSrc.id, want)
+			}
+			if got, on := a.filterSourcesValue(tc.m, &shelfFilter{sources: localSrc.id}); !on || got != want {
+				t.Fatalf("locale=%s: filterSourcesValue = (%q, %v), want (%q, true)", tc.tag, got, on, want)
+			}
+		}
+
+		// Verify the shelf filter panel UI updates both the root summary value and the source drill level.
+		a.shell.locale = func() string { return "zh-Hans" }
+		a.filterDraft = shelfFilter{sources: localSrc.id}
+		tt := newTester(func() {
+			ui.Column().Style(style.Width(360), style.Height(480)).Children(func() {
+				a.filterPanel()
+			})
+		})
+		t.Cleanup(tt.Close)
+		if !tt.HasExactText(zh.LocalShelfTitle()) || tt.HasExactText("Local") {
+			t.Fatalf("filter panel root should show %q without raw %q; texts=%q", zh.LocalShelfTitle(), "Local", tt.Texts())
+		}
+		// Drill into the Sources level.
+		if r, ok := tt.Find(zh.LibrarySource()); ok {
+			tt.ClickAt(r.Center())
+			tt.Frame()
+			tt.Advance(time.Second)
+		}
+		for _, tc := range []struct {
+			tag, want, stale string
+		}{
+			{"en", en.LocalShelfTitle(), zh.LocalShelfTitle()},
+			{"zh-Hans", zh.LocalShelfTitle(), en.LocalShelfTitle()},
+		} {
+			a.shell.locale = func() string { return tc.tag }
+			tt.SetLocale(tc.tag)
+			tt.Frame()
+			if !tt.HasExactText(tc.want) || tt.HasExactText(tc.stale) || tt.HasExactText("Local") {
+				t.Fatalf("filter panel locale=%s: want %q without %q or %q; texts=%q", tc.tag, tc.want, tc.stale, "Local", tt.Texts())
+			}
+		}
+	})
+
+	t.Run("work_link_managed_local_source", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Mangas = 0
+		h.connect()
+		h.until("connected", func() bool { return h.a.conn != nil })
+		localSrc := source{id: "3", name: "Local", lang: "all", managed: true}
+		cur := &manga{id: 999, title: "虚构作品 1", source: "2", sourceName: "竹林书屋"}
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		hit := &searchHit{src: localSrc, state: searchWait}
+		s := &workLinkSearch{
+			q:         "虚构作品 1",
+			spellings: []string{"虚构作品 1"},
+			currentID: cur.source,
+			srcState:  loadState{loaded: true},
+			hits:      []*searchHit{hit},
+			ctx:       ctx,
+			cancel:    cancel,
+			slots:     make(chan struct{}, 1),
+		}
+		d := &detail{m: cur, work: &workDetail{mode: workSheetLink, search: s.q, link: s}}
+		h.a.shell.locale = func() string { return "zh-Hans" }
+		h.a.fetchWorkLinkHit(d, s, hit)
+		h.until("work link local hit loaded", func() bool { return hit.state == searchOK && len(hit.items) > 0 })
+
+		cand := hit.items[0]
+		if cand.sourceName != "Local" {
+			t.Fatalf("fetchWorkLinkHit polluted shared manga.sourceName = %q, want raw %q", cand.sourceName, "Local")
+		}
+
+		tt := newTester(func() {
+			ui.Column().Style(style.Width(480), style.Height(420)).Children(func() {
+				h.a.workLinkView(d, locales.In(ui.Current().Locale()))
+			})
+		})
+		t.Cleanup(tt.Close)
+
+		for _, tc := range []struct {
+			tag, want, stale string
+			setLocale        bool
+		}{
+			{"zh-Hans", zh.LocalShelfTitle(), en.LocalShelfTitle(), false},
+			{"en", en.LocalShelfTitle(), zh.LocalShelfTitle(), true},
+			{"zh-Hans", zh.LocalShelfTitle(), en.LocalShelfTitle(), true},
+		} {
+			if tc.setLocale {
+				h.a.shell.locale = func() string { return tc.tag }
+				tt.SetLocale(tc.tag)
+			}
+			tt.Frame()
+			if !tt.HasText(tc.want) || tt.HasText(tc.stale) || tt.HasExactText("Local") {
+				t.Fatalf("workLinkView locale=%s: want %q without %q or %q; texts=%q", tc.tag, tc.want, tc.stale, "Local", tt.Texts())
+			}
+		}
+		if cand.sourceName != "Local" {
+			t.Fatalf("shared manga.sourceName mutated after rendering = %q, want raw %q", cand.sourceName, "Local")
 		}
 	})
 }
