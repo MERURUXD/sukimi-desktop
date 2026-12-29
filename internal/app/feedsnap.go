@@ -54,7 +54,7 @@ type readSnap struct {
 
 // saveUpdatesSnap is called after a fresh fetch from the start. Copy the rows because the UI mutates read and download flags in place.
 func (a *app) saveUpdatesSnap(u *updates) {
-	s := updatesSnap{Rows: make([]updateSnap, len(u.rows)), Raw: u.raw, Total: u.total, More: u.more}
+	s := updatesSnap{Rows: make([]updateSnap, len(u.rows)), Raw: u.raw, Total: u.total, More: u.next != ""}
 	for i, r := range u.rows {
 		s.Rows[i] = updateSnap{r.id, r.manga, r.name, r.title, r.source, r.cover, r.sourceID, r.fetched, r.read, r.downloaded}
 	}
@@ -62,7 +62,7 @@ func (a *app) saveUpdatesSnap(u *updates) {
 }
 
 func (a *app) saveHistorySnap(h *history) {
-	s := historySnap{Rows: make([]readSnap, len(h.rows)), More: h.more}
+	s := historySnap{Rows: make([]readSnap, len(h.rows)), More: h.next != ""}
 	for i, r := range h.rows {
 		s.Rows[i] = readSnap{r.id, r.manga, r.title, r.cover, r.source, r.name, r.pages, r.lastPage, r.done, r.at, r.hidden}
 	}
@@ -98,7 +98,7 @@ func (u *updates) applySnap(s updatesSnap) {
 	for i, r := range s.Rows {
 		u.rows[i] = update{r.ID, r.Manga, r.Name, r.Title, r.Source, r.Cover, r.SourceID, r.Fetched, r.Read, r.Downloaded, 0}
 	}
-	u.raw, u.total, u.more = s.Raw, s.Total, s.More
+	u.raw, u.total, u.snapshotMore = s.Raw, s.Total, s.More
 	u.rev++
 }
 
@@ -128,6 +128,5 @@ func (h *history) applySnap(s historySnap) {
 	for i, r := range s.Rows {
 		h.rows[i] = read{r.ID, r.Manga, r.Title, r.Cover, r.Source, r.Name, r.Pages, r.LastPage, r.Done, r.At, r.Hidden}
 	}
-	h.more = s.More
 	h.rev++
 }

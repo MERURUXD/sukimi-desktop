@@ -446,11 +446,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		a.restoreDetailDownloads(d, dl)
 	}
 	if u := a.updates; u != nil && (r.library != nil || r.added != nil || r.removeAttempted) {
-		u.stale = true
-		if u.loading {
-			u.gen++
-			u.loading = false
-		}
+		u.invalidate()
 	}
 	m.pendingRead, m.pendingBookmarks = nil, nil
 	read, bookmarks := r.readIDs(), r.bookmarkIDs()
