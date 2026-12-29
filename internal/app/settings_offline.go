@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
@@ -132,6 +133,7 @@ type offlineOrphans struct {
 	busy    bool
 	items   []offline.Orphan
 	confirm *backend.Account // Owner selected for deletion and awaiting confirmation.
+	askedAt time.Time        // When confirm was set.
 }
 
 // loadOfflineOrphans scans in the background only while connected, so the current server instance is known.
@@ -224,6 +226,7 @@ func (a *app) offlineOrphanRows() {
 							ConfirmVariant:  btnDanger,
 							CancelDisabled:  off,
 							ConfirmDisabled: off,
+							AskedAt:         &o.askedAt,
 							OnCancel:        func() { o.confirm = nil },
 							OnConfirm:       func() { a.discardOfflineOrphan(owner) },
 						})
@@ -235,7 +238,7 @@ func (a *app) offlineOrphanRows() {
 							settingHint(strings.Join(facts, " · "))
 							settingHint(m.SettingsOfflineOrphanHint())
 						})
-						kitButton(m.SettingsDelete(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Ink: kitTokens().Danger}).Disabled(off || o.confirm != nil).OnClick(act(func() { o.confirm = &owner }))
+						kitButton(m.SettingsDelete(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Ink: kitTokens().Danger}).Disabled(off || o.confirm != nil).OnClick(act(func() { o.confirm, o.askedAt = &owner, c.Now() }))
 					})
 				})
 			}
