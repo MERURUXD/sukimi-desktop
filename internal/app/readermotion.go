@@ -333,13 +333,13 @@ func (a *app) readerCover(w, h float32) {
 			)
 		}
 		over := func() float32 {
-			_, _, _, k := pose()
-			if m.door.W == 0 { // It fades out instead.
+			rect, _, _, k := pose()
+			if m.door.W == 0 || m.door.Y >= topBlurH || rect.Y >= topBlurH {
 				return 1
 			}
 			return topPassOver(k)
 		}
-		a.passTop(over, func() { m.closingFrame(pose, tick) })
+		a.passTop(over, func(bool) { m.closingFrame(pose, tick) })
 	})
 }
 

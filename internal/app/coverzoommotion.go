@@ -113,13 +113,18 @@ func (a *app) zoomPicture(f zoomFlight, big ui.Reader[ui.Rect]) {
 		if !f.covered() || dimmed() || kitPrefs().ReduceMotion {
 			return 1
 		}
-		if _, _, _, alpha, p := pose(); alpha == 1 {
-			return topPassOver(p)
+		from, _, _ := f.from()
+		if from.W <= 0 || from.Y >= topBlurH {
+			return 1
 		}
-		return 1
+		r, _, _, alpha, p := pose()
+		if alpha < 1 || r.W <= 0 || r.Y >= topBlurH {
+			return 1
+		}
+		return topPassOver(p)
 	}
-	picture := func() {
-		ui.Box().IgnoreInput(true).AccessHidden(true).Style(
+	picture := func(masked bool) {
+		pic := ui.Box().IgnoreInput(true).AccessHidden(true).Style(
 			style.Position(style.Absolute), style.Overflow(style.Clip),
 			style.Dynamic(func() style.Attr {
 				r, radius, sh, alpha, p := pose()
@@ -134,7 +139,25 @@ func (a *app) zoomPicture(f zoomFlight, big ui.Reader[ui.Rect]) {
 					style.Radius(radius), style.Opacity(alpha), sh.attr(),
 				)
 			}),
-		).Children(f.body)
+		)
+		if masked {
+			ui.Effect(func() {
+				// Always read pose() so this effect stays reactive even when over() short-circuits.
+				r, _, sh, alpha, _ := pose()
+				if over() >= 1 || r.W <= 0 || alpha <= 0 || sh.alpha <= 0 {
+					pic.Effect(nil)
+					return
+				}
+				blur := max(sh.blur, 0)
+				e := 1.5*blur + 1
+				y := sh.y
+				if y < 0 {
+					y = -y
+				}
+				pic.Effect(flatten{margin: ui.Point{X: e, Y: y + e}})
+			})
+		}
+		pic.Children(f.body)
 	}
 
 	// The overlay is there before the dialog opens, though empty: layers stack in the order they are made, and one made
