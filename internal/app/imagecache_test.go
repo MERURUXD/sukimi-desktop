@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -96,5 +97,55 @@ func TestClearCoversRejectsLateWrite(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(a.cacheRoot, "covers")); !os.IsNotExist(err) {
 		t.Fatal("Wrote to the default cache directory")
+	}
+}
+
+// Replace the file between reading and rejecting it, while the decoder holds no cache lock.
+func TestRejectedImageDoesNotRemoveReplacement(t *testing.T) {
+	for _, cover := range []bool{false, true} {
+		for _, clearFirst := range []bool{false, true} {
+			a := &app{cfg: &config{}, cacheRoot: t.TempDir(), conn: coverFetchStub{}, post: func(f func()) { f() }}
+			a.info.Instance = backend.SuwayomiAt("https://a.test")
+			disk, key, version := a.pageDisk(), pageCacheKey(1, 2, 0), pageCacheVersion(1, "")
+			if cover {
+				disk, key, version = a.coverCache(), "cover", "1"
+			}
+			if err := disk.Put(key, version, []byte("bad")); err != nil {
+				t.Fatal(err)
+			}
+			replaced := false
+			decode := func(data []byte) error {
+				if string(data) != "bad" {
+					return nil
+				}
+				if clearFirst {
+					if cover {
+						done := make(chan error, 1)
+						a.clearCovers(func(err error) { done <- err })
+						if err := <-done; err != nil {
+							t.Fatal(err)
+						}
+					} else {
+						a.pageCache.forget(t.Context(), disk, 1, 2, 1)
+					}
+				}
+				if err := disk.Put(key, version, []byte("replacement")); err != nil {
+					t.Fatal(err)
+				}
+				replaced = true
+				return errors.New("decode failed")
+			}
+			var err error
+			if cover {
+				_, err = readCover(t.Context(), a.conn, disk, coverSrc{path: key, stamp: version, disk: true}, func(data []byte) ([]byte, error) { return data, decode(data) })
+			} else {
+				read := a.pageReader(step{d: &detail{m: &manga{id: 1}}, id: 2}, page{total: 1})
+				_, err = read(t.Context(), decode)
+			}
+			if data, _ := disk.Get(key, version); err != nil || !replaced || string(data) != "replacement" {
+				t.Errorf("cover=%v clear=%v: cached %q, replaced %v, err %v", cover, clearFirst, data, replaced, err)
+			}
+			a.pageCache.wait()
+		}
 	}
 }

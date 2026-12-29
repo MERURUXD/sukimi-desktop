@@ -101,18 +101,10 @@ func (a *app) applyChanges() {
 		a.markTimelineStale()
 		// History visibility depends on chapter marks, and Updates shows chapter read state.
 		if h := a.history; h != nil {
-			h.stale = true
-			if h.loading {
-				h.gen++
-				h.loading = false
-			}
+			h.invalidate()
 		}
 		if u := a.updates; u != nil {
-			u.stale = true
-			if u.loading {
-				u.gen++
-				u.loading = false
-			}
+			u.invalidate()
 		}
 		a.markBookmarkGalleryStale()
 	}

@@ -80,7 +80,6 @@ func (c *imageCache) wait() {
 }
 
 type pageCache struct {
-	epoch atomic.Uint64 // Clearing the cache or reloading a chapter advances the write epoch. Older loaders may finish, but their cache writes are skipped.
 	imageCache
 	cover imageCache
 	// Settings usage and busy state are owned by the UI thread.
@@ -130,12 +129,13 @@ func (a *app) pageReader(s step, p page) func(context.Context, func([]byte) erro
 	if !p.local {
 		disk = a.pageDisk()
 	}
-	c, root, epoch := &a.pageCache, a.imageRoot(), a.pageCache.epoch.Load()
+	c, root, epoch := &a.pageCache, a.imageRoot(), a.pageCache.mu.Epoch.Load()
 	key, version := pageCacheKey(s.d.m.id, ch.id, p.num), pageCacheVersion(p.total, ch.name)
 	return func(ctx context.Context, use func([]byte) error) ([]byte, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+		target := disk
 		if data, ok := c.get(disk, key, version); ok {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -146,7 +146,9 @@ func (a *app) pageReader(s step, p page) func(context.Context, func([]byte) erro
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			c.drop(disk, key)
+			if !disk.Guarded(&c.mu, nil).DropRejected(epoch, key, version, data) {
+				target = nil
+			}
 		}
 		data, err := fetch(ctx, p, ch.id)
 		if err != nil {
@@ -161,7 +163,7 @@ func (a *app) pageReader(s step, p page) func(context.Context, func([]byte) erro
 		if ctx.Err() != nil {
 			return data, nil
 		}
-		c.put(ctx, root, disk, key, version, data, epoch)
+		c.put(ctx, root, target, key, version, data, epoch)
 		return data, nil
 	}
 }
@@ -170,12 +172,6 @@ func (c *pageCache) get(disk *diskcache.Cache, key, version string) ([]byte, boo
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return disk.Get(key, version)
-}
-
-func (c *pageCache) drop(disk *diskcache.Cache, key string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	disk.Drop(key)
 }
 
 // Log a disk cache write failure without discarding the page already fetched.
@@ -187,7 +183,7 @@ func (c *pageCache) put(ctx context.Context, root string, disk *diskcache.Cache,
 	defer c.finishWork()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if ctx != nil && ctx.Err() != nil || c.epoch.Load() != epoch {
+	if ctx != nil && ctx.Err() != nil || c.mu.Epoch.Load() != epoch {
 		return
 	}
 	if err := disk.Put(key, version, data); err != nil {
@@ -232,7 +228,7 @@ func (c *pageCache) forget(ctx context.Context, disk *diskcache.Cache, manga, ch
 	}
 	c.startWork()
 	defer c.finishWork()
-	c.epoch.Add(1)
+	c.mu.Epoch.Add(1)
 	for num := range n {
 		if ctx != nil && ctx.Err() != nil {
 			return
@@ -255,7 +251,7 @@ func (a *app) measurePageCache(clear bool) {
 	}
 	c.busy = true
 	if clear {
-		c.epoch.Add(1)
+		c.mu.Epoch.Add(1)
 	}
 	// Use post rather than later: the cache spans servers, so a session change must not discard the measurement or leave busy set.
 	c.startWork()

@@ -83,6 +83,37 @@ func (f *Server) serveMigration(op string, vars map[string]any) (string, bool) {
 		} else {
 			response = map[string]any{"manga": manga, "chapters": map[string]any{"nodes": chapters}}
 		}
+	case "MigrationPair":
+		from, okFrom := trackInt(vars["from"])
+		to, okTo := trackInt(vars["to"])
+		if !okFrom || !okTo {
+			return "!漫画编号无效（测试）", true
+		}
+		fromManga, fromChapters := f.migrationManga(from)
+		toManga, toChapters := f.migrationManga(to)
+		response = map[string]any{
+			"fromManga":    fromManga,
+			"fromChapters": map[string]any{"nodes": fromChapters},
+			"toManga":      toManga,
+			"toChapters":   map[string]any{"nodes": toChapters},
+		}
+	case "MigrationTrackState":
+		from, okFrom := trackInt(vars["from"])
+		to, okTo := trackInt(vars["to"])
+		if !okFrom || !okTo {
+			return "!漫画编号无效（测试）", true
+		}
+		s := f.trackingState()
+		nodes := []Tracker{}
+		for _, tracker := range s.trackers {
+			nodes = append(nodes, tracker)
+		}
+		slices.SortFunc(nodes, func(a, b Tracker) int { return a.ID - b.ID })
+		response = map[string]any{
+			"trackers": map[string]any{"nodes": nodes},
+			"from":     map[string]any{"id": from, "trackRecords": map[string]any{"nodes": s.records(from)}},
+			"to":       map[string]any{"id": to, "trackRecords": map[string]any{"nodes": s.records(to)}},
+		}
 	default:
 		return "", false
 	}

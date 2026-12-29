@@ -495,11 +495,7 @@ func (a *app) savedAt(u backend.Unread, ids []int, past int64, change func(*chap
 				up.rev++
 			}
 		}
-		up.stale = true
-		if up.loading {
-			up.gen++
-			up.loading = false
-		}
+		up.invalidate()
 	}
 	if h := a.history; h != nil {
 		for i := range h.rows {
@@ -510,11 +506,7 @@ func (a *app) savedAt(u backend.Unread, ids []int, past int64, change func(*chap
 			}
 		}
 		h.rev++
-		h.stale = true
-		if h.loading {
-			h.gen++
-			h.loading = false
-		}
+		h.invalidate()
 	}
 	a.homeStale()
 }
@@ -553,7 +545,7 @@ func (a *app) trackProgress(input bool) {
 	if s := r.stepOf(p); s != r.cur {
 		if r.cur.d != nil {
 			if e := r.rewind; e != nil && (input || r.scrolled) && r.returning == nil {
-				if origin, ok := r.rewindStep(e.Origin); ok && r.cur == origin && r.ahead(origin, s) {
+				if origin, ok := r.rewindStep(e.Origin); ok && (r.cur == origin || r.sameRow(origin, r.cur)) && r.ahead(origin, s) {
 					r.scrolled = false
 					r.resume = resumeNote{}
 					a.endRewind()

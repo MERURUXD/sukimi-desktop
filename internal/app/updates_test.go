@@ -149,7 +149,7 @@ func TestUpdatesLoadMoreWithoutDuplicates(t *testing.T) {
 	u := h.a.updates
 	h.until("fetch completion", func() bool {
 		u.list.ScrollToEnd()
-		return !u.more && !u.loading
+		return !u.hasMore() && !u.loading
 	})
 	seen := map[int]bool{}
 	for _, r := range u.rows {
@@ -489,7 +489,7 @@ func TestUpdatesLoadMoreFailureShownAtBottom(t *testing.T) {
 func (h *harness) setUpdates(rows ...update) {
 	u := h.a.updates
 	act(func() {
-		u.rows, u.more = rows, false
+		u.rows, u.next = rows, ""
 		u.rev++
 	})()
 	h.tt.Frame()

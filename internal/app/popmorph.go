@@ -96,6 +96,20 @@ type popPane struct {
 
 var popPanes []*popPane
 
+// hasOpenPopPane reports whether any popMorph popover in win is open.
+// Panes playing their closing animation (*open == false) are excluded so navigation resumes immediately.
+func hasOpenPopPane(win *ui.Context) bool {
+	if win == nil {
+		return false
+	}
+	for _, pane := range popPanes {
+		if pane.window == win && pane.open != nil && *pane.open {
+			return true
+		}
+	}
+	return false
+}
+
 // dismissNested closes same-window popovers whose anchor centers fall inside the parent box so they fade with its content.
 func (pane *popPane) dismissNested(box ui.Rect) {
 	for _, child := range popPanes {

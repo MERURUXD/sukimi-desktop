@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
 func shikiSettings(t *testing.T, c *client.Client) api.UserSettings {
@@ -381,11 +382,16 @@ func TestAccountSettingsReloadGuardsAndNormalRefresh(t *testing.T) {
 func TestAccountSettingsStaleCallbacksIgnored(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	p := startAccountSettingsProxy(t, h)
-	h.connect()
-	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-
-	openSettingsTab(h, "library")
-	h.until("account library settings loaded", func() bool {
+	// Exercise the real requests without starting the live feed or mounting
+	// Settings. Both can independently trigger a read on the replacement.
+	session := shiki.NewSession(h.url, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	if err := session.Login(t.Context(), shikitest.AdminName, shikitest.AdminPassword); err != nil {
+		t.Fatal(err)
+	}
+	h.a.conn = session
+	h.a.accountSettings = &accountSettings{}
+	h.a.loadAccountSettings()
+	h.drain("account library settings loaded", func() bool {
 		s := h.a.accountSettings
 		return s != nil && s.loaded && !s.loading
 	})
@@ -400,7 +406,7 @@ func TestAccountSettingsStaleCallbacksIgnored(t *testing.T) {
 	newS := &accountSettings{}
 	act(func() { h.a.accountSettings = newS })()
 	p.gateGet <- struct{}{}
-	h.until("stale read drained", func() bool { return h.a.inflight.Load() == 0 })
+	h.drain("stale read drained", func() bool { return h.a.inflight.Load() == 0 })
 	h.settle()
 	if !oldS.loading || oldS.err != nil {
 		t.Fatalf("stale read callback mutated replaced accountSettings: loading=%v err=%v", oldS.loading, oldS.err)
@@ -422,7 +428,7 @@ func TestAccountSettingsStaleCallbacksIgnored(t *testing.T) {
 	act(func() { h.a.accountSettings = newS2 })()
 	getsBefore := p.getCalls.Load()
 	p.gatePatch <- struct{}{}
-	h.until("stale write drained", func() bool { return h.a.inflight.Load() == 0 })
+	h.drain("stale write drained", func() bool { return h.a.inflight.Load() == 0 })
 	h.settle()
 	if oldS2.saving == "" || oldS2.saveErr != nil {
 		t.Fatalf("stale write callback mutated replaced accountSettings: saving=%q saveErr=%v", oldS2.saving, oldS2.saveErr)

@@ -321,6 +321,7 @@ func TestHistoryTitleHasBookmarks(t *testing.T) {
 		t.Errorf("the empty bookmarks do not show: %q", b.tt.Texts())
 	}
 	b.showReading()
+	b.until("history reloaded", func() bool { return !b.a.history.marks.on && !b.a.history.loading })
 	b.settle()
 	if b.a.history.marks.on || !b.tt.HasText(zh.HistoryEmpty()) {
 		t.Errorf("the title does not lead back to History: %q", b.tt.Texts())

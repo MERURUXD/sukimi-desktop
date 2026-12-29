@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -359,4 +360,333 @@ func TestBackHintVideo(t *testing.T) {
 			}
 		})
 	}
+}
+
+func withBackShortcut(t *testing.T, mods ui.Modifiers, key ui.Key) {
+	t.Helper()
+	oldMods, oldKey := backMods, backKey
+	backMods, backKey = mods, key
+	t.Cleanup(func() {
+		backMods, backKey = oldMods, oldKey
+	})
+}
+
+func TestBackBlockedWhileContextMenuOpen(t *testing.T) {
+	cases := []struct {
+		name  string
+		mods  ui.Modifiers
+		key   ui.Key
+		sendM ui.Modifiers
+		sendK ui.Key
+	}{
+		{"KeyBack", ui.Alt, ui.KeyLeft, 0, ui.KeyBack},
+		{"Alt+Left", ui.Alt, ui.KeyLeft, ui.Alt, ui.KeyLeft},
+		{"Cmd+[", ui.Super, ui.KeyBracketLeft, ui.Super, ui.KeyBracketLeft},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			withBackShortcut(t, tc.mods, tc.key)
+			h := detailHarness(t, 3)
+			setPrefs(h.tt, ui.Preferences{TextScale: 1})
+			h.a.shell.swipesBack = func() bool { return true }
+			h.settle()
+			if err := h.tt.RightClick(h.a.detail.chapters[0].name); err != nil {
+				t.Fatal(err)
+			}
+			h.tt.Frame()
+			wantMenu := h.a.menu
+			if wantMenu == nil {
+				t.Fatal("expected chapter context menu to open")
+			}
+			if h.a.backTarget() != nil {
+				t.Fatal("backTarget() must be nil while context menu is open")
+			}
+			h.fingers(-90, 0, 6)
+			h.wantHint("horizontal swipe while context menu is open", false, false)
+			h.lift()
+
+			h.tt.Key(tc.sendM, tc.sendK)
+			h.tt.Frame()
+			if h.a.shownDetail() == nil {
+				t.Fatalf("%s closed the detail page behind the open context menu", tc.name)
+			}
+			if h.a.menu != wantMenu {
+				t.Fatalf("%s changed or cleared the open context menu: got %p, want %p", tc.name, h.a.menu, wantMenu)
+			}
+
+			// Dismissing the context menu restores swipe hint and back navigation immediately.
+			h.tt.Key(0, ui.KeyEscape)
+			h.tt.Frame()
+			if h.a.menu != nil {
+				t.Fatal("Escape did not close the context menu")
+			}
+			if h.a.backTarget() == nil {
+				t.Fatal("backTarget() stayed nil after closing context menu")
+			}
+			h.fingers(-90, 0, 6)
+			h.wantHint("horizontal swipe after closing context menu", true, true)
+			h.lift()
+			h.tt.Key(0, ui.KeyBack)
+			h.tt.Frame()
+			if h.a.shownDetail() != nil {
+				t.Fatal("KeyBack did not close the detail page after context menu was dismissed")
+			}
+		})
+	}
+}
+
+func TestBackBlockedWhilePopMorphOpen(t *testing.T) {
+	t.Run("detail-more", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			mods  ui.Modifiers
+			key   ui.Key
+			sendM ui.Modifiers
+			sendK ui.Key
+		}{
+			{"KeyBack", ui.Alt, ui.KeyLeft, 0, ui.KeyBack},
+			{"Alt+Left", ui.Alt, ui.KeyLeft, ui.Alt, ui.KeyLeft},
+			{"Cmd+[", ui.Super, ui.KeyBracketLeft, ui.Super, ui.KeyBracketLeft},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				withBackShortcut(t, tc.mods, tc.key)
+				h := backSwipeHarness(t)
+				h.click(zh.DetailMoreActions())
+				h.until("detail-more open", func() bool {
+					m := h.a.menus["detail-more"]
+					return m != nil && m.open
+				})
+				if h.a.backTarget() != nil {
+					t.Fatal("backTarget() must be nil while detail-more popover is open")
+				}
+				h.fingers(-90, 0, 6)
+				h.wantHint("horizontal swipe while detail-more is open", false, false)
+				h.lift()
+
+				h.tt.Key(tc.sendM, tc.sendK)
+				h.tt.Frame()
+				if h.a.shownDetail() == nil {
+					t.Fatalf("%s closed detail page behind open detail-more popover", tc.name)
+				}
+
+				// Close popover and verify back resumes immediately, even during closing animation (*open == false).
+				h.tt.Key(0, ui.KeyEscape)
+				h.tt.Frame()
+				if m := h.a.menus["detail-more"]; m != nil && m.open {
+					t.Fatal("Escape did not close detail-more popover")
+				}
+				if h.a.backTarget() == nil {
+					t.Fatal("backTarget() stayed nil during detail-more closing animation")
+				}
+				h.fingers(-90, 0, 6)
+				h.wantHint("horizontal swipe after closing detail-more", true, true)
+				h.lift()
+				h.tt.Key(0, ui.KeyBack)
+				h.tt.Frame()
+				if h.a.shownDetail() != nil {
+					t.Fatal("KeyBack did not close detail page after closing detail-more")
+				}
+			})
+		}
+	})
+
+	t.Run("source filter popover", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			mods  ui.Modifiers
+			key   ui.Key
+			sendM ui.Modifiers
+			sendK ui.Key
+		}{
+			{"KeyBack", ui.Alt, ui.KeyLeft, 0, ui.KeyBack},
+			{"Alt+Left", ui.Alt, ui.KeyLeft, ui.Alt, ui.KeyLeft},
+			{"Cmd+[", ui.Super, ui.KeyBracketLeft, ui.Super, ui.KeyBracketLeft},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				withBackShortcut(t, tc.mods, tc.key)
+				h, p := sourcePanelHarness(t)
+				h.a.shell.swipesBack = func() bool { return true }
+				if !p.filters.editing {
+					t.Fatal("expected source filter popover to be open")
+				}
+				if h.a.backTarget() != nil {
+					t.Fatal("backTarget() must be nil while source filter popover is open")
+				}
+				h.fingers(-90, 0, 6)
+				h.wantHint("horizontal swipe while source filter is open", false, false)
+				h.lift()
+
+				h.tt.Key(tc.sendM, tc.sendK)
+				h.tt.Frame()
+				if h.a.browse == nil || h.a.browse.open == nil {
+					t.Fatalf("%s closed browse source behind open source filter popover", tc.name)
+				}
+
+				// Escape sets *open = false while the closing animation pane is still in popPanes.
+				h.tt.Key(0, ui.KeyEscape)
+				h.tt.Frame()
+				if p.filters.editing {
+					t.Fatal("Escape did not close source filter popover")
+				}
+				if h.a.backTarget() == nil {
+					t.Fatal("backTarget() stayed nil while source filter popover is closing")
+				}
+				h.fingers(-90, 0, 6)
+				h.wantHint("horizontal swipe while source filter is closing", true, true)
+				h.lift()
+				h.tt.Key(0, ui.KeyBack)
+				h.tt.Frame()
+				if h.a.browse != nil && h.a.browse.open != nil {
+					t.Fatal("KeyBack did not close browse source after closing filter popover")
+				}
+			})
+		}
+	})
+
+	t.Run("settings dropdown", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			mods  ui.Modifiers
+			key   ui.Key
+			sendM ui.Modifiers
+			sendK ui.Key
+		}{
+			{"KeyBack", ui.Alt, ui.KeyLeft, 0, ui.KeyBack},
+			{"Alt+Left", ui.Alt, ui.KeyLeft, ui.Alt, ui.KeyLeft},
+			{"Cmd+[", ui.Super, ui.KeyBracketLeft, ui.Super, ui.KeyBracketLeft},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				withBackShortcut(t, tc.mods, tc.key)
+				h := newHarness(t, "NONE", nil, "")
+				h.connect()
+				h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+				h.a.shell.swipesBack = func() bool { return true }
+				h.click(zh.NavSettings())
+				closeLabel := settingsCloseOptions(zh)[0].label
+				h.until("settings", func() bool { return h.a.section == sectionSettings && h.tt.HasText(closeLabel) })
+				h.click(closeLabel)
+				h.until("close-window dropdown", func() bool {
+					m := h.a.menus["pick-settings-close-window"]
+					return m != nil && m.open
+				})
+				if h.a.backTarget() != nil {
+					t.Fatal("backTarget() must be nil while settings dropdown is open")
+				}
+				h.fingers(-90, 0, 6)
+				h.wantHint("horizontal swipe while settings dropdown is open", false, false)
+				h.lift()
+
+				h.tt.Key(tc.sendM, tc.sendK)
+				h.tt.Frame()
+				if h.a.section != sectionSettings {
+					t.Fatalf("%s left settings behind open dropdown", tc.name)
+				}
+
+				h.tt.Key(0, ui.KeyEscape)
+				h.tt.Frame()
+				if h.a.backTarget() == nil {
+					t.Fatal("backTarget() stayed nil after closing settings dropdown")
+				}
+				h.tt.Key(0, ui.KeyBack)
+				h.tt.Frame()
+				if h.a.section == sectionSettings {
+					t.Fatal("KeyBack did not leave settings after closing dropdown")
+				}
+			})
+		}
+	})
+
+	t.Run("other window popover does not block", func(t *testing.T) {
+		h := backSwipeHarness(t)
+		otherOpen := true
+		pane := &popPane{window: new(ui.Context), open: &otherOpen}
+		popPanes = append(popPanes, pane)
+		defer func() {
+			for i, p := range popPanes {
+				if p == pane {
+					popPanes = append(popPanes[:i], popPanes[i+1:]...)
+					break
+				}
+			}
+		}()
+		if h.a.backTarget() == nil {
+			t.Fatal("an open popover in another window blocked backTarget()")
+		}
+	})
+}
+
+func TestPageExitClearsContextMenu(t *testing.T) {
+	const orphanLabel = "孤立菜单项"
+	openOrphan := func(h *harness) {
+		t.Helper()
+		act(func() {
+			h.a.setMenu(&popMenu{
+				x: 120, y: 120, ox: 120, oy: 120,
+				label: "测试菜单",
+				items: []menuItem{{label: orphanLabel}},
+			})
+		})()
+		h.tt.Frame()
+		if h.a.menu == nil || !h.tt.HasText(orphanLabel) {
+			t.Fatalf("expected synthetic context menu to be rendered; menu=%v", h.a.menu)
+		}
+	}
+
+	t.Run("dropDetail", func(t *testing.T) {
+		h := detailHarness(t, 2)
+		openOrphan(h)
+		act(func() { h.a.dropDetail() })()
+		h.tt.Frame()
+		if h.a.menu != nil || h.tt.HasText(orphanLabel) {
+			t.Fatalf("dropDetail() left orphaned context menu: menu=%v", h.a.menu)
+		}
+	})
+
+	t.Run("closeSource", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.connect()
+		h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+		act(func() {
+			h.a.section = sectionBrowse
+			h.a.openSource(source{id: "1", name: "虚构图源", latest: true}, backend.Popular)
+		})()
+		h.until("source open", func() bool { return h.a.browse != nil && h.a.browse.open != nil })
+		openOrphan(h)
+		act(func() { h.a.closeSource() })()
+		h.tt.Frame()
+		if h.a.menu != nil || h.tt.HasText(orphanLabel) {
+			t.Fatalf("closeSource() left orphaned context menu: menu=%v", h.a.menu)
+		}
+	})
+
+	t.Run("leaveSettings", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.connect()
+		h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+		h.click(zh.NavSettings())
+		h.until("settings", func() bool { return h.a.section == sectionSettings })
+		openOrphan(h)
+		act(func() { h.a.leaveSettings() })()
+		h.tt.Frame()
+		if h.a.menu != nil || h.tt.HasText(orphanLabel) {
+			t.Fatalf("leaveSettings() left orphaned context menu: menu=%v", h.a.menu)
+		}
+	})
+
+	t.Run("closeStatsWorks", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.connect()
+		h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+		act(func() {
+			h.a.section = sectionStats
+			h.a.stats = &readStatsPage{works: &statsWorksPage{}}
+		})()
+		h.tt.Frame()
+		openOrphan(h)
+		act(func() { h.a.closeStatsWorks() })()
+		h.tt.Frame()
+		if h.a.menu != nil || h.tt.HasText(orphanLabel) {
+			t.Fatalf("closeStatsWorks() left orphaned context menu: menu=%v", h.a.menu)
+		}
+	})
 }

@@ -79,20 +79,32 @@ func (p *sourcePage) tabs(ms ...locales.Messages) []string {
 }
 
 func (p *sourcePage) cancelRequest() {
-	if p != nil && p.reqCancel != nil {
+	if p == nil {
+		return
+	}
+	// A response may already be queued on the UI thread.
+	p.gen++
+	p.loading = false
+	if p.reqCancel != nil {
 		p.reqCancel()
 		p.reqCancel = nil
 	}
 }
 
 func (a *app) openSource(s source, kind backend.Listing) {
+	a.openSourceListing(s, kind, "")
+}
+
+func (a *app) openSourceListing(s source, kind backend.Listing, query string) {
 	p := &sourcePage{src: s}
-	if kind == backend.Latest && s.latest {
+	if kind == backend.Search {
+		p.setSearch(query)
+	} else if kind == backend.Latest && s.latest {
 		p.tab = 1
 	}
 	b := a.openBrowse()
 	b.open.cancelRequest()
-	if r := b.pins[s.id]; r != nil && r.listing == p.kind() && len(r.items) > 0 && !r.loading && time.Since(r.at) <= pinRowStale {
+	if r := b.pins[s.id]; p.kind() != backend.Search && r != nil && r.listing == p.kind() && len(r.items) > 0 && !r.loading && time.Since(r.at) <= pinRowStale {
 		// The pinned row holds the first page of this listing. Fetching it again would wait on the source, and could reorder
 		// titles just after they are shown.
 		_, p.requestKey = p.query()
@@ -128,9 +140,13 @@ func (a *app) searchSource(p *sourcePage, q string) {
 	if q == "" && len(p.filters.applied) == 0 && !p.searchActive {
 		return
 	}
+	p.setSearch(q)
+	a.loadSourcePage(p, true)
+}
+
+func (p *sourcePage) setSearch(q string) {
 	p.input, p.searched, p.tab = q, q, 2
 	p.searchActive = true
-	a.loadSourcePage(p, true)
 }
 
 func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
@@ -144,7 +160,6 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 	}
 	if fresh {
 		p.cancelRequest()
-		p.gen++
 		p.requestKey = key
 		p.items, p.inLib, p.page, p.more, p.err = nil, map[int]bool{}, 0, false, nil
 		p.list.ScrollTo(0, style.Start)
@@ -157,7 +172,6 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 	gen, page := p.gen, p.page+1
 	q.Cursor = strconv.Itoa(page)
 	p.loading, p.err = true, nil
-	p.cancelRequest()
 	reqCtx, reqCancel := context.WithCancel(a.sessionCtx)
 	p.reqCancel = reqCancel
 	s := a.conn
@@ -203,6 +217,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 var sourceTimeout = 20 * time.Second
 
 func (a *app) closeSource() {
+	a.menu = nil
 	if a.browse != nil && a.browse.open != nil {
 		a.startSourceZoom(a.browse.open, false)
 		a.browse.open.cancelRequest()

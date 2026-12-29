@@ -445,8 +445,7 @@ func (a *app) searchGroup(s *search, h *searchHit) {
 						})
 						all.OnClick(act(func() {
 							a.goTo(sectionBrowse)
-							a.openSource(src, backend.Popular)
-							a.searchSource(a.browse.open, s.q)
+							a.openSourceListing(src, backend.Search, s.q)
 						}))
 					}
 				}

@@ -1192,3 +1192,98 @@ func TestCreatePickedShelfDoesNotAnnounceSuccessWhenPutFails(t *testing.T) {
 		t.Fatalf("expected failure notice, got %+v", n)
 	}
 }
+
+func TestShelfMenuRecentChipsNoOverflow(t *testing.T) {
+	w := newShelfMenuHarness(t)
+	longZH := "这是一个非常非常长的自定义书架名称用来测试最近使用标签在菜单内是否会超出右边界"
+	longEN := "Very Long Custom Bookshelf Name For Testing Recent Shelf Chip Truncation Inside Menu"
+	for _, name := range []string{longZH, longEN, "连载追更", "周末慢读"} {
+		if _, err := w.s.Admin().CreateCategory(t.Context(), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	act(w.a.loadLibrary)()
+	w.until("extra shelves loaded", func() bool {
+		return !w.a.busy && w.shelf(longZH).key.id != 0 && w.shelf(longEN).key.id != 0 && len(w.a.bookshelves()) >= recentShelvesFrom
+	})
+
+	// Put the work on longZH so one long chip renders in the selected (chipOn) state with a leading check icon.
+	w.setShelf(w.shelf(longZH).key, true, w.ids[2])
+	w.shelvesIdle()
+
+	// Seed recent shelves (up to maxRecentShelves=3) with long Chinese, long English, and short names.
+	for _, name := range []string{"周更", longEN, longZH} {
+		act(func() { w.a.useShelf(w.shelf(name).key) })()
+	}
+	w.settle()
+
+	w.openDetail("长夜行")
+
+	for _, loc := range []string{"zh-Hans", "en"} {
+		m := locales.In(loc)
+		w.tt.SetLocale(loc)
+		for _, dark := range []bool{false, true} {
+			w.tt.SetDark(dark)
+			theme := "light"
+			if dark {
+				theme = "dark"
+			}
+			for _, winW := range []float32{860, 1100} {
+				w.tt.Resize(winW, 720)
+				w.settle()
+				w.click(m.ShelfButtonCount(w.a.heroShelves(w.a.detail).count))
+				w.settle()
+
+				tag := fmt.Sprintf("%s/%s/%.0fx720", loc, theme, winW)
+				menu, ok := w.tt.AccessByRole(ui.RoleMenu, m.ShelfPutOn())
+				if !ok {
+					t.Fatalf("%s: shelf menu not found", tag)
+				}
+				menuRight := menu.Bounds.X + menu.Bounds.W
+				maxChipRight := menuRight - float32(menuPad-1) - float32(menuRowX)
+
+				for _, name := range []string{longZH, longEN, "周更"} {
+					chip, ok := w.tt.AccessByRole(ui.RoleToggleButton, name)
+					if !ok {
+						t.Fatalf("%s: recent chip %q not found", tag, name)
+					}
+					if chip.Bounds.W <= 0 || chip.Bounds.H <= 0 {
+						t.Errorf("%s: recent chip %q has degenerate bounds %+v", tag, name, chip.Bounds)
+					}
+					if right := chip.Bounds.X + chip.Bounds.W; right > maxChipRight+0.5 {
+						t.Errorf("%s: recent chip %q overflows menu inner right edge: chipRight=%.1f > maxRight=%.1f (menuRight=%.1f, overflow=+%.1f)",
+							tag, name, right, maxChipRight, menuRight, right-maxChipRight)
+					}
+					if chip.Bounds.X < menu.Bounds.X-0.5 {
+						t.Errorf("%s: recent chip %q overflows menu left edge: chipX=%.1f < menuX=%.1f",
+							tag, name, chip.Bounds.X, menu.Bounds.X)
+					}
+				}
+
+				w.tt.Key(0, ui.KeyEscape)
+				w.settle()
+			}
+		}
+	}
+
+	// Verify short recent chips keep their natural width and wrap side-by-side on the same row.
+	w.tt.SetDark(false)
+	w.tt.SetLocale("zh-Hans")
+	w.tt.Resize(1100, 720)
+	for _, name := range []string{longZH, "周更", "短篇"} {
+		act(func() { w.a.useShelf(w.shelf(name).key) })()
+	}
+	w.settle()
+	w.click(zh.ShelfButtonCount(w.a.heroShelves(w.a.detail).count))
+	w.settle()
+	shortA, okA := w.tt.AccessByRole(ui.RoleToggleButton, "短篇")
+	shortB, okB := w.tt.AccessByRole(ui.RoleToggleButton, "周更")
+	if !okA || !okB {
+		t.Fatalf("short recent chips not found: okA=%v okB=%v", okA, okB)
+	}
+	if shortA.Bounds.Y != shortB.Bounds.Y {
+		t.Errorf("short chips should stay side-by-side on the same row: 短篇=%+v 周更=%+v", shortA.Bounds, shortB.Bounds)
+	}
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+}

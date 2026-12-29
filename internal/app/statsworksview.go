@@ -73,6 +73,7 @@ func (a *app) statsWorksOpen() bool {
 }
 
 func (a *app) closeStatsWorks() {
+	a.menu = nil
 	if p := a.stats; p != nil {
 		p.works = nil
 	}
