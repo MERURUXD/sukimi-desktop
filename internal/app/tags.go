@@ -455,21 +455,32 @@ func (a *app) tagSheet(d *detail) {
 		onClose: close,
 		body: func() {
 			// Switch skeleton state only with loading. Keep the ScrollView and input mounted after loading so typing cannot disturb focus or scroll offset.
-			ui.DynamicOn(live(func() int {
+			type tagSheetKey struct {
+				ready   bool
+				noUser  bool
+				errText string
+			}
+			ui.DynamicOn(live(func() tagSheetKey {
 				if a.marksReady(marks.Tags) {
-					return 2
+					return tagSheetKey{ready: true}
 				}
-				if l := a.marks.loads[marks.Tags]; l != nil && l.err != nil && !l.busy || a.marks.noUser {
-					return 1
+				if a.marks.noUser {
+					return tagSheetKey{noUser: true}
 				}
-				return 0
-			}), func(state int) {
-				if state != 2 {
-					msg := m.LibraryLoadingTags()
-					if state == 1 {
-						msg = m.LibraryTagsLoadFailed()
+				if l := a.marks.loads[marks.Tags]; l != nil && l.err != nil && !l.busy {
+					return tagSheetKey{errText: l.err(m)}
+				}
+				return tagSheetKey{}
+			}), func(state tagSheetKey) {
+				if !state.ready {
+					switch {
+					case state.noUser:
+						ui.Text(m.LibraryTagsNoUser()).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
+					case state.errText != "":
+						problemLine(m.SettingsTagsLoadFailed(state.errText), act(func() { a.loadMarks(marks.Tags) }))
+					default:
+						ui.Text(m.LibraryLoadingTags()).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
 					}
-					ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(panelMuted()))
 					return
 				}
 				id := d.m.id

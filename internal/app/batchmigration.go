@@ -181,7 +181,7 @@ func (a *app) openBatchMigration(src librarySource) {
 	a.closeBatchMigration()
 	ctx, cancel := context.WithCancel(a.sessionCtx)
 	b := &batchMigration{open: true, fromID: src.id, fromName: src.name, removeOld: true,
-		srcState: loadState{loading: true}, ctx: ctx, cancel: cancel, slots: make(chan struct{}, 1)}
+		ctx: ctx, cancel: cancel, slots: make(chan struct{}, 1)}
 	for _, m := range a.mangas {
 		if m.source == src.id {
 			b.items = append(b.items, &batchItem{from: m, state: batchReady})
@@ -189,7 +189,16 @@ func (a *app) openBatchMigration(src librarySource) {
 	}
 	slices.SortStableFunc(b.items, func(x, y *batchItem) int { return strings.Compare(x.from.title, y.from.title) })
 	a.batchMig = b
-	s := a.conn
+	a.loadBatchTargets(b)
+}
+
+func (a *app) loadBatchTargets(b *batchMigration) {
+	if b == nil || a.batchMig != b || a.conn == nil || b.ctx == nil || b.ctx.Err() != nil || b.srcState.loading {
+		return
+	}
+	b.srcState = loadState{loading: true}
+	b.targets = nil
+	s, ctx := a.conn, b.ctx
 	a.later(func() func() {
 		r, err := s.Sources(ctx)
 		return func() {
@@ -201,6 +210,7 @@ func (a *app) openBatchMigration(src librarySource) {
 				return
 			}
 			b.srcState = loadState{loaded: true}
+			b.targets = nil
 			for _, src := range sourcesOf(r) {
 				if src.id != b.fromID {
 					b.targets = append(b.targets, src)

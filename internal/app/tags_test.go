@@ -483,3 +483,83 @@ func TestTagRowsStatesAndInlineEsc(t *testing.T) {
 		t.Fatalf("expected Esc during inline rename to keep Settings open, got section %v", h.a.section)
 	}
 }
+
+func TestTagSheetLoadFailureRetryAndNoUser(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.SetGlobalMeta(tagsKey(1), `{"add":["热血"]}`)
+	h.fake.FailDownload("GlobalMetas", 1000)
+	h.connect()
+	h.until("tags load failed", func() bool {
+		l := h.a.marks.loads[marks.Tags]
+		return len(h.a.mangas) == 3 && l != nil && l.err != nil && !l.busy
+	})
+
+	h.click("虚构作品 1")
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+	h.click(zh.DetailMoreActions())
+	h.click(zh.DetailEditTags())
+	h.until("tag sheet failed state", func() bool {
+		l := h.a.marks.loads[marks.Tags]
+		return h.a.detail != nil && h.a.detail.tags.open && l != nil && l.err != nil && !l.busy
+	})
+	h.settle()
+
+	// 1. Load failure must display concrete error detail and an in-place Retry button.
+	if !h.hasTextLike(zh.SettingsTagsLoadFailed(""), "") {
+		t.Fatalf("expected detailed tag load failure in tagSheet, got %v", h.tt.Texts())
+	}
+	retryBtn, ok := h.tt.AccessByRole(ui.RoleButton, zh.CommonRetry())
+	if !ok {
+		t.Fatalf("expected Retry button in tagSheet on load failure, got %v", h.tt.Texts())
+	}
+
+	// 2. Clicking Retry while still failing refreshes cleanly with updated error detail.
+	act(func() {
+		h.a.marks.loads[marks.Tags].err = func(locales.Messages) string { return "旧错误（测试）" }
+	})()
+	h.tt.Frame()
+	if !h.tt.HasText(zh.SettingsTagsLoadFailed("旧错误（测试）")) {
+		t.Fatalf("expected updated error text in tagSheet, got %v", h.tt.Texts())
+	}
+	beforeReqs := h.fake.Requests("GlobalMetas")
+	retryBtn, ok = h.tt.AccessByRole(ui.RoleButton, zh.CommonRetry())
+	if !ok {
+		t.Fatalf("expected Retry button after error update, got %v", h.tt.Texts())
+	}
+	h.tt.ClickAt(ui.Point{X: retryBtn.Bounds.X + retryBtn.Bounds.W/2, Y: retryBtn.Bounds.Y + retryBtn.Bounds.H/2})
+	h.until("second load failure after retry", func() bool {
+		l := h.a.marks.loads[marks.Tags]
+		return h.fake.Requests("GlobalMetas") > beforeReqs && l != nil && l.err != nil && !l.busy
+	})
+	h.tt.Frame()
+	if h.tt.HasText(zh.SettingsTagsLoadFailed("旧错误（测试）")) || !h.hasTextLike(zh.SettingsTagsLoadFailed(""), "") {
+		t.Fatalf("expected refreshed error detail after failed retry, got %v", h.tt.Texts())
+	}
+
+	// 3. No-user state must show LibraryTagsNoUser instead of a load failure or Retry button.
+	act(func() { h.a.marks.noUser = true })()
+	h.tt.Frame()
+	if !h.tt.HasText(zh.LibraryTagsNoUser()) {
+		t.Fatalf("expected no-user message %q in tagSheet, got %v", zh.LibraryTagsNoUser(), h.tt.Texts())
+	}
+	if h.hasTextLike(zh.SettingsTagsLoadFailed(""), "") {
+		t.Fatalf("unexpected load failure text when noUser=true, got %v", h.tt.Texts())
+	}
+	if _, hasRetry := h.tt.AccessByRole(ui.RoleButton, zh.CommonRetry()); hasRetry {
+		t.Fatalf("unexpected Retry button when noUser=true")
+	}
+
+	// 4. Clearing noUser and allowing GlobalMetas to succeed recovers via Retry.
+	act(func() { h.a.marks.noUser = false })()
+	h.tt.Frame()
+	h.fake.FailDownload("GlobalMetas", 0)
+	retryBtn, ok = h.tt.AccessByRole(ui.RoleButton, zh.CommonRetry())
+	if !ok {
+		t.Fatalf("expected Retry button after clearing noUser, got %v", h.tt.Texts())
+	}
+	h.tt.ClickAt(ui.Point{X: retryBtn.Bounds.X + retryBtn.Bounds.W/2, Y: retryBtn.Bounds.Y + retryBtn.Bounds.H/2})
+	h.until("tags loaded after retry in tagSheet", func() bool {
+		return h.a.marksReady(marks.Tags) && h.tt.HasText(zh.LibraryMyTags()) && h.tt.HasText("热血")
+	})
+}

@@ -163,7 +163,7 @@ func (a *app) batchControls(b *batchMigration) {
 			}), func(targetKey) {
 				switch {
 				case b.srcState.err != nil:
-					problemLine(b.srcState.err(m), nil)
+					problemLine(b.srcState.err(m), act(func() { a.loadBatchTargets(b) }))
 				case !b.srcState.loaded:
 					spinner().Style(style.Margin(8, 0))
 				case len(b.targets) == 0:
