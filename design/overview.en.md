@@ -23,7 +23,8 @@ apply. Update the guidelines and related checks once a design is settled.
   Make controls readable over covers and glass, including when transparency
   is reduced. Ink on glass follows the theme alone and never the backdrop;
   the glass limits its own tone to keep that ink readable. Small glass
-  controls carry a soft lit edge, never a drawn border. Leave room for native window controls. Draw the top-edge fade
+  controls carry a soft lit edge, never a drawn border. Buttons on the opaque
+  Settings cards are filled or plain text, not glass. Leave room for native window controls. Draw the top-edge fade
   and optional blur above page content and below the sidebar, window buttons,
   and floating bars. The sidebar folds to a rail of icons that keep their
   order and spacing, and each group heading shrinks to a short line. Take page
@@ -48,6 +49,11 @@ apply. Update the guidelines and related checks once a design is settled.
   close. Key overlay roots and preserve state underneath them. Motion should
   explain where something came from or went. Reduced motion still commits the
   state and gives essential feedback.
+- **Keep popups usable.** They fit the smallest window (860×480): title and
+  actions stay, the body scrolls. Confirm in place: the item or button changes
+  its wording, its menu stays open, and a repeated click as it appears does not
+  count. Confirm what cannot be undone or touches many items; where an action
+  can reliably be undone, run it and offer Undo.
 - **Filter reader pages only at rest.** Lanczos sampling, sharpening, and
   cached layers stop while a page moves or scales, and return about 80 ms after
   it settles, judged from [where it shows](../internal/app/pagerest.go) rather

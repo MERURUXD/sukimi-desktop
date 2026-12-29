@@ -377,8 +377,11 @@ func (a *app) rewindMoved(input, changed bool) {
 	r.scrolled = false
 	origin, hasOrigin := r.rewindStep(e.Origin)
 	aheadOrigin := hasOrigin && r.ahead(origin, cur)
+	sameChapter := cur.id == e.Origin.Chapter
+	crossSameRow := !sameChapter && hasOrigin && r.sameRow(origin, cur)
+	shortEnd := r.atEnd() && p.total > 0 && p.total <= e.Origin.Page
 	if r.resume.kind == resumeBack {
-		if user && r.returning == nil && (aheadOrigin || (cur.id == e.Origin.Chapter && p.num > e.Origin.Page)) {
+		if user && r.returning == nil && (aheadOrigin || (sameChapter && p.num > e.Origin.Page) || (crossSameRow && (p.num > e.Origin.Page || shortEnd))) {
 			r.resume = resumeNote{}
 			a.endRewind()
 			a.scheduleReadAhead()
@@ -386,13 +389,13 @@ func (a *app) rewindMoved(input, changed bool) {
 		return
 	}
 	if user && r.returning == nil {
-		if aheadOrigin {
+		if aheadOrigin || (crossSameRow && (r.maxVisiblePage() >= e.Origin.Page || shortEnd)) {
 			r.resume = resumeNote{}
 			a.endRewind()
 			a.scheduleReadAhead()
 			return
 		}
-		if cur.id == e.Origin.Chapter && r.maxVisiblePage() >= e.Origin.Page {
+		if sameChapter && r.maxVisiblePage() >= e.Origin.Page {
 			a.landRewind(e.Origin)
 			return
 		}
@@ -402,6 +405,33 @@ func (a *app) rewindMoved(input, changed bool) {
 		e.At = at
 		a.saveRewind()
 	}
+}
+
+// finishRewind ends a look-back when advancing past the final page into the completion view
+// at or past the original chapter (including ambiguous or conflicting rows), and records the chapter's completion.
+func (a *app) finishRewind(last step) {
+	r := a.reader
+	e := r.rewind
+	if e == nil || r.returning != nil {
+		return
+	}
+	reached := last.id == e.Origin.Chapter
+	if !reached {
+		if origin, ok := r.rewindStep(e.Origin); ok {
+			if r.rt != nil {
+				reached = r.rt.reachedRow(origin, last)
+			} else {
+				reached = r.ahead(origin, last)
+			}
+		}
+	}
+	if !reached {
+		return
+	}
+	r.resume = resumeNote{}
+	a.endRewind()
+	r.tracked = spot{num: -1}
+	a.trackProgress(false)
 }
 
 // resumeShown reports whether the note holds the top-centre spot.
@@ -481,6 +511,7 @@ func (a *app) resumeBody(m locales.Messages, iconStyle, contentStyle style.Attr)
 		say(m.ReaderResumeAway(homeAgo(m, a.now.Add(-n.away).Unix(), a.now.Unix()), here.Name, page(here)), true)
 		b := kitButton(m.ReaderResumeLookBack(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, TrailIcon: iconChevron}).
 			Style(contentStyle, style.NoShrink(true))
+		onGlass(b)
 		src := popSource{glyph: func() { ui.Icon(iconHistory).Style(style.Width(16), style.Height(16)) }}
 		a.actionMenu("reader-rewind", b, style.AnchorTopStart, m.ReaderResumeLookBack(), src, func() []menuItem { return a.rewindTargets(m) })
 		barIcon(m.ReaderResumeDismiss(), iconClose, 16, false).Style(contentStyle, style.NoShrink(true)).Tooltip(m.ReaderResumeDismiss()).
@@ -491,7 +522,7 @@ func (a *app) resumeBody(m locales.Messages, iconStyle, contentStyle style.Attr)
 			return
 		}
 		say(m.ReaderRewinding(e.At.Name, e.Origin.Name, page(e.Origin)), true)
-		button(m.ReaderRewindContinue(), btnSecondary, a.continueRewind)
+		onGlass(button(m.ReaderRewindContinue(), btnSecondary, a.continueRewind))
 		button(m.ReaderRewindReturn(), btnPrimary, a.returnFromRewind)
 	case resumeStarted:
 		if e := r.rewind; e != nil {
@@ -519,4 +550,10 @@ func (a *app) rewindButton(m locales.Messages) {
 			Tooltip: m.ReaderRewindBackToPage(o.Name, strconv.Itoa(o.Page+1)),
 		}).Style(style.NoShrink(true)).OnClick(act(a.returnFromRewind))
 	})
+}
+
+// onGlass fills a secondary button more than usual, where the usual fill is lost on the reader's glass.
+func onGlass(b ui.Element) {
+	ink := ui.Untrack(ui.Current().Theme).Text
+	stateFill(b, ink.Alpha(0.12), ink.Alpha(0.18), ink.Alpha(0.22))
 }

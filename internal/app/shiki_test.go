@@ -1268,6 +1268,7 @@ func TestShikiRepositoryKeyChange(t *testing.T) {
 	writes := len(f.requests())
 	press(refresh)
 	h.until("key change reconfirmation", asked)
+	h.settle() // Outlast the repeated-click guard.
 	press(zh.SettingsExtensionKeyTrust())
 	h.until("key replaced", func() bool { return h.tt.HasText(zh.SettingsExtensionStoreFingerprint("SHA256:虚构新指纹")) })
 	want := []string{"POST /api/v1/repos/1/refresh ", `PUT /api/v1/repos/1/key {"publicKey":"ed25519:新","replaces":"ed25519:旧"}`}

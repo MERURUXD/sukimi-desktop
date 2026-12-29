@@ -27,6 +27,12 @@ const (
 	trackSheetPanel // Put the entire right sidebar in a dialog when three columns do not fit.
 )
 
+// trackWindow is the one dialog that the tracking pages of a work share.
+type trackWindow struct {
+	open      bool
+	returning bool // The latest page change went back.
+}
+
 type trackSheet struct {
 	kind      trackSheetKind
 	mangaID   int
@@ -36,9 +42,16 @@ type trackSheet struct {
 	pick      int
 	status    int
 	private   bool
-	open      bool
 	score     scoreRoll
 	progress  progressMotion
+
+	win     *trackWindow
+	from    *trackSheet      // The page this one opened from in the same window; nil on the window's first page.
+	fresh   bool             // Just opened from another page: it takes the focus once.
+	opener  string           // The row that opened the next page, which takes the focus again on return.
+	refocus bool             // Returned to, until opener has the focus again.
+	scroll  *ui.ScrollState  // Kept so that returning shows the page where it was left.
+	synced  trackCommandKind // The sync or refresh started from this page, to show its progress and result by the button. Zero for none.
 }
 
 var trackStatusNames = map[string]func(locales.Messages) string{
@@ -172,10 +185,11 @@ func (a *app) asideFlags(v trackView) asideFlags {
 
 // trackAside rebuilds three sections independently so unrelated updates do not replay the distribution's entrance.
 func (a *app) trackAside(d *detail) {
-	a.trackAsideIn(d, style.Palette.TextMuted)
+	a.trackAsideIn(d, style.Palette.TextMuted, false)
 }
 
-func (a *app) trackAsideIn(d *detail, muted style.Color) {
+// trackAsideIn builds the tracking column, in the detail page or, with onPanel, inside a dialog.
+func (a *app) trackAsideIn(d *detail, muted style.Color, onPanel bool) {
 	if !muted.IsSet() {
 		muted = style.Palette.TextMuted
 	}
@@ -236,7 +250,7 @@ func (a *app) trackAsideIn(d *detail, muted style.Color) {
 				a.bgmDistribution(d, v, muted)
 			})
 		})
-		ui.DynamicOn(live(func() string { return a.asideFootKey(id) }), func(string) { a.asideFoot(d, muted) })
+		ui.DynamicOn(live(func() string { return a.asideFootKey(id) }), func(string) { a.asideFoot(d, muted, onPanel) })
 	})
 }
 
@@ -277,7 +291,7 @@ func (a *app) asideFootKey(id int) string {
 	return fmt.Sprint(a.asideFlags(v), v.trackers, v.records, bgm, subject, mt.running, a.asideMessages(id))
 }
 
-func (a *app) asideFoot(d *detail, muted style.Color) {
+func (a *app) asideFoot(d *detail, muted style.Color, onPanel bool) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	id := d.m.id
@@ -321,10 +335,10 @@ func (a *app) asideFoot(d *detail, muted style.Color) {
 					animIcon(iconLink, 14, iconAnimOpts{Hovered: bindHov.Get, Color: on, Disabled: mt.running})
 					ui.Text(bindText).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true))
 				}).OnClick(act(func() { a.bindBangumiTrack(id, v.bgm.ID) }))
-				chipButton(locales.In(c.Locale()).TrackingWrongTitle(), act(func() { a.setBangumiMatch(id, 0) }))
+				chipButton(locales.In(c.Locale()).TrackingWrongTitle(), onPanel, act(func() { a.setBangumiMatch(id, 0) }))
 			}
 			if f.manual {
-				chipButton(locales.In(c.Locale()).TrackingRestoreAutoMatch(), act(func() { a.clearBangumiMatch(id, d.m.title) }))
+				chipButton(locales.In(c.Locale()).TrackingRestoreAutoMatch(), onPanel, act(func() { a.clearBangumiMatch(id, d.m.title) }))
 			}
 		})
 	}
@@ -730,7 +744,12 @@ func chevronEnd(hovered func() bool, color style.Color) ui.Element {
 	return animIcon(iconChevron, chevronSize, opts).Style(style.Margin(0, -chevronInset, 0, 0))
 }
 
-func chipButton(label string, do func()) {
+// chipButton is a secondary action of the tracking column: glass on the page, a plain fill on a dialog's glass.
+func chipButton(label string, onPanel bool, do func()) {
+	if onPanel {
+		quietButton(label, sizeSM).Key("chip-" + label).OnClick(do)
+		return
+	}
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	b := glassButton(ui.ButtonBase().Key("chip-"+label).Label(label).Style(style.Height(32), style.Padding(0, 14), style.Radius(16), style.Align(style.Center)), t, false).
@@ -740,11 +759,20 @@ func chipButton(label string, do func()) {
 	b.OnClick(do)
 }
 
+// openTrackSheet shows a tracking page. While the work's window is open the page replaces the current one inside it,
+// with a way back; otherwise it opens a window.
 func (a *app) openTrackSheet(kind trackSheetKind, mangaID, trackerID, recordID int) {
-	if prev := a.trackSheet; prev != nil {
+	sh := &trackSheet{kind: kind, mangaID: mangaID, trackerID: trackerID, recordID: recordID}
+	prev := a.trackSheet
+	if prev != nil {
 		a.cancelTrackSheetSearch(prev)
 	}
-	sh := &trackSheet{kind: kind, mangaID: mangaID, trackerID: trackerID, recordID: recordID, open: true}
+	if prev != nil && prev.mangaID == mangaID && prev.win.open {
+		sh.win, sh.from, sh.fresh = prev.win, prev, true
+		sh.win.returning = false
+	} else {
+		sh.win = &trackWindow{open: true}
+	}
 	if kind == trackSheetEdit {
 		v := a.trackView(mangaID)
 		if tk, ok := v.tracker(trackerID); ok {
@@ -766,6 +794,26 @@ func (a *app) bgmSheetReady(d *detail) bool {
 	}
 	b := a.bangumiData().mangas[d.m.id]
 	return d.bgmSheet != "" && b != nil && !b.loading && (b.loaded || b.message != nil)
+}
+
+// backTrackSheet returns to the page the current one opened from. A search left behind stops.
+func (a *app) backTrackSheet() {
+	sh := a.trackSheet
+	if sh == nil || sh.from == nil {
+		return
+	}
+	a.cancelTrackSheetSearch(sh)
+	sh.win.returning, sh.from.refocus = true, true
+	a.trackSheet = sh.from
+}
+
+// leaveTrackSheet ends a page whose content is gone: back to the page before it, or out of the window.
+func (a *app) leaveTrackSheet(sh *trackSheet) {
+	if sh.from != nil && a.trackSheet == sh {
+		a.backTrackSheet()
+		return
+	}
+	sh.win.open = false
 }
 
 // openBgmSheet falls back to manual matching when an entry is unavailable (missing, rejected, or not reachable).

@@ -135,7 +135,7 @@ func (a *app) settingTextLive(key, label, hint string, value func() string, o te
 				return !off() && d.text != d.base
 			})
 			ui.Show(dirty, func() {
-				softButton(m.SettingsActionUndo()).OnClick(act(func() {
+				settingsTextButton(m.SettingsActionUndo()).OnClick(act(func() {
 					d.text = d.base
 					d.clearErr()
 				}))

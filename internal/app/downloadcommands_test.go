@@ -111,12 +111,24 @@ func TestDownloadClearOnlyQueuedAndDeleteFinished(t *testing.T) {
 	h.until("completed chapters", func() bool { return h.a.downloads.counts()[backend.DownloadFinished] == 1 })
 	h.click(zh.DownloadsMore())
 	h.click(zh.DownloadsClearQueued(3))
+	if len(h.fake.DownloadQueue()) != 6 {
+		t.Fatal("Clearing the queue did not ask first")
+	}
+	h.tt.Advance(repeatClickTime)
+	h.click(zh.DownloadsMore())
+	h.click(zh.DownloadsConfirmRemove(3))
 	waitDownload(h, zh.DownloadsCommandRemoveSuccess())
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1001, 1002, 3002}) {
 		t.Fatal("Clearing the queue removed an active, failed, or finished download")
 	}
 	h.click(zh.DownloadsMore())
 	h.click(zh.DownloadsDeleteFinished())
+	if len(h.fake.DownloadQueue()) != 3 {
+		t.Fatal("Deleting finished downloads did not ask first")
+	}
+	h.tt.Advance(repeatClickTime)
+	h.click(zh.DownloadsMore())
+	h.click(zh.DownloadsConfirmDelete(1))
 	waitDownload(h, zh.DownloadsCommandDeleteSuccess())
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1001, 1002}) {
 		t.Fatal("Deleting finished downloads also removed items in other states")
@@ -410,4 +422,29 @@ func TestDownloadToastRetryShowsProgressAtOnce(t *testing.T) {
 	}
 	release()
 	waitDownload(h, zh.DownloadsCommandRetrySuccess())
+}
+
+// The group menu deletes a whole title's files; it asks first too, and a queue that grew since
+// asking is asked about again.
+func TestDownloadBulkItemAsksAgainWhenTheSetGrows(t *testing.T) {
+	h := downloadHarness(t)
+	h.a.downloadBulkItem("delete", "confirm", downloadCommand{kind: downloadDelete, ids: []int{1, 2}}).do()
+	for _, c := range []struct {
+		cmd  downloadCommand
+		want bool
+	}{
+		{downloadCommand{kind: downloadDelete, ids: []int{1, 2}}, true},
+		{downloadCommand{kind: downloadDelete, ids: []int{2}}, true},
+		{downloadCommand{kind: downloadDelete, ids: []int{1, 2, 3}}, false},
+		{downloadCommand{kind: downloadRemove, ids: []int{1, 2}}, false},
+	} {
+		if got := h.a.downloadArmed(c.cmd); got != c.want {
+			t.Errorf("armed for %v = %v, want %v", c.cmd, got, c.want)
+		}
+	}
+	h.tt.Advance(removeArm)
+	tick()
+	if h.a.downloadArmed(downloadCommand{kind: downloadDelete, ids: []int{1, 2}}) {
+		t.Error("the confirmation did not expire")
+	}
 }

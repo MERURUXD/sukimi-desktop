@@ -32,6 +32,7 @@ type bookmarkSpread struct {
 	checked bool       // The pages at hand were compared once.
 	bmp     *ui.Bitmap // The joined thumbnail; nil if the page stands alone, as far as known.
 	bytes   int
+	px      int // Target pixel width decoded or attempted for bmp.
 	seenSeq uint64
 	left    bool // The bookmarked page is the left half.
 	seq     uint64
@@ -78,7 +79,7 @@ func (g *bookmarkGallery) deleteSpread(key bookmarkmedia.Key) {
 		if g.spreadBytes < 0 {
 			g.spreadBytes = 0
 		}
-		sp.bmp, sp.bytes = nil, 0
+		sp.bmp, sp.bytes, sp.px = nil, 0, 0
 	}
 	delete(g.spreads, key)
 }
@@ -211,7 +212,8 @@ func (a *app) bookmarkSpreadOf(it BookmarkGalleryItem) *bookmarkSpread {
 		return nil
 	}
 	sp := g.spreads[it.Key]
-	if sp == nil || sp.rtl != rtl {
+	wantW := 2 * a.bmThumbMaxW()
+	if sp == nil || sp.rtl != rtl || (sp.bmp != nil && sp.cancel == nil && sp.px > 0 && wantW > sp.px) {
 		a.findBookmarkSpread(it, rtl, false, nil)
 		sp = g.spreads[it.Key]
 	}
@@ -325,6 +327,7 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 		if ctx.Err() != nil {
 			return nil
 		}
+		canceled := ctx.Err() != nil
 		return func() {
 			if gen != a.gen || g != a.bookmarkGallery || g.spreads[key] != sp || sp.seq != seq {
 				return
@@ -333,11 +336,16 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 			g.touchSpread(sp)
 			if thumb != nil {
 				g.setSpreadBitmap(sp, thumb, thumbBytes)
+				if maxW > sp.px {
+					sp.px = maxW
+				}
 				sp.left = found.left
 				a.pairBookmark(key, true)
-			} else {
+			} else if sp.bmp == nil {
 				g.setSpreadBitmap(sp, nil, 0)
 				a.pairBookmark(key, false)
+			} else if !canceled && maxW > sp.px {
+				sp.px = maxW
 			}
 			a.trimBookmarkSpreads()
 			if done != nil {

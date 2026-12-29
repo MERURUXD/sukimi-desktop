@@ -26,15 +26,19 @@ const (
 
 // bookmarkPage is what the History page keeps for its page bookmarks.
 type bookmarkPage struct {
-	on      bool
-	seg     int // 0 by time, 1 by work.
-	lines   []feedLine
-	place   feedPlace
-	built   bookmarkBuild
-	zoom    *bookmarkZoom
-	away    string        // The page whose picture is enlarged, and so missing from its place.
-	pick    *bookmarkPick // While several are being picked.
-	closeUp time.Time     // Until then pages glide to the places of those removed.
+	on           bool
+	seg          int // 0 by time, 1 by work.
+	lines        []feedLine
+	place        feedPlace
+	built        bookmarkBuild
+	zoom         *bookmarkZoom
+	away         string        // The page whose picture is enlarged, and so missing from its place.
+	pick         *bookmarkPick // While several are being picked.
+	pickBtn      ui.Element
+	arrangeBtn   ui.Element
+	tabBtn       ui.Element
+	focusPickBtn bool
+	closeUp      time.Time // Until then pages glide to the places of those removed.
 
 	view     latestView // Releases decoded spreads when leaving the history view.
 	zoomView latestView // Clears zoom and away.
@@ -302,6 +306,7 @@ func (a *app) showBookmarks(h *history, on bool) {
 		if p := h.marks.pick; p != nil && !p.busy() {
 			h.marks.pick = nil
 		}
+		h.marks.focusPickBtn = false
 		a.releaseBookmarkSpreadsIfClosed()
 	}
 	h.bar.scrollTop(&h.list)
@@ -361,6 +366,9 @@ func (a *app) historyTitles(h *history) {
 	parts.Group.Children(func() {
 		for i, name := range []string{m.NavHistory(), m.HistoryTabBookmarks()} {
 			seg := parts.Segment().Label(name)
+			if i == 1 {
+				seg.Ref(&h.marks.tabBtn)
+			}
 			hov := ui.NewSignal(false)
 			seg.OnHover(hov.Set)
 			seg.Style(
@@ -423,6 +431,7 @@ func (a *app) bookmarkArrange(h *history) {
 	b := ui.ButtonBase().Key("bookmark-arrange").Label(m.GalleryArrange()).Tooltip(m.GalleryArrange()).Style(
 		style.Height(ctrlH), style.NoShrink(true), style.Padding(0, 10, 0, 14), style.Gap(6), style.Radius(ctrlR), style.Align(style.Center),
 	)
+	b.Ref(&h.marks.arrangeBtn)
 	b.OnHover(func(in bool) { hov = in; hovSig.Set(in) })
 	face := func(animated bool) {
 		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
@@ -544,7 +553,7 @@ func (a *app) bookmarkGroupHead(h *history, ln feedLine, cells glides[string], d
 					box.Children(func() { a.coverArtLive(box, hd.cover, func() bool { return false }, "") })
 				}
 				sectionHead(hd.label, hd.count, nil).Style(style.MinWidth(0))
-				a.bookmarkGroupPick(h, hd.key)
+				a.bookmarkGroupPick(h, hd.key, hd.label)
 			})
 		})
 	})
@@ -778,7 +787,9 @@ func (a *app) bookmarkMenu(m locales.Messages, it BookmarkGalleryItem) []menuIte
 		detailItem(m.UpdatesViewDetails(), func() { a.openDetailFrom(a.bookmarkManga(it), sectionHistory) }),
 		{separator: true},
 		{label: m.GalleryExportPage(), icon: iconPush, do: func() { a.exportBookmark(it) }},
-		{label: m.GalleryRemovePage(it.Page + 1), icon: iconBookmarkOutline, danger: true, do: func() { a.removeBookmark(it) }},
+		// The page's saved picture goes with the bookmark and cannot be brought back.
+		a.confirmItem(menuItem{label: m.GalleryRemovePage(it.Page + 1), icon: iconBookmarkOutline, danger: true, do: func() { a.removeBookmark(it) }},
+			m.GalleryRemoveConfirm(1), m.GalleryRemoveWithPicture()),
 	}
 }
 
@@ -791,7 +802,7 @@ func (a *app) removeBookmark(it BookmarkGalleryItem) {
 		case len(res.Busy) > 0:
 			a.fail(m.DetailBookmarkSyncing())
 		default:
-			a.say(m.GalleryRemoved(it.Page + 1))
+			a.done(m.GalleryRemoved(it.Page + 1))
 		}
 	})
 }

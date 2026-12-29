@@ -24,26 +24,43 @@ func (a *app) readerTitle() string {
 	return r.d.title
 }
 
+const (
+	readerTabControls   = 2
+	readerScopeHintMinH = 480 // Below this panel height the scope's explanation is left out.
+)
+
+// readerScopeBar sits under the tabs and is secondary to them. Controls has no scope, so it is left out there.
 func (a *app) readerScopeBar() {
 	if !a.canPerWork() {
 		return
 	}
 	c := ui.Current()
-	m := locales.In(c.Locale())
-	ui.DynamicOn(live(func() int { return len(a.overrideNames()) }), func(n int) {
-		work := m.ReaderScopeWork()
-		if n > 0 {
-			work = m.ReaderScopeWorkCount(n)
-		}
-		capsuleTabsWith(&a.readerScope, capsuleTabsOpts{Size: sizeSM, Fill: true, TrailingCount: true}, work, m.ReaderScopeGlobal()).
-			Label(m.ReaderScope())
+	r, m := a.reader, locales.In(c.Locale())
+	ui.Show(live(func() bool { return a.readerTab != readerTabControls }), func() {
+		ui.Column().Style(style.Gap(4)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(m.ReaderScopeApply()).Style(style.FontSize(fontSmall), style.Grow(1), style.MinWidth(0),
+					style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
+				ui.DynamicOn(live(func() int { return len(a.overrideNames()) }), func(n int) {
+					work := m.ReaderScopeWork()
+					if n > 0 {
+						work = m.ReaderScopeWorkCount(n)
+					}
+					capsuleTabsWith(&a.readerScope, capsuleTabsOpts{Size: sizeSM, TrailingCount: true}, work, m.ReaderScopeGlobal()).
+						Label(m.ReaderScope()).Style(style.NoShrink(true))
+				})
+			})
+			// Short windows give the line to the settings.
+			ui.Show(live(func() bool { return r.viewH-dockFloor-8-edge >= readerScopeHintMinH }), func() {
+				ui.DynamicOn(live(func() string {
+					if a.readerScope == scopeWork {
+						return m.ReaderScopeWorkHint(a.readerTitle())
+					}
+					return m.ReaderScopeGlobalHint()
+				}), panelHint)
+			})
+		})
 	})
-	ui.DynamicOn(live(func() string {
-		if a.readerScope == scopeWork {
-			return m.ReaderScopeWorkHint(a.readerTitle())
-		}
-		return m.ReaderScopeGlobalHint()
-	}), panelHint)
 }
 
 func (a *app) prefSwitch(name, label string, on func() bool, set func(bool)) func() ui.Element {
@@ -191,22 +208,25 @@ func (a *app) readerScopeFoot() func() ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	type foot struct {
-		work, confirm bool
-		n             int
-		done          string
+		work, confirm, controls bool
+		n                       int
+		done                    string
 	}
 	var lastBtn ui.Element
 	ui.DynamicOn(live(func() foot {
-		return foot{a.readerScope == scopeWork, a.prefsConfirm, len(a.overrideNames()), a.prefsDone}
+		return foot{a.readerScope == scopeWork, a.prefsConfirm, a.readerTab == readerTabControls, len(a.overrideNames()), a.prefsDone}
 	}), func(f foot) {
 		lastBtn = ui.Element{}
+		if f.controls {
+			return
+		}
 		ui.Column().Style(style.Gap(6), style.Padding(4, 0, 0)).Children(func() {
 			switch {
 			case f.work && f.confirm && f.n > 0:
 				panelHint(m.ReaderApplyGlobalConfirm(a.overrideList(m), f.n))
 				ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-					softButton(m.ReaderCancel()).Key("apply-cancel").OnClick(act(func() { a.prefsConfirm = false }))
-					lastBtn = kitButton(m.ReaderApplyGlobal(), kitButtonOpts{Variant: btnPrimary, Size: sizeSM}).Key("apply-confirm").OnClick(act(a.applyPrefsGlobally))
+					kitButton(m.ReaderCancel(), kitButtonOpts{Variant: btnGhost, Size: sizeSM}).Key("apply-cancel").OnClick(act(func() { a.prefsConfirm = false }))
+					lastBtn = onConfirmClick(kitButton(m.ReaderApplyGlobal(), kitButtonOpts{Variant: btnPrimary, Size: sizeSM}).Key("apply-confirm"), act(a.applyPrefsGlobally))
 				})
 			case f.work:
 				text := m.ReaderWorkFollowsGlobal()
@@ -219,8 +239,12 @@ func (a *app) readerScopeFoot() func() ui.Element {
 				panelHint(text)
 				if f.n > 0 {
 					ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-						softButton(m.ReaderRestoreAll()).Key("restore-all").OnClick(act(a.restoreAllPrefs))
-						lastBtn = softButton(m.ReaderApplyGlobal()).Key("apply-global").OnClick(act(func() { a.prefsConfirm = true }))
+						kitButton(m.ReaderRestoreAll(), kitButtonOpts{Variant: btnGhost, Size: sizeSM}).Key("restore-all").OnClick(act(a.restoreAllPrefs))
+						lastBtn = kitButton(m.ReaderApplyGlobal(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).Key("apply-global").OnClick(act(func() { a.prefsConfirm = true }))
+					})
+				} else if f.done == prefsRestored && a.canUndoRestore() {
+					ui.Row().Style(style.Justify(style.End)).Children(func() {
+						lastBtn = onConfirmClick(kitButton(m.SettingsUndo(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).Key("restore-undo"), act(a.undoRestorePrefs))
 					})
 				}
 			default:

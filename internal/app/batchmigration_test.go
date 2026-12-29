@@ -895,3 +895,33 @@ func TestBatchMigrationSheetAdaptiveHeight(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchMigrationSaysToPickATargetAndScrollsControlsWhenShort(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.tt.Resize(1100, 720)
+	b := openBatchOf(t, h, 6)
+	h.until("sources to move to", func() bool { return len(b.targets) > 0 && h.tt.HasText(zh.MigrationBatchTargetHint()) })
+	top := func() float32 {
+		t.Helper()
+		n, ok := h.tt.AccessNamed(zh.MigrationBatchRemoveOld())
+		if !ok {
+			t.Fatalf("no switch: %q", h.tt.Texts())
+		}
+		return n.Bounds.Y
+	}
+	scrolled := func(height float32) float32 {
+		before := top()
+		h.tt.Scroll(ui.Point{X: 430, Y: height - 150}, 0, 80)
+		h.settle()
+		return before - top()
+	}
+	h.settle()
+	if d := scrolled(720); d != 0 {
+		t.Errorf("a tall window scrolled the controls by %v", d)
+	}
+	h.tt.Resize(860, 480)
+	h.settle()
+	if d := scrolled(480); d <= 0 {
+		t.Error("a short window kept the controls above the list")
+	}
+}

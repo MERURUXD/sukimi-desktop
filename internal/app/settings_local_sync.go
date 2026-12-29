@@ -299,7 +299,7 @@ func (a *app) localSyncConnected(s *localSyncView, r *autoSync, phase localSyncP
 	})
 	busy := live(func() bool { return r.running || s.autoWrite })
 	settingRow(m.SettingsSyncServerAddress(), s.connection.URL, func() {
-		softButton(m.SettingsSyncYomiForget()).Disabled(busy).Style(style.Disabled(style.Opacity(0.45))).
+		settingsTextButtonEnd(m.SettingsSyncYomiForget()).Disabled(busy).
 			OnClick(act(func() { a.storeLocalSync(s, true) }))
 	})
 	settingRowLive(m.SettingsSyncNow(), live(func() string {
@@ -329,14 +329,21 @@ func (a *app) localSyncConnected(s *localSyncView, r *autoSync, phase localSyncP
 			ui.Show(live(func() bool { return r.running }), func() {
 				spinner().Style(style.Width(14), style.Height(14), style.Opacity(0.7))
 			})
-			softButtonLive(live(func() string {
-				if s.cancel != nil {
+			// One button for both, so the keyboard focus stays as a sync starts and ends. Only Cancel is filled.
+			canceling := live(func() bool { return s.cancel != nil })
+			settingsTextButtonLive(live(func() string {
+				if canceling() {
 					return m.CommonCancel()
 				}
-				return m.SettingsSyncNow()
-			})).Key("local-sync-now").
+				return m.SettingsTabSync()
+			}), canceling).Key("local-sync-now").
+				Label(live(func() string {
+					if canceling() {
+						return m.CommonCancel()
+					}
+					return m.SettingsSyncNow()
+				})).
 				Disabled(live(func() bool { return s.cancel == nil && (r.running || s.autoWrite || s.phase == syncConsent) })).
-				Style(style.Disabled(style.Opacity(0.45))).
 				OnClick(act(func() {
 					if s.cancel != nil {
 						s.cancel()
@@ -359,7 +366,7 @@ func (a *app) localSyncConnected(s *localSyncView, r *autoSync, phase localSyncP
 		})
 	}, func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-			softButton(m.CommonCancel()).OnClick(act(func() { s.phase = syncReady }))
+			settingsQuietButton(m.CommonCancel()).OnClick(act(func() { s.phase = syncReady }))
 			settingsSolidButton("local-sync-confirm", m.SettingsSyncYomiConfirm(), false, func() { a.runLocalSync(s, true) })
 		})
 	})

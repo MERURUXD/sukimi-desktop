@@ -1229,3 +1229,48 @@ func TestSyncReaderPrefsBatchChanges(t *testing.T) {
 		}
 	})
 }
+
+// "Reset all" drops every override at once, so the footer offers it back.
+func TestReaderResetAllCanBeUndone(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.click(zh.ReaderSettings())
+	h.until("settings open", func() bool { return h.a.reader.setMotion.phase == popOpen })
+	h.click(zh.ReaderDoublePage())
+	h.until("one override", func() bool { return h.tt.HasText(zh.ReaderWorkOverrides(1)) })
+	want := h.a.reader.double()
+	h.click(zh.ReaderRestoreAll())
+	h.until("overrides dropped", func() bool { return len(h.a.overrideNames()) == 0 && h.tt.HasText(zh.SettingsUndo()) })
+	h.tt.Advance(time.Second)
+	h.click(zh.SettingsUndo())
+	h.until("override back", func() bool { return h.tt.HasText(zh.ReaderWorkOverrides(1)) })
+	if h.a.reader.double() != want {
+		t.Fatalf("Undo left two-page at %v, want %v", h.a.reader.double(), want)
+	}
+	// A later edit retires the offer.
+	h.click(zh.ReaderRestoreAll())
+	h.until("overrides dropped again", func() bool { return h.tt.HasText(zh.SettingsUndo()) })
+	h.click(zh.ReaderDoublePage())
+	h.until("undo retired", func() bool { return !h.tt.HasText(zh.SettingsUndo()) })
+}
+
+// Failures from the panel's own actions must not cover the panel.
+func TestReaderToastStaysBesideSettingsPanel(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.tt.Resize(860, 480)
+	h.settle()
+	h.click(zh.ReaderSettings())
+	h.until("settings open", func() bool { return h.a.reader.setMotion.phase == popOpen })
+	act(func() { h.a.fail(zh.LibraryLoadingChapters()) })()
+	h.until("toast", func() bool { return h.tt.HasText(zh.LibraryLoadingChapters()) })
+	for range 10 {
+		h.tt.Advance(100 * time.Millisecond)
+	}
+	toast, ok := h.tt.Find(zh.LibraryLoadingChapters())
+	panel, ok2 := h.tt.Find(zh.ReaderSettingsTabs())
+	if !ok || !ok2 {
+		t.Fatalf("Missing toast or panel: %q", h.tt.Texts())
+	}
+	if toast.X+toast.W > panel.X {
+		t.Fatalf("The toast %+v reaches into the panel at x=%v", toast, panel.X)
+	}
+}

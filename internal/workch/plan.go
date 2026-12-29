@@ -291,7 +291,7 @@ func sameRow(from, to Step) bool {
 	return to.Via == Preferred || to.Via == Continue && from.Via == Preferred
 }
 
-// PlanPrev replays the recorded step before at, or extends the path backward within the first step's source.
+// PlanPrev replays the recorded step before at, or extends the path backward within the first step's stable source.
 func PlanPrev(u Unified, p Path, at Ref) (Step, bool) {
 	p = p.current(u)
 	switch k := p.index(at); {
@@ -302,11 +302,15 @@ func PlanPrev(u Unified, p Path, at Ref) (Step, bool) {
 	}
 	first := p.steps[0]
 	s, i := locate(u, first.mark)
+	want := first.stable
+	if want == 0 {
+		want = first.Ref.Manga
+	}
 	// Take the same version as PlanNext would, so that going back does not change the translation.
 	// Skip steps already on the path: a switch within a conflict group may have already recorded one.
 	for j := i - 1; s != nil && j >= 0; j-- {
 		for _, r := range s.Entries[j].Versions {
-			if r.Manga == first.Ref.Manga && p.index(r) < 0 {
+			if r.Manga == want && p.index(r) < 0 {
 				return Step{Ref: r, Via: Continue, back: true}, true
 			}
 		}

@@ -14,9 +14,6 @@ func TestSettingsConfirmVariant(t *testing.T) {
 	if got := settingsConfirmVariant(settingsConfirmOpts{}); got != btnDanger {
 		t.Fatalf("default variant: got %v, want btnDanger", got)
 	}
-	if got := settingsConfirmVariant(settingsConfirmOpts{ConfirmVariant: btnGlass, ConfirmVariantSet: true}); got != btnGlass {
-		t.Fatalf("explicit btnGlass: got %v, want btnGlass", got)
-	}
 	if got := settingsConfirmVariant(settingsConfirmOpts{ConfirmVariant: btnPrimary}); got != btnPrimary {
 		t.Fatalf("btnPrimary: got %v, want btnPrimary", got)
 	}
@@ -25,7 +22,7 @@ func TestSettingsConfirmVariant(t *testing.T) {
 	}
 }
 
-func TestReaderMetaClearConfirmKeepsGlassButtonStyle(t *testing.T) {
+func TestReaderMetaClearConfirmLooksDangerous(t *testing.T) {
 	h := layoutSettings(t)
 	h.until("count of two manga", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(2)) })
 	clickRowButton(h, zh.ReaderClear())
@@ -52,7 +49,7 @@ func TestReaderMetaClearConfirmKeepsGlassButtonStyle(t *testing.T) {
 	}
 
 	// Sample an interior background pixel near the left padding of both buttons.
-	// ReaderClearAll must match ReaderCancel's neutral glass fill rather than red btnDanger.
+	// ReaderClearAll deletes, so it must stand out in red next to the neutral ReaderCancel.
 	img := h.tt.Image()
 	sample := func(b ui.Rect) color.NRGBA {
 		x := int(b.X + 6)
@@ -61,8 +58,9 @@ func TestReaderMetaClearConfirmKeepsGlassButtonStyle(t *testing.T) {
 	}
 	cancelCol := sample(cancelBtn.Bounds)
 	confirmCol := sample(confirmBtn.Bounds)
-	if absDiffU8(cancelCol.R, confirmCol.R) > 8 || absDiffU8(cancelCol.G, confirmCol.G) > 8 || absDiffU8(cancelCol.B, confirmCol.B) > 8 {
-		t.Fatalf("expected ReaderClearAll to keep glass style matching ReaderCancel (%+v), got %+v", cancelCol, confirmCol)
+	redness := func(c color.NRGBA) int { return int(c.R) - (int(c.G)+int(c.B))/2 }
+	if redness(cancelCol) > 6 || redness(confirmCol) < 12 {
+		t.Fatalf("cancel fill %+v should be neutral and confirm fill %+v red", cancelCol, confirmCol)
 	}
 
 	// Clicking Cancel dismisses the inline confirmation.

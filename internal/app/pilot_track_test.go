@@ -88,7 +88,7 @@ func TestPilotTrackAsideAndSheets(t *testing.T) {
 
 	act(func() { a.openTrackSheet(trackSheetAll, 1, 0, 0) })()
 	until("all trackers panel", func() bool {
-		return a.trackSheet != nil && a.trackSheet.open &&
+		return a.trackSheet != nil && a.trackSheet.win.open &&
 			a.trackSheet.kind == trackSheetAll &&
 			tt.HasText(m.TrackingTitle()) &&
 			tt.HasText("虚构追踪")
@@ -96,7 +96,7 @@ func TestPilotTrackAsideAndSheets(t *testing.T) {
 
 	act(func() { a.openTrackSheet(trackSheetEdit, 1, 1, 1) })()
 	until("edit record panel", func() bool {
-		return a.trackSheet != nil && a.trackSheet.open &&
+		return a.trackSheet != nil && a.trackSheet.win.open &&
 			a.trackSheet.kind == trackSheetEdit &&
 			tt.HasText(m.TrackingProgress()) &&
 			(tt.HasText("远端标题") || tt.HasText("虚构追踪"))

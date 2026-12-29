@@ -74,20 +74,15 @@ func (a *app) aboutSettings() {
 		if a.cfg != nil && a.cfg.problem != "" {
 			settingsProblem(m.SettingsConfigUnreadable(filepath.Base(a.cfg.problem)), nil)
 		}
-		settingRow(m.SettingsDataDirectory(), "", func() {
-			softButton(m.SettingsActionOpenFolder()).Key("settings-data-directory").OnClick(act(a.openDataDirectory))
-		})
+		settingsFolderLink("settings-data-directory", m.SettingsDataDirectory(), nil, a.openDataDirectory)
 		// Embedded Shiki's library, extensions, and downloads use a separate location (%LOCALAPPDATA%), which a full-machine backup or move should include.
 		settingsShow(live(func() bool { return a.dial.LocalDir() != "" && a.cfg != nil && a.cfg.Server == connect.LocalAddr }), func() {
-			settingRow(m.SettingsLocalShikiData(), m.SettingsLocalShikiDataHint(), func() {
-				softButton(m.SettingsActionOpenFolder()).Key("settings-local-shiki-directory").OnClick(act(a.openLocalShikiDirectory))
-			})
+			settingsFolderLink("settings-local-shiki-directory", m.SettingsLocalShikiData(), m.SettingsLocalShikiDataHint, a.openLocalShikiDirectory)
 		})
 	})
 	settingsSection("", "", func() {
-		settingsLink("settings-licenses-open", m.SettingsAboutLicensesTitle(), "", "", func() { a.licensesOpen = true })
+		settingsLink("settings-licenses-open", m.SettingsAboutLicensesTitle(), "", "", func() { a.openSettingsPage(pageLicenses) })
 	})
-	a.licensesSheet()
 }
 
 func (a *app) openLocalShikiDirectory() {
@@ -111,25 +106,13 @@ var licenseParagraphs = sync.OnceValue(func() []string {
 	return out
 })
 
-func (a *app) licensesSheet() {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
-	m := locales.In(c.Locale())
-	openDialog(&a.licensesOpen, func(backdrop, panel ui.Element) {
-		sheetEnter(backdrop, panel, sheetDim(t))
-		panelGlass(panel.Style(style.Width(620), style.MaxHeight(560), style.Padding(20, 20, 24, 24), style.Gap(8), style.Radius(sheetR))).
-			Label(m.SettingsAboutLicensesTitle())
-		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
-			ui.Text(m.SettingsAboutLicensesTitle()).Style(style.FontSize(fontTitle), style.FontWeight(700), style.Grow(1))
-			glassIconButton("settings-licenses-close", m.SettingsAboutLicensesCloseAria(), iconClose, 30, 12).
-				OnClick(act(func() { a.licensesOpen = false }))
-		})
-		ui.ScrollView().Style(style.Grow(1), style.Shrink(1), barLane(6, 20)).Children(func() {
-			ui.Column().Style(style.Gap(12)).Children(func() {
-				for _, p := range licenseParagraphs() {
-					ui.Text(p).Style(style.FontSize(fontSmall), style.LineHeight(18.0/fontSmall))
-				}
-			})
+// licensesPage lists the third-party licences in full.
+func (a *app) licensesPage() {
+	settingsSection("", "", func() {
+		ui.Column().Style(style.Gap(12), style.Padding(16, settingsRowPadX)).Children(func() {
+			for _, p := range licenseParagraphs() {
+				ui.Text(p).Style(style.FontSize(fontSmall), style.LineHeight(18.0/fontSmall))
+			}
 		})
 	})
 }
@@ -170,13 +153,11 @@ func (a *app) stableUpdateRow(m locales.Messages) {
 				ui.Show(live(func() bool { return a.updatePage() != "" }), func() {
 					settingsSolidButton("settings-client-download", m.SettingsActionDownload(), false, func() { c.OpenURL(a.updatePage()) })
 				})
-				checking := live(func() bool { return a.clientUpdate != nil && a.clientUpdate.checking })
-				kitButton("", kitButtonOpts{Variant: btnGlass, Size: sizeSM, Text: func() string {
-					if checking() {
-						return m.SettingsAboutUpdateChecking()
-					}
-					return m.SettingsActionCheckUpdate()
-				}}).Key("settings-client-check").Disabled(checking).OnClick(act(a.checkForUpdate))
+				// The hint reports the running check, so the label and its width stay put.
+				ui.Show(live(func() bool { return a.updatePage() == "" }), func() {
+					settingsTextButtonEnd(m.SettingsActionCheckUpdate()).Key("settings-client-check").
+						Disabled(live(func() bool { return a.clientUpdate != nil && a.clientUpdate.checking })).OnClick(act(a.checkForUpdate))
+				})
 			})
 		})
 	})
@@ -211,22 +192,20 @@ func (a *app) devUpdateSettings(m locales.Messages) {
 						settingsSolidButton("settings-update-download", m.SettingsActionDownloadUpdate(), false, a.installDevUpdate)
 					})
 					ui.Show(live(func() bool { return phase() == updDownloading }), func() {
-						softButton(m.CommonCancel()).Key("settings-update-cancel").OnClick(act(a.cancelDevUpdate))
+						settingsQuietButton(m.CommonCancel()).Key("settings-update-cancel").OnClick(act(a.cancelDevUpdate))
 					})
 					ui.Show(live(func() bool { return phase() == updReady }), func() {
 						settingsSolidButton("settings-update-restart", m.SettingsActionRestartUpdate(), false, a.restartToUpdate)
 					})
 					ui.Show(live(func() bool { return phase() == updFailed }), func() {
-						softButton(m.CommonRetry()).Key("settings-update-retry").OnClick(act(a.retryDevUpdate))
+						settingsQuietButton(m.CommonRetry()).Key("settings-update-retry").OnClick(act(a.retryDevUpdate))
 					})
-					ui.Show(live(func() bool { p := phase(); return p != updDownloading && p != updReady && p != updFailed }), func() {
-						checking := live(func() bool { return phase() == updChecking })
-						kitButton("", kitButtonOpts{Variant: btnGlass, Size: sizeSM, Text: func() string {
-							if checking() {
-								return m.SettingsAboutUpdateChecking()
-							}
-							return m.SettingsActionCheckUpdate()
-						}}).Key("settings-update-check").Disabled(checking).OnClick(act(func() { a.checkDevUpdate(false) }))
+					ui.Show(live(func() bool {
+						p := phase()
+						return p != updAvailable && p != updDownloading && p != updReady && p != updFailed
+					}), func() {
+						settingsTextButtonEnd(m.SettingsActionCheckUpdate()).Key("settings-update-check").
+							Disabled(live(func() bool { return phase() == updChecking })).OnClick(act(func() { a.checkDevUpdate(false) }))
 					})
 				})
 			})

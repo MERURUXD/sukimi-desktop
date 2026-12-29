@@ -387,3 +387,29 @@ func TestMigrationSheetShowsMarkTogglesWhenNotMigratesAll(t *testing.T) {
 		t.Fatalf("clicking Read Later and Favorite chips did not toggle options: %+v", s.options)
 	}
 }
+
+// A finished migration has nothing left to choose, and only one way to close besides the corner.
+func TestMigrationSheetDoneLeavesOnlyTheResult(t *testing.T) {
+	h := migrationSheetHarness(t)
+	openMigrationPreview(t, h)
+	h.click(zh.MigrationUiStart())
+	h.until("migration completed", func() bool { return h.a.migration.phase == migrationDone && h.tt.HasText(zh.MigrationUiOpenTarget()) })
+	for _, gone := range []string{zh.MigrationUiOriginal(), zh.MigrationUiTransfer(), zh.MigrationUiChooseDifferent(), zh.CommonClose()} {
+		if _, ok := h.tt.AccessNamed(gone); ok {
+			t.Errorf("%q is still in the sheet", gone)
+		}
+	}
+}
+
+func TestMigrationSearchSaysWhenNothingMatches(t *testing.T) {
+	h := migrationSheetHarness(t)
+	h.a.openMigration(h.a.mangaByID(1))
+	h.until("search settled", func() bool { ms := h.a.migrationSearch; return ms != nil && !ms.srcState.loading })
+	act(func() {
+		h.a.migrationSearch.hits = []*searchHit{{src: source{id: "cand-1", name: "虚构候选源"}, state: searchNone}}
+	})()
+	h.tt.Frame()
+	if !h.tt.HasText(zh.MigrationUiNoMatch()) {
+		t.Fatalf("an empty search looks like nothing happened: %q", h.tt.Texts())
+	}
+}

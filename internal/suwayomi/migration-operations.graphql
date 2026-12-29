@@ -26,3 +26,26 @@ mutation MigrationTarget($id: Int!) {
     chapters { ...MigrationChapterFields }
   }
 }
+
+query MigrationPair($from: Int!, $to: Int!) {
+  fromManga: manga(id: $from) { ...MigrationMangaFields }
+  fromChapters: chapters(condition: { mangaId: $from }) {
+    nodes { ...MigrationChapterFields }
+  }
+  toManga: manga(id: $to) { ...MigrationMangaFields }
+  toChapters: chapters(condition: { mangaId: $to }) {
+    nodes { ...MigrationChapterFields }
+  }
+}
+
+query MigrationTrackState($from: Int!, $to: Int!) {
+  trackers { nodes { ...TrackerFields } }
+  from: manga(id: $from) {
+    id
+    trackRecords { nodes { ...TrackRecordFields } }
+  }
+  to: manga(id: $to) {
+    id
+    trackRecords { nodes { ...TrackRecordFields } }
+  }
+}

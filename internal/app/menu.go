@@ -45,6 +45,11 @@ type menuItem struct {
 	sub       []menuItem    // Use the child submenu instead of do when present.
 	shelves   *shelfTargets // Use the shelf menu as the child submenu.
 	do        func()
+	// armed makes this a two-step item: choosing it runs do, and while armed reports true the menu stays open
+	// with the item reading confirm and confirmHint.
+	armed       func() bool
+	confirm     string
+	confirmHint string
 }
 
 func (it menuItem) opens() bool { return it.sub != nil || it.shelves != nil }
@@ -79,6 +84,24 @@ func (a *app) setMenu(m *popMenu) {
 	}
 }
 
+// confirmItem makes it ask to be chosen twice without closing its menu: the first choice turns it into
+// confirm and hint, the second runs it. A second choice that lands like a double click asks again.
+func (a *app) confirmItem(it menuItem, confirm, hint string) menuItem {
+	var asked time.Time
+	do := it.do
+	it.confirm, it.confirmHint = confirm, hint
+	it.armed = func() bool { return !asked.IsZero() }
+	it.do = func() {
+		if asked.IsZero() || a.now.Sub(asked) < repeatClickTime {
+			asked = a.now
+			return
+		}
+		asked = time.Time{}
+		do()
+	}
+	return it
+}
+
 func firstChoosable(items []menuItem) int {
 	return slices.IndexFunc(items, func(it menuItem) bool { return !it.separator })
 }
@@ -110,6 +133,11 @@ func (a *app) anyMenuOpen() bool {
 		}
 	}
 	return false
+}
+
+// anyOverlayMenuOpen reports whether a context menu, dropdown menu, or open popMorph popover is active in this window.
+func (a *app) anyOverlayMenuOpen() bool {
+	return a.anyMenuOpen() || hasOpenPopPane(a.win)
 }
 
 func (a *app) rowMenuOpen(key any) func() bool {
@@ -252,9 +280,14 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 		m.leave++
 	}
 	runItem := act1(func(it menuItem) {
-		a.menu = nil
+		if it.armed == nil {
+			a.menu = nil
+		}
 		if it.do != nil {
 			it.do()
+		}
+		if it.armed != nil && !it.armed() {
+			a.menu = nil
 		}
 	})
 	key := "popmenu"
@@ -340,7 +373,24 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 			if it.checkable {
 				role = ui.RoleMenuItemCheckBox
 			}
-			item := ui.ButtonBase().Key(i).Role(role).Label(it.label).Checked(it.on).Style(
+			text, hint := it.label, it.hint
+			label := func() string { return text }
+			note := func() string { return hint }
+			if it.armed != nil {
+				label = live(func() string {
+					if it.armed() {
+						return it.confirm
+					}
+					return text
+				})
+				note = live(func() string {
+					if it.armed() {
+						return it.confirmHint
+					}
+					return hint
+				})
+			}
+			item := ui.ButtonBase().Key(i).Role(role).Label(label).Checked(it.on).Style(
 				style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
 				style.Radius(menuItemR), style.Align(style.Center), style.Justify(style.Start),
 			)
@@ -416,15 +466,15 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 				if iconed {
 					menuIconLive(hov.Get, it.icon, fg, func() bool { return hi.Get() == i })
 				}
-				label := style.Of(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.MinWidth(0), style.Grow(1))
+				labelStyle := style.Of(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.MinWidth(0), style.Grow(1))
 				if it.danger {
-					ui.Text(it.label).Style(label)
+					ui.Text(label).Style(labelStyle)
 				} else {
-					ui.Text(it.label).Style(label)
+					ui.Text(label).Style(labelStyle)
 				}
-				if it.hint != "" {
-					ui.Text(it.hint).Style(style.FontSize(fontBody), style.TextColor(panelMuted()), style.SingleLine(true), style.NoShrink(true))
-				}
+				ui.Show(func() bool { return note() != "" }, func() {
+					ui.Text(note).Style(style.FontSize(fontBody), style.TextColor(panelMuted()), style.SingleLine(true), style.NoShrink(true))
+				})
 				switch {
 				case it.opens():
 					ui.Icon(iconChevron).Style(style.Width(menuMarkW), style.Height(menuMarkW), style.NoShrink(true), style.TextColor(panelMuted()))
@@ -475,6 +525,10 @@ func menuWidth(items []menuItem) float32 {
 		}
 		if it.on || it.opens() {
 			w += menuRowX + menuMarkW
+		}
+		if it.armed != nil {
+			// The panel keeps its width when the item turns into its confirmation.
+			w = max(w, padding+shapeText(it.confirm, attr, 0).Width+menuRowX+shapeText(it.confirmHint, attr, 0).Width)
 		}
 		width = max(width, w)
 	}

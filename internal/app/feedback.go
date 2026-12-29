@@ -16,13 +16,17 @@ import (
 //
 // Failures stay up longer; hover pauses dismissal. Notices arriving while the window is hidden remain queued,
 // so their display time starts only after the window is shown again, including when returning from the tray.
+// A notice's type picks its icon; one without a type only informs.
 const (
-	toastError = "error"
-	failLife   = 10 * time.Second
-	undoLife   = 8 * time.Second
+	toastError  = "error"
+	toastDone   = "done"   // Something went through.
+	toastArm    = "arm"    // Waits for a second press.
+	toastDelete = "delete" // Waits for a second press that removes something.
+	failLife    = 10 * time.Second
+	undoLife    = 8 * time.Second
 )
 
-// say shows an operation result and dismisses it after a short interval.
+// say shows a notice and dismisses it after a short interval.
 func (a *app) say(text string) { a.sayFor(text, 0) }
 
 // sayFor specifies a notice duration; zero uses the default.
@@ -30,12 +34,20 @@ func (a *app) sayFor(text string, life time.Duration) {
 	a.toast(ui.Toast{ID: text, Title: text, Timeout: life})
 }
 
+// done says that an operation went through.
+func (a *app) done(text string) { a.toast(ui.Toast{ID: text, Title: text, Type: toastDone}) }
+
+// sayArm asks for the second press of an action of the given type, toastArm or toastDelete, for as long as it waits.
+func (a *app) sayArm(text, kind string) {
+	a.toast(ui.Toast{ID: text, Title: text, Type: kind, Timeout: removeArm})
+}
+
 // sayAction adds a button such as Undo to a notice and automatically dismisses it when its time expires.
 func (a *app) sayAction(text, action string, life time.Duration, onAction func()) {
 	if life == 0 {
 		life = undoLife
 	}
-	a.toast(ui.Toast{Title: text, Action: action, OnAction: onAction, Timeout: life})
+	a.toast(ui.Toast{Title: text, Action: action, OnAction: onAction, Timeout: life, Type: toastDone})
 }
 
 // fail reports an operation failure with a dismiss button.
@@ -149,6 +161,16 @@ func playOnce() func() bool {
 	return on.Get
 }
 
+// toastInsetRight keeps notices beside the reader's settings panel rather than over its actions.
+func (a *app) toastInsetRight() float32 {
+	r := a.reader
+	if a.screen != screenReader || r == nil || r.pop != popSettings {
+		return edge
+	}
+	// The panel stands at the dock's right end, and the dock is centered.
+	return (r.viewW-min(dockW, r.viewW-32))/2 + readerPanelW + edge
+}
+
 // toastView renders app-wide notices as glass pills centered in the content area. Build it once at the root.
 func (a *app) toastView() {
 	c := ui.Current()
@@ -187,7 +209,7 @@ func (a *app) toastView() {
 		}))
 		v.PassThrough(true).Style(
 			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0), s.Justify(s.End),
-			s.PaddingRight(edge),
+			s.PaddingRight(live(a.toastInsetRight)),
 			s.PaddingLeft(live(func() float32 {
 				if a.screen == screenMain {
 					return a.sideRoom() + edge
@@ -215,11 +237,18 @@ func (a *app) toastView() {
 			p.Root.Label(joinDot(p.Title, p.Description))
 		}
 		box.Children(func() {
-			icon, ink := iconUpdates, s.Color{}
-			if failed {
-				ink = errText(t)
-			} else if p.ID == downloadToast {
+			icon, ink := iconInfo, s.Color{}
+			switch {
+			case failed:
+				icon, ink = iconCircleAlert, errText(t)
+			case p.ID == downloadToast:
 				icon = iconDownloads
+			case p.Type == toastDone:
+				icon = iconCircleCheck
+			case p.Type == toastArm:
+				icon = iconCircleAlert
+			case p.Type == toastDelete:
+				icon = iconTrash
 			}
 			ui.Box().Style(iconStyle, s.Margin(0, 4, 0, 0), s.NoShrink(true)).IgnoreInput(true).Children(func() {
 				animIcon(icon, toastIconSize, iconAnimOpts{Active: playOnce(), Color: ink})

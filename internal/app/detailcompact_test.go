@@ -174,7 +174,7 @@ func TestDetailStackVisual(t *testing.T) {
 	saveShot(t, h, "stack-860.png")
 	h.click(trackRowLabel())
 	saveShot(t, h, "stack-860-panel.png")
-	h.a.trackSheet.open = false
+	h.a.trackSheet.win.open = false
 	touch()
 	h.until("panel closed", func() bool { return h.a.trackSheet == nil })
 	h.tt.SetLocale("en")

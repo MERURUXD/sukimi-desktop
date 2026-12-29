@@ -111,13 +111,13 @@ func filterChip(label string, state func() chipState, opts chipOpts) ui.Element 
 			}
 			switch st {
 			case chipOn:
-				ui.Icon(iconCheck).Style(style.Width(12), style.Height(12), style.TextColor(ink))
+				ui.Icon(iconCheck).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(ink))
 			case chipExcluded:
-				ui.Icon(iconMinus).Style(style.Width(12), style.Height(12), style.TextColor(ink))
+				ui.Icon(iconMinus).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(ink))
 			}
-			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.TextColor(ink))
+			ui.Text(label).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.TextColor(ink))
 			if opts.Count != "" {
-				ui.Text(opts.Count).Style(style.FontSize(fontSmall), style.FontWeight(500), style.FontFeatures("tnum"), style.SingleLine(true),
+				ui.Text(opts.Count).Style(style.FontSize(fontSmall), style.FontWeight(500), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true),
 					style.TextColor(func() style.Color {
 						if state().selected() {
 							return tk.Canvas.Alpha(0.7)
@@ -126,7 +126,7 @@ func filterChip(label string, state func() chipState, opts chipOpts) ui.Element 
 					}))
 			}
 			if st == chipAscending || st == chipDescending {
-				arrow := ui.Icon(iconArrowDown).Style(style.Width(12), style.Height(12), style.TextColor(ink))
+				arrow := ui.Icon(iconArrowDown).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(ink))
 				if st == chipAscending {
 					arrow.Style(style.Rotate(180))
 				}

@@ -505,7 +505,11 @@ func (a *app) askDeleteOffline(ids []int) {
 	if !a.offlineDeleteConfirmed(ids) {
 		a.offlineDeleteConfirm = slices.Clone(ids)
 		a.offlineDeleteUntil = a.now.Add(removeArm)
-		a.sayFor(a.messages().DetailDeleteLocalCopyConfirmation(), removeArm)
+		a.sayArm(a.messages().DetailDeleteLocalCopyConfirmation(), toastDelete)
+		return
+	}
+	if armedJustNow(a.now, a.offlineDeleteUntil) {
+		a.offlineDeleteUntil = a.now.Add(removeArm)
 		return
 	}
 	a.deleteOffline(ids)
@@ -1202,10 +1206,11 @@ func (a *app) offlineShelf(cols func() int) {
 			}
 			return m.OfflineReconnect()
 		})
-		kitButton("", kitButtonOpts{Variant: btnGlass, Size: sizeMD, Icon: iconServer, Text: label, DisabledFn: busy}).Key("reconnect").OnClick(act(a.submitConnect))
+		kitButton("", kitButtonOpts{Variant: btnPrimary, Size: sizeMD, Icon: iconServer, Text: label, DisabledFn: busy}).Key("reconnect").OnClick(act(a.submitConnect))
 		softButton(m.OfflineChangeServer()).Style(style.Height(36), style.Radius(18)).Disabled(busy).OnClick(act(a.changeServer))
+		ui.Spacer()
 		ui.Show(a.hasLanguagePicker, func() {
-			a.languagePicker(style.AnchorTopStart)
+			a.formLanguagePicker(style.AnchorTopEnd)
 		})
 	})
 	ui.Show(live(func() bool {

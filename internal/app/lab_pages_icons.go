@@ -423,6 +423,10 @@ func labIconLabel(m locales.Messages, name string) string {
 		return m.LabIconNameCircle()
 	case "circle-check":
 		return m.LabIconNameCircleCheck()
+	case "circle-alert":
+		return m.LabIconNameCircleAlert()
+	case "info":
+		return m.LabIconNameInfo()
 	case "clock-check":
 		return m.LabIconNameClockCheck()
 	case "clock-plus":
@@ -443,6 +447,8 @@ func labIconLabel(m locales.Messages, name string) string {
 		return m.LabIconNameFilePlus()
 	case "filter":
 		return m.LabIconNameFilter()
+	case "folder-output":
+		return m.LabIconNameFolderOutput()
 	case "folders":
 		return m.LabIconNameFolders()
 	case "gallery-vertical":
