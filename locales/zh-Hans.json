@@ -1,4 +1,11 @@
 {
+  "@downloadsConfirmAgain": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "@@locale": "zh-Hans",
   "@settingsExtensionStoreFingerprint": {
     "placeholders": {
@@ -1533,6 +1540,9 @@
   "downloadsCommandUnread": "下载未读章节",
   "downloadsCommandUnreadProgress": "正在下载未读章节…",
   "downloadsCommandUnreadSuccess": "下载未读章节完成",
+  "downloadsConfirmAgain": "再次点击「{label}」确认",
+  "downloadsConfirmDelete": "{count, plural, other {确定删除 # 话}}",
+  "downloadsConfirmRemove": "{count, plural, other {确定移出 # 话}}",
   "downloadsDeleteChapter": "删除此话的下载",
   "downloadsDeleteChapters": "删除这 {count, plural, other {# 话}}的下载",
   "downloadsDeleteFinished": "删除已下载的章节",
