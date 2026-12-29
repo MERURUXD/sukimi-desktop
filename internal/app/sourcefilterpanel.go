@@ -201,7 +201,7 @@ func (a *app) sourceFilterPanelWithFocus(p *sourcePage, focusEnd *func(last bool
 					).Children(func() {
 						ui.Text(k.msg).Style(style.FontSize(fontBody), style.TextAlign(style.Center), style.Wrap(true))
 					})
-					softButton(m.CommonRetry()).Style(style.NoShrink(true)).OnClick(act(func() { a.loadSourceFilters(p) }))
+					quietButton(m.CommonRetry(), sizeSM).Style(style.NoShrink(true)).OnClick(act(func() { a.loadSourceFilters(p) }))
 					return
 				}
 				spinner()
@@ -252,7 +252,7 @@ func (a *app) sourceFilterPanelWithFocus(p *sourcePage, focusEnd *func(last bool
 			return style.Opacity(func() float32 { return pickAlpha(v(), 0.4, 1) })
 		}
 		ui.Row().Style(style.Padding(6, menuRowX, menuRowX), style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-			reset = softButton(m.BrowseFilterReset()).Disabled(blank).Key("reset-filters").Style(dim(blank))
+			reset = textButton(m.BrowseFilterReset(), kitButtonOpts{Size: sizeSM}).Disabled(blank).Key("reset-filters").Style(dim(blank))
 			reset.OnClick(act(func() {
 				p.resetSourceFilterDraft()
 				p.filterInputs = nil

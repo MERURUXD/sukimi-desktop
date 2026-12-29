@@ -1529,7 +1529,7 @@ func (a *app) weekPop(p *homePage, d weekPopup, bodyW float32) {
 		style.Width(popW), style.Height(h), style.Padding(popPadT-1, popPadX-1, popPadB-1, popPadX-1),
 		style.Radius(chromeR), style.ZIndex(4),
 	)
-	panelGlass(tray)
+	formGlass(tray)
 	tray.OnPressOutside(act(w.closeTray))
 	ui.Shortcut(0, ui.KeyEscape, act(w.closeTray))
 	tray.Children(func() {

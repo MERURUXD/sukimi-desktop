@@ -1776,6 +1776,7 @@
   "homeReadWorks": "读了 {count, number} 部",
   "homeRemoveFromHome": "从首页移除",
   "homeRemoveModule": "从首页移除「{name}」",
+  "homeLayoutReset": "已恢复默认排列",
   "homeResetLayout": "恢复默认排列",
   "homeResizeModule": "「{name}」改成{width}",
   "homeResizeTooltip": "改成{width}",
@@ -2066,6 +2067,8 @@
   "libraryReadLater": "稍后再看",
   "libraryRemoveConfirmation": "再次点击「确定移出书库」确认，已下载的文件将保留",
   "libraryRemoveWorkConfirmation": "再次点击将移出所选作品的所有来源，保留下载和阅读进度。",
+  "libraryRemoveKeepsDownloads": "保留下载",
+  "libraryRemoveAllSources": "全部来源",
   "libraryRemoveFailed": "无法移出书库：{detail}",
   "libraryRemoveFromLater": "移出稍后再看",
   "libraryRemoveFromLibrary": "移出书库",
@@ -5977,6 +5980,7 @@
   "galleryExport": "导出…",
   "galleryExportPage": "导出图片…",
   "galleryRemove": "取消书签",
+  "galleryRemoveWithPicture": "含本机原图",
   "galleryRemoveNote": "本机保存的原图也会删除",
   "@galleryRemoveConfirm": {
     "placeholders": {

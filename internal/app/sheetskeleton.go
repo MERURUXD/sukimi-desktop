@@ -146,8 +146,11 @@ func openSheetOn(sig *ui.Signal[bool], spec sheetSpec) {
 		if hdr.closeLabel == "" {
 			hdr.closeLabel = m.CommonClose()
 		}
-		if hdr.padX == 0 {
+		switch hdr.padX {
+		case 0:
 			hdr.padX = 8
+		case flushHeader:
+			hdr.padX = 0
 		}
 		sheetHeader(hdr)
 
@@ -166,6 +169,9 @@ func openSheetOn(sig *ui.Signal[bool], spec sheetSpec) {
 		}
 	})
 }
+
+// flushHeader as a header's padX lines the title up with the sheet's own padding.
+const flushHeader = -1
 
 func sheetHeader(spec sheetHeaderSpec) {
 	c := ui.Current()
