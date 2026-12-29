@@ -40895,6 +40895,30 @@ func (msgs Messages) ShelfOptionBlur() string {
 	return Catalog.Format(msgs.locale, "shelfOptionBlur", nil)
 }
 
+// ShelfOptions says "提醒与显示"
+// in the language the app shows.
+func ShelfOptions() string {
+	return Catalog.Say("shelfOptions", nil)
+}
+
+// ShelfOptions says "提醒与显示"
+// in the language of msgs.
+func (msgs Messages) ShelfOptions() string {
+	return Catalog.Format(msgs.locale, "shelfOptions", nil)
+}
+
+// ShelfOptionsNone says "未开启"
+// in the language the app shows.
+func ShelfOptionsNone() string {
+	return Catalog.Say("shelfOptionsNone", nil)
+}
+
+// ShelfOptionsNone says "未开启"
+// in the language of msgs.
+func (msgs Messages) ShelfOptionsNone() string {
+	return Catalog.Format(msgs.locale, "shelfOptionsNone", nil)
+}
+
 // ShelfOptionRemove says "读完后移出"
 // in the language the app shows.
 func ShelfOptionRemove() string {

@@ -105,6 +105,8 @@ func TestInlineConfirmIgnoresRepeatClick(t *testing.T) {
 		w := manageShelves(t)
 		w.click(zh.ShelfEdit("快追平"))
 		w.settle()
+		w.click(zh.ShelfOptions())
+		w.settle()
 		w.click(zh.ShelfOptionPin())
 		w.settle()
 		clickRepeatedly(w.harness, zh.CommonCancel())
