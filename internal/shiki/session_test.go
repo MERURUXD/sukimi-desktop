@@ -621,3 +621,36 @@ func TestNoAuthMeAndCurrentUserStillCache(t *testing.T) {
 		t.Fatalf("/api/v1/me called %d times, want 1 (cached)", n)
 	}
 }
+
+type heldTokenLoad struct {
+	backend.MemoryTokens
+	loading, resume chan struct{}
+}
+
+func (s *heldTokenLoad) Load() (string, error) {
+	token, err := s.MemoryTokens.Load()
+	close(s.loading)
+	<-s.resume
+	return token, err
+}
+
+func TestRestoreSupersededDuringTokenLoad(t *testing.T) {
+	st := newStubAuthServer(t)
+	store := &heldTokenLoad{loading: make(chan struct{}), resume: make(chan struct{})}
+	_ = store.Save("refresh-admin")
+	se := sk.NewSession(st.srv.URL, backend.AuthLogin, store, nil)
+	done := make(chan error, 1)
+	go func() { done <- se.Restore(ctx) }()
+	<-store.loading
+	err := se.Login(ctx, st.reader.Name, "reader-pass")
+	close(store.resume)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, backend.ErrNoToken) {
+		t.Fatalf("restore = %v", err)
+	}
+	if user, err := se.Me(ctx); err != nil || user.ID != st.reader.ID || se.Admin() {
+		t.Fatalf("unexpected current user %v, %v", user.ID, err)
+	}
+}
