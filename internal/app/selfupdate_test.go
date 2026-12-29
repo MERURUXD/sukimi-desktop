@@ -269,7 +269,7 @@ func TestUpdateInstallHoldsTheQuitDeadline(t *testing.T) {
 		t.Fatalf("the quit deadline ended the app during an update install: quit=%d", quit)
 	}
 	h.a.updater().running = false
-	h.a.finishTrackingQuit()
+	h.a.settleQuit()
 	if quit != 1 {
 		t.Fatalf("the install's completion did not resume shutdown: quit=%d", quit)
 	}

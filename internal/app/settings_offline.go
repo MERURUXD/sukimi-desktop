@@ -447,7 +447,7 @@ func (a *app) startOfflineMove(to string) {
 					a.offlineRoot, a.cfg.OfflineDir = from, prev
 					a.refreshStorageIfShown()
 					a.reopenOffline(owner, false)
-					a.finishMigrationQuit()
+					a.settleQuit()
 					return
 				} else if confirm != nil {
 					a.finishCrossVolumeMove(from, prev, to, owner, confirm)
@@ -455,7 +455,7 @@ func (a *app) startOfflineMove(to string) {
 				}
 			}
 			a.reopenOffline(owner, err == nil && a.offlineRoot == to)
-			a.finishMigrationQuit()
+			a.settleQuit()
 		})
 	}()
 }
@@ -488,7 +488,7 @@ func (a *app) returnOfflineRoot(from, prev, to string, owner backend.Account) {
 			}
 			a.refreshStorageIfShown()
 			a.reopenOffline(owner, err != nil)
-			a.finishMigrationQuit()
+			a.settleQuit()
 		})
 	}()
 }
@@ -521,20 +521,20 @@ func (a *app) finishCrossVolumeMove(from, prev, to string, owner backend.Account
 					a.fail(m.SettingsOfflineMoveRollbackSaveFailed())
 				}
 				a.reopenOffline(owner, false)
-				a.finishMigrationQuit()
+				a.settleQuit()
 				return
 			}
 			if err != nil {
 				log.Printf("Could not clear the offline move ownership marker: %v", err)
 				a.refreshStorageIfShown()
 				a.reopenOffline(owner, a.offlineRoot == to)
-				a.finishMigrationQuit()
+				a.settleQuit()
 				return
 			}
 			a.refreshStorageIfShown()
 			a.reopenOffline(owner, a.offlineRoot == to)
 			if removeOld == nil {
-				a.finishMigrationQuit()
+				a.settleQuit()
 				return
 			}
 			a.offlineCleaning = true
@@ -548,7 +548,7 @@ func (a *app) finishCrossVolumeMove(from, prev, to string, owner backend.Account
 						log.Printf("Could not fully remove the old offline directory: %v", err)
 					}
 					a.refreshStorageIfShown()
-					a.finishMigrationQuit()
+					a.settleQuit()
 				})
 			}()
 		})
@@ -578,7 +578,7 @@ func (a *app) discardCopiedOfflineRoot(from, prev, to, ownerToken string, owner 
 				}
 			}
 			a.refreshStorageIfShown()
-			a.finishMigrationQuit()
+			a.settleQuit()
 		})
 	}()
 }

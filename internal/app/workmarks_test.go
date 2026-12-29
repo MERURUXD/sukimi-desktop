@@ -533,6 +533,10 @@ func TestShikiPersonalTagsReconcileFailureRecoversAndAllowsRetry(t *testing.T) {
 	if a.readyToQuit() {
 		t.Fatal("app quit while tag writes were still pending")
 	}
+	drainCallback(t, callbacks) // settleQuit, which only starts the deadline here.
+	if quits != 0 {
+		t.Fatal("app quit while tag writes were still pending")
+	}
 
 	// Fail Edit 1 -> starts WorkMarks reconciliation while paused.
 	close(setGate)
@@ -1079,6 +1083,7 @@ func TestShikiPersonalTagsReconcileEdgeCases(t *testing.T) {
 		if a.readyToQuit() {
 			t.Fatal("app quit while tag writes were pending")
 		}
+		drainCallback(t, callbacks) // settleQuit, which only starts the deadline here.
 
 		close(setGate)
 		drainCallback(t, callbacks)

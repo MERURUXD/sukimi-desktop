@@ -323,7 +323,7 @@ func (a *app) flushPersonalTags(edits []backend.WorkMarkEdit) {
 			} else {
 				a.flushTags()
 			}
-			a.finishTrackingQuit()
+			a.settleQuit()
 		}
 	})
 }
@@ -399,7 +399,7 @@ func (a *app) recheckPersonalTagTargets() {
 	a.marks.rev++
 	a.indexTags()
 	a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), errShelfWorkChanged)))
-	a.finishTrackingQuit()
+	a.settleQuit()
 }
 
 func (a *app) endTagReconcile() {
@@ -408,7 +408,7 @@ func (a *app) endTagReconcile() {
 	}
 	a.tagReconciling = false
 	a.flushTags()
-	a.finishTrackingQuit()
+	a.settleQuit()
 }
 
 func (a *app) popTagWrite() {
@@ -420,7 +420,7 @@ func (a *app) popTagWrite() {
 func (a *app) finishTagWrite() {
 	a.popTagWrite()
 	a.flushTags()
-	a.finishTrackingQuit()
+	a.settleQuit()
 }
 
 func (a *app) editTags(id int, change func(marks.TagEdit) marks.TagEdit) {

@@ -281,9 +281,7 @@ func (a *app) installDevUpdate() {
 			default:
 				u.phase = updReady
 			}
-			if a.quitting == quitFlushing {
-				a.finishTrackingQuit()
-			}
+			a.settleQuit()
 		})
 	}()
 }
