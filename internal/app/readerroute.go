@@ -302,6 +302,8 @@ type rerouted struct {
 func (a *app) reroute(to step, re rerouted) {
 	r := a.reader
 	if to == r.here() {
+		r.pushed = false
+		r.pulled = false
 		r.replaceSeq++
 		return
 	}

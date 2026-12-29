@@ -669,6 +669,8 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 		if how != joinReplace {
 			return
 		}
+		r.pushed = false
+		r.pulled = false
 		r.replaceSeq++
 		if r.replaceReq == nil {
 			r.replaceReq = map[step]uint64{}
@@ -1517,6 +1519,8 @@ func (r *reader) forward(left bool) int {
 func (a *app) goChapter(s step) {
 	r := a.reader
 	if s == r.here() {
+		r.pushed = false
+		r.pulled = false
 		r.replaceSeq++
 		return
 	}
