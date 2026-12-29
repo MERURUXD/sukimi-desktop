@@ -175,6 +175,10 @@ func (a *app) markUnread(d *detail, s lineScope, done func()) {
 		a.sayFor(a.messages().DetailMarkUnreadVersionsConfirmation(len(s.unread)), removeArm)
 		return
 	}
+	if s.extraUnreads && armedJustNow(a.now, d.unreadUntil) {
+		d.unreadUntil = a.now.Add(removeArm)
+		return
+	}
 	d.unreadArm = nil
 	a.markIDs(d, s.unread, false)
 	done()

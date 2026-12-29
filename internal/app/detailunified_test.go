@@ -364,6 +364,7 @@ func TestDetailUnifiedPickScope(t *testing.T) {
 	if !u.read(a, "第5话") || !u.read(b, "第 5 话") {
 		t.Fatal("Changes were applied without confirmation")
 	}
+	u.tt.Advance(repeatClickTime)
 	u.click(zh.DetailConfirmMarkUnread())
 	u.until("both versions marked unread", func() bool { return !d.picking && !d.work.others[b].chapters[4].read && !d.chapters[4].read })
 	if u.read(a, "第5话") || u.read(b, "第 5 话") {

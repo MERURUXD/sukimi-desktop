@@ -444,7 +444,8 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 		note(m.GalleryRemoveNote(), 400)
 		ui.Spacer()
 		button("back", m.SettingsActionBack(), btnGlass, func() { a.bookmarkPickBack(h) }).AutoFocus()
-		button("confirm", m.GalleryRemoveConfirm(k.count), btnDanger, func() { a.removePickedBookmarks(h) })
+		onConfirmClick(kitButton(m.GalleryRemoveConfirm(k.count), kitButtonOpts{Variant: btnDanger, Size: sizeSM}).Key("confirm").Style(style.NoShrink(true)),
+			do(func() { a.removePickedBookmarks(h) }))
 	case pickRemoving:
 		note(m.GalleryRemoving(k.total), 600)
 	case pickRemoved:

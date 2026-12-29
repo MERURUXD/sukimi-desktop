@@ -479,8 +479,8 @@ func (a *app) missingFilesNotice(q *downloads, k missingFilesKey) {
 		ui.Row().Style(style.Gap(8)).Children(func() {
 			if k.ask {
 				softButton(m.CommonCancel()).Disabled(k.busy).OnClick(act(func() { q.forgetAsk = false }))
-				kitButton(m.DownloadsMissingConfirm(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: k.busy}).Key("downloads-missing-confirm").
-					OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadForget}) }))
+				onConfirmClick(kitButton(m.DownloadsMissingConfirm(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: k.busy}).Key("downloads-missing-confirm"),
+					act(func() { a.runDownload(downloadCommand{kind: downloadForget}) }))
 				return
 			}
 			softButton(m.DownloadsMissingRecheck()).Key("downloads-missing-recheck").Disabled(k.busy).

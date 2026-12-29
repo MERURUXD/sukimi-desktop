@@ -206,7 +206,7 @@ func (a *app) readerScopeFoot() func() ui.Element {
 				panelHint(m.ReaderApplyGlobalConfirm(a.overrideList(m), f.n))
 				ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 					softButton(m.ReaderCancel()).Key("apply-cancel").OnClick(act(func() { a.prefsConfirm = false }))
-					lastBtn = kitButton(m.ReaderApplyGlobal(), kitButtonOpts{Variant: btnPrimary, Size: sizeSM}).Key("apply-confirm").OnClick(act(a.applyPrefsGlobally))
+					lastBtn = onConfirmClick(kitButton(m.ReaderApplyGlobal(), kitButtonOpts{Variant: btnPrimary, Size: sizeSM}).Key("apply-confirm"), act(a.applyPrefsGlobally))
 				})
 			case f.work:
 				text := m.ReaderWorkFollowsGlobal()

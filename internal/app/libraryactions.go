@@ -136,6 +136,14 @@ func (a *app) markLibrary(ids []int, read bool) {
 
 const removeArm = 3 * time.Second
 
+// armedJustNow reports whether an arm lasting removeArm and ending at until is younger than
+// repeatClickTime. Here the confirmation is the same control pressed again, so the second click of
+// a double-click would otherwise confirm what was never read. A press that soon arms afresh, so rapid
+// repeats keep waiting.
+func armedJustNow(now, until time.Time) bool {
+	return now.Before(until.Add(repeatClickTime - removeArm))
+}
+
 func (a *app) askRemoveLibrary(ids []int) {
 	if a.libraryWriting || len(ids) == 0 {
 		return
@@ -153,6 +161,10 @@ func (a *app) askRemoveLibrary(ids []int) {
 			message = a.messages().LibraryRemoveWorkConfirmation()
 		}
 		a.sayFor(message, removeArm)
+		return
+	}
+	if armedJustNow(a.now, a.removeUntil) {
+		a.removeUntil = a.now.Add(removeArm)
 		return
 	}
 	a.removeLibrary(ids)

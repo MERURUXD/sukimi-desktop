@@ -508,6 +508,10 @@ func (a *app) askDeleteOffline(ids []int) {
 		a.sayFor(a.messages().DetailDeleteLocalCopyConfirmation(), removeArm)
 		return
 	}
+	if armedJustNow(a.now, a.offlineDeleteUntil) {
+		a.offlineDeleteUntil = a.now.Add(removeArm)
+		return
+	}
 	a.deleteOffline(ids)
 }
 
