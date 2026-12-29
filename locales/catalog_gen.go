@@ -42323,6 +42323,30 @@ func (msgs Messages) GallerySelected(count int) string {
 	return Catalog.Format(msgs.locale, "gallerySelected", map[string]any{"count": count})
 }
 
+// GallerySelectGroupAll says "全选 {group}"
+// in the language the app shows.
+func GallerySelectGroupAll(group string) string {
+	return Catalog.Say("gallerySelectGroupAll", map[string]any{"group": group})
+}
+
+// GallerySelectGroupAll says "全选 {group}"
+// in the language of msgs.
+func (msgs Messages) GallerySelectGroupAll(group string) string {
+	return Catalog.Format(msgs.locale, "gallerySelectGroupAll", map[string]any{"group": group})
+}
+
+// GallerySelectGroupNone says "全不选 {group}"
+// in the language the app shows.
+func GallerySelectGroupNone(group string) string {
+	return Catalog.Say("gallerySelectGroupNone", map[string]any{"group": group})
+}
+
+// GallerySelectGroupNone says "全不选 {group}"
+// in the language of msgs.
+func (msgs Messages) GallerySelectGroupNone(group string) string {
+	return Catalog.Format(msgs.locale, "gallerySelectGroupNone", map[string]any{"group": group})
+}
+
 // GalleryLoadingRest says "正在载入其余书签…"
 // in the language the app shows.
 func GalleryLoadingRest() string {

@@ -4754,6 +4754,22 @@
     }
   },
   "gallerySelected": "{count, plural, one {# page selected} other {# pages selected}}",
+  "@gallerySelectGroupAll": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "gallerySelectGroupAll": "Select all in {group}",
+  "@gallerySelectGroupNone": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "gallerySelectGroupNone": "Clear selection in {group}",
   "galleryLoadingRest": "Loading the rest…",
   "galleryExport": "Export…",
   "galleryExportPage": "Export image…",
