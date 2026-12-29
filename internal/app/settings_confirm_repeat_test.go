@@ -13,7 +13,8 @@ import (
 )
 
 // clickRepeatedly clicks the center of the button named label, then clicks the
-// same point twice more within the multi-click interval.
+// same point twice more within the multi-click interval, the view refreshing in
+// between as it does while downloads run.
 func clickRepeatedly(h *harness, label string) {
 	h.t.Helper()
 	node, ok := h.tt.AccessNamed(label)
@@ -25,6 +26,8 @@ func clickRepeatedly(h *harness, label string) {
 	h.tt.Frame()
 	for range 2 {
 		h.tt.Advance(350 * time.Millisecond)
+		act(func() {})()
+		h.tt.Frame()
 		h.tt.ClickAt(at)
 		h.tt.Frame()
 	}
@@ -46,7 +49,8 @@ func shikiAdminSettings(t *testing.T) *harness {
 }
 
 // An inline confirmation takes the place of its trigger, so the rest of a
-// double click lands on the confirm button and must not run it.
+// double click lands on the confirm button and must not run it. Once it has
+// been up for a while it takes a click, even if the view refreshed just before.
 func TestInlineConfirmIgnoresRepeatClick(t *testing.T) {
 	check := func(t *testing.T, open bool) {
 		t.Helper()
@@ -54,21 +58,28 @@ func TestInlineConfirmIgnoresRepeatClick(t *testing.T) {
 			t.Fatal("repeated clicks on the trigger went through the confirmation")
 		}
 	}
+	confirm := func(h *harness, label string, ran func() bool) {
+		h.t.Helper()
+		h.settle()
+		remakeThenWait(h)
+		h.click(label)
+		h.tt.Frame()
+		if !ran() {
+			h.t.Fatal("a later click did not confirm")
+		}
+	}
 	t.Run("sign out", func(t *testing.T) {
 		h := shikiAdminSettings(t)
 		clickRepeatedly(h, zh.SettingsServerSignOut())
 		check(t, h.a.askOut)
-		h.settle()
-		h.click(zh.SettingsServerConfirmSignOut())
-		if h.a.askOut {
-			t.Fatal("a later click did not confirm")
-		}
+		confirm(h, zh.SettingsServerConfirmSignOut(), func() bool { return !h.a.askOut })
 	})
 	t.Run("user", func(t *testing.T) {
 		h := shikiAdminSettings(t)
 		hoverRow(h, "读者丁")
 		clickRepeatedly(h, zh.SettingsDeleteUser("读者丁"))
 		check(t, h.a.accounts.deleteFor != 0 && !h.a.accounts.busy && h.tt.HasText(zh.SettingsDeleteUserPrompt("读者丁")))
+		confirm(h, zh.SettingsActionDelete(), func() bool { return h.a.accounts.busy || h.a.accounts.deleteFor == 0 })
 	})
 	t.Run("offline copies", func(t *testing.T) {
 		h := libraryUIHarness(t)
@@ -80,6 +91,7 @@ func TestInlineConfirmIgnoresRepeatClick(t *testing.T) {
 		h.settle()
 		clickRepeatedly(h, zh.SettingsDelete())
 		check(t, h.a.offlineOrphans.confirm != nil && !h.a.offlineOrphans.busy)
+		confirm(h, zh.SettingsDelete(), func() bool { return h.a.offlineOrphans.busy || h.a.offlineOrphans.confirm == nil })
 	})
 	t.Run("reader settings", func(t *testing.T) {
 		h := layoutSettings(t)
@@ -87,6 +99,7 @@ func TestInlineConfirmIgnoresRepeatClick(t *testing.T) {
 		h.settle()
 		clickRepeatedly(h, zh.ReaderClear())
 		check(t, h.a.layoutIndex.confirm && !h.a.metaWrites.busy())
+		confirm(h, zh.ReaderClearAll(), func() bool { return !h.a.layoutIndex.confirm })
 	})
 	t.Run("extension store", func(t *testing.T) {
 		h := libraryUIHarness(t)
@@ -95,11 +108,17 @@ func TestInlineConfirmIgnoresRepeatClick(t *testing.T) {
 		h.settle()
 		clickRepeatedly(h, zh.SettingsRemoveExtensionTooltip("虚构旧仓库"))
 		check(t, h.a.extensionStores.remove != nil && h.a.extensionStores.action == extensionStoreIdle)
+		confirm(h, zh.SettingsRemove(), func() bool {
+			return h.a.extensionStores.remove == nil || h.a.extensionStores.action != extensionStoreIdle
+		})
 	})
 	t.Run("shelf", func(t *testing.T) {
 		w := manageShelves(t)
 		clickRepeatedly(w.harness, zh.SettingsDeleteCategory("周更"))
 		check(t, w.a.shelfManage.mode == shelfRowDelete && !w.a.shelfManageOff())
+		confirm(w.harness, zh.SettingsActionDelete(), func() bool {
+			return w.a.shelfManage.mode != shelfRowDelete || w.a.shelfManageOff()
+		})
 	})
 	t.Run("shelf editor", func(t *testing.T) {
 		w := manageShelves(t)
@@ -117,8 +136,7 @@ func TestInlineConfirmIgnoresRepeatClick(t *testing.T) {
 		hoverRow(h, "热血")
 		clickRepeatedly(h, zh.LibraryDeleteTagEverywhere("热血"))
 		check(t, h.a.tagManage.confirm == "热血" && !h.a.tagBusy)
-		h.settle()
-		h.click(zh.SettingsActionDelete())
+		confirm(h, zh.SettingsActionDelete(), func() bool { return h.a.tagManage.confirm == "" })
 		h.until("tag deleted", func() bool { return !h.a.tagBusy && h.tt.HasText(zh.LibraryTagsEmpty()) })
 	})
 }

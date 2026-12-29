@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -369,6 +371,7 @@ type settingsConfirmOpts struct {
 	FocusCancel     bool             // Focus Cancel as the row opens, for lists whose rebuild would otherwise drop the keyboard focus.
 	CancelDisabled  bool
 	ConfirmDisabled bool
+	AskedAt         *time.Time // When the confirmation was asked for. Required where a refresh remakes the row; see onConfirmClickSince.
 	OnCancel        func()
 	OnConfirm       func()
 }
@@ -383,9 +386,17 @@ func settingsConfirmVariant(o settingsConfirmOpts) kitButtonVariant {
 // onConfirmClick runs do when b, a button that just replaced the one asking for the confirmation, is clicked.
 // b often sits under the pointer, and MyGo's click count resets on the new element, so the rest of a double click would confirm unseen.
 // Drop pointer clicks until b has shown for the multi-click interval, extending it for rapid repeats. The keyboard and assistive technology confirm at once.
+// The interval counts from when b is made. Where a refresh remakes b, as inside a ui.Dynamic reading epoch, use onConfirmClickSince.
 func onConfirmClick(b ui.Element, do func()) ui.Element {
+	made := ui.Current().Now()
+	return onConfirmClickSince(b, &made, do)
+}
+
+// onConfirmClickSince is onConfirmClick counting the interval from *since. The caller keeps it with the confirmation
+// state and sets it when asking, so that remaking b does not start the interval over.
+func onConfirmClickSince(b ui.Element, since *time.Time, do func()) ui.Element {
 	c := ui.Current()
-	shown, pressed := c.Now(), false
+	pressed := false
 	return b.OnPointer(func(e ui.PointerEvent) {
 		if e.Kind == ui.PointerPress {
 			pressed = true
@@ -393,8 +404,8 @@ func onConfirmClick(b ui.Element, do func()) ui.Element {
 	}).OnClick(func() {
 		byPointer := pressed
 		pressed = false
-		if now := c.Now(); byPointer && now.Sub(shown) < repeatClickTime {
-			shown = now
+		if now := c.Now(); byPointer && now.Sub(*since) < repeatClickTime {
+			*since = now
 			return
 		}
 		do()
@@ -423,11 +434,16 @@ func settingsConfirmActions(o settingsConfirmOpts) {
 	if o.FocusCancel {
 		back.AutoFocus()
 	}
-	btn := onConfirmClick(kitButton(o.ConfirmLabel, kitButtonOpts{
+	btn := kitButton(o.ConfirmLabel, kitButtonOpts{
 		Variant:  variant,
 		Size:     sizeSM,
 		Disabled: o.ConfirmDisabled,
-	}), confirm)
+	})
+	if o.AskedAt != nil {
+		onConfirmClickSince(btn, o.AskedAt, confirm)
+	} else {
+		onConfirmClick(btn, confirm)
+	}
 	if o.ConfirmKey != "" {
 		btn.Key(o.ConfirmKey)
 	}
