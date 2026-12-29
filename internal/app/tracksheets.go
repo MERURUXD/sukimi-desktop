@@ -13,8 +13,10 @@ import (
 )
 
 const (
-	trackWindowW  float32 = 520
-	trackResultsH float32 = 232 // Four search results: the window holds its height while they come and go.
+	trackWindowW float32 = 520
+	// The window's padding and border, which its pages do not have for themselves.
+	trackPanelInset float32 = 42
+	trackResultsH   float32 = 232 // Four search results: the window holds its height while they come and go.
 )
 
 type trackSheetRef struct {
@@ -72,7 +74,8 @@ func (a *app) trackSheetsView() {
 				}
 				return shown
 			}
-			panelGlass(panel.Style(style.Padding(20, 12, 20, 12), style.MaxWidth(style.Percent(92)), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 640, 280)), style.Radius(sheetR),
+			maxH := sheetMaxHeightFunc(c.Size(), 640, 280)
+			panelGlass(panel.Style(style.Padding(20, 12, 20, 12), style.MaxWidth(style.Percent(92)), style.MaxHeight(maxH), style.Radius(sheetR),
 				style.Width(func() float32 {
 					if sh := page(); sh != nil && sh.kind == trackSheetPanel {
 						return asideW + 40
@@ -83,6 +86,9 @@ func (a *app) trackSheetsView() {
 				panel.Style(ui.Animate(&ui.Transition{Animation: drillMotion, Width: true}))
 			}
 			drillBox("track-pages", page, func() bool { return win.returning }, func(layer ui.Element, sh *trackSheet) {
+				// A page keeps its own height while the window grows or shrinks to it: squeezed on the way,
+				// it would flash a scrollbar and the more-below hairline.
+				layer.Style(style.NoShrink(true), style.MaxHeight(func() float32 { return maxH() - trackPanelInset }))
 				a.trackPage(layer, d, sh)
 			}).Style(style.ClipInset(style.Inset{Left: -12, Right: -12, Top: -4, Bottom: -4}))
 		})
@@ -558,7 +564,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 		}
 		return hits, st.loading, st.message.text(locales.In(c.Locale()))
 	}
-	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
+	scrollEdgeAt(ui.ScrollView().Key("search-results").Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)), sh.scrollState()).Children(func() {
 		ui.Column().Style(style.Gap(2), style.MinHeight(trackResultsH)).Label(locales.In(c.Locale()).TrackingSearchResults()).Children(func() {
 			ui.DynamicOn(live(func() string { return fmt.Sprint(results()) }), func(string) {
 				hits, loading, msg := results()
