@@ -15,7 +15,7 @@ import (
 
 const sectionSearch = "search"
 
-// Limit concurrency per search round so the server does not fetch too many sites at once. Start with one search per source;
+// Limit concurrency across successive queries so the server does not fetch too many sites at once. Start with one search per source;
 // whole-source migration sends requests to one destination, so it runs those searches serially.
 const searchParallel = 3
 
@@ -83,7 +83,9 @@ func (a *app) startSearch() {
 	}
 	a.pruneStrays()
 	s.ctx, s.cancel = context.WithCancel(a.sessionCtx)
-	s.slots = make(chan struct{}, searchParallel)
+	if s.slots == nil {
+		s.slots = make(chan struct{}, searchParallel)
+	}
 	s.list.ScrollTo(0, style.Start)
 	if b := a.openBrowse(); !b.srcState.loaded {
 		a.loadSources() // Resubmitting retries a previously failed source-directory load.
@@ -101,7 +103,6 @@ func (a *app) clearSearch() {
 	a.searchInput = ""
 	if a.search != nil {
 		a.search.gen++
-		a.search.pending = false
 		if a.search.cancel != nil {
 			a.search.cancel()
 			a.search.cancel = nil
@@ -132,32 +133,43 @@ func (a *app) searchSources(s *search) {
 	}
 }
 
-// searchOne takes a slot in this round and abandons queued work on cancellation. Apply results only to their own search round and active app session.
-func (a *app) searchOne(s *search, h *searchHit) {
-	gen, q, src, slots, round := s.gen, s.q, h.src, s.slots, s.ctx
-	if slots == nil || round == nil {
+// queueSearch holds a slot until the transport actually returns, even if the
+// user has canceled the query. A result can also be canceled while queued for UI delivery.
+func (a *app) queueSearch(ctx context.Context, slots chan struct{}, run func() func()) {
+	if ctx == nil || slots == nil || ctx.Err() != nil {
 		return
 	}
-	sess := a.conn
 	a.later(func() func() {
 		select {
 		case slots <- struct{}{}:
-		case <-round.Done():
+			defer func() { <-slots }()
+		case <-ctx.Done():
 			return nil
 		}
-		defer func() { <-slots }()
-		// Cancellation and a freed slot can become ready together. Recheck the context after acquiring a slot.
-		if round.Err() != nil {
+		// Acquiring a slot and cancellation can become ready together.
+		if ctx.Err() != nil {
 			return nil
 		}
-		ctx, cancel := context.WithTimeout(round, searchWaitFor)
-		defer cancel()
-		r, err := sess.Browse(ctx, backend.BrowseQuery{Source: src.id, Listing: backend.Search, Query: q})
+		apply := run()
+		if apply == nil {
+			return nil
+		}
 		return func() {
-			if gen == s.gen {
-				a.searchDone(s, h, r, err)
+			if ctx.Err() == nil {
+				apply()
 			}
 		}
+	})
+}
+
+func (a *app) searchOne(s *search, h *searchHit) {
+	sess, round, timeout := a.conn, s.ctx, searchWaitFor
+	query := backend.BrowseQuery{Source: h.src.id, Listing: backend.Search, Query: s.q}
+	a.queueSearch(round, s.slots, func() func() {
+		ctx, cancel := context.WithTimeout(round, timeout)
+		defer cancel()
+		r, err := sess.Browse(ctx, query)
+		return func() { a.searchDone(s, h, r, err) }
 	})
 }
 
@@ -189,6 +201,9 @@ func ctxTimedOut(err error) bool {
 
 // retrySearch moves a failed source back to the waiting list. Its placeholder and results appear above the footer's failure rows.
 func (a *app) retrySearch(s *search, h *searchHit) {
+	if s == nil || s != a.search || h == nil || h.state != searchFail || !slices.Contains(s.hits, h) {
+		return
+	}
 	h.state, h.err, h.items, h.stripState = searchWait, nil, nil, stripState{}
 	s.order = slices.DeleteFunc(s.order, func(o *searchHit) bool { return o == h })
 	a.searchOne(s, h)

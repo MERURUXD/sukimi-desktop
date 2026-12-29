@@ -149,20 +149,14 @@ func (a *app) retryWorkLink(d *detail) {
 func (a *app) fetchWorkLinkHit(d *detail, s *workLinkSearch, hit *searchHit) {
 	sess, ctx, slots := a.conn, s.ctx, s.slots
 	src, spellings, timeout := hit.src, s.spellings, searchWaitFor
-	a.later(func() func() {
-		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
-		case <-ctx.Done():
-			return nil
-		}
-		if ctx.Err() != nil {
-			return nil
-		}
+	a.queueSearch(ctx, slots, func() func() {
 		var found []backend.Manga
 		var firstErr error
 		seen := map[int]bool{}
 		for _, q := range spellings {
+			if ctx.Err() != nil {
+				return nil
+			}
 			reqCtx, cancel := context.WithTimeout(ctx, timeout)
 			r, err := sess.Browse(reqCtx, backend.BrowseQuery{Source: src.id, Listing: backend.Search, Query: q})
 			cancel()
@@ -181,7 +175,7 @@ func (a *app) fetchWorkLinkHit(d *detail, s *workLinkSearch, hit *searchHit) {
 			}
 		}
 		return func() {
-			if d.work.link != s || ctx.Err() != nil {
+			if d.work.link != s {
 				return
 			}
 			switch {
