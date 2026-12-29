@@ -112,6 +112,11 @@ func (a *app) anyMenuOpen() bool {
 	return false
 }
 
+// anyOverlayMenuOpen reports whether a context menu, dropdown menu, or open popMorph popover is active in this window.
+func (a *app) anyOverlayMenuOpen() bool {
+	return a.anyMenuOpen() || hasOpenPopPane(a.win)
+}
+
 func (a *app) rowMenuOpen(key any) func() bool {
 	return live(func() bool { return a.menu != nil && a.menu.key == key })
 }

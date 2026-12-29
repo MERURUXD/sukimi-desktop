@@ -203,6 +203,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 var sourceTimeout = 20 * time.Second
 
 func (a *app) closeSource() {
+	a.menu = nil
 	if a.browse != nil && a.browse.open != nil {
 		a.startSourceZoom(a.browse.open, false)
 		a.browse.open.cancelRequest()

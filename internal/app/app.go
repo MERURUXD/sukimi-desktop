@@ -55,6 +55,7 @@ type app struct {
 	cfg           *config
 	setAppearance func(mygo.ThemeSource)
 	shell         shell
+	win           *ui.Context
 	fpsHUD        bool // SUKIMI_FPS: show the frame rate overlay (fpsmeter.go)
 	quitting      quitState
 	quitWaiting   atomic.Bool
@@ -653,10 +654,17 @@ func (a *app) view() {
 		return false
 	})
 	c := ui.Current()
+	a.win = c
 	modalCount := ui.NewSignal(0)
 	modalCounters[c] = modalCount
 	ui.Watch(modalCount.Get, func(n, _ int) { a.modalCount = n })
-	ui.OnCleanup(func() { delete(modalCounters, c); a.modalCount = 0 })
+	ui.OnCleanup(func() {
+		delete(modalCounters, c)
+		a.modalCount = 0
+		if a.win == c {
+			a.win = nil
+		}
+	})
 	currentNow := func() time.Time {
 		if a.clock != nil {
 			return a.clock()
@@ -1003,6 +1011,9 @@ func (a *app) mainView() {
 
 // backTarget returns what going back does on the main screen now, or nil when there is nothing to go back to.
 func (a *app) backTarget() func() {
+	if a.anyOverlayMenuOpen() {
+		return nil
+	}
 	d := a.shownDetail()
 	switch {
 	case a.section == sectionSettings:
