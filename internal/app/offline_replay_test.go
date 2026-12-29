@@ -351,10 +351,13 @@ func TestLibraryMarkDropsQueuedCompletion(t *testing.T) {
 func TestLibraryMarkReadUpdatesCopiesOnlyAfterSuccess(t *testing.T) {
 	h := newReplayHarness(t)
 	h.queue(offline.Progress{Page: 2, At: 110})
+	// The mark's own change event refreshes the open details, and the server never learned of page 2.
+	h.hold.Store(true)
+	defer close(h.release)
 	for _, fail := range []bool{true, false} {
 		h.failMark.Store(fail)
 		h.post(func() { h.a.markLibrary([]int{h.a.detail.m.id}, true) })
-		h.until("library mark finished", func() bool { return !h.a.libraryWriting && h.a.inflight.Load() == 0 })
+		h.until("library mark finished", func() bool { return !h.a.libraryWriting })
 		h.checkOfflineMark(h.chapter, !fail, 2)
 		p := h.a.offStore().Pending()
 		if fail && (len(p) != 1 || p[0].Chapter != h.chapter || p[0].Page != 2) || !fail && len(p) != 0 {

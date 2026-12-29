@@ -1344,6 +1344,62 @@ func TestOpenKeepsLiveTempFile(t *testing.T) {
 }
 
 // A server refresh that clears the title and author leaves the offline metadata intact.
+// A listing taken before progress was saved, but written after it, must not undo that progress.
+func TestPutMangaAtKeepsProgressRecordedSince(t *testing.T) {
+	for name, tt := range map[string]struct {
+		change func(*Store) error
+		read   bool
+		page   int
+	}{
+		"saved progress": {func(s *Store) error { return s.Record(Progress{Chapter: 72, Page: 4, At: 200}, false) }, false, 4},
+		"marked read":    {func(s *Store) error { return s.MarkChapters([]int{72}, true, 200) }, true, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := open(t, t.TempDir())
+			s.PutManga(work(), 1)
+			saveChapter(t, s, 7, 72, "a")
+			stale := work()
+			at := s.Stamp()
+			if err := tt.change(s); err != nil {
+				t.Fatal(err)
+			}
+			want := s.Mangas()[0].LastRead
+			if err := s.PutMangaAt(stale, 300, at); err != nil {
+				t.Fatal(err)
+			}
+			m := s.Mangas()[0]
+			if c := m.Chapters[1]; c.Read != tt.read || c.LastPage != tt.page || (c.DoneAt > 0) != tt.read || m.LastRead != want {
+				t.Fatalf("an older listing replaced newer progress: %+v, last read %d, want %d", c, m.LastRead, want)
+			}
+			// A listing taken afterwards carries the server's word again.
+			stale.Chapters[1].LastPage, stale.Chapters[1].Read = 1, false
+			if err := s.PutMangaAt(stale, 400, s.Stamp()); err != nil {
+				t.Fatal(err)
+			}
+			if c := s.Mangas()[0].Chapters[1]; c.Read || c.LastPage != 1 {
+				t.Fatalf("a newer listing was not applied: %+v", c)
+			}
+		})
+	}
+}
+
+func TestPutMangaAtIgnoresListingsOutOfOrder(t *testing.T) {
+	s := open(t, t.TempDir())
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 72, "a")
+	older, newer := work(), work()
+	older.Title, newer.Title = "旧名", "新名"
+	first, second := s.Stamp(), s.Stamp()
+	for _, put := range []error{s.PutMangaAt(newer, 2, second), s.PutMangaAt(older, 2, first)} {
+		if put != nil {
+			t.Fatal(put)
+		}
+	}
+	if m := s.Mangas()[0]; m.Title != "新名" {
+		t.Fatalf("title = %q, want the newer listing's", m.Title)
+	}
+}
+
 func TestPutMangaKeepsMetadataWhenServerClearsIt(t *testing.T) {
 	s := open(t, t.TempDir())
 	in := work()
