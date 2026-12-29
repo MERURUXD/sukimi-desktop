@@ -893,11 +893,15 @@ func pickBar(side func() float32, roll *digitRoll, w, widest float32, count int,
 		selectLabel = m.LibraryDeselectAll()
 	}
 	labels := make([]string, 0, len(actions))
+	var named []string
 	for _, action := range actions {
 		labels = append(labels, action.label)
+		if action.named {
+			named = append(named, action.label)
+		}
 	}
 	text := selectionBarText{status, selectLabel, m.LibrarySelectionActions(), m.LibraryExitSelection(), m.LibraryExitSelectionShortcut()}
-	selectionBar(side, roll, w, widest, text, all, exit, labels, func(compact bool) {
+	selectionBar(side, roll, w, widest, text, all, exit, labels, named, func(compact bool) {
 		for _, action := range actions {
 			action := action
 			b := barAction(action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact && !action.named)
@@ -917,9 +921,17 @@ type selectionBarText struct {
 }
 
 // selectionBar is the bottom glass toolbar for library and detail multi-select. It shows status, Select All, actions, and Exit, with icons-only actions if space is tight.
-func selectionBar(side func() float32, roll *digitRoll, w, widest float32, text selectionBarText, all, exit func(), labels []string, actions func(compact bool)) {
+// named are the labels a compact bar keeps showing; Select All steps aside when they would push Exit off the bar.
+func selectionBar(side func() float32, roll *digitRoll, w, widest float32, text selectionBarText, all, exit func(), labels, named []string, actions func(compact bool)) {
 	selectionShell(side, func() float32 { return w }, widest, text.label, func(barW func() float32) {
-		selectionTools(roll, text.status, text.toggle, act(all), func() {
+		var roomForToggle func() bool
+		if len(named) > 0 {
+			roomForToggle = live(func() bool {
+				return !pickBarNeedsCompact(barW(), widest, text.status, text.toggle, labels) ||
+					barW() >= compactPickBarWidth(text.status, text.toggle, len(labels), named)
+			})
+		}
+		selectionTools(roll, text.status, text.toggle, roomForToggle, act(all), func() {
 			ui.DynamicOn(func() bool { return pickBarNeedsCompact(barW(), widest, text.status, text.toggle, labels) }, actions)
 		})
 		selectionExit(text.exit, text.exitTip, act(exit))
@@ -937,9 +949,15 @@ func selectionShell(side, w func() float32, widest float32, label string, body f
 	return navGlass(bar).Children(func() { body(barW) })
 }
 
-func selectionTools(roll *digitRoll, status, toggle string, all, actions func()) {
+// selectionTools shows Select All while roomForToggle reports true; nil always shows it.
+func selectionTools(roll *digitRoll, status, toggle string, roomForToggle func() bool, all, actions func()) {
 	rollingText(roll, status, style.Of(style.FontSize(fontBody), style.FontWeight(600)), rollOpts{}).Style(style.NoShrink(true), style.Margin(0, 6, 0, 12))
-	textButton(toggle, kitButtonOpts{Size: sizeSM}).Style(style.NoShrink(true)).OnClick(all)
+	button := func() { textButton(toggle, kitButtonOpts{Size: sizeSM}).Style(style.NoShrink(true)).OnClick(all) }
+	if roomForToggle == nil {
+		button()
+	} else {
+		ui.Show(roomForToggle, button)
+	}
 	ui.Spacer()
 	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(actions)
 }

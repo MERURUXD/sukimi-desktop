@@ -858,6 +858,17 @@ func pickBarNeedsCompact(width, widest float32, status, selectAll string, action
 	return width < required
 }
 
+// compactPickBarWidth is what a bar of n actions takes when only the named ones show their label.
+func compactPickBarWidth(status, selectAll string, n int, named []string) float32 {
+	body := style.Of(style.FontSize(fontBody))
+	width := shapeText(status, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width + shapeText(selectAll, body, 0).Width +
+		float32(2*(barPad-1)+18+32+barBtn+4+3*6) + float32(n)*(15+2*barActionPadX(true)+6)
+	for _, label := range named {
+		width += shapeText(label, body, 0).Width + barActionGap
+	}
+	return width
+}
+
 // toggle uses AccentText for the resting on thumb so it remains distinct from a near-white accent in dark mode.
 // Clicks and horizontal drags lift the thumb past the track as a clear lens, lengthening it mid-travel.
 // on reads the current value; call set only for user changes.

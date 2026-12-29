@@ -431,7 +431,7 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 		status := m.GallerySelected(k.count)
 		labels := []string{m.GalleryExport(), m.GalleryRemove()}
 		none := k.count == 0 || k.stage == pickFolder
-		selectionTools(&p.roll, status, toggle, do(func() { a.pickBookmarks(h, "") }), func() {
+		selectionTools(&p.roll, status, toggle, nil, do(func() { a.pickBookmarks(h, "") }), func() {
 			barAction("export", labels[0], iconPush, false, none, k.compact).OnClick(do(func() { a.exportPickedBookmarks(h) }))
 			barAction("remove", labels[1], iconBookmarkOutline, true, none, k.compact).OnClick(do(func() { p.stage = pickConfirming }))
 		})
