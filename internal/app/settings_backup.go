@@ -186,49 +186,50 @@ func (a *app) createBackup() {
 	}
 	s.creating, s.notice, s.bookmarkNote, s.problem = true, nil, nil, nil
 	ctx, ctrl, dialog := a.sessionCtx, s.ctrl, a.saveDialog(saveKindBackup)
+	done := func(notice func(locales.Messages) string, problem catalogError) func() {
+		return func() { s.creating, s.notice, s.problem = false, notice, problem }
+	}
 	a.later(func() func() {
 		path, err := dialog(mygo.SaveDialogOptions{
 			Title: m.SettingsBackupSaveDialogTitle(), ButtonLabel: m.SettingsActionSave(), Filters: backupFileFilter(m),
 			DefaultPath: "sukimi_" + time.Now().Format("2006-01-02") + ".tachibk",
 		})
-		if errors.Is(err, errFileDialogBusy) {
-			return func() { s.creating, s.problem = false, locales.Messages.CommonFileDialogBusy }
+		switch {
+		case ctx.Err() != nil:
+			return done(nil, nil)
+		case errors.Is(err, errFileDialogBusy):
+			return done(nil, locales.Messages.CommonFileDialogBusy)
+		case err != nil:
+			return done(nil, locales.Messages.SettingsRestoreSaveDialogFailed)
+		case path == "":
+			return done(nil, nil)
 		}
+
+		f, err := os.CreateTemp(filepath.Dir(path), ".sukimi-backup-*.part")
 		if err != nil {
-			return func() { s.creating, s.problem = false, locales.Messages.SettingsRestoreSaveDialogFailed }
-		}
-		if path == "" {
-			return func() { s.creating = false }
-		}
-		tmp := path + ".part"
-		f, err := os.Create(tmp)
-		if err != nil {
-			return func() { s.creating, s.problem = false, locales.Messages.SettingsBackupPathWriteFailed }
+			return done(nil, locales.Messages.SettingsBackupPathWriteFailed)
 		}
 		left, err := ctrl.createAndDownload(ctx, f)
 		if closeErr := f.Close(); err == nil {
 			err = closeErr
 		}
 		if err == nil {
-			err = os.Rename(tmp, path)
+			err = ctx.Err()
+		}
+		if err == nil {
+			err = os.Rename(f.Name(), path)
 		}
 		if err != nil {
-			os.Remove(tmp)
-			return func() {
-				s.creating = false
-				s.problem = func(m locales.Messages) string { return m.SettingsBackupFailed(backupErrorDetail(m, err)) }
-			}
+			os.Remove(f.Name())
+			return done(nil, func(m locales.Messages) string { return m.SettingsBackupFailed(backupErrorDetail(m, err)) })
 		}
 		name := filepath.Base(path)
-		return func() {
-			s.creating = false
-			s.notice = func(m locales.Messages) string {
-				if left > 0 {
-					return m.SettingsBackupSavedPartial(name, left)
-				}
-				return m.SettingsBackupSaved(name)
+		return done(func(m locales.Messages) string {
+			if left > 0 {
+				return m.SettingsBackupSavedPartial(name, left)
 			}
-		}
+			return m.SettingsBackupSaved(name)
+		}, nil)
 	})
 }
 
