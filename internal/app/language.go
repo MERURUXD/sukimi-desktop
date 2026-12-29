@@ -6,7 +6,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/locales"
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,14 +33,6 @@ func (a *app) languageSetting() {
 	m := locales.In(c.Locale())
 	label, shown, items := a.languageChoices(m)
 	settingRow(label, "", func() { a.settingValueMenu("display-language", label, shown, false, items) })
-}
-
-// languagePicker uses the supplied menu anchor, for example the left edge of the offline shelf.
-func (a *app) languagePicker(at s.Anchor) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	label, shown, items := a.languageChoices(m)
-	a.pickButtonAt("display-language", label, shown, false, at, items)
 }
 
 // languageChoices checks the user preference. An empty choice means follow
