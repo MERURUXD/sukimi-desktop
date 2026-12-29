@@ -236,9 +236,9 @@ func TestTrackingMalformedInnerRecordsAreNotSuccessful(t *testing.T) {
 			})
 			switch op {
 			case "UpdateTrack":
-				h.a.updateTrack(1, 11, trackPatch{status: new(2)})
+				h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{status: new(2)})
 			case "FetchTrack":
-				h.a.fetchTrack(1, 11)
+				h.a.fetchTrack(1, *h.a.trackView(1).record(1))
 			case "BindTrack":
 				h.a.bindTrack(1, 1, "7", []string{"星"}, nil)
 			}

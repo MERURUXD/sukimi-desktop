@@ -29,15 +29,15 @@ type trackSheetRef struct {
 func (a *app) trackSheetsView() {
 	c := ui.Current()
 	// Key the unlink dialog to the track record. Toggling remote deletion changes the confirmation contents without reopening the dialog.
-	ui.DynamicOn(live(func() int {
+	ui.DynamicOn(live(func() trackTarget {
 		if d := a.shownDetail(); d != nil {
 			if conf := a.mangaTracking(d.m.id).confirmation; conf != nil {
-				return conf.recordID
+				return conf.trackTarget
 			}
 		}
-		return 0
-	}), func(recordID int) {
-		if d := a.shownDetail(); recordID != 0 && d != nil {
+		return trackTarget{}
+	}), func(target trackTarget) {
+		if d := a.shownDetail(); target.recordID != 0 && d != nil {
 			a.unbindSheet(d, a.mangaTracking(d.m.id))
 		}
 	})
@@ -282,7 +282,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	t := ui.Untrack(c.Theme)
 	tk, ok := v.tracker(sh.trackerID)
 	r := v.recordByID(sh.recordID, sh.trackerID)
-	if !ok || r == nil {
+	if !ok || r == nil || r.RemoteID != sh.remoteID {
 		a.leaveTrackSheet(sh)
 		return
 	}
@@ -293,7 +293,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	// A change to the record drops the sync result: it was about the values before.
 	update := func(p trackPatch) {
 		sh.synced = 0
-		a.updateTrack(d.m.id, rec.ID, p)
+		a.updateTrack(d.m.id, rec, p)
 	}
 	openRecord := act(func() {
 		if err := openMangaURL(rec.URL, c.OpenURL); err != nil {
@@ -310,7 +310,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 			refresh := sheetButtonBase("track-refresh").Disabled(live(func() bool { return mt.running }))
 			headerGlyph(refresh, m.TrackingRefreshRecord(), func(hovered func() bool) {
 				trackSyncGlyph(mt, sh, trackFetch, iconRefresh, hovered)
-			}).OnClick(act(func() { a.startTrackSync(sh, trackFetch, func() { a.fetchTrack(d.m.id, rec.ID) }) }))
+			}).OnClick(act(func() { a.startTrackSync(sh, trackFetch, func() { a.fetchTrack(d.m.id, rec) }) }))
 			if rec.URL != "" {
 				sheetIconButton("remote", m.TrackingOpenIn(tk.Name), iconExternal, 13).OnClick(openRecord)
 			}
@@ -408,7 +408,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 			kind:  sheetActionDanger,
 			onClick: act(func() {
 				sh.win.open = false
-				a.askUnbindTrack(d.m.id, rec.ID)
+				a.askUnbindTrack(d.m.id, rec)
 			}),
 		}}, nil,
 	)
@@ -772,12 +772,12 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 
 func (a *app) unbindSheet(d *detail, mt *mangaTracking) {
 	c := ui.Current()
-	recordID := mt.confirmation.recordID
+	target := mt.confirmation.trackTarget
 	remote := live(func() bool { return mt.confirmation != nil && mt.confirmation.deleteRemote })
 	name := locales.In(c.Locale()).TrackingService()
 	var tk backend.Tracker
 	for _, r := range mt.records {
-		if r.ID == recordID {
+		if target.matches(r) {
 			tk, _ = a.trackView(d.m.id).tracker(r.TrackerID)
 			name = tk.Name
 		}
@@ -812,7 +812,7 @@ func (a *app) unbindSheet(d *detail, mt *mangaTracking) {
 					remote, nil,
 					act(func() {
 						if remote() {
-							a.askUnbindTrack(d.m.id, recordID)
+							mt.confirmation = &trackRemoval{trackTarget: target}
 						} else {
 							a.askDeleteRemoteTrack(d.m.id)
 						}

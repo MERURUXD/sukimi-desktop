@@ -100,7 +100,7 @@ func syncTrackCommand(ctx context.Context, s backend.Conn, mangaID int, sc track
 			r, err := s.UpdateTrack(ctx, record.ID, backend.TrackPatch{LastChapterRead: &read})
 			err = incomplete(err, locales.Messages.TrackingErrorPushUnconfirmed)
 			if err == nil {
-				err = out.accept(r, mangaID, record.TrackerID, record.ID, "")
+				err = out.accept(r, mangaID, record.TrackerID, record.ID, record.RemoteID)
 			}
 			if err != nil {
 				failures = append(failures, err)
@@ -116,7 +116,7 @@ func syncTrackCommand(ctx context.Context, s backend.Conn, mangaID int, sc track
 			rec, err := s.RefreshTrack(ctx, record.ID)
 			err = incomplete(err, locales.Messages.TrackingErrorRecordUnconfirmed)
 			if err == nil {
-				err = out.accept(rec, mangaID, record.TrackerID, record.ID, "")
+				err = out.accept(rec, mangaID, record.TrackerID, record.ID, record.RemoteID)
 				if err == nil && rec.LastChapterRead >= 0 && !math.IsNaN(rec.LastChapterRead) && !math.IsInf(rec.LastChapterRead, 0) {
 					remote, fresh = math.Max(remote, rec.LastChapterRead), true
 				}
@@ -277,7 +277,7 @@ func (a *app) syncTrackProgressMany(ids []int) {
 				}, err}
 			} else {
 				for _, id := range tracked {
-					a.pushTrackProgress(id)
+					a.enqueueTrack(id, trackCommand{kind: trackPush})
 				}
 			}
 			a.finishTrackingQuit()

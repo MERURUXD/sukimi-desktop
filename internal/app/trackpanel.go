@@ -37,6 +37,7 @@ type trackSheet struct {
 	kind      trackSheetKind
 	mangaID   int
 	recordID  int
+	remoteID  string
 	trackerID int
 	query     string
 	pick      int
@@ -140,14 +141,14 @@ func (v trackView) record(trackerID int) *backend.Track {
 	return nil
 }
 
-// recordByID prefers the requested record for the editor, since a tracker can have several records in a conflict.
+// A missing record must not redirect an open editor to another binding.
 func (v trackView) recordByID(id, trackerID int) *backend.Track {
 	for i := range v.records {
-		if v.records[i].ID == id {
+		if v.records[i].ID == id && v.records[i].TrackerID == trackerID {
 			return &v.records[i]
 		}
 	}
-	return v.record(trackerID)
+	return nil
 }
 
 func (v trackView) tracker(id int) (backend.Tracker, bool) {
@@ -221,9 +222,9 @@ func (a *app) trackAsideIn(d *detail, muted style.Color, onPanel bool) {
 			if v.subject == nil && !f.rateable {
 				return ""
 			}
-			record, subject := 0, bangumi.Subject{}
+			record, subject := trackTarget{}, bangumi.Subject{}
 			if v.bgmRecord != nil {
-				record = v.bgmRecord.ID
+				record = targetOfTrack(*v.bgmRecord)
 			}
 			if v.subject != nil {
 				subject = *v.subject
@@ -258,7 +259,7 @@ func (a *app) trackAsideIn(d *detail, muted style.Color, onPanel bool) {
 func (a *app) asideHeadKey(id int) string {
 	v := a.trackView(id)
 	if r := v.bgmRecord; r != nil {
-		return fmt.Sprint(r.ID, r.TrackerID)
+		return fmt.Sprint(targetOfTrack(*r))
 	}
 	name := ""
 	if v.subject != nil {
@@ -392,7 +393,7 @@ func (a *app) bgmBoundHead(d *detail, v trackView, muted style.Color) {
 	r := *v.bgmRecord
 	// Keep the last record shown if it goes away; the header is about to be replaced then.
 	current := func() backend.Track {
-		if now := a.trackView(d.m.id).bgmRecord; now != nil && now.ID == r.ID {
+		if now := a.trackView(d.m.id).bgmRecord; now != nil && targetOfTrack(r).matches(*now) {
 			r = *now
 		}
 		rec := r
@@ -451,7 +452,7 @@ func (a *app) bgmBoundHead(d *detail, v trackView, muted style.Color) {
 func (a *app) displayTrackChapter(mangaID int, r backend.Track) float64 {
 	q := a.mangaTracking(mangaID).queue
 	for i := len(q) - 1; i >= 0; i-- {
-		if cmd := q[i]; cmd.kind == trackUpdate && cmd.recordID == r.ID && cmd.patch.lastChapterRead != nil {
+		if cmd := q[i]; cmd.kind == trackUpdate && cmd.matches(r) && cmd.patch.lastChapterRead != nil {
 			return *cmd.patch.lastChapterRead
 		}
 	}
@@ -459,10 +460,10 @@ func (a *app) displayTrackChapter(mangaID int, r backend.Track) float64 {
 }
 
 // pendingTrackScore returns the most recent queued score edit for the record, including one being sent.
-func (a *app) pendingTrackScore(mangaID, recordID int) (int, bool) {
+func (a *app) pendingTrackScore(mangaID int, r backend.Track) (int, bool) {
 	q := a.mangaTracking(mangaID).queue
 	for i := len(q) - 1; i >= 0; i-- {
-		if cmd := q[i]; cmd.kind == trackUpdate && cmd.recordID == recordID && cmd.patch.score != nil {
+		if cmd := q[i]; cmd.kind == trackUpdate && cmd.matches(r) && cmd.patch.score != nil {
 			if n, err := strconv.ParseFloat(*cmd.patch.score, 64); err == nil {
 				return int(math.Round(n)), true
 			}
@@ -777,6 +778,7 @@ func (a *app) openTrackSheet(kind trackSheetKind, mangaID, trackerID, recordID i
 		v := a.trackView(mangaID)
 		if tk, ok := v.tracker(trackerID); ok {
 			if r := v.recordByID(recordID, trackerID); r != nil {
+				sh.remoteID = r.RemoteID
 				for i, s := range tk.Statuses {
 					if s.Value == r.Status {
 						sh.status = i

@@ -112,10 +112,10 @@ func TestTrackingManualQueuePreservesIntentAndAutoNeverRewinds(t *testing.T) {
 	h := trackingHarness(t)
 	ready, release := gateDownloadResponse(t, h, "UpdateTrack")
 	value := 5.0
-	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: &value})
+	h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{lastChapterRead: &value})
 	waitGatedResponse(t, ready)
 	value = 8
-	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: &value})
+	h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{lastChapterRead: &value})
 	value = 1
 	h.a.pushTrackProgress(1)
 	close(release)
@@ -152,13 +152,13 @@ func TestTrackingManualValidationAndCapabilities(t *testing.T) {
 		{lastChapterRead: new(-1.0)}, {lastChapterRead: new(math.NaN())}, {lastChapterRead: new(math.Inf(1))},
 		{score: new("3")}, {status: new(999)},
 	} {
-		h.a.updateTrack(1, 11, patch)
+		h.a.updateTrack(1, *h.a.trackView(1).record(1), patch)
 	}
 	waitTracking(h)
 	if h.fake.Requests("UpdateTrack") != 0 {
 		t.Fatal("An invalid change reached the server")
 	}
-	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(20.0), score: new("喜欢"), status: new(2), private: new(true)})
+	h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{lastChapterRead: new(20.0), score: new("喜欢"), status: new(2), private: new(true)})
 	waitTracking(h)
 	r := readServerTrack(t, h, 1, 11)
 	if r.LastChapterRead != 10 || r.DisplayScore != "喜欢" || !r.Private || r.Status != 2 {
@@ -169,7 +169,7 @@ func TestTrackingManualValidationAndCapabilities(t *testing.T) {
 	h.fake.SetTrackers([]apitest.Tracker{tracker})
 	h.a.loadTrackers()
 	h.until("capabilities updated", func() bool { return !h.a.tracking.loading })
-	h.a.updateTrack(1, 11, trackPatch{private: new(false)})
+	h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{private: new(false)})
 	waitTracking(h)
 	if h.fake.Requests("UpdateTrack") != 1 {
 		t.Fatal("An unsupported field was written")
@@ -178,14 +178,14 @@ func TestTrackingManualValidationAndCapabilities(t *testing.T) {
 
 func TestTrackingUnbindRequiresSeparateConfirmationAndCanCancel(t *testing.T) {
 	h := trackingHarness(t)
-	h.a.askUnbindTrack(1, 11)
+	h.a.askUnbindTrack(1, *h.a.trackView(1).record(1))
 	old := h.a.mangaTracking(1).confirmation
 	h.a.cancelUnbindTrack(1)
 	h.a.confirmUnbindTrack(1, old)
 	if h.fake.Requests("UnbindTrack") != 0 {
 		t.Fatal("The record was still unlinked after canceling")
 	}
-	h.a.askUnbindTrack(1, 11)
+	h.a.askUnbindTrack(1, *h.a.trackView(1).record(1))
 	h.a.askDeleteRemoteTrack(1)
 	if h.fake.Requests("UnbindTrack") != 0 {
 		t.Fatal("A remote deletion was sent without explicit confirmation")
@@ -199,7 +199,7 @@ func TestTrackingUnbindRequiresSeparateConfirmationAndCanCancel(t *testing.T) {
 	if len(h.a.mangaTracking(1).records) != 1 || h.fake.Requests("UnbindTrack") != 1 {
 		t.Fatal("The selected record was not unlinked after confirmation")
 	}
-	h.a.askUnbindTrack(1, 12)
+	h.a.askUnbindTrack(1, *h.a.trackView(1).record(2))
 	h.a.confirmUnbindTrack(1, h.a.mangaTracking(1).confirmation)
 	waitTracking(h)
 	if len(h.a.mangaTracking(1).records) != 0 {
@@ -296,7 +296,7 @@ func TestTrackingQueriesCannotOverwriteWritesOrLatestSearch(t *testing.T) {
 	ready, release := gateDownloadResponse(t, h, "MangaTracks")
 	h.a.reloadMangaTracks(1)
 	waitGatedResponse(t, ready)
-	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(5.0)})
+	h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{lastChapterRead: new(5.0)})
 	waitTracking(h)
 	close(release)
 	h.until("old query returns", func() bool { return *applied >= 2 })
@@ -322,10 +322,10 @@ func TestTrackingSessionResetCancelsQueueAndOtherMangaCanProceed(t *testing.T) {
 	h := trackingHarness(t)
 	h.fake.SetTracks([]apitest.Track{fakeTrack(11, 1, 1), fakeTrack(21, 1, 2)})
 	ready, release := gateDownloadResponse(t, h, "UpdateTrack")
-	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(4.0)})
+	h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{lastChapterRead: new(4.0)})
 	waitGatedResponse(t, ready)
-	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(6.0)})
-	h.a.updateTrack(2, 21, trackPatch{lastChapterRead: new(3.0)})
+	h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{lastChapterRead: new(6.0)})
+	h.a.updateTrack(2, backend.Track{ID: 21, MangaID: 2, TrackerID: 1, RemoteID: fakeTrack(21, 1, 2).RemoteID}, trackPatch{lastChapterRead: new(3.0)})
 	h.until("Separate title saved independently", func() bool { return !h.a.mangaTracking(2).running })
 	if readServerTrack(t, h, 2, 21).LastChapterRead != 3 {
 		t.Fatal("Another title's queue blocked the save")
@@ -348,8 +348,8 @@ func TestTrackingExpiredLoginPreservesReadableBindings(t *testing.T) {
 	h.a.loadTrackers()
 	h.a.reloadMangaTracks(1)
 	h.until("Bindings for an expired service still readable", func() bool { return !h.a.tracking.loading && !h.a.mangaTracking(1).loading })
-	h.a.updateTrack(1, 11, trackPatch{status: new(2)})
-	h.a.fetchTrack(1, 11)
+	h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{status: new(2)})
+	h.a.fetchTrack(1, *h.a.trackView(1).record(1))
 	h.a.pushTrackProgress(1)
 	h.a.searchTracker(1, 1, "星")
 	waitTracking(h)
@@ -385,7 +385,7 @@ func TestTrackingHalfSuccessRecoveryFailureCannotRewindNextPush(t *testing.T) {
 		}
 		return data
 	})
-	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(5.0)})
+	h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{lastChapterRead: new(5.0)})
 	h.a.pushTrackProgress(1)
 	waitTracking(h)
 	if h.a.mangaTracking(1).loaded || h.fake.Requests("UpdateTrack") != 1 || readServerTrack(t, h, 1, 11).LastChapterRead != 5 {
@@ -461,11 +461,11 @@ func TestTrackingMalformedResponsesPreserveCacheAndNeverReplayWrites(t *testing.
 					t.Fatal("A malformed response was treated as an empty result")
 				}
 			case "UpdateTrack":
-				h.a.updateTrack(1, 11, trackPatch{status: new(2)})
+				h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{status: new(2)})
 			case "FetchTrack":
-				h.a.fetchTrack(1, 11)
+				h.a.fetchTrack(1, *h.a.trackView(1).record(1))
 			case "UnbindTrack":
-				h.a.askUnbindTrack(1, 11)
+				h.a.askUnbindTrack(1, *h.a.trackView(1).record(1))
 				h.a.confirmUnbindTrack(1, h.a.mangaTracking(1).confirmation)
 			case "BindTrack":
 				h.a.bindTrack(1, 1, "7", []string{"星"}, nil)
@@ -789,7 +789,7 @@ func TestTrackingExplicitRefreshCancelsStaleLoadAndPreservesWriteQueue(t *testin
 	h.until("real tracks loaded", func() bool { return !h.a.mangaTracking(1).loading })
 
 	ready, release := gateDownloadResponse(t, h, "UpdateTrack")
-	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(7.0)})
+	h.a.updateTrack(1, *h.a.trackView(1).record(1), trackPatch{lastChapterRead: new(7.0)})
 	waitGatedResponse(t, ready)
 
 	// Switching away and requesting reload must not cancel or bypass the active write queue.
