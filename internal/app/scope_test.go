@@ -8,12 +8,14 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/shiki/client"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
@@ -583,5 +585,60 @@ func TestRestoreTransientLookupFailureKeepsRememberedAccount(t *testing.T) {
 	h.until("account A offline shelf", func() bool { return h.a.screen == screenOffline && h.a.offStore() != nil })
 	if h.a.offStore().Owner() != alice || !h.a.offStore().Has(chID) {
 		t.Fatalf("account A should still open its offline shelf: owner=%+v has=%v", h.a.offStore().Owner(), h.a.offStore().Has(chID))
+	}
+}
+
+func TestReconnectingToAnotherUserRetiresProbeWork(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("initial account widget", func() bool {
+		s, ok := w.read()
+		return ok && s.Account == linkAccount(h.owner()) && !h.a.busy
+	})
+	old := h.a.account
+	h.fake.SetUser(old.User + 1)
+	release := h.fake.Hold("CurrentUser")
+	defer release()
+	act(h.a.connect)()
+	h.until("account lookup", func() bool { n, _ := h.fake.Held("CurrentUser"); return n == 1 })
+	// Home can start a queue refresh while the old connection is still visible.
+	q := h.a.openDownloads()
+	probe := h.a.sessionCtx
+	h.a.cfg.NoticeSince = 1 << 60
+	h.a.cfg.LeftAt = 123
+	h.a.cfg.LeftUser = old.User
+	release()
+	h.until("replacement account", func() bool { return h.a.account.User == old.User+1 && h.a.screen == screenMain })
+	if probe.Err() == nil || h.a.downloads == q {
+		t.Error("probe work survived account takeover")
+	}
+	if h.a.cfg.NoticeSince == 1<<60 || h.a.cfg.LeftAt != 0 {
+		t.Error("inherited old notification timestamps")
+	}
+	if s, ok := w.read(); ok && s.Account == linkAccount(old) {
+		t.Error("old account widget still published")
+	}
+}
+
+func TestSignOutDetachesAccountBeforeOfflineReopen(t *testing.T) {
+	posts := make(chan func(), 1)
+	const addr = "https://fictional.invalid"
+	old := suwayomiAccount(addr)
+	a := newApp(&config{Server: addr, Account: &old}, nil, func(fn func()) { posts <- fn })
+	defer a.stopSession()
+	a.account, a.info.Instance, a.offlineRoot = old, old.Instance, t.TempDir()
+	a.conn = suwayomi.NewSession(addr, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	a.reopenOffline(old, false)
+	var apply func()
+	select {
+	case apply = <-posts:
+	case <-time.After(5 * time.Second):
+		t.Fatal("store not reopened")
+	}
+	act(a.signOut)()
+	apply()
+	if a.account.Resolved() || a.offStore() != nil {
+		t.Fatal("signed-out account reattached")
 	}
 }
