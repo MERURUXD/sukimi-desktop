@@ -1406,27 +1406,31 @@ func TestReaderSettingsDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
 			}
 
 			groups := []struct {
-				name  string
-				group string
-				first string
-				last  string
+				name      string
+				group     string
+				first     string
+				last      string
+				fullWidth bool
 			}{
 				{
-					name:  "scope",
-					group: zh.ReaderScope(),
-					first: zh.ReaderScopeWork(),
-					last:  zh.ReaderScopeGlobal(),
+					name:      "scope",
+					group:     zh.ReaderScope(),
+					first:     zh.ReaderScopeWork(),
+					last:      zh.ReaderScopeGlobal(),
+					fullWidth: false,
 				},
 				{
-					name:  "tabs",
-					group: zh.ReaderSettingsTabs(),
-					first: zh.ReaderTabReading(),
-					last:  zh.ReaderTabControls(),
+					name:      "tabs",
+					group:     zh.ReaderSettingsTabs(),
+					first:     zh.ReaderTabReading(),
+					last:      zh.ReaderTabControls(),
+					fullWidth: true,
 				},
 			}
 
 			wantPad := float32(panelPad - 1)
 			wantTabsW := float32(readerPanelW) - 2*wantPad
+			wantRight := panelRect.X + panelRect.W - wantPad
 
 			for _, g := range groups {
 				tabsAcc, okT := tt.AccessByRole(ui.RoleRadioGroup, g.group)
@@ -1435,28 +1439,34 @@ func TestReaderSettingsDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
 				if !okT || !okF || !okL {
 					t.Fatalf("missing %s segmented control: group=%v first=%v last=%v texts=%q", g.name, okT, okF, okL, tt.Texts())
 				}
-				if math.Abs(float64(tabsAcc.Bounds.W-wantTabsW)) > 0.5 {
-					t.Fatalf("%s tabs width = %.2f; want %.2f", g.name, tabsAcc.Bounds.W, wantTabsW)
-				}
-				if math.Abs(float64(tabsAcc.Bounds.X-(panelRect.X+wantPad))) > 0.5 {
-					t.Fatalf("%s tabs X = %.2f; want %.2f", g.name, tabsAcc.Bounds.X, panelRect.X+wantPad)
+				if g.fullWidth {
+					if math.Abs(float64(tabsAcc.Bounds.W-wantTabsW)) > 0.5 {
+						t.Fatalf("%s tabs width = %.2f; want %.2f", g.name, tabsAcc.Bounds.W, wantTabsW)
+					}
+					if math.Abs(float64(tabsAcc.Bounds.X-(panelRect.X+wantPad))) > 0.5 {
+						t.Fatalf("%s tabs X = %.2f; want %.2f", g.name, tabsAcc.Bounds.X, panelRect.X+wantPad)
+					}
+				} else if math.Abs(float64((tabsAcc.Bounds.X+tabsAcc.Bounds.W)-wantRight)) > 0.5 {
+					t.Fatalf("%s tabs right = %.2f; want %.2f", g.name, tabsAcc.Bounds.X+tabsAcc.Bounds.W, wantRight)
 				}
 
 				y := rFirst.Y + rFirst.H/2
 
-				// Dragging left past the first item must preserve the lifted lens beyond the panel's left edge.
-				tt.Press(ui.Point{X: rFirst.X + rFirst.W/2, Y: y}, 0)
-				tt.Frame()
-				tt.MoveTo(ui.Point{X: 0, Y: y})
-				tt.Advance(160 * time.Millisecond)
-				imgLeft := tt.Image()
-				for _, dx := range []float32{-3, -2, -1} {
-					if isBg(imgLeft, panelRect.X+dx, y) {
-						t.Errorf("%s clipped lifted lens on the left at panel.X%+.0f", g.name, dx)
+				if g.fullWidth {
+					// Dragging left past the first item must preserve the lifted lens beyond the panel's left edge.
+					tt.Press(ui.Point{X: rFirst.X + rFirst.W/2, Y: y}, 0)
+					tt.Frame()
+					tt.MoveTo(ui.Point{X: 0, Y: y})
+					tt.Advance(160 * time.Millisecond)
+					imgLeft := tt.Image()
+					for _, dx := range []float32{-3, -2, -1} {
+						if isBg(imgLeft, panelRect.X+dx, y) {
+							t.Errorf("%s clipped lifted lens on the left at panel.X%+.0f", g.name, dx)
+						}
 					}
+					tt.Release(ui.Point{X: 0, Y: y})
+					tt.Advance(600 * time.Millisecond)
 				}
-				tt.Release(ui.Point{X: 0, Y: y})
-				tt.Advance(600 * time.Millisecond)
 
 				// Dragging right past the last item must preserve the lifted lens beyond the panel's right edge.
 				tt.ClickAt(ui.Point{X: rLast.X + rLast.W/2, Y: y})
@@ -1497,7 +1507,7 @@ func TestTrackEditSheetDoesNotClipChoiceTabsLens(t *testing.T) {
 		Status: 1, LastChapterRead: 3, TotalChapters: 12,
 	}
 	d := &detail{m: &manga{id: 1, title: "虚构作品"}}
-	sh := &trackSheet{open: true, kind: trackSheetEdit, mangaID: 1, trackerID: 1, recordID: 1, status: 0}
+	sh := &trackSheet{win: &trackWindow{open: true}, kind: trackSheetEdit, mangaID: 1, trackerID: 1, recordID: 1, status: 0}
 	v := trackView{trackers: []backend.Tracker{tk}, records: []backend.Track{rec}}
 
 	var panelEl ui.Element

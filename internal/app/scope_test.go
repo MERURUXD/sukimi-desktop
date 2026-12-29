@@ -290,6 +290,7 @@ func TestSettingsListsAndDeletesCopiesLeftByTheOldBackend(t *testing.T) {
 	h.until("copies left by Suwayomi to be listed", func() bool { return h.tt.HasText(title) })
 	h.click(zh.SettingsDelete())
 	h.until("confirmation", func() bool { return h.tt.HasText(zh.SettingsOfflineOrphanPrompt()) })
+	h.settle() // Outlast the repeated-click guard.
 	h.click(zh.SettingsDelete())
 	h.until("the deleted copy to disappear from the list", func() bool { return !h.tt.HasText(title) && !h.a.offlineOrphans.busy })
 	if _, err := os.Stat(offline.Dir(h.a.offlineRoot, suwayomi)); !os.IsNotExist(err) {

@@ -24,9 +24,6 @@ func TestHomeAddPanelUnifiedSkeletonAndDismiss(t *testing.T) {
 	if !h.tt.HasText(zh.HomeAddWidget()) {
 		t.Fatal("homeAddPanel title missing")
 	}
-	if _, ok := h.tt.Find(zh.CommonDone()); !ok {
-		t.Fatal("homeAddPanel primary Done button missing")
-	}
 	if _, ok := h.tt.Find(zh.HomeResetLayout()); !ok {
 		t.Fatal("homeAddPanel secondary Reset button missing")
 	}
@@ -48,8 +45,8 @@ func TestHomeAddPanelUnifiedSkeletonAndDismiss(t *testing.T) {
 	if !h.a.homePage.adding {
 		t.Fatal("homeAddPanel did not reopen")
 	}
-	if r, ok := h.tt.Find(zh.CommonDone()); !ok || r.X+r.W > 360 || r.Y+r.H > 480 {
-		t.Fatalf("narrow window footer Done out of bounds: %v", r)
+	if r, ok := h.tt.Find(zh.HomeResetLayout()); !ok || r.X+r.W > 360 || r.Y+r.H > 480 {
+		t.Fatalf("narrow window footer Reset out of bounds: %v", r)
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()

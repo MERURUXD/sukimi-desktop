@@ -24,6 +24,7 @@ type kitButtonOpts struct {
 	Size       kitSize
 	Icon       *ui.SVG // Leading icon.
 	TrailIcon  *ui.SVG // Trailing icon, such as an expand arrow.
+	Lead       func()  // Draws the leading slot, 14 DIP square, in place of Icon; for one that changes without a rebuild.
 	On         bool    // Active state tints glass and adds a selected fill to Secondary or Ghost.
 	Toggle     bool    // Expose RoleToggleButton and Checked(On) for toggle controls; keep RoleButton for plain actions.
 	Loading    bool    // Loading displays a spinner and disables clicks.
@@ -34,6 +35,9 @@ type kitButtonOpts struct {
 	Text       func() string // Dynamic text replaces the supplied label when present.
 	Accent     style.Color   // Custom Primary fill, such as a cover color; zero uses the theme accent.
 	OnAccent   style.Color   // Custom Primary ink; zero uses the theme's inverse text color.
+	Ink        style.Color   // Label and icon ink; zero follows the variant.
+	Weight     int           // Label weight; zero follows the variant.
+	QuietOff   bool          // A disabled Primary drops its solid fill instead of fading it into a gray block.
 	Shrink     bool          // Allow shrinking and visual truncation while retaining the full accessible label. Default width follows the text.
 }
 
@@ -60,7 +64,7 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 	case sizeLG:
 		padL, padR, gap = 20, 20, 8
 	}
-	if opts.Icon != nil || opts.Loading {
+	if opts.Icon != nil || opts.Lead != nil || opts.Loading {
 		padL -= 2
 	}
 	if opts.TrailIcon != nil {
@@ -161,6 +165,16 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 		b.Style(style.TextColor(fg))
 	}
 
+	if opts.Ink.A > 0 {
+		fg = opts.Ink
+	}
+	if opts.Weight > 0 {
+		weight = opts.Weight
+	}
+	if opts.QuietOff {
+		b.Style(style.Disabled(style.Background(tk.SurfaceSubtle)))
+	}
+
 	hovered := ui.NewSignal(false)
 	if opts.Icon != nil || opts.TrailIcon != nil {
 		b.OnHover(hovered.Set)
@@ -168,6 +182,8 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 	b.Children(func() {
 		if opts.Loading {
 			spinnerColored(fg).Style(style.Width(iconSize), style.Height(iconSize), style.NoShrink(true))
+		} else if opts.Lead != nil {
+			opts.Lead()
 		} else if opts.Icon != nil {
 			op := float32(1)
 			if opts.Variant == btnGhost && !opts.On && !off {
@@ -184,6 +200,14 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 		}
 		if opts.Text != nil || text != "" {
 			label.Style(style.FontSize(fontBody), style.FontWeight(weight), style.TextColor(fg), style.SingleLine(true))
+			if opts.QuietOff {
+				label.Style(style.TextColor(func() style.Color {
+					if off || opts.DisabledFn != nil && opts.DisabledFn() {
+						return tk.Ink
+					}
+					return fg
+				}))
+			}
 			if opts.Shrink {
 				label.Style(style.MinWidth(0), style.Shrink(1))
 			}
@@ -328,28 +352,19 @@ func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 	return b
 }
 
-// glassIconButton centralizes standalone overlay-header actions, including motion and hit area.
-func glassIconButton(key, label string, icon *ui.SVG, size, iconSize float32) ui.Element {
-	c := ui.Current()
-	hovered := ui.NewSignal(false)
-	b := glassButton(ui.ButtonBase().Key(key).Label(label).Style(
-		style.Width(size), style.Height(size), style.Radius(size/2),
-		style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-	), ui.Untrack(c.Theme), false)
-	// Suppress the keyboard-focus tooltip so an auto-focused header button does
-	// not spawn a RoleTooltip that intercepts the first Escape press. Pointer
-	// hover still reveals the tooltip when not keyboard-focused, and Label
-	// preserves the screen-reader name.
-	b.Tooltip(func() string {
-		if hovered.Get() && !b.FocusVisible() {
-			return label
-		}
-		return ""
-	})
-	b.OnHover(hovered.Set)
-	b.Children(func() {
-		animIcon(icon, iconSize, iconAnimOpts{Hovered: hovered.Get})
-	})
+// quietButton is the filled secondary action of a card or a sheet: cancel, close, retry, add.
+func quietButton(label string, size kitSize) ui.Element {
+	return kitButton(label, kitButtonOpts{Variant: btnSecondary, Size: size})
+}
+
+// textButton is a low-priority action of a card or a sheet, such as refresh or undo. It has no fill until hovered.
+func textButton(label string, o kitButtonOpts) ui.Element {
+	o.Variant, o.Weight = btnLink, 500
+	b := kitButton(label, o)
+	pressSqueeze(b, kitPrefs().ReduceMotion, 0.02)
+	if tk := kitTokens(); tk.HighContrast {
+		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+	}
 	return b
 }
 

@@ -75,9 +75,9 @@ func (a *app) upscaleRows(m locales.Messages) {
 					}
 					return m.SettingsUpscaleDownloading(pct)
 				case requiresMissing:
-					return m.SettingsUpscaleRuntime()
+					return m.SettingsUpscaleRuntime() + " · " + sizeText(m, a.upscaleDownloadSize(spec))
 				case !ready:
-					return roleHint
+					return roleHint + " · " + sizeText(m, a.upscaleDownloadSize(spec))
 				}
 				return m.SettingsUpscaleInstalled(spec.Version, sizeText(m, a.upscale.sizes[spec.ID]))
 			})
@@ -88,20 +88,24 @@ func (a *app) upscaleRows(m locales.Messages) {
 						spinner().Style(s.Width(16), s.Height(16))
 					case job != nil:
 						spinner().Style(s.Width(16), s.Height(16))
-						softButton(m.SettingsUpscaleCancel()).
+						settingsQuietButton(m.SettingsUpscaleCancel()).
 							Disabled(live(func() bool { return job.cancel == nil })).
 							OnClick(act(func() { a.cancelEngineInstall(spec.ID) }))
 					default:
 						if !ready {
 							size := sizeText(m, a.upscaleDownloadSize(spec))
-							label := m.SettingsUpscaleInstall(size)
+							text, label := m.BrowseActionInstall(), m.SettingsUpscaleInstall(size)
 							if present {
-								label = m.SettingsUpscaleUpdate(size)
+								text, label = m.BrowseActionUpdate(), m.SettingsUpscaleUpdate(size)
 							}
-							softButton(label).Disabled(busy).OnClick(act(func() { a.startEngineInstall(spec.ID) }))
+							button := settingsTextButtonEnd
+							if present { // Uninstall ends the row.
+								button = settingsTextButton
+							}
+							button(text).Label(label).Disabled(busy).OnClick(act(func() { a.startEngineInstall(spec.ID) }))
 						}
 						if present {
-							softButton(m.SettingsUpscaleUninstall()).Disabled(busy).OnClick(act(func() { a.uninstallEngine(spec.ID) }))
+							settingsTextButtonEnd(m.SettingsUpscaleUninstall()).Disabled(busy).OnClick(act(func() { a.uninstallEngine(spec.ID) }))
 						}
 					}
 				})
@@ -158,7 +162,7 @@ func (a *app) upscaleStorageRows(m locales.Messages) {
 	settingsShow(live(func() bool { return !a.upscale.cacheMeasured }), settingsLoading)
 	settingsShow(live(func() bool { return a.upscale.cacheMeasured }), func() {
 		settingRowLive(m.SettingsUpscaleCacheUsage(), live(func() string { return sizeText(m, a.upscale.cacheBytes) }), func() {
-			softButton(m.SettingsUpscaleClearCache()).
+			settingsQuietButton(m.SettingsUpscaleClearCache()).
 				Disabled(live(func() bool { return a.upscale.cacheBytes == 0 || a.upscale.cacheClearing })).
 				OnClick(act(a.clearUpscaleCache))
 		})

@@ -398,3 +398,13 @@ func TestToastErrorAlertDescriptionAndMenuQueue(t *testing.T) {
 		}
 	})
 }
+
+// A new build is announced with a way to the page that installs it, not with directions to it.
+func TestUpdateNoticeOpensAbout(t *testing.T) {
+	h := libraryUIHarness(t)
+	act(h.a.sayUpdateFound)()
+	h.until("the notice", func() bool { return h.tt.HasText(zh.UpdateFound()) })
+	h.settle()
+	h.click(zh.UpdateShow())
+	h.until("the about tab", func() bool { return h.a.section == sectionSettings && h.a.settingsTab == "about" })
+}

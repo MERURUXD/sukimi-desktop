@@ -89,6 +89,8 @@ func TestShelfPageEditsAnyShelf(t *testing.T) {
 
 	w.click(zh.ShelfEdit("快追平"))
 	w.settle()
+	w.click(zh.ShelfOptions())
+	w.settle()
 	w.click(zh.ShelfOptionPin())
 	w.click(zh.SettingsActionSave())
 	w.managed("the smart shelf saved")

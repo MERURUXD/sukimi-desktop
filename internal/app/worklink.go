@@ -408,7 +408,7 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 			if err != nil {
 				a.fail(m.WorkUndoFailed(workWriteError(err)(m)))
 			} else {
-				a.say(m.WorkUndone())
+				a.done(m.WorkUndone())
 			}
 			a.reloadPersonalMembership()
 			a.loadLibrary()
@@ -623,7 +623,7 @@ func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.M
 				ui.Text(label).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.SingleLine(true))
 			})
 		default:
-			kitButton(m.WorkLink(), kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: w.linking != 0}).
+			kitButton(m.WorkLink(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Disabled: w.linking != 0}).
 				Label(m.WorkLinkNamed(joinNonEmpty(" · ", cand.title, source))).
 				OnClick(act(func() { a.linkWorkCandidate(d, cand, row.inLib) }))
 		}

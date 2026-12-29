@@ -105,7 +105,7 @@ func (l *labState) workLinkSpecimens() {
 	l.labSpecimen(m.LabWorkSourcesSingle(), "workSourceRow · workCandidateRow · workAddRow", func() {
 		d := ld.single
 		panel(func() {
-			workList(func() {
+			workList(nil, func() {
 				a.workSourceRow(d, a.workCurrentSummary(d), m)
 				workLinkLabel(m.WorkMaybeSame())
 				a.workCandidateRow(d, ld.search.work.link.hits[0].items[0], m)
@@ -132,7 +132,7 @@ func (l *labState) workLinkSpecimens() {
 }
 
 // workUnlinkSpecimen shows selection of a new preferred source before unlinking, and confirmation before dissolving a group.
-// The specimen is not the host's open detail, so confirming does not write to the server. Cancel returns to the source list, where unlink can reopen confirmation.
+// The specimen is not the host's open detail, so confirming does not write to the server. Closing it, or the tabs, reopen the confirmation.
 func (l *labState) workUnlinkSpecimen(ld *labWorkLinkData) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -144,7 +144,7 @@ func (l *labState) workUnlinkSpecimen(ld *labWorkLinkData) {
 	})
 	panel := ui.Column().Style(s.Width(520), s.AlignSelf(s.Start), s.Padding(16, 12), s.Gap(12), s.Radius(sheetR))
 	panelGlass(panel).Children(func() {
-		sheetHead(live(func() string { return a.workSheetTitle(d, m) }), act(confirm))
+		sheetHead(live(func() string { return a.workSheetTitle(d, w.mode, m) }), act(confirm))
 		ui.DynamicOn(live(func() workSheetMode { return w.mode }), func(mode workSheetMode) {
 			switch mode {
 			case workSheetUnlink:

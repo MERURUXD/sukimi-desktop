@@ -156,7 +156,7 @@ func (l *labState) overlayDialogs() {
 		ui.Row().Style(s.Gap(8), s.Margin(18, 8, 0, 8), s.Align(s.Center)).Children(func() {
 			ui.Text(m.LabOvSheetHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			ui.Spacer()
-			softPill(m.CommonCancel()).OnClick(act(func() { l.sheetOpen = false }))
+			quietButton(m.CommonCancel(), sizeMD).OnClick(act(func() { l.sheetOpen = false }))
 			kitButton(m.CommonDone(), kitButtonOpts{Variant: btnPrimary, Size: sizeMD}).Style(s.Padding(0, 20)).
 				OnClick(func() {
 					l.sheetOpen = false
@@ -177,7 +177,7 @@ func (l *labState) overlayDialogs() {
 		ui.Text(m.LabOvDialogHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.Margin(12, rowPadX, 0, rowPadX))
 		ui.Row().Style(s.Gap(8), s.Margin(18, 8, 0, 8)).Children(func() {
 			ui.Spacer()
-			softPill(m.CommonCancel()).OnClick(act(func() { l.dialogOpen = false }))
+			quietButton(m.CommonCancel(), sizeMD).OnClick(act(func() { l.dialogOpen = false }))
 			kitButton(m.LabOvConfirm(), kitButtonOpts{Variant: btnPrimary, Size: sizeMD}).Style(s.Padding(0, 20)).
 				OnClick(func() {
 					l.dialogOpen = false

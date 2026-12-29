@@ -58,6 +58,18 @@ type menuChoice struct {
 	on        bool
 	gap       bool
 	do        func()
+	// As menuItem's two-step fields.
+	armed       func() bool
+	confirm     string
+	confirmHint string
+}
+
+// shown returns the item as it reads now.
+func (it menuChoice) shown() menuChoice {
+	if it.armed != nil && it.armed() {
+		it.label, it.hint = it.confirm, it.confirmHint
+	}
+	return it
 }
 
 // menuItemKey captures all visible fields of menuChoice, excluding the do callback.
@@ -177,13 +189,25 @@ func menuChoices(items []menuItem) []menuChoice {
 			gap = true
 			continue
 		}
-		out = append(out, menuChoice{label: it.label, hint: it.hint, icon: it.icon, danger: it.danger, checkable: it.checkable, on: it.on, gap: gap, do: it.do})
+		out = append(out, menuChoice{label: it.label, hint: it.hint, icon: it.icon, danger: it.danger, checkable: it.checkable, on: it.on, gap: gap, do: it.do, armed: it.armed, confirm: it.confirm, confirmHint: it.confirmHint})
 		gap = false
 	}
 	return out
 }
 
 func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor, label string, src popSource, width func() float32, getItems func() []menuChoice) {
+	raw := getItems
+	getItems = func() []menuChoice {
+		list := raw()
+		if !slices.ContainsFunc(list, func(it menuChoice) bool { return it.armed != nil }) {
+			return list
+		}
+		out := make([]menuChoice, len(list))
+		for i, it := range list {
+			out[i] = it.shown()
+		}
+		return out
+	}
 	c := ui.Current()
 	src.reopen = m.press
 	src.modal = true
@@ -232,9 +256,14 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 			return menuMatches(len(cur), func(i int) string { return cur[i].label }, m.query)
 		}
 		choose := act1(func(it menuChoice) {
-			m.open = false
+			if it.armed == nil {
+				m.open = false
+			}
 			if it.do != nil {
 				it.do()
+			}
+			if it.armed != nil && !it.armed() {
+				m.open = false
 			}
 		})
 		focusItem := func(idx int, opts ui.FocusOptions) {

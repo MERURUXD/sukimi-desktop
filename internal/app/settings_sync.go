@@ -436,6 +436,9 @@ func (a *app) syncSettingsView() {
 				})
 			}
 			settingRowLive(m.SettingsSyncNow(), live(func() string {
+				if s.starting {
+					return m.SettingsSyncSyncing()
+				}
 				if !s.snap.Settings.SyncYomi.Enabled {
 					return m.SettingsSyncDisabled()
 				}
@@ -445,15 +448,10 @@ func (a *app) syncSettingsView() {
 					ui.Show(live(func() bool { return s.starting }), func() {
 						spinner().Style(style.Width(14), style.Height(14), style.Opacity(0.7))
 					})
-					softButtonLive(live(func() string {
-						if s.starting {
-							return m.SettingsSyncSyncing()
-						}
-						return m.SettingsSyncNow()
-					})).Disabled(live(func() bool {
+					// The title already says what syncs now, so the button keeps one short word and the hint reports progress.
+					settingsTextButtonEnd(m.SettingsTabSync()).Label(m.SettingsSyncNow()).Disabled(live(func() bool {
 						return s.reloading() || s.saving != "" || !s.snap.Settings.SyncYomi.Enabled || s.starting || s.err != nil
 					})).
-						Style(style.Disabled(style.Opacity(0.45))).
 						OnClick(act(a.startSyncNow))
 				})
 			})
@@ -483,7 +481,7 @@ func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, fu
 				addr = *ko.ServerAddress
 			}
 			settingRow(who, addr, func() {
-				softButton(m.SettingsDisconnect()).Disabled(connFn).OnClick(act(a.disconnectKoSync))
+				settingsQuietButton(m.SettingsDisconnect()).Disabled(connFn).OnClick(act(a.disconnectKoSync))
 			})
 		} else {
 			settingsTile().Style(style.Gap(8)).Children(func() {
