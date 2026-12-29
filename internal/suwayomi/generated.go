@@ -3552,6 +3552,368 @@ func (v *MigrationMangaResponse) GetChapters() MigrationMangaChaptersChapterNode
 	return v.Chapters
 }
 
+// MigrationPairFromChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type MigrationPairFromChaptersChapterNodeList struct {
+	Nodes []MigrationPairFromChaptersChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetNodes returns MigrationPairFromChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MigrationPairFromChaptersChapterNodeList) GetNodes() []MigrationPairFromChaptersChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// MigrationPairFromChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type MigrationPairFromChaptersChapterNodeListNodesChapterType struct {
+	MigrationChapterFields `json:"-"`
+}
+
+// GetId returns MigrationPairFromChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationPairFromChaptersChapterNodeListNodesChapterType) GetId() int {
+	return v.MigrationChapterFields.Id
+}
+
+// GetChapterNumber returns MigrationPairFromChaptersChapterNodeListNodesChapterType.ChapterNumber, and is useful for accessing the field via an interface.
+func (v *MigrationPairFromChaptersChapterNodeListNodesChapterType) GetChapterNumber() float64 {
+	return v.MigrationChapterFields.ChapterNumber
+}
+
+// GetUser returns MigrationPairFromChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
+func (v *MigrationPairFromChaptersChapterNodeListNodesChapterType) GetUser() MigrationChapterFieldsUserChapterUserType {
+	return v.MigrationChapterFields.User
+}
+
+func (v *MigrationPairFromChaptersChapterNodeListNodesChapterType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MigrationPairFromChaptersChapterNodeListNodesChapterType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MigrationPairFromChaptersChapterNodeListNodesChapterType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.MigrationChapterFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMigrationPairFromChaptersChapterNodeListNodesChapterType struct {
+	Id int `json:"id"`
+
+	ChapterNumber float64 `json:"chapterNumber"`
+
+	User MigrationChapterFieldsUserChapterUserType `json:"user"`
+}
+
+func (v *MigrationPairFromChaptersChapterNodeListNodesChapterType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MigrationPairFromChaptersChapterNodeListNodesChapterType) __premarshalJSON() (*__premarshalMigrationPairFromChaptersChapterNodeListNodesChapterType, error) {
+	var retval __premarshalMigrationPairFromChaptersChapterNodeListNodesChapterType
+
+	retval.Id = v.MigrationChapterFields.Id
+	retval.ChapterNumber = v.MigrationChapterFields.ChapterNumber
+	retval.User = v.MigrationChapterFields.User
+	return &retval, nil
+}
+
+// MigrationPairFromMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type MigrationPairFromMangaMangaType struct {
+	MigrationMangaFields `json:"-"`
+}
+
+// GetId returns MigrationPairFromMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationPairFromMangaMangaType) GetId() int { return v.MigrationMangaFields.Id }
+
+// GetTitle returns MigrationPairFromMangaMangaType.Title, and is useful for accessing the field via an interface.
+func (v *MigrationPairFromMangaMangaType) GetTitle() string { return v.MigrationMangaFields.Title }
+
+// GetSourceId returns MigrationPairFromMangaMangaType.SourceId, and is useful for accessing the field via an interface.
+func (v *MigrationPairFromMangaMangaType) GetSourceId() string {
+	return v.MigrationMangaFields.SourceId
+}
+
+// GetUser returns MigrationPairFromMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *MigrationPairFromMangaMangaType) GetUser() MigrationMangaFieldsUserMangaUserType {
+	return v.MigrationMangaFields.User
+}
+
+// GetSource returns MigrationPairFromMangaMangaType.Source, and is useful for accessing the field via an interface.
+func (v *MigrationPairFromMangaMangaType) GetSource() *MigrationMangaFieldsSourceSourceType {
+	return v.MigrationMangaFields.Source
+}
+
+// GetCategories returns MigrationPairFromMangaMangaType.Categories, and is useful for accessing the field via an interface.
+func (v *MigrationPairFromMangaMangaType) GetCategories() MigrationMangaFieldsCategoriesCategoryNodeList {
+	return v.MigrationMangaFields.Categories
+}
+
+func (v *MigrationPairFromMangaMangaType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MigrationPairFromMangaMangaType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MigrationPairFromMangaMangaType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.MigrationMangaFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMigrationPairFromMangaMangaType struct {
+	Id int `json:"id"`
+
+	Title string `json:"title"`
+
+	SourceId string `json:"sourceId"`
+
+	User MigrationMangaFieldsUserMangaUserType `json:"user"`
+
+	Source *MigrationMangaFieldsSourceSourceType `json:"source"`
+
+	Categories MigrationMangaFieldsCategoriesCategoryNodeList `json:"categories"`
+}
+
+func (v *MigrationPairFromMangaMangaType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MigrationPairFromMangaMangaType) __premarshalJSON() (*__premarshalMigrationPairFromMangaMangaType, error) {
+	var retval __premarshalMigrationPairFromMangaMangaType
+
+	retval.Id = v.MigrationMangaFields.Id
+	retval.Title = v.MigrationMangaFields.Title
+	retval.SourceId = v.MigrationMangaFields.SourceId
+	retval.User = v.MigrationMangaFields.User
+	retval.Source = v.MigrationMangaFields.Source
+	retval.Categories = v.MigrationMangaFields.Categories
+	return &retval, nil
+}
+
+// MigrationPairResponse is returned by MigrationPair on success.
+type MigrationPairResponse struct {
+	FromManga    MigrationPairFromMangaMangaType          `json:"fromManga"`
+	FromChapters MigrationPairFromChaptersChapterNodeList `json:"fromChapters"`
+	ToManga      MigrationPairToMangaMangaType            `json:"toManga"`
+	ToChapters   MigrationPairToChaptersChapterNodeList   `json:"toChapters"`
+}
+
+// GetFromManga returns MigrationPairResponse.FromManga, and is useful for accessing the field via an interface.
+func (v *MigrationPairResponse) GetFromManga() MigrationPairFromMangaMangaType { return v.FromManga }
+
+// GetFromChapters returns MigrationPairResponse.FromChapters, and is useful for accessing the field via an interface.
+func (v *MigrationPairResponse) GetFromChapters() MigrationPairFromChaptersChapterNodeList {
+	return v.FromChapters
+}
+
+// GetToManga returns MigrationPairResponse.ToManga, and is useful for accessing the field via an interface.
+func (v *MigrationPairResponse) GetToManga() MigrationPairToMangaMangaType { return v.ToManga }
+
+// GetToChapters returns MigrationPairResponse.ToChapters, and is useful for accessing the field via an interface.
+func (v *MigrationPairResponse) GetToChapters() MigrationPairToChaptersChapterNodeList {
+	return v.ToChapters
+}
+
+// MigrationPairToChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type MigrationPairToChaptersChapterNodeList struct {
+	Nodes []MigrationPairToChaptersChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetNodes returns MigrationPairToChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MigrationPairToChaptersChapterNodeList) GetNodes() []MigrationPairToChaptersChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// MigrationPairToChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type MigrationPairToChaptersChapterNodeListNodesChapterType struct {
+	MigrationChapterFields `json:"-"`
+}
+
+// GetId returns MigrationPairToChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationPairToChaptersChapterNodeListNodesChapterType) GetId() int {
+	return v.MigrationChapterFields.Id
+}
+
+// GetChapterNumber returns MigrationPairToChaptersChapterNodeListNodesChapterType.ChapterNumber, and is useful for accessing the field via an interface.
+func (v *MigrationPairToChaptersChapterNodeListNodesChapterType) GetChapterNumber() float64 {
+	return v.MigrationChapterFields.ChapterNumber
+}
+
+// GetUser returns MigrationPairToChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
+func (v *MigrationPairToChaptersChapterNodeListNodesChapterType) GetUser() MigrationChapterFieldsUserChapterUserType {
+	return v.MigrationChapterFields.User
+}
+
+func (v *MigrationPairToChaptersChapterNodeListNodesChapterType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MigrationPairToChaptersChapterNodeListNodesChapterType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MigrationPairToChaptersChapterNodeListNodesChapterType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.MigrationChapterFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMigrationPairToChaptersChapterNodeListNodesChapterType struct {
+	Id int `json:"id"`
+
+	ChapterNumber float64 `json:"chapterNumber"`
+
+	User MigrationChapterFieldsUserChapterUserType `json:"user"`
+}
+
+func (v *MigrationPairToChaptersChapterNodeListNodesChapterType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MigrationPairToChaptersChapterNodeListNodesChapterType) __premarshalJSON() (*__premarshalMigrationPairToChaptersChapterNodeListNodesChapterType, error) {
+	var retval __premarshalMigrationPairToChaptersChapterNodeListNodesChapterType
+
+	retval.Id = v.MigrationChapterFields.Id
+	retval.ChapterNumber = v.MigrationChapterFields.ChapterNumber
+	retval.User = v.MigrationChapterFields.User
+	return &retval, nil
+}
+
+// MigrationPairToMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type MigrationPairToMangaMangaType struct {
+	MigrationMangaFields `json:"-"`
+}
+
+// GetId returns MigrationPairToMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationPairToMangaMangaType) GetId() int { return v.MigrationMangaFields.Id }
+
+// GetTitle returns MigrationPairToMangaMangaType.Title, and is useful for accessing the field via an interface.
+func (v *MigrationPairToMangaMangaType) GetTitle() string { return v.MigrationMangaFields.Title }
+
+// GetSourceId returns MigrationPairToMangaMangaType.SourceId, and is useful for accessing the field via an interface.
+func (v *MigrationPairToMangaMangaType) GetSourceId() string { return v.MigrationMangaFields.SourceId }
+
+// GetUser returns MigrationPairToMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *MigrationPairToMangaMangaType) GetUser() MigrationMangaFieldsUserMangaUserType {
+	return v.MigrationMangaFields.User
+}
+
+// GetSource returns MigrationPairToMangaMangaType.Source, and is useful for accessing the field via an interface.
+func (v *MigrationPairToMangaMangaType) GetSource() *MigrationMangaFieldsSourceSourceType {
+	return v.MigrationMangaFields.Source
+}
+
+// GetCategories returns MigrationPairToMangaMangaType.Categories, and is useful for accessing the field via an interface.
+func (v *MigrationPairToMangaMangaType) GetCategories() MigrationMangaFieldsCategoriesCategoryNodeList {
+	return v.MigrationMangaFields.Categories
+}
+
+func (v *MigrationPairToMangaMangaType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MigrationPairToMangaMangaType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MigrationPairToMangaMangaType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.MigrationMangaFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMigrationPairToMangaMangaType struct {
+	Id int `json:"id"`
+
+	Title string `json:"title"`
+
+	SourceId string `json:"sourceId"`
+
+	User MigrationMangaFieldsUserMangaUserType `json:"user"`
+
+	Source *MigrationMangaFieldsSourceSourceType `json:"source"`
+
+	Categories MigrationMangaFieldsCategoriesCategoryNodeList `json:"categories"`
+}
+
+func (v *MigrationPairToMangaMangaType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MigrationPairToMangaMangaType) __premarshalJSON() (*__premarshalMigrationPairToMangaMangaType, error) {
+	var retval __premarshalMigrationPairToMangaMangaType
+
+	retval.Id = v.MigrationMangaFields.Id
+	retval.Title = v.MigrationMangaFields.Title
+	retval.SourceId = v.MigrationMangaFields.SourceId
+	retval.User = v.MigrationMangaFields.User
+	retval.Source = v.MigrationMangaFields.Source
+	retval.Categories = v.MigrationMangaFields.Categories
+	return &retval, nil
+}
+
 // MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload includes the requested fields of the GraphQL type FetchMangaAndChaptersPayload.
 type MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload struct {
 	Manga    MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType        `json:"manga"`
@@ -3740,6 +4102,524 @@ type MigrationTargetResponse struct {
 // GetFetchMangaAndChapters returns MigrationTargetResponse.FetchMangaAndChapters, and is useful for accessing the field via an interface.
 func (v *MigrationTargetResponse) GetFetchMangaAndChapters() *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload {
 	return v.FetchMangaAndChapters
+}
+
+// MigrationTrackStateFromMangaType includes the requested fields of the GraphQL type MangaType.
+type MigrationTrackStateFromMangaType struct {
+	Id           int                                                             `json:"id"`
+	TrackRecords MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeList `json:"trackRecords"`
+}
+
+// GetId returns MigrationTrackStateFromMangaType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaType) GetId() int { return v.Id }
+
+// GetTrackRecords returns MigrationTrackStateFromMangaType.TrackRecords, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaType) GetTrackRecords() MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeList {
+	return v.TrackRecords
+}
+
+// MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeList includes the requested fields of the GraphQL type TrackRecordNodeList.
+type MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeList struct {
+	Nodes []MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType `json:"nodes"`
+}
+
+// GetNodes returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeList) GetNodes() []MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType {
+	return v.Nodes
+}
+
+// MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType includes the requested fields of the GraphQL type TrackRecordType.
+type MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType struct {
+	TrackRecordFields `json:"-"`
+}
+
+// GetId returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetId() int {
+	return v.TrackRecordFields.Id
+}
+
+// GetTrackerId returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.TrackerId, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetTrackerId() int {
+	return v.TrackRecordFields.TrackerId
+}
+
+// GetMangaId returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.MangaId, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetMangaId() int {
+	return v.TrackRecordFields.MangaId
+}
+
+// GetRemoteId returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.RemoteId, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetRemoteId() string {
+	return v.TrackRecordFields.RemoteId
+}
+
+// GetRemoteUrl returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.RemoteUrl, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetRemoteUrl() string {
+	return v.TrackRecordFields.RemoteUrl
+}
+
+// GetTitle returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Title, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetTitle() string {
+	return v.TrackRecordFields.Title
+}
+
+// GetStatus returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Status, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetStatus() int {
+	return v.TrackRecordFields.Status
+}
+
+// GetLastChapterRead returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.LastChapterRead, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetLastChapterRead() float64 {
+	return v.TrackRecordFields.LastChapterRead
+}
+
+// GetTotalChapters returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.TotalChapters, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetTotalChapters() int {
+	return v.TrackRecordFields.TotalChapters
+}
+
+// GetScore returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Score, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetScore() float64 {
+	return v.TrackRecordFields.Score
+}
+
+// GetDisplayScore returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.DisplayScore, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetDisplayScore() string {
+	return v.TrackRecordFields.DisplayScore
+}
+
+// GetStartDate returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.StartDate, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetStartDate() string {
+	return v.TrackRecordFields.StartDate
+}
+
+// GetFinishDate returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.FinishDate, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetFinishDate() string {
+	return v.TrackRecordFields.FinishDate
+}
+
+// GetPrivate returns MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Private, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetPrivate() bool {
+	return v.TrackRecordFields.Private
+}
+
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.TrackRecordFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType struct {
+	Id int `json:"id"`
+
+	TrackerId int `json:"trackerId"`
+
+	MangaId int `json:"mangaId"`
+
+	RemoteId string `json:"remoteId"`
+
+	RemoteUrl string `json:"remoteUrl"`
+
+	Title string `json:"title"`
+
+	Status int `json:"status"`
+
+	LastChapterRead float64 `json:"lastChapterRead"`
+
+	TotalChapters int `json:"totalChapters"`
+
+	Score float64 `json:"score"`
+
+	DisplayScore string `json:"displayScore"`
+
+	StartDate string `json:"startDate"`
+
+	FinishDate string `json:"finishDate"`
+
+	Private bool `json:"private"`
+}
+
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) __premarshalJSON() (*__premarshalMigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType, error) {
+	var retval __premarshalMigrationTrackStateFromMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType
+
+	retval.Id = v.TrackRecordFields.Id
+	retval.TrackerId = v.TrackRecordFields.TrackerId
+	retval.MangaId = v.TrackRecordFields.MangaId
+	retval.RemoteId = v.TrackRecordFields.RemoteId
+	retval.RemoteUrl = v.TrackRecordFields.RemoteUrl
+	retval.Title = v.TrackRecordFields.Title
+	retval.Status = v.TrackRecordFields.Status
+	retval.LastChapterRead = v.TrackRecordFields.LastChapterRead
+	retval.TotalChapters = v.TrackRecordFields.TotalChapters
+	retval.Score = v.TrackRecordFields.Score
+	retval.DisplayScore = v.TrackRecordFields.DisplayScore
+	retval.StartDate = v.TrackRecordFields.StartDate
+	retval.FinishDate = v.TrackRecordFields.FinishDate
+	retval.Private = v.TrackRecordFields.Private
+	return &retval, nil
+}
+
+// MigrationTrackStateResponse is returned by MigrationTrackState on success.
+type MigrationTrackStateResponse struct {
+	Trackers MigrationTrackStateTrackersTrackerNodeList `json:"trackers"`
+	From     MigrationTrackStateFromMangaType           `json:"from"`
+	To       MigrationTrackStateToMangaType             `json:"to"`
+}
+
+// GetTrackers returns MigrationTrackStateResponse.Trackers, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateResponse) GetTrackers() MigrationTrackStateTrackersTrackerNodeList {
+	return v.Trackers
+}
+
+// GetFrom returns MigrationTrackStateResponse.From, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateResponse) GetFrom() MigrationTrackStateFromMangaType { return v.From }
+
+// GetTo returns MigrationTrackStateResponse.To, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateResponse) GetTo() MigrationTrackStateToMangaType { return v.To }
+
+// MigrationTrackStateToMangaType includes the requested fields of the GraphQL type MangaType.
+type MigrationTrackStateToMangaType struct {
+	Id           int                                                           `json:"id"`
+	TrackRecords MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeList `json:"trackRecords"`
+}
+
+// GetId returns MigrationTrackStateToMangaType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaType) GetId() int { return v.Id }
+
+// GetTrackRecords returns MigrationTrackStateToMangaType.TrackRecords, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaType) GetTrackRecords() MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeList {
+	return v.TrackRecords
+}
+
+// MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeList includes the requested fields of the GraphQL type TrackRecordNodeList.
+type MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeList struct {
+	Nodes []MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType `json:"nodes"`
+}
+
+// GetNodes returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeList) GetNodes() []MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType {
+	return v.Nodes
+}
+
+// MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType includes the requested fields of the GraphQL type TrackRecordType.
+type MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType struct {
+	TrackRecordFields `json:"-"`
+}
+
+// GetId returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetId() int {
+	return v.TrackRecordFields.Id
+}
+
+// GetTrackerId returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.TrackerId, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetTrackerId() int {
+	return v.TrackRecordFields.TrackerId
+}
+
+// GetMangaId returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.MangaId, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetMangaId() int {
+	return v.TrackRecordFields.MangaId
+}
+
+// GetRemoteId returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.RemoteId, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetRemoteId() string {
+	return v.TrackRecordFields.RemoteId
+}
+
+// GetRemoteUrl returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.RemoteUrl, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetRemoteUrl() string {
+	return v.TrackRecordFields.RemoteUrl
+}
+
+// GetTitle returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Title, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetTitle() string {
+	return v.TrackRecordFields.Title
+}
+
+// GetStatus returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Status, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetStatus() int {
+	return v.TrackRecordFields.Status
+}
+
+// GetLastChapterRead returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.LastChapterRead, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetLastChapterRead() float64 {
+	return v.TrackRecordFields.LastChapterRead
+}
+
+// GetTotalChapters returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.TotalChapters, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetTotalChapters() int {
+	return v.TrackRecordFields.TotalChapters
+}
+
+// GetScore returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Score, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetScore() float64 {
+	return v.TrackRecordFields.Score
+}
+
+// GetDisplayScore returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.DisplayScore, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetDisplayScore() string {
+	return v.TrackRecordFields.DisplayScore
+}
+
+// GetStartDate returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.StartDate, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetStartDate() string {
+	return v.TrackRecordFields.StartDate
+}
+
+// GetFinishDate returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.FinishDate, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetFinishDate() string {
+	return v.TrackRecordFields.FinishDate
+}
+
+// GetPrivate returns MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Private, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetPrivate() bool {
+	return v.TrackRecordFields.Private
+}
+
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.TrackRecordFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType struct {
+	Id int `json:"id"`
+
+	TrackerId int `json:"trackerId"`
+
+	MangaId int `json:"mangaId"`
+
+	RemoteId string `json:"remoteId"`
+
+	RemoteUrl string `json:"remoteUrl"`
+
+	Title string `json:"title"`
+
+	Status int `json:"status"`
+
+	LastChapterRead float64 `json:"lastChapterRead"`
+
+	TotalChapters int `json:"totalChapters"`
+
+	Score float64 `json:"score"`
+
+	DisplayScore string `json:"displayScore"`
+
+	StartDate string `json:"startDate"`
+
+	FinishDate string `json:"finishDate"`
+
+	Private bool `json:"private"`
+}
+
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) __premarshalJSON() (*__premarshalMigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType, error) {
+	var retval __premarshalMigrationTrackStateToMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType
+
+	retval.Id = v.TrackRecordFields.Id
+	retval.TrackerId = v.TrackRecordFields.TrackerId
+	retval.MangaId = v.TrackRecordFields.MangaId
+	retval.RemoteId = v.TrackRecordFields.RemoteId
+	retval.RemoteUrl = v.TrackRecordFields.RemoteUrl
+	retval.Title = v.TrackRecordFields.Title
+	retval.Status = v.TrackRecordFields.Status
+	retval.LastChapterRead = v.TrackRecordFields.LastChapterRead
+	retval.TotalChapters = v.TrackRecordFields.TotalChapters
+	retval.Score = v.TrackRecordFields.Score
+	retval.DisplayScore = v.TrackRecordFields.DisplayScore
+	retval.StartDate = v.TrackRecordFields.StartDate
+	retval.FinishDate = v.TrackRecordFields.FinishDate
+	retval.Private = v.TrackRecordFields.Private
+	return &retval, nil
+}
+
+// MigrationTrackStateTrackersTrackerNodeList includes the requested fields of the GraphQL type TrackerNodeList.
+type MigrationTrackStateTrackersTrackerNodeList struct {
+	Nodes []MigrationTrackStateTrackersTrackerNodeListNodesTrackerType `json:"nodes"`
+}
+
+// GetNodes returns MigrationTrackStateTrackersTrackerNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateTrackersTrackerNodeList) GetNodes() []MigrationTrackStateTrackersTrackerNodeListNodesTrackerType {
+	return v.Nodes
+}
+
+// MigrationTrackStateTrackersTrackerNodeListNodesTrackerType includes the requested fields of the GraphQL type TrackerType.
+type MigrationTrackStateTrackersTrackerNodeListNodesTrackerType struct {
+	TrackerFields `json:"-"`
+}
+
+// GetId returns MigrationTrackStateTrackersTrackerNodeListNodesTrackerType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) GetId() int {
+	return v.TrackerFields.Id
+}
+
+// GetName returns MigrationTrackStateTrackersTrackerNodeListNodesTrackerType.Name, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) GetName() string {
+	return v.TrackerFields.Name
+}
+
+// GetIcon returns MigrationTrackStateTrackersTrackerNodeListNodesTrackerType.Icon, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) GetIcon() string {
+	return v.TrackerFields.Icon
+}
+
+// GetIsLoggedIn returns MigrationTrackStateTrackersTrackerNodeListNodesTrackerType.IsLoggedIn, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) GetIsLoggedIn() bool {
+	return v.TrackerFields.IsLoggedIn
+}
+
+// GetIsTokenExpired returns MigrationTrackStateTrackersTrackerNodeListNodesTrackerType.IsTokenExpired, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) GetIsTokenExpired() bool {
+	return v.TrackerFields.IsTokenExpired
+}
+
+// GetSupportsPrivateTracking returns MigrationTrackStateTrackersTrackerNodeListNodesTrackerType.SupportsPrivateTracking, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) GetSupportsPrivateTracking() bool {
+	return v.TrackerFields.SupportsPrivateTracking
+}
+
+// GetSupportsReadingDates returns MigrationTrackStateTrackersTrackerNodeListNodesTrackerType.SupportsReadingDates, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) GetSupportsReadingDates() bool {
+	return v.TrackerFields.SupportsReadingDates
+}
+
+// GetSupportsTrackDeletion returns MigrationTrackStateTrackersTrackerNodeListNodesTrackerType.SupportsTrackDeletion, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) GetSupportsTrackDeletion() bool {
+	return v.TrackerFields.SupportsTrackDeletion
+}
+
+// GetScores returns MigrationTrackStateTrackersTrackerNodeListNodesTrackerType.Scores, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) GetScores() []string {
+	return v.TrackerFields.Scores
+}
+
+// GetStatuses returns MigrationTrackStateTrackersTrackerNodeListNodesTrackerType.Statuses, and is useful for accessing the field via an interface.
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) GetStatuses() []TrackerFieldsStatusesTrackStatusType {
+	return v.TrackerFields.Statuses
+}
+
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MigrationTrackStateTrackersTrackerNodeListNodesTrackerType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MigrationTrackStateTrackersTrackerNodeListNodesTrackerType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.TrackerFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMigrationTrackStateTrackersTrackerNodeListNodesTrackerType struct {
+	Id int `json:"id"`
+
+	Name string `json:"name"`
+
+	Icon string `json:"icon"`
+
+	IsLoggedIn bool `json:"isLoggedIn"`
+
+	IsTokenExpired bool `json:"isTokenExpired"`
+
+	SupportsPrivateTracking bool `json:"supportsPrivateTracking"`
+
+	SupportsReadingDates bool `json:"supportsReadingDates"`
+
+	SupportsTrackDeletion bool `json:"supportsTrackDeletion"`
+
+	Scores []string `json:"scores"`
+
+	Statuses []TrackerFieldsStatusesTrackStatusType `json:"statuses"`
+}
+
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MigrationTrackStateTrackersTrackerNodeListNodesTrackerType) __premarshalJSON() (*__premarshalMigrationTrackStateTrackersTrackerNodeListNodesTrackerType, error) {
+	var retval __premarshalMigrationTrackStateTrackersTrackerNodeListNodesTrackerType
+
+	retval.Id = v.TrackerFields.Id
+	retval.Name = v.TrackerFields.Name
+	retval.Icon = v.TrackerFields.Icon
+	retval.IsLoggedIn = v.TrackerFields.IsLoggedIn
+	retval.IsTokenExpired = v.TrackerFields.IsTokenExpired
+	retval.SupportsPrivateTracking = v.TrackerFields.SupportsPrivateTracking
+	retval.SupportsReadingDates = v.TrackerFields.SupportsReadingDates
+	retval.SupportsTrackDeletion = v.TrackerFields.SupportsTrackDeletion
+	retval.Scores = v.TrackerFields.Scores
+	retval.Statuses = v.TrackerFields.Statuses
+	return &retval, nil
 }
 
 // MoveCategoryResponse is returned by MoveCategory on success.
@@ -15033,6 +15913,18 @@ type __MigrationMangaInput struct {
 // GetId returns __MigrationMangaInput.Id, and is useful for accessing the field via an interface.
 func (v *__MigrationMangaInput) GetId() int { return v.Id }
 
+// __MigrationPairInput is used internally by genqlient
+type __MigrationPairInput struct {
+	From int `json:"from"`
+	To   int `json:"to"`
+}
+
+// GetFrom returns __MigrationPairInput.From, and is useful for accessing the field via an interface.
+func (v *__MigrationPairInput) GetFrom() int { return v.From }
+
+// GetTo returns __MigrationPairInput.To, and is useful for accessing the field via an interface.
+func (v *__MigrationPairInput) GetTo() int { return v.To }
+
 // __MigrationTargetInput is used internally by genqlient
 type __MigrationTargetInput struct {
 	Id int `json:"id"`
@@ -15040,6 +15932,18 @@ type __MigrationTargetInput struct {
 
 // GetId returns __MigrationTargetInput.Id, and is useful for accessing the field via an interface.
 func (v *__MigrationTargetInput) GetId() int { return v.Id }
+
+// __MigrationTrackStateInput is used internally by genqlient
+type __MigrationTrackStateInput struct {
+	From int `json:"from"`
+	To   int `json:"to"`
+}
+
+// GetFrom returns __MigrationTrackStateInput.From, and is useful for accessing the field via an interface.
+func (v *__MigrationTrackStateInput) GetFrom() int { return v.From }
+
+// GetTo returns __MigrationTrackStateInput.To, and is useful for accessing the field via an interface.
+func (v *__MigrationTrackStateInput) GetTo() int { return v.To }
 
 // __MoveCategoryInput is used internally by genqlient
 type __MoveCategoryInput struct {
@@ -17370,6 +18274,88 @@ func MigrationManga(
 	return data_, err_
 }
 
+// The query executed by MigrationPair.
+const MigrationPair_Operation = `
+query MigrationPair ($from: Int!, $to: Int!) {
+	fromManga: manga(id: $from) {
+		... MigrationMangaFields
+	}
+	fromChapters: chapters(condition: {mangaId:$from}) {
+		nodes {
+			... MigrationChapterFields
+		}
+	}
+	toManga: manga(id: $to) {
+		... MigrationMangaFields
+	}
+	toChapters: chapters(condition: {mangaId:$to}) {
+		nodes {
+			... MigrationChapterFields
+		}
+	}
+}
+fragment MigrationMangaFields on MangaType {
+	id
+	title
+	sourceId
+	user {
+		inLibrary
+		unreadCount
+		downloadCount
+	}
+	source {
+		id
+		displayName
+	}
+	categories {
+		nodes {
+			id
+			default
+			meta {
+				key
+				value
+			}
+		}
+	}
+}
+fragment MigrationChapterFields on ChapterType {
+	id
+	chapterNumber
+	user {
+		isRead
+		isBookmarked
+		isDownloaded
+	}
+}
+`
+
+func MigrationPair(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	from int,
+	to int,
+) (data_ *MigrationPairResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "MigrationPair",
+		Query:  MigrationPair_Operation,
+		Variables: &__MigrationPairInput{
+			From: from,
+			To:   to,
+		},
+	}
+
+	data_ = &MigrationPairResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The mutation executed by MigrationTarget.
 const MigrationTarget_Operation = `
 mutation MigrationTarget ($id: Int!) {
@@ -17431,6 +18417,91 @@ func MigrationTarget(
 	}
 
 	data_ = &MigrationTargetResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by MigrationTrackState.
+const MigrationTrackState_Operation = `
+query MigrationTrackState ($from: Int!, $to: Int!) {
+	trackers {
+		nodes {
+			... TrackerFields
+		}
+	}
+	from: manga(id: $from) {
+		id
+		trackRecords {
+			nodes {
+				... TrackRecordFields
+			}
+		}
+	}
+	to: manga(id: $to) {
+		id
+		trackRecords {
+			nodes {
+				... TrackRecordFields
+			}
+		}
+	}
+}
+fragment TrackerFields on TrackerType {
+	id
+	name
+	icon
+	isLoggedIn
+	isTokenExpired
+	supportsPrivateTracking
+	supportsReadingDates
+	supportsTrackDeletion
+	scores
+	statuses {
+		name
+		value
+	}
+}
+fragment TrackRecordFields on TrackRecordType {
+	id
+	trackerId
+	mangaId
+	remoteId
+	remoteUrl
+	title
+	status
+	lastChapterRead
+	totalChapters
+	score
+	displayScore
+	startDate
+	finishDate
+	private
+}
+`
+
+func MigrationTrackState(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	from int,
+	to int,
+) (data_ *MigrationTrackStateResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "MigrationTrackState",
+		Query:  MigrationTrackState_Operation,
+		Variables: &__MigrationTrackStateInput{
+			From: from,
+			To:   to,
+		},
+	}
+
+	data_ = &MigrationTrackStateResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
