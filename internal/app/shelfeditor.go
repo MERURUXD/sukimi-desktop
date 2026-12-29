@@ -995,11 +995,11 @@ func (a *app) shelfEditorFooter(m locales.Messages, e *shelfEditor, refs *shelfF
 				})
 			})
 			if ask {
-				softButton(m.ShelfEditKeep()).Key("shelf-editor-keep").OnClick(act(func() { e.ask = false })).AutoFocus()
+				settingsQuietButton(m.ShelfEditKeep()).Key("shelf-editor-keep").OnClick(act(func() { e.ask = false })).AutoFocus()
 				kitButton(m.ShelfEditDrop(), kitButtonOpts{Variant: btnDanger, Size: sizeSM}).Key("shelf-editor-drop").OnClick(act(func() { e.open = false }))
 				return
 			}
-			softButton(m.CommonCancel()).Key("shelf-editor-cancel").OnClick(act(func() { a.closeShelfEditor() }))
+			settingsQuietButton(m.CommonCancel()).Key("shelf-editor-cancel").OnClick(act(func() { a.closeShelfEditor() }))
 			settingsSolidButtonLive("shelf-editor-save", live(func() string {
 				if e.id == 0 {
 					return m.SettingsCategoryCreate()

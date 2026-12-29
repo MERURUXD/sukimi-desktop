@@ -681,7 +681,23 @@ func (a *app) tagRows(m locales.Messages) {
 		for _, u := range usage {
 			u := u
 			name := u.Name
-			settingsListTile().Key("tag-" + name).Children(func() {
+			tile := settingsListTile().Key("tag-" + name)
+			hovered := ui.NewSignal(false)
+			tile.OnHover(hovered.Set).Children(func() {
+				if tm.confirm == name {
+					settingsConfirmRow(settingsConfirmOpts{
+						Title:        m.LibraryDeleteTagPrompt(name),
+						ConfirmLabel: m.SettingsActionDelete(),
+						ConfirmKey:   "tag-delete-confirm",
+						FocusCancel:  true,
+						OnCancel:     func() { tm.confirm = "" },
+						OnConfirm: func() {
+							tm.confirm = ""
+							a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
+						},
+					})
+					return
+				}
 				ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 					if tm.editing == name {
 						commit := act(func() {
@@ -697,26 +713,18 @@ func (a *app) tagRows(m locales.Messages) {
 						row.Style(style.Grow(1))
 						in.AutoFocus()
 						in.OnSubmit(commit).OnShortcut(0, ui.KeyEscape, cancel)
-						softButton(m.LibrarySave()).OnClick(commit)
-						softButton(m.LibraryCancel()).OnClick(cancel)
+						settingsQuietButton(m.LibraryCancel()).OnClick(cancel)
+						settingsSolidButton("tag-rename-save", m.LibrarySave(), false, commit)
 						return
 					}
 					ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 						ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
 						ui.Text(m.LibraryTagCount(u.Count)).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()))
 					})
-					iconPill(m.LibraryRenameTag(name), iconPencil).OnClick(act(func() {
-						tm.editing, tm.text, tm.confirm = name, name, ""
-					}))
-					if tm.confirm != name {
-						softButton(m.LibraryDelete()).Label(m.LibraryDeleteTagEverywhere(name)).OnClick(act(func() { tm.confirm = name }))
-						return
-					}
-					again := kitButton(m.LibraryDeleteAgain(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Label: m.LibraryDeleteTagEverywhere(name)})
-					onConfirmClick(again, act(func() {
-						tm.confirm = ""
-						a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
-					}))
+					settingsRowActions(func() bool { return hovered.Get() || tile.FocusWithin() }, func() {
+						toolButton("rename", m.LibraryRenameTag(name), iconRename, false, func() { tm.editing, tm.text, tm.confirm = name, name, "" })
+						toolButton("delete", m.LibraryDeleteTagEverywhere(name), iconTrash, false, func() { tm.confirm = name })
+					})
 				})
 			})
 		}

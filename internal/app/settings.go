@@ -755,7 +755,7 @@ func (a *app) serverSettings() {
 	login := a.info.Auth == backend.AuthLogin
 	settingsSection(m.SettingsServerCurrent(), "", func() {
 		settingRow(m.SettingsServerAddress(), serverHost(m, a.server), func() {
-			softButton(m.SettingsServerChange()).OnClick(act(a.changeServer))
+			settingsTextButtonEnd(m.SettingsServerChange()).OnClick(act(a.changeServer))
 		})
 		settingLine(func() {
 			settingName(m.SettingsServerVersion())
@@ -789,7 +789,7 @@ func (a *app) serverSettings() {
 			a.changePasswordRow()
 			settingRow(m.SettingsSignedIn(), "", func() {
 				ui.Show(live(func() bool { return !a.askOut }), func() {
-					softButton(m.SettingsServerSignOut()).OnClick(act(func() { a.askOut = true }))
+					settingsTextButtonEnd(m.SettingsServerSignOut()).OnClick(act(func() { a.askOut = true }))
 				})
 				ui.Show(live(func() bool { return a.askOut }), func() {
 					ui.Row().Style(style.Gap(8)).Children(func() {

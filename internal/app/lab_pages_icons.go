@@ -443,6 +443,8 @@ func labIconLabel(m locales.Messages, name string) string {
 		return m.LabIconNameFilePlus()
 	case "filter":
 		return m.LabIconNameFilter()
+	case "folder-output":
+		return m.LabIconNameFolderOutput()
 	case "folders":
 		return m.LabIconNameFolders()
 	case "gallery-vertical":

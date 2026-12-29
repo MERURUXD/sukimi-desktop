@@ -112,10 +112,11 @@ func TestInlineConfirmIgnoresRepeatClick(t *testing.T) {
 	})
 	t.Run("tag", func(t *testing.T) {
 		h := tagSettings(t)
+		hoverRow(h, "热血")
 		clickRepeatedly(h, zh.LibraryDeleteTagEverywhere("热血"))
 		check(t, h.a.tagManage.confirm == "热血" && !h.a.tagBusy)
 		h.settle()
-		h.click(zh.LibraryDeleteTagEverywhere("热血"))
+		h.click(zh.SettingsActionDelete())
 		h.until("tag deleted", func() bool { return !h.a.tagBusy && h.tt.HasText(zh.LibraryTagsEmpty()) })
 	})
 }
@@ -142,8 +143,8 @@ func TestInlineConfirmKeyboardIsImmediate(t *testing.T) {
 	}
 }
 
-// The delete button keeps the focus as it turns into its confirmation.
-func TestTagDeleteKeepsKeyboardFocus(t *testing.T) {
+// Asking to delete from the keyboard leaves the focus on Cancel, as in the other lists.
+func TestTagDeleteFocusesCancel(t *testing.T) {
 	h := tagSettings(t)
 	label := zh.LibraryDeleteTagEverywhere("热血")
 	for range 200 {
@@ -154,8 +155,8 @@ func TestTagDeleteKeepsKeyboardFocus(t *testing.T) {
 	}
 	h.tt.KeyPress(0, ui.KeyEnter)
 	h.tt.Frame()
-	if h.a.tagManage.confirm != "热血" || !h.tt.Focused(label) {
-		t.Fatalf("after Enter: confirm %q, focused %v", h.a.tagManage.confirm, h.tt.Focused(label))
+	if h.a.tagManage.confirm != "热血" || !h.tt.Focused(zh.CommonCancel()) {
+		t.Fatalf("after Enter: confirm %q, Cancel focused %v", h.a.tagManage.confirm, h.tt.Focused(zh.CommonCancel()))
 	}
 }
 
@@ -171,8 +172,8 @@ func tagSettings(t *testing.T) *harness {
 
 func TestTagDeleteConfirmIsRed(t *testing.T) {
 	h := tagSettings(t)
-	red := func() int {
-		node, ok := h.tt.AccessNamed(zh.LibraryDeleteTagEverywhere("热血"))
+	red := func(label string) int {
+		node, ok := h.tt.AccessNamed(label)
 		if !ok {
 			t.Fatal("no delete button")
 		}
@@ -191,14 +192,15 @@ func TestTagDeleteConfirmIsRed(t *testing.T) {
 		act(func() { h.a.tagManage.confirm = "" })()
 		h.tt.SetDark(dark)
 		h.settle()
-		if n := red(); n != 0 {
+		if n := red(zh.LibraryDeleteTagEverywhere("热血")); n != 0 {
 			t.Fatalf("dark=%v: the first step is already red (%d pixels)", dark, n)
 		}
+		hoverRow(h, "热血")
 		h.click(zh.LibraryDeleteTagEverywhere("热血"))
 		h.tt.MoveTo(ui.Point{X: 1, Y: 1})
 		h.settle()
-		if !h.tt.HasText(zh.LibraryDeleteAgain()) || red() < 20 {
-			t.Fatalf("dark=%v: the confirming step has %d red pixels", dark, red())
+		if n := red(zh.SettingsActionDelete()); n < 20 {
+			t.Fatalf("dark=%v: the confirming step has %d red pixels", dark, n)
 		}
 	}
 }

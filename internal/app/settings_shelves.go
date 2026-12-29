@@ -658,7 +658,7 @@ func (a *app) shelvesPage() {
 				row, in := kitTextInput(&s.newName, kitInputOpts{Size: sizeSM, Label: m.ShelfNameNew(), Placeholder: m.ShelfNameNew()})
 				row.Style(style.Grow(1))
 				in.OnSubmit(act(a.createManagedShelf))
-				softButton(m.SettingsCategoryCreate()).Key("shelf-create").Disabled(live(func() bool {
+				settingsQuietButton(m.SettingsCategoryCreate()).Key("shelf-create").Disabled(live(func() bool {
 					return a.shelfManageOff() || strings.TrimSpace(s.newName) == ""
 				})).OnClick(act(a.createManagedShelf))
 			})
@@ -696,9 +696,8 @@ func (a *app) shelvesPage() {
 					}
 				})
 				a.shelfRows(true)
-				settingRow(m.ShelfSmartNew(), m.ShelfSmartNewHint(), func() {
-					softButton(m.SettingsCategoryCreate()).Key("shelf-smart-new").Disabled(live(a.shelfManageBusy)).OnClick(act(a.openNewSmartShelf))
-				})
+				settingsLinkRow("shelf-smart-new", m.ShelfSmartNew(), m.ShelfSmartNewHint, nil, iconPlus, a.openNewSmartShelf).
+					Disabled(live(a.shelfManageBusy))
 			})
 		})
 		ui.DynamicOn(live(func() string {
@@ -709,7 +708,7 @@ func (a *app) shelvesPage() {
 			}
 			settingsSection("", "", func() {
 				settingRow(m.ShelfRestore(), m.ShelfRestoreHint(names), func() {
-					softButton(m.ShelfRestoreAction()).Key("shelf-restore").Disabled(live(a.shelfManageOff)).OnClick(act(a.restorePresetShelves))
+					settingsQuietButton(m.ShelfRestoreAction()).Key("shelf-restore").Disabled(live(a.shelfManageOff)).OnClick(act(a.restorePresetShelves))
 				})
 			})
 		})
@@ -862,7 +861,7 @@ func (a *app) shelfDeleteRow(key shelfKey) {
 	tk := kitTokens()
 	ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 		rowText(m.SettingsCategoryDeletePrompt(b.label(m)), hint, mutedTextColor(tk))
-		softButton(m.CommonCancel()).Key("shelf-delete-cancel").OnClick(act(a.shelfManage.close)).AutoFocus()
+		settingsQuietButton(m.CommonCancel()).Key("shelf-delete-cancel").OnClick(act(a.shelfManage.close)).AutoFocus()
 		onConfirmClick(kitButton(m.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, DisabledFn: live(a.shelfManageOff)}).
 			Key("shelf-delete-confirm"), act(a.deleteShelf))
 	})
@@ -897,7 +896,7 @@ func (a *app) shelfEditForm(key shelfKey) {
 			shelfDisplayOptions(m, &s.draft, check)
 		})
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			softButton(m.CommonCancel()).Key("shelf-edit-cancel").OnClick(act(s.close))
+			settingsQuietButton(m.CommonCancel()).Key("shelf-edit-cancel").OnClick(act(s.close))
 			settingsSolidButtonLive("shelf-edit-save", func() string { return m.SettingsActionSave() },
 				live(func() bool { return a.shelfManageOff() || strings.TrimSpace(s.draft.name) == "" }), a.saveShelfEdit)
 		})

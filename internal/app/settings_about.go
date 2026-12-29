@@ -74,14 +74,10 @@ func (a *app) aboutSettings() {
 		if a.cfg != nil && a.cfg.problem != "" {
 			settingsProblem(m.SettingsConfigUnreadable(filepath.Base(a.cfg.problem)), nil)
 		}
-		settingRow(m.SettingsDataDirectory(), "", func() {
-			softButton(m.SettingsActionOpenFolder()).Key("settings-data-directory").OnClick(act(a.openDataDirectory))
-		})
+		settingsFolderLink("settings-data-directory", m.SettingsDataDirectory(), nil, a.openDataDirectory)
 		// Embedded Shiki's library, extensions, and downloads use a separate location (%LOCALAPPDATA%), which a full-machine backup or move should include.
 		settingsShow(live(func() bool { return a.dial.LocalDir() != "" && a.cfg != nil && a.cfg.Server == connect.LocalAddr }), func() {
-			settingRow(m.SettingsLocalShikiData(), m.SettingsLocalShikiDataHint(), func() {
-				softButton(m.SettingsActionOpenFolder()).Key("settings-local-shiki-directory").OnClick(act(a.openLocalShikiDirectory))
-			})
+			settingsFolderLink("settings-local-shiki-directory", m.SettingsLocalShikiData(), m.SettingsLocalShikiDataHint, a.openLocalShikiDirectory)
 		})
 	})
 	settingsSection("", "", func() {
@@ -170,13 +166,11 @@ func (a *app) stableUpdateRow(m locales.Messages) {
 				ui.Show(live(func() bool { return a.updatePage() != "" }), func() {
 					settingsSolidButton("settings-client-download", m.SettingsActionDownload(), false, func() { c.OpenURL(a.updatePage()) })
 				})
-				checking := live(func() bool { return a.clientUpdate != nil && a.clientUpdate.checking })
-				kitButton("", kitButtonOpts{Variant: btnGlass, Size: sizeSM, Text: func() string {
-					if checking() {
-						return m.SettingsAboutUpdateChecking()
-					}
-					return m.SettingsActionCheckUpdate()
-				}}).Key("settings-client-check").Disabled(checking).OnClick(act(a.checkForUpdate))
+				// The hint reports the running check, so the label and its width stay put.
+				ui.Show(live(func() bool { return a.updatePage() == "" }), func() {
+					settingsTextButtonEnd(m.SettingsActionCheckUpdate()).Key("settings-client-check").
+						Disabled(live(func() bool { return a.clientUpdate != nil && a.clientUpdate.checking })).OnClick(act(a.checkForUpdate))
+				})
 			})
 		})
 	})
@@ -211,22 +205,20 @@ func (a *app) devUpdateSettings(m locales.Messages) {
 						settingsSolidButton("settings-update-download", m.SettingsActionDownloadUpdate(), false, a.installDevUpdate)
 					})
 					ui.Show(live(func() bool { return phase() == updDownloading }), func() {
-						softButton(m.CommonCancel()).Key("settings-update-cancel").OnClick(act(a.cancelDevUpdate))
+						settingsQuietButton(m.CommonCancel()).Key("settings-update-cancel").OnClick(act(a.cancelDevUpdate))
 					})
 					ui.Show(live(func() bool { return phase() == updReady }), func() {
 						settingsSolidButton("settings-update-restart", m.SettingsActionRestartUpdate(), false, a.restartToUpdate)
 					})
 					ui.Show(live(func() bool { return phase() == updFailed }), func() {
-						softButton(m.CommonRetry()).Key("settings-update-retry").OnClick(act(a.retryDevUpdate))
+						settingsQuietButton(m.CommonRetry()).Key("settings-update-retry").OnClick(act(a.retryDevUpdate))
 					})
-					ui.Show(live(func() bool { p := phase(); return p != updDownloading && p != updReady && p != updFailed }), func() {
-						checking := live(func() bool { return phase() == updChecking })
-						kitButton("", kitButtonOpts{Variant: btnGlass, Size: sizeSM, Text: func() string {
-							if checking() {
-								return m.SettingsAboutUpdateChecking()
-							}
-							return m.SettingsActionCheckUpdate()
-						}}).Key("settings-update-check").Disabled(checking).OnClick(act(func() { a.checkDevUpdate(false) }))
+					ui.Show(live(func() bool {
+						p := phase()
+						return p != updAvailable && p != updDownloading && p != updReady && p != updFailed
+					}), func() {
+						settingsTextButtonEnd(m.SettingsActionCheckUpdate()).Key("settings-update-check").
+							Disabled(live(func() bool { return phase() == updChecking })).OnClick(act(func() { a.checkDevUpdate(false) }))
 					})
 				})
 			})
