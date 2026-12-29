@@ -233,7 +233,7 @@ func (s *Session) signIn(start func(*client.Client) error) error {
 			cancelReading = s.resetReadingCtxLocked()
 			s.epoch++
 			epoch = s.epoch
-			s.c, s.saveErr, s.names = c, nil, nil
+			s.c, s.saveErr, s.names, s.lost = c, nil, nil, false
 		}
 		s.savedLocked(epoch, se)
 		s.mu.Unlock()
@@ -256,10 +256,10 @@ func (s *Session) saved(epoch int, se api.Session) {
 }
 
 func (s *Session) savedLocked(epoch int, se api.Session) {
-	if s.epoch != epoch {
+	if s.epoch != epoch || s.lost {
 		return
 	}
-	s.user, s.admin, s.lost = se.User.ID, se.User.Role == roleAdmin, false
+	s.user, s.admin = se.User.ID, se.User.Role == roleAdmin
 	if err := s.store.Save(se.RefreshToken); err != nil {
 		s.saveErr = &backend.TokenSaveError{Err: err}
 	}
@@ -422,7 +422,7 @@ func (s *Session) Login(ctx context.Context, username, password string) error {
 func (s *Session) takeSaveErr(epoch int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.epoch != epoch {
+	if s.epoch != epoch || s.lost {
 		return backend.ErrNoToken
 	}
 	err := s.saveErr
@@ -436,11 +436,12 @@ func (s *Session) Restore(ctx context.Context) error {
 		_, err := s.Me(ctx)
 		return err
 	}
+	// Loading may block while another login replaces the client.
+	c, epoch := s.conn()
 	tok, err := s.store.Load()
-	if err != nil {
+	if err != nil || s.current() != epoch {
 		return backend.ErrNoToken
 	}
-	c, epoch := s.conn()
 	c.SetSession(api.Session{RefreshToken: tok})
 	if _, err := s.meOn(ctx, c, epoch); err != nil {
 		return err
