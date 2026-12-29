@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -325,5 +326,138 @@ func TestBookmarkZoomLowItemReduceMotion(t *testing.T) {
 	}
 	if dLayers := b.tt.Stats().Layers - st0.Layers; dLayers != 0 {
 		t.Errorf("allocated %d offscreen layers with ReduceMotion, want 0", dLayers)
+	}
+}
+
+// While passTop's top mask is active during reader close to an entry under the floating bar,
+// closingFrame must composite as a single flattened picture matching whole-sheet flattening
+// so face's background and the translucent page do not bleed through each other.
+func TestReaderCloseMaskedMatchesFlattened(t *testing.T) {
+	const (
+		w = 400
+		h = 300
+	)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	newMotion := func() *readerMotion {
+		return &readerMotion{
+			screenShot: screenShot{size: ui.Point{X: w, Y: h}, shot: true},
+			exit:       true,
+			run:        true,
+			start:      start,
+			door:       ui.Rect{X: 80, Y: -24, W: 140, H: 180},
+			doorR:      8,
+			picture:    true,
+			from:       ui.Rect{W: w, H: h},
+			fromK:      1,
+		}
+	}
+	initCanvases := func(p *ui.Painter, m *readerMotion) {
+		if m.snap == nil {
+			m.snap = ui.NewCanvas(w, h)
+			m.snap.Draw(p, func(cp *ui.Painter) {
+				cp.Fill(ui.Rect{W: w, H: h}, style.RGB(180, 40, 40), 0)
+			})
+		}
+		if m.face == nil {
+			m.face = ui.NewCanvas(140, 180)
+			m.face.Draw(p, func(cp *ui.Painter) {
+				cp.Fill(ui.Rect{W: 140, H: 180}, style.RGB(30, 80, 160), 0)
+			})
+		}
+	}
+
+	mGot := newMotion()
+	aGot := &app{motion: mGot, screen: screenMain}
+	ttGot := ui.NewTesterWith(func() {
+		aGot.topPass = ui.NewSignal[*topPass](nil)
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(20, 30, 50))).
+			Draw(func(p *ui.Painter, _ ui.Rect) { initCanvases(p, mGot) })
+		aGot.readerCover(w, h)
+	}, w, h, ui.TesterOptions{
+		Preferences: ui.Preferences{TextScale: 1},
+		Now:         start,
+	})
+	defer ttGot.Close()
+
+	mWant := newMotion()
+	ttWant := ui.NewTesterWith(func() {
+		c := ui.Current()
+		tick := ui.NewSignal(0)
+		loop := ui.OnFrame(func(_ ui.Frame) bool {
+			tick.Update(func(n int) int { return n + 1 })
+			return true
+		})
+		loop.Start()
+		pose := func() (ui.Rect, float32, float32, float32) {
+			tick.Get()
+			return mWant.pose(c.Now())
+		}
+		over := func() float32 {
+			rect, _, _, k := pose()
+			if mWant.door.W == 0 || mWant.door.Y >= topBlurH || rect.Y >= topBlurH {
+				return 1
+			}
+			return topPassOver(k)
+		}
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(20, 30, 50))).
+			Draw(func(p *ui.Painter, _ ui.Rect) { initCanvases(p, mWant) })
+		fill := style.Of(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(style.Fill), style.Height(style.Fill))
+		layer := ui.Box().Style(fill)
+		var sheet ui.Element
+		layer.Children(func() {
+			sheet = ui.Box().Style(fill).Children(func() { mWant.closingFrame(pose, tick, over, false) })
+		})
+		ui.Effect(func() {
+			shown := over()
+			if shown >= 1 || h <= topBlurH {
+				layer.Mask()
+				sheet.Effect(nil)
+				return
+			}
+			sheet.Effect(flatten{})
+			layer.Mask(ui.Mask{Image: ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+				{Color: style.RGBA(0, 0, 0, shown), At: 0},
+				{Color: style.RGBA(0, 0, 0, shown), At: dragH / float32(h)},
+				{Color: style.RGBA(0, 0, 0, 1), At: topBlurH / float32(h)},
+			}}})
+		})
+	}, w, h, ui.TesterOptions{
+		Preferences: ui.Preferences{TextScale: 1},
+		Now:         start,
+	})
+	defer ttWant.Close()
+
+	// Warm first frame so canvases are initialized before comparing masked frames.
+	ttGot.Frame()
+	ttWant.Frame()
+
+	maskedFrames := 0
+	for step := range 40 {
+		ttGot.Frame()
+		ttWant.Frame()
+		if ttGot.Now().Sub(start) >= flightDuration {
+			break
+		}
+		p := aGot.topPass.Peek()
+		if p == nil || !p.active {
+			continue
+		}
+		maskedFrames++
+		gotImg, wantImg := ttGot.Image(), ttWant.Image()
+		maxGap, maxX, maxY := 0, 0, 0
+		for y := range h {
+			for x := range w {
+				if gap := colorGap(gotImg.RGBAAt(x, y), wantImg.RGBAAt(x, y)); gap > maxGap {
+					maxGap, maxX, maxY = gap, x, y
+				}
+			}
+		}
+		if maxGap > 2 {
+			t.Fatalf("frame %d (t=%v): masked closingFrame differs from whole-sheet flatten by %d at (%d,%d)",
+				step, ttGot.Now().Sub(start), maxGap, maxX, maxY)
+		}
+	}
+	if maskedFrames < 5 {
+		t.Fatalf("only %d masked frames checked, want at least 5", maskedFrames)
 	}
 }
