@@ -46,9 +46,11 @@ type markState struct {
 }
 
 type markLoad struct {
-	busy, ok bool
-	again    bool // Another load was requested in flight; reread when this one finishes.
-	err      catalogError
+	// Write sequence covered by the last successful full prefix read.
+	refreshedThrough int
+	busy, ok         bool
+	again            bool // Another load was requested in flight; reread when this one finishes.
+	err              catalogError
 }
 
 var errNoMarkUser = errors.New("cannot save marks without the current account")
@@ -105,7 +107,7 @@ func (a *app) loadMarks(feature string) {
 					m.values[key] = value
 				}
 			}
-			l.ok, l.err = true, nil
+			l.ok, l.err, l.refreshedThrough = true, nil, sent
 			m.rev++
 			a.marksChanged(feature, true)
 			if feature == marks.Favorite || feature == marks.Later {
@@ -291,6 +293,11 @@ func (a *app) rereadMarkKeys(feature string, keys []string) {
 		fresh, err := s.GlobalMetaKeys(ctx, keys)
 		err = marksError(err)
 		return func() {
+			// A full refresh started after this failed write also reconciled
+			// missing keys. Its result supersedes the older per-key response.
+			if l := m.loads[feature]; l != nil && l.refreshedThrough >= sent {
+				return
+			}
 			if err != nil {
 				log.Printf("Could not reload tags; keeping the current local values: %v", err)
 				a.flushNotices()

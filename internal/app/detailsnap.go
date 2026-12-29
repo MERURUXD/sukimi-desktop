@@ -271,7 +271,7 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 			}
 			// A notification can arrive during a failing read. Retry only if
 			// the failure predates invalidation, never on a fresh failure.
-			superseded := a.bookmarks.pagesDistrusted[id] > bookmarkRevision
+			superseded := a.bookmarks.pagesInvalidatedSince(id, bookmarkRevision)
 			if (err == nil || superseded) && d.pageMarksStale && (shown || a.readerDetail() == d) {
 				a.syncPageBookmarks(d)
 			}

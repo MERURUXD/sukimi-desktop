@@ -1129,7 +1129,7 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 		pages     []int
 		live      *detail
 	}
-	var directJobs []writeJob
+	var writeJobs []writeJob
 	var fetchGroups []mangaRemovalGroup
 
 	for _, mg := range grouped {
@@ -1144,7 +1144,7 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 				continue
 			}
 			if live := a.findWritableDetailForChapter(mg.mangaID, ch.chapterID); live != nil {
-				directJobs = append(directJobs, writeJob{
+				writeJobs = append(writeJobs, writeJob{
 					mangaID:   mg.mangaID,
 					chapterID: ch.chapterID,
 					pages:     ch.pages,
@@ -1162,7 +1162,7 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 		}
 	}
 
-	remainingOps := len(directJobs) + len(fetchGroups)
+	remainingOps := len(writeJobs) + len(fetchGroups)
 	if remainingOps == 0 {
 		finish()
 		return
@@ -1264,10 +1264,32 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 		})
 	}
 
-	// Mark all chapters pending upfront so concurrent toggles or restores cannot race.
-	for _, job := range directJobs {
+	// Finish all reads before issuing any writes. Otherwise the first
+	// write's metadata echo invalidates other reads in this batch.
+	since, restore := a.bookmarkSnapshot(), a.restoreMark()
+	reads := len(fetchGroups)
+	writeBatch := func() {
+		restored := a.restoreMayWrite() || a.restoredSince(restore)
+		for _, job := range writeJobs {
+			if restored || a.bookmarks.pagesInvalidatedSince(job.mangaID, since) || !a.pageMarksWritable(job.live) {
+				a.releaseChapterPending(job.chapterID)
+				reason := errBookmarkChapterPending
+				if restored {
+					reason = errBookmarkRestoreRunning
+				}
+				res.Busy = append(res.Busy, bookmarkChapterRemovalResult{MangaID: job.mangaID, ChapterID: job.chapterID, Err: reason})
+				stepDone()
+				continue
+			}
+			issueWrite(job.live, job.mangaID, job.chapterID, job.pages)
+		}
+	}
+	for _, job := range writeJobs {
 		a.markChapterPending(job.chapterID)
-		issueWrite(job.live, job.mangaID, job.chapterID, job.pages)
+	}
+	if reads == 0 {
+		writeBatch()
+		return
 	}
 
 	for _, fg := range fetchGroups {
@@ -1275,14 +1297,19 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 		for _, ch := range fg.chapters {
 			a.markChapterPending(ch.chapterID)
 		}
-		since := a.bookmarkSnapshot()
-		restore := a.restoreMark()
+
 		a.later(func() func() {
 			detailResp, err := conn.MangaDetail(ctx, fg.mangaID, false)
 			return func() {
 				if gen != a.gen {
 					return
 				}
+				defer func() {
+					reads--
+					if reads == 0 {
+						writeBatch()
+					}
+				}()
 				if err != nil {
 					for _, ch := range fg.chapters {
 						a.releaseChapterPending(ch.chapterID)
@@ -1307,39 +1334,13 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 					stepDone()
 					return
 				}
-				if a.restoreMayWrite() || a.restoredSince(restore) {
-					for _, ch := range fg.chapters {
-						a.releaseChapterPending(ch.chapterID)
-						res.Busy = append(res.Busy, bookmarkChapterRemovalResult{
-							MangaID:   fg.mangaID,
-							ChapterID: ch.chapterID,
-							Err:       errBookmarkRestoreRunning,
-						})
-					}
-					stepDone()
-					return
-				}
-
 				transient := &detail{m: a.mangaRef(fg.mangaID, detailResp.Title, "")}
 				transient.fill(detailResp)
 				a.restoreBookmarks(transient, since)
-				if !a.pageMarksWritable(transient) {
-					for _, ch := range fg.chapters {
-						a.releaseChapterPending(ch.chapterID)
-						res.Failed = append(res.Failed, bookmarkChapterRemovalResult{
-							MangaID:   fg.mangaID,
-							ChapterID: ch.chapterID,
-							Err:       errBookmarkChapterPending,
-						})
-					}
-					stepDone()
-					return
-				}
-
 				// Expand this fetch group into per-chapter write steps.
 				remainingOps += len(fg.chapters) - 1
 				for _, ch := range fg.chapters {
-					issueWrite(transient, fg.mangaID, ch.chapterID, ch.pages)
+					writeJobs = append(writeJobs, writeJob{fg.mangaID, ch.chapterID, ch.pages, transient})
 				}
 			}
 		})
