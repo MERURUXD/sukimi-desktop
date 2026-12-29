@@ -257,7 +257,7 @@ func TestReloadChapterPreservesOtherChapterSplitHalfZoomAndPan(t *testing.T) {
 	visit := markReadingVisitIdle(t, h)
 
 	unlock()
-	h.until("chapter 1 reload finished", func() bool { return !r.reloading })
+	h.until("chapter 1 reload finished", func() bool { return r.activeReload == nil })
 	h.tt.Frame()
 
 	if shot := os.Getenv("SUKIMI_RELOAD_SHOT"); shot != "" {
@@ -359,7 +359,7 @@ func runReloadDeltaCases(t *testing.T, cases []reloadDeltaCase) {
 			visit := markReadingVisitIdle(t, h)
 
 			unlock()
-			h.until("reload completed", func() bool { return !r.reloading })
+			h.until("reload completed", func() bool { return r.activeReload == nil })
 			h.tt.Frame()
 
 			wantIndex := oldIndex
@@ -469,7 +469,7 @@ func TestReloadChapterStripPreservesPositionAndLastVisible(t *testing.T) {
 			wantKey := r.key(r.pages[r.index])
 
 			unlock()
-			h.until("strip reload done", func() bool { return !r.reloading })
+			h.until("strip reload done", func() bool { return r.activeReload == nil })
 			h.tt.Frame()
 			h.tt.Frame()
 
@@ -531,7 +531,7 @@ func TestReloadChapterStripPreservesPositionAndLastVisible(t *testing.T) {
 		r.scrolled = false
 
 		unlock()
-		h.until("ch2 shrink reload finished", func() bool { return !r.reloading })
+		h.until("ch2 shrink reload finished", func() bool { return r.activeReload == nil })
 
 		if r.here().id != ch1 || r.index != 2 {
 			t.Fatalf("r.index = %d (ch=%d), want 2 (ch=%d)", r.index, r.here().id, ch1)
@@ -561,7 +561,7 @@ func TestReloadChapterStripPreservesPositionAndLastVisible(t *testing.T) {
 
 		unlock2()
 		h.until("second ch2 shrink reload finished", func() bool {
-			if !r.reloading {
+			if r.activeReload == nil {
 				gotLastAfter = r.lastVisible
 				if gotLastAfter >= 0 && gotLastAfter < len(r.pages) {
 					gotKeyAfter = r.key(r.pages[gotLastAfter])
@@ -732,7 +732,7 @@ func TestReloadChapterStripPreservesIntraPageScrollOffset(t *testing.T) {
 
 			unlock()
 			h.until("strip reload completed and inflight drained", func() bool {
-				return !r.reloading && h.a.inflight.Load() == 0
+				return r.activeReload == nil && h.a.inflight.Load() == 0
 			})
 			h.tt.Frame()
 			h.tt.Frame()
@@ -820,7 +820,7 @@ func TestReloadChapterSameChapterAndLifecycle(t *testing.T) {
 		unlock()
 
 		h.until("same-chapter reload completed and re-decoded", func() bool {
-			return !r.reloading && r.index == 1 && r.pages[1].image != nil
+			return r.activeReload == nil && r.index == 1 && r.pages[1].image != nil
 		})
 		if r.half != 0 {
 			t.Errorf("same-chapter reload r.half = %d, want 0", r.half)
@@ -861,7 +861,7 @@ func TestReloadChapterSameChapterAndLifecycle(t *testing.T) {
 		h.tt.Frame()
 
 		unlock()
-		h.until("failed reload finished", func() bool { return !r.reloading })
+		h.until("failed reload finished", func() bool { return r.activeReload == nil })
 
 		if r.notice == nil {
 			t.Errorf("expected reload failure notice to be set")
@@ -906,7 +906,7 @@ func TestReloadChapterSameChapterAndLifecycle(t *testing.T) {
 		h.tt.Frame()
 
 		unlock()
-		h.until("stale reload cleared", func() bool { return !r.reloading })
+		h.until("stale reload cleared", func() bool { return r.activeReload == nil })
 
 		if r.here().id != ch3 || r.half != 1 {
 			t.Errorf("got (ch=%d half=%d), want (ch=%d half=1)", r.here().id, r.half, ch3)

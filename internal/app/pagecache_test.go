@@ -135,7 +135,7 @@ func TestReloadChapterRefetchesAndRecaches(t *testing.T) {
 	h.readChapter()
 	first := hits.total()
 	h.a.reloadChapter()
-	h.until("reload completed", func() bool { return !h.a.reader.reloading && h.pagesSettled() })
+	h.until("reload completed", func() bool { return h.a.reader.activeReload == nil && h.pagesSettled() })
 	if got := hits.total() - first; got < 3 {
 		t.Fatalf("Chapter reload requested only %d pages from the server, want at least 3", got)
 	}
@@ -686,7 +686,7 @@ func TestReloadChapterCancelsOnChapterSwitchAndPreservesCache(t *testing.T) {
 
 	h.post(act(func() { h.a.goChapter(step{r.d, ch3}) }))
 	waitGate(t, h, canceled, "stale ch1 reload canceled after switching to ch3")
-	h.until("ch3 settled", func() bool { return r.here().id == ch3 && !r.reloading && h.pagesSettled() })
+	h.until("ch3 settled", func() bool { return r.here().id == ch3 && r.activeReload == nil && h.pagesSettled() })
 	h.a.pageWork.Wait()
 
 	if r.notice != nil {
@@ -781,7 +781,7 @@ func TestReloadChapterDropsOldPreviewThumbnails(t *testing.T) {
 	r.preview.keep(old1, bmp)
 
 	h.post(act(func() { h.a.reloadChapter() }))
-	h.until("reload completed", func() bool { return !r.reloading && h.pagesSettled() })
+	h.until("reload completed", func() bool { return r.activeReload == nil && h.pagesSettled() })
 
 	for k := range r.preview.thumbs {
 		if k.page[0] == chID && k.reload == 0 {
@@ -844,7 +844,7 @@ func TestReloadOfflineChapterDoesNotTouchOfflineFiles(t *testing.T) {
 
 	h.post(act(func() { h.a.reloadChapter() }))
 	h.until("offline reload completed", func() bool {
-		return !h.a.reader.reloading && h.pagesSettled()
+		return h.a.reader.activeReload == nil && h.pagesSettled()
 	})
 	h.a.pageWork.Wait()
 

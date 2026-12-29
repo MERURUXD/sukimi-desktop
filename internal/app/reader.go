@@ -32,7 +32,7 @@ type page struct {
 	width           float32    // Processed pixel width for Original Size.
 	orig            float32    // Original aspect ratio: cropping can change aspect, but spread pairing uses the original dimensions.
 	data            []byte     // Keep original bytes in a separate preload window so decoding, filter changes, and cropping can reuse them without another download.
-	reload          int        // Reload generation; discard results from earlier loads of this page.
+	reload          int        // Chapter page-list generation, stable across index shifts.
 	look            pageLook   // Processing settings used to produce image.
 	loading         bool
 	err             catalogError // While set, block automatic retries until the user retries, except as errFetch and errShown allow.
@@ -210,12 +210,9 @@ type reader struct {
 	tracked      spot
 	tapX, tapY   float32 // Strip pointer-down position; only a nearby release counts as a tap.
 	tapDown      bool
-	reloading    bool
-	reloadCancel context.CancelFunc
-	reloadStep   step
-	reloadSeq    uint64
+	activeReload *pageLoad
 	savingPages  bool
-	reloads      int
+	pageGen      int
 
 	preload     int
 	look        pageLook // Current page processing settings.
@@ -663,6 +660,20 @@ func pagesOf(at int, l pageList) []page {
 	return out
 }
 
+// The opening list has generation zero. A jump can replace even a chapter
+// already in the preload window, reusing its page keys but not its results.
+func (r *reader) freshPages(at int, list pageList) []page {
+	id := r.path[at].id
+	r.dropChapterSeams(id)
+	r.preview.dropChapter(id)
+	r.pageGen++
+	pages := pagesOf(at, list)
+	for i := range pages {
+		pages[i].reload = r.pageGen
+	}
+	return pages
+}
+
 // Larger join modes supersede smaller ones for the same in-flight chapter load.
 const (
 	joinAppend   = iota // Append without leaving the current page.
@@ -788,18 +799,19 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 					r.index = len(r.pages)
 				}
 				r.path = append(r.path, s)
-				r.pages = append(r.pages, pagesOf(len(r.path)-1, paths)...)
+				r.pages = append(r.pages, r.freshPages(len(r.path)-1, paths)...)
 			case joinPrepend:
 				r.path = slices.Insert(r.path, 0, s)
 				for i := range r.pages {
 					r.pages[i].step++
 				}
-				add := pagesOf(0, paths)
+				add := r.freshPages(0, paths)
 				r.pages = append(add, r.pages...)
 				r.index = len(add) - 1
 			case joinReplace:
 				from := r.rewindSpot()
-				r.path, r.pages, r.index = []step{s}, pagesOf(0, paths), 0
+				r.path = []step{s}
+				r.pages, r.index = r.freshPages(0, paths), 0
 				if c := s.chapter(); c.inProgress() && c.lastPage < len(r.pages) {
 					r.index = c.lastPage
 				}
@@ -1004,7 +1016,7 @@ func (a *app) readerShift(input bool) {
 	a.trackProgress(input)
 }
 
-// pageLoad tracks an in-flight image request and the page's reload generation when it started.
+// pageLoad binds an image request or chapter reload to its original page list.
 type pageLoad struct {
 	reload int
 	cancel context.CancelFunc
@@ -1026,14 +1038,13 @@ func (r *reader) stopLoads() {
 	}
 }
 
-func (r *reader) cancelStaleReload() {
-	if r.reloadCancel == nil || slices.Contains(r.path, r.reloadStep) {
-		return
+func (r *reader) pageListStart(generation int) int {
+	for i := range r.pages {
+		if r.pages[i].reload == generation {
+			return i
+		}
 	}
-	r.reloadCancel()
-	r.reloadCancel = nil
-	r.reloadStep = step{}
-	r.reloading = false
+	return -1
 }
 
 // cancelStaleLoads stops requests for removed pages, superseded reloads, or
@@ -1042,7 +1053,10 @@ func (r *reader) cancelStaleReload() {
 // anyway, but without cancellation they could continue using resources outside
 // loadLimit and starve prefetch for the current window.
 func (r *reader) cancelStaleLoads() {
-	r.cancelStaleReload()
+	if req := r.activeReload; req != nil && r.pageListStart(req.reload) < 0 {
+		req.cancel()
+		r.activeReload = nil
+	}
 	if len(r.loads) == 0 {
 		return
 	}

@@ -162,15 +162,13 @@ func (a *app) toggleCurrentBookmark(later bool) {
 // Reload the chapter's page list and images without leaving the current page.
 func (a *app) reloadChapter() {
 	r := a.reader
-	if r.reloading {
+	if r.activeReload != nil {
 		return
 	}
 	s := r.here()
-	r.reloading, r.notice = true, nil
-	r.reloadSeq++
-	seq := r.reloadSeq
 	ctx, cancel := context.WithCancel(a.readerCtx(r))
-	r.reloadCancel, r.reloadStep = cancel, s
+	req := &pageLoad{reload: r.pages[r.index].reload, cancel: cancel}
+	r.activeReload, r.notice = req, nil
 	load := a.pageLoader()
 	var disk *diskcache.Cache
 	if !r.pages[r.index].local {
@@ -187,35 +185,22 @@ func (a *app) reloadChapter() {
 		return func() {
 			canceled := ctx.Err() != nil
 			cancel()
-			if a.reader != r {
+			if a.reader != r || r.activeReload != req {
 				return
 			}
-			if r.reloadSeq == seq {
-				r.reloading = false
-				r.reloadCancel = nil
-				r.reloadStep = step{}
-			}
-			if canceled {
+			r.activeReload = nil
+			lo := r.pageListStart(req.reload)
+			if canceled || lo < 0 {
 				return
 			}
 			if err != nil {
 				r.notice = func(m locales.Messages) string { return m.ReaderReloadFailed(errorDetail(m, err)) }
 				return
 			}
-			at := slices.Index(r.path, s)
-			lo := slices.IndexFunc(r.pages, func(p page) bool { return p.step == at })
-			if lo < 0 {
-				return // The chapter changed while the reload was in flight.
-			}
+			at := r.pages[lo].step
 			n, cur := r.pages[lo].total, r.pages[r.index]
-			r.reloads++
-			add := pagesOf(at, list)
-			for k := range add {
-				add[k].reload = r.reloads
-			}
+			add := r.freshPages(at, list)
 			r.pages = slices.Replace(r.pages, lo, lo+n, add...)
-			r.dropChapterSeams(s.id)
-			r.preview.dropChapter(s.id)
 			if cur.step == at {
 				r.index = lo + min(cur.num, len(add)-1)
 				a.show(r.index)

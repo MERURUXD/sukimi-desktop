@@ -127,7 +127,7 @@ func (a *app) loadPreview() {
 			if a.reader != r {
 				return
 			}
-			if bmp != nil {
+			if bmp != nil && r.pageListStart(want.reload) >= 0 {
 				r.preview.keep(want, bmp)
 			}
 			// Compare with what is wanted now: the page, filters or display scale may have changed while decoding.
