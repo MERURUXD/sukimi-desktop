@@ -156,4 +156,30 @@ func TestDownloadedVersionContinueReading(t *testing.T) {
 		act(func() { u.a.startWorkRead(u.a.detail, u.ids[0], 0, entryHero) })()
 		u.until("A's Chapter 1", func() bool { return u.reading(0, "第1话", 1) })
 	})
+	t.Run("prev across sources after preferred start", func(t *testing.T) {
+		u := routeHarness(t, bamboo(numbered("第%d话", 1, 3)...), paper(numbered("第 %d 话", 2, 3)...))
+		d := u.a.detail
+		u.click(zh.DetailSelect())
+		act(func() { d.picked[u.line("1").key.id] = true })()
+		u.until("Chapter 1 selected", func() bool { return u.tt.HasText(zh.DetailPickRepresentatives(1)) })
+		u.click(zh.DetailMarkRead())
+		u.until("Chapter 1 marked read", func() bool { return !d.picking && d.chapters[0].read })
+		u.download(1, "第 2 话")
+
+		u.click(zh.CommonContinueReading())
+		u.until("B's downloaded Chapter 2 opens", func() bool { return u.reading(1, "第 2 话", 1) })
+
+		u.tt.Key(0, ui.KeyPageUp)
+		u.tt.Frame()
+		u.until("PageUp prepends A's Chapter 1 at its last page", func() bool {
+			return u.reading(0, "第1话", routePages)
+		})
+
+		u.tt.Key(0, ui.KeyPageDown)
+		u.tt.Frame()
+		u.until("PageDown returns to B's Chapter 2", func() bool { return u.reading(1, "第 2 话", 1) })
+
+		u.click(zh.ReaderNextChapter())
+		u.until("Next Chapter continues to A's Chapter 3", func() bool { return u.reading(0, "第3话", 1) })
+	})
 }
