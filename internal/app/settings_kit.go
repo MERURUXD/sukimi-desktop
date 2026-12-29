@@ -454,11 +454,12 @@ func settingsConfirmActions(o settingsConfirmOpts) {
 
 // settingsConfirmRow renders an inline confirmation row inside a settings tile with prompt copy, Cancel, and Confirm buttons.
 func settingsConfirmRow(o settingsConfirmOpts) ui.Element {
+	tk := kitTokens()
 	return ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 		if o.Body != nil {
 			o.Body()
 		} else if o.Title != "" || o.Hint != "" {
-			rowText(o.Title, o.Hint, style.Palette.TextMuted)
+			rowText(o.Title, o.Hint, mutedTextColor(tk))
 		}
 		settingsConfirmActions(o)
 	})

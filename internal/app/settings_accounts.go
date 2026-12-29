@@ -370,7 +370,8 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 				settingsSolidButtonLive("settings-user-reset-save", func() string { return m.SettingsActionSave() },
 					live(func() bool { return v.busy || v.resetPassword == "" }), reset)
 			default:
-				rowText(u.Name, meta, s.Palette.TextMuted)
+				tk := kitTokens()
+				rowText(u.Name, meta, mutedTextColor(tk))
 				if !self {
 					settingsRowActions(show, func() {
 						off := v.busy

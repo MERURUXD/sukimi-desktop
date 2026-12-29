@@ -282,7 +282,8 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 							settingsSolidButton("settings-conversion-quality-save-"+rk, m.SettingsActionSave(), false, commit)
 						})
 					}
-					ui.Text(m.SettingsConversionTo()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+					tk := kitTokens()
+					ui.Text(m.SettingsConversionTo()).Style(style.FontSize(fontSmall), mutedTextStyle(tk), style.NoShrink(true))
 					items := make([]menuChoice, 0, len(convTargets))
 					for _, o := range convTargets {
 						o := o
