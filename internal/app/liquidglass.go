@@ -116,9 +116,9 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 			}
 		}
 	}
-	style := glassStyleNow
+	style, prefs := glassStyleNow, kitPainterPrefs(p)
 	switch {
-	case style == glassSolid || kitPainterPrefs(p).ReduceTransparency:
+	case style == glassSolid || prefs.ReduceTransparency || prefs.HighContrast:
 		paintSolid(p, box, radii, g.interactive, g.tint, g.hover)
 	case style == glassMygo:
 		paintStandardGlassSingle(p, box, radii, g.hover, g.tint)
