@@ -5255,6 +5255,42 @@ func (msgs Messages) DownloadsCommandUnreadSuccess() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandUnreadSuccess", nil)
 }
 
+// DownloadsConfirmAgain says "再次点击「{label}」确认"
+// in the language the app shows.
+func DownloadsConfirmAgain(label string) string {
+	return Catalog.Say("downloadsConfirmAgain", map[string]any{"label": label})
+}
+
+// DownloadsConfirmAgain says "再次点击「{label}」确认"
+// in the language of msgs.
+func (msgs Messages) DownloadsConfirmAgain(label string) string {
+	return Catalog.Format(msgs.locale, "downloadsConfirmAgain", map[string]any{"label": label})
+}
+
+// DownloadsConfirmDelete says "{count, plural, other {确定删除 # 话}}"
+// in the language the app shows.
+func DownloadsConfirmDelete(count int) string {
+	return Catalog.Say("downloadsConfirmDelete", map[string]any{"count": count})
+}
+
+// DownloadsConfirmDelete says "{count, plural, other {确定删除 # 话}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsConfirmDelete(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsConfirmDelete", map[string]any{"count": count})
+}
+
+// DownloadsConfirmRemove says "{count, plural, other {确定移出 # 话}}"
+// in the language the app shows.
+func DownloadsConfirmRemove(count int) string {
+	return Catalog.Say("downloadsConfirmRemove", map[string]any{"count": count})
+}
+
+// DownloadsConfirmRemove says "{count, plural, other {确定移出 # 话}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsConfirmRemove(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsConfirmRemove", map[string]any{"count": count})
+}
+
 // DownloadsDeleteChapter says "删除此话的下载"
 // in the language the app shows.
 func DownloadsDeleteChapter() string {
