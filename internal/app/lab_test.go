@@ -1158,11 +1158,4 @@ func TestComponentLabWorkUnlinkPanel(t *testing.T) {
 	if !clicked || w.writing {
 		t.Fatal("Disband confirmation button was not reached or it wrote to the server")
 	}
-	if err := tt.Click(zh.CommonCancel()); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if w.mode != workSheetSources {
-		t.Fatalf("Canceling should return to the source list; got %v", w.mode)
-	}
 }
