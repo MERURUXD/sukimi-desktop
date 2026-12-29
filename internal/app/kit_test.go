@@ -519,17 +519,26 @@ func peakInkColorInRect(tt *ui.Tester, r ui.Rect, dark bool) color.RGBA {
 func TestSettingsHighContrastMutedTextMatchesSettingRow(t *testing.T) {
 	defer setKitPrefsOverride(kitPrefsOverride{})
 
+	// Allow a small per-channel antialiasing tolerance across font sizes / subpixel positions
+	// (Palette.TextMuted vs tk.InkMuted differs by ~50 RGB levels in both light and dark modes).
+	const maxAAChannelDelta = 4
+
 	for _, dark := range []bool{false, true} {
-		// High-contrast mode: settingsConfirmRow hint and canvas-level muted text (e.g. About version)
-		// must render with the exact same peak ink color as settingRow hint (tk.InkMuted) and meet contrast targets.
+		// High-contrast mode: mutedTextColor(tk) must resolve to tk.InkMuted, and settingsConfirmRow hint
+		// and canvas-level muted text (e.g. About version) must render with the same ink as settingRow hint
+		// and a same-font-size tk.InkMuted reference, while meeting contrast targets.
 		setKitPrefsOverride(kitPrefsOverride{Active: true, HighContrast: true})
 		th := appTheme(dark, true)
 		tk := kitTokensFor(th, true)
+		if got := mutedTextColor(tk); got != tk.InkMuted {
+			t.Errorf("dark=%v: mutedTextColor(tk) = %v, want tk.InkMuted (%v)", dark, got, tk.InkMuted)
+		}
 		tt := ui.NewTester(func() {
 			c := ui.Current()
 			c.SetTheme(th)
 			cur := kitTokens()
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(20), s.Gap(8)).Children(func() {
+				ui.Text("REF_CANVAS_BODY_HC").Style(s.FontSize(fontBody), s.TextColor(tk.InkMuted), s.FontFeatures("tnum"), s.SingleLine(true))
 				ui.Text("ABOUT_VER_HC").Style(s.FontSize(fontBody), mutedTextStyle(cur), s.FontFeatures("tnum"), s.SingleLine(true))
 				settingsColumn(func() {
 					settingsSection("常规", "", func() {
@@ -545,7 +554,7 @@ func TestSettingsHighContrastMutedTextMatchesSettingRow(t *testing.T) {
 					})
 				})
 			})
-		}, float32(560), float32(360))
+		}, float32(560), float32(380))
 		tt.Frame()
 
 		peakFor := func(label string) color.RGBA {
@@ -558,13 +567,17 @@ func TestSettingsHighContrastMutedTextMatchesSettingRow(t *testing.T) {
 
 		rowInk := peakFor("ROW_HINT_HC")
 		confirmInk := peakFor("CONFIRM_HINT_HC")
+		canvasRefInk := peakFor("REF_CANVAS_BODY_HC")
 		canvasInk := peakFor("ABOUT_VER_HC")
 
-		if confirmInk != rowInk {
-			t.Errorf("dark=%v: settingsConfirmRow hint peak RGB %+v != settingRow hint %+v", dark, confirmInk, rowInk)
+		if d := colorDelta(confirmInk, rowInk); d > maxAAChannelDelta {
+			t.Errorf("dark=%v: settingsConfirmRow hint peak RGB %+v != settingRow hint %+v (delta=%d > %d)", dark, confirmInk, rowInk, d, maxAAChannelDelta)
 		}
-		if canvasInk != rowInk {
-			t.Errorf("dark=%v: canvas muted text peak RGB %+v != settingRow hint %+v", dark, canvasInk, rowInk)
+		if d := colorDelta(canvasInk, canvasRefInk); d > maxAAChannelDelta {
+			t.Errorf("dark=%v: canvas muted text peak RGB %+v != same-size tk.InkMuted ref %+v (delta=%d > %d)", dark, canvasInk, canvasRefInk, d, maxAAChannelDelta)
+		}
+		if d := colorDelta(canvasInk, rowInk); d > maxAAChannelDelta {
+			t.Errorf("dark=%v: canvas muted text peak RGB %+v != settingRow hint %+v (delta=%d > %d)", dark, canvasInk, rowInk, d, maxAAChannelDelta)
 		}
 
 		wantSurface := 10.0
@@ -581,6 +594,10 @@ func TestSettingsHighContrastMutedTextMatchesSettingRow(t *testing.T) {
 		// Normal mode: settingsConfirmRow hint must keep Palette.TextMuted (matching settingRow hint).
 		setKitPrefsOverride(kitPrefsOverride{})
 		normTh := appTheme(dark, false)
+		normTk := kitTokensFor(normTh, false)
+		if got := mutedTextColor(normTk); got != s.Palette.TextMuted {
+			t.Errorf("dark=%v: normal-mode mutedTextColor(tk) = %v, want Palette.TextMuted (%v)", dark, got, s.Palette.TextMuted)
+		}
 		normTT := ui.NewTester(func() {
 			c := ui.Current()
 			c.SetTheme(normTh)
@@ -612,8 +629,8 @@ func TestSettingsHighContrastMutedTextMatchesSettingRow(t *testing.T) {
 		}
 		normRowInk := peakInkColorInRect(normTT, normRowRect, dark)
 		normConfirmInk := peakInkColorInRect(normTT, normConfirmRect, dark)
-		if normConfirmInk != normRowInk {
-			t.Errorf("dark=%v: normal-mode settingsConfirmRow hint peak RGB %+v != settingRow hint %+v", dark, normConfirmInk, normRowInk)
+		if d := colorDelta(normConfirmInk, normRowInk); d > maxAAChannelDelta {
+			t.Errorf("dark=%v: normal-mode settingsConfirmRow hint peak RGB %+v != settingRow hint %+v (delta=%d > %d)", dark, normConfirmInk, normRowInk, d, maxAAChannelDelta)
 		}
 	}
 }
