@@ -74,7 +74,7 @@ func (m morphSurface) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	solid := style == glassSolid || prefs.ReduceTransparency || prefs.HighContrast
 	if !p.Accelerated() && !glassShaderOnCPU {
 		m.paintCPUFallback(p, box, style, solid, platter, platterR, drop, dropR, merge, platterTint, dropTint, platterInter, dropInter, hasDrop, alpha)
-		if m.form && !solid && formVeil > 0 {
+		if m.form && !solid {
 			veil := formVeilColor(p.Theme()).Alpha(alpha * min(max(m.StyleMix, 0), 1))
 			p.FillRadii(ui.Rect{X: box.X + platter.X, Y: box.Y + platter.Y, W: platter.W, H: platter.H}, [4]float32{platterR, platterR, platterR, platterR}, veil)
 		}

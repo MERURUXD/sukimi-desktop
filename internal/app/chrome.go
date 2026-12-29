@@ -82,15 +82,12 @@ func formGlass(e ui.Element) ui.Element {
 	return glassContainer(e, liquid{role: glassPanel, form: true})
 }
 
-// formVeil is how much of the panel color covers what a form panel's glass shows. Zero leaves it as other panels;
-// the levels under comparison are 0, 0.3, 0.55 and 0.8.
-var formVeil float32
+// formVeil is how much of the panel color covers what a form panel's glass shows: enough to lose the shapes behind
+// while keeping a tint of their colors.
+const formVeil = 0.55
 
-// formVeilColor is the cover at the current strength, in the color of the solid fallback.
+// formVeilColor is the cover, in the color of the solid fallback.
 func formVeilColor(t *ui.Theme) s.Color {
-	if formVeil <= 0 {
-		return s.Color{}
-	}
 	return homeCardColor(t).Alpha(formVeil)
 }
 
