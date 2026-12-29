@@ -600,7 +600,17 @@ func (a *app) trackProgress(input bool) {
 		}
 		r.ended[r.cur] = true
 	}
-	w, ok := progress.At(progress.Chapter{Page: ch.lastPage, Read: ch.read}, p.num, at.end)
+	// Reopening at the saved position is not a turn back. An earlier
+	// session may still be saving its last page.
+	if !r.turned && !at.end && p.num == ch.lastPage {
+		sync.Clear(ch.id)
+		return
+	}
+	w, ok := sync.At(ch.id, progress.Chapter{Page: ch.lastPage, Read: ch.read}, p.num, at.end)
+	if !ok && r.turned && a.unsaved.has(ch.id) {
+		// Supersede a failed write so a later retry cannot undo this turn.
+		w, ok = progress.Write{Page: p.num}, true
+	}
 	if !ok {
 		sync.Clear(ch.id)
 		return

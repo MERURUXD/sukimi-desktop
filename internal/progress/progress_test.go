@@ -8,6 +8,7 @@ import (
 )
 
 func TestAt(t *testing.T) {
+	var s Syncer
 	cases := []struct {
 		name string
 		c    Chapter
@@ -24,7 +25,7 @@ func TestAt(t *testing.T) {
 		{"已读的往回翻只改页码", Chapter{Page: 9, Read: true}, 4, false, Write{Page: 4}, true},
 	}
 	for _, c := range cases {
-		got, ok := At(c.c, c.page, c.end)
+		got, ok := s.At(7, c.c, c.page, c.end)
 		if ok != c.ok || got != c.want {
 			t.Errorf("%s: got %+v %v, want %+v %v", c.name, got, ok, c.want, c.ok)
 		}
@@ -413,5 +414,38 @@ func TestUnsentMergesInFlightAndPendingPerChapter(t *testing.T) {
 	want := []Write{{Chapter: 1, Page: 2, Read: true}, {Chapter: 2, Page: 1}}
 	if got := s.Unsent(); !slices.Equal(got, want) {
 		t.Fatalf("Unsent = %+v, want %+v", got, want)
+	}
+}
+
+func TestAtTracksLastQueuedPositionPerChapter(t *testing.T) {
+	r := newRig(t)
+	r.gate = make(chan struct{})
+	defer close(r.gate)
+	r.s.Set(Write{Chapter: 7, Page: 1})
+	r.s.Flush()
+	r.s.Set(Write{Chapter: 8, Page: 5})
+	r.s.Flush()
+	if w, ok := r.s.At(7, Chapter{}, 0, false); !ok || w.Page != 0 {
+		t.Fatal("in-flight move hid a return to the original page")
+	}
+	r.s.Set(Write{Chapter: 7, Page: 2, Read: true})
+	r.s.Flush()
+	if _, ok := r.s.At(7, Chapter{}, 2, false); ok {
+		t.Fatal("queued destination should not be sent twice")
+	}
+	if _, ok := r.s.At(7, Chapter{}, 1, false); !ok {
+		t.Fatal("only the first queued write was considered")
+	}
+	if _, ok := r.s.At(9, Chapter{}, 0, false); ok {
+		t.Fatal("writes for other chapters affected an unchanged page")
+	}
+	r.s.Set(Write{Chapter: 7, Page: 0})
+	r.s.Flush()
+	for range 3 {
+		r.gate <- struct{}{}
+		r.settle(len(r.done) + 1)
+	}
+	if w := r.done[2]; w.Chapter != 7 || w.Page != 0 || !w.Read {
+		t.Fatalf("queued finish lost during reversal: %+v", w)
 	}
 }
