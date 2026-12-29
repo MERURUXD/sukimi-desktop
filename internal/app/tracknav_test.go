@@ -46,8 +46,10 @@ func TestTrackWindowNavigatesInPlace(t *testing.T) {
 	if h.a.trackSheet.win != window {
 		t.Fatal("opening a record made a new window")
 	}
+	h.until("back button focused", func() bool { return h.tt.Focused(zh.WorkBack()) })
 	h.click(zh.WorkBack())
 	h.until("back to the list", h.atTrackPage(trackSheetAll))
+	h.until("the opening row has the focus again", func() bool { return h.tt.Focused(row()) })
 
 	h.click(row())
 	h.until("record again", func() bool { return h.a.trackSheet.kind == trackSheetEdit && h.tt.HasText(zh.TrackingPush()) })
