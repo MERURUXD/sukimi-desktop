@@ -3396,6 +3396,7 @@
   "readerPacePaged": "Based on your pace in paged mode",
   "readerPaceStrip": "Based on your pace in continuous mode",
   "readerPaceAll": "Based on your overall pace",
+  "readerScopeApply": "Apply to",
   "readerScope": "Settings scope",
   "readerScopeWork": "This title",
   "readerScopeWorkCount": "{count, plural, one {This title #} other {This title #}}",

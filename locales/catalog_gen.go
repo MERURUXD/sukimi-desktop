@@ -37631,6 +37631,18 @@ func (msgs Messages) ReaderPaceAll() string {
 	return Catalog.Format(msgs.locale, "readerPaceAll", nil)
 }
 
+// ReaderScopeApply says "应用到"
+// in the language the app shows.
+func ReaderScopeApply() string {
+	return Catalog.Say("readerScopeApply", nil)
+}
+
+// ReaderScopeApply says "应用到"
+// in the language of msgs.
+func (msgs Messages) ReaderScopeApply() string {
+	return Catalog.Format(msgs.locale, "readerScopeApply", nil)
+}
+
 // ReaderScope says "设置范围"
 // in the language the app shows.
 func ReaderScope() string {

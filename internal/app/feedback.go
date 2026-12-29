@@ -149,6 +149,16 @@ func playOnce() func() bool {
 	return on.Get
 }
 
+// toastInsetRight keeps notices beside the reader's settings panel rather than over its actions.
+func (a *app) toastInsetRight() float32 {
+	r := a.reader
+	if a.screen != screenReader || r == nil || r.pop != popSettings {
+		return edge
+	}
+	// The panel stands at the dock's right end, and the dock is centered.
+	return (r.viewW-min(dockW, r.viewW-32))/2 + readerPanelW + edge
+}
+
 // toastView renders app-wide notices as glass pills centered in the content area. Build it once at the root.
 func (a *app) toastView() {
 	c := ui.Current()
@@ -187,7 +197,7 @@ func (a *app) toastView() {
 		}))
 		v.PassThrough(true).Style(
 			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0), s.Justify(s.End),
-			s.PaddingRight(edge),
+			s.PaddingRight(live(a.toastInsetRight)),
 			s.PaddingLeft(live(func() float32 {
 				if a.screen == screenMain {
 					return a.sideRoom() + edge

@@ -271,10 +271,12 @@ type app struct {
 	readerScope       int
 	prefsConfirm      bool   // Asking to make this work's settings the global defaults.
 	prefsDone         string // The last bulk action's result, shown in the panel footer until the next edit.
-	windowAway        bool   // The window is minimized or hidden to the tray.
-	windowHidden      bool   // The window is hidden or occluded (e.g. macOS Cmd+H or another Space).
-	systemLocked      bool   // The system screen is locked.
-	systemSuspended   bool   // The system is suspending or asleep.
+	prefsUndoRec      *readerprefs.Record
+	prefsUndo         map[string]string // What the last "reset all" dropped from prefsUndoRec.
+	windowAway        bool              // The window is minimized or hidden to the tray.
+	windowHidden      bool              // The window is hidden or occluded (e.g. macOS Cmd+H or another Space).
+	systemLocked      bool              // The system screen is locked.
+	systemSuspended   bool              // The system is suspending or asleep.
 	resetDayTurn      func()
 	watchWake         chan struct{}
 	lastWakeReconnect time.Time

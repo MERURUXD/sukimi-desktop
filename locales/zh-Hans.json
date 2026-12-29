@@ -4570,6 +4570,7 @@
   "readerPacePaged": "按你分页阅读的速度估算",
   "readerPaceStrip": "按你长条阅读的速度估算",
   "readerPaceAll": "按你的整体阅读速度估算",
+  "readerScopeApply": "应用到",
   "readerScope": "设置范围",
   "readerScopeWork": "此作品",
   "readerScopeWorkCount": "{count, plural, other {此作品 #}}",

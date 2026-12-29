@@ -1,9 +1,11 @@
 package app
 
 import (
+	"image/color"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -49,5 +51,29 @@ func TestSheetTitleButtonsAreBareUntilHovered(t *testing.T) {
 	// Tags save as they change, so closing is the only way out the sheet needs.
 	if h.tt.HasText(zh.CommonDone()) {
 		t.Error("tag sheet still ends with a Done button")
+	}
+}
+
+// The lines that say there is more to scroll must go when a change of content leaves nothing more.
+func TestScrollEdgeClearsWhenContentShrinks(t *testing.T) {
+	tall := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		scrollEdge(ui.ScrollView().Style(style.Width(100), style.Height(100))).Children(func() {
+			ui.Show(tall.Get, func() { ui.Box().Style(style.Height(300), style.NoShrink(true)) })
+		})
+	}, 100, 100)
+	defer tt.Close()
+	bottom := func() color.Color {
+		tt.Frame()
+		tt.Frame()
+		img := tt.Image()
+		return img.At(img.Bounds().Dx()/2, img.Bounds().Dy()-1)
+	}
+	with := bottom()
+	tall.Set(false)
+	without := bottom()
+	above := func() color.Color { img := tt.Image(); return img.At(img.Bounds().Dx()/2, img.Bounds().Dy()/2) }()
+	if with == above || without != above {
+		t.Fatalf("Bottom line with more to scroll %v, after the content shrank %v, background %v", with, without, above)
 	}
 }
