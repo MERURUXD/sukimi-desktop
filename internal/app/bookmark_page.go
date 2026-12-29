@@ -35,6 +35,8 @@ type bookmarkPage struct {
 	away         string        // The page whose picture is enlarged, and so missing from its place.
 	pick         *bookmarkPick // While several are being picked.
 	pickBtn      ui.Element
+	arrangeBtn   ui.Element
+	tabBtn       ui.Element
 	focusPickBtn bool
 	closeUp      time.Time // Until then pages glide to the places of those removed.
 
@@ -364,6 +366,9 @@ func (a *app) historyTitles(h *history) {
 	parts.Group.Children(func() {
 		for i, name := range []string{m.NavHistory(), m.HistoryTabBookmarks()} {
 			seg := parts.Segment().Label(name)
+			if i == 1 {
+				seg.Ref(&h.marks.tabBtn)
+			}
 			hov := ui.NewSignal(false)
 			seg.OnHover(hov.Set)
 			seg.Style(
@@ -426,6 +431,7 @@ func (a *app) bookmarkArrange(h *history) {
 	b := ui.ButtonBase().Key("bookmark-arrange").Label(m.GalleryArrange()).Tooltip(m.GalleryArrange()).Style(
 		style.Height(ctrlH), style.NoShrink(true), style.Padding(0, 10, 0, 14), style.Gap(6), style.Radius(ctrlR), style.Align(style.Center),
 	)
+	b.Ref(&h.marks.arrangeBtn)
 	b.OnHover(func(in bool) { hov = in; hovSig.Set(in) })
 	face := func(animated bool) {
 		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))

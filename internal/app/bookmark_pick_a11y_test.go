@@ -252,4 +252,103 @@ func TestBookmarkPickA11yFocusRestore(t *testing.T) {
 			t.Errorf("mouse click on exit should not steal focus onto %q", zh.LibraryMultiSelect())
 		}
 	})
+
+	t.Run("remove_failed_pick_removed", func(t *testing.T) {
+		b := newBookmarkHarness(t, bookmarkTitles, bookmarkPickA11yMarks())
+		b.tt.Resize(1280, 820)
+		b.openBookmarks()
+		b.startPicking(b.key(0, 4, 7), b.key(0, 1, 2))
+
+		b.mu.Lock()
+		b.deny = b.chs[0][1]
+		b.mu.Unlock()
+
+		if err := b.tt.Focus(zh.GalleryRemove()); err != nil {
+			t.Fatal(err)
+		}
+		b.tt.Key(0, ui.KeyEnter)
+		b.settle()
+		if !b.stage(pickConfirming)() {
+			t.Fatal("expected pickConfirming stage")
+		}
+		if err := b.tt.Focus(zh.GalleryRemoveConfirm(2)); err != nil {
+			t.Fatal(err)
+		}
+		b.tt.Key(0, ui.KeyEnter)
+		b.until("partial removal", b.stage(pickRemoved))
+		b.settle()
+
+		p := b.a.history.marks.pick
+		if p == nil {
+			t.Fatal("expected pick state to remain active in pickRemoved")
+		}
+		if p.restoreFocus {
+			t.Errorf("expected p.restoreFocus to be consumed on entering pickRemoved")
+		}
+		if !b.tt.Focused(zh.CommonRetry()) {
+			got, ok := bookmarkFocusedAccess(b.tt)
+			t.Errorf("expected focus restored to %q in pickRemoved, got ok=%v %+v", zh.CommonRetry(), ok, got)
+		}
+		if !p.retryBtn.FocusVisible() {
+			t.Errorf("expected FocusVisible on %q in pickRemoved", zh.CommonRetry())
+		}
+
+		// Retrying via keyboard should re-arm restoreFocus and return focus to bookmarkPickButton on success.
+		b.mu.Lock()
+		b.deny = 0
+		b.mu.Unlock()
+		b.until("reload", func() bool { g := b.a.bookmarkGallery; return !g.stale && g.state == bookmarkGalleryReady })
+		b.settle()
+		b.tt.Key(0, ui.KeyEnter)
+		b.until("retry removal complete", func() bool { return b.a.history.marks.pick == nil })
+		b.settle()
+		if !b.tt.Focused(zh.LibraryMultiSelect()) {
+			got, ok := bookmarkFocusedAccess(b.tt)
+			t.Errorf("expected focus restored to %q after keyboard retry complete, got ok=%v %+v", zh.LibraryMultiSelect(), ok, got)
+		}
+		if !b.a.history.marks.pickBtn.FocusVisible() {
+			t.Errorf("expected FocusVisible on %q after keyboard retry complete", zh.LibraryMultiSelect())
+		}
+	})
+
+	t.Run("remove_all_fallback_focus", func(t *testing.T) {
+		marks := bookmarkPickA11yMarks()[:2]
+		b := newBookmarkHarness(t, bookmarkTitles, marks)
+		b.tt.Resize(1280, 820)
+		b.openBookmarks()
+		b.startPicking(b.key(0, 4, 7), b.key(1, 2, 3))
+
+		if err := b.tt.Focus(zh.GalleryRemove()); err != nil {
+			t.Fatal(err)
+		}
+		b.tt.Key(0, ui.KeyEnter)
+		b.settle()
+		if !b.stage(pickConfirming)() {
+			t.Fatal("expected pickConfirming stage")
+		}
+		if err := b.tt.Focus(zh.GalleryRemoveConfirm(2)); err != nil {
+			t.Fatal(err)
+		}
+		b.tt.Key(0, ui.KeyEnter)
+		b.until("all bookmarks removed", func() bool { return b.a.history.marks.pick == nil })
+		b.settle()
+
+		h := b.a.history
+		if groups := b.a.buildBookmarkPage(h).groups; len(groups) != 0 {
+			t.Fatalf("expected 0 bookmark groups after removing all, got %d", len(groups))
+		}
+		if h.marks.focusPickBtn {
+			t.Errorf("expected focusPickBtn flag to be cleared when pickBtn is disabled")
+		}
+		got, ok := bookmarkFocusedAccess(b.tt)
+		if !ok {
+			t.Fatalf("expected fallback focus on header control when pickBtn is disabled, got <none>")
+		}
+		if !b.tt.Focused(zh.GalleryArrange()) {
+			t.Errorf("expected fallback focus on %q, got %+v", zh.GalleryArrange(), got)
+		}
+		if !h.marks.arrangeBtn.FocusVisible() {
+			t.Errorf("expected FocusVisible on fallback header control %q", zh.GalleryArrange())
+		}
+	})
 }

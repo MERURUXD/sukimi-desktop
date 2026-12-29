@@ -44,6 +44,7 @@ type bookmarkPick struct {
 	focusRemove  bool
 	focusBack    bool
 	restoreFocus bool
+	retryBtn     ui.Element
 }
 
 // busy reports whether the picked pages must stay as they are.
@@ -333,8 +334,18 @@ func (a *app) bookmarkPickButton(h *history) {
 			return
 		}
 		h.marks.focusPickBtn = false
-		if a.bookmarksShown() && b.Valid() && !disabled() {
-			b.AutoFocus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+		if !a.bookmarksShown() {
+			return
+		}
+		opts := ui.FocusOptions{PreventScroll: true, FocusVisible: true}
+		if b.Valid() && !disabled() {
+			b.AutoFocus(opts)
+			return
+		}
+		if h.marks.arrangeBtn.Valid() {
+			h.marks.arrangeBtn.AutoFocus(opts)
+		} else if h.marks.tabBtn.Valid() {
+			h.marks.tabBtn.AutoFocus(opts)
 		}
 	})
 	glassToggle(b, ui.Untrack(c.Theme), picking)
@@ -528,6 +539,11 @@ func (a *app) bookmarkBarStage(h *history, k bookmarkBarKey) {
 			p.restoreFocus = retry.Valid() && ui.Untrack(retry.FocusVisible)
 			a.removePickedBookmarks(h)
 		})
+		retry.Ref(&p.retryBtn)
+		if p.restoreFocus {
+			p.restoreFocus = false
+			retry.AutoFocus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+		}
 		exit()
 	case pickExporting:
 		// Progress changes too often to roll its digits.
