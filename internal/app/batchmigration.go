@@ -547,10 +547,6 @@ func (a *app) startBatchItems(items []*batchItem) {
 			nsfwErr = carryNSFWSource(ctx, s, from, moved)
 		}
 		return func() {
-			if gen != a.gen {
-				a.finishMigrationQuit() // Session change already reset the library write state.
-				return
-			}
 			a.endLibraryWrite()
 			if len(moved) > 0 {
 				a.loadMarks(marks.NSFW)

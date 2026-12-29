@@ -719,13 +719,12 @@ func (a *app) sendShelfOverrides(b bookshelf, keys []shelfWriteKey, ids []int, o
 		ids[i] = a.smartShelfPrimaryID(id)
 	}
 	s.saving = true
-	s.writeSeq++
 	s.readSeq++ // Supersede any read in flight.
-	ctx, writeSeq := a.sessionCtx, s.writeSeq
+	ctx := a.sessionCtx
 	a.later(func() func() {
 		err := overrideShelf(ctx, server, b.key.id, known, ids, on)
 		return func() {
-			if a.smartShelves != s || writeSeq != s.writeSeq {
+			if a.smartShelves != s {
 				return
 			}
 			s.saving, s.again, s.stale = false, false, true

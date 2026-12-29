@@ -265,6 +265,35 @@ func TestShaderSwitchesRestore(t *testing.T) {
 	}
 }
 
+// later already drops its apply callback after a session change, so a generation check inside it is dead code.
+// Cleanup placed behind such a check never runs. Work that must finish after a reset uses its own goroutine and post.
+func TestLaterCallbacksSkipSessionChecks(t *testing.T) {
+	eachCallMatching(t, false, []string{".later("}, func(_ token.Position, fnName string, call *ast.CallExpr) {
+		if _, name := selectorCall(call); name != "later" {
+			return
+		}
+		for _, arg := range call.Args {
+			ast.Inspect(arg, func(n ast.Node) bool {
+				if inner, ok := n.(*ast.CallExpr); ok {
+					if _, name := selectorCall(inner); name == "post" {
+						return false
+					}
+				}
+				cmp, ok := n.(*ast.BinaryExpr)
+				if !ok || cmp.Op != token.NEQ && cmp.Op != token.EQL {
+					return true
+				}
+				for _, side := range []ast.Expr{cmp.X, cmp.Y} {
+					if types.ExprString(side) == "a.gen" {
+						t.Errorf("%s: a.later already checks the session; drop %s", fnName, types.ExprString(cmp))
+					}
+				}
+				return true
+			})
+		}
+	})
+}
+
 // Use onBack for Back. Shortcuts vary by OS; a macOS text field does not receive a hardcoded Alt+Left.
 func TestBackShortcutsUseOnBack(t *testing.T) {
 	eachCallMatching(t, false, []string{"KeyBack"}, func(pos token.Position, fnName string, call *ast.CallExpr) {

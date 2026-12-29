@@ -64,16 +64,13 @@ func (a *app) resumeLayoutClear() {
 func (a *app) runLayoutClear() {
 	w := &a.metaWrites
 	w.clearing = true
-	s, ctx, gen, start := a.conn, a.sessionCtx, a.gen, w.seq
+	s, ctx, start := a.conn, a.sessionCtx, w.seq
 	a.later(func() func() {
 		ids, err := s.MangasWithMeta(ctx, readerMetaPrefix)
 		if err == nil && len(ids) > 0 {
 			err = s.DeleteMangaMeta(ctx, ids, readerMetaPrefix)
 		}
 		return func() {
-			if gen != a.gen {
-				return
-			}
 			w.clearing = false
 			if err == nil {
 				// Invalidate old cached metadata, but preserve new edits queued during the clear so they can be written next.

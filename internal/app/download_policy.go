@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -123,8 +124,6 @@ type downloadPolicyState struct {
 	scopeLoaded bool
 	err         error
 	loadSeq     uint64
-	saveSeq     uint64
-	writes      uint64
 	stale       bool
 	reloadAgain bool
 
@@ -287,14 +286,14 @@ func (a *app) loadDownloadPolicy() {
 	st.status = dlPolicyLoading
 	st.err = nil
 	st.loadSeq++
-	gen, seq, writes, ctx := a.gen, st.loadSeq, st.writes, a.sessionCtx
+	seq, ctx := st.loadSeq, a.sessionCtx
 	needProbe := st.supported == nil
 	a.later(func() func() {
 		if needProbe {
 			sup, err := server.DownloadPolicySupported(ctx)
 			if err != nil {
 				return func() {
-					if gen != a.gen || a.dlPolicy != st || seq != st.loadSeq || writes != st.writes {
+					if a.dlPolicy != st || seq != st.loadSeq {
 						return
 					}
 					if errors.Is(err, backend.ErrNotSupported) {
@@ -312,7 +311,7 @@ func (a *app) loadDownloadPolicy() {
 			}
 			if !sup {
 				return func() {
-					if gen != a.gen || a.dlPolicy != st || seq != st.loadSeq || writes != st.writes {
+					if a.dlPolicy != st || seq != st.loadSeq {
 						return
 					}
 					f := false
@@ -326,7 +325,7 @@ func (a *app) loadDownloadPolicy() {
 		}
 		scope, err := server.DownloadScope(ctx)
 		return func() {
-			if gen != a.gen || a.dlPolicy != st || seq != st.loadSeq || writes != st.writes {
+			if a.dlPolicy != st || seq != st.loadSeq {
 				return
 			}
 			if err != nil {
@@ -401,49 +400,53 @@ func (a *app) setDownloadScope(patch backend.DownloadScopePatch, shelf ...*backe
 		return backend.ErrRejected
 	}
 
-	st.writes++
-	st.saveSeq++
-	st.loadSeq++
-	st.status = dlPolicySaving
-	st.err = nil
-	gen, seq, ctx := a.gen, st.saveSeq, a.sessionCtx
+	var scope backend.DownloadScope
+	a.saveDownloadPolicy(st, func(ctx context.Context) (err error) {
+		scope, err = server.SetDownloadScope(ctx, patch)
+		return err
+	}, func() {
+		st.scope, st.scopeLoaded = cloneDownloadScope(scope), true
+	})
+	return nil
+}
+
+// saveDownloadPolicy runs one scope write; callers refuse another until it ends. apply records its result.
+// A change reported meanwhile, or a scope never read in full, is then read from the server.
+func (a *app) saveDownloadPolicy(st *downloadPolicyState, write func(context.Context) error, apply func()) {
+	st.loadSeq++ // Supersede any read in flight.
+	st.status, st.err = dlPolicySaving, nil
+	ctx := a.sessionCtx
 	a.later(func() func() {
-		scope, err := server.SetDownloadScope(ctx, patch)
+		err := write(ctx)
 		return func() {
-			if gen != a.gen || a.dlPolicy != st || seq != st.saveSeq {
+			if a.dlPolicy != st {
 				return
 			}
 			again := st.reloadAgain
 			st.reloadAgain = false
-			if err != nil {
-				if errors.Is(err, backend.ErrNotSupported) {
-					f := false
-					st.supported = &f
-					st.status = dlPolicyUnsupported
-					st.err = err
-					return
-				}
-				st.status = dlPolicyFailed
-				st.err = err
-				st.stale = true
+			switch {
+			case errors.Is(err, backend.ErrNotSupported):
+				st.supported = new(bool)
+				st.status, st.err = dlPolicyUnsupported, err
+			case err != nil:
+				st.status, st.err, st.stale = dlPolicyFailed, err, true
 				if again || errors.Is(err, backend.ErrIncomplete) {
 					a.loadDownloadPolicy()
 				}
-				return
-			}
-			tr := true
-			st.supported = &tr
-			st.scope = cloneDownloadScope(scope)
-			st.scopeLoaded = true
-			st.status = dlPolicyReady
-			st.err = nil
-			st.stale = false
-			if again {
-				a.loadDownloadPolicy()
+			default:
+				supported := true
+				st.supported = &supported
+				apply()
+				st.status, st.stale = dlPolicyReady, false
+				if !st.scopeLoaded {
+					st.status, st.stale = dlPolicyUnloaded, true
+				}
+				if again || !st.scopeLoaded {
+					a.loadDownloadPolicy()
+				}
 			}
 		}
 	})
-	return nil
 }
 
 // setCategoryDownload sets automatic download inclusion for categoryID (0 for
@@ -470,56 +473,17 @@ func (a *app) setCategoryDownload(categoryID int, include backend.Inclusion) err
 		return backend.ErrRejected
 	}
 
-	st.writes++
-	st.saveSeq++
-	st.loadSeq++
-	st.status = dlPolicySaving
-	st.err = nil
-	gen, seq, ctx := a.gen, st.saveSeq, a.sessionCtx
-	a.later(func() func() {
-		err := server.SetCategoryDownload(ctx, categoryID, include)
-		return func() {
-			if gen != a.gen || a.dlPolicy != st || seq != st.saveSeq {
-				return
-			}
-			again := st.reloadAgain
-			st.reloadAgain = false
-			if err != nil {
-				if errors.Is(err, backend.ErrNotSupported) {
-					f := false
-					st.supported = &f
-					st.status = dlPolicyUnsupported
-					st.err = err
-					return
-				}
-				st.status = dlPolicyFailed
-				st.err = err
-				st.stale = true
-				if again || errors.Is(err, backend.ErrIncomplete) {
-					a.loadDownloadPolicy()
-				}
-				return
-			}
-			tr := true
-			st.supported = &tr
-			if categoryID == 0 {
-				st.scope.DefaultCategory = include
-			} else {
-				if st.scope.Categories == nil {
-					st.scope.Categories = map[int]backend.Inclusion{}
-				}
-				st.scope.Categories[categoryID] = include
-			}
-			if st.scopeLoaded && !again {
-				st.status = dlPolicyReady
-				st.err = nil
-				st.stale = false
-				return
-			}
-			st.status = dlPolicyUnloaded
-			st.stale = true
-			a.loadDownloadPolicy()
+	a.saveDownloadPolicy(st, func(ctx context.Context) error {
+		return server.SetCategoryDownload(ctx, categoryID, include)
+	}, func() {
+		if categoryID == 0 {
+			st.scope.DefaultCategory = include
+			return
 		}
+		if st.scope.Categories == nil {
+			st.scope.Categories = map[int]backend.Inclusion{}
+		}
+		st.scope.Categories[categoryID] = include
 	})
 	return nil
 }
@@ -551,12 +515,12 @@ func (a *app) keepDownloads(chapters []int) error {
 	st.keep.queued = 0
 	st.keep.err = nil
 	st.keep.partial = false
-	gen, seq, ctx := a.gen, st.keep.seq, a.sessionCtx
+	seq, ctx := st.keep.seq, a.sessionCtx
 	ids := slices.Clone(chapters)
 	a.later(func() func() {
 		queued, err := server.KeepDownloads(ctx, ids)
 		return func() {
-			if gen != a.gen || a.dlPolicy != st || seq != st.keep.seq {
+			if a.dlPolicy != st || seq != st.keep.seq {
 				return
 			}
 			st.keep.active = false
@@ -671,7 +635,7 @@ func (a *app) sendReadAhead(st *downloadPolicyState, server backend.DownloadPoli
 		ra.unconfirmed = true
 	}
 	needProbe := !clear && st.supported == nil
-	gen, ctx := a.gen, a.sessionCtx
+	ctx := a.sessionCtx
 	a.later(func() func() {
 		var (
 			win         backend.DownloadWindow
@@ -687,7 +651,7 @@ func (a *app) sendReadAhead(st *downloadPolicyState, server backend.DownloadPoli
 			win, err = server.SetDownloadAhead(ctx, anchor, chapters)
 		}
 		return func() {
-			if gen != a.gen || a.dlPolicy != st {
+			if a.dlPolicy != st {
 				return
 			}
 			ra.inflight = false

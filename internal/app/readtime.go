@@ -184,7 +184,7 @@ func (a *app) loadReadTime(extraIDs ...int) {
 		if len(deltaIDs) > 0 {
 			st.cancelInFlight()
 			st.seq++
-			gen, seq, startRev := a.gen, st.seq, st.rev
+			seq, startRev := st.seq, st.rev
 			ctx, cancel := context.WithCancel(a.sessionCtx)
 			st.cancel = cancel
 			st.state = readTimeLoading
@@ -212,7 +212,7 @@ func (a *app) loadReadTime(extraIDs ...int) {
 					state = stateForSamples(merged)
 				}
 				return func() {
-					if gen != a.gen || seq != a.readTime.seq {
+					if seq != a.readTime.seq {
 						return
 					}
 					cur := &a.readTime
@@ -289,7 +289,7 @@ func (a *app) loadReadTime(extraIDs ...int) {
 	}
 	st.cancelInFlight()
 	st.seq++
-	gen, seq, startRev := a.gen, st.seq, st.rev
+	seq, startRev := st.seq, st.rev
 	ctx, cancel := context.WithCancel(a.sessionCtx)
 	st.cancel = cancel
 	st.state = readTimeLoading
@@ -340,7 +340,7 @@ func (a *app) loadReadTime(extraIDs ...int) {
 			state = stateForSamples(out)
 		}
 		return func() {
-			if gen != a.gen || seq != a.readTime.seq {
+			if seq != a.readTime.seq {
 				return
 			}
 			cur := &a.readTime
