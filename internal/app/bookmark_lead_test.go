@@ -129,6 +129,38 @@ func TestBookmarkLeadReturnsOnFailure(t *testing.T) {
 	}
 }
 
+// If opening the reader fails after zoomView cleanup canceled an in-flight full-res decode,
+// restoring the enlarged picture must restart loadBookmarkZoom so it does not stay on the thumbnail.
+func TestBookmarkLeadReturnsOnFailureRestartsCanceledFullDecode(t *testing.T) {
+	b := newBookmarkHarness(t, bookmarkTitles, decemberMarks())
+	b.zoomToRead()
+	z := b.a.history.marks.zoom
+	var fullCanceled bool
+	act(func() {
+		z.full = nil
+		z.fullCancel = func() { fullCanceled = true }
+	})()
+	b.mu.Lock()
+	b.noImg = true
+	b.mu.Unlock()
+
+	b.click(zh.GalleryReadHere())
+	b.until("return", func() bool { return b.a.screen == screenMain })
+	b.settle()
+
+	if !fullCanceled {
+		t.Fatal("expected zoomView cleanup to cancel in-flight full-res decode when entering reader")
+	}
+	if h := b.a.history; h.marks.zoom != z || !z.open {
+		t.Fatalf("expected zoom to be restored after reader open failure: %+v", z)
+	}
+	if err := b.drainWithin("restored zoom reloads full-res image", func() bool {
+		return z.full != nil && z.fullCancel == nil
+	}, 2*time.Second); err != nil {
+		t.Fatalf("expected failOpening to restart loadBookmarkZoom and decode full-res image: %v (full=%v fullCancel=%v)", err, z.full != nil, z.fullCancel != nil)
+	}
+}
+
 // Leaving while the work is still loading leads to the list, and what arrives later opens nothing.
 func TestBookmarkLeadClosesWhileLoading(t *testing.T) {
 	b := newBookmarkHarness(t, bookmarkTitles, decemberMarks())

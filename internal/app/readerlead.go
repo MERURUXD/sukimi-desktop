@@ -289,4 +289,5 @@ func (a *app) failOpening(r *reader) {
 		l.z.shown, l.z.back = 0, rect
 		h.marks.zoom = l.z
 	}
+	a.loadBookmarkZoom(h, l.z)
 }
