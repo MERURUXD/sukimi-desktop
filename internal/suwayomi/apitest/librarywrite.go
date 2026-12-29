@@ -191,7 +191,7 @@ func (f *Server) libraryMangaJSON(id int) string {
 	lastRead := `null`
 	if m.LastReadAt != 0 {
 		meta := ""
-		if at, ok := f.Hidden[last.ID]; ok && last.ID != 0 {
+		if at, ok := f.hiddenHistory[last.ID]; ok && last.ID != 0 {
 			meta = fmt.Sprintf(`{"key":%q,"value":"%d"}`, HiddenKey, at)
 		}
 		lastRead = fmt.Sprintf(`{"name":%q,"meta":[%s],"user":{"lastReadAt":"%d"}}`, last.Name, meta, m.LastReadAt)

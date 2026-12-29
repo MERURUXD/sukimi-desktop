@@ -86,7 +86,7 @@ func TestBookmarkWriteKeepsHistoryTime(t *testing.T) {
 func TestRemoveHistoryShowsCountToastAndUndoRestoresBatchOnly(t *testing.T) {
 	h := historyHarness(t, func(f *apitest.Server) {
 		// Hide work 3's history first to verify that undo restores only the current batch.
-		f.Hidden = map[int]int64{apitest.ChapterID(3, 1): time.Now().Unix()}
+		f.SetHiddenHistory(map[int]int64{apitest.ChapterID(3, 1): time.Now().Unix()})
 	})
 	if got := historyShown(h); !slices.Equal(got, []string{"m1:1002", "m2:2002"}) {
 		t.Fatalf("Unexpected initial history list: %v", got)
@@ -102,10 +102,10 @@ func TestRemoveHistoryShowsCountToastAndUndoRestoresBatchOnly(t *testing.T) {
 	h.until("Batch restored by Undo", func() bool {
 		return slices.Equal(historyShown(h), []string{"m1:1002", "m2:2002"}) && !h.a.history.loading && !h.a.busy
 	})
-	if h.fake.Hidden[apitest.ChapterID(3, 1)] == 0 {
+	if h.fake.HiddenAt(apitest.ChapterID(3, 1)) == 0 {
 		t.Fatal("Undo also restored unrelated entries that were already hidden")
 	}
-	if h.fake.Hidden[apitest.ChapterID(1, 1)] != 0 || h.fake.Hidden[apitest.ChapterID(1, 2)] != 0 {
+	if h.fake.HiddenAt(apitest.ChapterID(1, 1)) != 0 || h.fake.HiddenAt(apitest.ChapterID(1, 2)) != 0 {
 		t.Fatal("History-hidden marks for the batch were not reset")
 	}
 }

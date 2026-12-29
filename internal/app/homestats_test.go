@@ -100,12 +100,7 @@ func TestHomeStatsFromFakeData(t *testing.T) {
 
 func TestHomeStatsHiddenWithoutReads(t *testing.T) {
 	h, _ := statsHarness(t)
-	h.fake.Hidden = map[int]int64{}
-	for m := 1; m <= 3; m++ {
-		for k := 1; k <= 2; k++ {
-			h.fake.Hidden[apitest.ChapterID(m, k)] = testerNow(h.tt).Add(time.Hour).Unix()
-		}
-	}
+	h.hideHomeHistory(testerNow(h.tt).Add(time.Hour))
 	h.connect()
 	h.until("Home", h.statsLoaded)
 	h.tt.Frame()
@@ -114,7 +109,7 @@ func TestHomeStatsHiddenWithoutReads(t *testing.T) {
 	}
 
 	h, _ = statsHarness(t)
-	h.fake.Hidden = map[int]int64{apitest.ChapterID(1, 1): testerNow(h.tt).Add(time.Hour).Unix()}
+	h.fake.SetHiddenHistory(map[int]int64{apitest.ChapterID(1, 1): testerNow(h.tt).Add(time.Hour).Unix()})
 	h.connect()
 	h.until("reading stats", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeStatsWeekDoneAria(2)) })
 	if !h.tt.HasText(zh.HomeStatsStreakAria(3)) {
@@ -124,12 +119,7 @@ func TestHomeStatsHiddenWithoutReads(t *testing.T) {
 
 func TestHomeStatsEmptyThenFailureShowsRetry(t *testing.T) {
 	h, _ := statsHarness(t)
-	h.fake.Hidden = map[int]int64{}
-	for m := 1; m <= 3; m++ {
-		for k := 1; k <= 2; k++ {
-			h.fake.Hidden[apitest.ChapterID(m, k)] = testerNow(h.tt).Add(time.Hour).Unix()
-		}
-	}
+	h.hideHomeHistory(testerNow(h.tt).Add(time.Hour))
 	h.connect()
 	h.until("Home", h.statsLoaded)
 
@@ -137,7 +127,7 @@ func TestHomeStatsEmptyThenFailureShowsRetry(t *testing.T) {
 	act(h.a.homeStale)()
 	h.until("retry button", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeRetryStats()) })
 
-	h.fake.Hidden = nil
+	h.fake.SetHiddenHistory(nil)
 	h.click(zh.HomeRetryStats())
 	h.until("reading stats", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeStatsWeekDoneAria(3)) })
 }

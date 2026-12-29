@@ -169,12 +169,7 @@ func TestHomeDetailOpensAndReturnsHome(t *testing.T) {
 
 func TestHomeEmptyWhenNothingRead(t *testing.T) {
 	h := homeHarness(t)
-	h.fake.Hidden = map[int]int64{}
-	for m := 1; m <= 3; m++ {
-		for k := 1; k <= 2; k++ {
-			h.fake.Hidden[apitest.ChapterID(m, k)] = time.Now().Add(24 * time.Hour).Unix()
-		}
-	}
+	h.hideHomeHistory(time.Now().Add(24 * time.Hour))
 	h.connect()
 	h.until("Home", h.homeLoaded)
 	for _, s := range []string{zh.HomeStartTitle(), zh.HomeGoLibrary(), zh.HomeBrowseSources()} {
@@ -513,12 +508,7 @@ func TestHomeVisual(t *testing.T) {
 		}
 	}
 	h := homeHarness(t)
-	h.fake.Hidden = map[int]int64{}
-	for m := 1; m <= 3; m++ {
-		for k := 1; k <= 2; k++ {
-			h.fake.Hidden[apitest.ChapterID(m, k)] = time.Now().Add(24 * time.Hour).Unix()
-		}
-	}
+	h.hideHomeHistory(time.Now().Add(24 * time.Hour))
 	h.tt.Resize(float32(1280), float32(900))
 	h.connect()
 	h.until("Home", h.homeLoaded)
@@ -749,4 +739,14 @@ func (h *harness) weekCovered() bool {
 		}
 	}
 	return true
+}
+
+func (h *harness) hideHomeHistory(at time.Time) {
+	hidden := make(map[int]int64)
+	for m := 1; m <= 3; m++ {
+		for k := 1; k <= 2; k++ {
+			hidden[apitest.ChapterID(m, k)] = at.Unix()
+		}
+	}
+	h.fake.SetHiddenHistory(hidden)
 }
