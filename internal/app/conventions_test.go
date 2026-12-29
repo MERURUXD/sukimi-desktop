@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"slices"
@@ -274,6 +275,47 @@ func TestBackShortcutsUseOnBack(t *testing.T) {
 			t.Errorf("%s: handle back navigation with onBack", pos)
 		}
 	})
+}
+
+// Settings cards are opaque, so their buttons are not glass: glass there refracts nothing, and its weight follows the chosen material.
+// Use settingsQuietButton, settingsTextButton, toolButton, or settingsLink. See design/settings.md.
+func TestSettingsCardsAvoidGlassButtons(t *testing.T) {
+	// These files belong to Settings but are not named after it. tags.go also holds the tag editor of a manga, which is a panel.
+	others := map[string]bool{"tags.go": true, "shelfeditor.go": true, "batchmigrationview.go": true, "trackerlogin.go": true,
+		"readermetaclear.go": true, "pagecache.go": true, "serverbackups.go": true, "suwayomirestore.go": true}
+	seen := 0
+	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+		file := filepath.Base(pos.Filename)
+		if !strings.HasPrefix(file, "settings") && !others[file] || file == "tags.go" && fnName == "tagSheet" {
+			return
+		}
+		seen++
+		id, ok := call.Fun.(*ast.Ident)
+		if !ok {
+			return
+		}
+		switch id.Name {
+		case "softButton", "softButtonLive", "iconPill":
+			t.Errorf("%s: %s puts a glass button on a settings card", pos, id.Name)
+		case "kitButton", "kitIconButton":
+			opts, ok := call.Args[len(call.Args)-1].(*ast.CompositeLit)
+			if !ok {
+				return
+			}
+			variant := "btnGlass" // The zero value.
+			for _, e := range opts.Elts {
+				if kv, ok := e.(*ast.KeyValueExpr); ok && kv.Key.(*ast.Ident).Name == "Variant" {
+					variant = types.ExprString(kv.Value)
+				}
+			}
+			if variant == "btnGlass" {
+				t.Errorf("%s: %s puts a glass button on a settings card", pos, id.Name)
+			}
+		}
+	})
+	if seen == 0 {
+		t.Fatal("no settings code was checked")
+	}
 }
 
 // Use toggle for switches. ui.Switch hardcodes a white thumb, which blends into the near-white active accent in dark mode.

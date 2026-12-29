@@ -63,7 +63,7 @@ func (a *app) changePasswordRow() {
 	ui.DynamicOn(live(func() bool { return v.changing }), func(changing bool) {
 		if !changing {
 			settingRow(m.SettingsChangePassword(), m.SettingsChangePasswordHint(), func() {
-				softButton(m.SettingsChangePasswordAction()).OnClick(act(func() {
+				settingsTextButtonEnd(m.SettingsChangePasswordAction()).OnClick(act(func() {
 					v.changing, v.changeErr = true, nil
 				}))
 			})
@@ -137,7 +137,7 @@ func (a *app) changePasswordRow() {
 			})
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				ui.Box().Style(s.Grow(1))
-				softButton(m.CommonCancel()).Disabled(busyFn).OnClick(cancel)
+				settingsQuietButton(m.CommonCancel()).Disabled(busyFn).OnClick(cancel)
 				settingsSolidButtonLive("settings-change-password-save", func() string { return m.SettingsActionSave() }, busyFn, submit)
 			})
 		})
@@ -366,7 +366,7 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 					Placeholder: m.SettingsUserPasswordPlaceholder(strconv.Itoa(backend.MinPasswordLen)), Password: true, Disabled: v.busy})
 				field.Style(s.Grow(1), s.MinWidth(140))
 				in.OnSubmit(act(reset)).AutoFocus().OnShortcut(0, ui.KeyEscape, cancel)
-				softButton(m.CommonCancel()).Disabled(v.busy).OnClick(cancel)
+				settingsQuietButton(m.CommonCancel()).Disabled(v.busy).OnClick(cancel)
 				settingsSolidButtonLive("settings-user-reset-save", func() string { return m.SettingsActionSave() },
 					live(func() bool { return v.busy || v.resetPassword == "" }), reset)
 			default:
@@ -375,7 +375,7 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 				if !self {
 					settingsRowActions(show, func() {
 						off := v.busy
-						softButton(m.SettingsResetPassword()).Disabled(off).OnClick(act(func() {
+						settingsTextButton(m.SettingsResetPassword()).Disabled(off).OnClick(act(func() {
 							v.resetFor, v.deleteFor, v.resetPassword, v.problem = u.ID, 0, "", nil
 						}))
 						toolButton("delete", m.SettingsDeleteUser(u.Name), iconTrash, off, func() {

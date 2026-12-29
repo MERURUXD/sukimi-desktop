@@ -472,12 +472,12 @@ func (a *app) backupSettingsView() {
 			}
 		})
 		settingRow(m.SettingsBackupNow(), m.SettingsBackupNowHint(), func() {
-			softButtonLive(live(func() string {
+			settingsQuietButtonLive(live(func() string {
 				if s.creating {
 					return m.SettingsBackupGenerating()
 				}
 				return m.SettingsBackupDownload()
-			})).Disabled(live(func() bool { return busyFn() || s.loadingWorkPreview })).OnClick(act(a.createBackup))
+			}), m.SettingsBackupGenerating(), m.SettingsBackupDownload()).Disabled(live(func() bool { return busyFn() || s.loadingWorkPreview })).OnClick(act(a.createBackup))
 		})
 		ui.Dynamic(func() {
 			epoch.Get()
@@ -516,12 +516,12 @@ func (a *app) backupSettingsView() {
 			})
 		}, func() {
 			settingRow(m.SettingsRestoreFromFile(), "", func() {
-				softButtonLive(live(func() string {
+				settingsQuietButtonLive(live(func() string {
 					if s.checking {
 						return m.SettingsChecking()
 					}
 					return m.SettingsChooseBackup()
-				})).Disabled(busyFn).OnClick(act(a.pickRestoreFile))
+				}), m.SettingsChecking(), m.SettingsChooseBackup()).Disabled(busyFn).OnClick(act(a.pickRestoreFile))
 			})
 		})
 		ui.DynamicOn(live(func() string {
@@ -779,7 +779,7 @@ func (a *app) restoreSheet(s *backupView) {
 				}
 			})
 			ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Margin(12, 0, 0, 0)).Children(func() {
-				softButton(m.CommonCancel()).OnClick(act(func() {
+				settingsQuietButton(m.CommonCancel()).OnClick(act(func() {
 					s.sheet = false
 					s.dropValidated()
 				}))

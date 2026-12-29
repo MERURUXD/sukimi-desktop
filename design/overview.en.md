@@ -23,7 +23,8 @@ apply. Update the guidelines and related checks once a design is settled.
   Make controls readable over covers and glass, including when transparency
   is reduced. Ink on glass follows the theme alone and never the backdrop;
   the glass limits its own tone to keep that ink readable. Small glass
-  controls carry a soft lit edge, never a drawn border. Leave room for native window controls. Draw the top-edge fade
+  controls carry a soft lit edge, never a drawn border. Buttons on the opaque
+  Settings cards are filled or plain text, not glass. Leave room for native window controls. Draw the top-edge fade
   and optional blur above page content and below the sidebar, window buttons,
   and floating bars. The sidebar folds to a rail of icons that keep their
   order and spacing, and each group heading shrinks to a short line. Take page

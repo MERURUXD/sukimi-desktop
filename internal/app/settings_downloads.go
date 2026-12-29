@@ -252,21 +252,10 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 		settingRow(src, "", func() {
 			ui.Column().Style(style.Align(style.End), style.Gap(4), style.NoShrink(true)).Children(func() {
 				ui.Row().Key(rk).Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-					tk := kitTokens()
-					ui.Text(m.SettingsConversionTo()).Style(style.FontSize(fontSmall), mutedTextStyle(tk), style.NoShrink(true))
-					items := make([]menuChoice, 0, len(convTargets))
-					for _, o := range convTargets {
-						o := o
-						label := settingsConversionFormatLabel(m, o)
-						items = append(items, menuChoice{label: label, checkable: true, on: o == r.Target, do: func() {
-							if o != r.Target {
-								save(with(i, func(x *backend.DownloadConversion) { x.Target = o }))
-							}
-						}})
-					}
-					a.settingValueMenu(rk+"-to", m.SettingsConversionTo(), settingsConversionFormatLabel(m, r.Target), off, items)
+					// Undo and Save come first, so the controls stay in place as they appear.
+					var commit func()
 					if d != nil {
-						commit := act(func() {
+						commit = act(func() {
 							if off || d.text == d.base {
 								return
 							}
@@ -285,6 +274,28 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 							d.clearErr()
 							save(with(i, func(x *backend.DownloadConversion) { x.Quality = qv }))
 						})
+						ui.Show(live(func() bool { return d.text != d.base && !off }), func() {
+							settingsTextButton(m.SettingsActionUndo()).OnClick(act(func() {
+								d.text = d.base
+								d.clearErr()
+							}))
+							settingsSolidButton("settings-conversion-quality-save-"+rk, m.SettingsActionSave(), false, commit)
+						})
+					}
+					tk := kitTokens()
+					ui.Text(m.SettingsConversionTo()).Style(style.FontSize(fontSmall), mutedTextStyle(tk), style.NoShrink(true))
+					items := make([]menuChoice, 0, len(convTargets))
+					for _, o := range convTargets {
+						o := o
+						label := settingsConversionFormatLabel(m, o)
+						items = append(items, menuChoice{label: label, checkable: true, on: o == r.Target, do: func() {
+							if o != r.Target {
+								save(with(i, func(x *backend.DownloadConversion) { x.Target = o }))
+							}
+						}})
+					}
+					a.settingValueMenu(rk+"-to", m.SettingsConversionTo(), settingsConversionFormatLabel(m, r.Target), off, items)
+					if d != nil {
 						_, in := kitTextInput(&d.text, kitInputOpts{
 							Size: sizeSM, Width: 84, Label: m.SettingsConversionQuality(src),
 							Placeholder: m.SettingsConversionQualityDefault(), Unit: "%", Disabled: off,
@@ -296,13 +307,6 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 							}),
 						})
 						in.OnSubmit(commit)
-						ui.Show(live(func() bool { return d.text != d.base && !off }), func() {
-							softButton(m.SettingsActionUndo()).OnClick(act(func() {
-								d.text = d.base
-								d.clearErr()
-							}))
-							settingsSolidButton("settings-conversion-quality-save-"+rk, m.SettingsActionSave(), false, commit)
-						})
 					}
 					toolButton("del", m.SettingsConversionDelete(src), iconTrash, off, func() { save(with(i, nil)) })
 				})

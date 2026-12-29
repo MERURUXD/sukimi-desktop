@@ -72,19 +72,16 @@ func (a *app) offlineSettings() {
 			}
 		})
 		settingRowLive(m.SettingsOfflineLocation(), live(func() string { return a.offlineRoot }), func() {
-			ui.Row().Key("offline-dir").Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-				softButton(m.SettingsActionOpenFolder()).Disabled(moving).OnClick(act(a.openOfflineDir))
-				softButton(m.SettingsOfflineChange()).Disabled(locked).OnClick(act(func() {
-					if err := a.pickOfflineDir(); err != nil {
-						a.fail(settingsErrorMessage(m, err))
-					}
-				}))
-			})
+			settingsTextButtonEnd(m.SettingsOfflineChange()).Key("offline-dir").Disabled(locked).OnClick(act(func() {
+				if err := a.pickOfflineDir(); err != nil {
+					a.fail(settingsErrorMessage(m, err))
+				}
+			}))
 		})
-		settingRowLive(m.SettingsStorageAllOffline(), live(func() string {
+		settingsFolderLink("offline-copies", m.SettingsStorageAllOffline(), live(func() string {
 			path := filepath.Join(a.offlineRoot, "offline")
 			return a.storage.hint(m, path)
-		}), nil)
+		}), a.openOfflineDir).Disabled(moving)
 		limit := func() string {
 			if gb := a.cfg.OfflineLimitGB; gb > 0 {
 				return strconv.Itoa(gb)
@@ -224,7 +221,7 @@ func (a *app) offlineOrphanRows() {
 							Hint:            m.SettingsOfflineOrphanPromptHint(),
 							ConfirmLabel:    m.SettingsDelete(),
 							ConfirmKey:      "settings-offline-orphan-delete",
-							ConfirmVariant:  btnPrimary,
+							ConfirmVariant:  btnDanger,
 							CancelDisabled:  off,
 							ConfirmDisabled: off,
 							OnCancel:        func() { o.confirm = nil },
@@ -238,7 +235,7 @@ func (a *app) offlineOrphanRows() {
 							settingHint(strings.Join(facts, " · "))
 							settingHint(m.SettingsOfflineOrphanHint())
 						})
-						softButton(m.SettingsDelete()).Disabled(off || o.confirm != nil).OnClick(act(func() { o.confirm = &owner }))
+						kitButton(m.SettingsDelete(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Ink: kitTokens().Danger}).Disabled(off || o.confirm != nil).OnClick(act(func() { o.confirm = &owner }))
 					})
 				})
 			}
@@ -258,7 +255,7 @@ func (a *app) openOfflineDir() {
 		a.fail(settingsErrorMessage(a.messages(), newSettingError(settingsErrOfflineOpen)))
 		return
 	}
-	a.openDirectory(a.offlineRoot, "", settingsErrorMessage)
+	a.openDirectory(filepath.Join(a.offlineRoot, "offline"), a.offlineRoot, settingsErrorMessage)
 }
 
 // reopenOffline reattaches the store after a directory move. When connected, use the current account, which may have changed during the move.

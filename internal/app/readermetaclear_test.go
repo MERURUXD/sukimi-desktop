@@ -59,6 +59,7 @@ func TestLayoutIndexCountsAndClears(t *testing.T) {
 	if h.fake.MetaClears() != 0 {
 		t.Fatal("Settings were deleted without confirmation")
 	}
+	h.settle() // Outlast the repeated-click guard.
 	clickRowButton(h, zh.ReaderClearAll())
 	h.until("cleanup completed", func() bool { return h.tt.HasText(zh.ReaderMetaCleared()) })
 	for _, id := range []int{2, 3, 5} {
@@ -83,6 +84,7 @@ func TestLayoutIndexCancelAndFailure(t *testing.T) {
 	}
 	h.fake.SetFailWrites(true)
 	clickRowButton(h, zh.ReaderClear())
+	h.settle() // Outlast the repeated-click guard.
 	clickRowButton(h, zh.ReaderClearAll())
 	h.until("error notice", func() bool { return h.tt.HasText(zh.ReaderMetaClearFailed("")) })
 	h.fake.SetFailWrites(false)
@@ -91,6 +93,7 @@ func TestLayoutIndexCancelAndFailure(t *testing.T) {
 	if h.fake.MetaClears() != 0 {
 		t.Fatal("Retrying a failed clear should still require confirmation")
 	}
+	h.settle() // Outlast the repeated-click guard.
 	clickRowButton(h, zh.ReaderClearAll())
 	h.until("clear succeeds on retry", func() bool { return h.tt.HasText(zh.ReaderMetaCleared()) })
 }
@@ -191,6 +194,7 @@ func TestResumedClearFailureOffersRetry(t *testing.T) {
 	clickRowButton(h, zh.ReaderCancel())
 	h.until("retry still offered", func() bool { return h.tt.HasText(zh.ReaderClearAgain()) })
 	clickRowButton(h, zh.ReaderClearAgain())
+	h.settle() // Outlast the repeated-click guard.
 	clickRowButton(h, zh.ReaderClearAll())
 	h.until("cleared on retry", func() bool { return h.tt.HasText(zh.ReaderMetaCleared()) && !h.a.clearPending() })
 	if _, ok := h.fake.MangaMeta(2)["sukimi.reader.fit"]; ok {
