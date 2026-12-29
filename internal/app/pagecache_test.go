@@ -232,13 +232,13 @@ func TestStaleDownloadIsNotCached(t *testing.T) {
 	var c pageCache
 	root := t.TempDir()
 	disk := diskcache.Open(root, diskcache.Pages, backend.SuwayomiAt("http://a.test"))
-	before := c.epoch.Load()
+	before := c.mu.Epoch.Load()
 	c.forget(context.Background(), disk, 1, 2, 3)
 	c.put(context.Background(), root, disk, "k", "1", []byte("旧图"), before)
 	if _, ok := c.get(disk, "k", "1"); ok {
 		t.Fatal("Download started before reload wrote to the cache")
 	}
-	c.put(context.Background(), root, disk, "k", "1", []byte("新图"), c.epoch.Load())
+	c.put(context.Background(), root, disk, "k", "1", []byte("新图"), c.mu.Epoch.Load())
 	if _, ok := c.get(disk, "k", "1"); !ok {
 		t.Fatal("Subsequent download did not write to the cache")
 	}
@@ -636,7 +636,7 @@ func TestReloadChapterCancelsOnLeaveReaderAndPreservesCache(t *testing.T) {
 		t.Fatalf("expected at least 3 cached page files, got %d", filesBefore)
 	}
 	hitsBefore := hits.total()
-	epochBefore := h.a.pageCache.epoch.Load()
+	epochBefore := h.a.pageCache.mu.Epoch.Load()
 
 	watch := &cancelWatchConn{Conn: h.a.conn}
 	h.a.conn = watch
@@ -651,7 +651,7 @@ func TestReloadChapterCancelsOnLeaveReaderAndPreservesCache(t *testing.T) {
 	h.a.pageWork.Wait()
 	h.until("inflight drained", func() bool { return h.a.inflight.Load() == 0 })
 
-	if got := h.a.pageCache.epoch.Load(); got != epochBefore {
+	if got := h.a.pageCache.mu.Epoch.Load(); got != epochBefore {
 		t.Fatalf("pageCache.epoch changed after canceled reload: %d -> %d", epochBefore, got)
 	}
 	if got := countCacheFiles(pagesDir); got != filesBefore {
@@ -674,7 +674,7 @@ func TestReloadChapterCancelsOnChapterSwitchAndPreservesCache(t *testing.T) {
 	ch3 := apitest.ChapterID(2, 3)
 	pagesDir := filepath.Join(h.a.imageRoot(), "pages")
 	filesBefore := countCacheFiles(pagesDir)
-	epochBefore := h.a.pageCache.epoch.Load()
+	epochBefore := h.a.pageCache.mu.Epoch.Load()
 
 	watch := &cancelWatchConn{Conn: h.a.conn}
 	h.a.conn = watch
@@ -692,7 +692,7 @@ func TestReloadChapterCancelsOnChapterSwitchAndPreservesCache(t *testing.T) {
 	if r.notice != "" {
 		t.Fatalf("canceled stale reload set notice on new chapter: %q", r.notice)
 	}
-	if got := h.a.pageCache.epoch.Load(); got != epochBefore {
+	if got := h.a.pageCache.mu.Epoch.Load(); got != epochBefore {
 		t.Fatalf("pageCache.epoch changed after chapter-switch canceled reload: %d -> %d", epochBefore, got)
 	}
 	if got := countCacheFiles(pagesDir); got < filesBefore+3 {
@@ -832,7 +832,7 @@ func TestReloadOfflineChapterDoesNotTouchOfflineFiles(t *testing.T) {
 	if len(beforeFiles) == 0 {
 		t.Fatal("expected offline copy files on disk")
 	}
-	epochBefore := h.a.pageCache.epoch.Load()
+	epochBefore := h.a.pageCache.mu.Epoch.Load()
 
 	h.click(zh.DetailChapterRowUnread("第 3 话"))
 	h.until("offline reader settled", func() bool {
@@ -848,7 +848,7 @@ func TestReloadOfflineChapterDoesNotTouchOfflineFiles(t *testing.T) {
 	})
 	h.a.pageWork.Wait()
 
-	if got := h.a.pageCache.epoch.Load(); got != epochBefore {
+	if got := h.a.pageCache.mu.Epoch.Load(); got != epochBefore {
 		t.Fatalf("reloading offline chapter incremented pageCache.epoch: %d -> %d", epochBefore, got)
 	}
 	afterFiles := snapshotDir(h.a.offlineRoot)

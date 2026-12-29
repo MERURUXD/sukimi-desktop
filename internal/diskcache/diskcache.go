@@ -158,6 +158,32 @@ func (c *Cache) put(key, version string, data []byte) error {
 	return err
 }
 
+// DropRejected removes only the bytes a decoder rejected. Decoding runs outside
+// the guard, so another loader may have repaired or replaced this entry already.
+// A false result also tells the caller not to cache its fallback over that repair.
+func (c *Cache) DropRejected(epoch uint64, key, version string, rejected []byte) bool {
+	if c == nil {
+		return false
+	}
+	if c.guard != nil {
+		c.guard.Lock()
+		defer c.guard.Unlock()
+		if epoch != c.Epoch() {
+			return false
+		}
+	}
+	name := c.file(key)
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return false
+	}
+	body, ok := bytes.CutPrefix(data, c.header(version))
+	if !ok || !bytes.Equal(body, rejected) {
+		return false
+	}
+	return os.Remove(name) == nil
+}
+
 // Drop discards an unreadable file so the next access can fetch it again.
 func (c *Cache) Drop(key string) {
 	if c != nil {
